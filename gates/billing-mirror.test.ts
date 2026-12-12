@@ -1,3 +1,4 @@
+import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-150) Billing 5: our database mirrors every Polar event and state, and the frontend reads
 // from us. Against a fake Polar (no network): every webhook type Polar 2026-10 can send is
 // registered by billing.sync and stored raw, once per webhook-id; customers, subscriptions,
@@ -530,10 +531,8 @@ test('billing.sync owns one webhook for every event and removes the rest; billin
 });
 
 test('each environment syncs its own Polar org: next the sandbox, live production', async () => {
-	const deploy = readFileSync('.github/workflows/deploy.yml', 'utf8');
-	expect(deploy).toContain(
-		`POLAR_ORGANIZATION_ID: \${{ github.ref_name == 'live' && '${LIVE_ORG}' || '${ORG}' }}`
-	);
+	expect(sampleRuntime('live').POLAR_ORGANIZATION_ID).toBe(LIVE_ORG);
+	expect(sampleRuntime('next').POLAR_ORGANIZATION_ID).toBe(ORG);
 	// I-267: each environment syncs itself with the key it holds: its billing actor's first tick
 	// after a deploy syncs products and the webhook and backfills the mirror, once per commit.
 	expect(existsSync('.github/workflows/billing-sync.yml')).toBe(false);

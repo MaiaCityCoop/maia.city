@@ -20,9 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: runner, persist-credentials: false }
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile --ignore-scripts
-        working-directory: runner
+      - uses: ./runner/.github/actions/snapshot-runner
       - run: bun --no-env-file runner/delivery/runner.ts plan
       - uses: actions/upload-artifact@v4
         with: { name: snapshot-plan, path: checks.json, if-no-files-found: error }
@@ -34,9 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: runner, persist-credentials: false }
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile --ignore-scripts
-        working-directory: runner
+      - uses: ./runner/.github/actions/snapshot-runner
       - uses: actions/checkout@v4
         with:
           path: ws
@@ -54,13 +50,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: measure
-    permissions: { contents: read, id-token: write }
+    permissions: { contents: read, id-token: write, attestations: write }
     steps:
       - uses: actions/checkout@v4
         with: { path: runner, persist-credentials: false }
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile --ignore-scripts
-        working-directory: runner
+      - uses: ./runner/.github/actions/snapshot-runner
       - uses: actions/download-artifact@v4
         with: { name: snapshot-evidence, path: evidence }
       - run: bun --no-env-file runner/delivery/runner.ts report
+      - uses: actions/attest-build-provenance@v2
+        with: { subject-path: evidence/release.tar }

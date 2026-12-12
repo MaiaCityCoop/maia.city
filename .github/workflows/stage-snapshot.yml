@@ -15,24 +15,41 @@ on:
       verifier: { type: string, required: true }
 permissions: {}
 jobs:
+  contract:
+    if: github.ref == 'refs/heads/main' && !inputs.signature
+    uses: ./.github/workflows/neon-contract.yml
+    permissions: { contents: read }
+    secrets:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
   observe:
-    if: github.ref == 'refs/heads/main'
+    needs: contract
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((inputs.signature && needs.contract.result == 'skipped') ||
+       (!inputs.signature && needs.contract.result == 'success'))
     environment: ${{ inputs.signature && 'live' || 'next' }}
     timeout-minutes: 5
     runs-on: ubuntu-latest
-    permissions: { contents: read, actions: read, id-token: write }
+    permissions: { contents: read, actions: read, attestations: read, id-token: write }
     steps:
       - uses: actions/checkout@v4
         with: { path: runner, persist-credentials: false }
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile --ignore-scripts
-        working-directory: runner
+      - uses: ./runner/.github/actions/snapshot-runner
       - uses: actions/download-artifact@v4
         with:
           name: snapshot-evidence
           path: evidence
           github-token: ${{ github.token }}
           run-id: ${{ inputs.verifier }}
+      - name: Verify the exact archive against the trusted runner
+        run: bun --no-env-file runner/scripts/provenance.ts evidence/release.tar "$ARTIFACT" "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs.artifact }}
+      - name: Check anonymous API and MCP protection
+        run: bun --no-env-file runner/scripts/check-auth.ts
+        env:
+          SIGNATURE: ${{ inputs.signature }}
       - run: bun --no-env-file runner/delivery/observe.ts
         env:
           SNAPSHOT: ${{ inputs.snapshot }}

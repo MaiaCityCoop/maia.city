@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { queueFixture } from '../test/helpers/live-queue';
 const { add, take, prepare, states } = queueFixture('q-train-bisect', {
 	MAIA_COMMIT: 'c'.repeat(40)
@@ -20,21 +20,11 @@ test('Red groups split behind fresh arrivals and isolate the failing change', as
 	}
 	expect(await states()).toEqual(['failed', 'verified', 'verified']);
 });
-let api: ReturnType<typeof Bun.serve>;
-beforeAll(async () => {
-	const app = (await import('../api/index')).app;
-	api = Bun.serve({ port: 0, fetch: (req) => app.fetch(req) });
-});
-afterAll(async () => {
-	api?.stop(true);
-});
 
-test('the smoke check passes on a healthy API serving the commit, and names what fails', async () => {
-	const { smoke } = await import('../scripts/smoke');
-	const url = `http://localhost:${api.port}`;
-	expect(await smoke(url, 'c'.repeat(40))).toEqual([]);
-	expect(await smoke(url, 'd'.repeat(40))).toEqual(['health']);
-	const dead = await smoke('http://localhost:9', 'c'.repeat(40));
-	expect(dead.length).toBeGreaterThanOrEqual(3);
-	expect(dead).toContain('health');
+test('the real API rejects anonymous calls and challenges MCP before deployment observation', async () => {
+	const { checkAuth } = await import('../scripts/check-auth');
+	const { app } = await import('../api/index');
+	await checkAuth('next', async (url, init) => app.request(new URL(url).pathname, init));
+	const health = await (await app.request('/health')).json();
+	expect(health).toMatchObject({ ok: true, commit: 'c'.repeat(40) });
 });

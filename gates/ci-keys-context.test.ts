@@ -39,9 +39,9 @@ beforeAll(async () => {
 
 const claims = () => ({
 	repository: ci.CI_REPOSITORY,
-	job_workflow_ref: ci.CI_RUNNER_WORKFLOW,
-	event_name: 'pull_request',
-	ref: 'refs/pull/7/merge',
+	job_workflow_ref: ci.CI_BILLING_WORKFLOW,
+	event_name: 'workflow_dispatch',
+	ref: 'refs/heads/main',
 	sha: 'a'.repeat(40),
 	run_id: '1'
 });
@@ -59,7 +59,11 @@ test('api/ exports no setter for the CI keys and holds no swappable key set', ()
 
 test('verifyCiToken trusts exactly the key set it is handed', async () => {
 	const token = `Bearer ${await sign(claims())}`;
-	expect(await ci.verifyCiToken(token, keys)).toMatchObject({ pr: 7, event: 'pull_request' });
+	expect(await ci.verifyCiToken(token, keys)).toMatchObject({
+		pr: null,
+		event: 'push',
+		runner: 'billing'
+	});
 	const other = createLocalJWKSet({
 		keys: [
 			{
@@ -74,16 +78,16 @@ test('verifyCiToken trusts exactly the key set it is handed', async () => {
 
 test('the /ci route trusts the keys in the request bindings, and only those', async () => {
 	const req = async (token = true) =>
-		new Request('http://localhost/ci/no.such.op', {
+		new Request('http://localhost/ci/billing.sync', {
 			method: 'POST',
 			headers: {
 				...(token ? { authorization: `Bearer ${await sign(claims())}` } : {}),
 				'content-type': 'application/json'
 			},
-			body: '{}'
+			body: '[]'
 		});
-	// Handed the local keys, the token verifies and the route reaches the op lookup.
-	expect((await app.fetch(await req(), { ciKeys: keys })).status).toBe(404);
+	// Handed the local keys, the token verifies and schema validation rejects the invalid body before the operation runs.
+	expect((await app.fetch(await req(), { ciKeys: keys })).status).toBe(400);
 	// Handed other keys, the same token is refused before any op runs: no key set lingers.
 	const other = createLocalJWKSet({
 		keys: [

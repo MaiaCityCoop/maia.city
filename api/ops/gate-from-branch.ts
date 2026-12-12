@@ -130,7 +130,7 @@ export const gateFromBranchOps = [
 		name: 'gate.from_branch',
 		kind: 'mutation',
 		description:
-			"I-228: propose new versions of existing gates from the intent's own branch, so no source passes through the session. Live compares the intent's branch at commit (a full SHA you pushed, which must be in intent.branch's history) with main and, for every changed file under gates/ that an active gate's spec.path names, reads the file's bytes at that commit and proposes a new version of that gate on the intent: same runner, spec, rule and tolerance, the source stored by hash. Only the session holding the intent's claim may call it (not_holder). Answers proposed [{ gate, name, path, def_hash, source_hash }] (compare source_hash with blobHash of your local file) and skipped [{ path, why }] (unchanged, removed, or no gate: a new gate still goes through gate.define). Like gate.define, a version is measured on that intent's PR and applied by the judge at merge. no_forge where live cannot reach GitHub.",
+			'Propose changed versions of registered gates at a full commit on the claimed intent branch. Live reads the blobs, preserves the rules and returns source hashes. Removed files need an explicit retirement proposal. New gates use gate.define. A proposal does not activate a policy.',
 		input: z.object({ intent: intentKey, commit: z.string().regex(/^[0-9a-f]{40}$/) }),
 		run: async (ctx, i) => {
 			const id = await intentId(ctx, i.intent);

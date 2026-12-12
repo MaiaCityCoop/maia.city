@@ -14,8 +14,8 @@ export type Secret = {
 	hosts: string[];
 	description: string;
 	/**
-	 * I-230: how an api-owned secret reaches the deployed function. Left out, deploy.yml passes it
-	 * from GitHub's secrets and neon.ts hands it to the function (G-283 holds both). 'neon': Neon
+	 * I-230: how an api-owned secret reaches the deployed function. The trusted host supplies it
+	 * through the reviewed Neon configuration. 'neon' means Neon
 	 * provides it (env pull). false: never deployed (dev and tests only).
 	 */
 	deploy?: 'neon' | false;
@@ -43,10 +43,10 @@ export const SECRETS = {
 	},
 	auth: {
 		env: 'BETTER_AUTH_SECRET',
-		owners: ['api/auth.ts', 'api/judge-seal.ts', 'scripts/bundle-smoke.ts'],
+		owners: ['api/auth.ts', 'scripts/bundle-smoke.ts'],
 		hosts: [],
 		description:
-			"Better Auth's signing secret: the account system (live) refuses to start without it. The judge derives its verdict seal key from it (I-322)."
+			"Better Auth's signing secret: the account system (live) refuses to start without it."
 	},
 	redpill: {
 		env: 'REDPILL_API_KEY',
@@ -84,7 +84,7 @@ export const SECRETS = {
 		env: 'MAIA_BOT_PRIVATE_KEY',
 		owners: ['api/forge.ts'],
 		hosts: ['api.github.com'],
-		description: "The GitHub App's private key: the judge posts its check with it (live only)."
+		description: "The GitHub App's private key: Live authenticates repository operations with it."
 	},
 	zernio: {
 		env: 'ZERNIO_API_KEY',
@@ -156,7 +156,7 @@ export const SECRETS = {
 	},
 	githubToken: {
 		env: 'GH_TOKEN',
-		owners: ['scripts/landed-pr.ts', 'scripts/neon-switch.ts'],
+		owners: ['scripts/provenance.ts'],
 		hosts: ['api.github.com'],
 		description: "CI only: the job's read token; the gh CLI reads it itself."
 	},

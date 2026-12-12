@@ -209,7 +209,8 @@ test("the old paths are gone: this flow's fires are the actor's effects only", (
 		'api/ops/worker.ts',
 		'api/ops/stall-sweep.ts',
 		'api/ops/claims.ts',
-		'api/ops/ci.ts'
+		'api/ops/snapshot.ts',
+		'api/ops/github-events.ts'
 	])
 		expect(read(f)).not.toMatch(/kind: 'fire'/);
 	for (const f of ['api/ops/worker.ts', 'api/ops/stall-sweep.ts'])

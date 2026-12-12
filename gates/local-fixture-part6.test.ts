@@ -8,16 +8,13 @@ import { readFileSync } from 'node:fs';
 
 const PART_6 = [
 	'gates/skills.test.ts',
-	'gates/stage-durations.test.ts',
 	'gates/stall-sweep.test.ts',
 	'gates/states-from-git.test.ts',
 	'gates/stories-actor.test.ts',
-	'gates/tested-once.test.ts',
 	'gates/throughput.test.ts',
 	'gates/upkeep-actors.test.ts',
 	'gates/uuid-identity.test.ts',
 	'gates/verdict-inputs.test.ts',
-	'gates/version-where-code-is.test.ts',
 	'gates/waiting-reason.test.ts',
 	'gates/worker-tasks.test.ts',
 	'gates/workflows-retired.test.ts',
@@ -29,7 +26,11 @@ const PART_6 = [
 	'test/library.test.ts',
 	'test/mcp.test.ts',
 	'test/paged-lists.test.ts',
-	'test/runner.test.ts'
+	'test/runner.test.ts',
+	'test/snapshot-admission.test.ts',
+	'test/snapshot-arrivals.test.ts',
+	'test/snapshot-recovery.test.ts',
+	'test/snapshot-sign.test.ts'
 ];
 
 // The same patterns gates/arch/test-setup-copies.ts counts.

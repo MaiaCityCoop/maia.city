@@ -1,8 +1,8 @@
+import { createHash } from 'node:crypto';
 import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sourceHash } from '../api/gates/snapshot';
 import { verifyArtifact } from '../delivery/artifact';
 import { releaseFixture } from './helpers/release-fixture';
 
@@ -17,7 +17,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 test('only the exact approved candidate and package can deploy', () => {
 	const bytes = releaseFixture(candidate);
-	const digest = sourceHash(bytes);
+	const digest = createHash('sha256').update(bytes).digest('hex');
 	expect(check(bytes)).toBe(digest);
 	expect(check(bytes, digest)).toBe(digest);
 	expect(() => verifyArtifact(path, 'b'.repeat(40))).toThrow('candidate mismatch');

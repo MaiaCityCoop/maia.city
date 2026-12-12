@@ -1,12 +1,6 @@
-// G (I-225) The sweep wakes a worker for what needs it, not for its own open todos.
-// Samuel, 2026-12-09: the first sweep labeled two PRs whose workers were still at work. Their judge
-// was red only because their todos were open (0 failed, 0 not reported, N open), and each label woke
-// a second session that found the claim held and stopped. A judge red for open work alone is the
-// worker's own work in progress: it wakes a worker only once nothing was pushed for an hour, as a
-// quiet draft does. A judge red for a failed or unreported gate, and any other failed check, still
-// wakes it at once.
+// Historical check titles remain read-only PR facts, never worker dispatches.
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { factsOf } from '../api/ops/stall-sweep';
 import { needs, QUIET_MS, type PrFacts } from '../api/stall';
 
 const pushedAt = '2026-12-09T15:50:00Z';
@@ -26,7 +20,7 @@ const pr = (o: Partial<PrFacts>): PrFacts => ({
 });
 const judge = (title: string) => ({ name: 'maia judge', conclusion: 'failure', output: { title } });
 
-test('a judge red only for open todos does not wake a busy worker', () => {
+test('a judge red only for open todos does not flag active work', () => {
 	for (const draft of [true, false])
 		expect(
 			needs(pr({ draft, checks: [judge('0 failed, 0 not reported, 4 open')] }), busy)
@@ -40,7 +34,7 @@ test('it wakes the worker once nothing was pushed for an hour, draft or ready', 
 		);
 });
 
-test('a failed or unreported gate, or any other failed check, wakes it at once', () => {
+test('a failed or unreported gate, or any other failed check, is reported immediately', () => {
 	expect(needs(pr({ checks: [judge('1 failed, 0 not reported, 2 open')] }), busy)).toBe(
 		'maia judge failure'
 	);
@@ -55,8 +49,27 @@ test('a failed or unreported gate, or any other failed check, wakes it at once',
 	expect(needs(pr({ checks: [ci] }), busy)).toBe('ci failure');
 });
 
-test('the sweep reads the title the judge writes', () => {
-	expect(readFileSync('api/ops/ci.ts', 'utf8')).toContain(
-		'`${failing.length} failed, ${missing.length} not reported, ${open.length} open`'
-	);
+test('stored check titles distinguish open work from a failed measurement', () => {
+	const reason = (title: string) =>
+		needs(
+			factsOf(
+				{
+					id: 'intent',
+					name: 'I-1',
+					pr_number: 1,
+					held: false,
+					facts: {
+						conflict: false,
+						review: false,
+						queued: false,
+						pushed_at: pushedAt,
+						checks: [{ name: 'maia judge', state: 'failed', title }]
+					}
+				},
+				busy
+			),
+			busy
+		);
+	expect(reason('0 failed, 0 not reported, 1 open')).toBeNull();
+	expect(reason('1 failed, 0 not reported, 1 open')).toBe('maia judge failure');
 });

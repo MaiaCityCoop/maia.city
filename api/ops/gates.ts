@@ -134,7 +134,7 @@ export const gateOps = [
 		name: 'gate.define',
 		kind: 'mutation',
 		description:
-			'Propose a gate, or a new version of one (give id), on an intent: it is measured on that intent\'s PR only and activated by the judge when the PR merges (I-14). There is no other way to make a gate active (I-73); a new gate defined without an intent stays a draft, and a new version needs one. runner: test or metric (CI runs these), or duration (I-67: the wall time of a stage in seconds, reported by the push job; spec.path stage/main, stage/next or stage/live; judged by the median of the last five), or runtime (I-222: the runtime invariant count on next, read from /health after the smoke run; spec.path runtime/invariants); spec: { path, name? } where path is where the source is written in the workspace and name filters a test; rule like "== 1" or "<= 180000"; tolerance is the ratchet slack (0.05 = 5%); source is the test or measure script as base64 (or the hash of a stored blob). skill puts it in one of the Skills (I-84); a gate under gates/brain* or on a Brain intent is in Brain, one under gates/content*, gates/stories* or gates/zernio* in Stories, one under gates/billing* in Billing; it goes there when skill is left out (I-103, I-130). A new version may not loosen the rule. Measures must be deterministic: no network, clock or unseeded randomness.',
+			'Record a gate definition with a source hash, runner, rule, tolerance and skill. A new gate without an intent stays in draft. Version changes require an intent and cannot loosen the rule. Use deterministic inputs. Live requires separate policy approval before admitting an intent with pending gate changes. Merging a PR grants no approval.',
 		input: z.object({
 			id: gateKey.optional(),
 			intent: intentKey.optional(),
@@ -226,7 +226,7 @@ export const gateOps = [
 		name: 'gate.retire',
 		kind: 'mutation',
 		description:
-			"Propose retiring a gate on an intent: it stops being measured when that intent's PR merges; its history stays (I-14, I-73).",
+			'Propose removing a gate from the reviewed policy. Preserve its history. Retirement requires owner review.',
 		input: z.object({ id: gateKey, intent: intentKey }),
 		run: async (ctx, i) => {
 			const id = await gateId(ctx, i.id);
@@ -240,7 +240,7 @@ export const gateOps = [
 		name: 'gate.withdraw',
 		kind: 'mutation',
 		description:
-			"Take back a gate change proposed on an intent by mistake (I-194): its proposed version or retirement leaves that intent, so its PR no longer measures it and its merge no longer activates it. The version stays, for the right intent to propose; other intents' changes to the gate stay. Refused once applied (applied) or when there is none (not_found).",
+			'Withdraw one pending change from this intent. The stored version and proposals on other intents remain available. Applied changes cannot be withdrawn.',
 		input: z.object({ id: gateKey, intent: intentKey }),
 		run: async (ctx, i) => {
 			const id = await gateId(ctx, i.id);
@@ -308,7 +308,7 @@ export const gateOps = [
 		name: 'gate.audit',
 		kind: 'query',
 		description:
-			"What really measures each gate, and which active gates have no Skill yet (no_skill, I-69). status: measured (every PR and every push to main), stage (a duration or runtime gate, judged on every push to its stage: main, next or live), building (only its own intent's PR), text (instructions only, never scored), idle (active, but nothing measures it), draft, retired. last_main is the latest verdict on main (value, ms), never a PR's.",
+			'Review gate coverage and skill assignments. The measured, stage and building labels describe planned coverage. Historical main results do not prove a snapshot passed. Check the signed Live release for deployment evidence.',
 		input: z.object({}),
 		run: async (ctx) => {
 			const onMain = new Set((await plannedGates(ctx, null)).map((g) => g.gate_id));

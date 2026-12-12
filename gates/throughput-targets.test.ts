@@ -1,3 +1,4 @@
+import { seedVerdict, type HistoricalRun } from '../test/helpers/historical';
 // G (I-309) The throughput targets stand on the card. I-309's goal is 5x merges a day on the same
 // runners with harder gates; harness.metrics answers each of its targets with the measured value,
 // the rule it is held to, whether it is met (null when nothing measures it, never a guess) and where
@@ -6,25 +7,22 @@
 // names each one missed with its value and rule.
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
-import type { CiClaims } from '../api/ci';
 import { targetsLine } from '../src/lib/throughput';
 import { activeGate } from '../test/helpers/active-gate';
 
 let run: (name: string, input?: object) => Promise<any>;
-let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
-useLocal('gate-targets');
+const { ctx } = useLocal('gate-targets');
 const person = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const H = 3_600_000;
 
 beforeAll(async () => {
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, person as never);
-	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
 	const { setForge } = await import('../api/forge');
 	setForge(null);
 });
 
-const pr = (n: number, sha: string): CiClaims => ({
+const pr = (n: number, sha: string): HistoricalRun => ({
 	sha: sha.padEnd(40, '0'),
 	ref: `refs/pull/${n}/merge`,
 	pr: n,
@@ -43,8 +41,8 @@ test('every I-309 target with its value, rule, met and source; first judge runs 
 		scope: 'global',
 		source: { base64: Buffer.from('// probe').toString('base64') }
 	})) as { id: string; def_hash: string };
-	const report = (value: number, claims: CiClaims) =>
-		ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value }, claims);
+	const report = (value: number, claims: HistoricalRun) =>
+		seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value }, claims);
 	// PR 21: its first judged commit failed, the fix passed. PR 22: green on its first run.
 	await report(0, pr(21, 'a1'));
 	await report(1, pr(21, 'a2'));

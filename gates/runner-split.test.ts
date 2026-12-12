@@ -206,49 +206,46 @@ const mayRun = (j: Job, event: string) => {
 };
 /** True only when the job cannot run on any PR event. */
 const prFree = (j: Job) => PR_EVENTS.every((e) => !mayRun(j, e));
-const onPr = (j: Job) => mayRun(j, 'pull_request');
-
-/** Checks out anything but main's runner, or runs a command in it. */
 const touchesCommit = (j: Job) =>
 	(j.steps ?? []).some(
 		(s) =>
 			(s.uses?.startsWith('actions/checkout') &&
-				!(s.with?.repository === 'MaiaCityCoop/maia.city' && s.with?.ref === 'main')) ||
+				(s.with?.path !== 'runner' ||
+					s.with?.ref !== undefined ||
+					s.with?.repository !== undefined)) ||
 			s['working-directory'] === 'ws' ||
 			/\bws\b/.test(s.run ?? '')
 	);
-const runs = (j: Job, flag: string) => (j.steps ?? []).some((s) => (s.run ?? '').includes(flag));
-
-/** The jobs that hold the token, may run on a PR and touch the commit under test. */
-function leaks(wf: Workflow): string[] {
+function leaks(wf: Workflow) {
 	return Object.entries(wf.jobs)
 		.filter(([, j]) => grantsToken(perms(wf, j)) && !prFree(j) && touchesCommit(j))
-		.map(([name]) => name);
+		.map(([n]) => n);
 }
-
-const wf = Bun.YAML.parse(readFileSync('.github/workflows/gate-runner.yml', 'utf8')) as Workflow;
-const jobs = Object.entries(wf.jobs);
-
-test('no job inherits id-token from the workflow', () => {
-	expect(grantsToken(wf.permissions)).toBe(false);
-	expect(wf.permissions).toBeDefined();
-});
-
-test("every job holding the token on a PR runs only main's runner", () => {
+test('only trusted main jobs can get reporting identity and only measure touches the candidate', () => {
+	const wf = Bun.YAML.parse(
+		readFileSync('.github/workflows/verify-snapshot.yml', 'utf8')
+	) as Workflow & { on: object };
+	expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
+	expect(wf.permissions).toEqual({ contents: 'read' });
+	expect(Object.keys(wf.jobs).sort()).toEqual(['measure', 'plan', 'report']);
+	for (const [name, j] of Object.entries(wf.jobs)) {
+		expect(j.if).toBe("github.ref == 'refs/heads/main'");
+		expect(grantsToken(perms(wf, j))).toBe(name !== 'measure');
+		expect(touchesCommit(j)).toBe(name === 'measure');
+		expect(j.steps?.filter((s) => s.run?.includes('delivery/runner.ts')).map((s) => s.run)).toEqual(
+			['bun --no-env-file runner/delivery/runner.ts ' + name]
+		);
+		if (name !== 'measure') {
+			expect(
+				j.steps?.filter((s) => s.uses?.startsWith('actions/checkout')).map((s) => s.with)
+			).toEqual([{ path: 'runner', 'persist-credentials': false }]);
+			expect(j.steps?.filter((s) => s.run)).toHaveLength(1);
+		}
+	}
+	expect(wf.jobs.measure.needs).toBe('plan');
+	expect(wf.jobs.report.needs).toBe('measure');
 	expect(leaks(wf)).toEqual([]);
 });
-
-test('a PR is measured without the token, then reported with it', () => {
-	const measure = jobs.find(([, j]) => onPr(j) && runs(j, '--measure'));
-	const report = jobs.find(([, j]) => onPr(j) && runs(j, '--report'));
-	expect(measure).toBeDefined();
-	expect(report).toBeDefined();
-	expect(grantsToken(perms(wf, measure![1]))).toBe(false);
-	expect(measure![1].permissions).toBeDefined();
-	expect(grantsToken(perms(wf, report![1]))).toBe(true);
-	expect([report![1].needs].flat()).toContain(measure![0]);
-});
-
 test('the reading is not fooled: write-all, inherited grants and PR disjuncts are caught', () => {
 	const ws = [{ run: 'cd ws && bun test' }];
 	const wrap = (e: string) => `\${{ ${e} }}`;
@@ -300,18 +297,26 @@ test('the reading is not fooled: write-all, inherited grants and PR disjuncts ar
 	expect(grantsToken('read-all')).toBe(false);
 });
 
-test('the reporter keeps only planned gates, one finite value each', async () => {
-	const { acceptResults } = await import('../scripts/gate-results');
-	const plan = [
-		{ gate_id: 'g1', def_hash: 'h1' },
-		{ gate_id: 'g2', def_hash: 'h2' }
-	];
-	const kept = acceptResults(plan, [
-		{ gate_id: 'g1', def_hash: 'h1', value: 1, ms: 5, log: '', sandboxed: true },
-		{ gate_id: 'g1', def_hash: 'h1', value: 0, ms: 5, log: '', sandboxed: true },
-		{ gate_id: 'g2', def_hash: 'stale', value: 1, ms: 5, log: '', sandboxed: true },
-		{ gate_id: 'g3', def_hash: 'h3', value: 1, ms: 5, log: '', sandboxed: true },
-		{ gate_id: 'g2', def_hash: 'h2', value: Number.NaN, ms: 5, log: '', sandboxed: true }
-	]);
-	expect(kept.map((r) => [r.gate_id, r.value])).toEqual([['g1', 1]]);
+test('only strict finite keyed readings reach the verifier, never a caller verdict or claimed sandbox state', async () => {
+	const { report } = await import('../api/ops/snapshot');
+	const key = '1'.repeat(64);
+	const submit = (reading: object) =>
+		report.safeParse({
+			snapshot: '1',
+			manifest: key,
+			candidate: '1'.repeat(40),
+			bundle: key,
+			readings: [reading]
+		}).success;
+	expect(submit({ key, value: 1 })).toBe(true);
+	for (const invalid of [
+		{ key, value: NaN },
+		{ key, value: Infinity },
+		{ key, value: '1' },
+		{ key: 'stale', value: 1 },
+		{ key, value: 1, sandboxed: true },
+		{ key, value: 1, pass: true },
+		{ value: 1 }
+	])
+		expect(submit(invalid)).toBe(false);
 });

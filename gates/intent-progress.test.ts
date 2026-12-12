@@ -1,3 +1,4 @@
+import { seedVerdict } from '../test/helpers/historical';
 // G (I-87) One progress number per intent: (green gates + done todos) / (all gates + all todos),
 // from one function, on the detail circle and as a bar on the board card. Samuel, 2026-12-07: the
 // circle counted gates only, and the card showed a description line and an 'N gates' footer
@@ -17,7 +18,7 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { run, ci } = useLocal('gate-progress', { as: admin });
+const { run, ctx } = useLocal('gate-progress', { as: admin });
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const markup = (file: string) => {
@@ -42,8 +43,8 @@ test('the board and the detail page get the same counts for an intent', async ()
 	};
 	const green = await gate('progress-green');
 	await gate('progress-open');
-	await ci(
-		'gate.report',
+	await seedVerdict(
+		ctx,
 		{ gate_id: green.id, def_hash: green.def_hash, value: 1 },
 		claims.main('e'.repeat(40), { runId: 'p1' })
 	);

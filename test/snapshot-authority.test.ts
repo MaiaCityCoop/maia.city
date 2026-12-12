@@ -73,19 +73,15 @@ test('Live accepts manual PR receipts and facts without admitting legacy CI or w
 	await linkRequestedPr(ctx, id, branch, 812, holderOf(ctx), token);
 	expect((await lifecycle()).pr_number).toBe(811);
 	await expect(ci('state.merged', { pr: 811 }, claims.main(sha))).rejects.toThrow('unknown_op');
-	await expect(ci('ci.passed', {}, claims.main(sha, { runner: 'ci' }))).rejects.toThrow(
-		'snapshot_authority'
+	await expect(ci('ci.passed', {}, claims.main(sha))).rejects.toThrow('unknown_op');
+	await expect(ci('gate.plan', {}, claims.main(sha))).rejects.toThrow('unknown_op');
+	await expect(ci('state.propose', { shas: [sha] }, claims.main(sha))).rejects.toThrow(
+		'unknown_op'
 	);
-	await expect(ci('gate.plan', {}, claims.pr(811, sha))).rejects.toThrow('snapshot_authority');
-	await expect(
-		ci('state.propose', { shas: [sha] }, claims.main(sha, { branch: 'next' }))
-	).rejects.toThrow('unknown_op');
-	await expect(
-		ci('state.advance', { shas: [sha] }, claims.main(sha, { branch: 'live' }))
-	).rejects.toThrow('unknown_op');
-	await expect(
-		ci('state.merged', { pr: 811 }, claims.main(sha, { runner: 'billing' }))
-	).rejects.toThrow('unknown_op');
+	await expect(ci('state.advance', { shas: [sha] }, claims.main(sha))).rejects.toThrow(
+		'unknown_op'
+	);
+	await expect(ci('state.merged', { pr: 811 }, claims.main(sha))).rejects.toThrow('unknown_op');
 	await applyDelivery(ctx, 'closed', 'pull_request', { action: 'closed', pull_request });
 	expect(await sql('select facts from pr_facts where pr_number=811')).toEqual([]);
 	expect(await lifecycle()).toEqual({ state: 'working', pr_number: 811 });

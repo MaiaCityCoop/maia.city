@@ -14,7 +14,6 @@ import { brainViewOps } from './brain-view';
 import { contentOps } from './content';
 import * as modules from './modules';
 import { logRun, takeSlot } from './job-runs';
-import { snapshotsActive } from './delivery';
 import { observed } from './observe';
 import { OpError, type Emit, type Op, type OpContext } from './registry';
 
@@ -131,7 +130,7 @@ export async function runJob(path: string): Promise<{ result: unknown } | null> 
 	}
 }
 
-/** The gate runner's identity: no account, only what its verified token says. */
+/** The billing runner's identity: no account, only what its verified token says. */
 const CI_USER = systemPrincipal('ci', 'CI', true);
 
 /** Runs a CI op for a verified GitHub OIDC token (see api/ci.ts). Nothing else may call CI ops. */
@@ -139,13 +138,9 @@ export async function runCiOp(name: string, rawInput: unknown, ci: CiClaims): Pr
 	return observed(name, 'ci', async () => {
 		const op = byName.get(name);
 		if (!op) throw new OpError(404, 'unknown_op');
-		// I-68, I-133: each runner holds its own ops (api/access/capabilities); none holds another's.
 		authorizeCi(ci, op.capability);
 		const input = parse(op, rawInput);
-		const ctx = { ...contextFor(CI_USER), ci };
-		if (ci.runner !== 'billing' && (await snapshotsActive(ctx)))
-			throw new OpError(403, 'snapshot_authority');
-		return [input, await op.run(ctx, input)];
+		return [input, await op.run(contextFor(CI_USER), input)];
 	});
 }
 

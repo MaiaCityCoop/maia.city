@@ -22,25 +22,15 @@ export const gateDef = (path: string, extra: Record<string, unknown> = {}) => ({
 	...extra
 });
 
-/** What a CI run's token says about it. */
 export const claims = {
-	/** A push to main (or to `extra.branch`) of `sha`. */
 	main: (sha = 'f'.repeat(40), extra: Partial<CiClaims> = {}): CiClaims => ({
 		sha,
-		ref: `refs/heads/${extra.branch ?? 'main'}`,
+		ref: 'refs/heads/main',
 		pr: null,
 		event: 'push',
 		branch: 'main',
-		runId: `run-${sha.slice(0, 8)}`,
-		...extra
-	}),
-	/** A pull_request run of PR `n` at its merge commit `sha`. */
-	pr: (n: number, sha = 'c'.repeat(40), extra: Partial<CiClaims> = {}): CiClaims => ({
-		sha,
-		ref: `refs/pull/${n}/merge`,
-		pr: n,
-		event: 'pull_request',
-		runId: `run-${n}-${sha.slice(0, 8)}`,
+		runner: 'billing',
+		runId: 'run-' + sha.slice(0, 8),
 		...extra
 	})
 };

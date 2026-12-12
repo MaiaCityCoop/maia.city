@@ -1,7 +1,7 @@
 import { realpathSync, readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import type { Host } from '../../delivery/deploy-host';
+import { deploymentRuntime, type Host } from '../../delivery/deploy-host';
 import { LIVE_API_URL, NEXT_API_URL } from '../../api/urls';
 
 export function rehearsal(
@@ -62,7 +62,9 @@ export function rehearsal(
 							'NEON_BRANCH=' + env,
 							'NEON_BRANCH_ID=' + branch,
 							'NEON_FUNCTION_HOST_SUFFIX=.compute' + suffix,
-							'DATABASE_URL_UNPOOLED=postgresql://test:test@ep-' +
+							'DATABASE_URL_UNPOOLED=postgresql://test:' +
+								crypto.randomUUID() +
+								'@ep-' +
 								env +
 								suffix +
 								'/neondb?sslmode=require',
@@ -90,8 +92,16 @@ export function rehearsal(
 					})
 				: new Response(Buffer.from(manifest)),
 		wait: async () => {
+			await Bun.sleep(5);
 			throw Error('rehearsal unhealthy');
 		}
 	};
 	return { host, calls, captured };
+}
+
+// Synthetic credentials for both targets ensure one environment can never inherit the other.
+export function sampleRuntime(target: 'live' | 'next') {
+	const settings = (env: 'live' | 'next') =>
+		rehearsal('.', env, '', '', '', new Uint8Array()).host.settings;
+	return deploymentRuntime({ ...settings('live'), ...settings('next') }, target);
 }

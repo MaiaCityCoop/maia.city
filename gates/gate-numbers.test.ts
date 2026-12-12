@@ -1,3 +1,4 @@
+import { seedVerdict, type HistoricalRun } from '../test/helpers/historical';
 // I-52: the gates UI shows the measured numbers, large, with their history. gate.library carries
 // each gate's trend (its last 20 values on main, oldest first; PR runs left out), one helper
 // draws every trend, the list shows the latest value large beside its limit with a sparkline,
@@ -6,29 +7,27 @@
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { readFileSync } from 'node:fs';
-import type { CiClaims } from '../api/ci';
 import type { User } from '../api/identity';
 import { activeGate } from '../test/helpers/active-gate';
 
-useLocal('gate-numbers');
+const { ctx } = useLocal('gate-numbers');
 let runOp: (name: string, input: unknown, user: User) => Promise<unknown>;
-let runCiOp: (name: string, input: unknown, ci: CiClaims) => Promise<unknown>;
 const admin: User = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
 beforeAll(async () => {
-	({ runOp, runCiOp } = (await import('../api/ops')) as never);
+	({ runOp } = (await import('../api/ops')) as never);
 });
 
 const run = (name: string, input: object = {}) => runOp(name, input, admin) as any;
 const sha = (n: number) => n.toString(16).padStart(40, '0');
-const main = (n: number): CiClaims => ({
+const main = (n: number): HistoricalRun => ({
 	sha: sha(n),
 	ref: 'refs/heads/main',
 	pr: null,
 	event: 'push',
 	runId: `m${n}`
 });
-const pr = (n: number): CiClaims => ({
+const pr = (n: number): HistoricalRun => ({
 	sha: sha(1000 + n),
 	ref: `refs/pull/${n}/merge`,
 	pr: n,
@@ -46,8 +45,8 @@ test('gate.library carries the trend: the last 20 values on main, oldest first',
 		strength: 'measured',
 		source: { base64: Buffer.from('console.log(1)').toString('base64') }
 	});
-	const report = (value: number, claims: CiClaims) =>
-		runCiOp('gate.report', { gate_id: g.id, def_hash: g.def_hash, value }, claims);
+	const report = (value: number, claims: HistoricalRun) =>
+		seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value }, claims);
 	for (let n = 1; n <= 22; n++) await report(100 - n, main(n));
 	await report(7, pr(5));
 	const lib = (await run('gate.library')) as {

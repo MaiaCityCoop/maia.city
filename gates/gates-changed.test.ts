@@ -1,10 +1,3 @@
-// G (I-268) A session sees its PR's gates before it pushes. `gate.plan` needs CI's OIDC token, so a
-// red ratchet was only seen after a CI round. Now `gate.preview { intent }` answers a person with
-// the plan CI would make for that intent's PR (the active global gates, the delivered intents'
-// gates and the intent's own, with its proposed versions laid over the active ones), and with what
-// the judge holds each one to (rule, tolerance, baseline, main's last value). `bun run
-// gates:changed <preview.json>` measures those gates in the workspace and judges them as the judge
-// would judge the PR (judgeChange: the looser of the baseline and main's value, never past the rule).
 // I-300: the preview is one short row per gate, read here by its own columns.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -86,11 +79,11 @@ test("gate.preview answers a person with the intent's PR plan and what each gate
 	expect(theirs.some((x) => x.name === name(gSeq.seq))).toBe(true);
 });
 
-test('gates:changed judges a local value as the judge judges the PR', async () => {
+test('local previews enforce the Live snapshot threshold', async () => {
 	const { judgeLocal } = await import('../scripts/gates-changed');
 	const gate = { rule: '<= 10', tolerance: 0, baseline: 5, main: 7 };
-	// Worse than the baseline but no worse than main: the PR's own change is judged.
-	expect(judgeLocal(gate, 7)).toEqual({ limit: 7, pass: true });
+	// A historical main reading cannot relax the baseline.
+	expect(judgeLocal(gate, 7)).toEqual({ limit: 5, pass: false });
 	expect(judgeLocal(gate, 8).pass).toBe(false);
 	expect(judgeLocal({ ...gate, main: null }, 6).pass).toBe(false);
 	expect(judgeLocal(gate, 11).pass).toBe(false);

@@ -1,3 +1,4 @@
+import { seedVerdict } from '../test/helpers/historical';
 // G (I-302) Quality stands beside speed. Throughput is the measure, quality its constraint (I-273):
 // harness.metrics always shows the revert rate, red mains, gate failures on main and expired claims
 // beside merges per day, the same numbers for the window just before, and names each that rose, so
@@ -11,7 +12,7 @@ import { useLocal } from '../test/helpers/local';
 
 const person = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const H = 3_600_000;
-const { run, ci, sql } = useLocal('gate-quality', { as: person as never });
+const { run, ctx, sql } = useLocal('gate-quality', { as: person as never });
 
 beforeAll(async () => {
 	(await import('../api/forge')).setForge(null);
@@ -47,7 +48,7 @@ test('quality numbers stand beside merges per day, against the window before, an
 		})
 	)) as { id: string; def_hash: string };
 	const main = claims.main('c0'.padEnd(40, '1'), { runId: 'q1' });
-	await ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value: 0 }, main);
+	await seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value: 0 }, main);
 
 	const m = await run('harness.metrics', {
 		from: new Date(now - 24 * H).toISOString(),

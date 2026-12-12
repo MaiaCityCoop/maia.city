@@ -74,7 +74,7 @@ function hostGuard(settings: NodeJS.ProcessEnv, env: Target) {
 }
 
 // Strictly separate target runtime, database, Neon control plane and Pages credentials.
-function runtime(settings: NodeJS.ProcessEnv, env: Target) {
+export function deploymentRuntime(settings: NodeJS.ProcessEnv, env: Target): Vars {
 	const names = ['POLAR_API_KEY', 'POSTMARK_SERVER_TOKEN'];
 	if (env === 'live')
 		names.push(
@@ -85,9 +85,16 @@ function runtime(settings: NodeJS.ProcessEnv, env: Target) {
 			'MAIA_GITHUB_WEBHOOK_SECRET',
 			'SUPADATA_API_KEY'
 		);
-	return Object.fromEntries(
-		names.map((name) => [name, required(settings, 'MAIA_' + env.toUpperCase() + '_' + name)])
-	);
+	return {
+		...Object.fromEntries(
+			names.map((name) => [name, required(settings, 'MAIA_' + env.toUpperCase() + '_' + name)])
+		),
+		POLAR_SERVER: env === 'live' ? 'production' : 'sandbox',
+		POLAR_ORGANIZATION_ID:
+			env === 'live'
+				? 'e1f13412-d5df-477a-8935-6c0abfaf46fb'
+				: '838af8c7-f755-41e6-88e1-4a51d55c5293'
+	};
 }
 
 function files(root: string): string[] {
@@ -131,17 +138,30 @@ function checkDatabase(value: string, expected: string) {
 	return url.toString();
 }
 
-async function untilReady<T>(probe: () => Promise<T>, host: Host, signal: AbortSignal) {
-	for (let i = 0; i < 90; i++) {
-		signal.throwIfAborted();
-		try {
-			return await probe();
-		} catch {
-			if (i === 89) break;
-			await host.wait(signal);
+// Poll at a fixed cadence while the previous version is draining. Only a
+// successful probe may finish the wait. Abort leftover requests on exit.
+export async function untilReady<T>(
+	probe: (signal: AbortSignal) => Promise<T>,
+	host: Pick<Host, 'wait'>,
+	signal: AbortSignal
+) {
+	const stop = new AbortController();
+	const active = AbortSignal.any([signal, stop.signal]);
+	const { promise, resolve } = Promise.withResolvers<T>();
+	try {
+		for (let i = 0; i < 90; i++) {
+			active.throwIfAborted();
+			void probe(active).then(resolve, () => {});
+			const result = await Promise.race([promise.then((value) => ({ value })), host.wait(active)]);
+			if (result) {
+				active.throwIfAborted();
+				return result.value;
+			}
 		}
+		throw Error('Deployment did not become ready');
+	} finally {
+		stop.abort();
 	}
-	throw Error('Deployment did not become ready');
 }
 
 export async function deployArchive(
@@ -154,7 +174,7 @@ export async function deployArchive(
 	const { root, settings } = host;
 	const runner = hostGuard(settings, env);
 	const { live, api, branch, domain, url } = target(env);
-	const secrets = runtime(settings, env);
+	const secrets = deploymentRuntime(settings, env);
 	const neonKey = required(settings, 'NEON_API_KEY');
 	const token = required(settings, 'MAIA_PAGES_TOKEN');
 	const liveDb = required(settings, 'MAIA_LIVE_PGHOST');
@@ -299,17 +319,24 @@ export default {...policy,functions:{api:{...api,env:{...env,MAIA_BUNDLE:{value:
 				...secrets,
 				NEON_REALTIME_SECRET: realtime,
 				MAIA_COMMIT: plan.candidate,
-				MAIA_BUNDLE: plan.bundle,
-				POLAR_SERVER: live ? 'production' : 'sandbox',
-				POLAR_ORGANIZATION_ID: live
-					? 'e1f13412-d5df-477a-8935-6c0abfaf46fb'
-					: '838af8c7-f755-41e6-88e1-4a51d55c5293'
+				MAIA_BUNDLE: plan.bundle
 			});
-			const read = (url: string) => host.read(url, signal);
-			await untilReady(() => verifyApi(plan, env, read), host, signal);
+			const read = (active: AbortSignal) => (url: string) => host.read(url, active);
+			await untilReady((active) => verifyApi(plan, env, read(active)), host, signal);
 			await confirm();
+			if (live) {
+				await run('bun', ['--no-env-file', 'scripts/zernio-webhook.ts'], root, {
+					ZERNIO_API_KEY: secrets.ZERNIO_API_KEY,
+					ZERNIO_WEBHOOK_SECRET: secrets.ZERNIO_WEBHOOK_SECRET
+				});
+				await confirm();
+			}
 			await git(['push', '--recurse-submodules=no', url, commit + ':' + ref], site, pages);
-			const health = await untilReady(() => verifyDeployment(plan, env, read), host, signal);
+			const health = await untilReady(
+				(active) => verifyDeployment(plan, env, read(active)),
+				host,
+				signal
+			);
 			await confirm();
 			return { ...auth, health };
 		}

@@ -2,17 +2,12 @@ name: CI
 
 # Everything below runs on PGlite: no cloud database needed.
 on:
-  # I-68: PRs into main only. A promotion into next or live carries a tree CI already passed on
-  # main; the judge posts 'maia ci' on its head instead (the 'report' job below, ci.carry).
   pull_request:
     branches: [main]
   push:
     branches: [main]
   # I-59: GitHub's merge queue tests each PR on top of main before it lands.
   merge_group:
-  # I-60, I-252: a lost push is made good by starting the run again (live's healing pass dispatches
-  # it). I-320: the nightly run that keeps main checked when no event arrives is dispatched by live's
-  # nightly actor, on the one clock.
   workflow_dispatch:
 
 permissions:
@@ -133,19 +128,3 @@ jobs:
           name: e2e-test-results
           path: test-results/
           retention-days: 14
-
-  # I-68: CI passed on main; the judge records the tree and posts 'maia ci' on this commit, the
-  # next promotion PR's head. Runs no tests, only main's merged code, and alone holds id-token.
-  report:
-    needs: ci
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - name: Tell live's judge that CI passed
-        run: bun scripts/ci-passed.ts

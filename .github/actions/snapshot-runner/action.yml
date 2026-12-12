@@ -1,0 +1,9 @@
+name: Install trusted snapshot runner
+description: Install the pinned dependency tree without package hooks from the trusted runner checkout.
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+    - shell: bash
+      working-directory: runner
+      run: bun install --frozen-lockfile --ignore-scripts

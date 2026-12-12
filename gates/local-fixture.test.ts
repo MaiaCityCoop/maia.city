@@ -24,7 +24,6 @@ const PART_1 = [
 	'gates/brain-briefs.test.ts',
 	'gates/brain-skill.test.ts',
 	'gates/brain/recall-hit-rate.ts',
-	'gates/ci-once.test.ts',
 	'gates/claim-brief-small.test.ts',
 	'gates/cloud-worker-fire.test.ts',
 	'gates/cloud-worker.test.ts',
@@ -51,7 +50,7 @@ test('part 1 starts no database and writes no fixture by hand', () => {
 
 const { run, ci, sql, ctx, actors } = useLocal('local-fixture');
 
-test('useLocal runs ops as its actor, CI ops as a push to main, and SQL on its own database', async () => {
+test('useLocal runs ops as its actor, billing as the only CI identity, and SQL on its own database', async () => {
 	const { id } = await run('intent.create', { title: 'Fixture' });
 	const [row] = await sql('SELECT title FROM intent WHERE id = $1', [id]);
 	expect(row.title).toBe('Fixture');
@@ -60,14 +59,15 @@ test('useLocal runs ops as its actor, CI ops as a push to main, and SQL on its o
 	await run('intent.update', { intent: id, pr_number: 4242 });
 	const g = await run('gate.define', { ...gateDef('gates/fixture.test.ts'), intent: id });
 	expect(g.def_hash).toMatch(/^[0-9a-f]{64}$/);
-	await ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value: 1 }, claims.pr(4242));
-	const [v] = await sql('SELECT pass FROM verdict WHERE gate_id = $1', [g.id]);
-	expect(v.pass).toBe(true);
+	await expect(
+		ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value: 1 })
+	).rejects.toThrow('unknown_op');
+	expect(await sql('SELECT pass FROM verdict WHERE gate_id=$1', [g.id])).toEqual([]);
 });
 
 test('claims and recordingForge say what a hand-written one said', async () => {
 	expect(claims.main('a'.repeat(40))).toMatchObject({ pr: null, branch: 'main', event: 'push' });
-	expect(claims.pr(7)).toMatchObject({ pr: 7, ref: 'refs/pull/7/merge', event: 'pull_request' });
+	expect(claims.main().runner).toBe('billing');
 	const r = recordingForge();
 	const c = { sha: 'a', name: 'n', conclusion: 'success' as const, title: 't', summary: 's' };
 	await r.forge.check(c);

@@ -1,54 +1,28 @@
 // I-96: checks run in parallel. Snapshot dispatch has one adapter.
 import { expect, test } from 'bun:test';
-import { useLocal } from '../test/helpers/local';
-import { existsSync, readFileSync } from 'node:fs';
 
-useLocal('fast');
+import { target, audience } from '../api/ops/snapshot';
+import { existsSync, readFileSync } from 'node:fs';
 
 const yaml = (p: string) => Bun.YAML.parse(readFileSync(p, 'utf8')) as any;
 
-test('many sources and reports travel in one call each', async () => {
-	const ops: any = await import('../api/ops');
-	const { activeGate } = await import('../test/helpers/active-gate');
-	const admin = { id: 'u-f', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-	const gate = (title: string) =>
-		activeGate(admin, {
-			title,
-			runner: 'test',
-			spec: { path: 'gates/x.test.ts' },
-			rule: '== 1',
-			strength: 'tested',
-			scope: 'global',
-			source: { base64: Buffer.from(title).toString('base64') }
-		});
-	const gates = [await gate('one'), await gate('two')];
-	const claims = {
-		sha: 'a'.repeat(40),
-		ref: 'refs/heads/main',
-		pr: null,
-		event: 'push',
-		runId: '1'
-	};
-	const ci = (name: string, input: object): any => ops.runCiOp(name, input, claims);
-
-	const plan = await ci('gate.plan', {});
-	const hashes = plan.gates.map((g: any) => g.source_hash);
-	expect(Object.keys((await ci('gate.sources', { hashes })).sources).sort()).toEqual(hashes.sort());
-	const report = (g: any) => ({ gate_id: g.id, def_hash: g.def_hash, value: 1 });
-	const { results } = await ci('gate.reports', {
-		reports: [report(gates[0]), { ...report(gates[1]), def_hash: 'f'.repeat(64) }]
-	});
-	expect(results[0].verdict.pass).toBe(true);
-	expect(results[1].error).toContain('stale_def');
-
-	const runner = readFileSync('scripts/gate-runner.ts', 'utf8');
-	expect(runner).toContain("'gate.sources'");
-	expect(runner).toContain("'gate.reports'");
-});
-
-test('measuring is split, e2e and the proofs run beside the lanes, and ci requires all', () => {
-	const runner = yaml('.github/workflows/gate-runner.yml').jobs.measure;
-	expect(runner.strategy.matrix.shard).toEqual([1, 2]);
+test('snapshot measurement and CI depend on every mandatory job and time out without blocking the queue', () => {
+	const wf = yaml('.github/workflows/verify-snapshot.yml');
+	expect(wf.jobs.measure.needs).toBe('plan');
+	expect(wf.jobs.report.needs).toBe('measure');
+	const ci = yaml('.github/workflows/ci.yml');
+	expect(Object.keys(ci.on)).toContain('merge_group');
+	expect(ci.jobs.report).toBeUndefined();
+	for (const job of Object.values(ci.jobs) as {
+		permissions?: object;
+		'timeout-minutes': number;
+	}[]) {
+		expect(job.permissions).not.toEqual('write-all');
+		expect(job.permissions ?? {}).not.toHaveProperty('id-token', 'write');
+		expect(job['timeout-minutes']).toBeLessThanOrEqual(30);
+	}
+	const step = ci.jobs.e2e.steps.find((s: { run?: string }) => s.run?.includes('test:e2e'));
+	expect(step?.['timeout-minutes']).toBeLessThanOrEqual(15);
 	const { jobs } = yaml('.github/workflows/ci.yml');
 	expect(jobs.e2e.needs).toBeUndefined();
 	// I-209: the Lean proofs and their differential test run in their own job, beside the lanes.
@@ -62,11 +36,20 @@ test('only the immutable verification workflow can be dispatched through the out
 	expect(existsSync('.github/workflows/promote.yml')).toBe(false);
 	const wf = yaml('.github/workflows/verify-snapshot.yml');
 	expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
-	expect(Object.keys(wf.on.workflow_dispatch.inputs).sort()).toEqual([
-		'candidate',
-		'manifest',
-		'snapshot'
-	]);
+	const inputs = wf.on.workflow_dispatch.inputs;
+	const plan = target.parse({ snapshot: '1', candidate: 'a'.repeat(40), manifest: 'b'.repeat(64) });
+	expect(Object.keys(inputs).sort()).toEqual(Object.keys(plan).sort());
+	for (const key of Object.keys(plan) as (keyof typeof plan)[]) {
+		expect(inputs[key]).toEqual({ type: 'string', required: true });
+		expect(target.safeParse({ ...plan, [key]: undefined }).success).toBe(false);
+		expect(target.safeParse({ ...plan, [key]: 'main' }).success).toBe(false);
+		const changed = target.parse({
+			...plan,
+			[key]: key === 'snapshot' ? '2' : 'c'.repeat(plan[key].length)
+		});
+		expect(audience(changed)).not.toBe(audience(plan));
+	}
+	expect(target.safeParse({ ...plan, branch: 'main' }).success).toBe(false);
 	expect(readFileSync('api/outbox/github.ts', 'utf8')).toContain(
 		'dispatchSnapshot(ctx.db.pool, w.snapshot, f.dispatch)'
 	);

@@ -25,8 +25,6 @@ export const CHECK = {
 	release: { name: 'maia release', app: MAIA_APP, on: ['live'] }
 } as const satisfies Record<string, { name: string; app: number; on: readonly Branch[] }>;
 
-export type CheckKey = keyof typeof CHECK;
-
 export const BRANCHES: readonly Branch[] = ['main', 'next', 'live'];
 
 /** The checks a branch requires, in the order of CHECK. */

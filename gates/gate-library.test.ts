@@ -1,3 +1,4 @@
+import { seedVerdict } from '../test/helpers/historical';
 // G-8 (I-17) The gate library for the viewer: every gate with its latest verdict and usage.
 // v2 (I-73): fixture gates become active through a merged intent (test/helpers/active-gate.ts).
 import { beforeAll, expect, test } from 'bun:test';
@@ -5,13 +6,12 @@ import { useLocal } from '../test/helpers/local';
 import { activeGate } from '../test/helpers/active-gate';
 
 let runOp: (name: string, input: unknown, user: any) => Promise<any>;
-let runCiOp: (name: string, input: unknown, ci: any) => Promise<any>;
-useLocal('gate-lib');
+const { ctx } = useLocal('gate-lib');
 const admin = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const traveler = { id: 'u-t', name: 'Tom', role: 'traveler', liveRole: 'traveler', agent: false };
 
 beforeAll(async () => {
-	({ runOp, runCiOp } = await import('../api/ops'));
+	({ runOp } = await import('../api/ops'));
 });
 
 const define = (title: string, scope: string) =>
@@ -31,8 +31,8 @@ test('gate.library lists every gate, global first, with its latest verdict and u
 	const intent = await runOp('intent.create', { title: 'Uses it' }, admin);
 	await runOp('intent.require', { intent: intent.id, gate: r.id }, admin);
 	const sha = 'c'.repeat(40);
-	await runCiOp(
-		'gate.report',
+	await seedVerdict(
+		ctx,
 		{ gate_id: g.id, def_hash: g.def_hash, value: 1 },
 		{ sha, ref: 'refs/heads/main', pr: null, event: 'push', runId: '1' }
 	);

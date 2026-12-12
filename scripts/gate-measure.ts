@@ -2,12 +2,10 @@
 // `bun run gates:changed`. A run gets a clean environment, the gate's 60 s limit and a test
 // gate its own bunfig and JUnit report (I-92); a metric prints its number as its last line; a
 // proof gate (I-209) builds its Lean package, 1 with no sorry.
-// I-239: with `trace`, the run goes under strace and the answer says what it read (its manifest).
 // I-306: on CI every run goes through the sandbox (scripts/gate-sandbox.ts), as its lane's user.
-import { mkdirSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, normalize, resolve } from 'node:path';
-import { readTrace, tracedCommand } from './gate-inputs';
+import { dirname } from 'node:path';
 import {
 	GATE_TIMEOUT_MS,
 	readReport,
@@ -29,27 +27,23 @@ export type Measurable = {
 };
 
 /**
- * Runs a command in the workspace with nothing from CI in its environment; traced into `trace`.
+ * Runs a command in the workspace with nothing from CI in its environment.
  * In the sandbox it runs as `lane`'s user in its own view of the workspace, `give` (paths outside it
  * the run must write) is that user's for the run only, and nothing it started outlives it.
  */
 export async function run(
 	ws: string,
 	cmd: string[],
-	trace?: string,
 	lane = 0,
 	give: string[] = [],
 	limit = GATE_TIMEOUT_MS
 ) {
 	const started = performance.now();
-	const traced = (c: string[]) => (trace ? tracedCommand(c, trace) : c);
 	const ids = sandboxOn() ? laneIds(lane) : null;
 	const box = ids ? laneRun(ids, ws) : null;
 	if (ids) own(give, ids);
 	const p = Bun.spawn(
-		ids && box
-			? sandboxCommand(cmd, { lane: ids, env: box.env, view: box.view, wrap: traced })
-			: traced(cmd),
+		ids && box ? sandboxCommand(cmd, { lane: ids, env: box.env, view: box.view }) : cmd,
 		{
 			cwd: ws,
 			timeout: limit,
@@ -85,46 +79,29 @@ export async function run(
 	};
 }
 
-let traces = 0;
-
-/** What a traced run read, or undefined when it cannot be known exactly. */
-function recorded(ws: string, g: Measurable, trace: string | undefined) {
-	if (!trace) return undefined;
-	const files = readTrace(trace, resolve(ws), normalize(g.spec.path));
-	return files ? { files } : undefined;
-}
-
-/**
- * One gate's value in the workspace: a test gate 1 or 0, a metric its number (NaN when it printed
- * none). I-239: with `record`, also the manifest of what the run read.
- */
-export async function measure(ws: string, g: Measurable, record = false, lane = 0) {
-	const trace = record ? join(tmpdir(), `maia-trace-${process.pid}-${++traces}`, 't') : undefined;
-	if (trace) mkdirSync(dirname(trace), { recursive: true });
+export async function measure(ws: string, g: Measurable, lane = 0) {
 	if (g.runner === 'test') {
 		const files = testFiles();
-		const r = await run(ws, testCommand(g.spec, files), trace, lane, [dirname(files.report)]);
+		const r = await run(ws, testCommand(g.spec, files), lane, [dirname(files.report)]);
 		const value = testValue(r.code, readReport(files), g.spec);
-		return { value, ms: r.ms, log: r.log, inputs: recorded(ws, g, trace) };
+		return { value, ms: r.ms, log: r.log };
 	}
 	// I-209: a proof gate builds the Lean package at spec.path (I-349: or the module a .lean file
 	// is, its theorems hash-locked); 1 only with no sorry.
 	if (g.runner === 'proof') {
 		const cmd = proofCommand(ws, g.spec.path);
-		if (!cmd)
-			return { value: 0, ms: 0, log: `${g.spec.path}: in no Lean package`, inputs: undefined };
-		const r = await run(ws, cmd, trace, lane);
+		if (!cmd) return { value: 0, ms: 0, log: `${g.spec.path}: in no Lean package` };
+		const r = await run(ws, cmd, lane);
 		return {
 			value: proofValue(r.code, r.log),
 			ms: r.ms,
-			log: r.log,
-			inputs: recorded(ws, g, trace)
+			log: r.log
 		};
 	}
-	const r = await run(ws, ['bun', g.spec.path], trace, lane);
+	const r = await run(ws, ['bun', g.spec.path], lane);
 	const last = r.out.trim().split('\n').at(-1)?.trim() ?? '';
 	const value = r.code === 0 && /^-?\d+(\.\d+)?$/.test(last) ? Number(last) : Number.NaN;
-	return { value, ms: r.ms, log: r.log, inputs: recorded(ws, g, trace) };
+	return { value, ms: r.ms, log: r.log };
 }
 
 /**
@@ -137,7 +114,6 @@ async function measureShared(ws: string, paths: string[], lane = 0) {
 	const r = await run(
 		ws,
 		sharedCommand(paths, files),
-		undefined,
 		lane,
 		[dirname(files.report)],
 		SHARED_TIMEOUT_MS
@@ -146,7 +122,7 @@ async function measureShared(ws: string, paths: string[], lane = 0) {
 }
 
 // A bounded batch limits the work repeated after one bad file. Named tests,
-// metrics and proofs retain their own process and input trace.
+// metrics and proofs retain their own process.
 export function batches<G extends Measurable>(gates: G[], lanes: number) {
 	const shared: G[] = [];
 	const jobs: G[][] = [];
@@ -162,12 +138,7 @@ export function batches<G extends Measurable>(gates: G[], lanes: number) {
 type Reading = Awaited<ReturnType<typeof measure>>;
 // Every batch occupies one sandbox lane. A failed process contributes no
 // evidence. Re-run only its members, and report missing values as absent.
-export async function measureBatch<G extends Measurable>(
-	ws: string,
-	group: G[],
-	lane: number,
-	record = false
-) {
+export async function measureBatch<G extends Measurable>(ws: string, group: G[], lane: number) {
 	const results = new Map<G, Reading>();
 	const r =
 		group.length > 1
@@ -187,15 +158,14 @@ export async function measureBatch<G extends Measurable>(
 			if (suite?.value === 1)
 				results.set(gate, {
 					...suite,
-					log: `passed with ${group.length - 1} other test gates`,
-					inputs: undefined
+					log: `passed with ${group.length - 1} other test gates`
 				});
 		}
 	}
 	for (const gate of group) {
 		if (results.has(gate)) continue;
 		try {
-			const m = await measure(ws, gate, record, lane);
+			const m = await measure(ws, gate, lane);
 			if (Number.isFinite(m.value)) results.set(gate, m);
 		} catch (e) {
 			console.warn('Gate unavailable', gate.spec.path, String(e));

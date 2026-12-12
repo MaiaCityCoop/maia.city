@@ -1,3 +1,4 @@
+import { seedGateChanges } from '../test/helpers/active-gate';
 // G (I-86) Gates, intents and skills are referenced by UUID only, never by identical content.
 // 2026-12-07, found building I-73: gate_def was keyed by def_hash alone, so a second gate with a
 // definition identical to the first reused the first gate's row and the judge left it active
@@ -7,24 +8,20 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { b64, claims, gateDef } from '../test/helpers/fixtures';
+import { b64, gateDef } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
-const { run, ci, sql } = useLocal('gate-uuid');
+const { run, ctx, sql } = useLocal('gate-uuid');
 
 let pr = 500;
-/** Gates take effect the way every gate change does (I-14): proposed on an intent, applied at its merge. */
+/** Seed historical gates after proposing them together on one intent. */
 async function landed(defs: object[]) {
 	const n = ++pr;
 	const i = await run('intent.create', { title: `carrier ${n}`, state: 'working' });
 	await run('intent.update', { intent: i.id, pr_number: n });
 	const ids: string[] = [];
 	for (const d of defs) ids.push((await run('gate.define', { ...d, intent: i.id })).id);
-	await ci(
-		'gate.apply',
-		{ pr: n },
-		claims.main(n.toString(16).padStart(40, '0'), { runId: `m${n}` })
-	);
+	await seedGateChanges(ctx.user, i.id);
 	return ids;
 }
 const same = (title: string) =>

@@ -1,10 +1,6 @@
 import { assertRevisionEditable } from './delivery';
-// I-14: gate changes travel with an intent. Proposing records them; the plan of that PR (and of
-// queued PRs ahead of it) measures them; the judge applies them at merge (api/judge.ts).
-import type { CiClaims } from '../ci';
 import type { GateDef } from '../gates';
 import { appendTrace } from './intents';
-import { recheck } from './judge-check';
 import { OpError, type OpContext } from './registry';
 
 /**
@@ -13,6 +9,7 @@ import { OpError, type OpContext } from './registry';
  * intent can propose it; an applied change is the judge's history and is refused.
  */
 export async function withdraw(ctx: OpContext, intent: string, gate: string) {
+	await assertRevisionEditable(ctx, intent);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`DELETE FROM gate_change WHERE intent_id = $1 AND gate_id = $2 AND applied_at IS NULL
 		 RETURNING pg_current_xact_id()::text AS txid`,
@@ -39,39 +36,7 @@ export async function withdraw(ctx: OpContext, intent: string, gate: string) {
 		kind: 'note',
 		title: `${g.name}: proposed version withdrawn`
 	});
-	await recheckOn(ctx, intent);
 	return w.txid;
-}
-
-/**
- * I-295: a change to the gates an intent proposes changes its open work, as a todo does (I-166):
- * post its PR's check again, so a green check never stands over a version no run measured.
- */
-async function recheckOn(ctx: OpContext, intent: string) {
-	// Never fails the proposal: the next run posts the check anyway.
-	await recheck(ctx, intent).catch(() => null);
-}
-
-/** Which intents' unapplied changes a run measures: its PR's, and in the queue those ahead. */
-const MEASURED_BY = `i.pr_number = $1 OR ($2 AND i.queued_at IS NOT NULL)`;
-
-export function proposedChanges(ctx: OpContext, ci: CiClaims) {
-	return ctx.db.query<{ gate_id: string; def_hash: string | null }>(
-		`SELECT c.gate_id, c.def_hash FROM gate_change c JOIN intent i ON i.id = c.intent_id
-		 WHERE c.applied_at IS NULL AND (${MEASURED_BY}) ORDER BY c.at`,
-		[ci.pr, ci.event === 'merge_group']
-	);
-}
-
-/** The planned gates with the run's proposed changes laid over the active ones. */
-export async function withChanges<T extends { gate_id: string }>(
-	ctx: OpContext,
-	ci: CiClaims,
-	planned: T[],
-	runnable: readonly string[]
-): Promise<T[]> {
-	if (ci.pr == null) return planned;
-	return overlay(ctx, planned, await proposedChanges(ctx, ci), runnable);
 }
 
 /** I-268: an intent's own unapplied changes, as its PR's plan will measure them. */
@@ -143,7 +108,7 @@ export async function storeVersion(
 	return w.txid;
 }
 
-// One write, trace and judge recheck per set of proposals. A retirement
+// One write and trace per set of proposals. A retirement
 // has no replacement definition and does not add a new requirement.
 export async function propose(
 	ctx: OpContext,
@@ -173,6 +138,5 @@ export async function propose(
 				: changes.length + ' gate versions proposed',
 		description: changes.map((c) => c.gate + ' ' + (c.def_hash ?? 'retire')).join('\n')
 	});
-	await recheckOn(ctx, intent);
 	return w.txid;
 }

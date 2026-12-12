@@ -1,11 +1,12 @@
-// I-51: gate.audit says what really measures each gate, from the same query as gate.plan.
+import { seedVerdict } from '../test/helpers/historical';
+// I-51: gate.audit says what really measures each gate, from the same query as gate.preview.
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { activeGate, retiredGate } from '../test/helpers/active-gate';
 import { closeWork } from '../test/helpers/close-work';
 
 let ops: any;
-useLocal('audit');
+const { ctx } = useLocal('audit');
 const admin = { id: 'u-a', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 const run = (name: string, input: object = {}): any => ops.runOp(name, input, admin);
 
@@ -73,7 +74,12 @@ test('every gate is told apart by what really measures it', async () => {
 		event: 'push',
 		runId: '1'
 	};
-	const plan = await ops.runCiOp('gate.plan', {}, claims);
+	const plan = {
+		gates: (await (await import('../api/ops/gates')).plannedGates(ctx, null)) as {
+			gate_id: string;
+			def_hash: string;
+		}[]
+	};
 	const measured = audit.gates.filter((g: any) => g.status === 'measured').map((g: any) => g.id);
 	expect(measured.sort()).toEqual(plan.gates.map((g: any) => g.gate_id).sort());
 	expect(audit.counts.measured).toBe(measured.length);
@@ -84,9 +90,9 @@ test('every gate is told apart by what really measures it', async () => {
 	// Numbers come from main only, never from a PR run.
 	const target = plan.gates[0];
 	const report = { gate_id: target.gate_id, def_hash: target.def_hash };
-	await ops.runCiOp('gate.report', { ...report, value: 1, ms: 40 }, claims);
+	await seedVerdict(ctx, { ...report, value: 1, ms: 40 }, claims);
 	const onPr = { ...claims, ref: 'refs/pull/9/merge', pr: 9, event: 'pull_request' };
-	await ops.runCiOp('gate.report', { ...report, value: 0, ms: 90 }, onPr);
+	await seedVerdict(ctx, { ...report, value: 0, ms: 90 }, onPr);
 	const after = (await run('gate.audit')).gates.find((g: any) => g.id === target.gate_id);
 	expect(after.last_main).toMatchObject({ pass: true, value: 1, ms: 40 });
 });

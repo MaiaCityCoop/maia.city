@@ -44,7 +44,7 @@ const on = (file: string) =>
 	).on;
 
 test('CI and the gates keep workflow_dispatch and lose their own schedules; no workflow schedules remain', () => {
-	for (const file of ['ci.yml', 'gates.yml']) {
+	for (const file of ['ci.yml', 'verify-snapshot.yml', 'stage-snapshot.yml']) {
 		expect(Object.keys(on(file))).toContain('workflow_dispatch');
 		expect(Object.keys(on(file))).not.toContain('schedule');
 	}

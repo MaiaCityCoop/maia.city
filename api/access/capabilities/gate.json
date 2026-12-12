@@ -1,8 +1,4 @@
 {
-	"gate.apply": {
-		"description": "I-14",
-		"groups": ["ci-gates"]
-	},
 	"gate.audit": {
 		"description": "What really measures each gate, and which active gates have no Skill yet (no_skill, I-69)",
 		"groups": ["admin"]
@@ -10,14 +6,6 @@
 	"gate.define": {
 		"description": "Propose a gate, or a new version of one (give id), on an intent",
 		"groups": ["admin"]
-	},
-	"gate.divergence": {
-		"description": "I-379: the planned gates whose locked source is not main's committed file",
-		"groups": ["ci-gates"]
-	},
-	"gate.finish": {
-		"description": "End the token's run (I-53)",
-		"groups": ["ci-gates"]
 	},
 	"gate.from_branch": {
 		"description": "Propose new versions of existing gates from the intent's own branch (I-228)",
@@ -35,45 +23,17 @@
 		"description": "All gates",
 		"groups": ["admin", "avenmaia"]
 	},
-	"gate.plan": {
-		"description": "The gates to run for the token's run",
-		"groups": ["ci-gates"]
-	},
 	"gate.preview": {
 		"description": "The gates an intent's PR will measure, with what the judge holds each to (I-268)",
 		"groups": ["admin"]
-	},
-	"gate.report": {
-		"description": "Report one gate's measurement for the token's commit; the judge returns the verdict",
-		"groups": ["ci-gates"]
-	},
-	"gate.reports": {
-		"description": "I-96",
-		"groups": ["ci-gates"]
 	},
 	"gate.retire": {
 		"description": "Propose retiring a gate on an intent",
 		"groups": ["admin"]
 	},
-	"gate.revert": {
-		"description": "I-379: the revert of these main commits landed; their merges' gate versions go back",
-		"groups": ["ci-gates"]
-	},
-	"gate.reuse": {
-		"description": "I-66",
-		"groups": ["ci-gates"]
-	},
 	"gate.skill": {
 		"description": "Put a gate in its one Skill (I-69)",
 		"groups": ["admin"]
-	},
-	"gate.source": {
-		"description": "A gate version's source, by its hash, as base64",
-		"groups": ["ci-gates"]
-	},
-	"gate.sources": {
-		"description": "I-96",
-		"groups": ["ci-gates"]
 	},
 	"gate.withdraw": {
 		"description": "Take back a gate change proposed on an intent by mistake",

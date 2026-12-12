@@ -10,11 +10,9 @@ import { readFileSync } from 'node:fs';
 const PART_4 = [
 	'gates/mcp-briefing.test.ts',
 	'gates/mcp-instructions.test.ts',
-	'gates/merge-queue.test.ts',
 	'gates/mod-rules.test.ts',
 	'gates/never-silent.test.ts',
 	'gates/next-measures.test.ts',
-	'gates/next-own-time.test.ts',
 	'gates/next-stage-fast.test.ts',
 	'gates/no-card-backwards.test.ts',
 	'gates/no-direct-activation.test.ts',
@@ -25,9 +23,7 @@ const PART_4 = [
 	'gates/open-work.test.ts',
 	'gates/overlaps.test.ts',
 	'gates/own-version-measured.test.ts',
-	'gates/pinned-plan.test.ts',
 	'gates/pipeline-watch.test.ts',
-	'gates/pr-first-plan.test.ts',
 	'gates/pr-link-holder.test.ts'
 ];
 

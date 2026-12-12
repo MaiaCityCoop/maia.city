@@ -48,7 +48,7 @@ A failed prerequisite's replacement needs a new review of dependent revisions.
 
 A pending gate proposal returns `policy_review_required` before the intent can
 enter a cumulative release. Keep its proposal open for the policy review.
-The branch CI writer cannot activate a policy once the Live stream exists.
+Only the trusted snapshot workflow may report measurements to Live.
 The signed policy transition is still required before enabling production.
 
 ## Trusted host deployment
@@ -80,7 +80,18 @@ Set these inputs through the host's secret manager.
   bound on the Live function. The host leaves both bindings untouched on Live
   and clears them on Next. Never install App or worker credentials on the host.
 
-Run each step separately with its own target settings.
+Run each step separately with its own target settings. Check the original
+verifier run succeeded including attestation. Before staging, verify the
+archive against the Live digest and the approved runner using an authenticated
+GitHub CLI with read access to attestations.
+
+```sh
+bun --no-env-file scripts/provenance.ts "$ARCHIVE" "$ARTIFACT" "$MAIA_DEPLOY_RUNNER"
+```
+
+The staging adapter contract uses the trusted checkout on main and the Next
+environment. It needs a Neon credential for staging. The observer separately
+checks provenance again before anonymous auth probes and reporting.
 
 ```sh
 bun --no-env-file delivery/deploy-host.ts apply next "$SNAPSHOT" "$ARCHIVE"
@@ -102,7 +113,8 @@ The host holds a per-target transaction lock and checks authorization before
 each write. All database files, jobs and Neon policy must match the installed
 reviewed tree. Policy or schema changes require a reviewed runner update.
 Only the installed migrator runs. Neon receives the prebuilt API with bundling
-disabled. The host checks API readiness before a fast-forward Pages push, then
+disabled. After API readiness, the Live host checks the Zernio webhook and
+its test delivery. The host then performs a fast-forward Pages push and
 checks API identity and the served manifest. No rebuild or force push occurs.
 
 A lost lock or failed readiness check stops the attempt. External writes can
@@ -118,3 +130,58 @@ point under operator review. Cross-service rollback is manual.
 - Provision the trusted deployment host and rehearse interruption and recovery.
 - Reconcile in-flight intent IDs, check the board on staging, then verify one
   real signed delivery and measure sustained throughput under contention.
+
+## Retirement evidence for the CI cut
+
+### PR runner fetched locked sources and measured grouped tests
+
+test/runner.test.ts exercises materialization, source substitution, per-file isolation and absent results. test/snapshot-inventory.test.ts checks inventory.
+
+Verify real hosted execution on the trusted runner.
+
+### PR judge accepted only authorized jobs and pinned reports
+
+test/judge.test.ts rejects retired endpoints, stale keys and nonfinite values. delivery/exercise.ts checks authenticated HTTP submissions.
+
+Required GitHub contexts still refer to the branch path.
+
+### Main verdict tightened baselines and alerted on regressions
+
+Signed policy fixes the baseline. gates/bisect.test.ts isolates bad revisions before advancement.
+
+Automatic ratchet updates retired. Owner review of policy changes and rollback is still required.
+
+### Branch release and deployment
+
+test/snapshot-authorization.test.ts checks archive, consent and recovery against isolated hosts.
+
+Real staging, independent observation and production rollback remain unverified.
+
+### Branch bundle and site attestations
+
+verify-snapshot.yml attests release.tar after successful verification. gates/fail-closed-release.test.ts checks the exact SHA-256, main workflow and runner identity.
+
+Confirm real GitHub attestation issuance and verification before staging.
+
+### Next smoke and runtime checks
+
+gates/train-bisect.test.ts, gates/stage-deploy-fast.test.ts and gates/runtime-invariants.test.ts cover anonymous refusals, MCP challenge and zero invariant count. gates/live-stage-probes.test.ts exercises overlapping probes.
+
+The old GitHub status timing subtraction is retired. Measure real switch and total latency independently.
+
+### Environment credentials and integrations
+
+gates/secrets-reach-live.test.ts and the billing, Postmark and Zernio tests check synthetic target bindings. neon-contract.yml exercises staging database, realtime and storage before observation.
+
+Verify real environment provisioning, Live App binding and sandbox integration without exposing production keys.
+Keep production on its current policy until all required controls have a verified successor.
+
+### Fresh measurement and integrity
+
+Every checkout verifies HEAD, the index and each tracked blob before building.
+Each assignment executes again. No branch verdict cache, tracing or cross-run
+reuse remains. Live recomputes the verdict set from immutable keys, reviewed
+baselines and fresh readings. The release binds the snapshot, manifest, proof
+and archive. The repeat-execution, changed-input and replay controls are in
+test/runner.test.ts, test/snapshot-checkout.test.ts, test/judge.test.ts and
+test/snapshot-recovery.test.ts.

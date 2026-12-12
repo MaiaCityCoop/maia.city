@@ -183,13 +183,13 @@ test('failed runs cannot restart workers or dispatch a workflow', async () => {
 	setFire(fire);
 	const { applyDelivery } = await import('../api/ops/github-events');
 	for (const branch of ['main', 'next'] as const) {
-		const run = claims.main('a'.repeat(40), { branch });
+		const run = claims.main('a'.repeat(40));
 		await applyDelivery(ctx, branch, 'workflow_run', {
 			action: 'completed',
 			workflow_run: {
 				name: 'CI',
 				event: run.event,
-				head_branch: run.branch,
+				head_branch: branch,
 				conclusion: 'failure',
 				head_sha: run.sha
 			}
@@ -197,7 +197,9 @@ test('failed runs cannot restart workers or dispatch a workflow', async () => {
 	}
 	expect(fired).toEqual([]);
 	expect(dispatched).toEqual([]);
-	expect(readFileSync('api/ops/ci.ts', 'utf8')).not.toContain('startWorker');
+	expect(existsSync('api/ops/ci.ts')).toBe(false);
+	for (const module of ['github-events', 'snapshot'])
+		expect(readFileSync('api/ops/' + module + '.ts', 'utf8')).not.toContain('startWorker');
 });
 
 test('worker instructions match explicit starts', async () => {

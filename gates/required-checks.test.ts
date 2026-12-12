@@ -1,8 +1,8 @@
 // Required checks stay pinned. Retired release branches remain locked.
 // Snapshot signatures authorize an exact staged artifact in Live only.
 import { afterAll, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { CHECK, type CheckKey } from '../api/checks';
+import { existsSync, readFileSync } from 'node:fs';
+import { CHECK } from '../api/checks';
 import type { User } from '../api/identity';
 import { checksOf, drift, generated, type Ruleset } from '../api/rulesets';
 import { desired } from '../scripts/rulesets';
@@ -12,27 +12,22 @@ import { useLocal } from '../test/helpers/local';
 const read = (f: string) => readFileSync(f, 'utf8');
 const MAIA = CHECK.judge.app;
 
-/** The source that shows each check is posted where api/checks.ts says, on that check's PR heads. */
-const PROOF: Record<Exclude<CheckKey, 'release'>, () => boolean> = {
-	gates: () =>
-		/pull_request:\s*\n\s*branches: \[main\]/.test(read('.github/workflows/gates.yml')) &&
-		/\n {2}gates:\n {4}uses: MaiaCityCoop\/maia\.city\/\.github\/workflows\/gate-runner\.yml@main/.test(
-			read('.github/workflows/gates.yml')
-		) &&
-		/\n {4}name: gates\n/.test(read('.github/workflows/gate-runner.yml')),
-	ci: () =>
-		/pull_request:\s*\n\s*branches: \[main\]/.test(read('.github/workflows/ci.yml')) &&
-		/\n {2}ci:\n(?! {4}name:)/.test(read('.github/workflows/ci.yml')),
-	// The judge ends each PR's gate run with it (gate.finish); only PRs into main run the gates.
-	judge: () =>
-		read('api/forge.ts').includes('CHECK_NAME = CHECK.judge.name') &&
-		/name: CHECK_NAME/.test(read('api/ops/judge-check.ts') + read('api/ops/ci.ts')),
-	// Posted on next's head when CI passed its tree on main; a live promotion's head is that commit.
-	carried: () =>
-		read('api/forge.ts').includes('CI_CHECK_NAME = CHECK.carried.name') &&
-		read('api/ops/ci-pass.ts').includes('CI_CHECK_NAME')
-};
-
+// The former required contexts remain locked until the external ruleset cutover.
+test('no retired context can be forged by a branch workflow', () => {
+	const ci = read('.github/workflows/ci.yml');
+	expect(ci).toMatch(/pull_request:\s*\n\s*branches: \[main\]/);
+	expect(ci).toMatch(/\n {2}ci:\n(?! {4}name:)/);
+	for (const f of ['gates.yml', 'gate-runner.yml', 'deploy.yml'])
+		expect(existsSync('.github/workflows/' + f)).toBe(false);
+	for (const f of ['judge-check', 'ci', 'ci-pass'])
+		expect(existsSync('api/ops/' + f + '.ts')).toBe(false);
+	for (const f of ['ci', 'verify-snapshot', 'stage-snapshot']) {
+		const workflow = read('.github/workflows/' + f + '.yml');
+		expect(workflow).not.toMatch(
+			/checks: write|statuses: write|write-all|maia judge|maia ci|maia release/
+		);
+	}
+});
 /** What is wrong with a set of rulesets, one line each; empty when every check has a producer. */
 function violations(sets: Pick<Ruleset, 'name' | 'rules' | 'conditions'>[]): string[] {
 	const out: string[] = [];
@@ -57,10 +52,9 @@ const required = (sets: Ruleset[], branch: string) =>
 		.flatMap((r) => checksOf(r).map((c) => c.context));
 
 test('required checks remain pinned to their App, with the retired release branch locked', () => {
-	for (const [key, proof] of Object.entries(PROOF)) expect(proof(), key).toBe(true);
 	const sets = desired();
 	expect(CHECK.release).toEqual({ name: 'maia release', app: 6094862, on: ['live'] });
-	expect(Object.keys(CHECK).sort()).toEqual([...Object.keys(PROOF), 'release'].sort());
+	expect(Object.keys(CHECK).sort()).toEqual(['carried', 'ci', 'gates', 'judge', 'release']);
 	expect(violations(sets)).toEqual([]);
 	// The rules are generated from api/checks.ts: a file edited by hand fails here.
 	for (const g of generated())

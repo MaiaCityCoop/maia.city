@@ -180,7 +180,7 @@ app.route('/webhooks/polar', polarWebhook);
 // I-148: Postmark reports mail events and inbound mail; basic auth, see api/routes/postmark.ts.
 app.route('/webhooks/postmark', postmarkWebhook);
 
-// The gate runner: GitHub Actions OIDC tokens only (see api/ci.ts), never a browser or an agent.
+// Snapshot delivery and billing sync: GitHub Actions OIDC tokens only (see api/ci.ts), never a browser or an agent.
 // I-410: the keys come with the request (app.fetch(req, { ciKeys }) in tests), GitHub's otherwise.
 app.post('/ci/:name', async (c) => {
 	const keys = (c.env as AppEnv['Bindings'] | undefined)?.ciKeys ?? githubCiKeys;

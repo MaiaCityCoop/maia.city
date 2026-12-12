@@ -1,3 +1,4 @@
+import { seedVerdict } from '../test/helpers/historical';
 // I-233: avenMAIA answers a question about the gate library in one turn. Seen 2026-12-09: asked
 // "list the ratchet gates that go towards 0 or 1 but are not there yet", she ran out of her 8 steps
 // twice. Her steps (maia_message) show why: gate.list carries no measured value, and four of her
@@ -13,7 +14,7 @@ import { useLocal } from '../test/helpers/local';
 
 let setAiGateway: (g: any) => void;
 const admin: User = { id: 'u-gate-q', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { run: runOp, ci: runCiOp } = useLocal('gate-questions', {
+const { run: runOp, ctx } = useLocal('gate-questions', {
 	as: admin,
 	env: { REDPILL_API_KEY: 'rp-test' }
 });
@@ -36,7 +37,7 @@ const define = (title: string, rule: string, runner = 'metric') =>
 	});
 
 const report = (g: { id: string; def_hash: string }, value: number, sha: string) =>
-	runCiOp('gate.report', { gate_id: g.id, def_hash: g.def_hash, value }, main(sha));
+	seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value }, main(sha));
 
 test('gate.library { ratchet: true } answers only active ratchets, with rule, baseline and value on main', async () => {
 	const count = await define('q-count', '<= 14');
@@ -47,6 +48,11 @@ test('gate.library { ratchet: true } answers only active ratchets, with rule, ba
 	await report(rate, 0.93, 'a');
 	await report(exact, 0, 'a');
 
+	await ctx.db.query('update gate set baseline=12 where id=$1', [count.id]);
+	await ctx.db.query(
+		'insert into baseline(id,gate_id,value,commit_sha) values(gen_random_uuid(),$1,12,$2)',
+		[count.id, '1'.repeat(40)]
+	);
 	const lib = await runOp('gate.library', { ratchet: true, limit: 500 }, admin);
 	const names = lib.map((g: { id: string }) => g.id);
 	expect(names).toEqual(expect.arrayContaining([count.id, rate.id]));

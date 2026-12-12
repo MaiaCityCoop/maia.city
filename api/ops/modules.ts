@@ -11,7 +11,6 @@ export { billingSelfOps } from './billing-self';
 export { bootOps } from './boot';
 export { brainJobOps } from './brain-jobs';
 export { brainUpkeepOps } from './brain-upkeep';
-export { ciOps, stateOps } from './ci';
 export { claimOps } from './claims';
 export { duplicateOps } from './duplicates';
 export { gateFromBranchOps } from './gate-from-branch';

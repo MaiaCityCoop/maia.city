@@ -9,7 +9,6 @@ import billing from './billing.json';
 import blob from './blob.json';
 import board from './board.json';
 import brain from './brain.json';
-import ci from './ci.json';
 import dashboard from './dashboard.json';
 import decision from './decision.json';
 import duplicates from './duplicates.json';
@@ -29,8 +28,6 @@ import pipeline from './pipeline.json';
 import ref from './ref.json';
 import release from './release.json';
 import rules from './rules.json';
-import runtime from './runtime.json';
-import stage from './stage.json';
 import storage from './storage.json';
 import stories from './stories.json';
 import todo from './todo.json';
@@ -47,7 +44,6 @@ export const AREAS: Record<string, Record<string, object>> = {
 	blob,
 	board,
 	brain,
-	ci,
 	dashboard,
 	decision,
 	duplicates,
@@ -67,8 +63,6 @@ export const AREAS: Record<string, Record<string, object>> = {
 	ref,
 	release,
 	rules,
-	runtime,
-	stage,
 	storage,
 	stories,
 	todo,

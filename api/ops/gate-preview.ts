@@ -1,14 +1,9 @@
-// I-268: what a session reads to judge its PR's gates before it pushes (bun run gates:changed).
-// The plan is gate.plan's own rule (plannedGates, then the intent's proposed versions laid over
-// the active ones); a person asks it by intent, since only CI holds the token gate.plan needs.
-// I-300: the answer is one short row per gate (about 290 gates in well under 32 KB), and the
-// planned sources of the gates a session names, so its check measures what the PR will run.
+// Preview the exact versions proposed on this intent, including their locked sources.
 import * as z from 'zod';
-import { sourceOf } from './ci';
 import { changesOf, overlay } from './gate-changes';
 import { plannedGates, RUNNABLE } from './gates';
 import { intentId, intentKey } from './intents';
-import { defineOp, OpError, type OpContext } from './registry';
+import { defineOp, OpError, one, type OpContext } from './registry';
 
 /** The row's columns; scripts/gates-changed.ts reads rows by these names. */
 export const PREVIEW_COLUMNS = [
@@ -43,6 +38,13 @@ async function planOf(ctx: OpContext, id: string) {
 	return overlay(ctx, active, await changesOf(ctx, id), RUNNABLE);
 }
 
+async function sourceOf(ctx: OpContext, hash: string) {
+	await one(ctx.db.query('SELECT 1 FROM gate_def WHERE source_hash = $1', [hash]));
+	const bytes = await ctx.files.get(`blobs/${hash}`);
+	if (!bytes) throw new OpError(404, 'not_found');
+	return Buffer.from(bytes).toString('base64');
+}
+
 /** I-300: the planned sources of the named gates, as the judge stores them. */
 async function sourcesOf(ctx: OpContext, gates: Planned[], names: string[]) {
 	const byName = new Map(gates.map((g) => [g.name.toUpperCase(), g]));
@@ -60,7 +62,7 @@ export const previewOps = [
 		name: 'gate.preview',
 		kind: 'query',
 		description:
-			"I-268: the gates the intent's PR will measure (as gate.plan plans them: active global gates, delivered intents' gates and its own, with its proposed versions laid over the active ones), each with what the judge holds it to. I-300: one row per gate, in `columns` order: name, runner, path, test (the spec's test name or null), rule, tolerance, baseline (null when none), main (main's last value at that version), def and source (12-hex prefixes of the version and source hashes). With `sources` (gate names) it answers only those gates' planned sources ({ path, base64 }) instead. Save the answers as JSON and run `bun run gates:changed <files>` to measure and judge them locally before pushing.",
+			"Preview global and delivered gates plus this intent's requirements and pending versions. Each row follows columns. The def and source fields are 12-character hash prefixes. Main history is informational. Request sources by gate name for the locked bytes. Run bun run gates:changed with the saved answers for local verification. Only the complete immutable Live policy authorizes delivery.",
 		input: z.object({
 			intent: intentKey,
 			sources: z

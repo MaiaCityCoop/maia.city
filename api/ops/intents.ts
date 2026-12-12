@@ -6,7 +6,6 @@ import { names, overlapping, touchesOf } from '../overlaps';
 import { tx } from './brain-store';
 import { CLAIM_LOCK, inTransaction, transaction } from './tx';
 import { intentTwins } from './duplicates';
-import { recheckTodo } from './judge-check';
 import { UNMET, waitsOf } from './needs';
 import { openWork } from './open-work';
 import {
@@ -860,7 +859,6 @@ export const intentOps = [
 					ctx.user.id
 				]);
 				const txid = await link(ctx, owner, 'todo', id);
-				await recheckTodo(ctx, id);
 				return { id, txid };
 			});
 		}
@@ -890,8 +888,6 @@ export const intentOps = [
 						[i.id, i.title ?? null, done, i.drop ?? null]
 					)
 				);
-				// I-166: the PR's judge check follows the open work as it changes.
-				await recheckTodo(ctx, i.id);
 				return written;
 			});
 		}

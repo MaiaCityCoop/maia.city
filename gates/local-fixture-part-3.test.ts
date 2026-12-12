@@ -10,8 +10,6 @@ const PART_3 = [
 	'intent-progress-own-tree',
 	'intent-progress',
 	'job-runs',
-	'judge-check',
-	'judge-green',
 	'judge-trust',
 	'live-auto-merge',
 	'live-guards',

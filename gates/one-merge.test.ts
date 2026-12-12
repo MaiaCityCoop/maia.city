@@ -43,7 +43,7 @@ test('no product module or workflow merges PRs or advances protected branches', 
 	]) {
 		expect(writes('api/planted.ts', planted), planted).toBe(true);
 	}
-	const runner = readFileSync('.github/workflows/gate-runner.yml', 'utf8');
+	const runner = readFileSync('.github/workflows/verify-snapshot.yml', 'utf8');
 	expect(runner).not.toContain('create-github-app-token');
 });
 

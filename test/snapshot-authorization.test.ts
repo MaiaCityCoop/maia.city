@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { deployArchive } from '../delivery/deploy-host';
 import { rehearsal } from './helpers/deploy-host';
 import {
@@ -14,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { releaseFixture } from './helpers/release-fixture';
 import { register as registerKey } from './helpers/release-key';
 import { beforeEach, expect, test } from 'bun:test';
-import { bind, digest, sourceHash, plan, verdicts } from '../api/gates/snapshot';
+import { bind, digest, plan, verdicts } from '../api/gates/snapshot';
 import { liveRelease } from './helpers/live-release';
 import { selectAuthorization, withDeploymentPreflight } from '../delivery/authorization';
 
@@ -133,7 +134,11 @@ async function signedPackage(seed: string, wrongSite = false) {
 		const path = join(dir, 'release.tar');
 		const bytes = releaseFixture(seed.repeat(40));
 		writeFileSync(path, bytes);
-		const { snapshot, candidate, artifact } = await verified(seed, 1, sourceHash(bytes));
+		const { snapshot, candidate, artifact } = await verified(
+			seed,
+			1,
+			createHash('sha256').update(bytes).digest('hex')
+		);
 		const checked = (env: 'live' | 'next', use: Parameters<typeof withDeploymentPreflight>[5]) =>
 			withDeploymentPreflight(db, env, snapshot, path, dir, use);
 		const forbidden = async () => {
@@ -225,11 +230,24 @@ async function signedPackage(seed: string, wrongSite = false) {
 			expect(calls.find(({ args }) => args.includes('push'))?.args).toContain(
 				'https://github.com/MaiaCityCoop/' + domain + '.git'
 			);
+			const webhook = calls.filter(({ args }) => args.includes('scripts/zernio-webhook.ts'));
+			expect(webhook).toHaveLength(target === 'live' ? 1 : 0);
+			if (target === 'live') {
+				expect(webhook[0].args).toEqual(['--no-env-file', 'scripts/zernio-webhook.ts']);
+				expect(webhook[0].env).toMatchObject({
+					ZERNIO_API_KEY: deploy.env.ZERNIO_API_KEY,
+					ZERNIO_WEBHOOK_SECRET: deploy.env.ZERNIO_WEBHOOK_SECRET
+				});
+				expect(calls.indexOf(webhook[0])).toBeGreaterThan(calls.indexOf(deploy));
+				expect(calls.indexOf(webhook[0])).toBeLessThan(
+					calls.findIndex(({ args }) => args.includes('push'))
+				);
+			}
 			for (const { cmd, args, env } of calls) {
 				expect(env.MAIA_COORDINATOR_URL).toBeUndefined();
 				expect(env.MAIA_PAGES_TOKEN).toBeUndefined();
 				expect(Boolean(env.NEON_API_KEY)).toBe(cmd === 'neon');
-				expect(Boolean(env.DATABASE_URL)).toBe(cmd === 'bun');
+				expect(Boolean(env.DATABASE_URL)).toBe(cmd === 'bun' && args.includes('api/migrate.ts'));
 				expect(Boolean(env.GIT_CONFIG_VALUE_0)).toBe(
 					args.includes('push') || args.includes('fetch')
 				);

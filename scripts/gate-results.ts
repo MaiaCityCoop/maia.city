@@ -2,52 +2,6 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// I-53: what the measuring job hands the reporting job. It keeps one finite value per gate that the
-// judge's fresh plan names, under the planned version, and drops everything else. I-322: and the
-// manifest main's runner traced (strace outside the sandbox, I-306), in the one shape the judge takes.
-// I-380: and only a result that ran in the sandbox: one measured without it is dropped, so the judge
-// sees that gate as not measured.
-export type Planned = { gate_id: string; def_hash: string };
-export type Result = Planned & {
-	value: number;
-	ms: number;
-	log: string;
-	/** I-239: what the run read. I-322: the measuring job's too; the judge keeps only its hash. */
-	inputs?: { files: string[] };
-	/** I-380: main's runner ran it in the sandbox (I-306); only such a result is reported. */
-	sandboxed: boolean;
-};
-
-/** I-322: a manifest as the judge's report takes it, or nothing: the reporter passes no other shape. */
-function manifest(inputs: unknown): { files: string[] } | undefined {
-	const files = (inputs as { files?: unknown } | null)?.files;
-	if (!Array.isArray(files) || files.length > 20_000) return undefined;
-	const ok = files.every((f) => typeof f === 'string' && /^[fdp]:[^\0]{1,1024}$/.test(f));
-	return ok ? { files: [...files] } : undefined;
-}
-
-export function acceptResults<P extends Planned>(plan: P[], results: Result[]) {
-	const wanted = new Set(plan.map((g) => `${g.gate_id} ${g.def_hash}`));
-	const seen = new Set<string>();
-	const kept: Result[] = [];
-	for (const r of Array.isArray(results) ? results : []) {
-		const key = `${r?.gate_id} ${r?.def_hash}`;
-		if (!wanted.has(key) || seen.has(r.gate_id) || !Number.isFinite(r.value)) continue;
-		if (r.sandboxed !== true) continue;
-		seen.add(r.gate_id);
-		kept.push({
-			gate_id: r.gate_id,
-			def_hash: r.def_hash,
-			value: r.value,
-			ms: Number.isInteger(r.ms) && r.ms >= 0 ? r.ms : 0,
-			log: String(r.log ?? '').slice(-1024 * 1024),
-			sandboxed: true,
-			...(manifest(r.inputs) ? { inputs: manifest(r.inputs) } : {})
-		});
-	}
-	return kept;
-}
-
 /** Every gate run ends by itself after this long (the process is killed). */
 export const GATE_TIMEOUT_MS = 60_000;
 

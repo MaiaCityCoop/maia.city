@@ -8,7 +8,6 @@ import { readFileSync } from 'node:fs';
 
 const PART_5 = [
 	'pr-linked-on-open',
-	'pr-plan-delivered',
 	'promote-lands',
 	'proposal-shipping',
 	'provenance',
@@ -20,14 +19,13 @@ const PART_5 = [
 	'release-card',
 	'release-review',
 	'release-signature',
-	'replan-on-rerun',
 	'required-checks',
 	'rules-carrier',
 	'runtime-invariants',
-	'security-reuse',
 	'session-files',
 	'skills-grid',
-	'skills-owned'
+	'skills-owned',
+	'snapshot-trust'
 ].map((f) => `gates/${f}.test.ts`);
 
 // The same patterns gates/arch/test-setup-copies.ts counts.

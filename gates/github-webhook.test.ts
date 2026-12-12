@@ -1,3 +1,4 @@
+import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-220) GitHub tells us; we do not ask. Before, every open board asked GitHub for every open
 // PR every 30 s (intent.pr_status): seconds late at best, and most of the shared API budget.
 // Now the avenMAIA App's webhook, signed (X-Hub-Signature-256) and applied once per delivery,
@@ -9,7 +10,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import type { PrFacts } from '../api/shared';
 import type { User } from '../api/identity';
 import { SECRETS } from '../api/services/registry';
@@ -159,8 +160,9 @@ test('the board follows the rows live and no longer polls GitHub', async () => {
 	expect(read('src/lib/intents.svelte.ts')).toContain("firstFromBoot('intent.live_prs')");
 	expect(read('api/ops/prs.ts')).not.toMatch(/getForge|pulls\(/);
 	// The secret reaches live only.
-	expect(read('.github/workflows/deploy.yml')).toMatch(
-		/MAIA_GITHUB_WEBHOOK_SECRET: \$\{\{ github\.ref_name == 'live' && secrets\.MAIA_GITHUB_WEBHOOK_SECRET \|\| '' \}\}/
+	expect(sampleRuntime('next').MAIA_GITHUB_WEBHOOK_SECRET).toBeUndefined();
+	expect(sampleRuntime('live').MAIA_GITHUB_WEBHOOK_SECRET).toBe(
+		'live-test-MAIA_GITHUB_WEBHOOK_SECRET'
 	);
 });
 
@@ -169,7 +171,9 @@ test('no secret is named so GitHub refuses to store it', () => {
 		.map((s) => s.env)
 		.filter((env) => env.startsWith('GITHUB_'));
 	expect(refused).toEqual([]);
-	const workflows = read('.github/workflows/deploy.yml').match(/secrets\.(\w+)/g) ?? [];
+	const workflows = readdirSync('.github/workflows').flatMap(
+		(file) => read('.github/workflows/' + file).match(/secrets\.(\w+)/g) ?? []
+	);
 	expect(
 		workflows.filter((s) => s.startsWith('secrets.GITHUB_') && s !== 'secrets.GITHUB_TOKEN')
 	).toEqual([]);

@@ -1,5 +1,4 @@
-// Calling live's /ci ops from a workflow job with its GitHub OIDC token. Shared by the gate runner
-// and CI's report job (I-68). No package imports: the report job never runs `bun install`.
+// Snapshot verifier and deployment observer use audience-bound GitHub OIDC tokens.
 import { LIVE_API_URL } from '../api/urls';
 /** A /ci/:op call live answered with an error. */
 export class OpCallError extends Error {
@@ -60,9 +59,4 @@ export async function call<T>(token: string, op: string, input: object): Promise
 	})) as T & { error?: string };
 	if (!res.ok) throw new OpCallError(op, res.status, body?.error ?? '');
 	return body;
-}
-
-/** I-246: runs one CI op on live with a token that is valid now, however long the job has run. */
-export async function callLive<T>(op: string, input: object): Promise<T> {
-	return call<T>(await oidcToken(), op, input);
 }

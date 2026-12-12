@@ -119,7 +119,8 @@ export function verifiedArtifact(path: string, candidate: string, expected?: str
 	const stat = lstatSync(path);
 	if (!stat.isFile() || stat.size > 128 * 1024 * 1024) throw Error('Invalid artifact file');
 	const bytes = readFileSync(path);
-	const hash = sourceHash(bytes);
+	// GitHub Sigstore and Live must agree on the exact archive SHA-256.
+	const hash = createHash('sha256').update(bytes).digest('hex');
 	if (expected !== undefined && expected !== hash) throw Error('Artifact digest mismatch');
 	const files = inspect(bytes);
 	if (

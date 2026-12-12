@@ -1,14 +1,11 @@
 import type * as z from 'zod';
 import type { Adapters } from '../adapters';
-import type { CiClaims } from '../ci';
 import type { User } from '../identity';
 
 export type OpContext = Adapters & {
 	user: User;
 	env: string;
 	isAccountSystem: boolean;
-	/** Set only for ops called by CI with a verified GitHub OIDC token. */
-	ci?: CiClaims;
 	/** Progress events for the stream route (I-33); absent on the plain route, so ops may skip them. */
 	emit?: Emit;
 };

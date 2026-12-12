@@ -1,7 +1,8 @@
+import type { OpContext } from './registry';
 import { config, NEXT_API_URL } from '../config';
 import { getForge, type Forge } from '../forge';
 import { log } from '../log';
-import { verify, type Health } from '../provenance';
+import { verify, type Health, type Evidence } from '../provenance';
 import { drift, wanted } from '../rulesets';
 import { egress } from '../services';
 
@@ -33,8 +34,32 @@ async function checkRulesets(forge: Reader): Promise<number | null> {
 	return found.length;
 }
 
-/** I-255: each environment's bundle against its attestations; each untraced one an alarm. */
-async function checkProvenance(forge: Reader, served: { next: Health | null; live: Health }) {
+// Select the latest deployment first. A stale release must never explain a rollback.
+type Context = Pick<OpContext, 'db'>;
+async function latest(ctx: Context, branch: 'next' | 'live') {
+	const [row] = await ctx.db.query<Evidence>(
+		`
+ with last_release as (
+ select snapshot,staged,receipt,signed_at from delivery.release where not $1::boolean or observed is not null
+ order by snapshot desc limit 1
+ )
+ select e.candidate,e.details->>'bundle' as bundle,e.artifact,e.runner_sha
+ from last_release r join delivery.stage_evidence e using(snapshot)
+ join delivery.snapshot j on j.id=r.snapshot
+ where j.state='green' and e.evidence=r.staged and e.runner_sha=j.runner_sha
+ and e.candidate=j.candidate and e.artifact=j.artifact and e.policy=j.policy and e.manifest=j.manifest
+ and e.run_id<>j.run_id and e.attempt='1'
+ and (not $1 or (r.receipt is not null and r.signed_at is not null))`,
+		[branch === 'live']
+	);
+	return row ?? null;
+}
+
+async function checkProvenance(
+	ctx: Context,
+	forge: Reader,
+	served: { next: Health | null; live: Health }
+) {
 	let unproven = 0;
 	let unchecked = 0;
 	for (const branch of ['live', 'next'] as const) {
@@ -44,17 +69,16 @@ async function checkProvenance(forge: Reader, served: { next: Health | null; liv
 			log('warn', 'guard.unchecked', { check: 'provenance', branch, why: 'no /health' });
 			continue;
 		}
-		const statements = health.bundle
-			? await forge.attestations(health.bundle).catch((error: unknown) => {
-					log('warn', 'guard.unchecked', { check: 'provenance', branch, error });
-					return null;
-				})
-			: [];
-		if (!statements) {
+		let problems: string[];
+		try {
+			const evidence = await latest(ctx, branch);
+			const statements = evidence ? await forge.attestations(evidence.artifact) : [];
+			problems = verify(health, statements, branch, evidence);
+		} catch (error) {
+			log('warn', 'guard.unchecked', { check: 'provenance', branch, error });
 			unchecked++;
 			continue;
 		}
-		const problems = verify(health, statements, branch);
 		for (const p of problems) log('error', 'guard.alarm', { alarm: 'provenance', problem: p });
 		unproven += problems.length ? 1 : 0;
 	}
@@ -65,6 +89,7 @@ type Reader = Required<Pick<Forge, 'rulesets' | 'attestations'>>;
 
 // Advisory only. A failed read is unknown. The release verifier remains authoritative.
 export async function inspectGuards(
+	ctx: Context,
 	live: Health = { commit: config.commit, bundle: config.bundle }
 ) {
 	const forge = getForge();
@@ -75,7 +100,7 @@ export async function inspectGuards(
 	const reader = { rulesets: forge.rulesets, attestations: forge.attestations };
 	const [drift, proof] = await Promise.all([
 		checkRulesets(reader),
-		nextHealth().then((next) => checkProvenance(reader, { live, next }))
+		nextHealth().then((next) => checkProvenance(ctx, reader, { live, next }))
 	]);
 	return { drift, unproven: proof.unproven, unchecked: proof.unchecked + Number(drift === null) };
 }

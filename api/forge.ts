@@ -3,7 +3,7 @@ import { SignJWT } from 'jose';
 import type { PrCheck, PrFacts } from './shared';
 /** I-319: what pr_facts stores of a PR, for api code that must not reach into src (G-249). */
 export type { PrFacts };
-import { CHECK, checkState as classify, type CheckContext } from './checks';
+import { checkState as classify, type CheckContext } from './checks';
 import { config } from './config';
 import { gh } from './forge-http';
 import { reporting } from './forge-pipeline';
@@ -11,13 +11,8 @@ import { noOpenPr, openOrUpdatePr, type PrCall, type PrWrite } from './forge-pr'
 export { noOpenPr, type PrWrite };
 import { snapshotWorkflow } from './urls';
 import type { Statement } from './provenance';
-import type { TreeEntry } from './gates';
 import type { Ruleset } from './rulesets';
 import { credential } from './services';
-
-/** The required checks the judge posts; their names live in api/checks.ts (I-213). */
-export const CHECK_NAME = CHECK.judge.name;
-export const CI_CHECK_NAME = CHECK.carried.name;
 
 export type Check = {
 	sha: string;
@@ -31,10 +26,6 @@ export type Forge = {
 	check(c: Check): Promise<void>;
 	/** I-61: what these PRs wait on, by number. */
 	pulls(numbers: number[], withReview?: boolean): Promise<Record<number, PrFacts>>;
-	/** I-66: a commit's tree and parents, so the judge can tell when a tree was already judged. */
-	commit?(sha: string): Promise<{ tree: string; parents: string[] }>;
-	/** I-239: a commit's whole git tree (paths, types, modes, object ids); throws when truncated. */
-	tree?(sha: string): Promise<TreeEntry[]>;
 	/** I-94: the commits a branch or commit holds, newest first, up to pages of 100. */
 	history?(ref: string, pages: number): Promise<string[]>;
 	dispatch?(inputs: SnapshotTarget): Promise<string>;
@@ -298,21 +289,6 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 			if (file.encoding !== 'base64' || file.content === undefined)
 				throw new Error(`github contents ${path}: not a file`);
 			return new Uint8Array(Buffer.from(file.content, 'base64'));
-		},
-		async tree(sha) {
-			const t = await gh<{ truncated: boolean; tree: TreeEntry[] }>(
-				`/repos/${repo}/git/trees/${sha}?recursive=1`,
-				await installationToken()
-			);
-			if (t.truncated) throw new Error(`github tree ${sha}: truncated`);
-			return t.tree.map(({ path, type, mode, sha }) => ({ path, type, mode, sha }));
-		},
-		async commit(sha) {
-			const c = await gh<{ tree: { sha: string }; parents: { sha: string }[] }>(
-				`/repos/${repo}/git/commits/${sha}`,
-				await installationToken()
-			);
-			return { tree: c.tree.sha, parents: c.parents.map((p) => p.sha) };
 		},
 		...reporting(repo, installationToken),
 		openPulls: async () => readOpenPulls(repo, await installationToken()),

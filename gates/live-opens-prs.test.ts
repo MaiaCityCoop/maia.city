@@ -1,3 +1,4 @@
+import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-299) Bookkeeping leaves GitHub's runners: live opens an intent's PR itself, and no workflow
 // only relays. On 2026-12-10 Actions ran 19 of its 20 jobs at once and PR gate runs waited up to
 // 275 s for a runner, while about 200 small runs only relayed: Open PR 40 (a dispatched workflow
@@ -150,17 +151,8 @@ test('no runner opens PRs for agents, and no workflow only relays another run', 
 
 test("Zernio's webhook is ensured by the live deploy, with its secrets as env only", () => {
 	expect(existsSync('.github/workflows/zernio-webhook.yml')).toBe(false);
-	const deploy = Bun.YAML.parse(readFileSync('.github/workflows/deploy.yml', 'utf8')) as {
-		env: Record<string, string>;
-		jobs: Record<string, { steps: { if?: string; run?: string; name?: string }[] }>;
-	};
-	const steps = deploy.jobs.deploy.steps;
-	const at = steps.findIndex((s) => s.run?.includes('bun scripts/zernio-webhook.ts'));
-	expect(at).toBeGreaterThan(-1);
-	expect(steps[at].if).toBe("github.ref_name == 'live'");
-	// After the API it checks is deployed.
-	expect(at).toBeGreaterThan(steps.findIndex((s) => JSON.stringify(s).includes('deploy-env')));
-	expect(deploy.env.ZERNIO_API_KEY).toContain('secrets.ZERNIO_API_KEY');
-	expect(deploy.env.ZERNIO_WEBHOOK_SECRET).toContain('secrets.ZERNIO_WEBHOOK_SECRET');
-	expect(steps[at].run).not.toMatch(/secrets\.|ZERNIO/);
+	for (const { f } of workflows())
+		expect(readFileSync('.github/workflows/' + f, 'utf8')).not.toMatch(/ZERNIO_|zernio-webhook/);
+	expect(sampleRuntime('live').ZERNIO_API_KEY).toBeTruthy();
+	expect(sampleRuntime('next').ZERNIO_API_KEY).toBeUndefined();
 });

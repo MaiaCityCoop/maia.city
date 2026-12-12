@@ -1,3 +1,4 @@
+import { seedVerdict, historicalPR } from '../test/helpers/historical';
 // G (I-274) Throughput numbers. Stage 0 of the throughput roadmap (I-273): before any limit is
 // raised, harness.metrics says how many intents move per day, how long each stage takes, what a
 // merge costs, and how close every hard ceiling is, each number naming where it comes from. The
@@ -6,10 +7,10 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import type { Forge } from '../api/forge';
 import { throughputLines } from '../src/lib/throughput';
 import { activeGate } from '../test/helpers/active-gate';
-import { claims, gateDef, recordingForge } from '../test/helpers/fixtures';
+import { gateDef, recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
-const { run, ci, sql, actors } = useLocal('gate-throughput');
+const { run, ctx, sql, actors } = useLocal('gate-throughput');
 const person = actors.admin;
 const H = 3_600_000;
 
@@ -90,9 +91,9 @@ test('cost per merge: verdicts, CI minutes, worker minutes and fix rounds', asyn
 		person,
 		gateDef('gates/probe.test.ts', { title: 'probe', scope: 'global' })
 	);
-	const pr = claims.pr(7, 'c'.repeat(40), { runId: 'r7' });
+	const pr = historicalPR(7, 'c'.repeat(40), 'r7');
 	for (const v of [0, 1, 1, 1])
-		await ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value: v }, pr);
+		await seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value: v }, pr);
 	const c = await intent('C');
 	await record(c, 'note', 'Claimed by Claude', now - 50 * 60_000);
 	await record(c, 'note', 'Fix round 1: lint', now - 30 * 60_000);

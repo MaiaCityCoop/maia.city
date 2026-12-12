@@ -1,15 +1,14 @@
+import { seedVerdict, type HistoricalRun } from '../test/helpers/historical';
 // G (I-74) The harness measures itself. Split out of I-14 on 2026-12-07: how long an idea takes to
 // reach live, how often merged work is handed back, how often gates fail, and how many claims ran
 // out while held were nowhere to be read. harness.metrics computes all four for a window from the
 // trace, the verdicts and the claims, nothing else.
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
-import type { CiClaims } from '../api/ci';
 import { activeGate } from '../test/helpers/active-gate';
 import type { User } from '../api/identity';
 
 let run: (name: string, input?: object) => Promise<any>;
-let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<unknown>;
 const fixture = useLocal('gate-harness');
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
@@ -18,7 +17,6 @@ beforeAll(async () => {
 	sql = (q, p = []) => fixture.ctx.db.pool.query(q, p);
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, person);
-	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
 });
 
 /** A trace record about an intent, at a given time (the history the board already keeps). */
@@ -68,14 +66,14 @@ test('gate failure rate on PRs and on main, from the judge verdicts', async () =
 		scope: 'global',
 		source: { base64: Buffer.from('// probe').toString('base64') }
 	});
-	const pr: CiClaims = {
+	const pr: HistoricalRun = {
 		sha: 'a'.repeat(40),
 		ref: 'refs/pull/5/merge',
 		pr: 5,
 		event: 'pull_request',
 		runId: 'r1'
 	};
-	const main: CiClaims = {
+	const main: HistoricalRun = {
 		sha: 'b'.repeat(40),
 		ref: 'refs/heads/main',
 		pr: null,
@@ -83,8 +81,8 @@ test('gate failure rate on PRs and on main, from the judge verdicts', async () =
 		branch: 'main',
 		runId: 'r2'
 	};
-	const report = (claims: CiClaims, value: number) =>
-		ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value }, claims);
+	const report = (claims: HistoricalRun, value: number) =>
+		seedVerdict(fixture.ctx, { gate_id: g.id, def_hash: g.def_hash, value }, claims);
 	await report(pr, 1);
 	await report(pr, 0);
 	await report(main, 0);

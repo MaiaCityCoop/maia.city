@@ -1,3 +1,4 @@
+import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-147) Postmark as code, applied by CI, never by hand. Against fakes (no network): each
 // environment's server (the one its own POSTMARK_MAIL_KEY belongs to; CI never creates one) gets
 // tracking off, named streams and one authenticated webhook to its own environment's API; live also
@@ -196,10 +197,10 @@ test('CI wires it per environment; the deploy passes its environment mail key', 
 	for (const s of ['POSTMARK_API_KEY', 'POSTMARK_MAIL_KEY', 'HETZNER_API_KEY'])
 		expect(wf).toContain(`\${{ secrets.${s} }}`);
 	expect(wf).toMatch(/--dry-run/);
-	const deploy = readFileSync('.github/workflows/deploy.yml', 'utf8');
-	expect(deploy).toMatch(
-		/\n {4}env:\n(?: +#.*\n)* +POSTMARK_SERVER_TOKEN: \$\{\{ secrets\.POSTMARK_MAIL_KEY \}\}/
-	);
+	for (const target of ['next', 'live'] as const)
+		expect(sampleRuntime(target).POSTMARK_SERVER_TOKEN).toBe(
+			target + '-test-POSTMARK_SERVER_TOKEN'
+		);
 	expect(readFileSync('neon.ts', 'utf8')).toMatch(
 		/POSTMARK_SERVER_TOKEN: \{ value: process\.env\.POSTMARK_SERVER_TOKEN/
 	);

@@ -1,8 +1,8 @@
+import { createHash } from 'node:crypto';
 import { afterAll, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sourceHash } from '../api/gates/snapshot';
 import { LIVE_API_URL, LIVE_ORIGIN, NEXT_API_URL, STAGING_ORIGIN } from '../api/urls';
 import { prepareDeployment, verifyDeployment } from '../delivery/deploy';
 import { useLocal } from './helpers/local';
@@ -12,7 +12,11 @@ const dir = mkdtempSync(join(tmpdir(), 'maia-preflight-'));
 const path = join(dir, 'release.tar');
 const candidate = 'a'.repeat(40);
 const bytes = releaseFixture(candidate);
-const approved = { snapshot: '1', candidate, artifact: sourceHash(bytes) };
+const approved = {
+	snapshot: '1',
+	candidate,
+	artifact: createHash('sha256').update(bytes).digest('hex')
+};
 writeFileSync(path, bytes);
 mkdirSync(join(dir, 'api'));
 for (const name of ['api/jobs.ts', 'neon.ts']) writeFileSync(join(dir, name), 'export {}');
@@ -31,7 +35,11 @@ test('preparation checks Live identity and trusted config before exposing only d
 		const other = join(dir, 'other.tar');
 		writeFileSync(other, tampered);
 		expect(() =>
-			prepareDeployment(other, { ...approved, artifact: sourceHash(tampered) }, dir)
+			prepareDeployment(
+				other,
+				{ ...approved, artifact: createHash('sha256').update(tampered).digest('hex') },
+				dir
+			)
 		).toThrow('Unreviewed deployment config');
 	}
 	const plan = prepareDeployment(path, approved, dir);

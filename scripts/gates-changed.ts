@@ -1,9 +1,4 @@
-// I-268: a PR's gates, measured and judged before the push. CI's plan needs its OIDC token, so the
-// plan comes from live through the session's MCP: save `gate.preview { intent }`'s answer as JSON,
-// then `bun run gates:changed <preview.json> [sources.json] [G-12,G-40]`. Each gate is measured in
-// this workspace as CI's runner measures it (scripts/gate-measure.ts) and judged as the judge judges
-// a PR (judgeChange: the looser of the baseline and main's value, never past the rule). Nothing is
-// reported: a local value is evidence, not a verdict. Exits 1 when any gate is red.
+// Evaluate the Live preview using the same baseline as the immutable snapshot.
 // I-300: every gate runs with the source the PR will run, as CI writes it over the workspace copy:
 // the workspace copy when it is that source, else the planned source from a saved
 // `gate.preview { intent, sources }` answer, put in place for the run and the workspace put back
@@ -16,7 +11,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
-import { judgeChange } from '../api/gates';
+import { judgeValue } from '../api/gates';
 import { batches, measureBatch, type Measurable } from './gate-measure';
 import { forProofs } from './lean';
 import { inParallel } from './pool';
@@ -47,9 +42,9 @@ export type Checked = {
 	log: string;
 };
 
-/** The judge's verdict for a PR's value (api/judge.ts judgeReport), from what the preview holds. */
+/** Main history is informational and cannot relax the signed threshold. */
 export function judgeLocal(g: Held, value: number) {
-	return judgeChange(g.rule, value, g.baseline, g.main, g.tolerance);
+	return judgeValue(g.rule, value, g.baseline, g.tolerance);
 }
 
 const hashOf = (bytes: Uint8Array) => bytesToHex(blake3(bytes));

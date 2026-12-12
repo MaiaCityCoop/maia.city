@@ -5,23 +5,21 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-import type { CiClaims } from '../api/ci';
+import { seedGateChanges } from '../test/helpers/active-gate';
 import type { User } from '../api/identity';
 import { stagedReview } from '../test/helpers/staged-review';
-import { b64, claims, gateDef, recordingForge } from '../test/helpers/fixtures';
+import { b64, gateDef, recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const admin: User = { id: 'u-review', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 const changes = new Map<string, string[]>();
-const { run, ci, sql } = useLocal('review', {
+const { run, sql } = useLocal('review', {
 	as: admin,
 	forge: recordingForge({
 		compare: async (_base, head) =>
 			(changes.get(head) ?? []).map((path) => ({ path, status: 'modified' }))
 	}).forge
 });
-
-const main = (sha: string): CiClaims => claims.main(sha, { runId: `r-${sha.slice(0, 4)}` });
 
 const def = (source: string, more: object = {}) =>
 	gateDef(`gates/review-${source.length}.ts`, {
@@ -48,11 +46,10 @@ test('the Proposal shows each intent principles, gate changes with rules, risk a
 	const kept = await activeGate(admin, def('// kept v1'));
 	const dropped = await activeGate(admin, def('// dropped v1 .'));
 
-	const sha = 'c'.repeat(40);
 	const risky = await member('Risky change', 9101, [
 		'api/access/capabilities.json',
 		'db/migrations/env/20990101000000_x.sql',
-		'.github/workflows/deploy.yml',
+		'.github/workflows/stage-snapshot.yml',
 		'api/billing/polar.ts',
 		'mods/maia/hooks.ts',
 		'src/lib/Thing.svelte'
@@ -67,7 +64,7 @@ test('the Proposal shows each intent principles, gate changes with rules, risk a
 		kind: 'note',
 		title: 'Reverted on main: back to a worker'
 	});
-	await ci('gate.apply', { pr: 9101 }, main(sha));
+	await seedGateChanges(admin, risky.id);
 
 	const quiet = await member('Only tests', 9102, ['gates/some.test.ts', 'test/helpers/x.ts']);
 	const unknown = await member('No paths reported', 9103);
