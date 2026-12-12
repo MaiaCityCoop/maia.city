@@ -39,3 +39,7 @@ export async function collect(ws: string, assignment: Assignment, lanes: number)
 	const rows = await inParallel(groups, lanes, (group, lane) => measureBatch(ws, group, lane));
 	return rows.flatMap((r) => Array.from(r, ([g, m]) => ({ key: g.key, value: m.value })));
 }
+
+export function testFile(source: string, path: string) {
+	return bind({ source, runner: 'test', rule: '== 1', baseline: null, tolerance: 0 }, path);
+}

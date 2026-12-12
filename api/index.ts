@@ -4,11 +4,10 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { getAdapters } from './adapters';
 import { githubCiKeys, verifyCiToken } from './ci';
-import { snapshotResponse } from './snapshot-receipt';
 import { config } from './config';
 import { relayRequest, relayResponse } from './cookie-relay';
 import { requireUser, resolveAgent, type AppEnv } from './identity';
-import { OpError, runCiOp, runSystem } from './ops';
+import { snapshotResponse, OpError, runCiOp, runSystem } from './ops';
 import { MAX_AUDIO_BYTES, voiceRoutes } from './routes/voice';
 import { jobs } from './routes/jobs';
 import { polarWebhook } from './routes/polar';
@@ -179,10 +178,10 @@ app.post('/ci/:name', async (c) => {
 	if (['snapshot.plan', 'snapshot.report'].includes(c.req.param('name')))
 		return snapshotResponse(
 			c.req.raw,
-			config.env,
+			config.github.acceptSnapshots,
 			() => getAdapters().db.pool,
 			keys,
-			(hash) => getAdapters().files.get('blobs/' + hash)
+			(hash) => getAdapters().files.get(`blobs/${hash}`)
 		);
 	const ci = await verifyCiToken(c.req.header('authorization'), keys);
 	return c.json(await runCiOp(c.req.param('name'), await c.req.json().catch(() => ({})), ci));

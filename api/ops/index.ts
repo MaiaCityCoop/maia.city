@@ -43,6 +43,7 @@ export function kindFor(name: string, user: User) {
 }
 
 export { OpError };
+export { snapshotResponse } from './snapshot';
 export type { Emit, Op };
 
 export function contextFor(user: User): OpContext {

@@ -1,3 +1,4 @@
+import { testFile } from './verify';
 // Run against a new disposable PostgreSQL cluster on a private Unix socket only.
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
@@ -7,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { collect, type Assignment } from './verify';
-import { plan, sourceHash, verdicts, bind, testFile, manifest } from '../api/gates/snapshot';
+import { plan, sourceHash, verdicts, bind, manifest } from '../api/gates/snapshot';
 import { generateKeyPair, SignJWT } from 'jose';
 import { CI_ISSUER, CI_REPOSITORY } from '../api/ci';
 import {
@@ -17,7 +18,7 @@ import {
 	workflow,
 	type Target,
 	type Report
-} from '../api/snapshot-receipt';
+} from '../api/ops/snapshot';
 import { compose } from './compose';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-integration-'));
@@ -163,7 +164,7 @@ try {
 					headers: jwt ? { authorization: 'Bearer ' + jwt } : {},
 					body: JSON.stringify(body)
 				}),
-				env,
+				env === 'live',
 				() => db,
 				keys,
 				blob
@@ -225,7 +226,7 @@ try {
 						if (aud === audience(payload)) return Response.json({ value: token });
 						return new Response(null, { status: 400 });
 					}
-					return snapshotResponse(req, 'live', () => db, keys, blob);
+					return snapshotResponse(req, true, () => db, keys, blob);
 				}
 			});
 			const cli = async (phase: string) => {

@@ -1,6 +1,4 @@
 <script lang="ts">
-	// Read-only but for one button: agents write through the MCP; people read, and sign the
-	// Proposal column for live (I-11).
 	import { errorText, op } from './data.svelte';
 	import { ago } from './format';
 	import { onDestroy, onMount } from 'svelte';
@@ -9,16 +7,14 @@
 	import { Board } from './intents.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
-	import { COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, type Column } from './stages';
+	import { activity, COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, type Column } from './stages';
 	import { waitingReason } from '../../api/shared';
 
 	let { onOpen }: { onOpen: (name: string) => void } = $props();
 
 	/** I-56: what waits for a person, asked here instead of in a chat. */
-	type Decisions = { intents: { id: string; name: string; title: string; question: string }[] };
+	type Decisions = { intents: { id: string; name: string; question: string }[] };
 	let decisions = $state<Decisions>({ intents: [] });
-	/** I-87: each card's progress (gates and todos together). I-61, I-220: what each open PR
-	 * waits on comes live from the board (board.prs), pushed as GitHub's webhook reports it. */
 	let counts = $state<Record<string, Counts>>({});
 	/** I-260: what each unlanded intent still waits for (its needs), by id. */
 	let waits = $state<Record<string, string>>({});
@@ -70,10 +66,6 @@
 	});
 </script>
 
-<!-- I-48: the board fills the viewport; each column scrolls on its own, never the page.
-     I-57: no page header or counters; the columns run to the bottom.
-     I-80: no stage strip either; each column's header names its stage and count. The sync state
-     stays readable as data-status on each column, without a visible dot. -->
 <div class="intents">
 	{#if board.error || error}
 		<p class="error" role="alert">{board.error ?? error}</p>
@@ -94,7 +86,6 @@
 		</section>
 	{/if}
 
-	<!-- I-70: Live folds into a narrow strip with its name and count set vertically. -->
 	<div class="board">
 		{#each COLUMNS as s (s)}
 			<section
@@ -135,7 +126,7 @@
 							</button>
 						{/if}
 					</header>
-					<!-- I-77: the sign button spans the column, between its title and its cards. -->
+
 					{#if s === 'proposal'}
 						<div class="sign-row">
 							<SignRelease bind:carried {onOpen} />
@@ -145,6 +136,7 @@
 						(i) => i.state !== 'proposal' || !carried.includes(i.id)
 					) as i (i.id)}
 						{@const c = board.claimOf(i.id, now)}
+						{@const status = activity(i.state, !!c)}
 						<button
 							type="button"
 							class="card"
@@ -153,12 +145,8 @@
 						>
 							<span class="eyebrow">I-{i.seq} · {ago(i.state_since, now)}</span>
 							<span class="title">{i.title}</span>
-							{#if i.state === 'shipping'}
-								<span class="claim">Signed · deploying</span>
-							{:else if i.state === 'idea' && c}
-								<span class="claim">Defining</span>
-							{:else if i.state === 'defined'}
-								<span class="claim">Defined</span>
+							{#if status}
+								<span class="claim">{status}</span>
 							{:else if i.state === 'merged' && i.next_at}
 								<span
 									class="claim"
@@ -203,7 +191,7 @@
 							{#if i.pr_number}
 								<span class="foot">PR #{i.pr_number}</span>
 							{/if}
-							<!-- I-87: gates and todos reached, the same number as the detail circle. -->
+
 							<ProgressBar class="bar" value={progress(counts[i.id] ?? NONE)} />
 						</button>
 					{/each}

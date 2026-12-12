@@ -3,8 +3,8 @@
 import { jwtVerify, type JWTVerifyGetKey } from 'jose';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY } from './ci';
-import { sourceHash, digest, restore, verdicts, InvalidMeasurements, type Plan } from './gates';
+import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY } from '../ci';
+import { sourceHash, digest, restore, verdicts, InvalidMeasurements, type Plan } from '../gates';
 
 const hex = z.string().regex(/^[0-9a-f]{64}$/);
 export const target = z.strictObject({
@@ -52,12 +52,12 @@ insert into delivery.policy values($2,$3) on conflict do nothing`,
 
 export async function snapshotResponse(
 	req: Request,
-	environment: string,
+	live: boolean,
 	pool: () => Pool,
 	keys: JWTVerifyGetKey,
 	blob: (hash: string) => Promise<Uint8Array | null>
 ) {
-	if (environment !== 'live') return Response.json({ error: 'not_found' }, { status: 404 });
+	if (!live) return Response.json({ error: 'not_found' }, { status: 404 });
 	const auth = req.headers.get('authorization');
 	const denied = () => Response.json({ error: 'untrusted' }, { status: 401 });
 	if (!auth?.startsWith('Bearer ')) return denied();
@@ -120,20 +120,7 @@ async function receive(
 	);
 	if (!job) throw new Stale('Unassigned or stale report');
 	const plan = restore(job);
-	if (!('readings' in r)) {
-		const sources: Record<string, string> = {};
-		const hashes = [...new Set(plan.protected.map((g) => g.check.source))];
-		for (let i = 0; i < hashes.length; i += 12) {
-			const chunk = hashes.slice(i, i + 12);
-			const bytes = await Promise.all(chunk.map((h) => blob(h)));
-			for (const [index, content] of bytes.entries()) {
-				const hash = chunk[index];
-				if (!content || sourceHash(content) !== hash) throw Error('Damaged gate source ' + hash);
-				sources[hash] = Buffer.from(content).toString('base64');
-			}
-		}
-		return { checks: [...plan.protected, ...plan.candidate], sources };
-	}
+	if (!('readings' in r)) return assignment(plan, blob);
 	const { proof, results } = verdicts(plan, r.readings, r.snapshot, r.manifest, r.bundle);
 	await db.query('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
 		r.snapshot,
@@ -145,4 +132,19 @@ async function receive(
 		JSON.stringify(r.readings)
 	]);
 	return results;
+}
+
+async function assignment(plan: Plan, blob: (hash: string) => Promise<Uint8Array | null>) {
+	const sources: Record<string, string> = {};
+	const hashes = [...new Set(plan.protected.map((g) => g.check.source))];
+	for (let i = 0; i < hashes.length; i += 12) {
+		const chunk = hashes.slice(i, i + 12);
+		const bytes = await Promise.all(chunk.map((h) => blob(h)));
+		for (const [index, content] of bytes.entries()) {
+			const hash = chunk[index];
+			if (!content || sourceHash(content) !== hash) throw Error('Damaged gate source ' + hash);
+			sources[hash] = Buffer.from(content).toString('base64');
+		}
+	}
+	return { checks: [...plan.protected, ...plan.candidate], sources };
 }

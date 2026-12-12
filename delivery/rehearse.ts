@@ -1,9 +1,10 @@
+import { testFile } from './verify';
 // Offline conversion of a gate.preview and its source exports. Never authorizes a release.
 // Preview prefixes detect mismatches only. Activation requires full signed hashes from Live.
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { defHash } from '../api/gates/def-hash';
-import { bind, plan, sourceHash, testFile, type Check } from '../api/gates/snapshot';
+import { bind, plan, sourceHash, type Check } from '../api/gates/snapshot';
 import { z } from 'zod';
 
 const prefix = z.string().regex(/^[a-f0-9]{12}$/);

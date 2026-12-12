@@ -182,6 +182,7 @@ export const config = {
 	},
 	/** The GitHub App the judge posts its check with (I-53). Set on live only. */
 	github: {
+		acceptSnapshots: env === 'live',
 		repository: REPOSITORY,
 		// A real signature must always produce both delivery effects, even if credentials are missing.
 		requireReleaseDelivery: !(isLocal && isPglite),

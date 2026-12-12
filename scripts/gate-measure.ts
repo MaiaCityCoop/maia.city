@@ -169,26 +169,27 @@ export async function measureBatch<G extends Measurable>(
 	record = false
 ) {
 	const results = new Map<G, Reading>();
-	if (group.length > 1) {
-		const r = await measureShared(
-			ws,
-			group.map((g) => g.spec.path),
-			lane
-		).catch((error: unknown) => {
-			console.warn('Retrying batch individually', String(error));
-			return null;
-		});
-		if (r?.code === 0) {
-			const suites = readSuites(r.report);
-			for (const gate of group) {
-				const suite = suites.get(gate.spec.path.replace(/^\.\//, ''));
-				if (suite?.value === 1)
-					results.set(gate, {
-						...suite,
-						log: `passed with ${group.length - 1} other test gates`,
-						inputs: undefined
-					});
-			}
+	const r =
+		group.length > 1
+			? await measureShared(
+					ws,
+					group.map((g) => g.spec.path),
+					lane
+				).catch((error: unknown) => {
+					console.warn('Retrying batch individually', String(error));
+					return null;
+				})
+			: null;
+	if (r?.code === 0) {
+		const suites = readSuites(r.report);
+		for (const gate of group) {
+			const suite = suites.get(gate.spec.path.replace(/^\.\//, ''));
+			if (suite?.value === 1)
+				results.set(gate, {
+					...suite,
+					log: `passed with ${group.length - 1} other test gates`,
+					inputs: undefined
+				});
 		}
 	}
 	for (const gate of group) {

@@ -47,9 +47,6 @@ export function bind(check: Check, path: string) {
 }
 export type Bound = ReturnType<typeof bind>;
 
-export function testFile(source: string, path: string) {
-	return bind({ source, runner: 'test', rule: '== 1', baseline: null, tolerance: 0 }, path);
-}
 export function plan(policy: Bound[], inventory: Bound[]) {
 	if (!policy.length || !inventory.length) throw Error('Incomplete inventory');
 	const keys = new Set(policy.map((g) => g.key));

@@ -55,3 +55,9 @@ export function columnOf(i: { state: State }, claimed: boolean): Column | 'archi
 	if (i.state === 'shipping') return 'merged';
 	return i.state;
 }
+
+export function activity(state: State, claimed: boolean) {
+	if (state === 'shipping') return 'Signed · deploying';
+	if (state === 'idea' && claimed) return 'Defining';
+	return state === 'defined' ? 'Defined' : null;
+}

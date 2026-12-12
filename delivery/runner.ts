@@ -1,7 +1,7 @@
 // Called from the trusted workflow checkout only. Each phase has a separate runner.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { audience, report, target } from '../api/snapshot-receipt';
+import { audience, report, target } from '../api/ops/snapshot';
 import { sourceHash } from '../api/gates/snapshot';
 import { call, oidcToken } from '../scripts/live-call';
 import { enterSandbox, install, sandboxPath, syncWorkspace } from '../scripts/gate-sandbox';
