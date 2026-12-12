@@ -23,7 +23,7 @@ import {
 	STATES,
 	UNBUILT
 } from '../intent-lifecycle';
-import { defineOp, OpError, type OpContext, one } from './registry';
+import { defineOp, OpError, type DbContext, type OpContext, one } from './registry';
 import { offsetOf, paged, PAGING } from './page';
 import { thumbnailFor } from './thumbnails';
 import { storeBlob } from './blob-store';
@@ -116,7 +116,7 @@ const uuid = z.uuid();
 const FIRST_PRINCIPLES = /^##[ \t]+first principles[ \t]*$((?:\n(?!#).*)*)/im;
 const hasFirstPrinciples = (goal: string) => /\S/.test(FIRST_PRINCIPLES.exec(goal)?.[1] ?? '');
 
-export async function intentId(ctx: OpContext, key: z.infer<typeof intentKey>): Promise<string> {
+export async function intentId(ctx: DbContext, key: z.infer<typeof intentKey>): Promise<string> {
 	const s = String(key);
 	if (z.uuid().safeParse(s).success) return s;
 	const row = await one(

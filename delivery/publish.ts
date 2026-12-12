@@ -2,7 +2,7 @@
 // fetched. Origin and its credential helper belong to the host, never to a PR.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
-import { hostname, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { snapshotInputs, runtimeDigests } from './runtime';
@@ -25,7 +25,12 @@ const gitAt =
 		return result.stdout.trim();
 	};
 
-export function gitPublisher(db: Pool, dir: string, runtime = runtimeDigests()) {
+export function gitPublisher(
+	db: Pool,
+	dir: string,
+	runtime = runtimeDigests(),
+	expectedRunner?: string
+) {
 	const root = realpathSync(dir);
 	const git = gitAt(root);
 	const validate = (tip: string) => {
@@ -43,7 +48,8 @@ export function gitPublisher(db: Pool, dir: string, runtime = runtimeDigests()) 
  where s.policy=$1 group by s.runner,s.policy,p.required`,
 			[policy]
 		);
-		if (!current) throw Error('Missing Live policy');
+		if (!current || (expectedRunner && current.runner !== expectedRunner))
+			throw Error('Missing Live policy');
 		const { protected: checks } = restore({ ...current, extra: [] });
 		const ws = mkdtempSync(join(tmpdir(), 'maia-inventory-'));
 		try {
@@ -76,52 +82,4 @@ export function gitPublisher(db: Pool, dir: string, runtime = runtimeDigests()) 
 		return tip;
 	};
 	return { inspect, publish, next: () => composeNext(db, root, inspect, publish) };
-}
-
-// This entry point belongs only on a trusted host with the Live server's
-// identity. Neither a GitHub runner nor the candidate supplies a DB connection.
-async function once() {
-	if (process.argv.length !== 3 || process.argv[2] !== 'once') throw Error('Expected once');
-	const { config, readEnv, LIVE_API_URL } = await import('../api/config');
-	const dir = readEnv('MAIA_PUBLISHER_CHECKOUT');
-	if (
-		!config.github.acceptSnapshots ||
-		config.apiUrl !== LIVE_API_URL ||
-		readEnv('MAIA_PUBLISHER_HOST') !== hostname() ||
-		readEnv('CI') ||
-		readEnv('GITHUB_ACTIONS') ||
-		!dir ||
-		realpathSync(dir) !== dir
-	)
-		throw Error('Untrusted publisher');
-	const { getAdapters } = await import('../api/adapters');
-	const { pool } = getAdapters().db;
-	try {
-		// This process serves one command. Keep database and service credentials
-		// out of Git, its helpers, and any inherited Git configuration overrides.
-		for (const key of Object.keys(process.env))
-			if (!['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'USER'].includes(key))
-				delete process.env[key];
-		const git = gitAt(dir);
-		const origin = 'https://github.com/' + config.github.repository + '.git';
-		for (const flags of [[], ['--push']])
-			if (git('remote', 'get-url', '--all', ...flags, 'origin') !== origin)
-				throw Error('Unexpected origin');
-		const job = await gitPublisher(pool, dir).next();
-		console.log(JSON.stringify(job ?? { idle: true }));
-	} finally {
-		await pool.end();
-	}
-}
-
-if (import.meta.main) {
-	try {
-		await once();
-	} catch {
-		// Never forward subprocess or driver diagnostics to an operator log.
-		console.error(
-			'Snapshot publication failed. Check host configuration, Git objects and the Live lease.'
-		);
-		process.exitCode = 1;
-	}
 }

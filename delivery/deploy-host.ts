@@ -1,4 +1,4 @@
-// Installed on the trusted operator host. Never load a CLI, package script,
+// Run only from the trusted delivery workflow. Never load a CLI, package script,
 // deployment policy or migration program from the supplied archive.
 import { execFile } from 'node:child_process';
 import {
@@ -6,6 +6,8 @@ import {
 	existsSync,
 	lstatSync,
 	mkdirSync,
+	mkdtempSync,
+	rmSync,
 	readFileSync,
 	readdirSync,
 	realpathSync,
@@ -13,11 +15,12 @@ import {
 	unlinkSync,
 	writeFileSync
 } from 'node:fs';
-import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseEnv, promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
+import { requireActions } from './actions';
+import { project, checkDatabase } from './neon';
 import { LIVE_API_URL, LIVE_ORIGIN, NEXT_API_URL, REPOSITORY, STAGING_ORIGIN } from '../api/urls';
 import { withDeploymentPreflight } from './authorization';
 import { verifyApi, verifyDeployment } from './deploy';
@@ -38,7 +41,6 @@ export type Host = {
 	read: (url: string, signal: AbortSignal) => Promise<Response>;
 	wait: (signal: AbortSignal) => Promise<void>;
 };
-const project = 'summer-wind-84184820';
 const oid = /^[a-f0-9]{40}$/;
 const path = '/usr/local/bin:/usr/bin:/bin';
 const target = (env: Target) => {
@@ -47,7 +49,13 @@ const target = (env: Target) => {
 	const branch = new URL(api).hostname.split('-api.')[0];
 	const domain = new URL(live ? LIVE_ORIGIN : STAGING_ORIGIN).hostname;
 	const repo = live ? REPOSITORY : REPOSITORY.split('/')[0] + '/' + domain;
-	return { live, api, branch, domain, url: 'https://github.com/' + repo + '.git' };
+	return {
+		live,
+		api,
+		branch,
+		domain,
+		url: live ? `https://github.com/${repo}.git` : `git@github.com:${repo}.git`
+	};
 };
 
 function required(settings: NodeJS.ProcessEnv, key: string) {
@@ -56,21 +64,41 @@ function required(settings: NodeJS.ProcessEnv, key: string) {
 	return value;
 }
 
-function hostGuard(settings: NodeJS.ProcessEnv, env: Target) {
-	if (
-		(env !== 'live' && env !== 'next') ||
-		settings.MAIA_DEPLOY_HOST !== hostname() ||
-		settings.MAIA_DEPLOY_TARGET !== env ||
-		settings.CI ||
-		settings.GITHUB_ACTIONS ||
-		settings.ACTIONS_ID_TOKEN_REQUEST_TOKEN ||
-		settings.MAIA_DB ||
-		settings.AUTH_MODE
-	)
-		throw Error('Untrusted deployment host');
-	const runner = required(settings, 'MAIA_DEPLOY_RUNNER');
-	if (!oid.test(runner)) throw Error('Invalid runner');
-	return runner;
+// https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+const githubHost =
+	'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n';
+
+// Only remote Git operations get Pages credentials. Keep key material out of
+// the site, command arguments, process environment and Neon workspace.
+export function pagesAccess(settings: NodeJS.ProcessEnv, env: Target) {
+	const { live, url } = target(env);
+	const secret = required(settings, live ? 'MAIA_PAGES_TOKEN' : 'NEXT_PAGES_DEPLOY_KEY');
+	return async <T>(root: string, use: (url: string, vars: Vars) => Promise<T>) => {
+		if (live)
+			return use(url, {
+				GIT_CONFIG_COUNT: '1',
+				GIT_CONFIG_KEY_0: `http.${url}.extraheader`,
+				GIT_CONFIG_VALUE_0:
+					'Authorization: Basic ' + Buffer.from(`x-access-token:${secret}`).toString('base64')
+			});
+		const dir = mkdtempSync(join(root, 'pages-'));
+		try {
+			const options = { flag: 'wx', mode: 0o600 };
+			writeFileSync(join(dir, 'identity'), secret.trim() + '\n', options);
+			writeFileSync(join(dir, 'hosts'), githubHost, options);
+			return await use(url, {
+				MAIA_SSH_DIR: dir,
+				GIT_SSH_VARIANT: 'ssh',
+				GIT_SSH_COMMAND:
+					'/usr/bin/ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes ' +
+					'-o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$MAIA_SSH_DIR/hosts" ' +
+					'-o HostKeyAlgorithms=ssh-ed25519 -o UpdateHostKeys=no -o IdentityAgent=none ' +
+					'-o IdentitiesOnly=yes -i "$MAIA_SSH_DIR/identity"'
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	};
 }
 
 // Strictly separate target runtime, database, Neon control plane and Pages credentials.
@@ -79,7 +107,6 @@ export function deploymentRuntime(settings: NodeJS.ProcessEnv, env: Target): Var
 	if (env === 'live')
 		names.push(
 			'BETTER_AUTH_SECRET',
-			'REDPILL_API_KEY',
 			'ZERNIO_API_KEY',
 			'ZERNIO_WEBHOOK_SECRET',
 			'MAIA_GITHUB_WEBHOOK_SECRET',
@@ -119,25 +146,6 @@ function trustedMigrations(prepared: string, trusted: string) {
 		throw Error('Unreviewed database payload');
 }
 
-function checkDatabase(value: string, expected: string) {
-	const url = new URL(value);
-	if (
-		!['postgresql:', 'postgres:'].includes(url.protocol) ||
-		!url.username ||
-		!url.password ||
-		!/^ep-[a-z0-9-]+\.c-\d+\.eu-central-1\.aws\.neon\.tech$/.test(url.hostname) ||
-		url.hostname.includes('-pooler.') ||
-		url.hostname !== expected ||
-		!url.pathname.slice(1) ||
-		(url.port && url.port !== '5432') ||
-		url.hash ||
-		[...url.searchParams.keys()].some((k) => !['sslmode', 'channel_binding'].includes(k))
-	)
-		throw Error('Unexpected Neon database');
-	url.searchParams.set('sslmode', 'verify-full');
-	return url.toString();
-}
-
 // Poll at a fixed cadence while the previous version is draining. Only a
 // successful probe may finish the wait. Abort leftover requests on exit.
 export async function untilReady<T>(
@@ -172,11 +180,17 @@ export async function deployArchive(
 	host: Host
 ) {
 	const { root, settings } = host;
-	const runner = hostGuard(settings, env);
-	const { live, api, branch, domain, url } = target(env);
+	if (
+		(env !== 'live' && env !== 'next') ||
+		settings.MAIA_DB !== undefined ||
+		settings.AUTH_MODE !== undefined
+	)
+		throw Error('Untrusted deployment host');
+	const runner = requireActions(settings, env);
+	const { live, api, branch, domain } = target(env);
 	const secrets = deploymentRuntime(settings, env);
 	const neonKey = required(settings, 'NEON_API_KEY');
-	const token = required(settings, 'MAIA_PAGES_TOKEN');
+	const pages = pagesAccess(settings, env);
 	const liveDb = required(settings, 'MAIA_LIVE_PGHOST');
 	return withDeploymentPreflight(
 		db,
@@ -185,6 +199,13 @@ export async function deployArchive(
 		archive,
 		root,
 		async (plan, auth, signal, confirm) => {
+			if (
+				auth.snapshot !== snapshot ||
+				auth.snapshot !== settings.MAIA_SNAPSHOT ||
+				auth.artifact !== settings.MAIA_ARTIFACT ||
+				auth.verifier !== settings.MAIA_VERIFIER
+			)
+				throw Error('Deployment inputs differ from Live authorization');
 			if (auth.runner !== runner || realpathSync(root) !== root)
 				throw Error('Untrusted installation');
 			trustedMigrations(plan.root, root);
@@ -215,7 +236,7 @@ export async function deployArchive(
 				throw Error('Trusted checkout changed');
 			const neon = (args: string[], vars: Vars = {}) =>
 				run('neon', args, work, { NEON_API_KEY: neonKey, ...vars });
-			if (!/^(?:neon(?:ctl)?\s+)?9\.15\.3$/.test(await neon(['--version'])))
+			if (!/^(?:neon(?:ctl)?\s+)?9\.15\.3$/.test(await run('neon', ['--version'], work)))
 				throw Error('Unexpected Neon CLI');
 			const dest = ['--project-id', project, '--branch', branch];
 			const pulled = join(work, 'branch.env');
@@ -223,8 +244,8 @@ export async function deployArchive(
 				'env',
 				'pull',
 				...dest,
-				'--services',
-				'postgres,realtime,functions',
+				'--env',
+				'NEON_BRANCH,NEON_BRANCH_ID,NEON_FUNCTION_HOST_SUFFIX,DATABASE_URL_UNPOOLED,NEON_REALTIME_SECRET',
 				'--file',
 				pulled
 			]);
@@ -257,26 +278,18 @@ const api=policy.functions.api;
 if(api.bundler!=='none'||api.source!=='./dist/fn')throw Error('Expected prebuilt API');
 const env={...api.env};
 if(${live}){
- // Only the existing Live function owns the GitHub App credentials.
+ // Only the existing Live function owns the GitHub App and Redpill credentials.
  const app=Object.keys(env).filter(key=>key.startsWith('MAIA_BOT_'));
- if(app.length!==2)throw Error('Unexpected Live App policy');
- for(const key of app)env[key]={value:undefined,required:false,onUndefined:'skip'};
+ if(app.length!==2||!('REDPILL_API_KEY' in env))throw Error('Unexpected Live secret policy');
+ for(const key of [...app,'REDPILL_API_KEY'])env[key]={value:undefined,required:false,onUndefined:'skip'};
 }
 export default {...policy,functions:{api:{...api,env:{...env,MAIA_BUNDLE:{value:process.env.MAIA_BUNDLE,required:true}}}}};`
 			);
 			// Prepare an ordinary fast-forward Pages commit without checking out remote files.
-			const pages = {
-				GIT_CONFIG_COUNT: '1',
-				GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
-				GIT_CONFIG_VALUE_0:
-					'Authorization: Basic ' + Buffer.from('x-access-token:' + token).toString('base64')
-			};
 			const ref = 'refs/heads/gh-pages';
 			await git(['init', '--template=', '--quiet'], site);
-			await git(
-				['fetch', '--no-tags', '--depth=1', '--recurse-submodules=no', url, ref],
-				site,
-				pages
+			await pages(plan.root, (url, auth) =>
+				git(['fetch', '--no-tags', '--depth=1', '--recurse-submodules=no', url, ref], site, auth)
 			);
 			const parent = await git(['rev-parse', 'FETCH_HEAD'], site);
 			if (!oid.test(parent)) throw Error('Missing Pages base');
@@ -331,7 +344,9 @@ export default {...policy,functions:{api:{...api,env:{...env,MAIA_BUNDLE:{value:
 				});
 				await confirm();
 			}
-			await git(['push', '--recurse-submodules=no', url, commit + ':' + ref], site, pages);
+			await pages(plan.root, (url, auth) =>
+				git(['push', '--recurse-submodules=no', url, commit + ':' + ref], site, auth)
+			);
 			const health = await untilReady(
 				(active) => verifyDeployment(plan, env, read(active)),
 				host,
@@ -343,57 +358,33 @@ export default {...policy,functions:{api:{...api,env:{...env,MAIA_BUNDLE:{value:
 	);
 }
 
-async function main() {
-	const [action, env, snapshot, archive, ...rest] = process.argv.slice(2);
-	if (
-		action !== 'apply' ||
-		(env !== 'next' && env !== 'live') ||
-		!snapshot ||
-		!archive ||
-		rest.length
-	)
-		throw Error('Invalid arguments');
-	const settings = process.env;
-	hostGuard(settings, env);
-	const connectionString = checkDatabase(
-		required(settings, 'MAIA_COORDINATOR_URL'),
-		required(settings, 'MAIA_LIVE_PGHOST')
-	);
-	const db = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
-	try {
-		const result = await deployArchive(db, env, snapshot, archive, {
-			root: resolve(import.meta.dir, '..'),
-			settings,
-			execute: async ({ cmd, args, cwd, env, signal }) =>
-				(
-					await promisify(execFile)(cmd, args, {
-						cwd,
-						env,
-						signal,
-						timeout: 240000,
-						killSignal: 'SIGKILL',
-						maxBuffer: 1048576
-					})
-				).stdout,
-			read: (url, signal) =>
-				fetch(url, {
-					redirect: 'error',
-					cache: 'no-store',
-					signal: AbortSignal.any([signal, AbortSignal.timeout(5000)])
-				}),
-			wait: (signal) => sleep(2000, undefined, { signal })
-		});
-		console.log(JSON.stringify(result));
-	} finally {
-		await db.end();
-	}
-}
-
-if (import.meta.main) {
-	try {
-		await main();
-	} catch {
-		console.error('Deployment stopped. Check Live authorization and target state before retrying.');
-		process.exitCode = 1;
-	}
+export async function applyDeployment(
+	db: Pool,
+	env: Target,
+	snapshot: string,
+	archive: string,
+	settings: NodeJS.ProcessEnv
+) {
+	return deployArchive(db, env, snapshot, archive, {
+		root: resolve(import.meta.dir, '..'),
+		settings,
+		execute: async ({ cmd, args, cwd, env, signal }) =>
+			(
+				await promisify(execFile)(cmd, args, {
+					cwd,
+					env,
+					signal,
+					timeout: 240000,
+					killSignal: 'SIGKILL',
+					maxBuffer: 1048576
+				})
+			).stdout,
+		read: (url, signal) =>
+			fetch(url, {
+				redirect: 'error',
+				cache: 'no-store',
+				signal: AbortSignal.any([signal, AbortSignal.timeout(5000)])
+			}),
+		wait: (signal) => sleep(2000, undefined, { signal })
+	});
 }

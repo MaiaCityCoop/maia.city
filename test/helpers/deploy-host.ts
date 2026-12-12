@@ -1,5 +1,4 @@
 import { realpathSync, readFileSync, writeFileSync } from 'node:fs';
-import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { deploymentRuntime, type Host } from '../../delivery/deploy-host';
 import { LIVE_API_URL, NEXT_API_URL } from '../../api/urls';
@@ -10,18 +9,32 @@ export function rehearsal(
 	runner: string,
 	candidate: string,
 	bundle: string,
-	manifest: Uint8Array
+	manifest: Uint8Array,
+	pin?: { snapshot: string; artifact: string; verifier: string }
 ) {
 	const live = env === 'live';
 	const suffix = '.c-10.eu-central-1.aws.neon.tech';
 	const branch = new URL(live ? LIVE_API_URL : NEXT_API_URL).hostname.split('-api.')[0];
 	const settings: NodeJS.ProcessEnv = {
-		MAIA_DEPLOY_HOST: hostname(),
-		MAIA_DEPLOY_TARGET: env,
-		MAIA_DEPLOY_RUNNER: runner,
+		CI: 'true',
+		GITHUB_ACTIONS: 'true',
+		RUNNER_ENVIRONMENT: 'github-hosted',
+		GITHUB_REPOSITORY: 'MaiaCityCoop/maia.city',
+		GITHUB_REF: 'refs/heads/main',
+		GITHUB_SHA: runner,
+		GITHUB_WORKFLOW_REF: 'MaiaCityCoop/maia.city/.github/workflows/delivery.yml@refs/heads/main',
+		GITHUB_WORKFLOW_SHA: runner,
+		GITHUB_EVENT_NAME: 'workflow_dispatch',
+		GITHUB_RUN_ATTEMPT: '1',
+		MAIA_OPERATION: env,
+		MAIA_SNAPSHOT: pin?.snapshot,
+		MAIA_ARTIFACT: pin?.artifact,
+		MAIA_VERIFIER: pin?.verifier,
 		MAIA_LIVE_PGHOST: 'ep-live' + suffix,
 		MAIA_TARGET_PGHOST: 'ep-' + env + suffix,
-		MAIA_PAGES_TOKEN: 'pages-test',
+		...(live
+			? { MAIA_PAGES_TOKEN: 'pages-test' }
+			: { NEXT_PAGES_DEPLOY_KEY: 'synthetic-next-key' }),
 		NEON_API_KEY: 'neon-test',
 		MAIA_COORDINATOR_URL: 'never-forward'
 	};
@@ -29,7 +42,6 @@ export function rehearsal(
 		'POLAR_API_KEY',
 		'POSTMARK_SERVER_TOKEN',
 		'BETTER_AUTH_SECRET',
-		'REDPILL_API_KEY',
 		'ZERNIO_API_KEY',
 		'ZERNIO_WEBHOOK_SECRET',
 		'MAIA_GITHUB_WEBHOOK_SECRET',

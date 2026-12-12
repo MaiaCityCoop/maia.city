@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { bind, defHash, parseRule, plan, type Check, type Plan } from '../gates';
 import { changesOf, overlay } from './gate-changes';
 import { plannedGates, RUNNABLE } from './gates';
-import { OpError, type OpContext } from './registry';
+import { OpError, type DbContext } from './registry';
 
 const spec = z.strictObject({
 	path: z
@@ -23,7 +23,7 @@ type Definition = Gate & {
 	baseline: number | null;
 };
 
-export async function policyPlan(ctx: OpContext, intent: string): Promise<Plan> {
+export async function policyPlan(ctx: DbContext, intent: string): Promise<Plan> {
 	const changes = await changesOf(ctx, intent);
 	const active = (await plannedGates(ctx, intent)) as Gate[];
 	const gates = await overlay(ctx, active, changes, RUNNABLE);

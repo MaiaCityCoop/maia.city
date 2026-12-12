@@ -1,6 +1,6 @@
 import { sampleRuntime } from '../test/helpers/deploy-host';
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { SECRETS, type Secret } from '../api/services/registry';
 
 const neon = readFileSync('neon.ts', 'utf8');
@@ -21,7 +21,7 @@ test('each API secret is bound by the trusted host or retained by the Live funct
 	const live = sampleRuntime('live'),
 		next = sampleRuntime('next');
 	for (const { env } of deployed) {
-		if (env.startsWith('MAIA_BOT_')) {
+		if (env.startsWith('MAIA_BOT_') || env === 'REDPILL_API_KEY') {
 			expect(deploy).toContain("key.startsWith('MAIA_BOT_')");
 			expect(deploy).toContain("onUndefined:'skip'");
 			expect(live[env]).toBeUndefined();
@@ -35,4 +35,17 @@ test('each API secret is bound by the trusted host or retained by the Live funct
 });
 test("the webhook secret is among them: I-220's 401 cannot come back", () => {
 	expect(deployed.map((s) => s.env)).toContain('MAIA_GITHUB_WEBHOOK_SECRET');
+});
+
+test('Redpill remains on Live and is never bound by a workflow or deployment host', () => {
+	expect(deployed.map((s) => s.env)).toContain('REDPILL_API_KEY');
+	expect(deploy).toContain("if(app.length!==2||!('REDPILL_API_KEY' in env))throw");
+	expect(deploy).toContain(
+		"for(const key of [...app,'REDPILL_API_KEY'])env[key]={value:undefined,required:false,onUndefined:'skip'}"
+	);
+	expect(deploy.match(/REDPILL_API_KEY/g)).toHaveLength(2);
+	for (const path of readdirSync('.github/workflows').filter((name) => /\.ya?ml$/.test(name)))
+		expect(readFileSync('.github/workflows/' + path, 'utf8'), path).not.toContain(
+			'REDPILL_API_KEY'
+		);
 });

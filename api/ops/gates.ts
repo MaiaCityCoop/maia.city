@@ -9,7 +9,7 @@ import { defHash, isLooser, parseRule } from '../gates';
 import { propose, storeVersion, withdraw } from './gate-changes';
 import { REPORTED, RUNNABLE, RUNNERS } from './open-work';
 import { editing, intentKey, storeBlob } from './intents';
-import { defineOp, OpError, type OpContext, one } from './registry';
+import { defineOp, OpError, type DbContext, type OpContext, one } from './registry';
 import { DEF_ROW, D_DEF_ROW, G_GATE_ROW } from './gate-columns';
 import { offsetOf, paged, PAGING } from './page';
 
@@ -48,7 +48,7 @@ export { RUNNABLE };
  * The gates a CI run measures: active global gates, gates of delivered intents, and those of
  * the PR's own intent. The one copy of that rule: gate.plan runs it, gate.audit reports it.
  */
-export function plannedGates(ctx: OpContext, intent: string | null) {
+export function plannedGates(ctx: DbContext, intent: string | null) {
 	return ctx.db.query<{ gate_id: string }>(
 		`SELECT g.id AS gate_id, 'G-' || g.seq AS name, g.title, g.def_hash, d.runner, d.spec, d.rule, d.source_hash
 		 FROM gate g JOIN gate_def d ON d.gate_id = g.id AND d.def_hash = g.def_hash

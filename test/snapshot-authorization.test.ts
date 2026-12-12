@@ -185,26 +185,55 @@ async function signedPackage(seed: string, wrongSite = false) {
 			}
 		);
 		expect(existsSync(root)).toBe(false);
+		const sample = (target: 'next' | 'live') =>
+			rehearsal(dir, target, runner, candidate, stage.details.bundle, servedManifest, stage);
 		const rehearse = async (target: 'next' | 'live') => {
-			const make = () =>
-				rehearsal(dir, target, runner, candidate, stage.details.bundle, servedManifest);
-			const apply = (host: ReturnType<typeof make>['host']) =>
+			const apply = (host: ReturnType<typeof sample>['host']) =>
 				deployArchive(db, target, snapshot, path, host);
 			if (target === 'next') {
-				const blocked = make();
-				blocked.host.settings.CI = '1';
-				await expect(apply(blocked.host)).rejects.toThrow('Untrusted deployment host');
-				expect(blocked.calls).toHaveLength(0);
-				const wrong = make();
+				for (const patch of [
+					{ CI: '1' },
+					{ GITHUB_ACTIONS: 'false' },
+					{ GITHUB_REF: 'refs/heads/feature' },
+					{ MAIA_OPERATION: 'live' },
+					{ MAIA_DB: 'local' },
+					{ AUTH_MODE: 'local' }
+				]) {
+					const blocked = sample(target);
+					Object.assign(blocked.host.settings, patch);
+					await expect(apply(blocked.host)).rejects.toThrow('Untrusted');
+					expect(blocked.calls).toHaveLength(0);
+				}
+				for (const patch of [
+					{ MAIA_SNAPSHOT: '0' + snapshot },
+					{ MAIA_ARTIFACT: 'f'.repeat(64) },
+					{ MAIA_VERIFIER: '0' + stage.verifier },
+					{ MAIA_ARTIFACT: undefined },
+					{ MAIA_VERIFIER: undefined },
+					{ MAIA_SNAPSHOT: undefined }
+				]) {
+					const bad = sample(target);
+					Object.assign(bad.host.settings, patch);
+					await expect(apply(bad.host)).rejects.toThrow('Deployment inputs differ');
+					expect(bad.calls).toHaveLength(0);
+				}
+				const differentRunner = sample(target);
+				Object.assign(differentRunner.host.settings, {
+					GITHUB_SHA: 'e'.repeat(40),
+					GITHUB_WORKFLOW_SHA: 'e'.repeat(40)
+				});
+				await expect(apply(differentRunner.host)).rejects.toThrow('Untrusted installation');
+				expect(differentRunner.calls).toHaveLength(0);
+				const wrong = sample(target);
 				wrong.host.settings.MAIA_TARGET_PGHOST = wrong.host.settings.MAIA_LIVE_PGHOST;
 				await expect(apply(wrong.host)).rejects.toThrow('Unexpected Neon database');
 				expect(wrong.calls.some(({ cmd }) => cmd === 'bun')).toBe(false);
-				const failed = make();
+				const failed = sample(target);
 				failed.host.read = async () => new Response(null, { status: 503 });
 				await expect(apply(failed.host)).rejects.toThrow('rehearsal unhealthy');
 				expect(failed.calls.some(({ args }) => args.includes('push'))).toBe(false);
 			}
-			const { host, calls, captured } = make();
+			const { host, calls, captured } = sample(target);
 			const result = await apply(host);
 			const domain = target === 'live' ? 'maia.city' : 'next.maia.city';
 			expect(captured.domain).toBe(domain);
@@ -228,7 +257,9 @@ async function signedPackage(seed: string, wrongSite = false) {
 				'api/migrate.ts'
 			]);
 			expect(calls.find(({ args }) => args.includes('push'))?.args).toContain(
-				'https://github.com/MaiaCityCoop/' + domain + '.git'
+				target === 'live'
+					? 'https://github.com/MaiaCityCoop/maia.city.git'
+					: 'git@github.com:MaiaCityCoop/next.maia.city.git'
 			);
 			const webhook = calls.filter(({ args }) => args.includes('scripts/zernio-webhook.ts'));
 			expect(webhook).toHaveLength(target === 'live' ? 1 : 0);
@@ -246,11 +277,18 @@ async function signedPackage(seed: string, wrongSite = false) {
 			for (const { cmd, args, env } of calls) {
 				expect(env.MAIA_COORDINATOR_URL).toBeUndefined();
 				expect(env.MAIA_PAGES_TOKEN).toBeUndefined();
-				expect(Boolean(env.NEON_API_KEY)).toBe(cmd === 'neon');
+				expect(Boolean(env.NEON_API_KEY)).toBe(cmd === 'neon' && args[0] !== '--version');
+				expect(env.REDPILL_API_KEY).toBeUndefined();
+				if (cmd === 'neon' && args[0] === 'env')
+					expect(args[args.indexOf('--env') + 1]).toBe(
+						'NEON_BRANCH,NEON_BRANCH_ID,NEON_FUNCTION_HOST_SUFFIX,DATABASE_URL_UNPOOLED,NEON_REALTIME_SECRET'
+					);
 				expect(Boolean(env.DATABASE_URL)).toBe(cmd === 'bun' && args.includes('api/migrate.ts'));
-				expect(Boolean(env.GIT_CONFIG_VALUE_0)).toBe(
-					args.includes('push') || args.includes('fetch')
-				);
+				const remote = args.includes('push') || args.includes('fetch');
+				expect(env.NEXT_PAGES_DEPLOY_KEY).toBeUndefined();
+				expect(Boolean(env.GIT_CONFIG_VALUE_0)).toBe(remote && target === 'live');
+				expect(Boolean(env.GIT_SSH_COMMAND)).toBe(remote && target === 'next');
+				if (env.MAIA_SSH_DIR) expect(existsSync(env.MAIA_SSH_DIR)).toBe(false);
 			}
 			return result;
 		};
@@ -298,7 +336,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 
 		// The simulated remote accepted the Pages write, but its response never
 		// reached the host. A retry must reacquire authorization even for these bytes.
-		const lost = rehearsal(dir, 'live', runner, candidate, stage.details.bundle, servedManifest);
+		const lost = sample('live');
 		const execute = lost.host.execute;
 		lost.host.execute = async (command) => {
 			const reply = await execute(command);
@@ -322,7 +360,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 			'9'.repeat(64),
 			snapshot
 		]);
-		const blocked = rehearsal(dir, 'live', runner, candidate, stage.details.bundle, servedManifest);
+		const blocked = sample('live');
 		await expect(deployArchive(db, 'live', snapshot, path, blocked.host)).rejects.toThrow(
 			'unauthorized'
 		);
