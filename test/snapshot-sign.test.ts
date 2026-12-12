@@ -303,14 +303,91 @@ test('a human signature authorizes one exact staged snapshot without promoting a
 	await verify();
 	expect(await observe(rows[0].receipt, 'next')).toBe(401);
 	expect(await observe('a'.repeat(64))).toBe(409);
-	expect(await observe(rows[0].receipt)).toBe(200);
-	await expect(verify()).rejects.toThrow('withdrawn');
 	expect(await observe(rows[0].receipt)).toBe(409);
+	const renew = () => run('release.pending', { renew: true });
+	expect(await renew()).toBeNull();
+	alteration = null;
+	await expect(renew()).rejects.toThrow('unreviewed_head');
+	alteration = { head: 'a'.repeat(40) };
+	await expect(renew()).rejects.toThrow('unreviewed_head');
+	alteration = { review: 'renewed' };
+	expect(
+		await run('release.pending', { renew: true }, { ...actors.admin, id: 'another-admin' })
+	).toBeNull();
+	await sql('update delivery.release set effects=null where id=$1', [release]);
+	expect(await renew()).toBeNull();
+	await sql("update delivery.release set effects='unused' where id=$1", [release]);
+	await sql("update intent set branch='moved' where id=$1", [first.id]);
+	await expect(renew()).rejects.toThrow('stale_review');
+	await sql('update intent set branch=$2 where id=$1', [first.id, approval(1).branch]);
+	// A host begins validation on the previous approval and pauses inside the remote read.
+	const entered = Promise.withResolvers<void>();
+	const resume = Promise.withResolvers<void>();
+	duringRead = async () => {
+		duringRead = undefined;
+		entered.resolve();
+		await resume.promise;
+	};
+	const oldGrant = confirmReview({ review }, auth, webhook, new AbortController().signal, true);
+	await entered.promise;
+	const renewed = await renew();
+	expect(renewed).toMatchObject({
+		supersedes: rows[0].receipt,
+		artifact: auth.artifact,
+		candidate: auth.candidate,
+		members: auth.members
+	});
+	const renewal = { renew: true, release, digest: renewed.digest };
+	await expect(run('release.challenge', renewal, actors.agent)).rejects.toThrow('humans_only');
+	await expect(run('release.challenge', { ...renewal, digest: pending.digest })).rejects.toThrow(
+		'stale_review'
+	);
+	const key2 = await register(sql, actors.admin.id, 'renew-key');
+	const response = key2((await run('release.challenge', renewal)).challenge);
+	const retry = { renew: true, release, response };
+	alteration = { review: 'another' };
+	await expect(run('release.sign', retry)).rejects.toThrow('no_challenge');
+	alteration = { review: 'renewed' };
+	const { receipt } = await run('release.sign', retry);
+	alteration = {};
+	resume.resolve();
+	await expect(oldGrant).rejects.toThrow('withdrawn');
+	alteration = { review: 'renewed' };
+	expect(receipt).not.toBe(rows[0].receipt);
+	await expect(run('release.sign', retry)).rejects.toThrow();
+	expect(
+		await sql("select evidence->>'receipt' as receipt from delivery.superseded_consent")
+	).toEqual([{ receipt: rows[0].receipt }]);
+	await expect(verify()).rejects.toThrow('withdrawn');
+	const replacement = { ...auth, signature: receipt };
+	await verify(replacement);
+	expect(await observe(rows[0].receipt)).toBe(409);
+	// A grant wins after challenge issuance. Losing its response must not allow renewal.
+	alteration = { review: 'newer' };
+	const another = await run('release.challenge', { ...renewal, digest: (await renew()).digest });
+	alteration = { review: 'renewed' };
+	const lost = async (req: Request) => {
+		expect((await review(req)).status).toBe(204);
+		throw Error('lost');
+	};
+	await expect(
+		confirmReview({ review: lost }, replacement, webhook, new AbortController().signal, true)
+	).rejects.toThrow();
+	alteration = { review: 'newer' };
+	expect(await renew()).toBeNull();
+	await expect(
+		run('release.sign', { ...retry, response: key2(another.challenge) })
+	).rejects.toThrow('no_pending_release');
+	await expect(run('release.sign', retry)).rejects.toThrow();
+	alteration = { review: 'renewed' };
+	expect(await observe(receipt)).toBe(200);
+	await expect(verify(replacement)).rejects.toThrow('withdrawn');
+	expect(await observe(receipt)).toBe(409);
 	expect(await sql('select phase from delivery.board order by id')).toEqual([
 		{ phase: 'live' },
 		{ phase: 'live' }
 	]);
-	expect(await sql('select counter from passkey')).toEqual([{ counter: 1 }]);
+	expect(await sql('select counter from passkey')).toEqual([{ counter: 1 }, { counter: 1 }]);
 	expect(await sql("select kind from forge_outbox where kind<>'dispatch'")).toEqual([]);
 	expect(recorder.posted).toEqual([]);
 	expect(await sql("select id from release where state='signed'")).toEqual([]);

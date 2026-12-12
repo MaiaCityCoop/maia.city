@@ -20,6 +20,7 @@
 		name: string;
 		intents: ReleaseIntent[];
 		snapshot: string;
+		supersedes?: string;
 		digest: string;
 		candidate: string;
 		artifact: string;
@@ -30,12 +31,19 @@
 	let {
 		carried = $bindable([]),
 		onOpen,
+		deploying,
 		revision
-	}: { revision: string; carried?: string[]; onOpen?: (name: string) => void } = $props();
+	}: {
+		deploying: boolean;
+		revision: string;
+		carried?: string[];
+		onOpen?: (name: string) => void;
+	} = $props();
 
+	let renewal = $state(false);
 	const pending = query(() => {
 		void revision;
-		return op<Release | null>('release.pending');
+		return op<Release | null>('release.pending', { renew: deploying && renewal });
 	});
 	const release = $derived(pending.error ? null : pending.value);
 	let note = $state<string | null>(null);
@@ -48,14 +56,16 @@
 		note = null;
 		const options = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
 			'release.challenge',
-			{ release: selected.id, digest: selected.digest }
+			{ release: selected.id, digest: selected.digest, renew: !!selected.supersedes }
 		);
 		const response = await startAuthentication({ optionsJSON: options });
 		const done = await op<{ signed_by: string }>('release.sign', {
 			release: selected.id,
+			renew: !!selected.supersedes,
 			response
 		});
 		note = `Signed by ${done.signed_by}. Deployment is pending.`;
+		renewal = false;
 		await pending.reload();
 	});
 	const failed = $derived(pending.error ?? signing.error);
@@ -64,7 +74,26 @@
 	}
 </script>
 
+{#if deploying && !release}
+	<button
+		type="button"
+		class="sign radius-tile text-detail"
+		disabled={pending.loading}
+		onclick={() => (renewal = !renewal)}
+	>
+		{renewal ? 'Back to proposals' : 'Check renewed approvals'}
+	</button>
+	{#if renewal && !failed && !pending.loading}
+		<p>No release eligible for renewal.</p>
+	{/if}
+{/if}
 {#if release}
+	{#if release.supersedes}
+		<p>
+			New PR approvals for the same archive. Signing replaces receipt
+			{short(release.supersedes, 12)}.
+		</p>
+	{/if}
 	<button
 		type="button"
 		class="sign radius-tile text-detail"
@@ -72,7 +101,11 @@
 		title={`${release.name}: ${short(release.candidate)}, ${release.intents.map((i) => i.name).join(', ')}`}
 		onclick={signIt}
 	>
-		{signing.busy ? 'Signing...' : signLabel(release.intents)}
+		{signing.busy
+			? 'Signing...'
+			: release.supersedes
+				? 'Renew consent'
+				: signLabel(release.intents)}
 	</button>
 	<!-- I-291: one compact card per intent (I-272's review): title, a chip row (loosens in red first)
      and its numbers; the First principles, the gate changes and the diff open on tap. I-14: the

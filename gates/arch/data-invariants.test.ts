@@ -17,12 +17,17 @@ test('every table has a primary key', async () => {
 });
 
 test('live queries are deterministic', async () => {
-	const mod = (await import('../../api/ops/intents')) as Record<string, unknown>;
-	const sqls = Object.entries(mod).filter(([k, v]) => k.endsWith('_SQL') && typeof v === 'string');
+	const { START_QUERIES } = await import('../../api/ops/boot');
+	const sqls = Object.entries(START_QUERIES);
+	expect(Object.keys(START_QUERIES).sort()).toEqual([
+		'intent.live',
+		'intent.live_claims',
+		'intent.live_prs'
+	]);
 	expect(sqls.length).toBeGreaterThanOrEqual(3);
 	for (const [k, sql] of sqls)
 		expect(
-			`${k}: ${/\b(now|random|clock_timestamp|statement_timestamp|current_(date|time|timestamp))\b/i.test(sql as string)}`
+			`${k}: ${/\b(now|random|clock_timestamp|statement_timestamp|current_(date|time|timestamp))\b/i.test(sql)}`
 		).toBe(`${k}: false`);
 });
 

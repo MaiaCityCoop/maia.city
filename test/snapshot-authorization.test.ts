@@ -35,7 +35,7 @@ const policy = plan([check], [check]);
 beforeEach(async () => {
 	recorder.dispatched.length = 0;
 	await sql(
-		'truncate delivery.stage_evidence,delivery.release,delivery.snapshot,delivery.change,delivery.stream restart identity'
+		'truncate delivery.superseded_consent,delivery.stage_evidence,delivery.release,delivery.snapshot,delivery.change,delivery.stream restart identity'
 	);
 	const { register } = await import('../api/ops/snapshot');
 	const db = ctx.db.pool;
@@ -367,11 +367,13 @@ async function signedPackage(seed: string, wrongSite = false) {
 		for (const revokeAt of [1, 2, 3]) {
 			const withdrawn = sample('live');
 			const review = withdrawn.host.review;
-			let count = 0;
-			withdrawn.host.review = async (req) =>
-				++count === revokeAt ? new Response(null, { status: 409 }) : review(req);
+			const grants: boolean[] = [];
+			withdrawn.host.review = async (req) => {
+				grants.push((await req.clone().json()).reserve);
+				return grants.length === revokeAt ? new Response(null, { status: 409 }) : review(req);
+			};
 			await rejects(deployArchive(db, 'live', snapshot, path, withdrawn.host), /withdrawn/);
-			expect(count).toBe(revokeAt);
+			expect(grants).toEqual([false, true, false].slice(0, revokeAt));
 			if (revokeAt === 1) expect(withdrawn.calls).toHaveLength(0);
 			expect(withdrawn.calls.some((c) => c.args.includes('api/migrate.ts'))).toBe(revokeAt === 3);
 			expect(

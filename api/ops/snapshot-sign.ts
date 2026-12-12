@@ -1,3 +1,4 @@
+import { currentApprovals, REVIEW_MEMBERS, RELEASE_CONSENT } from './admission';
 import { snapshotsActive } from './delivery';
 import { stageReport } from './snapshot';
 import { digest } from '../gates';
@@ -23,20 +24,50 @@ type Snapshot = {
 	members: { intent: string; head: string }[];
 };
 
-export async function pendingSnapshot(ctx: OpContext, id?: string) {
+type Previous = {
+	receipt: string;
+	signed_payload: { approvals?: string[]; supersedes?: string; basis: string };
+	signed_by: string;
+	credential_id: string;
+	assertion: unknown;
+	renewal: { challenge: string; nonce: string; expires: string } | null;
+};
+
+async function basisOf(ctx: OpContext, snapshot: string) {
+	const [{ members }] = await ctx.db.query<{ members: Parameters<typeof currentApprovals>[1] }>(
+		`select ${REVIEW_MEMBERS} as members`,
+		[snapshot]
+	);
+	return { members, basis: digest('release-basis', members) };
+}
+
+export async function pendingSnapshot(
+	ctx: OpContext,
+	id?: string,
+	renew = false,
+	lockedApprovals?: string[]
+) {
 	if (!(await snapshotsActive(ctx, !!id))) return null;
 	if ((await ctx.db.query("SELECT id FROM release WHERE state='pending' LIMIT 1")).length)
 		throw new OpError(400, 'ambiguous_release');
-	const [r] =
-		await ctx.db.query<Snapshot>(`SELECT r.id,r.snapshot::text,j.candidate,j.manifest,j.artifact,j.policy,j.run_id AS verifier,
+	const [r] = await ctx.db.query<Snapshot & Previous>(
+		`SELECT r.receipt,r.signed_payload,r.signed_by,r.credential_id,r.assertion,r.renewal,r.id,r.snapshot::text,j.candidate,j.manifest,j.artifact,j.policy,j.run_id AS verifier,
 r.staged,r.consent,r.members,r.challenge,r.challenge_user,r.challenge_expires,r.nonce,
 CASE WHEN e.snapshot IS NOT NULL THEN jsonb_build_object('run_id', e.run_id,'attempt',e.attempt,
 'runner_sha',e.runner_sha,'evidence',e.evidence,'details',e.details,'recorded_at',e.recorded_at) END AS stage
-FROM delivery.pending p JOIN delivery.release r USING(snapshot)
-JOIN delivery.snapshot j ON j.id=p.snapshot CROSS JOIN delivery.stream s
+FROM delivery.release r JOIN delivery.snapshot j ON j.id=r.snapshot CROSS JOIN delivery.stream s
 LEFT JOIN delivery.stage_evidence e ON e.snapshot=j.id AND e.run_id<>j.run_id AND e.attempt='1'
 AND e.candidate=j.candidate AND e.manifest=j.manifest AND e.artifact=j.artifact
-AND e.policy=j.policy AND e.runner_sha=s.runner AND e.evidence=r.staged`);
+AND e.policy=j.policy AND e.runner_sha=s.runner AND e.evidence=r.staged
+WHERE (not $1 and exists(select from delivery.pending where snapshot=j.id)) OR
+ ($1 and r.receipt is not null and r.signed_at is not null and r.observed is null
+ and ${RELEASE_CONSENT} and r.credential_id=r.assertion->>'id' and r.assertion->>'type'='public-key'
+ and not exists(select from delivery.release where snapshot>j.id and receipt is not null)
+ and r.effects='unused' and r.signed_by=$2 and r.challenge_user=$2 and r.challenge is null
+ and r.members=delivery.members_through(j.id) and j.state='green' and j.policy=s.policy and j.runner_sha=s.runner)
+${id ? 'for update of r' : ''}`,
+		[renew, ctx.user.id]
+	);
 	if (!r || (id && r.id !== id)) return null;
 	if (!r.stage) throw new OpError(400, 'stage_unattested');
 	const { snapshot, candidate, manifest, artifact, verifier } = r;
@@ -64,10 +95,67 @@ JOIN delivery.snapshot j ON j.id=m.snapshot JOIN intent i ON i.id=m.intent ORDER
 	);
 	if (!intents.length || intents.length !== r.members.length || intents.some((i) => i.pending))
 		throw new OpError(400, 'incomplete_release_review');
-	const { challenge, challenge_user, challenge_expires, nonce, ...review } = r;
-	const payload = { ...review, intents };
+	const basis = await basisOf(ctx, snapshot);
+	return prepareReview(ctx, r, intents, basis, lockedApprovals);
+}
+
+async function prepareReview(
+	ctx: OpContext,
+	r: Snapshot & Previous,
+	intents: (Shown & { pending: boolean })[],
+	current: Awaited<ReturnType<typeof basisOf>>,
+	lockedApprovals?: string[]
+) {
+	const {
+		challenge,
+		challenge_user,
+		challenge_expires,
+		nonce,
+		receipt,
+		signed_payload,
+		signed_by,
+		credential_id,
+		assertion,
+		renewal,
+		...review
+	} = r;
+	const payload = { ...review, intents, basis: current.basis } as typeof review & {
+		intents: typeof intents;
+		basis: string;
+		supersedes?: string;
+		approvals?: string[];
+	};
+	if (receipt) {
+		// Exact prior consent, membership, dependency graph and staged bytes. Only review IDs may change.
+		const { approvals: prior, supersedes: _, ...original } = signed_payload;
+		if (
+			digest('live-release', original) !== digest('live-release', payload) ||
+			receipt !==
+				digest('live-signature', [
+					digest('live-release', signed_payload),
+					nonce,
+					signed_by,
+					credential_id,
+					assertion
+				])
+		)
+			throw new OpError(400, 'stale_review');
+		const approvals = lockedApprovals ?? (await currentApprovals(ctx.ports.forge, current.members));
+		if (approvals.every((a, n) => a === (prior?.[n] ?? current.members?.[n].review))) return null;
+		payload.approvals = approvals;
+		payload.supersedes = receipt;
+	}
 	const summary = { ...payload, name: 'S-' + r.snapshot, digest: digest('live-release', payload) };
-	return { ...summary, challenge, challenge_user, challenge_expires, nonce, summary, payload };
+	return {
+		...summary,
+		reviewMembers: current.members,
+		summary,
+		payload,
+		challenge_user,
+		challenge: receipt ? (renewal?.challenge ?? null) : challenge,
+		nonce: receipt ? (renewal?.nonce ?? null) : nonce,
+		challenge_expires: receipt ? (renewal?.expires ?? null) : challenge_expires
+	};
 }
 
 export async function signSnapshot(
@@ -77,12 +165,27 @@ export async function signSnapshot(
 	response: Record<string, unknown>
 ) {
 	const receipt = digest('live-signature', [r.digest, r.nonce, ctx.user.id, credential, response]);
+	if (r.supersedes) {
+		// The release row is locked. The prior signature remains authoritative until this transaction commits.
+		await one(
+			ctx.db.query(
+				`insert into delivery.superseded_consent(receipt,snapshot,evidence)
+ select receipt,snapshot,to_jsonb(r)-'renewal' from delivery.release r where id=$1 and receipt=$2
+ and effects='unused' and observed is null returning receipt`,
+				[r.id, r.supersedes]
+			),
+			'deployment_started'
+		);
+	}
 	const { signed_at } = await one(
 		ctx.db.query<{ signed_at: string }>(
 			`UPDATE delivery.release SET challenge=NULL,
 signed_by=$2,signer_name=$3,credential_id=$4,assertion=$5,signed_at=clock_timestamp(),signed_payload=$7
-WHERE id=$1 AND receipt IS NULL AND challenge=$6 AND challenge_user=$2
-AND challenge_expires>clock_timestamp() RETURNING signed_at`,
+ ,effects='unused',renewal=null,nonce=$8,receipt=case when receipt is null then null else $9 end
+ WHERE id=$1 AND challenge_user=$2 AND observed is null AND (
+ (receipt IS NULL AND $10::text is null AND challenge=$6 AND challenge_expires>clock_timestamp()) OR
+ (receipt=$10 AND effects='unused' AND renewal->>'challenge'=$6 AND (renewal->>'expires')::timestamptz>clock_timestamp()))
+ RETURNING signed_at`,
 			[
 				r.id,
 				ctx.user.id,
@@ -90,16 +193,25 @@ AND challenge_expires>clock_timestamp() RETURNING signed_at`,
 				credential,
 				JSON.stringify(response),
 				r.challenge,
-				JSON.stringify(r.payload)
+				JSON.stringify(r.payload),
+				r.nonce,
+				receipt,
+				r.supersedes ?? null
 			]
 		),
 		'no_challenge'
 	);
-	await ctx.db.query('SELECT delivery.authorize($1,$2,$3)', [r.snapshot, r.consent, receipt]);
+	if (!r.supersedes)
+		await ctx.db.query('SELECT delivery.authorize($1,$2,$3)', [r.snapshot, r.consent, receipt]);
 	await appendTrace(ctx, {
 		about: r.members.map((m) => m.intent),
 		kind: 'decided',
-		title: 'Signed for live by ' + ctx.user.name + ' (' + r.name + ')',
+		title:
+			(r.supersedes ? 'Renewed consent by ' : 'Signed for live by ') +
+			ctx.user.name +
+			' (' +
+			r.name +
+			')',
 		description: 'Passkey consent for ' + r.candidate + ' and artifact ' + r.artifact,
 		summary:
 			'Signed review ' + r.digest + ' with receipt ' + receipt + '. Deployment observation pending.'

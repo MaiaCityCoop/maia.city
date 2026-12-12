@@ -1,11 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
 import { authenticReview, reviewChallenge, reviewProof } from '../review-proof';
+import { digest } from '../gates';
 import { credential } from '../services';
 import { assertApproved, REVIEW_MEMBERS, type ReviewReader } from './admission';
 import type { DbContext } from './registry';
 
 // Re-read after the external lookup, without holding database locks across GitHub.
-// A replay only causes another read. Each host check demands a fresh nonce.
+// A replay cannot change the approved receipt. Each host check demands a fresh nonce.
 export async function deploymentReview(
 	req: Request,
 	live: boolean,
@@ -23,8 +24,12 @@ export async function deploymentReview(
 		if (!fresh()) return new Response(null, { status: 401 });
 		const read = async () =>
 			(
-				await ctx.db.query<{ members: Parameters<typeof assertApproved>[1] }>(
-					`select ${REVIEW_MEMBERS} as members from delivery.release r
+				await ctx.db.query<{
+					members: Parameters<typeof assertApproved>[1];
+					approvals?: string[];
+					basis?: string;
+				}>(
+					`select ${REVIEW_MEMBERS} as members,r.signed_payload->'approvals' as approvals,r.signed_payload->>'basis' as basis from delivery.release r
  join delivery.snapshot j on j.id=r.snapshot
  join delivery.stream s on s.policy=j.policy and s.runner=j.runner_sha
  where j.id=$1 and j.state='green' and j.candidate=$2 and j.manifest=$3 and j.artifact=$4
@@ -35,8 +40,23 @@ export async function deploymentReview(
 				)
 			)[0];
 		const before = await read();
-		await assertApproved(forge, before?.members ?? null);
+		if (!before || (before.basis && before.basis !== digest('release-basis', before.members)))
+			throw Error('Release changed');
+		await assertApproved(forge, before.members, before.approvals);
 		if (!isDeepStrictEqual(before, await read()) || !fresh()) throw Error('Release changed');
+		// The UPDATE autocommits before a host can receive permission to write.
+		if (
+			r.reserve &&
+			!(
+				await ctx.db.query(
+					`update delivery.release set effects='started',renewal=null
+ where snapshot=$1 and receipt=$2 and observed is null and members=delivery.members_through($1)
+ and ${REVIEW_MEMBERS}=$3::jsonb returning snapshot`,
+					[r.snapshot, r.signature, JSON.stringify(before.members)]
+				)
+			).length
+		)
+			throw Error('Release changed');
 		return new Response(null, {
 			status: 204,
 			headers: { 'cache-control': 'no-store', 'x-maia-proof': reviewProof(key, 'approved', raw) }

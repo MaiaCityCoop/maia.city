@@ -34,7 +34,7 @@ export const REVIEW_MEMBERS = `(select jsonb_agg(jsonb_build_object(
  from jsonb_to_recordset(delivery.members_through($1::bigint)) as m(id bigint,intent uuid,head text,review text)
  left join intent i on i.id=m.intent)`;
 
-export async function assertApproved(forge: ReviewReader, members: Member[] | null) {
+export async function currentApprovals(forge: ReviewReader, members: Member[] | null) {
 	if (
 		!forge ||
 		!members?.length ||
@@ -44,6 +44,7 @@ export async function assertApproved(forge: ReviewReader, members: Member[] | nu
 		)
 	)
 		throw new OpError(403, 'unreviewed_head');
+	const approvals: string[] = [];
 	for (let offset = 0; offset < members.length; offset += 20) {
 		const batch = members.slice(offset, offset + 20);
 		const facts = await forge.pulls([...new Set(batch.map((m) => m.pr))], true).catch(() => {
@@ -51,13 +52,25 @@ export async function assertApproved(forge: ReviewReader, members: Member[] | nu
 		});
 		for (const m of batch) {
 			const approval = facts[m.pr]?.approved;
-			if (
-				!approval?.review ||
-				approval.head !== m.head ||
-				approval.branch !== m.branch ||
-				admissionDigest(m.intent, m.pr, approval, m.deps) !== m.review
-			)
+			if (!approval?.review || approval.head !== m.head || approval.branch !== m.branch)
 				throw new OpError(403, 'unreviewed_head');
+			approvals.push(admissionDigest(m.intent, m.pr, approval, m.deps));
 		}
 	}
+	return approvals;
 }
+
+export async function assertApproved(
+	forge: ReviewReader,
+	members: Member[] | null,
+	expected?: string[]
+) {
+	const approvals = await currentApprovals(forge, members);
+	const signed = expected ?? members!.map((m) => m.review);
+	if (approvals.length !== signed.length || approvals.some((a, i) => a !== signed[i]))
+		throw new OpError(403, 'unreviewed_head');
+}
+
+// Bind the stored consent to the same proofs and stage at renewal and deployment.
+export const RELEASE_CONSENT = `r.consent=encode(sha256(convert_to(jsonb_build_array('maia.city/live',j.id,j.base,
+    j.candidate,j.policy,j.manifest,j.artifact,j.proof,j.verdicts,r.staged,r.members)::text,'UTF8')),'hex')`;

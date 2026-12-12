@@ -286,7 +286,7 @@ async function recordObservation(
 from delivery.snapshot j join delivery.release r on j.id=r.snapshot
 join delivery.stage_evidence e using(snapshot) cross join delivery.stream s
 where j.id=$1 and j.candidate=$2 and j.manifest=$3 and j.artifact=$4 and j.run_id=$5 and s.runner=$6
-and r.receipt=$8 and r.signed_at is not null and r.observed is null and r.staged=e.evidence
+and r.receipt=$8 and r.effects is distinct from 'unused' and r.signed_at is not null and r.observed is null and r.staged=e.evidence
 and e.details->>'bundle'=$9 and e.details->>'site'=$10 and e.run_id<>$11
 and e.artifact=j.artifact and e.policy=j.policy and s.policy=j.policy and e.runner_sha=s.runner`,
 			[

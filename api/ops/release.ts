@@ -1,6 +1,6 @@
 // Live binds the human's passkey to the cumulative review and attested artifact.
 import * as z from 'zod';
-import { assertApproved, REVIEW_MEMBERS } from './admission';
+import { assertApproved } from './admission';
 import { transaction, inTransaction } from './tx';
 import { issueReview, verifyReview } from './passkey';
 import { defineOp, OpError, type OpContext } from './registry';
@@ -12,29 +12,16 @@ const uuid = z.uuid();
 async function withApproval<T>(
 	ctx: OpContext,
 	id: string,
+	renew: boolean,
 	run: (t: OpContext, r: NonNullable<Awaited<ReturnType<typeof pendingSnapshot>>>) => Promise<T>
 ) {
 	if (inTransaction(ctx)) throw new OpError(400, 'review_inside_transaction');
-	const before = await pendingSnapshot(ctx);
+	const before = await pendingSnapshot(ctx, undefined, renew);
 	if (!before || before.id !== id) throw new OpError(404, 'no_pending_release');
-	const [row] = await ctx.db.query<{ members: Parameters<typeof assertApproved>[1] }>(
-		`select ${REVIEW_MEMBERS} as members`,
-		[before.snapshot]
-	);
-	await assertApproved(ctx.ports.forge, row.members);
+	if (!renew) await assertApproved(ctx.ports.forge, before.reviewMembers);
 	return transaction(ctx, async (t) => {
-		const r = await pendingSnapshot(t, id);
-		if (
-			!r ||
-			r.digest !== before.digest ||
-			!(
-				await t.db.query(`select 1 where ${REVIEW_MEMBERS}=$2::jsonb`, [
-					r.snapshot,
-					JSON.stringify(row.members)
-				])
-			).length
-		)
-			throw new OpError(400, 'stale_review');
+		const r = await pendingSnapshot(t, id, renew, before.approvals);
+		if (!r || r.digest !== before.digest) throw new OpError(400, 'stale_review');
 		return run(t, r);
 	});
 }
@@ -68,9 +55,9 @@ export const releaseOps = [
 		name: 'release.pending',
 		kind: 'query',
 		description: 'Review the staged snapshot, its evidence, cumulative intents and gate changes.',
-		input: z.object({}),
-		run: async (ctx) => {
-			const r = await pendingSnapshot(ctx);
+		input: z.object({ renew: z.boolean().default(false) }),
+		run: async (ctx, { renew }) => {
+			const r = await pendingSnapshot(ctx, undefined, renew);
 			return r ? { ...r.summary, intents: await reviewed(ctx, r.intents) } : null;
 		}
 	}),
@@ -81,20 +68,28 @@ export const releaseOps = [
 			"A WebAuthn challenge for the pending release using the signer's own passkeys. Snapshots require the digest shown by release.pending. People only.",
 		input: z.object({
 			release: uuid,
+			renew: z.boolean().default(false),
 			digest: z
 				.string()
 				.regex(/^[0-9a-f]{64}$/)
 				.optional()
 		}),
-		run: (outer, { release, digest }) =>
-			withApproval(outer, release, async (ctx, r) => {
+		run: (outer, { release, digest, renew }) =>
+			withApproval(outer, release, renew, async (ctx, r) => {
 				const options = await issueReview(ctx, r.digest, digest);
 				const { nonce, challenge } = options;
-				await ctx.db.query(
-					`UPDATE delivery.release SET nonce = $2, challenge = $3, challenge_user = $4,
+				if (renew)
+					await ctx.db.query(
+						`update delivery.release set renewal=jsonb_build_object('nonce',$2::text,'challenge',$3::text,'expires',now()+make_interval(secs=>$4))
+ where id=$1 and effects='unused'`,
+						[r.id, nonce, challenge, options.timeout / 1000]
+					);
+				else
+					await ctx.db.query(
+						`UPDATE delivery.release SET nonce = $2, challenge = $3, challenge_user = $4,
 				   challenge_expires = now() + make_interval(secs => $5) WHERE id = $1`,
-					[r.id, nonce, challenge, ctx.user.id, options.timeout / 1000]
-				);
+						[r.id, nonce, challenge, ctx.user.id, options.timeout / 1000]
+					);
 				return options;
 			})
 	}),
@@ -103,9 +98,13 @@ export const releaseOps = [
 		kind: 'mutation',
 		description:
 			"Signs a pending release with the signer's passkey assertion over its challenge; then it may go live. People only.",
-		input: z.object({ release: uuid, response: z.record(z.string(), z.unknown()) }),
-		run: (ctx, { release, response }) =>
-			withApproval(ctx, release, async (t, r) => {
+		input: z.object({
+			release: uuid,
+			renew: z.boolean().default(false),
+			response: z.record(z.string(), z.unknown())
+		}),
+		run: (ctx, { release, response, renew }) =>
+			withApproval(ctx, release, renew, async (t, r) => {
 				const credential = await verifyReview(t, r, response);
 				return signSnapshot(t, r, credential, response);
 			})

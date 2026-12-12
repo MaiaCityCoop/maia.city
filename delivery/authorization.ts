@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Pool } from 'pg';
 import { prepareDeployment } from './deploy';
 import { digest, restore, verdicts, type Reading } from '../api/gates/snapshot';
+import { RELEASE_CONSENT } from '../api/ops/admission';
 import { stageReport } from '../api/ops/snapshot';
 
 type Evidence = Parameters<typeof restore>[0] & {
@@ -72,8 +73,7 @@ export async function selectAuthorization(
   and e.run_id<>j.run_id and e.attempt='1' and e.runner_sha=s.runner
   and e.candidate=j.candidate and e.manifest=j.manifest and e.artifact=j.artifact
   and e.policy=j.policy and e.evidence=r.staged
-  and r.consent=encode(sha256(convert_to(jsonb_build_array('maia.city/live',j.id,j.base,
-    j.candidate,j.policy,j.manifest,j.artifact,j.proof,j.verdicts,r.staged,r.members)::text,'UTF8')),'hex')
+  and ${RELEASE_CONSENT}
   and r.signed_payload->'members'=r.members
   and r.signed_payload @> jsonb_build_object('id',r.id,'snapshot',j.id::text,'candidate',j.candidate,
    'manifest',j.manifest,'artifact',j.artifact,'verifier',j.run_id,'policy',j.policy,

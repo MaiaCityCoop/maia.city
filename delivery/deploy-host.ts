@@ -206,10 +206,12 @@ export async function confirmReview(
 	host: Pick<Host, 'review'>,
 	auth: unknown,
 	secret: string,
-	signal: AbortSignal
+	signal: AbortSignal,
+	reserve = false
 ) {
 	const raw = JSON.stringify({
 		...reviewTarget.parse(auth),
+		reserve,
 		nonce: crypto.randomUUID(),
 		at: Date.now()
 	});
@@ -266,8 +268,9 @@ export async function deployArchive(
 		root,
 		async (plan, auth, signal, reselect) => {
 			assertInstallation(host, snapshot, runner, auth);
-			const confirm = async () => {
-				if (live) await confirmReview(host, auth, secrets.MAIA_GITHUB_WEBHOOK_SECRET, signal);
+			const confirm = async (reserve = false) => {
+				if (live)
+					await confirmReview(host, auth, secrets.MAIA_GITHUB_WEBHOOK_SECRET, signal, reserve);
 				await reselect();
 			};
 			if (live) await confirm();
@@ -288,7 +291,7 @@ export async function deployArchive(
 				liveDb
 			);
 			const { commit, ref } = await preparePages(env, plan, site, pages, git);
-			await confirm();
+			await confirm(true);
 			await run('bun', ['--no-env-file', 'api/migrate.ts'], root, {
 				NEON_BRANCH: env,
 				API_URL: api,

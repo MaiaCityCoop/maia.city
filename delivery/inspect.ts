@@ -36,7 +36,7 @@ const readiness = `
    select from unnest(array['delivery.stream','delivery.snapshot','delivery.policy',
      'delivery.obligation','delivery.change','delivery.release','delivery.board',
      'delivery.stageable','delivery.pending','delivery.stage_evidence',
-     'delivery.policy_request','public.release','public.forge_outbox','public.actor_message']) t
+     'delivery.superseded_consent','delivery.policy_request','public.release','public.forge_outbox','public.actor_message']) t
    where to_regclass(t) is null
  ) and exists (
    select from pg_attribute where attrelid=to_regclass('delivery.board')

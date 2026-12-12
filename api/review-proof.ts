@@ -1,5 +1,5 @@
 // The deployment host and Live both hold the GitHub webhook credential. Derive
-// an independent domain for this read-only challenge; neither message is a webhook.
+// an independent domain for deployment review and reservation; neither message is a webhook.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
@@ -14,7 +14,7 @@ export const reviewTarget = z.object({
 	signature: hex
 });
 export const reviewChallenge = reviewTarget
-	.extend({ nonce: z.uuid(), at: z.number().int() })
+	.extend({ reserve: z.boolean(), nonce: z.uuid(), at: z.number().int() })
 	.strict();
 
 export function reviewProof(secret: string, kind: 'request' | 'approved', raw: string) {

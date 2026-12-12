@@ -117,6 +117,7 @@
 							<SignPolicy />
 							<SignRelease
 								bind:carried
+								deploying={board.intents.some((i) => i.phase === 'deploying')}
 								{onOpen}
 								revision={inColumn(s)
 									.map((i) => `${i.id}-${i.updated_at}`)
