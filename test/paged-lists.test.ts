@@ -1,6 +1,7 @@
 // I-198: every list op pages. A page holds at most limit rows; asking again from the cursor gives the
 // next rows, none skipped or repeated; a page shorter than limit is the last; a limit above the
 // op's ceiling is refused; and no collection op in the golden surface is left without a limit.
+import { scannerCount } from './helpers/measure';
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { useLocal } from './helpers/local';
@@ -59,5 +60,5 @@ test('the golden surface has no collection op without a limit (G-230 reads 0)', 
 		cwd: resolve(import.meta.dir, '..')
 	});
 	expect(r.stderr.toString()).toBe('');
-	expect(Number(r.stdout.toString().trim())).toBe(0);
+	expect(scannerCount(r)).toBe(0);
 });

@@ -2,39 +2,7 @@
 // on a throwaway tree holding one violation per shape it counts (it must find every one, with file
 // and line) and the safe forms next to them (it must find none of those), then on this repository.
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-
-const ROOT = resolve(import.meta.dir, '..');
-
-type Run = { count: number; log: string };
-const measure = (name: string, cwd = ROOT): Run => {
-	const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch', `${name}.ts`)], { cwd });
-	return { count: Number(r.stdout.toString().trim()), log: r.stderr.toString() };
-};
-
-/** A tree of files under a fresh folder; returns the folder. */
-const tree = (files: Record<string, string>, git = false): string => {
-	const dir = mkdtempSync(join(tmpdir(), 'i178-'));
-	for (const [path, text] of Object.entries(files)) {
-		mkdirSync(dirname(join(dir, path)), { recursive: true });
-		writeFileSync(join(dir, path), text);
-	}
-	if (git) {
-		Bun.spawnSync(['git', 'init', '-q'], { cwd: dir });
-		Bun.spawnSync(['git', 'add', '.'], { cwd: dir });
-	}
-	return dir;
-};
-const on = (files: Record<string, string>, name: string, git = false): Run => {
-	const dir = tree(files, git);
-	try {
-		return measure(name, dir);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-};
+import { measure, on } from './helpers/measure';
 
 describe('rule 19: values never enter SQL as text', () => {
 	test('a value interpolated into a query is found, constant fragments are not', () => {
@@ -69,7 +37,10 @@ describe('rule 20: no credential in the repository', () => {
 				'gates/x.test.ts': `const k = 'AKIA${'A'.repeat(16)}';\n`
 			},
 			'secrets-in-code',
-			true
+			(dir) => {
+				Bun.spawnSync(['git', 'init', '-q'], { cwd: dir });
+				Bun.spawnSync(['git', 'add', '.'], { cwd: dir });
+			}
 		);
 		expect(r.count).toBe(2);
 		expect(r.log).toContain('scripts/deploy.ts:1 looks like a credential');

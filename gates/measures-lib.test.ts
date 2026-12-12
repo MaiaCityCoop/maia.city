@@ -134,3 +134,24 @@ test('gates/arch/test-setup-copies.ts counts each setup copy once, not lib.ts or
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test('scanner distinguishes absent inputs from a measured zero', () => {
+	const dir = tree({ 'api/a.ts': '', 'bun.lock': '{}' });
+	try {
+		const probe = "lib.report(lib.files('api').filter(f=>lib.text(f).length>0));";
+		expect(run(dir, probe).err).toContain('Missing Git metadata');
+		git(dir, 'init', '-q');
+		expect(run(dir, probe).err).toContain('Empty Git index');
+		git(dir, 'add', 'api/a.ts', 'bun.lock');
+		expect(run(dir, probe)).toEqual({ out: '0\n', err: '' });
+		expect(run(dir, "lib.files('absent');")).toMatchObject({
+			out: '',
+			err: expect.stringContaining('No scanner inputs')
+		});
+		expect(run(dir, "lib.text('absent');").err).toContain('ENOENT');
+		rmSync(join(dir, 'api/a.ts'));
+		expect(run(dir, probe).err).toContain('ENOENT');
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
