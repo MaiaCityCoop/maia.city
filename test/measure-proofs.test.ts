@@ -2,32 +2,11 @@
 // throwaway tree it counts the violation it names, and not the allowed form beside it. The last
 // test holds every measure in gates/arch to this (unproved-measures, == 0).
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-
+import { symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { measure, on, scannerCount } from './helpers/measure';
 const ROOT = resolve(import.meta.dir, '..');
-type Run = { count: number; log: string };
-const measure = (name: string, cwd = ROOT): Run => {
-	const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch', `${name}.ts`)], { cwd });
-	const value = r.stdout.toString().trim();
-	if (r.exitCode !== 0 || !/^\d+$/.test(value))
-		throw new Error(name + ' did not return a count: ' + r.stderr.toString());
-	return { count: Number(value), log: r.stderr.toString() };
-};
-const on = (files: Record<string, string>, name: string, setup?: (dir: string) => void): Run => {
-	const dir = mkdtempSync(join(tmpdir(), 'i186-'));
-	try {
-		for (const [path, text] of Object.entries(files)) {
-			mkdirSync(dirname(join(dir, path)), { recursive: true });
-			writeFileSync(join(dir, path), text);
-		}
-		setup?.(dir);
-		return measure(name, dir);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-};
+
 const git = (dir: string, ...args: string[]) => Bun.spawnSync(['git', ...args], { cwd: dir });
 const lines = (n: number) =>
 	Array.from({ length: n }, (_, i) => `export const x${i} = ${i};`).join('\n') + '\n';
@@ -329,4 +308,13 @@ describe('every measure is proved (I-186)', () => {
 		expect(r.log).toBe('');
 		expect(r.count).toBe(0);
 	});
+});
+
+test('scanner counts require a successful process and a safe unsigned integer', () => {
+	const read = (out: string, exitCode = 0) =>
+		scannerCount({ stdout: Buffer.from(out), stderr: Buffer.from('fixture'), exitCode });
+	expect(read('0\n')).toBe(0);
+	for (const output of ['', '  ', '-1', '1.2', '2\n0', '9007199254740992'])
+		expect(() => read(output)).toThrow();
+	expect(() => read('0', 1)).toThrow();
 });

@@ -8,7 +8,7 @@ const all = paths
 	.filter((f) => f.endsWith('.test.ts') && /^(gates|test)\//.test(f))
 	.map(text)
 	.filter((src) => /\bexpect\s*\(/.test(src));
-const tests = all.filter((src) => src.includes('gates/arch'));
+const tests = all.filter((src) => src.includes('gates/arch') || src.includes('./helpers/measure'));
 /** The app modules a measure imports (../../scripts/x and the like): proved where they live. */
 const wrapped = (src: string) =>
 	[...src.matchAll(/from '(?:\.\.\/)+((?:api|scripts|src|mods)\/[\w./-]+)'/g)].map((m) => m[1]);
