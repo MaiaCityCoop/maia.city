@@ -10,13 +10,9 @@ import { files, report, text } from './lib';
 const code = files('api', 'src', 'scripts', 'mods', 'gates', 'test', 'e2e', 'db').filter((f) =>
 	/\.(ts|tsx|svelte|js|json)$/.test(f)
 );
-const config = files(
-	'package.json',
-	'svelte.config.js',
-	'vite.config.ts',
-	'playwright.config.ts',
-	'.github'
-).filter((f) => text(f));
+const config = files('package.json', 'vite.config.ts', 'playwright.config.ts', '.github').filter(
+	(f) => text(f)
+);
 const texts = new Map([...code, ...config].map((f) => [f, text(f)]));
 const elsewhere = (f: string, re: RegExp) => [...texts].some(([g, t]) => g !== f && re.test(t));
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

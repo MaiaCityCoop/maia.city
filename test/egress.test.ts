@@ -1,6 +1,7 @@
 // I-191: the one way out. The transport refuses a host its service does not declare, retries only
 // what is safe to repeat, honours a caller's abort, counts what it did, and never logs a key; the
 // measure behind G-222 finds every call made around it.
+import { scannerCount } from './helpers/measure';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -119,7 +120,7 @@ describe('G-222: every call goes through the transport', () => {
 				cwd: dir
 			});
 			const log = r.stderr.toString();
-			expect(Number(r.stdout.toString().trim())).toBe(3);
+			expect(scannerCount(r)).toBe(3);
 			expect(log).toContain('api/zernio.ts:1 calls fetch around the transport');
 			expect(log).toContain('api/forge.ts:1 calls node http');
 			expect(log).toContain('api/forge.ts:2 calls WebSocket');
@@ -132,6 +133,6 @@ describe('G-222: every call goes through the transport', () => {
 		const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch/egress-outside-gateway.ts')], {
 			cwd: ROOT
 		});
-		expect(Number(r.stdout.toString().trim())).toBe(0);
+		expect(scannerCount(r)).toBe(0);
 	});
 });

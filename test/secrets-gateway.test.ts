@@ -1,6 +1,7 @@
 // I-188: one door to every secret. credential() reads a secret at call time through the one env
 // reader and nothing else in api or src names or asks for one; the measure behind G-221 finds every
 // way around that on a throwaway tree, and none in this repository.
+import { scannerCount } from './helpers/measure';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +13,7 @@ const { credential, requiredCredential, SECRETS } = await import('../api/service
 const ROOT = resolve(import.meta.dir, '..');
 const measure = (cwd = ROOT) => {
 	const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch/secrets-outside-gateway.ts')], { cwd });
-	return { count: Number(r.stdout.toString().trim()), log: r.stderr.toString() };
+	return { count: scannerCount(r), log: r.stderr.toString() };
 };
 
 describe('credential(): the one door', () => {
@@ -78,7 +79,7 @@ describe('G-221: nothing goes around the door', () => {
 				);
 			const r = Bun.spawnSync(['bun', 'gates/arch/secrets-outside-gateway.ts'], { cwd: dir });
 			const log = r.stderr.toString();
-			expect(Number(r.stdout.toString().trim())).toBe(4);
+			expect(scannerCount(r)).toBe(4);
 			expect(log).toContain('api/ops/a.ts:1 names the secret ZERNIO_API_KEY');
 			expect(log).toContain(
 				"api/ops/b.ts:1 asks for the secret 'zernio' but is not its owner (api/zernio.ts, scripts/zernio-webhook.ts)"

@@ -2,29 +2,11 @@
 // throwaway tree it counts the violation it names, and not the allowed form beside it. The last
 // test holds every measure in gates/arch to this (unproved-measures, == 0).
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-
+import { symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { measure, on, scannerCount } from './helpers/measure';
 const ROOT = resolve(import.meta.dir, '..');
-type Run = { count: number; log: string };
-const measure = (name: string, cwd = ROOT): Run => {
-	const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch', `${name}.ts`)], { cwd });
-	return { count: Number(r.stdout.toString().trim()), log: r.stderr.toString() };
-};
-const on = (files: Record<string, string>, name: string, setup?: (dir: string) => void): Run => {
-	const dir = mkdtempSync(join(tmpdir(), 'i186-'));
-	try {
-		for (const [path, text] of Object.entries(files)) {
-			mkdirSync(dirname(join(dir, path)), { recursive: true });
-			writeFileSync(join(dir, path), text);
-		}
-		setup?.(dir);
-		return measure(name, dir);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-};
+
 const git = (dir: string, ...args: string[]) => Bun.spawnSync(['git', ...args], { cwd: dir });
 const lines = (n: number) =>
 	Array.from({ length: n }, (_, i) => `export const x${i} = ${i};`).join('\n') + '\n';
@@ -300,12 +282,14 @@ describe('every measure is proved (I-186)', () => {
 	test('unproved-measures counts a tracked measure no test runs, not a helper, a proved one or an untracked one', () => {
 		const r = on(
 			{
+				'gates/arch/indirect.ts': 'import {report} from "./helper"; report([]);',
+				'test/mention.test.ts': 'spawn(["bun","gates/arch/indirect.ts"]);',
 				'gates/arch/lonely.ts': 'console.log(0);',
 				'gates/arch/proved.ts': 'console.log(0);',
 				'gates/arch/helper.ts': 'export const report = () => console.log(0);',
 				'gates/arch/wrapper.ts': "import { size } from '../../scripts/size';\nconsole.log(size());",
-				'test/proved.test.ts': "spawn(['bun', 'gates/arch/proved.ts']);",
-				'test/size.test.ts': "import { size } from '../scripts/size';"
+				'test/proved.test.ts': "expect(spawn(['bun', 'gates/arch/proved.ts']).stdout).toBe('0');",
+				'test/size.test.ts': "import { size } from '../scripts/size'; expect(size()).toBe(0);"
 			},
 			'unproved-measures',
 			(dir) => {
@@ -314,7 +298,8 @@ describe('every measure is proved (I-186)', () => {
 				git(dir, 'add', 'gates', 'test', ':!gates/arch/live-only.ts');
 			}
 		);
-		expect(r.count).toBe(1);
+		expect(r.count).toBe(2);
+		expect(r.log).toContain('gates/arch/indirect.ts');
 		expect(r.log).toContain('gates/arch/lonely.ts');
 		expect(r.log).not.toContain('live-only');
 	});
@@ -323,4 +308,13 @@ describe('every measure is proved (I-186)', () => {
 		expect(r.log).toBe('');
 		expect(r.count).toBe(0);
 	});
+});
+
+test('scanner counts require a successful process and a safe unsigned integer', () => {
+	const read = (out: string, exitCode = 0) =>
+		scannerCount({ stdout: Buffer.from(out), stderr: Buffer.from('fixture'), exitCode });
+	expect(read('0\n')).toBe(0);
+	for (const output of ['', '  ', '-1', '1.2', '2\n0', '9007199254740992'])
+		expect(() => read(output)).toThrow();
+	expect(() => read('0', 1)).toThrow();
 });
