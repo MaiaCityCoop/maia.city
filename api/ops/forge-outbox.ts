@@ -81,19 +81,22 @@ export type Exec = (sql: string, params?: unknown[]) => Promise<unknown>;
  * Records writes in one statement, without sending: unsent duplicates merge (the newest body wins, a
  * reply is kept). Writes to a service this environment cannot reach are left out; says which were kept.
  */
-export async function enqueue(q: Exec, writes: { write: Write; reply?: Reply }[]) {
+export async function enqueue(
+	q: (sql: string, params: unknown[]) => Promise<{ key: string }[]>,
+	writes: { write: Write; reply?: Reply }[]
+) {
 	const can = new Map<Service, boolean>();
 	for (const s of new Set(writes.map((w) => serviceOf(w.write.kind))))
 		can.set(s, await reachable(s));
 	const ws = writes.filter((w) => can.get(serviceOf(w.write.kind)));
 	if (!ws.length) return ws;
-	await q(
+	const recorded = await q(
 		`INSERT INTO forge_outbox (key, kind, adapter, body, reply)
 		 SELECT k, kind, adapter, body, reply
 		 FROM unnest($1::text[], $2::text[], $3::text[], $4::jsonb[], $5::jsonb[])
 		   AS u(k, kind, adapter, body, reply)
 		 ON CONFLICT (key) WHERE sent_at IS NULL
-		 DO UPDATE SET body = excluded.body, reply = coalesce(excluded.reply, forge_outbox.reply)`,
+		 DO UPDATE SET body = excluded.body, reply = coalesce(excluded.reply, forge_outbox.reply) RETURNING key`,
 		[
 			ws.map((w) => keyOf(w.write)),
 			ws.map((w) => w.write.kind),
@@ -102,7 +105,9 @@ export async function enqueue(q: Exec, writes: { write: Write; reply?: Reply }[]
 			ws.map((w) => (w.reply ? JSON.stringify(w.reply) : null))
 		]
 	);
-	return ws;
+	// A fenced effect was never queued. Actor traces must agree with the database.
+	const keys = new Set(recorded.map((r) => r.key));
+	return ws.filter((w) => keys.has(keyOf(w.write)));
 }
 
 /** Records the write and sends what the budget allows now. */
@@ -114,10 +119,11 @@ export async function send(ctx: OpContext, w: Write): Promise<Sent> {
 		 RETURNING id`,
 		[keyOf(w), w.kind, serviceOf(w.kind), JSON.stringify(w)]
 	);
+	if (!row) return 'none';
 	await drain(ctx);
 	const [after] = await ctx.db.query<{ sent: boolean }>(
 		'SELECT sent_at IS NOT NULL AS sent FROM forge_outbox WHERE id = $1',
-		[row!.id]
+		[row.id]
 	);
 	return after?.sent ? 'sent' : 'queued';
 }

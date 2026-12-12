@@ -54,24 +54,33 @@ app.use('/api/*', async (c, next) => {
 /** Set when the account system fails to start: the API stays up, sign-in answers 503. */
 let accountSystemError: string | undefined;
 
-app.get('/health', (c) =>
-	c.json(
+app.get('/health', async (c) => {
+	c.header('Cache-Control', 'no-store');
+	const probe = c.req.query('ready') === '1';
+	let ok = !accountSystemError;
+	if (probe && ok) {
+		try {
+			if (config.isAccountSystem) await accounts!.auth.$context;
+			await (await import('./ops')).releaseReadiness();
+		} catch {
+			// Signal an unavailable service without exposing database or auth errors.
+			ok = false;
+		}
+	}
+	return c.json(
 		{
-			ok: !accountSystemError,
+			ok,
+			...(probe ? { ready: ok } : {}),
 			env: config.env,
-			// The deployed commit (I-9): an intent is live only once live serves its commit.
 			commit: config.commit,
-			// I-219: the digest of the bundle serving this answer; its attestation names the commit.
 			bundle: config.bundle,
-			// I-222: how many runtime invariants broke in this process; the next push job reports it.
 			invariants: invariantStats().total,
 			accountSystem: config.isAccountSystem,
-			authUrl: config.authUrl,
-			...(accountSystemError ? { accountSystemError } : {})
+			authUrl: config.authUrl
 		},
-		accountSystemError ? 503 : 200
-	)
-);
+		ok ? 200 : 503
+	);
+});
 
 /** Starts Better Auth; any failure is logged with its full stack instead of killing the function. */
 export async function startAccountSystem(): Promise<typeof import('./auth') | null> {
@@ -175,7 +184,11 @@ app.route('/webhooks/postmark', postmarkWebhook);
 // I-410: the keys come with the request (app.fetch(req, { ciKeys }) in tests), GitHub's otherwise.
 app.post('/ci/:name', async (c) => {
 	const keys = (c.env as AppEnv['Bindings'] | undefined)?.ciKeys ?? githubCiKeys;
-	if (['snapshot.plan', 'snapshot.report'].includes(c.req.param('name')))
+	if (
+		['snapshot.plan', 'snapshot.report', 'snapshot.stage', 'snapshot.observe'].includes(
+			c.req.param('name')
+		)
+	)
 		return snapshotResponse(
 			c.req.raw,
 			config.github.acceptSnapshots,

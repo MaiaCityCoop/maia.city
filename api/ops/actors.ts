@@ -19,6 +19,7 @@ import {
 import './billing-actor';
 import './brain-actor';
 import './pipeline-actor';
+import { pausedActors } from './delivery';
 import './rule-evals-actor';
 import './timer-actors';
 import { log } from '../log';
@@ -271,7 +272,11 @@ export async function step(ctx: OpContext, kind: string, key: string): Promise<O
 }
 
 /** The instances whose oldest due message may be handled now, oldest first. */
-async function dueInstances(ctx: OpContext, only?: { kind: string; key: string }) {
+async function dueInstances(
+	ctx: OpContext,
+	enabled: string[],
+	only?: { kind: string; key: string }
+) {
 	return ctx.db.query<{ kind: string; key: string }>(
 		`SELECT kind, key FROM (
 		   SELECT DISTINCT ON (kind, key) kind, key, seq, retry_at FROM actor_message
@@ -280,7 +285,7 @@ async function dueInstances(ctx: OpContext, only?: { kind: string; key: string }
 		   ORDER BY kind, key, seq) h
 		 WHERE retry_at IS NULL OR retry_at <= now()
 		 ORDER BY seq LIMIT $2`,
-		[known(), ROUND, only?.kind ?? null, only?.key ?? null]
+		[enabled, ROUND, only?.kind ?? null, only?.key ?? null]
 	);
 }
 
@@ -294,9 +299,11 @@ export async function run(
 ) {
 	const start = Date.now();
 	const counts = { handled: 0, failed: 0 };
+	const paused = await pausedActors(ctx);
+	const enabled = known().filter((k) => !paused.includes(k));
 	while (Date.now() - start < opts.budgetMs) {
 		let moved = false;
-		for (const i of await dueInstances(ctx, opts.only)) {
+		for (const i of await dueInstances(ctx, enabled, opts.only)) {
 			if (Date.now() - start >= opts.budgetMs) break;
 			const outcome = await step(ctx, i.kind, i.key).catch((e: Error) => {
 				log('error', 'actor.step_crashed', { kind: i.kind, key: i.key, error: e });
@@ -320,20 +327,8 @@ export async function read(ctx: OpContext, kind: string, key: string) {
 		'SELECT state, data, version FROM actor WHERE kind = $1 AND key = $2',
 		[kind, key]
 	);
-	const steps = await ctx.db.query<{
-		from: string;
-		to: string;
-		type: string;
-		attempt: number;
-		outcome: Outcome;
-		error: string | null;
-		effects: unknown[];
-		sent: unknown[];
-		ms: number;
-		at: string;
-		message: string;
-		correlation: string;
-	}>(
+	type TraceStep = Omit<StepRecord, 'kind' | 'key' | 'caused_by' | 'say'> & { at: string };
+	const steps = await ctx.db.query<TraceStep>(
 		`SELECT data->>'from' AS "from", data->>'to' AS "to", data->>'type' AS type,
 		        (data->>'attempt')::int AS attempt, data->>'outcome' AS outcome, data->>'error' AS error,
 		        data->'effects' AS effects, data->'sent' AS sent, (data->>'ms')::int AS ms, at,

@@ -71,6 +71,14 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		'1'.repeat(64),
 		'4'.repeat(40)
 	]);
+	const { keepTicks } = await import('../api/ops/actor-ticks');
+	await keepTicks(ctx);
+	const ticks = (
+		await sql("select kind from actor_message where type='tick' and handled_at is null")
+	).map((r) => r.kind);
+	expect(ticks).toContain('thumbnails');
+	expect(ticks).not.toContain('nightly');
+	expect(ticks).not.toContain('pipeline');
 	const { BOARD_SQL } = await import('../api/ops/intents');
 	const other = await run('intent.create', { title: 'Unrelated idea' });
 	const unchanged = (await sql(BOARD_SQL)).find((c) => c.id === other.id);

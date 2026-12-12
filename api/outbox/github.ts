@@ -19,7 +19,7 @@ export type GithubWrite =
 	/** I-252: one action of the healing pass (re-run, cancel, start, reopen, land, drop). */
 	| { kind: 'heal'; action: Heal }
 	/** I-299: an intent's PR, opened or updated; one per branch. */
-	| ({ kind: 'pr' } & PrWrite)
+	| ({ kind: 'pr'; intent?: string } & PrWrite)
 	/** I-321: the revert of a commit a red main or a red train blamed; one per commit. */
 	| ({ kind: 'revert' } & RevertWrite)
 	/** I-266: the pipeline actor's survey; its answer goes back to the actor. */
@@ -86,9 +86,12 @@ export const github = adapter<GithubWrite>({
 		pr: {
 			first: true,
 			key: (w) => `pr:${w.branch}`,
-			deliver: async (_ctx, w) => {
+			deliver: async (ctx, { intent, ...w }) => {
 				const f = await forge();
-				return { number: await (f.openPr ?? (await import('../forge')).noOpenPr)(w) };
+				const number = await (f.openPr ?? (await import('../forge')).noOpenPr)(w);
+				if (intent)
+					await (await import('../ops/intent-pr')).linkRequestedPr(ctx, intent, w.branch, number);
+				return { number };
 			}
 		},
 		revert: {

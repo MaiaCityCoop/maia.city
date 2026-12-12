@@ -14,6 +14,9 @@ import { CHALLENGE_MS, passkeyOptions, verifyPasskey } from './passkey';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { reviewed, type Shown } from './release-review';
 
+import { snapshotsActive } from './delivery';
+import { pendingSnapshot, signSnapshot } from './snapshot-sign';
+
 const uuid = z.uuid();
 
 type Release = {
@@ -56,6 +59,7 @@ export function challengeOf(digest: string, nonce: string) {
  * release replaced. Called by state.propose (CI) after it moved the tested intents.
  */
 export async function openRelease(ctx: OpContext, nextSha: string) {
+	if (await snapshotsActive(ctx)) throw new OpError(400, 'snapshot_authority');
 	const intents = (
 		await ctx.db.query<{ id: string }>(
 			`SELECT id FROM intent WHERE ${STATE_IS('state', 'proposal')} ORDER BY seq`
@@ -76,6 +80,11 @@ const RELEASE_ROW =
 	'id, seq, next_sha, intents, digest, state, nonce, challenge, challenge_user, challenge_expires, signed_by, signer_name, credential_id, assertion, signed_at, created_at';
 
 async function pendingRelease(ctx: OpContext, id: string) {
+	if (await snapshotsActive(ctx, true)) {
+		const snapshot = await pendingSnapshot(ctx, id);
+		if (!snapshot) throw new OpError(404, 'no_pending_release');
+		return snapshot;
+	}
 	const r = await one(
 		ctx.db.query<Release>(
 			`SELECT ${RELEASE_ROW} FROM release WHERE id = $1 AND state = 'pending'`,
@@ -190,9 +199,13 @@ export const releaseOps = [
 		name: 'release.pending',
 		kind: 'query',
 		description:
-			"The release waiting in Proposal for a passkey signature: its next commit and the intents it carries, each with what the signer reviews (I-272): the goal's First principles, its gate changes with rule, the rule replaced and loosens, the risk areas its merge touched (null: unknown), quiet (tests and gates only) and numbers (fix rounds, reverts, idea to proposal in seconds); null when none.",
+			"The release waiting in Proposal for a passkey signature. Shows the exact snapshot, staged artifact and evidence when Live owns verification, otherwise the next commit. Lists the intents it carries, each with what the signer reviews (I-272): the goal's First principles, its gate changes with rule, the rule replaced and loosens, the risk areas its merge touched (null: unknown), quiet (tests and gates only) and numbers (fix rounds, reverts, idea to proposal in seconds); null when none.",
 		input: z.object({}),
 		run: async (ctx) => {
+			if (await snapshotsActive(ctx)) {
+				const r = await pendingSnapshot(ctx);
+				return r ? { ...r.summary, intents: await reviewed(ctx, r.intents) } : null;
+			}
 			const [r] = await ctx.db.query<{ intents: Shown[] }>(
 				`SELECT ${STATUS_COLUMNS} FROM release r WHERE r.state = 'pending' ORDER BY r.seq DESC LIMIT 1`
 			);
@@ -227,20 +240,29 @@ export const releaseOps = [
 		name: 'release.challenge',
 		kind: 'mutation',
 		description:
-			"A WebAuthn challenge bound to a pending release, for the signer's own passkeys. People only.",
-		input: z.object({ release: uuid }),
-		run: async (ctx, { release }) => {
-			const r = await pendingRelease(ctx, release);
-			const nonce = randomBytes(16).toString('hex');
-			const challenge = challengeOf(r.digest, nonce);
-			const options = await passkeyOptions(ctx, challenge);
-			await ctx.db.query(
-				`UPDATE release SET nonce = $2, challenge = $3, challenge_user = $4,
+			"A WebAuthn challenge for the pending release using the signer's own passkeys. Snapshots require the digest shown by release.pending. People only.",
+		input: z.object({
+			release: uuid,
+			digest: z
+				.string()
+				.regex(/^[0-9a-f]{64}$/)
+				.optional()
+		}),
+		run: (outer, { release, digest }) =>
+			transaction(outer, async (ctx) => {
+				const r = await pendingRelease(ctx, release);
+				if ('snapshot' in r && digest !== r.digest) throw new OpError(400, 'stale_review');
+				const nonce = randomBytes(16).toString('hex');
+				const challenge = challengeOf(r.digest, nonce);
+				const options = await passkeyOptions(ctx, challenge);
+				const RELEASE_TABLE = 'snapshot' in r ? 'delivery.release' : 'release';
+				await ctx.db.query(
+					`UPDATE ${RELEASE_TABLE} SET nonce = $2, challenge = $3, challenge_user = $4,
 				   challenge_expires = now() + make_interval(secs => $5) WHERE id = $1`,
-				[r.id, nonce, challenge, ctx.user.id, CHALLENGE_MS / 1000]
-			);
-			return { ...options, digest: r.digest, nonce };
-		}
+					[r.id, nonce, challenge, ctx.user.id, CHALLENGE_MS / 1000]
+				);
+				return { ...options, digest: r.digest, nonce };
+			})
 	}),
 	defineOp({
 		name: 'release.sign',
@@ -249,21 +271,32 @@ export const releaseOps = [
 			"Signs a pending release with the signer's passkey assertion over its challenge; then it may go live. People only.",
 		input: z.object({ release: uuid, response: z.record(z.string(), z.unknown()) }),
 		run: async (ctx, { release, response }) => {
-			const r = await pendingRelease(ctx, release);
-			const live = r.challenge_expires && new Date(r.challenge_expires).getTime() > Date.now();
-			if (!r.challenge || r.challenge_user !== ctx.user.id || !live)
-				throw new OpError(400, 'no_challenge: ask for a new one');
-			const v = await verifyPasskey(ctx, r.challenge, response, {
-				expectedOrigin: config.signOrigins
-			});
-			const key = v.key;
-			// I-244: the passkey counter moves only with the signature; already_signed rolls both back.
 			const done = await transaction(ctx, async (t) => {
-				await t.db.query('UPDATE passkey SET counter = $2 WHERE id = $1', [key.id, v.newCounter]);
+				const r = await pendingRelease(t, release);
+				if (
+					!r.challenge ||
+					!r.nonce ||
+					r.challenge_user !== t.user.id ||
+					!r.challenge_expires ||
+					new Date(r.challenge_expires).getTime() <= Date.now() ||
+					r.challenge !== challengeOf(r.digest, r.nonce)
+				)
+					throw new OpError(400, 'no_challenge: ask for a new one');
+				const { key, newCounter } = await verifyPasskey(t, r.challenge, response, {
+					expectedOrigin: config.signOrigins
+				});
+				await one(
+					t.db.query(
+						'UPDATE passkey SET counter=$2 WHERE id=$1 AND counter=$3 AND "userId"=$4 RETURNING id',
+						[key.id, newCounter, key.counter, t.user.id]
+					),
+					'stale_passkey'
+				);
+				if ('snapshot' in r) return signSnapshot(t, r, key.credentialID, response);
 				const [row] = await t.db.query<{ signed_at: string }>(
 					`UPDATE release SET state = 'signed', challenge = NULL, signed_by = $2, signer_name = $3,
 					   credential_id = $4, assertion = $5, signed_at = now()
-					 WHERE id = $1 AND state = 'pending' AND challenge = $6 RETURNING signed_at`,
+					 WHERE id = $1 AND state = 'pending' AND challenge = $6 AND challenge_expires>clock_timestamp() RETURNING signed_at`,
 					[
 						r.id,
 						ctx.user.id,
@@ -274,8 +307,10 @@ export const releaseOps = [
 					]
 				);
 				if (!row) throw new OpError(400, 'already_signed');
-				return { ...row, queued: await recordSigning(t, r) };
+				return { ...row, r, queued: await recordSigning(t, r) };
 			});
+			if ('snapshot' in done) return done;
+			const { r } = done;
 			if (done.queued && !inTransaction(ctx))
 				await drain(ctx).catch((error: unknown) =>
 					log('warn', 'release.drain_deferred', { release: r.id, error })

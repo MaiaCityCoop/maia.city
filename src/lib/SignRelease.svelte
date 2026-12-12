@@ -4,7 +4,7 @@
 	// input field (G-5). Admins only; the API refuses agents.
 	import { errorText, op } from './data.svelte';
 	import { startAuthentication } from '@simplewebauthn/browser';
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { REPO } from './intents.svelte';
 	import {
 		cardOrder,
@@ -17,11 +17,23 @@
 		signLabel
 	} from './release-card';
 
-	type Release = { id: string; name: string; next_sha: string; intents: ReleaseIntent[] };
+	type Release = { id: string; name: string; intents: ReleaseIntent[] } & (
+		| { next_sha: string }
+		| {
+				snapshot: string;
+				digest: string;
+				candidate: string;
+				artifact: string;
+				stage: { run_id: string; evidence: string };
+		  }
+	);
 
 	// I-291: the board leaves out its own card for an intent the review already shows.
-	let { carried = $bindable([]), onOpen }: { carried?: string[]; onOpen?: (name: string) => void } =
-		$props();
+	let {
+		carried = $bindable([]),
+		onOpen,
+		revision
+	}: { revision: string; carried?: string[]; onOpen?: (name: string) => void } = $props();
 
 	let release = $state<Release | null>(null);
 	let busy = $state(false);
@@ -29,30 +41,35 @@
 	let failed = $state<string | null>(null);
 	let more = $state<Record<string, boolean>>({});
 
+	let request = 0;
 	async function load() {
-		release = await op<Release | null>('release.pending').catch((e) => {
-			failed = errorText(e);
+		const seq = ++request;
+		const data = await op<Release | null>('release.pending').catch((e) => {
+			if (seq === request) failed = errorText(e);
 			return null;
 		});
+		if (seq !== request) return;
+		release = data;
 		carried = release?.intents.map((i) => i.id) ?? [];
 	}
 
 	async function signIt() {
-		if (!release) return;
+		const selected = release;
+		if (!selected || busy) return;
 		busy = true;
 		note = null;
 		failed = null;
 		try {
 			const options = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
 				'release.challenge',
-				{ release: release.id }
+				{ release: selected.id, ...('snapshot' in selected ? { digest: selected.digest } : {}) }
 			);
 			const response = await startAuthentication({ optionsJSON: options });
 			const done = await op<{ signed_by: string }>('release.sign', {
-				release: release.id,
+				release: selected.id,
 				response
 			});
-			note = `Signed by ${done.signed_by}. It goes live by itself.`;
+			note = `Signed by ${done.signed_by}. Deployment is pending.`;
 			await load();
 		} catch (e) {
 			failed = errorText(e);
@@ -61,7 +78,12 @@
 		}
 	}
 
-	onMount(load);
+	$effect(() => {
+		void revision;
+		untrack(() => {
+			void load();
+		});
+	});
 </script>
 
 {#if release}
@@ -69,7 +91,7 @@
 		type="button"
 		class="sign"
 		disabled={busy}
-		title={`${release.name}: next ${release.next_sha.slice(0, 7)}, ${release.intents.map((i) => i.name).join(', ')}`}
+		title={`${release.name}: ${('candidate' in release ? release.candidate : release.next_sha).slice(0, 7)}, ${release.intents.map((i) => i.name).join(', ')}`}
 		onclick={signIt}
 	>
 		{busy ? 'Signing...' : signLabel(release.intents)}
@@ -79,6 +101,16 @@
      and its numbers; the First principles, the gate changes and the diff open on tap. I-14: the
      gate changes are part of what the signature covers. -->
 {#if release}
+	{#if 'snapshot' in release}
+		<details class="rcard">
+			<summary>Snapshot {release.snapshot} · {release.candidate.slice(0, 10)}</summary>
+			<p>Release archive <code>{release.artifact}</code></p>
+			<a href={REPO + '/actions/runs/' + release.stage.run_id} target="_blank" rel="noreferrer"
+				>Review staging run</a
+			>
+			<p>Staging evidence <code>{release.stage.evidence}</code></p>
+		</details>
+	{/if}
 	<ul class="review" aria-label="What this release carries">
 		{#each cardOrder(release.intents) as i (i.id)}
 			<li class="rcard">
@@ -149,6 +181,7 @@
 		font-size: 0.75rem;
 	}
 	.rcard {
+		overflow-wrap: anywhere;
 		margin-top: 0.35rem;
 		padding: 0.45rem 0.6rem;
 		border-radius: 10px;

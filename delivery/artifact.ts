@@ -112,6 +112,10 @@ function verifyOutputs(files: Map<string, Buffer>) {
 // The reporting job records the returned digest with authenticated evidence.
 // Deployment must supply the digest authorized by Live, never a package sidecar.
 export function verifyArtifact(path: string, candidate: string, expected?: string) {
+	return verifiedArtifact(path, candidate, expected).hash;
+}
+
+export function verifiedArtifact(path: string, candidate: string, expected?: string) {
 	const stat = lstatSync(path);
 	if (!stat.isFile() || stat.size > 128 * 1024 * 1024) throw Error('Invalid artifact file');
 	const bytes = readFileSync(path);
@@ -124,5 +128,5 @@ export function verifyArtifact(path: string, candidate: string, expected?: strin
 	)
 		throw Error('Artifact candidate mismatch');
 	verifyOutputs(files);
-	return hash;
+	return { hash, files };
 }

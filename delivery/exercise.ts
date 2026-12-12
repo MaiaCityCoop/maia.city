@@ -19,6 +19,8 @@ import {
 	snapshotResponse,
 	dispatchSnapshot,
 	workflow,
+	stageWorkflow,
+	type StageReport,
 	type Target,
 	type Report
 } from '../api/ops/snapshot';
@@ -46,7 +48,12 @@ try {
 		)
 	);
 	await db.query('alter table forge_outbox add column adapter text');
-	for (const file of ['20261212190447_delivery.sql', '20261212191500_delivery_consent.sql']) {
+	for (const file of [
+		'20261212190447_delivery.sql',
+		'20261212191500_delivery_consent.sql',
+		'20261212193400_delivery_sign.sql',
+		'20261212195000_delivery_fence.sql'
+	]) {
 		await db.query(readFileSync(new URL('../db/migrations/env/' + file, import.meta.url), 'utf8'));
 	}
 	git('init', '-q');
@@ -138,7 +145,7 @@ try {
 	const { publicKey, privateKey } = await generateKeyPair('RS256');
 	const keys = async () => publicKey;
 	const runner = base;
-	const sign = (payload: Target | Report, changes: Record<string, string> = {}) =>
+	const sign = (payload: Target | Report | StageReport, changes: Record<string, string> = {}) =>
 		new SignJWT({
 			repository: CI_REPOSITORY,
 			ref: 'refs/heads/main',
@@ -357,7 +364,7 @@ try {
 	);
 	const latestGreen = () =>
 		one(
-			"select id,candidate,artifact from delivery.snapshot where state='green' order by id desc limit 1"
+			"select id,candidate,artifact,manifest from delivery.snapshot where state='green' order by id desc limit 1"
 		);
 	const previous = await latestGreen();
 	const stale = await one('select delivery.stage($1,$2,$3) as consent', [
@@ -442,9 +449,51 @@ try {
 		/stale release/
 	);
 	await assert.rejects(stage(hash('wrong artifact')));
-	const { consent } = await stage(artifact);
+	const bundleHash = hash('bundle'),
+		site = hash('manifest');
+	const staged = {
+		snapshot: id,
+		candidate,
+		manifest: latest.manifest,
+		artifact,
+		verifier: id,
+		details: {
+			bundle: bundleHash,
+			site,
+			health: digest('deployment', [id, candidate, artifact, 'next', bundleHash, site])
+		}
+	};
+	const identity = {
+		workflow_ref: stageWorkflow,
+		environment: 'next',
+		sub: 'repo:' + CI_REPOSITORY + ':environment:next',
+		run_id: '991'
+	};
+	const submitStage = async (jwt: string) =>
+		snapshotResponse(
+			new Request('https://localhost/ci/snapshot.stage', {
+				method: 'POST',
+				headers: { authorization: 'Bearer ' + jwt },
+				body: JSON.stringify(staged)
+			}),
+			true,
+			() => db,
+			keys,
+			blob
+		);
+	assert.equal((await submitStage(await sign(staged))).status, 401);
+	assert.equal((await submitStage(await sign(staged, { ...identity, run_id: id }))).status, 401);
+	assert.equal(
+		(await submitStage(await sign(staged, { ...identity, environment: 'other' }))).status,
+		401
+	);
+	const stageJwt = await sign(staged, identity);
+	const response = await submitStage(stageJwt);
+	assert.equal(response.status, 200);
+	assert.equal((await submitStage(stageJwt)).status, 409);
+	const receipt = ((await response.json()) as { receipt: string }).receipt;
+	const { consent } = await one('select consent from delivery.pending where staged=$1', [receipt]);
 	assert.equal(await count('ready to sign'), 67);
-	assert.equal((await stage(artifact)).consent, consent);
 	const { members } = await one('select members from delivery.pending');
 	assert.deepEqual(
 		members.map((m: { id: string }) => m.id).sort(),

@@ -128,9 +128,12 @@ test('collapsed, a card is a clamped title, one chip row and one muted line; det
 });
 
 test('review hides duplicate proposals and cannot hide a signed deployment', () => {
-	expect(board).toMatch(/<SignRelease bind:carried/);
+	expect(board).toMatch(/<SignRelease\s+bind:carried/);
+	expect(ui).toContain('digest: selected.digest');
+	expect(ui).toContain('release.artifact');
+	expect(ui).toContain('release.stage.run_id');
 	expect(board).toMatch(
-		/inColumn\(s\)\.filter\(\s*\(i\) => i\.state !== 'proposal' \|\| !carried\.includes\(i\.id\)\s*\)/
+		/inColumn\(s\)\.filter\(\s*\(i\) => s !== 'proposal' \|\| !carried\.includes\(i\.id\)\s*\)/
 	);
 });
 

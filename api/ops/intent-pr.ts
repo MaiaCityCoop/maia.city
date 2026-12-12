@@ -1,11 +1,6 @@
-// I-299: an intent's PR is opened by live, not by a workflow runner. The session holding the intent
-// asks with intent.pr; live records one 'pr' write for the intent's branch in the outbox, and the
-// forge opens (or updates, and marks ready) the PR into main as the App, so avenMAIA is its author
-// and no person is mailed for its merge (I-124). GitHub's opened delivery links it to the intent by
-// its title (I-256), which must name the intent.
 import * as z from 'zod';
 import { getForge } from '../forge';
-import { STATE_IS } from '../intent-lifecycle';
+import { STATE_IS, STATE_IN, HOLDABLE } from '../intent-lifecycle';
 import { digest } from '../gates';
 import { config, isPglite } from '../config';
 import { waitsOf } from './needs';
@@ -13,12 +8,24 @@ import { openTodos } from './open-work';
 import { send } from './forge-outbox';
 import { heldBranch, heldRevision } from './gate-from-branch';
 import { editing, intentKey, holderOf, intentId } from './intents';
-import { defineOp, OpError } from './registry';
+import { snapshotsActive } from './delivery';
+import { defineOp, OpError, type OpContext } from './registry';
 
 const PROTECTED = new Set(['main', 'next', 'live']);
 
 /** Only a feature branch may get an intent PR. */
 const featureBranch = (b: string) => /^[\w][\w./-]*$/.test(b) && !PROTECTED.has(b);
+
+// The holder requested this exact intent and branch. A late outbox response
+// cannot replace a manual assignment or attach to a different branch.
+export async function linkRequestedPr(ctx: OpContext, id: string, branch: string, number: number) {
+	if (!Number.isSafeInteger(number) || number <= 0) throw Error('Invalid PR receipt');
+	await ctx.db.query(
+		`UPDATE intent SET pr_number=$3,updated_at=now()
+ WHERE id=$1 AND branch=$2 AND pr_number IS NULL AND ${STATE_IN('state', HOLDABLE)}`,
+		[id, branch, number]
+	);
+}
 
 export const intentPrOps = [
 	defineOp({
@@ -62,7 +69,7 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND expires_at
 		name: 'intent.pr',
 		kind: 'mutation',
 		description:
-			"I-299: open the PR of the intent you hold, or update it: live opens it from intent.branch into main as the GitHub App (author avenMAIA) through its outbox, updates the title and body of one already open, and marks a draft ready unless draft is true. Push the branch first. The title must end with the intent's name, as in \"What changed (I-123)\": GitHub's opened delivery links the PR to the intent by it (read pr_number with intent.get a few seconds later). Only the session holding the intent's claim may call it (not_holder). Answers sent: 'sent' (GitHub has it), 'queued' (it waits in the outbox under GitHub's budget and is sent by itself) or 'none' (no forge here). An intent PR lands by squash once its checks pass; live switches auto-merge on.",
+			"Open or update the claimed branch's PR into main through Live. The title must end in (I-123) for that intent. In snapshot mode Live links the returned PR number to the requested intent. Submit its approved head with intent.submit. Automatic squash applies only before cutover. Returns sent, queued or none.",
 		input: z.object({
 			intent: intentKey,
 			title: z.string().min(1).max(256),
@@ -82,6 +89,7 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND expires_at
 					throw new OpError(400, `bad_input: the title must end with "(I-${row!.seq})"`);
 				const sent = await send(ctx, {
 					kind: 'pr',
+					...((await snapshotsActive(ctx)) ? { intent: id } : {}),
 					branch,
 					title: i.title,
 					body: i.body,

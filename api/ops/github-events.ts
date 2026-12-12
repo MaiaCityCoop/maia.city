@@ -10,6 +10,7 @@ import * as z from 'zod';
 import { config } from '../config';
 import { getForge, type OpenPr, type PrFacts } from '../forge';
 import { log } from '../log';
+import { snapshotsActive } from './delivery';
 import { linkPrByTitle } from './intents';
 import './pr-actor';
 import { defineOp, type OpContext } from './registry';
@@ -114,6 +115,13 @@ async function store(
  */
 export async function applyDelivery(ctx: OpContext, id: string, event: string, p: Payload) {
 	log('info', 'github.delivery', { key: id, kind: event });
+	const prs = await touched(ctx, event, p);
+	const closed = p.pull_request && p.action === 'closed' ? [p.pull_request.number] : [];
+	const refreshed = await refresh(ctx, prs, closed);
+	// In snapshot mode GitHub only supplies PR facts. It cannot change an intent,
+	// wake a worker, enable merging or promote a branch.
+	if (await snapshotsActive(ctx))
+		return { refreshed, closed: closed.length, merging: false, linked: null, labeled: 0 };
 	const r = p.workflow_run;
 	if (
 		event === 'workflow_run' &&
@@ -130,9 +138,6 @@ export async function applyDelivery(ctx: OpContext, id: string, event: string, p
 		).send(ctx, { kind: 'heal', action: { do: 'promote', to: 'next', sha: r.head_sha } });
 	}
 	const linked = await linkOnOpen(ctx, event, p);
-	const prs = await touched(ctx, event, p);
-	const closed = p.pull_request && p.action === 'closed' ? [p.pull_request.number] : [];
-	const refreshed = await refresh(ctx, prs, closed);
 	const merging = await switchAutoMerge(ctx, event, p);
 	const labeled = await sweepAfter(ctx, event, p, prs);
 	return { refreshed, closed: closed.length, merging, linked, labeled };
@@ -176,7 +181,7 @@ async function linkOnOpen(ctx: OpContext, event: string, p: Payload) {
  * at once: a ready PR into main from this repository gets GitHub's auto-merge switched on as its
  * effect, through the outbox, in this same delivery. Says whether the PR's actor is merging.
  */
-export async function switchAutoMerge(ctx: OpContext, event: string, p: Payload) {
+async function switchAutoMerge(ctx: OpContext, event: string, p: Payload) {
 	const pr = p.pull_request;
 	if (event !== 'pull_request' || !pr) return false;
 	const key = String(pr.number);

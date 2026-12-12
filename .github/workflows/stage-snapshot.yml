@@ -1,0 +1,43 @@
+name: Observe Live snapshot on next or live
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot: { type: string, required: true }
+      candidate: { type: string, required: true }
+      manifest: { type: string, required: true }
+      artifact: { type: string, required: true }
+      signature:
+        {
+          type: string,
+          required: false,
+          description: 'Live receipt for production observation only',
+        }
+      verifier: { type: string, required: true }
+permissions: {}
+jobs:
+  observe:
+    if: github.ref == 'refs/heads/main'
+    environment: ${{ inputs.signature && 'live' || 'next' }}
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: runner
+      - uses: actions/download-artifact@v4
+        with:
+          name: snapshot-evidence
+          path: evidence
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.verifier }}
+      - run: bun --no-env-file runner/delivery/observe.ts
+        env:
+          SNAPSHOT: ${{ inputs.snapshot }}
+          CANDIDATE: ${{ inputs.candidate }}
+          MANIFEST: ${{ inputs.manifest }}
+          ARTIFACT: ${{ inputs.artifact }}
+          SIGNATURE: ${{ inputs.signature }}
+          VERIFIER: ${{ inputs.verifier }}

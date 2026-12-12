@@ -1,5 +1,6 @@
 // I-267: an actor's periodic work is a tick message the engine's schedule keeps (api/routes/jobs.ts
 // runs it after each pass of /jobs/actors). Billing's hourly reconcile and the brain's upkeep tick so.
+import { pausedActors } from './delivery';
 import { ticking } from '../actors';
 import { config } from '../config';
 import type { OpContext } from './registry';
@@ -12,7 +13,8 @@ import type { OpContext } from './registry';
  * the schedule after its pass; says how many ticks it put in or brought forward.
  */
 export async function keepTicks(ctx: OpContext) {
-	const kinds = ticking();
+	const paused = await pausedActors(ctx);
+	const kinds = ticking().filter((k) => !paused.includes(k.kind));
 	if (!kinds.length) return 0;
 	const commit = config.commit;
 	const moved = await ctx.db.query(

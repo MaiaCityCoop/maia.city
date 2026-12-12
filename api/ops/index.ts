@@ -14,6 +14,7 @@ import { brainViewOps } from './brain-view';
 import { contentOps } from './content';
 import * as modules from './modules';
 import { logRun, takeSlot } from './job-runs';
+import { snapshotsActive } from './delivery';
 import { observed } from './observe';
 import { OpError, type Emit, type Op, type OpContext } from './registry';
 
@@ -45,6 +46,17 @@ export function kindFor(name: string, user: User) {
 export { OpError };
 export { snapshotResponse } from './snapshot';
 export type { Emit, Op };
+
+// Check connectivity and read access to the release and authentication
+// schemas without reading any account, session or release rows.
+export async function releaseReadiness() {
+	const db = getAdapters().db;
+	await db.query(
+		config.isAccountSystem
+			? 'SELECT r.receipt,e.snapshot,u.id,s.id,p."credentialID",a.role FROM delivery.release r, delivery.stage_evidence e, "user" u, session s, passkey p, account_role a LIMIT 0'
+			: 'SELECT r.receipt,e.snapshot FROM delivery.release r, delivery.stage_evidence e LIMIT 0'
+	);
+}
 
 export function contextFor(user: User): OpContext {
 	return { ...getAdapters(), user, env: config.env, isAccountSystem: config.isAccountSystem };
@@ -130,7 +142,10 @@ export async function runCiOp(name: string, rawInput: unknown, ci: CiClaims): Pr
 		// I-68, I-133: each runner holds its own ops (api/access/capabilities); none holds another's.
 		authorizeCi(ci, op.capability);
 		const input = parse(op, rawInput);
-		return [input, await op.run({ ...contextFor(CI_USER), ci }, input)];
+		const ctx = { ...contextFor(CI_USER), ci };
+		if (ci.runner !== 'billing' && (await snapshotsActive(ctx)))
+			throw new OpError(403, 'snapshot_authority');
+		return [input, await op.run(ctx, input)];
 	});
 }
 

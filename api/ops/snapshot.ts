@@ -20,10 +20,25 @@ export const report = target.extend({
 		.min(1)
 		.max(10000)
 });
+export const stageReport = target.extend({
+	artifact: hex,
+	verifier: z.string().regex(/^[1-9][0-9]{0,18}$/),
+	details: z.strictObject({ bundle: hex, site: hex, health: hex })
+});
+export const observedReport = stageReport.extend({ signature: hex });
+export type Observed = z.infer<typeof observedReport>;
+export type StageReport = z.infer<typeof stageReport>;
+export const stageWorkflow =
+	CI_REPOSITORY + '/.github/workflows/stage-snapshot.yml@refs/heads/main';
 export type Report = z.infer<typeof report>;
 export type Target = z.infer<typeof target>;
-export const audience = (r: Report | Target) =>
-	CI_AUDIENCE + '/delivery/' + digest('readings' in r ? 'report' : 'plan', r);
+export const audience = (r: Report | StageReport | Observed | Target) =>
+	CI_AUDIENCE +
+	'/delivery/' +
+	digest(
+		'signature' in r ? 'observe' : 'readings' in r ? 'report' : 'artifact' in r ? 'stage' : 'plan',
+		r
+	);
 export const workflow =
 	CI_REPOSITORY + '/.github/workflows/' + snapshotWorkflow + '@refs/heads/main';
 
@@ -63,7 +78,14 @@ export async function snapshotResponse(
 	const auth = req.headers.get('authorization');
 	const denied = () => Response.json({ error: 'untrusted' }, { status: 401 });
 	if (!auth?.startsWith('Bearer ')) return denied();
-	const schema = new URL(req.url).pathname.endsWith('/snapshot.plan') ? target : report;
+	const path = new URL(req.url).pathname;
+	const schema = path.endsWith('/snapshot.observe')
+		? observedReport
+		: path.endsWith('/snapshot.plan')
+			? target
+			: path.endsWith('/snapshot.stage')
+				? stageReport
+				: report;
 	// Malformed JSON and schema violations both return invalid_report below.
 	const parsed = schema.safeParse(await req.json().catch(() => null));
 	if (!parsed.success) return Response.json({ error: 'invalid_report' }, { status: 400 });
@@ -84,7 +106,7 @@ class Stale extends Error {}
 async function receive(
 	db: Pool,
 	token: string,
-	r: Report | Target,
+	r: Report | StageReport | Observed | Target,
 	keys: JWTVerifyGetKey,
 	blob: (hash: string) => Promise<Uint8Array | null>
 ) {
@@ -102,13 +124,25 @@ async function receive(
 		c.repository !== CI_REPOSITORY ||
 		c.ref !== 'refs/heads/main' ||
 		c.event_name !== 'workflow_dispatch' ||
-		c.workflow_ref !== workflow ||
+		c.workflow_ref !== ('artifact' in r ? stageWorkflow : workflow) ||
 		typeof c.run_id !== 'string' ||
 		typeof c.run_attempt !== 'string' ||
 		typeof c.sha !== 'string' ||
 		c.workflow_sha !== c.sha
 	)
 		throw new Untrusted('Untrusted reporting job');
+	if ('artifact' in r) {
+		const env = 'signature' in r ? 'live' : 'next';
+		if (
+			c.environment !== env ||
+			c.sub !== 'repo:' + CI_REPOSITORY + ':environment:' + env ||
+			c.run_attempt !== '1' ||
+			!/^[1-9][0-9]{0,18}$/.test(c.run_id) ||
+			c.run_id === r.verifier
+		)
+			throw new Untrusted('Wrong stage identity');
+		return recordObservation(db, r, c.sha, c.run_id);
+	}
 	const {
 		rows: [job]
 	} = await db.query(
@@ -172,4 +206,70 @@ returning j.id::text as snapshot,j.candidate,j.manifest`,
 	const run = await send(target.parse(job));
 	await db.query('select delivery.assign($1,$2)', [id, run]);
 	return true;
+}
+
+async function recordObservation(db: Pool, r: StageReport | Observed, runner: string, run: string) {
+	const {
+		snapshot,
+		candidate,
+		artifact,
+		details: { bundle, site, health }
+	} = r;
+	const live = 'signature' in r;
+	if (
+		health !==
+		digest('deployment', [snapshot, candidate, artifact, live ? 'live' : 'next', bundle, site])
+	)
+		throw new Untrusted('Mismatched health evidence');
+	const receipt = digest(live ? 'observe' : 'stage', [r, runner, run, '1']);
+	if (live) {
+		const { rowCount } = await db.query(
+			`select delivery.observe(j.id,j.candidate,j.artifact,$7)
+from delivery.snapshot j join delivery.release r on j.id=r.snapshot
+join delivery.stage_evidence e using(snapshot) cross join delivery.stream s
+where j.id=$1 and j.candidate=$2 and j.manifest=$3 and j.artifact=$4 and j.run_id=$5 and s.runner=$6
+and r.receipt=$8 and r.signed_at is not null and r.observed is null and r.staged=e.evidence
+and e.details->>'bundle'=$9 and e.details->>'site'=$10 and e.run_id<>$11
+and e.artifact=j.artifact and e.policy=j.policy and s.policy=j.policy and e.runner_sha=s.runner`,
+			[
+				snapshot,
+				candidate,
+				r.manifest,
+				artifact,
+				r.verifier,
+				runner,
+				receipt,
+				r.signature,
+				bundle,
+				site,
+				run
+			]
+		);
+		if (rowCount !== 1) throw new Stale('Not signed or already observed');
+		return { receipt };
+	}
+
+	const { rowCount } = await db.query(
+		`with staged as materialized (
+select j.id,j.candidate,j.manifest,j.artifact,j.policy,s.runner,delivery.stage(j.id,j.artifact,$7) as consent
+from delivery.stageable j cross join delivery.stream s
+where j.id=$1 and j.candidate=$2 and j.manifest=$3 and j.artifact=$4 and j.run_id=$5 and s.runner=$6
+and not exists(select from delivery.stage_evidence where snapshot=j.id or run_id=$8)
+)
+insert into delivery.stage_evidence(snapshot,candidate,manifest,artifact,policy,runner_sha,evidence,run_id,attempt,details)
+select id,candidate,manifest,artifact,policy,runner,$7,$8,'1',$9::jsonb from staged where consent is not null`,
+		[
+			r.snapshot,
+			r.candidate,
+			r.manifest,
+			r.artifact,
+			r.verifier,
+			runner,
+			receipt,
+			run,
+			JSON.stringify(r.details)
+		]
+	);
+	if (rowCount !== 1) throw new Stale('Stage no longer current');
+	return { receipt };
 }

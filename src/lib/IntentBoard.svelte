@@ -119,12 +119,16 @@
 
 					{#if s === 'proposal'}
 						<div class="sign-row">
-							<SignRelease bind:carried {onOpen} />
+							<SignRelease
+								bind:carried
+								{onOpen}
+								revision={inColumn(s)
+									.map((i) => i.id + '-' + i.updated_at)
+									.join(',')}
+							/>
 						</div>
 					{/if}
-					{#each inColumn(s).filter(
-						(i) => i.state !== 'proposal' || !carried.includes(i.id)
-					) as i (i.id)}
+					{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}
 						{@const c = board.claimOf(i.id, now)}
 						{@const status = activity(i.state, !!c)}
 						<button
