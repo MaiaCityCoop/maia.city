@@ -77,11 +77,13 @@ runs:
       env:
         PUBLIC_ENV_NAME: ${{ inputs.neon-branch }}
         PUBLIC_API_URL: ${{ steps.env.outputs.api }}
-        PUBLIC_AUTH_URL: ${{ env.LIVE_API_URL }}
         PUBLIC_REALTIME_URL: ${{ steps.env.outputs.realtime }}
         PUBLIC_SIGNIN: passkey
         PUBLIC_LIVE_APP_URL: https://maia.city/
-      run: bun run build && touch build/.nojekyll
+      run: |
+        auth=$(bun -e "import { LIVE_API_URL } from './api/urls'; console.log(LIVE_API_URL)")
+        test -n "$auth"
+        PUBLIC_AUTH_URL="$auth" bun run build && touch build/.nojekyll
     # I-219: the site's files, each by its sha256, in one manifest the site serves at
     # /build-manifest.txt; the manifest is attested, so a downloaded page can be traced to its commit.
     - name: Manifest the site

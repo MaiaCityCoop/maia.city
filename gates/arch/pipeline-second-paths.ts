@@ -6,17 +6,9 @@
 // - files that read PR check rollups beyond one (one PR snapshot, pr_facts);
 // - the repository name written out beyond its one declaration.
 // Prints the sum; each finding goes to stderr. Target 0.
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { text as read, tracked } from './lib';
 
-const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean);
-const read = (f: string) => {
-	try {
-		return readFileSync(f, 'utf8');
-	} catch {
-		return ''; // listed but not in this checkout: nothing to count
-	}
-};
+const files = tracked();
 const code = files.filter((f) => /^(api|scripts|src)\//.test(f) && /\.(ts|svelte)$/.test(f));
 let total = 0;
 const add = (n: number, why: string) => {

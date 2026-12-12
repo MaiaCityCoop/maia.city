@@ -5,13 +5,13 @@
 // pass runs it on its own bundle and next's (api/ops/pipeline-survey.ts); scripts/provenance.ts runs
 // it by hand.
 import * as z from 'zod';
-import { REPOSITORY } from './urls';
+import { LIVE_API_URL, NEXT_API_URL, REPOSITORY } from './urls';
 
 export const REPO = REPOSITORY;
 export const WORKFLOW = '.github/workflows/deploy.yml';
 export const API: Record<'next' | 'live', string> = {
-	next: 'https://br-wild-fog-bhxug8xx-api.compute.c-10.eu-central-1.aws.neon.tech',
-	live: 'https://br-silent-hall-bh3dqkli-api.compute.c-10.eu-central-1.aws.neon.tech'
+	next: NEXT_API_URL,
+	live: LIVE_API_URL
 };
 
 /** The in-toto statement inside an attestation (SLSA provenance v1), as far as it is read here. */

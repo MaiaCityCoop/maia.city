@@ -42,7 +42,6 @@ env:
   # environment secret, read in the deploy job below (I-151).
   POLAR_ORGANIZATION_ID: ${{ github.ref_name == 'live' && 'e1f13412-d5df-477a-8935-6c0abfaf46fb' || '838af8c7-f755-41e6-88e1-4a51d55c5293' }}
   POLAR_SERVER: ${{ github.ref_name == 'live' && 'production' || 'sandbox' }}
-  LIVE_API_URL: https://br-silent-hall-bh3dqkli-api.compute.c-10.eu-central-1.aws.neon.tech
 
 concurrency: deploy-${{ github.ref_name }}
 

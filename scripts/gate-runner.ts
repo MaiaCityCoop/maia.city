@@ -30,7 +30,7 @@ import { forProofs, toolchain } from './lean';
 import { callLive, LIVE } from './live-call';
 import { inParallel } from './pool';
 import { retry } from '../api/retry';
-import { REPOSITORY } from '../api/urls';
+import { NEXT_API_URL, REPOSITORY } from '../api/urls';
 import { invariantCount, smoke } from './smoke';
 import { trainRange } from './train';
 import { OpCallError, tolerant } from './state-sync';
@@ -102,9 +102,7 @@ const REF = process.env.GITHUB_REF ?? '';
 const SHA = process.env.GITHUB_SHA ?? '';
 /** Where each environment's API answers /health with the commit it serves (I-9). */
 const ENV_API: Record<string, string> = {
-	next:
-		process.env.MAIA_NEXT_API ??
-		'https://br-wild-fog-bhxug8xx-api.compute.c-10.eu-central-1.aws.neon.tech',
+	next: process.env.MAIA_NEXT_API ?? NEXT_API_URL,
 	live: LIVE
 };
 
