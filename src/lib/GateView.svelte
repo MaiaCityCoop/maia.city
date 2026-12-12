@@ -4,7 +4,8 @@
 	import { action, op } from './data.svelte';
 	import { ago, short } from './format';
 	import { onMount } from 'svelte';
-	import { chart, formatValue } from './gate-numbers';
+	import GateTrend from './GateTrend.svelte';
+	import type { GateHistory } from './gate-numbers';
 	import Markdown from './Markdown.svelte';
 	import { REPO } from './intents.svelte';
 	import AsideMeta from './shell/AsideMeta.svelte';
@@ -17,17 +18,15 @@
 		onIntent
 	}: { name: string; onClose: () => void; onIntent: (name: string) => void } = $props();
 
-	type Gate = {
+	type Gate = GateHistory & {
 		id: string;
 		name: string;
 		title: string;
 		description: string;
 		runner: string;
-		rule: string;
 		strength: string;
 		scope: string;
 		state: string;
-		baseline: number | null;
 		def_hash: string | null;
 		activated_by: string | null;
 		activated_at: string | null;
@@ -40,19 +39,6 @@
 			created_at: string;
 		}[];
 		baselines: { value: number; commit_sha: string; at: string }[];
-		verdicts: {
-			id: string;
-			commit_sha: string;
-			ref: string;
-			pr_number: number | null;
-			value: number;
-			limit_value: number;
-			pass: boolean;
-			judge: string;
-			at: string;
-			/** I-75: the run log, kept only for a failing verdict. */
-			log_hash: string | null;
-		}[];
 		required_by: { id: string; name: string; title: string; state: string }[];
 	};
 
@@ -70,21 +56,6 @@
 
 	const active = $derived(g?.defs.find((d) => d.def_hash === g?.def_hash) ?? g?.defs[0]);
 	const isGuide = $derived(g?.runner === 'review' || g?.runner === 'manual');
-
-	const latest = $derived(g?.verdicts[0]);
-	/** Verdicts on main, oldest first: the system's own history (PR runs are listed, not plotted). */
-	const onMain = $derived((g?.verdicts ?? []).filter((v) => v.pr_number == null).reverse());
-	const TREND = { w: 600, h: 120 };
-	/** Value and limit on one scale; the limit only where every verdict recorded one. */
-	const trend = $derived.by(() => {
-		const values = onMain.map((v) => Number(v.value));
-		const limits = onMain.every((v) => v.limit_value != null)
-			? onMain.map((v) => Number(v.limit_value))
-			: [];
-		const value = chart(values, TREND.w, TREND.h, limits);
-		if (!value) return null;
-		return { value, limit: chart(limits, TREND.w, TREND.h, values) };
-	});
 
 	/** The ratchet as a step line: every baseline in order (it only moves one way). */
 	const steps = $derived.by(() => {
@@ -135,57 +106,11 @@
 	{/if}
 
 	{#if !isGuide}
-		<section class="numbers panel" data-pass={latest?.pass ?? null}>
-			<div class="figures">
-				<div class="figure latest">
-					<span class="label text-micro">Latest</span>
-					<span class="big">{formatValue(latest?.value)}</span>
-					{#if latest}
-						<small class="text-xs">
-							{latest.pr_number ? `PR #${latest.pr_number}` : 'main'} ·
-							{short(latest.commit_sha)}
-							· {ago(latest.at)}
-						</small>
-					{/if}
-				</div>
-				<div class="figure">
-					<span class="label text-micro">Limit</span>
-					<span class="big">{formatValue(latest?.limit_value)}</span>
-					<small class="text-xs">rule {g.rule}</small>
-				</div>
-				<div class="figure">
-					<span class="label text-micro">Baseline</span>
-					<span class="big">{formatValue(g.baseline)}</span>
-					<small class="text-xs">
-						{g.baseline == null ? 'set by the first pass on main' : 'best value on main'}
-					</small>
-				</div>
-			</div>
-			{#if trend}
-				<svg
-					class="trend"
-					viewBox={`-4 -4 ${TREND.w + 8} ${TREND.h + 8}`}
-					preserveAspectRatio="none"
-					aria-label={`Value on main over ${onMain.length} commits, with its limit`}
-				>
-					{#if trend.limit}
-						<polyline class="limit-line" points={trend.limit.points} />
-					{/if}
-					<polyline class="value-line" points={trend.value.points} />
-				</svg>
-				<p class="legend text-caption">
-					<span class="key value"></span> value <span class="key limit"></span> limit · last
-					{onMain.length}
-					runs on main
-				</p>
-			{:else}
-				<p class="empty flush">The trend appears after two runs on main.</p>
-			{/if}
-		</section>
+		<GateTrend {g} />
 	{/if}
 
 	<div class="main">
-		<section class="card">
+		<section class="card record">
 			<h3 class="eyebrow">{isGuide ? 'Guideline' : 'Source'}</h3>
 			{#if source == null}
 				<p class="empty flush">Source not available.</p>
@@ -197,9 +122,9 @@
 		</section>
 
 		{#if !isGuide}
-			<section class="card">
+			<section class="card record">
 				<h3 class="eyebrow">Verdicts</h3>
-				<ul class="verdicts text-detail">
+				<ul class="list verdicts text-detail">
 					{#each g.verdicts as v (v.id)}
 						<li data-pass={v.pass}>
 							<span class="dot radius-circle"></span>
@@ -237,7 +162,7 @@
 		{/if}
 	</div>
 {:else if !load.error}
-	<p class="empty flush">Loading...</p>
+	<p class="empty flush" role="status">Loading...</p>
 {/if}
 
 {#snippet details()}
@@ -270,7 +195,7 @@
 						<polyline points={steps.pts} />
 					</svg>
 				{/if}
-				<ul class="baselines text-detail">
+				<ul class="list baselines text-detail">
 					{#each g.baselines as b (b.at)}
 						<li>{b.value} <small class="text-xs">{short(b.commit_sha)} · {ago(b.at)}</small></li>
 					{:else}
@@ -283,7 +208,7 @@
 		{/if}
 
 		<AsideSection heading="Required by">
-			<ul class="intents">
+			<ul class="list intents">
 				{#each g.required_by as i (i.id)}
 					<li>
 						<button type="button" class="reference" onclick={() => onIntent(i.name)}>
@@ -299,7 +224,7 @@
 		</AsideSection>
 
 		<AsideSection heading="Versions">
-			<ul class="defs text-compact">
+			<ul class="list defs text-compact">
 				{#each g.defs as d (d.def_hash)}
 					<li class:on={d.def_hash === g.def_hash}>
 						b3:{short(d.def_hash, 10)} <small class="text-xs">{d.rule} · {ago(d.created_at)}</small>
@@ -319,88 +244,12 @@
 		max-width: 52rem;
 		color: var(--text);
 	}
-	.numbers {
-		padding: 1.2rem 1.6rem;
-		margin-bottom: 0.8rem;
-	}
-	.figures {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 1rem 3rem;
-		margin-bottom: 0.9rem;
-	}
-	.figure {
-		display: grid;
-		gap: 0.2rem;
-	}
-	.label {
-		text-transform: uppercase;
-		color: var(--muted);
-	}
-	.big {
-		font-size: var(--text-metric);
-		font-weight: 600;
-		line-height: 1;
-		color: var(--ink);
-		font-variant-numeric: tabular-nums;
-	}
-	[data-pass='true'] .latest .big {
-		color: var(--green);
-	}
-	[data-pass='false'] .latest .big {
-		color: var(--red);
-	}
-	.trend {
-		width: 100%;
-		height: 8rem;
-	}
-	.trend polyline {
-		fill: none;
-		vector-effect: non-scaling-stroke;
-	}
-	.value-line {
-		stroke: var(--navy);
-		stroke-width: 2.5;
-	}
-	.limit-line {
-		stroke: var(--red);
-		stroke-width: 1.5;
-		stroke-dasharray: 6 4;
-	}
-	.legend {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		margin: 0.3rem 0 0;
-		color: var(--muted);
-	}
-	.key {
-		display: inline-block;
-		width: 1rem;
-		border-top: 2.5px solid var(--navy);
-	}
-	.key.limit {
-		margin-left: 0.6rem;
-		border-top: 1.5px dashed var(--red);
-	}
-	.card {
-		padding: 1rem 1.2rem;
-		margin-bottom: 0.8rem;
-	}
-	.card h3 {
-		margin: 0 0 0.6rem;
-	}
 	pre {
 		margin: 0;
 		max-height: 60vh;
 		overflow: auto;
 		padding: 0.8rem;
 		background: var(--card-2);
-	}
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
 	}
 	.verdicts li {
 		display: grid;

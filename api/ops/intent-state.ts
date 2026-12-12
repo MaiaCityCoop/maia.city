@@ -19,7 +19,12 @@ async function assertManualState(ctx: OpContext, to: string) {
 	if (await snapshotsActive(ctx)) throw new OpError(400, 'delivery_state_owned');
 }
 
-const markdown = z.string().max(200_000);
+const markdown = z.string().max(200_000).optional();
+const textFields = {
+	description: z.string().trim().max(280).optional(),
+	goal: markdown,
+	research: markdown
+};
 // I-37: the goal says how first principles apply: a "## First principles" heading with text under it.
 const FIRST_PRINCIPLES = /^##[ \t]+first principles[ \t]*$((?:\n(?!#).*)*)/im;
 const hasFirstPrinciples = (goal: string) => /\S/.test(FIRST_PRINCIPLES.exec(goal)?.[1] ?? '');
@@ -68,20 +73,32 @@ export async function moveIntent(
 	to: string,
 	why: string
 ) {
-	const [moved] = await transaction(ctx, async (t) => {
+	return transaction(ctx, async (t) => {
 		await assertManualState(t, to);
 		if (from !== to) await assertRevisionEditable(t, id);
-		return t.db.query<Write>(MOVE_SQL, [id, from, to, null]);
+		return applyMove(t, id, from, to, why);
 	});
-	if (!moved) return null;
+}
+
+// Both callers hold the edit transaction and have checked admission. State,
+// claim and trace must commit together. Reordering alone emits no transition.
+async function applyMove(
+	ctx: OpContext,
+	id: string,
+	from: string,
+	to: string,
+	why?: string,
+	position?: number
+) {
+	const [moved] = await ctx.db.query<Write>(MOVE_SQL, [id, from, to, position ?? null]);
+	if (!moved || from === to) return moved ?? null;
 	await endClaim(ctx, id, from, to);
-	const done = await appendTrace(ctx, {
+	return appendTrace(ctx, {
 		about: [id],
 		kind: 'state',
 		title: `${from} -> ${to}`,
 		description: why
 	});
-	return done;
 }
 
 /**
@@ -116,9 +133,7 @@ export const intentStateOps = [
 		input: z.object({
 			id: z.uuid().optional(),
 			title: title(120),
-			description: z.string().trim().max(280).optional(),
-			goal: markdown.optional(),
-			research: markdown.optional(),
+			...textFields,
 			state: state.optional()
 		}),
 		run: (ctx, i) =>
@@ -152,9 +167,7 @@ export const intentStateOps = [
 		input: z.object({
 			intent: intentKey,
 			title: title(120).optional(),
-			description: z.string().trim().max(280).optional(),
-			goal: markdown.optional(),
-			research: markdown.optional(),
+			...textFields,
 			position: z.number().optional(),
 			branch: z.string().max(200).nullable().optional(),
 			pr_number: z.number().int().positive().nullable().optional()
@@ -249,21 +262,9 @@ export const intentStateOps = [
 					const open = await openWork(ctx, id);
 					if (open.length) throw new OpError(400, `open_work: ${open.join('; ')}`);
 				}
-				const [w] = await ctx.db.query<Write>(MOVE_SQL, [
-					id,
-					before.state,
-					i.state,
-					i.position ?? null
-				]);
-				if (!w) throw new OpError(400, 'conflict: the intent moved meanwhile; read it again');
-				if (before.state === i.state) return w;
-				await endClaim(ctx, id, before.state, i.state);
-				const t = await appendTrace(ctx, {
-					about: [id],
-					kind: 'state',
-					title: `${before.state} -> ${i.state}`,
-					description: i.why
-				});
+				const t = await applyMove(ctx, id, before.state, i.state, i.why, i.position);
+				if (!t) throw new OpError(400, 'conflict: the intent moved meanwhile; read it again');
+				if (before.state === i.state) return t;
 				// I-58: the session that defined what it holds builds on; Define is for being defined.
 				if (i.state !== 'defined' || !(await holds(ctx, id))) return { id, txid: t.txid };
 				const on = await moveIntent(ctx, id, 'defined', 'working', 'Defined by its claim holder');

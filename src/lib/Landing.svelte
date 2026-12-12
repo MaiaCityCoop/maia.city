@@ -3,12 +3,10 @@
 	import '@fontsource-variable/unbounded';
 	import '@fontsource/ibm-plex-mono/400.css';
 	import '@fontsource/ibm-plex-mono/500.css';
-	import { resolve } from '$app/paths';
 	import { chrome } from './chrome.svelte';
 	import HexButton from './HexButton.svelte';
-	import { roundedPoly } from './hex';
-	import Icon, { type IconName } from './Icon.svelte';
-	import { socialLayout } from './landing-socials';
+	import LandingLinks from './LandingLinks.svelte';
+	import { R, ROW, COL, GAP, tilePath, social } from './landing-socials';
 	import sceneUrl from './assets/dawn-scene.svg?url';
 
 	let { onJoin, onSignIn }: { onJoin: () => void; onSignIn: () => void } = $props();
@@ -25,36 +23,7 @@
 			() => {}
 		);
 
-	type Social = { name: string; icon: IconName; href: string | null };
-	/** @MaiaCityCoop everywhere; an entry without a URL is not shown. */
-	const socials: Social[] = [
-		{ name: 'YouTube', icon: 'youtube', href: 'https://www.youtube.com/@MaiaCityCoop' },
-		{ name: 'TikTok', icon: 'tiktok', href: 'https://www.tiktok.com/@MaiaCityCoop' },
-		{ name: 'Instagram', icon: 'instagram', href: 'https://www.instagram.com/maiacitycoop/' },
-		{ name: 'X', icon: 'x', href: 'https://x.com/MaiaCityCoop' },
-		{ name: 'LinkedIn', icon: 'linkedin', href: 'https://www.linkedin.com/company/maiacitycoop/' }
-	];
-	const shown = socials.filter((s): s is Social & { href: string } => s.href !== null);
-
-	/*
-	 * One hexagon grid for everything under the horizon: flat side down, R from centre to corner.
-	 * Neighbouring columns are 1.5 R apart and odd columns sit half a row lower. The grid is
-	 * anchored on the centre of the waitlist button, and the social links snap onto its cells.
-	 */
-	const R = 32;
-	const ROW = Math.sqrt(3) * R; // one row: the height of a tile
-	const COL = 1.5 * R;
-	const GAP = 2.5;
-	const r = R - GAP; // a tile's drawn corner radius, leaving a gap to its neighbours
 	const mod2 = (n: number) => ((n % 2) + 2) % 2;
-	/** A tile, centred on 0 0. */
-	const tilePath = roundedPoly(
-		[0, 1, 2, 3, 4, 5].map((i) => [
-			r * Math.cos((Math.PI / 3) * i),
-			r * Math.sin((Math.PI / 3) * i)
-		]),
-		6
-	);
 	/** The button: the cells two columns left and right of centre, joined into one long tile. */
 	const CTA_W = 8 * R;
 
@@ -66,9 +35,6 @@
 	let gridH = $state(450);
 	/** The button's centre, in the grid layer's coordinates. */
 	let origin = $state({ x: 720, y: 300 });
-	/* The social links (landing-socials.ts): tiles of the grid, as wide as the button. Wide
-	 * screens: right of the button, the base on the button's row. Narrow screens: above it. */
-	const social = socialLayout(R, COL, ROW);
 	/** How far the socials move to sit on grid cells. */
 	let snap = $state({ x: 0, y: 0 });
 
@@ -177,41 +143,7 @@
 		</div>
 
 		<div class="actions">
-			<div class="corner">
-				<p class="brand">
-					<span class="name text-md">Maia City</span
-					><span class="tag text-2xs tracking-label"> Capital of Abundance </span>
-				</p>
-				<nav class="legal text-xs tracking-button" aria-label="Account and legal">
-					<a href={resolve('site-notice/')}>Site notice</a>
-					<a href={resolve('privacy-policy/')}>Privacy</a>
-					<button type="button" class="pill tracking-button" onclick={onSignIn}>Sign in</button>
-				</nav>
-			</div>
-			{#if shown.length}
-				<nav
-					class="socials"
-					aria-label="Social media"
-					bind:this={socialEl}
-					style="width: {social.width}px; height: {social.height}px; transform: translate({snap.x}px, {snap.y}px)"
-				>
-					{#each shown as s, i (s.name)}
-						<a
-							href={s.href}
-							aria-label="Maia City on {s.name}"
-							target="_blank"
-							rel="noopener"
-							style="left: {social.left(i)}px; top: {social.top(i)}px; width: {2 *
-								R}px; height: {ROW}px"
-						>
-							<svg class="social-shape" viewBox="{-R} {-ROW / 2} {2 * R} {ROW}" aria-hidden="true">
-								<path d={tilePath} />
-							</svg>
-							<span class="social-icon"><Icon name={s.icon} size={22} /></span>
-						</a>
-					{/each}
-				</nav>
-			{/if}
+			<LandingLinks {onSignIn} {snap} bind:socialEl />
 			<HexButton ripple width={CTA_W} height={ROW} inset={GAP} onclick={onJoin} bind:el={ctaEl}>
 				Join the waitlist
 			</HexButton>
@@ -245,31 +177,6 @@
 		display: block;
 		width: 100%;
 		height: 100%;
-	}
-
-	.corner {
-		position: absolute;
-		left: 0;
-		bottom: 2px;
-		display: flex;
-		flex-direction: column;
-		gap: 7px;
-	}
-	.brand {
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 5px;
-		font-family: var(--display);
-		line-height: 1;
-	}
-	.name {
-		font-weight: 600;
-	}
-	.tag {
-		font-weight: 300;
-		text-transform: uppercase;
-		color: var(--gold);
 	}
 
 	/* Under the horizon: a faint hexagon grid that lights up brand yellow on hover, then fades. */
@@ -372,86 +279,9 @@
 		align-items: center;
 		padding-top: 26px;
 	}
-	.legal {
-		display: flex;
-		gap: 18px;
-		font-family: var(--mono);
-		text-transform: uppercase;
-	}
-	.legal a,
-	.legal button {
-		padding: 0;
-		border: 0;
-		background: none;
-		color: color-mix(in srgb, var(--cream) 55%, transparent);
-		font: inherit;
-		text-transform: inherit;
-		text-decoration: none;
-	}
-	.legal {
-		align-items: center;
-	}
-	.legal a:hover,
-	.legal button:hover {
-		color: var(--cream);
-	}
-	.legal .pill {
-		height: 26px;
-		padding: 0 12px;
-		border: 1.5px solid color-mix(in srgb, var(--cream) 35%, transparent);
-		color: var(--cream);
-	}
-	.legal .pill:hover {
-		border-color: var(--cream);
-	}
 	.worlds {
 		display: none;
 	}
-	.socials {
-		position: absolute;
-		right: 0;
-		top: 50%;
-		margin-top: -14px;
-	}
-	.socials a {
-		position: absolute;
-		display: grid;
-		place-items: center;
-		color: var(--cream);
-		transition: color 0.2s;
-	}
-	.social-shape {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		overflow: visible;
-	}
-	.social-shape path {
-		fill: transparent;
-		stroke: color-mix(in srgb, var(--cream) 35%, transparent);
-		stroke-width: 1.5;
-		transition:
-			fill 0.2s,
-			stroke 0.2s;
-	}
-	.socials a:hover,
-	.socials a:focus-visible {
-		color: var(--ground);
-		outline: none;
-	}
-	.socials a:hover .social-shape path,
-	.socials a:focus-visible .social-shape path {
-		fill: var(--gold);
-		stroke: var(--gold);
-	}
-	.social-icon {
-		position: relative;
-		display: flex;
-		width: 22px;
-		height: 22px;
-	}
-
 	/* Phones and narrow windows: the scene on top, the words below it, scrolling. */
 	@media (max-width: 1000px) {
 		.landing {
@@ -505,23 +335,6 @@
 			flex-direction: column;
 			gap: 22px;
 			padding-top: 0;
-		}
-		.corner {
-			position: static;
-		}
-		.socials {
-			position: relative;
-			top: auto;
-			right: auto;
-			margin-top: 0;
-		}
-		.corner {
-			order: 3;
-			align-items: center;
-			text-align: center;
-		}
-		.brand {
-			align-items: center;
 		}
 	}
 	@media (max-width: 560px) {

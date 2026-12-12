@@ -1,10 +1,11 @@
 <script lang="ts">
 	// Read-only: everything here is written by agents through the MCP.
+	import IntentNotes from './IntentNotes.svelte';
+	import IntentTodos from './IntentTodos.svelte';
 	import { action, op } from './data.svelte';
 	import { ago, short } from './format';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
-	import Markdown from './Markdown.svelte';
 	import { seededFetch, seedKey } from './live/seed';
 	import { SCHEMA, seedStore, userKey } from './session';
 	import ArtifactChip from './ArtifactChip.svelte';
@@ -12,7 +13,6 @@
 	import ProgressBar from './ProgressBar.svelte';
 	import { countsOf, progress } from './progress';
 	import { SKILLS } from '../../api/shared';
-	import TraceItem from './TraceItem.svelte';
 	import AsideMeta from './shell/AsideMeta.svelte';
 	import AsideSection from './shell/AsideSection.svelte';
 	import { useShell } from './shell/slots.svelte';
@@ -33,24 +33,6 @@
 
 	let intent = $state<IntentDetail | null>(null);
 
-	let researchOpen = $state(false);
-	let traceFilter = $state<string>('all');
-
-	const KINDS = [
-		'decided',
-		'tried',
-		'rejected',
-		'tested',
-		'learned',
-		'blocked',
-		'measured',
-		'state',
-		'note'
-	];
-	const kindsPresent = $derived(KINDS.filter((k) => intent?.trace.some((t) => t.kind === k)));
-	const trace = $derived(
-		intent?.trace.filter((t) => traceFilter === 'all' || t.kind === traceFilter) ?? []
-	);
 	/**
 	 * I-69: the intent's gates and the global guidelines by Skill, as collapsible items with a count
 	 * and a pass state. I-87: every Skill starts collapsed.
@@ -68,7 +50,6 @@
 			return [{ skill: skill ?? 'No skill yet', gates, own, state }];
 		})
 	);
-	const todosDone = $derived(intent?.todos.filter((t) => t.done).length ?? 0);
 	/** I-87: gates and todos together, the same number the board card draws as a bar. */
 	const counts = $derived(intent ? countsOf(intent) : { gates: 0, green: 0, todos: 0, done: 0 });
 	const reached = $derived(counts.green + counts.done);
@@ -137,64 +118,7 @@
 		</div>
 	</section>
 
-	<div class="main">
-		<section class="card">
-			<h3 class="eyebrow">Goal</h3>
-			{#if intent.goal}
-				<Markdown text={intent.goal} />
-			{:else}
-				<p class="empty flush">No goal written yet.</p>
-			{/if}
-		</section>
-
-		<section class="card">
-			<div class="head">
-				<h3 class="eyebrow">Research</h3>
-				{#if intent.research}
-					<button
-						type="button"
-						class="chip text-caption"
-						onclick={() => (researchOpen = !researchOpen)}
-					>
-						{researchOpen ? 'Collapse' : 'Read all'}
-					</button>
-				{/if}
-			</div>
-			{#if intent.research}
-				<div class:clamp={!researchOpen}><Markdown text={intent.research} /></div>
-			{:else}
-				<p class="empty flush">No research yet.</p>
-			{/if}
-		</section>
-
-		<section class="card">
-			<div class="head">
-				<h3 class="eyebrow">Trace</h3>
-				<span class="count text-sm">{intent.trace.length} records</span>
-			</div>
-			{#if kindsPresent.length > 1}
-				<div class="filters" role="group" aria-label="Trace filter">
-					{#each ['all', ...kindsPresent] as k (k)}
-						<button
-							type="button"
-							class="chip text-caption"
-							class:on={traceFilter === k}
-							onclick={() => (traceFilter = k)}
-						>
-							{k}
-						</button>
-					{/each}
-				</div>
-			{/if}
-			<ol class="trace text-md">
-				{#each trace as t (t.id)}
-					<TraceItem item={t} />
-				{:else}
-					<li class="empty flush">Nothing recorded yet.</li>
-				{/each}
-			</ol>
-		</section>
-	</div>
+	<IntentNotes {intent} />
 {:else if !load.error}
 	<p class="empty flush" role="status">Loading...</p>
 {/if}
@@ -235,33 +159,7 @@
 				{ label: 'Merged', value: !intent.phase && intent.merge_sha ? mergeLink : '' }
 			]}
 		/>
-		<AsideSection heading="Todos">
-			<div class="head">
-				<span class="numeral"
-					>{todosDone}<small class="text-md">/{intent.todos.length}</small></span
-				>
-			</div>
-			<ul class="todos text-copy">
-				{#each intent.todos as t (t.id)}
-					<li class:done={t.done}>
-						<span class="box radius-circle">
-							{#if t.done}
-								<Icon name="check" size={13} />
-							{/if}
-						</span>
-						<span>
-							{t.title}
-							{#if t.dropped}
-								<span class="dropped text-sm">Dropped: {t.dropped}</span>
-							{/if}
-						</span>
-					</li>
-				{:else}
-					<li class="empty flush">No todos yet.</li>
-				{/each}
-			</ul>
-		</AsideSection>
-
+		<IntentTodos todos={intent.todos} done={counts.done} />
 		<AsideSection heading="Gates by Skill">
 			{#each skillGroups as group (group.skill)}
 				<details class="skill">
@@ -277,7 +175,7 @@
 							<span class="own-count text-sm">{group.own} of this intent</span>
 						{/if}
 					</summary>
-					<ul class="gates text-copy">
+					<ul class="gates list text-copy">
 						{#each group.gates as g (g.id)}
 							<li class:own={g.required}>
 								<GateRow
@@ -310,7 +208,7 @@
 		</AsideSection>
 
 		<AsideSection heading="Artifacts">
-			<ul class="artifacts">
+			<ul class="artifacts list">
 				{#each intent.artifacts as r (r.id)}
 					<li>
 						<ArtifactChip artifact={r} />
@@ -325,7 +223,7 @@
 			<!-- I-88: the other side of a reference: intents that name this one. -->
 			{#if intent.referenced_by?.length}
 				<h4 class="eyebrow refby">Referenced by</h4>
-				<ul class="artifacts">
+				<ul class="artifacts list">
 					{#each intent.referenced_by as other (other.id)}
 						<li>
 							<button type="button" class="gate" onclick={() => onIntent(other.name)}>
@@ -416,101 +314,6 @@
 		color: var(--navy-ink);
 	}
 
-	.card {
-		padding: 1rem 1.2rem;
-		margin-bottom: 0.8rem;
-	}
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		margin-bottom: 0.6rem;
-	}
-	.card h3 {
-		margin: 0 0 0.6rem;
-	}
-	.head h3 {
-		margin: 0;
-	}
-	.count {
-		color: var(--muted);
-	}
-	.numeral {
-		font-family: var(--serif);
-		font-size: var(--text-numeral);
-		line-height: 1;
-		color: var(--green);
-	}
-	.numeral small {
-		color: var(--muted);
-	}
-	.chip {
-		padding: 0.25rem 0.75rem;
-	}
-	.chip.on {
-		background: var(--navy);
-		border-color: var(--navy);
-		color: var(--navy-ink);
-	}
-	.clamp {
-		max-height: 9rem;
-		overflow: hidden;
-		mask-image: linear-gradient(to bottom, black 60%, transparent);
-	}
-
-	ul,
-	ol {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	.filters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.3rem;
-		margin: 1rem 0 0.4rem;
-	}
-	.trace li {
-		display: grid;
-		grid-template-columns: 1.2rem 1fr;
-		gap: 0.5rem;
-		padding: 0.45rem 0;
-		border-bottom: 1px solid var(--line);
-	}
-	.trace li:last-child {
-		border-bottom: none;
-	}
-
-	.todos li {
-		display: flex;
-		gap: 0.6rem;
-		align-items: flex-start;
-		padding: 0.25rem 0;
-		color: var(--ink);
-	}
-	.box {
-		flex: none;
-		width: 1.1rem;
-		height: 1.1rem;
-		margin-top: 0.1rem;
-		border: 1.5px solid var(--line);
-		display: grid;
-		place-items: center;
-	}
-	.todos li.done {
-		color: var(--muted);
-		text-decoration: line-through;
-	}
-	/* inline-block: the done line-through does not cross the reason. */
-	.todos .dropped {
-		display: inline-block;
-	}
-	.todos li.done .box {
-		background: var(--green);
-		border-color: var(--green);
-		color: var(--white);
-	}
 	.skill summary {
 		display: flex;
 		align-items: center;

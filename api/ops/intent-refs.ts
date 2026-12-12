@@ -16,6 +16,11 @@ import { offsetOf, paged, PAGING } from './page';
 import { tx } from './brain-store';
 
 const uuid = z.uuid();
+const reference = z.object({
+	from: uuid,
+	rel: z.enum(['todo', 'artifact', 'requires', 'about']),
+	to: uuid
+});
 
 /**
  * I-91: a delivered intent's gates are measured by every run (plannedGates), so unlinking one
@@ -121,11 +126,7 @@ export const intentRefOps = [
 		kind: 'mutation',
 		description:
 			'Link two existing entities: rel is todo, artifact, requires (intent -> gate) or about (trace -> anything).',
-		input: z.object({
-			from: uuid,
-			rel: z.enum(['todo', 'artifact', 'requires', 'about']),
-			to: uuid
-		}),
+		input: reference,
 		run: async (ctx, i) => {
 			return fenced(ctx, await intentsAmong(ctx, [i.from]), async (ctx) => {
 				return { id: i.to, txid: await link(ctx, i.from, i.rel, i.to) };
@@ -137,11 +138,7 @@ export const intentRefOps = [
 		kind: 'mutation',
 		description:
 			"Remove a link between two entities. The entities themselves stay. A delivered intent's requires (merged, proposal, shipping, live) are what main measures, so they are refused (gate_pipeline): retire the gate on an intent instead (I-91).",
-		input: z.object({
-			from: uuid,
-			rel: z.enum(['todo', 'artifact', 'requires', 'about']),
-			to: uuid
-		}),
+		input: reference,
 		run: async (ctx, i) => {
 			return fenced(ctx, await intentsAmong(ctx, [i.from]), async (ctx) => {
 				if (i.rel === 'requires') await refuseDelivered(ctx, i.from);

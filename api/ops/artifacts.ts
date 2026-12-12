@@ -6,13 +6,7 @@ import { offsetOf, paged, PAGING } from './page';
 import { thumbnailFor } from './thumbnails';
 
 /** An artifact to create: exactly one of a link (url) and a stored file (blob_hash). */
-export type ArtifactIn = {
-	kind: string;
-	title: string;
-	note?: string;
-	url?: string;
-	blob_hash?: string;
-};
+export type ArtifactIn = z.infer<typeof artifactIn>;
 
 /**
  * Stores an artifact and links it to `owner`. I-192: an artifact is a file we store or a link

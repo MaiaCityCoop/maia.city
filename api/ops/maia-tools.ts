@@ -72,6 +72,7 @@ export async function titleOf(user: User, seq: string, runtime: Runtime) {
 		user,
 		{ op: 'intent.get', input: { intent: `I-${seq}` } },
 		runtime
+		// A failed optional label lookup leaves the intent number visible.
 	).catch(() => null)) as { title?: string } | null;
 	return intent?.title;
 }

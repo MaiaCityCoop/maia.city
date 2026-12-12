@@ -7,7 +7,7 @@ import { actors, useLocal } from './helpers/local';
 // An admin's agent, without a session: what these ops were written against.
 const admin = { ...actors.admin, agent: true };
 const traveler = actors.traveler;
-const { run } = useLocal('intents', { as: admin });
+const { run, ctx, sql } = useLocal('intents', { as: admin });
 const GUIDELINE = 'guideline';
 
 test('BLAKE3 matches the official test vector', async () => {
@@ -122,4 +122,23 @@ test('artifacts need exactly one target; travelers have no access', async () => 
 	await expect(run('trace.append', { intent: id, kind: 'state', title: 'x' })).rejects.toThrow(
 		/bad_input/
 	);
+});
+
+test('a rejected transition trace rolls back the state change and claim release', async () => {
+	const { moveIntent } = await import('../api/ops/intent-state');
+	const { id } = await run('intent.create', { title: 'Atomic transition', state: 'working' });
+	await run('intent.claim', { intent: id });
+	await sql(
+		"ALTER TABLE trace ADD CONSTRAINT reject_transition CHECK(description <> 'fail this transition')"
+	);
+	try {
+		await expect(
+			moveIntent(ctx, id, 'working', 'archived', 'fail this transition')
+		).rejects.toThrow('reject_transition');
+	} finally {
+		await sql('ALTER TABLE trace DROP CONSTRAINT reject_transition');
+	}
+	const detail = await run('intent.get', { intent: id });
+	expect(detail.state).toBe('working');
+	expect(detail.claim).not.toBeNull();
 });

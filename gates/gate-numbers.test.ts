@@ -92,7 +92,10 @@ test('the list shows the latest value large beside its limit, with a sparkline',
 });
 
 test("a gate's page shows latest, limit and baseline large over a trend of value and limit", () => {
-	const view = read('../src/lib/GateView.svelte');
+	const page = read('../src/lib/GateView.svelte');
+	expect(page).toContain("import GateTrend from './GateTrend.svelte'");
+	expect(page).toContain('<GateTrend {g} />');
+	const view = read('../src/lib/GateTrend.svelte');
 	expect(view).toMatch(/import \{[^}]*chart[^}]*formatValue[^}]*\} from '\.\/gate-numbers'/);
 	const numbers = view.match(/<section class="numbers panel"[\s\S]*?<\/section>/)?.[0] ?? '';
 	for (const label of ['Latest', 'Limit', 'Baseline']) expect(numbers).toContain(label);

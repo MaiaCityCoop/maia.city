@@ -4,6 +4,7 @@
 // ship without a way in, and no second menu exists anywhere. Samuel, on the trace: the tiles are
 // compact (icon, title, one count line) in a responsive grid, so many more fit. I-158: they are
 // bento cards in three sizes, set per app in the registry.
+import { readRoute } from '../src/lib/views';
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,14 +18,29 @@ const markup = (src: string) =>
 		: src;
 const page = read('src/routes/+page.svelte');
 
-/** The views the page routes to: its VIEWS list. */
 function pageViews() {
-	const list = page.slice(
-		page.indexOf('const VIEWS'),
-		page.indexOf('];', page.indexOf('const VIEWS'))
-	);
-	return [...list.matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+	return [...new Set([...markup(page).matchAll(/\bview === '([a-z]+)'/g)].map((m) => m[1]))];
 }
+test('app links, selections and fallback routes resolve through one registry', () => {
+	for (const v of [...APPS.map((a) => a.view), ...Object.keys(EXCEPTIONS)]) {
+		expect(v).toBe(readRoute('?v=' + v).v);
+		expect(pageViews()).toContain(v);
+	}
+	for (const v of ['toString', 'constructor', '__proto__', 'unknown'])
+		expect(readRoute('?v=' + v).v).toBe('home');
+	expect(readRoute('?i=I-12').v).toBe('intents');
+	expect(readRoute('?r=doc').v).toBe('artifacts');
+	expect(readRoute('?s=Security')).toMatchObject({ v: 'gates', s: 'Security' });
+	expect(readRoute('?v=identities&p=author').p).toBe('author');
+	expect(readRoute('?v=brain&k=journal&m=m1')).toMatchObject({ k: 'journal', m: 'm1' });
+	const changes: string[] = [];
+	expect(
+		readRoute('?v=content&c=x', (q) => {
+			changes.push(q);
+		})
+	).toMatchObject({ v: 'stories', c: 'x' });
+	expect(changes).toEqual(['?v=stories&c=x']);
+});
 /** Views that are not apps: apps.ts names them (I-196), the Dashboard itself, the citizens' game
  *  (reached from Citizenship), the onboarding journey (reached from the wait list) and your own
  *  profile (reached from the account menu, I-236). One list, read here, not a copy. */

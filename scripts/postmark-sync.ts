@@ -12,10 +12,19 @@
 import { AccountClient, ServerClient } from 'postmark';
 import type { WebhookRequestTriggers } from 'postmark/dist/client/models';
 import { postmarkWebhookAuth } from '../api/postmark-webhook';
-import { hetznerDns, type Dns, type DnsRecord } from './hetzner-dns';
-import { apiUrl, wanted, ZONE, type Env } from './postmark-state';
+import { hetznerDns, type Dns } from './hetzner-dns';
+import {
+	apiUrl,
+	wanted,
+	hasDmarc,
+	planDns,
+	wantedRecords,
+	type DomainState,
+	type Env
+} from './postmark-state';
 import { retry } from '../api/retry';
 
+export { hasDmarc } from './postmark-state';
 export { hetznerValue, type Dns, type DnsRecord } from './hetzner-dns';
 
 /** The secrets each environment's sync needs. */
@@ -39,15 +48,6 @@ export type Hook = {
 	auth: { Username: string; Password: string } | null;
 	triggers: Triggers;
 };
-export type DomainState = {
-	id: number;
-	dkimHost: string;
-	dkimValue: string;
-	returnPathCname: string;
-	dkimVerified: boolean;
-	returnPathVerified: boolean;
-};
-
 /** What the sync reads and writes in Postmark: the official clients behind it (postmarkPorts). */
 export type Postmark = {
 	server(): Promise<ServerSettings & { id: number; name: string }>;
@@ -65,45 +65,6 @@ export type Postmark = {
 /** Which of an environment's secrets are missing, by name; empty when its sync can run. */
 export const missingSecrets = (env: Env, vars: Record<string, string | undefined>) =>
 	SECRETS[env].filter((k) => !vars[k]);
-
-/** A host name relative to the zone ('@' for the apex). */
-export function relative(host: string, zone = ZONE) {
-	const h = host.replace(/\.$/, '').toLowerCase();
-	if (h === zone) return '@';
-	return h.endsWith(`.${zone}`) ? h.slice(0, -zone.length - 1) : h;
-}
-
-/** Values compare without TXT quoting and splitting, a trailing dot or case (but TXT's case). */
-function bare(r: DnsRecord) {
-	if (r.type === 'TXT') return r.value.replace(/"\s*"/g, '').replace(/^"|"$/g, '');
-	return r.value.replace(/\.$/, '').toLowerCase();
-}
-
-export function wantedRecords(
-	d: DomainState,
-	returnPath: string,
-	mx: MX | null,
-	dmarc?: DnsRecord
-) {
-	return <DnsRecord[]>[
-		{ name: relative(d.dkimHost), type: 'TXT', value: d.dkimValue },
-		{ name: relative(returnPath), type: 'CNAME', value: d.returnPathCname },
-		...(mx ? [{ name: mx.name, type: 'MX' as const, value: `${mx.priority} ${mx.host}` }] : []),
-		...(dmarc ? [dmarc] : [])
-	];
-}
-type MX = { name: string; priority: number; host: string };
-
-/** I-164: whether the zone holds the wanted DMARC record (null when the environment keeps none). */
-export const hasDmarc = (current: DnsRecord[], dmarc: DnsRecord | null) =>
-	dmarc ? planDns(current, [dmarc]).length === 0 : null;
-
-/** The records to write: those missing or different. Nothing else in the zone is touched. */
-export function planDns(current: DnsRecord[], want: DnsRecord[]): DnsRecord[] {
-	return want.filter(
-		(w) => !current.some((c) => c.name === w.name && c.type === w.type && bare(c) === bare(w))
-	);
-}
 
 /** The server settings that differ from the wanted ones. */
 export function planServer(current: ServerSettings, want: ServerSettings) {

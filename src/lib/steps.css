@@ -192,3 +192,22 @@ button.reference {
 	outline: 2px solid var(--amber);
 	border-radius: var(--radius-xs);
 }
+
+/* Gate and intent records use the same section spacing. */
+.record {
+	padding: 1rem 1.2rem;
+	margin-bottom: 0.8rem;
+}
+.record-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin-bottom: 0.6rem;
+}
+.record > h3 {
+	margin: 0 0 0.6rem;
+}
+.record-head h3 {
+	margin: 0;
+}
