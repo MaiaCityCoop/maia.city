@@ -71,6 +71,81 @@ async function liveOp(page: Page, name: string, input: object) {
 	);
 }
 
+// Exercise the real browser passkey prompt against synthetic policy operations only.
+async function reviewPolicy(page: Page) {
+	const id = crypto.randomUUID(),
+		digest = 'a'.repeat(64);
+	const changes = Array.from({ length: 22 }, (_, i) => ({
+		name: 'G-' + (i + 1),
+		before: i.toString(16).padStart(64, '0'),
+		after: null
+	}));
+	const policy = {
+		id,
+		digest,
+		base: 'b'.repeat(40),
+		runner: 'c'.repeat(40),
+		policy: 'd'.repeat(64),
+		previous: 'e'.repeat(64),
+		mode: 'rotate',
+		checks: 400,
+		changes
+	};
+	const calls: string[] = [];
+	const route = '**/api/op/policy.*';
+	await page.route(route, async (r) => {
+		const req = r.request();
+		const name = req.url().split('.').at(-1)!;
+		calls.push(name);
+		if (name === 'pending')
+			return r.fulfill({
+				contentType: 'application/json',
+				body: JSON.stringify(calls.includes('sign') ? null : policy)
+			});
+		if (name === 'challenge') {
+			expect(req.postDataJSON()).toEqual({ id, digest });
+			return r.fulfill({
+				json: {
+					challenge: Buffer.alloc(32, 7).toString('base64url'),
+					rpId: 'localhost',
+					userVerification: 'required'
+				}
+			});
+		}
+		expect(name).toBe('sign');
+		expect(req.postDataJSON()).toMatchObject({
+			id,
+			response: { type: 'public-key', response: { signature: expect.any(String) } }
+		});
+		await r.fulfill({ json: { signed: true } });
+	});
+	const open = page.getByRole('button', { name: 'Review policy' });
+	const dialog = page.getByRole('dialog', { name: 'Verification policy' });
+	await open.click();
+	await expect(dialog.getByRole('listitem')).toHaveCount(changes.length);
+	expect(await dialog.locator('code').allTextContents()).toEqual([
+		id,
+		policy.base,
+		policy.runner,
+		policy.previous,
+		policy.policy,
+		digest,
+		...changes.map((c) => c.before)
+	]);
+	await dialog.getByRole('button', { name: 'Close' }).click();
+	expect(calls).toEqual(['pending']);
+	await open.click();
+	await dialog.getByRole('button', { name: 'Sign policy with passkey' }).click();
+	await expect(dialog.getByRole('status')).toContainText('Policy signed');
+	await dialog.getByRole('button', { name: 'Close' }).click();
+	await open.click();
+	await expect(dialog.getByRole('status')).toContainText('No policy');
+	await expect(dialog.getByRole('button', { name: 'Sign policy with passkey' })).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Close' }).click();
+	expect(calls).toEqual(['pending', 'pending', 'challenge', 'sign', 'pending']);
+	await page.unroute(route);
+}
+
 const run = Date.now().toString(36);
 
 const mcpInit = (token: string, body: object): RequestInit => ({
@@ -175,6 +250,7 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	await expect(alice.getByRole('heading', { name: 'Maia City', level: 1 })).toBeVisible();
 	await alice.getByRole('button', { name: 'Open intents' }).click();
 	await expect(alice.locator('.column[data-state=idea][data-status=live]')).toBeVisible();
+	await reviewPolicy(alice);
 	// I-70: Live starts collapsed to a strip with no cards; a click opens it.
 	await expect(alice.getByText('Found Maia City')).toHaveCount(0);
 	await alice.locator('button.strip').click();

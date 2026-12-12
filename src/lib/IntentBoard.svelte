@@ -3,6 +3,7 @@
 	import { ago } from './format';
 	import { onDestroy, onMount } from 'svelte';
 	import Icon from './Icon.svelte';
+	import SignPolicy from './SignPolicy.svelte';
 	import SignRelease from './SignRelease.svelte';
 	import { Board } from './intents.svelte';
 	import ProgressBar from './ProgressBar.svelte';
@@ -119,6 +120,7 @@
 
 					{#if s === 'proposal'}
 						<div class="sign-row">
+							<SignPolicy />
 							<SignRelease
 								bind:carried
 								{onOpen}

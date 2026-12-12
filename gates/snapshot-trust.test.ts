@@ -102,15 +102,13 @@ test('only a pinned workflow for the assigned run and exact snapshot body can su
 			}),
 			true,
 			() => db,
-			async () => publicKey,
-			async (h) => (h === source ? bytes : null)
+			async () => publicKey
 		);
 	const approved = await sign();
 	const assignment = await send(await sign({}, audience(target)), target, 'plan');
 	expect(assignment.status).toBe(200);
 	expect(await assignment.json()).toEqual({
-		checks: [metric],
-		sources: { [source]: bytes.toString('base64') }
+		checks: [metric]
 	});
 	for (const change of [
 		{ repository: 'other/fork' },

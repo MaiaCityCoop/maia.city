@@ -1,0 +1,137 @@
+<script lang="ts">
+	import { startAuthentication } from '@simplewebauthn/browser';
+	import { ENV_NAME } from './api';
+	import { action, op } from './data.svelte';
+
+	type Policy = {
+		id: string;
+		digest: string;
+		base: string;
+		runner: string;
+		policy: string;
+		previous: string | null;
+		mode: 'install' | 'rotate' | 'rollback';
+		checks: number;
+		changes: { name: string; before: string | null; after: string | null }[];
+	};
+
+	let dialog = $state<HTMLDialogElement>();
+	let pending = $state.raw<Policy | null>(null);
+	let note = $state('');
+	const review = action(async (selected?: Policy) => {
+		note = '';
+		if (!selected) {
+			pending = null;
+			if (!dialog) return;
+			dialog.showModal();
+			dialog.scrollTop = 0;
+			pending = await op<Policy | null>('policy.pending');
+			if (!pending) note = 'No policy is waiting for review.';
+			return;
+		}
+		const { id, digest } = selected;
+		const optionsJSON = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
+			'policy.challenge',
+			{ id, digest }
+		);
+		const response = await startAuthentication({ optionsJSON });
+		await op('policy.sign', { id, response });
+		pending = null;
+		note = 'Policy signed. Release approval is separate.';
+	});
+</script>
+
+{#if ENV_NAME === 'live'}
+	<button type="button" class="review" disabled={review.busy} onclick={() => review.run()}>
+		Review policy
+	</button>
+	<dialog
+		bind:this={dialog}
+		aria-labelledby="policy-title"
+		oncancel={(e) => {
+			if (review.busy) e.preventDefault();
+		}}
+	>
+		<button type="button" class="close" disabled={review.busy} onclick={() => dialog?.close()}>
+			Close
+		</button>
+		<h2 id="policy-title">Verification policy</h2>
+		{#if pending}
+			{@const selected = pending}
+			<p>
+				<strong>Policy {selected.mode}</strong> · {selected.checks} checks · {selected.changes
+					.length} changes ·
+				<strong class="retire">
+					{selected.changes.filter((c) => c.after === null).length} retirements
+				</strong>
+			</p>
+			<p>Signing installs this verification policy on Live. It never deploys code.</p>
+			<dl>
+				{#each Object.entries( { Request: selected.id, Base: selected.base, Runner: selected.runner, Previous: selected.previous ?? 'None', Policy: selected.policy, Digest: selected.digest } ) as [label, value]}
+					<dt>{label}</dt>
+					<dd><code>{value}</code></dd>
+				{/each}
+			</dl>
+			<ol>
+				{#each selected.changes as change}
+					<li>
+						<strong class:retire={change.after === null}>
+							{change.after === null ? 'Retire' : change.before === null ? 'Add' : 'Update'}
+							{change.name}
+						</strong>
+						{#if change.before !== null}<div>Before <code>{change.before}</code></div>{/if}
+						{#if change.after !== null}<div>After <code>{change.after}</code></div>{/if}
+					</li>
+				{/each}
+			</ol>
+			<button
+				type="button"
+				class="primary"
+				disabled={review.busy}
+				onclick={() => review.run(selected)}
+			>
+				{review.busy ? 'Signing…' : 'Sign policy with passkey'}
+			</button>
+		{:else}
+			<p role="status">{review.busy ? 'Loading policy…' : note}</p>
+		{/if}
+		{#if review.error}<p role="alert" class="error">{review.error}</p>{/if}
+	</dialog>
+{/if}
+
+<style>
+	.review {
+		width: 100%;
+		margin-bottom: 0.4rem;
+		font-size: 0.8rem;
+	}
+	dialog {
+		width: min(44rem, 92vw);
+		max-height: 85dvh;
+		background: var(--card);
+		color: var(--ink);
+		border: none;
+		border-radius: var(--radius);
+		overflow-wrap: anywhere;
+		overscroll-behavior: contain;
+	}
+	dialog::backdrop {
+		background: rgb(0 0 0 / 45%);
+	}
+	.close {
+		float: right;
+	}
+	dt {
+		font-weight: 700;
+	}
+	dd {
+		margin: 0 0 0.45rem;
+	}
+	li {
+		border-top: 1px solid var(--line);
+		padding: 0.55rem 0;
+	}
+	.retire {
+		color: var(--red);
+	}
+</style>

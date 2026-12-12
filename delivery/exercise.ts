@@ -52,7 +52,8 @@ try {
 		'20261212190447_delivery.sql',
 		'20261212191500_delivery_consent.sql',
 		'20261212193400_delivery_sign.sql',
-		'20261212195000_delivery_fence.sql'
+		'20261212195000_delivery_fence.sql',
+		'20261212215500_delivery_policy.sql'
 	]) {
 		await db.query(readFileSync(new URL('../db/migrations/env/' + file, import.meta.url), 'utf8'));
 	}
@@ -115,9 +116,7 @@ try {
 		3
 	);
 	assert.throws(() => testFile('1234', 'test.ts'));
-	await assert.rejects(
-		collect(dir, { checks: [{ ...checks[0], path: inventory[1].path }], sources: {} }, 1)
-	);
+	await assert.rejects(collect(dir, { checks: [{ ...checks[0], path: inventory[1].path }] }, 1));
 	const base = commit(lines);
 	const runtime = { toolchain: hash(Bun.version), environment: hash('local') };
 	const inputs = {
@@ -172,10 +171,6 @@ try {
 	const { inspect, publish, next } = gitPublisher(db, dir, runtime);
 	await assert.rejects(inspect(base, hash('unknown')), /Missing Live policy/);
 	await assert.rejects(publish('../main', base), /Invalid snapshot/);
-	const blob = async (hash: string) => {
-		const entry = inventory.find((i) => i.source === hash);
-		return entry ? readFileSync(join(dir, entry.path)) : null;
-	};
 	const exercised = new Set<boolean>();
 	const finish = async (id: string, tip: string, ok: boolean) => {
 		const m = manifestOf(tip);
@@ -194,8 +189,7 @@ try {
 				}),
 				env === 'live',
 				() => db,
-				keys,
-				blob
+				keys
 			);
 		const refused = async (status: number, jwt: string, body: unknown = payload, env = 'live') =>
 			assert.equal((await submit(jwt, body, env)).status, status);
@@ -221,11 +215,12 @@ try {
 		assert.deepEqual(assigned.checks.map((g) => g.key).sort(), tasks.map((g) => g.key).sort());
 		const first = assigned.checks.find((g) => g.key === tasks[0].key)!;
 		const mount = join(dir, first.path);
+		assert.deepEqual(Object.keys(assigned), ['checks']);
 		rmSync(mount);
-		await assert.rejects(
-			collect(dir, { checks: [first], sources: { [first.check.source]: 'ZmFrZQ==' } }, 1),
-			/Corrupt source/
-		);
+		await assert.rejects(collect(dir, assigned, 2), /Missing source/);
+		writeFileSync(mount, 'fake');
+		await assert.rejects(collect(dir, assigned, 2), /Source mismatch/);
+		git('restore', '--source=' + tip, '--worktree', '--', first.path);
 		const readings = await collect(dir, assigned, 2);
 		assert.equal(sourceHash(readFileSync(mount)), first.check.source);
 		assert.throws(() => verdicts(work, readings.slice(1), id, m, bundle));
@@ -262,7 +257,7 @@ try {
 						if (aud === audience(payload)) return Response.json({ value: token });
 						return new Response(null, { status: 400 });
 					}
-					return snapshotResponse(req, true, () => db, keys, blob);
+					return snapshotResponse(req, true, () => db, keys);
 				}
 			});
 			const cli = async (phase: string) => {
@@ -477,8 +472,7 @@ try {
 			}),
 			true,
 			() => db,
-			keys,
-			blob
+			keys
 		);
 	assert.equal((await submitStage(await sign(staged))).status, 401);
 	assert.equal((await submitStage(await sign(staged, { ...identity, run_id: id }))).status, 401);

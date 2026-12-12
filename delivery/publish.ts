@@ -52,7 +52,7 @@ export function gitPublisher(
 		try {
 			git('clone', '--shared', '--no-checkout', '--', root, ws);
 			git('-C', ws, 'checkout', '--detach', tip);
-			const inventory = checkout(ws, tip);
+			const inventory = checkout(ws, tip, undefined, checks);
 			return {
 				plan: plan(checks, inventory),
 				inputs: {

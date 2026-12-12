@@ -5,7 +5,7 @@ import type { Pool } from 'pg';
 import { snapshotWorkflow } from '../urls';
 import { z } from 'zod';
 import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY } from '../ci';
-import { sourceHash, digest, restore, verdicts, InvalidMeasurements, type Plan } from '../gates';
+import { digest, restore, verdicts, InvalidMeasurements, type Plan } from '../gates';
 
 const hex = z.string().regex(/^[0-9a-f]{64}$/);
 export const target = z.strictObject({
@@ -43,7 +43,7 @@ export const workflow =
 	CI_REPOSITORY + '/.github/workflows/' + snapshotWorkflow + '@refs/heads/main';
 
 // Only Live installs a plan. The runner cannot change a rule, baseline or mount.
-export async function register(db: Pool, p: Plan) {
+export async function register(db: Pick<Pool, 'query'>, p: Plan) {
 	const definitions = [...p.protected, ...p.candidate].map((g) => ({
 		path: g.path,
 		key: g.key,
@@ -71,8 +71,7 @@ export async function snapshotResponse(
 	req: Request,
 	live: boolean,
 	pool: () => Pool,
-	keys: JWTVerifyGetKey,
-	blob: (hash: string) => Promise<Uint8Array | null>
+	keys: JWTVerifyGetKey
 ) {
 	if (!live) return Response.json({ error: 'not_found' }, { status: 404 });
 	const auth = req.headers.get('authorization');
@@ -90,7 +89,7 @@ export async function snapshotResponse(
 	const parsed = schema.safeParse(await req.json().catch(() => null));
 	if (!parsed.success) return Response.json({ error: 'invalid_report' }, { status: 400 });
 	try {
-		return Response.json(await receive(pool(), auth.slice(7), parsed.data, keys, blob));
+		return Response.json(await receive(pool(), auth.slice(7), parsed.data, keys));
 	} catch (e) {
 		if (e instanceof Untrusted) return denied();
 		if (e instanceof Stale || (e instanceof Error && 'code' in e && e.code === 'P0002'))
@@ -107,8 +106,7 @@ async function receive(
 	db: Pool,
 	token: string,
 	r: Report | StageReport | Observed | Target,
-	keys: JWTVerifyGetKey,
-	blob: (hash: string) => Promise<Uint8Array | null>
+	keys: JWTVerifyGetKey
 ) {
 	const { payload: c } = await jwtVerify(token, keys, {
 		algorithms: ['RS256'],
@@ -156,7 +154,7 @@ async function receive(
 	);
 	if (!job) throw new Stale('Unassigned or stale report');
 	const plan = restore(job);
-	if (!('readings' in r)) return assignment(plan, blob);
+	if (!('readings' in r)) return { checks: [...plan.protected, ...plan.candidate] };
 	const { proof, results } = verdicts(plan, r.readings, r.snapshot, r.manifest, r.bundle);
 	await db.query('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
 		r.snapshot,
@@ -168,21 +166,6 @@ async function receive(
 		JSON.stringify(r.readings)
 	]);
 	return results;
-}
-
-async function assignment(plan: Plan, blob: (hash: string) => Promise<Uint8Array | null>) {
-	const sources: Record<string, string> = {};
-	const hashes = [...new Set(plan.protected.map((g) => g.check.source))];
-	for (let i = 0; i < hashes.length; i += 12) {
-		const chunk = hashes.slice(i, i + 12);
-		const bytes = await Promise.all(chunk.map((h) => blob(h)));
-		for (const [index, content] of bytes.entries()) {
-			const hash = chunk[index];
-			if (!content || sourceHash(content) !== hash) throw Error('Damaged gate source ' + hash);
-			sources[hash] = Buffer.from(content).toString('base64');
-		}
-	}
-	return { checks: [...plan.protected, ...plan.candidate], sources };
 }
 
 // Claim the send once before network I/O. A lost response leaves the snapshot

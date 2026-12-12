@@ -69,11 +69,11 @@ test("gate.preview answers a person with the intent's PR plan and what each gate
 		main: 7,
 		path: 'scripts/bundle-size.ts'
 	});
-	expect(String(g.def_hash).startsWith(size.def as string)).toBe(true);
-	expect(size.source).toMatch(/^[0-9a-f]{12}$/);
+	expect(g.def_hash).toBe(size.def);
+	expect(size.source).toMatch(/^[0-9a-f]{64}$/);
 	// The intent's own gate, at the version it proposes, is planned for it and nobody else.
 	const mineRow = rows.find((x) => x.name === name(ownSeq.seq));
-	expect(String(own.def_hash).startsWith(mineRow?.def as string)).toBe(true);
+	expect(own.def_hash).toBe(mineRow?.def);
 	const theirs = rowsOf((await run('gate.preview', { intent: other })) as Preview);
 	expect(theirs.some((x) => x.name === name(ownSeq.seq))).toBe(false);
 	expect(theirs.some((x) => x.name === name(gSeq.seq))).toBe(true);

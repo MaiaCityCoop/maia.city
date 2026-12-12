@@ -5,7 +5,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitBlobId } from '../api/gates/git-oid';
 import { sourceHash, type Bound } from '../api/gates/snapshot';
-import { testFile } from './verify';
+import { testFile, verifySources } from './verify';
 
 // Empty roots and unrelated placeholders must not turn a missing scanner scope into a zero.
 // Only require real inputs. The retired mods tree remains optional and static hosts assets.
@@ -64,7 +64,12 @@ export function suite(path: string, bytes: Uint8Array) {
 	return 'bun';
 }
 
-export function checkout(ws: string, candidate: string, assigned?: Bound[]) {
+export function checkout(
+	ws: string,
+	candidate: string,
+	assigned?: Bound[],
+	protectedChecks?: Bound[]
+) {
 	const root = realpathSync(ws);
 	const git = (...args: string[]) =>
 		execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -94,6 +99,13 @@ export function checkout(ws: string, candidate: string, assigned?: Bound[]) {
 	}
 	requireScannerInputs(paths);
 	if (!tests.length) throw Error('Empty test inventory');
+	// A valid hash on disk alone is insufficient. Every assigned source belongs to the pinned tree.
+	if (assigned || protectedChecks) {
+		const checks = [...(assigned ?? []), ...(protectedChecks ?? [])];
+		const tracked = new Set(paths);
+		for (const { path } of checks) if (!tracked.has(path)) throw Error('Untracked source ' + path);
+		verifySources(root, { checks });
+	}
 	if (assigned) {
 		const keys = new Set(assigned.map((g) => g.key));
 		for (const test of tests) if (!keys.has(test.key)) throw Error('Unassigned test ' + test.path);

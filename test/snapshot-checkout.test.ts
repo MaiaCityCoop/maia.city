@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { checkout, requireScannerInputs } from '../delivery/checkout';
+import { testFile } from '../delivery/verify';
 import { scannerTree } from './helpers/scanner-tree';
 
 test('incomplete trees, changed helpers and omitted tests cannot produce a clean measurement', () => {
@@ -38,6 +39,13 @@ test('incomplete trees, changed helpers and omitted tests cannot produce a clean
 		expect(tests).toHaveLength(1);
 		expect(checkout(dir, tip, tests)).toEqual(tests);
 		expect(() => checkout(dir, tip, [])).toThrow('Unassigned test');
+		const retained = testFile(tests[0].check.source, 'gates/injected.test.ts');
+		put(retained.path, '1');
+		expect(() => checkout(dir, tip, [...tests, retained])).toThrow('Untracked source');
+		expect(() => checkout(dir, tip, undefined, [retained])).toThrow('Untracked source');
+		const edited = testFile('0'.repeat(64), tests[0].path);
+		expect(() => checkout(dir, tip, undefined, [edited])).toThrow('Source mismatch');
+		expect(checkout(dir, tip, undefined, tests)).toEqual(tests);
 		expect(() => checkout(dir, '0'.repeat(40))).toThrow('Wrong checkout');
 		put('gates/fixture.ts', 'changed');
 		expect(() => checkout(dir, tip)).toThrow('Changed input');

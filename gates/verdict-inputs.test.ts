@@ -1,25 +1,24 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sourceHash } from '../api/gates/snapshot';
-import { materialize, testFile } from '../delivery/verify';
+import { verifySources, testFile } from '../delivery/verify';
 
 test('protected sources require exact bytes at their assigned mount and cannot replace candidate files', () => {
-	const ws = mkdtempSync(join(tmpdir(), 'maia-materialize-'));
+	const ws = mkdtempSync(join(tmpdir(), 'maia-verified-'));
 	try {
 		const bytes = Buffer.from('protected test');
 		const source = sourceHash(bytes);
 		const check = testFile(source, 'guard.test.ts');
-		const sources = { [source]: bytes.toString('base64') };
-		const verify = (bound = check) => materialize(ws, { checks: [bound], sources });
-		expect(() => materialize(ws, { checks: [check], sources: {} })).toThrow('Missing source');
-		expect(() =>
-			materialize(ws, {
-				checks: [check],
-				sources: { [source]: Buffer.from('altered').toString('base64') }
-			})
-		).toThrow('Corrupt source');
+		const verify = (bound = check) => verifySources(ws, { checks: [bound] });
+		const file = join(ws, check.path);
+		expect(() => verify()).toThrow('Missing source');
+		// Even a full copy of the expected source sent by an obsolete caller cannot repair the tree.
+		const legacy = { checks: [check], sources: { [source]: bytes.toString('base64') } };
+		expect(() => verifySources(ws, legacy)).toThrow('Missing source');
+		expect(existsSync(file)).toBe(false);
+		writeFileSync(file, bytes);
 		for (const path of [
 			'../guard.test.ts',
 			'./guard.test.ts',
@@ -27,16 +26,21 @@ test('protected sources require exact bytes at their assigned mount and cannot r
 			'a//guard.test.ts'
 		])
 			expect(() => verify(testFile(source, path))).toThrow('Invalid mount');
-		for (const patch of [{ path: 'changed.test.ts' }, { mount: 'stale' }, { key: 'stale' }])
+		for (const patch of [
+			{ path: 'changed.test.ts' },
+			{ mount: 'stale' },
+			{ key: 'stale' },
+			{ definition: 'stale' }
+		])
 			expect(() => verify({ ...check, ...patch })).toThrow('Invalid mount');
 		expect(verify()).toEqual([
 			{ key: check.key, runner: 'test', spec: { path: check.path, name: undefined } }
 		]);
-		const file = join(ws, check.path);
 		expect(readFileSync(file)).toEqual(bytes);
 		symlinkSync(file, join(ws, 'link.test.ts'));
 		expect(() => verify(testFile(source, 'link.test.ts'))).toThrow('Source mismatch');
 		symlinkSync(ws, join(ws, 'alias'));
+		expect(() => verify(testFile(source, 'alias/guard.test.ts'))).toThrow('Source mismatch');
 		expect(() => verify(testFile(source, 'alias/missing.test.ts'))).toThrow('Missing source');
 		writeFileSync(file, 'candidate');
 		expect(() => verify()).toThrow('Source mismatch');

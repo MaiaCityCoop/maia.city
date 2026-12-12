@@ -24,7 +24,7 @@ test('inParallel keeps several in flight and returns results in order', async ()
 
 test('every locked source is checked before bounded parallel measurement', () => {
 	const src = readFileSync('delivery/verify.ts', 'utf8');
-	const start = src.indexOf('materialize(ws, assignment)');
+	const start = src.indexOf('verifySources(ws, assignment)');
 	expect(start).toBeGreaterThan(0);
 	expect(src.indexOf('await inParallel(groups, lanes')).toBeGreaterThan(start);
 	expect(src).toContain('Incomplete measurements');

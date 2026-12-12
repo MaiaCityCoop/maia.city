@@ -15,6 +15,7 @@ import { CANARY, INSTALL, sandboxCommand } from '../scripts/gate-sandbox';
 import { inParallel } from '../scripts/pool';
 
 type Step = {
+	shell?: string;
 	uses?: string;
 	run?: string;
 	with?: Record<string, string | boolean>;

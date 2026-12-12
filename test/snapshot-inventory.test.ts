@@ -39,5 +39,5 @@ test('only runtime Playwright imports can route a test to the separate browser j
 test('the verifier rejects duplicate and empty assignments before executing code', async () => {
 	const check = testFile('a'.repeat(64), 'missing.test.ts');
 	for (const checks of [[], [check, check]])
-		await expect(collect('.', { checks, sources: {} }, 1)).rejects.toThrow('Invalid assignment');
+		await expect(collect('.', { checks }, 1)).rejects.toThrow('Invalid assignment');
 });

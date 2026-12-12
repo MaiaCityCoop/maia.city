@@ -3,24 +3,10 @@ import * as z from 'zod';
 import { changesOf, overlay } from './gate-changes';
 import { plannedGates, RUNNABLE } from './gates';
 import { intentId, intentKey } from './intents';
-import { defineOp, OpError, one, type OpContext } from './registry';
+import { defineOp, type OpContext } from './registry';
 
-/** The row's columns; scripts/gates-changed.ts reads rows by these names. */
-export const PREVIEW_COLUMNS = [
-	'name',
-	'runner',
-	'path',
-	'test',
-	'rule',
-	'tolerance',
-	'baseline',
-	'main',
-	'def',
-	'source'
-] as const;
-
-/** A hash prefix long enough to tell versions apart, short enough to keep the rows small. */
-const SHORT = 12;
+import { PREVIEW_COLUMNS } from '../gates';
+export { PREVIEW_COLUMNS };
 
 type Planned = {
 	gate_id: string;
@@ -38,39 +24,13 @@ async function planOf(ctx: OpContext, id: string) {
 	return overlay(ctx, active, await changesOf(ctx, id), RUNNABLE);
 }
 
-async function sourceOf(ctx: OpContext, hash: string) {
-	await one(ctx.db.query('SELECT 1 FROM gate_def WHERE source_hash = $1', [hash]));
-	const bytes = await ctx.files.get(`blobs/${hash}`);
-	if (!bytes) throw new OpError(404, 'not_found');
-	return Buffer.from(bytes).toString('base64');
-}
-
-/** I-300: the planned sources of the named gates, as the judge stores them. */
-async function sourcesOf(ctx: OpContext, gates: Planned[], names: string[]) {
-	const byName = new Map(gates.map((g) => [g.name.toUpperCase(), g]));
-	const out: Record<string, { path: string; base64: string }> = {};
-	for (const name of names) {
-		const g = byName.get(name.toUpperCase());
-		if (!g) throw new OpError(400, `not_planned: ${name}`);
-		out[g.name] = { path: g.spec.path, base64: await sourceOf(ctx, g.source_hash) };
-	}
-	return out;
-}
-
 export const previewOps = [
 	defineOp({
 		name: 'gate.preview',
 		kind: 'query',
 		description:
-			"Preview global and delivered gates plus this intent's requirements and pending versions. Each row follows columns. The def and source fields are 12-character hash prefixes. Main history is informational. Request sources by gate name for the locked bytes. Run bun run gates:changed with the saved answers for local verification. Only the complete immutable Live policy authorizes delivery.",
-		input: z.object({
-			intent: intentKey,
-			sources: z
-				.array(z.string().regex(/^G-\d+$/i))
-				.min(1)
-				.max(300)
-				.optional()
-		}),
+			'Preview proposed gates with full definition and source hashes. Save this response for bun run gates:changed. Only the signed Live policy authorizes delivery.',
+		input: z.object({ intent: intentKey }).strict(),
 		run: async (ctx, input) => {
 			const id = await intentId(ctx, input.intent);
 			const [{ seq }] = await ctx.db.query<{ seq: string }>(
@@ -78,8 +38,6 @@ export const previewOps = [
 				[id]
 			);
 			const gates = await planOf(ctx, id);
-			if (input.sources)
-				return { intent: `I-${seq}`, sources: await sourcesOf(ctx, gates, input.sources) };
 			const held = await ctx.db.query<{
 				gate_id: string;
 				tolerance: number;
@@ -88,7 +46,7 @@ export const previewOps = [
 			}>(
 				`SELECT u.gate_id, d.tolerance,
 				        (SELECT b.value FROM baseline b WHERE b.gate_id = u.gate_id
-				          ORDER BY b.at DESC LIMIT 1) AS baseline,
+				          ORDER BY b.at DESC,b.id LIMIT 1) AS baseline,
 				        (SELECT v.value FROM verdict v
 				          WHERE v.gate_id = u.gate_id AND v.def_hash = u.def_hash AND v.ref = 'refs/heads/main'
 				          ORDER BY v.at DESC, v.xmin::text::bigint DESC LIMIT 1) AS main
@@ -112,8 +70,8 @@ export const previewOps = [
 						Number(h?.tolerance ?? 0),
 						num(h?.baseline),
 						num(h?.main),
-						g.def_hash.slice(0, SHORT),
-						g.source_hash.slice(0, SHORT)
+						g.def_hash,
+						g.source_hash
 					];
 				})
 			};

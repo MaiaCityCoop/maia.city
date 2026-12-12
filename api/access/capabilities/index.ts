@@ -25,6 +25,7 @@ import members from './members.json';
 import onboarding from './onboarding.json';
 import outside from './outside.json';
 import pipeline from './pipeline.json';
+import policy from './policy.json';
 import ref from './ref.json';
 import release from './release.json';
 import rules from './rules.json';
@@ -60,6 +61,7 @@ export const AREAS: Record<string, Record<string, object>> = {
 	onboarding,
 	outside,
 	pipeline,
+	policy,
 	ref,
 	release,
 	rules,

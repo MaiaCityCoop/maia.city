@@ -83,8 +83,7 @@ async function stage(seed: string) {
 			}),
 			true,
 			() => ctx.db.pool,
-			async () => publicKey,
-			async () => null
+			async () => publicKey
 		);
 	expect((await submit({ ...report, artifact: '9'.repeat(64) })).status).toBe(401);
 	const response = await submit(report);

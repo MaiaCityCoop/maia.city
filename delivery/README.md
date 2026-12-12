@@ -1,8 +1,8 @@
 # I-439 · Live delivery
 
-The environment migration installs the empty delivery schema. The stream needs a trusted base, policy and runner before admission. Only the isolated exercises seed these today.
+The environment migration installs the empty delivery schema. The stream needs a trusted base, policy and runner before admission. A trusted host proposes them and an owner approves the exact request on Live.
 
-Run `TMPDIR=/private/tmp bun --no-env-file delivery/exercise.ts` with PostgreSQL 15 tools and Git 2.47 on PATH. The test creates a private Unix socket, a fresh database and a disposable Git repository. Real Bun tests run on the composed file. The fixture supplies review, runner identity, passkey and health evidence. It never uses production credentials.
+Run `LC_ALL=C TMPDIR=/private/tmp bun --no-env-file delivery/exercise.ts` with PostgreSQL 15 tools and Git 2.47 on PATH. The test creates a private Unix socket, a fresh database and a disposable Git repository. Real Bun tests run on the composed file. The fixture supplies review, runner identity, passkey and health evidence. It never uses production credentials.
 
 ## Publish one snapshot
 
@@ -12,7 +12,7 @@ Run `bun --no-env-file delivery/publish.ts once "$TOOLCHAIN_DIGEST" "$ENVIRONMEN
 
 ## Gate identity
 
-Run `bun --no-env-file delivery/rehearse.ts preview.json sources-1.json sources-2.json` with private MCP exports of the same intent. The command checks each source and reconstructs its old definition, then emits a review map. Its 12-digit preview comparisons cannot authorize deployment. Verify against Live's complete signed definitions before activation.
+Run `bun --no-env-file delivery/rehearse.ts preview.json` in the clean checkout of the reviewed base. Save one `gate.preview` result for the intent, directly or as a single successful MCP response. Use full 64-character definition and source hashes. The command reconstructs each definition, verifies the source bytes against the tracked Git tree and prints the base SHA, policy digest and review map. Rehearsal grants no approval.
 
 A version covers the source bytes, runner, filter, rule and tolerance. The checkout manifest binds the version to a location and baseline for execution. A move preserves the definition and invalidates placement-specific evidence. The proof covers measured values, limits, snapshot, manifest and artifact. The manifest includes the tree, dependencies, toolchain, runner and environment.
 
@@ -20,7 +20,7 @@ A version covers the source bytes, runner, filter, rule and tolerance. The check
 
 Live installs the obligations and policy in one transaction. Each composed snapshot accepts one assignment to a GitHub run, attempt and trusted main commit. The reporting job requests a short-lived OIDC token whose audience covers the entire report. The planning job uses a separate audience to request the exact authorized checks. The measurement job has no OIDC permission. Keep candidate execution isolated from reporting. Live verifies the token, reconstructs the obligations and computes all verdicts from raw measurements. PostgreSQL accepts a single completion while the exact assignment is current.
 
-The Live API handles POST /ci/snapshot.plan and /ci/snapshot.report. The exercise signs tokens with a disposable RSA key, races two submissions, and runs both trusted commands over loopback HTTP. Live requests one verifier run against main through the shared GitHub outbox. A lost receipt leaves the attempt pending until its lease expires. The sandbox builds the release before materializing gate sources. The public Live API and Realtime addresses are pinned in `api/urls.ts`. The reporting job verifies the package and candidate and binds the entire archive digest to the evidence. Staging and deployment must verify provenance and use the exact same bytes. GitHub dispatch, the Linux sandbox, the production issuer and deployment still need end-to-end testing.
+The Live API handles POST /ci/snapshot.plan and /ci/snapshot.report. The exercise signs tokens with a disposable RSA key, races two submissions, and runs both trusted commands over loopback HTTP. Live requests one verifier run against main through the shared GitHub outbox. A lost receipt leaves the attempt pending until its lease expires. The runner verifies every protected source in the committed tree before the sandbox builds the release. The public Live API and Realtime addresses are pinned in `api/urls.ts`. The reporting job verifies the package and candidate and binds the entire archive digest to the evidence. Staging and deployment must verify provenance and use the exact same bytes. GitHub dispatch, the Linux sandbox, the production issuer and deployment still need end-to-end testing.
 
 ## Release package
 
@@ -49,7 +49,40 @@ A failed prerequisite's replacement needs a new review of dependent revisions.
 A pending gate proposal returns `policy_review_required` before the intent can
 enter a cumulative release. Keep its proposal open for the policy review.
 Only the trusted snapshot workflow may report measurements to Live.
-The signed policy transition is still required before enabling production.
+
+### Stage a policy for owner approval
+
+Apply the reviewed migration and provision the trusted host before bootstrap.
+Use Live server configuration with `NEON_BRANCH=live`, the canonical Live API
+URL, a direct Live database connection with `sslmode=verify-full`, and its
+independently pinned `MAIA_LIVE_PGHOST`. Pin `MAIA_POLICY_HOST` to the hostname
+and `MAIA_POLICY_RUNNER` to the reviewed runner SHA. Run from that clean
+checkout at the local `origin/main` pin. Set `MAIA_POLICY_CHECKOUT` to an
+absolute clean checkout at the reviewed initial base or current verified SHA.
+Both checkouts use the canonical GitHub HTTPS origin. Refresh and verify pins
+before use. Keep credentials on the host, outside either checkout and CI.
+
+Review the gate changes using the offline rehearsal above. Supply full lowercase hashes.
+
+```sh
+bun --no-env-file delivery/policy.ts stage I-439 "$BASE_SHA" "$RUNNER_SHA" "$POLICY_DIGEST"
+bun --no-env-file delivery/policy.ts rollback "$PREDECESSOR_UUID" "$BASE_SHA" "$RUNNER_SHA" "$POLICY_DIGEST"
+```
+
+Choose one command. Staging recomputes the full definitions from Live. Every
+source must already be tracked at the reviewed version in the base and each
+published candidate. No files are installed or overwritten. A prior check
+requires explicit replacement or retirement. Deliver a changed test at a new
+tracked path alongside the protected file, then rotate to that version.
+Rollback requires the signed predecessor on the same verified base. Pin its
+runner first and retain its tracked bytes through the rollback window.
+Rollback cannot restore missing source bytes or rewind code.
+
+The command returns a pending request and leaves the stream unchanged.
+Compare its ID, hashes, gate changes and predecessor with `policy.pending`
+before the owner approves through `policy.challenge` and `policy.sign`.
+Drain conflicting work and resolve stale requests before retrying. Verify
+the signed receipt and stream on Live before publishing.
 
 ## Trusted host deployment
 
@@ -135,7 +168,7 @@ point under operator review. Cross-service rollback is manual.
 
 ### PR runner fetched locked sources and measured grouped tests
 
-test/runner.test.ts exercises materialization, source substitution, per-file isolation and absent results. test/snapshot-inventory.test.ts checks inventory.
+test/runner.test.ts exercises tracked sources, source substitution, per-file isolation and absent results. test/snapshot-inventory.test.ts checks inventory.
 
 Verify real hosted execution on the trusted runner.
 

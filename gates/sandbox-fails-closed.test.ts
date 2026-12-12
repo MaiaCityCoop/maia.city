@@ -73,7 +73,7 @@ test('the measuring job exits 1 and runs no gate when the sandbox is unavailable
 		const candidate = git('rev-parse', 'HEAD');
 		const checks = checkout(ws, candidate);
 		expect(checks.map((g) => g.path)).toEqual(['gates/planted.test.ts']);
-		writeFileSync(join(root, 'checks.json'), JSON.stringify({ checks, sources: {} }));
+		writeFileSync(join(root, 'checks.json'), JSON.stringify({ checks }));
 		symlinkSync(Bun.which('git')!, join(bin, 'git'));
 		const r = spawnSync(
 			join(bin, 'bun'),

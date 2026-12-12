@@ -13,4 +13,15 @@ export {
 	type Rule
 } from './rule';
 export { gitBlobId } from './git-oid';
-export { sourceHash, digest, restore, verdicts, InvalidMeasurements, type Plan } from './snapshot';
+export {
+	bind,
+	plan,
+	type Check,
+	sourceHash,
+	digest,
+	restore,
+	verdicts,
+	InvalidMeasurements,
+	type Plan
+} from './snapshot';
+export { PREVIEW_COLUMNS, parsePreview } from './preview';

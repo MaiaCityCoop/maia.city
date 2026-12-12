@@ -44,8 +44,7 @@ editing anything.
    changes and merge origin/main into the branch. Install locked dependencies.
    Run `bun run ci:lanes`, save the latest `gate.preview` response for this intent
    outside the checkout and run `bun run gates:changed <file>`. Push only on
-   exit 0. On exit 3 fetch the requested sources through `gate.preview` and retry
-   with both files. On exit 4 reconcile the working tree or updated main and
+   exit 0. Commit matching sources before measurement. On exit 3 resolve missing tools. On exit 4 reconcile the working tree or updated main and
    rerun. Fix any failing test. These local checks guide development. Live
    verifies the submitted snapshot separately.
 6. Run `intent.pr` with the intent, title ending in "(I-<n>)" and body. Live opens

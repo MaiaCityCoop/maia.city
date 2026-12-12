@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bind, plan, sourceHash, verdicts } from '../api/gates/snapshot';
@@ -30,11 +30,10 @@ test('lost signing and deployment replies recover from stored proof without anot
 	const { snapshot, candidate, artifact } = j;
 	const manifest = '3'.repeat(64);
 	const root = mkdtempSync(join(tmpdir(), 'maia-recovery-'));
-	const readings = await collect(
-		root,
-		{ checks: [check], sources: { [source]: bytes.toString('base64') } },
-		1
-	).finally(() => rmSync(root, { recursive: true, force: true }));
+	writeFileSync(join(root, check.path), bytes);
+	const readings = await collect(root, { checks: [check] }, 1).finally(() =>
+		rmSync(root, { recursive: true, force: true })
+	);
 	expect(readings).toEqual([{ key: check.key, value: 1 }]);
 	const { proof, results } = verdicts(policy, readings, snapshot, manifest, artifact);
 	await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
@@ -72,7 +71,7 @@ test('lost signing and deployment replies recover from stored proof without anot
 		manifest,
 		runner,
 		verifier: '1',
-		env: 'live',
+		env: 'live' as const,
 		signature: receipt,
 		bundle: artifact,
 		site: manifest

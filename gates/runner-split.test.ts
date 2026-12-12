@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 type Step = {
 	uses?: string;
 	run?: string;
-	with?: Record<string, string>;
+	with?: Record<string, string | boolean>;
 	'working-directory'?: string;
 };
 type Perms = string | Record<string, string> | undefined;

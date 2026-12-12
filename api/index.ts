@@ -193,8 +193,7 @@ app.post('/ci/:name', async (c) => {
 			c.req.raw,
 			config.github.acceptSnapshots,
 			() => getAdapters().db.pool,
-			keys,
-			(hash) => getAdapters().files.get(`blobs/${hash}`)
+			keys
 		);
 	const ci = await verifyCiToken(c.req.header('authorization'), keys);
 	return c.json(await runCiOp(c.req.param('name'), await c.req.json().catch(() => ({})), ci));
