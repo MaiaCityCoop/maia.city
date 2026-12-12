@@ -1,3 +1,7 @@
+import { INTENT_COLUMN_LABEL as COLUMN_LABEL } from '../../api/shared';
+export { intentColumn as columnOf } from '../../api/shared';
+export { COLUMN_LABEL };
+
 /**
  * The board's word for each state, in the lifecycle's order. The lifecycle itself (the states, their
  * sets and moves) is declared once in api/intent-lifecycle.ts (I-294), which the UI may not import
@@ -32,13 +36,6 @@ export const STATE_HINT: Record<State, string> = {
 	archived: 'Dropped, kept for the record.'
 };
 
-export const COLUMN_LABEL = {
-	idea: 'Ideas',
-	working: 'Building',
-	merged: 'Verifying',
-	proposal: 'Ready to sign',
-	live: 'Live'
-} as const;
 export type Column = keyof typeof COLUMN_LABEL;
 export const COLUMNS = Object.keys(COLUMN_LABEL) as Column[];
 export const COLUMN_HINT: Record<Column, string> = {
@@ -48,20 +45,6 @@ export const COLUMN_HINT: Record<Column, string> = {
 	proposal: STATE_HINT.proposal,
 	live: STATE_HINT.live
 };
-
-export function columnOf(
-	i: { state: State; phase?: string | null },
-	claimed: boolean
-): Column | 'archived' {
-	if (i.phase === 'live') return 'live';
-	if (i.phase === 'ready to sign') return 'proposal';
-	if (i.phase === 'verifying' || i.phase === 'deploying') return 'merged';
-	if (i.phase === 'building') return 'working';
-	if (i.state === 'idea') return claimed ? 'working' : 'idea';
-	if (i.state === 'defined') return 'working';
-	if (i.state === 'shipping') return 'merged';
-	return i.state;
-}
 
 export type Revision = {
 	phase?: string | null;

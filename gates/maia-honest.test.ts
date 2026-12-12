@@ -103,10 +103,12 @@ test('her past false claims reach her as withdrawn, not as her own words', async
 	expect(hers.join('\n')).toMatch(/Withdrawn: this earlier answer claimed a change/);
 });
 
-test('she is told Waiting means delegating, and to read an intent before naming it', async () => {
+test('she is told delegation requires a manual start, and to read an intent before naming it', async () => {
 	const { seen } = await chat('hi', [say('Hello.')]);
 	const system = seen[0].messages[0].content ?? '';
-	expect(system).toMatch(/Waiting[^.]*means intent\.delegate with to: 'claude'/);
+	expect(system).toMatch(
+		/Delegation records a manual assignment only\. A person starts the session separately\./
+	);
 	expect(system).toMatch(/only after reading it with intent\.get/);
 });
 

@@ -3,6 +3,7 @@
 import * as z from 'zod';
 import {
 	artifactGroup,
+	intentColumn,
 	columnOf,
 	COLUMNS,
 	type ArtifactGroup,
@@ -21,6 +22,7 @@ import {
 	storeBlob,
 	type Write
 } from './intents';
+import { IS_OPEN, type IntentState } from '../intent-lifecycle';
 import { POSTS } from './content';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { offsetOf, paged, PAGING } from './page';
@@ -60,12 +62,15 @@ export const libraryOps = [
 		name: 'dashboard.summary',
 		kind: 'query',
 		description:
-			'Counts for the admin dashboard: intents per state, artifacts by what they are (file, link: the groups of the Artifacts page), trace records, gates, and stories by column with the posts that are live (I-139).',
+			'Counts for the admin dashboard: intents per board column, artifacts by what they are (file, link: the groups of the Artifacts page), trace records, gates, and stories by column with the posts that are live (I-139).',
 		input: z.object({}),
 		run: async (ctx) => {
 			const [intents, artifacts, [totals], stories, [live]] = await Promise.all([
-				ctx.db.query<{ state: string; n: number }>(
-					'SELECT state, count(*)::int AS n FROM intent GROUP BY state'
+				ctx.db.query<{ state: IntentState; phase: string | null; claimed: boolean; n: number }>(
+					`SELECT i.state,d.phase,c.intent_id IS NOT NULL AS claimed,count(*)::int AS n
+ FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id
+ LEFT JOIN claim c ON c.intent_id=i.id AND c.holder IS NOT NULL AND c.expires_at>now()
+ WHERE ${IS_OPEN('i.state')} GROUP BY 1,2,3`
 				),
 				// I-75: grouped by the Artifacts page's own rule; stored blobs that are no artifact
 				// (gate sources, run logs) are not counted.
@@ -86,12 +91,17 @@ export const libraryOps = [
 					`SELECT count(*)::int AS posted FROM ${POSTS} WHERE state = 'posted'`
 				)
 			]);
+			const byColumn: Record<string, number> = {};
+			for (const row of intents) {
+				const key = intentColumn(row, row.claimed);
+				byColumn[key] = (byColumn[key] ?? 0) + row.n;
+			}
 			const columns = Object.fromEntries(COLUMNS.map((c) => [c, 0])) as Record<Column, number>;
 			for (const { states } of stories) columns[columnOf(states).column]++;
 			const byGroup: Record<ArtifactGroup, number> = { file: 0, link: 0 };
 			for (const r of artifacts) byGroup[artifactGroup(r)] += r.n;
 			return {
-				intents: Object.fromEntries(intents.map((r) => [r.state, r.n])),
+				intents: byColumn,
 				artifacts: byGroup,
 				stories: { columns, posted: live.posted },
 				...totals

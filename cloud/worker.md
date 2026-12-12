@@ -32,7 +32,7 @@ the read and reporting steps in the last section.
    define it first, before you write any code. Record research, goals under
    “First principles” and “Touches”, todos and a failing test proposed through
    `gate.define`. Move the intent to defined. Use `intent.needs` only when a slice
-   calls, imports, extends or removes code that is not on main yet. A need is
+   calls, imports, extends or removes code that is not on the verified base yet. A need is
    never for touching the same files. Independent changes run in parallel and
    merge origin/main when they conflict. Report an unresolved conflict on the
    affected intent and leave unrelated work alone.

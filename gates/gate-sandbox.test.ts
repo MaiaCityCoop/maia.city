@@ -50,7 +50,7 @@ test('every install of the commit under test skips its scripts', () => {
 			.filter(({ s }) => s.uses === './runner/.github/actions/snapshot-runner')
 			.map(({ job }) => job)
 			.sort()
-	).toEqual(['measure', 'plan', 'report']);
+	).toEqual(['measure', 'plan', 'reject', 'report']);
 	const onWs = [...installs, ...setup.map((s) => ({ job: 'setup', s }))];
 	expect(onWs.length).toBeGreaterThan(0);
 	for (const { job, s } of onWs)

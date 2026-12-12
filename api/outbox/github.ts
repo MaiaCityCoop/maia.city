@@ -28,28 +28,31 @@ export const github = adapter<GithubWrite>({
 		},
 		dispatch: {
 			first: true,
+			requiresCommit: true,
 			key: (w) => 'snapshot:' + w.snapshot,
-			deliver: async (ctx, w) => {
+			deliver: async (ctx, w, id) => {
 				const f = await forge();
 				if (!f.dispatch) throw Error('no_dispatch');
-				const { dispatchSnapshot } = await import('../ops/snapshot');
-				return dispatchSnapshot(ctx.db.pool, w.snapshot, f.dispatch);
+				const { dispatchSnapshot, reconcileDispatch } = await import('../ops/snapshot');
+				try {
+					if (await dispatchSnapshot(ctx.db.pool, w.snapshot, f.dispatch)) return true;
+				} catch (error) {
+					return reconcileDispatch(ctx.db.pool, id, w.snapshot, error);
+				}
+				return reconcileDispatch(ctx.db.pool, id, w.snapshot);
 			}
 		},
 		pr: {
 			first: true,
-			key: (w) => `pr:${w.branch}`,
-			deliver: async (ctx, { intent, holder, token, ...w }) => {
+			requiresCommit: true,
+			key: (w) => 'pr:' + w.branch,
+			deliver: async (ctx, w, id) => {
 				const f = await forge();
 				const open = f.openPr ?? (await import('../forge')).noOpenPr;
-				if (!intent && w.branch === RULE_SCORES_BRANCH && w.files?.length)
+				if (!w.intent && w.branch === RULE_SCORES_BRANCH && w.files?.length)
 					return { number: await open(w) };
-				if (!intent || !holder || !token || w.files) return;
-				const { currentPrRequest, linkRequestedPr } = await import('../ops/intent-pr');
-				if (!(await currentPrRequest(ctx, intent, w.branch, holder, token))) return;
-				const number = await open(w);
-				await linkRequestedPr(ctx, intent, w.branch, number, holder, token);
-				return { number };
+				const { deliverRequestedPr } = await import('../ops/intent-pr');
+				return deliverRequestedPr(ctx, id, w, open);
 			}
 		}
 	}

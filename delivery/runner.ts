@@ -2,7 +2,7 @@
 import { checkout } from './checkout';
 import { buildRelease } from './build';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { audience, report, target } from '../api/ops/snapshot';
+import { audience, rejection, report, target } from '../api/ops/snapshot';
 import { verifyArtifact } from './artifact';
 import { call, oidcToken } from '../scripts/live-call';
 import { enterSandbox, install, sandboxPath, syncWorkspace } from '../scripts/gate-sandbox';
@@ -43,6 +43,11 @@ switch (process.argv[2]) {
 	case 'verify':
 		verifyArtifact('evidence/release.tar', id.candidate);
 		break;
+	case 'reject': {
+		const failure = rejection.parse({ ...id, failure: 'verification' });
+		await call(await oidcToken(audience(failure)), 'snapshot.report', failure);
+		break;
+	}
 	case 'report': {
 		const bundle = verifyArtifact('evidence/release.tar', id.candidate);
 		const result = report.parse({ ...id, bundle, readings: read('evidence/readings.json') });

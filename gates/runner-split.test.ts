@@ -227,10 +227,14 @@ test('only trusted main jobs can get reporting identity and only measure touches
 	) as Workflow & { on: object };
 	expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
 	expect(wf.permissions).toEqual({ contents: 'read' });
-	expect(Object.keys(wf.jobs).sort()).toEqual(['measure', 'plan', 'quality', 'report']);
+	expect(Object.keys(wf.jobs).sort()).toEqual(['measure', 'plan', 'quality', 'reject', 'report']);
 	for (const [name, j] of Object.entries(wf.jobs)) {
-		expect(j.if).toBe("github.ref == 'refs/heads/main'");
-		expect(grantsToken(perms(wf, j))).toBe(name === 'plan' || name === 'report');
+		expect(j.if).toBe(
+			(name === 'reject' ? 'failure() && ' : '') + "github.ref == 'refs/heads/main'"
+		);
+		expect(grantsToken(perms(wf, j))).toBe(
+			name === 'plan' || name === 'report' || name === 'reject'
+		);
 		if (name === 'quality') {
 			expect(j).toMatchObject({
 				needs: 'plan',
@@ -260,6 +264,9 @@ test('only trusted main jobs can get reporting identity and only measure touches
 			expect(runs).toHaveLength(name === 'report' ? 2 : 1);
 		}
 	}
+	expect(wf.jobs.reject.needs).toEqual(['plan', 'measure', 'quality', 'report']);
+	expect(wf.jobs.reject.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
+	expect(wf.jobs.reject.steps?.slice(0, -1)).toEqual(wf.jobs.plan.steps?.slice(0, 2));
 	expect(wf.jobs.measure.needs).toBe('plan');
 	expect(wf.jobs.report.needs).toEqual(['measure', 'quality']);
 	// Only after checking the exact package and recording provenance can Live advance.

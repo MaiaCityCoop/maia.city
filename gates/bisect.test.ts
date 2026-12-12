@@ -1,7 +1,6 @@
 // Live splits rejected snapshots before they can become a verified base.
 import { expect, test } from 'bun:test';
 import { queueFixture } from '../test/helpers/live-queue';
-import { BOARD_SQL } from '../api/ops/intents';
 const { sql, add, prepare, take, states, stream, base } = queueFixture('bisect');
 
 test('a known regression among 16 reviewed changes is isolated in five decisions on its path', async () => {
@@ -22,6 +21,7 @@ test('a known regression among 16 reviewed changes is isolated in five decisions
 	expect(sizes).toEqual([16, 8, 4, 2, 1]);
 	expect(await take()).toBeUndefined();
 	expect(await states()).toEqual(entries.map((c) => (c === bad ? 'failed' : 'verified')));
+	const { BOARD_SQL } = await import('../api/ops/intents');
 	const card = (await sql(BOARD_SQL)).find((r) => r.id === bad.intent);
 	expect(card.revision_state).toBe('failed');
 });

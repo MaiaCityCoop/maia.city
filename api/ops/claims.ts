@@ -224,7 +224,7 @@ export const claimOps = [
 		name: 'intent.needs',
 		kind: 'mutation',
 		description:
-			"Replace an intent's dependencies before admission. With delivery active, merged requires a verified revision in a green snapshot and live requires observed deployment. Shared files alone are not dependencies. Waiting intents remain visible for manual coordination.",
+			"Replace an intent's dependencies before admission. With delivery active, merged requires a verified revision in a green snapshot and live requires observed deployment. Add a need only if this change calls, imports, extends or removes code that is not on the verified base yet. Touching the same files is never a need. Waiting intents remain visible for manual coordination.",
 		input: z.object({
 			intent: intentKey,
 			needs: z

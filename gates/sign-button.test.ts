@@ -1,7 +1,7 @@
 // G (I-77) The Proposal column's sign button. Samuel, 2026-12-07: 'Sign 3 for live' was squeezed
 // beside 'PROPOSAL 3' in an outlined pill and wrapped into four lines, and the signed note
 // overlapped the first card. Now the button and the signed note take their own full-width slot
-// below the column title and above the cards: brand yellow, one line.
+// below the column title and above the cards: brand yellow with a readable warning.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { signLabel, type ReleaseIntent } from '../src/lib/release-card';
@@ -24,12 +24,14 @@ test('the sign slot sits between the column title and the cards, not in the titl
 	expect(after.slice(0, slot)).toMatch(/s === 'proposal'/);
 });
 
-test('the button is brand yellow, the full column width and one line', () => {
+test('the button is brand yellow, the full column width and wraps every warning', () => {
 	const b = css('.sign');
 	expect(b).toMatch(/background: var\(--amber\)/);
 	expect(b).toMatch(/color: var\(--amber-ink\)/);
 	expect(b).toMatch(/width: 100%/);
-	expect(b).toMatch(/white-space: nowrap/);
+	expect(b).toMatch(/white-space: normal/);
+	expect(b).toMatch(/overflow-wrap: anywhere/);
+	expect(b).not.toMatch(/ellipsis|nowrap|overflow: (hidden|clip)/);
 	expect(b).not.toMatch(/margin-left: auto|background: transparent/);
 });
 

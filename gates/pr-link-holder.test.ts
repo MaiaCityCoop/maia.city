@@ -91,11 +91,15 @@ test('queued writes and late receipts cannot follow a fresh lease of the very sa
 	const before = opened;
 	await drain(ctx);
 	expect(opened).toBe(before);
-	expect(await sql('SELECT key FROM forge_outbox WHERE key=$1 AND sent_at IS NULL', [key])).toEqual(
-		[]
-	);
+	const audit = () => sql('SELECT body, error, sent_at FROM forge_outbox WHERE key=$1', [key]);
+	expect(await audit()).toEqual([{ body, error: 'unconfirmed', sent_at: null }]);
 	await linkRequestedPr(ctx, intent, branch, 999, ada.session, token);
 	expect(await pr(intent)).toBeNull();
+	expect((await run('intent.pr', input)).sent).toBe('none');
+	expect(opened).toBe(before);
+	expect(await audit()).toEqual([{ body, error: 'unconfirmed', sent_at: null }]);
+	// The held branch cannot be resent. Unrelated requests remain available.
+	await run('intent.update', { intent, branch: 'codex/independent' });
 	expect((await run('intent.pr', input)).sent).toBe('sent');
 	expect(opened).toBe(before + 1);
 	expect(await pr(intent)).toBe(7000 + opened);

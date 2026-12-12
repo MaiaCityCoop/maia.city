@@ -300,7 +300,9 @@
 					</li>
 				{/each}
 			</ul>
-			<p class="empty flush">A new version takes effect when its intent's PR merges.</p>
+			<p class="empty flush">
+				A new version takes effect when the owner signs the verification policy on Live.
+			</p>
 		</AsideSection>
 	{/if}
 {/snippet}

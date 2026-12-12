@@ -278,7 +278,7 @@
 		color: var(--red);
 		font-weight: 700;
 	}
-	/* I-77: brand yellow, the column's full width, one line. */
+	/* I-77: let the full warning wrap on narrow columns. */
 	.sign {
 		display: block;
 		width: 100%;

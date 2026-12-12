@@ -6,6 +6,7 @@ import {
 	adapterOf as serviceOf,
 	ROUTES,
 	FIRST_KINDS,
+	COMMITTED_KINDS,
 	failureOf,
 	kindSpec,
 	OUTBOX,
@@ -13,6 +14,7 @@ import {
 	type Write
 } from '../outbox';
 import { log } from '../log';
+import { inTransaction } from './tx';
 import type { OpContext } from './registry';
 
 export type { Write };
@@ -29,16 +31,21 @@ const PARK_S = 60 * 60;
 /** sent: the service has it; queued: it waits in the outbox; none: no forge here (tests, next). */
 export type Sent = 'sent' | 'queued' | 'none';
 
-/** Two unsent writes with the same key are one: the newest body wins. */
+/** Merge duplicate writes by key. Requests requiring commit retain their original payload. */
 export const keyOf = (w: Write): string => kindSpec(w.kind).key(w);
 
 type Row = { id: string; kind: Write['kind']; body: Write; attempts: number; seq: number };
 
 const routes = JSON.stringify(ROUTES);
 // Retired kinds, conflicting envelopes and prior reservations stay pending for reconciliation.
-const ELIGIBLE = "task IS NULL AND body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter";
-const SAME_ROUTE = `forge_outbox.task IS NULL AND forge_outbox.adapter=excluded.adapter
- AND forge_outbox.kind=excluded.kind AND forge_outbox.body->>'kind'=excluded.kind`;
+export const available = (prefix: '' | 'o.' | 'forge_outbox.' = '') =>
+	`${prefix}task IS NULL AND ${prefix}error IS DISTINCT FROM 'stale_before_send' AND coalesce(${prefix}error,'') NOT LIKE 'unconfirmed%'`;
+const ELIGIBLE = `${available()} AND body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter`;
+const sameRoute = (
+	committed: '$5' | '$6'
+) => `${available('forge_outbox.')} AND forge_outbox.adapter=excluded.adapter
+ AND forge_outbox.kind=excluded.kind AND forge_outbox.body->>'kind'=excluded.kind
+ AND (excluded.kind <> ALL(${committed}::text[]) OR forge_outbox.body=excluded.body)`;
 /** Whether this environment can send to the service at all. */
 const reachable = async (s: Service) =>
 	Object.hasOwn(OUTBOX, s) && ((await outboxAdapter(s).reachable?.()) ?? true);
@@ -65,7 +72,7 @@ export type Reply = {
 export type Exec = (sql: string, params?: unknown[]) => Promise<unknown>;
 
 /**
- * Records writes in one statement, without sending: unsent duplicates merge (the newest body wins, a
+ * Records writes in one statement, without sending: compatible unsent duplicates merge (a
  * reply is kept). Writes to a service this environment cannot reach are left out; says which were kept.
  */
 export async function enqueue(
@@ -84,13 +91,14 @@ export async function enqueue(
 		   AS u(k, kind, adapter, body, reply)
 		 ON CONFLICT (key) WHERE sent_at IS NULL
 		 DO UPDATE SET body = excluded.body, reply = coalesce(excluded.reply, forge_outbox.reply)
-		 WHERE ${SAME_ROUTE} RETURNING key`,
+		 WHERE ${sameRoute('$6')} RETURNING key`,
 		[
 			ws.map((w) => keyOf(w.write)),
 			ws.map((w) => w.write.kind),
 			ws.map((w) => serviceOf(w.write.kind)),
 			ws.map((w) => JSON.stringify(w.write)),
-			ws.map((w) => (w.reply ? JSON.stringify(w.reply) : null))
+			ws.map((w) => (w.reply ? JSON.stringify(w.reply) : null)),
+			COMMITTED_KINDS
 		]
 	);
 	// A fenced effect was never queued. Actor traces must agree with the database.
@@ -98,22 +106,29 @@ export async function enqueue(
 	return ws.filter((w) => keys.has(keyOf(w.write)));
 }
 
-/** Records the write and sends what the budget allows now. */
-export async function send(ctx: OpContext, w: Write): Promise<Sent> {
-	if (!(await reachable(serviceOf(w.kind)))) return 'none';
+/** Queue under the caller's claim. Commit the request before external PR delivery. */
+export async function queue(ctx: OpContext, w: Write): Promise<string | null> {
+	if (!(await reachable(serviceOf(w.kind)))) return null;
 	const [row] = await ctx.db.query<{ id: string }>(
 		`INSERT INTO forge_outbox (key, kind, adapter, body) VALUES ($1, $2, $3, $4::jsonb)
-		 ON CONFLICT (key) WHERE sent_at IS NULL DO UPDATE SET body = excluded.body WHERE ${SAME_ROUTE}
+		 ON CONFLICT (key) WHERE sent_at IS NULL DO UPDATE SET body = excluded.body WHERE ${sameRoute('$5')}
 		 RETURNING id`,
-		[keyOf(w), w.kind, serviceOf(w.kind), JSON.stringify(w)]
+		[keyOf(w), w.kind, serviceOf(w.kind), JSON.stringify(w), COMMITTED_KINDS]
 	);
-	if (!row) return 'none';
+	return row?.id ?? null;
+}
+export async function flush(ctx: OpContext, id: string | null): Promise<Sent> {
+	if (!id) return 'none';
 	await drain(ctx);
 	const [after] = await ctx.db.query<{ sent: boolean }>(
-		'SELECT sent_at IS NOT NULL AS sent FROM forge_outbox WHERE id = $1',
-		[row.id]
+		"SELECT sent_at IS NOT NULL AS sent FROM forge_outbox WHERE id = $1 AND error IS DISTINCT FROM 'stale_before_send'",
+		[id]
 	);
-	return after?.sent ? 'sent' : 'queued';
+	return !after ? 'none' : after.sent ? 'sent' : 'queued';
+}
+
+export async function send(ctx: OpContext, w: Write): Promise<Sent> {
+	return flush(ctx, await queue(ctx, w));
 }
 
 /**
@@ -166,7 +181,7 @@ async function deliverAll(ctx: OpContext, rows: Row[]) {
 	for (const [i, row] of rows.entries()) {
 		let result: unknown = null;
 		const failure = await kindSpec(row.kind)
-			.deliver(ctx, row.body)
+			.deliver(ctx, row.body, row.id)
 			.then(
 				(r) => {
 					result = r;
@@ -212,7 +227,8 @@ async function record(ctx: OpContext, sent: Delivered[], failed: Failed[]) {
 			`WITH done AS (
 			   UPDATE forge_outbox o SET sent_at = now(), error = NULL, parked_at = NULL
 			   FROM unnest($1::uuid[], $2::jsonb[], $3::jsonb[]) AS s(id, body, result)
-			   WHERE o.id = s.id AND o.body = s.body
+			   WHERE o.id = s.id AND o.body = s.body AND o.sent_at IS NULL
+ AND o.task IS NULL AND o.error IS DISTINCT FROM 'stale_before_send'
 			   RETURNING o.key, o.reply, s.result)
 			 INSERT INTO actor_message (id, kind, key, type, payload, cause, correlation)
 			 SELECT r.id, reply->>'kind', reply->>'key', reply->>'type',
@@ -234,7 +250,7 @@ async function record(ctx: OpContext, sent: Delivered[], failed: Failed[]) {
 			     parked_at = CASE WHEN f.park THEN now()
 			                      WHEN f.error LIKE 'waits:%' THEN o.parked_at END
 			 FROM unnest($1::uuid[], $2::text[], $3::int[], $4::bool[]) AS f(id, error, wait, park)
-			 WHERE o.id = f.id AND o.sent_at IS NULL AND o.task IS NULL`,
+			 WHERE o.id = f.id AND o.sent_at IS NULL AND ${available('o.')}`,
 			[
 				failed.map((f) => f.id),
 				failed.map((f) => f.error),
@@ -255,9 +271,10 @@ async function drainService(ctx: OpContext, s: Service, max: number) {
 				`UPDATE forge_outbox SET not_before = now() + make_interval(secs => $3)
 				 WHERE id IN (SELECT id FROM forge_outbox
 				              WHERE sent_at IS NULL AND ${ELIGIBLE} AND not_before <= now() AND adapter = $4
+ AND kind <> ALL($6::text[])
 				              ORDER BY kind = ANY($5::text[]) DESC, seq LIMIT $2 FOR UPDATE SKIP LOCKED)
 				 RETURNING id, kind, body, attempts, seq::float8 AS seq`,
-				[routes, n, LEASE_S, s, FIRST_KINDS]
+				[routes, n, LEASE_S, s, FIRST_KINDS, inTransaction(ctx) ? COMMITTED_KINDS : []]
 			)
 		: [];
 	// RETURNING keeps no order: as they were taken, the merge path first, then oldest first.
@@ -281,12 +298,24 @@ export async function drain(ctx: OpContext, max = 20) {
 		done.sent += r.sent.length;
 		done.failed += r.failed.length;
 	}
-	const [left] = await ctx.db.query<{ pending: number; reconciliation: number }>(
-		`SELECT count(*)::int AS pending, count(*) FILTER (WHERE (${ELIGIBLE}) IS NOT TRUE)::int AS reconciliation
-   FROM forge_outbox WHERE sent_at IS NULL`,
+	const { pending, reconciliation } = await pendingOutbox(ctx);
+	return { ...done, pending, reconciliation };
+}
+
+// Keep every unsent write visible. Rows without a valid route cannot be assigned
+// to a live adapter, even when the stored adapter name still exists.
+export async function pendingOutbox(ctx: OpContext) {
+	const rows = await ctx.db.query<{ service: string | null; n: number }>(
+		`SELECT CASE WHEN ${ELIGIBLE} THEN adapter END AS service, count(*)::int AS n
+ FROM forge_outbox WHERE sent_at IS NULL GROUP BY 1`,
 		[routes]
 	);
-	return { ...done, ...left! };
+	const waiting = new Map(rows.map(({ service, n }) => [service, n]));
+	return {
+		pending: rows.reduce((sum, r) => sum + r.n, 0),
+		reconciliation: waiting.get(null) ?? 0,
+		waiting
+	};
 }
 
 /** The drain of the engine's pass on Neon's schedule: sends what waits, forgets sent rows after a day. */

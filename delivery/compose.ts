@@ -52,28 +52,41 @@ export async function composeNext(
 		'select id,base,policy,members from delivery.take() where id is not null'
 	);
 	if (!job) return null;
-	const { rows: changes } = await db.query<Member>(
-		"select id,head from delivery.change where id=any($1::bigint[]) and state='checking' order by array_position($1,id)",
-		[job.members]
-	);
-	if (!changes.length || changes.length !== job.members.length) throw Error('Incomplete snapshot');
-	const { tip, conflicts, tree } = compose(dir, job.base, changes);
-	let fingerprint: string | null = null;
-	let tests: string[] = [];
-	if (tip) {
-		const { plan, inputs } = await inspect(tip, job.policy);
-		if (plan.policy !== job.policy) throw Error('Snapshot policy mismatch');
-		fingerprint = manifest(plan, { ...inputs, tree });
-		await register(db, plan);
-		tests = plan.candidate.map((g) => g.key);
-		if ((await publish(job.id, tip)) !== tip) throw Error('Snapshot publication mismatch');
+	try {
+		const { rows: changes } = await db.query<Member>(
+			"select id,head from delivery.change where id=any($1::bigint[]) and state='checking' order by array_position($1,id)",
+			[job.members]
+		);
+		if (!changes.length || changes.length !== job.members.length)
+			throw Error('Incomplete snapshot');
+		const { tip, conflicts, tree } = compose(dir, job.base, changes);
+		let fingerprint: string | null = null;
+		let tests: string[] = [];
+		if (tip) {
+			const { plan, inputs } = await inspect(tip, job.policy);
+			if (plan.policy !== job.policy) throw Error('Snapshot policy mismatch');
+			fingerprint = manifest(plan, { ...inputs, tree });
+			await register(db, plan);
+			tests = plan.candidate.map((g) => g.key);
+			if ((await publish(job.id, tip)) !== tip) throw Error('Snapshot publication mismatch');
+		}
+		await db.query('select delivery.compose($1,$2,$3,$4,$5)', [
+			job.id,
+			conflicts,
+			tip,
+			fingerprint,
+			tests
+		]);
+		return { id: job.id, members: job.members, tip, conflicts };
+	} catch (error) {
+		// Only relinquish this unpublished lease. A lost acknowledgement after a
+		// successful compose must never invalidate work already sent for verification.
+		await db.query(
+			`update delivery.snapshot set deadline=least(deadline,clock_timestamp())
+ where id=$1 and state='active' and candidate is null
+ and exists(select from delivery.stream where active=$1)`,
+			[job.id]
+		);
+		throw error;
 	}
-	await db.query('select delivery.compose($1,$2,$3,$4,$5)', [
-		job.id,
-		conflicts,
-		tip,
-		fingerprint,
-		tests
-	]);
-	return { id: job.id, members: job.members, tip, conflicts };
 }

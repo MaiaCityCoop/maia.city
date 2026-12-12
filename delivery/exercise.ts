@@ -552,6 +552,26 @@ try {
 		undefined
 	);
 	await admit(change(85, 1));
+	// An inventory error ends only the current composition lease. No ten-minute wait.
+	await assert.rejects(
+		composeNext(
+			db,
+			dir,
+			async () => {
+				throw Error('inventory unavailable');
+			},
+			publish
+		),
+		/inventory unavailable/
+	);
+	assert.equal(
+		(
+			await one(
+				'select deadline<=clock_timestamp() as expired from delivery.snapshot j join delivery.stream s on j.id=s.active'
+			)
+		).expired,
+		true
+	);
 	await assert.rejects(
 		composeNext(db, dir, inspect, async (id, tip) => {
 			await assert.rejects(

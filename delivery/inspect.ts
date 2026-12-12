@@ -17,6 +17,15 @@ type Status = {
 		unobserved: number;
 		legacyReleases: number;
 		legacyEffects: number;
+		legacyMessages: number;
+		workerRequests: number;
+		workerReceipts: number;
+		stalePr: number;
+		uncertainPr: number;
+		pendingPr: number;
+		uncertainDispatch: number;
+		staleDispatch: number;
+		awaitingReceipt: string | null;
 	};
 };
 
@@ -27,7 +36,7 @@ const readiness = `
    select from unnest(array['delivery.stream','delivery.snapshot','delivery.policy',
      'delivery.obligation','delivery.change','delivery.release','delivery.board',
      'delivery.stageable','delivery.pending','delivery.stage_evidence',
-     'delivery.policy_request','public.release','public.forge_outbox']) t
+     'delivery.policy_request','public.release','public.forge_outbox','public.actor_message']) t
    where to_regclass(t) is null
  ) and exists (
    select from pg_attribute where attrelid=to_regclass('delivery.board')
@@ -39,7 +48,9 @@ const readiness = `
  ) and (select count(*)=2 from pg_trigger
    where tgenabled in ('O','A') and tgfoid=to_regproc('delivery.fence_effects')
    and ((tgrelid=to_regclass('delivery.stream') and tgname='activate_delivery')
-     or (tgrelid=to_regclass('public.forge_outbox') and tgname='fence_delivery'))) as installed`;
+     or (tgrelid=to_regclass('public.forge_outbox') and tgname='fence_delivery'))) and (select count(*)=2 from pg_trigger where tgenabled in ('O','A')
+    and ((tgrelid=to_regclass('delivery.snapshot') and tgname='stamp_finish' and tgfoid=to_regproc('delivery.stamp_finish'))
+      or (tgrelid=to_regclass('delivery.release') and tgname='stamp_observation' and tgfoid=to_regproc('delivery.stamp_observation')))) as installed`;
 
 // One snapshot of public identifiers and queue counts. These hints never
 // authorize deployment. Keep signatures, assertions and outbox bodies private.
@@ -52,7 +63,10 @@ export async function inspect(db: Pool) {
 	const {
 		rows: [status]
 	} = await db.query<Status>(`
- with pins as (
+ with unsent as (
+   select w.*, (adapter='claudeTasks' or kind='fire' or body->>'kind'='fire') as worker
+   from public.forge_outbox w where sent_at is null
+ ), pins as (
    select j.id, jsonb_build_object('snapshot',j.id::text,'candidate',j.candidate,
     'manifest',j.manifest,'artifact',j.artifact,'verifier',j.run_id) as data
    from delivery.snapshot j join delivery.stream s on s.policy=j.policy and s.runner=j.runner_sha
@@ -69,6 +83,28 @@ export async function inspect(db: Pool) {
    'unobserved',(select count(*) from delivery.snapshot where state='green' and
      id>coalesce((select max(snapshot) from delivery.release where observed is not null),0)),
    'legacyReleases',(select count(*) from public.release where state='pending'),
-   'legacyEffects',(select count(*) from public.forge_outbox w where w.sent_at is null and delivery.legacy_effect(w))) as blockers`);
+   'legacyMessages',(select count(*) from public.actor_message where handled_at is null and kind in ('intent','pipeline','pr','nightly')),
+   'workerRequests',(select count(*) from unsent where worker and task is null),
+   'workerReceipts',(select count(*) from unsent where worker and task is not null),
+   'awaitingReceipt',(select id::text from delivery.snapshot j join delivery.stream s on j.id=s.active where requested_at is not null and run_id is null),
+   'uncertainDispatch',(select count(*) from unsent where kind='dispatch' and error like 'unconfirmed%'),
+   'staleDispatch',(select count(*) from unsent where kind='dispatch' and error='stale_before_send'),
+   'stalePr',(select count(*) from unsent where kind='pr' and error='stale_before_send'),
+   'uncertainPr',(select count(*) from unsent where kind='pr' and error like 'unconfirmed%'),
+   'pendingPr',(select count(*) from unsent where kind='pr' and error is distinct from 'stale_before_send' and coalesce(error,'') not like 'unconfirmed%'),
+   'legacyEffects',(select count(*) from public.forge_outbox w where w.sent_at is null and (w.kind='fire' or delivery.legacy_effect(w)))) as blockers`);
 	return { installed: true, ...status };
+}
+
+export function requirePolicyWindow(status: Awaited<ReturnType<typeof inspect>>) {
+	const b = status.blockers;
+	if (
+		!b ||
+		b.legacyReleases ||
+		b.active ||
+		b.queued ||
+		b.unobserved ||
+		(!status.stream && b.legacyEffects)
+	)
+		throw Error('Reconcile delivery blockers before requesting a policy signature');
 }

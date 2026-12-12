@@ -57,12 +57,13 @@ async function run() {
 		connectionTimeoutMillis: 10000
 	});
 	try {
-		const { inspect } = await import('./inspect');
+		const { inspect, requirePolicyWindow } = await import('./inspect');
 		const status = await inspect(db);
 		if (operation === 'inspect') return status;
 		const { installed, stream } = status;
 		if (!installed) throw Error('Missing delivery schema');
 		if (operation === 'policy') {
+			requirePolicyWindow(status);
 			const request = proposal(settings, runner, stream ?? undefined);
 			const dir = mkdtempSync(join(tmpdir(), 'maia-policy-'));
 			try {

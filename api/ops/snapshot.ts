@@ -13,6 +13,8 @@ export const target = z.strictObject({
 	candidate: z.string().regex(/^[0-9a-f]{40}$/),
 	manifest: hex
 });
+export const rejection = target.extend({ failure: z.literal('verification') });
+type Rejection = z.infer<typeof rejection>;
 export const report = target.extend({
 	bundle: hex,
 	readings: z
@@ -32,11 +34,19 @@ export const stageWorkflow =
 	CI_REPOSITORY + '/.github/workflows/stage-snapshot.yml@refs/heads/main';
 export type Report = z.infer<typeof report>;
 export type Target = z.infer<typeof target>;
-export const audience = (r: Report | StageReport | Observed | Target) =>
+export const audience = (r: Report | StageReport | Observed | Target | Rejection) =>
 	CI_AUDIENCE +
 	'/delivery/' +
 	digest(
-		'signature' in r ? 'observe' : 'readings' in r ? 'report' : 'artifact' in r ? 'stage' : 'plan',
+		'signature' in r
+			? 'observe'
+			: 'readings' in r
+				? 'report'
+				: 'artifact' in r
+					? 'stage'
+					: 'failure' in r
+						? 'reject'
+						: 'plan',
 		r
 	);
 export const workflow =
@@ -84,7 +94,7 @@ export async function snapshotResponse(
 			? target
 			: path.endsWith('/snapshot.stage')
 				? stageReport
-				: report;
+				: z.union([report, rejection]);
 	// Malformed JSON and schema violations both return invalid_report below.
 	const parsed = schema.safeParse(await req.json().catch(() => null));
 	if (!parsed.success) return Response.json({ error: 'invalid_report' }, { status: 400 });
@@ -105,7 +115,7 @@ class Stale extends Error {}
 async function receive(
 	db: Pool,
 	token: string,
-	r: Report | StageReport | Observed | Target,
+	r: Report | StageReport | Observed | Target | Rejection,
 	keys: JWTVerifyGetKey
 ) {
 	const { payload: c } = await jwtVerify(token, keys, {
@@ -141,6 +151,20 @@ async function receive(
 			throw new Untrusted('Wrong stage identity');
 		return recordObservation(db, r, c.sha, c.run_id);
 	}
+	// A failed job can release only its own lease. No fabricated readings or proof.
+	if ('failure' in r) {
+		const { rowCount } = await db.query(
+			`update delivery.snapshot j set deadline=clock_timestamp()
+from delivery.stream s
+where j.id=$1 and s.active=j.id and j.state='active' and j.base=s.verified and j.policy=s.policy
+ and j.candidate=$2 and j.manifest=$3 and j.run_id=$4 and j.attempt=$5 and j.attempt='1'
+ and j.runner_sha=$6 and s.runner=j.runner_sha and j.requested_at is not null
+ and j.deadline>clock_timestamp()`,
+			[r.snapshot, r.candidate, r.manifest, c.run_id, c.run_attempt, c.sha]
+		);
+		if (rowCount !== 1) throw new Stale('Unassigned or stale failure');
+		return { failed: true };
+	}
 	const {
 		rows: [job]
 	} = await db.query(
@@ -160,15 +184,24 @@ async function receive(
 			checks: [...plan.protected, ...plan.candidate]
 		};
 	const { proof, results } = verdicts(plan, r.readings, r.snapshot, r.manifest, r.bundle);
-	await db.query('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
-		r.snapshot,
-		r.candidate,
-		r.manifest,
-		proof,
-		r.bundle,
-		JSON.stringify(results),
-		JSON.stringify(r.readings)
-	]);
+	// Lock stream then lease before finish rechecks its deadline against a racing failure.
+	const { rowCount } = await db.query(
+		`with current_job as materialized (
+select j.id from delivery.stream s join delivery.snapshot j on j.id=s.active
+where j.id=$1 and j.state='active' and j.deadline>clock_timestamp() for update of s,j
+)
+select delivery.finish(id,$2,$3,$4,$5,$6,$7) from current_job`,
+		[
+			r.snapshot,
+			r.candidate,
+			r.manifest,
+			proof,
+			r.bundle,
+			JSON.stringify(results),
+			JSON.stringify(r.readings)
+		]
+	);
+	if (rowCount !== 1) throw new Stale('Expired or superseded report');
 	return results;
 }
 
@@ -193,6 +226,29 @@ returning j.id::text as snapshot,j.candidate,j.manifest`,
 	const run = await send(target.parse(job));
 	await db.query('select delivery.assign($1,$2)', [id, run]);
 	return true;
+}
+
+// A duplicate claim is not an acknowledgement. Only a persisted assignment can
+// repair a lost local result. Unknown remote acceptance stays visible after expiry.
+export async function reconcileDispatch(db: Pool, row: string, id: string, error?: unknown) {
+	const {
+		rows: [job]
+	} = await db.query<{ requested: boolean; assigned: boolean }>(
+		`select requested_at is not null as requested,
+ run_id is not null and attempt='1' and requested_at is not null and runner_sha is not null as assigned
+ from delivery.snapshot where id=$1`,
+		[id]
+	);
+	if (job?.assigned) return true;
+	if (error && !job?.requested) throw error;
+	const reason = job?.requested ? 'unconfirmed: snapshot dispatch' : 'stale_before_send';
+	await db.query(
+		`update forge_outbox set error=$2, parked_at=clock_timestamp()
+ where id=$1 and sent_at is null and key='snapshot:'||$3::text and kind='dispatch'
+ and body=jsonb_build_object('kind','dispatch','snapshot',$3::text)`,
+		[row, reason, id]
+	);
+	throw Error(reason, { cause: error });
 }
 
 async function recordObservation(db: Pool, r: StageReport | Observed, runner: string, run: string) {

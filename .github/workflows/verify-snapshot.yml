@@ -78,3 +78,14 @@ jobs:
       - uses: actions/attest-build-provenance@v2
         with: { subject-path: evidence/release.tar }
       - run: bun --no-env-file runner/delivery/runner.ts report
+  reject:
+    if: failure() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    needs: [plan, measure, quality, report]
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: ./runner/.github/actions/snapshot-runner
+      - run: bun --no-env-file runner/delivery/runner.ts reject

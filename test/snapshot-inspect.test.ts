@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { inspect } from '../delivery/inspect';
+import { inspect, requirePolicyWindow } from '../delivery/inspect';
 import { liveRelease } from './helpers/live-release';
 
 const { ctx, sql, activate, start, run, signature } = liveRelease('inspect');
@@ -13,6 +13,14 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 		signed: null
 	});
 	for (const [breakIt, restore] of [
+		[
+			'alter table delivery.snapshot disable trigger stamp_finish',
+			'alter table delivery.snapshot enable trigger stamp_finish'
+		],
+		[
+			'alter table delivery.release disable trigger stamp_observation',
+			'alter table delivery.release enable trigger stamp_observation'
+		],
 		[
 			'alter table delivery.policy_request rename to missing',
 			'alter table delivery.missing rename to policy_request'
@@ -38,6 +46,51 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 		} finally {
 			await sql(restore);
 		}
+	}
+});
+
+test('pending messages of retired actors remain visible without their contents', async () => {
+	const key = 'legacy-inspection';
+	await sql(
+		`insert into actor_message(kind,key,type,payload) values('intent',$1,'wake','{"private":true}'),('post',$1,'test','{}')`,
+		[key]
+	);
+	try {
+		const view = await status();
+		expect(view.blockers?.legacyMessages).toBe(1);
+		expect(JSON.stringify(view)).not.toContain('private');
+		await sql("update actor_message set handled_at=now() where key=$1 and kind='intent'", [key]);
+		expect((await status()).blockers?.legacyMessages).toBe(0);
+	} finally {
+		await sql('delete from actor_message where key=$1', [key]);
+	}
+});
+
+test('activation distinguishes retired work, held PRs and ordinary requests without revealing payloads', async () => {
+	requirePolicyWindow(await status());
+	try {
+		await sql(`insert into forge_outbox(key,kind,adapter,body,task)
+ select 'inspect:'||n,'fire','claudeTasks','{"kind":"fire","text":"sensitive-detail"}',case when n=2 then 'receipt' end
+ from generate_series(1,2) n`);
+		await sql(`insert into forge_outbox(key,kind,adapter,body,error)
+ select 'pr:inspect-'||n,'pr','github',jsonb_build_object('kind','pr','branch','inspect-'||n),
+ case when n=3 then 'stale_before_send' when n=4 then 'unconfirmed: PR #42' end
+ from generate_series(3,5) n`);
+		const view = await status();
+		expect(view.blockers).toMatchObject({
+			legacyEffects: 2,
+			workerRequests: 1,
+			workerReceipts: 1,
+			stalePr: 1,
+			uncertainPr: 1,
+			pendingPr: 1
+		});
+		expect(JSON.stringify(view)).not.toContain('sensitive-detail');
+		expect(() => requirePolicyWindow(view)).toThrow('Reconcile');
+		await sql("update forge_outbox set sent_at=now() where key like 'inspect:%'");
+		requirePolicyWindow(await status());
+	} finally {
+		await sql("delete from forge_outbox where key like 'inspect:%' or key like 'pr:inspect-%'");
 	}
 });
 

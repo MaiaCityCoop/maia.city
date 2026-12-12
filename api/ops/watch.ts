@@ -133,7 +133,8 @@ export const watchOps = [
 					recorded_at: string | null;
 				}>(
 					`SELECT name, value, threshold, crossed, evidence, measured_at, fired_at AS recorded_at
-					 FROM watch_signal ORDER BY position, name`
+					 FROM watch_signal WHERE measured_at = (SELECT max(measured_at) FROM watch_signal)
+ ORDER BY position, name`
 				)
 			).map((s) => ({
 				...s,

@@ -5,7 +5,7 @@ import { bind, plan, restore, sourceHash, verdicts } from '../api/gates/snapshot
 import { audience, register, snapshotResponse, workflow } from '../api/ops/snapshot';
 import { liveRelease } from '../test/helpers/live-release';
 
-const { ctx, sql, start, recorder } = liveRelease('pinned-snapshot-policy');
+const { ctx, sql, start, recorder, run } = liveRelease('pinned-snapshot-policy');
 const bytes = Buffer.from('console.log(2)');
 const source = sourceHash(bytes);
 const metric = bind(
@@ -156,4 +156,88 @@ test('only a pinned workflow for the assigned run and exact snapshot body can su
 	]);
 	expect(recorder.dispatched).toHaveLength(1);
 	expect(recorder.posted).toEqual([]);
+
+	// A loss after the green response may also trigger the failure job.
+	const late = { ...target, failure: 'verification' } as const;
+	expect((await send(await sign({}, audience(late)), late)).status).toBe(409);
+	const second = await start('d');
+	const refusal = {
+		snapshot: second.snapshot,
+		candidate: second.candidate,
+		manifest,
+		failure: 'verification'
+	} as const;
+	const rejectToken = await sign({ run_id: '2' }, audience(refusal));
+	expect((await send(rejectToken, { ...refusal, bundle })).status).toBe(400);
+	expect((await send(rejectToken, { ...refusal, manifest: source })).status).toBe(401);
+	expect((await send(approved, refusal)).status).toBe(401);
+	expect(
+		(await send(await sign({ run_id: '2', workflow_ref: 'fork' }, audience(refusal)), refusal))
+			.status
+	).toBe(401);
+	for (const change of [
+		{ run_id: '3' },
+		{ run_attempt: '2' },
+		{ sha: candidate, workflow_sha: candidate }
+	])
+		expect(
+			(await send(await sign({ run_id: '2', ...change }, audience(refusal)), refusal)).status
+		).toBe(409);
+	const attempts = await Promise.all([send(rejectToken, refusal), send(rejectToken, refusal)]);
+	expect(attempts.map((r) => r.status).sort()).toEqual([200, 409]);
+	await expect(second.finish({ [metric.key]: true })).rejects.toThrow();
+	// The same bounded recovery as a lost runner, without waiting for its lease.
+	for (let n = 1; n <= 3; n++) {
+		const [{ retry }] = await sql('select id::text as retry from delivery.take()');
+		if (n === 3) {
+			expect(retry).toBeNull();
+			break;
+		}
+		const next = { ...refusal, snapshot: retry };
+		await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [retry, next.candidate, manifest]);
+		await (await import('../api/ops/forge-outbox')).drain(ctx);
+		expect((await send(await sign({ run_id: String(n + 2) }, audience(next)), next)).status).toBe(
+			200
+		);
+	}
+	expect(await sql('select active,verified from delivery.stream')).toEqual([
+		{ active: null, verified: candidate }
+	]);
+	expect(
+		await sql('select state,proof,artifact,readings,verdicts from delivery.snapshot where id=$1', [
+			second.snapshot
+		])
+	).toEqual([{ state: 'expired', proof: null, artifact: null, readings: null, verdicts: null }]);
+	expect(
+		await sql('select state,attempts from delivery.change where intent=$1', [second.id])
+	).toEqual([{ state: 'paused', attempts: 3 }]);
+
+	// Unassigned requests cannot reject. On failure split only the measured members.
+	for (const seed of ['1', '2', '3']) {
+		const { id } = await run('intent.create', { title: 'Batch ' + seed, state: 'working' });
+		await sql('select delivery.admit($1,$2,$3)', [id, seed.repeat(40), source]);
+	}
+	const [{ batch }] = await sql('select id::text as batch from delivery.take()');
+	const group = { ...refusal, snapshot: batch, candidate: 'e'.repeat(40) };
+	await sql(
+		"select delivery.compose(id,members[1:1],$2,$3,'{}') from delivery.snapshot where id=$1",
+		[batch, group.candidate, manifest]
+	);
+	const groupToken = await sign({ run_id: '5' }, audience(group));
+	expect((await send(groupToken, group)).status).toBe(409);
+	await (await import('../api/ops/forge-outbox')).drain(ctx);
+	expect((await send(groupToken, group)).status).toBe(200);
+	expect(await sql('select cardinality(members) as size from delivery.take()')).toEqual([
+		{ size: 1 }
+	]);
+	expect(
+		await sql(
+			'select c.state,c.width from delivery.change c join delivery.snapshot j on c.id=any(j.members) where j.id=$1 order by c.id',
+			[batch]
+		)
+	).toEqual([
+		{ state: 'conflict', width: 32 },
+		{ state: 'checking', width: 1 },
+		{ state: 'ready', width: 1 }
+	]);
 });

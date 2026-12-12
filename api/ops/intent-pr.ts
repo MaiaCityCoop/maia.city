@@ -5,7 +5,9 @@ import { digest } from '../gates';
 import { config, isPglite } from '../config';
 import { NEED_REVISION, waitsOf } from './needs';
 import { openTodos } from './open-work';
-import { send } from './forge-outbox';
+import { available, queue, flush } from './forge-outbox';
+import type { GithubWrite } from '../outbox';
+import type { PrWrite } from '../forge';
 import { heldBranch } from './gate-from-branch';
 import { editing, intentKey, holderOf, intentId } from './intents';
 import { defineOp, OpError, type OpContext } from './registry';
@@ -17,9 +19,9 @@ const featureBranch = (b: string) => /^[\w][\w./-]*$/.test(b) && !PROTECTED.has(
 
 // A queued request belongs to one lease, even if its owner reclaims the same branch.
 const REQUESTED = `id=$1 AND branch=$2 AND ${STATE_IN('state', HOLDABLE)}
- AND EXISTS (SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$3 AND token=$4 AND expires_at>clock_timestamp())`;
+ AND EXISTS (SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$3 AND token=$4 AND expires_at>clock_timestamp() FOR SHARE)`;
 
-export async function currentPrRequest(
+async function currentPrRequest(
 	ctx: OpContext,
 	id: string,
 	branch: string,
@@ -45,10 +47,59 @@ export async function linkRequestedPr(
 	token: number
 ) {
 	if (!Number.isSafeInteger(number) || number <= 0) throw Error('Invalid PR receipt');
-	await ctx.db.query(
-		`UPDATE intent SET pr_number=$5,updated_at=now() WHERE ${REQUESTED} AND pr_number IS NULL`,
+	const [linked] = await ctx.db.query(
+		`UPDATE intent SET pr_number=$5,updated_at=now() WHERE ${REQUESTED} AND (pr_number IS NULL OR pr_number=$5) RETURNING id`,
 		[id, branch, holder, token, number]
 	);
+	return !!linked;
+}
+
+/** Commit the reservation before opening a PR. A lost acknowledgement must survive a process restart. */
+export async function deliverRequestedPr(
+	ctx: OpContext,
+	id: string,
+	write: Extract<GithubWrite, { kind: 'pr' }>,
+	open: (w: PrWrite) => Promise<number>
+) {
+	const { intent, holder, token, ...w } = write;
+	const [reserved] = await ctx.db.query(
+		`UPDATE forge_outbox SET error='unconfirmed', parked_at=clock_timestamp()
+ WHERE id=$1 AND body=$2::jsonb AND sent_at IS NULL AND ${available()} RETURNING id`,
+		[id, JSON.stringify(write)]
+	);
+	if (!reserved) throw Error('PR request superseded or reserved');
+	const mark = async (reason: string | null) => {
+		const [row] = await ctx.db.query(
+			`UPDATE forge_outbox SET error=$2, parked_at=CASE WHEN $2::text IS NULL THEN NULL ELSE parked_at END
+ WHERE id=$1 AND sent_at IS NULL AND error='unconfirmed' RETURNING id`,
+			[id, reason]
+		);
+		if (!row) throw Error('PR reservation changed');
+	};
+	if (
+		!intent ||
+		!holder ||
+		!token ||
+		w.files ||
+		!(await currentPrRequest(ctx, intent, w.branch, holder, token))
+	) {
+		await mark('stale_before_send');
+		throw Error('Stale PR request before send');
+	}
+	let number: number;
+	try {
+		number = await open(w);
+	} catch (e) {
+		// A definite refusal can follow normal outbox backoff. Transport failure is ambiguous.
+		if (e instanceof Error && /^github \S+: (401|403|404|410|422|429)\b/.test(e.message))
+			await mark(null);
+		throw e;
+	}
+	if (!Number.isSafeInteger(number) || number <= 0) throw Error('Invalid PR receipt');
+	await mark(`unconfirmed: PR #${number}`);
+	if (!(await linkRequestedPr(ctx, intent, w.branch, number, holder, token)))
+		throw Error('Lease or branch changed during PR open');
+	return { number };
 }
 
 export const intentPrOps = [
@@ -124,15 +175,15 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 A
 			body: z.string().max(60_000).default(''),
 			draft: z.boolean().default(false)
 		}),
-		run: (ctx, i) =>
-			editing(ctx, i.intent, async (ctx, id) => {
+		run: async (ctx, i) => {
+			const { branch, row } = await editing(ctx, i.intent, async (ctx, id) => {
 				const { branch, seq, token } = await heldBranch(ctx, id);
 				if (!featureBranch(branch))
 					throw new OpError(400, `bad_input: no intent PR may come from "${branch}"`);
 				const holder = holderOf(ctx);
 				if (!new RegExp(`\\(I-${seq}\\)\\s*$`).test(i.title))
 					throw new OpError(400, `bad_input: the title must end with "(I-${seq})"`);
-				const sent = await send(ctx, {
+				const row = await queue(ctx, {
 					kind: 'pr',
 					holder,
 					token,
@@ -142,7 +193,9 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 A
 					body: i.body,
 					draft: i.draft
 				});
-				return { sent, branch };
-			})
+				return { row, branch };
+			});
+			return { sent: await flush(ctx, row), branch };
+		}
 	})
 ];

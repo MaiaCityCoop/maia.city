@@ -153,6 +153,21 @@ test('pipeline.health answers each signal, its threshold and its last value', as
 	expect(h.signals.find((s: { name: string }) => s.name === 'revert_rate')).toBeTruthy();
 });
 
+test('health shows only the latest watch cycle and retains retired evidence', async () => {
+	await sql(`INSERT INTO watch_signal(name,position,value,threshold,crossed,evidence,measured_at)
+ VALUES ('ceiling:worker_fires_per_hour',1,12,1,true,'historical',now()-interval '1 day')`);
+	const now = Date.now();
+	await watch(now);
+	const { signals } = await run('pipeline.health');
+	expect(signals.map((s: { name: string }) => s.name)).toContain('conflict_untaken');
+	expect(signals.map((s: { name: string }) => s.name)).not.toContain(
+		'ceiling:worker_fires_per_hour'
+	);
+	expect(
+		await sql("select evidence from watch_signal where name='ceiling:worker_fires_per_hour'")
+	).toEqual([{ evidence: 'historical' }]);
+});
+
 test("Neon's schedule runs the watch every 10 minutes", async () => {
 	const neon = (await import('../neon')).default;
 	expect(Object.values(neon.triggers ?? {})).toContainEqual(

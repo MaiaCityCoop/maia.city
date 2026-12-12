@@ -7,7 +7,7 @@
 	import { onMount } from 'svelte';
 	import { appsFor, type AppView } from './apps';
 	import Icon from './Icon.svelte';
-	import { STATE_LABEL, STATES } from './intents.svelte';
+	import { COLUMN_LABEL as INTENT_LABEL, COLUMNS as INTENT_COLUMNS } from './stages';
 	import { COLUMNS, type Column } from '../../api/shared';
 	import { COLUMN_LABEL } from './stories-view';
 	import { throughputLines, type Throughput } from './throughput';
@@ -38,7 +38,7 @@
 			.filter(([k]) => !keys || keys.includes(k))
 			.reduce((n, [, v]) => n + v, 0);
 	/** In flight: every stage before live. */
-	const FLIGHT = STATES.filter((st) => st !== 'live');
+	const FLIGHT = INTENT_COLUMNS.filter((st) => st !== 'live');
 
 	/** The card's live figure: a number and what it counts; null where the app has none yet. */
 	function figure(view: AppView): { n: number; unit: string } | null {
@@ -87,10 +87,10 @@
 			<span class="line">{app.line}</span>
 			{#if app.size === 'feature' && app.view === 'intents'}
 				<span class="strip">
-					{#each STATES as st (st)}
+					{#each INTENT_COLUMNS as st (st)}
 						<span class="cell" data-state={st}>
 							<span class="n">{s?.intents[st] ?? 0}</span>
-							<span class="lbl">{STATE_LABEL[st]}</span>
+							<span class="lbl">{INTENT_LABEL[st]}</span>
 						</span>
 					{/each}
 				</span>

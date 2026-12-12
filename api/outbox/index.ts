@@ -11,7 +11,7 @@ import { stories } from './stories';
 import { thumbnails } from './thumbnails';
 import { zernio } from './zernio';
 
-export { BUDGET } from './github';
+export { BUDGET, type GithubWrite } from './github';
 export { type Failure, failureOf } from './failure';
 
 export const OUTBOX = {
@@ -41,6 +41,8 @@ export const kindSpec = (kind: Write['kind']) => KINDS[kind]!;
 
 /** I-402: the kinds a drain takes before any other, whatever their age. */
 export const FIRST_KINDS = Object.keys(KINDS).filter((k) => KINDS[k]!.first);
+
+export const COMMITTED_KINDS = Object.keys(KINDS).filter((k) => KINDS[k]!.requiresCommit);
 
 /** Both new writes and existing queued rows follow the same routing table. */
 export const ROUTES = Object.fromEntries(
