@@ -65,6 +65,7 @@ export default defineConfig({
 				// I-147: the environment's Postmark server token (next sandbox, live production).
 				POSTMARK_SERVER_TOKEN: { value: process.env.POSTMARK_SERVER_TOKEN, required: false },
 				// The deployed commit, reported by /health (I-9).
+				MAIA_BUNDLE: { value: process.env.MAIA_BUNDLE, required: true },
 				MAIA_COMMIT: { value: process.env.MAIA_COMMIT, required: true }
 			}
 		}

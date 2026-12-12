@@ -65,6 +65,21 @@ test('the deploy attests the API bundle and the site before it ships them', () =
 	expect(action.match(/uses: actions\/attest-build-provenance@v2/g)).toHaveLength(2);
 });
 
+test('the function receives the digest stamped by deploy alongside its commit', () => {
+	const proc = Bun.spawnSync(
+		[
+			'bun',
+			'-e',
+			`import cfg from './neon.ts'; const { MAIA_COMMIT, MAIA_BUNDLE }=cfg.functions.api.env;console.log(JSON.stringify([MAIA_COMMIT,MAIA_BUNDLE]))`
+		],
+		{ env: { ...process.env, MAIA_COMMIT: COMMIT, MAIA_BUNDLE: BUNDLE } }
+	);
+	expect(proc.exitCode).toBe(0);
+	expect(JSON.parse(proc.stdout.toString())).toEqual([
+		{ value: COMMIT, required: true },
+		{ value: BUNDLE, required: true }
+	]);
+});
 test('/health names the bundle it serves next to the commit', async () => {
 	const app = (await import('../api/index')).app as {
 		request: (path: string) => Promise<Response>;
