@@ -5,7 +5,7 @@ import * as z from 'zod';
 import { getForge, type Forge } from '../forge';
 import { defHash, type GateDef } from '../gates';
 import { D_DEF_ROW } from './gate-columns';
-import { proposeBatch, storeVersion } from './gate-changes';
+import { propose, storeVersion } from './gate-changes';
 import { editing, holderOf, intentId, intentKey, storeBlob } from './intents';
 import { defineOp, OpError, type OpContext } from './registry';
 
@@ -124,7 +124,7 @@ async function record(
 			out.proposed.push({ gate: g.id, name: g.name, path: f.path, def_hash, source_hash });
 		}
 	}
-	if (out.proposed.length) await proposeBatch(ctx, intent, out.proposed);
+	if (out.proposed.length) await propose(ctx, intent, out.proposed);
 	return out;
 }
 

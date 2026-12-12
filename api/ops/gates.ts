@@ -5,7 +5,7 @@ import { owningSkill, SKILLS, type Skill } from '../shared';
 import { gateTwins } from './duplicates';
 import { IS_DELIVERED, IS_OPEN } from '../intent-lifecycle';
 import { defHash, direction, isLooser, parseRule } from '../gates';
-import { proposeBatch, storeVersion, withdraw } from './gate-changes';
+import { propose, storeVersion, withdraw } from './gate-changes';
 import { REPORTED, RUNNABLE, RUNNERS } from './open-work';
 import { editing, intentKey, storeBlob } from './intents';
 import { defineOp, OpError, type OpContext, one } from './registry';
@@ -243,7 +243,7 @@ export const gateOps = [
 				return {
 					id,
 					def_hash,
-					txid: await proposeBatch(ctx, intent, [{ gate: id, def_hash }]),
+					txid: await propose(ctx, intent, [{ gate: id, def_hash }]),
 					duplicates
 				};
 			};
@@ -260,7 +260,7 @@ export const gateOps = [
 			const id = await gateId(ctx, i.id);
 			return editing(ctx, i.intent, async (ctx, intent) => ({
 				id,
-				txid: await proposeBatch(ctx, intent, [{ gate: id, def_hash: null }])
+				txid: await propose(ctx, intent, [{ gate: id, def_hash: null }])
 			}));
 		}
 	}),

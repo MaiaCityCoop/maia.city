@@ -145,7 +145,7 @@ export async function storeVersion(
 
 // One write, trace and judge recheck per set of proposals. A retirement
 // has no replacement definition and does not add a new requirement.
-export async function proposeBatch(
+export async function propose(
 	ctx: OpContext,
 	intent: string,
 	changes: { gate: string; def_hash: string | null }[]
