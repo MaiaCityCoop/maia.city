@@ -133,7 +133,7 @@
 			{#if intent.goal}
 				<Markdown text={intent.goal} />
 			{:else}
-				<p class="empty">No goal written yet.</p>
+				<p class="empty flush">No goal written yet.</p>
 			{/if}
 		</section>
 
@@ -149,7 +149,7 @@
 			{#if intent.research}
 				<div class:clamp={!researchOpen}><Markdown text={intent.research} /></div>
 			{:else}
-				<p class="empty">No research yet.</p>
+				<p class="empty flush">No research yet.</p>
 			{/if}
 		</section>
 
@@ -176,13 +176,13 @@
 				{#each trace as t (t.id)}
 					<TraceItem item={t} />
 				{:else}
-					<li class="empty">Nothing recorded yet.</li>
+					<li class="empty flush">Nothing recorded yet.</li>
 				{/each}
 			</ol>
 		</section>
 	</div>
 {:else if !error}
-	<p class="empty" role="status">Loading...</p>
+	<p class="empty flush" role="status">Loading...</p>
 {/if}
 
 {#snippet prLink()}
@@ -233,7 +233,7 @@
 						</span>
 					</li>
 				{:else}
-					<li class="empty">No todos yet.</li>
+					<li class="empty flush">No todos yet.</li>
 				{/each}
 			</ul>
 		</AsideSection>
@@ -278,7 +278,7 @@
 								/>
 							</li>
 						{:else}
-							<p class="empty">No gates referenced yet.</p>
+							<p class="empty flush">No gates referenced yet.</p>
 						{/each}
 					</ul>
 				</details>
@@ -295,7 +295,7 @@
 						{/if}
 					</li>
 				{:else}
-					<li class="empty">No artifacts yet.</li>
+					<li class="empty flush">No artifacts yet.</li>
 				{/each}
 			</ul>
 			<!-- I-88: the other side of a reference: intents that name this one. -->
@@ -317,14 +317,6 @@
 {/snippet}
 
 <style>
-	.error {
-		color: var(--red);
-	}
-	.empty {
-		color: var(--muted);
-		margin: 0;
-	}
-
 	.hero {
 		display: flex;
 		flex-wrap: wrap;

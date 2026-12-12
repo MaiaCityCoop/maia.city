@@ -182,7 +182,7 @@
 					runs on main
 				</p>
 			{:else}
-				<p class="empty">The trend appears after two runs on main.</p>
+				<p class="empty flush">The trend appears after two runs on main.</p>
 			{/if}
 		</section>
 	{/if}
@@ -191,7 +191,7 @@
 		<section class="card">
 			<h3 class="eyebrow">{isGuide ? 'Guideline' : 'Source'}</h3>
 			{#if source == null}
-				<p class="empty">Source not available.</p>
+				<p class="empty flush">Source not available.</p>
 			{:else if isGuide}
 				<Markdown text={source} />
 			{:else}
@@ -224,14 +224,14 @@
 							{/if}
 						</li>
 					{:else}
-						<li class="empty">Not measured yet.</li>
+						<li class="empty flush">Not measured yet.</li>
 					{/each}
 				</ul>
 			</section>
 		{/if}
 	</div>
 {:else if !error}
-	<p class="empty">Loading...</p>
+	<p class="empty flush">Loading...</p>
 {/if}
 
 {#snippet details()}
@@ -268,7 +268,9 @@
 					{#each g.baselines as b (b.at)}
 						<li>{b.value} <small>{b.commit_sha.slice(0, 7)} · {ago(b.at)}</small></li>
 					{:else}
-						<li class="empty">No baseline yet: it is set by the first passing run on main.</li>
+						<li class="empty flush">
+							No baseline yet: it is set by the first passing run on main.
+						</li>
 					{/each}
 				</ul>
 			</AsideSection>
@@ -283,7 +285,7 @@
 						</button>
 					</li>
 				{:else}
-					<li class="empty">
+					<li class="empty flush">
 						{g.scope === 'global' ? 'Every intent (global).' : 'No intent yet.'}
 					</li>
 				{/each}
@@ -298,19 +300,12 @@
 					</li>
 				{/each}
 			</ul>
-			<p class="empty">A new version takes effect when its intent's PR merges.</p>
+			<p class="empty flush">A new version takes effect when its intent's PR merges.</p>
 		</AsideSection>
 	{/if}
 {/snippet}
 
 <style>
-	.error {
-		color: var(--red);
-	}
-	.empty {
-		color: var(--muted);
-		margin: 0;
-	}
 	.desc {
 		margin: 0;
 		max-width: 52rem;
