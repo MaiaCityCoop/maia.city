@@ -5,7 +5,6 @@ import { reviewTarget, reviewProof, authenticReview } from '../api/review-proof'
 import { execFile } from 'node:child_process';
 import {
 	copyFileSync,
-	existsSync,
 	mkdirSync,
 	readFileSync,
 	realpathSync,
@@ -276,7 +275,6 @@ export async function deployArchive(
 			if (live) await confirm();
 			trustedMigrations(plan.root, root);
 			const site = join(plan.root, 'build');
-			if (existsSync(join(site, 'CNAME'))) throw Error('Site overrides deployment domain');
 			const work = join(plan.root, 'host');
 			mkdirSync(work, { mode: 0o700 });
 

@@ -1,7 +1,32 @@
 import { digest } from '../gates';
 import type { Forge, PrFacts } from '../forge';
 import { NEED_REVISION } from './needs';
-import { OpError } from './registry';
+import { GATE_OBLIGATION } from './gate-library';
+import { RUNNABLE } from './open-work';
+import { OpError, type DbContext } from './registry';
+
+// Hold the policy stable until admit commits. Other admissions can share this lock.
+// Read requirements after locking the intent and policy, including concurrent edits.
+export async function assertPolicyCoverage(ctx: DbContext, intent: string) {
+	const [stream] = await ctx.db.query('SELECT singleton FROM delivery.stream FOR SHARE');
+	if (!stream) throw new OpError(403, 'not_admitted');
+	const [missing] = await ctx.db.query(
+		`SELECT 1 FROM gate_change WHERE intent_id=$1 AND applied_at IS NULL
+ UNION ALL
+ SELECT 1 FROM (
+  SELECT to_id AS id FROM ref WHERE from_id=$1 AND rel='requires'
+  UNION SELECT id FROM gate WHERE scope='global' AND state='active'
+ ) required LEFT JOIN gate g ON g.id=required.id
+ WHERE g.id IS NULL OR (g.state='active' AND g.runner=ANY($2::text[]) AND NOT EXISTS (
+   SELECT 1 ${GATE_OBLIGATION}
+   JOIN delivery.policy p ON o.key=ANY(p.required)
+   JOIN delivery.stream s ON s.policy=p.digest
+   WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash AND gd.runner=g.runner
+ )) LIMIT 1`,
+		[intent, RUNNABLE]
+	);
+	if (missing) throw new OpError(400, 'policy_review_required');
+}
 
 type Dependency = { id: string; level: string; revision: string | null };
 type Member = {

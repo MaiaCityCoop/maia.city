@@ -78,18 +78,19 @@ export const releaseOps = [
 			withApproval(outer, release, renew, async (ctx, r) => {
 				const options = await issueReview(ctx, r.digest, digest);
 				const { nonce, challenge } = options;
-				if (renew)
-					await ctx.db.query(
-						`update delivery.release set renewal=jsonb_build_object('nonce',$2::text,'challenge',$3::text,'expires',now()+make_interval(secs=>$4))
- where id=$1 and effects='unused'`,
-						[r.id, nonce, challenge, options.timeout / 1000]
-					);
-				else
-					await ctx.db.query(
-						`UPDATE delivery.release SET nonce = $2, challenge = $3, challenge_user = $4,
-				   challenge_expires = now() + make_interval(secs => $5) WHERE id = $1`,
-						[r.id, nonce, challenge, ctx.user.id, options.timeout / 1000]
-					);
+				const [issued] = await ctx.db.query(
+					`UPDATE delivery.release SET
+ renewal=CASE WHEN $6 THEN jsonb_build_object('nonce',$2::text,'challenge',$3::text,'expires',now()+make_interval(secs=>$5)) END,
+ nonce=CASE WHEN $6 THEN nonce ELSE $2 END,
+ challenge=CASE WHEN $6 THEN challenge ELSE $3 END,
+ challenge_user=CASE WHEN $6 THEN challenge_user ELSE $4 END,
+ challenge_expires=CASE WHEN $6 THEN challenge_expires ELSE now()+make_interval(secs=>$5) END
+ WHERE id=$1 AND observed IS NULL AND
+ ((NOT $6 AND receipt IS NULL) OR ($6 AND effects='unused' AND receipt=$7 AND signed_by=$4))
+ RETURNING id`,
+					[r.id, nonce, challenge, ctx.user.id, options.timeout / 1000, renew, r.supersedes ?? null]
+				);
+				if (!issued) throw new OpError(400, 'stale_review');
 				return options;
 			})
 	}),

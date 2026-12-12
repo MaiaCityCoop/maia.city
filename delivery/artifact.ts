@@ -79,6 +79,7 @@ function verifyOutputs(files: Map<string, Buffer>) {
 	);
 	const migrations = new Map<string, string>();
 	for (const [path, bytes] of files) {
+		if (/^build\/CNAME(?:\/|$)/i.test(path)) throw Error('Site overrides deployment domain');
 		if (path.startsWith('build/') && path !== 'build/build-manifest.txt')
 			site.push(createHash('sha256').update(bytes).digest('hex') + '  ./' + path.slice(6) + '\n');
 		if (sql.test(path)) migrations.set(path.slice('db/migrations/'.length), sourceHash(bytes));

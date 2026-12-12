@@ -11,6 +11,14 @@ import { releaseFixture } from './helpers/release-fixture';
 
 const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 
+const step = 'env/20261213002100_delivery_reapproval.sql';
+const fixture = (sha: string, edit: (files: Map<string, string>) => void) =>
+	releaseFixture(sha, (files) => {
+		files.set('db/migrations/' + step, 'select 2');
+		files.set('db/migrations/lock/' + step + '.blake3', sourceHash(Buffer.from('select 2')));
+		edit(files);
+	});
+
 test('offline bootstrap pins the local main ref and archive and rejects a self-consistent substitute', () => {
 	const temp = realpathSync(mkdtempSync(join(tmpdir(), 'maia-bootstrap-')));
 	const root = join(temp, 'repo');
@@ -21,7 +29,7 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 		mkdirSync(root);
 		git('init', '-q');
 		git('remote', 'add', 'origin', `https://github.com/${REPOSITORY}.git`);
-		releaseFixture('', (files) => {
+		fixture('', (files) => {
 			for (const [name, content] of files) {
 				if (/^(candidate$|build\/|dist\/|api\/migrate.mjs$)/.test(name)) continue;
 				const path = join(root, name);
@@ -48,7 +56,7 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 		const pin = (value: string) => git('update-ref', 'refs/remotes/origin/main', value);
 		pin(previous);
 		let site = '';
-		const bytes = releaseFixture(main, (files) => {
+		const bytes = fixture(main, (files) => {
 			site = sha(files.get('build/build-manifest.txt')!);
 		});
 		const digest = sha(bytes);
@@ -66,7 +74,7 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 		for (const value of ['', digest.slice(0, 63), 'a'.repeat(64)])
 			expect(() => verifyBootstrap(root, main, archive, value)).toThrow('digest');
 		const substitute = (edit: (files: Map<string, string>) => void) => {
-			const replacement = releaseFixture(main, edit);
+			const replacement = fixture(main, edit);
 			writeFileSync(archive, replacement);
 			return () => verifyBootstrap(root, main, archive, sha(replacement));
 		};
@@ -96,8 +104,42 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 				files.set('db/migrations/lock/env/extra.sql.blake3', sourceHash(Buffer.from(sql)));
 			})
 		).toThrow('Unexpected bootstrap input');
-		substitute((files) => files.set('dist/fn/index.mjs', 'changed'));
+		for (const name of ['dist/fn/index.mjs', 'api/migrate.mjs']) {
+			substitute((files) => files.set(name, 'changed'));
+			expect(verify).toThrow('digest mismatch');
+		}
+		substitute((files) => {
+			files.set('build/index.html', 'changed');
+			files.set(
+				'build/build-manifest.txt',
+				files
+					.get('build/build-manifest.txt')!
+					.replace(sha('app') + '  ./index.html', sha('changed') + '  ./index.html')
+			);
+		});
 		expect(verify).toThrow('digest mismatch');
+		git('remote', 'set-url', '--push', 'origin', 'https://example.invalid/elsewhere');
+		expect(verify).toThrow('Unexpected origin');
+		git('config', '--unset', 'remote.origin.pushurl');
+		expect(
+			substitute((files) => {
+				files.set('build/CNAME', 'other.invalid');
+				files.set(
+					'build/build-manifest.txt',
+					files
+						.get('build/build-manifest.txt')!
+						.replace('  ./404.html\n', '  ./404.html\n' + sha('other.invalid') + '  ./CNAME\n')
+				);
+			})
+		).toThrow('deployment domain');
+		// Dropping both a reviewed timestamped migration and its lock leaves an
+		// internally consistent archive. The Git inventory must still reject it.
+		expect(
+			substitute((files) => {
+				files.delete('db/migrations/' + step);
+				files.delete('db/migrations/lock/' + step + '.blake3');
+			})
+		).toThrow('Bootstrap input');
 		writeFileSync(archive, bytes);
 		writeFileSync(join(root, 'neon.ts'), 'edited');
 		expect(verify).toThrow('checkout changed');

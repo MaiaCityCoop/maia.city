@@ -14,6 +14,7 @@ import {
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { offsetOf, paged, PAGING } from './page';
 import { tx } from './brain-store';
+import { assertRevisionEditable } from './delivery';
 
 const uuid = z.uuid();
 const reference = z.object({
@@ -129,6 +130,7 @@ export const intentRefOps = [
 		input: reference,
 		run: async (ctx, i) => {
 			return fenced(ctx, await intentsAmong(ctx, [i.from]), async (ctx) => {
+				if (i.rel === 'requires') await assertRevisionEditable(ctx, i.from);
 				return { id: i.to, txid: await link(ctx, i.from, i.rel, i.to) };
 			});
 		}
@@ -141,7 +143,10 @@ export const intentRefOps = [
 		input: reference,
 		run: async (ctx, i) => {
 			return fenced(ctx, await intentsAmong(ctx, [i.from]), async (ctx) => {
-				if (i.rel === 'requires') await refuseDelivered(ctx, i.from);
+				if (i.rel === 'requires') {
+					await assertRevisionEditable(ctx, i.from);
+					await refuseDelivered(ctx, i.from);
+				}
 				const row = await one(
 					ctx.db.query<{ txid: string }>(
 						`DELETE FROM ref WHERE from_id = $1 AND rel = $2 AND to_id = $3 RETURNING ${TXID}`,
@@ -176,6 +181,7 @@ export const intentRefOps = [
 		input: z.object({ intent: intentKey, gate: uuid }),
 		run: async (ctx, i) => {
 			return editing(ctx, i.intent, async (ctx, id) => {
+				await assertRevisionEditable(ctx, id);
 				await one(ctx.db.query('SELECT 1 FROM gate WHERE id = $1', [i.gate]));
 				return { id, txid: await link(ctx, id, 'requires', i.gate) };
 			});

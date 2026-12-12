@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { STATE_IS, STATE_IN, HOLDABLE } from '../intent-lifecycle';
-import { admissionDigest, dependencies } from './admission';
+import { admissionDigest, assertPolicyCoverage, dependencies } from './admission';
 import { config, isPglite } from '../config';
 import { waitsOf } from './needs';
 import { openTodos } from './open-work';
@@ -128,12 +128,7 @@ export const intentPrOps = [
 				if (!ready) throw new OpError(400, 'not_ready');
 				if ((await waitsOf(t, [id])).get(id)?.length || (await openTodos(t, id)).length)
 					throw new OpError(400, 'open_work');
-				// A policy change must be reviewed before it joins the cumulative release.
-				const [pending] = await t.db.query(
-					'SELECT 1 FROM gate_change WHERE intent_id=$1 AND applied_at IS NULL LIMIT 1',
-					[id]
-				);
-				if (pending) throw new OpError(400, 'policy_review_required');
+				await assertPolicyCoverage(t, id);
 				const deps = await t.db.query<{ id: string; level: string; revision: string | null }>(
 					dependencies('$1'),
 					[id]

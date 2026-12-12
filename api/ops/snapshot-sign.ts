@@ -50,6 +50,7 @@ export async function pendingSnapshot(
 	if (!(await snapshotsActive(ctx, !!id))) return null;
 	if ((await ctx.db.query("SELECT id FROM release WHERE state='pending' LIMIT 1")).length)
 		throw new OpError(400, 'ambiguous_release');
+	const LOCK_RELEASE = id ? 'for update of r' : '';
 	const [r] = await ctx.db.query<Snapshot & Previous>(
 		`SELECT r.receipt,r.signed_payload,r.signed_by,r.credential_id,r.assertion,r.renewal,r.id,r.snapshot::text,j.candidate,j.manifest,j.artifact,j.policy,j.run_id AS verifier,
 r.staged,r.consent,r.members,r.challenge,r.challenge_user,r.challenge_expires,r.nonce,
@@ -65,7 +66,7 @@ WHERE (not $1 and exists(select from delivery.pending where snapshot=j.id)) OR
  and not exists(select from delivery.release where snapshot>j.id and receipt is not null)
  and r.effects='unused' and r.signed_by=$2 and r.challenge_user=$2 and r.challenge is null
  and r.members=delivery.members_through(j.id) and j.state='green' and j.policy=s.policy and j.runner_sha=s.runner)
-${id ? 'for update of r' : ''}`,
+${LOCK_RELEASE}`,
 		[renew, ctx.user.id]
 	);
 	if (!r || (id && r.id !== id)) return null;
