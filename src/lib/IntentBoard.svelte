@@ -56,7 +56,7 @@
 		<p class="error" role="alert">{board.error ?? connect.error}</p>
 	{/if}
 
-	{#if decisions.length}
+	{#if board.status === 'live' && decisions.length}
 		<section class="decisions" aria-label="Waiting for a person">
 			<h3 class="eyebrow">Waiting for a person</h3>
 			<ul>
@@ -147,7 +147,7 @@
 							{#if status}
 								<span class="claim text-compact">{status}</span>
 							{/if}
-							{#if i.needs_decision}
+							{#if board.status === 'live' && i.needs_decision}
 								<span
 									class="decision text-compact"
 									title="Waits for a person's decision (intent.decide)"
@@ -155,7 +155,7 @@
 									<Icon name="stop" size={12} /> Needs a decision: {i.needs_decision}
 								</span>
 							{/if}
-							{#if !i.phase && i.pr_number && (i.state === 'defined' || i.state === 'working')}
+							{#if board.status === 'live' && !i.phase && i.pr_number && (i.state === 'defined' || i.state === 'working')}
 								<span class="claim text-compact">
 									{waitingReason(board.prs[i.pr_number], i.needs_decision)}
 								</span>

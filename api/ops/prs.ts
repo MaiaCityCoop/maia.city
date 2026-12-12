@@ -1,7 +1,7 @@
 // I-61: the facts of every open PR. I-220: GitHub's webhook stores them in pr_facts as they
 // change; this reads them, and the board follows the same rows live (intent.live_prs).
 import * as z from 'zod';
-import { REVISION_FIELDS, REVISION_FROM, type Revision } from './delivery';
+import { QUESTION, REVISION_FIELDS, REVISION_FROM, type Revision } from './delivery';
 import { UNMET } from './needs';
 import type { PrFacts, PrSnapshot } from '../shared';
 import { IS_HOLDABLE } from '../intent-lifecycle';
@@ -73,17 +73,19 @@ export const prOps = [
 		run: async (ctx, { pr }) => {
 			const [row] = await ctx.db.query<PrSnapshot>(
 				`SELECT f.head_sha,f.facts,f.updated_at,
- CASE WHEN i.needs_decision IS NOT NULL OR EXISTS(
+ CASE WHEN (${QUESTION}) IS NOT NULL OR EXISTS(
    SELECT FROM intent_need n JOIN intent x ON x.id=n.need_id
    WHERE n.intent_id=i.id AND ${UNMET})
-   OR EXISTS(SELECT FROM unnest(d.needs) AS pinned(id)
+   THEN 'blocked'
+ WHEN d.head IS DISTINCT FROM f.head_sha THEN NULL
+ WHEN EXISTS(SELECT FROM unnest(d.needs) AS pinned(id)
      WHERE NOT EXISTS(SELECT FROM delivery.change dep WHERE dep.id=pinned.id AND dep.state='verified'))
    THEN 'blocked'
  WHEN d.state='verified' AND d.verified_snapshot IS NULL
    THEN NULL
  ELSE d.state END AS revision
  FROM pr_facts f LEFT JOIN intent i ON i.pr_number=f.pr_number
- LEFT JOIN delivery.board d ON d.intent=i.id AND d.head=f.head_sha
+ LEFT JOIN delivery.board d ON d.intent=i.id
  WHERE f.pr_number=$1`,
 				[pr]
 			);

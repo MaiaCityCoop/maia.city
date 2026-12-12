@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { LIVE, signUp, roleIs, liveOp, reviewPolicy, checkEnvironments } from './accounts';
 import { checkDataStates } from './data-states';
+import { checkRenewal } from './renewal';
 import { checkMcp } from './mcp';
 
 const run = Date.now().toString(36);
@@ -385,4 +386,5 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	await account.click();
 	await expect(alice.getByRole('menu', { name: 'Account' }).locator('strong.admin')).toBeVisible();
 	await checkDataStates(alice);
+	await checkRenewal(alice);
 });

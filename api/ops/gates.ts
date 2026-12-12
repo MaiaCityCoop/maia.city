@@ -10,7 +10,8 @@ import {
 import * as z from 'zod';
 import { owningSkill, SKILLS, type Skill } from '../shared';
 import { gateTwins } from './duplicates';
-import { IS_DELIVERED, IS_OPEN } from '../intent-lifecycle';
+import { QUESTION, REVISION_FROM } from './delivery';
+import { IS_DELIVERED } from '../intent-lifecycle';
 import { defHash, isLooser, parseRule } from '../gates';
 import { propose, storeVersion, withdraw } from './gate-changes';
 import { REPORTED, RUNNABLE, RUNNERS } from './open-work';
@@ -267,9 +268,9 @@ export const gateOps = [
 		input: z.object(paged(50, 200)),
 		run: async (ctx, i) => ({
 			intents: await ctx.db.query(
-				`SELECT id, 'I-' || seq AS name, title, needs_decision AS question, updated_at
-				 FROM intent WHERE needs_decision IS NOT NULL AND ${IS_OPEN('state')}
-				 ORDER BY updated_at DESC, seq DESC LIMIT $1 OFFSET $2`,
+				`SELECT i.id, 'I-' || i.seq AS name, i.title, i.needs_decision AS question, i.updated_at
+                 ${REVISION_FROM} WHERE (${QUESTION}) IS NOT NULL
+                 ORDER BY i.updated_at DESC, i.seq DESC LIMIT $1 OFFSET $2`,
 				[i.limit, offsetOf(i.cursor)]
 			)
 		})

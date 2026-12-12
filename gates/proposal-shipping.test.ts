@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { liveRelease } from '../test/helpers/live-release';
-const { run, start, activate, signature } = liveRelease('ship');
+const { run, sql, start, activate, signature } = liveRelease('ship');
 test('signed work leaves Ready to sign while Live confirms deployment', async () => {
 	const { STATES, COLUMNS, COLUMN_LABEL, columnOf, STATE_HINT } = await import('../src/lib/stages');
 	expect([...STATES].slice(3)).toEqual(['merged', 'proposal', 'shipping', 'live']);
@@ -25,8 +25,27 @@ test('verified work awaits stage evidence and signed work awaits live observatio
 	await run('release.sign', await signature());
 	expect(await run('release.pending')).toBeNull();
 	expect(await j.phase()).toBe('deploying');
+	const { BOARD_SQL } = await import('../api/ops/intents');
+	const card = async () => (await sql(BOARD_SQL)).find((r) => r.id === j.id);
+	const ask = () => run('intent.ask', { intent: j.id, question: 'Investigate the delay?' });
+	const other = await run('intent.create', { title: 'Still waiting' });
+	await run('intent.ask', { intent: other.id, question: 'Who reviews?' });
+	await ask();
+	expect((await card()).needs_decision).toBe('Investigate the delay?');
 	await j.observe();
 	expect(await j.phase()).toBe('live');
+	await expect(ask()).rejects.toThrow('intent_completed');
+	expect((await card()).needs_decision).toBeNull();
+	expect((await run('decision.list')).intents.map((r: { id: string }) => r.id)).toEqual([other.id]);
+	expect(
+		(await run('intent.list')).find((r: { id: string }) => r.id === j.id).needs_decision
+	).toBeNull();
+	const detail = await run('intent.get', { intent: j.id });
+	expect(detail.needs_decision).toBeNull();
+	expect(detail.trace.filter((r: { kind: string }) => r.kind === 'blocked')).toHaveLength(1);
+	expect(
+		(await sql('SELECT needs_decision FROM intent WHERE id=$1', [j.id]))[0].needs_decision
+	).toBe('Investigate the delay?');
 });
 test('only Live may assign shipping and the MCP rejects unknown states', async () => {
 	const s = await run('intent.create', { title: 'Shipping by hand', state: 'working' });
@@ -65,7 +84,7 @@ test('board and details distinguish held revisions from a new head awaiting revi
 		revision_head: 'a'.repeat(40),
 		revision_state: 'conflict'
 	};
-	expect(activity(held, false)).toBe('Merge conflict');
+	expect(activity(held, false)).toBe('Last submission conflicted · PR head unavailable');
 	expect(activity({ ...held, head_sha: held.revision_head }, false)).toBe('Merge conflict');
 	expect(activity({ ...held, head_sha: 'b'.repeat(40) }, false)).toContain('Needs review');
 	expect(activity({ ...held, phase: 'verifying', verified_snapshot: '7' }, false)).toContain(

@@ -64,7 +64,10 @@ export function activity(i: Revision & { state: State }, claimed: boolean) {
 		if (i.revision_state === 'ready') return 'Queued for verification';
 		if (i.head_sha && i.revision_head && i.head_sha !== i.revision_head)
 			return 'Needs review · PR head differs';
-		if (i.revision_state === 'conflict') return 'Merge conflict';
+		if (i.revision_state === 'conflict')
+			return i.head_sha && i.revision_head
+				? 'Merge conflict'
+				: 'Last submission conflicted · PR head unavailable';
 		if (i.revision_state === 'failed') return 'Verification failed';
 		if (i.revision_state === 'paused') return 'Verification paused';
 		return COLUMN_LABEL.working;

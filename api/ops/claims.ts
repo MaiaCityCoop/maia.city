@@ -1,4 +1,4 @@
-import { assertRevisionEditable } from './delivery';
+import { assertRevisionEditable, CAN_ASK, REVISION_FROM } from './delivery';
 // I-8: agents pull work. A session claims an intent under a lease and keeps it alive with
 // heartbeats; nobody else may take it meanwhile. The token rises with every new holder, so
 // a holder whose lease lapsed is fenced out once someone else has taken over.
@@ -345,14 +345,25 @@ async function setDecision(
 	title: string
 ) {
 	const id = await intentId(ctx, key);
-	await ctx.db.query('UPDATE intent SET needs_decision = $2, updated_at = now() WHERE id = $1', [
-		id,
-		question
-	]);
-	return appendTrace(ctx, {
-		about: [id],
-		kind,
-		title,
-		outcome: question ? 'open' : 'ok'
+	return transaction(ctx, async (t) => {
+		if (question !== null) {
+			// Lock both completion paths, then read a fresh snapshot after any concurrent observation.
+			await t.db.query('SELECT id FROM intent WHERE id=$1 FOR UPDATE', [id]);
+			await t.db.query('SELECT singleton FROM delivery.stream FOR SHARE');
+			const [open] = await t.db.query(`SELECT 1 ${REVISION_FROM} WHERE i.id=$1 AND ${CAN_ASK}`, [
+				id
+			]);
+			if (!open) throw new OpError(400, 'intent_completed');
+		}
+		await t.db.query('UPDATE intent SET needs_decision = $2, updated_at = now() WHERE id = $1', [
+			id,
+			question
+		]);
+		return appendTrace(t, {
+			about: [id],
+			kind,
+			title,
+			outcome: question ? 'open' : 'ok'
+		});
 	});
 }

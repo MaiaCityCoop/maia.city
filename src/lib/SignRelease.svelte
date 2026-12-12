@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ApiError, API_URL } from './api';
 	import { short } from './format';
 	// Only the attested snapshot reviewed here can be signed. Live verifies the passkey.
 	import { action, op, query } from './data.svelte';
@@ -11,21 +12,12 @@
 		gateOrder,
 		numbersLine,
 		principleLines,
-		type ReleaseIntent,
+		type Release,
+		completeRenewal,
+		fullDigest,
+		reviewFailure,
 		signLabel
 	} from './release-card';
-
-	type Release = {
-		id: string;
-		name: string;
-		intents: ReleaseIntent[];
-		snapshot: string;
-		supersedes?: string;
-		digest: string;
-		candidate: string;
-		artifact: string;
-		stage: { run_id: string; evidence: string };
-	};
 
 	// I-291: the board leaves out its own card for an intent the review already shows.
 	let {
@@ -41,11 +33,22 @@
 	} = $props();
 
 	let renewal = $state(false);
-	const pending = query(() => {
+	const renewing = $derived(deploying && renewal);
+	let held = $state<Release | null>(null);
+	let problem = $state('');
+	const pending = query(async () => {
 		void revision;
-		return op<Release | null>('release.pending', { renew: deploying && renewal });
+		const renew = renewing;
+		const r = await op<Release | null>('release.pending', { renew }).catch((e) => {
+			throw Error(reviewFailure(e instanceof ApiError ? e.code : ''));
+		});
+		if (r && (renew ? !completeRenewal(r) : !!r.supersedes))
+			throw Error(reviewFailure('incomplete_release_review'));
+		return r;
 	});
-	const release = $derived(pending.error ? null : pending.value);
+	const release = $derived(
+		pending.error || !!pending.value?.supersedes !== renewing ? null : pending.value
+	);
 	let note = $state<string | null>(null);
 	let more = $state<Record<string, boolean>>({});
 	$effect(() => {
@@ -54,71 +57,99 @@
 
 	const signing = action(async (selected: Release) => {
 		note = null;
-		const options = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
-			'release.challenge',
-			{ release: selected.id, digest: selected.digest, renew: !!selected.supersedes }
-		);
-		const response = await startAuthentication({ optionsJSON: options });
-		const done = await op<{ signed_by: string }>('release.sign', {
-			release: selected.id,
-			renew: !!selected.supersedes,
-			response
-		});
-		note = `Signed by ${done.signed_by}. Deployment is pending.`;
-		renewal = false;
-		await pending.reload();
+		problem = '';
+		let sent = false;
+		try {
+			const options = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
+				'release.challenge',
+				{ release: selected.id, digest: selected.digest, renew: !!selected.supersedes }
+			);
+			const response = await startAuthentication({ optionsJSON: options }).catch(() => null);
+			if (!response) {
+				problem = 'Passkey confirmation was canceled or unavailable. No signature was sent.';
+				return;
+			}
+			if (release?.digest !== selected.digest || pending.loading) {
+				problem = reviewFailure('stale_review');
+				return;
+			}
+			sent = true;
+			const done = await op<{
+				signed_by: string;
+				receipt: string;
+				release: string;
+				candidate: string;
+				snapshot: string;
+			}>('release.sign', {
+				release: selected.id,
+				renew: !!selected.supersedes,
+				response
+			});
+			if (
+				!fullDigest(done?.receipt) ||
+				done.receipt === selected.supersedes ||
+				done.release !== selected.id ||
+				done.snapshot !== selected.snapshot ||
+				done.candidate !== selected.candidate
+			) {
+				held = selected;
+				return;
+			}
+			note = `Signed by ${done.signed_by}. Deployment is pending.`;
+			if (selected.supersedes) renewal = false;
+			else await pending.reload();
+		} catch (e) {
+			if (sent && (!(e instanceof ApiError) || e.status >= 500 || e.status === 408))
+				held = selected;
+			else problem = reviewFailure(e instanceof ApiError ? e.code : '');
+		}
 	});
-	const failed = $derived(pending.error ?? signing.error);
+	const failed = $derived(pending.error ?? signing.error ?? problem);
 	function signIt() {
-		if (release && !pending.loading && !signing.busy) void signing.run(release);
+		if (release && !held && !pending.loading && !signing.busy) void signing.run(release);
 	}
 </script>
 
-{#if deploying && !release}
+{#if deploying && (!release || renewing)}
 	<button
 		type="button"
 		class="sign radius-tile text-detail"
-		disabled={pending.loading}
-		onclick={() => (renewal = !renewal)}
+		disabled={pending.loading || signing.busy}
+		onclick={() => {
+			note = null;
+			problem = '';
+			renewal = !renewal;
+		}}
 	>
 		{renewal ? 'Back to proposals' : 'Check renewed approvals'}
 	</button>
-	{#if renewal && !failed && !pending.loading}
+	{#if renewing && !release && !failed && !pending.loading}
 		<p>No release eligible for renewal.</p>
 	{/if}
 {/if}
 {#if release}
-	{#if release.supersedes}
-		<p>
-			New PR approvals for the same archive. Signing replaces receipt
-			{short(release.supersedes, 12)}.
-		</p>
+	{#if !release.supersedes}
+		{@render consent(release)}
 	{/if}
-	<button
-		type="button"
-		class="sign radius-tile text-detail"
-		disabled={signing.busy || pending.loading}
-		title={`${release.name}: ${short(release.candidate)}, ${release.intents.map((i) => i.name).join(', ')}`}
-		onclick={signIt}
-	>
-		{signing.busy
-			? 'Signing...'
-			: release.supersedes
-				? 'Renew consent'
-				: signLabel(release.intents)}
-	</button>
 	<!-- I-291: one compact card per intent (I-272's review): title, a chip row (loosens in red first)
      and its numbers; the First principles, the gate changes and the diff open on tap. I-14: the
      gate changes are part of what the signature covers. -->
-	<details class="rcard radius-tile">
-		<summary>Snapshot {release.snapshot} · {short(release.candidate, 10)}</summary>
-		<p>Candidate <code>{release.candidate}</code></p>
-		<p>Release archive <code>{release.artifact}</code></p>
-		<a href={`${REPO}/actions/runs/${release.stage.run_id}`} target="_blank" rel="noreferrer"
-			>Review staging run</a
-		>
-		<p>Staging evidence <code>{release.stage.evidence}</code></p>
-	</details>
+	{#if release.supersedes}
+		<section class="rcard radius-tile text-caption" aria-label="Renewal evidence">
+			<strong>Snapshot {release.snapshot} · New PR approvals for the same archive</strong>
+			<p>Signing replaces receipt <code>{release.supersedes}</code></p>
+			{@render evidence(release)}
+			<p>Review digest <code>{release.digest}</code></p>
+			{#each release.approvals ?? [] as hash, index}
+				<p>Approval {index + 1} <code>{hash}</code></p>
+			{/each}
+		</section>
+	{:else}
+		<details class="rcard radius-tile">
+			<summary>Snapshot {release.snapshot} · {short(release.candidate, 10)}</summary>
+			{@render evidence(release)}
+		</details>
+	{/if}
 	<ul class="review text-caption" aria-label="What this release carries">
 		{#each cardOrder(release.intents) as i (i.id)}
 			<li class="rcard radius-tile">
@@ -177,6 +208,41 @@
 			</li>
 		{/each}
 	</ul>
+	{#if release.supersedes}
+		{@render consent(release)}
+	{/if}
+{/if}
+{#snippet evidence(release: Release)}
+	<p>Candidate <code>{release.candidate}</code></p>
+	<p>Release archive <code>{release.artifact}</code></p>
+	<a href={`${REPO}/actions/runs/${release.stage.run_id}`} target="_blank" rel="noreferrer"
+		>Review staging run</a
+	>
+	<p>Staging evidence <code>{release.stage.evidence}</code></p>
+{/snippet}
+{#snippet consent(release: Release)}
+	<button
+		type="button"
+		class="sign radius-tile text-detail"
+		disabled={!!held || signing.busy || pending.loading}
+		title={`${release.name}: ${short(release.candidate)}, ${release.intents.map((i) => i.name).join(', ')}`}
+		onclick={signIt}
+	>
+		{signing.busy
+			? 'Signing...'
+			: release.supersedes
+				? 'Renew consent'
+				: signLabel(release.intents)}
+	</button>
+{/snippet}
+{#if held}
+	<p class="note radius-tile text-sm" role="alert">
+		Signature outcome unknown. Do not retry.
+		<a href={`${API_URL}/release/${held.candidate}`} target="_blank" rel="noreferrer"
+			>Check the receipt</a
+		>
+		for snapshot {held.snapshot} and confirm the archive before continuing.
+	</p>
 {/if}
 {#if note}
 	<p class="note radius-tile text-sm" role="status">{note}</p>

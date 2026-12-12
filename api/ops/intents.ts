@@ -12,7 +12,7 @@ import { intentKey, intentId } from './intent-edit';
 import { TRACE_COLUMNS } from './trace';
 import { defineOp, type OpContext, one } from './registry';
 import { UNMET, waitsOf } from './needs';
-import { REVISION_FIELDS, REVISION_FROM, type Revision } from './delivery';
+import { QUESTION, REVISION_FIELDS, REVISION_FROM, type Revision } from './delivery';
 import { offsetOf, paged, PAGING } from './page';
 import { names, overlapping, touchesOf } from '../overlaps';
 
@@ -70,7 +70,7 @@ const COUNTS = `(SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
 				        (SELECT count(*)::int FROM ref r JOIN todo t ON t.id = r.to_id
 				          WHERE r.from_id = i.id AND r.rel = 'todo' AND t.done) AS done`;
 export const BOARD_SQL = `SELECT i.id, i.seq, i.title, i.description, i.state, i.position, i.branch, i.pr_number,
-i.updated_at, i.state_since, i.delegate_to, i.needs_decision,
+i.updated_at, i.state_since, i.delegate_to, ${QUESTION} AS needs_decision,
 ${REVISION_FIELDS},
 (SELECT json_agg(json_build_object('name','I-' || x.seq,'level',n.level,'state',x.state) ORDER BY x.seq)
  FROM intent_need n JOIN intent x ON x.id=n.need_id
@@ -89,8 +89,7 @@ OR g.id IN (SELECT to_id FROM ref WHERE from_id = i.id AND rel = 'requires')
 ORDER BY g.scope DESC, g.seq) detail) AS gates`;
 
 /** I-181: every column of an intent row, named (no SELECT *). */
-const INTENT_ROW =
-	'i.id, i.seq, i.title, i.description, i.goal, i.research, i.state, i.position, i.branch, i.pr_number, i.created_by, i.created_at, i.updated_at, i.state_since, i.merge_sha, i.delegate_to, i.delegated_at, i.needs_decision';
+const INTENT_ROW = `i.id, i.seq, i.title, i.description, i.goal, i.research, i.state, i.position, i.branch, i.pr_number, i.created_by, i.created_at, i.updated_at, i.state_since, i.merge_sha, i.delegate_to, i.delegated_at, ${QUESTION} AS needs_decision`;
 
 /** I-192: the artifacts a record links to (an intent's, a trace record's): files and links only. */
 const REFERENCED = (
@@ -188,7 +187,7 @@ export const intentOps = [
 		run: (ctx, { archived, limit, cursor }) =>
 			ctx.db.query(
 				`SELECT i.id, 'I-' || i.seq AS name, i.title, i.description, i.state, i.position, i.branch,
-				        i.pr_number, i.state_since, i.delegate_to, i.delegated_at, i.needs_decision,
+				        i.pr_number, i.state_since, i.delegate_to, i.delegated_at, ${QUESTION} AS needs_decision,
 				        (SELECT count(*)::int FROM ref r WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
 				        c.agent AS claim_agent, c.actor AS claim_actor, c.claimed_at, c.expires_at AS claim_expires_at, ${REVISION_FIELDS}
 				 ${REVISION_FROM}

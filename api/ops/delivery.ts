@@ -1,3 +1,4 @@
+import { STATE_IN, IN_FLIGHT } from '../intent-lifecycle';
 import { config, isPglite } from '../config';
 import { OpError, type OpContext } from './registry';
 
@@ -14,6 +15,10 @@ export const REVISION_FIELDS = `d.phase, d.state AS revision_state, d.head AS re
  d.verified_snapshot::text AS verified_snapshot, f.head_sha`;
 export const REVISION_FROM = `FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id
  LEFT JOIN pr_facts f ON f.pr_number=i.pr_number`;
+
+// Observation advances delivery.board without rewriting the intent or its decision history.
+export const CAN_ASK = `${STATE_IN('i.state', IN_FLIGHT)} AND d.phase IS DISTINCT FROM 'live'`;
+export const QUESTION = `CASE WHEN ${CAN_ASK} THEN i.needs_decision END`;
 
 // An initialized stream owns coordination even when no batch is ready.
 export async function snapshotsActive(ctx: OpContext, lock = false) {
