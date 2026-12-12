@@ -85,13 +85,14 @@ let rpID = '';
 const dispatched: { event: string; payload: Record<string, unknown> }[] = [];
 let dispatchFails = false;
 const person: User = { id: 'u-sig', name: 'Sam', role: 'admin', liveRole: 'admin', agent: false };
-const { forge } = recordingForge({
+const { forge, posted } = recordingForge({
 	dispatch: async (event: string, payload: Record<string, unknown>) => {
 		if (dispatchFails) throw new Error('github /dispatches: 403');
 		dispatched.push({ event, payload });
 	}
 });
-const { run, ci, sql } = useLocal('lands', { as: person, forge });
+const local = useLocal('lands', { as: person, forge });
+const { run, ci, sql } = local;
 
 beforeAll(async () => {
 	const { config } = await import('../api/config');
@@ -175,4 +176,49 @@ test('a failed dispatch does not undo the signature; the schedule picks it up', 
 	expect((await run('release.pending', {}, person)) ?? null).toBeNull();
 	const wf = readFileSync('.github/workflows/promote.yml', 'utf8');
 	expect(wf).toMatch(/schedule:/);
+	const sha = '2'.repeat(40);
+	const key = 'dispatch:release-signed:' + sha;
+	expect(await sql('SELECT sent_at FROM forge_outbox WHERE key=$1', [key])).toEqual([
+		{ sent_at: null }
+	]);
+	dispatchFails = false;
+	await sql('UPDATE forge_outbox SET not_before=now(), parked_at=NULL WHERE key=$1', [key]);
+	const { drain } = await import('../api/ops/forge-outbox');
+	await drain(local.ctx);
+	await drain(local.ctx);
+	expect(dispatched.filter((d) => d.payload.sha === sha)).toHaveLength(1);
+});
+
+test('a failed release enqueue rolls back the passkey, signature and shipping before any external write', async () => {
+	dispatchFails = false;
+	const sha = '3'.repeat(40);
+	const sam = await passkey(person, 'cred-atomic');
+	const id = await release('Atomic signing', 'c'.repeat(40), sha);
+	const opts = await run('release.challenge', { release: id }, person);
+	await sql(
+		`ALTER TABLE forge_outbox ADD CONSTRAINT refuse_release CHECK (key <> 'dispatch:release-signed:${sha}')`
+	);
+	try {
+		await expect(
+			run('release.sign', { release: id, response: sam(opts.challenge) }, person)
+		).rejects.toThrow();
+		expect((await run('release.pending', {}, person))?.id).toBe(id);
+		expect(await sql("SELECT counter FROM passkey WHERE id='pk-cred-atomic'")).toEqual([
+			{ counter: 0 }
+		]);
+		expect(await sql('SELECT state FROM intent WHERE merge_sha=$1', ['c'.repeat(40)])).toEqual([
+			{ state: 'proposal' }
+		]);
+		expect(await sql('SELECT key FROM forge_outbox WHERE key LIKE $1', ['%' + sha + '%'])).toEqual(
+			[]
+		);
+		expect(posted.some((c) => c.sha === sha && c.name === 'maia release')).toBe(false);
+		expect(dispatched.some((d) => d.payload.sha === sha)).toBe(false);
+	} finally {
+		await sql('ALTER TABLE forge_outbox DROP CONSTRAINT refuse_release');
+	}
+	const retry = await run('release.challenge', { release: id }, person);
+	await run('release.sign', { release: id, response: sam(retry.challenge) }, person);
+	expect(posted.filter((c) => c.sha === sha && c.name === 'maia release')).toHaveLength(1);
+	expect(dispatched.filter((d) => d.payload.sha === sha)).toHaveLength(1);
 });

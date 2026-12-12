@@ -183,6 +183,8 @@ export const config = {
 	/** The GitHub App the judge posts its check with (I-53). Set on live only. */
 	github: {
 		repository: REPOSITORY,
+		// A real signature must always produce both delivery effects, even if credentials are missing.
+		requireReleaseDelivery: !(isLocal && isPglite),
 		/** I-274: Actions jobs that may run at once on the organisation's plan (api/capacity.ts). */
 		actionsAtOnce: CAPACITY.github.actionsAtOnce
 	},

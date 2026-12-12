@@ -43,8 +43,10 @@ const PROOF: Record<CheckKey, () => boolean> = {
 	// Posted on the signed next commit when a person signs (tested end to end below).
 	release: () =>
 		read('api/forge.ts').includes('RELEASE_CHECK_NAME = CHECK.release.name') &&
-		/afterSigning\(ctx, r\)/.test(read('api/ops/release.ts')) &&
-		/function afterSigning[\s\S]*postReleaseCheck\(ctx/.test(read('api/ops/release.ts'))
+		/recordSigning\(t, r\)/.test(read('api/ops/release.ts')) &&
+		/function recordSigning[\s\S]*await enqueue\([\s\S]*write: releaseCheck\(/.test(
+			read('api/ops/release.ts')
+		)
 };
 
 /** What is wrong with a set of rulesets, one line each; empty when every check has a producer. */
