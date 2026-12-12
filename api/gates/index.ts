@@ -23,3 +23,4 @@ export {
 } from './inputs';
 export { gitBlobId } from './git-oid';
 export { SEAL_VERSION, sealHolds, sealKey, sealOf, type Sealed } from './seal';
+export { sourceHash, digest, restore, verdicts, InvalidMeasurements, type Plan } from './snapshot';

@@ -2,14 +2,22 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
-import { collect, plan, sourceHash, verdicts, bind, testFile, manifest } from './verify';
+import { collect, type Assignment } from './verify';
+import { plan, sourceHash, verdicts, bind, testFile, manifest } from '../api/gates/snapshot';
 import { generateKeyPair, SignJWT } from 'jose';
 import { CI_ISSUER, CI_REPOSITORY } from '../api/ci';
-import { audience, register, receive, workflow, type Report } from './receipt';
+import {
+	audience,
+	register,
+	snapshotResponse,
+	workflow,
+	type Target,
+	type Report
+} from '../api/snapshot-receipt';
 import { compose } from './compose';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-integration-'));
@@ -65,7 +73,7 @@ try {
 		return { path, source: sourceHash(Buffer.from(src)) };
 	});
 	const tasks = inventory.map((i) => testFile(i.source, i.path));
-	const locations = new Map(tasks.map((g, i) => [g.mount, inventory[i].path]));
+
 	const checks = tasks.slice(0, 2);
 	const work = plan(checks, tasks);
 	assert.deepEqual(work.candidate, [tasks[2]]);
@@ -78,7 +86,9 @@ try {
 		3
 	);
 	assert.throws(() => testFile('1234', 'test.ts'));
-	await assert.rejects(collect(dir, checks, new Map([[tasks[0].mount, inventory[1].path]]), 1));
+	await assert.rejects(
+		collect(dir, { checks: [{ ...checks[0], path: inventory[1].path }], sources: {} }, 1)
+	);
 	const inputs = {
 		dependencies: hash('dependencies'),
 		toolchain: hash(Bun.version),
@@ -104,7 +114,7 @@ try {
 	const { publicKey, privateKey } = await generateKeyPair('RS256');
 	const keys = async () => publicKey;
 	const runner = base;
-	const sign = (payload: Report, changes: Record<string, string> = {}) =>
+	const sign = (payload: Target | Report, changes: Record<string, string> = {}) =>
 		new SignJWT({
 			repository: CI_REPOSITORY,
 			ref: 'refs/heads/main',
@@ -135,37 +145,132 @@ try {
 			tip ? manifestOf(tip) : null,
 			work.candidate.map((c) => c.key)
 		]);
+	const blob = async (hash: string) => {
+		const entry = inventory.find((i) => i.source === hash);
+		return entry ? readFileSync(join(dir, entry.path)) : null;
+	};
+	const exercised = new Set<boolean>();
 	const finish = async (id: string, tip: string, ok: boolean, m = manifestOf(tip)) => {
 		writeFileSync(file, git('show', tip + ':shared.ts') + '\n');
-		const bundle = hash(git('show', tip + ':shared.ts'));
-		const readings = await collect(dir, [...work.protected, ...work.candidate], locations, 2);
+		const evidence = join(dir, 'evidence');
+		mkdirSync(evidence, { recursive: true });
+		git('archive', '--format=tar', '--output=evidence/source.tar', tip);
+		const bundle = sourceHash(readFileSync(join(evidence, 'source.tar')));
+		const submit = (jwt: string, body: unknown, env = 'live', op = 'report') =>
+			snapshotResponse(
+				new Request('https://localhost/ci/snapshot.' + op, {
+					method: 'POST',
+					headers: jwt ? { authorization: 'Bearer ' + jwt } : {},
+					body: JSON.stringify(body)
+				}),
+				env,
+				() => db,
+				keys,
+				blob
+			);
+		const refused = async (status: number, jwt: string, body: unknown = payload, env = 'live') =>
+			assert.equal((await submit(jwt, body, env)).status, status);
+		const identity = { snapshot: id, candidate: tip, manifest: m };
+		const planToken = await sign(identity);
+		const fetchPlan = () => submit(planToken, identity, 'live', 'plan');
+		const assign = () =>
+			rows('select delivery.assign($1,$2,$3,$4,$5,$6)', [id, tip, m, id, '1', runner]);
+		assert.equal((await fetchPlan()).status, 409);
+		await assign();
+		await assert.rejects(assign(), /invalid assignment/);
+		const response = await fetchPlan();
+		assert.equal(response.status, 200);
+		const assigned = (await response.json()) as Assignment;
+		assert.deepEqual(assigned.checks.map((g) => g.key).sort(), tasks.map((g) => g.key).sort());
+		const first = assigned.checks.find((g) => g.key === tasks[0].key)!;
+		const mount = join(dir, first.path);
+		rmSync(mount);
+		await assert.rejects(
+			collect(dir, { checks: [first], sources: { [first.check.source]: 'ZmFrZQ==' } }, 1),
+			/Corrupt source/
+		);
+		const readings = await collect(dir, assigned, 2);
+		assert.equal(sourceHash(readFileSync(mount)), first.check.source);
 		assert.throws(() => verdicts(work, readings.slice(1), id, m, bundle));
 		assert.throws(() => verdicts(work, [...readings, readings[0]], id, m, bundle));
 		const payload = { snapshot: id, candidate: tip, manifest: m, bundle, readings };
 		const token = await sign(payload);
-		const submit = (jwt: string, body: unknown = payload) => receive(db, jwt, body, keys);
-		const assign = () =>
-			rows('select delivery.assign($1,$2,$3,$4,$5,$6)', [id, tip, m, id, '1', runner]);
-		await assert.rejects(submit(token), /stale/);
-		await assign();
-		await assert.rejects(assign(), /invalid assignment/);
-		await assert.rejects(submit(token, { ...payload, bundle: hash('wrong') }));
-		await assert.rejects(submit(token, { ...payload, readings: readings.slice(1) }));
-		await assert.rejects(submit(await sign(payload, { sha: tip, workflow_sha: tip })), /stale/);
-		const duplicate = { ...payload, readings: [...readings.slice(1), readings[1]] };
-		await assert.rejects(submit(await sign(duplicate), duplicate), /Wrong measurement set/);
+		await refused(404, token, payload, 'next');
+		await refused(401, '');
+		await refused(400, token, {});
+		await refused(401, planToken, payload);
+		await refused(401, token, { ...payload, bundle: hash('wrong') });
+		await refused(401, token, { ...payload, readings: readings.slice(1) });
+		await refused(409, await sign(payload, { sha: tip, workflow_sha: tip }));
+		const duplicate = { ...payload, readings: [...readings, readings[0]] };
+		await refused(400, await sign(duplicate), duplicate);
 		const missing = { ...payload, readings: readings.slice(1) };
-		await assert.rejects(submit(await sign(missing), missing), /Wrong measurement set/);
-		await assert.rejects(submit(await sign(payload, { run_attempt: '2' })), /stale/);
-		await assert.rejects(submit(await sign(payload, { workflow_ref: 'wrong' })), /Untrusted/);
-		const responses = await Promise.allSettled([submit(token), submit(token)]);
-		const accepted = responses.filter((r) => r.status === 'fulfilled');
-		assert.equal(accepted.length, 1, JSON.stringify(responses));
-		assert.equal(Object.values(accepted[0].value).every(Boolean), ok);
-		await assert.rejects(submit(token), /stale/);
+		await refused(400, await sign(missing), missing);
+		await refused(409, await sign(payload, { run_attempt: '2' }));
+		await refused(401, await sign(payload, { workflow_ref: 'wrong' }));
+		let accepted: Record<string, boolean>;
+		if (!exercised.has(ok)) {
+			// Exercise the actual trusted job CLI across HTTP. Only the issuer and identity are fixtures.
+			const secret = randomUUID();
+			const server = Bun.serve({
+				hostname: '127.0.0.1',
+				port: 0,
+				async fetch(req) {
+					const url = new URL(req.url);
+					if (url.pathname === '/token') {
+						if (req.headers.get('authorization') !== 'Bearer ' + secret)
+							return new Response(null, { status: 401 });
+						const aud = url.searchParams.get('audience');
+						if (aud === audience(identity)) return Response.json({ value: planToken });
+						if (aud === audience(payload)) return Response.json({ value: token });
+						return new Response(null, { status: 400 });
+					}
+					return snapshotResponse(req, 'live', () => db, keys, blob);
+				}
+			});
+			const cli = async (phase: string) => {
+				const child = Bun.spawn(
+					[process.execPath, '--no-env-file', join(import.meta.dir, 'runner.ts'), phase],
+					{
+						cwd: dir,
+						env: {
+							SNAPSHOT: id,
+							CANDIDATE: tip,
+							MANIFEST: m,
+							MAIA_GATE_API: server.url.origin,
+							ACTIONS_ID_TOKEN_REQUEST_URL: server.url.origin + '/token?test=1',
+							ACTIONS_ID_TOKEN_REQUEST_TOKEN: secret
+						},
+						stderr: 'pipe'
+					}
+				);
+				const log = await new Response(child.stderr).text();
+				return { code: await child.exited, log };
+			};
+			try {
+				const planned = await cli('plan');
+				assert.equal(planned.code, 0, planned.log);
+				assert.deepEqual(JSON.parse(readFileSync(join(dir, 'checks.json'), 'utf8')), assigned);
+				writeFileSync(join(evidence, 'readings.json'), JSON.stringify(readings));
+				const sent = await cli('report');
+				assert.equal(sent.code, ok ? 0 : 1, sent.log);
+				if (!ok) assert.match(sent.log, /Snapshot failed/);
+				accepted = verdicts(work, readings, id, m, bundle).results;
+				exercised.add(ok);
+			} finally {
+				await server.stop(true);
+			}
+		} else {
+			const responses = await Promise.all([submit(token, payload), submit(token, payload)]);
+
+			assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+			accepted = (await responses.find((r) => r.ok)!.json()) as Record<string, boolean>;
+			assert.equal(Object.values(accepted).every(Boolean), ok);
+		}
+		await refused(409, token);
 		const stored = await one('select readings,verdicts from delivery.snapshot where id=$1', [id]);
 		assert.deepEqual(stored.readings, readings);
-		assert.deepEqual(stored.verdicts, accepted[0].value);
+		assert.deepEqual(stored.verdicts, accepted);
 	};
 	const ids = await Promise.all(heads.map((h) => admit(h)));
 	assert.equal(new Set(ids).size, 65);
@@ -248,6 +353,10 @@ try {
 	);
 	console.log(
 		'Expired lease recovered, red batch split, failing member held, healthy sibling verified'
+	);
+	assert.equal(exercised.size, 2);
+	console.log(
+		'Trusted plan and report commands passed over loopback HTTP for green and red snapshots'
 	);
 	const latest = await one(
 		"select id,candidate,artifact from delivery.snapshot where state='green' order by id desc limit 1"

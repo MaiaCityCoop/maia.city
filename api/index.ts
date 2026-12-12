@@ -4,6 +4,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { getAdapters } from './adapters';
 import { githubCiKeys, verifyCiToken } from './ci';
+import { snapshotResponse } from './snapshot-receipt';
 import { config } from './config';
 import { relayRequest, relayResponse } from './cookie-relay';
 import { requireUser, resolveAgent, type AppEnv } from './identity';
@@ -175,6 +176,14 @@ app.route('/webhooks/postmark', postmarkWebhook);
 // I-410: the keys come with the request (app.fetch(req, { ciKeys }) in tests), GitHub's otherwise.
 app.post('/ci/:name', async (c) => {
 	const keys = (c.env as AppEnv['Bindings'] | undefined)?.ciKeys ?? githubCiKeys;
+	if (['snapshot.plan', 'snapshot.report'].includes(c.req.param('name')))
+		return snapshotResponse(
+			c.req.raw,
+			config.env,
+			() => getAdapters().db.pool,
+			keys,
+			(hash) => getAdapters().files.get('blobs/' + hash)
+		);
 	const ci = await verifyCiToken(c.req.header('authorization'), keys);
 	return c.json(await runCiOp(c.req.param('name'), await c.req.json().catch(() => ({})), ci));
 });

@@ -8,7 +8,7 @@ export const LIVE =
 
 /** I-246: a cached token is fetched again once it has fewer than this many seconds left. */
 export const TOKEN_MARGIN_S = 90;
-let cached: { value: string; exp: number } | undefined;
+let cached: { audience: string; value: string; exp: number } | undefined;
 
 /** The expiry (epoch seconds) a JWT names, or 0 when it names none. */
 const expiry = (jwt: string) => {
@@ -25,17 +25,18 @@ const expiry = (jwt: string) => {
  * TOKEN_MARGIN_S. I-246: GitHub's tokens live 5 minutes, so a job never holds one: it asks here
  * before each call, and gets the cached token until it nears its expiry.
  */
-export async function oidcToken(): Promise<string> {
-	if (cached && cached.exp - TOKEN_MARGIN_S > Date.now() / 1000) return cached.value;
+export async function oidcToken(audience = 'maia.city'): Promise<string> {
+	if (cached?.audience === audience && cached.exp - TOKEN_MARGIN_S > Date.now() / 1000)
+		return cached.value;
 	const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
 	const bearer = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
 	if (!url || !bearer) throw new Error('No OIDC token: the job needs permissions id-token: write');
-	const res = await fetch(`${url}&audience=maia.city`, {
+	const res = await fetch(`${url}&audience=${encodeURIComponent(audience)}`, {
 		headers: { authorization: `Bearer ${bearer}` }
 	});
 	if (!res.ok) throw new Error(`OIDC token request failed: ${res.status}`);
 	const value = ((await res.json()) as { value: string }).value;
-	cached = { value, exp: expiry(value) };
+	cached = { audience, value, exp: expiry(value) };
 	return value;
 }
 

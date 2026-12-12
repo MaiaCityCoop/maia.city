@@ -50,6 +50,7 @@ create unique index one_verification on delivery.snapshot(state) where state='ac
 create table delivery.obligation (
  key delivery.digest primary key,
  mount delivery.digest not null,
+ location text not null,
  spec jsonb not null
 );
 create table delivery.policy (

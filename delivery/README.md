@@ -12,9 +12,9 @@ A version covers the source bytes, runner, filter, rule and tolerance. The check
 
 ## Report authentication
 
-Live installs the obligations and policy in one transaction. Each composed snapshot accepts one assignment to a GitHub run, attempt and trusted main commit. The reporting job requests a short-lived OIDC token whose audience covers the entire report. Only that job should have token access. Keep candidate execution isolated from reporting. Live verifies the token, reconstructs the obligations and computes all verdicts from raw measurements. PostgreSQL accepts a single completion while the exact assignment is current.
+Live installs the obligations and policy in one transaction. Each composed snapshot accepts one assignment to a GitHub run, attempt and trusted main commit. The reporting job requests a short-lived OIDC token whose audience covers the entire report. The planning job uses a separate audience to request the exact authorized checks. The measurement job has no OIDC permission. Keep candidate execution isolated from reporting. Live verifies the token, reconstructs the obligations and computes all verdicts from raw measurements. PostgreSQL accepts a single completion while the exact assignment is current.
 
-The exercise signs tokens with a disposable RSA key and races two submissions. It does not test GitHub dispatch, the production issuer or artifact provenance. The reporting workflow and Live endpoint still need installation and end-to-end testing.
+The Live API handles POST /ci/snapshot.plan and /ci/snapshot.report. The exercise signs tokens with a disposable RSA key, races two submissions, and runs both trusted commands over loopback HTTP. The workflow on this branch requires manual dispatch on main. It archives the candidate source and records its BLAKE3 digest. This archive alone cannot authorize release. Deployment needs the built artifact and its provenance. GitHub dispatch, the Linux sandbox, the production issuer and deployment still need end-to-end testing.
 
 ## Authority
 

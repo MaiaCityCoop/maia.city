@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { defHash } from '../api/gates/def-hash';
-import { bind, plan, sourceHash, testFile, type Check } from './verify';
+import { bind, plan, sourceHash, testFile, type Check } from '../api/gates/snapshot';
 import { z } from 'zod';
 
 const prefix = z.string().regex(/^[a-f0-9]{12}$/);
