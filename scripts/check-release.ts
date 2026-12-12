@@ -1,13 +1,11 @@
+import { LIVE_API_URL } from '../api/urls';
 // I-11: live deploys only a commit a signed release covers. A push to live is a merge of next;
 // the release was signed for next's commit, which is the merge's second parent (or the commit
 // itself after a fast-forward). Run in the deploy job before anything is published.
 // I-400: it fails closed. No commit to check, an API that does not answer, or no signed release
 // is exit 1 with the missing piece named; there is no bootstrap pass.
-export {};
 
-const LIVE_API =
-	process.env.LIVE_API_URL ??
-	'https://br-silent-hall-bh3dqkli-api.compute.c-10.eu-central-1.aws.neon.tech';
+const LIVE_API = process.env.LIVE_API_URL ?? LIVE_API_URL;
 
 const rev = (ref: string) => {
 	const p = Bun.spawnSync(['git', 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {

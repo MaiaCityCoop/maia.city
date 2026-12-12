@@ -1,10 +1,9 @@
+import { LIVE_API_URL } from '../api/urls';
 // Calling live's /ci ops from a workflow job with its GitHub OIDC token. Shared by the gate runner
 // and CI's report job (I-68). No package imports: the report job never runs `bun install`.
 import { OpCallError } from './state-sync';
 
-export const LIVE =
-	process.env.MAIA_GATE_API ??
-	'https://br-silent-hall-bh3dqkli-api.compute.c-10.eu-central-1.aws.neon.tech';
+export const LIVE = process.env.MAIA_GATE_API ?? LIVE_API_URL;
 
 /** I-246: a cached token is fetched again once it has fewer than this many seconds left. */
 export const TOKEN_MARGIN_S = 90;

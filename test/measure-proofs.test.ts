@@ -2,7 +2,7 @@
 // throwaway tree it counts the violation it names, and not the allowed form beside it. The last
 // test holds every measure in gates/arch to this (unproved-measures, == 0).
 import { describe, expect, test } from 'bun:test';
-import { symlinkSync, writeFileSync } from 'node:fs';
+import { unlinkSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { measure, on, scannerCount } from './helpers/measure';
 const ROOT = resolve(import.meta.dir, '..');
@@ -251,6 +251,19 @@ describe('dead code (I-208)', () => {
 });
 
 describe('the pipeline declared once (I-318)', () => {
+	test('a missing tracked workflow cannot look like zero duplicate paths', () => {
+		expect(() =>
+			on(
+				{ 'neon.ts': 'export default {};', '.github/workflows/check.yml': 'on: push' },
+				'pipeline-second-paths',
+				(dir) => {
+					git(dir, 'init', '-q');
+					git(dir, 'add', '.');
+					unlinkSync(join(dir, '.github/workflows/check.yml'));
+				}
+			)
+		).toThrow(/did not return a count/);
+	});
 	test('pipeline-second-paths counts mints, schedules beyond one, script re-exports, check readers beyond one and repository names beyond one', () => {
 		const repo = "'MaiaCityCoop/maia.city'";
 		const r = on(
