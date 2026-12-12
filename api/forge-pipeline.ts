@@ -3,7 +3,7 @@
 // one action as the App. I-255: it also reads the rulesets and attestations live checks itself. Live sends every heal through the outbox (api/ops/forge-outbox.ts).
 import { HEALED_WORKFLOWS } from './checks';
 import type { Forge, RunTime } from './forge';
-import { API, gh, ghWrite, githubError } from './forge-http';
+import { API, gh, ghWrite, githubError, mergePr } from './forge-http';
 import { promote } from './forge-promote';
 import { StatementSchema, type Statement } from './provenance';
 import { dropNote, type Action, type Run, WORKFLOW_FILE } from './reconcile';
@@ -82,7 +82,7 @@ async function healOne(repo: string, token: string, a: Exclude<Action, { do: 'al
 		await ghWrite(`${r}/pulls/${a.pr}`, token, 'PATCH', { state: 'closed' });
 		return ghWrite(`${r}/pulls/${a.pr}`, token, 'PATCH', { state: 'open' });
 	}
-	if (a.do === 'promote') return promote(repo, token, a);
+	if (a.do === 'promote') return promote(repo, token, a, gh, mergePr);
 	// Persisted actions from an older deployment must never fall through to a destructive write.
 	if (a.do !== 'drop') throw new Error('unknown pipeline action');
 	// I-203: a revert that can never land is closed with a note and its branch deleted.

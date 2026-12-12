@@ -1,4 +1,4 @@
-import { gh, mergePr } from './forge-http';
+import type { gh, mergePr } from './forge-http';
 
 export type Promotion = { do: 'promote'; to: 'next' | 'live'; sha: string };
 type Commit = { sha: string; commit: { tree: { sha: string } } };
@@ -23,8 +23,8 @@ export async function promote(
 	repo: string,
 	token: string,
 	{ to, sha }: Promotion,
-	read = gh,
-	merge = mergePr
+	read: typeof gh,
+	merge: typeof mergePr
 ) {
 	if (!/^[0-9a-f]{40}$/.test(sha) || !['next', 'live'].includes(to))
 		throw Error('invalid promotion');
