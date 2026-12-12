@@ -3,11 +3,12 @@
 // the live deploy read the signed record (/release/...). Agents never sign.
 import { createHash, randomBytes } from 'node:crypto';
 import * as z from 'zod';
+import { log } from '../log';
 import { config } from '../config';
 import { RELEASE_CHECK_NAME } from '../forge';
 import { STATE_IS } from '../intent-lifecycle';
-import { tx } from './brain-store';
-import { send } from './forge-outbox';
+import { inTransaction, transaction } from './tx';
+import { drain, enqueue, send, type Write } from './forge-outbox';
 import { appendTrace, moveIntent } from './intents';
 import { CHALLENGE_MS, passkeyOptions, verifyPasskey } from './passkey';
 import { defineOp, OpError, type OpContext, one } from './registry';
@@ -107,17 +108,20 @@ export async function releaseStatus(ctx: OpContext, sha: string | null) {
 	return r ? { signed: true, ...r } : { signed: false, next_sha: sha };
 }
 
+type SignedCheck = Pick<Release, 'seq' | 'next_sha' | 'digest'> & { signer: string };
+
 /**
  * I-213: posts 'maia release' on the signed next commit, through the App. Live's ruleset requires
  * it, pinned to the App, so nothing reaches live that no person signed: not a promotion PR opened
  * by hand, not a check renamed in a workflow. Returns the commit, or null with no forge.
  */
-export async function postReleaseCheck(
-	ctx: OpContext,
-	r: { seq: string; next_sha: string; digest: string; signer: string }
-) {
+export async function postReleaseCheck(ctx: OpContext, r: SignedCheck) {
 	// I-249: through the outbox: refused now, it is sent again by the drain, never lost.
-	const sent = await send(ctx, {
+	const sent = await send(ctx, releaseCheck(r));
+	return sent === 'none' ? null : r.next_sha;
+}
+function releaseCheck(r: SignedCheck): Write {
+	return {
 		kind: 'check',
 		check: {
 			sha: r.next_sha,
@@ -126,15 +130,14 @@ export async function postReleaseCheck(
 			title: `Signed by ${r.signer} (R-${r.seq})`,
 			summary: `Passkey signature over next ${r.next_sha} and the intents it carries; digest ${r.digest}.`
 		}
-	});
-	return sent === 'none' ? null : r.next_sha;
+	};
 }
 
 /**
  * What follows a signature: each intent's trace and its move to Shipping, the 'maia release' check
  * live requires (I-213), and the dispatch that starts the promotion (I-81).
  */
-async function afterSigning(ctx: OpContext, r: Release) {
+async function recordSigning(ctx: OpContext, r: Release) {
 	for (const intent of r.intents)
 		await appendTrace(ctx, {
 			about: [intent],
@@ -150,31 +153,24 @@ async function afterSigning(ctx: OpContext, r: Release) {
 	);
 	for (const i of signed)
 		await moveIntent(ctx, i.id, 'proposal', 'shipping', `Signed by ${ctx.user.name} (R-${r.seq})`);
-	// I-213: the check live requires; release.recheck posts it again if this one is lost.
-	await postReleaseCheck(ctx, { ...r, signer: ctx.user.name }).catch((e: Error) =>
-		appendTrace(ctx, {
-			about: r.intents,
-			kind: 'note',
-			title: `R-${r.seq}: could not post 'maia release' (${e.message.slice(0, 80)})`,
-			description: 'Run release.recheck; live does not merge until the check is there.'
-		})
+	// Record both effects before committing. Only the outbox drain may contact GitHub.
+	const writes = await enqueue(
+		(sql, params) => ctx.db.query(sql, params),
+		[
+			{ write: releaseCheck({ ...r, signer: ctx.user.name }) },
+			{
+				write: {
+					kind: 'dispatch',
+					event: 'release-signed',
+					payload: { sha: r.next_sha },
+					subject: r.next_sha
+				}
+			}
+		]
 	);
-	// I-81: the signature starts the promotion to live; the schedule is only the fallback. I-249:
-	// through the outbox, so a refused dispatch is sent again by the drain.
-	const sent = await send(ctx, {
-		kind: 'dispatch',
-		event: 'release-signed',
-		payload: { sha: r.next_sha },
-		subject: r.next_sha
-	});
-	if (sent === 'queued')
-		await appendTrace(ctx, {
-			about: r.intents,
-			kind: 'note',
-			title: `R-${r.seq}: the promotion's start waits in the outbox`,
-			description:
-				'GitHub refused it for now; the drain sends it again, and the 5-minute schedule is the fallback.'
-		});
+	if (config.env === 'live' && writes.length !== 2)
+		throw new OpError(400, 'no_forge: cannot record signed release delivery');
+	return writes.length;
 }
 
 export const releaseOps = [
@@ -264,9 +260,9 @@ export const releaseOps = [
 			});
 			const key = v.key;
 			// I-244: the passkey counter moves only with the signature; already_signed rolls both back.
-			const done = await tx(ctx, async (q) => {
-				await q('UPDATE passkey SET counter = $2 WHERE id = $1', [key.id, v.newCounter]);
-				const [row] = await q<{ signed_at: string }>(
+			const done = await transaction(ctx, async (t) => {
+				await t.db.query('UPDATE passkey SET counter = $2 WHERE id = $1', [key.id, v.newCounter]);
+				const [row] = await t.db.query<{ signed_at: string }>(
 					`UPDATE release SET state = 'signed', challenge = NULL, signed_by = $2, signer_name = $3,
 					   credential_id = $4, assertion = $5, signed_at = now()
 					 WHERE id = $1 AND state = 'pending' AND challenge = $6 RETURNING signed_at`,
@@ -280,9 +276,12 @@ export const releaseOps = [
 					]
 				);
 				if (!row) throw new OpError(400, 'already_signed');
-				return row;
+				return { ...row, queued: await recordSigning(t, r) };
 			});
-			await afterSigning(ctx, r);
+			if (done.queued && !inTransaction(ctx))
+				await drain(ctx).catch((error: unknown) =>
+					log('warn', 'release.drain_deferred', { release: r.id, error })
+				);
 			return {
 				release: r.id,
 				next_sha: r.next_sha,
