@@ -3,7 +3,7 @@
 // GitHub side (api/forge-pipeline.ts, I-252).
 import { egress } from './services';
 
-export const API = 'https://api.github.com';
+const API = 'https://api.github.com';
 
 /**
  * I-402: the error of a GitHub call that failed, saying what kind of failure it is. GitHub answers
@@ -26,7 +26,7 @@ export async function githubError(path: string, res: Response): Promise<Error> {
 export async function ghWrite(path: string, token: string, method: string, body?: unknown) {
 	await request(path, token, {
 		method,
-		...(body === undefined ? {} : { body: JSON.stringify(body) })
+		body: JSON.stringify(body)
 	});
 }
 
@@ -50,11 +50,19 @@ export async function gh<T>(
 	path: string,
 	token: string,
 	init: RequestInit = {},
-	version = '2022-11-28'
+	version?: string
 ): Promise<T> {
-	return (await (await request(path, token, init, version)).json()) as T;
+	return (await (await request(path, token, init, { version })).json()) as T;
 }
-async function request(path: string, token: string, init: RequestInit, version = '2022-11-28') {
+export async function request(
+	path: string,
+	token: string,
+	init: RequestInit = {},
+	{
+		version = '2022-11-28',
+		allowMissing = false
+	}: { version?: string; allowMissing?: boolean } = {}
+) {
 	const res = await egress('github', `${API}${path}`, {
 		...init,
 		headers: {
@@ -64,6 +72,6 @@ async function request(path: string, token: string, init: RequestInit, version =
 			'content-type': 'application/json'
 		}
 	});
-	if (!res.ok) throw await githubError(path, res);
+	if (!res.ok && !(allowMissing && res.status === 404)) throw await githubError(path, res);
 	return res;
 }

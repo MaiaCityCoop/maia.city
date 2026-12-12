@@ -5,13 +5,14 @@
 // its title (I-256), which must name the intent.
 import * as z from 'zod';
 import { getForge } from '../forge';
+import { STATE_IS } from '../intent-lifecycle';
 import { digest } from '../gates';
 import { config, isPglite } from '../config';
 import { waitsOf } from './needs';
 import { openTodos } from './open-work';
 import { send } from './forge-outbox';
-import { heldBranch } from './gate-from-branch';
-import { editing, intentKey, holderOf } from './intents';
+import { heldBranch, heldRevision } from './gate-from-branch';
+import { editing, intentKey, holderOf, intentId } from './intents';
 import { defineOp, OpError } from './registry';
 
 const PROTECTED = new Set(['main', 'next', 'live']);
@@ -28,28 +29,25 @@ export const intentPrOps = [
 		input: z.strictObject({ intent: intentKey, head: z.string().regex(/^[0-9a-f]{40}$/) }),
 		run: async (ctx, i) => {
 			if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
-			return editing(ctx, i.intent, async (t, id) => {
-				const branch = await heldBranch(t, id);
-				if (!featureBranch(branch)) throw new OpError(400, 'bad_branch');
-				const [intent] = await t.db.query<{
-					pr_number: number;
-					state: string;
-					needs_decision: string | null;
-				}>('SELECT pr_number,state,needs_decision FROM intent WHERE id=$1 FOR UPDATE', [id]);
-				if (intent.state !== 'working' || !intent.pr_number || intent.needs_decision)
-					throw new OpError(400, 'not_ready');
-				const forge = getForge();
-				if (!forge) throw new OpError(400, 'no_forge');
-				const approval = (await forge.pulls([intent.pr_number], true))[intent.pr_number]?.approved;
-				if (!approval || approval.head !== i.head || approval.branch !== branch || !approval.review)
-					throw new OpError(403, 'unreviewed_head');
+			const id = await intentId(ctx, i.intent);
+			const { branch, pr } = await heldRevision(ctx, id);
+			if (!featureBranch(branch)) throw new OpError(400, 'bad_branch');
+			if (!pr) throw new OpError(400, 'not_ready');
+			// Read GitHub without holding a database lease lock. Recheck the PR and holder inside the edit.
+			const forge = getForge();
+			if (!forge) throw new OpError(400, 'no_forge');
+			const approval = (await forge.pulls([pr], true))[pr]?.approved;
+			if (!approval || approval.head !== i.head || approval.branch !== branch || !approval.review)
+				throw new OpError(403, 'unreviewed_head');
+			return editing(ctx, id, async (t, id) => {
+				const [ready] = await t.db.query(
+					`SELECT id FROM intent WHERE id=$1 AND branch=$2 AND pr_number=$3 AND ${STATE_IS('state', 'working')} AND needs_decision IS NULL FOR UPDATE`,
+					[id, branch, pr]
+				);
+				if (!ready) throw new OpError(400, 'not_ready');
 				if ((await waitsOf(t, [id])).get(id)?.length || (await openTodos(t, id)).length)
 					throw new OpError(400, 'open_work');
-				const [installed] = await t.db.query(
-					"SELECT to_regclass('delivery.stream') IS NOT NULL AS ready"
-				);
-				if (!installed.ready) throw new OpError(400, 'verification_not_installed');
-				const review = digest('review', [id, intent.pr_number, approval]);
+				const review = digest('review', [id, pr, approval]);
 				const [row] = await t.db.query<{ revision: string }>(
 					`SELECT delivery.admit($1,$2,$3)::text AS revision FROM delivery.stream
 WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND expires_at>clock_timestamp())`,

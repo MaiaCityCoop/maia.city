@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { CiClaims } from '../api/ci';
 import type { User } from '../api/identity';
+import { waitingReason } from '../api/shared';
 import { claims } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
@@ -57,9 +58,12 @@ test('only a merge-queue run may say so', async () => {
 });
 
 test('the board carries it live and the card shows it; the runner reports it', () => {
-	const ops = readFileSync('api/ops/intents.ts', 'utf8');
-	expect(/BOARD_SQL = `[^`]*queued_at/.test(ops)).toBe(true);
-	expect(readFileSync('src/lib/IntentBoard.svelte', 'utf8')).toContain('queued_at');
+	const board = readFileSync('src/lib/IntentBoard.svelte', 'utf8');
+	expect(board).toContain('waitingReason(board.prs[i.pr_number]');
+	const pr = { queued: true, conflict: false, review: false, checks: [] };
+	expect(waitingReason(pr, null)).toBe('queued to merge');
+	expect(waitingReason({ ...pr, queued: false }, null)).not.toBe('queued to merge');
+	expect(board).toContain('i.revision_state');
 	const runner = readFileSync('scripts/gate-runner.ts', 'utf8');
 	expect(runner).toContain("'state.queue'");
 	expect(runner).toContain("'dropped'");

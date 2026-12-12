@@ -1,6 +1,6 @@
 # I-439 · Live delivery
 
-This is the isolated replacement under construction. No migration or runner installs it on an existing environment.
+The environment migration installs the empty delivery schema. The stream needs a trusted base, policy and runner before admission. Only the isolated exercises seed these today.
 
 Run `TMPDIR=/private/tmp bun --no-env-file delivery/exercise.ts` with PostgreSQL 15 tools and Git 2.47 on PATH. The test creates a private Unix socket, a fresh database and a disposable Git repository. Real Bun tests run on the composed file. The fixture supplies review, runner identity, passkey and health evidence. It never uses production credentials.
 
@@ -14,7 +14,7 @@ A version covers the source bytes, runner, filter, rule and tolerance. The check
 
 Live installs the obligations and policy in one transaction. Each composed snapshot accepts one assignment to a GitHub run, attempt and trusted main commit. The reporting job requests a short-lived OIDC token whose audience covers the entire report. The planning job uses a separate audience to request the exact authorized checks. The measurement job has no OIDC permission. Keep candidate execution isolated from reporting. Live verifies the token, reconstructs the obligations and computes all verdicts from raw measurements. PostgreSQL accepts a single completion while the exact assignment is current.
 
-The Live API handles POST /ci/snapshot.plan and /ci/snapshot.report. The exercise signs tokens with a disposable RSA key, races two submissions, and runs both trusted commands over loopback HTTP. The workflow on this branch requires manual dispatch on main. It archives the candidate source and records its BLAKE3 digest. This archive alone cannot authorize release. Deployment needs the built artifact and its provenance. GitHub dispatch, the Linux sandbox, the production issuer and deployment still need end-to-end testing.
+The Live API handles POST /ci/snapshot.plan and /ci/snapshot.report. The exercise signs tokens with a disposable RSA key, races two submissions, and runs both trusted commands over loopback HTTP. Live requests one verifier run against main through the shared GitHub outbox. A lost receipt leaves the attempt pending until its lease expires. It archives the candidate source and records its BLAKE3 digest. This archive alone cannot authorize release. Deployment needs the built artifact and its provenance. GitHub dispatch, the Linux sandbox, the production issuer and deployment still need end-to-end testing.
 
 ## Authority
 
@@ -29,7 +29,7 @@ One verification slot limits throughput. A five-minute cycle needs five successf
 
 ## Required before activation
 
-- Bind intake to live identity, exact review, claims, dependency changes and policy versions. Reconcile existing intent IDs and preserve history.
+- Run the trusted Git publisher with admitted objects on the production host. Bind dependency changes and policy versions to the admitted revision. Reconcile existing intent IDs and preserve history.
 - Independently validate composition and signed results. Run all protected gates, including negative controls, on the required inputs. Measure sustained production-like load and failure recovery.
-- Connect the board, manual delegation, real passkey challenge, artifact storage, deploy and recovery. Test rollback from an isolated migration.
+- Verify the Live board and manual delegation in staging. Connect the real passkey challenge, artifact storage, deploy and recovery. Test rollback from an isolated migration.
 - In the same cut remove old workflow dispatch, promotion branches, duplicate CI, legacy state writers and UI. Require signed approval of any changed gate coverage. Never run both coordinators on production.

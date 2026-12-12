@@ -154,8 +154,12 @@ test('an archived need never lands: the card says so', async () => {
 	expect(waits[live.id]).toBe(`${gone.name} (archived)`);
 	expect(waits).not.toHaveProperty(free.id);
 	const board = readFileSync('src/lib/IntentBoard.svelte', 'utf8');
-	expect(board).toContain("'intent.waits'");
-	expect(board).toMatch(/waits for \{waits\[i\.id\]\}/);
+	const { BOARD_SQL } = await import('../api/ops/intents');
+	const { waitText } = await import('../api/shared');
+	const cards = await sql(BOARD_SQL);
+	for (const id of [left.id, live.id])
+		expect(waitText(cards.find((c) => c.id === id).waits)).toBe(waits[id]);
+	expect(board).toContain('waits for {waitText(i.waits)}');
 });
 
 test("the schedule's relaunch and intent.queue read the same answer", async () => {

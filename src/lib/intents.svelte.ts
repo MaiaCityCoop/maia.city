@@ -23,10 +23,10 @@ export type IntentCard = {
 	delegate_to?: string | null;
 	/** I-49: the question it waits on a person for, shown on its card. */
 	needs_decision?: string | null;
-	/** I-59: since when GitHub's merge queue is testing its PR. */
-	queued_at?: string | null;
-	/** I-78: since when next is checking a merged intent; it moves to Proposal once next is green. */
-	next_at?: string | null;
+	phase?: string | null;
+	revision_state?: string | null;
+	waits?: { name: string; level: string; state: string }[] | null;
+	progress?: import('./progress').Counts;
 };
 
 /** I-8: who holds an intent's claim, and until when (compared with the client's clock). */

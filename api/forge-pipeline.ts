@@ -3,12 +3,11 @@
 // one action as the App. I-255: it also reads the rulesets and attestations live checks itself. Live sends every heal through the outbox (api/ops/forge-outbox.ts).
 import { HEALED_WORKFLOWS } from './checks';
 import type { Forge, RunTime } from './forge';
-import { API, gh, ghWrite, githubError, mergePr } from './forge-http';
+import { gh, ghWrite, request, mergePr } from './forge-http';
 import { promote } from './forge-promote';
 import { StatementSchema, type Statement } from './provenance';
 import { dropNote, type Action, type Run, WORKFLOW_FILE } from './reconcile';
 import type { Ruleset } from './rulesets';
-import { egress } from './services';
 
 const BY_NAME: Record<string, Run['workflow']> = HEALED_WORKFLOWS;
 
@@ -156,16 +155,14 @@ async function readRulesets(repo: string, token: string): Promise<Ruleset[]> {
 
 /** I-255: the statements GitHub holds for a digest, decoded from their DSSE envelopes. */
 async function readAttestations(repo: string, token: string, digest: string) {
-	const res = await egress('github', `${API}/repos/${repo}/attestations/sha256:${digest}`, {
-		headers: {
-			accept: 'application/vnd.github+json',
-			authorization: `Bearer ${token}`,
-			'x-github-api-version': '2022-11-28'
-		}
-	});
+	const res = await request(
+		`/repos/${repo}/attestations/sha256:${digest}`,
+		token,
+		{},
+		{ allowMissing: true }
+	);
 	// GitHub answers 404 when it holds none: no attestation, which verify names.
 	if (res.status === 404) return [];
-	if (!res.ok) throw await githubError('attestations', res);
 	const body = (await res.json()) as {
 		attestations: { bundle: { dsseEnvelope: { payload: string } } }[];
 	};

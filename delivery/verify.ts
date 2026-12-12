@@ -34,10 +34,14 @@ export function materialize(ws: string, { checks, sources }: Assignment) {
 
 export async function collect(ws: string, assignment: Assignment, lanes: number) {
 	if (!Number.isSafeInteger(lanes) || lanes < 1) throw Error('Invalid lane count');
+	const keys = new Set(assignment.checks.map((g) => g.key));
+	if (!keys.size || keys.size !== assignment.checks.length) throw Error('Invalid assignment');
 	const tasks = materialize(ws, assignment);
 	const groups = batches(tasks, lanes);
 	const rows = await inParallel(groups, lanes, (group, lane) => measureBatch(ws, group, lane));
-	return rows.flatMap((r) => Array.from(r, ([g, m]) => ({ key: g.key, value: m.value })));
+	const readings = rows.flatMap((r) => Array.from(r, ([g, m]) => ({ key: g.key, value: m.value })));
+	if (readings.length !== keys.size) throw Error('Incomplete measurements');
+	return readings;
 }
 
 export function testFile(source: string, path: string) {

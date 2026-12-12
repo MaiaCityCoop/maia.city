@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { errorText, op } from './data.svelte';
+	import { errorText } from './data.svelte';
 	import { ago } from './format';
 	import { onDestroy, onMount } from 'svelte';
 	import Icon from './Icon.svelte';
@@ -8,31 +8,22 @@
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
 	import { activity, COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, type Column } from './stages';
-	import { waitingReason } from '../../api/shared';
+	import { waitingReason, waitText } from '../../api/shared';
 
 	let { onOpen }: { onOpen: (name: string) => void } = $props();
 
-	/** I-56: what waits for a person, asked here instead of in a chat. */
-	type Decisions = { intents: { id: string; name: string; question: string }[] };
-	let decisions = $state<Decisions>({ intents: [] });
-	let counts = $state<Record<string, Counts>>({});
-	/** I-260: what each unlanded intent still waits for (its needs), by id. */
-	let waits = $state<Record<string, string>>({});
-	/** Asks an op and keeps its answer; a failed ask keeps the last one. Both share the tick. */
-	const into = <T>(name: string, keep: (v: T) => void) => op<T>(name).then(keep, () => {});
-	const loadAll = () => {
-		into<Decisions>('decision.list', (d) => (decisions = d));
-		into<Record<string, Counts>>('intent.progress', (c) => (counts = c));
-		into<Record<string, string>>('intent.waits', (w) => (waits = w));
-	};
 	const NONE: Counts = { gates: 0, green: 0, todos: 0, done: 0 };
 
 	const board = new Board();
+	const decisions = $derived(
+		board.intents
+			.filter((i) => i.needs_decision)
+			.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.seq - a.seq)
+	);
 	let error = $state<string | null>(null);
 	let now = $state(Date.now());
 	const tick = setInterval(() => {
 		now = Date.now();
-		loadAll();
 	}, 30_000);
 
 	/** I-70: Live folds into a narrow strip; collapsed unless this browser remembers it open. */
@@ -53,7 +44,6 @@
 
 	onMount(() => {
 		liveOpen = localStorage.getItem(LIVE_KEY) === 'open';
-		loadAll();
 		try {
 			board.start();
 		} catch (e) {
@@ -71,14 +61,14 @@
 		<p class="error" role="alert">{board.error ?? error}</p>
 	{/if}
 
-	{#if decisions.intents.length}
+	{#if decisions.length}
 		<section class="decisions" aria-label="Waiting for a person">
 			<h3 class="eyebrow">Waiting for a person</h3>
 			<ul>
-				{#each decisions.intents as d (d.id)}
+				{#each decisions as d (d.id)}
 					<li>
-						<button type="button" class="link" onclick={() => onOpen(d.name)}>
-							{d.name}: {d.question}
+						<button type="button" class="link" onclick={() => onOpen('I-' + d.seq)}>
+							{'I-' + d.seq}: {d.needs_decision}
 						</button>
 					</li>
 				{/each}
@@ -145,34 +135,28 @@
 						>
 							<span class="eyebrow">I-{i.seq} · {ago(i.state_since, now)}</span>
 							<span class="title">{i.title}</span>
-							{#if status}
-								<span class="claim">{status}</span>
-							{:else if i.state === 'merged' && i.next_at}
-								<span
-									class="claim"
-									title="On next; it moves to Ready to sign once next's checks pass"
+							{#if i.phase}
+								<span class="claim"
+									>{i.phase === 'building' || i.phase === 'verifying'
+										? i.revision_state
+										: i.phase}</span
 								>
-									being checked on next · {ago(i.next_at, now)}
-								</span>
-							{/if}
-							{#if i.queued_at}
-								<span class="claim" title="GitHub's merge queue is testing its PR on top of main">
-									queued to merge · {ago(i.queued_at, now)}
-								</span>
+							{:else if status}
+								<span class="claim">{status}</span>
 							{/if}
 							{#if i.needs_decision}
 								<span class="decision" title="Waits for a person's decision (intent.decide)">
 									<Icon name="stop" size={12} /> Needs a decision: {i.needs_decision}
 								</span>
 							{/if}
-							{#if i.pr_number && (i.state === 'defined' || i.state === 'working')}
+							{#if !i.phase && i.pr_number && (i.state === 'defined' || i.state === 'working')}
 								<span class="claim">
 									{waitingReason(board.prs[i.pr_number], i.needs_decision)}
 								</span>
 							{/if}
-							{#if waits[i.id]}
+							{#if i.waits?.length}
 								<span class="claim" title="Its work starts when these land (I-260)">
-									waits for {waits[i.id]}
+									waits for {waitText(i.waits)}
 								</span>
 							{/if}
 							{#if i.delegate_to && !c}
@@ -192,7 +176,7 @@
 								<span class="foot">PR #{i.pr_number}</span>
 							{/if}
 
-							<ProgressBar class="bar" value={progress(counts[i.id] ?? NONE)} />
+							<ProgressBar class="bar" value={progress(i.progress ?? NONE)} />
 						</button>
 					{/each}
 				{/if}

@@ -1,4 +1,4 @@
--- I-439. Installed only in the isolated replacement environment until cutover.
+-- I-439. No work can start until Live installs a policy and initializes the stream.
 -- Only Live's trusted application role owns this schema. No runner DB access.
 create schema delivery;
 revoke all on schema delivery from public;

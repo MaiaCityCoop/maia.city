@@ -49,7 +49,14 @@ export const COLUMN_HINT: Record<Column, string> = {
 	live: STATE_HINT.live
 };
 
-export function columnOf(i: { state: State }, claimed: boolean): Column | 'archived' {
+export function columnOf(
+	i: { state: State; phase?: string | null },
+	claimed: boolean
+): Column | 'archived' {
+	if (i.phase === 'live') return 'live';
+	if (i.phase === 'ready to sign') return 'proposal';
+	if (i.phase === 'verifying' || i.phase === 'deploying') return 'merged';
+	if (i.phase === 'building') return 'working';
 	if (i.state === 'idea') return claimed ? 'working' : 'idea';
 	if (i.state === 'defined') return 'working';
 	if (i.state === 'shipping') return 'merged';

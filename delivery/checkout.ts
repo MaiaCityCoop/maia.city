@@ -26,6 +26,22 @@ export const scannerInputs = [
 	'playwright.config.ts'
 ];
 
+// Bun discovers dot and underscore suites everywhere in the tree. The required
+// browser job owns only actual Playwright suites under its configured testDir.
+// Never rely on a comment, a type import or a directory name to opt a test out.
+export function suite(path: string, bytes: Uint8Array) {
+	if (!/[._](test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/.test(path)) return null;
+	if (/^e2e\/.*\.(test|spec)\./.test(path)) {
+		const loader = path.endsWith('tsx') ? 'tsx' : path.endsWith('ts') ? 'ts' : 'jsx';
+		const { imports } = new Bun.Transpiler({ loader }).scan(bytes);
+		if (imports.some((i) => i.kind === 'import-statement' && i.path === '@playwright/test')) {
+			if (imports.some((i) => i.path === 'bun:test')) throw Error('Mixed test runners ' + path);
+			return 'playwright';
+		}
+	}
+	return 'bun';
+}
+
 export function checkout(ws: string, candidate: string, assigned?: Bound[]) {
 	const root = realpathSync(ws);
 	const git = (...args: string[]) =>
@@ -52,8 +68,7 @@ export function checkout(ws: string, candidate: string, assigned?: Bound[]) {
 		const bytes = readFileSync(file);
 		if (gitBlobId(bytes) !== oid) throw Error('Changed input ' + path);
 		paths.add(path);
-		if (/^(test|gates)\/.*\.(test|spec)\.[jt]sx?$/.test(path))
-			tests.push(testFile(sourceHash(bytes), path));
+		if (suite(path, bytes) === 'bun') tests.push(testFile(sourceHash(bytes), path));
 	}
 	for (const input of scannerInputs) {
 		const present = input.endsWith('/')

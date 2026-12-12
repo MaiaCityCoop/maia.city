@@ -166,7 +166,7 @@ test('main judges the divergent gates it reports; the runner reports them before
 	expect(plan.map((p: { gate_id: string }) => p.gate_id)).not.toContain(g.id);
 
 	const runner = await Bun.file('scripts/gate-runner.ts').text();
-	const main = runner.slice(runner.indexOf("if (pr) await tolerant('gate.apply'"));
+	const main = runner.slice(runner.indexOf("if (pr) await callLive('gate.apply'"));
 	expect(main.indexOf("'gate.revert'")).toBeGreaterThan(0);
 	expect(main.indexOf("'gate.revert'")).toBeLessThan(main.indexOf('await measureGates()'));
 	expect(runner).toContain("'gate.divergence'");

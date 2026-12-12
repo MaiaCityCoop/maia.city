@@ -56,10 +56,11 @@ test('the MCP speaks the same names: shipping is a state, testing is not', async
 	expect(move.description).not.toMatch(/testing/);
 });
 
-test('signing moves the release to Shipping; the card says when next is checking', () => {
+test('signing moves the release to Shipping; the card shows Live verification', () => {
 	expect(readFileSync('api/ops/release.ts', 'utf8')).toMatch(/'proposal',\s*'shipping'/);
 	const board = readFileSync('src/lib/IntentBoard.svelte', 'utf8');
-	expect(board).toMatch(/being checked on next/);
+	expect(board).toContain('i.revision_state');
+	expect(board).toContain('i.phase');
 	expect(board).toMatch(/s === 'proposal'/);
 	const migration = readdirSync('db/migrations/env').find((f) =>
 		f.endsWith('_proposal_shipping.sql')

@@ -33,14 +33,4 @@ export async function waitsOf(ctx: OpContext, ids: string[]) {
 	return out;
 }
 
-/** How a list of waits reads on a trace or a card: "I-1, I-2 (live), I-3 (archived)". */
-export const waitText = (waits: Wait[]) =>
-	waits
-		.map((w) =>
-			w.state === 'archived'
-				? `${w.name} (archived)`
-				: w.level === 'live'
-					? `${w.name} (live)`
-					: w.name
-		)
-		.join(', ');
+export { waitText } from '../shared';

@@ -7,7 +7,7 @@ import { tx } from './brain-store';
 import { CLAIM_LOCK, inTransaction, transaction } from './tx';
 import { intentTwins } from './duplicates';
 import { recheckTodo } from './judge-check';
-import { waitsOf } from './needs';
+import { UNMET, waitsOf } from './needs';
 import { openWork } from './open-work';
 import {
 	BUILDING,
@@ -66,9 +66,6 @@ export interface Intent {
 	state_since: string;
 }
 
-export const BOARD_SQL = `SELECT id, seq, title, description, state, position, branch, pr_number, updated_at, state_since, delegate_to,
-	needs_decision, queued_at, next_at
-	FROM intent WHERE ${IS_OPEN('state')} ORDER BY position, seq`;
 export const REQUIRES_SQL = `SELECT from_id, to_id FROM ref WHERE rel = 'requires' ORDER BY from_id, to_id`;
 /** I-8: held claims for the board. No now() in a live query: the client compares expires_at. */
 export const CLAIMS_SQL = `SELECT intent_id, agent, actor, claimed_at, expires_at FROM claim
@@ -89,6 +86,22 @@ const OWN_PASS = `(SELECT v.pass FROM verdict v
 	           WHEN i.pr_number IS NOT NULL THEN v.pr_number = i.pr_number
 	           ELSE v.ref = 'refs/heads/main' END
 	ORDER BY v.at DESC LIMIT 1)`;
+const COUNTS = `(SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
+				          WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
+				        (SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
+				          WHERE r.from_id = i.id AND r.rel = 'requires' AND ${OWN_PASS} IS TRUE) AS green,
+				        (SELECT count(*)::int FROM ref r JOIN todo t ON t.id = r.to_id
+				          WHERE r.from_id = i.id AND r.rel = 'todo') AS todos,
+				        (SELECT count(*)::int FROM ref r JOIN todo t ON t.id = r.to_id
+				          WHERE r.from_id = i.id AND r.rel = 'todo' AND t.done) AS done`;
+export const BOARD_SQL = `SELECT i.id, i.seq, i.title, i.description, i.state, i.position, i.branch, i.pr_number,
+i.updated_at, i.state_since, i.delegate_to, i.needs_decision,
+d.phase, d.state AS revision_state,
+(SELECT json_agg(json_build_object('name','I-' || x.seq,'level',n.level,'state',x.state) ORDER BY x.seq)
+ FROM intent_need n JOIN intent x ON x.id=n.need_id
+ WHERE n.intent_id=i.id AND ${STATE_IN('i.state', HOLDABLE)} AND ${UNMET}) AS waits,
+(SELECT row_to_json(c) FROM (SELECT ${COUNTS}) c) AS progress
+FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id WHERE ${IS_OPEN('i.state')} ORDER BY i.position,i.seq`;
 /** I-181: every column of an intent row, named (no SELECT *). */
 const INTENT_ROW =
 	'id, seq, title, description, goal, research, state, position, branch, pr_number, created_by, created_at, updated_at, state_since, merge_sha, delegate_to, delegated_at, needs_decision, queued_at, next_at';
@@ -621,7 +634,7 @@ export const intentOps = [
 		input: z.object({}),
 		run: (ctx) => ctx.live.expose({ sql: CLAIMS_SQL, params: [] })
 	}),
-	// I-87: the board card's progress bar, polled with the board's tick.
+	// I-87: the same counts as the board, for callers without a subscription.
 	defineOp({
 		name: 'intent.progress',
 		kind: 'query',
@@ -635,18 +648,7 @@ export const intentOps = [
 				green: number;
 				todos: number;
 				done: number;
-			}>(
-				`SELECT i.id,
-				        (SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
-				          WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
-				        (SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
-				          WHERE r.from_id = i.id AND r.rel = 'requires' AND ${OWN_PASS} IS TRUE) AS green,
-				        (SELECT count(*)::int FROM ref r JOIN todo t ON t.id = r.to_id
-				          WHERE r.from_id = i.id AND r.rel = 'todo') AS todos,
-				        (SELECT count(*)::int FROM ref r JOIN todo t ON t.id = r.to_id
-				          WHERE r.from_id = i.id AND r.rel = 'todo' AND t.done) AS done
-				 FROM intent i WHERE ${IS_OPEN('i.state')}`
-			);
+			}>(`SELECT i.id, ${COUNTS} FROM intent i WHERE ${IS_OPEN('i.state')}`);
 			return Object.fromEntries(rows.map(({ id, ...c }) => [id, c]));
 		}
 	}),

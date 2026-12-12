@@ -8,11 +8,12 @@ import type { PrCheck, PrFacts } from './shared';
 export type { PrFacts };
 import { CHECK, checkState as classify, type CheckContext } from './checks';
 import { config } from './config';
-import { gh, mergePr } from './forge-http';
+import { gh, ghWrite, mergePr } from './forge-http';
 import { branchesAndRuns, pipelineMethods } from './forge-pipeline';
-import { noOpenPr, prMethods, type PrWrite } from './forge-pr';
-import { revertMethods, type RevertResult, type RevertWrite } from './forge-revert';
+import { noOpenPr, openOrUpdatePr, type PrCall, type PrWrite } from './forge-pr';
+import { revertPr, type RevertResult, type RevertWrite } from './forge-revert';
 export { noOpenPr, type PrWrite };
+import { snapshotWorkflow } from './urls';
 import type { Statement } from './provenance';
 import type { Action, Facts } from './reconcile';
 import type { TreeEntry } from './gates';
@@ -34,7 +35,6 @@ export type Check = {
 	summary: string;
 };
 export type SnapshotTarget = { snapshot: string; candidate: string; manifest: string };
-import { snapshotWorkflow } from './urls';
 export type Forge = {
 	check(c: Check): Promise<void>;
 	/** I-61: what these PRs wait on, by number. */
@@ -262,6 +262,15 @@ export function appToken(appId: string, pem: string, repo: string) {
 
 function appForge(appId: string, pem: string, repo: string): Forge {
 	const installationToken = appToken(appId, pem, repo);
+	const pull = async (pr: number) =>
+		gh<{ title: string; head: { ref: string } }>(
+			`/repos/${repo}/pulls/${pr}`,
+			await installationToken()
+		);
+	const call: PrCall = async (method, path, body) =>
+		method === 'DELETE'
+			? ghWrite(path, await installationToken(), method)
+			: gh(path, await installationToken(), { method, body: JSON.stringify(body) });
 	return {
 		async pulls(numbers, withReview = false) {
 			const [owner, name] = repo.split('/');
@@ -311,17 +320,8 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 			}
 			return shas;
 		},
-		async title(pr) {
-			return (await gh<{ title: string }>(`/repos/${repo}/pulls/${pr}`, await installationToken()))
-				.title;
-		},
-		async branch(pr) {
-			const p = await gh<{ head: { ref: string } }>(
-				`/repos/${repo}/pulls/${pr}`,
-				await installationToken()
-			);
-			return p.head.ref;
-		},
+		title: async (pr) => (await pull(pr)).title,
+		branch: async (pr) => (await pull(pr)).head.ref,
 		async compare(base, head) {
 			const c = await gh<{ files?: { filename: string; status: string }[] }>(
 				`/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=100`,
@@ -367,8 +367,8 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 			]);
 			return { ...read, prs };
 		},
-		...prMethods(repo, installationToken),
-		...revertMethods(repo, installationToken),
+		openPr: (write) => openOrUpdatePr(call, repo, write),
+		revert: (write) => revertPr(call, repo, write),
 		async autoMerge(pr) {
 			const token = await installationToken();
 			const res = await gh<{ errors?: { message: string }[] }>('/graphql', token, {

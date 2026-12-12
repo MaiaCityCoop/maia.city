@@ -1,6 +1,9 @@
 // Runs in a disposable bare checkout. Input is the ordered snapshot assigned by Live.
 // A merge conflict is local. Missing history and Git errors invalidate the whole attempt.
 import { execFileSync } from 'node:child_process';
+import type { Pool } from 'pg';
+import { digest, manifest, type Plan } from '../api/gates/snapshot';
+import { register } from '../api/ops/snapshot';
 
 type Member = { id: string; head: string };
 export function compose(dir: string, base: string, changes: Member[]) {
@@ -24,5 +27,53 @@ export function compose(dir: string, base: string, changes: Member[]) {
 		}
 		tip = git('commit-tree', tree, '-p', tip, '-p', head, '-m', 'Integrate change ' + id);
 	}
-	return { tip: tip === base ? null : tip, conflicts };
+	return {
+		tip: tip === base ? null : tip,
+		conflicts,
+		tree: digest('tree', git('rev-parse', tip + '^{tree}'))
+	};
+}
+
+type Lease = { id: string; base: string; policy: string; members: string[] };
+type Inputs = Omit<Parameters<typeof manifest>[1], 'tree'>;
+
+// Live owns the lease. Neither Git nor storage runs inside a DB transaction.
+// Publish only to an immutable snapshot ref and read its actual SHA back.
+// A late publication can leave an orphan ref but never authorizes verification.
+export async function composeNext(
+	db: Pool,
+	dir: string,
+	inspect: (tip: string, policy: string) => Promise<{ plan: Plan; inputs: Inputs }>,
+	publish: (snapshot: string, tip: string) => Promise<string>
+) {
+	const {
+		rows: [job]
+	} = await db.query<Lease>(
+		'select id,base,policy,members from delivery.take() where id is not null'
+	);
+	if (!job) return null;
+	const { rows: changes } = await db.query<Member>(
+		"select id,head from delivery.change where id=any($1::bigint[]) and state='checking' order by array_position($1,id)",
+		[job.members]
+	);
+	if (!changes.length || changes.length !== job.members.length) throw Error('Incomplete snapshot');
+	const { tip, conflicts, tree } = compose(dir, job.base, changes);
+	let fingerprint: string | null = null;
+	let tests: string[] = [];
+	if (tip) {
+		const { plan, inputs } = await inspect(tip, job.policy);
+		if (plan.policy !== job.policy) throw Error('Snapshot policy mismatch');
+		fingerprint = manifest(plan, { ...inputs, tree });
+		await register(db, plan);
+		tests = plan.candidate.map((g) => g.key);
+		if ((await publish(job.id, tip)) !== tip) throw Error('Snapshot publication mismatch');
+	}
+	await db.query('select delivery.compose($1,$2,$3,$4,$5)', [
+		job.id,
+		conflicts,
+		tip,
+		fingerprint,
+		tests
+	]);
+	return { id: job.id, members: job.members, tip, conflicts };
 }

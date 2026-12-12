@@ -30,10 +30,10 @@ import { forProofs, toolchain } from './lean';
 import { callLive, LIVE } from './live-call';
 import { inParallel } from './pool';
 import { retry } from '../api/retry';
-import { REPOSITORY } from '../api/urls';
+import { REPOSITORY, NEXT_API_URL } from '../api/urls';
 import { invariantCount, smoke } from './smoke';
 import { trainRange } from './train';
-import { OpCallError, tolerant } from './state-sync';
+import { tolerant } from './state-sync';
 import { branchReport, holds, revertedShas } from './branch-intents';
 import { committed, divergent } from './gate-sources';
 import { githubLookup, landedPr } from './landed-pr';
@@ -98,13 +98,14 @@ function checkoutAt(sha: string) {
 // The measuring job has no token, and must not need one. I-246: the others hold none either: each
 // call to live asks live-call.ts for one, fetched again before it expires.
 const HAS_TOKEN = MODE !== 'measure';
+// G-22 applies only to bookkeeping. Missing gate operations must fail verification.
+const state = <T>(op: `state.${string}`, input: object) =>
+	tolerant(op, () => callLive<T>(op, input));
 const REF = process.env.GITHUB_REF ?? '';
 const SHA = process.env.GITHUB_SHA ?? '';
 /** Where each environment's API answers /health with the commit it serves (I-9). */
 const ENV_API: Record<string, string> = {
-	next:
-		process.env.MAIA_NEXT_API ??
-		'https://br-wild-fog-bhxug8xx-api.compute.c-10.eu-central-1.aws.neon.tech',
+	next: process.env.MAIA_NEXT_API ?? NEXT_API_URL,
 	live: LIVE
 };
 
@@ -145,8 +146,9 @@ let servedAt: number | undefined;
 /** Advances what the push carries; returns the carried merge commits (I-56: next proposes them). */
 async function advanceBranch(branch: 'next' | 'live'): Promise<string[]> {
 	await waitServed(branch);
-	const c = await tolerant('state.candidates', () =>
-		callLive<{ candidates: { intent: string; merge_sha: string }[] }>('state.candidates', {})
+	const c = await state<{ candidates: { intent: string; merge_sha: string }[] }>(
+		'state.candidates',
+		{}
 	);
 	if (!c) return [];
 	const contained = c.candidates.filter(
@@ -159,9 +161,7 @@ async function advanceBranch(branch: 'next' | 'live'): Promise<string[]> {
 	);
 	if (!contained.length) return [];
 	const shas = contained.map((x) => x.merge_sha);
-	const r = await tolerant('state.advance', () =>
-		callLive<{ moved: string[] }>('state.advance', { shas })
-	);
+	const r = await state<{ moved: string[] }>('state.advance', { shas });
 	if (r) console.log(`moved ${r.moved.join(', ') || 'nothing'}`);
 	return shas;
 }
@@ -179,9 +179,7 @@ async function syncStates() {
 		return console.log('::warning::next or live is still deploying: no state sync');
 	try {
 		const report = branchReport(WS, { main: 'origin/main', next, live });
-		const r = await tolerant('state.sync', () =>
-			callLive<{ moved: string[] }>('state.sync', report)
-		);
+		const r = await state<{ moved: string[] }>('state.sync', report);
 		if (r) console.log(`git says: moved ${r.moved.join(', ') || 'nothing'}`);
 	} catch (e) {
 		// Bookkeeping, not a gate: the next green push tries again.
@@ -265,13 +263,13 @@ type Reuse = {
  * I-66: asks the judge whether this tree was already judged; it decides from its own verdicts.
  * I-239: and whether a push run judged a gate on the same inputs (it hashes them from git).
  */
-async function reuse(): Promise<Reuse | null> {
-	const r = await tolerant('gate.reuse', () => callLive<Reuse>('gate.reuse', {}));
-	if (r?.reused)
+async function reuse(): Promise<Reuse> {
+	const r = await callLive<Reuse>('gate.reuse', {});
+	if (r.reused)
 		console.log(
 			`Already judged: ${r.from.map((s) => s.slice(0, 7)).join(', ') || 'this commit'} passed every gate with the same inputs; nothing to measure.`
 		);
-	else if (r)
+	else
 		console.log(`Measuring: ${r.missing.length} gates have no passing verdict for these inputs.`);
 	return r;
 }
@@ -282,8 +280,7 @@ const results: { gate: Gate; verdict?: Verdict; error?: string }[] = [];
  * I-95: the gates the judge still asks to measure. The others it reused (or this commit already
  * passed), so they go into the results as the judge's verdicts and are not measured again.
  */
-function afterReuse(gates: Gate[], r: Reuse | null): Gate[] {
-	if (!r) return gates;
+function afterReuse(gates: Gate[], r: Reuse): Gate[] {
 	const missing = new Set(r.missing);
 	const byId = new Map(r.verdicts.map((v) => [v.gate_id, v]));
 	for (const g of gates.filter((g) => !missing.has(g.name)))
@@ -333,13 +330,11 @@ async function reportBatch(batch: { gate: Gate; report: Result }[]) {
 		});
 	}
 }
-async function reportAll(gates: Gate[], get: (g: Gate) => Promise<Result | undefined>) {
+async function reportAll(gates: Gate[], reports: Result[]) {
+	const byId = new Map(reports.map((r) => [r.gate_id, r]));
 	const measured: { gate: Gate; report: Result }[] = [];
 	for (const g of gates) {
-		const r = await get(g).catch((e: unknown) => {
-			console.log(`::warning::${g.name} was not measured: ${e instanceof Error ? e.message : e}`);
-			return undefined;
-		});
+		const r = byId.get(g.gate_id);
 		if (!r) results.push({ gate: g, error: 'not measured' });
 		else measured.push({ gate: g, report: r });
 	}
@@ -359,7 +354,7 @@ async function reportDivergence(gates: Gate[]) {
 	diverged.push(...divergent(gates, committed(WS, 'HEAD')));
 	if (diverged.length)
 		console.log(`::error::gate versions that are not main's file: ${diverged.join(', ')}`);
-	await tolerant('gate.divergence', () => callLive('gate.divergence', { gates: diverged }));
+	await callLive('gate.divergence', { gates: diverged });
 }
 
 /** Asks live for the plan, measures every gate and reports it, in this one job (pushes). */
@@ -368,32 +363,24 @@ async function measureGates() {
 	if (REF === 'refs/heads/main') await reportDivergence(plan.gates);
 	const todo = afterReuse(plan.gates, await reuse());
 	if (todo.length) enterSandbox('gate-results');
-	const all = new Map((await measureAll(todo)).map((m) => [m.gate_id, m]));
-	await reportAll(todo, async (g) => all.get(g.gate_id));
+	await reportAll(todo, await measureAll(todo));
 	return results;
 }
 
 /** I-53: the judge posts the required check 'maia judge' for this run. */
 async function finishRun() {
 	const head = process.env.PR_HEAD_SHA;
-	const r = await callLive<{
-		conclusion: string;
-		missing: string[];
-		failing: string[];
-		posted: boolean;
-	}>('gate.finish', head ? { head_sha: head } : {}).catch((e: Error) => {
-		console.log(`::warning::gate.finish failed: ${e.message}`);
-		return null;
-	});
-	if (r) console.log(`Judge check: ${r.conclusion}${r.posted ? '' : ' (not posted here)'}`);
+	const r = await callLive<{ conclusion: string; posted: boolean }>(
+		'gate.finish',
+		head ? { head_sha: head } : {}
+	);
+	console.log(`Judge check: ${r.conclusion}${r.posted ? '' : ' (not posted here)'}`);
 }
 
 /** I-56: every gate green on next; the carried intents move to proposal for a person to sign. */
 async function propose(carried: string[]) {
 	if (!carried.length) return;
-	const r = await tolerant('state.propose', () =>
-		callLive<{ moved: string[] }>('state.propose', { shas: carried })
-	);
+	const r = await state<{ moved: string[] }>('state.propose', { shas: carried });
 	if (r) console.log(`proposed ${r.moved.join(', ') || 'nothing'}`);
 }
 
@@ -402,7 +389,7 @@ const QUEUED = process.env.GITHUB_EVENT_NAME === 'merge_group';
 
 /** Tells live where the queued PR stands; an older live without the op only warns. */
 async function queue(status: 'queued' | 'dropped', gates: string[]) {
-	await tolerant('state.queue', () => callLive('state.queue', { status, gates }));
+	await state('state.queue', { status, gates });
 }
 
 /**
@@ -425,12 +412,12 @@ async function exitStage(code: number): Promise<never> {
 					stageStarted: STAGE_STARTED
 				})
 			: undefined;
-	const r = await tolerant('stage.report', () =>
-		callLive<StageReport>('stage.report', { seconds, switch: neonWait })
-	).catch((e: Error) => {
-		console.log(`::warning::stage.report failed: ${e.message}`);
-		return null;
-	});
+	const r = await callLive<StageReport>('stage.report', { seconds, switch: neonWait }).catch(
+		(e: Error) => {
+			console.log(`::warning::stage.report failed: ${e.message}`);
+			return null;
+		}
+	);
 	if (r)
 		console.log(
 			`${r.stage} stage took ${seconds} s${r.switch ? ` (Neon's switch ${r.switch} s, ours ${r.seconds} s)` : ''}${r.verdicts.map((v) => `; ${v.gate} ${v.pass ? 'PASS' : 'FAIL'} median ${v.value} (<= ${v.limit})`).join('')}`
@@ -442,10 +429,8 @@ const pushed = /^refs\/heads\/(next|live)$/.exec(REF)?.[1] as 'next' | 'live' | 
 if (pushed === 'next') {
 	// I-68: the judge posts 'maia ci' on this commit when CI passed its tree on main; the live
 	// promotion PR's head is this commit, so live does not run CI again.
-	const ci = await tolerant('ci.carry', () => callLive<{ pass: boolean }>('ci.carry', {})).catch(
-		(e: Error) => (console.log(`::warning::ci.carry failed: ${e.message}`), null)
-	);
-	if (ci) console.log(`maia ci on next: ${ci.pass ? 'carried' : 'no CI pass for this tree'}`);
+	const ci = await callLive<{ pass: boolean }>('ci.carry', {});
+	console.log(`maia ci on next: ${ci.pass ? 'carried' : 'no CI pass for this tree'}`);
 	// I-153: measuring needs only the tree, so it runs while next deploys and settles. Its error,
 	// if any, surfaces where it is awaited; nothing is proposed before every gate is green.
 	const measuring = measureGates();
@@ -501,7 +486,7 @@ if (MODE === 'plan') {
 	const plan = await fetchPlan();
 	// I-66, I-95: the measuring job measures only what the judge did not reuse.
 	const r = await reuse();
-	if (r) plan.gates = plan.gates.filter((g) => r.missing.includes(g.name));
+	plan.gates = plan.gates.filter((g) => r.missing.includes(g.name));
 	mkdirSync(join(dir, 'sources'), { recursive: true });
 	await fetchSources(plan.gates);
 	for (const g of plan.gates) {
@@ -535,8 +520,7 @@ if (MODE === 'report') {
 				.filter((f) => f.endsWith('.json'))
 				.flatMap((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as Result[])
 		: [];
-	const kept = new Map(acceptResults(todo, raw).map((r) => [r.gate_id, r]));
-	await reportAll(todo, async (g) => kept.get(g.gate_id));
+	await reportAll(todo, acceptResults(todo, raw));
 	const red = results.filter((r) => !r.verdict?.pass).map((r) => r.gate.name);
 	if (QUEUED && red.length) await queue('dropped', red);
 	await finishRun();
@@ -556,7 +540,7 @@ const pr =
 			})
 		: null;
 // I-14: the merge activates the gate changes its intent proposed, before main is planned.
-if (pr) await tolerant('gate.apply', () => callLive('gate.apply', { pr }));
+if (pr) await callLive('gate.apply', { pr });
 // I-379: the push that lands a revert puts back the gate versions the reverted merges applied,
 // before main is planned: code and gate versions leave main together.
 const reverted =
@@ -566,10 +550,8 @@ const reverted =
 			)
 		: [];
 if (reverted.length) {
-	const r = await tolerant('gate.revert', () =>
-		callLive<{ restored: string[] }>('gate.revert', { shas: reverted })
-	);
-	if (r) console.log(`Revert landed: ${r.restored.join(', ') || 'no gate version'} put back`);
+	const r = await callLive<{ restored: string[] }>('gate.revert', { shas: reverted });
+	console.log(`Revert landed: ${r.restored.join(', ') || 'no gate version'} put back`);
 }
 
 await measureGates();
@@ -582,9 +564,7 @@ if (REF === 'refs/heads/main') {
 			? diff.stdout.toString().split('\n').filter(Boolean).slice(0, 5000)
 			: undefined;
 		if (!paths) console.log('::warning::git diff HEAD^ failed; the Proposal shows areas unknown.');
-		const r = await tolerant('state.merged', () =>
-			callLive<{ moved: string[] }>('state.merged', { pr, paths })
-		);
+		const r = await state<{ moved: string[] }>('state.merged', { pr, paths });
 		if (r)
 			console.log(`PR #${pr} landed: ${r.moved.join(', ') || 'no intent in working'} -> merged`);
 	} else console.log(`::error::No PR landed ${SHA.slice(0, 7)} "${subject}"; no intent moved.`);
@@ -669,13 +649,11 @@ async function blameTrain(failed: string[]): Promise<boolean> {
 		return false;
 	}
 	console.log(`Red train on next: blamed ${guilty.sha.slice(0, 7)} "${guilty.subject}"`);
-	const r = await tolerant('state.red_train', () =>
-		callLive<{ moved: string[] }>('state.red_train', {
-			pr: guilty.pr,
-			sha: guilty.sha,
-			checks: failed
-		})
-	);
+	const r = await state<{ moved: string[] }>('state.red_train', {
+		pr: guilty.pr,
+		sha: guilty.sha,
+		checks: failed
+	});
 	// I-321: live opens the revert PR itself.
 	if (r)
 		console.log(`PR #${guilty.pr}: ${r.moved.join(', ') || 'no intent in the train'} -> working`);
@@ -688,9 +666,7 @@ async function blameTrain(failed: string[]): Promise<boolean> {
  * intent back to working.
  */
 async function blame(red: { gate: Gate; limit: number }[]) {
-	const last = await tolerant('state.last_green', () =>
-		callLive<{ sha: string | null }>('state.last_green', {})
-	);
+	const last = await state<{ sha: string | null }>('state.last_green', {});
 	if (!last) return;
 	const good = last.sha;
 	// Held to the same limit the judge used (the rule tightened by the baseline).
@@ -714,9 +690,11 @@ async function blame(red: { gate: Gate; limit: number }[]) {
 	}
 	console.log(`Red on main: blamed ${guilty.sha.slice(0, 7)} "${guilty.subject}"`);
 	if (guilty.pr == null) return;
-	const r = await tolerant('state.red', () =>
-		callLive<{ moved: string[] }>('state.red', { pr: guilty.pr, sha: guilty.sha, gates: names })
-	);
+	const r = await state<{ moved: string[] }>('state.red', {
+		pr: guilty.pr,
+		sha: guilty.sha,
+		gates: names
+	});
 	// I-321: live opens the revert PR itself, through its outbox.
 	if (r) console.log(`PR #${guilty.pr}: ${r.moved.join(', ') || 'no delivered intent'} -> working`);
 }

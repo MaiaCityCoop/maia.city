@@ -21,9 +21,13 @@ type Active = GateDef & {
  * I-228: only the session holding the intent's live claim reads its branch, not merely one the
  * fence lets through (an unclaimed intent is editable by anyone).
  */
-export async function heldBranch(ctx: OpContext, id: string) {
-	const [row] = await ctx.db.query<{ branch: string | null; held: boolean }>(
-		`SELECT i.branch, EXISTS (SELECT 1 FROM claim c WHERE c.intent_id = i.id AND c.holder = $2
+export async function heldRevision(ctx: OpContext, id: string) {
+	const [row] = await ctx.db.query<{
+		branch: string | null;
+		pr_number: number | null;
+		held: boolean;
+	}>(
+		`SELECT i.branch,i.pr_number, EXISTS (SELECT 1 FROM claim c WHERE c.intent_id = i.id AND c.holder = $2
 		   AND c.expires_at > now()) AS held
 		 FROM intent i WHERE i.id = $1`,
 		[id, holderOf(ctx)]
@@ -35,8 +39,11 @@ export async function heldBranch(ctx: OpContext, id: string) {
 		);
 	if (!row.branch)
 		throw new OpError(400, 'bad_input: the intent has no branch; set it with intent.update first');
-	return row.branch;
+	return { branch: row.branch, pr: row.pr_number };
 }
+
+export const heldBranch = async (ctx: OpContext, id: string) =>
+	(await heldRevision(ctx, id)).branch;
 
 type FromBranch = {
 	proposed: { gate: string; name: string; path: string; def_hash: string; source_hash: string }[];

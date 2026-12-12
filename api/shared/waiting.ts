@@ -47,3 +47,15 @@ export function waitingReason(facts: PrFacts | undefined, decision: string | nul
 	if (missing.length) return `checks missing: ${missing.join(', ')}`;
 	return 'checks passed, waiting to merge';
 }
+
+/** How a list of waits reads on a trace or a card: "I-1, I-2 (live), I-3 (archived)". */
+export const waitText = (waits: { name: string; state: string; level: string }[]) =>
+	waits
+		.map((w) =>
+			w.state === 'archived'
+				? `${w.name} (archived)`
+				: w.level === 'live'
+					? `${w.name} (live)`
+					: w.name
+		)
+		.join(', ');

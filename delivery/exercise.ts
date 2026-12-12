@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { collect, type Assignment } from './verify';
-import { plan, sourceHash, verdicts, bind, manifest } from '../api/gates/snapshot';
+import { plan, sourceHash, verdicts, bind, manifest, digest } from '../api/gates/snapshot';
 import { generateKeyPair, SignJWT } from 'jose';
 import { CI_ISSUER, CI_REPOSITORY } from '../api/ci';
 import {
@@ -20,7 +20,9 @@ import {
 	type Target,
 	type Report
 } from '../api/ops/snapshot';
-import { compose } from './compose';
+import { gitPublisher } from './publish';
+import { scannerInputs } from './checkout';
+import { composeNext } from './compose';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-integration-'));
 const db = new pg.Pool({ host: dir, port: 54839, database: 'postgres', max: 72 });
@@ -42,10 +44,23 @@ try {
 		)
 	);
 	await db.query('alter table forge_outbox add column adapter text');
-	await db.query(readFileSync(new URL('./live.sql', import.meta.url), 'utf8'));
+	await db.query(
+		readFileSync(
+			new URL('../db/migrations/env/20261212190447_delivery.sql', import.meta.url),
+			'utf8'
+		)
+	);
 	git('init', '-q');
 	git('config', 'user.name', 'Local fixture');
 	git('config', 'user.email', 'fixture@example.invalid');
+	git('init', '-q', '--bare', 'remote.git');
+	git('remote', 'add', 'origin', join(dir, 'remote.git'));
+	for (const input of scannerInputs) {
+		const path = input.endsWith('/') ? input + 'fixture' : input;
+		if (input.endsWith('/')) mkdirSync(join(dir, input), { recursive: true });
+		writeFileSync(join(dir, path), '{}');
+		git('add', path);
+	}
 	const file = join(dir, 'shared.ts');
 	const lines = Array.from(
 		{ length: 100 },
@@ -98,15 +113,16 @@ try {
 	await assert.rejects(
 		collect(dir, { checks: [{ ...checks[0], path: inventory[1].path }], sources: {} }, 1)
 	);
+	const base = commit(lines);
+	const runtime = { toolchain: hash(Bun.version), environment: hash('local') };
 	const inputs = {
-		dependencies: hash('dependencies'),
-		toolchain: hash(Bun.version),
-		runner: hash('runner'),
-		environment: hash('local')
+		...runtime,
+		dependencies: sourceHash(Buffer.from('{}')),
+		runner: digest('runner', base)
 	};
 	const manifestOf = (tip: string) =>
-		manifest(work, { ...inputs, tree: hash(git('rev-parse', tip + '^{tree}')) });
-	const base = commit(lines);
+		manifest(work, { ...inputs, tree: digest('tree', git('rev-parse', tip + '^{tree}')) });
+
 	const change = (n: number, v: number) =>
 		commit(
 			lines.map((l, i) => (i === n ? l.replace('= 0', '= ' + v) : l)),
@@ -148,15 +164,9 @@ try {
 	]);
 	const admit = async (h: string, d: string[] = [], i = randomUUID()) =>
 		(await one('select delivery.admit($1,$2,$3,$4) as id', [i, h, hash(h), d])).id;
-	const take = async () => one('select * from delivery.take()');
-	const report = async (id: string, bad: string[], tip: string | null) =>
-		rows('select delivery.compose($1,$2,$3,$4,$5)', [
-			id,
-			bad,
-			tip,
-			tip ? manifestOf(tip) : null,
-			work.candidate.map((c) => c.key)
-		]);
+	const { inspect, publish, next } = gitPublisher(db, dir, runtime);
+	await assert.rejects(inspect(base, hash('unknown')), /Missing Live policy/);
+	await assert.rejects(publish('../main', base), /Invalid snapshot/);
 	const blob = async (hash: string) => {
 		const entry = inventory.find((i) => i.source === hash);
 		return entry ? readFileSync(join(dir, entry.path)) : null;
@@ -297,26 +307,37 @@ try {
 	assert.equal(new Set(ids).size, 65);
 	const bad = await admit(other);
 	await admit(change(66, 1), [bad]);
-	const attempts = await Promise.all(Array.from({ length: 16 }, take));
-	const leases = attempts.filter((j) => j.id);
+	const attempts = await Promise.all(Array.from({ length: 16 }, next));
+	const leases = attempts.filter((j) => j !== null);
 	assert.equal(leases.length, 1);
-	let job = leases[0],
-		merged = 0;
-	while (job.id) {
-		const members = await rows(
-			'select id,head from delivery.change where id=any($1) order by array_position($1,id)',
-			[job.members]
-		);
-		const { tip, conflicts } = compose(dir, job.base, members);
-		await assert.rejects(report(job.id, ['99999'], tip));
-		await report(job.id, conflicts, tip);
-		if (tip) {
-			await finish(job.id, tip, true);
-			merged += members.length - conflicts.length;
+	let merged = 0;
+	for (let job: Awaited<ReturnType<typeof next>> = leases[0]; job; job = await next()) {
+		if (job.tip) {
+			const parents: string[] = git(
+				'rev-list',
+				'--first-parent',
+				'--reverse',
+				'--format=%s',
+				'--no-commit-header',
+				base + '..' + job.tip
+			).split('\n');
+			assert.deepEqual(
+				parents.slice(merged),
+				job.members
+					.filter((id) => !job.conflicts.includes(id))
+					.map((id) => 'Integrate change ' + id)
+			);
+			await finish(job.id, job.tip, true);
+			merged += job.members.length - job.conflicts.length;
 		}
-		job = await take();
 	}
 	assert.equal(merged, 65);
+	const firstRef = 'refs/heads/maia/snapshots/' + leases[0].id;
+	const initial = git('ls-remote', 'origin', firstRef);
+	assert.equal(initial, leases[0].tip + '\t' + firstRef);
+	await assert.rejects(publish(leases[0].id, base), /Snapshot Git operation failed/);
+	assert.equal(git('ls-remote', 'origin', firstRef), initial);
+	console.log('Live policy and Git inventory verified. Bare remote refused snapshot replacement.');
 	const state = async () => (await one('select verified from delivery.stream')).verified;
 	const good = await state();
 	assert.equal(
@@ -337,11 +358,8 @@ try {
 	// An abandoned job cannot overwrite a later result. A red group is isolated by subdivision.
 	const head = change(70, 1);
 	const recovered = await admit(head);
-	const { tip: lostTip } = compose(dir, good, [{ id: recovered, head }]);
-	assert(lostTip);
-
-	const abandoned = await take();
-	await report(abandoned.id, [], lostTip);
+	const abandoned = await next();
+	assert(abandoned?.tip);
 	let starts = 0;
 	const lost = async () => {
 		starts++;
@@ -353,16 +371,20 @@ try {
 	await rows("update delivery.snapshot set deadline=now()-interval '1 minute' where id=$1", [
 		abandoned.id
 	]);
-	await assert.rejects(report(abandoned.id, [], lostTip));
+	await assert.rejects(
+		rows("select delivery.compose($1,'{}',$2,$3,'{}')", [
+			abandoned.id,
+			abandoned.tip,
+			manifestOf(abandoned.tip)
+		])
+	);
 	const failing = await admit(change(67, 1));
 	const sibling = await admit(change(69, 1));
 	let split = false;
 	for (let i = 0; i < 4; i++) {
-		const j = await take();
-		const batch = await rows('select id,head from delivery.change where id=any($1)', [j.members]);
-		const { tip } = compose(dir, j.base, batch);
-		assert(tip);
-		await report(j.id, [], tip);
+		const j = await next();
+		assert(j?.tip);
+		const { tip } = j;
 		const prior = await state();
 		const pass = !j.members.includes(failing);
 		if (j.members.length > 1) split = true;
@@ -416,6 +438,35 @@ try {
 	console.log(
 		'Fixture stage, consent, deployment and board agreed on 67 included changes. Replays and mismatches refused.'
 	);
+
+	await admit(change(0, 3));
+	const empty = await next();
+	assert(empty && !empty.tip && empty.conflicts.length === 1);
+	assert.equal(
+		await one('select key from forge_outbox where key=$1', ['snapshot:' + empty.id]),
+		undefined
+	);
+	await admit(change(85, 1));
+	await assert.rejects(
+		composeNext(db, dir, inspect, async (id, tip) => {
+			await assert.rejects(
+				rows("select delivery.compose($1,'{99999}',$2,$3,'{}')", [id, tip, manifestOf(tip)]),
+				/invalid conflicts/
+			);
+			await rows("update delivery.snapshot set deadline=now()-interval '1 minute' where id=$1", [
+				id
+			]);
+			const renewed = await next();
+			assert(renewed?.tip && renewed.id !== id);
+			assert.equal(
+				await one('select key from forge_outbox where key=$1', ['snapshot:' + id]),
+				undefined
+			);
+			return publish(id, tip);
+		}),
+		/stale snapshot/
+	);
+	console.log('Conflict-only batch skipped publication and stale publication could not dispatch');
 } finally {
 	await db.end();
 	if (started) run('pg_ctl', '-D', 'data', '-m', 'fast', 'stop');
