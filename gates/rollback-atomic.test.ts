@@ -15,7 +15,7 @@ import { activeGate } from '../test/helpers/active-gate';
 
 let run: (name: string, input?: object) => Promise<any>;
 let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
-useLocal('gate-rollback');
+const { ctx } = useLocal('gate-rollback');
 const admin: User = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
 beforeAll(async () => {
@@ -63,19 +63,24 @@ test("a hand-back keeps the culprit's gate versions until its revert lands on ma
 
 	const merge = '1'.repeat(40);
 	await ci('gate.apply', { pr: 701 }, push('main', merge));
-	await ci('state.merged', { pr: 701 }, push('main', merge));
+	await expect(ci('state.merged', { pr: 701 }, push('main', merge))).rejects.toThrow('unknown_op');
 	const applied = { def_hash: v2.def_hash, state: 'active' };
 	expect(await version(kept.id)).toEqual(applied);
 	const addedBefore = await version(added.id);
 	expect(addedBefore.state).toBe('active');
 
-	// Bisect blames it: the intent goes back to a worker, its code is still on main, so are its gates.
-	const red = await ci(
-		'state.red',
-		{ pr: 701, sha: merge, gates: ['G-1'] },
-		push('main', '2'.repeat(40))
-	);
-	expect(red.moved).toHaveLength(1);
+	// A stale callback and an interrupted Live transaction cannot restore a partial gate set.
+	await expect(
+		ci('state.red', { pr: 701, sha: merge, gates: ['G-1'] }, push('main', merge))
+	).rejects.toThrow('unknown_op');
+	const { transaction } = await import('../api/ops/tx');
+	const { restoreGateChanges } = await import('../api/judge');
+	await expect(
+		transaction(ctx, async (t) => {
+			expect((await restoreGateChanges(t, i.id, merge)).sort()).toEqual([kept.id, added.id].sort());
+			throw Error('interrupted restore');
+		})
+	).rejects.toThrow('interrupted restore');
 	expect(await version(kept.id)).toEqual(applied);
 	expect((await version(added.id)).state).toBe('active');
 
@@ -109,12 +114,12 @@ test("a hand-back keeps the culprit's gate versions until its revert lands on ma
 	).toEqual([]);
 });
 
-test('the hand-back itself restores no gate version', async () => {
-	const src = await Bun.file('api/ops/ci.ts').text();
-	const body = src.slice(src.indexOf('async function handBack'));
-	expect(body.slice(0, body.indexOf('\n}\n'))).not.toContain('restoreGateChanges');
+test('a stale actor has no recovery operation', async () => {
+	await expect(ci('state.red', { pr: 701 }, push('main', '2'.repeat(40)))).rejects.toThrow(
+		'unknown_op'
+	);
+	await expect(run('gate.revert', { shas: ['1'.repeat(40)] })).rejects.toThrow();
 });
-
 test('the reverted commits are read from a landed commit message', () => {
 	const a = 'a'.repeat(40);
 	const b = 'b'.repeat(40);

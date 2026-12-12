@@ -39,9 +39,30 @@ Only Live calls the SQL functions. A trusted caller must validate identity, leas
 
 One verification slot limits throughput. A five-minute cycle needs five successful changes on average for 60/hour, before retries. Independent admissions continue during verification. A database outage or a broken shared verifier can still stop progress.
 
+## Admission and policy review
+
+`intent.submit` records the approved head and prerequisite revisions in one
+transaction. The board and admission read the same dependency status. Verified
+prerequisites satisfy code dependencies. Live dependencies require observation.
+A failed prerequisite's replacement needs a new review of dependent revisions.
+
+A pending gate proposal returns `policy_review_required` before the intent can
+enter a cumulative release. Keep its proposal open for the policy review.
+The branch CI writer cannot activate a policy once the Live stream exists.
+The signed policy transition is still required before enabling production.
+
+## Deployment boundary
+
+`selectAuthorization` verifies the proof, manifest and artifact against Live.
+For production it also verifies the stage evidence and signed receipt. Read it
+immediately before deploying. It does not lease the target. The observer
+records what is already serving. The branch deploy action rebuilds code and
+cannot be used to publish the approved archive.
+
 ## Required before activation
 
-- Run the trusted Git publisher with admitted objects on the production host. Bind dependency changes and policy versions to the admitted revision. Reconcile existing intent IDs and preserve history.
-- Independently validate composition and signed results. Run all protected gates, including negative controls, on the required inputs. Measure sustained production-like load and failure recovery.
-- Verify the Live board and manual delegation in staging. Connect the real passkey challenge, artifact storage, deploy and recovery. Test rollback from an isolated migration.
-- In the same cut remove old workflow dispatch, promotion branches, duplicate CI, legacy state writers and UI. Require signed approval of any changed gate coverage. Never run both coordinators on production.
+- Provision the trusted publisher and the initial reviewed registry on Live.
+- Bind and verify the owner-approved policy transition and its rollback.
+- Install a serialized deployer for the verified archive and test recovery.
+- Reconcile in-flight intent IDs, check the board on staging, then verify one
+  real signed delivery and measure sustained throughput under contention.

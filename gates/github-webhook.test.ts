@@ -139,7 +139,7 @@ test("no event wakes a workflow, a promotion's neither: live's own pass acts on 
 	expect(await row(803)).toBeTruthy();
 });
 
-test('the fallback refresh keeps every open PR and reads them in one call', async () => {
+test('the fallback refresh keeps every open PR with one inventory read', async () => {
 	const { id } = await run('intent.create', { title: 'Still open' });
 	await run('intent.update', { intent: id, pr_number: 804 });
 	await sql(`INSERT INTO pr_facts (pr_number, facts) VALUES (999, '{}')`);
@@ -149,8 +149,7 @@ test('the fallback refresh keeps every open PR and reads them in one call', asyn
 	expect(asked).toHaveLength(1);
 	expect(await row(999)).toBeUndefined();
 	expect(await row(804)).toBeTruthy();
-	// I-266: the pipeline actor's survey is the pass that reads them.
-	expect(read('api/ops/pipeline-survey.ts')).toMatch(/refreshOpen\(ctx, facts\.prs\)/);
+	expect(read('api/ops/jobs.ts')).toContain('refreshOpen(ctx)');
 });
 
 test('the board follows the rows live and no longer polls GitHub', async () => {

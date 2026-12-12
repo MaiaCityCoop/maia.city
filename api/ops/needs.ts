@@ -12,7 +12,10 @@ export { NEED_LEVELS, type NeedLevel };
 export type Wait = { id: string; name: string; level: NeedLevel; state: string };
 
 /** The SQL condition, over intent_need n and the needed intent x, that a need is not met yet. */
-export const UNMET = NEED_UNMET('x.state', 'n.level');
+// A submitted revision is authoritative even when the intent's stored state lags.
+export const UNMET = `coalesce((select case n.level when 'live' then dep.phase <> 'live'
+ else dep.state <> 'verified' end from delivery.board dep where dep.intent=x.id),
+ ${NEED_UNMET('x.state', 'n.level')})`;
 
 /**
  * What each of the given intents still waits for, in one read: its needs whose intent has not

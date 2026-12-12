@@ -1,11 +1,4 @@
-// G (I-241) A re-run re-plans when its intent's gate versions or PR link changed. On 2026-12-09
-// PR #509 planned G-274 at 15:44:05, its redefinition was proposed at 15:44:38, and every re-run
-// kept measuring the superseded version, because the plan was pinned to the run id and GitHub
-// re-runs keep it. PR #529's first run planned before its intent was linked, and re-runs never
-// linked it. Now a plan remembers what it was made from (the PR's intent and its proposed
-// versions); a new attempt of the run plans again when that changed, and keeps the pin (I-76)
-// when it did not. I-298: it also plans again when a merge activated a gate version the pin does
-// not hold, so the re-run measures it. Within one attempt the plan never moves.
+// An attempt stays pinned. The next attempt sees an explicit receipt and new gate versions.
 import { afterEach, expect, test } from 'bun:test';
 import type { CiClaims } from '../api/ci';
 import { useBrain } from '../test/helpers/brain';
@@ -22,18 +15,6 @@ const ci = async (name: string, input: object, c: CiClaims) =>
 const plan = (pr: number, attempt: number) =>
 	ci('gate.plan', {}, claims(pr, attempt)) as Promise<Plan>;
 
-async function forge(titles: Record<number, string>) {
-	const { setForge } = await import('../api/forge');
-	const { forge: f } = recordingForge({
-		title: async (pr) => {
-			const t = titles[pr];
-			if (t == null) throw new Error('github unreachable');
-			return t;
-		},
-		branch: async (pr) => `avenMAIA/pr-${pr}`
-	});
-	setForge(f);
-}
 afterEach(async () => (await import('../api/forge')).setForge(null));
 
 const source = (s: string) => ({ base64: b64(`// ${s}`) });
@@ -79,14 +60,16 @@ test('a re-run measures a gate version proposed after the run planned', async ()
 	expect([f.failing, f.missing]).toEqual([[], []]);
 });
 
-test('a re-run links a PR that was not linked when the run planned', async () => {
+test('a new attempt sees a receipt that arrived after the first plan', async () => {
 	const i = await intentWithGate('Linked later');
-	// GitHub unreachable: the first attempt plans without the link.
-	await forge({});
 	const p1 = await plan(962, 1);
 	expect(p1.intent).toBeNull();
 	expect(versionOf(p1, i.gate)).toBeUndefined();
-	await forge({ 962: `Linked later (I-${i.seq})` });
+	await run('intent.claim', { intent: i.id });
+	await run('intent.update', { intent: i.id, branch: 'codex/later' });
+	(await import('../api/forge')).setForge(recordingForge({ openPr: async () => 962 }).forge);
+	await run('intent.pr', { intent: i.id, title: 'Linked later (I-' + i.seq + ')' });
+	expect((await plan(962, 1)).intent).toBeNull();
 	const p2 = await plan(962, 2);
 	expect(p2.intent).toBe(`I-${i.seq}`);
 	expect(versionOf(p2, i.gate)).toBe(i.def);

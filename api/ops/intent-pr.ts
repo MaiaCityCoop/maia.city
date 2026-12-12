@@ -15,14 +15,39 @@ const PROTECTED = new Set(['main', 'next', 'live']);
 /** Only a feature branch may get an intent PR. */
 const featureBranch = (b: string) => /^[\w][\w./-]*$/.test(b) && !PROTECTED.has(b);
 
-// The holder requested this exact intent and branch. A late outbox response
-// cannot replace a manual assignment or attach to a different branch.
-export async function linkRequestedPr(ctx: OpContext, id: string, branch: string, number: number) {
+// A queued request belongs to one lease, even if its owner reclaims the same branch.
+const REQUESTED = `id=$1 AND branch=$2 AND ${STATE_IN('state', HOLDABLE)}
+ AND EXISTS (SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$3 AND token=$4 AND expires_at>clock_timestamp())`;
+
+export async function currentPrRequest(
+	ctx: OpContext,
+	id: string,
+	branch: string,
+	holder: string,
+	token: number
+) {
+	if (!featureBranch(branch) || !Number.isSafeInteger(token) || token <= 0) return false;
+	const [current] = await ctx.db.query(`SELECT 1 FROM intent WHERE ${REQUESTED}`, [
+		id,
+		branch,
+		holder,
+		token
+	]);
+	return !!current;
+}
+
+export async function linkRequestedPr(
+	ctx: OpContext,
+	id: string,
+	branch: string,
+	number: number,
+	holder: string,
+	token: number
+) {
 	if (!Number.isSafeInteger(number) || number <= 0) throw Error('Invalid PR receipt');
 	await ctx.db.query(
-		`UPDATE intent SET pr_number=$3,updated_at=now()
- WHERE id=$1 AND branch=$2 AND pr_number IS NULL AND ${STATE_IN('state', HOLDABLE)}`,
-		[id, branch, number]
+		`UPDATE intent SET pr_number=$5,updated_at=now() WHERE ${REQUESTED} AND pr_number IS NULL`,
+		[id, branch, holder, token, number]
 	);
 }
 
@@ -53,11 +78,24 @@ export const intentPrOps = [
 				if (!ready) throw new OpError(400, 'not_ready');
 				if ((await waitsOf(t, [id])).get(id)?.length || (await openTodos(t, id)).length)
 					throw new OpError(400, 'open_work');
-				const review = digest('review', [id, pr, approval]);
+				// A policy change must be reviewed before it joins the cumulative release.
+				const [pending] = await t.db.query(
+					'SELECT 1 FROM gate_change WHERE intent_id=$1 AND applied_at IS NULL LIMIT 1',
+					[id]
+				);
+				if (pending) throw new OpError(400, 'policy_review_required');
+				const deps = await t.db.query<{ id: string; level: string; revision: string | null }>(
+					`
+ SELECT n.need_id as id,n.level,d.id::text as revision FROM intent_need n
+ LEFT JOIN delivery.change d ON d.intent=n.need_id AND d.state='verified'
+ WHERE n.intent_id=$1 ORDER BY n.need_id`,
+					[id]
+				);
+				const review = digest('review', [id, pr, approval, deps]);
 				const [row] = await t.db.query<{ revision: string }>(
-					`SELECT delivery.admit($1,$2,$3)::text AS revision FROM delivery.stream
+					`SELECT delivery.admit($1,$2,$3,$5::bigint[])::text AS revision FROM delivery.stream
 WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND expires_at>clock_timestamp())`,
-					[id, i.head, review, holderOf(t)]
+					[id, i.head, review, holderOf(t), deps.flatMap((d) => (d.revision ? [d.revision] : []))]
 				);
 				if (!row) throw new OpError(403, 'not_admitted');
 				return { ...row, head: i.head, review };
@@ -80,14 +118,18 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND expires_at
 				const branch = await heldBranch(ctx, id);
 				if (!featureBranch(branch))
 					throw new OpError(400, `bad_input: no intent PR may come from "${branch}"`);
-				const [row] = await ctx.db.query<{ seq: string }>(
-					'SELECT seq::text AS seq FROM intent WHERE id = $1',
-					[id]
+				const holder = holderOf(ctx);
+				const [row] = await ctx.db.query<{ seq: string; token: number }>(
+					'SELECT i.seq::text AS seq,c.token::int AS token FROM intent i JOIN claim c ON c.intent_id=i.id WHERE i.id=$1 AND c.holder=$2 AND c.expires_at>clock_timestamp()',
+					[id, holder]
 				);
+				if (!row) throw new OpError(403, 'not_holder');
 				if (!new RegExp(`\\(I-${row!.seq}\\)\\s*$`).test(i.title))
 					throw new OpError(400, `bad_input: the title must end with "(I-${row!.seq})"`);
 				const sent = await send(ctx, {
 					kind: 'pr',
+					holder,
+					token: row.token,
 					intent: id,
 					branch,
 					title: i.title,

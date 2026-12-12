@@ -4,14 +4,14 @@
 // (I-11). Until then they stay merged, marked as being checked on next (I-78); a failing gate holds
 // them there. Only main moves a baseline.
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+
 import { activeGate } from '../test/helpers/active-gate';
 import type { User } from '../api/identity';
 import { b64, claims, gateDef } from '../test/helpers/fixtures';
-import { useLocal } from '../test/helpers/local';
+import { liveRelease } from '../test/helpers/live-release';
 
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { run, ci } = useLocal('gate-next', { as: person });
+const { run, ci, sql, activate, start, key } = liveRelease('gate-next');
 
 const push = (branch: 'main' | 'next', sha: string) =>
 	claims.main(sha, { branch, runId: `r-${branch}-${sha[0]}` });
@@ -42,31 +42,27 @@ test('a report from next is judged, but only main moves the baseline', async () 
 	expect(onMain.tightened).toBe(true);
 });
 
-test('state.propose moves tested intents on next to proposal; only next may propose', async () => {
-	const i = await run('intent.create', { title: 'Tested on next', state: 'working' });
-	await run('intent.update', { intent: i.id, pr_number: 777 });
-	const merge = 'c'.repeat(40);
-	await ci('state.merged', { pr: 777 }, push('main', merge));
-	await ci('state.advance', { shas: [merge] }, push('next', 'd'.repeat(40)));
-	const onNext = await run('intent.get', { intent: i.id });
-	expect(onNext.state).toBe('merged');
-	expect(
-		(await run('intent.list')).find((x: { id: string }) => x.id === i.id).next_at
-	).toBeTruthy();
+test('a failed or incomplete measurement cannot move Live or stage a snapshot', async () => {
+	await activate();
+	const j = await start('c');
+	await expect(j.finish({})).rejects.toThrow('incomplete or unexpected verdicts');
+	await expect(j.finish({ [key]: true, extra: true })).rejects.toThrow(
+		'incomplete or unexpected verdicts'
+	);
+	await j.finish({ [key]: false });
+	expect(await j.phase()).toBe('building');
+	await expect(j.stage()).rejects.toThrow('stale stage');
+	expect(await run('release.pending')).toBeNull();
 	await expect(
-		ci('state.propose', { shas: [merge] }, push('main', 'e'.repeat(40)))
-	).rejects.toThrow();
-	const r = await ci('state.propose', { shas: [merge] }, push('next', 'f'.repeat(40)));
-	expect(r.moved).toEqual([(await run('intent.get', { intent: i.id })).name]);
-	expect((await run('intent.get', { intent: i.id })).state).toBe('proposal');
+		ci('state.propose', { shas: [j.candidate] }, push('next', j.candidate))
+	).rejects.toThrow('unknown_op');
+	expect(await sql('select verified from delivery.stream')).toEqual([{ verified: 'a'.repeat(40) }]);
 });
-
-test('the runner measures the gates on next and proposes only when all pass', () => {
-	const src = readFileSync('scripts/gate-runner.ts', 'utf8');
-	const next = src.slice(src.indexOf("if (pushed === 'next')"));
-	const block = next.slice(0, next.indexOf('\n}\n'));
-	expect(block).toMatch(/measureGates\(/);
-	expect(block).toMatch(/\bpropose\(/);
-	expect(block.indexOf('measureGates(')).toBeLessThan(block.search(/\bpropose\(/));
-	expect(src).toMatch(/async function propose\([\s\S]{0,300}'state\.propose'/);
+test('a fresh green result stages only its exact archive, never a replay', async () => {
+	const j = await start('d');
+	await j.finish();
+	await expect(j.finish()).rejects.toThrow();
+	await expect(j.stage('c'.repeat(64))).rejects.toThrow('stale stage');
+	await j.attest();
+	expect((await run('release.pending')).candidate).toBe(j.candidate);
 });

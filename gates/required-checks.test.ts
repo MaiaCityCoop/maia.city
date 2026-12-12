@@ -1,18 +1,9 @@
-// G (I-213) Every required check has a producer, and one list says which. 2026-12-09: an agent
-// required 'maia judge' on next and live by hand; nothing posts it there, so every release to
-// live sat blocked for 40 minutes with auto-merge on and nobody told. Now api/checks.ts is the one
-// list of required checks (name, the App that posts it, the branches it guards); the judge's names,
-// the branch rules (.github/rulesets/checks-*.json, generated from it), the reconcile pass and this
-// gate all read it. Each check is proved to be posted on every branch that requires it and is
-// pinned to its App, so no status from another token can stand in for it. Live requires
-// 'maia release', posted only when a person signs the release with their passkey. A promotion
-// that still cannot merge after 10 minutes turns the reconcile pass red, naming the check it
-// lacks; a ruleset on GitHub that differs from the files does too.
+// Required checks stay pinned. Retired release branches remain locked.
+// Snapshot signatures authorize an exact staged artifact in Live only.
 import { afterAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { CHECK, type CheckKey } from '../api/checks';
 import type { User } from '../api/identity';
-import { reconcile, type Facts } from '../api/reconcile';
 import { checksOf, drift, generated, type Ruleset } from '../api/rulesets';
 import { desired } from '../scripts/rulesets';
 import { recordingForge } from '../test/helpers/fixtures';
@@ -22,7 +13,7 @@ const read = (f: string) => readFileSync(f, 'utf8');
 const MAIA = CHECK.judge.app;
 
 /** The source that shows each check is posted where api/checks.ts says, on that check's PR heads. */
-const PROOF: Record<CheckKey, () => boolean> = {
+const PROOF: Record<Exclude<CheckKey, 'release'>, () => boolean> = {
 	gates: () =>
 		/pull_request:\s*\n\s*branches: \[main\]/.test(read('.github/workflows/gates.yml')) &&
 		/\n {2}gates:\n {4}uses: MaiaCityCoop\/maia\.city\/\.github\/workflows\/gate-runner\.yml@main/.test(
@@ -39,14 +30,7 @@ const PROOF: Record<CheckKey, () => boolean> = {
 	// Posted on next's head when CI passed its tree on main; a live promotion's head is that commit.
 	carried: () =>
 		read('api/forge.ts').includes('CI_CHECK_NAME = CHECK.carried.name') &&
-		read('api/ops/ci-pass.ts').includes('CI_CHECK_NAME'),
-	// Posted on the signed next commit when a person signs (tested end to end below).
-	release: () =>
-		read('api/forge.ts').includes('RELEASE_CHECK_NAME = CHECK.release.name') &&
-		/recordSigning\(t, r\)/.test(read('api/ops/release.ts')) &&
-		/function recordSigning[\s\S]*await enqueue\([\s\S]*write: releaseCheck\(/.test(
-			read('api/ops/release.ts')
-		)
+		read('api/ops/ci-pass.ts').includes('CI_CHECK_NAME')
 };
 
 /** What is wrong with a set of rulesets, one line each; empty when every check has a producer. */
@@ -72,9 +56,11 @@ const required = (sets: Ruleset[], branch: string) =>
 		.filter((r) => r.conditions.ref_name.include.includes(`refs/heads/${branch}`))
 		.flatMap((r) => checksOf(r).map((c) => c.context));
 
-test('every check the branch rules require is posted on that branch, by the app it is pinned to', () => {
+test('required checks remain pinned to their App, with the retired release branch locked', () => {
 	for (const [key, proof] of Object.entries(PROOF)) expect(proof(), key).toBe(true);
 	const sets = desired();
+	expect(CHECK.release).toEqual({ name: 'maia release', app: 6094862, on: ['live'] });
+	expect(Object.keys(CHECK).sort()).toEqual([...Object.keys(PROOF), 'release'].sort());
 	expect(violations(sets)).toEqual([]);
 	// The rules are generated from api/checks.ts: a file edited by hand fails here.
 	for (const g of generated())
@@ -83,12 +69,12 @@ test('every check the branch rules require is posted on that branch, by the app 
 		[...generated().map((g) => g.file), 'protected.json'].sort()
 	);
 	expect(checksOf(sets.find((r) => r.file === 'protected.json')!)).toEqual([]);
-	// The judge guards main; a person's signature guards live; next carries what main passed.
+	// Snapshot approval cannot satisfy the legacy release check.
 	expect(required(sets, 'main').sort()).toEqual(['ci', 'gates / gates', 'maia judge']);
 	expect(required(sets, 'live').sort()).toEqual(['maia ci', 'maia release']);
 	expect(required(sets, 'next')).toEqual(['maia ci']);
 	// No App or agent may skip a rule; only the admin role, through a PR. Nobody skips the checks
-	// on next and live: they move by promotion alone.
+	// on next and live.
 	for (const r of sets) {
 		for (const b of r.bypass_actors)
 			expect([b.actor_type, b.bypass_mode]).toEqual(['RepositoryRole', 'pull_request']);
@@ -163,42 +149,6 @@ test('a ruleset changed on GitHub by hand is drift, named; the files match thems
 	expect(found).toContain('made by hand: on GitHub but in no file under .github/rulesets');
 });
 
-test('a promotion that cannot merge for 10 minutes is an alarm naming the check it lacks', () => {
-	const now = Date.UTC(2026, 11, 9, 13, 30);
-	const pr = (n: number, state: string, mins: number, passed: string[]) => ({
-		number: n,
-		sha: `s${n}`,
-		at: now - mins * 60_000,
-		opened: now - mins * 60_000,
-		base: 'live',
-		head: `promote/live-s${n}`,
-		state,
-		passed
-	});
-	const facts: Facts = {
-		now,
-		branches: [],
-		prs: [
-			pr(483, 'BLOCKED', 26, ['maia ci']),
-			pr(490, 'BLOCKED', 3, ['maia ci']),
-			pr(491, 'CLEAN', 20, ['maia ci', 'maia release'])
-		],
-		runs: [],
-		served: []
-	};
-	const actions = reconcile(facts, {
-		graceMs: 0,
-		hungMs: 1,
-		required: { live: ['maia ci', 'maia release'] }
-	});
-	expect(actions.filter((a) => a.do === 'alarm')).toEqual([
-		{ do: 'alarm', pr: 483, base: 'live', minutes: 26, missing: ['maia release'] }
-	]);
-	expect(actions).toContainEqual({ do: 'promote', to: 'live', sha: 's491' });
-});
-
-// --- The signed release check, end to end on a local API -------------------------------------
-
 const person: User = { id: 'u-sam', name: 'Sam', role: 'admin', liveRole: 'admin', agent: false };
 const { forge, posted } = recordingForge();
 const { run, sql } = useLocal('required-checks', { as: person, forge });
@@ -207,31 +157,58 @@ afterAll(async () => {
 	(await import('../api/forge')).setForge(null);
 });
 
-test("live's 'maia release' is posted on the signed next commit, and can be posted again", async () => {
-	const { postReleaseCheck } = await import('../api/ops/release');
-	const sha = 'a'.repeat(40);
-	// I-249: the check goes through live's outbox, so the context carries live's database.
-	const { contextFor } = await import('../api/ops');
-	await postReleaseCheck(contextFor(person), {
-		seq: '7',
-		next_sha: sha,
-		digest: 'd1',
-		signer: 'Sam'
-	});
-	expect(posted.at(-1)).toMatchObject({
-		sha,
-		name: 'maia release',
-		conclusion: 'success',
-		title: 'Signed by Sam (R-7)'
-	});
-	await expect(run('release.recheck', {}, person)).rejects.toThrow(/no_signed_release/);
-	const next = 'b'.repeat(40);
+test('a signed branch release cannot mint a check, become a snapshot receipt or permit a deployment', async () => {
+	const sha = 'b'.repeat(40);
+	const { runSystem } = await import('../api/ops');
+	await expect(run('release.status', { sha }, person)).rejects.toThrow('forbidden');
 	await sql(
-		`INSERT INTO release (id, next_sha, intents, digest, state, signed_by, signer_name, signed_at)
-		 VALUES ($1, $2, '{}', 'd2', 'signed', 'u-sam', 'Sam', now())`,
-		[crypto.randomUUID(), next]
+		`INSERT INTO release(id,next_sha,intents,digest,state,signed_by,signer_name,signed_at)
+ VALUES ($1,$2,'{}','d2','signed','u-sam','Sam',now())`,
+		[crypto.randomUUID(), sha]
 	);
-	const again = await run('release.recheck', {}, person);
-	expect(again.next_sha).toBe(next);
-	expect(posted.at(-1)).toMatchObject({ sha: next, name: 'maia release', conclusion: 'success' });
+	await expect(run('release.recheck', {}, person)).rejects.toThrow('unknown_op');
+	expect(await runSystem('release', 'release.status', { sha })).toEqual({});
+	expect(await sql("select kind from forge_outbox where adapter='github'")).toEqual([]);
+	expect(posted).toEqual([]);
+	const policy = '3'.repeat(64),
+		manifest = '4'.repeat(64),
+		bundle = '5'.repeat(64),
+		evidence = '6'.repeat(64);
+	await sql('insert into delivery.policy values($1,array[$1::delivery.digest])', [policy]);
+	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$1)', [
+		'a'.repeat(40),
+		policy
+	]);
+	await sql('select delivery.admit($1,$2,$3)', [crypto.randomUUID(), sha, manifest]);
+	const [{ id }] = await sql('select id::text from delivery.take()');
+	await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [id, sha, manifest]);
+	const { dispatchSnapshot } = await import('../api/ops/snapshot');
+	expect(
+		await dispatchSnapshot(
+			(await import('../api/ops')).contextFor(person).db.pool,
+			id,
+			forge.dispatch!
+		)
+	).toBe(true);
+	await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
+		id,
+		sha,
+		manifest,
+		evidence,
+		bundle,
+		JSON.stringify({ [policy]: true }),
+		JSON.stringify([{ key: policy, value: 1 }])
+	]);
+	await sql('select delivery.stage($1,$2,$3)', [id, bundle, evidence]);
+	await expect(
+		sql('select delivery.observe($1,$2,$3,$4)', [id, sha, bundle, evidence])
+	).rejects.toThrow('unexpected deployment');
+	await expect(
+		sql('select delivery.authorize($1,$2,$3)', [id, manifest, evidence])
+	).rejects.toThrow('consent mismatch');
+	expect(await runSystem('release', 'release.status', { sha })).toEqual({});
+	expect(await sql('select receipt,observed from delivery.release')).toEqual([
+		{ receipt: null, observed: null }
+	]);
+	expect(posted).toEqual([]);
 });

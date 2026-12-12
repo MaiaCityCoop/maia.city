@@ -1,8 +1,8 @@
 // I-219, I-255: what serves is what the signed commit built. Each deploy attests its API bundle
 // (GitHub artifact attestations: Sigstore, through the workflow's OIDC identity) and /health names
 // the bundle's sha256 next to the commit. verify accepts a bundle only with an attestation made by
-// .github/workflows/deploy.yml on that environment's branch for that very commit. Live's healing
-// pass runs it on its own bundle and next's (api/ops/pipeline-survey.ts); scripts/provenance.ts runs
+// .github/workflows/deploy.yml on that environment's branch for that very commit. Live checks this on its watch
+// schedule (api/ops/live-guards.ts). scripts/provenance.ts runs
 // it by hand.
 import * as z from 'zod';
 import { REPOSITORY } from './urls';

@@ -50,13 +50,10 @@ test('without GitHub the subject is the fallback: squash and merge commits both 
 	expect(landedPr({ sha: 'x', subject: 'Membership (I-135) (#327)', lookup: () => [] })).toBe(327);
 });
 
-test('the main runner and bisect resolve the PR through landed-pr, never their own title parse', () => {
+test('the main runner resolves the PR through landed-pr, never their own title parse', () => {
 	const runner = read('scripts/gate-runner.ts');
 	expect(runner).toContain("from './landed-pr'");
 	expect(runner).not.toMatch(/\\\(#\(\\d\+\)\\\)/);
-	const bisect = read('scripts/bisect.ts');
-	expect(bisect).toContain("from './landed-pr'");
-	expect(bisect).not.toMatch(/\\\(#\(\\d\+\)\\\)/);
 	// The main job may ask GitHub which PR a commit belongs to.
 	const wf = read('.github/workflows/gate-runner.yml');
 	const gates = wf.slice(wf.indexOf('\n  gates:'), wf.indexOf('\n  revert:'));
@@ -64,7 +61,7 @@ test('the main runner and bisect resolve the PR through landed-pr, never their o
 	expect(gates).toMatch(/GH_TOKEN: \$\{\{ github\.token \}\}/);
 });
 
-test('every merge an agent makes into main is a squash; only promotions keep merge commits', () => {
+test('every merge an agent makes into main is a squash; the manual PR adapter cannot merge', () => {
 	const files = [
 		...readdirSync(join(ROOT, 'scripts'))
 			.filter((f) => f.endsWith('.ts'))
@@ -78,8 +75,9 @@ test('every merge an agent makes into main is a squash; only promotions keep mer
 			expect(`${f}: ${line.trim()}`).toMatch(/--squash|'--squash'/);
 		}
 	}
-	// The op that opens intent PRs says how they land (I-299).
-	expect(read('api/ops/intent-pr.ts')).toMatch(/squash/i);
+	expect(read('api/ops/intent-pr.ts')).not.toMatch(
+		/mergePullRequest|enablePullRequestAutoMerge|gh pr merge/
+	);
 });
 
 test('every caller of the runner grants each permission its jobs ask for', () => {

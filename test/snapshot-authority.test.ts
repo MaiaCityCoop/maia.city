@@ -31,7 +31,9 @@ test('Live accepts manual PR receipts and facts without admitting legacy CI or w
 	const { id } = await run('intent.create', { title: 'Manual review', state: 'working' });
 	const [{ seq }] = await sql('SELECT seq FROM intent WHERE id=$1', [id]);
 	const branch = 'codex/manual';
-	await run('intent.claim', { intent: id });
+	const {
+		claim: { token }
+	} = await run('intent.claim', { intent: id });
 	await run('intent.update', { intent: id, branch });
 	const title = 'Manual review (I-' + seq + ')';
 	const pull_request = {
@@ -62,12 +64,13 @@ test('Live accepts manual PR receipts and facts without admitting legacy CI or w
 		});
 	expect(await sql('select kind from forge_outbox')).toEqual([]);
 	expect(await sql("select key from actor where kind='pr' and key='811'")).toEqual([]);
+	const { holderOf } = await import('../api/ops/intents');
 	const { linkRequestedPr } = await import('../api/ops/intent-pr');
-	await linkRequestedPr(ctx, id, 'codex/old', 810);
+	await linkRequestedPr(ctx, id, 'codex/old', 810, holderOf(ctx), token);
 	expect((await lifecycle()).pr_number).toBeNull();
 	expect(await run('intent.pr', { intent: id, title })).toMatchObject({ sent: 'sent' });
 	expect(await lifecycle()).toEqual({ state: 'working', pr_number: 811 });
-	await linkRequestedPr(ctx, id, branch, 812);
+	await linkRequestedPr(ctx, id, branch, 812, holderOf(ctx), token);
 	expect((await lifecycle()).pr_number).toBe(811);
 	await expect(ci('state.merged', { pr: 811 }, claims.main(sha))).rejects.toThrow('unknown_op');
 	await expect(ci('ci.passed', {}, claims.main(sha, { runner: 'ci' }))).rejects.toThrow(

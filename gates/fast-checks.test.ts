@@ -1,4 +1,4 @@
-// I-96: checks run in parallel. Promotions retry through the outbox.
+// I-96: checks run in parallel. Snapshot dispatch has one adapter.
 import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { existsSync, readFileSync } from 'node:fs';
@@ -58,7 +58,17 @@ test('measuring is split, e2e and the proofs run beside the lanes, and ci requir
 	expect(jobs.ci.steps[0].run).toContain('success');
 });
 
-test('blocked promotions retry through the same outbox without a second workflow', () => {
+test('only the immutable verification workflow can be dispatched through the outbox', () => {
 	expect(existsSync('.github/workflows/promote.yml')).toBe(false);
-	expect(readFileSync('api/ops/release.ts', 'utf8')).toMatch(/do: 'promote'/);
+	const wf = yaml('.github/workflows/verify-snapshot.yml');
+	expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
+	expect(Object.keys(wf.on.workflow_dispatch.inputs).sort()).toEqual([
+		'candidate',
+		'manifest',
+		'snapshot'
+	]);
+	expect(readFileSync('api/outbox/github.ts', 'utf8')).toContain(
+		'dispatchSnapshot(ctx.db.pool, w.snapshot, f.dispatch)'
+	);
+	expect(readFileSync('api/ops/release.ts', 'utf8')).not.toMatch(/forge-outbox|promote/);
 });

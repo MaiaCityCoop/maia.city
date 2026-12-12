@@ -1,3 +1,4 @@
+import { assertRevisionEditable } from './delivery';
 // I-14: gate changes travel with an intent. Proposing records them; the plan of that PR (and of
 // queued PRs ahead of it) measures them; the judge applies them at merge (api/judge.ts).
 import type { CiClaims } from '../ci';
@@ -13,6 +14,7 @@ export async function propose(
 	gate: string,
 	def_hash: string | null
 ) {
+	await assertRevisionEditable(ctx, intent);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`INSERT INTO gate_change (intent_id, gate_id, def_hash, proposed_by) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (intent_id, gate_id) DO UPDATE SET def_hash = excluded.def_hash,

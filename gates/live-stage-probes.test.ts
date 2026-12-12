@@ -77,6 +77,14 @@ test('the runner reads /health through one helper with a 3 s limit', () => {
 	expect(runner.match(/fetch\(`\$\{ENV_API\[/g)?.length).toBe(1);
 	const wait = runner.slice(runner.indexOf('async function waitServed'));
 	expect(wait.slice(0, wait.indexOf('\n}\n'))).toMatch(/servedCommit\(branch\)/);
-	const sync = runner.slice(runner.indexOf('async function syncStates'));
-	expect(sync.slice(0, sync.indexOf('\n}\n'))).toMatch(/servedCommit\('live'\)/);
+	const observer = read('delivery/observe.ts');
+	expect(observer).toContain(
+		"AbortSignal.timeout(url.endsWith('/health?ready=1') ? 3_000 : 15_000)"
+	);
+	expect(observer).toContain("cache: 'no-store'");
+	expect(observer).toContain("redirect: 'error'");
+	expect(observer.indexOf('await verifyDeployment(')).toBeGreaterThan(0);
+	expect(observer.indexOf('await verifyDeployment(')).toBeLessThan(
+		observer.indexOf('await oidcToken(')
+	);
 });

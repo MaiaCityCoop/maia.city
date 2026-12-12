@@ -1,3 +1,4 @@
+import { assertRevisionEditable } from './delivery';
 // I-8: agents pull work. A session claims an intent under a lease and keeps it alive with
 // heartbeats; nobody else may take it meanwhile. The token rises with every new holder, so
 // a holder whose lease lapsed is fenced out once someone else has taken over.
@@ -241,62 +242,70 @@ export const claimOps = [
 		}),
 		run: async (ctx, i) => {
 			const id = await intentId(ctx, i.intent);
-			const row = await one(
-				ctx.db.query<{
-					state: string;
-					name: string;
-					title: string;
-					free: boolean;
-				}>(
-					`SELECT i.state, 'I-' || i.seq AS name, i.title,
+			const { done, wake } = await transaction(ctx, async (ctx) => {
+				await assertRevisionEditable(ctx, id);
+				const row = await one(
+					ctx.db.query<{
+						state: string;
+						name: string;
+						title: string;
+						free: boolean;
+					}>(
+						`SELECT i.state, 'I-' || i.seq AS name, i.title,
 				        (i.delegate_to = 'claude' AND i.pr_number IS NULL) AS free
 				 FROM intent i WHERE i.id = $1`,
-					[id]
-				)
-			);
-			if (!HOLDABLE.includes(row.state)) throw new OpError(400, `landed: ${row.state}`);
-			const keys = i.needs.map((n) => String(n.intent));
-			const named = await ctx.db.query<{ id: string; key: string; name: string }>(
-				`SELECT x.id, k.key, 'I-' || x.seq AS name FROM unnest($1::text[]) AS k (key)
+						[id]
+					)
+				);
+				if (!HOLDABLE.includes(row.state)) throw new OpError(400, `landed: ${row.state}`);
+				const keys = i.needs.map((n) => String(n.intent));
+				const named = await ctx.db.query<{ id: string; key: string; name: string }>(
+					`SELECT x.id, k.key, 'I-' || x.seq AS name FROM unnest($1::text[]) AS k (key)
 				 JOIN intent x ON x.id::text = k.key OR 'I-' || x.seq = upper(k.key) OR x.seq::text = k.key`,
-				[keys]
-			);
-			const idOf = new Map(named.map((n) => [n.key, n]));
-			const missing = keys.filter((k) => !idOf.has(k));
-			if (missing.length) throw new OpError(404, `not_found: ${missing.join(', ')}`);
-			const needs = i.needs.map((n) => {
-				const x = idOf.get(String(n.intent))!;
-				return { id: x.id, name: x.name, level: n.level };
-			});
-			if (needs.some((n) => n.id === id))
-				throw new OpError(400, 'self: an intent cannot need itself');
-			const [loop] = await ctx.db.query<{ name: string }>(
-				`WITH RECURSIVE up (id) AS (
+					[keys]
+				);
+				const idOf = new Map(named.map((n) => [n.key, n]));
+				const missing = keys.filter((k) => !idOf.has(k));
+				if (missing.length) throw new OpError(404, `not_found: ${missing.join(', ')}`);
+				const needs = i.needs.map((n) => {
+					const x = idOf.get(String(n.intent))!;
+					return { id: x.id, name: x.name, level: n.level };
+				});
+				if (needs.some((n) => n.id === id))
+					throw new OpError(400, 'self: an intent cannot need itself');
+				const [loop] = await ctx.db.query<{ name: string }>(
+					`WITH RECURSIVE up (id) AS (
 				   SELECT unnest($1::uuid[])
 				   UNION SELECT n.need_id FROM intent_need n JOIN up ON n.intent_id = up.id
 				 ) SELECT 'I-' || x.seq AS name FROM up JOIN intent x ON x.id = up.id WHERE up.id = $2 LIMIT 1`,
-				[needs.map((n) => n.id), id]
-			);
-			if (loop)
-				throw new OpError(400, `cycle: ${row.name} is already needed by what it would need`);
-			const before = (await waitsOf(ctx, [id])).get(id) ?? [];
-			await ctx.db.query(
-				`WITH gone AS (DELETE FROM intent_need WHERE intent_id = $1 AND NOT (need_id = ANY($2::uuid[])))
+					[needs.map((n) => n.id), id]
+				);
+				if (loop)
+					throw new OpError(400, `cycle: ${row.name} is already needed by what it would need`);
+				const before = (await waitsOf(ctx, [id])).get(id) ?? [];
+				await ctx.db.query(
+					`WITH gone AS (DELETE FROM intent_need WHERE intent_id = $1 AND NOT (need_id = ANY($2::uuid[])))
 				 INSERT INTO intent_need (intent_id, need_id, level)
 				 SELECT $1, n, l FROM unnest($2::uuid[], $3::text[]) AS t (n, l)
 				 ON CONFLICT (intent_id, need_id) DO UPDATE SET level = EXCLUDED.level`,
-				[id, needs.map((n) => n.id), needs.map((n) => n.level)]
-			);
-			const after = (await waitsOf(ctx, [id])).get(id) ?? [];
-			const done = await appendTrace(ctx, {
-				about: [id, ...needs.map((n) => n.id)],
-				kind: 'decided',
-				title: after.length ? `Needs ${waitText(after)}` : 'Waits for nothing',
-				description: `Its needs: ${needs.length ? needs.map((n) => `${n.name} (${n.level})`).join(', ') : 'none'}.`
+					[id, needs.map((n) => n.id), needs.map((n) => n.level)]
+				);
+				const after = (await waitsOf(ctx, [id])).get(id) ?? [];
+				const done = await appendTrace(ctx, {
+					about: [id, ...needs.map((n) => n.id)],
+					kind: 'decided',
+					title: after.length ? `Needs ${waitText(after)}` : 'Waits for nothing',
+					description: `Its needs: ${needs.length ? needs.map((n) => `${n.name} (${n.level})`).join(', ') : 'none'}.`
+				});
+				return {
+					done,
+					wake:
+						row.free && before.length && !after.length
+							? { id, name: row.name, title: row.title }
+							: null
+				};
 			});
-			// A delegation that waited and now waits for nothing starts, as a landing would start it.
-			if (row.free && before.length && !after.length)
-				await startWorker(ctx, { id, name: row.name, title: row.title });
+			if (wake) await startWorker(ctx, wake);
 			return done;
 		}
 	}),

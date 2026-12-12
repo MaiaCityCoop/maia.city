@@ -1,11 +1,3 @@
-// G (I-298) A gate that switches on is measured on every open PR before it can merge. On
-// 2026-12-10 #609 (I-259) ran its gates, I-243 merged and switched G-242 on, and #609 merged on its
-// older green: main went red on G-242. The check had said 'activated since this run was planned,
-// measured on main after the merge'. Now a PR's green counts only against the gates active when
-// it is judged: a run that misses a gate activated since it planned is red, names the gate and is
-// run again; a merge that activates a gate posts every open PR's check again, so a finished green
-// turns red too; and the re-run plans the gates active now, so it measures them and goes green.
-// Main keeps I-76: what activates during main's run is measured by main's next run.
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import type { CiClaims } from '../api/ci';
@@ -14,10 +6,10 @@ import { activeGate } from '../test/helpers/active-gate';
 
 let run: (name: string, input?: object) => Promise<any>;
 let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
-useLocal('gate-activation');
+const { sql } = useLocal('gate-activation');
 type Check = { sha: string; conclusion: string; summary: string };
 const posted: Check[] = [];
-const reruns: number[] = [];
+
 const admin = { id: 'u-act', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
 beforeAll(async () => {
@@ -27,10 +19,7 @@ beforeAll(async () => {
 	const { setForge } = await import('../api/forge');
 	setForge({
 		check: async (c: Check) => void posted.push(c),
-		pulls: async () => ({}),
-		heal: async (a: { do: string; run?: number }) => {
-			if (a.do === 'rerun' && a.run != null) reruns.push(a.run);
-		}
+		pulls: async () => ({})
 	} as never);
 });
 
@@ -96,7 +85,7 @@ async function report(c: CiClaims, gates: Planned[]) {
 }
 const finish = (c: CiClaims, n: number) => ci('gate.finish', { head_sha: head(n) }, c);
 
-test('a PR run that misses a gate activated since it planned is red and run again', async () => {
+test('a PR run that misses a gate activated since it planned fails closed pending a fresh plan', async () => {
 	await ready(981);
 	const c = pr(981);
 	const planned = await plan(c);
@@ -106,7 +95,9 @@ test('a PR run that misses a gate activated since it planned is red and run agai
 	expect(f.conclusion).toBe('failure');
 	expect(posted.at(-1)!.conclusion).toBe('failure');
 	expect(posted.at(-1)!.summary).toContain(await nameOf(g.id));
-	expect(reruns).toContain(7981);
+	expect(
+		await sql("select kind from forge_outbox where adapter='github' and kind <> 'check'")
+	).toEqual([]);
 });
 
 test("a merge that activates a gate turns an open PR's finished green red", async () => {
@@ -118,7 +109,9 @@ test("a merge that activates a gate turns an open PR's finished green red", asyn
 	const last = posted.filter((p) => p.sha === head(982)).at(-1)!;
 	expect(last.conclusion).toBe('failure');
 	expect(last.summary).toContain(await nameOf(g.id));
-	expect(reruns).toContain(7982);
+	expect(
+		await sql("select kind from forge_outbox where adapter='github' and kind <> 'check'")
+	).toEqual([]);
 });
 
 test('the re-run plans the gate active now, measures it and goes green', async () => {
@@ -129,6 +122,7 @@ test('the re-run plans the gate active now, measures it and goes green', async (
 	const g = await switchOn('act-gamma');
 	const again = pr(983, 2);
 	const planned = await plan(again);
+	expect((await finish(again, 983)).conclusion).toBe('failure');
 	expect(planned.map((p) => p.gate_id)).toContain(g.id);
 	await report(again, planned);
 	expect((await finish(again, 983)).conclusion).toBe('success');
@@ -142,7 +136,7 @@ test('main keeps its pinned plan: a gate activated during its run is measured by
 	expect(f.conclusion).toBe('success');
 });
 
-test('a red only for gates activated since wakes no worker at once: live re-runs it', async () => {
+test('a red only for gates activated since wakes no worker at once: a fresh plan is required', async () => {
 	const { needs } = await import('../api/stall');
 	const facts = (title: string): PrFacts => ({
 		number: 984,

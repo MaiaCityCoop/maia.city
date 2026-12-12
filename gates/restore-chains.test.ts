@@ -5,7 +5,7 @@
 import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 
-useLocal('restore-chains');
+const { ctx, sql } = useLocal('restore-chains');
 
 test("blaming an earlier merge keeps a later intent's version and re-links its undo", async () => {
 	const ops: any = await import('../api/ops');
@@ -13,7 +13,7 @@ test("blaming an earlier merge keeps a later intent's version and re-links its u
 	const run = (name: string, input: object = {}): any => ops.runOp(name, input, admin);
 	const sha = 'b'.repeat(40);
 	const main = { sha, ref: 'refs/heads/main', pr: null, event: 'push', runId: '1' };
-	const ci = (name: string, input: object): any => ops.runCiOp(name, input, main);
+
 	const def = (source: string, more: object = {}) => ({
 		title: 'Holds',
 		runner: 'test',
@@ -53,24 +53,30 @@ test("blaming an earlier merge keeps a later intent's version and re-links its u
 	const at = (s: string) => ({ ...main, sha: s });
 	for (const pr of [7, 8]) {
 		await ops.runCiOp('gate.apply', { pr }, at(merged[pr]!));
-		await ops.runCiOp('state.merged', { pr }, at(merged[pr]!));
+		await expect(ops.runCiOp('state.merged', { pr }, at(merged[pr]!))).rejects.toThrow(
+			'unknown_op'
+		);
 	}
 	expect(await gate(versioned.id)).toEqual({ def_hash: vb.def_hash, state: 'active' });
 	expect((await gate(retired.id)).state).toBe('retired');
 
-	// Bisect blames a while b stays merged, and a's revert lands: b's versions stay.
-	await ci('state.red', { pr: 7, sha: merged[7]!, gates: ['G-1'] });
-	await ci('gate.revert', { shas: [merged[7]!] });
+	const { stagedReview } = await import('../test/helpers/staged-review');
+	await stagedReview(sql, [a, b]);
+	const { restoreGateChanges } = await import('../api/judge');
+	const { transaction } = await import('../api/ops/tx');
+	const restore = (id: string, sha: string) =>
+		transaction(ctx, (t) => restoreGateChanges(t, id, sha));
+	await expect(ops.runCiOp('gate.revert', { shas: [merged[7]] }, main)).rejects.toThrow(
+		'snapshot_authority'
+	);
+	expect(await restore(a, merged[7]!)).toEqual([]);
 	expect(await gate(versioned.id)).toEqual({ def_hash: vb.def_hash, state: 'active' });
 	expect((await gate(retired.id)).state).toBe('retired');
-
-	// b's undo now leads to what a replaced, not to a's version that never stayed.
-	await ci('state.red', { pr: 8, sha: merged[8]!, gates: ['G-1'] });
-	await ci('gate.revert', { shas: [merged[8]!] });
+	expect((await restore(b, merged[8]!)).sort()).toEqual([versioned.id, retired.id].sort());
 	expect(await gate(versioned.id)).toEqual({ def_hash: versioned.def_hash, state: 'active' });
 	expect(await gate(retired.id)).toEqual({ def_hash: retired.def_hash, state: 'active' });
+	expect(await restore(b, merged[8]!)).toEqual([]);
 });
-
 test("the restore compares with the gate's own version", async () => {
 	const src = await Bun.file('api/judge.ts').text();
 	const body = src.slice(src.indexOf('export async function restoreGateChanges'));

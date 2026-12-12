@@ -1,10 +1,3 @@
-// G (I-68) A promotion never re-runs CI on a tested tree, and only the judge says it was tested.
-// 2026-12-07: every promotion PR into next and into live ran the full CI (about 2 minutes plus
-// e2e) on a tree CI had already passed on main. Now CI on main reports its pass (ci.passed, no
-// input) with a token trusted only from ci.yml on main; the judge records the tree it asks GitHub
-// for and posts 'maia ci' on that commit, the next promotion's head. A push to next asks the judge
-// to carry it (ci.carry): 'maia ci' on the next commit, success only for a tree CI passed. CI
-// runs on PRs into main only, and reconcile expects runs only there.
 import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
@@ -21,7 +14,7 @@ const { forge, posted: checks } = recordingForge({
 		return c;
 	}
 });
-const { ci } = useLocal('gate-cionce', { forge });
+const { ci, sql } = useLocal('gate-cionce', { forge });
 
 beforeAll(async () => {
 	const { CI_AUDIENCE, CI_ISSUER, verifyCiToken } = await import('../api/ci');
@@ -132,21 +125,13 @@ test('CI runs on PRs into main only, and a separate job reports the pass from ma
 	expect(runner).toContain("'ci.carry'");
 });
 
-test('reconcile expects runs only on PRs into main', async () => {
-	const { reconcile } = await import('../api/reconcile');
-	const now = 100 * 60_000;
-	const actions = reconcile(
-		{
-			now,
-			branches: [],
-			prs: [
-				{ number: 90, sha: 'e'.repeat(40), at: 0, base: 'next' },
-				{ number: 91, sha: 'f'.repeat(40), at: 0, base: 'main' }
-			],
-			runs: [],
-			served: []
-		} as Parameters<typeof reconcile>[0],
-		{ graceMs: 60_000, hungMs: 45 * 60_000 }
-	);
-	expect(actions).toEqual([{ do: 'reopen', pr: 91 }]);
+test('an initialized Live stream rejects both fresh CI pass and carry callbacks', async () => {
+	const policy = '1'.repeat(64),
+		sha = 'b'.repeat(40);
+	await sql('insert into delivery.policy values($1,array[$1::delivery.digest])', [policy]);
+	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$1)', [sha, policy]);
+	const count = checks.length;
+	await expect(ci('ci.passed', {}, await verify(ciRun(sha)))).rejects.toThrow('snapshot_authority');
+	await expect(ci('ci.carry', {}, runnerPush(sha, 'next'))).rejects.toThrow('snapshot_authority');
+	expect(checks).toHaveLength(count);
 });

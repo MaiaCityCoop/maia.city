@@ -63,7 +63,11 @@ For a review request or conflict, confirm the facts and follow the correction st
    followed by `bun run gates:changed` using a fresh preview as in step 5.
    Push only on exit 0. Every changed revision needs fresh review.
 
-Resolve open todos and request review. When authorized and the exact head has an
+Resolve open todos and request review. An intent with a pending gate proposal
+requires a policy decision before submission. Record `policy_review_required`
+and hand it to the coordinator. Keep the proposal and its evidence intact.
+A submitted revision pins its dependencies and rejects later gate proposals.
+When authorized and the exact head has an
 independent approval, use `intent.submit` with the intent and full approved head SHA
 while holding the lease. Record the revision returned by Live. If review is pending,
 leave the head and PR for manual submission by the next holder. A PR, a passing

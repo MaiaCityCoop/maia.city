@@ -16,10 +16,9 @@ export type Job = {
 };
 
 export const JOBS: Record<string, Job> = {
-	// I-261, I-267: the actor engine's pass, then the outbox; then every ticking actor's next tick
-	// (I-266: the pipeline actor's healing pass among them).
+	// I-261, I-267: the actor engine's pass, then the outbox; then every ticking actor's next tick.
 	'/jobs/actors': { op: 'job.actors', minInterval: 30, cron: '* * * * *' },
-	// I-220: every open PR's state read again; I-266: the pipeline actor's survey reads it each pass.
+	// I-220: every open PR's state read again; job.watch refreshes before sampling.
 	'/jobs/pr-facts': { op: 'job.pr_facts', minInterval: 300 },
 	// I-271: the pipeline watch.
 	'/jobs/watch': { op: 'job.watch', minInterval: 300, cron: '5-59/10 * * * *' }

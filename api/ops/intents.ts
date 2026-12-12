@@ -517,7 +517,7 @@ export const intentOps = [
 		name: 'intent.queue',
 		kind: 'query',
 		description:
-			"The work queue a worker reads (I-162): the free intents, unlanded, unclaimed, with no PR and no open question, at most 20 delegated to Claude and 20 others, each with only id, name, title, state, delegate_to and the intents it still waits for (needs: its intent.needs not yet at their level, I-260); pending, all of those together; and with intent, that one intent's state and pr_number (held). Small whatever the board's size: the maia mod's $.mcp.call refuses a result over the engine's tool-result limit, which intent.list passed at 149 intents.",
+			"The work queue a worker reads (I-162): the free intents, unlanded, unclaimed, with no PR, admitted revision or open question, at most 20 delegated to Claude and 20 others, each with only id, name, title, state, delegate_to and the intents it still waits for (needs: its intent.needs not yet at their level, I-260); pending, all of those together; and with intent, that one intent's state and pr_number (held). Small whatever the board's size: the maia mod's $.mcp.call refuses a result over the engine's tool-result limit, which intent.list passed at 149 intents.",
 		input: z.object({ intent: uuid.optional() }),
 		run: async (ctx, { intent }) => {
 			const rows = await ctx.db.query<QueueRow & { rank: number }>(
@@ -527,7 +527,8 @@ export const intentOps = [
 				                             ORDER BY i.position, i.seq) AS rank
 				   FROM intent i
 				   WHERE ${STATE_IN('i.state', HOLDABLE)} AND i.pr_number IS NULL
-				     AND i.needs_decision IS NULL
+				     AND NOT EXISTS (SELECT 1 FROM delivery.change d WHERE d.intent=i.id AND d.state<>'superseded')
+                     AND i.needs_decision IS NULL
 				     AND NOT EXISTS (SELECT 1 FROM claim c WHERE c.intent_id = i.id
 				                     AND c.holder IS NOT NULL AND c.expires_at > now())
 				 ) q WHERE q.rank <= $1 ORDER BY q.rank, q.name`,

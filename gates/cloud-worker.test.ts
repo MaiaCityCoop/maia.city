@@ -6,7 +6,7 @@ import type { Fire } from '../api/cloud-worker';
 import type { Forge } from '../api/forge';
 import type { User } from '../api/identity';
 import { needs, QUIET_MS, type PrFacts } from '../api/stall';
-import { recordingForge } from '../test/helpers/fixtures';
+import { claims, recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const admin: User = { id: 'u-fire', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
@@ -182,15 +182,16 @@ test('failed runs cannot restart workers or dispatch a workflow', async () => {
 	setForge(forge);
 	setFire(fire);
 	const { applyDelivery } = await import('../api/ops/github-events');
-	for (const branch of ['main', 'next']) {
+	for (const branch of ['main', 'next'] as const) {
+		const run = claims.main('a'.repeat(40), { branch });
 		await applyDelivery(ctx, branch, 'workflow_run', {
 			action: 'completed',
 			workflow_run: {
 				name: 'CI',
-				event: 'push',
-				head_branch: branch,
+				event: run.event,
+				head_branch: run.branch,
 				conclusion: 'failure',
-				head_sha: 'a'.repeat(40)
+				head_sha: run.sha
 			}
 		});
 	}

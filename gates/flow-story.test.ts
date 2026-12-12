@@ -144,7 +144,7 @@ test('the story graph: one band per lane, steps in time order inside their band,
 				);
 	// Loops back are back edges; the first step starts it, the last ends it.
 	const loops = g.edges.filter((e) => e.back);
-	expect(loops.map((e) => e.label)).toContain('red or conflict: a fix round');
+	expect(loops.map((e) => e.label)).toContain('Review requires changes');
 	expect(steps[0]!.start).toMatch(/You delegate/);
 	expect(steps.at(-1)!.end).toBe(true);
 	// Stable whatever the order the flows come in.

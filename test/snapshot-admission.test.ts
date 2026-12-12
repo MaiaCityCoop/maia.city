@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { columnOf, type Column } from '../src/lib/stages';
 import { useLocal } from './helpers/local';
-import { recordingForge } from './helpers/fixtures';
+import { gateDef, recordingForge } from './helpers/fixtures';
 const { ctx, run, sql } = useLocal('snapshot-intake');
 afterEach(async () => {
 	(await import('../api/forge')).setForge(null);
@@ -95,8 +95,30 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('not_ready');
 	changePr = false;
 	await run('intent.update', { intent, pr_number: 854 });
+	const upstream = await run('intent.create', { title: 'Dependency', state: 'working' });
+	await run('intent.needs', { intent, needs: [{ intent: upstream.id }] });
+	await expect(run('intent.submit', { intent, head })).rejects.toThrow('open_work');
+	const [{ dependency }] = await sql(
+		"insert into delivery.change(intent,head,review,state) values($1,$2,$3,'verified') returning id::text as dependency",
+		[upstream.id, 'd'.repeat(40), manifest]
+	);
+	const proposal = await run('gate.define', gateDef('gates/proposed.test.ts', { intent }));
+	await expect(run('intent.submit', { intent, head })).rejects.toThrow('policy_review_required');
+	expect(await sql('select id from delivery.change where intent=$1', [intent])).toEqual([]);
+	await run('gate.withdraw', { intent, id: proposal.id });
 	const accepted = await run('intent.submit', { intent, head });
+	await expect(run('gate.define', gateDef('gates/late.test.ts', { intent }))).rejects.toThrow(
+		'revision_pinned'
+	);
 	expect(await run('intent.submit', { intent, head })).toEqual(accepted);
+	expect(
+		await sql('select needs::text[] from delivery.change where id=$1', [accepted.revision])
+	).toEqual([{ needs: [dependency] }]);
+	await expect(run('intent.needs', { intent, needs: [] })).rejects.toThrow('revision_pinned');
+	const follower = await run('intent.create', { title: 'Wait for observation' });
+	await run('intent.needs', { intent: follower.id, needs: [{ intent, level: 'live' }] });
+	const waiting = async () => (await sql(BOARD_SQL)).find((c) => c.id === follower.id).waits;
+	expect(await waiting()).toHaveLength(1);
 	await board('building', 'ready', 'working');
 	const { drain } = await import('../api/ops/forge-outbox');
 	const bundle = 'd'.repeat(64);
@@ -142,10 +164,13 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await board('ready to sign', 'verified', 'proposal');
 	await sql('select delivery.authorize($1,$2,$3)', [id, consent, '8'.repeat(64)]);
 	await board('deploying', 'verified', 'merged');
+	expect(await waiting()).toHaveLength(1);
 	await expect(
 		sql('select delivery.observe($1,$2,$3,$4)', [id, candidate, bundle, '9'.repeat(64)])
 	).rejects.toThrow('unexpected deployment');
 	await board('deploying', 'verified', 'merged');
+	expect(await waiting()).toHaveLength(1);
 	await sql('select delivery.observe($1,$2,$3,$4)', [id, tip, bundle, '9'.repeat(64)]);
 	await board('live', 'verified', 'live');
+	expect(await waiting()).toBeNull();
 });

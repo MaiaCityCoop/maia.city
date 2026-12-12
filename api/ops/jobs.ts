@@ -6,6 +6,8 @@ import { run as runActors } from './actors';
 import { keepTicks } from './actor-ticks';
 import { refreshOpen } from './github-events';
 import { defineOp, type OpContext } from './registry';
+import { config } from '../config';
+import { inspectGuards } from './live-guards';
 import { watch } from './watch';
 
 const job = (name: string, description: string, run: (ctx: OpContext) => Promise<unknown>) =>
@@ -28,6 +30,12 @@ export const jobOps = [
 	job(
 		'job.watch',
 		'I-271: the pipeline watch: every signal measured, a crossed one traced and the watcher fired.',
-		watch
+		async (ctx) => {
+			const [, result] = await Promise.all([
+				config.env === 'live' ? inspectGuards() : null,
+				refreshOpen(ctx).then(() => watch(ctx))
+			]);
+			return result;
+		}
 	)
 ];

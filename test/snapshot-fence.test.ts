@@ -21,20 +21,12 @@ const forge = recordingForge({
 		return 77;
 	}
 });
-const { sql, ctx } = useLocal('delivery-fence', { forge: forge.forge });
+const { sql, ctx, run } = useLocal('delivery-fence', { forge: forge.forge });
 const activate = () =>
 	sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$1)', [sha, policy]);
 const check: Write = {
 	kind: 'check',
 	check: { sha, name: 'maia judge', title: 'okay', summary: '', conclusion: 'success' }
-};
-const manual: Write = {
-	kind: 'pr',
-	intent: crypto.randomUUID(),
-	branch: 'codex/manual',
-	title: 'Manually reviewed (I-3)',
-	body: '',
-	draft: true
 };
 afterEach(async () => {
 	(await import('../api/cloud-worker')).setFire(null);
@@ -73,7 +65,11 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 			[JSON.stringify(obsolete)]
 		)
 	).toEqual([]);
-	expect(await send(ctx, manual)).toBe('sent');
+	const { id: intent } = await run('intent.create', { title: 'Manual', state: 'working' });
+	await run('intent.claim', { intent });
+	await run('intent.update', { intent, branch: 'codex/manual' });
+	const [{ seq }] = await sql('SELECT seq FROM intent WHERE id=$1', [intent]);
+	expect((await run('intent.pr', { intent, title: 'Manual (I-' + seq + ')' })).sent).toBe('sent');
 	expect(opened).toEqual(['codex/manual']);
 	expect(starts).toEqual([]);
 	expect(await sql('select key from forge_outbox where sent_at is null')).toEqual([]);

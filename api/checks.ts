@@ -1,8 +1,7 @@
 // I-213: the one list of the checks GitHub requires before a branch moves. Everything else is
 // derived from it: the names the judge posts (api/forge.ts), the branch rules
-// (.github/rulesets/checks-*.json, written by `bun scripts/rulesets.ts write`), what the
-// reconcile pass expects on a promotion, and the gate that proves each check is posted where it
-// is required (gates/required-checks.test.ts). A check is pinned to the App that posts it, so no
+// (.github/rulesets/checks-*.json, written by `bun scripts/rulesets.ts write`), and the
+// check origins. A check is pinned to the App that posts it, so no
 // status from another token can stand in for it. No imports: the CI jobs read it without
 // `bun install`.
 
@@ -28,11 +27,6 @@ export const CHECK = {
 
 export type CheckKey = keyof typeof CHECK;
 
-/**
- * I-246: the workflows the reconcile pass heals, by their `name:`, and its key for each. Only a
- * completed run of one of these wakes Reconcile (api/ops/github-events.ts); its own never does.
- */
-export const HEALED_WORKFLOWS = { CI: 'ci', Gates: 'gates', Deploy: 'deploy' } as const;
 export const BRANCHES: readonly Branch[] = ['main', 'next', 'live'];
 
 /** The checks a branch requires, in the order of CHECK. */

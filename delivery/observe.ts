@@ -15,7 +15,11 @@ if (!snapshot || !candidate || !artifact) throw Error('Missing stage target');
 const plan = prepareDeployment('evidence/release.tar', { snapshot, candidate, artifact }, 'runner');
 try {
 	const health = await verifyDeployment(plan, signature ? 'live' : 'next', (url) =>
-		fetch(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) })
+		fetch(url, {
+			redirect: 'error',
+			cache: 'no-store',
+			signal: AbortSignal.timeout(url.endsWith('/health?ready=1') ? 3_000 : 15_000)
+		})
 	);
 	const body = (signature ? observedReport : stageReport).parse({
 		...(signature ? { signature } : {}),

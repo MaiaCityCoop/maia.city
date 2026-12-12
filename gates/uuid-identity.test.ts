@@ -21,7 +21,7 @@ async function landed(defs: object[]) {
 	const ids: string[] = [];
 	for (const d of defs) ids.push((await run('gate.define', { ...d, intent: i.id })).id);
 	await ci(
-		'state.merged',
+		'gate.apply',
 		{ pr: n },
 		claims.main(n.toString(16).padStart(40, '0'), { runId: `m${n}` })
 	);

@@ -104,12 +104,12 @@ test('a gate measured only after merge is not open work on its own PR', async ()
 	expect(await openWork(ctx, intent.id)).toEqual([]);
 });
 
-test('the next push job reads the count after the smoke run and reports it before proposing', () => {
+test('runtime measurement follows smoke, and an invalid count prevents attestation', () => {
 	const runner = readFileSync(new URL('../scripts/gate-runner.ts', import.meta.url), 'utf8');
 	const smoke = runner.indexOf('await smoke(ENV_API.next');
 	const read = runner.indexOf('await invariantCount(ENV_API.next');
 	const report = runner.indexOf("'runtime.report'");
-	const propose = runner.indexOf('await propose(carried)');
+	const propose = runner.indexOf('if (runtimeRed.length ||');
 	expect([smoke, read, report, propose].every((i) => i > 0)).toBe(true);
 	expect(smoke < read && read < report && report < propose).toBe(true);
 	const smokeSrc = readFileSync(new URL('../scripts/smoke.ts', import.meta.url), 'utf8');
@@ -122,4 +122,40 @@ test('the next push job reports the runtime count without tolerating a missing r
 	const runner = readFileSync(new URL('../scripts/gate-runner.ts', import.meta.url), 'utf8');
 	expect(runner).not.toMatch(/tolerant\(\s*'runtime\.report'/);
 	expect(runner).toMatch(/callLive<\{ verdicts: Verdict\[\] \}>\('runtime\.report'/);
+});
+
+test('Live cannot attest a missing or nonzero invariant count even on the approved build', async () => {
+	const { verifyDeployment } = await import('../delivery/deploy');
+	const { LIVE_API_URL } = await import('../api/urls');
+	const { createHash } = await import('node:crypto');
+	const site = createHash('sha256').update('manifest').digest('hex');
+	const plan = {
+		candidate: 'a'.repeat(40),
+		snapshot: '1',
+		artifact: 'c'.repeat(64),
+		bundle: 'd'.repeat(64),
+		site,
+		root: '',
+		cleanup: () => {}
+	};
+	for (const env of ['next', 'live'] as const) {
+		const probe = (invariants: unknown) =>
+			verifyDeployment(plan, env, async (url) =>
+				url.endsWith('build-manifest.txt')
+					? new Response('manifest')
+					: Response.json({
+							ok: true,
+							ready: true,
+							commit: plan.candidate,
+							bundle: plan.bundle,
+							env,
+							authUrl: LIVE_API_URL,
+							accountSystem: env === 'live',
+							invariants
+						})
+			);
+		for (const count of [1, -1, undefined, null, '0'])
+			await expect(probe(count)).rejects.toThrow('API health mismatch');
+		expect(await probe(0)).toMatch(/^[a-f0-9]{64}$/);
+	}
 });

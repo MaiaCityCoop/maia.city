@@ -1,58 +1,13 @@
 import { generateKeyPair, SignJWT } from 'jose';
 import { digest } from '../api/gates/snapshot';
 import { expect, test } from 'bun:test';
-import { isoCBOR } from '@simplewebauthn/server/helpers';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { register } from './helpers/release-key';
+import { createHash } from 'node:crypto';
 import { useLocal } from './helpers/local';
 import { recordingForge } from './helpers/fixtures';
 
 const recorder = recordingForge();
 const { ctx, run, sql, actors } = useLocal('snapshot-sign', { forge: recorder.forge });
-const sha = (data: string | Buffer) => createHash('sha256').update(data).digest();
-
-// Local ES256 authenticator. The assertion follows the browser format and is
-// verified by the production WebAuthn code against the registered public key.
-async function register() {
-	const { config } = await import('../api/config');
-	const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-	const { x, y } = publicKey.export({ format: 'jwk' });
-	const cose = isoCBOR.encode(
-		new Map<number, number | Buffer>([
-			[1, 2],
-			[3, -7],
-			[-1, 1],
-			[-2, Buffer.from(x!, 'base64url')],
-			[-3, Buffer.from(y!, 'base64url')]
-		])
-	);
-	const id = 'test-snapshot-key';
-	await sql(
-		'CREATE TABLE IF NOT EXISTS passkey(id text primary key,"publicKey" text,"userId" text,"credentialID" text,counter int,transports text)'
-	);
-	await sql(
-		'INSERT INTO passkey(id,"publicKey","userId","credentialID",counter) VALUES ($1,$2,$3,$1,0)',
-		[id, Buffer.from(cose).toString('base64'), actors.admin.id]
-	);
-	return (challenge: string, origin = config.signOrigins[0]) => {
-		const auth = Buffer.concat([sha(config.rpID), Buffer.from([5, 0, 0, 0, 1])]);
-		const client = Buffer.from(
-			JSON.stringify({ type: 'webauthn.get', challenge, origin, crossOrigin: false })
-		);
-		return {
-			id,
-			rawId: id,
-			type: 'public-key',
-			clientExtensionResults: {},
-			response: {
-				authenticatorData: auth.toString('base64url'),
-				clientDataJSON: client.toString('base64url'),
-				signature: sign('sha256', Buffer.concat([auth, sha(client)]), privateKey).toString(
-					'base64url'
-				)
-			}
-		};
-	};
-}
 const runner = 'b'.repeat(40),
 	policy = '1'.repeat(64),
 	key = '2'.repeat(64);
@@ -158,7 +113,7 @@ async function stage(seed: string) {
 }
 
 test('a human signature authorizes one exact staged snapshot without promoting a branch', async () => {
-	const assertKey = await register();
+	const assertKey = await register(sql, actors.admin.id);
 	await sql('insert into delivery.policy values($1,array[$2::delivery.digest])', [policy, key]);
 	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$3)', [
 		'a'.repeat(40),
@@ -188,7 +143,9 @@ test('a human signature authorizes one exact staged snapshot without promoting a
 	expect(opts.userVerification).toBe('required');
 	expect(opts.digest).toBe(pending.digest);
 	expect(opts.challenge).toBe(
-		sha(Buffer.from(pending.digest + opts.nonce, 'hex')).toString('base64url')
+		createHash('sha256')
+			.update(Buffer.from(pending.digest + opts.nonce, 'hex'))
+			.digest('base64url')
 	);
 	const input = { release, response: assertKey(opts.challenge) };
 	for (const user of [actors.agent, actors.traveler]) {

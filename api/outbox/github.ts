@@ -1,3 +1,4 @@
+import { RULE_SCORES_BRANCH } from '../forge-pr';
 import { CAPACITY } from '../capacity';
 import type { Check, PrWrite } from '../forge';
 import { adapter } from './adapter';
@@ -8,7 +9,7 @@ export const BUDGET = CAPACITY.github.writes;
 export type GithubWrite =
 	| { kind: 'check'; check: Check }
 	| { kind: 'dispatch'; snapshot: string }
-	| ({ kind: 'pr'; intent?: string } & PrWrite);
+	| ({ kind: 'pr'; holder?: string; token?: number; intent?: string } & PrWrite);
 
 const forge = async () => {
 	const f = (await import('../forge')).getForge();
@@ -38,11 +39,16 @@ export const github = adapter<GithubWrite>({
 		pr: {
 			first: true,
 			key: (w) => `pr:${w.branch}`,
-			deliver: async (ctx, { intent, ...w }) => {
+			deliver: async (ctx, { intent, holder, token, ...w }) => {
 				const f = await forge();
-				const number = await (f.openPr ?? (await import('../forge')).noOpenPr)(w);
-				if (intent)
-					await (await import('../ops/intent-pr')).linkRequestedPr(ctx, intent, w.branch, number);
+				const open = f.openPr ?? (await import('../forge')).noOpenPr;
+				if (!intent && w.branch === RULE_SCORES_BRANCH && w.files?.length)
+					return { number: await open(w) };
+				if (!intent || !holder || !token || w.files) return;
+				const { currentPrRequest, linkRequestedPr } = await import('../ops/intent-pr');
+				if (!(await currentPrRequest(ctx, intent, w.branch, holder, token))) return;
+				const number = await open(w);
+				await linkRequestedPr(ctx, intent, w.branch, number, holder, token);
 				return { number };
 			}
 		}

@@ -22,8 +22,11 @@ export type PrWrite = {
 	files?: { path: string; content: string }[];
 };
 
+export const RULE_SCORES_BRANCH = 'avenMAIA/rule-scores';
+
 /** Commits the files on main's head and points the branch at that commit, made or moved there. */
 async function commitFiles(call: PrCall, repo: string, o: PrWrite) {
+	if (o.branch !== RULE_SCORES_BRANCH) throw Error('invalid recording branch');
 	const main = (await call('GET', `/repos/${repo}/git/ref/heads/main`)) as {
 		object: { sha: string };
 	};
