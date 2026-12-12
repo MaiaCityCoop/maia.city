@@ -3,7 +3,7 @@ import { useLocal } from './local';
 import { register } from './release-key';
 import { digest } from '../../api/gates/snapshot';
 
-export function liveRelease(tag: string) {
+function reviewedForge() {
 	const approvals = new Map<number, { branch: string; head: string; review: string }>();
 	const recorder = recordingForge({
 		pulls: async (numbers, withReview) =>
@@ -20,7 +20,13 @@ export function liveRelease(tag: string) {
 				])
 			)
 	});
-	const local = useLocal(tag, { forge: recorder.forge });
+	return { approvals, recorder };
+}
+
+export function liveRelease(tag: string) {
+	const reviews = reviewedForge();
+	const local = useLocal(tag, { forge: reviews.recorder.forge });
+	const { approvals, recorder } = reviews;
 	const { sql, run, ctx, actors } = local;
 	const runner = 'b'.repeat(40),
 		policy = '1'.repeat(64),
