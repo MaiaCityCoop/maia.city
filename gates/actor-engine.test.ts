@@ -15,12 +15,11 @@
 //   - one Neon schedule, /jobs/actors every minute, delivers due messages and drains the outbox.
 import { afterEach, beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';
-import type { Forge } from '../api/forge';
 import { recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
-const { run, sql, ctx } = useLocal('gate-actors');
-let setForge: (f: Forge | null) => void = () => {};
+const { provide, run, sql, ctx } = useLocal('gate-actors');
+
 let engine: typeof import('../api/ops/actors');
 
 const { forge: recorder, posted, refuse } = recordingForge();
@@ -28,8 +27,7 @@ const { forge: recorder, posted, refuse } = recordingForge();
 type Data = { seen: number[]; replies: number };
 
 beforeAll(async () => {
-	({ setForge } = await import('../api/forge'));
-	setForge(null);
+	provide('forge', null);
 	engine = await import('../api/ops/actors');
 	const { defineActor, registerActor } = await import('../api/actors');
 	registerActor(
@@ -99,7 +97,7 @@ beforeAll(async () => {
 afterEach(async () => {
 	posted.length = 0;
 	refuse(null);
-	setForge(null);
+	provide('forge', null);
 	await sql("DELETE FROM trace WHERE kind = 'step'");
 	await sql('DELETE FROM actor_message');
 	await sql('DELETE FROM actor');
@@ -209,7 +207,7 @@ test('an undeclared transition, message or adapter is refused and commits nothin
 });
 
 test('an effect names its adapter, goes through the one outbox, and its answer comes back', async () => {
-	setForge(recorder);
+	provide('forge', recorder);
 	refuse('github /repos/o/r/check-runs: 403');
 	await to('j', 'judge', { sha: 's1' });
 	await to('j', 'judge', { sha: 's1' });

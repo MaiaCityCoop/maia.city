@@ -27,8 +27,8 @@ export async function pendingSnapshot(ctx: OpContext, id?: string) {
 	if (!(await snapshotsActive(ctx, !!id))) return null;
 	if ((await ctx.db.query("SELECT id FROM release WHERE state='pending' LIMIT 1")).length)
 		throw new OpError(400, 'ambiguous_release');
-	const [r] = await ctx.db
-		.query<Snapshot>(`SELECT r.id,r.snapshot::text,j.candidate,j.manifest,j.artifact,j.policy,j.run_id AS verifier,
+	const [r] =
+		await ctx.db.query<Snapshot>(`SELECT r.id,r.snapshot::text,j.candidate,j.manifest,j.artifact,j.policy,j.run_id AS verifier,
 r.staged,r.consent,r.members,r.challenge,r.challenge_user,r.challenge_expires,r.nonce,
 CASE WHEN e.snapshot IS NOT NULL THEN jsonb_build_object('run_id', e.run_id,'attempt',e.attempt,
 'runner_sha',e.runner_sha,'evidence',e.evidence,'details',e.details,'recorded_at',e.recorded_at) END AS stage

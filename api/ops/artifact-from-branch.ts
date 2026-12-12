@@ -3,7 +3,7 @@
 // off again in the next commit); live reads them at that commit through the forge, as
 // gate.from_branch reads gate sources (I-228), and keeps each one as an artifact on the intent.
 import * as z from 'zod';
-import { getForge, type Forge } from '../forge';
+import type { Forge } from '../forge';
 import { kindOf, mediaTypeOf } from '../media-types';
 import { heldBranch } from './gate-from-branch';
 import { MAX_BLOB, storeBlob } from './blob-store';
@@ -87,7 +87,7 @@ export const artifactFromBranchOps = [
 			// I-289: fenced, so no claim lands while the forge is read.
 			editing(ctx, i.intent, async (ctx, id) => {
 				const { branch } = await heldBranch(ctx, id);
-				const forge = getForge();
+				const forge = ctx.ports.forge;
 				if (!forge) throw new OpError(400, 'no_forge: live cannot read GitHub here');
 				if (!(await forge.history(branch, HISTORY_PAGES)).includes(i.commit))
 					throw new OpError(400, `bad_input: ${i.commit} is not on the intent's branch ${branch}`);

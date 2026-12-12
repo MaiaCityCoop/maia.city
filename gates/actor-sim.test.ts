@@ -14,7 +14,6 @@
 // A seed that ever fails is kept in REGRESSIONS and runs first.
 import { beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';
-import type { Forge } from '../api/forge';
 import type { User } from '../api/identity';
 import type { OpContext } from '../api/ops/registry';
 import { recordingForge } from '../test/helpers/fixtures';
@@ -26,8 +25,8 @@ const SEEDS = [...REGRESSIONS, ...Array.from({ length: 24 }, (_, i) => 1000 + i)
 const ACTIONS = 60;
 
 const admin: User = { id: 'u-sim', name: 'Sim', role: 'admin', liveRole: 'admin', agent: false };
-const { run, sql, ctx } = useLocal('gate-actor-sim', { as: admin });
-let setForge: (f: Forge | null) => void = () => {};
+const { provide, run, sql, ctx } = useLocal('gate-actor-sim', { as: admin });
+
 let engine: typeof import('../api/ops/actors');
 
 /** mulberry32: the one source of randomness, so a seed replays exactly. */
@@ -109,7 +108,6 @@ type Data = { seen: number[]; acks: string[] };
 const K = 'sim-ledger';
 
 beforeAll(async () => {
-	({ setForge } = await import('../api/forge'));
 	engine = await import('../api/ops/actors');
 	const { defineActor, registerActor } = await import('../api/actors');
 	registerActor(
@@ -159,7 +157,7 @@ async function reset() {
 	refuse(null);
 	crashTx = 0;
 	crashRecord = false;
-	setForge(forge);
+	provide('forge', forge);
 }
 
 /** Time passes: timers, retries, outbox backoffs and drain leases all come due. */

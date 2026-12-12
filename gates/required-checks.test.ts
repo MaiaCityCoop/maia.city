@@ -1,6 +1,6 @@
 // Required checks stay pinned. Retired release branches remain locked.
 // Snapshot signatures authorize an exact staged artifact in Live only.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { CHECK } from '../api/checks';
 import type { User } from '../api/identity';
@@ -146,10 +146,6 @@ test('a ruleset changed on GitHub by hand is drift, named; the files match thems
 const person: User = { id: 'u-sam', name: 'Sam', role: 'admin', liveRole: 'admin', agent: false };
 const { forge, posted } = recordingForge();
 const { run, sql } = useLocal('required-checks', { as: person, forge });
-
-afterAll(async () => {
-	(await import('../api/forge')).setForge(null);
-});
 
 test('a signed branch release cannot mint a check, become a snapshot receipt or permit a deployment', async () => {
 	const sha = 'b'.repeat(40);

@@ -117,7 +117,8 @@ export const config = {
 	polar: {
 		organizationId: process.env.POLAR_ORGANIZATION_ID ?? '',
 		environment: (process.env.POLAR_SERVER === 'production' ? 'production' : 'sandbox') as
-			'production' | 'sandbox'
+			| 'production'
+			| 'sandbox'
 	},
 	/**
 	 * I-146: mail through Postmark (codes, invites, level mails). The server token is read from

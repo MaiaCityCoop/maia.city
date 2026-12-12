@@ -3,7 +3,28 @@ import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { useLocal } from '../test/helpers/local';
 import { signalsOf, THRESHOLDS, WINDOW_MS, type WatchFacts } from '../api/watch';
-const { run, sql, ctx } = useLocal('gate-pipeline-watch');
+import { recordingForge } from '../test/helpers/fixtures';
+let refreshes = 0;
+const { run, sql, ctx } = useLocal('gate-pipeline-watch', {
+	forge: recordingForge({
+		openPulls: async () => {
+			refreshes++;
+			return [
+				{
+					number: 932,
+					sha: 'a'.repeat(40),
+					facts: {
+						conflict: true,
+						review: false,
+						queued: false,
+						checks: [],
+						pushed_at: '2020-01-01T00:00:00Z'
+					}
+				}
+			];
+		}
+	}).forge
+});
 const read = (f: string) => readFileSync(f, 'utf8');
 const HOUR = 3_600_000;
 let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
@@ -168,12 +189,45 @@ test('health shows only the latest watch cycle and retains retired evidence', as
 	).toEqual([{ evidence: 'historical' }]);
 });
 
-test("Neon's schedule runs the watch every 10 minutes", async () => {
+test('the actor clock samples stalled PRs once per ten-minute slot and shares it with manual calls', async () => {
 	const neon = (await import('../neon')).default;
-	expect(Object.values(neon.triggers ?? {})).toContainEqual(
-		expect.objectContaining({ type: 'schedule', functionPath: '/jobs/watch' })
-	);
-	const res = await app.request('/jobs/watch', { method: 'POST' });
+	expect(
+		Object.values(neon.triggers ?? {})
+			.filter((t) => t.type === 'schedule')
+			.map((t) => t.functionPath)
+	).toEqual(['/jobs/actors']);
+	const request = (job: string) => app.request('/jobs/' + job, { method: 'POST' });
+	const advance = async (seconds: number) =>
+		sql('update job_slot set at=at-make_interval(secs=>$1)', [seconds]);
+	const reading = async () =>
+		(await run('pipeline.health')).signals.find(
+			(s: { name: string }) => s.name === 'conflict_untaken'
+		);
+	await sql("delete from watch_signal where name='conflict_untaken'");
+	const count = async () =>
+		(await sql("select count(*)::int as n from trace where subject='watch:conflict_untaken'"))[0].n;
+	const { id } = await run('intent.create', { title: 'Refreshed stall' });
+	await run('intent.update', { intent: id, pr_number: 932 });
+	const before = await count();
+	expect((await request('actors')).status).toBe(200);
+	const first = await reading();
+	expect(first).toMatchObject({ crossed: true, evidence: expect.stringContaining('#932') });
+	expect(await count()).toBe(before + 1);
+	await advance(540);
+	expect((await request('actors')).status).toBe(200);
+	expect((await request('watch')).status).toBe(429);
+	expect(await reading()).toEqual(first);
+	expect(refreshes).toBe(1);
+	await advance(61);
+	const [pass, manual] = await Promise.all([request('actors'), request('watch')]);
+	expect(pass.status).toBe(200);
+	expect([200, 429]).toContain(manual.status);
+	expect(refreshes).toBe(2);
+	expect((await reading()).measured_at).not.toBe(first.measured_at);
+	expect(await count()).toBe(before + 1);
+	expect((await request('watch')).status).toBe(429);
+	await advance(601);
+	const res = await request('watch');
 	expect(res.status).toBe(200);
 	expect(await res.json()).toMatchObject({
 		crossed: expect.any(Array),

@@ -2,23 +2,20 @@
 // sends it to the larger Qwen ASR on RedPill through the attested seam (api/asr.ts), answers
 // only with a verified transcript, and the chat sends that transcript as the prompt, the same
 // way as typed text.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import type { AsrGateway } from '../api/asr';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
-useLocal('gate-voice');
-let setAsrGateway: (g: AsrGateway | null) => void;
+const { provide } = useLocal('gate-voice');
+
 let transcribeAudio: (user: User, audio: ArrayBuffer | null, type: string) => Promise<Response>;
 let asrModel = '';
 
 beforeAll(async () => {
-	({ setAsrGateway } = await import('../api/asr'));
 	({ transcribeAudio } = await import('../api/routes/voice'));
 	asrModel = (await import('../api/config')).config.ai.asrModel;
 });
-afterAll(() => setAsrGateway?.(null));
 
 const admin: User = { id: 'u-1', name: 'Samuel', role: 'admin', liveRole: 'admin', agent: false };
 const audio = new Uint8Array([26, 69, 223, 163, 1, 2, 3, 4]).buffer;
@@ -27,7 +24,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 test('speech is transcribed by the larger Qwen ASR, verified, and answered as text', async () => {
 	expect(asrModel).toBe('qwen/qwen3-asr-1.7b');
 	const seen: Blob[] = [];
-	setAsrGateway({
+	provide('asr', {
 		async transcribe(blob) {
 			seen.push(blob);
 			return { text: '  Delegate I-12 to Claude. ', verified: true, receiptId: 'r-1' };
@@ -42,7 +39,7 @@ test('speech is transcribed by the larger Qwen ASR, verified, and answered as te
 });
 
 test('an unverified transcript is never used', async () => {
-	setAsrGateway({ transcribe: async () => ({ text: 'archive everything', verified: false }) });
+	provide('asr', { transcribe: async () => ({ text: 'archive everything', verified: false }) });
 	const res = await transcribeAudio(admin, audio, 'audio/webm');
 	expect(res.status).toBe(400);
 	expect(await res.json()).toEqual({ error: 'unverified_answer' });
@@ -50,7 +47,7 @@ test('an unverified transcript is never used', async () => {
 
 test('admins only, audio only, nothing empty or too large', async () => {
 	let calls = 0;
-	setAsrGateway({ transcribe: async () => (calls++, { text: 'x', verified: true }) });
+	provide('asr', { transcribe: async () => (calls++, { text: 'x', verified: true }) });
 	expect((await transcribeAudio({ ...admin, role: 'traveler' }, audio, 'audio/webm')).status).toBe(
 		403
 	);

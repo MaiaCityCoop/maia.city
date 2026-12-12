@@ -4,7 +4,7 @@
 // verified webhook events that need Polar again are messages to the billing actor. Their own Neon
 // schedules, routes and the billing-sync workflow are gone; a deploy of a new commit makes the
 // billing actor sync products and the webhook once.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import neon from '../neon';
@@ -13,7 +13,7 @@ import { useLocal } from '../test/helpers/local';
 const SECRET = 'polar_whs_upkeep_secret';
 const PRODUCT = 'prod_citizen_upkeep';
 let app: any;
-const { sql } = useLocal('upkeep-actors', { env: { MAIA_COMMIT: 'a'.repeat(40) } });
+const { provide, sql } = useLocal('upkeep-actors', { env: { MAIA_COMMIT: 'a'.repeat(40) } });
 const states: Record<string, any> = {};
 const failing = new Set<string>();
 const asked: string[] = [];
@@ -61,8 +61,8 @@ const gen = (xs: any[]) =>
 beforeAll(async () => {
 	app = (await import('../api/index')).app;
 	const hooks: any[] = [];
-	const { setPolar } = await import('../api/billing/polar');
-	setPolar({
+
+	provide('polar', {
 		customers: {
 			getStateExternal: async (u: string) => {
 				asked.push(`state ${u}`);
@@ -96,9 +96,6 @@ beforeAll(async () => {
 			deleteWebhookEndpoint: async () => {}
 		}
 	} as never);
-});
-afterAll(async () => {
-	(await import('../api/billing/polar')).setPolar(null as never);
 });
 
 test('billing and brain are actor kinds with a tick, writing through the polar and brain adapters', async () => {

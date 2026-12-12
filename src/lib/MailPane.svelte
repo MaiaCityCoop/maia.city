@@ -37,8 +37,12 @@
 			</dl>
 			<p class="tags text-xs">
 				<span class="tag mail-tag">{mail.direction === 'out' ? 'Sent' : 'Received'}</span>
-				{#if mail.flow}<span class="tag mail-tag">{mail.flow}</span>{/if}
-				{#if mail.status}<span class="tag mail-tag" class:loud>{mail.status}</span>{/if}
+				{#if mail.flow}
+					<span class="tag mail-tag">{mail.flow}</span>
+				{/if}
+				{#if mail.status}
+					<span class="tag mail-tag" class:loud>{mail.status}</span>
+				{/if}
 			</p>
 		</header>
 		{#if mail.events.length}
@@ -46,7 +50,9 @@
 				{#each mail.events as e, i (i)}
 					<li>
 						<b>{e.type}</b>
-						{#if e.at}<time datetime={e.at}>{stamp(e.at)}</time>{/if}
+						{#if e.at}
+							<time datetime={e.at}>{stamp(e.at)}</time>
+						{/if}
 					</li>
 				{/each}
 			</ol>
@@ -59,7 +65,9 @@
 			</ul>
 		{/if}
 		<div class="body">{mail.text || '(no text)'}</div>
-		{#if mail.html}<p class="note text-sm">An HTML part is kept; only the text is shown.</p>{/if}
+		{#if mail.html}
+			<p class="note text-sm">An HTML part is kept; only the text is shown.</p>
+		{/if}
 	{:else if loading}
 		<p class="quiet" role="status">Opening…</p>
 	{:else}

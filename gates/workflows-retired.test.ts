@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
@@ -9,9 +9,6 @@ const { sql, ctx } = useLocal('workflows-retired', { forge });
 
 beforeAll(async () => {
 	({ applyDelivery } = await import('../api/ops/github-events'));
-});
-afterAll(async () => {
-	(await import('../api/forge')).setForge(null);
 });
 
 const WF = '.github/workflows';

@@ -6,7 +6,7 @@ import { sampleRuntime } from '../test/helpers/deploy-host';
 // a replayed or older event changes nothing; no billing read op touches Polar; the reconcile,
 // re-reading Polar's lists, writes the same mirror as the webhooks did; billing.sync removes
 // webhooks it does not own and backfills the mirror; next's sandbox org is the one Samuel chose.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { useNetwork } from '../api/services/transport';
 import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -18,8 +18,9 @@ const SECRET = 'polar_whs_mirror';
 const ORG = '838af8c7-f755-41e6-88e1-4a51d55c5293';
 const LIVE_ORG = 'e1f13412-d5df-477a-8935-6c0abfaf46fb';
 let app: any;
-let setPolar: (p: unknown) => void;
+
 const local = useLocal('billing-mirror', { as: ada });
+const { provide } = local;
 const { sql } = local;
 const runOp = (name: string, input: object, user: object) => local.run(name, input, user as never);
 const runCiOp = (name: string, input: object, ci: object) => local.ci(name, input, ci as never);
@@ -219,15 +220,12 @@ const billingRun = claims.main('a'.repeat(40), { runId: '1', runner: 'billing' }
 
 beforeAll(async () => {
 	app = (await import('../api/index')).app;
-	setPolar = (await import('../api/billing/polar')).setPolar as never;
+
 	await sql(
 		`INSERT INTO billing_webhook (url, polar_id, secret, events, updated_at)
 		 VALUES ('http://localhost:0/webhooks/polar', 'wh_1', $1, '[]', now())`,
 		[SECRET]
 	);
-});
-afterAll(async () => {
-	setPolar(null);
 });
 
 test('every 2026-10 event type is registered and stored raw, once per webhook-id', async () => {
@@ -331,7 +329,7 @@ test('no billing read touches Polar: every query op reads our database', async (
 	await post('order.paid', order('u-tom', 2, { is_invoice_generated: true }));
 	await post('order.paid', order('u-tom', 3));
 	await post('order.paid', order('u-eve', 4));
-	setPolar(spy);
+	provide('polar', spy);
 	const { ops } = await import('../api/ops');
 	const reads = ops.filter(
 		(o: any) => o.kind === 'query' && /^(billing|game)\./.test(o.name) && o.role !== 'ci'
@@ -350,7 +348,7 @@ test('no billing read touches Polar: every query op reads our database', async (
 		currency: 'eur',
 		status: 'paid'
 	});
-	setPolar(null);
+	provide('polar', null);
 	// Without Polar at all, the reads still answer from the mirror.
 	expect((await runOp('billing.orders', {}, tom)).orders).toHaveLength(2);
 	expect(readFileSync('api/ops/billing-self.ts', 'utf8')).not.toMatch(/orders\.list\(/);
@@ -375,7 +373,7 @@ test('an invoice is generated, fetched once into our store, and served only from
 			}
 		}
 	};
-	setPolar(invoicing);
+	provide('polar', invoicing);
 	await post('order.paid', order('u-inv', 8));
 	expect(asked).toEqual(['generate ord_u-inv_8']);
 	await post('order.updated', order('u-inv', 8, { is_invoice_generated: true, modified_at: T1 }));
@@ -388,7 +386,7 @@ test('an invoice is generated, fetched once into our store, and served only from
 	// Downloads come from our storage; Polar is not asked.
 	const touched: string[] = [];
 	const spy: any = new Proxy({}, { get: (_, k) => (touched.push(String(k)), spy) });
-	setPolar(spy);
+	provide('polar', spy);
 	const inv = { ...tom, id: 'u-inv', name: 'Inv' };
 	const { url } = await runOp('billing.invoice', { order: 'ord_u-inv_8' }, inv);
 	expect(decodeURIComponent(url)).toContain(`blobs/${hash}`);
@@ -406,7 +404,7 @@ test('an invoice is generated, fetched once into our store, and served only from
 	expect(touched).toEqual([]);
 	// A lost link is healed by the reconcile, never by a fetch on read.
 	await sql(`UPDATE billing_order SET invoice_blob = NULL WHERE polar_id = 'ord_u-inv_8'`);
-	setPolar(invoicing);
+	provide('polar', invoicing);
 	const r = await runOp('billing.reconcile', {}, ada);
 	expect(r.invoices.failed).toBe(0);
 	const [healed] = await sql(
@@ -416,7 +414,7 @@ test('an invoice is generated, fetched once into our store, and served only from
 	expect(downloads.length).toBeGreaterThan(0);
 	expect(downloads.every((u) => u === LINK)).toBe(true);
 	useNetwork(null);
-	setPolar(null);
+	provide('polar', null);
 });
 
 /** A Polar holding exactly what the webhooks told us, listable as the reconcile reads it. */
@@ -492,11 +490,11 @@ test('the reconcile, re-reading Polar, writes the same mirror the webhooks did',
 	// The reconcile's own customers (u-r1, u-r2), and our product.
 	const keep = (rows: any[]) => rows.filter((r) => r.key || /"u-r\d"/.test(JSON.stringify(r)));
 	for (const [t] of TABLES) await sql(`DELETE FROM ${t}`);
-	setPolar(polarHolding(fixtures));
+	provide('polar', polarHolding(fixtures));
 	await runOp('billing.reconcile', {}, ada);
 	const healed = await mirror();
 	for (const [t] of TABLES) expect(keep(healed[t])).toEqual(keep(fromWebhooks[t]));
-	setPolar(null);
+	provide('polar', null);
 });
 
 test('billing.sync owns one webhook for every event and removes the rest; billing.backfill fills the mirror', async () => {
@@ -512,7 +510,7 @@ test('billing.sync owns one webhook for every event and removes the rest; billin
 		events: ['order.paid']
 	};
 	const polar = polarHolding(fixtures, [foreign]);
-	setPolar(polar);
+	provide('polar', polar);
 	expect(await runCiOp('billing.sync', {}, billingRun)).toMatchObject({ webhook: 'created' });
 	expect(polar.state.deleted).toEqual(['wh_old']);
 	expect(polar.state.hooks).toHaveLength(1);
@@ -527,7 +525,7 @@ test('billing.sync owns one webhook for every event and removes the rest; billin
 	await expect(runCiOp('billing.backfill', {}, { ...billingRun, runner: 'ci' })).rejects.toThrow(
 		'forbidden'
 	);
-	setPolar(null);
+	provide('polar', null);
 });
 
 test('each environment syncs its own Polar org: next the sandbox, live production', async () => {

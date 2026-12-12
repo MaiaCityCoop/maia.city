@@ -1,9 +1,9 @@
 import type * as z from 'zod';
-import type { Adapters } from '../adapters';
+import type { Runtime } from '../adapters';
 import type { User } from '../identity';
 
 export type DbContext = Pick<OpContext, 'db'>;
-export type OpContext = Adapters & {
+export type OpContext = Runtime & {
 	user: User;
 	env: string;
 	isAccountSystem: boolean;

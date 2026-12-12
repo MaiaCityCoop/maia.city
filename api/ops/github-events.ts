@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import * as z from 'zod';
-import { getForge, type PrFacts } from '../forge';
+import type { PrFacts } from '../forge';
 import { log } from '../log';
 import { defineOp, type OpContext } from './registry';
 
@@ -51,7 +51,7 @@ async function refresh(
 	if (closed.length)
 		await ctx.db.query('DELETE FROM pr_facts WHERE pr_number = ANY($1::int[])', [closed]);
 	const open = prs.filter((p) => !closed.includes(p.number));
-	const forge = getForge();
+	const forge = ctx.ports.forge;
 	if (!forge || !open.length) return 0;
 	const facts = await forge.pulls(open.map((p) => p.number));
 	const rows = open
@@ -86,12 +86,10 @@ export async function applyDelivery(ctx: OpContext, id: string, event: string, p
 
 /** Refresh all open PR facts when a webhook was missed. */
 export async function refreshOpen(ctx: OpContext) {
-	const prs = await getForge()
-		?.openPulls()
-		.catch((e: Error) => {
-			log('warn', 'github.refresh_failed', { error: e });
-			return null;
-		});
+	const prs = await ctx.ports.forge?.openPulls().catch((e: Error) => {
+		log('warn', 'github.refresh_failed', { error: e });
+		return null;
+	});
 	if (!prs) return { open: 0, refreshed: 0 };
 	await ctx.db.query(`DELETE FROM pr_facts WHERE pr_number <> ALL($1::int[])`, [
 		prs.map((p) => p.number)

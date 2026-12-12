@@ -114,8 +114,8 @@ async function apply(ctx: OpContext, r: Summary) {
 				stream.policy !== prior?.policy))
 	)
 		throw new OpError(400, 'stale_policy_base');
-	const [busy] = await ctx.db
-		.query(`select 1 where exists(select from release where state='pending')
+	const [busy] =
+		await ctx.db.query(`select 1 where exists(select from release where state='pending')
  or exists(select from delivery.change where state in ('ready','checking'))
  or exists(select from delivery.snapshot where state='green' and id>coalesce((select max(snapshot) from delivery.release where observed is not null),0))`);
 	if (busy) throw new OpError(400, 'delivery_busy');

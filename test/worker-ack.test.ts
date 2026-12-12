@@ -27,7 +27,7 @@ test('pending and unconfirmed starts survive concurrent drains as evidence while
 	await sql(
 		`INSERT INTO forge_outbox(key,kind,adapter,body) VALUES ('mismatch','check','github','{"kind":"fire"}')`
 	);
-	await enqueue(sql, [{ write: { kind: 'check', check } }]);
+	await enqueue(ctx, sql, [{ write: { kind: 'check', check } }]);
 	const view = async () => (await run('actor.flows')).outbox;
 	expect(await view()).toMatchObject({
 		waiting: 5,
@@ -71,7 +71,9 @@ test('transactional drains leave PR requests untouched and retries preserve unre
 			expect(await queue(t, request)).toBe(id);
 			expect(await queue(t, { ...request, holder: 'another', token: 2 })).toBeNull();
 			expect(
-				await enqueue((q, p) => t.db.query(q, p), [{ write: { ...request, body: 'Replacement' } }])
+				await enqueue(t, (q, p) => t.db.query(q, p), [
+					{ write: { ...request, body: 'Replacement' } }
+				])
 			).toEqual([]);
 			const query = 'SELECT * FROM forge_outbox WHERE id=$1';
 			const before = await t.db.query(query, [id]);

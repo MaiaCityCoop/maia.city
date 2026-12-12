@@ -3,23 +3,19 @@ import { seedVerdict, historicalPR } from '../test/helpers/historical';
 // raised, harness.metrics says how many intents move per day, how long each stage takes, what a
 // merge costs, and how close every hard ceiling is, each number naming where it comes from. The
 // Dashboard's Throughput card names the nearest ceiling.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
-import type { Forge } from '../api/forge';
+import { beforeAll, expect, test } from 'bun:test';
 import { throughputLines } from '../src/lib/throughput';
 import { activeGate } from '../test/helpers/active-gate';
 import { gateDef, recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
-const { run, ctx, sql, actors } = useLocal('gate-throughput');
+const { provide, run, ctx, sql, actors } = useLocal('gate-throughput');
 const person = actors.admin;
 const H = 3_600_000;
 
-let setForge: (f: Forge | null) => void = () => {};
 beforeAll(async () => {
-	({ setForge } = await import('../api/forge'));
-	setForge(null);
+	provide('forge', null);
 });
-afterAll(() => setForge(null));
 
 async function record(intent: string, kind: string, title: string, at: number) {
 	const id = crypto.randomUUID();
@@ -102,7 +98,8 @@ test('cost per merge: verdicts, CI minutes, worker minutes and fix rounds', asyn
 	await record(d, 'note', 'Claimed by Claude', now - 40 * 60_000);
 	await record(d, 'state', 'working -> merged', now - 30 * 60_000);
 	// GitHub's run timing, through the forge: 30 and 50 minutes, overlapping, one still running.
-	setForge(
+	provide(
+		'forge',
 		recordingForge({
 			runTimes: async () => [
 				{ id: 1, started: now - 60 * 60_000, ended: now - 30 * 60_000 },
@@ -112,7 +109,7 @@ test('cost per merge: verdicts, CI minutes, worker minutes and fix rounds', asyn
 		}).forge
 	);
 	const m = await run('harness.metrics', { from: iso(now - H), to: iso(now + 60_000) });
-	setForge(null);
+	provide('forge', null);
 	expect(m.cost_per_merge.merges).toBe(2);
 	expect(m.cost_per_merge.gate_verdicts).toBe(2);
 	expect(m.cost_per_merge.ci_minutes).toBe(40);

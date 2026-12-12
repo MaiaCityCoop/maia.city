@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync } from 'node:fs';
 import { recordingForge } from '../test/helpers/fixtures';
@@ -7,6 +7,7 @@ import neon from '../neon';
 let app: any;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
 const fixture = useLocal('one-clock', { env: { MAIA_COMMIT: 'c'.repeat(40) } });
+const { provide } = fixture;
 const { forge, dispatched } = recordingForge();
 // Each pass stands for a schedule minute later; the job's interval guard is cleared first (I-308).
 const pass = async () => {
@@ -30,10 +31,7 @@ const age = async (kind: string, s: number) => {
 beforeAll(async () => {
 	sql = fixture.sql;
 	app = (await import('../api/index')).app;
-	(await import('../api/forge')).setForge(forge);
-});
-afterAll(async () => {
-	(await import('../api/forge')).setForge(null);
+	provide('forge', forge);
 });
 
 const on = (file: string) =>

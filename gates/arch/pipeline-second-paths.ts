@@ -2,14 +2,24 @@
 // Counts what still runs or is declared beside it:
 // - GitHub App tokens minted in workflows (every GitHub write goes through live's outbox, I-249);
 // - schedules beyond one: workflow crons, plus Neon triggers beyond the actor engine's one tick;
-// - scripts that re-export api code to run a second copy of a live pass;
+// - scripts or delivery tools that re-export api code to run a second copy of a live pass;
 // - files that read PR check rollups beyond one (one PR snapshot, pr_facts);
 // - the repository name written out beyond its one declaration.
 // Prints the sum; each finding goes to stderr. Target 0.
-import { tracked, text as read } from './lib';
+import { files as inputs, code as source, text as read } from './lib';
 
-const files = tracked();
-const code = files.filter((f) => /^(api|scripts|src)\//.test(f) && /\.(ts|svelte)$/.test(f));
+const files = inputs(
+	'.github/workflows',
+	'.github/actions',
+	'api',
+	'scripts',
+	'src',
+	'delivery',
+	'neon.ts'
+);
+const code = files.filter(
+	(f) => /^(api|scripts|src|delivery)\//.test(f) && /\.(?:[cm]?[jt]sx?|svelte)$/.test(f)
+);
 let total = 0;
 const add = (n: number, why: string) => {
 	if (n > 0) console.error(`${n} ${why}`);
@@ -17,15 +27,34 @@ const add = (n: number, why: string) => {
 };
 
 const workflows = files.filter((f) => /^\.github\/(workflows|actions)\/.*\.ya?ml$/.test(f));
-let mints = 0;
+type Step = { uses?: string };
+type Workflow = {
+	on?: { schedule?: unknown };
+	runs?: { steps?: Step[] };
+	jobs?: Record<string, Step & { steps?: Step[] }>;
+};
 let crons = 0;
 for (const f of workflows) {
-	const t = read(f);
-	mints += (t.match(/uses:\s*actions\/create-github-app-token/g) ?? []).length;
-	crons += (t.match(/^\s*-\s*cron:/gm) ?? []).length;
+	const wf = Bun.YAML.parse(read(f)) as Workflow;
+	const schedule = wf?.on?.schedule;
+	if (schedule !== undefined) crons += Array.isArray(schedule) ? Math.max(1, schedule.length) : 1;
+	const steps = [
+		...Object.values(wf?.jobs ?? {}).flatMap((job) => [job, ...(job.steps ?? [])]),
+		...(wf?.runs?.steps ?? [])
+	];
+	add(
+		steps.filter((s) => /^actions\/create-github-app-token(?:@|$)/i.test(s.uses ?? '')).length,
+		`GitHub App tokens minted in ${f}: write through the outbox instead`
+	);
 }
-add(mints, 'GitHub App tokens minted in workflows: write through the outbox instead');
-const neon = (read('neon.ts').match(/\bcron:\s*['"]/g) ?? []).length;
+// Count declarations in the source table and literal triggers in the config,
+// never the single job.cron projection. Do not execute code from the checkout.
+const config = source(read('neon.ts'));
+const jobs = files.includes('api/jobs.ts') ? source(read('api/jobs.ts')) : '';
+if (!jobs && /from\s*['"]\.\/api\/jobs['"]/.test(config))
+	throw Error('Missing tracked api/jobs.ts');
+const declarations = (text: string) => (text.match(/(?:\bcron|['"]cron['"])\s*:/g) ?? []).length;
+const neon = declarations(jobs) + declarations(config.replace(/\bcron\s*:\s*job\.cron\b/, ''));
 add(
 	crons + Math.max(0, neon - 1),
 	`schedules beyond one (${crons} workflow crons, ${neon} Neon triggers): make them actor timers on one tick`
@@ -33,7 +62,8 @@ add(
 
 const twins = code.filter(
 	(f) =>
-		f.startsWith('scripts/') && /export\s+(\*|\{[^}]*\})\s+from\s+['"]\.\.\/api\//.test(read(f))
+		/^(scripts|delivery)\//.test(f) &&
+		/export\s+(\*|\{[^}]*\})\s+from\s+['"](?:\.\.\/)+api\//.test(read(f))
 );
 add(twins.length, `scripts re-exporting api code (${twins.join(', ')}): call live instead`);
 

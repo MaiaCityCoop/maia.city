@@ -7,6 +7,7 @@ import { ada, useBrain } from '../test/helpers/brain';
 import { claims } from '../test/helpers/fixtures';
 
 const app = useBrain('billing');
+const { provide } = app;
 const main = claims.main('a'.repeat(40), { runId: '1' });
 
 /** A Polar that keeps what it is told, and counts the writes. */
@@ -44,7 +45,7 @@ function fake() {
 
 test('a sync makes Polar match the products file; a second one changes nothing', async () => {
 	const { runCiOp } = await import('../api/ops');
-	const { setPolar } = await import('../api/billing/polar');
+
 	const polar = fake();
 	polar.state.products.push({
 		id: 'old',
@@ -53,7 +54,7 @@ test('a sync makes Polar match the products file; a second one changes nothing',
 		metadata: { maia_key: 'gone' },
 		prices: []
 	});
-	setPolar(polar as any);
+	provide('polar', polar as any);
 	const sync = (runner?: string) => runCiOp('billing.sync', {}, { ...main, runner } as any);
 	await expect(sync()).rejects.toThrow('forbidden');
 	await expect(sync('ci')).rejects.toThrow('forbidden');
@@ -73,7 +74,7 @@ test('a sync makes Polar match the products file; a second one changes nothing',
 	const [hook] = await app.sql('SELECT url, secret FROM billing_webhook');
 	expect([hook.url.endsWith('/webhooks/polar'), hook.secret]).toEqual([true, 'whsec_gate']);
 	expect(JSON.stringify([first, await app.run('members.list')])).not.toContain('whsec_gate');
-	setPolar(null);
+	provide('polar', null);
 	await expect(sync('billing')).rejects.toThrow('billing_unavailable');
 });
 

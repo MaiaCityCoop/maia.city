@@ -5,7 +5,7 @@
 // when its answer is not verified or not usable, the source's own blurb stands in and the summary
 // stays empty.
 import * as z from 'zod';
-import { ask, budget, getAiGateway } from '../ai';
+import { ask, budget, type AiGateway } from '../ai';
 import { config } from '../config';
 import { PROMPTS } from '../prompts';
 import type { Metadata, Source } from './types';
@@ -62,11 +62,11 @@ export const Answer = z.object({
 });
 
 export async function writeUp(
+	gateway: AiGateway | null,
 	kind: string,
 	metadata: Metadata,
 	source: Source | null
 ): Promise<Written> {
-	const gateway = getAiGateway();
 	if (!gateway) return fallback(metadata, source);
 	const answer = await ask({
 		gateway,

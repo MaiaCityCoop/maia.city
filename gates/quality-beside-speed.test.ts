@@ -12,10 +12,10 @@ import { useLocal } from '../test/helpers/local';
 
 const person = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const H = 3_600_000;
-const { run, ctx, sql } = useLocal('gate-quality', { as: person as never });
+const { provide, run, ctx, sql } = useLocal('gate-quality', { as: person as never });
 
 beforeAll(async () => {
-	(await import('../api/forge')).setForge(null);
+	provide('forge', null);
 });
 
 async function note(intent: string, kind: string, title: string, at: number) {

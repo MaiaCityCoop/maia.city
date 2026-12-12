@@ -60,18 +60,15 @@ function fakes(opts: { domain?: boolean; hooks?: Hook[] } = {}) {
 		editServer: async (p) => (writes.push('server'), void Object.assign(server, p)),
 		streams: async () => streams.map((s) => ({ ...s })),
 		renameStream: async (id, name) => (
-			writes.push(`stream ${id}`),
-			void (streams.find((s) => s.id === id)!.name = name)
+			writes.push(`stream ${id}`), void (streams.find((s) => s.id === id)!.name = name)
 		),
 		hooks: async () => hooks.map((h) => ({ ...h })),
 		createHook: async (h) => (writes.push('hook+'), void hooks.push({ ...h, id: next++ })),
 		editHook: async (id, h) => (
-			writes.push('hook~'),
-			void (hooks = hooks.map((x) => (x.id === id ? { ...h, id } : x)))
+			writes.push('hook~'), void (hooks = hooks.map((x) => (x.id === id ? { ...h, id } : x)))
 		),
 		deleteHook: async (id) => (
-			writes.push('hook-'),
-			void (hooks = hooks.filter((h) => h.id !== id))
+			writes.push('hook-'), void (hooks = hooks.filter((h) => h.id !== id))
 		),
 		findDomain: async () => domain,
 		createDomain: async () => (writes.push('domain'), (domain = made())),

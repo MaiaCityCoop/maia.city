@@ -3,21 +3,17 @@
 // turns that fit in 100k (estimated) tokens, oldest dropped first, the system prompt always kept.
 // maia.history returns only the caller's own conversation; the chat loads it when it opens.
 import type { AiMessage as Msg } from '../api/ai';
-import { expect, test, beforeAll, afterAll } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { readFileSync } from 'node:fs';
 const {
+	provide,
 	run: runOp,
 	actors: { admin, traveler: tom }
 } = useLocal('gate-maia-memory', { env: { REDPILL_API_KEY: 'rp-test-secret-key-memory' } });
 const ada = { ...admin, id: 'u-ada' },
 	bob = { ...admin, id: 'u-bob', name: 'Bob' },
 	eve = { ...admin, id: 'u-eve', name: 'Eve' };
-let setAiGateway: typeof import('../api/ai').setAiGateway;
-beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
-});
-afterAll(() => setAiGateway(null));
 
 /** A model that answers with the given replies in turn and records every prompt it was sent. */
 function model(reply: (i: number) => Msg) {
@@ -37,7 +33,7 @@ const say = (user: typeof ada, message: string) => runOp('maia.chat', { message 
 
 test('the conversation persists: the next turn is sent the earlier ones', async () => {
 	const m = model((i) => text(`reply ${i + 1}`));
-	setAiGateway(m.gateway);
+	provide('ai', m.gateway);
 	expect((await say(ada, 'first')).reply).toBe('reply 1');
 	await say(ada, 'second');
 	const sent = m.seen[1];
@@ -62,7 +58,8 @@ test('tool steps are stored with the answer, in summary', async () => {
 		type: 'function' as const,
 		function: { name: 'execute', arguments: JSON.stringify({ calls: [{ op: 'intent.list' }] }) }
 	};
-	setAiGateway(
+	provide(
+		'ai',
 		model((i) =>
 			i === 0 ? { role: 'assistant', content: null, tool_calls: [call] } : text('listed')
 		).gateway
@@ -77,7 +74,7 @@ test('tool steps are stored with the answer, in summary', async () => {
 
 test('each admin has their own conversation', async () => {
 	const m = model(() => text('hello Eve'));
-	setAiGateway(m.gateway);
+	provide('ai', m.gateway);
 	await say(eve, 'hi');
 	expect(m.seen[0].slice(1).map((x) => x.content)).toEqual(['hi']);
 	const eves = (await runOp('maia.history', {}, eve)).messages.map((x: Msg) => x.content);
@@ -94,7 +91,7 @@ test('the context rolls: newest turns within 100k tokens, oldest dropped first',
 	const user = { ...admin, id: 'u-long', name: 'Lou' };
 	// Each reply is about 25k tokens (100k characters at ~4 characters per token).
 	const m = model((i) => text(`${i}:${'x'.repeat(100_000)}`));
-	setAiGateway(m.gateway);
+	provide('ai', m.gateway);
 	for (let i = 0; i < 6; i++) await say(user, `turn ${i}`);
 	const sent = m.seen.at(-1)!;
 	const chars = sent.reduce((n, x) => n + (x.content?.length ?? 0), 0);

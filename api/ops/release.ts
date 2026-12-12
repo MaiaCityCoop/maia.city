@@ -1,7 +1,6 @@
 // Live binds the human's passkey to the cumulative review and attested artifact.
 import * as z from 'zod';
 import { assertApproved, REVIEW_MEMBERS } from './admission';
-import { getForge } from '../forge';
 import { transaction, inTransaction } from './tx';
 import { issueReview, verifyReview } from './passkey';
 import { defineOp, OpError, type OpContext } from './registry';
@@ -22,7 +21,7 @@ async function withApproval<T>(
 		`select ${REVIEW_MEMBERS} as members`,
 		[before.snapshot]
 	);
-	await assertApproved(getForge(), row.members);
+	await assertApproved(ctx.ports.forge, row.members);
 	return transaction(ctx, async (t) => {
 		const r = await pendingSnapshot(t, id);
 		if (

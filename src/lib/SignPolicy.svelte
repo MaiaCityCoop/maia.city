@@ -60,15 +60,22 @@
 		{#if pending}
 			{@const selected = pending}
 			<p>
-				<strong>Policy {selected.mode}</strong> · {selected.checks} checks · {selected.changes
-					.length} changes ·
+				<strong>Policy {selected.mode}</strong> · {selected.checks} checks ·
+				{selected.changes.length} changes ·
 				<strong class="retire">
 					{selected.changes.filter((c) => c.after === null).length} retirements
 				</strong>
 			</p>
 			<p>Signing installs this verification policy on Live. It never deploys code.</p>
 			<dl>
-				{#each Object.entries( { Request: selected.id, Base: selected.base, Runner: selected.runner, Previous: selected.previous ?? 'None', Policy: selected.policy, Digest: selected.digest } ) as [label, value]}
+				{#each Object.entries({
+					Request: selected.id,
+					Base: selected.base,
+					Runner: selected.runner,
+					Previous: selected.previous ?? 'None',
+					Policy: selected.policy,
+					Digest: selected.digest
+				}) as [label, value]}
 					<dt>{label}</dt>
 					<dd><code>{value}</code></dd>
 				{/each}
@@ -80,8 +87,12 @@
 							{change.after === null ? 'Retire' : change.before === null ? 'Add' : 'Update'}
 							{change.name}
 						</strong>
-						{#if change.before !== null}<div>Before <code>{change.before}</code></div>{/if}
-						{#if change.after !== null}<div>After <code>{change.after}</code></div>{/if}
+						{#if change.before !== null}
+							<div>Before <code>{change.before}</code></div>
+						{/if}
+						{#if change.after !== null}
+							<div>After <code>{change.after}</code></div>
+						{/if}
 					</li>
 				{/each}
 			</ol>
@@ -96,7 +107,9 @@
 		{:else}
 			<p role="status">{review.busy ? 'Loading policy…' : note}</p>
 		{/if}
-		{#if review.error}<p role="alert" class="error">{review.error}</p>{/if}
+		{#if review.error}
+			<p role="alert" class="error">{review.error}</p>
+		{/if}
 	</dialog>
 {/if}
 

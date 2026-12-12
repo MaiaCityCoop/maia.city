@@ -28,7 +28,8 @@ test('Live requires an exact head and a conflict-free green membership with fulf
 	const revision = async () =>
 		(
 			(await runSystem('prs', 'pipeline.pr', { pr: 7 })) as
-				import('../api/shared').PrSnapshot | null
+				| import('../api/shared').PrSnapshot
+				| null
 		)?.revision;
 	const { id } = await run('intent.create', { title: 'Head', state: 'working' });
 	await run('intent.update', { intent: id, pr_number: 7 });

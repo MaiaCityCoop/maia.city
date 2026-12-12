@@ -4,20 +4,18 @@
 // and done with the same result the plain op returns. Tool calls still run only after the answer
 // that asked for them is verified. Events leave the server as they happen, not at the end.
 import type { ToolCall, AiGateway } from '../api/ai';
-import { expect, test, beforeAll, afterAll } from 'bun:test';
+import { expect, test, beforeAll } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 const {
+	provide,
 	run: runOp,
 	actors: { admin, traveler }
 } = useLocal('gate-maia-stream', { env: { REDPILL_API_KEY: 'rp-test-secret-key-stream' } });
 let sseOp: typeof import('../api/routes/stream').sseOp;
 
-let setAiGateway: typeof import('../api/ai').setAiGateway;
 beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
 	({ sseOp } = await import('../api/routes/stream'));
 });
-afterAll(() => setAiGateway(null));
 
 type Ev = { event: string; data: Record<string, unknown> };
 type Turn = {
@@ -81,7 +79,7 @@ async function drain(res: Response) {
 }
 
 test('the stream is server-sent events', () => {
-	setAiGateway(streaming([{ deltas: ['hi'], content: 'hi' }]));
+	provide('ai', streaming([{ deltas: ['hi'], content: 'hi' }]));
 	const res = sseOp('maia.chat', { messages: [{ role: 'user', content: 'hi' }] }, admin);
 	expect(res.headers.get('content-type')).toContain('text/event-stream');
 	expect(res.headers.get('cache-control')).toContain('no-cache');
@@ -91,7 +89,8 @@ test('the stream is server-sent events', () => {
 test('steps and text stream in order; tools run only after the answer is verified', async () => {
 	let release = () => {};
 	const hold = new Promise<void>((r) => (release = r));
-	setAiGateway(
+	provide(
+		'ai',
 		streaming([
 			{
 				deltas: ['Captur', 'ing it.'],
@@ -144,7 +143,8 @@ test('steps and text stream in order; tools run only after the answer is verifie
 
 test('an unverified answer is withdrawn and nothing it asked for runs', async () => {
 	const before = (await runOp('intent.list', {}, admin)).length;
-	setAiGateway(
+	provide(
+		'ai',
 		streaming(
 			[
 				{
@@ -169,7 +169,7 @@ test('an unverified answer is withdrawn and nothing it asked for runs', async ()
 });
 
 test('a gateway that does not stream still sends the verified text', async () => {
-	setAiGateway({
+	provide('ai', {
 		chat: async () => ({
 			message: { role: 'assistant', content: 'Whole answer' },
 			verified: true,
@@ -184,7 +184,7 @@ test('a gateway that does not stream still sends the verified text', async () =>
 });
 
 test('the stream keeps the op rules: roles and input are checked', async () => {
-	setAiGateway(streaming([{ deltas: ['x'], content: 'x' }]));
+	provide('ai', streaming([{ deltas: ['x'], content: 'x' }]));
 	const denied = await drain(
 		sseOp('maia.chat', { messages: [{ role: 'user', content: 'hi' }] }, traveler)
 	);
@@ -197,7 +197,7 @@ test('the stream keeps the op rules: roles and input are checked', async () => {
 });
 
 test('the plain op is unchanged: one result, no events needed', async () => {
-	setAiGateway(streaming([{ deltas: ['Hel', 'lo'], content: 'Hello' }]));
+	provide('ai', streaming([{ deltas: ['Hel', 'lo'], content: 'Hello' }]));
 	const r = await runOp('maia.chat', { messages: [{ role: 'user', content: 'hi' }] }, admin);
 	expect(r.reply).toBe('Hello');
 });

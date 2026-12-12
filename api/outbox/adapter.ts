@@ -25,7 +25,7 @@ export type Kind<W> = {
 export type Common = {
 	budget: Budget | (() => Promise<Budget>);
 	/** Whether this environment can send to the service at all; always when left out. */
-	reachable?: () => Promise<boolean>;
+	reachable?: (ctx: OpContext) => boolean | Promise<boolean>;
 };
 
 type Spec<W extends { kind: string }> = Common & {

@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test';
 import type { PrCheck, PrFacts } from '../api/shared';
 import { useLocal } from '../test/helpers/local';
 
-const { run, ctx } = useLocal('waiting');
+const { provide, run, ctx } = useLocal('waiting');
 
 const pr: PrFacts = { base: 'main', conflict: false, review: false, queued: false, checks: [] };
 const check = (state: PrCheck['state']): PrCheck[] => [{ name: 'lint', state }];
@@ -28,13 +28,12 @@ test('each blocker is named, and no open PR is without a reason', async () => {
 });
 
 test('live keeps the facts of every open PR, and the card shows the reason', async () => {
-	const { setForge } = await import('../api/forge');
-
 	const open = await run('intent.create', { title: 'Open' });
 	await run('intent.update', { intent: open.id, pr_number: 7 });
 	await run('intent.create', { title: 'No PR' });
 	let asked = 0;
-	setForge(
+	provide(
+		'forge',
 		recordingForge({
 			// I-319: the fallback reads every open PR's snapshot in one call.
 			openPulls: async () => {
@@ -51,7 +50,7 @@ test('live keeps the facts of every open PR, and the card shows the reason', asy
 	expect(asked).toBe(1);
 	expect(status[open.id]).toMatchObject({ conflict: true });
 	expect(Object.keys(status)).toEqual([open.id]);
-	setForge(null);
+	provide('forge', null);
 
 	const board = await Bun.file('src/lib/IntentBoard.svelte').text();
 	expect(board).toContain('board.prs[i.pr_number]');

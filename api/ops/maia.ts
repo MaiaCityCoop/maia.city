@@ -5,7 +5,7 @@
 import * as z from 'zod';
 import { isRefusal } from '../access';
 import type { OpCall } from '../agent-tools';
-import { ask, budget, getAiGateway, note, spent, type AiGateway, type AiMessage } from '../ai';
+import { ask, budget, note, spent, type AiGateway, type AiMessage } from '../ai';
 import { config } from '../config';
 import type { User } from '../identity';
 import { buildInstructions } from '../instructions';
@@ -76,6 +76,7 @@ const WAKE_MAX = 6000;
  * refuses comes back with refused set, which ends her turn (I-42).
  */
 async function runTool(
+	ctx: OpContext,
 	user: User,
 	name: string,
 	args: string
@@ -105,7 +106,7 @@ async function runTool(
 	if (name === 'search') return { ok: true, changed: [], result: searchOps(user, input.query) };
 	if (name === 'execute' && input.calls) {
 		const calls: OpCall[] = input.calls.slice(0, 20);
-		const r = await executeOps(user, calls);
+		const r = await executeOps(user, calls, ctx);
 		const changed = changesOf(calls, r.results, isMutation);
 		const no = r.results.find((x) => !x.ok && isRefusal(x.error));
 		const refused = no && !no.ok ? `${no.op} (${no.error})` : undefined;
@@ -219,9 +220,13 @@ type WakeResult = Record<string, WakeItem | WakeItem[] | string | null | undefin
  * reads it (fenced: no stored text can open or close a tag) and marked as data; nothing when the
  * brain holds nothing or cannot be read.
  */
-export async function brainWake(user: User): Promise<string> {
+export async function brainWake(ctx: OpContext): Promise<string> {
 	const { executeOps } = await ops();
-	const r = await executeOps(asMaia(user), [{ op: 'brain.wake', input: { project: 'maia.city' } }]);
+	const r = await executeOps(
+		asMaia(ctx.user),
+		[{ op: 'brain.wake', input: { project: 'maia.city' } }],
+		ctx
+	);
 	const first = r.results[0];
 	if (!first?.ok) return '';
 	const w = first.result as WakeResult;
@@ -246,6 +251,7 @@ export async function brainWake(user: User): Promise<string> {
 /** One turn of the tool loop: tools run only on verified answers (I-29), events stream (I-33). */
 async function converse(ctx: OpContext, gateway: AiGateway, context: string, convo: AiMessage[]) {
 	const as = asMaia(ctx.user);
+	const run = runTool.bind(null, ctx);
 	const steps: Step[] = [];
 	const receipts: string[] = [];
 	const emit = ctx.emit ?? (() => {});
@@ -312,7 +318,7 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 			continue;
 		}
 		convo.push(answer.message);
-		const refused = await runCalls({ as, run: runTool, calls, round, steps, convo, emit });
+		const refused = await runCalls({ as, run, calls, round, steps, convo, emit });
 		if (refused === null) continue;
 		// A refusal ends the turn: asking the model again only retried it (I-42).
 		emit('text-delta', { round, text: refusedReply(refused) });
@@ -346,13 +352,13 @@ export const maiaOps = [
 			})
 			.refine((i) => i.message ?? i.messages, { message: 'message is required' }),
 		run: async (ctx, i) => {
-			const gateway = getAiGateway();
+			const gateway = ctx.ports.ai;
 			if (!gateway) throw new OpError(400, 'ai_unavailable');
 			const message = i.message ?? i.messages!.at(-1)!.content;
 			// I-232: every image is checked before anything is kept, then kept as an artifact.
 			const images = await keepImages(ctx, await checkImages(ctx, i.images ?? []));
 			const asked = await remember(ctx, { role: 'user', content: message, images });
-			const wake = await brainWake(ctx.user);
+			const wake = await brainWake(ctx);
 			const context = `${await buildInstructions(ctx, ctx.user)}${wake ? `\n\n${wake}` : ''}`;
 			const turns = fitWindow(`${PROMPTS.maiaRole.text}\n\n${context}`, await history(ctx));
 			const convo = turns.map(asContext);

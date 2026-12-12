@@ -7,11 +7,10 @@ import { gateDef } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { run, ctx } = useLocal('gate-main-all', { as: person });
+const { provide, run, ctx } = useLocal('gate-main-all', { as: person });
 
 beforeAll(async () => {
-	const { setForge } = await import('../api/forge');
-	setForge(null);
+	provide('forge', null);
 });
 
 let n = 0;

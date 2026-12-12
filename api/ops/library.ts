@@ -186,7 +186,7 @@ export const libraryOps = [
 				);
 				return { ...r, txid, deduped: true };
 			}
-			const got = await extract(p).catch((e) => {
+			const got = await extract(ctx.ports, p).catch((e) => {
 				if (e instanceof NetError) throw new OpError(400, e.message);
 				throw e;
 			});

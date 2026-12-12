@@ -12,11 +12,11 @@ const NEXT_COMMIT = 'd'.repeat(40);
 const BUNDLE = 'b'.repeat(64);
 const NEXT_BUNDLE = 'e'.repeat(64);
 
-const { ctx, sql } = useLocal('gate-live-guards', {
+const { provide, ctx, sql } = useLocal('gate-live-guards', {
 	as: admin,
 	env: { MAIA_COMMIT: COMMIT, MAIA_BUNDLE: BUNDLE }
 });
-let setForge: (f: Forge | null) => void = () => {};
+
 let live: typeof import('../api/ops/live-guards');
 let rules: typeof import('../api/rulesets');
 let nextHealth: Response | null = null;
@@ -79,14 +79,14 @@ beforeAll(async () => {
 			return nextHealth?.clone() ?? new Response('', { status: 503 });
 		throw new Error(`no network in this gate: ${url.href}`);
 	});
-	({ setForge } = await import('../api/forge'));
+
 	live = await import('../api/ops/live-guards');
 	rules = await import('../api/rulesets');
 	spyOn(console, 'error').mockImplementation((line: string) => void errors.push(String(line)));
 	spyOn(console, 'warn').mockImplementation((line: string) => void warnings.push(String(line)));
 });
 afterEach(() => {
-	setForge(null);
+	provide('forge', null);
 	nextHealth = null;
 	errors.length = 0;
 	warnings.length = 0;
@@ -113,7 +113,7 @@ test("live carries the repository's branch rules, exactly as the files say", asy
 
 test('GitHub matching the rules, and attested bundles: the pass raises nothing', async () => {
 	nextHealth = Response.json({ commit: NEXT_COMMIT, bundle: NEXT_BUNDLE });
-	setForge(forge({ rulesets: async () => rules.wanted(), attestations: goodAttestations }));
+	provide('forge', forge({ rulesets: async () => rules.wanted(), attestations: goodAttestations }));
 	const done = await inspect();
 	expect([done.drift, done.unproven]).toEqual([0, 0]);
 	expect(errors).toEqual([]);
@@ -123,7 +123,8 @@ test('a ruleset changed on GitHub by hand is an alarm naming the difference', as
 	const edited = rules
 		.wanted()
 		.map((r) => (r.name === 'checks: live' ? { ...r, enforcement: 'disabled' } : r));
-	setForge(
+	provide(
+		'forge',
 		forge({
 			rulesets: async () => [...edited, { ...rules.wanted()[0]!, name: 'made by hand' }],
 			attestations: goodAttestations
@@ -137,7 +138,8 @@ test('a ruleset changed on GitHub by hand is an alarm naming the difference', as
 
 test('a missing archive attestation or wrong runner raises an alarm', async () => {
 	nextHealth = Response.json({ commit: NEXT_COMMIT, bundle: NEXT_BUNDLE });
-	setForge(
+	provide(
+		'forge',
 		forge({
 			rulesets: async () => rules.wanted(),
 			// live's bundle attested for another commit; next's not at all.
@@ -151,14 +153,15 @@ test('a missing archive attestation or wrong runner raises an alarm', async () =
 });
 
 test('a staged but unsigned release cannot explain live health', async () => {
-	setForge(forge({ rulesets: async () => rules.wanted(), attestations: goodAttestations }));
+	provide('forge', forge({ rulesets: async () => rules.wanted(), attestations: goodAttestations }));
 	const done = await live.inspectGuards(ctx, { commit: NEXT_COMMIT, bundle: NEXT_BUNDLE });
 	expect(done.unproven).toBe(1);
 	expect(alarmed('live health differs')).toBe(true);
 });
 
 test('a refused read or a silent next is a warning, never drift', async () => {
-	setForge(
+	provide(
+		'forge',
 		forge({
 			rulesets: async () => {
 				throw new Error('github /repos/o/r/rulesets: 403');

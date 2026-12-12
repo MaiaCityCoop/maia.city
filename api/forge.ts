@@ -51,21 +51,11 @@ type OpenPr = { number: number; sha: string; facts: PrFacts };
  * holds each of its jobs' runner wait in ms, read only for the newest completed runs (JOB_SAMPLE). */
 export type RunTime = { id: number; started: number; ended: number | null; queued?: number[] };
 
-let installed: Forge | null = null;
-
-/** Tests (and only tests) swap the forge. */
-export function setForge(f: Forge | null) {
-	installed = f;
-}
-
-/** The forge, or null where no App key is set (everywhere but live). */
 export function getForge(): Forge | null {
-	if (installed) return installed;
 	const appId = credential('githubAppId');
 	const key = credential('githubKey');
 	if (!appId || !key) return null;
-	installed = appForge(appId, key, config.github.repository);
-	return installed;
+	return appForge(appId, key, config.github.repository);
 }
 
 type Pull = {

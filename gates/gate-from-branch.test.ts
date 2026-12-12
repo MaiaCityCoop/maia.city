@@ -11,7 +11,7 @@ import { activeGate } from '../test/helpers/active-gate';
 import { ada, bob, useBrain } from '../test/helpers/brain';
 import { gateDef, b64, recordingForge } from '../test/helpers/fixtures';
 
-const { run, sql } = useBrain('gate-from-branch');
+const { provide, run, sql } = useBrain('gate-from-branch');
 const person = { id: 'u-sam', name: 'Sam', role: 'admin', liveRole: 'admin', agent: false };
 
 const PUSHED = '1'.repeat(40);
@@ -53,11 +53,11 @@ async function fakeGithub(onRead?: () => Promise<void>) {
 			return bytes(AT_PUSHED[path]);
 		}
 	});
-	(await import('../api/forge')).setForge(forge);
+	provide('forge', forge);
 }
 afterEach(async () => {
 	reads = [];
-	(await import('../api/forge')).setForge(null);
+	provide('forge', null);
 });
 
 const gate = (path: string, src: string, rule = '>= 1', tolerance = 0.05) =>

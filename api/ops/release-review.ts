@@ -1,7 +1,7 @@
 // I-272: what a person reviews before signing, read from live's own records: per intent its First
 // principles, the areas its reviewed head touched and whether the change is quiet. The one place these
 // rules live; the release ops only call them.
-import { getForge } from '../forge';
+import type { Forge } from '../forge';
 import { isLooser } from '../gates';
 import { log } from '../log';
 import type { OpContext } from './registry';
@@ -78,13 +78,16 @@ function loosens(r: Rules) {
 
 // Review only immutable comparisons. A branch or PR can move after admission.
 // Keep the cache bounded and retry transient failures on the next review.
-const comparisons = new Map<string, string[]>();
-async function pathsFor({ base, head }: Shown, budget: { left: number }) {
-	const key = base + ':' + head;
+const cache = new WeakMap<Forge, Map<string, string[]>>();
+async function pathsFor(ctx: OpContext, { base, head }: Shown, budget: { left: number }) {
+	const forge = ctx.ports.forge;
+	if (!forge) return null;
+	const comparisons = cache.get(forge) ?? new Map<string, string[]>();
+	cache.set(forge, comparisons);
+	const key = `${base}:${head}`;
 	const cached = comparisons.get(key);
 	if (cached) return cached;
-	const forge = getForge();
-	if (!forge || budget.left-- <= 0) return null;
+	if (budget.left-- <= 0) return null;
 	try {
 		const files = await forge.compare(base, head);
 		// GitHub caps compare responses. Never mark a truncated diff quiet.
@@ -112,7 +115,7 @@ export async function reviewed(ctx: OpContext, intents: Shown[]) {
 			const r = by.get(i.id);
 			if (!r) return i;
 			const rules = new Map(r.rules.map((x) => [x.name, x]));
-			const paths = await pathsFor(i, budget);
+			const paths = await pathsFor(ctx, i, budget);
 			const proposed = r.proposed_at ? new Date(r.proposed_at).getTime() : Date.now();
 			return {
 				...i,

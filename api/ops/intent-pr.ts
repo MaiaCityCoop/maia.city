@@ -1,5 +1,4 @@
 import * as z from 'zod';
-import { getForge } from '../forge';
 import { STATE_IS, STATE_IN, HOLDABLE } from '../intent-lifecycle';
 import { admissionDigest, dependencies } from './admission';
 import { config, isPglite } from '../config';
@@ -116,7 +115,7 @@ export const intentPrOps = [
 			if (!featureBranch(branch)) throw new OpError(400, 'bad_branch');
 			if (!pr) throw new OpError(400, 'not_ready');
 			// Read GitHub without holding a database lease lock. Recheck the PR and holder inside the edit.
-			const forge = getForge();
+			const forge = ctx.ports.forge;
 			if (!forge) throw new OpError(400, 'no_forge');
 			const approval = (await forge.pulls([pr], true))[pr]?.approved;
 			if (!approval || approval.head !== i.head || approval.branch !== branch || !approval.review)

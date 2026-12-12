@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { ada, useBrain } from '../test/helpers/brain';
 import * as b from '../src/lib/billing-view';
 
-const { run, sql } = useBrain('billing-membership');
+const { provide, run, sql } = useBrain('billing-membership');
 const tom = {
 	...ada,
 	id: 'u-tom',
@@ -30,8 +30,6 @@ const eve = { ...tom, id: 'u-eve', name: 'Eve' };
 const ORIGIN = 'https://next.maia.city';
 
 /** The seam reads config, so it loads after useBrain has started the local environment. */
-const setPolar = async (fake: unknown) =>
-	(await import('../api/billing/polar')).setPolar(fake as never);
 
 /** A fake Polar that records what it was asked and answers like the sandbox. */
 async function fakePolar() {
@@ -53,21 +51,19 @@ async function fakePolar() {
 		},
 		checkouts: {
 			create: async (body: object) => (
-				calls.push(['checkout', body]),
-				{ url: 'https://sandbox/co/1' }
+				calls.push(['checkout', body]), { url: 'https://sandbox/co/1' }
 			)
 		},
 		subscriptions: {
 			update: async (id: string, body: Record<string, unknown>) => (
-				calls.push(['update', id, body]),
-				sub(id, body)
+				calls.push(['update', id, body]), sub(id, body)
 			)
 		}
 	};
-	await setPolar(fake);
+	provide('polar', fake);
 	return calls;
 }
-afterEach(() => setPolar(null));
+afterEach(() => provide('polar', null));
 
 const seed = async () => {
 	await sql(`DELETE FROM billing_citizen`);

@@ -334,10 +334,15 @@ try {
 		assert.deepEqual(stored.readings, readings);
 		assert.deepEqual(stored.verdicts, accepted);
 	};
+	// Start at first admission, after fixture construction. Use the monotonic clock for elapsed
+	// time and the database event clock for membership counts. Never extrapolate this burst.
+	const { since } = await one('select clock_timestamp()::text as since');
+	const admissionStart = performance.now();
 	const ids = await Promise.all(heads.map((h) => admit(h)));
 	assert.equal(new Set(ids).size, 65);
 	const bad = await admit(other);
 	await admit(change(66, 1), [bad]);
+	const integrationStart = performance.now();
 	const attempts = await Promise.all(Array.from({ length: 16 }, next));
 	const leases = attempts.filter((j) => j !== null);
 	assert.equal(leases.length, 1);
@@ -363,6 +368,7 @@ try {
 		}
 	}
 	assert.equal(merged, 65);
+	const integrated = performance.now();
 	const firstRef = 'refs/heads/maia/snapshots/' + leases[0].id;
 	const initial = git('ls-remote', 'origin', firstRef);
 	assert.equal(initial, leases[0].tip + '\t' + firstRef);
@@ -529,7 +535,9 @@ try {
 		401
 	);
 	const stageJwt = await sign(staged, identity);
+	const stageStart = performance.now();
 	const response = await submitStage(stageJwt);
+	const stagedAt = performance.now();
 	assert.equal(response.status, 200);
 	assert.equal((await submitStage(stageJwt)).status, 409);
 	const receipt = ((await response.json()) as { receipt: string }).receipt;
@@ -548,7 +556,9 @@ try {
 	await rows('update delivery.change set review=$2 where id=$1', [ids[0], original.review]);
 	await assert.rejects(observe(candidate));
 	await assert.rejects(authorize(hash('wrong consent')));
+	const approvalStart = performance.now();
 	await authorize(consent);
+	const approvedAt = performance.now();
 	await assert.rejects(authorize(consent));
 	await assert.rejects(observe(base));
 	await assert.rejects(
@@ -570,7 +580,9 @@ try {
 		/unexpected deployment/
 	);
 	assert.equal(await count('deploying'), 67);
+	const observationStart = performance.now();
 	await observe(candidate);
+	const observedAt = performance.now();
 	await assert.rejects(observe(candidate), /unexpected deployment/);
 	await assert.rejects(stage(artifact), /stale stage/);
 	assert.equal(
@@ -581,6 +593,30 @@ try {
 	assert.equal(await count('building'), 3);
 	console.log(
 		'Consent covered 67 changes across batches. Stale stages, altered reviews, replay and mismatched deployment refused.'
+	);
+
+	const totals = await one('select * from delivery.rates($1,clock_timestamp())', [since]);
+	assert.equal(totals.admitted, 70);
+	assert.equal(totals.verified, merged + 2);
+	assert.equal(totals.observed, members.length);
+	assert.equal(totals.releases, 1);
+	const elapsed = observedAt - admissionStart;
+	console.log(
+		JSON.stringify({
+			scope:
+				'Disposable PostgreSQL, local Git and loopback verifier. Fixture reviews, gates, archive, receipt and health. No hosted CI, human passkey or deployment.',
+			totals,
+			initialVerified: merged,
+			wallMs: {
+				initialAdmissions: integrationStart - admissionStart,
+				initialIntegrationAndVerification: integrated - integrationStart,
+				cumulativeStageAndReview: stagedAt - stageStart,
+				fixtureApproval: approvedAt - approvalStart,
+				fixtureObservation: observedAt - observationStart,
+				firstAdmissionThroughObservationIncludingRecoveryAndNegativeControls: elapsed
+			},
+			localBurstReached60WithinOneHour: totals.observed >= 60 && elapsed <= 3600000
+		})
 	);
 
 	await admit(change(0, 3));

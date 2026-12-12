@@ -1,6 +1,6 @@
 import type { OpContext } from './registry';
 import { config, NEXT_API_URL } from '../config';
-import { getForge, type Forge } from '../forge';
+import type { Forge } from '../forge';
 import { log } from '../log';
 import { verify, type Health, type Evidence } from '../provenance';
 import { drift, wanted } from '../rulesets';
@@ -35,7 +35,7 @@ async function checkRulesets(forge: Reader): Promise<number | null> {
 }
 
 // Select the latest deployment first. A stale release must never explain a rollback.
-type Context = Pick<OpContext, 'db'>;
+type Context = Pick<OpContext, 'db' | 'ports'>;
 async function latest(ctx: Context, branch: 'next' | 'live') {
 	const [row] = await ctx.db.query<Evidence>(
 		`
@@ -92,7 +92,7 @@ export async function inspectGuards(
 	ctx: Context,
 	live: Health = { commit: config.commit, bundle: config.bundle }
 ) {
-	const forge = getForge();
+	const forge = ctx.ports.forge;
 	if (!forge) {
 		log('warn', 'guard.unchecked', { check: 'rulesets and provenance', why: 'no forge' });
 		return { drift: null, unproven: 0, unchecked: 3 };

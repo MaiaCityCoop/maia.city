@@ -3,7 +3,7 @@
 // run timing only where live has none, read through the forge. Each block names its source.
 import { config } from '../config';
 import { UNSIGNED } from '../intent-lifecycle';
-import { getForge, type Forge, type RunTime } from '../forge';
+import type { Forge, RunTime } from '../forge';
 import { BUDGET } from './forge-outbox';
 import { missedRuns } from './job-runs';
 import type { OpContext } from './registry';
@@ -166,8 +166,8 @@ const ceiling = (
 /** GitHub's run timing, read once per forge and window start (to the ten minutes), read-only. */
 const RUNS_TTL = 10 * 60_000;
 const runCache = new WeakMap<Forge, Map<number, { at: number; runs: RunTime[] }>>();
-async function runTimes(since: number): Promise<RunTime[] | null> {
-	const forge = getForge();
+async function runTimes(ctx: OpContext, since: number): Promise<RunTime[] | null> {
+	const forge = ctx.ports.forge;
 	if (!forge) return null;
 	const key = Math.floor(since / RUNS_TTL);
 	const cache = runCache.get(forge) ?? new Map();
@@ -199,7 +199,7 @@ async function read(ctx: OpContext, w: Win, window: string[]) {
  ((sent_at >= $1 AND sent_at < $2) OR (sent_at IS NULL AND attempts>0 AND created_at >= $1 AND created_at < $2))`,
 			window
 		),
-		runTimes(w.start),
+		runTimes(ctx, w.start),
 		missedRuns(ctx, w),
 		ctx.db.query<{
 			admitted: number;

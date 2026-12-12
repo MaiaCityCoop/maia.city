@@ -8,22 +8,16 @@
 //
 // The race is forced, not hoped for: the database adapter is wrapped so that right after the fence's
 // read (marked /* fence */) another session claims the same intent and is given time to commit.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import type { Database } from '../api/adapters/types';
 import { ada, bob, useBrain } from '../test/helpers/brain';
 
 const { run, sql } = useBrain('fence-atomic');
 
-let adapters: typeof import('../api/adapters');
-let real: Database;
-beforeAll(async () => {
-	adapters = await import('../api/adapters');
-	real = adapters.getAdapters().db;
-});
-afterAll(() => adapters.setAdapters({ ...adapters.getAdapters(), db: real }));
-
 /** Runs fn with a database whose fence read, the first time it runs, lets `between` run first. */
 async function race<T>(between: () => Promise<unknown>, fn: () => Promise<T>) {
+	const runtime = (await import('../api/adapters')).getAdapters();
+	const real = runtime.db;
 	let armed = true;
 	let racer: Promise<unknown> | null = null;
 	const hook = async (text: unknown) => {
@@ -45,13 +39,13 @@ async function race<T>(between: () => Promise<unknown>, fn: () => Promise<T>) {
 		query: hooked(real.query),
 		transaction: (f) => real.transaction((t) => f({ query: hooked(t.query) }))
 	};
-	adapters.setAdapters({ ...adapters.getAdapters(), db });
+	runtime.db = db;
 	try {
 		const out = await fn().catch((e: Error) => e);
 		expect(armed).toBe(false); // the fence ran, and the claim was sent between
 		return { out, claimed: await racer };
 	} finally {
-		adapters.setAdapters({ ...adapters.getAdapters(), db: real });
+		runtime.db = real;
 	}
 }
 

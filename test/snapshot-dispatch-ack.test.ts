@@ -4,15 +4,17 @@ import { queueFixture } from './helpers/live-queue';
 import { recordingForge } from './helpers/fixtures';
 
 const q = queueFixture('dispatch-ack');
+const { provide } = q;
 const { sql, ctx } = q;
 
 test('only an assigned dispatch can leave the pending outbox, including after a lost response', async () => {
 	const { drain } = await import('../api/ops/forge-outbox');
-	const { setForge } = await import('../api/forge');
+
 	const { dispatchSnapshot } = await import('../api/ops/snapshot');
 	const calls: string[] = [];
 	const blockers = async () => (await inspect(ctx.db.pool)).blockers;
-	setForge(
+	provide(
+		'forge',
 		recordingForge({
 			dispatch: async ({ snapshot }) => {
 				calls.push(snapshot);
@@ -88,6 +90,6 @@ test('only an assigned dispatch can leave the pending outbox, including after a 
 		expect((await load(lost)).sent_at).toBeNull();
 		expect(calls).toEqual([lost]);
 	} finally {
-		setForge(null);
+		provide('forge', null);
 	}
 });

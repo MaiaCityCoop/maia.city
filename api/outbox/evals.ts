@@ -6,16 +6,13 @@ import { adapter } from './adapter';
 
 export const evals = adapter<{ kind: 'play'; play: Play }>({
 	budget: { perMinute: 1, perHour: 60 },
-	reachable: async () => !!(await import('../ai')).getAiGateway(),
+	reachable: (ctx) => !!ctx.ports.ai,
 	kinds: {
 		play: {
 			key: (w) => `play:${w.play.id}`,
-			deliver: async (_ctx, w) => {
-				const [{ getAiGateway }, { playOne, SET }] = await Promise.all([
-					import('../ai'),
-					import('../evals')
-				]);
-				return playOne(getAiGateway()!, SET, w.play);
+			deliver: async (ctx, w) => {
+				const { playOne, SET } = await import('../evals');
+				return playOne(ctx.ports.ai!, SET, w.play);
 			}
 		}
 	}

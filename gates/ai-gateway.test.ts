@@ -12,7 +12,9 @@ import { useLocal } from '../test/helpers/local';
 type Any = any;
 let ai: typeof import('../api/ai');
 let prompts: typeof import('../api/prompts');
-const { run, sql, actors } = useLocal('gate-ai-gateway', { env: { REDPILL_API_KEY: 'rp-test' } });
+const { provide, run, sql, actors } = useLocal('gate-ai-gateway', {
+	env: { REDPILL_API_KEY: 'rp-test' }
+});
 const admin = actors.admin;
 
 beforeAll(async () => {
@@ -70,7 +72,6 @@ test('rules 54, 55: the budget refuses before the call, by steps and by tokens',
 });
 
 test("rules 54, 55: avenMAIA's turn stops at its budget, whatever the model asks", async () => {
-	const { setAiGateway } = ai;
 	const g = scripted((n) => ({
 		message: {
 			role: 'assistant',
@@ -85,10 +86,10 @@ test("rules 54, 55: avenMAIA's turn stops at its budget, whatever the model asks
 		},
 		verified: true
 	}));
-	setAiGateway(g);
+	provide('ai', g);
 	const { STOPPED } = await import('../api/ops/maia');
 	const r = await run('maia.chat', { message: 'search forever' });
-	setAiGateway(null);
+	provide('ai', null);
 	const { config } = await import('../api/config');
 	expect(g.calls).toBe(config.ai.budgets.maiaTurn.steps);
 	expect(r.reply).toBe(STOPPED);

@@ -12,12 +12,12 @@ export type BoardMessage = { body: string; sender: string; at: string };
 export type Board = { intent: string; messages: BoardMessage[] }[];
 
 /** Renews the session's claims and answers their unread messages; null when there are none. */
-export async function keepHeld(user: User): Promise<Board | null> {
+export async function keepHeld(user: User, runtime = getAdapters()): Promise<Board | null> {
 	// Only an MCP session (an agent's, Mcp-Session-Id) is a holder here; a person's claim is kept
 	// by their own edits.
 	if (!user.session) return null;
 	try {
-		const { db } = getAdapters();
+		const { db } = runtime;
 		const held = await db.query<{ id: string; name: string }>(
 			`UPDATE claim c SET expires_at = greatest(c.expires_at, now() + make_interval(secs => $2))
 			 FROM intent i

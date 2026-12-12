@@ -11,27 +11,27 @@ export type GithubWrite =
 	| { kind: 'dispatch'; snapshot: string }
 	| ({ kind: 'pr'; holder?: string; token?: number; intent?: string } & PrWrite);
 
-const forge = async () => {
-	const f = (await import('../forge')).getForge();
+const forge = (ctx: import('../ops/registry').OpContext) => {
+	const f = ctx.ports.forge;
 	if (!f) throw new Error('no_forge');
 	return f;
 };
 
 export const github = adapter<GithubWrite>({
 	budget: BUDGET,
-	reachable: async () => !!(await import('../forge')).getForge(),
+	reachable: (ctx) => !!ctx.ports.forge,
 	kinds: {
 		check: {
 			first: true,
 			key: (w) => `check:${w.check.sha}:${w.check.name}`,
-			deliver: async (_ctx, w) => (await forge()).check(w.check)
+			deliver: (ctx, w) => forge(ctx).check(w.check)
 		},
 		dispatch: {
 			first: true,
 			requiresCommit: true,
 			key: (w) => 'snapshot:' + w.snapshot,
 			deliver: async (ctx, w, id) => {
-				const f = await forge();
+				const f = forge(ctx);
 				const { dispatchSnapshot, reconcileDispatch } = await import('../ops/snapshot');
 				try {
 					if (await dispatchSnapshot(ctx.db.pool, w.snapshot, f.dispatch)) return true;
@@ -46,7 +46,7 @@ export const github = adapter<GithubWrite>({
 			requiresCommit: true,
 			key: (w) => 'pr:' + w.branch,
 			deliver: async (ctx, w, id) => {
-				const { openPr } = await forge();
+				const { openPr } = forge(ctx);
 				if (!w.intent && w.branch === RULE_SCORES_BRANCH && w.files?.length)
 					return { number: await openPr(w) };
 				const { deliverRequestedPr } = await import('../ops/intent-pr');

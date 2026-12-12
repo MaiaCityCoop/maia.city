@@ -98,9 +98,7 @@ test('a historical failure is read from the trace naming its commit, without an 
 		gateDef('gates/holds.test.ts', { title: 'Holds', source: { base64: b64('// holds') } })
 	);
 	const sha = 'c'.repeat(40);
-	await (
-		await import('../api/ops/intents')
-	).appendTrace(ctx, {
+	await (await import('../api/ops/intents')).appendTrace(ctx, {
 		about: [intent.id],
 		kind: 'measured',
 		title: 'Historical gate failure',

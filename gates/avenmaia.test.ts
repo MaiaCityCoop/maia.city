@@ -3,19 +3,14 @@
 // as agent avenMAIA; an answer whose receipt is not verified is refused before any tool runs;
 // the gateway key never appears in what the op returns.
 import type { AiMessage as Msg } from '../api/ai';
-import { expect, test, beforeAll, afterAll } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 const KEY = 'rp-test-secret-key-0123456789';
 const {
+	provide,
 	run: runOp,
 	actors: { admin, traveler }
 } = useLocal('gate-avenmaia', { env: { REDPILL_API_KEY: KEY } });
-
-let setAiGateway: typeof import('../api/ai').setAiGateway;
-beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
-});
-afterAll(() => setAiGateway(null));
 
 /** A scripted model: each turn returns the next message; records what it was offered. */
 function scripted(turns: Msg[], verified = true) {
@@ -57,7 +52,7 @@ test('avenMAIA writes through execute as the caller, marked as agent avenMAIA', 
 		},
 		{ role: 'assistant', content: 'Done: recorded the delegation.' }
 	]);
-	setAiGateway(m.gateway);
+	provide('ai', m.gateway);
 	const r = await runOp(
 		'maia.chat',
 		{ messages: [{ role: 'user', content: 'Delegate it' }] },
@@ -77,7 +72,7 @@ test('avenMAIA writes through execute as the caller, marked as agent avenMAIA', 
 });
 
 test('only admins may talk to avenMAIA', async () => {
-	setAiGateway(scripted([{ role: 'assistant', content: 'hi' }]).gateway);
+	provide('ai', scripted([{ role: 'assistant', content: 'hi' }]).gateway);
 	const e = await runOp(
 		'maia.chat',
 		{ messages: [{ role: 'user', content: 'hi' }] },
@@ -91,7 +86,8 @@ test('only admins may talk to avenMAIA', async () => {
 
 test('an unverified answer is refused before any tool runs', async () => {
 	const before = (await runOp('intent.list', {}, admin)).length;
-	setAiGateway(
+	provide(
+		'ai',
 		scripted(
 			[
 				{
@@ -122,7 +118,7 @@ test('a runaway tool loop stops after a bounded number of rounds', async () => {
 		tool_calls: [call(`c${i}`, 'search', {})]
 	}));
 	const m = scripted(loop);
-	setAiGateway(m.gateway);
+	provide('ai', m.gateway);
 	const r = await runOp('maia.chat', { messages: [{ role: 'user', content: 'loop' }] }, admin);
 	expect(m.seen.length).toBeLessThanOrEqual(10);
 	expect(r.reply).toContain('stopped');

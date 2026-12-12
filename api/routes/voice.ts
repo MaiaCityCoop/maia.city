@@ -2,7 +2,7 @@
 // as the raw body (Content-Type audio/*) and answers { text } once the transcript's receipt is
 // verified. The chat then sends that text as the admin's prompt, the same path as typing.
 import { Hono } from 'hono';
-import { getAsrGateway } from '../asr';
+import { getAdapters } from '../adapters';
 import type { AppEnv, User } from '../identity';
 import { may } from '../access';
 
@@ -21,7 +21,7 @@ export async function transcribeAudio(
 	if (!type.startsWith('audio/')) return fail('not_audio', 415);
 	if (!audio || audio.byteLength === 0) return fail('empty_audio', 400);
 	if (audio.byteLength > MAX_AUDIO_BYTES) return fail('audio_too_large', 413);
-	const gateway = getAsrGateway();
+	const gateway = getAdapters().ports.asr;
 	if (!gateway) return fail('ai_unavailable', 400);
 	const r = await gateway.transcribe(new Blob([audio], { type }));
 	if (!r.verified) return fail('unverified_answer', 400);

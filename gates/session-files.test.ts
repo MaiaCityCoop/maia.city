@@ -10,12 +10,12 @@ import { afterEach, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { blobHash } from '../api/ops/intents';
+import { blobHash } from '../api/ops/blob-store';
 import { ada, bob, useBrain } from '../test/helpers/brain';
 import { recordingForge } from '../test/helpers/fixtures';
 import { commitSessionFiles, gitIn, transcriptImages } from '../scripts/session-files';
 
-const { run } = useBrain('session-files');
+const { provide, run } = useBrain('session-files');
 
 const PUSHED = 'a'.repeat(40);
 const ELSEWHERE = 'b'.repeat(40);
@@ -36,9 +36,9 @@ async function fakeGithub() {
 			return AT_PUSHED[path];
 		}
 	});
-	(await import('../api/forge')).setForge(forge);
+	provide('forge', forge);
 }
-afterEach(async () => (await import('../api/forge')).setForge(null));
+afterEach(async () => provide('forge', null));
 
 let nextPr = 9281;
 async function claimed(title: string) {

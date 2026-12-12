@@ -55,19 +55,9 @@ export type AiGateway = {
 	}): Promise<AiAnswer>;
 };
 
-let installed: AiGateway | null = null;
-
-/** Tests (and only tests) swap the gateway. */
-export function setAiGateway(g: AiGateway | null) {
-	installed = g;
-}
-
-/** The gateway, or null when this environment has no key. */
 export function getAiGateway(): AiGateway | null {
-	if (installed) return installed;
 	if (!credential('redpill')) return null;
-	installed = redpill();
-	return installed;
+	return redpill();
 }
 
 type Attested = {

@@ -2,17 +2,15 @@
 // BLAKE3, deduped) kept as an artifact of kind image, and the model reads it in that turn only:
 // later turns carry a short note instead of the bytes. The token estimate counts an image as a
 // fixed cost, not its base64 length, so one screenshot cannot spend a whole turn's budget.
-import { beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
-let setAiGateway: (g: any) => void;
 const admin: User = { id: 'u-images', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { run: runOp } = useLocal('gate-images', { as: admin, env: { REDPILL_API_KEY: 'rp-test' } });
-
-beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
+const { provide, run: runOp } = useLocal('gate-images', {
+	as: admin,
+	env: { REDPILL_API_KEY: 'rp-test' }
 });
 
 type Msg = { role: string; content: string | null; images?: string[] };
@@ -23,7 +21,7 @@ const PNG =
 /** One turn with a scripted model; returns her result and the messages the model was given. */
 async function chat(input: Record<string, unknown>) {
 	let seen: Msg[] = [];
-	setAiGateway({
+	provide('ai', {
 		chat: async (o: { messages: Msg[] }) => {
 			seen = o.messages;
 			return { message: { role: 'assistant', content: 'I see a dot.' }, verified: true };
@@ -33,7 +31,7 @@ async function chat(input: Record<string, unknown>) {
 		const out = await runOp('maia.chat', input, { ...admin });
 		return { out, seen };
 	} finally {
-		setAiGateway(null);
+		provide('ai', null);
 	}
 }
 

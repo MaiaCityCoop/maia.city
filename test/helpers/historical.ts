@@ -25,9 +25,11 @@ export async function seedVerdict(ctx: OpContext, r: Reading, run: HistoricalRun
 	const { pass, limit } = judgeValue(g.rule, r.value, null);
 	const logHash =
 		r.log && !pass
-			? await (
-					await import('../../api/ops/intents')
-				).storeBlob(ctx, new TextEncoder().encode(r.log), 'text/plain')
+			? await (await import('../../api/ops/intents')).storeBlob(
+					ctx,
+					new TextEncoder().encode(r.log),
+					'text/plain'
+				)
 			: null;
 	await ctx.db.query(
 		`with m as (

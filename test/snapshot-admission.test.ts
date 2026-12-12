@@ -2,12 +2,12 @@ import { afterEach, expect, test } from 'bun:test';
 import { columnOf, type Column } from '../src/lib/stages';
 import { useLocal } from './helpers/local';
 import { gateDef, recordingForge } from './helpers/fixtures';
-const { ctx, run, sql } = useLocal('snapshot-intake');
+const { provide, ctx, run, sql } = useLocal('snapshot-intake');
 afterEach(async () => {
-	(await import('../api/forge')).setForge(null);
+	provide('forge', null);
 });
 test('one run per reviewed revision and the board follows failed, signed and observed delivery', async () => {
-	const { setForge, toFacts } = await import('../api/forge');
+	const { toFacts } = await import('../api/forge');
 	const head = 'a'.repeat(40),
 		branch = 'codex/approved',
 		candidate = 'b'.repeat(40),
@@ -38,7 +38,8 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	let changePr = false,
 		reclaim = false;
 	const sent: unknown[] = [];
-	setForge(
+	provide(
+		'forge',
 		recordingForge({
 			pulls: async () => {
 				if (reclaim) await sql('update claim set token=token+1 where intent_id=$1', [intent]);

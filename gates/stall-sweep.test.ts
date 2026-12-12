@@ -1,5 +1,5 @@
 // Webhooks and the scheduled refresh surface stalls without assigning a worker.
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { beforeAll, beforeEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { PrFacts } from '../api/shared';
 import { recordingForge } from '../test/helpers/fixtures';
@@ -62,9 +62,6 @@ async function intentWithPr(pr: number, held = false) {
 
 beforeAll(async () => {
 	app = (await import('../api/index')).app as never;
-});
-afterAll(async () => {
-	(await import('../api/forge')).setForge(null);
 });
 
 beforeEach(async () => {

@@ -16,7 +16,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type { PrCall } from '../api/forge-pr';
 import { ada, bob, useBrain } from '../test/helpers/brain';
 
-const { run, sql } = useBrain('live-opens-prs');
+const { provide, run, sql } = useBrain('live-opens-prs');
 
 const BRANCH = 'avenMAIA/i-live-opens-prs';
 type Opened = { branch: string; title: string; body: string; draft: boolean };
@@ -28,9 +28,9 @@ async function fakeGithub(opened: Opened[]) {
 			return 299;
 		}
 	});
-	(await import('../api/forge')).setForge(forge);
+	provide('forge', forge);
 }
-afterEach(async () => (await import('../api/forge')).setForge(null));
+afterEach(async () => provide('forge', null));
 
 async function held(title: string) {
 	const i = await run('intent.create', { title }, ada);

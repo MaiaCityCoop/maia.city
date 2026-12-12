@@ -12,12 +12,12 @@ import { afterEach, beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { useNetwork } from '../api/services/transport';
 import { generateKeyPairSync } from 'node:crypto';
-import type { Check, Forge } from '../api/forge';
+import type { Check } from '../api/forge';
 import type { User } from '../api/identity';
 
 const admin: User = { id: 'u-outbox', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { ctx, sql } = useLocal('gate-outbox', { as: admin });
-let setForge: (f: Forge | null) => void = () => {};
+const { provide, ctx, sql } = useLocal('gate-outbox', { as: admin });
+
 let outbox: typeof import('../api/ops/forge-outbox');
 
 const { forge: recorder, refuse, attempted: posted } = recordingForge();
@@ -30,15 +30,14 @@ const check = (sha: string, title = 'ok'): Check => ({
 });
 
 beforeAll(async () => {
-	({ setForge } = await import('../api/forge'));
 	// Another file may have left a forge installed in this process.
-	setForge(null);
+	provide('forge', null);
 	outbox = await import('../api/ops/forge-outbox');
 });
 afterEach(async () => {
 	posted.length = 0;
 	refuse(null);
-	setForge(null);
+	provide('forge', null);
 	await sql('DELETE FROM forge_outbox');
 });
 
@@ -52,14 +51,14 @@ test('without a forge nothing is written or kept', async () => {
 });
 
 test('a write the budget allows is sent at once and kept as sent', async () => {
-	setForge(recorder);
+	provide('forge', recorder);
 	expect(await outbox.send(ctx, { kind: 'check', check: check('b1') })).toBe('sent');
 	expect(posted.map((c) => c.sha)).toEqual(['b1']);
 	expect(await unsent()).toHaveLength(0);
 });
 
 test('a refused write waits with backoff, pauses the outbox, and is sent again later', async () => {
-	setForge(recorder);
+	provide('forge', recorder);
 	refuse('github /repos/o/r/check-runs: 403');
 	expect(await outbox.send(ctx, { kind: 'check', check: check('c1') })).toBe('queued');
 	expect(posted).toHaveLength(1);
@@ -78,7 +77,7 @@ test('a refused write waits with backoff, pauses the outbox, and is sent again l
 });
 
 test('unsent writes with the same key merge: one post, the newest', async () => {
-	setForge(recorder);
+	provide('forge', recorder);
 	refuse('github /repos/o/r/check-runs: 403');
 	for (let i = 1; i <= 30; i++)
 		await outbox.send(ctx, { kind: 'check', check: check('d1', `run ${i}`) });
@@ -93,7 +92,7 @@ test('unsent writes with the same key merge: one post, the newest', async () => 
 });
 
 test('a burst stops at the minute budget; the rest waits for the drain', async () => {
-	setForge(recorder);
+	provide('forge', recorder);
 	const n = outbox.BUDGET.perMinute + 10;
 	for (let i = 0; i < n; i++) await outbox.send(ctx, { kind: 'check', check: check(`e${i}`) });
 	expect(posted).toHaveLength(outbox.BUDGET.perMinute);
@@ -108,7 +107,7 @@ test('a burst stops at the minute budget; the rest waits for the drain', async (
 });
 
 test('one dispatch key per snapshot and the drain forgets completed writes after a day', async () => {
-	setForge(recorder);
+	provide('forge', recorder);
 	const key = (snapshot: string) => outbox.keyOf({ kind: 'dispatch', snapshot });
 	expect(key('7')).toBe('snapshot:7');
 	expect(key('7')).not.toBe(key('8'));

@@ -218,6 +218,7 @@ export async function step(ctx: OpContext, kind: string, key: string): Promise<O
 		let effects: ReturnType<typeof effectRecord>[] = [];
 		if (r.outcome === 'ok') {
 			const kept = await enqueue(
+				ctx,
 				q,
 				r.effects!.map((e) => ({
 					write: e.write,

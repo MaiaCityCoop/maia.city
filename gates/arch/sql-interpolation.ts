@@ -21,7 +21,7 @@ function* templates(src: string): Generator<{ at: number; body: string }> {
 			for (i++; i < src.length; i++) {
 				if (src[i] === '\\') i++;
 				else if (depth === 0 && src[i] === '`') break;
-				else if (src[i] === '$' && src[i + 1] === '{') (depth++, i++);
+				else if (src[i] === '$' && src[i + 1] === '{') depth++, i++;
 				else if (depth > 0 && src[i] === '{') depth++;
 				else if (depth > 0 && src[i] === '}') depth--;
 			}

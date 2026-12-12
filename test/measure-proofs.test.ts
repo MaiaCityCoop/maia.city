@@ -282,6 +282,41 @@ describe('the pipeline declared once (I-318)', () => {
 			/pipeline-second-paths did not return a count:(?=.*ENOENT)(?=.*\.github\/workflows\/check\.yml)/s
 		);
 	});
+	test('one projected actor clock is allowed; every extra job, inline workflow timer and delivery copy counts', () => {
+		const scan = (overrides: Record<string, string>) =>
+			on({ ...base, ...overrides }, 'pipeline-second-paths');
+		const base = {
+			'api/jobs.ts':
+				"export const JOBS={actors:{cron:'* * * * *'},manual:{op:'job.watch'}}; // cron: ignored",
+			'neon.ts': "import { JOBS } from './api/jobs';const trigger={cron:job.cron};",
+			'api/forge.ts': "const repo='MaiaCityCoop/maia.city'; const check='statusCheckRollup';",
+			'delivery/reader.ts': "import {review} from '../api/checks';",
+			'.github/workflows/release.yaml': 'on: workflow_dispatch\n# - cron: "not a schedule"\n'
+		};
+		expect(scan({}).count).toBe(0);
+		expect(
+			scan({ 'api/jobs.ts': base['api/jobs.ts'] + "\nconst next={ 'cron': interval };" }).count
+		).toBe(1);
+		expect(scan({ 'neon.ts': base['neon.ts'] + " const next={cron: '0 * * * *'};" }).count).toBe(1);
+		expect(
+			scan({
+				'.github/workflows/add.yml': "on: { schedule: [{cron: '0 * * * *'}, {cron: '0 6 * * *'}] }"
+			}).count
+		).toBe(2);
+		expect(
+			scan({
+				'.github/actions/mint/action.yaml':
+					"runs: {steps: [{uses: 'actions/create-github-app-token@v2'}]}"
+			}).count
+		).toBe(1);
+		const bad = scan({
+			'delivery/retry.mjs':
+				"export * from '../api/checks';const repo='MaiaCityCoop/maia.city';const url='check-runs?';"
+		});
+		expect(bad.count).toBe(3);
+		expect(bad.log).toContain('delivery/retry.mjs');
+		expect(() => scan({ 'api/jobs.ts': '' })).toThrow('Missing tracked api/jobs.ts');
+	});
 	test('pipeline-second-paths counts mints, schedules beyond one, script re-exports, check readers beyond one and repository names beyond one', () => {
 		const repo = "'MaiaCityCoop/maia.city'";
 		const r = on(

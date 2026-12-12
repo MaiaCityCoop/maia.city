@@ -318,7 +318,7 @@ and e.artifact=j.artifact and e.policy=j.policy and s.policy=j.policy and e.runn
 	);
 	if (!current) throw new Stale('Stage no longer current');
 	await assertApproved(
-		reviews === undefined ? (await import('../forge')).getForge() : reviews,
+		reviews === undefined ? (await import('../adapters')).getAdapters().ports.forge : reviews,
 		current.members
 	);
 	const { rowCount } = await db.query(

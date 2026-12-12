@@ -3,7 +3,7 @@
 // card again below. Now: one compact card per intent, intents that loosen a gate first and marked in
 // red, the sign button says how many loosen, details open on tap, unknown areas are left out, and the
 // areas are read from the exact reviewed snapshot heads.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
 import type { User } from '../api/identity';
@@ -142,16 +142,13 @@ test('review hides duplicate proposals and cannot hide a signed deployment', () 
 });
 
 const admin: User = { id: 'u-card', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const { run, sql } = useLocal('card', { as: admin });
-afterAll(async () => {
-	const { setForge } = await import('../api/forge');
-	setForge(null);
-});
+const { provide, run, sql } = useLocal('card', { as: admin });
 
 test('review compares the pinned head against its snapshot base once, even after the PR moves', async () => {
 	const asked: string[][] = [];
-	const { setForge } = await import('../api/forge');
-	setForge(
+
+	provide(
+		'forge',
 		recordingForge({
 			compare: async (base, head) => {
 				asked.push([base, head]);

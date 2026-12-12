@@ -1,11 +1,12 @@
 import * as z from 'zod';
 import { authorize, authorizeCi, checkOp, forAgents, isSystem, listedFor } from '../access';
 import { config } from '../config';
-import { getAdapters } from '../adapters';
+import { getAdapters, type Runtime } from '../adapters';
 import type { CiClaims } from '../ci';
 import type { User } from '../identity';
 import { type Inbound, type Provider, verifyInbound } from '../inbound';
 import { JOBS } from '../jobs';
+import { log } from '../log';
 import { systemPrincipal } from '../principal';
 import { fencedForAgents, fencedOutside } from '../brain';
 import { agentBrainOps } from './brain-agent';
@@ -57,8 +58,8 @@ export async function releaseReadiness(accounts: boolean) {
 	);
 }
 
-export function contextFor(user: User): OpContext {
-	return { ...getAdapters(), user, env: config.env, isAccountSystem: config.isAccountSystem };
+export function contextFor(user: User, runtime = getAdapters()): OpContext {
+	return { ...runtime, user, env: config.env, isAccountSystem: config.isAccountSystem };
 }
 
 /**
@@ -69,7 +70,8 @@ export async function runOp(
 	name: string,
 	rawInput: unknown,
 	user: User,
-	emit?: Emit
+	emit?: Emit,
+	runtime?: Runtime
 ): Promise<unknown> {
 	const kind = isSystem(user) ? 'system' : user.agent ? 'agent' : 'person';
 	return observed(name, kind, async () => {
@@ -78,7 +80,7 @@ export async function runOp(
 		// I-173: the one check. CI ops are granted to no person, only to runOp's CI twin below.
 		authorize(user, op.capability);
 		const input = parse(op, rawInput);
-		return [input, await op.run({ ...contextFor(user), emit }, input)];
+		return [input, await op.run({ ...contextFor(user, runtime), emit }, input)];
 	});
 }
 
@@ -114,15 +116,22 @@ export const verifyAs = (provider: Provider & SystemId, req: Request): Promise<I
  * I-308, I-277, I-335: one scheduled job through the door: its path's slot first (null: too soon,
  * nothing done), then its op run as the schedule, then the run logged (ok or not).
  */
-export async function runJob(path: string): Promise<{ result: unknown } | null> {
+export async function runJob(path: string, runtime?: Runtime): Promise<{ result: unknown } | null> {
 	const job = JOBS[path];
 	if (!job) throw new OpError(404, 'not_found');
-	const ctx = contextFor(SYSTEMS.schedule);
+	const ctx = contextFor(SYSTEMS.schedule, runtime);
 	if (!(await takeSlot(ctx, path))) return null;
 	const started = new Date();
 	let ok = false;
 	try {
-		const result = await runOp(job.op, {}, SYSTEMS.schedule);
+		// Watch has no independent clock. Its own atomic slot also covers manual requests.
+		// Keep a slow or unavailable Forge from preventing the actor pass.
+		const [result] = await Promise.all([
+			runOp(job.op, {}, SYSTEMS.schedule, undefined, ctx),
+			job.op === 'job.actors'
+				? runJob('/jobs/watch', ctx).catch((error) => log('warn', 'watch.failed', { error }))
+				: null
+		]);
 		ok = true;
 		return { result };
 	} finally {
@@ -134,13 +143,18 @@ export async function runJob(path: string): Promise<{ result: unknown } | null> 
 const CI_USER = systemPrincipal('ci', 'CI', true);
 
 /** Runs a CI op for a verified GitHub OIDC token (see api/ci.ts). Nothing else may call CI ops. */
-export async function runCiOp(name: string, rawInput: unknown, ci: CiClaims): Promise<unknown> {
+export async function runCiOp(
+	name: string,
+	rawInput: unknown,
+	ci: CiClaims,
+	runtime?: Runtime
+): Promise<unknown> {
 	return observed(name, 'ci', async () => {
 		const op = byName.get(name);
 		if (!op) throw new OpError(404, 'unknown_op');
 		authorizeCi(ci, op.capability);
 		const input = parse(op, rawInput);
-		return [input, await op.run(contextFor(CI_USER), input)];
+		return [input, await op.run(contextFor(CI_USER, runtime), input)];
 	});
 }
 

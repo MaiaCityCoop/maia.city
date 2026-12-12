@@ -1,34 +1,34 @@
+import type { AiMessage } from '../api/ai';
 // I-85: avenMAIA cannot say "Done" unless the change happened. Seen 2026-12-08: "promote intine
 // 83 to waiting" got 'Done. I-83 ("Add a Waiting column and rename the Define action") is moved
 // from idea to waiting' with no call made; I-83 has another title and nothing was delegated.
 // A claim with no change behind it is withdrawn, she is asked again with a tool required, and
 // if still nothing changed the admin is told so. Past false claims stop reaching her as her own
 // words, Waiting means intent.delegate, and an intent's title in her reply is its real one.
-import { beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { claimsAction, trueTitles } from '../api/maia-ground';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
-let setAiGateway: (g: any) => void;
 const admin: User = { id: 'u-honest', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { run: runOp, sql } = useLocal('gate-honest', {
+const {
+	provide,
+	run: runOp,
+	sql
+} = useLocal('gate-honest', {
 	as: admin,
 	env: { REDPILL_API_KEY: 'rp-test' }
-});
-
-beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
 });
 
 type Msg = { role: string; content: string | null };
 type Sent = { messages: Msg[]; toolChoice?: string };
 
 /** The model answers with `turns` in order; returns her result and every request it got. */
-async function chat(message: string, turns: unknown[]) {
+async function chat(message: string, turns: AiMessage[]) {
 	const seen: Sent[] = [];
 	const events: string[] = [];
 	let i = 0;
-	setAiGateway({
+	provide('ai', {
 		chat: async (o: Sent) => (
 			seen.push(structuredClone({ messages: o.messages, toolChoice: o.toolChoice })),
 			{ message: turns[i++] ?? { role: 'assistant', content: 'Done.' }, verified: true }
@@ -40,8 +40,8 @@ async function chat(message: string, turns: unknown[]) {
 
 const nameOf = async (id: string) =>
 	(await runOp('intent.get', { intent: id }, admin)).name as string;
-const say = (content: string) => ({ role: 'assistant', content });
-const exec = (calls: unknown[]) => ({
+const say = (content: string): AiMessage => ({ role: 'assistant', content });
+const exec = (calls: unknown[]): AiMessage => ({
 	role: 'assistant',
 	content: null,
 	tool_calls: [

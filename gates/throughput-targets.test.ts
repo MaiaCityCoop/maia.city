@@ -12,15 +12,15 @@ import { targetsLine } from '../src/lib/throughput';
 import { activeGate } from '../test/helpers/active-gate';
 
 let run: (name: string, input?: object) => Promise<any>;
-const { ctx } = useLocal('gate-targets');
+const { provide, ctx } = useLocal('gate-targets');
 const person = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const H = 3_600_000;
 
 beforeAll(async () => {
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, person as never);
-	const { setForge } = await import('../api/forge');
-	setForge(null);
+
+	provide('forge', null);
 });
 
 const pr = (n: number, sha: string) => historicalPR(n, sha.padEnd(40, '0'), `t${n}${sha}`);

@@ -32,7 +32,7 @@ beforeAll(() => {
 	// Nothing in this file may reach Zernio: any call to it fails the test.
 	useNetwork(guard);
 });
-const { run, sql } = useLocal('gate-content-publish', { as: agent });
+const { provide, run, sql } = useLocal('gate-content-publish', { as: agent });
 beforeAll(async () => {
 	zernio = await import('../api/zernio');
 	app = (await import('../api/index')).app;
@@ -72,7 +72,6 @@ const webhook = (body: string, signature: string | null) =>
 	});
 
 test('without the live key the publisher is the fake, and it never reaches Zernio', async () => {
-	zernio.setPublisher(null);
 	expect(zernio.getPublisher().real).toBe(false);
 	await approvedPost('Day 1: the fake takes this.');
 	expect(outgoing).toEqual([]);
@@ -89,7 +88,7 @@ test('without the live key the publisher is the fake, and it never reaches Zerni
 
 test('only an approved post is sent, once, scheduled at Zernio', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const { id: story } = await run('stories.create_story', { title: 'Not approved' });
 	const { id: draft } = await run('stories.draft', {
 		story,
@@ -118,7 +117,7 @@ test('only an approved post is sent, once, scheduled at Zernio', async () => {
 
 test('reschedule and cancel go through Zernio', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const post = await approvedPost('Day 3: moved, then taken back.');
 	await run('stories.publish', { post });
 	const id = (await row(post)).external_id;
@@ -132,7 +131,7 @@ test('reschedule and cancel go through Zernio', async () => {
 
 test('a signed webhook sets posted and links the URL as an artifact; others change nothing', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const post = await approvedPost('Day 4: it went out.');
 	await run('stories.publish', { post });
 	const externalId = (await row(post)).external_id;
@@ -163,7 +162,7 @@ test('a signed webhook sets posted and links the URL as an artifact; others chan
 
 test('the reconcile poll brings back what a missed webhook would have said', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const ok = await approvedPost('Day 5: published, webhook lost.');
 	const bad = await approvedPost('Day 5: failed, webhook lost.');
 	await run('stories.publish', { post: ok });

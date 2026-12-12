@@ -7,7 +7,7 @@
 import { recordingForge } from '../test/helpers/fixtures';
 import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
-const { run } = useLocal('gate-runner-queue');
+const { provide, run } = useLocal('gate-runner-queue');
 const H = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -45,8 +45,8 @@ test('only the newest completed runs are sampled, one request each', async () =>
 test('harness.metrics answers the runner queue, and the target is its p80', async () => {
 	const now = Date.now();
 	const s = 1000;
-	const { setForge } = await import('../api/forge');
-	setForge(
+	provide(
+		'forge',
 		recordingForge({
 			runTimes: async () => [
 				{ id: 1, started: now - 50 * 60_000, ended: now - 40 * 60_000, queued: [2 * s, 4 * s] },
@@ -62,7 +62,7 @@ test('harness.metrics answers the runner queue, and the target is its p80', asyn
 		}).forge
 	);
 	const m = await run('harness.metrics', { from: iso(now - H), to: iso(now + 60_000) });
-	setForge(null);
+	provide('forge', null);
 	expect(m.runner_queue).toMatchObject({ jobs: 5, median_seconds: 6, p80_seconds: 8 });
 	expect(m.runner_queue.source).toMatch(/jobs/);
 	const t = m.targets.find((x: any) => x.name === 'runner_queue_seconds');

@@ -47,8 +47,8 @@ const SAME_ROUTE = `${available('forge_outbox.')} AND forge_outbox.adapter=exclu
  AND forge_outbox.kind=excluded.kind AND forge_outbox.body->>'kind'=excluded.kind
  AND (excluded.kind <> ALL($5::text[]) OR forge_outbox.body=excluded.body)`;
 /** Whether this environment can send to the service at all. */
-const reachable = async (s: Service) =>
-	Object.hasOwn(OUTBOX, s) && ((await outboxAdapter(s).reachable?.()) ?? true);
+const reachable = async (ctx: OpContext, s: Service) =>
+	Object.hasOwn(OUTBOX, s) && ((await outboxAdapter(s).reachable?.(ctx)) ?? true);
 /** A service's sends per window. */
 const budgetOf = async (s: Service) => {
 	const b = outboxAdapter(s).budget;
@@ -76,12 +76,13 @@ export type Exec = (sql: string, params?: unknown[]) => Promise<unknown>;
  * reply is kept). Writes to a service this environment cannot reach are left out; says which were kept.
  */
 export async function enqueue(
+	ctx: OpContext,
 	q: (sql: string, params: unknown[]) => Promise<{ key: string }[]>,
 	writes: { write: Write; reply?: Reply }[]
 ) {
 	const can = new Map<Service, boolean>();
 	for (const s of new Set(writes.map((w) => serviceOf(w.write.kind))))
-		can.set(s, await reachable(s));
+		can.set(s, await reachable(ctx, s));
 	const ws = writes.filter((w) => can.get(serviceOf(w.write.kind)));
 	if (!ws.length) return ws;
 	const recorded = await q(
@@ -108,7 +109,7 @@ export async function enqueue(
 
 /** Queue under the caller's claim. Commit the request before external PR delivery. */
 export async function queue(ctx: OpContext, w: Write): Promise<string | null> {
-	if (!(await reachable(serviceOf(w.kind)))) return null;
+	if (!(await reachable(ctx, serviceOf(w.kind)))) return null;
 	const [row] = await ctx.db.query<{ id: string }>(
 		`INSERT INTO forge_outbox (key, kind, adapter, body) VALUES ($1, $2, $3, $4::jsonb)
 		 ON CONFLICT (key) WHERE sent_at IS NULL DO UPDATE SET body = excluded.body WHERE ${SAME_ROUTE}
@@ -137,6 +138,7 @@ export async function send(ctx: OpContext, w: Write): Promise<Sent> {
  */
 export async function sendAll(ctx: OpContext, writes: Write[]): Promise<number> {
 	const ws = await enqueue(
+		ctx,
 		(sql, params) => ctx.db.query(sql, params),
 		writes.map((write) => ({ write }))
 	);
@@ -293,7 +295,7 @@ async function drainService(ctx: OpContext, s: Service, max: number) {
 export async function drain(ctx: OpContext, max = 20) {
 	const done = { sent: 0, failed: 0 };
 	for (const s of Object.keys(OUTBOX) as Service[]) {
-		if (!(await reachable(s))) continue;
+		if (!(await reachable(ctx, s))) continue;
 		const r = await drainService(ctx, s, max);
 		done.sent += r.sent.length;
 		done.failed += r.failed.length;
