@@ -1,3 +1,4 @@
+import { verifySupport } from './support';
 // Run only in Live's trusted Git checkout with the admitted objects already
 // fetched. Origin and its credential helper belong to the host, never to a PR.
 import { spawnSync } from 'node:child_process';
@@ -57,6 +58,7 @@ export function gitPublisher(
 			git('-C', ws, 'checkout', '--detach', tip);
 			const inventory = checkout(ws, tip, undefined, checks);
 			return {
+				accept: verifySupport(ws, tip, checks, root, current.runner),
 				plan: plan(checks, inventory),
 				inputs: snapshotInputs(ws, current.runner, runtime)
 			};

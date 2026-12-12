@@ -1,3 +1,4 @@
+import { verifySupport } from './support';
 // Operator-only policy proposal. Never signs a request or writes the stream.
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -46,6 +47,7 @@ export async function stagePolicy(ctx: DbContext, root: string, request: Request
 	const reviewed = id ? await policyPlan(ctx, id) : await installed(ctx, policy);
 	if (reviewed.policy !== policy) throw Error('Review does not match Live policy');
 	checkout(root, base, undefined, reviewed.protected);
+	verifySupport(root, base, reviewed.protected, root, runner);
 
 	// The short write transaction never waits for Git.
 	const db = await ctx.db.pool.connect();

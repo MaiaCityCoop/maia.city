@@ -6,7 +6,12 @@ import { digest, manifest, type Plan } from '../api/gates/snapshot';
 import { register } from '../api/ops/snapshot';
 
 type Member = { id: string; head: string };
-export function compose(dir: string, base: string, changes: Member[]) {
+export function compose(
+	dir: string,
+	base: string,
+	changes: Member[],
+	accept: (tree: string) => boolean
+) {
 	const git = (...args: string[]) =>
 		execFileSync('git', args, {
 			cwd: dir,
@@ -22,6 +27,10 @@ export function compose(dir: string, base: string, changes: Member[]) {
 			tree = git('merge-tree', '--write-tree', '--no-messages', tip, head);
 		} catch (e) {
 			if ((e as { status: number }).status !== 1) throw e;
+			conflicts.push(id);
+			continue;
+		}
+		if (!accept(tree)) {
 			conflicts.push(id);
 			continue;
 		}
@@ -43,7 +52,10 @@ type Inputs = Omit<Parameters<typeof manifest>[1], 'tree'>;
 export async function composeNext(
 	db: Pool,
 	dir: string,
-	inspect: (tip: string, policy: string) => Promise<{ plan: Plan; inputs: Inputs }>,
+	inspect: (
+		tip: string,
+		policy: string
+	) => Promise<{ plan: Plan; inputs: Inputs; accept: (tree: string) => boolean }>,
 	publish: (snapshot: string, tip: string) => Promise<string>
 ) {
 	const {
@@ -59,7 +71,9 @@ export async function composeNext(
 		);
 		if (!changes.length || changes.length !== job.members.length)
 			throw Error('Incomplete snapshot');
-		const { tip, conflicts, tree } = compose(dir, job.base, changes);
+		const baseline = await inspect(job.base, job.policy);
+		if (baseline.plan.policy !== job.policy) throw Error('Snapshot policy mismatch');
+		const { tip, conflicts, tree } = compose(dir, job.base, changes, baseline.accept);
 		let fingerprint: string | null = null;
 		let tests: string[] = [];
 		if (tip) {

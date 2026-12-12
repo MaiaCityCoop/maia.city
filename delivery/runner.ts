@@ -1,3 +1,4 @@
+import { verifySupport } from './support';
 // Called from the trusted workflow checkout only. Each phase has a separate runner.
 import { checkout } from './checkout';
 import { buildRelease } from './build';
@@ -26,6 +27,13 @@ switch (process.argv[2]) {
 		const assignment = read('checks.json') as SnapshotAssignment;
 		const { checks } = assignment;
 		const inventory = checkout('ws', id.candidate, checks);
+		verifySupport(
+			'ws',
+			id.candidate,
+			checks.slice(0, assignment.protectedCount),
+			'runner',
+			process.env.GITHUB_SHA ?? ''
+		);
 		if (!enterSandbox('ws', 'evidence')) throw Error('Sandbox required');
 		verifyManifest('ws', id.manifest, assignment, inventory);
 		if (!install('ws')) throw Error('Dependency installation failed');

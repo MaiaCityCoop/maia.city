@@ -39,7 +39,7 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 		const { id: intent } = await run('intent.create', { title: 'Review', state: 'working' });
 		const first = await run('gate.define', { ...gate, intent });
 		const reviewed = await policyPlan(ctx, intent);
-		const request = { intent, base, runner: 'a'.repeat(40), policy: reviewed.policy };
+		const request = { intent, base, runner: base, policy: reviewed.policy };
 		await assert.rejects(
 			stagePolicy(ctx, dir, { ...request, policy: '1'.repeat(64) }),
 			/Review does not/
