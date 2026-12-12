@@ -1,13 +1,13 @@
 // Live binds the served candidate and API bundle to the staged release archive.
 // The main workflow attests that archive at the trusted runner commit.
 import * as z from 'zod';
-import { REPOSITORY, snapshotWorkflow } from './urls';
+import { LIVE_API_URL, NEXT_API_URL, REPOSITORY, snapshotWorkflow } from './urls';
 
 export const REPO = REPOSITORY;
 export const WORKFLOW = '.github/workflows/' + snapshotWorkflow;
 export const API: Record<'next' | 'live', string> = {
-	next: 'https://br-wild-fog-bhxug8xx-api.compute.c-10.eu-central-1.aws.neon.tech',
-	live: 'https://br-silent-hall-bh3dqkli-api.compute.c-10.eu-central-1.aws.neon.tech'
+	next: NEXT_API_URL,
+	live: LIVE_API_URL
 };
 
 /** The in-toto statement inside an attestation (SLSA provenance v1), as far as it is read here. */

@@ -167,7 +167,14 @@ test('review compares the pinned head against its snapshot base once, even after
 	await stagedReview(sql, [i.id]);
 	const first = await run('release.pending');
 	expect(first.intents[0].areas).toEqual(['access']);
-	await run('intent.update', { intent: i.id, pr_number: 9292 });
+	await expect(run('intent.update', { intent: i.id, pr_number: 9292 })).rejects.toThrow(
+		'revision_pinned'
+	);
+	await sql(
+		"INSERT INTO pr_facts(pr_number,head_sha,facts) VALUES (9291,$1,'{}') ON CONFLICT(pr_number) DO UPDATE SET head_sha=excluded.head_sha",
+		['c'.repeat(40)]
+	);
+	expect((await run('intent.get', { intent: i.id })).head_sha).toBe('c'.repeat(40));
 	await run('release.pending');
 	expect(asked).toEqual([['b'.repeat(40), '1'.padStart(40, '0')]]);
 });

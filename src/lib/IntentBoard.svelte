@@ -68,7 +68,7 @@
 			<ul>
 				{#each decisions as d (d.id)}
 					<li>
-						<button type="button" class="link" onclick={() => onOpen(`I-${d.seq}`)}>
+						<button type="button" class="link" onclick={() => onOpen('I-' + d.seq)}>
 							{`I-${d.seq}`}: {d.needs_decision}
 						</button>
 					</li>
