@@ -1,4 +1,5 @@
 // Called from the trusted workflow checkout only. Each phase has a separate runner.
+import { checkout } from './checkout';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { audience, report, target } from '../api/ops/snapshot';
@@ -23,9 +24,10 @@ switch (process.argv[2]) {
 			throw Error('Measurement job has identity permissions');
 		const git = (...args: string[]) =>
 			execFileSync('git', ['-C', 'ws', ...args], { encoding: 'utf8' }).trim();
-		if (git('rev-parse', 'HEAD') !== id.candidate) throw Error('Wrong checkout');
+
 		const assignment = read('checks.json') as Assignment;
 		const { checks } = assignment;
+		checkout('ws', id.candidate, checks);
 		if (!enterSandbox('ws', 'evidence')) throw Error('Sandbox required');
 		git('archive', '--format=tar', '--output=../evidence/source.tar', 'HEAD');
 		if (!install('ws')) throw Error('Dependency installation failed');

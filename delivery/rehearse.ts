@@ -1,4 +1,4 @@
-import { testFile } from './verify';
+import { checkout } from './checkout';
 // Offline conversion of a gate.preview and its source exports. Never authorizes a release.
 // Preview prefixes detect mismatches only. Activation requires full signed hashes from Live.
 import { readFileSync } from 'node:fs';
@@ -73,11 +73,10 @@ const mapping = gates.map(
 	}
 );
 if (sources.size) throw Error('Unplanned sources');
-const files = execFileSync('git', ['ls-files', '-z', 'test', 'gates'])
-	.toString()
-	.split('\0')
-	.filter((f) => /\.(test|spec)\.[jt]sx?$/.test(f));
-const inventory = files.map((f) => testFile(sourceHash(readFileSync(f)), f));
+const inventory = checkout(
+	'.',
+	execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+);
 const p = plan(mapping, inventory);
 console.log(
 	JSON.stringify({
@@ -85,7 +84,7 @@ console.log(
 		policy: p.policy,
 		required: p.required.length,
 		unique: new Set(mapping.map((r) => r.definition)).size,
-		tracked: files.length,
+		tracked: inventory.length,
 		extra: p.candidate.length,
 		mapping
 	})
