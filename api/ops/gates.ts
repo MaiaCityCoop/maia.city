@@ -5,7 +5,7 @@ import { owningSkill, SKILLS, type Skill } from '../shared';
 import { gateTwins } from './duplicates';
 import { IS_DELIVERED, IS_OPEN } from '../intent-lifecycle';
 import { defHash, direction, isLooser, parseRule } from '../gates';
-import { proposeOn, propose, storeVersion, withdraw } from './gate-changes';
+import { proposeBatch, storeVersion, withdraw } from './gate-changes';
 import { REPORTED, RUNNABLE, RUNNERS } from './open-work';
 import { editing, intentKey, storeBlob } from './intents';
 import { defineOp, OpError, type OpContext, one } from './registry';
@@ -240,7 +240,12 @@ export const gateOps = [
 				// I-86: a twin is reported for reuse, never merged: this gate keeps its own UUID.
 				const duplicates = await gateTwins(ctx, id, def_hash);
 				if (!intent) return { id, def_hash, txid, duplicates };
-				return { id, def_hash, txid: await proposeOn(ctx, intent, id, def_hash), duplicates };
+				return {
+					id,
+					def_hash,
+					txid: await proposeBatch(ctx, intent, [{ gate: id, def_hash }]),
+					duplicates
+				};
 			};
 			return g.intent === undefined ? write(ctx, null) : editing(ctx, g.intent, write);
 		}
@@ -255,7 +260,7 @@ export const gateOps = [
 			const id = await gateId(ctx, i.id);
 			return editing(ctx, i.intent, async (ctx, intent) => ({
 				id,
-				txid: await propose(ctx, intent, id, null)
+				txid: await proposeBatch(ctx, intent, [{ gate: id, def_hash: null }])
 			}));
 		}
 	}),

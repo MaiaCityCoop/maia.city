@@ -40,7 +40,7 @@ const COMPARE = [
 let reads: { path: string; sha: string }[] = [];
 let gates: Record<string, { id: string; def_hash: string }> = {};
 
-async function fakeGithub() {
+async function fakeGithub(onRead?: () => Promise<void>) {
 	const forge: Forge = {
 		check: async () => {},
 		pulls: async () => ({}),
@@ -51,6 +51,7 @@ async function fakeGithub() {
 		},
 		raw: async (path, sha) => {
 			reads.push({ path, sha });
+			if (path === COMPARE[0].path) await onRead?.();
 			if (sha !== PUSHED || !(path in AT_PUSHED)) throw new Error(`no ${path} at ${sha}`);
 			return bytes(AT_PUSHED[path]);
 		}
@@ -181,4 +182,16 @@ test('without a forge it says so and proposes nothing', async () => {
 	await expect(run('gate.from_branch', { intent: i.id, commit: PUSHED })).rejects.toThrow(
 		'no_forge'
 	);
+});
+
+test('a same-holder reclaim during network reads invalidates every proposal', async () => {
+	const i = await claimed('Superseded review');
+	await fakeGithub(async () => {
+		await run('intent.release', { intent: i.id, token: i.token });
+		await run('intent.claim', { intent: i.id });
+	});
+	await expect(run('gate.from_branch', { intent: i.id, commit: PUSHED })).rejects.toThrow(
+		'not_holder'
+	);
+	expect(await sql('SELECT 1 FROM gate_change WHERE intent_id=$1', [i.id])).toEqual([]);
 });

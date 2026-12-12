@@ -7,34 +7,6 @@ import { appendTrace } from './intents';
 import { recheck } from './judge-check';
 import { OpError, type OpContext } from './registry';
 
-/** Records a proposed version (or, with def_hash null, a retirement) on the intent. */
-export async function propose(
-	ctx: OpContext,
-	intent: string,
-	gate: string,
-	def_hash: string | null
-) {
-	await assertRevisionEditable(ctx, intent);
-	const [w] = await ctx.db.query<{ txid: string }>(
-		`INSERT INTO gate_change (intent_id, gate_id, def_hash, proposed_by) VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (intent_id, gate_id) DO UPDATE SET def_hash = excluded.def_hash,
-		   proposed_by = excluded.proposed_by, at = now(), applied_at = NULL
-		 RETURNING pg_current_xact_id()::text AS txid`,
-		[intent, gate, def_hash, ctx.user.name]
-	);
-	const [g] = await ctx.db.query<{ name: string }>(
-		`SELECT 'G-' || seq AS name FROM gate WHERE id = $1`,
-		[gate]
-	);
-	await appendTrace(ctx, {
-		about: [intent, gate],
-		kind: 'note',
-		title: `${g.name}: ${def_hash ? 'new version' : 'retirement'} proposed, takes effect at merge`
-	});
-	await recheckOn(ctx, intent);
-	return w.txid;
-}
-
 /**
  * I-194: takes back an intent's proposed, unapplied change to one gate (a version or a
  * retirement), for a change proposed on the wrong intent. The version itself stays, so the right
@@ -171,11 +143,36 @@ export async function storeVersion(
 	return w.txid;
 }
 
-/** The intent requires the gate and proposes this version of it, applied at its PR's merge (I-14). */
-export async function proposeOn(ctx: OpContext, intent: string, gate: string, def_hash: string) {
-	await ctx.db.query(
-		`INSERT INTO ref (from_id, rel, to_id) VALUES ($1, 'requires', $2) ON CONFLICT DO NOTHING`,
-		[intent, gate]
+// One write, trace and judge recheck per set of proposals. A retirement
+// has no replacement definition and does not add a new requirement.
+export async function proposeBatch(
+	ctx: OpContext,
+	intent: string,
+	changes: { gate: string; def_hash: string | null }[]
+) {
+	if (!changes.length) throw Error('Empty proposal');
+	await assertRevisionEditable(ctx, intent);
+	const [w] = await ctx.db.query<{ txid: string }>(
+		`
+ WITH batch AS (SELECT gate,def_hash FROM jsonb_to_recordset($2::jsonb) AS b(gate uuid,def_hash text)),
+ refs AS (INSERT INTO ref(from_id,rel,to_id) SELECT $1,'requires',gate FROM batch WHERE def_hash IS NOT NULL ON CONFLICT DO NOTHING),
+ changed AS (INSERT INTO gate_change(intent_id,gate_id,def_hash,proposed_by)
+ SELECT $1,gate,def_hash,$3 FROM batch
+ ON CONFLICT(intent_id,gate_id) DO UPDATE SET def_hash=excluded.def_hash, proposed_by=excluded.proposed_by,at=now(),applied_at=null RETURNING gate_id)
+ SELECT pg_current_xact_id()::text as txid FROM changed LIMIT 1`,
+		[intent, JSON.stringify(changes), ctx.user.name]
 	);
-	return propose(ctx, intent, gate, def_hash);
+	await appendTrace(ctx, {
+		about: [intent, ...changes.map((c) => c.gate)],
+		kind: 'note',
+		title:
+			changes.length === 1
+				? changes[0].def_hash
+					? 'Gate version proposed'
+					: 'Gate retirement proposed'
+				: changes.length + ' gate versions proposed',
+		description: changes.map((c) => c.gate + ' ' + (c.def_hash ?? 'retire')).join('\n')
+	});
+	await recheckOn(ctx, intent);
+	return w.txid;
 }

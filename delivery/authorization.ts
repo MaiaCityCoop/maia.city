@@ -1,6 +1,8 @@
 // Trusted Live reader only. Re-select immediately before deployment. This
 // decision is neither a lease nor permission to execute code in the archive.
+import { isDeepStrictEqual } from 'node:util';
 import type { Pool } from 'pg';
+import { prepareDeployment } from './deploy';
 import { digest, restore, verdicts, type Reading } from '../api/gates/snapshot';
 import { stageReport } from '../api/ops/snapshot';
 
@@ -26,9 +28,7 @@ type Evidence = Parameters<typeof restore>[0] & {
 
 const identity = stageReport.omit({ details: true });
 
-// One statement, so authorization, membership and evidence use one database
-// snapshot. New green batches may queue behind a signed, unobserved release.
-export async function selectAuthorization(db: Pool, env: 'next' | 'live', snapshot: string) {
+function validateSelector(env: 'next' | 'live', snapshot: string) {
 	if (
 		(env !== 'next' && env !== 'live') ||
 		typeof snapshot !== 'string' ||
@@ -36,6 +36,16 @@ export async function selectAuthorization(db: Pool, env: 'next' | 'live', snapsh
 		BigInt(snapshot) > 9223372036854775807n
 	)
 		throw Error('Invalid release selector');
+}
+
+// One statement, so authorization, membership and evidence use one database
+// snapshot. New green batches may queue behind a signed, unobserved release.
+export async function selectAuthorization(
+	db: Pick<Pool, 'query'>,
+	env: 'next' | 'live',
+	snapshot: string
+) {
+	validateSelector(env, snapshot);
 	const { rows } = await db.query<Evidence>(
 		`
  select j.candidate,j.manifest,j.artifact,j.run_id as verifier,s.runner,
@@ -102,4 +112,70 @@ export async function selectAuthorization(db: Pool, env: 'next' | 'live', snapsh
 	]);
 	if (signature !== row.signature) throw Error('Invalid signature receipt');
 	return Object.freeze({ ...target, env, runner, signature, bundle, site });
+}
+
+// Refuse overlaps even when a single-connection pool would otherwise queue
+// another local request. PostgreSQL coordinates independent trusted hosts.
+const busy = new Set<'next' | 'live'>();
+type Authorization = Awaited<ReturnType<typeof selectAuthorization>>;
+type Prepared = ReturnType<typeof prepareDeployment>;
+
+// This is a bounded preflight, not a durable deployment lease. Only a trusted
+// callback may use the private directory. Finish all reads before returning
+// and honor cancellation on connection loss. No subprocess receives DB access.
+export async function withDeploymentPreflight<T>(
+	db: Pool,
+	env: 'next' | 'live',
+	snapshot: string,
+	archivePath: string,
+	trustedRoot: string,
+	use: (plan: Prepared, authorization: Authorization, signal: AbortSignal) => Promise<T>
+) {
+	validateSelector(env, snapshot);
+	if (busy.has(env)) throw Error('Deployment target busy');
+	busy.add(env);
+	try {
+		const client = await db.connect();
+		const stop = new AbortController();
+		const lost = () => stop.abort(Error('Deployment lock lost'));
+		client.on('error', lost);
+		client.on('end', lost);
+		let released = false;
+		try {
+			await client.query('begin read only');
+			const lock = await client.query<{ held: boolean }>(
+				'select pg_try_advisory_xact_lock(hashtextextended($1,0)) as held',
+				['maia.city/deployment/' + env]
+			);
+			if (lock.rows[0]?.held !== true) throw Error('Deployment target busy');
+			const before = await selectAuthorization(client, env, snapshot);
+			const plan = prepareDeployment(archivePath, before, trustedRoot);
+			try {
+				const current = await selectAuthorization(client, env, snapshot);
+				if (!isDeepStrictEqual(before, current)) throw Error('Deployment authorization changed');
+				if (
+					current.env === 'live' &&
+					(plan.bundle !== current.bundle || plan.site !== current.site)
+				)
+					throw Error('Package differs from staged bytes');
+				stop.signal.throwIfAborted();
+				const result = await use(plan, current, stop.signal);
+				stop.signal.throwIfAborted();
+				return result;
+			} finally {
+				plan.cleanup();
+			}
+		} finally {
+			try {
+				await client.query('rollback');
+				released = true;
+			} finally {
+				client.off('error', lost);
+				client.off('end', lost);
+				client.release(!released);
+			}
+		}
+	} finally {
+		busy.delete(env);
+	}
 }
