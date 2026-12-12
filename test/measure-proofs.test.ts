@@ -10,7 +10,10 @@ const ROOT = resolve(import.meta.dir, '..');
 type Run = { count: number; log: string };
 const measure = (name: string, cwd = ROOT): Run => {
 	const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch', `${name}.ts`)], { cwd });
-	return { count: Number(r.stdout.toString().trim()), log: r.stderr.toString() };
+	const value = r.stdout.toString().trim();
+	if (r.exitCode !== 0 || !/^\d+$/.test(value))
+		throw new Error(name + ' did not return a count: ' + r.stderr.toString());
+	return { count: Number(value), log: r.stderr.toString() };
 };
 const on = (files: Record<string, string>, name: string, setup?: (dir: string) => void): Run => {
 	const dir = mkdtempSync(join(tmpdir(), 'i186-'));
@@ -300,12 +303,14 @@ describe('every measure is proved (I-186)', () => {
 	test('unproved-measures counts a tracked measure no test runs, not a helper, a proved one or an untracked one', () => {
 		const r = on(
 			{
+				'gates/arch/indirect.ts': 'import {report} from "./helper"; report([]);',
+				'test/mention.test.ts': 'spawn(["bun","gates/arch/indirect.ts"]);',
 				'gates/arch/lonely.ts': 'console.log(0);',
 				'gates/arch/proved.ts': 'console.log(0);',
 				'gates/arch/helper.ts': 'export const report = () => console.log(0);',
 				'gates/arch/wrapper.ts': "import { size } from '../../scripts/size';\nconsole.log(size());",
-				'test/proved.test.ts': "spawn(['bun', 'gates/arch/proved.ts']);",
-				'test/size.test.ts': "import { size } from '../scripts/size';"
+				'test/proved.test.ts': "expect(spawn(['bun', 'gates/arch/proved.ts']).stdout).toBe('0');",
+				'test/size.test.ts': "import { size } from '../scripts/size'; expect(size()).toBe(0);"
 			},
 			'unproved-measures',
 			(dir) => {
@@ -314,7 +319,8 @@ describe('every measure is proved (I-186)', () => {
 				git(dir, 'add', 'gates', 'test', ':!gates/arch/live-only.ts');
 			}
 		);
-		expect(r.count).toBe(1);
+		expect(r.count).toBe(2);
+		expect(r.log).toContain('gates/arch/indirect.ts');
 		expect(r.log).toContain('gates/arch/lonely.ts');
 		expect(r.log).not.toContain('live-only');
 	});
