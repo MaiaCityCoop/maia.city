@@ -157,7 +157,7 @@ test('each thing the pipeline misses becomes exactly one heal write', async () =
 	// next's /health is unreachable here and live serves no commit: both are redeployed.
 	expect(has({ do: 'dispatch', workflow: 'deploy', ref: 'next' })).toBe(true);
 	expect(has({ do: 'dispatch', workflow: 'deploy', ref: 'live' })).toBe(true);
-	expect(has({ do: 'land', pr: 5 })).toBe(true);
+	expect(has({ do: 'promote', to: 'next', sha: 'p5' })).toBe(true);
 	expect(has({ do: 'drop', pr: 6 })).toBe(true);
 	const keys = healed.map((h) => JSON.stringify(h));
 	expect(new Set(keys).size).toBe(keys.length);

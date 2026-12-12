@@ -1,7 +1,4 @@
-// I-63: gh needs a token. Seen 2026-12-07: Promote ended with "gh pr create: set the GH_TOKEN
-// environment variable", because the step running scripts/promote-run.ts had no GH_TOKEN. Every
-// workflow step that calls gh, directly or through one of our scripts that calls it, passes the
-// App token (or the job's own token) as GH_TOKEN.
+// Read-only GitHub CLI calls still need a scoped job token.
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 
@@ -11,7 +8,7 @@ type Wf = {
 	jobs: Record<string, { env?: Record<string, string>; steps?: Step[] }>;
 };
 
-/** Our scripts that call gh themselves, directly or through scripts/gh.ts. */
+/** Our scripts that call gh themselves, directly. */
 const usesGh = (script: string) => {
 	const src = readFileSync(script, 'utf8');
 	return /from '\.\/gh'|\['gh',|'gh'\]|spawnSync\(\['gh'/.test(src);
@@ -34,10 +31,9 @@ test('every step that calls gh gets GH_TOKEN', () => {
 	expect(missing).toEqual([]);
 });
 
-test('the promote steps use the App token', () => {
-	const wf = Bun.YAML.parse(readFileSync('.github/workflows/promote.yml', 'utf8')) as Wf;
-	const steps = Object.values(wf.jobs).flatMap((j) => j.steps ?? []);
-	const promote = steps.filter((s) => s.run?.includes('scripts/promote-run.ts'));
-	expect(promote.length).toBe(2);
-	for (const s of promote) expect(s.env?.GH_TOKEN).toBe('${{ steps.app.outputs.token }}');
+test('no workflow mints an App token', () => {
+	for (const file of readdirSync('.github/workflows'))
+		expect(readFileSync('.github/workflows/' + file, 'utf8')).not.toContain(
+			'create-github-app-token'
+		);
 });

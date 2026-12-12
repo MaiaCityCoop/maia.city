@@ -74,8 +74,7 @@ test('every merge an agent makes into main is a squash; only promotions keep mer
 	for (const f of files) {
 		for (const line of read(f).split('\n')) {
 			if (!/gh pr merge|'gh', 'pr', 'merge'/.test(line)) continue;
-			// landPr (scripts/gh.ts) lands promotions main -> next -> live: the train keeps merge commits.
-			if (f === 'scripts/gh.ts') continue;
+
 			expect(`${f}: ${line.trim()}`).toMatch(/--squash|'--squash'/);
 		}
 	}

@@ -16,7 +16,12 @@ const HUNG_MS = 45 * 60_000;
 const REQUIRED = Object.fromEntries(BRANCHES.map((b) => [b, requiredOn(b).map((c) => c.name)]));
 
 const sha = z.string().max(64);
-const branch = z.object({ name: z.enum(['main', 'next', 'live']), sha, at: z.number() });
+const branch = z.object({
+	name: z.enum(['main', 'next', 'live']),
+	carried: sha.optional(),
+	sha,
+	at: z.number()
+});
 const pr = z.object({
 	number: z.number().int().positive(),
 	sha,
@@ -41,6 +46,7 @@ const served = z.object({ env: z.enum(['next', 'live']), commit: z.string().max(
 export const surveyAnswer = z.object({
 	ok: z.boolean(),
 	effect: z.string(),
+	signed: sha.optional(),
 	now: z.number().default(0),
 	branches: z.array(branch).default([]),
 	prs: z.array(pr).default([]),
@@ -92,7 +98,7 @@ export const pipelineActor = defineActor({
 			{
 				id: 'heal',
 				lane: 'Live',
-				title: 'Live sends one heal each',
+				title: 'Live promotes verified commits and repairs missed deliveries',
 				detail: 'alarms in its say',
 				when: { event: 'survey answer' },
 				via: 'github'
@@ -108,7 +114,7 @@ export const pipelineActor = defineActor({
 			};
 		const { now, branches, prs, runs, served: envs, drift, unproven } = m.payload;
 		const actions = reconcile(
-			{ now, branches, prs, runs, served: envs },
+			{ now, branches, prs, runs, served: envs, signed: m.payload.signed },
 			{ graceMs: GRACE_MS, hungMs: HUNG_MS, required: REQUIRED }
 		);
 		const alarms = actions.filter((a): a is Alarm => a.do === 'alarm');
