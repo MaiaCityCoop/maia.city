@@ -247,3 +247,42 @@ test('test gates run together: clean files pass in one process, a red one is mea
 	expect([(await newest(red.id)).pass, (await newest(red.id)).value]).toEqual([false, 0]);
 	expect((await newest(a.id)).commit_sha).toBe('c'.repeat(40));
 }, 120_000);
+
+test('a missing metric cannot pass a zero limit or tighten a baseline', async () => {
+	oidc = { event_name: 'pull_request', ref: 'refs/pull/90/merge', sha: 'e'.repeat(40) };
+	const metric = (name: string, program: string) =>
+		activeGate(
+			admin,
+			gateDef(`gates/${name}.ts`, {
+				title: name,
+				scope: 'global',
+				runner: 'metric',
+				rule: '== 0',
+				strength: MEASURED,
+				source: src(program)
+			})
+		);
+	const valid = await metric('real-zero', 'console.log(0)');
+	const empty = await metric('no-output', 'console.error("no observation")');
+	const failed = await metric('failed-measure', 'console.log(0); process.exit(1)');
+	const ws = mkdtempSync(join(tmpdir(), 'maia-no-measure-'));
+	const result = await runner(ws);
+	const evidence = async (id: string) => (await run('gate.get', { id })).verdicts;
+	expect((await evidence(valid.id))[0]).toMatchObject({ pass: true, value: 0 });
+	expect(await evidence(empty.id)).toHaveLength(0);
+	expect(await evidence(failed.id)).toHaveLength(0);
+	expect(result.code).toBe(1);
+}, 60_000);
+
+test('a proof without a source is explicitly unmeasured in a local preview', async () => {
+	const { checkGates, summary } = await import('../scripts/gates-changed');
+	const ws = mkdtempSync(join(tmpdir(), 'maia-proof-'));
+	const preview = {
+		intent: 'I-406',
+		columns: ['name', 'runner', 'path', 'rule', 'source'],
+		gates: [['G-413', 'proof', 'lean/Missing.lean', '== 1', '123456789abc']]
+	};
+	const checked = await checkGates(ws, [preview]);
+	expect(checked).toMatchObject([{ name: 'G-413', status: 'unsourced' }]);
+	expect(summary(checked, preview.intent).at(-1)).toContain('1 not measured');
+});
