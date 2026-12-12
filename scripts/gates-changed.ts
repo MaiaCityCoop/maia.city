@@ -18,6 +18,7 @@ import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 import { judgeChange } from '../api/gates';
 import { measure, type Measurable } from './gate-measure';
+import { forProofs } from './lean';
 import { inParallel } from './pool';
 import { prTree } from './pr-tree';
 
@@ -38,7 +39,7 @@ type Held = Pick<Previewed, 'rule' | 'tolerance' | 'baseline' | 'main'>;
 export type Checked = {
 	name: string;
 	path: string;
-	status: 'pass' | 'fail' | 'unsourced';
+	status: 'pass' | 'fail' | 'unsourced' | 'unavailable';
 	value: number;
 	limit: number | null;
 	rule: string;
@@ -118,15 +119,28 @@ export function readAnswers(jsons: unknown[]) {
 	return { preview, sources };
 }
 
+/** The pinned Lean archive targets Linux x64. Other hosts explicitly leave proofs for CI. */
+async function prepareProofs(gates: Previewed[]) {
+	if (!gates.some((g) => g.runner === 'proof')) return '';
+	if (process.platform !== 'linux' || process.arch !== 'x64') return 'proof requires Linux x64';
+	try {
+		await forProofs(gates);
+		return '';
+	} catch {
+		return 'pinned Lean toolchain unavailable';
+	}
+}
+
 /**
  * Measures the preview's gates in `ws`, each with the source the PR will run, and puts every
  * workspace file it replaced back as it was.
  */
 export async function checkGates(ws: string, jsons: unknown[], only?: Set<string>) {
 	const { preview, sources } = readAnswers(jsons);
-	const gates = preview.gates.filter(
-		(g) => (g.runner === 'test' || g.runner === 'metric') && (!only || only.has(g.name))
-	);
+	const gates = preview.gates.filter((g) => !only || only.has(g.name));
+	for (const name of only ?? []) {
+		if (!gates.some((g) => g.name === name)) throw new Error(`${name} is absent from the preview`);
+	}
 	const kept = new Map<string, Uint8Array | null>();
 	const placed = new Set<string>();
 	const sourced = new Set<string>();
@@ -160,9 +174,11 @@ export async function checkGates(ws: string, jsons: unknown[], only?: Set<string
 			sourced.add(g.name);
 		}
 		const measured = gates.filter((g) => sourced.has(g.name));
+		const proofError = await prepareProofs(measured);
+		const runnable = measured.filter((g) => g.runner !== 'proof' || !proofError);
 		const values = new Map(
 			(
-				await inParallel(measured, Math.max(2, availableParallelism()), async (g) => {
+				await inParallel(runnable, Math.max(2, availableParallelism()), async (g) => {
 					const m = await measure(ws, g).catch(() => ({ value: Number.NaN, log: 'error' }));
 					return [g.name, m] as const;
 				})
@@ -171,7 +187,16 @@ export async function checkGates(ws: string, jsons: unknown[], only?: Set<string
 		return gates.map((g): Checked => {
 			const base = { name: g.name, path: g.spec.path, rule: g.rule, planned: placed.has(g.name) };
 			const m = values.get(g.name);
-			if (!m) return { ...base, status: 'unsourced', value: Number.NaN, limit: null, log: '' };
+			if (!m || !Number.isFinite(m.value)) {
+				const unavailable = sourced.has(g.name);
+				return {
+					...base,
+					status: unavailable ? 'unavailable' : 'unsourced',
+					value: Number.NaN,
+					limit: null,
+					log: m ? 'no finite result' : proofError
+				};
+			}
 			const v = judgeLocal(g, m.value);
 			return {
 				...base,
@@ -203,9 +228,12 @@ export function summary(results: Checked[], intent: string) {
 		lines.push(
 			`Not measured, their planned source is not at hand: ${missing.join(', ')}. Save the answer of gate.preview { intent: "${intent}", sources: ${JSON.stringify(missing)} } and run again with that file too.`
 		);
+	const unavailable = results.filter((r) => r.status === 'unavailable');
+	for (const r of unavailable) lines.push(`Not measured: ${r.name} ${r.path} (${r.log})`);
+	const omitted = missing.length + unavailable.length;
 	const passed = results.filter((r) => r.status === 'pass').length;
 	lines.push(
-		`${passed} passed, ${red.length} failed${red.length ? `: ${red.map((r) => r.name).join(', ')}` : ''}${missing.length ? `, ${missing.length} not measured` : ''}`
+		`${passed} passed, ${red.length} failed${red.length ? `: ${red.map((r) => r.name).join(', ')}` : ''}${omitted ? `, ${omitted} not measured` : ''}`
 	);
 	return lines;
 }
@@ -235,7 +263,9 @@ async function main(args: string[]) {
 	const results = await checkGates(process.cwd(), jsons, wanted);
 	for (const line of summary(results, preview.intent)) console.log(line);
 	const failed = results.some((r) => r.status === 'fail');
-	process.exit(failed ? 1 : results.some((r) => r.status === 'unsourced') ? 3 : 0);
+	process.exit(
+		failed ? 1 : results.some((r) => r.status === 'unsourced' || r.status === 'unavailable') ? 3 : 0
+	);
 }
 
 if (import.meta.main) await main(process.argv.slice(2));
