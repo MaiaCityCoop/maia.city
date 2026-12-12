@@ -294,6 +294,9 @@
 	:global(:where(.empty)) {
 		color: var(--muted);
 	}
+	:global(:where(.empty.flush)) {
+		margin: 0;
+	}
 	/* A card: the paper box of a view. --card-radius squares it where it meets a screen's edge. */
 	:global(:where(.card)) {
 		background: var(--card);
@@ -323,6 +326,19 @@
 		align-items: center;
 		gap: var(--space-1);
 		border-radius: var(--radius-pill);
+	}
+	/* A small uppercase badge beside a title: a gate's status, a trace record's kind and outcome
+	   (I-375). A view sets only its colours. */
+	:global(:where(.badge)) {
+		font-size: var(--text-2xs);
+		letter-spacing: var(--tracking-label);
+		text-transform: uppercase;
+		padding: 0.12rem 0.5rem;
+		border-radius: var(--radius-pill);
+		border: 1px solid var(--line);
+		background: var(--card-2);
+		color: var(--muted);
+		white-space: nowrap;
 	}
 	:global(.text-xs) {
 		font-size: var(--text-xs);

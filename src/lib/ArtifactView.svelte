@@ -133,17 +133,17 @@
 					<span class="hint">Links open on their own site.</span>
 				</div>
 			{:else}
-				<p class="empty">No preview for {type || 'this file'}.</p>
+				<p class="empty flush">No preview for {type || 'this file'}.</p>
 			{/if}
 		</section>
 		<ArtifactAbout {r} />
 	</div>
 {:else if !error}
-	<p class="empty">Loading...</p>
+	<p class="empty flush">Loading...</p>
 {/if}
 
 {#snippet noImage()}
-	<p class="empty">The image is loading or could not be shown.</p>
+	<p class="empty flush">The image is loading or could not be shown.</p>
 {/snippet}
 
 {#snippet details()}
@@ -187,7 +187,7 @@
 						</li>
 					{/each}
 					{#if !r.referenced_by.intents.length && !r.referenced_by.trace.length}
-						<li class="empty">Nothing references it.</li>
+						<li class="empty flush">Nothing references it.</li>
 					{/if}
 				</ul>
 			</AsideSection>
@@ -196,13 +196,6 @@
 {/snippet}
 
 <style>
-	.error {
-		color: var(--red);
-	}
-	.empty {
-		color: var(--muted);
-		margin: 0;
-	}
 	.head {
 		display: flex;
 		align-items: flex-end;

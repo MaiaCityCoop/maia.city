@@ -76,7 +76,7 @@ test('skill groups start collapsed; rows or the empty line, never both', () => {
 	const detail = markup('IntentDetail.svelte');
 	expect(detail).toMatch(/<details class="skill"(?![^>]*\bopen\b)[^>]*>/);
 	expect(detail).toMatch(
-		/\{#each skillGroups as group[\s\S]*?\{:else\}\s*<p class="empty">No gates referenced yet\.<\/p>/
+		/\{#each skillGroups as group[\s\S]*?\{:else\}\s*<p class="empty flush">No gates referenced yet\.<\/p>/
 	);
-	expect(detail).not.toMatch(/\{#if !required\.length\}<p class="empty">No gates referenced yet/);
+	expect(detail.match(/No gates referenced yet\./g)).toHaveLength(1);
 });
