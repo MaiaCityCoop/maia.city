@@ -5,6 +5,7 @@
 // under the task's budget, whose text carries the crossed signals and their evidence as data. Each
 // signal fires at most once per WINDOW_MS; an agent is spent only on an anomaly.
 import * as z from 'zod';
+import { getFire } from '../cloud-worker';
 import { needs } from '../stall';
 import { signalsOf, WINDOW_MS, watcherText, type Signal, type WatchFacts } from '../watch';
 import { send } from './forge-outbox';
@@ -93,6 +94,8 @@ export async function watch(ctx: OpContext, now = Date.now()) {
 	const signals = signalsOf(await readFacts(ctx, now));
 	const fired = await store(ctx, signals, now);
 	const crossed = signals.filter((s) => s.crossed);
+	// A held watcher still records health. Do not mark an alert fired when it cannot be sent.
+	if (!getFire()) return { crossed: crossed.map((s) => s.name), fired: [] };
 	const due = crossed.filter((s) => {
 		const at = fired.get(s.name);
 		return at == null || now - at >= WINDOW_MS;
