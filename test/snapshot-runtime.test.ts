@@ -1,0 +1,89 @@
+import { expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { digest, manifest, plan } from '../api/gates/snapshot';
+import { snapshotInputs, verifyManifest } from '../delivery/runtime';
+import { testFile } from '../delivery/verify';
+import { LEAN } from '../scripts/lean';
+
+const host = {
+	runner: 'a'.repeat(40),
+	bun: '1.4.4',
+	lean: LEAN.sha256,
+	platform: 'linux',
+	arch: 'x64',
+	image: 'ubuntu-24.04'
+} as const;
+
+test('the configured snapshot jobs match the runtime enforced before dependency installation', () => {
+	const yaml = (file: string) => Bun.YAML.parse(readFileSync(file, 'utf8')) as any;
+	const setup = yaml('.github/actions/snapshot-runner/action.yml').runs.steps.find(
+		(step: { uses?: string }) => step.uses?.startsWith('oven-sh/setup-bun@')
+	);
+	expect(setup.with['bun-version']).toBe(host.bun);
+	const jobs = yaml('.github/workflows/verify-snapshot.yml').jobs;
+	for (const name of ['plan', 'measure', 'report']) expect(jobs[name]['runs-on']).toBe(host.image);
+	const code = readFileSync('delivery/runner.ts', 'utf8');
+	const verify = code.indexOf("verifyManifest('ws'");
+	expect(verify).toBeGreaterThan(code.indexOf("checkout('ws'"));
+	expect(verify).toBeLessThan(code.indexOf("install('ws'"));
+});
+
+test('measurement rebuilds the published manifest from Git, checks, lockfile and runner identity', () => {
+	const ws = mkdtempSync(join(tmpdir(), 'maia-runtime-'));
+	const git = (...args: string[]) =>
+		execFileSync('git', args, { cwd: ws, encoding: 'utf8' }).trim();
+	const commit = () => {
+		git('add', '-f', '.');
+		git(
+			'-c',
+			'user.name=Fixture',
+			'-c',
+			'user.email=test@example.invalid',
+			'commit',
+			'-qm',
+			'test'
+		);
+	};
+	try {
+		git('init', '-q');
+		const lock = join(ws, 'bun.lock');
+		writeFileSync(lock, 'committed');
+		commit();
+		const a = testFile('a'.repeat(64), 'a.test.ts'),
+			b = testFile('b'.repeat(64), 'b.test.ts');
+		const inventory = [a, b];
+		const input = { checks: inventory, protectedCount: 1 };
+		const inputs = {
+			...snapshotInputs(ws, host.runner),
+			tree: digest('tree', git('rev-parse', 'HEAD^{tree}'))
+		};
+		const expected = manifest(plan([a], inventory), inputs);
+		const verify = (assignment = input) =>
+			verifyManifest(ws, expected, assignment, inventory, host);
+		expect(verify).not.toThrow();
+		for (const patch of [
+			{ runner: 'b'.repeat(40) },
+			{ bun: '1.4.3' },
+			{ lean: 'f'.repeat(64) },
+			{ platform: 'darwin' as const },
+			{ arch: 'arm64' as const },
+			{ image: 'ubuntu-22.04' }
+		])
+			expect(() => verifyManifest(ws, expected, input, inventory, { ...host, ...patch })).toThrow();
+		for (const protectedCount of [0, 1.5, 2, 3, NaN])
+			expect(() => verify({ ...input, protectedCount })).toThrow();
+		for (const checks of [[a], [b, a], [a, b, b]])
+			expect(() => verify({ ...input, checks })).toThrow();
+		writeFileSync(lock, 'different');
+		expect(verify).toThrow('Snapshot manifest mismatch');
+		writeFileSync(lock, 'committed');
+		writeFileSync(join(ws, 'helper.ts'), 'changed');
+		commit();
+		expect(verify).toThrow('Snapshot manifest mismatch');
+	} finally {
+		rmSync(ws, { recursive: true, force: true });
+	}
+});

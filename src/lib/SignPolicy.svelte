@@ -103,7 +103,7 @@
 	.review {
 		width: 100%;
 		margin-bottom: 0.4rem;
-		font-size: 0.8rem;
+		font-size: var(--text-sm);
 	}
 	dialog {
 		width: min(44rem, 92vw);
@@ -116,7 +116,7 @@
 		overscroll-behavior: contain;
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 45%);
+		background: color-mix(in srgb, var(--ink) 45%, transparent);
 	}
 	.close {
 		float: right;

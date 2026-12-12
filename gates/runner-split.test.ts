@@ -233,17 +233,28 @@ test('only trusted main jobs can get reporting identity and only measure touches
 		expect(grantsToken(perms(wf, j))).toBe(name !== 'measure');
 		expect(touchesCommit(j)).toBe(name === 'measure');
 		expect(j.steps?.filter((s) => s.run?.includes('delivery/runner.ts')).map((s) => s.run)).toEqual(
-			['bun --no-env-file runner/delivery/runner.ts ' + name]
+			(name === 'report' ? ['verify', 'report'] : [name]).map(
+				(phase) => 'bun --no-env-file runner/delivery/runner.ts ' + phase
+			)
 		);
 		if (name !== 'measure') {
 			expect(
 				j.steps?.filter((s) => s.uses?.startsWith('actions/checkout')).map((s) => s.with)
 			).toEqual([{ path: 'runner', 'persist-credentials': false }]);
-			expect(j.steps?.filter((s) => s.run)).toHaveLength(1);
+			expect(j.steps?.filter((s) => s.run)).toHaveLength(name === 'report' ? 2 : 1);
 		}
 	}
 	expect(wf.jobs.measure.needs).toBe('plan');
 	expect(wf.jobs.report.needs).toBe('measure');
+	// Only after checking the exact package and recording provenance can Live advance.
+	expect(wf.jobs.report.steps?.slice(-3)).toEqual([
+		{ run: 'bun --no-env-file runner/delivery/runner.ts verify' },
+		{
+			uses: 'actions/attest-build-provenance@v2',
+			with: { 'subject-path': 'evidence/release.tar' }
+		},
+		{ run: 'bun --no-env-file runner/delivery/runner.ts report' }
+	]);
 	expect(leaks(wf)).toEqual([]);
 });
 test('the reading is not fooled: write-all, inherited grants and PR disjuncts are caught', () => {

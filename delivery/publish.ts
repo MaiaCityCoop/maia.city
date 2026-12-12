@@ -1,11 +1,12 @@
 // Run only in Live's trusted Git checkout with the admitted objects already
 // fetched. Origin and its credential helper belong to the host, never to a PR.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Pool } from 'pg';
-import { digest, plan, restore, sourceHash } from '../api/gates/snapshot';
+import { snapshotInputs, runtimeDigests } from './runtime';
+import { plan, restore } from '../api/gates/snapshot';
 import { checkout } from './checkout';
 import { composeNext } from './compose';
 
@@ -24,11 +25,7 @@ const gitAt =
 		return result.stdout.trim();
 	};
 
-export function gitPublisher(
-	db: Pool,
-	dir: string,
-	runtime: { toolchain: string; environment: string }
-) {
+export function gitPublisher(db: Pool, dir: string, runtime = runtimeDigests()) {
 	const root = realpathSync(dir);
 	const git = gitAt(root);
 	const validate = (tip: string) => {
@@ -55,11 +52,7 @@ export function gitPublisher(
 			const inventory = checkout(ws, tip, undefined, checks);
 			return {
 				plan: plan(checks, inventory),
-				inputs: {
-					...runtime,
-					runner: digest('runner', current.runner),
-					dependencies: sourceHash(readFileSync(join(ws, 'bun.lock')))
-				}
+				inputs: snapshotInputs(ws, current.runner, runtime)
 			};
 		} finally {
 			rmSync(ws, { recursive: true, force: true });
@@ -88,13 +81,7 @@ export function gitPublisher(
 // This entry point belongs only on a trusted host with the Live server's
 // identity. Neither a GitHub runner nor the candidate supplies a DB connection.
 async function once() {
-	const [command, toolchain, environment, ...extra] = process.argv.slice(2);
-	if (
-		command !== 'once' ||
-		extra.length ||
-		![toolchain, environment].every((v) => /^[a-f0-9]{64}$/.test(v))
-	)
-		throw Error('Invalid runtime inputs');
+	if (process.argv.length !== 3 || process.argv[2] !== 'once') throw Error('Expected once');
 	const { config, readEnv, LIVE_API_URL } = await import('../api/config');
 	const dir = readEnv('MAIA_PUBLISHER_CHECKOUT');
 	if (
@@ -120,7 +107,7 @@ async function once() {
 		for (const flags of [[], ['--push']])
 			if (git('remote', 'get-url', '--all', ...flags, 'origin') !== origin)
 				throw Error('Unexpected origin');
-		const job = await gitPublisher(pool, dir, { toolchain, environment }).next();
+		const job = await gitPublisher(pool, dir).next();
 		console.log(JSON.stringify(job ?? { idle: true }));
 	} finally {
 		await pool.end();

@@ -4,6 +4,7 @@ runs:
   using: composite
   steps:
     - uses: oven-sh/setup-bun@v2
+      with: { bun-version: 1.4.4 }
     - shell: bash
       working-directory: runner
       run: bun install --frozen-lockfile --ignore-scripts

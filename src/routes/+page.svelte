@@ -8,7 +8,6 @@
 	import Dashboard from '#lib/Dashboard.svelte';
 	import GateLibrary from '#lib/GateLibrary.svelte';
 	import GateView from '#lib/GateView.svelte';
-	import IntentBoard from '#lib/IntentBoard.svelte';
 	import IntentDetail from '#lib/IntentDetail.svelte';
 	import Landing from '#lib/Landing.svelte';
 	import MaiaChat from '#lib/MaiaChat.svelte';
@@ -348,7 +347,9 @@
 						/>
 					{/key}
 				{:else}
-					<IntentBoard onOpen={(i) => go({ v: 'intents', i })} />
+					{#await import('#lib/IntentBoard.svelte') then { default: IntentBoard }}
+						<IntentBoard onOpen={(i) => go({ v: 'intents', i })} />
+					{/await}
 				{/if}
 			{:else}
 				<!-- Our sign-in is drawn for the navy brand, so it keeps a navy card on the paper app. -->

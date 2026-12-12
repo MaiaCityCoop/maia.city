@@ -4,6 +4,7 @@
 // below the column title and above the cards: brand yellow, one line.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { signLabel, type ReleaseIntent } from '../src/lib/release-card';
 
 const board = readFileSync('src/lib/IntentBoard.svelte', 'utf8');
 const sign = readFileSync('src/lib/SignRelease.svelte', 'utf8');
@@ -35,4 +36,23 @@ test('the button is brand yellow, the full column width and one line', () => {
 test('the signed note takes the same full-width slot', () => {
 	expect(sign).toMatch(/class="note" role="status"/);
 	expect(css('.note')).toMatch(/width: 100%/);
+});
+
+test('the one-line label counts affected intents once even in a large batch with multiple loosenings', () => {
+	expect(sign).toContain('signLabel(release.intents)');
+	const batch: ReleaseIntent[] = Array.from({ length: 60 }, (_, i) => ({
+		id: String(i),
+		name: 'I-' + i,
+		title: 'Test',
+		base: 'a',
+		head: 'b',
+		gates: [{ name: 'G-1', title: 'Strict', change: 'changed', loosens: false }]
+	}));
+	expect(signLabel(batch)).toBe('Sign 60 for live');
+	for (const [i, intent] of batch.entries()) {
+		for (const name of ['G-2', 'G-3'])
+			intent.gates.push({ name, title: 'Removed', change: 'retired', loosens: true });
+		if (i === 0) expect(signLabel(batch)).toBe('Sign 60 for live, 1 loosens a gate');
+	}
+	expect(signLabel(batch)).toBe('Sign 60 for live, 60 loosen a gate');
 });

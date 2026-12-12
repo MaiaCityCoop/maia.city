@@ -108,6 +108,7 @@ test('only a pinned workflow for the assigned run and exact snapshot body can su
 	const assignment = await send(await sign({}, audience(target)), target, 'plan');
 	expect(assignment.status).toBe(200);
 	expect(await assignment.json()).toEqual({
+		protectedCount: 1,
 		checks: [metric]
 	});
 	for (const change of [

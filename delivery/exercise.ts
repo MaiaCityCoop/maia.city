@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import pg from 'pg';
-import { collect, type Assignment } from './verify';
+import { collect, type SnapshotAssignment } from './verify';
 import { plan, sourceHash, verdicts, bind, manifest, digest } from '../api/gates/snapshot';
 import { generateKeyPair, SignJWT } from 'jose';
 import { CI_ISSUER, CI_REPOSITORY } from '../api/ci';
@@ -211,11 +211,19 @@ try {
 		assert.equal((await submit(await sign(stale), stale, 'live', 'plan')).status, 409);
 		const response = await fetchPlan();
 		assert.equal(response.status, 200);
-		const assigned = (await response.json()) as Assignment;
+		const assigned = (await response.json()) as SnapshotAssignment;
 		assert.deepEqual(assigned.checks.map((g) => g.key).sort(), tasks.map((g) => g.key).sort());
 		const first = assigned.checks.find((g) => g.key === tasks[0].key)!;
 		const mount = join(dir, first.path);
-		assert.deepEqual(Object.keys(assigned), ['checks']);
+		assert.deepEqual(Object.keys(assigned).sort(), ['checks', 'protectedCount']);
+		assert.equal(assigned.protectedCount, checks.length);
+		assert.deepEqual(
+			assigned.checks
+				.slice(0, assigned.protectedCount)
+				.map((g) => g.key)
+				.sort(),
+			work.required
+		);
 		rmSync(mount);
 		await assert.rejects(collect(dir, assigned, 2), /Missing source/);
 		writeFileSync(mount, 'fake');

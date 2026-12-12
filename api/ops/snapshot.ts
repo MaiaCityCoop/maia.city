@@ -154,7 +154,11 @@ async function receive(
 	);
 	if (!job) throw new Stale('Unassigned or stale report');
 	const plan = restore(job);
-	if (!('readings' in r)) return { checks: [...plan.protected, ...plan.candidate] };
+	if (!('readings' in r))
+		return {
+			protectedCount: plan.protected.length,
+			checks: [...plan.protected, ...plan.candidate]
+		};
 	const { proof, results } = verdicts(plan, r.readings, r.snapshot, r.manifest, r.bundle);
 	await db.query('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
 		r.snapshot,

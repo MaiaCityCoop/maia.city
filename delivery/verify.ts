@@ -4,6 +4,7 @@ import { batches, measureBatch } from '../scripts/gate-measure';
 import { inParallel } from '../scripts/pool';
 import { bind, sourceHash, type Bound } from '../api/gates/snapshot';
 export type Assignment = { checks: Bound[] };
+export type SnapshotAssignment = Assignment & { protectedCount: number };
 // The assigned files must already exist in the exact verified Git checkout.
 export function verifySources(ws: string, { checks }: Assignment) {
 	const root = realpathSync(ws);
