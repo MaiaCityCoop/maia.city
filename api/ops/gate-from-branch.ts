@@ -21,7 +21,7 @@ type Active = GateDef & {
  * I-228: only the session holding the intent's live claim reads its branch, not merely one the
  * fence lets through (an unclaimed intent is editable by anyone).
  */
-export async function heldRevision(ctx: OpContext, id: string) {
+export async function heldBranch(ctx: OpContext, id: string) {
 	const [row] = await ctx.db.query<{
 		branch: string | null;
 		pr_number: number | null;
@@ -42,9 +42,6 @@ export async function heldRevision(ctx: OpContext, id: string) {
 		throw new OpError(400, 'bad_input: the intent has no branch; set it with intent.update first');
 	return { branch: row.branch, pr: row.pr_number, seq: row.seq, token: row.token };
 }
-
-export const heldBranch = async (ctx: OpContext, id: string) =>
-	(await heldRevision(ctx, id)).branch;
 
 type FromBranch = {
 	proposed: { gate: string; name: string; path: string; def_hash: string; source_hash: string }[];
@@ -137,7 +134,7 @@ export const gateFromBranchOps = [
 		input: z.object({ intent: intentKey, commit: z.string().regex(/^[0-9a-f]{40}$/) }),
 		run: async (ctx, i) => {
 			const id = await intentId(ctx, i.intent);
-			const { branch, token } = await editing(ctx, id, heldRevision);
+			const { branch, token } = await editing(ctx, id, heldBranch);
 			const forge = getForge();
 			if (!forge?.history || !forge.compare || !forge.raw)
 				throw new OpError(400, 'no_forge: live cannot read GitHub here');
@@ -145,7 +142,7 @@ export const gateFromBranchOps = [
 				throw new OpError(400, `bad_input: ${i.commit} is not on the intent's branch ${branch}`);
 			const prepared = await fromBranch(ctx, { compare: forge.compare, raw: forge.raw }, i.commit);
 			return editing(ctx, id, async (t, id) => {
-				const now = await heldRevision(t, id);
+				const now = await heldBranch(t, id);
 				if (now.branch !== branch || now.token !== token) throw new OpError(403, 'not_holder');
 				const out = await record(t, id, prepared);
 				const [w] = await t.db.query<{ txid: string }>(`SELECT pg_current_xact_id()::text AS txid`);

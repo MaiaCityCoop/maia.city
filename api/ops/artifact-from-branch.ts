@@ -84,9 +84,9 @@ export const artifactFromBranchOps = [
 			files: z.array(fileIn).min(1).max(20)
 		}),
 		run: (ctx, i) =>
-			// I-289: fenced like gate.from_branch, so no claim lands while the forge is read.
+			// I-289: fenced, so no claim lands while the forge is read.
 			editing(ctx, i.intent, async (ctx, id) => {
-				const branch = await heldBranch(ctx, id);
+				const { branch } = await heldBranch(ctx, id);
 				const forge = getForge();
 				if (!forge?.history || !forge.raw)
 					throw new OpError(400, 'no_forge: live cannot read GitHub here');

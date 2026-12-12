@@ -6,7 +6,7 @@ import { config, isPglite } from '../config';
 import { waitsOf } from './needs';
 import { openTodos } from './open-work';
 import { send } from './forge-outbox';
-import { heldRevision } from './gate-from-branch';
+import { heldBranch } from './gate-from-branch';
 import { editing, intentKey, holderOf, intentId } from './intents';
 import { defineOp, OpError, type OpContext } from './registry';
 
@@ -61,7 +61,7 @@ export const intentPrOps = [
 		run: async (ctx, i) => {
 			if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
 			const id = await intentId(ctx, i.intent);
-			const { branch, pr, token } = await heldRevision(ctx, id);
+			const { branch, pr, token } = await heldBranch(ctx, id);
 			if (!featureBranch(branch)) throw new OpError(400, 'bad_branch');
 			if (!pr) throw new OpError(400, 'not_ready');
 			// Read GitHub without holding a database lease lock. Recheck the PR and holder inside the edit.
@@ -122,7 +122,7 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 A
 		}),
 		run: (ctx, i) =>
 			editing(ctx, i.intent, async (ctx, id) => {
-				const { branch, seq, token } = await heldRevision(ctx, id);
+				const { branch, seq, token } = await heldBranch(ctx, id);
 				if (!featureBranch(branch))
 					throw new OpError(400, `bad_input: no intent PR may come from "${branch}"`);
 				const holder = holderOf(ctx);
