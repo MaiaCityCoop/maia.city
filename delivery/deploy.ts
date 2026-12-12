@@ -44,12 +44,12 @@ type Deployment = ReturnType<typeof prepareDeployment>;
 
 // The caller supplies its trusted observation transport. No credentials or
 // network access are needed for rehearsal. Only Live can accept the receipt.
-export async function verifyDeployment(
+export async function verifyApi(
 	plan: Deployment,
 	env: 'live' | 'next',
 	read: (url: string) => Promise<Response>
 ) {
-	const { snapshot, candidate, artifact, bundle, site } = plan;
+	const { candidate, bundle } = plan;
 	if (env !== 'next' && env !== 'live') throw Error('Unknown deployment environment');
 	const get = async (url: string) => {
 		const response = await read(url);
@@ -70,6 +70,17 @@ export async function verifyDeployment(
 		health.authUrl !== LIVE_API_URL
 	)
 		throw Error('API health mismatch');
+	return get;
+}
+
+export async function verifyDeployment(
+	plan: Deployment,
+	env: 'live' | 'next',
+	read: (url: string) => Promise<Response>
+) {
+	const { snapshot, candidate, artifact, bundle, site } = plan;
+	const live = env === 'live';
+	const get = await verifyApi(plan, env, read);
 	const manifest = await get((live ? LIVE_ORIGIN : STAGING_ORIGIN) + '/build-manifest.txt');
 	if (sha256(new Uint8Array(await manifest.arrayBuffer())) !== site)
 		throw Error('Served site mismatch');

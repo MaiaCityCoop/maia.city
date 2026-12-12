@@ -14,7 +14,7 @@ import { zernio } from './zernio';
 
 export { BUDGET } from './github';
 export type { FireWrite } from './claude-tasks';
-export { type Failure, failureOf } from './failure';
+export { type Failure, failureOf, Unconfirmed } from './failure';
 
 export const OUTBOX = {
 	github,

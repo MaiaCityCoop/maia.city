@@ -1,4 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { deployArchive } from '../delivery/deploy-host';
+import { rehearsal } from './helpers/deploy-host';
+import {
+	cpSync,
+	readFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { releaseFixture } from './helpers/release-fixture';
@@ -110,7 +120,7 @@ test('only the current green artifact can stage, only signed bytes can go live, 
 	await j.observe();
 	await expect(live(snapshot)).rejects.toThrow();
 	expect((await next(later.snapshot)).artifact).toBe(later.artifact);
-}, 30000);
+}, 60000);
 
 // Construct a real package proof. The test authenticator signs the evidence
 // presented by Live, including a deliberately inconsistent stage observation.
@@ -134,6 +144,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 		await expect(checked('next', forbidden)).rejects.toThrow(/artifact|candidate|archive/i);
 		writeFileSync(path, bytes);
 		let root = '';
+		let servedManifest: Uint8Array = new Uint8Array();
 		await expect(
 			checked('next', async (plan) => {
 				root = plan.root;
@@ -153,6 +164,8 @@ async function signedPackage(seed: string, wrongSite = false) {
 				root = plan.root;
 				await expect(checked('next', forbidden)).rejects.toThrow('target busy');
 				expect(existsSync(join(root, 'dist/fn/index.mjs'))).toBe(true);
+				cpSync(join(plan.root, 'db'), join(dir, 'db'), { recursive: true });
+				servedManifest = readFileSync(join(plan.root, 'build/build-manifest.txt'));
 				const bundle = plan.bundle,
 					site = wrongSite ? '8'.repeat(64) : plan.site;
 				const health = digest('deployment', [snapshot, candidate, artifact, 'next', bundle, site]);
@@ -167,6 +180,63 @@ async function signedPackage(seed: string, wrongSite = false) {
 			}
 		);
 		expect(existsSync(root)).toBe(false);
+		const rehearse = async (target: 'next' | 'live') => {
+			const make = () =>
+				rehearsal(dir, target, runner, candidate, stage.details.bundle, servedManifest);
+			const apply = (host: ReturnType<typeof make>['host']) =>
+				deployArchive(db, target, snapshot, path, host);
+			if (target === 'next') {
+				const blocked = make();
+				blocked.host.settings.CI = '1';
+				await expect(apply(blocked.host)).rejects.toThrow('Untrusted deployment host');
+				expect(blocked.calls).toHaveLength(0);
+				const wrong = make();
+				wrong.host.settings.MAIA_TARGET_PGHOST = wrong.host.settings.MAIA_LIVE_PGHOST;
+				await expect(apply(wrong.host)).rejects.toThrow('Unexpected Neon database');
+				expect(wrong.calls.some(({ cmd }) => cmd === 'bun')).toBe(false);
+				const failed = make();
+				failed.host.read = async () => new Response(null, { status: 503 });
+				await expect(apply(failed.host)).rejects.toThrow('rehearsal unhealthy');
+				expect(failed.calls.some(({ args }) => args.includes('push'))).toBe(false);
+			}
+			const { host, calls, captured } = make();
+			const result = await apply(host);
+			const domain = target === 'live' ? 'maia.city' : 'next.maia.city';
+			expect(captured.domain).toBe(domain);
+			expect(captured.api).toBe('export default 1');
+			expect(captured.site).toBe(Buffer.from(servedManifest).toString());
+			expect(captured.policy).toContain('MAIA_BUNDLE');
+			expect(captured.policy).toContain("onUndefined:'skip'");
+			expect(captured.policy).toContain('if(' + String(target === 'live') + '){');
+			expect(
+				calls.some(({ env }) => Object.keys(env).some((key) => key.includes('MAIA_BOT_')))
+			).toBe(false);
+			const deploy = calls.find(({ args }) => args[0] === 'deploy')!;
+			expect(existsSync(deploy.cwd)).toBe(false);
+			expect(deploy.args).toContain('--no-env-pull');
+			expect(deploy.env.MAIA_BUNDLE).toBe(stage.details.bundle);
+			expect(deploy.env.MAIA_COMMIT).toBe(candidate);
+			expect(deploy.env.POLAR_API_KEY).toBe(target + '-test-POLAR_API_KEY');
+			if (target === 'next') expect(deploy.env.BETTER_AUTH_SECRET).toBeUndefined();
+			expect(calls.find(({ cmd }) => cmd === 'bun')?.args).toEqual([
+				'--no-env-file',
+				'api/migrate.ts'
+			]);
+			expect(calls.find(({ args }) => args.includes('push'))?.args).toContain(
+				'https://github.com/MaiaCityCoop/' + domain + '.git'
+			);
+			for (const { cmd, args, env } of calls) {
+				expect(env.MAIA_COORDINATOR_URL).toBeUndefined();
+				expect(env.MAIA_PAGES_TOKEN).toBeUndefined();
+				expect(Boolean(env.NEON_API_KEY)).toBe(cmd === 'neon');
+				expect(Boolean(env.DATABASE_URL)).toBe(cmd === 'bun');
+				expect(Boolean(env.GIT_CONFIG_VALUE_0)).toBe(
+					args.includes('push') || args.includes('fetch')
+				);
+			}
+			return result;
+		};
+		if (!wrongSite) expect((await rehearse('next')).health).toBe(stage.details.health);
 		const runId = '991' + snapshot;
 		const evidence = digest('stage', [stage, runner, runId, '1']);
 		await sql('select delivery.stage($1,$2,$3)', [snapshot, artifact, evidence]);
@@ -207,6 +277,42 @@ async function signedPackage(seed: string, wrongSite = false) {
 			})
 		).toBe('accepted');
 		expect(existsSync(root)).toBe(false);
+
+		// The simulated remote accepted the Pages write, but its response never
+		// reached the host. A retry must reacquire authorization even for these bytes.
+		const lost = rehearsal(dir, 'live', runner, candidate, stage.details.bundle, servedManifest);
+		const execute = lost.host.execute;
+		lost.host.execute = async (command) => {
+			const reply = await execute(command);
+			if (command.args.includes('push')) throw Error('lost Pages response');
+			return reply;
+		};
+		await expect(deployArchive(db, 'live', snapshot, path, lost.host)).rejects.toThrow(
+			'Trusted git command failed'
+		);
+		expect(lost.captured.site).toBe(Buffer.from(servedManifest).toString());
+		expect(lost.calls.filter(({ args }) => args.includes('push'))).toHaveLength(1);
+		expect(existsSync(lost.calls.find(({ args }) => args.includes('push'))!.cwd)).toBe(false);
+		expect(await selectAuthorization(db, 'live', snapshot)).toMatchObject({
+			signature: receipt,
+			artifact
+		});
+		const [{ consent }] = await sql('select consent from delivery.release where snapshot=$1', [
+			snapshot
+		]);
+		await sql('update delivery.release set consent=$1 where snapshot=$2', [
+			'9'.repeat(64),
+			snapshot
+		]);
+		const blocked = rehearsal(dir, 'live', runner, candidate, stage.details.bundle, servedManifest);
+		await expect(deployArchive(db, 'live', snapshot, path, blocked.host)).rejects.toThrow(
+			'unauthorized'
+		);
+		expect(blocked.calls).toHaveLength(0);
+		await sql('update delivery.release set consent=$1 where snapshot=$2', [consent, snapshot]);
+		// Restore the original signed fixture and retry the identical archive.
+		// Only authenticated observation can consume the pending deployment.
+		expect(await rehearse('live')).toMatchObject({ signature: receipt, artifact });
 		await sql('select delivery.observe($1,$2,$3,$4)', [snapshot, candidate, artifact, evidence]);
 		await expect(checked('live', forbidden)).rejects.toThrow('unauthorized');
 	} finally {
@@ -214,7 +320,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 	}
 }
 
-test('trusted preflight serializes the target, rejects changed archives and releases every temporary directory', async () => {
+test('trusted preflight serializes writes, rejects changed archives or consent and recovers after lost Pages acknowledgement', async () => {
 	await signedPackage('7');
 	await signedPackage('8', true);
-}, 30000);
+}, 60000);

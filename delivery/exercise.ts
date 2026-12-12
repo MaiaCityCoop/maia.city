@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import pg from 'pg';
 import { collect, type Assignment } from './verify';
 import { plan, sourceHash, verdicts, bind, manifest, digest } from '../api/gates/snapshot';
@@ -25,7 +25,7 @@ import {
 	type Report
 } from '../api/ops/snapshot';
 import { gitPublisher } from './publish';
-import { scannerInputs } from './checkout';
+import { scannerTree } from '../test/helpers/scanner-tree';
 import { composeNext } from './compose';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-integration-'));
@@ -61,9 +61,8 @@ try {
 	git('config', 'user.email', 'fixture@example.invalid');
 	git('init', '-q', '--bare', 'remote.git');
 	git('remote', 'add', 'origin', join(dir, 'remote.git'));
-	for (const input of scannerInputs) {
-		const path = input.endsWith('/') ? input + 'fixture' : input;
-		if (input.endsWith('/')) mkdirSync(join(dir, input), { recursive: true });
+	for (const path of scannerTree) {
+		mkdirSync(dirname(join(dir, path)), { recursive: true });
 		writeFileSync(join(dir, path), '{}');
 		git('add', path);
 	}

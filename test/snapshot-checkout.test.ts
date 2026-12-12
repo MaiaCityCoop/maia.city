@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { checkout, scannerInputs } from '../delivery/checkout';
+import { checkout, requireScannerInputs } from '../delivery/checkout';
+import { scannerTree } from './helpers/scanner-tree';
 
 test('incomplete trees, changed helpers and omitted tests cannot produce a clean measurement', () => {
 	const dir = mkdtempSync(join(tmpdir(), 'maia-inventory-'));
@@ -16,7 +17,7 @@ test('incomplete trees, changed helpers and omitted tests cannot produce a clean
 	};
 	try {
 		git('init', '-q');
-		const files = scannerInputs.map((p) => (p.endsWith('/') ? p + 'fixture.ts' : p));
+		const files = scannerTree;
 		for (const f of files) put(f);
 		put('test/one.test.ts', '1');
 		git('add', '-f', '.');
@@ -43,12 +44,12 @@ test('incomplete trees, changed helpers and omitted tests cannot produce a clean
 		git('add', 'gates/fixture.ts');
 		expect(() => checkout(dir, tip)).toThrow('Index mismatch');
 		git('restore', '--staged', '--worktree', 'gates/fixture.ts');
-		for (const f of files) {
-			rmSync(join(dir, f));
-			expect(() => checkout(dir, tip)).toThrow();
-			put(f);
-		}
-		git('rm', '-q', 'src/fixture.ts');
+		// One real missing file exercises filesystem failure. The table below checks
+		// each missing scope without starting three Git processes per input.
+		rmSync(join(dir, 'db/fixture.sql'));
+		expect(() => checkout(dir, tip)).toThrow('db/fixture.sql');
+		put('db/fixture.sql');
+		git('rm', '-q', 'src/fixture.svelte');
 		const missing = commit();
 		expect(() => checkout(dir, missing)).toThrow('Missing scanner input src/');
 	} finally {
@@ -96,4 +97,32 @@ test('every input and threshold binds the evidence to one snapshot and archive',
 	expect(proof('1', hash('a'))).not.toBe(proof('1', hash('b')));
 	expect(() => proof('1', '')).toThrow();
 	expect(() => verdicts(work, [], '1', m, hash('a'))).toThrow();
+});
+
+test('every measured scope requires eligible tracked data even when a placeholder remains', () => {
+	expect(() => requireScannerInputs(scannerTree)).not.toThrow();
+	for (const path of scannerTree) {
+		const remaining = scannerTree.filter((other) => other !== path);
+		expect(() => requireScannerInputs(remaining), path).toThrow('Missing scanner input');
+		for (const replacement of [
+			'.hidden/' + path,
+			'node_modules/' + path,
+			path.replace(/[^/]+$/, '.hidden/entry.ts')
+		]) {
+			expect(() => requireScannerInputs([...remaining, replacement]), path).toThrow(
+				'Missing scanner input'
+			);
+		}
+	}
+	for (const [path, replacement] of [
+		['src/fixture.svelte', 'src/README.md'],
+		['api/ops/fixture.ts', 'api/ops/fake.test.ts'],
+		['api/routes/fixture.ts', 'api/routes/fake.d.ts'],
+		['api/shared/fixture.ts', 'api/shared/fake.json'],
+		['.github/workflows/test.yml', '.github/workflows/nested/fake.yml'],
+		['db/fixture.sql', 'db/README.md']
+	] as const)
+		expect(() =>
+			requireScannerInputs(scannerTree.map((p) => (p === path ? replacement : p)))
+		).toThrow('Missing scanner input');
 });

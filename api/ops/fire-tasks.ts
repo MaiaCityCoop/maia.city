@@ -5,8 +5,7 @@
 import { fireTasks, getFire, type Fire, type Task } from '../cloud-worker';
 import { config } from '../config';
 import { log } from '../log';
-import { type FireWrite, failureOf } from '../outbox';
-import { Unconfirmed } from '../outbox/failure';
+import { type FireWrite, failureOf, Unconfirmed } from '../outbox';
 import { alone, inTransaction } from './tx';
 import { appendTrace } from './intents';
 import type { OpContext } from './registry';

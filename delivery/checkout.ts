@@ -7,24 +7,46 @@ import { gitBlobId } from '../api/gates/git-oid';
 import { sourceHash, type Bound } from '../api/gates/snapshot';
 import { testFile } from './verify';
 
-export const scannerInputs = [
-	'api/ops/',
-	'api/routes/',
-	'api/shared/',
-	'src/',
-	'scripts/',
-	'gates/',
-	'db/',
-	'test/',
-	'static/',
-	'e2e/',
-	'.github/actions/',
-	'.github/workflows/',
+// Empty roots and unrelated placeholders must not turn a missing scanner scope into a zero.
+// Only require real inputs. The retired mods tree remains optional and static hosts assets.
+const scopes = [
+	'api/ops/**/*.ts',
+	'api/routes/**/*.ts',
+	'api/shared/**/*.ts',
+	'src/**/*.ts',
+	'src/**/*.svelte',
+	'scripts/**/*.ts',
+	'delivery/**/*.ts',
+	'gates/**/*.ts',
+	'db/**/*.sql',
+	'test/**/*.ts',
+	'static/**/*',
+	'e2e/**/*.ts',
+	'.github/actions/**/*.{yml,yaml}',
+	'.github/workflows/*.{yml,yaml}',
+	'api/tsconfig.json',
+	'scripts/tsconfig.json',
+	'neon.ts',
 	'package.json',
 	'bun.lock',
 	'vite.config.ts',
 	'playwright.config.ts'
 ];
+
+export function requireScannerInputs(paths: string[]) {
+	const visible = paths.filter(
+		(p) => !/(?:^|\/)(?:node_modules|\.[^/]+)(?:\/|$)/.test(p.replace(/^\.github\//, ''))
+	);
+	for (const scope of scopes) {
+		const glob = new Bun.Glob(scope);
+		if (
+			!visible.some(
+				(p) => glob.match(p) && !(scope.startsWith('api/') && /\.(?:test|d)\.ts$/.test(p))
+			)
+		)
+			throw Error('Missing scanner input ' + scope);
+	}
+}
 
 // Bun discovers dot and underscore suites everywhere in the tree. The required
 // browser job owns only actual Playwright suites under its configured testDir.
@@ -51,7 +73,7 @@ export function checkout(ws: string, candidate: string, assigned?: Bound[]) {
 	if (git('write-tree').trim() !== git('rev-parse', 'HEAD^{tree}').trim())
 		throw Error('Index mismatch');
 	const entries = git('ls-tree', '-rz', 'HEAD').split('\0').filter(Boolean);
-	const paths = new Set<string>();
+	const paths: string[] = [];
 	const tests: Bound[] = [];
 	for (const entry of entries) {
 		const tab = entry.indexOf('\t');
@@ -67,15 +89,10 @@ export function checkout(ws: string, candidate: string, assigned?: Bound[]) {
 			throw Error('Unsafe input ' + path);
 		const bytes = readFileSync(file);
 		if (gitBlobId(bytes) !== oid) throw Error('Changed input ' + path);
-		paths.add(path);
+		paths.push(path);
 		if (suite(path, bytes) === 'bun') tests.push(testFile(sourceHash(bytes), path));
 	}
-	for (const input of scannerInputs) {
-		const present = input.endsWith('/')
-			? [...paths].some((p) => p.startsWith(input))
-			: paths.has(input);
-		if (!present) throw Error('Missing scanner input ' + input);
-	}
+	requireScannerInputs(paths);
 	if (!tests.length) throw Error('Empty test inventory');
 	if (assigned) {
 		const keys = new Set(assigned.map((g) => g.key));

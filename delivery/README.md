@@ -51,18 +51,70 @@ enter a cumulative release. Keep its proposal open for the policy review.
 The branch CI writer cannot activate a policy once the Live stream exists.
 The signed policy transition is still required before enabling production.
 
-## Deployment boundary
+## Trusted host deployment
 
-`selectAuthorization` verifies the proof, manifest and artifact against Live.
-For production it also verifies the stage evidence and signed receipt. Read it
-immediately before deploying. It does not lease the target. The observer
-records what is already serving. The branch deploy action rebuilds code and
-cannot be used to publish the approved archive.
+Provision a dedicated operator account with a clean, immutable installation of
+the Live-approved runner commit and frozen dependencies. Install Bun, Git and
+Neon CLI 9.15.3 in /usr/local/bin or /usr/bin. Run with a private temporary
+directory, umask 077 and a clean environment outside CI. Keep the downloaded
+verified archive outside the checkout. Disable other writers before activation.
+Each target owns its entire gh-pages tree including CNAME. Preserve any previews
+elsewhere before switching staging to this publisher.
+
+Set these inputs through the host's secret manager.
+
+- MAIA_DEPLOY_HOST must equal the system hostname. MAIA_DEPLOY_TARGET is next
+  or live. MAIA_DEPLOY_RUNNER is the full trusted commit SHA approved by Live.
+- MAIA_COORDINATOR_URL is a direct Live PostgreSQL connection for a read-only
+  role with access to delivery proof data and public.release. MAIA_LIVE_PGHOST
+  and MAIA_TARGET_PGHOST pin direct Neon endpoints. They must match only for
+  production. Both connections enforce TLS with full verification.
+- NEON_API_KEY must permit environment reads and deployment for the designated
+  project. MAIA_PAGES_TOKEN needs contents write for the selected Pages repo.
+  Provision the existing gh-pages branch and custom domain first.
+- Set POLAR_API_KEY and POSTMARK_SERVER_TOKEN with the prefix MAIA_NEXT_ for
+  sandbox or MAIA_LIVE_ for production. For production also prefix each of
+  BETTER_AUTH_SECRET, REDPILL_API_KEY,
+  ZERNIO_API_KEY, ZERNIO_WEBHOOK_SECRET, MAIA_GITHUB_WEBHOOK_SECRET and
+  SUPADATA_API_KEY with MAIA_LIVE_. Verify the App ID and key are already
+  bound on the Live function. The host leaves both bindings untouched on Live
+  and clears them on Next. Never install App or worker credentials on the host.
+
+Run each step separately with its own target settings.
+
+```sh
+bun --no-env-file delivery/deploy-host.ts apply next "$SNAPSHOT" "$ARCHIVE"
+```
+
+Have the trusted observer verify the staged snapshot from the original verifier
+run and submit the observation through GitHub OIDC. Review and sign the release
+in Live. Only then run the production command with the identical archive.
+
+```sh
+bun --no-env-file delivery/deploy-host.ts apply live "$SNAPSHOT" "$ARCHIVE"
+```
+
+Run the trusted observer again with the signature receipt. Only the authenticated
+observation advances Live. Host output is diagnostic. Preserve the existing
+attestation alerts until host provenance has been independently verified.
+
+The host holds a per-target transaction lock and checks authorization before
+each write. All database files, jobs and Neon policy must match the installed
+reviewed tree. Policy or schema changes require a reviewed runner update.
+Only the installed migrator runs. Neon receives the prebuilt API with bundling
+disabled. The host checks API readiness before a fast-forward Pages push, then
+checks API identity and the served manifest. No rebuild or force push occurs.
+
+A lost lock or failed readiness check stops the attempt. External writes can
+already have completed. Inspect migration state, API identity and gh-pages
+before retrying. Recheck Live authorization and reuse the exact archive only if
+still authorized. Recover incompatible schema changes from a tested restore
+point under operator review. Cross-service rollback is manual.
 
 ## Required before activation
 
 - Provision the trusted publisher and the initial reviewed registry on Live.
 - Bind and verify the owner-approved policy transition and its rollback.
-- Install a serialized deployer for the verified archive and test recovery.
+- Provision the trusted deployment host and rehearse interruption and recovery.
 - Reconcile in-flight intent IDs, check the board on staging, then verify one
   real signed delivery and measure sustained throughput under contention.

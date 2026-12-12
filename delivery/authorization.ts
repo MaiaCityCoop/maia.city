@@ -122,14 +122,19 @@ type Prepared = ReturnType<typeof prepareDeployment>;
 
 // This is a bounded preflight, not a durable deployment lease. Only a trusted
 // callback may use the private directory. Finish all reads before returning
-// and honor cancellation on connection loss. No subprocess receives DB access.
+// and honor cancellation on connection loss. Never forward the Live reader's credentials.
 export async function withDeploymentPreflight<T>(
 	db: Pool,
 	env: 'next' | 'live',
 	snapshot: string,
 	archivePath: string,
 	trustedRoot: string,
-	use: (plan: Prepared, authorization: Authorization, signal: AbortSignal) => Promise<T>
+	use: (
+		plan: Prepared,
+		authorization: Authorization,
+		signal: AbortSignal,
+		confirm: () => Promise<void>
+	) => Promise<T>
 ) {
 	validateSelector(env, snapshot);
 	if (busy.has(env)) throw Error('Deployment target busy');
@@ -151,15 +156,17 @@ export async function withDeploymentPreflight<T>(
 			const before = await selectAuthorization(client, env, snapshot);
 			const plan = prepareDeployment(archivePath, before, trustedRoot);
 			try {
-				const current = await selectAuthorization(client, env, snapshot);
-				if (!isDeepStrictEqual(before, current)) throw Error('Deployment authorization changed');
-				if (
-					current.env === 'live' &&
-					(plan.bundle !== current.bundle || plan.site !== current.site)
-				)
+				const confirm = async () => {
+					stop.signal.throwIfAborted();
+					const latest = await selectAuthorization(client, env, snapshot);
+					if (!isDeepStrictEqual(before, latest)) throw Error('Deployment authorization changed');
+					stop.signal.throwIfAborted();
+				};
+				if (before.env === 'live' && (plan.bundle !== before.bundle || plan.site !== before.site))
 					throw Error('Package differs from staged bytes');
+				await confirm();
 				stop.signal.throwIfAborted();
-				const result = await use(plan, current, stop.signal);
+				const result = await use(plan, before, stop.signal, confirm);
 				stop.signal.throwIfAborted();
 				return result;
 			} finally {
