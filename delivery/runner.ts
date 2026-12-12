@@ -1,9 +1,9 @@
 // Called from the trusted workflow checkout only. Each phase has a separate runner.
 import { checkout } from './checkout';
-import { execFileSync } from 'node:child_process';
+import { buildRelease } from './build';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { audience, report, target } from '../api/ops/snapshot';
-import { sourceHash } from '../api/gates/snapshot';
+import { verifyArtifact } from './artifact';
 import { call, oidcToken } from '../scripts/live-call';
 import { enterSandbox, install, sandboxPath, syncWorkspace } from '../scripts/gate-sandbox';
 import { forProofs, toolchain } from '../scripts/lean';
@@ -22,15 +22,12 @@ switch (process.argv[2]) {
 	case 'measure': {
 		if (process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
 			throw Error('Measurement job has identity permissions');
-		const git = (...args: string[]) =>
-			execFileSync('git', ['-C', 'ws', ...args], { encoding: 'utf8' }).trim();
-
 		const assignment = read('checks.json') as Assignment;
 		const { checks } = assignment;
 		checkout('ws', id.candidate, checks);
 		if (!enterSandbox('ws', 'evidence')) throw Error('Sandbox required');
-		git('archive', '--format=tar', '--output=../evidence/source.tar', 'HEAD');
 		if (!install('ws')) throw Error('Dependency installation failed');
+		buildRelease('ws', 'evidence/release.tar', id.candidate);
 		syncWorkspace('ws');
 		process.env.LEAN_CACHE = '/tmp/maia-lean';
 		await forProofs(checks.map((c) => c.check));
@@ -40,7 +37,7 @@ switch (process.argv[2]) {
 		break;
 	}
 	case 'report': {
-		const bundle = sourceHash(readFileSync('evidence/source.tar'));
+		const bundle = verifyArtifact('evidence/release.tar', id.candidate);
 		const result = report.parse({ ...id, bundle, readings: read('evidence/readings.json') });
 		const values = await call<Record<string, boolean>>(
 			await oidcToken(audience(result)),

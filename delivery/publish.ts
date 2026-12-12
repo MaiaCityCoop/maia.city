@@ -2,20 +2,16 @@
 // fetched. Origin and its credential helper belong to the host, never to a PR.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { digest, plan, restore, sourceHash } from '../api/gates/snapshot';
 import { checkout } from './checkout';
 import { composeNext } from './compose';
 
-export function gitPublisher(
-	db: Pool,
-	dir: string,
-	runtime: { toolchain: string; environment: string }
-) {
-	const root = realpathSync(dir);
-	const git = (...args: string[]) => {
+const gitAt =
+	(root: string) =>
+	(...args: string[]) => {
 		const result = spawnSync('git', args, {
 			cwd: root,
 			encoding: 'utf8',
@@ -27,6 +23,14 @@ export function gitPublisher(
 		if (result.status !== 0) throw Error('Snapshot Git operation failed');
 		return result.stdout.trim();
 	};
+
+export function gitPublisher(
+	db: Pool,
+	dir: string,
+	runtime: { toolchain: string; environment: string }
+) {
+	const root = realpathSync(dir);
+	const git = gitAt(root);
 	const validate = (tip: string) => {
 		if (!/^[a-f0-9]{40}$/.test(tip)) throw Error('Invalid candidate');
 	};
@@ -79,4 +83,58 @@ export function gitPublisher(
 		return tip;
 	};
 	return { inspect, publish, next: () => composeNext(db, root, inspect, publish) };
+}
+
+// This entry point belongs only on a trusted host with the Live server's
+// identity. Neither a GitHub runner nor the candidate supplies a DB connection.
+async function once() {
+	const [command, toolchain, environment, ...extra] = process.argv.slice(2);
+	if (
+		command !== 'once' ||
+		extra.length ||
+		![toolchain, environment].every((v) => /^[a-f0-9]{64}$/.test(v))
+	)
+		throw Error('Invalid runtime inputs');
+	const { config, readEnv, LIVE_API_URL } = await import('../api/config');
+	const dir = readEnv('MAIA_PUBLISHER_CHECKOUT');
+	if (
+		!config.github.acceptSnapshots ||
+		config.apiUrl !== LIVE_API_URL ||
+		readEnv('MAIA_PUBLISHER_HOST') !== hostname() ||
+		readEnv('CI') ||
+		readEnv('GITHUB_ACTIONS') ||
+		!dir ||
+		realpathSync(dir) !== dir
+	)
+		throw Error('Untrusted publisher');
+	const { getAdapters } = await import('../api/adapters');
+	const { pool } = getAdapters().db;
+	try {
+		// This process serves one command. Keep database and service credentials
+		// out of Git, its helpers, and any inherited Git configuration overrides.
+		for (const key of Object.keys(process.env))
+			if (!['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'USER'].includes(key))
+				delete process.env[key];
+		const git = gitAt(dir);
+		const origin = 'https://github.com/' + config.github.repository + '.git';
+		for (const flags of [[], ['--push']])
+			if (git('remote', 'get-url', '--all', ...flags, 'origin') !== origin)
+				throw Error('Unexpected origin');
+		const job = await gitPublisher(pool, dir, { toolchain, environment }).next();
+		console.log(JSON.stringify(job ?? { idle: true }));
+	} finally {
+		await pool.end();
+	}
+}
+
+if (import.meta.main) {
+	try {
+		await once();
+	} catch {
+		// Never forward subprocess or driver diagnostics to an operator log.
+		console.error(
+			'Snapshot publication failed. Check host configuration, Git objects and the Live lease.'
+		);
+		process.exitCode = 1;
+	}
 }

@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from 'bun:test';
+import { columnOf, type Column } from '../src/lib/stages';
 import { useLocal } from './helpers/local';
 import { recordingForge } from './helpers/fixtures';
 const { ctx, run, sql } = useLocal('snapshot-intake');
 afterEach(async () => {
 	(await import('../api/forge')).setForge(null);
 });
-test('one reviewed revision produces one assigned verifier run', async () => {
+test('one run per reviewed revision and the board follows failed, signed and observed delivery', async () => {
 	const { setForge, toFacts } = await import('../api/forge');
 	const head = 'a'.repeat(40),
 		branch = 'codex/approved',
@@ -46,7 +47,7 @@ test('one reviewed revision produces one assigned verifier run', async () => {
 			},
 			dispatch: async (target) => {
 				sent.push(target);
-				return '123';
+				return String(122 + sent.length);
 			}
 		}).forge
 	);
@@ -71,20 +72,72 @@ test('one reviewed revision produces one assigned verifier run', async () => {
 		'4'.repeat(40)
 	]);
 	const { BOARD_SQL } = await import('../api/ops/intents');
-	const card = async () => (await sql(BOARD_SQL)).find((c) => c.id === intent);
+	const other = await run('intent.create', { title: 'Unrelated idea' });
+	const unchanged = (await sql(BOARD_SQL)).find((c) => c.id === other.id);
+	expect(unchanged).toMatchObject({ phase: null, revision_state: null });
+	const board = async (phase: string, revision_state: string, column: Column) => {
+		const cards = await sql(BOARD_SQL);
+		const revisions = cards.filter((c) => c.id === intent);
+		expect(revisions).toHaveLength(1);
+		expect(revisions[0]).toMatchObject({ phase, revision_state });
+		expect(columnOf(revisions[0], true)).toBe(column);
+		expect(cards.find((c) => c.id === other.id)).toEqual(unchanged);
+	};
 	changePr = true;
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('not_ready');
 	changePr = false;
 	await run('intent.update', { intent, pr_number: 854 });
 	const accepted = await run('intent.submit', { intent, head });
 	expect(await run('intent.submit', { intent, head })).toEqual(accepted);
-	expect(await card()).toMatchObject({ phase: 'building', revision_state: 'ready' });
-	const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
-	await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, candidate, manifest]);
+	await board('building', 'ready', 'working');
 	const { drain } = await import('../api/ops/forge-outbox');
-	await drain(ctx);
-	await drain(ctx);
-	expect(await card()).toMatchObject({ phase: 'verifying', revision_state: 'checking' });
-	expect(sent).toEqual([{ snapshot, candidate, manifest }]);
-	expect(await sql('select run_id from delivery.snapshot')).toEqual([{ run_id: '123' }]);
+	const bundle = 'd'.repeat(64);
+	const verify = async (tip: string, pass: boolean) => {
+		const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
+		await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, tip, manifest]);
+		const before = sent.length;
+		await drain(ctx);
+		await drain(ctx);
+		expect(sent.slice(before)).toEqual([{ snapshot, candidate: tip, manifest }]);
+		expect(await sql('select run_id from delivery.snapshot where id=$1', [snapshot])).toEqual([
+			{ run_id: String(123 + before) }
+		]);
+		await board('verifying', 'checking', 'merged');
+		// Synthetic verifier output. The signed HTTP protocol is exercised in delivery/exercise.ts.
+		const key = '2'.repeat(64);
+		await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
+			snapshot,
+			tip,
+			manifest,
+			'e'.repeat(64),
+			bundle,
+			JSON.stringify({ [key]: pass }),
+			JSON.stringify([{ key, value: Number(pass) }])
+		]);
+		return snapshot;
+	};
+	await verify(candidate, false);
+	await board('building', 'failed', 'working');
+	const fixed = '5'.repeat(40);
+	pr.headRefOid = fixed;
+	pr.reviews.nodes = [{ id: 'review2', commit: { oid: fixed } }];
+	await run('intent.submit', { intent, head: fixed });
+	await board('building', 'ready', 'working');
+	const tip = '6'.repeat(40);
+	const id = await verify(tip, true);
+	await board('verifying', 'verified', 'merged');
+	const [{ consent }] = await sql('select delivery.stage($1,$2,$3) as consent', [
+		id,
+		bundle,
+		'7'.repeat(64)
+	]);
+	await board('ready to sign', 'verified', 'proposal');
+	await sql('select delivery.authorize($1,$2,$3)', [id, consent, '8'.repeat(64)]);
+	await board('deploying', 'verified', 'merged');
+	await expect(
+		sql('select delivery.observe($1,$2,$3,$4)', [id, candidate, bundle, '9'.repeat(64)])
+	).rejects.toThrow('unexpected deployment');
+	await board('deploying', 'verified', 'merged');
+	await sql('select delivery.observe($1,$2,$3,$4)', [id, tip, bundle, '9'.repeat(64)]);
+	await board('live', 'verified', 'live');
 });

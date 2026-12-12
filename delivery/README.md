@@ -4,6 +4,12 @@ The environment migration installs the empty delivery schema. The stream needs a
 
 Run `TMPDIR=/private/tmp bun --no-env-file delivery/exercise.ts` with PostgreSQL 15 tools and Git 2.47 on PATH. The test creates a private Unix socket, a fresh database and a disposable Git repository. Real Bun tests run on the composed file. The fixture supplies review, runner identity, passkey and health evidence. It never uses production credentials.
 
+## Publish one snapshot
+
+After activation, run only from the trusted Live server installation. Use the existing Live server configuration and set `MAIA_PUBLISHER_HOST` to the provisioned hostname and `MAIA_PUBLISHER_CHECKOUT` to the canonical absolute path of a dedicated Git repository. Its sole fetch and push URL for `origin` must be `https://github.com/MaiaCityCoop/maia.city.git`. Use a host credential helper. Fetch the verified base and admitted commits before running. Never give these credentials to a workflow or candidate.
+
+Run `bun --no-env-file delivery/publish.ts once "$TOOLCHAIN_DIGEST" "$ENVIRONMENT_DIGEST"` with the trusted verifier's two 64-character lowercase hex digests. The command leases at most one batch, creates a snapshot ref if any changes compose, and queues verification in Live. An idle result means no lease was available. After failure inspect the Live lease before retrying. Never overwrite an existing snapshot ref.
+
 ## Gate identity
 
 Run `bun --no-env-file delivery/rehearse.ts preview.json sources-1.json sources-2.json` with private MCP exports of the same intent. The command checks each source and reconstructs its old definition, then emits a review map. Its 12-digit preview comparisons cannot authorize deployment. Verify against Live's complete signed definitions before activation.
@@ -14,7 +20,13 @@ A version covers the source bytes, runner, filter, rule and tolerance. The check
 
 Live installs the obligations and policy in one transaction. Each composed snapshot accepts one assignment to a GitHub run, attempt and trusted main commit. The reporting job requests a short-lived OIDC token whose audience covers the entire report. The planning job uses a separate audience to request the exact authorized checks. The measurement job has no OIDC permission. Keep candidate execution isolated from reporting. Live verifies the token, reconstructs the obligations and computes all verdicts from raw measurements. PostgreSQL accepts a single completion while the exact assignment is current.
 
-The Live API handles POST /ci/snapshot.plan and /ci/snapshot.report. The exercise signs tokens with a disposable RSA key, races two submissions, and runs both trusted commands over loopback HTTP. Live requests one verifier run against main through the shared GitHub outbox. A lost receipt leaves the attempt pending until its lease expires. It archives the candidate source and records its BLAKE3 digest. This archive alone cannot authorize release. Deployment needs the built artifact and its provenance. GitHub dispatch, the Linux sandbox, the production issuer and deployment still need end-to-end testing.
+The Live API handles POST /ci/snapshot.plan and /ci/snapshot.report. The exercise signs tokens with a disposable RSA key, races two submissions, and runs both trusted commands over loopback HTTP. Live requests one verifier run against main through the shared GitHub outbox. A lost receipt leaves the attempt pending until its lease expires. The sandbox builds the release before materializing gate sources. The public Live API and Realtime addresses are pinned in `api/urls.ts`. The reporting job verifies the package and candidate and binds the entire archive digest to the evidence. Staging and deployment must verify provenance and use the exact same bytes. GitHub dispatch, the Linux sandbox, the production issuer and deployment still need end-to-end testing.
+
+## Release package
+
+The trusted measurement job needs the verified candidate checkout, dependencies installed from the frozen lockfile without lifecycle scripts, the Linux gate sandbox, Bun and Python 3. It reads the public Live endpoints from the trusted `api/urls.ts` and uses the candidate SHA as the site version. It receives no deployment credentials.
+
+`buildRelease(ws, output, candidate)` builds the Node 24 API, the Bun migration program and the static site in one isolated view without network access. `archiveCommand(candidate)` emits a sorted USTAR stream of those outputs, the site SHA-256 manifest, migrations and locks, seed, Neon config and jobs, package metadata and commit ID. The same files produce identical archive bytes. Run `verifyArtifact` against the approved archive digest before using it. The site targets Live even during staging. Prevent staged browser tests from writing to Live.
 
 ## Authority
 

@@ -1,3 +1,5 @@
+import { releaseFixture } from '../test/helpers/release-fixture';
+import { verifyArtifact } from './artifact';
 import { testFile } from './verify';
 // Run against a new disposable PostgreSQL cluster on a private Unix socket only.
 import { strict as assert } from 'node:assert';
@@ -44,12 +46,9 @@ try {
 		)
 	);
 	await db.query('alter table forge_outbox add column adapter text');
-	await db.query(
-		readFileSync(
-			new URL('../db/migrations/env/20261212190447_delivery.sql', import.meta.url),
-			'utf8'
-		)
-	);
+	for (const file of ['20261212190447_delivery.sql', '20261212191500_delivery_consent.sql']) {
+		await db.query(readFileSync(new URL('../db/migrations/env/' + file, import.meta.url), 'utf8'));
+	}
 	git('init', '-q');
 	git('config', 'user.name', 'Local fixture');
 	git('config', 'user.email', 'fixture@example.invalid');
@@ -177,8 +176,9 @@ try {
 		writeFileSync(file, git('show', tip + ':shared.ts') + '\n');
 		const evidence = join(dir, 'evidence');
 		mkdirSync(evidence, { recursive: true });
-		git('archive', '--format=tar', '--output=evidence/source.tar', tip);
-		const bundle = sourceHash(readFileSync(join(evidence, 'source.tar')));
+		const archive = join(evidence, 'release.tar');
+		writeFileSync(archive, releaseFixture(tip));
+		const bundle = verifyArtifact(archive, tip);
 		const submit = (jwt: string, body: unknown, env = 'live', op = 'report') =>
 			snapshotResponse(
 				new Request('https://localhost/ci/snapshot.' + op, {
@@ -355,6 +355,17 @@ try {
 	console.log(
 		'65 independent edits to shared.ts verified, 1 conflict held, 1 dependent waiting, 16 competing selectors produced 1 lease'
 	);
+	const latestGreen = () =>
+		one(
+			"select id,candidate,artifact from delivery.snapshot where state='green' order by id desc limit 1"
+		);
+	const previous = await latestGreen();
+	const stale = await one('select delivery.stage($1,$2,$3) as consent', [
+		previous.id,
+		previous.artifact,
+		hash('first stage')
+	]);
+	assert.equal((await one('select jsonb_array_length(members) as n from delivery.pending')).n, 65);
 	// An abandoned job cannot overwrite a later result. A red group is isolated by subdivision.
 	const head = change(70, 1);
 	const recovered = await admit(head);
@@ -411,9 +422,7 @@ try {
 	console.log(
 		'Trusted plan and report commands passed over loopback HTTP for green and red snapshots'
 	);
-	const latest = await one(
-		"select id,candidate,artifact from delivery.snapshot where state='green' order by id desc limit 1"
-	);
+	const latest = await latestGreen();
 	const { id, candidate, artifact } = latest;
 	const stage = (bundle: string) =>
 		one('select delivery.stage($1,$2,$3) as consent', [id, bundle, hash('stage')]);
@@ -423,20 +432,64 @@ try {
 		rows('select delivery.observe($1,$2,$3,$4)', [id, tip, artifact, hash('health')]);
 	const count = async (phase: string) =>
 		(await one('select count(*)::int as n from delivery.board where phase=$1', [phase])).n;
+	assert.equal(await count('ready to sign'), 0);
+	await assert.rejects(
+		rows('select delivery.stage($1,$2,$3)', [previous.id, previous.artifact, hash('first stage')]),
+		/stale stage/
+	);
+	await assert.rejects(
+		rows('select delivery.authorize($1,$2,$3)', [previous.id, stale.consent, hash('obsolete')]),
+		/stale release/
+	);
 	await assert.rejects(stage(hash('wrong artifact')));
 	const { consent } = await stage(artifact);
 	assert.equal(await count('ready to sign'), 67);
+	assert.equal((await stage(artifact)).consent, consent);
+	const { members } = await one('select members from delivery.pending');
+	assert.deepEqual(
+		members.map((m: { id: string }) => m.id).sort(),
+		[...ids, recovered, sibling].sort()
+	);
+	// Even a change to an earlier batch's review invalidates consent.
+	const original = await one('select review from delivery.change where id=$1', [ids[0]]);
+	await rows('update delivery.change set review=$2 where id=$1', [ids[0], hash('changed review')]);
+	await assert.rejects(authorize(consent), /stage evidence changed/);
+	await rows('update delivery.change set review=$2 where id=$1', [ids[0], original.review]);
 	await assert.rejects(observe(candidate));
 	await assert.rejects(authorize(hash('wrong consent')));
 	await authorize(consent);
 	await assert.rejects(authorize(consent));
 	await assert.rejects(observe(base));
+	await assert.rejects(
+		rows('select delivery.observe($1,$2,$3,$4)', [
+			previous.id,
+			previous.candidate,
+			previous.artifact,
+			hash('health')
+		]),
+		/unexpected deployment/
+	);
+	await assert.rejects(
+		rows('select delivery.observe($1,$2,$3,$4)', [
+			id,
+			candidate,
+			previous.artifact,
+			hash('health')
+		]),
+		/unexpected deployment/
+	);
 	assert.equal(await count('deploying'), 67);
 	await observe(candidate);
+	await assert.rejects(observe(candidate), /unexpected deployment/);
+	await assert.rejects(stage(artifact), /stale stage/);
+	assert.equal(
+		(await one('select delivery.members_through($1) as remaining', [id])).remaining,
+		null
+	);
 	assert.equal(await count('live'), 67);
 	assert.equal(await count('building'), 3);
 	console.log(
-		'Fixture stage, consent, deployment and board agreed on 67 included changes. Replays and mismatches refused.'
+		'Consent covered 67 changes across batches. Stale stages, altered reviews, replay and mismatched deployment refused.'
 	);
 
 	await admit(change(0, 3));

@@ -119,10 +119,11 @@ test('the runner judges a PR with the locked sources, not the workspace copies',
 	writeFileSync(join(ws, 'gates/size.ts'), 'console.log(1)\n');
 	writeFileSync(join(ws, 'gates/truth.test.ts'), 'throw new Error("weakened")\n');
 
-	const r = await runner(ws);
+	const pr = { PR_HEAD_SHA: 'a'.repeat(40) };
+	const r = await runner(ws, pr);
 	expect(r.out).toContain('PASS  ');
 	expect(r.out).toContain('Small number: 42 (<= 50)');
-	expect(r.code).toBe(0);
+	expect(r.code, r.out).toBe(0);
 	expect(readFileSync(join(ws, 'gates/size.ts'), 'utf8')).toBe('console.log(42)\n');
 
 	const g = await run('gate.get', { id: m.id });
@@ -133,9 +134,12 @@ test('the runner judges a PR with the locked sources, not the workspace copies',
 	]);
 	expect(g.verdicts[0].commit_sha).toBe('b'.repeat(40));
 
+	const missing = await runner(ws, { PR_HEAD_SHA: '' });
+	expect(missing.code).toBe(1);
+	expect(missing.out).toContain('head_sha is required on a PR');
 	// A stricter version that 42 does not meet: the runner exits 1.
 	await activeGate(admin, { ...small('<= 40'), id: m.id });
-	const r2 = await runner(ws);
+	const r2 = await runner(ws, pr);
 	expect(r2.out).toContain('FAIL  G-');
 	expect(r2.code).toBe(1);
 }, 60_000);
