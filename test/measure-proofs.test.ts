@@ -31,16 +31,22 @@ const lines = (n: number) =>
 
 describe('CI workflows', () => {
 	const wf = (jobs: string) => ({ '.github/workflows/ci.yml': `on: push\njobs:\n${jobs}` });
-	test('job-timeouts counts a job without timeout-minutes, not one that calls a reusable workflow', () => {
-		const r = on(
-			wf(
-				'  a:\n    runs-on: x\n    steps: []\n  b:\n    runs-on: x\n    timeout-minutes: 5\n    steps: []\n  c:\n    uses: ./.github/workflows/other.yml\n'
-			),
-			'job-timeouts'
-		);
-		expect(r.count).toBe(1);
-		expect(r.log).toContain('job a has no timeout-minutes');
+	test('a reusable caller inherits its timeout, an ordinary job must declare one', () => {
+		const caller = '  reuse:\n    uses: ./.github/workflows/other.yml\n';
+		const valid = '  build:\n    runs-on: x\n    timeout-minutes: 5\n';
+		expect(on(wf(caller + valid), 'job-timeout-max').count).toBe(5);
+		const r = on(wf(caller + valid + '  missing:\n    runs-on: x\n'), 'job-timeout-max');
+		expect(r.count).toBeGreaterThan(30);
+		expect(r.log).toContain('job missing');
 	});
+	test.each(['0', '-1', '1.5', 'null', 'true', 'invalid'])(
+		'invalid timeout %s fails the same bound as an unbounded job',
+		(value) => {
+			const r = on(wf(`  bad:\n    timeout-minutes: ${value}\n`), 'job-timeout-max');
+			expect(r.count).toBeGreaterThan(30);
+			expect(r.log).toContain('job bad');
+		}
+	);
 	test('job-timeout-max prints the largest timeout and names a job above 30', () => {
 		const r = on(
 			wf('  a:\n    timeout-minutes: 12\n  b:\n    timeout-minutes: 45\n'),

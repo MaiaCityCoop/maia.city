@@ -1,18 +1,19 @@
 // I-220: GitHub tells us when a PR changes, instead of every open board asking it every 30 s.
 // A signed webhook (api/routes/github.ts) names the PRs an event touches; their facts (conflict,
 // review, queue, checks) are read once and stored in pr_facts, which the board follows as a live
-// query, so a check turning green shows in seconds. I-254: no event wakes a workflow any more; live's
-// healing pass (/jobs/reconcile, every 10 minutes) acts on promotions and refreshes every open PR,
-// in case a delivery is lost. I-259: each delivery also sweeps what it touched for stalled work, and
+// query, so a check turning green shows in seconds. I-254: no event wakes a workflow any more; the
+// pipeline actor's survey (I-266, every 10 minutes) acts on promotions and refreshes every open PR,
+// in case a delivery is lost. I-266: a pull_request delivery is a message to that PR's actor. I-259: each delivery also sweeps what it touched for stalled work, and
 // one that says main moved reads and sweeps every open intent PR (a merge can make any conflict).
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import * as z from 'zod';
 import { config } from '../config';
 import { getForge, type OpenPr, type PrFacts } from '../forge';
 import { log } from '../log';
-import { send } from './forge-outbox';
 import { linkPrByTitle } from './intents';
+import './pr-actor';
 import { defineOp, type OpContext } from './registry';
+import { run, send } from './actors';
 import { mainMoved, sweepStalled } from './stall-sweep';
 
 /** GitHub's X-Hub-Signature-256: "sha256=" and the hex HMAC of the raw body. */
@@ -149,24 +150,34 @@ async function linkOnOpen(ctx: OpContext, event: string, p: Payload) {
 	return linkPrByTitle(ctx, pr.number, pr.title, pr.head.ref, "GitHub's pull_request delivery");
 }
 
-/** The pull_request actions after which a ready PR's auto-merge is switched on (again). */
-const MERGE_ON = ['opened', 'reopened', 'ready_for_review', 'synchronize'];
-
 /**
- * I-251: a ready PR into main from this repository gets GitHub's auto-merge switched on by live,
- * through the outbox, on each of these actions (a push can switch it off); GitHub merges once the
- * required checks pass. Drafts, other bases and forks are left alone.
+ * I-251, I-266: a pull_request delivery is a message to the PR's actor (api/ops/pr-actor.ts), stepped
+ * at once: a ready PR into main from this repository gets GitHub's auto-merge switched on as its
+ * effect, through the outbox, in this same delivery. Says whether the PR's actor is merging.
  */
 export async function switchAutoMerge(ctx: OpContext, event: string, p: Payload) {
 	const pr = p.pull_request;
-	if (event !== 'pull_request' || !pr || !MERGE_ON.includes(p.action ?? '')) return false;
-	if (pr.draft || pr.base?.ref !== 'main' || !pr.node_id) return false;
-	if (pr.head.repo?.full_name !== config.github.repository) return false;
-	const sent = await send(ctx, {
-		kind: 'automerge',
-		pr: { number: pr.number, node: pr.node_id, head: pr.head.sha }
+	if (event !== 'pull_request' || !pr) return false;
+	const key = String(pr.number);
+	await send(ctx, {
+		kind: 'pr',
+		key,
+		type: 'event',
+		payload: {
+			action: (p.action ?? '').slice(0, 40),
+			draft: !!pr.draft,
+			base: pr.base?.ref ?? '',
+			head: pr.head.sha,
+			node: pr.node_id ?? null,
+			own: pr.head.repo?.full_name === config.github.repository
+		}
 	});
-	return sent !== 'none';
+	await run(ctx, { budgetMs: 5_000, only: { kind: 'pr', key } });
+	const [actor] = await ctx.db.query<{ state: string }>(
+		`SELECT state FROM actor WHERE kind = 'pr' AND key = $1`,
+		[key]
+	);
+	return actor?.state === 'merging';
 }
 
 /**

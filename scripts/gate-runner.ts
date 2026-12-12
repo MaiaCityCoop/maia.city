@@ -14,8 +14,8 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { judgeValue } from '../api/gates';
 import { findGuilty } from './bisect';
-import { acceptResults, type Result } from './gate-results';
-import { measure as measureIn } from './gate-measure';
+import { acceptResults, suiteValue, type Result } from './gate-results';
+import { measure as measureIn, measureShared } from './gate-measure';
 import {
 	enterSandbox as enter,
 	install,
@@ -247,6 +247,45 @@ async function measured(g: Gate, lane: number): Promise<Result> {
 }
 
 /**
+ * Test gates without a name filter run together, one process per lane instead of one per gate
+ * (282 gate files: 69 s in one process, 570 s one by one, 2026-12-10). A gate passes there only
+ * when its process ended cleanly and its own file's suite is complete and clean. Every other gate
+ * is measured alone as before: a suite that failed or is missing, a whole lane whose process did
+ * not exit 0, a metric, a proof, a named test. So a red verdict and its log are always one gate's
+ * own run.
+ */
+async function passedTogether(gates: Gate[]): Promise<Map<string, Result>> {
+	const together = gates.filter((g) => g.runner === 'test' && !g.spec.name);
+	const passed = new Map<string, Result>();
+	if (together.length < 2) return passed;
+	const lanes = Math.min(PARALLEL, together.length);
+	const groups = Array.from({ length: lanes }, (_, n) =>
+		together.filter((_, i) => i % lanes === n)
+	);
+	await inParallel(groups, lanes, async (group, lane) => {
+		const paths = group.map((g) => g.spec.path);
+		const run = await measureShared(WS, paths, lane).catch((e: unknown) => {
+			console.log(`::warning::${paths.length} test gates not measured together: ${why(e)}`);
+			return null;
+		});
+		if (run?.code !== 0) return;
+		for (const g of group) {
+			const suite = suiteValue(run.report, g.spec.path);
+			if (suite.value === 1)
+				passed.set(g.gate_id, {
+					gate_id: g.gate_id,
+					def_hash: g.def_hash,
+					value: 1,
+					ms: suite.ms,
+					log: `passed in one process with ${group.length - 1} other test gates`,
+					sandboxed: sandboxOn()
+				});
+		}
+	});
+	return passed;
+}
+
+/**
  * I-66: every planned gate measured side by side. All locked sources are placed first, so no gate
  * runs while another's workspace copy is still in place.
  */
@@ -264,22 +303,31 @@ async function measureAll(gates: Gate[]): Promise<Result[]> {
 	if (sandboxOn()) process.env.LEAN_CACHE ??= join(tmpdir(), 'maia-lean');
 	await forProofs(gates);
 	if (sandboxOn() && gates.some((g) => g.runner === 'proof')) sandboxPath(await toolchain());
+	// Whatever goes wrong with the shared runs, every gate is still measured alone, as before.
+	const together = await passedTogether(gates.filter((g) => placed.has(g.gate_id))).catch(
+		(e: unknown) => {
+			console.log(`::warning::test gates not measured together: ${why(e)}`);
+			return new Map<string, Result>();
+		}
+	);
 	return inParallel(gates, PARALLEL, (g, lane) =>
-		placed.has(g.gate_id)
-			? measured(g, lane).catch(() => ({
-					...g,
-					value: 0,
-					ms: 0,
-					log: 'error',
-					sandboxed: sandboxOn()
-				}))
-			: Promise.resolve({
-					...g,
-					value: 0,
-					ms: 0,
-					log: 'source could not be placed',
-					sandboxed: sandboxOn()
-				})
+		together.has(g.gate_id)
+			? Promise.resolve(together.get(g.gate_id) as Result)
+			: placed.has(g.gate_id)
+				? measured(g, lane).catch(() => ({
+						...g,
+						value: 0,
+						ms: 0,
+						log: 'error',
+						sandboxed: sandboxOn()
+					}))
+				: Promise.resolve({
+						...g,
+						value: 0,
+						ms: 0,
+						log: 'source could not be placed',
+						sandboxed: sandboxOn()
+					})
 	);
 }
 

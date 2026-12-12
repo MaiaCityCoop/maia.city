@@ -75,7 +75,7 @@ export default defineConfig({
 	// I-335: one trigger per scheduled row of the JOBS table (api/jobs.ts), named by its path's last
 	// part: the actor engine's pass every minute (I-261: the outbox drains there; I-267: the brain's
 	// upkeep and billing's reconcile are actor ticks; I-320: so are the thumbnails and the nightly CI
-	// and gate runs), the healing pass (I-252) and the pipeline watch between them (I-271).
+	// and gate runs; I-266: so is the pipeline's healing pass) and the pipeline watch (I-271).
 	triggers: Object.fromEntries(
 		Object.entries(JOBS).flatMap(([path, job]) =>
 			job.cron

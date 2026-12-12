@@ -8,7 +8,8 @@
 //   - an alarm is logged, never sent to GitHub;
 //   - while GitHub refuses, the heals wait merged by action: a second pass adds no write and asks
 //     GitHub nothing;
-//   - Neon's schedule runs it, as /jobs/reconcile.
+//   - I-266: the pipeline actor runs it: its tick surveys, its plan is one heal effect each, and
+//     the engine's one schedule (/jobs/actors) ticks it.
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { useNetwork } from '../api/services/transport';
 import { existsSync, readFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ import { useLocal } from '../test/helpers/local';
 
 const admin: User = { id: 'u-heal', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 let setForge: (f: Forge | null) => void = () => {};
-let live: typeof import('../api/ops/reconcile-live');
+let engine: typeof import('../api/ops/actors');
 
 const MIN = 60_000;
 const now = Date.now();
@@ -119,14 +120,27 @@ beforeAll(() => {
 const { ctx, sql } = useLocal('gate-reconcile-live', { as: admin });
 beforeAll(async () => {
 	({ setForge } = await import('../api/forge'));
-	live = await import('../api/ops/reconcile-live');
+	engine = await import('../api/ops/actors');
 });
 afterEach(async () => {
 	healed.length = 0;
 	refuse = false;
 	setForge(null);
 	await sql('DELETE FROM forge_outbox');
+	await sql('DELETE FROM actor_message');
+	await sql('DELETE FROM actor');
 });
+
+/** One healing pass: the pipeline actor's tick, engine passes until its survey's plan is sent. */
+async function pass() {
+	await engine.send(ctx, { kind: 'pipeline', key: 'main', type: 'tick', payload: {} });
+	for (let i = 0; i < 3; i++) {
+		await sql('UPDATE forge_outbox SET not_before = now() WHERE sent_at IS NULL AND attempts = 0');
+		await engine.run(ctx, { budgetMs: 10_000 });
+	}
+	const [n] = await sql(`SELECT count(*)::int AS n FROM forge_outbox WHERE kind = 'heal'`);
+	return { sent: n.n as number };
+}
 afterAll(() => {
 	useNetwork(null);
 });
@@ -136,7 +150,7 @@ const has = (a: Partial<Action>) =>
 
 test('each thing the pipeline misses becomes exactly one heal write', async () => {
 	setForge(forge);
-	const done = await live.reconcileLive(ctx);
+	const done = await pass();
 	expect(has({ do: 'dispatch', workflow: 'gates', ref: 'main' })).toBe(true);
 	expect(has({ do: 'cancel', run: 2 })).toBe(true);
 	expect(has({ do: 'rerun', run: 3 })).toBe(true);
@@ -154,27 +168,33 @@ test('each thing the pipeline misses becomes exactly one heal write', async () =
 test('while GitHub refuses, a second pass adds no write and asks GitHub nothing', async () => {
 	setForge(forge);
 	refuse = true;
-	await live.reconcileLive(ctx);
+	await pass();
 	const asked = healed.length;
-	const [before] = await sql(`SELECT count(*)::int AS n FROM forge_outbox WHERE sent_at IS NULL`);
-	await live.reconcileLive(ctx);
-	const [after] = await sql(`SELECT count(*)::int AS n FROM forge_outbox WHERE sent_at IS NULL`);
+	const [before] = await sql(
+		`SELECT count(*)::int AS n FROM forge_outbox WHERE sent_at IS NULL AND kind = 'heal'`
+	);
+	await pass();
+	const [after] = await sql(
+		`SELECT count(*)::int AS n FROM forge_outbox WHERE sent_at IS NULL AND kind = 'heal'`
+	);
 	expect(after.n).toBe(before.n);
 	expect(healed.length).toBe(asked);
 });
 
 test('without a forge the pass does nothing', async () => {
-	expect(await live.reconcileLive(ctx)).toEqual({ planned: 0, sent: 0, alarms: 0, refreshed: 0 });
+	expect(await pass()).toEqual({ sent: 0 });
+	expect(healed).toEqual([]);
 });
 
 test('one planner: live runs the only copy of the pass (I-319)', () => {
 	expect(existsSync('scripts/reconcile.ts')).toBe(false);
-	expect(readFileSync('api/ops/reconcile-live.ts', 'utf8')).toMatch(/reconcile\(facts/);
+	// I-266: the pipeline actor plans with it.
+	expect(readFileSync('api/ops/pipeline-actor.ts', 'utf8')).toMatch(/= reconcile\(/);
 });
 
-test("Neon's schedule runs the pass as /jobs/reconcile", async () => {
-	// I-335: neon.ts schedules the JOBS table, and the job router mounts every row of it.
-	const neon = (await import('../neon')).default;
-	expect(neon.triggers?.reconcile).toMatchObject({ functionPath: '/jobs/reconcile' });
-	expect((await import('../api/jobs')).JOBS['/jobs/reconcile']?.op).toBe('job.reconcile');
+test("the engine's schedule runs the pass: the pipeline actor ticks every 10 minutes", async () => {
+	// I-335: neon.ts schedules the JOBS table; the actor engine's pass is its every-minute row.
+	expect((await import('../neon')).default.triggers?.actors?.functionPath).toBe('/jobs/actors');
+	const { ticking } = await import('../api/actors');
+	expect(ticking()).toContainEqual({ kind: 'pipeline', every_s: 600, deploy: false });
 });

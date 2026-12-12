@@ -22,14 +22,14 @@ export function setFire(f: Fire | null) {
 
 /** The tasks this environment can fire: those whose token is set (every one under a test's fire). */
 export function fireTasks(): Task[] {
+	if (config.cloudWorker.manual) return [];
 	const all: Task[] = [...config.cloudWorker.tasks];
 	return installed ? all : all.filter((t) => credential(t.credential));
 }
 
 /** The fire, or null where no task's token is set. */
 export function getFire(): Fire | null {
-	if (installed) return installed;
-	return fireTasks().length ? fireTask : null;
+	return fireTasks().length ? (installed ?? fireTask) : null;
 }
 
 /** One POST to the task's run API. Never retried here: a fire has no idempotency key. */

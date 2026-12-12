@@ -16,12 +16,11 @@ export type Job = {
 };
 
 export const JOBS: Record<string, Job> = {
-	// I-261, I-267: the actor engine's pass, then the outbox; then every ticking actor's next tick.
+	// I-261, I-267: the actor engine's pass, then the outbox; then every ticking actor's next tick
+	// (I-266: the pipeline actor's healing pass among them).
 	'/jobs/actors': { op: 'job.actors', minInterval: 30, cron: '* * * * *' },
-	// I-220: every open PR's state read again; the reconcile pass calls it.
+	// I-220: every open PR's state read again; I-266: the pipeline actor's survey reads it each pass.
 	'/jobs/pr-facts': { op: 'job.pr_facts', minInterval: 300 },
-	// I-252: the pipeline's healing pass, from live.
-	'/jobs/reconcile': { op: 'job.reconcile', minInterval: 300, cron: '*/10 * * * *' },
-	// I-271: the pipeline watch, between the healing passes.
+	// I-271: the pipeline watch.
 	'/jobs/watch': { op: 'job.watch', minInterval: 300, cron: '5-59/10 * * * *' }
 };

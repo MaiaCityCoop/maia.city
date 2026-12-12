@@ -5,7 +5,6 @@ import * as z from 'zod';
 import { run as runActors } from './actors';
 import { keepTicks } from './actor-ticks';
 import { refreshOpen } from './github-events';
-import { reconcileLive } from './reconcile-live';
 import { defineOp, type OpContext } from './registry';
 import { watch } from './watch';
 
@@ -25,11 +24,6 @@ export const jobOps = [
 		'job.pr_facts',
 		'I-220: every open PR read again, in case a GitHub delivery was lost.',
 		refreshOpen
-	),
-	job(
-		'job.reconcile',
-		'I-252: the healing pass: re-runs, cancels and starts what the pipeline misses.',
-		reconcileLive
 	),
 	job(
 		'job.watch',

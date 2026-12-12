@@ -1,8 +1,9 @@
-// I-60, I-252: the pipeline's healing pass, decided from facts alone, run by live's job
-// (api/ops/reconcile-live.ts); I-319: the one copy, the manual script is gone. It compares what
-// should be true (main checked, next and live checked and serving their branch's head, every open
-// PR into main with checks) with what is, and names what to start, re-run, cancel, reopen, land,
-// drop or raise. No imports: the promote job's scripts/gh.ts reads it without installing.
+// I-60, I-252: the pipeline's healing pass, decided from facts alone, run by live's pipeline
+// actor (api/ops/pipeline-actor.ts, I-266); I-319: the one copy, the manual script is gone. It
+// compares what should be true (main checked, next and live checked and serving their branch's
+// head, every open PR into main with checks) with what is, and names what to start, re-run,
+// cancel, reopen, land, drop or raise. No imports: the promote job's scripts/gh.ts reads it
+// without installing.
 
 /** The workflow file each healed workflow runs from. */
 export const WORKFLOW_FILE: Record<Workflow, string> = {

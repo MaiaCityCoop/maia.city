@@ -27,7 +27,6 @@ const MOVED = [
 	'frontend-files',
 	'import-cycles',
 	'job-timeout-max',
-	'job-timeouts',
 	'llm-outside-gateway',
 	'long-files',
 	'long-functions',

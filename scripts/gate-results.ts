@@ -70,19 +70,7 @@ export function testFiles(): TestFiles {
  * JUnit report the value is read from: the exit code alone proves nothing.
  */
 export function testCommand(spec: { path: string; name?: string }, files: TestFiles) {
-	return [
-		'bun',
-		`--config=${files.config}`,
-		'test',
-		'--timeout',
-		String(GATE_TIMEOUT_MS),
-		'--reporter=junit',
-		`--reporter-outfile=${files.report}`,
-		// I-239: a path from ./ is that one file; bare, bun scans every directory for a match, so the
-		// run would depend on every directory's listing.
-		/^\.{0,2}\//.test(spec.path) ? spec.path : `./${spec.path}`,
-		...(spec.name ? ['-t', spec.name] : [])
-	];
+	return [...sharedCommand([spec.path], files), ...(spec.name ? ['-t', spec.name] : [])];
 }
 
 const count = (xml: string, attr: string) => {
@@ -105,6 +93,49 @@ export function testValue(code: number, report: string | null, spec: { name?: st
 	return tests - skipped >= 1 ? 1 : 0;
 }
 
+/** One process that runs many test gates has its own limit; each test in it keeps its 60 s. */
+export const SHARED_TIMEOUT_MS = 10 * 60_000;
+const fromHere = (path: string) => (/^\.{0,2}\//.test(path) ? path : `./${path}`);
+/**
+ * How many test gates run in one process: the same clean config, limit and JUnit report as one
+ * gate's run (testCommand), with every file named from ./ so bun scans no directory for it.
+ */
+export function sharedCommand(paths: string[], files: TestFiles) {
+	return [
+		'bun',
+		`--config=${files.config}`,
+		'test',
+		'--timeout',
+		String(GATE_TIMEOUT_MS),
+		'--reporter=junit',
+		`--reporter-outfile=${files.report}`,
+		...paths.map(fromHere)
+	];
+}
+/**
+ * One file's value in a shared run's report, by testValue's rule for that file alone: its own
+ * suite, at least one test run, no failure, error or skipped test. A file with no suite in the
+ * report did not complete, so it is 0; ms is the suite's own time.
+ */
+export function suiteValue(report: string | null, path: string) {
+	const file = path.replace(/^\.\//, '');
+	const suite = (report ?? '')
+		.split('<testsuite ')
+		.slice(1)
+		.map((s) => s.slice(0, s.indexOf('>')))
+		.find((s) =>
+			new RegExp(`\\sfile="${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(` ${s}`)
+		);
+	if (!suite) return { value: 0, ms: 0 };
+	const n = (attr: string) => {
+		const m = new RegExp(`(?:^|\\s)${attr}="([\\d.]+)"`).exec(suite);
+		return m ? Number(m[1]) : null;
+	};
+	const [tests, failures, skipped] = [n('tests'), n('failures'), n('skipped')];
+	const clean =
+		tests != null && failures === 0 && skipped === 0 && (n('errors') ?? 0) === 0 && tests >= 1;
+	return { value: clean ? 1 : 0, ms: Math.round((n('time') ?? 0) * 1000) };
+}
 /** The report bun wrote, or null when the run ended before it reported. */
 export function readReport(files: TestFiles) {
 	return existsSync(files.report) ? readFileSync(files.report, 'utf8') : null;

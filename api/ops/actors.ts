@@ -3,9 +3,8 @@
 // (api/actors) and commits, in one transaction, the new state, the messages it sent, its effects
 // (rows of the one outbox, I-249) and the record of the step. I-275: that record is a trace record
 // (kind step) about its subject, and every message carries the message that caused it and its round
-// trip's correlation id (the root message), so trace.of follows a trip across actors. One pass on
-// Neon's schedule (/jobs/actors, every minute) delivers what is due within a time budget, then
-// drains the outbox.
+// trip's correlation id (the root message), so trace.of follows a trip across actors. A pass each
+// minute (/jobs/actors) delivers what is due within a time budget, then drains the outbox.
 import * as z from 'zod';
 import {
 	actorKind,
@@ -19,6 +18,7 @@ import {
 } from '../actors';
 import './billing-actor';
 import './brain-actor';
+import './pipeline-actor';
 import './rule-evals-actor';
 import './timer-actors';
 import { log } from '../log';

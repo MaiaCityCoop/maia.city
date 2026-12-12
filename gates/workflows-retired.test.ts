@@ -1,5 +1,5 @@
 // G (I-254) Merging and healing run only in live. 2026-12-10: once I-251 (live switches auto-merge
-// on) and I-252 (the healing pass as a Neon job, /jobs/reconcile) were live, auto-merge.yml still
+// on) and I-252 (the healing pass as a Neon job, since I-266 the pipeline actor) were live, auto-merge.yml still
 // minted the App's token after every CI run to do what live already did, and live's webhook still
 // dispatched reconcile-now to a Reconcile workflow that had been disabled since 2026-12-09. Now:
 //   - neither workflow exists, and no workflow listens for reconcile-now;
@@ -59,9 +59,10 @@ test('no GitHub delivery makes live dispatch a workflow', async () => {
 	expect(await sql(`SELECT id FROM inbound_delivery WHERE id LIKE 'reconcile-now:%'`)).toEqual([]);
 });
 
-test("live's own pass is what heals: the Neon schedule calls /jobs/reconcile", async () => {
-	// I-335: neon.ts builds its triggers from the JOBS table (api/jobs.ts).
-	expect((await import('../neon')).default.triggers?.reconcile?.functionPath).toBe(
-		'/jobs/reconcile'
-	);
+test("live's own pass is what heals: the engine's schedule ticks the pipeline actor (I-266)", async () => {
+	// I-335: neon.ts schedules the JOBS table; the actor engine's pass is its every-minute row.
+	expect((await import('../neon')).default.triggers?.actors?.functionPath).toBe('/jobs/actors');
+	const { ticking } = await import('../api/actors');
+	await import('../api/ops/actors');
+	expect(ticking()).toContainEqual({ kind: 'pipeline', every_s: 600, deploy: false });
 });

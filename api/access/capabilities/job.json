@@ -7,10 +7,6 @@
 		"description": "Every open PR's state read again, in case a delivery was lost (I-220)",
 		"groups": ["system-schedule"]
 	},
-	"job.reconcile": {
-		"description": "The pipeline's healing pass (I-252)",
-		"groups": ["system-schedule"]
-	},
 	"job.watch": {
 		"description": "The pipeline watch: every signal measured, a crossed one traced (I-271)",
 		"groups": ["system-schedule"]

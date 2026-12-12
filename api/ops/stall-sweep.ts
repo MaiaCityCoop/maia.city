@@ -5,7 +5,7 @@
 // cloud worker task through the outbox (the claudeTasks adapter and its budget) naming the intent, its PR and why, and
 // a trace record on the intent. By event: a delivery about a PR sweeps that PR; one that says main
 // moved sweeps every open intent PR (a merge can make any of them conflict). By schedule: the
-// healing pass (/jobs/reconcile) sweeps them all, and fires the worker again for a delegation whose
+// pipeline actor's survey (I-266) sweeps them all, and fires the worker again for a delegation whose
 // PR never opened. Without the task's token nothing is fired, so nothing is swept.
 import { getFire } from '../cloud-worker';
 import { log } from '../log';
