@@ -1,7 +1,6 @@
 // G (I-320) One clock. The nightly CI and gate runs on main and the thumbnail backfill are actor
 // timers on the engine's one schedule (/jobs/actors), not clocks of their own:
-//   - ci.yml and gates.yml have no `schedule:` (they keep workflow_dispatch); the only workflow cron
-//     left is promote.yml's;
+//   - ci.yml and gates.yml have no `schedule:` (they keep workflow_dispatch) and the actor recovers missed promotions;
 //   - the nightly actor ticks once a day and dispatches CI and the gates on main through the outbox's
 //     GitHub adapter (I-249), each once; a pass sooner dispatches nothing;
 //   - the thumbnails actor ticks every ten minutes and backfills through its own outbox adapter;
@@ -68,13 +67,13 @@ const on = (file: string) =>
 		}
 	).on;
 
-test('CI and the gates keep workflow_dispatch and lose their own schedules; promote keeps the only cron', () => {
+test('CI and the gates keep workflow_dispatch and lose their own schedules; no workflow schedules remain', () => {
 	for (const file of ['ci.yml', 'gates.yml']) {
 		expect(Object.keys(on(file))).toContain('workflow_dispatch');
 		expect(Object.keys(on(file))).not.toContain('schedule');
 	}
 	const crons = readdirSync('.github/workflows').filter((f) => 'schedule' in (on(f) ?? {}));
-	expect(crons).toEqual(['promote.yml']);
+	expect(crons).toEqual([]);
 });
 
 test('the thumbnail backfill has no route or Neon trigger of its own', async () => {

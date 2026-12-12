@@ -194,7 +194,7 @@ test('a promotion that cannot merge for 10 minutes is an alarm naming the check 
 	expect(actions.filter((a) => a.do === 'alarm')).toEqual([
 		{ do: 'alarm', pr: 483, base: 'live', minutes: 26, missing: ['maia release'] }
 	]);
-	expect(actions).toContainEqual({ do: 'land', pr: 491 });
+	expect(actions).toContainEqual({ do: 'promote', to: 'live', sha: 's491' });
 });
 
 // --- The signed release check, end to end on a local API -------------------------------------

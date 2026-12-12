@@ -2,8 +2,7 @@
 // actor (api/ops/pipeline-actor.ts, I-266); I-319: the one copy, the manual script is gone. It
 // compares what should be true (main checked, next and live checked and serving their branch's
 // head, every open PR into main with checks) with what is, and names what to start, re-run,
-// cancel, reopen, land, drop or raise. No imports: the promote job's scripts/gh.ts reads it
-// without installing.
+// cancel, reopen, land, drop or raise.
 
 /** The workflow file each healed workflow runs from. */
 export const WORKFLOW_FILE: Record<Workflow, string> = {
@@ -25,8 +24,9 @@ export type Run = {
 	created: number;
 };
 export type Facts = {
+	signed?: string;
 	now: number;
-	branches: { name: 'main' | 'next' | 'live'; sha: string; at: number }[];
+	branches: { name: 'main' | 'next' | 'live'; carried?: string; sha: string; at: number }[];
 	/**
 	 * base: the branch a PR goes into; only PRs into main run CI and the gates (I-68). head, state
 	 * (GitHub's mergeStateStatus) and opened let the watchdog land a stuck promotion (I-163).
@@ -50,7 +50,7 @@ export type Action =
 	| { do: 'reopen'; pr: number }
 	| { do: 'rerun'; run: number }
 	| { do: 'cancel'; run: number }
-	| { do: 'land'; pr: number }
+	| import('./forge-promote').Promotion
 	| { do: 'drop'; pr: number; branch: string; why: 'red' | 'conflict' }
 	| { do: 'alarm'; pr: number; base: string; minutes: number; missing: string[] };
 
@@ -129,10 +129,12 @@ export function reconcile(
 	}
 	// I-163: a promotion that is green and mergeable but still open missed its auto-merge.
 	for (const pr of f.prs) {
-		const promotion = pr.base !== 'main' && (pr.head ?? '').startsWith('promote/');
+		const { base } = pr;
+		const promotion =
+			(base === 'next' || base === 'live') && (pr.head ?? '').startsWith('promote/');
 		const stuck = f.now - (pr.opened ?? pr.at) > STUCK_MS;
 		if (promotion && stuck && MERGEABLE_NOW.has(pr.state ?? ''))
-			actions.push({ do: 'land', pr: pr.number });
+			actions.push({ do: 'promote', to: base, sha: pr.sha });
 		// I-213: one that cannot merge says which required check its head lacks, instead of waiting.
 		const age = f.now - (pr.opened ?? pr.at);
 		if (promotion && age > STALL_MS && !MERGEABLE_NOW.has(pr.state ?? '')) {
@@ -159,5 +161,21 @@ export function reconcile(
 			if (a) actions.push(a);
 		}
 	}
+	// Recover lost webhooks and signed deliveries on the existing actor tick.
+	const main = f.branches.find((b) => b.name === 'main')?.sha;
+	const add = (to: 'next' | 'live', sha: string) => {
+		if (f.branches.find((b) => b.name === to)?.carried === sha) return;
+		if (!actions.some((a) => a.do === 'promote' && a.to === to && a.sha === sha))
+			actions.push({ do: 'promote', to, sha });
+	};
+	if (
+		main &&
+		NEEDS.main!.every((w) => {
+			const r = latest(f.runs, w, main);
+			return r?.status === 'completed' && r.conclusion === 'success';
+		})
+	)
+		add('next', main);
+	if (f.signed) add('live', f.signed);
 	return actions;
 }

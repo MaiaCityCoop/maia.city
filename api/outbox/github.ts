@@ -34,11 +34,13 @@ export type GithubWrite =
 
 /** What one healing action is about: a run, a PR, or a workflow on a branch. */
 const healSubject = (a: Heal) =>
-	a.do === 'rerun' || a.do === 'cancel'
-		? `${a.do}:${a.run}`
-		: a.do === 'dispatch'
-			? `dispatch:${a.workflow}@${a.ref}`
-			: `${a.do}:${a.pr}`;
+	a.do === 'promote'
+		? 'promote:' + a.to + ':' + a.sha
+		: a.do === 'rerun' || a.do === 'cancel'
+			? `${a.do}:${a.run}`
+			: a.do === 'dispatch'
+				? `dispatch:${a.workflow}@${a.ref}`
+				: `${a.do}:${a.pr}`;
 
 const forge = async () => {
 	const f = (await import('../forge')).getForge();
@@ -74,7 +76,13 @@ export const github = adapter<GithubWrite>({
 		},
 		heal: {
 			key: (w) => `heal:${healSubject(w.action)}`,
-			deliver: async (_ctx, w) => {
+			deliver: async (ctx, w) => {
+				if (
+					w.action.do === 'promote' &&
+					w.action.to === 'live' &&
+					w.action.sha !== (await (await import('../ops/pipeline-survey')).latestSigned(ctx))
+				)
+					return;
 				const f = await forge();
 				if (!f.heal) throw new Error('no_heal');
 				return f.heal(w.action);

@@ -3,7 +3,8 @@
 // one action as the App. I-255: it also reads the rulesets and attestations live checks itself. Live sends every heal through the outbox (api/ops/forge-outbox.ts).
 import { HEALED_WORKFLOWS } from './checks';
 import type { Forge, RunTime } from './forge';
-import { API, gh, ghWrite, githubError, mergePr } from './forge-http';
+import { API, gh, ghWrite, githubError } from './forge-http';
+import { promote } from './forge-promote';
 import { StatementSchema, type Statement } from './provenance';
 import { dropNote, type Action, type Run, WORKFLOW_FILE } from './reconcile';
 import type { Ruleset } from './rulesets';
@@ -27,11 +28,17 @@ type ApiRun = {
 export async function branchesAndRuns(repo: string, token: string) {
 	const branches = await Promise.all(
 		(['main', 'next', 'live'] as const).map(async (name) => {
-			const c = await gh<{ sha: string; commit: { committer: { date: string } } }>(
-				`/repos/${repo}/commits/${name}`,
-				token
-			);
-			return { name, sha: c.sha, at: Date.parse(c.commit.committer.date) };
+			const c = await gh<{
+				parents: { sha: string }[];
+				sha: string;
+				commit: { committer: { date: string } };
+			}>(`/repos/${repo}/commits/${name}`, token);
+			return {
+				name,
+				carried: c.parents?.[1]?.sha,
+				sha: c.sha,
+				at: Date.parse(c.commit.committer.date)
+			};
 		})
 	);
 	const pages = await Promise.all(
@@ -75,12 +82,9 @@ async function healOne(repo: string, token: string, a: Exclude<Action, { do: 'al
 		await ghWrite(`${r}/pulls/${a.pr}`, token, 'PATCH', { state: 'closed' });
 		return ghWrite(`${r}/pulls/${a.pr}`, token, 'PATCH', { state: 'open' });
 	}
-	if (a.do === 'land') {
-		// I-163: a green promotion that missed its auto-merge lands as a merge commit.
-		const p = await gh<{ head: { ref: string } }>(`${r}/pulls/${a.pr}`, token);
-		await mergePr(repo, token, a.pr, { method: 'merge' });
-		return ghWrite(`${r}/git/refs/heads/${p.head.ref}`, token, 'DELETE');
-	}
+	if (a.do === 'promote') return promote(repo, token, a);
+	// Persisted actions from an older deployment must never fall through to a destructive write.
+	if (a.do !== 'drop') throw new Error('unknown pipeline action');
 	// I-203: a revert that can never land is closed with a note and its branch deleted.
 	await ghWrite(`${r}/issues/${a.pr}/comments`, token, 'POST', { body: dropNote(a) });
 	await ghWrite(`${r}/pulls/${a.pr}`, token, 'PATCH', { state: 'closed' });

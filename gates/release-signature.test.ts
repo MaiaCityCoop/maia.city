@@ -2,9 +2,7 @@
 // passes its smoke check, CI moves the tested intents to Proposal and opens a release for that
 // next commit. A person (never an agent) signs it from the Proposal column: live issues a
 // WebAuthn challenge bound to the release (next commit and intents) and verifies the assertion
-// against that person's registered passkey. Promotion to live then runs by itself (I-56's
-// promote.yml, triggered by the signed release), and the live deploy refuses a commit no signed
-// release covers.
+// against that person's registered passkey. Promotion through the outbox and the live deploy both require a signed commit.
 import { beforeAll, expect, test } from 'bun:test';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -207,17 +205,13 @@ test('a later green next opens a new release; an older unsigned one is replaced'
 	await expect(run('release.challenge', { release: first.release }, person)).rejects.toThrow();
 });
 
-test('the pipeline is wired: CI proposes, a cron promotes signed releases, live checks', () => {
+test('the pipeline is wired: CI proposes, live promotes signed releases, live checks', () => {
 	const runner = readFileSync(new URL('../scripts/gate-runner.ts', import.meta.url), 'utf8');
 	expect(runner).toMatch(/'state\.propose'/);
-	const promote = readFileSync(
-		new URL('../.github/workflows/promote.yml', import.meta.url),
-		'utf8'
+	expect(readFileSync('api/ops/release.ts', 'utf8')).toMatch(
+		/do: 'promote', to: 'live', sha: r.next_sha/
 	);
-	expect(promote).toMatch(/schedule:/);
-	expect(promote).toMatch(/\/release\/signed/);
-	// The one promoter (I-56): a signed release live lacks sends its 'release-signed' dispatch.
-	expect(promote).toMatch(/event_type=release-signed/);
+	expect(readFileSync('api/outbox/github.ts', 'utf8')).toContain('latestSigned');
 	const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
 	expect(deploy).toMatch(/scripts\/check-release\.ts/);
 	const board = readFileSync(new URL('../src/lib/IntentBoard.svelte', import.meta.url), 'utf8');

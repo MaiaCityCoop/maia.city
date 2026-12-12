@@ -45,11 +45,11 @@ export function mergePr(
 	repo: string,
 	token: string,
 	pr: number,
-	how: { method: 'squash'; sha: string } | { method: 'merge' }
+	how: { method: 'squash' | 'merge'; sha: string }
 ) {
 	return ghWrite(`/repos/${repo}/pulls/${pr}/merge`, token, 'PUT', {
 		merge_method: how.method,
-		...('sha' in how ? { sha: how.sha } : {})
+		sha: how.sha
 	});
 }
 
