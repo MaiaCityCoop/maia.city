@@ -157,7 +157,8 @@ test('the fallback refresh keeps every open PR and reads them in one call', asyn
 	expect(asked).toHaveLength(1);
 	expect(await row(999)).toBeUndefined();
 	expect(await row(804)).toBeTruthy();
-	expect(read('api/ops/reconcile-live.ts')).toMatch(/refreshOpen\(ctx, read\.prs\)/);
+	// I-266: the pipeline actor's survey is the pass that reads them.
+	expect(read('api/ops/pipeline-survey.ts')).toMatch(/refreshOpen\(ctx, facts\.prs\)/);
 });
 
 test('the board follows the rows live and no longer polls GitHub', async () => {
@@ -167,8 +168,8 @@ test('the board follows the rows live and no longer polls GitHub', async () => {
 	expect(read('src/lib/intents.svelte.ts')).toContain("firstFromBoot('intent.live_prs')");
 	expect(read('api/ops/prs.ts')).not.toMatch(/getForge|pulls\(/);
 	// The secret reaches live only.
-	expect(read('.github/workflows/deploy.yml')).toContain(
-		"MAIA_GITHUB_WEBHOOK_SECRET: ${{ github.ref_name == 'live' && secrets.MAIA_GITHUB_WEBHOOK_SECRET || '' }}"
+	expect(read('.github/workflows/deploy.yml')).toMatch(
+		/MAIA_GITHUB_WEBHOOK_SECRET: \$\{\{ github\.ref_name == 'live' && secrets\.MAIA_GITHUB_WEBHOOK_SECRET \|\| '' \}\}/
 	);
 });
 

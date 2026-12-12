@@ -1,5 +1,6 @@
 // The outbox's GitHub adapter (I-249): checks, workflow dispatches, auto-merge (I-251) and the
-// healing pass's actions (I-252), intent PRs (I-299) and reverts (I-321), under GitHub's limits for content-creating requests.
+// healing pass's actions (I-252), intent PRs (I-299), reverts (I-321) and the pipeline actor's
+// survey (I-266), under GitHub's limits for content-creating requests.
 import { CAPACITY } from '../capacity';
 import type { AutoMerge, Check, PrWrite } from '../forge';
 import type { RevertWrite } from '../forge-revert';
@@ -27,7 +28,9 @@ export type GithubWrite =
 	/** I-299: an intent's PR, opened or updated; one per branch. */
 	| ({ kind: 'pr' } & PrWrite)
 	/** I-321: the revert of a commit a red main or a red train blamed; one per commit. */
-	| ({ kind: 'revert' } & RevertWrite);
+	| ({ kind: 'revert' } & RevertWrite)
+	/** I-266: the pipeline actor's survey; its answer goes back to the actor. */
+	| { kind: 'survey' };
 
 /** What one healing action is about: a run, a PR, or a workflow on a branch. */
 const healSubject = (a: Heal) =>
@@ -91,6 +94,13 @@ export const github = adapter<GithubWrite>({
 				const f = await forge();
 				if (!f.revert) throw new Error('no_revert');
 				return f.revert({ sha: w.sha, pr: w.pr, intent: w.intent, gates: w.gates });
+			}
+		},
+		survey: {
+			key: () => 'survey:pipeline',
+			deliver: async (ctx) => {
+				await forge();
+				return (await import('../ops/pipeline-survey')).survey(ctx);
 			}
 		}
 	}

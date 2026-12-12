@@ -233,7 +233,7 @@ test("today's second stall: a quiet draft is woken by the actor's fire", async (
 		pushed_at: new Date(Date.now() - 2 * 3600_000).toISOString(),
 		changes_requested: false
 	});
-	await app.request('/jobs/reconcile', { method: 'POST' });
+	await (await import('../api/ops/pipeline-survey')).survey(ctx);
 	expect(fired.filter((t) => t.startsWith(`Wake intent ${i.name} `))).toHaveLength(1);
 	const a = await actor(i.id);
 	const step = a.steps.find((s: { type: string }) => s.type === 'stalled');

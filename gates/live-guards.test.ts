@@ -1,7 +1,7 @@
 // G (I-255) Live checks the branch rules and its own provenance itself. 2026-12-09: reconcile.yml,
 // the only runner of scripts/rulesets.ts (I-213) and scripts/provenance.ts (I-219), was switched
 // off and then deleted (I-254), so nobody would have noticed a ruleset changed by hand or a bundle
-// no deploy attested. Now live's healing pass (/jobs/reconcile, every 10 minutes on Neon) does both:
+// no deploy attested. Now the pipeline actor's survey (I-266, every 10 minutes) does both:
 //   - it reads GitHub's rulesets through the forge and holds them to the rules the repository
 //     says (the files under .github/rulesets, which live carries in its bundle), one alarm per
 //     difference;
@@ -28,7 +28,7 @@ const { ctx } = useLocal('gate-live-guards', {
 	env: { MAIA_COMMIT: COMMIT, MAIA_BUNDLE: BUNDLE }
 });
 let setForge: (f: Forge | null) => void = () => {};
-let live: typeof import('../api/ops/reconcile-live');
+let live: typeof import('../api/ops/pipeline-survey');
 let rules: typeof import('../api/rulesets');
 let nextHealth: Response | null = null;
 
@@ -74,7 +74,7 @@ beforeAll(async () => {
 		throw new Error(`no network in this gate: ${url.href}`);
 	});
 	({ setForge } = await import('../api/forge'));
-	live = await import('../api/ops/reconcile-live');
+	live = await import('../api/ops/pipeline-survey');
 	rules = await import('../api/rulesets');
 	spyOn(console, 'error').mockImplementation((line: string) => void errors.push(String(line)));
 	spyOn(console, 'warn').mockImplementation((line: string) => void warnings.push(String(line)));
@@ -108,7 +108,7 @@ test("live carries the repository's branch rules, exactly as the files say", asy
 test('GitHub matching the rules, and attested bundles: the pass raises nothing', async () => {
 	nextHealth = Response.json({ commit: NEXT_COMMIT, bundle: NEXT_BUNDLE });
 	setForge(forge({ rulesets: async () => rules.wanted(), attestations: goodAttestations }));
-	const done = await live.reconcileLive(ctx);
+	const done = await live.survey(ctx);
 	expect([done.drift, done.unproven]).toEqual([0, 0]);
 	expect(errors).toEqual([]);
 });
@@ -123,7 +123,7 @@ test('a ruleset changed on GitHub by hand is an alarm naming the difference', as
 			attestations: goodAttestations
 		})
 	);
-	const done = await live.reconcileLive(ctx);
+	const done = await live.survey(ctx);
 	expect(done.drift).toBe(2);
 	expect(alarmed('checks: live: enforcement is')).toBe(true);
 	expect(alarmed('made by hand: on GitHub but in no file')).toBe(true);
@@ -138,7 +138,7 @@ test('a bundle no deploy on its branch attested for its commit is an alarm', asy
 			attestations: async (d) => (d === BUNDLE ? [statement(BUNDLE, 'f'.repeat(40), 'live')] : [])
 		})
 	);
-	const done = await live.reconcileLive(ctx);
+	const done = await live.survey(ctx);
 	expect(done.unproven).toBe(2);
 	expect(alarmed(`but live says ${COMMIT}`)).toBe(true);
 	expect(alarmed(`no attestation for next's bundle sha256:${NEXT_BUNDLE}`)).toBe(true);
@@ -155,7 +155,7 @@ test('a refused read or a silent next is a warning, never drift', async () => {
 			}
 		})
 	);
-	const done = await live.reconcileLive(ctx);
+	const done = await live.survey(ctx);
 	expect([done.drift, done.unproven]).toEqual([0, 0]);
 	expect(errors.some((e) => e.includes('reconcile.alarm'))).toBe(false);
 	expect(warnings.some((w) => w.includes('rulesets'))).toBe(true);

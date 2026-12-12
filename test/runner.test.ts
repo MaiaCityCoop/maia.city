@@ -219,3 +219,31 @@ test('a red main blames the PR that broke it and hands its intent back (I-10)', 
 	const v = (await run('gate.get', { id: g.id })).verdicts;
 	expect(v.map((x: { commit_sha: string }) => x.commit_sha)).toEqual([shas[4], shas[0]]);
 }, 60_000);
+
+test('test gates run together: clean files pass in one process, a red one is measured alone', async () => {
+	oidc = { event_name: 'pull_request', ref: 'refs/pull/90/merge', sha: 'c'.repeat(40) };
+	const one = (name: string, ok: boolean) =>
+		gateDef(`gates/together-${name}.test.ts`, {
+			title: `Together ${name}`,
+			scope: 'global',
+			source: src(
+				`import { test, expect } from 'bun:test';\ntest('t', () => expect(1).toBe(${ok ? 1 : 2}));\n`
+			)
+		});
+	const [a, b, red] = [
+		await activeGate(admin, one('a', true)),
+		await activeGate(admin, one('b', true)),
+		await activeGate(admin, one('red', false))
+	];
+	const ws = mkdtempSync(join(tmpdir(), 'maia-ws-'));
+	Bun.spawnSync(['mkdir', '-p', join(ws, 'gates')]);
+
+	const r = await runner(ws);
+	expect(r.code).toBe(1);
+	const newest = async (id: string) => (await run('gate.get', { id })).verdicts[0];
+	// The red file made its lane's process exit 1, so that lane's gates were measured alone; the
+	// verdicts are the same either way: each file's own.
+	expect([(await newest(a.id)).pass, (await newest(b.id)).pass]).toEqual([true, true]);
+	expect([(await newest(red.id)).pass, (await newest(red.id)).value]).toEqual([false, 0]);
+	expect((await newest(a.id)).commit_sha).toBe('c'.repeat(40));
+}, 120_000);

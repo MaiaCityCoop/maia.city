@@ -8,7 +8,15 @@ import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { readTrace, tracedCommand } from './gate-inputs';
-import { GATE_TIMEOUT_MS, readReport, testCommand, testFiles, testValue } from './gate-results';
+import {
+	GATE_TIMEOUT_MS,
+	readReport,
+	SHARED_TIMEOUT_MS,
+	sharedCommand,
+	testCommand,
+	testFiles,
+	testValue
+} from './gate-results';
 import { laneIds, laneRun, own, runnerIds, sandboxCommand, sandboxOn } from './gate-sandbox';
 import { proofCommand, proofValue } from './lean';
 
@@ -29,7 +37,8 @@ export async function run(
 	cmd: string[],
 	trace?: string,
 	lane = 0,
-	give: string[] = []
+	give: string[] = [],
+	limit = GATE_TIMEOUT_MS
 ) {
 	const started = performance.now();
 	const traced = (c: string[]) => (trace ? tracedCommand(c, trace) : c);
@@ -42,7 +51,7 @@ export async function run(
 			: traced(cmd),
 		{
 			cwd: ws,
-			timeout: GATE_TIMEOUT_MS,
+			timeout: limit,
 			stdout: 'pipe',
 			stderr: 'pipe',
 			env: ids
@@ -114,4 +123,22 @@ export async function measure(ws: string, g: Measurable, record = false, lane = 
 	const last = r.out.trim().split('\n').at(-1)?.trim() ?? '';
 	const value = r.code === 0 && /^-?\d+(\.\d+)?$/.test(last) ? Number(last) : Number.NaN;
 	return { value, ms: r.ms, log: r.log, inputs: recorded(ws, g, trace) };
+}
+
+/**
+ * Many test gates in one process: its exit code and the JUnit report every file's value is read
+ * from (suiteValue). Same clean environment and sandbox lane as one gate's run; not traced, so a
+ * gate that passes here reports no manifest.
+ */
+export async function measureShared(ws: string, paths: string[], lane = 0) {
+	const files = testFiles();
+	const r = await run(
+		ws,
+		sharedCommand(paths, files),
+		undefined,
+		lane,
+		[dirname(files.report)],
+		SHARED_TIMEOUT_MS
+	);
+	return { code: r.code, report: readReport(files), ms: r.ms, log: r.log };
 }

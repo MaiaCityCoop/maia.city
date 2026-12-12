@@ -78,7 +78,10 @@ beforeAll(async () => {
 		benefitGrants: { iterList: gen([]) },
 		products: {
 			iterList: gen([]),
-			list: async () => (asked.push('products'), { items: [] }),
+			list: async () => {
+				asked.push('products');
+				return { items: [] };
+			},
 			create: async () => ({ id: PRODUCT }),
 			update: async () => ({})
 		},
@@ -128,9 +131,9 @@ test('a pass of the engine ticks both: one upkeep cycle and one sync per deploye
 	};
 	const cycles = async () => (await sql('SELECT count(*)::int AS n FROM brain_cycle'))[0].n;
 	// A pass keeps the next ticks after handling what was due: the first ticks come on the second.
-	// Five kinds tick: billing, the brain, the rule evals (I-223), which play nothing here, and
-	// I-320's nightly runs and thumbnail backfill.
-	expect((await pass()).ticks).toBe(5);
+	// Six kinds tick: billing, the brain, the rule evals (I-223), which play nothing here,
+	// I-320's nightly runs and thumbnail backfill, and the pipeline (I-266).
+	expect((await pass()).ticks).toBe(6);
 	expect(await cycles()).toBe(0);
 	await pass();
 	expect(await cycles()).toBe(1);

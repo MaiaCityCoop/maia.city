@@ -299,7 +299,8 @@ export function checkSandbox(ws: string, results: string) {
  * read-only to every gate, like the rest of it.
  */
 export function syncWorkspace(ws: string) {
-	const cli = join(ws, 'node_modules/@sveltejs/kit/svelte-kit.js');
+	// The child runs in ws. Resolve before changing directories, including for relative CI checkouts.
+	const cli = resolve(ws, 'node_modules/@sveltejs/kit/svelte-kit.js');
 	if (!existsSync(cli)) return;
 	if (!on) {
 		// Without the sandbox, as the commit's own prepare script did before I-306.
