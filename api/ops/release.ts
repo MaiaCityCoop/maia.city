@@ -1,6 +1,8 @@
 // Live binds the human's passkey to the cumulative review and attested artifact.
 import * as z from 'zod';
-import { transaction } from './tx';
+import { assertApproved, REVIEW_MEMBERS } from './admission';
+import { getForge } from '../forge';
+import { transaction, inTransaction } from './tx';
 import { issueReview, verifyReview } from './passkey';
 import { defineOp, OpError, type OpContext } from './registry';
 import { reviewed } from './release-review';
@@ -8,10 +10,34 @@ import { pendingSnapshot, signSnapshot } from './snapshot-sign';
 
 const uuid = z.uuid();
 
-async function pendingRelease(ctx: OpContext, id: string) {
-	const pending = await pendingSnapshot(ctx, id);
-	if (!pending) throw new OpError(404, 'no_pending_release');
-	return pending;
+async function withApproval<T>(
+	ctx: OpContext,
+	id: string,
+	run: (t: OpContext, r: NonNullable<Awaited<ReturnType<typeof pendingSnapshot>>>) => Promise<T>
+) {
+	if (inTransaction(ctx)) throw new OpError(400, 'review_inside_transaction');
+	const before = await pendingSnapshot(ctx);
+	if (!before || before.id !== id) throw new OpError(404, 'no_pending_release');
+	const [row] = await ctx.db.query<{ members: Parameters<typeof assertApproved>[1] }>(
+		`select ${REVIEW_MEMBERS} as members`,
+		[before.snapshot]
+	);
+	await assertApproved(getForge(), row.members);
+	return transaction(ctx, async (t) => {
+		const r = await pendingSnapshot(t, id);
+		if (
+			!r ||
+			r.digest !== before.digest ||
+			!(
+				await t.db.query(`select 1 where ${REVIEW_MEMBERS}=$2::jsonb`, [
+					r.snapshot,
+					JSON.stringify(row.members)
+				])
+			).length
+		)
+			throw new OpError(400, 'stale_review');
+		return run(t, r);
+	});
 }
 
 export const releaseOps = [
@@ -62,8 +88,7 @@ export const releaseOps = [
 				.optional()
 		}),
 		run: (outer, { release, digest }) =>
-			transaction(outer, async (ctx) => {
-				const r = await pendingRelease(ctx, release);
+			withApproval(outer, release, async (ctx, r) => {
 				const options = await issueReview(ctx, r.digest, digest);
 				const { nonce, challenge } = options;
 				await ctx.db.query(
@@ -81,8 +106,7 @@ export const releaseOps = [
 			"Signs a pending release with the signer's passkey assertion over its challenge; then it may go live. People only.",
 		input: z.object({ release: uuid, response: z.record(z.string(), z.unknown()) }),
 		run: (ctx, { release, response }) =>
-			transaction(ctx, async (t) => {
-				const r = await pendingRelease(t, release);
+			withApproval(ctx, release, async (t, r) => {
 				const credential = await verifyReview(t, r, response);
 				return signSnapshot(t, r, credential, response);
 			})

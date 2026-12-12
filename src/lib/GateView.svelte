@@ -199,12 +199,17 @@
 		{#if !isGuide}
 			<section class="card">
 				<h3 class="eyebrow">Verdicts</h3>
-				<ul class="verdicts">
+				<ul class="verdicts text-detail">
 					{#each g.verdicts as v (v.id)}
 						<li data-pass={v.pass}>
 							<span class="dot radius-circle"></span>
 							<span class="v">{v.value} <small class="text-xs">limit {v.limit_value}</small></span>
-							<a href={`${REPO}/commit/${v.commit_sha}`} target="_blank" rel="noopener noreferrer">
+							<a
+								class="text-compact"
+								href={`${REPO}/commit/${v.commit_sha}`}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
 								{short(v.commit_sha)}
 							</a>
 							<span class="where text-caption">{v.pr_number ? `PR #${v.pr_number}` : 'main'}</span>
@@ -213,7 +218,7 @@
 								{#if v.log_hash}
 									<button
 										type="button"
-										class="log radius-sm"
+										class="log radius-sm text-compact"
 										onclick={() => openLog(v.id, v.log_hash!)}
 									>
 										{log?.id === v.id ? 'Hide log' : 'Log'}
@@ -265,7 +270,7 @@
 						<polyline points={steps.pts} />
 					</svg>
 				{/if}
-				<ul class="baselines">
+				<ul class="baselines text-detail">
 					{#each g.baselines as b (b.at)}
 						<li>{b.value} <small class="text-xs">{short(b.commit_sha)} · {ago(b.at)}</small></li>
 					{:else}
@@ -281,7 +286,7 @@
 			<ul class="intents">
 				{#each g.required_by as i (i.id)}
 					<li>
-						<button type="button" class="link" onclick={() => onIntent(i.name)}>
+						<button type="button" class="reference" onclick={() => onIntent(i.name)}>
 							<span class="tag text-micro tracking-tag">{i.name}</span>{i.title}
 						</button>
 					</li>
@@ -294,7 +299,7 @@
 		</AsideSection>
 
 		<AsideSection heading="Versions">
-			<ul class="defs">
+			<ul class="defs text-compact">
 				{#each g.defs as d (d.def_hash)}
 					<li class:on={d.def_hash === g.def_hash}>
 						b3:{short(d.def_hash, 10)} <small class="text-xs">{d.rule} · {ago(d.created_at)}</small>
@@ -406,17 +411,15 @@
 		gap: 0.6rem;
 		align-items: center;
 		padding: 0.35rem 0;
-		font-size: 0.85rem;
 		border-bottom: 1px solid var(--line);
 	}
 	.log {
+		font-weight: inherit;
 		margin-left: 0.4rem;
 		padding: 0.05rem 0.45rem;
 		border: 1px solid var(--line);
 		background: none;
 		color: var(--red);
-		font: inherit;
-		font-size: 0.78rem;
 		cursor: pointer;
 	}
 	.runlog {
@@ -448,7 +451,6 @@
 	}
 	a {
 		font-family: ui-monospace, monospace;
-		font-size: 0.78rem;
 	}
 	.ratchet {
 		width: 100%;
@@ -463,7 +465,6 @@
 	.baselines li,
 	.defs li {
 		padding: 0.25rem 0;
-		font-size: 0.85rem;
 		color: var(--ink);
 	}
 	.defs li {
@@ -473,20 +474,5 @@
 	}
 	.defs li.on {
 		color: var(--ink);
-	}
-	.link {
-		all: unset;
-		cursor: pointer;
-		display: block;
-		padding: 0.3rem 0;
-		font-size: 0.88rem;
-		color: var(--ink);
-	}
-	.link:hover {
-		text-decoration: underline;
-	}
-	.tag {
-		color: var(--muted);
-		margin-right: 0.45rem;
 	}
 </style>

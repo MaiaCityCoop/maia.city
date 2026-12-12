@@ -144,7 +144,7 @@
 
 {#if moves.length}
 	<AsideSection heading="Transitions">
-		<ul>
+		<ul class="text-sm">
 			{#each moves as [from, to] (`${from}>${to}`)}
 				<li>{from} &rarr; {to} · <strong>{taken(from, to)}</strong> taken</li>
 			{/each}
@@ -154,7 +154,7 @@
 
 {#if n.type === 'outbox'}
 	<AsideSection heading="Per adapter">
-		<ul>
+		<ul class="text-sm">
 			{#each outbox.adapters as a (a.adapter)}
 				<li>
 					<strong>{a.adapter}</strong>: {a.waiting} waiting · {a.perMinute}/min · {a.perHour}/h
@@ -166,7 +166,7 @@
 
 {#if steps.length}
 	<AsideSection heading={`Route of ${route?.subject}`}>
-		<ol>
+		<ol class="text-sm">
 			{#each steps as s, i (i)}
 				<li class:bad={s.outcome !== 'ok'}>
 					<strong>{s.type}</strong>, {s.from} &rarr; {s.to}{#if s.outcome !== 'ok'}
@@ -197,7 +197,6 @@
 	ol {
 		margin: 0;
 		padding-left: 1.1rem;
-		font-size: var(--text-sm);
 		overflow-wrap: anywhere;
 	}
 	.why {

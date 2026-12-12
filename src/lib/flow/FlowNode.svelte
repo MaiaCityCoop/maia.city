@@ -59,7 +59,7 @@
 	<!-- I-369: a step: who does what in one sentence, its detail, its numbers and its plumbing. -->
 	<button
 		type="button"
-		class="node step"
+		class="node text-sm radius-sm step"
 		class:lit
 		class:here
 		class:selected
@@ -104,7 +104,7 @@
 {:else}
 	<button
 		type="button"
-		class="node {n.type}"
+		class="node text-sm radius-sm {n.type}"
 		class:lit
 		class:here
 		class:selected
@@ -144,6 +144,7 @@
 
 <style>
 	.node {
+		font-weight: inherit;
 		--tone: var(--navy);
 		position: absolute;
 		box-sizing: border-box;
@@ -153,11 +154,8 @@
 		gap: 0.15rem;
 		padding: 0.35rem 0.6rem;
 		border: 1.5px solid color-mix(in srgb, var(--tone) 45%, var(--line));
-		border-radius: var(--radius-sm);
 		background: var(--card-2);
 		color: var(--text);
-		font: inherit;
-		font-size: var(--text-sm);
 		text-align: left;
 		cursor: pointer;
 		overflow: hidden;

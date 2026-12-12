@@ -36,9 +36,9 @@
 				<dd><time datetime={mail.created_at}>{longStamp(mail.created_at)}</time></dd>
 			</dl>
 			<p class="tags text-xs">
-				<span class="tag">{mail.direction === 'out' ? 'Sent' : 'Received'}</span>
-				{#if mail.flow}<span class="tag">{mail.flow}</span>{/if}
-				{#if mail.status}<span class="tag" class:loud>{mail.status}</span>{/if}
+				<span class="tag mail-tag">{mail.direction === 'out' ? 'Sent' : 'Received'}</span>
+				{#if mail.flow}<span class="tag mail-tag">{mail.flow}</span>{/if}
+				{#if mail.status}<span class="tag mail-tag" class:loud>{mail.status}</span>{/if}
 			</p>
 		</header>
 		{#if mail.events.length}
@@ -54,7 +54,7 @@
 		{#if mail.attachments.length}
 			<ul class="chips text-xs" aria-label="Attachments">
 				{#each mail.attachments as a, i (i)}
-					<li class="chip">{a.name || 'unnamed'} <span>{a.type} {bytes(a.size)}</span></li>
+					<li class="chip mail-tag">{a.name || 'unnamed'} <span>{a.type} {bytes(a.size)}</span></li>
 				{/each}
 			</ul>
 		{/if}
@@ -111,17 +111,10 @@
 	.tag,
 	.chip {
 		padding: 0.1rem var(--space-2);
-		border: 1px solid var(--line);
-		border-radius: var(--radius-pill);
 		background: var(--card-2);
-		color: var(--muted);
 	}
 	.chip span {
 		color: var(--muted);
-	}
-	.loud {
-		color: var(--red);
-		border-color: currentColor;
 	}
 	.events {
 		color: var(--muted);

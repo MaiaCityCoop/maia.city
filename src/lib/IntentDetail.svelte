@@ -113,6 +113,7 @@
 			<ol class="stepper" aria-label="Stage">
 				{#each COLUMNS as s, n (s)}
 					<li
+						class="radius-pill text-tiny"
 						class:done={n < stage}
 						class:now={n === stage}
 						aria-current={n === stage ? 'step' : undefined}
@@ -130,7 +131,9 @@
 				value={progress(countsOf(intent))}
 				label={`${reached} of ${total} gates and todos reached`}
 			/>
-			<p><span class="big text-xl">{reached}/{total}</span> gates + todos</p>
+			<p class="text-2xs tracking-label">
+				<span class="big text-xl">{reached}/{total}</span> gates + todos
+			</p>
 		</div>
 	</section>
 
@@ -183,7 +186,7 @@
 					{/each}
 				</div>
 			{/if}
-			<ol class="trace">
+			<ol class="trace text-md">
 				{#each trace as t (t.id)}
 					<TraceItem item={t} />
 				{:else}
@@ -234,9 +237,11 @@
 		/>
 		<AsideSection heading="Todos">
 			<div class="head">
-				<span class="numeral">{todosDone}<small>/{intent.todos.length}</small></span>
+				<span class="numeral"
+					>{todosDone}<small class="text-md">/{intent.todos.length}</small></span
+				>
 			</div>
-			<ul class="todos">
+			<ul class="todos text-copy">
 				{#each intent.todos as t (t.id)}
 					<li class:done={t.done}>
 						<span class="box radius-circle">
@@ -272,7 +277,7 @@
 							<span class="own-count text-sm">{group.own} of this intent</span>
 						{/if}
 					</summary>
-					<ul class="gates">
+					<ul class="gates text-copy">
 						{#each group.gates as g (g.id)}
 							<li class:own={g.required}>
 								<GateRow
@@ -310,7 +315,7 @@
 					<li>
 						<ArtifactChip artifact={r} />
 						{#if r.note}
-							<p class="note">{r.note}</p>
+							<p class="note text-aside">{r.note}</p>
 						{/if}
 					</li>
 				{:else}
@@ -370,10 +375,8 @@
 		align-items: center;
 		gap: 0.4rem;
 		padding: 0.15rem 0.55rem 0.15rem 0.15rem;
-		border-radius: 999px;
 		border: 1px solid color-mix(in srgb, var(--bg) 18%, transparent);
 		color: color-mix(in srgb, var(--bg) 55%, transparent);
-		font-size: 0.7rem;
 	}
 	.stepper .dot {
 		width: 1.25rem;
@@ -403,8 +406,6 @@
 	}
 	.progress-line p {
 		margin: 0.4rem 0 0;
-		font-size: 0.6rem;
-		letter-spacing: 0.14em;
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--bg) 70%, transparent);
 	}
@@ -442,7 +443,6 @@
 		color: var(--green);
 	}
 	.numeral small {
-		font-size: 0.9rem;
 		color: var(--muted);
 	}
 	.chip {
@@ -476,7 +476,6 @@
 		grid-template-columns: 1.2rem 1fr;
 		gap: 0.5rem;
 		padding: 0.45rem 0;
-		font-size: 0.9rem;
 		border-bottom: 1px solid var(--line);
 	}
 	.trace li:last-child {
@@ -488,7 +487,6 @@
 		gap: 0.6rem;
 		align-items: flex-start;
 		padding: 0.25rem 0;
-		font-size: 0.88rem;
 		color: var(--ink);
 	}
 	.box {
@@ -533,9 +531,6 @@
 	.refby {
 		margin: 0.9rem 0 0.4rem;
 	}
-	.gates li {
-		font-size: 0.88rem;
-	}
 	.gates li + li {
 		border-top: 1px solid var(--line);
 	}
@@ -576,7 +571,6 @@
 		border-bottom: none;
 	}
 	.artifacts .note {
-		font-size: 0.82rem;
 		color: var(--muted);
 		margin-top: 0.2rem;
 	}

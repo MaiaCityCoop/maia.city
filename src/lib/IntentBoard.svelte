@@ -175,7 +175,7 @@
 								</span>
 							{/if}
 							{#if i.pr_number}
-								<span class="foot">PR #{i.pr_number}</span>
+								<span class="foot text-foot">PR #{i.pr_number}</span>
 							{/if}
 
 							<ProgressBar class="bar" value={progress(i.progress ?? NONE)} />
@@ -317,7 +317,6 @@
 	}
 	.foot {
 		margin-top: 0.2rem;
-		font-size: 0.66rem;
 		color: var(--muted);
 	}
 	/* I-87: a thin line under the card, filled as far as gates and todos are reached. */

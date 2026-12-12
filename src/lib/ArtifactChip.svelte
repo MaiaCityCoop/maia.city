@@ -15,7 +15,7 @@
 
 {#if href}
 	<a
-		class="chip radius-pill"
+		class="chip radius-pill text-source"
 		{href}
 		target="_blank"
 		rel="noopener noreferrer"
@@ -26,7 +26,7 @@
 {:else if r.blob_hash}
 	<button
 		type="button"
-		class="chip radius-pill"
+		class="chip radius-pill text-source"
 		onclick={open}
 		title={r.note || r.title}
 		aria-label={`Open ${r.title}`}
@@ -37,6 +37,7 @@
 
 <style>
 	.chip {
+		font-weight: inherit;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
@@ -45,8 +46,6 @@
 		border: 1px solid var(--line);
 		background: var(--card-2);
 		color: var(--ink);
-		font: inherit;
-		font-size: 0.74rem;
 		text-decoration: none;
 		cursor: pointer;
 	}

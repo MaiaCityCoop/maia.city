@@ -105,10 +105,20 @@
 			{/if}
 			{#if told}
 				<div class="zoom" role="group" aria-label="View">
-					<button type="button" aria-pressed={view === 'story'} onclick={() => (zoom = 'story')}>
+					<button
+						class="text-sm"
+						type="button"
+						aria-pressed={view === 'story'}
+						onclick={() => (zoom = 'story')}
+					>
 						Story
 					</button>
-					<button type="button" aria-pressed={view === 'states'} onclick={() => (zoom = 'states')}>
+					<button
+						class="text-sm"
+						type="button"
+						aria-pressed={view === 'states'}
+						onclick={() => (zoom = 'states')}
+					>
 						States
 					</button>
 				</div>
@@ -162,7 +172,12 @@
 		<div class="picks">
 			{#each drawn as l (l.kind)}
 				{#each l.subjects as s (s.subject)}
-					<button type="button" aria-pressed={picked === s.subject} onclick={() => pick(s.subject)}>
+					<button
+						class="radius-sm text-xs"
+						type="button"
+						aria-pressed={picked === s.subject}
+						onclick={() => pick(s.subject)}
+					>
 						{flow === 'all' ? `${l.kind} · ` : ''}{s.label ?? s.key} · {s.state}
 					</button>
 				{/each}
@@ -214,14 +229,12 @@
 		gap: 0.3rem;
 	}
 	.picks button {
+		font-weight: inherit;
 		padding: 0.2rem 0.55rem;
 		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--text);
-		font: inherit;
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 		overflow-wrap: anywhere;
 	}
 	.picks button[aria-pressed='true'] {
@@ -246,7 +259,6 @@
 	}
 	.zoom button {
 		padding: 0.2rem 0.7rem;
-		font-size: var(--text-sm);
 	}
 	.zoom button[aria-pressed='true'] {
 		border-color: var(--navy);

@@ -46,7 +46,7 @@
 		});
 </script>
 
-<section class="journey card" aria-label="Your journey">
+<section class="welcome card" aria-label="Your journey">
 	{#if s}
 		<ol class="steps text-sm">
 			{#each STEPS as label, i (label)}
@@ -114,12 +114,6 @@
 </section>
 
 <style>
-	.journey {
-		max-width: 40rem;
-		margin: 3rem auto;
-		padding: 2.4rem 2rem;
-		text-align: center;
-	}
 	.steps {
 		display: flex;
 		flex-wrap: wrap;
@@ -130,8 +124,8 @@
 		list-style: none;
 	}
 	.steps li {
+		border: 1px solid var(--line);
 		padding: 0.2rem 0.7rem;
-		border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
 		color: var(--muted);
 	}
 	.steps li.done {
@@ -157,7 +151,6 @@
 		margin: 1rem auto;
 		padding: 2.4rem 1rem;
 		border: 1px dashed var(--muted);
-		border-radius: var(--radius);
 	}
 	.villages {
 		margin: 1rem 0 0;
@@ -169,11 +162,5 @@
 		gap: 1rem;
 		align-items: center;
 		justify-content: space-between;
-	}
-	button.primary {
-		margin-top: 1rem;
-		color: var(--ink);
-		background: var(--amber);
-		border-color: var(--amber);
 	}
 </style>

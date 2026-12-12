@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { short } from './format';
 	// Only the attested snapshot reviewed here can be signed. Live verifies the passkey.
-	import { errorText, op } from './data.svelte';
+	import { action, op, query } from './data.svelte';
 	import { startAuthentication } from '@simplewebauthn/browser';
-	import { untrack } from 'svelte';
 	import { REPO } from './intents.svelte';
 	import {
 		cardOrder,
@@ -34,66 +33,46 @@
 		revision
 	}: { revision: string; carried?: string[]; onOpen?: (name: string) => void } = $props();
 
-	let release = $state<Release | null>(null);
-	let busy = $state(false);
-	let note = $state<string | null>(null);
-	let failed = $state<string | null>(null);
-	let more = $state<Record<string, boolean>>({});
-
-	let request = 0;
-	async function load() {
-		const seq = ++request;
-		const data = await op<Release | null>('release.pending').catch((e) => {
-			if (seq === request) failed = errorText(e);
-			return null;
-		});
-		if (seq !== request) return;
-		release = data;
-		carried = release?.intents.map((i) => i.id) ?? [];
-	}
-
-	async function signIt() {
-		const selected = release;
-		if (!selected || busy) return;
-		busy = true;
-		note = null;
-		failed = null;
-		try {
-			const options = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
-				'release.challenge',
-				{ release: selected.id, digest: selected.digest }
-			);
-			const response = await startAuthentication({ optionsJSON: options });
-			const done = await op<{ signed_by: string }>('release.sign', {
-				release: selected.id,
-				response
-			});
-			note = `Signed by ${done.signed_by}. Deployment is pending.`;
-			await load();
-		} catch (e) {
-			failed = errorText(e);
-		} finally {
-			busy = false;
-		}
-	}
-
-	$effect(() => {
+	const pending = query(() => {
 		void revision;
-		untrack(() => {
-			void load();
-		});
+		return op<Release | null>('release.pending');
 	});
+	const release = $derived(pending.error ? null : pending.value);
+	let note = $state<string | null>(null);
+	let more = $state<Record<string, boolean>>({});
+	$effect(() => {
+		carried = release?.intents.map((i) => i.id) ?? [];
+	});
+
+	const signing = action(async (selected: Release) => {
+		note = null;
+		const options = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
+			'release.challenge',
+			{ release: selected.id, digest: selected.digest }
+		);
+		const response = await startAuthentication({ optionsJSON: options });
+		const done = await op<{ signed_by: string }>('release.sign', {
+			release: selected.id,
+			response
+		});
+		note = `Signed by ${done.signed_by}. Deployment is pending.`;
+		await pending.reload();
+	});
+	const failed = $derived(pending.error ?? signing.error);
+	function signIt() {
+		if (release && !pending.loading && !signing.busy) void signing.run(release);
+	}
 </script>
 
 {#if release}
 	<button
 		type="button"
-		class="sign radius-tile"
-		disabled={busy}
+		class="sign radius-tile text-detail"
+		disabled={signing.busy || pending.loading}
 		title={`${release.name}: ${short(release.candidate)}, ${release.intents.map((i) => i.name).join(', ')}`}
 		onclick={signIt}
 	>
-		{busy ? 'Signing...' : signLabel(release.intents)}
+		{signing.busy ? 'Signing...' : signLabel(release.intents)}
 	</button>
 	<!-- I-291: one compact card per intent (I-272's review): title, a chip row (loosens in red first)
      and its numbers; the First principles, the gate changes and the diff open on tap. I-14: the
@@ -133,7 +112,11 @@
 								{/if}
 								<dd class:clamp={!more[key]}>{p.text}</dd>
 								{#if p.text.length > 90}
-									<button type="button" class="more" onclick={() => (more[key] = !more[key])}>
+									<button
+										type="button"
+										class="more text-fine"
+										onclick={() => (more[key] = !more[key])}
+									>
 										{more[key] ? 'less' : 'more'}
 									</button>
 								{/if}
@@ -152,7 +135,7 @@
 							>Review diff</a
 						>
 						{#if onOpen}
-							<button type="button" class="more" onclick={() => onOpen(i.name)}>
+							<button type="button" class="more text-fine" onclick={() => onOpen(i.name)}>
 								open {i.name}
 							</button>
 						{/if}
@@ -247,11 +230,10 @@
 		overflow: hidden;
 	}
 	.more {
+		font-weight: inherit;
 		border: 0;
 		background: none;
 		padding: 0;
-		font: inherit;
-		font-size: 0.68rem;
 		color: var(--muted);
 		text-decoration: underline;
 		cursor: pointer;
@@ -276,8 +258,6 @@
 		display: block;
 		width: 100%;
 		box-sizing: border-box;
-		font: inherit;
-		font-size: 0.85rem;
 		font-weight: 700;
 		padding: 0.55rem 0.8rem;
 		border: 0;

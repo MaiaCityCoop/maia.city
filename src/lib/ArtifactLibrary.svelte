@@ -61,7 +61,7 @@
 			<!-- I-284: an image or a link with a picture shows its thumbnail; else the file tile. -->
 			{#if r.thumbnail_hash}
 				<BlobImage
-					class="tile thumb"
+					class="tile thumb radius-tile"
 					hash={r.thumbnail_hash}
 					url={r.thumbnail_url}
 					alt=""
@@ -72,25 +72,25 @@
 				{@render tile()}
 			{/if}
 			{#snippet tile()}
-				<span class="tile">
+				<span class="tile radius-tile">
 					<Icon name={r.blob_hash ? 'file' : (KIND_ICON[r.kind] ?? 'link')} size={20} />
 					<span class="type">{r.blob_type ?? r.kind}</span>
 				</span>
 			{/snippet}
 			<span class="body">
-				<span class="eyebrow">
+				<span class="eyebrow text-2xs">
 					{r.kind}{#if r.subtype}
 						· {subtypeLabel(r.subtype)}
 					{/if}
 					· {ago(r.created_at)}
 				</span>
 				<span class="title text-item">{r.title}</span>
-				<span class="source">{artifactSource(r)}</span>
+				<span class="source text-source">{artifactSource(r)}</span>
 				{#if r.description || r.note}
 					<span class="note">{r.description || r.note}</span>
 				{/if}
 				{#if r.status === 'partial'}
-					<span class="partial">No transcript or text</span>
+					<span class="partial text-foot">No transcript or text</span>
 				{/if}
 			</span>
 			<span class="refs radius-pill text-tiny" title="referenced by">{r.refs}</span>
@@ -155,7 +155,6 @@
 	}
 	.grid :global(.tile) {
 		height: 3.4rem;
-		border-radius: 10px;
 		display: grid;
 		place-items: center;
 		align-content: center;
@@ -170,7 +169,6 @@
 		padding: 0;
 	}
 	.partial {
-		font-size: 0.66rem;
 		color: var(--muted);
 	}
 	.card[data-group='file'] .tile {
@@ -193,9 +191,6 @@
 		gap: 0.15rem;
 		min-width: 0;
 	}
-	.body .eyebrow {
-		font-size: 0.6rem;
-	}
 	.title {
 		color: var(--ink);
 		font-weight: 500;
@@ -203,7 +198,6 @@
 		overflow-wrap: anywhere;
 	}
 	.source {
-		font-size: 0.74rem;
 		color: var(--muted);
 		overflow: hidden;
 		text-overflow: ellipsis;

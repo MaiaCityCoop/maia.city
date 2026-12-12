@@ -109,7 +109,7 @@
 										data-id={m.id}
 										onclick={() => onMail(m.id)}
 									>
-										<span class="mark" aria-hidden="true">{initial(who)}</span>
+										<span class="mark radius-pill" aria-hidden="true">{initial(who)}</span>
 										<span class="who">
 											<small>{m.direction === 'out' ? 'To' : 'From'}</small>
 											{who}
@@ -122,10 +122,10 @@
 										{#if m.flow || loud}
 											<span class="tags text-xs">
 												{#if m.flow}
-													<span class="tag">{m.flow}</span>
+													<span class="mail-tag">{m.flow}</span>
 												{/if}
 												{#if loud}
-													<span class="tag loud">{loud}</span>
+													<span class="mail-tag loud">{loud}</span>
 												{/if}
 											</span>
 										{/if}
@@ -241,7 +241,6 @@
 		place-items: center;
 		width: 2rem;
 		height: 2rem;
-		border-radius: var(--radius-pill);
 		background: var(--navy);
 		color: var(--navy-ink);
 		font-weight: 600;
@@ -279,16 +278,6 @@
 		display: flex;
 		gap: var(--space-1);
 		margin-top: var(--space-1);
-	}
-	.tag {
-		padding: 0 var(--space-2);
-		border: 1px solid var(--line);
-		border-radius: var(--radius-pill);
-		color: var(--muted);
-	}
-	.tag.loud {
-		color: var(--red);
-		border-color: currentColor;
 	}
 	.quiet {
 		margin: var(--space-6) var(--space-4);

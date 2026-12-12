@@ -1,9 +1,9 @@
 import * as z from 'zod';
 import { getForge } from '../forge';
 import { STATE_IS, STATE_IN, HOLDABLE } from '../intent-lifecycle';
-import { digest } from '../gates';
+import { admissionDigest, dependencies } from './admission';
 import { config, isPglite } from '../config';
-import { NEED_REVISION, waitsOf } from './needs';
+import { waitsOf } from './needs';
 import { openTodos } from './open-work';
 import { AVAILABLE, queue, flush } from './forge-outbox';
 import type { GithubWrite } from '../outbox';
@@ -136,13 +136,11 @@ export const intentPrOps = [
 				);
 				if (pending) throw new OpError(400, 'policy_review_required');
 				const deps = await t.db.query<{ id: string; level: string; revision: string | null }>(
-					`
- SELECT n.need_id AS id,n.level,${NEED_REVISION}::text AS revision FROM intent_need n
- WHERE n.intent_id=$1 ORDER BY n.need_id`,
+					dependencies('$1'),
 					[id]
 				);
 				if (deps.some((d) => d.revision === null)) throw new OpError(403, 'not_admitted');
-				const review = digest('review', [id, pr, approval, deps]);
+				const review = admissionDigest(id, pr, approval, deps);
 				const [previous] = await t.db.query<{ head: string; review: string; state: string }>(
 					`SELECT head,review,state FROM delivery.change
  WHERE intent=$1 AND (head=$2 OR state IN ('ready','checking','verified'))

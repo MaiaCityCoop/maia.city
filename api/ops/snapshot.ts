@@ -2,6 +2,8 @@
 // the canonical measurements. The candidate and measurement jobs have no token.
 import { jwtVerify, type JWTVerifyGetKey } from 'jose';
 import type { Pool } from 'pg';
+import { REVIEW_MEMBERS, assertApproved, type ReviewReader } from './admission';
+import { OpError } from './registry';
 import { snapshotWorkflow } from '../urls';
 import { z } from 'zod';
 import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY } from '../ci';
@@ -81,7 +83,8 @@ export async function snapshotResponse(
 	req: Request,
 	live: boolean,
 	pool: () => Pool,
-	keys: JWTVerifyGetKey
+	keys: JWTVerifyGetKey,
+	reviews?: ReviewReader
 ) {
 	if (!live) return Response.json({ error: 'not_found' }, { status: 404 });
 	const auth = req.headers.get('authorization');
@@ -99,8 +102,9 @@ export async function snapshotResponse(
 	const parsed = schema.safeParse(await req.json().catch(() => null));
 	if (!parsed.success) return Response.json({ error: 'invalid_report' }, { status: 400 });
 	try {
-		return Response.json(await receive(pool(), auth.slice(7), parsed.data, keys));
+		return Response.json(await receive(pool(), auth.slice(7), parsed.data, keys, reviews));
 	} catch (e) {
+		if (e instanceof OpError) return Response.json({ error: e.code }, { status: e.status });
 		if (e instanceof Untrusted) return denied();
 		if (e instanceof Stale || (e instanceof Error && 'code' in e && e.code === 'P0002'))
 			return Response.json({ error: 'stale_report' }, { status: 409 });
@@ -116,7 +120,8 @@ async function receive(
 	db: Pool,
 	token: string,
 	r: Report | StageReport | Observed | Target | Rejection,
-	keys: JWTVerifyGetKey
+	keys: JWTVerifyGetKey,
+	reviews?: ReviewReader
 ) {
 	const { payload: c } = await jwtVerify(token, keys, {
 		algorithms: ['RS256'],
@@ -149,7 +154,7 @@ async function receive(
 			c.run_id === r.verifier
 		)
 			throw new Untrusted('Wrong stage identity');
-		return recordObservation(db, r, c.sha, c.run_id);
+		return recordObservation(db, r, c.sha, c.run_id, reviews);
 	}
 	// A failed job can release only its own lease. No fabricated readings or proof.
 	if ('failure' in r) {
@@ -255,7 +260,13 @@ export async function reconcileDispatch(db: Pool, row: string, id: string, error
 	throw Error(reason, { cause: error });
 }
 
-async function recordObservation(db: Pool, r: StageReport | Observed, runner: string, run: string) {
+async function recordObservation(
+	db: Pool,
+	r: StageReport | Observed,
+	runner: string,
+	run: string,
+	reviews?: ReviewReader
+) {
 	const {
 		snapshot,
 		candidate,
@@ -296,12 +307,26 @@ and e.artifact=j.artifact and e.policy=j.policy and s.policy=j.policy and e.runn
 		return { receipt };
 	}
 
+	const {
+		rows: [current]
+	} = await db.query(
+		`select ${REVIEW_MEMBERS} as members
+ from delivery.stageable j cross join delivery.stream s
+ where j.id=$1 and j.candidate=$2 and j.manifest=$3 and j.artifact=$4 and j.run_id=$5 and s.runner=$6
+ and not exists(select from delivery.stage_evidence where snapshot=j.id or run_id=$7)`,
+		[snapshot, candidate, r.manifest, artifact, r.verifier, runner, run]
+	);
+	if (!current) throw new Stale('Stage no longer current');
+	await assertApproved(
+		reviews === undefined ? (await import('../forge')).getForge() : reviews,
+		current.members
+	);
 	const { rowCount } = await db.query(
 		`with staged as materialized (
 select j.id,j.candidate,j.manifest,j.artifact,j.policy,s.runner,delivery.stage(j.id,j.artifact,$7) as consent
 from delivery.stageable j cross join delivery.stream s
 where j.id=$1 and j.candidate=$2 and j.manifest=$3 and j.artifact=$4 and j.run_id=$5 and s.runner=$6
-and not exists(select from delivery.stage_evidence where snapshot=j.id or run_id=$8)
+and ${REVIEW_MEMBERS}=$10::jsonb and not exists(select from delivery.stage_evidence where snapshot=j.id or run_id=$8)
 )
 insert into delivery.stage_evidence(snapshot,candidate,manifest,artifact,policy,runner_sha,evidence,run_id,attempt,details)
 select id,candidate,manifest,artifact,policy,runner,$7,$8,'1',$9::jsonb from staged where consent is not null`,
@@ -314,7 +339,8 @@ select id,candidate,manifest,artifact,policy,runner,$7,$8,'1',$9::jsonb from sta
 			runner,
 			receipt,
 			run,
-			JSON.stringify(r.details)
+			JSON.stringify(r.details),
+			JSON.stringify(current.members)
 		]
 	);
 	if (rowCount !== 1) throw new Stale('Stage no longer current');

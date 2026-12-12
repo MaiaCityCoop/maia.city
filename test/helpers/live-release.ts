@@ -4,7 +4,22 @@ import { register } from './release-key';
 import { digest } from '../../api/gates/snapshot';
 
 export function liveRelease(tag: string) {
-	const recorder = recordingForge();
+	const approvals = new Map<number, { branch: string; head: string; review: string }>();
+	const recorder = recordingForge({
+		pulls: async (numbers, withReview) =>
+			Object.fromEntries(
+				numbers.map((pr) => [
+					pr,
+					{
+						conflict: false,
+						review: false,
+						queued: false,
+						checks: [],
+						approved: withReview ? approvals.get(pr) : undefined
+					}
+				])
+			)
+	});
 	const local = useLocal(tag, { forge: recorder.forge });
 	const { sql, run, ctx, actors } = local;
 	const runner = 'b'.repeat(40),
@@ -23,7 +38,15 @@ export function liveRelease(tag: string) {
 		const { id } = await run('intent.create', { title: 'Candidate ' + seed, state: 'working' });
 		const candidate = seed.repeat(40),
 			artifact = seed.repeat(64);
-		await sql('select delivery.admit($1,$2,$3)', [id, candidate, policy]);
+		const pr = approvals.size + 1;
+		const approval = { branch: 'release/' + id, head: candidate, review: 'review-' + pr };
+		approvals.set(pr, approval);
+		await sql('update intent set branch=$2,pr_number=$3 where id=$1', [id, approval.branch, pr]);
+		await sql('select delivery.admit($1,$2,$3)', [
+			id,
+			candidate,
+			digest('review', [id, pr, approval, []])
+		]);
 		const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
 		await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, candidate, manifest]);
 		await (await import('../../api/ops/forge-outbox')).drain(ctx);

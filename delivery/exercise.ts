@@ -168,8 +168,28 @@ try {
 		base,
 		work.policy
 	]);
-	const admit = async (h: string, d: string[] = [], i = randomUUID()) =>
-		(await one('select delivery.admit($1,$2,$3,$4) as id', [i, h, hash(h), d])).id;
+	await rows(
+		'create table intent(id uuid primary key, pr_number serial, branch text); create table intent_need(intent_id uuid,need_id uuid,level text)'
+	);
+	const approvals = new Map<number, { head: string; review: string; branch: string }>();
+	const batches: number[] = [];
+	const admit = async (h: string, d: string[] = [], i = randomUUID()) => {
+		const branch = 'change/' + i;
+		const { pr_number: pr } = await one(
+			'insert into intent(id,branch) values ($1,$2) returning pr_number',
+			[i, branch]
+		);
+		const approval = { branch, head: h, review: 'review-' + pr };
+		approvals.set(pr, approval);
+		return (
+			await one('select delivery.admit($1,$2,$3,$4) as id', [
+				i,
+				h,
+				digest('review', [i, pr, approval, []]),
+				d
+			])
+		).id;
+	};
 	const { inspect, publish, next } = gitPublisher(db, dir, runtime);
 	await assert.rejects(inspect(base, hash('unknown')), /Missing Live policy/);
 	await assert.rejects(publish('../main', base), /Invalid snapshot/);
@@ -482,7 +502,25 @@ try {
 			}),
 			true,
 			() => db,
-			keys
+			keys,
+			{
+				pulls: async (numbers, include) => {
+					assert.equal(include, true);
+					batches.push(numbers.length);
+					return Object.fromEntries(
+						numbers.map((pr) => [
+							pr,
+							{
+								conflict: false,
+								review: false,
+								queued: false,
+								checks: [],
+								approved: approvals.get(pr)
+							}
+						])
+					);
+				}
+			}
 		);
 	assert.equal((await submitStage(await sign(staged))).status, 401);
 	assert.equal((await submitStage(await sign(staged, { ...identity, run_id: id }))).status, 401);
@@ -496,6 +534,7 @@ try {
 	assert.equal((await submitStage(stageJwt)).status, 409);
 	const receipt = ((await response.json()) as { receipt: string }).receipt;
 	const { consent } = await one('select consent from delivery.pending where staged=$1', [receipt]);
+	assert.deepEqual(batches, [20, 20, 20, 7]);
 	assert.equal(await count('ready to sign'), 67);
 	const { members } = await one('select members from delivery.pending');
 	assert.deepEqual(

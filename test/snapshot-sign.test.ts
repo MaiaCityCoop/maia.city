@@ -6,7 +6,30 @@ import { createHash } from 'node:crypto';
 import { useLocal } from './helpers/local';
 import { recordingForge } from './helpers/fixtures';
 
-const recorder = recordingForge();
+const head = '4'.repeat(40);
+const approval = (pr: number) => ({ head, branch: 'test/release-' + pr, review: 'review-' + pr });
+let alteration: Partial<ReturnType<typeof approval>> | null = {};
+let outage = false;
+let duringRead: (() => Promise<void>) | undefined;
+const recorder = recordingForge({
+	pulls: async (numbers, withReview) => {
+		if (!withReview || outage) throw Error('reviews unavailable');
+		await duringRead?.();
+		return Object.fromEntries(
+			numbers.map((pr) => [
+				pr,
+				{
+					conflict: false,
+					review: false,
+					queued: false,
+					checks: [],
+					approved:
+						pr !== 1 ? approval(pr) : alteration ? { ...approval(pr), ...alteration } : undefined
+				}
+			])
+		);
+	}
+});
 const { ctx, run, sql, actors } = useLocal('snapshot-sign', { forge: recorder.forge });
 const runner = 'b'.repeat(40),
 	policy = '1'.repeat(64),
@@ -17,7 +40,13 @@ async function stage(seed: string) {
 	const candidate = seed.repeat(40),
 		artifact = seed.repeat(64),
 		manifest = '3'.repeat(64);
-	await sql('select delivery.admit($1,$2,$3)', [id, '4'.repeat(40), '5'.repeat(64)]);
+	const pr = recorder.dispatched.length + 1;
+	await sql('update intent set branch=$2,pr_number=$3 where id=$1', [id, approval(pr).branch, pr]);
+	await sql('select delivery.admit($1,$2,$3)', [
+		id,
+		head,
+		digest('review', [id, pr, approval(pr), []])
+	]);
 	const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
 	await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, candidate, manifest]);
 	await drain(ctx);
@@ -86,6 +115,9 @@ async function stage(seed: string) {
 			async () => publicKey
 		);
 	expect((await submit({ ...report, artifact: '9'.repeat(64) })).status).toBe(401);
+	alteration = null;
+	expect((await submit(report)).status).toBe(403);
+	alteration = {};
 	const response = await submit(report);
 	expect(response.status).toBe(200);
 	const { receipt: evidence } = (await response.json()) as { receipt: string };
@@ -183,7 +215,28 @@ test('a human signature authorizes one exact staged snapshot without promoting a
 	// A mutation to the first batch between challenge and signature must roll back both counter and signature.
 	await sql('update delivery.change set review=$1 where intent=$2', ['a'.repeat(64), first.id]);
 	await expect(run('release.sign', input)).rejects.toThrow();
-	await sql('update delivery.change set review=$1 where intent=$2', ['5'.repeat(64), first.id]);
+	await sql('update delivery.change set review=$1 where intent=$2', [
+		digest('review', [first.id, 1, approval(1), []]),
+		first.id
+	]);
+	expect(await sql('select counter from passkey')).toEqual([{ counter: 0 }]);
+	expect(await sql('select snapshot from delivery.release where receipt is not null')).toEqual([]);
+	// The initial batch remains in scope even when a later batch supplies the release.
+	for (const change of [null, { review: 'other' }, { branch: 'moved' }, { head: 'a'.repeat(40) }]) {
+		alteration = change;
+		await expect(challenge(pending)).rejects.toThrow('unreviewed_head');
+		await expect(run('release.sign', input)).rejects.toThrow('unreviewed_head');
+	}
+	alteration = {};
+	outage = true;
+	await expect(run('release.sign', input)).rejects.toThrow('review_unavailable');
+	outage = false;
+	duringRead = async () => {
+		await sql('update intent set pr_number=123 where id=$1', [first.id]);
+	};
+	await expect(run('release.sign', input)).rejects.toThrow('stale_review');
+	duringRead = undefined;
+	await sql('update intent set pr_number=1 where id=$1', [first.id]);
 	expect(await sql('select counter from passkey')).toEqual([{ counter: 0 }]);
 	expect(await sql('select snapshot from delivery.release where receipt is not null')).toEqual([]);
 	const fresh = await challenge(pending);

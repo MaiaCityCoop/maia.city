@@ -113,7 +113,7 @@
 			<h3 class="eyebrow">Preview</h3>
 			{#if isImage && r.blob_hash}
 				<!-- I-284: the image itself, fitted to the screen; a picture that cannot load says so. -->
-				<BlobImage hash={r.blob_hash} alt={r.title} fallback={noImage} />
+				<BlobImage hash={r.blob_hash} class="radius-sm" alt={r.title} fallback={noImage} />
 			{:else if isPdf && blobUrl}
 				<iframe class="radius-sm" src={blobUrl} title={r.title}></iframe>
 			{:else if text != null}
@@ -123,7 +123,7 @@
 					<pre class="text-sm radius-sm">{text}</pre>
 				{/if}
 			{:else if r.thumbnail_hash}
-				<BlobImage hash={r.thumbnail_hash} url={r.thumbnail_url} alt={r.title} />
+				<BlobImage hash={r.thumbnail_hash} class="radius-sm" url={r.thumbnail_url} alt={r.title} />
 			{:else if group === 'link' && r.url}
 				<div class="linkcard radius-sm">
 					<span class="site text-xl">{site}</span>
@@ -165,7 +165,7 @@
 				<ul>
 					{#each r.referenced_by.intents as i (i.id)}
 						<li>
-							<button type="button" class="ref" onclick={() => onIntent(i.name)}>
+							<button type="button" class="ref reference" onclick={() => onIntent(i.name)}>
 								<span class="tag text-micro tracking-tag">{i.name}</span>{i.title}
 							</button>
 						</li>
@@ -174,7 +174,7 @@
 						<li>
 							<button
 								type="button"
-								class="ref"
+								class="ref reference"
 								disabled={!t.intent}
 								onclick={() => t.intent && onIntent(t.intent)}
 							>
@@ -242,7 +242,6 @@
 		max-height: 70vh;
 		object-fit: contain;
 		margin: 0 auto;
-		border-radius: var(--radius-sm);
 	}
 	.preview iframe {
 		width: 100%;
@@ -286,24 +285,11 @@
 		padding: 0;
 	}
 	.facts :global(.ref) {
-		all: unset;
-		cursor: pointer;
-		display: block;
 		padding: 0.35rem 0;
-		font-size: 0.88rem;
-		color: var(--ink);
 		overflow-wrap: anywhere;
-	}
-	.facts :global(.ref:disabled) {
-		cursor: default;
-	}
-	.facts :global(.ref:hover:not(:disabled)) {
-		text-decoration: underline;
 	}
 	.facts :global(.tag) {
 		text-transform: uppercase;
-		color: var(--muted);
-		margin-right: 0.45rem;
 	}
 	.facts :global(.in) {
 		color: var(--muted);

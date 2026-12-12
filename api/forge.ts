@@ -226,10 +226,15 @@ async function readPulls(repo: string, token: string, numbers: number[], withRev
 		.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} ${revision} }`)
 		.join(' ');
 	const query = `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
-	const res = await gh<{ data?: { repository: Record<string, Pull | null> } }>('/graphql', token, {
-		method: 'POST',
-		body: JSON.stringify({ query })
-	});
+	const res = await gh<{ errors?: unknown[]; data?: { repository: Record<string, Pull | null> } }>(
+		'/graphql',
+		token,
+		{
+			method: 'POST',
+			body: JSON.stringify({ query })
+		}
+	);
+	if (withReview && res.errors?.length) throw Error('Incomplete GitHub review response');
 	const found: Record<number, PrFacts> = {};
 	for (const n of numbers) {
 		const p = res.data?.repository[`p${n}`];

@@ -128,7 +128,7 @@
 				<span class="dot radius-circle"></span>
 				<span class="tile-name text-lg">{group.skill}</span>
 				<span class="tile-line text-copy">{group.line}</span>
-				<span class="tile-count">
+				<span class="tile-count text-aside">
 					{group.gates.length - guidelines}
 					{group.gates.length - guidelines === 1 ? 'gate' : 'gates'} · {guidelines}
 					{guidelines === 1 ? 'guideline' : 'guidelines'}
@@ -236,7 +236,6 @@
 	}
 	.tile-count {
 		margin-top: 0.3rem;
-		font-size: 0.82rem;
 		color: var(--muted);
 	}
 	.list {

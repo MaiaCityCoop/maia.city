@@ -91,3 +91,50 @@
 .radius-tile {
 	border-radius: 10px;
 }
+.text-foot {
+	font-size: 0.66rem;
+}
+.text-source {
+	font-size: 0.74rem;
+}
+.text-aside {
+	font-size: 0.82rem;
+}
+.mail-tag {
+	padding: 0 var(--space-2);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-pill);
+	color: var(--muted);
+}
+.mail-tag.loud {
+	color: var(--red);
+	border-color: currentColor;
+}
+.welcome {
+	max-width: 40rem;
+	margin: 3rem auto;
+	padding: 2.4rem 2rem;
+	text-align: center;
+}
+.welcome button.primary {
+	margin-top: 1rem;
+	color: var(--ink);
+}
+button.reference {
+	all: unset;
+	cursor: pointer;
+	display: block;
+	padding: 0.3rem 0;
+	font-size: 0.88rem;
+	color: var(--ink);
+}
+.reference:disabled {
+	cursor: default;
+}
+.reference:hover:not(:disabled) {
+	text-decoration: underline;
+}
+.reference .tag {
+	color: var(--muted);
+	margin-right: 0.45rem;
+}

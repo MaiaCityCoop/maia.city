@@ -24,17 +24,15 @@
 		/** I-139: stories by the column they sit in, and the posts that are live. */
 		stories: { columns: Record<Column, number>; posted: number };
 	};
-	const dashboard = query(async () =>
-		role === 'admin'
-			? Promise.all([
-					op<Summary>('dashboard.summary'),
-					op<Throughput>('harness.metrics').catch(() => null),
-					op<PipelineHealth>('pipeline.health').catch(() => null)
-				])
-			: null
-	);
-	const [s, t, h] = $derived(dashboard.value ?? []);
-	const error = $derived(dashboard.error);
+	const adminQuery = <T>(name: string) =>
+		query(async () => (role === 'admin' ? op<T>(name) : null));
+	const dashboard = adminQuery<Summary>('dashboard.summary');
+	const throughput = adminQuery<Throughput>('harness.metrics');
+	const health = adminQuery<PipelineHealth>('pipeline.health');
+	const s = $derived(dashboard.value);
+	const t = $derived(throughput.value);
+	const h = $derived(health.value);
+	const error = $derived(dashboard.error ?? throughput.error ?? health.error);
 	const lines = $derived(t ? throughputLines(t) : []);
 
 	const sum = (o: Record<string, number> | undefined, keys?: string[]) =>

@@ -1,6 +1,5 @@
 // Intents and the universal entities they reference, through the ops registry.
 import { expect, test } from 'bun:test';
-import { blobHash } from '../api/ops/intents';
 import { activeGate } from './helpers/active-gate';
 import { b64, gateDef } from './helpers/fixtures';
 import { actors, useLocal } from './helpers/local';
@@ -11,7 +10,8 @@ const traveler = actors.traveler;
 const { run } = useLocal('intents', { as: admin });
 const GUIDELINE = 'guideline';
 
-test('BLAKE3 matches the official test vector', () => {
+test('BLAKE3 matches the official test vector', async () => {
+	const { blobHash } = await import('../api/ops/intents');
 	expect(blobHash(new Uint8Array())).toBe(
 		'af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262'
 	);
