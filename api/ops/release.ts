@@ -135,7 +135,7 @@ function releaseCheck(r: SignedCheck): Write {
 
 /**
  * What follows a signature: each intent's trace and its move to Shipping, the 'maia release' check
- * live requires (I-213), and the dispatch that starts the promotion (I-81).
+ * live requires (I-213), and the pinned promotion (I-81).
  */
 async function recordSigning(ctx: OpContext, r: Release) {
 	for (const intent of r.intents)
@@ -160,10 +160,8 @@ async function recordSigning(ctx: OpContext, r: Release) {
 			{ write: releaseCheck({ ...r, signer: ctx.user.name }) },
 			{
 				write: {
-					kind: 'dispatch',
-					event: 'release-signed',
-					payload: { sha: r.next_sha },
-					subject: r.next_sha
+					kind: 'heal',
+					action: { do: 'promote', to: 'live', sha: r.next_sha }
 				}
 			}
 		]

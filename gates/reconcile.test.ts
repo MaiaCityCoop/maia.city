@@ -36,7 +36,7 @@ const healthy = (): Facts => ({
 	now,
 	branches: [
 		{ name: 'main', sha: sha('a'), at: old },
-		{ name: 'next', sha: sha('b'), at: old },
+		{ name: 'next', carried: sha('a'), sha: sha('b'), at: old },
 		{ name: 'live', sha: sha('c'), at: old }
 	],
 	prs: [{ number: 12, sha: sha('d'), at: old }],

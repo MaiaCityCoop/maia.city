@@ -77,6 +77,7 @@ export async function survey(ctx: OpContext) {
 	const swept = await sweepAll(ctx);
 	return {
 		...facts,
+		signed: await latestSigned(ctx),
 		swept,
 		now: Date.now(),
 		served: [
@@ -87,4 +88,11 @@ export async function survey(ctx: OpContext) {
 		drift: await checkRulesets(forge),
 		unproven: await checkProvenance(forge, { next, live })
 	};
+}
+
+export async function latestSigned(ctx: OpContext) {
+	const [row] = await ctx.db.query<{ next_sha: string }>(
+		"SELECT next_sha FROM release WHERE state='signed' ORDER BY signed_at DESC LIMIT 1"
+	);
+	return row?.next_sha;
 }

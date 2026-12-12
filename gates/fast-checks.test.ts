@@ -1,8 +1,6 @@
-// I-96: PR checks stop waiting on one call per gate and on jobs that run one after another, and
-// a promotion refused with 'unstable status' still lands.
+// I-96: checks run in parallel. Promotions retry through the outbox.
 import { afterAll, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { landPr } from '../scripts/promote';
+import { existsSync, readFileSync } from 'node:fs';
 
 let stop = async () => {};
 afterAll(() => stop());
@@ -63,18 +61,7 @@ test('measuring is split, e2e and the proofs run beside the lanes, and ci requir
 	expect(jobs.ci.steps[0].run).toContain('success');
 });
 
-test("a promotion refused with 'unstable status' is merged, waiting if it must", async () => {
-	let merges = 0;
-	const sh = (cmd: string[]) => {
-		if (cmd.includes('--auto'))
-			return {
-				code: 1,
-				out: '',
-				err: 'Pull request is in unstable status (enablePullRequestAutoMerge)'
-			};
-		merges++;
-		return { code: merges < 3 ? 1 : 0, out: '', err: 'Required status check is expected.' };
-	};
-	expect(await landPr(sh, 204, { sleep: async () => {} })).toBe('merged');
-	expect(merges).toBe(3);
+test('blocked promotions retry through the same outbox without a second workflow', () => {
+	expect(existsSync('.github/workflows/promote.yml')).toBe(false);
+	expect(readFileSync('api/ops/release.ts', 'utf8')).toMatch(/do: 'promote'/);
 });

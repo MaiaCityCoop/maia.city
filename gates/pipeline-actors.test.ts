@@ -167,7 +167,7 @@ test("the pipeline's tick surveys, and its answer is planned into exactly one he
 	expect(has({ do: 'cancel', run: 2 })).toBe(true);
 	expect(has({ do: 'rerun', run: 3 })).toBe(true);
 	expect(has({ do: 'dispatch', workflow: 'deploy', ref: 'next' })).toBe(true);
-	expect(has({ do: 'land', pr: 5 })).toBe(true);
+	expect(has({ do: 'promote', to: 'next', sha: 'p5' })).toBe(true);
 	const keys = healed.map((h) => JSON.stringify(h));
 	expect(new Set(keys).size).toBe(keys.length);
 	// Each step is in the one trace, the survey's plan in words, its alarm named.
