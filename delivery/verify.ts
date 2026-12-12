@@ -39,7 +39,11 @@ export async function collect(ws: string, assignment: Assignment, lanes: number)
 	const groups = batches(tasks, lanes);
 	const rows = await inParallel(groups, lanes, (group, lane) => measureBatch(ws, group, lane));
 	const readings = rows.flatMap((r) => Array.from(r, ([g, m]) => ({ key: g.key, value: m.value })));
-	if (readings.length !== keys.size) throw Error('Incomplete measurements');
+	if (readings.length !== keys.size) {
+		const seen = new Set(readings.map((r) => r.key));
+		const missing = tasks.filter((t) => !seen.has(t.key)).map((t) => t.spec.path);
+		throw Error('Incomplete measurements ' + JSON.stringify(missing));
+	}
 	return readings;
 }
 

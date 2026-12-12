@@ -250,7 +250,14 @@ test('only trusted main jobs can get reporting identity and only measure touches
 			expect(
 				j.steps?.filter((s) => s.uses?.startsWith('actions/checkout')).map((s) => s.with)
 			).toEqual([{ path: 'runner', 'persist-credentials': false }]);
-			expect(j.steps?.filter((s) => s.run)).toHaveLength(name === 'report' ? 2 : 1);
+			const runs = j.steps?.filter((step) => step.run) ?? [];
+			if (name === 'report') {
+				expect(runs.shift()).toMatchObject({
+					env: { EVIDENCE_ID: '${{ needs.measure.outputs.evidence }}' },
+					run: '[[ "$EVIDENCE_ID" =~ ^[1-9][0-9]*$ ]]'
+				});
+			}
+			expect(runs).toHaveLength(name === 'report' ? 2 : 1);
 		}
 	}
 	expect(wf.jobs.measure.needs).toBe('plan');

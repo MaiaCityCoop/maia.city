@@ -3,7 +3,7 @@
 // protected.json is the one written by hand. Live carries them in its bundle (wanted) and its
 // healing pass holds GitHub's rulesets to them (drift); scripts/rulesets.ts writes the generated
 // files and checks the same from a shell.
-import { canonical } from './gates/def-hash';
+import { canonical } from './gates';
 import protectedRuleset from '../.github/rulesets/protected.json';
 import { BRANCHES, requiredOn, type Branch } from './checks';
 

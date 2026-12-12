@@ -22,7 +22,7 @@ test('a failed or missing metric cannot pass as a genuine zero', async () => {
 			writeFileSync(join(ws, check.path), bytes);
 			const run = () => collect(ws, { checks: [check] }, 1);
 			if (index === 0) expect(await run()).toEqual([{ key: check.key, value: 0 }]);
-			else await expect(run()).rejects.toThrow();
+			else await expect(run()).rejects.toThrow('Incomplete measurements ["measure.ts"]');
 		} finally {
 			rmSync(ws, { recursive: true, force: true });
 		}
