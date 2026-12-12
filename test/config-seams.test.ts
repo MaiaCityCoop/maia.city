@@ -2,29 +2,7 @@
 // runs on a throwaway tree with one violation per shape next to the allowed forms, then on this
 // repository.
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-
-const ROOT = resolve(import.meta.dir, '..');
-
-type Run = { count: number; log: string };
-const measure = (name: string, cwd = ROOT): Run => {
-	const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch', `${name}.ts`)], { cwd });
-	return { count: Number(r.stdout.toString().trim()), log: r.stderr.toString() };
-};
-const on = (files: Record<string, string>, name: string): Run => {
-	const dir = mkdtempSync(join(tmpdir(), 'i179-'));
-	try {
-		for (const [path, text] of Object.entries(files)) {
-			mkdirSync(dirname(join(dir, path)), { recursive: true });
-			writeFileSync(join(dir, path), text);
-		}
-		return measure(name, dir);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-};
+import { measure, on } from './helpers/measure';
 
 describe('rule 21: the environment is read only in api/config.ts', () => {
 	test('reads outside config are found; config, src/env.ts and the local entry points are not', () => {

@@ -3,15 +3,7 @@
 // measure counts), each file is read once, and a measure prints its findings and count through
 // report(). Not a gate by itself. A throwaway tree outside git (a measure's own test) is walked.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-
-const isFile = (path: string) => {
-	try {
-		return statSync(path).isFile();
-	} catch {
-		return false; // listed but not in this checkout (deleted, sparse)
-	}
-};
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 
 /** Every file under dir, for a tree git does not hold. */
 const walk = (dir: string): string[] =>
@@ -21,18 +13,23 @@ const walk = (dir: string): string[] =>
 		return statSync(p).isDirectory() ? walk(p) : [p];
 	});
 
+// Fixtures can live outside Git. A broken index in a checkout must never switch to a walk.
 const list = (): string[] => {
-	try {
-		return execFileSync('git', ['ls-files', '-z'], {
-			encoding: 'utf8',
-			stdio: ['ignore', 'pipe', 'ignore'],
-			maxBuffer: 64 * 1024 * 1024
-		})
-			.split('\0')
-			.filter((f) => f && isFile(f));
-	} catch {
-		return walk('.'); // not a git work tree: a measure's test planted these files
+	if (!existsSync('.git')) {
+		if (existsSync('bun.lock') || existsSync('bun.lockb'))
+			throw new Error('Missing Git metadata for scanner checkout');
+		return walk('.');
 	}
+	const paths = execFileSync('git', ['ls-files', '-z'], {
+		encoding: 'utf8',
+		maxBuffer: 64 * 1024 * 1024
+	})
+		.split('\0')
+		.filter(Boolean);
+	if (!paths.length) throw new Error('Empty Git index');
+	for (const path of paths)
+		if (!statSync(path).isFile()) throw new Error('Missing tracked file ' + path);
+	return paths;
 };
 
 let all: string[] | undefined;
@@ -49,19 +46,24 @@ const under = (path: string, root: string) =>
 			.some((p) => p.startsWith('.') || p === 'node_modules'));
 
 /** The tracked files in these folders (or these files themselves). */
-export const files = (...roots: string[]) =>
-	tracked().filter((f) => roots.some((r) => under(f, r)));
+export const files = (...roots: string[]) => {
+	const paths = tracked().filter((f) => roots.some((r) => under(f, r)));
+	if (!paths.length) throw new Error('No scanner inputs under ' + roots.join(', '));
+	// Partial test fixtures select a union. In the actual package every required root must contribute.
+	if (tracked().includes('bun.lock'))
+		for (const root of roots) {
+			if (root !== 'mods' && !paths.some((f) => under(f, root)))
+				throw new Error('No scanner inputs under ' + root);
+		}
+	return paths;
+};
 
 const texts = new Map<string, string>();
-/** A file's text, read once; '' when this checkout does not have it. */
+/** Read once. An unreadable input must fail the measurement. */
 export const text = (path: string) => {
 	let t = texts.get(path);
 	if (t === undefined) {
-		try {
-			t = readFileSync(path, 'utf8');
-		} catch {
-			t = '';
-		}
+		t = readFileSync(path, 'utf8');
 		texts.set(path, t);
 	}
 	return t;

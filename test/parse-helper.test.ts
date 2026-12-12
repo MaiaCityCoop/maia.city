@@ -3,6 +3,7 @@
 // renamed imports and this repository's re-exports), and that G-213's measure
 // (gates/arch/dynamic-code.ts) rebuilt on it counts every dodge a line regex let through, while a
 // comment, a string or an unrelated member named eval never count.
+import { scannerCount } from './helpers/measure';
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -189,6 +190,6 @@ describe('G-213 rebuilt: the dodges a line regex let through are counted', () =>
 	test('this repository has none', () => {
 		const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch/dynamic-code.ts')], { cwd: ROOT });
 		expect(r.stderr.toString()).toBe('');
-		expect(Number(r.stdout.toString().trim())).toBe(0);
+		expect(scannerCount(r)).toBe(0);
 	});
 });

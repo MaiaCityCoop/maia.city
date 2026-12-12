@@ -2,27 +2,8 @@
 // a throwaway tree holding each shape it counts (it must find every one, with file and line) and the
 // forms that are fine (inside the shell, signed-out pages, content headings), then on this repository.
 import { expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-
-const ROOT = resolve(import.meta.dir, '..');
-const run = (cwd: string) => {
-	const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch/chrome-outside-shell.ts')], { cwd });
-	return { count: Number(r.stdout.toString().trim()), log: r.stderr.toString() };
-};
-const on = (files: Record<string, string>) => {
-	const dir = mkdtempSync(join(tmpdir(), 'i196-'));
-	try {
-		for (const [path, text] of Object.entries(files)) {
-			mkdirSync(dirname(join(dir, path)), { recursive: true });
-			writeFileSync(join(dir, path), text);
-		}
-		return run(dir);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-};
+import { on as planted, measure as scan } from './helpers/measure';
+const on = (tree: Record<string, string>) => planted(tree, 'chrome-outside-shell');
 
 test('every shape of chrome outside the shell is found, with its file and line', () => {
 	const r = on({
@@ -71,5 +52,5 @@ test('the shell, signed-out pages, the account menu and content headings are fin
 });
 
 test('this repository has no chrome outside the shell', () => {
-	expect(run(ROOT).count).toBe(0);
+	expect(scan('chrome-outside-shell').count).toBe(0);
 });

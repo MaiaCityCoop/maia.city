@@ -2,31 +2,8 @@
 // is run on a throwaway tree holding one violation per shape it counts (it must find every one, with
 // file and line) and the safe forms next to them (it must find none of those), then on this repository.
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { measure, on } from './helpers/measure';
 
-const ROOT = resolve(import.meta.dir, '..');
-
-type Run = { count: number; log: string };
-const measure = (name: string, cwd = ROOT): Run => {
-	const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch', `${name}.ts`)], { cwd });
-	return { count: Number(r.stdout.toString().trim()), log: r.stderr.toString() };
-};
-
-const on = (files: Record<string, string>, name: string, setup?: (dir: string) => void): Run => {
-	const dir = mkdtempSync(join(tmpdir(), 'i185-'));
-	try {
-		for (const [path, text] of Object.entries(files)) {
-			mkdirSync(dirname(join(dir, path)), { recursive: true });
-			writeFileSync(join(dir, path), text);
-		}
-		setup?.(dir);
-		return measure(name, dir);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-};
 const lines = (...l: string[]) => l.join('\n');
 /** A tree's own scripts/golden.ts, whose surface() answers these ops (I-332). */
 const surfaceOf = (ops: object[]) =>
