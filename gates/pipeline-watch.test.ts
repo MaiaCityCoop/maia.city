@@ -1,40 +1,16 @@
-// G (I-271) A pipeline watcher: live notices stalls, ceilings and drift, and an agent acts on them.
-// 2026-12-10: the Reconcile workflow woke itself 2,500+ times an hour and spent the App's write limit,
-// needs-fixing.yml's schedule ran once in three hours, and 76 claims expired while held in a week;
-// each was found only by a person's audit. Now live measures the pipeline itself:
-//   - every signal is computed from live's own records by one pure function (api/watch.ts), and its
-//     threshold is code beside it;
-//   - Neon's schedule runs the watch (/jobs/watch, every 10 minutes): a crossed threshold writes a
-//     trace record on the intents concerned (or a pipeline record) and fires the watcher, a cloud
-//     worker run with the signals and their evidence as data, at most once per signal and window;
-//   - pipeline.health answers each signal, its threshold and its last value, and the Dashboard shows it;
-//   - cloud/worker.md says what a watcher run may do: never loosen a gate, merge or sign.
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
+// Live records advisory evidence once per signal per window.
+import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
-import { signalsOf, THRESHOLDS, WINDOW_MS, watcherText, type WatchFacts } from '../api/watch';
-
-const admin: User = { id: 'u-watch', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
+import { signalsOf, THRESHOLDS, WINDOW_MS, type WatchFacts } from '../api/watch';
+const { run, sql, ctx } = useLocal('gate-pipeline-watch');
 const read = (f: string) => readFileSync(f, 'utf8');
 const HOUR = 3_600_000;
 let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
-const fired: string[] = [];
-const { run, sql, ctx } = useLocal('gate-pipeline-watch', { as: admin });
-const watch = async (now?: number): Promise<{ crossed: string[]; fired: string[] }> =>
-	(await import('../api/ops/watch')).watch(ctx, now);
-
+const watch = async (now?: number) => (await import('../api/ops/watch')).watch(ctx, now);
 beforeAll(async () => {
 	app = (await import('../api/index')).app as never;
-	(await import('../api/cloud-worker')).setFire(async (text) => void fired.push(text));
 });
-afterAll(async () => {
-	(await import('../api/cloud-worker')).setFire(null);
-});
-beforeEach(() => {
-	fired.length = 0;
-});
-
 const quiet: WatchFacts = {
 	now: Date.parse('2026-12-10T12:00:00Z'),
 	prs: [],
@@ -57,7 +33,7 @@ test('each signal is computed from facts by one function, against its threshold 
 			'conflict_untaken',
 			'red_unfixed',
 			'outbox_waiting:github',
-			'outbox_waiting:claudeTasks',
+			'outbox_waiting:postmark',
 			'revert_rate',
 			'gate_failure_rate',
 			'main_gate_failure_rate'
@@ -80,10 +56,10 @@ test('each signal is computed from facts by one function, against its threshold 
 				intent: 'i-3',
 				name: 'I-3',
 				pr: 903,
-				why: 'its worker went quiet',
+				why: 'no recent push',
 				pushed_at: now - 5 * HOUR
 			},
-			// Fresh: its worker was just woken, so it is not stalled yet.
+			// Fresh: recent push, so it is not stalled yet.
 			{ intent: 'i-4', name: 'I-4', pr: 904, why: 'ci failure', pushed_at: now - 10 * 60_000 },
 			{ intent: 'i-5', name: 'I-5', pr: 905, why: null, pushed_at: now - 9 * HOUR }
 		],
@@ -93,7 +69,7 @@ test('each signal is computed from facts by one function, against its threshold 
 		})),
 		outbox: [
 			{ adapter: 'github', created_at: now - 45 * 60_000 },
-			{ adapter: 'claudeTasks', created_at: now - 60_000 }
+			{ adapter: 'postmark', created_at: now - 60_000 }
 		],
 		ceilings: [
 			{ name: 'github_writes_per_hour', used: 390, limit: 400, use: 0.975 },
@@ -113,7 +89,7 @@ test('each signal is computed from facts by one function, against its threshold 
 	expect(by.claims_expired.about).toHaveLength(THRESHOLDS.claims_expired + 1);
 	expect(by.claims_expired.evidence).toContain('I-100');
 	expect(by['outbox_waiting:github']).toMatchObject({ value: 45, crossed: true });
-	expect(by['outbox_waiting:claudeTasks']).toMatchObject({ value: 1, crossed: false });
+	expect(by['outbox_waiting:postmark']).toMatchObject({ value: 1, crossed: false });
 	expect(by['ceiling:github_writes_per_hour'].crossed).toBe(true);
 	expect(by['ceiling:actions_at_once'].crossed).toBe(false);
 	// Unknown is not healthy and not crossed: it says unknown.
@@ -122,14 +98,9 @@ test('each signal is computed from facts by one function, against its threshold 
 	expect(by.gate_failure_rate.crossed).toBe(false);
 	expect(by.main_gate_failure_rate.crossed).toBe(true);
 	expect(by.conflict_untaken.evidence).toContain('#901');
-
-	const text = watcherText(off.filter((s) => s.crossed));
-	expect(text.startsWith('Watch the pipeline:')).toBe(true);
-	expect(text).toContain('conflict_untaken');
-	expect(text).toContain('#901');
 });
 
-test('a crossed threshold traces on the intent concerned and fires the watcher once per window', async () => {
+test('a crossed threshold traces on the intent concerned and records the signal once per window', async () => {
 	const { id } = await run('intent.create', { title: 'Has a stalled PR' });
 	await run('intent.update', { intent: id, pr_number: 931 });
 	const pushed = new Date(Date.now() - 4 * HOUR).toISOString();
@@ -150,27 +121,27 @@ test('a crossed threshold traces on the intent concerned and fires the watcher o
 	const now = Date.now();
 	const first = await watch(now);
 	expect(first.crossed).toContain('conflict_untaken');
-	expect(first.fired).toContain('conflict_untaken');
-	expect(fired).toHaveLength(1);
-	expect(fired[0]).toStartWith('Watch the pipeline:');
-	expect(fired[0]).toContain('#931');
-	const traced = await sql(
-		`SELECT t.title, t.subject FROM trace t JOIN ref r ON r.from_id = t.id AND r.rel = 'about'
+	expect(first.recorded).toContain('conflict_untaken');
+	const traced = () =>
+		sql(
+			`SELECT t.title, t.subject, t.description FROM trace t JOIN ref r ON r.from_id = t.id AND r.rel = 'about'
 		 WHERE r.to_id = $1 AND t.subject = 'watch:conflict_untaken'`,
-		[id]
-	);
-	expect(traced).toHaveLength(1);
+			[id]
+		);
+	expect(await traced()).toHaveLength(1);
+	expect(JSON.stringify(await traced())).toContain('#931');
 
-	// Still crossed an hour later: no second fire, no second record.
+	// Still crossed an hour later: no second record.
 	const again = await watch(now + HOUR);
 	expect(again.crossed).toContain('conflict_untaken');
-	expect(again.fired).toEqual([]);
-	expect(fired).toHaveLength(1);
+	expect(again.recorded).toEqual([]);
+	expect(await traced()).toHaveLength(1);
 
-	// After the window it fires once more.
+	// After the window another record is due.
 	const later = await watch(now + WINDOW_MS + HOUR);
-	expect(later.fired).toContain('conflict_untaken');
-	expect(fired).toHaveLength(2);
+	expect(later.recorded).toContain('conflict_untaken');
+	expect(await traced()).toHaveLength(2);
+	expect(await sql('select key from forge_outbox')).toEqual([]);
 });
 
 test('pipeline.health answers each signal, its threshold and its last value', async () => {
@@ -189,12 +160,15 @@ test("Neon's schedule runs the watch every 10 minutes", async () => {
 	);
 	const res = await app.request('/jobs/watch', { method: 'POST' });
 	expect(res.status).toBe(200);
-	expect(await res.json()).toMatchObject({ crossed: expect.any(Array), fired: expect.any(Array) });
+	expect(await res.json()).toMatchObject({
+		crossed: expect.any(Array),
+		recorded: expect.any(Array)
+	});
 });
 
 test("the watcher's limits are in cloud/worker.md and the Dashboard shows the health card", () => {
 	const worker = read('cloud/worker.md');
-	expect(worker).toContain('Watch the pipeline');
+	expect(worker).toMatch(/never[^.]*sign/i);
 	expect(worker).toContain('pipeline.health');
 	expect(worker).toMatch(/never loosen a gate/i);
 	expect(read('src/lib/Dashboard.svelte')).toContain("'pipeline.health'");

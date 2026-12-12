@@ -17,6 +17,17 @@ async function functionEnv(vars: Record<string, string | undefined>) {
 	}
 }
 
+test('the function requires the candidate and API bundle identity even when omitted', async () => {
+	for (const [MAIA_COMMIT, MAIA_BUNDLE] of [
+		['a'.repeat(40), 'b'.repeat(64)],
+		[undefined, undefined]
+	]) {
+		const env = await functionEnv({ MAIA_COMMIT, MAIA_BUNDLE });
+		expect(env.MAIA_COMMIT).toEqual({ value: MAIA_COMMIT, required: true });
+		expect(env.MAIA_BUNDLE).toEqual({ value: MAIA_BUNDLE, required: true });
+	}
+});
+
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pem = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
 

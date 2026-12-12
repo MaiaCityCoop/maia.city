@@ -11,6 +11,16 @@ export type Ceiling = {
 	source: string;
 };
 export type Throughput = {
+	delivery?: {
+		admitted: number;
+		verified: number;
+		verified_per_hour: number | null;
+		observed: number;
+		releases: number;
+		conflicts: number;
+		failed: number;
+		expired: number;
+	} | null;
 	flow: {
 		merged_per_day: number;
 		live_per_day: number;
@@ -94,9 +104,6 @@ export function qualityLine(q: NonNullable<Throughput['quality']>): string {
 }
 
 export const CEILING_LABEL: Record<string, string> = {
-	worker_fires_per_hour: 'worker fires an hour',
-	claude_task_per_hour: "Claude's runs an hour per task",
-	claude_account_per_hour: "Claude's runs an hour per account",
 	github_writes_per_minute: 'GitHub writes a minute',
 	github_writes_per_hour: 'GitHub writes an hour',
 	actions_at_once: 'Actions runs at once',
@@ -126,6 +133,14 @@ export function slowestStage(t: Throughput): [string, Spread] | null {
 
 /** The card's lines, in reading order; the last names the nearest ceiling and its use. */
 export function throughputLines(t: Throughput): string[] {
+	const d = t.delivery;
+	if (d)
+		return [
+			`${d.verified_per_hour ?? '—'} verified per hour`,
+			`${d.admitted} admitted · ${d.verified} verified · ${d.observed} live`,
+			`${d.releases} observed releases · ${d.conflicts} conflicts`,
+			`${d.failed} failed batches · ${d.expired} expired leases`
+		];
 	const c = t.cost_per_merge;
 	const slow = slowestStage(t);
 	const near = t.ceilings.find((x) => x.name === t.nearest);

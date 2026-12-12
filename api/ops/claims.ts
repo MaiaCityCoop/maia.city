@@ -15,7 +15,6 @@ import {
 } from './intents';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { boardWaits, NEED_LEVELS, waitsOf, waitText } from './needs';
-import { startWorker, tellIntents } from './worker';
 import { CLAIM_LOCK, transaction } from './tx';
 
 const token = z.number().int().positive();
@@ -71,7 +70,7 @@ export const claimOps = [
 		name: 'intent.claim',
 		kind: 'mutation',
 		description:
-			"Claim an idea, defined or working intent for this session (an idea before your first edit on it, delegated or not: it stays an idea and shows under Define, I-187) and get its brief plus { token, expires_at }: the intent as intent.get, cut to what the work needs (its own gates, not the global ones; the newest 10 trace titles and trace_count; artifacts by id, kind and title), small enough to keep (I-216). Read the rest with intent.get. A defined intent moves to working. Refused with 'claimed' while another session's lease runs; claiming again in the same session renews it. Every execute of this session renews it and answers the board's unread messages for it under board (I-280); intent.heartbeat renews it by itself (default lease 10 minutes), free it with intent.release; it ends by itself when the intent is merged or archived (I-245). While you hold it, every other session's edit of the intent is refused (claimed, I-201); one refused that way stops before any edit and may leave you an intent.message.",
+			"Claim an idea, defined or working intent for this session (an idea before your first edit on it, delegated or not: it stays an idea and shows under Building, I-187) and get its brief plus { token, expires_at }: the intent as intent.get, cut to what the work needs (its own gates, not the global ones; the newest 10 trace titles and trace_count; artifacts by id, kind and title), small enough to keep (I-216). Read the rest with intent.get. A defined intent moves to working. Refused with 'claimed' while another session's lease runs; claiming again in the same session renews it. Every execute of this session renews it and answers the board's unread messages for it under board (I-280); intent.heartbeat renews it by itself (default lease 10 minutes), free it with intent.release; it ends by itself when the intent is merged or archived (I-245). While you hold it, every other session's edit of the intent is refused (claimed, I-201); one refused that way stops before any edit and may leave you an intent.message.",
 		input: z.object({ intent: intentKey, lease_s: z.number().int().min(60).max(3600).optional() }),
 		run: async (ctx, i) => {
 			const { id, claim } = await transaction(ctx, async (ctx) => {
@@ -82,7 +81,7 @@ export const claimOps = [
 					ctx.db.query<{ state: string }>('SELECT state FROM intent WHERE id = $1', [id])
 				);
 				// I-187: any idea is claimed to be defined, delegated or not; it stays an idea until the
-				// session defines it, and the board shows it under Define with its holder.
+				// session defines it, and the board shows it under Building with its holder.
 				if (!HOLDABLE.includes(intent.state))
 					throw new OpError(400, `not_claimable: ${intent.state}`);
 				const holder = holderOf(ctx);
@@ -191,7 +190,7 @@ export const claimOps = [
 		name: 'intent.delegate',
 		kind: 'mutation',
 		description:
-			"Delegate an intent (usually an idea) to an agent kind ('claude'), or null to take it back. On live a new delegation to Claude starts its own cloud session (I-215): live fires the Maia cloud worker, which claims it and builds it. One that needs intents not yet at their level (intent.needs) waits, says so on its trace, and starts when the last of them lands (I-260).",
+			'Record a manual assignment to Claude, or null to withdraw it. This adds a trace entry. An operator must start the session and claim the intent separately.',
 		input: z.object({
 			intent: intentKey,
 			to: z.enum(['claude']).nullable(),
@@ -199,33 +198,25 @@ export const claimOps = [
 		}),
 		run: async (ctx, i) => {
 			const id = await intentId(ctx, i.intent);
-			const row = await one(
-				ctx.db.query<{
-					state: string;
-					delegate_to: string | null;
-					name: string;
-					title: string;
-				}>(`SELECT state, delegate_to, 'I-' || seq AS name, title FROM intent WHERE id = $1`, [id])
-			);
-			if (i.to && !HOLDABLE.includes(row.state))
-				throw new OpError(400, `not_delegable: ${row.state}`);
-			await ctx.db.query(
-				`UPDATE intent SET delegate_to = $2, delegated_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END,
-				   updated_at = now() WHERE id = $1`,
-				[id, i.to]
-			);
-			const done = await appendTrace(ctx, {
-				about: [id],
-				kind: 'decided',
-				title: i.to ? `Delegated to ${i.to}` : 'Delegation withdrawn',
-				description: i.note
+			return transaction(ctx, async (ctx) => {
+				if (i.to) await assertRevisionEditable(ctx, id);
+				const row = await one(
+					ctx.db.query<{ state: string }>('SELECT state FROM intent WHERE id=$1 FOR UPDATE', [id])
+				);
+				if (i.to && !HOLDABLE.includes(row.state))
+					throw new OpError(400, `not_delegable: ${row.state}`);
+				await ctx.db.query(
+					`UPDATE intent SET delegate_to = $2, delegated_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END,
+ updated_at = now() WHERE id = $1`,
+					[id, i.to]
+				);
+				return appendTrace(ctx, {
+					about: [id],
+					kind: 'decided',
+					title: i.to ? `Delegated to ${i.to}` : 'Delegation withdrawn',
+					description: i.note
+				});
 			});
-			if (i.to === 'claude' && row.delegate_to !== 'claude')
-				await startWorker(ctx, { id, name: row.name, title: row.title });
-			// I-265: taken back, its actor stops waiting or starting.
-			if (!i.to && row.delegate_to === 'claude')
-				await tellIntents(ctx, [{ key: id, type: 'withdraw', payload: {} }]);
-			return done;
 		}
 	}),
 	// I-260: the order of work is links between intents, not a phrase in a description.
@@ -233,7 +224,7 @@ export const claimOps = [
 		name: 'intent.needs',
 		kind: 'mutation',
 		description:
-			"Set what an intent needs before its work may start, replacing its list: other intents, each at level 'merged' (default: its code is on main, to build on) or 'live' (its behaviour runs on live). Only while the intent is idea, defined or working. Refused for an unknown intent (not_found), the intent itself (self) and a cycle (cycle). A delegation to Claude waits until every need has reached its level, and its worker starts when the last one does; an archived need never lands, so its card says so and a person decides. Set one only where the intent calls, imports, extends or removes code not on main yet (I-367): touching the same files is never a need, since slices that share files merge main and live heals the conflict.",
+			"Replace an intent's dependencies before admission. With delivery active, merged requires a verified revision in a green snapshot and live requires observed deployment. Shared files alone are not dependencies. Waiting intents remain visible for manual coordination.",
 		input: z.object({
 			intent: intentKey,
 			needs: z
@@ -242,18 +233,11 @@ export const claimOps = [
 		}),
 		run: async (ctx, i) => {
 			const id = await intentId(ctx, i.intent);
-			const { done, wake } = await transaction(ctx, async (ctx) => {
+			return transaction(ctx, async (ctx) => {
 				await assertRevisionEditable(ctx, id);
 				const row = await one(
-					ctx.db.query<{
-						state: string;
-						name: string;
-						title: string;
-						free: boolean;
-					}>(
-						`SELECT i.state, 'I-' || i.seq AS name, i.title,
-				        (i.delegate_to = 'claude' AND i.pr_number IS NULL) AS free
-				 FROM intent i WHERE i.id = $1`,
+					ctx.db.query<{ state: string; name: string }>(
+						`SELECT state, 'I-' || seq AS name FROM intent WHERE id=$1`,
 						[id]
 					)
 				);
@@ -282,7 +266,7 @@ export const claimOps = [
 				);
 				if (loop)
 					throw new OpError(400, `cycle: ${row.name} is already needed by what it would need`);
-				const before = (await waitsOf(ctx, [id])).get(id) ?? [];
+
 				await ctx.db.query(
 					`WITH gone AS (DELETE FROM intent_need WHERE intent_id = $1 AND NOT (need_id = ANY($2::uuid[])))
 				 INSERT INTO intent_need (intent_id, need_id, level)
@@ -291,22 +275,13 @@ export const claimOps = [
 					[id, needs.map((n) => n.id), needs.map((n) => n.level)]
 				);
 				const after = (await waitsOf(ctx, [id])).get(id) ?? [];
-				const done = await appendTrace(ctx, {
+				return appendTrace(ctx, {
 					about: [id, ...needs.map((n) => n.id)],
 					kind: 'decided',
 					title: after.length ? `Needs ${waitText(after)}` : 'Waits for nothing',
 					description: `Its needs: ${needs.length ? needs.map((n) => `${n.name} (${n.level})`).join(', ') : 'none'}.`
 				});
-				return {
-					done,
-					wake:
-						row.free && before.length && !after.length
-							? { id, name: row.name, title: row.title }
-							: null
-				};
 			});
-			if (wake) await startWorker(ctx, wake);
-			return done;
 		}
 	}),
 	// I-260: the board's cards say what they wait for.
@@ -318,12 +293,12 @@ export const claimOps = [
 		input: z.object({}),
 		run: boardWaits
 	}),
-	// I-49: work that waits for a person says so on its card, and workers leave it alone.
+	// I-49: work that waits for a person says so on its card, and is absent from the queue.
 	defineOp({
 		name: 'intent.ask',
 		kind: 'mutation',
 		description:
-			"Say an intent waits for a person's decision (for example loosening an approved gate). The question shows on its card and workers are not offered it until intent.decide answers it.",
+			"Say an intent waits for a person's decision (for example loosening an approved gate). The question shows on its card and it stays out of the queue until intent.decide answers it.",
 		input: z.object({ intent: intentKey, question: z.string().trim().min(1).max(280) }),
 		run: (ctx, i) =>
 			setDecision(ctx, i.intent, i.question, 'blocked', `Needs a decision: ${i.question}`)
@@ -332,7 +307,7 @@ export const claimOps = [
 		name: 'intent.decide',
 		kind: 'mutation',
 		description:
-			'Answer the question an intent waits on (intent.ask): clears it from the card and offers the intent to workers again.',
+			'Answer the question an intent waits on (intent.ask): clears it from the card and restores queue eligibility.',
 		input: z.object({ intent: intentKey, decision: z.string().trim().min(1).max(280) }),
 		run: (ctx, i) => setDecision(ctx, i.intent, null, 'decided', `Decided: ${i.decision}`)
 	}),

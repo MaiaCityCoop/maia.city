@@ -181,7 +181,7 @@ async function runTimes(since: number): Promise<RunTime[] | null> {
 
 /** What throughput reads: the marks, PR verdicts, fix rounds, the outbox and GitHub's run timing. */
 async function read(ctx: OpContext, w: Win, window: string[]) {
-	const [events, verdicts, fixes, outbox, runs, missed] = await Promise.all([
+	const [events, verdicts, fixes, outbox, runs, missed, [delivery]] = await Promise.all([
 		ctx.db.query<{ intent: string; mark: Mark; at: string }>(MARK_SQL, window),
 		ctx.db.query<{ n: number }>(
 			`SELECT count(*)::int AS n FROM verdict WHERE pr_number IS NOT NULL AND at >= $1 AND at < $2`,
@@ -192,22 +192,36 @@ async function read(ctx: OpContext, w: Win, window: string[]) {
 			window
 		),
 		ctx.db.query<{
-			adapter: string;
 			sent_at: string | null;
 			attempts: number;
-			task: string | null;
 		}>(
-			`SELECT adapter, sent_at, attempts, task FROM (
-			    SELECT adapter, coalesce(sent_at, CASE WHEN task IS NOT NULL THEN parked_at END) AS sent_at,
-			           attempts, task, created_at FROM forge_outbox
-			 ) charges
-			 WHERE (sent_at >= $1 AND sent_at < $2) OR (attempts > 0 AND created_at >= $1 AND created_at < $2)`,
+			`SELECT sent_at,attempts FROM forge_outbox WHERE adapter='github' AND
+ ((sent_at >= $1 AND sent_at < $2) OR (sent_at IS NULL AND attempts>0 AND created_at >= $1 AND created_at < $2))`,
 			window
 		),
 		runTimes(w.start),
-		missedRuns(ctx, w)
+		missedRuns(ctx, w),
+		ctx.db.query<{
+			admitted: number;
+			verified: number;
+			observed: number;
+			releases: number;
+			conflicts: number;
+			failed: number;
+			expired: number;
+		}>(
+			'SELECT admitted,verified,observed,releases,conflicts,failed,expired FROM delivery.rates($1,$2)',
+			window
+		)
 	]);
 	return {
+		delivery: delivery
+			? {
+					...delivery,
+					verified_per_hour:
+						w.end > w.start ? round((delivery.verified * 3600000) / (w.end - w.start), 2) : null
+				}
+			: null,
 		events: events.map((e) => ({ ...e, at: new Date(e.at).getTime() })),
 		verdicts: verdicts[0]!.n,
 		fixes: fixes[0]!.n,
@@ -270,32 +284,12 @@ const missedBy = (by: Record<string, number>) =>
 				.join(', ')})`
 		: '';
 
-const OUTBOX = 'the outbox (includes unconfirmed reserved starts)';
-
-/** I-287: the busiest worker task's fires in an hour; one sent before tasks were named went to the first. */
-function busiestTask(r: Read) {
-	const { tasks } = config.cloudWorker;
-	const times = (id: string) =>
-		r.outbox
-			.filter((o) => o.adapter === 'claudeTasks' && o.sent_at && (o.task ?? tasks[0].id) === id)
-			.map((o) => new Date(o.sent_at!).getTime())
-			.sort((a, b) => a - b);
-	return Math.max(...tasks.map((t) => busiest(times(t.id), 3_600_000)));
-}
-
-/** Every hard ceiling with its busiest use in the window. */
+const OUTBOX = 'the GitHub outbox';
 function ceilingsOf(r: Read, w: Win): Ceiling[] {
-	const sent = (adapter: string) =>
-		r.outbox
-			.filter((o) => o.adapter === adapter && o.sent_at)
-			.map((o) => new Date(o.sent_at!).getTime())
-			.sort((a, b) => a - b);
-	const refused = (adapter: string) =>
-		r.outbox.filter((o) => o.adapter === adapter && o.attempts > 0).length;
-	const fires = busiest(sent('claudeTasks'), 3_600_000);
-	const cw = config.cloudWorker;
-	const perTask = busiestTask(r);
-	const github = sent('github');
+	const github = r.outbox
+		.flatMap((o) => (o.sent_at ? [new Date(o.sent_at).getTime()] : []))
+		.sort((a, b) => a - b);
+	const refused = r.outbox.filter((o) => o.attempts > 0).length;
 	const now = Date.now();
 	const actions = r.runs
 		? peak(
@@ -305,37 +299,18 @@ function ceilingsOf(r: Read, w: Win): Ceiling[] {
 		: null;
 	return [
 		ceiling(
-			'worker_fires_per_hour',
-			fires,
-			cw.firesPerHour,
-			`${OUTBOX}: starts charged in the busiest hour`,
-			refused('claudeTasks')
-		),
-		ceiling(
-			'claude_task_per_hour',
-			perTask,
-			cw.taskPerHour,
-			`${OUTBOX}: the busiest task's fires against Claude's limit per task`
-		),
-		ceiling(
-			'claude_account_per_hour',
-			fires,
-			cw.accountPerHour,
-			`${OUTBOX}: our fires only; the account's other runs are not seen`
-		),
-		ceiling(
 			'github_writes_per_minute',
 			busiest(github, 60_000),
 			BUDGET.perMinute,
 			`${OUTBOX}: writes sent in the busiest minute; refused counts those GitHub paused`,
-			refused('github')
+			refused
 		),
 		ceiling(
 			'github_writes_per_hour',
 			busiest(github, 3_600_000),
 			BUDGET.perHour,
 			`${OUTBOX}: writes sent in the busiest hour`,
-			refused('github')
+			refused
 		),
 		ceiling(
 			'actions_at_once',
@@ -365,6 +340,7 @@ export async function throughput(ctx: OpContext, w: Win, window: string[]) {
 		.filter((c) => c.use !== null)
 		.reduce<Ceiling | null>((a, c) => (!a || c.use! > a.use! ? c : a), null);
 	return {
+		delivery: r.delivery,
 		flow,
 		cost_per_merge: costOf(r, w, flow.merged, spans),
 		runner_queue: queueOf(r.runs, w),

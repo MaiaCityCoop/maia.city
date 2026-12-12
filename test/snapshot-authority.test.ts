@@ -15,10 +15,9 @@ test('Live accepts manual PR receipts and facts without admitting legacy CI or w
 	const { applyDelivery } = await import('../api/ops/github-events');
 	const { actorKind } = await import('../api/actors');
 	const { github } = await import('../api/outbox/github');
-	for (const kind of ['pr', 'pipeline', 'nightly']) expect(actorKind(kind)).toBeUndefined();
+	for (const kind of ['intent', 'pr', 'pipeline', 'nightly'])
+		expect(actorKind(kind)).toBeUndefined();
 	expect(actorKind('thumbnails')).toBeDefined();
-	for (const type of ['stalled', 'relaunch'])
-		expect(type in actorKind('intent')!.messages).toBe(false);
 	for (const kind of ['automerge', 'heal', 'survey', 'revert'])
 		expect(kind in github.kinds).toBe(false);
 	const policy = '1'.repeat(64),

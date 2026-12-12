@@ -29,7 +29,7 @@ export const jobOps = [
 	),
 	job(
 		'job.watch',
-		'I-271: the pipeline watch: every signal measured, a crossed one traced and the watcher fired.',
+		'I-271: Record pipeline signals and trace threshold crossings for manual review.',
 		async (ctx) => {
 			const [, result] = await Promise.all([
 				config.github.acceptSnapshots ? inspectGuards(ctx) : null,

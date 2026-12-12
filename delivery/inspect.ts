@@ -34,7 +34,7 @@ const readiness = `
      and attname='verified_snapshot' and not attisdropped
  ) and not exists (
    select from unnest(array['admit','take','compose','assign','finish','stage',
-     'authorize','observe','members_through','legacy_effect','policy_changes','request_policy']) f
+     'authorize','observe','members_through','legacy_effect','policy_changes','request_policy','rates']) f
    where to_regproc('delivery.' || f) is null
  ) and (select count(*)=2 from pg_trigger
    where tgenabled in ('O','A') and tgfoid=to_regproc('delivery.fence_effects')

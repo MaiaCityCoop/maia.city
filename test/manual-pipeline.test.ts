@@ -1,70 +1,32 @@
 import { expect, test } from 'bun:test';
 import { useLocal } from './helpers/local';
-
-const { run, ctx, sql } = useLocal('manual-pipeline');
-
-test('manual mode keeps the board usable and holds even previously queued worker requests', async () => {
-	const { config } = await import('../api/config');
-	const { getFire, setFire, fireTasks } = await import('../api/cloud-worker');
-	const { drain, send } = await import('../api/ops/forge-outbox');
-	const { applyDelivery } = await import('../api/ops/github-events');
-	const { watch } = await import('../api/ops/watch');
-	const worker = config.cloudWorker;
-	const before = worker.manual;
-	let starts = 0;
-	setFire(async () => {
-		starts++;
-	});
-	try {
-		worker.manual = true;
-		expect(getFire()).toBeNull();
-		expect(fireTasks()).toEqual([]);
-		const { id } = await run('intent.create', { title: 'Human handoff' });
-		await run('intent.delegate', { intent: id, to: 'claude' });
-		expect(await send(ctx, { kind: 'fire', intent: 'watch', text: 'Watch' })).toBe('none');
-		expect(await applyDelivery(ctx, 'main', 'push', { ref: 'refs/heads/main' })).toEqual({
-			refreshed: 0,
-			closed: 0
-		});
-		expect((await watch(ctx)).fired).toEqual([]);
-		expect(await sql("SELECT key FROM forge_outbox WHERE kind = 'fire'")).toEqual([]);
-		await sql(
-			`INSERT INTO forge_outbox (key, kind, adapter, body)
-			 VALUES ('fire:watch', 'fire', 'claudeTasks', '{"kind":"fire","intent":"watch","text":"old"}')`
-		);
-		await drain(ctx);
-		expect(starts).toBe(0);
-		expect(
-			await sql("SELECT attempts, sent_at FROM forge_outbox WHERE key = 'fire:watch'")
-		).toEqual([{ attempts: 0, sent_at: null }]);
-		const { claim } = await run('intent.claim', { intent: id });
-		expect(claim.token).toBeGreaterThan(0);
-		await run('intent.release', { intent: id, token: claim.token });
-	} finally {
-		worker.manual = before;
-		setFire(null);
-	}
+const { run, sql, actors } = useLocal('manual-pipeline', {
+	env: { MAIA_CLOUD_WORKER_FIRE_TOKEN: 'unused-test-value' }
 });
-
-test('deployed branches default to manual even with a configured task token', () => {
-	for (const branch of ['live', 'next']) {
-		const proc = Bun.spawnSync(
-			[
-				'bun',
-				'--no-env-file',
-				'-e',
-				"import { getFire } from './api/cloud-worker'; console.log(getFire() === null)"
-			],
-			{
-				env: {
-					PATH: process.env.PATH,
-					API_URL: 'https://example.test',
-					NEON_BRANCH: branch,
-					MAIA_CLOUD_WORKER_FIRE_TOKEN: 'test-only'
-				}
-			}
-		);
-		expect(proc.exitCode).toBe(0);
-		expect(proc.stdout.toString().trim()).toBe('true');
-	}
+test('assignment records a decision, leaves claiming explicit and respects the lease through handoff', async () => {
+	const { id: intent } = await run('intent.create', { title: 'Manual assignment' });
+	const get = () => run('intent.get', { intent });
+	await run('intent.delegate', { intent, to: 'claude', note: 'Review manually' });
+	expect(await get()).toMatchObject({ delegate_to: 'claude', claim: null });
+	expect((await get()).trace[0]).toMatchObject({
+		kind: 'decided',
+		title: 'Delegated to claude',
+		description: 'Review manually'
+	});
+	const { claim } = await run('intent.claim', { intent }, actors.agent);
+	await expect(run('intent.claim', { intent })).rejects.toThrow('claimed');
+	await run('intent.release', { intent, token: claim.token }, actors.agent);
+	const next = await run('intent.claim', { intent });
+	expect(next.claim.token).toBeGreaterThan(claim.token);
+	await expect(
+		run('intent.heartbeat', { intent, token: claim.token }, actors.agent)
+	).rejects.toThrow('not_holder');
+	await run('intent.delegate', { intent, to: null });
+	expect(await get()).toMatchObject({ delegate_to: null, claim: { token: next.claim.token } });
+	expect((await get()).trace[0].title).toBe('Delegation withdrawn');
+	await run('intent.release', { intent, token: next.claim.token });
+	await run('intent.move', { intent, state: 'archived' });
+	await expect(run('intent.delegate', { intent, to: 'claude' })).rejects.toThrow('not_delegable');
+	expect(await sql('select key from actor_message where key=$1', [intent])).toEqual([]);
+	expect(await sql('select key from forge_outbox')).toEqual([]);
 });

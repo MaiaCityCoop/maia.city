@@ -188,18 +188,6 @@ export const config = {
 		actionsAtOnce: CAPACITY.github.actionsAtOnce
 	},
 	/**
-	 * I-250: the cloud worker's scheduled tasks and their run API. Live fires one with a text naming the
-	 * intent. The tasks and their limits are api/capacity.ts's (I-368): taskPerHour, accountPerHour,
-	 * firesPerHour and queuedChecks.
-	 */
-	cloudWorker: {
-		...CAPACITY.cloudWorker,
-		// I-439: deployed environments stay manual until pending starts have been reconciled.
-		// Only the local PGlite harness exercises automatic delivery during the cutover.
-		manual: !(isLocal && isPglite),
-		fireUrl: 'https://api.anthropic.com/v1/claude_code/routines'
-	},
-	/**
 	 * I-128: publishing through Zernio. The key and the webhook secret are set on live only; without
 	 * the key every environment publishes to a fake that never leaves the process.
 	 */

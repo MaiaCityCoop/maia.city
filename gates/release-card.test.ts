@@ -166,7 +166,9 @@ test('review compares the pinned head against its snapshot base once, even after
 	await run('intent.update', { intent: i.id, pr_number: 9291 });
 	await stagedReview(sql, [i.id]);
 	const first = await run('release.pending');
-	expect(first.intents[0].areas).toEqual(['access']);
+	const pinned = { base: 'b'.repeat(40), head: '1'.padStart(40, '0'), areas: ['access'] };
+	expect(first.intents).toMatchObject([pinned]);
+	expect(first.digest).toMatch(/^[a-f0-9]{64}$/);
 	await expect(run('intent.update', { intent: i.id, pr_number: 9292 })).rejects.toThrow(
 		'revision_pinned'
 	);
@@ -175,6 +177,8 @@ test('review compares the pinned head against its snapshot base once, even after
 		['c'.repeat(40)]
 	);
 	expect((await run('intent.get', { intent: i.id })).head_sha).toBe('c'.repeat(40));
-	await run('release.pending');
-	expect(asked).toEqual([['b'.repeat(40), '1'.padStart(40, '0')]]);
+	const second = await run('release.pending');
+	expect(second.intents).toMatchObject([pinned]);
+	expect(second.digest).toBe(first.digest);
+	expect(asked).toEqual([[pinned.base, pinned.head]]);
 });

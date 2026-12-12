@@ -291,9 +291,8 @@
 		border: 0;
 		background: var(--amber);
 		color: var(--amber-ink);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		white-space: normal;
+		overflow-wrap: anywhere;
 		cursor: pointer;
 		box-shadow: var(--shadow);
 	}

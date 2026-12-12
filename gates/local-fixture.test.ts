@@ -25,7 +25,6 @@ const PART_1 = [
 	'gates/brain-skill.test.ts',
 	'gates/brain/recall-hit-rate.ts',
 	'gates/claim-brief-small.test.ts',
-	'gates/cloud-worker-fire.test.ts',
 	'gates/cloud-worker.test.ts',
 	'gates/content-publish.test.ts',
 	'gates/decisions.test.ts',

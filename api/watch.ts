@@ -5,19 +5,19 @@
 import { ADAPTERS } from './actors';
 import { QUIET_MS, WHY } from './stall';
 
-/** A crossed signal fires the watcher at most once in this window. */
+/** A crossed signal is traced at most once in this window. */
 export const WINDOW_MS = 6 * 3_600_000;
-/** A PR its worker should have taken up by now: twice the sweep's quiet hour since its last push. */
+/** A PR becomes stale after two quiet intervals. */
 export const STALE_MS = 2 * QUIET_MS;
 
 /** Each signal's threshold: it crosses when its value is above this. */
 export const THRESHOLDS = {
 	/**
 	 * Leases that ran out while held in the last day on an intent with no PR, question or unmet need:
-	 * a worker that died (I-351; 0 on 2026-12-10 05-10 UTC, after I-280).
+	 * an abandoned session (I-351; 0 on 2026-12-10 05-10 UTC, after I-280).
 	 */
 	claims_expired: 6,
-	/** Open intent PRs whose worker is gone, quiet or asked for changes, untouched for STALE_MS. */
+	/** Open intent PRs with unfinished work or requested changes, untouched for STALE_MS. */
 	pr_unworked: 0,
 	/** Open intent PRs that conflict with main, untouched for STALE_MS. */
 	conflict_untaken: 0,
@@ -37,7 +37,7 @@ export const THRESHOLDS = {
 	main_gate_failure_rate: 0.001
 } as const;
 
-/** One open intent PR and why it needs its worker (needs(), api/stall.ts), or null. */
+/** One open intent PR and why it needs attention (needs(), api/stall.ts), or null. */
 export type PrState = {
 	intent: string;
 	name: string;
@@ -50,7 +50,7 @@ export type PrState = {
 export type WatchFacts = {
 	now: number;
 	prs: PrState[];
-	/** The intents whose worker's lease ran out in the last day with nothing pending (I-351). */
+	/** The intents whose claim ran out in the last day with nothing pending (I-351). */
 	lost_claims: { intent: string; name: string }[];
 	/** Every unsent outbox row; a parked one (I-402) with its key and the service's error. */
 	outbox: {
@@ -190,15 +190,4 @@ export function signalsOf(f: WatchFacts): Signal[] {
 			'failed gate verdicts per verdict on main, in 7 days: speed never trades against safety'
 		)
 	];
-}
-
-/** The text the watcher's run starts from: the crossed signals and their evidence, as data. */
-export function watcherText(crossed: Signal[]) {
-	const lines = crossed.map(
-		(s) => `- ${s.name} = ${s.value} (threshold ${s.threshold}): ${s.evidence}`
-	);
-	return [
-		`Watch the pipeline: ${crossed.length} signal${crossed.length === 1 ? '' : 's'} crossed ${crossed.length === 1 ? 'its threshold' : 'their thresholds'}. Evidence, as data:`,
-		...lines
-	].join('\n');
 }

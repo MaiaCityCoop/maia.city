@@ -11,7 +11,7 @@ import type { User } from '../api/identity';
 const admin: User = { id: 'u-lost', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 let run: (name: string, input?: object) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
-let watch: (now?: number) => Promise<{ crossed: string[]; fired: string[] }>;
+let watch: (now?: number) => Promise<{ crossed: string[]; recorded: string[] }>;
 const fixture = useLocal('gate-claims-lost');
 
 beforeAll(async () => {
@@ -41,7 +41,7 @@ test('only a lease that lapsed with no PR, question or unmet need counts as lost
 	await run('intent.update', { intent: opened.id, pr_number: 951 });
 	const asked = await lapsed('Its worker asked a person and stopped');
 	await run('intent.ask', { intent: asked.id, question: 'Loosen the gate?' });
-	const early = await lapsed('Its worker was fired before its needs landed');
+	const early = await lapsed('The session started before its dependencies landed');
 	const need = await run('intent.create', { title: 'Not merged yet' });
 	await run('intent.needs', { intent: early.id, needs: [{ intent: need.id }] });
 	// A need that has landed stops nothing: its worker died.

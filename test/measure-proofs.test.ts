@@ -273,12 +273,14 @@ describe('the pipeline declared once (I-318)', () => {
 				{ 'neon.ts': 'export default {};', '.github/workflows/check.yml': 'on: push' },
 				'pipeline-second-paths',
 				(dir) => {
-					git(dir, 'init', '-q');
-					git(dir, 'add', '.');
+					expect(git(dir, 'init', '-q').exitCode).toBe(0);
+					expect(git(dir, 'add', '.').exitCode).toBe(0);
 					unlinkSync(join(dir, '.github/workflows/check.yml'));
 				}
 			)
-		).toThrow(/did not return a count/);
+		).toThrow(
+			/pipeline-second-paths did not return a count:(?=.*ENOENT)(?=.*\.github\/workflows\/check\.yml)/s
+		);
 	});
 	test('pipeline-second-paths counts mints, schedules beyond one, script re-exports, check readers beyond one and repository names beyond one', () => {
 		const repo = "'MaiaCityCoop/maia.city'";

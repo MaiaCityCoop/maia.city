@@ -23,7 +23,6 @@ const clean = (more: Partial<PrFacts> = {}): PrFacts => ({
 });
 /** What GitHub says of each PR now. */
 const github = new Map<number, PrFacts>();
-const fired: string[] = [];
 const { forge } = recordingForge({
 	pulls: async (numbers) =>
 		Object.fromEntries(numbers.filter((n) => github.has(n)).map((n) => [n, github.get(n)!])),
@@ -63,18 +62,13 @@ async function intentWithPr(pr: number, held = false) {
 
 beforeAll(async () => {
 	app = (await import('../api/index')).app as never;
-	(await import('../api/cloud-worker')).setFire(async (text) => {
-		fired.push(text);
-	});
 });
 afterAll(async () => {
 	(await import('../api/forge')).setForge(null);
-	(await import('../api/cloud-worker')).setFire(null);
 });
 
 beforeEach(async () => {
 	github.clear();
-	fired.length = 0;
 	await sql('delete from pr_facts');
 });
 const old = new Date(Date.now() - 4 * HOUR).toISOString();
@@ -99,7 +93,6 @@ test('a conflict remains visible across refreshes unless a session holds the int
 	await deliver('push', { ref: 'refs/heads/main', after: 'm2' });
 	expect(await refresh()).toEqual({ 901: 'it conflicts with main', 902: null });
 	expect(await refresh()).toEqual({ 901: 'it conflicts with main', 902: null });
-	expect(fired).toEqual([]);
 	expect(await sql("select 1 from forge_outbox where kind in ('fire','label')")).toEqual([]);
 });
 
@@ -121,7 +114,6 @@ test('a signed check delivery surfaces a failure only for a linked PR without a 
 		expect(response.ok).toBe(true);
 	}
 	expect(await stalls()).toEqual({ 911: 'ci failure', 912: null });
-	expect(fired).toEqual([]);
 });
 
 test('a current open todo stays work in progress, while an old draft or requested changes is actionable', async () => {
@@ -133,11 +125,11 @@ test('a current open todo stays work in progress, while an old draft or requeste
 	github.set(923, clean({ changes_requested: true }));
 	expect(await refresh()).toEqual({
 		921: null,
-		922: 'its worker went quiet',
+		922: 'no recent push',
 		923: 'a review asked for changes'
 	});
 	github.set(921, clean({ pushed_at: old }));
-	expect((await refresh())[921]).toBe('its worker went quiet');
+	expect((await refresh())[921]).toBe('no recent push');
 	await sql("insert into delivery.change(intent,head,review,state) values($1,$2,$3,'failed')", [
 		intent,
 		'a'.repeat(40),
@@ -145,13 +137,10 @@ test('a current open todo stays work in progress, while an old draft or requeste
 	]);
 	expect((await stalls())[921]).toBe('Live verification failed');
 	await sql('update pr_facts set head_sha=$1 where pr_number=921', ['c'.repeat(40)]);
-	expect((await stalls())[921]).toBe('its worker went quiet');
-	expect(fired).toEqual([]);
+	expect((await stalls())[921]).toBe('no recent push');
 });
 
 test('manual watch reports stale PRs without task credentials and clears resolved signals', async () => {
-	const { setFire } = await import('../api/cloud-worker');
-	setFire(null);
 	const { watch } = await import('../api/ops/watch');
 	const signal = async () =>
 		(await run('pipeline.health')).signals.find(
@@ -161,15 +150,16 @@ test('manual watch reports stale PRs without task credentials and clears resolve
 	github.set(931, clean({ conflict: true, pushed_at: old }));
 	const res = await app.request('/jobs/watch', { method: 'POST' });
 	expect(res.ok).toBe(true);
-	expect(await signal()).toMatchObject({
+	const first = await signal();
+	expect(first).toMatchObject({
+		recorded_at: expect.any(String),
 		crossed: true,
-		evidence: expect.stringContaining('#931'),
-		fired_at: null
+		evidence: expect.stringContaining('#931')
 	});
 	github.set(931, clean());
 	await refresh();
 	await watch(ctx);
-	expect(await signal()).toMatchObject({ crossed: false, fired_at: null });
+	expect(await signal()).toMatchObject({ crossed: false, recorded_at: first.recorded_at });
 	expect(await sql("SELECT 1 FROM forge_outbox WHERE kind='fire'")).toEqual([]);
 });
 
@@ -177,4 +167,35 @@ test('a stall cannot enqueue an automatic wake or a label', async () => {
 	const { ADAPTERS } = await import('../api/actors');
 	expect(ADAPTERS.github).not.toContain('label');
 	expect(read('api/ops/stall-sweep.ts')).not.toMatch(/sendAll|kind: 'label'|kind: 'fire'/);
+});
+test('a signed webhook only updates facts, even for an old conflicting draft named for a delegated intent', async () => {
+	const { id } = await run('intent.create', { title: 'No implicit linkage' });
+	const i = await run('intent.get', { intent: id });
+	await run('intent.delegate', { intent: i.id, to: 'claude' });
+
+	const facts = {
+		conflict: true,
+		review: false,
+		draft: true,
+		queued: false,
+		checks: [],
+		pushed_at: '2020-01-01T00:00:00Z'
+	};
+	github.set(951, facts);
+	for (const action of ['opened', 'synchronize']) {
+		const response = await deliver('pull_request', {
+			action,
+			pull_request: {
+				number: 951,
+				title: `Start (${i.name})`,
+				draft: true,
+				head: { sha: 'd'.repeat(40), ref: `avenMAIA/i-${i.name.slice(2)}` },
+				base: { ref: 'main' }
+			}
+		});
+		expect(response.status).toBe(200);
+	}
+	expect(await sql('SELECT facts FROM pr_facts WHERE pr_number=951')).toEqual([{ facts }]);
+	expect((await run('intent.get', { intent: i.id })).pr_number).toBeNull();
+	expect(await sql('select key from forge_outbox')).toEqual([]);
 });

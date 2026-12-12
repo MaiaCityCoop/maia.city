@@ -3,7 +3,6 @@
 // budgets) is derived from these.
 import type { Common, Kind } from './adapter';
 import { brain } from './brain';
-import { claudeTasks } from './claude-tasks';
 import { evals } from './evals';
 import { github } from './github';
 import { polar } from './polar';
@@ -13,12 +12,10 @@ import { thumbnails } from './thumbnails';
 import { zernio } from './zernio';
 
 export { BUDGET } from './github';
-export type { FireWrite } from './claude-tasks';
-export { type Failure, failureOf, Unconfirmed } from './failure';
+export { type Failure, failureOf } from './failure';
 
 export const OUTBOX = {
 	github,
-	claudeTasks,
 	postmark,
 	zernio,
 	stories,
@@ -45,6 +42,10 @@ export const kindSpec = (kind: Write['kind']) => KINDS[kind]!;
 /** I-402: the kinds a drain takes before any other, whatever their age. */
 export const FIRST_KINDS = Object.keys(KINDS).filter((k) => KINDS[k]!.first);
 
-/** The adapter a kind goes through. */
-export const adapterOf = (kind: Write['kind']): AdapterName =>
-	(Object.keys(OUTBOX) as AdapterName[]).find((a) => kind in OUTBOX[a].kinds)!;
+/** Both new writes and existing queued rows follow the same routing table. */
+export const ROUTES = Object.fromEntries(
+	(Object.keys(OUTBOX) as AdapterName[]).flatMap((name) =>
+		Object.keys(OUTBOX[name].kinds).map((kind) => [kind, name] as const)
+	)
+);
+export const adapterOf = (kind: Write['kind']): AdapterName => ROUTES[kind]!;

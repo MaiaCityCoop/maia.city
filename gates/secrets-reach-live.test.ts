@@ -17,6 +17,14 @@ test('every api secret is handed to the function by neon.ts', () => {
 	expect(missing).toEqual([]);
 });
 
+test('automatic worker credentials cannot reach either deployment target', () => {
+	const token = 'MAIA_CLOUD_WORKER_FIRE_TOKEN';
+	expect(Object.values(SECRETS).some((s) => s.env.startsWith(token))).toBe(false);
+	for (const source of [neon, deploy]) expect(source).not.toContain(token);
+	for (const target of ['next', 'live'] as const)
+		expect(Object.keys(sampleRuntime(target)).some((k) => k.startsWith(token))).toBe(false);
+});
+
 test('each API secret is bound by the trusted host or retained by the Live function', () => {
 	const live = sampleRuntime('live'),
 		next = sampleRuntime('next');
@@ -25,9 +33,6 @@ test('each API secret is bound by the trusted host or retained by the Live funct
 			expect(deploy).toContain("key.startsWith('MAIA_BOT_')");
 			expect(deploy).toContain("onUndefined:'skip'");
 			expect(live[env]).toBeUndefined();
-		} else if (env.startsWith('MAIA_CLOUD_WORKER_FIRE_TOKEN')) {
-			expect(live[env]).toBeUndefined();
-			expect(neon).toContain(env);
 		} else expect(live[env]).toBe('live-test-' + env);
 		if (!['POSTMARK_SERVER_TOKEN', 'POLAR_API_KEY'].includes(env))
 			expect(next[env]).toBeUndefined();

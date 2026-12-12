@@ -6,6 +6,7 @@ import {
 	readFileSync,
 	existsSync,
 	mkdirSync,
+	symlinkSync,
 	mkdtempSync,
 	rmSync,
 	writeFileSync
@@ -130,9 +131,13 @@ async function signedPackage(seed: string, wrongSite = false) {
 	const dir = mkdtempSync(join(tmpdir(), 'maia-auth-'));
 	try {
 		mkdirSync(join(dir, 'api'));
-		for (const file of ['neon.ts', 'api/jobs.ts']) writeFileSync(join(dir, file), 'export {}');
+		const policyFiles = ['neon.ts', 'api/jobs.ts'];
+		for (const file of policyFiles) cpSync(join(import.meta.dir, '..', file), join(dir, file));
+		symlinkSync(join(import.meta.dir, '..', 'node_modules'), join(dir, 'node_modules'), 'dir');
 		const path = join(dir, 'release.tar');
-		const bytes = releaseFixture(seed.repeat(40));
+		const bytes = releaseFixture(seed.repeat(40), (files) => {
+			for (const file of policyFiles) files.set(file, readFileSync(join(dir, file), 'utf8'));
+		});
 		writeFileSync(path, bytes);
 		const { snapshot, candidate, artifact } = await verified(
 			seed,
@@ -234,12 +239,33 @@ async function signedPackage(seed: string, wrongSite = false) {
 				expect(failed.calls.some(({ args }) => args.includes('push'))).toBe(false);
 			}
 			const { host, calls, captured } = sample(target);
+			// Evaluate the actual pinned Neon policy and wrapper before the host removes its workspace.
+			const execute = host.execute;
+			host.execute = async (request) => {
+				if (request.cmd === 'neon' && request.args[0] === 'deploy') {
+					const loaded = Bun.spawnSync(
+						[
+							process.execPath,
+							'--no-env-file',
+							'-e',
+							"import policy from './neon.ts'; const {MAIA_COMMIT,MAIA_BUNDLE}=policy.functions.api.env;console.log(JSON.stringify({MAIA_COMMIT,MAIA_BUNDLE}))"
+						],
+						{ cwd: request.cwd, env: request.env }
+					);
+					expect(loaded.exitCode).toBe(0);
+					expect(JSON.parse(loaded.stdout.toString())).toEqual({
+						MAIA_COMMIT: { value: candidate, required: true },
+						MAIA_BUNDLE: { value: stage.details.bundle, required: true }
+					});
+				}
+				return execute(request);
+			};
 			const result = await apply(host);
 			const domain = target === 'live' ? 'maia.city' : 'next.maia.city';
 			expect(captured.domain).toBe(domain);
 			expect(captured.api).toBe('export default 1');
 			expect(captured.site).toBe(Buffer.from(servedManifest).toString());
-			expect(captured.policy).toContain('MAIA_BUNDLE');
+			expect(captured.policy).not.toContain('MAIA_BUNDLE');
 			expect(captured.policy).toContain("onUndefined:'skip'");
 			expect(captured.policy).toContain('if(' + String(target === 'live') + '){');
 			expect(

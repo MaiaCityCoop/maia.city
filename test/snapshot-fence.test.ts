@@ -1,4 +1,4 @@
-import { test, expect, afterEach } from 'bun:test';
+import { test, expect } from 'bun:test';
 import { useLocal } from './helpers/local';
 import { recordingForge } from './helpers/fixtures';
 import type { Write } from '../api/ops/forge-outbox';
@@ -28,10 +28,6 @@ const check: Write = {
 	kind: 'check',
 	check: { sha, name: 'maia judge', title: 'okay', summary: '', conclusion: 'success' }
 };
-afterEach(async () => {
-	(await import('../api/cloud-worker')).setFire(null);
-});
-
 test('one authority excludes parked writes and in-flight leases, then blocks old actors and dispatches', async () => {
 	const { send, drain } = await import('../api/ops/forge-outbox');
 	await sql('insert into delivery.policy values($1,array[$1::delivery.digest])', [policy]);
@@ -45,12 +41,7 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 	expect(await send(ctx, check)).toBe('sent');
 	expect(leased).toBe(true);
 	await activate();
-	const starts: string[] = [];
-	(await import('../api/cloud-worker')).setFire(async (text) => {
-		starts.push(text);
-	});
 	expect(await send(ctx, check)).toBe('none');
-	expect(await send(ctx, { kind: 'fire', intent: 'watch', text: 'wake' })).toBe('none');
 	const obsolete = [
 		{ kind: 'survey' },
 		{ kind: 'heal', action: { do: 'promote', to: 'live', sha } },
@@ -71,7 +62,9 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 	const [{ seq }] = await sql('SELECT seq FROM intent WHERE id=$1', [intent]);
 	expect((await run('intent.pr', { intent, title: 'Manual (I-' + seq + ')' })).sent).toBe('sent');
 	expect(opened).toEqual(['codex/manual']);
-	expect(starts).toEqual([]);
+	expect(await sql("select key from forge_outbox where kind='fire' and sent_at is null")).toEqual(
+		[]
+	);
 	expect(await sql('select key from forge_outbox where sent_at is null')).toEqual([]);
 	// Old webhook payloads, stale retries and forged kind labels cannot revive a write.
 	expect(
@@ -84,7 +77,9 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 		[]
 	);
 	await drain(ctx);
-	expect(starts).toEqual([]);
+	expect(await sql("select key from forge_outbox where kind='fire' and sent_at is null")).toEqual(
+		[]
+	);
 	expect(
 		await sql(`insert into forge_outbox(key,kind,adapter,body,not_before) values
 ('snapshot:7','dispatch','github','{"kind":"dispatch","snapshot":"7"}','infinity'),

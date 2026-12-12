@@ -16,7 +16,6 @@ const PART_6 = [
 	'gates/uuid-identity.test.ts',
 	'gates/verdict-inputs.test.ts',
 	'gates/waiting-reason.test.ts',
-	'gates/worker-tasks.test.ts',
 	'gates/workflows-retired.test.ts',
 	'gates/zernio-webhook.test.ts',
 	'test/contract.test.ts',

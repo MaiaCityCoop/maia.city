@@ -115,7 +115,7 @@ test('rule 59: every call is kept with its prompt version, model, tokens, cost a
 	expect(rows).toHaveLength(2);
 	const [kept, failed] = [rows.find((r) => r.ok), rows.find((r) => !r.ok)];
 	expect(kept).toMatchObject({
-		prompt: 'maia.role@2',
+		prompt: 'maia.role@3',
 		model,
 		input_tokens: 1_000_000,
 		verified: true

@@ -24,7 +24,6 @@ export function factsOf(r: Row, now: number): PrFacts {
 		mergeable: f.conflict ? 'dirty' : 'clean',
 		// Unknown: not quiet (only a draft silent for an hour is).
 		pushedAt: f.pushed_at ?? new Date(now).toISOString(),
-		wokenAt: null,
 		revision: r.revision,
 		openTodos: r.open,
 		checks: (f.checks ?? []).map((c) => ({

@@ -133,7 +133,7 @@ test('without a forge, CI minutes and Actions say they are unknown, not zero', a
 test('every ceiling with its use, from the outbox; the nearest is named', async () => {
 	const now = Date.now();
 	const at = (minAgo: number) => iso(now - minAgo * 60_000);
-	// 12 fires in the last hour (30 a task, 90 in all), 45 GitHub writes within one minute (limit 60), and two
+	// Prior fire rows must not create active ceilings. 45 GitHub writes within one minute and two
 	// writes GitHub refused at least once.
 	for (let i = 0; i < 12; i++)
 		await sql(
@@ -149,9 +149,12 @@ test('every ceiling with its use, from the outbox; the nearest is named', async 
 		);
 	const m = await run('harness.metrics', { from: iso(now - H), to: iso(now + 1000) });
 	const c = (name: string) => m.ceilings.find((x: any) => x.name === name);
-	expect(c('worker_fires_per_hour')).toMatchObject({ used: 12, limit: 90 });
-	expect(c('claude_task_per_hour')).toMatchObject({ used: 12, limit: 30, use: 0.4 });
-	expect(c('claude_account_per_hour')).toMatchObject({ used: 12, limit: 100 });
+	expect(m.ceilings.map((x: { name: string }) => x.name)).toEqual([
+		'github_writes_per_minute',
+		'github_writes_per_hour',
+		'actions_at_once',
+		'neon_schedule_missed'
+	]);
 	expect(c('github_writes_per_minute')).toMatchObject({ used: 45, limit: 60, use: 0.75 });
 	expect(c('github_writes_per_hour')).toMatchObject({ used: 45, limit: 400 });
 	expect(c('github_writes_per_minute').refused).toBe(2);

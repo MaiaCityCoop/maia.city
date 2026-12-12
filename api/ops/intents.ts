@@ -110,7 +110,7 @@ ${REVISION_FIELDS},
 ${REVISION_FROM} WHERE ${IS_OPEN('i.state')} ORDER BY i.position,i.seq`;
 /** I-181: every column of an intent row, named (no SELECT *). */
 const INTENT_ROW =
-	'i.id, i.seq, i.title, i.description, i.goal, i.research, i.state, i.position, i.branch, i.pr_number, i.created_by, i.created_at, i.updated_at, i.state_since, i.merge_sha, i.delegate_to, i.delegated_at, i.needs_decision, i.queued_at, i.next_at';
+	'i.id, i.seq, i.title, i.description, i.goal, i.research, i.state, i.position, i.branch, i.pr_number, i.created_by, i.created_at, i.updated_at, i.state_since, i.merge_sha, i.delegate_to, i.delegated_at, i.needs_decision';
 
 const state = z.enum(STATES);
 
@@ -367,13 +367,6 @@ export async function moveIntent(
 	});
 	if (!moved) return null;
 	await endClaim(ctx, id, from, to);
-	if (from !== to && isDelivered(to)) {
-		// I-260: it landed (or reached live); the delegations that waited for it may start. I-265:
-		// its own actor hears it landed. Before the state record, which stays the newest (G-21).
-		// worker.ts imports this module, so it is loaded when an intent moves that far.
-		const { startFreed } = await import('./worker');
-		await startFreed(ctx, id, from, to);
-	}
 	const done = await appendTrace(ctx, {
 		about: [id],
 		kind: 'state',
@@ -402,9 +395,7 @@ async function prOpened(
 			title: `Delegation cleared: PR #${pr} opened`,
 			description: `Was delegated to ${wasDelegated}; the work continues on the PR.`
 		});
-	// I-265: its actor hears it, so the flow says working. worker.ts imports this module.
-	const { tellIntents } = await import('./worker');
-	await tellIntents(ctx, [{ key: id, type: 'linked', payload: { pr } }]);
+
 	if (state === 'defined') return moveIntent(ctx, id, 'defined', 'working', `PR #${pr} opened`);
 	return null;
 }
@@ -523,7 +514,7 @@ export const intentOps = [
 		run: (ctx, { archived, limit, cursor }) =>
 			ctx.db.query(
 				`SELECT i.id, 'I-' || i.seq AS name, i.title, i.description, i.state, i.position, i.branch,
-				        i.pr_number, i.state_since, i.delegate_to, i.delegated_at, i.needs_decision, i.queued_at, i.next_at,
+				        i.pr_number, i.state_since, i.delegate_to, i.delegated_at, i.needs_decision,
 				        (SELECT count(*)::int FROM ref r WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
 				        c.agent AS claim_agent, c.actor AS claim_actor, c.claimed_at, c.expires_at AS claim_expires_at, ${REVISION_FIELDS}
 				 ${REVISION_FROM}
@@ -536,7 +527,7 @@ export const intentOps = [
 		name: 'intent.queue',
 		kind: 'query',
 		description:
-			"The work queue a worker reads (I-162): the free intents, unlanded, unclaimed, with no PR, admitted revision or open question, at most 20 delegated to Claude and 20 others, each with only id, name, title, state, delegate_to and the intents it still waits for (needs: its intent.needs not yet at their level, I-260); pending, all of those together; and with intent, that one intent's state and pr_number (held). Small whatever the board's size: the maia mod's $.mcp.call refuses a result over the engine's tool-result limit, which intent.list passed at 149 intents.",
+			"The manual work queue (I-162): the free intents, unlanded, unclaimed, with no PR, admitted revision or open question, at most 20 delegated to Claude and 20 others, each with only id, name, title, state, delegate_to and the intents it still waits for (needs: its intent.needs not yet at their level, I-260); pending, all of those together; and with intent, that one intent's state and pr_number (held). Small whatever the board's size: the maia mod's $.mcp.call refuses a result over the engine's tool-result limit, which intent.list passed at 149 intents.",
 		input: z.object({ intent: uuid.optional() }),
 		run: async (ctx, { intent }) => {
 			const rows = await ctx.db.query<QueueRow & { rank: number }>(

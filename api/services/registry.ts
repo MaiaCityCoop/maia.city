@@ -101,27 +101,6 @@ export const SECRETS = {
 		description:
 			"Checks the signature of the avenMAIA App's webhook (I-220): live only; without it every delivery is refused."
 	},
-	cloudWorkerFire: {
-		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN',
-		owners: ['api/cloud-worker.ts'],
-		hosts: ['api.anthropic.com'],
-		description:
-			"Fires the cloud worker's scheduled task (its API trigger token, I-250): live only; without it this environment starts no cloud worker."
-	},
-	cloudWorkerFire2: {
-		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN_2',
-		owners: ['api/cloud-worker.ts'],
-		hosts: ['api.anthropic.com'],
-		description:
-			"Fires the cloud worker's second scheduled task (I-287): live only; without it that task is skipped."
-	},
-	cloudWorkerFire3: {
-		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN_3',
-		owners: ['api/cloud-worker.ts'],
-		hosts: ['api.anthropic.com'],
-		description:
-			"Fires the cloud worker's third scheduled task (I-287): live only; without it that task is skipped."
-	},
 	zernioWebhook: {
 		env: 'ZERNIO_WEBHOOK_SECRET',
 		owners: ['api/inbound.ts', 'scripts/zernio-webhook.ts'],
@@ -192,14 +171,6 @@ export const SERVICES = {
 		timeoutMs: 15_000,
 		attempts: 3,
 		description: 'The forge: PR facts, checks and dispatches, with the GitHub App token.'
-	},
-	claudeTasks: {
-		hosts: ['api.anthropic.com'],
-		timeoutMs: 15_000,
-		// A fire has no idempotency key: a retry would start a second session (I-250).
-		attempts: 1,
-		description:
-			"The cloud worker's scheduled task: its run API, fired by live with a text naming the intent."
 	},
 	environments: {
 		hosts: ['aws.neon.tech'],

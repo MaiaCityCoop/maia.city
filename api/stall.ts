@@ -1,14 +1,14 @@
 // Read-only stall signals. Neither the watcher nor a check title dispatches work.
 import type { PrSnapshot } from './shared';
 export const PERSON = 'needs-person';
-/** A worker silent this long on a draft is gone; one woken this recently is left alone. */
+/** A draft with no push this long may need attention. */
 export const QUIET_MS = 60 * 60_000;
 const FAILED = ['failure', 'timed_out', 'cancelled', 'action_required'];
 /** needs()'s reasons other than a failed check (that one names the check), for whoever sorts them. */
 export const WHY = {
 	conflict: 'it conflicts with main',
 	review: 'a review asked for changes',
-	quiet: 'its worker went quiet'
+	quiet: 'no recent push'
 } as const;
 
 /** What the sweep knows of one PR. */
@@ -18,8 +18,6 @@ export type PrFacts = {
 	labels: string[];
 	mergeable: string | null;
 	pushedAt: string;
-	/** When live last fired the intent's worker (a start or a wake); null: never. */
-	wokenAt: string | null;
 	checks: { name: string; conclusion: string | null }[];
 	openTodos?: boolean;
 	revision?: PrSnapshot['revision'];
@@ -33,7 +31,6 @@ export type Linked = { name: string; held: boolean };
 
 export function needs(pr: PrFacts, now: number): string | null {
 	if (!pr.intent || pr.intent.held || pr.labels.includes(PERSON)) return null;
-	if (pr.wokenAt && now - Date.parse(pr.wokenAt) < QUIET_MS) return null;
 	if (pr.revision === 'failed' || pr.revision === 'paused')
 		return `Live verification ${pr.revision}`;
 	if (pr.revision === 'conflict') return WHY.conflict;

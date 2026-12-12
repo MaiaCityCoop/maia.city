@@ -263,8 +263,8 @@ export async function deployArchive(
 			);
 			if ((new URL(database).hostname === liveDb) !== live) throw Error('Wrong migration target');
 			const realtime = required(vars, 'NEON_REALTIME_SECRET');
-			// Use only the pinned installation's policy. The wrapper supplies the bundle
-			// identity missing from the old CLI --env file and fixes bundling to none.
+			// Use the pinned installation's policy. The wrapper checks the prebuilt source
+			// and preserves credentials held only by the existing Live function.
 			mkdirSync(join(work, 'api'));
 			copyFileSync(join(root, 'neon.ts'), join(work, 'policy.ts'));
 			copyFileSync(join(root, 'api/jobs.ts'), join(work, 'api/jobs.ts'));
@@ -283,7 +283,7 @@ if(${live}){
  if(app.length!==2||!('REDPILL_API_KEY' in env))throw Error('Unexpected Live secret policy');
  for(const key of [...app,'REDPILL_API_KEY'])env[key]={value:undefined,required:false,onUndefined:'skip'};
 }
-export default {...policy,functions:{api:{...api,env:{...env,MAIA_BUNDLE:{value:process.env.MAIA_BUNDLE,required:true}}}}};`
+export default {...policy,functions:{api:{...api,env}}};`
 			);
 			// Prepare an ordinary fast-forward Pages commit without checking out remote files.
 			const ref = 'refs/heads/gh-pages';

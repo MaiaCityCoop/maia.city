@@ -1,14 +1,8 @@
-// I-271: the pipeline watcher. Neon's schedule (/jobs/watch, every 10 minutes) reads live's own
-// records into facts, computes every signal (api/watch.ts) and keeps each one's last value
-// (watch_signal). A crossed threshold writes a trace record on the intents concerned (or a pipeline
-// record, subject watch:<signal>) and fires the watcher: one cloud worker run, through the outbox
-// under the task's budget, whose text carries the crossed signals and their evidence as data. Each
-// signal fires at most once per WINDOW_MS; an agent is spent only on an anomaly.
+// Pipeline health is advisory. Record crossings with the affected intents in one transaction.
 import * as z from 'zod';
-import { getFire } from '../cloud-worker';
 import { needs } from '../stall';
-import { signalsOf, WINDOW_MS, watcherText, type Signal, type WatchFacts } from '../watch';
-import { send } from './forge-outbox';
+import { signalsOf, WINDOW_MS, type Signal, type WatchFacts } from '../watch';
+import { transaction } from './tx';
 import { lostClaims, rates } from './quality';
 import { appendTrace } from './intents';
 import { defineOp, type OpContext } from './registry';
@@ -64,9 +58,9 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 	};
 }
 
-/** Keeps every signal's last reading; answers when each one last fired. */
+/** Keeps every signal's last reading; answers when each one was last recorded. */
 async function store(ctx: OpContext, signals: Signal[], now: number) {
-	const rows = await ctx.db.query<{ name: string; fired_at: string | null }>(
+	const rows = await ctx.db.query<{ name: string; recorded_at: string | null }>(
 		`INSERT INTO watch_signal (name, position, value, threshold, crossed, evidence, measured_at)
 		 SELECT u.name, u.position, u.value, u.threshold, u.crossed, u.evidence, $7::timestamptz
 		 FROM unnest($1::text[], $2::int[], $3::float8[], $4::float8[], $5::bool[], $6::text[])
@@ -74,7 +68,7 @@ async function store(ctx: OpContext, signals: Signal[], now: number) {
 		 ON CONFLICT (name) DO UPDATE SET position = excluded.position, value = excluded.value,
 		   threshold = excluded.threshold, crossed = excluded.crossed, evidence = excluded.evidence,
 		   measured_at = excluded.measured_at
-		 RETURNING name, fired_at`,
+		 RETURNING name, fired_at AS recorded_at`,
 		[
 			signals.map((s) => s.name),
 			signals.map((_, i) => i),
@@ -85,45 +79,46 @@ async function store(ctx: OpContext, signals: Signal[], now: number) {
 			iso(now)
 		]
 	);
-	return new Map(rows.map((r) => [r.name, r.fired_at ? new Date(r.fired_at).getTime() : null]));
+	return new Map(
+		rows.map((r) => [r.name, r.recorded_at ? new Date(r.recorded_at).getTime() : null])
+	);
 }
 
-/** One watch: every signal measured and kept; the ones newly due traced and the watcher fired once. */
 export async function watch(ctx: OpContext, now = Date.now()) {
 	const signals = signalsOf(await readFacts(ctx, now));
-	const fired = await store(ctx, signals, now);
-	const crossed = signals.filter((s) => s.crossed);
-	// A held watcher still records health. Do not mark an alert fired when it cannot be sent.
-	if (!getFire()) return { crossed: crossed.map((s) => s.name), fired: [] };
-	const due = crossed.filter((s) => {
-		const at = fired.get(s.name);
-		return at == null || now - at >= WINDOW_MS;
-	});
-	for (const s of due)
-		await appendTrace(ctx, {
-			about: s.about,
-			kind: 'measured',
-			title: `Watch: ${s.name} is ${s.value}, above its threshold ${s.threshold}`,
-			description: s.evidence.slice(0, 280),
-			outcome: 'open',
-			subject: `watch:${s.name}`,
-			data: s
+	return transaction(ctx, async (ctx) => {
+		const previous = await store(ctx, signals, now);
+		const crossed = signals.filter((s) => s.crossed);
+		const due = crossed.filter((s) => {
+			const at = previous.get(s.name);
+			return at == null || now - at >= WINDOW_MS;
 		});
-	if (due.length) {
-		await send(ctx, { kind: 'fire', intent: 'watch', text: watcherText(due) });
-		await ctx.db.query('UPDATE watch_signal SET fired_at = $2 WHERE name = ANY($1::text[])', [
-			due.map((s) => s.name),
-			iso(now)
-		]);
-	}
-	return { crossed: crossed.map((s) => s.name), fired: due.map((s) => s.name) };
+		for (const s of due)
+			await appendTrace(ctx, {
+				about: s.about,
+				kind: 'measured',
+				title: `Watch: ${s.name} is ${s.value}, above its threshold ${s.threshold}`,
+				description: s.evidence.slice(0, 280),
+				outcome: 'open',
+				subject: `watch:${s.name}`,
+				data: s
+			});
+		if (due.length) {
+			await ctx.db.query('UPDATE watch_signal SET fired_at = $2 WHERE name = ANY($1::text[])', [
+				due.map((s) => s.name),
+				iso(now)
+			]);
+		}
+		return { crossed: crossed.map((s) => s.name), recorded: due.map((s) => s.name) };
+	});
 }
 
 export const watchOps = [
 	defineOp({
 		name: 'pipeline.health',
 		kind: 'query',
-		description: `I-271: the pipeline watcher's last reading of every signal live measures about its own pipeline (claims expired while held with no PR, question or unmet need, named in the evidence, stalled intent PRs by kind, outbox rows waiting per service, each ceiling's use, revert rate and gate failure rates on PRs and on main): name, value, threshold, crossed (value above threshold; null is unknown, never crossed), evidence, measured_at and fired_at (when a crossing last fired the watcher, at most once per window_hours). Neon's schedule (/jobs/watch) measures them every 10 minutes; empty before its first run.`,
+		description:
+			'Latest advisory readings, thresholds and evidence. recorded_at is the last time the crossing was traced, at most once per window_hours. No sessions are started.',
 		input: z.object({}),
 		run: async (ctx) => ({
 			window_hours: WINDOW_MS / HOUR,
@@ -135,15 +130,15 @@ export const watchOps = [
 					crossed: boolean;
 					evidence: string;
 					measured_at: string;
-					fired_at: string | null;
+					recorded_at: string | null;
 				}>(
-					`SELECT name, value, threshold, crossed, evidence, measured_at, fired_at
+					`SELECT name, value, threshold, crossed, evidence, measured_at, fired_at AS recorded_at
 					 FROM watch_signal ORDER BY position, name`
 				)
 			).map((s) => ({
 				...s,
 				measured_at: new Date(s.measured_at).toISOString(),
-				fired_at: s.fired_at ? new Date(s.fired_at).toISOString() : null
+				recorded_at: s.recorded_at ? new Date(s.recorded_at).toISOString() : null
 			}))
 		})
 	})

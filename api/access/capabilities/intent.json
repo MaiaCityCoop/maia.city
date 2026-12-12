@@ -4,11 +4,11 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.changes": {
-		"description": "What changed for an intent since a time: its state, its PR's checks, conflict and review as GitHub's webhook reported them, and unread messages (I-253)",
+		"description": "Read the Live revision, current PR status and messages. Echo revision_cursor and pass at as since on the next poll",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.claim": {
-		"description": "Claim a defined or working intent for this session and get its brief (as intent.get) plus { token, expires_at }",
+		"description": "Claim an idea, defined intent or work in progress for this session and read its brief and lease token",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.create": {
@@ -20,7 +20,7 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.delegate": {
-		"description": "Delegate an intent (usually an idea) to an agent kind ('claude'), or null to take it back",
+		"description": "Record a manual assignment to Claude or withdraw it without starting a session",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.get": {
@@ -64,7 +64,7 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.move": {
-		"description": "Move an intent to another state (idea, defined, working, merged, proposal, shipping, live, archived; merged",
+		"description": "Move an intent during planning. Live owns delivered states once the stream is active",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.needs": {
@@ -93,7 +93,7 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.queue": {
-		"description": "The work queue a worker reads (I-162)",
+		"description": "List unclaimed work for manual handoff and show unresolved dependencies",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.release": {
