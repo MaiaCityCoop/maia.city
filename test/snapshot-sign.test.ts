@@ -30,7 +30,11 @@ const recorder = recordingForge({
 		);
 	}
 });
-const { ctx, run, sql, actors } = useLocal('snapshot-sign', { forge: recorder.forge });
+const webhook = 'isolated-review-key';
+const { ctx, run, sql, actors } = useLocal('snapshot-sign', {
+	forge: recorder.forge,
+	env: { MAIA_GITHUB_WEBHOOK_SECRET: webhook }
+});
 const runner = 'b'.repeat(40),
 	policy = '1'.repeat(64),
 	key = '2'.repeat(64);
@@ -266,9 +270,41 @@ test('a human signature authorizes one exact staged snapshot without promoting a
 			assertion: signed.response
 		}
 	]);
+	const { deploymentReview } = await import('../api/ops/deploy-review');
+	const { confirmReview } = await import('../delivery/deploy-host');
+	const auth = { ...rows[0].signed_payload, runner, signature: rows[0].receipt };
+	const review = (req: Request) => deploymentReview(req, true, ctx, ctx.ports.forge);
+	const verify = (target = auth, key = webhook, check = review) =>
+		confirmReview({ review: check }, target, key, new AbortController().signal);
+	await verify();
+	await expect(verify(auth, 'other')).rejects.toThrow('withdrawn');
+	await expect(verify({ ...auth, artifact: '9'.repeat(64) })).rejects.toThrow('withdrawn');
+	await expect(
+		verify(auth, webhook, (req) => deploymentReview(req, false, ctx, ctx.ports.forge))
+	).rejects.toThrow('withdrawn');
+	let cached: Response | undefined;
+	const replay = async (req: Request) => (cached ??= await review(req));
+	await verify(auth, webhook, replay);
+	await expect(verify(auth, webhook, replay)).rejects.toThrow('withdrawn');
+	for (const change of [null, { review: 'other' }, { branch: 'moved' }, { head: 'a'.repeat(40) }]) {
+		alteration = change;
+		await expect(verify()).rejects.toThrow('withdrawn');
+	}
+	alteration = {};
+	outage = true;
+	await expect(verify()).rejects.toThrow('withdrawn');
+	outage = false;
+	duringRead = async () => {
+		await sql('update intent set pr_number=123 where id=$1', [first.id]);
+	};
+	await expect(verify()).rejects.toThrow('withdrawn');
+	duringRead = undefined;
+	await sql('update intent set pr_number=1 where id=$1', [first.id]);
+	await verify();
 	expect(await observe(rows[0].receipt, 'next')).toBe(401);
 	expect(await observe('a'.repeat(64))).toBe(409);
 	expect(await observe(rows[0].receipt)).toBe(200);
+	await expect(verify()).rejects.toThrow('withdrawn');
 	expect(await observe(rows[0].receipt)).toBe(409);
 	expect(await sql('select phase from delivery.board order by id')).toEqual([
 		{ phase: 'live' },

@@ -1,8 +1,8 @@
 import * as z from 'zod';
+import { GATE_OBLIGATION } from './gate-library';
 import {
 	BUILDING,
 	HOLDABLE,
-	IS_DELIVERED,
 	IS_OPEN,
 	type IntentState,
 	STATE_IS,
@@ -43,20 +43,9 @@ interface Intent extends Revision {
 	state_since: string;
 }
 
-export const REQUIRES_SQL = `SELECT from_id, to_id FROM ref WHERE rel = 'requires' ORDER BY from_id, to_id`;
 /** I-8: held claims for the board. No now() in a live query: the client compares expires_at. */
 export const CLAIMS_SQL = `SELECT intent_id, agent, actor, claimed_at, expires_at FROM claim
 	WHERE holder IS NOT NULL ORDER BY intent_id`;
-// A PR verdict is historical once Live has a stream, even without an admitted revision.
-const BEFORE_CUTOVER = `(SELECT v.pass FROM verdict v
-	WHERE v.gate_id = g.id
-	  AND v.def_hash = coalesce((SELECT c.def_hash FROM gate_change c
-	                             WHERE c.intent_id = i.id AND c.gate_id = g.id), g.def_hash)
-	  AND CASE WHEN ${IS_DELIVERED('i.state')}
-	           THEN v.ref IN ('refs/heads/main', 'refs/heads/next', 'refs/heads/live')
-	           WHEN i.pr_number IS NOT NULL THEN v.pr_number = i.pr_number
-	           ELSE v.ref = 'refs/heads/main' END
-	ORDER BY v.at DESC LIMIT 1)`;
 const PROGRESS_FROM = `${REVISION_FROM}
  LEFT JOIN delivery.stream stream ON true
  LEFT JOIN delivery.snapshot j ON j.id=d.verified_snapshot AND d.state='verified'
@@ -65,14 +54,9 @@ const PROGRESS_FROM = `${REVISION_FROM}
  LEFT JOIN delivery.policy p ON p.digest=j.policy`;
 // Each obligation binds the full definition, mount and baseline. Only a signed
 // policy key in this revision's conflict-free snapshot can supply a green result.
-const OWN_PASS = `CASE WHEN stream.singleton IS NULL THEN ${BEFORE_CUTOVER}
- WHEN j.id IS NULL THEN NULL
+const OWN_PASS = `CASE WHEN j.id IS NULL THEN NULL
  ELSE (SELECT CASE WHEN count(*)=1 AND bool_and(j.verdicts->(o.key::text)='true'::jsonb) THEN true END
- FROM gate_def gd JOIN delivery.obligation o ON o.location=gd.spec->>'path'
- AND o.spec=jsonb_build_object('source',gd.source_hash,'runner',gd.runner,
-   'rule',gd.rule,'tolerance',gd.tolerance,'baseline',
-   (SELECT b.value FROM baseline b WHERE b.gate_id=gd.gate_id ORDER BY b.at DESC,b.id LIMIT 1))
-   || CASE WHEN gd.spec ? 'name' THEN jsonb_build_object('filter',gd.spec->>'name') ELSE '{}'::jsonb END
+ ${GATE_OBLIGATION}
  LEFT JOIN gate_change gc ON gc.intent_id=i.id AND gc.gate_id=gd.gate_id AND gc.applied_at IS NULL
  WHERE gd.gate_id=g.id AND gd.def_hash=CASE WHEN gc.gate_id IS NULL THEN g.def_hash ELSE gc.def_hash END
  AND o.key=ANY(p.required)) END`;
@@ -260,13 +244,6 @@ export const intentOps = [
 		run: (ctx) => ctx.live.expose({ sql: BOARD_SQL, params: [] })
 	}),
 	defineOp({
-		name: 'intent.live_gates',
-		kind: 'query',
-		description: 'A live subscription to which gates each intent requires, for the board.',
-		input: z.object({}),
-		run: (ctx) => ctx.live.expose({ sql: REQUIRES_SQL, params: [] })
-	}),
-	defineOp({
 		name: 'intent.live_claims',
 		kind: 'query',
 		description: 'A live subscription to who holds which intent, for the board.',
@@ -278,7 +255,7 @@ export const intentOps = [
 		name: 'intent.progress',
 		kind: 'query',
 		description:
-			"Each open intent's progress counts by id: its own gates, how many of them are green (verified snapshot evidence for that revision and policy, historical tree verdicts before activation), its todos and how many are done. The board draws them with the same rule as the detail page.",
+			"Each open intent's progress counts by id: its own gates, how many of them are green (verified snapshot evidence for that revision and policy), its todos and how many are done. The board draws them with the same rule as the detail page.",
 		input: z.object({}),
 		run: async (ctx) => {
 			const rows = await ctx.db.query<{

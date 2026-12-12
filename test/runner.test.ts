@@ -1,3 +1,4 @@
+import { metricValue } from '../scripts/gate-results';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +10,11 @@ test('a failed or missing metric cannot pass as a genuine zero', async () => {
 	for (const [index, program] of [
 		'console.log(0)',
 		'console.error("no reading")',
-		'console.log(0);process.exit(1)'
+		'console.log(0);process.exit(1)',
+		'console.log(42);console.log(0)',
+		'console.log(-1)',
+		'console.log(9007199254740992)',
+		'console.log("0.00000000000000000000000000001")'
 	].entries()) {
 		const ws = mkdtempSync(join(tmpdir(), 'maia-measure-'));
 		try {
@@ -87,4 +92,8 @@ test('identical assignment executes twice and missing fresh evidence fails close
 	} finally {
 		rmSync(ws, { recursive: true, force: true });
 	}
+});
+
+test('fractional metrics preserve the measured rate', () => {
+	expect(metricValue(0, '0.933\n')).toBe(0.933);
 });

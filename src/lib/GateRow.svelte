@@ -51,7 +51,7 @@
 					class="spark"
 					viewBox={`-2 -2 ${SPARK.w + 4} ${SPARK.h + 4}`}
 					preserveAspectRatio="none"
-					aria-label={`Trend on main: ${trend.map(formatValue).join(', ')}`}
+					aria-label={`Historical trend on main: ${trend.map(formatValue).join(', ')}`}
 				>
 					<polyline points={spark.points} />
 				</svg>

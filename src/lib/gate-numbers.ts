@@ -30,7 +30,19 @@ export function formatValue(v: number | string | null | undefined): string {
 export const worthDrawing = (values: number[]): boolean =>
 	values.length >= 3 && values.some((v) => v !== values[0]);
 
+export type GateReading = {
+	snapshot: string;
+	pass: boolean;
+	value: number;
+	limit: number | null;
+	commit_sha: string;
+	at: string;
+};
+
+export const readingSource = (r: GateReading) => `Verified snapshot S-${r.snapshot}`;
+
 export type GateHistory = {
+	latest: GateReading | null;
 	rule: string;
 	baseline: number | null;
 	verdicts: {

@@ -7,7 +7,7 @@ import { githubCiKeys, verifyCiToken } from './ci';
 import { config } from './config';
 import { relayRequest, relayResponse } from './cookie-relay';
 import { requireUser, resolveAgent, type AppEnv } from './identity';
-import { snapshotResponse, OpError, runCiOp, runSystem } from './ops';
+import { deploymentReview, snapshotResponse, OpError, runCiOp, runSystem } from './ops';
 import { voiceRoutes } from './routes/voice';
 import { MAX_AUDIO_BYTES } from './ops';
 import { jobs } from './routes/jobs';
@@ -186,6 +186,8 @@ app.route('/webhooks/postmark', postmarkWebhook);
 // I-410: the keys come with the request (app.fetch(req, { ciKeys }) in tests), GitHub's otherwise.
 app.post('/ci/:name', async (c) => {
 	const runtime = getAdapters();
+	if (c.req.param('name') === 'snapshot.review')
+		return deploymentReview(c.req.raw, config.github.acceptSnapshots, runtime, runtime.ports.forge);
 	const keys = (c.env as AppEnv['Bindings'] | undefined)?.ciKeys ?? githubCiKeys;
 	if (
 		['snapshot.plan', 'snapshot.report', 'snapshot.stage', 'snapshot.observe'].includes(

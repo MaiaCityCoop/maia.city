@@ -44,6 +44,7 @@ export function kindFor(name: string, user: User) {
 }
 
 export { OpError };
+export { deploymentReview } from './deploy-review';
 export { snapshotResponse } from './snapshot';
 export type { Emit, Op };
 

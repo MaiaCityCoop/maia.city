@@ -2,7 +2,7 @@
 	// Read-only: everything here is written by agents through the MCP.
 	import IntentNotes from './IntentNotes.svelte';
 	import IntentTodos from './IntentTodos.svelte';
-	import { action, op } from './data.svelte';
+	import { action, op, visibleInterval } from './data.svelte';
 	import { ago, short } from './format';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
@@ -69,6 +69,9 @@
 			}
 		);
 	});
+	visibleInterval(() => {
+		if (!load.busy) void load.run();
+	}, 30_000);
 	onMount(() => {
 		void load.run();
 	});

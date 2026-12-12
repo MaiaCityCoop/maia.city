@@ -1,3 +1,4 @@
+import { reviewProof } from '../../api/review-proof';
 import { realpathSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deploymentRuntime } from '../../delivery/target';
@@ -52,6 +53,17 @@ export function rehearsal(
 	const calls: Parameters<Host['execute']>[0][] = [];
 	const captured = { api: '', domain: '', policy: '', site: '' };
 	const host: Host = {
+		review: async (request) =>
+			new Response(null, {
+				status: 204,
+				headers: {
+					'x-maia-proof': reviewProof(
+						settings.MAIA_LIVE_MAIA_GITHUB_WEBHOOK_SECRET!,
+						'approved',
+						await request.text()
+					)
+				}
+			}),
 		root: realpathSync(root),
 		settings,
 		execute: async (request) => {

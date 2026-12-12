@@ -1,3 +1,4 @@
+import { verifyGate } from '../test/helpers/verified-gate';
 import { gateDef, b64 } from '../test/helpers/fixtures';
 import {
 	historicalPR,
@@ -16,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import { activeGate } from '../test/helpers/active-gate';
 
-const { ctx } = useLocal('gate-numbers');
+const { ctx, sql } = useLocal('gate-numbers');
 let runOp: (name: string, input: unknown, user: User) => Promise<unknown>;
 const admin: User = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
@@ -47,11 +48,18 @@ test('gate.library carries the trend: the last 20 values on main, oldest first',
 	const lib = (await run('gate.library')) as {
 		id: string;
 		trend: number[];
-		latest: { value: number };
+		latest: { value: number } | null;
 	}[];
 	const row = lib.find((x) => x.id === g.id)!;
 	expect(row.trend.map(Number)).toEqual(Array.from({ length: 20 }, (_, k) => 100 - (k + 3)));
-	expect(Number(row.latest.value)).toBe(7);
+	expect(row.latest).toBeNull();
+	expect((await run('gate.get', { id: g.id })).verdicts[0]).toMatchObject({
+		value: 7,
+		pr_number: 5
+	});
+	const { id } = await run('intent.create', { title: 'Count verified measurements' });
+	const { snapshot } = await verifyGate(sql, id, g, 8);
+	expect((await run('gate.get', { id: g.id })).latest).toMatchObject({ value: 8, snapshot });
 	const none = await run(
 		'gate.define',
 		gateDef('gates/never.test.ts', {

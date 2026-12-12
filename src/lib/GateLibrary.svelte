@@ -4,6 +4,7 @@
 	// main (I-52).
 	import { allPages, query } from './data.svelte';
 	import { ago, plural, short } from './format';
+	import { readingSource, type GateReading } from './gate-numbers';
 	import type { Gate } from './intents.svelte';
 	import GateRow from './GateRow.svelte';
 	import { SKILLS } from '../../api/shared';
@@ -25,14 +26,7 @@
 	type LibraryGate = Omit<Gate, 'required' | 'pass' | 'skill'> & {
 		state: 'draft' | 'active' | 'retired';
 		def_hash: string | null;
-		latest: {
-			pass: boolean;
-			value: number;
-			limit: number;
-			commit_sha: string;
-			pr_number: number | null;
-			at: string;
-		} | null;
+		latest: GateReading | null;
 		/** Values of the last 20 verdicts on main, oldest first. */
 		trend: number[];
 		required_by: number;
@@ -41,8 +35,8 @@
 		skill_line: string | null;
 	};
 
-	const library = query(() => allPages<LibraryGate>('gate.library'));
-	const all = $derived(library.value ?? []);
+	const library = query(() => allPages<LibraryGate>('gate.library'), { every: 60_000 });
+	const all = $derived(library.error ? [] : (library.value ?? []));
 	const error = $derived(library.error);
 	let filter = $state('all');
 	const FILTERS = ['all', 'global', 'test', 'metric', 'review', 'proof', 'manual'];
@@ -89,13 +83,14 @@
 			g.runner,
 			g.scope === 'global' ? 'global' : '',
 			measured(g)
-				? `${g.rule}${g.latest ? ` · ${g.latest.pr_number ? `PR #${g.latest.pr_number}` : 'main'} ${short(g.latest.commit_sha)} · ${ago(g.latest.at)}` : ''}`
+				? `${g.rule}${g.latest ? ` · ${readingSource(g.latest)} ${short(g.latest.commit_sha)} · ${ago(g.latest.at)}` : ''}`
 				: g.strength,
 			g.required_by ? plural(g.required_by, 'intent') : ''
 		]
 			.filter(Boolean)
 			.join(' · ');
-	const measured = (g: LibraryGate) => g.runner === 'test' || g.runner === 'metric';
+	const measured = (g: LibraryGate) =>
+		g.runner === 'test' || g.runner === 'metric' || g.runner === 'proof';
 
 	// I-196: an open Skill names the top bar, its filters are the left aside, its facts the right.
 	useShell(() =>
@@ -148,8 +143,8 @@
 					description={g.description}
 					status={status(g)}
 					value={measured(g) && g.latest ? Number(g.latest.value) : null}
-					limit={measured(g) && g.latest ? Number(g.latest.limit) : null}
-					trend={measured(g) ? g.trend : []}
+					limit={measured(g) && g.latest?.limit != null ? Number(g.latest.limit) : null}
+					trend={measured(g) && !g.latest?.snapshot ? g.trend : []}
 					meta={meta(g)}
 					{onOpen}
 				/>

@@ -25,7 +25,9 @@
 		stories: { columns: Record<Column, number>; posted: number };
 	};
 	const adminQuery = <T>(name: string) =>
-		query(async () => (role === 'admin' ? op<T>(name) : null));
+		query(async () => (role === 'admin' ? op<T>(name) : null), {
+			every: name === 'harness.metrics' ? 300_000 : 60_000
+		});
 	const dashboard = adminQuery<Summary>('dashboard.summary');
 	const throughput = adminQuery<Throughput>('harness.metrics');
 	const health = adminQuery<PipelineHealth>('pipeline.health');

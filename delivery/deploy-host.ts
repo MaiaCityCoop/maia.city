@@ -1,5 +1,7 @@
 // Run only from the trusted delivery workflow. Never load a CLI, package script,
 // deployment policy or migration program from the supplied archive.
+import { LIVE_API_URL } from '../api/urls';
+import { reviewTarget, reviewProof, authenticReview } from '../api/review-proof';
 import { execFile } from 'node:child_process';
 import {
 	copyFileSync,
@@ -36,6 +38,7 @@ type Command = {
 	signal: AbortSignal;
 };
 export type Host = {
+	review: (request: Request) => Promise<Response>;
 	root: string;
 	settings: NodeJS.ProcessEnv;
 	execute: (request: Command) => Promise<string>;
@@ -199,6 +202,53 @@ async function preparePages(
 	return { commit, ref };
 }
 
+export async function confirmReview(
+	host: Pick<Host, 'review'>,
+	auth: unknown,
+	secret: string,
+	signal: AbortSignal
+) {
+	const raw = JSON.stringify({
+		...reviewTarget.parse(auth),
+		nonce: crypto.randomUUID(),
+		at: Date.now()
+	});
+	const request = new Request(LIVE_API_URL + '/ci/snapshot.review', {
+		method: 'POST',
+		redirect: 'error',
+		cache: 'no-store',
+		signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+		headers: {
+			'content-type': 'application/json',
+			'x-maia-proof': reviewProof(secret, 'request', raw)
+		},
+		body: raw
+	});
+	const response = await host.review(request);
+	request.signal.throwIfAborted();
+	if (
+		response.status !== 204 ||
+		!authenticReview(secret, 'approved', raw, response.headers.get('x-maia-proof'))
+	)
+		throw Error('Live review unavailable or withdrawn');
+}
+
+function assertInstallation(
+	{ root, settings }: Host,
+	snapshot: string,
+	runner: string,
+	auth: { snapshot: string; artifact: string; verifier: string; runner: string }
+) {
+	if (
+		auth.snapshot !== snapshot ||
+		auth.snapshot !== settings.MAIA_SNAPSHOT ||
+		auth.artifact !== settings.MAIA_ARTIFACT ||
+		auth.verifier !== settings.MAIA_VERIFIER
+	)
+		throw Error('Deployment inputs differ from Live authorization');
+	if (auth.runner !== runner || realpathSync(root) !== root) throw Error('Untrusted installation');
+}
+
 export async function deployArchive(
 	db: Pool,
 	env: Target,
@@ -214,16 +264,13 @@ export async function deployArchive(
 		snapshot,
 		archive,
 		root,
-		async (plan, auth, signal, confirm) => {
-			if (
-				auth.snapshot !== snapshot ||
-				auth.snapshot !== settings.MAIA_SNAPSHOT ||
-				auth.artifact !== settings.MAIA_ARTIFACT ||
-				auth.verifier !== settings.MAIA_VERIFIER
-			)
-				throw Error('Deployment inputs differ from Live authorization');
-			if (auth.runner !== runner || realpathSync(root) !== root)
-				throw Error('Untrusted installation');
+		async (plan, auth, signal, reselect) => {
+			assertInstallation(host, snapshot, runner, auth);
+			const confirm = async () => {
+				if (live) await confirmReview(host, auth, secrets.MAIA_GITHUB_WEBHOOK_SECRET, signal);
+				await reselect();
+			};
+			if (live) await confirm();
 			trustedMigrations(plan.root, root);
 			const site = join(plan.root, 'build');
 			if (existsSync(join(site, 'CNAME'))) throw Error('Site overrides deployment domain');
@@ -294,6 +341,7 @@ export async function applyDeployment(
 	settings: NodeJS.ProcessEnv
 ) {
 	return deployArchive(db, env, snapshot, archive, {
+		review: (request) => fetch(request),
 		root: resolve(import.meta.dir, '..'),
 		settings,
 		execute: async ({ cmd, args, cwd, env, signal }) =>

@@ -90,3 +90,17 @@ export function readSuites(report: string | null) {
 export function readReport(files: TestFiles) {
 	return existsSync(files.report) ? readFileSync(files.report, 'utf8') : null;
 }
+
+// One successful process emits one canonical nonnegative reading. Extra lines
+// could otherwise let an error message or partial result masquerade as zero.
+export function metricValue(code: number | null, stdout: string) {
+	const text = stdout.trim();
+	const value = Number(text);
+	return code === 0 &&
+		value >= 0 &&
+		value <= Number.MAX_SAFE_INTEGER &&
+		/^\d+(?:\.\d+)?$/.test(text) &&
+		String(value) === text
+		? value
+		: Number.NaN;
+}

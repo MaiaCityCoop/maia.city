@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
 import {
 	GATE_TIMEOUT_MS,
+	metricValue,
 	readReport,
 	readSuites,
 	SHARED_TIMEOUT_MS,
@@ -99,8 +100,7 @@ export async function measure(ws: string, g: Measurable, lane = 0) {
 		};
 	}
 	const r = await run(ws, ['bun', g.spec.path], lane);
-	const last = r.out.trim().split('\n').at(-1)?.trim() ?? '';
-	const value = r.code === 0 && /^-?\d+(\.\d+)?$/.test(last) ? Number(last) : Number.NaN;
+	const value = metricValue(r.code, r.out);
 	return { value, ms: r.ms, log: r.log };
 }
 

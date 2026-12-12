@@ -1,9 +1,8 @@
 <script lang="ts">
 	// One gate: what it demands, its source, the ratchet, its verdicts and who requires it (I-17).
 	// Measured gates lead with latest, limit and baseline as large numbers over their trend (I-52).
-	import { action, op } from './data.svelte';
+	import { op, query } from './data.svelte';
 	import { ago, short } from './format';
-	import { onMount } from 'svelte';
 	import GateTrend from './GateTrend.svelte';
 	import type { GateHistory } from './gate-numbers';
 	import Markdown from './Markdown.svelte';
@@ -42,8 +41,8 @@
 		required_by: { id: string; name: string; title: string; state: string }[];
 	};
 
-	let g = $state<Gate | null>(null);
-	let source = $state<string | null>(null);
+	const load = query(() => op<Gate>('gate.get', { id: name }), { every: 60_000 });
+	const g = $derived(load.error ? null : load.value);
 	/** The failed verdict whose run log is open, and that log. */
 	let log = $state<{ id: string; text: string } | null>(null);
 
@@ -55,6 +54,14 @@
 	}
 
 	const active = $derived(g?.defs.find((d) => d.def_hash === g?.def_hash) ?? g?.defs[0]);
+	const sourceHash = $derived(active?.source_hash);
+	const blob = query(async () => {
+		const hash = sourceHash;
+		if (!hash) return null;
+		const { text } = await op<{ text: string }>('blob.text', { hash });
+		return { hash, text };
+	});
+	const source = $derived(blob.value && blob.value.hash === sourceHash ? blob.value.text : null);
 	const isGuide = $derived(g?.runner === 'review' || g?.runner === 'manual');
 
 	/** The ratchet as a step line: every baseline in order (it only moves one way). */
@@ -74,9 +81,6 @@
 		return { w, h, pts: pts.join(' ') };
 	});
 
-	onMount(() => {
-		void load.run();
-	});
 	// I-196: the gate's name and title are the top bar; its facts, ratchet, intents and versions
 	// the right aside.
 	useShell(() => ({
@@ -84,16 +88,6 @@
 		back: { to: 'skills', onclick: onClose },
 		right: g ? details : undefined
 	}));
-
-	const load = action(async () => {
-		g = await op<Gate>('gate.get', { id: name });
-		const hash =
-			g.defs.find((d) => d.def_hash === g!.def_hash)?.source_hash ?? g.defs[0]?.source_hash;
-		if (hash)
-			source =
-				// an unreadable source is shown as none
-				(await op<{ text: string }>('blob.text', { hash }).catch(() => null))?.text ?? null;
-	});
 </script>
 
 {#if load.error}
@@ -123,7 +117,7 @@
 
 		{#if !isGuide}
 			<section class="card record">
-				<h3 class="eyebrow">Verdicts</h3>
+				<h3 class="eyebrow">Historical verdicts</h3>
 				<ul class="list verdicts text-detail">
 					{#each g.verdicts as v (v.id)}
 						<li data-pass={v.pass}>
@@ -137,7 +131,9 @@
 							>
 								{short(v.commit_sha)}
 							</a>
-							<span class="where text-caption">{v.pr_number ? `PR #${v.pr_number}` : 'main'}</span>
+							<span class="where text-caption"
+								>{v.pr_number ? `PR #${v.pr_number}` : v.ref.replace('refs/heads/', '')}</span
+							>
 							<span class="when text-caption">
 								{ago(v.at)} · {v.judge}
 								{#if v.log_hash}
@@ -155,7 +151,7 @@
 							{/if}
 						</li>
 					{:else}
-						<li class="empty flush">Not measured yet.</li>
+						<li class="empty flush">No historical verdicts.</li>
 					{/each}
 				</ul>
 			</section>

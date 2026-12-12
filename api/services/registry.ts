@@ -96,7 +96,7 @@ export const SECRETS = {
 	},
 	githubWebhook: {
 		env: 'MAIA_GITHUB_WEBHOOK_SECRET',
-		owners: ['api/inbound.ts'],
+		owners: ['api/inbound.ts', 'api/ops/deploy-review.ts'],
 		hosts: [],
 		description:
 			"Checks the signature of the avenMAIA App's webhook (I-220): live only; without it every delivery is refused."

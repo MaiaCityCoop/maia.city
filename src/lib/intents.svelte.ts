@@ -121,7 +121,6 @@ export type Write = { id: string; txid: string };
 /** The intent board as live queries; transport-agnostic (see src/lib/live). */
 export class Board {
 	intents = $state<IntentCard[]>([]);
-	requires = $state<{ from_id: string; to_id: string }[]>([]);
 	claims = $state<ClaimRow[]>([]);
 	/** I-220: what each open PR waits on, by PR number, pushed as GitHub's webhook reports it. */
 	prs = $state<Record<number, PrFacts>>({});
@@ -144,12 +143,6 @@ export class Board {
 			this.status = status;
 			this.error = error;
 		});
-		const gates = seeded<{ from_id: string; to_id: string }>(
-			() => subscribeLive(firstFromBoot('intent.live_gates')),
-			seedStore,
-			seedKey(user, 'intent.live_gates', SCHEMA)
-		);
-		gates.onChange(({ rows }) => (this.requires = rows));
 		const claims = seeded<ClaimRow>(
 			() => subscribeLive(firstFromBoot('intent.live_claims')),
 			seedStore,
@@ -164,7 +157,7 @@ export class Board {
 		prs.onChange(
 			({ rows }) => (this.prs = Object.fromEntries(rows.map((r) => [r.pr_number, r.facts])))
 		);
-		this.#subs = [this.#main, gates, claims, prs] as LiveSubscription<unknown>[];
+		this.#subs = [this.#main, claims, prs] as LiveSubscription<unknown>[];
 	}
 
 	stop() {

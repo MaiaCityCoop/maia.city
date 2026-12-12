@@ -1,4 +1,10 @@
-import { libraryRows, isRatchet } from './gate-library';
+import {
+	libraryRows,
+	isRatchet,
+	CURRENT_GATE,
+	currentResult,
+	type GateResult
+} from './gate-library';
 // The gate library (I-6): gates are standalone and versioned. Every version is immutable
 // and named by its def_hash; activating a version may never loosen the gate's rule.
 import * as z from 'zod';
@@ -272,7 +278,7 @@ export const gateOps = [
 		name: 'gate.library',
 		kind: 'query',
 		description:
-			"Every gate for the Skills view, global ones first: its Skill (I-69) and that Skill's line (I-103: the skill table is the one source), rule, strength, state, baseline, active def_hash, its latest verdict (pass, value, limit, commit), main (the value of its latest verdict on main), its trend (the values of its last 20 verdicts on main, oldest first) and how many intents require it. ratchet: true answers only the active ratchets (a rule with <=, <, >= or >, tightened by its baseline), the one read for questions such as which ratchets are not at their target; ask for fields (name, title, rule, baseline, main) to keep it short (I-233)." +
+			"Every gate for the Skills view, global ones first: its Skill (I-69) and that Skill's line (I-103: the skill table is the one source), rule, strength, state, baseline, active def_hash, the active policy's verified snapshot result (latest, null until verified), historical main (the value of its latest verdict on main), its trend (the values of its last 20 verdicts on main, oldest first) and how many intents require it. ratchet: true answers only the active ratchets (a rule with <=, <, >= or >, tightened by its baseline), the one read for questions such as which ratchets are not at their target; ask for fields (name, title, rule, baseline, main) to keep it short (I-233)." +
 			PAGING(100),
 		input: z.object({ ratchet: z.boolean().optional(), ...paged(100, 500) }),
 		run: async (ctx, i) => {
@@ -338,14 +344,15 @@ export const gateOps = [
 		name: 'gate.get',
 		kind: 'query',
 		description:
-			'One gate with every version, the ratchet history, its last 50 verdicts (a failing one with its run log_hash, for blob.text) and the intents that require it.',
+			'One gate with every version, the ratchet history, its verified tip result and last 50 historical verdicts (a failing one with its run log_hash, for blob.text) and the intents that require it.',
 		input: z.object({ id: gateKey }),
 		run: async (ctx, i) => {
 			const id = await gateId(ctx, i.id);
 			const gate = await one(
-				ctx.db.query(`SELECT ${G_GATE_ROW}, 'G-' || g.seq AS name FROM gate g WHERE g.id = $1`, [
-					id
-				])
+				ctx.db.query<GateResult>(
+					`SELECT ${G_GATE_ROW}, 'G-' || g.seq AS name, ${CURRENT_GATE} FROM gate g WHERE g.id = $1`,
+					[id]
+				)
 			);
 			const [defs, baselines, verdicts, intents] = await Promise.all([
 				ctx.db.query(
@@ -359,7 +366,7 @@ export const gateOps = [
 					`SELECT v.id, v.def_hash, v.commit_sha, v.ref, v.pr_number, v.value, v.limit_value, v.pass,
 					        v.judge, v.at, CASE WHEN v.pass THEN NULL ELSE m.log_hash END AS log_hash
 					 FROM verdict v LEFT JOIN measurement m ON m.id = v.measurement_id
-					 WHERE v.gate_id = $1 ORDER BY v.at DESC LIMIT 50`,
+					 WHERE v.gate_id = $1 ORDER BY v.at DESC, v.xmin::text::bigint DESC LIMIT 50`,
 					[id]
 				),
 				ctx.db.query(
@@ -368,7 +375,7 @@ export const gateOps = [
 					[id]
 				)
 			]);
-			return { ...gate, defs, baselines, verdicts, required_by: intents };
+			return { ...currentResult(gate), defs, baselines, verdicts, required_by: intents };
 		}
 	})
 ];

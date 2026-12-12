@@ -33,7 +33,15 @@ test('stream progress binds the admitted revision to its policy, gate source, mo
  VALUES(gen_random_uuid(),$1,$2,'old',1,true,'fixture','refs/pull/854/merge',854)`,
 		[gate.id, gate.def_hash]
 	);
-	await expectEvidence(id, true);
+	const expectGate = async (latest: unknown) => {
+		const detail = await run('gate.get', { id: gate.id });
+		const list = (await run('gate.library')).find((entry: { id: string }) => entry.id === gate.id);
+		expect(detail.verdicts[0].commit_sha).toBe('old');
+		expect(list.latest).toEqual(detail.latest);
+		expect(detail.latest).toEqual(latest);
+	};
+	await expectEvidence(id, null);
+	await expectGate(null);
 	const [row] = await sql(
 		'SELECT runner,rule,tolerance,source_hash AS source FROM gate_def WHERE gate_id=$1',
 		[gate.id]
@@ -53,6 +61,7 @@ test('stream progress binds the admitted revision to its policy, gate source, mo
 		runner
 	]);
 	await expectEvidence(id, null);
+	await expectGate(null);
 	const [{ revision }] = await sql(
 		"insert into delivery.change(intent,head,review,state) values($1,$2,$3,'verified') returning id as revision",
 		[id, head, policy]
@@ -64,6 +73,30 @@ test('stream progress binds the admitted revision to its policy, gate source, mo
 		[head, policy, revision, tip, runner, { [obligation.key]: true }]
 	);
 	await expectEvidence(id, true);
+	await expectGate(null);
+	const reading = { key: obligation.key, value: 1 };
+	const verified = expect.objectContaining({
+		snapshot: expect.any(String),
+		pass: true,
+		value: 1,
+		limit: 1,
+		commit_sha: tip
+	});
+	for (const values of [
+		[reading, reading],
+		[{ ...reading, value: 0 }],
+		[{ ...reading, key: policy }]
+	]) {
+		await sql('update delivery.snapshot set readings=$1', [JSON.stringify(values)]);
+		await expectGate(null);
+	}
+	await sql('update delivery.snapshot set readings=$1,finished_at=now()', [
+		JSON.stringify([reading])
+	]);
+	await expectGate(verified);
+	await sql('update delivery.stream set verified=$1', [runner]);
+	await expectGate(null);
+	await sql('update delivery.stream set verified=$1', [tip]);
 	await sql("insert into pr_facts(pr_number,head_sha,facts) values(854,$1,'{}')", [tip]);
 	await expectEvidence(id, null);
 	await sql('update pr_facts set head_sha=$1 where pr_number=854', [head]);
@@ -71,22 +104,28 @@ test('stream progress binds the admitted revision to its policy, gate source, mo
 	await expectEvidence(id, null);
 	await sql("update delivery.snapshot set conflicts='{}',runner_sha=$1", [tip]);
 	await expectEvidence(id, null);
+	await expectGate(null);
 	await sql('update delivery.snapshot set runner_sha=$1,verdicts=$2', [runner, { [policy]: true }]);
 	await expectEvidence(id, null);
+	await expectGate(null);
 	await sql('update delivery.snapshot set verdicts=$1', [{ [obligation.key]: true }]);
 	await expectEvidence(id, true);
 	await sql('update delivery.snapshot set policy=$1', [obligation.key]);
 	await expectEvidence(id, null);
+	await expectGate(null);
 	await sql('update delivery.snapshot set policy=$1', [policy]);
 	await sql('update delivery.obligation set location=$1', ['gates/other.test.ts']);
 	await expectEvidence(id, null);
+	await expectGate(null);
 	await sql('update delivery.obligation set location=$1', [path]);
 	await sql('insert into baseline(id,gate_id,value,commit_sha) values(gen_random_uuid(),$1,1,$2)', [
 		gate.id,
 		tip
 	]);
 	await expectEvidence(id, null);
+	await expectGate(null);
 	await sql('delete from baseline where gate_id=$1', [gate.id]);
+	await expectGate(verified);
 	await expectEvidence(id, true);
 	await sql("update delivery.change set state='superseded' where id=$1", [revision]);
 	await sql('update pr_facts set head_sha=$1 where pr_number=854', [tip]);

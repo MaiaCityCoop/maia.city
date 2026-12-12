@@ -1,3 +1,4 @@
+import { metricValue } from '../../scripts/gate-results';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -12,10 +13,10 @@ export const scannerCount = (
 	r: { stdout: Uint8Array; stderr: Uint8Array; exitCode: number | null },
 	name = 'scanner'
 ) => {
-	const value = Buffer.from(r.stdout).toString().trim();
-	if (r.exitCode !== 0 || !Number.isSafeInteger(Number(value)) || !/^\d+$/.test(value))
+	const value = metricValue(r.exitCode, Buffer.from(r.stdout).toString());
+	if (!Number.isSafeInteger(value))
 		throw new Error(name + ' did not return a count: ' + r.stderr.toString());
-	return Number(value);
+	return value;
 };
 export const on = (
 	files: Record<string, string>,

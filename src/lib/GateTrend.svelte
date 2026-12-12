@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { ago, short } from './format';
-	import { chart, formatValue, type GateHistory } from './gate-numbers';
+	import { chart, formatValue, readingSource, type GateHistory } from './gate-numbers';
 	let { g }: { g: GateHistory } = $props();
-	const latest = $derived(g.verdicts[0]);
+	const latest = $derived(g.latest);
 	/** Verdicts on main, oldest first: the system's own history (PR runs are listed, not plotted). */
-	const onMain = $derived(g.verdicts.filter((v) => v.pr_number == null).reverse());
+	const onMain = $derived(g.verdicts.filter((v) => v.ref === 'refs/heads/main').reverse());
 	const TREND = { w: 600, h: 120 };
 	/** Value and limit on one scale; the limit only where every verdict recorded one. */
 	const trend = $derived.by(() => {
@@ -25,7 +25,7 @@
 			<span class="big">{formatValue(latest?.value)}</span>
 			{#if latest}
 				<small class="text-xs">
-					{latest.pr_number ? `PR #${latest.pr_number}` : 'main'} ·
+					{readingSource(latest)} ·
 					{short(latest.commit_sha)}
 					· {ago(latest.at)}
 				</small>
@@ -33,14 +33,14 @@
 		</div>
 		<div class="figure">
 			<span class="label text-micro">Limit</span>
-			<span class="big">{formatValue(latest?.limit_value)}</span>
+			<span class="big">{formatValue(latest?.limit)}</span>
 			<small class="text-xs">rule {g.rule}</small>
 		</div>
 		<div class="figure">
 			<span class="label text-micro">Baseline</span>
 			<span class="big">{formatValue(g.baseline)}</span>
 			<small class="text-xs">
-				{g.baseline == null ? 'set by the first pass on main' : 'best value on main'}
+				{g.baseline == null ? 'No baseline recorded' : 'historical best on main'}
 			</small>
 		</div>
 	</div>
@@ -49,7 +49,7 @@
 			class="trend"
 			viewBox={`-4 -4 ${TREND.w + 8} ${TREND.h + 8}`}
 			preserveAspectRatio="none"
-			aria-label={`Value on main over ${onMain.length} commits, with its limit`}
+			aria-label={`Historical values on main over ${onMain.length} commits, with its limit`}
 		>
 			{#if trend.limit}
 				<polyline class="limit-line" points={trend.limit.points} />
@@ -59,10 +59,10 @@
 		<p class="legend text-caption">
 			<span class="key value"></span> value <span class="key limit"></span> limit · last
 			{onMain.length}
-			runs on main
+			historical runs on main
 		</p>
 	{:else}
-		<p class="empty flush">The trend appears after two runs on main.</p>
+		<p class="empty flush">The trend appears after two historical runs on main.</p>
 	{/if}
 </section>
 

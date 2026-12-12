@@ -22,7 +22,7 @@ export const LANES: string[][] = [
 	['check:neon'],
 	['test'],
 	// Neon Functions run Node 24: bundle the API like Neon does and load it there.
-	['build:api', 'test:bundle']
+	['test:bundle']
 ];
 
 // I-270: CI runs the lanes on Node 24 (ci.yml's setup-node); a lane that needs it and runs on

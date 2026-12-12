@@ -1,3 +1,4 @@
+import { verifyGate } from '../test/helpers/verified-gate';
 import { gateDef, b64 } from '../test/helpers/fixtures';
 import { historicalMain, seedVerdict } from '../test/helpers/historical';
 // G-8 (I-17) The gate library for the viewer: every gate with its latest verdict and usage.
@@ -7,7 +8,7 @@ import { useLocal } from '../test/helpers/local';
 import { activeGate } from '../test/helpers/active-gate';
 
 let runOp: (name: string, input: unknown, user: any) => Promise<any>;
-const { ctx } = useLocal('gate-lib');
+const { ctx, sql } = useLocal('gate-lib');
 const admin = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const traveler = { id: 'u-t', name: 'Tom', role: 'traveler', liveRole: 'traveler', agent: false };
 
@@ -44,7 +45,14 @@ test('gate.library lists every gate, global first, with its latest verdict and u
 		state: 'active'
 	});
 	const gl = lib.find((x: { id: string }) => x.id === g.id);
-	expect(gl.latest).toMatchObject({ pass: true, value: 1, commit_sha: sha });
+	expect(gl.latest).toBeNull();
+	const history = await runOp('gate.get', { id: g.id }, admin);
+	expect(history.verdicts[0]).toMatchObject({ pass: true, value: 1, commit_sha: sha });
+	const { candidate, snapshot } = await verifyGate(sql, intent.id, g);
+	const verified = (await runOp('gate.library', {}, admin)).find(
+		(x: { id: string }) => x.id === g.id
+	);
+	expect(verified.latest).toMatchObject({ pass: true, value: 1, commit_sha: candidate, snapshot });
 	const rl = lib.find((x: { id: string }) => x.id === r.id);
 	// Required by 'Uses it' and by the intent that proposed it.
 	expect([rl.latest, rl.required_by]).toEqual([null, 2]);

@@ -360,6 +360,23 @@ async function signedPackage(seed: string, wrongSite = false) {
 		).toBe('accepted');
 		expect(existsSync(root)).toBe(false);
 
+		// Approval can disappear after signing, or between setup and the first write.
+		for (const revokeAt of [1, 2, 3]) {
+			const withdrawn = sample('live');
+			const review = withdrawn.host.review;
+			let count = 0;
+			withdrawn.host.review = async (req) =>
+				++count === revokeAt ? new Response(null, { status: 409 }) : review(req);
+			await expect(deployArchive(db, 'live', snapshot, path, withdrawn.host)).rejects.toThrow(
+				'withdrawn'
+			);
+			expect(count).toBe(revokeAt);
+			if (revokeAt === 1) expect(withdrawn.calls).toHaveLength(0);
+			expect(withdrawn.calls.some((c) => c.args.includes('api/migrate.ts'))).toBe(revokeAt === 3);
+			expect(
+				withdrawn.calls.some((c) => c.args.includes('deploy') || c.args.includes('push'))
+			).toBe(false);
+		}
 		// The simulated remote accepted the Pages write, but its response never
 		// reached the host. A retry must reacquire authorization even for these bytes.
 		const lost = sample('live');

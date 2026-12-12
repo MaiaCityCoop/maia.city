@@ -17,7 +17,6 @@
 		"format": "biome format --write .",
 		"dev:api": "bun --env-file=.env.local api/dev.ts",
 		"db:migrate": "bun api/migrate.ts",
-		"build:api": "bun build api/index.ts --target=node --outdir=dist-api --external pg-native",
 		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p api/tsconfig.json && tsc -p scripts/tsconfig.json",
 		"test:e2e": "bun run build:e2e && bunx playwright test",
 		"build:e2e": "rm -rf .e2e && bunx --bun vite build --mode e2e-live && mkdir -p .e2e && mv build .e2e/live && bunx --bun vite build --mode e2e-local && mv build .e2e/local",
