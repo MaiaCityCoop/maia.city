@@ -193,6 +193,9 @@ export const config = {
 	 */
 	cloudWorker: {
 		...CAPACITY.cloudWorker,
+		// I-439: deployed environments stay manual until pending starts have been reconciled.
+		// Only the local PGlite harness exercises automatic delivery during the cutover.
+		manual: !(isLocal && isPglite),
 		fireUrl: 'https://api.anthropic.com/v1/claude_code/routines'
 	},
 	/**

@@ -70,19 +70,7 @@ export function testFiles(): TestFiles {
  * JUnit report the value is read from: the exit code alone proves nothing.
  */
 export function testCommand(spec: { path: string; name?: string }, files: TestFiles) {
-	return [
-		'bun',
-		`--config=${files.config}`,
-		'test',
-		'--timeout',
-		String(GATE_TIMEOUT_MS),
-		'--reporter=junit',
-		`--reporter-outfile=${files.report}`,
-		// I-239: a path from ./ is that one file; bare, bun scans every directory for a match, so the
-		// run would depend on every directory's listing.
-		/^\.{0,2}\//.test(spec.path) ? spec.path : `./${spec.path}`,
-		...(spec.name ? ['-t', spec.name] : [])
-	];
+	return [...sharedCommand([spec.path], files), ...(spec.name ? ['-t', spec.name] : [])];
 }
 
 const count = (xml: string, attr: string) => {
