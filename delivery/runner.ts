@@ -27,6 +27,7 @@ switch (process.argv[2]) {
 		const assignment = read('checks.json') as SnapshotAssignment;
 		const { checks } = assignment;
 		const inventory = checkout('ws', id.candidate, checks);
+		if (!enterSandbox('ws', 'evidence')) throw Error('Sandbox required');
 		verifySupport(
 			'ws',
 			id.candidate,
@@ -34,7 +35,6 @@ switch (process.argv[2]) {
 			'runner',
 			process.env.GITHUB_SHA ?? ''
 		);
-		if (!enterSandbox('ws', 'evidence')) throw Error('Sandbox required');
 		verifyManifest('ws', id.manifest, assignment, inventory);
 		if (!install('ws')) throw Error('Dependency installation failed');
 		buildRelease('ws', 'evidence/release.tar', id.candidate);

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { fixtureGit } from './helpers/git';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,19 +41,10 @@ test('the actual pin step accepts only the named parent and one added regular pr
 	const cwd = mkdtempSync(join(tmpdir(), 'maia-pin-'));
 	const runner = join(cwd, 'runner');
 	mkdirSync(runner);
-	const git = (...args: string[]) =>
-		execFileSync('git', args, { cwd: runner, encoding: 'utf8' }).trim();
+	const git = fixtureGit(runner);
 	const commit = () => {
 		git('add', '-f', '.');
-		git(
-			'-c',
-			'user.name=Fixture',
-			'-c',
-			'user.email=test@example.invalid',
-			'commit',
-			'-qm',
-			'test'
-		);
+		git('commit', '-qm', 'test');
 		return git('rev-parse', 'HEAD');
 	};
 	try {

@@ -17,49 +17,29 @@ import {
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { releaseFixture } from './helpers/release-fixture';
-import { register as registerKey } from './helpers/release-key';
 import { beforeEach, expect, test } from 'bun:test';
-import { bind, digest, plan, verdicts } from '../api/gates/snapshot';
+import { bind, digest } from '../api/gates/snapshot';
 import { liveRelease } from './helpers/live-release';
 import { selectAuthorization, withDeploymentPreflight } from '../delivery/authorization';
 
-const { ctx, actors, sql, start, signature, run, recorder } = liveRelease('authorization');
-const runner = 'b'.repeat(40);
-const manifest = '3'.repeat(64);
 const check = bind(
 	{ runner: 'test', source: '1'.repeat(64), rule: '== 1', baseline: null, tolerance: 0 },
 	'gates/auth.test.ts'
 );
-const policy = plan([check], [check]);
+const { ctx, sql, activate, start, signature, run, recorder, runner, manifest, policy } =
+	liveRelease('authorization', check);
 
 beforeEach(async () => {
 	recorder.dispatched.length = 0;
 	await sql(
 		'truncate delivery.superseded_consent,delivery.stage_evidence,delivery.release,delivery.snapshot,delivery.change,delivery.stream restart identity'
 	);
-	const { register } = await import('../api/ops/snapshot');
-	const db = ctx.db.pool;
-	await register(db, policy);
-	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$3)', [
-		'a'.repeat(40),
-		policy.policy,
-		runner
-	]);
+	await activate();
 });
-async function verified(seed: string, value = 1, artifact = seed.repeat(64)) {
-	const j = await start(seed);
-	const readings = [{ key: check.key, value }];
-	const { proof, results } = verdicts(policy, readings, j.snapshot, manifest, artifact);
-	await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
-		j.snapshot,
-		j.candidate,
-		manifest,
-		proof,
-		artifact,
-		JSON.stringify(results),
-		JSON.stringify(readings)
-	]);
-	return { ...j, artifact };
+async function verified(seed: string, value = 1, artifact?: string) {
+	const j = await start(seed, artifact);
+	await j.measured([{ key: check.key, value }]);
+	return j;
 }
 
 test('only the current green artifact can stage, only signed bytes can go live, and reads never consume a receipt', async () => {
@@ -85,13 +65,10 @@ test('only the current green artifact can stage, only signed bytes can go live, 
 	await j.stage();
 	await rejects(next(snapshot), Error);
 	await rejects(live(snapshot), Error);
-	await j.attest();
-	// The shared release fixture has a placeholder policy. It must not be signable.
+	// Stage evidence for an unrelated policy must not be signable.
+	await j.attest({ policy: '1'.repeat(64) });
 	await rejects(run('release.pending'), /stage_unattested/);
-	await sql('update delivery.stage_evidence set policy=$1 where snapshot=$2', [
-		policy.policy,
-		snapshot
-	]);
+	await sql('update delivery.stage_evidence set policy=$1 where snapshot=$2', [policy, snapshot]);
 	await rejects(live(snapshot), Error);
 	const { receipt } = await run('release.sign', await signature());
 	const approved = {
@@ -141,7 +118,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 			for (const file of policyFiles) files.set(file, readFileSync(join(dir, file), 'utf8'));
 		});
 		writeFileSync(path, bytes);
-		const { snapshot, candidate, artifact } = await verified(
+		const { snapshot, candidate, artifact, attest } = await verified(
 			seed,
 			1,
 			createHash('sha256').update(bytes).digest('hex')
@@ -322,28 +299,8 @@ async function signedPackage(seed: string, wrongSite = false) {
 			return result;
 		};
 		if (!wrongSite) expect((await rehearse('next')).health).toBe(stage.details.health);
-		const runId = '991' + snapshot;
-		const evidence = digest('stage', [stage, runner, runId, '1']);
-		await sql('select delivery.stage($1,$2,$3)', [snapshot, artifact, evidence]);
-		await sql(
-			`insert into delivery.stage_evidence(snapshot,candidate,manifest,artifact,policy,runner_sha,run_id,attempt,evidence,details)
- values($1,$2,$3,$4,$5,$6,$7,'1',$8,$9)`,
-			[
-				snapshot,
-				candidate,
-				manifest,
-				artifact,
-				policy.policy,
-				runner,
-				runId,
-				evidence,
-				JSON.stringify(stage.details)
-			]
-		);
-		const sign = await registerKey(sql, actors.admin.id, 'credential-' + seed);
-		const { id: release, digest: review } = await run('release.pending');
-		const { challenge } = await run('release.challenge', { release, digest: review });
-		const { receipt } = await run('release.sign', { release, response: sign(challenge) });
+		const evidence = await attest({ report: stage, runId: '991' + snapshot });
+		const { receipt } = await run('release.sign', await signature('credential-' + seed));
 		if (wrongSite) {
 			await rejects(checked('live', forbidden), /differs from staged bytes/);
 			return;

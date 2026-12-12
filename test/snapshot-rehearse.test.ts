@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
+import { fixtureGit } from './helpers/git';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -75,7 +75,7 @@ test('a single full preview binds runner, filter, path and source in either tran
 test('rehearsal checks the committed bytes and never adds missing gates', () => {
 	const cwd = mkdtempSync(join(tmpdir(), 'maia-rehearse-'));
 	try {
-		const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+		const git = fixtureGit(cwd);
 		git('init', '-q');
 		for (const f of scannerTree) {
 			mkdirSync(dirname(join(cwd, f)), { recursive: true });
@@ -83,15 +83,7 @@ test('rehearsal checks the committed bytes and never adds missing gates', () => 
 		}
 		writeFileSync(join(cwd, path), bytes);
 		git('add', '-f', '.');
-		git(
-			'-c',
-			'user.name=Fixture',
-			'-c',
-			'user.email=test@example.invalid',
-			'commit',
-			'-qm',
-			'fixture'
-		);
+		git('commit', '-qm', 'fixture');
 		const run = (input: unknown, ...files: string[]) => {
 			writeFileSync(join(cwd, 'preview.json'), JSON.stringify(input));
 			return Bun.spawnSync(

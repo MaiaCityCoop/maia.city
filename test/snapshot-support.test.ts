@@ -1,5 +1,5 @@
 import { expect, test, beforeAll, afterAll } from 'bun:test';
-import { execFileSync } from 'node:child_process';
+import { fixtureGit } from './helpers/git';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -10,11 +10,7 @@ import { compose } from '../delivery/compose';
 import type { Bound } from '../api/gates/snapshot';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-support-'));
-const git = (...args: string[]) =>
-	execFileSync('git', ['-c', 'user.name=Local', '-c', 'user.email=test@example.invalid', ...args], {
-		cwd: dir,
-		encoding: 'utf8'
-	}).trim();
+const git = fixtureGit(dir, 'Local');
 const put = (path: string, data = '{}') => {
 	const file = join(dir, path);
 	mkdirSync(dirname(file), { recursive: true });
@@ -28,6 +24,9 @@ const commit = () => {
 let runner: string, checks: Bound[], accept: (tree: string) => boolean;
 beforeAll(() => {
 	git('init', '-q');
+	// compose runs its own Git subprocess, just as on the trusted publisher.
+	git('config', '--local', 'user.name', 'Local fixture');
+	git('config', '--local', 'user.email', 'fixture@example.invalid');
 	for (const path of scannerTree) put(path);
 	put(
 		'gates/required.test.ts',
@@ -39,6 +38,7 @@ beforeAll(() => {
 		"export function verify(n:number){if(n!==1)throw Error('wrong value')}"
 	);
 	put('test/golden/access/intent.submit.json', '["admin"]');
+	put('db/migrations/lock/env/old.sql.blake3', 'first');
 	put('src/fixture.ts', 'export const value=1');
 	runner = commit();
 	checks = checkout(dir, runner);
@@ -58,6 +58,8 @@ test('one committed helper substitution cannot block an independent product chan
 	put('src/fixture.ts', 'export const value=2');
 	put('test/new.test.ts', "import {test} from 'bun:test';test('extra',()=>{})");
 	put('package.json', '{"scripts":{"dev":"updated"}}');
+	put('db/migrations/env/new.sql', 'select 2');
+	put('db/migrations/lock/env/new.sql.blake3', 'second');
 	put('delivery/fixture.ts', 'export const current=1');
 	const good = commit();
 	expect(checkout(dir, good)).toHaveLength(2);
@@ -81,6 +83,14 @@ test('one committed helper substitution cannot block an independent product chan
 });
 
 test.each([
+	'scripts/golden.ts',
+	'scripts/ci-lanes.ts',
+	'scripts/pool.js',
+	'scripts/tlc.ts',
+	'playwright.config.ts',
+	'scripts/golden/index.ts',
+	'scripts/tsconfig.json',
+	'db/migrations/lock/env/old.sql.blake3',
 	'test/check.js',
 	'test/check.ts',
 	'test/nested/package.json',
@@ -103,4 +113,43 @@ test('rejects untracked shadows and removal of the imported module', () => {
 	);
 	git('mv', 'test/nested/assert.ts', 'test/moved.ts');
 	expect(accept(commit())).toBe(false);
+});
+
+test.each([
+	'ci:lanes',
+	'model',
+	'proofs',
+	'test:e2e',
+	'build:e2e',
+	'build:fn',
+	'test:bundle',
+	'lint',
+	'typecheck',
+	'build',
+	'check:neon',
+	'test',
+	'prepare',
+	'postinstall',
+	'pretest:e2e',
+	'postbuild:fn'
+])('rejects candidate changes to package command %s', (name) => {
+	git('checkout', '-q', '--detach', runner);
+	put('package.json', JSON.stringify({ scripts: { [name]: 'echo changed' } }));
+	expect(accept(commit())).toBe(false);
+});
+test('existing verification commands cannot be removed or replaced while unrelated scripts can change', () => {
+	git('checkout', '-q', '--detach', runner);
+	const scripts = { 'ci:lanes': 'bun scripts/ci-lanes.ts', dev: 'vite dev' };
+	put('package.json', JSON.stringify({ scripts }));
+	const base = commit();
+	const allows = verifySupport(dir, base, checks, dir, base);
+	for (const [pkg, allowed] of [
+		[{ scripts: { ...scripts, dev: 'vite dev --open' }, version: '2.0.0' }, true],
+		[{ scripts: { ...scripts, 'ci:lanes': 'echo changed' } }, false],
+		[{ scripts: { dev: 'vite dev' } }, false],
+		[{ scripts, trustedDependencies: ['example'] }, false]
+	] as const) {
+		put('package.json', JSON.stringify(pkg));
+		expect(allows(commit())).toBe(allowed);
+	}
 });

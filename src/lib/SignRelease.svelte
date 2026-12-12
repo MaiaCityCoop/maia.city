@@ -64,11 +64,16 @@
 				'release.challenge',
 				{ release: selected.id, digest: selected.digest, renew: !!selected.supersedes }
 			);
-			const response = await startAuthentication({ optionsJSON: options }).catch(() => null);
-			if (!response) {
-				problem = 'Passkey confirmation was canceled or unavailable. No signature was sent.';
-				return;
-			}
+			const response = await startAuthentication({ optionsJSON: options }).catch(
+				(error: unknown) => {
+					problem =
+						error instanceof Error && error.name === 'NotAllowedError'
+							? 'Passkey confirmation was canceled or timed out. No signature was sent.'
+							: 'Passkey confirmation was unavailable. No signature was sent.';
+					return null;
+				}
+			);
+			if (!response) return;
 			if (release?.digest !== selected.digest || pending.loading) {
 				problem = reviewFailure('stale_review');
 				return;

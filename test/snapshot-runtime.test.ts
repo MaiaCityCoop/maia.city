@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
+import { fixtureGit } from './helpers/git';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,19 +33,10 @@ test('the configured snapshot jobs match the runtime enforced before dependency 
 
 test('measurement rebuilds the published manifest from Git, checks, lockfile and runner identity', () => {
 	const ws = mkdtempSync(join(tmpdir(), 'maia-runtime-'));
-	const git = (...args: string[]) =>
-		execFileSync('git', args, { cwd: ws, encoding: 'utf8' }).trim();
+	const git = fixtureGit(ws);
 	const commit = () => {
 		git('add', '-f', '.');
-		git(
-			'-c',
-			'user.name=Fixture',
-			'-c',
-			'user.email=test@example.invalid',
-			'commit',
-			'-qm',
-			'test'
-		);
+		git('commit', '-qm', 'test');
 	};
 	try {
 		git('init', '-q');

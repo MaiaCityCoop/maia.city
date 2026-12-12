@@ -1,6 +1,6 @@
 import { dispatch, proposal, verifyOrigin } from '../delivery/operator';
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
+import { fixtureGit } from './helpers/git';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -90,22 +90,13 @@ test('unexpected credential names fail closed without reading or echoing credent
 
 test('trusted checkout rejects another revision, aliases, dirty index, hidden edits and untracked files', () => {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), 'maia-actions-')));
-	const git = (...args: string[]) =>
-		execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+	const git = fixtureGit(root);
 	try {
 		git('init', '-q');
 		const file = join(root, 'runner.ts');
 		writeFileSync(file, 'reviewed');
 		git('add', 'runner.ts');
-		git(
-			'-c',
-			'user.name=Fixture',
-			'-c',
-			'user.email=test@example.invalid',
-			'commit',
-			'-qm',
-			'trusted'
-		);
+		git('commit', '-qm', 'trusted');
 		const commit = git('rev-parse', 'HEAD');
 		const verify = () => trustedCheckout(root, commit);
 		expect(verify).not.toThrow();

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
+import { fixtureGit } from './helpers/git';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,8 +9,7 @@ import { scannerTree } from './helpers/scanner-tree';
 
 test('incomplete trees, changed helpers and omitted tests cannot produce a clean measurement', () => {
 	const dir = mkdtempSync(join(tmpdir(), 'maia-inventory-'));
-	const git = (...args: string[]) =>
-		execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+	const git = fixtureGit(dir);
 	const put = (path: string, data = '') => {
 		const file = join(dir, path);
 		mkdirSync(dirname(file), { recursive: true });
@@ -23,15 +22,7 @@ test('incomplete trees, changed helpers and omitted tests cannot produce a clean
 		put('test/one.test.ts', '1');
 		git('add', '-f', '.');
 		const commit = () => {
-			git(
-				'-c',
-				'user.name=Fixture',
-				'-c',
-				'user.email=test@example.invalid',
-				'commit',
-				'-qm',
-				'fixture'
-			);
+			git('commit', '-qm', 'fixture');
 			return git('rev-parse', 'HEAD');
 		};
 		const tip = commit();

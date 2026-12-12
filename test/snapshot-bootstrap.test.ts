@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
+import { fixtureGit } from './helpers/git';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,8 +23,7 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 	const temp = realpathSync(mkdtempSync(join(tmpdir(), 'maia-bootstrap-')));
 	const root = join(temp, 'repo');
 	const archive = join(temp, 'release.tar');
-	const git = (...args: string[]) =>
-		execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+	const git = fixtureGit(root);
 	try {
 		mkdirSync(root);
 		git('init', '-q');
@@ -38,17 +37,7 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 			}
 		});
 		git('add', '.');
-		const commit = () =>
-			git(
-				'-c',
-				'user.name=Fixture',
-				'-c',
-				'user.email=test@example.invalid',
-				'commit',
-				'--allow-empty',
-				'-qm',
-				'reviewed'
-			);
+		const commit = () => git('commit', '--allow-empty', '-qm', 'reviewed');
 		commit();
 		const previous = git('rev-parse', 'HEAD');
 		commit();

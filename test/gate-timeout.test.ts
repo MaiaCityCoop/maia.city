@@ -14,7 +14,7 @@ test('after a slow start', () => expect(1).toBe(1));
 test('a gate whose setup takes longer than 5 s passes under the gate command', async () => {
 	const files = testFiles();
 	const run = async (cmd: string[]) => {
-		const dir = mkdtempSync(join(import.meta.dir, '.slow-gate-'));
+		const dir = mkdtempSync(join(dirname(files.config), 'slow-gate-'));
 		try {
 			writeFileSync(join(dir, 'slow.test.ts'), slow);
 			return await Bun.spawn(cmd, { cwd: dir, stdout: 'ignore', stderr: 'ignore' }).exited;

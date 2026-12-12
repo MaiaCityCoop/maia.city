@@ -155,7 +155,10 @@
 									<Icon name="stop" size={12} /> Needs a decision: {i.needs_decision}
 								</span>
 							{/if}
-							{#if board.status === 'live' && !i.phase && i.pr_number && (i.state === 'defined' || i.state === 'working')}
+							{#if board.status === 'live' &&
+								!i.phase &&
+								i.pr_number &&
+								(i.state === 'defined' || i.state === 'working')}
 								<span class="claim text-compact">
 									{waitingReason(board.prs[i.pr_number], i.needs_decision)}
 								</span>

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { LANES } from '../scripts/ci-lanes';
 import type { Bound } from '../api/gates/snapshot';
 
 function git(root: string, ...args: string[]) {
@@ -19,17 +20,34 @@ function mounts(root: string, ref: string) {
 	return files;
 }
 
-// Only package resolution matters. Scripts, version and marketing copy are product inputs.
+// CI entry points, their nested scripts and the install lifecycle run candidate
+// code. Read the lane names from the trusted runner, never from that candidate.
+const commands = new Set(
+	[
+		...LANES.flat(),
+		'ci:lanes',
+		'model',
+		'proofs',
+		'test:e2e',
+		'build:e2e',
+		'build:fn',
+		'install',
+		'prepare'
+	].flatMap((name) => [name, `pre${name}`, `post${name}`])
+);
 function resolution(root: string, ref: string) {
 	const text = git(root, 'show', ref + ':package.json');
-	let pkg;
+	let pkg: Record<string, unknown>;
 	try {
 		pkg = JSON.parse(text);
 	} catch {
 		return null;
 	}
 	if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) return null;
+	const scripts = pkg.scripts === undefined ? {} : pkg.scripts;
+	if (!scripts || typeof scripts !== 'object' || Array.isArray(scripts)) return null;
 	const fields = [
+		'trustedDependencies',
 		'name',
 		'type',
 		'exports',
@@ -46,7 +64,12 @@ function resolution(root: string, ref: string) {
 		'peerDependencies',
 		'optionalDependencies'
 	];
-	return JSON.stringify(fields.map((key) => [key, pkg[key] ?? null]));
+	return JSON.stringify([
+		fields.map((key) => [key, pkg[key] ?? null]),
+		Object.entries(scripts)
+			.filter(([key]) => commands.has(key))
+			.sort(([a], [b]) => a.localeCompare(b))
+	]);
 }
 
 const config = ['tsconfig.json', 'bunfig.toml', 'package.json'];
@@ -66,7 +89,32 @@ const extensions = [
 // Literal relative module edges inside the verification harness. A product under
 // test (api, src, delivery, application scripts) must remain independently editable.
 function helperModules(ws: string, checks: Bound[], files: Map<string, string>) {
-	const paths = new Set(['bun.lock', '.npmrc', 'test/golden/prompts.json']);
+	const paths = new Set([
+		'bun.lock',
+		'.npmrc',
+		'test/golden/prompts.json',
+		'playwright.config.ts',
+		'biome.jsonc',
+		'api/tsconfig.json'
+	]);
+	// Protect the check implementations and resolution alternatives as well as command names.
+	// The golden reader also has computed imports which a static scan cannot see.
+	for (const name of [
+		'golden',
+		'ci-lanes',
+		'pool',
+		'lean',
+		'tlc',
+		'check-neon-config',
+		'build-fn',
+		'bundle-smoke'
+	]) {
+		const stem = join('scripts', name);
+		for (const candidate of [stem, join(stem, 'index')])
+			for (const ext of extensions) paths.add(candidate + ext);
+		for (const file of config) paths.add(join(stem, file));
+	}
+	for (const file of config) paths.add(join('scripts', file));
 	const pending = new Set(checks.map((g) => g.path));
 	for (const path of pending) {
 		if (!/\.[cm]?[jt]sx?$/.test(path)) continue;
@@ -112,7 +160,8 @@ export function verifySupport(
 	const trusted = mounts(root, runner);
 	const actual = mounts(ws, tip);
 	const paths = helperModules(ws, checks, actual);
-	for (const file of trusted.keys()) if (extra(file)) paths.add(file);
+	for (const file of trusted.keys())
+		if (extra(file) || file.startsWith('db/migrations/lock/')) paths.add(file);
 	function matches(repo: string, tree: string, files: Map<string, string>) {
 		for (const path of files.keys()) if (extra(path) && !trusted.has(path)) return false;
 		for (const path of paths) {
@@ -134,6 +183,9 @@ export function verifySupport(
 	if (!matches(ws, tip, actual)) throw Error('Verification support mismatch');
 	return (tree: string) => {
 		const files = mounts(root, tree);
+		// Preserve every migration already verified, including additions since runner installation.
+		for (const [path, entry] of actual)
+			if (path.startsWith('db/migrations/') && files.get(path) !== entry) return false;
 		return (
 			checks.every(({ path }) => files.get(path) === actual.get(path)) && matches(root, tree, files)
 		);
