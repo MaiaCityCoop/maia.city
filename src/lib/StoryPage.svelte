@@ -87,7 +87,7 @@
 			{/each}
 		</ul>
 	{:else if !error}
-		<p>Loading…</p>
+		<p role="status">Loading…</p>
 	{/if}
 </article>
 

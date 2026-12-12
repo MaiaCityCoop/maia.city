@@ -96,7 +96,10 @@
 		name="description"
 		content="Maia City is the world’s first civilization-scale builder game, where you own the future. One solarpunk city at a time: first in game, then for real."
 	/>
-	<meta name="theme-color" content="#0c1830" />
+	<meta
+		name="theme-color"
+		content={getComputedStyle(document.documentElement).getPropertyValue('--night').trim()}
+	/>
 </svelte:head>
 
 <main class="landing" bind:this={landing}>

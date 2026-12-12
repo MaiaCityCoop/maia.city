@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
 import {
 	GATE_TIMEOUT_MS,
+	failureSites,
 	metricValue,
 	readReport,
 	readSuites,
@@ -85,6 +86,16 @@ export async function measure(ws: string, g: Measurable, lane = 0) {
 		const files = testFiles();
 		const r = await run(ws, testCommand(g.spec, files), lane, [dirname(files.report)]);
 		const value = testValue(r.code, readReport(files), g.spec);
+		if (value === 0)
+			console.warn(
+				'Test failed',
+				JSON.stringify({
+					file: g.spec.path,
+					exit: r.code,
+					signal: r.signal,
+					sites: failureSites(g.spec.path, r.log)
+				})
+			);
 		return { value, ms: r.ms, log: r.log };
 	}
 	// I-209: a proof gate builds the Lean package at spec.path (I-349: or the module a .lean file

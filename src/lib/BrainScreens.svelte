@@ -2,7 +2,7 @@
 	// I-114: the Brain view's other screens, all read only: the log day by day, an agent's
 	// questions with the answers given, the quiet hours (upkeep) and their state, and the settings
 	// (the opt-in jobs and checks). I-123: dreaming is always on and no setting, so it is not here.
-	import { action, op } from './data.svelte';
+	import { action, op, query } from './data.svelte';
 	import * as b from './brain';
 
 	let {
@@ -11,32 +11,31 @@
 		onMemory
 	}: { screen: b.Screen; tick?: number; onMemory: (id: string) => void } = $props();
 
-	let items = $state<unknown[]>([]);
-	let next = $state<string | null>(null);
-	let jobs = $state<b.Job[]>([]);
-	let checks = $state<b.Checks | null>(null);
-
-	const list = action(async (more: boolean = false) => {
-		if (screen === 'hours' || screen === 'settings') checks = await op<b.Checks>('brain.checks');
-		if (screen === 'settings') return void (jobs = await op<b.Job[]>('brain.jobs'));
-		const page = await op<b.Page>('brain.list', {
-			kind: screen,
-			...(more && next ? { cursor: next } : {})
-		});
-		items = more ? [...items, ...page.items] : page.items;
-		next = page.next;
-	});
-	$effect(() => {
+	const list = query(async () => {
 		void tick;
-		void list.run();
+		const checks =
+			screen === 'hours' || screen === 'settings' ? await op<b.Checks>('brain.checks') : null;
+		const jobs = screen === 'settings' ? await op<b.Job[]>('brain.jobs') : [];
+		const page = screen === 'settings' ? null : await op<b.Page>('brain.list', { kind: screen });
+		return { page, checks, jobs };
 	});
-	const rows = $derived(b.rowsOf(screen, items, checks, jobs));
+	let page = $derived(list.value?.page);
+	const more = action(async () => {
+		const current = page;
+		if (!current?.next) return;
+		const next = await op<b.Page>('brain.list', { kind: screen, cursor: current.next });
+		if (page === current) page = { ...next, items: [...current.items, ...next.items] };
+	});
+	const error = $derived(list.error ?? more.error);
+	const rows = $derived(
+		list.value ? b.rowsOf(screen, page?.items ?? [], list.value.checks, list.value.jobs) : []
+	);
 </script>
 
-{#if list.error}
-	<p class="error" role="alert">{list.error}</p>
+{#if error}
+	<p class="error" role="alert">{error}</p>
 {/if}
-<ul class="list card">
+<ul class="list card" aria-busy={list.loading || more.busy}>
 	{#each rows as r (r.id)}
 		<li class="row" class:head={r.head} class:waiting={r.waiting}>
 			{#if r.meta}
@@ -49,10 +48,18 @@
 			{/if}
 		</li>
 	{:else}
-		<li class="row meta text-caption">Nothing here yet.</li>
+		{#if list.loading && !list.value}
+			<li class="row meta text-caption"><span role="status">Loading…</span></li>
+		{:else if !error}
+			<li class="row meta text-caption">Nothing here yet.</li>
+		{/if}
 	{/each}
-	{#if next}
-		<li><button type="button" disabled={list.busy} onclick={() => list.run(true)}>More</button></li>
+	{#if page?.next}
+		<li>
+			<button type="button" disabled={list.loading || more.busy} onclick={() => more.run()}>
+				{more.busy ? 'Loading…' : 'More'}
+			</button>
+		</li>
 	{/if}
 </ul>
 {#if screen === 'questions'}

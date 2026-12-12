@@ -19,7 +19,7 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { run, ctx, sql } = useLocal('gate-progress', { as: admin });
+const { run, ctx } = useLocal('gate-progress', { as: admin });
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const markup = (file: string) => {
@@ -54,7 +54,7 @@ test('the board and the detail page get the same counts for an intent', async ()
 	await run('todo.update', { id: t1.id, done: true });
 
 	expect((await run('intent.progress'))[id].green).toBe(0);
-	await verifyGate(sql, id, green);
+	await verifyGate(ctx, id, green);
 	const all = await run('intent.progress');
 	expect(all[id]).toEqual({ gates: 2, green: 1, todos: 2, done: 1 });
 	const { countsOf } = await import('../src/lib/progress');

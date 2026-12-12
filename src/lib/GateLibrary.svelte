@@ -213,10 +213,10 @@
 		background: var(--muted);
 	}
 	.tile[data-state='pass'] .dot {
-		background: var(--green, #2e8b57);
+		background: var(--green);
 	}
 	.tile[data-state='fail'] .dot {
-		background: var(--red, #c0392b);
+		background: var(--red);
 	}
 	.tile-name {
 		font-weight: 700;

@@ -292,7 +292,7 @@
 		color: var(--muted);
 	}
 	a {
-		font-family: ui-monospace, monospace;
+		font-family: var(--mono);
 	}
 	.ratchet {
 		width: 100%;
@@ -310,7 +310,7 @@
 		color: var(--ink);
 	}
 	.defs li {
-		font-family: ui-monospace, monospace;
+		font-family: var(--mono);
 		color: var(--muted);
 	}
 	.defs li.on {

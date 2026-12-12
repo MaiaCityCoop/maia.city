@@ -1,3 +1,6 @@
+// Bun 1.4.4's rejects.toThrow stalls the in-process PGlite socket while matching.
+// Native async assertions let the same transaction and rollback finish normally.
+import { rejects } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { deployArchive } from '../delivery/deploy-host';
 import { rehearsal } from './helpers/deploy-host';
@@ -63,34 +66,33 @@ test('only the current green artifact can stage, only signed bytes can go live, 
 	const db = ctx.db.pool;
 	const next = (id: string) => selectAuthorization(db, 'next', id);
 	const live = (id: string) => selectAuthorization(db, 'live', id);
-	await expect(next('1')).rejects.toThrow();
-	for (const id of ['', '01', '-1', '9223372036854775808'])
-		await expect(next(id)).rejects.toThrow('Invalid');
-	await expect(selectAuthorization(db, 'other' as never, '1')).rejects.toThrow('Invalid');
+	await rejects(next('1'), Error);
+	for (const id of ['', '01', '-1', '9223372036854775808']) await rejects(next(id), /Invalid/);
+	await rejects(selectAuthorization(db, 'other' as never, '1'), /Invalid/);
 	const red = await verified('c', 0);
-	await expect(next(red.snapshot)).rejects.toThrow();
+	await rejects(next(red.snapshot), Error);
 	const stale = await verified('d');
 	expect((await next(stale.snapshot)).artifact).toBe(stale.artifact);
 	const j = await verified('e');
 	const { snapshot, candidate, artifact } = j;
-	await expect(next(stale.snapshot)).rejects.toThrow();
+	await rejects(next(stale.snapshot), Error);
 	const expected = { snapshot, candidate, artifact, manifest, runner, verifier: '3' };
 	expect(await next(snapshot)).toEqual({ ...expected, env: 'next' });
-	await expect(live(snapshot)).rejects.toThrow();
+	await rejects(live(snapshot), Error);
 	await sql('update delivery.snapshot set artifact=$1 where id=$2', ['6'.repeat(64), snapshot]);
-	await expect(next(snapshot)).rejects.toThrow('verification');
+	await rejects(next(snapshot), /verification/);
 	await sql('update delivery.snapshot set artifact=$1 where id=$2', [artifact, snapshot]);
 	await j.stage();
-	await expect(next(snapshot)).rejects.toThrow();
-	await expect(live(snapshot)).rejects.toThrow();
+	await rejects(next(snapshot), Error);
+	await rejects(live(snapshot), Error);
 	await j.attest();
 	// The shared release fixture has a placeholder policy. It must not be signable.
-	await expect(run('release.pending')).rejects.toThrow('stage_unattested');
+	await rejects(run('release.pending'), /stage_unattested/);
 	await sql('update delivery.stage_evidence set policy=$1 where snapshot=$2', [
 		policy.policy,
 		snapshot
 	]);
-	await expect(live(snapshot)).rejects.toThrow();
+	await rejects(live(snapshot), Error);
 	const { receipt } = await run('release.sign', await signature());
 	const approved = {
 		...expected,
@@ -102,25 +104,25 @@ test('only the current green artifact can stage, only signed bytes can go live, 
 	expect(await live(snapshot)).toEqual(approved);
 	expect(Object.isFrozen(await live(snapshot))).toBe(true);
 	const later = await verified('f');
-	await expect(next(later.snapshot)).rejects.toThrow();
-	await expect(live(later.snapshot)).rejects.toThrow();
+	await rejects(next(later.snapshot), Error);
+	await rejects(live(later.snapshot), Error);
 	expect(await live(snapshot)).toEqual(approved);
 	await sql('update delivery.stream set runner=$1', ['9'.repeat(40)]);
-	await expect(live(snapshot)).rejects.toThrow();
+	await rejects(live(snapshot), Error);
 	await sql('update delivery.stream set runner=$1', [runner]);
 	await sql('update delivery.release set receipt=$1 where snapshot=$2', ['8'.repeat(64), snapshot]);
-	await expect(live(snapshot)).rejects.toThrow('signature');
+	await rejects(live(snapshot), /signature/);
 	await sql('update delivery.release set receipt=$1 where snapshot=$2', [receipt, snapshot]);
 	await sql("update delivery.stage_evidence set details=details-'site' where snapshot=$1", [
 		snapshot
 	]);
-	await expect(live(snapshot)).rejects.toThrow();
+	await rejects(live(snapshot), Error);
 	await sql(
 		"update delivery.stage_evidence e set details=r.signed_payload->'stage'->'details' from delivery.release r where e.snapshot=r.snapshot"
 	);
 	expect(await live(snapshot)).toEqual(approved);
 	await j.observe();
-	await expect(live(snapshot)).rejects.toThrow();
+	await rejects(live(snapshot), Error);
 	expect((await next(later.snapshot)).artifact).toBe(later.artifact);
 }, 60000);
 
@@ -149,19 +151,20 @@ async function signedPackage(seed: string, wrongSite = false) {
 		const forbidden = async () => {
 			throw Error('unexpected callback');
 		};
-		await expect(checked('live', forbidden)).rejects.toThrow('unauthorized');
+		await rejects(checked('live', forbidden), /unauthorized/);
 		writeFileSync(path, releaseFixture('0'.repeat(40)));
-		await expect(checked('next', forbidden)).rejects.toThrow(/artifact|candidate|archive/i);
+		await rejects(checked('next', forbidden), /artifact|candidate|archive/i);
 		writeFileSync(path, bytes);
 		let root = '';
 		let servedManifest: Uint8Array = new Uint8Array();
-		await expect(
+		await rejects(
 			checked('next', async (plan) => {
 				root = plan.root;
 				expect(existsSync(root)).toBe(true);
 				throw Error('preflight failed');
-			})
-		).rejects.toThrow('preflight failed');
+			}),
+			/preflight failed/
+		);
 		expect(existsSync(root)).toBe(false);
 		const stage = await withDeploymentPreflight(
 			db,
@@ -172,7 +175,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 			async (plan, auth, signal) => {
 				expect(signal.aborted).toBe(false);
 				root = plan.root;
-				await expect(checked('next', forbidden)).rejects.toThrow('target busy');
+				await rejects(checked('next', forbidden), /target busy/);
 				expect(existsSync(join(root, 'dist/fn/index.mjs'))).toBe(true);
 				cpSync(join(plan.root, 'db'), join(dir, 'db'), { recursive: true });
 				servedManifest = readFileSync(join(plan.root, 'build/build-manifest.txt'));
@@ -206,7 +209,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 				]) {
 					const blocked = sample(target);
 					Object.assign(blocked.host.settings, patch);
-					await expect(apply(blocked.host)).rejects.toThrow('Untrusted');
+					await rejects(apply(blocked.host), /Untrusted/);
 					expect(blocked.calls).toHaveLength(0);
 				}
 				for (const patch of [
@@ -219,7 +222,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 				]) {
 					const bad = sample(target);
 					Object.assign(bad.host.settings, patch);
-					await expect(apply(bad.host)).rejects.toThrow('Deployment inputs differ');
+					await rejects(apply(bad.host), /Deployment inputs differ/);
 					expect(bad.calls).toHaveLength(0);
 				}
 				const differentRunner = sample(target);
@@ -227,15 +230,15 @@ async function signedPackage(seed: string, wrongSite = false) {
 					GITHUB_SHA: 'e'.repeat(40),
 					GITHUB_WORKFLOW_SHA: 'e'.repeat(40)
 				});
-				await expect(apply(differentRunner.host)).rejects.toThrow('Untrusted installation');
+				await rejects(apply(differentRunner.host), /Untrusted installation/);
 				expect(differentRunner.calls).toHaveLength(0);
 				const wrong = sample(target);
 				wrong.host.settings.MAIA_TARGET_PGHOST = wrong.host.settings.MAIA_LIVE_PGHOST;
-				await expect(apply(wrong.host)).rejects.toThrow('Unexpected Neon database');
+				await rejects(apply(wrong.host), /Unexpected Neon database/);
 				expect(wrong.calls.some(({ cmd }) => cmd === 'bun')).toBe(false);
 				const failed = sample(target);
 				failed.host.read = async () => new Response(null, { status: 503 });
-				await expect(apply(failed.host)).rejects.toThrow('rehearsal unhealthy');
+				await rejects(apply(failed.host), /rehearsal unhealthy/);
 				expect(failed.calls.some(({ args }) => args.includes('push'))).toBe(false);
 			}
 			const { host, calls, captured } = sample(target);
@@ -342,7 +345,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 		const { challenge } = await run('release.challenge', { release, digest: review });
 		const { receipt } = await run('release.sign', { release, response: sign(challenge) });
 		if (wrongSite) {
-			await expect(checked('live', forbidden)).rejects.toThrow('differs from staged bytes');
+			await rejects(checked('live', forbidden), /differs from staged bytes/);
 			return;
 		}
 		expect(
@@ -354,7 +357,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 					site: plan.site,
 					bundle: plan.bundle
 				});
-				await expect(checked('live', forbidden)).rejects.toThrow('target busy');
+				await rejects(checked('live', forbidden), /target busy/);
 				return 'accepted';
 			})
 		).toBe('accepted');
@@ -367,9 +370,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 			let count = 0;
 			withdrawn.host.review = async (req) =>
 				++count === revokeAt ? new Response(null, { status: 409 }) : review(req);
-			await expect(deployArchive(db, 'live', snapshot, path, withdrawn.host)).rejects.toThrow(
-				'withdrawn'
-			);
+			await rejects(deployArchive(db, 'live', snapshot, path, withdrawn.host), /withdrawn/);
 			expect(count).toBe(revokeAt);
 			if (revokeAt === 1) expect(withdrawn.calls).toHaveLength(0);
 			expect(withdrawn.calls.some((c) => c.args.includes('api/migrate.ts'))).toBe(revokeAt === 3);
@@ -386,8 +387,9 @@ async function signedPackage(seed: string, wrongSite = false) {
 			if (command.args.includes('push')) throw Error('lost Pages response');
 			return reply;
 		};
-		await expect(deployArchive(db, 'live', snapshot, path, lost.host)).rejects.toThrow(
-			'Trusted git command failed'
+		await rejects(
+			deployArchive(db, 'live', snapshot, path, lost.host),
+			/Trusted git command failed/
 		);
 		expect(lost.captured.site).toBe(Buffer.from(servedManifest).toString());
 		expect(lost.calls.filter(({ args }) => args.includes('push'))).toHaveLength(1);
@@ -404,16 +406,14 @@ async function signedPackage(seed: string, wrongSite = false) {
 			snapshot
 		]);
 		const blocked = sample('live');
-		await expect(deployArchive(db, 'live', snapshot, path, blocked.host)).rejects.toThrow(
-			'unauthorized'
-		);
+		await rejects(deployArchive(db, 'live', snapshot, path, blocked.host), /unauthorized/);
 		expect(blocked.calls).toHaveLength(0);
 		await sql('update delivery.release set consent=$1 where snapshot=$2', [consent, snapshot]);
 		// Restore the original signed fixture and retry the identical archive.
 		// Only authenticated observation can consume the pending deployment.
 		expect(await rehearse('live')).toMatchObject({ signature: receipt, artifact });
 		await sql('select delivery.observe($1,$2,$3,$4)', [snapshot, candidate, artifact, evidence]);
-		await expect(checked('live', forbidden)).rejects.toThrow('unauthorized');
+		await rejects(checked('live', forbidden), /unauthorized/);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

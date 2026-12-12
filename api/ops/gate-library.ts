@@ -13,6 +13,15 @@ export const GATE_OBLIGATION = `FROM gate_def gd JOIN delivery.obligation o ON o
    (SELECT b.value FROM baseline b WHERE b.gate_id=gd.gate_id ORDER BY b.at DESC,b.id LIMIT 1))
    || CASE WHEN gd.spec ? 'name' THEN jsonb_build_object('filter',gd.spec->>'name') ELSE '{}'::jsonb END`;
 
+// The card and library share one proof of a unique, completed reading.
+export const VERIFIED_READING = `CROSS JOIN LATERAL (
+ SELECT (jsonb_agg(item)->0) AS reading FROM jsonb_array_elements(j.readings) item
+ WHERE item->>'key'=o.key HAVING count(*)=1
+) measured`;
+export const PASSED_READING = `j.state='green' AND j.finished_at IS NOT NULL
+ AND j.verdicts->(o.key::text)='true'::jsonb AND jsonb_typeof(reading->'value')='number'
+ AND (o.spec->>'runner'='metric' OR reading->'value'='1'::jsonb)`;
+
 // Only the Live stream's verified tip can speak for this policy. Never fill gaps
 // in a new policy with a verdict from the previous runner or a historical PR.
 export const CURRENT_GATE = `(SELECT CASE WHEN count(*)=1 THEN (json_agg(json_build_object(
@@ -22,10 +31,9 @@ export const CURRENT_GATE = `(SELECT CASE WHEN count(*)=1 THEN (json_agg(json_bu
  JOIN delivery.policy p ON o.key=ANY(p.required)
  JOIN delivery.stream s ON s.policy=p.digest
  JOIN delivery.snapshot j ON j.candidate=s.verified AND j.policy=p.digest AND j.runner_sha=s.runner
- CROSS JOIN LATERAL jsonb_array_elements(j.readings) reading
+ ${VERIFIED_READING}
  WHERE g.state='active' AND gd.gate_id=g.id AND gd.def_hash=g.def_hash
- AND j.state='green' AND j.verdicts->(o.key::text)='true'::jsonb
- AND reading->>'key'=o.key AND jsonb_typeof(reading->'value')='number') AS latest`;
+ AND ${PASSED_READING}) AS latest`;
 
 export type GateResult = { latest: { snapshot: string; value: number; spec: Check } | null };
 export function currentResult<T extends GateResult>(row: T) {

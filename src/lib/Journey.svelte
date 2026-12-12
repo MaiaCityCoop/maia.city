@@ -89,7 +89,10 @@
 			<button type="button" class="primary" onclick={pay} disabled={busy}>Become a citizen</button>
 		{:else if s.stage === 'citizen'}
 			<h2>Citizen</h2>
-			<p class="line">Welcome, citizen. Choose your village.</p>
+			<p class="line">
+				Welcome, citizen.
+				{s.villages.length ? 'Choose your village.' : 'No villages are available yet.'}
+			</p>
 			<ul class="villages">
 				{#each s.villages as v (v.id)}
 					<li>
@@ -106,7 +109,7 @@
 			<button type="button" class="primary" onclick={onGame}>Open the game</button>
 		{/if}
 	{:else if !error}
-		<p>Loading…</p>
+		<p role="status">Loading…</p>
 	{/if}
 	{#if error}
 		<p class="error" role="alert">{error}</p>

@@ -17,7 +17,12 @@ const agent: User = {
 	client: 'recall-set',
 	session: 's-set'
 };
-const local = await startTestLocal('recall-set', { as: agent, log: () => {} });
+// Use the same strict invariants as Bun tests. Only the score belongs on stdout.
+const local = await startTestLocal('recall-set', {
+	as: agent,
+	env: { NODE_ENV: 'test' },
+	log: () => {}
+});
 const recording = loadRecording();
 const embedder = recording ? replay(recording) : null;
 local.provide('embedder', embedder);

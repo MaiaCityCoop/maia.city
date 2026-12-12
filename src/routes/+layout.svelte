@@ -86,6 +86,7 @@
 		   token is color-mix(in srgb, var(--token) N%, transparent), never a literal (rule 34). */
 		--night: #0c1830;
 		--night-2: #121c40;
+		--memory-link: #6e8cff;
 		--shade: #060a1c;
 		--cream: #fff4dc;
 		--glow: #ffcf6b;

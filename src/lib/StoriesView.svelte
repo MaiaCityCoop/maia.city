@@ -33,12 +33,17 @@
 		{#if error}
 			<p class="error" role="alert">{error}</p>
 		{/if}
-		<div class="board">
+		{#if !list.value && list.loading}
+			<p class="empty" role="status">Loading stories…</p>
+		{:else if list.value?.stories.length === 0 && !error}
+			<p class="empty">No stories yet.</p>
+		{/if}
+		<div class="board" aria-busy={list.loading}>
 			{#each COLUMNS as c (c)}
 				<section class="column" data-column={c} aria-label={v.COLUMN_LABEL[c]}>
 					<header title={v.COLUMN_HINT[c]}>
 						<h3 class="eyebrow">{v.COLUMN_LABEL[c]}</h3>
-						<span class="n">{cols[c].length}</span>
+						<span class="n">{list.value ? cols[c].length : '—'}</span>
 					</header>
 					{#each cols[c] as s (s.id)}
 						<button

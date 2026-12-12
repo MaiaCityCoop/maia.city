@@ -60,6 +60,10 @@
 	<p class="error" role="alert">{error}</p>
 {/if}
 
+{#if role === 'admin' &&
+	[dashboard, throughput, health].some((q) => q.loading && q.value === undefined)}
+	<p role="status" class="empty">Loading dashboard figures…</p>
+{/if}
 <div class="grid">
 	{#each apps as app (app.view)}
 		{@const f = figure(app.view)}
@@ -78,7 +82,7 @@
 				<span class="strip">
 					{#each INTENT_COLUMNS as st (st)}
 						<span class="cell radius-sm" data-state={st}>
-							<span class="n">{s?.intents[st] ?? 0}</span>
+							<span class="n">{s ? (s.intents[st] ?? 0) : '—'}</span>
 							<span class="lbl tracking-button">{INTENT_LABEL[st]}</span>
 						</span>
 					{/each}
@@ -87,7 +91,7 @@
 				<span class="strip">
 					{#each COLUMNS as c (c)}
 						<span class="cell radius-sm" data-column={c}>
-							<span class="n">{s?.stories.columns[c] ?? 0}</span>
+							<span class="n">{s ? (s.stories.columns[c] ?? 0) : '—'}</span>
 							<span class="lbl tracking-button">{COLUMN_LABEL[c]}</span>
 						</span>
 					{/each}
@@ -272,7 +276,7 @@
 	.accent .eyebrow,
 	.accent .line,
 	.accent .unit {
-		color: rgb(244 238 226 / 80%);
+		color: color-mix(in srgb, var(--navy-ink) 80%, transparent);
 	}
 	.accent .title,
 	.accent .big {

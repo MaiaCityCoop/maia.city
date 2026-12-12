@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import { activeGate } from '../test/helpers/active-gate';
 
-const { ctx, sql } = useLocal('gate-numbers');
+const { ctx } = useLocal('gate-numbers');
 let runOp: (name: string, input: unknown, user: User) => Promise<unknown>;
 const admin: User = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
@@ -58,7 +58,7 @@ test('gate.library carries the trend: the last 20 values on main, oldest first',
 		pr_number: 5
 	});
 	const { id } = await run('intent.create', { title: 'Count verified measurements' });
-	const { snapshot } = await verifyGate(sql, id, g, 8);
+	const { snapshot } = await verifyGate(ctx, id, g, 8);
 	expect((await run('gate.get', { id: g.id })).latest).toMatchObject({ value: 8, snapshot });
 	const none = await run(
 		'gate.define',

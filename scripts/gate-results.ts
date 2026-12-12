@@ -104,3 +104,15 @@ export function metricValue(code: number | null, stdout: string) {
 		? value
 		: Number.NaN;
 }
+
+// Report only source locations. Sandbox output can contain user-controlled
+// strings, terminal controls and workflow commands.
+export function failureSites(path: string, log: string) {
+	const sites = new Set<string>();
+	for (const tail of log.split(path + ':').slice(1)) {
+		const match = /^(\d{1,7}:\d{1,6})\b/.exec(tail);
+		if (match) sites.add(match[1]);
+		if (sites.size === 5) break;
+	}
+	return [...sites];
+}

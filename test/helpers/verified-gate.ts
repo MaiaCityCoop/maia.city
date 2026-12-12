@@ -4,11 +4,12 @@ import type { Local } from './local';
 // Run the real queue and measurement transactions for one fixture gate.
 // Only the external checkout, runner and artifact identifiers are synthetic.
 export async function verifyGate(
-	sql: Local['sql'],
+	ctx: Local['ctx'],
 	intent: string,
 	gate: { id: string; def_hash: string },
 	value = 1
 ) {
+	const sql: Local['sql'] = ctx.db.query;
 	const [{ path, ...spec }] = await sql(
 		`select spec->>'path' as path,runner,rule,tolerance,source_hash as source
  from gate_def where gate_id=$1 and def_hash=$2`,
@@ -17,16 +18,8 @@ export async function verifyGate(
 	const o = bind({ ...spec, baseline: null }, path);
 	const p = plan([o], [o]);
 	const base = 'f'.repeat(40);
-	await sql('insert into delivery.obligation values ($1,$2,$3,$4) on conflict do nothing', [
-		o.key,
-		o.mount,
-		path,
-		o.check
-	]);
-	await sql('insert into delivery.policy values ($1,$2) on conflict do nothing', [
-		p.policy,
-		p.required
-	]);
+	const { register } = await import('../../api/ops/snapshot');
+	await register(ctx.db.pool, p);
 	await sql(
 		'insert into delivery.stream(verified,policy,runner) values($1,$2,$1) on conflict(singleton) do update set policy=excluded.policy',
 		[base, p.policy]

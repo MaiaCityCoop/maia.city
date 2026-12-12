@@ -122,7 +122,9 @@
 					<Graph.default {memory} onMemory={(id: string) => onMemory(id)} />
 				{/await}
 			{:else if screen}
-				<BrainScreens {screen} {tick} onMemory={(id) => onMemory(id)} />
+				{#key screen}
+					<BrainScreens {screen} {tick} onMemory={(id) => onMemory(id)} />
+				{/key}
 			{:else}
 				<ul class="rows">
 					{#each shown as i (i.id)}

@@ -1,4 +1,4 @@
-import { metricValue } from '../scripts/gate-results';
+import { failureSites, metricValue } from '../scripts/gate-results';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -96,4 +96,13 @@ test('identical assignment executes twice and missing fresh evidence fails close
 
 test('fractional metrics preserve the measured rate', () => {
 	expect(metricValue(0, '0.933\n')).toBe(0.933);
+});
+
+test('failure diagnostics emit only unique file coordinates from the assigned test', () => {
+	expect(
+		failureSites(
+			'test/a.ts',
+			'::warning::secret at /tmp/test/a.ts:31:5\n at test/a.ts:31:5\n at test/b.ts:1:3\ntest/a.ts:4:2'
+		)
+	).toEqual(['31:5', '4:2']);
 });

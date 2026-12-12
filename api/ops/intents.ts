@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { GATE_OBLIGATION } from './gate-library';
+import { GATE_OBLIGATION, VERIFIED_READING, PASSED_READING } from './gate-library';
 import {
 	BUILDING,
 	HOLDABLE,
@@ -55,11 +55,12 @@ const PROGRESS_FROM = `${REVISION_FROM}
 // Each obligation binds the full definition, mount and baseline. Only a signed
 // policy key in this revision's conflict-free snapshot can supply a green result.
 const OWN_PASS = `CASE WHEN j.id IS NULL THEN NULL
- ELSE (SELECT CASE WHEN count(*)=1 AND bool_and(j.verdicts->(o.key::text)='true'::jsonb) THEN true END
+ ELSE (SELECT CASE WHEN count(*)=1 THEN true END
  ${GATE_OBLIGATION}
+ ${VERIFIED_READING}
  LEFT JOIN gate_change gc ON gc.intent_id=i.id AND gc.gate_id=gd.gate_id AND gc.applied_at IS NULL
  WHERE gd.gate_id=g.id AND gd.def_hash=CASE WHEN gc.gate_id IS NULL THEN g.def_hash ELSE gc.def_hash END
- AND o.key=ANY(p.required)) END`;
+ AND o.key=ANY(p.required) AND ${PASSED_READING}) END`;
 const COUNTS = `(SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
 				          WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
 				        (SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id

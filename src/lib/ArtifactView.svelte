@@ -114,6 +114,8 @@
 			{#if isImage && r.blob_hash}
 				<!-- I-284: the image itself, fitted to the screen; a picture that cannot load says so. -->
 				<BlobImage hash={r.blob_hash} class="radius-sm" alt={r.title} fallback={noImage} />
+			{:else if load.busy}
+				<p class="empty flush" role="status">Loading preview…</p>
 			{:else if isPdf && blobUrl}
 				<iframe class="radius-sm" src={blobUrl} title={r.title}></iframe>
 			{:else if text != null}
@@ -137,7 +139,7 @@
 		<ArtifactAbout {r} />
 	</div>
 {:else if !load.error}
-	<p class="empty flush">Loading...</p>
+	<p class="empty flush" role="status">Loading artifact…</p>
 {/if}
 
 {#snippet noImage()}
@@ -247,7 +249,7 @@
 		width: 100%;
 		height: 70vh;
 		border: none;
-		background: #fff;
+		background: var(--white);
 	}
 	pre {
 		margin: 0;

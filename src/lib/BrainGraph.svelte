@@ -48,11 +48,18 @@
 		el.height = size.h * dpr;
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.globalCompositeOperation = 'lighter';
+		// Canvas requires resolved colors, not CSS custom property references.
+		const style = getComputedStyle(el);
+		const token = (name: string) => style.getPropertyValue(name).trim();
+		const link = token('--memory-link');
+		const cold = `color-mix(in srgb, ${link} 72%, ${token('--white')})`;
+		const hot = token('--glow');
+		ctx.strokeStyle = link;
 		const dim = (i: number) => (on && !on.has(i) ? 0.25 : 1);
 		for (const [a, b, w] of ties) {
 			const [p, q] = [pts[a], pts[b]];
 			if (!p || !q) continue;
-			ctx.strokeStyle = `rgba(110,140,255,${(0.08 + 0.25 * w) * Math.min(dim(a), dim(b))})`;
+			ctx.globalAlpha = (0.08 + 0.25 * w) * Math.min(dim(a), dim(b));
 			ctx.beginPath();
 			ctx.moveTo(p[0], p[1]);
 			ctx.lineTo(q[0], q[1]);
@@ -62,14 +69,16 @@
 			const p = pts[i];
 			if (!p) return;
 			const warm = g.warmth(n);
-			ctx.fillStyle = `rgba(${150 + 105 * warm},${170 + 30 * warm},${255 - 135 * warm},${g.brightness(n) * dim(i)})`;
+			ctx.globalAlpha = g.brightness(n) * dim(i);
+			ctx.fillStyle = `color-mix(in srgb, ${hot} ${warm * 100}%, ${cold})`;
 			ctx.beginPath();
 			ctx.arc(p[0], p[1], g.radius(n) * p[2] * (n.lesson ? 0.8 : 1), 0, 7);
 			ctx.fill();
 		});
 		ctx.globalCompositeOperation = 'source-over';
-		ctx.fillStyle = 'rgba(244,238,226,0.75)';
-		ctx.font = '12px var(--sans), sans-serif';
+		ctx.globalAlpha = 0.75;
+		ctx.fillStyle = token('--navy-ink');
+		ctx.font = `12px ${token('--sans')}`;
 		ctx.textAlign = 'center';
 		for (const r of regions.slice(0, 8)) {
 			const p = g.project(r.center, cam, size.w, size.h);
@@ -134,8 +143,8 @@
 	<canvas
 		bind:this={canvas}
 		tabindex="0"
-		aria-label="Map of the shared brain: {data?.nodes.length ??
-			0} memories. Drag to turn, arrows and plus or minus from the keyboard."
+		aria-busy={graph.loading}
+		aria-label="Map of the shared brain. Drag to turn, arrows and plus or minus from the keyboard."
 		onpointerdown={pointerdown}
 		onpointermove={pointermove}
 		onpointerup={pointerup}
@@ -144,10 +153,14 @@
 		onkeydown={keydown}
 	></canvas>
 	<p class="caption text-sm">
-		{#if hover >= 0 && data}
+		{#if !data && graph.loading}
+			<span role="status">Loading memories…</span>
+		{:else if data && !data.nodes.length}
+			No memories yet.
+		{:else if hover >= 0 && data?.nodes[hover]}
 			{data.nodes[hover].words}
-		{:else}
-			{data?.nodes.length ?? 0} memories, {data?.links.length ?? 0} links
+		{:else if data}
+			{data.nodes.length} memories, {data.links.length} links
 		{/if}
 	</p>
 	{#if cam !== g.HOME}
@@ -159,7 +172,7 @@
 	.stage {
 		position: relative;
 		margin-bottom: 1rem;
-		background: radial-gradient(120% 90% at 50% 40%, #16224a, #0c1228 70%);
+		background: radial-gradient(120% 90% at 50% 40%, var(--night-2), var(--night) 70%);
 		overflow: hidden;
 	}
 	canvas {
@@ -179,7 +192,7 @@
 		bottom: 0.6rem;
 		right: 7rem;
 		margin: 0;
-		color: rgb(244 238 226 / 75%);
+		color: color-mix(in srgb, var(--navy-ink) 75%, transparent);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

@@ -28,14 +28,19 @@
 	{:else if access.error}
 		<p class="error" role="alert">{access.error}</p>
 	{:else}
-		<p>Loading…</p>
+		<p role="status">Loading…</p>
 	{/if}
 </section>
 
 <style>
 	.game {
 		background:
-			radial-gradient(120% 80% at 100% 0%, rgba(243, 154, 30, 0.16), transparent 60%), var(--card);
+			radial-gradient(
+				120% 80% at 100% 0%,
+				color-mix(in srgb, var(--ember) 16%, transparent),
+				transparent 60%
+			),
+			var(--card);
 	}
 	h2 {
 		margin: 0.4rem 0 0.8rem;

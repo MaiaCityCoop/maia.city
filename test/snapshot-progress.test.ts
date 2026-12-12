@@ -3,7 +3,7 @@ import { activeGate } from './helpers/active-gate';
 import { gateDef } from './helpers/fixtures';
 import { useLocal } from './helpers/local';
 
-const { actors, run, sql } = useLocal('snapshot-progress');
+const { actors, run, sql, ctx } = useLocal('snapshot-progress');
 const head = 'a'.repeat(40),
 	runner = 'b'.repeat(40),
 	tip = 'c'.repeat(40);
@@ -47,14 +47,10 @@ test('stream progress binds the admitted revision to its policy, gate source, mo
 		[gate.id]
 	);
 	const obligation = bind({ ...row, baseline: null }, path);
-	const { policy, required } = plan([obligation], [obligation]);
-	await sql('insert into delivery.obligation values ($1,$2,$3,$4)', [
-		obligation.key,
-		obligation.mount,
-		path,
-		obligation.check
-	]);
-	await sql('insert into delivery.policy values ($1,$2)', [policy, required]);
+	const proposal = plan([obligation], [obligation]);
+	const { register } = await import('../api/ops/snapshot');
+	await register(ctx.db.pool, proposal);
+	const { policy } = proposal;
 	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$3)', [
 		tip,
 		policy,
@@ -72,7 +68,7 @@ test('stream progress binds the admitted revision to its policy, gate source, mo
  values($1,$2,array[$3::bigint],$4,$2,$2,$2,'green',$5,$6)`,
 		[head, policy, revision, tip, runner, { [obligation.key]: true }]
 	);
-	await expectEvidence(id, true);
+	await expectEvidence(id, null);
 	await expectGate(null);
 	const reading = { key: obligation.key, value: 1 };
 	const verified = expect.objectContaining({
@@ -87,12 +83,16 @@ test('stream progress binds the admitted revision to its policy, gate source, mo
 		[{ ...reading, value: 0 }],
 		[{ ...reading, key: policy }]
 	]) {
-		await sql('update delivery.snapshot set readings=$1', [JSON.stringify(values)]);
+		await sql('update delivery.snapshot set readings=$1,finished_at=now()', [
+			JSON.stringify(values)
+		]);
+		await expectEvidence(id, null);
 		await expectGate(null);
 	}
 	await sql('update delivery.snapshot set readings=$1,finished_at=now()', [
 		JSON.stringify([reading])
 	]);
+	await expectEvidence(id, true);
 	await expectGate(verified);
 	await sql('update delivery.stream set verified=$1', [runner]);
 	await expectGate(null);

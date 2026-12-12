@@ -16,7 +16,7 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { run, sql } = useLocal('gate-own-tree', { as: admin });
+const { run, sql, ctx } = useLocal('gate-own-tree', { as: admin });
 
 let clock = Date.parse('2026-12-09T12:00:00Z');
 /** A verdict, each newer than the last. */
@@ -58,7 +58,7 @@ test("another intent's red PR does not turn this intent's gate red", async () =>
 	const a = await intent('Own tree A', 9101, g);
 	await verdict(g, true, prRef(9101), 9101);
 	expect(await green(a)).toBe(0);
-	await verifyGate(sql, a, g);
+	await verifyGate(ctx, a, g);
 	await verdict(g, false, prRef(9102), 9102);
 	expect(await green(a)).toBe(1);
 	await verdict(g, false, prRef(9101), 9101);
@@ -83,7 +83,7 @@ test('an intent without a PR needs its own snapshot', async () => {
 	await verdict(g, true, 'refs/heads/main', null);
 	await verdict(g, false, prRef(9301), 9301);
 	expect(await green(a)).toBe(0);
-	await verifyGate(sql, a, g);
+	await verifyGate(ctx, a, g);
 	expect(await green(a)).toBe(1);
 });
 
@@ -94,7 +94,7 @@ test('a stored shipping label cannot turn branch verdicts into evidence', async 
 	await verdict(g, true, 'refs/heads/next', null);
 	await verdict(g, false, prRef(9402), 9402);
 	expect(await green(a)).toBe(0);
-	await verifyGate(sql, a, g);
+	await verifyGate(ctx, a, g);
 	expect(await green(a)).toBe(1);
 	await verdict(g, false, 'refs/heads/main', null);
 	expect(await green(a)).toBe(1);
@@ -116,12 +116,12 @@ test('only the gate version the intent relies on counts', async () => {
 	await verdict(g, true, prRef(9501), 9501);
 	await verdict(proposed, true, prRef(9501), 9501);
 	expect(await green(mine)).toBe(0);
-	await verifyGate(sql, mine, proposed);
+	await verifyGate(ctx, mine, proposed);
 	expect(await green(mine)).toBe(1);
 	expect(await green(other)).toBe(0);
 	await sql('delete from gate_change where intent_id=$1 and gate_id=$2', [mine, g.id]);
 	expect(await green(mine)).toBe(0);
-	await verifyGate(sql, other, g);
+	await verifyGate(ctx, other, g);
 	expect(await green(other)).toBe(1);
 	expect(await green(mine)).toBe(0);
 });
