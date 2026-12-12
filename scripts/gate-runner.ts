@@ -232,17 +232,18 @@ async function placeSource(g: Gate) {
 	writeFileSync(path, bytes);
 }
 
-/** One gate measured (its source already placed): a failed run is 0; NaN means no number was printed. */
+/** One gate measured (its source already placed): a failed assertion is 0. No measurement is never a number. */
 async function measured(g: Gate, lane: number): Promise<Result> {
 	const m = await measure(g, RECORDS, lane);
+	if (!Number.isFinite(m.value)) throw new Error('no finite result');
 	return {
 		gate_id: g.gate_id,
 		def_hash: g.def_hash,
-		value: Number.isFinite(m.value) ? m.value : 0,
+		value: m.value,
 		ms: m.ms,
-		log: Number.isFinite(m.value) ? m.log : `no number printed\n${m.log}`,
+		log: m.log,
 		sandboxed: sandboxOn(),
-		...(m.inputs && Number.isFinite(m.value) ? { inputs: m.inputs } : {})
+		...(m.inputs ? { inputs: m.inputs } : {})
 	};
 }
 
@@ -310,25 +311,22 @@ async function measureAll(gates: Gate[]): Promise<Result[]> {
 			return new Map<string, Result>();
 		}
 	);
-	return inParallel(gates, PARALLEL, (g, lane) =>
-		together.has(g.gate_id)
-			? Promise.resolve(together.get(g.gate_id) as Result)
-			: placed.has(g.gate_id)
-				? measured(g, lane).catch(() => ({
-						...g,
-						value: 0,
-						ms: 0,
-						log: 'error',
-						sandboxed: sandboxOn()
-					}))
-				: Promise.resolve({
-						...g,
-						value: 0,
-						ms: 0,
-						log: 'source could not be placed',
-						sandboxed: sandboxOn()
-					})
-	);
+	// I-406: both PR shards and push runs leave absent evidence to reportAll.
+	// A synthetic zero could satisfy an upper bound and permanently tighten its ratchet.
+	const rows = await inParallel(gates, PARALLEL, async (g, lane) => {
+		const shared = together.get(g.gate_id);
+		if (shared) return shared;
+		if (!placed.has(g.gate_id)) {
+			console.log(`::warning::${g.name} source could not be placed`);
+			return;
+		}
+		try {
+			return await measured(g, lane);
+		} catch (error) {
+			console.log(`::warning::${g.name} was not measured: ${why(error)}`);
+		}
+	});
+	return rows.filter((r): r is Result => r !== undefined);
 }
 
 type Reuse = {
