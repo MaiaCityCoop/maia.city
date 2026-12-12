@@ -168,7 +168,7 @@ async function recordSigning(ctx: OpContext, r: Release) {
 			}
 		]
 	);
-	if (config.env === 'live' && writes.length !== 2)
+	if (config.github.requireReleaseDelivery && writes.length !== 2)
 		throw new OpError(400, 'no_forge: cannot record signed release delivery');
 	return writes.length;
 }
