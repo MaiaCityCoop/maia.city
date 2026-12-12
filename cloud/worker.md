@@ -41,10 +41,10 @@ editing anything.
    affected intent and leave unrelated work alone.
 5. Build it on the feature branch. Record checkpoints with `trace.append` and
    attach supporting files with `artifact.from_branch` when useful. Commit your
-   changes and merge origin/main into the branch. Install locked dependencies.
+   changes. Live composes approved heads against the verified base. Install locked dependencies.
    Run `bun run ci:lanes`, save the latest `gate.preview` response for this intent
    outside the checkout and run `bun run gates:changed <file>`. Push only on
-   exit 0. Commit matching sources before measurement. On exit 3 resolve missing tools. On exit 4 reconcile the working tree or updated main and
+   exit 0. Commit matching sources before measurement. On exit 3 resolve missing tools. On exit 4 reconcile the working tree and
    rerun. Fix any failing test. These local checks guide development. Live
    verifies the submitted snapshot separately.
 6. Run `intent.pr` with the intent, title ending in "(I-<n>)" and body. Live opens

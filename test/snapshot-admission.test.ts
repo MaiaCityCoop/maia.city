@@ -64,6 +64,11 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		'unreviewed_head'
 	);
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('not_admitted');
+	const history = await run('intent.create', { title: 'Before activation', state: 'live' });
+	const needHistory = (level: 'merged' | 'live') =>
+		run('intent.needs', { intent, needs: [{ intent: history.id, level }] });
+	await needHistory('live');
+	expect((await run('intent.waits'))[intent]).toBeUndefined();
 	await sql('insert into delivery.policy values($1,array[$2::delivery.digest])', [
 		'1'.repeat(64),
 		'2'.repeat(64)
@@ -82,16 +87,54 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	expect(ticks).not.toContain('nightly');
 	expect(ticks).not.toContain('pipeline');
 	const { BOARD_SQL } = await import('../api/ops/intents');
+	// Stored delivery labels cannot replace a revision after stream activation.
+	const historyWait = async (level: 'merged' | 'live') => {
+		await needHistory(level);
+		await expect(run('intent.submit', { intent, head })).rejects.toThrow('open_work');
+		expect(await sql('select id from delivery.change where intent=$1', [intent])).toEqual([]);
+		expect((await run('intent.waits'))[intent]).toMatch(/^I-\d+/);
+		const card = (await sql(BOARD_SQL)).find((c) => c.id === intent);
+		expect(card.waits).toMatchObject([{ level }]);
+	};
+	await historyWait('merged');
+	await historyWait('live');
+	await run('intent.needs', { intent, needs: [] });
 	const other = await run('intent.create', { title: 'Unrelated idea' });
 	const unchanged = (await sql(BOARD_SQL)).find((c) => c.id === other.id);
 	expect(unchanged).toMatchObject({ phase: null, revision_state: null });
-	const board = async (phase: string, revision_state: string, column: Column) => {
+	const board = async (phase: string, revision_state: string, column: Column, subject = intent) => {
 		const cards = await sql(BOARD_SQL);
-		const revisions = cards.filter((c) => c.id === intent);
+		const revisions = cards.filter((c) => c.id === subject);
 		expect(revisions).toHaveLength(1);
 		expect(revisions[0]).toMatchObject({ phase, revision_state });
 		expect(columnOf(revisions[0], true)).toBe(column);
 		expect(cards.find((c) => c.id === other.id)).toEqual(unchanged);
+	};
+	const { drain } = await import('../api/ops/forge-outbox');
+	const bundle = 'd'.repeat(64);
+	const verify = async (tip: string, pass: boolean, subject = intent) => {
+		const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
+		await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, tip, manifest]);
+		const before = sent.length;
+		await drain(ctx);
+		await drain(ctx);
+		expect(sent.slice(before)).toEqual([{ snapshot, candidate: tip, manifest }]);
+		expect(await sql('select run_id from delivery.snapshot where id=$1', [snapshot])).toEqual([
+			{ run_id: String(123 + before) }
+		]);
+		await board('verifying', 'checking', 'merged', subject);
+		// Synthetic verifier output. The signed HTTP protocol is exercised in delivery/exercise.ts.
+		const key = '2'.repeat(64);
+		await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
+			snapshot,
+			tip,
+			manifest,
+			'e'.repeat(64),
+			bundle,
+			JSON.stringify({ [key]: pass }),
+			JSON.stringify([{ key, value: Number(pass) }])
+		]);
+		return snapshot;
 	};
 	changePr = true;
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('not_ready');
@@ -100,10 +143,27 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	const upstream = await run('intent.create', { title: 'Dependency', state: 'working' });
 	await run('intent.needs', { intent, needs: [{ intent: upstream.id }] });
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('open_work');
-	const [{ dependency }] = await sql(
-		"insert into delivery.change(intent,head,review,state) values($1,$2,$3,'verified') returning id::text as dependency",
-		[upstream.id, 'd'.repeat(40), manifest]
-	);
+	const [{ dependency }] = await sql('select delivery.admit($1,$2,$3)::text as dependency', [
+		upstream.id,
+		'd'.repeat(40),
+		manifest
+	]);
+	const green = await verify('7'.repeat(40), true, upstream.id);
+	// A verified label without a successful, conflict-free membership is insufficient.
+	await sql("update delivery.snapshot set members='{0}' where id=$1", [green]);
+	await expect(run('intent.submit', { intent, head })).rejects.toThrow('open_work');
+	await sql("update delivery.snapshot set members=array[$2::bigint], state='red' where id=$1", [
+		green,
+		dependency
+	]);
+	await expect(run('intent.submit', { intent, head })).rejects.toThrow('open_work');
+	await sql("update delivery.snapshot set state='green', conflicts=members where id=$1", [green]);
+	await expect(run('intent.submit', { intent, head })).rejects.toThrow('open_work');
+	await sql("update delivery.snapshot set conflicts='{}' where id=$1", [green]);
+	await run('intent.needs', { intent, needs: [{ intent: upstream.id, level: 'live' }] });
+	await expect(run('intent.submit', { intent, head })).rejects.toThrow('open_work');
+	await run('intent.needs', { intent, needs: [{ intent: upstream.id }] });
+	expect((await run('intent.waits'))[intent]).toBeUndefined();
 	const proposal = await run('gate.define', gateDef('gates/proposed.test.ts', { intent }));
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('policy_review_required');
 	expect(await sql('select id from delivery.change where intent=$1', [intent])).toEqual([]);
@@ -126,32 +186,6 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	const waiting = async () => (await sql(BOARD_SQL)).find((c) => c.id === follower.id).waits;
 	expect(await waiting()).toHaveLength(1);
 	await board('building', 'ready', 'working');
-	const { drain } = await import('../api/ops/forge-outbox');
-	const bundle = 'd'.repeat(64);
-	const verify = async (tip: string, pass: boolean) => {
-		const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
-		await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, tip, manifest]);
-		const before = sent.length;
-		await drain(ctx);
-		await drain(ctx);
-		expect(sent.slice(before)).toEqual([{ snapshot, candidate: tip, manifest }]);
-		expect(await sql('select run_id from delivery.snapshot where id=$1', [snapshot])).toEqual([
-			{ run_id: String(123 + before) }
-		]);
-		await board('verifying', 'checking', 'merged');
-		// Synthetic verifier output. The signed HTTP protocol is exercised in delivery/exercise.ts.
-		const key = '2'.repeat(64);
-		await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
-			snapshot,
-			tip,
-			manifest,
-			'e'.repeat(64),
-			bundle,
-			JSON.stringify({ [key]: pass }),
-			JSON.stringify([{ key, value: Number(pass) }])
-		]);
-		return snapshot;
-	};
 	await verify(candidate, false);
 	await board('building', 'failed', 'working');
 	const fixed = '5'.repeat(40);

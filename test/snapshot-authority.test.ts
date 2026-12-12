@@ -29,6 +29,17 @@ test('Live accepts manual PR receipts and facts without admitting legacy CI or w
 	]);
 	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$1)', [sha, policy]);
 	const { id } = await run('intent.create', { title: 'Manual review', state: 'working' });
+	const forged = crypto.randomUUID();
+	const refused = { status: 400, code: 'delivery_state_owned' };
+	for (const state of ['merged', 'proposal', 'shipping', 'live']) {
+		await expect(
+			run('intent.create', { id: forged, title: 'Fabricated release', state })
+		).rejects.toMatchObject(refused);
+		await expect(run('intent.move', { intent: id, state })).rejects.toMatchObject(refused);
+	}
+	expect(await sql('select id,state from intent where id in ($1,$2)', [id, forged])).toEqual([
+		{ id, state: 'working' }
+	]);
 	const [{ seq }] = await sql('SELECT seq FROM intent WHERE id=$1', [id]);
 	const branch = 'codex/manual';
 	const {

@@ -3,7 +3,7 @@ import { getForge } from '../forge';
 import { STATE_IS, STATE_IN, HOLDABLE } from '../intent-lifecycle';
 import { digest } from '../gates';
 import { config, isPglite } from '../config';
-import { waitsOf } from './needs';
+import { NEED_REVISION, waitsOf } from './needs';
 import { openTodos } from './open-work';
 import { send } from './forge-outbox';
 import { heldBranch } from './gate-from-branch';
@@ -86,23 +86,16 @@ export const intentPrOps = [
 				if (pending) throw new OpError(400, 'policy_review_required');
 				const deps = await t.db.query<{ id: string; level: string; revision: string | null }>(
 					`
- SELECT n.need_id as id,n.level,d.id::text as revision FROM intent_need n
- LEFT JOIN delivery.change d ON d.intent=n.need_id AND d.state='verified'
+ SELECT n.need_id AS id,n.level,${NEED_REVISION}::text AS revision FROM intent_need n
  WHERE n.intent_id=$1 ORDER BY n.need_id`,
 					[id]
 				);
+				if (deps.some((d) => d.revision === null)) throw new OpError(403, 'not_admitted');
 				const review = digest('review', [id, pr, approval, deps]);
 				const [row] = await t.db.query<{ revision: string }>(
 					`SELECT delivery.admit($1,$2,$3,$5::bigint[])::text AS revision FROM delivery.stream
 WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 AND expires_at>clock_timestamp())`,
-					[
-						id,
-						i.head,
-						review,
-						holderOf(t),
-						deps.flatMap((d) => (d.revision ? [d.revision] : [])),
-						token
-					]
+					[id, i.head, review, holderOf(t), deps.map((d) => d.revision), token]
 				);
 				if (!row) throw new OpError(403, 'not_admitted');
 				return { ...row, head: i.head, review };

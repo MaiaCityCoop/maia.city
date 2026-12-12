@@ -222,7 +222,11 @@ test('the live deploy runs it once the API is deployed, with the secrets as env 
 	const ready = host.indexOf('verifyApi(plan, env, read(active))');
 	expect(ready).toBeGreaterThan(0);
 	expect(step).toBeGreaterThan(ready);
-	expect(step).toBeLessThan(host.indexOf("await git(['push'"));
+	const push = host.indexOf("git(['push'");
+	expect(host.match(/'scripts\/zernio-webhook\.ts'/g)).toHaveLength(1);
+	expect(step).toBeLessThan(push);
+	expect(host.slice(step, push)).toMatch(/await confirm\(\);\s*}\s*await pages\(plan\.root,/);
+	expect(push).toBeLessThan(host.indexOf('verifyDeployment(plan, env, read(active))'));
 	expect(host.slice(ready, step)).toContain('if (live)');
 	expect(host.slice(step, host.indexOf('await confirm()', step))).toMatch(
 		/ZERNIO_API_KEY: secrets.ZERNIO_API_KEY,[\s\S]*ZERNIO_WEBHOOK_SECRET: secrets.ZERNIO_WEBHOOK_SECRET/

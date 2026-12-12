@@ -4,7 +4,8 @@ import { judgeValue, parsePreview } from '../api/gates';
 import { checkout } from '../delivery/checkout';
 import { collect, verifySources } from '../delivery/verify';
 import { forProofs } from './lean';
-import { prTree } from './pr-tree';
+import { execFileSync } from 'node:child_process';
+import { trustedCheckout } from '../delivery/actions';
 
 type Held = { rule: string; baseline: number | null; tolerance: number; main?: number | null };
 export function judgeLocal(g: Held, value: number) {
@@ -45,13 +46,24 @@ export async function checkGates(
 	});
 }
 
+// Preview only. Live composes and measures a separate candidate with its own evidence.
+export function previewHead(ws: string) {
+	const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws, encoding: 'utf8' }).trim();
+	trustedCheckout(ws, head);
+	return head;
+}
+
 async function main(args: string[]) {
 	const [file, filter] = args;
 	if (!file || args.length > 2 || (filter && !/^G-\d+(,G-\d+)*$/i.test(filter)))
 		throw Error('usage: bun run gates:changed <preview.json> [G-1,G-2]');
-	const tree = prTree(process.cwd());
-	if (tree.problems.length) {
-		console.log("Not the PR's tree", tree.problems.join('\n'));
+	let head: string;
+	try {
+		head = previewHead(process.cwd());
+	} catch {
+		console.error(
+			'Commit or remove local changes before preview. Check git status and hidden index flags.'
+		);
 		process.exit(4);
 	}
 	const preview = parsePreview(JSON.parse(readFileSync(file, 'utf8')));
@@ -59,7 +71,7 @@ async function main(args: string[]) {
 		process.cwd(),
 		preview,
 		filter ? new Set(filter.toUpperCase().split(',')) : undefined,
-		tree.head
+		head
 	);
 	const red = results.filter((r) => r.status === 'fail');
 	const missing = results.filter((r) => r.status === 'unavailable');

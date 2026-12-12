@@ -5,6 +5,7 @@ import * as z from 'zod';
 import { names, overlapping, touchesOf } from '../overlaps';
 import { tx } from './brain-store';
 import { CLAIM_LOCK, inTransaction, transaction } from './tx';
+import { snapshotsActive } from './delivery';
 import { intentTwins } from './duplicates';
 import { UNMET, waitsOf } from './needs';
 import { openWork } from './open-work';
@@ -106,6 +107,15 @@ const INTENT_ROW =
 	'id, seq, title, description, goal, research, state, position, branch, pr_number, created_by, created_at, updated_at, state_since, merge_sha, delegate_to, delegated_at, needs_decision, queued_at, next_at';
 
 const state = z.enum(STATES);
+
+// The shared cutover lock serializes historical writes with stream installation.
+// Ordinary drafts acquire no delivery lock.
+async function assertManualState(ctx: OpContext, to: string) {
+	if (!isDelivered(to)) return;
+	await ctx.db.query("SELECT pg_advisory_xact_lock_shared(hashtextextended('delivery.cutover',0))");
+	if (await snapshotsActive(ctx)) throw new OpError(400, 'delivery_state_owned');
+}
+
 const title = (max: number) => z.string().trim().min(1).max(max);
 const markdown = z.string().max(200_000);
 /** An intent by its id, or by its short name ("I-12", "12"). */
@@ -344,7 +354,10 @@ export async function moveIntent(
 	to: string,
 	why: string
 ) {
-	const [moved] = await ctx.db.query<Write>(MOVE_SQL, [id, from, to, null]);
+	const [moved] = await transaction(ctx, async (t) => {
+		await assertManualState(t, to);
+		return t.db.query<Write>(MOVE_SQL, [id, from, to, null]);
+	});
 	if (!moved) return null;
 	await endClaim(ctx, id, from, to);
 	if (from !== to && isDelivered(to)) {
@@ -669,7 +682,7 @@ export const intentOps = [
 		name: 'intent.create',
 		kind: 'mutation',
 		description:
-			'Add an intent at the end of its column (state "idea" unless given). goal and research are Markdown.',
+			'Add an intent at the end of its column (state "idea" unless given). Once delivery is active, only Live assigns delivered states. goal and research are Markdown.',
 		input: z.object({
 			id: uuid.optional(),
 			title: title(120),
@@ -678,26 +691,28 @@ export const intentOps = [
 			research: markdown.optional(),
 			state: state.optional()
 		}),
-		run: async (ctx, i) => {
-			const w = await one(
-				ctx.db.query<Write>(
-					`INSERT INTO intent (id, title, description, goal, research, state, position, created_by)
+		run: (ctx, i) =>
+			transaction(ctx, async (ctx) => {
+				await assertManualState(ctx, i.state ?? 'idea');
+				const w = await one(
+					ctx.db.query<Write>(
+						`INSERT INTO intent (id, title, description, goal, research, state, position, created_by)
 					 VALUES ($1, $2, $3, $4, $5, $6, (SELECT coalesce(max(position), 0) + 1 FROM intent), $7)
 					 RETURNING id, ${TXID}`,
-					[
-						i.id ?? crypto.randomUUID(),
-						i.title,
-						i.description ?? '',
-						i.goal ?? '',
-						i.research ?? '',
-						i.state ?? 'idea',
-						ctx.user.id
-					]
-				)
-			);
-			// I-86: an intent with the same title already open is reported for reuse, not merged.
-			return { ...w, duplicates: await intentTwins(ctx, w.id, i.title) };
-		}
+						[
+							i.id ?? crypto.randomUUID(),
+							i.title,
+							i.description ?? '',
+							i.goal ?? '',
+							i.research ?? '',
+							i.state ?? 'idea',
+							ctx.user.id
+						]
+					)
+				);
+				// I-86: an intent with the same title already open is reported for reuse, not merged.
+				return { ...w, duplicates: await intentTwins(ctx, w.id, i.title) };
+			})
 	}),
 	defineOp({
 		name: 'intent.update',
@@ -753,7 +768,7 @@ export const intentOps = [
 		name: 'intent.move',
 		kind: 'mutation',
 		description:
-			'Move an intent to another state (idea, defined, working, merged, proposal, shipping, live, archived; merged: on main, and while next checks it; proposal: the checks on next passed, waiting for the passkey signature; shipping: signed, the release to live is running). Writes a "state" record to its trace; give why to say the reason. Leaving idea for anything but archived needs the intent defined: research, a goal with a non-empty "## First principles" section (what it cuts, unifies and rebuilds from verified ground), at least one referenced gate (written as a failing test first) and at least one todo; otherwise it fails with not_defined naming what is missing. Moved to defined by the session that holds its claim, it goes on to working; that session must list the files it will touch in a "## Touches" section of the goal. Use intent.overlaps for advisory coordination. Shared files never reserve work.',
+			'Move an intent to another state. Once delivery is active, only Live assigns merged, proposal, shipping or live through verified snapshots. Writes a "state" record to its trace; give why to say the reason. Leaving idea for anything but archived needs the intent defined: research, a goal with a non-empty "## First principles" section (what it cuts, unifies and rebuilds from verified ground), at least one referenced gate (written as a failing test first) and at least one todo; otherwise it fails with not_defined naming what is missing. Moved to defined by the session that holds its claim, it goes on to working; that session must list the files it will touch in a "## Touches" section of the goal. Use intent.overlaps for advisory coordination. Shared files never reserve work.',
 		input: z.object({
 			intent: intentKey,
 			state,
@@ -762,6 +777,7 @@ export const intentOps = [
 		}),
 		run: async (ctx, i) => {
 			return editing(ctx, i.intent, async (ctx, id) => {
+				await assertManualState(ctx, i.state);
 				const before = await one(
 					ctx.db.query<{
 						state: string;

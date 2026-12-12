@@ -131,7 +131,14 @@ const workflows = () =>
 			f,
 			w: Bun.YAML.parse(readFileSync(`.github/workflows/${f}`, 'utf8')) as {
 				on: Record<string, unknown>;
-				jobs: Record<string, { steps?: { run?: string }[] }>;
+				jobs: Record<
+					string,
+					{
+						environment?: string;
+						if?: string;
+						steps?: { run?: string; env?: Record<string, string> }[];
+					}
+				>;
 			}
 		}));
 
@@ -151,8 +158,23 @@ test('no runner opens PRs for agents, and no workflow only relays another run', 
 
 test("Zernio's webhook is ensured by the live deploy, with its secrets as env only", () => {
 	expect(existsSync('.github/workflows/zernio-webhook.yml')).toBe(false);
-	for (const { f } of workflows())
-		expect(readFileSync('.github/workflows/' + f, 'utf8')).not.toMatch(/ZERNIO_|zernio-webhook/);
-	expect(sampleRuntime('live').ZERNIO_API_KEY).toBeTruthy();
-	expect(sampleRuntime('next').ZERNIO_API_KEY).toBeUndefined();
+	const keys = ['ZERNIO_API_KEY', 'ZERNIO_WEBHOOK_SECRET'];
+	const all = workflows();
+	const live = all.find(({ f }) => f === 'delivery.yml')!.w.jobs.live;
+	expect(live.environment).toBe('live');
+	expect(live.if).toBe("github.ref == 'refs/heads/main' && inputs.operation == 'live'");
+	const steps = live.steps!.filter((step) => step.run === 'bun --no-env-file delivery/operator.ts');
+	expect(steps).toHaveLength(1);
+	const env = steps[0].env!;
+	const production = sampleRuntime('live');
+	const staging = sampleRuntime('next');
+	for (const key of keys) {
+		const binding = `MAIA_LIVE_${key}`;
+		expect(env[binding]).toBe(`\${{ secrets.${key} }}`);
+		expect(production[key]).toBeTruthy();
+		expect(staging[key]).toBeUndefined();
+		// Exempt only the verified Live step bindings from the workflow-wide ban.
+		delete env[binding];
+	}
+	for (const { f, w } of all) expect(JSON.stringify(w), f).not.toMatch(/ZERNIO_|zernio-webhook/i);
 });
