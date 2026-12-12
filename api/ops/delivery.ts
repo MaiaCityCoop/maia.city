@@ -1,6 +1,20 @@
 import { config, isPglite } from '../config';
 import { OpError, type OpContext } from './registry';
 
+export type Revision = {
+	phase: string | null;
+	revision_state: string | null;
+	revision_head: string | null;
+	verified_snapshot: string | null;
+	head_sha: string | null;
+};
+
+// Keep the admitted revision visible even if the linked PR changes head or closes.
+export const REVISION_FIELDS = `d.phase, d.state AS revision_state, d.head AS revision_head,
+ d.verified_snapshot::text AS verified_snapshot, f.head_sha`;
+export const REVISION_FROM = `FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id
+ LEFT JOIN pr_facts f ON f.pr_number=i.pr_number`;
+
 // An initialized stream owns coordination even when no batch is ready.
 export async function snapshotsActive(ctx: OpContext, lock = false) {
 	const [stream] = await ctx.db.query(
@@ -13,8 +27,19 @@ export async function snapshotsActive(ctx: OpContext, lock = false) {
 
 // Serialize edits with intent.submit. Query again after acquiring the row lock
 // so a concurrent commit is visible under READ COMMITTED.
-export async function assertRevisionEditable(ctx: OpContext, id: string) {
-	await ctx.db.query('SELECT id FROM intent WHERE id=$1 FOR UPDATE', [id]);
+type Link = { branch: string | null; pr_number: number | null };
+export async function assertRevisionEditable(ctx: OpContext, id: string, patch?: Partial<Link>) {
+	const [row] = await ctx.db.query<Link>(
+		'SELECT branch, pr_number::int AS pr_number FROM intent WHERE id=$1 FOR UPDATE',
+		[id]
+	);
+	if (
+		patch &&
+		row &&
+		(patch.branch === undefined || patch.branch === row.branch) &&
+		(patch.pr_number === undefined || patch.pr_number === row.pr_number)
+	)
+		return;
 	const [pinned] = await ctx.db.query(
 		"SELECT 1 FROM delivery.change WHERE intent=$1 AND state IN ('ready','checking','verified')",
 		[id]

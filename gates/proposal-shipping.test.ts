@@ -28,10 +28,12 @@ test('verified work awaits stage evidence and signed work awaits live observatio
 	await j.observe();
 	expect(await j.phase()).toBe('live');
 });
-test('the MCP speaks the same names: shipping is a state, testing is not', async () => {
+test('only Live may assign shipping and the MCP rejects unknown states', async () => {
 	const s = await run('intent.create', { title: 'Shipping by hand', state: 'working' });
-	await run('intent.move', { intent: s.id, state: 'shipping' });
-	expect((await run('intent.get', { intent: s.id })).state).toBe('shipping');
+	await expect(run('intent.move', { intent: s.id, state: 'shipping' })).rejects.toThrow(
+		'delivery_state_owned'
+	);
+	expect((await run('intent.get', { intent: s.id })).state).toBe('working');
 	await expect(run('intent.move', { intent: s.id, state: 'testing' })).rejects.toThrow();
 	const { catalog } = (await import('../api/ops')) as unknown as {
 		catalog: () => { name: string; description: string }[];
@@ -53,4 +55,21 @@ test('signing moves the release to Shipping; the card shows Live verification', 
 	const sql = readFileSync(`db/migrations/env/${migration}`, 'utf8');
 	expect(sql).toMatch(/SET state = 'merged' WHERE state = 'testing'/);
 	expect(sql).toMatch(/SET state = 'shipping'/);
+});
+
+test('board and details distinguish held revisions from a new head awaiting review', async () => {
+	const { activity } = await import('../src/lib/stages');
+	const held = {
+		state: 'working' as const,
+		phase: 'building',
+		revision_head: 'a'.repeat(40),
+		revision_state: 'conflict'
+	};
+	expect(activity(held, false)).toBe('Merge conflict');
+	expect(activity({ ...held, head_sha: held.revision_head }, false)).toBe('Merge conflict');
+	expect(activity({ ...held, head_sha: 'b'.repeat(40) }, false)).toContain('Needs review');
+	expect(activity({ ...held, phase: 'verifying', verified_snapshot: '7' }, false)).toContain(
+		'Verified'
+	);
+	expect(activity({ ...held, phase: 'live' }, false)).toBe('Live');
 });

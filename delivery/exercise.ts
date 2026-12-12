@@ -53,7 +53,8 @@ try {
 		'20261212191500_delivery_consent.sql',
 		'20261212193400_delivery_sign.sql',
 		'20261212195000_delivery_fence.sql',
-		'20261212215500_delivery_policy.sql'
+		'20261212215500_delivery_policy.sql',
+		'20261212220800_delivery_membership.sql'
 	]) {
 		await db.query(readFileSync(new URL('../db/migrations/env/' + file, import.meta.url), 'utf8'));
 	}

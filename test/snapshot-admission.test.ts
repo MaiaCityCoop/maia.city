@@ -102,6 +102,26 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	const other = await run('intent.create', { title: 'Unrelated idea' });
 	const unchanged = (await sql(BOARD_SQL)).find((c) => c.id === other.id);
 	expect(unchanged).toMatchObject({ phase: null, revision_state: null });
+	const pinned = async () => {
+		const refused = { status: 400, code: 'revision_pinned' };
+		await expect(run('intent.move', { intent, state: 'archived' })).rejects.toMatchObject(refused);
+		for (const edit of [
+			{ branch: 'codex/alternate' },
+			{ pr_number: 855 },
+			{ branch: null },
+			{ pr_number: null }
+		])
+			await expect(run('intent.update', { intent, ...edit })).rejects.toMatchObject(refused);
+		expect(await sql('select state,branch,pr_number from intent where id=$1', [intent])).toEqual([
+			{ state: 'working', branch, pr_number: 854 }
+		]);
+		await run('intent.update', { intent, branch, pr_number: 854 });
+	};
+	// A later PR event cannot rewrite the admitted head.
+	const head_sha = 'f'.repeat(40);
+	let verified_snapshot: string | null = null;
+	let previous: { since: string; revision_cursor: string } | undefined;
+	let lastProjection: string | undefined;
 	const board = async (phase: string, revision_state: string, column: Column, subject = intent) => {
 		const cards = await sql(BOARD_SQL);
 		const revisions = cards.filter((c) => c.id === subject);
@@ -109,6 +129,28 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		expect(revisions[0]).toMatchObject({ phase, revision_state });
 		expect(columnOf(revisions[0], true)).toBe(column);
 		expect(cards.find((c) => c.id === other.id)).toEqual(unchanged);
+		if (subject !== intent) return;
+		const projection = {
+			phase,
+			revision_state,
+			revision_head: pr.headRefOid,
+			verified_snapshot,
+			head_sha
+		};
+		expect(revisions[0]).toMatchObject(projection);
+		expect(await run('intent.get', { intent })).toMatchObject(projection);
+		const changes = await run('intent.changes', { intent, ...previous });
+		expect(changes).toMatchObject(projection);
+		expect(typeof changes.revision_cursor).toBe('string');
+		const transition = lastProjection !== JSON.stringify(projection);
+		expect(changes.changed).toBe(transition);
+		expect(previous?.revision_cursor !== changes.revision_cursor).toBe(transition);
+		lastProjection = JSON.stringify(projection);
+		previous = {
+			since: new Date(changes.at).toISOString(),
+			revision_cursor: changes.revision_cursor
+		};
+		if (['ready', 'checking', 'verified'].includes(revision_state)) await pinned();
 	};
 	const { drain } = await import('../api/ops/forge-outbox');
 	const bundle = 'd'.repeat(64);
@@ -181,13 +223,37 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		await sql('select needs::text[] from delivery.change where id=$1', [accepted.revision])
 	).toEqual([{ needs: [dependency] }]);
 	await expect(run('intent.needs', { intent, needs: [] })).rejects.toThrow('revision_pinned');
+	await sql("insert into pr_facts(pr_number,head_sha,facts) values(854,$1,'{}')", [head_sha]);
 	const follower = await run('intent.create', { title: 'Wait for observation' });
 	await run('intent.needs', { intent: follower.id, needs: [{ intent, level: 'live' }] });
 	const waiting = async () => (await sql(BOARD_SQL)).find((c) => c.id === follower.id).waits;
 	expect(await waiting()).toHaveLength(1);
 	await board('building', 'ready', 'working');
+	expect(accepted.revision_state).toBe('ready');
+	const [{ collision }] = await sql('select id::text as collision from delivery.take()');
+	await sql("select delivery.compose($1,array[$2::bigint],null,null,'{}')", [
+		collision,
+		accepted.revision
+	]);
+	expect(await run('intent.submit', { intent, head })).toEqual({
+		...accepted,
+		revision_state: 'conflict'
+	});
+	await board('building', 'conflict', 'working');
+	pr.reviews.nodes[0].id = 'different-review';
+	await expect(run('intent.submit', { intent, head })).rejects.toThrow('new_head_required');
+	const retry = '8'.repeat(40);
+	pr.headRefOid = retry;
+	pr.reviews.nodes = [{ id: 'retry-review', commit: { oid: retry } }];
+	expect(await run('intent.submit', { intent, head: retry })).toMatchObject({
+		head: retry,
+		revision_state: 'ready'
+	});
+	await board('building', 'ready', 'working');
 	await verify(candidate, false);
 	await board('building', 'failed', 'working');
+	await run('intent.update', { intent, branch: null, pr_number: null });
+	await run('intent.update', { intent, branch, pr_number: 854 });
 	const fixed = '5'.repeat(40);
 	pr.headRefOid = fixed;
 	pr.reviews.nodes = [{ id: 'review2', commit: { oid: fixed } }];
@@ -195,6 +261,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await board('building', 'ready', 'working');
 	const tip = '6'.repeat(40);
 	const id = await verify(tip, true);
+	verified_snapshot = id;
 	await board('verifying', 'verified', 'merged');
 	const [{ consent }] = await sql('select delivery.stage($1,$2,$3) as consent', [
 		id,

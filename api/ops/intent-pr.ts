@@ -56,7 +56,7 @@ export const intentPrOps = [
 		name: 'intent.submit',
 		kind: 'mutation',
 		description:
-			'Manually admit the exact reviewed head of a claimed working intent to Live verification. Requires its own approved main PR. This never approves or deploys a release.',
+			'Manually admit the exact reviewed head of a claimed working intent to Live verification. Requires its own approved main PR. Repeating an identical submission returns its current revision_state. A failed, paused or conflicting revision needs a newly reviewed head.',
 		input: z.strictObject({ intent: intentKey, head: z.string().regex(/^[0-9a-f]{40}$/) }),
 		run: async (ctx, i) => {
 			if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
@@ -92,13 +92,24 @@ export const intentPrOps = [
 				);
 				if (deps.some((d) => d.revision === null)) throw new OpError(403, 'not_admitted');
 				const review = digest('review', [id, pr, approval, deps]);
+				const [previous] = await t.db.query<{ head: string; review: string; state: string }>(
+					`SELECT head,review,state FROM delivery.change
+ WHERE intent=$1 AND (head=$2 OR state IN ('ready','checking','verified'))
+ ORDER BY (head=$2) DESC LIMIT 1 FOR UPDATE`,
+					[id, i.head]
+				);
+				if (previous) {
+					if (previous.head !== i.head) throw new OpError(400, 'revision_pinned');
+					if (previous.review !== review || previous.state === 'superseded')
+						throw new OpError(400, 'new_head_required');
+				}
 				const [row] = await t.db.query<{ revision: string }>(
 					`SELECT delivery.admit($1,$2,$3,$5::bigint[])::text AS revision FROM delivery.stream
 WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 AND expires_at>clock_timestamp())`,
 					[id, i.head, review, holderOf(t), deps.map((d) => d.revision), token]
 				);
 				if (!row) throw new OpError(403, 'not_admitted');
-				return { ...row, head: i.head, review };
+				return { ...row, head: i.head, review, revision_state: previous?.state ?? 'ready' };
 			});
 		}
 	}),

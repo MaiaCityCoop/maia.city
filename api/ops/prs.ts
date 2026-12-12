@@ -1,6 +1,7 @@
 // I-61: the facts of every open PR. I-220: GitHub's webhook stores them in pr_facts as they
 // change; this reads them, and the board follows the same rows live (intent.live_prs).
 import * as z from 'zod';
+import { REVISION_FIELDS, REVISION_FROM, type Revision } from './delivery';
 import { UNMET } from './needs';
 import type { PrFacts, PrSnapshot } from '../shared';
 import { IS_HOLDABLE } from '../intent-lifecycle';
@@ -30,22 +31,34 @@ export const prOps = [
 		name: 'intent.changes',
 		kind: 'query',
 		description:
-			"What changed for an intent since a time (since: the at of the last answer): its state, its PR's head and facts (checks, conflict, review) as GitHub's webhook last reported them, and its unread messages. changed is true on the first ask or when any of them moved. A worker asks this once a minute instead of polling GitHub.",
-		input: z.object({ intent: intentKey, since: z.iso.datetime({ offset: true }).optional() }),
-		run: async (ctx, { intent, since }) => {
+			'What changed for an intent since a time (since: the at of the last answer): its state, Live revision, PR head and facts, and unread messages. Pass at as since and echo revision_cursor on each poll so delivery transitions are detected independently of GitHub.',
+		input: z.object({
+			intent: intentKey,
+			since: z.iso.datetime({ offset: true }).optional(),
+			revision_cursor: z.string().max(256).nullable().optional()
+		}),
+		run: async (ctx, { intent, since, revision_cursor }) => {
 			const id = await intentId(ctx, intent);
 			const row = await one(
 				ctx.db.query<Changes>(
-					`SELECT now() AS at, i.state, i.state_since, i.pr_number, f.head_sha, f.facts,
+					`SELECT now() AS at, i.state, i.state_since, i.pr_number, ${REVISION_FIELDS}, f.facts,
 				        f.updated_at AS facts_at,
 				        (SELECT count(*)::int FROM inbox m WHERE m.intent_id = i.id AND m.read_at IS NULL) AS unread
-				 FROM intent i LEFT JOIN pr_facts f ON f.pr_number = i.pr_number WHERE i.id = $1`,
+				 ${REVISION_FROM} WHERE i.id = $1`,
 					[id]
 				)
 			);
 			const after = (t: string | Date | null) => !!t && (!since || +new Date(t) > +new Date(since));
-			const changed = !since || after(row.state_since) || after(row.facts_at) || row.unread > 0;
-			return { ...row, changed };
+			const cursor = row.revision_head
+				? [row.revision_head, row.revision_state, row.phase, row.verified_snapshot].join('/')
+				: null;
+			const changed =
+				!since ||
+				cursor !== (revision_cursor ?? null) ||
+				after(row.state_since) ||
+				after(row.facts_at) ||
+				row.unread > 0;
+			return { ...row, revision_cursor: cursor, changed };
 		}
 	}),
 	// I-319: one PR's snapshot with Live verification for the exact open head, null when
@@ -66,8 +79,7 @@ export const prOps = [
    OR EXISTS(SELECT FROM unnest(d.needs) AS pinned(id)
      WHERE NOT EXISTS(SELECT FROM delivery.change dep WHERE dep.id=pinned.id AND dep.state='verified'))
    THEN 'blocked'
- WHEN d.state='verified' AND NOT EXISTS(
-   SELECT FROM delivery.snapshot j WHERE j.state='green' AND d.id=ANY(j.members) AND d.id<>ALL(j.conflicts))
+ WHEN d.state='verified' AND d.verified_snapshot IS NULL
    THEN NULL
  ELSE d.state END AS revision
  FROM pr_facts f LEFT JOIN intent i ON i.pr_number=f.pr_number
@@ -80,12 +92,11 @@ export const prOps = [
 	})
 ];
 
-type Changes = {
+type Changes = Revision & {
 	at: string;
 	state: string;
 	state_since: string;
 	pr_number: number | null;
-	head_sha: string | null;
 	facts: PrFacts | null;
 	facts_at: string | null;
 	unread: number;

@@ -5,10 +5,10 @@ import { seedKey, seeded } from './live/seed';
 import { SCHEMA, seedStore, takeHandle, userKey } from './session';
 
 export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
-import type { State } from './stages';
+import type { Revision, State } from './stages';
 import type { PrFacts } from '../../api/shared';
 
-export type IntentCard = {
+export type IntentCard = Revision & {
 	id: string;
 	seq: number;
 	title: string;
@@ -23,8 +23,6 @@ export type IntentCard = {
 	delegate_to?: string | null;
 	/** I-49: the question it waits on a person for, shown on its card. */
 	needs_decision?: string | null;
-	phase?: string | null;
-	revision_state?: string | null;
 	waits?: { name: string; level: string; state: string }[] | null;
 	progress?: import('./progress').Counts;
 };

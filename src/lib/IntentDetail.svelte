@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Read-only: everything here is written by agents through the MCP.
 	import { errorText, op } from './data.svelte';
-	import { ago } from './format';
+	import { ago, short } from './format';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
@@ -16,7 +16,8 @@
 	import AsideMeta from './shell/AsideMeta.svelte';
 	import AsideSection from './shell/AsideSection.svelte';
 	import { useShell } from './shell/slots.svelte';
-	import { REPO, STATE_HINT, STATE_LABEL, STATES, type IntentDetail } from './intents.svelte';
+	import { REPO, type IntentDetail } from './intents.svelte';
+	import { activity, COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, STATE_LABEL } from './stages';
 
 	let {
 		name,
@@ -72,7 +73,9 @@
 	const counts = $derived(intent ? countsOf(intent) : { gates: 0, green: 0, todos: 0, done: 0 });
 	const reached = $derived(counts.green + counts.done);
 	const total = $derived(counts.gates + counts.todos);
-	const stage = $derived(intent ? STATES.indexOf(intent.state as (typeof STATES)[number]) : -1);
+	const column = $derived(intent && columnOf(intent, !!intent.claim));
+	const stage = $derived(COLUMNS.findIndex((s) => s === column));
+	const status = $derived(intent && activity(intent, !!intent.claim));
 
 	onMount(async () => {
 		// Paint the last version of this intent while the fresh one loads (I-18), and never wait on
@@ -106,13 +109,21 @@
 {/if}
 
 {#if intent}
-	<section class="hero" data-state={intent.state}>
+	<section class="hero" data-state={column}>
 		<div class="lead">
+			{#if status}
+				<p class="eyebrow">{status}</p>
+			{/if}
 			<ol class="stepper" aria-label="Stage">
-				{#each STATES as s, n (s)}
-					<li class:done={n < stage} class:now={n === stage} title={STATE_HINT[s]}>
+				{#each COLUMNS as s, n (s)}
+					<li
+						class:done={n < stage}
+						class:now={n === stage}
+						aria-current={n === stage ? 'step' : undefined}
+						title={COLUMN_HINT[s]}
+					>
 						<span class="dot"><Icon name={s} size={12} /></span>
-						<span class="lbl">{STATE_LABEL[s]}</span>
+						<span class="lbl">{COLUMN_LABEL[s]}</span>
 					</li>
 				{/each}
 			</ol>
@@ -206,11 +217,19 @@
 		<AsideMeta
 			heading="Intent"
 			rows={[
-				{ label: 'State', value: `${STATE_LABEL[intent.state]} for ${ago(intent.state_since)}` },
+				{
+					label: 'State',
+					value: status ?? `${STATE_LABEL[intent.state]} for ${ago(intent.state_since)}`
+				},
+				{ label: 'Revision', value: intent.revision_head ? short(intent.revision_head) : '' },
+				{
+					label: 'Snapshot',
+					value: intent.verified_snapshot ? `S-${intent.verified_snapshot}` : ''
+				},
 				{ label: 'About', value: intent.description ?? '' },
 				{ label: 'PR', value: intent.pr_number ? prLink : '' },
 				{ label: 'Branch', value: intent.branch ?? '' },
-				{ label: 'Merged', value: intent.merge_sha ? mergeLink : '' }
+				{ label: 'Merged', value: !intent.phase && intent.merge_sha ? mergeLink : '' }
 			]}
 		/>
 		<AsideSection heading="Todos">

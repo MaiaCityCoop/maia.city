@@ -63,8 +63,30 @@ export function columnOf(
 	return i.state;
 }
 
-export function activity(state: State, claimed: boolean) {
-	if (state === 'shipping') return 'Signed · deploying';
-	if (state === 'idea' && claimed) return 'Defining';
-	return state === 'defined' ? 'Defined' : null;
+export type Revision = {
+	phase?: string | null;
+	revision_state?: string | null;
+	revision_head?: string | null;
+	head_sha?: string | null;
+	verified_snapshot?: string | null;
+};
+
+export function activity(i: Revision & { state: State }, claimed: boolean) {
+	if (i.phase === 'live') return 'Live';
+	if (i.phase === 'deploying') return 'Signed · deploying';
+	if (i.phase === 'ready to sign') return COLUMN_LABEL.proposal;
+	if (i.phase === 'verifying')
+		return i.verified_snapshot ? 'Verified · awaiting staging' : 'Verifying';
+	if (i.phase === 'building') {
+		if (i.revision_state === 'ready') return 'Queued for verification';
+		if (i.head_sha && i.revision_head && i.head_sha !== i.revision_head)
+			return 'Needs review · PR head differs';
+		if (i.revision_state === 'conflict') return 'Merge conflict';
+		if (i.revision_state === 'failed') return 'Verification failed';
+		if (i.revision_state === 'paused') return 'Verification paused';
+		return COLUMN_LABEL.working;
+	}
+	if (i.state === 'shipping') return 'Signed · deploying';
+	if (i.state === 'idea' && claimed) return 'Defining';
+	return i.state === 'defined' ? 'Defined' : null;
 }

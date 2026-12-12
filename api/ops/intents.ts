@@ -5,7 +5,13 @@ import * as z from 'zod';
 import { names, overlapping, touchesOf } from '../overlaps';
 import { tx } from './brain-store';
 import { CLAIM_LOCK, inTransaction, transaction } from './tx';
-import { snapshotsActive } from './delivery';
+import {
+	assertRevisionEditable,
+	REVISION_FIELDS,
+	REVISION_FROM,
+	type Revision,
+	snapshotsActive
+} from './delivery';
 import { intentTwins } from './duplicates';
 import { UNMET, waitsOf } from './needs';
 import { openWork } from './open-work';
@@ -50,7 +56,7 @@ export type Write = { id: string; txid: string };
 // I-294: the lifecycle is declared once; its old importers keep reading it here.
 export { HOLDABLE, STATES, type IntentState } from '../intent-lifecycle';
 
-export interface Intent {
+export interface Intent extends Revision {
 	id: string;
 	seq: number;
 	title: string;
@@ -96,15 +102,15 @@ const COUNTS = `(SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
 				          WHERE r.from_id = i.id AND r.rel = 'todo' AND t.done) AS done`;
 export const BOARD_SQL = `SELECT i.id, i.seq, i.title, i.description, i.state, i.position, i.branch, i.pr_number,
 i.updated_at, i.state_since, i.delegate_to, i.needs_decision,
-d.phase, d.state AS revision_state,
+${REVISION_FIELDS},
 (SELECT json_agg(json_build_object('name','I-' || x.seq,'level',n.level,'state',x.state) ORDER BY x.seq)
  FROM intent_need n JOIN intent x ON x.id=n.need_id
  WHERE n.intent_id=i.id AND ${STATE_IN('i.state', HOLDABLE)} AND ${UNMET}) AS waits,
 (SELECT row_to_json(c) FROM (SELECT ${COUNTS}) c) AS progress
-FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id WHERE ${IS_OPEN('i.state')} ORDER BY i.position,i.seq`;
+${REVISION_FROM} WHERE ${IS_OPEN('i.state')} ORDER BY i.position,i.seq`;
 /** I-181: every column of an intent row, named (no SELECT *). */
 const INTENT_ROW =
-	'id, seq, title, description, goal, research, state, position, branch, pr_number, created_by, created_at, updated_at, state_since, merge_sha, delegate_to, delegated_at, needs_decision, queued_at, next_at';
+	'i.id, i.seq, i.title, i.description, i.goal, i.research, i.state, i.position, i.branch, i.pr_number, i.created_by, i.created_at, i.updated_at, i.state_since, i.merge_sha, i.delegate_to, i.delegated_at, i.needs_decision, i.queued_at, i.next_at';
 
 const state = z.enum(STATES);
 
@@ -356,6 +362,7 @@ export async function moveIntent(
 ) {
 	const [moved] = await transaction(ctx, async (t) => {
 		await assertManualState(t, to);
+		if (from !== to) await assertRevisionEditable(t, id);
 		return t.db.query<Write>(MOVE_SQL, [id, from, to, null]);
 	});
 	if (!moved) return null;
@@ -518,8 +525,8 @@ export const intentOps = [
 				`SELECT i.id, 'I-' || i.seq AS name, i.title, i.description, i.state, i.position, i.branch,
 				        i.pr_number, i.state_since, i.delegate_to, i.delegated_at, i.needs_decision, i.queued_at, i.next_at,
 				        (SELECT count(*)::int FROM ref r WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
-				        c.agent AS claim_agent, c.actor AS claim_actor, c.claimed_at, c.expires_at AS claim_expires_at
-				 FROM intent i
+				        c.agent AS claim_agent, c.actor AS claim_actor, c.claimed_at, c.expires_at AS claim_expires_at, ${REVISION_FIELDS}
+				 ${REVISION_FROM}
 				 LEFT JOIN claim c ON c.intent_id = i.id AND c.holder IS NOT NULL AND c.expires_at > now()
 				 WHERE (${STATE_IS('i.state', 'archived')}) = $1 ORDER BY i.position, i.seq LIMIT $2 OFFSET $3`,
 				[archived ?? false, limit, offsetOf(cursor)]
@@ -613,7 +620,10 @@ export const intentOps = [
 		run: async (ctx, input) => {
 			const id = await intentId(ctx, input.intent);
 			const intent = await one(
-				ctx.db.query<Intent>(`SELECT ${INTENT_ROW} FROM intent WHERE id = $1`, [id])
+				ctx.db.query<Intent>(
+					`SELECT ${INTENT_ROW}, ${REVISION_FIELDS} ${REVISION_FROM} WHERE i.id = $1`,
+					[id]
+				)
 			);
 			const [todos, artifacts, trace, gates, [claim], referenced_by] = await Promise.all([
 				ctx.db.query(
@@ -731,6 +741,8 @@ export const intentOps = [
 		}),
 		run: async (ctx, i) => {
 			return editing(ctx, i.intent, async (ctx, id) => {
+				if (i.branch !== undefined || i.pr_number !== undefined)
+					await assertRevisionEditable(ctx, id, i);
 				// I-43: an open PR ends the delegation; the agent's work now lives on the PR.
 				const [w] = await ctx.db.query<Write & { was_delegated: string | null; state: string }>(
 					`WITH before AS (SELECT delegate_to FROM intent WHERE id = $1)
@@ -793,6 +805,7 @@ export const intentOps = [
 						[id]
 					)
 				);
+				if (before.state !== i.state) await assertRevisionEditable(ctx, id);
 				// An idea becomes defined only with research, a goal that says how first principles apply,
 				// written gates and todos (G-10, G-11, I-37).
 				if (before.state === 'idea' && i.state !== 'idea' && i.state !== 'archived') {

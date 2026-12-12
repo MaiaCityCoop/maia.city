@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { errorText } from './data.svelte';
-	import { ago } from './format';
+	import { ago, short } from './format';
 	import { onDestroy, onMount } from 'svelte';
 	import Icon from './Icon.svelte';
 	import SignPolicy from './SignPolicy.svelte';
@@ -68,8 +68,8 @@
 			<ul>
 				{#each decisions as d (d.id)}
 					<li>
-						<button type="button" class="link" onclick={() => onOpen('I-' + d.seq)}>
-							{'I-' + d.seq}: {d.needs_decision}
+						<button type="button" class="link" onclick={() => onOpen(`I-${d.seq}`)}>
+							{`I-${d.seq}`}: {d.needs_decision}
 						</button>
 					</li>
 				{/each}
@@ -125,29 +125,31 @@
 								bind:carried
 								{onOpen}
 								revision={inColumn(s)
-									.map((i) => i.id + '-' + i.updated_at)
+									.map((i) => `${i.id}-${i.updated_at}`)
 									.join(',')}
 							/>
 						</div>
 					{/if}
 					{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}
 						{@const c = board.claimOf(i.id, now)}
-						{@const status = activity(i.state, !!c)}
+						{@const status = activity(i, !!c)}
 						<button
 							type="button"
 							class="card"
+							data-revision={i.revision_state}
 							aria-label={`Open I-${i.seq} ${i.title}`}
 							onclick={() => onOpen(`I-${i.seq}`)}
 						>
-							<span class="eyebrow">I-{i.seq} · {ago(i.state_since, now)}</span>
+							<span class="eyebrow"
+								>I-{i.seq} ·
+								{i.verified_snapshot
+									? `S-${i.verified_snapshot}`
+									: i.revision_head
+										? short(i.revision_head)
+										: ago(i.state_since, now)}</span
+							>
 							<span class="title">{i.title}</span>
-							{#if i.phase}
-								<span class="claim"
-									>{i.phase === 'building' || i.phase === 'verifying'
-										? i.revision_state
-										: i.phase}</span
-								>
-							{:else if status}
+							{#if status}
 								<span class="claim">{status}</span>
 							{/if}
 							{#if i.needs_decision}

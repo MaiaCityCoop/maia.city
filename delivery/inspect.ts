@@ -29,6 +29,9 @@ const readiness = `
      'delivery.stageable','delivery.pending','delivery.stage_evidence',
      'delivery.policy_request','public.release','public.forge_outbox']) t
    where to_regclass(t) is null
+ ) and exists (
+   select from pg_attribute where attrelid=to_regclass('delivery.board')
+     and attname='verified_snapshot' and not attisdropped
  ) and not exists (
    select from unnest(array['admit','take','compose','assign','finish','stage',
      'authorize','observe','members_through','legacy_effect','policy_changes','request_policy']) f

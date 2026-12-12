@@ -54,13 +54,16 @@ editing anything.
 
 ## Ending every run
 
-Read `intent.changes` with the intent and the last returned timestamp as `since`.
+Read `intent.changes` with the intent. On each poll pass the last `at` as `since`
+and echo `revision_cursor` to catch Live transitions between GitHub updates.
 Compare the recorded head with your pushed commit. Only when a check failed, read why from GitHub.
 For a review request or conflict, confirm the facts and follow the correction step below.
 
 6. Fix it on the branch, record the reason, commit and repeat `bun run ci:lanes`
    followed by `bun run gates:changed` using a fresh preview as in step 5.
    Push only on exit 0. Every changed revision needs fresh review.
+   Check `revision_state` after submission. Repeating the same head preserves
+   its existing result. A failed, paused or conflicting revision needs a new head.
 
 Resolve open todos and request review. An intent with a pending gate proposal
 requires a policy decision before submission. Record `policy_review_required`
