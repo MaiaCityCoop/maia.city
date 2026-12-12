@@ -40,7 +40,11 @@ async function fireTask(text: string, task: Task) {
 			'anthropic-beta': 'experimental-cc-routine-2026-04-01',
 			'content-type': 'application/json'
 		},
-		body: JSON.stringify({ text })
+		body: JSON.stringify({ text }),
+		redirect: 'error'
+	}).catch((cause: unknown) => {
+		// Never interpret a network exception as an HTTP rejection by the task service.
+		throw new Error('Worker transport failed', { cause });
 	});
 	if (!res.ok) throw new Error(`claude /fire: ${res.status}`);
 }

@@ -56,12 +56,12 @@ let accountSystemError: string | undefined;
 
 app.get('/health', async (c) => {
 	c.header('Cache-Control', 'no-store');
-	const probe = c.req.query('ready') === '1';
+	const probe = new URL(c.req.url).searchParams.get('ready') === '1';
 	let ok = !accountSystemError;
 	if (probe && ok) {
 		try {
-			if (config.isAccountSystem) await accounts!.auth.$context;
-			await (await import('./ops')).releaseReadiness();
+			if (accounts) await accounts.auth.$context;
+			await (await import('./ops')).releaseReadiness(!!accounts);
 		} catch {
 			// Signal an unavailable service without exposing database or auth errors.
 			ok = false;
@@ -95,7 +95,7 @@ export async function startAccountSystem(): Promise<typeof import('./auth') | nu
 
 // Accounts and passkeys exist only in the account system (live).
 const accounts = config.isAccountSystem ? await startAccountSystem() : null;
-if (config.isAccountSystem && !accounts) {
+if (accountSystemError !== undefined) {
 	app.all('/api/auth/*', (c) => c.json({ error: 'account_system_unavailable' }, 503));
 }
 if (accounts) {

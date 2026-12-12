@@ -32,7 +32,7 @@ export const jobOps = [
 		'I-271: the pipeline watch: every signal measured, a crossed one traced and the watcher fired.',
 		async (ctx) => {
 			const [, result] = await Promise.all([
-				config.env === 'live' ? inspectGuards() : null,
+				config.github.acceptSnapshots ? inspectGuards() : null,
 				refreshOpen(ctx).then(() => watch(ctx))
 			]);
 			return result;

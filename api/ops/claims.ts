@@ -14,7 +14,7 @@ import {
 	moveIntent
 } from './intents';
 import { defineOp, OpError, type OpContext, one } from './registry';
-import { NEED_LEVELS, waitsOf, waitText } from './needs';
+import { boardWaits, NEED_LEVELS, waitsOf, waitText } from './needs';
 import { startWorker, tellIntents } from './worker';
 import { CLAIM_LOCK, transaction } from './tx';
 
@@ -316,20 +316,7 @@ export const claimOps = [
 		description:
 			'What each unlanded intent still waits for, by intent id: its needs (intent.needs) not yet at their level, as text such as "I-1, I-2 (live), I-3 (archived)". Intents that wait for nothing are left out.',
 		input: z.object({}),
-		run: async (ctx) => {
-			const ids = await ctx.db.query<{ id: string }>(
-				`SELECT DISTINCT n.intent_id AS id FROM intent_need n JOIN intent i ON i.id = n.intent_id
-				 WHERE i.state = ANY($1::text[]) ORDER BY n.intent_id LIMIT 500`,
-				[HOLDABLE]
-			);
-			const waits = await waitsOf(
-				ctx,
-				ids.map((r) => r.id)
-			);
-			return Object.fromEntries(
-				[...waits].filter(([, w]) => w.length).map(([id, w]) => [id, waitText(w)])
-			);
-		}
+		run: boardWaits
 	}),
 	// I-49: work that waits for a person says so on its card, and workers leave it alone.
 	defineOp({

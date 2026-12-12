@@ -55,8 +55,10 @@ export async function call<T>(token: string, op: string, input: object): Promise
 		headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
 		body: JSON.stringify(input)
 	});
-	const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-	if (!res.ok) throw new OpCallError(op, res.status, body.error ?? '');
+	const body = (await res.json().catch(() => {
+		throw new OpCallError(op, res.status, 'invalid_json');
+	})) as T & { error?: string };
+	if (!res.ok) throw new OpCallError(op, res.status, body?.error ?? '');
 	return body;
 }
 

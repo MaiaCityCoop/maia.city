@@ -1,7 +1,13 @@
 // I-185: the code-quality measures of I-175's eighth slice see what they claim to see. Each measure
 // is run on a throwaway tree holding one violation per shape it counts (it must find every one, with
 // file and line) and the safe forms next to them (it must find none of those), then on this repository.
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { deprecatedApis } from '../gates/arch/deprecated-apis';
+import { floatingPromises } from '../gates/arch/floating-promises';
+import { scanTypes } from '../gates/arch/typed';
 import { measure, on } from './helpers/measure';
 
 const lines = (...l: string[]) => l.join('\n');
@@ -137,10 +143,45 @@ describe('rules 47, 49: modules are named and placed predictably', () => {
 	test('this repository has none', () => expect(measure('module-names').count).toBe(0));
 });
 
+const scriptsProject = {
+	'scripts/tsconfig.json': JSON.stringify({ compilerOptions: { lib: ['ES2022'] } }),
+	'scripts/a.ts': 'export {};'
+};
+
+describe('rule 25: no floating promise', () => {
+	test('an unhandled promise statement is found; awaited, voided and handled ones are not', () => {
+		const r = on(
+			{
+				...scriptsProject,
+				'api/tsconfig.json': JSON.stringify({
+					compilerOptions: { strict: true, target: 'ES2022', module: 'ESNext', lib: ['ES2022'] },
+					include: ['./**/*.ts']
+				}),
+				'api/a.ts': [
+					'const go = async () => 1;',
+					'export async function f() {',
+					'\tgo();',
+					'\tawait go();',
+					'\tvoid go();',
+					'\tgo().catch(() => 0);',
+					'\tgo().then(() => 1, () => 0);',
+					'\tgo().then(() => 1);',
+					'}'
+				].join('\n')
+			},
+			'floating-promises'
+		);
+		expect(r.count).toBe(2);
+		expect(r.log).toContain('api/a.ts:3 leaves a promise floating');
+		expect(r.log).toContain('api/a.ts:8 leaves a promise floating');
+	});
+});
+
 describe('rule 46: no deprecated API', () => {
 	test('a call of a @deprecated signature or symbol is found once per line', () => {
 		const r = on(
 			{
+				...scriptsProject,
 				'api/tsconfig.json': JSON.stringify({
 					compilerOptions: { strict: true, module: 'esnext', target: 'es2022', noEmit: true },
 					include: ['./**/*.ts']
@@ -172,7 +213,39 @@ describe('rule 46: no deprecated API', () => {
 		expect(r.log).not.toContain('api/use.ts:5');
 		expect(r.count).toBe(2);
 	});
-	test('this repository has none', () => expect(measure('deprecated-apis').count).toBe(0), 60_000);
+});
+
+const rules = { deprecatedApis, floatingPromises };
+describe('typed repository checks', () => {
+	let counts: Record<keyof typeof rules, number>;
+	beforeAll(() => {
+		counts = scanTypes(rules, join(import.meta.dir, '..'));
+	}, 60_000);
+	test('rule 25: no floating promise', () => expect(counts.floatingPromises).toBe(0));
+	test('rule 46: no deprecated API', () => expect(counts.deprecatedApis).toBe(0));
+});
+
+test('shared type checks attribute each violation and reread the same checkout', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'maia-typed-'));
+	try {
+		mkdirSync(join(dir, 'api'));
+		mkdirSync(join(dir, 'scripts'));
+		for (const [file, text] of Object.entries(scriptsProject)) writeFileSync(join(dir, file), text);
+		const config = join(dir, 'api/tsconfig.json');
+		writeFileSync(config, JSON.stringify({ compilerOptions: { lib: ['ES2022'] } }));
+		const source = join(dir, 'api/a.ts');
+		writeFileSync(source, '/** @deprecated */\nfunction old() {}\nold();');
+		expect(scanTypes(rules, dir)).toEqual({ deprecatedApis: 1, floatingPromises: 0 });
+		writeFileSync(source, 'Promise.resolve(1);\nPromise.resolve(2);');
+		expect(scanTypes(rules, dir)).toEqual({ deprecatedApis: 0, floatingPromises: 2 });
+		writeFileSync(config, '{}x');
+		expect(() => scanTypes(rules, dir)).toThrow();
+		writeFileSync(config, scriptsProject['scripts/tsconfig.json']);
+		rmSync(join(dir, 'scripts/tsconfig.json'));
+		expect(() => scanTypes(rules, dir)).toThrow();
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 describe('rule 50: every op is run by a test', () => {

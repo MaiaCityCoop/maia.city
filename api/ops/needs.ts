@@ -2,7 +2,7 @@
 // a level: 'merged' (the code is on main, to build on) or 'live' (the behaviour runs on live). This is
 // the one answer to "what does it still wait for"; delegation, the landing hook, the sweep, the work
 // queue and the board all read it. It imports no other op module, so any of them may import it.
-import { NEED_LEVELS, NEED_UNMET, type NeedLevel } from '../intent-lifecycle';
+import { HOLDABLE, NEED_LEVELS, NEED_UNMET, type NeedLevel } from '../intent-lifecycle';
 import type { OpContext } from './registry';
 
 // I-294: the levels and what meets them are the lifecycle's; its old importers keep reading them here.
@@ -36,4 +36,20 @@ export async function waitsOf(ctx: OpContext, ids: string[]) {
 	return out;
 }
 
-export { waitText } from '../shared';
+import { waitText } from '../shared';
+export { waitText };
+
+export async function boardWaits(ctx: OpContext) {
+	const ids = await ctx.db.query<{ id: string }>(
+		`SELECT DISTINCT n.intent_id AS id FROM intent_need n JOIN intent i ON i.id = n.intent_id
+				 WHERE i.state = ANY($1::text[]) ORDER BY n.intent_id LIMIT 500`,
+		[HOLDABLE]
+	);
+	const waits = await waitsOf(
+		ctx,
+		ids.map((r) => r.id)
+	);
+	return Object.fromEntries(
+		[...waits].filter(([, w]) => w.length).map(([id, w]) => [id, waitText(w)])
+	);
+}

@@ -155,6 +155,22 @@ describe('what git tracks and tsc reads', () => {
 		expect(r.count).toBe(1);
 		expect(r.log).toContain('gates/reads.test.ts');
 	});
+	test('shared fixtures must actually start the app and be called', () => {
+		const source = "import { helper } from '../test/helpers/real';";
+		const r = on(
+			{
+				'test/helpers/real.ts': 'export function helper(x:string){return useLocal(x)}',
+				'test/helpers/stub.ts': 'export function helper(x:string){return x}',
+				'gates/unused.test.ts': source + " // helper('x')",
+				'gates/run.test.ts': source + " helper('x')",
+				'gates/stub.test.ts': source.replace('real', 'stub') + " helper('x')"
+			},
+			'source-only-gates'
+		);
+		expect(r.count).toBe(2);
+		expect(r.log).toContain('unused.test.ts');
+		expect(r.log).toContain('stub.test.ts');
+	});
 	test('intent-state-copies counts state writes, lists and predicates outside the lifecycle (I-294)', () => {
 		const r = on(
 			{

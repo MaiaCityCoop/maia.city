@@ -49,10 +49,10 @@ export type { Emit, Op };
 
 // Check connectivity and read access to the release and authentication
 // schemas without reading any account, session or release rows.
-export async function releaseReadiness() {
+export async function releaseReadiness(accounts: boolean) {
 	const db = getAdapters().db;
 	await db.query(
-		config.isAccountSystem
+		accounts
 			? 'SELECT r.receipt,e.snapshot,u.id,s.id,p."credentialID",a.role FROM delivery.release r, delivery.stage_evidence e, "user" u, session s, passkey p, account_role a LIMIT 0'
 			: 'SELECT r.receipt,e.snapshot FROM delivery.release r, delivery.stage_evidence e LIMIT 0'
 	);

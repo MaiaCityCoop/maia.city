@@ -31,7 +31,6 @@ import {
 } from '../outbox';
 import { log } from '../log';
 import type { OpContext } from './registry';
-import { alone } from './tx';
 
 export type { Write };
 
@@ -96,7 +95,8 @@ export async function enqueue(
 		 FROM unnest($1::text[], $2::text[], $3::text[], $4::jsonb[], $5::jsonb[])
 		   AS u(k, kind, adapter, body, reply)
 		 ON CONFLICT (key) WHERE sent_at IS NULL
-		 DO UPDATE SET body = excluded.body, reply = coalesce(excluded.reply, forge_outbox.reply) RETURNING key`,
+		 DO UPDATE SET body = excluded.body, reply = coalesce(excluded.reply, forge_outbox.reply)
+		 WHERE forge_outbox.task IS NULL RETURNING key`,
 		[
 			ws.map((w) => keyOf(w.write)),
 			ws.map((w) => w.write.kind),
@@ -115,7 +115,7 @@ export async function send(ctx: OpContext, w: Write): Promise<Sent> {
 	if (!(await reachable(serviceOf(w.kind)))) return 'none';
 	const [row] = await ctx.db.query<{ id: string }>(
 		`INSERT INTO forge_outbox (key, kind, adapter, body) VALUES ($1, $2, $3, $4::jsonb)
-		 ON CONFLICT (key) WHERE sent_at IS NULL DO UPDATE SET body = excluded.body
+		 ON CONFLICT (key) WHERE sent_at IS NULL DO UPDATE SET body = excluded.body WHERE forge_outbox.task IS NULL
 		 RETURNING id`,
 		[keyOf(w), w.kind, serviceOf(w.kind), JSON.stringify(w)]
 	);
@@ -174,11 +174,10 @@ async function room(ctx: OpContext, s: Service): Promise<number> {
 const backoffS = (attempts: number) => Math.min(30 * 2 ** (attempts - 1), MAX_BACKOFF_S);
 
 /** Sends one write through its kind's delivery. */
-const deliver = (ctx: OpContext, w: Write, left: Map<string, number>): Promise<unknown> =>
-	kindSpec(w.kind).deliver(ctx, w, left);
+const deliver = (ctx: OpContext, row: Row, left: Map<string, number>): Promise<unknown> =>
+	kindSpec(row.kind).deliver(ctx, row.body, left, row.id);
 
 type Failed = { id: string; error: string; wait: number; park?: true };
-const NONE = { sent: [] as Delivered[], failed: [] as Failed[] };
 /** A sent row with what its service answered, as the reply carries it (an object, or nothing). */
 type Delivered = Row & { result: Record<string, unknown> | null; task?: string };
 const answerOf = (r: unknown) =>
@@ -193,7 +192,7 @@ async function deliverAll(ctx: OpContext, rows: Row[], left: Map<string, number>
 	const failed: Failed[] = [];
 	for (const [i, row] of rows.entries()) {
 		let result: unknown = null;
-		const failure = await deliver(ctx, row.body, left).then(
+		const failure = await deliver(ctx, row, left).then(
 			(r) => {
 				result = r;
 				return null;
@@ -208,6 +207,10 @@ async function deliverAll(ctx: OpContext, rows: Row[], left: Map<string, number>
 		const failed_as = failureOf(failure, row.attempts + 1);
 		log('warn', 'forge.write_refused', { key: keyOf(row.body), error: failure, failed_as });
 		const error = failure.message.slice(0, 500);
+		if (failed_as === 'unconfirmed') {
+			failed.push({ id: row.id, error, wait: 0 });
+			continue;
+		}
 		if (failed_as === 'refused') {
 			failed.push({ id: row.id, error, wait: PARK_S, park: true });
 			continue;
@@ -231,7 +234,7 @@ async function deliverAll(ctx: OpContext, rows: Row[], left: Map<string, number>
  * What a drain did, in two statements. A sent row whose body changed on the way (a newer write
  * merged in) stays unsent: it goes next. A sent row an actor is waiting on answers it with a message
  * (I-261). A failed row waits its backoff; one that only waited behind a refusal keeps its attempt
- * count.
+ * count. An unconfirmed reservation already owns its key and budget. Never reset its hold.
  */
 async function record(ctx: OpContext, sent: Delivered[], failed: Failed[]) {
 	if (sent.length)
@@ -262,7 +265,7 @@ async function record(ctx: OpContext, sent: Delivered[], failed: Failed[]) {
 			     parked_at = CASE WHEN f.park THEN now()
 			                      WHEN f.error LIKE 'waits:%' THEN o.parked_at END
 			 FROM unnest($1::uuid[], $2::text[], $3::int[], $4::bool[]) AS f(id, error, wait, park)
-			 WHERE o.id = f.id`,
+			 WHERE o.id = f.id AND o.sent_at IS NULL AND o.task IS NULL`,
 			[
 				failed.map((f) => f.id),
 				failed.map((f) => f.error),
@@ -282,7 +285,7 @@ async function drainService(ctx: OpContext, s: Service, max: number) {
 		? await ctx.db.query<Row>(
 				`UPDATE forge_outbox SET not_before = now() + make_interval(secs => $2)
 				 WHERE id IN (SELECT id FROM forge_outbox
-				              WHERE sent_at IS NULL AND not_before <= now() AND adapter = $3
+				              WHERE sent_at IS NULL AND task IS NULL AND not_before <= now() AND adapter = $3
 				              ORDER BY kind = ANY($4::text[]) DESC, seq LIMIT $1 FOR UPDATE SKIP LOCKED)
 				 RETURNING id, kind, body, attempts, seq::float8 AS seq`,
 				[n, LEASE_S, s, FIRST_KINDS]
@@ -308,9 +311,7 @@ export async function drain(ctx: OpContext, max = 20) {
 	for (const s of Object.keys(OUTBOX) as Service[]) {
 		if (!(await reachable(s))) continue;
 		const a = outboxAdapter(s);
-		const go = (c: OpContext) => drainService(c, s, max);
-		// I-350: an adapter drained alone is skipped while another drain holds it.
-		const r = a.alone ? await alone(ctx, `outbox:${s}`, go, NONE) : await go(ctx);
+		const r = await drainService(ctx, s, max);
 		await a.sent?.(ctx, r.sent);
 		done.sent += r.sent.length;
 		done.failed += r.failed.length;

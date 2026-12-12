@@ -197,7 +197,10 @@ async function read(ctx: OpContext, w: Win, window: string[]) {
 			attempts: number;
 			task: string | null;
 		}>(
-			`SELECT adapter, sent_at, attempts, task FROM forge_outbox
+			`SELECT adapter, sent_at, attempts, task FROM (
+			    SELECT adapter, coalesce(sent_at, CASE WHEN task IS NOT NULL THEN parked_at END) AS sent_at,
+			           attempts, task, created_at FROM forge_outbox
+			 ) charges
 			 WHERE (sent_at >= $1 AND sent_at < $2) OR (attempts > 0 AND created_at >= $1 AND created_at < $2)`,
 			window
 		),
@@ -267,7 +270,7 @@ const missedBy = (by: Record<string, number>) =>
 				.join(', ')})`
 		: '';
 
-const OUTBOX = 'the outbox (live keeps sent rows a day)';
+const OUTBOX = 'the outbox (includes unconfirmed reserved starts)';
 
 /** I-287: the busiest worker task's fires in an hour; one sent before tasks were named went to the first. */
 function busiestTask(r: Read) {
@@ -305,7 +308,7 @@ function ceilingsOf(r: Read, w: Win): Ceiling[] {
 			'worker_fires_per_hour',
 			fires,
 			cw.firesPerHour,
-			`${OUTBOX}: fires sent in the busiest hour`,
+			`${OUTBOX}: starts charged in the busiest hour`,
 			refused('claudeTasks')
 		),
 		ceiling(
