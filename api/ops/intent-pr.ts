@@ -6,7 +6,7 @@ import { config, isPglite } from '../config';
 import { waitsOf } from './needs';
 import { openTodos } from './open-work';
 import { send } from './forge-outbox';
-import { heldBranch, heldRevision } from './gate-from-branch';
+import { heldRevision } from './gate-from-branch';
 import { editing, intentKey, holderOf, intentId } from './intents';
 import { defineOp, OpError, type OpContext } from './registry';
 
@@ -61,7 +61,7 @@ export const intentPrOps = [
 		run: async (ctx, i) => {
 			if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
 			const id = await intentId(ctx, i.intent);
-			const { branch, pr } = await heldRevision(ctx, id);
+			const { branch, pr, token } = await heldRevision(ctx, id);
 			if (!featureBranch(branch)) throw new OpError(400, 'bad_branch');
 			if (!pr) throw new OpError(400, 'not_ready');
 			// Read GitHub without holding a database lease lock. Recheck the PR and holder inside the edit.
@@ -94,8 +94,15 @@ export const intentPrOps = [
 				const review = digest('review', [id, pr, approval, deps]);
 				const [row] = await t.db.query<{ revision: string }>(
 					`SELECT delivery.admit($1,$2,$3,$5::bigint[])::text AS revision FROM delivery.stream
-WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND expires_at>clock_timestamp())`,
-					[id, i.head, review, holderOf(t), deps.flatMap((d) => (d.revision ? [d.revision] : []))]
+WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 AND expires_at>clock_timestamp())`,
+					[
+						id,
+						i.head,
+						review,
+						holderOf(t),
+						deps.flatMap((d) => (d.revision ? [d.revision] : [])),
+						token
+					]
 				);
 				if (!row) throw new OpError(403, 'not_admitted');
 				return { ...row, head: i.head, review };
@@ -115,21 +122,16 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND expires_at
 		}),
 		run: (ctx, i) =>
 			editing(ctx, i.intent, async (ctx, id) => {
-				const branch = await heldBranch(ctx, id);
+				const { branch, seq, token } = await heldRevision(ctx, id);
 				if (!featureBranch(branch))
 					throw new OpError(400, `bad_input: no intent PR may come from "${branch}"`);
 				const holder = holderOf(ctx);
-				const [row] = await ctx.db.query<{ seq: string; token: number }>(
-					'SELECT i.seq::text AS seq,c.token::int AS token FROM intent i JOIN claim c ON c.intent_id=i.id WHERE i.id=$1 AND c.holder=$2 AND c.expires_at>clock_timestamp()',
-					[id, holder]
-				);
-				if (!row) throw new OpError(403, 'not_holder');
-				if (!new RegExp(`\\(I-${row!.seq}\\)\\s*$`).test(i.title))
-					throw new OpError(400, `bad_input: the title must end with "(I-${row!.seq})"`);
+				if (!new RegExp(`\\(I-${seq}\\)\\s*$`).test(i.title))
+					throw new OpError(400, `bad_input: the title must end with "(I-${seq})"`);
 				const sent = await send(ctx, {
 					kind: 'pr',
 					holder,
-					token: row.token,
+					token,
 					intent: id,
 					branch,
 					title: i.title,

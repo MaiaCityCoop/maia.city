@@ -25,21 +25,22 @@ export async function heldRevision(ctx: OpContext, id: string) {
 	const [row] = await ctx.db.query<{
 		branch: string | null;
 		pr_number: number | null;
-		held: boolean;
+		seq: string;
+		token: number;
 	}>(
-		`SELECT i.branch,i.pr_number, EXISTS (SELECT 1 FROM claim c WHERE c.intent_id = i.id AND c.holder = $2
-		   AND c.expires_at > now()) AS held
-		 FROM intent i WHERE i.id = $1`,
+		`SELECT i.branch,i.pr_number,i.seq::text as seq,c.token::int as token
+ FROM intent i JOIN claim c ON c.intent_id=i.id
+ WHERE i.id=$1 AND c.holder=$2 AND c.expires_at>clock_timestamp()`,
 		[id, holderOf(ctx)]
 	);
-	if (!row.held)
+	if (!row)
 		throw new OpError(
 			403,
 			'not_holder: claim the intent first (intent.claim); only its holder reads its branch'
 		);
 	if (!row.branch)
 		throw new OpError(400, 'bad_input: the intent has no branch; set it with intent.update first');
-	return { branch: row.branch, pr: row.pr_number };
+	return { branch: row.branch, pr: row.pr_number, seq: row.seq, token: row.token };
 }
 
 export const heldBranch = async (ctx: OpContext, id: string) =>

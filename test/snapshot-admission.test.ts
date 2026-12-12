@@ -35,11 +35,13 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		{ reviewDecision: 'CHANGES_REQUESTED' }
 	])
 		expect(toFacts({ ...pr, ...change }).approved).toBeUndefined();
-	let changePr = false;
+	let changePr = false,
+		reclaim = false;
 	const sent: unknown[] = [];
 	setForge(
 		recordingForge({
 			pulls: async () => {
+				if (reclaim) await sql('update claim set token=token+1 where intent_id=$1', [intent]);
 				if (changePr) await sql('update intent set pr_number=855 where pr_number=854');
 				return {
 					854: toFacts(pr)
@@ -106,6 +108,10 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('policy_review_required');
 	expect(await sql('select id from delivery.change where intent=$1', [intent])).toEqual([]);
 	await run('gate.withdraw', { intent, id: proposal.id });
+	reclaim = true;
+	await expect(run('intent.submit', { intent, head })).rejects.toThrow('not_admitted');
+	reclaim = false;
+	expect(await sql('select id from delivery.change where intent=$1', [intent])).toEqual([]);
 	const accepted = await run('intent.submit', { intent, head });
 	await expect(run('gate.define', gateDef('gates/late.test.ts', { intent }))).rejects.toThrow(
 		'revision_pinned'
