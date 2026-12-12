@@ -169,6 +169,5 @@ jobs:
           # I-306: the pushed commit runs only in the sandbox: another user without network, who
           # cannot read this job's token or write what it reports.
           MAIA_GATE_SANDBOX: '1'
-        # I-22, I-321: a red main's or next's blamed commit goes to live (state.red, state.red_train),
-        # which opens the revert PR through its outbox; no job here mints a token for it.
+        # Report evidence only. Live owns revision selection and conflict isolation.
         run: bun runner/scripts/gate-runner.ts ws

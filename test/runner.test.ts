@@ -159,7 +159,7 @@ const git = (dir: string, ...args: string[]) =>
 		.stdout.toString()
 		.trim();
 
-test('a red main blames the PR that broke it and hands its intent back (I-10)', async () => {
+test('a red main records failure without changing the owner or emitting a revert', async () => {
 	// Earlier tests' gates stay active; retire them so only this gate decides.
 	for (const g of await run('gate.list')) await retiredGate(admin, g.id);
 	const g = await activeGate(
@@ -190,7 +190,7 @@ test('a red main blames the PR that broke it and hands its intent back (I-10)', 
 	const push = (sha: string) => claims.main(sha, { runId: 'r' });
 	await ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value: 0 }, push(shas[0]));
 
-	// The intent of #202 landed and is delivered.
+	// Only Live may change the state of this intent.
 	const intent = await run('intent.create', {
 		title: 'Breaks main',
 		goal: '## First principles\ng',
@@ -200,7 +200,7 @@ test('a red main blames the PR that broke it and hands its intent back (I-10)', 
 	await run('intent.require', { intent: intent.id, gate: g.id });
 	await run('intent.move', { intent: intent.id, state: 'working' });
 	await run('intent.update', { intent: intent.id, pr_number: 202 });
-	await ci('state.merged', { pr: 202 }, push(shas[2]));
+	const before = await run('intent.get', { intent: intent.id });
 
 	oidc = { event_name: 'push', ref: 'refs/heads/main', sha: shas[4] };
 	const outputs = join(mkdtempSync(join(tmpdir(), 'maia-out-')), 'github_output');
@@ -210,15 +210,12 @@ test('a red main blames the PR that broke it and hands its intent back (I-10)', 
 		GITHUB_SHA: shas[4],
 		GITHUB_OUTPUT: outputs
 	});
-	expect(r.out).toContain(`Red on main: blamed ${shas[2].slice(0, 7)} "Change 202 (#202)"`);
 	expect(r.code).toBe(1);
 	const i = await run('intent.get', { intent: intent.id });
-	// I-321: no job outputs for a revert job: live opens the revert itself (state.red's outbox write).
 	expect(readFileSync(outputs, 'utf8')).toBe('');
 	expect(i.state).toBe('working');
-	expect(i.trace.find((t: { kind: string }) => t.kind === 'blocked').summary).toContain(
-		`git revert ${shas[2]}`
-	);
+	expect(i.trace).toEqual(before.trace);
+	expect(i.pr_number).toEqual(before.pr_number);
 	// The probes were not reported: main's only red verdict is the run's own.
 	const v = (await run('gate.get', { id: g.id })).verdicts;
 	expect(v.map((x: { commit_sha: string }) => x.commit_sha)).toEqual([shas[4], shas[0]]);

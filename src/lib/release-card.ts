@@ -16,10 +16,11 @@ export type ReleaseIntent = {
 	id: string;
 	name: string;
 	title: string;
-	pr_number: number | null;
+	base: string;
+	head: string;
 	principles?: string | null;
 	gates: GateChange[];
-	/** null: the merge's paths could not be read; the card leaves areas out. */
+	/** null: the snapshot's paths could not be read; the card leaves areas out. */
 	areas?: string[] | null;
 	quiet?: boolean;
 	numbers?: { fix_rounds: number; reverts: number; idea_to_proposal_s: number };

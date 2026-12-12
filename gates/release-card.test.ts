@@ -2,11 +2,10 @@
 // intent: the First principles in full, every gate change, "areas unknown", and the intent's board
 // card again below. Now: one compact card per intent, intents that loosen a gate first and marked in
 // red, the sign button says how many loosen, details open on tap, unknown areas are left out, and the
-// areas of a merge whose paths were never reported are read once from the forge.
+// areas are read from the exact reviewed snapshot heads.
 import { afterAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-import type { CiClaims } from '../api/ci';
 import type { User } from '../api/identity';
 import {
 	cardOrder,
@@ -18,15 +17,16 @@ import {
 	type ReleaseIntent,
 	signLabel
 } from '../src/lib/release-card';
-import { closeWork } from '../test/helpers/close-work';
-import { claims, recordingForge } from '../test/helpers/fixtures';
+import { stagedReview } from '../test/helpers/staged-review';
+import { recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const intent = (name: string, more: Partial<ReleaseIntent> = {}): ReleaseIntent => ({
 	id: name,
 	name,
 	title: `Title of ${name}`,
-	pr_number: 1,
+	base: 'a'.repeat(40),
+	head: 'b'.repeat(40),
 	gates: [],
 	...more
 });
@@ -124,12 +124,16 @@ test('collapsed, a card is a clamped title, one chip row and one muted line; det
 	expect(css('.meta')).toMatch(/white-space: nowrap/);
 	// The principles, the gate changes and the diff live inside the details, after the summary.
 	const after = ui.slice(ui.indexOf('</summary>'));
-	for (const part of ['principleLines(', 'gateOrder(', '/files']) expect(after).toContain(part);
+	for (const part of ['principleLines(', 'gateOrder(', '/compare/${i.base}...${i.head}'])
+		expect(after).toContain(part);
 });
 
 test('review hides duplicate proposals and cannot hide a signed deployment', () => {
 	expect(board).toMatch(/<SignRelease\s+bind:carried/);
 	expect(ui).toContain('digest: selected.digest');
+	expect(ui).not.toContain('next_sha');
+	expect(ui).toContain('release.candidate');
+	expect(ui).toContain('release.stage.evidence');
 	expect(ui).toContain('release.artifact');
 	expect(ui).toContain('release.stage.run_id');
 	expect(board).toMatch(
@@ -138,45 +142,32 @@ test('review hides duplicate proposals and cannot hide a signed deployment', () 
 });
 
 const admin: User = { id: 'u-card', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const { run, ci, ctx } = useLocal('card', { as: admin });
+const { run, sql } = useLocal('card', { as: admin });
 afterAll(async () => {
 	const { setForge } = await import('../api/forge');
 	setForge(null);
 });
 
-const main = (sha: string): CiClaims => claims.main(sha, { runId: `r-${sha.slice(0, 4)}` });
-
-test('a merge whose paths were never reported gets its areas from the forge, read once', async () => {
-	const sha = '7'.repeat(40);
-	const asked: string[] = [];
+test('review compares the pinned head against its snapshot base once, even after the PR moves', async () => {
+	const asked: string[][] = [];
 	const { setForge } = await import('../api/forge');
 	setForge(
 		recordingForge({
-			commit: async (s: string) => {
-				asked.push(s);
-				return { tree: 't', parents: ['6'.repeat(40)] };
-			},
-			compare: async () => [
-				{ path: 'api/access/capabilities.json', status: 'modified' },
-				{ path: 'src/lib/X.svelte', status: 'modified' }
-			]
+			compare: async (base, head) => {
+				asked.push([base, head]);
+				return [
+					{ path: 'api/access/capabilities.json', status: 'modified' },
+					{ path: 'src/lib/X.svelte', status: 'modified' }
+				];
+			}
 		}).forge
 	);
-	const i = await run('intent.create', { title: 'Old merge', state: 'working' });
-	await run('intent.update', {
-		intent: i.id,
-		goal: '## Goal\n\nDo.\n\n## First principles\n\n- Cuts: x\n\n## Touches\n\n- x',
-		pr_number: 9291
-	});
-	await ci('state.merged', { pr: 9291 }, main(sha));
-	await closeWork(i.id);
-	await run('intent.move', { intent: i.id, state: 'proposal' });
-	const { openRelease } = await import('../api/ops/release');
-	await openRelease(ctx, '8'.repeat(40));
-
+	const i = await run('intent.create', { title: 'Review head', state: 'working' });
+	await run('intent.update', { intent: i.id, pr_number: 9291 });
+	await stagedReview(sql, [i.id]);
 	const first = await run('release.pending');
-	const card = first.intents.find((x: { id: string }) => x.id === i.id);
-	expect(card.areas).toEqual(['access']);
+	expect(first.intents[0].areas).toEqual(['access']);
+	await run('intent.update', { intent: i.id, pr_number: 9292 });
 	await run('release.pending');
-	expect(asked).toEqual([sha]);
+	expect(asked).toEqual([['b'.repeat(40), '1'.padStart(40, '0')]]);
 });

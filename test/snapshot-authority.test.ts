@@ -13,6 +13,14 @@ const { ctx, ci, sql, run } = useLocal('snapshot-authority', { forge: recorder.f
 
 test('Live accepts manual PR receipts and facts without admitting legacy CI or webhook transitions', async () => {
 	const { applyDelivery } = await import('../api/ops/github-events');
+	const { actorKind } = await import('../api/actors');
+	const { github } = await import('../api/outbox/github');
+	for (const kind of ['pr', 'pipeline', 'nightly']) expect(actorKind(kind)).toBeUndefined();
+	expect(actorKind('thumbnails')).toBeDefined();
+	for (const type of ['stalled', 'relaunch'])
+		expect(type in actorKind('intent')!.messages).toBe(false);
+	for (const kind of ['automerge', 'heal', 'survey', 'revert'])
+		expect(kind in github.kinds).toBe(false);
 	const policy = '1'.repeat(64),
 		sha = '2'.repeat(40);
 	await sql('insert into delivery.policy values($1,array[$2::delivery.digest])', [
@@ -38,7 +46,7 @@ test('Live accepts manual PR receipts and facts without admitting legacy CI or w
 		(await sql('select state,pr_number from intent where id=$1', [id]))[0];
 	expect(
 		await applyDelivery(ctx, 'opened', 'pull_request', { action: 'opened', pull_request })
-	).toMatchObject({ linked: null, merging: false, labeled: 0, refreshed: 1 });
+	).toEqual({ refreshed: 1, closed: 0 });
 	expect(await lifecycle()).toEqual({ state: 'working', pr_number: null });
 	expect(await sql('select facts from pr_facts where pr_number=811')).toEqual([{ facts }]);
 	for (const name of ['CI', 'Gates'])
@@ -61,22 +69,20 @@ test('Live accepts manual PR receipts and facts without admitting legacy CI or w
 	expect(await lifecycle()).toEqual({ state: 'working', pr_number: 811 });
 	await linkRequestedPr(ctx, id, branch, 812);
 	expect((await lifecycle()).pr_number).toBe(811);
-	await expect(ci('state.merged', { pr: 811 }, claims.main(sha))).rejects.toThrow(
-		'snapshot_authority'
-	);
+	await expect(ci('state.merged', { pr: 811 }, claims.main(sha))).rejects.toThrow('unknown_op');
 	await expect(ci('ci.passed', {}, claims.main(sha, { runner: 'ci' }))).rejects.toThrow(
 		'snapshot_authority'
 	);
 	await expect(ci('gate.plan', {}, claims.pr(811, sha))).rejects.toThrow('snapshot_authority');
 	await expect(
 		ci('state.propose', { shas: [sha] }, claims.main(sha, { branch: 'next' }))
-	).rejects.toThrow('snapshot_authority');
+	).rejects.toThrow('unknown_op');
 	await expect(
 		ci('state.advance', { shas: [sha] }, claims.main(sha, { branch: 'live' }))
-	).rejects.toThrow('snapshot_authority');
+	).rejects.toThrow('unknown_op');
 	await expect(
 		ci('state.merged', { pr: 811 }, claims.main(sha, { runner: 'billing' }))
-	).rejects.toThrow('forbidden');
+	).rejects.toThrow('unknown_op');
 	await applyDelivery(ctx, 'closed', 'pull_request', { action: 'closed', pull_request });
 	expect(await sql('select facts from pr_facts where pr_number=811')).toEqual([]);
 	expect(await lifecycle()).toEqual({ state: 'working', pr_number: 811 });

@@ -7,7 +7,7 @@ test('manual mode keeps the board usable and holds even previously queued worker
 	const { config } = await import('../api/config');
 	const { getFire, setFire, fireTasks } = await import('../api/cloud-worker');
 	const { drain, send } = await import('../api/ops/forge-outbox');
-	const { sweepAll } = await import('../api/ops/stall-sweep');
+	const { applyDelivery } = await import('../api/ops/github-events');
 	const { watch } = await import('../api/ops/watch');
 	const worker = config.cloudWorker;
 	const before = worker.manual;
@@ -22,7 +22,10 @@ test('manual mode keeps the board usable and holds even previously queued worker
 		const { id } = await run('intent.create', { title: 'Human handoff' });
 		await run('intent.delegate', { intent: id, to: 'claude' });
 		expect(await send(ctx, { kind: 'fire', intent: 'watch', text: 'Watch' })).toBe('none');
-		expect(await sweepAll(ctx)).toEqual({ woken: [], refired: [] });
+		expect(await applyDelivery(ctx, 'main', 'push', { ref: 'refs/heads/main' })).toEqual({
+			refreshed: 0,
+			closed: 0
+		});
 		expect((await watch(ctx)).fired).toEqual([]);
 		expect(await sql("SELECT key FROM forge_outbox WHERE kind = 'fire'")).toEqual([]);
 		await sql(

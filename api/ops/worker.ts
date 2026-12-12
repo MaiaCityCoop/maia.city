@@ -1,12 +1,4 @@
-// I-215, I-250, I-285: a delegated intent starts its own cloud session, from live's state alone, and
-// live is the only one that starts it: it fires the Maia cloud worker task through the outbox (the
-// claudeTasks adapter and its budget), for a new delegation, a hand-back after a red main or next
-// (ci.ts), a delegation whose draft never opened, and every wake of a PR that needs its worker
-// (stall-sweep.ts). I-265: the intent actor (api/ops/intent-actor.ts) decides and fires; this module
-// reads the facts a pure handler cannot (what the intent waits for, the token, a held claim, a fire
-// already waiting, who is free or due) and sends it the message. Its steps are the intent's trace,
-// with their causes. Without the task's token (next, tests, a laptop) no worker starts, and the
-// intent says so; nothing asks GitHub.
+// Read claims and dependencies before messaging an explicitly delegated intent.
 import { getFire } from '../cloud-worker';
 import { run, sendMany } from './actors';
 import { HOLDABLE, meets } from '../intent-lifecycle';
@@ -17,9 +9,6 @@ import type { OpContext } from './registry';
 type Delegated = { id: string; name: string; title: string };
 /** A message to an intent's actor (api/ops/intent-actor.ts). */
 type IntentMessage = { key: string; type: string; payload?: unknown };
-
-/** How long a delegation may go without its PR before the schedule fires its worker again. */
-export const PENDING_MIN = 20;
 
 /**
  * I-265: sends intent actors their messages and handles them now, as far as their inboxes allow:
@@ -75,26 +64,6 @@ async function launchAll(
 	);
 }
 
-/** I-285: wakes the workers of intents whose PR needs them, saying which PR and why. */
-export async function wakeAll(
-	ctx: OpContext,
-	due: { id: string; name: string; pr: number; why: string }[]
-) {
-	if (!due.length) return;
-	const w = await worldOf(
-		ctx,
-		due.map((d) => d.id)
-	);
-	await tellIntents(
-		ctx,
-		due.map((d) => ({
-			key: d.id,
-			type: 'stalled',
-			payload: { name: d.name, pr: d.pr, why: d.why.slice(0, 200), ...w(d.id) }
-		}))
-	);
-}
-
 /** Each of the given intents with what it still waits for (I-260), in one read. */
 async function withWaits<T extends Delegated>(ctx: OpContext, rows: T[]) {
 	const waits = await waitsOf(
@@ -104,25 +73,17 @@ async function withWaits<T extends Delegated>(ctx: OpContext, rows: T[]) {
 	return rows.map((r) => ({ ...r, waits: waits.get(r.id) ?? [] }));
 }
 
-/**
- * Starts the intent's cloud worker once every intent it needs has reached the need's level (I-260):
- * a delegation (delegate) and a hand-back (hand_back) call it. Until then its actor waits and says
- * for what, and startFreed frees it when the last one lands.
- */
-export async function startWorker(
-	ctx: OpContext,
-	intent: Delegated,
-	type: 'delegate' | 'hand_back' = 'delegate'
-) {
+/** Start an explicit delegation when its dependencies are satisfied. */
+export async function startWorker(ctx: OpContext, intent: Delegated) {
 	const [{ waits }] = await withWaits(ctx, [intent]);
-	await launchAll(ctx, type, [{ ...intent, waits: waitText(waits) }]);
+	await launchAll(ctx, 'delegate', [{ ...intent, waits: waitText(waits) }]);
 }
 
 /** The delegations nobody works on yet: delegated to Claude, no PR, no live claim (I-260). */
 const FREE_DELEGATIONS = `i.delegate_to = 'claude' AND i.pr_number IS NULL AND i.state = ANY($1::text[])
 	AND NOT EXISTS (SELECT 1 FROM claim c WHERE c.intent_id = i.id AND c.holder IS NOT NULL AND c.expires_at > now())`;
 
-/** At most this many delegations are read at once: the ones a landing frees, or the sweep's. */
+/** At most this many delegations are read at once: the ones a landing frees. */
 const DELEGATIONS_MAX = 200;
 
 /**
@@ -152,42 +113,4 @@ export async function startFreed(ctx: OpContext, moved: string, from: string, to
 		'freed',
 		free.map(({ id, name, title }) => ({ id, name, title }))
 	);
-}
-
-/**
- * Delegations more than PENDING_MIN minutes old that are still free and wait for no intent they need
- * (I-260): a PR that never opened, oldest first.
- */
-async function pending(ctx: OpContext): Promise<Delegated[]> {
-	const due = await ctx.db.query<Delegated>(
-		`SELECT i.id, 'I-' || i.seq AS name, i.title FROM intent i
-		 WHERE ${FREE_DELEGATIONS} AND i.delegated_at < now() - make_interval(mins => $2)
-		 ORDER BY i.delegated_at, i.id LIMIT $3`,
-		[HOLDABLE, PENDING_MIN, DELEGATIONS_MAX]
-	);
-	const free = (await withWaits(ctx, due)).filter((r) => !r.waits.length);
-	return free.map(({ id, name, title }) => ({ id, name, title }));
-}
-
-/**
- * I-259: live's schedule starts the worker again for a delegation whose PR never opened (a fire the
- * task dropped, a session that stopped before its PR), at most once per PENDING_MIN minutes: a fire
- * for it still in the outbox, or sent since, counts. Without the task's token it does nothing (the
- * delegation already said so). Says whom it started.
- */
-export async function relaunchPending(ctx: OpContext) {
-	if (!getFire()) return [];
-	const due = await pending(ctx);
-	if (!due.length) return [];
-	const asked = await ctx.db.query<{ id: string }>(
-		`SELECT d.id FROM unnest($1::text[]) AS d(id)
-		 WHERE EXISTS (SELECT 1 FROM forge_outbox o
-		               WHERE o.key = 'fire:' || d.id
-		                 AND (o.sent_at IS NULL OR o.sent_at > now() - make_interval(mins => $2)))`,
-		[due.map((d) => d.id), PENDING_MIN]
-	);
-	const skip = new Set(asked.map((a) => a.id));
-	const again = due.filter((d) => !skip.has(d.id));
-	await launchAll(ctx, 'relaunch', again);
-	return again.map((d) => d.name);
 }

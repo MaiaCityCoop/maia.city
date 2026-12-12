@@ -1,7 +1,5 @@
 <script lang="ts">
-	// I-11: the one human step before live. The release waiting in Proposal is signed with the
-	// person's passkey; it then goes live by itself. A deliberate write control: a button, no
-	// input field (G-5). Admins only; the API refuses agents.
+	// Only the attested snapshot reviewed here can be signed. Live verifies the passkey.
 	import { errorText, op } from './data.svelte';
 	import { startAuthentication } from '@simplewebauthn/browser';
 	import { untrack } from 'svelte';
@@ -17,16 +15,16 @@
 		signLabel
 	} from './release-card';
 
-	type Release = { id: string; name: string; intents: ReleaseIntent[] } & (
-		| { next_sha: string }
-		| {
-				snapshot: string;
-				digest: string;
-				candidate: string;
-				artifact: string;
-				stage: { run_id: string; evidence: string };
-		  }
-	);
+	type Release = {
+		id: string;
+		name: string;
+		intents: ReleaseIntent[];
+		snapshot: string;
+		digest: string;
+		candidate: string;
+		artifact: string;
+		stage: { run_id: string; evidence: string };
+	};
 
 	// I-291: the board leaves out its own card for an intent the review already shows.
 	let {
@@ -62,7 +60,7 @@
 		try {
 			const options = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
 				'release.challenge',
-				{ release: selected.id, ...('snapshot' in selected ? { digest: selected.digest } : {}) }
+				{ release: selected.id, digest: selected.digest }
 			);
 			const response = await startAuthentication({ optionsJSON: options });
 			const done = await op<{ signed_by: string }>('release.sign', {
@@ -91,26 +89,23 @@
 		type="button"
 		class="sign"
 		disabled={busy}
-		title={`${release.name}: ${('candidate' in release ? release.candidate : release.next_sha).slice(0, 7)}, ${release.intents.map((i) => i.name).join(', ')}`}
+		title={`${release.name}: ${release.candidate.slice(0, 7)}, ${release.intents.map((i) => i.name).join(', ')}`}
 		onclick={signIt}
 	>
 		{busy ? 'Signing...' : signLabel(release.intents)}
 	</button>
-{/if}
-<!-- I-291: one compact card per intent (I-272's review): title, a chip row (loosens in red first)
+	<!-- I-291: one compact card per intent (I-272's review): title, a chip row (loosens in red first)
      and its numbers; the First principles, the gate changes and the diff open on tap. I-14: the
      gate changes are part of what the signature covers. -->
-{#if release}
-	{#if 'snapshot' in release}
-		<details class="rcard">
-			<summary>Snapshot {release.snapshot} · {release.candidate.slice(0, 10)}</summary>
-			<p>Release archive <code>{release.artifact}</code></p>
-			<a href={REPO + '/actions/runs/' + release.stage.run_id} target="_blank" rel="noreferrer"
-				>Review staging run</a
-			>
-			<p>Staging evidence <code>{release.stage.evidence}</code></p>
-		</details>
-	{/if}
+	<details class="rcard">
+		<summary>Snapshot {release.snapshot} · {release.candidate.slice(0, 10)}</summary>
+		<p>Candidate <code>{release.candidate}</code></p>
+		<p>Release archive <code>{release.artifact}</code></p>
+		<a href={`${REPO}/actions/runs/${release.stage.run_id}`} target="_blank" rel="noreferrer"
+			>Review staging run</a
+		>
+		<p>Staging evidence <code>{release.stage.evidence}</code></p>
+	</details>
 	<ul class="review" aria-label="What this release carries">
 		{#each cardOrder(release.intents) as i (i.id)}
 			<li class="rcard">
@@ -152,9 +147,9 @@
 						</ul>
 					{/if}
 					<p class="links">
-						{#if i.pr_number}
-							<a href={`${REPO}/pull/${i.pr_number}/files`} target="_blank"> diff </a>
-						{/if}
+						<a href={`${REPO}/compare/${i.base}...${i.head}`} target="_blank" rel="noreferrer"
+							>Review diff</a
+						>
 						{#if onOpen}
 							<button type="button" class="more" onclick={() => onOpen(i.name)}>
 								open {i.name}

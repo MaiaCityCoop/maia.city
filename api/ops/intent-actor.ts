@@ -1,14 +1,7 @@
-// I-265: the intent actor. One instance per intent (key: its id) owns the way from delegation to
-// merged: waiting for the intents it needs, the worker's start, the schedule's start again for a PR
-// that never opened, the PR link, a stalled PR waking its worker, the hand-back after a red main or
-// next, and the merge. Every trigger is a message (worker.ts sends them); every start and wake is a
-// fire of the Maia cloud worker task through the outbox (I-285), whose answer comes back as
-// 'started'; the outbox traces a sent fire with its did, naming the task that took it (I-287). The handler is pure: what it needs to know of the world (what the intent waits for,
-// whether this environment can fire, whether a session holds it or a fire already waits) comes in
-// the message.
+// Delegation, dependency readiness, and explicit PR progress. Delivery belongs to Live.
 import * as z from 'zod';
 import { defineActor, type Effect, registerActor, type Result } from '../actors';
-import { fireText, wakeText } from '../cloud-worker';
+import { fireText } from '../cloud-worker';
 
 /** What the caller read of the world: the task's token is here; the intent is held or a fire waits. */
 const world = { fire: z.boolean(), busy: z.boolean().default(false) };
@@ -63,7 +56,7 @@ const BEFORE_PR = ['idle', 'waiting', 'starting', 'started'];
 export const intentActor = defineActor({
 	kind: 'intent',
 	description:
-		"An intent's way from delegation to merged (I-265): it waits for the intents it needs, starts its cloud worker, links its PR, wakes the worker of a stalled PR and starts it again after a hand-back.",
+		"An intent's way from delegation to merged (I-265): it waits for the intents it needs, starts its cloud worker and tracks its PR.",
 	initial: 'idle',
 	data: {} as Data,
 	states: ['idle', 'waiting', 'starting', 'started', 'working', 'done'],
@@ -88,23 +81,17 @@ export const intentActor = defineActor({
 		withdraw: z.object({}),
 		/** The last intent it waited for landed. */
 		freed: start,
-		/** The schedule: its PR never opened; start the worker again. */
-		relaunch: start,
-		/** A red main or next handed it back (ci.ts): a fresh start. */
-		hand_back: start,
 		/** The outbox sent the fire. */
 		started: z.object({ ok: z.boolean(), effect: z.string() }),
 		/** Its PR is linked: the work goes on there. */
 		linked: z.object({ pr }),
-		/** Its PR needs the worker again (api/stall.ts needs()): wake it. */
-		stalled: z.object({ name: z.string().min(1).max(20), pr, why: z.string().max(200), ...world }),
 		/** It merged (or went further): the flow ends. */
 		landed: z.object({})
 	},
 	effects: ['claudeTasks'],
 	story: {
 		summary:
-			'You delegate an intent; Live waits for what it needs and starts a cloud worker, which builds it and opens a PR; GitHub checks it and merges it into main; Live promotes it, you sign, and Live deploys it.',
+			'You delegate an intent; Live waits for what it needs and starts a cloud worker, which builds it and opens a PR; you submit the approved head and Live verifies the snapshot before signature and deployment.',
 		lanes: ['You', 'Live', 'Cloud worker', 'GitHub'],
 		steps: [
 			{
@@ -142,25 +129,25 @@ export const intentActor = defineActor({
 			{
 				id: 'check',
 				lane: 'GitHub',
-				title: 'GitHub checks the PR',
-				detail: 'the gates and the judge',
+				title: 'Review the PR',
+				detail: 'approve the exact head',
 				when: { event: 'PR opened' },
 				states: ['working']
 			},
 			{
 				id: 'merge',
-				lane: 'GitHub',
-				title: 'It merges into main',
-				detail: 'auto-merge, once green',
-				when: { event: 'all green' },
+				lane: 'Live',
+				title: 'Live verifies the snapshot',
+				detail: 'from the submitted revision',
+				when: { event: 'submitted' },
 				states: ['done']
 			},
 			{
 				id: 'promote',
 				lane: 'Live',
-				title: 'Live promotes it to next',
+				title: 'Live stages the verified artifact',
 				detail: 'a release proposal',
-				when: { event: 'main green' }
+				when: { event: 'snapshot verified' }
 			},
 			{
 				id: 'sign',
@@ -177,44 +164,22 @@ export const intentActor = defineActor({
 				when: { event: 'signed' }
 			}
 		],
-		loops: [
-			{ from: 'check', to: 'build', label: 'red or conflict: a fix round' },
-			{ from: 'check', to: 'start', label: 'stalled: wake the worker' },
-			{ from: 'promote', to: 'start', label: 'red on next: handed back' }
-		]
+		loops: [{ from: 'check', to: 'build', label: 'Review requires changes' }]
 	},
 	handle: ({ key, state, data }, m): Result<Data> | void => {
 		const linked = state === 'working' || state === 'done';
 		switch (m.type) {
 			case 'delegate':
-			case 'hand_back':
 				return begin(key, data, m.payload);
 			case 'freed':
 				return state === 'waiting' ? begin(key, data, { ...m.payload, waits: '' }) : undefined;
-			case 'relaunch':
-				return linked ? undefined : begin(key, data, { ...m.payload, waits: '' });
 			case 'withdraw':
 				return linked ? undefined : { state: 'idle' };
 			case 'started':
-				// The outbox traced the fire it sent (its did); a wake's answer changes nothing here.
+				// The outbox traces the task it sent.
 				return state === 'starting' ? { state: 'started' } : undefined;
 			case 'linked':
 				return { state: state === 'done' ? 'done' : 'working' };
-			case 'stalled': {
-				const { name, pr, why } = m.payload;
-				if (!m.payload.fire || m.payload.busy) return;
-				return {
-					data: { ...data, name },
-					effects: [
-						fire(
-							key,
-							wakeText({ id: key, name }, pr, why),
-							`Cloud worker woken for ${name}: PR #${pr}, ${why}`
-						)
-					],
-					say: `Cloud worker for ${name} waits in the outbox`
-				};
-			}
 			case 'landed':
 				return { state: 'done' };
 		}

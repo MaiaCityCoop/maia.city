@@ -1,17 +1,4 @@
-// G (I-265) An intent's way from delegation to merged runs on one actor: the intent actor.
-// 2026-12-10: starting a worker, waiting for needs, firing it again, linking its PR, waking a stalled
-// PR and handing an intent back were five code paths (startWorker, startFreed, relaunchPending,
-// linkPrByTitle's callers, the stall sweep), each writing its own trace note and outbox row, so where
-// an intent stood and why was nowhere in one place. Now:
-//   - an `intent` actor (api/ops/intent-actor.ts) is declared: its states, its messages, its effect
-//     (the task's fire, for a start and a wake alike, I-285) and every transition, a lane of the flow
-//     view;
-//   - every trigger is a message to it: a delegation, a withdrawal, a landing that frees it, the
-//     schedule's relaunch, a hand-back, the PR link, a stalled PR, the merge;
-//   - every fire of this flow is its effect through the outbox, and nowhere else;
-//   - its steps are the intent's trace, in words (a step may say what happened);
-//   - today's two stalls: an idea's draft PR links at once and the actor says working; a quiet draft
-//     is woken by the actor's fire.
+// Explicit delegation and actor state are independent of GitHub deliveries.
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { readFileSync } from 'node:fs';
@@ -33,21 +20,10 @@ let actors: typeof import('../api/actors');
 const fired: string[] = [];
 const github = new Map<number, object>();
 const fire: Fire = async (text) => void fired.push(text);
-/** Every open PR as GitHub holds it, read just now (so the pass plans nothing for it). */
-const openPrs = () =>
-	[...github].map(([number, facts]) => ({
-		number,
-		sha: 'f'.repeat(40),
-		at: Date.now(),
-		facts: facts as never
-	}));
 const forge: Forge = {
 	check: async () => {},
 	pulls: async (ns) =>
-		Object.fromEntries(ns.filter((n) => github.has(n)).map((n) => [n, github.get(n)!])) as never,
-	// I-319: the pass reads every open PR with its snapshot and stores them in pr_facts.
-	pipelineFacts: async () => ({ branches: [], prs: openPrs(), runs: [] }),
-	heal: async () => {}
+		Object.fromEntries(ns.filter((n) => github.has(n)).map((n) => [n, github.get(n)!])) as never
 };
 
 let n = 0;
@@ -99,17 +75,7 @@ test('the intent actor is declared: states, messages, effects, a lane of the flo
 	expect(decl).toBeDefined();
 	expect(decl!.states).toEqual(['idle', 'waiting', 'starting', 'started', 'working', 'done']);
 	expect(Object.keys(decl!.messages).sort()).toEqual(
-		[
-			'delegate',
-			'freed',
-			'hand_back',
-			'landed',
-			'linked',
-			'relaunch',
-			'stalled',
-			'started',
-			'withdraw'
-		].sort()
+		['delegate', 'freed', 'landed', 'linked', 'started', 'withdraw'].sort()
 	);
 	expect(decl!.effects).toEqual(['claudeTasks']);
 	const { flows } = await run('actor.flows');
@@ -148,32 +114,12 @@ test('every transition, from the pure handler', () => {
 	expect(go('waiting', 'freed', start).state).toBe('starting');
 	expect(go('waiting', 'withdraw', {}).state).toBe('idle');
 	expect(go('starting', 'started', { ok: true, effect: 'fire:x' }).state).toBe('started');
-	expect(go('started', 'relaunch', start).effects[0]!.write.kind).toBe('fire');
 	expect(go('started', 'linked', { pr: 12 })).toMatchObject({ state: 'working' });
-	const wake = { name: 'I-9', pr: 12, why: 'it conflicts with main', fire: true };
-	const woken = go('working', 'stalled', wake);
-	expect([woken.state, woken.effects[0]!.adapter, woken.effects[0]!.reply]).toEqual([
-		'working',
-		'claudeTasks',
-		'started'
-	]);
-	expect((woken.effects[0]!.write as { text: string }).text).toContain(
-		'PR #12 needs its worker: it conflicts with main.'
-	);
-	expect(go('working', 'stalled', { ...wake, busy: true }).effects).toEqual([]);
-	// The outbox traces a sent fire by its did (I-287): the start's and the wake's words.
 	expect((asked.effects[0]!.write as { did: string }).did).toBe(
 		'Cloud worker started for I-9: live fired its task'
 	);
-	expect((woken.effects[0]!.write as { did: string }).did).toBe(
-		'Cloud worker woken for I-9: PR #12, it conflicts with main'
-	);
 	expect(go('working', 'landed', {}).state).toBe('done');
-	expect(go('done', 'hand_back', start).state).toBe('starting');
-	expect(go('done', 'hand_back', { ...start, waits: 'I-1' }).state).toBe('waiting');
-	// A relaunch, a freeing or a start's answer that comes late changes nothing once it is linked.
 	for (const [type, p] of [
-		['relaunch', start],
 		['freed', start],
 		['started', { ok: true, effect: 'fire:x' }]
 	] as const)
@@ -192,48 +138,52 @@ test('a delegation is a message: the actor fires the task and its steps are the 
 	expect((await actor(i.id)).state).toBe('idle');
 });
 
-test("today's first stall: an idea's draft PR links at once, and the actor says working", async () => {
-	const i = await idea('Its draft links at once');
+test('a signed webhook only updates facts, even for an old conflicting draft named for a delegated intent', async () => {
+	const i = await idea('No implicit linkage');
 	await run('intent.delegate', { intent: i.id, to: 'claude' });
-	await deliver('pull_request', {
-		action: 'opened',
-		pull_request: {
-			number: 951,
-			title: `Start (${i.name})`,
-			draft: true,
-			head: { sha: 'd951', ref: `avenMAIA/i-${i.name.slice(2)}` },
-			base: { ref: 'main' }
-		}
-	});
-	const got = await run('intent.get', { intent: i.id });
-	expect(got.pr_number).toBe(951);
-	const a = await actor(i.id);
-	expect(a).toMatchObject({ state: 'working' });
-});
-
-test("today's second stall: a quiet draft is woken by the actor's fire", async () => {
-	const i = await idea('A quiet draft');
-	await run('intent.update', { intent: i.id, pr_number: 961 });
-	github.set(961, {
-		conflict: false,
+	expect(fired).toHaveLength(1);
+	const facts = {
+		conflict: true,
 		review: false,
+		draft: true,
 		queued: false,
 		checks: [],
-		draft: true,
-		labels: [],
-		pushed_at: new Date(Date.now() - 2 * 3600_000).toISOString(),
-		changes_requested: false
-	});
-	await (await import('../api/ops/pipeline-survey')).survey(ctx);
-	expect(fired.filter((t) => t.startsWith(`Wake intent ${i.name} `))).toHaveLength(1);
-	const a = await actor(i.id);
-	const step = a.steps.find((s: { type: string }) => s.type === 'stalled');
-	expect(step.effects).toEqual([
-		expect.objectContaining({ adapter: 'claudeTasks', kind: 'fire', key: `fire:${i.id}` })
-	]);
-	expect(await titles(i.id)).toContain(
-		`Cloud worker woken for ${i.name}: PR #961, its worker went quiet`
-	);
+		pushed_at: '2020-01-01T00:00:00Z'
+	};
+	github.set(951, facts);
+	for (const action of ['opened', 'synchronize']) {
+		const response = await deliver('pull_request', {
+			action,
+			pull_request: {
+				number: 951,
+				title: `Start (${i.name})`,
+				draft: true,
+				head: { sha: 'd'.repeat(40), ref: `avenMAIA/i-${i.name.slice(2)}` },
+				base: { ref: 'main' }
+			}
+		});
+		expect(response.status).toBe(200);
+	}
+	expect(await sql('SELECT facts FROM pr_facts WHERE pr_number=951')).toEqual([{ facts }]);
+	expect((await run('intent.get', { intent: i.id })).pr_number).toBeNull();
+	expect((await actor(i.id)).state).toBe('started');
+	expect(fired).toHaveLength(1);
+});
+
+test('obsolete wake messages cannot launch workers', async () => {
+	const i = await idea('No retries');
+	for (const type of ['stalled', 'relaunch', 'hand_back']) {
+		await expect(
+			run('actor.send', {
+				kind: 'intent',
+				key: i.id,
+				type,
+				payload: { name: i.name, pr: 12, why: 'conflict', title: 'stale', fire: true }
+			})
+		).rejects.toThrow('unknown_message');
+	}
+	expect(fired).toEqual([]);
+	expect(await sql('SELECT id FROM actor_message WHERE key=$1', [i.id])).toEqual([]);
 });
 
 test('a landing frees a waiting delegation through the actor; a merge ends it', async () => {

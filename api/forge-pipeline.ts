@@ -1,94 +1,7 @@
-// I-252: the healing pass's GitHub side. branchesAndRuns reads what the pass decides from beside
-// the open PRs (branch heads, the last 200 workflow runs; api/forge.ts reads the PRs); heal carries out
-// one action as the App. I-255: it also reads the rulesets and attestations live checks itself. Live sends every heal through the outbox (api/ops/forge-outbox.ts).
-import { HEALED_WORKFLOWS } from './checks';
 import type { Forge, RunTime } from './forge';
-import { gh, ghWrite, request, mergePr } from './forge-http';
-import { promote } from './forge-promote';
-import { StatementSchema, type Statement } from './provenance';
-import { dropNote, type Action, type Run, WORKFLOW_FILE } from './reconcile';
+import { gh, request } from './forge-http';
+import { StatementSchema } from './provenance';
 import type { Ruleset } from './rulesets';
-
-const BY_NAME: Record<string, Run['workflow']> = HEALED_WORKFLOWS;
-
-type ApiRun = {
-	id: number;
-	name: string;
-	head_sha: string;
-	status: Run['status'];
-	conclusion: string | null;
-	created_at: string;
-};
-
-/**
- * The facts the healing pass reads beside the open PRs (api/forge.ts reads those, with the one PR
- * snapshot, I-319): branch heads and the last 200 workflow runs.
- */
-export async function branchesAndRuns(repo: string, token: string) {
-	const branches = await Promise.all(
-		(['main', 'next', 'live'] as const).map(async (name) => {
-			const c = await gh<{
-				parents: { sha: string }[];
-				sha: string;
-				commit: { committer: { date: string } };
-			}>(`/repos/${repo}/commits/${name}`, token);
-			return {
-				name,
-				carried: c.parents?.[1]?.sha,
-				sha: c.sha,
-				at: Date.parse(c.commit.committer.date)
-			};
-		})
-	);
-	const pages = await Promise.all(
-		[1, 2].map((page) =>
-			gh<{ workflow_runs: ApiRun[] }>(
-				`/repos/${repo}/actions/runs?per_page=100&page=${page}`,
-				token
-			)
-		)
-	);
-	const runs = pages
-		.flatMap((p) => p.workflow_runs)
-		.filter((r) => BY_NAME[r.name])
-		.map((r) => ({
-			id: r.id,
-			workflow: BY_NAME[r.name]!,
-			sha: r.head_sha,
-			status: r.status,
-			conclusion: r.conclusion,
-			created: Date.parse(r.created_at)
-		}));
-	return { branches, runs };
-}
-
-/** Carries out one healing action as the App. */
-async function healOne(repo: string, token: string, a: Exclude<Action, { do: 'alarm' }>) {
-	const r = `/repos/${repo}`;
-	if (a.do === 'dispatch')
-		return ghWrite(
-			`${r}/actions/workflows/${WORKFLOW_FILE[a.workflow]}/dispatches`,
-			token,
-			'POST',
-			{
-				ref: a.ref
-			}
-		);
-	if (a.do === 'rerun') return ghWrite(`${r}/actions/runs/${a.run}/rerun`, token, 'POST');
-	if (a.do === 'cancel') return ghWrite(`${r}/actions/runs/${a.run}/cancel`, token, 'POST');
-	if (a.do === 'reopen') {
-		// Reopening is the only way to fire pull_request again.
-		await ghWrite(`${r}/pulls/${a.pr}`, token, 'PATCH', { state: 'closed' });
-		return ghWrite(`${r}/pulls/${a.pr}`, token, 'PATCH', { state: 'open' });
-	}
-	if (a.do === 'promote') return promote(repo, token, a, gh, mergePr);
-	// Persisted actions from an older deployment must never fall through to a destructive write.
-	if (a.do !== 'drop') throw new Error('unknown pipeline action');
-	// I-203: a revert that can never land is closed with a note and its branch deleted.
-	await ghWrite(`${r}/issues/${a.pr}/comments`, token, 'POST', { body: dropNote(a) });
-	await ghWrite(`${r}/pulls/${a.pr}`, token, 'PATCH', { state: 'closed' });
-	return ghWrite(`${r}/git/refs/heads/${a.branch}`, token, 'DELETE');
-}
 
 /** I-274: the most pages of 100 runs harness.metrics reads for one window. */
 const RUN_PAGES = 10;
@@ -174,13 +87,11 @@ async function readAttestations(repo: string, token: string, digest: string) {
 	});
 }
 
-/** The forge's healing methods, for the repository, with the App's installation token. */
-export function pipelineMethods(
+export function reporting(
 	repo: string,
 	installationToken: () => Promise<string>
-): Pick<Required<Forge>, 'heal' | 'rulesets' | 'attestations' | 'runTimes'> {
+): Pick<Required<Forge>, 'rulesets' | 'attestations' | 'runTimes'> {
 	return {
-		heal: async (a) => healOne(repo, await installationToken(), a),
 		rulesets: async () => readRulesets(repo, await installationToken()),
 		attestations: async (digest) => readAttestations(repo, await installationToken(), digest),
 		runTimes: async (since) => readRunTimes(repo, await installationToken(), since)

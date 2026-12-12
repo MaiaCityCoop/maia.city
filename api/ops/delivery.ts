@@ -10,6 +10,3 @@ export async function snapshotsActive(ctx: OpContext, lock = false) {
 	if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
 	return true;
 }
-export async function pausedActors(ctx: OpContext) {
-	return (await snapshotsActive(ctx)) ? ['pipeline', 'nightly'] : [];
-}

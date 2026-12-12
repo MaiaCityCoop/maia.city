@@ -7,7 +7,7 @@
 //   - one function answers what an intent still waits for; an archived need never lands;
 //   - a delegation to Claude that waits for nothing starts its worker at once; one that waits starts
 //     nothing and says so ("Waits for I-x"), and starts once when its last need reaches its level;
-//   - the schedule's relaunch (I-285: it fires the task), intent.queue (the mod) and the board's card
+//   - intent.queue and the board's card
 //     read the same answer;
 //   - a migration turned today's description phrases into links once, and the phrase parser is gone.
 import { afterEach, beforeAll, expect, test } from 'bun:test';
@@ -162,7 +162,7 @@ test('an archived need never lands: the card says so', async () => {
 	expect(board).toContain('waits for {waitText(i.waits)}');
 });
 
-test("the schedule's relaunch and intent.queue read the same answer", async () => {
+test('the schedule never relaunches an old delegation and intent.queue reports its needs', async () => {
 	setFire(fire);
 	const need = await idea('Not landed yet');
 	const waiting = await idea('Waits');
@@ -175,10 +175,15 @@ test("the schedule's relaunch and intent.queue read the same answer", async () =
 		[[waiting.id, due.id]]
 	);
 	await sql(`UPDATE forge_outbox SET sent_at = now() - interval '30 minutes'`);
-	const { relaunchPending } = await import('../api/ops/worker');
-	const again = await relaunchPending(ctx);
-	expect(again).toContain(due.name);
-	expect(again).not.toContain(waiting.name);
+	fired.length = 0;
+	const { keepTicks } = await import('../api/ops/actor-ticks');
+	await keepTicks(ctx);
+	expect(
+		await sql(
+			"select kind from actor_message where handled_at is null and kind in ('pipeline','nightly','intent')"
+		)
+	).toEqual([]);
+	expect(fired).toEqual([]);
 	const q = await run('intent.queue', {});
 	expect(q.intents.find((i: { id: string }) => i.id === waiting.id).needs).toEqual([need.name]);
 	expect(q.pending).toContain(need.name);

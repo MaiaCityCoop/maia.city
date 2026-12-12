@@ -1,7 +1,16 @@
 // Calling live's /ci ops from a workflow job with its GitHub OIDC token. Shared by the gate runner
 // and CI's report job (I-68). No package imports: the report job never runs `bun install`.
 import { LIVE_API_URL } from '../api/urls';
-import { OpCallError } from './state-sync';
+/** A /ci/:op call live answered with an error. */
+export class OpCallError extends Error {
+	constructor(
+		readonly op: string,
+		readonly status: number,
+		readonly code: string
+	) {
+		super(`${op}: ${status} ${code}`);
+	}
+}
 
 export const LIVE = process.env.MAIA_GATE_API ?? LIVE_API_URL;
 

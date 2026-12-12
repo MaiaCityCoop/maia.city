@@ -30,6 +30,7 @@ const check: Write = {
 };
 const manual: Write = {
 	kind: 'pr',
+	intent: crypto.randomUUID(),
 	branch: 'codex/manual',
 	title: 'Manually reviewed (I-3)',
 	body: '',
@@ -40,7 +41,7 @@ afterEach(async () => {
 });
 
 test('one authority excludes parked writes and in-flight leases, then blocks old actors and dispatches', async () => {
-	const { send, sendAll, drain } = await import('../api/ops/forge-outbox');
+	const { send, drain } = await import('../api/ops/forge-outbox');
 	await sql('insert into delivery.policy values($1,array[$1::delivery.digest])', [policy]);
 	await sql(`insert into forge_outbox(key,kind,adapter,body,not_before,parked_at)
 values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
@@ -58,15 +59,21 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 	});
 	expect(await send(ctx, check)).toBe('none');
 	expect(await send(ctx, { kind: 'fire', intent: 'watch', text: 'wake' })).toBe('none');
+	const obsolete = [
+		{ kind: 'survey' },
+		{ kind: 'heal', action: { do: 'promote', to: 'live', sha } },
+		{ kind: 'revert', sha, pr: 12, intent: null, gates: [] },
+		{ kind: 'automerge', pr: { number: 12, head: sha, node: 'p' } }
+	];
 	expect(
-		await sendAll(ctx, [
-			{ kind: 'survey' },
-			{ kind: 'heal', action: { do: 'promote', to: 'live', sha } },
-			{ kind: 'revert', sha, pr: 12, intent: null, gates: [] },
-			{ kind: 'automerge', pr: { number: 12, head: sha, node: 'p' } },
-			manual
-		])
-	).toBe(1);
+		await sql(
+			`INSERT INTO forge_outbox(key,kind,adapter,body)
+ SELECT 'old:'||(body->>'kind'),body->>'kind','github',body
+ FROM jsonb_array_elements($1::jsonb) AS w(body) RETURNING key`,
+			[JSON.stringify(obsolete)]
+		)
+	).toEqual([]);
+	expect(await send(ctx, manual)).toBe('sent');
 	expect(opened).toEqual(['codex/manual']);
 	expect(starts).toEqual([]);
 	expect(await sql('select key from forge_outbox where sent_at is null')).toEqual([]);

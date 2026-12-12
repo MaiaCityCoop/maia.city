@@ -18,8 +18,6 @@ import {
 } from '../actors';
 import './billing-actor';
 import './brain-actor';
-import './pipeline-actor';
-import { pausedActors } from './delivery';
 import './rule-evals-actor';
 import './timer-actors';
 import { log } from '../log';
@@ -299,8 +297,7 @@ export async function run(
 ) {
 	const start = Date.now();
 	const counts = { handled: 0, failed: 0 };
-	const paused = await pausedActors(ctx);
-	const enabled = known().filter((k) => !paused.includes(k));
+	const enabled = known();
 	while (Date.now() - start < opts.budgetMs) {
 		let moved = false;
 		for (const i of await dueInstances(ctx, enabled, opts.only)) {

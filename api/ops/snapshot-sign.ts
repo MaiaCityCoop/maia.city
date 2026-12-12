@@ -1,3 +1,4 @@
+import { snapshotsActive } from './delivery';
 import { stageReport } from './snapshot';
 import { digest } from '../gates';
 import { appendTrace } from './intents';
@@ -23,6 +24,7 @@ type Snapshot = {
 };
 
 export async function pendingSnapshot(ctx: OpContext, id?: string) {
+	if (!(await snapshotsActive(ctx, !!id))) return null;
 	if ((await ctx.db.query("SELECT id FROM release WHERE state='pending' LIMIT 1")).length)
 		throw new OpError(400, 'ambiguous_release');
 	const [r] = await ctx.db
@@ -35,10 +37,7 @@ JOIN delivery.snapshot j ON j.id=p.snapshot CROSS JOIN delivery.stream s
 LEFT JOIN delivery.stage_evidence e ON e.snapshot=j.id AND e.run_id<>j.run_id AND e.attempt='1'
 AND e.candidate=j.candidate AND e.manifest=j.manifest AND e.artifact=j.artifact
 AND e.policy=j.policy AND e.runner_sha=s.runner AND e.evidence=r.staged`);
-	if (!r || (id && r.id !== id)) {
-		if (id) throw new OpError(404, 'no_pending_release');
-		return null;
-	}
+	if (!r || (id && r.id !== id)) return null;
 	if (!r.stage) throw new OpError(400, 'stage_unattested');
 	const { snapshot, candidate, manifest, artifact, verifier } = r;
 	const { details, runner_sha, run_id, attempt } = r.stage;
@@ -53,13 +52,14 @@ AND e.policy=j.policy AND e.runner_sha=s.runner AND e.evidence=r.staged`);
 	if (!report.success || digest('stage', [report.data, runner_sha, run_id, attempt]) !== r.staged)
 		throw new OpError(400, 'stage_unattested');
 	const intents = await ctx.db.query<Shown & { pending: boolean }>(
-		`SELECT i.id,'I-' || i.seq AS name,i.title,m.head AS merge_sha,i.pr_number,
+		`SELECT i.id,'I-' || i.seq AS name,i.title,j.base,m.head,i.pr_number,
 EXISTS (SELECT 1 FROM gate_change WHERE intent_id=i.id AND applied_at IS NULL) AS pending,
 (SELECT coalesce(json_agg(json_build_object('name','G-' || g.seq,'title',g.title,'def_hash',c.def_hash,
 'prev_def_hash',c.prev_def_hash,'change',CASE WHEN c.def_hash IS NULL THEN 'retired'
 WHEN c.prev_state='draft' THEN 'new' ELSE 'changed' END) ORDER BY g.seq),'[]')
 FROM gate_change c JOIN gate g ON g.id=c.gate_id WHERE c.intent_id=i.id) AS gates
-FROM jsonb_to_recordset($1::jsonb) AS m(intent uuid,head text) JOIN intent i ON i.id=m.intent ORDER BY i.seq`,
+FROM jsonb_to_recordset($1::jsonb) AS m(intent uuid,head text,snapshot bigint)
+JOIN delivery.snapshot j ON j.id=m.snapshot JOIN intent i ON i.id=m.intent ORDER BY i.seq`,
 		[JSON.stringify(r.members)]
 	);
 	if (!intents.length || intents.length !== r.members.length || intents.some((i) => i.pending))

@@ -31,7 +31,6 @@ import release from './release.json';
 import rules from './rules.json';
 import runtime from './runtime.json';
 import stage from './stage.json';
-import state from './state.json';
 import storage from './storage.json';
 import stories from './stories.json';
 import todo from './todo.json';
@@ -70,7 +69,6 @@ export const AREAS: Record<string, Record<string, object>> = {
 	rules,
 	runtime,
 	stage,
-	state,
 	storage,
 	stories,
 	todo,

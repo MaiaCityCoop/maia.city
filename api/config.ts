@@ -184,8 +184,6 @@ export const config = {
 	github: {
 		acceptSnapshots: env === 'live',
 		repository: REPOSITORY,
-		// A real signature must always produce both delivery effects, even if credentials are missing.
-		requireReleaseDelivery: !(isLocal && isPglite),
 		/** I-274: Actions jobs that may run at once on the organisation's plan (api/capacity.ts). */
 		actionsAtOnce: CAPACITY.github.actionsAtOnce
 	},

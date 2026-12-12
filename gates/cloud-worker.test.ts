@@ -1,22 +1,5 @@
-// G (I-215, I-285) A new delegation to Claude starts its own cloud session, from live's state alone,
-// and live is the only one that starts a cloud worker. 2026-12-09, Samuel: no local machine in the
-// loop, no second credential, an instant start. 2026-12-10 (I-285): a worker also started when
-// GitHub told the task directly (a draft opened, a needs-fixing label), past live's budget and its
-// trace; now every start is a fire live counted and traced. So:
-//   - delegating an intent to Claude fires the Maia cloud worker task once from live, naming the
-//     intent; nothing is dispatched to GitHub, even where live can reach it;
-//   - without the task's token no worker starts and the intent says so; a refused fire waits in
-//     live's outbox and is sent again by its drain (I-249);
-//   - at most one start waits per intent, and none fires while a session holds the intent (the
-//     board, 2026-12-10: one burst made 10 sessions for 9 claims);
-//   - no GitHub path starts a worker: the cloud-draft and needs-fixing workflows and their scripts
-//     are gone, no workflow listens for a delegation, live trusts no 'cloud' runner and serves no
-//     op to one, and the outbox has no label write;
-//   - a PR that needs its worker (a failed check, a conflict, a review asking for changes, a worker
-//     gone quiet) wakes it with a fire naming the intent, the PR and why; a person's question
-//     (needs-person) holds it; intent.pr marks a draft ready when the worker is done (I-299);
-//   - an intent handed back after a red main or next starts its worker again, so it is fixed forward;
-//   - the worker's instructions read a start and a wake, and no GitHub event or label.
+// Explicit delegation runs through Live's budget and claim checks when enabled.
+// GitHub deliveries and stalled PRs are read-only inputs for reporting.
 import { afterEach, beforeAll, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type { Fire } from '../api/cloud-worker';
@@ -174,7 +157,7 @@ const facts = (more: Partial<PrFacts>): PrFacts => ({
 	...more
 });
 
-test('a PR wakes its worker for every way it can need it, and only then', () => {
+test('the pipeline reports each reason a PR needs attention', () => {
 	const now = Date.parse('2026-12-09T10:30:00Z');
 	expect(needs(facts({}), now)).toBeNull();
 	expect(needs(facts({ checks: [{ name: 'maia judge', conclusion: 'failure' }] }), now)).toBe(
@@ -195,23 +178,31 @@ test('a PR wakes its worker for every way it can need it, and only then', () => 
 	expect(needs(facts({ ...red, intent: null }), now)).toBeNull();
 });
 
-test('an intent handed back after a red main or next starts its worker again', () => {
-	const ci = readFileSync('api/ops/ci.ts', 'utf8');
-	const back = ci.slice(ci.indexOf('async function handBack('));
-	expect(back.slice(0, back.indexOf('\n}\n'))).toMatch(/startWorker\(ctx, /);
-	expect(readFileSync('api/ops/claims.ts', 'utf8')).toMatch(/startWorker\(ctx, /);
+test('failed runs cannot restart workers or dispatch a workflow', async () => {
+	setForge(forge);
+	setFire(fire);
+	const { applyDelivery } = await import('../api/ops/github-events');
+	for (const branch of ['main', 'next']) {
+		await applyDelivery(ctx, branch, 'workflow_run', {
+			action: 'completed',
+			workflow_run: {
+				name: 'CI',
+				event: 'push',
+				head_branch: branch,
+				conclusion: 'failure',
+				head_sha: 'a'.repeat(40)
+			}
+		});
+	}
+	expect(fired).toEqual([]);
+	expect(dispatched).toEqual([]);
+	expect(readFileSync('api/ops/ci.ts', 'utf8')).not.toContain('startWorker');
 });
 
-test("the worker's instructions read a start and a wake, and no GitHub event or label", async () => {
-	const { fireText, wakeText } = await import('../api/cloud-worker');
+test('worker instructions match explicit starts', async () => {
+	const { fireText } = await import('../api/cloud-worker');
 	const worker = readFileSync('cloud/worker.md', 'utf8');
-	const start = fireText({ id: 'u', name: 'I-7', title: 'T' });
-	const wake = wakeText({ id: 'u', name: 'I-7' }, 12, 'it conflicts with main');
-	expect(start.startsWith('Start intent I-7 (u)')).toBe(true);
-	expect(wake).toBe('Wake intent I-7 (u): PR #12 needs its worker: it conflicts with main.');
-	expect(worker).toContain('"Start intent I-<n> (<uuid>)');
-	expect(worker).toContain('"Wake intent I-<n> (<uuid>): PR #<number> needs its worker: <why>."');
+	expect(fireText({ id: 'u', name: 'I-7', title: 'T' })).toContain('Start intent I-7 (u)');
+	expect(worker).toContain('Start intent I-<n> (<uuid>)');
 	expect(worker).not.toMatch(/pull_request event|labeled needs-fixing|needs-fixing/i);
-	// I-237: the instructions do not stop on the branch's name; live's link decides.
-	expect(worker).toContain('not the branch name');
 });

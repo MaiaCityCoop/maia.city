@@ -131,9 +131,13 @@ test('a pass of the engine ticks both: one upkeep cycle and one sync per deploye
 	};
 	const cycles = async () => (await sql('SELECT count(*)::int AS n FROM brain_cycle'))[0].n;
 	// A pass keeps the next ticks after handling what was due: the first ticks come on the second.
-	// Six kinds tick: billing, the brain, the rule evals (I-223), which play nothing here,
-	// I-320's nightly runs and thumbnail backfill, and the pipeline (I-266).
-	expect((await pass()).ticks).toBe(6);
+	const scheduled = ['billing', 'brain', 'rule-evals', 'thumbnails'];
+	expect((await pass()).ticks).toBe(scheduled.length);
+	expect(
+		await sql(
+			"SELECT kind FROM actor_message WHERE type='tick' AND key='main' AND handled_at IS NULL ORDER BY kind"
+		)
+	).toEqual(scheduled.map((kind) => ({ kind })));
 	expect(await cycles()).toBe(0);
 	await pass();
 	expect(await cycles()).toBe(1);

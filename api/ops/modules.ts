@@ -33,7 +33,6 @@ export { prOps } from './prs';
 export { releaseOps } from './release';
 export { rulesOps } from './rules';
 export { storageOps } from './storage';
-export { syncOps } from './sync';
 export { traceOps } from './trace';
 export { watchOps } from './watch';
 export { webhookOps } from './webhooks';

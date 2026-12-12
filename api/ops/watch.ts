@@ -39,9 +39,8 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 	]);
 	return {
 		now,
-		// The sweep's rule, without its hour of quiet after a wake: stalled is stalled.
 		prs: prs.map((r) => {
-			const f = factsOf({ ...r, woken_at: null }, now);
+			const f = factsOf(r, now);
 			return {
 				intent: r.id,
 				name: r.name,

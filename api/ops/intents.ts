@@ -301,29 +301,6 @@ async function todoOwners(ctx: OpContext, todo: string) {
 	return rows.map((r) => r.id);
 }
 
-/**
- * I-204: a claimed intent takes a PR by its title only when the PR comes from the branch its
- * holder set on it (intent.update branch, which only the holder may write since I-201). Another
- * session's PR naming it is left unlinked, and the intent's trace says so.
- */
-async function notTheHolders(ctx: OpContext, seq: string, pr: number, branch: string | null) {
-	const [c] = await ctx.db.query<{ id: string; branch: string | null; by: string }>(
-		`SELECT i.id, i.branch, coalesce(c.agent, c.actor, 'another session') AS by
-		 FROM intent i JOIN claim c ON c.intent_id = i.id
-		 WHERE i.seq = $1 AND i.pr_number IS NULL AND c.holder IS NOT NULL AND c.expires_at > now()`,
-		[seq]
-	);
-	if (!c || (c.branch && c.branch === branch)) return false;
-	await appendTrace(ctx, {
-		about: [c.id],
-		kind: 'note',
-		title: `PR #${pr} names this intent but was not linked`,
-		description: `${c.by} holds the claim on branch ${c.branch ?? '(none set)'}; the PR comes from ${branch ?? 'an unknown branch'} (I-204).`,
-		outcome: 'open'
-	});
-	return true;
-}
-
 /** True while the caller holds a running claim on the intent. */
 async function holds(ctx: OpContext, id: string) {
 	const [c] = await ctx.db.query(
@@ -390,7 +367,7 @@ export async function moveIntent(
 /** Appends one trace record about the given entities, with its artifacts. */
 /**
  * What a PR opening does to its intent: the delegation ends (I-43), the work continues on the PR,
- * and a defined intent moves to working (I-58). One copy for intent.update and the gate plan.
+ * and a defined intent moves to working (I-58).
  */
 async function prOpened(
 	ctx: OpContext,
@@ -411,44 +388,6 @@ async function prOpened(
 	await tellIntents(ctx, [{ key: id, type: 'linked', payload: { pr } }]);
 	if (state === 'defined') return moveIntent(ctx, id, 'defined', 'working', `PR #${pr} opened`);
 	return null;
-}
-
-/** I-161: the intent a PR title names at its end, "... (I-123)". */
-export const intentOfTitle = (title: string) => /\(I-(\d+)\)\s*$/.exec(title)?.[1] ?? null;
-
-/**
- * I-161, I-256: links a PR to the intent its title names, when that intent is defined or working,
- * or an idea delegated to Claude (its worker defines it on the draft), and has no PR yet. GitHub's
- * pull_request delivery calls it first; the PR's first gate run is the fallback for a lost one.
- * Returns the intent's id, or null when the title names none that may take it.
- */
-export async function linkPrByTitle(
-	ctx: OpContext,
-	pr: number,
-	title: string,
-	branch: string | null,
-	by = 'The first gate run'
-) {
-	const seq = intentOfTitle(title);
-	if (!seq) return null;
-	if (await notTheHolders(ctx, seq, pr, branch)) return null;
-	const [w] = await ctx.db.query<{ id: string; state: string; was_delegated: string | null }>(
-		`WITH before AS (SELECT id, delegate_to FROM intent WHERE seq = $1)
-		 UPDATE intent SET pr_number = $2, delegate_to = NULL, delegated_at = NULL, updated_at = now()
-		 WHERE seq = $1 AND pr_number IS NULL
-		   AND (${STATE_IN('state', BUILDING)} OR (${STATE_IS('state', 'idea')} AND delegate_to = 'claude'))
-		 RETURNING id, state, (SELECT delegate_to FROM before) AS was_delegated`,
-		[seq, pr]
-	);
-	if (!w) return null;
-	await appendTrace(ctx, {
-		about: [w.id],
-		kind: 'note',
-		title: `PR #${pr} linked by its title`,
-		description: `${by} found no intent with this PR and took the one its title names.`
-	});
-	await prOpened(ctx, w.id, pr, w.state, w.was_delegated);
-	return w.id;
 }
 
 /** I-275: the columns every reader gets of a trace record (t), causation and structured fields too. */

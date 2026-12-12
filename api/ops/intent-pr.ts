@@ -8,7 +8,6 @@ import { openTodos } from './open-work';
 import { send } from './forge-outbox';
 import { heldBranch, heldRevision } from './gate-from-branch';
 import { editing, intentKey, holderOf, intentId } from './intents';
-import { snapshotsActive } from './delivery';
 import { defineOp, OpError, type OpContext } from './registry';
 
 const PROTECTED = new Set(['main', 'next', 'live']);
@@ -69,7 +68,7 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND expires_at
 		name: 'intent.pr',
 		kind: 'mutation',
 		description:
-			"Open or update the claimed branch's PR into main through Live. The title must end in (I-123) for that intent. In snapshot mode Live links the returned PR number to the requested intent. Submit its approved head with intent.submit. Automatic squash applies only before cutover. Returns sent, queued or none.",
+			"Open or update the claimed branch's PR into main through Live. The title must end in (I-123) for that intent. Live links the returned PR number to the requested intent. Submit its approved head with intent.submit. Returns sent, queued or none.",
 		input: z.object({
 			intent: intentKey,
 			title: z.string().min(1).max(256),
@@ -89,7 +88,7 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND expires_at
 					throw new OpError(400, `bad_input: the title must end with "(I-${row!.seq})"`);
 				const sent = await send(ctx, {
 					kind: 'pr',
-					...((await snapshotsActive(ctx)) ? { intent: id } : {}),
+					intent: id,
 					branch,
 					title: i.title,
 					body: i.body,

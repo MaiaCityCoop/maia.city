@@ -1,8 +1,4 @@
-// I-250, I-285: live starts every cloud worker itself, and nothing else does. The worker is a Claude
-// Code scheduled task; its run API takes a text, and the task's instructions (cloud/worker.md) read
-// it: a start names the intent and its branch avenMAIA/i-<n>; a wake names the intent, its PR and
-// why it needs its worker. The task's token is a registry secret; without it (every environment
-// but live, tests) no worker starts, and the intent says so.
+// Live starts explicitly delegated tasks through its outbox when enabled.
 // I-287: there are several identical tasks, each with its own token and limit; the outbox picks
 // one per fire.
 import { config } from './config';
@@ -53,9 +49,4 @@ async function fireTask(text: string, task: Task) {
 export function fireText(intent: { id: string; name: string; title: string }) {
 	const n = intent.name.replace(/^I-/, '');
 	return `Start intent ${intent.name} (${intent.id}): "${intent.title}". Work on branch avenMAIA/i-${n}.`;
-}
-
-/** I-285: the text that wakes an intent's worker for its PR, and why it needs it (api/stall.ts). */
-export function wakeText(intent: { id: string; name: string }, pr: number, why: string) {
-	return `Wake intent ${intent.name} (${intent.id}): PR #${pr} needs its worker: ${why}.`;
 }

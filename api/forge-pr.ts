@@ -6,7 +6,11 @@
 // moved there): the rule evals propose their recording so, with no checkout and no workflow.
 
 /** One call to GitHub's API as the App: a REST path, or '/graphql' with a query body. */
-export type PrCall = (method: string, path: string, body?: unknown) => Promise<unknown>;
+export type PrCall = (
+	method: 'GET' | 'POST' | 'PATCH',
+	path: string,
+	body?: unknown
+) => Promise<unknown>;
 
 /** What the outbox asks for: the branch's PR into main, with this title and body. */
 export type PrWrite = {

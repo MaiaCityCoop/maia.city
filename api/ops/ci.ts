@@ -2,7 +2,6 @@
 // GitHub OIDC token): which gates to run, their sources by hash, and reports to the judge.
 import * as z from 'zod';
 import type { CiClaims } from '../ci';
-import { BUILDING, LANDING, STATE_IS, UNSIGNED } from '../intent-lifecycle';
 import { CHECK_NAME, getForge } from '../forge';
 import { applyGateChanges, judgeReport, restoreGateChanges } from '../judge';
 import { reuseVerdicts } from './reuse';
@@ -13,11 +12,9 @@ import { plannedGates, RUNNABLE } from './gates';
 import { gatesCarried } from './commit-gates';
 import { heldByCommit } from './in-commit';
 import { recheckOpen } from './judge-check';
-import { appendTrace, linkPrByTitle, moveIntent } from './intents';
+import { appendTrace } from './intents';
 import { openWork } from './open-work';
-import { openRelease } from './release';
 import { defineOp, OpError, type OpContext, one } from './registry';
-import { startWorker } from './worker';
 
 type Planned = { gate_id: string; name: string; def_hash: string };
 
@@ -50,33 +47,16 @@ async function mergeBase(ci: CiClaims): Promise<string | null> {
 	return c?.parents[0] ?? null;
 }
 
-/**
- * The PR's intent. I-161: a PR's first run may start before anyone set pr_number on its intent; then
- * the PR's title names it ("... (I-123)") and the plan links the two, so the very first run
- * measures the intent's own proposed gate versions instead of the old ones.
- */
 async function intentOfPr(ctx: OpContext, pr: number | null) {
 	if (pr == null) return null;
-	const byPr = () =>
-		ctx.db.query<{ id: string; seq: string }>('SELECT id, seq FROM intent WHERE pr_number = $1', [
-			pr
-		]);
-	const [found] = await byPr();
-	if (found) return found;
-	// GitHub unreachable: plan as before, without the link, rather than fail the run.
-	const forge = getForge();
-	const title = await forge
-		?.title?.(pr)
-		// No title: plan without the link (see above).
-		.catch(() => null);
-	if (!title) return null;
-	// I-204: no branch known means it cannot be the claim holder's; an unclaimed intent links anyway.
-	const branch = await forge
-		?.branch?.(pr)
-		// Branch unknown: only an unclaimed intent links (linkPrByTitle).
-		.catch(() => null);
-	if (!(await linkPrByTitle(ctx, pr, title, branch ?? null))) return null;
-	return (await byPr())[0] ?? null;
+	return (
+		(
+			await ctx.db.query<{ id: string; seq: string }>(
+				'SELECT id, seq FROM intent WHERE pr_number=$1',
+				[pr]
+			)
+		)[0] ?? null
+	);
 }
 
 /**
@@ -255,9 +235,6 @@ export async function finish(ctx: OpContext, ci: CiClaims, headSha: string) {
 		kind: 'check',
 		check: { sha: headSha, name: CHECK_NAME, conclusion, title, summary }
 	});
-	// I-298: GitHub refuses a re-run while the run still goes; the outbox sends it again until it ends.
-	if (stale.length && /^\d+$/.test(ci.runId))
-		await send(ctx, { kind: 'heal', action: { do: 'rerun', run: Number(ci.runId) } });
 	return { conclusion, missing, failing, open, posted: sent !== 'none' };
 }
 
@@ -297,27 +274,6 @@ async function judgeAll(ctx: OpContext, reports: z.infer<typeof report>[]) {
 			)
 		);
 	return { results };
-}
-
-/**
- * I-22, I-321: a commit the gate runner's bisect blamed (on main, or in next's train) is reverted
- * by live: one outbox write per commit, which opens the revert PR as the App. Answers the PR's
- * intent when it is still unsigned work to hand back.
- */
-async function blamed(ctx: OpContext, pr: number, sha: string, failed: string[]) {
-	const [i] = await ctx.db.query<{ id: string; seq: string; state: string }>(
-		'SELECT id, seq, state FROM intent WHERE pr_number = $1',
-		[pr]
-	);
-	const open = i && (UNSIGNED as readonly string[]).includes(i.state) ? i : null;
-	await send(ctx, {
-		kind: 'revert',
-		sha,
-		pr,
-		intent: open ? `I-${open.seq}` : null,
-		gates: failed
-	});
-	return open;
 }
 
 export const ciOps = [
@@ -451,41 +407,6 @@ function pushedBranch(ci: CiClaims | undefined) {
 	return /^refs\/heads\/(main|next|live)$/.exec(ci.ref)?.[1] ?? null;
 }
 
-/** States each branch moves intents from, and to. */
-const ADVANCE: Record<'next' | 'live', { from: string[]; to: string }> = {
-	// I-78: on next an intent stays merged (next_at says next is checking it) until next is green.
-	next: { from: ['merged'], to: 'merged' },
-	live: { from: [...LANDING], to: 'live' }
-};
-
-/**
- * I-49: a blamed intent goes back to a worker. Its PR is cleared (the worker board skips intents
- * with one) and it is delegated to claude again (opening the PR had ended the delegation, I-43).
- */
-async function handBack(ctx: OpContext, i: { id: string; state: string }, pr: number, why: string) {
-	// I-379: its gate versions stay while its code is on main; gate.revert puts them back when the
-	// revert lands, so main never runs one without the other.
-	await ctx.db.query(
-		`UPDATE intent SET merge_sha = NULL, pr_number = NULL, next_at = NULL,
-		   delegate_to = 'claude', delegated_at = now() WHERE id = $1`,
-		[i.id]
-	);
-	await appendTrace(ctx, {
-		about: [i.id],
-		kind: 'note',
-		title: `PR #${pr} cleared: back to a worker`,
-		description: 'Delegated to claude again so a worker fixes it and ships a new PR.'
-	});
-	// I-215: the cloud worker takes it again from a fresh draft, and fixes it forward.
-	const [it] = await ctx.db.query<{ name: string; title: string }>(
-		`SELECT 'I-' || seq AS name, title FROM intent WHERE id = $1`,
-		[i.id]
-	);
-	if (it) await startWorker(ctx, { id: i.id, ...it }, 'hand_back');
-	// The state record stays the newest, as before (G-21).
-	await moveIntent(ctx, i.id, i.state, 'working', why);
-}
-
 /**
  * I-379: the revert of these main commits landed. Each merge's applied gate changes go back,
  * traced on its intent; the names of the gates put back.
@@ -607,217 +528,6 @@ export const stateOps = [
 				unit
 			);
 			return { verdicts };
-		}
-	}),
-	defineOp({
-		name: 'state.merged',
-		kind: 'mutation',
-		description:
-			"A push to main landed this PR: its intent becomes merged, with the token's commit and the paths the merge touched (paths, from main's checkout; I-272).",
-		input: z.object({
-			pr: z.number().int().positive(),
-			paths: z.array(z.string().min(1).max(500)).max(5000).optional()
-		}),
-		run: async (ctx, { pr, paths }) => {
-			if (pushedBranch(ctx.ci) !== 'main') throw new OpError(400, 'main_only');
-			const [i] = await ctx.db.query<{ id: string; seq: string; state: string }>(
-				'SELECT id, seq, state FROM intent WHERE pr_number = $1',
-				[pr]
-			);
-			if (!i || !(BUILDING as readonly string[]).includes(i.state)) return { moved: [] };
-			// A runner that did not call gate.apply still lands the changes with the merge.
-			if ((await applyGateChanges(ctx, pr)).length) await recheckOpen(ctx, pr);
-			await ctx.db.query(
-				'UPDATE intent SET merge_sha = $2, merge_paths = $3, queued_at = NULL WHERE id = $1',
-				[i.id, ctx.ci!.sha, paths ?? null]
-			);
-			await moveIntent(
-				ctx,
-				i.id,
-				i.state,
-				'merged',
-				`PR #${pr} landed on main as ${ctx.ci!.sha.slice(0, 7)}`
-			);
-			return { moved: [`I-${i.seq}`] };
-		}
-	}),
-	defineOp({
-		name: 'state.candidates',
-		kind: 'query',
-		description: 'Intents whose merge commit may now be on the pushed branch (next or live).',
-		input: z.object({}),
-		run: async (ctx) => {
-			const branch = pushedBranch(ctx.ci);
-			if (branch !== 'next' && branch !== 'live') throw new OpError(400, 'next_or_live_only');
-			const rows = await ctx.db.query<{ seq: string; merge_sha: string }>(
-				`SELECT seq, merge_sha FROM intent WHERE merge_sha IS NOT NULL AND state = ANY($1::text[]) ORDER BY seq`,
-				[ADVANCE[branch].from]
-			);
-			return { candidates: rows.map((r) => ({ intent: `I-${r.seq}`, merge_sha: r.merge_sha })) };
-		}
-	}),
-	defineOp({
-		name: 'state.advance',
-		kind: 'mutation',
-		description:
-			'These merge commits are on the pushed branch and its environment serves them: next marks their intents as being checked on next (they stay merged), live moves them to live.',
-		input: z.object({ shas: z.array(z.string().regex(/^[0-9a-f]{40}$/)).max(200) }),
-		run: async (ctx, { shas }) => {
-			const branch = pushedBranch(ctx.ci);
-			if (branch !== 'next' && branch !== 'live') throw new OpError(400, 'next_or_live_only');
-			const { from, to } = ADVANCE[branch];
-			if (branch === 'next') {
-				// I-78: on next a merged intent is being checked; it moves to proposal once next is green.
-				const rows = await ctx.db.query<{ id: string; seq: string }>(
-					`UPDATE intent SET next_at = now(), updated_at = now()
-					 WHERE merge_sha = ANY($1::text[]) AND ${STATE_IS('state', 'merged')} AND next_at IS NULL RETURNING id, seq`,
-					[shas]
-				);
-				for (const r of rows)
-					await appendTrace(ctx, {
-						about: [r.id],
-						kind: 'note',
-						title: `On next at ${ctx.ci!.sha.slice(0, 7)}: being checked`
-					});
-				return { moved: rows.map((r) => `I-${r.seq}`) };
-			}
-			const rows = await ctx.db.query<{ id: string; seq: string; state: string }>(
-				`SELECT id, seq, state FROM intent WHERE merge_sha = ANY($1::text[]) AND state = ANY($2::text[])`,
-				[shas, from]
-			);
-			for (const r of rows)
-				await moveIntent(
-					ctx,
-					r.id,
-					r.state,
-					to,
-					`On ${branch} at ${ctx.ci!.sha.slice(0, 7)}, served by ${branch}`
-				);
-			return { moved: rows.map((r) => `I-${r.seq}`) };
-		}
-	}),
-	// I-59: the merge queue is testing this PR; the board says so, and a drop says why.
-	defineOp({
-		name: 'state.queue',
-		kind: 'mutation',
-		description:
-			"A merge-queue run of the token's PR: 'queued' marks its intent as waiting in the queue; 'dropped' clears the mark and writes why (the failing gates) to its trace.",
-		input: z.object({
-			status: z.enum(['queued', 'dropped']),
-			gates: z.array(z.string().max(20)).max(50).optional()
-		}),
-		run: async (ctx, { status, gates }) => {
-			const ci = ctx.ci;
-			if (!ci || ci.event !== 'merge_group' || ci.pr == null)
-				throw new OpError(400, 'merge_queue_only');
-			const [i] = await ctx.db.query<{ id: string; seq: string }>(
-				`UPDATE intent SET queued_at = CASE WHEN $2 = 'queued' THEN now() ELSE NULL END
-				 WHERE pr_number = $1 RETURNING id, seq`,
-				[ci.pr, status]
-			);
-			if (!i) return { intent: null };
-			if (status === 'dropped')
-				await appendTrace(ctx, {
-					about: [i.id],
-					kind: 'blocked',
-					title: `Dropped from the merge queue: ${gates?.length ? gates.join(', ') : 'the run failed'}`,
-					description: `PR #${ci.pr} failed on top of main at ${ci.sha.slice(0, 7)}; the rest of the queue moves on.`,
-					outcome: 'fail'
-				});
-			return { intent: `I-${i.seq}` };
-		}
-	}),
-	// I-56: next measured every gate green; the intents it carries wait for a person's signature.
-	defineOp({
-		name: 'state.propose',
-		kind: 'mutation',
-		description:
-			'next measured every planned gate green at this push: merged intents whose merge commits it carries move to proposal (I-78), and one release of everything in proposal opens for this commit, where a person signs it with a passkey (I-11).',
-		input: z.object({ shas: z.array(z.string().regex(/^[0-9a-f]{40}$/)).max(200) }),
-		run: async (ctx, { shas }) => {
-			if (pushedBranch(ctx.ci) !== 'next') throw new OpError(400, 'next_only');
-			const rows = await ctx.db.query<{ id: string; seq: string }>(
-				`SELECT id, seq FROM intent WHERE merge_sha = ANY($1::text[]) AND ${STATE_IS('state', 'merged')}`,
-				[shas]
-			);
-			for (const r of rows)
-				await moveIntent(
-					ctx,
-					r.id,
-					'merged',
-					'proposal',
-					`Every check green on next at ${ctx.ci!.sha.slice(0, 7)}: ready to sign`
-				);
-			// I-11: one release for this next commit, waiting for a person's passkey signature.
-			return { moved: rows.map((r) => `I-${r.seq}`), release: await openRelease(ctx, ctx.ci!.sha) };
-		}
-	}),
-	// I-10: a red main finds its guilty intent and hands it back.
-	defineOp({
-		name: 'state.last_green',
-		kind: 'query',
-		description:
-			"main's newest commit whose verdicts all passed: the lower bound when a red main is bisected.",
-		input: z.object({}),
-		run: async (ctx) => {
-			if (pushedBranch(ctx.ci) !== 'main') throw new OpError(400, 'main_only');
-			const [row] = await ctx.db.query<{ commit_sha: string }>(
-				`SELECT commit_sha FROM verdict WHERE ref = 'refs/heads/main'
-				 GROUP BY commit_sha HAVING bool_and(pass)
-				 ORDER BY max(at) DESC, max(xmin::text::bigint) DESC LIMIT 1`
-			);
-			return { sha: row?.commit_sha ?? null };
-		}
-	}),
-	defineOp({
-		name: 'state.red',
-		kind: 'mutation',
-		description:
-			"Bisect on main blamed this PR's commit: live opens a PR that reverts it (I-321), and its intent goes back to working with the failing gates.",
-		input: z.object({
-			pr: z.number().int().positive(),
-			sha: z.string().regex(/^[0-9a-f]{40}$/),
-			gates: z.array(z.string().max(20)).min(1).max(50)
-		}),
-		run: async (ctx, { pr, sha, gates }) => {
-			if (pushedBranch(ctx.ci) !== 'main') throw new OpError(400, 'main_only');
-			const i = await blamed(ctx, pr, sha, gates);
-			if (!i) return { moved: [] };
-			await appendTrace(ctx, {
-				about: [i.id],
-				kind: 'blocked',
-				title: `Red on main: ${gates.join(', ')}`,
-				description: `Bisect blamed ${sha.slice(0, 7)} (PR #${pr}) at main ${ctx.ci!.sha.slice(0, 7)}`,
-				summary: `The commit of PR #${pr} turned these gates red on main: ${gates.join(', ')}. Live opens a PR that reverts it and merges itself (I-22, I-321); by hand:\n\n\`\`\`\ngit revert ${sha}\n\`\`\`\n\nThen fix the change and ship it again as a new PR.`
-			});
-			await handBack(ctx, i, pr, `Red on main at ${ctx.ci!.sha.slice(0, 7)}`);
-			return { moved: [`I-${i.seq}`] };
-		}
-	}),
-	// I-24: a red train on next holds back only its guilty intent; the rest ride on.
-	defineOp({
-		name: 'state.red_train',
-		kind: 'mutation',
-		description:
-			"next's smoke check failed after a promotion and the train bisect blamed this PR's commit on main: live opens a PR into main that reverts it (I-321) and its intent goes back to working; the train's other intents are untouched.",
-		input: z.object({
-			pr: z.number().int().positive(),
-			sha: z.string().regex(/^[0-9a-f]{40}$/),
-			checks: z.array(z.string().max(40)).min(1).max(20)
-		}),
-		run: async (ctx, { pr, sha, checks }) => {
-			if (pushedBranch(ctx.ci) !== 'next') throw new OpError(400, 'next_only');
-			const i = await blamed(ctx, pr, sha, checks);
-			if (!i) return { moved: [] };
-			await appendTrace(ctx, {
-				about: [i.id],
-				kind: 'blocked',
-				title: `Red on next: ${checks.join(', ')}`,
-				description: `Train bisect blamed ${sha.slice(0, 7)} (PR #${pr}) at next ${ctx.ci!.sha.slice(0, 7)}`,
-				summary: `After the promotion, next's smoke check failed (${checks.join(', ')}) and a local run of each train commit blamed PR #${pr}. The rest of the train moves on. Live opens a revert PR into main that merges itself (I-22, I-321); by hand:\n\n\`\`\`\ngit revert ${sha}\n\`\`\`\n\nThen fix the change and ship it again as a new PR.`
-			});
-			await handBack(ctx, i, pr, `Red on next at ${ctx.ci!.sha.slice(0, 7)}`);
-			return { moved: [`I-${i.seq}`] };
 		}
 	})
 ];

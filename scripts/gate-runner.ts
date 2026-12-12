@@ -12,8 +12,6 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
-import { judgeValue } from '../api/gates';
-import { findGuilty } from './bisect';
 import { acceptResults, type Result } from './gate-results';
 import { measure as measureIn, batches, measureBatch } from './gate-measure';
 import {
@@ -21,7 +19,6 @@ import {
 	install,
 	laneIds,
 	laneRun,
-	sandboxCommand,
 	sandboxOn,
 	sandboxPath,
 	syncWorkspace
@@ -32,9 +29,7 @@ import { inParallel } from './pool';
 import { retry } from '../api/retry';
 import { REPOSITORY, NEXT_API_URL } from '../api/urls';
 import { invariantCount, smoke } from './smoke';
-import { trainRange } from './train';
-import { tolerant } from './state-sync';
-import { branchReport, holds, revertedShas } from './branch-intents';
+import { revertedShas } from './branch-intents';
 import { committed, divergent } from './gate-sources';
 import { githubLookup, landedPr } from './landed-pr';
 import { commitStatuses, deployedAt, neonSwitch } from './neon-switch';
@@ -98,9 +93,6 @@ function checkoutAt(sha: string) {
 // The measuring job has no token, and must not need one. I-246: the others hold none either: each
 // call to live asks live-call.ts for one, fetched again before it expires.
 const HAS_TOKEN = MODE !== 'measure';
-// G-22 applies only to bookkeeping. Missing gate operations must fail verification.
-const state = <T>(op: `state.${string}`, input: object) =>
-	tolerant(op, () => callLive<T>(op, input));
 const REF = process.env.GITHUB_REF ?? '';
 const SHA = process.env.GITHUB_SHA ?? '';
 /** Where each environment's API answers /health with the commit it serves (I-9). */
@@ -137,55 +129,6 @@ async function waitServed(branch: 'next' | 'live') {
 	servedAt ??= Date.now() / 1000;
 }
 let servedAt: number | undefined;
-
-/**
- * On next and live: once the environment serves this commit, advance the intents whose
- * merge commits the push carries. Waiting first also means live already serves any state
- * op this push brings.
- */
-/** Advances what the push carries; returns the carried merge commits (I-56: next proposes them). */
-async function advanceBranch(branch: 'next' | 'live'): Promise<string[]> {
-	await waitServed(branch);
-	const c = await state<{ candidates: { intent: string; merge_sha: string }[] }>(
-		'state.candidates',
-		{}
-	);
-	if (!c) return [];
-	const contained = c.candidates.filter(
-		(x) =>
-			Bun.spawnSync(['git', 'merge-base', '--is-ancestor', x.merge_sha, 'HEAD'], { cwd: WS })
-				.exitCode === 0
-	);
-	console.log(
-		`${branch} serves ${SHA.slice(0, 7)}, carrying: ${contained.map((x) => x.intent).join(', ') || 'no new intents'}`
-	);
-	if (!contained.length) return [];
-	const shas = contained.map((x) => x.merge_sha);
-	const r = await state<{ moved: string[] }>('state.advance', { shas });
-	if (r) console.log(`moved ${r.moved.join(', ') || 'nothing'}`);
-	return shas;
-}
-
-/**
- * I-83: after a green push, every intent's state is set to what the branches hold: main's head,
- * and the commits next and live serve. Skipped when either environment does not say.
- */
-async function syncStates() {
-	const [next, live] = await Promise.all([servedCommit('next'), servedCommit('live')]);
-	if (!next || !live) return console.log('::warning::next or live names no commit: no state sync');
-	Bun.spawnSync(['git', 'fetch', '-q', 'origin'], { cwd: WS });
-	// I-106: a branch merged but not yet served would be reported as if the work were gone.
-	if (!holds(WS, next, 'origin/next') || !holds(WS, live, 'origin/live'))
-		return console.log('::warning::next or live is still deploying: no state sync');
-	try {
-		const report = branchReport(WS, { main: 'origin/main', next, live });
-		const r = await state<{ moved: string[] }>('state.sync', report);
-		if (r) console.log(`git says: moved ${r.moved.join(', ') || 'nothing'}`);
-	} catch (e) {
-		// Bookkeeping, not a gate: the next green push tries again.
-		console.log(`::warning::state sync failed: ${e instanceof Error ? e.message : String(e)}`);
-	}
-}
 
 type Plan = { commit: string; ref: string; intent: string | null; gates: Gate[] };
 const fetchPlan = async () => {
@@ -377,21 +320,6 @@ async function finishRun() {
 	console.log(`Judge check: ${r.conclusion}${r.posted ? '' : ' (not posted here)'}`);
 }
 
-/** I-56: every gate green on next; the carried intents move to proposal for a person to sign. */
-async function propose(carried: string[]) {
-	if (!carried.length) return;
-	const r = await state<{ moved: string[] }>('state.propose', { shas: carried });
-	if (r) console.log(`proposed ${r.moved.join(', ') || 'nothing'}`);
-}
-
-// I-59: in GitHub's merge queue the board shows the PR as queued while it is tested on top of main.
-const QUEUED = process.env.GITHUB_EVENT_NAME === 'merge_group';
-
-/** Tells live where the queued PR stands; an older live without the op only warns. */
-async function queue(status: 'queued' | 'dropped', gates: string[]) {
-	await state('state.queue', { status, gates });
-}
-
 /**
  * I-67: the push job reports how long its stage took, from its first step (STAGE_STARTED, set by
  * the workflow) or, without it, from this process's start. Duration gates judge it.
@@ -456,28 +384,21 @@ if (pushed === 'next') {
 		console.log(
 			`next broke ${invariants} runtime invariants${runtimeRed.length ? `: ${runtimeRed.join(', ')} FAIL` : ''}`
 		);
-		const carried = await advanceBranch('next');
-		// I-56: next measures every gate; all green, the carried intents wait for a signature.
 		const measuredOnNext = await measuring;
 		if (runtimeRed.length || !measuredOnNext.every((r) => r.verdict?.pass)) {
 			console.log(`::error::gates red on next at ${SHA.slice(0, 7)}: nothing is proposed`);
 			await exitStage(1);
 		}
-		await propose(carried);
-		await syncStates();
 		await exitStage(0);
 	}
 	console.log(`::error::next is red at ${SHA.slice(0, 7)}: ${failed.join(', ')}`);
-	// Only a blamed intent is held back; without one the whole train waits.
-	if (await blameTrain(failed)) await advanceBranch('next');
 	await measuring.catch((e: unknown) =>
 		console.log(`::warning::measuring failed too: ${e instanceof Error ? e.message : e}`)
 	);
 	await exitStage(1);
 }
 if (pushed) {
-	await advanceBranch(pushed);
-	await syncStates();
+	await waitServed(pushed);
 	await exitStage(0);
 }
 
@@ -493,7 +414,6 @@ if (MODE === 'plan') {
 		writeFileSync(join(dir, 'sources', g.source_hash), locked(g.source_hash));
 	}
 	writeFileSync(join(dir, 'plan.json'), JSON.stringify(plan));
-	if (QUEUED) await queue('queued', []);
 	process.exit(0);
 }
 if (MODE === 'measure') {
@@ -521,8 +441,6 @@ if (MODE === 'report') {
 				.flatMap((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as Result[])
 		: [];
 	await reportAll(todo, acceptResults(todo, raw));
-	const red = results.filter((r) => !r.verdict?.pass).map((r) => r.gate.name);
-	if (QUEUED && red.length) await queue('dropped', red);
 	await finishRun();
 	process.exit(results.every((r) => r.verdict?.pass) ? 0 : 1);
 }
@@ -555,149 +473,5 @@ if (reverted.length) {
 }
 
 await measureGates();
-// Its intent becomes merged (I-9).
-if (REF === 'refs/heads/main') {
-	if (pr) {
-		// I-272: the paths the merge touched, from this checkout, for the signer's review.
-		const diff = Bun.spawnSync(['git', 'diff', '--name-only', 'HEAD^', 'HEAD'], { cwd: WS });
-		const paths = diff.success
-			? diff.stdout.toString().split('\n').filter(Boolean).slice(0, 5000)
-			: undefined;
-		if (!paths) console.log('::warning::git diff HEAD^ failed; the Proposal shows areas unknown.');
-		const r = await state<{ moved: string[] }>('state.merged', { pr, paths });
-		if (r)
-			console.log(`PR #${pr} landed: ${r.moved.join(', ') || 'no intent in working'} -> merged`);
-	} else console.log(`::error::No PR landed ${SHA.slice(0, 7)} "${subject}"; no intent moved.`);
-	const red = results.filter((r) => r.verdict && !r.verdict.pass);
-	if (red.length) await blame(red.map((r) => ({ gate: r.gate, limit: r.verdict!.limit })));
-	else await syncStates();
-}
-
-/** Starts this workspace's API on PGlite, as `sha`, and runs the failed smoke checks on it. */
-async function smokeLocally(sha: string, failed: string[]) {
-	const port = 8790;
-	const env = {
-		PATH: process.env.PATH ?? '',
-		HOME: process.env.HOME ?? '/tmp',
-		PORT: String(port),
-		MAIA_DB_DIR: 'memory://',
-		MAIA_FILES_DIR: `/tmp/maia-train-${sha.slice(0, 7)}`,
-		MAIA_COMMIT: sha,
-		AUTH_URL: 'http://localhost:9'
-	};
-	// I-306: the older commit runs as a lane's user. It keeps the network, as smoke reaches it on
-	// localhost: it is still kept from the runner's environment, its files and its token.
-	const lane = sandboxOn() ? laneIds(0) : null;
-	const box = lane ? laneRun(lane, WS) : null;
-	const p = Bun.spawn(
-		lane && box
-			? sandboxCommand(['bun', 'api/dev.ts'], {
-					lane,
-					env: { ...env, ...box.env },
-					view: box.view,
-					network: true
-				})
-			: ['bun', 'api/dev.ts'],
-		{ cwd: WS, stdout: 'ignore', stderr: 'ignore', env: box ? { PATH: env.PATH } : env }
-	);
-	try {
-		const url = `http://localhost:${port}`;
-		await retry(
-			async () => {
-				const r = await fetch(`${url}/health`);
-				if (!r.ok) throw new Error(`health ${r.status}`);
-			},
-			{ attempts: Number.POSITIVE_INFINITY, baseMs: 250, maxMs: 2_000, deadlineMs: 60_000 }
-			// a health that never answers is reported by the smoke run below
-		).catch(() => {});
-		return (await smoke(url, sha)).filter((f) => failed.includes(f));
-	} finally {
-		p.kill();
-		await p.exited;
-		box?.done();
-	}
-}
-
-/**
- * I-24: next is red after a promotion. Bisect the train (main's commits the merge carried)
- * by running each candidate's API locally; the guilty intent goes back to working and the
- * revert job reverts it on main. Returns whether someone was blamed.
- */
-async function blameTrain(failed: string[]): Promise<boolean> {
-	const range = trainRange(WS, 'HEAD');
-	if (!range) {
-		console.log('::warning::next is red, but this push is no promotion merge: nobody blamed');
-		return false;
-	}
-	const probe = async (sha: string) => {
-		checkoutAt(sha);
-		return (await smokeLocally(sha, failed)).length === 0;
-	};
-	let why = '';
-	const guilty = await findGuilty({
-		dir: WS,
-		good: range.good,
-		bad: range.bad,
-		check: probe,
-		say: (w) => (why = w)
-	});
-	Bun.spawnSync(['git', 'checkout', '-qf', SHA], { cwd: WS });
-	if (!guilty || guilty.pr == null) {
-		console.log(
-			`::warning::next is red (${failed.join(', ')}) but no train commit is to blame (${why || 'no PR'}): the whole train waits`
-		);
-		return false;
-	}
-	console.log(`Red train on next: blamed ${guilty.sha.slice(0, 7)} "${guilty.subject}"`);
-	const r = await state<{ moved: string[] }>('state.red_train', {
-		pr: guilty.pr,
-		sha: guilty.sha,
-		checks: failed
-	});
-	// I-321: live opens the revert PR itself.
-	if (r)
-		console.log(`PR #${guilty.pr}: ${r.moved.join(', ') || 'no intent in the train'} -> working`);
-	return true;
-}
-
-/**
- * I-10: main is red. Bisect main's commits since the last green one, re-running only the
- * failing gates (not reported: probes are evidence, not verdicts), and hand the guilty
- * intent back to working.
- */
-async function blame(red: { gate: Gate; limit: number }[]) {
-	const last = await state<{ sha: string | null }>('state.last_green', {});
-	if (!last) return;
-	const good = last.sha;
-	// Held to the same limit the judge used (the rule tightened by the baseline).
-	const passes = (g: Gate, limit: number, value: number) =>
-		judgeValue(`${g.rule.split(' ')[0]} ${limit}`, value, null).pass;
-	const probe = async (sha: string) => {
-		checkoutAt(sha);
-		for (const { gate, limit } of red) {
-			await placeSource(gate);
-			if (!passes(gate, limit, (await measure(gate)).value)) return false;
-		}
-		return true;
-	};
-	let why = '';
-	const guilty = await findGuilty({ dir: WS, good, bad: SHA, check: probe, say: (w) => (why = w) });
-	Bun.spawnSync(['git', 'checkout', '-qf', SHA], { cwd: WS });
-	const names = red.map((r) => r.gate.name);
-	if (!guilty) {
-		console.log(`::warning::${names.join(', ')} red on main, but nobody blamed: ${why}`);
-		return;
-	}
-	console.log(`Red on main: blamed ${guilty.sha.slice(0, 7)} "${guilty.subject}"`);
-	if (guilty.pr == null) return;
-	const r = await state<{ moved: string[] }>('state.red', {
-		pr: guilty.pr,
-		sha: guilty.sha,
-		gates: names
-	});
-	// I-321: live opens the revert PR itself, through its outbox.
-	if (r) console.log(`PR #${guilty.pr}: ${r.moved.join(', ') || 'no delivered intent'} -> working`);
-}
-
 await finishRun();
 await exitStage(results.every((r) => r.verdict?.pass) && !diverged.length ? 0 : 1);
