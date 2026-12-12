@@ -1,7 +1,8 @@
 // I-61: the facts of every open PR. I-220: GitHub's webhook stores them in pr_facts as they
 // change; this reads them, and the board follows the same rows live (intent.live_prs).
 import * as z from 'zod';
-import type { PrFacts } from '../shared';
+import { UNMET } from './needs';
+import type { PrFacts, PrSnapshot } from '../shared';
 import { IS_HOLDABLE } from '../intent-lifecycle';
 import { intentId, intentKey } from './intents';
 import { defineOp, one } from './registry';
@@ -29,7 +30,7 @@ export const prOps = [
 		name: 'intent.changes',
 		kind: 'query',
 		description:
-			"What changed for an intent since a time (since: the at of the last answer): its state, its PR's head and facts (checks, the judge among them, conflict, review) as GitHub's webhook last reported them, and its unread messages. changed is true on the first ask or when any of them moved. A worker asks this once a minute instead of polling GitHub.",
+			"What changed for an intent since a time (since: the at of the last answer): its state, its PR's head and facts (checks, conflict, review) as GitHub's webhook last reported them, and its unread messages. changed is true on the first ask or when any of them moved. A worker asks this once a minute instead of polling GitHub.",
 		input: z.object({ intent: intentKey, since: z.iso.datetime({ offset: true }).optional() }),
 		run: async (ctx, { intent, since }) => {
 			const id = await intentId(ctx, intent);
@@ -47,21 +48,33 @@ export const prOps = [
 			return { ...row, changed };
 		}
 	}),
-	// I-319: one PR's snapshot as GitHub's webhook and the healing pass last stored it, null when
+	// I-319: one PR's snapshot with Live verification for the exact open head, null when
 	// live holds none (a closed PR's row goes). A public repository's PR state, read by
 	// scripts/wait-pr.ts through GET /pr/<number> instead of asking GitHub.
 	defineOp({
 		name: 'pipeline.pr',
 		kind: 'query',
 		description:
-			"One PR's snapshot (head_sha, facts: checks, conflict, review, base) as live last stored it, or null when it holds none; public, for scripts/wait-pr.ts.",
+			"One PR's snapshot (head_sha, facts: checks, conflict, review, base) and its Live revision status, or null when it holds none; public, for scripts/wait-pr.ts.",
 		input: z.object({ pr: z.number().int().positive() }),
 		run: async (ctx, { pr }) => {
-			const [row] = await ctx.db.query<{
-				head_sha: string | null;
-				facts: PrFacts;
-				updated_at: string;
-			}>('SELECT head_sha, facts, updated_at FROM pr_facts WHERE pr_number = $1', [pr]);
+			const [row] = await ctx.db.query<PrSnapshot>(
+				`SELECT f.head_sha,f.facts,f.updated_at,
+ CASE WHEN i.needs_decision IS NOT NULL OR EXISTS(
+   SELECT FROM intent_need n JOIN intent x ON x.id=n.need_id
+   WHERE n.intent_id=i.id AND ${UNMET})
+   OR EXISTS(SELECT FROM unnest(d.needs) AS pinned(id)
+     WHERE NOT EXISTS(SELECT FROM delivery.change dep WHERE dep.id=pinned.id AND dep.state='verified'))
+   THEN 'blocked'
+ WHEN d.state='verified' AND NOT EXISTS(
+   SELECT FROM delivery.snapshot j WHERE j.state='green' AND d.id=ANY(j.members) AND d.id<>ALL(j.conflicts))
+   THEN NULL
+ ELSE d.state END AS revision
+ FROM pr_facts f LEFT JOIN intent i ON i.pr_number=f.pr_number
+ LEFT JOIN delivery.board d ON d.intent=i.id AND d.head=f.head_sha
+ WHERE f.pr_number=$1`,
+				[pr]
+			);
 			return row ?? null;
 		}
 	})

@@ -25,8 +25,8 @@ export const STATE_HINT: Record<State, string> = {
 	idea: 'Captured, not yet defined.',
 	defined: 'Being defined by the agent that claimed it, or defined and waiting for one.',
 	working: 'Being built, on its own branch; every intent with an open PR.',
-	merged: 'Integrated into main; on next while next checks it.',
-	proposal: 'On next and every check passed: waiting for your passkey signature.',
+	merged: 'Live is verifying the submitted revision.',
+	proposal: 'The verified release passed staging and awaits your passkey signature.',
 	shipping: 'Signed; the release to live is running.',
 	live: 'Released to everyone.',
 	archived: 'Dropped, kept for the record.'

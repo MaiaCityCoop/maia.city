@@ -24,7 +24,16 @@ jobs:
       - run: bun --no-env-file runner/delivery/runner.ts plan
       - uses: actions/upload-artifact@v4
         with: { name: snapshot-plan, path: checks.json, if-no-files-found: error }
+  quality:
+    if: github.ref == 'refs/heads/main'
+    needs: plan
+    permissions: { contents: read }
+    uses: ./.github/workflows/ci.yml
+    with:
+      candidate: ${{ inputs.candidate }}
   measure:
+    outputs:
+      evidence: ${{ steps.evidence.outputs.artifact-id }}
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -44,19 +53,27 @@ jobs:
       - run: bun --no-env-file runner/delivery/runner.ts measure
         env: { MAIA_GATE_SANDBOX: '1' }
       - uses: actions/upload-artifact@v4
+        id: evidence
         with: { name: snapshot-evidence, path: evidence, if-no-files-found: error }
   report:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    needs: measure
+    needs: [measure, quality]
     permissions: { contents: read, id-token: write, attestations: write }
     steps:
       - uses: actions/checkout@v4
         with: { path: runner, persist-credentials: false }
       - uses: ./runner/.github/actions/snapshot-runner
+      - name: Require the measurement job's artifact ID
+        env:
+          EVIDENCE_ID: ${{ needs.measure.outputs.evidence }}
+        run: '[[ "$EVIDENCE_ID" =~ ^[1-9][0-9]*$ ]]'
       - uses: actions/download-artifact@v4
-        with: { name: snapshot-evidence, path: evidence }
+        with:
+          artifact-ids: ${{ needs.measure.outputs.evidence }}
+          merge-multiple: true
+          path: evidence
       - run: bun --no-env-file runner/delivery/runner.ts verify
       - uses: actions/attest-build-provenance@v2
         with: { subject-path: evidence/release.tar }

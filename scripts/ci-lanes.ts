@@ -61,8 +61,20 @@ export async function lane(scripts: string[], cmd: (s: string) => string[] = run
 	return { scripts, ok: true, log, s: (performance.now() - started) / 1000 };
 }
 
+// The snapshot verifier runs every Bun test in its isolated measurement job.
+export function lanesFor(candidate?: string, head?: string) {
+	if (!candidate) return LANES;
+	if (!/^[0-9a-f]{40}$/.test(candidate) || head !== candidate) throw Error('Wrong snapshot tree');
+	return LANES.filter((lane) => lane.length !== 1 || lane[0] !== 'test');
+}
+
 if (import.meta.main) {
-	const results = await inParallel(LANES, LANES.length, (l) => lane(l));
+	const candidate = process.env.MAIA_SNAPSHOT_CANDIDATE;
+	const lanes = lanesFor(
+		candidate,
+		candidate ? (await Bun.$`git rev-parse HEAD`).text().trim() : undefined
+	);
+	const results = await inParallel(lanes, lanes.length, (l) => lane(l));
 	for (const r of results) {
 		console.log(
 			`::group::${r.ok ? 'ok  ' : 'FAIL'} ${r.scripts.join(' -> ')} (${r.s.toFixed(0)} s)`
@@ -72,7 +84,7 @@ if (import.meta.main) {
 	}
 	const failed = results.filter((r) => !r.ok);
 	for (const r of failed) console.log(`::error::${r.scripts.join(' -> ')} failed`);
-	for (const note of LANES.flat().map((s) => runtimeNote(s)))
+	for (const note of lanes.flat().map((s) => runtimeNote(s)))
 		if (note) console.log(`::warning::${note}`);
 	process.exit(failed.length ? 1 : 0);
 }

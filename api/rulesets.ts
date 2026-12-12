@@ -3,6 +3,7 @@
 // protected.json is the one written by hand. Live carries them in its bundle (wanted) and its
 // healing pass holds GitHub's rulesets to them (drift); scripts/rulesets.ts writes the generated
 // files and checks the same from a shell.
+import { canonical } from './gates/def-hash';
 import protectedRuleset from '../.github/rulesets/protected.json';
 import { BRANCHES, requiredOn, type Branch } from './checks';
 
@@ -61,6 +62,23 @@ export const checksOf = (r: Pick<Ruleset, 'rules'>): Check[] =>
 		.filter((x) => x.type === 'required_status_checks')
 		.flatMap((x) => (x.parameters?.required_status_checks as Check[] | undefined) ?? []);
 
+// The API can reorder checks and merge methods. Compare complete parameters,
+// including nested review restrictions and any new fields GitHub returns.
+function ruleShape({ type, parameters }: Rule) {
+	if (!parameters) return type;
+	const fields = { ...parameters };
+	if (type === 'required_status_checks' && Array.isArray(fields.required_status_checks)) {
+		fields.required_status_checks = fields.required_status_checks
+			.map(
+				(check: Check) => `${check.context}@${check.integration_id ?? 'any'} ${canonical(check)}`
+			)
+			.sort();
+	}
+	if (type === 'pull_request' && Array.isArray(fields.allowed_merge_methods))
+		fields.allowed_merge_methods = [...fields.allowed_merge_methods].sort();
+	return `${type} ${canonical(fields)}`;
+}
+
 /** A ruleset reduced to what decides who may merge what, in a stable order. */
 function shape(r: Ruleset) {
 	const sorted = (xs: string[]) => [...xs].sort();
@@ -69,13 +87,7 @@ function shape(r: Ruleset) {
 		enforcement: r.enforcement,
 		include: sorted(r.conditions.ref_name.include),
 		exclude: sorted(r.conditions.ref_name.exclude),
-		rules: sorted(
-			r.rules.map((x) =>
-				x.type === 'required_status_checks'
-					? `checks: ${sorted(checksOf({ rules: [x] }).map((c) => `${c.context}@${c.integration_id ?? 'any'}`)).join(', ')}`
-					: `${x.type}${x.parameters && x.type !== 'pull_request' ? ` ${JSON.stringify(x.parameters)}` : ''}`
-			)
-		),
+		rules: sorted(r.rules.map(ruleShape)),
 		bypass: sorted(r.bypass_actors.map((b) => `${b.actor_type}:${b.actor_id}:${b.bypass_mode}`))
 	};
 }
@@ -84,7 +96,9 @@ function shape(r: Ruleset) {
 export function drift(want: Ruleset[], have: Ruleset[]): string[] {
 	const out: string[] = [];
 	for (const w of want) {
-		const h = have.find((x) => x.name === w.name);
+		const matches = have.filter((x) => x.name === w.name);
+		if (matches.length > 1) out.push(`${w.name}: duplicate rulesets on GitHub`);
+		const h = matches[0];
 		if (!h) {
 			out.push(`${w.name}: missing on GitHub`);
 			continue;

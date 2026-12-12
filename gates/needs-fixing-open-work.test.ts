@@ -1,4 +1,4 @@
-// Historical check titles remain read-only PR facts, never worker dispatches.
+// PR health is read-only. Work and verification failures come from Live.
 import { expect, test } from 'bun:test';
 import { factsOf } from '../api/ops/stall-sweep';
 import { needs, QUIET_MS, type PrFacts } from '../api/stall';
@@ -18,58 +18,42 @@ const pr = (o: Partial<PrFacts>): PrFacts => ({
 	intent: { name: 'I-206', held: false },
 	...o
 });
-const judge = (title: string) => ({ name: 'maia judge', conclusion: 'failure', output: { title } });
 
-test('a judge red only for open todos does not flag active work', () => {
-	for (const draft of [true, false])
-		expect(
-			needs(pr({ draft, checks: [judge('0 failed, 0 not reported, 4 open')] }), busy)
-		).toBeNull();
+test('open todos on an active PR stay quiet for an hour, draft or ready', () => {
+	for (const draft of [true, false]) {
+		const work = pr({ draft, openTodos: true });
+		expect(needs(work, busy)).toBeNull();
+		expect(needs(work, quiet)).toBe('its worker went quiet');
+	}
 });
-
-test('it wakes the worker once nothing was pushed for an hour, draft or ready', () => {
-	for (const draft of [true, false])
-		expect(needs(pr({ draft, checks: [judge('0 failed, 0 not reported, 1 open')] }), quiet)).toBe(
-			'its worker went quiet'
+test('Live failures, timeouts and conflicts override open work while claim and cooldown hold', () => {
+	for (const revision of ['failed', 'paused', 'conflict'] as const) {
+		const issue = pr({ openTodos: true, revision });
+		expect(needs(issue, busy)).toBe(
+			revision === 'conflict' ? 'it conflicts with main' : `Live verification ${revision}`
 		);
+		expect(needs({ ...issue, wokenAt: pushedAt }, busy)).toBeNull();
+		expect(needs({ ...issue, intent: { name: 'I-206', held: true } }, busy)).toBeNull();
+	}
 });
-
-test('a failed or unreported gate, or any other failed check, is reported immediately', () => {
-	expect(needs(pr({ checks: [judge('1 failed, 0 not reported, 2 open')] }), busy)).toBe(
-		'maia judge failure'
+test('a check title cannot suppress a reported failure', () => {
+	const issue = factsOf(
+		{
+			id: 'intent',
+			name: 'I-1',
+			pr_number: 1,
+			held: false,
+			revision: null,
+			open: true,
+			facts: {
+				conflict: false,
+				review: false,
+				queued: false,
+				pushed_at: pushedAt,
+				checks: [{ name: 'lint', state: 'failed', title: '0 failed, 0 not reported, 1 open' }]
+			}
+		},
+		busy
 	);
-	expect(needs(pr({ checks: [judge('0 failed, 3 not reported, 0 open')] }), busy)).toBe(
-		'maia judge failure'
-	);
-	const ci = {
-		name: 'ci',
-		conclusion: 'failure',
-		output: { title: '0 failed, 0 not reported, 1 open' }
-	};
-	expect(needs(pr({ checks: [ci] }), busy)).toBe('ci failure');
-});
-
-test('stored check titles distinguish open work from a failed measurement', () => {
-	const reason = (title: string) =>
-		needs(
-			factsOf(
-				{
-					id: 'intent',
-					name: 'I-1',
-					pr_number: 1,
-					held: false,
-					facts: {
-						conflict: false,
-						review: false,
-						queued: false,
-						pushed_at: pushedAt,
-						checks: [{ name: 'maia judge', state: 'failed', title }]
-					}
-				},
-				busy
-			),
-			busy
-		);
-	expect(reason('0 failed, 0 not reported, 1 open')).toBeNull();
-	expect(reason('1 failed, 0 not reported, 1 open')).toBe('maia judge failure');
+	expect(needs(issue, busy)).toBe('lint failure');
 });

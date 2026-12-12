@@ -227,10 +227,19 @@ test('only trusted main jobs can get reporting identity and only measure touches
 	) as Workflow & { on: object };
 	expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
 	expect(wf.permissions).toEqual({ contents: 'read' });
-	expect(Object.keys(wf.jobs).sort()).toEqual(['measure', 'plan', 'report']);
+	expect(Object.keys(wf.jobs).sort()).toEqual(['measure', 'plan', 'quality', 'report']);
 	for (const [name, j] of Object.entries(wf.jobs)) {
 		expect(j.if).toBe("github.ref == 'refs/heads/main'");
-		expect(grantsToken(perms(wf, j))).toBe(name !== 'measure');
+		expect(grantsToken(perms(wf, j))).toBe(name === 'plan' || name === 'report');
+		if (name === 'quality') {
+			expect(j).toMatchObject({
+				needs: 'plan',
+				permissions: { contents: 'read' },
+				uses: './.github/workflows/ci.yml'
+			});
+			expect(j).not.toHaveProperty('secrets');
+			continue;
+		}
 		expect(touchesCommit(j)).toBe(name === 'measure');
 		expect(j.steps?.filter((s) => s.run?.includes('delivery/runner.ts')).map((s) => s.run)).toEqual(
 			(name === 'report' ? ['verify', 'report'] : [name]).map(
@@ -245,7 +254,7 @@ test('only trusted main jobs can get reporting identity and only measure touches
 		}
 	}
 	expect(wf.jobs.measure.needs).toBe('plan');
-	expect(wf.jobs.report.needs).toBe('measure');
+	expect(wf.jobs.report.needs).toEqual(['measure', 'quality']);
 	// Only after checking the exact package and recording provenance can Live advance.
 	expect(wf.jobs.report.steps?.slice(-3)).toEqual([
 		{ run: 'bun --no-env-file runner/delivery/runner.ts verify' },

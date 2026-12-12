@@ -125,13 +125,10 @@ test('a signed check delivery surfaces a failure only for a linked PR without a 
 });
 
 test('a current open todo stays work in progress, while an old draft or requested changes is actionable', async () => {
-	for (const pr of [921, 922, 923]) await intentWithPr(pr);
-	github.set(
-		921,
-		clean({
-			checks: [{ name: 'maia judge', state: 'failed', title: '0 failed, 0 not reported, 2 open' }]
-		})
-	);
+	const intent = await intentWithPr(921);
+	await run('todo.add', { intent, title: 'Still working' });
+	for (const pr of [922, 923]) await intentWithPr(pr);
+	github.set(921, clean());
 	github.set(922, clean({ draft: true, pushed_at: old }));
 	github.set(923, clean({ changes_requested: true }));
 	expect(await refresh()).toEqual({
@@ -139,6 +136,16 @@ test('a current open todo stays work in progress, while an old draft or requeste
 		922: 'its worker went quiet',
 		923: 'a review asked for changes'
 	});
+	github.set(921, clean({ pushed_at: old }));
+	expect((await refresh())[921]).toBe('its worker went quiet');
+	await sql("insert into delivery.change(intent,head,review,state) values($1,$2,$3,'failed')", [
+		intent,
+		'a'.repeat(40),
+		'b'.repeat(64)
+	]);
+	expect((await stalls())[921]).toBe('Live verification failed');
+	await sql('update pr_facts set head_sha=$1 where pr_number=921', ['c'.repeat(40)]);
+	expect((await stalls())[921]).toBe('its worker went quiet');
 	expect(fired).toEqual([]);
 });
 

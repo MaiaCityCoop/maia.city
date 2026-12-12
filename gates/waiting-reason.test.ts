@@ -6,26 +6,23 @@ import { useLocal } from '../test/helpers/local';
 
 const { run, ctx } = useLocal('waiting');
 
-const green: PrCheck[] = ['ci', 'gates / gates', 'maia judge'].map((name) => ({
-	name,
-	state: 'passed'
-}));
-const pr: PrFacts = { conflict: false, review: false, queued: false, checks: green };
-const check = (state: PrCheck['state']): PrCheck[] => [{ name: 'ci', state }, ...green.slice(1)];
-
+const pr: PrFacts = { base: 'main', conflict: false, review: false, queued: false, checks: [] };
+const check = (state: PrCheck['state']): PrCheck[] => [{ name: 'lint', state }];
 test('each blocker is named, and no open PR is without a reason', async () => {
-	const { waitingReason } = await import('../api/shared');
+	const { waitingReason, prStatus } = await import('../api/shared');
 	const cases: [any, RegExp][] = [
 		[{ ...pr, conflict: true }, /merge conflict/],
 		[{ ...pr, review: true }, /person.*approv/],
-		[{ ...pr, checks: check('failed') }, /failed: ci/],
-		[{ ...pr, queued: true }, /queued/],
-		[{ ...pr, checks: check('running') }, /running: ci/],
-		[{ ...pr, checks: green.slice(1) }, /missing: ci/],
-		[pr, /passed/],
+		[{ ...pr, checks: check('failed') }, /failed: lint/],
+		[{ ...pr, draft: true }, /draft/],
+		[{ ...pr, checks: check('running') }, /running: lint/],
+		[{ ...pr, checks: check('passed') }, /Live submission/],
+		[pr, /Live submission/],
 		[undefined, /not read/]
 	];
 	for (const [facts, says] of cases) expect(waitingReason(facts, null)).toMatch(says);
+	expect(prStatus({ ...pr, checks: check('failed') }, 'verified').state).toBe('failed');
+	expect(prStatus(pr, 'verified').state).toBe('verified');
 	expect(waitingReason(pr, 'Which colour?')).toMatch(/person.*decision/);
 });
 

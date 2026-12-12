@@ -9,9 +9,22 @@ const yaml = (p: string) => Bun.YAML.parse(readFileSync(p, 'utf8')) as any;
 test('snapshot measurement and CI depend on every mandatory job and time out without blocking the queue', () => {
 	const wf = yaml('.github/workflows/verify-snapshot.yml');
 	expect(wf.jobs.measure.needs).toBe('plan');
-	expect(wf.jobs.report.needs).toBe('measure');
+	expect(wf.jobs.report.needs).toEqual(['measure', 'quality']);
+	expect(wf.jobs.quality.with.candidate).toBe('${{ inputs.candidate }}');
+	expect(
+		wf.jobs.report.steps.find((s: { uses?: string }) =>
+			s.uses?.startsWith('actions/download-artifact')
+		).with['artifact-ids']
+	).toBe('${{ needs.measure.outputs.evidence }}');
 	const ci = yaml('.github/workflows/ci.yml');
 	expect(Object.keys(ci.on)).toContain('merge_group');
+	expect(ci.on.workflow_call.inputs.candidate).toEqual({ type: 'string', required: true });
+	for (const job of [ci.jobs.lanes, ci.jobs.proofs, ci.jobs.e2e]) {
+		expect(job.steps[0].with).toEqual({
+			ref: '${{ inputs.candidate || github.sha }}',
+			'persist-credentials': false
+		});
+	}
 	expect(ci.jobs.report).toBeUndefined();
 	for (const job of Object.values(ci.jobs) as {
 		permissions?: object;

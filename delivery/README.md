@@ -16,6 +16,12 @@ Run `bun --no-env-file delivery/rehearse.ts preview.json` in the clean checkout 
 
 A version covers the source bytes, runner, filter, rule and tolerance. The checkout manifest binds the version to a location and baseline for execution. A move preserves the definition and invalidates placement-specific evidence. The proof covers measured values, limits, snapshot, manifest and artifact. The manifest includes the tree, dependencies, toolchain, runner and environment.
 
+## Linux rehearsal before activation
+
+Use a reviewed draft SHA and a sanitized, full-hash gate preview for that exact tree. Run the offline command above first. From a disposable detached checkout of the draft, create a single child commit adding only the regular file `.rehearsal-preview.json` with that preview. The preview will be visible in Git history. Do not include credentials, source exports or unrelated MCP results.
+
+Push that child once to a new `refs/heads/rehearse/<40-character draft SHA>` in this repository. The read-only workflow verifies the parent and sole addition before running the draft's own trusted setup. Both runner and candidate checkouts use the parent commit. Only the isolated measurement subprocess receives that parent as its synthetic GITHUB_SHA. The rehearsal uses the same sandbox, build, verification inputs, measurement command, artifact validation and verdict calculation as the snapshot path. Compare the logged policy digest and candidate SHA with the offline review. The log records the archive digest and check count. No artifact is published, no Live proof is submitted and no approval is granted. The 30-minute diagnostic timeout does not extend the Live lease.
+
 ## Report authentication
 
 Live installs the obligations and policy in one transaction. Each composed snapshot accepts one assignment to a GitHub run, attempt and trusted main commit. The reporting job requests a short-lived OIDC token whose audience covers the entire report. The planning job uses a separate audience to request the exact authorized checks. The measurement job has no OIDC permission. Keep candidate execution isolated from reporting. Live verifies the token, reconstructs the obligations and computes all verdicts from raw measurements. PostgreSQL accepts a single completion while the exact assignment is current.

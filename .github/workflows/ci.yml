@@ -9,6 +9,9 @@ on:
   # I-59: GitHub's merge queue tests each PR on top of main before it lands.
   merge_group:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate: { type: string, required: true }
 
 permissions:
   contents: read
@@ -22,6 +25,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate || github.sha }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       # Neon Functions run Node 24: the bundle lane loads the deployed API there.
@@ -31,6 +37,8 @@ jobs:
       # (I-23), unit + adapter contract + MCP tests (PGlite), and the API bundle on Node 24.
       - name: Checks, tests and builds in parallel lanes
         run: bun run ci:lanes
+        env:
+          MAIA_SNAPSHOT_CANDIDATE: ${{ inputs.candidate }}
       # I-210: TLC checks the TLA+ models of the actor engine, its outbox and the claims (models/).
       # TLC is one pinned jar, verified by SHA-256 and kept in a cache keyed on its version; the
       # runner image brings Java, so nothing is installed at run time (G-105).
@@ -38,6 +46,7 @@ jobs:
         id: tlc
         run: echo "version=$(bun -e "console.log((await import('./scripts/tlc.ts')).TLC.version)")" >> "$GITHUB_OUTPUT"
       - name: TLC cache
+        if: ${{ !inputs.candidate }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/tla
@@ -55,12 +64,16 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate || github.sha }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - name: Lean version
         id: lean
         run: echo "version=$(bun -e "console.log((await import('./scripts/lean.ts')).LEAN.version)")" >> "$GITHUB_OUTPUT"
       - name: Lean cache
+        if: ${{ !inputs.candidate }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/lean
@@ -74,6 +87,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate || github.sha }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       # I-79: no system packages at run time. The browser comes from a cache keyed on the
@@ -82,6 +98,7 @@ jobs:
         id: pw
         run: echo "version=$(bun -e "console.log(require('@playwright/test/package.json').version)")" >> "$GITHUB_OUTPUT"
       - name: Browser cache
+        if: ${{ !inputs.candidate }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
