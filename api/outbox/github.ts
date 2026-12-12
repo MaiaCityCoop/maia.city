@@ -32,7 +32,6 @@ export const github = adapter<GithubWrite>({
 			key: (w) => 'snapshot:' + w.snapshot,
 			deliver: async (ctx, w, id) => {
 				const f = await forge();
-				if (!f.dispatch) throw Error('no_dispatch');
 				const { dispatchSnapshot, reconcileDispatch } = await import('../ops/snapshot');
 				try {
 					if (await dispatchSnapshot(ctx.db.pool, w.snapshot, f.dispatch)) return true;
@@ -47,12 +46,11 @@ export const github = adapter<GithubWrite>({
 			requiresCommit: true,
 			key: (w) => 'pr:' + w.branch,
 			deliver: async (ctx, w, id) => {
-				const f = await forge();
-				const open = f.openPr ?? (await import('../forge')).noOpenPr;
+				const { openPr } = await forge();
 				if (!w.intent && w.branch === RULE_SCORES_BRANCH && w.files?.length)
-					return { number: await open(w) };
+					return { number: await openPr(w) };
 				const { deliverRequestedPr } = await import('../ops/intent-pr');
-				return deliverRequestedPr(ctx, id, w, open);
+				return deliverRequestedPr(ctx, id, w, openPr);
 			}
 		}
 	}

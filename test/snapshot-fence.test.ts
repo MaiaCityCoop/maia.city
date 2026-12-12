@@ -8,7 +8,7 @@ const policy = '1'.repeat(64),
 const opened: string[] = [];
 let leased = false;
 const forge = recordingForge({
-	check: async () => {
+	onCheck: async () => {
 		const [{ inflight }] = await sql(
 			"select not_before>now() and sent_at is null as inflight from forge_outbox where kind='check'"
 		);

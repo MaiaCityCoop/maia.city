@@ -88,8 +88,3 @@ export async function openOrUpdatePr(call: PrCall, repo: string, o: PrWrite): Pr
 	}
 	return pr.number;
 }
-
-/** What the outbox does with a PR write where the forge cannot open PRs. */
-export function noOpenPr(): never {
-	throw new Error('no_open_pr');
-}

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { claims } from './helpers/fixtures';
 import { REPOSITORY } from '../api/urls';
 
 const file = readFileSync('.github/workflows/delivery.yml', 'utf8');
@@ -155,7 +156,7 @@ esac
 			{ status: 'queued' },
 			{ conclusion: 'failure' },
 			{ path: 'other.yml' },
-			{ event: 'push' },
+			{ event: claims.main(sha).event },
 			{ head_repository: { full_name: 'fork/project' } }
 		])
 			expect(attempt(change)).toEqual([1, false]);

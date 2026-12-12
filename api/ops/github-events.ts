@@ -87,7 +87,7 @@ export async function applyDelivery(ctx: OpContext, id: string, event: string, p
 /** Refresh all open PR facts when a webhook was missed. */
 export async function refreshOpen(ctx: OpContext) {
 	const prs = await getForge()
-		?.openPulls?.()
+		?.openPulls()
 		.catch((e: Error) => {
 			log('warn', 'github.refresh_failed', { error: e });
 			return null;

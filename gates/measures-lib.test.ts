@@ -1,3 +1,4 @@
+import { setupViolations } from '../test/helpers/measure';
 // I-330 (slice 1 of I-311): a measure in gates/arch lists and reads the repository through
 // gates/arch/lib.ts, not with its own walk. Pins:
 //   - the measures this slice moved import lib.ts and list no files themselves (no readdirSync,
@@ -117,14 +118,7 @@ test('lib.ts blanks comments keeping lines, finds a line by offset and reports a
 });
 
 test('gates/arch/test-setup-copies.ts counts each setup copy once, not lib.ts or test/helpers', () => {
-	const dir = tree({
-		'test/a.test.ts': 'await startLocal();',
-		'test/helpers/local.ts': 'await startLocal();',
-		'gates/arch/walks.ts': "readdirSync('api');",
-		'gates/arch/lib.ts': "readdirSync('.');",
-		'test/golden/surface/ops.json': '{}',
-		'test/b.test.ts': `const ci = { ${'event'}: 'push' };`
-	});
+	const dir = tree(setupViolations);
 	try {
 		git(dir, 'init', '-q');
 		git(dir, 'add', '.');

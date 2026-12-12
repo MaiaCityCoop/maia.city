@@ -28,6 +28,23 @@ export async function allPages<T>(name: string, input: object = {}, limit = 500)
 	}
 }
 
+function poll(refresh: () => void, every: number) {
+	const tick = () => {
+		if (!document.hidden) refresh();
+	};
+	const timer = setInterval(tick, every);
+	document.addEventListener('visibilitychange', tick);
+	return () => {
+		clearInterval(timer);
+		document.removeEventListener('visibilitychange', tick);
+	};
+}
+
+/** A local clock with the same visibility and teardown rules as a live query. */
+export function visibleInterval(refresh: () => void, every: number) {
+	$effect(() => poll(refresh, every));
+}
+
 export type Query<T> = {
 	/** The last answer; undefined until the first one (or the stored seed) arrives. */
 	readonly value: T | undefined;
@@ -76,15 +93,7 @@ export function query<T>(
 	$effect(() => {
 		void reload(); // its failure is shown as error
 		if (!every) return;
-		const tick = () => {
-			if (!document.hidden) void reload();
-		};
-		const timer = setInterval(tick, every);
-		document.addEventListener('visibilitychange', tick);
-		return () => {
-			clearInterval(timer);
-			document.removeEventListener('visibilitychange', tick);
-		};
+		return poll(reload, every);
 	});
 
 	return {

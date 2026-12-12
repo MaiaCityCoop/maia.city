@@ -7,8 +7,8 @@ import { checkState as classify, type CheckContext } from './checks';
 import { config } from './config';
 import { gh } from './forge-http';
 import { reporting } from './forge-pipeline';
-import { noOpenPr, openOrUpdatePr, type PrCall, type PrWrite } from './forge-pr';
-export { noOpenPr, type PrWrite };
+import { openOrUpdatePr, type PrCall, type PrWrite } from './forge-pr';
+export type { PrWrite };
 import { snapshotWorkflow } from './urls';
 import type { Statement } from './provenance';
 import type { Ruleset } from './rulesets';
@@ -27,22 +27,22 @@ export type Forge = {
 	/** I-61: what these PRs wait on, by number. */
 	pulls(numbers: number[], withReview?: boolean): Promise<Record<number, PrFacts>>;
 	/** I-94: the commits a branch or commit holds, newest first, up to pages of 100. */
-	history?(ref: string, pages: number): Promise<string[]>;
-	dispatch?(inputs: SnapshotTarget): Promise<string>;
+	history(ref: string, pages: number): Promise<string[]>;
+	dispatch(inputs: SnapshotTarget): Promise<string>;
 	/** I-228: the files a commit changes against a base (GitHub's three-dot compare). */
-	compare?(base: string, head: string): Promise<{ path: string; status: string }[]>;
+	compare(base: string, head: string): Promise<{ path: string; status: string }[]>;
 	/** I-228: one file's bytes at a commit. */
-	raw?(path: string, sha: string): Promise<Uint8Array>;
+	raw(path: string, sha: string): Promise<Uint8Array>;
 	/** I-299: opens (or updates, and marks ready) the PR of an intent's branch as the App. */
-	openPr?(o: PrWrite): Promise<number>;
+	openPr(o: PrWrite): Promise<number>;
 	/** I-319: all open PR snapshots for refreshing pr_facts. */
-	openPulls?(): Promise<OpenPr[]>;
+	openPulls(): Promise<OpenPr[]>;
 	/** I-274: when each workflow run created since then started and ended (read-only). */
-	runTimes?(since: number): Promise<RunTime[]>;
+	runTimes(since: number): Promise<RunTime[]>;
 	/** I-255: the repository's rulesets on GitHub, each read whole. */
-	rulesets?(): Promise<Ruleset[]>;
+	rulesets(): Promise<Ruleset[]>;
 	/** I-255: the attestation statements GitHub holds for a sha256 digest; none is []. */
-	attestations?(digest: string): Promise<Statement[]>;
+	attestations(digest: string): Promise<Statement[]>;
 };
 
 type OpenPr = { number: number; sha: string; facts: PrFacts };
@@ -217,32 +217,34 @@ export function appToken(appId: string, pem: string, repo: string) {
 	};
 }
 
+async function readPulls(repo: string, token: string, numbers: number[], withReview = false) {
+	const [owner, name] = repo.split('/');
+	const revision = withReview
+		? 'state isCrossRepository headRefName headRefOid reviews(last:1,states:[APPROVED]) {nodes {id commit {oid}}}'
+		: '';
+	const fields = numbers
+		.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} ${revision} }`)
+		.join(' ');
+	const query = `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
+	const res = await gh<{ data?: { repository: Record<string, Pull | null> } }>('/graphql', token, {
+		method: 'POST',
+		body: JSON.stringify({ query })
+	});
+	const found: Record<number, PrFacts> = {};
+	for (const n of numbers) {
+		const p = res.data?.repository[`p${n}`];
+		if (p) found[n] = toFacts(p);
+	}
+	return found;
+}
+
 function appForge(appId: string, pem: string, repo: string): Forge {
 	const installationToken = appToken(appId, pem, repo);
 	const call: PrCall = async (method, path, body) =>
 		gh(path, await installationToken(), { method, body: JSON.stringify(body) });
 	return {
-		async pulls(numbers, withReview = false) {
-			const [owner, name] = repo.split('/');
-			const revision = withReview
-				? 'state isCrossRepository headRefName headRefOid reviews(last:1,states:[APPROVED]) {nodes {id commit {oid}}}'
-				: '';
-			const fields = numbers
-				.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} ${revision} }`)
-				.join(' ');
-			const query = `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
-			const res = await gh<{ data?: { repository: Record<string, Pull | null> } }>(
-				'/graphql',
-				await installationToken(),
-				{ method: 'POST', body: JSON.stringify({ query }) }
-			);
-			const found: Record<number, PrFacts> = {};
-			for (const n of numbers) {
-				const p = res.data?.repository[`p${n}`];
-				if (p) found[n] = toFacts(p);
-			}
-			return found;
-		},
+		pulls: async (numbers, withReview) =>
+			readPulls(repo, await installationToken(), numbers, withReview),
 		async dispatch(inputs) {
 			const result = await gh<{ workflow_run_id: number }>(
 				`/repos/${repo}/actions/workflows/${snapshotWorkflow}/dispatches`,

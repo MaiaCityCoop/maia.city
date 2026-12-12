@@ -96,12 +96,12 @@
 		<p role="status">Loading…</p>
 	{/if}
 	{#if lanes && !lanes.length}
-		<p class="meta">No actor flow is declared yet.</p>
+		<p class="meta text-sm">No actor flow is declared yet.</p>
 	{/if}
 	{#if lanes?.length}
 		<header class="top">
 			{#if summary}
-				<p class="summary">{summary}</p>
+				<p class="summary text-sm">{summary}</p>
 			{/if}
 			{#if told}
 				<div class="zoom" role="group" aria-label="View">
@@ -151,10 +151,10 @@
 			<p class="error" role="alert">{routed.error}</p>
 		{/if}
 		{#if picked && !route && !routed.error}
-			<p class="meta" role="status">Reading {picked}…</p>
+			<p class="meta text-sm" role="status">Reading {picked}…</p>
 		{/if}
 		{#if route}
-			<p class="meta">
+			<p class="meta text-sm">
 				{subjectName(route.subject)} is in <strong>{route.state}</strong>; {route.steps.length}
 				steps, {route.waiting.length} waiting.
 			</p>
@@ -167,12 +167,12 @@
 					</button>
 				{/each}
 			{:else}
-				<p class="meta">No subject yet.</p>
+				<p class="meta text-sm">No subject yet.</p>
 			{/each}
 		</div>
 	</AsideSection>
 	<AsideSection heading="Legend">
-		<ul class="legend">
+		<ul class="legend text-sm">
 			{#each LEGEND[view] as [type, label] (type)}
 				<li data-type={type}>
 					<span class="key" aria-hidden="true">
@@ -185,7 +185,7 @@
 			{/each}
 		</ul>
 		{#if view === 'states'}
-			<p class="meta">
+			<p class="meta text-sm">
 				Edges: messages in, transitions taken, effects waiting; dotted, an answer back.
 			</p>
 		{/if}
@@ -207,7 +207,6 @@
 	}
 	.meta {
 		color: var(--muted);
-		font-size: var(--text-sm);
 	}
 	.picks {
 		display: flex;
@@ -240,7 +239,6 @@
 		flex: 1 1 20rem;
 		margin: 0;
 		color: var(--ink);
-		font-size: var(--text-sm);
 	}
 	.zoom {
 		display: flex;
@@ -261,7 +259,6 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		font-size: var(--text-sm);
 	}
 	.legend li {
 		display: grid;

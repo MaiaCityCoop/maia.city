@@ -1,5 +1,6 @@
 // I-61: every card with an open PR says why it waits. I-220: what it waits on is stored as GitHub's
 // webhook (or the reconcile pass's refresh) reports it, and the board follows it live.
+import { recordingForge } from '../test/helpers/fixtures';
 import { expect, test } from 'bun:test';
 import type { PrCheck, PrFacts } from '../api/shared';
 import { useLocal } from '../test/helpers/local';
@@ -27,19 +28,21 @@ test('each blocker is named, and no open PR is without a reason', async () => {
 });
 
 test('live keeps the facts of every open PR, and the card shows the reason', async () => {
-	const { setForge } = (await import('../api/forge')) as any;
+	const { setForge } = await import('../api/forge');
 
 	const open = await run('intent.create', { title: 'Open' });
 	await run('intent.update', { intent: open.id, pr_number: 7 });
 	await run('intent.create', { title: 'No PR' });
 	let asked = 0;
-	setForge({
-		// I-319: the fallback reads every open PR's snapshot in one call.
-		openPulls: async () => {
-			asked++;
-			return [{ number: 7, sha: 'f'.repeat(40), at: 0, facts: { ...pr, conflict: true } }];
-		}
-	});
+	setForge(
+		recordingForge({
+			// I-319: the fallback reads every open PR's snapshot in one call.
+			openPulls: async () => {
+				asked++;
+				return [{ number: 7, sha: 'f'.repeat(40), at: 0, facts: { ...pr, conflict: true } }];
+			}
+		}).forge
+	);
 	// Read from GitHub once (here the refresh; on live mostly the webhook), then from the table.
 	const { refreshOpen } = await import('../api/ops/github-events');
 	await refreshOpen(ctx);

@@ -4,13 +4,12 @@
 // through the forge (the one GitHub seam) and proposes a new version of every gate whose
 // spec.path it is: same runner, spec, rule and tolerance, the source stored by hash. Only the
 // session holding the intent's claim may call it, the commit must be on the intent's branch and
-// the bytes are read at that commit, and a proposal still waits for the judge at merge.
+// the bytes are read at that commit, and a proposal awaits signed policy approval.
 import { afterEach, beforeAll, expect, test } from 'bun:test';
-import type { Forge } from '../api/forge';
-import { defHash } from '../api/gates';
-import { blobHash } from '../api/ops/intents';
+import { defHash, sourceHash } from '../api/gates';
 import { activeGate } from '../test/helpers/active-gate';
 import { ada, bob, useBrain } from '../test/helpers/brain';
+import { gateDef, b64, recordingForge } from '../test/helpers/fixtures';
 
 const { run, sql } = useBrain('gate-from-branch');
 const person = { id: 'u-sam', name: 'Sam', role: 'admin', liveRole: 'admin', agent: false };
@@ -41,9 +40,7 @@ let reads: { path: string; sha: string }[] = [];
 let gates: Record<string, { id: string; def_hash: string }> = {};
 
 async function fakeGithub(onRead?: () => Promise<void>) {
-	const forge: Forge = {
-		check: async () => {},
-		pulls: async () => ({}),
+	const { forge } = recordingForge({
 		history: async (ref) => (ref === BRANCH ? [PUSHED, OLDER] : [ELSEWHERE]),
 		compare: async (base, head) => {
 			if (base !== 'main' || head !== PUSHED) throw new Error(`compared ${base}...${head}`);
@@ -55,7 +52,7 @@ async function fakeGithub(onRead?: () => Promise<void>) {
 			if (sha !== PUSHED || !(path in AT_PUSHED)) throw new Error(`no ${path} at ${sha}`);
 			return bytes(AT_PUSHED[path]);
 		}
-	};
+	});
 	(await import('../api/forge')).setForge(forge);
 }
 afterEach(async () => {
@@ -63,16 +60,15 @@ afterEach(async () => {
 	(await import('../api/forge')).setForge(null);
 });
 
-const gate = (path: string, src: string, rule = '>= 1', tolerance = 0.05) => ({
-	title: `Measures ${path}`,
-	runner: 'metric',
-	spec: { path },
-	rule,
-	tolerance,
-	strength: 'measured',
-	scope: 'global',
-	source: { base64: Buffer.from(src).toString('base64') }
-});
+const gate = (path: string, src: string, rule = '>= 1', tolerance = 0.05) =>
+	gateDef(path, {
+		title: `Measures ${path}`,
+		runner: 'metric',
+		rule,
+		tolerance,
+		scope: 'global',
+		source: { base64: b64(src) }
+	});
 
 beforeAll(async () => {
 	gates = {
@@ -102,7 +98,7 @@ test('the holder proposes a new version of every changed gate file in one call',
 			spec: { path },
 			rule,
 			tolerance,
-			source_hash: blobHash(bytes(src))
+			source_hash: sourceHash(bytes(src))
 		});
 	expect(out.proposed.map((p: any) => [p.gate, p.path, p.def_hash, p.source_hash]).sort()).toEqual(
 		[
@@ -110,13 +106,13 @@ test('the holder proposes a new version of every changed gate file in one call',
 				gates.a.id,
 				'gates/fb-a.test.ts',
 				want(AT_PUSHED['gates/fb-a.test.ts'], '>= 3', 0.02, 'gates/fb-a.test.ts'),
-				blobHash(bytes(AT_PUSHED['gates/fb-a.test.ts']))
+				sourceHash(bytes(AT_PUSHED['gates/fb-a.test.ts']))
 			],
 			[
 				gates.b.id,
 				'gates/fb-b.test.ts',
 				want(AT_PUSHED['gates/fb-b.test.ts'], '>= 1', 0.05, 'gates/fb-b.test.ts'),
-				blobHash(bytes(AT_PUSHED['gates/fb-b.test.ts']))
+				sourceHash(bytes(AT_PUSHED['gates/fb-b.test.ts']))
 			]
 		].sort()
 	);
@@ -141,7 +137,7 @@ test('the holder proposes a new version of every changed gate file in one call',
 	);
 	expect(changes.map((c) => c.gate_id).sort()).toEqual([gates.a.id, gates.b.id].sort());
 	const stored = await sql(`SELECT size FROM blob WHERE hash = $1`, [
-		blobHash(bytes(AT_PUSHED['gates/fb-a.test.ts']))
+		sourceHash(bytes(AT_PUSHED['gates/fb-a.test.ts']))
 	]);
 	expect(stored[0]?.size).toBe(bytes(AT_PUSHED['gates/fb-a.test.ts']).length);
 });

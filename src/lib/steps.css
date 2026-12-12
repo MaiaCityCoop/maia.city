@@ -41,3 +41,53 @@
 .tracking-tight {
 	letter-spacing: var(--tracking-tight);
 }
+
+:is(.empty, .error).padded {
+	padding: var(--space-4);
+}
+.error.spaced {
+	margin: var(--space-3);
+}
+.error.wrap {
+	overflow-wrap: anywhere;
+}
+/* Shared dense list and review typography. Keep exact optical sizes on small screens. */
+.text-micro {
+	font-size: 0.62rem;
+}
+.text-fine {
+	font-size: 0.68rem;
+}
+.text-tiny {
+	font-size: 0.7rem;
+}
+.text-caption {
+	font-size: 0.75rem;
+}
+.text-compact {
+	font-size: 0.78rem;
+}
+.text-detail {
+	font-size: 0.85rem;
+}
+.text-copy {
+	font-size: 0.88rem;
+}
+.text-item {
+	font-size: 0.92rem;
+}
+.text-lead {
+	font-size: 1.05rem;
+}
+.tracking-tag {
+	letter-spacing: 0.12em;
+}
+.radius-card {
+	border-radius: var(--radius);
+}
+.radius-circle {
+	border-radius: 50%;
+}
+.radius-tile {
+	border-radius: 10px;
+}

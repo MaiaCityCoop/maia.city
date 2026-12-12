@@ -48,9 +48,9 @@
 		style:width="{n.w}px"
 		style:height="{n.h}px"
 	>
-		<span class="who">
+		<span class="who text-sm">
 			{#if n.sub}
-				<span class="flow">{n.sub}</span>
+				<span class="flow text-xs">{n.sub}</span>
 			{/if}
 			<strong>{n.name}</strong>
 		</span>
@@ -74,16 +74,16 @@
 		onclick={onpick}
 	>
 		{#if n.start}
-			<span class="start">Start · {n.start}</span>
+			<span class="start radius-pill text-xs">Start · {n.start}</span>
 		{/if}
 		<span class="title">{n.name}</span>
 		{#if n.sub}
-			<span class="sub">{n.sub}</span>
+			<span class="sub text-xs">{n.sub}</span>
 		{/if}
 		{#if why}
-			<span class="why">{why}</span>
+			<span class="why text-xs">{why}</span>
 		{:else if n.stats}
-			<span class="count">
+			<span class="count text-xs">
 				{n.stats.instances} in it now{#if n.stats.waiting}
 					&nbsp;· {n.stats.waiting} waiting
 				{/if}{#if n.stats.failed}
@@ -92,13 +92,13 @@
 				{/if}
 			</span>
 		{:else if n.traced}
-			<span class="count">from the trace</span>
+			<span class="count text-xs">from the trace</span>
 		{/if}
 		{#if n.note}
-			<span class="note">{n.note}</span>
+			<span class="note text-xs">{n.note}</span>
 		{/if}
 		{#if n.end}
-			<span class="endmark">End</span>
+			<span class="endmark radius-pill text-xs">End</span>
 		{/if}
 	</button>
 {:else}
@@ -120,13 +120,15 @@
 	>
 		<span class="head">
 			<span class="mark"><Icon name={TYPES[n.type].icon} size={15} /></span>
-			<span class="type">{n.type === 'actor' ? 'Actor' : TYPES[n.type].label}</span>
-			<strong>{n.name}</strong>
+			<span class="type text-xs tracking-label"
+				>{n.type === 'actor' ? 'Actor' : TYPES[n.type].label}</span
+			>
+			<strong class="text-xs">{n.name}</strong>
 		</span>
 		{#if why}
-			<span class="why">{why}</span>
+			<span class="why text-xs">{why}</span>
 		{:else if n.stats}
-			<span class="sub">
+			<span class="sub text-xs">
 				{n.stats.instances} in it{#if n.stats.waiting}
 					&nbsp;· {n.stats.waiting} waiting
 				{/if}{#if n.stats.failed}
@@ -135,7 +137,7 @@
 				{/if}
 			</span>
 		{:else if n.sub}
-			<span class="sub">{n.sub}</span>
+			<span class="sub text-xs">{n.sub}</span>
 		{/if}
 	</button>
 {/if}
@@ -174,17 +176,14 @@
 	.type {
 		flex: none;
 		color: var(--tone);
-		font-size: var(--text-xs);
 		font-weight: 600;
 		text-transform: uppercase;
-		letter-spacing: var(--tracking-label);
 	}
 	strong {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 	}
 	.sub,
 	.why {
@@ -192,7 +191,6 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--muted);
-		font-size: var(--text-xs);
 	}
 	.why {
 		color: var(--amber-dark);
@@ -254,17 +252,14 @@
 		gap: 0.1rem;
 		max-width: 7rem;
 		color: var(--navy);
-		font-size: var(--text-sm);
 	}
 	.who strong {
 		font-family: inherit;
-		font-size: var(--text-sm);
 		white-space: normal;
 	}
 	.flow {
 		color: var(--muted);
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 	}
 	.step {
 		justify-content: flex-start;
@@ -291,7 +286,6 @@
 	}
 	.count {
 		color: var(--navy);
-		font-size: var(--text-xs);
 		font-weight: 600;
 	}
 	.note {
@@ -300,14 +294,11 @@
 		white-space: nowrap;
 		color: var(--muted);
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 	}
 	.start,
 	.endmark {
 		position: absolute;
 		padding: 0.05rem 0.5rem;
-		border-radius: var(--radius-pill);
-		font-size: var(--text-xs);
 		font-weight: 600;
 		white-space: nowrap;
 	}

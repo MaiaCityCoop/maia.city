@@ -58,6 +58,31 @@ async function current(ctx: OpContext, id: string) {
 }
 
 type Summary = NonNullable<Awaited<ReturnType<typeof review>>>['summary'];
+async function installChanges(ctx: OpContext, r: Summary) {
+	const changes = JSON.stringify(r.changes);
+	const installed = await ctx.db.query(
+		`
+ with edits as (select id,before,after from jsonb_to_recordset($1::jsonb) as e(id uuid,before text,after text))
+ update gate g set state=case when e.after is null then 'retired' else 'active' end,
+ def_hash=d.def_hash,runner=d.runner,spec=d.spec,rule=d.rule,
+ title=coalesce(d.title,g.title),description=coalesce(d.description,g.description),
+ activated_by=$2,activated_at=now(),updated_at=now()
+ from edits e join gate_def d on d.gate_id=e.id and d.def_hash=coalesce(e.after,e.before)
+ where g.id=e.id and (case when g.state='active' then g.def_hash end) is not distinct from e.before returning g.id`,
+		[changes, ctx.user.id]
+	);
+	if (installed.length !== r.changes.length) throw new OpError(400, 'gate_changed');
+	if (r.intent)
+		await ctx.db.query(
+			`
+ update gate_change c set applied_at=now(),applied_sha=$3,prev_def_hash=e.before,
+ prev_state=case when e.before is null then 'draft' else 'active' end
+ from jsonb_to_recordset($1::jsonb) as e(id uuid,before text)
+ where c.intent_id=$2 and c.gate_id=e.id and c.applied_at is null`,
+			[changes, r.intent, r.base]
+		);
+}
+
 async function apply(ctx: OpContext, r: Summary) {
 	// Never move the cursor back or invalidate admitted work. The initial insert
 	// additionally holds the database fence against unsent legacy effects.
@@ -119,28 +144,7 @@ async function apply(ctx: OpContext, r: Summary) {
 		)
 			throw new OpError(400, 'invalid_rollback');
 	}
-	const changes = JSON.stringify(r.changes);
-	const installed = await ctx.db.query(
-		`
- with edits as (select id,before,after from jsonb_to_recordset($1::jsonb) as e(id uuid,before text,after text))
- update gate g set state=case when e.after is null then 'retired' else 'active' end,
- def_hash=d.def_hash,runner=d.runner,spec=d.spec,rule=d.rule,
- title=coalesce(d.title,g.title),description=coalesce(d.description,g.description),
- activated_by=$2,activated_at=now(),updated_at=now()
- from edits e join gate_def d on d.gate_id=e.id and d.def_hash=coalesce(e.after,e.before)
- where g.id=e.id and (case when g.state='active' then g.def_hash end) is not distinct from e.before returning g.id`,
-		[changes, ctx.user.id]
-	);
-	if (installed.length !== r.changes.length) throw new OpError(400, 'gate_changed');
-	if (r.intent)
-		await ctx.db.query(
-			`
- update gate_change c set applied_at=now(),applied_sha=$3,prev_def_hash=e.before,
- prev_state=case when e.before is null then 'draft' else 'active' end
- from jsonb_to_recordset($1::jsonb) as e(id uuid,before text)
- where c.intent_id=$2 and c.gate_id=e.id and c.applied_at is null`,
-			[changes, r.intent, r.base]
-		);
+	await installChanges(ctx, r);
 	if (stream)
 		await ctx.db.query('update delivery.stream set runner=$1,policy=$2 where singleton', [
 			r.runner,

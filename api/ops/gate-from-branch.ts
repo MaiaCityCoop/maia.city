@@ -49,11 +49,7 @@ type FromBranch = {
 };
 
 /** I-228: each changed gates/ file at the commit becomes a new version of the gates it is the path of. */
-async function fromBranch(
-	ctx: OpContext,
-	forge: Required<Pick<Forge, 'compare' | 'raw'>>,
-	commit: string
-) {
+async function fromBranch(ctx: OpContext, forge: Pick<Forge, 'compare' | 'raw'>, commit: string) {
 	const files = (await forge.compare('main', commit)).filter((f) => f.path.startsWith('gates/'));
 	const sources = new Map<string, Uint8Array>();
 	const measured = await ctx.db.query<{ path: string }>(
@@ -136,11 +132,10 @@ export const gateFromBranchOps = [
 			const id = await intentId(ctx, i.intent);
 			const { branch, token } = await editing(ctx, id, heldBranch);
 			const forge = getForge();
-			if (!forge?.history || !forge.compare || !forge.raw)
-				throw new OpError(400, 'no_forge: live cannot read GitHub here');
+			if (!forge) throw new OpError(400, 'no_forge: live cannot read GitHub here');
 			if (!(await forge.history(branch, 5)).includes(i.commit))
 				throw new OpError(400, `bad_input: ${i.commit} is not on the intent's branch ${branch}`);
-			const prepared = await fromBranch(ctx, { compare: forge.compare, raw: forge.raw }, i.commit);
+			const prepared = await fromBranch(ctx, forge, i.commit);
 			return editing(ctx, id, async (t, id) => {
 				const now = await heldBranch(t, id);
 				if (now.branch !== branch || now.token !== token) throw new OpError(403, 'not_holder');

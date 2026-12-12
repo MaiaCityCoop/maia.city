@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { short } from './format';
 	// Only the attested snapshot reviewed here can be signed. Live verifies the passkey.
 	import { errorText, op } from './data.svelte';
 	import { startAuthentication } from '@simplewebauthn/browser';
@@ -87,9 +88,9 @@
 {#if release}
 	<button
 		type="button"
-		class="sign"
+		class="sign radius-tile"
 		disabled={busy}
-		title={`${release.name}: ${release.candidate.slice(0, 7)}, ${release.intents.map((i) => i.name).join(', ')}`}
+		title={`${release.name}: ${short(release.candidate)}, ${release.intents.map((i) => i.name).join(', ')}`}
 		onclick={signIt}
 	>
 		{busy ? 'Signing...' : signLabel(release.intents)}
@@ -97,8 +98,8 @@
 	<!-- I-291: one compact card per intent (I-272's review): title, a chip row (loosens in red first)
      and its numbers; the First principles, the gate changes and the diff open on tap. I-14: the
      gate changes are part of what the signature covers. -->
-	<details class="rcard">
-		<summary>Snapshot {release.snapshot} · {release.candidate.slice(0, 10)}</summary>
+	<details class="rcard radius-tile">
+		<summary>Snapshot {release.snapshot} · {short(release.candidate, 10)}</summary>
 		<p>Candidate <code>{release.candidate}</code></p>
 		<p>Release archive <code>{release.artifact}</code></p>
 		<a href={`${REPO}/actions/runs/${release.stage.run_id}`} target="_blank" rel="noreferrer"
@@ -106,21 +107,21 @@
 		>
 		<p>Staging evidence <code>{release.stage.evidence}</code></p>
 	</details>
-	<ul class="review" aria-label="What this release carries">
+	<ul class="review text-caption" aria-label="What this release carries">
 		{#each cardOrder(release.intents) as i (i.id)}
-			<li class="rcard">
+			<li class="rcard radius-tile">
 				<details>
 					<summary>
 						<span class="rtitle"><b>{i.name}</b> {i.title}</span>
 						<span class="chips">
 							{#each chips(i) as c (c.text)}
-								<span class="chip" class:loud={c.loud}>
+								<span class="chip radius-pill text-fine" class:loud={c.loud}>
 									{c.text}
 								</span>
 							{/each}
 						</span>
 						{#if i.numbers}
-							<span class="meta">{numbersLine(i)}</span>
+							<span class="meta text-fine">{numbersLine(i)}</span>
 						{/if}
 					</summary>
 					<dl class="principles">
@@ -128,7 +129,7 @@
 							{@const key = `${i.id}:${k}`}
 							<div>
 								{#if p.label}
-									<dt>{p.label}</dt>
+									<dt class="text-fine">{p.label}</dt>
 								{/if}
 								<dd class:clamp={!more[key]}>{p.text}</dd>
 								{#if p.text.length > 90}
@@ -140,13 +141,13 @@
 						{/each}
 					</dl>
 					{#if i.gates.length}
-						<ul class="gates" aria-label={`Gate changes by ${i.name}`}>
+						<ul class="gates text-tiny" aria-label={`Gate changes by ${i.name}`}>
 							{#each gateOrder(i.gates) as g (g.name)}
 								<li title={g.title} class:loud={g.loosens}>{gateLine(g)}</li>
 							{/each}
 						</ul>
 					{/if}
-					<p class="links">
+					<p class="links text-tiny">
 						<a href={`${REPO}/compare/${i.base}...${i.head}`} target="_blank" rel="noreferrer"
 							>Review diff</a
 						>
@@ -173,13 +174,11 @@
 		list-style: none;
 		margin: 0.35rem 0 0;
 		padding: 0;
-		font-size: 0.75rem;
 	}
 	.rcard {
 		overflow-wrap: anywhere;
 		margin-top: 0.35rem;
 		padding: 0.45rem 0.6rem;
-		border-radius: 10px;
 		background: var(--card);
 		box-shadow: var(--shadow);
 		min-width: 0;
@@ -211,10 +210,8 @@
 	}
 	.chip {
 		padding: 0 0.4rem;
-		border-radius: 999px;
 		background: var(--line);
 		color: var(--muted);
-		font-size: 0.68rem;
 		white-space: nowrap;
 	}
 	.chip.loud {
@@ -224,7 +221,6 @@
 	}
 	.meta {
 		color: var(--muted);
-		font-size: 0.68rem;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -237,7 +233,6 @@
 	}
 	dt {
 		font-weight: 700;
-		font-size: 0.68rem;
 		color: var(--muted);
 	}
 	dd {
@@ -265,14 +260,12 @@
 		list-style: none;
 		margin: 0.4rem 0 0;
 		padding: 0;
-		font-size: 0.7rem;
 		color: var(--muted);
 	}
 	.links {
 		display: flex;
 		gap: 0.6rem;
 		margin: 0.35rem 0 0;
-		font-size: 0.7rem;
 	}
 	.loud {
 		color: var(--red);
@@ -287,7 +280,6 @@
 		font-size: 0.85rem;
 		font-weight: 700;
 		padding: 0.55rem 0.8rem;
-		border-radius: 10px;
 		border: 0;
 		background: var(--amber);
 		color: var(--amber-ink);

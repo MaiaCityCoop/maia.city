@@ -1,6 +1,6 @@
 <script lang="ts">
 	// One trace record, the same shape for every kind: a row that opens to its summary and artifacts.
-	import { ago } from './format';
+	import { ago, localStamp } from './format';
 	import Icon, { type IconName } from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
 	import ArtifactChip from './ArtifactChip.svelte';
@@ -21,9 +21,7 @@
 		note: 'note'
 	};
 	const hasMore = $derived(!!t.summary || t.artifacts.length > 0);
-	const when = $derived(
-		new Date(t.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-	);
+	const when = $derived(localStamp(t.at, { dateStyle: 'medium', timeStyle: 'short' }));
 </script>
 
 <li class="item" data-kind={t.kind} data-outcome={t.outcome}>
@@ -34,9 +32,9 @@
 		disabled={!hasMore}
 		onclick={() => (open = !open)}
 	>
-		<span class="kind"><Icon name={ICON[t.kind] ?? 'note'} size={13} /></span>
+		<span class="kind radius-circle"><Icon name={ICON[t.kind] ?? 'note'} size={13} /></span>
 		<span class="text">
-			<span class="title">{t.title}</span>
+			<span class="title text-item">{t.title}</span>
 			{#if t.description}
 				<span class="desc">{t.description}</span>
 			{/if}
@@ -48,7 +46,7 @@
 				{/if}
 				<span class="badge type">{t.kind}</span>
 			</span>
-			<span class="meta">
+			<span class="meta text-tiny">
 				{#if t.artifacts.length}
 					<span class="res">
 						<Icon name="link" size={11} />{t.artifacts.length}
@@ -63,7 +61,7 @@
 		</span>
 	</button>
 	{#if open}
-		<div class="body">
+		<div class="body radius-sm">
 			{#if t.summary}
 				<Markdown text={t.summary} />
 			{/if}
@@ -74,7 +72,7 @@
 					{/each}
 				</div>
 			{/if}
-			<p class="by">
+			<p class="by text-xs">
 				{when} ·
 				{#if t.agent}
 					{t.agent} for
@@ -114,7 +112,6 @@
 	.kind {
 		width: 1.6rem;
 		height: 1.6rem;
-		border-radius: 50%;
 		display: grid;
 		place-items: center;
 		background: var(--card-2);
@@ -145,7 +142,6 @@
 	.title {
 		color: var(--ink);
 		font-weight: 500;
-		font-size: 0.92rem;
 		line-height: 1.3;
 	}
 	.desc {
@@ -181,7 +177,6 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		font-size: 0.7rem;
 		color: var(--muted);
 		white-space: nowrap;
 	}
@@ -208,7 +203,6 @@
 		margin: 0 0 0.6rem 2.3rem;
 		padding: 0.6rem 0.8rem;
 		background: var(--card-2);
-		border-radius: var(--radius-sm);
 	}
 	.chips {
 		display: flex;
@@ -218,7 +212,6 @@
 	}
 	.by {
 		margin: 0.5rem 0 0;
-		font-size: 0.72rem;
 		color: var(--muted);
 	}
 	@media (max-width: 700px) {

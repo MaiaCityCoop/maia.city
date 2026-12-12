@@ -1,4 +1,5 @@
-import { seedVerdict } from '../test/helpers/historical';
+import { gateDef, b64 } from '../test/helpers/fixtures';
+import { historicalPR, historicalMain, seedVerdict } from '../test/helpers/historical';
 // I-51: gate.audit says what really measures each gate, from the same query as gate.preview.
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
@@ -22,12 +23,11 @@ async function gate(
 	rule = '== 1'
 ) {
 	const g = await activeGate(admin, {
+		...gateDef(path),
 		title,
 		runner,
-		spec: { path },
 		rule,
-		strength: 'tested',
-		source: { base64: Buffer.from(`// ${title}`).toString('base64') }
+		source: { base64: b64(`// ${title}`) }
 	});
 	if (!intentState) return g;
 	const i = await run('intent.create', { title });
@@ -67,13 +67,7 @@ test('every gate is told apart by what really measures it', async () => {
 	for (const [id, status] of Object.entries(want)) expect(got[id]).toBe(status);
 
 	// "measured" is exactly main's plan: one query, no second copy of the rule.
-	const claims = {
-		sha: 'b'.repeat(40),
-		ref: 'refs/heads/main',
-		pr: null,
-		event: 'push',
-		runId: '1'
-	};
+	const claims = historicalMain('b'.repeat(40), '1');
 	const plan = {
 		gates: (await (await import('../api/ops/gates')).plannedGates(ctx, null)) as {
 			gate_id: string;
@@ -91,7 +85,7 @@ test('every gate is told apart by what really measures it', async () => {
 	const target = plan.gates[0];
 	const report = { gate_id: target.gate_id, def_hash: target.def_hash };
 	await seedVerdict(ctx, { ...report, value: 1, ms: 40 }, claims);
-	const onPr = { ...claims, ref: 'refs/pull/9/merge', pr: 9, event: 'pull_request' };
+	const onPr = historicalPR(9, claims.sha, claims.runId);
 	await seedVerdict(ctx, { ...report, value: 0, ms: 90 }, onPr);
 	const after = (await run('gate.audit')).gates.find((g: any) => g.id === target.gate_id);
 	expect(after.last_main).toMatchObject({ pass: true, value: 1, ms: 40 });

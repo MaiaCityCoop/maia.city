@@ -7,30 +7,20 @@
 //   - a refused write (403, 429) waits with backoff, pauses the outbox, and is sent again later;
 //   - the drain forgets sent rows after a day;
 //   - the App's installation token is asked for once, not before every call.
+import { recordingForge } from '../test/helpers/fixtures';
 import { afterEach, beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { useNetwork } from '../api/services/transport';
 import { generateKeyPairSync } from 'node:crypto';
 import type { Check, Forge } from '../api/forge';
 import type { User } from '../api/identity';
-import type { OpContext } from '../api/ops/registry';
 
 const admin: User = { id: 'u-outbox', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-let ctx: OpContext;
-let sql: (q: string, p?: unknown[]) => Promise<any[]>;
-useLocal('gate-outbox');
+const { ctx, sql } = useLocal('gate-outbox', { as: admin });
 let setForge: (f: Forge | null) => void = () => {};
 let outbox: typeof import('../api/ops/forge-outbox');
 
-const posted: Check[] = [];
-let refuse = false;
-const recorder: Forge = {
-	check: async (c) => {
-		posted.push(c);
-		if (refuse) throw new Error('github /repos/o/r/check-runs: 403');
-	},
-	pulls: async () => ({})
-};
+const { forge: recorder, refuse, attempted: posted } = recordingForge();
 const check = (sha: string, title = 'ok'): Check => ({
 	sha,
 	name: 'maia judge',
@@ -40,9 +30,6 @@ const check = (sha: string, title = 'ok'): Check => ({
 });
 
 beforeAll(async () => {
-	ctx = (await import('../api/ops')).contextFor(admin);
-	// One database for the whole file, even if another file's local live replaces the global one.
-	sql = (q, p = []) => ctx.db.query(q, p);
 	({ setForge } = await import('../api/forge'));
 	// Another file may have left a forge installed in this process.
 	setForge(null);
@@ -50,7 +37,7 @@ beforeAll(async () => {
 });
 afterEach(async () => {
 	posted.length = 0;
-	refuse = false;
+	refuse(null);
 	setForge(null);
 	await sql('DELETE FROM forge_outbox');
 });
@@ -73,7 +60,7 @@ test('a write the budget allows is sent at once and kept as sent', async () => {
 
 test('a refused write waits with backoff, pauses the outbox, and is sent again later', async () => {
 	setForge(recorder);
-	refuse = true;
+	refuse('github /repos/o/r/check-runs: 403');
 	expect(await outbox.send(ctx, { kind: 'check', check: check('c1') })).toBe('queued');
 	expect(posted).toHaveLength(1);
 	const [row] = await unsent();
@@ -83,7 +70,7 @@ test('a refused write waits with backoff, pauses the outbox, and is sent again l
 	expect(await outbox.send(ctx, { kind: 'check', check: check('c2') })).toBe('queued');
 	expect(posted).toHaveLength(1);
 	// The backoff over and GitHub willing again: the drain sends both, oldest first.
-	refuse = false;
+	refuse(null);
 	await dueNow();
 	expect((await outbox.drain(ctx)).sent).toBe(2);
 	expect(posted.slice(1).map((c) => c.sha)).toEqual(['c1', 'c2']);
@@ -92,13 +79,13 @@ test('a refused write waits with backoff, pauses the outbox, and is sent again l
 
 test('unsent writes with the same key merge: one post, the newest', async () => {
 	setForge(recorder);
-	refuse = true;
+	refuse('github /repos/o/r/check-runs: 403');
 	for (let i = 1; i <= 30; i++)
 		await outbox.send(ctx, { kind: 'check', check: check('d1', `run ${i}`) });
 	const rows = await unsent();
 	expect(rows).toHaveLength(1);
 	expect(rows[0].body.check.title).toBe('run 30');
-	refuse = false;
+	refuse(null);
 	posted.length = 0;
 	await dueNow();
 	await outbox.drain(ctx);

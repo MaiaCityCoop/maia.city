@@ -68,7 +68,7 @@ test('Live accepts manual PR receipts and facts without admitting legacy CI or w
 				name,
 				head_sha: sha,
 				head_branch: 'main',
-				event: 'push',
+				event: claims.main(sha).event,
 				conclusion: 'success'
 			}
 		});

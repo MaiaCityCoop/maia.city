@@ -1,18 +1,16 @@
+import { gateDef, b64 } from '../test/helpers/fixtures';
 import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { activeGate, seedGateChanges } from '../test/helpers/active-gate';
 const { run, ctx, actors } = useLocal('gate-withdraw');
 const { admin, traveler } = actors;
-const def = (source: string, more: object = {}) => ({
-	title: 'Holds',
-	runner: 'test',
-	spec: { path: 'gates/x.test.ts' },
-	rule: '== 1',
-	strength: 'tested',
-	scope: 'global',
-	source: { base64: Buffer.from(source).toString('base64') },
-	...more
-});
+const def = (source: string, more: object = {}) =>
+	gateDef('gates/x.test.ts', {
+		title: 'Holds',
+		scope: 'global',
+		source: { base64: b64(source) },
+		...more
+	});
 
 const plan = async (id: string) => {
 	const { plannedGates, RUNNABLE } = await import('../api/ops/gates');

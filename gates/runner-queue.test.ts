@@ -4,31 +4,15 @@
 // G-150: one request per run, never the whole window), and harness.metrics answers the count, the
 // median and the p80 in seconds. The runner_queue_seconds target is held to that p80, and without a
 // forge it stays null, never met by default.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { recordingForge } from '../test/helpers/fixtures';
+import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
-import type { Forge } from '../api/forge';
-import type { User } from '../api/identity';
-
-let run: (name: string, input?: object) => Promise<any>;
-let setForge: (f: Forge | null) => void = () => {};
-useLocal('gate-runner-queue');
-let pipeline: typeof import('../api/forge-pipeline');
-const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
+const { run } = useLocal('gate-runner-queue');
 const H = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
-beforeAll(async () => {
-	const ops = await import('../api/ops');
-	run = (name, input = {}) => ops.runOp(name, input, person);
-	({ setForge } = await import('../api/forge'));
-	setForge(null);
-	pipeline = await import('../api/forge-pipeline');
-});
-afterAll(async () => {
-	setForge(null);
-});
-
-test("a job's queue is created to started; a job that never started or was skipped has none", () => {
+test("a job's queue is created to started; a job that never started or was skipped has none", async () => {
+	const pipeline = await import('../api/forge-pipeline');
 	const t = Date.parse('2026-12-10T10:00:00Z');
 	expect(
 		pipeline.jobQueues([
@@ -42,8 +26,8 @@ test("a job's queue is created to started; a job that never started or was skipp
 	).toEqual([12_000, 40_000, 0]);
 });
 
-test('only the newest completed runs are sampled, one request each', () => {
-	const { JOB_SAMPLE, sampleRuns } = pipeline;
+test('only the newest completed runs are sampled, one request each', async () => {
+	const { JOB_SAMPLE, sampleRuns } = await import('../api/forge-pipeline');
 	const runs = Array.from({ length: JOB_SAMPLE + 10 }, (_, i) => ({
 		id: i,
 		started: i * 1000,
@@ -61,21 +45,22 @@ test('only the newest completed runs are sampled, one request each', () => {
 test('harness.metrics answers the runner queue, and the target is its p80', async () => {
 	const now = Date.now();
 	const s = 1000;
-	setForge({
-		check: async () => {},
-		pulls: async () => ({}),
-		runTimes: async () => [
-			{ id: 1, started: now - 50 * 60_000, ended: now - 40 * 60_000, queued: [2 * s, 4 * s] },
-			{
-				id: 2,
-				started: now - 30 * 60_000,
-				ended: now - 20 * 60_000,
-				queued: [6 * s, 8 * s, 50 * s]
-			},
-			// Outside the sample: no jobs read, nothing counted.
-			{ id: 3, started: now - 10 * 60_000, ended: null }
-		]
-	});
+	const { setForge } = await import('../api/forge');
+	setForge(
+		recordingForge({
+			runTimes: async () => [
+				{ id: 1, started: now - 50 * 60_000, ended: now - 40 * 60_000, queued: [2 * s, 4 * s] },
+				{
+					id: 2,
+					started: now - 30 * 60_000,
+					ended: now - 20 * 60_000,
+					queued: [6 * s, 8 * s, 50 * s]
+				},
+				// Outside the sample: no jobs read, nothing counted.
+				{ id: 3, started: now - 10 * 60_000, ended: null }
+			]
+		}).forge
+	);
 	const m = await run('harness.metrics', { from: iso(now - H), to: iso(now + 60_000) });
 	setForge(null);
 	expect(m.runner_queue).toMatchObject({ jobs: 5, median_seconds: 6, p80_seconds: 8 });

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Read-only: everything here is written by agents through the MCP.
-	import { errorText, op } from './data.svelte';
+	import { action, op } from './data.svelte';
 	import { ago, short } from './format';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
@@ -32,7 +32,7 @@
 	} = $props();
 
 	let intent = $state<IntentDetail | null>(null);
-	let error = $state<string | null>(null);
+
 	let researchOpen = $state(false);
 	let traceFilter = $state<string>('all');
 
@@ -77,24 +77,20 @@
 	const stage = $derived(COLUMNS.findIndex((s) => s === column));
 	const status = $derived(intent && activity(intent, !!intent.claim));
 
-	onMount(async () => {
-		// Paint the last version of this intent while the fresh one loads (I-18), and never wait on
-		// the browser's cache before asking the API: a stalled IndexedDB hung this page (I-234).
+	const load = action(async () => {
 		const key = seedKey(userKey(), `intent.get:${name}`, SCHEMA);
-		try {
-			intent = await seededFetch(
-				seedStore,
-				key,
-				() => op<IntentDetail>('intent.get', { intent: name }),
-				(stored) => {
-					if (!intent) intent = stored;
-				}
-			);
-		} catch (e) {
-			error = errorText(e);
-		}
+		intent = await seededFetch(
+			seedStore,
+			key,
+			() => op<IntentDetail>('intent.get', { intent: name }),
+			(stored) => {
+				if (!intent) intent = stored;
+			}
+		);
 	});
-
+	onMount(() => {
+		void load.run();
+	});
 	// I-196: the intent's name and title are the top bar; its facts, todos, gates and artifacts the
 	// right aside.
 	useShell(() => ({
@@ -104,12 +100,12 @@
 	}));
 </script>
 
-{#if error}
-	<p class="error" role="alert">{error}</p>
+{#if load.error}
+	<p class="error" role="alert">{load.error}</p>
 {/if}
 
 {#if intent}
-	<section class="hero" data-state={column}>
+	<section class="hero radius-card" data-state={column}>
 		<div class="lead">
 			{#if status}
 				<p class="eyebrow">{status}</p>
@@ -122,7 +118,7 @@
 						aria-current={n === stage ? 'step' : undefined}
 						title={COLUMN_HINT[s]}
 					>
-						<span class="dot"><Icon name={s} size={12} /></span>
+						<span class="dot radius-circle"><Icon name={s} size={12} /></span>
 						<span class="lbl">{COLUMN_LABEL[s]}</span>
 					</li>
 				{/each}
@@ -134,7 +130,7 @@
 				value={progress(countsOf(intent))}
 				label={`${reached} of ${total} gates and todos reached`}
 			/>
-			<p><span class="big">{reached}/{total}</span> gates + todos</p>
+			<p><span class="big text-xl">{reached}/{total}</span> gates + todos</p>
 		</div>
 	</section>
 
@@ -152,7 +148,11 @@
 			<div class="head">
 				<h3 class="eyebrow">Research</h3>
 				{#if intent.research}
-					<button type="button" class="chip" onclick={() => (researchOpen = !researchOpen)}>
+					<button
+						type="button"
+						class="chip text-caption"
+						onclick={() => (researchOpen = !researchOpen)}
+					>
 						{researchOpen ? 'Collapse' : 'Read all'}
 					</button>
 				{/if}
@@ -167,14 +167,14 @@
 		<section class="card">
 			<div class="head">
 				<h3 class="eyebrow">Trace</h3>
-				<span class="count">{intent.trace.length} records</span>
+				<span class="count text-sm">{intent.trace.length} records</span>
 			</div>
 			{#if kindsPresent.length > 1}
 				<div class="filters" role="group" aria-label="Trace filter">
 					{#each ['all', ...kindsPresent] as k (k)}
 						<button
 							type="button"
-							class="chip"
+							class="chip text-caption"
 							class:on={traceFilter === k}
 							onclick={() => (traceFilter = k)}
 						>
@@ -192,7 +192,7 @@
 			</ol>
 		</section>
 	</div>
-{:else if !error}
+{:else if !load.error}
 	<p class="empty flush" role="status">Loading...</p>
 {/if}
 
@@ -207,7 +207,7 @@
 {#snippet mergeLink()}
 	{#if intent?.merge_sha}
 		<a href={`${REPO}/commit/${intent.merge_sha}`} target="_blank" rel="noopener noreferrer">
-			{intent.merge_sha.slice(0, 7)}
+			{short(intent.merge_sha)}
 		</a>
 	{/if}
 {/snippet}
@@ -239,7 +239,7 @@
 			<ul class="todos">
 				{#each intent.todos as t (t.id)}
 					<li class:done={t.done}>
-						<span class="box">
+						<span class="box radius-circle">
 							{#if t.done}
 								<Icon name="check" size={13} />
 							{/if}
@@ -247,7 +247,7 @@
 						<span>
 							{t.title}
 							{#if t.dropped}
-								<span class="dropped">Dropped: {t.dropped}</span>
+								<span class="dropped text-sm">Dropped: {t.dropped}</span>
 							{/if}
 						</span>
 					</li>
@@ -262,14 +262,14 @@
 				<details class="skill">
 					<summary>
 						<span
-							class="state"
+							class="state radius-circle"
 							class:pass={group.state === 'pass'}
 							class:fail={group.state === 'fail'}
 						></span>
 						<span class="skill-name">{group.skill}</span>
-						<span class="count">{group.gates.length}</span>
+						<span class="count text-sm">{group.gates.length}</span>
 						{#if group.own}
-							<span class="own-count">{group.own} of this intent</span>
+							<span class="own-count text-sm">{group.own} of this intent</span>
 						{/if}
 					</summary>
 					<ul class="gates">
@@ -344,7 +344,6 @@
 		gap: 2rem;
 		background: var(--navy);
 		color: var(--navy-ink);
-		border-radius: var(--radius);
 		padding: 1.3rem 1.6rem;
 		margin-bottom: 0.8rem;
 		box-shadow: var(--shadow);
@@ -379,7 +378,6 @@
 	.stepper .dot {
 		width: 1.25rem;
 		height: 1.25rem;
-		border-radius: 50%;
 		display: grid;
 		place-items: center;
 		background: color-mix(in srgb, var(--bg) 10%, transparent);
@@ -412,16 +410,12 @@
 	}
 	.big {
 		font-family: var(--serif);
-		font-size: 1.5rem;
 		letter-spacing: 0;
 		text-transform: none;
 		color: var(--navy-ink);
 	}
 
 	.card {
-		background: var(--card);
-		border-radius: var(--radius);
-		box-shadow: var(--shadow);
 		padding: 1rem 1.2rem;
 		margin-bottom: 0.8rem;
 	}
@@ -439,7 +433,6 @@
 		margin: 0;
 	}
 	.count {
-		font-size: 0.8rem;
 		color: var(--muted);
 	}
 	.numeral {
@@ -453,7 +446,6 @@
 		color: var(--muted);
 	}
 	.chip {
-		font-size: 0.75rem;
 		padding: 0.25rem 0.75rem;
 	}
 	.chip.on {
@@ -504,7 +496,6 @@
 		width: 1.1rem;
 		height: 1.1rem;
 		margin-top: 0.1rem;
-		border-radius: 50%;
 		border: 1.5px solid var(--line);
 		display: grid;
 		place-items: center;
@@ -516,7 +507,6 @@
 	/* inline-block: the done line-through does not cross the reason. */
 	.todos .dropped {
 		display: inline-block;
-		font-size: 0.8rem;
 	}
 	.todos li.done .box {
 		background: var(--green);
@@ -538,7 +528,6 @@
 	}
 	.own-count {
 		margin-left: auto;
-		font-size: 0.8rem;
 		color: var(--muted);
 	}
 	.refby {
@@ -559,7 +548,6 @@
 		width: 0.8rem;
 		height: 0.8rem;
 		margin-top: 0.35rem;
-		border-radius: 50%;
 		border: 2px solid var(--muted);
 		box-sizing: border-box;
 	}

@@ -168,7 +168,7 @@ const RUNS_TTL = 10 * 60_000;
 const runCache = new WeakMap<Forge, Map<number, { at: number; runs: RunTime[] }>>();
 async function runTimes(since: number): Promise<RunTime[] | null> {
 	const forge = getForge();
-	if (!forge?.runTimes) return null;
+	if (!forge) return null;
 	const key = Math.floor(since / RUNS_TTL);
 	const cache = runCache.get(forge) ?? new Map();
 	runCache.set(forge, cache);

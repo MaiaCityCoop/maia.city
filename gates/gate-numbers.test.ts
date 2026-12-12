@@ -1,4 +1,10 @@
-import { seedVerdict, type HistoricalRun } from '../test/helpers/historical';
+import { gateDef, b64 } from '../test/helpers/fixtures';
+import {
+	historicalPR,
+	historicalMain,
+	seedVerdict,
+	type HistoricalRun
+} from '../test/helpers/historical';
 // I-52: the gates UI shows the measured numbers, large, with their history. gate.library carries
 // each gate's trend (its last 20 values on main, oldest first; PR runs left out), one helper
 // draws every trend, the list shows the latest value large beside its limit with a sparkline,
@@ -20,31 +26,20 @@ beforeAll(async () => {
 
 const run = (name: string, input: object = {}) => runOp(name, input, admin) as any;
 const sha = (n: number) => n.toString(16).padStart(40, '0');
-const main = (n: number): HistoricalRun => ({
-	sha: sha(n),
-	ref: 'refs/heads/main',
-	pr: null,
-	event: 'push',
-	runId: `m${n}`
-});
-const pr = (n: number): HistoricalRun => ({
-	sha: sha(1000 + n),
-	ref: `refs/pull/${n}/merge`,
-	pr: n,
-	event: 'pull_request',
-	runId: `p${n}`
-});
+const main = (n: number) => historicalMain(sha(n), `m${n}`);
+const pr = (n: number) => historicalPR(n, sha(1000 + n), `p${n}`);
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 test('gate.library carries the trend: the last 20 values on main, oldest first', async () => {
-	const g = await activeGate(admin, {
-		title: 'Counted thing',
-		runner: 'metric',
-		spec: { path: 'gates/counted.ts' },
-		rule: '<= 100',
-		strength: 'measured',
-		source: { base64: Buffer.from('console.log(1)').toString('base64') }
-	});
+	const g = await activeGate(
+		admin,
+		gateDef('gates/counted.ts', {
+			title: 'Counted thing',
+			runner: 'metric',
+			rule: '<= 100',
+			source: { base64: b64('console.log(1)') }
+		})
+	);
 	const report = (value: number, claims: HistoricalRun) =>
 		seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value }, claims);
 	for (let n = 1; n <= 22; n++) await report(100 - n, main(n));
@@ -57,14 +52,13 @@ test('gate.library carries the trend: the last 20 values on main, oldest first',
 	const row = lib.find((x) => x.id === g.id)!;
 	expect(row.trend.map(Number)).toEqual(Array.from({ length: 20 }, (_, k) => 100 - (k + 3)));
 	expect(Number(row.latest.value)).toBe(7);
-	const none = await run('gate.define', {
-		title: 'Never measured',
-		runner: 'test',
-		spec: { path: 'gates/never.test.ts' },
-		rule: '== 1',
-		strength: 'tested',
-		source: { base64: Buffer.from('never').toString('base64') }
-	});
+	const none = await run(
+		'gate.define',
+		gateDef('gates/never.test.ts', {
+			title: 'Never measured',
+			source: { base64: b64('never') }
+		})
+	);
 	expect(
 		((await run('gate.library')) as { id: string; trend: number[] }[]).find(
 			(x) => x.id === none.id

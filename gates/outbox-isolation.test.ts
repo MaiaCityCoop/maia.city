@@ -1,9 +1,9 @@
 // A permanent refusal parks one write. Throttling still applies to the whole adapter.
+import { recordingForge } from '../test/helpers/fixtures';
 import { afterEach, beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
-import type { Check, Forge } from '../api/forge';
+import type { Check } from '../api/forge';
 import type { User } from '../api/identity';
-import type { OpContext } from '../api/ops/registry';
 
 const admin: User = {
 	id: 'u-isolate',
@@ -12,27 +12,21 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-let ctx: OpContext;
-let sql: (q: string, p?: unknown[]) => Promise<any[]>;
-const { run } = useLocal('gate-isolation', { as: admin });
-let setForge: (f: Forge | null) => void = () => {};
 let outbox: typeof import('../api/ops/forge-outbox');
 
 const order: string[] = [];
 let prError: Error | null = null;
-let checkError: Error | null = null;
-const forge: Forge = {
-	check: async (c) => {
+const { forge, refuse } = recordingForge({
+	onCheck: (c) => {
 		order.push(`check:${c.sha}`);
-		if (checkError) throw checkError;
 	},
-	pulls: async () => ({}),
 	openPr: async (pr) => {
 		order.push('pr:' + pr.branch);
 		if (prError) throw prError;
 		return 123;
 	}
-};
+});
+const { run, ctx, sql } = useLocal('gate-isolation', { as: admin, forge });
 const check = (sha: string): Check => ({
 	sha,
 	name: 'maia judge',
@@ -50,7 +44,6 @@ const draft = {
 } as const;
 
 beforeAll(async () => {
-	ctx = (await import('../api/ops')).contextFor(admin);
 	const { id: intent } = await run('intent.create', { title: 'Isolated', state: 'working' });
 	const {
 		claim: { token }
@@ -58,16 +51,12 @@ beforeAll(async () => {
 	await run('intent.update', { intent, branch: draft.branch });
 	const { holderOf } = await import('../api/ops/intents');
 	request = { ...draft, intent, token, holder: holderOf(ctx) };
-	sql = (q, p = []) => ctx.db.query(q, p);
-	({ setForge } = await import('../api/forge'));
-	setForge(null);
 	outbox = await import('../api/ops/forge-outbox');
 });
 afterEach(async () => {
 	order.length = 0;
 	prError = null;
-	checkError = null;
-	setForge(null);
+	refuse(null);
 	await sql('DELETE FROM forge_outbox');
 });
 
@@ -105,7 +94,6 @@ test("GitHub's 403 says whether it is a rate limit or a refusal", async () => {
 });
 
 test('a refused write parks, and the next write is sent in the same drain', async () => {
-	setForge(forge);
 	prError = new Error('github /pulls: 403 refused: Resource not accessible by integration');
 	await outbox.sendAll(ctx, [request]);
 	expect(order).toEqual(['pr:codex/isolated']);
@@ -131,8 +119,7 @@ test('a refused write parks, and the next write is sent in the same drain', asyn
 });
 
 test('a rate limit still pauses the lane, as GitHub asks', async () => {
-	setForge(forge);
-	checkError = new Error('github /repos/o/r/check-runs: 403 rate limited');
+	refuse('github /repos/o/r/check-runs: 403 rate limited');
 	expect(await outbox.send(ctx, { kind: 'check', check: check('t1') })).toBe('queued');
 	expect(await outbox.send(ctx, { kind: 'check', check: check('t2') })).toBe('queued');
 	expect(order).toEqual(['check:t1']);
@@ -141,15 +128,14 @@ test('a rate limit still pauses the lane, as GitHub asks', async () => {
 });
 
 test('after throttling, checks and PRs resume in arrival order', async () => {
-	setForge(forge);
-	checkError = new Error('github /repos/o/r/check-runs: 403 rate limited');
+	refuse('github /repos/o/r/check-runs: 403 rate limited');
 	// GitHub said slow down: the lane pauses, and what comes next waits, oldest first by age.
 	await outbox.send(ctx, { kind: 'check', check: check('m0') });
 	await outbox.sendAll(ctx, [request]);
 	await outbox.send(ctx, { kind: 'check', check: check('m1') });
 	expect(order).toEqual(['check:m0']);
 	// GitHub is willing again; all are due. All supported writes share the same priority.
-	checkError = null;
+	refuse(null);
 	order.length = 0;
 	await sql(`UPDATE forge_outbox SET not_before = now() WHERE sent_at IS NULL`);
 	await outbox.drain(ctx);

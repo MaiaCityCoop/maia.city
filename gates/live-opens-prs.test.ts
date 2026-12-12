@@ -1,3 +1,4 @@
+import { recordingForge } from '../test/helpers/fixtures';
 import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-299) Bookkeeping leaves GitHub's runners: live opens an intent's PR itself, and no workflow
 // only relays. On 2026-12-10 Actions ran 19 of its 20 jobs at once and PR gate runs waited up to
@@ -12,7 +13,6 @@ import { sampleRuntime } from '../test/helpers/deploy-host';
 //     Zernio's webhook is ensured by the live deploy itself.
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import type { Forge } from '../api/forge';
 import type { PrCall } from '../api/forge-pr';
 import { ada, bob, useBrain } from '../test/helpers/brain';
 
@@ -22,14 +22,12 @@ const BRANCH = 'avenMAIA/i-live-opens-prs';
 type Opened = { branch: string; title: string; body: string; draft: boolean };
 
 async function fakeGithub(opened: Opened[]) {
-	const forge: Forge = {
-		check: async () => {},
-		pulls: async () => ({}),
+	const { forge } = recordingForge({
 		openPr: async (o) => {
 			opened.push(o);
 			return 299;
 		}
-	};
+	});
 	(await import('../api/forge')).setForge(forge);
 }
 afterEach(async () => (await import('../api/forge')).setForge(null));

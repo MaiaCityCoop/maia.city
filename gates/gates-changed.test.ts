@@ -1,3 +1,4 @@
+import { gateDef, b64 } from '../test/helpers/fixtures';
 // I-300: the preview is one short row per gate, read here by its own columns.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -5,7 +6,7 @@ import { useBrain } from '../test/helpers/brain';
 
 const { run, sql } = useBrain('gates-changed');
 
-const source = (s: string) => ({ base64: Buffer.from(`// ${s}`).toString('base64') });
+const source = (s: string) => ({ base64: b64(`// ${s}`) });
 
 async function defined(title: string) {
 	const intent = await run('intent.create', { title });
@@ -16,12 +17,11 @@ async function defined(title: string) {
 test("gate.preview answers a person with the intent's PR plan and what each gate is held to", async () => {
 	const owner = await defined('Owns the global gate');
 	const def = {
+		...gateDef('scripts/bundle-size.ts'),
 		intent: owner,
 		title: 'Bundle stays small',
 		runner: 'metric',
-		spec: { path: 'scripts/bundle-size.ts' },
 		rule: '<= 10',
-		strength: 'tested',
 		scope: 'global'
 	};
 	const g = await run('gate.define', { ...def, source: source('size v1') });
@@ -40,16 +40,15 @@ test("gate.preview answers a person with the intent's PR plan and what each gate
 	);
 
 	const mine = await defined('Builds the preview');
-	const own = await run('gate.define', {
-		intent: mine,
-		title: 'Preview holds',
-		runner: 'test',
-		spec: { path: 'gates/preview.test.ts' },
-		rule: '== 1',
-		strength: 'tested',
-		scope: 'referenced',
-		source: source('own v1')
-	});
+	const own = await run(
+		'gate.define',
+		gateDef('gates/preview.test.ts', {
+			intent: mine,
+			title: 'Preview holds',
+			scope: 'referenced',
+			source: source('own v1')
+		})
+	);
 	const other = await defined('Someone else');
 
 	// I-300: one short row per gate, in the answer's own columns.

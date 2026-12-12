@@ -36,15 +36,34 @@ export const claims = {
 };
 
 /**
- * A forge that keeps the checks posted and the events dispatched; `overrides` replace or add any
- * method. refuse(why) makes posting a check throw `why` until refuse(null).
+ * Records successful writes. onCheck sees every attempt, including refused checks.
+ * Unconfigured PR reads, compares and timings return empty results. Other reads fail closed.
  */
-export function recordingForge(overrides: Partial<Forge> = {}) {
-	const posted: Check[] = [];
+export function recordingForge({
+	onCheck,
+	...overrides
+}: Partial<Omit<Forge, 'check'>> & {
+	onCheck?: (check: Check) => void | Promise<void>;
+} = {}) {
+	const unexpected = async (): Promise<never> => {
+		throw Error('Unexpected Forge call');
+	};
+	const posted: Check[] = [],
+		attempted: Check[] = [];
 	const dispatched: import('../../api/forge').SnapshotTarget[] = [];
 	let refused: string | null = null;
 	const forge: Forge = {
+		history: unexpected,
+		compare: async () => [],
+		raw: unexpected,
+		openPr: unexpected,
+		openPulls: unexpected,
+		runTimes: async () => [],
+		rulesets: unexpected,
+		attestations: unexpected,
 		check: async (c) => {
+			attempted.push(c);
+			await onCheck?.(c);
 			if (refused) throw new Error(refused);
 			posted.push(c);
 		},
@@ -55,6 +74,7 @@ export function recordingForge(overrides: Partial<Forge> = {}) {
 	return {
 		forge,
 		posted,
+		attempted,
 		dispatched,
 		refuse: (why: string | null) => {
 			refused = why;

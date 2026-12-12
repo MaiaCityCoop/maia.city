@@ -254,6 +254,21 @@ async function editServerOrWait(
 	}
 }
 
+const domainState = (x: Awaited<ReturnType<AccountClient['getDomain']>>): DomainState => ({
+	id: x.ID,
+	dkimHost: x.DKIMPendingHost || x.DKIMHost,
+	dkimValue: x.DKIMPendingTextValue || x.DKIMTextValue,
+	returnPathCname: x.ReturnPathDomainCNAMEValue || 'pm.mtasv.net',
+	dkimVerified: x.DKIMVerified,
+	returnPathVerified: x.ReturnPathDomainVerified
+});
+const hookBody = (h: Hook) => ({
+	Url: h.url,
+	MessageStream: h.stream,
+	HttpAuth: h.auth ?? undefined,
+	Triggers: h.triggers
+});
+
 /** The official clients, only what the sync needs. */
 export function postmarkPorts(accountToken: string | null, serverToken: string): Postmark {
 	const acc = accountToken ? new AccountClient(accountToken) : null;
@@ -262,20 +277,6 @@ export function postmarkPorts(accountToken: string | null, serverToken: string):
 		return acc;
 	};
 	const server = new ServerClient(serverToken);
-	const domainState = (x: Awaited<ReturnType<AccountClient['getDomain']>>): DomainState => ({
-		id: x.ID,
-		dkimHost: x.DKIMPendingHost || x.DKIMHost,
-		dkimValue: x.DKIMPendingTextValue || x.DKIMTextValue,
-		returnPathCname: x.ReturnPathDomainCNAMEValue || 'pm.mtasv.net',
-		dkimVerified: x.DKIMVerified,
-		returnPathVerified: x.ReturnPathDomainVerified
-	});
-	const hookBody = (h: Hook) => ({
-		Url: h.url,
-		MessageStream: h.stream,
-		HttpAuth: h.auth ?? undefined,
-		Triggers: h.triggers
-	});
 	return {
 		async server() {
 			const s = await server.getServer();

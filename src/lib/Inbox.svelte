@@ -80,10 +80,10 @@
 			</p>
 		</div>
 		{#if list.error}
-			<p class="error" role="alert">{list.error}</p>
+			<p class="error spaced" role="alert">{list.error}</p>
 		{/if}
 		{#if open.error}
-			<p class="error" role="alert">{open.error}</p>
+			<p class="error spaced" role="alert">{open.error}</p>
 		{/if}
 		{#if !list.value && list.loading}
 			<p class="quiet" role="status" aria-busy="true">Loading…</p>
@@ -294,9 +294,6 @@
 		margin: var(--space-6) var(--space-4);
 		color: var(--muted);
 		text-align: center;
-	}
-	.error {
-		margin: var(--space-3);
 	}
 	/* A phone: one pane at a time; an open mail takes the screen, the shell's back returns. */
 	@media (max-width: 719px) {

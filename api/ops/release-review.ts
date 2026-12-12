@@ -84,7 +84,7 @@ async function pathsFor({ base, head }: Shown, budget: { left: number }) {
 	const cached = comparisons.get(key);
 	if (cached) return cached;
 	const forge = getForge();
-	if (!forge?.compare || budget.left-- <= 0) return null;
+	if (!forge || budget.left-- <= 0) return null;
 	try {
 		const files = await forge.compare(base, head);
 		// GitHub caps compare responses. Never mark a truncated diff quiet.

@@ -1,0 +1,55 @@
+/* Shared by the intent and story boards. Snap widths, scroll bounds and
+   collapsed columns belong to the individual views. Keep nested reviews out. */
+.board {
+	display: grid;
+	gap: 0.45rem;
+}
+.board > .column {
+	background: var(--card);
+	border-radius: var(--radius);
+}
+.board > .column > header {
+	display: flex;
+	gap: 0.35rem;
+	align-items: center;
+	color: var(--ink);
+	margin: 0 0.25rem 0.45rem;
+	padding-top: 0.5rem;
+}
+.board > .column > header h3 {
+	flex: 1;
+}
+.board > .column > :is(header, .strip) > .eyebrow {
+	margin: 0;
+	font-size: 0.64rem;
+}
+.board > .column > :is(header, .strip) > .n {
+	font-family: var(--serif);
+	font-size: 1.05rem;
+	color: var(--ink);
+}
+.board > :where(.column) > :where(button.card) {
+	all: unset;
+	box-sizing: border-box;
+	width: 100%;
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+	background: var(--card-2);
+	box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.board > .column > button.card:hover {
+	box-shadow: var(--shadow);
+}
+.board > .column > button.card:focus-visible {
+	outline: 2px solid var(--amber);
+	outline-offset: 2px;
+}
+.board > .column > .card > .eyebrow {
+	font-size: var(--text-2xs);
+}
+.board > .column > .card > .title {
+	color: var(--ink);
+	font-family: var(--serif);
+	font-size: 0.92rem;
+	line-height: 1.2;
+}

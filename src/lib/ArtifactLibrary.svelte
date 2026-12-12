@@ -84,7 +84,7 @@
 					{/if}
 					· {ago(r.created_at)}
 				</span>
-				<span class="title">{r.title}</span>
+				<span class="title text-item">{r.title}</span>
 				<span class="source">{artifactSource(r)}</span>
 				{#if r.description || r.note}
 					<span class="note">{r.description || r.note}</span>
@@ -93,7 +93,7 @@
 					<span class="partial">No transcript or text</span>
 				{/if}
 			</span>
-			<span class="refs" title="referenced by">{r.refs}</span>
+			<span class="refs radius-pill text-tiny" title="referenced by">{r.refs}</span>
 		</button>
 	{:else}
 		{#if !lib.loading}
@@ -128,12 +128,6 @@
 {/snippet}
 
 <style>
-	.error {
-		color: var(--red);
-	}
-	.empty {
-		color: var(--muted);
-	}
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -205,7 +199,6 @@
 	.title {
 		color: var(--ink);
 		font-weight: 500;
-		font-size: 0.92rem;
 		line-height: 1.3;
 		overflow-wrap: anywhere;
 	}
@@ -228,9 +221,7 @@
 	.refs {
 		min-width: 1.4rem;
 		padding: 0.1rem 0.4rem;
-		border-radius: 999px;
 		background: var(--bg);
-		font-size: 0.7rem;
 		text-align: center;
 		color: var(--muted);
 	}

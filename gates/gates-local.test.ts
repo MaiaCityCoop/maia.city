@@ -1,3 +1,4 @@
+import { gateDef, b64 } from '../test/helpers/fixtures';
 import { parsePreview } from '../api/gates/preview';
 import { defHash } from '../api/gates/def-hash';
 import { blake3 } from '@noble/hashes/blake3.js';
@@ -18,7 +19,6 @@ import { useBrain } from '../test/helpers/brain';
 
 const { run, sql } = useBrain('gates-local');
 
-const b64 = (s: string) => Buffer.from(s).toString('base64');
 const hash = (s: string) => bytesToHex(blake3(new TextEncoder().encode(s)));
 
 test('gate.preview is one row per gate with full hashes and no executable bytes', async () => {
@@ -27,12 +27,11 @@ test('gate.preview is one row per gate with full hashes and no executable bytes'
 	const made = [];
 	for (let i = 0; i < 20; i++) {
 		const g = await run('gate.define', {
+			...gateDef(`gates/compact-${i}.test.ts`),
 			intent: intent.id,
 			title: `A long title that a preview never needs to carry along, number ${i}`,
 			runner: i % 2 ? 'metric' : 'test',
-			spec: { path: `gates/compact-${i}.test.ts` },
 			rule: i % 2 ? '<= 10' : '== 1',
-			strength: 'tested',
 			scope: 'referenced',
 			source: { base64: b64(`// source ${i}\n${'x'.repeat(2000)}`) }
 		});

@@ -42,10 +42,11 @@
 </script>
 
 {#if ENV_NAME === 'live'}
-	<button type="button" class="review" disabled={review.busy} onclick={() => review.run()}>
+	<button type="button" class="review text-sm" disabled={review.busy} onclick={() => review.run()}>
 		Review policy
 	</button>
 	<dialog
+		class="radius-card"
 		bind:this={dialog}
 		aria-labelledby="policy-title"
 		oncancel={(e) => {
@@ -103,7 +104,6 @@
 	.review {
 		width: 100%;
 		margin-bottom: 0.4rem;
-		font-size: var(--text-sm);
 	}
 	dialog {
 		width: min(44rem, 92vw);
@@ -111,7 +111,6 @@
 		background: var(--card);
 		color: var(--ink);
 		border: none;
-		border-radius: var(--radius);
 		overflow-wrap: anywhere;
 		overscroll-behavior: contain;
 	}

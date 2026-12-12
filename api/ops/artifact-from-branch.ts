@@ -31,7 +31,7 @@ type FromBranch = {
 async function attachFiles(
 	ctx: OpContext,
 	id: string,
-	raw: NonNullable<Forge['raw']>,
+	raw: Forge['raw'],
 	commit: string,
 	files: z.infer<typeof fileIn>[]
 ): Promise<FromBranch> {
@@ -88,8 +88,7 @@ export const artifactFromBranchOps = [
 			editing(ctx, i.intent, async (ctx, id) => {
 				const { branch } = await heldBranch(ctx, id);
 				const forge = getForge();
-				if (!forge?.history || !forge.raw)
-					throw new OpError(400, 'no_forge: live cannot read GitHub here');
+				if (!forge) throw new OpError(400, 'no_forge: live cannot read GitHub here');
 				if (!(await forge.history(branch, HISTORY_PAGES)).includes(i.commit))
 					throw new OpError(400, `bad_input: ${i.commit} is not on the intent's branch ${branch}`);
 				const out = await attachFiles(ctx, id, forge.raw, i.commit, i.files);

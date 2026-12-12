@@ -1,4 +1,5 @@
-import { seedVerdict, type HistoricalRun } from '../test/helpers/historical';
+import { gateDef, b64 } from '../test/helpers/fixtures';
+import { historicalPR, seedVerdict, type HistoricalRun } from '../test/helpers/historical';
 // G (I-309) The throughput targets stand on the card. I-309's goal is 5x merges a day on the same
 // runners with harder gates; harness.metrics answers each of its targets with the measured value,
 // the rule it is held to, whether it is met (null when nothing measures it, never a guess) and where
@@ -22,25 +23,18 @@ beforeAll(async () => {
 	setForge(null);
 });
 
-const pr = (n: number, sha: string): HistoricalRun => ({
-	sha: sha.padEnd(40, '0'),
-	ref: `refs/pull/${n}/merge`,
-	pr: n,
-	event: 'pull_request',
-	runId: `t${n}${sha}`
-});
+const pr = (n: number, sha: string) => historicalPR(n, sha.padEnd(40, '0'), `t${n}${sha}`);
 
 test('every I-309 target with its value, rule, met and source; first judge runs green per PR', async () => {
 	const now = Date.now();
-	const g = (await activeGate(person, {
-		title: 'targets-probe',
-		runner: 'test',
-		spec: { path: 'gates/targets-probe.test.ts' },
-		rule: '== 1',
-		strength: 'tested',
-		scope: 'global',
-		source: { base64: Buffer.from('// probe').toString('base64') }
-	})) as { id: string; def_hash: string };
+	const g = (await activeGate(
+		person,
+		gateDef('gates/targets-probe.test.ts', {
+			title: 'targets-probe',
+			scope: 'global',
+			source: { base64: b64('// probe') }
+		})
+	)) as { id: string; def_hash: string };
 	const report = (value: number, claims: HistoricalRun) =>
 		seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value }, claims);
 	// PR 21: its first judged commit failed, the fix passed. PR 22: green on its first run.

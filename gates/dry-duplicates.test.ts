@@ -1,3 +1,4 @@
+import { gateDef, b64 } from '../test/helpers/fixtures';
 // G (I-86) Duplicates are discovered, never merged. Identity is the UUID (G uuid-identity); a
 // content hash only finds twins: gate.define names the other gates with an identical version,
 // intent.create names open intents with the same title (case, spacing and punctuation set aside),
@@ -15,14 +16,11 @@ beforeAll(async () => {
 	run = (name, input = {}) => ops.runOp(name, input, person);
 });
 
-const def = (title: string, body = '// twin') => ({
-	title,
-	runner: 'test',
-	spec: { path: 'gates/twin.test.ts' },
-	rule: '== 1',
-	strength: 'tested',
-	source: { base64: Buffer.from(body).toString('base64') }
-});
+const def = (title: string, body = '// twin') =>
+	gateDef('gates/twin.test.ts', {
+		title,
+		source: { base64: b64(body) }
+	});
 
 test('gate.define names the gates with an identical version, and keeps its own UUID', async () => {
 	const a = await run('gate.define', def('twin one'));

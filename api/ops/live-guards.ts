@@ -85,7 +85,7 @@ async function checkProvenance(
 	return { unproven, unchecked };
 }
 
-type Reader = Required<Pick<Forge, 'rulesets' | 'attestations'>>;
+type Reader = Pick<Forge, 'rulesets' | 'attestations'>;
 
 // Advisory only. A failed read is unknown. The release verifier remains authoritative.
 export async function inspectGuards(
@@ -93,14 +93,13 @@ export async function inspectGuards(
 	live: Health = { commit: config.commit, bundle: config.bundle }
 ) {
 	const forge = getForge();
-	if (!forge?.rulesets || !forge.attestations) {
+	if (!forge) {
 		log('warn', 'guard.unchecked', { check: 'rulesets and provenance', why: 'no forge' });
 		return { drift: null, unproven: 0, unchecked: 3 };
 	}
-	const reader = { rulesets: forge.rulesets, attestations: forge.attestations };
 	const [drift, proof] = await Promise.all([
-		checkRulesets(reader),
-		nextHealth().then((next) => checkProvenance(ctx, reader, { live, next }))
+		checkRulesets(forge),
+		nextHealth().then((next) => checkProvenance(ctx, forge, { live, next }))
 	]);
 	return { drift, unproven: proof.unproven, unchecked: proof.unchecked + Number(drift === null) };
 }

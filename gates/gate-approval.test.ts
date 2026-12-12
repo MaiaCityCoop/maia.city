@@ -1,3 +1,4 @@
+import { gateDef, b64 } from '../test/helpers/fixtures';
 // G (I-53) A new test for an existing gate needs a person. Agents act as admin, so an agent could
 // swap the source of an active gate for one that always passes. v2 (I-73): the person's say is the
 // PR. A new source, spec or rule, and a retirement, are proposed on an intent, measured on its PR
@@ -16,17 +17,13 @@ beforeAll(async () => {
 	({ runOp } = await import('../api/ops'));
 });
 
-const b64 = (s: string) => Buffer.from(s).toString('base64');
-const def = (id: string | undefined, src: string, more: Record<string, unknown> = {}) => ({
-	...(id ? { id } : {}),
-	title: 'Holds',
-	runner: 'test',
-	spec: { path: 'gates/holds.test.ts' },
-	rule: '== 1',
-	strength: 'tested',
-	source: { base64: b64(src) },
-	...more
-});
+const def = (id: string | undefined, src: string, more: Record<string, unknown> = {}) =>
+	gateDef('gates/holds.test.ts', {
+		...(id ? { id } : {}),
+		title: 'Holds',
+		source: { base64: b64(src) },
+		...more
+	});
 const get = (id: string) => runOp('gate.get', { id }, agent);
 
 test('a first version is a draft until the merge of its intent activates it', async () => {

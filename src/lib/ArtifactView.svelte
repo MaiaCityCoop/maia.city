@@ -1,6 +1,6 @@
 <script lang="ts">
 	// One artifact, blob or link, with a preview in place and what references it.
-	import { errorText, op } from './data.svelte';
+	import { action, op } from './data.svelte';
 	import { ago } from './format';
 	import { onMount } from 'svelte';
 	import { blobUrl as urlOf, openBlob } from './blobs';
@@ -42,7 +42,7 @@
 		};
 	};
 	let r = $state<Full | null>(null);
-	let error = $state<string | null>(null);
+
 	/** What the preview shows: a signed URL for PDFs, text for text blobs (images: BlobImage). */
 	let blobUrl = $state<string | null>(null);
 	let text = $state<string | null>(null);
@@ -63,22 +63,20 @@
 
 	const open = () => openBlob(r!.blob_hash!);
 
-	onMount(async () => {
-		try {
-			r = await op<Full>('artifact.get', { id });
-			if (r.blob_hash) {
-				if (r.blob_type === 'application/pdf') blobUrl = await urlOf(r.blob_hash);
-				else if (!r.blob_type?.startsWith('image/'))
-					text = await op<{ text: string }>('blob.text', { hash: r.blob_hash })
-						.then((t) => t.text)
-						// a text that cannot be read shows the artifact without it
-						.catch(() => null);
-			}
-		} catch (e) {
-			error = errorText(e);
+	const load = action(async () => {
+		r = await op<Full>('artifact.get', { id });
+		if (r.blob_hash) {
+			if (r.blob_type === 'application/pdf') blobUrl = await urlOf(r.blob_hash);
+			else if (!r.blob_type?.startsWith('image/'))
+				text = await op<{ text: string }>('blob.text', { hash: r.blob_hash })
+					.then((t) => t.text)
+					// a text that cannot be read shows the artifact without it
+					.catch(() => null);
 		}
 	});
-
+	onMount(() => {
+		void load.run();
+	});
 	// I-196: the artifact's title is the top bar; its facts and who references it the right aside.
 	useShell(() => ({
 		title: r?.title ?? 'Artifact',
@@ -87,24 +85,24 @@
 	}));
 </script>
 
-{#if error}
-	<p class="error" role="alert">{error}</p>
+{#if load.error}
+	<p class="error" role="alert">{load.error}</p>
 {/if}
 
 {#if r}
-	<section class="head" data-group={group}>
+	<section class="head card" data-group={group}>
 		<div>
-			<p class="source">{artifactSource(r)}</p>
+			<p class="source text-detail">{artifactSource(r)}</p>
 			{#if r.note}
 				<p class="note">{r.note}</p>
 			{/if}
 		</div>
 		{#if href}
-			<a class="open" {href} target="_blank" rel="noopener noreferrer">
+			<a class="open radius-pill" {href} target="_blank" rel="noopener noreferrer">
 				Open <Icon name="arrow" size={16} />
 			</a>
 		{:else if r.blob_hash}
-			<button type="button" class="open" onclick={open}>
+			<button type="button" class="open radius-pill" onclick={open}>
 				Download <Icon name="arrow" size={16} />
 			</button>
 		{/if}
@@ -117,20 +115,20 @@
 				<!-- I-284: the image itself, fitted to the screen; a picture that cannot load says so. -->
 				<BlobImage hash={r.blob_hash} alt={r.title} fallback={noImage} />
 			{:else if isPdf && blobUrl}
-				<iframe src={blobUrl} title={r.title}></iframe>
+				<iframe class="radius-sm" src={blobUrl} title={r.title}></iframe>
 			{:else if text != null}
 				{#if isMarkdown}
 					<Markdown {text} />
 				{:else}
-					<pre>{text}</pre>
+					<pre class="text-sm radius-sm">{text}</pre>
 				{/if}
 			{:else if r.thumbnail_hash}
 				<BlobImage hash={r.thumbnail_hash} url={r.thumbnail_url} alt={r.title} />
 			{:else if group === 'link' && r.url}
-				<div class="linkcard">
-					<span class="site">{site}</span>
-					<span class="url">{r.url}</span>
-					<span class="hint">Links open on their own site.</span>
+				<div class="linkcard radius-sm">
+					<span class="site text-xl">{site}</span>
+					<span class="url text-detail">{r.url}</span>
+					<span class="hint text-caption">Links open on their own site.</span>
 				</div>
 			{:else}
 				<p class="empty flush">No preview for {type || 'this file'}.</p>
@@ -138,7 +136,7 @@
 		</section>
 		<ArtifactAbout {r} />
 	</div>
-{:else if !error}
+{:else if !load.error}
 	<p class="empty flush">Loading...</p>
 {/if}
 
@@ -168,7 +166,7 @@
 					{#each r.referenced_by.intents as i (i.id)}
 						<li>
 							<button type="button" class="ref" onclick={() => onIntent(i.name)}>
-								<span class="tag">{i.name}</span>{i.title}
+								<span class="tag text-micro tracking-tag">{i.name}</span>{i.title}
 							</button>
 						</li>
 					{/each}
@@ -180,8 +178,8 @@
 								disabled={!t.intent}
 								onclick={() => t.intent && onIntent(t.intent)}
 							>
-								<span class="tag">{t.kind}</span>{t.title}{#if t.intent}
-									<span class="in">in {t.intent}</span>
+								<span class="tag text-micro tracking-tag">{t.kind}</span>{t.title}{#if t.intent}
+									<span class="in text-compact">in {t.intent}</span>
 								{/if}
 							</button>
 						</li>
@@ -203,13 +201,9 @@
 		gap: 1.5rem;
 		padding: 1.3rem 1.6rem;
 		margin-bottom: 0.8rem;
-		border-radius: var(--radius);
-		background: var(--card);
-		box-shadow: var(--shadow);
 	}
 	.source {
 		margin: 0;
-		font-size: 0.85rem;
 		color: var(--muted);
 		overflow-wrap: anywhere;
 	}
@@ -223,7 +217,6 @@
 		align-items: center;
 		gap: 0.4rem;
 		padding: 0.5rem 1rem;
-		border-radius: 999px;
 		border: none;
 		background: var(--amber);
 		color: var(--amber-ink);
@@ -235,9 +228,6 @@
 	.main :global(.card) {
 		padding: 1rem 1.2rem;
 		margin-bottom: 0.8rem;
-		border-radius: var(--radius);
-		background: var(--card);
-		box-shadow: var(--shadow);
 	}
 	.main :global(.card h3) {
 		margin: 0 0 0.6rem;
@@ -258,7 +248,6 @@
 		width: 100%;
 		height: 70vh;
 		border: none;
-		border-radius: var(--radius-sm);
 		background: #fff;
 	}
 	pre {
@@ -266,16 +255,13 @@
 		max-height: 70vh;
 		overflow: auto;
 		padding: 0.8rem;
-		border-radius: var(--radius-sm);
 		background: var(--card-2);
-		font-size: 0.8rem;
 		white-space: pre-wrap;
 	}
 	.linkcard {
 		display: grid;
 		gap: 0.35rem;
 		padding: 1.4rem;
-		border-radius: var(--radius-sm);
 		background: var(--card-2);
 		border: 1px solid var(--line);
 	}
@@ -284,16 +270,13 @@
 		align-items: center;
 		gap: 0.4rem;
 		font-family: var(--serif);
-		font-size: 1.5rem;
 		color: var(--ink);
 	}
 	.url {
-		font-size: 0.85rem;
 		color: var(--text);
 		overflow-wrap: anywhere;
 	}
 	.hint {
-		font-size: 0.75rem;
 		color: var(--muted);
 	}
 	/* The reference lists of the right aside and of its author list (ArtifactAuthors). */
@@ -318,15 +301,12 @@
 		text-decoration: underline;
 	}
 	.facts :global(.tag) {
-		font-size: 0.62rem;
-		letter-spacing: 0.12em;
 		text-transform: uppercase;
 		color: var(--muted);
 		margin-right: 0.45rem;
 	}
 	.facts :global(.in) {
 		color: var(--muted);
-		font-size: 0.78rem;
 		margin-left: 0.35rem;
 	}
 	@media (max-width: 900px) {

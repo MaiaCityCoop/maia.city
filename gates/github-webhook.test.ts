@@ -1,3 +1,4 @@
+import { recordingForge } from '../test/helpers/fixtures';
 import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-220) GitHub tells us; we do not ask. Before, every open board asked GitHub for every open
 // PR every 30 s (intent.pr_status): seconds late at best, and most of the shared API budget.
@@ -7,7 +8,7 @@ import { sampleRuntime } from '../test/helpers/deploy-host';
 // case a delivery is lost. v3 (I-254): no event wakes a workflow; live's own pass acts on promotions.
 // The secret is its own random value, on live only: never derived from or shared with the App key.
 // GitHub refuses a repository secret whose name starts with GITHUB_ (HTTP 422), so none of ours does.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { createHmac } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -20,9 +21,19 @@ const read = (f: string) => readFileSync(f, 'utf8');
 let run: (name: string, input?: object) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<Record<string, unknown>[]>;
 let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
-const fixture = useLocal('github-webhook', { env: { MAIA_GITHUB_WEBHOOK_SECRET: SECRET } });
+const { forge, dispatched } = recordingForge({
+	pulls: async (numbers) => {
+		asked.push(numbers);
+		return Object.fromEntries(numbers.map((n) => [n, reported]));
+	},
+	// I-319: the fallback reads every open PR's snapshot in one call.
+	openPulls: async () => {
+		asked.push([804]);
+		return [{ number: 804, sha: 'c'.repeat(40), at: 0, facts: reported }];
+	}
+});
+const fixture = useLocal('github-webhook', { forge, env: { MAIA_GITHUB_WEBHOOK_SECRET: SECRET } });
 const asked: number[][] = [];
-const dispatched: string[] = [];
 const admin: User = { id: 'u-hook', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const facts = (state: 'running' | 'passed'): PrFacts => ({
 	conflict: false,
@@ -37,22 +48,6 @@ beforeAll(async () => {
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, admin);
 	app = (await import('../api/index')).app as never;
-	(await import('../api/forge')).setForge({
-		check: async () => {},
-		pulls: async (numbers) => {
-			asked.push(numbers);
-			return Object.fromEntries(numbers.map((n) => [n, reported]));
-		},
-		// I-319: the fallback reads every open PR's snapshot in one call.
-		openPulls: async () => {
-			asked.push([804]);
-			return [{ number: 804, sha: 'c'.repeat(40), at: 0, facts: reported }];
-		},
-		dispatch: async (input) => String(dispatched.push(input.snapshot))
-	});
-});
-afterAll(async () => {
-	(await import('../api/forge')).setForge(null);
 });
 
 let n = 0;

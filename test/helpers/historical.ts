@@ -10,6 +10,9 @@ export type HistoricalRun = {
 	event?: string;
 	branch?: string;
 };
+export function historicalMain(sha: string, runId: string): HistoricalRun {
+	return { sha, ref: 'refs/heads/main', pr: null, runId };
+}
 export function historicalPR(pr: number, sha: string, runId: string): HistoricalRun {
 	return { pr, sha, ref: `refs/pull/${pr}/merge`, runId };
 }

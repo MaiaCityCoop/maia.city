@@ -22,7 +22,7 @@
 	});
 </script>
 
-<section class="game" aria-label="Game">
+<section class="game radius-card" aria-label="Game">
 	{#if hello}
 		<h2>{hello.hello}</h2>
 		<p class="line">Welcome, {hello.name}. The game starts here.</p>
@@ -44,7 +44,6 @@
 		max-width: 40rem;
 		margin: 3rem auto;
 		padding: 2.4rem 2rem;
-		border-radius: var(--radius);
 		background:
 			radial-gradient(120% 80% at 100% 0%, rgba(243, 154, 30, 0.16), transparent 60%), var(--card);
 		box-shadow: var(--shadow);
@@ -64,8 +63,5 @@
 		background: var(--amber);
 		border-color: var(--amber);
 		color: var(--ink);
-	}
-	.error {
-		color: var(--red);
 	}
 </style>

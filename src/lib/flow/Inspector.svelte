@@ -138,7 +138,7 @@
 
 {#if why}
 	<AsideSection heading="Waits here">
-		<p class="why">{why}</p>
+		<p class="why text-sm">{why}</p>
 	</AsideSection>
 {/if}
 
@@ -180,10 +180,10 @@
 
 {#if mail}
 	<AsideSection heading="The mail">
-		<p class="meta">{mail.template} · {mail.stream} · {mail.trigger}</p>
+		<p class="meta text-sm">{mail.template} · {mail.stream} · {mail.trigger}</p>
 		<p><strong>{mail.mail.subject}</strong></p>
 		<pre>{mail.mail.text}</pre>
-		<p class="meta">
+		<p class="meta text-sm">
 			{mail.numbers.total} sent · {mail.numbers.delivered} delivered · {mail.numbers.opened} opened
 			·
 			{mail.numbers.bounced} bounced · {mail.numbers.failed} failed · last
@@ -203,14 +203,12 @@
 	.why {
 		margin: 0;
 		color: var(--amber-dark);
-		font-size: var(--text-sm);
 	}
 	.bad {
 		color: var(--red);
 	}
 	.meta {
 		color: var(--muted);
-		font-size: var(--text-sm);
 	}
 	pre {
 		max-height: 14rem;

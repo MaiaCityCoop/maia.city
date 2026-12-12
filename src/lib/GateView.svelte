@@ -1,11 +1,10 @@
 <script lang="ts">
 	// One gate: what it demands, its source, the ratchet, its verdicts and who requires it (I-17).
 	// Measured gates lead with latest, limit and baseline as large numbers over their trend (I-52).
-	import { errorText, op } from './data.svelte';
-	import { ago } from './format';
+	import { action, op } from './data.svelte';
+	import { ago, short } from './format';
 	import { onMount } from 'svelte';
 	import { chart, formatValue } from './gate-numbers';
-	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
 	import { REPO } from './intents.svelte';
 	import AsideMeta from './shell/AsideMeta.svelte';
@@ -68,7 +67,7 @@
 		const text = (await op<{ text: string }>('blob.text', { hash }).catch(() => null))?.text;
 		log = { id, text: text ?? 'The log could not be read.' };
 	}
-	let error = $state<string | null>(null);
+
 	const active = $derived(g?.defs.find((d) => d.def_hash === g?.def_hash) ?? g?.defs[0]);
 	const isGuide = $derived(g?.runner === 'review' || g?.runner === 'manual');
 
@@ -104,7 +103,9 @@
 		return { w, h, pts: pts.join(' ') };
 	});
 
-	onMount(() => load());
+	onMount(() => {
+		void load.run();
+	});
 	// I-196: the gate's name and title are the top bar; its facts, ratchet, intents and versions
 	// the right aside.
 	useShell(() => ({
@@ -113,23 +114,19 @@
 		right: g ? details : undefined
 	}));
 
-	async function load() {
-		try {
-			g = await op<Gate>('gate.get', { id: name });
-			const hash =
-				g.defs.find((d) => d.def_hash === g!.def_hash)?.source_hash ?? g.defs[0]?.source_hash;
-			if (hash)
-				source =
-					// an unreadable source is shown as none
-					(await op<{ text: string }>('blob.text', { hash }).catch(() => null))?.text ?? null;
-		} catch (e) {
-			error = errorText(e);
-		}
-	}
+	const load = action(async () => {
+		g = await op<Gate>('gate.get', { id: name });
+		const hash =
+			g.defs.find((d) => d.def_hash === g!.def_hash)?.source_hash ?? g.defs[0]?.source_hash;
+		if (hash)
+			source =
+				// an unreadable source is shown as none
+				(await op<{ text: string }>('blob.text', { hash }).catch(() => null))?.text ?? null;
+	});
 </script>
 
-{#if error}
-	<p class="error" role="alert">{error}</p>
+{#if load.error}
+	<p class="error" role="alert">{load.error}</p>
 {/if}
 
 {#if g}
@@ -141,25 +138,25 @@
 		<section class="numbers" data-pass={latest?.pass ?? null}>
 			<div class="figures">
 				<div class="figure latest">
-					<span class="label">Latest</span>
+					<span class="label text-micro">Latest</span>
 					<span class="big">{formatValue(latest?.value)}</span>
 					{#if latest}
-						<small>
+						<small class="text-xs">
 							{latest.pr_number ? `PR #${latest.pr_number}` : 'main'} ·
-							{latest.commit_sha.slice(0, 7)}
+							{short(latest.commit_sha)}
 							· {ago(latest.at)}
 						</small>
 					{/if}
 				</div>
 				<div class="figure">
-					<span class="label">Limit</span>
+					<span class="label text-micro">Limit</span>
 					<span class="big">{formatValue(latest?.limit_value)}</span>
-					<small>rule {g.rule}</small>
+					<small class="text-xs">rule {g.rule}</small>
 				</div>
 				<div class="figure">
-					<span class="label">Baseline</span>
+					<span class="label text-micro">Baseline</span>
 					<span class="big">{formatValue(g.baseline)}</span>
-					<small>
+					<small class="text-xs">
 						{g.baseline == null ? 'set by the first pass on main' : 'best value on main'}
 					</small>
 				</div>
@@ -176,7 +173,7 @@
 					{/if}
 					<polyline class="value-line" points={trend.value.points} />
 				</svg>
-				<p class="legend">
+				<p class="legend text-caption">
 					<span class="key value"></span> value <span class="key limit"></span> limit · last
 					{onMain.length}
 					runs on main
@@ -195,7 +192,7 @@
 			{:else if isGuide}
 				<Markdown text={source} />
 			{:else}
-				<pre>{source}</pre>
+				<pre class="text-compact radius-sm">{source}</pre>
 			{/if}
 		</section>
 
@@ -205,22 +202,26 @@
 				<ul class="verdicts">
 					{#each g.verdicts as v (v.id)}
 						<li data-pass={v.pass}>
-							<span class="dot"></span>
-							<span class="v">{v.value} <small>limit {v.limit_value}</small></span>
+							<span class="dot radius-circle"></span>
+							<span class="v">{v.value} <small class="text-xs">limit {v.limit_value}</small></span>
 							<a href={`${REPO}/commit/${v.commit_sha}`} target="_blank" rel="noopener noreferrer">
-								{v.commit_sha.slice(0, 7)}
+								{short(v.commit_sha)}
 							</a>
-							<span class="where">{v.pr_number ? `PR #${v.pr_number}` : 'main'}</span>
-							<span class="when">
+							<span class="where text-caption">{v.pr_number ? `PR #${v.pr_number}` : 'main'}</span>
+							<span class="when text-caption">
 								{ago(v.at)} · {v.judge}
 								{#if v.log_hash}
-									<button type="button" class="log" onclick={() => openLog(v.id, v.log_hash!)}>
+									<button
+										type="button"
+										class="log radius-sm"
+										onclick={() => openLog(v.id, v.log_hash!)}
+									>
 										{log?.id === v.id ? 'Hide log' : 'Log'}
 									</button>
 								{/if}
 							</span>
 							{#if log?.id === v.id}
-								<pre class="runlog">{log.text}</pre>
+								<pre class="runlog text-compact radius-sm">{log.text}</pre>
 							{/if}
 						</li>
 					{:else}
@@ -230,7 +231,7 @@
 			</section>
 		{/if}
 	</div>
-{:else if !error}
+{:else if !load.error}
 	<p class="empty flush">Loading...</p>
 {/if}
 
@@ -250,7 +251,7 @@
 				},
 				{ label: 'Baseline', value: isGuide ? '' : (g.baseline ?? 'none yet') },
 				{ label: 'Source', value: active?.spec.path ?? '' },
-				{ label: 'Version', value: g.def_hash ? `b3:${g.def_hash.slice(0, 12)}` : '' }
+				{ label: 'Version', value: g.def_hash ? `b3:${short(g.def_hash, 12)}` : '' }
 			]}
 		/>
 		{#if !isGuide}
@@ -266,7 +267,7 @@
 				{/if}
 				<ul class="baselines">
 					{#each g.baselines as b (b.at)}
-						<li>{b.value} <small>{b.commit_sha.slice(0, 7)} · {ago(b.at)}</small></li>
+						<li>{b.value} <small class="text-xs">{short(b.commit_sha)} · {ago(b.at)}</small></li>
 					{:else}
 						<li class="empty flush">
 							No baseline yet: it is set by the first passing run on main.
@@ -281,7 +282,7 @@
 				{#each g.required_by as i (i.id)}
 					<li>
 						<button type="button" class="link" onclick={() => onIntent(i.name)}>
-							<span class="tag">{i.name}</span>{i.title}
+							<span class="tag text-micro tracking-tag">{i.name}</span>{i.title}
 						</button>
 					</li>
 				{:else}
@@ -296,7 +297,7 @@
 			<ul class="defs">
 				{#each g.defs as d (d.def_hash)}
 					<li class:on={d.def_hash === g.def_hash}>
-						b3:{d.def_hash.slice(0, 10)} <small>{d.rule} · {ago(d.created_at)}</small>
+						b3:{short(d.def_hash, 10)} <small class="text-xs">{d.rule} · {ago(d.created_at)}</small>
 					</li>
 				{/each}
 			</ul>
@@ -331,8 +332,6 @@
 		gap: 0.2rem;
 	}
 	.label {
-		font-size: 0.62rem;
-		letter-spacing: 0.14em;
 		text-transform: uppercase;
 		color: var(--muted);
 	}
@@ -371,7 +370,6 @@
 		align-items: center;
 		gap: 0.35rem;
 		margin: 0.3rem 0 0;
-		font-size: 0.75rem;
 		color: var(--muted);
 	}
 	.key {
@@ -386,9 +384,6 @@
 	.card {
 		padding: 1rem 1.2rem;
 		margin-bottom: 0.8rem;
-		border-radius: var(--radius);
-		background: var(--card);
-		box-shadow: var(--shadow);
 	}
 	.card h3 {
 		margin: 0 0 0.6rem;
@@ -398,9 +393,7 @@
 		max-height: 60vh;
 		overflow: auto;
 		padding: 0.8rem;
-		border-radius: var(--radius-sm);
 		background: var(--card-2);
-		font-size: 0.78rem;
 	}
 	ul {
 		list-style: none;
@@ -420,7 +413,6 @@
 		margin-left: 0.4rem;
 		padding: 0.05rem 0.45rem;
 		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--red);
 		font: inherit;
@@ -439,7 +431,6 @@
 	.dot {
 		width: 0.65rem;
 		height: 0.65rem;
-		border-radius: 50%;
 		background: var(--red);
 	}
 	[data-pass='true'] .dot {
@@ -450,11 +441,9 @@
 	}
 	small {
 		color: var(--muted);
-		font-size: 0.72rem;
 	}
 	.where,
 	.when {
-		font-size: 0.75rem;
 		color: var(--muted);
 	}
 	a {
@@ -497,8 +486,6 @@
 		text-decoration: underline;
 	}
 	.tag {
-		font-size: 0.62rem;
-		letter-spacing: 0.12em;
 		color: var(--muted);
 		margin-right: 0.45rem;
 	}

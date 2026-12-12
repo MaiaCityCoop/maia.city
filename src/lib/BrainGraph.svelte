@@ -3,15 +3,16 @@
 	// a recall), fibres are links. Drag to turn, wheel or pinch to zoom (wheel only while the map has
 	// focus), arrows and + - 0 from the keyboard, hover to light a memory and its ties, click to open
 	// it. Loaded only when opened; it reads brain.graph and writes nothing.
-	import { errorText, op } from './data.svelte';
+	import { op, query } from './data.svelte';
 	import { onMount } from 'svelte';
 	import * as g from './brain-graph';
 
 	let { memory, onMemory }: { memory: string | null; onMemory: (id: string) => void } = $props();
 
 	let canvas = $state<HTMLCanvasElement>();
-	let data = $state.raw<{ nodes: g.GNode[]; links: g.GLink[] } | null>(null);
-	let error = $state<string | null>(null);
+	const graph = query(() => op<{ nodes: g.GNode[]; links: g.GLink[] }>('brain.graph'));
+	const data = $derived(graph.value);
+	const error = $derived(graph.error);
 	let cam = $state.raw<g.Camera>(g.HOME);
 	let hover = $state(-1);
 	let size = $state({ w: 0, h: 0 });
@@ -30,10 +31,6 @@
 	});
 
 	onMount(() => {
-		op<{ nodes: g.GNode[]; links: g.GLink[] }>('brain.graph').then(
-			(r) => (data = r),
-			(e) => (error = errorText(e))
-		);
 		const ro = new ResizeObserver(([e]) => {
 			size = { w: e.contentRect.width, h: e.contentRect.height };
 		});
@@ -130,9 +127,9 @@
 	}
 </script>
 
-<div class="stage">
+<div class="stage radius-card">
 	{#if error}
-		<p class="error" role="alert">{error}</p>
+		<p class="error padded" role="alert">{error}</p>
 	{/if}
 	<canvas
 		bind:this={canvas}
@@ -146,7 +143,7 @@
 		onwheel={wheel}
 		onkeydown={keydown}
 	></canvas>
-	<p class="caption">
+	<p class="caption text-sm">
 		{#if hover >= 0 && data}
 			{data.nodes[hover].words}
 		{:else}
@@ -154,7 +151,7 @@
 		{/if}
 	</p>
 	{#if cam !== g.HOME}
-		<button type="button" class="home" onclick={() => (cam = g.HOME)}>Recenter</button>
+		<button type="button" class="home text-sm" onclick={() => (cam = g.HOME)}>Recenter</button>
 	{/if}
 </div>
 
@@ -162,7 +159,6 @@
 	.stage {
 		position: relative;
 		margin-bottom: 1rem;
-		border-radius: var(--radius);
 		background: radial-gradient(120% 90% at 50% 40%, #16224a, #0c1228 70%);
 		overflow: hidden;
 	}
@@ -183,7 +179,6 @@
 		bottom: 0.6rem;
 		right: 7rem;
 		margin: 0;
-		font-size: 0.8rem;
 		color: rgb(244 238 226 / 75%);
 		white-space: nowrap;
 		overflow: hidden;
@@ -193,10 +188,5 @@
 		position: absolute;
 		right: 0.8rem;
 		bottom: 0.5rem;
-		font-size: 0.8rem;
-	}
-	.error {
-		color: var(--red);
-		padding: 1rem;
 	}
 </style>

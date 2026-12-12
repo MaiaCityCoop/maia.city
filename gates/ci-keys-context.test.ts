@@ -59,11 +59,9 @@ test('api/ exports no setter for the CI keys and holds no swappable key set', ()
 
 test('verifyCiToken trusts exactly the key set it is handed', async () => {
 	const token = `Bearer ${await sign(claims())}`;
-	expect(await ci.verifyCiToken(token, keys)).toMatchObject({
-		pr: null,
-		event: 'push',
-		runner: 'billing'
-	});
+	const accepted = await ci.verifyCiToken(token, keys);
+	expect(accepted.event).toBe('push');
+	expect(accepted).toMatchObject({ pr: null, runner: 'billing' });
 	const other = createLocalJWKSet({
 		keys: [
 			{

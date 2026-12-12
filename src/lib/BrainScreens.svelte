@@ -38,11 +38,11 @@
 {#if error}
 	<p class="error" role="alert">{error}</p>
 {/if}
-<ul class="list">
+<ul class="list card">
 	{#each rows as r (r.id)}
 		<li class="row" class:head={r.head} class:waiting={r.waiting}>
 			{#if r.meta}
-				<span class="meta">{r.meta}</span>
+				<span class="meta text-caption">{r.meta}</span>
 			{/if}
 			{#if r.open}
 				<button type="button" class="link" onclick={() => onMemory(r.open!)}>{r.text}</button>
@@ -51,16 +51,16 @@
 			{/if}
 		</li>
 	{:else}
-		<li class="row meta">Nothing here yet.</li>
+		<li class="row meta text-caption">Nothing here yet.</li>
 	{/each}
 	{#if next}
 		<li><button type="button" onclick={() => load(true).catch(fail)}>More</button></li>
 	{/if}
 </ul>
 {#if screen === 'questions'}
-	<p class="note">Read only. Answer through your agent.</p>
+	<p class="note text-caption">Read only. Answer through your agent.</p>
 {:else if screen === 'settings'}
-	<p class="note">
+	<p class="note text-caption">
 		Dreaming is always on: a Claude session dreams every few hours when something is new. The jobs
 		above are read only.
 	</p>
@@ -71,9 +71,6 @@
 		list-style: none;
 		margin: 0 0 1rem;
 		padding: 0.4rem;
-		border-radius: var(--radius);
-		background: var(--card);
-		box-shadow: var(--shadow);
 	}
 	.row {
 		display: grid;
@@ -89,7 +86,6 @@
 		box-shadow: inset 3px 0 var(--amber);
 	}
 	.meta {
-		font-size: 0.75rem;
 		color: var(--muted);
 		text-transform: capitalize;
 	}
@@ -102,10 +98,6 @@
 		color: var(--navy);
 	}
 	.note {
-		font-size: 0.75rem;
 		color: var(--muted);
-	}
-	.error {
-		color: var(--red);
 	}
 </style>

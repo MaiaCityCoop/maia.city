@@ -1,4 +1,5 @@
-import { seedVerdict } from '../test/helpers/historical';
+import { gateDef, b64 } from '../test/helpers/fixtures';
+import { historicalMain, seedVerdict } from '../test/helpers/historical';
 // G-8 (I-17) The gate library for the viewer: every gate with its latest verdict and usage.
 // v2 (I-73): fixture gates become active through a merged intent (test/helpers/active-gate.ts).
 import { beforeAll, expect, test } from 'bun:test';
@@ -15,15 +16,14 @@ beforeAll(async () => {
 });
 
 const define = (title: string, scope: string) =>
-	activeGate(admin, {
-		title,
-		runner: 'test',
-		spec: { path: `gates/${title}.test.ts` },
-		rule: '== 1',
-		strength: 'tested',
-		scope,
-		source: { base64: Buffer.from(title).toString('base64') }
-	});
+	activeGate(
+		admin,
+		gateDef(`gates/${title}.test.ts`, {
+			title,
+			scope,
+			source: { base64: b64(title) }
+		})
+	);
 
 test('gate.library lists every gate, global first, with its latest verdict and usage', async () => {
 	const g = await define('global-one', 'global');
@@ -34,7 +34,7 @@ test('gate.library lists every gate, global first, with its latest verdict and u
 	await seedVerdict(
 		ctx,
 		{ gate_id: g.id, def_hash: g.def_hash, value: 1 },
-		{ sha, ref: 'refs/heads/main', pr: null, event: 'push', runId: '1' }
+		historicalMain(sha, '1')
 	);
 
 	const lib = await runOp('gate.library', {}, admin);

@@ -134,7 +134,7 @@
 </script>
 
 <div
-	class="canvas"
+	class="canvas radius-card"
 	bind:this={box}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
@@ -234,7 +234,6 @@
 		flex: 1;
 		min-height: 24rem;
 		overflow: hidden;
-		border-radius: var(--radius);
 		background-color: var(--card);
 		background-image: radial-gradient(
 			color-mix(in srgb, var(--muted) 30%, transparent) 1px,

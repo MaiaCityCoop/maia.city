@@ -3,8 +3,7 @@
 	// cards span two columns and rows, wide ones two columns, small ones one, as the app registry
 	// (apps.ts) says; the order there packs without holes at every width. Each card: the group as
 	// eyebrow, a serif title, one short line, a live figure and the amber arrow; one card is navy.
-	import { errorText, op } from './data.svelte';
-	import { onMount } from 'svelte';
+	import { op, query } from './data.svelte';
 	import { appsFor, type AppView } from './apps';
 	import Icon from './Icon.svelte';
 	import { COLUMN_LABEL as INTENT_LABEL, COLUMNS as INTENT_COLUMNS } from './stages';
@@ -25,12 +24,17 @@
 		/** I-139: stories by the column they sit in, and the posts that are live. */
 		stories: { columns: Record<Column, number>; posted: number };
 	};
-	let s = $state<Summary | null>(null);
-	let error = $state<string | null>(null);
-	/** I-274: throughput over the last 7 days, from harness.metrics; the last line is the nearest ceiling. */
-	let t = $state<Throughput | null>(null);
-	/** I-271: the pipeline watcher's last reading of each signal, from pipeline.health. */
-	let h = $state<PipelineHealth | null>(null);
+	const dashboard = query(async () =>
+		role === 'admin'
+			? Promise.all([
+					op<Summary>('dashboard.summary'),
+					op<Throughput>('harness.metrics').catch(() => null),
+					op<PipelineHealth>('pipeline.health').catch(() => null)
+				])
+			: null
+	);
+	const [s, t, h] = $derived(dashboard.value ?? []);
+	const error = $derived(dashboard.error);
 	const lines = $derived(t ? throughputLines(t) : []);
 
 	const sum = (o: Record<string, number> | undefined, keys?: string[]) =>
@@ -50,21 +54,6 @@
 			return { n: sum(s.stories.columns), unit: `stories · ${s.stories.posted} live` };
 		return null;
 	}
-
-	onMount(async () => {
-		if (role !== 'admin') return;
-		try {
-			[s, t, h] = await Promise.all([
-				op<Summary>('dashboard.summary'),
-				// The card is extra: without it the Dashboard still shows its apps.
-				op<Throughput>('harness.metrics').catch(() => null),
-				// So is the pipeline health card (I-271).
-				op<PipelineHealth>('pipeline.health').catch(() => null)
-			]);
-		} catch (e) {
-			error = errorText(e);
-		}
-	});
 </script>
 
 {#if error}
@@ -88,7 +77,7 @@
 			{#if app.size === 'feature' && app.view === 'intents'}
 				<span class="strip">
 					{#each INTENT_COLUMNS as st (st)}
-						<span class="cell" data-state={st}>
+						<span class="cell radius-sm" data-state={st}>
 							<span class="n">{s?.intents[st] ?? 0}</span>
 							<span class="lbl">{INTENT_LABEL[st]}</span>
 						</span>
@@ -97,7 +86,7 @@
 			{:else if app.size === 'feature' && app.view === 'stories'}
 				<span class="strip">
 					{#each COLUMNS as c (c)}
-						<span class="cell" data-column={c}>
+						<span class="cell radius-sm" data-column={c}>
 							<span class="n">{s?.stories.columns[c] ?? 0}</span>
 							<span class="lbl">{COLUMN_LABEL[c]}</span>
 						</span>
@@ -106,7 +95,7 @@
 			{/if}
 			<span class="foot">
 				{#if f}
-					<span class="big">{f.n}</span><span class="unit">{f.unit}</span>
+					<span class="big">{f.n}</span><span class="unit text-detail">{f.unit}</span>
 				{/if}
 				<span class="go"><Icon name="arrow" size={16} /></span>
 			</span>
@@ -158,9 +147,6 @@
 	.throughput .near {
 		color: var(--ink);
 		font-weight: 600;
-	}
-	.error {
-		color: var(--red);
 	}
 	/* Mobile first: one column; the breakpoints are apps.ts's BENTO (tablet 2, desktop 4). Rows
 	   are half a game-home card; on the desktop grid a feature card takes two of them. */
@@ -242,7 +228,6 @@
 		display: grid;
 		gap: 0.1rem;
 		padding: 0.4rem 0.5rem;
-		border-radius: var(--radius-sm);
 		background: var(--card-2);
 		border: 1px solid var(--line);
 		min-width: 0;
@@ -276,7 +261,6 @@
 		color: var(--green);
 	}
 	.unit {
-		font-size: 0.85rem;
 		color: var(--text);
 		overflow-wrap: anywhere;
 	}

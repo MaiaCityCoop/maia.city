@@ -90,7 +90,7 @@ async function readAttestations(repo: string, token: string, digest: string) {
 export function reporting(
 	repo: string,
 	installationToken: () => Promise<string>
-): Pick<Required<Forge>, 'rulesets' | 'attestations' | 'runTimes'> {
+): Pick<Forge, 'rulesets' | 'attestations' | 'runTimes'> {
 	return {
 		rulesets: async () => readRulesets(repo, await installationToken()),
 		attestations: async (digest) => readAttestations(repo, await installationToken(), digest),

@@ -38,14 +38,14 @@ type Row = { id: string; kind: Write['kind']; body: Write; attempts: number; seq
 
 const routes = JSON.stringify(ROUTES);
 // Retired kinds, conflicting envelopes and prior reservations stay pending for reconciliation.
-export const available = (prefix: '' | 'o.' | 'forge_outbox.' = '') =>
+const available = (prefix: '' | 'o.' | 'forge_outbox.' = '') =>
 	`${prefix}task IS NULL AND ${prefix}error IS DISTINCT FROM 'stale_before_send' AND coalesce(${prefix}error,'') NOT LIKE 'unconfirmed%'`;
-const ELIGIBLE = `${available()} AND body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter`;
-const sameRoute = (
-	committed: '$5' | '$6'
-) => `${available('forge_outbox.')} AND forge_outbox.adapter=excluded.adapter
+export const AVAILABLE = available();
+const LEASE_AVAILABLE = available('o.');
+const ELIGIBLE = `${AVAILABLE} AND body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter`;
+const SAME_ROUTE = `${available('forge_outbox.')} AND forge_outbox.adapter=excluded.adapter
  AND forge_outbox.kind=excluded.kind AND forge_outbox.body->>'kind'=excluded.kind
- AND (excluded.kind <> ALL(${committed}::text[]) OR forge_outbox.body=excluded.body)`;
+ AND (excluded.kind <> ALL($5::text[]) OR forge_outbox.body=excluded.body)`;
 /** Whether this environment can send to the service at all. */
 const reachable = async (s: Service) =>
 	Object.hasOwn(OUTBOX, s) && ((await outboxAdapter(s).reachable?.()) ?? true);
@@ -87,18 +87,18 @@ export async function enqueue(
 	const recorded = await q(
 		`INSERT INTO forge_outbox (key, kind, adapter, body, reply)
 		 SELECT k, kind, adapter, body, reply
-		 FROM unnest($1::text[], $2::text[], $3::text[], $4::jsonb[], $5::jsonb[])
+		 FROM unnest($1::text[], $2::text[], $3::text[], $4::jsonb[], $6::jsonb[])
 		   AS u(k, kind, adapter, body, reply)
 		 ON CONFLICT (key) WHERE sent_at IS NULL
 		 DO UPDATE SET body = excluded.body, reply = coalesce(excluded.reply, forge_outbox.reply)
-		 WHERE ${sameRoute('$6')} RETURNING key`,
+		 WHERE ${SAME_ROUTE} RETURNING key`,
 		[
 			ws.map((w) => keyOf(w.write)),
 			ws.map((w) => w.write.kind),
 			ws.map((w) => serviceOf(w.write.kind)),
 			ws.map((w) => JSON.stringify(w.write)),
-			ws.map((w) => (w.reply ? JSON.stringify(w.reply) : null)),
-			COMMITTED_KINDS
+			COMMITTED_KINDS,
+			ws.map((w) => (w.reply ? JSON.stringify(w.reply) : null))
 		]
 	);
 	// A fenced effect was never queued. Actor traces must agree with the database.
@@ -111,7 +111,7 @@ export async function queue(ctx: OpContext, w: Write): Promise<string | null> {
 	if (!(await reachable(serviceOf(w.kind)))) return null;
 	const [row] = await ctx.db.query<{ id: string }>(
 		`INSERT INTO forge_outbox (key, kind, adapter, body) VALUES ($1, $2, $3, $4::jsonb)
-		 ON CONFLICT (key) WHERE sent_at IS NULL DO UPDATE SET body = excluded.body WHERE ${sameRoute('$5')}
+		 ON CONFLICT (key) WHERE sent_at IS NULL DO UPDATE SET body = excluded.body WHERE ${SAME_ROUTE}
 		 RETURNING id`,
 		[keyOf(w), w.kind, serviceOf(w.kind), JSON.stringify(w), COMMITTED_KINDS]
 	);
@@ -250,7 +250,7 @@ async function record(ctx: OpContext, sent: Delivered[], failed: Failed[]) {
 			     parked_at = CASE WHEN f.park THEN now()
 			                      WHEN f.error LIKE 'waits:%' THEN o.parked_at END
 			 FROM unnest($1::uuid[], $2::text[], $3::int[], $4::bool[]) AS f(id, error, wait, park)
-			 WHERE o.id = f.id AND o.sent_at IS NULL AND ${available('o.')}`,
+			 WHERE o.id = f.id AND o.sent_at IS NULL AND ${LEASE_AVAILABLE}`,
 			[
 				failed.map((f) => f.id),
 				failed.map((f) => f.error),

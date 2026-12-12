@@ -36,7 +36,7 @@
 
 <details class="gate-row" data-status={status}>
 	<summary>
-		<span class="dot"></span>
+		<span class="dot radius-circle"></span>
 		<span class="title">{title}</span>
 		<span class="badge status">{status}</span>
 		{#if value !== null}
@@ -62,7 +62,7 @@
 		{#if description}
 			<p class="desc">{description}</p>
 		{/if}
-		<p class="meta">{name}{meta ? ` · ${meta}` : ''}</p>
+		<p class="meta text-xs">{name}{meta ? ` · ${meta}` : ''}</p>
 		<button type="button" class="open" aria-label={`Open ${title}`} onclick={() => onOpen(name)}>
 			Open {name}
 		</button>
@@ -89,7 +89,6 @@
 	.dot {
 		width: 0.7rem;
 		height: 0.7rem;
-		border-radius: 50%;
 		border: 2px solid var(--muted);
 		box-sizing: border-box;
 	}
@@ -165,7 +164,6 @@
 	}
 	.meta {
 		margin: 0;
-		font-size: 0.72rem;
 		color: var(--muted);
 	}
 	.open {

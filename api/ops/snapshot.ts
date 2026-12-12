@@ -183,6 +183,10 @@ where j.id=$1 and s.active=j.id and j.state='active' and j.base=s.verified and j
 			protectedCount: plan.protected.length,
 			checks: [...plan.protected, ...plan.candidate]
 		};
+	return finishReport(db, r, plan);
+}
+
+async function finishReport(db: Pool, r: Report, plan: Plan) {
 	const { proof, results } = verdicts(plan, r.readings, r.snapshot, r.manifest, r.bundle);
 	// Lock stream then lease before finish rechecks its deadline against a racing failure.
 	const { rowCount } = await db.query(

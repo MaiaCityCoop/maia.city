@@ -34,3 +34,13 @@ export const on = (
 		rmSync(dir, { recursive: true, force: true });
 	}
 };
+
+// Intentionally invalid scanner inputs, never executed by the test process.
+export const setupViolations = {
+	'test/a.test.ts': 'await startLocal();',
+	'test/helpers/local.ts': 'await startLocal();',
+	'gates/arch/walks.ts': "readdirSync('api');",
+	'gates/arch/lib.ts': "readdirSync('.');",
+	'test/golden/surface/ops.json': '{}',
+	'test/b.test.ts': "const ci = { event: 'push' };"
+};

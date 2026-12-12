@@ -1,4 +1,5 @@
 // I-319: webhook and periodic refresh share the same PR facts.
+import { recordingForge } from '../test/helpers/fixtures';
 import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { execFileSync } from 'node:child_process';
@@ -83,11 +84,9 @@ test('one file reads PR check rollups, and no script re-reads the pass', () => {
 });
 
 const local = useLocal('pr-snapshot', {
-	forge: {
-		check: async () => {},
-		pulls: async () => ({}),
+	forge: recordingForge({
 		openPulls: async () => [(await import('../api/forge')).openPr(pull)]
-	}
+	}).forge
 });
 
 test('refresh stores open heads, drops closed PRs and serves their facts to wait-pr', async () => {

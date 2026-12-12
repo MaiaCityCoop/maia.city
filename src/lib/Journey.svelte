@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { stamp } from './format';
 	// I-146: where a person stands in Maia City, and the one next step. Level 1 traveler (passkey,
 	// the mock sandbox), level 2 (a verified email by code),
 	// level 3 by invitation (24 h to pay through the Polar checkout), citizen, villager. The server
 	// decides every level (onboarding.status); buttons only here, the email and code fields live in
 	// EmailLevel.svelte (G-5). Levels and game are mocks.
-	import { errorText, op } from './data.svelte';
+	import { action, op, query } from './data.svelte';
 	import EmailLevel from './EmailLevel.svelte';
 
 	type Status = {
@@ -18,39 +19,21 @@
 
 	let { onGame }: { onGame: () => void } = $props();
 
-	let s = $state<Status | null>(null);
-	let error = $state<string | null>(null);
-	let busy = $state(false);
+	const status = query(() => op<Status>('onboarding.status'));
+	let joined = $state<Status | null>(null);
+	const s = $derived(joined ?? status.value);
+	const change = action((run: () => Promise<void>) => run());
+	const error = $derived(change.error ?? status.error);
+	const busy = $derived(change.busy);
 	let addingEmail = $state(false);
 
 	const STEPS = ['Traveler', 'Email', 'Invited', 'Citizen', 'Village'];
 	const ORDER = ['traveler', 'verified', 'invited', 'citizen', 'villager'];
 	const at = $derived(s ? ORDER.indexOf(s.stage) : -1);
-	const until = (t: string) => `${t.slice(0, 16).replace('T', ' ')} UTC`;
-
-	const load = () =>
-		op<Status>('onboarding.status').then(
-			(r) => (s = r),
-			(e) => (error = errorText(e))
-		);
-	$effect(() => {
-		load();
-	});
-
-	async function act(run: () => Promise<void>) {
-		busy = true;
-		error = null;
-		try {
-			await run();
-		} catch (e) {
-			error = errorText(e);
-		} finally {
-			busy = false;
-		}
-	}
+	const until = (t: string) => `${stamp(t)} UTC`;
 
 	const pay = () =>
-		act(async () => {
+		change.run(async () => {
 			const { url } = await op<{ url: string }>('billing.checkout', {
 				product: 'maia-citizen',
 				origin: location.origin
@@ -58,28 +41,28 @@
 			location.assign(url);
 		});
 	const join = (village: string) =>
-		act(async () => {
-			s = await op<Status>('village.join', { village });
+		change.run(async () => {
+			joined = await op<Status>('village.join', { village });
 		});
 </script>
 
-<section class="journey" aria-label="Your journey">
+<section class="journey card" aria-label="Your journey">
 	{#if s}
-		<ol class="steps">
+		<ol class="steps text-sm">
 			{#each STEPS as label, i (label)}
-				<li class:done={i < at} class:here={i === at}>{label}</li>
+				<li class="radius-pill" class:done={i < at} class:here={i === at}>{label}</li>
 			{/each}
 		</ol>
 
 		{#if s.stage === 'traveler'}
 			<h2>Level 1 · Traveler</h2>
 			<p class="line">Your passkey is your key. The sandbox is open to you (a mock for now).</p>
-			<div class="sandbox">Sandbox · level 1</div>
+			<div class="sandbox radius-card">Sandbox · level 1</div>
 			{#if addingEmail}
 				<EmailLevel
 					onVerified={() => {
 						addingEmail = false;
-						load();
+						void status.reload();
 					}}
 				/>
 			{:else}
@@ -135,9 +118,6 @@
 		max-width: 40rem;
 		margin: 3rem auto;
 		padding: 2.4rem 2rem;
-		border-radius: var(--radius);
-		background: var(--card);
-		box-shadow: var(--shadow);
 		text-align: center;
 	}
 	.steps {
@@ -148,11 +128,9 @@
 		margin: 1rem 0 1.4rem;
 		padding: 0;
 		list-style: none;
-		font-size: 0.8rem;
 	}
 	.steps li {
 		padding: 0.2rem 0.7rem;
-		border-radius: 999px;
 		border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
 		color: var(--muted);
 	}
@@ -197,8 +175,5 @@
 		color: var(--ink);
 		background: var(--amber);
 		border-color: var(--amber);
-	}
-	p.error {
-		color: var(--red);
 	}
 </style>

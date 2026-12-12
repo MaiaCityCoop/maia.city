@@ -5,7 +5,7 @@ import { digest } from '../gates';
 import { config, isPglite } from '../config';
 import { NEED_REVISION, waitsOf } from './needs';
 import { openTodos } from './open-work';
-import { available, queue, flush } from './forge-outbox';
+import { AVAILABLE, queue, flush } from './forge-outbox';
 import type { GithubWrite } from '../outbox';
 import type { PrWrite } from '../forge';
 import { heldBranch } from './gate-from-branch';
@@ -64,7 +64,7 @@ export async function deliverRequestedPr(
 	const { intent, holder, token, ...w } = write;
 	const [reserved] = await ctx.db.query(
 		`UPDATE forge_outbox SET error='unconfirmed', parked_at=clock_timestamp()
- WHERE id=$1 AND body=$2::jsonb AND sent_at IS NULL AND ${available()} RETURNING id`,
+ WHERE id=$1 AND body=$2::jsonb AND sent_at IS NULL AND ${AVAILABLE} RETURNING id`,
 		[id, JSON.stringify(write)]
 	);
 	if (!reserved) throw Error('PR request superseded or reserved');

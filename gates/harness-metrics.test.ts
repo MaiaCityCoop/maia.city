@@ -1,4 +1,10 @@
-import { seedVerdict, type HistoricalRun } from '../test/helpers/historical';
+import { gateDef, b64 } from '../test/helpers/fixtures';
+import {
+	historicalPR,
+	historicalMain,
+	seedVerdict,
+	type HistoricalRun
+} from '../test/helpers/historical';
 // G (I-74) The harness measures itself. Split out of I-14 on 2026-12-07: how long an idea takes to
 // reach live, how often merged work is handed back, how often gates fail, and how many claims ran
 // out while held were nowhere to be read. harness.metrics computes all four for a window from the
@@ -57,30 +63,16 @@ test('idea to live and the revert rate, from the trace, within the window', asyn
 });
 
 test('gate failure rate on PRs and on main, from the judge verdicts', async () => {
-	const g = await activeGate(person, {
-		title: 'probe',
-		runner: 'test',
-		spec: { path: 'gates/probe.test.ts' },
-		rule: '== 1',
-		strength: 'tested',
-		scope: 'global',
-		source: { base64: Buffer.from('// probe').toString('base64') }
-	});
-	const pr: HistoricalRun = {
-		sha: 'a'.repeat(40),
-		ref: 'refs/pull/5/merge',
-		pr: 5,
-		event: 'pull_request',
-		runId: 'r1'
-	};
-	const main: HistoricalRun = {
-		sha: 'b'.repeat(40),
-		ref: 'refs/heads/main',
-		pr: null,
-		event: 'push',
-		branch: 'main',
-		runId: 'r2'
-	};
+	const g = await activeGate(
+		person,
+		gateDef('gates/probe.test.ts', {
+			title: 'probe',
+			scope: 'global',
+			source: { base64: b64('// probe') }
+		})
+	);
+	const pr = historicalPR(5, 'a'.repeat(40), 'r1');
+	const main = historicalMain('b'.repeat(40), 'r2');
 	const report = (claims: HistoricalRun, value: number) =>
 		seedVerdict(fixture.ctx, { gate_id: g.id, def_hash: g.def_hash, value }, claims);
 	await report(pr, 1);
