@@ -1,25 +1,18 @@
 // G-8 (I-17) The gate library for the viewer: every gate with its latest verdict and usage.
 // v2 (I-73): fixture gates become active through a merged intent (test/helpers/active-gate.ts).
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { activeGate } from '../test/helpers/active-gate';
 
 let runOp: (name: string, input: unknown, user: any) => Promise<any>;
 let runCiOp: (name: string, input: unknown, ci: any) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-lib');
 const admin = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const traveler = { id: 'u-t', name: 'Tom', role: 'traveler', liveRole: 'traveler', agent: false };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-lib-${process.pid}`
-	});
-	stop = local.stop;
 	({ runOp, runCiOp } = await import('../api/ops'));
 });
-afterAll(() => stop());
 
 const define = (title: string, scope: string) =>
 	activeGate(admin, {

@@ -1,0 +1,66 @@
+name: Verify Live snapshot
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot: { type: string, required: true }
+      candidate: { type: string, required: true }
+      manifest: { type: string, required: true }
+permissions:
+  contents: read
+env:
+  SNAPSHOT: ${{ inputs.snapshot }}
+  CANDIDATE: ${{ inputs.candidate }}
+  MANIFEST: ${{ inputs.manifest }}
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: runner
+      - run: bun --no-env-file runner/delivery/runner.ts plan
+      - uses: actions/upload-artifact@v4
+        with: { name: snapshot-plan, path: checks.json, if-no-files-found: error }
+  measure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: plan
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: runner
+      - uses: actions/checkout@v4
+        with:
+          path: ws
+          ref: ${{ inputs.candidate }}
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with: { name: snapshot-plan }
+      - run: bun --no-env-file runner/delivery/runner.ts measure
+        env: { MAIA_GATE_SANDBOX: '1' }
+      - uses: actions/upload-artifact@v4
+        with: { name: snapshot-evidence, path: evidence, if-no-files-found: error }
+  report:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: measure
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: runner
+      - uses: actions/download-artifact@v4
+        with: { name: snapshot-evidence, path: evidence }
+      - run: bun --no-env-file runner/delivery/runner.ts report

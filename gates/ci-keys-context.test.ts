@@ -3,7 +3,8 @@
 // them from the request's bindings (app.fetch(req, { ciKeys })) and falls back to GitHub's
 // published OIDC keys (ci.githubCiKeys). No test setter for CI keys is left in api/: a test hands its local keys to
 // the call or the fetch, and a request without them is checked against GitHub's keys only.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
@@ -18,16 +19,9 @@ let app: { fetch: (req: Request, env?: unknown) => Response | Promise<Response> 
 let ci: typeof import('../api/ci');
 let keys: ReturnType<typeof createLocalJWKSet>;
 let sign: (claims: Record<string, unknown>) => Promise<string>;
-let stop = async () => {};
+useLocal('ci-keys');
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-ci-keys-${process.pid}`
-	});
-	stop = local.stop;
 	ci = await import('../api/ci');
 	app = (await import('../api/index')).app as never;
 	const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -42,7 +36,6 @@ beforeAll(async () => {
 			.setExpirationTime('5m')
 			.sign(privateKey);
 });
-afterAll(() => stop());
 
 const claims = () => ({
 	repository: ci.CI_REPOSITORY,

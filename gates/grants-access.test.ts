@@ -6,7 +6,8 @@
 // - On live (the account system) a person's role change spends a fresh passkey step-up bound to
 //   who asks, whose role and to what, once.
 // - Every op an agent can call that hands back outside text is fenced as data, as the brain is.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
@@ -17,20 +18,12 @@ let fence: any;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
 let origin = '';
 let rpID = '';
-let stop = async () => {};
+useLocal('grants');
 
 const sam = { id: 'u-sam', name: 'Sam', role: 'admin', liveRole: 'admin', agent: false };
 const agent = { ...sam, agent: true, client: 'Claude Code', session: 's-sam' };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	stop = (
-		await startLocal({
-			dataDir: 'memory://',
-			apiUrl: 'http://localhost:0',
-			filesDir: `/tmp/maia-grants-${process.pid}`
-		})
-	).stop;
 	ops = await import('../api/ops');
 	access = await import('../api/access');
 	fence = await import('../api/brain/fence');
@@ -55,7 +48,6 @@ beforeAll(async () => {
 	await sql(`INSERT INTO account_role VALUES ('u-sam', 'admin'), ('u-bo', 'traveler'),
 		('u-cy', 'traveler')`);
 });
-afterAll(() => stop());
 
 /** Ops defined in a file: name and kind, in order. */
 const defined = (src: string) =>

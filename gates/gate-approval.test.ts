@@ -2,26 +2,19 @@
 // swap the source of an active gate for one that always passes. v2 (I-73): the person's say is the
 // PR. A new source, spec or rule, and a retirement, are proposed on an intent, measured on its PR
 // and applied by the judge when that PR merges; nobody, agent or person, activates one by hand.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readFileSync } from 'node:fs';
 import { activeGate, retiredGate } from '../test/helpers/active-gate';
 
 let runOp: (name: string, input: unknown, user: any) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-approval');
 const agent = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 const person = { ...agent, agent: false };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-approval-${process.pid}`
-	});
-	stop = local.stop;
 	({ runOp } = await import('../api/ops'));
 });
-afterAll(() => stop());
 
 const b64 = (s: string) => Buffer.from(s).toString('base64');
 const def = (id: string | undefined, src: string, more: Record<string, unknown> = {}) => ({

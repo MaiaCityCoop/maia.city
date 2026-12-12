@@ -7,6 +7,7 @@
 // from outside is built by one systemPrincipal(): no route writes a principal by hand. I-335: each
 // is in the groups api/access/groups.json declares for its id, and an undeclared one in none.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,19 +22,11 @@ const files = (dir: string): string[] =>
 const API = files('api');
 let sql: (q: string, p?: unknown[]) => Promise<Record<string, unknown>[]>;
 let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
-let stop = async () => {};
+const fixture = useLocal('public-doors', { env: { MAIA_GITHUB_WEBHOOK_SECRET: SECRET } });
 const asked: number[][] = [];
 
 beforeAll(async () => {
-	process.env.MAIA_GITHUB_WEBHOOK_SECRET = SECRET;
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-public-doors-${process.pid}`
-	});
-	stop = local.stop;
-	sql = (q, p = []) => local.adapters.db.query(q, p);
+	sql = fixture.sql;
 	app = (await import('../api/index')).app as never;
 	(await import('../api/forge')).setForge({
 		check: async () => {},
@@ -46,7 +39,6 @@ beforeAll(async () => {
 });
 afterAll(async () => {
 	(await import('../api/forge')).setForge(null);
-	await stop();
 });
 
 test('a job called again before its interval answers 429 and asks no third party', async () => {

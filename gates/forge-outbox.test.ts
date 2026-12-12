@@ -7,7 +7,8 @@
 //   - a refused write (403, 429) waits with backoff, pauses the outbox, and is sent again later;
 //   - the drain forgets sent rows after a day;
 //   - the App's installation token is asked for once, not before every call.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterEach, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { useNetwork } from '../api/services/transport';
 import { generateKeyPairSync } from 'node:crypto';
 import type { Check, Forge } from '../api/forge';
@@ -17,7 +18,7 @@ import type { OpContext } from '../api/ops/registry';
 const admin: User = { id: 'u-outbox', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 let ctx: OpContext;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
-let stop = async () => {};
+useLocal('gate-outbox');
 let setForge: (f: Forge | null) => void = () => {};
 let outbox: typeof import('../api/ops/forge-outbox');
 
@@ -39,13 +40,6 @@ const check = (sha: string, title = 'ok'): Check => ({
 });
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-outbox-${process.pid}`
-	});
-	stop = local.stop;
 	ctx = (await import('../api/ops')).contextFor(admin);
 	// One database for the whole file, even if another file's local live replaces the global one.
 	sql = (q, p = []) => ctx.db.query(q, p);
@@ -60,7 +54,6 @@ afterEach(async () => {
 	setForge(null);
 	await sql('DELETE FROM forge_outbox');
 });
-afterAll(() => stop());
 
 const unsent = () =>
 	sql('SELECT key, body, attempts, error FROM forge_outbox WHERE sent_at IS NULL');

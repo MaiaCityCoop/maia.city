@@ -3,11 +3,12 @@
 // does not define"), because activation copied runner, spec and rule from the version but never
 // its title or description, and no op could rename a gate. Now gate.define keeps the words on the
 // version and the judge's activation copies them; a proposal changes nothing until its PR merges.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { activeGate } from '../test/helpers/active-gate';
 
 let runOp: (name: string, input: unknown, user: any) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-title');
 const admin = { id: 'u-gtitle', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const b64 = (s: string) => Buffer.from(s).toString('base64');
 const base = {
@@ -19,16 +20,8 @@ const base = {
 };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-title-${process.pid}`
-	});
-	stop = local.stop;
 	({ runOp } = await import('../api/ops'));
 });
-afterAll(() => stop());
 
 const read = async (id: string) => {
 	const g = await runOp('gate.get', { id }, admin);

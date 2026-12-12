@@ -8,20 +8,7 @@
 // - a skipped or conditional test (test.skip, skipIf, if, todo, xit) without the intent it waits
 //   for (I-n) on its line or the line above, and any .only, which silences every other test (rule 43).
 // Must be 0.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-
-const walk = (dir: string): string[] => {
-	try {
-		return readdirSync(dir).flatMap((f) => {
-			if (f === 'node_modules' || f.startsWith('.')) return [];
-			const p = join(dir, f);
-			return statSync(p).isDirectory() ? walk(p) : [p];
-		});
-	} catch {
-		return []; // a folder this checkout does not have holds nothing to count
-	}
-};
+import { files, text as read } from './lib';
 
 const OPEN = String.raw`(?:\/\/|\/\*+|<!--|^\s*\*)\s*`;
 const FOREIGN = new RegExp(`${OPEN}(eslint-(disable|enable)|biome-ignore|oxlint-disable|tslint:)`);
@@ -47,16 +34,11 @@ const report = (path: string, line: number, what: string) => {
 	console.error(`${path}:${line} ${what}`);
 };
 
-/** The gate files git tracks; null outside a repository (a throwaway tree), where all count. */
-const git = Bun.spawnSync(['git', 'ls-files', '-z', 'gates']);
-const trackedGates = git.success ? new Set(git.stdout.toString().split('\0')) : null;
-
 const dirs = ['api', 'scripts', 'mods', 'src', 'gates', 'test', 'e2e', 'db'];
-for (const f of dirs.flatMap(walk)) {
+for (const f of files(...dirs)) {
 	const path = f.replaceAll('\\', '/');
 	if (!/\.(ts|tsx|svelte|js|mjs|sql)$/.test(path)) continue;
-	if (trackedGates && path.startsWith('gates/') && !trackedGates.has(path)) continue;
-	const lines = readFileSync(f, 'utf8').split('\n');
+	const lines = read(f).split('\n');
 	lines.forEach((line, i) => {
 		const above = lines[i - 1];
 		if (FOREIGN.test(line))

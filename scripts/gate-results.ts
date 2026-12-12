@@ -74,7 +74,7 @@ export function testCommand(spec: { path: string; name?: string }, files: TestFi
 }
 
 const count = (xml: string, attr: string) => {
-	const m = new RegExp(`<testsuites\\b[^>]*\\s${attr}="(\\d+)"`).exec(xml);
+	const m = new RegExp(`(?:^|\\s)${attr}="(\\d+)"`).exec(xml);
 	return m ? Number(m[1]) : null;
 };
 
@@ -86,10 +86,13 @@ const count = (xml: string, attr: string) => {
  */
 export function testValue(code: number, report: string | null, spec: { name?: string }) {
 	if (code !== 0 || !report) return 0;
+	return completed(/<testsuites\s+([^>]*)>/.exec(report)?.[1] ?? '', !!spec.name);
+}
+function completed(report: string, filtered: boolean) {
 	const [tests, failures, skipped] = ['tests', 'failures', 'skipped'].map((a) => count(report, a));
 	if (tests == null || failures == null || skipped == null) return 0;
 	if (failures > 0 || (count(report, 'errors') ?? 0) > 0) return 0;
-	if (!spec.name && skipped > 0) return 0;
+	if (!filtered && skipped > 0) return 0;
 	return tests - skipped >= 1 ? 1 : 0;
 }
 
@@ -117,24 +120,17 @@ export function sharedCommand(paths: string[], files: TestFiles) {
  * suite, at least one test run, no failure, error or skipped test. A file with no suite in the
  * report did not complete, so it is 0; ms is the suite's own time.
  */
-export function suiteValue(report: string | null, path: string) {
-	const file = path.replace(/^\.\//, '');
-	const suite = (report ?? '')
-		.split('<testsuite ')
-		.slice(1)
-		.map((s) => s.slice(0, s.indexOf('>')))
-		.find((s) =>
-			new RegExp(`\\sfile="${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(` ${s}`)
-		);
-	if (!suite) return { value: 0, ms: 0 };
-	const n = (attr: string) => {
-		const m = new RegExp(`(?:^|\\s)${attr}="([\\d.]+)"`).exec(suite);
-		return m ? Number(m[1]) : null;
-	};
-	const [tests, failures, skipped] = [n('tests'), n('failures'), n('skipped')];
-	const clean =
-		tests != null && failures === 0 && skipped === 0 && (n('errors') ?? 0) === 0 && tests >= 1;
-	return { value: clean ? 1 : 0, ms: Math.round((n('time') ?? 0) * 1000) };
+export function readSuites(report: string | null) {
+	const suites = new Map<string, { value: number; ms: number }>();
+	for (const match of (report ?? '').matchAll(/<testsuite\s+([^>]*)>/g)) {
+		const attrs = match[1];
+		const file = /(?:^|\s)file="([^"]+)"/.exec(attrs)?.[1]?.replace(/^\.\//, '');
+		if (!file) continue;
+		const time = Number(/(?:^|\s)time="([\d.]+)"/.exec(attrs)?.[1] ?? 0);
+		const value = suites.has(file) ? 0 : completed(attrs, false);
+		suites.set(file, { value, ms: Number.isFinite(time) ? Math.round(time * 1000) : 0 });
+	}
+	return suites;
 }
 /** The report bun wrote, or null when the run ended before it reported. */
 export function readReport(files: TestFiles) {

@@ -6,28 +6,21 @@
 // run again; a merge that activates a gate posts every open PR's check again, so a finished green
 // turns red too; and the re-run plans the gates active now, so it measures them and goes green.
 // Main keeps I-76: what activates during main's run is measured by main's next run.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { CiClaims } from '../api/ci';
 import type { PrFacts } from '../api/stall';
 import { activeGate } from '../test/helpers/active-gate';
 
 let run: (name: string, input?: object) => Promise<any>;
 let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-activation');
 type Check = { sha: string; conclusion: string; summary: string };
 const posted: Check[] = [];
 const reruns: number[] = [];
 const admin = { id: 'u-act', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	stop = (
-		await startLocal({
-			dataDir: 'memory://',
-			apiUrl: 'http://localhost:0',
-			filesDir: `/tmp/maia-gate-activation-${process.pid}`
-		})
-	).stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, admin as never);
 	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
@@ -40,7 +33,6 @@ beforeAll(async () => {
 		}
 	} as never);
 });
-afterAll(() => stop());
 
 const head = (n: number) => String(n).padStart(40, 'c');
 const pr = (n: number, attempt = 1): CiClaims => ({

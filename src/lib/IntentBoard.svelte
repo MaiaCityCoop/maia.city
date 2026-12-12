@@ -1,6 +1,4 @@
 <script lang="ts">
-	// Read-only but for one button: agents write through the MCP; people read, and sign the
-	// Proposal column for live (I-11).
 	import { errorText, op } from './data.svelte';
 	import { ago } from './format';
 	import { onDestroy, onMount } from 'svelte';
@@ -9,16 +7,14 @@
 	import { Board } from './intents.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
-	import { COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, type Column } from './stages';
+	import { activity, COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, type Column } from './stages';
 	import { waitingReason } from '../../api/shared';
 
 	let { onOpen }: { onOpen: (name: string) => void } = $props();
 
 	/** I-56: what waits for a person, asked here instead of in a chat. */
-	type Decisions = { intents: { id: string; name: string; title: string; question: string }[] };
+	type Decisions = { intents: { id: string; name: string; question: string }[] };
 	let decisions = $state<Decisions>({ intents: [] });
-	/** I-87: each card's progress (gates and todos together). I-61, I-220: what each open PR
-	 * waits on comes live from the board (board.prs), pushed as GitHub's webhook reports it. */
 	let counts = $state<Record<string, Counts>>({});
 	/** I-260: what each unlanded intent still waits for (its needs), by id. */
 	let waits = $state<Record<string, string>>({});
@@ -50,9 +46,10 @@
 	/** I-291: the intents the pending release's review shows as its own cards. */
 	let carried = $state<string[]>([]);
 
-	/** Cards per column (I-43, I-58): delegated ideas under Waiting, claimed ones under Define. */
-	const inColumn = (col: Column) =>
-		board.intents.filter((i) => columnOf(i, !!board.claimOf(i.id, now)) === col);
+	const groups = $derived.by(() =>
+		Object.groupBy(board.intents, (i) => columnOf(i, !!board.claimOf(i.id, now)))
+	);
+	const inColumn = (col: Column) => groups[col] ?? [];
 
 	onMount(() => {
 		liveOpen = localStorage.getItem(LIVE_KEY) === 'open';
@@ -69,10 +66,6 @@
 	});
 </script>
 
-<!-- I-48: the board fills the viewport; each column scrolls on its own, never the page.
-     I-57: no page header or counters; the columns run to the bottom.
-     I-80: no stage strip either; each column's header names its stage and count. The sync state
-     stays readable as data-status on each column, without a visible dot. -->
 <div class="intents">
 	{#if board.error || error}
 		<p class="error" role="alert">{board.error ?? error}</p>
@@ -93,7 +86,6 @@
 		</section>
 	{/if}
 
-	<!-- I-70: Live folds into a narrow strip with its name and count set vertically. -->
 	<div class="board">
 		{#each COLUMNS as s (s)}
 			<section
@@ -134,14 +126,17 @@
 							</button>
 						{/if}
 					</header>
-					<!-- I-77: the sign button spans the column, between its title and its cards. -->
+
 					{#if s === 'proposal'}
 						<div class="sign-row">
 							<SignRelease bind:carried {onOpen} />
 						</div>
 					{/if}
-					{#each inColumn(s).filter((i) => !carried.includes(i.id)) as i (i.id)}
+					{#each inColumn(s).filter(
+						(i) => i.state !== 'proposal' || !carried.includes(i.id)
+					) as i (i.id)}
 						{@const c = board.claimOf(i.id, now)}
+						{@const status = activity(i.state, !!c)}
 						<button
 							type="button"
 							class="card"
@@ -150,8 +145,13 @@
 						>
 							<span class="eyebrow">I-{i.seq} · {ago(i.state_since, now)}</span>
 							<span class="title">{i.title}</span>
-							{#if i.state === 'merged' && i.next_at}
-								<span class="claim" title="On next; it moves to Proposal once next's checks pass">
+							{#if status}
+								<span class="claim">{status}</span>
+							{:else if i.state === 'merged' && i.next_at}
+								<span
+									class="claim"
+									title="On next; it moves to Ready to sign once next's checks pass"
+								>
 									being checked on next · {ago(i.next_at, now)}
 								</span>
 							{/if}
@@ -191,7 +191,7 @@
 							{#if i.pr_number}
 								<span class="foot">PR #{i.pr_number}</span>
 							{/if}
-							<!-- I-87: gates and todos reached, the same number as the detail circle. -->
+
 							<ProgressBar class="bar" value={progress(counts[i.id] ?? NONE)} />
 						</button>
 					{/each}
@@ -244,7 +244,7 @@
 		flex: 1;
 		min-height: 0;
 		display: grid;
-		grid-template-columns: repeat(8, minmax(150px, 1fr));
+		grid-template-columns: repeat(5, minmax(150px, 1fr));
 		gap: 0.45rem;
 		align-items: stretch;
 		overflow-x: auto;
@@ -285,7 +285,7 @@
 	}
 	/* I-70: a collapsed Live column takes a narrow strip, its name and count read top to bottom. */
 	.board:has(> .collapsed) {
-		grid-template-columns: repeat(7, minmax(150px, 1fr)) 2.4rem;
+		grid-template-columns: repeat(4, minmax(150px, 1fr)) 2.4rem;
 	}
 	.column.collapsed {
 		padding: 0;
@@ -383,12 +383,12 @@
 	}
 	@media (max-width: 760px) {
 		.board {
-			grid-template-columns: repeat(8, 85vw);
+			grid-template-columns: repeat(5, 85vw);
 			scroll-snap-type: x mandatory;
 			padding-bottom: 0.75rem;
 		}
 		.board:has(> .collapsed) {
-			grid-template-columns: repeat(7, 85vw) 2.4rem;
+			grid-template-columns: repeat(4, 85vw) 2.4rem;
 		}
 		/* I-293: the board clips below its padding, so the shadow must fade out inside it. */
 		.column {

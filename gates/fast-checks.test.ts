@@ -1,16 +1,13 @@
 // I-96: checks run in parallel. Promotions retry through the outbox.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { existsSync, readFileSync } from 'node:fs';
 
-let stop = async () => {};
-afterAll(() => stop());
+useLocal('fast');
 
 const yaml = (p: string) => Bun.YAML.parse(readFileSync(p, 'utf8')) as any;
 
 test('many sources and reports travel in one call each', async () => {
-	const { startLocal } = await import('../api/local');
-	const filesDir = `/tmp/maia-fast-${process.pid}`;
-	stop = (await startLocal({ dataDir: 'memory://', apiUrl: 'http://localhost:0', filesDir })).stop;
 	const ops: any = await import('../api/ops');
 	const { activeGate } = await import('../test/helpers/active-gate');
 	const admin = { id: 'u-f', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };

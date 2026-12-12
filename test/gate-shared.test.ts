@@ -2,10 +2,10 @@
 // only by its own complete, clean suite in the shared report, and the process's exit code says
 // whether the report can be trusted at all. Real bun runs over throwaway files, no network.
 import { expect, test } from 'bun:test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readReport, sharedCommand, suiteValue, testFiles } from '../scripts/gate-results';
+import { readReport, sharedCommand, readSuites, testFiles } from '../scripts/gate-results';
 
 const FILES: Record<string, string> = {
 	'clean.test.ts': `import { expect, test } from 'bun:test';\ntest('a', () => expect(1).toBe(1));\n`,
@@ -49,4 +49,33 @@ test('a skipped test, a file with no test and a missing report pass nothing', ()
 test('a name that only ends like another file is not taken for it', () => {
 	const r = shared(['clean.test.ts']);
 	expect(suiteValue(r.report, 'lean.test.ts').value).toBe(0);
+});
+
+function suiteValue(xml: string | null, path: string) {
+	return readSuites(xml).get(path.replace(/^\.\//, '')) ?? { value: 0, ms: 0 };
+}
+test('duplicate suites never certify a file', () => {
+	const r = shared(['clean.test.ts']);
+	expect(suiteValue(String(r.report) + r.report, 'clean.test.ts').value).toBe(0);
+});
+test('batch failures stay local and named tests run alone', async () => {
+	const { batches, measureBatch } = await import('../scripts/gate-measure');
+	const gate = (path: string, name?: string) => ({ runner: 'test' as const, spec: { path, name } });
+	const jobs = batches(
+		[...Array.from({ length: 65 }, (_, i) => gate(i + '.test.ts')), gate('a.test.ts', 'only')],
+		2
+	);
+	expect(jobs.flat()).toHaveLength(66);
+	expect(
+		jobs.every((g) => g.length <= 16 && (g.length === 1 || g.every((x) => !x.spec.name)))
+	).toBe(true);
+	const ws = mkdtempSync(join(tmpdir(), 'maia-group-'));
+	try {
+		const group = ['clean.test.ts', 'nested-fail.test.ts'].map((p) => gate(p));
+		for (const { spec } of group) writeFileSync(join(ws, spec.path), FILES[spec.path]);
+		const r = await measureBatch(ws, group, 0);
+		expect(group.map((g) => r.get(g)?.value)).toEqual([1, 0]);
+	} finally {
+		rmSync(ws, { recursive: true, force: true });
+	}
 });

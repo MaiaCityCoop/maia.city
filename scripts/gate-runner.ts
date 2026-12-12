@@ -11,11 +11,11 @@ import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { dirname, join, normalize } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { judgeValue } from '../api/gates';
 import { findGuilty } from './bisect';
-import { acceptResults, suiteValue, type Result } from './gate-results';
-import { measure as measureIn, measureShared } from './gate-measure';
+import { acceptResults, type Result } from './gate-results';
+import { measure as measureIn, batches, measureBatch } from './gate-measure';
 import {
 	enterSandbox as enter,
 	install,
@@ -201,89 +201,30 @@ const fetchPlan = async () => {
 /** Each gate's hash-locked source, fetched once. */
 const sources = new Map<string, Uint8Array>();
 
-/** I-96: every planned source in one call; an older live without it is asked one by one. */
+function locked(hash: string) {
+	const bytes = sources.get(hash);
+	if (!bytes || bytesToHex(blake3(bytes)) !== hash)
+		throw Error('Missing or mismatched gate source ' + hash);
+	return bytes;
+}
+
 async function fetchSources(gates: Gate[]) {
-	const hashes = [...new Set(gates.map((g) => g.source_hash))].filter((h) => !sources.has(h));
+	const hashes = [...new Set(gates.map((g) => g.source_hash))];
 	for (let i = 0; i < hashes.length; i += 100) {
-		const r = await tolerant('gate.sources', () =>
-			callLive<{ sources: Record<string, string> }>('gate.sources', {
-				hashes: hashes.slice(i, i + 100)
-			})
+		const { sources: encoded } = await callLive<{ sources: Record<string, string> }>(
+			'gate.sources',
+			{ hashes: hashes.slice(i, i + 100) }
 		);
-		for (const [hash, base64] of Object.entries(r?.sources ?? {})) {
-			const bytes = new Uint8Array(Buffer.from(base64, 'base64'));
-			if (bytesToHex(blake3(bytes)) === hash) sources.set(hash, bytes);
-		}
+		for (const [hash, base64] of Object.entries(encoded))
+			sources.set(hash, Buffer.from(base64, 'base64'));
 	}
 }
 
-/** Writes the gate's locked source over the workspace copy; the commit's own copy is never used. */
-async function placeSource(g: Gate) {
-	let bytes = sources.get(g.source_hash);
-	if (!bytes) {
-		const src = await callLive<{ base64: string }>('gate.source', { hash: g.source_hash });
-		bytes = new Uint8Array(Buffer.from(src.base64, 'base64'));
-		if (bytesToHex(blake3(bytes)) !== g.source_hash) throw new Error('source_mismatch');
-		sources.set(g.source_hash, bytes);
-	}
-	const path = normalize(join(WS, g.spec.path));
-	if (!path.startsWith(normalize(WS))) throw new Error('bad_path');
+function placeSource(g: Gate) {
+	const path = resolve(WS, g.spec.path);
+	if (!path.startsWith(resolve(WS) + sep)) throw Error('bad_path');
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, bytes);
-}
-
-/** One gate measured (its source already placed): a failed assertion is 0. No measurement is never a number. */
-async function measured(g: Gate, lane: number): Promise<Result> {
-	const m = await measure(g, RECORDS, lane);
-	if (!Number.isFinite(m.value)) throw new Error('no finite result');
-	return {
-		gate_id: g.gate_id,
-		def_hash: g.def_hash,
-		value: m.value,
-		ms: m.ms,
-		log: m.log,
-		sandboxed: sandboxOn(),
-		...(m.inputs ? { inputs: m.inputs } : {})
-	};
-}
-
-/**
- * Test gates without a name filter run together, one process per lane instead of one per gate
- * (282 gate files: 69 s in one process, 570 s one by one, 2026-12-10). A gate passes there only
- * when its process ended cleanly and its own file's suite is complete and clean. Every other gate
- * is measured alone as before: a suite that failed or is missing, a whole lane whose process did
- * not exit 0, a metric, a proof, a named test. So a red verdict and its log are always one gate's
- * own run.
- */
-async function passedTogether(gates: Gate[]): Promise<Map<string, Result>> {
-	const together = gates.filter((g) => g.runner === 'test' && !g.spec.name);
-	const passed = new Map<string, Result>();
-	if (together.length < 2) return passed;
-	const lanes = Math.min(PARALLEL, together.length);
-	const groups = Array.from({ length: lanes }, (_, n) =>
-		together.filter((_, i) => i % lanes === n)
-	);
-	await inParallel(groups, lanes, async (group, lane) => {
-		const paths = group.map((g) => g.spec.path);
-		const run = await measureShared(WS, paths, lane).catch((e: unknown) => {
-			console.log(`::warning::${paths.length} test gates not measured together: ${why(e)}`);
-			return null;
-		});
-		if (run?.code !== 0) return;
-		for (const g of group) {
-			const suite = suiteValue(run.report, g.spec.path);
-			if (suite.value === 1)
-				passed.set(g.gate_id, {
-					gate_id: g.gate_id,
-					def_hash: g.def_hash,
-					value: 1,
-					ms: suite.ms,
-					log: `passed in one process with ${group.length - 1} other test gates`,
-					sandboxed: sandboxOn()
-				});
-		}
-	});
-	return passed;
+	writeFileSync(path, locked(g.source_hash));
 }
 
 /**
@@ -291,42 +232,27 @@ async function passedTogether(gates: Gate[]): Promise<Map<string, Result>> {
  * runs while another's workspace copy is still in place.
  */
 async function measureAll(gates: Gate[]): Promise<Result[]> {
-	const placed = new Set<string>();
 	// The measuring job holds no token: its sources came from the plan job.
-	if (HAS_TOKEN) await fetchSources(gates).catch(() => {});
-	for (const g of gates)
-		await placeSource(g).then(
-			() => placed.add(g.gate_id),
-			() => {}
-		);
+	if (HAS_TOKEN) await fetchSources(gates);
+	for (const gate of gates) placeSource(gate);
 	// I-209: the pinned Lean toolchain, fetched before any gate runs, only when a proof is planned.
 	// I-306: in the sandbox, from a cache outside the runner's home, read-only to the lane users.
 	if (sandboxOn()) process.env.LEAN_CACHE ??= join(tmpdir(), 'maia-lean');
 	await forProofs(gates);
 	if (sandboxOn() && gates.some((g) => g.runner === 'proof')) sandboxPath(await toolchain());
-	// Whatever goes wrong with the shared runs, every gate is still measured alone, as before.
-	const together = await passedTogether(gates.filter((g) => placed.has(g.gate_id))).catch(
-		(e: unknown) => {
-			console.log(`::warning::test gates not measured together: ${why(e)}`);
-			return new Map<string, Result>();
-		}
+	const work = batches(gates, PARALLEL);
+	const rows = await inParallel(work, PARALLEL, (group, lane) =>
+		measureBatch(WS, group, lane, RECORDS)
 	);
-	// I-406: both PR shards and push runs leave absent evidence to reportAll.
-	// A synthetic zero could satisfy an upper bound and permanently tighten its ratchet.
-	const rows = await inParallel(gates, PARALLEL, async (g, lane) => {
-		const shared = together.get(g.gate_id);
-		if (shared) return shared;
-		if (!placed.has(g.gate_id)) {
-			console.log(`::warning::${g.name} source could not be placed`);
-			return;
+	const readings = new Map(rows.flatMap((r) => [...r]));
+	return gates.flatMap((g) => {
+		const m = readings.get(g);
+		if (!m) {
+			console.log(`::warning::${g.name} was not measured`);
+			return [];
 		}
-		try {
-			return await measured(g, lane);
-		} catch (error) {
-			console.log(`::warning::${g.name} was not measured: ${why(error)}`);
-		}
+		return [{ gate_id: g.gate_id, def_hash: g.def_hash, ...m, sandboxed: sandboxOn() }];
 	});
-	return rows.filter((r): r is Result => r !== undefined);
 }
 
 type Reuse = {
@@ -387,28 +313,14 @@ const wire = ({ gate_id, def_hash, value, ms, log, inputs, sandboxed }: Result) 
 	...(inputs ? { inputs } : {})
 });
 
-/** One gate at a time, for a live that does not serve gate.reports yet. */
-async function reportOne(gate: Gate, r: Result) {
-	await callLive<Verdict>('gate.report', wire(r)).then(
-		(verdict) => results.push({ gate, verdict }),
-		(e) => results.push({ gate, error: why(e) })
-	);
-}
-
 async function reportBatch(batch: { gate: Gate; report: Result }[]) {
-	let answer: { results: Reported[] } | null;
+	let answer: { results: Reported[] };
 	try {
-		answer = await tolerant('gate.reports', () =>
-			callLive<{ results: Reported[] }>('gate.reports', {
-				reports: batch.map((b) => wire(b.report))
-			})
-		);
+		answer = await callLive<{ results: Reported[] }>('gate.reports', {
+			reports: batch.map((b) => wire(b.report))
+		});
 	} catch (e) {
 		for (const { gate } of batch) results.push({ gate, error: why(e) });
-		return;
-	}
-	if (!answer) {
-		for (const b of batch) await reportOne(b.gate, b.report);
 		return;
 	}
 	const byId = new Map(answer.results.map((r) => [r.gate_id, r]));
@@ -593,12 +505,7 @@ if (MODE === 'plan') {
 	mkdirSync(join(dir, 'sources'), { recursive: true });
 	await fetchSources(plan.gates);
 	for (const g of plan.gates) {
-		let bytes: Uint8Array | undefined = sources.get(g.source_hash);
-		if (!bytes) {
-			const src = await callLive<{ base64: string }>('gate.source', { hash: g.source_hash });
-			bytes = Buffer.from(src.base64, 'base64');
-		}
-		writeFileSync(join(dir, 'sources', g.source_hash), bytes);
+		writeFileSync(join(dir, 'sources', g.source_hash), locked(g.source_hash));
 	}
 	writeFileSync(join(dir, 'plan.json'), JSON.stringify(plan));
 	if (QUEUED) await queue('queued', []);

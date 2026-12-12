@@ -13,6 +13,7 @@
 //   - today's two stalls: an idea's draft PR links at once and the actor says working; a quiet draft
 //     is woken by the actor's fire.
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readFileSync } from 'node:fs';
 import type { Fire } from '../api/cloud-worker';
 import type { Forge } from '../api/forge';
@@ -26,7 +27,7 @@ let run: (name: string, input?: object) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
 let ctx: OpContext;
 let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
-let stop = async () => {};
+useLocal('gate-intent-actor', { env: { MAIA_GITHUB_WEBHOOK_SECRET: SECRET } });
 let actors: typeof import('../api/actors');
 
 const fired: string[] = [];
@@ -66,14 +67,6 @@ const deliver = async (event: string, payload: object) => {
 };
 
 beforeAll(async () => {
-	process.env.MAIA_GITHUB_WEBHOOK_SECRET = SECRET;
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-intent-actor-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, admin);
 	ctx = ops.contextFor(admin);
@@ -86,7 +79,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	(await import('../api/forge')).setForge(null);
 	(await import('../api/cloud-worker')).setFire(null);
-	await stop();
 });
 beforeEach(() => {
 	fired.length = 0;

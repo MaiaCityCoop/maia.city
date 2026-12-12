@@ -3,12 +3,12 @@
 // version whose source is that file (its git object id in the commit's tree, read by the judge),
 // whatever the active pointer says. A PR is still measured at the active and proposed versions, so
 // it cannot weaken its own gates by editing their files.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { createHash } from 'node:crypto';
 import { activeGate } from '../test/helpers/active-gate';
 
-let stop = async () => {};
-afterAll(() => stop());
+useLocal('carried');
 
 const sha = (c: string) => c.repeat(40);
 /** A file's git object id: sha1 of "blob <length>\0" and its bytes. */
@@ -26,9 +26,6 @@ const entry = (path: string, text: string) => ({
 });
 
 test('a push plan takes the version its commit carries; a PR keeps the locked versions', async () => {
-	const { startLocal } = await import('../api/local');
-	const filesDir = `/tmp/maia-carried-${process.pid}`;
-	stop = (await startLocal({ dataDir: 'memory://', apiUrl: 'http://localhost:0', filesDir })).stop;
 	const ops: any = await import('../api/ops');
 	const { setForge } = await import('../api/forge');
 	const admin = { id: 'u-c', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };

@@ -4,7 +4,8 @@
 // recorded its fires, and both sent. Now the check of the room and the fires it allows are one step:
 //   - drains that run at the same time send, together, no more than every task has left;
 //   - what one drain could not send waits in the outbox for the next, it is not lost.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterEach, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { Fire, Task } from '../api/cloud-worker';
 import type { User } from '../api/identity';
 import type { OpContext } from '../api/ops/registry';
@@ -12,7 +13,7 @@ import type { OpContext } from '../api/ops/registry';
 const admin: User = { id: 'u-room', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
 let ctx: OpContext;
-let stop = async () => {};
+useLocal('gate-room');
 let setFire: (f: Fire | null) => void = () => {};
 let outbox: typeof import('../api/ops/forge-outbox');
 let tasks: readonly Task[];
@@ -26,13 +27,6 @@ const fire: Fire = async (_text, task) => {
 };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-room-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	ctx = ops.contextFor(admin);
 	sql = (q, p = []) => ctx.db.query(q, p);
@@ -47,7 +41,6 @@ afterEach(async () => {
 	setFire(null);
 	await sql('DELETE FROM forge_outbox');
 });
-afterAll(() => stop());
 
 /** n fires each task already took in the last hour. */
 const used = (n: number) =>

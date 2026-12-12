@@ -1,15 +1,12 @@
 // I-14: a gate change travels with its intent's PR and takes effect when that PR merges.
 // v2 (I-379): a red main's hand-back keeps them; the landing of the revert undoes them.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { closeWork } from '../test/helpers/close-work';
 
-let stop = async () => {};
-afterAll(() => stop());
+useLocal('pipeline');
 
 test('a proposed change is measured on its PR only, applied at merge, undone when red', async () => {
-	const { startLocal } = await import('../api/local');
-	const filesDir = `/tmp/maia-pipeline-${process.pid}`;
-	stop = (await startLocal({ dataDir: 'memory://', apiUrl: 'http://localhost:0', filesDir })).stop;
 	const ops: any = await import('../api/ops');
 	const admin = { id: 'u-a', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 	const run = (name: string, input: object = {}): any => ops.runOp(name, input, admin);

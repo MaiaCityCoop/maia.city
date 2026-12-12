@@ -1,0 +1,393 @@
+import { testFile } from './verify';
+// Run against a new disposable PostgreSQL cluster on a private Unix socket only.
+import { strict as assert } from 'node:assert';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import pg from 'pg';
+import { collect, type Assignment } from './verify';
+import { plan, sourceHash, verdicts, bind, manifest } from '../api/gates/snapshot';
+import { generateKeyPair, SignJWT } from 'jose';
+import { CI_ISSUER, CI_REPOSITORY } from '../api/ci';
+import {
+	audience,
+	register,
+	snapshotResponse,
+	workflow,
+	type Target,
+	type Report
+} from '../api/ops/snapshot';
+import { compose } from './compose';
+
+const dir = mkdtempSync(join(tmpdir(), 'maia-integration-'));
+const db = new pg.Pool({ host: dir, port: 54839, database: 'postgres', max: 72 });
+const run = (bin: string, ...args: string[]) =>
+	execFileSync(bin, args, { cwd: dir, encoding: 'utf8' }).trim();
+const git = (...args: string[]) => run('git', ...args);
+const hash = (x: string) => createHash('sha256').update(x).digest('hex');
+const rows = async (sql: string, p: unknown[] = []) => (await db.query(sql, p)).rows;
+const one = async (sql: string, p: unknown[] = []) => (await rows(sql, p))[0];
+let started = false;
+try {
+	run('initdb', '-A', 'trust', '-D', 'data', '--no-locale', '-E', 'UTF8');
+	run('pg_ctl', '-D', 'data', '-o', `-k ${dir} -h '' -p 54839`, '-l', 'log', 'start');
+	started = true;
+	await db.query(readFileSync(new URL('./live.sql', import.meta.url), 'utf8'));
+	git('init', '-q');
+	git('config', 'user.name', 'Local fixture');
+	git('config', 'user.email', 'fixture@example.invalid');
+	const file = join(dir, 'shared.ts');
+	const lines = Array.from(
+		{ length: 100 },
+		(_, n) => `export const item${n} = 0;\n// after ${n}\n\n`
+	);
+	function commit(body: string[], parent?: string) {
+		writeFileSync(file, body.join(''));
+		git('add', 'shared.ts');
+		return git(
+			'commit-tree',
+			git('write-tree'),
+			...(parent ? ['-p', parent] : []),
+			'-m',
+			'fixture'
+		);
+	}
+	const files = [
+		[
+			'safety.test.ts',
+			`import {test,expect} from 'bun:test';import * as items from './shared';test('all fields',()=>expect(Object.keys(items)).toHaveLength(100));`
+		],
+		[
+			'values.test.ts',
+			`import {test,expect} from 'bun:test';import {item67} from './shared';test('reject item 67',()=>expect(item67).toBe(0));`
+		],
+		[
+			'extra.test.ts',
+			`import {test,expect} from 'bun:test'; import {item0} from './shared'; test('preserve first edit',()=>expect(item0).toBe(1));`
+		]
+	];
+	const inventory = files.map(([path, src]) => {
+		writeFileSync(join(dir, path), src);
+		git('add', path);
+		return { path, source: sourceHash(Buffer.from(src)) };
+	});
+	const tasks = inventory.map((i) => testFile(i.source, i.path));
+
+	const checks = tasks.slice(0, 2);
+	const work = plan(checks, tasks);
+	assert.deepEqual(work.candidate, [tasks[2]]);
+	assert.equal(plan(checks, [testFile(hash('changed'), inventory[0].path)]).candidate.length, 1);
+	const moved = testFile(inventory[0].source, 'other/path.test.ts');
+	assert.equal(moved.definition, tasks[0].definition);
+	assert.notEqual(moved.key, tasks[0].key);
+	assert.equal(
+		plan([bind({ ...checks[0].check, filter: 'one' }, inventory[0].path)], tasks).candidate.length,
+		3
+	);
+	assert.throws(() => testFile('1234', 'test.ts'));
+	await assert.rejects(
+		collect(dir, { checks: [{ ...checks[0], path: inventory[1].path }], sources: {} }, 1)
+	);
+	const inputs = {
+		dependencies: hash('dependencies'),
+		toolchain: hash(Bun.version),
+		runner: hash('runner'),
+		environment: hash('local')
+	};
+	const manifestOf = (tip: string) =>
+		manifest(work, { ...inputs, tree: hash(git('rev-parse', tip + '^{tree}')) });
+	const base = commit(lines);
+	const change = (n: number, v: number) =>
+		commit(
+			lines.map((l, i) => (i === n ? l.replace('= 0', '= ' + v) : l)),
+			base
+		);
+	const heads = Array.from({ length: 65 }, (_, n) => change(n, 1));
+	const other = change(0, 2);
+	await assert.rejects(
+		register(db, { ...work, required: [...work.required, work.required[0]] }),
+		/Invalid registry/
+	);
+	await register(db, work);
+	await register(db, work);
+	const { publicKey, privateKey } = await generateKeyPair('RS256');
+	const keys = async () => publicKey;
+	const runner = base;
+	const sign = (payload: Target | Report, changes: Record<string, string> = {}) =>
+		new SignJWT({
+			repository: CI_REPOSITORY,
+			ref: 'refs/heads/main',
+			workflow_ref: workflow,
+			workflow_sha: runner,
+			sha: runner,
+			event_name: 'workflow_dispatch',
+			run_id: payload.snapshot,
+			run_attempt: '1',
+			...changes
+		})
+			.setProtectedHeader({ alg: 'RS256' })
+			.setIssuedAt()
+			.setExpirationTime('2m')
+			.setJti(randomUUID())
+			.setAudience(audience(payload))
+			.setIssuer(CI_ISSUER)
+			.sign(privateKey);
+	await rows('insert into delivery.stream(verified,policy) values($1,$2)', [base, work.policy]);
+	const admit = async (h: string, d: string[] = [], i = randomUUID()) =>
+		(await one('select delivery.admit($1,$2,$3,$4) as id', [i, h, hash(h), d])).id;
+	const take = async () => one('select * from delivery.take()');
+	const report = async (id: string, bad: string[], tip: string | null) =>
+		rows('select delivery.compose($1,$2,$3,$4,$5)', [
+			id,
+			bad,
+			tip,
+			tip ? manifestOf(tip) : null,
+			work.candidate.map((c) => c.key)
+		]);
+	const blob = async (hash: string) => {
+		const entry = inventory.find((i) => i.source === hash);
+		return entry ? readFileSync(join(dir, entry.path)) : null;
+	};
+	const exercised = new Set<boolean>();
+	const finish = async (id: string, tip: string, ok: boolean, m = manifestOf(tip)) => {
+		writeFileSync(file, git('show', tip + ':shared.ts') + '\n');
+		const evidence = join(dir, 'evidence');
+		mkdirSync(evidence, { recursive: true });
+		git('archive', '--format=tar', '--output=evidence/source.tar', tip);
+		const bundle = sourceHash(readFileSync(join(evidence, 'source.tar')));
+		const submit = (jwt: string, body: unknown, env = 'live', op = 'report') =>
+			snapshotResponse(
+				new Request('https://localhost/ci/snapshot.' + op, {
+					method: 'POST',
+					headers: jwt ? { authorization: 'Bearer ' + jwt } : {},
+					body: JSON.stringify(body)
+				}),
+				env === 'live',
+				() => db,
+				keys,
+				blob
+			);
+		const refused = async (status: number, jwt: string, body: unknown = payload, env = 'live') =>
+			assert.equal((await submit(jwt, body, env)).status, status);
+		const identity = { snapshot: id, candidate: tip, manifest: m };
+		const planToken = await sign(identity);
+		const fetchPlan = () => submit(planToken, identity, 'live', 'plan');
+		const assign = () =>
+			rows('select delivery.assign($1,$2,$3,$4,$5,$6)', [id, tip, m, id, '1', runner]);
+		assert.equal((await fetchPlan()).status, 409);
+		await assign();
+		await assert.rejects(assign(), /invalid assignment/);
+		const response = await fetchPlan();
+		assert.equal(response.status, 200);
+		const assigned = (await response.json()) as Assignment;
+		assert.deepEqual(assigned.checks.map((g) => g.key).sort(), tasks.map((g) => g.key).sort());
+		const first = assigned.checks.find((g) => g.key === tasks[0].key)!;
+		const mount = join(dir, first.path);
+		rmSync(mount);
+		await assert.rejects(
+			collect(dir, { checks: [first], sources: { [first.check.source]: 'ZmFrZQ==' } }, 1),
+			/Corrupt source/
+		);
+		const readings = await collect(dir, assigned, 2);
+		assert.equal(sourceHash(readFileSync(mount)), first.check.source);
+		assert.throws(() => verdicts(work, readings.slice(1), id, m, bundle));
+		assert.throws(() => verdicts(work, [...readings, readings[0]], id, m, bundle));
+		const payload = { snapshot: id, candidate: tip, manifest: m, bundle, readings };
+		const token = await sign(payload);
+		await refused(404, token, payload, 'next');
+		await refused(401, '');
+		await refused(400, token, {});
+		await refused(401, planToken, payload);
+		await refused(401, token, { ...payload, bundle: hash('wrong') });
+		await refused(401, token, { ...payload, readings: readings.slice(1) });
+		await refused(409, await sign(payload, { sha: tip, workflow_sha: tip }));
+		const duplicate = { ...payload, readings: [...readings, readings[0]] };
+		await refused(400, await sign(duplicate), duplicate);
+		const missing = { ...payload, readings: readings.slice(1) };
+		await refused(400, await sign(missing), missing);
+		await refused(409, await sign(payload, { run_attempt: '2' }));
+		await refused(401, await sign(payload, { workflow_ref: 'wrong' }));
+		let accepted: Record<string, boolean>;
+		if (!exercised.has(ok)) {
+			// Exercise the actual trusted job CLI across HTTP. Only the issuer and identity are fixtures.
+			const secret = randomUUID();
+			const server = Bun.serve({
+				hostname: '127.0.0.1',
+				port: 0,
+				async fetch(req) {
+					const url = new URL(req.url);
+					if (url.pathname === '/token') {
+						if (req.headers.get('authorization') !== 'Bearer ' + secret)
+							return new Response(null, { status: 401 });
+						const aud = url.searchParams.get('audience');
+						if (aud === audience(identity)) return Response.json({ value: planToken });
+						if (aud === audience(payload)) return Response.json({ value: token });
+						return new Response(null, { status: 400 });
+					}
+					return snapshotResponse(req, true, () => db, keys, blob);
+				}
+			});
+			const cli = async (phase: string) => {
+				const child = Bun.spawn(
+					[process.execPath, '--no-env-file', join(import.meta.dir, 'runner.ts'), phase],
+					{
+						cwd: dir,
+						env: {
+							SNAPSHOT: id,
+							CANDIDATE: tip,
+							MANIFEST: m,
+							MAIA_GATE_API: server.url.origin,
+							ACTIONS_ID_TOKEN_REQUEST_URL: server.url.origin + '/token?test=1',
+							ACTIONS_ID_TOKEN_REQUEST_TOKEN: secret
+						},
+						stderr: 'pipe'
+					}
+				);
+				const log = await new Response(child.stderr).text();
+				return { code: await child.exited, log };
+			};
+			try {
+				const planned = await cli('plan');
+				assert.equal(planned.code, 0, planned.log);
+				assert.deepEqual(JSON.parse(readFileSync(join(dir, 'checks.json'), 'utf8')), assigned);
+				writeFileSync(join(evidence, 'readings.json'), JSON.stringify(readings));
+				const sent = await cli('report');
+				assert.equal(sent.code, ok ? 0 : 1, sent.log);
+				if (!ok) assert.match(sent.log, /Snapshot failed/);
+				accepted = verdicts(work, readings, id, m, bundle).results;
+				exercised.add(ok);
+			} finally {
+				await server.stop(true);
+			}
+		} else {
+			const responses = await Promise.all([submit(token, payload), submit(token, payload)]);
+
+			assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+			accepted = (await responses.find((r) => r.ok)!.json()) as Record<string, boolean>;
+			assert.equal(Object.values(accepted).every(Boolean), ok);
+		}
+		await refused(409, token);
+		const stored = await one('select readings,verdicts from delivery.snapshot where id=$1', [id]);
+		assert.deepEqual(stored.readings, readings);
+		assert.deepEqual(stored.verdicts, accepted);
+	};
+	const ids = await Promise.all(heads.map((h) => admit(h)));
+	assert.equal(new Set(ids).size, 65);
+	const bad = await admit(other);
+	await admit(change(66, 1), [bad]);
+	const attempts = await Promise.all(Array.from({ length: 16 }, take));
+	const leases = attempts.filter((j) => j.id);
+	assert.equal(leases.length, 1);
+	let job = leases[0],
+		merged = 0;
+	while (job.id) {
+		const members = await rows(
+			'select id,head from delivery.change where id=any($1) order by array_position($1,id)',
+			[job.members]
+		);
+		const { tip, conflicts } = compose(dir, job.base, members);
+		await assert.rejects(report(job.id, ['99999'], tip));
+		await report(job.id, conflicts, tip);
+		if (tip) {
+			await assert.rejects(finish(job.id, tip, true, hash('stale')));
+			await finish(job.id, tip, true);
+			await assert.rejects(finish(job.id, tip, true));
+			merged += members.length - conflicts.length;
+		}
+		job = await take();
+	}
+	assert.equal(merged, 65);
+	const state = async () => (await one('select verified from delivery.stream')).verified;
+	const good = await state();
+	assert.equal(
+		git('show', good + ':shared.ts'),
+		lines
+			.map((l, i) => (i < 65 ? l.replace('= 0', '= 1') : l))
+			.join('')
+			.trim()
+	);
+	assert.equal((await one("select id from delivery.change where state='conflict'")).id, bad);
+	assert.equal(
+		(await one("select count(*)::int as n from delivery.change where state='ready'")).n,
+		1
+	);
+	console.log(
+		'65 independent edits to shared.ts verified, 1 conflict held, 1 dependent waiting, 16 competing selectors produced 1 lease'
+	);
+	// An abandoned job cannot overwrite a later result. A red group is isolated by subdivision.
+	const recovered = await admit(change(70, 1));
+
+	const abandoned = await take();
+	await rows("update delivery.snapshot set deadline=now()-interval '1 minute' where id=$1", [
+		abandoned.id
+	]);
+	await assert.rejects(report(abandoned.id, [], heads[0]));
+	const failing = await admit(change(67, 1));
+	const sibling = await admit(change(69, 1));
+	let split = false;
+	for (let i = 0; i < 4; i++) {
+		const j = await take();
+		const batch = await rows('select id,head from delivery.change where id=any($1)', [j.members]);
+		const { tip } = compose(dir, j.base, batch);
+		assert(tip);
+		await report(j.id, [], tip);
+		const prior = await state();
+		const pass = !j.members.includes(failing);
+		if (j.members.length > 1) split = true;
+		await finish(j.id, tip, pass);
+		if (!pass) assert.equal(await state(), prior);
+	}
+	assert(split);
+	assert.equal(
+		(await one('select state from delivery.change where id=$1', [sibling])).state,
+		'verified'
+	);
+	assert.equal(
+		(await one('select state from delivery.change where id=$1', [failing])).state,
+		'failed'
+	);
+	assert.equal(
+		(await one('select state from delivery.change where id=$1', [recovered])).state,
+		'verified'
+	);
+	console.log(
+		'Expired lease recovered, red batch split, failing member held, healthy sibling verified'
+	);
+	assert.equal(exercised.size, 2);
+	console.log(
+		'Trusted plan and report commands passed over loopback HTTP for green and red snapshots'
+	);
+	const latest = await one(
+		"select id,candidate,artifact from delivery.snapshot where state='green' order by id desc limit 1"
+	);
+	const { id, candidate, artifact } = latest;
+	const stage = (bundle: string) =>
+		one('select delivery.stage($1,$2,$3) as consent', [id, bundle, hash('stage')]);
+	const authorize = (digest: string) =>
+		rows('select delivery.authorize($1,$2,$3)', [id, digest, hash('fixture receipt')]);
+	const observe = (tip: string) =>
+		rows('select delivery.observe($1,$2,$3,$4)', [id, tip, artifact, hash('health')]);
+	const count = async (phase: string) =>
+		(await one('select count(*)::int as n from delivery.board where phase=$1', [phase])).n;
+	await assert.rejects(stage(hash('wrong artifact')));
+	const { consent } = await stage(artifact);
+	assert.equal(await count('ready to sign'), 67);
+	await assert.rejects(observe(candidate));
+	await assert.rejects(authorize(hash('wrong consent')));
+	await authorize(consent);
+	await assert.rejects(authorize(consent));
+	await assert.rejects(observe(base));
+	assert.equal(await count('deploying'), 67);
+	await observe(candidate);
+	assert.equal(await count('live'), 67);
+	assert.equal(await count('building'), 3);
+	console.log(
+		'Fixture stage, consent, deployment and board agreed on 67 included changes. Replays and mismatches refused.'
+	);
+} finally {
+	await db.end();
+	if (started) run('pg_ctl', '-D', 'data', '-m', 'fast', 'stop');
+	rmSync(dir, { recursive: true, force: true });
+}

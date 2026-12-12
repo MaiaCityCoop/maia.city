@@ -127,9 +127,11 @@ test('collapsed, a card is a clamped title, one chip row and one muted line; det
 	for (const part of ['principleLines(', 'gateOrder(', '/files']) expect(after).toContain(part);
 });
 
-test('the board does not repeat the card of an intent the review shows', () => {
+test('review hides duplicate proposals and cannot hide a signed deployment', () => {
 	expect(board).toMatch(/<SignRelease bind:carried/);
-	expect(board).toMatch(/inColumn\(s\)\.filter\(\(i\) => !carried\.includes\(i\.id\)\)/);
+	expect(board).toMatch(
+		/inColumn\(s\)\.filter\(\s*\(i\) => i\.state !== 'proposal' \|\| !carried\.includes\(i\.id\)\s*\)/
+	);
 });
 
 const admin: User = { id: 'u-card', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };

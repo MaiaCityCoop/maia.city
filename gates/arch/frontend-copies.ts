@@ -6,19 +6,9 @@
 // - dates, durations, hashes and plurals formatted in place (outside src/lib/format.ts);
 // - font-size, letter-spacing and border-radius values written as literals instead of tokens.
 // Prints the sum. Target 0.
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { files as inputs, text as read } from './lib';
 
-const files = execFileSync('git', ['ls-files', 'src'], { encoding: 'utf8' })
-	.split('\n')
-	.filter((f) => /\.(ts|svelte)$/.test(f) && !f.endsWith('.test.ts'));
-const read = (f: string) => {
-	try {
-		return readFileSync(f, 'utf8');
-	} catch {
-		return ''; // listed but not in this checkout
-	}
-};
+const files = inputs('src').filter((f) => /\.(ts|svelte)$/.test(f) && !f.endsWith('.test.ts'));
 const styles = (t: string) =>
 	[...t.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');
 const FORMAT =

@@ -7,6 +7,7 @@
 // The secret is its own random value, on live only: never derived from or shared with the App key.
 // GitHub refuses a repository secret whose name starts with GITHUB_ (HTTP 422), so none of ours does.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { PrFacts } from '../api/shared';
@@ -18,7 +19,7 @@ const read = (f: string) => readFileSync(f, 'utf8');
 let run: (name: string, input?: object) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<Record<string, unknown>[]>;
 let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
-let stop = async () => {};
+const fixture = useLocal('github-webhook', { env: { MAIA_GITHUB_WEBHOOK_SECRET: SECRET } });
 const asked: number[][] = [];
 const dispatched: string[] = [];
 const admin: User = { id: 'u-hook', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
@@ -31,15 +32,7 @@ const facts = (state: 'running' | 'passed'): PrFacts => ({
 let reported: PrFacts = facts('running');
 
 beforeAll(async () => {
-	process.env.MAIA_GITHUB_WEBHOOK_SECRET = SECRET;
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-github-webhook-${process.pid}`
-	});
-	stop = local.stop;
-	sql = (q, p = []) => local.adapters.db.query(q, p);
+	sql = fixture.sql;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, admin);
 	app = (await import('../api/index')).app as never;
@@ -59,7 +52,6 @@ beforeAll(async () => {
 });
 afterAll(async () => {
 	(await import('../api/forge')).setForge(null);
-	await stop();
 });
 
 let n = 0;

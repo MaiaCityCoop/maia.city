@@ -12,26 +12,20 @@
 //   - Security gates are never reused on inputs;
 //   - every verdict the judge writes is sealed (an HMAC over what it decided); a row it did not
 //     write, or one changed since, is never reused.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { CiClaims } from '../api/ci';
 import { activeGate, asUser } from '../test/helpers/active-gate';
 
 let run: (name: string, input?: object) => Promise<any>;
 let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
 let sql: (q: string, params?: unknown[]) => Promise<any[]>;
-let stop = async () => {};
+useLocal('verdict-store');
 const person = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 type Tree = { path: string; type: 'blob' | 'tree' | 'commit'; mode: string; sha: string }[];
 const commits = new Map<string, { tree: string; parents: string[]; files: Tree }>();
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-verdict-store-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, asUser(person));
 	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
@@ -50,7 +44,6 @@ beforeAll(async () => {
 		tree: async (sha: string) => known(sha).files
 	} as never);
 });
-afterAll(() => stop());
 
 let n = 0x500;
 function commit(files: Record<string, string>) {

@@ -3,28 +3,21 @@
 // draws every trend, the list shows the latest value large beside its limit with a sparkline,
 // and a gate's page shows latest, limit and baseline as large numbers over a trend chart of
 // value and limit across main commits.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readFileSync } from 'node:fs';
 import type { CiClaims } from '../api/ci';
 import type { User } from '../api/identity';
 import { activeGate } from '../test/helpers/active-gate';
 
-let stop = async () => {};
+useLocal('gate-numbers');
 let runOp: (name: string, input: unknown, user: User) => Promise<unknown>;
 let runCiOp: (name: string, input: unknown, ci: CiClaims) => Promise<unknown>;
 const admin: User = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-numbers-${process.pid}`
-	});
-	stop = local.stop;
 	({ runOp, runCiOp } = (await import('../api/ops')) as never);
 });
-afterAll(() => stop());
 
 const run = (name: string, input: object = {}) => runOp(name, input, admin) as any;
 const sha = (n: number) => n.toString(16).padStart(40, '0');

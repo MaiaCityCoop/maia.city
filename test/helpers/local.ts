@@ -64,14 +64,18 @@ export async function startTestLocal(
 	const ops = await import('../../api/ops');
 	const as = opts.as ?? actors.admin;
 	const ctx = ops.contextFor(as);
-	if (opts.forge) (await import('../../api/forge')).setForge(opts.forge);
+	const { setForge } = await import('../../api/forge');
+	setForge(opts.forge ?? null);
 	return {
 		run: (name, input = {}, user = as) => ops.runOp(name, input, user),
 		ci: (name, input = {}, with_ = claims.main()) => ops.runCiOp(name, input, with_),
 		sql: (q, p = []) => ctx.db.query(q, p),
 		ctx,
 		actors,
-		stop
+		stop: async () => {
+			setForge(null);
+			await stop();
+		}
 	};
 }
 

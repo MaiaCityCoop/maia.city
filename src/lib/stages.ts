@@ -1,7 +1,3 @@
-// The intent stages and the board's columns (I-43, I-58), with no runtime dependencies so gates
-// can import them. Columns are the states plus one derived column: Waiting (key delegated), for delegated ideas waiting
-// for an agent to claim them. It is not a state; nothing is ever stored as it. The flow: Idea,
-// Waiting (delegated, not yet claimed), Define (claimed and being defined), Working (from when it builds).
 /**
  * The board's word for each state, in the lifecycle's order. The lifecycle itself (the states, their
  * sets and moves) is declared once in api/intent-lifecycle.ts (I-294), which the UI may not import
@@ -36,24 +32,32 @@ export const STATE_HINT: Record<State, string> = {
 	archived: 'Dropped, kept for the record.'
 };
 
-export const COLUMNS = ['idea', 'delegated', ...STATES.slice(1)] as const;
-export type Column = (typeof COLUMNS)[number];
-
-export const COLUMN_LABEL: Record<Column, string> = { ...STATE_LABEL, delegated: 'Waiting' };
+export const COLUMN_LABEL = {
+	idea: 'Ideas',
+	working: 'Building',
+	merged: 'Verifying',
+	proposal: 'Ready to sign',
+	live: 'Live'
+} as const;
+export type Column = keyof typeof COLUMN_LABEL;
+export const COLUMNS = Object.keys(COLUMN_LABEL) as Column[];
 export const COLUMN_HINT: Record<Column, string> = {
-	...STATE_HINT,
-	delegated: 'Delegated to an agent, waiting to be claimed.'
+	idea: 'Unclaimed ideas, including delegated work.',
+	working: 'Being defined or built.',
+	merged: 'Checking changes or confirming a signed deployment.',
+	proposal: STATE_HINT.proposal,
+	live: STATE_HINT.live
 };
 
-/**
- * Where a card sits (I-58): a claimed idea is being defined, so it sits under Define; a delegated
- * one nobody holds yet sits under Waiting; everything else by its state.
- */
-export function columnOf(
-	i: { state: State; delegate_to?: string | null },
-	claimed: boolean
-): Column | 'archived' {
-	if (i.state !== 'idea') return i.state;
-	if (claimed) return 'defined';
-	return i.delegate_to ? 'delegated' : 'idea';
+export function columnOf(i: { state: State }, claimed: boolean): Column | 'archived' {
+	if (i.state === 'idea') return claimed ? 'working' : 'idea';
+	if (i.state === 'defined') return 'working';
+	if (i.state === 'shipping') return 'merged';
+	return i.state;
+}
+
+export function activity(state: State, claimed: boolean) {
+	if (state === 'shipping') return 'Signed · deploying';
+	if (state === 'idea' && claimed) return 'Defining';
+	return state === 'defined' ? 'Defined' : null;
 }

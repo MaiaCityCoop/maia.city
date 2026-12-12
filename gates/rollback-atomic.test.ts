@@ -3,7 +3,8 @@
 // versions at blame time while its code stayed on main until the revert PR landed, so every run
 // measured new code against old gates (G-103/G-306 red for 30 minutes); and I-342's merge switched
 // on a G-98 version that was not main's file (it imported a deleted script).
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { CiClaims } from '../api/ci';
@@ -14,22 +15,14 @@ import { activeGate } from '../test/helpers/active-gate';
 
 let run: (name: string, input?: object) => Promise<any>;
 let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-rollback');
 const admin: User = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-rollback-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, admin);
 	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
 });
-afterAll(() => stop());
 
 const push = (branch: string, sha: string): CiClaims => ({
 	sha,

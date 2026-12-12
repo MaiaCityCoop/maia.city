@@ -1,20 +1,17 @@
 // I-51: gate.audit says what really measures each gate, from the same query as gate.plan.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { activeGate, retiredGate } from '../test/helpers/active-gate';
 import { closeWork } from '../test/helpers/close-work';
 
 let ops: any;
-let stop = async () => {};
+useLocal('audit');
 const admin = { id: 'u-a', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 const run = (name: string, input: object = {}): any => ops.runOp(name, input, admin);
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const filesDir = `/tmp/maia-audit-${process.pid}`;
-	stop = (await startLocal({ dataDir: 'memory://', apiUrl: 'http://localhost:0', filesDir })).stop;
 	ops = await import('../api/ops');
 });
-afterAll(() => stop());
 
 async function gate(
 	title: string,

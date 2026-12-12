@@ -3,20 +3,7 @@
 // rejection handler that only returns a fallback (.catch(() => null | undefined | [] | false | {}),
 // .then(ok, () => {})), unless a comment on its line or the line above says why the failure is safe
 // to drop. Say why, log it (api/log.ts), or let it fail. 29 on 2026-12-09; locked at 0 by I-244.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-
-const walk = (dir: string): string[] => {
-	try {
-		return readdirSync(dir).flatMap((f) => {
-			if (f === 'node_modules' || f.startsWith('.')) return [];
-			const p = join(dir, f);
-			return statSync(p).isDirectory() ? walk(p) : [p];
-		});
-	} catch {
-		return []; // a folder this checkout does not have drops nothing
-	}
-};
+import { files, text as read } from './lib';
 
 const FALLBACK = String.raw`(?:\{\s*\}|undefined|null|void 0|false|true|0|''|""|\[\])`;
 const SWALLOW = new RegExp(
@@ -26,10 +13,10 @@ const EMPTY_CATCH = /catch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 const SAID = /\/\/|\/\*/;
 
 let count = 0;
-for (const f of ['api', 'scripts', 'mods', 'src'].flatMap(walk)) {
+for (const f of files('api', 'scripts', 'mods', 'src')) {
 	const path = f.replaceAll('\\', '/');
 	if (!/\.(ts|tsx|svelte|mjs)$/.test(path) || path.endsWith('.test.ts')) continue;
-	const lines = readFileSync(f, 'utf8').split('\n');
+	const lines = read(f).split('\n');
 	lines.forEach((line, i) => {
 		const t = line.trim();
 		if (t.startsWith('//') || t.startsWith('*')) return;

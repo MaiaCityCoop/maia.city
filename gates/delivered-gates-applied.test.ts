@@ -1,16 +1,13 @@
 // I-243: an intent git delivers while its gate proposals are not applied says so. Seen on I-184:
 // main went red after #453, the hand-back put its five gates back to draft, and state.sync then
 // carried I-184 to live from git with no word that G-232 and G-240..G-243 held nothing.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { closeWork } from '../test/helpers/close-work';
 
-let stop = async () => {};
-afterAll(() => stop());
+useLocal('delivered-gates');
 
 test('a delivered intent with unapplied gates leaves a trace naming them, once', async () => {
-	const { startLocal } = await import('../api/local');
-	const filesDir = `/tmp/maia-delivered-gates-${process.pid}`;
-	stop = (await startLocal({ dataDir: 'memory://', apiUrl: 'http://localhost:0', filesDir })).stop;
 	const ops: any = await import('../api/ops');
 	const admin = { id: 'u-a', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 	const run = (name: string, input: object = {}): any => ops.runOp(name, input, admin);

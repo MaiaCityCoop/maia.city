@@ -10,21 +10,9 @@
 // - test data in shipped code: api, mods or src importing from test/, gates/ or e2e/, or a file named
 //   mock, fake, fixture, stub or dummy among them (rule 45): test data lives under test/ and gates/.
 // Must be 0.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { files, text as read } from './lib';
 import { dirname, join, normalize } from 'node:path';
 import ts from 'typescript';
-
-const walk = (dir: string): string[] => {
-	try {
-		return readdirSync(dir).flatMap((f) => {
-			if (f === 'node_modules' || f.startsWith('.')) return [];
-			const p = join(dir, f);
-			return statSync(p).isDirectory() ? walk(p) : [p];
-		});
-	} catch {
-		return []; // a folder this checkout does not have holds nothing to count
-	}
-};
 
 const seen = new Set<string>(); // one finding per line: (x as any) as T is one escape, not two
 const report = (path: string, line: number, what: string) => {
@@ -82,10 +70,10 @@ function typeEscapes(path: string, text: string) {
 const TEST_DIRS = /^(test|gates|e2e)\//;
 const IMPORT = /\b(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g;
 
-for (const f of ['api', 'scripts', 'mods', 'src', 'gates', 'test', 'e2e', 'db'].flatMap(walk)) {
+for (const f of files('api', 'scripts', 'mods', 'src', 'gates', 'test', 'e2e', 'db')) {
 	const path = f.replaceAll('\\', '/');
 	if (!SOURCE.test(path)) continue;
-	const text = readFileSync(f, 'utf8');
+	const text = read(f);
 	const lines = text.split('\n');
 	lines.forEach((line, i) => {
 		if (IGNORE.test(line))
