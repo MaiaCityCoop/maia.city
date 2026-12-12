@@ -86,7 +86,7 @@ test('one file reads PR check rollups, and no script re-reads the pass', () => {
 		'api/forge.ts'
 	]);
 	expect(existsSync('scripts/reconcile.ts')).toBe(false);
-	expect(read('scripts/gh.ts')).not.toMatch(/export\s*\{[^}]*\}\s*from/);
+	expect(existsSync('scripts/gh.ts')).toBe(false);
 	expect(read('scripts/wait-pr.ts')).toMatch(/\/pr\//);
 });
 

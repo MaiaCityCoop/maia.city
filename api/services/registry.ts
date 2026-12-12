@@ -156,9 +156,9 @@ export const SECRETS = {
 	},
 	githubToken: {
 		env: 'GH_TOKEN',
-		owners: ['scripts/gh.ts'],
+		owners: ['scripts/landed-pr.ts', 'scripts/neon-switch.ts'],
 		hosts: ['api.github.com'],
-		description: "CI only: the App's short-lived token minted in a job; the gh CLI reads it itself."
+		description: "CI only: the job's read token; the gh CLI reads it itself."
 	},
 	actionsOidc: {
 		env: 'ACTIONS_ID_TOKEN_REQUEST_TOKEN',

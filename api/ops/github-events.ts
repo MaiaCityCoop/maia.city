@@ -45,7 +45,13 @@ type Payload = {
 	sha?: string;
 	/** A push's branch, "refs/heads/main". */
 	ref?: string;
-	workflow_run?: { name?: string; head_branch: string; event?: string };
+	workflow_run?: {
+		head_sha?: string;
+		conclusion?: string;
+		name?: string;
+		head_branch: string;
+		event?: string;
+	};
 };
 
 /** The PRs an event touches, each with the head it names when the payload says. */
@@ -108,6 +114,21 @@ async function store(
  */
 export async function applyDelivery(ctx: OpContext, id: string, event: string, p: Payload) {
 	log('info', 'github.delivery', { key: id, kind: event });
+	const r = p.workflow_run;
+	if (
+		event === 'workflow_run' &&
+		p.action === 'completed' &&
+		r?.head_branch === 'main' &&
+		r.event === 'push' &&
+		r.conclusion === 'success' &&
+		(r.name === 'Gates' || r.name === 'CI') &&
+		r.head_sha &&
+		/^[a-f0-9]{40}$/.test(r.head_sha)
+	) {
+		await (
+			await import('./forge-outbox')
+		).send(ctx, { kind: 'heal', action: { do: 'promote', to: 'next', sha: r.head_sha } });
+	}
 	const linked = await linkOnOpen(ctx, event, p);
 	const prs = await touched(ctx, event, p);
 	const closed = p.pull_request && p.action === 'closed' ? [p.pull_request.number] : [];

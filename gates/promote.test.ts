@@ -1,169 +1,110 @@
-// G (I-56) The pipeline promotes itself up to Proposal. When the gate run of a main push is green,
-// main's tested commit goes to next by itself. Live moves only when a person has signed the
-// release (I-11): a 'release-signed' dispatch names the signed next commit, and exactly that commit
-// goes to live. v2: next and live take changes only through pull requests (repository rules,
-// GH013), so the promoter opens a PR from a branch pointing at exactly the named commit and turns
-// on auto-merge with a merge commit, whose second parent is that commit (the train, I-24). Never
-// twice, a conflict left alone. A workflow does it with the App token, from main's own files only.
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
-const git = (dir: string, ...args: string[]) => {
-	const p = Bun.spawnSync(['git', ...args], {
-		cwd: dir,
-		env: {
-			PATH: process.env.PATH ?? '',
-			HOME: dir,
-			GIT_AUTHOR_NAME: 't',
-			GIT_AUTHOR_EMAIL: 't@t',
-			GIT_COMMITTER_NAME: 't',
-			GIT_COMMITTER_EMAIL: 't@t'
+import { promote, type Promotion } from '../api/forge-promote';
+import type { gh } from '../api/forge-http';
+const sha = 'a'.repeat(40),
+	base = 'b'.repeat(40),
+	repo = 'owner/repo';
+function simulation(to: Promotion['to'], fail = '') {
+	const branch = 'promote/' + to + '-' + sha;
+	const writes: string[] = [];
+	let merged = false,
+		ref = false,
+		opened = false;
+	const pr = {
+		number: 77,
+		head: { ref: branch, sha: fail === 'wrong head' ? base : sha, repo: { full_name: repo } },
+		base: { ref: to, sha: base }
+	};
+	const write = (what: string) => {
+		writes.push(what);
+		if (fail === what) throw Error('lost reply');
+	};
+	const read = async (path: string, _token: string, init?: RequestInit) => {
+		const route = path.slice(('/repos/' + repo).length);
+		if (route === '/commits/' + to) return { sha: base, commit: { tree: { sha: base } } };
+		if (route === '/commits/main') return { sha: fail === 'stale' ? base : sha };
+		if (route === '/compare/' + base + '...' + sha)
+			return {
+				status: merged ? 'behind' : 'diverged',
+				merge_base_commit: { commit: { tree: { sha: fail === 'conflict' ? sha : base } } }
+			};
+		if (route === '/compare/' + sha + '...next')
+			return { status: fail === 'unrelated' ? 'diverged' : 'identical' };
+		if (route.startsWith('/actions/workflows/'))
+			return {
+				workflow_runs:
+					fail === 'missing'
+						? []
+						: [
+								{
+									head_sha: sha,
+									head_branch: 'main',
+									event: 'push',
+									status: 'completed',
+									conclusion: route.includes('/' + fail + '.yml') ? 'failure' : 'success'
+								}
+							]
+			};
+		if (route.startsWith('/git/matching-refs/'))
+			return ref || fail === 'moved'
+				? [{ ref: 'refs/heads/' + branch, object: { sha: fail === 'moved' ? base : sha } }]
+				: [];
+		if (route.startsWith('/pulls?')) return opened ? [pr] : [];
+		expect(init?.method).toBe('POST');
+		const body = JSON.parse(String(init?.body));
+		if (route === '/git/refs') {
+			expect(body).toEqual({ sha, ref: 'refs/heads/' + branch });
+			ref = true;
+			write('ref');
+			return {};
 		}
-	});
-	if (p.exitCode !== 0) throw new Error(p.stderr.toString());
-	return p.stdout.toString().trim();
-};
-const commit = (dir: string, file: string, body: string, msg: string) => {
-	writeFileSync(join(dir, file), body);
-	git(dir, 'add', '.');
-	git(dir, 'commit', '-qm', msg);
-	return git(dir, 'rev-parse', 'HEAD');
-};
-
-/** main: Start, A (#1), B (#2); next and live branched at Start; tested = A. */
-function repo() {
-	const dir = mkdtempSync(join(tmpdir(), 'maia-promote-'));
-	git(dir, 'init', '-q', '-b', 'main');
-	commit(dir, 'a.txt', '0', 'Start');
-	git(dir, 'branch', 'next');
-	git(dir, 'branch', 'live');
-	const a = commit(dir, 'a.txt', '1', 'A (#1)');
-	const b = commit(dir, 'b.txt', '1', 'B (#2)');
-	return { dir, a, b };
+		if (route === '/pulls') {
+			expect(body).toMatchObject({ base: to, head: branch });
+			opened = true;
+			write('pr');
+			return pr;
+		}
+		throw Error(route);
+	};
+	const run = () =>
+		promote(repo, '', { do: 'promote', to, sha }, read as typeof gh, async (_r, _t, n, how) => {
+			expect(n).toBe(77);
+			expect(how).toEqual({ method: 'merge', sha });
+			if (fail === 'blocked' && writes.length === 2) {
+				writes.push('blocked');
+				throw Error('required checks pending');
+			}
+			merged = true;
+			write('merge');
+		});
+	return { writes, run };
 }
-
-type Call = { op: string; arg: unknown };
-function forge(dir: string, existing: string[] = []) {
-	const calls: Call[] = [];
-	return {
-		calls,
-		branchExists: async (b: string) => existing.includes(b),
-		pushBranch: async (branch: string, sha: string) => {
-			git(dir, 'branch', '-f', branch, sha);
-			calls.push({ op: 'pushBranch', arg: { branch, sha } });
-		},
-		openPr: async (o: { head: string; base: string; title: string; body: string }) => {
-			calls.push({ op: 'openPr', arg: o });
-			return 77;
-		},
-		autoMerge: async (pr: number, method: string) =>
-			void calls.push({ op: 'autoMerge', arg: { pr, method } })
-	};
+for (const to of ['live', 'next'] as const) {
+	for (const step of ['ref', 'pr', 'merge', 'blocked'])
+		test(to + ' retries after ' + step + ' without duplicating remote writes', async () => {
+			const { run, writes } = simulation(to, step);
+			await expect(run()).rejects.toThrow(
+				step === 'blocked' ? 'required checks pending' : 'lost reply'
+			);
+			await run();
+			await run();
+			expect(writes.filter((w) => w !== 'blocked')).toEqual(['ref', 'pr', 'merge']);
+		});
+	for (const failure of [
+		'wrong head',
+		'moved',
+		'conflict',
+		...(to === 'next' ? ['ci', 'gates', 'missing'] : ['unrelated'])
+	])
+		test(to + ' rejects ' + failure, async () => {
+			const { run, writes } = simulation(to, failure);
+			await expect(run()).rejects.toThrow();
+			expect(writes).not.toContain('merge');
+			if (failure !== 'wrong head') expect(writes).toEqual([]);
+		});
 }
-
-test('a green main run opens a PR into next from exactly the tested commit, merging itself', async () => {
-	const { promote } = await import('../scripts/promote');
-	const { dir, a } = repo();
-	const f = forge(dir);
-	const r = await promote({ dir, from: 'main', to: 'next', sha: a, forge: f });
-	expect(r).toEqual({ pr: 77 });
-	const push = f.calls.find((c) => c.op === 'pushBranch')!.arg as { branch: string; sha: string };
-	expect(push.sha).toBe(a);
-	expect(push.branch).toBe(`promote/next-${a.slice(0, 7)}`);
-	const pr = f.calls.find((c) => c.op === 'openPr')!.arg as {
-		head: string;
-		base: string;
-		title: string;
-	};
-	expect([pr.head, pr.base]).toEqual([push.branch, 'next']);
-	expect(pr.title).toContain(a.slice(0, 7));
-	// A merge commit keeps the train: its second parent is the tested commit.
-	expect(f.calls.find((c) => c.op === 'autoMerge')!.arg).toEqual({ pr: 77, method: 'merge' });
-	// Nothing is pushed to next itself.
-	expect(git(dir, 'rev-parse', 'next')).toBe(git(dir, 'rev-parse', 'main~2'));
-});
-
-test('never twice: already on next, or a promotion PR already open', async () => {
-	const { promote } = await import('../scripts/promote');
-	const { dir, a } = repo();
-	git(dir, 'checkout', '-q', 'next');
-	git(dir, 'merge', '-q', '--no-ff', '-m', 'Promote A', a);
-	git(dir, 'checkout', '-q', 'main');
-	const f = forge(dir);
-	expect(await promote({ dir, from: 'main', to: 'next', sha: a, forge: f })).toEqual({
-		skipped: 'up_to_date'
-	});
-	const { dir: d2, a: a2 } = repo();
-	const open = forge(d2, [`promote/next-${a2.slice(0, 7)}`]);
-	expect(await promote({ dir: d2, from: 'main', to: 'next', sha: a2, forge: open })).toEqual({
-		skipped: 'open'
-	});
-	expect(open.calls).toEqual([]);
-});
-
-test('a signed next commit goes to live the same way', async () => {
-	const { promote } = await import('../scripts/promote');
-	const { dir, a } = repo();
-	const f = forge(dir);
-	expect(await promote({ dir, from: 'next', to: 'live', sha: a, forge: f })).toEqual({ pr: 77 });
-	const pr = f.calls.find((c) => c.op === 'openPr')!.arg as { base: string };
-	expect(pr.base).toBe('live');
-});
-
-test('a conflicting promotion is left to a person: no branch, no PR, a clean tree', async () => {
-	const { promote } = await import('../scripts/promote');
-	const { dir, a } = repo();
-	git(dir, 'checkout', '-q', 'next');
-	commit(dir, 'a.txt', 'hotfix', 'Hotfix on next');
-	git(dir, 'checkout', '-q', 'main');
-	const f = forge(dir);
-	expect(await promote({ dir, from: 'main', to: 'next', sha: a, forge: f })).toEqual({
-		skipped: 'conflict'
-	});
-	expect(f.calls).toEqual([]);
-	expect(git(dir, 'status', '--porcelain')).toBe('');
-});
-
-type Step = {
-	uses?: string;
-	run?: string;
-	with?: Record<string, unknown>;
-	env?: Record<string, unknown>;
-};
-type Job = { if?: string; steps: Step[]; concurrency?: unknown };
-
-test('next follows green main runs by itself; live only a signed release; PRs, never pushes', () => {
-	const wf = Bun.YAML.parse(readFileSync('.github/workflows/promote.yml', 'utf8')) as {
-		on: {
-			workflow_run?: { workflows: string[]; types: string[]; branches?: string[] };
-			repository_dispatch?: { types: string[] };
-		};
-		jobs: Record<string, Job>;
-	};
-	expect(wf.on.workflow_run?.workflows).toContain('Gates');
-	expect(wf.on.workflow_run?.branches).toEqual(['main']);
-	expect(wf.on.repository_dispatch?.types).toEqual(['release-signed']);
-	const jobs = Object.values(wf.jobs);
-	const toNext = jobs.filter((j) => JSON.stringify(j).includes('"TO":"next"'));
-	const toLive = jobs.filter((j) => JSON.stringify(j).includes('"TO":"live"'));
-	expect(toNext.length).toBe(1);
-	expect(toLive.length).toBe(1);
-	expect(toNext[0].if ?? '').toContain("conclusion == 'success'");
-	expect(toLive[0].if ?? '').toContain("github.event_name == 'repository_dispatch'");
-	const text = JSON.stringify(wf.jobs);
-	expect(text).toContain('workflow_run.head_sha');
-	expect(text).toContain('client_payload.sha');
-	expect(text).toContain('create-github-app-token');
-	expect(text).toContain('scripts/promote-run.ts');
-	for (const j of jobs)
-		for (const s of j.steps.filter((s) => s.uses?.startsWith('actions/checkout')))
-			expect(s.with?.ref).toBe('main');
-	expect(text).not.toMatch(/bun (install|test)/);
-	const run =
-		readFileSync('scripts/promote-run.ts', 'utf8') + readFileSync('scripts/gh.ts', 'utf8');
-	expect(run).toMatch(/'gh',\s*'pr',\s*'create'/);
-	expect(run).toMatch(/'--auto'/);
-	expect(run).not.toMatch(/`\$\{branch\}:\$\{branch\}`/);
+test('an old green main cannot advance next', async () => {
+	const { run, writes } = simulation('next', 'stale');
+	await run();
+	expect(writes).toEqual([]);
 });
