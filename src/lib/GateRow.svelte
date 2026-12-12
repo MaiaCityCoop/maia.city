@@ -109,17 +109,6 @@
 		font-weight: 500;
 		min-width: 0;
 	}
-	.badge {
-		font-size: 0.6rem;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		padding: 0.12rem 0.5rem;
-		border-radius: 999px;
-		border: 1px solid var(--line);
-		background: var(--card-2);
-		color: var(--muted);
-		white-space: nowrap;
-	}
 	[data-status='pass'] .status {
 		color: var(--green);
 		border-color: currentColor;
