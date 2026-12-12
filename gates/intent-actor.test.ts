@@ -47,8 +47,7 @@ const forge: Forge = {
 		Object.fromEntries(ns.filter((n) => github.has(n)).map((n) => [n, github.get(n)!])) as never,
 	// I-319: the pass reads every open PR with its snapshot and stores them in pr_facts.
 	pipelineFacts: async () => ({ branches: [], prs: openPrs(), runs: [] }),
-	heal: async () => {},
-	dispatch: async () => {}
+	heal: async () => {}
 };
 
 let n = 0;

@@ -71,9 +71,10 @@ test('claims and recordingForge say what a hand-written one said', async () => {
 	const r = recordingForge();
 	const c = { sha: 'a', name: 'n', conclusion: 'success' as const, title: 't', summary: 's' };
 	await r.forge.check(c);
-	await r.forge.dispatch?.('go', { x: 1 });
+	const input = { snapshot: '1', candidate: 'a'.repeat(40), manifest: 'b'.repeat(64) };
+	expect(await r.forge.dispatch?.(input)).toBe('1');
 	expect(r.posted).toEqual([c]);
-	expect(r.dispatched).toEqual([{ event: 'go', payload: { x: 1 } }]);
+	expect(r.dispatched).toEqual([input]);
 	r.refuse('no');
 	await expect(r.forge.check(c)).rejects.toThrow('no');
 });

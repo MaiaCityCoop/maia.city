@@ -120,17 +120,16 @@ test('a burst stops at the minute budget; the rest waits for the drain', async (
 	expect(await unsent()).toHaveLength(0);
 });
 
-test('dispatches merge by subject, and the scheduled drain forgets what was sent a day ago', async () => {
-	const dispatched: string[] = [];
-	setForge({ ...recorder, dispatch: async (event) => void dispatched.push(event) });
-	await outbox.send(ctx, { kind: 'dispatch', event: 'go', payload: { n: 1 }, subject: 's' });
-	expect(dispatched).toEqual(['go']);
-	await sql(`UPDATE forge_outbox SET sent_at = now() - interval '2 days'`);
+test('one dispatch key per snapshot and the drain forgets completed writes after a day', async () => {
+	setForge(recorder);
+	const key = (snapshot: string) => outbox.keyOf({ kind: 'dispatch', snapshot });
+	expect(key('7')).toBe('snapshot:7');
+	expect(key('7')).not.toBe(key('8'));
+	await outbox.send(ctx, { kind: 'check', check: check('cleanup') });
+	expect(await sql('SELECT 1 FROM forge_outbox WHERE sent_at IS NOT NULL')).toHaveLength(1);
+	await sql("UPDATE forge_outbox SET sent_at=now()-interval '2 days'");
 	await outbox.drainJob(ctx);
 	expect(await sql('SELECT 1 FROM forge_outbox')).toHaveLength(0);
-	expect(outbox.keyOf({ kind: 'dispatch', event: 'go', payload: { b: 1, a: 2 } })).toBe(
-		outbox.keyOf({ kind: 'dispatch', event: 'go', payload: { a: 2, b: 1 } })
-	);
 });
 
 test('the App asks GitHub for its installation token once, not before every call', async () => {

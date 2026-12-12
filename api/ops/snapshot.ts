@@ -2,6 +2,7 @@
 // the canonical measurements. The candidate and measurement jobs have no token.
 import { jwtVerify, type JWTVerifyGetKey } from 'jose';
 import type { Pool } from 'pg';
+import { snapshotWorkflow } from '../urls';
 import { z } from 'zod';
 import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY } from '../ci';
 import { sourceHash, digest, restore, verdicts, InvalidMeasurements, type Plan } from '../gates';
@@ -23,7 +24,8 @@ export type Report = z.infer<typeof report>;
 export type Target = z.infer<typeof target>;
 export const audience = (r: Report | Target) =>
 	CI_AUDIENCE + '/delivery/' + digest('readings' in r ? 'report' : 'plan', r);
-export const workflow = CI_REPOSITORY + '/.github/workflows/verify-snapshot.yml@refs/heads/main';
+export const workflow =
+	CI_REPOSITORY + '/.github/workflows/' + snapshotWorkflow + '@refs/heads/main';
 
 // Only Live installs a plan. The runner cannot change a rule, baseline or mount.
 export async function register(db: Pool, p: Plan) {
@@ -147,4 +149,27 @@ async function assignment(plan: Plan, blob: (hash: string) => Promise<Uint8Array
 		}
 	}
 	return { checks: [...plan.protected, ...plan.candidate], sources };
+}
+
+// Claim the send once before network I/O. A lost response leaves the snapshot
+// fenced until expiry, so even a retry after the outbox lease cannot start it again.
+export async function dispatchSnapshot(
+	db: Pool,
+	id: string,
+	send: (input: Target) => Promise<string>
+) {
+	const {
+		rows: [job]
+	} = await db.query<Target>(
+		`update delivery.snapshot j set requested_at=clock_timestamp(),runner_sha=s.runner
+from delivery.stream s where s.active=j.id and j.id=$1 and j.state='active'
+and j.policy=s.policy and j.base=s.verified and j.candidate is not null
+and j.requested_at is null and j.deadline>clock_timestamp()
+returning j.id::text as snapshot,j.candidate,j.manifest`,
+		[id]
+	);
+	if (!job) return false;
+	const run = await send(target.parse(job));
+	await db.query('select delivery.assign($1,$2)', [id, run]);
+	return true;
 }

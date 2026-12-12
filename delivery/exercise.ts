@@ -15,6 +15,7 @@ import {
 	audience,
 	register,
 	snapshotResponse,
+	dispatchSnapshot,
 	workflow,
 	type Target,
 	type Report
@@ -34,6 +35,13 @@ try {
 	run('initdb', '-A', 'trust', '-D', 'data', '--no-locale', '-E', 'UTF8');
 	run('pg_ctl', '-D', 'data', '-o', `-k ${dir} -h '' -p 54839`, '-l', 'log', 'start');
 	started = true;
+	await db.query(
+		readFileSync(
+			new URL('../db/migrations/env/20261209232522_forge_outbox.sql', import.meta.url),
+			'utf8'
+		)
+	);
+	await db.query('alter table forge_outbox add column adapter text');
 	await db.query(readFileSync(new URL('./live.sql', import.meta.url), 'utf8'));
 	git('init', '-q');
 	git('config', 'user.name', 'Local fixture');
@@ -134,7 +142,10 @@ try {
 			.setAudience(audience(payload))
 			.setIssuer(CI_ISSUER)
 			.sign(privateKey);
-	await rows('insert into delivery.stream(verified,policy) values($1,$2)', [base, work.policy]);
+	await rows('insert into delivery.stream(verified,policy,runner) values($1,$2,$1)', [
+		base,
+		work.policy
+	]);
 	const admit = async (h: string, d: string[] = [], i = randomUUID()) =>
 		(await one('select delivery.admit($1,$2,$3,$4) as id', [i, h, hash(h), d])).id;
 	const take = async () => one('select * from delivery.take()');
@@ -151,7 +162,8 @@ try {
 		return entry ? readFileSync(join(dir, entry.path)) : null;
 	};
 	const exercised = new Set<boolean>();
-	const finish = async (id: string, tip: string, ok: boolean, m = manifestOf(tip)) => {
+	const finish = async (id: string, tip: string, ok: boolean) => {
+		const m = manifestOf(tip);
 		writeFileSync(file, git('show', tip + ':shared.ts') + '\n');
 		const evidence = join(dir, 'evidence');
 		mkdirSync(evidence, { recursive: true });
@@ -174,11 +186,19 @@ try {
 		const identity = { snapshot: id, candidate: tip, manifest: m };
 		const planToken = await sign(identity);
 		const fetchPlan = () => submit(planToken, identity, 'live', 'plan');
-		const assign = () =>
-			rows('select delivery.assign($1,$2,$3,$4,$5,$6)', [id, tip, m, id, '1', runner]);
+		const queued = await one('select body from forge_outbox where key=$1', ['snapshot:' + id]);
+		assert.deepEqual(queued.body, { kind: 'dispatch', snapshot: id });
 		assert.equal((await fetchPlan()).status, 409);
-		await assign();
-		await assert.rejects(assign(), /invalid assignment/);
+		await assert.rejects(rows('select delivery.assign($1,$2)', [id, id]), /invalid assignment/);
+		const dispatch = () =>
+			dispatchSnapshot(db, id, async (input) => {
+				assert.deepEqual(input, identity);
+				return id;
+			});
+		assert.deepEqual((await Promise.all([dispatch(), dispatch()])).sort(), [false, true]);
+		await assert.rejects(rows('select delivery.assign($1,$2)', [id, id]), /invalid assignment/);
+		const stale = { ...identity, manifest: hash('stale') };
+		assert.equal((await submit(await sign(stale), stale, 'live', 'plan')).status, 409);
 		const response = await fetchPlan();
 		assert.equal(response.status, 200);
 		const assigned = (await response.json()) as Assignment;
@@ -291,9 +311,7 @@ try {
 		await assert.rejects(report(job.id, ['99999'], tip));
 		await report(job.id, conflicts, tip);
 		if (tip) {
-			await assert.rejects(finish(job.id, tip, true, hash('stale')));
 			await finish(job.id, tip, true);
-			await assert.rejects(finish(job.id, tip, true));
 			merged += members.length - conflicts.length;
 		}
 		job = await take();
@@ -317,13 +335,25 @@ try {
 		'65 independent edits to shared.ts verified, 1 conflict held, 1 dependent waiting, 16 competing selectors produced 1 lease'
 	);
 	// An abandoned job cannot overwrite a later result. A red group is isolated by subdivision.
-	const recovered = await admit(change(70, 1));
+	const head = change(70, 1);
+	const recovered = await admit(head);
+	const { tip: lostTip } = compose(dir, good, [{ id: recovered, head }]);
+	assert(lostTip);
 
 	const abandoned = await take();
+	await report(abandoned.id, [], lostTip);
+	let starts = 0;
+	const lost = async () => {
+		starts++;
+		throw Error('response lost');
+	};
+	await assert.rejects(dispatchSnapshot(db, abandoned.id, lost), /response lost/);
+	assert.equal(await dispatchSnapshot(db, abandoned.id, lost), false);
+	assert.equal(starts, 1);
 	await rows("update delivery.snapshot set deadline=now()-interval '1 minute' where id=$1", [
 		abandoned.id
 	]);
-	await assert.rejects(report(abandoned.id, [], heads[0]));
+	await assert.rejects(report(abandoned.id, [], lostTip));
 	const failing = await admit(change(67, 1));
 	const sibling = await admit(change(69, 1));
 	let split = false;

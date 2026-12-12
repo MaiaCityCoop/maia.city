@@ -4,7 +4,6 @@
 import { CAPACITY } from '../capacity';
 import type { AutoMerge, Check, PrWrite } from '../forge';
 import type { RevertWrite } from '../forge-revert';
-import { canonical } from '../gates';
 import type { Action } from '../reconcile';
 import { adapter } from './adapter';
 
@@ -14,13 +13,7 @@ export const BUDGET = CAPACITY.github.writes;
 type Heal = Exclude<Action, { do: 'alarm' }>;
 export type GithubWrite =
 	| { kind: 'check'; check: Check }
-	| {
-			kind: 'dispatch';
-			event: string;
-			payload: Record<string, unknown>;
-			/** What makes two dispatches the same; the payload when left out. */
-			subject?: string;
-	  }
+	| { kind: 'dispatch'; snapshot: string }
 	/** I-251: switch a PR's auto-merge on (or merge it when it is already clean). */
 	| { kind: 'automerge'; pr: AutoMerge }
 	/** I-252: one action of the healing pass (re-run, cancel, start, reopen, land, drop). */
@@ -58,11 +51,13 @@ export const github = adapter<GithubWrite>({
 			deliver: async (_ctx, w) => (await forge()).check(w.check)
 		},
 		dispatch: {
-			key: (w) => `dispatch:${w.event}:${w.subject ?? canonical(w.payload)}`,
-			deliver: async (_ctx, w) => {
+			first: true,
+			key: (w) => 'snapshot:' + w.snapshot,
+			deliver: async (ctx, w) => {
 				const f = await forge();
-				if (!f.dispatch) throw new Error('no_dispatch');
-				return f.dispatch(w.event, w.payload);
+				if (!f.dispatch) throw Error('no_dispatch');
+				const { dispatchSnapshot } = await import('../ops/snapshot');
+				return dispatchSnapshot(ctx.db.pool, w.snapshot, f.dispatch);
 			}
 		},
 		automerge: {

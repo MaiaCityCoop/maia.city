@@ -51,7 +51,7 @@ export const claims = {
  */
 export function recordingForge(overrides: Partial<Forge> = {}) {
 	const posted: Check[] = [];
-	const dispatched: { event: string; payload: Record<string, unknown> }[] = [];
+	const dispatched: import('../../api/forge').SnapshotTarget[] = [];
 	let refused: string | null = null;
 	const forge: Forge = {
 		check: async (c) => {
@@ -59,7 +59,7 @@ export function recordingForge(overrides: Partial<Forge> = {}) {
 			posted.push(c);
 		},
 		pulls: async () => ({}),
-		dispatch: async (event, payload) => void dispatched.push({ event, payload }),
+		dispatch: async (input) => String(dispatched.push(input)),
 		...overrides
 	};
 	return {

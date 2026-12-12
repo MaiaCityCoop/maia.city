@@ -25,6 +25,14 @@ export const RUNNERS = [...RUNNABLE, 'review', 'manual', ...POST_MERGE] as [stri
 /** States an intent reaches only with nothing open, in order after working (the lifecycle's). */
 export { DELIVERED } from '../intent-lifecycle';
 
+export async function openTodos(ctx: OpContext, intent: string) {
+	return await ctx.db.query<{ title: string }>(
+		`SELECT t.title FROM ref r JOIN todo t ON t.id = r.to_id
+		 WHERE r.from_id = $1 AND r.rel = 'todo' AND NOT t.done ORDER BY r.position`,
+		[intent]
+	);
+}
+
 /**
  * The open work of an intent, as 'todo: <title>' and 'gate: G-n', in board order. With a run,
  * a gate counts green only with a passing newest verdict on that run's commit, whichever version
@@ -38,11 +46,7 @@ export async function openWork(
 	intent: string,
 	run?: Pick<CiClaims, 'sha' | 'ref'>
 ): Promise<string[]> {
-	const todos = await ctx.db.query<{ title: string }>(
-		`SELECT t.title FROM ref r JOIN todo t ON t.id = r.to_id
-		 WHERE r.from_id = $1 AND r.rel = 'todo' AND NOT t.done ORDER BY r.position`,
-		[intent]
-	);
+	const todos = await openTodos(ctx, intent);
 	const gates = await ctx.db.query<{ name: string }>(
 		`SELECT 'G-' || g.seq AS name FROM ref r JOIN gate g ON g.id = r.to_id
 		 WHERE r.from_id = $1 AND r.rel = 'requires' AND g.state <> 'retired'

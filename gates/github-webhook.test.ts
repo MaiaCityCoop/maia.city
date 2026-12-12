@@ -47,7 +47,7 @@ beforeAll(async () => {
 			asked.push([804]);
 			return [{ number: 804, sha: 'c'.repeat(40), at: 0, facts: reported }];
 		},
-		dispatch: async (event) => void dispatched.push(event)
+		dispatch: async (input) => String(dispatched.push(input.snapshot))
 	});
 });
 afterAll(async () => {

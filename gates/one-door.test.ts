@@ -25,8 +25,7 @@ useLocal('one-door');
 beforeAll(async () => {
 	(await import('../api/forge')).setForge({
 		check: async () => {},
-		pulls: async () => ({}),
-		dispatch: async () => {}
+		pulls: async () => ({})
 	} as never);
 });
 afterAll(async () => {

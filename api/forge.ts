@@ -8,7 +8,7 @@ import type { PrCheck, PrFacts } from './shared';
 export type { PrFacts };
 import { CHECK, checkState as classify, type CheckContext } from './checks';
 import { config } from './config';
-import { API, gh, githubError, mergePr } from './forge-http';
+import { gh, mergePr } from './forge-http';
 import { branchesAndRuns, pipelineMethods } from './forge-pipeline';
 import { noOpenPr, prMethods, type PrWrite } from './forge-pr';
 import { revertMethods, type RevertResult, type RevertWrite } from './forge-revert';
@@ -17,7 +17,7 @@ import type { Statement } from './provenance';
 import type { Action, Facts } from './reconcile';
 import type { TreeEntry } from './gates';
 import type { Ruleset } from './rulesets';
-import { credential, egress } from './services';
+import { credential } from './services';
 
 /** The required checks the judge posts; their names live in api/checks.ts (I-213). */
 export const CHECK_NAME = CHECK.judge.name;
@@ -33,18 +33,19 @@ export type Check = {
 	title: string;
 	summary: string;
 };
+export type SnapshotTarget = { snapshot: string; candidate: string; manifest: string };
+import { snapshotWorkflow } from './urls';
 export type Forge = {
 	check(c: Check): Promise<void>;
 	/** I-61: what these PRs wait on, by number. */
-	pulls(numbers: number[]): Promise<Record<number, PrFacts>>;
+	pulls(numbers: number[], withReview?: boolean): Promise<Record<number, PrFacts>>;
 	/** I-66: a commit's tree and parents, so the judge can tell when a tree was already judged. */
 	commit?(sha: string): Promise<{ tree: string; parents: string[] }>;
 	/** I-239: a commit's whole git tree (paths, types, modes, object ids); throws when truncated. */
 	tree?(sha: string): Promise<TreeEntry[]>;
 	/** I-94: the commits a branch or commit holds, newest first, up to pages of 100. */
 	history?(ref: string, pages: number): Promise<string[]>;
-	/** I-81: starts a workflow by repository_dispatch (release-signed starts the promotion). */
-	dispatch?(event: string, payload: Record<string, unknown>): Promise<void>;
+	dispatch?(inputs: SnapshotTarget): Promise<string>;
 	/** I-161: a PR's title, which names its intent ("... (I-123)"). */
 	title?(pr: number): Promise<string>;
 	/** I-204: the branch a PR comes from, to tell the claim holder's PR from another session's. */
@@ -107,6 +108,11 @@ export function getForge(): Forge | null {
 }
 
 type Pull = {
+	state?: string;
+	isCrossRepository?: boolean;
+	headRefName?: string;
+	headRefOid?: string;
+	reviews?: { nodes: { id: string; commit: { oid: string } | null }[] };
 	mergeable: string;
 	reviewDecision: string | null;
 	isInMergeQueue: boolean;
@@ -163,7 +169,20 @@ const OPEN_PULLS = `query($owner: String!, $name: String!) { repository(owner: $
 export function toFacts(p: Pull): PrFacts {
 	const head = p.commits.nodes[0]?.commit;
 	const contexts = head?.statusCheckRollup?.contexts.nodes ?? [];
+	const review = p.reviews?.nodes[0];
+	const approved =
+		p.state === 'OPEN' &&
+		p.isCrossRepository === false &&
+		p.isDraft === false &&
+		p.baseRefName === 'main' &&
+		p.reviewDecision === 'APPROVED' &&
+		p.headRefName &&
+		p.headRefOid &&
+		review?.commit?.oid === p.headRefOid
+			? { branch: p.headRefName, head: p.headRefOid, review: review.id }
+			: null;
 	return {
+		...(approved ? { approved } : {}),
 		conflict: p.mergeable === 'CONFLICTING',
 		review: p.reviewDecision === 'REVIEW_REQUIRED' || p.reviewDecision === 'CHANGES_REQUESTED',
 		queued: p.isInMergeQueue,
@@ -244,9 +263,14 @@ export function appToken(appId: string, pem: string, repo: string) {
 function appForge(appId: string, pem: string, repo: string): Forge {
 	const installationToken = appToken(appId, pem, repo);
 	return {
-		async pulls(numbers) {
+		async pulls(numbers, withReview = false) {
 			const [owner, name] = repo.split('/');
-			const fields = numbers.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} }`).join(' ');
+			const revision = withReview
+				? 'state isCrossRepository headRefName headRefOid reviews(last:1,states:[APPROVED]) {nodes {id commit {oid}}}'
+				: '';
+			const fields = numbers
+				.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} ${revision} }`)
+				.join(' ');
 			const query = `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
 			const res = await gh<{ data?: { repository: Record<string, Pull | null> } }>(
 				'/graphql',
@@ -260,21 +284,19 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 			}
 			return found;
 		},
-		async dispatch(event, payload) {
-			const res = await egress('github', `${API}/repos/${repo}/dispatches`, {
-				method: 'POST',
-				headers: {
-					accept: 'application/vnd.github+json',
-					authorization: `Bearer ${await installationToken()}`,
-					'x-github-api-version': '2022-11-28',
-					'content-type': 'application/json',
-					// A repeated dispatch is harmless (promote finds what is there), so
-					// egress may retry a busy GitHub (I-215).
-					'idempotency-key': crypto.randomUUID()
+		async dispatch(inputs) {
+			const result = await gh<{ workflow_run_id: number }>(
+				`/repos/${repo}/actions/workflows/${snapshotWorkflow}/dispatches`,
+				await installationToken(),
+				{
+					method: 'POST',
+					body: JSON.stringify({ ref: 'main', inputs })
 				},
-				body: JSON.stringify({ event_type: event, client_payload: payload })
-			});
-			if (!res.ok) throw await githubError('/dispatches', res);
+				'2026-03-10'
+			);
+			if (!Number.isSafeInteger(result.workflow_run_id) || result.workflow_run_id <= 0)
+				throw Error('Missing workflow receipt');
+			return String(result.workflow_run_id);
 		},
 		async history(ref, pages) {
 			const token = await installationToken();

@@ -32,6 +32,7 @@ create table delivery.snapshot (
   conflicts bigint[] not null default '{}',
   candidate delivery.oid40,
   manifest delivery.digest,
+  requested_at timestamptz,
   run_id text check(run_id ~ '^[1-9][0-9]*$'),
   attempt text check(attempt ~ '^[1-9][0-9]*$'),
   runner_sha delivery.oid40,
@@ -61,6 +62,7 @@ create table delivery.stream (
   singleton boolean primary key default true check(singleton),
   verified delivery.oid40 not null,
   policy delivery.digest not null references delivery.policy,
+  runner delivery.oid40 not null,
   active bigint references delivery.snapshot
 );
 
@@ -133,17 +135,21 @@ begin
   update delivery.change set state='conflict' where id=any(bad);
   update delivery.snapshot set extra=tests,conflicts=bad,candidate=tip,manifest=m,
     state=case when empty_batch then 'empty' else 'active' end where id=k;
-  if empty_batch then update delivery.stream set active=null; end if;
+  if empty_batch then
+    update delivery.stream set active=null;
+  else
+    insert into forge_outbox(key,kind,adapter,body)
+      values('snapshot:'||k,'dispatch','github',jsonb_build_object('kind','dispatch','snapshot',k::text));
+  end if;
 end $$;
 
--- A trusted dispatch receipt pins a single reporting job, once.
-create function delivery.assign(k bigint, tip delivery.oid40, m delivery.digest,
-  run text, retry text, runner delivery.oid40)
+-- Only the trusted dispatch receipt can authorize a run. Re-runs require a new snapshot.
+create function delivery.assign(k bigint, run text)
 returns void language plpgsql as $$
 begin
-  update delivery.snapshot set run_id=run,attempt=retry,runner_sha=runner
-  where id=k and candidate=tip and manifest=m and run_id is null and state='active'
-    and deadline>clock_timestamp() and run is not null and retry is not null and runner is not null;
+  update delivery.snapshot set run_id=run,attempt='1'
+  where id=k and requested_at is not null and runner_sha is not null and run_id is null
+    and state='active' and deadline>clock_timestamp() and run is not null;
   if not found then raise exception 'invalid assignment'; end if;
 end $$;
 

@@ -12,6 +12,7 @@ export type PrCheck = {
 };
 /** I-259: draft, labels, pushed_at and changes_requested are what live's stall sweep reads. */
 export type PrFacts = {
+	approved?: { branch: string; head: string; review: string };
 	conflict: boolean;
 	review: boolean;
 	queued: boolean;

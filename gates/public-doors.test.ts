@@ -33,8 +33,7 @@ beforeAll(async () => {
 		pulls: async (numbers) => {
 			asked.push(numbers);
 			return {};
-		},
-		dispatch: async () => {}
+		}
 	});
 });
 afterAll(async () => {

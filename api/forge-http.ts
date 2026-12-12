@@ -24,17 +24,10 @@ export async function githubError(path: string, res: Response): Promise<Error> {
 }
 
 export async function ghWrite(path: string, token: string, method: string, body?: unknown) {
-	const res = await egress('github', `${API}${path}`, {
+	await request(path, token, {
 		method,
-		headers: {
-			accept: 'application/vnd.github+json',
-			authorization: `Bearer ${token}`,
-			'x-github-api-version': '2022-11-28',
-			'content-type': 'application/json'
-		},
 		...(body === undefined ? {} : { body: JSON.stringify(body) })
 	});
-	if (!res.ok) throw await githubError(path, res);
 }
 
 /**
@@ -53,16 +46,24 @@ export function mergePr(
 	});
 }
 
-export async function gh<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
+export async function gh<T>(
+	path: string,
+	token: string,
+	init: RequestInit = {},
+	version = '2022-11-28'
+): Promise<T> {
+	return (await (await request(path, token, init, version)).json()) as T;
+}
+async function request(path: string, token: string, init: RequestInit, version = '2022-11-28') {
 	const res = await egress('github', `${API}${path}`, {
 		...init,
 		headers: {
 			accept: 'application/vnd.github+json',
 			authorization: `Bearer ${token}`,
-			'x-github-api-version': '2022-11-28',
+			'x-github-api-version': version,
 			'content-type': 'application/json'
 		}
 	});
 	if (!res.ok) throw await githubError(path, res);
-	return (await res.json()) as T;
+	return res;
 }

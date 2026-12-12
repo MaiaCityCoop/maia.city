@@ -4,6 +4,8 @@
 /** I-318: the repository, declared once; api and scripts import it. */
 export const REPOSITORY = 'MaiaCityCoop/maia.city';
 
+export const snapshotWorkflow = 'verify-snapshot.yml';
+
 /** live only. */
 export const LIVE_ORIGIN = 'https://maia.city';
 /** next at /, main at /main/, PR previews at /pr-N/. */
