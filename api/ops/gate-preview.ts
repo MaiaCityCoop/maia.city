@@ -2,7 +2,7 @@
 import * as z from 'zod';
 import { changesOf, overlay } from './gate-changes';
 import { plannedGates, RUNNABLE } from './gates';
-import { intentId, intentKey } from './intents';
+import { intentKey, intentId } from './intent-edit';
 import { defineOp, type OpContext } from './registry';
 
 import { PREVIEW_COLUMNS } from '../gates';

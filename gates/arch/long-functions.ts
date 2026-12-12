@@ -1,4 +1,4 @@
-// I-183 (rule 7 of I-175): functions stay short enough to read whole. Parses api, src, scripts and
+// I-183 (rule 7 of I-175): functions stay short enough to read whole. Parses api, src, scripts, delivery and
 // mods (.ts and .js; tests left out) and counts functions, methods and arrow functions whose body runs
 // over 80 lines. Long files have their own gate (G-128) and deep nesting its own (G-37). Split the
 // function into named steps. A ratchet: it only falls.
@@ -8,7 +8,7 @@ import { files, report, text } from './lib';
 const MAX_LINES = 80;
 
 const found: string[] = [];
-for (const path of files('api', 'src', 'scripts', 'mods')) {
+for (const path of files('api', 'src', 'scripts', 'delivery', 'mods')) {
 	if (!/\.(ts|js|mjs)$/.test(path) || /\.(test|d)\.ts$/.test(path)) continue;
 	const sf = ts.createSourceFile(path, text(path), ts.ScriptTarget.Latest, true);
 	const line = (pos: number) => sf.getLineAndCharacterOfPosition(pos).line + 1;

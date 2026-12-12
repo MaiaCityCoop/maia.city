@@ -63,7 +63,7 @@
 		{@const f = figure(app.view)}
 		<button
 			type="button"
-			class="tile {app.size}"
+			class="tile panel panel-control {app.size}"
 			class:accent={app.accent}
 			data-app={app.view}
 			onclick={() => onGo(app.view)}
@@ -71,13 +71,13 @@
 		>
 			<span class="eyebrow"><Icon name={app.icon} size={14} /> {app.group}</span>
 			<span class="title">{app.title}</span>
-			<span class="line">{app.line}</span>
+			<span class="line text-item">{app.line}</span>
 			{#if app.size === 'feature' && app.view === 'intents'}
 				<span class="strip">
 					{#each INTENT_COLUMNS as st (st)}
 						<span class="cell radius-sm" data-state={st}>
 							<span class="n">{s?.intents[st] ?? 0}</span>
-							<span class="lbl">{INTENT_LABEL[st]}</span>
+							<span class="lbl tracking-button">{INTENT_LABEL[st]}</span>
 						</span>
 					{/each}
 				</span>
@@ -86,7 +86,7 @@
 					{#each COLUMNS as c (c)}
 						<span class="cell radius-sm" data-column={c}>
 							<span class="n">{s?.stories.columns[c] ?? 0}</span>
-							<span class="lbl">{COLUMN_LABEL[c]}</span>
+							<span class="lbl tracking-button">{COLUMN_LABEL[c]}</span>
 						</span>
 					{/each}
 				</span>
@@ -95,17 +95,17 @@
 				{#if f}
 					<span class="big">{f.n}</span><span class="unit text-detail">{f.unit}</span>
 				{/if}
-				<span class="go"><Icon name="arrow" size={16} /></span>
+				<span class="go radius-circle"><Icon name="arrow" size={16} /></span>
 			</span>
 		</button>
 	{/each}
 </div>
 
 {#if t}
-	<section class="throughput tile" aria-label="Throughput">
+	<section class="throughput tile panel panel-control" aria-label="Throughput">
 		<span class="eyebrow"><Icon name="gauge" size={14} /> Harness · last 7 days</span>
 		<span class="title">Throughput</span>
-		<ul>
+		<ul class="text-item">
 			{#each lines as l, i (i)}
 				<li class:near={i === lines.length - 1}>{l}</li>
 			{/each}
@@ -114,10 +114,10 @@
 {/if}
 
 {#if h?.signals.length}
-	<section class="throughput tile" aria-label="Pipeline health">
+	<section class="throughput tile panel panel-control" aria-label="Pipeline health">
 		<span class="eyebrow"><Icon name="gauge" size={14} /> Watcher · every 10 minutes</span>
 		<span class="title">Pipeline health</span>
-		<ul>
+		<ul class="text-item">
 			{#each healthLines(h) as l (l.name)}
 				<li class:near={l.crossed}>{l.text}</li>
 			{/each}
@@ -139,7 +139,6 @@
 		padding-left: 1.1rem;
 		display: grid;
 		gap: 0.2rem;
-		font-size: 0.92rem;
 		color: var(--text);
 	}
 	.throughput .near {
@@ -172,17 +171,11 @@
 		}
 	}
 	.tile {
-		all: unset;
-		box-sizing: border-box;
-		cursor: pointer;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 0.35rem;
 		padding: 1.1rem 1.25rem;
-		border-radius: var(--radius);
-		background: var(--card);
-		box-shadow: var(--shadow);
 		transition:
 			transform 0.15s ease,
 			box-shadow 0.15s ease;
@@ -202,16 +195,15 @@
 	}
 	.title {
 		font-family: var(--serif);
-		font-size: clamp(1.5rem, 2.2vw, 1.9rem);
+		font-size: var(--text-tile);
 		line-height: 1.05;
 		color: var(--ink);
 		overflow-wrap: anywhere;
 	}
 	.feature .title {
-		font-size: clamp(1.9rem, 3vw, 2.6rem);
+		font-size: var(--text-feature);
 	}
 	.line {
-		font-size: 0.92rem;
 		line-height: 1.4;
 		color: var(--text);
 		overflow-wrap: anywhere;
@@ -232,13 +224,12 @@
 	}
 	.cell .n {
 		font-family: var(--serif);
-		font-size: 1.25rem;
+		font-size: var(--text-count);
 		line-height: 1;
 		color: var(--ink);
 	}
 	.lbl {
-		font-size: 0.58rem;
-		letter-spacing: 0.08em;
+		font-size: var(--text-counter-label);
 		text-transform: uppercase;
 		color: var(--muted);
 		overflow: hidden;
@@ -254,7 +245,7 @@
 	}
 	.big {
 		font-family: var(--serif);
-		font-size: 2rem;
+		font-size: var(--text-stat);
 		line-height: 1;
 		color: var(--green);
 	}
@@ -268,7 +259,6 @@
 		flex: none;
 		width: 2.3rem;
 		height: 2.3rem;
-		border-radius: 50%;
 		display: grid;
 		place-items: center;
 		background: var(--amber);

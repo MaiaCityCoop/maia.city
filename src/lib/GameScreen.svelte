@@ -39,7 +39,7 @@
 	}
 	h2 {
 		margin: 0.4rem 0 0.8rem;
-		font-size: clamp(2rem, 5vw, 3rem);
+		font-size: var(--text-screen);
 		line-height: 1.05;
 		overflow-wrap: anywhere;
 	}

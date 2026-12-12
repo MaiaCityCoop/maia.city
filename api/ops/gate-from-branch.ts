@@ -6,7 +6,8 @@ import type { Forge } from '../forge';
 import { defHash, type GateDef } from '../gates';
 import { D_DEF_ROW } from './gate-columns';
 import { propose, storeVersion } from './gate-changes';
-import { editing, holderOf, intentId, intentKey, storeBlob } from './intents';
+import { intentKey, intentId, editing, holderOf } from './intent-edit';
+import { storeBlob } from './blob-store';
 import { defineOp, OpError, type OpContext } from './registry';
 
 type Active = GateDef & {

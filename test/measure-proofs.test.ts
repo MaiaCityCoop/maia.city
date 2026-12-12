@@ -69,6 +69,7 @@ describe('package and files', () => {
 		const r = on(
 			{
 				'api/long.ts': lines(401),
+				'delivery/deploy.ts': lines(401),
 				'api/edge.ts': lines(400),
 				'src/notes.md': lines(900),
 				'scripts/.keep': '',
@@ -77,7 +78,8 @@ describe('package and files', () => {
 			},
 			'long-files'
 		);
-		expect(r.count).toBe(1);
+		expect(r.count).toBe(2);
+		expect(r.log).toContain('delivery/deploy.ts: 401 lines');
 		expect(r.log).toContain('api/long.ts: 401 lines');
 	});
 });

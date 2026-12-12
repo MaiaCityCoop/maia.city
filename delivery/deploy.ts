@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	lstatSync,
+	readdirSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { digest } from '../api/gates/snapshot';
@@ -85,4 +93,26 @@ export async function verifyDeployment(
 	if (sha256(new Uint8Array(await manifest.arrayBuffer())) !== site)
 		throw Error('Served site mismatch');
 	return digest('deployment', [snapshot, candidate, artifact, env, bundle, site]);
+}
+
+function files(root: string): string[] {
+	return readdirSync(root, { recursive: true, encoding: 'utf8' })
+		.filter((name) => {
+			const item = lstatSync(join(root, name));
+			if (!item.isDirectory() && !item.isFile()) throw Error('Unexpected migration entry');
+			return item.isFile();
+		})
+		.sort();
+}
+export function trustedMigrations(prepared: string, trusted: string) {
+	const source = join(prepared, 'db'),
+		installed = join(trusted, 'db');
+	const names = files(source);
+	if (
+		names.join('\n') !== files(installed).join('\n') ||
+		names.some(
+			(name) => !readFileSync(join(source, name)).equals(readFileSync(join(installed, name)))
+		)
+	)
+		throw Error('Unreviewed database payload');
 }

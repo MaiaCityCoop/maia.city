@@ -8,7 +8,11 @@ import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
 const admin: User = { id: 'u-images', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { provide, run: runOp } = useLocal('gate-images', {
+const {
+	ctx,
+	provide,
+	run: runOp
+} = useLocal('gate-images', {
 	as: admin,
 	env: { REDPILL_API_KEY: 'rp-test' }
 });
@@ -93,6 +97,7 @@ test('the model gets images as content parts; their tokens are a fixed estimate'
 	const big = `data:image/png;base64,${'A'.repeat(4_000_000)}`;
 	const limit = budget({ steps: 2, tokens: 50_000 });
 	const answer = await ask({
+		db: ctx.db,
 		gateway: {
 			chat: async () => ({ message: { role: 'assistant', content: 'ok' }, verified: true })
 		},

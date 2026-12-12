@@ -1,7 +1,7 @@
 import { snapshotsActive } from './delivery';
 import { stageReport } from './snapshot';
 import { digest } from '../gates';
-import { appendTrace } from './intents';
+import { appendTrace } from './trace';
 import { OpError, type OpContext, one } from './registry';
 import type { Shown } from './release-review';
 

@@ -74,7 +74,7 @@ test('Live accepts manual PR receipts and facts without admitting legacy CI or w
 		});
 	expect(await sql('select kind from forge_outbox')).toEqual([]);
 	expect(await sql("select key from actor where kind='pr' and key='811'")).toEqual([]);
-	const { holderOf } = await import('../api/ops/intents');
+	const { holderOf } = await import('../api/ops/intent-edit');
 	const { linkRequestedPr } = await import('../api/ops/intent-pr');
 	await linkRequestedPr(ctx, id, 'codex/old', 810, holderOf(ctx), token);
 	expect((await lifecycle()).pr_number).toBeNull();

@@ -135,7 +135,7 @@
 	{/if}
 
 	{#if !isGuide}
-		<section class="numbers" data-pass={latest?.pass ?? null}>
+		<section class="numbers panel" data-pass={latest?.pass ?? null}>
 			<div class="figures">
 				<div class="figure latest">
 					<span class="label text-micro">Latest</span>
@@ -322,9 +322,6 @@
 	.numbers {
 		padding: 1.2rem 1.6rem;
 		margin-bottom: 0.8rem;
-		border-radius: var(--radius);
-		background: var(--card);
-		box-shadow: var(--shadow);
 	}
 	.figures {
 		display: flex;
@@ -341,7 +338,7 @@
 		color: var(--muted);
 	}
 	.big {
-		font-size: clamp(2.4rem, 5vw, 3.6rem);
+		font-size: var(--text-metric);
 		font-weight: 600;
 		line-height: 1;
 		color: var(--ink);
@@ -469,7 +466,6 @@
 	}
 	.defs li {
 		font-family: ui-monospace, monospace;
-		font-size: 0.78rem;
 		color: var(--muted);
 	}
 	.defs li.on {

@@ -30,3 +30,32 @@ test('assignment records a decision, leaves claiming explicit and respects the l
 	expect(await sql('select key from actor_message where key=$1', [intent])).toEqual([]);
 	expect(await sql('select key from forge_outbox')).toEqual([]);
 });
+
+test('a stale release cannot clear a new lease and a failed trace rolls back the release', async () => {
+	const { id: intent } = await run('intent.create', { title: 'Fenced release' });
+	const owner = actors.agent;
+	const { claim: old } = await run('intent.claim', { intent }, owner);
+	await sql("update claim set expires_at=now()-interval '1 minute' where intent_id=$1", [intent]);
+	const { claim: fresh } = await run('intent.claim', { intent }, owner);
+	expect(fresh.token).toBeGreaterThan(old.token);
+	const release = (token: number) => run('intent.release', { intent, token }, owner);
+	const check = async () =>
+		expect(await sql('select holder,token::int from claim where intent_id=$1', [intent])).toEqual([
+			{ holder: owner.session, token: fresh.token }
+		]);
+	await expect(release(old.token)).rejects.toThrow('not_holder');
+	await expect(run('intent.release', { intent, token: fresh.token })).rejects.toThrow('not_holder');
+	await check();
+	await sql(
+		"alter table trace add constraint block_release check (title not like 'Released by %') not valid"
+	);
+	try {
+		await expect(release(fresh.token)).rejects.toThrow('block_release');
+		await check();
+	} finally {
+		await sql('alter table trace drop constraint block_release');
+	}
+	const race = await Promise.allSettled([release(fresh.token), release(fresh.token)]);
+	expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+	expect(race.find((r) => r.status === 'rejected')?.reason.message).toBe('not_holder');
+});

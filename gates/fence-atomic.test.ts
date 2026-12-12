@@ -94,7 +94,7 @@ for (const [name, edit] of EDITS)
 	});
 
 test('the fence refuses to run outside the edit it guards', async () => {
-	const { fence } = await import('../api/ops/intents');
+	const { fence } = await import('../api/ops/intent-edit');
 	const { contextFor } = await import('../api/ops');
 	const i = await run('intent.create', { title: 'Fenced outside a transaction' });
 	await expect(fence(contextFor(ada as never), [i.id])).rejects.toThrow(/transaction/);

@@ -57,7 +57,12 @@
 
 <div class="grid" aria-busy={lib.loading}>
 	{#each shown as r (r.id)}
-		<button type="button" class="card" data-group={artifactGroup(r)} onclick={() => onOpen(r.id)}>
+		<button
+			type="button"
+			class="card panel panel-control radius-sm"
+			data-group={artifactGroup(r)}
+			onclick={() => onOpen(r.id)}
+		>
 			<!-- I-284: an image or a link with a picture shows its thumbnail; else the file tile. -->
 			{#if r.thumbnail_hash}
 				<BlobImage
@@ -134,17 +139,11 @@
 		gap: 0.6rem;
 	}
 	.card {
-		all: unset;
-		box-sizing: border-box;
-		cursor: pointer;
 		display: grid;
 		grid-template-columns: 3.4rem minmax(0, 1fr) auto;
 		gap: 0.8rem;
 		align-items: start;
 		padding: 0.75rem;
-		border-radius: var(--radius-sm);
-		background: var(--card);
-		box-shadow: var(--shadow);
 		transition: transform 0.15s ease;
 	}
 	.card:hover {
@@ -181,8 +180,8 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 0.5rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-file-type);
+		letter-spacing: var(--tracking-compact);
 		text-transform: uppercase;
 		opacity: 0.8;
 	}
@@ -204,7 +203,7 @@
 		white-space: nowrap;
 	}
 	.note {
-		font-size: 0.76rem;
+		font-size: var(--text-summary);
 		color: var(--text);
 		display: -webkit-box;
 		-webkit-line-clamp: 2;

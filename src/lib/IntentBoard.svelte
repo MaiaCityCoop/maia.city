@@ -62,7 +62,7 @@
 			<ul>
 				{#each decisions as d (d.id)}
 					<li>
-						<button type="button" class="link" onclick={() => onOpen('I-' + d.seq)}>
+						<button type="button" class="decision-link" onclick={() => onOpen('I-' + d.seq)}>
 							{`I-${d.seq}`}: {d.needs_decision}
 						</button>
 					</li>
@@ -190,7 +190,7 @@
 <style>
 	.decisions {
 		border: 1px solid var(--red);
-		border-radius: 0.6rem;
+		border-radius: var(--radius-notice);
 		padding: 0.6rem 0.9rem;
 		margin-bottom: 0.8rem;
 	}
@@ -198,12 +198,6 @@
 		margin: 0.3rem 0 0;
 		padding: 0;
 		list-style: none;
-	}
-	.decisions .link {
-		all: unset;
-		cursor: pointer;
-		font-size: 0.85rem;
-		color: var(--ink);
 	}
 	.decision {
 		display: flex;

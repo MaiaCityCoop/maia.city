@@ -36,7 +36,7 @@ test('the button is brand yellow, the full column width and wraps every warning'
 });
 
 test('the signed note takes the same full-width slot', () => {
-	expect(sign).toMatch(/class="note" role="status"/);
+	expect(sign).toMatch(/class="note radius-tile text-sm" role="status"/);
 	expect(css('.note')).toMatch(/width: 100%/);
 });
 

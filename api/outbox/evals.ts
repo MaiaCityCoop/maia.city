@@ -12,7 +12,7 @@ export const evals = adapter<{ kind: 'play'; play: Play }>({
 			key: (w) => `play:${w.play.id}`,
 			deliver: async (ctx, w) => {
 				const { playOne, SET } = await import('../evals');
-				return playOne(ctx.ports.ai!, SET, w.play);
+				return playOne(ctx.ports.ai!, SET, w.play, ctx.db);
 			}
 		}
 	}

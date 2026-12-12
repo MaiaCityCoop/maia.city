@@ -438,7 +438,7 @@
 	}
 	.numeral {
 		font-family: var(--serif);
-		font-size: 1.6rem;
+		font-size: var(--text-numeral);
 		line-height: 1;
 		color: var(--green);
 	}

@@ -103,7 +103,7 @@
 								<li>
 									<button
 										type="button"
-										class="row plain"
+										class="row plain radius-sm"
 										class:on={m.id === mail}
 										aria-current={m.id === mail ? 'true' : undefined}
 										data-id={m.id}
@@ -225,7 +225,6 @@
 		column-gap: var(--space-3);
 		width: 100%;
 		padding: var(--space-2);
-		border-radius: var(--radius-sm);
 		text-align: left;
 	}
 	.row:hover {

@@ -8,7 +8,8 @@ import { config } from './config';
 import { relayRequest, relayResponse } from './cookie-relay';
 import { requireUser, resolveAgent, type AppEnv } from './identity';
 import { snapshotResponse, OpError, runCiOp, runSystem } from './ops';
-import { MAX_AUDIO_BYTES, voiceRoutes } from './routes/voice';
+import { voiceRoutes } from './routes/voice';
+import { MAX_AUDIO_BYTES } from './ops';
 import { jobs } from './routes/jobs';
 import { polarWebhook } from './routes/polar';
 import { postmarkWebhook } from './routes/postmark';
@@ -184,6 +185,7 @@ app.route('/webhooks/postmark', postmarkWebhook);
 // Snapshot delivery and billing sync: GitHub Actions OIDC tokens only (see api/ci.ts), never a browser or an agent.
 // I-410: the keys come with the request (app.fetch(req, { ciKeys }) in tests), GitHub's otherwise.
 app.post('/ci/:name', async (c) => {
+	const runtime = getAdapters();
 	const keys = (c.env as AppEnv['Bindings'] | undefined)?.ciKeys ?? githubCiKeys;
 	if (
 		['snapshot.plan', 'snapshot.report', 'snapshot.stage', 'snapshot.observe'].includes(
@@ -193,11 +195,16 @@ app.post('/ci/:name', async (c) => {
 		return snapshotResponse(
 			c.req.raw,
 			config.github.acceptSnapshots,
-			() => getAdapters().db.pool,
-			keys
+			() => runtime.db.pool,
+			keys,
+			config.github.acceptSnapshots && c.req.param('name') === 'snapshot.stage'
+				? runtime.ports.forge
+				: null
 		);
 	const ci = await verifyCiToken(c.req.header('authorization'), keys);
-	return c.json(await runCiOp(c.req.param('name'), await c.req.json().catch(() => ({})), ci));
+	return c.json(
+		await runCiOp(c.req.param('name'), await c.req.json().catch(() => ({})), ci, runtime)
+	);
 });
 
 // Everything else is locked: a valid live-account JWT is required, and a browser

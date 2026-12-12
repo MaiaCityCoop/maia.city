@@ -104,7 +104,7 @@
 {:else}
 	<button
 		type="button"
-		class="node text-sm radius-sm {n.type}"
+		class="node text-sm {n.type === 'actor' ? 'radius-card' : 'radius-sm'} {n.type}"
 		class:lit
 		class:here
 		class:selected
@@ -209,7 +209,6 @@
 		justify-content: flex-start;
 		padding-top: 0.55rem;
 		border-style: solid;
-		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--navy) 5%, var(--card));
 	}
 	.actor .sub {

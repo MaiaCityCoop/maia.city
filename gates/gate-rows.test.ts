@@ -32,12 +32,17 @@ test('one row lists a gate everywhere gates are listed', () => {
 
 test('the line is title, status and numbers; the description opens on tap', () => {
 	const row = markup(read('src/lib/GateRow.svelte'));
-	const summary = row.match(/<summary>([\s\S]*?)<\/summary>/)?.[1] ?? '';
+	const summary = row.match(/<summary class="focus-row">([\s\S]*?)<\/summary>/)?.[1] ?? '';
 	expect(row).toMatch(/<details class="gate-row"(?![^>]*\bopen\b)/);
-	for (const part of ['class="title"', 'class="badge status"', 'class="big"', 'class="limit"'])
+	for (const part of [
+		'class="title"',
+		'class="badge status"',
+		'class="big"',
+		'class="limit text-xs"'
+	])
 		expect(summary).toContain(part);
 	expect(summary).not.toContain('description');
-	expect(row.slice(row.indexOf('</summary>'))).toMatch(/class="desc"[\s\S]*class="open"/);
+	expect(row.slice(row.indexOf('</summary>'))).toMatch(/class="desc"[\s\S]*class="open text-sm"/);
 });
 
 test('the trend sits in its own fixed box that clips it', () => {

@@ -49,7 +49,7 @@ beforeAll(async () => {
 		claim: { token }
 	} = await run('intent.claim', { intent });
 	await run('intent.update', { intent, branch: draft.branch });
-	const { holderOf } = await import('../api/ops/intents');
+	const { holderOf } = await import('../api/ops/intent-edit');
 	request = { ...draft, intent, token, holder: holderOf(ctx) };
 	outbox = await import('../api/ops/forge-outbox');
 });

@@ -21,11 +21,11 @@
 }
 .board > .column > :is(header, .strip) > .eyebrow {
 	margin: 0;
-	font-size: 0.64rem;
+	font-size: var(--text-column-label);
 }
 .board > .column > :is(header, .strip) > .n {
 	font-family: var(--serif);
-	font-size: 1.05rem;
+	font-size: var(--text-lead);
 	color: var(--ink);
 }
 .board > :where(.column) > :where(button.card) {
@@ -50,6 +50,6 @@
 .board > .column > .card > .title {
 	color: var(--ink);
 	font-family: var(--serif);
-	font-size: 0.92rem;
+	font-size: var(--text-item);
 	line-height: 1.2;
 }

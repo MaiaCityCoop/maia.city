@@ -262,7 +262,7 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 	};
 	/** Her reply, without any tool record she wrote herself, naming intents by their real titles. */
 	const done = async (text: string) => {
-		const reply = await trueTitles(stripToolLines(text), (seq) => titleOf(as, seq));
+		const reply = await trueTitles(stripToolLines(text), (seq) => titleOf(as, seq, ctx));
 		// I-122: a save of hers is always told, with who can read it; never without one.
 		const saved = changedIn(steps).some((c) => c.startsWith('brain.capture'));
 		return { reply: saved ? `${reply}\n\n${SAVED_NOTE}` : reply, ...record() };
@@ -276,6 +276,7 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 		// Deltas are shown as unverified (I-33); nothing acts on them until verified.
 		let streamed = false;
 		const answer = await ask({
+			db: ctx.db,
 			gateway,
 			prompt: PROMPTS.maiaRole,
 			context,

@@ -7,7 +7,8 @@ import type { Forge } from '../forge';
 import { kindOf, mediaTypeOf } from '../media-types';
 import { heldBranch } from './gate-from-branch';
 import { MAX_BLOB, storeBlob } from './blob-store';
-import { attach, editing, intentKey } from './intents';
+import { intentKey, editing } from './intent-edit';
+import { attach } from './artifacts';
 import { defineOp, OpError, type OpContext } from './registry';
 
 /** Commits searched on the branch for the one named: up to 2 pages of 100. */

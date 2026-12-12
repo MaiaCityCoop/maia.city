@@ -40,7 +40,7 @@ function transactional(ctx: DbContext, client: PoolClient): DbContext {
 export async function stagePolicy(ctx: DbContext, root: string, request: Request) {
 	const { intent, rollback, policy, runner, base } = input.parse(request);
 	const { policyPlan } = await import('../api/ops/policy-plan');
-	const { intentId } = await import('../api/ops/intents');
+	const { intentId } = await import('../api/ops/intent-edit');
 	const id = intent ? await intentId(ctx, intent) : null;
 
 	const reviewed = id ? await policyPlan(ctx, id) : await installed(ctx, policy);

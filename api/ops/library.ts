@@ -13,15 +13,9 @@ import {
 import { extract, plan } from '../extract';
 import { accountFor, AUTHORS_OF } from './identities';
 import { NetError } from '../extract';
-import {
-	intentId,
-	intentKey,
-	link,
-	artifactKind,
-	artifactUrl,
-	storeBlob,
-	type Write
-} from './intents';
+import { intentKey, intentId, link, type Write } from './intent-edit';
+import { artifactKind, artifactUrl } from './artifacts';
+import { storeBlob } from './blob-store';
 import { IS_OPEN, type IntentState } from '../intent-lifecycle';
 import { POSTS } from './content';
 import { defineOp, OpError, type OpContext, one } from './registry';
@@ -186,7 +180,7 @@ export const libraryOps = [
 				);
 				return { ...r, txid, deduped: true };
 			}
-			const got = await extract(ctx.ports, p).catch((e) => {
+			const got = await extract(ctx, p).catch((e) => {
 				if (e instanceof NetError) throw new OpError(400, e.message);
 				throw e;
 			});

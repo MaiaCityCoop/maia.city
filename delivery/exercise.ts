@@ -194,27 +194,13 @@ try {
 	await assert.rejects(inspect(base, hash('unknown')), /Missing Live policy/);
 	await assert.rejects(publish('../main', base), /Invalid snapshot/);
 	const exercised = new Set<boolean>();
-	const finish = async (id: string, tip: string, ok: boolean) => {
-		const m = manifestOf(tip);
-		writeFileSync(file, git('show', tip + ':shared.ts') + '\n');
-		const evidence = join(dir, 'evidence');
-		mkdirSync(evidence, { recursive: true });
-		const archive = join(evidence, 'release.tar');
-		writeFileSync(archive, releaseFixture(tip));
-		const bundle = verifyArtifact(archive, tip);
-		const submit = (jwt: string, body: unknown, env = 'live', op = 'report') =>
-			snapshotResponse(
-				new Request('https://localhost/ci/snapshot.' + op, {
-					method: 'POST',
-					headers: jwt ? { authorization: 'Bearer ' + jwt } : {},
-					body: JSON.stringify(body)
-				}),
-				env === 'live',
-				() => db,
-				keys
-			);
-		const refused = async (status: number, jwt: string, body: unknown = payload, env = 'live') =>
-			assert.equal((await submit(jwt, body, env)).status, status);
+
+	const assign = async (
+		id: string,
+		tip: string,
+		m: string,
+		submit: (jwt: string, body: unknown, env?: string, op?: string) => Promise<Response>
+	) => {
 		const identity = { snapshot: id, candidate: tip, manifest: m };
 		const planToken = await sign(identity);
 		const fetchPlan = () => submit(planToken, identity, 'live', 'plan');
@@ -253,6 +239,92 @@ try {
 		git('restore', '--source=' + tip, '--worktree', '--', first.path);
 		const readings = await collect(dir, assigned, 2);
 		assert.equal(sourceHash(readFileSync(mount)), first.check.source);
+
+		return { identity, planToken, assigned, readings };
+	};
+	const verifyCli = async (
+		identity: Target,
+		planToken: string,
+		payload: Report,
+		token: string,
+		assigned: SnapshotAssignment,
+		evidence: string,
+		ok: boolean
+	) => {
+		const { snapshot: id, candidate: tip, manifest: m } = identity;
+		const { readings } = payload;
+		// Exercise the actual trusted job CLI across HTTP. Only the issuer and identity are fixtures.
+		const secret = randomUUID();
+		const server = Bun.serve({
+			hostname: '127.0.0.1',
+			port: 0,
+			async fetch(req) {
+				const url = new URL(req.url);
+				if (url.pathname === '/token') {
+					if (req.headers.get('authorization') !== 'Bearer ' + secret)
+						return new Response(null, { status: 401 });
+					const aud = url.searchParams.get('audience');
+					if (aud === audience(identity)) return Response.json({ value: planToken });
+					if (aud === audience(payload)) return Response.json({ value: token });
+					return new Response(null, { status: 400 });
+				}
+				return snapshotResponse(req, true, () => db, keys);
+			}
+		});
+		const cli = async (phase: string) => {
+			const child = Bun.spawn(
+				[process.execPath, '--no-env-file', join(import.meta.dir, 'runner.ts'), phase],
+				{
+					cwd: dir,
+					env: {
+						SNAPSHOT: id,
+						CANDIDATE: tip,
+						MANIFEST: m,
+						MAIA_GATE_API: server.url.origin,
+						ACTIONS_ID_TOKEN_REQUEST_URL: server.url.origin + '/token?test=1',
+						ACTIONS_ID_TOKEN_REQUEST_TOKEN: secret
+					},
+					stderr: 'pipe'
+				}
+			);
+			const log = await new Response(child.stderr).text();
+			return { code: await child.exited, log };
+		};
+		try {
+			const planned = await cli('plan');
+			assert.equal(planned.code, 0, planned.log);
+			assert.deepEqual(JSON.parse(readFileSync(join(dir, 'checks.json'), 'utf8')), assigned);
+			writeFileSync(join(evidence, 'readings.json'), JSON.stringify(readings));
+			const sent = await cli('report');
+			assert.equal(sent.code, ok ? 0 : 1, sent.log);
+			if (!ok) assert.match(sent.log, /Snapshot failed/);
+		} finally {
+			await server.stop(true);
+		}
+	};
+	const finish = async (id: string, tip: string, ok: boolean) => {
+		const m = manifestOf(tip);
+		writeFileSync(file, git('show', tip + ':shared.ts') + '\n');
+		const evidence = join(dir, 'evidence');
+		mkdirSync(evidence, { recursive: true });
+		const archive = join(evidence, 'release.tar');
+		writeFileSync(archive, releaseFixture(tip));
+		const bundle = verifyArtifact(archive, tip);
+		const submit = (jwt: string, body: unknown, env = 'live', op = 'report') =>
+			snapshotResponse(
+				new Request('https://localhost/ci/snapshot.' + op, {
+					method: 'POST',
+					headers: jwt ? { authorization: 'Bearer ' + jwt } : {},
+					body: JSON.stringify(body)
+				}),
+				env === 'live',
+				() => db,
+				keys
+			);
+
+		const { identity, planToken, assigned, readings } = await assign(id, tip, m, submit);
+		const refused = async (status: number, jwt: string, body: unknown = payload, env = 'live') =>
+			assert.equal((await submit(jwt, body, env)).status, status);
 		assert.throws(() => verdicts(work, readings.slice(1), id, m, bundle));
 		assert.throws(() => verdicts(work, [...readings, readings[0]], id, m, bundle));
 		const payload = { snapshot: id, candidate: tip, manifest: m, bundle, readings };
@@ -272,56 +344,9 @@ try {
 		await refused(401, await sign(payload, { workflow_ref: 'wrong' }));
 		let accepted: Record<string, boolean>;
 		if (!exercised.has(ok)) {
-			// Exercise the actual trusted job CLI across HTTP. Only the issuer and identity are fixtures.
-			const secret = randomUUID();
-			const server = Bun.serve({
-				hostname: '127.0.0.1',
-				port: 0,
-				async fetch(req) {
-					const url = new URL(req.url);
-					if (url.pathname === '/token') {
-						if (req.headers.get('authorization') !== 'Bearer ' + secret)
-							return new Response(null, { status: 401 });
-						const aud = url.searchParams.get('audience');
-						if (aud === audience(identity)) return Response.json({ value: planToken });
-						if (aud === audience(payload)) return Response.json({ value: token });
-						return new Response(null, { status: 400 });
-					}
-					return snapshotResponse(req, true, () => db, keys);
-				}
-			});
-			const cli = async (phase: string) => {
-				const child = Bun.spawn(
-					[process.execPath, '--no-env-file', join(import.meta.dir, 'runner.ts'), phase],
-					{
-						cwd: dir,
-						env: {
-							SNAPSHOT: id,
-							CANDIDATE: tip,
-							MANIFEST: m,
-							MAIA_GATE_API: server.url.origin,
-							ACTIONS_ID_TOKEN_REQUEST_URL: server.url.origin + '/token?test=1',
-							ACTIONS_ID_TOKEN_REQUEST_TOKEN: secret
-						},
-						stderr: 'pipe'
-					}
-				);
-				const log = await new Response(child.stderr).text();
-				return { code: await child.exited, log };
-			};
-			try {
-				const planned = await cli('plan');
-				assert.equal(planned.code, 0, planned.log);
-				assert.deepEqual(JSON.parse(readFileSync(join(dir, 'checks.json'), 'utf8')), assigned);
-				writeFileSync(join(evidence, 'readings.json'), JSON.stringify(readings));
-				const sent = await cli('report');
-				assert.equal(sent.code, ok ? 0 : 1, sent.log);
-				if (!ok) assert.match(sent.log, /Snapshot failed/);
-				accepted = verdicts(work, readings, id, m, bundle).results;
-				exercised.add(ok);
-			} finally {
-				await server.stop(true);
-			}
+			await verifyCli(identity, planToken, payload, token, assigned, evidence, ok);
+			accepted = verdicts(work, readings, id, m, bundle).results;
+			exercised.add(ok);
 		} else {
 			const responses = await Promise.all([submit(token, payload), submit(token, payload)]);
 

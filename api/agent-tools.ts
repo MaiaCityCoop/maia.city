@@ -2,7 +2,7 @@
 // avenMAIA (api/ai.ts) calls them in-process. Both run as the given user, through runOp.
 // I-171: every call takes two standard read options, for every query op: each (one query per
 // item, in one call) and fields (only the named paths). No op needs its own batch or projection.
-import type { Runtime } from './adapters';
+import { getAdapters, type Runtime } from './adapters';
 import { config } from './config';
 import type { User } from './identity';
 import { catalog, kindFor, OpError, runOp } from './ops';
@@ -93,7 +93,7 @@ async function inOrder<T, R>(items: T[], limit: number, fn: (item: T) => Promise
 /** The keys a call may have; an op's own inputs go inside input. */
 const CALL_KEYS = new Set(['op', 'input', 'each', 'fields']);
 
-async function runCall(user: User, call: OpCall, runtime?: Runtime) {
+export async function runCall(user: User, call: OpCall, runtime: Runtime) {
 	// One check for every caller (the MCP's schema, avenMAIA's model output): a model may send junk.
 	// I-221: a key beside input was dropped and the op answered a bare bad_input; say where it goes.
 	const stray = Object.keys(call).filter((k) => !CALL_KEYS.has(k));
@@ -121,13 +121,13 @@ async function runCall(user: User, call: OpCall, runtime?: Runtime) {
  * Runs the calls in order and stops at the first error, which it reports. Then, for the session
  * holding a claim, renews its lease and adds the board's unread messages for it (I-280).
  */
-export async function executeOps(user: User, calls: OpCall[], runtime?: Runtime) {
+export async function executeOps(user: User, calls: OpCall[], runtime: Runtime = getAdapters()) {
 	const r = await runAll(user, calls, runtime);
 	const board = await keepHeld(user, runtime);
 	return board ? { ...r, board } : r;
 }
 
-async function runAll(user: User, calls: OpCall[], runtime?: Runtime) {
+async function runAll(user: User, calls: OpCall[], runtime: Runtime) {
 	const results: OpResult[] = [];
 	for (const [i, call] of calls.entries()) {
 		try {

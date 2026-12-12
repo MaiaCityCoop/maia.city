@@ -5,6 +5,7 @@
 export { actorFlowOps } from './actor-flows';
 export { actorOps } from './actors';
 export { artifactFromBranchOps } from './artifact-from-branch';
+export { artifactOps } from './artifacts';
 export { billingOps } from './billing';
 export { billingEventOps } from './billing-events';
 export { billingSelfOps } from './billing-self';
@@ -20,6 +21,8 @@ export { githubOps } from './github-events';
 export { harnessOps } from './harness';
 export { identityOps } from './identities';
 export { intentPrOps } from './intent-pr';
+export { intentRefOps } from './intent-refs';
+export { intentStateOps } from './intent-state';
 export { intentOps } from './intents';
 export { jobOps } from './jobs';
 export { libraryOps } from './library';

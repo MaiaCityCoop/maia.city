@@ -27,7 +27,7 @@
 <li class="item" data-kind={t.kind} data-outcome={t.outcome}>
 	<button
 		type="button"
-		class="row"
+		class="row focus-row"
 		aria-expanded={open}
 		disabled={!hasMore}
 		onclick={() => (open = !open)}
@@ -105,10 +105,6 @@
 	.row:disabled {
 		cursor: default;
 	}
-	.row:focus-visible {
-		outline: 2px solid var(--amber);
-		border-radius: 8px;
-	}
 	.kind {
 		width: 1.6rem;
 		height: 1.6rem;
@@ -146,7 +142,7 @@
 	}
 	.desc {
 		color: var(--muted);
-		font-size: 0.84rem;
+		font-size: var(--text-trace);
 		line-height: 1.35;
 	}
 	.side {

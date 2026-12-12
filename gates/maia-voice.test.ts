@@ -13,7 +13,7 @@ let transcribeAudio: (user: User, audio: ArrayBuffer | null, type: string) => Pr
 let asrModel = '';
 
 beforeAll(async () => {
-	({ transcribeAudio } = await import('../api/routes/voice'));
+	({ transcribeAudio } = await import('../api/ops'));
 	asrModel = (await import('../api/config')).config.ai.asrModel;
 });
 

@@ -5,7 +5,7 @@ import { REVISION_FIELDS, REVISION_FROM, type Revision } from './delivery';
 import { UNMET } from './needs';
 import type { PrFacts, PrSnapshot } from '../shared';
 import { IS_HOLDABLE } from '../intent-lifecycle';
-import { intentId, intentKey } from './intents';
+import { intentKey, intentId } from './intent-edit';
 import { defineOp, one } from './registry';
 
 export const prOps = [

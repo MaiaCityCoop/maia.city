@@ -1,13 +1,15 @@
 // G-38 (I-27, I-375) Single source of truth: one fact, one home. Counts duplicated code: windows
 // of 8 consecutive non-trivial lines (whitespace collapsed) that occur in more than one place in
-// api/, src/ and scripts/. Each extra occurrence counts once; overlapping windows merge. A rule,
+// api/, src/, delivery/ and scripts/. Each extra occurrence counts once; overlapping windows merge. A rule,
 // not a ratchet: must be 0. Each copy is named on stderr beside the place it copies.
 import { files, text } from './lib';
 const W = 8;
 const seen = new Map<string, string>();
 const dupLines = new Set<string>();
 const copies: string[] = [];
-for (const f of files('api', 'src', 'scripts').filter((f) => /\.(ts|svelte)$/.test(f))) {
+for (const f of files('api', 'src', 'scripts', 'delivery').filter((f) =>
+	/\.(ts|svelte)$/.test(f)
+)) {
 	const lines = text(f)
 		.split('\n')
 		.map((l, i) => ({ i, t: l.replace(/\s+/g, ' ').trim() }))

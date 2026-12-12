@@ -315,7 +315,8 @@
 		padding: 0;
 	}
 	/* The small uppercase label over a value. */
-	:global(:where(.label)) {
+	:global(:where(.label)),
+	:global(.md th) {
 		font-size: var(--text-xs);
 		letter-spacing: var(--tracking-label);
 		text-transform: uppercase;

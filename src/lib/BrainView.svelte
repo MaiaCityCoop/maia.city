@@ -4,7 +4,7 @@
 	// tabs, the order and the count); and a pane beside it with the open memory, its date and
 	// words first. On a phone one pane shows at a time. It only reads; agents write the brain through
 	// MCP, and nothing here takes input (G-5). Loaded only when opened (its own chunk).
-	import { action, op, query } from './data.svelte';
+	import { action, op, query, visibleInterval } from './data.svelte';
 	import { ago } from './format';
 	import BrainDetail from './BrainDetail.svelte';
 	import BrainScreens from './BrainScreens.svelte';
@@ -40,12 +40,9 @@
 	/** I-114: live refresh: every 20 s while the tab is visible and no further page is open. */
 	let tick = $state(0);
 	let paged = false;
-	$effect(() => {
-		const timer = setInterval(() => {
-			if (!document.hidden && !paged) tick++;
-		}, 20_000);
-		return () => clearInterval(timer);
-	});
+	visibleInterval(() => {
+		if (!paged) tick++;
+	}, 20_000);
 	const summary = query(() => {
 		void tick;
 		return op<b.Summary>('brain.summary');

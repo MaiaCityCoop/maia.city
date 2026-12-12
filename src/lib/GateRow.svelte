@@ -35,14 +35,14 @@
 </script>
 
 <details class="gate-row" data-status={status}>
-	<summary>
+	<summary class="focus-row">
 		<span class="dot radius-circle"></span>
 		<span class="title">{title}</span>
 		<span class="badge status">{status}</span>
 		{#if value !== null}
 			<span class="numbers">
 				<span class="big">{formatValue(value)}</span>
-				<span class="limit">limit {formatValue(limit)}</span>
+				<span class="limit text-xs">limit {formatValue(limit)}</span>
 			</span>
 		{/if}
 		{#if spark}
@@ -63,7 +63,12 @@
 			<p class="desc">{description}</p>
 		{/if}
 		<p class="meta text-xs">{name}{meta ? ` · ${meta}` : ''}</p>
-		<button type="button" class="open" aria-label={`Open ${title}`} onclick={() => onOpen(name)}>
+		<button
+			type="button"
+			class="open text-sm"
+			aria-label={`Open ${title}`}
+			onclick={() => onOpen(name)}
+		>
 			Open {name}
 		</button>
 	</div>
@@ -81,10 +86,6 @@
 	}
 	.gate-row summary::-webkit-details-marker {
 		display: none;
-	}
-	.gate-row summary:focus-visible {
-		outline: 2px solid var(--amber);
-		border-radius: 8px;
 	}
 	.dot {
 		width: 0.7rem;
@@ -123,13 +124,12 @@
 		white-space: nowrap;
 	}
 	.big {
-		font-size: 1.15rem;
+		font-size: var(--text-value);
 		font-weight: 600;
 		line-height: 1;
 		color: var(--ink);
 	}
 	.limit {
-		font-size: 0.72rem;
 		color: var(--muted);
 	}
 	/* The trend's own box: fixed size, nothing drawn outside it, never over the text. */
@@ -158,16 +158,13 @@
 	}
 	.desc {
 		margin: 0;
-		font-size: 0.86rem;
+		font-size: var(--text-description);
 		color: var(--text);
 		line-height: 1.45;
 	}
 	.meta {
 		margin: 0;
 		color: var(--muted);
-	}
-	.open {
-		font-size: 0.8rem;
 	}
 	@media (max-width: 560px) {
 		.gate-row summary {

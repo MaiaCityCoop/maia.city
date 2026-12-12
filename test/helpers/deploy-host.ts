@@ -1,6 +1,7 @@
 import { realpathSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deploymentRuntime, type Host } from '../../delivery/deploy-host';
+import { deploymentRuntime } from '../../delivery/target';
+import type { Host } from '../../delivery/deploy-host';
 import { LIVE_API_URL, NEXT_API_URL } from '../../api/urls';
 
 export function rehearsal(

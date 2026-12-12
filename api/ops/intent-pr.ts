@@ -8,7 +8,7 @@ import { AVAILABLE, queue, flush } from './forge-outbox';
 import type { GithubWrite } from '../outbox';
 import type { PrWrite } from '../forge';
 import { heldBranch } from './gate-from-branch';
-import { editing, intentKey, holderOf, intentId } from './intents';
+import { intentKey, intentId, editing, holderOf } from './intent-edit';
 import { defineOp, OpError, type OpContext } from './registry';
 
 const PROTECTED = new Set(['main', 'next', 'live']);

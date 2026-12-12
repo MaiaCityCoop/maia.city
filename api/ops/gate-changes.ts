@@ -1,6 +1,6 @@
 import { assertRevisionEditable } from './delivery';
 import type { GateDef } from '../gates';
-import { appendTrace } from './intents';
+import { appendTrace } from './trace';
 import { OpError, type DbContext, type OpContext } from './registry';
 
 /**

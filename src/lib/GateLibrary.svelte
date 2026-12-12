@@ -120,7 +120,7 @@
 			{@const guidelines = group.gates.filter(isGuideline).length}
 			<button
 				type="button"
-				class="tile"
+				class="tile panel"
 				data-state={stateOf(group.gates)}
 				aria-label={`Open ${group.skill}`}
 				onclick={() => onSkill(group.skill)}
@@ -129,9 +129,7 @@
 				<span class="tile-name text-lg">{group.skill}</span>
 				<span class="tile-line text-copy">{group.line}</span>
 				<span class="tile-count text-aside">
-					{group.gates.length - guidelines}
-					{group.gates.length - guidelines === 1 ? 'gate' : 'gates'} · {guidelines}
-					{guidelines === 1 ? 'guideline' : 'guidelines'}
+					{plural(group.gates.length - guidelines, 'gate')} · {plural(guidelines, 'guideline')}
 				</span>
 			</button>
 		{:else}
@@ -141,7 +139,7 @@
 		{/each}
 	</div>
 {:else}
-	<ul class="list">
+	<ul class="list panel">
 		{#each shown as g (g.id)}
 			<li>
 				<GateRow
@@ -203,10 +201,7 @@
 		gap: 0.3rem;
 		text-align: left;
 		padding: 1rem 1.1rem 0.9rem;
-		border-radius: var(--radius, 14px);
 		border: 1px solid var(--line);
-		background: var(--card);
-		box-shadow: var(--shadow);
 		cursor: pointer;
 		font: inherit;
 		color: var(--ink);
@@ -239,12 +234,7 @@
 		color: var(--muted);
 	}
 	.list {
-		list-style: none;
-		margin: 0;
 		padding: 0.4rem 1rem;
-		background: var(--card);
-		border-radius: var(--radius);
-		box-shadow: var(--shadow);
 	}
 	.list li + li {
 		border-top: 1px solid var(--line);

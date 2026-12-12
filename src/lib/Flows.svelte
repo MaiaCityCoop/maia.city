@@ -190,7 +190,13 @@
 		<ul class="legend text-sm">
 			{#each LEGEND[view] as [type, label] (type)}
 				<li data-type={type}>
-					<span class="key" aria-hidden="true">
+					<span
+						class="key"
+						class:radius-pill={type === 'start' || type === 'end'}
+						class:radius-sm={type === 'traced'}
+						class:text-xs={type === 'note'}
+						aria-hidden="true"
+					>
 						{#if type in TYPES}
 							<Icon name={TYPES[type as keyof typeof TYPES].icon} size={15} />
 						{/if}
@@ -303,11 +309,9 @@
 	}
 	/* The story's marks drawn as they look on the canvas. */
 	.legend [data-type='start'] .key {
-		border-radius: var(--radius-pill);
 		background: var(--coral);
 	}
 	.legend [data-type='end'] .key {
-		border-radius: var(--radius-pill);
 		background: var(--navy);
 	}
 	.legend [data-type='person'] .key,
@@ -325,11 +329,9 @@
 	}
 	.legend [data-type='traced'] .key {
 		border: 1.5px dashed var(--navy);
-		border-radius: var(--radius-sm);
 	}
 	.legend [data-type='note'] .key::before {
 		content: 'via';
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 	}
 </style>

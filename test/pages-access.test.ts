@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pagesAccess } from '../delivery/deploy-host';
+import { pagesAccess } from '../delivery/target';
 
 const next = { NEXT_PAGES_DEPLOY_KEY: 'synthetic-next-key' };
 const live = { MAIA_PAGES_TOKEN: 'synthetic-live-token' };

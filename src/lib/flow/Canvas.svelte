@@ -223,7 +223,7 @@
 	</div>
 
 	<svg
-		class="minimap"
+		class="minimap radius-sm"
 		bind:this={mini}
 		viewBox="{b.x - 40} {b.y - 40} {b.w + 80} {b.h + 80}"
 		role="presentation"
@@ -351,7 +351,6 @@
 		width: 11rem;
 		height: 7rem;
 		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
 		background: var(--card-2);
 		cursor: pointer;
 	}

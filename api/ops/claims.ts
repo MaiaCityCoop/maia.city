@@ -3,16 +3,11 @@ import { assertRevisionEditable } from './delivery';
 // heartbeats; nobody else may take it meanwhile. The token rises with every new holder, so
 // a holder whose lease lapsed is fenced out once someone else has taken over.
 import * as z from 'zod';
-import {
-	appendTrace,
-	HOLDABLE,
-	holderOf,
-	intentId,
-	intentKey,
-	intentOps,
-	LEASE_S,
-	moveIntent
-} from './intents';
+import { HOLDABLE } from '../intent-lifecycle';
+import { intentKey, intentId, LEASE_S, holderOf } from './intent-edit';
+import { appendTrace } from './trace';
+import { moveIntent } from './intent-state';
+import { intentDetail } from './intents';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { boardWaits, NEED_LEVELS, waitsOf, waitText } from './needs';
 import { CLAIM_LOCK, transaction } from './tx';
@@ -25,23 +20,13 @@ const who = (ctx: OpContext) =>
 /** How many of the newest trace records the brief names. */
 const BRIEF_TRACE = 10;
 
-type Full = Record<string, unknown> & {
-	trace: { kind: string; title: string; outcome: string | null; at: string }[];
-	gates: { required: boolean }[];
-	artifacts: { id: string; kind: string; title: string }[];
-};
-
 /**
  * I-216: the brief is intent.get cut down to what the work needs, small enough for an MCP client to
  * keep: its own gates (the global ones are the rules, sent as the MCP instructions), the newest
  * trace titles and how many there are. intent.get still has everything.
  */
 async function briefOf(ctx: OpContext, id: string) {
-	const get = intentOps.find((o) => o.name === 'intent.get')!.run as (
-		c: OpContext,
-		i: { intent: string }
-	) => Promise<unknown>;
-	const full = (await get(ctx, { intent: id })) as Full;
+	const full = await intentDetail(ctx, id);
 	return {
 		...full,
 		artifacts: full.artifacts.map(({ id, kind, title }) => ({ id, kind, title })),
@@ -55,15 +40,8 @@ async function briefOf(ctx: OpContext, id: string) {
 
 type Claim = { token: number; expires_at: string };
 
-/** The holder's claim, or not_holder: same session, current token, lease still running. */
-async function held(ctx: OpContext, id: string, t: number) {
-	const [c] = await ctx.db.query<{ token: number }>(
-		`SELECT token::int AS token FROM claim
-		 WHERE intent_id = $1 AND holder = $2 AND token = $3 AND expires_at > now()`,
-		[id, holderOf(ctx), t]
-	);
-	if (!c) throw new OpError(403, 'not_holder');
-}
+// A claim must still belong to this exact lease when the database acts.
+const HELD = 'intent_id=$1 and holder=$2 and token=$3 and expires_at>clock_timestamp()';
 
 export const claimOps = [
 	defineOp({
@@ -173,16 +151,19 @@ export const claimOps = [
 		input: z.object({ intent: intentKey, token, why: z.string().trim().max(200).optional() }),
 		run: async (ctx, i) => {
 			const id = await intentId(ctx, i.intent);
-			await held(ctx, id, i.token);
-			await ctx.db.query(
-				`UPDATE claim SET holder = NULL, expires_at = now() WHERE intent_id = $1`,
-				[id]
-			);
-			return appendTrace(ctx, {
-				about: [id],
-				kind: 'note',
-				title: `Released by ${who(ctx)}`,
-				description: i.why
+			return transaction(ctx, async (ctx) => {
+				await ctx.db.query(`SELECT pg_advisory_xact_lock(${CLAIM_LOCK('$1::text')})`, [id]);
+				const [released] = await ctx.db.query(
+					`UPDATE claim SET holder=NULL, expires_at=now() WHERE ${HELD} RETURNING intent_id`,
+					[id, holderOf(ctx), i.token]
+				);
+				if (!released) throw new OpError(403, 'not_holder');
+				return appendTrace(ctx, {
+					about: [id],
+					kind: 'note',
+					title: `Released by ${who(ctx)}`,
+					description: i.why
+				});
 			});
 		}
 	}),
@@ -335,15 +316,22 @@ export const claimOps = [
 		input: z.object({ intent: intentKey, token }),
 		run: async (ctx, i) => {
 			const id = await intentId(ctx, i.intent);
-			await held(ctx, id, i.token);
-			const messages = await ctx.db.query(
-				`UPDATE inbox SET read_at = now() WHERE id IN (
+			return transaction(ctx, async (ctx) => {
+				const [held] = await ctx.db.query(`SELECT 1 FROM claim WHERE ${HELD} FOR SHARE`, [
+					id,
+					holderOf(ctx),
+					i.token
+				]);
+				if (!held) throw new OpError(403, 'not_holder');
+				const messages = await ctx.db.query(
+					`UPDATE inbox SET read_at = now() WHERE id IN (
 				   SELECT id FROM inbox WHERE intent_id = $1 AND read_at IS NULL ORDER BY seq FOR UPDATE)
 				 RETURNING body, sender, at, seq`,
-				[id]
-			);
-			messages.sort((a, b) => Number(a.seq) - Number(b.seq));
-			return { messages: messages.map(({ body, sender, at }) => ({ body, sender, at })) };
+					[id]
+				);
+				messages.sort((a, b) => Number(a.seq) - Number(b.seq));
+				return { messages: messages.map(({ body, sender, at }) => ({ body, sender, at })) };
+			});
 		}
 	})
 ];

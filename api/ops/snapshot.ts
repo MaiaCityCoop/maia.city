@@ -317,10 +317,7 @@ and e.artifact=j.artifact and e.policy=j.policy and s.policy=j.policy and e.runn
 		[snapshot, candidate, r.manifest, artifact, r.verifier, runner, run]
 	);
 	if (!current) throw new Stale('Stage no longer current');
-	await assertApproved(
-		reviews === undefined ? (await import('../adapters')).getAdapters().ports.forge : reviews,
-		current.members
-	);
+	await assertApproved(reviews ?? null, current.members);
 	const { rowCount } = await db.query(
 		`with staged as materialized (
 select j.id,j.candidate,j.manifest,j.artifact,j.policy,s.runner,delivery.stage(j.id,j.artifact,$7) as consent

@@ -146,10 +146,10 @@
 	</ul>
 {/if}
 {#if note}
-	<p class="note" role="status">{note}</p>
+	<p class="note radius-tile text-sm" role="status">{note}</p>
 {/if}
 {#if failed}
-	<p class="note" role="alert">{failed}</p>
+	<p class="note radius-tile text-sm" role="alert">{failed}</p>
 {/if}
 
 <style>
@@ -282,9 +282,7 @@
 		box-sizing: border-box;
 		margin: 0.35rem 0 0;
 		padding: 0.45rem 0.8rem;
-		border-radius: 10px;
 		background: color-mix(in srgb, var(--amber) 22%, var(--card));
 		color: var(--ink);
-		font-size: 0.8rem;
 	}
 </style>

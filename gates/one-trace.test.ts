@@ -158,7 +158,7 @@ test('historical gate traces show the run and its individual failures together',
 			)
 		);
 	const sha = 'a'.repeat(40);
-	const { appendTrace } = await import('../api/ops/intents');
+	const { appendTrace } = await import('../api/ops/trace');
 	const before = (await run('intent.get', { intent: intent.id })).trace.length;
 	const failed = gates.slice(0, 2).map((g) => g.id);
 	for (const gate of failed)

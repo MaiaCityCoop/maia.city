@@ -1,6 +1,7 @@
 // avenMAIA's two tools at run time (I-29, I-171): how the model sees them, how a call runs as her,
 // and how one answer's calls run in order. Split from ./maia.ts so each file stays readable (I-183).
 import type { AiMessage, ToolCall, ToolDef } from '../ai';
+import type { Runtime } from '../adapters';
 import type { User } from '../identity';
 import type { Emit } from './registry';
 import { EXECUTE_DESCRIPTION, SEARCH_DESCRIPTION } from '../tool-descriptions';
@@ -65,11 +66,14 @@ export function maiaToolsFor(user: User): ToolDef[] {
 }
 
 /** An intent's title by its number, read as she reads it; undefined when it cannot be read. */
-export async function titleOf(user: User, seq: string) {
-	const { executeOps } = await ops();
-	const r = await executeOps(user, [{ op: 'intent.get', input: { intent: `I-${seq}` } }]);
-	const first = r.results[0];
-	return first?.ok ? (first.result as { title?: string }).title : undefined;
+export async function titleOf(user: User, seq: string, runtime: Runtime) {
+	const { runCall } = await import('../agent-tools');
+	const intent = (await runCall(
+		user,
+		{ op: 'intent.get', input: { intent: `I-${seq}` } },
+		runtime
+	).catch(() => null)) as { title?: string } | null;
+	return intent?.title;
 }
 
 /** The most of one tool result the model is handed back. */

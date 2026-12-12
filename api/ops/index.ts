@@ -128,8 +128,8 @@ export async function runJob(path: string, runtime?: Runtime): Promise<{ result:
 		// Keep a slow or unavailable Forge from preventing the actor pass.
 		const [result] = await Promise.all([
 			runOp(job.op, {}, SYSTEMS.schedule, undefined, ctx),
-			job.op === 'job.actors'
-				? runJob('/jobs/watch', ctx).catch((error) => log('warn', 'watch.failed', { error }))
+			job.companion
+				? runJob(job.companion, ctx).catch((error) => log('warn', 'watch.failed', { error }))
 				: null
 		]);
 		ok = true;
@@ -196,3 +196,5 @@ export function catalog(filter?: string, user?: User) {
 			input: z.toJSONSchema(op.input, { io: 'input' })
 		}));
 }
+
+export { MAX_AUDIO_BYTES, transcribeAudio } from './voice';

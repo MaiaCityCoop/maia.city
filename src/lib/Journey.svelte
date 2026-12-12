@@ -138,7 +138,7 @@
 	}
 	h2 {
 		margin: 0.3rem 0 0.7rem;
-		font-size: clamp(1.8rem, 5vw, 2.6rem);
+		font-size: var(--text-section);
 		line-height: 1.1;
 		overflow-wrap: anywhere;
 	}

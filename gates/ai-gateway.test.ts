@@ -12,7 +12,7 @@ import { useLocal } from '../test/helpers/local';
 type Any = any;
 let ai: typeof import('../api/ai');
 let prompts: typeof import('../api/prompts');
-const { provide, run, sql, actors } = useLocal('gate-ai-gateway', {
+const { ctx, provide, run, sql, actors } = useLocal('gate-ai-gateway', {
 	env: { REDPILL_API_KEY: 'rp-test' }
 });
 const admin = actors.admin;
@@ -36,7 +36,7 @@ const roomy = () => ai.budget({ steps: 10, tokens: 1_000_000 });
 
 test('rule 53: a structured answer is parsed by its schema, or is null', async () => {
 	const schema = z.object({ description: z.string().min(1), summary: z.string() });
-	const base = { prompt: prompts.PROMPTS.artifactWrite, messages: [], schema };
+	const base = { db: ctx.db, prompt: prompts.PROMPTS.artifactWrite, messages: [], schema };
 	const good = scripted(() => say('Here: {"description": "A talk", "summary": "- one"}'));
 	expect((await ai.ask({ ...base, gateway: good, budget: roomy() })).data).toEqual({
 		description: 'A talk',
@@ -56,7 +56,7 @@ test('rule 53: a structured answer is parsed by its schema, or is null', async (
 test('rules 54, 55: the budget refuses before the call, by steps and by tokens', async () => {
 	const g = scripted(() => say('ok', { usage: { input: 100, output: 50 } }));
 	const b = ai.budget({ steps: 2, tokens: 1_000_000 });
-	const one = { gateway: g, prompt: prompts.PROMPTS.maiaRole, messages: [], budget: b };
+	const one = { db: ctx.db, gateway: g, prompt: prompts.PROMPTS.maiaRole, messages: [], budget: b };
 	await ai.ask(one);
 	await ai.ask(one);
 	expect(b.spent).toEqual({ steps: 2, tokens: 300 });
@@ -66,7 +66,13 @@ test('rules 54, 55: the budget refuses before the call, by steps and by tokens',
 	const small = ai.budget({ steps: 5, tokens: 1_000 });
 	const big = [{ role: 'user' as const, content: 'x'.repeat(8_000) }];
 	await expect(
-		ai.ask({ gateway: g, prompt: prompts.PROMPTS.maiaRole, messages: big, budget: small })
+		ai.ask({
+			db: ctx.db,
+			gateway: g,
+			prompt: prompts.PROMPTS.maiaRole,
+			messages: big,
+			budget: small
+		})
 	).rejects.toThrow('ai_budget');
 	expect(g.calls).toBe(2);
 });
@@ -102,10 +108,17 @@ test('rule 59: every call is kept with its prompt version, model, tokens, cost a
 	await sql('DELETE FROM ai_call');
 	const model = 'phala/qwen4-35b-a3b-uncensored';
 	const g = scripted(() => say('fine', { model, usage: { input: 1_000_000, output: 1_000_000 } }));
-	await ai.ask({ gateway: g, prompt: prompts.PROMPTS.maiaRole, messages: [], budget: roomy() });
+	await ai.ask({
+		db: ctx.db,
+		gateway: g,
+		prompt: prompts.PROMPTS.maiaRole,
+		messages: [],
+		budget: roomy()
+	});
 	const failing = { chat: async () => Promise.reject(new Error('model gone')) };
 	await expect(
 		ai.ask({
+			db: ctx.db,
 			gateway: failing,
 			prompt: prompts.PROMPTS.artifactWrite,
 			messages: [],

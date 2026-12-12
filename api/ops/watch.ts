@@ -4,7 +4,7 @@ import { needs } from '../stall';
 import { signalsOf, WINDOW_MS, type Signal, type WatchFacts } from '../watch';
 import { transaction } from './tx';
 import { lostClaims, rates } from './quality';
-import { appendTrace } from './intents';
+import { appendTrace } from './trace';
 import { defineOp, type OpContext } from './registry';
 import { factsOf, openPrs } from './stall-sweep';
 import { DAY, ratio, throughput } from './throughput';
