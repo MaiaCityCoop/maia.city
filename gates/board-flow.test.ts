@@ -1,7 +1,3 @@
-// I-58: the board flow. An idea is not claimable; delegated, it waits under Waiting until an
-// agent claims it; claimed, it sits under Define while the agent defines it; from the moment it
-// builds it is Working: the claim holder's move to defined goes on to working, and an open PR
-// always means working. Seen 2026-12-07: I-50 to I-55 sat in Define with their PRs open.
 import { expect, test } from 'bun:test';
 import type { User } from '../api/identity';
 import { gateDef } from '../test/helpers/fixtures';
@@ -32,14 +28,22 @@ async function readyIdea(title: string) {
 	return i;
 }
 
-test('columns: Idea, Waiting while delegated, Define while claimed, then by state', async () => {
-	const { columnOf, COLUMN_LABEL } = await import('../src/lib/stages');
-	expect(columnOf({ state: 'idea', delegate_to: null }, false)).toBe('idea');
-	expect(columnOf({ state: 'idea', delegate_to: 'claude' }, false)).toBe('delegated');
-	expect(columnOf({ state: 'idea', delegate_to: 'claude' }, true)).toBe('defined');
-	expect(columnOf({ state: 'defined', delegate_to: null }, false)).toBe('defined');
-	expect(columnOf({ state: 'working', delegate_to: null }, true)).toBe('working');
-	expect([COLUMN_LABEL.delegated, COLUMN_LABEL.defined]).toEqual(['Waiting', 'Define']);
+test('five columns keep signed deployments separate from unsigned proposals', async () => {
+	const { columnOf, COLUMNS, COLUMN_LABEL } = await import('../src/lib/stages');
+	expect(COLUMNS.map((k) => COLUMN_LABEL[k])).toEqual([
+		'Ideas',
+		'Building',
+		'Verifying',
+		'Ready to sign',
+		'Live'
+	]);
+	const delegated = { state: 'idea' as const, delegate_to: 'claude' };
+	expect(columnOf(delegated, false)).toBe('idea');
+	expect(columnOf(delegated, true)).toBe('working');
+	expect(columnOf({ state: 'defined' }, false)).toBe('working');
+	expect(columnOf({ state: 'shipping' }, false)).toBe('merged');
+	for (const state of [...COLUMNS, 'archived' as const])
+		expect(columnOf({ state }, false)).toBe(state);
 });
 
 test('the claim holder defining an idea moves it on to working', async () => {

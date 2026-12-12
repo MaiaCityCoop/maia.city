@@ -50,9 +50,10 @@
 	/** I-291: the intents the pending release's review shows as its own cards. */
 	let carried = $state<string[]>([]);
 
-	/** Cards per column (I-43, I-58): delegated ideas under Waiting, claimed ones under Define. */
-	const inColumn = (col: Column) =>
-		board.intents.filter((i) => columnOf(i, !!board.claimOf(i.id, now)) === col);
+	const groups = $derived.by(() =>
+		Object.groupBy(board.intents, (i) => columnOf(i, !!board.claimOf(i.id, now)))
+	);
+	const inColumn = (col: Column) => groups[col] ?? [];
 
 	onMount(() => {
 		liveOpen = localStorage.getItem(LIVE_KEY) === 'open';
@@ -140,7 +141,9 @@
 							<SignRelease bind:carried {onOpen} />
 						</div>
 					{/if}
-					{#each inColumn(s).filter((i) => !carried.includes(i.id)) as i (i.id)}
+					{#each inColumn(s).filter(
+						(i) => i.state !== 'proposal' || !carried.includes(i.id)
+					) as i (i.id)}
 						{@const c = board.claimOf(i.id, now)}
 						<button
 							type="button"
@@ -150,8 +153,17 @@
 						>
 							<span class="eyebrow">I-{i.seq} · {ago(i.state_since, now)}</span>
 							<span class="title">{i.title}</span>
-							{#if i.state === 'merged' && i.next_at}
-								<span class="claim" title="On next; it moves to Proposal once next's checks pass">
+							{#if i.state === 'shipping'}
+								<span class="claim">Signed · deploying</span>
+							{:else if i.state === 'idea' && c}
+								<span class="claim">Defining</span>
+							{:else if i.state === 'defined'}
+								<span class="claim">Defined</span>
+							{:else if i.state === 'merged' && i.next_at}
+								<span
+									class="claim"
+									title="On next; it moves to Ready to sign once next's checks pass"
+								>
 									being checked on next · {ago(i.next_at, now)}
 								</span>
 							{/if}
@@ -244,7 +256,7 @@
 		flex: 1;
 		min-height: 0;
 		display: grid;
-		grid-template-columns: repeat(8, minmax(150px, 1fr));
+		grid-template-columns: repeat(5, minmax(150px, 1fr));
 		gap: 0.45rem;
 		align-items: stretch;
 		overflow-x: auto;
@@ -285,7 +297,7 @@
 	}
 	/* I-70: a collapsed Live column takes a narrow strip, its name and count read top to bottom. */
 	.board:has(> .collapsed) {
-		grid-template-columns: repeat(7, minmax(150px, 1fr)) 2.4rem;
+		grid-template-columns: repeat(4, minmax(150px, 1fr)) 2.4rem;
 	}
 	.column.collapsed {
 		padding: 0;
@@ -383,12 +395,12 @@
 	}
 	@media (max-width: 760px) {
 		.board {
-			grid-template-columns: repeat(8, 85vw);
+			grid-template-columns: repeat(5, 85vw);
 			scroll-snap-type: x mandatory;
 			padding-bottom: 0.75rem;
 		}
 		.board:has(> .collapsed) {
-			grid-template-columns: repeat(7, 85vw) 2.4rem;
+			grid-template-columns: repeat(4, 85vw) 2.4rem;
 		}
 		/* I-293: the board clips below its padding, so the shadow must fade out inside it. */
 		.column {

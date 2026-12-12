@@ -35,9 +35,9 @@ test('cards are compact: little padding and space between them', () => {
 
 test('the Live column collapses to a narrow vertical strip, collapsed by default and remembered', () => {
 	// A collapsed Live column takes a narrow strip of the grid; open, it is as wide as the rest.
-	expect(decl(rule('.board'), 'grid-template-columns')).toBe('repeat(8, minmax(150px, 1fr))');
+	expect(decl(rule('.board'), 'grid-template-columns')).toBe('repeat(5, minmax(150px, 1fr))');
 	expect(decl(rule('.board:has(> .collapsed)'), 'grid-template-columns')).toBe(
-		'repeat(7, minmax(150px, 1fr)) 2.4rem'
+		'repeat(4, minmax(150px, 1fr)) 2.4rem'
 	);
 	expect(markup).toMatch(/class:collapsed=\{s === 'live' && !liveOpen\}/);
 	// Collapsed: a strip button with name and count set vertically, and no cards.

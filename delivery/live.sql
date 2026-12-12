@@ -32,6 +32,11 @@ create table delivery.snapshot (
   conflicts bigint[] not null default '{}',
   candidate delivery.oid40,
   manifest delivery.digest,
+  run_id text check(run_id ~ '^[1-9][0-9]*$'),
+  attempt text check(attempt ~ '^[1-9][0-9]*$'),
+  runner_sha delivery.oid40,
+  readings jsonb,
+  unique(run_id,attempt),
   artifact delivery.digest,
   proof delivery.digest,
   verdicts jsonb,
@@ -42,6 +47,11 @@ create table delivery.snapshot (
 );
 create unique index one_verification on delivery.snapshot(state) where state='active';
 -- Policy keys are the complete versioned check identities fixed by Live.
+create table delivery.obligation (
+ key delivery.digest primary key,
+ mount delivery.digest not null,
+ spec jsonb not null
+);
 create table delivery.policy (
   digest delivery.digest primary key,
   required delivery.digest[] not null check(cardinality(required)>0 and array_position(required,null) is null)
@@ -125,16 +135,28 @@ begin
   if empty_batch then update delivery.stream set active=null; end if;
 end $$;
 
+-- A trusted dispatch receipt pins a single reporting job, once.
+create function delivery.assign(k bigint, tip delivery.oid40, m delivery.digest,
+  run text, retry text, runner delivery.oid40)
+returns void language plpgsql as $$
+begin
+  update delivery.snapshot set run_id=run,attempt=retry,runner_sha=runner
+  where id=k and candidate=tip and manifest=m and run_id is null and state='active'
+    and deadline>clock_timestamp() and run is not null and retry is not null and runner is not null;
+  if not found then raise exception 'invalid assignment'; end if;
+end $$;
+
 -- Called after Live validates the runner, policy, manifest and complete evidence.
 create function delivery.finish(k bigint, tip delivery.oid40, m delivery.digest,
-  evidence delivery.digest, bundle delivery.digest, results jsonb)
+  evidence delivery.digest, bundle delivery.digest, results jsonb, measurements jsonb)
 returns void language plpgsql as $$
 declare job delivery.snapshot; size int; checks text[]; passed boolean;
 begin
   select j.* into strict job from delivery.stream s join delivery.snapshot j on j.id=s.active
     where j.id=k and j.state='active' and j.base=s.verified and j.policy=s.policy
     and j.candidate=tip and j.manifest=m and j.deadline>clock_timestamp()
-    and evidence is not null for update of s;
+    and evidence is not null and j.run_id is not null and bundle is not null
+    and jsonb_typeof(measurements)='array' for update of s;
   select (required || job.extra)::text[] into strict checks from delivery.policy where digest=job.policy;
   if jsonb_typeof(results) is distinct from 'object' or not (results ?& checks)
     or results - checks <> '{}'::jsonb
@@ -142,7 +164,7 @@ begin
     then raise exception 'incomplete or unexpected verdicts'; end if;
   select bool_and(value='true'::jsonb) into passed from jsonb_each(results);
   size := cardinality(job.members)-cardinality(job.conflicts);
-  update delivery.snapshot set proof=evidence,verdicts=results,artifact=bundle,state=case when passed then 'green' else 'red' end where id=k;
+  update delivery.snapshot set readings=measurements,proof=evidence,verdicts=results,artifact=bundle,state=case when passed then 'green' else 'red' end where id=k;
   update delivery.change set state=case when passed then 'verified' when size=1 then 'failed' else 'ready' end,
     width=greatest(1,size/2),turn=default
     where id=any(job.members) and state='checking';

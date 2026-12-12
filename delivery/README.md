@@ -10,6 +10,12 @@ Run `bun --no-env-file delivery/rehearse.ts preview.json sources-1.json sources-
 
 A version covers the source bytes, runner, filter, rule and tolerance. The checkout manifest binds the version to a location and baseline for execution. A move preserves the definition and invalidates placement-specific evidence. The proof covers measured values, limits, snapshot, manifest and artifact. The manifest includes the tree, dependencies, toolchain, runner and environment.
 
+## Report authentication
+
+Live installs the obligations and policy in one transaction. Each composed snapshot accepts one assignment to a GitHub run, attempt and trusted main commit. The reporting job requests a short-lived OIDC token whose audience covers the entire report. Only that job should have token access. Keep candidate execution isolated from reporting. Live verifies the token, reconstructs the obligations and computes all verdicts from raw measurements. PostgreSQL accepts a single completion while the exact assignment is current.
+
+The exercise signs tokens with a disposable RSA key and races two submissions. It does not test GitHub dispatch, the production issuer or artifact provenance. The reporting workflow and Live endpoint still need installation and end-to-end testing.
+
 ## Authority
 
 Only Live calls the SQL functions. A trusted caller must validate identity, lease, reviewed diff, immutable source, runner origin, evidence and passkey before making the corresponding call. Digest values alone prove none of those. Do not expose SQL credentials to GitHub or agents.

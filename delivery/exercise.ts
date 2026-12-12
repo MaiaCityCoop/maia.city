@@ -7,6 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { collect, plan, sourceHash, verdicts, bind, testFile, manifest } from './verify';
+import { generateKeyPair, SignJWT } from 'jose';
+import { CI_ISSUER, CI_REPOSITORY } from '../api/ci';
+import { audience, register, receive, workflow, type Report } from './receipt';
 import { compose } from './compose';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-integration-'));
@@ -92,7 +95,34 @@ try {
 		);
 	const heads = Array.from({ length: 65 }, (_, n) => change(n, 1));
 	const other = change(0, 2);
-	await rows('insert into delivery.policy values($1,$2)', [work.policy, work.required]);
+	await assert.rejects(
+		register(db, { ...work, required: [...work.required, work.required[0]] }),
+		/Invalid registry/
+	);
+	await register(db, work);
+	await register(db, work);
+	const { publicKey, privateKey } = await generateKeyPair('RS256');
+	const keys = async () => publicKey;
+	const runner = base;
+	const sign = (payload: Report, changes: Record<string, string> = {}) =>
+		new SignJWT({
+			repository: CI_REPOSITORY,
+			ref: 'refs/heads/main',
+			workflow_ref: workflow,
+			workflow_sha: runner,
+			sha: runner,
+			event_name: 'workflow_dispatch',
+			run_id: payload.snapshot,
+			run_attempt: '1',
+			...changes
+		})
+			.setProtectedHeader({ alg: 'RS256' })
+			.setIssuedAt()
+			.setExpirationTime('2m')
+			.setJti(randomUUID())
+			.setAudience(audience(payload))
+			.setIssuer(CI_ISSUER)
+			.sign(privateKey);
 	await rows('insert into delivery.stream(verified,policy) values($1,$2)', [base, work.policy]);
 	const admit = async (h: string, d: string[] = [], i = randomUUID()) =>
 		(await one('select delivery.admit($1,$2,$3,$4) as id', [i, h, hash(h), d])).id;
@@ -111,16 +141,31 @@ try {
 		const readings = await collect(dir, [...work.protected, ...work.candidate], locations, 2);
 		assert.throws(() => verdicts(work, readings.slice(1), id, m, bundle));
 		assert.throws(() => verdicts(work, [...readings, readings[0]], id, m, bundle));
-		const { proof, results } = verdicts(work, readings, id, m, bundle);
-		assert.equal(Object.values(results).every(Boolean), ok);
-		return rows('select delivery.finish($1,$2,$3,$4,$5,$6)', [
-			id,
-			tip,
-			m,
-			proof,
-			bundle,
-			JSON.stringify(results)
-		]);
+		const payload = { snapshot: id, candidate: tip, manifest: m, bundle, readings };
+		const token = await sign(payload);
+		const submit = (jwt: string, body: unknown = payload) => receive(db, jwt, body, keys);
+		const assign = () =>
+			rows('select delivery.assign($1,$2,$3,$4,$5,$6)', [id, tip, m, id, '1', runner]);
+		await assert.rejects(submit(token), /stale/);
+		await assign();
+		await assert.rejects(assign(), /invalid assignment/);
+		await assert.rejects(submit(token, { ...payload, bundle: hash('wrong') }));
+		await assert.rejects(submit(token, { ...payload, readings: readings.slice(1) }));
+		await assert.rejects(submit(await sign(payload, { sha: tip, workflow_sha: tip })), /stale/);
+		const duplicate = { ...payload, readings: [...readings.slice(1), readings[1]] };
+		await assert.rejects(submit(await sign(duplicate), duplicate), /Wrong measurement set/);
+		const missing = { ...payload, readings: readings.slice(1) };
+		await assert.rejects(submit(await sign(missing), missing), /Wrong measurement set/);
+		await assert.rejects(submit(await sign(payload, { run_attempt: '2' })), /stale/);
+		await assert.rejects(submit(await sign(payload, { workflow_ref: 'wrong' })), /Untrusted/);
+		const responses = await Promise.allSettled([submit(token), submit(token)]);
+		const accepted = responses.filter((r) => r.status === 'fulfilled');
+		assert.equal(accepted.length, 1, JSON.stringify(responses));
+		assert.equal(Object.values(accepted[0].value).every(Boolean), ok);
+		await assert.rejects(submit(token), /stale/);
+		const stored = await one('select readings,verdicts from delivery.snapshot where id=$1', [id]);
+		assert.deepEqual(stored.readings, readings);
+		assert.deepEqual(stored.verdicts, accepted[0].value);
 	};
 	const ids = await Promise.all(heads.map((h) => admit(h)));
 	assert.equal(new Set(ids).size, 65);
@@ -140,24 +185,6 @@ try {
 		await assert.rejects(report(job.id, ['99999'], tip));
 		await report(job.id, conflicts, tip);
 		if (tip) {
-			for (const wrong of [
-				{},
-				{ 'tests@2': true },
-				{ 'security@1': null, 'tests@2': true },
-				{ 'security@1': true, 'tests@1': true }
-			]) {
-				await assert.rejects(
-					rows('select delivery.finish($1,$2,$3,$4,$5,$6)', [
-						job.id,
-						tip,
-						manifestOf(tip),
-						hash('proof'),
-						hash('build'),
-						JSON.stringify(wrong)
-					]),
-					/incomplete or unexpected/
-				);
-			}
 			await assert.rejects(finish(job.id, tip, true, hash('stale')));
 			await finish(job.id, tip, true);
 			await assert.rejects(finish(job.id, tip, true));

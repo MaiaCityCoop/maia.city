@@ -12,7 +12,7 @@ import { inParallel } from '../scripts/pool';
 import { canonical, defHash } from '../api/gates/def-hash';
 
 export const sourceHash = (bytes: Uint8Array) => bytesToHex(blake3(bytes));
-const digest = (kind: string, data: unknown) =>
+export const digest = (kind: string, data: unknown) =>
 	sourceHash(new TextEncoder().encode(canonical([kind, data])));
 const valid = (hash: string) => /^[a-f0-9]{64}$/.test(hash);
 export type Check = {
@@ -44,8 +44,11 @@ export function version(g: Check) {
 // The materialization manifest is the only link between a blob and the filesystem.
 // Keep distinct placements separate even when the bytes match (relative imports).
 export function bind(check: Check, path: string) {
-	const definition = version(check);
 	const mount = digest('mount', [path, check.source]);
+	return obligation(check, mount);
+}
+function obligation(check: Check, mount: string) {
+	const definition = version(check);
 	const key = digest('obligation', [definition, mount, check.baseline]);
 	return { key, definition, mount, check };
 }
@@ -128,4 +131,38 @@ export function verdicts(
 	});
 	const proof = digest('proof', [snapshot, manifest, bundle, ordered]);
 	return { proof, results: Object.fromEntries(ordered.map((r) => [r.key, r.pass])) };
+}
+
+// Resolve only immutable keys selected by Live. Recompute all stored identifiers.
+export function restore(job: {
+	policy: string;
+	required: string[];
+	extra: string[];
+	definitions: Pick<Bound, 'key' | 'mount' | 'check'>[];
+}): Plan {
+	const records = new Map(
+		job.definitions.map(({ key, mount, check }) => {
+			const g = obligation(check, mount);
+			if (!valid(mount) || g.key !== key) throw Error('Damaged check definition');
+			return [key, g];
+		})
+	);
+	const get = (key: string) => {
+		const g = records.get(key);
+		if (!g) throw Error('Missing check definition');
+		return g;
+	};
+	if (
+		records.size !== job.definitions.length ||
+		records.size !== job.required.length + job.extra.length ||
+		records.size !== new Set([...job.required, ...job.extra]).size ||
+		digest('policy', job.required) !== job.policy
+	)
+		throw Error('Invalid registry');
+	return {
+		policy: job.policy,
+		required: job.required,
+		protected: job.required.map(get),
+		candidate: job.extra.map(get)
+	};
 }

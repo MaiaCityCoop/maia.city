@@ -17,11 +17,13 @@ const { run, ci } = useLocal('ship', { as: admin });
 const push = (branch: string, sha: string): CiClaims =>
 	claims.main(sha, { branch: branch as 'main', runId: `r-${branch}-${sha.slice(0, 3)}` });
 
-test('the stages and columns are Merged, Proposal, Shipping, Live; Testing is gone', async () => {
-	const { STATES, COLUMNS, COLUMN_LABEL, STATE_HINT } = await import('../src/lib/stages');
+test('signed work leaves Ready to sign while Live confirms deployment', async () => {
+	const { STATES, COLUMNS, COLUMN_LABEL, columnOf, STATE_HINT } = await import('../src/lib/stages');
 	expect([...STATES].slice(3)).toEqual(['merged', 'proposal', 'shipping', 'live']);
 	expect(COLUMNS).not.toContain('testing');
-	expect([COLUMN_LABEL.proposal, COLUMN_LABEL.shipping]).toEqual(['Proposal', 'Shipping']);
+	expect(COLUMN_LABEL.proposal).toBe('Ready to sign');
+	expect(columnOf({ state: 'proposal' }, false)).toBe('proposal');
+	expect(columnOf({ state: 'shipping' }, false)).toBe('merged');
 	expect(STATE_HINT.proposal).toMatch(/signature/i);
 	expect(STATE_HINT.shipping).toMatch(/signed/i);
 });

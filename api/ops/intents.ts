@@ -344,25 +344,6 @@ export async function overlapsOf(ctx: OpContext, id: string, goal: string) {
 }
 
 /**
- * I-62: the claim holder must say which files it will touch, and nobody defines an idea that
- * overlaps work in flight without naming that intent in the goal.
- */
-async function noOverlap(ctx: OpContext, id: string, goal: string) {
-	const { touches, overlaps } = await overlapsOf(ctx, id, goal);
-	if (!touches.length && (await holds(ctx, id)))
-		throw new OpError(
-			400,
-			'not_defined: missing a ## Touches section listing the files it will touch'
-		);
-	const open = overlaps.filter((o) => !o.named);
-	if (open.length)
-		throw new OpError(
-			400,
-			`overlaps: ${open.map((o) => `${o.intent} (${o.paths.join(', ')})`).join('; ')}. Name the intent in the goal and say how this builds on it, or change the plan.`
-		);
-}
-
-/**
  * Moves an intent from the state its caller read to another and records it on its trace, with the
  * reason. Compare-and-set (I-294): when the intent has already left from (a promotion, another
  * pass), nothing moves, nothing is traced, and it answers null.
@@ -831,7 +812,7 @@ export const intentOps = [
 		name: 'intent.move',
 		kind: 'mutation',
 		description:
-			'Move an intent to another state (idea, defined, working, merged, proposal, shipping, live, archived; merged: on main, and while next checks it; proposal: the checks on next passed, waiting for the passkey signature; shipping: signed, the release to live is running). Writes a "state" record to its trace; give why to say the reason. Leaving idea for anything but archived needs the intent defined: research, a goal with a non-empty "## First principles" section (what it cuts, unifies and rebuilds from verified ground), at least one referenced gate (written as a failing test first) and at least one todo; otherwise it fails with not_defined naming what is missing. Moved to defined by the session that holds its claim, it goes on to working; that session must list the files it will touch in a "## Touches" section of the goal. Defining is refused (overlaps) when that list overlaps an intent in defined or working that the goal does not name (I-62); see intent.overlaps.',
+			'Move an intent to another state (idea, defined, working, merged, proposal, shipping, live, archived; merged: on main, and while next checks it; proposal: the checks on next passed, waiting for the passkey signature; shipping: signed, the release to live is running). Writes a "state" record to its trace; give why to say the reason. Leaving idea for anything but archived needs the intent defined: research, a goal with a non-empty "## First principles" section (what it cuts, unifies and rebuilds from verified ground), at least one referenced gate (written as a failing test first) and at least one todo; otherwise it fails with not_defined naming what is missing. Moved to defined by the session that holds its claim, it goes on to working; that session must list the files it will touch in a "## Touches" section of the goal. Use intent.overlaps for advisory coordination. Shared files never reserve work.',
 		input: z.object({
 			intent: intentKey,
 			state,
@@ -868,7 +849,11 @@ export const intentOps = [
 						before.todos === 0 && 'a todo'
 					].filter(Boolean);
 					if (missing.length) throw new OpError(400, `not_defined: missing ${missing.join(', ')}`);
-					await noOverlap(ctx, id, before.goal);
+					if (!touchesOf(before.goal).length && (await holds(ctx, id)))
+						throw new OpError(
+							400,
+							'not_defined: missing a ## Touches section listing the files it will touch'
+						);
 				}
 				if (forward(before.state, i.state)) {
 					const open = await openWork(ctx, id);
