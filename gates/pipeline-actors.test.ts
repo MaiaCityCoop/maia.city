@@ -12,6 +12,7 @@
 //   - /jobs/reconcile, its route, its Neon schedule and api/ops/reconcile-live.ts are gone: the
 //     engine's one schedule (/jobs/actors) runs both actors.
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { existsSync, readFileSync } from 'node:fs';
 import type { Forge } from '../api/forge';
 import type { User } from '../api/identity';
@@ -23,7 +24,7 @@ const REPO = 'MaiaCityCoop/maia.city';
 const MIN = 60_000;
 let ctx: OpContext;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
-let stop = async () => {};
+
 let setForge: (f: Forge | null) => void = () => {};
 let engine: typeof import('../api/ops/actors');
 let actors: typeof import('../api/actors');
@@ -109,13 +110,9 @@ beforeAll(async () => {
 		String(url).endsWith('/health')
 			? new Response('', { status: 503 })
 			: realFetch(url, init)) as typeof fetch;
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-pipeline-actors-${process.pid}`
-	});
-	stop = local.stop;
+});
+useLocal('gate-pipeline-actors');
+beforeAll(async () => {
 	ctx = (await import('../api/ops')).contextFor(admin);
 	sql = (q, p = []) => ctx.db.query(q, p);
 	({ setForge } = await import('../api/forge'));
@@ -133,7 +130,6 @@ afterEach(async () => {
 });
 afterAll(async () => {
 	globalThis.fetch = realFetch;
-	await stop();
 });
 
 /** Engine passes until nothing more is due (a survey's answer comes back on the next one). */

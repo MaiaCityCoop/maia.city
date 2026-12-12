@@ -4,17 +4,15 @@
 // a value no worse than main's passing verdict at the commit's first parent passes. A red parent
 // gives no such base, so a violation main still holds stays red; a commit worse than its parent
 // fails; the baseline still only tightens (G-2).
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 
-let stop = async () => {};
+useLocal('main-order');
 let ci: (name: string, input: object, claims: object) => Promise<any>;
 let gate: { id: string; def_hash: string };
 const parents = new Map<string, string[]>();
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const filesDir = `/tmp/maia-main-order-${process.pid}`;
-	stop = (await startLocal({ dataDir: 'memory://', apiUrl: 'http://localhost:0', filesDir })).stop;
 	const ops: any = await import('../api/ops');
 	const { setForge } = await import('../api/forge');
 	setForge({
@@ -35,7 +33,6 @@ beforeAll(async () => {
 	});
 	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
 });
-afterAll(() => stop());
 
 const sha = (c: string) => c.repeat(40);
 /** A push to main of commit c, whose first parent is `parent`. */

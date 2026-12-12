@@ -4,32 +4,25 @@
 // the value comes from. The first judge run of a PR is green only when every verdict of its first
 // judged commit passed. The Dashboard's Throughput card says how many measured targets are met and
 // names each one missed with its value and rule.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { CiClaims } from '../api/ci';
 import { targetsLine } from '../src/lib/throughput';
 import { activeGate } from '../test/helpers/active-gate';
 
 let run: (name: string, input?: object) => Promise<any>;
 let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-targets');
 const person = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const H = 3_600_000;
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-targets-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, person as never);
 	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
 	const { setForge } = await import('../api/forge');
 	setForge(null);
 });
-afterAll(() => stop());
 
 const pr = (n: number, sha: string): CiClaims => ({
 	sha: sha.padEnd(40, '0'),

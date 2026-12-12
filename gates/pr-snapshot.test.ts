@@ -6,6 +6,7 @@
 // the healing pass, the pass stores every open PR's snapshot in pr_facts, wait-pr reads that
 // snapshot from live instead of GitHub, and scripts/reconcile.ts is gone.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
@@ -90,27 +91,19 @@ test('one file reads PR check rollups, and no script re-reads the pass', () => {
 	expect(read('scripts/wait-pr.ts')).toMatch(/\/pr\//);
 });
 
-let stop = async () => {};
+const fixture = useLocal('pr-snapshot');
 let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
 let sql: (q: string, p?: unknown[]) => Promise<Record<string, unknown>[]>;
 let ctx: never;
 const admin: User = { id: 'u-snap', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-pr-snapshot-${process.pid}`
-	});
-	stop = local.stop;
-	sql = (q, p = []) => local.adapters.db.query(q, p);
+	sql = fixture.sql;
 	app = (await import('../api/index')).app as never;
 	ctx = (await import('../api/ops')).contextFor(admin) as never;
 });
 afterAll(async () => {
 	(await import('../api/forge')).setForge(null);
-	await stop();
 });
 
 test('the pass stores every open PR it read, promotions too, and drops closed ones', async () => {

@@ -3,13 +3,14 @@
 // longer measures it and its merge no longer activates it; other intents' changes to the same
 // gate stay; the version itself stays, so the right intent can propose it. An applied change is
 // refused (retire or define a new version instead), as is one that does not exist. Admins only.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 
 let run: (name: string, input?: object) => Promise<any>;
 let ci: (name: string, input: object, claims: object) => Promise<any>;
 let runAs: (name: string, input: object, user: object) => Promise<any>;
 let activeGate: typeof import('../test/helpers/active-gate').activeGate;
-let stop = async () => {};
+useLocal('gate-withdraw');
 const admin = { id: 'u-a', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const traveler = { ...admin, id: 'u-t', name: 'Tim', role: 'traveler', liveRole: 'traveler' };
 // Each call is a new run: a run's plan is pinned when it is first asked for (I-76).
@@ -33,16 +34,12 @@ const def = (source: string, more: object = {}) => ({
 });
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const filesDir = `/tmp/maia-gate-withdraw-${process.pid}`;
-	stop = (await startLocal({ dataDir: 'memory://', apiUrl: 'http://localhost:0', filesDir })).stop;
 	const ops: any = await import('../api/ops');
 	runAs = (name, input, user) => ops.runOp(name, input, user);
 	run = (name, input = {}) => ops.runOp(name, input, admin);
 	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
 	({ activeGate } = await import('../test/helpers/active-gate'));
 }, 30_000);
-afterAll(() => stop());
 
 const plan = async (n: number) =>
 	Object.fromEntries(

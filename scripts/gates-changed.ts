@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 import { judgeChange } from '../api/gates';
-import { measure, type Measurable } from './gate-measure';
+import { batches, measureBatch, type Measurable } from './gate-measure';
 import { forProofs } from './lean';
 import { inParallel } from './pool';
 import { prTree } from './pr-tree';
@@ -79,21 +79,7 @@ function answersOf(json: unknown): unknown[] {
 	return wrapped.flatMap((r) => (Array.isArray(r.result) ? r.result : [r.result]));
 }
 
-type Older = {
-	intent: string;
-	gates: (Measurable & Held & { name: string; source_hash: string })[];
-};
-/** A live that does not serve I-300 yet answers one object per gate; read it as gates. */
-function fromObjects(p: Older): Previewed[] {
-	return p.gates.map((g) => ({ ...g, source: g.source_hash }));
-}
-
-/** One saved answer: a preview (rows, or live's older objects) or a sources answer. */
-type Answer = Partial<Sources> & {
-	intent: string;
-	columns?: string[];
-	gates?: Row[] | Older['gates'];
-};
+type Answer = Partial<Sources & Preview>;
 
 /** The preview and every planned source the saved answers hold. */
 export function readAnswers(jsons: unknown[]) {
@@ -101,17 +87,12 @@ export function readAnswers(jsons: unknown[]) {
 	const sources = new Map<string, Uint8Array>();
 	for (const a of jsons.flatMap(answersOf)) {
 		const x = a as Answer | null;
-		if (x?.gates && x.columns)
+		if (x?.gates && x.columns && x.intent)
 			preview = {
 				intent: x.intent,
-				gates: gatesOf({ intent: x.intent, columns: x.columns, gates: x.gates as Row[] })
+				gates: gatesOf({ intent: x.intent, columns: x.columns, gates: x.gates })
 			};
-		else if (x?.gates)
-			preview = {
-				intent: x.intent,
-				gates: fromObjects({ intent: x.intent, gates: x.gates as Older['gates'] })
-			};
-		else if (x && x.sources)
+		else if (x?.sources)
 			for (const [name, s] of Object.entries(x.sources))
 				sources.set(name, new Uint8Array(Buffer.from(s.base64, 'base64')));
 	}
@@ -176,17 +157,14 @@ export async function checkGates(ws: string, jsons: unknown[], only?: Set<string
 		const measured = gates.filter((g) => sourced.has(g.name));
 		const proofError = await prepareProofs(measured);
 		const runnable = measured.filter((g) => g.runner !== 'proof' || !proofError);
-		const values = new Map(
-			(
-				await inParallel(runnable, Math.max(2, availableParallelism()), async (g) => {
-					const m = await measure(ws, g).catch(() => ({ value: Number.NaN, log: 'error' }));
-					return [g.name, m] as const;
-				})
-			).map(([n, m]) => [n, m])
+		const lanes = Math.max(2, availableParallelism());
+		const rows = await inParallel(batches(runnable, lanes), lanes, (group, lane) =>
+			measureBatch(ws, group, lane)
 		);
+		const values = new Map(rows.flatMap((r) => [...r]));
 		return gates.map((g): Checked => {
 			const base = { name: g.name, path: g.spec.path, rule: g.rule, planned: placed.has(g.name) };
-			const m = values.get(g.name);
+			const m = values.get(g);
 			if (!m || !Number.isFinite(m.value)) {
 				const unavailable = sourced.has(g.name);
 				return {
@@ -194,7 +172,7 @@ export async function checkGates(ws: string, jsons: unknown[], only?: Set<string
 					status: unavailable ? 'unavailable' : 'unsourced',
 					value: Number.NaN,
 					limit: null,
-					log: m ? 'no finite result' : proofError
+					log: g.runner === 'proof' && proofError ? proofError : 'no finite result'
 				};
 			}
 			const v = judgeLocal(g, m.value);

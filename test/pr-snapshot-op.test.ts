@@ -1,22 +1,15 @@
 // I-319: the op behind GET /pr/<n> (scripts/wait-pr.ts) answers one PR's stored snapshot, only to
 // its declared system principal: a person or an agent reads PRs through intent.changes instead.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 
-let stop = async () => {};
+const fixture = useLocal('pr-snapshot-op');
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-pr-snapshot-op-${process.pid}`
-	});
-	stop = local.stop;
-	await local.adapters.db.query(
+	await fixture.ctx.db.query(
 		`INSERT INTO pr_facts (pr_number, head_sha, facts) VALUES (7, $1, $2)`,
 		['b'.repeat(40), JSON.stringify({ conflict: false, review: false, queued: false, checks: [] })]
 	);
 });
-afterAll(() => stop());
 
 test('pipeline.pr answers the stored snapshot, or null, as the PR reader only', async () => {
 	const { runSystem, runOp } = await import('../api/ops');

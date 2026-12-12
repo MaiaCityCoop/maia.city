@@ -5,25 +5,19 @@
 // median and the p80 in seconds. The runner_queue_seconds target is held to that p80, and without a
 // forge it stays null, never met by default.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { Forge } from '../api/forge';
 import type { User } from '../api/identity';
 
 let run: (name: string, input?: object) => Promise<any>;
 let setForge: (f: Forge | null) => void = () => {};
-let stop = async () => {};
+useLocal('gate-runner-queue');
 let pipeline: typeof import('../api/forge-pipeline');
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const H = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-runner-queue-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, person);
 	({ setForge } = await import('../api/forge'));
@@ -32,7 +26,6 @@ beforeAll(async () => {
 });
 afterAll(async () => {
 	setForge(null);
-	await stop();
 });
 
 test("a job's queue is created to started; a job that never started or was skipped has none", () => {

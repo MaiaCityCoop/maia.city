@@ -4,30 +4,23 @@
 // intent.ask (a person decides), or when an intent's needs have not landed. Only a lease that ran out
 // on an intent with no PR, no open question and no unmet need is work lost with nobody watching it.
 // harness.metrics and the watcher count that one number, and the watcher's evidence names the intents.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { User } from '../api/identity';
 
 const admin: User = { id: 'u-lost', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 let run: (name: string, input?: object) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
 let watch: (now?: number) => Promise<{ crossed: string[]; fired: string[] }>;
-let stop = async () => {};
+const fixture = useLocal('gate-claims-lost');
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-claims-lost-${process.pid}`
-	});
-	stop = local.stop;
-	sql = (q, p = []) => local.adapters.db.query(q, p);
+	sql = fixture.sql;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, admin);
 	const w = await import('../api/ops/watch');
 	watch = (now) => w.watch(ops.contextFor(admin), now);
 });
-afterAll(() => stop());
 
 /** An intent whose worker's lease ran out five minutes ago while still held. */
 async function lapsed(title: string) {

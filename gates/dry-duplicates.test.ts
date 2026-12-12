@@ -2,25 +2,18 @@
 // content hash only finds twins: gate.define names the other gates with an identical version,
 // intent.create names open intents with the same title (case, spacing and punctuation set aside),
 // and duplicates.list shows every group, so the author can reuse instead of adding a second one.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { User } from '../api/identity';
 
 let run: (name: string, input?: object) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-dupes');
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-dupes-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, person);
 });
-afterAll(() => stop());
 
 const def = (title: string, body = '// twin') => ({
 	title,

@@ -12,7 +12,8 @@
 //   - workers at work no longer hold a start: a burst with idle runners starts at once (the hourly
 //     fire budget, I-287, still paces starts per hour);
 //   - the watcher's start (it pushes nothing) is never held.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterEach, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { Fire } from '../api/cloud-worker';
 import type { User } from '../api/identity';
 import type { OpContext } from '../api/ops/registry';
@@ -22,7 +23,7 @@ const admin: User = { id: 'u-pacing', name: 'Ada', role: 'admin', liveRole: 'adm
 let run: (name: string, input: object) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
 let ctx: OpContext;
-let stop = async () => {};
+useLocal('gate-pacing');
 let setFire: (f: Fire | null) => void = () => {};
 let outbox: typeof import('../api/ops/forge-outbox');
 let forge: typeof import('../api/forge');
@@ -34,13 +35,6 @@ const fire: Fire = async (text) => {
 };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-pacing-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input) => ops.runOp(name, input, admin);
 	ctx = ops.contextFor(admin);
@@ -57,7 +51,6 @@ afterEach(async () => {
 	await sql('DELETE FROM pr_facts');
 	await sql('UPDATE claim SET holder = NULL');
 });
-afterAll(() => stop());
 
 const idea = async (title: string) =>
 	((await run('intent.create', { title })) as { id: string }).id;

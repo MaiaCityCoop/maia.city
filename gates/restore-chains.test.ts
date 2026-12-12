@@ -2,15 +2,12 @@
 // I-296: a hand-back puts a gate back only where the blamed intent's version is still the gate's.
 // Found by I-288's pipeline model: a and b both version one gate, both merge, bisect blames a, and
 // the old restore set the gate to what a replaced while b was merged and required its own version.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 
-let stop = async () => {};
-afterAll(() => stop());
+useLocal('restore-chains');
 
 test("blaming an earlier merge keeps a later intent's version and re-links its undo", async () => {
-	const { startLocal } = await import('../api/local');
-	const filesDir = `/tmp/maia-restore-chains-${process.pid}`;
-	stop = (await startLocal({ dataDir: 'memory://', apiUrl: 'http://localhost:0', filesDir })).stop;
 	const ops: any = await import('../api/ops');
 	const admin = { id: 'u-a', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 	const run = (name: string, input: object = {}): any => ops.runOp(name, input, admin);

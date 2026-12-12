@@ -28,6 +28,7 @@ create table delivery.snapshot (
   base delivery.oid40 not null,
   policy delivery.digest not null,
   members bigint[] not null check(cardinality(members) between 1 and 32),
+  extra delivery.digest[] not null default '{}',
   conflicts bigint[] not null default '{}',
   candidate delivery.oid40,
   manifest delivery.digest,
@@ -43,7 +44,7 @@ create unique index one_verification on delivery.snapshot(state) where state='ac
 -- Policy keys are the complete versioned check identities fixed by Live.
 create table delivery.policy (
   digest delivery.digest primary key,
-  required text[] not null check(cardinality(required)>0 and array_position(required,null) is null)
+  required delivery.digest[] not null check(cardinality(required)>0 and array_position(required,null) is null)
 );
 create table delivery.stream (
   singleton boolean primary key default true check(singleton),
@@ -104,7 +105,7 @@ begin
 end $$;
 
 -- Conflict reports are scoped to this lease. No member can be silently omitted.
-create function delivery.compose(k bigint, bad bigint[], tip delivery.oid40, m delivery.digest)
+create function delivery.compose(k bigint, bad bigint[], tip delivery.oid40, m delivery.digest, tests delivery.digest[])
 returns void language plpgsql as $$
 declare job delivery.snapshot; empty_batch boolean;
 begin
@@ -112,13 +113,14 @@ begin
   if not found then raise exception 'stale snapshot'; end if;
   select * into strict job from delivery.snapshot where id=k and candidate is null
     and deadline>clock_timestamp() and state='active';
+  if tests is null or array_position(tests,null) is not null then raise exception 'invalid test digest'; end if;
   if bad is null or not (bad <@ job.members) or cardinality(bad)<>(select count(distinct n) from unnest(bad)n)
     then raise exception 'invalid conflicts'; end if;
   empty_batch := job.members <@ bad;
   if (tip is null)<>empty_batch or (m is null)<>empty_batch or tip=job.base
     then raise exception 'invalid candidate'; end if;
   update delivery.change set state='conflict' where id=any(bad);
-  update delivery.snapshot set conflicts=bad,candidate=tip,manifest=m,
+  update delivery.snapshot set extra=tests,conflicts=bad,candidate=tip,manifest=m,
     state=case when empty_batch then 'empty' else 'active' end where id=k;
   if empty_batch then update delivery.stream set active=null; end if;
 end $$;
@@ -133,7 +135,7 @@ begin
     where j.id=k and j.state='active' and j.base=s.verified and j.policy=s.policy
     and j.candidate=tip and j.manifest=m and j.deadline>clock_timestamp()
     and evidence is not null for update of s;
-  select required into strict checks from delivery.policy where digest=job.policy;
+  select (required || job.extra)::text[] into strict checks from delivery.policy where digest=job.policy;
   if jsonb_typeof(results) is distinct from 'object' or not (results ?& checks)
     or results - checks <> '{}'::jsonb
     or exists(select from jsonb_each(results) where jsonb_typeof(value)<>'boolean')

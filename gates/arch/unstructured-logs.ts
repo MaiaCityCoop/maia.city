@@ -3,20 +3,7 @@
 // calls in api outside api/log.ts and the command-line entry points that talk to a person at a
 // terminal (api/dev.ts, api/local.ts, api/migrate.ts, api/reset-env.ts). Use log(level, event,
 // fields) instead. Must be 0.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-
-const walk = (dir: string): string[] => {
-	try {
-		return readdirSync(dir).flatMap((f) => {
-			if (f === 'node_modules' || f.startsWith('.')) return [];
-			const p = join(dir, f);
-			return statSync(p).isDirectory() ? walk(p) : [p];
-		});
-	} catch {
-		return []; // a folder this checkout does not have logs nothing
-	}
-};
+import { files, text as read } from './lib';
 
 const ALLOWED = new Set([
 	'api/log.ts',
@@ -28,10 +15,10 @@ const ALLOWED = new Set([
 const CALL = /\bconsole\.(?:log|info|warn|error|debug|trace)\s*\(/;
 
 let count = 0;
-for (const f of walk('api')) {
+for (const f of files('api')) {
 	const path = f.replaceAll('\\', '/');
 	if (!path.endsWith('.ts') || path.endsWith('.test.ts') || ALLOWED.has(path)) continue;
-	readFileSync(f, 'utf8')
+	read(f)
 		.split('\n')
 		.forEach((line, i) => {
 			const t = line.trim();

@@ -4,32 +4,24 @@
 // v-next (I-321): the revert of the blamed commit is live's: state.red_train sends it to the
 // outbox, so no workflow job reverts and the gate runner writes no guilty_* outputs.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 let runOp: (name: string, input: unknown, user: any) => Promise<any>;
 let runCiOp: (name: string, input: unknown, ci: any) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-train', { env: { MAIA_COMMIT: 'c'.repeat(40) } });
 let api: ReturnType<typeof Bun.serve>;
 const admin = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 
 beforeAll(async () => {
-	process.env.MAIA_COMMIT = 'c'.repeat(40);
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-train-${process.pid}`
-	});
-	stop = local.stop;
 	({ runOp, runCiOp } = await import('../api/ops'));
 	const app = (await import('../api/index')).app;
 	api = Bun.serve({ port: 0, fetch: (req) => app.fetch(req) });
 });
 afterAll(async () => {
 	api?.stop(true);
-	await stop();
 });
 
 test('the smoke check passes on a healthy API serving the commit, and names what fails', async () => {

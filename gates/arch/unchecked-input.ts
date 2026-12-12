@@ -7,29 +7,16 @@
 //   - a request body (req.json(), req.text(), req.parseBody()) handed to anything but runOp, sseOp,
 //     runCiOp or a signature check.
 // Parse it with a zod schema (Schema.parse / safeParse) instead. 7 on 2026-12-09; locked at 0 by I-244.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-
-const walk = (dir: string): string[] => {
-	try {
-		return readdirSync(dir).flatMap((f) => {
-			if (f === 'node_modules' || f.startsWith('.')) return [];
-			const p = join(dir, f);
-			return statSync(p).isDirectory() ? walk(p) : [p];
-		});
-	} catch {
-		return []; // a folder this checkout does not have takes no input
-	}
-};
+import { files, text as read } from './lib';
 
 const CAST = /JSON\.parse\((?:[^()]|\([^()]*\))*\)\s+as\s+(?!unknown\b)[\w{[]/;
 const BODY = /\breq\.(?:json|parseBody)\(\)/;
 const DOOR = /\b(?:runOp|sseOp|runCiOp)\s*\(|\.catch\(\s*\(\)\s*=>\s*null\s*\)/;
 
 let count = 0;
-for (const f of walk('api')) {
+for (const f of files('api')) {
 	if (!f.endsWith('.ts') || f.endsWith('.test.ts')) continue;
-	readFileSync(f, 'utf8')
+	read(f)
 		.split('\n')
 		.forEach((line, i) => {
 			const t = line.trim();

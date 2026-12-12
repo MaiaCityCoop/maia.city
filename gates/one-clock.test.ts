@@ -6,6 +6,7 @@
 //   - the thumbnails actor ticks every ten minutes and backfills through its own outbox adapter;
 //     /jobs/thumbnails and its Neon trigger are gone.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Forge } from '../api/forge';
 import type { Action } from '../api/reconcile';
@@ -13,7 +14,7 @@ import neon from '../neon';
 
 let app: any;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
-let stop = async () => {};
+const fixture = useLocal('one-clock', { env: { MAIA_COMMIT: 'c'.repeat(40) } });
 const healed: Action[] = [];
 const forge: Forge = {
 	check: async () => {},
@@ -43,21 +44,12 @@ const age = async (kind: string, s: number) => {
 };
 
 beforeAll(async () => {
-	process.env.MAIA_COMMIT = 'c'.repeat(40);
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-one-clock-${process.pid}`
-	});
-	stop = local.stop;
-	sql = (q, p = []) => local.adapters.db.query(q, p);
+	sql = fixture.sql;
 	app = (await import('../api/index')).app;
 	(await import('../api/forge')).setForge(forge);
 });
 afterAll(async () => {
 	(await import('../api/forge')).setForge(null);
-	await stop();
 });
 
 const on = (file: string) =>

@@ -6,25 +6,18 @@
 //   - intent.needs names its needs by intent name (I-<n>) on its record, never the key as given;
 //   - a trace record a server writes is cut to the trace's limits (title 200, description 280) in
 //     the one place every record goes through, so a derived write never fails an op.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { User } from '../api/identity';
 
 const admin: User = { id: 'u-needs', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 let run: (name: string, input: object) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-needs-uuid');
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-needs-uuid-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input) => ops.runOp(name, input, admin);
 });
-afterAll(() => stop());
 
 const idea = async (title: string) =>
 	((await run('intent.create', { title })) as { id: string }).id;

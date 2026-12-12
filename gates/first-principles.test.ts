@@ -1,22 +1,15 @@
 // I-37: an idea is defined only when its goal says how first principles apply to it.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { User } from '../api/identity';
 
 let runOp: (name: string, input: unknown, user: User) => Promise<unknown>;
-let stop = async () => {};
+useLocal('first-principles');
 const admin: User = { id: 'u-fp', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-first-principles-${Date.now()}`
-	});
-	stop = local.stop;
 	({ runOp } = await import('../api/ops'));
 });
-afterAll(() => stop());
 
 const run = (name: string, input: object = {}) => runOp(name, input, admin) as any;
 

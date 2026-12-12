@@ -2,7 +2,8 @@
 // reach live, how often merged work is handed back, how often gates fail, and how many claims ran
 // out while held were nowhere to be read. harness.metrics computes all four for a window from the
 // trace, the verdicts and the claims, nothing else.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { CiClaims } from '../api/ci';
 import { activeGate } from '../test/helpers/active-gate';
 import type { User } from '../api/identity';
@@ -10,23 +11,15 @@ import type { User } from '../api/identity';
 let run: (name: string, input?: object) => Promise<any>;
 let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<unknown>;
-let stop = async () => {};
+const fixture = useLocal('gate-harness');
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-harness-${process.pid}`
-	});
-	stop = local.stop;
-	sql = (q, p = []) => local.adapters.db.pool.query(q, p);
+	sql = (q, p = []) => fixture.ctx.db.pool.query(q, p);
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, person);
 	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
 });
-afterAll(() => stop());
 
 /** A trace record about an intent, at a given time (the history the board already keeps). */
 async function record(intent: string, kind: string, title: string, at: string) {

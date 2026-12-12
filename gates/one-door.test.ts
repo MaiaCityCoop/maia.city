@@ -5,6 +5,7 @@
 // webhook route is one webhook() factory (verify, then runOp), never verifyInbound or once by hand;
 // each job is one row of the JOBS table, which neon.ts's triggers are built from, run as an op.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -20,16 +21,8 @@ const files = (dir: string): string[] =>
 	});
 const API = files('api');
 
-let stop = async () => {};
+useLocal('one-door');
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	stop = (
-		await startLocal({
-			dataDir: 'memory://',
-			apiUrl: 'http://localhost:0',
-			filesDir: `/tmp/maia-one-door-${process.pid}`
-		})
-	).stop;
 	(await import('../api/forge')).setForge({
 		check: async () => {},
 		pulls: async () => ({}),
@@ -38,7 +31,6 @@ beforeAll(async () => {
 });
 afterAll(async () => {
 	(await import('../api/forge')).setForge(null);
-	await stop();
 });
 
 test('an op context is built only in api/ops/index.ts', () => {

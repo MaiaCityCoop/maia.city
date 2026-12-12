@@ -4,20 +4,7 @@
 // table of fragments or a fragment builder, such as COLUMNS, FILTER[f] or NEWEST_PASS('g.id')).
 // Everything else is a value and goes in as a $n parameter. Scans api, scripts, mods, db and src.
 // Must be 0. Run with VERBOSE=1 to list each one.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-
-const walk = (dir: string): string[] => {
-	try {
-		return readdirSync(dir).flatMap((f) => {
-			if (f === 'node_modules' || f.startsWith('.')) return [];
-			const p = join(dir, f);
-			return statSync(p).isDirectory() ? walk(p) : [p];
-		});
-	} catch {
-		return []; // a folder this checkout does not have holds no SQL
-	}
-};
+import { files, text as read } from './lib';
 
 /** A template literal: its text and where it starts. Nested templates inside ${} are skipped. */
 function* templates(src: string): Generator<{ at: number; body: string }> {
@@ -65,9 +52,9 @@ const CALL_BEFORE = /\b(?:query|sql|exec)\s*(?:<[^>]*>)?\(\s*$|\bsql\s*$/;
 const CONSTANT = /^[A-Z][A-Z0-9_]*\b/;
 
 let count = 0;
-for (const f of ['api', 'scripts', 'mods', 'db', 'src'].flatMap(walk)) {
+for (const f of files('api', 'scripts', 'mods', 'db', 'src')) {
 	if (!/\.(ts|svelte)$/.test(f) || f.endsWith('.test.ts')) continue;
-	const src = readFileSync(f, 'utf8');
+	const src = read(f);
 	for (const t of templates(src)) {
 		const sql = STATEMENT.test(t.body) || CALL_BEFORE.test(src.slice(Math.max(0, t.at - 40), t.at));
 		if (!sql) continue;

@@ -3,24 +3,18 @@
 // (api/ops/forge-outbox.ts) and the actor core (api/actors/index.ts) name no kind and no adapter,
 // and the schema keeps no CHECK list of either. So two intents that each add a kind to an adapter
 // touch no file in common with one that adds a kind to another, and neither writes a migration.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync } from 'node:fs';
 
 const read = (f: string) => readFileSync(f, 'utf8');
-let stop: () => Promise<void>;
+const fixture = useLocal('outbox-per-adapter');
 let sql: (q: string) => Promise<{ name: string; def: string }[]>;
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-outbox-per-adapter-${process.pid}`
-	});
-	stop = local.stop;
-	sql = (q) => local.adapters.db.query(q);
+	sql = (q) => fixture.ctx.db.query(q);
 }, 60_000);
-afterAll(() => stop?.());
+
 const quoted = (s: string) => new RegExp(`['"\`]${s}['"\`]`);
 
 test('every outbox kind is declared by exactly one adapter file', async () => {

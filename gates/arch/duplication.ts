@@ -2,13 +2,13 @@
 // of 8 consecutive non-trivial lines (whitespace collapsed) that occur in more than one place in
 // api/, src/ and scripts/. Each extra occurrence counts once; overlapping windows merge. A rule,
 // not a ratchet: must be 0. Each copy is named on stderr beside the place it copies.
-import { Glob } from 'bun';
+import { files, text } from './lib';
 const W = 8;
 const seen = new Map<string, string>();
 const dupLines = new Set<string>();
 const copies: string[] = [];
-for (const f of new Glob('{api,src,scripts}/**/*.{ts,svelte}').scanSync('.')) {
-	const lines = (await Bun.file(f).text())
+for (const f of files('api', 'src', 'scripts').filter((f) => /\.(ts|svelte)$/.test(f))) {
+	const lines = text(f)
 		.split('\n')
 		.map((l, i) => ({ i, t: l.replace(/\s+/g, ' ').trim() }))
 		.filter((l) => l.t.length > 3 && !/^(\/\/|\*|\/\*|import |export \{|[})\]];?,?)$/.test(l.t));

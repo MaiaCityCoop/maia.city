@@ -11,7 +11,8 @@
 //   - subjects are named (I-xxx and title for an intent), not by a hash;
 //   - the canvas never fits a story so small that its text reads under 11 px, and no view's global
 //     style leaks into a flow node (the Waitlist's .mark pulled the icon over the text).
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import type { Lane, Outbox } from '../src/lib/flow/graph';
@@ -31,25 +32,17 @@ const files = (dir: string, ext: string): string[] =>
 				: []
 	);
 
-let stop = async () => {};
+useLocal('gate-story');
 let declarations: typeof import('../api/actors').declarations;
 let storyFaults: typeof import('../api/actors/story').storyFaults;
 let run: (name: string, input?: object) => Promise<any>;
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-story-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, admin);
 	declarations = (await import('../api/actors')).declarations;
 	storyFaults = (await import('../api/actors/story')).storyFaults;
 });
-afterAll(() => stop());
 
 const KINDS = ['intent', 'brain', 'billing', 'post', 'rule-evals', 'mail.invite'];
 

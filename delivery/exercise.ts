@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
+import { collect, plan, sourceHash, verdicts, bind, testFile, manifest } from './verify';
 import { compose } from './compose';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-integration-'));
@@ -41,6 +42,48 @@ try {
 			'fixture'
 		);
 	}
+	const files = [
+		[
+			'safety.test.ts',
+			`import {test,expect} from 'bun:test';import * as items from './shared';test('all fields',()=>expect(Object.keys(items)).toHaveLength(100));`
+		],
+		[
+			'values.test.ts',
+			`import {test,expect} from 'bun:test';import {item67} from './shared';test('reject item 67',()=>expect(item67).toBe(0));`
+		],
+		[
+			'extra.test.ts',
+			`import {test,expect} from 'bun:test'; import {item0} from './shared'; test('preserve first edit',()=>expect(item0).toBe(1));`
+		]
+	];
+	const inventory = files.map(([path, src]) => {
+		writeFileSync(join(dir, path), src);
+		git('add', path);
+		return { path, source: sourceHash(Buffer.from(src)) };
+	});
+	const tasks = inventory.map((i) => testFile(i.source, i.path));
+	const locations = new Map(tasks.map((g, i) => [g.mount, inventory[i].path]));
+	const checks = tasks.slice(0, 2);
+	const work = plan(checks, tasks);
+	assert.deepEqual(work.candidate, [tasks[2]]);
+	assert.equal(plan(checks, [testFile(hash('changed'), inventory[0].path)]).candidate.length, 1);
+	const moved = testFile(inventory[0].source, 'other/path.test.ts');
+	assert.equal(moved.definition, tasks[0].definition);
+	assert.notEqual(moved.key, tasks[0].key);
+	assert.equal(
+		plan([bind({ ...checks[0].check, filter: 'one' }, inventory[0].path)], tasks).candidate.length,
+		3
+	);
+	assert.throws(() => testFile('1234', 'test.ts'));
+	await assert.rejects(collect(dir, checks, new Map([[tasks[0].mount, inventory[1].path]]), 1));
+	const inputs = {
+		dependencies: hash('dependencies'),
+		toolchain: hash(Bun.version),
+		runner: hash('runner'),
+		environment: hash('local')
+	};
+	const manifestOf = (tip: string) =>
+		manifest(work, { ...inputs, tree: hash(git('rev-parse', tip + '^{tree}')) });
 	const base = commit(lines);
 	const change = (n: number, v: number) =>
 		commit(
@@ -49,24 +92,36 @@ try {
 		);
 	const heads = Array.from({ length: 65 }, (_, n) => change(n, 1));
 	const other = change(0, 2);
-	await rows("insert into delivery.policy values($1,array['security@1','tests@2'])", [
-		hash('policy')
-	]);
-	await rows('insert into delivery.stream(verified,policy) values($1,$2)', [base, hash('policy')]);
+	await rows('insert into delivery.policy values($1,$2)', [work.policy, work.required]);
+	await rows('insert into delivery.stream(verified,policy) values($1,$2)', [base, work.policy]);
 	const admit = async (h: string, d: string[] = [], i = randomUUID()) =>
 		(await one('select delivery.admit($1,$2,$3,$4) as id', [i, h, hash(h), d])).id;
 	const take = async () => one('select * from delivery.take()');
 	const report = async (id: string, bad: string[], tip: string | null) =>
-		rows('select delivery.compose($1,$2,$3,$4)', [id, bad, tip, tip ? hash(tip) : null]);
-	const finish = async (id: string, tip: string, ok: boolean, m = hash(tip)) =>
-		rows('select delivery.finish($1,$2,$3,$4,$5,$6)', [
+		rows('select delivery.compose($1,$2,$3,$4,$5)', [
+			id,
+			bad,
+			tip,
+			tip ? manifestOf(tip) : null,
+			work.candidate.map((c) => c.key)
+		]);
+	const finish = async (id: string, tip: string, ok: boolean, m = manifestOf(tip)) => {
+		writeFileSync(file, git('show', tip + ':shared.ts') + '\n');
+		const bundle = hash(git('show', tip + ':shared.ts'));
+		const readings = await collect(dir, [...work.protected, ...work.candidate], locations, 2);
+		assert.throws(() => verdicts(work, readings.slice(1), id, m, bundle));
+		assert.throws(() => verdicts(work, [...readings, readings[0]], id, m, bundle));
+		const { proof, results } = verdicts(work, readings, id, m, bundle);
+		assert.equal(Object.values(results).every(Boolean), ok);
+		return rows('select delivery.finish($1,$2,$3,$4,$5,$6)', [
 			id,
 			tip,
 			m,
-			hash('fixture proof'),
-			hash('fixture artifact'),
-			JSON.stringify({ 'security@1': true, 'tests@2': ok })
+			proof,
+			bundle,
+			JSON.stringify(results)
 		]);
+	};
 	const ids = await Promise.all(heads.map((h) => admit(h)));
 	assert.equal(new Set(ids).size, 65);
 	const bad = await admit(other);
@@ -95,7 +150,7 @@ try {
 					rows('select delivery.finish($1,$2,$3,$4,$5,$6)', [
 						job.id,
 						tip,
-						hash(tip),
+						manifestOf(tip),
 						hash('proof'),
 						hash('build'),
 						JSON.stringify(wrong)
@@ -129,14 +184,14 @@ try {
 		'65 independent edits to shared.ts verified, 1 conflict held, 1 dependent waiting, 16 competing selectors produced 1 lease'
 	);
 	// An abandoned job cannot overwrite a later result. A red group is isolated by subdivision.
-	const red = await admit(change(67, 1));
+	const recovered = await admit(change(70, 1));
 
 	const abandoned = await take();
 	await rows("update delivery.snapshot set deadline=now()-interval '1 minute' where id=$1", [
 		abandoned.id
 	]);
 	await assert.rejects(report(abandoned.id, [], heads[0]));
-	const green = await admit(change(68, 1));
+	const failing = await admit(change(67, 1));
 	const sibling = await admit(change(69, 1));
 	let split = false;
 	for (let i = 0; i < 4; i++) {
@@ -146,7 +201,7 @@ try {
 		assert(tip);
 		await report(j.id, [], tip);
 		const prior = await state();
-		const pass = !j.members.includes(red) && j.members.length === 1;
+		const pass = !j.members.includes(failing);
 		if (j.members.length > 1) split = true;
 		await finish(j.id, tip, pass);
 		if (!pass) assert.equal(await state(), prior);
@@ -156,9 +211,12 @@ try {
 		(await one('select state from delivery.change where id=$1', [sibling])).state,
 		'verified'
 	);
-	assert.equal((await one('select state from delivery.change where id=$1', [red])).state, 'failed');
 	assert.equal(
-		(await one('select state from delivery.change where id=$1', [green])).state,
+		(await one('select state from delivery.change where id=$1', [failing])).state,
+		'failed'
+	);
+	assert.equal(
+		(await one('select state from delivery.change where id=$1', [recovered])).state,
 		'verified'
 	);
 	console.log(

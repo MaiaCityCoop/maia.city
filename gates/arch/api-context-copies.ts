@@ -8,19 +8,9 @@
 // - one-row reads followed by a hand-written 404;
 // - dates converted by hand (instanceof Date).
 // Prints the sum. Target 0.
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { files as inputs, text as read } from './lib';
 
-const files = execFileSync('git', ['ls-files', 'api'], { encoding: 'utf8' })
-	.split('\n')
-	.filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
-const read = (f: string) => {
-	try {
-		return readFileSync(f, 'utf8');
-	} catch {
-		return ''; // listed but not in this checkout
-	}
-};
+const files = inputs('api').filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
 let total = 0;
 for (const f of files) {
 	const t = read(f);

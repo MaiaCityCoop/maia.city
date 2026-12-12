@@ -4,13 +4,14 @@
 // proof gate (I-209) builds its Lean package, 1 with no sorry.
 // I-239: with `trace`, the run goes under strace and the answer says what it read (its manifest).
 // I-306: on CI every run goes through the sandbox (scripts/gate-sandbox.ts), as its lane's user.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { readTrace, tracedCommand } from './gate-inputs';
 import {
 	GATE_TIMEOUT_MS,
 	readReport,
+	readSuites,
 	SHARED_TIMEOUT_MS,
 	sharedCommand,
 	testCommand,
@@ -59,6 +60,7 @@ export async function run(
 				: {
 						PATH: process.env.PATH ?? '',
 						HOME: process.env.HOME ?? '/tmp',
+						TMPDIR: realpathSync(tmpdir()),
 						TZ: 'UTC',
 						MAIA_SEED: '1',
 						CI: 'true'
@@ -127,10 +129,10 @@ export async function measure(ws: string, g: Measurable, record = false, lane = 
 
 /**
  * Many test gates in one process: its exit code and the JUnit report every file's value is read
- * from (suiteValue). Same clean environment and sandbox lane as one gate's run; not traced, so a
+ * from (readSuites). Same clean environment and sandbox lane as one gate's run; not traced, so a
  * gate that passes here reports no manifest.
  */
-export async function measureShared(ws: string, paths: string[], lane = 0) {
+async function measureShared(ws: string, paths: string[], lane = 0) {
 	const files = testFiles();
 	const r = await run(
 		ws,
@@ -141,4 +143,62 @@ export async function measureShared(ws: string, paths: string[], lane = 0) {
 		SHARED_TIMEOUT_MS
 	);
 	return { code: r.code, report: readReport(files), ms: r.ms, log: r.log };
+}
+
+// A bounded batch limits the work repeated after one bad file. Named tests,
+// metrics and proofs retain their own process and input trace.
+export function batches<G extends Measurable>(gates: G[], lanes: number) {
+	const shared: G[] = [];
+	const jobs: G[][] = [];
+	for (const gate of gates) {
+		if (gate.runner === 'test' && !gate.spec.name) shared.push(gate);
+		else jobs.push([gate]);
+	}
+	const width = Math.min(16, Math.ceil(shared.length / lanes));
+	for (let n = 0; n < shared.length; n += width) jobs.push(shared.slice(n, n + width));
+	return jobs;
+}
+
+type Reading = Awaited<ReturnType<typeof measure>>;
+// Every batch occupies one sandbox lane. A failed process contributes no
+// evidence. Re-run only its members, and report missing values as absent.
+export async function measureBatch<G extends Measurable>(
+	ws: string,
+	group: G[],
+	lane: number,
+	record = false
+) {
+	const results = new Map<G, Reading>();
+	if (group.length > 1) {
+		const r = await measureShared(
+			ws,
+			group.map((g) => g.spec.path),
+			lane
+		).catch((error: unknown) => {
+			console.warn('Retrying batch individually', String(error));
+			return null;
+		});
+		if (r?.code === 0) {
+			const suites = readSuites(r.report);
+			for (const gate of group) {
+				const suite = suites.get(gate.spec.path.replace(/^\.\//, ''));
+				if (suite?.value === 1)
+					results.set(gate, {
+						...suite,
+						log: `passed with ${group.length - 1} other test gates`,
+						inputs: undefined
+					});
+			}
+		}
+	}
+	for (const gate of group) {
+		if (results.has(gate)) continue;
+		try {
+			const m = await measure(ws, gate, record, lane);
+			if (Number.isFinite(m.value)) results.set(gate, m);
+		} catch (e) {
+			console.warn('Gate unavailable', gate.spec.path, String(e));
+		}
+	}
+	return results;
 }

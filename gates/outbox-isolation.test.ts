@@ -9,7 +9,8 @@
 //   - the merge path (checks, auto-merge, intent PRs) goes before upkeep (heal, dispatch);
 //   - a parked write crosses the watch's outbox_parked signal at once, naming its key and error,
 //     and is not counted as a write that waits.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterEach, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { Check, Forge } from '../api/forge';
 import type { User } from '../api/identity';
 import type { OpContext } from '../api/ops/registry';
@@ -23,7 +24,7 @@ const admin: User = {
 };
 let ctx: OpContext;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
-let stop = async () => {};
+useLocal('gate-isolation');
 let setForge: (f: Forge | null) => void = () => {};
 let outbox: typeof import('../api/ops/forge-outbox');
 
@@ -51,13 +52,6 @@ const check = (sha: string): Check => ({
 const healCi = { kind: 'heal', action: { do: 'dispatch', workflow: 'ci', ref: 'main' } } as const;
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-isolation-${process.pid}`
-	});
-	stop = local.stop;
 	ctx = (await import('../api/ops')).contextFor(admin);
 	sql = (q, p = []) => ctx.db.query(q, p);
 	({ setForge } = await import('../api/forge'));
@@ -71,7 +65,6 @@ afterEach(async () => {
 	setForge(null);
 	await sql('DELETE FROM forge_outbox');
 });
-afterAll(() => stop());
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
 	new Response(JSON.stringify(body), { status, headers });
