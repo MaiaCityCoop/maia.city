@@ -1,5 +1,6 @@
 import { testFile } from './verify';
 // Run against a new disposable PostgreSQL cluster on a private Unix socket only.
+import { once } from 'node:events';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -248,6 +249,11 @@ export type Exercise = Awaited<ReturnType<typeof exerciseFixture>>;
 export async function exerciseFixture() {
 	const dir = mkdtempSync(join(tmpdir(), 'maia-integration-'));
 	const db = new pg.Pool({ host: dir, port: 54839, database: 'postgres', max: 72 });
+	// Pool.end removes idle clients before their socket close callbacks run.
+	const closed: Promise<unknown>[] = [];
+	db.on('connect', (client) => {
+		closed.push(once(client, 'end'));
+	});
 	const run = (bin: string, ...args: string[]) =>
 		execFileSync(bin, args, { cwd: dir, encoding: 'utf8' }).trim();
 	const git = (...args: string[]) => run('git', ...args);
@@ -256,6 +262,7 @@ export async function exerciseFixture() {
 	async function close() {
 		try {
 			await db.end();
+			await Promise.all(closed);
 		} finally {
 			if (started) run('pg_ctl', '-D', 'data', '-m', 'fast', 'stop');
 			rmSync(dir, { recursive: true, force: true });
