@@ -1,0 +1,30 @@
+import { expect, test } from 'bun:test';
+import { liveRelease } from './helpers/live-release';
+const { activate, start, run, sql, signature } = liveRelease('snapshot-dashboard');
+test('the dashboard counts each open intent in its board column through observation', async () => {
+	await activate();
+	const counts = async () => (await run('dashboard.summary')).intents as Record<string, number>;
+	const baseline = await counts();
+	const added = async (column: string) => {
+		expect(await counts()).toEqual({ ...baseline, [column]: (baseline[column] ?? 0) + 1 });
+	};
+	const { id: intent } = await run('intent.create', { title: 'Claim me' });
+	await added('idea');
+	await run('intent.claim', { intent });
+	await added('working');
+	await sql("update claim set expires_at=now()-interval '1 minute' where intent_id=$1", [intent]);
+	await added('idea');
+	await run('intent.move', { intent, state: 'archived' });
+	expect(await counts()).toEqual(baseline);
+	const j = await start('c');
+	await added('merged');
+	await j.finish();
+	await added('merged');
+	await j.attest();
+	await added('proposal');
+	await run('release.sign', await signature());
+	await added('merged');
+	await j.observe();
+	expect(await sql('select state from intent where id=$1', [j.id])).toEqual([{ state: 'working' }]);
+	await added('live');
+});

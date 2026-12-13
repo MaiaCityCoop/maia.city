@@ -93,14 +93,14 @@ function normalise(p: P3[]): P3[] {
 export function clusters(nodes: GNode[], links: GLink[]): number[] {
 	const label = nodes.map((_, i) => i);
 	const near: [number, number][][] = nodes.map(() => []);
-	for (const [a, b, w] of edges(nodes, links)) (near[a].push([b, w]), near[b].push([a, w]));
+	for (const [a, b, w] of edges(nodes, links)) near[a].push([b, w]), near[b].push([a, w]);
 	for (let round = 0; round < 20; round++) {
 		let moved = false;
 		for (let i = 0; i < nodes.length; i++) {
 			const score = new Map<number, number>();
 			for (const [j, w] of near[i]) score.set(label[j], (score.get(label[j]) ?? 0) + w);
 			const best = [...score].sort((x, y) => y[1] - x[1] || x[0] - y[0])[0];
-			if (best && best[0] !== label[i]) ((label[i] = best[0]), (moved = true));
+			if (best && best[0] !== label[i]) (label[i] = best[0]), (moved = true);
 		}
 		if (!moved) break;
 	}
@@ -173,7 +173,7 @@ export function pick(points: ([number, number, number] | null)[], x: number, y: 
 	points.forEach((q, i) => {
 		if (!q) return;
 		const d = (q[0] - x) ** 2 + (q[1] - y) ** 2;
-		if (d <= bestD) ((best = i), (bestD = d));
+		if (d <= bestD) (best = i), (bestD = d);
 	});
 	return best;
 }

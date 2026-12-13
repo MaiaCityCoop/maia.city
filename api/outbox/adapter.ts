@@ -14,25 +14,18 @@ export type Budget = { perMinute: number; perHour: number };
 export type Kind<W> = {
 	key: (w: W) => string;
 	/** An object it answers rides on the reply to the actor that asked (I-262). */
-	deliver: (ctx: OpContext, w: W, left: Map<string, number>) => Promise<unknown>;
-	/** I-402: the merge path (a judge's check, auto-merge, an intent's PR) is sent before upkeep. */
+	deliver: (ctx: OpContext, w: W, rowId: string) => Promise<unknown>;
+	/** I-402: the delivery path is sent before upkeep. */
 	first?: true;
+	/** An irreversible send must be able to commit its reservation before network I/O. */
+	requiresCommit?: true;
 };
 
 /** What the engine drives, the same for every adapter whatever its writes. */
 export type Common = {
 	budget: Budget | (() => Promise<Budget>);
 	/** Whether this environment can send to the service at all; always when left out. */
-	reachable?: () => Promise<boolean>;
-	/**
-	 * I-287: the room left per target (a worker task) within the budget, counted together; a
-	 * drain passes it to deliver as left.
-	 */
-	room?: (ctx: OpContext) => Promise<Map<string, number>>;
-	/** I-350: one drain at a time reads its room and sends, or two would both spend it. */
-	alone?: true;
-	/** What a drain does after its rows were sent (a fire's trace). */
-	sent?: (ctx: OpContext, rows: { body: { kind: string }; task?: string }[]) => Promise<void>;
+	reachable?: (ctx: OpContext) => boolean | Promise<boolean>;
 };
 
 type Spec<W extends { kind: string }> = Common & {

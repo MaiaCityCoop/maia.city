@@ -10,7 +10,7 @@
 //   - a live URL becomes an artifact the post points at, through the `stories` adapter;
 //   - only a post a person approved is sent, with exactly the approved content.
 // Nothing here may reach zernio.com: the publisher is the fake, made to refuse where a test says.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 
@@ -18,13 +18,14 @@ import { actors, useLocal } from '../test/helpers/local';
 
 let zernio: typeof import('../api/zernio');
 let engine: typeof import('../api/ops/actors');
-let app: (typeof import('../api/index'))['app'];
+let app: typeof import('../api/index')['app'];
 const person = actors.admin;
 const agent: User = { ...actors.agent, session: 'mcp-stories-actor' };
 
 delete process.env.ZERNIO_API_KEY;
 // ctx is the person's; ops run as their agent unless a test names the person.
 const local = useLocal('gate-stories-actor', { as: person });
+const { provide } = local;
 const { ctx, sql } = local;
 const run = (name: string, input: object, user: User = agent) => local.run(name, input, user);
 
@@ -33,7 +34,6 @@ beforeAll(async () => {
 	engine = await import('../api/ops/actors');
 	app = (await import('../api/index')).app;
 });
-afterAll(() => zernio.setPublisher(null));
 
 async function approvedPost(text: string, scheduled_at = '2027-03-01T10:00:00Z') {
 	const { id: story } = await run('stories.create_story', { title: `Story ${text}` });
@@ -81,7 +81,7 @@ test('the post actor is declared: its states, transitions, messages and adapters
 
 test('publishing is an effect through the outbox, and the answer moves the actor', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const post = await approvedPost('Actor day 1: scheduled.');
 	const out = await run('stories.publish', { post });
 	expect(out.state).toBe('scheduled');
@@ -128,7 +128,7 @@ test('a retry never posts twice: a refused send is sent again, a second publish 
 		if (refuse) throw new Error('zernio POST /posts: 503 unavailable');
 		return publish(p);
 	};
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const post = await approvedPost('Actor day 2: Zernio was down.');
 	const out = await run('stories.publish', { post });
 	// Out but unanswered: publishing, and neither publish nor edit is open to a person now.
@@ -167,7 +167,7 @@ async function lastPublish(post: string) {
 
 test('a missed webhook is healed by the tick: posted with its URL as an artifact, or failed', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const ok = await approvedPost('Actor day 3: published, webhook lost.');
 	const bad = await approvedPost('Actor day 3: failed, webhook lost.');
 	await run('stories.publish', { post: ok });
@@ -209,7 +209,7 @@ test('a missed webhook is healed by the tick: posted with its URL as an artifact
 
 test('cancel and reschedule go through the actor; cancel brings the post back to approved', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const post = await approvedPost('Actor day 4: moved, then taken back.');
 	await run('stories.publish', { post });
 	const id = (await actor(post)).data.external_id;

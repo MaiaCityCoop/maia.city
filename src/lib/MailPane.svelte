@@ -36,9 +36,13 @@
 				<dd><time datetime={mail.created_at}>{longStamp(mail.created_at)}</time></dd>
 			</dl>
 			<p class="tags text-xs">
-				<span class="tag">{mail.direction === 'out' ? 'Sent' : 'Received'}</span>
-				{#if mail.flow}<span class="tag">{mail.flow}</span>{/if}
-				{#if mail.status}<span class="tag" class:loud>{mail.status}</span>{/if}
+				<span class="tag mail-tag">{mail.direction === 'out' ? 'Sent' : 'Received'}</span>
+				{#if mail.flow}
+					<span class="tag mail-tag">{mail.flow}</span>
+				{/if}
+				{#if mail.status}
+					<span class="tag mail-tag" class:loud>{mail.status}</span>
+				{/if}
 			</p>
 		</header>
 		{#if mail.events.length}
@@ -46,7 +50,9 @@
 				{#each mail.events as e, i (i)}
 					<li>
 						<b>{e.type}</b>
-						{#if e.at}<time datetime={e.at}>{stamp(e.at)}</time>{/if}
+						{#if e.at}
+							<time datetime={e.at}>{stamp(e.at)}</time>
+						{/if}
 					</li>
 				{/each}
 			</ol>
@@ -54,12 +60,14 @@
 		{#if mail.attachments.length}
 			<ul class="chips text-xs" aria-label="Attachments">
 				{#each mail.attachments as a, i (i)}
-					<li class="chip">{a.name || 'unnamed'} <span>{a.type} {bytes(a.size)}</span></li>
+					<li class="chip mail-tag">{a.name || 'unnamed'} <span>{a.type} {bytes(a.size)}</span></li>
 				{/each}
 			</ul>
 		{/if}
 		<div class="body">{mail.text || '(no text)'}</div>
-		{#if mail.html}<p class="note text-sm">An HTML part is kept; only the text is shown.</p>{/if}
+		{#if mail.html}
+			<p class="note text-sm">An HTML part is kept; only the text is shown.</p>
+		{/if}
 	{:else if loading}
 		<p class="quiet" role="status">Opening…</p>
 	{:else}
@@ -111,17 +119,10 @@
 	.tag,
 	.chip {
 		padding: 0.1rem var(--space-2);
-		border: 1px solid var(--line);
-		border-radius: var(--radius-pill);
 		background: var(--card-2);
-		color: var(--muted);
 	}
 	.chip span {
 		color: var(--muted);
-	}
-	.loud {
-		color: var(--red);
-		border-color: currentColor;
 	}
 	.events {
 		color: var(--muted);

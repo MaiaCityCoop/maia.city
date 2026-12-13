@@ -1,3 +1,4 @@
+import { seedVerdict } from '../test/helpers/historical';
 // G (I-75) Artifact counts tell the truth. 2026-12-07 the dashboard said 5830 files stored: every
 // blob was counted, and they were gate run logs and gate sources; artifact files were 0. Its 55
 // links and 21 'commits, PRs, paths' disagreed with the Artifacts page (67 links, 0). Now the
@@ -10,10 +11,9 @@ import { activeGate } from '../test/helpers/active-gate';
 import { b64, claims, gateDef } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
-const { run, ci: ciAs, actors } = useLocal('gate-counts');
+const { run, ctx, actors } = useLocal('gate-counts');
 const admin = actors.admin;
 const push = claims.main('b'.repeat(40), { runId: 'r1' });
-const ci = (name: string, input: object) => ciAs(name, input, push);
 
 test('stored blobs that are no artifact are not counted; files and links match the page', async () => {
 	// Leftovers: a gate source and a blob nobody made an artifact of (like a run log).
@@ -65,7 +65,7 @@ test('no commits, PRs, paths group is left on the dashboard or the Artifacts pag
 	).not.toMatch(/'git'/);
 });
 
-test('the judge keeps a log only for a failing verdict, and the gate page opens it', async () => {
+test('historical failure logs open from the gate page and passing verdicts have no stored log', async () => {
 	const g = await activeGate(
 		admin,
 		gateDef('gates/logs.test.ts', {
@@ -74,7 +74,7 @@ test('the judge keeps a log only for a failing verdict, and the gate page opens 
 		})
 	);
 	const report = (value: number, log: string) =>
-		ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value, log });
+		seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value, log }, push);
 	await report(1, 'all 3 tests passed');
 	await report(0, 'expected 1, got 0');
 	const { verdicts } = await run('gate.get', { id: g.id });

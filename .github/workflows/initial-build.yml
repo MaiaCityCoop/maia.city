@@ -1,0 +1,103 @@
+# I-439. Compare the reviewed preview and policy pins
+# to Live at integration. Review any change to the pins on protected main.
+name: Build reviewed initial archive
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  quality:
+    if: github.repository == 'MaiaCityCoop/maia.city' && github.ref == 'refs/heads/main' && github.sha == inputs.runner && github.run_attempt == 1
+    uses: ./.github/workflows/ci.yml
+    with:
+      candidate: ${{ github.sha }}
+  build:
+    if: github.ref == 'refs/heads/main' && github.sha == inputs.runner && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      POLICY: 'ade539918b4118a36674a465bf37d6629f551b7dee8028fafbe7ff0836fa43df'
+    outputs:
+      id: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.check.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: runner
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/checkout@v4
+        with:
+          path: ws
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./runner/.github/actions/snapshot-runner
+      - name: Read only the pinned public preview blob
+        shell: bash
+        env:
+          REF_PIN: '9897045425ee68d41e8113cd35dca3db66988dc7'
+          DATA_PIN: '2c41406f1bdcae074a9d5ac563f0838d985e15b4b7d5fe8af05ec23bd9196d20'
+        run: |
+          set -euo pipefail
+          [[ "$REF_PIN" =~ ^[0-9a-f]{40}$ && "$DATA_PIN" =~ ^[0-9a-f]{64}$ && "$POLICY" =~ ^[0-9a-f]{64}$ ]]
+          test "$(git -C runner rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C ws rev-parse HEAD)" = "$GITHUB_SHA"
+          curl --proto '=https' --max-filesize 1048576 -fsS "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$REF_PIN/.rehearsal-preview.json" -o preview.json
+          printf '%s  preview.json\n' "$DATA_PIN" | sha256sum --check -
+          test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          (cd runner && bun --no-env-file delivery/rehearse.ts ../preview.json) > plan.json
+          jq -e --arg sha "$GITHUB_SHA" --arg policy "$POLICY" '.base == $sha and .policy == $policy and .intent == "I-439" and .required > 0' plan.json
+      - name: Measure and package without deployment or signing permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          env -i HOME="$HOME" PATH="$PATH" bun --no-env-file runner/delivery/rehearse-linux.ts | tee measurement.log
+      - id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f evidence/release.tar && test ! -L evidence/release.tar
+          digest="$(sha256sum evidence/release.tar | cut -d' ' -f1)"
+          tail -1 measurement.log | jq -se --slurpfile p plan.json --arg sha "$GITHUB_SHA" --arg policy "$POLICY" --arg digest "$digest" 'length == 1 and (.[0] | .candidate == $sha and .policy == $policy and .bundle == $digest and .passed == ($p[0].required + $p[0].extra))'
+          (cd runner && bun --no-env-file delivery/bootstrap.ts "$GITHUB_SHA" ../evidence/release.tar "$digest")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: initial-archive
+          path: evidence/release.tar
+          if-no-files-found: error
+  attest:
+    needs: [quality, build]
+    if: github.ref == 'refs/heads/main' && github.sha == inputs.runner && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - name: Require immutable artifact and digest pins
+        env:
+          ID: ${{ needs.build.outputs.id }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: '[[ "$ID" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.id }}
+          merge-multiple: true
+          path: package
+      - name: Verify the exact subject without executing package code
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test -f package/release.tar && test ! -L package/release.tar
+          printf '%s  package/release.tar\n' "$DIGEST" | sha256sum --check -
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: package/release.tar

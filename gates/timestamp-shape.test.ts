@@ -3,32 +3,24 @@
 // columns as the ISO string the API has always answered (Date#toISOString), so no op converts a
 // date by hand: G-354's dates count (instanceof Date in api/) is 0.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { spawnSync } from 'node:child_process';
 import pg from 'pg';
 import type { Database } from '../api/adapters';
 
 let db: Database;
 let pgDb: Database;
-let stop = async () => {};
+let pool: pg.Pool;
+useLocal('gate-timestamps');
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-timestamps-${process.pid}`
-	});
 	const { getAdapters } = await import('../api/adapters');
 	const { pgDatabase } = await import('../api/adapters/pg');
 	db = getAdapters().db;
-	const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+	pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
 	pgDb = pgDatabase(pool);
-	stop = async () => {
-		await pool.end();
-		await local.stop();
-	};
 });
-afterAll(() => stop());
+afterAll(() => pool.end());
 
 const SQL = `SELECT '2026-12-10 11:40:30.101+00'::timestamptz AS tz,
 	'2026-12-10 11:40:30.101'::timestamp AS plain,

@@ -10,7 +10,7 @@
 // non-admin lands on the journey at their level, every "Become a citizen" leads there, and the
 // membership shows the level and the next step; the checkout is offered only at level 3 while the
 // invite holds (the browser test checks a fresh traveler).
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,6 +36,7 @@ const person = (id: string, email: string | null) => ({
 });
 const admin = { ...person('u-admin', 'admin@example.org'), role: 'admin', liveRole: 'admin' };
 const local = useLocal('citizen', { as: admin as never });
+const { provide } = local;
 const { sql } = local;
 const run = (name: string, input: object, user: object = admin) =>
 	local.run(name, input, user as never);
@@ -111,8 +112,8 @@ async function expectMatrix(paying: boolean) {
 beforeAll(async () => {
 	app = (await import('../api/index')).app;
 	ops = await import('../api/ops');
-	const { setPolar } = await import('../api/billing/polar');
-	setPolar({
+
+	provide('polar', {
 		customers: {
 			getStateExternal: async (u: string) => states[u] ?? unpaid(u),
 			iterList: async function* () {
@@ -147,9 +148,6 @@ beforeAll(async () => {
 	);
 	expect(checkouts).toHaveLength(1);
 }, 30_000);
-afterAll(async () => {
-	(await import('../api/billing/polar')).setPolar(null as never);
-});
 
 test('the matrix: before anyone pays, nobody is a citizen on any read', async () => {
 	await expectMatrix(false);

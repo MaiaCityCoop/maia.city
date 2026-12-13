@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { ada, useBrain } from '../test/helpers/brain';
 import { levelOf } from '../api/onboarding/levels';
 
-const { run, sql } = useBrain('billing-onboarding');
+const { provide, run, sql } = useBrain('billing-onboarding');
 const traveler = (id: string, name: string, email: string | null = null) => ({
 	...ada,
 	id,
@@ -31,12 +31,10 @@ const NOW = new Date('2026-12-08T12:00:00Z');
 const HOUR = 3_600_000;
 
 const mail = () => import('../api/mail');
-const setPolar = async (fake: unknown) =>
-	(await import('../api/billing/polar')).setPolar(fake as never);
 
 async function fakePolar(known: string[] = []) {
 	const calls: [string, ...unknown[]][] = [];
-	await setPolar({
+	provide('polar', {
 		customers: {
 			getExternal: async (externalId: string) => {
 				calls.push(['getExternal', externalId]);
@@ -48,14 +46,13 @@ async function fakePolar(known: string[] = []) {
 		},
 		checkouts: {
 			create: async (body: object) => (
-				calls.push(['checkout', body]),
-				{ url: 'https://sandbox/co/1' }
+				calls.push(['checkout', body]), { url: 'https://sandbox/co/1' }
 			)
 		}
 	});
 	return calls;
 }
-afterEach(() => setPolar(null));
+afterEach(() => provide('polar', null));
 
 async function reset() {
 	await sql(`DELETE FROM onboarding_invite`);
