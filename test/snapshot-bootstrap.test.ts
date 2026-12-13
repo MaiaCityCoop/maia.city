@@ -13,10 +13,16 @@ const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).diges
 
 const step = 'env/20261213002100_delivery_reapproval.sql';
 const activation = 'build/login/activate/index.html';
+const shell = (version: string) => `<script>
+	const kit = { version: "${version}" };
+	import("../../_app/immutable/entry/start.fixture.js");
+	import("../../_app/immutable/entry/app.fixture.js");
+</script>`;
 const fixture = (
 	sha: string,
 	edit: (files: Map<string, string>) => void,
-	page: string | null = 'app'
+	page: string | null = shell(sha),
+	version = sha
 ) =>
 	releaseFixture(
 		sha,
@@ -25,7 +31,10 @@ const fixture = (
 			files.set('db/migrations/lock/' + step + '.blake3', sourceHash(Buffer.from('select 2')));
 			edit(files);
 		},
-		page === null ? {} : { [activation]: page }
+		{
+			'build/_app/version.json': JSON.stringify({ version }),
+			...(page === null ? {} : { [activation]: page })
+		}
 	);
 
 test('offline bootstrap pins the local main ref and archive and rejects a self-consistent substitute', () => {
@@ -71,8 +80,12 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 		expect(() => verifyBootstrap(root, previous, archive, digest)).toThrow('checkout changed');
 		for (const value of ['', digest.slice(0, 63), 'a'.repeat(64)])
 			expect(() => verifyBootstrap(root, main, archive, value)).toThrow('digest');
-		const substitute = (edit: (files: Map<string, string>) => void, page?: string | null) => {
-			const replacement = fixture(main, edit, page);
+		const substitute = (
+			edit: (files: Map<string, string>) => void,
+			page?: string | null,
+			version?: string
+		) => {
+			const replacement = fixture(main, edit, page, version);
 			writeFileSync(archive, replacement);
 			return () => verifyBootstrap(root, main, archive, sha(replacement));
 		};
@@ -81,7 +94,20 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 		const replacePage = (page: string | null) => substitute(() => {}, page);
 		expect(replacePage(null)).toThrow('Missing activation page');
 		expect(replacePage('')).toThrow('Empty output ' + activation);
-		replacePage('tampered');
+		const page = shell(main);
+		expect(replacePage(shell(previous))).toThrow('Activation version mismatch');
+		expect(substitute(() => {}, page, previous)).toThrow('Activation version mismatch');
+		expect(replacePage(page.replace('app.fixture', 'app.absent'))).toThrow(
+			'Invalid activation asset'
+		);
+		expect(replacePage(page.replace('import(', 'href='))).toThrow('Missing activation entry');
+		for (const url of [
+			'../../_app/immutable/chunks/lost.js',
+			'../../_app/immutable/assets/lost.css',
+			'https://other.invalid/app.js'
+		])
+			expect(replacePage(`${page}<link href="${url}">`)).toThrow('Invalid activation asset');
+		replacePage(`${page}<!-- changed -->`);
 		expect(verify).toThrow('digest mismatch');
 		expect(substitute((files) => files.set('candidate', `${previous}\n`))).toThrow(
 			'candidate mismatch'

@@ -3,6 +3,30 @@ import { gitBlobId } from '../api/gates/git-oid';
 import { trustedCheckout, verifyOrigin } from './actions';
 import { verifiedArtifact } from './artifact';
 
+// Check the generated SvelteKit shell without executing any package code.
+function verifyActivation(files: ReadonlyMap<string, Buffer>, version: string) {
+	const page = files.get('build/login/activate/index.html')?.toString();
+	if (!page) throw Error('Missing activation page');
+	if (
+		files.get('build/_app/version.json')?.toString() !== JSON.stringify({ version }) ||
+		/\bversion:\s*"([^"]+)"/.exec(page)?.[1] !== version
+	)
+		throw Error('Activation version mismatch');
+	const missing = new Set(['start', 'app']);
+	for (const [, kind, url] of page.matchAll(
+		/\b(href\s*=|src\s*=|import\s*\()\s*["']([^"']*)["']/g
+	)) {
+		if (
+			!url.startsWith('../../_app/immutable/') ||
+			!files.has(`build/${url.slice('../../'.length)}`)
+		)
+			throw Error('Invalid activation asset');
+		const entry = /\/entry\/(start|app)\.[\w-]+\.js$/.exec(url);
+		if (entry && kind.startsWith('import')) missing.delete(entry[1]);
+	}
+	if (missing.size) throw Error('Missing activation entry');
+}
+
 // Offline integrity check only. The reviewer supplies the archive pin independently
 // after checking build provenance. Nothing here issues deployment authorization.
 export function verifyBootstrap(
@@ -17,7 +41,7 @@ export function verifyBootstrap(
 	verifyOrigin(git, reviewedMain);
 	const { hash: artifact, files } = verifiedArtifact(archive, reviewedMain, expectedDigest);
 	// The initial signer must be able to reach policy review without the board.
-	if (!files.get('build/login/activate/index.html')?.length) throw Error('Missing activation page');
+	verifyActivation(files, reviewedMain);
 	const inputs = [
 		'neon.ts',
 		'api/jobs.ts',
