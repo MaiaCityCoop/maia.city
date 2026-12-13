@@ -1,6 +1,6 @@
 // I-375: G-38's measure (gates/arch/duplication.ts) proved on a throwaway tree. It counts an
 // 8-line block written twice, in two files or in one, names the copy on stderr, and leaves a
-// block that occurs once, short repeats and code outside api/, src/ and scripts/ alone.
+// block that occurs once, short repeats and code outside api/, src/, delivery/ and scripts/ alone.
 import { expect, test } from 'bun:test';
 import { on as plant } from './helpers/measure';
 
@@ -34,4 +34,10 @@ test('distinct blocks, 7-line repeats and files outside the scanned folders coun
 	});
 	expect(r.count).toBe(0);
 	expect(r.log).toBe('');
+});
+
+test('the trusted runner shares the same duplication limit as the API', () => {
+	const r = on({ 'api/a.ts': block('k'), 'delivery/b.ts': block('k') });
+	expect(r.count).toBe(8);
+	expect(r.log).toContain('delivery/b.ts');
 });

@@ -1,151 +1,50 @@
-// G (I-251) Live switches a PR's auto-merge on itself, on every push.
-// v2 (I-379): this is main's file; the active version had diverged from it since #672.
-// 2026-12-10: a workflow minted the App's token after every CI run only to switch auto-merge on,
-// though live already hears every push through GitHub's webhook. Now:
-//   - a ready PR into main from this repository gets auto-merge switched on by live, through the
-//     outbox, when it opens, reopens, becomes ready and on every push (a push can switch it off);
-//   - unsent switches for one PR merge into the newest head;
-//   - drafts, other bases and forks are left alone;
-//   - a PR GitHub calls already clean (or unstable, I-96) is merged at the head live saw, as a squash.
-import { afterEach, beforeAll, expect, test } from 'bun:test';
-import { useNetwork } from '../api/services/transport';
-import { generateKeyPairSync } from 'node:crypto';
-import type { AutoMerge, Forge } from '../api/forge';
-import type { User } from '../api/identity';
+import { expectOnlyVerifiers } from '../test/helpers/forge-effects';
+import { expect, test } from 'bun:test';
 import { recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
+import { REPOSITORY } from '../api/urls';
 
-const admin: User = { id: 'u-merge', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const REPO = 'MaiaCityCoop/maia.city';
-const { ctx, sql } = useLocal('gate-automerge', { as: admin });
-let setForge: (f: Forge | null) => void = () => {};
-let events: typeof import('../api/ops/github-events');
-
-const switched: AutoMerge[] = [];
-let refuse = false;
-const { forge } = recordingForge({
-	autoMerge: async (pr) => {
-		switched.push(pr);
-		if (refuse) throw new Error('github /graphql: 403');
-		return 'enabled';
+const facts = { conflict: false, review: false, queued: false, checks: [] };
+let reads = 0;
+const recorder = recordingForge({
+	pulls: async (numbers) => {
+		expect(numbers).toEqual([77]);
+		reads++;
+		return { 77: facts };
+	},
+	openPr: async () => {
+		throw Error('delivery attempted a PR write');
 	}
 });
-let delivery = 0;
-const pr = (o: {
-	action?: string;
-	draft?: boolean;
-	base?: string;
-	repo?: string;
-	head?: string;
-}) => ({
-	action: o.action ?? 'opened',
-	pull_request: {
-		number: 77,
-		node_id: 'PR_node77',
-		draft: o.draft ?? false,
-		base: { ref: o.base ?? 'main' },
-		head: {
-			sha: o.head ?? 'a'.repeat(40),
-			ref: 'avenMAIA/i-77',
-			repo: { full_name: o.repo ?? REPO }
+const { ctx, sql } = useLocal('no-auto-merge', { forge: recorder.forge });
+
+test('PR deliveries refresh facts without scheduling writes for any head, base or author', async () => {
+	const { applyDelivery } = await import('../api/ops/github-events');
+	let n = 0;
+	for (const action of ['opened', 'reopened', 'ready_for_review', 'synchronize', 'edited'])
+		for (const [draft, base, repo] of [
+			[false, 'main', REPOSITORY],
+			[true, 'main', REPOSITORY],
+			[false, 'next', REPOSITORY],
+			[false, 'main', 'fork/repo']
+		] as const) {
+			const sha = (++n).toString(16).padStart(40, '0');
+			const pull_request = {
+				number: 77,
+				node_id: 'PR_node77',
+				draft,
+				base: { ref: base },
+				head: { sha, ref: 'feature', repo: { full_name: repo } }
+			};
+			expect(await applyDelivery(ctx, String(n), 'pull_request', { action, pull_request })).toEqual(
+				{ refreshed: 1, closed: 0 }
+			);
+			expect(await sql('select head_sha, facts from pr_facts where pr_number=77')).toEqual([
+				{ head_sha: sha, facts }
+			]);
 		}
-	}
-});
-const deliver = (payload: object) =>
-	events.applyDelivery(ctx, `d-${++delivery}`, 'pull_request', payload as never);
-
-beforeAll(async () => {
-	({ setForge } = await import('../api/forge'));
-	events = await import('../api/ops/github-events');
-});
-afterEach(async () => {
-	switched.length = 0;
-	refuse = false;
-	setForge(null);
-	await sql('DELETE FROM forge_outbox');
-});
-
-test('a ready PR into main from this repository is switched on when it opens and on every push', async () => {
-	setForge(forge);
-	await deliver(pr({ action: 'opened' }));
-	await deliver(pr({ action: 'synchronize', head: 'b'.repeat(40) }));
-	expect(switched).toEqual([
-		{ number: 77, node: 'PR_node77', head: 'a'.repeat(40) },
-		{ number: 77, node: 'PR_node77', head: 'b'.repeat(40) }
-	]);
-});
-
-test('drafts, other bases, forks and other actions are left alone', async () => {
-	setForge(forge);
-	await deliver(pr({ draft: true }));
-	await deliver(pr({ base: 'next' }));
-	await deliver(pr({ repo: 'someone/fork' }));
-	await deliver(pr({ action: 'labeled' }));
-	expect(switched).toEqual([]);
-	// Becoming ready is the moment a draft is switched on.
-	await deliver(pr({ action: 'ready_for_review' }));
-	expect(switched).toHaveLength(1);
-});
-
-test('unsent switches for one PR merge into the newest head', async () => {
-	setForge(forge);
-	refuse = true;
-	await deliver(pr({ head: '1'.repeat(40) }));
-	await deliver(pr({ action: 'synchronize', head: '2'.repeat(40) }));
-	await deliver(pr({ action: 'synchronize', head: '3'.repeat(40) }));
-	const rows = await sql(
-		`SELECT body FROM forge_outbox WHERE sent_at IS NULL AND kind = 'automerge'`
-	);
-	expect(rows).toHaveLength(1);
-	expect(rows[0].body.pr.head).toBe('3'.repeat(40));
-	refuse = false;
-	switched.length = 0;
-	await sql('UPDATE forge_outbox SET not_before = now() WHERE sent_at IS NULL');
-	const { drain } = await import('../api/ops/forge-outbox');
-	await drain(ctx);
-	expect(switched.map((s) => s.head)).toEqual(['3'.repeat(40)]);
-});
-
-test('a PR GitHub calls already clean is merged at the head live saw, as a squash', async () => {
-	const { privateKey } = generateKeyPairSync('rsa', {
-		modulusLength: 2048,
-		privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
-		publicKeyEncoding: { type: 'spki', format: 'pem' }
-	});
-	const env = { id: process.env.MAIA_BOT_APP_ID, key: process.env.MAIA_BOT_PRIVATE_KEY };
-	process.env.MAIA_BOT_APP_ID = '1';
-	process.env.MAIA_BOT_PRIVATE_KEY = privateKey;
-	const calls: { url: string; method: string; body: string }[] = [];
-	useNetwork(async (url: string | URL, init: RequestInit = {}) => {
-		const u = String(url);
-		calls.push({ url: u, method: init.method ?? 'GET', body: String(init.body ?? '') });
-		const body = u.endsWith('/installation')
-			? { id: 7 }
-			: u.endsWith('/access_tokens')
-				? { token: 't', expires_at: new Date(Date.now() + 3_600_000).toISOString() }
-				: u.endsWith('/graphql')
-					? { errors: [{ message: 'Pull request Pull request is in clean status' }] }
-					: { merged: true };
-		return new Response(JSON.stringify(body), { status: 200 });
-	});
-	try {
-		setForge(null);
-		const { getForge } = await import('../api/forge');
-		const app = getForge();
-		expect(app?.autoMerge).toBeDefined();
-		expect(await app!.autoMerge!({ number: 9, node: 'PR_9', head: 'c'.repeat(40) })).toBe('merged');
-		const merge = calls.find((c) => c.url.endsWith('/pulls/9/merge'));
-		expect(merge?.method).toBe('PUT');
-		expect(JSON.parse(merge!.body)).toEqual({ merge_method: 'squash', sha: 'c'.repeat(40) });
-		const graphql = calls.find((c) => c.url.endsWith('/graphql'));
-		expect(graphql!.body).toContain('enablePullRequestAutoMerge');
-		expect(graphql!.body).toContain('SQUASH');
-	} finally {
-		useNetwork(null);
-		setForge(null);
-		if (env.id === undefined) delete process.env.MAIA_BOT_APP_ID;
-		else process.env.MAIA_BOT_APP_ID = env.id;
-		if (env.key === undefined) delete process.env.MAIA_BOT_PRIVATE_KEY;
-		else process.env.MAIA_BOT_PRIVATE_KEY = env.key;
-	}
+	expect(reads).toBe(n);
+	expect(await sql('select kind from forge_outbox')).toEqual([]);
+	expect(await sql("select kind from actor_message where kind in ('pipeline','pr')")).toEqual([]);
+	await expectOnlyVerifiers(sql, recorder);
 });

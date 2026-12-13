@@ -1,34 +1,10 @@
 // I-159: a fresh traveler lands on the journey at level 1 and never sees a checkout before level
 // 3: not on the journey, not on the membership (which names the next step instead), not on the
 // game screen, whose "Become a citizen" leads back to the journey.
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { LIVE, signUp } from './accounts';
 
-const LIVE = 'http://localhost:5174'; // local stand-in for the live account system
 const run = Date.now().toString(36);
-
-/** A signed-up person on live, with a virtual passkey authenticator. */
-async function signUp(browser: Browser, name: string): Promise<Page> {
-	const context = await browser.newContext();
-	const page = await context.newPage();
-	const cdp = await context.newCDPSession(page);
-	await cdp.send('WebAuthn.enable');
-	await cdp.send('WebAuthn.addVirtualAuthenticator', {
-		options: {
-			protocol: 'ctap2',
-			transport: 'internal',
-			hasResidentKey: true,
-			hasUserVerification: true,
-			isUserVerified: true,
-			automaticPresenceSimulation: true
-		}
-	});
-	await page.goto(LIVE);
-	await page.getByRole('button', { name: 'Join the waitlist' }).click();
-	await page.getByPlaceholder('Your name').fill(name);
-	await page.getByRole('button', { name: 'Claim my place' }).click();
-	await expect(page.getByRole('button', { name: `Account: ${name}` })).toBeVisible();
-	return page;
-}
 
 test('fresh traveler never sees a checkout before level 3', async ({ browser }) => {
 	// The first account on a fresh live is an admin; make sure ours is a traveler.

@@ -2,7 +2,7 @@
 	// I-114: the Brain view's other screens, all read only: the log day by day, an agent's
 	// questions with the answers given, the quiet hours (upkeep) and their state, and the settings
 	// (the opt-in jobs and checks). I-123: dreaming is always on and no setting, so it is not here.
-	import { errorText, op } from './data.svelte';
+	import { action, op, query } from './data.svelte';
 	import * as b from './brain';
 
 	let {
@@ -11,38 +11,35 @@
 		onMemory
 	}: { screen: b.Screen; tick?: number; onMemory: (id: string) => void } = $props();
 
-	let items = $state<unknown[]>([]);
-	let next = $state<string | null>(null);
-	let jobs = $state<b.Job[]>([]);
-	let checks = $state<b.Checks | null>(null);
-	let error = $state<string | null>(null);
-	const fail = (e: unknown) => (error = errorText(e));
-
-	async function load(more = false) {
-		if (screen === 'hours' || screen === 'settings') checks = await op<b.Checks>('brain.checks');
-		if (screen === 'settings') return void (jobs = await op<b.Job[]>('brain.jobs'));
-		const page = await op<b.Page>('brain.list', {
-			kind: screen,
-			...(more && next ? { cursor: next } : {})
-		});
-		items = more ? [...items, ...page.items] : page.items;
-		next = page.next;
-	}
-	$effect(() => {
+	const list = query(async () => {
 		void tick;
-		load().catch(fail);
+		const checks =
+			screen === 'hours' || screen === 'settings' ? await op<b.Checks>('brain.checks') : null;
+		const jobs = screen === 'settings' ? await op<b.Job[]>('brain.jobs') : [];
+		const page = screen === 'settings' ? null : await op<b.Page>('brain.list', { kind: screen });
+		return { page, checks, jobs };
 	});
-	const rows = $derived(b.rowsOf(screen, items, checks, jobs));
+	let page = $derived(list.value?.page);
+	const more = action(async () => {
+		const current = page;
+		if (!current?.next) return;
+		const next = await op<b.Page>('brain.list', { kind: screen, cursor: current.next });
+		if (page === current) page = { ...next, items: [...current.items, ...next.items] };
+	});
+	const error = $derived(list.error ?? more.error);
+	const rows = $derived(
+		list.value ? b.rowsOf(screen, page?.items ?? [], list.value.checks, list.value.jobs) : []
+	);
 </script>
 
 {#if error}
 	<p class="error" role="alert">{error}</p>
 {/if}
-<ul class="list">
+<ul class="list card" aria-busy={list.loading || more.busy}>
 	{#each rows as r (r.id)}
 		<li class="row" class:head={r.head} class:waiting={r.waiting}>
 			{#if r.meta}
-				<span class="meta">{r.meta}</span>
+				<span class="meta text-caption">{r.meta}</span>
 			{/if}
 			{#if r.open}
 				<button type="button" class="link" onclick={() => onMemory(r.open!)}>{r.text}</button>
@@ -51,16 +48,24 @@
 			{/if}
 		</li>
 	{:else}
-		<li class="row meta">Nothing here yet.</li>
+		{#if list.loading && !list.value}
+			<li class="row meta text-caption"><span role="status">Loading…</span></li>
+		{:else if !error}
+			<li class="row meta text-caption">Nothing here yet.</li>
+		{/if}
 	{/each}
-	{#if next}
-		<li><button type="button" onclick={() => load(true).catch(fail)}>More</button></li>
+	{#if page?.next}
+		<li>
+			<button type="button" disabled={list.loading || more.busy} onclick={() => more.run()}>
+				{more.busy ? 'Loading…' : 'More'}
+			</button>
+		</li>
 	{/if}
 </ul>
 {#if screen === 'questions'}
-	<p class="note">Read only. Answer through your agent.</p>
+	<p class="note text-caption">Read only. Answer through your agent.</p>
 {:else if screen === 'settings'}
-	<p class="note">
+	<p class="note text-caption">
 		Dreaming is always on: a Claude session dreams every few hours when something is new. The jobs
 		above are read only.
 	</p>
@@ -71,9 +76,6 @@
 		list-style: none;
 		margin: 0 0 1rem;
 		padding: 0.4rem;
-		border-radius: var(--radius);
-		background: var(--card);
-		box-shadow: var(--shadow);
 	}
 	.row {
 		display: grid;
@@ -89,7 +91,6 @@
 		box-shadow: inset 3px 0 var(--amber);
 	}
 	.meta {
-		font-size: 0.75rem;
 		color: var(--muted);
 		text-transform: capitalize;
 	}
@@ -102,10 +103,6 @@
 		color: var(--navy);
 	}
 	.note {
-		font-size: 0.75rem;
 		color: var(--muted);
-	}
-	.error {
-		color: var(--red);
 	}
 </style>

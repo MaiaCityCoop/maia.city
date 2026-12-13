@@ -1,9 +1,78 @@
+import * as z from 'zod';
+import { intentKey, intentId, fenced, title, type Write, TXID, intentsAmong } from './intent-edit';
+import { attach, type ArtifactIn, artifactIn } from './artifacts';
+import { defineOp, OpError, type OpContext } from './registry';
+
+/** I-275: the columns every reader gets of a trace record (t), causation and structured fields too. */
+export const TRACE_COLUMNS = `t.id, t.kind, t.title, t.description, t.summary, t.outcome, t.session,
+	t.actor, t.agent, t.at, t.subject, t.cause, t.correlation, t.data`;
+
+/** Appends one trace record about the given entities, with its artifacts. */
+export async function appendTrace(
+	ctx: OpContext,
+	t: {
+		about: string[];
+		kind: string;
+		title: string;
+		description?: string;
+		summary?: string;
+		outcome?: string;
+		session?: string;
+		artifacts?: ArtifactIn[];
+		/** I-275: an actor instance (kind:key), the message that caused it, its trip, structured fields. */
+		subject?: string;
+		cause?: string;
+		correlation?: string;
+		data?: unknown;
+	}
+): Promise<Write> {
+	const id = crypto.randomUUID();
+	const [row] = await ctx.db.query<Write>(
+		`WITH t AS (
+		   INSERT INTO trace (id, kind, title, description, summary, outcome, session, actor, agent,
+		                      subject, cause, correlation, data)
+		   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $10, $11, $12, $13, $14::jsonb) RETURNING id
+		 ), r AS (
+		   INSERT INTO ref (from_id, rel, to_id) SELECT $1, 'about', unnest($9::uuid[]) RETURNING 1
+		 ) SELECT (SELECT id FROM t) AS id, ${TXID}`,
+		[
+			id,
+			t.kind,
+			// I-348: a record the server derives never fails its op on the trace's limits.
+			t.title.slice(0, 200),
+			(t.description ?? '').slice(0, 280),
+			t.summary ?? '',
+			t.outcome ?? 'ok',
+			// Agents: the MCP session; a session the agent names itself still wins.
+			t.session ?? (ctx.user.agent ? (ctx.user.session ?? null) : null),
+			ctx.user.name,
+			t.about,
+			ctx.user.agent ? (ctx.user.client ?? null) : null,
+			t.subject ?? null,
+			t.cause ?? null,
+			t.correlation ?? null,
+			t.data === undefined ? null : JSON.stringify(t.data)
+		]
+	);
+	let txid = row.txid;
+	for (const r of t.artifacts ?? []) txid = (await attach(ctx, id, r)).txid;
+	return { id, txid };
+}
+
+const traceKind = z.enum([
+	'note',
+	'tried',
+	'rejected',
+	'tested',
+	'decided',
+	'learned',
+	'blocked',
+	'measured',
+	'state'
+]);
 // I-275: one read of the one trace. A subject's timeline (an actor instance by kind:key; an intent,
 // post or any entity by its id, with the records about it) or a whole round trip by its correlation
 // id, oldest first, filterable by kind. The flow view (I-263) and the watcher (I-271) read it.
-import * as z from 'zod';
-import { intentId, TRACE_COLUMNS } from './intents';
-import { defineOp, OpError, type OpContext } from './registry';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,6 +114,31 @@ export async function traceOf(
 }
 
 export const traceOps = [
+	defineOp({
+		name: 'trace.append',
+		kind: 'mutation',
+		description:
+			'Write one memory record at every checkpoint while working. Shape: kind (note, tried, rejected, tested, decided, learned, blocked, measured); title (one line, max 200: what happened or was decided); description (one line, max 280: why it matters); summary (Markdown, max 8000: context, what exactly happened or was measured, what it means next); outcome (ok, fail, open); artifacts (what it rests on that someone can open: links by url, files by blob hash; commits and PRs go in the text); about (the intent, plus any other intent, gate or entity it names, by id). Records are never edited.',
+		input: z.object({
+			intent: intentKey.optional(),
+			about: z.array(z.uuid()).max(20).optional(),
+			kind: traceKind.exclude(['state']),
+			title: title(200),
+			description: z.string().trim().max(280).optional(),
+			summary: z.string().max(8000).optional(),
+			outcome: z.enum(['ok', 'fail', 'open']).optional(),
+			artifacts: z.array(artifactIn).max(20).optional(),
+			session: z.string().max(200).optional()
+		}),
+		run: async (ctx, i) => {
+			const about = [...(i.about ?? [])];
+			if (i.intent !== undefined) about.unshift(await intentId(ctx, i.intent));
+			if (!about.length) throw new OpError(400, 'bad_input: intent or about is required');
+			return fenced(ctx, await intentsAmong(ctx, about), async (ctx) => {
+				return appendTrace(ctx, { ...i, about });
+			});
+		}
+	}),
 	defineOp({
 		name: 'trace.of',
 		kind: 'query',

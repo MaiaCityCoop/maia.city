@@ -1,12 +1,12 @@
+import type { AiMessage } from '../api/ai';
 // I-55: avenMAIA never claims an action she did not run. Seen 2026-12-07: "delegate intent 52,
 // 51 and 50" got "Done ... all delegated [tools used: execute ok]" with no call made, because
 // past answers carried that line in her own text. What changed now comes from the ops that ran.
-import { beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
-let setAiGateway: (g: any) => void;
 const admin: User = {
 	id: 'u-grounded',
 	name: 'Ada',
@@ -14,26 +14,21 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { run: runOp } = useLocal('gate-grounded', {
+const { provide, run: runOp } = useLocal('gate-grounded', {
 	as: admin,
 	env: { REDPILL_API_KEY: 'rp-test' }
-});
-
-beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
 });
 
 type Msg = { role: string; content: string | null };
 const CLAIM = 'Done, I-50, I-51 and I-52 are delegated.\n\n[tools used: search ok, execute ok]';
 
 /** The model answers with `turns` in order; returns her result and what the model was sent. */
-async function chat(message: string, turns: unknown[]) {
+async function chat(message: string, turns: AiMessage[]) {
 	const seen: Msg[][] = [];
 	let i = 0;
-	setAiGateway({
+	provide('ai', {
 		chat: async (o: { messages: Msg[] }) => (
-			seen.push(structuredClone(o.messages)),
-			{ message: turns[i++], verified: true }
+			seen.push(structuredClone(o.messages)), { message: turns[i++], verified: true }
 		)
 	});
 	const out = await runOp('maia.chat', { message }, admin);

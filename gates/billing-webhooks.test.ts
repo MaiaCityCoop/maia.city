@@ -6,7 +6,7 @@
 // revoked or ended, none), never from the event's name; other events change nothing; the hourly
 // reconcile (I-267: the billing actor's tick) writes every customer from Polar's state, and a
 // failed read takes nothing away.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { createHmac } from 'node:crypto';
 import { citizenshipOf, verifyWebhook } from '../api/billing/polar-events';
 import { useLocal } from '../test/helpers/local';
@@ -14,7 +14,7 @@ import { useLocal } from '../test/helpers/local';
 const SECRET = 'polar_whs_test_secret';
 const PRODUCT = 'prod_citizen';
 let app: any;
-const { sql } = useLocal('billing');
+const { provide, sql } = useLocal('billing');
 const states: Record<string, any> = {};
 let failing = new Set<string>();
 
@@ -58,10 +58,10 @@ const isCitizen = async (user: string) => ['active', 'trialing'].includes(await 
 
 beforeAll(async () => {
 	app = (await import('../api/index')).app;
-	const { setPolar } = await import('../api/billing/polar');
+
 	// The fake answers as the 2026-10 SDK does: snake_case, the external id positional.
 	const empty = (u: string) => ({ id: `cus_${u}`, external_id: u, active_subscriptions: [] });
-	setPolar({
+	provide('polar', {
 		customers: {
 			getStateExternal: async (externalId: string) => {
 				if (failing.has(externalId)) throw new Error('network down');
@@ -82,9 +82,6 @@ beforeAll(async () => {
 		 VALUES ('http://localhost:0/webhooks/polar', 'wh_1', $1, '[]', now())`,
 		[SECRET]
 	);
-});
-afterAll(async () => {
-	(await import('../api/billing/polar')).setPolar(null as never);
 });
 
 test('the signature law: raw body, the stored secret, five minutes', () => {

@@ -14,13 +14,19 @@
 </script>
 
 {#if href}
-	<a class="chip" {href} target="_blank" rel="noopener noreferrer" title={r.note || r.title}>
+	<a
+		class="chip radius-pill text-source"
+		{href}
+		target="_blank"
+		rel="noopener noreferrer"
+		title={r.note || r.title}
+	>
 		<Icon name={icon} size={13} /><span>{label}</span>
 	</a>
 {:else if r.blob_hash}
 	<button
 		type="button"
-		class="chip"
+		class="chip radius-pill text-source"
 		onclick={open}
 		title={r.note || r.title}
 		aria-label={`Open ${r.title}`}
@@ -31,17 +37,15 @@
 
 <style>
 	.chip {
+		font-weight: inherit;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
 		max-width: 100%;
 		padding: 0.15rem 0.55rem;
 		border: 1px solid var(--line);
-		border-radius: 999px;
 		background: var(--card-2);
 		color: var(--ink);
-		font: inherit;
-		font-size: 0.74rem;
 		text-decoration: none;
 		cursor: pointer;
 	}

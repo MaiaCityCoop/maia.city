@@ -2,9 +2,9 @@
 	// Every gate, grouped by its Skill (I-69): the law of the system, read-only (I-17). Measured
 	// gates lead with their numbers: the latest value large beside its limit, and its trend on
 	// main (I-52).
-	import { allPages, errorText } from './data.svelte';
-	import { ago } from './format';
-	import { onMount } from 'svelte';
+	import { allPages, query } from './data.svelte';
+	import { ago, plural, short } from './format';
+	import { readingSource, type GateReading } from './gate-numbers';
 	import type { Gate } from './intents.svelte';
 	import GateRow from './GateRow.svelte';
 	import { SKILLS } from '../../api/shared';
@@ -26,14 +26,7 @@
 	type LibraryGate = Omit<Gate, 'required' | 'pass' | 'skill'> & {
 		state: 'draft' | 'active' | 'retired';
 		def_hash: string | null;
-		latest: {
-			pass: boolean;
-			value: number;
-			limit: number;
-			commit_sha: string;
-			pr_number: number | null;
-			at: string;
-		} | null;
+		latest: GateReading | null;
 		/** Values of the last 20 verdicts on main, oldest first. */
 		trend: number[];
 		required_by: number;
@@ -42,9 +35,9 @@
 		skill_line: string | null;
 	};
 
-	let all = $state<LibraryGate[]>([]);
-	let loaded = $state(false);
-	let error = $state<string | null>(null);
+	const library = query(() => allPages<LibraryGate>('gate.library'), { every: 60_000 });
+	const all = $derived(library.error ? [] : (library.value ?? []));
+	const error = $derived(library.error);
 	let filter = $state('all');
 	const FILTERS = ['all', 'global', 'test', 'metric', 'review', 'proof', 'manual'];
 	const matches = (g: LibraryGate, f: string) =>
@@ -90,13 +83,14 @@
 			g.runner,
 			g.scope === 'global' ? 'global' : '',
 			measured(g)
-				? `${g.rule}${g.latest ? ` · ${g.latest.pr_number ? `PR #${g.latest.pr_number}` : 'main'} ${g.latest.commit_sha.slice(0, 7)} · ${ago(g.latest.at)}` : ''}`
+				? `${g.rule}${g.latest ? ` · ${readingSource(g.latest)} ${short(g.latest.commit_sha)} · ${ago(g.latest.at)}` : ''}`
 				: g.strength,
-			g.required_by ? `${g.required_by} ${g.required_by === 1 ? 'intent' : 'intents'}` : ''
+			g.required_by ? plural(g.required_by, 'intent') : ''
 		]
 			.filter(Boolean)
 			.join(' · ');
-	const measured = (g: LibraryGate) => g.runner === 'test' || g.runner === 'metric';
+	const measured = (g: LibraryGate) =>
+		g.runner === 'test' || g.runner === 'metric' || g.runner === 'proof';
 
 	// I-196: an open Skill names the top bar, its filters are the left aside, its facts the right.
 	useShell(() =>
@@ -109,16 +103,6 @@
 				}
 			: {}
 	);
-
-	onMount(async () => {
-		try {
-			all = await allPages<LibraryGate>('gate.library');
-		} catch (e) {
-			error = errorText(e);
-		} finally {
-			loaded = true;
-		}
-	});
 </script>
 
 {#if error}
@@ -131,28 +115,26 @@
 			{@const guidelines = group.gates.filter(isGuideline).length}
 			<button
 				type="button"
-				class="tile"
+				class="tile panel"
 				data-state={stateOf(group.gates)}
 				aria-label={`Open ${group.skill}`}
 				onclick={() => onSkill(group.skill)}
 			>
-				<span class="dot"></span>
-				<span class="tile-name">{group.skill}</span>
-				<span class="tile-line">{group.line}</span>
-				<span class="tile-count">
-					{group.gates.length - guidelines}
-					{group.gates.length - guidelines === 1 ? 'gate' : 'gates'} · {guidelines}
-					{guidelines === 1 ? 'guideline' : 'guidelines'}
+				<span class="dot radius-circle"></span>
+				<span class="tile-name text-lg">{group.skill}</span>
+				<span class="tile-line text-copy">{group.line}</span>
+				<span class="tile-count text-aside">
+					{plural(group.gates.length - guidelines, 'gate')} · {plural(guidelines, 'guideline')}
 				</span>
 			</button>
 		{:else}
-			{#if loaded}
-				<p class="empty">No gates yet.</p>
+			{#if !library.loading}
+				<p class="empty padded">No gates yet.</p>
 			{/if}
 		{/each}
 	</div>
 {:else}
-	<ul class="list">
+	<ul class="list panel">
 		{#each shown as g (g.id)}
 			<li>
 				<GateRow
@@ -161,15 +143,15 @@
 					description={g.description}
 					status={status(g)}
 					value={measured(g) && g.latest ? Number(g.latest.value) : null}
-					limit={measured(g) && g.latest ? Number(g.latest.limit) : null}
-					trend={measured(g) ? g.trend : []}
+					limit={measured(g) && g.latest?.limit != null ? Number(g.latest.limit) : null}
+					trend={measured(g) && !g.latest?.snapshot ? g.trend : []}
 					meta={meta(g)}
 					{onOpen}
 				/>
 			</li>
 		{:else}
-			{#if loaded}
-				<li class="empty">No gates in {skill}.</li>
+			{#if !library.loading}
+				<li class="empty padded">No gates in {skill}.</li>
 			{/if}
 		{/each}
 	</ul>
@@ -214,10 +196,7 @@
 		gap: 0.3rem;
 		text-align: left;
 		padding: 1rem 1.1rem 0.9rem;
-		border-radius: var(--radius, 14px);
 		border: 1px solid var(--line);
-		background: var(--card);
-		box-shadow: var(--shadow);
 		cursor: pointer;
 		font: inherit;
 		color: var(--ink);
@@ -231,42 +210,26 @@
 		right: 1rem;
 		width: 0.6rem;
 		height: 0.6rem;
-		border-radius: 50%;
 		background: var(--muted);
 	}
 	.tile[data-state='pass'] .dot {
-		background: var(--green, #2e8b57);
+		background: var(--green);
 	}
 	.tile[data-state='fail'] .dot {
-		background: var(--red, #c0392b);
+		background: var(--red);
 	}
 	.tile-name {
 		font-weight: 700;
-		font-size: 1.1rem;
 	}
 	.tile-line {
 		color: var(--muted);
-		font-size: 0.88rem;
 	}
 	.tile-count {
 		margin-top: 0.3rem;
-		font-size: 0.82rem;
 		color: var(--muted);
-	}
-	.error {
-		color: var(--red);
-	}
-	.empty {
-		color: var(--muted);
-		padding: 1rem;
 	}
 	.list {
-		list-style: none;
-		margin: 0;
 		padding: 0.4rem 1rem;
-		background: var(--card);
-		border-radius: var(--radius);
-		box-shadow: var(--shadow);
 	}
 	.list li + li {
 		border-top: 1px solid var(--line);

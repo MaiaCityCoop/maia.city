@@ -57,11 +57,16 @@
 
 <div class="grid" aria-busy={lib.loading}>
 	{#each shown as r (r.id)}
-		<button type="button" class="card" data-group={artifactGroup(r)} onclick={() => onOpen(r.id)}>
+		<button
+			type="button"
+			class="card panel panel-control radius-sm"
+			data-group={artifactGroup(r)}
+			onclick={() => onOpen(r.id)}
+		>
 			<!-- I-284: an image or a link with a picture shows its thumbnail; else the file tile. -->
 			{#if r.thumbnail_hash}
 				<BlobImage
-					class="tile thumb"
+					class="tile thumb radius-tile"
 					hash={r.thumbnail_hash}
 					url={r.thumbnail_url}
 					alt=""
@@ -72,28 +77,28 @@
 				{@render tile()}
 			{/if}
 			{#snippet tile()}
-				<span class="tile">
+				<span class="tile radius-tile">
 					<Icon name={r.blob_hash ? 'file' : (KIND_ICON[r.kind] ?? 'link')} size={20} />
 					<span class="type">{r.blob_type ?? r.kind}</span>
 				</span>
 			{/snippet}
 			<span class="body">
-				<span class="eyebrow">
+				<span class="eyebrow text-2xs">
 					{r.kind}{#if r.subtype}
 						· {subtypeLabel(r.subtype)}
 					{/if}
 					· {ago(r.created_at)}
 				</span>
-				<span class="title">{r.title}</span>
-				<span class="source">{artifactSource(r)}</span>
+				<span class="title text-item">{r.title}</span>
+				<span class="source text-source">{artifactSource(r)}</span>
 				{#if r.description || r.note}
 					<span class="note">{r.description || r.note}</span>
 				{/if}
 				{#if r.status === 'partial'}
-					<span class="partial">No transcript or text</span>
+					<span class="partial text-foot">No transcript or text</span>
 				{/if}
 			</span>
-			<span class="refs" title="referenced by">{r.refs}</span>
+			<span class="refs radius-pill text-tiny" title="referenced by">{r.refs}</span>
 		</button>
 	{:else}
 		{#if !lib.loading}
@@ -128,29 +133,17 @@
 {/snippet}
 
 <style>
-	.error {
-		color: var(--red);
-	}
-	.empty {
-		color: var(--muted);
-	}
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 		gap: 0.6rem;
 	}
 	.card {
-		all: unset;
-		box-sizing: border-box;
-		cursor: pointer;
 		display: grid;
 		grid-template-columns: 3.4rem minmax(0, 1fr) auto;
 		gap: 0.8rem;
 		align-items: start;
 		padding: 0.75rem;
-		border-radius: var(--radius-sm);
-		background: var(--card);
-		box-shadow: var(--shadow);
 		transition: transform 0.15s ease;
 	}
 	.card:hover {
@@ -161,7 +154,6 @@
 	}
 	.grid :global(.tile) {
 		height: 3.4rem;
-		border-radius: 10px;
 		display: grid;
 		place-items: center;
 		align-content: center;
@@ -176,7 +168,6 @@
 		padding: 0;
 	}
 	.partial {
-		font-size: 0.66rem;
 		color: var(--muted);
 	}
 	.card[data-group='file'] .tile {
@@ -189,8 +180,8 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 0.5rem;
-		letter-spacing: 0.06em;
+		font-size: var(--text-file-type);
+		letter-spacing: var(--tracking-compact);
 		text-transform: uppercase;
 		opacity: 0.8;
 	}
@@ -199,25 +190,20 @@
 		gap: 0.15rem;
 		min-width: 0;
 	}
-	.body .eyebrow {
-		font-size: 0.6rem;
-	}
 	.title {
 		color: var(--ink);
 		font-weight: 500;
-		font-size: 0.92rem;
 		line-height: 1.3;
 		overflow-wrap: anywhere;
 	}
 	.source {
-		font-size: 0.74rem;
 		color: var(--muted);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.note {
-		font-size: 0.76rem;
+		font-size: var(--text-summary);
 		color: var(--text);
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -228,9 +214,7 @@
 	.refs {
 		min-width: 1.4rem;
 		padding: 0.1rem 0.4rem;
-		border-radius: 999px;
 		background: var(--bg);
-		font-size: 0.7rem;
 		text-align: center;
 		color: var(--muted);
 	}

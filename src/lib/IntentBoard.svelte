@@ -1,42 +1,31 @@
 <script lang="ts">
-	// Read-only but for one button: agents write through the MCP; people read, and sign the
-	// Proposal column for live (I-11).
-	import { errorText, op } from './data.svelte';
-	import { ago } from './format';
-	import { onDestroy, onMount } from 'svelte';
+	import './board.css';
+	import { action, visibleInterval } from './data.svelte';
+	import { ago, short, localTime } from './format';
+	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
+	import SignPolicy from './SignPolicy.svelte';
 	import SignRelease from './SignRelease.svelte';
 	import { Board } from './intents.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
-	import { COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, type Column } from './stages';
-	import { waitingReason } from '../../api/shared';
+	import { activity, COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, type Column } from './stages';
+	import { waitingReason, waitText } from '../../api/shared';
 
 	let { onOpen }: { onOpen: (name: string) => void } = $props();
 
-	/** I-56: what waits for a person, asked here instead of in a chat. */
-	type Decisions = { intents: { id: string; name: string; title: string; question: string }[] };
-	let decisions = $state<Decisions>({ intents: [] });
-	/** I-87: each card's progress (gates and todos together). I-61, I-220: what each open PR
-	 * waits on comes live from the board (board.prs), pushed as GitHub's webhook reports it. */
-	let counts = $state<Record<string, Counts>>({});
-	/** I-260: what each unlanded intent still waits for (its needs), by id. */
-	let waits = $state<Record<string, string>>({});
-	/** Asks an op and keeps its answer; a failed ask keeps the last one. Both share the tick. */
-	const into = <T>(name: string, keep: (v: T) => void) => op<T>(name).then(keep, () => {});
-	const loadAll = () => {
-		into<Decisions>('decision.list', (d) => (decisions = d));
-		into<Record<string, Counts>>('intent.progress', (c) => (counts = c));
-		into<Record<string, string>>('intent.waits', (w) => (waits = w));
-	};
 	const NONE: Counts = { gates: 0, green: 0, todos: 0, done: 0 };
 
 	const board = new Board();
-	let error = $state<string | null>(null);
+	const decisions = $derived(
+		board.intents
+			.filter((i) => i.needs_decision)
+			.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.seq - a.seq)
+	);
+	const connect = action(async () => board.start());
 	let now = $state(Date.now());
-	const tick = setInterval(() => {
+	visibleInterval(() => {
 		now = Date.now();
-		loadAll();
 	}, 30_000);
 
 	/** I-70: Live folds into a narrow strip; collapsed unless this browser remembers it open. */
@@ -50,42 +39,31 @@
 	/** I-291: the intents the pending release's review shows as its own cards. */
 	let carried = $state<string[]>([]);
 
-	/** Cards per column (I-43, I-58): delegated ideas under Waiting, claimed ones under Define. */
-	const inColumn = (col: Column) =>
-		board.intents.filter((i) => columnOf(i, !!board.claimOf(i.id, now)) === col);
+	const groups = $derived.by(() =>
+		Object.groupBy(board.intents, (i) => columnOf(i, !!board.claimOf(i.id, now)))
+	);
+	const inColumn = (col: Column) => groups[col] ?? [];
 
 	onMount(() => {
 		liveOpen = localStorage.getItem(LIVE_KEY) === 'open';
-		loadAll();
-		try {
-			board.start();
-		} catch (e) {
-			error = errorText(e);
-		}
-	});
-	onDestroy(() => {
-		board.stop();
-		clearInterval(tick);
+		void connect.run();
+		return () => board.stop();
 	});
 </script>
 
-<!-- I-48: the board fills the viewport; each column scrolls on its own, never the page.
-     I-57: no page header or counters; the columns run to the bottom.
-     I-80: no stage strip either; each column's header names its stage and count. The sync state
-     stays readable as data-status on each column, without a visible dot. -->
 <div class="intents">
-	{#if board.error || error}
-		<p class="error" role="alert">{board.error ?? error}</p>
+	{#if board.error || connect.error}
+		<p class="error" role="alert">{board.error ?? connect.error}</p>
 	{/if}
 
-	{#if decisions.intents.length}
+	{#if board.status === 'live' && decisions.length}
 		<section class="decisions" aria-label="Waiting for a person">
 			<h3 class="eyebrow">Waiting for a person</h3>
 			<ul>
-				{#each decisions.intents as d (d.id)}
+				{#each decisions as d (d.id)}
 					<li>
-						<button type="button" class="link" onclick={() => onOpen(d.name)}>
-							{d.name}: {d.question}
+						<button type="button" class="decision-link" onclick={() => onOpen('I-' + d.seq)}>
+							{`I-${d.seq}`}: {d.needs_decision}
 						</button>
 					</li>
 				{/each}
@@ -93,7 +71,6 @@
 		</section>
 	{/if}
 
-	<!-- I-70: Live folds into a narrow strip with its name and count set vertically. -->
 	<div class="board">
 		{#each COLUMNS as s (s)}
 			<section
@@ -134,65 +111,78 @@
 							</button>
 						{/if}
 					</header>
-					<!-- I-77: the sign button spans the column, between its title and its cards. -->
+
 					{#if s === 'proposal'}
 						<div class="sign-row">
-							<SignRelease bind:carried {onOpen} />
+							<SignPolicy />
+							<SignRelease
+								bind:carried
+								deploying={board.intents.some((i) => i.phase === 'deploying')}
+								{onOpen}
+								revision={inColumn(s)
+									.map((i) => `${i.id}-${i.updated_at}`)
+									.join(',')}
+							/>
 						</div>
 					{/if}
-					{#each inColumn(s).filter((i) => !carried.includes(i.id)) as i (i.id)}
-						{@const c = board.claimOf(i.id, now)}
+					{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}
+						{@const c = s === 'live' ? undefined : board.claimOf(i.id, now)}
+						{@const status = activity(i, !!c)}
 						<button
 							type="button"
 							class="card"
+							data-revision={i.revision_state}
 							aria-label={`Open I-${i.seq} ${i.title}`}
 							onclick={() => onOpen(`I-${i.seq}`)}
 						>
-							<span class="eyebrow">I-{i.seq} · {ago(i.state_since, now)}</span>
+							<span class="eyebrow"
+								>I-{i.seq} ·
+								{i.verified_snapshot
+									? `S-${i.verified_snapshot}`
+									: i.revision_head
+										? short(i.revision_head)
+										: ago(i.state_since, now)}</span
+							>
 							<span class="title">{i.title}</span>
-							{#if i.state === 'merged' && i.next_at}
-								<span class="claim" title="On next; it moves to Proposal once next's checks pass">
-									being checked on next · {ago(i.next_at, now)}
-								</span>
+							{#if status}
+								<span class="claim text-compact">{status}</span>
 							{/if}
-							{#if i.queued_at}
-								<span class="claim" title="GitHub's merge queue is testing its PR on top of main">
-									queued to merge · {ago(i.queued_at, now)}
-								</span>
-							{/if}
-							{#if i.needs_decision}
-								<span class="decision" title="Waits for a person's decision (intent.decide)">
+							{#if board.status === 'live' && i.needs_decision}
+								<span
+									class="decision text-compact"
+									title="Waits for a person's decision (intent.decide)"
+								>
 									<Icon name="stop" size={12} /> Needs a decision: {i.needs_decision}
 								</span>
 							{/if}
-							{#if i.pr_number && (i.state === 'defined' || i.state === 'working')}
-								<span class="claim">
+							{#if board.status === 'live' &&
+								!i.phase &&
+								i.pr_number &&
+								(i.state === 'defined' || i.state === 'working')}
+								<span class="claim text-compact">
 									{waitingReason(board.prs[i.pr_number], i.needs_decision)}
 								</span>
 							{/if}
-							{#if waits[i.id]}
-								<span class="claim" title="Its work starts when these land (I-260)">
-									waits for {waits[i.id]}
+							{#if i.waits?.length}
+								<span class="claim text-compact" title="Its work starts when these land (I-260)">
+									waits for {waitText(i.waits)}
 								</span>
 							{/if}
 							{#if i.delegate_to && !c}
-								<span class="claim">
+								<span class="claim text-compact">
 									delegated to {i.delegate_to === 'claude' ? 'Claude' : i.delegate_to}
 								</span>
 							{/if}
 							{#if c}
-								<span
-									class="claim"
-									title={`Lease until ${new Date(c.expires_at).toLocaleTimeString()}`}
-								>
+								<span class="claim text-compact" title={`Lease until ${localTime(c.expires_at)}`}>
 									{c.agent ?? c.actor} · {ago(c.claimed_at, now)}
 								</span>
 							{/if}
 							{#if i.pr_number}
-								<span class="foot">PR #{i.pr_number}</span>
+								<span class="foot text-foot">PR #{i.pr_number}</span>
 							{/if}
-							<!-- I-87: gates and todos reached, the same number as the detail circle. -->
-							<ProgressBar class="bar" value={progress(counts[i.id] ?? NONE)} />
+
+							<ProgressBar class="bar" value={progress(i.progress ?? NONE)} />
 						</button>
 					{/each}
 				{/if}
@@ -204,7 +194,7 @@
 <style>
 	.decisions {
 		border: 1px solid var(--red);
-		border-radius: 0.6rem;
+		border-radius: var(--radius-notice);
 		padding: 0.6rem 0.9rem;
 		margin-bottom: 0.8rem;
 	}
@@ -213,25 +203,14 @@
 		padding: 0;
 		list-style: none;
 	}
-	.decisions .link {
-		all: unset;
-		cursor: pointer;
-		font-size: 0.85rem;
-		color: var(--ink);
-	}
 	.decision {
 		display: flex;
 		gap: 0.3rem;
 		align-items: baseline;
-		font-size: 0.78rem;
 		color: var(--red);
 	}
 	.claim {
-		font-size: 0.78rem;
 		color: var(--amber-ink);
-	}
-	.error {
-		color: var(--red);
 	}
 
 	.intents {
@@ -243,9 +222,7 @@
 	.board {
 		flex: 1;
 		min-height: 0;
-		display: grid;
-		grid-template-columns: repeat(8, minmax(150px, 1fr));
-		gap: 0.45rem;
+		grid-template-columns: repeat(5, minmax(150px, 1fr));
 		align-items: stretch;
 		overflow-x: auto;
 		overflow-y: hidden;
@@ -255,8 +232,6 @@
 		min-height: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		background: var(--card);
-		border-radius: var(--radius);
 		box-shadow: var(--shadow);
 		padding: 0 0.4rem;
 		/* I-57: the column runs to the bottom of the screen; its last card scrolls clear of the nav pill. */
@@ -269,23 +244,12 @@
 		position: sticky;
 		top: 0;
 		z-index: var(--z-raised);
-		padding-top: 0.5rem;
 		background: var(--card);
-		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.35rem;
-		margin: 0 0.25rem 0.45rem;
-		color: var(--ink);
-	}
-	.column h3 {
-		margin: 0;
-		flex: 1;
-		font-size: 0.64rem;
 	}
 	/* I-70: a collapsed Live column takes a narrow strip, its name and count read top to bottom. */
 	.board:has(> .collapsed) {
-		grid-template-columns: repeat(7, minmax(150px, 1fr)) 2.4rem;
+		grid-template-columns: repeat(4, minmax(150px, 1fr)) 2.4rem;
 	}
 	.column.collapsed {
 		padding: 0;
@@ -312,7 +276,6 @@
 	}
 	.strip .eyebrow {
 		margin: 0;
-		font-size: 0.64rem;
 	}
 	.fold {
 		all: unset;
@@ -325,46 +288,24 @@
 	.fold:hover {
 		color: var(--ink);
 	}
-	.n {
-		font-family: var(--serif);
-		font-size: 1.05rem;
-		color: var(--ink);
-	}
 	.card {
-		all: unset;
-		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
-		width: 100%;
-		cursor: pointer;
-		background: var(--card-2);
-		border-radius: var(--radius-sm);
 		padding: 0.35rem 0.5rem;
 		margin-bottom: 0.25rem;
-		box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
 		transition:
 			transform 0.15s ease,
 			box-shadow 0.15s ease;
 	}
 	.card:hover {
 		transform: translateY(-1px);
-		box-shadow: var(--shadow);
-	}
-	.card:focus-visible {
-		outline: 2px solid var(--amber);
-		outline-offset: 2px;
 	}
 	.card .eyebrow {
 		margin: 0 0 0.1rem;
-		font-size: 0.6rem;
 	}
 	.title {
 		margin: 0;
-		font-family: var(--serif);
 		font-weight: 400;
-		font-size: 0.92rem;
-		line-height: 1.2;
-		color: var(--ink);
 		/* I-70: at most two lines. */
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -374,7 +315,6 @@
 	}
 	.foot {
 		margin-top: 0.2rem;
-		font-size: 0.66rem;
 		color: var(--muted);
 	}
 	/* I-87: a thin line under the card, filled as far as gates and todos are reached. */
@@ -383,12 +323,12 @@
 	}
 	@media (max-width: 760px) {
 		.board {
-			grid-template-columns: repeat(8, 85vw);
+			grid-template-columns: repeat(5, 85vw);
 			scroll-snap-type: x mandatory;
 			padding-bottom: 0.75rem;
 		}
 		.board:has(> .collapsed) {
-			grid-template-columns: repeat(7, 85vw) 2.4rem;
+			grid-template-columns: repeat(4, 85vw) 2.4rem;
 		}
 		/* I-293: the board clips below its padding, so the shadow must fade out inside it. */
 		.column {

@@ -64,20 +64,22 @@ export async function startLocal(opts: {
 		maxConnections: 8
 	});
 	await socket.start();
-	process.env.DATABASE_URL = `postgresql://postgres@${socket.getServerConn()}/postgres?sslmode=disable`;
+	const databaseUrl = `postgresql://postgres@${socket.getServerConn()}/postgres?sslmode=disable`;
+	process.env.DATABASE_URL = databaseUrl;
 
 	const { setAdapters, getAdapters, pgliteAdapters } = await import('./adapters');
 	setAdapters(
 		pgliteAdapters({
 			pglite,
-			databaseUrl: process.env.DATABASE_URL,
+			databaseUrl,
 			apiUrl: process.env.API_URL,
 			filesDir: opts.filesDir
 		})
 	);
+	const adapters = getAdapters();
 	const { migrate } = await import('./migrations');
 	// on a restored copy this only confirms every migration is there and the board is seeded
-	await migrate(getAdapters().db.pool, { accounts, seed: true, log: opts.log ?? (() => {}) });
+	await migrate(adapters.db.pool, { accounts, seed: true, log: opts.log ?? (() => {}) });
 	if (snapshot && !restored) {
 		const tar = Buffer.from(await (await pglite.dumpDataDir('none')).arrayBuffer());
 		await mkdir(join(snapshot, '..'), { recursive: true });
@@ -89,9 +91,9 @@ export async function startLocal(opts: {
 
 	return {
 		pglite,
-		adapters: getAdapters(),
+		adapters,
 		async stop() {
-			await getAdapters().db.pool.end();
+			await adapters.db.pool.end();
 			await socket.stop();
 			await pglite.close();
 		}
