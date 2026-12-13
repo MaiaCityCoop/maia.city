@@ -1,17 +1,84 @@
 import { expect, test } from 'bun:test';
+import { columnOf, activity } from '../src/lib/stages';
 import { liveRelease } from './helpers/live-release';
 const { activate, start, run, sql, signature, ctx, actors } = liveRelease('snapshot-dashboard');
+const counts = async () => (await run('dashboard.summary')).intents as Record<string, number>;
+const views = async (intent: string) => {
+	const { BOARD_SQL } = await import('../api/ops/intents');
+	const match = (row: { id: string }) => row.id === intent;
+	const card = (await sql(BOARD_SQL)).find(match);
+	const listed = (await run('intent.list')).find(match);
+	const detail = await run('intent.get', { intent });
+	return { card, listed, detail };
+};
+async function activateWithHistory() {
+	const before = await counts();
+	const history = [];
+	for (const state of ['merged', 'proposal', 'shipping', 'live']) {
+		const { id } = await run('intent.create', { title: `Old ${state}`, state });
+		history.push({ id, state });
+	}
+	const { id } = history[1];
+	const previous = await run('intent.changes', { intent: id });
+	expect(columnOf((await views(id)).card, false)).toBe('proposal');
+	await activate();
+	for (const { id, state } of history) {
+		const { card, listed, detail } = await views(id);
+		const phase = state === 'live' ? null : 'needs reconciliation';
+		for (const row of [card, listed, detail])
+			expect(row).toMatchObject({ state, phase, revision_state: null });
+		expect(columnOf(card, false)).toBe(state === 'live' ? 'live' : 'working');
+		if (phase) expect(activity(card, false)).toBe('Needs reconciliation');
+	}
+	expect(
+		await run('intent.changes', {
+			intent: id,
+			since: new Date(previous.at).toISOString(),
+			revision_cursor: previous.revision_cursor
+		})
+	).toMatchObject({ changed: true, phase: 'needs reconciliation', revision_head: null });
+	expect(await counts()).toEqual({
+		...before,
+		working: (before.working ?? 0) + 3,
+		live: (before.live ?? 0) + 1
+	});
+	expect(await run('release.pending')).toBeNull();
+}
+
+async function assignment(j: { id: string; candidate: string }, other: string, goal: string) {
+	// Simulate an existing assignment that survived PR linkage.
+	await sql("update intent set goal=$2,delegate_to='claude',delegated_at=now() where id=$1", [
+		j.id,
+		goal
+	]);
+	await sql(
+		"insert into pr_facts(pr_number,head_sha,facts) select pr_number,$2,'{}' from intent where id=$1",
+		[j.id, j.candidate]
+	);
+	return async (active: boolean) => {
+		const { openPrs } = await import('../api/ops/stall-sweep');
+		const { card, listed, detail } = await views(j.id);
+		const delegate_to = active ? 'claude' : null;
+		expect(card.delegate_to).toBe(delegate_to);
+		for (const row of [listed, detail])
+			expect(row).toMatchObject({ delegate_to, delegated_at: active ? expect.anything() : null });
+		expect((await run('intent.overlaps', { intent: other })).overlaps).toHaveLength(active ? 1 : 0);
+		expect(Object.hasOwn(await run('intent.pr_status'), j.id)).toBe(active);
+		expect((await openPrs(ctx)).some((r) => r.id === j.id)).toBe(active);
+	};
+}
+
 test('the board counts each intent and observation frees only the deployed claim', async () => {
 	const { CLAIMS_SQL } = await import('../api/ops/intents');
 	const { keepHeld } = await import('../api/ops/held');
-	await activate();
-	const other = await run('intent.create', { title: 'Unrelated work', state: 'working' });
+	await activateWithHistory();
+	const goal = '## Touches\n- api/example.ts';
+	const other = await run('intent.create', { title: 'Unrelated work', state: 'working', goal });
 	const claim = (intent: string) => run('intent.claim', { intent }, actors.agent);
 	const detail = (intent: string) => run('intent.get', { intent });
 	await claim(other.id);
 	const unrelated = (await detail(other.id)).claim;
 	expect(unrelated.session).toBe(actors.agent.session);
-	const counts = async () => (await run('dashboard.summary')).intents as Record<string, number>;
 	const baseline = await counts();
 	const added = async (column: string) => {
 		expect(await counts()).toEqual({ ...baseline, [column]: (baseline[column] ?? 0) + 1 });
@@ -25,6 +92,7 @@ test('the board counts each intent and observation frees only the deployed claim
 	await run('intent.move', { intent, state: 'archived' });
 	expect(await counts()).toEqual(baseline);
 	const j = await start('c');
+	const coordination = await assignment(j, other.id, goal);
 	const {
 		claim: { token }
 	} = await claim(j.id);
@@ -40,7 +108,12 @@ test('the board counts each intent and observation frees only the deployed claim
 	await expect(j.observe('f'.repeat(40))).rejects.toThrow('unexpected deployment');
 	expect(await held()).toBe(true);
 	await added('merged');
+	await coordination(true);
 	await j.observe();
+	await coordination(false);
+	expect(await sql('select delegate_to from intent where id=$1', [j.id])).toEqual([
+		{ delegate_to: 'claude' }
+	]);
 	expect(await sql('select state from intent where id=$1', [j.id])).toEqual([{ state: 'working' }]);
 	await added('live');
 	expect((await detail(other.id)).claim).toEqual(unrelated);

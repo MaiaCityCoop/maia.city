@@ -17,6 +17,7 @@ import { intentKey, intentId, link, type Write } from './intent-edit';
 import { artifactKind, artifactUrl } from './artifacts';
 import { storeBlob } from './blob-store';
 import { IS_OPEN, type IntentState } from '../intent-lifecycle';
+import { DELIVERY_FROM, DISPLAY_PHASE } from './delivery';
 import { POSTS } from './content';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { offsetOf, paged, PAGING } from './page';
@@ -61,8 +62,8 @@ export const libraryOps = [
 		run: async (ctx) => {
 			const [intents, artifacts, [totals], stories, [live]] = await Promise.all([
 				ctx.db.query<{ state: IntentState; phase: string | null; claimed: boolean; n: number }>(
-					`SELECT i.state,d.phase,c.intent_id IS NOT NULL AS claimed,count(*)::int AS n
- FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id
+					`SELECT i.state,${DISPLAY_PHASE} AS phase,c.intent_id IS NOT NULL AS claimed,count(*)::int AS n
+ ${DELIVERY_FROM}
  LEFT JOIN claim c ON c.intent_id=i.id AND c.holder IS NOT NULL AND c.expires_at>now()
  WHERE ${IS_OPEN('i.state')} GROUP BY 1,2,3`
 				),

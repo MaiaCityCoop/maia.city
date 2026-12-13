@@ -1,4 +1,4 @@
-import { STATE_IN, IN_FLIGHT } from '../intent-lifecycle';
+import { STATE_IN, IN_FLIGHT, LANDING, IS_HOLDABLE } from '../intent-lifecycle';
 import { config, isPglite } from '../config';
 import { OpError, type OpContext } from './registry';
 
@@ -10,14 +10,23 @@ export type Revision = {
 	head_sha: string | null;
 };
 
+// Only Live can attest a release after cutover. Retain the old state for reconciliation.
+export const DISPLAY_PHASE = `coalesce(d.phase, CASE WHEN ${STATE_IN('i.state', LANDING)}
+ AND EXISTS(SELECT FROM delivery.stream) THEN 'needs reconciliation' END)`;
+export const DELIVERY_FROM = 'FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id';
+export const UNOBSERVED = "d.phase IS DISTINCT FROM 'live'";
+export const OPEN_WORK = `${IS_HOLDABLE('i.state')} AND ${UNOBSERVED}`;
+export const OPEN_PRS = `${DELIVERY_FROM} JOIN pr_facts f ON f.pr_number=i.pr_number WHERE ${OPEN_WORK}`;
+export const DELEGATE = `CASE WHEN ${OPEN_WORK} THEN i.delegate_to END AS delegate_to`;
+
 // Keep the admitted revision visible even if the linked PR changes head or closes.
-export const REVISION_FIELDS = `d.phase, d.state AS revision_state, d.head AS revision_head,
+export const REVISION_FIELDS = `${DISPLAY_PHASE} AS phase, d.state AS revision_state, d.head AS revision_head,
  d.verified_snapshot::text AS verified_snapshot, f.head_sha`;
-export const REVISION_FROM = `FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id
+export const REVISION_FROM = `${DELIVERY_FROM}
  LEFT JOIN pr_facts f ON f.pr_number=i.pr_number`;
 
 // Observation advances delivery.board without rewriting the intent or its decision history.
-export const CAN_ASK = `${STATE_IN('i.state', IN_FLIGHT)} AND d.phase IS DISTINCT FROM 'live'`;
+export const CAN_ASK = `${STATE_IN('i.state', IN_FLIGHT)} AND ${UNOBSERVED}`;
 export const QUESTION = `CASE WHEN ${CAN_ASK} THEN i.needs_decision END`;
 
 export function requireLiveDelivery() {

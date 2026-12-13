@@ -1,7 +1,7 @@
 // Read-only inputs for pipeline.health. A stalled PR remains visible until resolved.
 import type { PrFacts } from '../stall';
 import type { PrFacts as Stored } from '../forge';
-import { HOLDABLE } from '../intent-lifecycle';
+import { OPEN_PRS } from './delivery';
 import type { OpContext } from './registry';
 
 type Row = {
@@ -45,9 +45,7 @@ export async function openPrs(ctx: OpContext) {
  EXISTS(SELECT FROM ref r JOIN todo t ON t.id=r.to_id WHERE r.from_id=i.id AND r.rel='todo' AND NOT t.done) AS open,
 		        EXISTS (SELECT 1 FROM claim c WHERE c.intent_id = i.id AND c.holder IS NOT NULL
 		                AND c.expires_at > now()) AS held
-		 FROM intent i JOIN pr_facts f ON f.pr_number = i.pr_number LEFT JOIN delivery.board d ON d.intent=i.id
-		 WHERE i.state = ANY($1::text[])
-		 ORDER BY i.pr_number`,
-		[HOLDABLE]
+		 ${OPEN_PRS}
+		 ORDER BY i.pr_number`
 	);
 }

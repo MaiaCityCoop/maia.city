@@ -126,7 +126,7 @@
 						</div>
 					{/if}
 					{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}
-						{@const c = board.claimOf(i.id, now)}
+						{@const c = s === 'live' ? undefined : board.claimOf(i.id, now)}
 						{@const status = activity(i, !!c)}
 						<button
 							type="button"

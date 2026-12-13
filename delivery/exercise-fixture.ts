@@ -156,24 +156,12 @@ async function migrate(db: pg.Pool) {
 	await db.query(
 		'alter table forge_outbox add column adapter text, add column task text, add column parked_at timestamptz'
 	);
-	for (const file of [
-		'20261212190447_delivery.sql',
-		'20261212191500_delivery_consent.sql',
-		'20261212193400_delivery_sign.sql',
-		'20261212195000_delivery_fence.sql',
-		'20261212215500_delivery_policy.sql',
-		'20261212220800_delivery_membership.sql',
-		'20261212232200_delivery_rates.sql',
-		'20261213002100_delivery_reapproval.sql',
-		'20261213002200_delivery_pr_fence.sql',
-		'20261213002300_delivery_review.sql',
-		'20261213005440_delivery_pr_chain.sql',
-		'20261213010014_delivery_pr_history.sql',
-		'20261213011119_delivery_pr_pending.sql',
-		'20261213015400_delivery_claims.sql'
-	]) {
-		await db.query(readFileSync(new URL('../db/migrations/env/' + file, import.meta.url), 'utf8'));
-	}
+	await db.query(
+		readFileSync(
+			new URL('../db/migrations/env/20261213024756_delivery.sql', import.meta.url),
+			'utf8'
+		)
+	);
 }
 
 // A contender starts before the replacement commits. The unique index blocks

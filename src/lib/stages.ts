@@ -56,6 +56,7 @@ export type Revision = {
 
 export function activity(i: Revision & { state: State }, claimed: boolean) {
 	if (i.phase === 'live') return 'Live';
+	if (i.phase === 'needs reconciliation') return 'Needs reconciliation';
 	if (i.phase === 'deploying') return 'Signed · deploying';
 	if (i.phase === 'ready to sign') return COLUMN_LABEL.proposal;
 	if (i.phase === 'verifying')

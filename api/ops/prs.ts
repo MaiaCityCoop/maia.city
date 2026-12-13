@@ -1,10 +1,9 @@
 // I-61: the facts of every open PR. I-220: GitHub's webhook stores them in pr_facts as they
 // change; this reads them, and the board follows the same rows live (intent.live_prs).
 import * as z from 'zod';
-import { QUESTION, REVISION_FIELDS, REVISION_FROM, type Revision } from './delivery';
+import { OPEN_PRS, QUESTION, REVISION_FIELDS, REVISION_FROM, type Revision } from './delivery';
 import { UNMET } from './needs';
 import type { PrFacts, PrSnapshot } from '../shared';
-import { IS_HOLDABLE } from '../intent-lifecycle';
 import { intentKey, intentId } from './intent-edit';
 import { defineOp, one } from './registry';
 
@@ -18,8 +17,7 @@ export const prOps = [
 		run: async (ctx) => {
 			// I-220: written by GitHub's webhook (and the reconcile pass's refresh), not asked of GitHub.
 			const rows = await ctx.db.query<{ id: string; facts: PrFacts }>(
-				`SELECT i.id, f.facts FROM intent i JOIN pr_facts f ON f.pr_number = i.pr_number
-				 WHERE ${IS_HOLDABLE('i.state')}`
+				`SELECT i.id, f.facts ${OPEN_PRS}`
 			);
 			return Object.fromEntries(rows.map((r) => [r.id, r.facts])) as Record<string, PrFacts>;
 		}
@@ -49,9 +47,10 @@ export const prOps = [
 				)
 			);
 			const after = (t: string | Date | null) => !!t && (!since || +new Date(t) > +new Date(since));
-			const cursor = row.revision_head
-				? [row.revision_head, row.revision_state, row.phase, row.verified_snapshot].join('/')
-				: null;
+			const cursor =
+				row.revision_head || row.phase
+					? [row.revision_head, row.revision_state, row.phase, row.verified_snapshot].join('/')
+					: null;
 			const changed =
 				!since ||
 				cursor !== (revision_cursor ?? null) ||
