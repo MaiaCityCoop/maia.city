@@ -80,10 +80,10 @@
 			</p>
 		</div>
 		{#if list.error}
-			<p class="error" role="alert">{list.error}</p>
+			<p class="error spaced" role="alert">{list.error}</p>
 		{/if}
 		{#if open.error}
-			<p class="error" role="alert">{open.error}</p>
+			<p class="error spaced" role="alert">{open.error}</p>
 		{/if}
 		{#if !list.value && list.loading}
 			<p class="quiet" role="status" aria-busy="true">Loading…</p>
@@ -103,13 +103,13 @@
 								<li>
 									<button
 										type="button"
-										class="row plain"
+										class="row plain radius-sm"
 										class:on={m.id === mail}
 										aria-current={m.id === mail ? 'true' : undefined}
 										data-id={m.id}
 										onclick={() => onMail(m.id)}
 									>
-										<span class="mark" aria-hidden="true">{initial(who)}</span>
+										<span class="mark radius-pill" aria-hidden="true">{initial(who)}</span>
 										<span class="who">
 											<small>{m.direction === 'out' ? 'To' : 'From'}</small>
 											{who}
@@ -122,10 +122,10 @@
 										{#if m.flow || loud}
 											<span class="tags text-xs">
 												{#if m.flow}
-													<span class="tag">{m.flow}</span>
+													<span class="mail-tag">{m.flow}</span>
 												{/if}
 												{#if loud}
-													<span class="tag loud">{loud}</span>
+													<span class="mail-tag loud">{loud}</span>
 												{/if}
 											</span>
 										{/if}
@@ -225,7 +225,6 @@
 		column-gap: var(--space-3);
 		width: 100%;
 		padding: var(--space-2);
-		border-radius: var(--radius-sm);
 		text-align: left;
 	}
 	.row:hover {
@@ -241,7 +240,6 @@
 		place-items: center;
 		width: 2rem;
 		height: 2rem;
-		border-radius: var(--radius-pill);
 		background: var(--navy);
 		color: var(--navy-ink);
 		font-weight: 600;
@@ -280,23 +278,10 @@
 		gap: var(--space-1);
 		margin-top: var(--space-1);
 	}
-	.tag {
-		padding: 0 var(--space-2);
-		border: 1px solid var(--line);
-		border-radius: var(--radius-pill);
-		color: var(--muted);
-	}
-	.tag.loud {
-		color: var(--red);
-		border-color: currentColor;
-	}
 	.quiet {
 		margin: var(--space-6) var(--space-4);
 		color: var(--muted);
 		text-align: center;
-	}
-	.error {
-		margin: var(--space-3);
 	}
 	/* A phone: one pane at a time; an open mail takes the screen, the shell's back returns. */
 	@media (max-width: 719px) {

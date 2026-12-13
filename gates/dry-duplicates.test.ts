@@ -1,35 +1,26 @@
+import { gateDef, b64 } from '../test/helpers/fixtures';
 // G (I-86) Duplicates are discovered, never merged. Identity is the UUID (G uuid-identity); a
 // content hash only finds twins: gate.define names the other gates with an identical version,
 // intent.create names open intents with the same title (case, spacing and punctuation set aside),
 // and duplicates.list shows every group, so the author can reuse instead of adding a second one.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { User } from '../api/identity';
 
 let run: (name: string, input?: object) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-dupes');
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-dupes-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, person);
 });
-afterAll(() => stop());
 
-const def = (title: string, body = '// twin') => ({
-	title,
-	runner: 'test',
-	spec: { path: 'gates/twin.test.ts' },
-	rule: '== 1',
-	strength: 'tested',
-	source: { base64: Buffer.from(body).toString('base64') }
-});
+const def = (title: string, body = '// twin') =>
+	gateDef('gates/twin.test.ts', {
+		title,
+		source: { base64: b64(body) }
+	});
 
 test('gate.define names the gates with an identical version, and keeps its own UUID', async () => {
 	const a = await run('gate.define', def('twin one'));

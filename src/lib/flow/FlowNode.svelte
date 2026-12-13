@@ -48,9 +48,9 @@
 		style:width="{n.w}px"
 		style:height="{n.h}px"
 	>
-		<span class="who">
+		<span class="who text-sm">
 			{#if n.sub}
-				<span class="flow">{n.sub}</span>
+				<span class="flow text-xs">{n.sub}</span>
 			{/if}
 			<strong>{n.name}</strong>
 		</span>
@@ -59,7 +59,7 @@
 	<!-- I-369: a step: who does what in one sentence, its detail, its numbers and its plumbing. -->
 	<button
 		type="button"
-		class="node step"
+		class="node text-sm radius-sm step"
 		class:lit
 		class:here
 		class:selected
@@ -74,16 +74,16 @@
 		onclick={onpick}
 	>
 		{#if n.start}
-			<span class="start">Start · {n.start}</span>
+			<span class="start radius-pill text-xs">Start · {n.start}</span>
 		{/if}
 		<span class="title">{n.name}</span>
 		{#if n.sub}
-			<span class="sub">{n.sub}</span>
+			<span class="sub text-xs">{n.sub}</span>
 		{/if}
 		{#if why}
-			<span class="why">{why}</span>
+			<span class="why text-xs">{why}</span>
 		{:else if n.stats}
-			<span class="count">
+			<span class="count text-xs">
 				{n.stats.instances} in it now{#if n.stats.waiting}
 					&nbsp;· {n.stats.waiting} waiting
 				{/if}{#if n.stats.failed}
@@ -92,19 +92,19 @@
 				{/if}
 			</span>
 		{:else if n.traced}
-			<span class="count">from the trace</span>
+			<span class="count text-xs">from the trace</span>
 		{/if}
 		{#if n.note}
-			<span class="note">{n.note}</span>
+			<span class="note text-xs">{n.note}</span>
 		{/if}
 		{#if n.end}
-			<span class="endmark">End</span>
+			<span class="endmark radius-pill text-xs">End</span>
 		{/if}
 	</button>
 {:else}
 	<button
 		type="button"
-		class="node {n.type}"
+		class="node text-sm {n.type === 'actor' ? 'radius-card' : 'radius-sm'} {n.type}"
 		class:lit
 		class:here
 		class:selected
@@ -120,13 +120,15 @@
 	>
 		<span class="head">
 			<span class="mark"><Icon name={TYPES[n.type].icon} size={15} /></span>
-			<span class="type">{n.type === 'actor' ? 'Actor' : TYPES[n.type].label}</span>
-			<strong>{n.name}</strong>
+			<span class="type text-xs tracking-label"
+				>{n.type === 'actor' ? 'Actor' : TYPES[n.type].label}</span
+			>
+			<strong class="text-xs">{n.name}</strong>
 		</span>
 		{#if why}
-			<span class="why">{why}</span>
+			<span class="why text-xs">{why}</span>
 		{:else if n.stats}
-			<span class="sub">
+			<span class="sub text-xs">
 				{n.stats.instances} in it{#if n.stats.waiting}
 					&nbsp;· {n.stats.waiting} waiting
 				{/if}{#if n.stats.failed}
@@ -135,13 +137,14 @@
 				{/if}
 			</span>
 		{:else if n.sub}
-			<span class="sub">{n.sub}</span>
+			<span class="sub text-xs">{n.sub}</span>
 		{/if}
 	</button>
 {/if}
 
 <style>
 	.node {
+		font-weight: inherit;
 		--tone: var(--navy);
 		position: absolute;
 		box-sizing: border-box;
@@ -151,11 +154,8 @@
 		gap: 0.15rem;
 		padding: 0.35rem 0.6rem;
 		border: 1.5px solid color-mix(in srgb, var(--tone) 45%, var(--line));
-		border-radius: var(--radius-sm);
 		background: var(--card-2);
 		color: var(--text);
-		font: inherit;
-		font-size: var(--text-sm);
 		text-align: left;
 		cursor: pointer;
 		overflow: hidden;
@@ -174,17 +174,14 @@
 	.type {
 		flex: none;
 		color: var(--tone);
-		font-size: var(--text-xs);
 		font-weight: 600;
 		text-transform: uppercase;
-		letter-spacing: var(--tracking-label);
 	}
 	strong {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 	}
 	.sub,
 	.why {
@@ -192,7 +189,6 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--muted);
-		font-size: var(--text-xs);
 	}
 	.why {
 		color: var(--amber-dark);
@@ -213,7 +209,6 @@
 		justify-content: flex-start;
 		padding-top: 0.55rem;
 		border-style: solid;
-		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--navy) 5%, var(--card));
 	}
 	.actor .sub {
@@ -254,17 +249,14 @@
 		gap: 0.1rem;
 		max-width: 7rem;
 		color: var(--navy);
-		font-size: var(--text-sm);
 	}
 	.who strong {
 		font-family: inherit;
-		font-size: var(--text-sm);
 		white-space: normal;
 	}
 	.flow {
 		color: var(--muted);
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 	}
 	.step {
 		justify-content: flex-start;
@@ -291,7 +283,6 @@
 	}
 	.count {
 		color: var(--navy);
-		font-size: var(--text-xs);
 		font-weight: 600;
 	}
 	.note {
@@ -300,14 +291,11 @@
 		white-space: nowrap;
 		color: var(--muted);
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 	}
 	.start,
 	.endmark {
 		position: absolute;
 		padding: 0.05rem 0.5rem;
-		border-radius: var(--radius-pill);
-		font-size: var(--text-xs);
 		font-weight: 600;
 		white-space: nowrap;
 	}

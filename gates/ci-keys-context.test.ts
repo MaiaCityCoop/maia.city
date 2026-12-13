@@ -3,7 +3,8 @@
 // them from the request's bindings (app.fetch(req, { ciKeys })) and falls back to GitHub's
 // published OIDC keys (ci.githubCiKeys). No test setter for CI keys is left in api/: a test hands its local keys to
 // the call or the fetch, and a request without them is checked against GitHub's keys only.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
@@ -18,16 +19,9 @@ let app: { fetch: (req: Request, env?: unknown) => Response | Promise<Response> 
 let ci: typeof import('../api/ci');
 let keys: ReturnType<typeof createLocalJWKSet>;
 let sign: (claims: Record<string, unknown>) => Promise<string>;
-let stop = async () => {};
+useLocal('ci-keys');
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-ci-keys-${process.pid}`
-	});
-	stop = local.stop;
 	ci = await import('../api/ci');
 	app = (await import('../api/index')).app as never;
 	const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -42,13 +36,12 @@ beforeAll(async () => {
 			.setExpirationTime('5m')
 			.sign(privateKey);
 });
-afterAll(() => stop());
 
 const claims = () => ({
 	repository: ci.CI_REPOSITORY,
-	job_workflow_ref: ci.CI_RUNNER_WORKFLOW,
-	event_name: 'pull_request',
-	ref: 'refs/pull/7/merge',
+	job_workflow_ref: ci.CI_BILLING_WORKFLOW,
+	event_name: 'workflow_dispatch',
+	ref: 'refs/heads/main',
 	sha: 'a'.repeat(40),
 	run_id: '1'
 });
@@ -66,7 +59,9 @@ test('api/ exports no setter for the CI keys and holds no swappable key set', ()
 
 test('verifyCiToken trusts exactly the key set it is handed', async () => {
 	const token = `Bearer ${await sign(claims())}`;
-	expect(await ci.verifyCiToken(token, keys)).toMatchObject({ pr: 7, event: 'pull_request' });
+	const accepted = await ci.verifyCiToken(token, keys);
+	expect(accepted.event).toBe('push');
+	expect(accepted).toMatchObject({ pr: null, runner: 'billing' });
 	const other = createLocalJWKSet({
 		keys: [
 			{
@@ -81,16 +76,16 @@ test('verifyCiToken trusts exactly the key set it is handed', async () => {
 
 test('the /ci route trusts the keys in the request bindings, and only those', async () => {
 	const req = async (token = true) =>
-		new Request('http://localhost/ci/no.such.op', {
+		new Request('http://localhost/ci/billing.sync', {
 			method: 'POST',
 			headers: {
 				...(token ? { authorization: `Bearer ${await sign(claims())}` } : {}),
 				'content-type': 'application/json'
 			},
-			body: '{}'
+			body: '[]'
 		});
-	// Handed the local keys, the token verifies and the route reaches the op lookup.
-	expect((await app.fetch(await req(), { ciKeys: keys })).status).toBe(404);
+	// Handed the local keys, the token verifies and schema validation rejects the invalid body before the operation runs.
+	expect((await app.fetch(await req(), { ciKeys: keys })).status).toBe(400);
 	// Handed other keys, the same token is refused before any op runs: no key set lingers.
 	const other = createLocalJWKSet({
 		keys: [

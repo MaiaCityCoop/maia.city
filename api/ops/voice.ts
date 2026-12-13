@@ -1,0 +1,26 @@
+import { may } from '../access';
+import type { User } from '../identity';
+import { getAdapters, type Runtime } from '../adapters';
+
+/** About two minutes of compressed speech is far below this. */
+export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+
+const fail = (error: string, status: 400 | 403 | 413 | 415) => Response.json({ error }, { status });
+
+/** Transcribes one recording for an admin; every refusal is a JSON { error } with its status. */
+export async function transcribeAudio(
+	user: User,
+	audio: ArrayBuffer | null,
+	type: string,
+	runtime: Runtime = getAdapters()
+): Promise<Response> {
+	if (!may(user, 'voice.use')) return fail('forbidden', 403);
+	if (!type.startsWith('audio/')) return fail('not_audio', 415);
+	if (!audio || audio.byteLength === 0) return fail('empty_audio', 400);
+	if (audio.byteLength > MAX_AUDIO_BYTES) return fail('audio_too_large', 413);
+	const gateway = runtime.ports.asr;
+	if (!gateway) return fail('ai_unavailable', 400);
+	const r = await gateway.transcribe(new Blob([audio], { type }));
+	if (!r.verified) return fail('unverified_answer', 400);
+	return Response.json({ text: r.text.trim(), receiptId: r.receiptId ?? null });
+}

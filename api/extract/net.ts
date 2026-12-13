@@ -1,6 +1,6 @@
 // I-169: the one way an adapter reads a link. A pasted URL is fetched by our server, so it may
 // only reach the public internet: egress('web') checks every address it dials and every redirect
-// (I-307, api/services/address.ts); here, 10 s and 5 MB at most. Tests install a fake (setGet), so
+// (I-307, api/services/address.ts); here, 10 s and 5 MB at most. Tests inject a fake, so
 // no test touches the network.
 import { egress, NotPublic } from '../services';
 
@@ -56,14 +56,5 @@ export const guardedGet: Get = async (address, headers = {}) => {
 		bytes: await readCapped(res)
 	};
 };
-
-let installed: Get | null = null;
-
-/** Tests (and only tests) install a GET. */
-export function setGet(g: Get | null) {
-	installed = g;
-}
-
-export const getGet = (): Get => installed ?? guardedGet;
 
 export const textOf = (f: Fetched) => new TextDecoder().decode(f.bytes);

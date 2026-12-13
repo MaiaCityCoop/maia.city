@@ -1,3 +1,4 @@
+import type { AiMessage } from '../api/ai';
 // G-62 (I-176) avenMAIA is a subset of her account, decided by the same authorize as any agent.
 // The admin, 2026-12-09: "avenMAIA shouldn't have some exception/position, it follows the same ACC
 // patterns its human has" and "avenMAIA should be a subset of the authenticated account - like full
@@ -11,7 +12,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
-let setAiGateway: (g: any) => void;
 let authorize: (user: any, capability: string) => void;
 let matrix: () => Record<string, string[]>;
 const admin: User = {
@@ -21,15 +21,14 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { run } = useLocal('gate-acc', { env: { REDPILL_API_KEY: 'rp-test' } });
+const { provide, run } = useLocal('gate-acc', { env: { REDPILL_API_KEY: 'rp-test' } });
 const her = (role: string) => ({ ...admin, role, liveRole: role, agent: true, client: 'avenMAIA' });
 
 beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
 	({ authorize, matrix } = await import('../api/access'));
 });
 
-const execute = (calls: unknown[], id = 'c1') => ({
+const execute = (calls: unknown[], id = 'c1'): AiMessage => ({
 	role: 'assistant',
 	content: null,
 	tool_calls: [
@@ -38,9 +37,9 @@ const execute = (calls: unknown[], id = 'c1') => ({
 });
 
 /** The model answers with `turns` in order; returns her result and how many times it was asked. */
-async function chat(message: string, turns: unknown[]) {
+async function chat(message: string, turns: AiMessage[]) {
 	let i = 0;
-	setAiGateway({ chat: async () => ({ message: turns[i++], verified: true }) });
+	provide('ai', { chat: async () => ({ message: turns[i++], verified: true }) });
 	const out = await run('maia.chat', { message }, admin);
 	return { out, asked: i };
 }

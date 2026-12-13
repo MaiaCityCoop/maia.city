@@ -6,19 +6,11 @@
 // - files of the committed API surface mirror (test/golden/surface);
 // - hand-written gate definitions, CI identities and recording forges outside test/helpers.
 // Prints the sum. Target 0.
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import type { Forge } from '../../api/forge';
+import { files as inputs, text as read } from './lib';
+import { parse, ts as compiler } from './parse';
 
-const files = execFileSync('git', ['ls-files', 'gates', 'test'], { encoding: 'utf8' })
-	.split('\n')
-	.filter(Boolean);
-const read = (f: string) => {
-	try {
-		return readFileSync(f, 'utf8');
-	} catch {
-		return ''; // listed but not in this checkout
-	}
-};
+const files = inputs('gates', 'test').filter(Boolean);
 const helper = (f: string) => f.startsWith('test/helpers/');
 const ts = files.filter((f) => f.endsWith('.ts') && !helper(f));
 let total = 0;
@@ -35,7 +27,7 @@ add(
 		(f) =>
 			/^gates\/arch\/[^/]+\.ts$/.test(f) &&
 			!/\/lib\.ts$/.test(f) &&
-			/readdirSync|ls-files|new Glob/.test(read(f))
+			/\breaddirSync\s*\(|['"]ls-files['"]|new Glob\s*\(/.test(read(f))
 	).length,
 	'measures listing files themselves: use gates/arch/lib.ts'
 );
@@ -43,14 +35,40 @@ add(
 	files.filter((f) => f.startsWith('test/golden/surface/')).length,
 	'files mirroring the API surface: read surface() from the code'
 );
+// The two Forge writers must be on the same object. Explicit overrides passed
+// to the shared recorder are valid, as are separate one-operation doubles.
+const writers = ['openPr', 'dispatch'] as const satisfies readonly (keyof Forge)[];
+function copiedForges(path: string, source: string) {
+	if (!writers.every((name) => source.includes(name))) return 0;
+	let count = 0;
+	const visit = (node: compiler.Node) => {
+		if (compiler.isObjectLiteralExpression(node)) {
+			const parent = node.parent;
+			const override =
+				compiler.isCallExpression(parent) && parent.expression.getText() === 'recordingForge';
+			const names = new Set(
+				node.properties.map((p) =>
+					p.name && (compiler.isIdentifier(p.name) || compiler.isStringLiteral(p.name))
+						? p.name.text
+						: undefined
+				)
+			);
+			if (!override && writers.every((name) => names.has(name))) count++;
+		}
+		compiler.forEachChild(node, visit);
+	};
+	visit(parse(path).sf);
+	return count;
+}
 const fixtures = ts
 	.filter((f) => /\.test\.ts$/.test(f))
 	.reduce((n, f) => {
 		const t = read(f);
 		return (
 			n +
-			(t.match(/\bstrength:\s*'/g) ?? []).length +
+			(t.match(/\bstrength\s*:\s*['"]/g) ?? []).length +
 			(t.match(/\bevent:\s*'(?:push|pull_request)'/g) ?? []).length +
+			copiedForges(f, t) +
 			(t.match(/\bcheck:\s*async\b/g) ?? []).length
 		);
 	}, 0);

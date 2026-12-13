@@ -4,7 +4,9 @@
 // and every one it builds is declared in api/access/groups.json (systems), in its own groups; each
 // webhook route is one webhook() factory (verify, then runOp), never verifyInbound or once by hand;
 // each job is one row of the JOBS table, which neon.ts's triggers are built from, run as an op.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { recordingForge } from '../test/helpers/fixtures';
+import { expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -20,26 +22,7 @@ const files = (dir: string): string[] =>
 	});
 const API = files('api');
 
-let stop = async () => {};
-beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	stop = (
-		await startLocal({
-			dataDir: 'memory://',
-			apiUrl: 'http://localhost:0',
-			filesDir: `/tmp/maia-one-door-${process.pid}`
-		})
-	).stop;
-	(await import('../api/forge')).setForge({
-		check: async () => {},
-		pulls: async () => ({}),
-		dispatch: async () => {}
-	} as never);
-});
-afterAll(async () => {
-	(await import('../api/forge')).setForge(null);
-	await stop();
-});
+useLocal('one-door', { forge: recordingForge().forge });
 
 test('an op context is built only in api/ops/index.ts', () => {
 	expect(API.filter((f) => f !== 'api/ops/index.ts' && /\bcontextFor\(/.test(read(f)))).toEqual([]);
