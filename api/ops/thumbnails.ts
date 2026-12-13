@@ -28,7 +28,7 @@ const text = (b: Uint8Array, from: number, to: number) =>
 /** A JPEG's segments up to its image data. */
 function markers(b: Uint8Array): Marker[] {
 	const out: Marker[] = [];
-	for (let i = 2; i + 4 < b.length && b[i] === 0xff && b[i + 1] !== 0xda;) {
+	for (let i = 2; i + 4 < b.length && b[i] === 0xff && b[i + 1] !== 0xda; ) {
 		const len = u16be(b, i + 2);
 		out.push({ at: i, marker: b[i + 1], len });
 		i += 2 + len;

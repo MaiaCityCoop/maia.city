@@ -1,0 +1,41 @@
+name: Prepare trusted delivery tools
+description: Verify the reviewed runner and prepare any requested deployment archive.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_SHA" == "$MAIA_RUNNER" && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
+        [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse refs/remotes/origin/main)" == "$GITHUB_SHA" ]] || exit 1
+        test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+    - uses: oven-sh/setup-bun@v2
+      with: { bun-version: 1.4.4 }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24.11.1' }
+    - shell: bash
+      run: |
+        set -euo pipefail
+        bun install --frozen-lockfile --ignore-scripts
+        npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund neon@9.15.3
+        sudo -n ln -sfn "$(command -v bun)" /usr/local/bin/bun
+        sudo -n ln -sfn "$(command -v node)" /usr/local/bin/node
+        sudo -n ln -sfn "$RUNNER_TEMP/cli/node_modules/.bin/neon" /usr/local/bin/neon
+        test -z "$(git status --porcelain --untracked-files=all)"
+    - name: Authenticate the verifier run and exact release archive
+      if: env.MAIA_OPERATION == 'next' || env.MAIA_OPERATION == 'live'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        [[ "$MAIA_VERIFIER" =~ ^[1-9][0-9]{0,18}$ && "$MAIA_ARTIFACT" =~ ^[0-9a-f]{64}$ ]] || exit 1
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MAIA_VERIFIER" |
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --arg run "$MAIA_VERIFIER" '
+            (.id|tostring) == $run and .repository.full_name == $repo and .head_repository.full_name == $repo and
+            .path == ".github/workflows/verify-snapshot.yml" and .event == "workflow_dispatch" and
+            .head_sha == $sha and .head_branch == "main" and .run_attempt == 1 and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+        mkdir "$RUNNER_TEMP/evidence"
+        gh run download "$MAIA_VERIFIER" --repo "$GITHUB_REPOSITORY" --name snapshot-evidence --dir "$RUNNER_TEMP/evidence"
+        bun --no-env-file scripts/provenance.ts "$RUNNER_TEMP/evidence/release.tar" "$MAIA_ARTIFACT" "$GITHUB_SHA"

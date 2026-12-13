@@ -2,52 +2,6 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// I-53: what the measuring job hands the reporting job. It keeps one finite value per gate that the
-// judge's fresh plan names, under the planned version, and drops everything else. I-322: and the
-// manifest main's runner traced (strace outside the sandbox, I-306), in the one shape the judge takes.
-// I-380: and only a result that ran in the sandbox: one measured without it is dropped, so the judge
-// sees that gate as not measured.
-export type Planned = { gate_id: string; def_hash: string };
-export type Result = Planned & {
-	value: number;
-	ms: number;
-	log: string;
-	/** I-239: what the run read. I-322: the measuring job's too; the judge keeps only its hash. */
-	inputs?: { files: string[] };
-	/** I-380: main's runner ran it in the sandbox (I-306); only such a result is reported. */
-	sandboxed: boolean;
-};
-
-/** I-322: a manifest as the judge's report takes it, or nothing: the reporter passes no other shape. */
-function manifest(inputs: unknown): { files: string[] } | undefined {
-	const files = (inputs as { files?: unknown } | null)?.files;
-	if (!Array.isArray(files) || files.length > 20_000) return undefined;
-	const ok = files.every((f) => typeof f === 'string' && /^[fdp]:[^\0]{1,1024}$/.test(f));
-	return ok ? { files: [...files] } : undefined;
-}
-
-export function acceptResults<P extends Planned>(plan: P[], results: Result[]) {
-	const wanted = new Set(plan.map((g) => `${g.gate_id} ${g.def_hash}`));
-	const seen = new Set<string>();
-	const kept: Result[] = [];
-	for (const r of Array.isArray(results) ? results : []) {
-		const key = `${r?.gate_id} ${r?.def_hash}`;
-		if (!wanted.has(key) || seen.has(r.gate_id) || !Number.isFinite(r.value)) continue;
-		if (r.sandboxed !== true) continue;
-		seen.add(r.gate_id);
-		kept.push({
-			gate_id: r.gate_id,
-			def_hash: r.def_hash,
-			value: r.value,
-			ms: Number.isInteger(r.ms) && r.ms >= 0 ? r.ms : 0,
-			log: String(r.log ?? '').slice(-1024 * 1024),
-			sandboxed: true,
-			...(manifest(r.inputs) ? { inputs: manifest(r.inputs) } : {})
-		});
-	}
-	return kept;
-}
-
 /** Every gate run ends by itself after this long (the process is killed). */
 export const GATE_TIMEOUT_MS = 60_000;
 
@@ -74,7 +28,7 @@ export function testCommand(spec: { path: string; name?: string }, files: TestFi
 }
 
 const count = (xml: string, attr: string) => {
-	const m = new RegExp(`<testsuites\\b[^>]*\\s${attr}="(\\d+)"`).exec(xml);
+	const m = new RegExp(`(?:^|\\s)${attr}="(\\d+)"`).exec(xml);
 	return m ? Number(m[1]) : null;
 };
 
@@ -86,10 +40,13 @@ const count = (xml: string, attr: string) => {
  */
 export function testValue(code: number, report: string | null, spec: { name?: string }) {
 	if (code !== 0 || !report) return 0;
+	return completed(/<testsuites\s+([^>]*)>/.exec(report)?.[1] ?? '', !!spec.name);
+}
+function completed(report: string, filtered: boolean) {
 	const [tests, failures, skipped] = ['tests', 'failures', 'skipped'].map((a) => count(report, a));
 	if (tests == null || failures == null || skipped == null) return 0;
 	if (failures > 0 || (count(report, 'errors') ?? 0) > 0) return 0;
-	if (!spec.name && skipped > 0) return 0;
+	if (!filtered && skipped > 0) return 0;
 	return tests - skipped >= 1 ? 1 : 0;
 }
 
@@ -117,26 +74,45 @@ export function sharedCommand(paths: string[], files: TestFiles) {
  * suite, at least one test run, no failure, error or skipped test. A file with no suite in the
  * report did not complete, so it is 0; ms is the suite's own time.
  */
-export function suiteValue(report: string | null, path: string) {
-	const file = path.replace(/^\.\//, '');
-	const suite = (report ?? '')
-		.split('<testsuite ')
-		.slice(1)
-		.map((s) => s.slice(0, s.indexOf('>')))
-		.find((s) =>
-			new RegExp(`\\sfile="${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(` ${s}`)
-		);
-	if (!suite) return { value: 0, ms: 0 };
-	const n = (attr: string) => {
-		const m = new RegExp(`(?:^|\\s)${attr}="([\\d.]+)"`).exec(suite);
-		return m ? Number(m[1]) : null;
-	};
-	const [tests, failures, skipped] = [n('tests'), n('failures'), n('skipped')];
-	const clean =
-		tests != null && failures === 0 && skipped === 0 && (n('errors') ?? 0) === 0 && tests >= 1;
-	return { value: clean ? 1 : 0, ms: Math.round((n('time') ?? 0) * 1000) };
+export function readSuites(report: string | null) {
+	const suites = new Map<string, { value: number; ms: number }>();
+	for (const match of (report ?? '').matchAll(/<testsuite\s+([^>]*)>/g)) {
+		const attrs = match[1];
+		const file = /(?:^|\s)file="([^"]+)"/.exec(attrs)?.[1]?.replace(/^\.\//, '');
+		if (!file) continue;
+		const time = Number(/(?:^|\s)time="([\d.]+)"/.exec(attrs)?.[1] ?? 0);
+		const value = suites.has(file) ? 0 : completed(attrs, false);
+		suites.set(file, { value, ms: Number.isFinite(time) ? Math.round(time * 1000) : 0 });
+	}
+	return suites;
 }
 /** The report bun wrote, or null when the run ended before it reported. */
 export function readReport(files: TestFiles) {
 	return existsSync(files.report) ? readFileSync(files.report, 'utf8') : null;
+}
+
+// One successful process emits one canonical nonnegative reading. Extra lines
+// could otherwise let an error message or partial result masquerade as zero.
+export function metricValue(code: number | null, stdout: string) {
+	const text = stdout.trim();
+	const value = Number(text);
+	return code === 0 &&
+		value >= 0 &&
+		value <= Number.MAX_SAFE_INTEGER &&
+		/^\d+(?:\.\d+)?$/.test(text) &&
+		String(value) === text
+		? value
+		: Number.NaN;
+}
+
+// Report only source locations. Sandbox output can contain user-controlled
+// strings, terminal controls and workflow commands.
+export function failureSites(path: string, log: string) {
+	const sites = new Set<string>();
+	for (const tail of log.split(path + ':').slice(1)) {
+		const match = /^(\d{1,7}:\d{1,6})\b/.exec(tail);
+		if (match) sites.add(match[1]);
+		if (sites.size === 5) break;
+	}
+	return [...sites];
 }

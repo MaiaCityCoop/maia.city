@@ -1,5 +1,5 @@
 // I-210: TLC checks the TLA+ models in models/ (the actor engine and its outbox, claims and leases;
-// I-288: the PR pipeline, from a pinned plan through merge, bisect-revert and promotion).
+// I-439: snapshot isolation, cumulative consent and delivery).
 // Each check names a spec, a config and what TLC must say: no error, or (for a config that states a
 // promise the code does not keep) the one invariant it must find violated, so a model that stops
 // reaching that case is caught too. TLC is one pinned jar, fetched once into a cache (CI keeps the
@@ -24,7 +24,7 @@ export const CHECKS: Check[] = [
 	{ spec: 'models/ActorEngine.tla', cfg: 'models/ActorEngine.strict.cfg', violates: 'SentOnce' },
 	{ spec: 'models/Claims.tla', cfg: 'models/Claims.cfg' },
 	{ spec: 'models/Pipeline.tla', cfg: 'models/Pipeline.cfg' },
-	{ spec: 'models/Pipeline.tla', cfg: 'models/Pipeline.fixed.cfg' }
+	{ spec: 'models/Pipeline.tla', cfg: 'models/Pipeline.stale.cfg', violates: 'FreshConsent' }
 ];
 
 export type Verdict = {

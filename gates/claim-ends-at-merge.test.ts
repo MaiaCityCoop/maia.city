@@ -25,7 +25,7 @@ async function held(title: string) {
 
 test('moved to merged (as CI does), the claim ends and says so in the trace', async () => {
 	const i = await held('Lands on main');
-	const { moveIntent } = await import('../api/ops/intents');
+	const { moveIntent } = await import('../api/ops/intent-state');
 	const { getAdapters } = await import('../api/adapters');
 	await moveIntent(
 		{ db: getAdapters().db, user: { ...ada, session: undefined, id: 'ci', name: 'CI' } } as never,

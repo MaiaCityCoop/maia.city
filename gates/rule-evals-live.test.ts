@@ -154,9 +154,9 @@ test('no workflow and no script outside live reads the model key or runs the eva
 		f,
 		readFileSync(`.github/workflows/${f}`, 'utf8')
 	]);
-	for (const [f, text] of flows) {
+	for (const [, text] of flows) {
 		expect(text.includes('rule-evals')).toBe(false);
-		if (f !== 'deploy.yml') expect(text.includes('REDPILL_API_KEY')).toBe(false);
+		expect(text.includes('REDPILL_API_KEY')).toBe(false);
 	}
 	const scripts = readdirSync('scripts').filter((f) =>
 		readFileSync(`scripts/${f}`, 'utf8').includes('runSet')

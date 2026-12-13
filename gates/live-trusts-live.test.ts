@@ -78,7 +78,9 @@ test('a session from another environment may not act on the account', () => {
 test("release.sign on live lists no origin but live's own page", () => {
 	expect(signOriginsFor()).toEqual([LIVE_ORIGIN]);
 	expect(passkeyOriginsFor()).toContain(STAGING_ORIGIN); // sign-in still works on next
-	expect(src('api/ops/release.ts')).toMatch(/expectedOrigin: config\.signOrigins/);
+	for (const file of ['api/ops/release.ts', 'api/ops/policy.ts'])
+		expect(src(file)).toMatch(/await verifyReview\(/);
+	expect(src('api/ops/passkey.ts')).toMatch(/expectedOrigin: config\.signOrigins/);
 });
 
 test('the hand-off gives localhost a local session, single use and short-lived', () => {

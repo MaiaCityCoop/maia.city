@@ -7,7 +7,7 @@
 // they missed. Which Zernio is used is api/zernio.ts's call: the fake everywhere but live.
 import * as z from 'zod';
 import { config } from '../config';
-import { getPublisher, publicationOf, ZERNIO_PLATFORM, type ZernioPost } from '../zernio';
+import { publicationOf, ZERNIO_PLATFORM, type ZernioPost } from '../zernio';
 import { read, run as runActors, send, sendMany } from './actors';
 import { POSTS } from './content';
 import './post-actor';
@@ -40,10 +40,12 @@ function textOf(p: PostRow): string {
 }
 
 /** The connected Zernio account for our platform: connecting one in Zernio is all it takes. */
-async function accountFor(platform: string) {
+async function accountFor(ctx: OpContext, platform: string) {
 	const zernio = ZERNIO_PLATFORM[platform];
 	if (!zernio) throw new OpError(400, `not_supported: ${platform}`);
-	const found = (await getPublisher().accounts()).find((a) => a.platform === zernio && a.active);
+	const found = (await ctx.ports.publisher.accounts()).find(
+		(a) => a.platform === zernio && a.active
+	);
 	if (!found) throw new OpError(400, `not_connected: ${platform}`);
 	return { zernio, accountId: found.id };
 }
@@ -90,7 +92,7 @@ export const contentPublishOps = [
 			const p = await postOf(ctx, i.post);
 			if (p.state !== 'approved' || !p.approved_at)
 				throw new OpError(400, `wrong_state: ${p.state}`);
-			const { zernio, accountId } = await accountFor(p.platform);
+			const { zernio, accountId } = await accountFor(ctx, p.platform);
 			await send(ctx, {
 				kind: 'post',
 				key: p.id,

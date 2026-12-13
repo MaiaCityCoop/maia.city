@@ -3,11 +3,12 @@
 // off again in the next commit); live reads them at that commit through the forge, as
 // gate.from_branch reads gate sources (I-228), and keeps each one as an artifact on the intent.
 import * as z from 'zod';
-import { getForge, type Forge } from '../forge';
+import type { Forge } from '../forge';
 import { kindOf, mediaTypeOf } from '../media-types';
 import { heldBranch } from './gate-from-branch';
 import { MAX_BLOB, storeBlob } from './blob-store';
-import { attach, editing, intentKey } from './intents';
+import { intentKey, editing } from './intent-edit';
+import { attach } from './artifacts';
 import { defineOp, OpError, type OpContext } from './registry';
 
 /** Commits searched on the branch for the one named: up to 2 pages of 100. */
@@ -31,7 +32,7 @@ type FromBranch = {
 async function attachFiles(
 	ctx: OpContext,
 	id: string,
-	raw: NonNullable<Forge['raw']>,
+	raw: Forge['raw'],
 	commit: string,
 	files: z.infer<typeof fileIn>[]
 ): Promise<FromBranch> {
@@ -84,12 +85,11 @@ export const artifactFromBranchOps = [
 			files: z.array(fileIn).min(1).max(20)
 		}),
 		run: (ctx, i) =>
-			// I-289: fenced like gate.from_branch, so no claim lands while the forge is read.
+			// I-289: fenced, so no claim lands while the forge is read.
 			editing(ctx, i.intent, async (ctx, id) => {
-				const branch = await heldBranch(ctx, id);
-				const forge = getForge();
-				if (!forge?.history || !forge.raw)
-					throw new OpError(400, 'no_forge: live cannot read GitHub here');
+				const { branch } = await heldBranch(ctx, id);
+				const forge = ctx.ports.forge;
+				if (!forge) throw new OpError(400, 'no_forge: live cannot read GitHub here');
 				if (!(await forge.history(branch, HISTORY_PAGES)).includes(i.commit))
 					throw new OpError(400, `bad_input: ${i.commit} is not on the intent's branch ${branch}`);
 				const out = await attachFiles(ctx, id, forge.raw, i.commit, i.files);

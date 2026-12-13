@@ -1,82 +1,20 @@
-// G-21 (I-10) A red main sends the guilty intent back to working, with a trace record that
-// names the failing gates and how to revert; the last green commit of main is known.
-// v2 (I-73): the probe gate is activated and retired through merged intents.
 import { expect, test } from 'bun:test';
-import { activeGate, retiredGate } from '../test/helpers/active-gate';
-import { b64, claims, gateDef } from '../test/helpers/fixtures';
-import { useLocal } from '../test/helpers/local';
-
-const { run, ci: runCiOp, actors } = useLocal('gate-red');
-const admin = actors.admin;
-
-const push = (branch: 'main' | 'next', sha: string) => claims.main(sha, { branch, runId: 'r' });
-
-test('the last green commit of main is the newest one whose verdicts all passed', async () => {
-	const g = await activeGate(
-		admin,
-		gateDef('gates/probe.ts', {
-			title: 'Red main probe',
-			runner: 'metric',
-			scope: 'global',
-			rule: '== 0',
-			source: { base64: b64('probe') }
-		})
-	);
-	const report = (sha: string, value: number) =>
-		runCiOp('gate.report', { gate_id: g.id, def_hash: g.def_hash, value }, push('main', sha));
-	expect((await runCiOp('state.last_green', {}, push('main', '9'.repeat(40)))).sha).toBeNull();
-	await report('1'.repeat(40), 0);
-	await report('2'.repeat(40), 0);
-	await report('3'.repeat(40), 1);
-	expect((await runCiOp('state.last_green', {}, push('main', '4'.repeat(40)))).sha).toBe(
-		'2'.repeat(40)
-	);
-	await retiredGate(admin, g.id);
-});
-
-test('state.red moves the guilty intent back to working with the revert recipe', async () => {
-	const { id } = await run('intent.create', {
-		title: 'Breaks main',
-		goal: '## First principles\nKeep it small.',
-		research: 'r'
-	});
-	await run('todo.add', { intent: id, title: 't' });
-	const g = await run(
-		'gate.define',
-		gateDef('gates/own.test.ts', { title: 'own gate', source: { base64: b64('own') } })
-	);
-	await run('intent.require', { intent: id, gate: g.id });
-	await run('intent.move', { intent: id, state: 'working' });
-	await run('intent.update', { intent: id, pr_number: 91 });
-	const sha = 'a'.repeat(40);
-	await runCiOp('state.merged', { pr: 91 }, push('main', sha));
-
-	const r = await runCiOp(
-		'state.red',
-		{ pr: 91, sha, gates: ['G-1', 'G-2'] },
-		push('main', 'b'.repeat(40))
-	);
-	const i = await run('intent.get', { intent: id });
-	expect(r.moved).toEqual([i.name]);
-	expect(i.state).toBe('working');
-	expect(i.merge_sha).toBeNull();
-	const red = i.trace.find((t: { kind: string }) => t.kind === 'blocked');
-	expect(red.title).toContain('G-1');
-	expect(red.title).toContain('G-2');
-	expect(red.summary).toContain(`git revert ${sha}`);
-	expect(i.trace[0]).toMatchObject({ kind: 'state', title: 'merged -> working' });
-});
-
-test('only a push to main may blame, and only a delivered intent moves', async () => {
-	const pr = claims.pr(5, 'c'.repeat(40), { runId: 'r' });
-	const blame = { pr: 91, sha: 'a'.repeat(40), gates: ['G-1'] };
-	await expect(runCiOp('state.red', blame, pr)).rejects.toThrow();
-	await expect(runCiOp('state.red', blame, push('next', 'd'.repeat(40)))).rejects.toThrow();
-	await expect(run('state.red', blame)).rejects.toThrow('forbidden');
-	const none = await runCiOp(
-		'state.red',
-		{ pr: 99999, sha: 'e'.repeat(40), gates: ['G-1'] },
-		push('main', 'f'.repeat(40))
-	);
-	expect(none.moved).toEqual([]);
+import { queueFixture } from '../test/helpers/live-queue';
+const { sql, base, key, add, take, prepare, states, stream } = queueFixture('q-red-main');
+test('A red or incomplete proof cannot advance or stage', async () => {
+	await add(1);
+	const job = await take();
+	const proof = await prepare(job.id);
+	await expect(proof.finish(true, base)).rejects.toThrow();
+	await expect(proof.finish(true, proof.tip, key)).rejects.toThrow();
+	await expect(proof.finish(true, proof.tip, undefined, {})).rejects.toThrow();
+	await expect(
+		proof.finish(true, proof.tip, undefined, { [key]: true, extra: true })
+	).rejects.toThrow();
+	expect(await states()).toEqual(['checking']);
+	await proof.finish(false);
+	expect(await stream()).toEqual({ verified: base, active: null });
+	expect(await states()).toEqual(['failed']);
+	await expect(sql('select delivery.stage($1,$2,$2)', [job.id, key])).rejects.toThrow();
+	expect(await sql('select snapshot from delivery.release')).toEqual([]);
 });

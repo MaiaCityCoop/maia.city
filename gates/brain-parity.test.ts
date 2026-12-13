@@ -5,11 +5,11 @@
 // verdict. Recall also finds handoffs and journal entries. Links form at capture and, at
 // upkeep, by meaning. A handoff can be removed and a belief corrected. The opt-in jobs run
 // in a dedicated Claude session (the Dreamer), never on the server: it only reads their material.
-import { afterAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import type { Memory } from '../api/brain/types';
 import { ada, days, useBrain } from '../test/helpers/brain';
 
-const { run, sql } = useBrain('parity');
+const { provide, run, sql } = useBrain('parity');
 const person = { ...ada, id: 'u-sam', name: 'Sam', agent: false, client: null, session: null };
 const row = async (id: string): Promise<Memory> =>
 	(await sql('SELECT * FROM brain_memory WHERE id = $1', [id]))[0];
@@ -30,11 +30,6 @@ async function faded(text: string, kind?: string) {
 		await sql('INSERT INTO brain_lived_day (day) VALUES ($1) ON CONFLICT DO NOTHING', [d]);
 	return c.memory as string;
 }
-
-afterAll(async () => {
-	(await import('../api/ai')).setAiGateway(null);
-	(await import('../api/brain/embed')).setEmbedder(null);
-});
 
 test('the memory asks, the wake shows one question, and the answer keeps its words', async () => {
 	const lesson = await faded('Fired the big kiln with damp shelves', 'episodic');
@@ -151,10 +146,10 @@ test('links form at capture by shared words, and at upkeep by meaning', async ()
 		[a, b]
 	);
 	expect(atCapture).toEqual([{ formed_by: 'encoding' }]);
-	const { setEmbedder } = await import('../api/brain/embed');
+
 	const topic = (t: string) =>
 		/kiln|furnace/i.test(t) ? [1, 0, 0] : /tea|cup/i.test(t) ? [0, 1, 0] : [0, 0, 1];
-	setEmbedder({ model: 'fake', embed: async (ts) => ts.map(topic) });
+	provide('embedder', { model: 'fake', embed: async (ts) => ts.map(topic) });
 	const k = (await run('brain.capture', { text: 'Kiln elements glow orange' })).memory;
 	const f = (await run('brain.capture', { text: 'The furnace roared all night' })).memory;
 	await run('brain.upkeep', { depth: 'deep' });
@@ -164,13 +159,12 @@ test('links form at capture by shared words, and at upkeep by meaning', async ()
 		[k, f]
 	);
 	expect(byMeaning).toEqual([{ relation: 'co_activated' }]);
-	setEmbedder(null);
+	provide('embedder', null);
 });
 
 test('the server calls no model for the jobs; the Dreamer reads their material', async () => {
-	const { setAiGateway } = await import('../api/ai');
 	let calls = 0;
-	setAiGateway({
+	provide('ai', {
 		chat: async () => {
 			calls++;
 			return { verified: true, message: { role: 'assistant', content: 'Done.' } };

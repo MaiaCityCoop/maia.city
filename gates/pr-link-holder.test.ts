@@ -1,90 +1,113 @@
-// I-204: a PR links to a claimed intent only from the session that holds its claim. Seen on I-196
-// (2026-12-09): a worker held the claim, but #458, opened by another session that never claimed
-// it, named I-196 in its title and the first gate run linked it (I-161), so the holder's own PR
-// (#464) had no intent. Now the title link asks the PR's branch: while a claim on the intent runs,
-// it links only a PR from the branch its holder set on the intent (intent.update branch, which no
-// other session may write since I-201) and otherwise leaves a note on the intent saying why. An
-// unclaimed intent links by title as before.
-import { afterEach, expect, test } from 'bun:test';
-import type { CiClaims } from '../api/ci';
-import { bob, useBrain } from '../test/helpers/brain';
-import { claims as ciClaims, recordingForge } from '../test/helpers/fixtures';
+// Live accepts a receipt only for the requesting holder and branch.
+import { expect, test } from 'bun:test';
+import { ada, bob } from '../test/helpers/brain';
+import { useLocal } from '../test/helpers/local';
+import { recordingForge } from '../test/helpers/fixtures';
 
-const { run, sql } = useBrain('pr-link-holder');
-
-const claims = (pr: number): CiClaims => ciClaims.pr(pr, 'd'.repeat(40), { runId: `run-${pr}` });
-const plan = async (pr: number) =>
-	(await (await import('../api/ops')).runCiOp('gate.plan', {}, claims(pr))) as {
-		intent: string | null;
-	};
-
-/** A fake GitHub that knows each PR's title and the branch it comes from. */
-async function pulls(byPr: Record<number, { title: string; branch: string | null }>) {
-	const { forge } = recordingForge({
-		title: async (pr) => byPr[pr].title,
-		branch: async (pr) => {
-			const b = byPr[pr].branch;
-			if (b == null) throw new Error('github unreachable');
-			return b;
+let opened = 0;
+let refuse = false;
+const { run, sql, ctx } = useLocal('pr-link-holder', {
+	as: ada,
+	forge: recordingForge({
+		openPr: async () => {
+			if (refuse) throw Error('temporary outage');
+			return 7000 + ++opened;
 		}
-	});
-	(await import('../api/forge')).setForge(forge);
+	}).forge
+});
+async function create() {
+	const { id } = await run('intent.create', { title: 'Holder', state: 'working' });
+	const [{ seq }] = await sql('SELECT seq FROM intent WHERE id=$1', [id]);
+	return { intent: id, title: 'Holder (I-' + seq + ')' };
 }
-afterEach(async () => (await import('../api/forge')).setForge(null));
+const pr = async (id: string) =>
+	(await sql('select pr_number from intent where id=$1', [id]))[0].pr_number;
 
-async function defined(title: string) {
-	const i = await run('intent.create', { title });
-	await sql(`UPDATE intent SET state = 'defined' WHERE id = $1`, [i.id]);
-	const [{ seq }] = await sql(`SELECT seq FROM intent WHERE id = $1`, [i.id]);
-	return { id: i.id as string, name: `I-${seq}` };
-}
-const prOf = async (id: string) =>
-	(await sql(`SELECT pr_number FROM intent WHERE id = $1`, [id]))[0].pr_number;
-
-test("another session's PR naming a claimed intent is not linked, and the intent says why", async () => {
-	const i = await defined('Held by Ada');
-	await run('intent.claim', { intent: i.id });
-	await run('intent.update', { intent: i.id, branch: 'aven/ada' });
-	await pulls({
-		7001: { title: `Bob's build (${i.name})`, branch: 'aven/bob' },
-		7002: { title: `Branch unknown (${i.name})`, branch: null }
-	});
-	expect((await plan(7001)).intent).toBeNull();
-	expect((await plan(7002)).intent).toBeNull();
-	expect(await prOf(i.id)).toBeNull();
-	const notes = (await run('intent.get', { intent: i.id })).trace.map(
-		(t: { title: string; description: string }) => `${t.title} | ${t.description}`
-	);
-	expect(notes).toContainEqual(
-		expect.stringMatching(
-			/^PR #7001 names this intent but was not linked \| .*aven\/ada.*aven\/bob/
-		)
-	);
-	// Bob cannot make his branch the intent's either (I-201).
-	await expect(run('intent.update', { intent: i.id, branch: 'aven/bob' }, bob)).rejects.toThrow(
-		'claimed'
-	);
+test('a session cannot take a held branch or request a PR on behalf of its holder', async () => {
+	const input = await create();
+	await run('intent.claim', input);
+	await run('intent.update', { intent: input.intent, branch: 'codex/ada' });
+	await expect(
+		run('intent.update', { intent: input.intent, branch: 'codex/bob' }, bob)
+	).rejects.toThrow('claimed');
+	await expect(run('intent.pr', input, bob)).rejects.toThrow(/claimed|not_holder/);
+	expect(await pr(input.intent)).toBeNull();
+	expect((await run('intent.pr', input)).sent).toBe('sent');
+	expect(await pr(input.intent)).toBe(7001);
 });
 
-test("the holder's PR, from the branch it set, is linked on its first run", async () => {
-	const i = await defined('Ada builds it');
-	await run('intent.claim', { intent: i.id });
-	await run('intent.update', { intent: i.id, branch: 'aven/ada-2' });
-	await pulls({ 7003: { title: `Ada's build (${i.name})`, branch: 'aven/ada-2' } });
-	expect((await plan(7003)).intent).toBe(i.name);
-	expect(await prOf(i.id)).toBe(7003);
+test('missing branch and missing claim both fail closed', async () => {
+	const input = await create();
+	await expect(run('intent.pr', input)).rejects.toThrow('not_holder');
+	await run('intent.claim', input);
+	await expect(run('intent.pr', input)).rejects.toThrow('no branch');
+	expect(await pr(input.intent)).toBeNull();
 });
 
-test('a claimed intent with no branch set takes no PR by title; an unclaimed one still does', async () => {
-	const held = await defined('Claimed, no branch yet');
-	await run('intent.claim', { intent: held.id });
-	const free = await defined('Nobody holds it');
-	await pulls({
-		7004: { title: `Too soon (${held.name})`, branch: 'aven/any' },
-		7005: { title: `Free to link (${free.name})`, branch: 'aven/any' }
-	});
-	expect((await plan(7004)).intent).toBeNull();
-	expect(await prOf(held.id)).toBeNull();
-	expect((await plan(7005)).intent).toBe(free.name);
-	expect(await prOf(free.id)).toBe(7005);
+test('a late receipt cannot follow a claim transfer, overwrite a manual PR or refer to another branch', async () => {
+	const { linkRequestedPr } = await import('../api/ops/intent-pr');
+	const { intent } = await create();
+	const {
+		claim: { token }
+	} = await run('intent.claim', { intent });
+	const branch = 'codex/transfer';
+	await run('intent.update', { intent, branch });
+	await linkRequestedPr(ctx, intent, 'codex/other', 10, ada.session, token);
+	expect(await pr(intent)).toBeNull();
+	await run('intent.release', { intent, token });
+	const other = await run('intent.claim', { intent }, bob);
+	await linkRequestedPr(ctx, intent, branch, 11, ada.session, token);
+	expect(await pr(intent)).toBeNull();
+	await run('intent.update', { intent, branch, pr_number: 12 }, bob);
+	await linkRequestedPr(ctx, intent, branch, 13, bob.session, other.claim.token);
+	expect(await pr(intent)).toBe(12);
+});
+
+test('queued writes and late receipts cannot follow a fresh lease of the very same session', async () => {
+	const { drain } = await import('../api/ops/forge-outbox');
+	const { linkRequestedPr } = await import('../api/ops/intent-pr');
+	const input = await create(),
+		{ intent } = input,
+		branch = 'codex/reclaim';
+	const {
+		claim: { token }
+	} = await run('intent.claim', { intent });
+	await run('intent.update', { intent, branch });
+	refuse = true;
+	try {
+		expect((await run('intent.pr', input)).sent).toBe('queued');
+	} finally {
+		refuse = false;
+	}
+	const key = 'pr:' + branch;
+	const [{ body }] = await sql('SELECT body FROM forge_outbox WHERE key=$1 AND sent_at IS NULL', [
+		key
+	]);
+	expect(body).toMatchObject({ intent, branch, holder: ada.session, token });
+	await run('intent.release', { intent, token });
+	const next = await run('intent.claim', { intent });
+	expect(next.claim.token).toBeGreaterThan(token);
+	await sql('UPDATE forge_outbox SET not_before=now() WHERE key=$1', [key]);
+	const before = opened;
+	await drain(ctx);
+	expect(opened).toBe(before);
+	const audit = () => sql('SELECT body, error, sent_at FROM forge_outbox WHERE key=$1', [key]);
+	expect(await audit()).toEqual([{ body, error: 'unconfirmed', sent_at: null }]);
+	await linkRequestedPr(ctx, intent, branch, 999, ada.session, token);
+	expect(await pr(intent)).toBeNull();
+	expect((await run('intent.pr', input)).sent).toBe('none');
+	expect(opened).toBe(before);
+	expect(await audit()).toEqual([{ body, error: 'unconfirmed', sent_at: null }]);
+	// The held branch cannot be resent. Unrelated requests remain available.
+	await expect(run('intent.update', { intent, branch: 'codex/abandon' })).rejects.toThrow(
+		'pr_pending'
+	);
+	const independent = await create();
+	await run('intent.claim', independent);
+	await run('intent.update', { intent: independent.intent, branch: 'codex/independent' });
+	expect((await run('intent.pr', independent)).sent).toBe('sent');
+	expect(opened).toBe(before + 1);
+	expect(await pr(independent.intent)).toBe(7000 + opened);
+	expect(await pr(intent)).toBeNull();
+	expect(await audit()).toEqual([{ body, error: 'unconfirmed', sent_at: null }]);
 });

@@ -34,16 +34,6 @@ test('only the live deployment passes the App key to the API', () => {
 	const files = tracked().filter((f) => /\.(ts|tsx|sh|yml|json)$/.test(f) && !isTest(f));
 	const readers = files.filter((f) => /MAIA_BOT_PRIVATE_KEY/.test(readFileSync(f, 'utf8')));
 	for (const f of readers) {
-		if (f === '.github/workflows/deploy.yml') {
-			const lines = readFileSync(f, 'utf8')
-				.split('\n')
-				.filter((l) => l.includes('MAIA_BOT_PRIVATE_KEY'));
-			expect(lines.map((l) => l.trim())).toEqual([
-				"MAIA_BOT_PRIVATE_KEY: ${{ github.ref_name == 'live' && secrets.MAIA_BOT_PRIVATE_KEY || '' }}"
-			]);
-			continue;
-		}
-
 		// The API reads it on live only (the judge's check runs); never a script on an agent machine.
 		expect(f.startsWith('api/') || f === 'neon.ts', `${f} reads the App key`).toBe(true);
 	}

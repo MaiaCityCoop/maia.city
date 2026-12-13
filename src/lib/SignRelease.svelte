@@ -1,10 +1,9 @@
 <script lang="ts">
-	// I-11: the one human step before live. The release waiting in Proposal is signed with the
-	// person's passkey; it then goes live by itself. A deliberate write control: a button, no
-	// input field (G-5). Admins only; the API refuses agents.
-	import { errorText, op } from './data.svelte';
+	import { ApiError, API_URL } from './api';
+	import { short } from './format';
+	// Only the attested snapshot reviewed here can be signed. Live verifies the passkey.
+	import { action, op, query } from './data.svelte';
 	import { startAuthentication } from '@simplewebauthn/browser';
-	import { onMount } from 'svelte';
 	import { REPO } from './intents.svelte';
 	import {
 		cardOrder,
@@ -13,87 +12,167 @@
 		gateOrder,
 		numbersLine,
 		principleLines,
-		type ReleaseIntent,
+		type Release,
+		completeRenewal,
+		fullDigest,
+		reviewFailure,
 		signLabel
 	} from './release-card';
 
-	type Release = { id: string; name: string; next_sha: string; intents: ReleaseIntent[] };
-
 	// I-291: the board leaves out its own card for an intent the review already shows.
-	let { carried = $bindable([]), onOpen }: { carried?: string[]; onOpen?: (name: string) => void } =
-		$props();
+	let {
+		carried = $bindable([]),
+		onOpen,
+		deploying,
+		revision
+	}: {
+		deploying: boolean;
+		revision: string;
+		carried?: string[];
+		onOpen?: (name: string) => void;
+	} = $props();
 
-	let release = $state<Release | null>(null);
-	let busy = $state(false);
-	let note = $state<string | null>(null);
-	let failed = $state<string | null>(null);
-	let more = $state<Record<string, boolean>>({});
-
-	async function load() {
-		release = await op<Release | null>('release.pending').catch((e) => {
-			failed = errorText(e);
-			return null;
+	let renewal = $state(false);
+	const renewing = $derived(deploying && renewal);
+	let held = $state<Release | null>(null);
+	let problem = $state('');
+	const pending = query(async () => {
+		void revision;
+		const renew = renewing;
+		const r = await op<Release | null>('release.pending', { renew }).catch((e) => {
+			throw Error(reviewFailure(e instanceof ApiError ? e.code : ''));
 		});
+		if (r && (renew ? !completeRenewal(r) : !!r.supersedes))
+			throw Error(reviewFailure('incomplete_release_review'));
+		return r;
+	});
+	const release = $derived(
+		pending.error || !!pending.value?.supersedes !== renewing ? null : pending.value
+	);
+	let note = $state<string | null>(null);
+	let more = $state<Record<string, boolean>>({});
+	$effect(() => {
 		carried = release?.intents.map((i) => i.id) ?? [];
-	}
+	});
 
-	async function signIt() {
-		if (!release) return;
-		busy = true;
+	const signing = action(async (selected: Release) => {
 		note = null;
-		failed = null;
+		problem = '';
+		let sent = false;
 		try {
 			const options = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
 				'release.challenge',
-				{ release: release.id }
+				{ release: selected.id, digest: selected.digest, renew: !!selected.supersedes }
 			);
-			const response = await startAuthentication({ optionsJSON: options });
-			const done = await op<{ signed_by: string }>('release.sign', {
-				release: release.id,
+			const response = await startAuthentication({ optionsJSON: options }).catch(
+				(error: unknown) => {
+					problem =
+						error instanceof Error && error.name === 'NotAllowedError'
+							? 'Passkey confirmation was canceled or timed out. No signature was sent.'
+							: 'Passkey confirmation was unavailable. No signature was sent.';
+					return null;
+				}
+			);
+			if (!response) return;
+			if (release?.digest !== selected.digest || pending.loading) {
+				problem = reviewFailure('stale_review');
+				return;
+			}
+			sent = true;
+			const done = await op<{
+				signed_by: string;
+				receipt: string;
+				release: string;
+				candidate: string;
+				snapshot: string;
+			}>('release.sign', {
+				release: selected.id,
+				renew: !!selected.supersedes,
 				response
 			});
-			note = `Signed by ${done.signed_by}. It goes live by itself.`;
-			await load();
+			if (
+				!fullDigest(done?.receipt) ||
+				done.receipt === selected.supersedes ||
+				done.release !== selected.id ||
+				done.snapshot !== selected.snapshot ||
+				done.candidate !== selected.candidate
+			) {
+				held = selected;
+				return;
+			}
+			note = `Signed by ${done.signed_by}. Deployment is pending.`;
+			if (selected.supersedes) renewal = false;
+			else await pending.reload();
 		} catch (e) {
-			failed = errorText(e);
-		} finally {
-			busy = false;
+			if (sent && (!(e instanceof ApiError) || e.status >= 500 || e.status === 408))
+				held = selected;
+			else problem = reviewFailure(e instanceof ApiError ? e.code : '');
 		}
+	});
+	const failed = $derived(pending.error ?? signing.error ?? problem);
+	function signIt() {
+		if (release && !held && !pending.loading && !signing.busy) void signing.run(release);
 	}
-
-	onMount(load);
 </script>
 
-{#if release}
+{#if deploying && (!release || renewing)}
 	<button
 		type="button"
-		class="sign"
-		disabled={busy}
-		title={`${release.name}: next ${release.next_sha.slice(0, 7)}, ${release.intents.map((i) => i.name).join(', ')}`}
-		onclick={signIt}
+		class="sign radius-tile text-detail"
+		disabled={pending.loading || signing.busy}
+		onclick={() => {
+			note = null;
+			problem = '';
+			renewal = !renewal;
+		}}
 	>
-		{busy ? 'Signing...' : signLabel(release.intents)}
+		{renewal ? 'Back to proposals' : 'Check renewed approvals'}
 	</button>
+	{#if renewing && !release && !failed && !pending.loading}
+		<p>No release eligible for renewal.</p>
+	{/if}
 {/if}
-<!-- I-291: one compact card per intent (I-272's review): title, a chip row (loosens in red first)
+{#if release}
+	{#if !release.supersedes}
+		{@render consent(release)}
+	{/if}
+	<!-- I-291: one compact card per intent (I-272's review): title, a chip row (loosens in red first)
      and its numbers; the First principles, the gate changes and the diff open on tap. I-14: the
      gate changes are part of what the signature covers. -->
-{#if release}
-	<ul class="review" aria-label="What this release carries">
+	{#if release.supersedes}
+		<section class="rcard radius-tile text-caption" aria-label="Renewal evidence">
+			<strong>Snapshot {release.snapshot} · New PR approvals for the same archive</strong>
+			<p>Signing replaces receipt <code>{release.supersedes}</code></p>
+			{@render evidence(release)}
+			<p>Review digest <code>{release.digest}</code></p>
+			{#each release.approvals ?? [] as hash, index}
+				<p>Approval {index + 1} <code>{hash}</code></p>
+			{/each}
+		</section>
+	{:else}
+		<details class="rcard radius-tile">
+			<summary>Snapshot {release.snapshot} · {short(release.candidate, 10)}</summary>
+			{@render evidence(release)}
+		</details>
+	{/if}
+	<ul class="review text-caption" aria-label="What this release carries">
 		{#each cardOrder(release.intents) as i (i.id)}
-			<li class="rcard">
+			<li class="rcard radius-tile">
 				<details>
 					<summary>
 						<span class="rtitle"><b>{i.name}</b> {i.title}</span>
+						{#if i.pr_chain?.length}
+							<strong>PR replaced · #{i.pr_chain.join(' → #')} (current)</strong>
+						{/if}
 						<span class="chips">
 							{#each chips(i) as c (c.text)}
-								<span class="chip" class:loud={c.loud}>
+								<span class="chip radius-pill text-fine" class:loud={c.loud}>
 									{c.text}
 								</span>
 							{/each}
 						</span>
 						{#if i.numbers}
-							<span class="meta">{numbersLine(i)}</span>
+							<span class="meta text-fine">{numbersLine(i)}</span>
 						{/if}
 					</summary>
 					<dl class="principles">
@@ -101,11 +180,15 @@
 							{@const key = `${i.id}:${k}`}
 							<div>
 								{#if p.label}
-									<dt>{p.label}</dt>
+									<dt class="text-fine">{p.label}</dt>
 								{/if}
 								<dd class:clamp={!more[key]}>{p.text}</dd>
 								{#if p.text.length > 90}
-									<button type="button" class="more" onclick={() => (more[key] = !more[key])}>
+									<button
+										type="button"
+										class="more text-fine"
+										onclick={() => (more[key] = !more[key])}
+									>
 										{more[key] ? 'less' : 'more'}
 									</button>
 								{/if}
@@ -113,18 +196,18 @@
 						{/each}
 					</dl>
 					{#if i.gates.length}
-						<ul class="gates" aria-label={`Gate changes by ${i.name}`}>
+						<ul class="gates text-tiny" aria-label={`Gate changes by ${i.name}`}>
 							{#each gateOrder(i.gates) as g (g.name)}
 								<li title={g.title} class:loud={g.loosens}>{gateLine(g)}</li>
 							{/each}
 						</ul>
 					{/if}
-					<p class="links">
-						{#if i.pr_number}
-							<a href={`${REPO}/pull/${i.pr_number}/files`} target="_blank"> diff </a>
-						{/if}
+					<p class="links text-tiny">
+						<a href={`${REPO}/compare/${i.base}...${i.head}`} target="_blank" rel="noreferrer"
+							>Review diff</a
+						>
 						{#if onOpen}
-							<button type="button" class="more" onclick={() => onOpen(i.name)}>
+							<button type="button" class="more text-fine" onclick={() => onOpen(i.name)}>
 								open {i.name}
 							</button>
 						{/if}
@@ -133,12 +216,47 @@
 			</li>
 		{/each}
 	</ul>
+	{#if release.supersedes}
+		{@render consent(release)}
+	{/if}
+{/if}
+{#snippet evidence(release: Release)}
+	<p>Candidate <code>{release.candidate}</code></p>
+	<p>Release archive <code>{release.artifact}</code></p>
+	<a href={`${REPO}/actions/runs/${release.stage.run_id}`} target="_blank" rel="noreferrer"
+		>Review staging run</a
+	>
+	<p>Staging evidence <code>{release.stage.evidence}</code></p>
+{/snippet}
+{#snippet consent(release: Release)}
+	<button
+		type="button"
+		class="sign radius-tile text-detail"
+		disabled={!!held || signing.busy || pending.loading}
+		title={`${release.name}: ${short(release.candidate)}, ${release.intents.map((i) => i.name).join(', ')}`}
+		onclick={signIt}
+	>
+		{signing.busy
+			? 'Signing...'
+			: release.supersedes
+				? 'Renew consent'
+				: signLabel(release.intents)}
+	</button>
+{/snippet}
+{#if held}
+	<p class="note radius-tile text-sm" role="alert">
+		Signature outcome unknown. Do not retry.
+		<a href={`${API_URL}/release/${held.candidate}`} target="_blank" rel="noreferrer"
+			>Check the receipt</a
+		>
+		for snapshot {held.snapshot} and confirm the archive before continuing.
+	</p>
 {/if}
 {#if note}
-	<p class="note" role="status">{note}</p>
+	<p class="note radius-tile text-sm" role="status">{note}</p>
 {/if}
 {#if failed}
-	<p class="note" role="alert">{failed}</p>
+	<p class="note radius-tile text-sm" role="alert">{failed}</p>
 {/if}
 
 <style>
@@ -146,12 +264,11 @@
 		list-style: none;
 		margin: 0.35rem 0 0;
 		padding: 0;
-		font-size: 0.75rem;
 	}
 	.rcard {
+		overflow-wrap: anywhere;
 		margin-top: 0.35rem;
 		padding: 0.45rem 0.6rem;
-		border-radius: 10px;
 		background: var(--card);
 		box-shadow: var(--shadow);
 		min-width: 0;
@@ -165,7 +282,7 @@
 	summary::-webkit-details-marker {
 		display: none;
 	}
-	/* I-291: collapsed, a card is at most two title lines, one chip row and one muted line. */
+	/* Only the title is clamped. Keep the entire PR history visible before signing. */
 	.rtitle {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
@@ -183,10 +300,8 @@
 	}
 	.chip {
 		padding: 0 0.4rem;
-		border-radius: 999px;
 		background: var(--line);
 		color: var(--muted);
-		font-size: 0.68rem;
 		white-space: nowrap;
 	}
 	.chip.loud {
@@ -196,7 +311,6 @@
 	}
 	.meta {
 		color: var(--muted);
-		font-size: 0.68rem;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -209,7 +323,6 @@
 	}
 	dt {
 		font-weight: 700;
-		font-size: 0.68rem;
 		color: var(--muted);
 	}
 	dd {
@@ -224,11 +337,10 @@
 		overflow: hidden;
 	}
 	.more {
+		font-weight: inherit;
 		border: 0;
 		background: none;
 		padding: 0;
-		font: inherit;
-		font-size: 0.68rem;
 		color: var(--muted);
 		text-decoration: underline;
 		cursor: pointer;
@@ -237,35 +349,29 @@
 		list-style: none;
 		margin: 0.4rem 0 0;
 		padding: 0;
-		font-size: 0.7rem;
 		color: var(--muted);
 	}
 	.links {
 		display: flex;
 		gap: 0.6rem;
 		margin: 0.35rem 0 0;
-		font-size: 0.7rem;
 	}
 	.loud {
 		color: var(--red);
 		font-weight: 700;
 	}
-	/* I-77: brand yellow, the column's full width, one line. */
+	/* I-77: let the full warning wrap on narrow columns. */
 	.sign {
 		display: block;
 		width: 100%;
 		box-sizing: border-box;
-		font: inherit;
-		font-size: 0.85rem;
 		font-weight: 700;
 		padding: 0.55rem 0.8rem;
-		border-radius: 10px;
 		border: 0;
 		background: var(--amber);
 		color: var(--amber-ink);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		white-space: normal;
+		overflow-wrap: anywhere;
 		cursor: pointer;
 		box-shadow: var(--shadow);
 	}
@@ -283,9 +389,7 @@
 		box-sizing: border-box;
 		margin: 0.35rem 0 0;
 		padding: 0.45rem 0.8rem;
-		border-radius: 10px;
 		background: color-mix(in srgb, var(--amber) 22%, var(--card));
 		color: var(--ink);
-		font-size: 0.8rem;
 	}
 </style>
