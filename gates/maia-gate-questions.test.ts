@@ -1,3 +1,5 @@
+import type { AiMessage } from '../api/ai';
+import { seedVerdict } from '../test/helpers/historical';
 // I-233: avenMAIA answers a question about the gate library in one turn. Seen 2026-12-09: asked
 // "list the ratchet gates that go towards 0 or 1 but are not there yet", she ran out of her 8 steps
 // twice. Her steps (maia_message) show why: gate.list carries no measured value, and four of her
@@ -5,23 +7,22 @@
 // of empty objects and she tried again. Now gate.library { ratchet: true } answers every active
 // ratchet with its rule, baseline and last value on main in one call; fields that match nothing are
 // refused, naming the keys the result has; and a tool result too long for her is cut saying so.
-import { beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { activeGate } from '../test/helpers/active-gate';
 import { claims } from '../test/helpers/fixtures';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
-let setAiGateway: (g: any) => void;
 const admin: User = { id: 'u-gate-q', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { run: runOp, ci: runCiOp } = useLocal('gate-questions', {
+const {
+	provide,
+	run: runOp,
+	ctx
+} = useLocal('gate-questions', {
 	as: admin,
 	env: { REDPILL_API_KEY: 'rp-test' }
 });
 const main = (sha: string) => claims.main(sha.repeat(40), { runId: `q-${sha}` });
-
-beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
-});
 
 const define = (title: string, rule: string, runner = 'metric') =>
 	activeGate(admin, {
@@ -36,7 +37,7 @@ const define = (title: string, rule: string, runner = 'metric') =>
 	});
 
 const report = (g: { id: string; def_hash: string }, value: number, sha: string) =>
-	runCiOp('gate.report', { gate_id: g.id, def_hash: g.def_hash, value }, main(sha));
+	seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value }, main(sha));
 
 test('gate.library { ratchet: true } answers only active ratchets, with rule, baseline and value on main', async () => {
 	const count = await define('q-count', '<= 14');
@@ -47,6 +48,11 @@ test('gate.library { ratchet: true } answers only active ratchets, with rule, ba
 	await report(rate, 0.93, 'a');
 	await report(exact, 0, 'a');
 
+	await ctx.db.query('update gate set baseline=12 where id=$1', [count.id]);
+	await ctx.db.query(
+		'insert into baseline(id,gate_id,value,commit_sha) values(gen_random_uuid(),$1,12,$2)',
+		[count.id, '1'.repeat(40)]
+	);
 	const lib = await runOp('gate.library', { ratchet: true, limit: 500 }, admin);
 	const names = lib.map((g: { id: string }) => g.id);
 	expect(names).toEqual(expect.arrayContaining([count.id, rate.id]));
@@ -104,14 +110,14 @@ test('a tool result too long for her is cut and says so, never cut silently', as
 test('the ratchet question is answered in one turn, in three steps, from one small read', async () => {
 	for (let n = 0; n < 40; n++) await define(`q-filler-${n}`, '== 1', 'test');
 	const tool: string[] = [];
-	const call = (name: string, args: unknown) => ({
+	const call = (name: string, args: unknown): AiMessage => ({
 		role: 'assistant',
 		content: null,
 		tool_calls: [
 			{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }
 		]
 	});
-	const turns = [
+	const turns: AiMessage[] = [
 		call('search', { query: 'gate.library ratchet' }),
 		call('execute', {
 			calls: [
@@ -125,7 +131,7 @@ test('the ratchet question is answered in one turn, in three steps, from one sma
 		{ role: 'assistant', content: 'These ratchets are not at their target yet: q-count, q-rate.' }
 	];
 	let i = 0;
-	setAiGateway({
+	provide('ai', {
 		chat: async (o: { messages: { role: string; content: string | null }[] }) => {
 			const last = o.messages.at(-1);
 			if (last?.role === 'tool') tool.push(last.content ?? '');
@@ -137,7 +143,7 @@ test('the ratchet question is answered in one turn, in three steps, from one sma
 		{ message: 'list the ratchet gates that go towards 0 or 1 but are not there yet' },
 		{ ...admin }
 	);
-	setAiGateway(null);
+	provide('ai', null);
 	const search = JSON.parse(tool[0]).operations.find(
 		(o: { name: string }) => o.name === 'gate.library'
 	);

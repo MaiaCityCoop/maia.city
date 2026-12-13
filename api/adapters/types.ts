@@ -28,7 +28,8 @@ export type LiveQuery = { sql: string; params: unknown[] };
 
 /** What the client needs to subscribe; opaque to everything but src/lib/live. */
 export type LiveHandle =
-	{ kind: 'neon'; sealed: unknown } | { kind: 'stream'; url: string; expiresAt: number };
+	| { kind: 'neon'; sealed: unknown }
+	| { kind: 'stream'; url: string; expiresAt: number };
 
 export interface LiveQueries {
 	expose(query: LiveQuery): Promise<LiveHandle>;

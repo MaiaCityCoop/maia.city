@@ -15,21 +15,19 @@
 //   - one Neon schedule, /jobs/actors every minute, delivers due messages and drains the outbox.
 import { afterEach, beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';
-import type { Forge } from '../api/forge';
-import { recordingForge } from '../test/helpers/fixtures';
+import { recordingForge, scorePr } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
-const { run, sql, ctx } = useLocal('gate-actors');
-let setForge: (f: Forge | null) => void = () => {};
+const { provide, run, sql, ctx } = useLocal('gate-actors');
+
 let engine: typeof import('../api/ops/actors');
 
-const { forge: recorder, posted, refuse } = recordingForge();
+const { forge: recorder, posted, refuse } = recordingForge({ openPr: async () => 1 });
 
 type Data = { seen: number[]; replies: number };
 
 beforeAll(async () => {
-	({ setForge } = await import('../api/forge'));
-	setForge(null);
+	provide('forge', null);
 	engine = await import('../api/ops/actors');
 	const { defineActor, registerActor } = await import('../api/actors');
 	registerActor(
@@ -50,8 +48,8 @@ beforeAll(async () => {
 				flaky: z.object({ passOn: z.number() }),
 				explode: z.object({}),
 				jump: z.object({}),
-				judge: z.object({ sha: z.string() }),
-				judged: z.object({ ok: z.boolean() })
+				propose: z.object({ title: z.string() }),
+				opened: z.object({ ok: z.boolean() })
 			},
 			effects: ['github'],
 			handle(s, m) {
@@ -70,26 +68,17 @@ beforeAll(async () => {
 						throw new Error('always');
 					case 'jump':
 						return { state: s.state === 'idle' ? 'done' : 'idle' };
-					case 'judge':
+					case 'propose':
 						return {
 							effects: [
 								{
 									adapter: 'github',
-									write: {
-										kind: 'check',
-										check: {
-											sha: m.payload.sha,
-											name: 'maia judge',
-											conclusion: 'success',
-											title: 'ok',
-											summary: ''
-										}
-									},
-									reply: 'judged'
+									write: scorePr(m.payload.title),
+									reply: 'opened'
 								}
 							]
 						};
-					case 'judged':
+					case 'opened':
 						return { data: { ...data, replies: data.replies + 1 } };
 				}
 			}
@@ -99,7 +88,7 @@ beforeAll(async () => {
 afterEach(async () => {
 	posted.length = 0;
 	refuse(null);
-	setForge(null);
+	provide('forge', null);
 	await sql("DELETE FROM trace WHERE kind = 'step'");
 	await sql('DELETE FROM actor_message');
 	await sql('DELETE FROM actor');
@@ -209,25 +198,25 @@ test('an undeclared transition, message or adapter is refused and commits nothin
 });
 
 test('an effect names its adapter, goes through the one outbox, and its answer comes back', async () => {
-	setForge(recorder);
-	refuse('github /repos/o/r/check-runs: 403');
-	await to('j', 'judge', { sha: 's1' });
-	await to('j', 'judge', { sha: 's1' });
+	provide('forge', recorder);
+	refuse('github /repos/o/r/pulls: 403');
+	await to('j', 'propose', { title: 's1' });
+	await to('j', 'propose', { title: 's1' });
 	await engine.run(ctx, { budgetMs: 10_000 });
 	// Refused: one row (the same key merges), naming its adapter and the actor to answer.
 	const rows = await sql('SELECT adapter, reply FROM forge_outbox WHERE sent_at IS NULL');
 	expect(rows).toEqual([
-		{ adapter: 'github', reply: expect.objectContaining({ kind: K, key: 'j', type: 'judged' }) }
+		{ adapter: 'github', reply: expect.objectContaining({ kind: K, key: 'j', type: 'opened' }) }
 	]);
 	const steps = (await view('j')).steps;
 	expect(steps[0]!.effects).toEqual([
-		expect.objectContaining({ adapter: 'github', key: 'check:s1:maia judge' })
+		expect.objectContaining({ adapter: 'github', key: 'pr:avenMAIA/rule-scores' })
 	]);
 	refuse(null);
 	await sql('UPDATE forge_outbox SET not_before = now() WHERE sent_at IS NULL');
 	posted.length = 0;
 	await engine.run(ctx, { budgetMs: 10_000 });
-	expect(posted.map((c) => c.sha)).toEqual(['s1']);
+	expect(posted.map((c) => c.title)).toEqual(['s1']);
 	await engine.run(ctx, { budgetMs: 10_000 });
 	expect(((await view('j')).data as Data).replies).toBe(1);
 });

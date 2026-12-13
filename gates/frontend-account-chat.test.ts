@@ -16,6 +16,7 @@ const SLICE = [
 	'src/lib/Profile.svelte',
 	'src/lib/RenameField.svelte',
 	'src/lib/Landing.svelte',
+	'src/lib/LandingLinks.svelte',
 	'src/lib/Legal.svelte',
 	'src/lib/NavPill.svelte',
 	'src/lib/ProgressBar.svelte',

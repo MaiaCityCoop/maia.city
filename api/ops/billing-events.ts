@@ -7,7 +7,6 @@
 // I-267: what needs Polar again after a webhook (a customer's state, an order's invoice) is a
 // message to the billing actor, whose effects go through the outbox's polar adapter; the reconcile
 // is that actor's hourly tick.
-import { getPolar } from '../billing';
 import { RELEVANT, type CustomerState } from '../billing';
 import type { Inbound } from '../inbound';
 import { sync } from './billing';
@@ -49,8 +48,8 @@ export const toState = (s: PolarState): CustomerState => ({
 });
 
 /** The customer's state now: Polar is asked, so a late or out-of-order event cannot mislead. */
-export async function stateOf(externalId: string): Promise<CustomerState | null> {
-	const polar = getPolar();
+export async function stateOf(ctx: OpContext, externalId: string): Promise<CustomerState | null> {
+	const polar = ctx.ports.polar;
 	if (!polar) return null;
 	try {
 		return toState((await polar.customers.getStateExternal(externalId)) as PolarState);
@@ -73,7 +72,8 @@ const userOf = (e: Event) => {
 	const d = e.data ?? {};
 	if (e.type === 'customer.state_changed') return (d.external_id as string | null) ?? null;
 	return ((d.customer as { external_id?: string | null } | undefined)?.external_id ?? null) as
-		string | null;
+		| string
+		| null;
 };
 
 /**
@@ -105,7 +105,7 @@ export async function handleWebhook(ctx: OpContext, inbound: Inbound, now = new 
 		const citizen = state ? await writeCitizen(q, state, now) : null;
 		return { applied: state !== null, citizen };
 	});
-	if (!getPolar()) return { status: 200 as const, body };
+	if (!ctx.ports.polar) return { status: 200 as const, body };
 	const order = event.data?.id;
 	const asks = [
 		...(relevant && !state && user ? [{ type: 'customer', payload: { user } }] : []),
@@ -121,7 +121,7 @@ export async function handleWebhook(ctx: OpContext, inbound: Inbound, now = new 
 
 /** I-267: the billing actor's customer effect. A read that fails throws: the outbox tries again. */
 export async function writeCustomer(ctx: OpContext, user: string, now = new Date()) {
-	const state = await stateOf(user);
+	const state = await stateOf(ctx, user);
 	if (!state) throw new Error('no_polar');
 	return tx(ctx, (q) => writeCitizen(q, state, now));
 }
@@ -132,7 +132,7 @@ export async function writeCustomer(ctx: OpContext, user: string, now = new Date
  * Without Polar (live, CI) it does nothing.
  */
 export async function reconcile(ctx: OpContext, now = new Date()) {
-	const polar = getPolar();
+	const polar = ctx.ports.polar;
 	if (!polar) return { checked: 0, citizens: 0, skipped: 'no_polar' };
 	const q: Q = (sql, p) => ctx.db.query(sql, p) as never;
 	const mirrored = await backfill(q, polar);
@@ -149,7 +149,7 @@ export async function reconcile(ctx: OpContext, now = new Date()) {
 	let failed = 0;
 	for (const user of users) {
 		// A read that fails changes nothing: a network error must never take citizenship away.
-		const state = await stateOf(user).catch(() => null);
+		const state = await stateOf(ctx, user).catch(() => null);
 		if (!state) {
 			failed++;
 			continue;
@@ -175,7 +175,7 @@ export type PolarWrite =
 	| { kind: 'polar'; op: 'invoices'; order: string };
 
 export async function polarWrite(ctx: OpContext, w: PolarWrite) {
-	const polar = getPolar();
+	const polar = ctx.ports.polar;
 	if (!polar) throw new Error('no_polar');
 	if (w.op === 'sync') {
 		const done = await sync(ctx, polar);
@@ -203,7 +203,7 @@ export const billingEventOps = [
 			"After billing.sync (I-150): read Polar's customers, products, subscriptions, orders and benefit grants into the mirror and write citizenship from Polar's state. Counts only.",
 		input: z.object({}),
 		run: (ctx) => {
-			if (!getPolar()) throw new OpError(400, 'billing_unavailable');
+			if (!ctx.ports.polar) throw new OpError(400, 'billing_unavailable');
 			return reconcile(ctx);
 		}
 	})

@@ -255,5 +255,5 @@ test('one drawing for every flow, on our own canvas: no dependency, read-only, l
 	const canvas = read('src/lib/flow/Canvas.svelte');
 	for (const handler of ['onpointerdown', 'onpointermove', 'onwheel'])
 		expect(canvas).toContain(handler);
-	expect(canvas).toMatch(/class="minimap"/);
+	expect(canvas).toMatch(/class="minimap radius-sm"/);
 });

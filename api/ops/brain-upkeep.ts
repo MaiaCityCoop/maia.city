@@ -16,7 +16,7 @@ import {
 } from '../brain';
 import { decayStep, livedHours } from '../brain';
 import type { Memory } from '../brain';
-import { getEmbedder } from '../brain';
+import type { Embedder } from '../brain';
 import { askPass } from './brain-ask';
 import { indexPending, INDEX } from './brain-recall';
 import { tx, type Q, M_MEMORY_ROW } from './brain-store';
@@ -87,7 +87,7 @@ export async function decayPass(q: Q, now: Date) {
 type Row = { id: string; content: string; tags: string[] };
 
 /** Links up to cap active memories with few links to others that share their words. */
-async function linkPass(q: Q, cap: number) {
+async function linkPass(e: Embedder | null, q: Q, cap: number) {
 	const rows = await q<Row>(
 		`SELECT m.id, m.content, m.tags FROM brain_memory m
 		 WHERE m.state = 'active' AND (SELECT count(*) FROM brain_link l
@@ -97,7 +97,7 @@ async function linkPass(q: Q, cap: number) {
 	);
 	let made = 0;
 	for (const m of rows) made += await linkOne(q, m);
-	made += await meaningLinks(q, rows);
+	made += await meaningLinks(e, q, rows);
 	return made;
 }
 
@@ -139,10 +139,10 @@ const coLink = (q: Q, a: string, b: string, strength: number, formedBy: string) 
  * I-112: links by meaning (spec 7.2). Memories missing vectors are embedded first; then each links to unlinked active memories whose best passage cosine to it reaches 0.7.
  * Without an embedder, nothing.
  */
-async function meaningLinks(q: Q, rows: Row[]) {
-	const model = getEmbedder()?.model;
+async function meaningLinks(e: Embedder | null, q: Q, rows: Row[]) {
+	const model = e?.model;
 	if (!model || !rows.length) return 0;
-	await indexPending(q, INDEX.upkeep);
+	await indexPending(e, q, INDEX.upkeep);
 	// I-244: every row's nearest in one statement. Each row keeps its first new partners in order,
 	// skipping a pair an earlier row of this pass already linked (as one query per row would see).
 	const near = await q<{ src: string; id: string; tags: string[] }>(
@@ -257,11 +257,11 @@ export async function upkeep(ctx: OpContext, force?: Depth) {
 		if (!depth) return { ran: null as Depth | null };
 		const caps = UPKEEP[depth];
 		const decay = await decayPass(q, now);
-		const linked = await linkPass(q, caps.link);
+		const linked = await linkPass(ctx.ports.embedder, q, caps.link);
 		const taught = await teachPass(q, now, caps.teach);
 		const asked = await askPass(q, now, await livedDays(q));
 		// Meaning catches up here too, long memories included: recall takes only short ones (B6).
-		const indexed = await indexPending(q, INDEX.upkeep);
+		const indexed = await indexPending(ctx.ports.embedder, q, INDEX.upkeep);
 		const stats = { decay, linked, ...taught, asked, indexed };
 		await q('INSERT INTO brain_cycle (depth, stats) VALUES ($1, $2)', [
 			depth,

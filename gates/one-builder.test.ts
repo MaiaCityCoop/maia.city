@@ -6,7 +6,7 @@
 // still leave the holder a message. The holder's own edits renew its lease, so the claim holds for
 // the whole build; once released, anyone may edit again.
 import { expect, test } from 'bun:test';
-import { LEASE_S } from '../api/ops/intents';
+import { LEASE_S } from '../api/ops/intent-edit';
 import { bob, useBrain } from '../test/helpers/brain';
 import { gateDef } from '../test/helpers/fixtures';
 

@@ -3,6 +3,7 @@
 // its instructions; the lift is the difference in tasks passed. The recording
 // (test/evals/rule-scores.json) is proposed by live's rule-evals actor with a real model (I-223);
 // the gate (gates/evals/rule-lift.ts) only reads it and counts the rules that show no lift.
+import { useLocal } from './helpers/local';
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +21,7 @@ import {
 	SET
 } from '../api/evals/rule-set';
 
+const { ctx, sql } = useLocal('rule-evals');
 const ROOT = resolve(import.meta.dir, '..');
 
 const set: RuleSet = {
@@ -80,11 +82,11 @@ describe('rule evals', () => {
 	});
 
 	test('each play asks through ask() with or without the rule, and the plays score the lift', async () => {
-		process.env.API_URL ??= 'http://localhost:0';
 		const { playOne } = await import('../api/evals/rule-run');
 		const passed: Record<string, boolean> = {};
-		for (const p of plays(set)) passed[p.id] = (await playOne(scripted(), set, p)).passed;
+		for (const p of plays(set)) passed[p.id] = (await playOne(scripted(), set, p, ctx.db)).passed;
 		expect(Object.keys(passed).length).toBe(4);
+		expect((await sql('select ok from ai_call where ok')).length).toBeGreaterThanOrEqual(4);
 		const scores = score(set, passed, 'scripted');
 		const s = scores.rules['G-150'];
 		expect(s.with).toBe(1);

@@ -5,13 +5,13 @@
 // a faded memory (B10) and never undoes a forget (B12); a journal entry keeps the model that
 // wrote it (B11); brain.maintain waits for upkeep's lock (B13); the cue needs two uncommon words
 // (B14); sentence windows never repeat a lone sentence (B15); a correction is tagged once (B16).
-import { afterAll, expect, test } from 'bun:test';
-import { setEmbedder } from '../api/brain/embed';
+import { expect, test } from 'bun:test';
+
 import { passages, PASSAGE } from '../api/brain/passages';
 import { ada, useBrain } from '../test/helpers/brain';
 
-const { run, sql } = useBrain('engine-bugs');
-afterAll(() => setEmbedder(null));
+const { provide, run, sql } = useBrain('engine-bugs');
+
 const capture = async (text: string, extra: object = {}) =>
 	(await run('brain.capture', { text, ...extra })).memory as string;
 const ids = (r: { items: { id: string }[] }) => r.items.map((i) => i.id);
@@ -27,7 +27,7 @@ test('B6: a memory too long for the budget never stalls the others', async () =>
 	const big = await capture(long.join(' '));
 	const small = [await capture('The kiln cools overnight'), await capture('Glaze dries by noon')];
 	// Each batch takes 300 ms: the long memory alone needs ten of them, far beyond the budget.
-	setEmbedder({
+	provide('embedder', {
 		model: 'slow',
 		embed: async (t) =>
 			new Promise((ok) =>
@@ -43,7 +43,7 @@ test('B6: a memory too long for the budget never stalls the others', async () =>
 	await run('brain.upkeep', { depth: 'deep' });
 	const parts = await sql(`SELECT count(*)::int AS n FROM brain_passage WHERE item_id = $1`, [big]);
 	expect(parts[0].n).toBe(passages(long.join(' ')).length);
-	setEmbedder(null);
+	provide('embedder', null);
 });
 
 test("B8: reflect keeps the agent's words whatever the verdict", async () => {

@@ -4,7 +4,14 @@
 // the server (ingest, identity.link) and the Identities page. Plain TypeScript: no Svelte, no db.
 
 export type Platform =
-	'maia' | 'youtube' | 'x' | 'instagram' | 'tiktok' | 'linkedin' | 'github' | 'web';
+	| 'maia'
+	| 'youtube'
+	| 'x'
+	| 'instagram'
+	| 'tiktok'
+	| 'linkedin'
+	| 'github'
+	| 'web';
 
 export const PLATFORM_LABEL: Record<Platform, string> = {
 	maia: 'Maia City',

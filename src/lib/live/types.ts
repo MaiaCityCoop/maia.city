@@ -1,6 +1,7 @@
 /** What the API returns for a live query (see api/adapters/types.ts). */
 export type LiveHandle =
-	{ kind: 'neon'; sealed: unknown } | { kind: 'stream'; url: string; expiresAt: number };
+	| { kind: 'neon'; sealed: unknown }
+	| { kind: 'stream'; url: string; expiresAt: number };
 
 export type LiveStatus = 'connecting' | 'live' | 'stale' | 'error' | 'closed';
 
