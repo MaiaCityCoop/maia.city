@@ -57,24 +57,22 @@ export async function fence(ctx: OpContext, ids: string[]) {
 		 FROM (SELECT DISTINCT unnest($1::uuid[])::text AS id ORDER BY 1) ids`,
 		[ids]
 	);
-	const held = await ctx.db.query<Holding>(
-		`/* fence */ SELECT c.holder, c.agent, c.actor, c.expires_at FROM claim c JOIN intent i ON i.id = c.intent_id
-		 WHERE c.intent_id = ANY($1::uuid[]) AND c.holder IS NOT NULL AND c.expires_at > now()
-		   AND i.state = ANY($2::text[]) ORDER BY c.intent_id FOR UPDATE OF c`,
-		[ids, HOLDABLE]
+	// Lock and renew the same active set in the order used by keepHeld.
+	const [other] = await ctx.db.query<Holding>(
+		`/* fence */ WITH held AS MATERIALIZED (
+		 SELECT c.intent_id,c.holder,c.agent,c.actor,c.expires_at FROM claim c JOIN intent i ON i.id=c.intent_id
+		 WHERE c.intent_id=ANY($1::uuid[]) AND c.holder IS NOT NULL AND c.expires_at>now()
+		   AND i.state=ANY($2::text[]) ORDER BY c.intent_id FOR UPDATE OF c
+		 ), renewed AS (
+		 UPDATE claim c SET expires_at=greatest(c.expires_at,now()+make_interval(secs=>$4))
+		 FROM held h WHERE h.intent_id=c.intent_id AND h.holder=$3
+		 ) SELECT * FROM held WHERE holder<>$3 LIMIT 1`,
+		[ids, HOLDABLE, holderOf(ctx), LEASE_S]
 	);
-	const other = held.find((c) => c.holder !== holderOf(ctx));
 	if (other)
 		throw new OpError(
 			403,
 			`claimed: ${other.agent ?? other.actor ?? 'another session'} builds this intent (lease until ${new Date(other.expires_at).toISOString()}); stop before any edit and leave a message with intent.message instead (I-201)`
-		);
-	if (held.length)
-		await ctx.db.query(
-			`UPDATE claim SET expires_at = greatest(expires_at, now() + make_interval(secs => $3))
-			 WHERE intent_id = ANY($1::uuid[]) AND holder = $2
-			   AND intent_id IN (SELECT id FROM intent WHERE state = ANY($4::text[]))`,
-			[ids, holderOf(ctx), LEASE_S, HOLDABLE]
 		);
 }
 

@@ -1,9 +1,15 @@
 import { afterEach, test, expect } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { githubPrCall, openOrUpdatePr, PrTargetMismatch } from '../api/forge-pr';
-import { readPulls } from '../api/forge';
 import { currentApprovals } from '../api/ops/admission';
 import { useNetwork } from '../api/services/transport';
+
+// Forge reads the API URL at import time, before any database fixture starts.
+const localUrl = process.env.API_URL === undefined;
+if (localUrl) process.env.API_URL = 'http://localhost:0';
+const { readPulls } = await import('../api/forge').finally(() => {
+	if (localUrl) delete process.env.API_URL;
+});
 
 afterEach(() => useNetwork(null));
 const repo = 'owner/repo',

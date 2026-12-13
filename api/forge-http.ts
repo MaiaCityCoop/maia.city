@@ -1,5 +1,3 @@
-import { egress } from './services/transport';
-
 const API = 'https://api.github.com';
 
 /**
@@ -37,6 +35,7 @@ export async function request(
 		allowMissing = false
 	}: { version?: string; allowMissing?: boolean } = {}
 ) {
+	const { egress } = await import('./services');
 	const res = await egress('github', `${API}${path}`, {
 		...init,
 		headers: {

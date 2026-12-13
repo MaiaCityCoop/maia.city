@@ -68,3 +68,32 @@ test('the board counts each intent and observation frees only the deployed claim
 	).toEqual([{ holder: null, token, expired: true }]);
 	expect(await held()).toBe(false);
 });
+
+test('a shared edit renews only active leases, while the session can revive its lapsed lease', async () => {
+	const { keepHeld } = await import('../api/ops/held');
+	const ids: string[] = [];
+	for (const title of ['First lease', 'Second lease']) {
+		const { id } = await run('intent.create', { title });
+		await run('intent.claim', { intent: id, lease_s: 60 }, actors.agent);
+		ids.push(id);
+	}
+	const [expired, active] = ids.sort();
+	await sql("update claim set expires_at=now()-interval '1 minute' where intent_id=$1", [expired]);
+	const leases = () =>
+		sql(
+			`select expires_at<=now() as lapsed, expires_at>now()+interval '5 minutes' as extended
+			 from claim where intent_id=any($1::uuid[]) and holder=$2 order by intent_id`,
+			[ids, actors.agent.session]
+		);
+	const lapsed = { lapsed: true, extended: false };
+	const renewed = { lapsed: false, extended: true };
+	expect(await leases()).toEqual([lapsed, { lapsed: false, extended: false }]);
+	await run(
+		'trace.append',
+		{ about: [active, expired], kind: 'note', title: 'Shared checkpoint' },
+		actors.agent
+	);
+	expect(await leases()).toEqual([lapsed, renewed]);
+	await keepHeld(actors.agent, ctx);
+	expect(await leases()).toEqual([renewed, renewed]);
+});
