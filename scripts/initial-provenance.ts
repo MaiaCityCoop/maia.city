@@ -1,41 +1,13 @@
 // Initial archive provenance only. This cannot authorize or install a release.
-import { resolve } from 'node:path';
+import { attestation } from './provenance';
 import { REPO, StatementSchema } from '../api/provenance';
 import { verifyArtifact } from '../delivery/artifact';
 
-const [path, digest, sha, ...extra] = process.argv.slice(2);
-if (
-	!path ||
-	extra.length ||
-	!/^[a-f0-9]{64}$/.test(digest) ||
-	!/^(?!0{40}$)[a-f0-9]{40}$/.test(sha)
-)
-	throw Error('Expected initial archive, SHA-256 and reviewed main SHA');
-const workflow = '.github/workflows/initial-build.yml';
-const ref = 'refs/heads/main';
+const { path, digest, sha, ref, workflow, command } = attestation('initial');
 verifyArtifact(path, sha, digest);
-const result = Bun.spawnSync(
-	[
-		'gh',
-		'attestation',
-		'verify',
-		resolve(path),
-		'--repo',
-		REPO,
-		'--signer-workflow',
-		`${REPO}/${workflow}`,
-		'--source-ref',
-		ref,
-		'--source-digest',
-		sha,
-		'--signer-digest',
-		sha,
-		'--deny-self-hosted-runners',
-		'--format',
-		'json'
-	],
-	{ stderr: 'inherit' }
-);
+const result = Bun.spawnSync([...command, '--format', 'json'], {
+	stderr: 'inherit'
+});
 if (result.exitCode !== 0) throw Error('Initial archive attestation failed');
 const verified: unknown = JSON.parse(result.stdout.toString());
 if (

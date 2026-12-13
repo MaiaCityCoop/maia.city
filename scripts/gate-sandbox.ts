@@ -294,26 +294,34 @@ export function checkSandbox(ws: string, results: string) {
 export function syncWorkspace(ws: string) {
 	// The child runs in ws. Resolve before changing directories, including for relative CI checkouts.
 	const cli = resolve(ws, 'node_modules/@sveltejs/kit/svelte-kit.js');
-	if (!existsSync(cli)) return;
-	if (!on) {
-		// Without the sandbox, as the commit's own prepare script did before I-306.
-		spawnSync('bun', [cli, 'sync'], { cwd: ws, stdio: 'inherit', timeout: 60_000 });
-		return;
-	}
-	const lane = laneIds(0);
-	const run = laneRun(lane, ws);
-	const cmd = sandboxCommand(['bun', cli, 'sync'], { lane, env: run.env, view: run.view });
-	const r = spawnSync(cmd[0], cmd.slice(1), { cwd: ws, stdio: 'inherit', timeout: 60_000 });
-	killLane(lane);
-	// Its types and the base tsconfig ($app); nothing else it wrote is kept.
-	for (const d of ['.svelte-kit', 'node_modules/$app']) {
-		const made = join(run.view!.scratch, 'upper', d);
-		if (!sudo(['test', '-d', made]).status) {
-			sudo(['rm', '-rf', join(ws, d)]);
-			must(['cp', '-a', made, join(ws, d)]);
-			own([join(ws, d)], runnerIds());
+	if (!existsSync(cli)) throw Error('Missing svelte-kit CLI');
+	const lane = on ? laneIds(0) : undefined;
+	const run = lane && laneRun(lane, ws);
+	try {
+		const sync = ['bun', cli, 'sync'];
+		const cmd = lane && run ? sandboxCommand(sync, { lane, env: run.env, view: run.view }) : sync;
+		const r = spawnSync(cmd[0], cmd.slice(1), { cwd: ws, stdio: 'inherit', timeout: 60_000 });
+		if (r.status !== 0 || r.error) throw Error('svelte-kit sync failed');
+		if (lane && run) {
+			killLane(lane);
+			// Only import newly generated output from the successful, stopped lane.
+			for (const d of ['.svelte-kit', 'node_modules/$app']) {
+				const made = join(run.view!.scratch, 'upper', d);
+				must(['test', '-d', made]);
+				must(['test', '!', '-L', made]);
+				must(['rm', '-rf', join(ws, d)]);
+				must(['cp', '-a', made, join(ws, d)]);
+				own([join(ws, d)], runnerIds());
+			}
 		}
+		for (const path of [
+			'.svelte-kit/types/route_meta_data.json',
+			'node_modules/$app/tsconfig.json'
+		]) {
+			const info = lstatSync(join(ws, path), { throwIfNoEntry: false });
+			if (!info?.isFile() || !info.size) throw Error(`Missing sync output ${path}`);
+		}
+	} finally {
+		run?.done();
 	}
-	run.done();
-	if (r.status !== 0) console.log('::warning::svelte-kit sync failed in the sandbox');
 }

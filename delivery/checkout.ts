@@ -122,8 +122,9 @@ export function requireScannerInputs(paths: string[]) {
 // Bun discovers dot and underscore suites everywhere in the tree. The required
 // browser job owns only actual Playwright suites under its configured testDir.
 // Never rely on a comment, a type import or a directory name to opt a test out.
+export const suiteName = /[._](test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 export function suite(path: string, bytes: Uint8Array | (() => string)) {
-	if (!/[._](test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/.test(path)) return null;
+	if (!suiteName.test(path)) return null;
 	if (/^e2e\/.*\.(test|spec)\./.test(path)) {
 		const loader = path.endsWith('tsx') ? 'tsx' : path.endsWith('ts') ? 'ts' : 'jsx';
 		const source = typeof bytes === 'function' ? bytes() : bytes;

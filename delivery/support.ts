@@ -1,6 +1,5 @@
-import { InvalidTree, suite, trackedTree } from './checkout';
+import { InvalidTree, suite, suiteName, trackedTree } from './checkout';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LANES } from '../scripts/ci-lanes';
 import type { Bound } from '../api/gates/snapshot';
@@ -82,19 +81,15 @@ const extensions = [
 	'.json',
 	'.node'
 ];
-// Literal relative module edges inside the verification harness. A product under
-// test (api, src, delivery, application scripts) must remain independently editable.
-function helperModules(ws: string, checks: Bound[], files: Map<string, string>) {
+// Pin command resolution independently of whatever the candidate imports.
+function commandInputs(checks: Bound[]) {
 	const paths = new Set([
 		'bun.lock',
 		'.npmrc',
-		'test/golden/prompts.json',
 		'playwright.config.ts',
 		'biome.jsonc',
 		'api/tsconfig.json'
 	]);
-	// Protect the check implementations and resolution alternatives as well as command names.
-	// The golden reader also has computed imports which a static scan cannot see.
 	for (const name of [
 		'golden',
 		'ci-lanes',
@@ -112,28 +107,10 @@ function helperModules(ws: string, checks: Bound[], files: Map<string, string>) 
 		for (const file of config) paths.add(join(stem, file));
 	}
 	for (const file of config) paths.add(join('scripts', file));
-	const pending = new Set(checks.map((g) => g.path));
-	for (const path of pending) {
-		if (!/\.[cm]?[jt]sx?$/.test(path)) continue;
+	for (const { path } of checks) {
 		for (let dir = dirname(path); ; dir = dirname(dir)) {
 			for (const name of config) paths.add(join(dir, name));
 			if (dir === '.') break;
-		}
-		const loader = path.endsWith('.tsx') ? 'tsx' : path.endsWith('.jsx') ? 'jsx' : 'ts';
-		const refs = new Bun.Transpiler({ loader }).scanImports(readFileSync(join(ws, path)));
-		for (const ref of refs) {
-			if (!ref.path.startsWith('.')) continue;
-			const target = join(dirname(path), ref.path);
-			if (target === '..' || target.startsWith('../')) throw Error('Escaping support import');
-			if (!/^(test|gates|e2e)\//.test(target)) continue;
-			const stems = new Set([target, target.replace(/\.[cm]?jsx?$/, ''), join(target, 'index')]);
-			for (const stem of stems)
-				for (const ext of extensions) {
-					const file = stem + ext;
-					paths.add(file);
-					if (files.has(file)) pending.add(file);
-				}
-			paths.add(join(target, 'package.json'));
 		}
 	}
 	return paths;
@@ -146,13 +123,18 @@ const proofInputs =
 
 // deploy.ts requires exact runner copies of the Neon config and entire database tree.
 // Refuse additions as well as edits and removals before any member can advance Live.
+// Compare the entire browser harness and non-suite test inputs by Git mode and blob.
+// This also covers computed imports, fixtures and the server started by Playwright.
+// Standalone Bun suites enter the measured inventory through checkout instead.
 function pinned(path: string) {
 	return (
 		proofInputs.test(path) ||
 		path === 'neon.ts' ||
 		path === 'api/jobs.ts' ||
 		path.startsWith('db/') ||
-		path.startsWith('test/golden/access/') ||
+		path.startsWith('e2e/') ||
+		path.startsWith('test/golden/') ||
+		((path.startsWith('test/') || path.startsWith('gates/')) && !suiteName.test(path)) ||
 		path.split('/').includes('node_modules')
 	);
 }
@@ -170,7 +152,7 @@ export function verifySupport(
 	if (git(ws, 'ls-files', '--others', '-z')) throw Error('Untracked verification inputs');
 	const trusted = mounts(root, runner);
 	const actual = mounts(ws, tip);
-	const paths = helperModules(ws, checks, actual);
+	const paths = commandInputs(checks);
 	for (const file of trusted.keys()) if (pinned(file)) paths.add(file);
 	function matches(repo: string, tree: string, files: Map<string, string>) {
 		for (const path of files.keys()) if (pinned(path) && !trusted.has(path)) return false;

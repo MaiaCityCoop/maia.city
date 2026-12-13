@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
 import { suite } from '../delivery/checkout';
 import { collect, testFile } from '../delivery/verify';
-import { sourceHash } from '../api/gates/snapshot';
+import { createHash } from 'node:crypto';
+import { plan, sourceHash } from '../api/gates/snapshot';
+import { assertReview } from '../scripts/gates-changed';
 
 test('Bun discovers full files anywhere and a move only changes their placement', () => {
 	const bytes = Buffer.from("import {test} from 'bun:test';test('works',()=>{})");
@@ -40,4 +42,22 @@ test('the verifier rejects duplicate and empty assignments before executing code
 	const check = testFile('a'.repeat(64), 'missing.test.ts');
 	for (const checks of [[], [check, check]])
 		await expect(collect('.', { checks }, 1)).rejects.toThrow('Invalid assignment');
+});
+
+test('pre-push binds the reviewed head, full policy and exact preview without filters', () => {
+	const head = 'a'.repeat(40);
+	const checks = ['one', 'two'].map((name) =>
+		testFile(sourceHash(Buffer.from(name)), name + '.test.ts')
+	);
+	const bytes = Buffer.from('full response');
+	const hash = createHash('sha256').update(bytes).digest('hex');
+	const pins = [head, plan(checks, checks).policy, hash];
+	expect(() => assertReview(pins, head, bytes, checks)).not.toThrow();
+	for (const wrong of [pins.slice(0, 2), [...pins, 'G-1']])
+		expect(() => assertReview(wrong, head, bytes, checks)).toThrow('Review pins differ');
+	expect(() => assertReview(pins, 'b'.repeat(40), bytes, checks)).toThrow('Review pins differ');
+	expect(() => assertReview(pins, head, Buffer.from('edited'), checks)).toThrow(
+		'Review pins differ'
+	);
+	expect(() => assertReview(pins, head, bytes, checks.slice(1))).toThrow('Review pins differ');
 });

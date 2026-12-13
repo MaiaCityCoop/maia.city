@@ -47,6 +47,9 @@ beforeAll(() => {
 		'test/nested/assert.ts',
 		"export function verify(n:number){if(n!==1)throw Error('wrong value')}"
 	);
+	put('e2e/board.spec.ts', "import { test } from '@playwright/test'; test('board', () => {})");
+	put('e2e/serve.ts', 'export const port=5173');
+	put('test/helpers/dynamic.ts', 'export const expected=1');
 	put('test/golden/access/intent.submit.json', '["admin"]');
 	put('db/migrations/lock/env/old.sql.blake3', 'first');
 	put('db/migrations/env/old.sql', 'select 1');
@@ -133,6 +136,9 @@ test('one incompatible tree or missing head cannot poison its peers', () => {
 });
 
 const deploymentInputs = [
+	'e2e/board.spec.ts',
+	'e2e/serve.ts',
+	'test/helpers/dynamic.ts',
 	'db/seed.sql',
 	'db/migrations/env/old.sql',
 	'db/migrations/lock/env/old.sql.blake3',
@@ -158,6 +164,9 @@ test.each([
 	'db/migrations/lock/env/new.sql.blake3',
 	'db/migrations/env/new.sql',
 	'test/check.js',
+	'e2e/serve.js',
+	'e2e/new.spec.ts',
+	'test/helpers/dynamic.js',
 	'test/check.ts',
 	'test/nested/package.json',
 	'test/nested/tsconfig.json',

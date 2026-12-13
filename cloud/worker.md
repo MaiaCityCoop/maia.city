@@ -42,9 +42,13 @@ the read and reporting steps in the last section.
 5. Build it on the feature branch. Record checkpoints with `trace.append` and
    attach supporting files with `artifact.from_branch` when useful. Commit your
    changes. Live composes approved heads against the verified base. Install locked dependencies.
-   Run `bun run ci:lanes`, save the latest `gate.preview` response for this intent
-   outside the checkout and run `bun run gates:changed <file>`. Push only on
-   exit 0. Commit matching sources before measurement. On exit 3 resolve missing tools. On exit 4 reconcile the working tree and
+   Save the full `gate.preview` response outside the checkout. Use independently
+   reviewed HEAD, policy and preview SHA-256 pins. Commit matching sources.
+   Run the checks once in order. The first stage is `bun run ci:lanes` with
+   Bun tests assigned to the full preview. The second stage measures that
+   inventory. Start both with this single command.
+   `bun run gates:changed --pre-push <head> <policy> <sha256> <file>`.
+   Push only on exit 0. On exit 3 resolve missing tools. On exit 4 reconcile the working tree and
    rerun. Fix any failing test. These local checks guide development. Live
    verifies the submitted snapshot separately.
 6. Run `intent.pr` with the intent, title ending in "(I-<n>)" and body. Include the
@@ -62,8 +66,9 @@ and echo `revision_cursor` to catch Live transitions between GitHub updates.
 Compare the recorded head with your pushed commit. Only when a check failed, read why from GitHub.
 For a review request or conflict, confirm the facts and follow the correction step below.
 
-Fix it on the branch, record the reason, commit and repeat `bun run ci:lanes`
-followed by `bun run gates:changed` using a fresh preview as in step 5.
+Fix it on the branch, record the reason and commit. Repeat the two stages
+starting with `bun run ci:lanes` using the single `bun run gates:changed --pre-push`
+command with a fresh preview and reviewed pins as in step 5.
 Push only on exit 0. Every changed revision needs fresh review.
 Check `revision_state` after submission. Repeating the same head preserves
 its result. After a repair advances the verified base, a failed or conflicting
