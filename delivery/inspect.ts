@@ -70,8 +70,11 @@ const readiness = `
  ) and exists (
    select from pg_attribute where attrelid=to_regclass('delivery.board')
      and attname='verified_snapshot' and not attisdropped
+ ) and to_regprocedure('delivery.take(bigint,bigint)') is not null and exists (
+   select from pg_attribute where attrelid=to_regclass('delivery.snapshot')
+     and attname='isolated' and atttypid='bigint'::regtype and not attisdropped
  ) and not exists (
-   select from unnest(array['admit','take','compose','assign','finish','stage',
+   select from unnest(array['admit','compose','assign','finish','stage',
      'authorize','observe','members_through','valid_pr','legacy_effect','policy_changes','request_policy','rates','end_claims']) f
    where to_regproc('delivery.' || f) is null
  ) and (select count(*)=2 from pg_trigger

@@ -51,6 +51,14 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 			'alter table delivery.release enable trigger stamp_observation'
 		],
 		[
+			'alter table delivery.snapshot rename isolated to missing',
+			'alter table delivery.snapshot rename missing to isolated'
+		],
+		[
+			'alter function delivery.take(bigint,bigint) rename to missing',
+			'alter function delivery.missing(bigint,bigint) rename to take'
+		],
+		[
 			'alter table delivery.policy_request rename to missing',
 			'alter table delivery.missing rename to policy_request'
 		],
