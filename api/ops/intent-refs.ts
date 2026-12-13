@@ -140,15 +140,17 @@ export const intentRefOps = [
 		description:
 			"Delete a todo and every link to it. Refused (open_work) once its intent is past defined: close it with todo.update's drop and a reason instead (I-144).",
 		input: z.object({ id: uuid }),
-		run: async (ctx, { id }) => {
-			return editTodo(ctx, id, async (ctx, owners) => {
-				await requireDrop(ctx, owners);
-				await ctx.db.query('DELETE FROM ref WHERE to_id = $1 OR from_id = $1', [id]);
+		run: (ctx, { id }) =>
+			editTodo(ctx, id, async (t, owners) => {
+				await requireDrop(t, owners);
 				return one(
-					ctx.db.query<Write>(`DELETE FROM todo WHERE id = $1 RETURNING id, ${TXID}`, [id])
+					t.db.query<Write>(
+						`WITH unlinked AS (DELETE FROM ref WHERE to_id=$1 OR from_id=$1)
+ DELETE FROM todo WHERE id=$1 RETURNING id, ${TXID}`,
+						[id]
+					)
 				);
-			});
-		}
+			})
 	}),
 
 	defineOp({
