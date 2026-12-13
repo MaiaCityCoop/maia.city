@@ -17,7 +17,7 @@ export function archiveCommand(candidate: string): string[] {
 import hashlib,io,sys,tarfile
 from pathlib import Path
 entries = {'candidate': (sys.argv[1]+'\n').encode(), 'build/.nojekyll': b''}
-for root in ('dist/fn/index.mjs','api/migrate.mjs','api/jobs.ts','neon.ts','package.json','bun.lock','db/seed.sql','db/migrations','build'):
+for root in ('dist/fn/index.mjs','api/jobs.ts','neon.ts','package.json','bun.lock','db/seed.sql','db/migrations','build'):
     p=Path(root)
     if p.is_symlink(): raise ValueError(root)
     for f in p.rglob('*') if p.is_dir() else [p]:
@@ -25,7 +25,7 @@ for root in ('dist/fn/index.mjs','api/migrate.mjs','api/jobs.ts','neon.ts','pack
         if f.is_dir(): continue
         if not f.is_file() or f.resolve()!=Path.cwd()/f: raise ValueError(f)
         entries[str(f)] = f.read_bytes()
-for path in ('build/index.html','build/404.html','dist/fn/index.mjs','api/migrate.mjs'):
+for path in ('build/index.html','build/404.html','dist/fn/index.mjs'):
     if not entries[path]: raise ValueError(path)
 for prefix in ('db/migrations/accounts/','db/migrations/env/'):
     if not any(k.startswith(prefix) and k.endswith('.sql') for k in entries): raise ValueError(prefix)
@@ -51,7 +51,6 @@ export function buildRelease(ws: string, output: string, candidate: string): voi
 		'-ec',
 		`
  bun --no-env-file run build:fn >&2
- bun --no-env-file build api/migrate.ts --target=bun --outfile=api/migrate.mjs --external pg-native >&2
  bun --no-env-file run build >&2
  exec "$@"
  `,

@@ -48,7 +48,7 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 		git('remote', 'add', 'origin', `https://github.com/${REPOSITORY}.git`);
 		fixture('', (files) => {
 			for (const [name, content] of files) {
-				if (/^(candidate$|build\/|dist\/|api\/migrate.mjs$)/.test(name)) continue;
+				if (/^(candidate$|build\/|dist\/)/.test(name)) continue;
 				const path = join(root, name);
 				mkdirSync(dirname(path), { recursive: true });
 				writeFileSync(path, content);
@@ -135,10 +135,9 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 				files.set('db/migrations/lock/env/extra.sql.blake3', sourceHash(Buffer.from(sql)));
 			})
 		).toThrow('Unexpected bootstrap input');
-		for (const name of ['dist/fn/index.mjs', 'api/migrate.mjs']) {
-			substitute((files) => files.set(name, 'changed'));
-			expect(verify).toThrow('digest mismatch');
-		}
+		substitute((files) => files.set('dist/fn/index.mjs', 'changed'));
+		expect(verify).toThrow('digest mismatch');
+		expect(substitute((files) => files.set('api/migrate.mjs', 'changed'))).toThrow('Unsafe');
 		substitute((files) => {
 			files.set('build/index.html', 'changed');
 			files.set(

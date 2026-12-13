@@ -26,7 +26,6 @@ const required = new Set([
 	'candidate',
 	'dist/fn/index.mjs',
 	'api/jobs.ts',
-	'api/migrate.mjs',
 	'neon.ts',
 	'package.json',
 	'bun.lock',

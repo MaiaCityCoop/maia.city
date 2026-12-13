@@ -28,7 +28,6 @@ test('only the exact approved candidate and package can deploy', () => {
 test('missing outputs, site or database drift block even the initial report', () => {
 	for (const key of [
 		'dist/fn/index.mjs',
-		'api/migrate.mjs',
 		'build/index.html',
 		'build/build-manifest.txt',
 		'db/migrations/lock.json'
@@ -54,6 +53,7 @@ test('the verifier refuses unsafe paths, links, duplicate members and trailing d
 		'build/./app',
 		'build/hidden\\file',
 		'build/.env',
+		'api/migrate.mjs',
 		'deploy.sh'
 	]) {
 		expect(() => check(releaseFixture(candidate, (f) => f.set(path, 'x')))).toThrow('Unsafe');

@@ -29,9 +29,9 @@ test('only a pinned direct endpoint is accepted and TLS validation is mandatory'
 	expect(() => checkDatabase(uri.replace(endpoint, pooler), pooler)).toThrow();
 });
 
-test('pinned Live pull exposes only the API key to pull, verifies identity and cleans up', () => {
+test('pinned Live pull exposes only the API key to pull, verifies identity and cleans up', async () => {
 	const calls: { file: string; args: string[]; cwd: string; env: Record<string, string> }[] = [];
-	const url = pullLive('fake-key', endpoint, (file, args, cwd, env) => {
+	const url = await pullLive('fake-key', endpoint, (file, args, cwd, env) => {
 		calls.push({ file, args, cwd, env });
 		if (args[0] === '--version') return 'neon 9.15.3\n';
 		expect(statSync(cwd).mode & 0o777).toBe(0o700);
@@ -73,7 +73,7 @@ test('pinned Live pull exposes only the API key to pull, verifies identity and c
 	expect(existsSync(cwd)).toBe(false);
 });
 
-test('wrong CLI, branch, API, unsafe file and failed pulls leave no secret or file', () => {
+test('wrong CLI, branch, API, unsafe file and failed pulls leave no secret or file', async () => {
 	for (const bad of [
 		'version',
 		'unsafe',
@@ -86,7 +86,7 @@ test('wrong CLI, branch, API, unsafe file and failed pulls leave no secret or fi
 	]) {
 		let dir = '';
 		let pulls = 0;
-		expect(() =>
+		await expect(
 			pullLive('fake-key', endpoint, (_file, args, cwd) => {
 				dir = cwd;
 				if (args[0] === '--version') return bad === 'version' ? '9.15.0' : '9.15.3';
@@ -97,7 +97,7 @@ test('wrong CLI, branch, API, unsafe file and failed pulls leave no secret or fi
 				if (bad === 'unsafe') chmodSync(path, 0o644);
 				return '';
 			})
-		).toThrow(/^Could not verify Live database connection$/);
+		).rejects.toThrow(/^Could not verify Live database connection$/);
 		expect(pulls).toBe(bad === 'version' ? 0 : 1);
 		expect(existsSync(dir)).toBe(false);
 	}

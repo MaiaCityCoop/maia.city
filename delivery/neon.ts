@@ -3,10 +3,9 @@ import { lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { LIVE_API_URL } from '../api/urls';
+import { target, type Target } from './target';
 
 export const project = 'summer-wind-84184820';
-const branch = new URL(LIVE_API_URL).hostname.split('-api.')[0];
 const cli = '/usr/local/bin/neon';
 
 export function checkDatabase(value: string, expected: string) {
@@ -40,9 +39,56 @@ const execute: Command = (file, args, cwd, env) =>
 		killSignal: 'SIGKILL'
 	});
 
+// Use one identity check for the coordinator and both deployment targets.
+// Only the deployment host needs the Realtime secret.
+export async function pullBranch(
+	work: string,
+	env: Target,
+	expected: string,
+	deploy: boolean,
+	run: (args: string[]) => string | Promise<string>
+) {
+	const { branch, api } = target(env);
+	const dest = ['--project-id', project, '--branch', branch];
+	const file = join(work, env + '.env');
+	const fields = 'NEON_BRANCH,NEON_BRANCH_ID,NEON_FUNCTION_HOST_SUFFIX,DATABASE_URL_UNPOOLED';
+	writeFileSync(file, '', { flag: 'wx', mode: 0o600 });
+	try {
+		await run([
+			'env',
+			'pull',
+			...dest,
+			'--env',
+			deploy ? fields + ',NEON_REALTIME_SECRET' : fields,
+			'--file',
+			file
+		]);
+		const stat = lstatSync(file);
+		if (!stat.isFile() || (stat.mode & 0o777) !== 0o600 || stat.nlink !== 1)
+			throw Error('Unexpected environment file');
+		const vars = parseEnv(readFileSync(file, 'utf8'));
+		if (
+			vars.NEON_BRANCH !== env ||
+			vars.NEON_BRANCH_ID !== branch ||
+			'https://' + branch + '-api' + vars.NEON_FUNCTION_HOST_SUFFIX !== api
+		)
+			throw Error('Neon branch identity mismatch');
+		return {
+			dest,
+			database: checkDatabase(vars.DATABASE_URL_UNPOOLED ?? '', expected),
+			realtime: deploy ? vars.NEON_REALTIME_SECRET : undefined
+		};
+	} finally {
+		rmSync(file, { force: true });
+	}
+}
+export function verifyCli(version: string) {
+	if (!/^(?:neon(?:ctl)?\s+)?9\.15\.3$/.test(version.trim())) throw Error('Unexpected Neon CLI');
+}
+
 // Pin project and branch independently of any local CLI context. The caller
 // supplies the trusted endpoint separately from the credentials being checked.
-export function pullLive(key: string, expected: string, run: Command = execute): string {
+export async function pullLive(key: string, expected: string, run: Command = execute) {
 	if (!key.trim() || !expected) throw Error('Missing Live connection settings');
 	const work = mkdtempSync(join(tmpdir(), 'maia-neon-'));
 	try {
@@ -53,38 +99,11 @@ export function pullLive(key: string, expected: string, run: Command = execute):
 			LANG: 'C',
 			CI: 'true'
 		};
-		if (!/^(?:neon(?:ctl)?\s+)?9\.15\.3$/.test(run(cli, ['--version'], work, env).trim()))
-			throw Error('Unexpected Neon CLI');
-		const file = join(work, 'live.env');
-		writeFileSync(file, '', { flag: 'wx', mode: 0o600 });
-		run(
-			cli,
-			[
-				'env',
-				'pull',
-				'--project-id',
-				project,
-				'--branch',
-				branch,
-				'--env',
-				'NEON_BRANCH,NEON_BRANCH_ID,NEON_FUNCTION_HOST_SUFFIX,DATABASE_URL_UNPOOLED',
-				'--file',
-				file
-			],
-			work,
-			{ ...env, NEON_API_KEY: key }
+		verifyCli(run(cli, ['--version'], work, env));
+		const result = await pullBranch(work, 'live', expected, false, (args) =>
+			run(cli, args, work, { ...env, NEON_API_KEY: key })
 		);
-		const stat = lstatSync(file);
-		if (!stat.isFile() || (stat.mode & 0o777) !== 0o600 || stat.nlink !== 1)
-			throw Error('Unexpected environment file');
-		const vars = parseEnv(readFileSync(file, 'utf8'));
-		if (
-			vars.NEON_BRANCH !== 'live' ||
-			vars.NEON_BRANCH_ID !== branch ||
-			`https://${branch}-api${vars.NEON_FUNCTION_HOST_SUFFIX}` !== LIVE_API_URL
-		)
-			throw Error('Neon branch identity mismatch');
-		return checkDatabase(vars.DATABASE_URL_UNPOOLED ?? '', expected);
+		return result.database;
 	} catch {
 		// Subprocess errors may contain the entire environment or command output.
 		throw Error('Could not verify Live database connection');

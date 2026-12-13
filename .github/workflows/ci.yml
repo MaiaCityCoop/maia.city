@@ -20,7 +20,7 @@ jobs:
   # I-96: the lanes and the end-to-end test run in two jobs at once (I-209: and the proofs); 'ci',
   # the required check, passes only when all did.
   lanes:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # A hung run must not hold the merge queue (I-59).
     timeout-minutes: 30
     steps:
@@ -29,10 +29,10 @@ jobs:
           ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-      # Neon Functions run Node 24: the bundle lane loads the deployed API there.
+        with: { bun-version: 1.4.4 }
       - uses: actions/setup-node@v4
-        with: { node-version: 24 }
+        with: { node-version: '24.11.1' }
+      - run: bun install --frozen-lockfile
       # I-66: the same checks as before, side by side: lint, typecheck then the app build, neon.ts
       # (I-23), unit + adapter contract + MCP tests (PGlite), and the API bundle on Node 24.
       - name: Checks, tests and builds in parallel lanes
@@ -60,7 +60,7 @@ jobs:
   # pinned release, verified by SHA-256 and kept in a cache keyed on its version (G-105). Its own
   # job, beside the lanes, so it adds no wall time.
   proofs:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -68,6 +68,9 @@ jobs:
           ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24.11.1' }
       - run: bun install --frozen-lockfile
       - name: Lean version
         id: lean
@@ -83,7 +86,7 @@ jobs:
         run: bun run proofs
 
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -91,6 +94,9 @@ jobs:
           ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24.11.1' }
       - run: bun install --frozen-lockfile
       # I-79: no system packages at run time. The browser comes from a cache keyed on the
       # Playwright version; the runner image already carries the libraries Chromium needs.
@@ -121,7 +127,7 @@ jobs:
   ci:
     needs: [lanes, e2e, proofs]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: Both passed

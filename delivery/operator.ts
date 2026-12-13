@@ -61,7 +61,7 @@ async function run() {
 	const key = settings.NEON_API_KEY;
 	if (!host || !key) throw Error('Missing Live configuration');
 	const db = new Pool({
-		connectionString: pullLive(key, host),
+		connectionString: await pullLive(key, host),
 		max: 2,
 		connectionTimeoutMillis: 10000
 	});

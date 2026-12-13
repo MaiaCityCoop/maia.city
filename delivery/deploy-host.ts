@@ -3,17 +3,9 @@
 import { LIVE_API_URL } from '../api/urls';
 import { reviewTarget, reviewProof, authenticReview } from '../api/review-proof';
 import { execFile } from 'node:child_process';
-import {
-	copyFileSync,
-	mkdirSync,
-	readFileSync,
-	realpathSync,
-	symlinkSync,
-	unlinkSync,
-	writeFileSync
-} from 'node:fs';
+import { copyFileSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { parseEnv, promisify } from 'node:util';
+import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Pool } from 'pg';
 import {
@@ -24,7 +16,7 @@ import {
 	type Vars,
 	type Target
 } from './target';
-import { project, checkDatabase } from './neon';
+import { pullBranch, verifyCli } from './neon';
 
 import { withDeploymentPreflight } from './authorization';
 import { trustedMigrations, verifyApi, verifyDeployment } from './deploy';
@@ -84,7 +76,7 @@ async function prepareHost(
 	liveDb: string
 ) {
 	const { root, settings } = host;
-	const { live, api, branch } = target(env);
+	const { live } = target(env);
 	const base = { HOME: work, PATH: path, LANG: 'C', CI: 'true' };
 	const run = async (cmd: Command['cmd'], args: string[], cwd: string, vars: Vars = {}) => {
 		signal.throwIfAborted();
@@ -108,33 +100,16 @@ async function prepareHost(
 		throw Error('Trusted checkout changed');
 	const neon = (args: string[], vars: Vars = {}) =>
 		run('neon', args, work, { NEON_API_KEY: neonKey, ...vars });
-	if (!/^(?:neon(?:ctl)?\s+)?9\.15\.3$/.test(await run('neon', ['--version'], work)))
-		throw Error('Unexpected Neon CLI');
-	const dest = ['--project-id', project, '--branch', branch];
-	const pulled = join(work, 'branch.env');
-	await neon([
-		'env',
-		'pull',
-		...dest,
-		'--env',
-		'NEON_BRANCH,NEON_BRANCH_ID,NEON_FUNCTION_HOST_SUFFIX,DATABASE_URL_UNPOOLED,NEON_REALTIME_SECRET',
-		'--file',
-		pulled
-	]);
-	const vars = parseEnv(readFileSync(pulled, 'utf8'));
-	unlinkSync(pulled);
-	if (
-		vars.NEON_BRANCH !== env ||
-		vars.NEON_BRANCH_ID !== branch ||
-		'https://' + branch + '-api' + vars.NEON_FUNCTION_HOST_SUFFIX !== api
-	)
-		throw Error('Neon branch identity mismatch');
-	const database = checkDatabase(
-		required(vars, 'DATABASE_URL_UNPOOLED'),
-		required(settings, 'MAIA_TARGET_PGHOST')
+	verifyCli(await run('neon', ['--version'], work));
+	const { dest, database, realtime } = await pullBranch(
+		work,
+		env,
+		required(settings, 'MAIA_TARGET_PGHOST'),
+		true,
+		neon
 	);
 	if ((new URL(database).hostname === liveDb) !== live) throw Error('Wrong migration target');
-	const realtime = required(vars, 'NEON_REALTIME_SECRET');
+	if (!realtime?.trim()) throw Error('Missing Realtime secret');
 	// Use the pinned installation's policy. The wrapper checks the prebuilt source
 	// and preserves credentials held only by the existing Live function.
 	mkdirSync(join(work, 'api'));

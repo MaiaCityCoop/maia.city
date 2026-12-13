@@ -25,6 +25,19 @@ test('the configured snapshot jobs match the runtime enforced before dependency 
 	expect(setup.with['bun-version']).toBe(host.bun);
 	const jobs = yaml('.github/workflows/verify-snapshot.yml').jobs;
 	for (const name of ['plan', 'measure', 'report']) expect(jobs[name]['runs-on']).toBe(host.image);
+	const ci = yaml('.github/workflows/ci.yml').jobs;
+	const delivery = yaml('.github/actions/delivery-setup/action.yml').runs.steps;
+	const node = delivery.find((s: { uses?: string }) => s.uses?.startsWith('actions/setup-node@'));
+	expect(node.with['node-version']).toBe('24.11.1');
+	expect(ci.ci['runs-on']).toBe(host.image);
+	for (const job of [ci.lanes, ci.proofs, ci.e2e]) {
+		expect(job['runs-on']).toBe(host.image);
+		const install = job.steps.findIndex((s: { run?: string }) => s.run?.startsWith('bun install'));
+		expect(install).toBeGreaterThan(0);
+		const beforeInstall = job.steps.slice(0, install);
+		expect(beforeInstall).toContainEqual(setup);
+		expect(beforeInstall).toContainEqual(node);
+	}
 	const code = readFileSync('delivery/runner.ts', 'utf8');
 	const verify = code.indexOf("verifyManifest('ws'");
 	expect(verify).toBeGreaterThan(code.indexOf("checkout('ws'"));

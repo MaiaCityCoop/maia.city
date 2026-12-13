@@ -13,7 +13,6 @@ export function releaseFixture(
 			candidate: candidate + '\n',
 			'dist/fn/index.mjs': 'export default 1',
 			'api/jobs.ts': 'export {}',
-			'api/migrate.mjs': 'export {}',
 			'neon.ts': 'export {}',
 			'package.json': '{}',
 			'bun.lock': '{}',
