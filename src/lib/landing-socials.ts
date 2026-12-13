@@ -1,3 +1,5 @@
+import { roundedPoly } from './hex';
+
 // I-364: the landing's social links as tiles of its hex grid. Five cells, low-high-low-high-low
 // (YouTube, TikTok, Instagram, X, LinkedIn): Instagram on the base row with YouTube and LinkedIn.
 // Each cell is [column, row] from the middle column's base cell; odd columns sit half a row lower
@@ -27,3 +29,20 @@ export function socialLayout(r: number, col: number, row: number) {
 		anchor: { x: -LEFT_COL * col + r, y: (BASE_ROW - TOP_ROW + 0.5) * row }
 	};
 }
+
+/*
+ * One hexagon grid for everything under the horizon: flat side down, R from centre to corner.
+ * Neighbouring columns are 1.5 R apart and odd columns sit half a row lower. The grid is
+ * anchored on the centre of the waitlist button, and the social links snap onto its cells.
+ */
+export const R = 32;
+export const ROW = Math.sqrt(3) * R; // one row: the height of a tile
+export const COL = 1.5 * R;
+export const GAP = 2.5;
+const r = R - GAP; // a tile's drawn corner radius, leaving a gap to its neighbours
+/** A tile, centred on 0 0. */
+export const tilePath = roundedPoly(
+	[0, 1, 2, 3, 4, 5].map((i) => [r * Math.cos((Math.PI / 3) * i), r * Math.sin((Math.PI / 3) * i)]),
+	6
+);
+export const social = socialLayout(R, COL, ROW);

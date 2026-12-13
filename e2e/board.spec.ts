@@ -1,187 +1,26 @@
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { discoverOAuthServerInfo } from '@modelcontextprotocol/sdk/client/auth.js';
-
-const LIVE = 'http://localhost:5174'; // local stand-in for the live account system
-const LOCAL = 'http://localhost:5173'; // an environment without accounts of its own
-
-/** A browser context with a CDP virtual authenticator, so passkeys work headlessly. */
-async function newUser(context: BrowserContext): Promise<Page> {
-	const page = await context.newPage();
-	const cdp = await context.newCDPSession(page);
-	await cdp.send('WebAuthn.enable');
-	await cdp.send('WebAuthn.addVirtualAuthenticator', {
-		options: {
-			protocol: 'ctap2',
-			transport: 'internal',
-			hasResidentKey: true,
-			hasUserVerification: true,
-			isUserVerified: true,
-			automaticPresenceSimulation: true
-		}
-	});
-	return page;
-}
-
-/** I-71, I-195: everyone signed in sees their role in the pill's account menu. */
-async function roleIs(page: Page, role: 'admin' | 'traveler') {
-	await page.getByRole('button', { name: /^Account: / }).click();
-	await expect(page.getByRole('menu', { name: 'Account' }).locator(`strong.${role}`)).toBeVisible();
-	await page.keyboard.press('Escape');
-}
-
-async function signUp(page: Page, name: string) {
-	await page.goto(LIVE);
-	// Visitors land on the waitlist page; joining opens the sign-up.
-	await expect(page.getByRole('heading', { name: /We build the world/ })).toBeVisible();
-	await page.getByRole('button', { name: 'Join the waitlist' }).click();
-	await page.getByPlaceholder('Your name').fill(name);
-	await page.getByRole('button', { name: 'Claim my place' }).click();
-	await expect(page.getByRole('button', { name: `Account: ${name}` })).toBeVisible();
-}
-
-/** Localhost has no passkeys: it borrows the live session through the hand-off. */
-async function handoff(page: Page) {
-	await page.goto(LOCAL);
-	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-	await page.getByRole('button', { name: 'Sign in on Maia City' }).click();
-	await page.getByRole('button', { name: /Continue to http:\/\/localhost:5173/ }).click();
-	await expect(page).toHaveURL(new RegExp(`^${LOCAL}/?$`));
-}
-
-/** Calls an op on live's API as the signed-in user, the way an agent writes. */
-async function liveOp(page: Page, name: string, input: object) {
-	return page.evaluate(
-		async ([name, input]) => {
-			const AUTH = 'http://localhost:8788';
-			const jar = JSON.parse(localStorage.getItem(`maia-auth:${AUTH}`) ?? '{}');
-			const cookies = Object.entries(jar)
-				.map(([k, v]) => `${k}=${v}`)
-				.join('; ');
-			const { token } = await (
-				await fetch(`${AUTH}/api/auth/token`, { headers: { 'x-auth-cookies': cookies } })
-			).json();
-			const res = await fetch(`${AUTH}/api/op/${name}`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-				body: JSON.stringify(input)
-			});
-			return { status: res.status, body: await res.json() };
-		},
-		[name, input] as const
-	);
-}
+import { test, expect } from '@playwright/test';
+import { LIVE, signUp, roleIs, liveOp, reviewPolicy, checkEnvironments } from './accounts';
+import { checkDataStates } from './data-states';
+import { checkRenewal } from './renewal';
+import { checkMcp } from './mcp';
 
 const run = Date.now().toString(36);
 
-const mcpInit = (token: string, body: object): RequestInit => ({
-	method: 'POST',
-	headers: {
-		authorization: `Bearer ${token}`,
-		'content-type': 'application/json',
-		accept: 'application/json, text/event-stream'
-	},
-	body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...body })
-});
-const mcpCall = async (url: string, token: string, body: object) =>
-	(await fetch(url, mcpInit(token, body))).json();
-
-/**
- * What an MCP client does: discover live from the MCP's resource metadata, register
- * itself, send the user through authorize (login + consent on the live app), and
- * exchange the code for an access token bound to `resource`.
- */
-async function agentToken(page: Page, resource: string): Promise<string> {
-	const challenge = await fetch(resource, { method: 'POST' });
-	const metadataUrl = challenge.headers
-		.get('www-authenticate')!
-		.match(/resource_metadata="([^"]+)"/)![1];
-	const prm = await (await fetch(metadataUrl)).json();
-	const as = await (
-		await fetch(`${prm.authorization_servers[0]}/.well-known/oauth-authorization-server`)
-	).json();
-
-	const redirectUri = 'http://localhost:9/callback';
-	const client = await (
-		await fetch(as.registration_endpoint, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({
-				client_name: 'E2E Agent',
-				redirect_uris: [redirectUri],
-				token_endpoint_auth_method: 'none',
-				grant_types: ['authorization_code', 'refresh_token'],
-				response_types: ['code']
-			})
-		})
-	).json();
-
-	const verifier = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-	const challengeHash = Buffer.from(
-		await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-	).toString('base64url');
-	const authorize = new URL(as.authorization_endpoint);
-	for (const [k, v] of Object.entries({
-		response_type: 'code',
-		client_id: client.client_id,
-		redirect_uri: redirectUri,
-		code_challenge: challengeHash,
-		code_challenge_method: 'S256',
-		state: 'e2e',
-		scope: 'openid profile offline_access',
-		resource
-	}))
-		authorize.searchParams.set(k, v);
-
-	// The browser part: login (already signed in → one click), then consent.
-	// I-21: nothing serves the callback, so the redirect used to end on chrome-error a moment
-	// after the request was seen, and interrupted the test's next page.goto. Answer it here.
-	await page.route(`${redirectUri}**`, (r) =>
-		r.fulfill({ status: 200, contentType: 'text/html', body: 'ok' })
-	);
-	const callback = page.waitForRequest((r) => r.url().startsWith(redirectUri), { timeout: 30_000 });
-	await page.goto(authorize.href);
-	await page.getByRole('button', { name: /^Continue as / }).click();
-	await page.getByRole('button', { name: 'Allow' }).click();
-	const code = new URL((await callback).url()).searchParams.get('code')!;
-	// I-21: nothing serves the callback, so the page ends on chrome-error a moment after the
-	// request was seen; a page.goto started before that commits gets interrupted by it. Wait
-	// until the failed navigation has landed.
-	await expect.poll(() => page.url(), { timeout: 10_000 }).toMatch(/^chrome-error:|localhost:9\//);
-
-	const tokenRes = await (
-		await fetch(as.token_endpoint, {
-			method: 'POST',
-			headers: { 'content-type': 'application/x-www-form-urlencoded' },
-			body: new URLSearchParams({
-				grant_type: 'authorization_code',
-				code,
-				redirect_uri: redirectUri,
-				client_id: client.client_id,
-				code_verifier: verifier,
-				resource
-			})
-		})
-	).json();
-	if (!tokenRes.access_token) throw new Error(`token exchange failed: ${JSON.stringify(tokenRes)}`);
-	return tokenRes.access_token;
-}
-
 test('one account system, roles per environment, live board, storage', async ({ browser }) => {
 	// --- Accounts (live): first account is admin, the next a traveler
-	const alice = await newUser(await browser.newContext());
-	await signUp(alice, `Alice-${run}`);
+	const alice = await signUp(browser, `Alice-${run}`);
 	await roleIs(alice, 'admin');
 	// Admins land on the dashboard (I-196: the top bar names it 'Maia City'); its Intents card opens the board
 	await expect(alice.getByRole('heading', { name: 'Maia City', level: 1 })).toBeVisible();
 	await alice.getByRole('button', { name: 'Open intents' }).click();
 	await expect(alice.locator('.column[data-state=idea][data-status=live]')).toBeVisible();
+	await reviewPolicy(alice);
 	// I-70: Live starts collapsed to a strip with no cards; a click opens it.
 	await expect(alice.getByText('Found Maia City')).toHaveCount(0);
 	await alice.locator('button.strip').click();
 	await expect(alice.getByText('Found Maia City')).toBeVisible(); // seed data
 
-	const bob = await newUser(await browser.newContext());
-	await signUp(bob, `Bob-${run}`);
+	const bob = await signUp(browser, `Bob-${run}`);
 	await roleIs(bob, 'traveler');
 	// I-159: a fresh traveler lands on the journey at level 1, and nothing else
 	await expect(bob.getByRole('heading', { name: 'Level 1 · Traveler' })).toBeVisible();
@@ -205,7 +44,10 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	await expect(alice.locator('.card', { hasText: card })).toBeVisible();
 
 	// Defined needs research, a goal with first principles, a gate and a todo: refused until all four exist.
-	const early = await liveOp(alice, 'intent.move', { intent: id, state: 'defined' });
+	const early = await liveOp(alice, 'intent.move', {
+		intent: id,
+		state: 'defined'
+	});
 	expect([early.status, early.body.error]).toEqual([
 		400,
 		'not_defined: missing a referenced gate, a todo'
@@ -224,13 +66,13 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	});
 	await liveOp(alice, 'intent.require', { intent: id, gate: gate.id });
 	await liveOp(alice, 'intent.move', { intent: id, state: 'defined' });
-	await expect(alice.locator('section[data-state=defined]').getByText(card)).toBeVisible();
+	await expect(alice.locator('section[data-state=working]').getByText(card)).toBeVisible();
 
 	// Local-first (I-18): with live's API unreachable, a reload still paints the board from
 	// the rows stored on the last visit, marked as connecting.
 	await alice.route('http://localhost:8788/**', (r) => r.abort());
 	await alice.goto(`${LIVE}/?v=intents`);
-	await expect(alice.locator('section[data-state=defined]').getByText(card)).toBeVisible();
+	await expect(alice.locator('section[data-state=working]').getByText(card)).toBeVisible();
 	await expect(alice.locator('.column[data-state=idea][data-status=connecting]')).toBeVisible();
 	await alice.unroute('http://localhost:8788/**');
 	await alice.reload();
@@ -266,7 +108,9 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	await expect(alice.getByRole('heading', { name: card })).toBeVisible();
 	await expect(alice.locator('strong', { hasText: 'it' })).toBeVisible(); // Markdown
 	await expect(alice.getByText('Write the migration')).toBeVisible();
-	const record = alice.locator('.trace .item', { hasText: 'Gates stand alone' });
+	const record = alice.locator('.trace .item', {
+		hasText: 'Gates stand alone'
+	});
 	await record.getByRole('button').click();
 	await expect(record.locator('strong', { hasText: 'global' })).toBeVisible(); // summary
 	await expect(record.getByRole('link', { name: /Ref tables/ })).toHaveAttribute(
@@ -302,7 +146,9 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	await alice.getByRole('button', { name: 'Back to Skills' }).click();
 	await alice.getByRole('button', { name: 'Open Delivery' }).click();
 	// I-117: a row is its title, status and numbers; the description opens on tap.
-	const row = alice.locator('.list .gate-row', { hasText: 'Migration applies' });
+	const row = alice.locator('.list .gate-row', {
+		hasText: 'Migration applies'
+	});
 	await expect(row.locator('.desc')).toBeHidden();
 	await row.locator('summary').click();
 	await expect(row.locator('.desc')).toBeVisible();
@@ -312,85 +158,8 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	await expect(alice.getByRole('button', { name: new RegExp(card) })).toBeVisible();
 	await expect(alice.locator('input, textarea, select')).toHaveCount(0);
 
-	// --- Traveler can neither read nor write intents and artifacts, even calling the API directly
-	const statuses = await bob.evaluate(async () => {
-		const AUTH = 'http://localhost:8788';
-		const jar = JSON.parse(localStorage.getItem(`maia-auth:${AUTH}`) ?? '{}');
-		const cookies = Object.entries(jar)
-			.map(([k, v]) => `${k}=${v}`)
-			.join('; ');
-		const { token } = await (
-			await fetch(`${AUTH}/api/auth/token`, { headers: { 'x-auth-cookies': cookies } })
-		).json();
-		const call = async (op: string, input: object) =>
-			(
-				await fetch(`${AUTH}/api/op/${op}`, {
-					method: 'POST',
-					headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-					body: JSON.stringify(input)
-				})
-			).status;
-		return [
-			await call('intent.create', { title: 'sneaky' }),
-			await call('intent.list', {}),
-			await call('intent.live', {}),
-			await call('artifact.library', {})
-		];
-	});
-	expect(statuses).toEqual([403, 403, 403, 403]);
-
-	// --- Localhost environment: same accounts via hand-off, roles mirror live
-	await handoff(alice);
-	// I-196: the environment's name is in the account menu, not a badge in the top bar.
-	await alice.getByRole('button', { name: /^Account: / }).click();
-	await expect(
-		alice.getByRole('menu', { name: 'Account' }).getByText(/· localhost$/)
-	).toBeVisible();
-	await alice.keyboard.press('Escape');
-	await roleIs(alice, 'admin');
-	await handoff(bob);
-	await roleIs(bob, 'traveler');
-
-	// Admin raises Bob to admin in this environment only
-	await alice.reload();
-	await alice.getByRole('button', { name: 'Home' }).click();
-	await alice.getByRole('button', { name: 'Open members' }).click();
-	await alice.getByLabel(`Role for Bob-${run}`).selectOption('admin');
-	await bob.reload();
-	await roleIs(bob, 'admin');
-	await bob.goto(LIVE);
-	await roleIs(bob, 'traveler'); // still traveler on live
-
-	// --- An agent signs in the way Claude does (OAuth + PKCE, approved with Alice's passkey
-	// session on the live app), then adds an intent through the localhost MCP; it shows up live.
-	const agentCard = `Planted by an agent ${run}`;
-	const token = await agentToken(alice, 'http://localhost:8787/mcp');
-	const result = await mcpCall('http://localhost:8787/mcp', token, {
-		method: 'tools/call',
-		params: {
-			name: 'execute',
-			arguments: { calls: [{ op: 'intent.create', input: { title: agentCard } }] }
-		}
-	});
-	expect(result.result.isError).toBeFalsy();
-	await alice.goto(`${LOCAL}/?v=intents`);
-	await expect(alice.getByText(agentCard)).toBeVisible();
-
-	// The official MCP client library (what Claude Code builds on) discovers live too.
-	const info = await discoverOAuthServerInfo('http://localhost:8787/mcp');
-	expect(info.authorizationServerUrl).toBe('http://localhost:8788');
-	expect(info.authorizationServerMetadata?.registration_endpoint).toContain('/oauth2/register');
-
-	// Without a token the MCP points the client at live's sign-in (RFC 9728).
-	const unauth = await fetch('http://localhost:8787/mcp', { method: 'POST' });
-	expect(unauth.status).toBe(401);
-	expect(unauth.headers.get('www-authenticate')).toContain('oauth-protected-resource');
-	// A token for one environment's MCP is refused by another.
-	expect((await fetch('http://localhost:8788/mcp', mcpInit(token, {}))).status).toBe(401);
-
-	// Bob is a traveler on live: his agent gets a token, but the MCP refuses him (admins only).
-	const bobToken = await agentToken(bob, 'http://localhost:8788/mcp');
-	expect((await fetch('http://localhost:8788/mcp', mcpInit(bobToken, {}))).status).toBe(403);
+	await checkEnvironments(alice, bob, run);
+	await checkMcp(alice, bob, run);
 
 	// --- I-30: the nav pill's star opens the avenMAIA chat (admins); without a model key
 	// (everything but live) she says so instead of answering.
@@ -420,7 +189,7 @@ test('one account system, roles per environment, live board, storage', async ({ 
 		}
 	};
 	// I-118: long unbroken words, paths and code in every card of the intent page.
-	const long = 'mods/maia/hooks/a-very-long-path-without-any-break/' + 'x'.repeat(120) + '.ts';
+	const long = `mods/maia/hooks/a-very-long-path-without-any-break/${'x'.repeat(120)}.ts`;
 	await liveOp(alice, 'intent.update', {
 		intent: id,
 		goal: `## Goal\n\nShip ${long} now.\n\n\`\`\`\n${long} ${long}\n\`\`\`\n\n## First principles\n\nOne migration.\n\n## Touches\nsrc/lib/IntentDetail.svelte\nsrc/routes/+layout.svelte`,
@@ -616,4 +385,6 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	await alice.getByRole('button', { name: 'Sign in with this device' }).click();
 	await account.click();
 	await expect(alice.getByRole('menu', { name: 'Account' }).locator('strong.admin')).toBeVisible();
+	await checkDataStates(alice);
+	await checkRenewal(alice);
 });

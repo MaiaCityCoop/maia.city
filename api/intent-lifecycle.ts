@@ -28,8 +28,6 @@ export const LANDING = of('merged', 'proposal', 'shipping');
 export const IN_FLIGHT = STATES.filter((s) => s !== 'live' && s !== 'archived');
 /** Not archived. */
 export const OPEN = STATES.filter((s) => s !== 'archived');
-/** Landed and not yet signed: a red main or next may still hand it back (I-24, I-49). */
-export const UNSIGNED = of('merged', 'proposal');
 /** Defined and not yet landed: the work whose Touches may overlap (I-62). */
 export const BUILDING = of('defined', 'working');
 /** Nothing built on it yet: its todos may still be removed rather than dropped (I-144). */

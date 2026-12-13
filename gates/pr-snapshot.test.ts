@@ -1,14 +1,9 @@
-// G (I-319) One PR snapshot. A PR's checks were read in four places (api/forge.ts,
-// api/forge-pipeline.ts, scripts/reconcile.ts, scripts/wait-pr.ts) and counted differently: the
-// webhook's facts passed a SKIPPED or NEUTRAL check, the healing pass's `passed` did not, so a
-// promotion whose skipped check GitHub accepts was named as missing it. Now one GraphQL fragment
-// in api/forge.ts and one classifier (api/checks.ts checkState) feed both the webhook's refresh and
-// the healing pass, the pass stores every open PR's snapshot in pr_facts, wait-pr reads that
-// snapshot from live instead of GitHub, and scripts/reconcile.ts is gone.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+// I-319: webhook and periodic refresh share the same PR facts.
+import { recordingForge } from '../test/helpers/fixtures';
+import { expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import type { User } from '../api/identity';
 
 const read = (f: string) => readFileSync(f, 'utf8');
 const code = execFileSync('git', ['ls-files', 'api', 'scripts', 'src'], { encoding: 'utf8' })
@@ -23,11 +18,7 @@ const run = (name: string, status: string, conclusion: string | null) => ({
 const pull = {
 	number: 42,
 	headRefOid: 'a'.repeat(40),
-	updatedAt: '2026-12-10T10:00:00Z',
-	createdAt: '2026-12-10T09:00:00Z',
-	baseRefName: 'next',
-	headRefName: 'promote/next-abc',
-	mergeStateStatus: 'BLOCKED',
+	baseRefName: 'main',
 	mergeable: 'MERGEABLE',
 	reviewDecision: null,
 	isInMergeQueue: false,
@@ -70,15 +61,17 @@ test('one classifier: SKIPPED and NEUTRAL pass, a pending status runs, the rest 
 	]);
 });
 
-test("the healing pass's passed checks are the snapshot's: one count for both paths", async () => {
-	const { openPr } = await import('../api/forge');
+test('webhook and scheduled refresh derive identical checks for the same head', async () => {
+	const { openPr, toFacts } = await import('../api/forge');
 	const pr = openPr(pull);
-	expect(pr.passed).toEqual(['ci', 'e2e', 'lint', 'maia ci']);
-	expect(pr.facts?.checks.filter((c) => c.state === 'passed').map((c) => c.name)).toEqual(
-		pr.passed
-	);
-	expect(pr).toMatchObject({ number: 42, sha: 'a'.repeat(40), base: 'next', state: 'BLOCKED' });
-	expect(pr.facts?.base).toBe('next');
+	expect(pr).toEqual({ number: 42, sha: pull.headRefOid, facts: toFacts(pull) });
+	expect(pr.facts.checks.filter((c) => c.state === 'passed').map((c) => c.name)).toEqual([
+		'ci',
+		'e2e',
+		'lint',
+		'maia ci'
+	]);
+	expect(pr.facts.base).toBe('main');
 });
 
 test('one file reads PR check rollups, and no script re-reads the pass', () => {
@@ -90,44 +83,20 @@ test('one file reads PR check rollups, and no script re-reads the pass', () => {
 	expect(read('scripts/wait-pr.ts')).toMatch(/\/pr\//);
 });
 
-let stop = async () => {};
-let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
-let sql: (q: string, p?: unknown[]) => Promise<Record<string, unknown>[]>;
-let ctx: never;
-const admin: User = { id: 'u-snap', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-
-beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-pr-snapshot-${process.pid}`
-	});
-	stop = local.stop;
-	sql = (q, p = []) => local.adapters.db.query(q, p);
-	app = (await import('../api/index')).app as never;
-	ctx = (await import('../api/ops')).contextFor(admin) as never;
-});
-afterAll(async () => {
-	(await import('../api/forge')).setForge(null);
-	await stop();
+const local = useLocal('pr-snapshot', {
+	forge: recordingForge({
+		openPulls: async () => [(await import('../api/forge')).openPr(pull)]
+	}).forge
 });
 
-test('the pass stores every open PR it read, promotions too, and drops closed ones', async () => {
-	const { openPr, setForge } = await import('../api/forge');
+test('refresh stores open heads, drops closed PRs and serves their facts to wait-pr', async () => {
 	const { refreshOpen } = await import('../api/ops/github-events');
+	const { app } = await import('../api/index');
+	const { sql, ctx } = local;
 	await sql(`INSERT INTO pr_facts (pr_number, facts) VALUES (999, '{}')`);
-	setForge({
-		check: async () => {},
-		pulls: async () => ({}),
-		openPulls: async () => [openPr(pull)]
-	});
 	expect(await refreshOpen(ctx)).toEqual({ open: 1, refreshed: 1 });
 	const rows = await sql('SELECT pr_number, head_sha FROM pr_facts ORDER BY pr_number');
 	expect(rows).toEqual([{ pr_number: 42, head_sha: 'a'.repeat(40) }]);
-});
-
-test("wait-pr's door: live answers one PR's snapshot, and 404 once it holds none", async () => {
 	const res = await app.request('/pr/42');
 	expect(res.status).toBe(200);
 	const body = await res.json();

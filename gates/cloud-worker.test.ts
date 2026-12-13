@@ -1,135 +1,34 @@
-// G (I-215, I-285) A new delegation to Claude starts its own cloud session, from live's state alone,
-// and live is the only one that starts a cloud worker. 2026-12-09, Samuel: no local machine in the
-// loop, no second credential, an instant start. 2026-12-10 (I-285): a worker also started when
-// GitHub told the task directly (a draft opened, a needs-fixing label), past live's budget and its
-// trace; now every start is a fire live counted and traced. So:
-//   - delegating an intent to Claude fires the Maia cloud worker task once from live, naming the
-//     intent; nothing is dispatched to GitHub, even where live can reach it;
-//   - without the task's token no worker starts and the intent says so; a refused fire waits in
-//     live's outbox and is sent again by its drain (I-249);
-//   - at most one start waits per intent, and none fires while a session holds the intent (the
-//     board, 2026-12-10: one burst made 10 sessions for 9 claims);
-//   - no GitHub path starts a worker: the cloud-draft and needs-fixing workflows and their scripts
-//     are gone, no workflow listens for a delegation, live trusts no 'cloud' runner and serves no
-//     op to one, and the outbox has no label write;
-//   - a PR that needs its worker (a failed check, a conflict, a review asking for changes, a worker
-//     gone quiet) wakes it with a fire naming the intent, the PR and why; a person's question
-//     (needs-person) holds it; intent.pr marks a draft ready when the worker is done (I-299);
-//   - an intent handed back after a red main or next starts its worker again, so it is fixed forward;
-//   - the worker's instructions read a start and a wake, and no GitHub event or label.
-import { afterEach, beforeAll, expect, test } from 'bun:test';
+// Manual delegation has no launch adapter or GitHub fallback.
+import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import type { Fire } from '../api/cloud-worker';
-import type { Forge } from '../api/forge';
-import type { User } from '../api/identity';
 import { needs, QUIET_MS, type PrFacts } from '../api/stall';
-import { recordingForge } from '../test/helpers/fixtures';
+import { claims, recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
-const admin: User = { id: 'u-fire', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const { run, sql, ctx } = useLocal('gate-cloud-worker', { as: admin });
-let setForge: (f: Forge | null) => void = () => {};
-let setFire: (f: Fire | null) => void = () => {};
-
-const fired: string[] = [];
-let refuse = false;
-const fire: Fire = async (text) => {
-	fired.push(text);
-	if (refuse) throw new Error('claude /fire: 429');
-};
 const { forge, dispatched } = recordingForge();
+const { run, ctx, sql } = useLocal('gate-cloud-worker', { forge });
 
-beforeAll(async () => {
-	({ setForge } = await import('../api/forge'));
-	({ setFire } = await import('../api/cloud-worker'));
-});
-afterEach(() => {
-	fired.length = 0;
-	dispatched.length = 0;
-	refuse = false;
-	setForge(null);
-	setFire(null);
-});
-
-/** A fresh idea and its name. */
-async function idea(title: string) {
-	const { id } = (await run('intent.create', { title })) as { id: string };
-	const { name } = (await run('intent.get', { intent: id })) as { name: string };
-	return { id, name };
-}
-const titles = async (id: string) =>
-	((await run('intent.get', { intent: id })) as { trace: { title: string }[] }).trace.map(
-		(t) => t.title
-	);
-
-test('a new delegation to Claude fires the task once, naming the intent; GitHub is never asked', async () => {
-	setForge(forge);
-	setFire(fire);
-	const i = await idea('Fire me');
-	await run('intent.delegate', { intent: i.id, to: 'claude' });
-	expect(fired).toHaveLength(1);
-	expect(fired[0]).toContain(`Start intent ${i.name} (${i.id})`);
-	expect(dispatched).toEqual([]);
-	expect(await titles(i.id)).toContain(`Cloud worker started for ${i.name}: live fired its task`);
-	// Delegated again while it still is: nothing more. Taken back and delegated anew: once more.
-	await run('intent.delegate', { intent: i.id, to: 'claude' });
-	expect(fired).toHaveLength(1);
-	await run('intent.delegate', { intent: i.id, to: null });
-	await run('intent.delegate', { intent: i.id, to: 'claude' });
-	expect(fired).toHaveLength(2);
-	expect(dispatched).toEqual([]);
-});
-
-test('without the task token no worker starts and the intent says so; a refused fire waits in the outbox', async () => {
-	setForge(forge);
-	const quiet = await idea('No task token here');
-	await run('intent.delegate', { intent: quiet.id, to: 'claude' });
-	expect(fired).toEqual([]);
-	expect(dispatched).toEqual([]);
-	expect(await titles(quiet.id)).toContain(`No cloud worker can start for ${quiet.name}`);
-
-	setFire(fire);
-	refuse = true;
-	const i = await idea('Refused');
-	await run('intent.delegate', { intent: i.id, to: 'claude' });
-	expect(await titles(i.id)).toContain(`Cloud worker for ${i.name} waits in the outbox`);
-	const { delegate_to } = (await run('intent.get', { intent: i.id })) as { delegate_to: string };
-	expect(delegate_to).toBe('claude');
-
-	// The task takes fires again: the drain sends the waiting one, once.
-	fired.length = 0;
-	refuse = false;
-	await sql(`UPDATE forge_outbox SET not_before = now() WHERE sent_at IS NULL`);
-	const { drain } = await import('../api/ops/forge-outbox');
-	expect((await drain(ctx)).sent).toBe(1);
-	expect(fired).toHaveLength(1);
-	expect(fired[0]).toContain(i.id);
-	expect(dispatched).toEqual([]);
-});
-
-test('at most one start waits per intent, and none fires while a session holds the intent', async () => {
-	setFire(fire);
-	refuse = true;
-	const i = await idea('Waits once');
-	await run('intent.delegate', { intent: i.id, to: 'claude' });
-	const { startWorker } = await import('../api/ops/worker');
-	// A hand-back or a freed need starts it again while the first start still waits: nothing more.
-	await startWorker(ctx, { id: i.id, name: i.name, title: 'Waits once' });
-	// One start, asked of each worker task at most once (I-287: a refusing task hands it on).
-	expect(new Set(fired).size).toBe(1);
-	expect((await titles(i.id)).filter((t) => t.includes('waits in the outbox'))).toHaveLength(1);
-	expect(
-		await sql(`SELECT 1 FROM forge_outbox WHERE key = 'fire:' || $1 AND sent_at IS NULL`, [i.id])
-	).toHaveLength(1);
-
-	// A session holds the intent: it is at work, so live starts no second one.
-	refuse = false;
-	fired.length = 0;
-	const held = await idea('Held');
-	await run('intent.claim', { intent: held.id });
-	await startWorker(ctx, { id: held.id, name: held.name, title: 'Held' });
-	expect(fired).toEqual([]);
-	expect((await titles(held.id)).some((t) => t.startsWith('Cloud worker'))).toBe(false);
+test('obsolete messages and stale credentials cannot activate a worker', async () => {
+	const { ADAPTERS, actorKind } = await import('../api/actors');
+	expect(actorKind('intent')).toBeUndefined();
+	expect(ADAPTERS).not.toHaveProperty('claudeTasks');
+	for (const kinds of Object.values(ADAPTERS)) expect(kinds).not.toContain('fire');
+	const { id: key } = await run('intent.create', { title: 'No launch' });
+	for (const type of ['delegate', 'withdraw', 'stalled', 'relaunch', 'hand_back', 'started']) {
+		await expect(
+			run('actor.send', { kind: 'intent', key, type, payload: { fire: true } })
+		).rejects.toThrow('unknown_actor');
+	}
+	expect(await sql('select id from actor_message where key=$1', [key])).toEqual([]);
+	expect(await sql('select key from forge_outbox')).toEqual([]);
+	for (const path of [
+		'api/ops/worker.ts',
+		'api/ops/intent-actor.ts',
+		'api/cloud-worker.ts',
+		'api/outbox/claude-tasks.ts',
+		'api/ops/fire-tasks.ts'
+	])
+		expect(existsSync(path)).toBe(false);
 });
 
 const WF = '.github/workflows';
@@ -147,9 +46,10 @@ test('no GitHub path starts a worker: the draft and label workflows, their scrip
 		const text = readFileSync(`${WF}/${f}`, 'utf8');
 		expect(text).not.toContain('intent-delegated');
 		expect(text).not.toContain('needs-fixing');
+		expect(text).not.toContain('MAIA_CLOUD_WORKER_FIRE_TOKEN');
 	}
 	// Live asks GitHub for no draft, and labels no PR to wake anyone.
-	for (const f of ['api/ops/worker.ts', 'api/ops/stall-sweep.ts', 'api/ops/forge-outbox.ts'])
+	for (const f of ['api/ops/stall-sweep.ts', 'api/ops/forge-outbox.ts'])
 		expect(readFileSync(f, 'utf8')).not.toMatch(/intent-delegated|kind: 'label'|needs-fixing/);
 	const { ADAPTERS } = await import('../api/actors');
 	expect(ADAPTERS.github as readonly string[]).not.toContain('label');
@@ -167,14 +67,13 @@ const facts = (more: Partial<PrFacts>): PrFacts => ({
 	labels: [],
 	mergeable: 'clean',
 	pushedAt: '2026-12-09T10:00:00Z',
-	wokenAt: null,
 	checks: [{ name: 'ci', conclusion: 'success' }],
 	changesRequested: false,
 	intent: { name: 'I-216', held: false },
 	...more
 });
 
-test('a PR wakes its worker for every way it can need it, and only then', () => {
+test('the pipeline reports each reason a PR needs attention', () => {
 	const now = Date.parse('2026-12-09T10:30:00Z');
 	expect(needs(facts({}), now)).toBeNull();
 	expect(needs(facts({ checks: [{ name: 'maia judge', conclusion: 'failure' }] }), now)).toBe(
@@ -186,32 +85,54 @@ test('a PR wakes its worker for every way it can need it, and only then', () => 
 	expect(needs(facts({ mergeable: 'dirty' }), now)).toBe('it conflicts with main');
 	expect(needs(facts({ changesRequested: true }), now)).toBe('a review asked for changes');
 	const quiet = now + QUIET_MS;
-	expect(needs(facts({ draft: true }), quiet)).toBe('its worker went quiet');
+	expect(needs(facts({ draft: true }), quiet)).toBe('no recent push');
 	expect(needs(facts({ draft: true }), now)).toBeNull();
-	// Held: a person's question, a fire within the hour, a PR live links to no intent (I-237).
+	// Held: a person's question, a PR live links to no intent (I-237).
 	const red = { checks: [{ name: 'ci', conclusion: 'failure' }] };
 	expect(needs(facts({ ...red, labels: ['needs-person'] }), now)).toBeNull();
-	expect(needs(facts({ ...red, wokenAt: '2026-12-09T10:00:00Z' }), now)).toBeNull();
+	expect(needs(facts({ ...red, intent: { name: 'I-216', held: true } }), now)).toBeNull();
 	expect(needs(facts({ ...red, intent: null }), now)).toBeNull();
 });
 
-test('an intent handed back after a red main or next starts its worker again', () => {
-	const ci = readFileSync('api/ops/ci.ts', 'utf8');
-	const back = ci.slice(ci.indexOf('async function handBack('));
-	expect(back.slice(0, back.indexOf('\n}\n'))).toMatch(/startWorker\(ctx, /);
-	expect(readFileSync('api/ops/claims.ts', 'utf8')).toMatch(/startWorker\(ctx, /);
+test('failed runs cannot restart workers or dispatch a workflow', async () => {
+	const { applyDelivery } = await import('../api/ops/github-events');
+	for (const branch of ['main', 'next'] as const) {
+		const run = claims.main('a'.repeat(40));
+		await applyDelivery(ctx, branch, 'workflow_run', {
+			action: 'completed',
+			workflow_run: {
+				name: 'CI',
+				event: run.event,
+				head_branch: branch,
+				conclusion: 'failure',
+				head_sha: run.sha
+			}
+		});
+	}
+	expect(await sql('select key from forge_outbox')).toEqual([]);
+	expect(dispatched).toEqual([]);
+	expect(existsSync('api/ops/ci.ts')).toBe(false);
+	for (const module of ['github-events', 'snapshot'])
+		expect(readFileSync('api/ops/' + module + '.ts', 'utf8')).not.toContain('startWorker');
 });
 
-test("the worker's instructions read a start and a wake, and no GitHub event or label", async () => {
-	const { fireText, wakeText } = await import('../api/cloud-worker');
+test('manual instructions require claim and submission, with no implicit trigger', () => {
 	const worker = readFileSync('cloud/worker.md', 'utf8');
-	const start = fireText({ id: 'u', name: 'I-7', title: 'T' });
-	const wake = wakeText({ id: 'u', name: 'I-7' }, 12, 'it conflicts with main');
-	expect(start.startsWith('Start intent I-7 (u)')).toBe(true);
-	expect(wake).toBe('Wake intent I-7 (u): PR #12 needs its worker: it conflicts with main.');
-	expect(worker).toContain('"Start intent I-<n> (<uuid>)');
-	expect(worker).toContain('"Wake intent I-<n> (<uuid>): PR #<number> needs its worker: <why>."');
+	expect(worker).toContain('intent.claim');
+	expect(worker).toContain('intent.submit');
 	expect(worker).not.toMatch(/pull_request event|labeled needs-fixing|needs-fixing/i);
-	// I-237: the instructions do not stop on the branch's name; live's link decides.
-	expect(worker).toContain('not the branch name');
+});
+test('a check run that waits for a runner stays distinct from a running check', async () => {
+	const s = (await import('../api/forge')).checkState;
+	for (const status of ['QUEUED', 'WAITING', 'PENDING', 'REQUESTED'])
+		expect(s({ name: 'ci', status, conclusion: null })).toEqual({
+			name: 'ci',
+			state: 'running',
+			waiting: true
+		});
+	expect(s({ name: 'ci', status: 'IN_PROGRESS', conclusion: null })).toEqual({
+		name: 'ci',
+		state: 'running'
+	});
+	expect(s({ context: 'x', state: 'PENDING' })).toEqual({ name: 'x', state: 'running' });
 });

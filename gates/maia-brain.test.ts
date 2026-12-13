@@ -1,14 +1,14 @@
+import type { AiMessage } from '../api/ai';
 // G (I-122) avenMAIA remembers: she reads and writes the shared brain. Samuel, 2026-12-08, told
 // her about himself and asked her to store it; her chat had no brain operations. Now she wakes
 // with the brain (fenced as data in her system prompt), recalls and reads it, and captures into
 // it; she says it was saved only when a capture ran, and every saved reply tells the person that
 // every agent can read it. She saves personal details only when the person asks. I-167: she may
 // mark a standing rule too (full brain access).
-import { beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
-let setAiGateway: (g: any) => void;
 const admin: User = {
 	id: 'u-remembers',
 	name: 'Sam',
@@ -16,15 +16,11 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { run } = useLocal('gate-remembers', { env: { REDPILL_API_KEY: 'rp-test' } });
+const { provide, run } = useLocal('gate-remembers', { env: { REDPILL_API_KEY: 'rp-test' } });
 const agent = { ...admin, agent: true, session: 'mcp-seed' };
 
-beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
-});
-
 type Msg = { role: string; content: string | null };
-const execute = (calls: unknown[], id = 'c1') => ({
+const execute = (calls: unknown[], id = 'c1'): AiMessage => ({
 	role: 'assistant',
 	content: null,
 	tool_calls: [
@@ -33,13 +29,12 @@ const execute = (calls: unknown[], id = 'c1') => ({
 });
 
 /** The model answers with `turns` in order; returns her result and what the model was sent. */
-async function chat(message: string, turns: unknown[]) {
+async function chat(message: string, turns: AiMessage[]) {
 	const seen: Msg[][] = [];
 	let i = 0;
-	setAiGateway({
+	provide('ai', {
 		chat: async (o: { messages: Msg[] }) => (
-			seen.push(structuredClone(o.messages)),
-			{ message: turns[i++], verified: true }
+			seen.push(structuredClone(o.messages)), { message: turns[i++], verified: true }
 		)
 	});
 	const out = await run('maia.chat', { message }, admin);

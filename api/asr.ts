@@ -8,19 +8,9 @@ import { credential } from './services';
 export type AsrResult = { text: string; verified: boolean; receiptId?: string };
 export type AsrGateway = { transcribe(audio: Blob): Promise<AsrResult> };
 
-let installed: AsrGateway | null = null;
-
-/** Tests (and only tests) swap the gateway. */
-export function setAsrGateway(g: AsrGateway | null) {
-	installed = g;
-}
-
-/** The gateway, or null when this environment has no key. */
 export function getAsrGateway(): AsrGateway | null {
-	if (installed) return installed;
 	if (!credential('redpill')) return null;
-	installed = redpillAsr();
-	return installed;
+	return redpillAsr();
 }
 
 /** The file name the transcription endpoint sees: its extension names the container. */

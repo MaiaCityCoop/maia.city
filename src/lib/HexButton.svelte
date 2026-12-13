@@ -49,7 +49,10 @@
 	bind:clientWidth={measured}
 >
 	<svg viewBox="0 0 {w || 1} {height}" aria-hidden="true">
-		{#if ripple}<path class="ring" d={path} />{/if}<path class="fill" d={path} />
+		{#if ripple}
+			<path class="ring" d={path} />
+		{/if}
+		<path class="fill" d={path} />
 	</svg>
 	<span>{@render children()}</span>
 </button>

@@ -2,7 +2,7 @@
 // throwaway tree it counts the violation it names, and not the allowed form beside it. The last
 // test holds every measure in gates/arch to this (unproved-measures, == 0).
 import { describe, expect, test } from 'bun:test';
-import { symlinkSync, writeFileSync } from 'node:fs';
+import { unlinkSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { measure, on, scannerCount } from './helpers/measure';
 const ROOT = resolve(import.meta.dir, '..');
@@ -65,19 +65,23 @@ describe('package and files', () => {
 		);
 		expect(r.count).toBe(2);
 	});
-	test('long-files counts a source file over 400 lines, not one at 400 or a non-source file', () => {
+	test('size-limits counts a source file over 400 lines, not one at 400 or a non-source file', () => {
 		const r = on(
 			{
 				'api/long.ts': lines(401),
+				'src/long.svelte': Array(401).fill('text').join('\n'),
+				'delivery/deploy.ts': lines(401),
 				'api/edge.ts': lines(400),
 				'src/notes.md': lines(900),
 				'scripts/.keep': '',
 				'e2e/.keep': '',
 				'mods/.keep': ''
 			},
-			'long-files'
+			'size-limits'
 		);
-		expect(r.count).toBe(1);
+		expect(r.count).toBe(3);
+		expect(r.log).toContain('src/long.svelte: 401 lines');
+		expect(r.log).toContain('delivery/deploy.ts: 401 lines');
 		expect(r.log).toContain('api/long.ts: 401 lines');
 	});
 });
@@ -154,6 +158,22 @@ describe('what git tracks and tsc reads', () => {
 		);
 		expect(r.count).toBe(1);
 		expect(r.log).toContain('gates/reads.test.ts');
+	});
+	test('shared fixtures must actually start the app and be called', () => {
+		const source = "import { helper } from '../test/helpers/real';";
+		const r = on(
+			{
+				'test/helpers/real.ts': 'export function helper(x:string){return useLocal(x)}',
+				'test/helpers/stub.ts': 'export function helper(x:string){return x}',
+				'gates/unused.test.ts': source + " // helper('x')",
+				'gates/run.test.ts': source + " helper('x')",
+				'gates/stub.test.ts': source.replace('real', 'stub') + " helper('x')"
+			},
+			'source-only-gates'
+		);
+		expect(r.count).toBe(2);
+		expect(r.log).toContain('unused.test.ts');
+		expect(r.log).toContain('stub.test.ts');
 	});
 	test('intent-state-copies counts state writes, lists and predicates outside the lifecycle (I-294)', () => {
 		const r = on(
@@ -251,6 +271,56 @@ describe('dead code (I-208)', () => {
 });
 
 describe('the pipeline declared once (I-318)', () => {
+	test('a missing tracked workflow cannot look like zero duplicate paths', () => {
+		expect(() =>
+			on(
+				{ 'neon.ts': 'export default {};', '.github/workflows/check.yml': 'on: push' },
+				'pipeline-second-paths',
+				(dir) => {
+					expect(git(dir, 'init', '-q').exitCode).toBe(0);
+					expect(git(dir, 'add', '.').exitCode).toBe(0);
+					unlinkSync(join(dir, '.github/workflows/check.yml'));
+				}
+			)
+		).toThrow(
+			/pipeline-second-paths did not return a count:(?=.*ENOENT)(?=.*\.github\/workflows\/check\.yml)/s
+		);
+	});
+	test('one projected actor clock is allowed; every extra job, inline workflow timer and delivery copy counts', () => {
+		const scan = (overrides: Record<string, string>) =>
+			on({ ...base, ...overrides }, 'pipeline-second-paths');
+		const base = {
+			'api/jobs.ts':
+				"export const JOBS={actors:{cron:'* * * * *'},manual:{op:'job.watch'}}; // cron: ignored",
+			'neon.ts': "import { JOBS } from './api/jobs';const trigger={cron:job.cron};",
+			'api/forge.ts': "const repo='MaiaCityCoop/maia.city'; const check='statusCheckRollup';",
+			'delivery/reader.ts': "import {review} from '../api/checks';",
+			'.github/workflows/release.yaml': 'on: workflow_dispatch\n# - cron: "not a schedule"\n'
+		};
+		expect(scan({}).count).toBe(0);
+		expect(
+			scan({ 'api/jobs.ts': base['api/jobs.ts'] + "\nconst next={ 'cron': interval };" }).count
+		).toBe(1);
+		expect(scan({ 'neon.ts': base['neon.ts'] + " const next={cron: '0 * * * *'};" }).count).toBe(1);
+		expect(
+			scan({
+				'.github/workflows/add.yml': "on: { schedule: [{cron: '0 * * * *'}, {cron: '0 6 * * *'}] }"
+			}).count
+		).toBe(2);
+		expect(
+			scan({
+				'.github/actions/mint/action.yaml':
+					"runs: {steps: [{uses: 'actions/create-github-app-token@v2'}]}"
+			}).count
+		).toBe(1);
+		const bad = scan({
+			'delivery/retry.mjs':
+				"export * from '../api/checks';const repo='MaiaCityCoop/maia.city';const url='check-runs?';"
+		});
+		expect(bad.count).toBe(3);
+		expect(bad.log).toContain('delivery/retry.mjs');
+		expect(() => scan({ 'api/jobs.ts': '' })).toThrow('Missing tracked api/jobs.ts');
+	});
 	test('pipeline-second-paths counts mints, schedules beyond one, script re-exports, check readers beyond one and repository names beyond one', () => {
 		const repo = "'MaiaCityCoop/maia.city'";
 		const r = on(

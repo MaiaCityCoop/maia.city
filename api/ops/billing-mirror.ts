@@ -4,7 +4,7 @@
 import type { Polar } from '@polar-sh/sdk/2026-10';
 import { kindOf, rowOf, type Kind } from '../billing';
 import type { Q } from './brain-store';
-import { storeBlob } from './intents';
+import { storeBlob } from './blob-store';
 import { egress } from '../services';
 import type { OpContext } from './registry';
 

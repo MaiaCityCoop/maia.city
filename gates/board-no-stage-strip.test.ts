@@ -4,6 +4,7 @@
 // stays, and the sync state stays readable as data-status, now on each column (e2e reads it).
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { columnOf, COLUMNS, COLUMN_LABEL } from '../src/lib/stages';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const board = read('../src/lib/IntentBoard.svelte');
@@ -27,4 +28,38 @@ test('the columns keep their icon, name and count; Live keeps its count when col
 
 test('the sync state is still readable, on each column', () => {
 	expect(markup).toMatch(/<section\s+class="column"[^>]*data-status=\{board\.status\}/);
+});
+
+test('header counts follow snapshot phase once per intent and exclude archived work', () => {
+	const intents = [
+		...['verifying', 'deploying', 'ready to sign', 'live'].map((phase) => ({
+			state: 'working' as const,
+			phase
+		})),
+		{ state: 'live' as const },
+		{ state: 'archived' as const },
+		{ state: 'defined' as const },
+		{ state: 'idea' as const }
+	];
+	const counts = (claimed: boolean) => {
+		const groups = intents.map((i) => columnOf(i, claimed));
+		return COLUMNS.map((column) => [
+			COLUMN_LABEL[column],
+			groups.filter((group) => group === column).length
+		]);
+	};
+	expect(counts(false)).toEqual([
+		['Ideas', 1],
+		['Building', 1],
+		['Verifying', 2],
+		['Ready to sign', 1],
+		['Live', 2]
+	]);
+	expect(counts(true)).toEqual([
+		['Ideas', 0],
+		['Building', 2],
+		['Verifying', 2],
+		['Ready to sign', 1],
+		['Live', 2]
+	]);
 });

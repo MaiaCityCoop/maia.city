@@ -1,115 +1,76 @@
-// The judge's voice on GitHub (I-53): it posts the required check 'maia judge' itself, through
-// the GitHub App, so a PR cannot fake it by renaming a job in its own workflow. Behind one seam:
-// on live the App's key signs a JWT for an installation token; tests install a recorder.
 import { createPrivateKey } from 'node:crypto';
 import { SignJWT } from 'jose';
 import type { PrCheck, PrFacts } from './shared';
 /** I-319: what pr_facts stores of a PR, for api code that must not reach into src (G-249). */
 export type { PrFacts };
-import { CHECK, checkState as classify, type CheckContext } from './checks';
+import { checkState as classify, type CheckContext } from './checks';
 import { config } from './config';
-import { API, gh, githubError, mergePr } from './forge-http';
-import { branchesAndRuns, pipelineMethods } from './forge-pipeline';
-import { noOpenPr, prMethods, type PrWrite } from './forge-pr';
-import { revertMethods, type RevertResult, type RevertWrite } from './forge-revert';
-export { noOpenPr, type PrWrite };
+import { gh } from './forge-http';
+import { reporting } from './forge-pipeline';
+import { githubPrCall, openOrUpdatePr, type PrWrite } from './forge-pr';
+export type { PrWrite };
+import { snapshotWorkflow } from './urls';
 import type { Statement } from './provenance';
-import type { Action, Facts } from './reconcile';
-import type { TreeEntry } from './gates';
 import type { Ruleset } from './rulesets';
-import { credential, egress } from './services';
+import { credential } from './services';
 
-/** The required checks the judge posts; their names live in api/checks.ts (I-213). */
-export const CHECK_NAME = CHECK.judge.name;
-/** I-68: CI passed this tree on main; next and live require it instead of re-running CI. */
-export const CI_CHECK_NAME = CHECK.carried.name;
-/** I-213: a person signed the release this next commit is; live requires it to merge. */
-export const RELEASE_CHECK_NAME = CHECK.release.name;
-
-export type Check = {
-	sha: string;
-	name: string;
-	conclusion: 'success' | 'failure';
-	title: string;
-	summary: string;
+export type SnapshotTarget = {
+	snapshot: string;
+	candidate: string;
+	manifest: string;
 };
 export type Forge = {
-	check(c: Check): Promise<void>;
 	/** I-61: what these PRs wait on, by number. */
-	pulls(numbers: number[]): Promise<Record<number, PrFacts>>;
-	/** I-66: a commit's tree and parents, so the judge can tell when a tree was already judged. */
-	commit?(sha: string): Promise<{ tree: string; parents: string[] }>;
-	/** I-239: a commit's whole git tree (paths, types, modes, object ids); throws when truncated. */
-	tree?(sha: string): Promise<TreeEntry[]>;
+	pulls(numbers: number[], withReview?: boolean): Promise<Record<number, PrFacts>>;
 	/** I-94: the commits a branch or commit holds, newest first, up to pages of 100. */
-	history?(ref: string, pages: number): Promise<string[]>;
-	/** I-81: starts a workflow by repository_dispatch (release-signed starts the promotion). */
-	dispatch?(event: string, payload: Record<string, unknown>): Promise<void>;
-	/** I-161: a PR's title, which names its intent ("... (I-123)"). */
-	title?(pr: number): Promise<string>;
-	/** I-204: the branch a PR comes from, to tell the claim holder's PR from another session's. */
-	branch?(pr: number): Promise<string>;
+	history(ref: string, pages: number): Promise<string[]>;
+	dispatch(inputs: SnapshotTarget): Promise<string>;
 	/** I-228: the files a commit changes against a base (GitHub's three-dot compare). */
-	compare?(base: string, head: string): Promise<{ path: string; status: string }[]>;
+	compare(base: string, head: string): Promise<{ path: string; status: string }[]>;
 	/** I-228: one file's bytes at a commit. */
-	raw?(path: string, sha: string): Promise<Uint8Array>;
-	/**
-	 * I-251: switches GitHub's squash auto-merge on for a PR; one GitHub refuses because it is
-	 * already clean to merge is merged at the head live saw.
-	 */
-	autoMerge?(pr: AutoMerge): Promise<'enabled' | 'merged'>;
+	raw(path: string, sha: string): Promise<Uint8Array>;
 	/** I-299: opens (or updates, and marks ready) the PR of an intent's branch as the App. */
-	openPr?(o: PrWrite): Promise<number>;
-	/** I-321: reverts the commit a red run blamed on revert/pr-<n> and opens its PR as the App. */
-	revert?(r: RevertWrite): Promise<RevertResult>;
-	/** I-252: what the healing pass reads: branch heads, open PRs, recent workflow runs. */
-	pipelineFacts?(): Promise<Pick<Facts, 'branches' | 'runs'> & { prs: OpenPr[] }>;
-	/** I-319: every open PR with its snapshot, in one call: the fallback refresh of pr_facts. */
-	openPulls?(): Promise<OpenPr[]>;
-	/** I-252: carries out one healing action (an alarm is live's to raise, not GitHub's). */
-	heal?(a: Exclude<Action, { do: 'alarm' }>): Promise<void>;
+	openPr(o: PrWrite): Promise<number>;
+	/** I-319: all open PR snapshots for refreshing pr_facts. */
+	openPulls(): Promise<OpenPr[]>;
 	/** I-274: when each workflow run created since then started and ended (read-only). */
-	runTimes?(since: number): Promise<RunTime[]>;
+	runTimes(since: number): Promise<RunTime[]>;
 	/** I-255: the repository's rulesets on GitHub, each read whole. */
-	rulesets?(): Promise<Ruleset[]>;
+	rulesets(): Promise<Ruleset[]>;
 	/** I-255: the attestation statements GitHub holds for a sha256 digest; none is []. */
-	attestations?(digest: string): Promise<Statement[]>;
+	attestations(digest: string): Promise<Statement[]>;
 };
 
-/** I-319: an open PR as the pass plans from it; facts is its snapshot, absent on a planted PR. */
-export type OpenPr = Facts['prs'][number] & { facts?: PrFacts };
+type OpenPr = { number: number; sha: string; facts: PrFacts };
 
 /** I-274: one workflow run's timing, in ms since the epoch; ended is null while it runs. I-273: queued
  * holds each of its jobs' runner wait in ms, read only for the newest completed runs (JOB_SAMPLE). */
-export type RunTime = { id: number; started: number; ended: number | null; queued?: number[] };
+export type RunTime = {
+	id: number;
+	started: number;
+	ended: number | null;
+	queued?: number[];
+	jobMs?: number;
+};
 
-/** I-251: a PR live switches auto-merge on for: its number, GraphQL node id and head. */
-export type AutoMerge = { number: number; node: string; head: string };
-
-const AUTO_MERGE = `mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id,
-	mergeMethod: SQUASH }) { clientMutationId } }`;
-
-let installed: Forge | null = null;
-
-/** Tests (and only tests) swap the forge. */
-export function setForge(f: Forge | null) {
-	installed = f;
-}
-
-/** The forge, or null where no App key is set (everywhere but live). */
 export function getForge(): Forge | null {
-	if (installed) return installed;
 	const appId = credential('githubAppId');
 	const key = credential('githubKey');
 	if (!appId || !key) return null;
-	installed = appForge(appId, key, config.github.repository);
-	return installed;
+	return appForge(appId, key, config.github.repository);
 }
 
 type Pull = {
+	state?: string;
+	merged?: boolean;
+	isCrossRepository?: boolean;
+	headRefName?: string;
+	headRefOid?: string;
+	reviews?: { nodes: { id: string; commit: { oid: string } | null }[] };
 	mergeable: string;
 	reviewDecision: string | null;
-	isInMergeQueue: boolean;
+	isInMergeQueue?: boolean;
+	autoMergeRequest?: { enabledAt: string } | null;
 	isDraft?: boolean;
 	baseRefName?: string;
 	labels?: { nodes: { name: string }[] };
@@ -123,22 +84,8 @@ type Pull = {
 	};
 };
 
-/** I-252: an open PR as the healing pass reads it, beside its snapshot. */
-type OpenPull = Pull & {
-	number: number;
-	headRefOid: string;
-	updatedAt: string;
-	createdAt: string;
-	baseRefName: string;
-	headRefName: string;
-	mergeStateStatus: string;
-};
+type OpenPull = Pull & { number: number; headRefOid: string };
 
-/**
- * I-319: the one PR snapshot. Every reader of a PR's checks (the webhook's refresh, the healing
- * pass, wait-pr through live) reads this fragment, classified by api/checks.ts checkState.
- * I-259: isDraft, labels, committedDate and a check's title are what live's stall sweep reads.
- */
 const PULL = `mergeable reviewDecision isInMergeQueue isDraft baseRefName labels(first: 20) { nodes { name } }
 	commits(last: 1) { nodes { commit { committedDate statusCheckRollup { contexts(first: 100) { nodes {
 	... on CheckRun { name status conclusion title } ... on StatusContext { context state } } } } } } }`;
@@ -154,19 +101,45 @@ export function checkState(c: CheckContext): PrCheck {
 		: check;
 }
 
-/** I-252, I-319: every open PR, with its snapshot, in one GraphQL call. */
-const OPEN_PULLS = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-	pullRequests(states: OPEN, first: 100) { nodes { number headRefOid updatedAt createdAt headRefName
-	mergeStateStatus ${PULL} } } } }`;
+const OPEN_PULLS = `query($owner: String!, $name: String!, $after: String) {
+ repository(owner: $owner, name: $name) {
+  pullRequests(states: OPEN, first: 100, after: $after) {
+   pageInfo { hasNextPage endCursor }
+   nodes { number headRefOid ${PULL} }
+  }
+ }
+}`;
+
+function mainHead(p: Pull) {
+	return p.isInMergeQueue === false &&
+		p.autoMergeRequest === null &&
+		p.isCrossRepository === false &&
+		p.baseRefName === 'main' &&
+		p.headRefName &&
+		p.headRefOid
+		? { branch: p.headRefName, head: p.headRefOid }
+		: undefined;
+}
 
 /** I-319: what a PR waits on, from the one snapshot and the one classifier. */
 export function toFacts(p: Pull): PrFacts {
 	const head = p.commits.nodes[0]?.commit;
 	const contexts = head?.statusCheckRollup?.contexts.nodes ?? [];
+	const review = p.reviews?.nodes[0];
+	const target = mainHead(p);
+	const approved =
+		target &&
+		p.state === 'OPEN' &&
+		p.isDraft === false &&
+		p.reviewDecision === 'APPROVED' &&
+		review?.commit?.oid === target.head
+			? { ...target, review: review.id }
+			: null;
 	return {
+		...(approved ? { approved } : {}),
 		conflict: p.mergeable === 'CONFLICTING',
 		review: p.reviewDecision === 'REVIEW_REQUIRED' || p.reviewDecision === 'CHANGES_REQUESTED',
-		queued: p.isInMergeQueue,
+		queued: p.isInMergeQueue !== false,
 		checks: contexts.map((c): PrCheck => {
 			const check = checkState(c);
 			const done = check.state !== 'running' && 'title' in c && c.title;
@@ -180,30 +153,41 @@ export function toFacts(p: Pull): PrFacts {
 	};
 }
 
-/** I-252, I-319: an open PR as the healing pass plans from it, its snapshot beside it. */
 export function openPr(p: OpenPull): OpenPr {
-	const facts = toFacts(p);
-	return {
-		number: p.number,
-		sha: p.headRefOid,
-		at: Date.parse(p.updatedAt),
-		base: p.baseRefName,
-		head: p.headRefName,
-		state: p.mergeStateStatus,
-		opened: Date.parse(p.createdAt),
-		passed: facts.checks.filter((c) => c.state === 'passed').map((c) => c.name),
-		facts
-	};
+	return { number: p.number, sha: p.headRefOid, facts: toFacts(p) };
 }
 
-async function readOpenPulls(repo: string, token: string) {
+// Refresh deletes absent PRs. Never hand it a truncated or partial GraphQL result.
+export async function readOpenPulls(repo: string, token: string) {
 	const [owner, name] = repo.split('/');
-	const res = await gh<{ data?: { repository: { pullRequests: { nodes: OpenPull[] } } } }>(
-		'/graphql',
-		token,
-		{ method: 'POST', body: JSON.stringify({ query: OPEN_PULLS, variables: { owner, name } }) }
-	);
-	return (res.data?.repository.pullRequests.nodes ?? []).map(openPr);
+	type Page = {
+		nodes: OpenPull[];
+		pageInfo: { hasNextPage: boolean; endCursor: string | null };
+	};
+	const prs = new Map<number, OpenPr>();
+	const seen = new Set<string>();
+	let after: string | null = null;
+	for (;;) {
+		const res: {
+			data?: { repository: { pullRequests: Page } };
+			errors?: unknown[];
+		} = await gh('/graphql', token, {
+			method: 'POST',
+			body: JSON.stringify({
+				query: OPEN_PULLS,
+				variables: { owner, name, after }
+			})
+		});
+		const page: Page | undefined = res.data?.repository?.pullRequests;
+		if (!page || res.errors?.length) throw Error('Incomplete GitHub PR response');
+		for (const node of page.nodes) prs.set(node.number, openPr(node));
+		const { hasNextPage, endCursor } = page.pageInfo;
+		if (hasNextPage === false) return [...prs.values()];
+		if (hasNextPage !== true || !endCursor || seen.has(endCursor))
+			throw Error('Invalid GitHub PR cursor');
+		seen.add(endCursor);
+		after = endCursor;
+	}
 }
 
 /** A token is asked for again this long before GitHub's expiry, so none expires mid-call. */
@@ -241,40 +225,61 @@ export function appToken(appId: string, pem: string, repo: string) {
 	};
 }
 
+export async function readPulls(
+	repo: string,
+	token: string,
+	numbers: number[],
+	withReview = false
+) {
+	const [owner, name] = repo.split('/');
+	const revision = withReview
+		? 'state merged isCrossRepository autoMergeRequest { enabledAt } headRefName headRefOid reviews(last:1,states:[APPROVED]) {nodes {id commit {oid}}}'
+		: '';
+	const fields = numbers
+		.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} ${revision} }`)
+		.join(' ');
+	const query = `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
+	const res = await gh<{
+		errors?: unknown[];
+		data?: { repository: Record<string, Pull | null> };
+	}>('/graphql', token, {
+		method: 'POST',
+		body: JSON.stringify({ query })
+	});
+	if (withReview && res.errors?.length) throw Error('Incomplete GitHub review response');
+	const found: Record<number, PrFacts> = {};
+	for (const n of numbers) {
+		const p = res.data?.repository[`p${n}`];
+		if (!p) continue;
+		const facts = toFacts(p);
+		const closed = withReview && p.state === 'CLOSED' && p.merged === false && mainHead(p);
+		if (closed) facts.closed = closed;
+		found[n] = facts;
+	}
+	return found;
+}
+
 function appForge(appId: string, pem: string, repo: string): Forge {
 	const installationToken = appToken(appId, pem, repo);
+	const call = githubPrCall(async (method, path, body) =>
+		gh(path, await installationToken(), { method, body: JSON.stringify(body) })
+	);
 	return {
-		async pulls(numbers) {
-			const [owner, name] = repo.split('/');
-			const fields = numbers.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} }`).join(' ');
-			const query = `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
-			const res = await gh<{ data?: { repository: Record<string, Pull | null> } }>(
-				'/graphql',
+		pulls: async (numbers, withReview) =>
+			readPulls(repo, await installationToken(), numbers, withReview),
+		async dispatch(inputs) {
+			const result = await gh<{ workflow_run_id: number }>(
+				`/repos/${repo}/actions/workflows/${snapshotWorkflow}/dispatches`,
 				await installationToken(),
-				{ method: 'POST', body: JSON.stringify({ query }) }
-			);
-			const found: Record<number, PrFacts> = {};
-			for (const n of numbers) {
-				const p = res.data?.repository[`p${n}`];
-				if (p) found[n] = toFacts(p);
-			}
-			return found;
-		},
-		async dispatch(event, payload) {
-			const res = await egress('github', `${API}/repos/${repo}/dispatches`, {
-				method: 'POST',
-				headers: {
-					accept: 'application/vnd.github+json',
-					authorization: `Bearer ${await installationToken()}`,
-					'x-github-api-version': '2022-11-28',
-					'content-type': 'application/json',
-					// A repeated dispatch is harmless (promote finds what is there), so
-					// egress may retry a busy GitHub (I-215).
-					'idempotency-key': crypto.randomUUID()
+				{
+					method: 'POST',
+					body: JSON.stringify({ ref: 'main', inputs })
 				},
-				body: JSON.stringify({ event_type: event, client_payload: payload })
-			});
-			if (!res.ok) throw await githubError('/dispatches', res);
+				'2026-03-10'
+			);
+			if (!Number.isSafeInteger(result.workflow_run_id) || result.workflow_run_id <= 0)
+				throw Error('Missing workflow receipt');
+			return String(result.workflow_run_id);
 		},
 		async history(ref, pages) {
 			const token = await installationToken();
@@ -289,27 +294,24 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 			}
 			return shas;
 		},
-		async title(pr) {
-			return (await gh<{ title: string }>(`/repos/${repo}/pulls/${pr}`, await installationToken()))
-				.title;
-		},
-		async branch(pr) {
-			const p = await gh<{ head: { ref: string } }>(
-				`/repos/${repo}/pulls/${pr}`,
-				await installationToken()
-			);
-			return p.head.ref;
-		},
 		async compare(base, head) {
 			const c = await gh<{ files?: { filename: string; status: string }[] }>(
 				`/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=100`,
 				await installationToken()
 			);
-			return (c.files ?? []).map((f) => ({ path: f.filename, status: f.status }));
+			return (c.files ?? []).map((f) => ({
+				path: f.filename,
+				status: f.status
+			}));
 		},
 		async raw(path, sha) {
 			const token = await installationToken();
-			let file = await gh<{ content?: string; encoding?: string; sha?: string; type?: string }>(
+			let file = await gh<{
+				content?: string;
+				encoding?: string;
+				sha?: string;
+				type?: string;
+			}>(
 				`/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`,
 				token
 			);
@@ -320,59 +322,8 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 				throw new Error(`github contents ${path}: not a file`);
 			return new Uint8Array(Buffer.from(file.content, 'base64'));
 		},
-		async tree(sha) {
-			const t = await gh<{ truncated: boolean; tree: TreeEntry[] }>(
-				`/repos/${repo}/git/trees/${sha}?recursive=1`,
-				await installationToken()
-			);
-			if (t.truncated) throw new Error(`github tree ${sha}: truncated`);
-			return t.tree.map(({ path, type, mode, sha }) => ({ path, type, mode, sha }));
-		},
-		async commit(sha) {
-			const c = await gh<{ tree: { sha: string }; parents: { sha: string }[] }>(
-				`/repos/${repo}/git/commits/${sha}`,
-				await installationToken()
-			);
-			return { tree: c.tree.sha, parents: c.parents.map((p) => p.sha) };
-		},
-		...pipelineMethods(repo, installationToken),
+		...reporting(repo, installationToken),
 		openPulls: async () => readOpenPulls(repo, await installationToken()),
-		async pipelineFacts() {
-			const token = await installationToken();
-			const [read, prs] = await Promise.all([
-				branchesAndRuns(repo, token),
-				readOpenPulls(repo, token)
-			]);
-			return { ...read, prs };
-		},
-		...prMethods(repo, installationToken),
-		...revertMethods(repo, installationToken),
-		async autoMerge(pr) {
-			const token = await installationToken();
-			const res = await gh<{ errors?: { message: string }[] }>('/graphql', token, {
-				method: 'POST',
-				body: JSON.stringify({ query: AUTO_MERGE, variables: { id: pr.node } })
-			});
-			if (!res.errors?.length) return 'enabled';
-			const why = res.errors.map((e) => e.message).join('; ');
-			// Auto-merge cannot wait for checks that already passed (clean, or unstable with a check
-			// still reporting, I-96): merge now, at the head seen.
-			if (!/(clean|unstable) status/i.test(why))
-				throw new Error(`github auto-merge #${pr.number}: ${why}`);
-			await mergePr(repo, token, pr.number, { method: 'squash', sha: pr.head });
-			return 'merged';
-		},
-		async check(c) {
-			await gh(`/repos/${repo}/check-runs`, await installationToken(), {
-				method: 'POST',
-				body: JSON.stringify({
-					name: c.name,
-					head_sha: c.sha,
-					status: 'completed',
-					conclusion: c.conclusion,
-					output: { title: c.title, summary: c.summary.slice(0, 60_000) }
-				})
-			});
-		}
+		openPr: (write) => openOrUpdatePr(call, repo, write)
 	};
 }

@@ -29,3 +29,33 @@ export function formatValue(v: number | string | null | undefined): string {
 /** I-117: a trend is drawn only when it shows something: three values or more, not all equal. */
 export const worthDrawing = (values: number[]): boolean =>
 	values.length >= 3 && values.some((v) => v !== values[0]);
+
+export type GateReading = {
+	snapshot: string;
+	pass: boolean;
+	value: number;
+	limit: number | null;
+	commit_sha: string;
+	at: string;
+};
+
+export const readingSource = (r: GateReading) => `Verified snapshot S-${r.snapshot}`;
+
+export type GateHistory = {
+	latest: GateReading | null;
+	rule: string;
+	baseline: number | null;
+	verdicts: {
+		id: string;
+		commit_sha: string;
+		ref: string;
+		pr_number: number | null;
+		value: number;
+		limit_value: number;
+		pass: boolean;
+		judge: string;
+		at: string;
+		/** I-75: the run log, kept only for a failing verdict. */
+		log_hash: string | null;
+	}[];
+};

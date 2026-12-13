@@ -11,7 +11,8 @@
 //   - the Flows view replaces Automations: an admins' app, its own chunk, read-only, reading only
 //     actor.flows, actor.route and mail.flows; since I-317 mail is drawn like every actor, on the
 //     flow canvas (src/lib/flow), and mail.flows only shows a mail actor's mail.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import * as z from 'zod';
 import type { User } from '../api/identity';
@@ -24,20 +25,13 @@ const read = (path: string) => readFileSync(root + path, 'utf8');
 
 let ctx: OpContext;
 let run: (name: string, input?: object, user?: User) => Promise<any>;
-let stop = async () => {};
+useLocal('gate-flows');
 let engine: typeof import('../api/ops/actors');
 let declarations: typeof import('../api/actors').declarations;
 
 const K = 'flow-relay';
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-flows-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	ctx = ops.contextFor(admin);
 	run = (name, input = {}, user = admin) => ops.runOp(name, input, user);
@@ -83,7 +77,6 @@ beforeAll(async () => {
 		})
 	);
 });
-afterAll(() => stop());
 
 test('actor.flows draws one lane per declared actor kind, with numbers from the recorded steps', async () => {
 	await engine.send(ctx, { kind: K, key: 'a', type: 'start', payload: { next: 'b' } });
