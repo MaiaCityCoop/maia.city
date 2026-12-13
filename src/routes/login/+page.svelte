@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { authClient } from '#lib/api.ts';
+	import { authClient, signInWithPasskey } from '#lib/api.ts';
 	import AuthCard from '#lib/AuthCard.svelte';
 	import { action } from '#lib/data.svelte.ts';
 	import { continueAs, isOAuthRequest } from '#lib/oauth.ts';
@@ -20,8 +20,7 @@
 
 	const signIn = () =>
 		step.run(async () => {
-			const res = await authClient.signIn.passkey();
-			if (res.error) throw new Error(res.error.message ?? 'Passkey failed');
+			await signInWithPasskey();
 			await continueAs();
 		});
 

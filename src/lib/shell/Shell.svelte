@@ -157,7 +157,7 @@
 			position: fixed;
 			inset: 0;
 			z-index: var(--z-pane-over);
-			background: rgb(6 10 28 / 35%);
+			background: color-mix(in srgb, var(--shade) 35%, transparent);
 		}
 	}
 	@keyframes from-left {

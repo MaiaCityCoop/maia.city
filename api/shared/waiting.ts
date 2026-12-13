@@ -1,9 +1,5 @@
 // I-61: why a card with an open PR waits. No runtime dependencies, so gates can import it.
 
-/**
- * title: a check run's own title (the judge's says what holds it, I-225). waiting: a running check
- * run that has no runner yet (I-366: live holds worker starts on these).
- */
 export type PrCheck = {
 	name: string;
 	state: 'passed' | 'failed' | 'running';
@@ -12,6 +8,9 @@ export type PrCheck = {
 };
 /** I-259: draft, labels, pushed_at and changes_requested are what live's stall sweep reads. */
 export type PrFacts = {
+	/** Fresh review lookup only. Missing approval never implies closure. */
+	closed?: { branch: string; head: string };
+	approved?: { branch: string; head: string; review: string };
 	conflict: boolean;
 	review: boolean;
 	queued: boolean;
@@ -21,28 +20,55 @@ export type PrFacts = {
 	/** When the head commit was committed: a draft silent for an hour has lost its worker. */
 	pushed_at?: string;
 	changes_requested?: boolean;
-	/** I-319: the branch the PR goes into: wait-pr settles a PR into main only after the judge. */
 	base?: string;
 };
 
-/** The checks main's rulesets require: until all have reported, a PR cannot merge. */
-const REQUIRED = ['ci', 'gates / gates'];
+export type PrSnapshot = {
+	head_sha: string | null;
+	facts: PrFacts;
+	revision: 'ready' | 'checking' | 'paused' | 'conflict' | 'failed' | 'verified' | 'blocked' | null;
+};
 
-const named = (checks: PrCheck[], state: PrCheck['state']) =>
-	checks.filter((c) => c.state === state).map((c) => c.name);
-
-/** The first thing in the way, never nothing. */
-export function waitingReason(facts: PrFacts | undefined, decision: string | null | undefined) {
-	if (decision) return "waits for a person's decision";
-	if (!facts) return 'PR state not read';
-	if (facts.conflict) return 'merge conflict';
-	if (facts.review) return "waits for a person's approval";
-	const failed = named(facts.checks, 'failed');
-	if (failed.length) return `checks failed: ${failed.join(', ')}`;
-	if (facts.queued) return 'queued to merge';
-	const running = named(facts.checks, 'running');
-	if (running.length) return `checks running: ${running.join(', ')}`;
-	const missing = REQUIRED.filter((n) => !facts.checks.some((c) => c.name === n));
-	if (missing.length) return `checks missing: ${missing.join(', ')}`;
-	return 'checks passed, waiting to merge';
+// GitHub can surface a blocker, but only Live can verify a revision.
+export function prStatus(facts: PrFacts | undefined, revision: PrSnapshot['revision'] = null) {
+	const failed = (reason: string) => ({ state: 'failed' as const, reason });
+	const pending = (reason: string) => ({ state: 'pending' as const, reason });
+	if (!facts) return pending('PR state not read');
+	if (revision === 'failed' || revision === 'paused')
+		return failed(`Live verification ${revision}`);
+	if (facts.conflict || revision === 'conflict') return failed('merge conflict');
+	if (facts.changes_requested) return failed('review changes requested');
+	const names = (state: PrCheck['state']) =>
+		facts.checks
+			.filter((c) => c.state === state)
+			.map((c) => c.name)
+			.join(', ');
+	const red = names('failed');
+	if (red) return failed('checks failed: ' + red);
+	if (facts.draft) return pending('draft PR');
+	if (facts.review) return pending("waits for a person's approval");
+	const running = names('running');
+	if (running) return pending('checks running: ' + running);
+	if (facts.base !== 'main') return pending('waits for a PR into main');
+	if (revision === 'blocked') return pending('waits for dependencies or a decision');
+	if (revision === 'verified') return { state: 'verified' as const, reason: 'verified by Live' };
+	if (revision === 'ready' || revision === 'checking')
+		return pending(`Live verification: ${revision}`);
+	return pending('waits for Live submission and verification');
 }
+
+export function waitingReason(facts: PrFacts | undefined, decision: string | null | undefined) {
+	return decision ? "waits for a person's decision" : prStatus(facts).reason;
+}
+
+/** How a list of waits reads on a trace or a card: "I-1, I-2 (live), I-3 (archived)". */
+export const waitText = (waits: { name: string; state: string; level: string }[]) =>
+	waits
+		.map((w) =>
+			w.state === 'archived'
+				? `${w.name} (archived)`
+				: w.level === 'live'
+					? `${w.name} (live)`
+					: w.name
+		)
+		.join(', ');

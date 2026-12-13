@@ -2,8 +2,8 @@
 // and counts uses of a symbol or call signature whose declaration carries @deprecated (Node, Bun,
 // TypeScript's lib, zod, Hono or our own code): what a library has marked for removal is what
 // breaks on its next major. Use the replacement its @deprecated note names. Must be 0.
-import { relative } from 'node:path';
 import ts from 'typescript';
+import { scanTypes, type TypeRule } from './typed';
 
 const deprecated = (s: ts.Symbol | ts.Signature | undefined) =>
 	!!s?.getJsDocTags().some((t) => t.name === 'deprecated');
@@ -12,41 +12,25 @@ const deprecated = (s: ts.Symbol | ts.Signature | undefined) =>
 const names = (n: ts.Identifier) =>
 	!!n.parent && 'name' in n.parent && (n.parent as { name?: ts.Node }).name === n;
 
-const seen = new Set<string>(); // api files are in both projects, and a call is both a symbol and a signature
-for (const project of ['api/tsconfig.json', 'scripts/tsconfig.json']) {
-	const parsed = ts.getParsedCommandLineOfConfigFile(
-		project,
-		{},
-		{ ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined }
-	);
-	if (!parsed) continue; // a checkout without this project has nothing of it to check
-	const program = ts.createProgram(parsed.fileNames, parsed.options);
-	const checker = program.getTypeChecker();
-	for (const sf of program.getSourceFiles()) {
-		const path = relative(process.cwd(), sf.fileName).replaceAll('\\', '/');
-		if (sf.isDeclarationFile || !/^(api|scripts)\//.test(path) || path.endsWith('.test.ts'))
-			continue;
-		const report = (n: ts.Node, what: string) => {
-			const { line } = sf.getLineAndCharacterOfPosition(n.getStart());
-			if (seen.has(`${path}:${line}`)) return;
-			seen.add(`${path}:${line}`);
-			console.error(
-				`${path}:${line + 1} uses ${what}, which is marked @deprecated: use the replacement its note names (rule 46, I-175).`
-			);
-		};
-		const visit = (n: ts.Node): void => {
-			if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-				const sig = checker.getResolvedSignature(n);
-				const callee = n.expression.getText(sf);
-				if (deprecated(sig)) report(n, `this signature of ${callee}`);
-			} else if (ts.isIdentifier(n) && !names(n)) {
-				let sym = checker.getSymbolAtLocation(n);
-				if (sym && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
-				if (deprecated(sym)) report(n, n.text);
-			}
-			ts.forEachChild(n, visit);
-		};
-		visit(sf);
-	}
-}
-console.log(seen.size);
+export const deprecatedApis: TypeRule = () => {
+	const seen = new Set<string>(); // api files may participate in both projects.
+	return (n, checker, path) => {
+		let what: string;
+		if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
+			if (!deprecated(checker.getResolvedSignature(n))) return;
+			what = `this signature of ${n.expression.getText()}`;
+		} else if (ts.isIdentifier(n) && !names(n)) {
+			let sym = checker.getSymbolAtLocation(n);
+			if (sym && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+			if (!deprecated(sym)) return;
+			what = n.text;
+		} else return;
+		const { line } = n.getSourceFile().getLineAndCharacterOfPosition(n.getStart());
+		const key = `${path}:${line + 1}`;
+		if (seen.has(key)) return;
+		seen.add(key);
+		return `${key} uses ${what}, which is marked @deprecated: use the replacement its note names (rule 46, I-175).`;
+	};
+};
+
+if (import.meta.main) console.log(scanTypes({ deprecatedApis }).deprecatedApis);

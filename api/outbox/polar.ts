@@ -5,7 +5,7 @@ import { adapter } from './adapter';
 
 export const polar = adapter<PolarWrite>({
 	budget: { perMinute: 30, perHour: 600 },
-	reachable: async () => (await import('../ops/billing')).polarReady(),
+	reachable: (ctx) => !!ctx.ports.polar,
 	kinds: {
 		polar: {
 			key: (w) => `polar:${w.op}${'user' in w ? `:${w.user}` : 'order' in w ? `:${w.order}` : ''}`,

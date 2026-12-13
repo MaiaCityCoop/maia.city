@@ -9,10 +9,6 @@
 		"description": "The release waiting in Proposal for a passkey signature",
 		"groups": ["admin"]
 	},
-	"release.recheck": {
-		"description": "Posts the 'maia release' check again on the newest signed release's next commit",
-		"groups": ["admin"]
-	},
 	"release.sign": {
 		"description": "Signs a pending release with the signer's passkey assertion over its challenge; then it may go live",
 		"humanOnly": true,
@@ -20,7 +16,7 @@
 		"groups": ["admin"]
 	},
 	"release.status": {
-		"description": "Whether a signed release covers a next commit: public, for the deploy and the promotion (I-11)",
+		"description": "Read the signed snapshot receipt for a commit",
 		"groups": ["system-release"]
 	}
 }

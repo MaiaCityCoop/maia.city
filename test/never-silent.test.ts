@@ -30,35 +30,6 @@ describe('rules 24 and 28: no error dropped without a word', () => {
 		expect(measure('silent-catch').count).toBe(0));
 });
 
-describe('rule 25: no floating promise', () => {
-	test('an unhandled promise statement is found; awaited, voided and handled ones are not', () => {
-		const r = on(
-			{
-				'api/tsconfig.json': JSON.stringify({
-					compilerOptions: { strict: true, target: 'ES2022', module: 'ESNext', lib: ['ES2022'] },
-					include: ['./**/*.ts']
-				}),
-				'api/a.ts': [
-					'const go = async () => 1;',
-					'export async function f() {',
-					'\tgo();',
-					'\tawait go();',
-					'\tvoid go();',
-					'\tgo().catch(() => 0);',
-					'\tgo().then(() => 1, () => 0);',
-					'\tgo().then(() => 1);',
-					'}'
-				].join('\n')
-			},
-			'floating-promises'
-		);
-		expect(r.count).toBe(2);
-		expect(r.log).toContain('api/a.ts:3 leaves a promise floating');
-		expect(r.log).toContain('api/a.ts:8 leaves a promise floating');
-	});
-	test('this repository has none', () => expect(measure('floating-promises').count).toBe(0));
-});
-
 describe('rule 31: only Errors are thrown', () => {
 	test('strings, objects and other non-errors are found; errors and rethrows are not', () => {
 		const r = on(

@@ -54,7 +54,7 @@ test('standing rules, other projects and forged fences stay out', () => {
 
 test('live wires it: an intent.claim answer carries the cue after its JSON, keyed on the intent', () => {
 	const mcp = readFileSync(new URL('../api/mcp.ts', import.meta.url), 'utf8');
-	expect(mcp).toMatch(/claimCues\(user, project, r\.results\)/);
+	expect(mcp).toMatch(/claimCues\(user, project, r\.results, runtime\)/);
 	expect(mcp).toMatch(/\.\.\.answer\.content, \.\.\.cues/);
 	const brief = readFileSync(new URL('../api/mcp-brief.ts', import.meta.url), 'utf8');
 	// A claim's answer carries its brief: the cue is keyed on that intent, never on an op name.

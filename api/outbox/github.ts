@@ -1,114 +1,64 @@
-// The outbox's GitHub adapter (I-249): checks, workflow dispatches, auto-merge (I-251) and the
-// healing pass's actions (I-252), intent PRs (I-299), reverts (I-321) and the pipeline actor's
-// survey (I-266), under GitHub's limits for content-creating requests.
+import { RULE_SCORES_BRANCH } from '../forge-pr';
 import { CAPACITY } from '../capacity';
-import type { AutoMerge, Check, PrWrite } from '../forge';
-import type { RevertWrite } from '../forge-revert';
-import { canonical } from '../gates';
-import type { Action } from '../reconcile';
+import type { PrWrite } from '../forge';
 import { adapter } from './adapter';
 
 /** GitHub's sends per window, below its secondary limits (api/capacity.ts, I-368). */
 export const BUDGET = CAPACITY.github.writes;
 
-type Heal = Exclude<Action, { do: 'alarm' }>;
+// A legacy lease may have reached GitHub before the cutover. Preserve it for review.
+export const VALID_REQUEST = "(kind<>'pr' OR delivery.valid_pr(forge_outbox))";
+
+// Match forge_outbox_pending. Retain proven pre-send failures without blocking
+// the next request. An ambiguous send still owns the key.
+export const PENDING_WRITE = `sent_at IS NULL AND (kind <> 'pr' OR error IS DISTINCT FROM 'stale_before_send'
+ OR body->>'intent' IS NULL OR body->>'holder' IS NULL OR body->>'token' IS NULL
+ OR parked_at IS NULL OR task IS NOT NULL)`;
+
 export type GithubWrite =
-	| { kind: 'check'; check: Check }
-	| {
-			kind: 'dispatch';
-			event: string;
-			payload: Record<string, unknown>;
-			/** What makes two dispatches the same; the payload when left out. */
-			subject?: string;
-	  }
-	/** I-251: switch a PR's auto-merge on (or merge it when it is already clean). */
-	| { kind: 'automerge'; pr: AutoMerge }
-	/** I-252: one action of the healing pass (re-run, cancel, start, reopen, land, drop). */
-	| { kind: 'heal'; action: Heal }
-	/** I-299: an intent's PR, opened or updated; one per branch. */
-	| ({ kind: 'pr' } & PrWrite)
-	/** I-321: the revert of a commit a red main or a red train blamed; one per commit. */
-	| ({ kind: 'revert' } & RevertWrite)
-	/** I-266: the pipeline actor's survey; its answer goes back to the actor. */
-	| { kind: 'survey' };
+	| { kind: 'dispatch'; snapshot: string }
+	| ({
+			kind: 'pr';
+			holder?: string;
+			token?: number;
+			intent?: string;
+	  } & PrWrite);
 
-/** What one healing action is about: a run, a PR, or a workflow on a branch. */
-const healSubject = (a: Heal) =>
-	a.do === 'promote'
-		? 'promote:' + a.to + ':' + a.sha
-		: a.do === 'rerun' || a.do === 'cancel'
-			? `${a.do}:${a.run}`
-			: a.do === 'dispatch'
-				? `dispatch:${a.workflow}@${a.ref}`
-				: `${a.do}:${a.pr}`;
-
-const forge = async () => {
-	const f = (await import('../forge')).getForge();
+const forge = (ctx: import('../ops/registry').OpContext) => {
+	const f = ctx.ports.forge;
 	if (!f) throw new Error('no_forge');
 	return f;
 };
 
 export const github = adapter<GithubWrite>({
 	budget: BUDGET,
-	reachable: async () => !!(await import('../forge')).getForge(),
+	reachable: (ctx) => !!ctx.ports.forge,
 	kinds: {
-		check: {
-			first: true,
-			key: (w) => `check:${w.check.sha}:${w.check.name}`,
-			deliver: async (_ctx, w) => (await forge()).check(w.check)
-		},
 		dispatch: {
-			key: (w) => `dispatch:${w.event}:${w.subject ?? canonical(w.payload)}`,
-			deliver: async (_ctx, w) => {
-				const f = await forge();
-				if (!f.dispatch) throw new Error('no_dispatch');
-				return f.dispatch(w.event, w.payload);
-			}
-		},
-		automerge: {
 			first: true,
-			key: (w) => `automerge:${w.pr.number}`,
-			deliver: async (_ctx, w) => {
-				const f = await forge();
-				if (!f.autoMerge) throw new Error('no_auto_merge');
-				return f.autoMerge(w.pr);
-			}
-		},
-		heal: {
-			key: (w) => `heal:${healSubject(w.action)}`,
-			deliver: async (ctx, w) => {
-				if (
-					w.action.do === 'promote' &&
-					w.action.to === 'live' &&
-					w.action.sha !== (await (await import('../ops/pipeline-survey')).latestSigned(ctx))
-				)
-					return;
-				const f = await forge();
-				if (!f.heal) throw new Error('no_heal');
-				return f.heal(w.action);
+			requiresCommit: true,
+			key: (w) => 'snapshot:' + w.snapshot,
+			deliver: async (ctx, w, id) => {
+				const f = forge(ctx);
+				const { dispatchSnapshot, reconcileDispatch } = await import('../ops/snapshot');
+				try {
+					if (await dispatchSnapshot(ctx.db.pool, w.snapshot, f.dispatch)) return true;
+				} catch (error) {
+					return reconcileDispatch(ctx.db.pool, id, w.snapshot, error);
+				}
+				return reconcileDispatch(ctx.db.pool, id, w.snapshot);
 			}
 		},
 		pr: {
 			first: true,
-			key: (w) => `pr:${w.branch}`,
-			deliver: async (_ctx, w) => {
-				const f = await forge();
-				return { number: await (f.openPr ?? (await import('../forge')).noOpenPr)(w) };
-			}
-		},
-		revert: {
-			key: (w) => `revert:${w.sha}`,
-			deliver: async (_ctx, w) => {
-				const f = await forge();
-				if (!f.revert) throw new Error('no_revert');
-				return f.revert({ sha: w.sha, pr: w.pr, intent: w.intent, gates: w.gates });
-			}
-		},
-		survey: {
-			key: () => 'survey:pipeline',
-			deliver: async (ctx) => {
-				await forge();
-				return (await import('../ops/pipeline-survey')).survey(ctx);
+			requiresCommit: true,
+			key: (w) => 'pr:' + w.branch,
+			deliver: async (ctx, w, id) => {
+				const { openPr } = forge(ctx);
+				if (!w.intent && w.branch === RULE_SCORES_BRANCH && w.files?.length)
+					return { number: await openPr(w) };
+				const { deliverRequestedPr } = await import('../ops/intent-pr');
+				return deliverRequestedPr(ctx, id, w, openPr);
 			}
 		}
 	}

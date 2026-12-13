@@ -1,7 +1,38 @@
-/* I-329 (I-312): the global step classes beyond +layout.svelte's type steps, loaded once by it.
-   The tokens they name live in +layout.svelte. */
-/* The night views' steps, the corners and the trackings, as classes like the type steps: a
-   component names a step in its markup and sets none of the three itself (G-353). */
+/* Shared optical sizes for dense lists, reading and figures. The root layout loads these
+   alongside the base type scale. Keep relative code size and fluid headings responsive. */
+:root {
+	--text-file-type: 0.5rem;
+	--text-counter-label: 0.58rem;
+	--text-column-label: 0.64rem;
+	--text-tiny: 0.7rem;
+	--text-caption: 0.75rem;
+	--text-summary: 0.76rem;
+	--text-trace: 0.84rem;
+	--text-description: 0.86rem;
+	--text-copy: 0.88rem;
+	--text-item: 0.92rem;
+	--text-prose: 0.93rem;
+	--text-notebook: 0.95rem;
+	--text-subheading: 0.98rem;
+	--text-body: 1rem;
+	--text-lead: 1.05rem;
+	--text-value: 1.15rem;
+	--text-heading: 1.2rem;
+	--text-count: 1.25rem;
+	--text-numeral: 1.6rem;
+	--text-stat: 2rem;
+	--text-inline-code: 0.88em;
+	--text-tile: clamp(1.5rem, 2.2vw, 1.9rem);
+	--text-feature: clamp(1.9rem, 3vw, 2.6rem);
+	--text-section: clamp(1.8rem, 5vw, 2.6rem);
+	--text-screen: clamp(2rem, 5vw, 3rem);
+	--text-metric: clamp(2.4rem, 5vw, 3.6rem);
+	--tracking-compact: 0.06em;
+	--radius-bar: 1px;
+	--radius-code: 6px;
+	--radius-notice: 0.6rem;
+}
+
 .text-2xs {
 	font-size: var(--text-2xs);
 }
@@ -17,7 +48,9 @@
 .radius-xs {
 	border-radius: var(--radius-xs);
 }
-.radius-sm {
+.radius-sm,
+.panel.radius-sm,
+button.plain.radius-sm {
 	border-radius: var(--radius-sm);
 }
 .radius-field {
@@ -40,4 +73,141 @@
 }
 .tracking-tight {
 	letter-spacing: var(--tracking-tight);
+}
+
+:is(.empty, .error).padded {
+	padding: var(--space-4);
+}
+.error.spaced {
+	margin: var(--space-3);
+}
+.error.wrap {
+	overflow-wrap: anywhere;
+}
+/* Shared dense list and review typography. Keep exact optical sizes on small screens. */
+.text-micro {
+	font-size: 0.62rem;
+}
+.text-fine {
+	font-size: 0.68rem;
+}
+.text-tiny {
+	font-size: var(--text-tiny);
+}
+.text-caption {
+	font-size: var(--text-caption);
+}
+.text-compact {
+	font-size: 0.78rem;
+}
+.text-copy {
+	font-size: var(--text-copy);
+}
+.text-item,
+.md table {
+	font-size: var(--text-item);
+}
+.text-lead {
+	font-size: var(--text-lead);
+}
+.tracking-tag {
+	letter-spacing: 0.12em;
+}
+.radius-card {
+	border-radius: var(--radius);
+}
+.radius-circle {
+	border-radius: 50%;
+}
+.radius-tile {
+	border-radius: 10px;
+}
+.text-foot {
+	font-size: 0.66rem;
+}
+.text-source {
+	font-size: 0.74rem;
+}
+.text-aside {
+	font-size: 0.82rem;
+}
+.mail-tag {
+	padding: 0 var(--space-2);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-pill);
+	color: var(--muted);
+}
+.mail-tag.loud {
+	color: var(--red);
+	border-color: currentColor;
+}
+.welcome {
+	max-width: 40rem;
+	margin: 3rem auto;
+	padding: 2.4rem 2rem;
+	text-align: center;
+}
+.welcome button.primary {
+	margin-top: 1rem;
+	color: var(--ink);
+}
+button.reference,
+button.decision-link {
+	all: unset;
+	cursor: pointer;
+	color: var(--ink);
+}
+.text-detail,
+button.decision-link {
+	font-size: 0.85rem;
+}
+button.reference {
+	display: block;
+	padding: 0.3rem 0;
+	font-size: var(--text-copy);
+}
+.reference:disabled {
+	cursor: default;
+}
+.reference:hover:not(:disabled) {
+	text-decoration: underline;
+}
+.reference .tag {
+	color: var(--muted);
+	margin-right: 0.45rem;
+}
+
+/* Inset panels keep their corners even when an outer card meets the screen edge. */
+.panel-control {
+	all: unset;
+	box-sizing: border-box;
+	cursor: pointer;
+}
+.panel {
+	border-radius: var(--radius);
+	background: var(--card);
+	box-shadow: var(--shadow);
+}
+:is(button, summary).focus-row:focus-visible {
+	outline: 2px solid var(--amber);
+	border-radius: var(--radius-xs);
+}
+
+/* Gate and intent records use the same section spacing. */
+.record {
+	padding: 1rem 1.2rem;
+	margin-bottom: 0.8rem;
+}
+.record-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin-bottom: 0.6rem;
+}
+.record > h3 {
+	margin: 0 0 0.6rem;
+}
+.record-head h3 {
+	margin: 0;
 }

@@ -6,7 +6,7 @@
 // relay; a lit memory never outranks the best seed; passage windows; a slow or failing embedder
 // never holds anything.
 import { expect, test } from 'bun:test';
-import { embedAll, setEmbedder } from '../api/brain/embed';
+import { embedAll, type Embedder } from '../api/brain/embed';
 import { passages, PASSAGE, sentences } from '../api/brain/passages';
 import {
 	fuse,
@@ -121,14 +121,14 @@ test('passages: whole text, sentence windows overlapping by one sentence, lesson
 });
 
 test('a slow or failing embedder never holds or fails anything; unusable vectors are dropped', async () => {
-	setEmbedder({ model: 'slow', embed: () => new Promise(() => {}) });
+	let e: Embedder | null = { model: 'slow', embed: () => new Promise(() => {}) };
 	const t = Date.now();
-	expect(await embedAll(['a'], 50)).toBeNull();
+	expect(await embedAll(e, ['a'], 50)).toBeNull();
 	expect(Date.now() - t).toBeLessThan(1000);
-	setEmbedder({ model: 'broken', embed: async () => Promise.reject(new Error('down')) });
-	expect(await embedAll(['a'])).toBeNull();
-	setEmbedder({ model: 'm', embed: async (x) => x.map((_, i) => (i ? [0, 0] : [3, 4])) });
-	expect(await embedAll(['a', 'b'])).toEqual({ model: 'm', vectors: [[0.6, 0.8], null] });
-	setEmbedder(null);
-	expect(await embedAll(['a'])).toBeNull();
+	e = { model: 'broken', embed: async () => Promise.reject(new Error('down')) };
+	expect(await embedAll(e, ['a'])).toBeNull();
+	e = { model: 'm', embed: async (x) => x.map((_, i) => (i ? [0, 0] : [3, 4])) };
+	expect(await embedAll(e, ['a', 'b'])).toEqual({ model: 'm', vectors: [[0.6, 0.8], null] });
+	e = null;
+	expect(await embedAll(e, ['a'])).toBeNull();
 });

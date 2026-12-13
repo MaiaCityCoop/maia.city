@@ -217,20 +217,20 @@ test('the secret is never printed, not even on failure', async () => {
 });
 
 test('the live deploy runs it once the API is deployed, with the secrets as env only', () => {
-	// I-299: a step of the live deploy, not a workflow of its own on every Deploy run.
-	const wf = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
-	const step = /- name: Zernio webhook\n\s*if: (.*)\n\s*run: (.*)\n/.exec(wf);
-	expect(step?.[1]).toBe("github.ref_name == 'live'");
-	expect(step?.[2]).toBe('bun scripts/zernio-webhook.ts');
-	expect(wf.indexOf('- name: Zernio webhook')).toBeGreaterThan(wf.indexOf('deploy-env'));
-	expect(wf).toContain(
-		"ZERNIO_API_KEY: ${{ github.ref_name == 'live' && secrets.ZERNIO_API_KEY || '' }}"
+	const host = readFileSync('delivery/deploy-host.ts', 'utf8');
+	const step = host.indexOf("'scripts/zernio-webhook.ts'");
+	const ready = host.indexOf('verifyApi(plan, env, read(active))');
+	expect(ready).toBeGreaterThan(0);
+	expect(step).toBeGreaterThan(ready);
+	const push = host.indexOf("git(['push'");
+	expect(host.match(/'scripts\/zernio-webhook\.ts'/g)).toHaveLength(1);
+	expect(step).toBeLessThan(push);
+	expect(host.slice(step, push)).toMatch(/await confirm\(\);\s*}\s*await pages\(plan\.root,/);
+	expect(push).toBeLessThan(host.indexOf('verifyDeployment(plan, env, read(active))'));
+	expect(host.slice(ready, step)).toContain('if (live)');
+	expect(host.slice(step, host.indexOf('await confirm()', step))).toMatch(
+		/ZERNIO_API_KEY: secrets.ZERNIO_API_KEY,[\s\S]*ZERNIO_WEBHOOK_SECRET: secrets.ZERNIO_WEBHOOK_SECRET/
 	);
-	expect(wf).toContain(
-		"ZERNIO_WEBHOOK_SECRET: ${{ github.ref_name == 'live' && secrets.ZERNIO_WEBHOOK_SECRET || '' }}"
-	);
-	expect(wf).toContain('timeout-minutes:');
-	// The secret goes in by env, never on a command line or into a log.
-	expect(wf).not.toMatch(/run:.*secrets\./);
-	expect(wf).not.toMatch(/echo.*ZERNIO/);
+	expect(host).toContain("['--no-env-file', 'scripts/zernio-webhook.ts']");
+	expect(host).toContain('timeout: 240000');
 });

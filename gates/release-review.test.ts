@@ -1,20 +1,25 @@
 // I-272: signing reviews intents, not diffs. The release waiting in Proposal shows, per intent,
 // the goal's First principles, its gate changes with their rules (a loosening flagged), the risky
-// areas its merge touched (from the paths main's runner reports with state.merged), whether the
+// areas its snapshot touches, whether the
 // change is quiet (tests and gates only), and its numbers: fix rounds, reverts, idea to proposal.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-import type { CiClaims } from '../api/ci';
+import { seedGateChanges } from '../test/helpers/active-gate';
 import type { User } from '../api/identity';
-import { closeWork } from '../test/helpers/close-work';
-import { b64, claims, gateDef } from '../test/helpers/fixtures';
+import { stagedReview } from '../test/helpers/staged-review';
+import { b64, gateDef, recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const admin: User = { id: 'u-review', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const { run, ci, ctx } = useLocal('review', { as: admin });
-
-const main = (sha: string): CiClaims => claims.main(sha, { runId: `r-${sha.slice(0, 4)}` });
+const changes = new Map<string, string[]>();
+const { run, sql } = useLocal('review', {
+	as: admin,
+	forge: recordingForge({
+		compare: async (_base, head) =>
+			(changes.get(head) ?? []).map((path) => ({ path, status: 'modified' }))
+	}).forge
+});
 
 const def = (source: string, more: object = {}) =>
 	gateDef(`gates/review-${source.length}.ts`, {
@@ -28,12 +33,12 @@ const def = (source: string, more: object = {}) =>
 
 const PRINCIPLES = 'Cuts the old path. Unifies the rule in one place.';
 
-/** An intent merged by PR `pr` with these paths, then in Proposal. */
-async function merged(title: string, pr: number, sha: string, paths?: string[]) {
+async function member(title: string, pr: number, paths?: string[]) {
 	const i = await run('intent.create', { title, state: 'working' });
 	const goal = `## Goal\n\nDo it.\n\n## First principles\n\n${PRINCIPLES}\n\n## Touches\n\n- x`;
 	await run('intent.update', { intent: i.id, goal, pr_number: pr });
-	return { i, land: () => ci('state.merged', paths ? { pr, paths } : { pr }, main(sha)) };
+	if (paths) changes.set(String(pr - 9100).padStart(40, '0'), paths);
+	return i;
 }
 
 test('the Proposal shows each intent principles, gate changes with rules, risk areas and numbers', async () => {
@@ -41,46 +46,33 @@ test('the Proposal shows each intent principles, gate changes with rules, risk a
 	const kept = await activeGate(admin, def('// kept v1'));
 	const dropped = await activeGate(admin, def('// dropped v1 .'));
 
-	const sha = 'c'.repeat(40);
-	const risky = await merged('Risky change', 9101, sha, [
+	const risky = await member('Risky change', 9101, [
 		'api/access/capabilities.json',
 		'db/migrations/env/20990101000000_x.sql',
-		'.github/workflows/deploy.yml',
+		'.github/workflows/stage-snapshot.yml',
 		'api/billing/polar.ts',
 		'mods/maia/hooks.ts',
 		'src/lib/Thing.svelte'
 	]);
-	await run('gate.define', def('// kept v2', { id: kept.id, intent: risky.i.id, rule: '<= 5' }));
-	await run('gate.define', def('// brand new gate', { intent: risky.i.id, rule: '== 1' }));
-	await run('gate.retire', { id: dropped.id, intent: risky.i.id });
-	await run('trace.append', { intent: risky.i.id, kind: 'note', title: 'Fix round 1: lint' });
-	await run('trace.append', { intent: risky.i.id, kind: 'note', title: 'Fix round 2: types' });
+	await run('gate.define', def('// kept v2', { id: kept.id, intent: risky.id, rule: '<= 5' }));
+	await run('gate.define', def('// brand new gate', { intent: risky.id, rule: '== 1' }));
+	await run('gate.retire', { id: dropped.id, intent: risky.id });
+	await run('trace.append', { intent: risky.id, kind: 'note', title: 'Fix round 1: lint' });
+	await run('trace.append', { intent: risky.id, kind: 'note', title: 'Fix round 2: types' });
 	await run('trace.append', {
-		intent: risky.i.id,
+		intent: risky.id,
 		kind: 'note',
 		title: 'Reverted on main: back to a worker'
 	});
-	await ci('gate.apply', { pr: 9101 }, main(sha));
-	await risky.land();
+	await seedGateChanges(admin, risky.id);
 
-	const quiet = await merged('Only tests', 9102, 'd'.repeat(40), [
-		'gates/some.test.ts',
-		'test/helpers/x.ts'
-	]);
-	await quiet.land();
-	const unknown = await merged('No paths reported', 9103, 'e'.repeat(40));
-	await unknown.land();
-
-	for (const x of [risky, quiet, unknown]) {
-		await closeWork(x.i.id);
-		await run('intent.move', { intent: x.i.id, state: 'proposal' });
-	}
-	const { openRelease } = await import('../api/ops/release');
-	await openRelease(ctx, 'f'.repeat(40));
+	const quiet = await member('Only tests', 9102, ['gates/some.test.ts', 'test/helpers/x.ts']);
+	const unknown = await member('No paths reported', 9103);
+	await stagedReview(sql, [risky.id, quiet.id, unknown.id]);
 	const pending = await run('release.pending');
 	const by = (id: string) => pending.intents.find((x: { id: string }) => x.id === id);
 
-	const r = by(risky.i.id);
+	const r = by(risky.id);
 	expect(r.principles).toBe(PRINCIPLES);
 	const gates = Object.fromEntries(r.gates.map((g: any) => [g.change, g]));
 	expect(gates.changed).toMatchObject({ rule: '<= 5', prev_rule: '<= 10', loosens: false });
@@ -99,10 +91,10 @@ test('the Proposal shows each intent principles, gate changes with rules, risk a
 	expect(r.numbers).toMatchObject({ fix_rounds: 2, reverts: 1 });
 	expect(typeof r.numbers.idea_to_proposal_s).toBe('number');
 
-	const q = by(quiet.i.id);
+	const q = by(quiet.id);
 	expect([q.areas, q.quiet]).toEqual([[], true]);
-	// No paths reported (an older runner, or a merge before I-272): unknown, never "safe".
-	const u = by(unknown.i.id);
+	// No paths reported: unknown, never "safe".
+	const u = by(unknown.id);
 	expect([u.areas, u.quiet]).toEqual([null, false]);
 });
 
@@ -121,8 +113,7 @@ test('risk areas are classified from paths in one place', async () => {
 	expect(isQuiet([])).toBe(false);
 });
 
-test("main's runner reports the merge's paths, and the sign button shows the review", () => {
-	expect(readFileSync('scripts/gate-runner.ts', 'utf8')).toMatch(/'state\.merged', \{ pr, paths/);
+test('the sign button shows the staged review', () => {
 	// I-291: the card's rules live in release-card.ts; SignRelease.svelte draws them.
 	const ui = ['src/lib/SignRelease.svelte', 'src/lib/release-card.ts']
 		.map((f) => readFileSync(f, 'utf8'))

@@ -1,7 +1,7 @@
 // I-232: images an admin sends to avenMAIA. Each is a blob already stored with blob.put; it is
 // kept as an artifact of kind image, named on the message row, and read by the model as a data:
 // URL in the turn it was sent only. Later turns carry a short note in its place.
-import { attach } from './intents';
+import { attach } from './artifacts';
 import { OpError, type OpContext } from './registry';
 
 /** At most this many images a message. */

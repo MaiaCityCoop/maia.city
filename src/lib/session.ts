@@ -7,7 +7,7 @@ import { createSeedStore } from './live/seed';
 import type { LiveHandle } from './live/types';
 
 /** Bump when a migration or a live query's columns change: old stored rows are ignored. */
-export const SCHEMA = 'v8';
+export const SCHEMA = 'v9';
 export const seedStore = createSeedStore(idbStorage);
 
 const ME_KEY = 'maia-me';

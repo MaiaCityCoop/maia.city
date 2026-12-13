@@ -1,18 +1,17 @@
-// G (I-49) A reverted or blocked intent never sits silently. Seen on I-28: revert #138 moved it
-// back to working but kept PR #135, so no worker was offered it, and the decision it waited for
-// lived only in a trace record. A red main or next now clears the old PR and hands the intent
-// back to a worker; an intent that needs a person's decision carries the question on its card
-// (intent.ask), workers leave it alone, and intent.decide answers it.
-import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import type { User } from '../api/identity';
-import { claims } from '../test/helpers/fixtures';
-import { useLocal } from '../test/helpers/local';
-
-const admin: User = { id: 'u-admin', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const { run, ci } = useLocal('gate-silent', { as: admin });
-
-const push = (branch: 'main' | 'next') => claims.main('c'.repeat(40), { branch, runId: 'r1' });
+import { expect, test } from 'bun:test';
+import { queueFixture } from '../test/helpers/live-queue';
+const { sql, add, take, expire, states, run } = queueFixture('q-never-silent');
+test('Repeated expiry is visible on the board without waking a worker', async () => {
+	const a = await add(1);
+	for (let n = 0; n < 3; n++) await expire((await take()).id);
+	expect(await take()).toBeUndefined();
+	expect(await states()).toEqual(['paused']);
+	const { BOARD_SQL } = await import('../api/ops/intents');
+	expect((await sql(BOARD_SQL)).find((r) => r.id === a.intent).revision_state).toBe('paused');
+	expect(await offered(a.intent)).toBe(false);
+	expect(await sql("select kind from forge_outbox where kind='fire'")).toEqual([]);
+});
 const row = async (id: string) =>
 	(await run('intent.list')).find((x: { id: string }) => x.id === id);
 /** I-217: whether a worker is offered it, as the queue live's cloud workers and the sweep read says. */
@@ -20,28 +19,6 @@ const offered = async (id: string) =>
 	(await run('intent.queue')).intents.some((x: { id: string }) => x.id === id);
 const trace = async (id: string) =>
 	(await run('intent.get', { intent: id })).trace as { kind: string; title: string }[];
-
-test('a red main clears the old PR and hands the intent back to a worker', async () => {
-	const i = await run('intent.create', { title: 'Turns main red', state: 'merged' });
-	await run('intent.update', { intent: i.id, pr_number: 501 });
-	const r = await ci('state.red', { pr: 501, sha: 'd'.repeat(40), gates: ['G-12'] }, push('main'));
-	expect(r.moved.length).toBe(1);
-	const after = await row(i.id);
-	expect([after.state, after.pr_number, after.delegate_to]).toEqual(['working', null, 'claude']);
-	expect(await offered(i.id)).toBe(true);
-	expect((await trace(i.id)).some((t) => /PR #501/.test(t.title) && /clear/i.test(t.title))).toBe(
-		true
-	);
-});
-
-test('a red train on next does the same', async () => {
-	// I-78: an intent on next is merged (being checked) or, once green, in proposal.
-	const i = await run('intent.create', { title: 'Breaks next', state: 'proposal' });
-	await run('intent.update', { intent: i.id, pr_number: 502 });
-	await ci('state.red_train', { pr: 502, sha: 'e'.repeat(40), checks: ['smoke'] }, push('next'));
-	const after = await row(i.id);
-	expect([after.state, after.pr_number, after.delegate_to]).toEqual(['working', null, 'claude']);
-});
 
 test('an intent that needs a decision says so, and workers leave it alone', async () => {
 	const i = await run('intent.create', { title: 'Needs a looser gate' });
