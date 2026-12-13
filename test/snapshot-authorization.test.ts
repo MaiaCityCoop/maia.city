@@ -337,38 +337,50 @@ async function signedPackage(seed: string, wrongSite = false) {
 				withdrawn.calls.some((c) => c.args.includes('deploy') || c.args.includes('push'))
 			).toBe(false);
 		}
-		// The simulated remote accepted the Pages write, but its response never
-		// reached the host. A retry must reacquire authorization even for these bytes.
-		const lost = sample('live');
-		const execute = lost.host.execute;
-		lost.host.execute = async (command) => {
-			const reply = await execute(command);
-			if (command.args.includes('push')) throw Error('lost Pages response');
-			return reply;
-		};
-		await rejects(
-			deployArchive(db, 'live', snapshot, path, lost.host),
-			/Trusted git command failed/
-		);
-		expect(lost.captured.site).toBe(Buffer.from(servedManifest).toString());
-		expect(lost.calls.filter(({ args }) => args.includes('push'))).toHaveLength(1);
-		expect(existsSync(lost.calls.find(({ args }) => args.includes('push'))!.cwd)).toBe(false);
-		expect(await selectAuthorization(db, 'live', snapshot)).toMatchObject({
-			signature: receipt,
-			artifact
-		});
-		const [{ consent }] = await sql('select consent from delivery.release where snapshot=$1', [
-			snapshot
-		]);
-		await sql('update delivery.release set consent=$1 where snapshot=$2', [
-			'9'.repeat(64),
-			snapshot
-		]);
-		const blocked = sample('live');
-		await rejects(deployArchive(db, 'live', snapshot, path, blocked.host), /unauthorized/);
-		expect(blocked.calls).toHaveLength(0);
-		await sql('update delivery.release set consent=$1 where snapshot=$2', [consent, snapshot]);
-		// Restore the original signed fixture and retry the identical archive.
+		// Each remote accepts the write before its acknowledgement is lost.
+		// The next attempt must reacquire authorization even for identical bytes.
+		for (const step of ['deploy', 'push']) {
+			const lost = sample('live');
+			const execute = lost.host.execute;
+			lost.host.execute = async (command) => {
+				const reply = await execute(command);
+				if (command.args.includes(step)) throw Error('lost acknowledgement');
+				return reply;
+			};
+			await rejects(
+				deployArchive(db, 'live', snapshot, path, lost.host),
+				step === 'deploy' ? /Trusted neon command failed/ : /Trusted git command failed/
+			);
+			expect(lost.captured.api).toBe('export default 1');
+			expect(lost.captured.site).toBe(
+				step === 'push' ? Buffer.from(servedManifest).toString() : ''
+			);
+			const writes = lost.calls.filter(({ args }) => args.includes(step));
+			expect(writes).toHaveLength(1);
+			expect(existsSync(writes[0].cwd)).toBe(false);
+			if (step === 'deploy') {
+				expect(
+					lost.calls.some(
+						({ args }) => args.includes('push') || args.includes('scripts/zernio-webhook.ts')
+					)
+				).toBe(false);
+			}
+			expect(await selectAuthorization(db, 'live', snapshot)).toMatchObject({
+				signature: receipt,
+				artifact
+			});
+			const [{ consent }] = await sql('select consent from delivery.release where snapshot=$1', [
+				snapshot
+			]);
+			await sql('update delivery.release set consent=$1 where snapshot=$2', [
+				'9'.repeat(64),
+				snapshot
+			]);
+			const blocked = sample('live');
+			await rejects(deployArchive(db, 'live', snapshot, path, blocked.host), /unauthorized/);
+			expect(blocked.calls).toHaveLength(0);
+			await sql('update delivery.release set consent=$1 where snapshot=$2', [consent, snapshot]);
+		}
 		// Only authenticated observation can consume the pending deployment.
 		expect(await rehearse('live')).toMatchObject({ signature: receipt, artifact });
 		await sql('select delivery.observe($1,$2,$3,$4)', [snapshot, candidate, artifact, evidence]);
@@ -378,7 +390,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 	}
 }
 
-test('trusted preflight serializes writes, rejects changed archives or consent and recovers after lost Pages acknowledgement', async () => {
+test('trusted preflight serializes writes, rejects changed archives or consent and recovers after lost API and Pages acknowledgements', async () => {
 	await signedPackage('7');
 	await signedPackage('8', true);
 }, 60000);
