@@ -143,12 +143,12 @@ async function testAnswer(
 	);
 }
 
-// The workflow's entry: .github/workflows/zernio-webhook.yml, after a live deploy and on dispatch.
+// The trusted host checks the Live webhook once the deployed API is ready.
 if (import.meta.main) {
 	const apiKey = process.env.ZERNIO_API_KEY ?? '';
 	const secret = process.env.ZERNIO_WEBHOOK_SECRET ?? '';
 	if (!apiKey || !secret) {
-		console.error('ZERNIO_API_KEY and ZERNIO_WEBHOOK_SECRET must both be set (GitHub secrets).');
+		console.error('ZERNIO_API_KEY and ZERNIO_WEBHOOK_SECRET must both be set.');
 		process.exit(1);
 	}
 	await ensureWebhook({ apiKey, secret, url: ZERNIO_WEBHOOK_URL }).catch((e: Error) => {

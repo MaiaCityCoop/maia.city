@@ -14,8 +14,8 @@ export type Secret = {
 	hosts: string[];
 	description: string;
 	/**
-	 * I-230: how an api-owned secret reaches the deployed function. Left out, deploy.yml passes it
-	 * from GitHub's secrets and neon.ts hands it to the function (G-283 holds both). 'neon': Neon
+	 * I-230: how an api-owned secret reaches the deployed function. The trusted host supplies it
+	 * through the reviewed Neon configuration. 'neon' means Neon
 	 * provides it (env pull). false: never deployed (dev and tests only).
 	 */
 	deploy?: 'neon' | false;
@@ -43,10 +43,10 @@ export const SECRETS = {
 	},
 	auth: {
 		env: 'BETTER_AUTH_SECRET',
-		owners: ['api/auth.ts', 'api/judge-seal.ts', 'scripts/bundle-smoke.ts'],
+		owners: ['api/auth.ts', 'scripts/bundle-smoke.ts'],
 		hosts: [],
 		description:
-			"Better Auth's signing secret: the account system (live) refuses to start without it. The judge derives its verdict seal key from it (I-322)."
+			"Better Auth's signing secret: the account system (live) refuses to start without it."
 	},
 	redpill: {
 		env: 'REDPILL_API_KEY',
@@ -84,7 +84,7 @@ export const SECRETS = {
 		env: 'MAIA_BOT_PRIVATE_KEY',
 		owners: ['api/forge.ts'],
 		hosts: ['api.github.com'],
-		description: "The GitHub App's private key: the judge posts its check with it (live only)."
+		description: "The GitHub App's private key: Live authenticates repository operations with it."
 	},
 	zernio: {
 		env: 'ZERNIO_API_KEY',
@@ -96,31 +96,10 @@ export const SECRETS = {
 	},
 	githubWebhook: {
 		env: 'MAIA_GITHUB_WEBHOOK_SECRET',
-		owners: ['api/inbound.ts'],
+		owners: ['api/inbound.ts', 'api/ops/deploy-review.ts'],
 		hosts: [],
 		description:
 			"Checks the signature of the avenMAIA App's webhook (I-220): live only; without it every delivery is refused."
-	},
-	cloudWorkerFire: {
-		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN',
-		owners: ['api/cloud-worker.ts'],
-		hosts: ['api.anthropic.com'],
-		description:
-			"Fires the cloud worker's scheduled task (its API trigger token, I-250): live only; without it this environment starts no cloud worker."
-	},
-	cloudWorkerFire2: {
-		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN_2',
-		owners: ['api/cloud-worker.ts'],
-		hosts: ['api.anthropic.com'],
-		description:
-			"Fires the cloud worker's second scheduled task (I-287): live only; without it that task is skipped."
-	},
-	cloudWorkerFire3: {
-		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN_3',
-		owners: ['api/cloud-worker.ts'],
-		hosts: ['api.anthropic.com'],
-		description:
-			"Fires the cloud worker's third scheduled task (I-287): live only; without it that task is skipped."
 	},
 	zernioWebhook: {
 		env: 'ZERNIO_WEBHOOK_SECRET',
@@ -156,7 +135,7 @@ export const SECRETS = {
 	},
 	githubToken: {
 		env: 'GH_TOKEN',
-		owners: ['scripts/landed-pr.ts', 'scripts/neon-switch.ts'],
+		owners: ['scripts/provenance.ts'],
 		hosts: ['api.github.com'],
 		description: "CI only: the job's read token; the gh CLI reads it itself."
 	},
@@ -192,14 +171,6 @@ export const SERVICES = {
 		timeoutMs: 15_000,
 		attempts: 3,
 		description: 'The forge: PR facts, checks and dispatches, with the GitHub App token.'
-	},
-	claudeTasks: {
-		hosts: ['api.anthropic.com'],
-		timeoutMs: 15_000,
-		// A fire has no idempotency key: a retry would start a second session (I-250).
-		attempts: 1,
-		description:
-			"The cloud worker's scheduled task: its run API, fired by live with a text naming the intent."
 	},
 	environments: {
 		hosts: ['aws.neon.tech'],

@@ -5,7 +5,8 @@
 // jobs and checks, read only. "Waiting on you" counts only an agent's unanswered questions, the
 // handoff count matches its list, the journal shows its mood, and the view refreshes itself. None
 // of it writes, and none of it takes input. v2 (I-145): the screens are rooms of the notebook's rail.
-import { expect, test } from 'bun:test';
+import { poll } from '../src/lib/poll';
+import { expect, test, vi } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { ada, useBrain } from '../test/helpers/brain';
 import * as b from '../src/lib/brain';
@@ -105,5 +106,34 @@ test('the screens read only, take no input, and the view shows mood and refreshe
 	// I-196: the rooms are the shell's left aside, one AsideNav row each.
 	expect(view).toMatch(/items=\{b\.ROOMS\.map\(/);
 	expect(view).toMatch(/x\.mood/);
-	expect(view).toMatch(/setInterval\([\s\S]*document\.hidden[\s\S]*20_000\)/);
+	expect(view).toMatch(/visibleInterval\(\(\) => \{\s*if \(!paged\) tick\+\+;\s*\}, 20_000\)/);
+	expect(readFileSync('src/lib/data.svelte.ts', 'utf8')).toContain(
+		'$effect(() => poll(refresh, every))'
+	);
+});
+
+test('the 20 second refresh pauses in hidden tabs, catches up on return and stops on disposal', () => {
+	const tab = Object.assign(new EventTarget(), { hidden: false });
+	let ticks = 0;
+	vi.useFakeTimers();
+	try {
+		const stop = poll(() => ticks++, 20_000, tab);
+		vi.advanceTimersByTime(19_999);
+		expect(ticks).toBe(0);
+		vi.advanceTimersByTime(1);
+		expect(ticks).toBe(1);
+		tab.hidden = true;
+		tab.dispatchEvent(new Event('visibilitychange'));
+		vi.advanceTimersByTime(40_000);
+		expect(ticks).toBe(1);
+		tab.hidden = false;
+		tab.dispatchEvent(new Event('visibilitychange'));
+		expect(ticks).toBe(2);
+		stop();
+		tab.dispatchEvent(new Event('visibilitychange'));
+		vi.advanceTimersByTime(20_000);
+		expect(ticks).toBe(2);
+	} finally {
+		vi.useRealTimers();
+	}
 });

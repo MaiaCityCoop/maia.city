@@ -2,6 +2,7 @@
 // is played by an agent with the eval prompt, a small set of stand-in tools that answer from the
 // task, and either the rule as context or nothing. Live's outbox runs it for the rule-evals actor
 // (an `evals` write), so only live, which holds the model's key, plays the set.
+import type { Database } from '../adapters';
 import { type AiGateway, type AiMessage, type ToolDef, ask, budget, costOf } from '../ai';
 import { config } from '../config';
 import { OpError } from '../ops/registry';
@@ -37,13 +38,14 @@ const parse = (s: string): Record<string, unknown> => {
  * One play of a task: at most the ruleEval budget's steps; every tool call the agent made, and the
  * tokens and USD it spent. An agent that runs out of its budget stops where it is.
  */
-export async function play(gateway: AiGateway, t: Task, rule: string | null) {
+export async function play(gateway: AiGateway, t: Task, rule: string | null, db: Database) {
 	const limit = budget(config.ai.budgets.ruleEval);
 	const messages: AiMessage[] = [{ role: 'user', content: t.task }];
 	const calls: Call[] = [];
 	let cost = 0;
 	while (limit.spent.steps < limit.steps) {
 		const answer = await ask({
+			db,
 			gateway,
 			prompt: PROMPTS.evalAgent,
 			context: rule ?? undefined,
@@ -69,10 +71,10 @@ export async function play(gateway: AiGateway, t: Task, rule: string | null) {
 }
 
 /** What a play answers the actor: whether its task passed, and what it cost. */
-export async function playOne(gateway: AiGateway, s: RuleSet, p: Play) {
+export async function playOne(gateway: AiGateway, s: RuleSet, p: Play, db: Database) {
 	const rule = s.rules.find((r) => r.gate === p.gate);
 	const task = rule?.tasks[p.task];
 	if (!rule || !task) throw new Error(`no play ${p.id} in set ${s.version}`);
-	const { calls, tokens, cost } = await play(gateway, task, p.rule ? rule.text : null);
+	const { calls, tokens, cost } = await play(gateway, task, p.rule ? rule.text : null, db);
 	return { id: p.id, passed: checkTask(task, calls), tokens, cost };
 }

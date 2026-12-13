@@ -8,7 +8,6 @@
 	import Dashboard from '#lib/Dashboard.svelte';
 	import GateLibrary from '#lib/GateLibrary.svelte';
 	import GateView from '#lib/GateView.svelte';
-	import IntentBoard from '#lib/IntentBoard.svelte';
 	import IntentDetail from '#lib/IntentDetail.svelte';
 	import Landing from '#lib/Landing.svelte';
 	import MaiaChat from '#lib/MaiaChat.svelte';
@@ -18,92 +17,12 @@
 	import Members from '#lib/Members.svelte';
 	import ArtifactLibrary from '#lib/ArtifactLibrary.svelte';
 	import ArtifactView from '#lib/ArtifactView.svelte';
-	import { readBrainRoute, type Kind, type Screen } from '#lib/brain.ts';
-	import { canonicalView } from '#lib/views.ts';
+	import { readRoute, type Route, type View } from '#lib/views.ts';
 	import Waitlist from '#lib/Waitlist.svelte';
 	import { shouldReload } from '#lib/release.ts';
 
 	let me = $state<Me | null>(null);
 	let loading = $state(true);
-	/** Where we are, kept in the URL so every view can be linked and reloaded:
-	 *  ?v=home|intents|artifacts|gates|members, ?i=I-12, ?r=<uuid> (an artifact), ?g=G-3,
-	 *  ?s=Security (an open Skill, I-84), ?k=journal&m=<uuid> (the Brain's tab and memory, I-102),
-	 *  ?v=stories&c=<uuid> (an open story, I-127; ?v=content before I-139 lands there too),
-	 *  ?v=membership (anyone signed in, I-135),
-	 *  ?v=game (the citizens' screen, where a paid checkout returns, I-136),
-	 *  ?v=journey (levels, invite, village: the onboarding, I-146),
-	 *  ?v=inbox&m=<uuid> (every mail in and out and an open one, admins only, I-148, I-370),
-	 *  ?v=flows (every flow, admins only, I-263; ?v=automations before it lands there too),
-	 *  ?v=identities&p=<uuid> (every author and its accounts, admins only, I-189),
-	 *  ?v=profile (your own account, anyone signed in; /profile/ leads here, I-236). */
-	type View =
-		| 'home'
-		| 'intents'
-		| 'artifacts'
-		| 'gates'
-		| 'members'
-		| 'identities'
-		| 'brain'
-		| 'stories'
-		| 'membership'
-		| 'game'
-		| 'journey'
-		| 'inbox'
-		| 'flows'
-		| 'profile';
-	type Route = {
-		v: View;
-		i: string | null;
-		r: string | null;
-		g: string | null;
-		s: string | null;
-		k: Kind | Screen | null;
-		m: string | null;
-		c: string | null;
-		/** I-189: an open identity. */
-		p: string | null;
-	};
-	const VIEWS: View[] = [
-		'home',
-		'intents',
-		'artifacts',
-		'gates',
-		'members',
-		'identities',
-		'brain',
-		'stories',
-		'membership',
-		'game',
-		'journey',
-		'inbox',
-		'flows',
-		'profile'
-	];
-	function readRoute(): Route {
-		const p = new URLSearchParams(location.search);
-		const i = p.get('i');
-		const r = p.get('r');
-		const g = p.get('g');
-		const s = p.get('s');
-		const v = canonicalView(p.get('v') ?? '') as View;
-		// I-139: an old link (?v=content) shows the new name in the address bar too.
-		if (p.get('v') && p.get('v') !== v) {
-			p.set('v', v);
-			history.replaceState(null, '', `?${p}`);
-		}
-		const brain = readBrainRoute(location.search);
-		return {
-			v: v && VIEWS.includes(v) ? v : i ? 'intents' : r ? 'artifacts' : g || s ? 'gates' : 'home',
-			i,
-			r,
-			g,
-			s,
-			k: brain.kind,
-			m: brain.memory,
-			c: p.get('c'),
-			p: p.get('p')
-		};
-	}
 	let route = $state<Route>(readRoute());
 
 	function go(next: Partial<Route>) {
@@ -348,7 +267,9 @@
 						/>
 					{/key}
 				{:else}
-					<IntentBoard onOpen={(i) => go({ v: 'intents', i })} />
+					{#await import('#lib/IntentBoard.svelte') then { default: IntentBoard }}
+						<IntentBoard onOpen={(i) => go({ v: 'intents', i })} />
+					{/await}
 				{/if}
 			{:else}
 				<!-- Our sign-in is drawn for the navy brand, so it keeps a navy card on the paper app. -->

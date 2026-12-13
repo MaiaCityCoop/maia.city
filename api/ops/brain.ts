@@ -19,8 +19,7 @@ import {
 	sessionOf,
 	SHOWN,
 	text,
-	tx,
-	type Q
+	tx
 } from './brain-store';
 import { continuity } from './brain-edit';
 import { rankRecall } from './brain-recall';
@@ -166,7 +165,7 @@ export const brainOps = [
 		run: async (ctx, i) => {
 			await live(ctx);
 			return tx(ctx, async (q) => {
-				const ranked = await rankRecall(q, i.query, i.limit);
+				const ranked = await rankRecall(ctx.ports.embedder, q, i.query, i.limit);
 				const rows = await q<{ id: string }>(
 					`SELECT ${SHOWN} FROM brain_memory m WHERE m.id = ANY($1::uuid[])`,
 					[ranked.map((r) => r.id)]

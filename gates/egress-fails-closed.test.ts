@@ -121,13 +121,11 @@ test("Polar: the client's requests are carried by egress('polar', ...)", async (
 	const seen = network(() =>
 		Response.json({ items: [], pagination: { total_count: 0, max_page: 1 } })
 	);
-	const { getPolar, setPolar } = await import('../api/billing/polar');
-	setPolar(null);
+	const { getPolar } = await import('../api/billing/polar');
 	const polar = getPolar();
 	expect(polar).not.toBeNull();
 	await polar!.products.list({});
 	expect(seen).toHaveLength(1);
 	expect(new URL(seen[0].url).hostname).toMatch(/^(sandbox-)?api\.polar\.sh$/);
 	expect(seen[0].headers.get('authorization')).toBe('Bearer made-up-polar-key');
-	setPolar(null);
 });

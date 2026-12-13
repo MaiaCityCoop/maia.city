@@ -1,3 +1,4 @@
+import { metricValue } from '../../scripts/gate-results';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -12,10 +13,10 @@ export const scannerCount = (
 	r: { stdout: Uint8Array; stderr: Uint8Array; exitCode: number | null },
 	name = 'scanner'
 ) => {
-	const value = Buffer.from(r.stdout).toString().trim();
-	if (r.exitCode !== 0 || !Number.isSafeInteger(Number(value)) || !/^\d+$/.test(value))
+	const value = metricValue(r.exitCode, Buffer.from(r.stdout).toString());
+	if (!Number.isSafeInteger(value))
 		throw new Error(name + ' did not return a count: ' + r.stderr.toString());
-	return Number(value);
+	return value;
 };
 export const on = (
 	files: Record<string, string>,
@@ -33,4 +34,22 @@ export const on = (
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+};
+
+// Intentionally invalid scanner inputs, never executed by the test process.
+export const setupViolations = {
+	'test/a.test.ts': 'await startLocal();',
+	'test/helpers/local.ts': 'await startLocal();',
+	'gates/arch/walks.ts': "readdirSync('api');",
+	'gates/arch/lib.ts': "readdirSync('.');",
+	'test/golden/surface/ops.json': '{}',
+	'test/b.test.ts': "const ci = { event: 'push' };",
+	'test/definition.test.ts':
+		"const g = { runner:'test', strength:'tested', spec:{path:'g.ts'}, rule:'== 1' };",
+	'test/forge.test.ts': `const fake: Forge = {
+ pulls, history, compare, raw, openPulls, runTimes, rulesets, attestations,
+ async openPr(){return 1}, 'dispatch': async ()=>'1'
+ };`,
+	'test/retired.test.ts': 'const old = { check: async () => {} };',
+	'test/shared.test.ts': "const ok = recordingForge({openPr, dispatch}); const g = gateDef('g.ts');"
 };

@@ -4,6 +4,7 @@
 // I-182 (rules 52-59 of I-175): this is the only file that talks to a model (chat, embeddings,
 // transcription), and ask() the only way to chat: a versioned prompt, a step and token budget, a
 // schema for a structured answer, and one ai_call row per call with its tokens, cost and latency.
+import type { Database } from './adapters';
 import type OpenAI from 'openai';
 import type * as z from 'zod';
 import { firstFree } from './busy';
@@ -55,19 +56,9 @@ export type AiGateway = {
 	}): Promise<AiAnswer>;
 };
 
-let installed: AiGateway | null = null;
-
-/** Tests (and only tests) swap the gateway. */
-export function setAiGateway(g: AiGateway | null) {
-	installed = g;
-}
-
-/** The gateway, or null when this environment has no key. */
 export function getAiGateway(): AiGateway | null {
-	if (installed) return installed;
 	if (!credential('redpill')) return null;
-	installed = redpill();
-	return installed;
+	return redpill();
 }
 
 type Attested = {
@@ -278,10 +269,10 @@ export function costOf(model: string | null, u: Usage): number | null {
 	return price ? (u.input * price.input + u.output * price.output) / 1e6 : null;
 }
 
-async function record(call: AiCall) {
+async function record(call: AiCall, db: Database) {
 	try {
 		const { recordAiCall } = await import('./ops/ai-calls');
-		await recordAiCall(call);
+		await recordAiCall(call, db);
 	} catch (error) {
 		// The record must never cost the answer: a call that could not be kept is logged instead.
 		log('warn', 'ai_call.unrecorded', { prompt: call.prompt, error });
@@ -311,6 +302,7 @@ export const note = (p: Prompt): AiMessage => ({ role: 'system', content: p.text
  * parsed into `data` (null when it is not verified or does not fit).
  */
 export async function ask<T = undefined>(o: {
+	db: Database;
 	gateway: AiGateway;
 	prompt: Prompt;
 	context?: string;
@@ -340,17 +332,20 @@ export async function ask<T = undefined>(o: {
 	o.budget.spent.steps++;
 	o.budget.spent.tokens += usage.input + usage.output;
 	const model = (!failed && answer.model) || null;
-	await record({
-		prompt: promptTag(o.prompt),
-		model,
-		inputTokens: usage.input,
-		outputTokens: usage.output,
-		costUsd: costOf(model, usage),
-		ms,
-		ok: !failed,
-		verified: !failed && answer.verified,
-		error: failed ? String((answer.error as Error)?.message ?? answer.error).slice(0, 500) : null
-	});
+	await record(
+		{
+			prompt: promptTag(o.prompt),
+			model,
+			inputTokens: usage.input,
+			outputTokens: usage.output,
+			costUsd: costOf(model, usage),
+			ms,
+			ok: !failed,
+			verified: !failed && answer.verified,
+			error: failed ? String((answer.error as Error)?.message ?? answer.error).slice(0, 500) : null
+		},
+		o.db
+	);
 	if (failed) throw answer.error;
 	const data = o.schema && answer.verified ? parseWith(o.schema, answer.message.content) : null;
 	return { ...answer, data };

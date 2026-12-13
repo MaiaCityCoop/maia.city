@@ -1,3 +1,4 @@
+import type { AiMessage } from '../api/ai';
 // G-48 (I-176) avenMAIA coordinates and defines, as her person may. Before 2026-12-09 she did not
 // define (I-12, I-42): goals, todos, gates and moves past idea were refused to her as
 // not_for_avenmaia. The admin, 2026-12-09: "avenMAIA should be a subset of the authenticated
@@ -5,22 +6,17 @@
 // delegates and messages, writes goals and research, adds todos, requires gates and moves an intent
 // to any state; what is outside her group (gate.define) is refused with authorize's own code, and a
 // refusal still ends her turn without asking the model again (I-42).
-import { beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { gateDef } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
-const { run } = useLocal('gate-scope', { env: { REDPILL_API_KEY: 'rp-test' } });
-let setAiGateway: (g: any) => void;
-
-beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
-});
+const { provide, run } = useLocal('gate-scope', { env: { REDPILL_API_KEY: 'rp-test' } });
 
 /** The gate she defines: outside her group, and within an admin's. */
 const xGate = gateDef('gates/x.test.ts', { title: 'x', source: { base64: 'eA==' } });
 
 type Msg = { role: string; content: string | null };
-const call = (id: string, calls: unknown[]) => ({
+const call = (id: string, calls: unknown[]): AiMessage => ({
 	role: 'assistant',
 	content: null,
 	tool_calls: [
@@ -34,9 +30,9 @@ const call = (id: string, calls: unknown[]) => ({
  */
 async function maiaRuns(calls: unknown[]) {
 	const seen: { messages: Msg[] }[] = [];
-	const turns = [call('c1', calls), { role: 'assistant', content: 'done' }];
+	const turns: AiMessage[] = [call('c1', calls), { role: 'assistant', content: 'done' }];
 	let i = 0;
-	setAiGateway({
+	provide('ai', {
 		chat: async (o: { messages: Msg[] }) => (seen.push(o), { message: turns[i++], verified: true })
 	});
 	const out = await run('maia.chat', { message: 'go' });

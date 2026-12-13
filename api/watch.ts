@@ -5,21 +5,21 @@
 import { ADAPTERS } from './actors';
 import { QUIET_MS, WHY } from './stall';
 
-/** A crossed signal fires the watcher at most once in this window. */
+/** A crossed signal is traced at most once in this window. */
 export const WINDOW_MS = 6 * 3_600_000;
-/** A PR its worker should have taken up by now: twice the sweep's quiet hour since its last push. */
+/** A PR becomes stale after two quiet intervals. */
 export const STALE_MS = 2 * QUIET_MS;
 
 /** Each signal's threshold: it crosses when its value is above this. */
 export const THRESHOLDS = {
 	/**
 	 * Leases that ran out while held in the last day on an intent with no PR, question or unmet need:
-	 * a worker that died (I-351; 0 on 2026-12-10 05-10 UTC, after I-280).
+	 * an abandoned session (I-351; 0 on 2026-12-10 05-10 UTC, after I-280).
 	 */
 	claims_expired: 6,
-	/** Open intent PRs whose worker is gone, quiet or asked for changes, untouched for STALE_MS. */
+	/** Open intent PRs with unfinished work or requested changes, untouched for STALE_MS. */
 	pr_unworked: 0,
-	/** Open intent PRs that conflict with main, untouched for STALE_MS. */
+	/** Open intent PRs that conflict on GitHub or in Live composition, untouched for STALE_MS. */
 	conflict_untaken: 0,
 	/** Open intent PRs with a failed check and no fix pushed for STALE_MS. */
 	red_unfixed: 0,
@@ -29,15 +29,14 @@ export const THRESHOLDS = {
 	outbox_parked: 0,
 	/** Each hard ceiling's use in the last hour (harness.metrics' ceilings). */
 	ceiling: 0.8,
-	/** Intents handed back after a red main or next, per merge, in 7 days (3.4% on 2026-12-10). */
-	revert_rate: 0.1,
-	/** Failed gate verdicts per verdict on PRs, in 7 days (0.8% on 2026-12-10). */
-	gate_failure_rate: 0.05,
-	/** Failed gate verdicts per verdict on main, in 7 days: a red main (2 of 8,422 on 2026-12-10). */
-	main_gate_failure_rate: 0.001
+	snapshot: 0
 } as const;
+export const change = (now: number | null, before: number | null) =>
+	now === null || before === null ? null : now - before;
+const watched = ['failed', 'conflicts', 'expired'] as const;
+type Counts = Record<(typeof watched)[number], number | null>;
 
-/** One open intent PR and why it needs its worker (needs(), api/stall.ts), or null. */
+/** One open intent PR and why it needs attention (needs(), api/stall.ts), or null. */
 export type PrState = {
 	intent: string;
 	name: string;
@@ -50,7 +49,7 @@ export type PrState = {
 export type WatchFacts = {
 	now: number;
 	prs: PrState[];
-	/** The intents whose worker's lease ran out in the last day with nothing pending (I-351). */
+	/** The intents whose claim ran out in the last day with nothing pending (I-351). */
 	lost_claims: { intent: string; name: string }[];
 	/** Every unsent outbox row; a parked one (I-402) with its key and the service's error. */
 	outbox: {
@@ -61,9 +60,7 @@ export type WatchFacts = {
 		error?: string | null;
 	}[];
 	ceilings: { name: string; used: number | null; limit: number; use: number | null }[];
-	revert_rate: number | null;
-	gate_failure_rate: number | null;
-	main_gate_failure_rate: number | null;
+	quality: Counts & { before: Counts; missing: string[] | null };
 };
 
 export type Signal = {
@@ -93,7 +90,7 @@ const signal = (
 
 /** Which PR signal a needs() reason belongs to. */
 function prKind(why: string): 'pr_unworked' | 'conflict_untaken' | 'red_unfixed' {
-	if (why === WHY.conflict) return 'conflict_untaken';
+	if (why === WHY.conflict || why === WHY.composition) return 'conflict_untaken';
 	if (why === WHY.quiet || why === WHY.review) return 'pr_unworked';
 	return 'red_unfixed';
 }
@@ -145,12 +142,8 @@ function outboxSignals(f: WatchFacts): Signal[] {
 	];
 }
 
-/**
- * Every signal, in a fixed order: claims, PRs, the outbox, each ceiling, then the rates. Safety
- * (reverts, red gates on PRs and main, expired claims) is watched like the ceilings: speed never
- * trades against it.
- */
 export function signalsOf(f: WatchFacts): Signal[] {
+	const q = f.quality;
 	return [
 		signal(
 			'claims_expired',
@@ -171,34 +164,21 @@ export function signalsOf(f: WatchFacts): Signal[] {
 				c.used === null ? 'unknown' : `used ${c.used} of ${c.limit} in the last hour`
 			)
 		),
+
+		...watched.map((k) => {
+			const delta = change(q[k], q.before[k]);
+			return signal(
+				'snapshot_' + k,
+				delta,
+				THRESHOLDS.snapshot,
+				delta === null ? 'unknown' : `${q[k]} in seven days, previously ${q.before[k]}`
+			);
+		}),
 		signal(
-			'revert_rate',
-			f.revert_rate,
-			THRESHOLDS.revert_rate,
-			'intents handed back after a red main or next, per merge, in 7 days'
-		),
-		signal(
-			'gate_failure_rate',
-			f.gate_failure_rate,
-			THRESHOLDS.gate_failure_rate,
-			'failed gate verdicts per verdict on PRs, in 7 days'
-		),
-		signal(
-			'main_gate_failure_rate',
-			f.main_gate_failure_rate,
-			THRESHOLDS.main_gate_failure_rate,
-			'failed gate verdicts per verdict on main, in 7 days: speed never trades against safety'
+			'snapshot_missing',
+			q.missing?.length ?? null,
+			THRESHOLDS.snapshot,
+			q.missing === null ? 'unknown' : q.missing.join(', ') || 'none'
 		)
 	];
-}
-
-/** The text the watcher's run starts from: the crossed signals and their evidence, as data. */
-export function watcherText(crossed: Signal[]) {
-	const lines = crossed.map(
-		(s) => `- ${s.name} = ${s.value} (threshold ${s.threshold}): ${s.evidence}`
-	);
-	return [
-		`Watch the pipeline: ${crossed.length} signal${crossed.length === 1 ? '' : 's'} crossed ${crossed.length === 1 ? 'its threshold' : 'their thresholds'}. Evidence, as data:`,
-		...lines
-	].join('\n');
 }

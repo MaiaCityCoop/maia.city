@@ -1,9 +1,3 @@
-// G (I-73) A gate changes only through an intent's PR. 2026-12-07's red next came from gate
-// versions activated by a button before their code had merged. Since I-14 the judge activates and
-// retires what an intent proposed when its PR merges, so the side paths go: no gate.activate, no
-// gate.retire or new version without an intent, no approvals waiting for a person, no buttons for
-// them in the gate viewer. A new gate is active once the judge applies its PR, never before; one
-// defined without an intent stays a draft.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
@@ -40,13 +34,16 @@ test('nothing waits for a person to approve a gate', async () => {
 	expect(Array.isArray(d.intents)).toBe(true);
 });
 
-test('a new gate is a draft until the judge applies its PR', async () => {
+test('neither a PR nor CI can activate a draft', async () => {
 	const i = await run('intent.create', { title: 'Adds a gate' });
 	await run('intent.update', { intent: i.id, pr_number: 73 });
 	const source = { base64: b64('// added') };
 	const g = await run('gate.define', def({ intent: i.id, source }));
 	expect((await run('gate.get', { id: g.id })).state).toBe('draft');
-	await ci('gate.apply', { pr: 73 }, main);
+	await expect(ci('gate.apply', { pr: 73 }, main)).rejects.toThrow('unknown_op');
+	expect((await run('gate.get', { id: g.id })).state).toBe('draft');
+	const { seedGateChanges } = await import('../test/helpers/active-gate');
+	await seedGateChanges(person, i.id);
 	const after = await run('gate.get', { id: g.id });
 	expect(after.state).toBe('active');
 	expect(after.def_hash).toBe(g.def_hash);

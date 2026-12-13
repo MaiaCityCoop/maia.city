@@ -4,20 +4,7 @@
 //     assets imported with ?url (a file we ship, such as the privacy policy or the landing scene);
 //   - innerHTML, outerHTML, insertAdjacentHTML and document.write, which bypass Svelte entirely.
 // Must be 0. Every violation is printed with its file and line.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-
-const walk = (dir: string): string[] => {
-	try {
-		return readdirSync(dir).flatMap((f) => {
-			if (f === 'node_modules' || f.startsWith('.')) return [];
-			const p = join(dir, f);
-			return statSync(p).isDirectory() ? walk(p) : [p];
-		});
-	} catch {
-		return []; // a folder this checkout does not have renders nothing
-	}
-};
+import { files, text as read } from './lib';
 
 const RENDERER = 'src/lib/Markdown.svelte';
 const OWN_ASSET = /import\s+\w+\s+from\s+'[^']+\.(?:svg|html)\?url'/;
@@ -29,9 +16,9 @@ const flag = (f: string, line: number, what: string) => {
 	count++;
 	console.error(`${f}:${line} ${what} (rule 22, I-175).`);
 };
-for (const f of ['src', 'static'].flatMap(walk)) {
+for (const f of files('src', 'static')) {
 	if (!/\.(ts|svelte|js|html)$/.test(f) || f.endsWith('.test.ts')) continue;
-	const src = readFileSync(f, 'utf8');
+	const src = read(f);
 	const ownAsset = OWN_ASSET.test(src);
 	src.split('\n').forEach((text, i) => {
 		if (text.includes('{@html') && f.replaceAll('\\', '/') !== RENDERER && !ownAsset)
