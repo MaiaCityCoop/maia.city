@@ -5,10 +5,10 @@ import { seedKey, seeded } from './live/seed';
 import { SCHEMA, seedStore, takeHandle, userKey } from './session';
 
 export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
-import type { State } from './stages';
+import type { Revision, State } from './stages';
 import type { PrFacts } from '../../api/shared';
 
-export type IntentCard = {
+export type IntentCard = Revision & {
 	id: string;
 	seq: number;
 	title: string;
@@ -23,10 +23,8 @@ export type IntentCard = {
 	delegate_to?: string | null;
 	/** I-49: the question it waits on a person for, shown on its card. */
 	needs_decision?: string | null;
-	/** I-59: since when GitHub's merge queue is testing its PR. */
-	queued_at?: string | null;
-	/** I-78: since when next is checking a merged intent; it moves to Proposal once next is green. */
-	next_at?: string | null;
+	waits?: { name: string; level: string; state: string }[] | null;
+	progress?: import('./progress').Counts;
 };
 
 /** I-8: who holds an intent's claim, and until when (compared with the client's clock). */
@@ -123,7 +121,6 @@ export type Write = { id: string; txid: string };
 /** The intent board as live queries; transport-agnostic (see src/lib/live). */
 export class Board {
 	intents = $state<IntentCard[]>([]);
-	requires = $state<{ from_id: string; to_id: string }[]>([]);
 	claims = $state<ClaimRow[]>([]);
 	/** I-220: what each open PR waits on, by PR number, pushed as GitHub's webhook reports it. */
 	prs = $state<Record<number, PrFacts>>({});
@@ -146,12 +143,6 @@ export class Board {
 			this.status = status;
 			this.error = error;
 		});
-		const gates = seeded<{ from_id: string; to_id: string }>(
-			() => subscribeLive(firstFromBoot('intent.live_gates')),
-			seedStore,
-			seedKey(user, 'intent.live_gates', SCHEMA)
-		);
-		gates.onChange(({ rows }) => (this.requires = rows));
 		const claims = seeded<ClaimRow>(
 			() => subscribeLive(firstFromBoot('intent.live_claims')),
 			seedStore,
@@ -166,7 +157,7 @@ export class Board {
 		prs.onChange(
 			({ rows }) => (this.prs = Object.fromEntries(rows.map((r) => [r.pr_number, r.facts])))
 		);
-		this.#subs = [this.#main, gates, claims, prs] as LiveSubscription<unknown>[];
+		this.#subs = [this.#main, claims, prs] as LiveSubscription<unknown>[];
 	}
 
 	stop() {

@@ -4,7 +4,7 @@
 	// tabs, the order and the count); and a pane beside it with the open memory, its date and
 	// words first. On a phone one pane shows at a time. It only reads; agents write the brain through
 	// MCP, and nothing here takes input (G-5). Loaded only when opened (its own chunk).
-	import { errorText, op } from './data.svelte';
+	import { action, op, query, visibleInterval } from './data.svelte';
 	import { ago } from './format';
 	import BrainDetail from './BrainDetail.svelte';
 	import BrainScreens from './BrainScreens.svelte';
@@ -27,34 +27,29 @@
 		onMemory: (id: string | null) => void;
 	} = $props();
 
-	let s = $state<b.Summary | null>(null);
 	let items = $state<b.Item[]>([]);
 	let next = $state<string | null>(null);
 	let filter = $state<b.Filter>('all');
 	let sort = $state<b.Sort>('newest');
 	/** I-113: the mind (the memory map), fetched as its own chunk only when opened. */
 	let mind = $state(false);
-	let error = $state<string | null>(null);
 
-	const fail = (e: unknown) => (error = errorText(e));
 	const screen = $derived(
 		(b.SCREENS as readonly string[]).includes(kind) ? (kind as b.Screen) : null
 	);
 	/** I-114: live refresh: every 20 s while the tab is visible and no further page is open. */
 	let tick = $state(0);
 	let paged = false;
-	$effect(() => {
-		const timer = setInterval(() => {
-			if (!document.hidden && !paged) tick++;
-		}, 20_000);
-		return () => clearInterval(timer);
-	});
-	$effect(() => {
+	visibleInterval(() => {
+		if (!paged) tick++;
+	}, 20_000);
+	const summary = query(() => {
 		void tick;
-		op<b.Summary>('brain.summary').then((r) => (s = r), fail);
+		return op<b.Summary>('brain.summary');
 	});
+	const s = $derived(summary.value ?? null);
 
-	async function load(more = false) {
+	const list = action(async (more: boolean = false) => {
 		if (screen) return;
 		paged = more;
 		const page = await op<b.Page>(
@@ -63,12 +58,13 @@
 		);
 		items = more ? [...items, ...page.items] : page.items;
 		next = page.next;
-	}
+	});
 	$effect(() => {
 		void tick;
-		load().catch(fail);
+		void list.run();
 	});
 
+	const error = $derived(list.error ?? summary.error);
 	const shown = $derived(kind === 'notes' ? b.waitingFirst(items as b.Note[]) : items);
 	const m = (i: b.Item) => i as b.Memory;
 	/** How warm the brain is: 1 just after a memory was kept, cold after two days. */
@@ -126,7 +122,9 @@
 					<Graph.default {memory} onMemory={(id: string) => onMemory(id)} />
 				{/await}
 			{:else if screen}
-				<BrainScreens {screen} {tick} onMemory={(id) => onMemory(id)} />
+				{#key screen}
+					<BrainScreens {screen} {tick} onMemory={(id) => onMemory(id)} />
+				{/key}
 			{:else}
 				<ul class="rows">
 					{#each shown as i (i.id)}
@@ -192,7 +190,12 @@
 					{/each}
 					{#if next}
 						<li>
-							<button type="button" class="more" onclick={() => load(true).catch(fail)}>
+							<button
+								type="button"
+								class="more"
+								disabled={list.busy}
+								onclick={() => list.run(true)}
+							>
 								More
 							</button>
 						</li>

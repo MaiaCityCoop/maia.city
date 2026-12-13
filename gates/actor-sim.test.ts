@@ -14,10 +14,9 @@
 // A seed that ever fails is kept in REGRESSIONS and runs first.
 import { beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';
-import type { Forge } from '../api/forge';
 import type { User } from '../api/identity';
 import type { OpContext } from '../api/ops/registry';
-import { recordingForge } from '../test/helpers/fixtures';
+import { fakePublisher } from '../api/zernio-memory';
 import { useLocal } from '../test/helpers/local';
 
 /** Seeds that once found a bug; they run before the generated ones. */
@@ -26,8 +25,8 @@ const SEEDS = [...REGRESSIONS, ...Array.from({ length: 24 }, (_, i) => 1000 + i)
 const ACTIONS = 60;
 
 const admin: User = { id: 'u-sim', name: 'Sim', role: 'admin', liveRole: 'admin', agent: false };
-const { run, sql, ctx } = useLocal('gate-actor-sim', { as: admin });
-let setForge: (f: Forge | null) => void = () => {};
+const { provide, run, sql, ctx } = useLocal('gate-actor-sim', { as: admin });
+
 let engine: typeof import('../api/ops/actors');
 
 /** mulberry32: the one source of randomness, so a seed replays exactly. */
@@ -100,49 +99,54 @@ function faulty(base: OpContext): OpContext {
 	};
 }
 
-// ---- the forge: records every write it receives, refuses when told. ----------------------------
-
-const REFUSED = 'github /repos/o/r/check-runs: 403';
-const { forge, posted: received, refuse } = recordingForge();
+// The in-memory publisher accepts distinct keys and coalesces pending edits to a post.
+const received: string[] = [];
+let refused = false;
 
 type Data = { seen: number[]; acks: string[] };
 const K = 'sim-ledger';
 
 beforeAll(async () => {
-	({ setForge } = await import('../api/forge'));
 	engine = await import('../api/ops/actors');
+	provide('publisher', {
+		...fakePublisher(),
+		cancel: async (id) => {
+			if (refused) throw Error('zernio DELETE /posts: 403');
+			received.push(id.split(':')[0]!);
+		}
+	});
 	const { defineActor, registerActor } = await import('../api/actors');
 	registerActor(
 		defineActor({
 			kind: K,
-			description: 'The simulation gate: a ledger that fails on demand and writes checks',
+			description: 'The simulation gate: a ledger that fails on demand and cancels posts',
 			initial: 'empty',
 			data: { seen: [], acks: [] } as Data,
 			states: ['empty', 'open'],
 			transitions: [['empty', 'open']],
 			messages: {
 				add: z.object({ n: z.number(), fails: z.number() }),
-				emit: z.object({ n: z.number(), sha: z.string(), fails: z.number() }),
+				emit: z.object({ n: z.number(), post: z.string(), fails: z.number() }),
 				ack: z.object({ ok: z.boolean(), effect: z.string() })
 			},
-			effects: ['github'],
+			effects: ['zernio'],
 			handle(s, m) {
 				const d = s.data as Data;
 				if (m.type === 'ack') return { data: { ...d, acks: [...d.acks, m.payload.effect] } };
 				if (m.attempt <= m.payload.fails) throw new Error(`fails attempt ${m.attempt}`);
 				const data = { ...d, seen: [...d.seen, m.payload.n] };
 				if (m.type === 'add') return { state: 'open', data };
-				const check = {
-					sha: m.payload.sha,
-					name: 'maia sim',
-					conclusion: 'success' as const,
-					title: String(m.payload.n),
-					summary: ''
-				};
+				const post = m.payload.post;
 				return {
 					state: 'open',
 					data,
-					effects: [{ adapter: 'github', write: { kind: 'check', check }, reply: 'ack' }]
+					effects: [
+						{
+							adapter: 'zernio',
+							write: { kind: 'cancel', post, externalId: `${post}:${m.payload.n}` },
+							reply: 'ack'
+						}
+					]
 				};
 			}
 		})
@@ -156,10 +160,9 @@ async function reset() {
 	received.length = 0;
 	letGo.clear();
 	timers.clear();
-	refuse(null);
+	refused = false;
 	crashTx = 0;
 	crashRecord = false;
-	setForge(forge);
 }
 
 /** Time passes: timers, retries, outbox backoffs and drain leases all come due. */
@@ -219,15 +222,15 @@ async function invariants(where: string) {
 	for (const s of ends.filter((s) => s.type === 'emit' && s.outcome === 'ok'))
 		expect({
 			where,
-			effect: rows.some((r) => r.key === `check:${s.payload.sha}:maia sim`)
+			effect: rows.some((r) => r.key === `cancel:${s.payload.post}`)
 		}).toEqual({
 			where,
 			effect: true
 		});
 	// The service got each row once, unless a drain let it go after sending (at least once).
 	for (const key of new Set(rows.map((r) => r.key))) {
-		const sha = key.split(':')[1];
-		const got = received.filter((c) => c.sha === sha).length;
+		const post = key.split(':')[1];
+		const got = received.filter((c) => c === post).length;
 		const sent = rows.filter((r) => r.key === key && r.sent).length;
 		if (!letGo.has(key)) expect({ where, key, got }).toEqual({ where, key, got: sent });
 		else expect(got).toBeGreaterThanOrEqual(sent);
@@ -255,9 +258,9 @@ async function simulate(seed: number) {
 	const actions: (() => Promise<unknown>)[] = [
 		() => sendTo(r.pick(keys), 'add', { n: ++n, fails: r.pick([0, 0, 0, 1, 9]) }),
 		() => {
-			// Duplicate writes: emits often reuse a sha, so unsent rows merge by key.
-			const sha = `s${r.int(4)}`;
-			return sendTo(r.pick(keys), 'emit', { n: ++n, sha, fails: r.pick([0, 0, 1]) });
+			// Duplicate writes: emits often reuse a post, so unsent rows merge by key.
+			const post = `s${r.int(4)}`;
+			return sendTo(r.pick(keys), 'emit', { n: ++n, post, fails: r.pick([0, 0, 1]) });
 		},
 		() => engine.step(chaos, K, r.pick(keys)).catch(() => null),
 		() => {
@@ -271,7 +274,7 @@ async function simulate(seed: number) {
 			]),
 		() => {
 			crashRecord = r.int(2) === 0;
-			refuse(r.int(4) === 0 ? REFUSED : null);
+			refused = r.int(4) === 0;
 			return engine.run(chaos, { budgetMs: 5_000 }).catch(() => null);
 		},
 		later
@@ -280,7 +283,7 @@ async function simulate(seed: number) {
 		await r.pick(actions)();
 		crashTx = 0;
 		crashRecord = false;
-		refuse(null);
+		refused = false;
 		await invariants(`seed ${seed}, action ${i}`);
 	}
 	// The chaos stops: everything sent is handled and every effect sent and answered.

@@ -13,20 +13,20 @@
 import { beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';
 import type { User } from '../api/identity';
-import { claims as ciClaims, gateDef, recordingForge } from '../test/helpers/fixtures';
+import { gateDef, recordingForge, scorePr } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const admin: User = { id: 'u-trace', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 let engine: typeof import('../api/ops/actors');
 
-const { forge, posted } = recordingForge();
-const { run, ci, sql, ctx } = useLocal('gate-trace', { as: admin, forge });
+const { forge, posted } = recordingForge({ openPr: async () => 1 });
+const { run, sql, ctx } = useLocal('gate-trace', { as: admin, forge });
 
 beforeAll(async () => {
 	engine = await import('../api/ops/actors');
 	const { defineActor, registerActor } = await import('../api/actors');
 	// A relay: "start" moves to busy and asks the next instance to "pass" it on; "pass" posts a
-	// check whose answer comes back as "answered".
+	// PR whose answer comes back as "answered".
 	registerActor(
 		defineActor({
 			kind: 'trace-relay',
@@ -40,7 +40,7 @@ beforeAll(async () => {
 			],
 			messages: {
 				start: z.object({ next: z.string() }),
-				pass: z.object({ sha: z.string() }),
+				pass: z.object({ title: z.string() }),
 				answered: z.object({ ok: z.boolean(), effect: z.string() })
 			},
 			effects: ['github'],
@@ -49,7 +49,7 @@ beforeAll(async () => {
 					case 'start':
 						return {
 							state: 'busy',
-							send: [{ key: m.payload.next, type: 'pass', payload: { sha: 'f'.repeat(40) } }]
+							send: [{ key: m.payload.next, type: 'pass', payload: { title: 'trace relay' } }]
 						};
 					case 'pass':
 						return {
@@ -57,16 +57,7 @@ beforeAll(async () => {
 							effects: [
 								{
 									adapter: 'github',
-									write: {
-										kind: 'check',
-										check: {
-											sha: m.payload.sha,
-											name: 'trace relay',
-											conclusion: 'success',
-											title: 'ok',
-											summary: ''
-										}
-									},
+									write: scorePr(m.payload.title),
 									reply: 'answered'
 								}
 							]
@@ -125,9 +116,9 @@ test('a round trip is followed by its correlation id, each record naming its cau
 	posted.length = 0;
 	await engine.send(ctx, { kind: K, key: 'r1', type: 'start', payload: { next: 'r2' } });
 	await engine.run(ctx, { budgetMs: 10_000 });
-	// The outbox sent the check; its answer comes back to r2 as a message, handled next pass.
+	// The outbox sent the PR; its answer comes back to r2 as a message, handled next pass.
 	await engine.run(ctx, { budgetMs: 10_000 });
-	expect(posted.map((c) => c.name)).toEqual(['trace relay']);
+	expect(posted.map((c) => c.title)).toEqual(['trace relay']);
 
 	const first = (await run('trace.of', { subject: `${K}:r1` })).records[0];
 	const trip = await run('trace.of', { correlation: first.correlation });
@@ -145,7 +136,7 @@ test('a round trip is followed by its correlation id, each record naming its cau
 	expect(start.cause).toBe(start.correlation);
 });
 
-test('a gate run is one record on its intent; only failing verdicts are records of their own', async () => {
+test('historical gate traces show the run and its individual failures together', async () => {
 	const { activeGate } = await import('../test/helpers/active-gate');
 	const intent = await run('intent.create', { title: 'Judged by many gates' });
 	await run('intent.update', { intent: intent.id, pr_number: 7275 });
@@ -158,18 +149,30 @@ test('a gate run is one record on its intent; only failing verdicts are records 
 			)
 		);
 	const sha = 'a'.repeat(40);
-	const claims = ciClaims.pr(7275, sha, { runId: 'trace-run' });
+	const { appendTrace } = await import('../api/ops/trace');
 	const before = (await run('intent.get', { intent: intent.id })).trace.length;
-	await ci('gate.plan', {}, claims);
-	await ci(
-		'gate.reports',
-		{
-			reports: gates.map((g, n) => ({ gate_id: g.id, def_hash: g.def_hash, value: n < 2 ? 0 : 1 }))
-		},
-		claims
-	);
-	await ci('gate.finish', { head_sha: 'b'.repeat(40) }, claims);
-
+	const failed = gates.slice(0, 2).map((g) => g.id);
+	for (const gate of failed)
+		await appendTrace(ctx, {
+			about: [intent.id],
+			kind: 'measured',
+			title: 'Historical failure',
+			outcome: 'fail',
+			data: { gate, sha }
+		});
+	await appendTrace(ctx, {
+		about: [intent.id],
+		kind: 'measured',
+		title: 'Historical run',
+		outcome: 'fail',
+		data: {
+			run: 'trace-run',
+			sha,
+			planned: gates.length,
+			failed,
+			passed: gates.length - failed.length
+		}
+	});
 	const trace = (await run('intent.get', { intent: intent.id })).trace;
 	const added = trace.slice(0, trace.length - before);
 	const measured = added.filter((t: any) => t.kind === 'measured');

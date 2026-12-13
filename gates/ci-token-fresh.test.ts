@@ -49,7 +49,7 @@ test('a job longer than a token lifetime reports every verdict', async () => {
 		const live = fakeGithubAndLive(clock);
 		// 280 reports, one every 2 s: a 9-minute job, well past a 5-minute token.
 		for (let i = 0; i < 280; i++) {
-			await call(await oidcToken(), 'gate.report', { i });
+			await call(await oidcToken(), 'snapshot.report', { i });
 			clock.now += 2_000;
 		}
 		expect(live.refused).toEqual([]);
@@ -64,7 +64,7 @@ test('a job longer than a token lifetime reports every verdict', async () => {
 });
 
 test('the gate runner holds no token for the whole job', () => {
-	const src = readFileSync('scripts/gate-runner.ts', 'utf8');
+	const src = readFileSync('delivery/runner.ts', 'utf8');
 	expect(src).not.toMatch(/const token\s*=/);
 	expect(src).not.toMatch(/call(<[^>]*>)?\(\s*token\b/);
 });

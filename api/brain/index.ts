@@ -12,7 +12,7 @@ export {
 export * from './consolidate';
 export * from './laws';
 export type { Memory } from './types';
-export { configureEmbedder, embedAll, getEmbedder, hosted, sized } from './embed';
+export { type Embedder, embedAll, hosted, sized } from './embed';
 export { passages, PASSAGE, SOURCE_HASH_SQL, textHash } from './passages';
 export { FUSION, fuse, MEANING, meaningOrder, order, spread, type Link, type Node } from './rank';
 export { holdsSecret } from './secrets';

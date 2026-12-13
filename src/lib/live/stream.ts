@@ -25,7 +25,7 @@ export function streamSubscription<Row>(
 			const msg = JSON.parse(e.data) as { rows: Row[]; xmax: string };
 			xmax = BigInt(msg.xmax);
 			emit({ rows: msg.rows, status: 'live', error: null });
-			for (const w of waiters) if (w.txid < xmax) (w.resolve(), waiters.delete(w));
+			for (const w of waiters) if (w.txid < xmax) w.resolve(), waiters.delete(w);
 		};
 		source.onerror = async () => {
 			// The capability expired or the API restarted: get a fresh one and reconnect.
