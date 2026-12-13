@@ -82,7 +82,7 @@ test('direct policy review signs with passkeys while the board and ordinary API 
 	await signIn.click();
 	await expect(review).toBeVisible();
 	await reviewPolicy(page, { token });
-	for (const failure of ['missing', 'invalid', 'lost'] as const) {
+	for (const failure of ['challenge', 'missing', 'invalid', 'lost'] as const) {
 		await reviewPolicy(page, { token, failure });
 	}
 	expect(calls).toEqual([

@@ -1,10 +1,10 @@
-import { dispatch, proposal, verifyOrigin } from '../delivery/operator';
+import { dispatch, proposal } from '../delivery/operator';
 import { expect, test } from 'bun:test';
 import { fixtureGit } from './helpers/git';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { requireActions, trustedCheckout } from '../delivery/actions';
+import { requireActions, trustedCheckout, verifyOrigin } from '../delivery/actions';
 
 const sha = 'a'.repeat(40);
 const settings = {

@@ -81,3 +81,12 @@ export function trustedCheckout(root: string, sha: string) {
 		throw Error('Trusted checkout changed');
 	return git;
 }
+
+export function verifyOrigin(git: (...args: string[]) => string, runner: string) {
+	const origin = 'https://github.com/' + REPOSITORY;
+	for (const flags of [[], ['--push']]) {
+		const url = git('remote', 'get-url', '--all', ...flags, 'origin');
+		if (url !== origin && url !== origin + '.git') throw Error('Unexpected origin');
+	}
+	if (git('rev-parse', 'refs/remotes/origin/main') !== runner) throw Error('Stale runner');
+}

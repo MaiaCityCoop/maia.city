@@ -3,9 +3,50 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
+import { REPOSITORY } from '../api/urls';
+import { trustedCheckout, verifyOrigin } from './actions';
 import { gitBlobId } from '../api/gates/git-oid';
 import { sourceHash, type Bound } from '../api/gates/snapshot';
 import { testFile, verifySources } from './verify';
+
+const oid = z.string().regex(/^(?!0{40}$)[a-f0-9]{40}$/);
+const integration = z.strictObject({
+	repository: z.literal(REPOSITORY),
+	headRepository: z.literal(REPOSITORY),
+	pr: z.number().int().positive(),
+	base: oid,
+	head: oid,
+	merge: oid,
+	tree: oid
+});
+
+// Offline diagnosis only. A reviewer supplies independent GitHub pins and a
+// complete checkout with the PR refs already fetched. This cannot prove freshness upstream.
+export function verifyIntegration(root: string, pins: unknown) {
+	const { pr, base, head, merge, tree } = integration.parse(pins);
+	if (new Set([base, head, merge, tree]).size !== 4) throw Error('Ambiguous integration pins');
+	const git = trustedCheckout(root, merge);
+	verifyOrigin(git, base);
+	const prefix = `refs/remotes/origin/pr/${pr}`;
+	// Require direct commit refs. No tag peeling, symbolic aliases or replace objects.
+	const refs = ['refs/remotes/origin/main', prefix + '/head', prefix + '/merge'];
+	const actual = git(
+		'for-each-ref',
+		'--sort=refname',
+		'--format=%(refname)%(symref) %(objecttype) %(objectname)',
+		...refs,
+		'refs/replace'
+	);
+	if (/^refs\/replace\//m.test(actual)) throw Error('Replaced integration object');
+	const expected = refs.map((ref, i) => `${ref} commit ${[base, head, merge][i]}`);
+	if (actual !== expected.join('\n')) throw Error('Stale integration ref');
+	const headers = git('cat-file', 'commit', merge).split('\n\n', 1)[0].split('\n');
+	const ancestry = headers.filter((h) => /^(tree|parent) /.test(h));
+	if (ancestry.join('\n') !== `tree ${tree}\nparent ${base}\nparent ${head}`)
+		throw Error('Integration tree or parents differ from review');
+	return { pr, base, head, merge, tree };
+}
 
 // Empty roots and unrelated placeholders must not turn a missing scanner scope into a zero.
 // Only require real inputs. The retired mods tree remains optional and static hosts assets.

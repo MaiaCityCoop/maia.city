@@ -2,7 +2,6 @@ import { verifySupport } from './support';
 // Operator-only policy proposal. Never signs a request or writes the stream.
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { restore, type Plan } from '../api/gates/snapshot';
 import type { DbContext } from '../api/ops/registry';
 import { register } from '../api/ops/snapshot';
 import { checkout } from './checkout';
@@ -19,18 +18,6 @@ const input = z
 	.refine((r) => !!r.intent !== !!r.rollback);
 type Request = z.infer<typeof input>;
 
-async function installed(ctx: DbContext, policy: string): Promise<Plan> {
-	const [p] = await ctx.db.query<Omit<Parameters<typeof restore>[0], 'extra'>>(
-		`SELECT p.digest AS policy,p.required::text[] AS required,
- jsonb_agg(jsonb_build_object('key',o.key,'mount',o.mount,'path',o.location,'check',o.spec)) AS definitions
- FROM delivery.policy p JOIN delivery.obligation o ON o.key=ANY(p.required)
- WHERE p.digest=$1 GROUP BY p.digest,p.required`,
-		[policy]
-	);
-	if (!p) throw Error('Missing policy');
-	return restore({ ...p, extra: [] });
-}
-
 function transactional(ctx: DbContext, client: PoolClient): DbContext {
 	return {
 		...ctx,
@@ -40,11 +27,12 @@ function transactional(ctx: DbContext, client: PoolClient): DbContext {
 
 export async function stagePolicy(ctx: DbContext, root: string, request: Request) {
 	const { intent, rollback, policy, runner, base } = input.parse(request);
+	const { registeredPolicy, pendingPolicy } = await import('../api/ops/policy');
 	const { policyPlan } = await import('../api/ops/policy-plan');
 	const { intentId } = await import('../api/ops/intent-edit');
 	const id = intent ? await intentId(ctx, intent) : null;
 
-	const reviewed = id ? await policyPlan(ctx, id) : await installed(ctx, policy);
+	const reviewed = id ? await policyPlan(ctx, id) : await registeredPolicy(ctx, policy);
 	if (reviewed.policy !== policy) throw Error('Review does not match Live policy');
 	checkout(root, base, undefined, reviewed.protected);
 	verifySupport(root, base, reviewed.protected, root, runner);
@@ -71,7 +59,6 @@ export async function stagePolicy(ctx: DbContext, root: string, request: Request
 			if (rowCount !== 1)
 				throw Error('Rollback requires the signed predecessor on the current verified base');
 		}
-		await installed(t, policy);
 		const {
 			rows: [row]
 		} = await db.query<{ id: string }>('SELECT delivery.request_policy($1,$2,$3,$4,$5) AS id', [
@@ -81,9 +68,19 @@ export async function stagePolicy(ctx: DbContext, root: string, request: Request
 			policy,
 			rollback ?? null
 		]);
-		if (!row?.id) throw Error('Missing policy request');
+		const summary = await pendingPolicy(t);
+		if (
+			!summary ||
+			summary.id !== row?.id ||
+			summary.base !== base ||
+			summary.runner !== runner ||
+			summary.policy !== policy ||
+			summary.intent !== id ||
+			summary.rollback !== (rollback ?? null)
+		)
+			throw Error('Staged policy differs from review');
 		await db.query('COMMIT');
-		return { id: row.id, base, runner, policy, required: reviewed.required.length };
+		return summary;
 	} catch (error) {
 		await db.query('ROLLBACK');
 		throw error;

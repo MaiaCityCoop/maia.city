@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Pool } from 'pg';
 import { z } from 'zod';
-import { LIVE_API_URL, REPOSITORY } from '../api/urls';
-import { requireActions, trustedCheckout } from './actions';
+import { LIVE_API_URL } from '../api/urls';
+import { requireActions, trustedCheckout, verifyOrigin } from './actions';
 import { pullLive } from './neon';
 
 type Operation = Parameters<typeof requireActions>[1];
@@ -28,13 +28,10 @@ export function proposal(settings: NodeJS.ProcessEnv, runner: string, stream?: S
 	return { base, runner, policy, rollback: review };
 }
 
-export function verifyOrigin(git: (...args: string[]) => string, runner: string) {
-	const origin = 'https://github.com/' + REPOSITORY;
-	for (const flags of [[], ['--push']]) {
-		const url = git('remote', 'get-url', '--all', ...flags, 'origin');
-		if (url !== origin && url !== origin + '.git') throw Error('Unexpected origin');
-	}
-	if (git('rev-parse', 'refs/remotes/origin/main') !== runner) throw Error('Stale runner');
+// Public Actions logs need the commitment, never the detailed Live change list.
+export function reviewPins(review: Awaited<ReturnType<typeof import('./policy').stagePolicy>>) {
+	const { id, base, runner, policy, previous, mode, checks, changes, digest } = review;
+	return { id, base, runner, policy, previous, mode, checks, changes: changes.length, digest };
 }
 
 async function run() {
@@ -71,7 +68,7 @@ async function run() {
 				git('-C', dir, 'checkout', '--detach', request.base);
 				const { pgDatabase } = await import('../api/adapters/pg');
 				const { stagePolicy } = await import('./policy');
-				return await stagePolicy({ db: pgDatabase(db) }, dir, request);
+				return reviewPins(await stagePolicy({ db: pgDatabase(db) }, dir, request));
 			} finally {
 				rmSync(dir, { recursive: true, force: true });
 			}

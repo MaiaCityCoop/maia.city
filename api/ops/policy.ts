@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { config, isPglite } from '../config';
 import { digest, restore } from '../gates';
 import { policyPlan } from './policy-plan';
-import { defineOp, OpError, one, type OpContext } from './registry';
+import { defineOp, OpError, one, type DbContext, type OpContext } from './registry';
 import { transaction } from './tx';
 import { issueReview, verifyReview, type ReviewChallenge } from './passkey';
 
@@ -20,7 +20,19 @@ type Request = ReviewChallenge & {
 	changes: { id: string; name: string; before: string | null; after: string | null }[];
 };
 
-async function review(ctx: OpContext, id?: string) {
+export async function registeredPolicy(ctx: DbContext, policy: string) {
+	const [registry] = await ctx.db.query<Parameters<typeof restore>[0]>(
+		`select p.digest as policy,p.required::text[] as required,'{}'::text[] as extra,
+ jsonb_agg(jsonb_build_object('key',o.key,'mount',o.mount,'path',o.location,'check',o.spec)) as definitions
+ from delivery.policy p join delivery.obligation o on o.key=any(p.required)
+ where p.digest=$1 group by p.digest,p.required`,
+		[policy]
+	);
+	if (!registry) throw new OpError(400, 'missing_policy');
+	return restore(registry);
+}
+
+async function review(ctx: DbContext, id?: string) {
 	if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
 	if (id) await ctx.db.query("select pg_advisory_xact_lock(hashtextextended('delivery.policy',0))");
 	const [r] = await ctx.db.query<Request>(
@@ -29,15 +41,7 @@ async function review(ctx: OpContext, id?: string) {
  from delivery.policy_request where signed_at is null and cancelled_at is null`
 	);
 	if (!r || (id && id !== r.id)) return null;
-	const [registry] = await ctx.db.query<Parameters<typeof restore>[0]>(
-		`select p.digest as policy,p.required::text[] as required,'{}'::text[] as extra,
- jsonb_agg(jsonb_build_object('key',o.key,'mount',o.mount,'path',o.location,'check',o.spec)) as definitions
- from delivery.policy p join delivery.obligation o on o.key=any(p.required)
- where p.digest=$1 group by p.digest,p.required`,
-		[r.policy]
-	);
-	if (!registry) throw new OpError(400, 'missing_policy');
-	const verified = restore(registry);
+	const verified = await registeredPolicy(ctx, r.policy);
 	const { challenge, nonce, challenge_user, challenge_expires, ...data } = r;
 	const payload = {
 		...data,
@@ -49,6 +53,12 @@ async function review(ctx: OpContext, id?: string) {
 		summary,
 		proof: { challenge, nonce, challenge_user, challenge_expires, digest: summary.digest }
 	};
+}
+
+// Both the trusted staging transaction and the owner see this exact payload.
+// Challenge material stays private to the signing ceremony.
+export async function pendingPolicy(ctx: DbContext) {
+	return (await review(ctx))?.summary ?? null;
 }
 
 async function current(ctx: OpContext, id: string) {
@@ -164,7 +174,7 @@ export const policyOps = [
 		kind: 'query',
 		description: 'Read the exact pending Live verification policy and gate changes.',
 		input: z.strictObject({}),
-		run: async (ctx) => (await review(ctx))?.summary ?? null
+		run: pendingPolicy
 	}),
 	defineOp({
 		name: 'policy.challenge',

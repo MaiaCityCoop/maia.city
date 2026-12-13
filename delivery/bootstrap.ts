@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 import { gitBlobId } from '../api/gates/git-oid';
-import { trustedCheckout } from './actions';
+import { trustedCheckout, verifyOrigin } from './actions';
 import { verifiedArtifact } from './artifact';
-import { verifyOrigin } from './operator';
 
 // Offline integrity check only. The reviewer supplies the archive pin independently
 // after checking build provenance. Nothing here issues deployment authorization.

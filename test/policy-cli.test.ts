@@ -3,6 +3,8 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { scannerTree } from './helpers/scanner-tree';
+import { reviewPins } from '../delivery/operator';
+import { digest } from '../api/gates/snapshot';
 import { gateDef } from './helpers/fixtures';
 import { test } from 'bun:test';
 import { tmpdir } from 'node:os';
@@ -19,10 +21,12 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 			execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
 		const path = 'gates/basic.test.ts';
 		const gate = gateDef(path, { scope: 'referenced' });
-		for (const name of [...scannerTree, path]) {
+		const added = gateDef('gates/new.test.ts', { scope: 'global' });
+		for (const name of [...scannerTree, path, added.spec.path]) {
 			const f = join(dir, name);
 			mkdirSync(dirname(f), { recursive: true });
-			writeFileSync(f, name === path ? Buffer.from(gate.source.base64, 'base64') : '{}');
+			const source = [gate, added].find((g) => g.spec.path === name)?.source;
+			writeFileSync(f, source ? Buffer.from(source.base64, 'base64') : '{}');
 		}
 		git('init', '-q');
 		git('add', '--all');
@@ -48,7 +52,43 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 
 		const staged = await stagePolicy(ctx, dir, request);
 		assert(staged.id);
-		assert.equal(staged.required, 1);
+		assert.equal(staged.checks, 1);
+		const approve = async (review: typeof staged, mode: string, previous: typeof staged | null) => {
+			const { digest: hash, ...payload } = review;
+			assert.equal(hash, digest('live-policy', payload));
+			assert.equal(review.mode, mode);
+			assert.equal(review.previous, previous?.policy ?? null);
+			assert.equal(review.predecessor, previous?.id ?? null);
+			assert.deepEqual(JSON.parse(JSON.stringify(review)), await run('policy.pending'));
+			assert.deepEqual(reviewPins(review), {
+				id: review.id,
+				base,
+				runner: base,
+				policy: review.policy,
+				previous: previous?.policy ?? null,
+				mode,
+				checks: review.checks,
+				changes: review.changes.length,
+				digest: hash
+			});
+			const key = await register(sql, actors.admin.id, 'policy-cli-' + mode);
+			const { challenge } = await run('policy.challenge', { id: review.id, digest: hash });
+			assert.deepEqual(await run('policy.pending'), review);
+			const { receipt } = await run('policy.sign', { id: review.id, response: key(challenge) });
+			assert.deepEqual(
+				(
+					await sql('select signed_payload from delivery.policy_request where id=$1', [review.id])
+				)[0].signed_payload,
+				review
+			);
+			const status = await inspect(ctx.db.pool);
+			assert.equal(status.policyReceipt?.request, review.id);
+			assert.equal(status.policyReceipt?.receipt, receipt);
+			assert.deepEqual(status.stream, { verified: base, runner: base, policy: review.policy });
+		};
+		assert.equal(staged.changes.length, 1);
+		assert.equal(staged.changes[0]?.after, first.def_hash);
+		assert.match(staged.changes[0]!.name, /^G-[0-9]+$/);
 		assert.deepEqual(await sql('select verified from delivery.stream'), []);
 		assert.equal(
 			(await sql('select id from delivery.policy_request where signed_at is null'))[0].id,
@@ -61,20 +101,11 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 		writeFileSync(join(dir, path), 'changed');
 		await assert.rejects(stagePolicy(ctx, dir, request), /Changed input/);
 
-		const key = await register(sql, actors.admin.id, 'policy-cli');
-		const { id, digest } = await run('policy.pending');
-		const { challenge } = await run('policy.challenge', { id, digest });
+		writeFileSync(join(dir, path), Buffer.from(gate.source.base64, 'base64'));
 		assert.equal((await inspect(ctx.db.pool)).policyReceipt, null);
-		const { receipt } = await run('policy.sign', { id, response: key(challenge) });
-		const installed = await inspect(ctx.db.pool);
-		assert.equal(installed.policyReceipt?.request, staged.id);
-		assert.equal(installed.policyReceipt?.receipt, receipt);
-		assert.deepEqual(installed.stream, { verified: base, runner: base, policy: reviewed.policy });
+		await approve(staged, 'install', null);
 		const { id: second } = await run('intent.create', { title: 'Second', state: 'working' });
-		await run('gate.define', {
-			...gateDef('gates/new.test.ts', { scope: 'global' }),
-			intent: second
-		});
+		const replacement = await run('gate.define', { ...added, intent: second });
 		const carried = reviewed.protected[0]!;
 		const next = await policyPlan(ctx, second);
 		assert.equal(next.required.length, 2);
@@ -94,7 +125,32 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 		await move(path);
 		assert.equal((await policyPlan(ctx, second)).policy, next.policy);
 		await run('gate.retire', { id: first.id, intent: second });
-		assert.equal((await policyPlan(ctx, second)).required.length, 1);
+		const replacementPlan = await policyPlan(ctx, second);
+		assert.equal(replacementPlan.required.length, 1);
+		const rotation = await stagePolicy(ctx, dir, {
+			...request,
+			intent: second,
+			policy: replacementPlan.policy
+		});
+		assert.deepEqual(
+			rotation.changes.map(({ id, before, after }) => [id, before, after]),
+			[
+				[first.id, first.def_hash, null],
+				[replacement.id, null, replacement.def_hash]
+			]
+		);
+		await approve(rotation, 'rotate', staged);
+		const undo = await stagePolicy(ctx, dir, {
+			...request,
+			intent: undefined,
+			rollback: staged.id
+		});
+		assert.equal(undo.rollback, staged.id);
+		assert.deepEqual(
+			undo.changes,
+			rotation.changes.map((change) => ({ ...change, before: change.after, after: change.before }))
+		);
+		await approve(undo, 'rollback', rotation);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

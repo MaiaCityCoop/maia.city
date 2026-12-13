@@ -1,9 +1,10 @@
-import { expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { fixtureGit } from './helpers/git';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { checkout, requireScannerInputs } from '../delivery/checkout';
+import { REPOSITORY } from '../api/urls';
+import { checkout, requireScannerInputs, verifyIntegration } from '../delivery/checkout';
 import { testFile } from '../delivery/verify';
 import { scannerTree } from './helpers/scanner-tree';
 
@@ -124,4 +125,110 @@ test('every measured scope requires eligible tracked data even when a placeholde
 		expect(() =>
 			requireScannerInputs(scannerTree.map((p) => (p === path ? replacement : p)))
 		).toThrow('Missing scanner input');
+});
+
+describe('offline integration proof', () => {
+	const origin = 'https://github.com/' + REPOSITORY + '.git';
+	const prefix = 'refs/remotes/origin/';
+	let root: string;
+	let ancestor: string;
+	let candidate: ReturnType<typeof verifyIntegration>;
+	beforeAll(() => {
+		root = realpathSync(mkdtempSync(join(tmpdir(), 'maia-integration-')));
+		const git = fixtureGit(root);
+		git('init', '-q');
+		git('remote', 'add', 'origin', origin);
+		const commit = (file: string) => {
+			writeFileSync(join(root, file), file);
+			git('add', file);
+			git('commit', '-qm', file);
+			return git('rev-parse', 'HEAD');
+		};
+		ancestor = commit('ancestor');
+		const base = commit('base');
+		git('checkout', '-q', '--detach', ancestor);
+		const head = commit('feature');
+		git('checkout', '-q', '--detach', base);
+		git('merge', '-q', '--no-ff', '-m', 'integration', head);
+		const merge = git('rev-parse', 'HEAD');
+		candidate = { pr: 811, base, head, merge, tree: git('rev-parse', 'HEAD^{tree}') };
+		for (const [name, sha] of Object.entries({
+			main: base,
+			'pr/811/head': head,
+			'pr/811/merge': merge
+		}))
+			git('update-ref', prefix + name, sha);
+	});
+	afterAll(() => rmSync(root, { recursive: true, force: true }));
+	let dir: string;
+	let git: ReturnType<typeof fixtureGit>;
+	beforeEach(() => {
+		dir = realpathSync(mkdtempSync(join(tmpdir(), 'maia-check-')));
+		cpSync(root, dir, { recursive: true });
+		git = fixtureGit(dir);
+	});
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+	const verify = (edit: object = {}) =>
+		verifyIntegration(dir, {
+			repository: REPOSITORY,
+			headRepository: REPOSITORY,
+			...candidate,
+			...edit
+		});
+	test('only clean same-repository candidates with exact pins pass', () => {
+		expect(verify()).toEqual(candidate);
+		for (const edit of [
+			{ pr: 0 },
+			{ pr: '811' },
+			{ extra: true },
+			{ repository: 'fork/repo' },
+			{ headRepository: 'fork/repo' },
+			{ head: candidate.base },
+			{ tree: git('rev-parse', candidate.head + '^{tree}') },
+			{ merge: ancestor }
+		])
+			expect(() => verify(edit)).toThrow();
+		writeFileSync(join(dir, 'feature'), 'different');
+		expect(() => verify()).toThrow();
+	});
+	test('both fetch and push URLs must match', () => {
+		for (const key of ['remote.origin.pushurl', 'remote.origin.url']) {
+			git('config', key, 'https://github.com/fork/repo');
+			expect(() => verify()).toThrow();
+			git('config', key, origin);
+		}
+		expect(verify()).toEqual(candidate);
+	});
+	for (const name of ['main', 'pr/811/head', 'pr/811/merge'])
+		test('reject stale, missing and symbolic ' + name, () => {
+			const ref = prefix + name;
+			const prior = git('rev-parse', ref);
+			git('update-ref', ref, ancestor);
+			expect(() => verify()).toThrow();
+			git('update-ref', '-d', ref);
+			expect(() => verify()).toThrow();
+			git('update-ref', 'refs/heads/alias', prior);
+			git('symbolic-ref', ref, 'refs/heads/alias');
+			expect(() => verify()).toThrow();
+		});
+	test('replace refs cannot substitute an object', () => {
+		git('replace', candidate.merge, candidate.head);
+		expect(() => verify()).toThrow('Replaced integration object');
+	});
+	check('reject single, reversed, duplicate and extra parents even with matching refs', () => {
+		const { base, head, merge } = candidate;
+		const raw = git('cat-file', 'commit', merge);
+		const path = join(dir, '.git', 'fixture-commit');
+		// Write the raw commit because commit-tree deduplicates parents.
+		for (const parents of [[base], [head, base], [base, head, head], [base, head, ancestor]]) {
+			writeFileSync(
+				path,
+				raw.replace(/^parent .*\nparent .*$/m, parents.map((p) => 'parent ' + p).join('\n')) + '\n'
+			);
+			const bad = git('hash-object', '-t', 'commit', '-w', path);
+			git('update-ref', prefix + 'pr/811/merge', bad);
+			git('update-ref', 'HEAD', bad);
+			expect(() => verify({ merge: bad })).toThrow('Integration tree or parents');
+		}
+	});
 });

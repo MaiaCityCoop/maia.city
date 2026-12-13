@@ -71,18 +71,26 @@ export async function liveOp(page: Page, name: string, input: object) {
 // Exercise the real browser passkey prompt against synthetic policy operations only.
 export async function reviewPolicy(
 	page: Page,
-	install?: { token: string; failure?: 'missing' | 'invalid' | 'lost' }
+	install?: { token: string; failure?: 'missing' | 'invalid' | 'lost' | 'challenge' }
 ) {
 	const id = crypto.randomUUID(),
 		digest = 'a'.repeat(64),
 		receipt = 'f'.repeat(64);
-	const changes = Array.from({ length: 22 }, (_, i) => ({
-		name: `G-${i + 1}`,
-		before: i.toString(16).padStart(64, '0'),
-		after: null
-	}));
+	const changes = [
+		...Array.from({ length: 22 }, (_, i) => ({
+			id: crypto.randomUUID(),
+			name: `G-${i + 1}`,
+			before: i.toString(16).padStart(64, '0'),
+			after: null
+		})),
+		{ id: crypto.randomUUID(), name: 'G-23', before: null, after: '1'.repeat(64) },
+		{ id: crypto.randomUUID(), name: 'G-24', before: '2'.repeat(64), after: '3'.repeat(64) }
+	];
 	const policy = {
 		id,
+		intent: crypto.randomUUID(),
+		predecessor: install ? null : crypto.randomUUID(),
+		rollback: null,
 		digest,
 		base: 'b'.repeat(40),
 		runner: (install ? 'b' : 'c').repeat(40),
@@ -109,6 +117,7 @@ export async function reviewPolicy(
 			expect(req.postDataJSON()).toEqual({ id, digest });
 			return r.fulfill({
 				json: {
+					digest: install?.failure === 'challenge' ? policy.policy : digest,
 					challenge: Buffer.alloc(32, 7).toString('base64url'),
 					rpId: 'localhost',
 					userVerification: 'required'
@@ -133,17 +142,52 @@ export async function reviewPolicy(
 	await expect(dialog.getByRole('listitem')).toHaveCount(changes.length);
 	expect(await dialog.locator('code').allTextContents()).toEqual([
 		id,
+		policy.intent,
+		policy.predecessor ?? 'None',
+		'None',
 		policy.base,
 		policy.runner,
 		policy.previous ?? 'None',
 		policy.policy,
 		digest,
-		...changes.map((c) => c.before)
+		...changes.flatMap((c) => [c.id, c.before, c.after].filter(Boolean))
 	]);
+	await expect(dialog).toContainText('22 retirements');
+	await expect(dialog).toContainText('Add G-23');
+	await expect(dialog).toContainText('Update G-24');
+	const staged = dialog.getByLabel('Staged review digest');
+	const sign = dialog.getByRole('button', { name: 'Sign policy with passkey' });
+	await expect(staged).toHaveValue('');
+	await expect(sign).toBeDisabled();
+	for (const wrong of [
+		digest.slice(0, -1),
+		`${digest}a`,
+		policy.policy,
+		`${digest.slice(0, -1)}b`
+	]) {
+		await staged.fill(wrong);
+		await expect(dialog.getByRole('status')).toContainText('Digest mismatch');
+		await expect(sign).toBeDisabled();
+	}
+	await staged.fill(digest);
+	await expect(sign).toBeEnabled();
 	await dialog.getByRole('button', { name: 'Close' }).click();
 	expect(calls).toEqual(['pending']);
 	await open.click();
-	await dialog.getByRole('button', { name: 'Sign policy with passkey' }).click();
+	await expect(staged).toHaveValue('');
+	await expect(sign).toBeDisabled();
+	await staged.fill(digest);
+	await expect(dialog.getByRole('status')).toHaveText('Review digests match.');
+	expect(calls).toEqual(['pending', 'pending']);
+	await sign.click();
+	if (install?.failure === 'challenge') {
+		await expect(dialog.getByRole('alert')).toContainText('Challenge digest mismatch');
+		await expect(sign).toHaveCount(0);
+		expect(calls).toEqual(['pending', 'pending', 'challenge']);
+		await dialog.getByRole('button', { name: 'Close' }).click();
+		await page.unroute(route);
+		return;
+	}
 	if (install?.failure) {
 		await expect(dialog.getByRole('alert')).toBeVisible();
 		await expect(dialog.getByRole('status')).toContainText('Check the signed policy in Live');
