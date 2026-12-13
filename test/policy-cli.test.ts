@@ -13,6 +13,7 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 	const dir = mkdtempSync(join(tmpdir(), 'policy-check-'));
 	try {
 		const { policyPlan } = await import('../api/ops/policy-plan');
+		const { inspect } = await import('../delivery/inspect');
 		const { stagePolicy } = await import('../delivery/policy');
 		const git = (...args: string[]) =>
 			execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
@@ -63,7 +64,12 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 		const key = await register(sql, actors.admin.id, 'policy-cli');
 		const { id, digest } = await run('policy.pending');
 		const { challenge } = await run('policy.challenge', { id, digest });
-		await run('policy.sign', { id, response: key(challenge) });
+		assert.equal((await inspect(ctx.db.pool)).policyReceipt, null);
+		const { receipt } = await run('policy.sign', { id, response: key(challenge) });
+		const installed = await inspect(ctx.db.pool);
+		assert.equal(installed.policyReceipt?.request, staged.id);
+		assert.equal(installed.policyReceipt?.receipt, receipt);
+		assert.deepEqual(installed.stream, { verified: base, runner: base, policy: reviewed.policy });
 		const { id: second } = await run('intent.create', { title: 'Second', state: 'working' });
 		await run('gate.define', {
 			...gateDef('gates/new.test.ts', { scope: 'global' }),

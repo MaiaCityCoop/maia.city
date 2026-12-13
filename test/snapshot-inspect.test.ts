@@ -9,6 +9,7 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 	expect(await status()).toMatchObject({
 		installed: true,
 		stream: null,
+		policyReceipt: null,
 		stageable: null,
 		signed: null
 	});
@@ -67,6 +68,7 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 			expect(await status()).toEqual({
 				installed: false,
 				stream: null,
+				policyReceipt: null,
 				stageable: null,
 				signed: null,
 				blockers: null
@@ -160,6 +162,50 @@ test('leased and parked check runs block activation until reconciled without exp
 		requirePolicyWindow(cleared);
 	} finally {
 		await sql("delete from forge_outbox where key like 'inspect-check:%'");
+	}
+});
+
+test('only the latest unambiguous receipt matching the stream is public', async () => {
+	await activate();
+	const receipt = 'a'.repeat(64);
+	const seed = async (hash: string, seconds: number) =>
+		(
+			await sql(
+				`insert into delivery.policy_request
+ (intent,base,runner,policy,changes,signed_by,assertion,receipt,signed_at)
+ select gen_random_uuid(),verified,runner,policy,'[]','private-owner','{"private":true}',$1,
+ timestamptz '2026-01-01 00:00:00+00' + $2 * interval '1 second' from delivery.stream returning id`,
+				[hash, seconds]
+			)
+		)[0].id;
+	try {
+		expect((await status()).policyReceipt).toBeNull();
+		const request = await seed(receipt, 0);
+		await sql('update delivery.stream set verified=$1', ['d'.repeat(40)]);
+		const view = await status();
+		expect(view.policyReceipt).toEqual({
+			request,
+			base: 'a'.repeat(40),
+			signedAt: expect.any(String),
+			receipt
+		});
+		expect(Date.parse(view.policyReceipt!.signedAt)).toBe(Date.UTC(2026, 0, 1));
+		expect(JSON.stringify(view)).not.toContain('private');
+		const latest = await seed('b'.repeat(64), 1);
+		await sql('update delivery.policy_request set runner=$2 where id=$1', [latest, 'c'.repeat(40)]);
+		expect((await status()).policyReceipt).toBeNull();
+		await sql(
+			'update delivery.policy_request set runner=(select runner from delivery.stream), cancelled_at=now() where id=$1',
+			[latest]
+		);
+		expect((await status()).policyReceipt).toBeNull();
+		await sql('update delivery.policy_request set cancelled_at=null where id=$1', [latest]);
+		await seed('c'.repeat(64), 1);
+		expect((await status()).policyReceipt).toBeNull();
+	} finally {
+		await sql("delete from delivery.policy_request where signed_by='private-owner'");
+		await sql('delete from delivery.stream');
+		await sql('delete from delivery.policy where digest=$1', ['1'.repeat(64)]);
 	}
 });
 

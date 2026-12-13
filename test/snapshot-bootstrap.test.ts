@@ -12,12 +12,21 @@ import { releaseFixture } from './helpers/release-fixture';
 const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 const step = 'env/20261213002100_delivery_reapproval.sql';
-const fixture = (sha: string, edit: (files: Map<string, string>) => void) =>
-	releaseFixture(sha, (files) => {
-		files.set('db/migrations/' + step, 'select 2');
-		files.set('db/migrations/lock/' + step + '.blake3', sourceHash(Buffer.from('select 2')));
-		edit(files);
-	});
+const activation = 'build/activate/index.html';
+const fixture = (
+	sha: string,
+	edit: (files: Map<string, string>) => void,
+	page: string | null = 'app'
+) =>
+	releaseFixture(
+		sha,
+		(files) => {
+			files.set('db/migrations/' + step, 'select 2');
+			files.set('db/migrations/lock/' + step + '.blake3', sourceHash(Buffer.from('select 2')));
+			edit(files);
+		},
+		page === null ? {} : { [activation]: page }
+	);
 
 test('offline bootstrap pins the local main ref and archive and rejects a self-consistent substitute', () => {
 	const temp = realpathSync(mkdtempSync(join(tmpdir(), 'maia-bootstrap-')));
@@ -62,11 +71,18 @@ test('offline bootstrap pins the local main ref and archive and rejects a self-c
 		expect(() => verifyBootstrap(root, previous, archive, digest)).toThrow('checkout changed');
 		for (const value of ['', digest.slice(0, 63), 'a'.repeat(64)])
 			expect(() => verifyBootstrap(root, main, archive, value)).toThrow('digest');
-		const substitute = (edit: (files: Map<string, string>) => void) => {
-			const replacement = fixture(main, edit);
+		const substitute = (edit: (files: Map<string, string>) => void, page?: string | null) => {
+			const replacement = fixture(main, edit, page);
 			writeFileSync(archive, replacement);
 			return () => verifyBootstrap(root, main, archive, sha(replacement));
 		};
+		// Regenerate the manifest for each substitute. Only the reviewed archive pin
+		// can distinguish different, internally consistent generated page bytes.
+		const replacePage = (page: string | null) => substitute(() => {}, page);
+		expect(replacePage(null)).toThrow('Missing activation page');
+		expect(replacePage('')).toThrow('Empty output ' + activation);
+		replacePage('tampered');
+		expect(verify).toThrow('digest mismatch');
 		expect(substitute((files) => files.set('candidate', `${previous}\n`))).toThrow(
 			'candidate mismatch'
 		);

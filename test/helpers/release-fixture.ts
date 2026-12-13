@@ -3,7 +3,11 @@ import { createHash } from 'node:crypto';
 import { sourceHash } from '../../api/gates/snapshot';
 import { artifactHeader } from '../../delivery/artifact';
 
-export function releaseFixture(candidate: string, edit?: (files: Map<string, string>) => void) {
+export function releaseFixture(
+	candidate: string,
+	edit?: (files: Map<string, string>) => void,
+	site: Record<`build/${string}`, string> = {}
+) {
 	const files = new Map(
 		Object.entries({
 			candidate: candidate + '\n',
@@ -18,7 +22,8 @@ export function releaseFixture(candidate: string, edit?: (files: Map<string, str
 			'build/404.html': 'app',
 			'build/index.html': 'app',
 			'build/_app/immutable/entry/app.fixture.js': 'export {}',
-			'build/_app/immutable/entry/start.fixture.js': 'export {}'
+			'build/_app/immutable/entry/start.fixture.js': 'export {}',
+			...site
 		})
 	);
 	const locks: Record<string, string> = {};

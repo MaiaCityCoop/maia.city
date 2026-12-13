@@ -17,6 +17,8 @@ export function verifyBootstrap(
 	const git = trustedCheckout(root, reviewedMain);
 	verifyOrigin(git, reviewedMain);
 	const { hash: artifact, files } = verifiedArtifact(archive, reviewedMain, expectedDigest);
+	// The initial signer must be able to reach policy review without the board.
+	if (!files.get('build/activate/index.html')?.length) throw Error('Missing activation page');
 	const inputs = [
 		'neon.ts',
 		'api/jobs.ts',

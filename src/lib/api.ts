@@ -97,6 +97,12 @@ export function refreshToken() {
 	pending = null;
 }
 
+export async function signInWithPasskey() {
+	const res = await authClient.signIn.passkey();
+	if (res.error) throw new Error(res.error.message ?? 'Your passkey did not confirm. Try again.');
+	refreshToken();
+}
+
 /**
  * I-314: the one step-up for Better Auth's sensitive endpoints (the session list, deleting the
  * account), which want a session younger than freshAge. A passkey sign-in makes a new, fresh
@@ -104,9 +110,7 @@ export function refreshToken() {
  * stays required on the account system.
  */
 export async function confirmWithPasskey(userId: string): Promise<void> {
-	const res = await authClient.signIn.passkey();
-	if (res.error) throw new Error(res.error.message ?? 'Your passkey did not confirm. Try again.');
-	refreshToken();
+	await signInWithPasskey();
 	const now = await authClient.getSession();
 	if (now.data?.user.id !== userId)
 		throw new Error('That passkey belongs to another account. Use the one for this account.');

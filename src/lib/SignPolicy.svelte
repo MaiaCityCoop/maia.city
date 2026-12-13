@@ -18,8 +18,10 @@
 	let dialog = $state<HTMLDialogElement>();
 	let pending = $state.raw<Policy | null>(null);
 	let note = $state('');
+	let receipt = $state('');
 	const review = action(async (selected?: Policy) => {
 		note = '';
+		receipt = '';
 		if (!selected) {
 			pending = null;
 			if (!dialog) return;
@@ -35,8 +37,13 @@
 			{ id, digest }
 		);
 		const response = await startAuthentication({ optionsJSON });
-		await op('policy.sign', { id, response });
+		// Once submitted, a lost response must be reconciled before another review.
 		pending = null;
+		note = 'Check the signed policy in Live before starting another review.';
+		const result = await op<{ receipt: string }>('policy.sign', { id, response });
+		if (typeof result?.receipt !== 'string' || !/^[a-f0-9]{64}$/.test(result.receipt))
+			throw new Error('Missing policy receipt.');
+		receipt = result.receipt;
 		note = 'Policy signed. Release approval is separate.';
 	});
 </script>
@@ -105,7 +112,11 @@
 				{review.busy ? 'Signing…' : 'Sign policy with passkey'}
 			</button>
 		{:else}
-			<p role="status">{review.busy ? 'Loading policy…' : note}</p>
+			<p role="status">{review.busy ? (note ? 'Signing…' : 'Loading policy…') : note}</p>
+		{/if}
+		{#if receipt}
+			<p>Save this receipt for the operator to compare with Live.</p>
+			<code>{receipt}</code>
 		{/if}
 		{#if review.error}
 			<p role="alert" class="error">{review.error}</p>

@@ -69,9 +69,13 @@ export async function liveOp(page: Page, name: string, input: object) {
 }
 
 // Exercise the real browser passkey prompt against synthetic policy operations only.
-export async function reviewPolicy(page: Page) {
+export async function reviewPolicy(
+	page: Page,
+	install?: { token: string; failure?: 'missing' | 'invalid' | 'lost' }
+) {
 	const id = crypto.randomUUID(),
-		digest = 'a'.repeat(64);
+		digest = 'a'.repeat(64),
+		receipt = 'f'.repeat(64);
 	const changes = Array.from({ length: 22 }, (_, i) => ({
 		name: `G-${i + 1}`,
 		before: i.toString(16).padStart(64, '0'),
@@ -81,10 +85,10 @@ export async function reviewPolicy(page: Page) {
 		id,
 		digest,
 		base: 'b'.repeat(40),
-		runner: 'c'.repeat(40),
+		runner: (install ? 'b' : 'c').repeat(40),
 		policy: 'd'.repeat(64),
-		previous: 'e'.repeat(64),
-		mode: 'rotate',
+		previous: install ? null : 'e'.repeat(64),
+		mode: install ? 'install' : 'rotate',
 		checks: 400,
 		changes
 	};
@@ -92,6 +96,8 @@ export async function reviewPolicy(page: Page) {
 	const route = '**/api/op/policy.*';
 	await page.route(route, async (r) => {
 		const req = r.request();
+		expect(req.method()).toBe('POST');
+		if (install) expect(req.headers().authorization).toBe(`Bearer ${install.token}`);
 		const name = req.url().split('.').at(-1)!;
 		calls.push(name);
 		if (name === 'pending')
@@ -114,17 +120,22 @@ export async function reviewPolicy(page: Page) {
 			id,
 			response: { type: 'public-key', response: { signature: expect.any(String) } }
 		});
-		await r.fulfill({ json: { signed: true } });
+		if (install?.failure === 'lost') return r.abort();
+		if (install?.failure === 'missing') return r.fulfill({ json: {} });
+		await r.fulfill({
+			json: { receipt: install?.failure === 'invalid' ? 'x'.repeat(64) : receipt }
+		});
 	});
 	const open = page.getByRole('button', { name: 'Review policy' });
 	const dialog = page.getByRole('dialog', { name: 'Verification policy' });
 	await open.click();
+	await expect(dialog.getByText(`Policy ${policy.mode}`, { exact: true })).toBeVisible();
 	await expect(dialog.getByRole('listitem')).toHaveCount(changes.length);
 	expect(await dialog.locator('code').allTextContents()).toEqual([
 		id,
 		policy.base,
 		policy.runner,
-		policy.previous,
+		policy.previous ?? 'None',
 		policy.policy,
 		digest,
 		...changes.map((c) => c.before)
@@ -133,10 +144,22 @@ export async function reviewPolicy(page: Page) {
 	expect(calls).toEqual(['pending']);
 	await open.click();
 	await dialog.getByRole('button', { name: 'Sign policy with passkey' }).click();
-	await expect(dialog.getByRole('status')).toContainText('Policy signed');
+	if (install?.failure) {
+		await expect(dialog.getByRole('alert')).toBeVisible();
+		await expect(dialog.getByRole('status')).toContainText('Check the signed policy in Live');
+		await expect(dialog).not.toContainText('Policy signed.');
+		await expect(dialog.locator('code')).toHaveCount(0);
+		await expect(dialog.getByRole('button', { name: 'Sign policy with passkey' })).toHaveCount(0);
+	} else {
+		await expect(dialog.getByRole('status')).toContainText(
+			'Policy signed. Release approval is separate.'
+		);
+		await expect(dialog.getByText(receipt, { exact: true })).toBeVisible();
+	}
 	await dialog.getByRole('button', { name: 'Close' }).click();
 	await open.click();
 	await expect(dialog.getByRole('status')).toContainText('No policy');
+	await expect(dialog.getByText(receipt, { exact: true })).toHaveCount(0);
 	await expect(dialog.getByRole('button', { name: 'Sign policy with passkey' })).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Close' }).click();
 	expect(calls).toEqual(['pending', 'pending', 'challenge', 'sign', 'pending']);

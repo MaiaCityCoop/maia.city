@@ -8,6 +8,7 @@ type Pins = {
 	verifier: string;
 };
 type Status = {
+	policyReceipt: { request: string; base: string; signedAt: string; receipt: string } | null;
 	stream: { verified: string; runner: string; policy: string } | null;
 	stageable: Pins | null;
 	signed: Pins | null;
@@ -87,13 +88,24 @@ export async function inspect(db: Pool) {
 		rows: [{ installed }]
 	} = await db.query<{ installed: boolean }>(readiness);
 	if (!installed)
-		return { installed: false, stream: null, stageable: null, signed: null, blockers: null };
+		return {
+			installed: false,
+			stream: null,
+			policyReceipt: null,
+			stageable: null,
+			signed: null,
+			blockers: null
+		};
 	const {
 		rows: [status]
 	} = await db.query<Status>(`
  with unsent as (
    select w.*, delivery.legacy_effect(w) as legacy, (w.kind='pr' and not delivery.valid_pr(w)) as legacy_pr, (adapter='claudeTasks' or kind='fire' or body->>'kind'='fire') as worker
    from public.forge_outbox w where sent_at is null
+ ), latest as (
+   -- Match after selecting the last signature so older approvals cannot mask drift.
+   select id,base,runner,policy,signed_at,receipt,cancelled_at,count(*) over() as signatures
+   from delivery.policy_request where signed_at=(select max(signed_at) from delivery.policy_request)
  ), pins as (
    select j.id, jsonb_build_object('snapshot',j.id::text,'candidate',j.candidate,
     'manifest',j.manifest,'artifact',j.artifact,'verifier',j.run_id) as data
@@ -102,6 +114,9 @@ export async function inspect(db: Pool) {
      and not exists(select from public.release where state='pending')
  )
  select (select jsonb_build_object('verified',verified,'runner',runner,'policy',policy) from delivery.stream) as stream,
+ (select jsonb_build_object('request',r.id,'base',r.base,'signedAt',r.signed_at,'receipt',r.receipt)
+   from latest r join delivery.stream s using(runner,policy)
+   where r.signatures=1 and r.receipt is not null and r.cancelled_at is null) as "policyReceipt",
  (select data from pins p join delivery.stageable j using(id)
    where not exists(select from delivery.release where snapshot=p.id)) as stageable,
  (select data from pins p join delivery.release r on r.snapshot=p.id
