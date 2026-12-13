@@ -1,3 +1,4 @@
+import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-128) Content 3: an approved post goes out through Zernio and its state comes back. Only a post
 // a person approved is sent, keyed by its id so a retry never posts twice; Zernio schedules it;
 // reschedule and cancel go through Zernio; a verified webhook or the reconcile poll sets posted,
@@ -8,7 +9,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { useNetwork } from '../api/services/transport';
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
@@ -31,7 +32,7 @@ beforeAll(() => {
 	// Nothing in this file may reach Zernio: any call to it fails the test.
 	useNetwork(guard);
 });
-const { run, sql } = useLocal('gate-content-publish', { as: agent });
+const { provide, run, sql } = useLocal('gate-content-publish', { as: agent });
 beforeAll(async () => {
 	zernio = await import('../api/zernio');
 	app = (await import('../api/index')).app;
@@ -71,18 +72,14 @@ const webhook = (body: string, signature: string | null) =>
 	});
 
 test('without the live key the publisher is the fake, and it never reaches Zernio', async () => {
-	zernio.setPublisher(null);
 	expect(zernio.getPublisher().real).toBe(false);
 	await approvedPost('Day 1: the fake takes this.');
 	expect(outgoing).toEqual([]);
 	// Only live is given the key and the webhook secret.
-	const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
-	expect(deploy).toContain(
-		"ZERNIO_API_KEY: ${{ github.ref_name == 'live' && secrets.ZERNIO_API_KEY || '' }}"
-	);
-	expect(deploy).toContain(
-		"ZERNIO_WEBHOOK_SECRET: ${{ github.ref_name == 'live' && secrets.ZERNIO_WEBHOOK_SECRET || '' }}"
-	);
+	for (const name of ['ZERNIO_API_KEY', 'ZERNIO_WEBHOOK_SECRET']) {
+		expect(sampleRuntime('next')[name]).toBeUndefined();
+		expect(sampleRuntime('live')[name]).toBe('live-test-' + name);
+	}
 	// Zernio calls the live API function, never the static site at maia.city.
 	const { config, LIVE_API_URL } = await import('../api/config');
 	expect(config.zernio.webhookUrl).toBe(`${LIVE_API_URL}/webhooks/zernio`);
@@ -91,7 +88,7 @@ test('without the live key the publisher is the fake, and it never reaches Zerni
 
 test('only an approved post is sent, once, scheduled at Zernio', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const { id: story } = await run('stories.create_story', { title: 'Not approved' });
 	const { id: draft } = await run('stories.draft', {
 		story,
@@ -120,7 +117,7 @@ test('only an approved post is sent, once, scheduled at Zernio', async () => {
 
 test('reschedule and cancel go through Zernio', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const post = await approvedPost('Day 3: moved, then taken back.');
 	await run('stories.publish', { post });
 	const id = (await row(post)).external_id;
@@ -134,7 +131,7 @@ test('reschedule and cancel go through Zernio', async () => {
 
 test('a signed webhook sets posted and links the URL as an artifact; others change nothing', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const post = await approvedPost('Day 4: it went out.');
 	await run('stories.publish', { post });
 	const externalId = (await row(post)).external_id;
@@ -165,7 +162,7 @@ test('a signed webhook sets posted and links the URL as an artifact; others chan
 
 test('the reconcile poll brings back what a missed webhook would have said', async () => {
 	const fake = zernio.fakePublisher();
-	zernio.setPublisher(fake);
+	provide('publisher', fake);
 	const ok = await approvedPost('Day 5: published, webhook lost.');
 	const bad = await approvedPost('Day 5: failed, webhook lost.');
 	await run('stories.publish', { post: ok });

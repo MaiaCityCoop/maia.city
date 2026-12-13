@@ -8,10 +8,11 @@
 //     adapter are notes on the step that uses them (with the adapter's budget), never boxes; a loop
 //     is a back edge; the first step is a start and the last an end; the drawing is stable;
 //   - a picked subject lights the steps its states went through and rests on the step it is in;
-//   - subjects are named (I-xxx and title for an intent), not by a hash;
+//   - subjects are named (platform and story title for a post), not by a hash;
 //   - the canvas never fits a story so small that its text reads under 11 px, and no view's global
 //     style leaks into a flow node (the Waitlist's .mark pulled the icon over the text).
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import type { Lane, Outbox } from '../src/lib/flow/graph';
@@ -31,27 +32,19 @@ const files = (dir: string, ext: string): string[] =>
 				: []
 	);
 
-let stop = async () => {};
+const { sql } = useLocal('gate-story');
 let declarations: typeof import('../api/actors').declarations;
 let storyFaults: typeof import('../api/actors/story').storyFaults;
 let run: (name: string, input?: object) => Promise<any>;
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-story-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, admin);
 	declarations = (await import('../api/actors')).declarations;
 	storyFaults = (await import('../api/actors/story')).storyFaults;
 });
-afterAll(() => stop());
 
-const KINDS = ['intent', 'brain', 'billing', 'post', 'rule-evals', 'mail.invite'];
+const KINDS = ['brain', 'billing', 'post', 'rule-evals', 'mail.invite'];
 
 test('every actor kind that runs tells its story, and the story holds against its declaration', () => {
 	const ds = declarations();
@@ -70,10 +63,11 @@ test('every actor kind that runs tells its story, and the story holds against it
 		expect(storyFaults(d, d.story!)).toEqual([]);
 		for (const s of d.story!.steps) expect(s.title.length).toBeLessThanOrEqual(60);
 	}
-	const intent = ds.find((d) => d.kind === 'intent')!.story!;
-	expect(intent.lanes).toEqual(['You', 'Live', 'Cloud worker', 'GitHub']);
-	expect(intent.steps.at(-1)!.title).toMatch(/deploys/);
-	expect((intent.loops ?? []).map((l) => l.from)).toContain('check');
+	expect(ds.some((d) => d.kind === 'intent')).toBe(false);
+	const post = ds.find((d) => d.kind === 'post')!.story!;
+	expect(post.lanes).toEqual(['You', 'Live', 'Zernio']);
+	expect(post.steps.at(-1)!.title).toMatch(/records the failure/);
+	expect((post.loops ?? []).map((l) => l.from)).toEqual(['failed', 'hold']);
 	// A story that names an undeclared state, lane or adapter, or loops forward, is refused.
 	const bad = storyFaults(
 		{ kind: 'x', states: ['a', 'b'], effects: ['github'] },
@@ -97,40 +91,40 @@ test('every actor kind that runs tells its story, and the story holds against it
 
 const outbox: Outbox = {
 	waiting: 2,
-	adapters: [{ adapter: 'claudeTasks', writes: ['fire'], perMinute: 2, perHour: 90, waiting: 2 }]
+	adapters: [{ adapter: 'zernio', writes: ['publish'], perMinute: 2, perHour: 90, waiting: 2 }]
 };
-async function intentLane(): Promise<Lane> {
+async function postLane(): Promise<Lane> {
 	const { flows } = await run('actor.flows', { limit: 100 });
-	const lane = flows.find((l: Lane) => l.kind === 'intent') as Lane;
+	const lane = flows.find((l: Lane) => l.kind === 'post') as Lane;
 	lane.numbers.states = lane.numbers.states.map((s) => ({
 		...s,
 		instances:
-			s.state === 'working' ? 3 : s.state === 'starting' ? 1 : s.state === 'started' ? 2 : 0
+			s.state === 'publishing' ? 3 : s.state === 'scheduled' ? 2 : s.state === 'approved' ? 1 : 0
 	}));
 	return lane;
 }
 
 test('the story graph: one band per lane, steps in time order inside their band, plumbing as notes', async () => {
-	const lane = await intentLane();
-	expect(lane.story?.steps.length).toBe(9);
+	const lane = await postLane();
+	expect(lane.story?.steps.length).toBe(6);
 	const g = storyGraph([lane], outbox);
 	const bands = g.nodes.filter((n) => n.type === 'lane');
 	const steps = g.nodes.filter((n) => n.type === 'step');
-	expect(bands.map((b) => b.name)).toEqual(['You', 'Live', 'Cloud worker', 'GitHub']);
+	expect(bands.map((b) => b.name)).toEqual(['You', 'Live', 'Zernio']);
 	expect(steps.map((s) => s.name)).toEqual(lane.story!.steps.map((s) => s.title));
 	// No operation, outbox or adapter box: the plumbing is a note on the step that uses it.
 	expect(
 		g.nodes.filter((n) => ['operation', 'outbox', 'adapter', 'trigger'].includes(n.type))
 	).toEqual([]);
-	const start = steps.find((s) => s.id === 'step:intent:start')!;
-	expect(start.note).toMatch(/claudeTasks/);
+	const start = steps.find((s) => s.id === 'step:post:send')!;
+	expect(start.note).toMatch(/zernio/);
 	expect(start.note).toMatch(/90\/h/);
 	expect(start.note).toMatch(/2 waiting/);
 	// Live numbers: a step counts the subjects in its states.
 	expect(start.stats?.instances).toBe(3);
-	expect(steps.find((s) => s.id === 'step:intent:check')!.stats?.instances).toBe(3);
+	expect(steps.find((s) => s.id === 'step:post:hold')!.stats?.instances).toBe(2);
 	// A step with no state behind it says it is read from the trace.
-	expect(steps.find((s) => s.id === 'step:intent:deploy')!.traced).toBe(true);
+	expect(steps.find((s) => s.id === 'step:post:publish')!.traced).toBe(true);
 	// Time runs left to right: every step stands right of the steps it follows.
 	for (const e of g.edges.filter((e) => !e.back)) {
 		const [a, b] = [g.nodes.find((n) => n.id === e.from)!, g.nodes.find((n) => n.id === e.to)!];
@@ -151,8 +145,8 @@ test('the story graph: one band per lane, steps in time order inside their band,
 				);
 	// Loops back are back edges; the first step starts it, the last ends it.
 	const loops = g.edges.filter((e) => e.back);
-	expect(loops.map((e) => e.label)).toContain('red or conflict: a fix round');
-	expect(steps[0]!.start).toMatch(/You delegate/);
+	expect(loops.map((e) => e.label)).toEqual(['tried again', 'cancelled']);
+	expect(steps[0]!.start).toMatch(/You approve/);
 	expect(steps.at(-1)!.end).toBe(true);
 	// Stable whatever the order the flows come in.
 	const brain = (await run('actor.flows', { limit: 100 })).flows.find(
@@ -166,30 +160,50 @@ test('the story graph: one band per lane, steps in time order inside their band,
 	);
 });
 
+test('one story step aggregates subjects across its states', async () => {
+	const { flows } = await run('actor.flows', { limit: 100 });
+	const mail = (flows as Lane[]).find((l) => l.kind === 'mail.invite')!;
+	mail.numbers.states = mail.numbers.states.map((s) => ({
+		...s,
+		instances: s.state === 'sent' ? 1 : s.state === 'delivered' ? 2 : 0
+	}));
+	const step = storyGraph([mail], outbox).nodes.find((n) => n.id === 'step:mail.invite:deliver');
+	expect(step?.stats?.instances).toBe(3);
+});
+
 test('a picked subject lights the steps it went through and rests on the step it is in', async () => {
-	const lane = await intentLane();
+	const lane = await postLane();
 	const g = storyGraph([lane], outbox);
 	const lit = litOf(g, {
-		subject: 'intent:abc',
-		state: 'working',
+		subject: 'post:abc',
+		state: 'publishing',
 		steps: [
-			{ subject: 'intent:abc', type: 'delegate', from: 'idle', to: 'starting', outcome: 'ok' },
-			{ subject: 'intent:abc', type: 'started', from: 'starting', to: 'started', outcome: 'ok' },
-			{ subject: 'intent:abc', type: 'linked', from: 'started', to: 'working', outcome: 'ok' }
+			{ subject: 'post:abc', type: 'publish', from: 'approved', to: 'approved', outcome: 'ok' },
+			{ subject: 'post:abc', type: 'answer', from: 'approved', to: 'scheduled', outcome: 'ok' },
+			{ subject: 'post:abc', type: 'event', from: 'scheduled', to: 'publishing', outcome: 'ok' }
 		],
 		waiting: []
 	});
 	expect([...lit.nodes].sort()).toEqual(
-		['step:intent:check', 'step:intent:delegate', 'step:intent:start'].sort()
+		['step:post:hold', 'step:post:approve', 'step:post:send'].sort()
 	);
-	expect(lit.here).toBe('step:intent:check');
+	expect(lit.here).toBe('step:post:send');
 });
 
 test('subjects are named, the text stays readable, and no global style leaks into a flow node', async () => {
-	await run('intent.create', { title: 'A flow subject' });
+	const { id: story } = await run('stories.create_story', { title: 'A flow subject' });
+	const { id: post } = await run('stories.draft', {
+		story,
+		platform: 'x',
+		type: 'text',
+		content: { text: 'A flow subject' }
+	});
+	await sql("INSERT INTO actor (kind,key,state) VALUES ('post',$1,'approved')", [post]);
 	const { flows } = await run('actor.flows', { limit: 100 });
 	for (const l of flows as Lane[]) for (const s of l.subjects) expect(s).toHaveProperty('label');
-	expect(read('api/ops/actor-flows.ts')).toMatch(/'I-' \|\| i\.seq/);
+	expect((flows as Lane[]).find((l) => l.kind === 'post')!.subjects).toContainEqual(
+		expect.objectContaining({ subject: 'post:' + post, label: 'x: A flow subject' })
+	);
 	expect(READABLE).toBeGreaterThanOrEqual(1);
 	expect(read('src/lib/flow/Canvas.svelte')).toMatch(/READABLE/);
 	// A bare :global(.class) in any view reaches every node of the canvas.

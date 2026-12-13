@@ -49,3 +49,40 @@ describe('rule 6: service clients are made only inside their seams', () => {
 	});
 	test('this repository has none', () => expect(measure('sdk-outside-seams').count).toBe(0));
 });
+
+test('late local setup enables delivery only on localhost and never permits a deployed test setting', () => {
+	const probe = `
+		import assert from 'node:assert/strict';
+		import { isPglite } from './api/config';
+		import { requireLiveDelivery } from './api/ops/delivery';
+		import { assertDeployed } from './api/adapters/boot';
+		assert.equal(isPglite(), false);
+		if (process.env.NEON_BRANCH === 'live') {
+			requireLiveDelivery();
+			assert.throws(assertDeployed, /ZERNIO_API_KEY/);
+		} else if (process.env.NEON_BRANCH === 'next') {
+			assert.throws(requireLiveDelivery, { status: 403, code: 'not_live' });
+			if (process.env.MAIA_DB) assert.throws(assertDeployed, /MAIA_DB/);
+			else assertDeployed();
+		} else {
+			assert.throws(requireLiveDelivery, /not_live/);
+			const { startTestLocal } = await import('./test/helpers/local');
+			const local = await startTestLocal('config-seams');
+			try {
+				assert.equal(isPglite(), true);
+				requireLiveDelivery();
+				assert.throws(assertDeployed, /MAIA_DB/);
+			} finally { await local.stop(); }
+		}`;
+	for (const env of [
+		{},
+		{ NEON_BRANCH: 'next' },
+		{ NEON_BRANCH: 'next', MAIA_DB: 'pglite' },
+		{ NEON_BRANCH: 'live' }
+	]) {
+		const r = Bun.spawnSync([process.execPath, '--no-env-file', '-e', probe], {
+			env: { API_URL: 'http://localhost:0', ...env }
+		});
+		expect(r.exitCode, r.stderr.toString()).toBe(0);
+	}
+}, 15000);

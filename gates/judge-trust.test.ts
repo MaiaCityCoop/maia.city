@@ -1,3 +1,4 @@
+import { claims as fixture } from '../test/helpers/fixtures';
 // G-1 The judge accepts only trusted reports. A gate source: stored on live by hash.
 import { beforeAll, expect, test } from 'bun:test';
 import {
@@ -9,8 +10,7 @@ import {
 	type JWK,
 	type JWTVerifyGetKey
 } from 'jose';
-import { CI_AUDIENCE, CI_ISSUER, CI_RUNNER_WORKFLOW, verifyCiToken } from '../api/ci';
-import { claims as ciClaims } from '../test/helpers/fixtures';
+import { CI_AUDIENCE, CI_ISSUER, CI_BILLING_WORKFLOW, verifyCiToken } from '../api/ci';
 
 type Key = Awaited<ReturnType<typeof generateKeyPair>>['privateKey'] | Uint8Array;
 type Opts = { iss?: string; aud?: string; key?: Key; alg?: string; exp?: number; nbf?: number };
@@ -42,18 +42,21 @@ beforeAll(async () => {
 const sha = 'a'.repeat(40);
 const good = {
 	repository: 'MaiaCityCoop/maia.city',
-	job_workflow_ref: CI_RUNNER_WORKFLOW,
-	event_name: 'pull_request',
-	ref: 'refs/pull/61/merge',
+	job_workflow_ref: CI_BILLING_WORKFLOW,
+	event_name: 'workflow_dispatch',
+	ref: 'refs/heads/main',
 	sha,
 	run_id: '1'
 };
 const verify = async (claims: Record<string, unknown>, opts?: Opts) =>
 	verifyCiToken(`Bearer ${await sign(claims, opts)}`, keys);
 
-test('a run of the pinned runner on a PR or on main is trusted, with commit and PR from the token', async () => {
-	expect(await verify(good)).toEqual(ciClaims.pr(61, sha, { runId: '1' }));
-	expect((await verify({ ...good, event_name: 'push', ref: 'refs/heads/main' })).pr).toBeNull();
+test('the only generic CI identity is pinned billing on main, never PR code or a branch push', async () => {
+	expect(await verify(good)).toEqual(fixture.main(sha, { runId: '1' }));
+	expect((await verify({ ...good, event_name: 'workflow_run' })).runner).toBe('billing');
+	for (const event_name of ['pull_request', 'merge_group', 'push', 'schedule']) {
+		await expect(verify({ ...good, event_name })).rejects.toThrow(/untrusted/);
+	}
 });
 
 test('everything else is refused', async () => {
@@ -74,9 +77,9 @@ test('everything else is refused', async () => {
 				...good,
 				job_workflow_ref: 'MaiaCityCoop/maia.city/.github/workflows/other.yml@refs/heads/main'
 			}),
-		() => verify({ ...good, event_name: 'workflow_dispatch' }),
+		() => verify({ ...good, event_name: 'pull_request', ref: 'refs/pull/61/merge' }),
 		() => verify({ ...good, event_name: 'push', ref: 'refs/heads/feature' }),
-		() => verify({ ...good, ref: 'refs/heads/main' }),
+		() => verify({ ...good, ref: 'refs/heads/live' }),
 		() => verify({ ...good, sha: 'short' })
 	];
 	for (const r of refused) await expect(r()).rejects.toThrow(/untrusted/);

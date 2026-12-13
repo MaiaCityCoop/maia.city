@@ -138,13 +138,13 @@
 
 {#if why}
 	<AsideSection heading="Waits here">
-		<p class="why">{why}</p>
+		<p class="why text-sm">{why}</p>
 	</AsideSection>
 {/if}
 
 {#if moves.length}
 	<AsideSection heading="Transitions">
-		<ul>
+		<ul class="text-sm">
 			{#each moves as [from, to] (`${from}>${to}`)}
 				<li>{from} &rarr; {to} · <strong>{taken(from, to)}</strong> taken</li>
 			{/each}
@@ -154,7 +154,7 @@
 
 {#if n.type === 'outbox'}
 	<AsideSection heading="Per adapter">
-		<ul>
+		<ul class="text-sm">
 			{#each outbox.adapters as a (a.adapter)}
 				<li>
 					<strong>{a.adapter}</strong>: {a.waiting} waiting · {a.perMinute}/min · {a.perHour}/h
@@ -166,7 +166,7 @@
 
 {#if steps.length}
 	<AsideSection heading={`Route of ${route?.subject}`}>
-		<ol>
+		<ol class="text-sm">
 			{#each steps as s, i (i)}
 				<li class:bad={s.outcome !== 'ok'}>
 					<strong>{s.type}</strong>, {s.from} &rarr; {s.to}{#if s.outcome !== 'ok'}
@@ -180,10 +180,10 @@
 
 {#if mail}
 	<AsideSection heading="The mail">
-		<p class="meta">{mail.template} · {mail.stream} · {mail.trigger}</p>
+		<p class="meta text-sm">{mail.template} · {mail.stream} · {mail.trigger}</p>
 		<p><strong>{mail.mail.subject}</strong></p>
 		<pre>{mail.mail.text}</pre>
-		<p class="meta">
+		<p class="meta text-sm">
 			{mail.numbers.total} sent · {mail.numbers.delivered} delivered · {mail.numbers.opened} opened
 			·
 			{mail.numbers.bounced} bounced · {mail.numbers.failed} failed · last
@@ -197,20 +197,17 @@
 	ol {
 		margin: 0;
 		padding-left: 1.1rem;
-		font-size: var(--text-sm);
 		overflow-wrap: anywhere;
 	}
 	.why {
 		margin: 0;
 		color: var(--amber-dark);
-		font-size: var(--text-sm);
 	}
 	.bad {
 		color: var(--red);
 	}
 	.meta {
 		color: var(--muted);
-		font-size: var(--text-sm);
 	}
 	pre {
 		max-height: 14rem;

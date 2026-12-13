@@ -1,14 +1,14 @@
+import type { AiMessage } from '../api/ai';
 // I-221: avenMAIA finishes a simple board action in one turn. Seen 2026-12-09: "please delegate
 // intent 211 and 212" spent her 8 steps on 5 searches (a search matched its whole text, so
 // "intent get delegate" found nothing), a 500-row list, two reads and one execute with `to`
 // beside input instead of inside it; live answered bad_input and she only said she stopped.
 // Now one search with several words answers every op it names, a key outside op/input/each/fields
 // is refused saying where it belongs, and a turn that ends on a failed call says that error.
-import { beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
-let setAiGateway: (g: any) => void;
 const admin: User = {
 	id: 'u-one-turn',
 	name: 'Ada',
@@ -16,27 +16,23 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { run: runOp } = useLocal('gate-one-turn', {
+const { provide, run: runOp } = useLocal('gate-one-turn', {
 	as: admin,
 	env: { REDPILL_API_KEY: 'rp-test' }
 });
 
-beforeAll(async () => {
-	({ setAiGateway } = await import('../api/ai'));
-});
-
 type Msg = { role: string; content: string | null };
-const call = (name: string, args: unknown) => ({
+const call = (name: string, args: unknown): AiMessage => ({
 	role: 'assistant',
 	content: null,
 	tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }]
 });
 
 /** The model answers with `turns` in order; returns her result and the tool answers she read. */
-async function chat(message: string, turns: unknown[]) {
+async function chat(message: string, turns: AiMessage[]) {
 	const tool: string[] = [];
 	let i = 0;
-	setAiGateway({
+	provide('ai', {
 		chat: async (o: { messages: Msg[] }) => {
 			const last = o.messages.at(-1);
 			if (last?.role === 'tool') tool.push(last.content ?? '');
@@ -44,7 +40,7 @@ async function chat(message: string, turns: unknown[]) {
 		}
 	});
 	const out = await runOp('maia.chat', { message }, { ...admin });
-	setAiGateway(null);
+	provide('ai', null);
 	return { out, tool };
 }
 
