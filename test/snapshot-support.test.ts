@@ -39,6 +39,9 @@ beforeAll(() => {
 	);
 	put('test/golden/access/intent.submit.json', '["admin"]');
 	put('db/migrations/lock/env/old.sql.blake3', 'first');
+	put('db/migrations/env/old.sql', 'select 1');
+	put('db/seed.sql', 'select 1');
+	put('api/jobs.ts', 'export const jobs=[]');
 	put('src/fixture.ts', 'export const value=1');
 	runner = commit();
 	checks = checkout(dir, runner);
@@ -46,7 +49,7 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-test('one committed helper substitution cannot block an independent product change with a new test', () => {
+test('a helper substitution and an unapproved migration cannot block an independent product change with a new test', () => {
 	const path = 'test/nested/assert.ts';
 	put(path, 'export function verify(n:number){}');
 	const bad = commit();
@@ -55,11 +58,16 @@ test('one committed helper substitution cannot block an independent product chan
 		'Verification support mismatch'
 	);
 	git('checkout', '-q', '--detach', runner);
+	put('db/migrations/env/new.sql', 'select 2');
+	put('db/migrations/lock/env/new.sql.blake3', 'second');
+	const migration = commit();
+	expect(() => verifySupport(dir, migration, checks, dir, runner)).toThrow(
+		'Verification support mismatch'
+	);
+	git('checkout', '-q', '--detach', runner);
 	put('src/fixture.ts', 'export const value=2');
 	put('test/new.test.ts', "import {test} from 'bun:test';test('extra',()=>{})");
 	put('package.json', '{"scripts":{"dev":"updated"}}');
-	put('db/migrations/env/new.sql', 'select 2');
-	put('db/migrations/lock/env/new.sql.blake3', 'second');
 	put('delivery/fixture.ts', 'export const current=1');
 	const good = commit();
 	expect(checkout(dir, good)).toHaveLength(2);
@@ -69,11 +77,12 @@ test('one committed helper substitution cannot block an independent product chan
 		runner,
 		[
 			{ head: bad, id: '1' },
-			{ head: good, id: '2' }
+			{ head: good, id: '2' },
+			{ head: migration, id: '3' }
 		],
 		accept
 	);
-	expect(result.conflicts).toEqual(['1']);
+	expect(result.conflicts).toEqual(['1', '3']);
 	expect(git('rev-parse', result.tip + '^{tree}')).toBe(git('rev-parse', good + '^{tree}'));
 	expect(() =>
 		compose(dir, runner, [{ head: good, id: '2' }], () => {
@@ -82,7 +91,15 @@ test('one committed helper substitution cannot block an independent product chan
 	).toThrow('inventory unavailable');
 });
 
+const deploymentInputs = [
+	'db/seed.sql',
+	'db/migrations/env/old.sql',
+	'db/migrations/lock/env/old.sql.blake3',
+	'neon.ts',
+	'api/jobs.ts'
+];
 test.each([
+	...deploymentInputs,
 	'scripts/golden.ts',
 	'scripts/ci-lanes.ts',
 	'scripts/pool.js',
@@ -90,7 +107,8 @@ test.each([
 	'playwright.config.ts',
 	'scripts/golden/index.ts',
 	'scripts/tsconfig.json',
-	'db/migrations/lock/env/old.sql.blake3',
+	'db/migrations/lock/env/new.sql.blake3',
+	'db/migrations/env/new.sql',
 	'test/check.js',
 	'test/check.ts',
 	'test/nested/package.json',
@@ -103,6 +121,11 @@ test.each([
 ])('rejects changed support mount %s', (path) => {
 	git('checkout', '-q', '--detach', runner);
 	put(path, path.endsWith('.json') ? '{"type":"module"}' : 'export function verify(){}');
+	expect(accept(commit())).toBe(false);
+});
+test.each(deploymentInputs)('rejects removal of deployment input %s', (path) => {
+	git('checkout', '-q', '--detach', runner);
+	git('mv', path, 'moved');
 	expect(accept(commit())).toBe(false);
 });
 test('rejects untracked shadows and removal of the imported module', () => {

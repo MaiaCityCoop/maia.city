@@ -38,9 +38,13 @@ const quiet: WatchFacts = {
 	lost_claims: [],
 	outbox: [],
 	ceilings: [],
-	revert_rate: null,
-	gate_failure_rate: null,
-	main_gate_failure_rate: null
+	quality: {
+		failed: null,
+		conflicts: null,
+		expired: null,
+		missing: null,
+		before: { failed: null, conflicts: null, expired: null }
+	}
 };
 
 test('each signal is computed from facts by one function, against its threshold in code', () => {
@@ -55,9 +59,10 @@ test('each signal is computed from facts by one function, against its threshold 
 			'red_unfixed',
 			'outbox_waiting:github',
 			'outbox_waiting:postmark',
-			'revert_rate',
-			'gate_failure_rate',
-			'main_gate_failure_rate'
+			'snapshot_failed',
+			'snapshot_conflicts',
+			'snapshot_expired',
+			'snapshot_missing'
 		])
 	);
 	for (const s of healthy) expect(typeof s.threshold).toBe('number');
@@ -97,10 +102,13 @@ test('each signal is computed from facts by one function, against its threshold 
 			{ name: 'actions_at_once', used: 3, limit: 20, use: 0.15 },
 			{ name: 'neon_schedule_missed', used: null, limit: 0, use: null }
 		],
-		revert_rate: 0.2,
-		gate_failure_rate: 0.01,
-		// Speed never trades against safety: a red main is watched like a ceiling.
-		main_gate_failure_rate: 0.002
+		quality: {
+			failed: 2,
+			conflicts: 1,
+			expired: 1,
+			missing: ['G-10'],
+			before: { failed: 1, conflicts: 1, expired: 0 }
+		}
 	});
 	const by = Object.fromEntries(off.map((s) => [s.name, s]));
 	expect(by.conflict_untaken).toMatchObject({ value: 1, crossed: true, about: ['i-1'] });
@@ -115,9 +123,11 @@ test('each signal is computed from facts by one function, against its threshold 
 	expect(by['ceiling:actions_at_once'].crossed).toBe(false);
 	// Unknown is not healthy and not crossed: it says unknown.
 	expect(by['ceiling:neon_schedule_missed']).toMatchObject({ value: null, crossed: false });
-	expect(by.revert_rate.crossed).toBe(true);
-	expect(by.gate_failure_rate.crossed).toBe(false);
-	expect(by.main_gate_failure_rate.crossed).toBe(true);
+	for (const s of healthy.filter((s) => s.name.startsWith('snapshot_'))) expect(s.value).toBeNull();
+	expect(by.snapshot_failed).toMatchObject({ value: 1, crossed: true });
+	expect(by.snapshot_conflicts).toMatchObject({ value: 0, crossed: false });
+	expect(by.snapshot_expired.crossed).toBe(true);
+	expect(by.snapshot_missing).toMatchObject({ value: 1, crossed: true, evidence: 'G-10' });
 	expect(by.conflict_untaken.evidence).toContain('#901');
 });
 
@@ -171,7 +181,7 @@ test('pipeline.health answers each signal, its threshold and its last value', as
 	const c = h.signals.find((s: { name: string }) => s.name === 'conflict_untaken');
 	expect(c).toMatchObject({ threshold: THRESHOLDS.conflict_untaken, value: 1, crossed: true });
 	expect(typeof c.measured_at).toBe('string');
-	expect(h.signals.find((s: { name: string }) => s.name === 'revert_rate')).toBeTruthy();
+	expect(h.signals.find((s: { name: string }) => s.name === 'snapshot_failed')).toBeTruthy();
 });
 
 test('health shows only the latest watch cycle and retains retired evidence', async () => {

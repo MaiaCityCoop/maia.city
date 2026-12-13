@@ -1,4 +1,4 @@
-import { seedVerdict } from '../test/helpers/historical';
+import { bind, verdicts, type Reading } from '../api/gates/snapshot';
 import { beforeAll, expect, test } from 'bun:test';
 
 import type { User } from '../api/identity';
@@ -7,14 +7,12 @@ import { gateDef } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { provide, run, ctx } = useLocal('gate-main-all', { as: person });
+const { provide, run, ctx, sql } = useLocal('gate-main-all', { as: person });
 
 beforeAll(async () => {
 	provide('forge', null);
 });
 
-let n = 0;
-const sha = () => `a11${(++n).toString(16)}`.padStart(40, '0');
 async function gate(title: string, skill?: string) {
 	return (await activeGate(
 		person,
@@ -44,37 +42,54 @@ test('every active global and Security gate remains in the policy preview', asyn
 		)
 			expect(ids.has(gate.id)).toBe(true);
 });
-const report = (sha: string, g: { id: string; def_hash: string }) =>
-	seedVerdict(
-		ctx,
-		{ gate_id: g.id, def_hash: g.def_hash, value: 1 },
-		{ sha, ref: 'refs/heads/main', runId: 'p' + sha, pr: null }
-	);
 const quality = async () => (await run('harness.metrics')).quality;
-
-test('a gate active but unmeasured on main for more than one merge is named and rises', async () => {
-	const all = [...(await planIds())];
-	const others = ((await run('gate.list', { limit: 500 })) as any[]).filter(
-		(g) => all.includes(g.id) && g.id !== b.id
+test('verified coverage names the first missing signed check and rejects stale or duplicate evidence', async () => {
+	const { register } = await import('../api/ops/snapshot');
+	const { policyPlan } = await import('../api/ops/policy-plan');
+	const { id } = await run('intent.create', { title: 'Coverage', state: 'working' });
+	const p = await policyPlan(ctx, id);
+	const beta = p.protected.find((g) => g.path === 'gates/main-all-beta.test.ts')!;
+	const name = ((await run('gate.list', { limit: 500 })) as { id: string; name: string }[]).find(
+		(g) => g.id === b.id
+	)!.name;
+	const tip = 'b'.repeat(40),
+		runner = 'c'.repeat(40);
+	await register(ctx.db.pool, p);
+	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$3)', [
+		tip,
+		p.policy,
+		runner
+	]);
+	expect((await quality()).missing).toBeNull();
+	const all = p.required.map((key) => ({ key, value: 1 }));
+	const measure = (rows: Reading[]) => verdicts(p, rows, '1', p.policy, p.policy);
+	const { results, proof } = measure(all);
+	await sql(
+		`insert into delivery.snapshot(base,policy,members,candidate,manifest,artifact,proof,state,runner_sha,verdicts,finished_at)
+ values($1,$2,array[1::bigint],$3,$2,$2,$4,'green',$1,$5,now())`,
+		[runner, p.policy, tip, proof, results]
 	);
-	// I-387: main's last two judged commits are ordered by verdict time, and PGlite's now() has
-	// millisecond resolution. Merges come minutes apart; reported back to back here, two commits
-	// could share a millisecond and tie, so the order of the last two was a coin toss. Each merge
-	// starts on a later millisecond than the one before ended, as real merges do.
-	const measure = async (s: string, skip: string[]) => {
-		await Bun.sleep(2);
-		for (const g of others) if (!skip.includes(g.id)) await report(s, g);
-		if (!skip.includes(b.id)) await report(s, b);
+	const others = all.filter((r) => r.key !== beta.key);
+	const stale = bind({ ...beta.check, source: 'f'.repeat(64) }, beta.path);
+	const read = async (rows: Reading[]) => {
+		await sql('update delivery.snapshot set readings=$1', [JSON.stringify(rows)]);
+		return quality();
 	};
-	await measure(sha(), []);
-	// One merge without beta: still measured on one of main's last two commits.
-	await measure(sha(), [b.id]);
-	let q = await quality();
-	expect(q.unmeasured_on_main).toEqual([]);
-	// A second merge without it: an alarm.
-	await measure(sha(), [b.id]);
-	q = await quality();
-	const name = ((await run('gate.list', { limit: 500 })) as any[]).find((g) => g.id === b.id).name;
-	expect(q.unmeasured_on_main).toEqual([name]);
-	expect(q.rising).toContain('unmeasured_on_main');
+	for (const rows of [
+		others,
+		[...others, { key: stale.key, value: 1 }],
+		[...all, { key: beta.key, value: 1 }]
+	]) {
+		expect(() => measure(rows)).toThrow();
+		const q = await read(rows);
+		expect(q.missing).toEqual([name]);
+		expect(q.rising).toContain('missing');
+	}
+	const q = await read(all);
+	expect(q.missing).toEqual([]);
+	expect(q.rising).not.toContain('missing');
+	await sql('update delivery.snapshot set runner_sha=$1', [tip]);
+	expect((await quality()).missing).toBeNull();
+	await sql('update delivery.snapshot set runner_sha=$1,policy=$2', [runner, beta.key]);
+	expect((await quality()).missing).toBeNull();
 });

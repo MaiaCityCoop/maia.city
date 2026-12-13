@@ -29,13 +29,12 @@ export const THRESHOLDS = {
 	outbox_parked: 0,
 	/** Each hard ceiling's use in the last hour (harness.metrics' ceilings). */
 	ceiling: 0.8,
-	/** Intents handed back after a red main or next, per merge, in 7 days (3.4% on 2026-12-10). */
-	revert_rate: 0.1,
-	/** Failed gate verdicts per verdict on PRs, in 7 days (0.8% on 2026-12-10). */
-	gate_failure_rate: 0.05,
-	/** Failed gate verdicts per verdict on main, in 7 days: a red main (2 of 8,422 on 2026-12-10). */
-	main_gate_failure_rate: 0.001
+	snapshot: 0
 } as const;
+export const change = (now: number | null, before: number | null) =>
+	now === null || before === null ? null : now - before;
+const watched = ['failed', 'conflicts', 'expired'] as const;
+type Counts = Record<(typeof watched)[number], number | null>;
 
 /** One open intent PR and why it needs attention (needs(), api/stall.ts), or null. */
 export type PrState = {
@@ -61,9 +60,7 @@ export type WatchFacts = {
 		error?: string | null;
 	}[];
 	ceilings: { name: string; used: number | null; limit: number; use: number | null }[];
-	revert_rate: number | null;
-	gate_failure_rate: number | null;
-	main_gate_failure_rate: number | null;
+	quality: Counts & { before: Counts; missing: string[] | null };
 };
 
 export type Signal = {
@@ -145,12 +142,8 @@ function outboxSignals(f: WatchFacts): Signal[] {
 	];
 }
 
-/**
- * Every signal, in a fixed order: claims, PRs, the outbox, each ceiling, then the rates. Safety
- * (reverts, red gates on PRs and main, expired claims) is watched like the ceilings: speed never
- * trades against it.
- */
 export function signalsOf(f: WatchFacts): Signal[] {
+	const q = f.quality;
 	return [
 		signal(
 			'claims_expired',
@@ -171,23 +164,21 @@ export function signalsOf(f: WatchFacts): Signal[] {
 				c.used === null ? 'unknown' : `used ${c.used} of ${c.limit} in the last hour`
 			)
 		),
+
+		...watched.map((k) => {
+			const delta = change(q[k], q.before[k]);
+			return signal(
+				'snapshot_' + k,
+				delta,
+				THRESHOLDS.snapshot,
+				delta === null ? 'unknown' : `${q[k]} in seven days, previously ${q.before[k]}`
+			);
+		}),
 		signal(
-			'revert_rate',
-			f.revert_rate,
-			THRESHOLDS.revert_rate,
-			'intents handed back after a red main or next, per merge, in 7 days'
-		),
-		signal(
-			'gate_failure_rate',
-			f.gate_failure_rate,
-			THRESHOLDS.gate_failure_rate,
-			'failed gate verdicts per verdict on PRs, in 7 days'
-		),
-		signal(
-			'main_gate_failure_rate',
-			f.main_gate_failure_rate,
-			THRESHOLDS.main_gate_failure_rate,
-			'failed gate verdicts per verdict on main, in 7 days: speed never trades against safety'
+			'snapshot_missing',
+			q.missing?.length ?? null,
+			THRESHOLDS.snapshot,
+			q.missing === null ? 'unknown' : q.missing.join(', ') || 'none'
 		)
 	];
 }

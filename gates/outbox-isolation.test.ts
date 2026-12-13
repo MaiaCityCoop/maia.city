@@ -159,9 +159,13 @@ test('a parked write crosses outbox_parked at once and does not count as waiting
 			}
 		],
 		ceilings: [],
-		revert_rate: null,
-		gate_failure_rate: null,
-		main_gate_failure_rate: null
+		quality: {
+			failed: null,
+			conflicts: null,
+			expired: null,
+			missing: null,
+			before: { failed: null, conflicts: null, expired: null }
+		}
 	});
 	const parked = signals.find((s) => s.name === 'outbox_parked')!;
 	expect(parked.crossed).toBe(true);

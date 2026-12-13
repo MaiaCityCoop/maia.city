@@ -9,6 +9,7 @@
 	import { COLUMN_LABEL as INTENT_LABEL, COLUMNS as INTENT_COLUMNS } from './stages';
 	import { COLUMNS, type Column } from '../../api/shared';
 	import { COLUMN_LABEL } from './stories-view';
+	import { stamp } from './format';
 	import { throughputLines, type Throughput } from './throughput';
 	import { healthLines, type PipelineHealth } from './pipeline-health';
 
@@ -109,7 +110,9 @@
 
 {#if t}
 	<section class="throughput tile panel panel-control" aria-label="Throughput">
-		<span class="eyebrow"><Icon name="gauge" size={14} /> Harness · last 7 days</span>
+		<span class="eyebrow"
+			><Icon name="gauge" size={14} /> Last 7 days through {stamp(t.to)} UTC</span
+		>
 		<span class="title">Throughput</span>
 		<ul class="text-item">
 			{#each lines as l, i (i)}

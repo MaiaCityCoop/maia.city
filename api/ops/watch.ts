@@ -3,11 +3,11 @@ import * as z from 'zod';
 import { needs } from '../stall';
 import { signalsOf, WINDOW_MS, type Signal, type WatchFacts } from '../watch';
 import { transaction } from './tx';
-import { lostClaims, rates } from './quality';
+import { lostClaims, qualityOf } from './quality';
 import { appendTrace } from './trace';
 import { defineOp, type OpContext } from './registry';
 import { factsOf, openPrs } from './stall-sweep';
-import { DAY, ratio, throughput } from './throughput';
+import { DAY, ceilingUsage } from './throughput';
 
 const HOUR = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -15,10 +15,10 @@ const span = (from: number, to: number) => [iso(from), iso(to)];
 
 /** Live's records as the watch's facts, at this moment. */
 async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
-	const [prs, lost, week, outbox, t] = await Promise.all([
+	const [prs, lost, quality, outbox, ceilings] = await Promise.all([
 		openPrs(ctx),
 		lostClaims(ctx, span(now - DAY, now)),
-		rates(ctx, span(now - 7 * DAY, now)),
+		qualityOf(ctx, span(now - 7 * DAY, now), span(now - 14 * DAY, now - 7 * DAY)),
 		ctx.db.query<{
 			adapter: string;
 			created_at: string;
@@ -29,7 +29,7 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 			`SELECT adapter, created_at, key, parked_at IS NOT NULL AS parked, error
 			 FROM forge_outbox WHERE sent_at IS NULL`
 		),
-		throughput(ctx, { start: now - HOUR, end: now }, span(now - HOUR, now))
+		ceilingUsage(ctx, { start: now - HOUR, end: now }, span(now - HOUR, now))
 	]);
 	return {
 		now,
@@ -51,10 +51,8 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 			parked: o.parked,
 			error: o.error
 		})),
-		ceilings: t.ceilings,
-		revert_rate: ratio(week.reverted, week.merged),
-		gate_failure_rate: ratio(week.pr_failed, week.pr),
-		main_gate_failure_rate: ratio(week.main_failed, week.main)
+		ceilings,
+		quality
 	};
 }
 

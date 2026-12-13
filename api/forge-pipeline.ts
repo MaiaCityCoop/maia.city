@@ -29,11 +29,12 @@ async function readRunTimes(repo: string, token: string, since: number): Promise
 		runs
 			.filter((r) => sample.has(r.id))
 			.map(async (r) => {
-				const { jobs } = await gh<{ jobs: Job[] }>(
+				const { jobs, total_count } = await gh<{ jobs: Job[]; total_count: number }>(
 					`/repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`,
 					token
 				);
 				r.queued = jobQueues(jobs);
+				r.jobMs = jobTime(jobs, total_count);
 			})
 	);
 	return runs;
@@ -51,7 +52,32 @@ export function sampleRuns(runs: RunTime[]): number[] {
 		.map((r) => r.id);
 }
 
-type Job = { created_at: string; started_at: string | null; conclusion: string | null };
+type Job = {
+	id?: number;
+	run_attempt?: number;
+	completed_at?: string | null;
+	created_at: string;
+	started_at: string | null;
+	conclusion: string | null;
+};
+
+// GitHub returns only the newest attempt. A later rerun, a partial page or
+// incomplete timing cannot account for the original verifier's cost.
+export function jobTime(jobs: Job[], count: number) {
+	if (!count || count !== jobs.length || new Set(jobs.map((j) => j.id)).size !== count) return;
+	let ms = 0,
+		measured = false;
+	for (const j of jobs) {
+		if (!Number.isSafeInteger(j.id) || j.run_attempt !== 1) return;
+		if (j.conclusion === 'skipped') continue;
+		if (!j.started_at || !j.completed_at || !j.conclusion) return;
+		const elapsed = Date.parse(j.completed_at) - Date.parse(j.started_at);
+		if (!Number.isFinite(elapsed) || elapsed < 0) return;
+		ms += elapsed;
+		measured = true;
+	}
+	return measured ? ms : undefined;
+}
 
 /** I-273: each job's wait for a runner in ms, created to started; a skipped or unstarted job has none. */
 export function jobQueues(jobs: Job[]): number[] {

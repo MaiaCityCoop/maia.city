@@ -49,7 +49,13 @@ type OpenPr = { number: number; sha: string; facts: PrFacts };
 
 /** I-274: one workflow run's timing, in ms since the epoch; ended is null while it runs. I-273: queued
  * holds each of its jobs' runner wait in ms, read only for the newest completed runs (JOB_SAMPLE). */
-export type RunTime = { id: number; started: number; ended: number | null; queued?: number[] };
+export type RunTime = {
+	id: number;
+	started: number;
+	ended: number | null;
+	queued?: number[];
+	jobMs?: number;
+};
 
 export function getForge(): Forge | null {
 	const appId = credential('githubAppId');

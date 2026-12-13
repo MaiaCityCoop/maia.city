@@ -142,8 +142,16 @@ function helperModules(ws: string, checks: Bound[], files: Map<string, string>) 
 	return paths;
 }
 
-function extra(path: string) {
-	return path.startsWith('test/golden/access/') || path.split('/').includes('node_modules');
+// deploy.ts requires exact runner copies of the Neon config and entire database tree.
+// Refuse additions as well as edits and removals before any member can advance Live.
+function pinned(path: string) {
+	return (
+		path === 'neon.ts' ||
+		path === 'api/jobs.ts' ||
+		path.startsWith('db/') ||
+		path.startsWith('test/golden/access/') ||
+		path.split('/').includes('node_modules')
+	);
 }
 
 // Called after checkout verified the exact tracked tree and protected gate bytes.
@@ -160,10 +168,9 @@ export function verifySupport(
 	const trusted = mounts(root, runner);
 	const actual = mounts(ws, tip);
 	const paths = helperModules(ws, checks, actual);
-	for (const file of trusted.keys())
-		if (extra(file) || file.startsWith('db/migrations/lock/')) paths.add(file);
+	for (const file of trusted.keys()) if (pinned(file)) paths.add(file);
 	function matches(repo: string, tree: string, files: Map<string, string>) {
-		for (const path of files.keys()) if (extra(path) && !trusted.has(path)) return false;
+		for (const path of files.keys()) if (pinned(path) && !trusted.has(path)) return false;
 		for (const path of paths) {
 			const expected = trusted.get(path),
 				received = files.get(path);
@@ -183,9 +190,6 @@ export function verifySupport(
 	if (!matches(ws, tip, actual)) throw Error('Verification support mismatch');
 	return (tree: string) => {
 		const files = mounts(root, tree);
-		// Preserve every migration already verified, including additions since runner installation.
-		for (const [path, entry] of actual)
-			if (path.startsWith('db/migrations/') && files.get(path) !== entry) return false;
 		return (
 			checks.every(({ path }) => files.get(path) === actual.get(path)) && matches(root, tree, files)
 		);

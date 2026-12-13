@@ -1,74 +1,61 @@
-import { seedVerdict } from '../test/helpers/historical';
-// G (I-302) Quality stands beside speed. Throughput is the measure, quality its constraint (I-273):
-// harness.metrics always shows the revert rate, red mains, gate failures on main and expired claims
-// beside merges per day, the same numbers for the window just before, and names each that rose, so
-// a watcher (I-271) treats a rise like a ceiling. The Dashboard's Throughput card shows the quality
-// line right under merges per day and names what rose.
-import { beforeAll, expect, test } from 'bun:test';
-import { throughputLines } from '../src/lib/throughput';
+import { expect, test } from 'bun:test';
 import { activeGate } from '../test/helpers/active-gate';
-import { b64, claims, gateDef } from '../test/helpers/fixtures';
-import { useLocal } from '../test/helpers/local';
+import { gateDef } from '../test/helpers/fixtures';
+import { historicalMain, seedVerdict } from '../test/helpers/historical';
+import { queueFixture } from '../test/helpers/live-queue';
+import { throughputLines } from '../src/lib/throughput';
 
-const person = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const H = 3_600_000;
-const { provide, run, ctx, sql } = useLocal('gate-quality', { as: person as never });
-
-beforeAll(async () => {
-	provide('forge', null);
-});
-
-async function note(intent: string, kind: string, title: string, at: number) {
-	const id = crypto.randomUUID();
-	await sql(`INSERT INTO trace (id, kind, title, actor, at) VALUES ($1, $2, $3, 'test', $4)`, [
-		id,
-		kind,
-		title,
-		new Date(at).toISOString()
+const q = queueFixture('gate-quality');
+test('a later green preserves failures and the card compares adjacent delivery windows', async () => {
+	const { run, sql } = q;
+	q.provide('forge', null);
+	const end = Date.now() + 60_000;
+	const to = new Date(end).toISOString(),
+		from = new Date(end - 3_600_000).toISOString();
+	const { intent } = await q.add(1);
+	await q.expire((await q.take()).id);
+	const red = await q.take();
+	await (await q.prepare(red.id)).finish(false);
+	await sql('update delivery.snapshot set finished_at=$1 where id=$2', [from, red.id]);
+	const conflict = await q.add(2);
+	await sql("select delivery.compose($1,$2,null,null,'{}')", [(await q.take()).id, [conflict.id]]);
+	await q.add(3);
+	await (await q.prepare((await q.take()).id)).finish(true);
+	await sql("insert into claim (intent_id,holder,expires_at) values ($1,'lost',$2)", [
+		intent,
+		from
 	]);
-	await sql(`INSERT INTO ref (from_id, rel, to_id) VALUES ($1, 'about', $2)`, [id, intent]);
-}
 
-test('quality numbers stand beside merges per day, against the window before, and a rise is named', async () => {
-	const now = Date.now();
-	const intent = (await run('intent.create', { title: 'Quality fixture' })).id as string;
-	// The window before: two merges, nothing handed back. This window: two merges, one handed back.
-	await note(intent, 'state', 'working -> merged', now - 30 * H);
-	await note(intent, 'state', 'working -> merged', now - 29 * H);
-	await note(intent, 'state', 'working -> merged', now - 3 * H);
-	await note(intent, 'state', 'working -> merged', now - 2 * H);
-	await note(intent, 'note', 'PR #9 cleared: back to a worker', now - H);
-	// A gate fails on main in this window: one red main.
-	const g = (await activeGate(
-		person,
-		gateDef('gates/quality-red.test.ts', {
-			title: 'quality-red',
-			scope: 'global',
-			source: { base64: b64('// red') }
-		})
-	)) as { id: string; def_hash: string };
-	const main = claims.main('c0'.padEnd(40, '1'), { runId: 'q1' });
-	await seedVerdict(ctx, { gate_id: g.id, def_hash: g.def_hash, value: 0 }, main);
-
-	const m = await run('harness.metrics', {
-		from: new Date(now - 24 * H).toISOString(),
-		to: new Date(now + H).toISOString()
-	});
-	const q = m.quality;
-	expect(q.merged_per_day).toBe(m.flow.merged_per_day);
-	expect(q.revert_rate).toBe(0.5);
-	expect(q.red_mains).toBe(1);
-	expect(q.main_gate_failures).toBe(1);
-	expect(typeof q.expired_claims).toBe('number');
-	expect(q.before).toMatchObject({ revert_rate: 0, red_mains: 0, main_gate_failures: 0 });
-	expect(q.rising).toEqual(
-		expect.arrayContaining(['revert_rate', 'red_mains', 'main_gate_failures'])
+	// An unrelated historical revert and verdict cannot affect current delivery.
+	await sql(
+		`insert into trace(id,kind,title,actor) values(gen_random_uuid(),'note','PR #9 cleared: back to a worker','test')`
 	);
-	expect(q.source.length).toBeGreaterThan(0);
-
-	// The card: the quality line right under merges per day, naming what rose.
+	const gate = await activeGate(q.actors.admin, gateDef('gates/quality-red.test.ts'));
+	await seedVerdict(
+		q.ctx,
+		{ gate_id: gate.id, def_hash: gate.def_hash, value: 0 },
+		historicalMain('c'.repeat(40), 'history')
+	);
+	const m = await run('harness.metrics', { from, to });
+	const quality = m.quality;
+	expect(quality.before).toMatchObject({ failed: 0, conflicts: 0, expired: 0, expired_claims: 0 });
+	expect(quality).toMatchObject({ failed: 1, conflicts: 1, expired: 1, expired_claims: 1 });
+	expect(quality.rising).toEqual(
+		expect.arrayContaining(['failed', 'conflicts', 'expired', 'expired_claims'])
+	);
+	expect(quality.source.length).toBeGreaterThan(0);
+	expect(m.delivery).toMatchObject({
+		verified: 1,
+		observed: 0,
+		failed: 1,
+		conflicts: 1,
+		expired: 1
+	});
 	const lines = throughputLines(m);
-	expect(lines[0]).toMatch(/merged .* a day/);
-	expect(lines[1]).toMatch(/^Quality: 50% reverts, 1 red mains, 1 gate failures on main/);
-	expect(lines[1]).toMatch(/rising: .*reverts/);
+	expect(lines[0]).toBe('1 verified per hour · 0 observed live per hour');
+	expect(lines[1]).toContain('1 failed batch · 1 conflict · 1 expired lease · 1 expired claim');
+	const rising = lines[1].split('Up from previous window — ')[1];
+	for (const name of ['failed batches', 'conflicts', 'expired leases', 'expired claims'])
+		expect(rising).toContain(name);
+	expect(lines.join(' ')).not.toMatch(/merged|revert|worker|red main/i);
 });
