@@ -18,7 +18,7 @@ Select one operation and leave unrelated fields empty. Copy identifiers from Liv
 | --------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
 | `inspect` | None                                    | Read installation status, verified base, runner and policy.                        |
 | `policy`  | `base`, `review`, `policy`              | Stage one request for owner approval.                                              |
-| `publish` | Optional `snapshot` and `suspect`         | Publish at most one immutable candidate. Skip up to four fully conflicted batches. |
+| `publish` | Optional `snapshot` and `suspect`       | Publish at most one immutable candidate. Skip up to four fully conflicted batches. |
 | `next`    | `snapshot`, `artifact`, `verifier`      | Deploy the authorized package to staging.                                          |
 | `live`    | Same three values as `next`             | Deploy the signed package to production.                                           |
 
