@@ -16,7 +16,10 @@ export default defineConfig({
 			adapter: adapter({ fallback: '404.html' }),
 			paths: { base },
 			// I-72: an open tab finds a new release within a minute (default: an hour).
-			version: { pollInterval: 60_000 }
+			version: {
+				pollInterval: 60_000,
+				...(process.env.MAIA_COMMIT ? { name: process.env.MAIA_COMMIT } : {})
+			}
 		})
 	],
 	server: { port: Number(process.env.PORT ?? 5173), strictPort: true }

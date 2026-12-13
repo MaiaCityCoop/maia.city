@@ -1,48 +1,47 @@
 // I-61: every card with an open PR says why it waits. I-220: what it waits on is stored as GitHub's
 // webhook (or the reconcile pass's refresh) reports it, and the board follows it live.
+import { recordingForge } from '../test/helpers/fixtures';
 import { expect, test } from 'bun:test';
 import type { PrCheck, PrFacts } from '../api/shared';
 import { useLocal } from '../test/helpers/local';
 
-const { run, ctx } = useLocal('waiting');
+const { provide, run, ctx } = useLocal('waiting');
 
-const green: PrCheck[] = ['ci', 'gates / gates', 'maia judge'].map((name) => ({
-	name,
-	state: 'passed'
-}));
-const pr: PrFacts = { conflict: false, review: false, queued: false, checks: green };
-const check = (state: PrCheck['state']): PrCheck[] => [{ name: 'ci', state }, ...green.slice(1)];
-
+const pr: PrFacts = { base: 'main', conflict: false, review: false, queued: false, checks: [] };
+const check = (state: PrCheck['state']): PrCheck[] => [{ name: 'lint', state }];
 test('each blocker is named, and no open PR is without a reason', async () => {
-	const { waitingReason } = await import('../api/shared');
+	const { waitingReason, prStatus } = await import('../api/shared');
 	const cases: [any, RegExp][] = [
 		[{ ...pr, conflict: true }, /merge conflict/],
 		[{ ...pr, review: true }, /person.*approv/],
-		[{ ...pr, checks: check('failed') }, /failed: ci/],
-		[{ ...pr, queued: true }, /queued/],
-		[{ ...pr, checks: check('running') }, /running: ci/],
-		[{ ...pr, checks: green.slice(1) }, /missing: ci/],
-		[pr, /passed/],
+		[{ ...pr, checks: check('failed') }, /failed: lint/],
+		[{ ...pr, draft: true }, /draft/],
+		[{ ...pr, checks: check('running') }, /running: lint/],
+		[{ ...pr, checks: check('passed') }, /Live submission/],
+		[pr, /Live submission/],
 		[undefined, /not read/]
 	];
 	for (const [facts, says] of cases) expect(waitingReason(facts, null)).toMatch(says);
+	expect(prStatus({ ...pr, checks: check('failed') }, 'verified').state).toBe('failed');
+	expect(prStatus(pr, 'verified').state).toBe('verified');
 	expect(waitingReason(pr, 'Which colour?')).toMatch(/person.*decision/);
 });
 
 test('live keeps the facts of every open PR, and the card shows the reason', async () => {
-	const { setForge } = (await import('../api/forge')) as any;
-
 	const open = await run('intent.create', { title: 'Open' });
 	await run('intent.update', { intent: open.id, pr_number: 7 });
 	await run('intent.create', { title: 'No PR' });
 	let asked = 0;
-	setForge({
-		// I-319: the fallback reads every open PR's snapshot in one call.
-		openPulls: async () => {
-			asked++;
-			return [{ number: 7, sha: 'f'.repeat(40), at: 0, facts: { ...pr, conflict: true } }];
-		}
-	});
+	provide(
+		'forge',
+		recordingForge({
+			// I-319: the fallback reads every open PR's snapshot in one call.
+			openPulls: async () => {
+				asked++;
+				return [{ number: 7, sha: 'f'.repeat(40), at: 0, facts: { ...pr, conflict: true } }];
+			}
+		}).forge
+	);
 	// Read from GitHub once (here the refresh; on live mostly the webhook), then from the table.
 	const { refreshOpen } = await import('../api/ops/github-events');
 	await refreshOpen(ctx);
@@ -51,7 +50,7 @@ test('live keeps the facts of every open PR, and the card shows the reason', asy
 	expect(asked).toBe(1);
 	expect(status[open.id]).toMatchObject({ conflict: true });
 	expect(Object.keys(status)).toEqual([open.id]);
-	setForge(null);
+	provide('forge', null);
 
 	const board = await Bun.file('src/lib/IntentBoard.svelte').text();
 	expect(board).toContain('board.prs[i.pr_number]');

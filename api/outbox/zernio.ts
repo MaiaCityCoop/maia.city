@@ -9,21 +9,19 @@ export type ZernioWrite =
 	| { kind: 'reschedule'; post: string; externalId: string; scheduledFor: string; timezone: string }
 	| { kind: 'cancel'; post: string; externalId: string };
 
-const publisher = async () => (await import('../zernio')).getPublisher();
-
 /** One unsent write of each kind per post. */
 const byPost = (w: ZernioWrite) => `${w.kind}:${w.post}`;
 
 export const zernio = adapter<ZernioWrite>({
 	budget: { perMinute: 30, perHour: 600 },
 	kinds: {
-		publish: { key: byPost, deliver: async (_ctx, w) => (await publisher()).publish(w.input) },
-		read: { key: byPost, deliver: async (_ctx, w) => (await publisher()).read(w.externalId) },
+		publish: { key: byPost, deliver: async (ctx, w) => ctx.ports.publisher.publish(w.input) },
+		read: { key: byPost, deliver: async (ctx, w) => ctx.ports.publisher.read(w.externalId) },
 		reschedule: {
 			key: byPost,
-			deliver: async (_ctx, w) =>
-				(await publisher()).reschedule(w.externalId, w.scheduledFor, w.timezone)
+			deliver: async (ctx, w) =>
+				ctx.ports.publisher.reschedule(w.externalId, w.scheduledFor, w.timezone)
 		},
-		cancel: { key: byPost, deliver: async (_ctx, w) => (await publisher()).cancel(w.externalId) }
+		cancel: { key: byPost, deliver: async (ctx, w) => ctx.ports.publisher.cancel(w.externalId) }
 	}
 });

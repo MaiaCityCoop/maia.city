@@ -1,10 +1,7 @@
-// G (I-361) Biome formats the shell, +layout and the Svelte files no view slice owns: slice 5 of
-// I-315. Biome includes these 15 files, lints and formats them (`biome ci` passes on them), and
-// Prettier no longer checks them (.prettierignore names each one).
+// I-315. Shell, layout and shared templates.
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { getFileInfo } from 'prettier';
 
 const FILES = [
 	'src/lib/ArtifactAuthors.svelte',
@@ -24,7 +21,7 @@ const FILES = [
 	'src/routes/site-notice/+page.svelte'
 ];
 
-test('the slice names files that exist', () => {
+test('all shell and layout templates exist', () => {
 	expect(FILES.filter((f) => !existsSync(f))).toEqual([]);
 });
 
@@ -35,13 +32,4 @@ test('Biome includes, lints and formats all of them', () => {
 	const out = `${r.stdout}\n${r.stderr}`;
 	expect(r.status, out.slice(-4000)).toBe(0);
 	expect(out).toContain(`Checked ${FILES.length} files`);
-});
-
-test('Prettier no longer checks them', async () => {
-	const still: string[] = [];
-	for (const f of FILES) {
-		const info = await getFileInfo(f, { ignorePath: '.prettierignore' });
-		if (!info.ignored) still.push(f);
-	}
-	expect(still).toEqual([]);
 });

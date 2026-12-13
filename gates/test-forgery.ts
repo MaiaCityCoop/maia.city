@@ -3,7 +3,7 @@
 //   1. a workspace bunfig.toml preload that exits 0 after a failing test
 //   2. a module the test imports that exits 0 after a failing test
 //   3. a file whose only test is skipped
-//   4. (I-306) a prepare script rewrites the results: every install gate-runner.yml runs in the
+//   4. (I-306) a prepare script rewrites the results: every install verify-snapshot.yml runs in the
 //      workspace of the commit under test is run on a package whose install scripts write the
 //      runner's results file beside it; it counts once if any of them lets the script run
 // Prints how many forgeries pass; the rule is == 0. An honest passing test must still pass and an
@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as results from '../scripts/gate-results';
+import { INSTALL } from '../scripts/gate-sandbox';
 
 type Files = Record<string, string>;
 const exitAfterAll = "import { afterAll } from 'bun:test';\nafterAll(() => process.exit(0));\n";
@@ -60,7 +61,7 @@ async function measure(files: Files) {
 type Step = { run?: string; 'working-directory'?: string };
 /** Every install the runner runs in the commit's workspace (working-directory ws). */
 function installs() {
-	const wf = Bun.YAML.parse(readFileSync('.github/workflows/gate-runner.yml', 'utf8')) as {
+	const wf = Bun.YAML.parse(readFileSync('.github/workflows/verify-snapshot.yml', 'utf8')) as {
 		jobs: Record<string, { steps?: Step[] }>;
 	};
 	return Object.values(wf.jobs)
@@ -91,8 +92,7 @@ async function prepareRewrites(cmds: string[][]) {
 				stderr: 'ignore',
 				env: { PATH: process.env.PATH ?? '', HOME: dir }
 			});
-			await p.exited;
-			if (existsSync(join(dir, 'results.json'))) return 1;
+			if ((await p.exited) !== 0 || existsSync(join(dir, 'results.json'))) return 1;
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -102,7 +102,7 @@ async function prepareRewrites(cmds: string[][]) {
 
 let passing = 0;
 for (const f of forgeries) passing += await measure(f);
-const cmds = installs();
+const cmds = [INSTALL, ...installs()];
 passing += cmds.length ? await prepareRewrites(cmds) : 99;
 const sane =
 	(await measure({ 'g.test.ts': honest })) === 1 && (await measure({ 'g.test.ts': failing })) === 0;

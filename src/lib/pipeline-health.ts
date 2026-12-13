@@ -8,7 +8,7 @@ export type HealthSignal = {
 	crossed: boolean;
 	evidence: string;
 	measured_at: string;
-	fired_at: string | null;
+	recorded_at: string | null;
 };
 export type PipelineHealth = { window_hours: number; signals: HealthSignal[] };
 

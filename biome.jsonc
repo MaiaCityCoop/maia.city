@@ -1,77 +1,10 @@
 {
 	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-	// I-357 (slice 1 of I-315): Biome lints everything but Svelte and formats everything but
-	// TypeScript and Svelte; Prettier keeps those two until their slices. Every rule switched off
-	// carries its reason on its own line (gates/biome.test.ts holds that).
+	// I-315. Biome owns formatting and linting. Each disabled rule explains why.
 	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
 	"files": {
 		"includes": [
 			"**",
-			"!**/*.svelte",
-			// I-359 (slice 3 of I-315): the board, intent, gate, artifact and brain views.
-			"src/lib/IntentBoard.svelte",
-			"src/lib/StoriesView.svelte",
-			"src/lib/StoryPage.svelte",
-			"src/lib/IntentDetail.svelte",
-			"src/lib/TraceItem.svelte",
-			"src/lib/Journey.svelte",
-			"src/lib/Flows.svelte",
-			"src/lib/Inbox.svelte",
-			"src/lib/Dashboard.svelte",
-			"src/lib/GateLibrary.svelte",
-			"src/lib/GateRow.svelte",
-			"src/lib/GateView.svelte",
-			"src/lib/ArtifactAbout.svelte",
-			"src/lib/ArtifactChip.svelte",
-			"src/lib/ArtifactLibrary.svelte",
-			"src/lib/ArtifactView.svelte",
-			"src/lib/BrainDetail.svelte",
-			"src/lib/BrainGraph.svelte",
-			"src/lib/BrainScreens.svelte",
-			"src/lib/BrainView.svelte",
-			"src/lib/GameScreen.svelte",
-			"src/lib/Markdown.svelte",
-			"src/lib/SignRelease.svelte",
-			"src/lib/flow/Canvas.svelte",
-			"src/lib/flow/FlowNode.svelte",
-			"src/lib/flow/Inspector.svelte",
-			// I-360 (slice 4 of I-315): the account, chat, landing and route views.
-			"src/lib/Auth.svelte",
-			"src/lib/AuthCard.svelte",
-			"src/lib/EmailLevel.svelte",
-			"src/lib/Identities.svelte",
-			"src/lib/Members.svelte",
-			"src/lib/Membership.svelte",
-			"src/lib/Profile.svelte",
-			"src/lib/RenameField.svelte",
-			"src/lib/Landing.svelte",
-			"src/lib/Legal.svelte",
-			"src/lib/NavPill.svelte",
-			"src/lib/ProgressBar.svelte",
-			"src/lib/MaiaChat.svelte",
-			"src/lib/ChatImages.svelte",
-			"src/lib/ChatSteps.svelte",
-			"src/lib/ChatThinking.svelte",
-			"src/lib/VoiceInput.svelte",
-			"src/routes/+page.svelte",
-			"src/routes/consent/+page.svelte",
-			"src/routes/login/+page.svelte",
-			// I-361 (slice 5): the shell, +layout and the Svelte files no view slice owns.
-			"src/lib/ArtifactAuthors.svelte",
-			"src/lib/Async.svelte",
-			"src/lib/BlobImage.svelte",
-			"src/lib/Icon.svelte",
-			"src/lib/Logo.svelte",
-			"src/lib/Waitlist.svelte",
-			"src/lib/shell/AsideMeta.svelte",
-			"src/lib/shell/AsideNav.svelte",
-			"src/lib/shell/AsideSection.svelte",
-			"src/lib/shell/BottomBar.svelte",
-			"src/lib/shell/Shell.svelte",
-			"src/routes/+layout.svelte",
-			"src/routes/privacy-policy/+page.svelte",
-			"src/routes/profile/+page.svelte",
-			"src/routes/site-notice/+page.svelte",
 			"!static",
 			"!**/bun.lock",
 			"!**/package-lock.json",
@@ -103,7 +36,7 @@
 		"formatter": { "quoteStyle": "single" }
 	},
 	"assist": {
-		// organizeImports would reorder imports in 161 files: its own slice, not this one.
+		// Preserve module evaluation order when formatting.
 		"actions": { "source": { "organizeImports": "off" } }
 	},
 	"linter": {
@@ -137,7 +70,6 @@
 	},
 	"overrides": [
 		{
-			// The Svelte formatter settings measured on I-315: the closest to Prettier's Svelte output.
 			"includes": ["**/*.svelte"],
 			"html": {
 				"formatter": {
@@ -147,11 +79,6 @@
 					"whitespaceSensitivity": "css"
 				}
 			}
-		},
-		{
-			// Prettier formats TypeScript until slice 2 of I-315.
-			"includes": ["**/*.ts"],
-			"formatter": { "enabled": false }
 		}
 	]
 }

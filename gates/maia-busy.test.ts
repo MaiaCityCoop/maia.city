@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { claimsAction } from '../api/maia-ground';
 import { useLocal } from '../test/helpers/local';
 
-const { run } = useLocal('maia-busy');
+const { provide, run } = useLocal('maia-busy');
 const busy = () => Object.assign(new Error('model at capacity'), { status: 429 });
 const sleep = async () => {};
 
@@ -24,11 +24,11 @@ test('retries, then the second model, then ai_busy; other errors pass at once', 
 
 test('a message that met a busy model is not kept in the history', async () => {
 	const { OpError } = await import('../api/ops');
-	const { setAiGateway } = await import('../api/ai');
-	setAiGateway({ chat: async () => Promise.reject(new OpError(400, 'ai_busy')) });
+
+	provide('ai', { chat: async () => Promise.reject(new OpError(400, 'ai_busy')) });
 	await expect(run('maia.chat', { message: 'hi' })).rejects.toThrow('ai_busy');
 	expect(await run('maia.history', {})).toEqual({ messages: [] });
-	setAiGateway(null);
+	provide('ai', null);
 });
 
 test('the chat says it plainly and keeps the message; no route errors', async () => {

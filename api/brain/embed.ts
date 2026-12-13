@@ -10,26 +10,6 @@ export type Embedder = {
 
 export const EMBED = { budgetMs: 2000, batch: 16 } as const;
 
-let installed: Embedder | null | undefined;
-
-/** Tests (and the recall-set measure) install the embedder; null means none. */
-export function setEmbedder(e: Embedder | null) {
-	installed = e;
-}
-
-let configured: () => Embedder | null = () => null;
-
-/** How to make the environment's own embedder (from config), used when none is installed. */
-export function configureEmbedder(make: () => Embedder | null) {
-	configured = make;
-}
-
-/** The installed embedder, else the configured hosted one, else null (words only). */
-export function getEmbedder(): Embedder | null {
-	if (installed === undefined) installed = configured();
-	return installed;
-}
-
 /** The vectors a model gives for these texts, as one name: the model and its size. */
 export const modelTag = (model: string, dims: number) => `${model}@${dims}`;
 
@@ -73,10 +53,10 @@ export const unit = (v: number[]) => {
  * text, or null when there is no embedder or it failed or ran out of time: never throws.
  */
 export async function embedAll(
+	e: Embedder | null,
 	texts: string[],
 	budgetMs: number = EMBED.budgetMs
 ): Promise<{ model: string; vectors: (number[] | null)[] } | null> {
-	const e = getEmbedder();
 	if (!e || !texts.length) return null;
 	const deadline = Date.now() + budgetMs;
 	const vectors: (number[] | null)[] = [];

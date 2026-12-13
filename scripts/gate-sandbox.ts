@@ -1,7 +1,4 @@
-// I-306: gate results cannot be forged. Main needs no human review and live auto-merges, so the
-// gates are the only control, and the code they judge must not reach what judges it. On CI
-// (MAIA_GATE_SANDBOX=1, set by gate-runner.yml on every step that runs the commit under test) every
-// run of that code goes through this one sandbox:
+// verify-snapshot.yml runs all candidate code inside this sandbox.
 //   - another user, one per parallel lane, with its own group: it cannot read the runner's
 //     environment (the OIDC request token), nor write the results, the plan or main's runner;
 //   - a network namespace with only loopback: no token could be used, nothing can leave;
@@ -77,19 +74,15 @@ const VIEW = [
 ].join(' && ');
 
 /**
- * The command that runs `cmd` as `lane` with only `env`, without network (unless `network`), in its
- * own view of the checkout (`view`). `wrap` goes around the part that drops to the user (strace,
- * I-239), so it runs as root and the user cannot touch what it records.
+ * The command that runs `cmd` as `lane` with only `env`, without network, in its
+ * own view of the checkout (`view`).
  */
 export function sandboxCommand(
 	cmd: string[],
 	o: {
 		lane: Ids;
 		env: Record<string, string>;
-		wrap?: (c: string[]) => string[];
 		view?: View;
-		/** Only for a server the runner must reach on localhost (blame's smoke): no own netns. */
-		network?: boolean;
 	}
 ) {
 	const inner = [
@@ -103,7 +96,7 @@ export function sandboxCommand(
 		...Object.entries(o.env).map(([k, v]) => `${k}=${v}`),
 		...cmd
 	];
-	const steps = [...(o.network ? [] : ['ip link set lo up']), ...(o.view ? [VIEW] : [])];
+	const steps = ['ip link set lo up', ...(o.view ? [VIEW] : [])];
 	const args = o.view
 		? [
 				o.view.ws,
@@ -119,7 +112,7 @@ export function sandboxCommand(
 		'sudo',
 		'-n',
 		'unshare',
-		...(o.network ? [] : ['--net']),
+		'--net',
 		'--mount',
 		'--',
 		'sh',
@@ -127,7 +120,7 @@ export function sandboxCommand(
 		`${[...steps, ...(args.length ? [`shift ${args.length}`] : []), 'exec "$@"'].join(' && ')}`,
 		'sandbox',
 		...args,
-		...(o.wrap ? o.wrap(inner) : inner)
+		...inner
 	];
 }
 
