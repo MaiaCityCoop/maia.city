@@ -2,11 +2,12 @@
 // source passes through a session. I-206's worker carried 81 sources (~430 KB) through the model as
 // base64; here live reads the bytes itself, at a commit the claim holder names, through the forge.
 import * as z from 'zod';
-import { getForge, type Forge } from '../forge';
+import type { Forge } from '../forge';
 import { defHash, type GateDef } from '../gates';
 import { D_DEF_ROW } from './gate-columns';
-import { proposeOn, storeVersion } from './gate-changes';
-import { editing, holderOf, intentKey, storeBlob } from './intents';
+import { propose, storeVersion } from './gate-changes';
+import { intentKey, intentId, editing, holderOf } from './intent-edit';
+import { storeBlob } from './blob-store';
 import { defineOp, OpError, type OpContext } from './registry';
 
 type Active = GateDef & {
@@ -22,20 +23,25 @@ type Active = GateDef & {
  * fence lets through (an unclaimed intent is editable by anyone).
  */
 export async function heldBranch(ctx: OpContext, id: string) {
-	const [row] = await ctx.db.query<{ branch: string | null; held: boolean }>(
-		`SELECT i.branch, EXISTS (SELECT 1 FROM claim c WHERE c.intent_id = i.id AND c.holder = $2
-		   AND c.expires_at > now()) AS held
-		 FROM intent i WHERE i.id = $1`,
+	const [row] = await ctx.db.query<{
+		branch: string | null;
+		pr_number: number | null;
+		seq: string;
+		token: number;
+	}>(
+		`SELECT i.branch,i.pr_number,i.seq::text as seq,c.token::int as token
+ FROM intent i JOIN claim c ON c.intent_id=i.id
+ WHERE i.id=$1 AND c.holder=$2 AND c.expires_at>clock_timestamp()`,
 		[id, holderOf(ctx)]
 	);
-	if (!row.held)
+	if (!row)
 		throw new OpError(
 			403,
 			'not_holder: claim the intent first (intent.claim); only its holder reads its branch'
 		);
 	if (!row.branch)
 		throw new OpError(400, 'bad_input: the intent has no branch; set it with intent.update first');
-	return row.branch;
+	return { branch: row.branch, pr: row.pr_number, seq: row.seq, token: row.token };
 }
 
 type FromBranch = {
@@ -44,14 +50,31 @@ type FromBranch = {
 };
 
 /** I-228: each changed gates/ file at the commit becomes a new version of the gates it is the path of. */
-async function fromBranch(
+async function fromBranch(ctx: OpContext, forge: Pick<Forge, 'compare' | 'raw'>, commit: string) {
+	const files = (await forge.compare('main', commit)).filter((f) => f.path.startsWith('gates/'));
+	const sources = new Map<string, Uint8Array>();
+	const measured = await ctx.db.query<{ path: string }>(
+		`SELECT DISTINCT d.spec->>'path' AS path FROM gate g JOIN gate_def d ON d.gate_id=g.id AND d.def_hash=g.def_hash WHERE g.state='active' AND d.spec->>'path'=ANY($1::text[])`,
+		[files.map((f) => f.path)]
+	);
+	const paths = files.filter(
+		(f) => f.status !== 'removed' && measured.some((m) => m.path === f.path)
+	);
+	for (let i = 0; i < paths.length; i += 4) {
+		await Promise.all(
+			paths.slice(i, i + 4).map(async (f) => {
+				sources.set(f.path, await forge.raw(f.path, commit));
+			})
+		);
+	}
+	return { sources, files };
+}
+async function record(
 	ctx: OpContext,
 	intent: string,
-	forge: Required<Pick<Forge, 'compare' | 'raw'>>,
-	commit: string
+	{ sources, files }: Awaited<ReturnType<typeof fromBranch>>
 ) {
 	const out: FromBranch = { proposed: [], skipped: [] };
-	const files = (await forge.compare('main', commit)).filter((f) => f.path.startsWith('gates/'));
 	const active = await ctx.db.query<Active & { path: string }>(
 		`SELECT g.id, 'G-' || g.seq AS name, g.title, g.description, d.spec->>'path' AS path, ${D_DEF_ROW}
 		 FROM gate g JOIN gate_def d ON d.gate_id = g.id AND d.def_hash = g.def_hash
@@ -74,7 +97,8 @@ async function fromBranch(
 			});
 			continue;
 		}
-		const bytes = await forge.raw(f.path, commit);
+		const bytes = sources.get(f.path);
+		if (!bytes) throw new OpError(400, 'policy_changed');
 		const source_hash = await storeBlob(ctx, bytes, 'text/typescript');
 		for (const g of gates) {
 			const def = {
@@ -90,10 +114,11 @@ async function fromBranch(
 				continue;
 			}
 			await storeVersion(ctx, g.id, def, def_hash, g.title, g.description);
-			await proposeOn(ctx, intent, g.id, def_hash);
+
 			out.proposed.push({ gate: g.id, name: g.name, path: f.path, def_hash, source_hash });
 		}
 	}
+	if (out.proposed.length) await propose(ctx, intent, out.proposed);
 	return out;
 }
 
@@ -102,22 +127,23 @@ export const gateFromBranchOps = [
 		name: 'gate.from_branch',
 		kind: 'mutation',
 		description:
-			"I-228: propose new versions of existing gates from the intent's own branch, so no source passes through the session. Live compares the intent's branch at commit (a full SHA you pushed, which must be in intent.branch's history) with main and, for every changed file under gates/ that an active gate's spec.path names, reads the file's bytes at that commit and proposes a new version of that gate on the intent: same runner, spec, rule and tolerance, the source stored by hash. Only the session holding the intent's claim may call it (not_holder). Answers proposed [{ gate, name, path, def_hash, source_hash }] (compare source_hash with blobHash of your local file) and skipped [{ path, why }] (unchanged, removed, or no gate: a new gate still goes through gate.define). Like gate.define, a version is measured on that intent's PR and applied by the judge at merge. no_forge where live cannot reach GitHub.",
+			'Propose changed versions of registered gates at a full commit on the claimed intent branch. Live reads the blobs, preserves the rules and returns source hashes. Removed files need an explicit retirement proposal. New gates use gate.define. A proposal does not activate a policy.',
 		input: z.object({ intent: intentKey, commit: z.string().regex(/^[0-9a-f]{40}$/) }),
-		run: (ctx, i) =>
-			// I-289: fenced, the transaction spans the forge's reads: no claim lands meanwhile.
-			editing(ctx, i.intent, async (ctx, id) => {
-				const branch = await heldBranch(ctx, id);
-				const forge = getForge();
-				if (!forge?.history || !forge.compare || !forge.raw)
-					throw new OpError(400, 'no_forge: live cannot read GitHub here');
-				if (!(await forge.history(branch, 5)).includes(i.commit))
-					throw new OpError(400, `bad_input: ${i.commit} is not on the intent's branch ${branch}`);
-				const out = await fromBranch(ctx, id, { compare: forge.compare, raw: forge.raw }, i.commit);
-				const [w] = await ctx.db.query<{ txid: string }>(
-					`SELECT pg_current_xact_id()::text AS txid`
-				);
+		run: async (ctx, i) => {
+			const id = await intentId(ctx, i.intent);
+			const { branch, token } = await editing(ctx, id, heldBranch);
+			const forge = ctx.ports.forge;
+			if (!forge) throw new OpError(400, 'no_forge: live cannot read GitHub here');
+			if (!(await forge.history(branch, 5)).includes(i.commit))
+				throw new OpError(400, `bad_input: ${i.commit} is not on the intent's branch ${branch}`);
+			const prepared = await fromBranch(ctx, forge, i.commit);
+			return editing(ctx, id, async (t, id) => {
+				const now = await heldBranch(t, id);
+				if (now.branch !== branch || now.token !== token) throw new OpError(403, 'not_holder');
+				const out = await record(t, id, prepared);
+				const [w] = await t.db.query<{ txid: string }>(`SELECT pg_current_xact_id()::text AS txid`);
 				return { ...out, commit: i.commit, txid: w.txid };
-			})
+			});
+		}
 	})
 ];

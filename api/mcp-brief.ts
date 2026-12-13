@@ -3,35 +3,34 @@
 // intent.claim (the start of every piece of work), keyed on the claimed intent's own words. No
 // prompt leaves the machine. Both run as the signed-in account through its own ops, and both are
 // silent when the brain cannot be read: a briefing never fails a session.
-import type { Adapters } from './adapters';
+import type { Runtime } from './adapters';
 import type { User } from './identity';
 import { buildInstructions } from './instructions';
 import { cueText, renderWake, type CueItem, type Wake } from './brain';
-import { executeOps, type OpCall } from './agent-tools';
+import { runCall, type OpCall } from './agent-tools';
 
-async function first<T>(user: User, call: OpCall): Promise<T | null> {
+async function first<T>(runtime: Runtime, user: User, call: OpCall): Promise<T | null> {
 	// A brain that cannot be read leaves the session unbriefed: a briefing never fails a session.
-	const r = await executeOps(user, [call]).catch(() => null);
-	const one = r?.results[0];
-	return one?.ok ? ((one.result ?? null) as T) : null;
+	// Internal reads must not drain unread messages from the caller's session.
+	return (await runCall(user, call, runtime).catch(() => null)) as T | null;
 }
 
 /**
  * What a session is told on connect, and what rules.get answers for a client that drops it
  * (I-214): live's rules, then the wake packet for the project.
  */
-export async function connectText(
-	adapters: Adapters,
-	user: User,
-	project: string
-): Promise<string> {
-	const parts = [await buildInstructions(adapters, user), await wakeBlock(user, project)];
+export async function connectText(adapters: Runtime, user: User, project: string): Promise<string> {
+	const parts = [await buildInstructions(adapters, user), await wakeBlock(user, project, adapters)];
 	return parts.filter(Boolean).join('\n\n');
 }
 
 /** The wake packet for a new MCP session; null when the brain holds or allows nothing. */
-export async function wakeBlock(user: User, project: string): Promise<string | null> {
-	const w = await first<Wake>(user, { op: 'brain.wake', input: { project } });
+export async function wakeBlock(
+	user: User,
+	project: string,
+	runtime: Runtime
+): Promise<string | null> {
+	const w = await first<Wake>(runtime, user, { op: 'brain.wake', input: { project } });
 	try {
 		return renderWake(w, project);
 	} catch {
@@ -48,18 +47,23 @@ function claimedIntent(r: Ran): string | null {
 }
 
 /** A cue for each intent this execute call claimed (a brief in its answer); empty otherwise. */
-export async function claimCues(user: User, project: string, results: Ran[]): Promise<string[]> {
+export async function claimCues(
+	user: User,
+	project: string,
+	results: Ran[],
+	runtime: Runtime
+): Promise<string[]> {
 	const cues: string[] = [];
 	for (const intent of results.map(claimedIntent)) {
 		if (!intent) continue;
-		const about = await first<{ title?: string; description?: string }>(user, {
+		const about = await first<{ title?: string; description?: string }>(runtime, user, {
 			op: 'intent.get',
 			input: { intent },
 			fields: ['title', 'description']
 		});
 		const prompt = [about?.title, about?.description].filter(Boolean).join('. ').slice(0, 4096);
 		if (!prompt) continue;
-		const got = await first<{ items?: CueItem[] }>(user, {
+		const got = await first<{ items?: CueItem[] }>(runtime, user, {
 			op: 'brain.cue',
 			input: { project, prompt }
 		});

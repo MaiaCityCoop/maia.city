@@ -1,0 +1,60 @@
+name: Observe Live snapshot on next or live
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot: { type: string, required: true }
+      candidate: { type: string, required: true }
+      manifest: { type: string, required: true }
+      artifact: { type: string, required: true }
+      signature:
+        {
+          type: string,
+          required: false,
+          description: 'Live receipt for production observation only',
+        }
+      verifier: { type: string, required: true }
+permissions: {}
+jobs:
+  contract:
+    if: github.ref == 'refs/heads/main' && !inputs.signature
+    uses: ./.github/workflows/neon-contract.yml
+    permissions: { contents: read }
+    secrets:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+  observe:
+    needs: contract
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((inputs.signature && needs.contract.result == 'skipped') ||
+       (!inputs.signature && needs.contract.result == 'success'))
+    environment: ${{ inputs.signature && 'live' || 'next' }}
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read, attestations: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: ./runner/.github/actions/snapshot-runner
+      - uses: actions/download-artifact@v4
+        with:
+          name: snapshot-evidence
+          path: evidence
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.verifier }}
+      - name: Verify the exact archive against the trusted runner
+        run: bun --no-env-file runner/scripts/provenance.ts evidence/release.tar "$ARTIFACT" "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs.artifact }}
+      - name: Check anonymous API and MCP protection
+        run: bun --no-env-file runner/scripts/check-auth.ts
+        env:
+          SIGNATURE: ${{ inputs.signature }}
+      - run: bun --no-env-file runner/delivery/observe.ts
+        env:
+          SNAPSHOT: ${{ inputs.snapshot }}
+          CANDIDATE: ${{ inputs.candidate }}
+          MANIFEST: ${{ inputs.manifest }}
+          ARTIFACT: ${{ inputs.artifact }}
+          SIGNATURE: ${{ inputs.signature }}
+          VERIFIER: ${{ inputs.verifier }}

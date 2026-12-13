@@ -1,15 +1,14 @@
 // One request opens the app (I-18): who you are, plus a live handle for every query the
 // board subscribes to on start. Sealing is local work, so this costs one round trip.
 import * as z from 'zod';
-import { BOARD_SQL, CLAIMS_SQL, REQUIRES_SQL } from './intents';
+import { BOARD_SQL, CLAIMS_SQL } from './intents';
 import { PRS_SQL } from './github-events';
 import { defineOp } from './registry';
 import { may } from '../access';
 
 /** The live queries the app opens on start, by the op name the browser renews them with. */
-const START_QUERIES = {
+export const START_QUERIES = {
 	'intent.live': BOARD_SQL,
-	'intent.live_gates': REQUIRES_SQL,
 	'intent.live_claims': CLAIMS_SQL,
 	// I-220: each open PR's state, written by GitHub's webhook.
 	'intent.live_prs': PRS_SQL

@@ -1,3 +1,5 @@
+import { recordingForge } from '../test/helpers/fixtures';
+import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-299) Bookkeeping leaves GitHub's runners: live opens an intent's PR itself, and no workflow
 // only relays. On 2026-12-10 Actions ran 19 of its 20 jobs at once and PR gate runs waited up to
 // 275 s for a runner, while about 200 small runs only relayed: Open PR 40 (a dispatched workflow
@@ -11,27 +13,24 @@
 //     Zernio's webhook is ensured by the live deploy itself.
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import type { Forge } from '../api/forge';
 import type { PrCall } from '../api/forge-pr';
 import { ada, bob, useBrain } from '../test/helpers/brain';
 
-const { run, sql } = useBrain('live-opens-prs');
+const { provide, run, sql } = useBrain('live-opens-prs');
 
 const BRANCH = 'avenMAIA/i-live-opens-prs';
 type Opened = { branch: string; title: string; body: string; draft: boolean };
 
 async function fakeGithub(opened: Opened[]) {
-	const forge: Forge = {
-		check: async () => {},
-		pulls: async () => ({}),
+	const { forge } = recordingForge({
 		openPr: async (o) => {
 			opened.push(o);
 			return 299;
 		}
-	};
-	(await import('../api/forge')).setForge(forge);
+	});
+	provide('forge', forge);
 }
-afterEach(async () => (await import('../api/forge')).setForge(null));
+afterEach(async () => provide('forge', null));
 
 async function held(title: string) {
 	const i = await run('intent.create', { title }, ada);
@@ -94,7 +93,7 @@ function fakeApi(open: { number: number; draft: boolean; node_id: string } | nul
 test('the forge opens a new PR into main, updates an open one, and marks a draft ready', async () => {
 	const { openOrUpdatePr } = await import('../api/forge-pr');
 	const fresh = fakeApi(null);
-	const o = { branch: BRANCH, title: 'T (I-299)', body: 'B', draft: false };
+	const o = { expectPr: null, branch: BRANCH, title: 'T (I-299)', body: 'B', draft: false };
 	expect(await openOrUpdatePr(fresh.call, 'MaiaCityCoop/maia.city', o)).toBe(301);
 	expect(fresh.calls[0].path).toBe(
 		`/repos/MaiaCityCoop/maia.city/pulls?head=MaiaCityCoop:${encodeURIComponent(BRANCH)}&state=open`
@@ -105,8 +104,18 @@ test('the forge opens a new PR into main, updates an open one, and marks a draft
 		body: { head: BRANCH, base: 'main', title: 'T (I-299)', body: 'B', draft: false }
 	});
 
+	const foreign = fakeApi({ number: 300, draft: true, node_id: 'PR_foreign' });
+	for (const expectPr of [null, 301]) {
+		await expect(
+			openOrUpdatePr(foreign.call, 'MaiaCityCoop/maia.city', { ...o, expectPr })
+		).rejects.toThrow('Live receipt');
+	}
+	expect(foreign.calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+
 	const draft = fakeApi({ number: 300, draft: true, node_id: 'PR_x' });
-	expect(await openOrUpdatePr(draft.call, 'MaiaCityCoop/maia.city', o)).toBe(300);
+	expect(await openOrUpdatePr(draft.call, 'MaiaCityCoop/maia.city', { ...o, expectPr: 300 })).toBe(
+		300
+	);
 	expect(draft.calls[1]).toEqual({
 		method: 'PATCH',
 		path: '/repos/MaiaCityCoop/maia.city/pulls/300',
@@ -115,11 +124,11 @@ test('the forge opens a new PR into main, updates an open one, and marks a draft
 	expect(JSON.stringify(draft.calls[2])).toContain('markPullRequestReadyForReview');
 
 	const ready = fakeApi({ number: 302, draft: false, node_id: 'PR_y' });
-	await openOrUpdatePr(ready.call, 'MaiaCityCoop/maia.city', o);
+	await openOrUpdatePr(ready.call, 'MaiaCityCoop/maia.city', { ...o, expectPr: 302 });
 	expect(ready.calls.map((c) => c.method)).toEqual(['GET', 'PATCH']);
 	// A worker that keeps its draft open asks for it: the draft stays a draft.
 	const kept = fakeApi({ number: 303, draft: true, node_id: 'PR_z' });
-	await openOrUpdatePr(kept.call, 'MaiaCityCoop/maia.city', { ...o, draft: true });
+	await openOrUpdatePr(kept.call, 'MaiaCityCoop/maia.city', { ...o, expectPr: 303, draft: true });
 	expect(kept.calls.map((c) => c.method)).toEqual(['GET', 'PATCH']);
 });
 
@@ -130,7 +139,14 @@ const workflows = () =>
 			f,
 			w: Bun.YAML.parse(readFileSync(`.github/workflows/${f}`, 'utf8')) as {
 				on: Record<string, unknown>;
-				jobs: Record<string, { steps?: { run?: string }[] }>;
+				jobs: Record<
+					string,
+					{
+						environment?: string;
+						if?: string;
+						steps?: { run?: string; env?: Record<string, string> }[];
+					}
+				>;
 			}
 		}));
 
@@ -150,17 +166,23 @@ test('no runner opens PRs for agents, and no workflow only relays another run', 
 
 test("Zernio's webhook is ensured by the live deploy, with its secrets as env only", () => {
 	expect(existsSync('.github/workflows/zernio-webhook.yml')).toBe(false);
-	const deploy = Bun.YAML.parse(readFileSync('.github/workflows/deploy.yml', 'utf8')) as {
-		env: Record<string, string>;
-		jobs: Record<string, { steps: { if?: string; run?: string; name?: string }[] }>;
-	};
-	const steps = deploy.jobs.deploy.steps;
-	const at = steps.findIndex((s) => s.run?.includes('bun scripts/zernio-webhook.ts'));
-	expect(at).toBeGreaterThan(-1);
-	expect(steps[at].if).toBe("github.ref_name == 'live'");
-	// After the API it checks is deployed.
-	expect(at).toBeGreaterThan(steps.findIndex((s) => JSON.stringify(s).includes('deploy-env')));
-	expect(deploy.env.ZERNIO_API_KEY).toContain('secrets.ZERNIO_API_KEY');
-	expect(deploy.env.ZERNIO_WEBHOOK_SECRET).toContain('secrets.ZERNIO_WEBHOOK_SECRET');
-	expect(steps[at].run).not.toMatch(/secrets\.|ZERNIO/);
+	const keys = ['ZERNIO_API_KEY', 'ZERNIO_WEBHOOK_SECRET'];
+	const all = workflows();
+	const live = all.find(({ f }) => f === 'delivery.yml')!.w.jobs.live;
+	expect(live.environment).toBe('live');
+	expect(live.if).toBe("github.ref == 'refs/heads/main' && inputs.operation == 'live'");
+	const steps = live.steps!.filter((step) => step.run === 'bun --no-env-file delivery/operator.ts');
+	expect(steps).toHaveLength(1);
+	const env = steps[0].env!;
+	const production = sampleRuntime('live');
+	const staging = sampleRuntime('next');
+	for (const key of keys) {
+		const binding = `MAIA_LIVE_${key}`;
+		expect(env[binding]).toBe(`\${{ secrets.${key} }}`);
+		expect(production[key]).toBeTruthy();
+		expect(staging[key]).toBeUndefined();
+		// Exempt only the verified Live step bindings from the workflow-wide ban.
+		delete env[binding];
+	}
+	for (const { f, w } of all) expect(JSON.stringify(w), f).not.toMatch(/ZERNIO_|zernio-webhook/i);
 });

@@ -3,7 +3,7 @@
 // longer than bun's default 5 s hook limit. A gate runs under the runner's own limit instead.
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { GATE_TIMEOUT_MS, testCommand, testFiles } from '../scripts/gate-results';
 
 const slow = `import { beforeAll, expect, test } from 'bun:test';
@@ -12,16 +12,25 @@ test('after a slow start', () => expect(1).toBe(1));
 `;
 
 test('a gate whose setup takes longer than 5 s passes under the gate command', async () => {
-	const dir = mkdtempSync(join(import.meta.dir, '.slow-gate-'));
+	const files = testFiles();
+	const run = async (cmd: string[]) => {
+		const dir = mkdtempSync(join(dirname(files.config), 'slow-gate-'));
+		try {
+			writeFileSync(join(dir, 'slow.test.ts'), slow);
+			return await Bun.spawn(cmd, { cwd: dir, stdout: 'ignore', stderr: 'ignore' }).exited;
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	};
 	try {
-		writeFileSync(join(dir, 'slow.test.ts'), slow);
-		const run = (cmd: string[]) =>
-			Bun.spawn(cmd, { cwd: dir, stdout: 'ignore', stderr: 'ignore' }).exited;
-		// Plain 'bun test' fails it: bun's own 5 s hook limit, the failure seen on main.
-		expect(await run(['bun', 'test', 'slow.test.ts'])).not.toBe(0);
-		expect(await run(testCommand({ path: 'slow.test.ts' }, testFiles()))).toBe(0);
+		const [plain, gate] = await Promise.all([
+			run(['bun', 'test', 'slow.test.ts']),
+			run(testCommand({ path: 'slow.test.ts' }, files))
+		]);
+		expect(plain).not.toBe(0);
+		expect(gate).toBe(0);
 	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		rmSync(dirname(files.config), { recursive: true, force: true });
 	}
 }, 30_000);
 

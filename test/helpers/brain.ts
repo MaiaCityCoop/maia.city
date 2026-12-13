@@ -15,6 +15,7 @@ export const ada = {
 export const bob = { ...ada, id: 'u-bob', name: 'Bob', client: 'Codex', session: 's-bob' };
 
 export type Brain = {
+	provide: ReturnType<typeof useLocal>['provide'];
 	run: (name: string, input?: object, user?: object) => Promise<any>;
 	sql: (q: string, p?: unknown[]) => Promise<any[]>;
 };
@@ -22,7 +23,11 @@ export type Brain = {
 /** Starts a fresh local environment for this file (the one fixture, I-311) acting as Ada's agent. */
 export function useBrain(tag: string): Brain {
 	const local = useLocal(`brain-${tag}`, { as: ada });
-	return { run: (name, input, user) => local.run(name, input, user as User), sql: local.sql };
+	return {
+		provide: local.provide,
+		run: (name, input, user) => local.run(name, input, user as User),
+		sql: local.sql
+	};
 }
 
 /** Today and the n days before it, as YYYY-MM-DD, oldest first. */

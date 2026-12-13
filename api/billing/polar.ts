@@ -6,8 +6,6 @@ import { createPolar, createPolarCore, type Polar } from '@polar-sh/sdk/2026-10'
 import { config } from '../config';
 import { credential, egress } from '../services';
 
-let installed: Polar | null = null;
-
 type Send = (
 	request: [string, RequestInit],
 	options?: { signal?: AbortSignal }
@@ -32,16 +30,10 @@ function throughEgress() {
 		});
 }
 
-/** Tests only. */
-export function setPolar(polar: Polar | null) {
-	installed = polar;
-}
-
 export function getPolar(): Polar | null {
 	const accessToken = credential('polar');
 	const { environment } = config.polar;
-	if (installed || !accessToken) return installed;
+	if (!accessToken) return null;
 	throughEgress();
-	installed = createPolar({ accessToken, environment });
-	return installed;
+	return createPolar({ accessToken, environment });
 }

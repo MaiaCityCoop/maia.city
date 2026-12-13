@@ -6,7 +6,15 @@
 // tightens, and a rule isLooser calls not looser accepts nothing new.
 // Hermetic: a stub `lake` on PATH stands in for Lean here; CI's proofs job builds the real thing.
 import { afterAll, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -19,7 +27,7 @@ afterAll(() => {
 
 /** A workspace and a stub lake that records its arguments and answers with `script`. */
 function stub(script: string) {
-	const ws = mkdtempSync(join(tmpdir(), 'i209-ws-'));
+	const ws = realpathSync(mkdtempSync(join(tmpdir(), 'i209-ws-')));
 	const bin = mkdtempSync(join(tmpdir(), 'i209-bin-'));
 	dirs.push(ws, bin);
 	mkdirSync(join(ws, 'lean'), { recursive: true });
@@ -75,12 +83,11 @@ describe('the pinned toolchain', () => {
 		expect(LEAN.sha256).toMatch(/^[0-9a-f]{64}$/);
 	});
 	test('the gate runner fetches it before measuring, only when a proof gate is planned', async () => {
-		const runner = read('scripts/gate-runner.ts');
-		const measureAll = runner.slice(runner.indexOf('async function measureAll'));
-		expect(measureAll.indexOf('await forProofs(gates)')).toBeGreaterThan(-1);
-		expect(measureAll.indexOf('await forProofs(gates)')).toBeLessThan(
-			measureAll.indexOf('inParallel(')
-		);
+		const runner = read('delivery/runner.ts');
+		const prep = runner.indexOf('await forProofs(checks.map');
+		expect(prep).toBeGreaterThan(0);
+		expect(runner.indexOf('await collect(')).toBeGreaterThan(prep);
+		expect(runner).toContain('sandboxPath(await toolchain())');
 		const { forProofs } = await import('../scripts/lean');
 		const path = process.env.PATH;
 		await forProofs([{ runner: 'test' }, { runner: 'metric' }]);

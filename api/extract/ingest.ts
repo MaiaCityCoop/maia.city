@@ -2,9 +2,8 @@
 // under; extract() reads it through the adapter, fetches its thumbnail and has the model write
 // the entry. Nothing here touches the database: artifact.ingest (api/ops/library.ts) dedupes,
 // stores the blobs and saves the row. A new platform is one adapter file and one line in ADAPTERS.
-import { getPublisher } from '../zernio';
-import { getTranscriber } from './supadata';
-import { getGet, type Get } from './net';
+import type { Runtime } from '../adapters';
+import type { Get } from './net';
 import type { Author, Adapter, Source } from './types';
 import { web } from './web';
 import { writeUp } from './write';
@@ -60,12 +59,12 @@ const defined = (o: Record<string, unknown>) =>
 		Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '')
 	);
 
-export async function extract({ adapter, url }: Plan): Promise<Extracted> {
-	const ctx = { get: getGet(), zernio: getPublisher(), transcriber: getTranscriber() };
+export async function extract({ ports, db }: Runtime, { adapter, url }: Plan): Promise<Extracted> {
+	const ctx = { get: ports.get, zernio: ports.publisher, transcriber: ports.transcriber };
 	const { metadata, source } = await adapter.read(new URL(url), ctx);
 	const [thumbnail, written] = await Promise.all([
 		thumbnailOf(metadata.thumbnailUrl, ctx.get),
-		writeUp(adapter.kind, metadata, source)
+		writeUp(ports.ai, adapter.kind, metadata, source, db)
 	]);
 	return {
 		kind: adapter.kind,

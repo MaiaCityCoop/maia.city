@@ -2,6 +2,7 @@
 // the MCP offers), reads a query through query() (loading, error, a seed from IndexedDB, polling
 // only while the tab is visible) and runs a change through action (busy, error). What a caught
 // error says is written here once (errorText); a view draws it with <Async> or the global .error.
+import { poll } from './poll';
 import { apiJson } from './api';
 import { seededFetch, seedKey } from './live/seed';
 import { SCHEMA, seedStore, userKey } from './session';
@@ -26,6 +27,11 @@ export async function allPages<T>(name: string, input: object = {}, limit = 500)
 		rows.push(...page);
 		if (page.length < limit) return rows;
 	}
+}
+
+/** A local clock with the same visibility and teardown rules as a live query. */
+export function visibleInterval(refresh: () => void, every: number) {
+	$effect(() => poll(refresh, every));
 }
 
 export type Query<T> = {
@@ -76,15 +82,7 @@ export function query<T>(
 	$effect(() => {
 		void reload(); // its failure is shown as error
 		if (!every) return;
-		const tick = () => {
-			if (!document.hidden) void reload();
-		};
-		const timer = setInterval(tick, every);
-		document.addEventListener('visibilitychange', tick);
-		return () => {
-			clearInterval(timer);
-			document.removeEventListener('visibilitychange', tick);
-		};
+		return poll(reload, every);
 	});
 
 	return {
