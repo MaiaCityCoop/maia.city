@@ -1,3 +1,4 @@
+import { expectOnlyVerifiers } from './helpers/forge-effects';
 import { generateKeyPair, SignJWT } from 'jose';
 import { digest } from '../api/gates/snapshot';
 import { expect, test } from 'bun:test';
@@ -35,15 +36,15 @@ const { ctx, run, sql, actors } = useLocal('snapshot-sign', {
 	forge: recorder.forge,
 	env: { MAIA_GITHUB_WEBHOOK_SECRET: webhook }
 });
-const runner = 'b'.repeat(40),
+const manifest = '3'.repeat(64),
+	runner = 'b'.repeat(40),
 	policy = '1'.repeat(64),
 	key = '2'.repeat(64);
 async function stage(seed: string) {
 	const { drain } = await import('../api/ops/forge-outbox');
 	const { id } = await run('intent.create', { title: 'Release ' + seed, state: 'working' });
 	const candidate = seed.repeat(40),
-		artifact = seed.repeat(64),
-		manifest = '3'.repeat(64);
+		artifact = seed.repeat(64);
 	const pr = recorder.dispatched.length + 1;
 	await sql('update intent set branch=$2,pr_number=$3 where id=$1', [id, approval(pr).branch, pr]);
 	await sql('select delivery.admit($1,$2,$3)', [
@@ -389,6 +390,10 @@ test('a human signature authorizes one exact staged snapshot without promoting a
 	]);
 	expect(await sql('select counter from passkey')).toEqual([{ counter: 1 }, { counter: 1 }]);
 	expect(await sql("select kind from forge_outbox where kind<>'dispatch'")).toEqual([]);
-	expect(recorder.posted).toEqual([]);
+	await expectOnlyVerifiers(
+		sql,
+		recorder,
+		...[first, current].map(({ snapshot, candidate }) => ({ snapshot, candidate, manifest }))
+	);
 	expect(await sql("select id from release where state='signed'")).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { expectOnlyVerifiers } from '../test/helpers/forge-effects';
 // Required checks stay pinned. Retired release branches remain locked.
 // Snapshot signatures authorize an exact staged artifact in Live only.
 import { expect, test } from 'bun:test';
@@ -144,8 +145,8 @@ test('a ruleset changed on GitHub by hand is drift, named; the files match thems
 });
 
 const person: User = { id: 'u-sam', name: 'Sam', role: 'admin', liveRole: 'admin', agent: false };
-const { forge, posted } = recordingForge();
-const { run, sql } = useLocal('required-checks', { as: person, forge });
+const recorder = recordingForge();
+const { run, sql } = useLocal('required-checks', { as: person, forge: recorder.forge });
 
 test('a signed branch release cannot mint a check, become a snapshot receipt or permit a deployment', async () => {
 	const sha = 'b'.repeat(40);
@@ -159,7 +160,7 @@ test('a signed branch release cannot mint a check, become a snapshot receipt or 
 	await expect(run('release.recheck', {}, person)).rejects.toThrow('unknown_op');
 	expect(await runSystem('release', 'release.status', { sha })).toEqual({});
 	expect(await sql("select kind from forge_outbox where adapter='github'")).toEqual([]);
-	expect(posted).toEqual([]);
+	await expectOnlyVerifiers(sql, recorder);
 	const policy = '3'.repeat(64),
 		manifest = '4'.repeat(64),
 		bundle = '5'.repeat(64),
@@ -177,7 +178,7 @@ test('a signed branch release cannot mint a check, become a snapshot receipt or 
 		await dispatchSnapshot(
 			(await import('../api/ops')).contextFor(person).db.pool,
 			id,
-			forge.dispatch!
+			recorder.forge.dispatch
 		)
 	).toBe(true);
 	await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
@@ -200,5 +201,5 @@ test('a signed branch release cannot mint a check, become a snapshot receipt or 
 	expect(await sql('select receipt,observed from delivery.release')).toEqual([
 		{ receipt: null, observed: null }
 	]);
-	expect(posted).toEqual([]);
+	await expectOnlyVerifiers(sql, recorder, { snapshot: id, candidate: sha, manifest });
 });

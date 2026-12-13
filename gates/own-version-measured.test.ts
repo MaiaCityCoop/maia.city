@@ -1,3 +1,4 @@
+import { expectOnlyVerifiers } from '../test/helpers/forge-effects';
 import { seedVerdict, historicalPR } from '../test/helpers/historical';
 import { expect, test } from 'bun:test';
 
@@ -6,8 +7,8 @@ import { b64, gateDef, recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const person: User = { id: 'u-ov', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const { forge, posted } = recordingForge();
-const { run, ctx } = useLocal('gate-ownversion', { as: person, forge });
+const recorder = recordingForge();
+const { run, ctx, sql } = useLocal('gate-ownversion', { as: person, forge: recorder.forge });
 
 const version = (n: number, intent: string, text: string, id?: string) =>
 	run('gate.define', {
@@ -52,5 +53,5 @@ test('an earlier green verdict cannot satisfy a later proposal, nor can withdraw
 	);
 	expect(await openWork(ctx, w.id)).toEqual([]);
 	await run('gate.withdraw', { id: w.gate, intent: w.id });
-	expect(posted).toEqual([]);
+	await expectOnlyVerifiers(sql, recorder);
 });

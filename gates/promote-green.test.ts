@@ -1,6 +1,7 @@
+import { expectOnlyVerifiers } from '../test/helpers/forge-effects';
 import { expect, test } from 'bun:test';
 import { liveRelease } from '../test/helpers/live-release';
-const { activate, start, run, signature, sql, recorder } = liveRelease('recover-signed');
+const { activate, start, run, signature, sql, recorder, manifest } = liveRelease('recover-signed');
 test('a lost deploy acknowledgment leaves one durable request and never promotes twice', async () => {
 	await activate();
 	const j = await start('c');
@@ -22,5 +23,9 @@ test('a lost deploy acknowledgment leaves one durable request and never promotes
 	await j.observe();
 	expect(await requests()).toEqual([]);
 	await expect(j.observe()).rejects.toThrow('unexpected deployment');
-	expect(recorder.posted).toEqual([]);
+	await expectOnlyVerifiers(sql, recorder, {
+		snapshot: j.snapshot,
+		candidate: j.candidate,
+		manifest
+	});
 });

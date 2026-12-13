@@ -1,3 +1,4 @@
+import { expectOnlyVerifiers } from '../test/helpers/forge-effects';
 import { expect, test } from 'bun:test';
 import { recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
@@ -5,7 +6,7 @@ import { REPOSITORY } from '../api/urls';
 
 const facts = { conflict: false, review: false, queued: false, checks: [] };
 let reads = 0;
-const { forge, dispatched, posted } = recordingForge({
+const recorder = recordingForge({
 	pulls: async (numbers) => {
 		expect(numbers).toEqual([77]);
 		reads++;
@@ -15,7 +16,7 @@ const { forge, dispatched, posted } = recordingForge({
 		throw Error('delivery attempted a PR write');
 	}
 });
-const { ctx, sql } = useLocal('no-auto-merge', { forge });
+const { ctx, sql } = useLocal('no-auto-merge', { forge: recorder.forge });
 
 test('PR deliveries refresh facts without scheduling writes for any head, base or author', async () => {
 	const { applyDelivery } = await import('../api/ops/github-events');
@@ -45,6 +46,5 @@ test('PR deliveries refresh facts without scheduling writes for any head, base o
 	expect(reads).toBe(n);
 	expect(await sql('select kind from forge_outbox')).toEqual([]);
 	expect(await sql("select kind from actor_message where kind in ('pipeline','pr')")).toEqual([]);
-	expect(posted).toEqual([]);
-	expect(dispatched).toEqual([]);
+	await expectOnlyVerifiers(sql, recorder);
 });

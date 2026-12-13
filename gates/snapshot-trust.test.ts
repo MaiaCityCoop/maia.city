@@ -1,3 +1,4 @@
+import { expectOnlyVerifiers } from '../test/helpers/forge-effects';
 import { expect, test } from 'bun:test';
 import { generateKeyPair, SignJWT } from 'jose';
 import { CI_ISSUER, CI_REPOSITORY } from '../api/ci';
@@ -155,7 +156,7 @@ test('only a pinned workflow for the assigned run and exact snapshot body can su
 		{ active: null, verified: candidate }
 	]);
 	expect(recorder.dispatched).toHaveLength(1);
-	expect(recorder.posted).toEqual([]);
+	await expectOnlyVerifiers(sql, recorder, target);
 
 	// A loss after the green response may also trigger the failure job.
 	const late = { ...target, failure: 'verification' } as const;
