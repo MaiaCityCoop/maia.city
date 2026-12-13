@@ -2,7 +2,7 @@
 // a level: 'merged' (the code is on main, to build on) or 'live' (the behaviour runs on live). This is
 // the one answer to "what does it still wait for"; delegation, the landing hook, the sweep, the work
 // queue and the board all read it. It imports no other op module, so any of them may import it.
-import { HOLDABLE, NEED_LEVELS, NEED_UNMET, type NeedLevel } from '../intent-lifecycle';
+import { HOLDABLE, NEED_LEVELS, type NeedLevel } from '../intent-lifecycle';
 import type { OpContext } from './registry';
 
 // I-294: the levels and what meets them are the lifecycle's; its old importers keep reading them here.
@@ -17,8 +17,7 @@ export const NEED_REVISION = `(SELECT dep.id FROM delivery.board dep
  WHERE dep.intent=n.need_id AND dep.state='verified' AND dep.verified_snapshot IS NOT NULL
  AND (n.level='merged' OR (n.level='live' AND dep.phase='live')))`;
 
-export const UNMET = `CASE WHEN EXISTS (SELECT FROM delivery.stream)
- THEN ${NEED_REVISION} IS NULL ELSE ${NEED_UNMET('x.state', 'n.level')} END`;
+export const UNMET = `${NEED_REVISION} IS NULL`;
 
 export async function waitsOf(ctx: OpContext, ids: string[]) {
 	const out = new Map<string, Wait[]>(ids.map((id) => [id, []]));

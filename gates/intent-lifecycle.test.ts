@@ -5,20 +5,9 @@
 // named sets were written out in 44 places (G-351). Now the lifecycle (api/intent-lifecycle.ts)
 // is the one declaration, and a move only happens from the state its caller read.
 import { expect, test } from 'bun:test';
-import { ada, useBrain } from '../test/helpers/brain';
+import { useLocal } from '../test/helpers/local';
 
-const { run, sql } = useBrain('intent-lifecycle');
-
-const ci = async () => {
-	const { getAdapters } = await import('../api/adapters');
-	return { db: getAdapters().db, user: { ...ada, session: undefined, id: 'ci', name: 'CI' } };
-};
-
-async function at(title: string, state: string) {
-	const i = await run('intent.create', { title });
-	await sql(`UPDATE intent SET state = $2 WHERE id = $1`, [i.id, state]);
-	return i.id as string;
-}
+const { run, sql, ctx } = useLocal('intent-lifecycle');
 
 const states = async (id: string) =>
 	(await run('intent.get', { intent: id })).trace
@@ -26,22 +15,30 @@ const states = async (id: string) =>
 		.filter(Boolean);
 
 test('a stale move changes nothing: an intent already live stays live', async () => {
-	const id = await at('Promoted meanwhile', 'live');
+	const [{ id }] = await sql(
+		"INSERT INTO intent (id,title,state) VALUES (gen_random_uuid(),'Already observed','live') RETURNING id"
+	);
 	const { moveIntent } = await import('../api/ops/intent-state');
-	const r = await moveIntent((await ci()) as never, id, 'working', 'merged', 'PR #1 landed');
+	const r = await moveIntent(ctx, id, 'defined', 'working', 'Claimed');
 	expect(r).toBeNull();
 	expect((await run('intent.get', { intent: id })).state).toBe('live');
 	expect(await states(id)).toEqual([]);
 });
 
 test('a move the caller read right happens once, and its record says so', async () => {
-	const id = await at('Lands', 'working');
+	const { id } = await run('intent.create', {
+		title: 'Claimable',
+		state: 'defined'
+	});
 	const { moveIntent } = await import('../api/ops/intent-state');
-	const ctx = (await ci()) as never;
-	expect(await moveIntent(ctx, id, 'working', 'merged', 'PR #2 landed')).not.toBeNull();
-	// A second pass that read the same 'working' finds it moved and writes nothing.
-	expect(await moveIntent(ctx, id, 'working', 'merged', 'PR #2 landed')).toBeNull();
-	expect(await states(id)).toEqual(['working -> merged']);
+	await expect(moveIntent(ctx, id, 'defined', 'merged', 'Direct promotion')).rejects.toThrow(
+		'delivery_state_owned'
+	);
+	expect(await states(id)).toEqual([]);
+	expect(await moveIntent(ctx, id, 'defined', 'working', 'Claimed')).not.toBeNull();
+	// A second pass that read the same 'defined' finds it moved and writes nothing.
+	expect(await moveIntent(ctx, id, 'defined', 'working', 'Claimed')).toBeNull();
+	expect(await states(id)).toEqual(['defined -> working']);
 });
 
 test('the board and the API read one declaration of the states and their sets', async () => {
@@ -60,10 +57,6 @@ test('the board and the API read one declaration of the states and their sets', 
 	expect(stages.STATES).toEqual(life.STATES.filter((s) => s !== 'archived'));
 	expect(life.HOLDABLE).toEqual(['idea', 'defined', 'working']);
 	expect(life.DELIVERED).toEqual(['merged', 'proposal', 'shipping', 'live']);
-	const { HOLDABLE } = await import('../api/intent-lifecycle');
-	const { DELIVERED } = await import('../api/ops/open-work');
-	expect(HOLDABLE).toBe(life.HOLDABLE);
-	expect(DELIVERED).toBe(life.DELIVERED);
 	// Every named set is made of declared states.
 	const declared: readonly string[] = life.STATES;
 	for (const set of [life.HOLDABLE, life.DELIVERED, life.IN_FLIGHT, life.OPEN])

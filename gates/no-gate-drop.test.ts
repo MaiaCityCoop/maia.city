@@ -1,48 +1,50 @@
-// G (I-91) Nobody drops or narrows an active gate outside the intent pipeline. I-73 removed
-// gate.activate and the direct retire; two side paths were left. gate.define with an id used to
-// rewrite an active gate's scope at once (global to referenced takes it out of every plan), and
-// ref.remove could unlink a delivered intent's requires, which takes that gate out of every run.
-// A delivered intent's gates are what main measures; they change only through a merged proposal.
+// I-91: neither changing scope nor unlinking a requirement may shrink the measured policy.
 import { expect, test } from 'bun:test';
-import type { User } from '../api/identity';
 import { activeGate } from '../test/helpers/active-gate';
-import { closeWork } from '../test/helpers/close-work';
+import { activate } from '../test/helpers/snapshot';
 import { gateDef } from '../test/helpers/fixtures';
-import { useLocal } from '../test/helpers/local';
+import { actors, useLocal } from '../test/helpers/local';
 
-const agent: User = { id: 'u-a', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const person: User = { ...agent, agent: false };
-const { run, ctx } = useLocal('no-drop', { as: agent });
+const { agent, admin: person } = actors;
+const { run, ctx, sql } = useLocal('no-drop', { as: agent });
 const def = (title: string, more: object = {}) =>
 	gateDef(`gates/${title}.test.ts`, { title, ...more });
 const planned = async () => {
 	const { plannedGates } = await import('../api/ops/gates');
 	return (await plannedGates(ctx, null)).map((g) => g.gate_id);
 };
-/** A merged intent that requires one active gate: main measures it. */
-async function delivered(title: string) {
-	const g = await activeGate(agent, def(title));
-	const i = await run('intent.create', { title });
-	await run('intent.update', {
-		intent: i.id,
-		goal: '## First principles\nKeep.',
-		research: 'Why.'
-	});
-	await run('todo.add', { intent: i.id, title: 'Ship' });
-	await run('intent.require', { intent: i.id, gate: g.id });
-	await closeWork(i.id);
-	await run('intent.move', { intent: i.id, state: 'merged' });
-	return { intent: i.id as string, gate: g.id as string };
-}
-
-test("a delivered intent's requires cannot be unlinked, by an agent or a person", async () => {
-	const d = await delivered('kept');
-	expect(await planned()).toContain(d.gate);
-	for (const user of [agent, person])
-		await expect(
-			run('ref.remove', { from: d.intent, rel: 'requires', to: d.gate }, user)
-		).rejects.toThrow('gate_pipeline');
-	expect(await planned()).toContain(d.gate);
+test('neither a person nor an agent can unlink a historical delivered requirement or a pinned Live requirement', async () => {
+	const { policyPlan } = await import('../api/ops/policy-plan');
+	const { register } = await import('../api/ops/snapshot');
+	const gate = await activeGate(agent, def('kept'));
+	const { id } = await run('intent.create', { title: 'Required', state: 'working' });
+	await run('intent.require', { intent: id, gate: gate.id });
+	const retained = async (error: string) => {
+		expect(await planned()).toContain(gate.id);
+		for (const user of [agent, person])
+			await expect(
+				run('ref.remove', { from: id, rel: 'requires', to: gate.id }, user)
+			).rejects.toThrow(error);
+		expect((await run('intent.get', { intent: id })).gates).toContainEqual(
+			expect.objectContaining({ id: gate.id })
+		);
+		expect(await planned()).toContain(gate.id);
+	};
+	// Only migration data has a stored delivered label.
+	await sql("update intent set state='merged' where id=$1", [id]);
+	await retained('gate_pipeline');
+	await run('intent.move', { intent: id, state: 'working', why: 'Repair' });
+	const plan = await policyPlan(ctx, id);
+	const ref = { from: id, rel: 'requires', to: gate.id };
+	await run('ref.remove', ref);
+	expect((await policyPlan(ctx, id)).required).toEqual(plan.required);
+	await register(ctx.db.pool, plan);
+	await activate(sql, plan.policy);
+	expect(await planned()).toContain(gate.id);
+	expect((await policyPlan(ctx, id)).required).toEqual(plan.required);
+	await run('intent.require', { intent: id, gate: gate.id });
+	await sql('select delivery.admit($1,$2,$3)', [id, '6'.repeat(40), '3'.repeat(64)]);
+	await retained('revision_pinned');
 });
 
 test('an intent still being built may drop a gate it required', async () => {

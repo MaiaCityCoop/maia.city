@@ -12,7 +12,6 @@ import * as z from 'zod';
 import { owningSkill, SKILLS, type Skill } from '../shared';
 import { gateTwins } from './duplicates';
 import { QUESTION, REVISION_FROM } from './delivery';
-import { IS_DELIVERED } from '../intent-lifecycle';
 import { defHash, isLooser, parseRule } from '../gates';
 import { propose, storeVersion, withdraw } from './gate-changes';
 import { HISTORICAL, RUNNABLE, RUNNERS } from './open-work';
@@ -54,23 +53,20 @@ async function gateId(ctx: OpContext, key: string): Promise<string> {
 export { RUNNABLE };
 
 /**
- * Carry the signed policy across unrelated intents. Live observation advances delivery.board
- * without rewriting intent.state. Only the exact active version can represent a signed key.
+ * Review every active runnable definition on first install. After that only signed
+ * keys, global checks and this intent's own requirements can select an active gate.
  */
 export function plannedGates(ctx: DbContext, intent: string | null) {
 	return ctx.db.query<{ gate_id: string }>(
 		`SELECT g.id AS gate_id, 'G-' || g.seq AS name, g.title, g.def_hash, d.runner, d.spec, d.rule, d.source_hash
 		 FROM gate g JOIN gate_def d ON d.gate_id = g.id AND d.def_hash = g.def_hash
 		 WHERE g.state = 'active' AND d.runner = ANY($2::text[])
-		   AND (g.scope = 'global'
+		   AND (NOT EXISTS (SELECT 1 FROM delivery.stream) OR g.scope = 'global'
 		        OR g.id IN (SELECT to_id FROM ref WHERE from_id = $1 AND rel = 'requires')
                 OR EXISTS (SELECT 1 ${GATE_OBLIGATION}
                      JOIN delivery.policy p ON o.key=ANY(p.required)
                      JOIN delivery.stream s ON s.policy=p.digest
-                     WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash AND gd.runner=g.runner)
-		        OR g.id IN (
-		              SELECT r.to_id FROM ref r JOIN intent i ON i.id = r.from_id
-		              WHERE r.rel = 'requires' AND ${IS_DELIVERED('i.state')}))
+                     WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash AND gd.runner=g.runner))
 		 ORDER BY g.seq`,
 		[intent, RUNNABLE]
 	);

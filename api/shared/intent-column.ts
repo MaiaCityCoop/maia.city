@@ -17,7 +17,5 @@ export function intentColumn(
 	if (i.phase === 'verifying' || i.phase === 'deploying') return 'merged';
 	if (i.phase === 'building' || i.phase === 'needs reconciliation') return 'working';
 	if (i.state === 'idea') return claimed ? 'working' : 'idea';
-	if (i.state === 'defined') return 'working';
-	if (i.state === 'shipping') return 'merged';
-	return i.state;
+	return i.state === 'archived' || i.state === 'live' ? i.state : 'working';
 }

@@ -13,36 +13,42 @@ const views = async (intent: string) => {
 };
 async function activateWithHistory() {
 	const before = await counts();
-	const history = [];
+	const history: { id: string; state: string }[] = [];
 	for (const state of ['merged', 'proposal', 'shipping', 'live']) {
-		const { id } = await run('intent.create', { title: `Old ${state}`, state });
+		const [{ id }] = await sql(
+			'INSERT INTO intent (id,title,state) VALUES (gen_random_uuid(),$1,$2) RETURNING id',
+			[`Old ${state}`, state]
+		);
 		history.push({ id, state });
 	}
 	const { id } = history[1];
 	const previous = await run('intent.changes', { intent: id });
-	expect(columnOf((await views(id)).card, false)).toBe('proposal');
+	const check = async () => {
+		for (const { id, state } of history) {
+			const { card, listed, detail } = await views(id);
+			const phase = state === 'live' ? null : 'needs reconciliation';
+			for (const row of [card, listed, detail])
+				expect(row).toMatchObject({ state, phase, revision_state: null });
+			expect(columnOf(card, false)).toBe(state === 'live' ? 'live' : 'working');
+			if (phase) expect(activity(card, false)).toBe('Needs reconciliation');
+		}
+		expect(await counts()).toEqual({
+			...before,
+			working: (before.working ?? 0) + 3,
+			live: (before.live ?? 0) + 1
+		});
+		expect(await run('release.pending')).toBeNull();
+	};
+	await check();
 	await activate();
-	for (const { id, state } of history) {
-		const { card, listed, detail } = await views(id);
-		const phase = state === 'live' ? null : 'needs reconciliation';
-		for (const row of [card, listed, detail])
-			expect(row).toMatchObject({ state, phase, revision_state: null });
-		expect(columnOf(card, false)).toBe(state === 'live' ? 'live' : 'working');
-		if (phase) expect(activity(card, false)).toBe('Needs reconciliation');
-	}
+	await check();
 	expect(
 		await run('intent.changes', {
 			intent: id,
 			since: new Date(previous.at).toISOString(),
 			revision_cursor: previous.revision_cursor
 		})
-	).toMatchObject({ changed: true, phase: 'needs reconciliation', revision_head: null });
-	expect(await counts()).toEqual({
-		...before,
-		working: (before.working ?? 0) + 3,
-		live: (before.live ?? 0) + 1
-	});
-	expect(await run('release.pending')).toBeNull();
+	).toMatchObject({ changed: false, phase: 'needs reconciliation', revision_head: null });
 }
 
 async function assignment(j: { id: string; candidate: string }, other: string, goal: string) {

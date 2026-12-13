@@ -37,18 +37,8 @@ export const UNBUILT = of('idea', 'defined', 'archived');
 export const NEED_LEVELS = ['merged', 'live'] as const;
 export type NeedLevel = (typeof NEED_LEVELS)[number];
 
-/** Whether an intent in state meets a need of this level. */
-export const meets = (level: string, state: string) =>
-	state === 'live' || (level === 'merged' && (LANDING as readonly string[]).includes(state));
-
 /** Whether a state is one of the delivered ones. */
 export const isDelivered = (s: string) => (DELIVERED as readonly string[]).includes(s);
-
-/** I-144: a move into a delivered state from before it; moves back (a revert) stay free. */
-export const forward = (from: string, to: string) => {
-	const at = (DELIVERED as readonly string[]).indexOf(to);
-	return at >= 0 && !DELIVERED.slice(at).some((s) => s === from);
-};
 
 // --- SQL --------------------------------------------------------------------
 // Constant fragments built from the sets above (G-178: values still go in as $n).
@@ -67,10 +57,6 @@ export const IS_OPEN = (col: string) => `${col} <> 'archived'`;
 export const IS_DELIVERED = (col: string) => STATE_IN(col, DELIVERED);
 /** Held-able: idea, defined, working. */
 export const IS_HOLDABLE = (col: string) => STATE_IN(col, HOLDABLE);
-/** A need of level (column) on an intent in state (column) is not met yet; meets() in SQL. */
-export const NEED_UNMET = (state: string, level: string) =>
-	`NOT (${state} = 'live' OR (${level} = 'merged' AND ${STATE_IN(state, LANDING)}))`;
-
 /**
  * The one move (I-294): from the state its caller read to the next, compare-and-set. $1 id, $2 the
  * state read, $3 the new state, $4 a new position (null keeps it). No row back: the intent had

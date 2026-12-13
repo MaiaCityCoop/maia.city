@@ -2,12 +2,15 @@
 // that takes it writes the definition. The board lists it as delegated; the delegation is
 // traced; travelers cannot delegate; delivered intents cannot be delegated.
 import { expect, test } from 'bun:test';
-import { useLocal } from '../test/helpers/local';
+import { liveRelease } from '../test/helpers/live-release';
 import { gateDef } from '../test/helpers/fixtures';
 const {
 	run: runOp,
+	activate,
+	start,
+	signature,
 	actors: { admin, traveler }
-} = useLocal('gate-delegate');
+} = liveRelease('gate-delegate');
 const maia = { ...admin, agent: true, client: 'avenMAIA', session: 'avenmaia-1' };
 
 async function defined(title: string) {
@@ -60,16 +63,23 @@ test('an idea is delegable; a delivered intent is not; travelers cannot delegate
 	await runOp('intent.delegate', { intent: idea.id, to: 'claude' }, maia);
 	const row = (await runOp('intent.list', {}, admin)).find((i: { id: string }) => i.id === idea.id);
 	expect([row.state, row.delegate_to]).toEqual(['idea', 'claude']);
-	const live = await runOp('intent.create', { title: 'Shipped', state: 'live' }, admin);
-	const e1 = await runOp('intent.delegate', { intent: live.id, to: 'claude' }, admin).then(
-		() => null,
-		(x) => x
-	);
-	expect(e1?.message).toContain('not_delegable');
 	const id = await defined('Third');
-	const e2 = await runOp('intent.delegate', { intent: id, to: 'claude' }, traveler).then(
-		() => null,
-		(x) => x
+	await expect(runOp('intent.delegate', { intent: id, to: 'claude' }, traveler)).rejects.toThrow(
+		'forbidden'
 	);
-	expect(e2?.message).toContain('forbidden');
+	await runOp('intent.move', { intent: id, state: 'archived' });
+	await expect(runOp('intent.delegate', { intent: id, to: 'claude' }, admin)).rejects.toThrow(
+		'not_delegable'
+	);
+	await activate();
+	const live = await start('c');
+	await live.finish();
+	await live.attest();
+	await runOp('release.sign', await signature());
+	await live.observe();
+	expect(await live.phase()).toBe('live');
+	for (const to of ['claude', null])
+		await expect(runOp('intent.delegate', { intent: live.id, to }, admin)).rejects.toThrow(
+			'revision_pinned'
+		);
 });

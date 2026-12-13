@@ -1,23 +1,18 @@
 import { assertNoPendingPr, reserveBranch } from './pr-ownership';
 import * as z from 'zod';
-import { forward, HOLDABLE, isDelivered, MOVE_SQL, STATES } from '../intent-lifecycle';
+import { HOLDABLE, isDelivered, MOVE_SQL, STATES } from '../intent-lifecycle';
 import { intentKey, editing, holderOf, title, type Write, TXID } from './intent-edit';
 import { appendTrace } from './trace';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { transaction } from './tx';
-import { assertRevisionEditable, snapshotsActive } from './delivery';
+import { assertRevisionEditable } from './delivery';
 import { touchesOf } from '../overlaps';
 import { intentTwins } from './duplicates';
-import { openWork } from './open-work';
 
 const state = z.enum(STATES);
 
-// The shared cutover lock serializes historical writes with stream installation.
-// Ordinary drafts acquire no delivery lock.
-async function assertManualState(ctx: OpContext, to: string) {
-	if (!isDelivered(to)) return;
-	await ctx.db.query("SELECT pg_advisory_xact_lock_shared(hashtextextended('delivery.cutover',0))");
-	if (await snapshotsActive(ctx)) throw new OpError(400, 'delivery_state_owned');
+function assertManualState(to: string) {
+	if (isDelivered(to)) throw new OpError(400, 'delivery_state_owned');
 }
 
 const markdown = z.string().max(200_000).optional();
@@ -75,7 +70,7 @@ export async function moveIntent(
 	why: string
 ) {
 	return transaction(ctx, async (t) => {
-		await assertManualState(t, to);
+		assertManualState(to);
 		if (from !== to) await assertRevisionEditable(t, id);
 		return applyMove(t, id, from, to, why);
 	});
@@ -129,7 +124,7 @@ export const intentStateOps = [
 		name: 'intent.create',
 		kind: 'mutation',
 		description:
-			'Add an intent at the end of its column (state "idea" unless given). Once delivery is active, only Live assigns delivered states. goal and research are Markdown.',
+			'Add an intent at the end of its column (state "idea" unless given). Only Live assigns delivered states. goal and research are Markdown.',
 		input: z.object({
 			id: z.uuid().optional(),
 			title: title(120),
@@ -138,7 +133,7 @@ export const intentStateOps = [
 		}),
 		run: (ctx, i) =>
 			transaction(ctx, async (ctx) => {
-				await assertManualState(ctx, i.state ?? 'idea');
+				assertManualState(i.state ?? 'idea');
 				const w = await one(
 					ctx.db.query<Write>(
 						`INSERT INTO intent (id, title, description, goal, research, state, position, created_by)
@@ -219,7 +214,7 @@ export const intentStateOps = [
 		name: 'intent.move',
 		kind: 'mutation',
 		description:
-			'Move an intent to another state. Once delivery is active, only Live assigns merged, proposal, shipping or live through verified snapshots. Writes a "state" record to its trace; give why to say the reason. Leaving idea for anything but archived needs the intent defined: research, a goal with a non-empty "## First principles" section (what it cuts, unifies and rebuilds from verified ground), at least one referenced gate (written as a failing test first) and at least one todo; otherwise it fails with not_defined naming what is missing. Moved to defined by the session that holds its claim, it goes on to working; that session must list the files it will touch in a "## Touches" section of the goal. Use intent.overlaps for advisory coordination. Shared files never reserve work.',
+			'Move an intent to another state. Only Live assigns merged, proposal, shipping or live through verified snapshots. Writes a "state" record to its trace; give why to say the reason. Leaving idea for anything but archived needs the intent defined: research, a goal with a non-empty "## First principles" section (what it cuts, unifies and rebuilds from verified ground), at least one referenced gate (written as a failing test first) and at least one todo; otherwise it fails with not_defined naming what is missing. Moved to defined by the session that holds its claim, it goes on to working; that session must list the files it will touch in a "## Touches" section of the goal. Use intent.overlaps for advisory coordination. Shared files never reserve work.',
 		input: z.object({
 			intent: intentKey,
 			state,
@@ -228,7 +223,7 @@ export const intentStateOps = [
 		}),
 		run: async (ctx, i) => {
 			return editing(ctx, i.intent, async (ctx, id) => {
-				await assertManualState(ctx, i.state);
+				assertManualState(i.state);
 				const before = await one(
 					ctx.db.query<{
 						state: string;
@@ -263,10 +258,6 @@ export const intentStateOps = [
 							400,
 							'not_defined: missing a ## Touches section listing the files it will touch'
 						);
-				}
-				if (forward(before.state, i.state)) {
-					const open = await openWork(ctx, id);
-					if (open.length) throw new OpError(400, `open_work: ${open.join('; ')}`);
 				}
 				const t = await applyMove(ctx, id, before.state, i.state, i.why, i.position);
 				if (!t) throw new OpError(400, 'conflict: the intent moved meanwhile; read it again');

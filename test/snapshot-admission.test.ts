@@ -82,11 +82,22 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		'unreviewed_head'
 	);
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('not_admitted');
-	const history = await run('intent.create', { title: 'Before activation', state: 'live' });
+	for (const state of ['merged', 'proposal', 'shipping', 'live']) {
+		await expect(run('intent.create', { title: 'Manual override', state })).rejects.toThrow(
+			'delivery_state_owned'
+		);
+		await expect(run('intent.move', { intent, state })).rejects.toThrow('delivery_state_owned');
+	}
+	// Seed history directly. No public operation can create a delivery record.
+	const [history] = await sql(
+		"insert into intent(id,title,state) values(gen_random_uuid(),'Before activation','live') returning id"
+	);
 	const needHistory = (level: 'merged' | 'live') =>
 		run('intent.needs', { intent, needs: [{ intent: history.id, level }] });
-	await needHistory('live');
-	expect((await run('intent.waits'))[intent]).toBeUndefined();
+	for (const level of ['merged', 'live'] as const) {
+		await needHistory(level);
+		expect((await run('intent.waits'))[intent]).toMatch(/^I-\d+/);
+	}
 	await sql('insert into delivery.policy values($1,array[$2::delivery.digest])', [
 		'1'.repeat(64),
 		'2'.repeat(64)

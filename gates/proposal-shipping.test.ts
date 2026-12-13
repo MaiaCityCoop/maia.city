@@ -3,12 +3,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { liveRelease } from '../test/helpers/live-release';
 const { run, sql, start, activate, signature } = liveRelease('ship');
 test('signed work leaves Ready to sign while Live confirms deployment', async () => {
-	const { STATES, COLUMNS, COLUMN_LABEL, columnOf, STATE_HINT } = await import('../src/lib/stages');
+	const { STATES, COLUMNS, COLUMN_LABEL, columnOf, activity, STATE_HINT } = await import(
+		'../src/lib/stages'
+	);
 	expect([...STATES].slice(3)).toEqual(['merged', 'proposal', 'shipping', 'live']);
 	expect(COLUMNS).not.toContain('testing');
 	expect(COLUMN_LABEL.proposal).toBe('Ready to sign');
-	expect(columnOf({ state: 'proposal' }, false)).toBe('proposal');
-	expect(columnOf({ state: 'shipping' }, false)).toBe('merged');
+	for (const state of ['merged', 'proposal', 'shipping'] as const) {
+		expect(activity({ state }, false)).toBe('Needs reconciliation');
+		expect(columnOf({ state, phase: 'ready to sign' }, false)).toBe('proposal');
+		expect(columnOf({ state, phase: 'deploying' }, false)).toBe('merged');
+		expect(activity({ state, phase: 'deploying' }, false)).toBe('Signed · deploying');
+	}
 	expect(STATE_HINT.proposal).toMatch(/signature/i);
 	expect(STATE_HINT.shipping).toMatch(/signed/i);
 });

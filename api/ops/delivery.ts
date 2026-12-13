@@ -10,9 +10,9 @@ export type Revision = {
 	head_sha: string | null;
 };
 
-// Only Live can attest a release after cutover. Retain the old state for reconciliation.
+// A stored landing without Live evidence always needs reconciliation.
 export const DISPLAY_PHASE = `coalesce(d.phase, CASE WHEN ${STATE_IN('i.state', LANDING)}
- AND EXISTS(SELECT FROM delivery.stream) THEN 'needs reconciliation' END)`;
+ THEN 'needs reconciliation' END)`;
 export const DELIVERY_FROM = 'FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id';
 export const UNOBSERVED = "d.phase IS DISTINCT FROM 'live'";
 export const OPEN_WORK = `${IS_HOLDABLE('i.state')} AND ${UNOBSERVED}`;

@@ -73,7 +73,8 @@ export function activity(i: Revision & { state: State }, claimed: boolean) {
 		if (i.revision_state === 'paused') return 'Verification paused';
 		return COLUMN_LABEL.working;
 	}
-	if (i.state === 'shipping') return 'Signed · deploying';
+	if (i.state === 'merged' || i.state === 'proposal' || i.state === 'shipping')
+		return 'Needs reconciliation';
 	if (i.state === 'idea' && claimed) return 'Defining';
 	return i.state === 'defined' ? 'Defined' : null;
 }

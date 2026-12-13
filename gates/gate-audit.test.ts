@@ -1,3 +1,4 @@
+import { activate } from '../test/helpers/snapshot';
 import { defHash } from '../api/gates';
 import { gateDef, b64 } from '../test/helpers/fixtures';
 import { historicalPR, historicalMain, seedVerdict } from '../test/helpers/historical';
@@ -5,7 +6,6 @@ import { historicalPR, historicalMain, seedVerdict } from '../test/helpers/histo
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { activeGate, retiredGate } from '../test/helpers/active-gate';
-import { closeWork } from '../test/helpers/close-work';
 
 let ops: any;
 const { ctx, sql } = useLocal('audit');
@@ -19,7 +19,7 @@ beforeAll(async () => {
 async function gate(title: string, runner = 'test', intentState?: string) {
 	const g = await activeGate(
 		admin,
-		gateDef('gates/x.test.ts', {
+		gateDef(`gates/${title.replaceAll(' ', '-')}.test.ts`, {
 			title,
 			runner,
 			source: { base64: b64(`// ${title}`) }
@@ -29,19 +29,22 @@ async function gate(title: string, runner = 'test', intentState?: string) {
 	const i = await run('intent.create', { title });
 	await run('intent.require', { intent: i.id, gate: g.id });
 	if (intentState === 'archived') await run('intent.move', { intent: i.id, state: 'archived' });
-	if (intentState === 'merged') {
-		const goal = '## First principles\nKeep.';
-		await run('intent.update', { intent: i.id, goal, research: 'Why.' });
-		await run('todo.add', { intent: i.id, title: 'Ship' });
-		await closeWork(i.id);
-		await run('intent.move', { intent: i.id, state: 'merged' });
-	}
+	// A stored label must never inject a check into an installed policy.
+	if (intentState === 'merged') await sql("UPDATE intent SET state='merged' WHERE id=$1", [i.id]);
 	return g;
 }
 
 test('every gate is told apart by what really measures it', async () => {
+	const { register } = await import('../api/ops/snapshot');
+	const { policyPlan } = await import('../api/ops/policy-plan');
+	const kept = await gate('unlinked');
+	const { id } = await run('intent.create', { title: 'Install' });
+	const full = await policyPlan(ctx, id);
+	await register(ctx.db.pool, full);
+	await activate(sql, full.policy);
 	const want = {
-		[(await gate('delivered', 'test', 'merged')).id]: 'measured',
+		[kept.id]: 'measured',
+		[(await gate('historical', 'test', 'merged')).id]: 'building',
 		[(await gate('in work', 'test', 'idea')).id]: 'building',
 		[(await gate('dropped', 'test', 'archived')).id]: 'idle',
 		[(await gate('orphan')).id]: 'idle',

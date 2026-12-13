@@ -32,7 +32,6 @@ test('admission requires exact signed coverage and freezes requirements until th
 		actors.admin,
 		gateDef(path, { runner: 'metric', rule: '<= 10', tolerance: 0.1, spec: { path, name: 'size' } })
 	);
-	const other = await activeGate(actors.admin, gateDef('gates/unrelated.test.ts'));
 	const manual = await activeGate(actors.admin, gateDef('review/manual', { runner: 'manual' }));
 	const { id: intent } = await run('intent.create', {
 		title: 'Prove requirements',
@@ -55,6 +54,7 @@ test('admission requires exact signed coverage and freezes requirements until th
 		full.policy,
 		'c'.repeat(40)
 	]);
+	const other = await activeGate(actors.admin, gateDef('gates/unrelated.test.ts'));
 	const reject = async (...checks: Bound[]) => {
 		const partial = plan(checks, full.protected);
 		await register(ctx.db.pool, partial);

@@ -1,42 +1,52 @@
 // Manual handoffs follow the same dependency links as the board.
-import { expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { useLocal } from '../test/helpers/local';
-const { run, sql, ctx } = useLocal('gate-waits');
-const move = async (intent: string, from: string, state: string) => {
-	await sql('update intent set state=$2 where id=$1', [intent, from]);
-	await run('intent.move', { intent, state });
-};
-const land = (id: string) => move(id, 'working', 'merged');
+import { liveRelease } from '../test/helpers/live-release';
+const { run, sql, ctx, start, activate, signature } = liveRelease('gate-waits');
+beforeAll(activate);
+const nameOf = async (intent: string): Promise<string> =>
+	(await run('intent.get', { intent })).name;
+const dispatches = () => sql('select key from forge_outbox order by key');
 async function idea(title: string, description?: string) {
 	const { id } = (await run('intent.create', { title, description })) as { id: string };
-	const { name } = (await run('intent.get', { intent: id })) as { name: string };
-	return { id, name };
+	return { id, name: await nameOf(id) };
 }
 const needs = (intent: string, list: { intent: string; level?: string }[]) =>
 	run('intent.needs', { intent, needs: list });
 
 test('manual assignment remains visible while links clear at their exact levels', async () => {
-	const a = await idea('Code');
-	const b = await idea('Deployment');
+	const a = await start('c');
+	const before = await dispatches();
+	const code = await nameOf(a.id);
 	const c = await idea('Consumer');
-	await needs(c.id, [{ intent: a.id }, { intent: b.name, level: 'live' }]);
+	const blocked = await idea('Unverified');
+	await needs(c.id, [{ intent: a.id }, { intent: blocked.name, level: 'live' }]);
 	await run('intent.delegate', { intent: c.id, to: 'claude' });
 	const waits = async () => (await run('intent.waits'))[c.id];
-	expect(await waits()).toBe(`${a.name}, ${b.name} (live)`);
-	await land(a.id);
-	await land(b.id);
-	await move(b.id, 'merged', 'proposal');
-	expect(await waits()).toBe(`${b.name} (live)`);
-	await move(b.id, 'proposal', 'live');
+	expect(await waits()).toBe(`${code}, ${blocked.name} (live)`);
+	await a.finish();
+	expect(await waits()).toBe(`${blocked.name} (live)`);
+	expect(await dispatches()).toEqual(before);
+	const b = await start('d');
+	const deployment = await nameOf(b.id);
+	const sent = await dispatches();
+	await needs(c.id, [{ intent: a.id }, { intent: deployment, level: 'live' }]);
+	expect(await waits()).toBe(`${deployment} (live)`);
+	await b.finish();
+	await b.attest();
+	expect(await waits()).toBe(`${deployment} (live)`);
+	await run('release.sign', await signature());
+	expect(await waits()).toBe(`${deployment} (live)`);
+	await b.observe();
+	await expect(needs(b.id, [])).rejects.toThrow('revision_pinned');
 	expect(await waits()).toBeUndefined();
 	expect((await run('intent.get', { intent: c.id })).delegate_to).toBe('claude');
 	await needs(c.id, [{ intent: (await idea('Another need')).id }]);
 	await needs(c.id, []);
 	expect(await waits()).toBeUndefined();
-	expect(await sql('select key from forge_outbox')).toEqual([]);
+	expect(await dispatches()).toEqual(sent);
 });
-test('intent.needs refuses an unknown intent, itself, a cycle and a landed dependent', async () => {
+test('intent.needs refuses an unknown intent, itself, a cycle and an archived dependent', async () => {
 	const a = await idea('Cycle a');
 	const b = await idea('Cycle b');
 	const c = await idea('Cycle c');
@@ -45,7 +55,7 @@ test('intent.needs refuses an unknown intent, itself, a cycle and a landed depen
 	await needs(a.id, [{ intent: b.id }]);
 	await needs(b.id, [{ intent: c.id }]);
 	await expect(needs(c.id, [{ intent: a.id }])).rejects.toThrow(/cycle/);
-	await land(c.id);
+	await run('intent.move', { intent: c.id, state: 'archived' });
 	await expect(needs(c.id, [])).rejects.toThrow(/landed/);
 });
 
@@ -56,7 +66,7 @@ test('an archived need never lands: the card says so', async () => {
 	const free = await idea('Needs nothing');
 	await needs(left.id, [{ intent: gone.id }]);
 	await needs(live.id, [{ intent: gone.id, level: 'live' }]);
-	await move(gone.id, 'idea', 'archived');
+	await run('intent.move', { intent: gone.id, state: 'archived' });
 	const waits = await run('intent.waits', {});
 	expect(waits[left.id]).toBe(`${gone.name} (archived)`);
 	expect(waits[live.id]).toBe(`${gone.name} (archived)`);
@@ -71,7 +81,9 @@ test('an archived need never lands: the card says so', async () => {
 });
 
 test('the schedule never relaunches an old delegation and intent.queue reports its needs', async () => {
-	const need = await idea('Not landed yet');
+	const job = await start('e');
+	const need = { id: job.id, name: await nameOf(job.id) };
+	const sent = await dispatches();
 	const waiting = await idea('Waits');
 	const due = await idea('Free and due');
 	await needs(waiting.id, [{ intent: need.id }]);
@@ -91,8 +103,8 @@ test('the schedule never relaunches an old delegation and intent.queue reports i
 	expect(q.intents.find((i: { id: string }) => i.id === waiting.id).needs).toEqual([need.name]);
 	expect(q.pending).toContain(need.name);
 
-	await land(need.id);
-	expect(await sql('select key from forge_outbox')).toEqual([]);
+	await job.finish();
+	expect(await dispatches()).toEqual(sent);
 	const after = await run('intent.queue', {});
 	expect(after.intents.find((i: { id: string }) => i.id === waiting.id).needs).toEqual([]);
 });

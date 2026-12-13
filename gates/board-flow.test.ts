@@ -5,7 +5,7 @@ import { useLocal } from '../test/helpers/local';
 
 const ada: User = { id: 'u-flow-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const bob: User = { ...ada, id: 'u-flow-bob', name: 'Bob' };
-const { run } = useLocal('gate-board-flow', { as: ada });
+const { run, sql } = useLocal('gate-board-flow', { as: ada });
 
 const state = async (id: string) => (await run('intent.get', { intent: id })).state;
 const moves = async (id: string) =>
@@ -41,8 +41,9 @@ test('five columns keep signed deployments separate from unsigned proposals', as
 	expect(columnOf(delegated, false)).toBe('idea');
 	expect(columnOf(delegated, true)).toBe('working');
 	expect(columnOf({ state: 'defined' }, false)).toBe('working');
-	expect(columnOf({ state: 'shipping' }, false)).toBe('merged');
-	for (const state of [...COLUMNS, 'archived' as const])
+	for (const state of ['merged', 'proposal', 'shipping'] as const)
+		expect(columnOf({ state }, false)).toBe('working');
+	for (const state of ['idea', 'working', 'live', 'archived'] as const)
 		expect(columnOf({ state }, false)).toBe(state);
 });
 
@@ -83,7 +84,10 @@ test('an open PR on a defined intent means working; other updates leave the stat
 	expect(await state(i.id)).toBe('working');
 	expect(await moves(i.id)).toEqual(['defined -> working: PR #5801 opened']);
 
-	const merged = await run('intent.create', { title: 'Already merged', state: 'merged' });
+	// Historical delivery predates the stream. PR metadata must leave it untouched.
+	const [merged] = await sql(
+		"INSERT INTO intent (id,title,state) VALUES (gen_random_uuid(),'Already merged','merged') RETURNING id"
+	);
 	await run('intent.update', { intent: merged.id, pr_number: 5802 });
 	expect(await state(merged.id)).toBe('merged');
 });
