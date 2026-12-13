@@ -9,14 +9,15 @@
 // lines sit in that sky as HTML text in the scene's colours, not as a row under it.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { SOCIAL_CELLS, socialLayout } from '../src/lib/landing-socials';
+import { SOCIAL_CELLS, socialLayout, social } from '../src/lib/landing-socials';
 
 const src = readFileSync('src/lib/Landing.svelte', 'utf8');
+const links = readFileSync('src/lib/LandingLinks.svelte', 'utf8');
 const R = 32;
 const ROW = Math.sqrt(3) * R;
 const COL = 1.5 * R;
 const layout = socialLayout(R, COL, ROW);
-const order = [...src.matchAll(/\{ name: '(\w+)'/g)].map((m) => m[1]);
+const order = [...links.matchAll(/\{ name: '(\w+)'/g)].map((m) => m[1]);
 
 test('Instagram sits on the base row between YouTube and LinkedIn: low-high-low-high-low', () => {
 	expect(order).toEqual(['YouTube', 'TikTok', 'Instagram', 'X', 'LinkedIn']);
@@ -41,13 +42,18 @@ test('the box holds every tile, one and a half rows high, as wide as the button'
 	// The anchor is the centre of Instagram's tile, the middle column's base cell.
 	expect(layout.anchor.x).toBeCloseTo(layout.left(2) + R);
 	expect(layout.anchor.y).toBeCloseTo(layout.top(2) + ROW / 2);
-	expect(src).toMatch(/socialLayout\(R, COL, ROW\)/);
-	expect(src).not.toMatch(/triangle/i);
+	expect(social.anchor).toEqual(layout.anchor);
+	expect(social.width).toBe(layout.width);
+	expect(social.height).toBe(layout.height);
+	expect(links).toContain('social.left(i)');
+	expect(links).toContain('social.top(i)');
+	expect(src + links).not.toMatch(/triangle/i);
 });
 
 test('the socials come before the waitlist button in the markup (above it on a phone, tabbed first)', () => {
 	const actions = src.slice(src.indexOf('<div class="actions">'));
-	const nav = actions.indexOf('class="socials');
+	expect(links).toContain('class="socials"');
+	const nav = actions.indexOf('<LandingLinks');
 	const cta = actions.indexOf('<HexButton');
 	expect(nav).toBeGreaterThan(-1);
 	expect(cta).toBeGreaterThan(nav);

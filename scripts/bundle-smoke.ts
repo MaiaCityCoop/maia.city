@@ -10,7 +10,7 @@ for (const env of ['next', 'live']) {
 		const { default: app } = await import(${JSON.stringify(bundle)});
 		const res = await app.fetch(new Request('https://smoke.invalid/health'));
 		const body = await res.json();
-		if (!res.ok) throw new Error('health ' + res.status + ': ' + JSON.stringify(body));
+		if (!res.ok || body?.ok !== true || body.env !== '${env}') throw new Error('health ' + res.status + ': ' + JSON.stringify(body));
 		console.log('bundle loads as ${env}:', JSON.stringify(body));`;
 	execFileSync('node', ['--input-type=module', '-e', code], {
 		stdio: 'inherit',

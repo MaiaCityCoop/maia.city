@@ -171,7 +171,7 @@
 		padding: 0.05rem 0.5rem;
 	}
 	.tag.warn {
-		color: var(--red, #b42318);
+		color: var(--red);
 	}
 	.hint,
 	.note {

@@ -1,28 +1,13 @@
-// G-4 Verdicts have one writer. A metric gate source: prints how many places other than
-// api/judge.ts write to the verdict or baseline tables. The rule is == 0.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+// G-4: historical verdicts and baselines have no application writer.
+import { files, report, text } from './arch/lib';
 
-const ROOTS = ['api', 'src', 'scripts', 'db/seed.sql'];
-const ALLOWED = new Set(['api/judge.ts']);
-const WRITE = new RegExp(
-	`(?:${['INSERT INTO', 'UPDATE', 'DELETE FROM'].join('|')})\\s+(?:verdict|baseline)\\b`,
-	'gi'
-);
-
-function files(path: string): string[] {
-	if (!statSync(path, { throwIfNoEntry: false })) return [];
-	if (statSync(path).isFile()) return [path];
-	return readdirSync(path).flatMap((f) => (f === 'node_modules' ? [] : files(join(path, f))));
+const writes =
+	/\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?)\s+(?:only\s+)?(?:"?public"?\s*\.\s*)?"?(?:verdict|baseline)\b/gi;
+const findings: string[] = [];
+for (const root of ['api', 'src', 'scripts', 'delivery', 'db/seed.sql']) {
+	const inputs = files(root).filter((path) => /\.(?:[cm]?[jt]sx?|svelte|sql)$/.test(path));
+	if (!inputs.length) throw Error(`No source inputs under ${root}`);
+	for (const path of inputs)
+		for (const match of text(path).matchAll(writes)) findings.push(`${path}: ${match[0]}`);
 }
-
-let writers = 0;
-for (const f of ROOTS.flatMap(files)) {
-	if (ALLOWED.has(f) || !/\.(ts|js|svelte|sql)$/.test(f)) continue;
-	const hits = readFileSync(f, 'utf8').match(WRITE);
-	if (hits) {
-		writers += hits.length;
-		console.error(`${f}: ${hits.length}`);
-	}
-}
-console.log(writers);
+report(findings);

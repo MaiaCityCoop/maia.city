@@ -4,7 +4,7 @@
 // Meaning is a rebuildable cache: with no embedder, or a failing one, recall ranks by words.
 import { config, isPglite } from '../config';
 import { attestedEmbeddings } from '../ai';
-import { configureEmbedder, embedAll, getEmbedder, sized } from '../brain';
+import { type Embedder, embedAll, sized } from '../brain';
 import { searchWords } from '../brain';
 import { passages, PASSAGE, SOURCE_HASH_SQL } from '../brain';
 import { FUSION, fuse, meaningOrder, order, spread, type Link, type Node } from '../brain';
@@ -26,12 +26,12 @@ export const INDEX = {
 } as const;
 export type IndexLimits = { memories: number; passages: number; budgetMs: number };
 
-configureEmbedder(() => {
+export function getEmbedder() {
 	const { model, dims } = config.embed;
 	// PGlite (dev, tests) never borrows avenMAIA's key: it embeds only with its own.
-	const apiKey = credential('embed') || (isPglite ? '' : credential('redpill'));
+	const apiKey = credential('embed') || (isPglite() ? '' : credential('redpill'));
 	return apiKey ? sized(model, dims, attestedEmbeddings(apiKey, model, dims)) : null;
-});
+}
 
 const toVector = (v: number[]) => `[${v.join(',')}]`;
 
@@ -42,9 +42,7 @@ type Row = { id: string; content: string; impact: string; impact_source: string 
  * model, within the time left, and drops vectors of words it no longer has. All of its missing
  * vectors are written or none: a memory is never half indexed. Returns whether it is complete.
  */
-async function indexOne(q: Q, m: Row, deadline: number): Promise<boolean> {
-	const e = getEmbedder();
-	if (!e) return false;
+async function indexOne(e: Embedder, q: Q, m: Row, deadline: number): Promise<boolean> {
 	const want = passages(m.content, m.impact_source ? m.impact : '');
 	const have = await q<{ part: number; text_hash: string }>(
 		'SELECT part, text_hash FROM brain_passage WHERE item_id = $1 AND model = $2',
@@ -55,6 +53,7 @@ async function indexOne(q: Q, m: Row, deadline: number): Promise<boolean> {
 	const missing = want.filter((p) => !known.has(`${p.part}:${p.hash}`));
 	const got = missing.length
 		? await embedAll(
+				e,
 				missing.map((p) => p.text),
 				deadline - Date.now()
 			)
@@ -95,6 +94,7 @@ async function indexOne(q: Q, m: Row, deadline: number): Promise<boolean> {
  * leaves meaning to the next pass, and words work meanwhile. Returns how many were indexed.
  */
 export async function indexPending(
+	e: Embedder | null,
 	q: Q,
 	limits: Partial<IndexLimits> | number = INDEX.recall
 ): Promise<number> {
@@ -102,7 +102,6 @@ export async function indexPending(
 		...INDEX.recall,
 		...(typeof limits === 'number' ? { ...INDEX.upkeep, memories: limits } : limits)
 	};
-	const e = getEmbedder();
 	if (!e) return 0;
 	const deadline = Date.now() + o.budgetMs;
 	await q('SAVEPOINT brain_index');
@@ -122,7 +121,7 @@ export async function indexPending(
 		for (const m of rows) {
 			if (n >= o.memories || Date.now() >= deadline) break;
 			if (passages(m.content, m.impact_source ? m.impact : '').length > o.passages) continue;
-			if (await indexOne(q, m, deadline)) n++;
+			if (await indexOne(e, q, m, deadline)) n++;
 		}
 		await q('RELEASE SAVEPOINT brain_index');
 		return n;
@@ -235,9 +234,14 @@ export type RecallRank = {
 };
 
 /** Ranks live memories for a query: words and meaning fused, then spread over links, cut to limit. */
-export async function rankRecall(q: Q, query: string, limit: number): Promise<RecallRank[]> {
-	await indexPending(q);
-	const asked = await embedAll([query]);
+export async function rankRecall(
+	e: Embedder | null,
+	q: Q,
+	query: string,
+	limit: number
+): Promise<RecallRank[]> {
+	await indexPending(e, q);
+	const asked = await embedAll(e, [query]);
 	const vector = asked?.vectors[0] ?? null;
 	const model = vector ? asked!.model : null;
 	const words = await wordsList(q, query, model);

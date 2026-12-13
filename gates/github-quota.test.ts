@@ -10,11 +10,10 @@ test('one wait helper: 30 s apart, shared per PR', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'maia-wait-'));
 	let calls = 0;
 	const slept: number[] = [];
-	const answers = [0, 1, 2].map((i) => ({
-		state: 'OPEN',
-		failed: [],
-		pending: i < 2 ? ['ci'] : [],
-		passed: i < 2 ? [] : ['ci']
+	const answers = (['ready', 'checking', 'verified'] as const).map((revision) => ({
+		head_sha: 'a'.repeat(40),
+		revision,
+		facts: { conflict: false, review: false, queued: false, checks: [], base: 'main' }
 	}));
 	let time = 0;
 	const deps = {
@@ -23,7 +22,7 @@ test('one wait helper: 30 s apart, shared per PR', async () => {
 		read: () => answers[calls++]!,
 		sleep: async (ms: number) => void (time += slept[slept.push(ms) - 1]!)
 	};
-	expect((await waitPr(7, deps)).passed).toEqual(['ci']);
+	expect((await waitPr(7, deps)).state).toBe('verified');
 	expect(slept[0]).toBeGreaterThanOrEqual(30_000);
 	expect(slept[1]).toBeGreaterThanOrEqual(30_000);
 	// A second wait within 30 s takes the shared answer: no new look.

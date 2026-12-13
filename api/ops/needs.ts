@@ -2,7 +2,7 @@
 // a level: 'merged' (the code is on main, to build on) or 'live' (the behaviour runs on live). This is
 // the one answer to "what does it still wait for"; delegation, the landing hook, the sweep, the work
 // queue and the board all read it. It imports no other op module, so any of them may import it.
-import { NEED_LEVELS, NEED_UNMET, type NeedLevel } from '../intent-lifecycle';
+import { HOLDABLE, NEED_LEVELS, NEED_UNMET, type NeedLevel } from '../intent-lifecycle';
 import type { OpContext } from './registry';
 
 // I-294: the levels and what meets them are the lifecycle's; its old importers keep reading them here.
@@ -11,14 +11,15 @@ export { NEED_LEVELS, type NeedLevel };
 /** One need not met yet: the intent named, the level it must reach, where it is now. */
 export type Wait = { id: string; name: string; level: NeedLevel; state: string };
 
-/** The SQL condition, over intent_need n and the needed intent x, that a need is not met yet. */
-export const UNMET = NEED_UNMET('x.state', 'n.level');
+// Pin exactly the revision that satisfies this dependency, both for waits and admission.
+// A stored state alone cannot establish that the revision survived composition.
+export const NEED_REVISION = `(SELECT dep.id FROM delivery.board dep
+ WHERE dep.intent=n.need_id AND dep.state='verified' AND dep.verified_snapshot IS NOT NULL
+ AND (n.level='merged' OR (n.level='live' AND dep.phase='live')))`;
 
-/**
- * What each of the given intents still waits for, in one read: its needs whose intent has not
- * reached the need's level ('merged' is met by merged, proposal, shipping or live; 'live' only by
- * live). An archived need never lands: it stays in the answer with state 'archived', for a person.
- */
+export const UNMET = `CASE WHEN EXISTS (SELECT FROM delivery.stream)
+ THEN ${NEED_REVISION} IS NULL ELSE ${NEED_UNMET('x.state', 'n.level')} END`;
+
 export async function waitsOf(ctx: OpContext, ids: string[]) {
 	const out = new Map<string, Wait[]>(ids.map((id) => [id, []]));
 	if (!ids.length) return out;
@@ -33,14 +34,20 @@ export async function waitsOf(ctx: OpContext, ids: string[]) {
 	return out;
 }
 
-/** How a list of waits reads on a trace or a card: "I-1, I-2 (live), I-3 (archived)". */
-export const waitText = (waits: Wait[]) =>
-	waits
-		.map((w) =>
-			w.state === 'archived'
-				? `${w.name} (archived)`
-				: w.level === 'live'
-					? `${w.name} (live)`
-					: w.name
-		)
-		.join(', ');
+import { waitText } from '../shared';
+export { waitText };
+
+export async function boardWaits(ctx: OpContext) {
+	const ids = await ctx.db.query<{ id: string }>(
+		`SELECT DISTINCT n.intent_id AS id FROM intent_need n JOIN intent i ON i.id = n.intent_id
+				 WHERE i.state = ANY($1::text[]) ORDER BY n.intent_id LIMIT 500`,
+		[HOLDABLE]
+	);
+	const waits = await waitsOf(
+		ctx,
+		ids.map((r) => r.id)
+	);
+	return Object.fromEntries(
+		[...waits].filter(([, w]) => w.length).map(([id, w]) => [id, waitText(w)])
+	);
+}

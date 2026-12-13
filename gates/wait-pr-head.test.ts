@@ -1,10 +1,3 @@
-// G (I-197) wait-pr reads the pushed head's checks, never an older commit's. Seen 2026-12-09 on
-// PR #441: after a push, `bun scripts/wait-pr.ts 441` returned the earlier commit's red gates and
-// judge twice while the new head's checks were still running (gh pr checks showed them pending),
-// and a run can look settled between the gates plan and the queued measure jobs, before the judge
-// reports. Now the wait settles only on the commit it was asked about (by default the local HEAD of
-// the PR's branch), ignores a shared answer for another commit, and on a PR into main waits for the
-// judge's own check.
 import { expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,16 +5,17 @@ import { join } from 'node:path';
 
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
-const checks = (head: string, o: { failed?: string[]; pending?: string[]; passed?: string[] }) => ({
-	state: 'OPEN',
-	head,
-	base: 'main',
-	failed: o.failed ?? [],
-	pending: o.pending ?? [],
-	passed: o.passed ?? []
-});
 
-function deps(answers: ReturnType<typeof checks>[]) {
+import type { PrSnapshot } from '../api/shared';
+import { waitPr } from '../scripts/wait-pr';
+function snapshot(head: string, revision: PrSnapshot['revision']): PrSnapshot {
+	return {
+		head_sha: head,
+		revision,
+		facts: { base: 'main', conflict: false, review: false, queued: false, checks: [] }
+	};
+}
+function deps(answers: (PrSnapshot | null)[]) {
 	let time = 1_000_000;
 	const d = {
 		dir: mkdtempSync(join(tmpdir(), 'maia-wait-head-')),
@@ -34,51 +28,40 @@ function deps(answers: ReturnType<typeof checks>[]) {
 	return d;
 }
 
-test("an older commit's finished checks never settle the wait for the pushed head", async () => {
-	const { waitPr } = await import('../scripts/wait-pr');
-	const d = deps([
-		checks(OLD, { failed: ['gates / gates', 'maia judge'], passed: ['ci'] }),
-		checks(NEW, { pending: ['lanes'], passed: ['gates / plan'] }),
-		checks(NEW, { passed: ['gates / plan', 'gates / gates', 'ci', 'maia judge'] })
-	]);
-	const out = await waitPr(441, { ...d, head: NEW });
-	expect(out.head).toBe(NEW);
-	expect(out.failed).toEqual([]);
+test('only the pushed head can settle, regardless of earlier results', async () => {
+	const d = deps([snapshot(OLD, 'failed'), snapshot(NEW, 'checking'), snapshot(NEW, 'verified')]);
+	expect(await waitPr(441, { ...d, head: NEW })).toMatchObject({ head: NEW, state: 'verified' });
 	expect(d.calls).toBe(3);
 });
 
-test('a shared answer about another commit is not reused, however fresh', async () => {
-	const { waitPr } = await import('../scripts/wait-pr');
-	const d = deps([checks(NEW, { passed: ['ci', 'gates / gates', 'maia judge'] })]);
-	const stale = checks(OLD, { failed: ['gates / gates', 'maia judge'] });
-	writeFileSync(join(d.dir, 'maia-pr-441.json'), JSON.stringify({ at: d.now(), checks: stale }));
-	const out = await waitPr(441, { ...d, head: NEW });
-	expect(out.head).toBe(NEW);
+test('a fresh cached answer for another commit is ignored', async () => {
+	const d = deps([snapshot(NEW, 'verified')]);
+	const path = join(d.dir, 'maia-pr-441.json');
+	writeFileSync(path, JSON.stringify({ at: d.now(), snapshot: snapshot(OLD, 'failed') }));
+	expect((await waitPr(441, { ...d, head: NEW })).head).toBe(NEW);
 	expect(d.calls).toBe(1);
-	expect(JSON.parse(readFileSync(join(d.dir, 'maia-pr-441.json'), 'utf8')).checks.head).toBe(NEW);
+	expect(JSON.parse(readFileSync(path, 'utf8')).snapshot.head_sha).toBe(NEW);
 });
 
-test("a PR into main is not settled before the judge's check reports", async () => {
-	const { waitPr } = await import('../scripts/wait-pr');
+test('missing evidence, a closed PR, dependencies and advisory passes cannot turn green', async () => {
+	const empty = snapshot(NEW, null);
+	empty.facts.checks = [{ name: 'verified', state: 'passed' }];
 	const d = deps([
-		// The plan is done and the measure jobs are not queued yet: nothing pending, no judge.
-		checks(NEW, { passed: ['gates / plan', 'ci', 'e2e'] }),
-		checks(NEW, { passed: ['gates / plan', 'ci', 'e2e', 'gates / gates'], failed: ['maia judge'] })
+		empty,
+		null,
+		snapshot(NEW, 'blocked'),
+		snapshot(NEW, 'ready'),
+		snapshot(NEW, 'failed')
 	]);
-	const out = await waitPr(441, { ...d, head: NEW });
-	expect(out.failed).toEqual(['maia judge']);
-	expect(d.calls).toBe(2);
+	expect(await waitPr(441, { ...d, head: NEW })).toMatchObject({ head: NEW, state: 'failed' });
+	expect(d.calls).toBe(5);
+	for (const value of [null, empty, snapshot(NEW, 'blocked'), snapshot(NEW, 'checking')])
+		await expect(waitPr(441, { ...deps([value]), deadlineMs: 1 })).rejects.toThrow();
 });
 
-test('the command line waits for the local HEAD of the PR branch, read from the head commit', async () => {
-	const src = readFileSync('scripts/wait-pr.ts', 'utf8');
-	expect(src).toMatch(/rev-parse/);
-	// I-319: live's snapshot names the head commit and the base the wait settles on.
-	const { fromSnapshot } = await import('../scripts/wait-pr');
-	const facts = { conflict: false, review: false, queued: false, base: 'main' };
-	const c = fromSnapshot({
-		head_sha: NEW,
-		facts: { ...facts, checks: [{ name: 'maia judge', state: 'running' }] }
-	});
-	expect(c).toMatchObject({ state: 'OPEN', head: NEW, base: 'main', pending: ['maia judge'] });
+test('wait for the local HEAD or pin the first head, never follow a later push', async () => {
+	expect(readFileSync('scripts/wait-pr.ts', 'utf8')).toMatch(/rev-parse/);
+	const d = deps([snapshot(OLD, 'checking'), snapshot(NEW, 'verified'), snapshot(OLD, 'conflict')]);
+	expect(await waitPr(441, d)).toMatchObject({ head: OLD, state: 'failed' });
+	expect(d.calls).toBe(3);
 });

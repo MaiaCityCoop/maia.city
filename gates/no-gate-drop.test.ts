@@ -7,20 +7,18 @@ import { expect, test } from 'bun:test';
 import type { User } from '../api/identity';
 import { activeGate } from '../test/helpers/active-gate';
 import { closeWork } from '../test/helpers/close-work';
-import { claims, gateDef } from '../test/helpers/fixtures';
+import { gateDef } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const agent: User = { id: 'u-a', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 const person: User = { ...agent, agent: false };
-const { run, ci } = useLocal('no-drop', { as: agent });
-const main = claims.main('d'.repeat(40), { runId: 'm' });
+const { run, ctx } = useLocal('no-drop', { as: agent });
 const def = (title: string, more: object = {}) =>
 	gateDef(`gates/${title}.test.ts`, { title, ...more });
-const planned = async () =>
-	(await ci('gate.plan', {}, { ...main, runId: crypto.randomUUID() })).gates.map(
-		(g: { gate_id: string }) => g.gate_id
-	);
-
+const planned = async () => {
+	const { plannedGates } = await import('../api/ops/gates');
+	return (await plannedGates(ctx, null)).map((g) => g.gate_id);
+};
 /** A merged intent that requires one active gate: main measures it. */
 async function delivered(title: string) {
 	const g = await activeGate(agent, def(title));

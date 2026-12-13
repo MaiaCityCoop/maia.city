@@ -6,7 +6,6 @@
 // answer billing_unavailable.
 import * as z from 'zod';
 import { config } from '../config';
-import { getPolar } from '../billing';
 import type { Q } from './brain-store';
 import { citizenOf, redeem } from './citizen';
 import { requireRedeemable } from './onboarding';
@@ -41,8 +40,8 @@ type Sub = {
 
 const key = z.string().min(1).max(100);
 
-const polar = () => {
-	const p = getPolar();
+const polar = (ctx: OpContext) => {
+	const p = ctx.ports.polar;
 	if (!p) throw new OpError(400, 'billing_unavailable');
 	return p;
 };
@@ -166,7 +165,7 @@ export const billingSelfOps = [
 		input: z.object({ product: key, origin: z.url() }),
 		run: async (ctx, i) => {
 			if (!config.isAllowedOrigin(i.origin, '/api/op/')) throw new OpError(400, 'bad_origin');
-			const p = polar();
+			const p = polar(ctx);
 			const row = await citizenRow(ctx);
 			if (citizenOf(row)) throw new OpError(400, 'already_citizen');
 			// I-146: citizenship is invite only. A verified email and an invite younger than 24 h,
@@ -197,7 +196,7 @@ export const billingSelfOps = [
 			'Cancel your subscription at the end of the period you paid for; you stay a citizen until then.',
 		input: z.object({}),
 		run: async (ctx) => {
-			const sub = await polar().subscriptions.update(await ownSubscription(ctx), {
+			const sub = await polar(ctx).subscriptions.update(await ownSubscription(ctx), {
 				cancel_at_period_end: true
 			});
 			return membership(ctx, sub);
@@ -209,7 +208,7 @@ export const billingSelfOps = [
 		description: 'Keep your subscription after all: undo a cancel before the period ends.',
 		input: z.object({}),
 		run: async (ctx) => {
-			const sub = await polar().subscriptions.update(await ownSubscription(ctx), {
+			const sub = await polar(ctx).subscriptions.update(await ownSubscription(ctx), {
 				cancel_at_period_end: false
 			});
 			return membership(ctx, sub);
@@ -223,7 +222,7 @@ export const billingSelfOps = [
 		run: async (ctx, i) => {
 			const id = await ownSubscription(ctx);
 			const product = await productOf(ctx, i.product);
-			const sub = await polar().subscriptions.update(id, { product_id: product.polar_id! });
+			const sub = await polar(ctx).subscriptions.update(id, { product_id: product.polar_id! });
 			return membership(ctx, sub);
 		}
 	}),
