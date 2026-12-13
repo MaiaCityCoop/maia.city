@@ -3,7 +3,6 @@
 // webhook is registered. The secret Polar returns stays in this database; no op returns it.
 import type { Polar } from '@polar-sh/sdk/2026-10';
 import * as z from 'zod';
-import { getPolar } from '../billing';
 import { PRODUCTS, WEBHOOK_EVENTS } from '../billing';
 import { config } from '../config';
 import { defineOp, OpError, type OpContext } from './registry';
@@ -20,7 +19,8 @@ const price = (w: Wanted) => ({
 
 function matches(have: Existing, w: Wanted) {
 	const current = have.prices.find((p) => !('is_archived' in p && p.is_archived)) as
-		Partial<ReturnType<typeof price>> | undefined;
+		| Partial<ReturnType<typeof price>>
+		| undefined;
 	const wanted = price(w);
 	return (
 		!have.is_archived &&
@@ -146,9 +146,6 @@ export async function webhookSecret(ctx: OpContext): Promise<string | null> {
 	return row?.secret ?? null;
 }
 
-/** I-267: whether this environment holds a Polar key: the outbox's polar adapter sends only then. */
-export const polarReady = () => !!getPolar();
-
 /** Products and our one webhook, made to match the files; counts only (I-267: the billing actor's sync). */
 export async function sync(ctx: OpContext, polar: Polar) {
 	const products = await syncProducts(ctx, polar);
@@ -163,7 +160,7 @@ export const billingOps = [
 			"Make Polar's products match the products file and register our one webhook for every event type, removing any other. Counts only.",
 		input: z.object({}),
 		run: async (ctx) => {
-			const polar = getPolar();
+			const polar = ctx.ports.polar;
 			if (!polar) throw new OpError(400, 'billing_unavailable');
 			return sync(ctx, polar);
 		}

@@ -1,83 +1,23 @@
-// I-83: an intent's delivered state is what the branches contain, whatever events were missed.
 import { expect, test } from 'bun:test';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { closeWork } from '../test/helpers/close-work';
-import { b64, claims, gateDef } from '../test/helpers/fixtures';
-import { actors, useLocal } from '../test/helpers/local';
-
-const { run, ci } = useLocal('sync', { as: actors.agent });
-
-const dir = mkdtempSync(join(tmpdir(), 'maia-history-'));
-const git = (...args: string[]) => {
-	const p = Bun.spawnSync(
-		['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
-		{ cwd: dir }
-	);
-	if (p.exitCode !== 0) throw new Error(p.stderr.toString());
-	return p.stdout.toString().trim();
-};
-const commit = (...message: string[]) => {
-	git('commit', '--allow-empty', '-q', ...message.flatMap((m) => ['-m', m]));
-	return git('rev-parse', 'HEAD');
-};
-
-test('states follow the branches, and a second sync changes nothing', async () => {
-	const { branchReport } = await import('../scripts/branch-intents');
-
-	const make = async (title: string, state: string) => {
-		const { id } = await run('intent.create', {
-			title,
-			goal: '## First principles\nKeep.',
-			research: 'Why.'
-		});
-		await run('todo.add', { intent: id, title: 't' });
-		const g = await run(
-			'gate.define',
-			gateDef('gates/x.test.ts', { title, source: { base64: b64(title) } })
-		);
-		await run('intent.require', { intent: id, gate: g.id });
-		await closeWork(id);
-		await run('intent.move', { intent: id, state });
-		const name = (await run('intent.list')).find((i: any) => i.id === id).name as string;
-		return { id, name };
+import { liveRelease } from '../test/helpers/live-release';
+const { activate, start, run, ci, sql } = liveRelease('no-git-writer');
+test('git ancestry cannot forge delivery or override a staged receipt', async () => {
+	await activate();
+	const j = await start('e');
+	const report = {
+		intents: [{ name: 'I-1', sha: j.candidate, next: true, live: true }],
+		reverted: []
 	};
-	const lost = await make('Live, but a run cleared it', 'merged');
-	const one = await make('Folded one', 'working');
-	const two = await make('Folded two', 'working');
-	const reverted = await make('Reverted', 'merged');
-	const bounced = await make('Sent back although delivered', 'working');
-	const paper = await make('No commits at all', 'live');
-	await run('intent.delegate', { intent: bounced.id, to: 'claude' });
-
-	git('init', '-q', '-b', 'main');
-	commit(`Shipped (${lost.name}) (#1)`);
-	commit(`Sent back (${bounced.name}) (#2)`);
-	git('branch', 'live');
-	commit(`Two in one (${one.name}) (#3)`, `Intent: ${two.name}`);
-	const bad = commit(`Bad (${reverted.name}) (#4)`);
-	commit(`Revert "Bad (${reverted.name}) (#4)" (#5)`, `This reverts commit ${bad}.`);
-	git('branch', 'next');
-
-	const report = branchReport(dir, { main: 'main', next: 'next', live: 'live' });
-	const push = claims.main('b'.repeat(40), { runId: '1' });
-	await ci('state.sync', report, push);
-
-	const state = async (i: { id: string }) => (await run('intent.get', { intent: i.id })).state;
-	expect(await state(lost)).toBe('live');
-	expect(await state(one)).toBe('merged');
-	expect(await state(two)).toBe('merged');
-	expect(await state(reverted)).toBe('working');
-	expect(await state(bounced)).toBe('live');
-	expect(await state(paper)).toBe('live');
-
-	// A delivered intent is never offered to a worker.
-	const back = await run('intent.get', { intent: bounced.id });
-	expect(back.delegate_to).toBeNull();
-	await expect(run('intent.claim', { intent: bounced.id })).rejects.toThrow('not_claimable');
-	expect((await run('intent.get', { intent: reverted.id })).delegate_to).toBe('claude');
-
-	expect((await ci('state.sync', report, push)).moved).toEqual([]);
-	expect(await Bun.file('scripts/gate-runner.ts').text()).toContain("'state.sync'");
+	await expect(ci('state.sync', report)).rejects.toThrow('unknown_op');
+	expect(await j.phase()).toBe('verifying');
+	await j.finish();
+	await j.attest();
+	const pending = await run('release.pending');
+	await j.stage();
+	await expect(ci('state.sync', report)).rejects.toThrow('unknown_op');
+	expect((await run('release.pending')).digest).toBe(pending.digest);
+	expect(await sql('select receipt,observed from delivery.release')).toEqual([
+		{ receipt: null, observed: null }
+	]);
+	expect(await j.phase()).toBe('ready to sign');
 });

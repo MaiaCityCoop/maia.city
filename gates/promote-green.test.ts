@@ -1,58 +1,31 @@
+import { expectOnlyVerifiers } from '../test/helpers/forge-effects';
 import { expect, test } from 'bun:test';
-import { reconcile, STUCK_MS, type Facts } from '../api/reconcile';
-const MIN = 60_000;
-const now = 1_000 * MIN;
-const facts = (pr: Partial<Facts['prs'][number]>): Facts => ({
-	now,
-	branches: [],
-	runs: [],
-	served: [],
-	prs: [
-		{
-			number: 378,
-			sha: 'a'.repeat(40),
-			at: now,
-			base: 'live',
-			head: 'promote/live-0f378d3',
-			state: 'CLEAN',
-			opened: now - STUCK_MS - 1,
-			...pr
-		}
-	]
-});
-const opts = { graceMs: 10 * MIN, hungMs: 45 * MIN };
-
-test('the reconcile watchdog lands a green promotion left open for over two minutes', () => {
-	expect(STUCK_MS).toBe(2 * MIN);
-	expect(reconcile(facts({}), opts)).toEqual([{ do: 'promote', to: 'live', sha: 'a'.repeat(40) }]);
-	expect(reconcile(facts({ base: 'next', head: 'promote/next-abc1234' }), opts)).toEqual([
-		{ do: 'promote', to: 'next', sha: 'a'.repeat(40) }
-	]);
-});
-
-test('it leaves a fresh, pending or non-promotion PR alone', () => {
-	expect(reconcile(facts({ opened: now - MIN }), opts)).toEqual([]);
-	expect(reconcile(facts({ state: 'BLOCKED' }), opts)).toEqual([]);
-	expect(reconcile(facts({ state: 'DIRTY' }), opts)).toEqual([]);
-	expect(reconcile(facts({ head: 'aven/some-work', base: 'next' }), opts)).toEqual([]);
-});
-
-test('lost events recover through one actor pass, with no duplicate signed action', () => {
-	const f = facts({});
-	f.signed = 'a'.repeat(40);
-	f.branches.push({ name: 'main', sha: 'main', at: now });
-	f.runs = (['ci', 'gates'] as const).map((workflow, id) => ({
-		workflow,
-		id,
-		sha: 'main',
-		status: 'completed',
-		created: now,
-		conclusion: 'success'
-	}));
-	expect(reconcile(f, opts)).toEqual([
-		{ do: 'promote', to: 'live', sha: f.signed },
-		{ do: 'promote', to: 'next', sha: 'main' }
-	]);
-	f.runs[1]!.conclusion = 'failure';
-	expect(reconcile(f, opts)).toEqual([{ do: 'promote', to: 'live', sha: f.signed }]);
+import { liveRelease } from '../test/helpers/live-release';
+const { activate, start, run, signature, sql, recorder, manifest } = liveRelease('recover-signed');
+test('a lost deploy acknowledgment leaves one durable request and never promotes twice', async () => {
+	await activate();
+	const j = await start('c');
+	await j.finish();
+	await j.attest();
+	const requests = () =>
+		sql(
+			'select snapshot::text,receipt from delivery.release where receipt is not null and observed is null'
+		);
+	expect(await requests()).toEqual([]);
+	const auth = await signature();
+	const { receipt } = await run('release.sign', auth);
+	const expected = [{ snapshot: j.snapshot, receipt }];
+	expect(await requests()).toEqual(expected);
+	await expect(j.observe('f'.repeat(40))).rejects.toThrow();
+	await expect(run('release.sign', auth)).rejects.toThrow();
+	expect(await requests()).toEqual(expected);
+	expect(recorder.dispatched).toHaveLength(1);
+	await j.observe();
+	expect(await requests()).toEqual([]);
+	await expect(j.observe()).rejects.toThrow('unexpected deployment');
+	await expectOnlyVerifiers(sql, recorder, {
+		snapshot: j.snapshot,
+		candidate: j.candidate,
+		manifest
+	});
 });

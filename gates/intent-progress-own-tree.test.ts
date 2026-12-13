@@ -1,14 +1,10 @@
-// G (I-226) A card's progress counts only verdicts from its own intent's tree and gate version.
-// Samuel, 2026-12-09: I-220's card showed about a third while it shipped with every gate green;
-// the bar took each gate's newest verdict from any PR, branch or version, and I-206's red PR #511
-// was newest for G-86 and G-274. Before merge a gate counts by its newest verdict on the intent's
-// own PR (on main while it has none); after merge by its newest verdict on main, next or live.
-// Only the version the intent relies on counts: the one it proposes, else the active one.
-// intent.progress and intent.get (the detail circle) answer the same.
+import { verifyGate } from '../test/helpers/verified-gate';
+// I-226. A card counts only its own verified snapshot, matching the gate version
+// this intent proposes or the active version. A historical branch cannot change progress.
 import { expect, test } from 'bun:test';
 import type { User } from '../api/identity';
 import { activeGate } from '../test/helpers/active-gate';
-import { gateDef } from '../test/helpers/fixtures';
+import { gateDef, b64 } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 type Counts = { gates: number; green: number; todos: number; done: number };
@@ -20,7 +16,7 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { run, sql } = useLocal('gate-own-tree', { as: admin });
+const { run, sql, ctx } = useLocal('gate-own-tree', { as: admin });
 
 let clock = Date.parse('2026-12-09T12:00:00Z');
 /** A verdict, each newer than the last. */
@@ -61,9 +57,15 @@ test("another intent's red PR does not turn this intent's gate red", async () =>
 	const g = await gate('own-tree-pr');
 	const a = await intent('Own tree A', 9101, g);
 	await verdict(g, true, prRef(9101), 9101);
+	expect(await green(a)).toBe(0);
+	await verifyGate(ctx, a, g);
 	await verdict(g, false, prRef(9102), 9102);
 	expect(await green(a)).toBe(1);
 	await verdict(g, false, prRef(9101), 9101);
+	expect(await green(a)).toBe(1);
+	await sql("insert into pr_facts(pr_number,head_sha,facts) values(9101,$1,'{}')", [
+		'c'.repeat(40)
+	]);
 	expect(await green(a)).toBe(0);
 });
 
@@ -75,42 +77,51 @@ test('a passing verdict elsewhere does not turn this intent green before its own
 	expect(await green(a)).toBe(0);
 });
 
-test('an intent without a PR counts by main', async () => {
+test('an intent without a PR needs its own snapshot', async () => {
 	const g = await gate('own-tree-main');
 	const a = await intent('Own tree C', null, g);
 	await verdict(g, true, 'refs/heads/main', null);
 	await verdict(g, false, prRef(9301), 9301);
+	expect(await green(a)).toBe(0);
+	await verifyGate(ctx, a, g);
 	expect(await green(a)).toBe(1);
 });
 
-test('a merged intent counts by main, next and live, not by PRs', async () => {
+test('a stored shipping label cannot turn branch verdicts into evidence', async () => {
 	const g = await gate('own-tree-merged');
 	const a = await intent('Own tree D', 9401, g);
 	await sql(`UPDATE intent SET state = 'shipping' WHERE id = $1`, [a]);
 	await verdict(g, true, 'refs/heads/next', null);
 	await verdict(g, false, prRef(9402), 9402);
+	expect(await green(a)).toBe(0);
+	await verifyGate(ctx, a, g);
 	expect(await green(a)).toBe(1);
 	await verdict(g, false, 'refs/heads/main', null);
+	expect(await green(a)).toBe(1);
+	await sql(
+		'update delivery.snapshot set conflicts=members where candidate=(select verified from delivery.stream)'
+	);
 	expect(await green(a)).toBe(0);
 });
 
 test('only the gate version the intent relies on counts', async () => {
 	const g = await gate('own-tree-version');
-	const proposed = { id: g.id, def_hash: 'a'.repeat(64) };
 	const mine = await intent('Own tree E', 9501, g);
-	await sql(
-		`INSERT INTO gate_change (intent_id, gate_id, def_hash, proposed_by) VALUES ($1, $2, $3, 'fixture')`,
-		[mine, g.id, proposed.def_hash]
-	);
 	const other = await intent('Own tree F', 9502, g);
-	// The active version passes on E's PR: E proposes another one, so it is not yet green.
+	const proposed = await run('gate.define', {
+		id: g.id,
+		intent: mine,
+		...gateDef('gates/own-tree-version.test.ts', { source: { base64: b64('// revised check') } })
+	});
 	await verdict(g, true, prRef(9501), 9501);
-	expect(await green(mine)).toBe(0);
 	await verdict(proposed, true, prRef(9501), 9501);
+	expect(await green(mine)).toBe(0);
+	await verifyGate(ctx, mine, proposed);
 	expect(await green(mine)).toBe(1);
-	// F relies on the active version: E's proposed version on F's tree would not count.
-	await verdict(proposed, true, prRef(9502), 9502);
 	expect(await green(other)).toBe(0);
-	await verdict(g, true, prRef(9502), 9502);
+	await sql('delete from gate_change where intent_id=$1 and gate_id=$2', [mine, g.id]);
+	expect(await green(mine)).toBe(0);
+	await verifyGate(ctx, other, g);
 	expect(await green(other)).toBe(1);
+	expect(await green(mine)).toBe(0);
 });

@@ -16,10 +16,13 @@ export type ReleaseIntent = {
 	id: string;
 	name: string;
 	title: string;
-	pr_number: number | null;
+	base: string;
+	head: string;
+	pr_number?: number;
+	pr_chain?: number[];
 	principles?: string | null;
 	gates: GateChange[];
-	/** null: the merge's paths could not be read; the card leaves areas out. */
+	/** null: the snapshot's paths could not be read; the card leaves areas out. */
 	areas?: string[] | null;
 	quiet?: boolean;
 	numbers?: { fix_rounds: number; reverts: number; idea_to_proposal_s: number };
@@ -117,4 +120,55 @@ export function principleLines(text: string | null | undefined): Principle[] {
 		else out.push({ label: '', text: body(raw) });
 	}
 	return out;
+}
+
+export type Release = {
+	id: string;
+	name: string;
+	intents: ReleaseIntent[];
+	snapshot: string;
+	supersedes?: string;
+	approvals?: string[];
+	digest: string;
+	candidate: string;
+	artifact: string;
+	stage: { run_id: string; evidence: string };
+};
+
+export const fullDigest = (s?: string) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+
+// Approval digests are ordered by revision, not by the visible card order.
+export function completeRenewal(r: Release) {
+	return (
+		fullDigest(r.supersedes) &&
+		fullDigest(r.digest) &&
+		fullDigest(r.artifact) &&
+		fullDigest(r.stage?.evidence) &&
+		/^[1-9]\d*$/.test(r.stage.run_id) &&
+		/^[a-f0-9]{40}$/.test(r.candidate) &&
+		r.intents.length > 0 &&
+		Array.isArray(r.approvals) &&
+		r.approvals.length === r.intents.length &&
+		r.approvals.every(fullDigest)
+	);
+}
+
+export function reviewFailure(code: string) {
+	switch (code.split(':')[0]) {
+		case 'review_unavailable':
+			return 'PR reviews could not be verified. Check again when GitHub is available.';
+		case 'unreviewed_head':
+			return 'A required PR approval is missing or withdrawn. Obtain fresh approval for the same head, then check again.';
+		case 'no_challenge':
+		case 'stale_review':
+		case 'no_pending_release':
+			return 'The review changed or expired. Refresh the board and review the current release before signing.';
+		case 'stage_unattested':
+		case 'incomplete_release_review':
+			return 'Release evidence is incomplete. Verify staging and the current approvals before signing.';
+		case 'no_passkeys':
+			return 'Sign in with the account that registered your passkey.';
+		default:
+			return 'Live could not confirm this review. Check the current release and your sign-in before trying again.';
+	}
 }

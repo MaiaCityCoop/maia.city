@@ -10,16 +10,16 @@ import { afterEach, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { blobHash } from '../api/ops/intents';
+import { blobHash } from '../api/ops/blob-store';
 import { ada, bob, useBrain } from '../test/helpers/brain';
 import { recordingForge } from '../test/helpers/fixtures';
 import { commitSessionFiles, gitIn, transcriptImages } from '../scripts/session-files';
 
-const { run } = useBrain('session-files');
+const { provide, run } = useBrain('session-files');
 
 const PUSHED = 'a'.repeat(40);
 const ELSEWHERE = 'b'.repeat(40);
-const BRANCH = 'avenMAIA/i-session-files';
+let claimedBranch: string;
 const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
 const log = new TextEncoder().encode('a run log');
 const AT_PUSHED: Record<string, Uint8Array> = {
@@ -30,21 +30,22 @@ const AT_PUSHED: Record<string, Uint8Array> = {
 
 async function fakeGithub() {
 	const { forge } = recordingForge({
-		history: async (ref) => (ref === BRANCH ? [PUSHED] : [ELSEWHERE]),
+		history: async (ref) => (ref === claimedBranch ? [PUSHED] : [ELSEWHERE]),
 		raw: async (path, sha) => {
 			if (sha !== PUSHED || !(path in AT_PUSHED)) throw new Error(`no ${path} at ${sha}`);
 			return AT_PUSHED[path];
 		}
 	});
-	(await import('../api/forge')).setForge(forge);
+	provide('forge', forge);
 }
-afterEach(async () => (await import('../api/forge')).setForge(null));
+afterEach(async () => provide('forge', null));
 
 let nextPr = 9281;
 async function claimed(title: string) {
 	const i = await run('intent.create', { title }, ada);
 	await run('intent.claim', { intent: i.id }, ada);
-	await run('intent.update', { intent: i.id, branch: BRANCH, pr_number: nextPr++ }, ada);
+	claimedBranch = 'avenMAIA/i-session-files-' + i.id;
+	await run('intent.update', { intent: i.id, branch: claimedBranch, pr_number: nextPr++ }, ada);
 	return i.id as string;
 }
 
