@@ -97,10 +97,14 @@ export function refreshToken() {
 	pending = null;
 }
 
-export async function signInWithPasskey() {
-	const res = await authClient.signIn.passkey();
-	if (res.error) throw new Error(res.error.message ?? 'Your passkey did not confirm. Try again.');
+function acceptSignIn(result: { error: { message?: string } | null }) {
+	if (result.error)
+		throw new Error(result.error.message ?? 'Your passkey did not confirm. Try again.');
 	refreshToken();
+}
+
+export async function signInWithPasskey() {
+	acceptSignIn(await authClient.signIn.passkey());
 }
 
 /**
@@ -110,7 +114,7 @@ export async function signInWithPasskey() {
  * stays required on the account system.
  */
 export async function confirmWithPasskey(userId: string): Promise<void> {
-	await signInWithPasskey();
+	acceptSignIn(await authClient.signIn.passkey());
 	const now = await authClient.getSession();
 	if (now.data?.user.id !== userId)
 		throw new Error('That passkey belongs to another account. Use the one for this account.');

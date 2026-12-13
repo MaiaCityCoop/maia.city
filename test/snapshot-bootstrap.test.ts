@@ -12,7 +12,7 @@ import { releaseFixture } from './helpers/release-fixture';
 const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 const step = 'env/20261213002100_delivery_reapproval.sql';
-const activation = 'build/activate/index.html';
+const activation = 'build/login/activate/index.html';
 const fixture = (
 	sha: string,
 	edit: (files: Map<string, string>) => void,
