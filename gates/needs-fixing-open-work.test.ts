@@ -26,10 +26,13 @@ test('open todos on an active PR stay quiet for an hour, draft or ready', () => 
 	}
 });
 test('Live failures, timeouts and conflicts override open work while claim and person label hold', () => {
+	expect(needs(pr({ mergeable: 'dirty' }), busy)).toBe('it conflicts with main');
 	for (const revision of ['failed', 'paused', 'conflict'] as const) {
 		const issue = pr({ openTodos: true, revision });
 		expect(needs(issue, busy)).toBe(
-			revision === 'conflict' ? 'it conflicts with main' : `Live verification ${revision}`
+			revision === 'conflict'
+				? 'Live could not compose the reviewed revision'
+				: `Live verification ${revision}`
 		);
 		expect(needs({ ...issue, labels: ['needs-person'] }, busy)).toBeNull();
 		expect(needs({ ...issue, intent: { name: 'I-206', held: true } }, busy)).toBeNull();

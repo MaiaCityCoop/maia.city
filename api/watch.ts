@@ -19,7 +19,7 @@ export const THRESHOLDS = {
 	claims_expired: 6,
 	/** Open intent PRs with unfinished work or requested changes, untouched for STALE_MS. */
 	pr_unworked: 0,
-	/** Open intent PRs that conflict with main, untouched for STALE_MS. */
+	/** Open intent PRs that conflict on GitHub or in Live composition, untouched for STALE_MS. */
 	conflict_untaken: 0,
 	/** Open intent PRs with a failed check and no fix pushed for STALE_MS. */
 	red_unfixed: 0,
@@ -90,7 +90,7 @@ const signal = (
 
 /** Which PR signal a needs() reason belongs to. */
 function prKind(why: string): 'pr_unworked' | 'conflict_untaken' | 'red_unfixed' {
-	if (why === WHY.conflict) return 'conflict_untaken';
+	if (why === WHY.conflict || why === WHY.composition) return 'conflict_untaken';
 	if (why === WHY.quiet || why === WHY.review) return 'pr_unworked';
 	return 'red_unfixed';
 }

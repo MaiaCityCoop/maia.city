@@ -7,6 +7,7 @@ const FAILED = ['failure', 'timed_out', 'cancelled', 'action_required'];
 /** needs()'s reasons other than a failed check (that one names the check), for whoever sorts them. */
 export const WHY = {
 	conflict: 'it conflicts with main',
+	composition: 'Live could not compose the reviewed revision',
 	review: 'a review asked for changes',
 	quiet: 'no recent push'
 } as const;
@@ -34,7 +35,7 @@ export function needs(pr: PrFacts, now: number): string | null {
 		return null;
 	if (pr.revision === 'failed' || pr.revision === 'paused')
 		return `Live verification ${pr.revision}`;
-	if (pr.revision === 'conflict') return WHY.conflict;
+	if (pr.revision === 'conflict') return WHY.composition;
 	const failed = pr.checks.find((c) => FAILED.includes(c.conclusion ?? ''));
 	if (failed) return `${failed.name} ${failed.conclusion}`;
 	if (pr.mergeable === 'dirty') return WHY.conflict;

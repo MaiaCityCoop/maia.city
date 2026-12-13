@@ -36,8 +36,8 @@ the read and reporting steps in the last section.
    “First principles” and “Touches”, todos and a failing test proposed through
    `gate.define`. Move the intent to defined. Use `intent.needs` only when a slice
    calls, imports, extends or removes code that is not on the verified base yet. A need is
-   never for touching the same files. Resolve conflicts against the latest
-   verified commit from Live. Report an unresolved conflict on the affected
+   never for touching the same files. Independent changes run in parallel.
+   Resolve conflicts against the latest verified commit from Live. Report an unresolved conflict on the affected
    intent and leave unrelated work alone.
 5. Build it on the feature branch. Record checkpoints with `trace.append` and
    attach supporting files with `artifact.from_branch` when useful. Commit your
@@ -47,13 +47,13 @@ the read and reporting steps in the last section.
    exit 0. Commit matching sources before measurement. On exit 3 resolve missing tools. On exit 4 reconcile the working tree and
    rerun. Fix any failing test. These local checks guide development. Live
    verifies the submitted snapshot separately.
-6. Record the starting verified SHA and its diff to the head for the reviewer.
-   Run `intent.pr` with the intent, title ending in "(I-<n>)" and body. Live opens
+6. Run `intent.pr` with the intent, title ending in "(I-<n>)" and body. Include the
+   starting verified SHA and its diff to the head for the reviewer. Live opens
    or updates the PR and links the returned number to the requested intent and
    branch. If queued, verify the receipt with `intent.get` before proceeding.
    Report a missing or mismatched receipt. Never substitute a guessed link.
 
-## Ending every run
+## Review and repair
 
 Read `intent.changes` with the intent. On each poll pass the last `at` as `since`
 and echo `revision_cursor` to catch Live transitions between GitHub updates.
@@ -67,6 +67,8 @@ Check `revision_state` after submission. Repeating the same head preserves
 its result. After a repair advances the verified base, a failed or conflicting
 head with unchanged approval can request fresh verification using `retry_base`
 set to the new verified SHA. A paused revision needs a new head.
+
+## Submission and handoff
 
 Resolve open todos and request review. An intent with a pending gate proposal
 requires a policy decision before submission. Record `policy_review_required`
