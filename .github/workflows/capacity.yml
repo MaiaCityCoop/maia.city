@@ -1,0 +1,31 @@
+name: Measure isolated snapshot capacity
+on:
+  push:
+    branches: ['codex/i-439-throughput-9062d9a7']
+permissions:
+  contents: read
+jobs:
+  capacity:
+    if: github.event.created && !github.event.deleted && github.repository == 'MaiaCityCoop/maia.city'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9062d9a73b5d557ad859a7554c7b96298f5ad736
+          fetch-depth: 0
+          path: runner
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixture
+          persist-credentials: false
+      - uses: ./runner/.github/actions/snapshot-runner
+      - name: Verify four batches including independent red isolation on disposable PostgreSQL and local Git
+        run: |
+          set -euo pipefail
+          test "$(git -C runner rev-parse HEAD)" = 9062d9a73b5d557ad859a7554c7b96298f5ad736
+          test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          cp -r fixture/harness .
+          echo 'fe8390ea5853c807d16ae8c162d3f55df77f661079b15bfd9410306ab18b228a  harness/preview.json' | sha256sum -c
+          env -i HOME="$HOME" USER="$(id -un)" PATH="$PATH" LC_ALL=C TMPDIR=/tmp GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file bun --no-env-file harness/cap-main.ts
