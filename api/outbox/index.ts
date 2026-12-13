@@ -11,7 +11,7 @@ import { stories } from './stories';
 import { thumbnails } from './thumbnails';
 import { zernio } from './zernio';
 
-export { BUDGET, VALID_REQUEST, type GithubWrite } from './github';
+export { BUDGET, PENDING_WRITE, VALID_REQUEST, type GithubWrite } from './github';
 export { type Failure, failureOf } from './failure';
 
 export const OUTBOX = {

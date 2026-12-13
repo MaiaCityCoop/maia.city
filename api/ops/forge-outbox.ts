@@ -6,6 +6,7 @@ import {
 	adapterOf as serviceOf,
 	ROUTES,
 	VALID_REQUEST,
+	PENDING_WRITE,
 	FIRST_KINDS,
 	COMMITTED_KINDS,
 	failureOf,
@@ -50,11 +51,6 @@ const available = (prefix: '' | 'o.' | 'forge_outbox.' = '') =>
 export const AVAILABLE = available();
 const LEASE_AVAILABLE = available('o.');
 const ELIGIBLE = `${AVAILABLE} AND body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter AND ${VALID_REQUEST}`;
-// Match forge_outbox_pending. Retain proven pre-send failures without blocking
-// the next request. An ambiguous send still owns the key.
-export const PENDING_WRITE = `sent_at IS NULL AND (kind <> 'pr' OR error IS DISTINCT FROM 'stale_before_send'
- OR body->>'intent' IS NULL OR body->>'holder' IS NULL OR body->>'token' IS NULL
- OR parked_at IS NULL OR task IS NOT NULL)`;
 const PENDING_KEY = `ON CONFLICT (key) WHERE ${PENDING_WRITE}`;
 const SAME_ROUTE = `${available('forge_outbox.')} AND forge_outbox.adapter=excluded.adapter
  AND forge_outbox.kind=excluded.kind AND forge_outbox.body->>'kind'=excluded.kind

@@ -1,4 +1,4 @@
-import { PENDING_WRITE } from './forge-outbox';
+import { PENDING_WRITE } from '../outbox';
 import { STATE_IN, HOLDABLE } from '../intent-lifecycle';
 import { OpError, type OpContext } from './registry';
 
