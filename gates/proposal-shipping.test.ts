@@ -1,50 +1,64 @@
-// I-78: the stages after main are Merged, Proposal and Shipping, the same names everywhere.
-// Samuel, 2026-12-07: Proposal is on next and waits for the one passkey signature; a card appears
-// there only once next's checks passed (until then it stays in Merged, marked as being checked on
-// next), so everything in Proposal can be signed. Shipping is signed: the release to live is
-// running. Testing is gone, as a column and as a stored state.
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
-
-import type { CiClaims } from '../api/ci';
-import type { User } from '../api/identity';
-import { claims } from '../test/helpers/fixtures';
-import { useLocal } from '../test/helpers/local';
-
-const admin: User = { id: 'u-ship', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const { run, ci } = useLocal('ship', { as: admin });
-
-const push = (branch: string, sha: string): CiClaims =>
-	claims.main(sha, { branch: branch as 'main', runId: `r-${branch}-${sha.slice(0, 3)}` });
-
-test('the stages and columns are Merged, Proposal, Shipping, Live; Testing is gone', async () => {
-	const { STATES, COLUMNS, COLUMN_LABEL, STATE_HINT } = await import('../src/lib/stages');
+import { liveRelease } from '../test/helpers/live-release';
+const { run, sql, start, activate, signature } = liveRelease('ship');
+test('signed work leaves Ready to sign while Live confirms deployment', async () => {
+	const { STATES, COLUMNS, COLUMN_LABEL, columnOf, activity, STATE_HINT } = await import(
+		'../src/lib/stages'
+	);
 	expect([...STATES].slice(3)).toEqual(['merged', 'proposal', 'shipping', 'live']);
 	expect(COLUMNS).not.toContain('testing');
-	expect([COLUMN_LABEL.proposal, COLUMN_LABEL.shipping]).toEqual(['Proposal', 'Shipping']);
+	expect(COLUMN_LABEL.proposal).toBe('Ready to sign');
+	for (const state of ['merged', 'proposal', 'shipping'] as const) {
+		expect(activity({ state }, false)).toBe('Needs reconciliation');
+		expect(columnOf({ state, phase: 'ready to sign' }, false)).toBe('proposal');
+		expect(columnOf({ state, phase: 'deploying' }, false)).toBe('merged');
+		expect(activity({ state, phase: 'deploying' }, false)).toBe('Signed · deploying');
+	}
 	expect(STATE_HINT.proposal).toMatch(/signature/i);
 	expect(STATE_HINT.shipping).toMatch(/signed/i);
 });
 
-test('on next an intent stays merged, being checked; green moves it to proposal', async () => {
-	const i = await run('intent.create', { title: 'Through next', state: 'working' });
-	await run('intent.update', { intent: i.id, pr_number: 7801 });
-	const merge = '7'.repeat(40);
-	await ci('state.merged', { pr: 7801 }, push('main', merge));
-	await ci('state.advance', { shas: [merge] }, push('next', '8'.repeat(40)));
-	const onNext = (await run('intent.list')).find((x: { id: string }) => x.id === i.id);
-	expect([onNext.state, Boolean(onNext.next_at)]).toEqual(['merged', true]);
-	await ci('state.propose', { shas: [merge] }, push('next', '8'.repeat(40)));
-	expect((await run('intent.get', { intent: i.id })).state).toBe('proposal');
-	// Everything in Proposal is in the release waiting for the signature.
-	const pending = await run('release.pending');
-	expect(pending.intents.map((x: { id: string }) => x.id)).toContain(i.id);
+test('verified work awaits stage evidence and signed work awaits live observation', async () => {
+	await activate();
+	const j = await start('c');
+	await j.finish();
+	expect(await j.phase()).toBe('verifying');
+	expect(await run('release.pending')).toBeNull();
+	await j.attest();
+	expect(await j.phase()).toBe('ready to sign');
+	expect((await run('release.pending')).intents[0].id).toBe(j.id);
+	await run('release.sign', await signature());
+	expect(await run('release.pending')).toBeNull();
+	expect(await j.phase()).toBe('deploying');
+	const { BOARD_SQL } = await import('../api/ops/intents');
+	const card = async () => (await sql(BOARD_SQL)).find((r) => r.id === j.id);
+	const ask = () => run('intent.ask', { intent: j.id, question: 'Investigate the delay?' });
+	const other = await run('intent.create', { title: 'Still waiting' });
+	await run('intent.ask', { intent: other.id, question: 'Who reviews?' });
+	await ask();
+	expect((await card()).needs_decision).toBe('Investigate the delay?');
+	await j.observe();
+	expect(await j.phase()).toBe('live');
+	await expect(ask()).rejects.toThrow('intent_completed');
+	expect((await card()).needs_decision).toBeNull();
+	expect((await run('decision.list')).intents.map((r: { id: string }) => r.id)).toEqual([other.id]);
+	expect(
+		(await run('intent.list')).find((r: { id: string }) => r.id === j.id).needs_decision
+	).toBeNull();
+	const detail = await run('intent.get', { intent: j.id });
+	expect(detail.needs_decision).toBeNull();
+	expect(detail.trace.filter((r: { kind: string }) => r.kind === 'blocked')).toHaveLength(1);
+	expect(
+		(await sql('SELECT needs_decision FROM intent WHERE id=$1', [j.id]))[0].needs_decision
+	).toBe('Investigate the delay?');
 });
-
-test('the MCP speaks the same names: shipping is a state, testing is not', async () => {
+test('only Live may assign shipping and the MCP rejects unknown states', async () => {
 	const s = await run('intent.create', { title: 'Shipping by hand', state: 'working' });
-	await run('intent.move', { intent: s.id, state: 'shipping' });
-	expect((await run('intent.get', { intent: s.id })).state).toBe('shipping');
+	await expect(run('intent.move', { intent: s.id, state: 'shipping' })).rejects.toThrow(
+		'delivery_state_owned'
+	);
+	expect((await run('intent.get', { intent: s.id })).state).toBe('working');
 	await expect(run('intent.move', { intent: s.id, state: 'testing' })).rejects.toThrow();
 	const { catalog } = (await import('../api/ops')) as unknown as {
 		catalog: () => { name: string; description: string }[];
@@ -54,10 +68,11 @@ test('the MCP speaks the same names: shipping is a state, testing is not', async
 	expect(move.description).not.toMatch(/testing/);
 });
 
-test('signing moves the release to Shipping; the card says when next is checking', () => {
-	expect(readFileSync('api/ops/release.ts', 'utf8')).toMatch(/'proposal',\s*'shipping'/);
+test('signing moves the release to Shipping; the card shows Live verification', () => {
+	expect(readFileSync('api/ops/snapshot-sign.ts', 'utf8')).toContain('delivery.authorize');
 	const board = readFileSync('src/lib/IntentBoard.svelte', 'utf8');
-	expect(board).toMatch(/being checked on next/);
+	expect(board).toContain('i.revision_state');
+	expect(board).toContain('i.phase');
 	expect(board).toMatch(/s === 'proposal'/);
 	const migration = readdirSync('db/migrations/env').find((f) =>
 		f.endsWith('_proposal_shipping.sql')
@@ -65,4 +80,21 @@ test('signing moves the release to Shipping; the card says when next is checking
 	const sql = readFileSync(`db/migrations/env/${migration}`, 'utf8');
 	expect(sql).toMatch(/SET state = 'merged' WHERE state = 'testing'/);
 	expect(sql).toMatch(/SET state = 'shipping'/);
+});
+
+test('board and details distinguish held revisions from a new head awaiting review', async () => {
+	const { activity } = await import('../src/lib/stages');
+	const held = {
+		state: 'working' as const,
+		phase: 'building',
+		revision_head: 'a'.repeat(40),
+		revision_state: 'conflict'
+	};
+	expect(activity(held, false)).toBe('Last submission conflicted · PR head unavailable');
+	expect(activity({ ...held, head_sha: held.revision_head }, false)).toBe('Merge conflict');
+	expect(activity({ ...held, head_sha: 'b'.repeat(40) }, false)).toContain('Needs review');
+	expect(activity({ ...held, phase: 'verifying', verified_snapshot: '7' }, false)).toContain(
+		'Verified'
+	);
+	expect(activity({ ...held, phase: 'live' }, false)).toBe('Live');
 });

@@ -43,8 +43,9 @@ function apiUrl(): string {
 const env = process.env.NEON_BRANCH ?? 'localhost';
 const self = apiUrl();
 const isAccountSystem = process.env.AUTH_MODE === 'provider' || env === 'live';
-/** PGlite: local dev, cloud sessions, CI. Set by api/dev.ts. */
-export const isPglite = process.env.MAIA_DB === 'pglite';
+// A local fixture can start after a pure consumer first loads config. Hosted
+// branches must never acquire local privileges or fake adapters.
+export const isPglite = () => env === 'localhost' && process.env.MAIA_DB === 'pglite';
 const isLocal = env === 'localhost';
 
 /**
@@ -117,7 +118,8 @@ export const config = {
 	polar: {
 		organizationId: process.env.POLAR_ORGANIZATION_ID ?? '',
 		environment: (process.env.POLAR_SERVER === 'production' ? 'production' : 'sandbox') as
-			'production' | 'sandbox'
+			| 'production'
+			| 'sandbox'
 	},
 	/**
 	 * I-146: mail through Postmark (codes, invites, level mails). The server token is read from
@@ -182,23 +184,10 @@ export const config = {
 	},
 	/** The GitHub App the judge posts its check with (I-53). Set on live only. */
 	github: {
+		acceptSnapshots: env === 'live',
 		repository: REPOSITORY,
-		// A real signature must always produce both delivery effects, even if credentials are missing.
-		requireReleaseDelivery: !(isLocal && isPglite),
 		/** I-274: Actions jobs that may run at once on the organisation's plan (api/capacity.ts). */
 		actionsAtOnce: CAPACITY.github.actionsAtOnce
-	},
-	/**
-	 * I-250: the cloud worker's scheduled tasks and their run API. Live fires one with a text naming the
-	 * intent. The tasks and their limits are api/capacity.ts's (I-368): taskPerHour, accountPerHour,
-	 * firesPerHour and queuedChecks.
-	 */
-	cloudWorker: {
-		...CAPACITY.cloudWorker,
-		// I-439: deployed environments stay manual until pending starts have been reconciled.
-		// Only the local PGlite harness exercises automatic delivery during the cutover.
-		manual: !(isLocal && isPglite),
-		fireUrl: 'https://api.anthropic.com/v1/claude_code/routines'
 	},
 	/**
 	 * I-128: publishing through Zernio. The key and the webhook secret are set on live only; without

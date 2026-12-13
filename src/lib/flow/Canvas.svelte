@@ -134,7 +134,7 @@
 </script>
 
 <div
-	class="canvas"
+	class="canvas radius-card"
 	bind:this={box}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
@@ -189,7 +189,9 @@
 					marker-end={e.when || e.loop ? 'url(#flow-arrow)' : undefined}
 				/>
 				{#if e.label}
-					<text x={mid[0]} y={mid[1] - 4} class:lit={lit.edges.has(e.id)}>{e.label}</text>
+					<text class="text-xs" x={mid[0]} y={mid[1] - 4} class:lit={lit.edges.has(e.id)}>
+						{e.label}
+					</text>
 				{/if}
 			{/each}
 		</svg>
@@ -199,13 +201,29 @@
 	</div>
 
 	<div class="controls">
-		<button type="button" aria-label="Zoom in" onclick={() => zoomBy(1.25)}>+</button>
-		<button type="button" aria-label="Zoom out" onclick={() => zoomBy(0.8)}>&minus;</button>
-		<button type="button" aria-label="Fit the whole flow" onclick={fit}>Fit</button>
+		<button
+			class="text-sm radius-sm"
+			type="button"
+			aria-label="Zoom in"
+			onclick={() => zoomBy(1.25)}
+		>
+			+
+		</button>
+		<button
+			class="text-sm radius-sm"
+			type="button"
+			aria-label="Zoom out"
+			onclick={() => zoomBy(0.8)}
+		>
+			&minus;
+		</button>
+		<button class="text-sm radius-sm" type="button" aria-label="Fit the whole flow" onclick={fit}>
+			Fit
+		</button>
 	</div>
 
 	<svg
-		class="minimap"
+		class="minimap radius-sm"
 		bind:this={mini}
 		viewBox="{b.x - 40} {b.y - 40} {b.w + 80} {b.h + 80}"
 		role="presentation"
@@ -234,7 +252,6 @@
 		flex: 1;
 		min-height: 24rem;
 		overflow: hidden;
-		border-radius: var(--radius);
 		background-color: var(--card);
 		background-image: radial-gradient(
 			color-mix(in srgb, var(--muted) 30%, transparent) 1px,
@@ -302,7 +319,6 @@
 	}
 	text {
 		fill: var(--muted);
-		font-size: var(--text-xs);
 		text-anchor: middle;
 		paint-order: stroke;
 		stroke: var(--card);
@@ -320,15 +336,13 @@
 		gap: 0.3rem;
 	}
 	.controls button {
+		font-weight: inherit;
 		min-width: 2.2rem;
 		height: 2.2rem;
 		padding: 0 0.6rem;
 		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
 		background: var(--card-2);
 		color: var(--text);
-		font: inherit;
-		font-size: var(--text-sm);
 	}
 	.minimap {
 		position: absolute;
@@ -337,7 +351,6 @@
 		width: 11rem;
 		height: 7rem;
 		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
 		background: var(--card-2);
 		cursor: pointer;
 	}

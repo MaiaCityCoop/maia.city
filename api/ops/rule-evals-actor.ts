@@ -4,6 +4,7 @@
 // run stops as soon as it has spent its token budget. A finished run proposes the recording as a PR
 // the App commits (test/evals/rule-scores.json on avenMAIA/rule-scores); a person merges it, and
 // G-275 reads the committed file with no network.
+import { RULE_SCORES_BRANCH } from '../forge-pr';
 import * as z from 'zod';
 import { defineActor, type Effect, registerActor, tickPayload } from '../actors';
 import { config } from '../config';
@@ -19,8 +20,6 @@ type Data = {
 	/** The last finished or stopped run's spend, and the recording's PR. */
 	last: { tokens: number; cost: number; pr: number | null } | null;
 };
-
-export const BRANCH = 'avenMAIA/rule-scores';
 
 const PLAYS = plays(SET);
 const next = (run: Run): Effect[] => {
@@ -46,7 +45,7 @@ function proposal(run: Run) {
 	].join('\n');
 	const write = {
 		kind: 'pr' as const,
-		branch: BRANCH,
+		branch: RULE_SCORES_BRANCH,
 		title: `Rule-eval recording: set ${SET.version}, ${model}`,
 		body,
 		draft: false,

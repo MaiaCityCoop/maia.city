@@ -63,7 +63,7 @@ test('the CSS uses the registry’s breakpoints and spans, and nothing is placed
 	expect(css.slice(0, css.indexOf('@media'))).not.toMatch(/grid-row|grid-column/);
 	expect(css).not.toMatch(/grid-auto-flow:\s*[a-z ]*dense/);
 	// The size comes from the registry; no card is placed by its name.
-	expect(markup).toMatch(/class="tile \{app\.size\}"/);
+	expect(markup).toMatch(/class="tile panel panel-control \{app\.size\}"/);
 	expect(css).not.toMatch(/data-app|grid-(column|row)-start|grid-area/);
 	// Rows are about half a game-home card (20rem): 9.5rem, a feature two of them.
 	expect(css).toMatch(/grid-auto-rows: minmax\(9\.5rem, auto\)/);
@@ -73,9 +73,9 @@ test('each card wears the game home’s parts: eyebrow, serif title, one line, f
 	const card = markup.slice(markup.indexOf('{#each apps as app'), markup.lastIndexOf('{/each}'));
 	expect(card).toMatch(/<span class="eyebrow">[^]*?\{app\.group\}<\/span>/);
 	expect(card).toMatch(/<span class="title">\{app\.title\}<\/span>/);
-	expect(card).toMatch(/<span class="line">\{app\.line\}<\/span>/);
+	expect(card).toMatch(/<span class="line text-item">\{app\.line\}<\/span>/);
 	expect(card).toMatch(/<span class="big">\{f\.n\}<\/span>/);
-	expect(card).toMatch(/<span class="go"><Icon name="arrow"/);
+	expect(card).toMatch(/<span class="go radius-circle"><Icon name="arrow"/);
 	expect(card).toMatch(/class:accent=\{app\.accent\}/);
 	expect(css).toMatch(/\.title \{[^}]*font-family: var\(--serif\)/);
 	expect(css).toMatch(/\.go \{[^}]*background: var\(--amber\)/);

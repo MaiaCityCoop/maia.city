@@ -1,45 +1,48 @@
-// I-219: what serves is what the signed commit built (the rule: api/provenance.ts). This checks an
-// environment by hand: it reads /health, asks GitHub for the attestations of that digest and runs
-// verify. Live's healing pass does the same every 10 minutes and alarms (I-255). Anyone can also
-// run `gh attestation verify build-manifest.txt --repo MaiaCityCoop/maia.city` on the manifest the
-// site serves.
-import { API, REPO, verify, WORKFLOW, type Health, type Statement } from '../api/provenance';
+// Bind the complete delivered package to the trusted verifier checkout.
+// The verifier runs on main. The candidate itself is inside the verified archive.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { REPOSITORY, snapshotWorkflow } from '../api/urls';
 
-/** The statements GitHub holds for a digest, decoded from their DSSE envelopes. */
-function attestations(digest: string): Statement[] {
-	const p = Bun.spawnSync(['gh', 'api', `repos/${REPO}/attestations/sha256:${digest}`]);
-	if (p.exitCode !== 0) return []; // 404: GitHub holds none
-	const body = JSON.parse(p.stdout.toString()) as {
-		attestations: { bundle: { dsseEnvelope: { payload: string } } }[];
-	};
-	return body.attestations.map(
-		(a) => JSON.parse(Buffer.from(a.bundle.dsseEnvelope.payload, 'base64').toString()) as Statement
-	);
-}
-
-function fail(why: string): never {
-	console.log(`::error::provenance: ${why}`);
-	process.exit(1);
+export function attestation(phase: 'initial' | 'snapshot') {
+	const [path, digest, sha, ...extra] = process.argv.slice(2);
+	if (
+		!path ||
+		extra.length ||
+		!/^[a-f0-9]{64}$/.test(digest) ||
+		!/^(?!0{40}$)[a-f0-9]{40}$/.test(sha)
+	)
+		throw Error('Expected release archive, SHA-256 and trusted main SHA');
+	const ref = 'refs/heads/main';
+	const workflow = `.github/workflows/${phase === 'initial' ? 'initial-build.yml' : snapshotWorkflow}`;
+	const command = [
+		'gh',
+		'attestation',
+		'verify',
+		resolve(path),
+		'--repo',
+		REPOSITORY,
+		'--signer-workflow',
+		`${REPOSITORY}/${workflow}`,
+		'--source-ref',
+		ref,
+		'--source-digest',
+		sha,
+		'--signer-digest',
+		sha,
+		'--deny-self-hosted-runners'
+	];
+	return { path, digest, sha, ref, workflow, command };
 }
 
 if (import.meta.main) {
-	// I-400: fails closed. Whatever evidence is missing (/health, its bundle, an attestation) is
-	// exit 1 with the missing piece named; there is no bootstrap pass and no warning-only exit.
-	const arg = process.argv[2] ?? 'live';
-	if (arg !== 'next' && arg !== 'live') fail(`unknown environment '${arg}': next or live`);
-	const branch = arg as 'next' | 'live';
-	const base = process.env.PROVENANCE_API_URL ?? API[branch];
-	const health = (await fetch(`${base}/health`, { signal: AbortSignal.timeout(10_000) })
-		.then((r) => (r.ok ? r.json() : null))
-		// An unreachable or garbled /health is evidence missing: it fails just below, named.
-		.catch(() => null)) as Health | null;
-	if (!health || typeof health !== 'object')
-		fail(`${branch} did not answer /health at ${base}: nothing to check`);
-	if (!('bundle' in health)) fail(`${branch}'s /health names no bundle`);
-	const problems = verify(health, health.bundle ? attestations(health.bundle) : [], branch);
-	for (const p of problems) console.log(`::error::provenance: ${p}`);
-	if (problems.length) process.exit(1);
-	console.log(
-		`${branch} serves bundle sha256:${health.bundle}, attested by ${WORKFLOW} for ${health.commit}`
-	);
+	const { path, digest, command } = attestation('snapshot');
+	if (createHash('sha256').update(readFileSync(path)).digest('hex') !== digest)
+		throw Error('Unexpected release archive digest');
+	const verified = Bun.spawnSync(command, {
+		stdout: 'inherit',
+		stderr: 'inherit'
+	});
+	if (verified.exitCode !== 0) throw Error('Missing or invalid archive provenance');
 }

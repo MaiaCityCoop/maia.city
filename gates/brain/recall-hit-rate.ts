@@ -3,7 +3,7 @@
 // the brain's embedding model (test/brain/recall-vectors.json), replayed: no network. Without a
 // recording it measures words alone. Every memory is indexed before the first query (recall
 // itself catches up 8 a call). A ratchet: it may only rise.
-import { setEmbedder } from '../../api/brain/embed';
+
 import type { User } from '../../api/identity';
 import { loadRecording, replay, score } from '../../test/brain/recall-set';
 import { startTestLocal } from '../../test/helpers/local';
@@ -17,15 +17,21 @@ const agent: User = {
 	client: 'recall-set',
 	session: 's-set'
 };
-const local = await startTestLocal('recall-set', { as: agent, log: () => {} });
+// Use the same strict invariants as Bun tests. Only the score belongs on stdout.
+const local = await startTestLocal('recall-set', {
+	as: agent,
+	env: { NODE_ENV: 'test' },
+	log: () => {}
+});
 const recording = loadRecording();
-setEmbedder(recording ? replay(recording) : null);
+const embedder = recording ? replay(recording) : null;
+local.provide('embedder', embedder);
 const { indexPending } = await import('../../api/ops/brain-recall');
 const indexAll = async () => {
 	const client = await local.ctx.db.pool.connect();
 	const q = async (sql: string, p?: unknown[]) => (await client.query(sql, p)).rows;
 	await client.query('BEGIN');
-	while ((await indexPending(q as never, 64)) > 0);
+	while ((await indexPending(embedder, q as never, 64)) > 0);
 	await client.query('COMMIT');
 	client.release();
 };

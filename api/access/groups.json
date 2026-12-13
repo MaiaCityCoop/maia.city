@@ -7,8 +7,6 @@
 		"avenMAIA": ["avenmaia"]
 	},
 	"runners": {
-		"gates": ["ci-gates"],
-		"ci": ["ci-workflow"],
 		"billing": ["billing-runner"]
 	},
 	"systems": {
@@ -32,12 +30,6 @@
 		"avenmaia": {
 			"description": "avenMAIA, acting for her person: a subset of that account, full intent, todo, trace, artifact and identity management, reads and the brain; never more than her person (I-176)",
 			"agent": true
-		},
-		"ci-gates": {
-			"description": "The gate runner, by its verified GitHub OIDC token"
-		},
-		"ci-workflow": {
-			"description": "ci.yml on main: reports only its own pass (I-68)"
 		},
 		"billing-runner": {
 			"description": "The billing sync workflow (I-133)"

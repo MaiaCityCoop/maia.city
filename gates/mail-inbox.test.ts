@@ -127,9 +127,7 @@ test('Postmark webhooks without its basic auth are refused, and nothing is store
 
 test('an event applies once and rolls its status up; a bounce is not undone by an open', async () => {
 	const { contextFor } = await import('../api/ops');
-	const id = await (
-		await mail()
-	).startMail(contextFor(sam as never), 'invite', 'ada@example.org', {
+	const id = await (await mail()).startMail(contextFor(sam as never), 'invite', 'ada@example.org', {
 		inviter: 'Sam',
 		expiresAt: '2026-12-09 12:00 UTC',
 		url: 'https://next.maia.city/?v=journey'

@@ -1,0 +1,116 @@
+name: Operate Live delivery
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        required: true
+        options: [inspect, policy, publish, next, live]
+      runner: { type: string, required: true, description: 'Reviewed main commit SHA' }
+      base: { type: string, description: 'Verified base commit for policy review' }
+      review: { type: string, description: 'Policy review identifier' }
+      policy: { type: string, description: 'Reviewed policy digest' }
+      snapshot: { type: string, description: 'Snapshot ID for deployment or last red batch' }
+      suspect: { type: string, description: 'Optional change ID to verify separately on publish' }
+      artifact: { type: string, description: 'Verified release archive SHA-256' }
+      verifier: { type: string, description: 'Successful snapshot verification run ID' }
+permissions: {}
+env:
+  MAIA_OPERATION: ${{ inputs.operation }}
+  MAIA_RUNNER: ${{ inputs.runner }}
+  MAIA_BASE: ${{ inputs.base }}
+  MAIA_REVIEW: ${{ inputs.review }}
+  MAIA_POLICY: ${{ inputs.policy }}
+  MAIA_SNAPSHOT: ${{ inputs.snapshot }}
+  MAIA_SUSPECT: ${{ inputs.suspect }}
+  MAIA_ARTIFACT: ${{ inputs.artifact }}
+  MAIA_VERIFIER: ${{ inputs.verifier }}
+  MAIA_LIVE_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}
+  MAIA_TARGET_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}
+jobs:
+  pin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require first manual dispatch of the reviewed main commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == 'MaiaCityCoop/maia.city' && "$GITHUB_REF" == 'refs/heads/main' ]] || exit 1
+          [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
+          [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/delivery.yml@$GITHUB_REF" ]] || exit 1
+          [[ "$MAIA_RUNNER" =~ ^[0-9a-f]{40}$ && "$MAIA_RUNNER" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]] || exit 1
+          [[ "$MAIA_OPERATION" =~ ^(inspect|policy|publish|next|live)$ ]] || exit 1
+  review:
+    needs: pin
+    if: github.ref == 'refs/heads/main' && (inputs.operation == 'inspect' || inputs.operation == 'policy')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: ./.github/actions/delivery-setup
+      - run: bun --no-env-file delivery/operator.ts
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+  publish:
+    needs: pin
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'publish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: true }
+      - uses: ./.github/actions/delivery-setup
+      - run: |
+          git config --local user.name 'github-actions[bot]'
+          git config --local user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - run: bun --no-env-file delivery/operator.ts
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+  next:
+    needs: pin
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'next'
+    environment: next
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: read, actions: read, attestations: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: ./.github/actions/delivery-setup
+      - run: bun --no-env-file delivery/operator.ts
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          MAIA_TARGET_PGHOST: ${{ vars.MAIA_NEXT_PGHOST }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEXT_PAGES_DEPLOY_KEY: ${{ secrets.NEXT_PAGES_DEPLOY_KEY }}
+          MAIA_NEXT_POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}
+          MAIA_NEXT_POSTMARK_SERVER_TOKEN: ${{ secrets.POSTMARK_MAIL_KEY }}
+  live:
+    needs: pin
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'live'
+    environment: live
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: read, actions: read, attestations: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: ./.github/actions/delivery-setup
+      - run: bun --no-env-file delivery/operator.ts
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          MAIA_PAGES_TOKEN: ${{ secrets.MAIA_PAGES_TOKEN }}
+          MAIA_LIVE_POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}
+          MAIA_LIVE_POSTMARK_SERVER_TOKEN: ${{ secrets.POSTMARK_MAIL_KEY }}
+          MAIA_LIVE_BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          MAIA_LIVE_ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          MAIA_LIVE_ZERNIO_WEBHOOK_SECRET: ${{ secrets.ZERNIO_WEBHOOK_SECRET }}
+          MAIA_LIVE_MAIA_GITHUB_WEBHOOK_SECRET: ${{ secrets.MAIA_GITHUB_WEBHOOK_SECRET }}
+          MAIA_LIVE_SUPADATA_API_KEY: ${{ secrets.SUPADATA_API_KEY }}

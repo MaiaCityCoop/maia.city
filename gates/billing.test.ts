@@ -1,11 +1,13 @@
+import { sampleRuntime } from '../test/helpers/deploy-host';
 // I-133: products as code in each environment's Polar org; the webhook secret stays in that
 // environment's database; citizenship. I-150: Polar on both, next the sandbox, live production.
 import { expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { ada, useBrain } from '../test/helpers/brain';
 import { claims } from '../test/helpers/fixtures';
 
 const app = useBrain('billing');
+const { provide } = app;
 const main = claims.main('a'.repeat(40), { runId: '1' });
 
 /** A Polar that keeps what it is told, and counts the writes. */
@@ -43,7 +45,7 @@ function fake() {
 
 test('a sync makes Polar match the products file; a second one changes nothing', async () => {
 	const { runCiOp } = await import('../api/ops');
-	const { setPolar } = await import('../api/billing/polar');
+
 	const polar = fake();
 	polar.state.products.push({
 		id: 'old',
@@ -52,7 +54,7 @@ test('a sync makes Polar match the products file; a second one changes nothing',
 		metadata: { maia_key: 'gone' },
 		prices: []
 	});
-	setPolar(polar as any);
+	provide('polar', polar as any);
 	const sync = (runner?: string) => runCiOp('billing.sync', {}, { ...main, runner } as any);
 	await expect(sync()).rejects.toThrow('forbidden');
 	await expect(sync('ci')).rejects.toThrow('forbidden');
@@ -72,7 +74,7 @@ test('a sync makes Polar match the products file; a second one changes nothing',
 	const [hook] = await app.sql('SELECT url, secret FROM billing_webhook');
 	expect([hook.url.endsWith('/webhooks/polar'), hook.secret]).toEqual([true, 'whsec_gate']);
 	expect(JSON.stringify([first, await app.run('members.list')])).not.toContain('whsec_gate');
-	setPolar(null);
+	provide('polar', null);
 	await expect(sync('billing')).rejects.toThrow('billing_unavailable');
 });
 
@@ -87,13 +89,11 @@ test('a citizen is an active subscription, shown beside the role', async () => {
 });
 
 test('each environment gets its own key and org, and syncs itself once per deployed commit', async () => {
-	const deploy = readFileSync('.github/workflows/deploy.yml', 'utf8');
-	// The key is the GitHub environment's own secret: next's sandbox token, live's production one.
-	expect(deploy).toContain('POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}');
-	expect(deploy).toContain(
-		"POLAR_SERVER: ${{ github.ref_name == 'live' && 'production' || 'sandbox' }}"
-	);
-	expect(deploy).toMatch(/environment:\s*\n\s*name: \$\{\{ github\.ref_name \}\}/);
+	for (const target of ['next', 'live'] as const) {
+		const env = sampleRuntime(target);
+		expect(env.POLAR_API_KEY).toBe(target + '-test-POLAR_API_KEY');
+		expect(env.POLAR_SERVER).toBe(target === 'live' ? 'production' : 'sandbox');
+	}
 	// I-267: no workflow carries the sync: the billing actor's tick comes at once after a deploy.
 	expect(existsSync('.github/workflows/billing-sync.yml')).toBe(false);
 	const { billingActor } = await import('../api/ops/billing-actor');

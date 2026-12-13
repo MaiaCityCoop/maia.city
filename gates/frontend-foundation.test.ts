@@ -13,7 +13,8 @@ test('one data layer: op, allPages, query, action and errorText live in data.sve
 	for (const name of ['op', 'allPages', 'query', 'action', 'errorText'])
 		expect(data).toMatch(new RegExp(`export (?:const|async function|function) ${name}\\b`));
 	// polling only while the tab is visible, seeded from IndexedDB
-	expect(data).toContain('visibilitychange');
+	expect(data).toContain('return poll(reload, every)');
+	expect(read('src/lib/poll.ts')).toContain('visibilitychange');
 	expect(data).toContain('seedStore');
 	expect(existsSync('src/lib/error-text.ts')).toBe(false);
 	expect(read('src/lib/intents.svelte.ts')).not.toMatch(

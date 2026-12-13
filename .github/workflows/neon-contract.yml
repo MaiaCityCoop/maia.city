@@ -1,0 +1,28 @@
+name: Staging adapter contract
+on:
+  workflow_call:
+    secrets:
+      NEON_API_KEY: { required: true }
+permissions: { contents: read }
+jobs:
+  contract:
+    if: github.ref == 'refs/heads/main'
+    environment: next
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Verify the staging branch and exercise trusted adapters
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/next.env"' EXIT
+          bunx neon@9.15.3 env pull --project-id summer-wind-84184820 --branch br-wild-fog-bhxug8xx \
+            --services postgres,realtime,functions,object-storage --file "$RUNNER_TEMP/next.env"
+          unset NEON_API_KEY
+          bun --env-file="$RUNNER_TEMP/next.env" -e 'if (process.env.NEON_BRANCH !== "next" || process.env.NEON_BRANCH_ID !== "br-wild-fog-bhxug8xx") throw Error("Unexpected branch")'
+          CONTRACT_TARGET=neon bun --env-file="$RUNNER_TEMP/next.env" test test/contract.test.ts

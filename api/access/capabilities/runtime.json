@@ -1,6 +1,0 @@
-{
-	"runtime.report": {
-		"description": "How many runtime invariants broke on next, as its /health answers after the smoke run (next's push only)",
-		"groups": ["ci-gates"]
-	}
-}

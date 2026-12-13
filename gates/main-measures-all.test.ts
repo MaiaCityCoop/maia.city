@@ -1,94 +1,103 @@
-// G (I-302) Main and next measure everything. Speed work may let a PR's run measure less before the
-// merge (verdict reuse, I-239), but never what main and next measure after it: every push to main
-// and to next plans every active gate (the global ones and those of delivered intents), a PR plans
-// nothing main would not, and every Security gate is in every plan. A gate that is active but has
-// no verdict on either of main's last two judged commits is named in harness.metrics'
-// quality.unmeasured_on_main and rises as a signal: active but unmeasured for more than one merge.
+import { parsePreview } from '../api/gates/preview';
+import { bind, verdicts, type Reading } from '../api/gates/snapshot';
 import { beforeAll, expect, test } from 'bun:test';
-import type { CiClaims } from '../api/ci';
+
 import type { User } from '../api/identity';
 import { activeGate } from '../test/helpers/active-gate';
-import { claims, gateDef } from '../test/helpers/fixtures';
+import { gateDef } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { run, ci } = useLocal('gate-main-all', { as: person });
+const { provide, run, ctx, sql } = useLocal('gate-main-all', { as: person });
 
 beforeAll(async () => {
-	const { setForge } = await import('../api/forge');
-	setForge(null);
+	provide('forge', null);
 });
 
-let n = 0;
-const sha = () => `a11${(++n).toString(16)}`.padStart(40, '0');
-const push = (s: string, branch: 'main' | 'next'): CiClaims =>
-	claims.main(s, { branch, runId: `p${s}` });
-const pr = (s: string, number = 61): CiClaims => claims.pr(number, s, { runId: `r${s}` });
-
-async function gate(title: string, skill?: string) {
+async function gate(title: string, skill?: string, scope = 'global') {
 	return (await activeGate(
 		person,
 		gateDef(`gates/${title}.test.ts`, {
 			title,
-			scope: 'global',
+			scope,
 			...(skill ? { skill } : {})
 		})
 	)) as { id: string; def_hash: string };
 }
-const planIds = async (c: CiClaims) =>
-	new Set(((await ci('gate.plan', {}, c)).gates as { gate_id: string }[]).map((g) => g.gate_id));
-
-let a: { id: string; def_hash: string };
+const planIds = async () => {
+	const { plannedGates } = await import('../api/ops/gates');
+	return new Set((await plannedGates(ctx, null)).map((g) => g.gate_id));
+};
 let b: { id: string; def_hash: string };
-
-test('every push to main and to next plans every active gate; a PR plans nothing main would not', async () => {
-	a = await gate('main-all-alpha', 'Security');
+test('every active global and Security gate remains in the policy preview', async () => {
+	const a = await gate('main-all-alpha', 'Security');
 	b = await gate('main-all-beta', 'Coding');
-	const active = ((await run('gate.list', { limit: 500 })) as any[])
-		.filter(
-			(g) => g.state === 'active' && g.scope === 'global' && ['test', 'metric'].includes(g.runner)
-		)
-		.map((g) => g.id as string);
-	expect(active).toContain(a.id);
-	const main = await planIds(push(sha(), 'main'));
-	const next = await planIds(push(sha(), 'next'));
-	const head = await planIds(pr(sha()));
-	for (const id of active) {
-		expect(main.has(id)).toBe(true);
-		expect(next.has(id)).toBe(true);
-	}
-	for (const id of head) expect(main.has(id)).toBe(true);
-	// A Security gate is in every plan, a PR's too.
-	expect(head.has(a.id)).toBe(true);
+	const security = await gate('security-referenced', 'Security', 'referenced');
+	const ids = await planIds();
+	expect(ids.has(security.id)).toBe(true);
+	const { id } = await run('intent.create', { title: 'First policy' });
+	const preview = await run('gate.preview', { intent: id });
+	expect(parsePreview(preview).mapping.map((g) => g.original)).toContain(security.def_hash);
+	expect(ids.has(a.id)).toBe(true);
+	expect(ids.has(b.id)).toBe(true);
+	for (const gate of await run('gate.list', { limit: 500 }))
+		if (gate.state === 'active' && ['test', 'metric', 'proof'].includes(gate.runner))
+			expect(ids.has(gate.id)).toBe(true);
 });
-
-const report = (c: CiClaims, g: { id: string; def_hash: string }) =>
-	ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value: 1 }, c);
 const quality = async () => (await run('harness.metrics')).quality;
-
-test('a gate active but unmeasured on main for more than one merge is named and rises', async () => {
-	const all = [...(await planIds(push(sha(), 'main')))];
-	const others = ((await run('gate.list', { limit: 500 })) as any[]).filter(
-		(g) => all.includes(g.id) && g.id !== b.id
+test('verified coverage names the first missing signed check and rejects stale or duplicate evidence', async () => {
+	const { register } = await import('../api/ops/snapshot');
+	const { policyPlan } = await import('../api/ops/policy-plan');
+	const { id } = await run('intent.create', { title: 'Coverage', state: 'working' });
+	const p = await policyPlan(ctx, id);
+	const beta = p.protected.find((g) => g.path === 'gates/main-all-beta.test.ts')!;
+	const name = ((await run('gate.list', { limit: 500 })) as { id: string; name: string }[]).find(
+		(g) => g.id === b.id
+	)!.name;
+	const tip = 'b'.repeat(40),
+		runner = 'c'.repeat(40);
+	await register(ctx.db.pool, p);
+	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$3)', [
+		tip,
+		p.policy,
+		runner
+	]);
+	const extra = await gate('unsigned', 'Coding', 'referenced');
+	await run('intent.require', { intent: id, gate: extra.id });
+	expect((await planIds()).has(extra.id)).toBe(false);
+	const updated = await policyPlan(ctx, id);
+	expect(updated.required).toHaveLength(p.required.length + 1);
+	expect(updated.required).toEqual(expect.arrayContaining(p.required));
+	expect((await quality()).missing).toBeNull();
+	const all = p.required.map((key) => ({ key, value: 1 }));
+	const measure = (rows: Reading[]) => verdicts(p, rows, '1', p.policy, p.policy);
+	const { results, proof } = measure(all);
+	await sql(
+		`insert into delivery.snapshot(base,policy,members,candidate,manifest,artifact,proof,state,runner_sha,verdicts,finished_at)
+ values($1,$2,array[1::bigint],$3,$2,$2,$4,'green',$1,$5,now())`,
+		[runner, p.policy, tip, proof, results]
 	);
-	// I-387: main's last two judged commits are ordered by verdict time, and PGlite's now() has
-	// millisecond resolution. Merges come minutes apart; reported back to back here, two commits
-	// could share a millisecond and tie, so the order of the last two was a coin toss. Each merge
-	// starts on a later millisecond than the one before ended, as real merges do.
-	const measure = async (s: string, skip: string[]) => {
-		await Bun.sleep(2);
-		for (const g of others) if (!skip.includes(g.id)) await report(push(s, 'main'), g);
-		if (!skip.includes(b.id)) await report(push(s, 'main'), b);
+	const others = all.filter((r) => r.key !== beta.key);
+	const stale = bind({ ...beta.check, source: 'f'.repeat(64) }, beta.path);
+	const read = async (rows: Reading[]) => {
+		await sql('update delivery.snapshot set readings=$1', [JSON.stringify(rows)]);
+		return quality();
 	};
-	await measure(sha(), []);
-	// One merge without beta: still measured on one of main's last two commits.
-	await measure(sha(), [b.id]);
-	let q = await quality();
-	expect(q.unmeasured_on_main).toEqual([]);
-	// A second merge without it: an alarm.
-	await measure(sha(), [b.id]);
-	q = await quality();
-	const name = ((await run('gate.list', { limit: 500 })) as any[]).find((g) => g.id === b.id).name;
-	expect(q.unmeasured_on_main).toEqual([name]);
-	expect(q.rising).toContain('unmeasured_on_main');
+	for (const rows of [
+		others,
+		[...others, { key: stale.key, value: 1 }],
+		[...all, { key: beta.key, value: 1 }]
+	]) {
+		expect(() => measure(rows)).toThrow();
+		const q = await read(rows);
+		expect(q.missing).toEqual([name]);
+		expect(q.rising).toContain('missing');
+	}
+	const q = await read(all);
+	expect(q.missing).toEqual([]);
+	expect(q.rising).not.toContain('missing');
+	await sql('update delivery.snapshot set runner_sha=$1', [tip]);
+	expect((await quality()).missing).toBeNull();
+	await sql('update delivery.snapshot set runner_sha=$1,policy=$2', [runner, beta.key]);
+	expect((await quality()).missing).toBeNull();
 });

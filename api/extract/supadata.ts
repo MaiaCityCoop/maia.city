@@ -44,17 +44,7 @@ function supadata(apiKey: string): Transcriber {
 	};
 }
 
-let installed: Transcriber | null | undefined;
-
-/** Tests (and only tests) install a transcriber, or null for none. */
-export function setTranscriber(t: Transcriber | null | undefined) {
-	installed = t;
-}
-
-/** The transcriber where the key is set; null everywhere else. */
 export function getTranscriber(): Transcriber | null {
-	if (installed !== undefined) return installed;
 	const key = credential('supadata');
-	installed = key ? supadata(key) : null;
-	return installed;
+	return key ? supadata(key) : null;
 }

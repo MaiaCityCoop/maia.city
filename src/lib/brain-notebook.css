@@ -6,7 +6,7 @@
 	--gap: 10px;
 	display: flex;
 	align-items: flex-start;
-	font-size: 0.95rem;
+	font-size: var(--text-notebook);
 	color: var(--ink);
 }
 /* I-196: the rooms and an open memory, drawn in the shell's asides, keep the notebook's look */
@@ -58,7 +58,7 @@
 	cursor: pointer;
 	background: var(--navy);
 	color: var(--navy-ink);
-	font-size: 0.8rem;
+	font-size: var(--text-sm);
 	font-weight: 500;
 
 	transition: transform 0.46s;
@@ -90,7 +90,7 @@
 	padding: 4px 8px;
 	border-radius: var(--radius-sm);
 	cursor: pointer;
-	font-size: 0.8rem;
+	font-size: var(--text-sm);
 	color: var(--text);
 	transition:
 		color 0.16s,
@@ -140,7 +140,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 10px;
-	font-size: 0.75rem;
+	font-size: var(--text-caption);
 	color: var(--muted);
 	font-variant-numeric: tabular-nums;
 }
@@ -162,7 +162,7 @@
 	padding: 12px 11px 20px;
 }
 .notebook .list .statement {
-	font-size: 1.05rem;
+	font-size: var(--text-lead);
 	font-weight: 500;
 	max-width: 60ch;
 }
@@ -171,17 +171,17 @@
 	margin-top: 8px;
 	max-width: 120px;
 	height: 2px;
-	border-radius: 1px;
+	border-radius: var(--radius-bar);
 	background: var(--line);
 }
 .notebook .list .held i {
 	position: absolute;
 	inset: 0 auto 0 0;
-	border-radius: 1px;
+	border-radius: var(--radius-bar);
 	background: var(--muted);
 }
 .notebook .list .sign {
-	font-size: 0.75rem;
+	font-size: var(--text-caption);
 	color: var(--muted);
 }
 .notebook .list .belief .rowb {
@@ -189,7 +189,7 @@
 }
 .notebook .list .text {
 	max-width: 66ch;
-	font-size: 1rem;
+	font-size: var(--text-body);
 	white-space: pre-wrap;
 }
 .notebook .list .entry.waiting .meta .k:last-child {
@@ -204,7 +204,7 @@
 	cursor: pointer;
 	margin: 12px 11px;
 	color: var(--navy);
-	font-size: 0.8rem;
+	font-size: var(--text-sm);
 }
 .notebook .list .list {
 	background: none;
@@ -218,7 +218,7 @@
 /* the open memory, in the pane */
 .notebook .detail {
 	padding-bottom: 32px;
-	font-size: 0.95rem;
+	font-size: var(--text-notebook);
 }
 .notebook .detail .pane-h {
 	position: sticky;
@@ -267,7 +267,7 @@
 .notebook .detail .words {
 	margin: 0;
 	max-width: 66ch;
-	font-size: 1rem;
+	font-size: var(--text-body);
 	color: var(--ink);
 	white-space: pre-wrap;
 }
@@ -275,7 +275,7 @@
 	margin-top: 24px;
 }
 .notebook .detail .changed span {
-	font-size: 0.75rem;
+	font-size: var(--text-caption);
 	font-weight: 500;
 	color: var(--muted);
 }
@@ -289,7 +289,7 @@
 	margin-top: 24px;
 }
 .notebook .detail .life {
-	font-size: 0.8rem;
+	font-size: var(--text-sm);
 	color: var(--text);
 }
 .notebook .detail .readings {
@@ -308,12 +308,12 @@
 	display: block;
 	margin-bottom: 1px;
 	font-family: var(--sans);
-	font-size: 0.7rem;
+	font-size: var(--text-tiny);
 	font-style: normal;
 	color: var(--muted);
 }
 .notebook .detail .signed {
-	font-size: 0.75rem;
+	font-size: var(--text-caption);
 	color: var(--muted);
 }
 .notebook .detail .alsos {
@@ -332,7 +332,7 @@
 	border-radius: var(--radius-sm);
 	cursor: pointer;
 	color: var(--text);
-	font-size: 0.8rem;
+	font-size: var(--text-sm);
 	list-style: none;
 	transition:
 		background 0.16s,
@@ -418,7 +418,7 @@
 .notebook .detail .lines .m {
 	display: block;
 	margin-top: 2px;
-	font-size: 0.75rem;
+	font-size: var(--text-caption);
 	color: var(--muted);
 }
 .notebook .detail .key ul {
@@ -427,11 +427,11 @@
 	gap: 4px;
 	max-width: 60ch;
 	color: var(--muted);
-	font-size: 0.8rem;
+	font-size: var(--text-sm);
 }
 .notebook .detail .count {
 	margin: 0 8px 12px;
-	font-size: 0.75rem;
+	font-size: var(--text-caption);
 	color: var(--muted);
 }
 .notebook .detail .error {
