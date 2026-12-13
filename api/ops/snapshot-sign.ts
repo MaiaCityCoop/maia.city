@@ -6,6 +6,8 @@ import { appendTrace } from './trace';
 import { OpError, type OpContext, one } from './registry';
 import type { Shown } from './release-review';
 
+type ReviewIntent = Shown & { pending: boolean; pr_number: number; pr_chain: number[] };
+
 type Snapshot = {
 	id: string;
 	snapshot: string;
@@ -83,18 +85,23 @@ ${LOCK_RELEASE}`,
 	});
 	if (!report.success || digest('stage', [report.data, runner_sha, run_id, attempt]) !== r.staged)
 		throw new OpError(400, 'stage_unattested');
-	const intents = await ctx.db.query<Shown & { pending: boolean }>(
-		`SELECT i.id,'I-' || i.seq AS name,i.title,j.base,m.head,i.pr_number,
+	const intents = await ctx.db.query<ReviewIntent>(
+		`SELECT i.id,'I-' || i.seq AS name,i.title,j.base,m.head,i.pr_number,revision.pr_chain,
 EXISTS (SELECT 1 FROM gate_change WHERE intent_id=i.id AND applied_at IS NULL) AS pending,
 (SELECT coalesce(json_agg(json_build_object('name','G-' || g.seq,'title',g.title,'def_hash',c.def_hash,
 'prev_def_hash',c.prev_def_hash,'change',CASE WHEN c.def_hash IS NULL THEN 'retired'
 WHEN c.prev_state='draft' THEN 'new' ELSE 'changed' END) ORDER BY g.seq),'[]')
 FROM gate_change c JOIN gate g ON g.id=c.gate_id WHERE c.intent_id=i.id) AS gates
-FROM jsonb_to_recordset($1::jsonb) AS m(intent uuid,head text,snapshot bigint)
+FROM jsonb_to_recordset($1::jsonb) AS m(id bigint,intent uuid,head text,snapshot bigint)
+JOIN delivery.change revision ON revision.id=m.id AND revision.intent=m.intent AND revision.head=m.head
 JOIN delivery.snapshot j ON j.id=m.snapshot JOIN intent i ON i.id=m.intent ORDER BY i.seq`,
 		[JSON.stringify(r.members)]
 	);
-	if (!intents.length || intents.length !== r.members.length || intents.some((i) => i.pending))
+	if (
+		!intents.length ||
+		intents.length !== r.members.length ||
+		intents.some((i) => i.pending || (i.pr_chain.length > 0 && i.pr_chain.at(-1) !== i.pr_number))
+	)
 		throw new OpError(400, 'incomplete_release_review');
 	const basis = await basisOf(ctx, snapshot);
 	return prepareReview(ctx, r, intents, basis, lockedApprovals);
@@ -103,7 +110,7 @@ JOIN delivery.snapshot j ON j.id=m.snapshot JOIN intent i ON i.id=m.intent ORDER
 async function prepareReview(
 	ctx: OpContext,
 	r: Snapshot & Previous,
-	intents: (Shown & { pending: boolean })[],
+	intents: ReviewIntent[],
 	current: Awaited<ReturnType<typeof basisOf>>,
 	lockedApprovals?: string[]
 ) {

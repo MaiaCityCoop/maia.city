@@ -8,6 +8,8 @@ export type PrCheck = {
 };
 /** I-259: draft, labels, pushed_at and changes_requested are what live's stall sweep reads. */
 export type PrFacts = {
+	/** Fresh review lookup only. Missing approval never implies closure. */
+	closed?: { branch: string; head: string };
 	approved?: { branch: string; head: string; review: string };
 	conflict: boolean;
 	review: boolean;

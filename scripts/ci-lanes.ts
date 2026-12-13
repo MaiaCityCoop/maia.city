@@ -25,17 +25,13 @@ export const LANES: string[][] = [
 	['test:bundle']
 ];
 
-// I-270: CI runs the lanes on Node 24 (ci.yml's setup-node); a lane that needs it and runs on
-// another Node (a cloud worker's sandbox has 22) is named, so a local green says what it covered.
-const NODE: Record<string, number> = { 'test:bundle': 24 };
-
-/** The `node` on PATH, which the bundle lane runs; Bun's own process.version is not it. */
-const nodeOnPath = () => Bun.spawnSync(['node', '--version']).stdout.toString().trim() || 'none';
-
-export function runtimeNote(script: string, node = nodeOnPath()): string | null {
-	const want = NODE[script];
-	if (!want || Number(node.replace(/^v/, '').split('.')[0]) === want) return null;
-	return `${script} ran on Node ${node}; CI runs it on Node ${want}`;
+// Only the bundle smoke test invokes Node. Check its runtime on PATH, not Bun's.
+export function runtimeNote(script: string, node?: string): string | null {
+	if (script !== 'test:bundle') return null;
+	const version = node ?? (Bun.spawnSync(['node', '--version']).stdout.toString().trim() || 'none');
+	return /^v?24(?:\.|$)/.test(version)
+		? null
+		: `${script} ran on Node ${version}; CI runs it on Node 24`;
 }
 
 const run = (s: string) => ['bun', 'run', s];

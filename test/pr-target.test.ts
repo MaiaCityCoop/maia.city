@@ -91,3 +91,53 @@ test('release rechecks require explicit queue and auto-merge facts for the appro
 	])
 		await rejects(currentApprovals({ pulls }, members), /unreviewed_head/);
 });
+
+test('only a fresh review lookup proves a same-repo PR was closed without merging', async () => {
+	const head = 'a'.repeat(40);
+	const pr = {
+		state: 'CLOSED',
+		merged: false,
+		baseRefName: 'main',
+		isCrossRepository: false,
+		isInMergeQueue: false,
+		autoMergeRequest: null,
+		headRefName: branch,
+		headRefOid: head,
+		commits: { nodes: [] }
+	};
+	let change: object = {};
+	let partial = false;
+	let query = '';
+	useNetwork(async (_, init) => {
+		query = JSON.parse(String(init.body)).query;
+		return Response.json({
+			data: { repository: { p5: { ...pr, ...change } } },
+			...(partial ? { errors: [{}] } : {})
+		});
+	});
+	const read = async (review = true) => (await readPulls(repo, 'stub', [5], review))[5]!;
+	expect((await read(false)).closed).toBeUndefined();
+	expect(query).not.toContain('merged');
+	const facts = await read();
+	for (const field of Object.keys(pr)) expect(query).toContain(field);
+	expect(facts.closed).toEqual({ branch, head });
+	expect(facts.approved).toBeUndefined();
+	for (change of [
+		{ state: 'OPEN' },
+		{ state: 'MERGED' },
+		{ merged: true },
+		{ baseRefName: 'next' },
+		{ isCrossRepository: true },
+		{ isInMergeQueue: true },
+		{ autoMergeRequest: { enabledAt: 'now' } },
+		{ headRefName: '' },
+		{ headRefOid: '' },
+		...Object.keys(pr)
+			.filter((k) => k !== 'commits')
+			.map((k) => ({ [k]: undefined }))
+	])
+		expect((await read()).closed).toBeUndefined();
+	change = {};
+	partial = true;
+	await rejects(read(), /Incomplete GitHub review response/);
+});

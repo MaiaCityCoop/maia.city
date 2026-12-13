@@ -62,6 +62,7 @@ export function getForge(): Forge | null {
 
 type Pull = {
 	state?: string;
+	merged?: boolean;
 	isCrossRepository?: boolean;
 	headRefName?: string;
 	headRefOid?: string;
@@ -109,23 +110,30 @@ const OPEN_PULLS = `query($owner: String!, $name: String!, $after: String) {
  }
 }`;
 
+function mainHead(p: Pull) {
+	return p.isInMergeQueue === false &&
+		p.autoMergeRequest === null &&
+		p.isCrossRepository === false &&
+		p.baseRefName === 'main' &&
+		p.headRefName &&
+		p.headRefOid
+		? { branch: p.headRefName, head: p.headRefOid }
+		: undefined;
+}
+
 /** I-319: what a PR waits on, from the one snapshot and the one classifier. */
 export function toFacts(p: Pull): PrFacts {
 	const head = p.commits.nodes[0]?.commit;
 	const contexts = head?.statusCheckRollup?.contexts.nodes ?? [];
 	const review = p.reviews?.nodes[0];
+	const target = mainHead(p);
 	const approved =
+		target &&
 		p.state === 'OPEN' &&
-		p.isInMergeQueue === false &&
-		p.autoMergeRequest === null &&
-		p.isCrossRepository === false &&
 		p.isDraft === false &&
-		p.baseRefName === 'main' &&
 		p.reviewDecision === 'APPROVED' &&
-		p.headRefName &&
-		p.headRefOid &&
-		review?.commit?.oid === p.headRefOid
-			? { branch: p.headRefName, head: p.headRefOid, review: review.id }
+		review?.commit?.oid === target.head
+			? { ...target, review: review.id }
 			: null;
 	return {
 		...(approved ? { approved } : {}),
@@ -225,7 +233,7 @@ export async function readPulls(
 ) {
 	const [owner, name] = repo.split('/');
 	const revision = withReview
-		? 'state isCrossRepository autoMergeRequest { enabledAt } headRefName headRefOid reviews(last:1,states:[APPROVED]) {nodes {id commit {oid}}}'
+		? 'state merged isCrossRepository autoMergeRequest { enabledAt } headRefName headRefOid reviews(last:1,states:[APPROVED]) {nodes {id commit {oid}}}'
 		: '';
 	const fields = numbers
 		.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} ${revision} }`)
@@ -242,7 +250,11 @@ export async function readPulls(
 	const found: Record<number, PrFacts> = {};
 	for (const n of numbers) {
 		const p = res.data?.repository[`p${n}`];
-		if (p) found[n] = toFacts(p);
+		if (!p) continue;
+		const facts = toFacts(p);
+		const closed = withReview && p.state === 'CLOSED' && p.merged === false && mainHead(p);
+		if (closed) facts.closed = closed;
+		found[n] = facts;
 	}
 	return found;
 }

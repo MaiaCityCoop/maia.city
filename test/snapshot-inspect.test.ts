@@ -14,6 +14,18 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 	});
 	for (const [breakIt, restore] of [
 		[
+			'alter table delivery.change rename column pr_chain to missing',
+			'alter table delivery.change rename column missing to pr_chain'
+		],
+		[
+			'alter table delivery.change alter column pr_chain drop not null',
+			'alter table delivery.change alter column pr_chain set not null'
+		],
+		[
+			"alter table delivery.change alter column pr_chain set default '{42}'",
+			"alter table delivery.change alter column pr_chain set default '{}'"
+		],
+		[
 			'alter function delivery.valid_pr(forge_outbox) rename to missing',
 			'alter function delivery.missing(forge_outbox) rename to valid_pr'
 		],

@@ -18,6 +18,8 @@ export type ReleaseIntent = {
 	title: string;
 	base: string;
 	head: string;
+	pr_number?: number;
+	pr_chain?: number[];
 	principles?: string | null;
 	gates: GateChange[];
 	/** null: the snapshot's paths could not be read; the card leaves areas out. */

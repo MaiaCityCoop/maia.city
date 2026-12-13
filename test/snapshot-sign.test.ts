@@ -1,5 +1,5 @@
 import { expectOnlyVerifiers } from './helpers/forge-effects';
-import { generateKeyPair, SignJWT } from 'jose';
+import { activate, verifiedBatch, runner, manifest } from './helpers/verified-batch';
 import { digest } from '../api/gates/snapshot';
 import { expect, test } from 'bun:test';
 import { register } from './helpers/release-key';
@@ -36,15 +36,8 @@ const { ctx, run, sql, actors } = useLocal('snapshot-sign', {
 	forge: recorder.forge,
 	env: { MAIA_GITHUB_WEBHOOK_SECRET: webhook }
 });
-const manifest = '3'.repeat(64),
-	runner = 'b'.repeat(40),
-	policy = '1'.repeat(64),
-	key = '2'.repeat(64);
 async function stage(seed: string) {
-	const { drain } = await import('../api/ops/forge-outbox');
 	const { id } = await run('intent.create', { title: 'Release ' + seed, state: 'working' });
-	const candidate = seed.repeat(40),
-		artifact = seed.repeat(64);
 	const pr = recorder.dispatched.length + 1;
 	await sql('update intent set branch=$2,pr_number=$3 where id=$1', [id, approval(pr).branch, pr]);
 	await sql('select delivery.admit($1,$2,$3)', [
@@ -52,74 +45,11 @@ async function stage(seed: string) {
 		head,
 		digest('review', [id, pr, approval(pr), []])
 	]);
-	const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
-	await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, candidate, manifest]);
-	await drain(ctx);
-	await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
-		snapshot,
-		candidate,
-		manifest,
-		'6'.repeat(64),
-		artifact,
-		JSON.stringify({ [key]: true }),
-		JSON.stringify([{ key, value: 1 }])
-	]);
-	const { snapshotResponse, audience, stageWorkflow } = await import('../api/ops/snapshot');
-	const { CI_REPOSITORY, CI_ISSUER } = await import('../api/ci');
-	const { privateKey, publicKey } = await generateKeyPair('RS256');
-	const run_id = String(900000 + Number(snapshot));
-	const report = {
-		snapshot,
-		candidate,
-		artifact,
-		manifest,
-		verifier: String(recorder.dispatched.length),
-		details: {
-			bundle: artifact,
-			site: '7'.repeat(64),
-			health: digest('deployment', [
-				snapshot,
-				candidate,
-				artifact,
-				'next',
-				artifact,
-				'7'.repeat(64)
-			])
-		}
-	};
-	const token = (body: typeof report, env = 'next') =>
-		new SignJWT({
-			repository: CI_REPOSITORY,
-			ref: 'refs/heads/main',
-			event_name: 'workflow_dispatch',
-			workflow_ref: stageWorkflow,
-			run_id: env === 'live' ? '8' + run_id : run_id,
-			run_attempt: '1',
-			sha: runner,
-			workflow_sha: runner,
-			environment: env
-		})
-			.setIssuer(CI_ISSUER)
-			.setSubject('repo:' + CI_REPOSITORY + ':environment:' + env)
-			.setAudience(audience(body))
-			.setIssuedAt()
-			.setExpirationTime('1m')
-			.setJti(crypto.randomUUID())
-			.setProtectedHeader({ alg: 'RS256' })
-			.sign(privateKey);
-	const jwt = await token(report);
-	const submit = (body: typeof report, bearer = jwt, op = 'stage') =>
-		snapshotResponse(
-			new Request('https://localhost/ci/snapshot.' + op, {
-				method: 'POST',
-				headers: { authorization: 'Bearer ' + bearer },
-				body: JSON.stringify(body)
-			}),
-			true,
-			() => ctx.db.pool,
-			async () => publicKey,
-			ctx.ports.forge
-		);
+	const { observe, snapshot, candidate, artifact, run_id, report, submit } = await verifiedBatch(
+		{ sql, ctx },
+		seed,
+		recorder.dispatched
+	);
 	expect((await submit({ ...report, artifact: '9'.repeat(64) })).status).toBe(401);
 	alteration = null;
 	expect((await submit(report)).status).toBe(403);
@@ -128,35 +58,12 @@ async function stage(seed: string) {
 	expect(response.status).toBe(200);
 	const { receipt: evidence } = (await response.json()) as { receipt: string };
 	expect((await submit(report)).status).toBe(409);
-	const observe = async (signature: string, env = 'live') => {
-		const body = {
-			...report,
-			signature,
-			details: {
-				...report.details,
-				health: digest('deployment', [
-					snapshot,
-					candidate,
-					artifact,
-					'live',
-					report.details.bundle,
-					report.details.site
-				])
-			}
-		};
-		return (await submit(body, await token(body, env), 'observe')).status;
-	};
 	return { observe, snapshot, candidate, artifact, id, stage: { run_id, evidence } };
 }
 
 test('a human signature authorizes one exact staged snapshot without promoting a branch', async () => {
 	const assertKey = await register(sql, actors.admin.id);
-	await sql('insert into delivery.policy values($1,array[$2::delivery.digest])', [policy, key]);
-	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$3)', [
-		'a'.repeat(40),
-		policy,
-		runner
-	]);
+	await activate(sql);
 	const first = await stage('c');
 	const old = await run('release.pending');
 	expect(old.snapshot).toBe(first.snapshot);

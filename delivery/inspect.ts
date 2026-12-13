@@ -43,6 +43,11 @@ const readiness = `
  ) and (select count(*)=3 from pg_attribute where attrelid=to_regclass('delivery.change')
    and attname in ('admitted_review_id','refreshed_review','review_epoch') and not attisdropped
  ) and exists (
+   select from pg_attribute a join pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+   where a.attrelid=to_regclass('delivery.change') and a.attname='pr_chain' and not a.attisdropped
+     and a.atttypid='integer[]'::regtype and a.attnotnull
+     and pg_get_expr(d.adbin,d.adrelid)=$default$'{}'::integer[]$default$
+ ) and exists (
    select from pg_attribute where attrelid=to_regclass('delivery.board')
      and attname='verified_snapshot' and not attisdropped
  ) and not exists (

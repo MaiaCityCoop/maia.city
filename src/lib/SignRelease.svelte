@@ -161,6 +161,9 @@
 				<details>
 					<summary>
 						<span class="rtitle"><b>{i.name}</b> {i.title}</span>
+						{#if i.pr_chain?.length}
+							<strong>PR replaced · #{i.pr_chain.join(' → #')} (current)</strong>
+						{/if}
 						<span class="chips">
 							{#each chips(i) as c (c.text)}
 								<span class="chip radius-pill text-fine" class:loud={c.loud}>
@@ -279,7 +282,7 @@
 	summary::-webkit-details-marker {
 		display: none;
 	}
-	/* I-291: collapsed, a card is at most two title lines, one chip row and one muted line. */
+	/* Only the title is clamped. Keep the entire PR history visible before signing. */
 	.rtitle {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
