@@ -1,3 +1,5 @@
+import { recordingForge } from '../test/helpers/fixtures';
+import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-220) GitHub tells us; we do not ask. Before, every open board asked GitHub for every open
 // PR every 30 s (intent.pr_status): seconds late at best, and most of the shared API budget.
 // Now the avenMAIA App's webhook, signed (X-Hub-Signature-256) and applied once per delivery,
@@ -6,9 +8,10 @@
 // case a delivery is lost. v3 (I-254): no event wakes a workflow; live's own pass acts on promotions.
 // The secret is its own random value, on live only: never derived from or shared with the App key.
 // GitHub refuses a repository secret whose name starts with GITHUB_ (HTTP 422), so none of ours does.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import type { PrFacts } from '../api/shared';
 import type { User } from '../api/identity';
 import { SECRETS } from '../api/services/registry';
@@ -18,9 +21,19 @@ const read = (f: string) => readFileSync(f, 'utf8');
 let run: (name: string, input?: object) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<Record<string, unknown>[]>;
 let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
-let stop = async () => {};
+const { forge, dispatched } = recordingForge({
+	pulls: async (numbers) => {
+		asked.push(numbers);
+		return Object.fromEntries(numbers.map((n) => [n, reported]));
+	},
+	// I-319: the fallback reads every open PR's snapshot in one call.
+	openPulls: async () => {
+		asked.push([804]);
+		return [{ number: 804, sha: 'c'.repeat(40), at: 0, facts: reported }];
+	}
+});
+const fixture = useLocal('github-webhook', { forge, env: { MAIA_GITHUB_WEBHOOK_SECRET: SECRET } });
 const asked: number[][] = [];
-const dispatched: string[] = [];
 const admin: User = { id: 'u-hook', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const facts = (state: 'running' | 'passed'): PrFacts => ({
 	conflict: false,
@@ -31,35 +44,10 @@ const facts = (state: 'running' | 'passed'): PrFacts => ({
 let reported: PrFacts = facts('running');
 
 beforeAll(async () => {
-	process.env.MAIA_GITHUB_WEBHOOK_SECRET = SECRET;
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-github-webhook-${process.pid}`
-	});
-	stop = local.stop;
-	sql = (q, p = []) => local.adapters.db.query(q, p);
+	sql = fixture.sql;
 	const ops = await import('../api/ops');
 	run = (name, input = {}) => ops.runOp(name, input, admin);
 	app = (await import('../api/index')).app as never;
-	(await import('../api/forge')).setForge({
-		check: async () => {},
-		pulls: async (numbers) => {
-			asked.push(numbers);
-			return Object.fromEntries(numbers.map((n) => [n, reported]));
-		},
-		// I-319: the fallback reads every open PR's snapshot in one call.
-		openPulls: async () => {
-			asked.push([804]);
-			return [{ number: 804, sha: 'c'.repeat(40), at: 0, facts: reported }];
-		},
-		dispatch: async (event) => void dispatched.push(event)
-	});
-});
-afterAll(async () => {
-	(await import('../api/forge')).setForge(null);
-	await stop();
 });
 
 let n = 0;
@@ -147,7 +135,7 @@ test("no event wakes a workflow, a promotion's neither: live's own pass acts on 
 	expect(await row(803)).toBeTruthy();
 });
 
-test('the fallback refresh keeps every open PR and reads them in one call', async () => {
+test('the fallback refresh keeps every open PR with one inventory read', async () => {
 	const { id } = await run('intent.create', { title: 'Still open' });
 	await run('intent.update', { intent: id, pr_number: 804 });
 	await sql(`INSERT INTO pr_facts (pr_number, facts) VALUES (999, '{}')`);
@@ -157,8 +145,7 @@ test('the fallback refresh keeps every open PR and reads them in one call', asyn
 	expect(asked).toHaveLength(1);
 	expect(await row(999)).toBeUndefined();
 	expect(await row(804)).toBeTruthy();
-	// I-266: the pipeline actor's survey is the pass that reads them.
-	expect(read('api/ops/pipeline-survey.ts')).toMatch(/refreshOpen\(ctx, facts\.prs\)/);
+	expect(read('api/ops/jobs.ts')).toContain('refreshOpen(ctx)');
 });
 
 test('the board follows the rows live and no longer polls GitHub', async () => {
@@ -168,8 +155,9 @@ test('the board follows the rows live and no longer polls GitHub', async () => {
 	expect(read('src/lib/intents.svelte.ts')).toContain("firstFromBoot('intent.live_prs')");
 	expect(read('api/ops/prs.ts')).not.toMatch(/getForge|pulls\(/);
 	// The secret reaches live only.
-	expect(read('.github/workflows/deploy.yml')).toMatch(
-		/MAIA_GITHUB_WEBHOOK_SECRET: \$\{\{ github\.ref_name == 'live' && secrets\.MAIA_GITHUB_WEBHOOK_SECRET \|\| '' \}\}/
+	expect(sampleRuntime('next').MAIA_GITHUB_WEBHOOK_SECRET).toBeUndefined();
+	expect(sampleRuntime('live').MAIA_GITHUB_WEBHOOK_SECRET).toBe(
+		'live-test-MAIA_GITHUB_WEBHOOK_SECRET'
 	);
 });
 
@@ -178,7 +166,9 @@ test('no secret is named so GitHub refuses to store it', () => {
 		.map((s) => s.env)
 		.filter((env) => env.startsWith('GITHUB_'));
 	expect(refused).toEqual([]);
-	const workflows = read('.github/workflows/deploy.yml').match(/secrets\.(\w+)/g) ?? [];
+	const workflows = readdirSync('.github/workflows').flatMap(
+		(file) => read('.github/workflows/' + file).match(/secrets\.(\w+)/g) ?? []
+	);
 	expect(
 		workflows.filter((s) => s.startsWith('secrets.GITHUB_') && s !== 'secrets.GITHUB_TOKEN')
 	).toEqual([]);

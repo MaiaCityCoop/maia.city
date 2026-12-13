@@ -1,14 +1,11 @@
-// G (I-380) The gate sandbox fails closed. Before: when the sandbox could not be set up or proven,
-// enterSandbox logged an error and measured anyway, as the runner's own user with network: the code
-// under test could read the push job's environment (its OIDC request token) or write the results
-// the PR's report job sends, and live was never told. Now: a run that asked for the sandbox and
-// cannot have it measures nothing and exits 1, and every result says whether it ran sandboxed; the
-// reporter drops one that does not, so the judge sees it as not measured.
+// A candidate can only produce evidence in a sandbox without an identity token.
 import { expect, test } from 'bun:test';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { scannerTree } from '../test/helpers/scanner-tree';
+import { checkout } from '../delivery/checkout';
+import { dirname, join, resolve } from 'node:path';
 
 /** A PATH holding bun and nothing else: no sudo, so the sandbox cannot be set up. */
 function bunOnly() {
@@ -46,74 +43,101 @@ test('the measuring job exits 1 and runs no gate when the sandbox is unavailable
 	const bin = bunOnly();
 	const root = mkdtempSync(join(tmpdir(), 'maia-measure-'));
 	const ws = join(root, 'ws');
-	const plan = join(root, 'plan');
-	const out = join(root, 'out');
 	const marker = join(root, 'ran');
 	try {
-		mkdirSync(join(ws, 'gates'), { recursive: true });
-		mkdirSync(join(plan, 'sources'), { recursive: true });
-		const source = `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'x'); console.log(0);\n`;
-		const hash = 'a'.repeat(64);
-		writeFileSync(join(plan, 'sources', hash), source);
-		const gate = {
-			gate_id: '00000000-0000-4000-8000-000000000001',
-			name: 'G-0',
-			title: 'Planted',
-			def_hash: 'b'.repeat(64),
-			runner: 'metric',
-			spec: { path: 'gates/planted.ts' },
-			rule: '== 0',
-			source_hash: hash
-		};
-		writeFileSync(
-			join(plan, 'plan.json'),
-			JSON.stringify({
-				commit: 'c'.repeat(40),
-				ref: 'refs/pull/1/merge',
-				intent: null,
-				gates: [gate]
-			})
+		for (const entry of [...scannerTree, 'gates/planted.test.ts']) {
+			const file = join(ws, entry);
+			mkdirSync(dirname(file), { recursive: true });
+			writeFileSync(
+				file,
+				entry.endsWith('.test.ts')
+					? `require('node:fs').writeFileSync(${JSON.stringify(marker)},'x');`
+					: ''
+			);
+		}
+		const git = (...args: string[]) =>
+			execFileSync('git', args, { cwd: ws, encoding: 'utf8' }).trim();
+		git('init', '-q');
+		git('add', '-f', '.');
+		git(
+			'-c',
+			'user.name=Local',
+			'-c',
+			'user.email=local@example.test',
+			'-c',
+			'commit.gpgsign=false',
+			'commit',
+			'-qm',
+			'sandbox control'
 		);
+		const candidate = git('rev-parse', 'HEAD');
+		const checks = checkout(ws, candidate);
+		expect(checks.map((g) => g.path)).toEqual(['gates/planted.test.ts']);
+		writeFileSync(join(root, 'checks.json'), JSON.stringify({ checks }));
+		symlinkSync(Bun.which('git')!, join(bin, 'git'));
 		const r = spawnSync(
 			join(bin, 'bun'),
-			[resolve('scripts/gate-runner.ts'), '--measure', ws, plan, out],
-			{ env: { PATH: bin, HOME: root, MAIA_GATE_SANDBOX: '1' }, timeout: 60_000 }
+			['--no-env-file', resolve('delivery/runner.ts'), 'measure'],
+			{
+				cwd: root,
+				env: {
+					PATH: bin,
+					HOME: root,
+					MAIA_GATE_SANDBOX: '1',
+					SNAPSHOT: '1',
+					CANDIDATE: candidate,
+					MANIFEST: 'a'.repeat(64)
+				},
+				timeout: 60000
+			}
 		);
-		expect({
-			code: r.status,
-			ran: existsSync(marker),
-			results: existsSync(join(out, 'results-1.json'))
-		}).toEqual({ code: 1, ran: false, results: false });
+		expect(String(r.stderr)).toContain('I-380 the gate sandbox is unavailable');
+		expect(r.status).toBe(1);
+		expect(existsSync(marker)).toBe(false);
+		for (const path of ['readings.json', 'release.tar'])
+			expect(existsSync(join(root, 'evidence', path))).toBe(false);
 	} finally {
 		rmSync(bin, { recursive: true, force: true });
 		rmSync(root, { recursive: true, force: true });
 	}
 });
 
-test('the reporter sends only results that ran in the sandbox', async () => {
-	const { acceptResults } = await import('../scripts/gate-results');
-	const plan = [
-		{ gate_id: 'g1', def_hash: 'h1' },
-		{ gate_id: 'g2', def_hash: 'h2' },
-		{ gate_id: 'g3', def_hash: 'h3' }
-	];
-	const kept = acceptResults(plan, [
-		{ gate_id: 'g1', def_hash: 'h1', value: 1, ms: 5, log: '', sandboxed: true },
-		{ gate_id: 'g2', def_hash: 'h2', value: 1, ms: 5, log: '', sandboxed: false },
-		{ gate_id: 'g3', def_hash: 'h3', value: 1, ms: 5, log: '' } as never
-	]);
-	expect(kept.map((r) => [r.gate_id, r.sandboxed])).toEqual([['g1', true]]);
+test('the measure phase refuses an identity token before reading an assignment', () => {
+	const root = mkdtempSync(join(tmpdir(), 'maia-untrusted-'));
+	try {
+		const r = spawnSync(
+			process.execPath,
+			['--no-env-file', resolve('delivery/runner.ts'), 'measure'],
+			{
+				cwd: root,
+				env: {
+					SNAPSHOT: '1',
+					CANDIDATE: 'a'.repeat(40),
+					MANIFEST: '1'.repeat(64),
+					MAIA_GATE_SANDBOX: '1',
+					ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'synthetic'
+				}
+			}
+		);
+		expect(r.status).toBe(1);
+		expect(String(r.stderr)).toContain('Measurement job has identity permissions');
+		expect(existsSync(join(root, 'evidence'))).toBe(false);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
-
-test('every measured result says whether it ran sandboxed, and the judge is told', async () => {
-	const runner = await Bun.file('scripts/gate-runner.ts').text();
+test('the only route to snapshot evidence is a successful sandbox with no identity token', async () => {
+	const runner = await Bun.file('delivery/runner.ts').text();
 	const sandbox = await Bun.file('scripts/gate-sandbox.ts').text();
-	expect({
-		// One result shape: the measuring job's and the push job's carry the sandbox's state.
-		carried: /sandboxed: sandboxOn\(\)/.test(runner),
-		// The wire to the judge carries it.
-		told: /const wire = \(\{[^}]*\bsandboxed\b[^}]*\}: Result\)/.test(runner),
-		// No fallback that turns the sandbox off after it was asked for.
-		fallback: /\bon = false\b/.test(sandbox)
-	}).toEqual({ carried: true, told: true, fallback: false });
+	const steps = [
+		'if (process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)',
+		"if (!enterSandbox('ws', 'evidence')) throw",
+		"if (!install('ws')) throw",
+		"buildRelease('ws',",
+		"await collect('ws',",
+		"writeFileSync('evidence/readings.json'"
+	].map((step) => runner.indexOf(step));
+	expect(steps.every((n) => n > 0)).toBe(true);
+	expect(steps).toEqual([...steps].sort((a, b) => a - b));
+	expect(sandbox).not.toMatch(/\bon = false\b/);
 });

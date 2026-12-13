@@ -3,20 +3,7 @@
 // sensitive field: a token, secret, password, key, authorization or cookie header, a session, or
 // an email address. Log the event and an id instead (user id, mail id), never the value itself.
 // Must be 0. Every violation is printed with its file and line.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-
-const walk = (dir: string): string[] => {
-	try {
-		return readdirSync(dir).flatMap((f) => {
-			if (f === 'node_modules' || f.startsWith('.')) return [];
-			const p = join(dir, f);
-			return statSync(p).isDirectory() ? walk(p) : [p];
-		});
-	} catch {
-		return []; // a folder this checkout does not have logs nothing
-	}
-};
+import { files, text as read } from './lib';
 
 const SENSITIVE =
 	/\b\w*(?:token|secret|password|passwd|apikey|api_key|privatekey|authorization|cookie|session|email)\w*\b/i;
@@ -44,9 +31,9 @@ function* calls(src: string): Generator<{ at: number; args: string }> {
 }
 
 let count = 0;
-for (const f of ['api', 'scripts', 'mods'].flatMap(walk)) {
+for (const f of files('api', 'scripts', 'mods')) {
 	if (!/\.(ts|js|mjs)$/.test(f) || f.endsWith('.test.ts')) continue;
-	const src = readFileSync(f, 'utf8');
+	const src = read(f);
 	for (const c of calls(src)) {
 		const hit = code(c.args).match(SENSITIVE);
 		if (!hit) continue;

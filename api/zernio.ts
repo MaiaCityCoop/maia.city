@@ -326,13 +326,6 @@ export function zernioPublisher(
 
 export { fakePublisher };
 
-let installed: Publisher | null = null;
-
-/** Tests (and only tests) install a publisher. */
-export function setPublisher(p: Publisher | null) {
-	installed = p;
-}
-
 /** I-382: without the key off PGlite (next) every call is an error naming it, never a fake. */
 function unconfigured(): Publisher {
 	const no = async (): Promise<never> => {
@@ -351,8 +344,6 @@ function unconfigured(): Publisher {
 
 /** The real client where the key is set; on PGlite (dev, tests) the fake; elsewhere none. */
 export function getPublisher(): Publisher {
-	if (installed) return installed;
 	const key = credential('zernio');
-	installed = key ? zernioPublisher(key) : isPglite ? fakePublisher() : unconfigured();
-	return installed;
+	return key ? zernioPublisher(key) : isPglite() ? fakePublisher() : unconfigured();
 }
