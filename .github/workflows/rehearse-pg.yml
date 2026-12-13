@@ -1,0 +1,64 @@
+name: Rehearse native PostgreSQL isolation
+on:
+  push:
+    branches: ['codex/i-439-pg-79ce4024']
+permissions:
+  contents: read
+jobs:
+  database:
+    if: github.event.created && github.repository == 'MaiaCityCoop/maia.city'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 79ce402489f70809c97ca3781e642c5c32899624
+          path: runner
+          persist-credentials: false
+      - uses: ./runner/.github/actions/snapshot-runner
+      - name: Exercise fresh socket-only cluster on the immutable draft
+        working-directory: runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 79ce402489f70809c97ca3781e642c5c32899624
+          test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          pg=$(pg_config --bindir)
+          "$pg/postgres" --version
+          env -i HOME="$(mktemp -d)" USER="$(id -un)" PATH="$pg:$PATH" LC_ALL=C TMPDIR=/tmp GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file bun --no-env-file delivery/exercise.ts
+          grep -F 'LOCK TABLE gate_change IN ROW EXCLUSIVE MODE NOWAIT' api/ops/gate-from-branch.ts
+          grep -F 'lock table delivery.change, delivery.policy, delivery.obligation, gate, gate_change, gate_def, baseline, release in share row exclusive mode nowait' api/ops/policy.ts
+          cat >/tmp/lock63.py <<'PY'
+          from subprocess import Popen,PIPE
+          def session():
+           return Popen(['stdbuf','-oL','psql','-XAtq','-v','ON_ERROR_STOP=0'],stdin=PIPE,stdout=PIPE,text=True)
+          a,b=session(),session()
+          def run(s,sql,expected='00000'):
+           s.stdin.write(sql+";\n\\echo :SQLSTATE\n")
+           s.stdin.flush()
+           code=s.stdout.readline().strip()
+           print(sql,code,flush=True)
+           assert code==expected
+          tables='delivery.change, delivery.policy, delivery.obligation, gate, gate_change, gate_def, baseline, release'
+          imp='LOCK TABLE gate_change IN ROW EXCLUSIVE MODE NOWAIT'
+          sign='lock table '+tables+' in share row exclusive mode nowait'
+          for l,r,expected in [(imp,sign,'55P03'),(sign,imp,'55P03'),(imp,imp,'00000')]:
+           run(a,'begin')
+           run(a,l)
+           run(b,'begin')
+           run(b,r,expected)
+           run(b,'rollback')
+           run(a,'commit')
+           run(b,'begin')
+           run(b,r)
+           run(b,'commit')
+          for s in (a,b): s.stdin.close(); s.wait()
+          PY
+          env -i HOME="$(mktemp -d)" USER="$(id -un)" PATH="$pg:$PATH" LC_ALL=C TMPDIR=/tmp GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file bun --no-env-file - <<'TS'
+          import {exerciseFixture} from './delivery/exercise-fixture';
+          import {execFileSync} from 'node:child_process';
+          const f=await exerciseFixture();
+          try {
+            for(const table of ['gate','gate_change','gate_def','baseline','release']) await f.db.query('create table if not exists public.'+table+'(id int)');
+            execFileSync('timeout',['30','python3','/tmp/lock63.py'],{stdio:'inherit',env:{...process.env,PGHOST:f.dir,PGPORT:'54839',PGDATABASE:'postgres'}});
+          } finally {await f.close()}
+          TS
