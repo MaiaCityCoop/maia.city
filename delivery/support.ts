@@ -104,6 +104,7 @@ function helperModules(ws: string, checks: Bound[], files: Map<string, string>) 
 		'ci-lanes',
 		'pool',
 		'lean',
+		'lean-access',
 		'tlc',
 		'check-neon-config',
 		'build-fn',
@@ -142,10 +143,16 @@ function helperModules(ws: string, checks: Bound[], files: Map<string, string>) 
 	return paths;
 }
 
+// G-413 builds Ladder.Access in its nearest Lake package. Protect package selection,
+// compiled inputs and the proof entry points. G-388 checks regenerated AccessData.
+const proofInputs =
+	/^lean\/(?:.*\/)?(?:lakefile\.(?:lean|toml)|lake-manifest\.json|lean-toolchain|\.lake\/.*|.*\.[oi]lean|(?:AccessSpec|Ladder|Main|Rule)\.lean)$/;
+
 // deploy.ts requires exact runner copies of the Neon config and entire database tree.
 // Refuse additions as well as edits and removals before any member can advance Live.
 function pinned(path: string) {
 	return (
+		proofInputs.test(path) ||
 		path === 'neon.ts' ||
 		path === 'api/jobs.ts' ||
 		path.startsWith('db/') ||

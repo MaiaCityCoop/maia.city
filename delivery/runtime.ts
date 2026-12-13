@@ -58,13 +58,9 @@ export function verifyManifest(
 	if (!Number.isSafeInteger(protectedCount) || protectedCount < 1 || protectedCount > checks.length)
 		throw Error('Invalid protected count');
 	const p = plan(checks.slice(0, protectedCount), inventory);
-	const extra = new Set(checks.slice(protectedCount).map((c) => c.key));
-	if (
-		extra.size !== checks.length - protectedCount ||
-		extra.size !== p.candidate.length ||
-		p.candidate.some((c) => !extra.has(c.key))
-	)
-		throw Error('Unexpected extra checks');
+	const ordered = [...p.protected, ...p.candidate];
+	if (ordered.length !== checks.length || ordered.some((c, i) => c.key !== checks[i].key))
+		throw Error('Unexpected verification assignment');
 	const runtime = runtimeDigests(actual);
 	const required = runtimeDigests();
 	if (runtime.toolchain !== required.toolchain || runtime.environment !== required.environment)

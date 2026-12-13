@@ -55,6 +55,19 @@ test('measurement rebuilds the published manifest from Git, checks, lockfile and
 		const verify = (assignment = input) =>
 			verifyManifest(ws, expected, assignment, inventory, host);
 		expect(verify).not.toThrow();
+		const c = testFile('c'.repeat(64), 'c.test.ts');
+		for (const required of [[a], [a, b]]) {
+			const all = [...inventory, c];
+			const p = plan(required, all);
+			const fingerprint = manifest(p, inputs);
+			const protectedCount = p.required.length;
+			const check = (checks: typeof all) =>
+				verifyManifest(ws, fingerprint, { checks, protectedCount }, all, host);
+			expect(() => check([...p.protected, ...p.candidate])).not.toThrow();
+			expect(() => check([...p.protected.reverse(), ...p.candidate.reverse()])).toThrow(
+				'Unexpected verification assignment'
+			);
+		}
 		for (const patch of [
 			{ runner: 'b'.repeat(40) },
 			{ bun: '1.4.3' },

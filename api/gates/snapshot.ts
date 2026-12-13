@@ -47,15 +47,23 @@ export function bind(check: Check, path: string) {
 }
 export type Bound = ReturnType<typeof bind>;
 
+const byKey = (a: Bound, b: Bound) => a.key.localeCompare(b.key);
+
 export function plan(policy: Bound[], inventory: Bound[]) {
 	if (!policy.length || !inventory.length) throw Error('Incomplete inventory');
-	const keys = new Set(policy.map((g) => g.key));
-	if (keys.size !== policy.length) throw Error('Duplicate policy obligation');
-	const candidate = inventory.filter((g) => !keys.has(g.key));
+	const checks = new Map(policy.map((g) => [g.key, g]));
+	if (checks.size !== policy.length) throw Error('Duplicate policy obligation');
+	const candidate = inventory.filter((g) => !checks.has(g.key)).sort(byKey);
 	if (new Set(candidate.map((g) => g.key)).size !== candidate.length)
 		throw Error('Duplicate test obligation');
-	const required = [...keys].sort();
-	return { protected: policy, candidate, required, policy: digest('policy', required) };
+	// Match Live's restored order so a shuffled preview cannot change test batches.
+	const required = [...checks.keys()].sort();
+	return {
+		protected: required.map((key) => checks.get(key)!),
+		candidate,
+		required,
+		policy: digest('policy', required)
+	};
 }
 export type Plan = ReturnType<typeof plan>;
 export function manifest(
@@ -86,7 +94,7 @@ export function verdicts(
 	bundle: string
 ) {
 	const measurements = new Map(reports.map((r) => [r.key, r.value]));
-	const checks = [...p.protected, ...p.candidate].sort((a, b) => a.key.localeCompare(b.key));
+	const checks = [...p.protected, ...p.candidate].sort(byKey);
 	if (
 		!valid(manifest) ||
 		!valid(bundle) ||
@@ -98,7 +106,7 @@ export function verdicts(
 	const ordered = checks.map(({ check: g, key }) => {
 		const value = measurements.get(key);
 		if (value === undefined || !Number.isFinite(value))
-			throw new InvalidMeasurements('Missing measurement ' + key);
+			throw new InvalidMeasurements(`Missing measurement ${key}`);
 		const { limit, pass } = judgeValue(g.rule, value, g.baseline, g.tolerance);
 		return { key, value, limit, pass };
 	});

@@ -21,13 +21,23 @@ const commit = () => {
 	git('commit', '-qm', 'fixture');
 	return git('rev-parse', 'HEAD');
 };
+const proofInputs = [
+	'scripts/lean-access.ts',
+	'lean/lakefile.toml',
+	'lean/lake-manifest.json',
+	'lean/lean-toolchain',
+	'lean/Ladder.lean',
+	'lean/Ladder/AccessSpec.lean',
+	'lean/Ladder/Rule.lean',
+	'lean/Main.lean'
+];
 let runner: string, checks: Bound[], accept: (tree: string) => boolean;
 beforeAll(() => {
 	git('init', '-q');
 	// compose runs its own Git subprocess, just as on the trusted publisher.
 	git('config', '--local', 'user.name', 'Local fixture');
 	git('config', '--local', 'user.email', 'fixture@example.invalid');
-	for (const path of scannerTree) put(path);
+	for (const path of [...scannerTree, ...proofInputs, 'lean/Ladder/AccessData.lean']) put(path);
 	put(
 		'gates/required.test.ts',
 		"import {verify} from '../test/check';import {value} from '../src/fixture';verify(value)"
@@ -66,6 +76,8 @@ test('a helper substitution and an unapproved migration cannot block an independ
 	);
 	git('checkout', '-q', '--detach', runner);
 	put('src/fixture.ts', 'export const value=2');
+	put('lean/Ladder/AccessData.lean', '-- regenerated');
+	put('lean/Ladder/New.lean', '-- unrelated');
 	put('test/new.test.ts', "import {test} from 'bun:test';test('extra',()=>{})");
 	put('package.json', '{"scripts":{"dev":"updated"}}');
 	put('delivery/fixture.ts', 'export const current=1');
@@ -100,6 +112,13 @@ const deploymentInputs = [
 ];
 test.each([
 	...deploymentInputs,
+	...proofInputs,
+	'scripts/lean-access.js',
+	'lean/lakefile.lean',
+	'lean/Ladder/lakefile.toml',
+	'lean/Ladder/lakefile.lean',
+	'lean/.lake/build/lib/lean/Ladder/Access.olean',
+	'lean/Ladder/AccessData.olean',
 	'scripts/golden.ts',
 	'scripts/ci-lanes.ts',
 	'scripts/pool.js',
@@ -123,7 +142,7 @@ test.each([
 	put(path, path.endsWith('.json') ? '{"type":"module"}' : 'export function verify(){}');
 	expect(accept(commit())).toBe(false);
 });
-test.each(deploymentInputs)('rejects removal of deployment input %s', (path) => {
+test.each([...deploymentInputs, ...proofInputs])('rejects removal of pinned input %s', (path) => {
 	git('checkout', '-q', '--detach', runner);
 	git('mv', path, 'moved');
 	expect(accept(commit())).toBe(false);

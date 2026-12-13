@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { fixtureGit } from './helpers/git';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { plan } from '../api/gates/snapshot';
+import { plan, restore, sourceHash, type Plan } from '../api/gates/snapshot';
+import { batches } from '../scripts/gate-measure';
 import { checkRehearsal } from '../delivery/rehearse-linux';
-import { testFile } from '../delivery/verify';
+import { testFile, verifySources } from '../delivery/verify';
 import { releaseFixture } from './helpers/release-fixture';
 
 const yaml = readFileSync('.github/workflows/rehearse-snapshot.yml', 'utf8');
@@ -97,5 +98,39 @@ test('local rehearsal verdicts require complete passing readings and an exact ca
 		expect(() => check([pass[0], { key: b.key, value: 0 }])).toThrow('two.test.ts');
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+test('shuffled rehearsal inputs produce the same ordered two-lane batches as Live', () => {
+	const ws = realpathSync(mkdtempSync(join(tmpdir(), 'maia-order-')));
+	try {
+		const inventory = Array.from({ length: 6 }, (_, index) => {
+			const path = `gate-${index}.test.ts`;
+			const bytes = Buffer.from(path);
+			writeFileSync(join(ws, path), bytes);
+			return testFile(sourceHash(bytes), path);
+		}).sort((a, b) => b.key.localeCompare(a.key));
+		const policy = inventory.slice(0, 4);
+		const rehearsal = plan(policy, inventory);
+		const extra = rehearsal.candidate.map((g) => g.key);
+		expect(extra).toEqual(
+			inventory
+				.slice(4)
+				.map((g) => g.key)
+				.sort()
+		);
+		const live = restore({
+			policy: rehearsal.policy,
+			required: rehearsal.required,
+			extra,
+			definitions: inventory
+		});
+		const groups = (p: Plan) =>
+			batches(verifySources(ws, { checks: [...p.protected, ...p.candidate] }), 2);
+		expect(groups(rehearsal)).toEqual(groups(live));
+		expect(rehearsal).toEqual(live);
+		expect(plan([...policy].reverse(), [...inventory].reverse())).toEqual(live);
+	} finally {
+		rmSync(ws, { recursive: true, force: true });
 	}
 });
