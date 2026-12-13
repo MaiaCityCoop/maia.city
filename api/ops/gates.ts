@@ -15,7 +15,7 @@ import { QUESTION, REVISION_FROM } from './delivery';
 import { IS_DELIVERED } from '../intent-lifecycle';
 import { defHash, isLooser, parseRule } from '../gates';
 import { propose, storeVersion, withdraw } from './gate-changes';
-import { REPORTED, RUNNABLE, RUNNERS } from './open-work';
+import { HISTORICAL, RUNNABLE, RUNNERS } from './open-work';
 import { intentKey, editing } from './intent-edit';
 import { storeBlob } from './blob-store';
 import { defineOp, OpError, type DbContext, type OpContext, one } from './registry';
@@ -87,12 +87,19 @@ type AuditRow = {
 	intents: { name: string; state: string }[];
 	last_main: { pass: boolean; value: number; ms: number | null; commit_sha: string } | null;
 };
-const STATUSES = ['measured', 'stage', 'building', 'text', 'idle', 'draft', 'retired'] as const;
+const STATUSES = [
+	'measured',
+	'historical',
+	'building',
+	'text',
+	'idle',
+	'draft',
+	'retired'
+] as const;
 
 function auditStatus(g: AuditRow, onMain: Set<string>): (typeof STATUSES)[number] {
 	if (g.state !== 'active') return g.state === 'draft' ? 'draft' : 'retired';
-	// I-371: a reported gate is judged on every push to its stage (stage.report, runtime.report).
-	if (g.runner in REPORTED) return 'stage';
+	if (HISTORICAL.includes(g.runner)) return 'historical';
 	if (!RUNNABLE.includes(g.runner)) return 'text';
 	if (onMain.has(g.id)) return 'measured';
 	return g.intents.some((i) => i.state !== 'archived') ? 'building' : 'idle';
@@ -170,15 +177,9 @@ export const gateOps = [
 			])
 		}),
 		run: async (ctx, g) => {
-			// I-67, I-222: a reported gate names what it measures and only bounds it from above.
-			const path = REPORTED[g.runner];
-			if (path && !path.test(g.spec.path))
-				throw new OpError(400, `bad_input: a ${g.runner} gate's spec.path matches ${path.source}`);
-			if (path && !/^(<=? |== 0$)/.test(g.rule))
-				throw new OpError(400, `bad_input: a ${g.runner} gate bounds from above (<=, < or == 0)`);
 			let source_hash: string;
 			if ('hash' in g.source) {
-				const b = await one(ctx.db.query('SELECT 1 FROM blob WHERE hash = $1', [g.source.hash]));
+				await one(ctx.db.query('SELECT 1 FROM blob WHERE hash = $1', [g.source.hash]));
 				source_hash = g.source.hash;
 			} else {
 				const bytes = new Uint8Array(Buffer.from(g.source.base64, 'base64'));
@@ -321,7 +322,7 @@ export const gateOps = [
 		name: 'gate.audit',
 		kind: 'query',
 		description:
-			'Review gate coverage and skill assignments. The measured, stage and building labels describe planned coverage. Historical main results do not prove a snapshot passed. Check the signed Live release for deployment evidence.',
+			'Review gate coverage and skill assignments. Measured and building describe planned coverage. Historical reporters are inactive. Old main results do not prove a snapshot passed. Check the signed Live release for deployment evidence.',
 		input: z.object({}),
 		run: async (ctx) => {
 			const onMain = new Set((await plannedGates(ctx, null)).map((g) => g.gate_id));

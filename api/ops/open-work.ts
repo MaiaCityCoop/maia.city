@@ -3,20 +3,9 @@ import type { OpContext } from './registry';
 /** CI runs these runners (I-209: proof too, with the pinned Lean); review and manual gates are judged elsewhere. */
 export const RUNNABLE = ['test', 'metric', 'proof'];
 
-/**
- * I-67, I-222: gates a push job reports after merge, by the spec.path each must name: a stage's
- * time, and the runtime invariant count on next. Never planned, and never open work on their own
- * PR, which cannot have measured them.
- */
-export const REPORTED: Record<string, RegExp> = {
-	duration: /^stage\/(main|next|live)$/,
-	runtime: /^runtime\/invariants$/,
-	// I-379: the planned gates whose locked source is not main's committed file, on main's push.
-	divergence: /^divergence\/gate-sources$/
-};
-export const POST_MERGE = Object.keys(REPORTED);
-/** Every runner a gate may name: CI's, the judged-elsewhere ones, and the reported ones. */
-export const RUNNERS = [...RUNNABLE, 'review', 'manual', ...POST_MERGE] as [string, ...string[]];
+// Historical reports remain readable. They have no writer and cannot block current work.
+export const HISTORICAL = ['duration', 'runtime', 'divergence'];
+export const RUNNERS = [...RUNNABLE, 'review', 'manual'] as const;
 
 /** States an intent reaches only with nothing open, in order after working (the lifecycle's). */
 export { DELIVERED } from '../intent-lifecycle';
@@ -43,7 +32,7 @@ export async function openWork(ctx: OpContext, intent: string): Promise<string[]
 		                v.def_hash)
 		        ORDER BY v.at DESC, v.xmin::text::bigint DESC LIMIT 1) IS NOT TRUE
 		 ORDER BY g.seq`,
-		[intent, POST_MERGE]
+		[intent, HISTORICAL]
 	);
 	return [...todos.map((t) => `todo: ${t.title}`), ...gates.map((g) => `gate: ${g.name}`)];
 }
