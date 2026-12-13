@@ -53,7 +53,9 @@ the read and reporting steps in the last section.
    branch. If queued, verify the receipt with `intent.get` before proceeding.
    Report a missing or mismatched receipt. Never substitute a guessed link.
 
-## Review and repair
+## Ending every run
+
+### Review and repair
 
 Read `intent.changes` with the intent. On each poll pass the last `at` as `since`
 and echo `revision_cursor` to catch Live transitions between GitHub updates.
@@ -68,7 +70,7 @@ its result. After a repair advances the verified base, a failed or conflicting
 head with unchanged approval can request fresh verification using `retry_base`
 set to the new verified SHA. A paused revision needs a new head.
 
-## Submission and handoff
+### Submission and handoff
 
 Resolve open todos and request review. An intent with a pending gate proposal
 requires a policy decision before submission. Record `policy_review_required`

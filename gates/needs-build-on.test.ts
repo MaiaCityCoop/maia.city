@@ -14,9 +14,14 @@ test('the worker sets a need only for code a slice builds on, never for a shared
 	expect(worker).toContain('Independent changes run in parallel');
 	expect(worker).toContain('Resolve conflicts against the latest verified commit from Live');
 	expect(worker).toContain('`delivery_base`');
+	expect(worker).toContain('start new branches at its exact `verified` commit');
+	expect(worker).toContain('Fetch `refs/heads/maia/snapshots/<snapshot>`');
+	expect(worker).toContain(
+		'For an initial base without a snapshot, fetch main and check the same equality'
+	);
 	expect(worker).toContain('`git rev-parse FETCH_HEAD` matches `verified`');
 	expect(worker).toContain('Stop on a missing object or mismatch');
-	expect(worker).not.toContain('merge origin/main');
+	expect(worker).not.toMatch(/merge origin\/main/i);
 });
 
 useLocal('gate-needs-build-on');

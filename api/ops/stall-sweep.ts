@@ -1,7 +1,6 @@
 // Read-only inputs for pipeline.health. A stalled PR remains visible until resolved.
 import type { PrFacts } from '../stall';
 import type { PrFacts as Stored } from '../forge';
-import { OPEN_PRS } from './delivery';
 import type { OpContext } from './registry';
 
 type Row = {
@@ -38,6 +37,7 @@ export function factsOf(r: Row, now: number): PrFacts {
 // Green membership belongs to the intent even if its PR moves. A failure only
 // describes the matching head. An orphan verified row proves neither.
 export async function openPrs(ctx: OpContext) {
+	const { OPEN_PRS } = await import('./delivery');
 	return ctx.db.query<Row>(
 		`SELECT i.id, i.pr_number::int AS pr_number, 'I-' || i.seq AS name, f.facts,
  CASE WHEN d.verified_snapshot IS NOT NULL AND d.state='verified' THEN d.state

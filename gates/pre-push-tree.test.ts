@@ -93,11 +93,18 @@ test('gates:changed refuses uncommitted inputs before it measures anything', () 
 test('a worker commits before the check, and pushes only on exit 0', () => {
 	const worker = readFileSync('cloud/worker.md', 'utf8');
 	const build = worker.split('5. Build it')[1]?.split('6. Run')[0];
-	const repair = worker.split('## Review and repair')[1]?.split('## Submission and handoff')[0];
+	const repair = worker
+		.split('### Review and repair')[1]
+		?.split('### Submission and handoff')[0]
+		?.split('Fix it on the branch')[1];
 	for (const section of [build, repair]) {
-		expect(section).toMatch(/commit.*bun run ci:lanes.*bun run gates:changed.*exit\s+0/is);
-		expect(section).not.toContain('merge origin/main');
+		expect(section).toMatch(
+			/commit.*bun run ci:lanes.*bun run gates:changed.*push only on\s+exit\s+0/is
+		);
+		expect(section).not.toMatch(/merge origin\/main/i);
 	}
+	expect(build).toContain('`gate.preview`');
+	expect(repair).toContain('fresh preview');
 	expect(build).toMatch(/exit\s+3/i);
 	expect(build).toMatch(/exit\s+4/i);
 });

@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      POLICY: '0744f1c716086e03a16d7c7ec16d1243148fbc9df83e8606c26de982ca8d984f'
+      POLICY: 'd267db9a70e288b56bd26182a5b21ff6da37652c3e8431f003a2ba7ac1923d0b'
     outputs:
       id: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.check.outputs.digest }}
@@ -39,8 +39,8 @@ jobs:
       - name: Read only the pinned public preview blob
         shell: bash
         env:
-          REF_PIN: 'b9ca30308ce816c03815c7f28b2402462d3757a7'
-          DATA_PIN: '1da34393fe1d133bef1c66d3f81dcf57a6adab4e16c5646b0a4ecabb279a1545'
+          REF_PIN: '1719a778c65be57dee18ebc9a43845b08534a05b'
+          DATA_PIN: 'fe8390ea5853c807d16ae8c162d3f55df77f661079b15bfd9410306ab18b228a'
         run: |
           set -euo pipefail
           [[ "$REF_PIN" =~ ^[0-9a-f]{40}$ && "$DATA_PIN" =~ ^[0-9a-f]{64}$ && "$POLICY" =~ ^[0-9a-f]{64}$ ]]
