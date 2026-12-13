@@ -49,14 +49,12 @@
 	const release = $derived(
 		pending.error || !!pending.value?.supersedes !== renewing ? null : pending.value
 	);
-	let note = $state<string | null>(null);
 	let more = $state<Record<string, boolean>>({});
 	$effect(() => {
 		carried = release?.intents.map((i) => i.id) ?? [];
 	});
 
 	const signing = action(async (selected: Release) => {
-		note = null;
 		problem = '';
 		let sent = false;
 		try {
@@ -80,7 +78,6 @@
 			}
 			sent = true;
 			const done = await op<{
-				signed_by: string;
 				receipt: string;
 				release: string;
 				candidate: string;
@@ -100,7 +97,6 @@
 				held = selected;
 				return;
 			}
-			note = `Signed by ${done.signed_by}. Deployment is pending.`;
 			if (selected.supersedes) renewal = false;
 			else await pending.reload();
 		} catch (e) {
@@ -121,7 +117,6 @@
 		class="sign radius-tile text-detail"
 		disabled={pending.loading || signing.busy}
 		onclick={() => {
-			note = null;
 			problem = '';
 			renewal = !renewal;
 		}}
@@ -252,8 +247,8 @@
 		for snapshot {held.snapshot} and confirm the archive before continuing.
 	</p>
 {/if}
-{#if note}
-	<p class="note radius-tile text-sm" role="status">{note}</p>
+{#if deploying}
+	<p class="note radius-tile text-sm" role="status">Signed · awaiting Live confirmation</p>
 {/if}
 {#if failed}
 	<p class="note radius-tile text-sm" role="alert">{failed}</p>
