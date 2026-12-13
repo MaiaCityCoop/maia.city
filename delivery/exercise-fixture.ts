@@ -158,7 +158,7 @@ async function migrate(db: pg.Pool) {
 	);
 	await db.query(
 		readFileSync(
-			new URL('../db/migrations/env/20261213024756_delivery.sql', import.meta.url),
+			new URL('../db/migrations/env/20261213031822_delivery.sql', import.meta.url),
 			'utf8'
 		)
 	);

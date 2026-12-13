@@ -5,7 +5,13 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readReport, sharedCommand, readSuites, testFiles } from '../scripts/gate-results';
+import {
+	readReport,
+	sharedCommand,
+	readSuites,
+	testFiles,
+	testValue
+} from '../scripts/gate-results';
 
 const FILES: Record<string, string> = {
 	'clean.test.ts': `import { expect, test } from 'bun:test';\ntest('a', () => expect(1).toBe(1));\n`,
@@ -56,6 +62,18 @@ test('a name that only ends like another file is not taken for it', () => {
 function suiteValue(xml: string | null, path: string) {
 	return readSuites(xml).get(path.replace(/^\.\//, '')) ?? { value: 0, ms: 0 };
 }
+test('only completed evidence counts, even when the runner exits unsuccessfully', () => {
+	const path = 'clean.test.ts';
+	const xml = String(shared([path]).report);
+	expect(testValue(0, xml, { path })).toBe(1);
+	for (const code of [1, 125, 137]) expect(testValue(code, xml, { path })).toBeNull();
+	for (const broken of [null, xml.slice(0, -20), xml + xml, xml.replace('tests="1"', '')]) {
+		expect(testValue(0, broken, { path })).toBeNull();
+		expect(readSuites(broken).size).toBe(0);
+	}
+	expect(testValue(0, xml, { path: 'other.test.ts' })).toBeNull();
+});
+
 test('duplicate suites never certify a file', () => {
 	const r = shared(['clean.test.ts']);
 	expect(suiteValue(String(r.report) + r.report, 'clean.test.ts').value).toBe(0);
@@ -71,6 +89,8 @@ test('neither SIGTERM nor exit zero before a report certifies a batch', () => {
 
 test('batch failures stay local and named tests run alone', async () => {
 	const { batches, measureBatch } = await import('../scripts/gate-measure');
+	const { collect, testFile } = await import('../delivery/verify');
+	const { sourceHash } = await import('../api/gates/snapshot');
 	const gate = (path: string, name?: string) => ({ runner: 'test' as const, spec: { path, name } });
 	const jobs = batches(
 		[...Array.from({ length: 65 }, (_, i) => gate(i + '.test.ts')), gate('a.test.ts', 'only')],
@@ -91,10 +111,15 @@ test('batch failures stay local and named tests run alone', async () => {
 			const group = [gate('clean.test.ts'), gate(path)];
 			for (const { spec } of group) writeFileSync(join(ws, spec.path), FILES[spec.path]);
 			const r = await measureBatch(ws, group, 0);
+			const missing = path === 'interrupted.test.ts' || path === 'early-exit.test.ts';
 			expect(
 				group.map((g) => r.get(g)?.value),
 				path
-			).toEqual([1, 0]);
+			).toEqual([1, missing ? undefined : 0]);
+			if (missing) {
+				const checks = [testFile(sourceHash(Buffer.from(FILES[path])), path)];
+				await expect(collect(ws, { checks }, 1)).rejects.toThrow('Incomplete measurements');
+			}
 		}
 	} finally {
 		rmSync(ws, { recursive: true, force: true });

@@ -1,63 +1,25 @@
+import { manifest, runner, key, dispatch, finishBatch, stageSample } from './snapshot';
 import type { Local } from './local';
 import { generateKeyPair, SignJWT } from 'jose';
 import { digest } from '../../api/gates/snapshot';
-export const manifest = '3'.repeat(64),
-	runner = 'b'.repeat(40),
-	policy = '1'.repeat(64),
-	key = '2'.repeat(64);
-
-export async function activate(sql: Local['sql']) {
-	await sql('insert into delivery.policy values($1,array[$2::delivery.digest])', [policy, key]);
-	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$3)', [
-		'a'.repeat(40),
-		policy,
-		runner
-	]);
-}
+export { activate, manifest, runner, policy, key } from './snapshot';
 
 export async function verifiedBatch(
-	{ sql, ctx }: Pick<Local, 'sql' | 'ctx'>,
+	local: Pick<Local, 'sql' | 'ctx'>,
 	seed: string,
 	dispatched: readonly unknown[]
 ) {
-	const { drain } = await import('../../api/ops/forge-outbox');
+	const { sql, ctx } = local;
 	const candidate = seed.repeat(40),
 		artifact = seed.repeat(64);
-	const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
-	await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, candidate, manifest]);
-	await drain(ctx);
-	await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
-		snapshot,
-		candidate,
-		manifest,
-		'6'.repeat(64),
-		artifact,
-		JSON.stringify({ [key]: true }),
-		JSON.stringify([{ key, value: 1 }])
-	]);
+	const target = await dispatch(local, candidate, manifest);
+	const { snapshot } = target;
+	await finishBatch(sql, target, '6'.repeat(64), artifact, { [key]: true }, [{ key, value: 1 }]);
 	const { snapshotResponse, audience, stageWorkflow } = await import('../../api/ops/snapshot');
 	const { CI_REPOSITORY, CI_ISSUER } = await import('../../api/ci');
 	const { privateKey, publicKey } = await generateKeyPair('RS256');
 	const run_id = String(900000 + Number(snapshot));
-	const report = {
-		snapshot,
-		candidate,
-		artifact,
-		manifest,
-		verifier: String(dispatched.length),
-		details: {
-			bundle: artifact,
-			site: '7'.repeat(64),
-			health: digest('deployment', [
-				snapshot,
-				candidate,
-				artifact,
-				'next',
-				artifact,
-				'7'.repeat(64)
-			])
-		}
-	};
+	const report = stageSample(target, artifact, String(dispatched.length), '7'.repeat(64));
 	const token = (body: typeof report, env = 'next') =>
 		new SignJWT({
 			repository: CI_REPOSITORY,

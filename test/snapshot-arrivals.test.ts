@@ -41,3 +41,66 @@ test('ten arrivals survive an active verifier and a held conflict excludes only 
 	expect(await pending(retry.id)).toEqual([initial, ...peers, fixed]);
 	expect(await take()).toBeUndefined();
 });
+
+test('one advisory split needs two fresh proofs and leaves the dependent waiting', async () => {
+	const group = [];
+	for (let n = 20; n < 52; n++) group.push((await add(n)).id);
+	const suspect = group[8];
+	const waiting = await add(52, [suspect]);
+	const first = await take();
+	const original = await stream();
+	const fresh = await add(53);
+	await (await prepare(first.id)).finish(false);
+	const [retry] = await sql(
+		'select id::text,members::text[],isolated::text from delivery.take($1,$2)',
+		[first.id, suspect]
+	);
+	expect(retry.members).toEqual(group.filter((id) => id !== suspect));
+	expect(retry.isolated).toBe(suspect);
+	expect((await stream()).verified).toBe(original.verified);
+	expect(await take()).toBeUndefined();
+	const green = await prepare(retry.id);
+	await green.finish(true);
+	const newcomer = await take();
+	expect(newcomer.members).toEqual([fresh.id]);
+	const next = await prepare(newcomer.id);
+	await next.finish(true);
+	const single = await take();
+	expect(single.members).toEqual([suspect]);
+	await (await prepare(single.id)).finish(false);
+	expect((await stream()).verified).toBe(next.tip);
+	expect(await take()).toBeUndefined();
+	expect(
+		await sql('select state from delivery.change where id=any($1) order by id', [
+			[suspect, waiting.id]
+		])
+	).toEqual([{ state: 'failed' }, { state: 'ready' }]);
+});
+
+test('wrong hint cannot repeat or assign blame and a stale hint falls back to splitting', async () => {
+	const group = [];
+	for (let n = 60; n < 68; n++) group.push((await add(n)).id);
+	const red = await take();
+	await (await prepare(red.id)).finish(false);
+	const hint = async (id: string, suspect: string) =>
+		(
+			await sql('select id::text,members::text[],isolated::text from delivery.take($1,$2)', [
+				id,
+				suspect
+			])
+		)[0];
+	const retry = await hint(red.id, group[0]);
+	expect(retry.members).toHaveLength(7);
+	await (await prepare(retry.id)).finish(false);
+	const alone = await hint(retry.id, group[1]);
+	expect(alone.isolated).toBeNull();
+	expect(alone.members).toEqual([group[0]]);
+	await (await prepare(alone.id)).finish(true);
+	const rest = await hint(red.id, group[2]);
+	expect(rest.isolated).toBeNull();
+	expect(rest.members).toHaveLength(3);
+	await (await prepare(rest.id)).finish(false);
+	const repeated = await hint(rest.id, rest.members[0]);
+	expect(repeated.isolated).toBeNull();
+	expect(repeated.members).toHaveLength(3);
+});

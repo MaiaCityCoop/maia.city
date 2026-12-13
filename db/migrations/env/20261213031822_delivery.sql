@@ -38,6 +38,7 @@ create table delivery.snapshot (
   base delivery.oid40 not null,
   policy delivery.digest not null,
   members bigint[] not null check(cardinality(members) between 1 and 32),
+  isolated bigint,
   extra delivery.digest[] not null default '{}',
   conflicts bigint[] not null default '{}',
   candidate delivery.oid40,
@@ -94,8 +95,8 @@ begin
 end $$;
 
 -- A short selection transaction. Slow Git and CI work happens after commit.
-create function delivery.take() returns delivery.snapshot language plpgsql as $$
-declare s delivery.stream; job delivery.snapshot; batch bigint[];
+create function delivery.take(red_id bigint default null, suspect bigint default null) returns delivery.snapshot language plpgsql as $$
+declare s delivery.stream; job delivery.snapshot; batch bigint[]; peers bigint[];
 begin
   select * into s from delivery.stream for update skip locked;
   if not found then return null; end if;
@@ -122,7 +123,29 @@ begin
     select e.* from eligible e join first_row f using(width) order by turn limit (select width from first_row)
   ) chosen;
   if batch is null then return null; end if;
-  insert into delivery.snapshot(base,policy,members) values(s.verified,s.policy,batch) returning * into job;
+  job.isolated := null;
+  -- Optional one-shot split of the most recent measured failure. A retry may
+  -- precede fresh arrivals once. Both partitions still need full verification.
+  if red_id is not null and suspect is not null then
+    select array_agg(m order by pos) into peers
+    from delivery.snapshot j, unnest(j.members) with ordinality t(m,pos)
+    where j.id=red_id and j.id=(select max(id) from delivery.snapshot)
+      and j.state='red' and j.isolated is null and j.base=s.verified
+      and j.policy=s.policy and j.runner_sha=s.runner and m<>all(j.conflicts);
+    if cardinality(peers)>=3 and suspect=any(peers)
+      and not exists(select from delivery.snapshot prior
+        where prior.isolated is not null and prior.members && peers)
+      and cardinality(peers)=(select count(*) from (
+        select id from delivery.change where id=any(peers) and state='ready'
+        for update skip locked
+      ) locked) then
+      batch := array_remove(peers,suspect);
+      update delivery.change set width=1 where id=suspect;
+      job.isolated := suspect;
+    end if;
+  end if;
+  insert into delivery.snapshot(base,policy,members,isolated)
+    values(s.verified,s.policy,batch,job.isolated) returning * into job;
   update delivery.change set state='checking' where id=any(batch);
   update delivery.stream set active=job.id;
   return job;
@@ -232,8 +255,7 @@ revoke all on delivery.superseded_consent from public;
 -- Reject stale green rows, including a repeated candidate under a later snapshot.
 -- Do not assemble the next consent while its lower boundary is still moving.
 create view delivery.stageable as
-select j.id,j.base,j.policy,j.members,j.extra,j.conflicts,j.candidate,j.manifest,
- j.requested_at,j.run_id,j.attempt,j.runner_sha,j.readings,j.artifact,j.proof,j.verdicts,j.state,j.deadline
+select j.*
 from delivery.stream s join delivery.snapshot j
   on j.candidate=s.verified and j.policy=s.policy and j.state='green'
 where not exists(select from delivery.snapshot newer where newer.state='green' and newer.id>j.id)

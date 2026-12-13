@@ -10,7 +10,8 @@ on:
       base: { type: string, description: 'Verified base commit for policy review' }
       review: { type: string, description: 'Policy review identifier' }
       policy: { type: string, description: 'Reviewed policy digest' }
-      snapshot: { type: string, description: 'Snapshot ID for deployment' }
+      snapshot: { type: string, description: 'Snapshot ID for deployment or last red batch' }
+      suspect: { type: string, description: 'Optional change ID to verify separately on publish' }
       artifact: { type: string, description: 'Verified release archive SHA-256' }
       verifier: { type: string, description: 'Successful snapshot verification run ID' }
 permissions: {}
@@ -21,6 +22,7 @@ env:
   MAIA_REVIEW: ${{ inputs.review }}
   MAIA_POLICY: ${{ inputs.policy }}
   MAIA_SNAPSHOT: ${{ inputs.snapshot }}
+  MAIA_SUSPECT: ${{ inputs.suspect }}
   MAIA_ARTIFACT: ${{ inputs.artifact }}
   MAIA_VERIFIER: ${{ inputs.verifier }}
   MAIA_LIVE_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}

@@ -85,10 +85,10 @@ export async function measure(ws: string, g: Measurable, lane = 0) {
 	if (g.runner === 'test') {
 		const files = testFiles();
 		const r = await run(ws, testCommand(g.spec, files), lane, [dirname(files.report)]);
-		const value = testValue(r.code, readReport(files), g.spec);
-		if (value === 0)
+		const value = r.signal ? null : testValue(r.code, readReport(files), g.spec);
+		if (value !== 1)
 			console.warn(
-				'Test failed',
+				value === null ? 'Test unavailable' : 'Test failed',
 				JSON.stringify({
 					file: g.spec.path,
 					exit: r.code,
@@ -96,7 +96,7 @@ export async function measure(ws: string, g: Measurable, lane = 0) {
 					sites: failureSites(g.spec.path, r.log)
 				})
 			);
-		return { value, ms: r.ms, log: r.log };
+		return { value: value ?? Number.NaN, ms: r.ms, log: r.log };
 	}
 	// I-209: a proof gate builds the Lean package at spec.path (I-349: or the module a .lean file
 	// is, its theorems hash-locked); 1 only with no sorry.
@@ -105,7 +105,7 @@ export async function measure(ws: string, g: Measurable, lane = 0) {
 		if (!cmd) return { value: 0, ms: 0, log: `${g.spec.path}: in no Lean package` };
 		const r = await run(ws, cmd, lane);
 		return {
-			value: proofValue(r.code, r.log),
+			value: r.signal || (r.code !== 0 && r.code !== 1) ? Number.NaN : proofValue(r.code, r.log),
 			ms: r.ms,
 			log: r.log
 		};
@@ -129,7 +129,7 @@ async function measureShared(ws: string, paths: string[], lane = 0) {
 		[dirname(files.report)],
 		SHARED_TIMEOUT_MS
 	);
-	return { code: r.code, report: readReport(files), ms: r.ms, log: r.log };
+	return { code: r.signal ? null : r.code, report: readReport(files) };
 }
 
 // A bounded batch limits the work repeated after one bad file. Named tests,

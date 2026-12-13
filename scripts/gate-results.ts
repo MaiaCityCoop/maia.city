@@ -38,13 +38,32 @@ const count = (xml: string, attr: string) => {
  * all skipped passes nothing. So: exit 0, a report, no failures or errors, at least one test run,
  * and no skipped test unless the gate filters by name (filtered tests count as skipped).
  */
-export function testValue(code: number, report: string | null, spec: { name?: string }) {
-	if (code !== 0 || !report) return 0;
-	return completed(/<testsuites\s+([^>]*)>/.exec(report)?.[1] ?? '', !!spec.name);
+// A missing measurement must not trigger failure isolation. Only an ordinary
+// assertion exit with a matching completed report can attribute a red to the file.
+export function testValue(
+	code: number,
+	report: string | null,
+	spec: { path: string; name?: string }
+) {
+	if (!report || (code !== 0 && code !== 1)) return null;
+	const attrs = summary(report);
+	const suite = /<testsuite\s+([^>]*)>/.exec(report)?.[1];
+	if (!attrs || !suite || suitePath(suite) !== spec.path.replace(/^\.\//, '')) return null;
+	const value = completed(attrs, !!spec.name);
+	if (value === null || value !== completed(suite, !!spec.name)) return null;
+	if (code === 1 && !count(attrs, 'failures') && !count(attrs, 'errors')) return null;
+	return value;
+}
+const suitePath = (attrs: string) =>
+	/(?:^|\s)file="([^"]+)"/.exec(attrs)?.[1]?.replace(/^\.\//, '');
+function summary(xml: string) {
+	if (!xml.trimEnd().endsWith('</testsuites>') || !xml.includes('</testsuite>')) return;
+	const [root, duplicate] = xml.matchAll(/<testsuites\s+([^>]*)>/g);
+	return duplicate ? undefined : root?.[1];
 }
 function completed(report: string, filtered: boolean) {
 	const [tests, failures, skipped] = ['tests', 'failures', 'skipped'].map((a) => count(report, a));
-	if (tests == null || failures == null || skipped == null) return 0;
+	if (tests == null || failures == null || skipped == null || skipped > tests) return null;
 	if (failures > 0 || (count(report, 'errors') ?? 0) > 0) return 0;
 	if (!filtered && skipped > 0) return 0;
 	return tests - skipped >= 1 ? 1 : 0;
@@ -76,12 +95,13 @@ export function sharedCommand(paths: string[], files: TestFiles) {
  */
 export function readSuites(report: string | null) {
 	const suites = new Map<string, { value: number; ms: number }>();
-	for (const match of (report ?? '').matchAll(/<testsuite\s+([^>]*)>/g)) {
+	if (!report || completed(summary(report) ?? '', false) !== 1) return suites;
+	for (const match of report.matchAll(/<testsuite\s+([^>]*)>/g)) {
 		const attrs = match[1];
-		const file = /(?:^|\s)file="([^"]+)"/.exec(attrs)?.[1]?.replace(/^\.\//, '');
+		const file = suitePath(attrs);
 		if (!file) continue;
 		const time = Number(/(?:^|\s)time="([\d.]+)"/.exec(attrs)?.[1] ?? 0);
-		const value = suites.has(file) ? 0 : completed(attrs, false);
+		const value = suites.has(file) ? 0 : (completed(attrs, false) ?? 0);
 		suites.set(file, { value, ms: Number.isFinite(time) ? Math.round(time * 1000) : 0 });
 	}
 	return suites;

@@ -30,7 +30,8 @@ export function gitPublisher(
 	db: Pool,
 	dir: string,
 	runtime = runtimeDigests(),
-	expectedRunner?: string
+	expectedRunner?: string,
+	hint?: Parameters<typeof composeNext>[4]
 ) {
 	const root = realpathSync(dir);
 	const git = gitAt(root);
@@ -83,7 +84,7 @@ export function gitPublisher(
 		if (response !== tip + '\t' + ref) throw Error('Snapshot publication mismatch');
 		return tip;
 	};
-	return { inspect, publish, next: () => composeNext(db, root, inspect, publish) };
+	return { inspect, publish, next: () => composeNext(db, root, inspect, publish, hint) };
 }
 
 // A conflict-only lease schedules no verification. Ask Live for another lease,

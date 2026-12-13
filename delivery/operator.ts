@@ -88,7 +88,15 @@ async function run() {
 		if (stream?.runner !== runner) throw Error('Unsigned runner');
 		if (operation === 'publish') {
 			const { gitPublisher, publishNext } = await import('./publish');
-			return await publishNext(gitPublisher(db, root, undefined, runner).next);
+			const hint = settings.MAIA_SUSPECT
+				? z
+						.object({
+							snapshot: z.string().regex(/^[1-9][0-9]{0,17}$/),
+							suspect: z.string().regex(/^[1-9][0-9]{0,17}$/)
+						})
+						.parse({ snapshot: settings.MAIA_SNAPSHOT, suspect: settings.MAIA_SUSPECT })
+				: undefined;
+			return await publishNext(gitPublisher(db, root, undefined, runner, hint).next);
 		}
 		if (!settings.RUNNER_TEMP || !settings.MAIA_SNAPSHOT) throw Error('Missing snapshot');
 		const { applyDeployment } = await import('./deploy-host');

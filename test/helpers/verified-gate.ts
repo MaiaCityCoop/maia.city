@@ -1,3 +1,4 @@
+import { assign, finishBatch } from './snapshot';
 import { bind, plan, verdicts } from '../../api/gates';
 import type { Local } from './local';
 
@@ -32,21 +33,16 @@ export async function verifyGate(
 	const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
 	const candidate = snapshot.padStart(40, '1');
 	await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, candidate, p.policy]);
-	await sql('update delivery.snapshot set requested_at=now(),runner_sha=$2 where id=$1', [
-		snapshot,
-		base
-	]);
-	await sql('select delivery.assign($1,$2)', [snapshot, snapshot]);
+	await assign(sql, snapshot, base);
 	const readings = [{ key: o.key, value }];
 	const { results, proof } = verdicts(p, readings, snapshot, p.policy, o.key);
-	await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
-		snapshot,
-		candidate,
-		p.policy,
+	await finishBatch(
+		sql,
+		{ snapshot, candidate, manifest: p.policy },
 		proof,
 		o.key,
-		JSON.stringify(results),
-		JSON.stringify(readings)
-	]);
+		results,
+		readings
+	);
 	return { candidate, snapshot };
 }

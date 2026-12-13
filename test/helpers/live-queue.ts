@@ -1,3 +1,4 @@
+import { assign, finishBatch } from './snapshot';
 import { beforeAll } from 'bun:test';
 import { useLocal } from './local';
 
@@ -32,11 +33,7 @@ export function queueFixture(tag: string, env: Record<string, string> = {}) {
 	async function prepare(id: string, bad: string[] = []) {
 		const tip = id.padStart(40, '1');
 		await sql("select delivery.compose($1,$2,$3,$4,'{}')", [id, bad, tip, manifest]);
-		await sql('update delivery.snapshot set requested_at=now(),runner_sha=$2 where id=$1', [
-			id,
-			base
-		]);
-		await sql('select delivery.assign($1,$2)', [id, id]);
+		await assign(sql, id, base);
 		return {
 			tip,
 			finish: (
@@ -45,14 +42,8 @@ export function queueFixture(tag: string, env: Record<string, string> = {}) {
 				m = manifest,
 				results: Record<string, boolean> = { [key]: ok }
 			) =>
-				sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
-					id,
-					sha,
-					m,
-					key,
-					key,
-					JSON.stringify(results),
-					JSON.stringify([{ key, value: Number(ok) }])
+				finishBatch(sql, { snapshot: id, candidate: sha, manifest: m }, key, key, results, [
+					{ key, value: Number(ok) }
 				])
 		};
 	}

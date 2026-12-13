@@ -56,12 +56,14 @@ export async function composeNext(
 		tip: string,
 		policy: string
 	) => Promise<{ plan: Plan; inputs: Inputs; accept: (tree: string) => boolean }>,
-	publish: (snapshot: string, tip: string) => Promise<string>
+	publish: (snapshot: string, tip: string) => Promise<string>,
+	hint?: { snapshot: string; suspect: string }
 ) {
 	const {
 		rows: [job]
 	} = await db.query<Lease>(
-		'select id,base,policy,members from delivery.take() where id is not null'
+		'select id,base,policy,members from delivery.take($1,$2) where id is not null',
+		[hint?.snapshot ?? null, hint?.suspect ?? null]
 	);
 	if (!job) return null;
 	try {
