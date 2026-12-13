@@ -1,0 +1,145 @@
+name: Rehearse PostgreSQL catalog and races
+on:
+  push:
+    branches: ['codex/i-439-catalog-ceed09ff']
+permissions: {}
+jobs:
+  race:
+    if: github.event.created && github.repository == 'MaiaCityCoop/maia.city'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compete in a socket-only PostgreSQL 16 fixture
+        run: |
+          set -euo pipefail
+          env -i PATH=/usr/bin:/bin python3 -I - <<'PY'
+          """One disposable migration-13 contention rehearsal. Run python3 -I native-pr53.py on ubuntu-24.04."""
+          from pathlib import Path
+          import hashlib, os, subprocess as sp, tempfile, time
+          
+          BIN = Path('/usr/lib/postgresql/16/bin')
+          MIGRATION = """-- A PR refused before send keeps its evidence but releases the branch key.
+          -- Pending and uncertain writes still serialize. The migrator wraps both statements.
+          DROP INDEX public.forge_outbox_pending;
+          CREATE UNIQUE INDEX forge_outbox_pending ON public.forge_outbox (key)
+            WHERE sent_at IS NULL AND (kind <> 'pr' OR error IS DISTINCT FROM 'stale_before_send'
+              OR body->>'intent' IS NULL OR body->>'holder' IS NULL OR body->>'token' IS NULL
+              OR parked_at IS NULL OR task IS NOT NULL);
+          """
+          PENDING = """sent_at IS NULL AND (kind <> 'pr' OR error IS DISTINCT FROM 'stale_before_send'
+           OR body->>'intent' IS NULL OR body->>'holder' IS NULL OR body->>'token' IS NULL
+           OR parked_at IS NULL OR task IS NOT NULL)"""
+          EXPECTED = '3fd11c713c8ff15e849da7a6cd4e7fb9db0d05a2f332dedf18556721bf8be7ea'
+          def require(ok, message):
+              if not ok:
+                  raise RuntimeError(message)
+          
+          require(os.geteuid() != 0, 'Use a non-root runner')
+          require(hashlib.sha256(MIGRATION.encode()).hexdigest() == EXPECTED, 'Unexpected SQL')
+          require(' '.join(PENDING.split()) == ' '.join(MIGRATION.rsplit('WHERE ', 1)[1].strip().rstrip(';').split()), 'Writer predicate drift')
+          # Minimal relevant pre-13 schema. The original constraint restricting kinds is already retired.
+          SETUP = """
+          create table forge_outbox (
+           id uuid primary key default gen_random_uuid(), key text not null, kind text not null,
+           adapter text not null, body jsonb not null, parked_at timestamptz, task text, error text,
+           sent_at timestamptz);
+          create unique index forge_outbox_pending on public.forge_outbox(key) where sent_at is null;
+          create function request(b text, token int) returns jsonb language sql as $$
+           select jsonb_build_object('kind','pr','intent','12345678-1234-1234-1234-123456789012',
+           'branch',b,'token',token,'holder','operator','title','test','body','','draft',false)
+          $$;
+          insert into forge_outbox(key,kind,adapter,body,error,parked_at,task)
+           select 'pr:'||b,'pr','github',
+           case when b in ('intent','holder','token') then request(b,1)-b else request(b,1) end,
+           case when b='unknown' then 'unconfirmed: PR #42' when b='pending' then null else 'stale_before_send' end,
+           case when b not in ('unparked','pending') then now() end,
+           case when b='held' then 'old-task' end
+           from unnest(array['commit','rollback','unknown','pending','intent','holder','token','unparked','held']) b;
+          create table original as table forge_outbox;
+          """
+          def enqueue(branch, token):
+              # queue() SQL with the committed kind bound to pr, distinct token per writer.
+              return f"""INSERT INTO forge_outbox (key,kind,adapter,body)
+           VALUES ('pr:{branch}','pr','github',request('{branch}',{token}))
+           ON CONFLICT (key) WHERE {PENDING}
+           DO UPDATE SET body=excluded.body WHERE forge_outbox.task IS NULL
+           AND forge_outbox.error IS DISTINCT FROM 'stale_before_send'
+           AND coalesce(forge_outbox.error,'') NOT LIKE 'unconfirmed%'
+           AND forge_outbox.adapter=excluded.adapter AND forge_outbox.kind=excluded.kind
+           AND forge_outbox.body->>'kind'=excluded.kind
+           AND (excluded.kind <> ALL(array['pr']::text[]) OR forge_outbox.body=excluded.body)
+           RETURNING body->>'token';"""
+          
+          def run(d):
+              env = dict(PATH=f'{BIN}:/usr/bin:/bin', HOME=d, LC_ALL='C', PGHOST=d,
+                         PGPORT='54839', PGDATABASE='postgres', PGUSER='fixture',
+                         PGOPTIONS='-c statement_timeout=25000 -c idle_in_transaction_session_timeout=30000')
+              def command(tool,*args):
+                  return sp.run([str(BIN/tool),*args],env=env,cwd=d,check=True,timeout=60,text=True,stdout=sp.PIPE).stdout.strip()
+              require('PostgreSQL) 16.' in command('initdb','--version'), 'Requires PostgreSQL 16')
+              command('initdb','-D','data','-U','fixture','--auth-local=trust','--auth-host=reject','--no-locale','-E','UTF8')
+              psql = [str(BIN/'psql'),'-XqAtw','-v','ON_ERROR_STOP=1']
+              def sql(stmt):
+                  return sp.run(psql,env=env,cwd=d,text=True,check=True,input=stmt,timeout=30,stdout=sp.PIPE).stdout.strip()
+              def wait_for(stmt, want):
+                  deadline = time.monotonic()+12
+                  while time.monotonic()<deadline:
+                      if sql(stmt)==want:
+                          return
+                      time.sleep(.05)
+                  raise TimeoutError(stmt)
+              def race(action):
+                  clients = []
+                  def start(name, stmt, keep_open=False):
+                      p = sp.Popen(psql,env=dict(env,PGAPPNAME=name),cwd=d,text=True,stdin=sp.PIPE,stdout=sp.PIPE)
+                      clients.append(p)
+                      p.stdin.write(stmt+'\n')
+                      p.stdin.flush()
+                      if not keep_open:
+                          p.stdin.close()
+                      return p
+                  try:
+                      lead = start('fixture-lead','BEGIN; '+enqueue(action,2),True)
+                      wait_for("select count(*) from pg_stat_activity where application_name='fixture-lead' and state='idle in transaction';",'1')
+                      others = [start('fixture-waiter',enqueue(action,n)) for n in range(3,10)]
+                      wait_for("select count(*) from pg_stat_activity where application_name='fixture-waiter' and wait_event_type='Lock' and cardinality(pg_blocking_pids(pid))>0;",'7')
+                      require(sql(enqueue('other-'+action,2))=='2','Unrelated branch blocked')
+                      lead.stdin.write(action+';\n')
+                      lead.stdin.close()
+                      for proc in clients:
+                          require(proc.wait(timeout=25)==0,'Writer failed')
+                      require(lead.stdout.read().strip()=='2','Lead insert failed')
+                      winners=[p.stdout.read().strip() for p in others]
+                      require(sum(bool(v) for v in winners)==int(action=='rollback'),'Unexpected competitor count')
+                      winner=next((v for v in winners if v),'2')
+                      require(sql(f"select body->>'token' from forge_outbox where key='pr:{action}' and ({PENDING});")==winner,'Unexpected surviving token')
+                      print(f'PASS {action}, seven blocked writers, one survivor, unrelated branch proceeded')
+                  finally:
+                      for proc in clients:
+                          if proc.poll() is None:
+                              proc.kill()
+                          proc.wait()
+              command('pg_ctl','-D','data','-o',f"-k {d} -h '' -p 54839",'-l','server.log','-w','start')
+              try:
+                  require(sql("select inet_server_addr() is null and current_setting('listen_addresses')='';")=='t','Expected private socket only')
+                  sql(SETUP)
+                  sql('begin;\n'+MIGRATION+'rollback;')
+                  require(sql("select pg_get_expr(indpred,indrelid) from pg_index where indexrelid='forge_outbox_pending'::regclass;")=='(sent_at IS NULL)','DDL rollback failed')
+                  sql('begin;\n'+MIGRATION+'commit;')
+                  predicate=sql("select pg_get_expr(indpred,indrelid) from pg_index where indexrelid='public.forge_outbox_pending'::regclass;")
+                  require(predicate=="((sent_at IS NULL) AND ((kind <> 'pr'::text) OR (error IS DISTINCT FROM 'stale_before_send'::text) OR ((body ->> 'intent'::text) IS NULL) OR ((body ->> 'holder'::text) IS NULL) OR ((body ->> 'token'::text) IS NULL) OR (parked_at IS NULL) OR (task IS NOT NULL)))",'Inspection predicate drift: '+predicate)
+                  print('PASS native PostgreSQL 16 postmigration predicate matched delivery/inspect.ts')
+                  for action in ('commit','rollback'):
+                      race(action)
+                  for branch in ('unknown','pending','intent','holder','token','unparked','held'):
+                      require(sql(enqueue(branch,2))=='','Legacy or held key released')
+                  require(sql('select count(*) from (table original except all table forge_outbox) lost;')=='0','Prior evidence changed')
+                  require(sql('select count(*) from forge_outbox;')=='13','Unexpected row count')
+                  print('PASS 9 original records unchanged, 7 controls held, DDL rollback verified')
+              finally:
+                  command('pg_ctl','-D','data','-m','immediate','-w','stop')
+          
+          os.umask(0o077)
+          with tempfile.TemporaryDirectory(prefix='maia-pg16-',dir='/tmp') as tmp:
+              run(tmp)
+          PY
