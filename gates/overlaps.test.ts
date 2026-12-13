@@ -1,9 +1,3 @@
-// G (I-62) Overlapping work is caught when it is defined, not at merge. Seen 2026-12-07: I-11 and
-// I-56 both built the promotion; several PRs touched the same files and sent each other back.
-// The goal lists the files an intent will touch (## Touches). The session that holds an idea's
-// claim cannot define it without that list, and no one can define an idea whose list overlaps an
-// intent in defined or working unless the goal names that intent (how it builds on it).
-// intent.overlaps shows the overlaps before anyone moves.
 import { expect, test } from 'bun:test';
 import type { User } from '../api/identity';
 import { b64, gateDef } from '../test/helpers/fixtures';
@@ -51,42 +45,30 @@ test('the claim holder cannot define an idea without the files it will touch', a
 	expect((await run('intent.get', { intent: i.id })).state).toBe('working');
 });
 
-test('an overlap with work in flight is refused, naming the intent and the path', async () => {
-	const first = await claimed(
-		'Builds the promotion',
-		goal(touches('api/ops/ci.ts', 'scripts/promote.ts'))
-	);
+test('a shared folder and identical files remain advisory across independent claims', async () => {
+	const root = await claimed('Shared folder', goal(touches('api/')));
+	await run('intent.move', { intent: root.id, state: 'defined' });
+	const file = touches('api/shared.ts');
+	const first = await claimed('Shared file', goal(file));
 	await run('intent.move', { intent: first.id, state: 'defined' });
-	const second = await claimed('Also builds the promotion', goal(touches('scripts/promote.ts')));
-	const why = await refused(run('intent.move', { intent: second.id, state: 'defined' }));
-	expect(why).toContain('overlaps');
-	expect(why).toContain(first.name);
-	expect(why).toContain('scripts/promote.ts');
-});
-
-test('a folder overlaps the files under it', async () => {
-	const a = await claimed('Owns the ops folder', goal(touches('mods/maia/')));
-	await run('intent.move', { intent: a.id, state: 'defined' });
-	const b = await claimed('Touches one op', goal(touches('mods/maia/hooks/board.ts')));
-	expect(await refused(run('intent.move', { intent: b.id, state: 'defined' }))).toContain(a.name);
-});
-
-test('naming the intent it builds on lets the definition through', async () => {
-	const base = await claimed('The base', goal(touches('src/lib/IntentBoard.svelte')));
-	await run('intent.move', { intent: base.id, state: 'defined' });
-	const next = await claimed(
-		'Builds on the base',
-		goal(`\n\nBuilds on ${'BASE'} once it lands.${touches('src/lib/IntentBoard.svelte')}`)
-	);
-	expect(await refused(run('intent.move', { intent: next.id, state: 'defined' }))).toContain(
-		'overlaps'
-	);
-	await run('intent.update', {
-		intent: next.id,
-		goal: goal(`\n\nBuilds on ${base.name} once it lands.${touches('src/lib/IntentBoard.svelte')}`)
+	const second = await claimed('Independent work', goal('Builds on ' + root.name + file));
+	await run('intent.move', { intent: second.id, state: 'defined' });
+	expect((await run('intent.get', { intent: second.id })).state).toBe('working');
+	const { overlaps } = await run('intent.overlaps', { intent: second.id });
+	expect(overlaps).toContainEqual({
+		intent: root.name,
+		title: 'Shared folder',
+		state: 'working',
+		paths: ['api/shared.ts'],
+		named: true
 	});
-	await run('intent.move', { intent: next.id, state: 'defined' });
-	expect((await run('intent.get', { intent: next.id })).state).toBe('working');
+	expect(overlaps).toContainEqual({
+		intent: first.name,
+		title: 'Shared file',
+		state: 'working',
+		paths: ['api/shared.ts'],
+		named: false
+	});
 });
 
 test('intent.overlaps shows them before anyone moves; unrelated files do not count', async () => {

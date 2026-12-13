@@ -4,7 +4,7 @@
 // CI. A lane whose runtime differs from CI's (the API bundle on Node 24) says so by name.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { BUILD_ENV, lane, LANES, runtimeNote } from '../scripts/ci-lanes';
+import { BUILD_ENV, lane, LANES, lanesFor, runtimeNote } from '../scripts/ci-lanes';
 
 const yaml = (p: string) => Bun.YAML.parse(readFileSync(p, 'utf8')) as any;
 
@@ -36,4 +36,12 @@ test('a lane on another Node than CI names it, the rest are silent', () => {
 	expect(runtimeNote('test:bundle', 'v22.23.5')).toMatch(/Node 24.*v22\.23\.5|v22\.23\.5.*Node 24/);
 	expect(runtimeNote('test:bundle', 'v24.1.0')).toBeNull();
 	expect(runtimeNote('lint', 'v22.23.5')).toBeNull();
+});
+
+test('only an exact combined checkout delegates its Bun tests to snapshot measurement', () => {
+	const sha = 'a'.repeat(40);
+	expect(lanesFor()).toEqual(LANES);
+	expect(lanesFor(sha, sha).flat()).toEqual(LANES.flat().filter((s) => s !== 'test'));
+	expect(() => lanesFor(sha, 'b'.repeat(40))).toThrow();
+	expect(() => lanesFor('main', 'main')).toThrow();
 });

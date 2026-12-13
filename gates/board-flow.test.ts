@@ -1,7 +1,3 @@
-// I-58: the board flow. An idea is not claimable; delegated, it waits under Waiting until an
-// agent claims it; claimed, it sits under Define while the agent defines it; from the moment it
-// builds it is Working: the claim holder's move to defined goes on to working, and an open PR
-// always means working. Seen 2026-12-07: I-50 to I-55 sat in Define with their PRs open.
 import { expect, test } from 'bun:test';
 import type { User } from '../api/identity';
 import { gateDef } from '../test/helpers/fixtures';
@@ -9,7 +5,7 @@ import { useLocal } from '../test/helpers/local';
 
 const ada: User = { id: 'u-flow-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
 const bob: User = { ...ada, id: 'u-flow-bob', name: 'Bob' };
-const { run } = useLocal('gate-board-flow', { as: ada });
+const { run, sql } = useLocal('gate-board-flow', { as: ada });
 
 const state = async (id: string) => (await run('intent.get', { intent: id })).state;
 const moves = async (id: string) =>
@@ -32,14 +28,23 @@ async function readyIdea(title: string) {
 	return i;
 }
 
-test('columns: Idea, Waiting while delegated, Define while claimed, then by state', async () => {
-	const { columnOf, COLUMN_LABEL } = await import('../src/lib/stages');
-	expect(columnOf({ state: 'idea', delegate_to: null }, false)).toBe('idea');
-	expect(columnOf({ state: 'idea', delegate_to: 'claude' }, false)).toBe('delegated');
-	expect(columnOf({ state: 'idea', delegate_to: 'claude' }, true)).toBe('defined');
-	expect(columnOf({ state: 'defined', delegate_to: null }, false)).toBe('defined');
-	expect(columnOf({ state: 'working', delegate_to: null }, true)).toBe('working');
-	expect([COLUMN_LABEL.delegated, COLUMN_LABEL.defined]).toEqual(['Waiting', 'Define']);
+test('five columns keep signed deployments separate from unsigned proposals', async () => {
+	const { columnOf, COLUMNS, COLUMN_LABEL } = await import('../src/lib/stages');
+	expect(COLUMNS.map((k) => COLUMN_LABEL[k])).toEqual([
+		'Ideas',
+		'Building',
+		'Verifying',
+		'Ready to sign',
+		'Live'
+	]);
+	const delegated = { state: 'idea' as const, delegate_to: 'claude' };
+	expect(columnOf(delegated, false)).toBe('idea');
+	expect(columnOf(delegated, true)).toBe('working');
+	expect(columnOf({ state: 'defined' }, false)).toBe('working');
+	for (const state of ['merged', 'proposal', 'shipping'] as const)
+		expect(columnOf({ state }, false)).toBe('working');
+	for (const state of ['idea', 'working', 'live', 'archived'] as const)
+		expect(columnOf({ state }, false)).toBe(state);
 });
 
 test('the claim holder defining an idea moves it on to working', async () => {
@@ -79,7 +84,10 @@ test('an open PR on a defined intent means working; other updates leave the stat
 	expect(await state(i.id)).toBe('working');
 	expect(await moves(i.id)).toEqual(['defined -> working: PR #5801 opened']);
 
-	const merged = await run('intent.create', { title: 'Already merged', state: 'merged' });
+	// Historical delivery predates the stream. PR metadata must leave it untouched.
+	const [merged] = await sql(
+		"INSERT INTO intent (id,title,state) VALUES (gen_random_uuid(),'Already merged','merged') RETURNING id"
+	);
 	await run('intent.update', { intent: merged.id, pr_number: 5802 });
 	expect(await state(merged.id)).toBe('merged');
 });

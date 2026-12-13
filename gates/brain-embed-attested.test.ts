@@ -49,10 +49,10 @@ mock.module('@phala/aci-verifier/runtime', () => ({
 
 test('embeddings use their own attested connection and need a verified receipt', async () => {
 	const { attestedEmbeddings } = await import('../api/ai');
-	const { embedAll, setEmbedder, sized } = await import('../api/brain/embed');
+	const { embedAll, sized } = await import('../api/brain/embed');
 	const batch = attestedEmbeddings('k', 'qwen/qwen3-embedding-8b', 2);
-	setEmbedder(sized('qwen/qwen3-embedding-8b', 2, batch));
-	const got = await embedAll(['kiln', 'glaze']);
+	const embedder = sized('qwen/qwen3-embedding-8b', 2, batch);
+	const got = await embedAll(embedder, ['kiln', 'glaze']);
 	expect(got?.model).toBe('qwen/qwen3-embedding-8b@2');
 	expect(got?.vectors).toEqual([
 		[1, 0],
@@ -62,12 +62,11 @@ test('embeddings use their own attested connection and need a verified receipt',
 	expect(opened.length).toBe(1);
 	receiptOk = false;
 	await expect(batch(['secret words'])).rejects.toThrow(/receipt not verified/);
-	expect(await embedAll(['secret words'])).toBeNull();
+	expect(await embedAll(embedder, ['secret words'])).toBeNull();
 	const other = attestedEmbeddings('k', 'qwen/qwen3-embedding-8b', 2);
 	receiptOk = true;
 	await other(['x']);
 	expect(opened.length).toBe(2);
-	setEmbedder(null);
 });
 
 test('the brain is configured with the attested embedder, never a plain one', async () => {

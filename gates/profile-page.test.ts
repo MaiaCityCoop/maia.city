@@ -5,6 +5,7 @@
 // endpoints on the account system (live): name, email (EmailLevel's code round trip), passkeys
 // (list, rename, add, remove), sessions (sign out everywhere) and deleting the account. Typing is
 // confined to one small field component, the only new file G-5 names.
+import { readRoute } from '../src/lib/views';
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { EXCEPTIONS, routeTitle } from '../src/lib/apps';
@@ -24,11 +25,7 @@ test('/profile/ is its own address and opens the profile view in the shell', () 
 	const route = read('src/routes/profile/+page.svelte');
 	expect(route).toMatch(/goto\(\s*`\$\{resolve\('\/'\)\}\?v=profile`/);
 	const page = read('src/routes/+page.svelte');
-	const views = page.slice(
-		page.indexOf('const VIEWS'),
-		page.indexOf('];', page.indexOf('const VIEWS'))
-	);
-	expect(views).toContain("'profile'");
+	expect(readRoute('?v=profile').v).toBe('profile');
 	// For everyone signed in, admins and travelers alike: routed before the traveler branch.
 	const at = page.indexOf("{:else if me && view === 'profile'}");
 	expect(at).toBeGreaterThan(0);

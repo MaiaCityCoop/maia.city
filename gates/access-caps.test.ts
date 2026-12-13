@@ -124,9 +124,9 @@ test('CI capabilities are the runners’ alone, each runner its own', async () =
 				for (const c of caps) expect(theirs.has(c), `${r}/${other}: ${c}`).toBe(false);
 	}
 	const ci = (runner?: string) => ({ runner }) as never;
-	expect(() => authorizeCi(ci('ci'), 'ci.passed')).not.toThrow();
-	expect(() => authorizeCi(ci(), 'ci.passed')).toThrow('forbidden');
-	expect(() => authorizeCi(ci('ci'), 'intent.get')).toThrow('unknown_op');
+	expect(() => authorizeCi(ci('billing'), 'billing.sync')).not.toThrow();
+	expect(() => authorizeCi(ci(), 'billing.sync')).toThrow('forbidden');
+	expect(() => authorizeCi(ci('billing'), 'intent.get')).toThrow('unknown_op');
 });
 
 test('the effective grants are the golden files: every change is a reviewed diff', async () => {

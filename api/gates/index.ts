@@ -6,20 +6,23 @@ export {
 	direction,
 	improves,
 	isLooser,
-	judgeChange,
 	judgeValue,
 	limitFor,
 	parseRule,
 	type Op,
 	type Rule
 } from './rule';
-export {
-	indexTree,
-	inputHash,
-	INPUTS_VERSION,
-	type Entry,
-	type TreeEntry,
-	type TreeIndex
-} from './inputs';
 export { gitBlobId } from './git-oid';
-export { SEAL_VERSION, sealHolds, sealKey, sealOf, type Sealed } from './seal';
+export {
+	bind,
+	validMountPath,
+	plan,
+	type Check,
+	sourceHash,
+	digest,
+	restore,
+	verdicts,
+	InvalidMeasurements,
+	type Plan
+} from './snapshot';
+export { PREVIEW_COLUMNS, parsePreview } from './preview';

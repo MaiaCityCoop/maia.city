@@ -1,14 +1,23 @@
+import {
+	libraryRows,
+	isRatchet,
+	CURRENT_GATE,
+	GATE_OBLIGATION,
+	currentResult,
+	type GateResult
+} from './gate-library';
 // The gate library (I-6): gates are standalone and versioned. Every version is immutable
 // and named by its def_hash; activating a version may never loosen the gate's rule.
 import * as z from 'zod';
 import { owningSkill, SKILLS, type Skill } from '../shared';
 import { gateTwins } from './duplicates';
-import { IS_DELIVERED, IS_OPEN } from '../intent-lifecycle';
-import { defHash, direction, isLooser, parseRule } from '../gates';
-import { proposeOn, propose, storeVersion, withdraw } from './gate-changes';
-import { REPORTED, RUNNABLE, RUNNERS } from './open-work';
-import { editing, intentKey, storeBlob } from './intents';
-import { defineOp, OpError, type OpContext, one } from './registry';
+import { QUESTION, REVISION_FROM } from './delivery';
+import { defHash, isLooser, parseRule } from '../gates';
+import { propose, storeVersion, withdraw } from './gate-changes';
+import { HISTORICAL, RUNNABLE, RUNNERS } from './open-work';
+import { intentKey, editing } from './intent-edit';
+import { storeBlob } from './blob-store';
+import { defineOp, OpError, type DbContext, type OpContext, one } from './registry';
 import { DEF_ROW, D_DEF_ROW, G_GATE_ROW } from './gate-columns';
 import { offsetOf, paged, PAGING } from './page';
 
@@ -44,19 +53,20 @@ async function gateId(ctx: OpContext, key: string): Promise<string> {
 export { RUNNABLE };
 
 /**
- * The gates a CI run measures: active global gates, gates of delivered intents, and those of
- * the PR's own intent. The one copy of that rule: gate.plan runs it, gate.audit reports it.
+ * Review every active runnable definition on first install. After that only signed
+ * keys, global checks and this intent's own requirements can select an active gate.
  */
-export function plannedGates(ctx: OpContext, intent: string | null) {
+export function plannedGates(ctx: DbContext, intent: string | null) {
 	return ctx.db.query<{ gate_id: string }>(
 		`SELECT g.id AS gate_id, 'G-' || g.seq AS name, g.title, g.def_hash, d.runner, d.spec, d.rule, d.source_hash
 		 FROM gate g JOIN gate_def d ON d.gate_id = g.id AND d.def_hash = g.def_hash
 		 WHERE g.state = 'active' AND d.runner = ANY($2::text[])
-		   AND (g.scope = 'global'
+		   AND (NOT EXISTS (SELECT 1 FROM delivery.stream) OR g.scope = 'global'
 		        OR g.id IN (SELECT to_id FROM ref WHERE from_id = $1 AND rel = 'requires')
-		        OR g.id IN (
-		              SELECT r.to_id FROM ref r JOIN intent i ON i.id = r.from_id
-		              WHERE r.rel = 'requires' AND ${IS_DELIVERED('i.state')}))
+                OR EXISTS (SELECT 1 ${GATE_OBLIGATION}
+                     JOIN delivery.policy p ON o.key=ANY(p.required)
+                     JOIN delivery.stream s ON s.policy=p.digest
+                     WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash AND gd.runner=g.runner))
 		 ORDER BY g.seq`,
 		[intent, RUNNABLE]
 	);
@@ -73,44 +83,22 @@ type AuditRow = {
 	intents: { name: string; state: string }[];
 	last_main: { pass: boolean; value: number; ms: number | null; commit_sha: string } | null;
 };
-const STATUSES = ['measured', 'stage', 'building', 'text', 'idle', 'draft', 'retired'] as const;
+const STATUSES = [
+	'measured',
+	'historical',
+	'building',
+	'text',
+	'idle',
+	'draft',
+	'retired'
+] as const;
 
 function auditStatus(g: AuditRow, onMain: Set<string>): (typeof STATUSES)[number] {
 	if (g.state !== 'active') return g.state === 'draft' ? 'draft' : 'retired';
-	// I-371: a reported gate is judged on every push to its stage (stage.report, runtime.report).
-	if (g.runner in REPORTED) return 'stage';
+	if (HISTORICAL.includes(g.runner)) return 'historical';
 	if (!RUNNABLE.includes(g.runner)) return 'text';
 	if (onMain.has(g.id)) return 'measured';
 	return g.intents.some((i) => i.state !== 'archived') ? 'building' : 'idle';
-}
-
-type LibraryRow = { rule: string; state: string };
-
-/** I-233: an active gate whose rule has a direction, so its baseline tightens it: a ratchet. */
-const isRatchet = (g: LibraryRow) =>
-	g.state === 'active' && direction(parseRule(g.rule).op) !== 'exact';
-
-/** The gate library's rows, global gates first; limit null reads them all. */
-function libraryRows(ctx: OpContext, limit: number | null, offset: number) {
-	return ctx.db.query<LibraryRow>(
-		`SELECT g.id, 'G-' || g.seq AS name, g.title, g.description, g.runner, g.rule, g.strength,
-		        g.scope, g.state, g.baseline, g.def_hash, g.updated_at, g.skill_id,
-		        (SELECT s.name FROM skill s WHERE s.id = g.skill_id) AS skill,
-		        (SELECT s.line FROM skill s WHERE s.id = g.skill_id) AS skill_line,
-		        (SELECT json_build_object('pass', v.pass, 'value', v.value, 'limit', v.limit_value,
-		                  'commit_sha', v.commit_sha, 'pr_number', v.pr_number, 'at', v.at)
-		           FROM verdict v WHERE v.gate_id = g.id ORDER BY v.at DESC, v.xmin::text::bigint DESC LIMIT 1) AS latest,
-		        (SELECT v.value FROM verdict v WHERE v.gate_id = g.id AND v.ref = 'refs/heads/main'
-		          ORDER BY v.at DESC, v.xmin::text::bigint DESC LIMIT 1) AS main,
-		        (SELECT coalesce(json_agg(t.value ORDER BY t.at, t.tx), '[]'::json) FROM (
-		           SELECT v.value, v.at, v.xmin::text::bigint AS tx FROM verdict v
-		            WHERE v.gate_id = g.id AND v.pr_number IS NULL
-		            ORDER BY v.at DESC, tx DESC LIMIT 20) t) AS trend,
-		        (SELECT count(*)::int FROM ref r WHERE r.to_id = g.id AND r.rel = 'requires') AS required_by
-		 FROM gate g
-		 ORDER BY (g.scope = 'global') DESC, g.seq LIMIT $1 OFFSET $2`,
-		[limit, offset]
-	);
 }
 
 type Def = {
@@ -162,7 +150,7 @@ export const gateOps = [
 		name: 'gate.define',
 		kind: 'mutation',
 		description:
-			'Propose a gate, or a new version of one (give id), on an intent: it is measured on that intent\'s PR only and activated by the judge when the PR merges (I-14). There is no other way to make a gate active (I-73); a new gate defined without an intent stays a draft, and a new version needs one. runner: test or metric (CI runs these), or duration (I-67: the wall time of a stage in seconds, reported by the push job; spec.path stage/main, stage/next or stage/live; judged by the median of the last five), or runtime (I-222: the runtime invariant count on next, read from /health after the smoke run; spec.path runtime/invariants); spec: { path, name? } where path is where the source is written in the workspace and name filters a test; rule like "== 1" or "<= 180000"; tolerance is the ratchet slack (0.05 = 5%); source is the test or measure script as base64 (or the hash of a stored blob). skill puts it in one of the Skills (I-84); a gate under gates/brain* or on a Brain intent is in Brain, one under gates/content*, gates/stories* or gates/zernio* in Stories, one under gates/billing* in Billing; it goes there when skill is left out (I-103, I-130). A new version may not loosen the rule. Measures must be deterministic: no network, clock or unseeded randomness.',
+			'Record a gate definition with a source hash, runner, rule, tolerance and skill. A new gate without an intent stays in draft. Version changes require an intent and cannot loosen the rule. Use deterministic inputs. Live requires separate policy approval before admitting an intent with pending gate changes. Merging a PR grants no approval.',
 		input: z.object({
 			id: gateKey.optional(),
 			intent: intentKey.optional(),
@@ -185,15 +173,9 @@ export const gateOps = [
 			])
 		}),
 		run: async (ctx, g) => {
-			// I-67, I-222: a reported gate names what it measures and only bounds it from above.
-			const path = REPORTED[g.runner];
-			if (path && !path.test(g.spec.path))
-				throw new OpError(400, `bad_input: a ${g.runner} gate's spec.path matches ${path.source}`);
-			if (path && !/^(<=? |== 0$)/.test(g.rule))
-				throw new OpError(400, `bad_input: a ${g.runner} gate bounds from above (<=, < or == 0)`);
 			let source_hash: string;
 			if ('hash' in g.source) {
-				const b = await one(ctx.db.query('SELECT 1 FROM blob WHERE hash = $1', [g.source.hash]));
+				await one(ctx.db.query('SELECT 1 FROM blob WHERE hash = $1', [g.source.hash]));
 				source_hash = g.source.hash;
 			} else {
 				const bytes = new Uint8Array(Buffer.from(g.source.base64, 'base64'));
@@ -240,7 +222,12 @@ export const gateOps = [
 				// I-86: a twin is reported for reuse, never merged: this gate keeps its own UUID.
 				const duplicates = await gateTwins(ctx, id, def_hash);
 				if (!intent) return { id, def_hash, txid, duplicates };
-				return { id, def_hash, txid: await proposeOn(ctx, intent, id, def_hash), duplicates };
+				return {
+					id,
+					def_hash,
+					txid: await propose(ctx, intent, [{ gate: id, def_hash }]),
+					duplicates
+				};
 			};
 			return g.intent === undefined ? write(ctx, null) : editing(ctx, g.intent, write);
 		}
@@ -249,13 +236,13 @@ export const gateOps = [
 		name: 'gate.retire',
 		kind: 'mutation',
 		description:
-			"Propose retiring a gate on an intent: it stops being measured when that intent's PR merges; its history stays (I-14, I-73).",
+			'Propose removing a gate from the reviewed policy. Preserve its history. Retirement requires owner review.',
 		input: z.object({ id: gateKey, intent: intentKey }),
 		run: async (ctx, i) => {
 			const id = await gateId(ctx, i.id);
 			return editing(ctx, i.intent, async (ctx, intent) => ({
 				id,
-				txid: await propose(ctx, intent, id, null)
+				txid: await propose(ctx, intent, [{ gate: id, def_hash: null }])
 			}));
 		}
 	}),
@@ -263,7 +250,7 @@ export const gateOps = [
 		name: 'gate.withdraw',
 		kind: 'mutation',
 		description:
-			"Take back a gate change proposed on an intent by mistake (I-194): its proposed version or retirement leaves that intent, so its PR no longer measures it and its merge no longer activates it. The version stays, for the right intent to propose; other intents' changes to the gate stay. Refused once applied (applied) or when there is none (not_found).",
+			'Withdraw one pending change from this intent. The stored version and proposals on other intents remain available. Applied changes cannot be withdrawn.',
 		input: z.object({ id: gateKey, intent: intentKey }),
 		run: async (ctx, i) => {
 			const id = await gateId(ctx, i.id);
@@ -283,9 +270,9 @@ export const gateOps = [
 		input: z.object(paged(50, 200)),
 		run: async (ctx, i) => ({
 			intents: await ctx.db.query(
-				`SELECT id, 'I-' || seq AS name, title, needs_decision AS question, updated_at
-				 FROM intent WHERE needs_decision IS NOT NULL AND ${IS_OPEN('state')}
-				 ORDER BY updated_at DESC, seq DESC LIMIT $1 OFFSET $2`,
+				`SELECT i.id, 'I-' || i.seq AS name, i.title, i.needs_decision AS question, i.updated_at
+                 ${REVISION_FROM} WHERE (${QUESTION}) IS NOT NULL
+                 ORDER BY i.updated_at DESC, i.seq DESC LIMIT $1 OFFSET $2`,
 				[i.limit, offsetOf(i.cursor)]
 			)
 		})
@@ -294,7 +281,7 @@ export const gateOps = [
 		name: 'gate.library',
 		kind: 'query',
 		description:
-			"Every gate for the Skills view, global ones first: its Skill (I-69) and that Skill's line (I-103: the skill table is the one source), rule, strength, state, baseline, active def_hash, its latest verdict (pass, value, limit, commit), main (the value of its latest verdict on main), its trend (the values of its last 20 verdicts on main, oldest first) and how many intents require it. ratchet: true answers only the active ratchets (a rule with <=, <, >= or >, tightened by its baseline), the one read for questions such as which ratchets are not at their target; ask for fields (name, title, rule, baseline, main) to keep it short (I-233)." +
+			"Every gate for the Skills view, global ones first: its Skill (I-69) and that Skill's line (I-103: the skill table is the one source), rule, strength, state, baseline, active def_hash, the active policy's verified snapshot result (latest, null until verified), historical main (the value of its latest verdict on main), its trend (the values of its last 20 verdicts on main, oldest first) and how many intents require it. ratchet: true answers only the active ratchets (a rule with <=, <, >= or >, tightened by its baseline), the one read for questions such as which ratchets are not at their target; ask for fields (name, title, rule, baseline, main) to keep it short (I-233)." +
 			PAGING(100),
 		input: z.object({ ratchet: z.boolean().optional(), ...paged(100, 500) }),
 		run: async (ctx, i) => {
@@ -331,7 +318,7 @@ export const gateOps = [
 		name: 'gate.audit',
 		kind: 'query',
 		description:
-			"What really measures each gate, and which active gates have no Skill yet (no_skill, I-69). status: measured (every PR and every push to main), stage (a duration or runtime gate, judged on every push to its stage: main, next or live), building (only its own intent's PR), text (instructions only, never scored), idle (active, but nothing measures it), draft, retired. last_main is the latest verdict on main (value, ms), never a PR's.",
+			'Review gate coverage and skill assignments. Measured and building describe planned coverage. Historical reporters are inactive. Old main results do not prove a snapshot passed. Check the signed Live release for deployment evidence.',
 		input: z.object({}),
 		run: async (ctx) => {
 			const onMain = new Set((await plannedGates(ctx, null)).map((g) => g.gate_id));
@@ -360,14 +347,15 @@ export const gateOps = [
 		name: 'gate.get',
 		kind: 'query',
 		description:
-			'One gate with every version, the ratchet history, its last 50 verdicts (a failing one with its run log_hash, for blob.text) and the intents that require it.',
+			'One gate with every version, the ratchet history, its verified tip result and last 50 historical verdicts (a failing one with its run log_hash, for blob.text) and the intents that require it.',
 		input: z.object({ id: gateKey }),
 		run: async (ctx, i) => {
 			const id = await gateId(ctx, i.id);
 			const gate = await one(
-				ctx.db.query(`SELECT ${G_GATE_ROW}, 'G-' || g.seq AS name FROM gate g WHERE g.id = $1`, [
-					id
-				])
+				ctx.db.query<GateResult>(
+					`SELECT ${G_GATE_ROW}, 'G-' || g.seq AS name, ${CURRENT_GATE} FROM gate g WHERE g.id = $1`,
+					[id]
+				)
 			);
 			const [defs, baselines, verdicts, intents] = await Promise.all([
 				ctx.db.query(
@@ -381,7 +369,7 @@ export const gateOps = [
 					`SELECT v.id, v.def_hash, v.commit_sha, v.ref, v.pr_number, v.value, v.limit_value, v.pass,
 					        v.judge, v.at, CASE WHEN v.pass THEN NULL ELSE m.log_hash END AS log_hash
 					 FROM verdict v LEFT JOIN measurement m ON m.id = v.measurement_id
-					 WHERE v.gate_id = $1 ORDER BY v.at DESC LIMIT 50`,
+					 WHERE v.gate_id = $1 ORDER BY v.at DESC, v.xmin::text::bigint DESC LIMIT 50`,
 					[id]
 				),
 				ctx.db.query(
@@ -390,7 +378,7 @@ export const gateOps = [
 					[id]
 				)
 			]);
-			return { ...gate, defs, baselines, verdicts, required_by: intents };
+			return { ...currentResult(gate), defs, baselines, verdicts, required_by: intents };
 		}
 	})
 ];

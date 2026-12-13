@@ -1,7 +1,7 @@
-// The intent stages and the board's columns (I-43, I-58), with no runtime dependencies so gates
-// can import them. Columns are the states plus one derived column: Waiting (key delegated), for delegated ideas waiting
-// for an agent to claim them. It is not a state; nothing is ever stored as it. The flow: Idea,
-// Waiting (delegated, not yet claimed), Define (claimed and being defined), Working (from when it builds).
+import { INTENT_COLUMN_LABEL as COLUMN_LABEL } from '../../api/shared';
+export { intentColumn as columnOf } from '../../api/shared';
+export { COLUMN_LABEL };
+
 /**
  * The board's word for each state, in the lifecycle's order. The lifecycle itself (the states, their
  * sets and moves) is declared once in api/intent-lifecycle.ts (I-294), which the UI may not import
@@ -29,31 +29,52 @@ export const STATE_HINT: Record<State, string> = {
 	idea: 'Captured, not yet defined.',
 	defined: 'Being defined by the agent that claimed it, or defined and waiting for one.',
 	working: 'Being built, on its own branch; every intent with an open PR.',
-	merged: 'Integrated into main; on next while next checks it.',
-	proposal: 'On next and every check passed: waiting for your passkey signature.',
+	merged: 'Live is verifying the submitted revision.',
+	proposal: 'The verified release passed staging and awaits your passkey signature.',
 	shipping: 'Signed; the release to live is running.',
 	live: 'Released to everyone.',
 	archived: 'Dropped, kept for the record.'
 };
 
-export const COLUMNS = ['idea', 'delegated', ...STATES.slice(1)] as const;
-export type Column = (typeof COLUMNS)[number];
-
-export const COLUMN_LABEL: Record<Column, string> = { ...STATE_LABEL, delegated: 'Waiting' };
+export type Column = keyof typeof COLUMN_LABEL;
+export const COLUMNS = Object.keys(COLUMN_LABEL) as Column[];
 export const COLUMN_HINT: Record<Column, string> = {
-	...STATE_HINT,
-	delegated: 'Delegated to an agent, waiting to be claimed.'
+	idea: 'Unclaimed ideas, including delegated work.',
+	working: 'Being defined or built.',
+	merged: 'Checking changes or confirming a signed deployment.',
+	proposal: STATE_HINT.proposal,
+	live: STATE_HINT.live
 };
 
-/**
- * Where a card sits (I-58): a claimed idea is being defined, so it sits under Define; a delegated
- * one nobody holds yet sits under Waiting; everything else by its state.
- */
-export function columnOf(
-	i: { state: State; delegate_to?: string | null },
-	claimed: boolean
-): Column | 'archived' {
-	if (i.state !== 'idea') return i.state;
-	if (claimed) return 'defined';
-	return i.delegate_to ? 'delegated' : 'idea';
+export type Revision = {
+	phase?: string | null;
+	revision_state?: string | null;
+	revision_head?: string | null;
+	head_sha?: string | null;
+	verified_snapshot?: string | null;
+};
+
+export function activity(i: Revision & { state: State }, claimed: boolean) {
+	if (i.phase === 'live') return 'Live';
+	if (i.phase === 'needs reconciliation') return 'Needs reconciliation';
+	if (i.phase === 'deploying') return 'Signed · deploying';
+	if (i.phase === 'ready to sign') return COLUMN_LABEL.proposal;
+	if (i.phase === 'verifying')
+		return i.verified_snapshot ? 'Verified · awaiting staging' : 'Verifying';
+	if (i.phase === 'building') {
+		if (i.revision_state === 'ready') return 'Queued for verification';
+		if (i.head_sha && i.revision_head && i.head_sha !== i.revision_head)
+			return 'Needs review · PR head differs';
+		if (i.revision_state === 'conflict')
+			return i.head_sha && i.revision_head
+				? 'Merge conflict'
+				: 'Last submission conflicted · PR head unavailable';
+		if (i.revision_state === 'failed') return 'Verification failed';
+		if (i.revision_state === 'paused') return 'Verification paused';
+		return COLUMN_LABEL.working;
+	}
+	if (i.state === 'merged' || i.state === 'proposal' || i.state === 'shipping')
+		return 'Needs reconciliation';
+	if (i.state === 'idea' && claimed) return 'Defining';
+	return i.state === 'defined' ? 'Defined' : null;
 }

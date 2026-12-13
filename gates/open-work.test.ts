@@ -1,90 +1,86 @@
-// G (I-144) An intent cannot merge while a todo is open or one of its gates is red. One check,
-// open work, names the todos neither done nor dropped and the required gates without a passing
-// verdict: the judge's check on the intent's PR fails while it is not empty, and intent.move to
-// merged, proposal, shipping or live refuses (open_work) the same list; a move back is free. A
-// todo no longer needed is dropped with a reason, which closes it; it is never removed once the
-// intent is being built.
 import { expect, test } from 'bun:test';
-import type { CiClaims } from '../api/ci';
-import type { User } from '../api/identity';
-import { b64, claims as ciClaims, gateDef, recordingForge } from '../test/helpers/fixtures';
+import { gateDef, recordingForge } from '../test/helpers/fixtures';
+import { seedGateChanges } from '../test/helpers/active-gate';
+import { activate, dispatch, finishBatch, manifest } from '../test/helpers/snapshot';
 import { useLocal } from '../test/helpers/local';
-
-const person: User = { id: 'u-ow', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const { forge, posted } = recordingForge();
-const { run, ci } = useLocal('gate-openwork', { as: person, forge });
-
-const pr = (n: number, sha: string): CiClaims =>
-	ciClaims.pr(n, sha, { runId: `r${n}-${sha.slice(0, 4)}` });
-
-/** A defined intent in working with one todo and one gate of its own, on PR n. */
+const head = '5'.repeat(40),
+	branch = 'test/open-work';
+const { run, ctx, sql, actors } = useLocal('gate-openwork', {
+	forge: recordingForge({
+		pulls: async () => ({
+			501: {
+				conflict: false,
+				review: false,
+				queued: false,
+				checks: [],
+				approved: { head, branch, review: 'approved' }
+			}
+		})
+	}).forge
+});
 async function building(n: number, todo = 'Write it') {
-	const { id } = await run('intent.create', {
-		title: `Work ${n}`,
-		research: 'Read.',
-		goal: '## First principles\nOne check.'
-	});
+	const { id } = await run('intent.create', { title: `Work ${n}`, state: 'working' });
 	const t = await run('todo.add', { intent: id, title: todo });
-	const g = await run('gate.define', {
-		...gateDef(`gates/works-${n}.test.ts`, {
-			title: `works ${n}`,
-			source: { base64: b64(`// works ${n}`) }
-		}),
-		intent: id
-	});
-	await run('intent.move', { intent: id, state: 'defined' });
-	await run('intent.move', { intent: id, state: 'working' });
+	await run('gate.define', gateDef(`gates/works-${n}.test.ts`, { intent: id }));
 	await run('intent.update', { intent: id, pr_number: n });
-	const name = (await run('intent.get', { intent: id })).gates.find((x: any) => x.id === g.id).name;
-	return { id: id as string, todo: t.id as string, gate: name as string };
+	return { id: id as string, todo: t.id as string };
 }
 
-/** Reports every planned gate of the run as given (default: passing) and finishes it. */
-async function judge(claims: CiClaims, value = 1) {
-	const plan = (await ci('gate.plan', {}, claims)).gates as { gate_id: string; def_hash: string }[];
-	for (const g of plan)
-		await ci('gate.report', { gate_id: g.gate_id, def_hash: g.def_hash, value }, claims);
-	return ci('gate.finish', { head_sha: 'b'.repeat(40) }, claims);
-}
+test('even before activation, only Live assigns delivered states', async () => {
+	const w = await building(503);
+	const forged = crypto.randomUUID();
+	const { moveIntent } = await import('../api/ops/intent-state');
+	for (const state of ['merged', 'proposal', 'shipping', 'live']) {
+		for (const action of [
+			() => run('intent.create', { id: forged, title: 'Forged', state }),
+			() => run('intent.move', { intent: w.id, state }),
+			() => moveIntent(ctx, w.id, 'working', state, 'Bypass')
+		])
+			await expect(action()).rejects.toThrow('delivery_state_owned');
+	}
+	expect(await sql('select state from intent where id in ($1,$2)', [forged, w.id])).toEqual([
+		{ state: 'working' }
+	]);
+	// A historical hand-back can still be repaired without losing the open todo.
+	await sql("update intent set state='merged' where id=$1", [w.id]);
+	await run('intent.move', { intent: w.id, state: 'working', why: 'Repair' });
+	expect((await run('intent.get', { intent: w.id })).todos[0].done).toBe(false);
+});
 
-test('an open todo fails the judge on the intent PR, naming it, though every gate passed', async () => {
+test('open todos and uncovered gates block submission independently, and failed verification blocks delivery', async () => {
+	const { openTodos } = await import('../api/ops/open-work');
+	const { policyPlan } = await import('../api/ops/policy-plan');
+	const { register } = await import('../api/ops/snapshot');
 	const w = await building(501, 'Write the parser');
-	const r = await judge(pr(501, '5'.repeat(40)));
-	expect(r.conclusion).toBe('failure');
-	expect(r.open).toEqual(['todo: Write the parser']);
-	expect(posted.at(-1)!.conclusion).toBe('failure');
-	expect(posted.at(-1)!.summary).toContain('Write the parser');
+	await run('intent.update', { intent: w.id, branch });
+	await run('intent.claim', { intent: w.id });
+	const submit = () => run('intent.submit', { intent: w.id, head });
+	expect(await openTodos(ctx, w.id)).toEqual([{ title: 'Write the parser' }]);
+	await expect(submit()).rejects.toThrow('open_work');
 	await run('todo.update', { id: w.todo, done: true });
-	const again = await judge(pr(501, '6'.repeat(40)));
-	expect([again.conclusion, again.open]).toEqual(['success', []]);
-});
-
-test('a required gate red on the PR fails the judge and is named as open', async () => {
-	const w = await building(502);
-	await run('todo.update', { id: w.todo, done: true });
-	const r = await judge(pr(502, '7'.repeat(40)), 0);
-	expect(r.conclusion).toBe('failure');
-	expect(r.open).toContain(`gate: ${w.gate}`);
-});
-
-test('intent.move past working refuses open work with the same list; a move back is free', async () => {
-	const w = await building(503, 'Ship the thing');
-	const past = (state: string) => run('intent.move', { intent: w.id, state });
-	for (const state of ['merged', 'proposal', 'shipping', 'live'])
-		await expect(past(state)).rejects.toThrow(`open_work: todo: Ship the thing; gate: ${w.gate}`);
-	await run('todo.update', { id: w.todo, done: true });
-	await expect(past('merged')).rejects.toThrow(`open_work: gate: ${w.gate}`);
-	// Green on its PR: nothing is open, the move goes through.
-	expect((await judge(pr(503, '8'.repeat(40)))).conclusion).toBe('success');
-	await past('merged');
-	expect((await run('intent.get', { intent: w.id })).state).toBe('merged');
-	// A revert: back to working with new open work is allowed, and forward is refused again.
-	const late = await run('todo.add', { intent: w.id, title: 'Fix the revert' });
-	await past('working');
-	expect((await run('intent.get', { intent: w.id })).state).toBe('working');
-	await expect(past('merged')).rejects.toThrow('open_work: todo: Fix the revert');
-	await run('todo.update', { id: late.id, drop: 'Not needed after all' });
-	await past('merged');
+	expect(await openTodos(ctx, w.id)).toEqual([]);
+	const plan = await policyPlan(ctx, w.id);
+	await register(ctx.db.pool, plan);
+	await activate(sql, plan.policy);
+	await expect(submit()).rejects.toThrow('policy_review_required');
+	expect(await sql('select id from delivery.change')).toEqual([]);
+	await seedGateChanges(actors.admin, w.id);
+	await run('todo.update', { id: w.todo, done: false });
+	await expect(submit()).rejects.toThrow('open_work');
+	await run('todo.update', { id: w.todo, drop: 'Replaced by parser library' });
+	expect((await submit()).revision_state).toBe('ready');
+	const target = await dispatch({ ctx, sql }, head, manifest);
+	const [key] = plan.required;
+	await finishBatch(sql, target, plan.policy, '4'.repeat(64), { [key]: false }, [
+		{ key, value: 0 }
+	]);
+	expect(await sql('select state from delivery.change where intent=$1', [w.id])).toEqual([
+		{ state: 'failed' }
+	]);
+	expect(await run('release.pending')).toBeNull();
+	await expect(run('intent.move', { intent: w.id, state: 'merged' })).rejects.toThrow(
+		'delivery_state_owned'
+	);
 });
 
 test('a todo is dropped with a reason, never removed once the intent is built', async () => {

@@ -46,26 +46,13 @@ export default defineConfig({
 					value: process.env.MAIA_GITHUB_WEBHOOK_SECRET,
 					required: 'default-branch'
 				},
-				// I-250: fires the cloud worker's task; unset, this environment starts no cloud worker.
-				MAIA_CLOUD_WORKER_FIRE_TOKEN: {
-					value: process.env.MAIA_CLOUD_WORKER_FIRE_TOKEN,
-					required: false
-				},
-				// I-287: the second and third worker tasks; unset, that task is skipped.
-				MAIA_CLOUD_WORKER_FIRE_TOKEN_2: {
-					value: process.env.MAIA_CLOUD_WORKER_FIRE_TOKEN_2,
-					required: false
-				},
-				MAIA_CLOUD_WORKER_FIRE_TOKEN_3: {
-					value: process.env.MAIA_CLOUD_WORKER_FIRE_TOKEN_3,
-					required: false
-				},
 				// I-169: Supadata transcripts for videos not on our channel; unset, they are kept partial.
 				SUPADATA_API_KEY: { value: process.env.SUPADATA_API_KEY, required: false },
 				// I-147: the environment's Postmark server token (next sandbox, live production).
 				POSTMARK_SERVER_TOKEN: { value: process.env.POSTMARK_SERVER_TOKEN, required: false },
-				// The deployed commit, reported by /health (I-9).
-				MAIA_COMMIT: { value: process.env.MAIA_COMMIT, required: true }
+				// The commit and API bundle SHA-256 reported by /health.
+				MAIA_COMMIT: { value: process.env.MAIA_COMMIT, required: true },
+				MAIA_BUNDLE: { value: process.env.MAIA_BUNDLE, required: true }
 			}
 		}
 	},
