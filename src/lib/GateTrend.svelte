@@ -62,7 +62,7 @@
 			historical runs on main
 		</p>
 	{:else}
-		<p class="empty flush">The trend appears after two historical runs on main.</p>
+		<p class="empty flush">Fewer than two historical readings on main.</p>
 	{/if}
 </section>
 

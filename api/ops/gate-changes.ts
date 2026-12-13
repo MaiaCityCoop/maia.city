@@ -83,15 +83,16 @@ export async function storeVersion(
 	def: GateDef,
 	def_hash: string,
 	title: string,
-	description: string | undefined
+	description: string | undefined,
+	preserveWords = false
 ) {
 	const [w] = await ctx.db.query<{ txid: string }>(
-		`INSERT INTO gate_def (def_hash, gate_id, runner, spec, rule, tolerance, source_hash, created_by,
+		`WITH stored AS (INSERT INTO gate_def (def_hash, gate_id, runner, spec, rule, tolerance, source_hash, created_by,
 		   title, description)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		 ON CONFLICT (gate_id, def_hash) DO UPDATE SET title = excluded.title,
 		   description = coalesce(excluded.description, gate_def.description)
-		 RETURNING pg_current_xact_id()::text AS txid`,
+		 WHERE NOT $11::boolean) SELECT pg_current_xact_id()::text AS txid`,
 		[
 			def_hash,
 			gate,
@@ -102,7 +103,8 @@ export async function storeVersion(
 			def.source_hash,
 			ctx.user.name,
 			title,
-			description ?? null
+			description ?? null,
+			preserveWords
 		]
 	);
 	return w.txid;

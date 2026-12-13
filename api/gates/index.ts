@@ -15,6 +15,7 @@ export {
 export { gitBlobId } from './git-oid';
 export {
 	bind,
+	validMountPath,
 	plan,
 	type Check,
 	sourceHash,

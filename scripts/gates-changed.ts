@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
-import { judgeValue, parsePreview } from '../api/gates';
+import { judgeValue, parsePreview, plan } from '../api/gates';
 import { checkout } from '../delivery/checkout';
 import { collect, verifySources } from '../delivery/verify';
 import { forProofs } from './lean';
@@ -21,18 +20,17 @@ export async function checkGates(
 	const checks = preview.mapping.filter((g) => !only || only.has(g.name));
 	for (const name of only ?? [])
 		if (!checks.some((g) => g.name === name)) throw Error(name + ' is absent from the preview');
-	if (head) checkout(ws, head, undefined, checks);
-	else verifySources(ws, { checks });
-	const proofs = checks.filter((g) => g.check.runner === 'proof');
+	const inventory = head ? checkout(ws, head, undefined, checks) : checks;
+	if (!head) verifySources(ws, { checks });
+	const { protected: required, candidate } = plan(checks, only ? checks : inventory);
+	const ordered = [...required, ...candidate];
 	const supported = process.platform === 'linux' && process.arch === 'x64';
-	if (supported) await forProofs(proofs.map((g) => g.check));
-	const runnable = checks.filter((g) => supported || g.check.runner !== 'proof');
-	const unique = [...new Map(runnable.map((g) => [g.key, g])).values()];
-	const rows = unique.length
-		? await collect(ws, { checks: unique }, Math.max(2, availableParallelism()))
-		: [];
+	if (supported) await forProofs(ordered.map((g) => g.check));
+	const runnable = ordered.filter((g) => supported || g.check.runner !== 'proof');
+	const rows = runnable.length ? await collect(ws, { checks: runnable }, 2) : [];
+	const results = [...checks, ...candidate.map((g) => ({ ...g, name: g.key }))];
 	const values = new Map(rows.map((r) => [r.key, r.value]));
-	return checks.map(({ name, key, path, check }) => {
+	return results.map(({ name, key, path, check }) => {
 		const value = values.get(key);
 		if (value === undefined || !Number.isFinite(value))
 			return {

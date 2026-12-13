@@ -195,9 +195,7 @@
 					{#each g.baselines as b (b.at)}
 						<li>{b.value} <small class="text-xs">{short(b.commit_sha)} · {ago(b.at)}</small></li>
 					{:else}
-						<li class="empty flush">
-							No baseline yet: it is set by the first passing run on main.
-						</li>
+						<li class="empty flush">No baseline recorded.</li>
 					{/each}
 				</ul>
 			</AsideSection>

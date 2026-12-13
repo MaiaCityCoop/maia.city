@@ -8,11 +8,11 @@
 		"groups": ["admin"]
 	},
 	"gate.from_branch": {
-		"description": "Propose new versions of existing gates from the intent's own branch (I-228)",
+		"description": "Propose source updates from a claimed branch commit. Include each active gate sharing a file by UUID, expected_def_hash and source_hash.",
 		"groups": ["admin"]
 	},
 	"gate.get": {
-		"description": "One gate with every version, the ratchet history, its last 50 verdicts (a failing one with its run log_hash, for blob.text) and the intents that require it",
+		"description": "Read the active definition, version history, verified snapshot reading, historical verdicts and referencing intents",
 		"groups": ["admin", "avenmaia"]
 	},
 	"gate.library": {
@@ -24,7 +24,7 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"gate.preview": {
-		"description": "The gates an intent's PR will measure, with what the judge holds each to (I-268)",
+		"description": "Preview proposed gates with full definition and source hashes",
 		"groups": ["admin"]
 	},
 	"gate.retire": {

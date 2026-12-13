@@ -2,7 +2,7 @@ import { readFileSync, realpathSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { batches, measureBatch } from '../scripts/gate-measure';
 import { inParallel } from '../scripts/pool';
-import { bind, sourceHash, type Bound } from '../api/gates/snapshot';
+import { bind, sourceHash, validMountPath, type Bound } from '../api/gates/snapshot';
 export type Assignment = { checks: Bound[] };
 export type SnapshotAssignment = Assignment & { protectedCount: number };
 // The assigned files must already exist in the exact verified Git checkout.
@@ -11,8 +11,7 @@ export function verifySources(ws: string, { checks }: Assignment) {
 	return checks.map(({ key, mount, check, path, definition }) => {
 		const expected = bind(check, path);
 		if (
-			!/^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(path) ||
-			path.split('/').some((s) => !s || s === '..' || s === '.') ||
+			!validMountPath(path) ||
 			expected.key !== key ||
 			expected.definition !== definition ||
 			expected.mount !== mount

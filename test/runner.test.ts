@@ -1,8 +1,10 @@
 import { failureSites, metricValue } from '../scripts/gate-results';
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { fixtureGit } from './helpers/git';
+import { scannerTree } from './helpers/scanner-tree';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { collect, testFile } from '../delivery/verify';
 import { bind, sourceHash } from '../api/gates/snapshot';
 
@@ -105,4 +107,40 @@ test('failure diagnostics emit only unique file coordinates from the assigned te
 			'::warning::secret at /tmp/test/a.ts:31:5\n at test/a.ts:31:5\n at test/b.ts:1:3\ntest/a.ts:4:2'
 		)
 	).toEqual(['31:5', '4:2']);
+});
+
+test('full local preview runs discovered suites, explicit gate filters stay diagnostic', async () => {
+	const { checkGates } = await import('../scripts/gates-changed');
+	const ws = mkdtempSync(join(tmpdir(), 'maia-full-preview-'));
+	try {
+		const git = fixtureGit(ws);
+		git('init', '-q');
+		for (const f of scannerTree) {
+			mkdirSync(dirname(join(ws, f)), { recursive: true });
+			writeFileSync(join(ws, f), '');
+		}
+		const make = (name: string, value: boolean) => {
+			const bytes = Buffer.from(
+				`import {test, expect} from 'bun:test';test('works',()=>expect(${value}).toBe(true));`
+			);
+			writeFileSync(join(ws, name), bytes);
+			return testFile(sourceHash(bytes), name);
+		};
+		const required = make('test/ok.test.ts', true);
+		const extra = make('test/extra.test.ts', false);
+		git('add', '-f', '.');
+		git('commit', '-qm', 'preview');
+		const head = git('rev-parse', 'HEAD');
+		const preview = {
+			intent: 'I-1',
+			mapping: [{ ...required, name: 'G-1', original: required.definition }]
+		};
+		expect(await checkGates(ws, preview, undefined, head)).toMatchObject([
+			{ name: 'G-1', status: 'pass' },
+			{ name: extra.key, status: 'fail' }
+		]);
+		expect(await checkGates(ws, preview, new Set(['G-1']), head)).toHaveLength(1);
+	} finally {
+		rmSync(ws, { recursive: true, force: true });
+	}
 });

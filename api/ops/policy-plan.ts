@@ -1,16 +1,13 @@
 // Recompute on the same transaction as staging or signing. Preview prefixes
 // and previously cached gate metadata cannot authorize a policy.
 import { z } from 'zod';
-import { bind, defHash, parseRule, plan, type Check, type Plan } from '../gates';
+import { bind, validMountPath, defHash, parseRule, plan, type Check, type Plan } from '../gates';
 import { changesOf, overlay } from './gate-changes';
 import { plannedGates, RUNNABLE } from './gates';
 import { OpError, type DbContext } from './registry';
 
 const spec = z.strictObject({
-	path: z
-		.string()
-		.regex(/^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/)
-		.refine((p) => !p.split('/').some((s) => !s || s === '.' || s === '..')),
+	path: z.string().refine(validMountPath),
 	name: z.string().min(1).max(200).optional()
 });
 type Gate = { gate_id: string; def_hash: string };

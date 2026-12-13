@@ -37,6 +37,13 @@ export function version(g: Check) {
 		source_hash: g.source
 	});
 }
+export function validMountPath(path: string) {
+	return (
+		/^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(path) &&
+		!path.split('/').some((s) => !s || s === '.' || s === '..')
+	);
+}
+
 // The materialization manifest is the only link between a blob and the filesystem.
 // Keep distinct placements separate even when the bytes match (relative imports).
 export function bind(check: Check, path: string) {

@@ -81,11 +81,24 @@ Run `LC_ALL=C TMPDIR=/private/tmp bun --no-env-file delivery/exercise.ts` with P
 
 ## Gate identity
 
-Run `bun --no-env-file delivery/rehearse.ts preview.json` in the clean checkout of the reviewed base. Save one `gate.preview` result for the intent, directly or as a single successful MCP response. Use full 64-character definition and source hashes. The command reconstructs each definition, verifies the source bytes against the tracked Git tree and prints the base SHA, policy digest and review map. Rehearsal grants no approval.
+### Propose source changes
+
+An admin holding the intent claim calls `gate.from_branch` with exactly `{ intent, commit, entries: [{ gate, expected_def_hash, source_hash }] }`. Use the full 40-character lowercase Git commit SHA on the claimed branch. Live reads the chosen files at that commit. It no longer selects gates from a branch diff.
+
+- Read `gate.get` for each active gate. Use its UUID as `gate` and its current active `def_hash` as `expected_def_hash`. This BLAKE3 digest covers the stored runner, specification including the path and optional test name, rule, tolerance and source hash.
+- Compute `source_hash` as BLAKE3 over the exact new file bytes at the commit. Both hash fields require 64 lowercase hexadecimal characters. Git object IDs and abbreviated display hashes are invalid here.
+- Include one entry per active gate sharing each mounted file, even when filters differ. They share the new source hash and each supplies its own current definition hash. Refresh the full set if the claim, branch or definitions change.
+- Use `gate.define` for new gates and `gate.retire` for explicit retirements. Deleting a file never retires its gate. Proposals require separate policy approval.
+
+### Verify the proposed policy
+
+Without a filter, `bun run gates:changed preview.json` includes all discovered suites and runs in the same two lanes and hash order as Live. A gate filter limits diagnostics to the named checks. Linux x64 is required for the proof. A missing proof is reported as unavailable. Only Live can accept a verification result.
+
+Save one `gate.preview` result for the intent, directly or as a single successful MCP response. Run `bun --no-env-file delivery/rehearse.ts preview.json` in the clean checkout of the reviewed base. Use full 64-character definition and source hashes. The command reconstructs each definition, verifies the source bytes against the tracked Git tree and prints the base SHA, policy digest and review map. Rehearsal grants no approval.
 
 For a proposed integration, use a disposable clean clone with the canonical HTTPS origin. Fetch main and the current GitHub PR head and merge refs into `refs/remotes/origin/main`, `refs/remotes/origin/pr/<number>/head` and `refs/remotes/origin/pr/<number>/merge` together. Detach at the merge commit. Run the independently reviewed runner's `delivery/rehearse.ts preview.json integration.json` from that checkout. Supply both files from outside the candidate. Pin `repository`, `headRepository`, numeric `pr`, `base`, `head`, `merge` and `tree` from independent review. Use full commit and tree IDs. Recheck the refs after measurement and discard results on movement. This checks local provenance and inventory only. It cannot authenticate approvals, post a required check or authorize landing.
 
-A version covers the source bytes, runner, filter, rule and tolerance. The checkout manifest binds the version to a location and baseline for execution. A move preserves the definition and invalidates placement-specific evidence. The proof covers measured values, limits, snapshot, manifest and artifact. The manifest includes the tree, dependencies, toolchain, runner and environment.
+The execution version covers the source bytes, runner, filter, rule and tolerance. The checkout manifest binds the version to a location and baseline for execution. A move preserves the execution version but changes the stored definition hash and invalidates placement-specific evidence. The proof covers measured values, limits, snapshot, manifest and artifact. The manifest includes the tree, dependencies, toolchain, runner and environment.
 
 ## Linux rehearsal before activation
 
