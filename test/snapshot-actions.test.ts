@@ -133,12 +133,13 @@ test('operator pins both origin directions, main and approved base before propos
 	expect(() => dispatch(settings)).toThrow('pin');
 	const remote = 'https://github.com/MaiaCityCoop/maia.city';
 	const origin =
-		(push = remote, main = sha) =>
+		(push = remote, main = sha, fetch = remote) =>
 		(...args: string[]) =>
-			args[0] === 'rev-parse' ? main : args.includes('--push') ? push : remote;
+			args[0] === 'rev-parse' ? main : args.includes('--push') ? push : fetch;
 	verifyOrigin(origin(remote + '.git'), sha);
 	for (const url of [remote + '2', remote + '\n' + remote, 'file:///tmp/origin'])
-		expect(() => verifyOrigin(origin(url), sha)).toThrow('origin');
+		for (const git of [origin(url), origin(remote, sha, url)])
+			expect(() => verifyOrigin(git, sha)).toThrow('origin');
 	expect(() => verifyOrigin(origin(remote, '0'.repeat(40)), sha)).toThrow('Stale');
 	expect(proposal(env, sha)).toMatchObject({ intent: 'I-439', base: sha });
 	const stream = { verified: 'b'.repeat(40), policy: env.MAIA_POLICY, runner: sha };

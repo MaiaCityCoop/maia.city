@@ -155,35 +155,45 @@ export async function reviewPolicy(
 	await expect(dialog).toContainText('22 retirements');
 	await expect(dialog).toContainText('Add G-23');
 	await expect(dialog).toContainText('Update G-24');
-	const staged = dialog.getByLabel('Staged review digest');
 	const sign = dialog.getByRole('button', { name: 'Sign policy with passkey' });
-	await expect(staged).toHaveValue('');
-	await expect(sign).toBeDisabled();
-	for (const wrong of [
-		digest.slice(0, -1),
-		`${digest}a`,
-		policy.policy,
-		`${digest.slice(0, -1)}b`
-	]) {
-		await staged.fill(wrong);
-		await expect(dialog.getByRole('status')).toContainText('Digest mismatch');
-		await expect(sign).toBeDisabled();
+	const close = dialog.getByRole('button', { name: 'Close' });
+	const url = page.url().split('#')[0];
+	const trusted = `${url}#review=${digest}`;
+	if (!install?.failure) {
+		if (install) {
+			await expect(sign).toBeEnabled();
+			await page.goto(`${url}#review=${policy.policy}`);
+			await expect(sign).toBeDisabled();
+			await page.goto(trusted);
+			await expect(sign).toBeDisabled();
+		} else await expect(sign).toBeDisabled();
+		await close.click();
+		for (const fragment of [
+			'#',
+			`#review=${digest.slice(0, -1)}`,
+			`#review=${digest}a`,
+			`#review=${policy.policy}`,
+			`#review=${digest}&review=${digest}`
+		]) {
+			await page.goto(url + fragment);
+			await open.click();
+			await expect(dialog.getByRole('status')).toContainText(
+				'Open the trusted operator link on Live'
+			);
+			await expect(sign).toBeDisabled();
+			await close.click();
+		}
+		await page.goto(trusted);
+		await open.click();
 	}
-	await staged.fill(digest);
-	await expect(sign).toBeEnabled();
-	await dialog.getByRole('button', { name: 'Close' }).click();
-	expect(calls).toEqual(['pending']);
-	await open.click();
-	await expect(staged).toHaveValue('');
-	await expect(sign).toBeDisabled();
-	await staged.fill(digest);
-	await expect(dialog.getByRole('status')).toHaveText('Review digests match.');
-	expect(calls).toEqual(['pending', 'pending']);
+	await expect(dialog.getByRole('status')).toHaveText('Review digest matches the operator link.');
+	const reviews = Array(install?.failure ? 1 : 7).fill('pending');
+	expect(calls).toEqual(reviews);
 	await sign.click();
 	if (install?.failure === 'challenge') {
 		await expect(dialog.getByRole('alert')).toContainText('Challenge digest mismatch');
 		await expect(sign).toHaveCount(0);
-		expect(calls).toEqual(['pending', 'pending', 'challenge']);
+		expect(calls).toEqual([...reviews, 'challenge']);
 		await dialog.getByRole('button', { name: 'Close' }).click();
 		await page.unroute(route);
 		return;
@@ -206,7 +216,7 @@ export async function reviewPolicy(
 	await expect(dialog.getByText(receipt, { exact: true })).toHaveCount(0);
 	await expect(dialog.getByRole('button', { name: 'Sign policy with passkey' })).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Close' }).click();
-	expect(calls).toEqual(['pending', 'pending', 'challenge', 'sign', 'pending']);
+	expect(calls).toEqual([...reviews, 'challenge', 'sign', 'pending']);
 	await page.unroute(route);
 }
 

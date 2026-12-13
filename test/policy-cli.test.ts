@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { scannerTree } from './helpers/scanner-tree';
+import { LIVE_ORIGIN } from '../api/urls';
 import { reviewPins } from '../delivery/operator';
 import { digest } from '../api/gates/snapshot';
 import { gateDef } from './helpers/fixtures';
@@ -60,7 +61,12 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 			assert.equal(review.previous, previous?.policy ?? null);
 			assert.equal(review.predecessor, previous?.id ?? null);
 			assert.deepEqual(JSON.parse(JSON.stringify(review)), await run('policy.pending'));
-			assert.deepEqual(reviewPins(review), {
+			const privateReview = {
+				...review,
+				challenge_user: actors.admin.id,
+				credential_id: 'private'
+			};
+			assert.deepEqual(reviewPins(privateReview), {
 				id: review.id,
 				base,
 				runner: base,
@@ -69,7 +75,8 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 				mode,
 				checks: review.checks,
 				changes: review.changes.length,
-				digest: hash
+				digest: hash,
+				reviewUrl: `${LIVE_ORIGIN}/login/activate/#review=${hash}`
 			});
 			const key = await register(sql, actors.admin.id, 'policy-cli-' + mode);
 			const { challenge } = await run('policy.challenge', { id: review.id, digest: hash });

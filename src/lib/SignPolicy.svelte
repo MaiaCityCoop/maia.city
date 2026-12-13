@@ -22,15 +22,20 @@
 	let pending = $state.raw<Policy | null>(null);
 	let note = $state('');
 	let receipt = $state('');
-	let expected = $state('');
-	const matches = $derived(
-		/^[a-f0-9]{64}$/.test(expected.trim()) && expected.trim() === pending?.digest
-	);
+	const linkedDigest = () => /^#review=([a-f0-9]{64})$/.exec(location.hash)?.[1];
+	let expected = $state<string>();
+	const matches = $derived(!!expected && expected === pending?.digest);
+	function requireLink() {
+		if (!matches || expected !== linkedDigest()) {
+			expected = undefined;
+			throw new Error('Review link changed. Reopen the policy review.');
+		}
+	}
 	const review = action(async (selected?: Policy) => {
 		note = '';
 		receipt = '';
 		if (!selected) {
-			expected = '';
+			expected = linkedDigest();
 			pending = null;
 			if (!dialog) return;
 			dialog.showModal();
@@ -39,16 +44,19 @@
 			if (!pending) note = 'No policy is waiting for review.';
 			return;
 		}
-		if (selected !== pending || !matches) return;
+		if (selected !== pending) return;
+		requireLink();
 		const { id, digest } = selected;
 		const optionsJSON = await op<
 			Parameters<typeof startAuthentication>[0]['optionsJSON'] & { digest: string }
 		>('policy.challenge', { id, digest });
+		requireLink();
 		if (optionsJSON.digest !== digest) {
 			pending = null;
 			throw new Error('Challenge digest mismatch. Reopen the policy review.');
 		}
 		const response = await startAuthentication({ optionsJSON });
+		requireLink();
 		// Once submitted, a lost response must be reconciled before another review.
 		pending = null;
 		note = 'Check the signed policy in Live before starting another review.';
@@ -59,6 +67,12 @@
 		note = 'Policy signed. Release approval is separate.';
 	});
 </script>
+
+<svelte:window
+	onhashchange={() => {
+		if (linkedDigest() !== expected) expected = undefined;
+	}}
+/>
 
 {#if ENV_NAME === 'live'}
 	<button type="button" class="review text-sm" disabled={review.busy} onclick={() => review.run()}>
@@ -119,28 +133,10 @@
 					</li>
 				{/each}
 			</ol>
-			<label for="staged-digest">Staged review digest</label>
-			<p id="digest-source">
-				Paste the full 64-character digest from the operator’s staging output. Use the digest field.
-				The policy field identifies a different hash.
-			</p>
-			<textarea
-				id="staged-digest"
-				rows="3"
-				bind:value={expected}
-				autocomplete="off"
-				autocapitalize="off"
-				spellcheck="false"
-				aria-describedby="digest-source digest-status"
-				aria-invalid={!!expected && !matches}
-				disabled={review.busy}
-			></textarea>
-			<p id="digest-status" role="status" class:retire={!!expected && !matches}>
-				{expected
-					? matches
-						? 'Review digests match.'
-						: 'Digest mismatch. Check the staged request before signing.'
-					: ''}
+			<p role="status" class:retire={!matches}>
+				{matches
+					? 'Review digest matches the operator link.'
+					: 'Open the trusted operator link on Live and review the policy again. The review digest is missing or does not match.'}
 			</p>
 			<button
 				type="button"
@@ -164,7 +160,6 @@
 {/if}
 
 <style>
-	textarea,
 	.review {
 		width: 100%;
 		margin-bottom: 0.4rem;

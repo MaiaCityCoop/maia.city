@@ -28,24 +28,35 @@ export function verifyIntegration(root: string, pins: unknown) {
 	if (new Set([base, head, merge, tree]).size !== 4) throw Error('Ambiguous integration pins');
 	const git = trustedCheckout(root, merge);
 	verifyOrigin(git, base);
-	const prefix = `refs/remotes/origin/pr/${pr}`;
-	// Require direct commit refs. No tag peeling, symbolic aliases or replace objects.
-	const refs = ['refs/remotes/origin/main', prefix + '/head', prefix + '/merge'];
 	const actual = git(
 		'for-each-ref',
 		'--sort=refname',
 		'--format=%(refname)%(symref) %(objecttype) %(objectname)',
-		...refs,
+		...integrationRefs(pr),
 		'refs/replace'
 	);
+	const candidate = { pr, base, head, merge, tree };
+	assertIntegrationEvidence(candidate, actual, git('cat-file', 'commit', merge));
+	return candidate;
+}
+
+const integrationRefs = (pr: number) =>
+	['main', `pr/${pr}/head`, `pr/${pr}/merge`].map((name) => 'refs/remotes/origin/' + name);
+
+// Compare raw outputs so tag peeling, symbolic refs and duplicate parents cannot hide drift.
+export function assertIntegrationEvidence(
+	pins: ReturnType<typeof verifyIntegration>,
+	actual: string,
+	commit: string
+) {
+	const { pr, base, head, merge, tree } = pins;
 	if (/^refs\/replace\//m.test(actual)) throw Error('Replaced integration object');
-	const expected = refs.map((ref, i) => `${ref} commit ${[base, head, merge][i]}`);
+	const expected = integrationRefs(pr).map((ref, i) => `${ref} commit ${[base, head, merge][i]}`);
 	if (actual !== expected.join('\n')) throw Error('Stale integration ref');
-	const headers = git('cat-file', 'commit', merge).split('\n\n', 1)[0].split('\n');
-	const ancestry = headers.filter((h) => /^(tree|parent) /.test(h));
+	const headers = commit.split('\n\n', 1)[0].split('\n');
+	const ancestry = headers.filter((h) => /^(tree|parent)\b/.test(h));
 	if (ancestry.join('\n') !== `tree ${tree}\nparent ${base}\nparent ${head}`)
 		throw Error('Integration tree or parents differ from review');
-	return { pr, base, head, merge, tree };
 }
 
 // Empty roots and unrelated placeholders must not turn a missing scanner scope into a zero.

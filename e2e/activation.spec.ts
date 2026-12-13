@@ -63,7 +63,7 @@ test('direct policy review signs with passkeys while the board and ordinary API 
 	await expect(page.getByText('Policy review is available only on Live.')).toBeVisible();
 	await expect(signIn).toHaveCount(0);
 	await expect(review).toHaveCount(0);
-	await page.goto(`${LIVE}/login/activate/`);
+	await page.goto(`${LIVE}/login/activate/#review=${'a'.repeat(64)}`);
 	await expect(
 		page.getByRole('heading', { level: 1, name: 'Live verification policy' })
 	).toBeVisible();
