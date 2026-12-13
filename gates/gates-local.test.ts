@@ -1,38 +1,37 @@
-// G (I-300) The local gate check reports only real failures. In I-287's run `bun run gates:changed`
-// printed 39 FAIL lines, 36 of them only "workspace copy differs from the locked source", and
-// gate.preview answered 118 KB, too large for the session, so the 3 real failures were buried.
-// Now gate.preview answers compactly (one row per gate: name, runner, path, rule, what the judge
-// holds it to, and short version and source hashes; no titles, ids or sources), and gives the
-// planned sources of the gates a session names. gates:changed measures every gate with the source
-// the PR will run: the workspace copy when it is that source, else the planned source put in its
-// place for the run and the workspace copy put back after. A gate whose planned source it lacks is
-// not measured and not failed: the summary names the one call that fetches them. cloud/worker.md
-// runs CI's lanes and then this check before every push, and defines an idea before it builds.
+import { gateDef, b64 } from '../test/helpers/fixtures';
+import { parsePreview } from '../api/gates/preview';
+import { defHash } from '../api/gates/def-hash';
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	symlinkSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { useBrain } from '../test/helpers/brain';
 
 const { run, sql } = useBrain('gates-local');
 
-const b64 = (s: string) => Buffer.from(s).toString('base64');
 const hash = (s: string) => bytesToHex(blake3(new TextEncoder().encode(s)));
 
-test('gate.preview is one short row per gate, and gives the planned sources it is asked for', async () => {
+test('gate.preview is one row per gate with full hashes and no executable bytes', async () => {
 	const intent = await run('intent.create', { title: 'Holds the gates' });
 	await sql(`UPDATE intent SET state = 'defined' WHERE id = $1`, [intent.id]);
 	const made = [];
 	for (let i = 0; i < 20; i++) {
 		const g = await run('gate.define', {
+			...gateDef(`gates/compact-${i}.test.ts`),
 			intent: intent.id,
 			title: `A long title that a preview never needs to carry along, number ${i}`,
 			runner: i % 2 ? 'metric' : 'test',
-			spec: { path: `gates/compact-${i}.test.ts` },
 			rule: i % 2 ? '<= 10' : '== 1',
-			strength: 'tested',
 			scope: 'referenced',
 			source: { base64: b64(`// source ${i}\n${'x'.repeat(2000)}`) }
 		});
@@ -56,8 +55,7 @@ test('gate.preview is one short row per gate, and gives the planned sources it i
 	const text = JSON.stringify(preview);
 	expect(text).not.toContain('A long title');
 	expect(text).not.toContain(made[0].id);
-	// About 290 gates fit in well under 32 KB: no row carries more than 110 bytes here.
-	for (const row of mine) expect(JSON.stringify(row).length).toBeLessThanOrEqual(110);
+	expect(text).not.toContain('base64');
 	const first = mine.find((r: unknown[]) => r[2] === 'gates/compact-0.test.ts');
 	expect(first.slice(0, 5)).toEqual([
 		expect.stringMatching(/^G-\d+$/),
@@ -66,23 +64,17 @@ test('gate.preview is one short row per gate, and gives the planned sources it i
 		null,
 		'== 1'
 	]);
-	expect(String(made[0].def_hash).startsWith(first[8])).toBe(true);
-	expect(hash(`// source 0\n${'x'.repeat(2000)}`).startsWith(first[9])).toBe(true);
-	expect(first[9]).toMatch(/^[0-9a-f]{12}$/);
-
-	const asked = await run('gate.preview', { intent: intent.id, sources: [first[0]] });
-	expect(asked.gates).toBeUndefined();
-	expect(asked.sources[first[0]]).toEqual({
-		path: 'gates/compact-0.test.ts',
-		base64: b64(`// source 0\n${'x'.repeat(2000)}`)
-	});
-	await expect(run('gate.preview', { intent: intent.id, sources: ['G-999999'] })).rejects.toThrow(
-		/not_planned/
+	expect(first[8]).toBe(made[0].def_hash);
+	expect(first[9]).toBe(
+		hash(
+			`// source 0\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+		)
 	);
+	expect(parsePreview(preview).mapping.length).toBe(preview.gates.length);
 });
 
-test('gates:changed measures with the planned source, fails only real failures, and puts the workspace back', async () => {
-	const { checkGates, summary } = await import('../scripts/gates-changed');
+test('local measurement refuses changed, absent or symlinked sources without replacing files', async () => {
+	const { checkGates } = await import('../scripts/gates-changed');
 	const ws = mkdtempSync(join(tmpdir(), 'gates-local-'));
 	try {
 		mkdirSync(join(ws, 'scripts'));
@@ -101,8 +93,14 @@ test('gates:changed measures with the planned source, fails only real failures, 
 			0,
 			null,
 			null,
-			'abcdefabcdef',
-			hash(source).slice(0, 12)
+			defHash({
+				runner: 'metric',
+				spec: { path },
+				rule: '<= 5',
+				tolerance: 0,
+				source_hash: hash(source)
+			}),
+			hash(source)
 		];
 		const preview = {
 			intent: 'I-1',
@@ -125,35 +123,17 @@ test('gates:changed measures with the planned source, fails only real failures, 
 				row('G-4', 'scripts/missing.ts', planned)
 			]
 		};
-		// The planned source comes as gate.preview { sources } answers it, here wrapped as the MCP saves it.
-		const sources = {
-			results: [
-				{
-					op: 'gate.preview',
-					result: {
-						intent: 'I-1',
-						sources: { 'G-1': { path: 'scripts/differs.ts', base64: b64(planned) } }
-					}
-				}
-			]
-		};
-		const results = await checkGates(ws, [preview, sources]);
-		const by = Object.fromEntries(results.map((r: any) => [r.name, r]));
-		expect(by['G-1']).toMatchObject({ status: 'pass', value: 3, planned: true });
-		expect(by['G-2']).toMatchObject({ status: 'fail', value: 42 });
-		expect(by['G-3']).toMatchObject({ status: 'pass', value: 3, planned: false });
-		expect(by['G-4'].status).toBe('unsourced');
-		// The workspace is as it was: the stale copy back, nothing left where no file was.
+		const parsed = parsePreview(preview);
+		await expect(checkGates(ws, parsed)).rejects.toThrow('Source mismatch');
+		await expect(checkGates(ws, parsed, new Set(['G-4']))).rejects.toThrow('Missing source');
 		expect(readFileSync(join(ws, 'scripts/differs.ts'), 'utf8')).toBe(stale);
 		expect(existsSync(join(ws, 'scripts/missing.ts'))).toBe(false);
-
-		const lines = summary(results, 'I-1');
-		const fails = lines.filter((l: string) => l.startsWith('FAIL'));
-		expect(fails).toHaveLength(1);
-		expect(fails[0]).toContain('G-2');
-		expect(lines.join('\n')).not.toMatch(/workspace copy differs/);
-		expect(lines.join('\n')).toContain('gate.preview { intent: "I-1", sources: ["G-4"] }');
-		expect(lines.at(-1)).toMatch(/2 passed, 1 failed: G-2, 1 not measured/);
+		symlinkSync('same.ts', join(ws, 'scripts/missing.ts'));
+		await expect(checkGates(ws, parsed, new Set(['G-4']))).rejects.toThrow('Source mismatch');
+		expect(await checkGates(ws, parsed, new Set(['G-2', 'G-3']))).toMatchObject([
+			{ name: 'G-2', value: 42, status: 'fail' },
+			{ name: 'G-3', value: 3, status: 'pass' }
+		]);
 	} finally {
 		rmSync(ws, { recursive: true, force: true });
 	}

@@ -35,14 +35,14 @@
 </script>
 
 <details class="gate-row" data-status={status}>
-	<summary>
-		<span class="dot"></span>
+	<summary class="focus-row">
+		<span class="dot radius-circle"></span>
 		<span class="title">{title}</span>
 		<span class="badge status">{status}</span>
 		{#if value !== null}
 			<span class="numbers">
 				<span class="big">{formatValue(value)}</span>
-				<span class="limit">limit {formatValue(limit)}</span>
+				<span class="limit text-xs">limit {formatValue(limit)}</span>
 			</span>
 		{/if}
 		{#if spark}
@@ -51,7 +51,7 @@
 					class="spark"
 					viewBox={`-2 -2 ${SPARK.w + 4} ${SPARK.h + 4}`}
 					preserveAspectRatio="none"
-					aria-label={`Trend on main: ${trend.map(formatValue).join(', ')}`}
+					aria-label={`Historical trend on main: ${trend.map(formatValue).join(', ')}`}
 				>
 					<polyline points={spark.points} />
 				</svg>
@@ -62,8 +62,13 @@
 		{#if description}
 			<p class="desc">{description}</p>
 		{/if}
-		<p class="meta">{name}{meta ? ` · ${meta}` : ''}</p>
-		<button type="button" class="open" aria-label={`Open ${title}`} onclick={() => onOpen(name)}>
+		<p class="meta text-xs">{name}{meta ? ` · ${meta}` : ''}</p>
+		<button
+			type="button"
+			class="open text-sm"
+			aria-label={`Open ${title}`}
+			onclick={() => onOpen(name)}
+		>
 			Open {name}
 		</button>
 	</div>
@@ -82,14 +87,9 @@
 	.gate-row summary::-webkit-details-marker {
 		display: none;
 	}
-	.gate-row summary:focus-visible {
-		outline: 2px solid var(--amber);
-		border-radius: 8px;
-	}
 	.dot {
 		width: 0.7rem;
 		height: 0.7rem;
-		border-radius: 50%;
 		border: 2px solid var(--muted);
 		box-sizing: border-box;
 	}
@@ -124,13 +124,12 @@
 		white-space: nowrap;
 	}
 	.big {
-		font-size: 1.15rem;
+		font-size: var(--text-value);
 		font-weight: 600;
 		line-height: 1;
 		color: var(--ink);
 	}
 	.limit {
-		font-size: 0.72rem;
 		color: var(--muted);
 	}
 	/* The trend's own box: fixed size, nothing drawn outside it, never over the text. */
@@ -159,17 +158,13 @@
 	}
 	.desc {
 		margin: 0;
-		font-size: 0.86rem;
+		font-size: var(--text-description);
 		color: var(--text);
 		line-height: 1.45;
 	}
 	.meta {
 		margin: 0;
-		font-size: 0.72rem;
 		color: var(--muted);
-	}
-	.open {
-		font-size: 0.8rem;
 	}
 	@media (max-width: 560px) {
 		.gate-row summary {

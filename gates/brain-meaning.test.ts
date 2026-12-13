@@ -5,12 +5,11 @@
 // meaning running and 100+ memories, a word most of them hold is cut. Spec brain-engine.md
 // sections 5, 6 and 15 ("Ranking"). The embedder here is a fixed toy: words of one concept
 // share a direction, so the gate needs no network.
-import { afterAll, expect, test } from 'bun:test';
-import { setEmbedder, type Embedder } from '../api/brain/embed';
+import { expect, test } from 'bun:test';
+import type { Embedder } from '../api/brain/embed';
 import { ada, useBrain } from '../test/helpers/brain';
 
-const { run, sql } = useBrain('meaning');
-afterAll(() => setEmbedder(null));
+const { provide, run, sql } = useBrain('meaning');
 
 const CONCEPTS: Record<string, number> = {
 	kiln: 0,
@@ -43,7 +42,7 @@ const recall = (query: string, limit = 16) =>
 	run('brain.recall', { query, limit, session: crypto.randomUUID() });
 
 test('meaning finds what words miss; the reply says how each was found', async () => {
-	setEmbedder(toy);
+	provide('embedder', toy);
 	const m = (await run('brain.capture', { text: 'The furnace needs twelve hours to cool' })).memory;
 	const r = await recall('when can I open the kiln oven');
 	const hit = r.items.find((i: { id: string }) => i.id === m);
@@ -59,16 +58,16 @@ test('meaning finds what words miss; the reply says how each was found', async (
 
 test('without an embedder, or with a failing one, recall works by words', async () => {
 	const m = (await run('brain.capture', { text: 'Porcelain warps when fired too fast' })).memory;
-	setEmbedder(null);
+	provide('embedder', null);
 	expect((await recall('porcelain warps')).items[0].id).toBe(m);
-	setEmbedder({ model: 'down', embed: () => Promise.reject(new Error('down')) });
+	provide('embedder', { model: 'down', embed: () => Promise.reject(new Error('down')) });
 	const r = await recall('porcelain warps');
 	expect(r.items[0]).toMatchObject({ id: m, meaning_rank: null });
-	setEmbedder(toy);
+	provide('embedder', toy);
 });
 
 test('archived memories never come back by meaning', async () => {
-	setEmbedder(toy);
+	provide('embedder', toy);
 	const gone = (await run('brain.capture', { text: 'Enamel coating recipe with lead' })).memory;
 	await recall('enamel');
 	await run('brain.forget', { id: gone });
@@ -77,7 +76,7 @@ test('archived memories never come back by meaning', async () => {
 });
 
 test('a linked memory lights up, but never above the best seed', async () => {
-	setEmbedder(toy);
+	provide('embedder', toy);
 	const a = (await run('brain.capture', { text: 'Customers pay more for celadon' })).memory;
 	const b = (await run('brain.capture', { text: 'Wednesday is delivery day for the shop' })).memory;
 	await sql(
@@ -94,7 +93,7 @@ test('a linked memory lights up, but never above the best seed', async () => {
 });
 
 test('vectors of words a memory no longer has are replaced', async () => {
-	setEmbedder(toy);
+	provide('embedder', toy);
 	const m = (await run('brain.capture', { text: 'Stoneware likes a slow firing' })).memory;
 	await recall('stoneware');
 	const before = await sql(`SELECT part, text_hash FROM brain_passage WHERE item_id = $1`, [m]);
@@ -109,7 +108,7 @@ test('vectors of words a memory no longer has are replaced', async () => {
 });
 
 test('with meaning and 100+ memories, a word most of them hold is cut', async () => {
-	setEmbedder(null);
+	provide('embedder', null);
 	// Writes are limited to 60 a minute per account (I-99): the batch comes from three accounts.
 	for (let i = 0; i < 110; i++)
 		await run(
@@ -123,7 +122,7 @@ test('with meaning and 100+ memories, a word most of them hold is cut', async ()
 	const target = (await run('brain.capture', { text: 'Studio glaze shelf is full' })).memory;
 	const plain = await recall('studio', 50);
 	expect(plain.items.length).toBeGreaterThan(10);
-	setEmbedder(toy);
+	provide('embedder', toy);
 	for (let i = 0; i < 20; i++) await recall('warm up the index');
 	const cut = await recall('studio glaze');
 	expect(cut.items[0].id).toBe(target);

@@ -7,11 +7,11 @@ import { expect, test } from 'bun:test';
 
 import type { User } from '../api/identity';
 import { activeGate } from '../test/helpers/active-gate';
-import { b64, claims, gateDef } from '../test/helpers/fixtures';
+import { b64, gateDef } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const admin: User = { id: 'u-res', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
-const { run, ci, sql } = useLocal('res', { as: admin });
+const { run, ctx, sql } = useLocal('res', { as: admin });
 
 const count = async () => (await run('artifact.library')).length as number;
 
@@ -24,7 +24,7 @@ test('artifact.add takes no commit, PR, branch, path or intent, and needs a url 
 		{ kind: 'branch', title: 'Branch', url: 'https://example.com/b' },
 		{ kind: 'path', title: 'Migration', url: 'https://example.com/m' },
 		{ kind: 'intent', title: 'Other', target_id: other.id },
-		{ kind: 'file', title: 'A repo file', locator: 'api/judge.ts' },
+		{ kind: 'file', title: 'A repo file', locator: 'api/ops/snapshot.ts' },
 		{ kind: 'doc', title: 'Nothing to open' },
 		{ kind: 'doc', title: 'PR 7', url: 'https://github.com/MaiaCityCoop/maia.city/pull/7' },
 		{ kind: 'other', title: 'CI', url: 'https://github.com/maiacitycoop/maia.city/actions/runs/1' }
@@ -89,7 +89,7 @@ test('the database holds only files and links', async () => {
 	).toEqual([]);
 });
 
-test('a failing PR verdict lands in the trace naming its commit, without an artifact row', async () => {
+test('a historical failure is read from the trace naming its commit, without an artifact row', async () => {
 	const before = await count();
 	const intent = await run('intent.create', { title: 'Judged' });
 	await run('intent.update', { intent: intent.id, pr_number: 5050 });
@@ -98,11 +98,14 @@ test('a failing PR verdict lands in the trace naming its commit, without an arti
 		gateDef('gates/holds.test.ts', { title: 'Holds', source: { base64: b64('// holds') } })
 	);
 	const sha = 'c'.repeat(40);
-	await ci(
-		'gate.report',
-		{ gate_id: g.id, def_hash: g.def_hash, value: 0 },
-		claims.pr(5050, sha, { runId: 'r1' })
-	);
+	await (await import('../api/ops/trace')).appendTrace(ctx, {
+		about: [intent.id],
+		kind: 'measured',
+		title: 'Historical gate failure',
+		summary: 'Measured commit ' + sha,
+		outcome: 'fail',
+		data: { gate: g.id, sha }
+	});
 	const measured = (await run('intent.get', { intent: intent.id })).trace.find(
 		(t: { kind: string }) => t.kind === 'measured'
 	);

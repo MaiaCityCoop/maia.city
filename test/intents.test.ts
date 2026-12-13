@@ -1,6 +1,5 @@
 // Intents and the universal entities they reference, through the ops registry.
 import { expect, test } from 'bun:test';
-import { blobHash } from '../api/ops/intents';
 import { activeGate } from './helpers/active-gate';
 import { b64, gateDef } from './helpers/fixtures';
 import { actors, useLocal } from './helpers/local';
@@ -8,10 +7,11 @@ import { actors, useLocal } from './helpers/local';
 // An admin's agent, without a session: what these ops were written against.
 const admin = { ...actors.admin, agent: true };
 const traveler = actors.traveler;
-const { run } = useLocal('intents', { as: admin });
+const { run, ctx, sql } = useLocal('intents', { as: admin });
 const GUIDELINE = 'guideline';
 
-test('BLAKE3 matches the official test vector', () => {
+test('BLAKE3 matches the official test vector', async () => {
+	const { blobHash } = await import('../api/ops/blob-store');
 	expect(blobHash(new Uint8Array())).toBe(
 		'af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262'
 	);
@@ -122,4 +122,23 @@ test('artifacts need exactly one target; travelers have no access', async () => 
 	await expect(run('trace.append', { intent: id, kind: 'state', title: 'x' })).rejects.toThrow(
 		/bad_input/
 	);
+});
+
+test('a rejected transition trace rolls back the state change and claim release', async () => {
+	const { moveIntent } = await import('../api/ops/intent-state');
+	const { id } = await run('intent.create', { title: 'Atomic transition', state: 'working' });
+	await run('intent.claim', { intent: id });
+	await sql(
+		"ALTER TABLE trace ADD CONSTRAINT reject_transition CHECK(description <> 'fail this transition')"
+	);
+	try {
+		await expect(
+			moveIntent(ctx, id, 'working', 'archived', 'fail this transition')
+		).rejects.toThrow('reject_transition');
+	} finally {
+		await sql('ALTER TABLE trace DROP CONSTRAINT reject_transition');
+	}
+	const detail = await run('intent.get', { intent: id });
+	expect(detail.state).toBe('working');
+	expect(detail.claim).not.toBeNull();
 });

@@ -47,7 +47,14 @@ export type Outbox = {
 };
 
 export type NodeType =
-	'trigger' | 'actor' | 'state' | 'operation' | 'outbox' | 'adapter' | 'lane' | 'step';
+	| 'trigger'
+	| 'actor'
+	| 'state'
+	| 'operation'
+	| 'outbox'
+	| 'adapter'
+	| 'lane'
+	| 'step';
 /** Where a trigger's message comes from, as far as the declaration says. */
 export type Source = 'schedule' | 'answer' | 'message';
 export type FlowNode = {

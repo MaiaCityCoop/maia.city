@@ -1,6 +1,0 @@
-{
-	"stage.report": {
-		"description": "How long this push's stage took, in seconds (main",
-		"groups": ["ci-gates"]
-	}
-}

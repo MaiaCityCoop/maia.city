@@ -1,11 +1,4 @@
-// G (I-254) Merging and healing run only in live. 2026-12-10: once I-251 (live switches auto-merge
-// on) and I-252 (the healing pass as a Neon job, since I-266 the pipeline actor) were live, auto-merge.yml still
-// minted the App's token after every CI run to do what live already did, and live's webhook still
-// dispatched reconcile-now to a Reconcile workflow that had been disabled since 2026-12-09. Now:
-//   - neither workflow exists, and no workflow listens for reconcile-now;
-//   - no GitHub delivery, of any kind, makes live dispatch anything: a promotion's event refreshes
-//     its PR facts and the 10-minute pass in live does the rest.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { recordingForge } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
@@ -16,9 +9,6 @@ const { sql, ctx } = useLocal('workflows-retired', { forge });
 
 beforeAll(async () => {
 	({ applyDelivery } = await import('../api/ops/github-events'));
-});
-afterAll(async () => {
-	(await import('../api/forge')).setForge(null);
 });
 
 const WF = '.github/workflows';
@@ -59,10 +49,15 @@ test('no GitHub delivery makes live dispatch a workflow', async () => {
 	expect(await sql(`SELECT id FROM inbound_delivery WHERE id LIKE 'reconcile-now:%'`)).toEqual([]);
 });
 
-test("live's own pass is what heals: the engine's schedule ticks the pipeline actor (I-266)", async () => {
+test('the engine schedules upkeep only and no pipeline actor', async () => {
 	// I-335: neon.ts schedules the JOBS table; the actor engine's pass is its every-minute row.
 	expect((await import('../neon')).default.triggers?.actors?.functionPath).toBe('/jobs/actors');
 	const { ticking } = await import('../api/actors');
 	await import('../api/ops/actors');
-	expect(ticking()).toContainEqual({ kind: 'pipeline', every_s: 600, deploy: false });
+	expect(
+		ticking()
+			.map((t) => t.kind)
+			.sort()
+	).toEqual(['billing', 'brain', 'rule-evals', 'thumbnails']);
+	expect(await sql("select kind from forge_outbox where adapter='github'")).toEqual([]);
 });

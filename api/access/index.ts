@@ -93,7 +93,7 @@ export const roleGroups = (role?: string | null): string[] => (role && SPEC.role
  * system principal (built only at the door, api/ops/index.ts) is in the groups its id declares.
  */
 export function groupsOf(user: User, ci?: CiClaims): string[] {
-	if (ci) return SPEC.runners[ci.runner ?? 'gates'] ?? [];
+	if (ci) return ci.runner === 'billing' ? SPEC.runners.billing : [];
 	if (isSystem(user)) return SPEC.systems[user.id] ?? [];
 	const own = user.agent && user.client ? SPEC.clients[user.client] : undefined;
 	return own ?? roleGroups(user.role);

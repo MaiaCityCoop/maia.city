@@ -16,7 +16,7 @@ const traveler: User = {
 	liveRole: 'traveler',
 	agent: false
 };
-const { run } = useLocal('gate-decisions', { as: agent });
+const { run, sql } = useLocal('gate-decisions', { as: agent });
 
 test('a new test for a gate waits for nobody', async () => {
 	const i = await run('intent.create', { title: 'Changes a gate' }, agent);
@@ -36,6 +36,10 @@ test('a new test for a gate waits for nobody', async () => {
 test('intents that asked a person are listed until decided', async () => {
 	const i = await run('intent.create', { title: 'Asks a person' }, agent);
 	await run('intent.ask', { intent: i.id, question: 'Delete the old rows?' }, agent);
+	const { BOARD_SQL } = await import('../api/ops/intents');
+	expect((await sql(BOARD_SQL)).find((r) => r.id === i.id)?.needs_decision).toBe(
+		'Delete the old rows?'
+	);
 	let d = await run('decision.list', {}, agent);
 	expect(d.intents.find((x: { id: string }) => x.id === i.id)?.question).toBe(
 		'Delete the old rows?'
@@ -51,6 +55,6 @@ test('admins only', async () => {
 
 test('the board shows what waits for a person and opens the intent', () => {
 	const board = readFileSync('src/lib/IntentBoard.svelte', 'utf8');
-	expect(board).toContain("'decision.list'");
-	expect(board).toMatch(/decisions\.intents as d[\s\S]{0,200}onOpen\(d\.name\)/);
+	expect(board).toContain('d.needs_decision');
+	expect(board).toMatch(/decisions as d[\s\S]{0,200}onOpen\('I-'\s*\+\s*d\.seq\)/);
 });
