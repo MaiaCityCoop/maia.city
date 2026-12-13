@@ -21,7 +21,7 @@ const recorder = recordingForge({
 	}),
 	openPr: (write) => open(write)
 });
-const { ctx, run, sql } = useLocal('pr-reconciliation', { forge: recorder.forge });
+const { ctx, run, sql, actors } = useLocal('pr-reconciliation', { forge: recorder.forge });
 const { attempted } = recorder;
 async function setup(branch: string) {
 	const { id: intent } = await run('intent.create', { title: 'Lease', state: 'working' });
@@ -35,13 +35,17 @@ async function setup(branch: string) {
 	const release = () => run('intent.release', { intent, token });
 	const receipt = async () =>
 		(await sql('SELECT pr_number FROM intent WHERE id=$1', [intent]))[0].pr_number;
-	const row = async () =>
-		(
-			await sql('SELECT id,body,sent_at,error,parked_at FROM forge_outbox WHERE key=$1', [
-				`pr:${branch}`
-			])
-		)[0];
-	return { request, release, receipt, row, intent };
+	const rows = () =>
+		sql('SELECT id,body,sent_at,error,parked_at FROM forge_outbox WHERE key=$1 ORDER BY seq', [
+			'pr:' + branch
+		]);
+	const row = async () => (await rows())[0];
+	const retryAsNewHolder = async () => {
+		const { claim } = await run('intent.claim', { intent }, actors.agent);
+		expect(claim.token).toBeGreaterThan(token);
+		return (await run('intent.pr', input, actors.agent)).sent;
+	};
+	return { request, release, receipt, row, rows, retryAsNewHolder, intent };
 }
 test('the PR send and admission exclude each other until the receipt is linked', async () => {
 	const { drain } = await import('../api/ops/forge-outbox');
@@ -130,7 +134,7 @@ test('loss of lease during open preserves the receipt, never links or resends it
 });
 test('unknown acceptance survives a drain lease and a fresh request', async () => {
 	const { drain } = await import('../api/ops/forge-outbox');
-	const { request, receipt, row } = await setup('codex/ack-lost');
+	const { request, receipt, row, rows, release, retryAsNewHolder } = await setup('codex/ack-lost');
 	const before = attempted.length;
 	open = async () => {
 		throw Error('response lost');
@@ -142,13 +146,16 @@ test('unknown acceptance survives a drain lease and a fresh request', async () =
 	await drain(ctx);
 	expect((await request()).sent).toBe('none');
 	expect(await receipt()).toBeNull();
-	expect(await row()).toEqual(held);
+	await release();
+	expect(await retryAsNewHolder()).toBe('none');
+	expect(await rows()).toEqual([held]);
 	expect(attempted.length - before).toBe(1);
 });
 test('a stale queued request is held before network I/O and never recorded sent', async () => {
 	const { drain } = await import('../api/ops/forge-outbox');
 	const { transaction } = await import('../api/ops/tx');
-	const { request, receipt, row, release } = await setup('codex/stale-before');
+	const { request, receipt, row, release, rows, retryAsNewHolder } =
+		await setup('codex/stale-before');
 	const before = attempted.length;
 	open = async () => {
 		throw Error('github /pulls: 403 refused');
@@ -173,7 +180,8 @@ test('a stale queued request is held before network I/O and never recorded sent'
 	expect(attempted.length - before).toBe(1);
 	await release();
 	await drain(ctx);
-	expect(await row()).toMatchObject({
+	const stale = await row();
+	expect(stale).toMatchObject({
 		id: prior.id,
 		body: prior.body,
 		error: 'stale_before_send',
@@ -181,6 +189,20 @@ test('a stale queued request is held before network I/O and never recorded sent'
 	});
 	expect(await receipt()).toBeNull();
 	expect(attempted.length - before).toBe(1);
+	open = async () => 486;
+	expect(await retryAsNewHolder()).toBe('sent');
+	await drain(ctx);
+	const history = await rows();
+	expect(history).toHaveLength(2);
+	expect(history[0]).toEqual(stale);
+	expect(history[1].id).not.toBe(prior.id);
+	expect(history[1].body).toMatchObject({
+		branch: prior.body.branch,
+		holder: actors.agent.session
+	});
+	expect(history[1].sent_at).toBeTruthy();
+	expect(await receipt()).toBe(486);
+	expect(attempted.length - before).toBe(2);
 });
 
 test('PR identity changed at GitHub stops at lookup and leaves the original link intact', async () => {

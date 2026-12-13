@@ -55,6 +55,17 @@ const readiness = `
      and i.indnkeyatts=1 and pg_get_expr(i.indpred,i.indrelid)='(pr_number IS NOT NULL)'
      and t.tgname='reserve_pr_history' and t.tgfoid=to_regproc('delivery.reserve_pr_history')
      and t.tgenabled in ('O','A') and t.tgtype=21 and t.tgattr::text=a.attnum::text
+ ) and (
+   -- A surviving second unique key index can still merge a fresh PR into a stale row.
+   select count(*)=1 and bool_and(i.indexrelid=to_regclass('public.forge_outbox_pending')
+     and i.indisvalid and i.indisready and i.indimmediate and i.indpred is not null
+     and pg_get_expr(i.indpred,i.indrelid)=(
+       $pending$((sent_at IS NULL) AND ((kind <> 'pr'::text) OR (error IS DISTINCT FROM 'stale_before_send'::text)$pending$ ||
+       $pending$ OR ((body ->> 'intent'::text) IS NULL) OR ((body ->> 'holder'::text) IS NULL)$pending$ ||
+       $pending$ OR ((body ->> 'token'::text) IS NULL) OR (parked_at IS NULL) OR (task IS NOT NULL)))$pending$))
+   from pg_attribute a join pg_index i on i.indrelid=a.attrelid and i.indkey[0]=a.attnum
+   where a.attrelid=to_regclass('public.forge_outbox') and a.attname='key' and not a.attisdropped
+     and i.indisunique and i.indnkeyatts=1 and i.indislive
  ) and exists (
    select from pg_attribute where attrelid=to_regclass('delivery.board')
      and attname='verified_snapshot' and not attisdropped

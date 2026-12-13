@@ -152,7 +152,9 @@ async function migrate(db: pg.Pool) {
 			'utf8'
 		)
 	);
-	await db.query('alter table forge_outbox add column adapter text');
+	await db.query(
+		'alter table forge_outbox add column adapter text, add column task text, add column parked_at timestamptz'
+	);
 	for (const file of [
 		'20261212190447_delivery.sql',
 		'20261212191500_delivery_consent.sql',
@@ -165,7 +167,8 @@ async function migrate(db: pg.Pool) {
 		'20261213002200_delivery_pr_fence.sql',
 		'20261213002300_delivery_review.sql',
 		'20261213005440_delivery_pr_chain.sql',
-		'20261213010014_delivery_pr_history.sql'
+		'20261213010014_delivery_pr_history.sql',
+		'20261213011119_delivery_pr_pending.sql'
 	]) {
 		await db.query(readFileSync(new URL('../db/migrations/env/' + file, import.meta.url), 'utf8'));
 	}

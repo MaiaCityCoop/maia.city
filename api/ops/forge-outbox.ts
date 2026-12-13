@@ -50,6 +50,12 @@ const available = (prefix: '' | 'o.' | 'forge_outbox.' = '') =>
 export const AVAILABLE = available();
 const LEASE_AVAILABLE = available('o.');
 const ELIGIBLE = `${AVAILABLE} AND body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter AND ${VALID_REQUEST}`;
+// Match forge_outbox_pending. Retain proven pre-send failures without blocking
+// the next request. An ambiguous send still owns the key.
+export const PENDING_WRITE = `sent_at IS NULL AND (kind <> 'pr' OR error IS DISTINCT FROM 'stale_before_send'
+ OR body->>'intent' IS NULL OR body->>'holder' IS NULL OR body->>'token' IS NULL
+ OR parked_at IS NULL OR task IS NOT NULL)`;
+const PENDING_KEY = `ON CONFLICT (key) WHERE ${PENDING_WRITE}`;
 const SAME_ROUTE = `${available('forge_outbox.')} AND forge_outbox.adapter=excluded.adapter
  AND forge_outbox.kind=excluded.kind AND forge_outbox.body->>'kind'=excluded.kind
  AND (excluded.kind <> ALL($5::text[]) OR forge_outbox.body=excluded.body)`;
@@ -97,7 +103,7 @@ export async function enqueue(
 		 SELECT k, kind, adapter, body, reply
 		 FROM unnest($1::text[], $2::text[], $3::text[], $4::jsonb[], $6::jsonb[])
 		   AS u(k, kind, adapter, body, reply)
-		 ON CONFLICT (key) WHERE sent_at IS NULL
+		 ${PENDING_KEY}
 		 DO UPDATE SET body = excluded.body, reply = coalesce(excluded.reply, forge_outbox.reply)
 		 WHERE ${SAME_ROUTE} RETURNING key`,
 		[
@@ -119,7 +125,7 @@ export async function queue(ctx: OpContext, w: Write): Promise<string | null> {
 	if (!(await reachable(ctx, serviceOf(w.kind)))) return null;
 	const [row] = await ctx.db.query<{ id: string }>(
 		`INSERT INTO forge_outbox (key, kind, adapter, body) VALUES ($1, $2, $3, $4::jsonb)
-		 ON CONFLICT (key) WHERE sent_at IS NULL DO UPDATE SET body = excluded.body WHERE ${SAME_ROUTE}
+		 ${PENDING_KEY} DO UPDATE SET body = excluded.body WHERE ${SAME_ROUTE}
 		 RETURNING id`,
 		[keyOf(w), w.kind, serviceOf(w.kind), JSON.stringify(w), COMMITTED_KINDS]
 	);

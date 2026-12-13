@@ -50,6 +50,10 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 			'alter table delivery.missing rename to policy_request'
 		],
 		[
+			'create unique index old_pending on public.forge_outbox(key) where sent_at is null',
+			'drop index public.old_pending'
+		],
+		[
 			'alter table public.forge_outbox disable trigger fence_delivery',
 			'alter table public.forge_outbox enable trigger fence_delivery'
 		],
@@ -70,6 +74,27 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 		} finally {
 			await sql(restore);
 		}
+	}
+});
+
+test('inspection rejects the old pending index and a stale exception covering legacy worker receipts', async () => {
+	const {
+		rows: [index]
+	} = await ctx.db.pool.query<{ restore: string }>(
+		"select pg_get_indexdef('public.forge_outbox_pending'::regclass) as restore"
+	);
+	for (const suffix of ['', " and (kind <> 'pr' or error is distinct from 'stale_before_send')"]) {
+		await sql('drop index public.forge_outbox_pending');
+		try {
+			await sql(
+				`create unique index forge_outbox_pending on public.forge_outbox(key) where sent_at is null${suffix}`
+			);
+			expect((await status()).installed).toBe(false);
+		} finally {
+			await sql('drop index if exists public.forge_outbox_pending');
+			await sql(index.restore);
+		}
+		expect((await status()).installed).toBe(true);
 	}
 });
 

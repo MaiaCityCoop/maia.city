@@ -1,3 +1,4 @@
+import { PENDING_WRITE } from './forge-outbox';
 import { STATE_IN, HOLDABLE } from '../intent-lifecycle';
 import { OpError, type OpContext } from './registry';
 
@@ -24,8 +25,8 @@ export async function reserveBranch(
 export async function assertNoPendingPr(ctx: OpContext, branch: string, intent?: string) {
 	const [pending] = await ctx.db.query(
 		`
- SELECT 1 FROM forge_outbox WHERE key='pr:'||$1 AND sent_at IS NULL
- AND error IS DISTINCT FROM 'stale_before_send' AND ($2::text IS NULL OR body->>'intent'=$2) LIMIT 1`,
+ SELECT 1 FROM forge_outbox WHERE key='pr:'||$1 AND ${PENDING_WRITE}
+ AND ($2::text IS NULL OR body->>'intent'=$2) LIMIT 1`,
 		[branch, intent ?? null]
 	);
 	if (pending) throw new OpError(400, 'pr_pending');
