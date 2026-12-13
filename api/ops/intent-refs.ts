@@ -1,3 +1,4 @@
+import { GATE_BASELINE } from './gate-columns';
 import * as z from 'zod';
 import { IS_DELIVERED, STATE_NOT_IN, UNBUILT } from '../intent-lifecycle';
 import {
@@ -200,7 +201,7 @@ export const intentRefOps = [
 		run: (ctx, { scope, limit, cursor }) =>
 			ctx.db.query(
 				`SELECT g.id, 'G-' || g.seq AS name, g.title, g.description, g.runner, g.spec, g.rule,
-				        g.strength, g.scope, g.baseline, g.state, g.def_hash,
+				        g.strength, g.scope, ${GATE_BASELINE}, g.state, g.def_hash,
 				        (SELECT count(*)::int FROM ref r WHERE r.to_id = g.id AND r.rel = 'requires') AS required_by
 				 FROM gate g WHERE $1::text IS NULL OR g.scope = $1 ORDER BY g.scope DESC, g.seq LIMIT $2 OFFSET $3`,
 				[scope ?? null, limit, offsetOf(cursor)]

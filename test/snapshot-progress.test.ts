@@ -124,6 +124,12 @@ test('stream progress binds the admitted revision to its policy, gate source, mo
 	]);
 	await expectEvidence(id, null);
 	await expectGate(null);
+	const library = await run('gate.library');
+	const detail = await run('intent.get', { intent: id });
+	const byId = (g: { id: string }) => g.id === gate.id;
+	expect((await run('gate.get', { id: gate.id })).baseline).toBe(1);
+	expect(library.find(byId).baseline).toBe(1);
+	expect(detail.gates.find(byId).baseline).toBe(1);
 	await sql('delete from baseline where gate_id=$1', [gate.id]);
 	await expectGate(verified);
 	await expectEvidence(id, true);

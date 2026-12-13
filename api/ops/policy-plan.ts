@@ -1,3 +1,4 @@
+import { BASELINE_FOR } from './gate-columns';
 // Recompute on the same transaction as staging or signing. Preview prefixes
 // and previously cached gate metadata cannot authorize a policy.
 import { z } from 'zod';
@@ -42,7 +43,7 @@ export async function policyPlan(ctx: DbContext, intent: string): Promise<Plan> 
 		throw new OpError(400, 'incomplete_policy');
 	const rows = await ctx.db.query<Definition>(
 		`SELECT d.gate_id,d.def_hash,d.runner,d.spec,d.rule,d.source_hash,d.tolerance,
- (SELECT b.value FROM baseline b WHERE b.gate_id=d.gate_id ORDER BY b.at DESC,b.id LIMIT 1) AS baseline
+ ${BASELINE_FOR('selected')} AS baseline
  FROM unnest($1::uuid[],$2::text[]) AS u(gate_id,def_hash)
  JOIN gate_def d USING(gate_id,def_hash) ORDER BY d.gate_id`,
 		[[...selected.keys()], [...selected.values()]]

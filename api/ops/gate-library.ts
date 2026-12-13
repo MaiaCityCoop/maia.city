@@ -1,3 +1,4 @@
+import { BASELINE_FOR, GATE_BASELINE } from './gate-columns';
 import type { OpContext } from './registry';
 import { direction, parseRule, judgeValue, type Check } from '../gates';
 type LibraryRow = { rule: string; state: string };
@@ -10,7 +11,7 @@ export const isRatchet = (g: LibraryRow) =>
 export const GATE_OBLIGATION = `FROM gate_def gd JOIN delivery.obligation o ON o.location=gd.spec->>'path'
  AND o.spec=jsonb_build_object('source',gd.source_hash,'runner',gd.runner,
    'rule',gd.rule,'tolerance',gd.tolerance,'baseline',
-   (SELECT b.value FROM baseline b WHERE b.gate_id=gd.gate_id ORDER BY b.at DESC,b.id LIMIT 1))
+   ${BASELINE_FOR('definition')})
    || CASE WHEN gd.spec ? 'name' THEN jsonb_build_object('filter',gd.spec->>'name') ELSE '{}'::jsonb END`;
 
 // The card and library share one proof of a unique, completed reading.
@@ -47,7 +48,7 @@ export function currentResult<T extends GateResult>(row: T) {
 export async function libraryRows(ctx: OpContext, limit: number | null, offset: number) {
 	const rows = await ctx.db.query<LibraryRow & GateResult>(
 		`SELECT g.id, 'G-' || g.seq AS name, g.title, g.description, g.runner, g.rule, g.strength,
-		        g.scope, g.state, g.baseline, g.def_hash, g.updated_at, g.skill_id,
+		        g.scope, g.state, ${GATE_BASELINE}, g.def_hash, g.updated_at, g.skill_id,
 		        (SELECT s.name FROM skill s WHERE s.id = g.skill_id) AS skill,
 		        (SELECT s.line FROM skill s WHERE s.id = g.skill_id) AS skill_line,
 		        ${CURRENT_GATE},

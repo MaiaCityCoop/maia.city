@@ -1,3 +1,4 @@
+import { BASELINE_FOR } from './gate-columns';
 // Preview the exact versions proposed on this intent, including their locked sources.
 import * as z from 'zod';
 import { changesOf, overlay } from './gate-changes';
@@ -45,8 +46,7 @@ export const previewOps = [
 				main: number | null;
 			}>(
 				`SELECT u.gate_id, d.tolerance,
-				        (SELECT b.value FROM baseline b WHERE b.gate_id = u.gate_id
-				          ORDER BY b.at DESC,b.id LIMIT 1) AS baseline,
+				        ${BASELINE_FOR('selected')} AS baseline,
 				        (SELECT v.value FROM verdict v
 				          WHERE v.gate_id = u.gate_id AND v.def_hash = u.def_hash AND v.ref = 'refs/heads/main'
 				          ORDER BY v.at DESC, v.xmin::text::bigint DESC LIMIT 1) AS main
