@@ -37,6 +37,7 @@ type QueueRow = {
 
 /** Every write returns the id of its transaction, so clients can wait until it has synced. */
 interface Intent extends Revision {
+	delivery_base: { verified: string; runner: string; snapshot: string | null } | null;
 	id: string;
 	seq: number;
 	title: string;
@@ -135,6 +136,9 @@ export async function intentDetail(ctx: OpContext, id: string) {
 	const intent = await one(
 		ctx.db.query<Intent & { gates: { required: boolean }[]; revision_review: string | null }>(
 			`SELECT ${INTENT_ROW}, ${REVISION_FIELDS},
+ (SELECT json_build_object('verified',s.verified,'runner',s.runner,'snapshot',
+   (SELECT max(j.id)::text FROM delivery.snapshot j WHERE j.state='green' AND j.candidate=s.verified))
+  FROM delivery.stream s) AS delivery_base,
  (SELECT coalesce(v.refreshed_review,v.review) FROM delivery.change v WHERE v.id=d.id
  AND d.verified_snapshot IS NOT NULL AND d.phase IN ('verifying','ready to sign')) AS revision_review,
  ${DETAIL_GATES} ${PROGRESS_FROM} WHERE i.id = $1`,
@@ -285,7 +289,7 @@ export const intentOps = [
 		name: 'intent.get',
 		kind: 'query',
 		description:
-			'One intent with everything it references: todos, artifacts, trace (newest first), its own gates and the global gates. For verified unsigned work, revision_review is the current digest for intent.submit refresh_review.',
+			'One intent with everything it references: todos, artifacts, trace (newest first), its own gates and the global gates. Use delivery_base.verified for new work. Its snapshot identifies the Git ref and runner is the trusted main revision. For verified unsigned work, revision_review is the current digest for intent.submit refresh_review.',
 		input: z.object({ intent: intentKey }),
 		run: async (ctx, { intent }) => intentDetail(ctx, await intentId(ctx, intent))
 	}),

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { columnOf, type Column } from '../src/lib/stages';
 import { useLocal } from './helpers/local';
 import { gateDef, recordingForge } from './helpers/fixtures';
-const { provide, ctx, run, sql } = useLocal('snapshot-intake');
+const { actors, provide, ctx, run, sql } = useLocal('snapshot-intake');
 afterEach(async () => {
 	provide('forge', null);
 });
@@ -66,6 +66,18 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await run('intent.update', { intent, branch, pr_number: 854 });
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('not_holder');
 	await run('intent.claim', { intent });
+	const other = await run('intent.create', { title: 'Unrelated idea' });
+	// A second session needs the cumulative verified commit, not a member's PR head.
+	const runner = '4'.repeat(40);
+	let base: { verified: string; runner: string; snapshot: string | null } | null = null;
+	const checkBase = async () => {
+		const input = { intent: other.id };
+		const { brief } = await run('intent.claim', input, actors.agent);
+		expect(brief.delivery_base).toEqual(base);
+		expect((await run('intent.get', input, actors.agent)).delivery_base).toEqual(base);
+		return brief.delivery_base;
+	};
+	await checkBase();
 	await expect(run('intent.submit', { intent, head: candidate })).rejects.toThrow(
 		'unreviewed_head'
 	);
@@ -82,8 +94,10 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$3)', [
 		'3'.repeat(40),
 		'1'.repeat(64),
-		'4'.repeat(40)
+		runner
 	]);
+	base = { verified: '3'.repeat(40), runner, snapshot: null };
+	await checkBase();
 	const { keepTicks } = await import('../api/ops/actor-ticks');
 	await keepTicks(ctx);
 	const ticks = (
@@ -105,7 +119,6 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await historyWait('merged');
 	await historyWait('live');
 	await run('intent.needs', { intent, needs: [] });
-	const other = await run('intent.create', { title: 'Unrelated idea' });
 	const unchanged = (await sql(BOARD_SQL)).find((c) => c.id === other.id);
 	expect(unchanged).toMatchObject({ phase: null, revision_state: null });
 	const pinned = async () => {
@@ -163,6 +176,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	const verify = async (tip: string, pass: boolean, subject = intent) => {
 		const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
 		await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, tip, manifest]);
+		await checkBase();
 		const before = sent.length;
 		await drain(ctx);
 		await drain(ctx);
@@ -182,6 +196,8 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 			JSON.stringify({ [key]: pass }),
 			JSON.stringify([{ key, value: Number(pass) }])
 		]);
+		if (pass) base = { verified: tip, runner, snapshot };
+		await checkBase();
 		return snapshot;
 	};
 	changePr = true;
@@ -272,7 +288,8 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	pr.reviews.nodes[0].id = 'changed';
 	await expect(replay(repaired)).rejects.toThrow('new_head_required');
 	pr.reviews.nodes[0].id = 'retry-review';
-	expect(await replay(repaired)).toMatchObject({ head: retry, revision_state: 'ready' });
+	const { verified } = await checkBase();
+	expect(await replay(verified)).toMatchObject({ head: retry, revision_state: 'ready' });
 	await expect(replay(repaired)).rejects.toThrow('retry_unavailable');
 	await board('building', 'ready', 'working');
 	await verify('e'.repeat(40), false);
