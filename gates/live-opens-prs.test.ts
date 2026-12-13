@@ -93,7 +93,7 @@ function fakeApi(open: { number: number; draft: boolean; node_id: string } | nul
 test('the forge opens a new PR into main, updates an open one, and marks a draft ready', async () => {
 	const { openOrUpdatePr } = await import('../api/forge-pr');
 	const fresh = fakeApi(null);
-	const o = { branch: BRANCH, title: 'T (I-299)', body: 'B', draft: false };
+	const o = { expectPr: null, branch: BRANCH, title: 'T (I-299)', body: 'B', draft: false };
 	expect(await openOrUpdatePr(fresh.call, 'MaiaCityCoop/maia.city', o)).toBe(301);
 	expect(fresh.calls[0].path).toBe(
 		`/repos/MaiaCityCoop/maia.city/pulls?head=MaiaCityCoop:${encodeURIComponent(BRANCH)}&state=open`
@@ -104,8 +104,18 @@ test('the forge opens a new PR into main, updates an open one, and marks a draft
 		body: { head: BRANCH, base: 'main', title: 'T (I-299)', body: 'B', draft: false }
 	});
 
+	const foreign = fakeApi({ number: 300, draft: true, node_id: 'PR_foreign' });
+	for (const expectPr of [null, 301]) {
+		await expect(
+			openOrUpdatePr(foreign.call, 'MaiaCityCoop/maia.city', { ...o, expectPr })
+		).rejects.toThrow('Live receipt');
+	}
+	expect(foreign.calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+
 	const draft = fakeApi({ number: 300, draft: true, node_id: 'PR_x' });
-	expect(await openOrUpdatePr(draft.call, 'MaiaCityCoop/maia.city', o)).toBe(300);
+	expect(await openOrUpdatePr(draft.call, 'MaiaCityCoop/maia.city', { ...o, expectPr: 300 })).toBe(
+		300
+	);
 	expect(draft.calls[1]).toEqual({
 		method: 'PATCH',
 		path: '/repos/MaiaCityCoop/maia.city/pulls/300',
@@ -114,11 +124,11 @@ test('the forge opens a new PR into main, updates an open one, and marks a draft
 	expect(JSON.stringify(draft.calls[2])).toContain('markPullRequestReadyForReview');
 
 	const ready = fakeApi({ number: 302, draft: false, node_id: 'PR_y' });
-	await openOrUpdatePr(ready.call, 'MaiaCityCoop/maia.city', o);
+	await openOrUpdatePr(ready.call, 'MaiaCityCoop/maia.city', { ...o, expectPr: 302 });
 	expect(ready.calls.map((c) => c.method)).toEqual(['GET', 'PATCH']);
 	// A worker that keeps its draft open asks for it: the draft stays a draft.
 	const kept = fakeApi({ number: 303, draft: true, node_id: 'PR_z' });
-	await openOrUpdatePr(kept.call, 'MaiaCityCoop/maia.city', { ...o, draft: true });
+	await openOrUpdatePr(kept.call, 'MaiaCityCoop/maia.city', { ...o, expectPr: 303, draft: true });
 	expect(kept.calls.map((c) => c.method)).toEqual(['GET', 'PATCH']);
 });
 

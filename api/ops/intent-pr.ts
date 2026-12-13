@@ -1,3 +1,6 @@
+import { reserveBranch } from './pr-ownership';
+import { RULE_SCORES_BRANCH, PrTargetMismatch } from '../forge-pr';
+import { assertRevisionEditable } from './delivery';
 import { appendTrace } from './trace';
 import * as z from 'zod';
 import { STATE_IS, STATE_IN, HOLDABLE } from '../intent-lifecycle';
@@ -12,7 +15,7 @@ import { heldBranch } from './gate-from-branch';
 import { intentKey, intentId, editing, holderOf } from './intent-edit';
 import { defineOp, OpError, type OpContext } from './registry';
 
-const PROTECTED = new Set(['main', 'next', 'live']);
+const PROTECTED = new Set(['main', 'next', 'live', RULE_SCORES_BRANCH]);
 
 /** Only a feature branch may get an intent PR. */
 const featureBranch = (b: string) => /^[\w][\w./-]*$/.test(b) && !PROTECTED.has(b);
@@ -29,13 +32,11 @@ async function currentPrRequest(
 	token: number
 ) {
 	if (!featureBranch(branch) || !Number.isSafeInteger(token) || token <= 0) return false;
-	const [current] = await ctx.db.query(`SELECT 1 FROM intent WHERE ${REQUESTED}`, [
-		id,
-		branch,
-		holder,
-		token
-	]);
-	return !!current;
+	const [current] = await ctx.db.query<{ pr_number: number | null }>(
+		`SELECT pr_number FROM intent WHERE ${REQUESTED}`,
+		[id, branch, holder, token]
+	);
+	return current;
 }
 
 export async function linkRequestedPr(
@@ -76,22 +77,23 @@ export async function deliverRequestedPr(
 		);
 		if (!row) throw Error('PR reservation changed');
 	};
-	if (
-		!intent ||
-		!holder ||
-		!token ||
-		w.files ||
-		!(await currentPrRequest(ctx, intent, w.branch, holder, token))
-	) {
+	const current =
+		intent &&
+		holder &&
+		token &&
+		!w.files &&
+		(await currentPrRequest(ctx, intent, w.branch, holder, token));
+	if (!current || !intent || !holder || !token) {
 		await mark('stale_before_send');
 		throw Error('Stale PR request before send');
 	}
 	let number: number;
 	try {
-		number = await open(w);
+		number = await open({ ...w, expectPr: current.pr_number });
 	} catch (e) {
 		// A definite refusal can follow normal outbox backoff. Transport failure is ambiguous.
-		if (e instanceof Error && /^github \S+: (401|403|404|410|422|429)\b/.test(e.message))
+		if (e instanceof PrTargetMismatch) await mark('stale_before_send');
+		else if (e instanceof Error && /^github \S+: (401|403|404|410|422|429)\b/.test(e.message))
 			await mark(null);
 		throw e;
 	}
@@ -187,6 +189,24 @@ async function refreshApproval(
 	});
 }
 
+async function submissionDependencies(t: OpContext, id: string, pr: number, branch: string) {
+	const [ready] = await t.db.query(
+		`SELECT id FROM intent WHERE id=$1 AND branch=$2 AND pr_number=$3 AND ${STATE_IS('state', 'working')} AND needs_decision IS NULL FOR UPDATE`,
+		[id, branch, pr]
+	);
+	if (!ready) throw new OpError(400, 'not_ready');
+	await reserveBranch(t, id, branch, true);
+	if ((await waitsOf(t, [id])).get(id)?.length || (await openTodos(t, id)).length)
+		throw new OpError(400, 'open_work');
+	await assertPolicyCoverage(t, id);
+	const deps = await t.db.query<{ id: string; level: string; revision: string | null }>(
+		dependencies('$1'),
+		[id]
+	);
+	if (deps.some((d) => d.revision === null)) throw new OpError(403, 'not_admitted');
+	return deps;
+}
+
 export const intentPrOps = [
 	defineOp({
 		name: 'intent.submit',
@@ -214,19 +234,7 @@ export const intentPrOps = [
 				throw new OpError(400, 'refresh_unavailable');
 			const approval = await reviewedHead(ctx, pr, target, branch, i.head);
 			return editing(ctx, id, async (t, id) => {
-				const [ready] = await t.db.query(
-					`SELECT id FROM intent WHERE id=$1 AND branch=$2 AND pr_number=$3 AND ${STATE_IS('state', 'working')} AND needs_decision IS NULL FOR UPDATE`,
-					[id, branch, pr]
-				);
-				if (!ready) throw new OpError(400, 'not_ready');
-				if ((await waitsOf(t, [id])).get(id)?.length || (await openTodos(t, id)).length)
-					throw new OpError(400, 'open_work');
-				await assertPolicyCoverage(t, id);
-				const deps = await t.db.query<{ id: string; level: string; revision: string | null }>(
-					dependencies('$1'),
-					[id]
-				);
-				if (deps.some((d) => d.revision === null)) throw new OpError(403, 'not_admitted');
+				const deps = await submissionDependencies(t, id, pr, branch);
 				const review = admissionDigest(id, target, approval, deps);
 				const [previous] = await t.db.query<Admitted>(
 					`SELECT head,review,state,pr_chain,coalesce(refreshed_review,review) as effective,admitted_review_id as original FROM delivery.change
@@ -303,6 +311,8 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 A
 				const holder = holderOf(ctx);
 				if (!new RegExp(`\\(I-${seq}\\)\\s*$`).test(i.title))
 					throw new OpError(400, `bad_input: the title must end with "(I-${seq})"`);
+				await assertRevisionEditable(ctx, id);
+				await reserveBranch(ctx, id, branch);
 				const row = await queue(ctx, {
 					kind: 'pr',
 					holder,

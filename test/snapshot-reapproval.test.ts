@@ -59,6 +59,14 @@ async function staged(pr: number, seed: string) {
 		const { challenge } = await run('release.challenge', { release, digest });
 		return { release, response: sign(challenge) };
 	};
+	const { intent, branch } = original;
+	const { seq, revision_state } = await run('intent.get', { intent });
+	expect(revision_state).toBe('verified');
+	await expect(run('intent.pr', { intent, title: 'Edit (I-' + seq + ')' })).rejects.toThrow(
+		'revision_pinned'
+	);
+	expect(await sql('select id from forge_outbox where key=$1', ['pr:' + branch])).toEqual([]);
+	expect(recorder.attempted).toEqual([]);
 	const old = await run('release.pending');
 	const stale = await assertion(old);
 	async function finish(chain?: number[]) {

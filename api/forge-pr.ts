@@ -38,6 +38,8 @@ export function githubPrCall(send: PrCall): PrCall {
 
 /** What the outbox asks for: the branch's PR into main, with this title and body. */
 export type PrWrite = {
+	/** Live's current PR link, or null for create-only. Only the recording job omits it. */
+	expectPr?: number | null;
 	branch: string;
 	title: string;
 	body: string;
@@ -79,12 +81,15 @@ async function commitFiles(call: PrCall, repo: string, o: PrWrite) {
 	else await call('POST', `/repos/${repo}/git/refs`, { ref: `refs/${ref}`, sha: commit.sha });
 }
 
+export class PrTargetMismatch extends Error {}
+
 const READY = `mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) {
 	clientMutationId } }`;
 
 /** Opens or updates the PR of the branch into main; returns its number. */
 export async function openOrUpdatePr(call: PrCall, repo: string, o: PrWrite): Promise<number> {
 	if (o.files?.length) await commitFiles(call, repo, o);
+	else if (o.branch === RULE_SCORES_BRANCH) throw new PrTargetMismatch('Reserved PR branch');
 	const owner = repo.split('/')[0];
 	const [pr] = z
 		.array(targetPr)
@@ -97,6 +102,10 @@ export async function openOrUpdatePr(call: PrCall, repo: string, o: PrWrite): Pr
 				{ repo, branch: o.branch, base: 'main' }
 			)
 		);
+	// A branch name does not authorize editing an existing PR. Check the Live
+	// receipt before any metadata write, draft promotion or replacement creation.
+	if (!o.files?.length && (pr?.number ?? null) !== o.expectPr)
+		throw new PrTargetMismatch('PR does not match Live receipt');
 	if (!pr) {
 		const made = (await call('POST', `/repos/${repo}/pulls`, {
 			head: o.branch,

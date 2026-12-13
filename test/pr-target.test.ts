@@ -1,6 +1,6 @@
 import { afterEach, test, expect } from 'bun:test';
 import { rejects } from 'node:assert/strict';
-import { githubPrCall, openOrUpdatePr } from '../api/forge-pr';
+import { githubPrCall, openOrUpdatePr, PrTargetMismatch } from '../api/forge-pr';
 import { readPulls } from '../api/forge';
 import { currentApprovals } from '../api/ops/admission';
 import { useNetwork } from '../api/services/transport';
@@ -28,7 +28,8 @@ test('the App selects only the exact main target and never patches a mismatched 
 		calls.push(method + ' ' + path);
 		return { number: 6 };
 	});
-	const write = () => openOrUpdatePr(call, repo, { branch, title: 'T', body: '', draft: false });
+	const write = (expectPr: number | null | undefined) =>
+		openOrUpdatePr(call, repo, { branch, title: 'T', body: '', draft: false, expectPr });
 	for (const bad of [
 		{ state: 'closed' },
 		{ base: ref('next') },
@@ -39,15 +40,18 @@ test('the App selects only the exact main target and never patches a mismatched 
 		{ base: ref('main', 'owner/other') }
 	]) {
 		result = [{ ...pr, ...bad }];
-		await rejects(write());
+		await rejects(write(5));
 	}
 	result = [pr, pr];
-	await rejects(write());
+	await rejects(write(5));
 	expect(calls).toEqual([]);
 	result = [pr];
-	expect(await write()).toBe(5);
+	for (const expected of [undefined, null, 6]) await rejects(write(expected), PrTargetMismatch);
+	expect(calls).toEqual([]);
+	expect(await write(5)).toBe(5);
 	result = [];
-	expect(await write()).toBe(6);
+	for (const expected of [undefined, 5]) await rejects(write(expected), PrTargetMismatch);
+	expect(await write(null)).toBe(6);
 	expect(calls).toEqual(['PATCH /repos/owner/repo/pulls/5', 'POST /repos/owner/repo/pulls']);
 });
 test('release rechecks require explicit queue and auto-merge facts for the approved head', async () => {

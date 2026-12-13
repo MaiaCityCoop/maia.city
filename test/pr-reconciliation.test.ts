@@ -1,17 +1,28 @@
 import { expect, test } from 'bun:test';
 import { recordingForge } from './helpers/fixtures';
+import { activate } from './helpers/verified-batch';
 import { useLocal } from './helpers/local';
 
-let open: () => Promise<number>;
-let calls = 0;
-const { ctx, run, sql } = useLocal('pr-reconciliation', {
-	forge: recordingForge({
-		openPr: async () => {
-			calls++;
-			return open();
+const approved = {
+	branch: 'codex/send-before-admission',
+	head: '4'.repeat(40),
+	review: 'approval'
+};
+let open: (write: import('../api/forge').PrWrite) => Promise<number>;
+const recorder = recordingForge({
+	pulls: async () => ({
+		72: {
+			conflict: false,
+			review: false,
+			queued: false,
+			checks: [],
+			approved
 		}
-	}).forge
+	}),
+	openPr: (write) => open(write)
 });
+const { ctx, run, sql } = useLocal('pr-reconciliation', { forge: recorder.forge });
+const { attempted } = recorder;
 async function setup(branch: string) {
 	const { id: intent } = await run('intent.create', { title: 'Lease', state: 'working' });
 	const {
@@ -32,10 +43,70 @@ async function setup(branch: string) {
 		)[0];
 	return { request, release, receipt, row, intent };
 }
+test('the PR send and admission exclude each other until the receipt is linked', async () => {
+	const { drain } = await import('../api/ops/forge-outbox');
+	await activate(sql);
+	const { branch, head } = approved;
+	const { request, intent, row } = await setup(branch);
+	await run('intent.update', { intent, pr_number: 72 });
+	const submit = () => run('intent.submit', { intent, head });
+	const before = attempted.length;
+	open = async () => {
+		throw Error('github /pulls: 403 refused');
+	};
+	expect((await request()).sent).toBe('queued');
+	const pending = await row();
+	await run('intent.update', { intent, branch, pr_number: 72, title: 'Still ours' });
+	for (const patch of [{ pr_number: 73 }, { pr_number: null }, { branch: 'codex/changed' }]) {
+		await expect(run('intent.update', { intent, ...patch })).rejects.toThrow('pr_pending');
+	}
+
+	await expect(submit()).rejects.toThrow('pr_pending');
+	expect(await row()).toEqual(pending);
+	expect(attempted.length - before).toBe(1);
+	open = async () => {
+		expect((await row()).error).toBe('unconfirmed');
+		await expect(submit()).rejects.toThrow('pr_pending');
+		expect(await sql('select id from delivery.change where intent=$1', [intent])).toEqual([]);
+		return 72;
+	};
+	await sql('UPDATE forge_outbox SET not_before=now() WHERE id=$1', [pending.id]);
+	await drain(ctx);
+	const sent = await row();
+	expect(sent.sent_at).toBeTruthy();
+	const other = await setup(branch);
+	await expect(run('intent.update', { intent: other.intent, pr_number: 83 })).rejects.toThrow(
+		'revision_pinned'
+	);
+	await run('intent.update', { intent: other.intent, branch: 'codex/other', pr_number: 83 });
+	await expect(run('intent.update', { intent: other.intent, branch })).rejects.toThrow(
+		'revision_pinned'
+	);
+	await run('intent.update', { intent: other.intent, branch, pr_number: null });
+
+	await expect(other.request()).rejects.toThrow('revision_pinned');
+	expect(await other.receipt()).toBeNull();
+	expect(await row()).toEqual(sent);
+	expect(attempted.slice(before).map((w) => w.expectPr)).toEqual([72, 72]);
+	const { revision } = await submit();
+	for (const state of ['ready', 'checking']) {
+		if (state === 'checking') await sql('select id from delivery.take()');
+		expect(await sql('select state from delivery.change where id=$1', [revision])).toEqual([
+			{ state }
+		]);
+		await expect(request()).rejects.toThrow('revision_pinned');
+		await expect(other.request()).rejects.toThrow('revision_pinned');
+		expect(await row()).toEqual(sent);
+		expect(
+			await sql('select id from forge_outbox where key=$1 and sent_at is null', ['pr:' + branch])
+		).toEqual([]);
+		expect(attempted.slice(before).map((w) => w.expectPr)).toEqual([72, 72]);
+	}
+});
 test('loss of lease during open preserves the receipt, never links or resends it', async () => {
 	const { drain } = await import('../api/ops/forge-outbox');
 	const { request, release, receipt, row, intent } = await setup('codex/transfer-in-flight');
-	const before = calls;
+	const before = attempted.length;
 	open = async () => {
 		expect((await row()).error).toBe('unconfirmed');
 		await release();
@@ -46,16 +117,21 @@ test('loss of lease during open preserves the receipt, never links or resends it
 	expect(await receipt()).toBeNull();
 	const held = await row();
 	expect(held).toMatchObject({ sent_at: null, error: 'unconfirmed: PR #485' });
+	await expect(run('intent.update', { intent, pr_number: 485 })).rejects.toThrow('pr_pending');
+	await expect(run('intent.update', { intent, branch: 'codex/abandon' })).rejects.toThrow(
+		'pr_pending'
+	);
+
 	expect(held.parked_at).toBeTruthy();
 	expect((await request()).sent).toBe('none');
 	await Promise.all([drain(ctx), drain(ctx)]);
 	expect(await row()).toEqual(held);
-	expect(calls - before).toBe(1);
+	expect(attempted.slice(before).map((w) => w.expectPr)).toEqual([null]);
 });
 test('unknown acceptance survives a drain lease and a fresh request', async () => {
 	const { drain } = await import('../api/ops/forge-outbox');
 	const { request, receipt, row } = await setup('codex/ack-lost');
-	const before = calls;
+	const before = attempted.length;
 	open = async () => {
 		throw Error('response lost');
 	};
@@ -67,13 +143,13 @@ test('unknown acceptance survives a drain lease and a fresh request', async () =
 	expect((await request()).sent).toBe('none');
 	expect(await receipt()).toBeNull();
 	expect(await row()).toEqual(held);
-	expect(calls - before).toBe(1);
+	expect(attempted.length - before).toBe(1);
 });
 test('a stale queued request is held before network I/O and never recorded sent', async () => {
 	const { drain } = await import('../api/ops/forge-outbox');
 	const { transaction } = await import('../api/ops/tx');
 	const { request, receipt, row, release } = await setup('codex/stale-before');
-	const before = calls;
+	const before = attempted.length;
 	open = async () => {
 		throw Error('github /pulls: 403 refused');
 	};
@@ -94,7 +170,7 @@ test('a stale queued request is held before network I/O and never recorded sent'
 	await transaction(ctx, async (t) => {
 		await drain(t);
 	});
-	expect(calls - before).toBe(1);
+	expect(attempted.length - before).toBe(1);
 	await release();
 	await drain(ctx);
 	expect(await row()).toMatchObject({
@@ -104,5 +180,30 @@ test('a stale queued request is held before network I/O and never recorded sent'
 		sent_at: null
 	});
 	expect(await receipt()).toBeNull();
-	expect(calls - before).toBe(1);
+	expect(attempted.length - before).toBe(1);
+});
+
+test('PR identity changed at GitHub stops at lookup and leaves the original link intact', async () => {
+	const { drain } = await import('../api/ops/forge-outbox');
+	const { openOrUpdatePr } = await import('../api/forge-pr');
+	const { intent, request, receipt, row } = await setup('codex/target-mismatch');
+	await run('intent.update', { intent, pr_number: 73 });
+	const methods: string[] = [];
+	open = (write) =>
+		openOrUpdatePr(
+			async (method) => {
+				methods.push(method);
+				return [{ number: 74, node_id: 'changed', draft: false }];
+			},
+			'owner/repo',
+			write
+		);
+	expect((await request()).sent).toBe('none');
+	const held = await row();
+	expect(held).toMatchObject({ sent_at: null, error: 'stale_before_send' });
+	expect(held.parked_at).toBeTruthy();
+	await drain(ctx);
+	expect(await row()).toEqual(held);
+	expect(await receipt()).toBe(73);
+	expect(methods).toEqual(['GET']);
 });

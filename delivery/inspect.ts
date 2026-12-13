@@ -32,7 +32,7 @@ type Status = {
 };
 
 // Probe the catalog first so the same command works before installation.
-// Both triggers must still enforce the cutover on ordinary writes.
+// Require both outbox fences and the row-level AFTER INSERT OR UPDATE OF pr_number guard (21).
 const readiness = `
  select not exists (
    select from unnest(array['delivery.stream','delivery.snapshot','delivery.policy',
@@ -47,6 +47,14 @@ const readiness = `
    where a.attrelid=to_regclass('delivery.change') and a.attname='pr_chain' and not a.attisdropped
      and a.atttypid='integer[]'::regtype and a.attnotnull
      and pg_get_expr(d.adbin,d.adrelid)=$default$'{}'::integer[]$default$
+ ) and exists (
+   select from pg_attribute a join pg_index i on i.indrelid=a.attrelid and i.indkey[0]=a.attnum
+     join pg_trigger t on t.tgrelid=a.attrelid
+   where a.attrelid=to_regclass('public.intent') and a.attname='pr_number' and not a.attisdropped
+     and i.indexrelid=to_regclass('public.intent_pr_unique') and i.indisunique and i.indisvalid
+     and i.indnkeyatts=1 and pg_get_expr(i.indpred,i.indrelid)='(pr_number IS NOT NULL)'
+     and t.tgname='reserve_pr_history' and t.tgfoid=to_regproc('delivery.reserve_pr_history')
+     and t.tgenabled in ('O','A') and t.tgtype=21 and t.tgattr::text=a.attnum::text
  ) and exists (
    select from pg_attribute where attrelid=to_regclass('delivery.board')
      and attname='verified_snapshot' and not attisdropped

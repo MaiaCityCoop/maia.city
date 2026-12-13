@@ -19,7 +19,7 @@ const { provide, run } = useBrain('session-files');
 
 const PUSHED = 'a'.repeat(40);
 const ELSEWHERE = 'b'.repeat(40);
-const BRANCH = 'avenMAIA/i-session-files';
+let claimedBranch: string;
 const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
 const log = new TextEncoder().encode('a run log');
 const AT_PUSHED: Record<string, Uint8Array> = {
@@ -30,7 +30,7 @@ const AT_PUSHED: Record<string, Uint8Array> = {
 
 async function fakeGithub() {
 	const { forge } = recordingForge({
-		history: async (ref) => (ref === BRANCH ? [PUSHED] : [ELSEWHERE]),
+		history: async (ref) => (ref === claimedBranch ? [PUSHED] : [ELSEWHERE]),
 		raw: async (path, sha) => {
 			if (sha !== PUSHED || !(path in AT_PUSHED)) throw new Error(`no ${path} at ${sha}`);
 			return AT_PUSHED[path];
@@ -44,7 +44,8 @@ let nextPr = 9281;
 async function claimed(title: string) {
 	const i = await run('intent.create', { title }, ada);
 	await run('intent.claim', { intent: i.id }, ada);
-	await run('intent.update', { intent: i.id, branch: BRANCH, pr_number: nextPr++ }, ada);
+	claimedBranch = 'avenMAIA/i-session-files-' + i.id;
+	await run('intent.update', { intent: i.id, branch: claimedBranch, pr_number: nextPr++ }, ada);
 	return i.id as string;
 }
 

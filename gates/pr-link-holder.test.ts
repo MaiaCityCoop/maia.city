@@ -99,8 +99,15 @@ test('queued writes and late receipts cannot follow a fresh lease of the very sa
 	expect(opened).toBe(before);
 	expect(await audit()).toEqual([{ body, error: 'unconfirmed', sent_at: null }]);
 	// The held branch cannot be resent. Unrelated requests remain available.
-	await run('intent.update', { intent, branch: 'codex/independent' });
-	expect((await run('intent.pr', input)).sent).toBe('sent');
+	await expect(run('intent.update', { intent, branch: 'codex/abandon' })).rejects.toThrow(
+		'pr_pending'
+	);
+	const independent = await create();
+	await run('intent.claim', independent);
+	await run('intent.update', { intent: independent.intent, branch: 'codex/independent' });
+	expect((await run('intent.pr', independent)).sent).toBe('sent');
 	expect(opened).toBe(before + 1);
-	expect(await pr(intent)).toBe(7000 + opened);
+	expect(await pr(independent.intent)).toBe(7000 + opened);
+	expect(await pr(intent)).toBeNull();
+	expect(await audit()).toEqual([{ body, error: 'unconfirmed', sent_at: null }]);
 });

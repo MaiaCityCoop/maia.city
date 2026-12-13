@@ -26,6 +26,14 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 			"alter table delivery.change alter column pr_chain set default '{}'"
 		],
 		[
+			'alter table public.intent disable trigger reserve_pr_history',
+			'alter table public.intent enable trigger reserve_pr_history'
+		],
+		[
+			'alter index public.intent_pr_unique rename to missing',
+			'alter index public.missing rename to intent_pr_unique'
+		],
+		[
 			'alter function delivery.valid_pr(forge_outbox) rename to missing',
 			'alter function delivery.missing(forge_outbox) rename to valid_pr'
 		],

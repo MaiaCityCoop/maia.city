@@ -143,6 +143,9 @@ async function issuer(runner: string) {
 }
 
 async function migrate(db: pg.Pool) {
+	await db.query(`create table intent(id uuid primary key, pr_number serial, branch text);
+ create unique index intent_pr_unique on intent(pr_number) where pr_number is not null;
+ create table intent_need(intent_id uuid,need_id uuid,level text)`);
 	await db.query(
 		readFileSync(
 			new URL('../db/migrations/env/20261209232522_forge_outbox.sql', import.meta.url),
@@ -161,9 +164,49 @@ async function migrate(db: pg.Pool) {
 		'20261213002100_delivery_reapproval.sql',
 		'20261213002200_delivery_pr_fence.sql',
 		'20261213002300_delivery_review.sql',
-		'20261213005440_delivery_pr_chain.sql'
+		'20261213005440_delivery_pr_chain.sql',
+		'20261213010014_delivery_pr_history.sql'
 	]) {
 		await db.query(readFileSync(new URL('../db/migrations/env/' + file, import.meta.url), 'utf8'));
+	}
+}
+
+// A contender starts before the replacement commits. The unique index blocks
+// it, then the ownership trigger must see the newly committed PR history.
+async function racePrLink(db: pg.Pool) {
+	const owner = randomUUID();
+	await db.query('insert into intent(id,pr_number) values($1,90001)', [owner]);
+	const writer = await db.connect();
+	const rival = await db.connect();
+	try {
+		const [{ pid }] = (await rival.query('select pg_backend_pid() as pid')).rows;
+		await writer.query('begin');
+		await writer.query(
+			`insert into delivery.change(intent,head,review,admitted_review_id,review_epoch,refreshed_review,pr_chain)
+ values ($1,repeat('a',40),repeat('1',64),'original',1,repeat('2',64),array[90001,90002])`,
+			[owner]
+		);
+		await writer.query('update intent set pr_number=90002 where id=$1', [owner]);
+		const result = rival
+			.query('insert into intent(id,pr_number) values($1,90001)', [randomUUID()])
+			.then(
+				() => null,
+				(e: Error) => e.message
+			);
+		const until = performance.now() + 5000;
+		while (
+			!(await writer.query('select 1 where pg_backend_pid()=any(pg_blocking_pids($1))', [pid]))
+				.rowCount
+		)
+			assert(performance.now() < until, 'Rival never waited for the original PR');
+		await writer.query('commit');
+		assert.equal(await result, 'PR belongs to another intent');
+		await writer.query('delete from delivery.change where intent=$1', [owner]);
+		await writer.query('delete from intent where id=$1', [owner]);
+		console.log('Concurrent relink refused after committed PR replacement.');
+	} finally {
+		writer.release(true);
+		rival.release(true);
 	}
 }
 
@@ -172,6 +215,7 @@ async function seed(db: pg.Pool, dir: string, git: Git) {
 	const one = async (sql: string, p: unknown[] = []) => (await rows(sql, p))[0];
 
 	await migrate(db);
+	await racePrLink(db);
 	const repo = await repository(dir, git);
 	const { work, base, runtime } = repo;
 	await assert.rejects(
@@ -184,9 +228,6 @@ async function seed(db: pg.Pool, dir: string, git: Git) {
 		base,
 		work.policy
 	]);
-	await rows(
-		'create table intent(id uuid primary key, pr_number serial, branch text); create table intent_need(intent_id uuid,need_id uuid,level text)'
-	);
 	const approvals = new Map<number, { head: string; review: string; branch: string }>();
 	const batches: number[] = [];
 	const admit = async (h: string, d: string[] = [], i = randomUUID()) => {

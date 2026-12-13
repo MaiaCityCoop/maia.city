@@ -17,7 +17,7 @@ const person = { id: 'u-sam', name: 'Sam', role: 'admin', liveRole: 'admin', age
 const PUSHED = '1'.repeat(40);
 const OLDER = '2'.repeat(40);
 const ELSEWHERE = '3'.repeat(40);
-const BRANCH = 'avenMAIA/i-from-branch';
+let claimedBranch: string;
 const bytes = (s: string) => new TextEncoder().encode(s);
 
 /** The branch at PUSHED, against main: two gate files changed, and files no gate measures. */
@@ -41,7 +41,7 @@ let gates: Record<string, { id: string; def_hash: string }> = {};
 
 async function fakeGithub(onRead?: () => Promise<void>) {
 	const { forge } = recordingForge({
-		history: async (ref) => (ref === BRANCH ? [PUSHED, OLDER] : [ELSEWHERE]),
+		history: async (ref) => (ref === claimedBranch ? [PUSHED, OLDER] : [ELSEWHERE]),
 		compare: async (base, head) => {
 			if (base !== 'main' || head !== PUSHED) throw new Error(`compared ${base}...${head}`);
 			return COMPARE;
@@ -82,7 +82,8 @@ let nextPr = 9228;
 async function claimed(title: string, by = ada) {
 	const i = await run('intent.create', { title }, by);
 	const c = await run('intent.claim', { intent: i.id }, by);
-	await run('intent.update', { intent: i.id, branch: BRANCH, pr_number: nextPr++ }, by);
+	claimedBranch = 'avenMAIA/i-from-branch-' + i.id;
+	await run('intent.update', { intent: i.id, branch: claimedBranch, pr_number: nextPr++ }, by);
 	return { id: i.id as string, token: c.claim.token as number };
 }
 

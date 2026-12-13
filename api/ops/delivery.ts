@@ -50,4 +50,5 @@ export async function assertRevisionEditable(ctx: OpContext, id: string, patch?:
 		[id]
 	);
 	if (pinned) throw new OpError(400, 'revision_pinned');
+	return row;
 }

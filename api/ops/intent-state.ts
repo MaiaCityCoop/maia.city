@@ -1,3 +1,4 @@
+import { assertNoPendingPr, reserveBranch } from './pr-ownership';
 import * as z from 'zod';
 import { forward, HOLDABLE, isDelivered, MOVE_SQL, STATES } from '../intent-lifecycle';
 import { intentKey, editing, holderOf, title, type Write, TXID } from './intent-edit';
@@ -174,8 +175,17 @@ export const intentStateOps = [
 		}),
 		run: async (ctx, i) => {
 			return editing(ctx, i.intent, async (ctx, id) => {
-				if (i.branch !== undefined || i.pr_number !== undefined)
-					await assertRevisionEditable(ctx, id, i);
+				if (i.branch !== undefined || i.pr_number !== undefined) {
+					const prior = await assertRevisionEditable(ctx, id, i);
+					if (prior) {
+						const branch = i.branch === undefined ? prior.branch : i.branch;
+						const pr = i.pr_number === undefined ? prior.pr_number : i.pr_number;
+						// The intent row lock fences new requests by this owner. An unlinked draft may share a branch.
+						if (prior.branch && (!pr || branch !== prior.branch))
+							await assertNoPendingPr(ctx, prior.branch, id);
+						if (branch && pr) await reserveBranch(ctx, id, branch, true);
+					}
+				}
 				// I-43: an open PR ends the delegation; the agent's work now lives on the PR.
 				const [w] = await ctx.db.query<Write & { was_delegated: string | null; state: string }>(
 					`WITH before AS (SELECT delegate_to FROM intent WHERE id = $1)
