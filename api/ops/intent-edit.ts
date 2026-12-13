@@ -60,7 +60,7 @@ export async function fence(ctx: OpContext, ids: string[]) {
 	const held = await ctx.db.query<Holding>(
 		`/* fence */ SELECT c.holder, c.agent, c.actor, c.expires_at FROM claim c JOIN intent i ON i.id = c.intent_id
 		 WHERE c.intent_id = ANY($1::uuid[]) AND c.holder IS NOT NULL AND c.expires_at > now()
-		   AND i.state = ANY($2::text[])`,
+		   AND i.state = ANY($2::text[]) ORDER BY c.intent_id FOR UPDATE OF c`,
 		[ids, HOLDABLE]
 	);
 	const other = held.find((c) => c.holder !== holderOf(ctx));

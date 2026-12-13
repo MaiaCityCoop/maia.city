@@ -43,25 +43,35 @@ type Claim = { token: number; expires_at: string };
 // A claim must still belong to this exact lease when the database acts.
 const HELD = 'intent_id=$1 and holder=$2 and token=$3 and expires_at>clock_timestamp()';
 
+const lockClaim = (ctx: OpContext, id: string) =>
+	ctx.db.query(`SELECT pg_advisory_xact_lock(${CLAIM_LOCK('$1::uuid::text')})`, [id]);
+
+// Observation takes the same lock. Read again after waiting so a committed
+// Live receipt ends the lease even when the intent still says working.
+async function claimable(ctx: OpContext, id: string) {
+	await lockClaim(ctx, id);
+	const intent = await one(
+		ctx.db.query<{ state: string }>(
+			`SELECT CASE WHEN d.phase='live' THEN d.phase ELSE i.state END AS state
+			 FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id WHERE i.id=$1`,
+			[id]
+		)
+	);
+	if (!HOLDABLE.includes(intent.state)) throw new OpError(400, `not_claimable: ${intent.state}`);
+	return intent;
+}
+
 export const claimOps = [
 	defineOp({
 		name: 'intent.claim',
 		kind: 'mutation',
 		description:
-			"Claim an idea, defined or working intent for this session (an idea before your first edit on it, delegated or not: it stays an idea and shows under Building, I-187) and get its brief plus { token, expires_at }: the intent as intent.get, cut to what the work needs (its own gates, not the global ones; the newest 10 trace titles and trace_count; artifacts by id, kind and title), small enough to keep (I-216). Read the rest with intent.get. A defined intent moves to working. Refused with 'claimed' while another session's lease runs; claiming again in the same session renews it. Every execute of this session renews it and answers the board's unread messages for it under board (I-280); intent.heartbeat renews it by itself (default lease 10 minutes), free it with intent.release; it ends by itself when the intent is merged or archived (I-245). While you hold it, every other session's edit of the intent is refused (claimed, I-201); one refused that way stops before any edit and may leave you an intent.message.",
+			"Claim an idea, defined or working intent for this session (an idea before your first edit on it, delegated or not: it stays an idea and shows under Building, I-187) and get its brief plus { token, expires_at }: the intent as intent.get, cut to what the work needs (its own gates, not the global ones; the newest 10 trace titles and trace_count; artifacts by id, kind and title), small enough to keep (I-216). Read the rest with intent.get. A defined intent moves to working. Refused with 'claimed' while another session's lease runs; claiming again in the same session renews it. Every execute of this session renews it and answers the board's unread messages for it under board (I-280); intent.heartbeat renews it by itself (default lease 10 minutes), free it with intent.release; it ends by itself when the intent goes live, is merged or is archived (I-245). While you hold it, every other session's edit of the intent is refused (claimed, I-201); one refused that way stops before any edit and may leave you an intent.message.",
 		input: z.object({ intent: intentKey, lease_s: z.number().int().min(60).max(3600).optional() }),
 		run: async (ctx, i) => {
 			const { id, claim } = await transaction(ctx, async (ctx) => {
 				const id = await intentId(ctx, i.intent);
-				// I-289: waits for the edits under way (they hold it shared) and holds off new ones.
-				await ctx.db.query(`SELECT pg_advisory_xact_lock(${CLAIM_LOCK('$1::text')})`, [id]);
-				const intent = await one(
-					ctx.db.query<{ state: string }>('SELECT state FROM intent WHERE id = $1', [id])
-				);
-				// I-187: any idea is claimed to be defined, delegated or not; it stays an idea until the
-				// session defines it, and the board shows it under Building with its holder.
-				if (!HOLDABLE.includes(intent.state))
-					throw new OpError(400, `not_claimable: ${intent.state}`);
+				const intent = await claimable(ctx, id);
 				const holder = holderOf(ctx);
 				const [before] = await ctx.db.query<{
 					holder: string | null;
@@ -71,15 +81,15 @@ export const claimOps = [
 				// One statement decides: free, released, lapsed, or ours to renew.
 				const [c] = await ctx.db.query<Claim>(
 					`INSERT INTO claim (intent_id, holder, agent, actor, user_id, expires_at)
-				 VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))
+				 VALUES ($1, $2, $3, $4, $5, statement_timestamp() + make_interval(secs => $6))
 				 ON CONFLICT (intent_id) DO UPDATE SET
-				   token = CASE WHEN claim.holder = excluded.holder AND claim.expires_at > now()
+				   token = CASE WHEN claim.holder = excluded.holder AND claim.expires_at > statement_timestamp()
 				                THEN claim.token ELSE claim.token + 1 END,
-				   claimed_at = CASE WHEN claim.holder = excluded.holder AND claim.expires_at > now()
-				                THEN claim.claimed_at ELSE now() END,
+				   claimed_at = CASE WHEN claim.holder = excluded.holder AND claim.expires_at > statement_timestamp()
+				                THEN claim.claimed_at ELSE statement_timestamp() END,
 				   holder = excluded.holder, agent = excluded.agent, actor = excluded.actor,
 				   user_id = excluded.user_id, expires_at = excluded.expires_at
-				 WHERE claim.holder IS NULL OR claim.expires_at <= now() OR claim.holder = excluded.holder
+				 WHERE claim.holder IS NULL OR claim.expires_at <= statement_timestamp() OR claim.holder = excluded.holder
 				 RETURNING token::int AS token, expires_at`,
 					[
 						id,
@@ -118,31 +128,26 @@ export const claimOps = [
 		name: 'intent.heartbeat',
 		kind: 'mutation',
 		description:
-			"Extend this session's lease on an intent; refused with not_holder if the lease lapsed and someone else took it, or the token is stale, and with not_claimable once the intent left idea, defined and working: moving it to merged or archived ends its claim on the server (I-245).",
+			"Extend this session's lease on an intent; refused with not_holder if the lease lapsed and someone else took it, or the token is stale, and with not_claimable once the intent left idea, defined and working: observation on Live or a move to merged or archived ends its claim on the server (I-245).",
 		input: z.object({
 			intent: intentKey,
 			token,
 			lease_s: z.number().int().min(60).max(3600).optional()
 		}),
-		run: async (ctx, i) => {
-			const id = await intentId(ctx, i.intent);
-			// I-245: nothing renews a claim on an intent past working; its move ended the claim.
-			const [intent] = await ctx.db.query<{ state: string }>(
-				'SELECT state FROM intent WHERE id = $1',
-				[id]
-			);
-			if (intent && !HOLDABLE.includes(intent.state))
-				throw new OpError(400, `not_claimable: ${intent.state}`);
-			// A lapsed lease nobody took over may still be renewed: the token proves nothing happened.
-			const [c] = await ctx.db.query<Claim>(
-				`UPDATE claim SET expires_at = now() + make_interval(secs => $4)
+		run: (ctx, i) =>
+			transaction(ctx, async (ctx) => {
+				const id = await intentId(ctx, i.intent);
+				await claimable(ctx, id);
+				// A lapsed lease may renew only if no takeover changed the token.
+				const [c] = await ctx.db.query<Claim>(
+					`UPDATE claim SET expires_at = statement_timestamp() + make_interval(secs => $4)
 				 WHERE intent_id = $1 AND holder = $2 AND token = $3
 				 RETURNING token::int AS token, expires_at`,
-				[id, holderOf(ctx), i.token, i.lease_s ?? LEASE_S]
-			);
-			if (!c) throw new OpError(403, 'not_holder');
-			return c;
-		}
+					[id, holderOf(ctx), i.token, i.lease_s ?? LEASE_S]
+				);
+				if (!c) throw new OpError(403, 'not_holder');
+				return c;
+			})
 	}),
 	defineOp({
 		name: 'intent.release',
@@ -152,7 +157,7 @@ export const claimOps = [
 		run: async (ctx, i) => {
 			const id = await intentId(ctx, i.intent);
 			return transaction(ctx, async (ctx) => {
-				await ctx.db.query(`SELECT pg_advisory_xact_lock(${CLAIM_LOCK('$1::text')})`, [id]);
+				await lockClaim(ctx, id);
 				const [released] = await ctx.db.query(
 					`UPDATE claim SET holder=NULL, expires_at=now() WHERE ${HELD} RETURNING intent_id`,
 					[id, holderOf(ctx), i.token]

@@ -18,14 +18,18 @@ export async function keepHeld(user: User, runtime: Runtime): Promise<Board | nu
 	// by their own edits.
 	if (!user.session) return null;
 	try {
-		// Renew and drain in one statement. The claim rows remain locked until the
+		// Lock in delivery.end_claims order. The claim rows remain locked until the
 		// matching messages are marked read, even during a simultaneous takeover.
 		const read = await runtime.db.query<BoardMessage & { name: string }>(
 			`
- WITH held AS (
+ WITH locked AS MATERIALIZED (
+ SELECT c.intent_id,i.seq FROM claim c JOIN intent i ON i.id=c.intent_id
+ WHERE c.holder=$1 AND i.state=ANY($3::text[])
+ ORDER BY c.intent_id FOR UPDATE OF c
+ ), held AS (
  UPDATE claim c SET expires_at=greatest(c.expires_at,now()+make_interval(secs=>$2))
- FROM intent i WHERE i.id=c.intent_id AND c.holder=$1 AND i.state=ANY($3::text[])
- RETURNING c.intent_id,'I-' || i.seq AS name
+ FROM locked l WHERE c.intent_id=l.intent_id AND c.holder=$1
+ RETURNING c.intent_id,'I-' || l.seq AS name
  ), messages AS (
  UPDATE inbox m SET read_at=now() FROM held h
  WHERE m.intent_id=h.intent_id AND m.read_at IS NULL

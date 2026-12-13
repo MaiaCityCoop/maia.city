@@ -43,6 +43,10 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 			'alter table delivery.snapshot enable trigger stamp_finish'
 		],
 		[
+			'alter function delivery.end_claims(jsonb) rename to missing_end_claims',
+			'alter function delivery.missing_end_claims(jsonb) rename to end_claims'
+		],
+		[
 			'alter table delivery.release disable trigger stamp_observation',
 			'alter table delivery.release enable trigger stamp_observation'
 		],

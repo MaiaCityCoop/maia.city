@@ -1,4 +1,4 @@
-import { egress } from './services';
+import { egress } from './services/transport';
 
 const API = 'https://api.github.com';
 

@@ -145,6 +145,7 @@ async function issuer(runner: string) {
 async function migrate(db: pg.Pool) {
 	await db.query(`create table intent(id uuid primary key, pr_number serial, branch text);
  create unique index intent_pr_unique on intent(pr_number) where pr_number is not null;
+ create table claim(intent_id uuid primary key,holder text,expires_at timestamptz);
  create table intent_need(intent_id uuid,need_id uuid,level text)`);
 	await db.query(
 		readFileSync(
@@ -168,7 +169,8 @@ async function migrate(db: pg.Pool) {
 		'20261213002300_delivery_review.sql',
 		'20261213005440_delivery_pr_chain.sql',
 		'20261213010014_delivery_pr_history.sql',
-		'20261213011119_delivery_pr_pending.sql'
+		'20261213011119_delivery_pr_pending.sql',
+		'20261213015400_delivery_claims.sql'
 	]) {
 		await db.query(readFileSync(new URL('../db/migrations/env/' + file, import.meta.url), 'utf8'));
 	}

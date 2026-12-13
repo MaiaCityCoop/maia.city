@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { CLAIM_LOCK } from '../api/ops/tx';
 import { CI_REPOSITORY } from '../api/ci';
 import { digest } from '../api/gates/snapshot';
 import { dispatchSnapshot, stageWorkflow } from '../api/ops/snapshot';
@@ -160,8 +161,8 @@ try {
 		one('select delivery.stage($1,$2,$3) as consent', [id, bundle, hash('stage')]);
 	const authorize = (digest: string) =>
 		rows('select delivery.authorize($1,$2,$3)', [id, digest, hash('fixture receipt')]);
-	const observe = (tip: string) =>
-		rows('select delivery.observe($1,$2,$3,$4)', [id, tip, artifact, hash('health')]);
+	const observe = (tip: string, client: Pick<typeof db, 'query'> = db) =>
+		client.query('select delivery.observe($1,$2,$3,$4)', [id, tip, artifact, hash('health')]);
 	const count = async (phase: string) =>
 		(await one('select count(*)::int as n from delivery.board where phase=$1', [phase])).n;
 	assert.equal(await count('ready to sign'), 0);
@@ -222,6 +223,19 @@ try {
 	await rows('update delivery.change set review=$2 where id=$1', [ids[0], hash('changed review')]);
 	await assert.rejects(authorize(consent), /stage evidence changed/);
 	await rows('update delivery.change set review=$2 where id=$1', [ids[0], original.review]);
+	// A covered holder and an unrelated conflict must both survive rejected observations.
+	await rows(
+		`insert into claim(intent_id,holder,expires_at)
+ select intent,'held',now()+interval '1 hour' from delivery.change where id in ($1,$2)`,
+		[ids[0], bad]
+	);
+	const holders = async () =>
+		(
+			await rows(`select c.id from claim h join delivery.change c on c.intent=h.intent_id
+ where h.holder is not null and h.expires_at>clock_timestamp()`)
+		)
+			.map((r) => r.id)
+			.sort();
 	await assert.rejects(observe(candidate));
 	await assert.rejects(authorize(hash('wrong consent')));
 	const approvalStart = performance.now();
@@ -248,9 +262,52 @@ try {
 		/unexpected deployment/
 	);
 	assert.equal(await count('deploying'), 67);
+	assert.deepEqual(await holders(), [ids[0], bad].sort());
+	// Acquire a new member claim while the observer waits on the exact claim lock.
+	const writer = await db.connect();
+	const observer = await db.connect();
+	const member = members.find((m: { id: string }) => m.id === sibling).intent;
 	const observationStart = performance.now();
-	await observe(candidate);
+	try {
+		const [{ pid }] = (await observer.query('select pg_backend_pid() as pid')).rows;
+		await writer.query('begin');
+		await writer.query(`select pg_advisory_xact_lock(${CLAIM_LOCK('$1::uuid::text')})`, [member]);
+		const result = observe(candidate, observer).then(
+			() => null,
+			(error: Error) => error
+		);
+		const until = performance.now() + 5000;
+		while (
+			!(
+				await writer.query(
+					`select 1 from pg_locks where pid=$1 and locktype='advisory' and mode='ExclusiveLock'
+ and not granted and pg_backend_pid()=any(pg_blocking_pids(pid))`,
+					[pid]
+				)
+			).rowCount
+		)
+			assert(performance.now() < until, 'Observation never waited for the member claim');
+		await writer.query('select from delivery.stream for share nowait');
+		await writer.query("insert into claim values ($1,'racing',now()+interval '1 hour')", [member]);
+		await writer.query('commit');
+		assert.equal(await result, null);
+	} finally {
+		writer.release(true);
+		observer.release(true);
+	}
 	const observedAt = performance.now();
+	assert.deepEqual(await holders(), [bad]);
+	assert.equal(
+		(
+			await one(
+				'select count(*)::int as n from claim where holder is null and expires_at<=clock_timestamp()'
+			)
+		).n,
+		2
+	);
+	console.log(
+		'Observation waited for claim acquisition, ended both covered leases and preserved the conflict claim.'
+	);
 	await assert.rejects(observe(candidate), /unexpected deployment/);
 	await assert.rejects(stage(artifact), /stale stage/);
 	assert.equal(

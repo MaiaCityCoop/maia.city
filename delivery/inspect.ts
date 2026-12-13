@@ -39,7 +39,7 @@ const readiness = `
    select from unnest(array['delivery.stream','delivery.snapshot','delivery.policy',
      'delivery.obligation','delivery.change','delivery.release','delivery.board',
      'delivery.stageable','delivery.pending','delivery.stage_evidence',
-     'delivery.superseded_consent','delivery.policy_request','public.release','public.forge_outbox','public.actor_message']) t
+     'delivery.superseded_consent','delivery.policy_request','public.release','public.claim','public.forge_outbox','public.actor_message']) t
    where to_regclass(t) is null
  ) and (select count(*)=3 from pg_attribute where attrelid=to_regclass('delivery.change')
    and attname in ('admitted_review_id','refreshed_review','review_epoch') and not attisdropped
@@ -72,7 +72,7 @@ const readiness = `
      and attname='verified_snapshot' and not attisdropped
  ) and not exists (
    select from unnest(array['admit','take','compose','assign','finish','stage',
-     'authorize','observe','members_through','valid_pr','legacy_effect','policy_changes','request_policy','rates']) f
+     'authorize','observe','members_through','valid_pr','legacy_effect','policy_changes','request_policy','rates','end_claims']) f
    where to_regproc('delivery.' || f) is null
  ) and (select count(*)=2 from pg_trigger
    where tgenabled in ('O','A') and tgfoid=to_regproc('delivery.fence_effects')

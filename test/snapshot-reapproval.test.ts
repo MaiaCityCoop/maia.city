@@ -183,10 +183,11 @@ test('only an explicitly closed PR may transfer the same verified head to a newl
 	});
 	expect(await detail()).toMatchObject({ revision_review: next.review, pr_number: 4 });
 	await finish([2, 3, 4]);
-	expect((await detail()).revision_review).toBeNull();
+	expect(await detail()).toMatchObject({ revision_review: null, claim: null, pr_number: 4 });
 	facts[4] = { closed: target };
 	facts[5] = { approved: { ...target, review: 'too-late' } };
 	await expect(
 		run('intent.submit', { intent, head, refresh_review: next.review, replacement_pr: 5 })
-	).rejects.toThrow('refresh_unavailable');
+	).rejects.toThrow('not_holder');
+	await expect(run('intent.claim', { intent })).rejects.toThrow('not_claimable: live');
 });
