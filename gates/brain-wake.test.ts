@@ -164,9 +164,12 @@ test('show-once replies stay listed until brain.shown marks them read', () => {
 
 test('live wires it: the wake follows the rules on connect and in rules.get, read through brain.wake', () => {
 	const mcp = readFileSync(new URL('../api/mcp.ts', import.meta.url), 'utf8');
-	expect(mcp).toMatch(/connectText\(getAdapters\(\), who, project\)/);
+	expect(mcp).toContain('const runtime = getAdapters()');
+	expect(mcp).toMatch(/connectText\(runtime, who, project\)/);
 	const brief = readFileSync(new URL('../api/mcp-brief.ts', import.meta.url), 'utf8');
-	expect(brief).toMatch(/buildInstructions\(adapters, user\), await wakeBlock\(user, project\)/);
+	expect(brief).toMatch(
+		/buildInstructions\(adapters, user\), await wakeBlock\(user, project, adapters\)/
+	);
 	expect(brief).toContain("op: 'brain.wake'");
 	expect(brief).toMatch(/renderWake\(/);
 });

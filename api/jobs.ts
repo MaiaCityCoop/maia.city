@@ -13,14 +13,19 @@ export type Job = {
 	minInterval: number;
 	/** Neon's schedule (UTC minute and hour); none: called by another pass, never scheduled. */
 	cron?: string;
+	companion?: string;
 };
 
 export const JOBS: Record<string, Job> = {
-	// I-261, I-267: the actor engine's pass, then the outbox; then every ticking actor's next tick
-	// (I-266: the pipeline actor's healing pass among them).
-	'/jobs/actors': { op: 'job.actors', minInterval: 30, cron: '* * * * *' },
-	// I-220: every open PR's state read again; I-266: the pipeline actor's survey reads it each pass.
+	// I-261, I-267: the actor engine's pass, then the outbox; then every ticking actor's next tick.
+	'/jobs/actors': {
+		op: 'job.actors',
+		companion: '/jobs/watch',
+		minInterval: 30,
+		cron: '* * * * *'
+	},
+	// I-220: every open PR's state read again; job.watch refreshes before sampling.
 	'/jobs/pr-facts': { op: 'job.pr_facts', minInterval: 300 },
-	// I-271: the pipeline watch.
-	'/jobs/watch': { op: 'job.watch', minInterval: 300, cron: '5-59/10 * * * *' }
+	// I-271: the actors pass and manual calls share this ten-minute watch slot.
+	'/jobs/watch': { op: 'job.watch', minInterval: 600 }
 };

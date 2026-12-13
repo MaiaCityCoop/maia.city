@@ -24,7 +24,15 @@ export const actors = {
 	}
 } satisfies Record<string, User>;
 
+// Polar test doubles provide only the operations exercised by the fixture.
+type Polar = NonNullable<OpContext['ports']['polar']>;
+type Ports = Omit<OpContext['ports'], 'polar'> & {
+	polar:
+		| null
+		| { [K in keyof Polar]?: Partial<Record<keyof Polar[K], (...args: never[]) => unknown>> };
+};
 export type Local = {
+	provide: <K extends keyof Ports>(key: K, value: Ports[K]) => void;
 	/** Runs an op as `user`, the file's actor (`as`) when left out. */
 	run: (name: string, input?: object, user?: User) => Promise<any>;
 	/** Runs a CI op with these claims, a push to main when left out. */
@@ -55,7 +63,7 @@ export async function startTestLocal(
 ): Promise<Local & { stop: () => Promise<void> }> {
 	for (const [k, v] of Object.entries(opts.env ?? {})) process.env[k] = v;
 	const { startLocal } = await import('../../api/local');
-	const { stop } = await startLocal({
+	const { stop, adapters } = await startLocal({
 		dataDir: 'memory://',
 		apiUrl: 'http://localhost:0',
 		filesDir: `/tmp/maia-${tag}-${process.pid}`,
@@ -63,11 +71,15 @@ export async function startTestLocal(
 	});
 	const ops = await import('../../api/ops');
 	const as = opts.as ?? actors.admin;
-	const ctx = ops.contextFor(as);
-	if (opts.forge) (await import('../../api/forge')).setForge(opts.forge);
+	const ctx = ops.contextFor(as, adapters);
+	const provide: Local['provide'] = (key, value) => {
+		Object.defineProperty(ctx.ports, key, { value, configurable: true });
+	};
+	if (opts.forge) provide('forge', opts.forge);
 	return {
-		run: (name, input = {}, user = as) => ops.runOp(name, input, user),
-		ci: (name, input = {}, with_ = claims.main()) => ops.runCiOp(name, input, with_),
+		provide,
+		run: (name, input = {}, user = as) => ops.runOp(name, input, user, undefined, adapters),
+		ci: (name, input = {}, with_ = claims.main()) => ops.runCiOp(name, input, with_, adapters),
 		sql: (q, p = []) => ctx.db.query(q, p),
 		ctx,
 		actors,
@@ -97,6 +109,7 @@ export function useLocal(tag: string, opts: Options = {}): Local {
 		}
 	});
 	return {
+		provide: (key, value) => ready().provide(key, value),
 		run: (name, input, user) => ready().run(name, input, user),
 		ci: (name, input, with_) => ready().ci(name, input, with_),
 		sql: (q, p) => ready().sql(q, p),

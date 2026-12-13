@@ -58,3 +58,51 @@ export function wanted(env: Env) {
 		dmarc: inbound ? ({ name: '_dmarc', type: 'TXT', value: DMARC } as DnsRecord) : null
 	};
 }
+
+export type DomainState = {
+	id: number;
+	dkimHost: string;
+	dkimValue: string;
+	returnPathCname: string;
+	dkimVerified: boolean;
+	returnPathVerified: boolean;
+};
+
+/** A host name relative to the zone ('@' for the apex). */
+function relative(host: string, zone = ZONE) {
+	const h = host.replace(/\.$/, '').toLowerCase();
+	if (h === zone) return '@';
+	return h.endsWith(`.${zone}`) ? h.slice(0, -zone.length - 1) : h;
+}
+
+/** Values compare without TXT quoting and splitting, a trailing dot or case (but TXT's case). */
+function bare(r: DnsRecord) {
+	if (r.type === 'TXT') return r.value.replace(/"\s*"/g, '').replace(/^"|"$/g, '');
+	return r.value.replace(/\.$/, '').toLowerCase();
+}
+
+export function wantedRecords(
+	d: DomainState,
+	returnPath: string,
+	mx: MX | null,
+	dmarc?: DnsRecord
+) {
+	return <DnsRecord[]>[
+		{ name: relative(d.dkimHost), type: 'TXT', value: d.dkimValue },
+		{ name: relative(returnPath), type: 'CNAME', value: d.returnPathCname },
+		...(mx ? [{ name: mx.name, type: 'MX' as const, value: `${mx.priority} ${mx.host}` }] : []),
+		...(dmarc ? [dmarc] : [])
+	];
+}
+type MX = { name: string; priority: number; host: string };
+
+/** I-164: whether the zone holds the wanted DMARC record (null when the environment keeps none). */
+export const hasDmarc = (current: DnsRecord[], dmarc: DnsRecord | null) =>
+	dmarc ? planDns(current, [dmarc]).length === 0 : null;
+
+/** The records to write: those missing or different. Nothing else in the zone is touched. */
+export function planDns(current: DnsRecord[], want: DnsRecord[]): DnsRecord[] {
+	return want.filter(
+		(w) => !current.some((c) => c.name === w.name && c.type === w.type && bare(c) === bare(w))
+	);
+}

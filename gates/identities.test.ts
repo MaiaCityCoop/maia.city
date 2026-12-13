@@ -4,7 +4,8 @@
 // one identity; an artifact points at the account it came from (ref rel 'author'), so clustering
 // (link, move, merge) carries what an account made. Every member is an identity; the coop and its
 // agent are seeded. Only admins (and avenMAIA for an admin) see or change identities. Network is faked.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import type { Fetched } from '../api/extract/net';
@@ -13,7 +14,7 @@ import { accountOf } from '../api/shared';
 let run: (name: string, input?: object, user?: User) => Promise<any>;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
 let script: (q: string) => Promise<unknown>;
-let stop = async () => {};
+const { provide } = useLocal('identities');
 const admin: User = {
 	id: 'u-id-admin',
 	name: 'Ada',
@@ -36,13 +37,6 @@ const oembed = (id: string) =>
 	`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`;
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-identities-${process.pid}`
-	});
-	stop = local.stop;
 	const ops = await import('../api/ops');
 	run = (name, input = {}, user = admin) => ops.runOp(name, input, user);
 	const { getAdapters } = await import('../api/adapters');
@@ -64,13 +58,13 @@ beforeAll(async () => {
 		'<html><head><title>Commons</title><meta property="og:site_name" content="Commons"></head><body><p>Text.</p></body></html>'
 	);
 	const net = await import('../api/extract/net');
-	net.setGet(async (url) => {
+	provide('get', async (url) => {
 		const a = answers.get(url);
 		if (!a) throw new net.NetError(`unreachable: no fake for ${url}`);
 		return a;
 	});
-	(await import('../api/extract/supadata')).setTranscriber(undefined);
-	(await import('../api/ai')).setAiGateway({
+	provide('transcriber', null);
+	provide('ai', {
 		chat: async () => ({
 			verified: true,
 			message: {
@@ -80,11 +74,6 @@ beforeAll(async () => {
 		})
 	});
 }, 30_000);
-afterAll(async () => {
-	(await import('../api/ai')).setAiGateway(null);
-	(await import('../api/extract/net')).setGet(null);
-	await stop();
-});
 
 const named = async (name: string) =>
 	((await run('identity.list', { q: name })) as any[]).find((i) => i.name === name);

@@ -1,0 +1,94 @@
+name: Verify Live snapshot
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot: { type: string, required: true }
+      candidate: { type: string, required: true }
+      manifest: { type: string, required: true }
+permissions:
+  contents: read
+env:
+  SNAPSHOT: ${{ inputs.snapshot }}
+  CANDIDATE: ${{ inputs.candidate }}
+  MANIFEST: ${{ inputs.manifest }}
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: ./runner/.github/actions/snapshot-runner
+      - run: bun --no-env-file runner/delivery/runner.ts plan
+      - uses: actions/upload-artifact@v4
+        with: { name: snapshot-plan, path: checks.json, if-no-files-found: error }
+  quality:
+    if: github.ref == 'refs/heads/main'
+    needs: plan
+    permissions: { contents: read }
+    uses: ./.github/workflows/ci.yml
+    with:
+      candidate: ${{ inputs.candidate }}
+  measure:
+    outputs:
+      evidence: ${{ steps.evidence.outputs.artifact-id }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: plan
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: ./runner/.github/actions/snapshot-runner
+      - uses: actions/checkout@v4
+        with:
+          path: ws
+          ref: ${{ inputs.candidate }}
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with: { name: snapshot-plan }
+      - run: bun --no-env-file runner/delivery/runner.ts measure
+        env: { MAIA_GATE_SANDBOX: '1' }
+      - uses: actions/upload-artifact@v4
+        id: evidence
+        with: { name: snapshot-evidence, path: evidence, if-no-files-found: error }
+  report:
+    outputs:
+      recorded: ${{ steps.submit.outputs.recorded }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: [measure, quality]
+    permissions: { contents: read, id-token: write, attestations: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: ./runner/.github/actions/snapshot-runner
+      - name: Require the measurement job's artifact ID
+        env:
+          EVIDENCE_ID: ${{ needs.measure.outputs.evidence }}
+        run: '[[ "$EVIDENCE_ID" =~ ^[1-9][0-9]*$ ]]'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.measure.outputs.evidence }}
+          merge-multiple: true
+          path: evidence
+      - run: bun --no-env-file runner/delivery/runner.ts verify
+      - uses: actions/attest-build-provenance@v2
+        with: { subject-path: evidence/release.tar }
+      - id: submit
+        run: bun --no-env-file runner/delivery/runner.ts report
+  reject:
+    if: failure() && github.ref == 'refs/heads/main' && needs.report.outputs.recorded != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    needs: [plan, measure, quality, report]
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: runner, persist-credentials: false }
+      - uses: ./runner/.github/actions/snapshot-runner
+      - run: bun --no-env-file runner/delivery/runner.ts reject

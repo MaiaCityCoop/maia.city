@@ -1,3 +1,4 @@
+import type { AiMessage } from '../api/ai';
 // G (I-167) avenMAIA has full brain access. Samuel, 2026-12-08: she may run every brain op for the
 // admin she talks to: recall, get, capture (a standing rule too), correct, forget, handoff and the
 // rest. Before this her policy listed three brain ops and refused a standing capture as
@@ -10,7 +11,6 @@ import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
-let setAiGateway: (g: any) => void;
 let opNames: string[] = [];
 let authorize: (user: any, capability: string) => void;
 let refusedReply: (what: string) => string;
@@ -21,18 +21,18 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { run } = useLocal('gate-full-brain', { env: { REDPILL_API_KEY: 'rp-test' } });
+const { provide, run } = useLocal('gate-full-brain', { env: { REDPILL_API_KEY: 'rp-test' } });
 
 beforeAll(async () => {
 	const ops = await import('../api/ops');
 	opNames = ops.ops.map((o: { name: string }) => o.name);
-	({ setAiGateway } = await import('../api/ai'));
+
 	({ authorize } = await import('../api/access'));
 	({ refusedReply } = await import('../api/ops/maia'));
 });
 const maia = { ...admin, agent: true, client: 'avenMAIA' };
 
-const execute = (calls: unknown[], id = 'c1') => ({
+const execute = (calls: unknown[], id = 'c1'): AiMessage => ({
 	role: 'assistant',
 	content: null,
 	tool_calls: [
@@ -41,13 +41,12 @@ const execute = (calls: unknown[], id = 'c1') => ({
 });
 
 /** The model answers with `turns` in order; returns her result and what the model was sent. */
-async function chat(message: string, turns: unknown[]) {
+async function chat(message: string, turns: AiMessage[]) {
 	const seen: { role: string; content: string | null }[][] = [];
 	let i = 0;
-	setAiGateway({
+	provide('ai', {
 		chat: async (o: { messages: any[] }) => (
-			seen.push(structuredClone(o.messages)),
-			{ message: turns[i++], verified: true }
+			seen.push(structuredClone(o.messages)), { message: turns[i++], verified: true }
 		)
 	});
 	const out = await run('maia.chat', { message }, admin);

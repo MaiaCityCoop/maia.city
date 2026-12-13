@@ -4,7 +4,7 @@
 	// line, five readings and the signed line; then See it in the mind, what it is tied to, the
 	// beliefs resting on it, the sessions it came back in and its words before. A person reading it
 	// changes nothing (brain.get, I-108). Correcting goes through the chat: no field here.
-	import { errorText, op } from './data.svelte';
+	import { op, query } from './data.svelte';
 	import Icon from './Icon.svelte';
 	import * as b from './brain';
 
@@ -22,14 +22,9 @@
 		onMind: (id: string) => void;
 	} = $props();
 
-	let d = $state<b.MemoryDetail | null>(null);
-	let error = $state<string | null>(null);
-	$effect(() => {
-		op<b.MemoryDetail>('brain.get', { id }).then(
-			(r) => (d = r),
-			(e) => (error = errorText(e))
-		);
-	});
+	const memory = query(() => op<b.MemoryDetail>('brain.get', { id }));
+	const d = $derived(memory.value);
+	const error = $derived(memory.error);
 	const signed = $derived(
 		d
 			? [

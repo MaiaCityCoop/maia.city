@@ -1,36 +1,29 @@
+import { gateDef, b64 } from '../test/helpers/fixtures';
 // I-37: an idea is defined only when its goal says how first principles apply to it.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+import { useLocal } from '../test/helpers/local';
 import type { User } from '../api/identity';
 
 let runOp: (name: string, input: unknown, user: User) => Promise<unknown>;
-let stop = async () => {};
+useLocal('first-principles');
 const admin: User = { id: 'u-fp', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 
 beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-first-principles-${Date.now()}`
-	});
-	stop = local.stop;
 	({ runOp } = await import('../api/ops'));
 });
-afterAll(() => stop());
 
 const run = (name: string, input: object = {}) => runOp(name, input, admin) as any;
 
 async function idea(goal: string) {
 	const { id } = await run('intent.create', { title: 'Lean', goal, research: 'Why.' });
 	await run('todo.add', { intent: id, title: 'Do it' });
-	const gate = await run('gate.define', {
-		title: 'It works',
-		runner: 'test',
-		strength: 'tested',
-		spec: { path: 'gates/works.test.ts' },
-		rule: '== 1',
-		source: { base64: Buffer.from(`test ${goal}`).toString('base64') }
-	});
+	const gate = await run(
+		'gate.define',
+		gateDef('gates/works.test.ts', {
+			title: 'It works',
+			source: { base64: b64(`test ${goal}`) }
+		})
+	);
 	await run('intent.require', { intent: id, gate: gate.id });
 	return id as string;
 }
