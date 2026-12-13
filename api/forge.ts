@@ -7,7 +7,7 @@ import { checkState as classify, type CheckContext } from './checks';
 import { config } from './config';
 import { gh } from './forge-http';
 import { reporting } from './forge-pipeline';
-import { openOrUpdatePr, type PrCall, type PrWrite } from './forge-pr';
+import { githubPrCall, openOrUpdatePr, type PrWrite } from './forge-pr';
 export type { PrWrite };
 import { snapshotWorkflow } from './urls';
 import type { Statement } from './provenance';
@@ -66,7 +66,8 @@ type Pull = {
 	reviews?: { nodes: { id: string; commit: { oid: string } | null }[] };
 	mergeable: string;
 	reviewDecision: string | null;
-	isInMergeQueue: boolean;
+	isInMergeQueue?: boolean;
+	autoMergeRequest?: { enabledAt: string } | null;
 	isDraft?: boolean;
 	baseRefName?: string;
 	labels?: { nodes: { name: string }[] };
@@ -113,6 +114,8 @@ export function toFacts(p: Pull): PrFacts {
 	const review = p.reviews?.nodes[0];
 	const approved =
 		p.state === 'OPEN' &&
+		p.isInMergeQueue === false &&
+		p.autoMergeRequest === null &&
 		p.isCrossRepository === false &&
 		p.isDraft === false &&
 		p.baseRefName === 'main' &&
@@ -126,7 +129,7 @@ export function toFacts(p: Pull): PrFacts {
 		...(approved ? { approved } : {}),
 		conflict: p.mergeable === 'CONFLICTING',
 		review: p.reviewDecision === 'REVIEW_REQUIRED' || p.reviewDecision === 'CHANGES_REQUESTED',
-		queued: p.isInMergeQueue,
+		queued: p.isInMergeQueue !== false,
 		checks: contexts.map((c): PrCheck => {
 			const check = checkState(c);
 			const done = check.state !== 'running' && 'title' in c && c.title;
@@ -207,10 +210,15 @@ export function appToken(appId: string, pem: string, repo: string) {
 	};
 }
 
-async function readPulls(repo: string, token: string, numbers: number[], withReview = false) {
+export async function readPulls(
+	repo: string,
+	token: string,
+	numbers: number[],
+	withReview = false
+) {
 	const [owner, name] = repo.split('/');
 	const revision = withReview
-		? 'state isCrossRepository headRefName headRefOid reviews(last:1,states:[APPROVED]) {nodes {id commit {oid}}}'
+		? 'state isCrossRepository autoMergeRequest { enabledAt } headRefName headRefOid reviews(last:1,states:[APPROVED]) {nodes {id commit {oid}}}'
 		: '';
 	const fields = numbers
 		.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} ${revision} }`)
@@ -235,8 +243,9 @@ async function readPulls(repo: string, token: string, numbers: number[], withRev
 
 function appForge(appId: string, pem: string, repo: string): Forge {
 	const installationToken = appToken(appId, pem, repo);
-	const call: PrCall = async (method, path, body) =>
-		gh(path, await installationToken(), { method, body: JSON.stringify(body) });
+	const call = githubPrCall(async (method, path, body) =>
+		gh(path, await installationToken(), { method, body: JSON.stringify(body) })
+	);
 	return {
 		pulls: async (numbers, withReview) =>
 			readPulls(repo, await installationToken(), numbers, withReview),

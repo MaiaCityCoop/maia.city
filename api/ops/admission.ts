@@ -39,6 +39,9 @@ type Member = {
 };
 export type ReviewReader = Pick<Forge, 'pulls'> | null;
 
+export const eligibleApproval = (facts: PrFacts | undefined) =>
+	facts?.queued === false ? facts.approved : undefined;
+
 export const admissionDigest = (
 	id: string,
 	pr: number,
@@ -54,10 +57,10 @@ export const dependencies = (
 // Preserve missing intents in the result. Losing even one member must fail the whole review.
 // Re-read this exact projection under the stream lock after the external lookup.
 export const REVIEW_MEMBERS = `(select jsonb_agg(jsonb_build_object(
- 'intent',m.intent,'head',m.head,'review',m.review,'pr',i.pr_number,'branch',i.branch,
+ 'intent',m.intent,'head',m.head,'review',coalesce(c.refreshed_review,m.review),'epoch',c.review_epoch,'pr',i.pr_number,'branch',i.branch,
  'deps',coalesce((select jsonb_agg(d) from (${dependencies('m.intent')}) d),'[]'::jsonb)) order by m.id)
  from jsonb_to_recordset(delivery.members_through($1::bigint)) as m(id bigint,intent uuid,head text,review text)
- left join intent i on i.id=m.intent)`;
+ left join delivery.change c on c.id=m.id left join intent i on i.id=m.intent)`;
 
 export async function currentApprovals(forge: ReviewReader, members: Member[] | null) {
 	if (
@@ -76,7 +79,7 @@ export async function currentApprovals(forge: ReviewReader, members: Member[] | 
 			throw new OpError(403, 'review_unavailable');
 		});
 		for (const m of batch) {
-			const approval = facts[m.pr]?.approved;
+			const approval = eligibleApproval(facts[m.pr]);
 			if (!approval?.review || approval.head !== m.head || approval.branch !== m.branch)
 				throw new OpError(403, 'unreviewed_head');
 			approvals.push(admissionDigest(m.intent, m.pr, approval, m.deps));

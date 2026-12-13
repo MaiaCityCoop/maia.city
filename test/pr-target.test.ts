@@ -1,0 +1,93 @@
+import { afterEach, test, expect } from 'bun:test';
+import { rejects } from 'node:assert/strict';
+import { githubPrCall, openOrUpdatePr } from '../api/forge-pr';
+import { readPulls } from '../api/forge';
+import { currentApprovals } from '../api/ops/admission';
+import { useNetwork } from '../api/services/transport';
+
+afterEach(() => useNetwork(null));
+const repo = 'owner/repo',
+	branch = 'fix/my-branch';
+test('the App selects only the exact main target and never patches a mismatched or ambiguous PR', async () => {
+	const ref = (name: string, full_name = repo) => ({ ref: name, repo: { full_name } });
+	const pr = {
+		number: 5,
+		node_id: 'node',
+		draft: false,
+		state: 'open',
+		head: ref(branch),
+		base: ref('main')
+	};
+	const calls: string[] = [];
+	let result: unknown;
+	const call = githubPrCall(async (method, path) => {
+		if (method === 'GET') {
+			expect(path).toBe('/repos/owner/repo/pulls?head=owner:fix%2Fmy-branch&state=open&base=main');
+			return result;
+		}
+		calls.push(method + ' ' + path);
+		return { number: 6 };
+	});
+	const write = () => openOrUpdatePr(call, repo, { branch, title: 'T', body: '', draft: false });
+	for (const bad of [
+		{ state: 'closed' },
+		{ base: ref('next') },
+		{ base: undefined },
+		{ head: ref('other') },
+		{ head: ref(branch, 'fork/repo') },
+		{ head: undefined },
+		{ base: ref('main', 'owner/other') }
+	]) {
+		result = [{ ...pr, ...bad }];
+		await rejects(write());
+	}
+	result = [pr, pr];
+	await rejects(write());
+	expect(calls).toEqual([]);
+	result = [pr];
+	expect(await write()).toBe(5);
+	result = [];
+	expect(await write()).toBe(6);
+	expect(calls).toEqual(['PATCH /repos/owner/repo/pulls/5', 'POST /repos/owner/repo/pulls']);
+});
+test('release rechecks require explicit queue and auto-merge facts for the approved head', async () => {
+	const head = 'a'.repeat(40);
+	const pr = {
+		state: 'OPEN',
+		baseRefName: 'main',
+		isCrossRepository: false,
+		isDraft: false,
+		isInMergeQueue: false,
+		autoMergeRequest: null,
+		headRefName: branch,
+		headRefOid: head,
+		reviewDecision: 'APPROVED',
+		reviews: { nodes: [{ id: 'review', commit: { oid: head } }] },
+		commits: { nodes: [] }
+	};
+	let change: object = {};
+	useNetwork(async (_, init) => {
+		const { query } = JSON.parse(String(init.body));
+		expect(query).toContain('isInMergeQueue');
+		expect(query).toContain('autoMergeRequest');
+		return Response.json({ data: { repository: { p5: { ...pr, ...change } } } });
+	});
+	const pulls = (ids: number[], review?: boolean) => readPulls(repo, 'stub', ids, review);
+	const members = [{ intent: 'intent', pr: 5, branch, head, review: 'review', deps: [] }];
+	expect(await currentApprovals({ pulls }, members)).toHaveLength(1);
+	const facts = (await pulls([5], true))[5];
+	for (const queued of [true, undefined]) {
+		const stale = { ...facts, queued } as typeof facts;
+		await rejects(
+			currentApprovals({ pulls: async () => ({ 5: stale }) }, members),
+			/unreviewed_head/
+		);
+	}
+	for (change of [
+		{ isInMergeQueue: true },
+		{ isInMergeQueue: undefined },
+		{ autoMergeRequest: { enabledAt: 'now' } },
+		{ autoMergeRequest: undefined }
+	])
+		await rejects(currentApprovals({ pulls }, members), /unreviewed_head/);
+});

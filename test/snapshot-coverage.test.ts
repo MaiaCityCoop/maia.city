@@ -81,16 +81,41 @@ test('admission requires exact signed coverage and freezes requirements until th
 	await expect(submit()).rejects.toThrow('policy_review_required');
 	duringReview = undefined;
 	await run('ref.remove', { from: intent, rel: 'requires', to: other.id });
+	const idea = await run('intent.create', { title: 'Independent' });
+	const shared = await run('todo.add', { intent: idea.id, title: 'Shared work' });
+	const ref = { from: intent, rel: 'todo', to: shared.id };
+	const attach = () => run('ref.add', ref);
+	const reopen = () => run('todo.update', { id: shared.id, done: false });
+	await attach();
+	await run('todo.update', { id: shared.id, done: true });
+	duringReview = reopen;
+	await expect(submit()).rejects.toThrow('open_work');
+	duringReview = undefined;
+	await expect(run('ref.remove', ref)).rejects.toThrow('open_work');
+	await run('todo.update', { id: shared.id, drop: 'Covered elsewhere' });
 	const admitted = await submit();
+	const late = await run('todo.add', { intent: idea.id, title: 'Unresolved' });
+	const addOpen = () => run('ref.add', { ...ref, to: late.id });
+	const fresh = () => run('todo.add', { intent, title: 'New work' });
+	const byId = () => run('todo.add', { about: intent, title: 'New work' });
 	expect(admitted.revision_state).toBe('ready');
 	const add = () => run('ref.add', { from: intent, rel: 'requires', to: other.id });
 	const remove = () => run('ref.remove', { from: intent, rel: 'requires', to: required.id });
 	for (const state of ['ready', 'checking', 'verified']) {
 		await sql('update delivery.change set state=$1 where intent=$2', [state, intent]);
-		for (const edit of [() => requireGate(other.id), add, remove])
+		for (const edit of [() => requireGate(other.id), add, remove, fresh, byId, addOpen, reopen])
 			await expect(edit()).rejects.toThrow('revision_pinned');
 	}
+	await run('todo.update', { id: shared.id, title: 'Updated note' });
+	expect((await run('intent.get', { intent })).todos).toMatchObject([
+		{ id: shared.id, title: 'Updated note', done: true, dropped: 'Covered elsewhere' }
+	]);
 	await sql("update delivery.change set state='superseded' where intent=$1", [intent]);
+	await reopen();
+	await addOpen();
+	await expect(submit()).rejects.toThrow('open_work');
+	await run('todo.update', { id: shared.id, done: true });
+	await run('todo.update', { id: late.id, done: true });
 	await remove();
 	await add();
 	await requireGate(required.id);

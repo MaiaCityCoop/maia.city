@@ -1,3 +1,4 @@
+import { inspect, requirePolicyWindow } from '../delivery/inspect';
 import { test, expect } from 'bun:test';
 import { useLocal } from './helpers/local';
 import { recordingForge } from './helpers/fixtures';
@@ -40,7 +41,50 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 	await sql("update forge_outbox set sent_at=now() where key='old'");
 	expect(await send(ctx, check)).toBe('sent');
 	expect(leased).toBe(true);
+	// Unlike a fresh manual claim, a pre-cutover PR carries no lease provenance.
+	// The old process might still be posting it when this process starts.
+	await sql(`insert into forge_outbox(key,kind,adapter,body,not_before,error)
+ select 'pr:old-'||n,'pr','github',jsonb_build_object('kind','pr','branch','old-'||n,
+ 'title','Old','body','private-body','draft',false) ||
+ case when n=4 then jsonb_build_object('holder','abc','token',0,'intent',gen_random_uuid()) else '{}'::jsonb end,
+ case when n=1 then now()+interval '60 seconds' else now()-interval '1 minute' end,
+ case when n=2 then 'stale_before_send' when n=3 then 'unconfirmed' end
+ from generate_series(1,4) n`);
+	const pending = () => sql("select * from forge_outbox where key like 'pr:old-%' order by key");
+	const before = await pending();
+	expect(before).toHaveLength(4);
+	const view = await inspect(ctx.db.pool);
+	expect(view.blockers).toMatchObject({
+		legacyEffects: 4,
+		legacyPr: 4,
+		stalePr: 0,
+		uncertainPr: 0,
+		pendingPr: 0
+	});
+	expect(JSON.stringify(view)).not.toContain('private-body');
+	expect(() => requirePolicyWindow(view)).toThrow('Reconcile');
+	await expect(activate()).rejects.toThrow('legacy effects pending');
+	expect(await drain(ctx)).toMatchObject({
+		sent: 0,
+		failed: 0,
+		reconciliation: 4
+	});
+	expect(await pending()).toEqual(before);
+	expect(opened).toEqual([]);
+	// Simulate reconciliation of every row except the request still in flight.
+	await sql(
+		"update forge_outbox set sent_at=now() where key in ('pr:old-2','pr:old-3','pr:old-4')"
+	);
+	await expect(activate()).rejects.toThrow('legacy effects pending');
+	await sql("update forge_outbox set sent_at=now() where key='pr:old-1'");
 	await activate();
+	expect(
+		await sql(`insert into forge_outbox(key,kind,adapter,body)
+ select key,kind,adapter,body from forge_outbox where key='pr:old-1' returning id`)
+	).toEqual([]);
+	expect(
+		await sql("update forge_outbox set sent_at=null where key='pr:old-1' returning id")
+	).toEqual([]);
 	expect(await send(ctx, check)).toBe('none');
 	const obsolete = [
 		{ kind: 'survey' },
@@ -66,6 +110,18 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 		[]
 	);
 	expect(await sql('select key from forge_outbox where sent_at is null')).toEqual([]);
+	// The unrelated rule-evals recorder alone may submit its one scores file.
+	const scores = {
+		kind: 'pr',
+		branch: 'avenMAIA/rule-scores',
+		title: 'Scores',
+		draft: false,
+		body: '',
+		files: [{ path: 'test/evals/rule-scores.json', content: '{}' }]
+	} as const;
+	expect(await send(ctx, { ...scores, files: [{ path: 'other', content: '{}' }] })).toBe('none');
+	expect(await send(ctx, { ...scores, files: [...scores.files] })).toBe('sent');
+	expect(opened).toEqual(['codex/manual', scores.branch]);
 	// Old webhook payloads, stale retries and forged kind labels cannot revive a write.
 	expect(
 		await sql(`insert into forge_outbox(key,kind,adapter,body) values

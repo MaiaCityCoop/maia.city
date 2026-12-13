@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { STATE_IS, STATE_IN, HOLDABLE } from '../intent-lifecycle';
-import { admissionDigest, assertPolicyCoverage, dependencies } from './admission';
+import { admissionDigest, assertPolicyCoverage, dependencies, eligibleApproval } from './admission';
 import { config, isPglite } from '../config';
 import { waitsOf } from './needs';
 import { openTodos } from './open-work';
@@ -101,13 +101,62 @@ export async function deliverRequestedPr(
 	return { number };
 }
 
+const revisionHash = z.string().regex(/^[0-9a-f]{40}$/);
+
+// A red base can implicate healthy heads. Only a new green base and a fresh
+// submission can retry them. Keep the failed snapshots and remeasure singly.
+async function retryOnBase(ctx: OpContext, revision: string, base: string) {
+	const [row] = await ctx.db.query(
+		`UPDATE delivery.change c SET state='ready', width=1, turn=default
+ FROM delivery.stream s
+ WHERE c.id=$1 AND c.state IN ('failed','conflict') AND s.verified=$2
+ AND EXISTS (SELECT FROM delivery.snapshot j WHERE j.state='green' AND j.candidate=s.verified
+ AND j.policy=s.policy AND j.runner_sha=s.runner)
+ AND s.verified<>(SELECT j.base FROM delivery.snapshot j WHERE c.id=ANY(j.members) ORDER BY j.id DESC LIMIT 1)
+ RETURNING c.id`,
+		[revision, base]
+	);
+	if (!row) throw new OpError(400, 'retry_unavailable');
+}
+
+type Admitted = {
+	head: string;
+	review: string;
+	state: string;
+	effective: string;
+	original: string | null;
+};
+
+// assertPolicyCoverage holds the stream share lock against signatures and observations.
+// Reconstruct the admission digest using the original GitHub review ID so a different
+// PR, head, branch or dependency cannot be smuggled in with a replacement approval.
+async function refreshApproval(ctx: OpContext, revision: string, review: string) {
+	const [row] = await ctx.db.query(
+		`UPDATE delivery.change c SET refreshed_review=$2, review_epoch=c.review_epoch+1
+ FROM delivery.board b WHERE c.id=$1 AND c.id=b.id AND b.state='verified'
+ AND b.verified_snapshot IS NOT NULL AND NOT EXISTS (
+   SELECT FROM delivery.release WHERE receipt IS NOT NULL AND snapshot>=b.verified_snapshot
+ ) RETURNING c.id`,
+		[revision, review]
+	);
+	if (!row) throw new OpError(400, 'refresh_unavailable');
+}
+
 export const intentPrOps = [
 	defineOp({
 		name: 'intent.submit',
 		kind: 'mutation',
 		description:
-			'Manually admit the exact reviewed head of a claimed working intent to Live verification. Requires its own approved main PR. Repeating an identical submission returns its current revision_state. A failed, paused or conflicting revision needs a newly reviewed head.',
-		input: z.strictObject({ intent: intentKey, head: z.string().regex(/^[0-9a-f]{40}$/) }),
+			'Manually admit the exact reviewed head of a claimed working intent to Live verification. Requires its own approved main PR. Repeating an identical submission returns its current revision_state. For a failed or conflicting head, retry_base explicitly requests fresh verification after a different base turns green. Before first signature, pass the previous review digest in refresh_review to bind a replacement approval on the identical verified revision.',
+		input: z.strictObject({
+			intent: intentKey,
+			head: revisionHash,
+			retry_base: revisionHash.optional(),
+			refresh_review: z
+				.string()
+				.regex(/^[0-9a-f]{64}$/)
+				.optional()
+		}),
 		run: async (ctx, i) => {
 			if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
 			const id = await intentId(ctx, i.intent);
@@ -117,7 +166,7 @@ export const intentPrOps = [
 			// Read GitHub without holding a database lease lock. Recheck the PR and holder inside the edit.
 			const forge = ctx.ports.forge;
 			if (!forge) throw new OpError(400, 'no_forge');
-			const approval = (await forge.pulls([pr], true))[pr]?.approved;
+			const approval = eligibleApproval((await forge.pulls([pr], true))[pr]);
 			if (!approval || approval.head !== i.head || approval.branch !== branch || !approval.review)
 				throw new OpError(403, 'unreviewed_head');
 			return editing(ctx, id, async (t, id) => {
@@ -135,24 +184,51 @@ export const intentPrOps = [
 				);
 				if (deps.some((d) => d.revision === null)) throw new OpError(403, 'not_admitted');
 				const review = admissionDigest(id, pr, approval, deps);
-				const [previous] = await t.db.query<{ head: string; review: string; state: string }>(
-					`SELECT head,review,state FROM delivery.change
+				const [previous] = await t.db.query<Admitted>(
+					`SELECT head,review,state,coalesce(refreshed_review,review) as effective,admitted_review_id as original FROM delivery.change
  WHERE intent=$1 AND (head=$2 OR state IN ('ready','checking','verified'))
  ORDER BY (head=$2) DESC LIMIT 1 FOR UPDATE`,
 					[id, i.head]
 				);
+				if (
+					i.refresh_review &&
+					(i.retry_base ||
+						!previous?.original ||
+						previous.state !== 'verified' ||
+						previous.effective !== i.refresh_review ||
+						review === previous.effective ||
+						previous.review !==
+							admissionDigest(id, pr, { ...approval, review: previous.original }, deps))
+				)
+					throw new OpError(400, 'refresh_unavailable');
+				if (i.retry_base && !previous) throw new OpError(400, 'retry_unavailable');
 				if (previous) {
 					if (previous.head !== i.head) throw new OpError(400, 'revision_pinned');
-					if (previous.review !== review || previous.state === 'superseded')
+					if (
+						(!i.refresh_review && previous.effective !== review) ||
+						previous.state === 'superseded'
+					)
 						throw new OpError(400, 'new_head_required');
 				}
 				const [row] = await t.db.query<{ revision: string }>(
 					`SELECT delivery.admit($1,$2,$3,$5::bigint[])::text AS revision FROM delivery.stream
 WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 AND expires_at>clock_timestamp())`,
-					[id, i.head, review, holderOf(t), deps.map((d) => d.revision), token]
+					[id, i.head, previous?.review ?? review, holderOf(t), deps.map((d) => d.revision), token]
 				);
 				if (!row) throw new OpError(403, 'not_admitted');
-				return { ...row, head: i.head, review, revision_state: previous?.state ?? 'ready' };
+				if (!previous)
+					await t.db.query('UPDATE delivery.change SET admitted_review_id=$2 WHERE id=$1', [
+						row.revision,
+						approval.review
+					]);
+				if (i.refresh_review) await refreshApproval(t, row.revision, review);
+				if (i.retry_base) await retryOnBase(t, row.revision, i.retry_base);
+				return {
+					...row,
+					head: i.head,
+					review,
+					revision_state: i.retry_base ? 'ready' : (previous?.state ?? 'ready')
+				};
 			});
 		}
 	}),

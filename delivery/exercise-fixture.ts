@@ -157,7 +157,9 @@ async function migrate(db: pg.Pool) {
 		'20261212215500_delivery_policy.sql',
 		'20261212220800_delivery_membership.sql',
 		'20261212232200_delivery_rates.sql',
-		'20261213002100_delivery_reapproval.sql'
+		'20261213002100_delivery_reapproval.sql',
+		'20261213002200_delivery_pr_fence.sql',
+		'20261213002300_delivery_review.sql'
 	]) {
 		await db.query(readFileSync(new URL('../db/migrations/env/' + file, import.meta.url), 'utf8'));
 	}

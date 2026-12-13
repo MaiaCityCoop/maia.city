@@ -14,6 +14,10 @@ test('incomplete installation or a disabled fence fails closed', async () => {
 	});
 	for (const [breakIt, restore] of [
 		[
+			'alter function delivery.valid_pr(forge_outbox) rename to missing',
+			'alter function delivery.missing(forge_outbox) rename to valid_pr'
+		],
+		[
 			'alter table delivery.snapshot disable trigger stamp_finish',
 			'alter table delivery.snapshot enable trigger stamp_finish'
 		],
@@ -73,12 +77,14 @@ test('activation distinguishes retired work, held PRs and ordinary requests with
  select 'inspect:'||n,'fire','claudeTasks','{"kind":"fire","text":"sensitive-detail"}',case when n=2 then 'receipt' end
  from generate_series(1,2) n`);
 		await sql(`insert into forge_outbox(key,kind,adapter,body,error)
- select 'pr:inspect-'||n,'pr','github',jsonb_build_object('kind','pr','branch','inspect-'||n),
+ select 'pr:inspect-'||n,'pr','github',jsonb_build_object('kind','pr','branch','inspect-'||n,
+ 'intent',gen_random_uuid(),'token',1,'holder','fixture','title','test','body','','draft',false),
  case when n=3 then 'stale_before_send' when n=4 then 'unconfirmed: PR #42' end
  from generate_series(3,5) n`);
 		const view = await status();
 		expect(view.blockers).toMatchObject({
 			legacyEffects: 2,
+			legacyPr: 0,
 			workerRequests: 1,
 			workerReceipts: 1,
 			stalePr: 1,

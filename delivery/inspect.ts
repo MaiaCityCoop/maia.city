@@ -20,6 +20,7 @@ type Status = {
 		legacyMessages: number;
 		workerRequests: number;
 		workerReceipts: number;
+		legacyPr: number;
 		stalePr: number;
 		uncertainPr: number;
 		pendingPr: number;
@@ -38,12 +39,14 @@ const readiness = `
      'delivery.stageable','delivery.pending','delivery.stage_evidence',
      'delivery.superseded_consent','delivery.policy_request','public.release','public.forge_outbox','public.actor_message']) t
    where to_regclass(t) is null
+ ) and (select count(*)=3 from pg_attribute where attrelid=to_regclass('delivery.change')
+   and attname in ('admitted_review_id','refreshed_review','review_epoch') and not attisdropped
  ) and exists (
    select from pg_attribute where attrelid=to_regclass('delivery.board')
      and attname='verified_snapshot' and not attisdropped
  ) and not exists (
    select from unnest(array['admit','take','compose','assign','finish','stage',
-     'authorize','observe','members_through','legacy_effect','policy_changes','request_policy','rates']) f
+     'authorize','observe','members_through','valid_pr','legacy_effect','policy_changes','request_policy','rates']) f
    where to_regproc('delivery.' || f) is null
  ) and (select count(*)=2 from pg_trigger
    where tgenabled in ('O','A') and tgfoid=to_regproc('delivery.fence_effects')
@@ -64,7 +67,7 @@ export async function inspect(db: Pool) {
 		rows: [status]
 	} = await db.query<Status>(`
  with unsent as (
-   select w.*, (adapter='claudeTasks' or kind='fire' or body->>'kind'='fire') as worker
+   select w.*, (w.kind='pr' and not delivery.valid_pr(w)) as legacy_pr, (adapter='claudeTasks' or kind='fire' or body->>'kind'='fire') as worker
    from public.forge_outbox w where sent_at is null
  ), pins as (
    select j.id, jsonb_build_object('snapshot',j.id::text,'candidate',j.candidate,
@@ -89,10 +92,11 @@ export async function inspect(db: Pool) {
    'awaitingReceipt',(select id::text from delivery.snapshot j join delivery.stream s on j.id=s.active where requested_at is not null and run_id is null),
    'uncertainDispatch',(select count(*) from unsent where kind='dispatch' and error like 'unconfirmed%'),
    'staleDispatch',(select count(*) from unsent where kind='dispatch' and error='stale_before_send'),
-   'stalePr',(select count(*) from unsent where kind='pr' and error='stale_before_send'),
-   'uncertainPr',(select count(*) from unsent where kind='pr' and error like 'unconfirmed%'),
-   'pendingPr',(select count(*) from unsent where kind='pr' and error is distinct from 'stale_before_send' and coalesce(error,'') not like 'unconfirmed%'),
-   'legacyEffects',(select count(*) from public.forge_outbox w where w.sent_at is null and (w.kind='fire' or delivery.legacy_effect(w)))) as blockers`);
+   'legacyPr',(select count(*) from unsent where legacy_pr),
+   'stalePr',(select count(*) from unsent where kind='pr' and not legacy_pr and error='stale_before_send'),
+   'uncertainPr',(select count(*) from unsent where kind='pr' and not legacy_pr and error like 'unconfirmed%'),
+   'pendingPr',(select count(*) from unsent where kind='pr' and not legacy_pr and error is distinct from 'stale_before_send' and coalesce(error,'') not like 'unconfirmed%'),
+   'legacyEffects',(select count(*) from public.forge_outbox w where w.sent_at is null and delivery.legacy_effect(w))) as blockers`);
 	return { installed: true, ...status };
 }
 

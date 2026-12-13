@@ -145,6 +145,16 @@ async function installPolicy() {
 	expect((await state(first.gate.id)).state).toBe('draft');
 	expect(await sql('select counter from passkey')).toEqual([{ counter: 0 }]);
 	await sql("update forge_outbox set sent_at=now() where key='pending'");
+	// A pre-cutover PR lease may already have reached GitHub. The same
+	// signature must roll back without consuming the counter or changing policy.
+	await sql(`insert into forge_outbox(key,kind,adapter,body,not_before)
+ values('pr:old','pr','github','{"kind":"pr","branch":"old","title":"Old","body":"","draft":false}',now()+interval '1 minute')`);
+	await expect(run('policy.sign', input)).rejects.toThrow('legacy effects pending');
+	expect(await authority()).toEqual([]);
+	expect((await state(first.gate.id)).state).toBe('draft');
+	expect(await sql('select counter from passkey')).toEqual([{ counter: 0 }]);
+	// Fixture simulates a confirmed external receipt after operator reconciliation.
+	await sql("update forge_outbox set sent_at=now() where key='pr:old'");
 	await approve(input, first.runner, first.policy);
 	expect(await state(first.gate.id)).toEqual({ state: 'active', def_hash: first.gate.def_hash });
 

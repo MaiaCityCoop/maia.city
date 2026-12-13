@@ -13,7 +13,7 @@ import {
 } from './intent-edit';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { offsetOf, paged, PAGING } from './page';
-import { tx } from './brain-store';
+import { transaction } from './tx';
 import { assertRevisionEditable } from './delivery';
 
 const uuid = z.uuid();
@@ -35,14 +35,48 @@ async function refuseDelivered(ctx: OpContext, intent: string) {
 	if (row) throw new OpError(403, 'gate_pipeline: retire the gate on an intent instead');
 }
 
-/** The intents a todo belongs to, for fence. */
-async function todoOwners(ctx: OpContext, todo: string) {
-	const rows = await ctx.db.query<{ id: string }>(
-		`SELECT r.from_id AS id FROM ref r JOIN intent i ON i.id = r.from_id
-		 WHERE r.to_id = $1 AND r.rel = 'todo'`,
-		[todo]
+// Lock the todo before reading its owners. Otherwise a simultaneous link to a
+// pinned intent could miss a reopen, with each operation seeing the old state.
+function editTodo<T>(
+	ctx: OpContext,
+	id: string,
+	edit: (t: OpContext, owners: string[], done: boolean) => Promise<T>,
+	from?: string
+) {
+	return transaction(ctx, async (t) => {
+		const { done } = await one(
+			t.db.query<{ done: boolean }>('SELECT done FROM todo WHERE id=$1 FOR UPDATE', [id])
+		);
+		const owners = from
+			? await intentsAmong(t, [from])
+			: (
+					await t.db.query<{ id: string }>(
+						`SELECT i.id FROM ref r JOIN intent i ON i.id = r.from_id
+			 WHERE r.to_id = $1 AND r.rel = 'todo' ORDER BY i.id`,
+						[id]
+					)
+				).map((r) => r.id);
+		return fenced(t, owners, (locked) => edit(locked, owners, done));
+	});
+}
+
+async function editRef<T>(
+	ctx: OpContext,
+	i: z.infer<typeof reference>,
+	edit: (t: OpContext, open: boolean) => Promise<T>
+) {
+	if (i.rel === 'todo') return editTodo(ctx, i.to, (t, _, done) => edit(t, !done), i.from);
+	return fenced(ctx, await intentsAmong(ctx, [i.from]), (t) => edit(t, false));
+}
+
+async function requireDrop(ctx: OpContext, owners: string[]) {
+	const rows = await ctx.db.query<{ built: boolean }>(
+		`SELECT ${STATE_NOT_IN('state', UNBUILT)} AS built FROM intent
+		 WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+		[owners]
 	);
-	return rows.map((r) => r.id);
+	if (rows.some((row) => row.built))
+		throw new OpError(400, 'open_work: drop the todo with a reason instead');
 }
 
 export const intentRefOps = [
@@ -59,6 +93,7 @@ export const intentRefOps = [
 			const owner = i.about ?? (i.intent !== undefined ? await intentId(ctx, i.intent) : null);
 			if (!owner) throw new OpError(400, 'bad_input: intent or about is required');
 			return fenced(ctx, await intentsAmong(ctx, [owner]), async (ctx) => {
+				await assertRevisionEditable(ctx, owner);
 				const id = crypto.randomUUID();
 				await ctx.db.query('INSERT INTO todo (id, title, created_by) VALUES ($1, $2, $3)', [
 					id,
@@ -85,8 +120,9 @@ export const intentRefOps = [
 			if (i.drop !== undefined && i.done !== undefined)
 				throw new OpError(400, 'bad_input: give done or drop, not both');
 			const done = i.drop !== undefined ? true : (i.done ?? null);
-			return fenced(ctx, await todoOwners(ctx, i.id), async (ctx) => {
-				const written = await one(
+			return editTodo(ctx, i.id, async (ctx, owners) => {
+				if (done === false) for (const id of owners) await assertRevisionEditable(ctx, id);
+				return one(
 					ctx.db.query<Write>(
 						`UPDATE todo SET title = coalesce($2, title), done = coalesce($3, done),
 					   dropped = CASE WHEN $4::text IS NOT NULL THEN $4 WHEN $3 IS NOT NULL THEN NULL ELSE dropped END,
@@ -95,7 +131,6 @@ export const intentRefOps = [
 						[i.id, i.title ?? null, done, i.drop ?? null]
 					)
 				);
-				return written;
 			});
 		}
 	}),
@@ -106,18 +141,12 @@ export const intentRefOps = [
 			"Delete a todo and every link to it. Refused (open_work) once its intent is past defined: close it with todo.update's drop and a reason instead (I-144).",
 		input: z.object({ id: uuid }),
 		run: async (ctx, { id }) => {
-			return fenced(ctx, await todoOwners(ctx, id), async (ctx) => {
-				const [built] = await ctx.db.query(
-					`SELECT 1 FROM ref r JOIN intent i ON i.id = r.from_id
-				 WHERE r.to_id = $1 AND r.rel = 'todo' AND ${STATE_NOT_IN('i.state', UNBUILT)}`,
-					[id]
+			return editTodo(ctx, id, async (ctx, owners) => {
+				await requireDrop(ctx, owners);
+				await ctx.db.query('DELETE FROM ref WHERE to_id = $1 OR from_id = $1', [id]);
+				return one(
+					ctx.db.query<Write>(`DELETE FROM todo WHERE id = $1 RETURNING id, ${TXID}`, [id])
 				);
-				if (built) throw new OpError(400, 'open_work: drop the todo with a reason instead');
-				// I-244: the links and the todo go together, or neither does.
-				return tx(ctx, async (q) => {
-					await q('DELETE FROM ref WHERE to_id = $1 OR from_id = $1', [id]);
-					return one(q<Write>(`DELETE FROM todo WHERE id = $1 RETURNING id, ${TXID}`, [id]));
-				});
 			});
 		}
 	}),
@@ -129,8 +158,8 @@ export const intentRefOps = [
 			'Link two existing entities: rel is todo, artifact, requires (intent -> gate) or about (trace -> anything).',
 		input: reference,
 		run: async (ctx, i) => {
-			return fenced(ctx, await intentsAmong(ctx, [i.from]), async (ctx) => {
-				if (i.rel === 'requires') await assertRevisionEditable(ctx, i.from);
+			return editRef(ctx, i, async (ctx, open) => {
+				if (open || i.rel === 'requires') await assertRevisionEditable(ctx, i.from);
 				return { id: i.to, txid: await link(ctx, i.from, i.rel, i.to) };
 			});
 		}
@@ -142,7 +171,8 @@ export const intentRefOps = [
 			"Remove a link between two entities. The entities themselves stay. A delivered intent's requires (merged, proposal, shipping, live) are what main measures, so they are refused (gate_pipeline): retire the gate on an intent instead (I-91).",
 		input: reference,
 		run: async (ctx, i) => {
-			return fenced(ctx, await intentsAmong(ctx, [i.from]), async (ctx) => {
+			return editRef(ctx, i, async (ctx, open) => {
+				if (open) await requireDrop(ctx, [i.from]);
 				if (i.rel === 'requires') {
 					await assertRevisionEditable(ctx, i.from);
 					await refuseDelivered(ctx, i.from);

@@ -6,6 +6,9 @@ import { adapter } from './adapter';
 /** GitHub's sends per window, below its secondary limits (api/capacity.ts, I-368). */
 export const BUDGET = CAPACITY.github.writes;
 
+// A legacy lease may have reached GitHub before the cutover. Preserve it for review.
+export const VALID_REQUEST = "(kind<>'pr' OR delivery.valid_pr(forge_outbox))";
+
 export type GithubWrite =
 	| { kind: 'check'; check: Check }
 	| { kind: 'dispatch'; snapshot: string }

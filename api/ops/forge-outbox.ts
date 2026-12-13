@@ -5,6 +5,7 @@ import {
 	type AdapterName,
 	adapterOf as serviceOf,
 	ROUTES,
+	VALID_REQUEST,
 	FIRST_KINDS,
 	COMMITTED_KINDS,
 	failureOf,
@@ -42,7 +43,7 @@ const available = (prefix: '' | 'o.' | 'forge_outbox.' = '') =>
 	`${prefix}task IS NULL AND ${prefix}error IS DISTINCT FROM 'stale_before_send' AND coalesce(${prefix}error,'') NOT LIKE 'unconfirmed%'`;
 export const AVAILABLE = available();
 const LEASE_AVAILABLE = available('o.');
-const ELIGIBLE = `${AVAILABLE} AND body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter`;
+const ELIGIBLE = `${AVAILABLE} AND body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter AND ${VALID_REQUEST}`;
 const SAME_ROUTE = `${available('forge_outbox.')} AND forge_outbox.adapter=excluded.adapter
  AND forge_outbox.kind=excluded.kind AND forge_outbox.body->>'kind'=excluded.kind
  AND (excluded.kind <> ALL($5::text[]) OR forge_outbox.body=excluded.body)`;

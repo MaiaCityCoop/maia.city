@@ -16,6 +16,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		mergeable: 'MERGEABLE',
 		reviewDecision: 'APPROVED',
 		isInMergeQueue: false,
+		autoMergeRequest: null,
 		baseRefName: 'main',
 		headRefName: branch,
 		headRefOid: head,
@@ -27,6 +28,10 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	};
 	for (const change of [
 		{ isDraft: true },
+		{ isInMergeQueue: true },
+		{ isInMergeQueue: undefined },
+		{ autoMergeRequest: { enabledAt: 'now' } },
+		{ autoMergeRequest: undefined },
 		{ state: 'CLOSED' },
 		{ isCrossRepository: true },
 		{ baseRefName: 'next' },
@@ -251,14 +256,39 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		revision_state: 'ready'
 	});
 	await board('building', 'ready', 'working');
-	await verify(candidate, false);
+	const red = await verify(candidate, false);
 	await board('building', 'failed', 'working');
+	const replay = (retry_base: string) => run('intent.submit', { intent, head: retry, retry_base });
+	await expect(replay('7'.repeat(40))).rejects.toThrow('retry_unavailable');
+	const repair = await run('intent.create', {
+		title: 'Repair the verified base',
+		state: 'working'
+	});
+	await sql('select delivery.admit($1,$2,$3)', [repair.id, '2'.repeat(40), manifest]);
+	const repaired = '9'.repeat(40);
+	await verify(repaired, true, repair.id);
+	await expect(replay('7'.repeat(40))).rejects.toThrow('retry_unavailable');
+	expect((await run('intent.submit', { intent, head: retry })).revision_state).toBe('failed');
+	pr.reviews.nodes[0].id = 'changed';
+	await expect(replay(repaired)).rejects.toThrow('new_head_required');
+	pr.reviews.nodes[0].id = 'retry-review';
+	expect(await replay(repaired)).toMatchObject({ head: retry, revision_state: 'ready' });
+	await expect(replay(repaired)).rejects.toThrow('retry_unavailable');
+	await board('building', 'ready', 'working');
+	await verify('e'.repeat(40), false);
+	await expect(replay(repaired)).rejects.toThrow('retry_unavailable');
+	expect(await sql('select state from delivery.snapshot where id=$1', [red])).toEqual([
+		{ state: 'red' }
+	]);
+
 	await run('intent.update', { intent, branch: null, pr_number: null });
 	await run('intent.update', { intent, branch, pr_number: 854 });
 	const fixed = '5'.repeat(40);
 	pr.headRefOid = fixed;
 	pr.reviews.nodes = [{ id: 'review2', commit: { oid: fixed } }];
-	await run('intent.submit', { intent, head: fixed });
+	const submitFixed = (refresh_review?: string) =>
+		run('intent.submit', { intent, head: fixed, refresh_review });
+	const initial = await submitFixed();
 	await board('building', 'ready', 'working');
 	const tip = '6'.repeat(40);
 	const id = await verify(tip, true);
@@ -270,7 +300,51 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		'7'.repeat(64)
 	]);
 	await board('ready to sign', 'verified', 'proposal');
+	// A replacement approval changes the release basis without changing staged evidence.
+	const { REVIEW_MEMBERS, assertApproved } = await import('../api/ops/admission');
+	const staged = async () =>
+		(await sql('select members,consent from delivery.release where snapshot=$1', [id]))[0];
+	const effective = async () => {
+		const [{ members }] = await sql(`select ${REVIEW_MEMBERS} as members`, [id]);
+		return members.filter((m: { intent: string }) => m.intent === intent);
+	};
+	const original = await staged();
+	expect(original.consent).toBe(consent);
+	expect(original.members).toContainEqual(
+		expect.objectContaining({ intent, review: initial.review })
+	);
+	const before = await effective();
+	expect(before).toMatchObject([{ intent, review: initial.review }]);
+	pr.reviews.nodes[0].id = 'replacement';
+	await expect(assertApproved(ctx.ports.forge, before)).rejects.toThrow('unreviewed_head');
+	await expect(submitFixed()).rejects.toThrow('new_head_required');
+	await expect(submitFixed('0'.repeat(64))).rejects.toThrow('refresh_unavailable');
+	expect(await effective()).toEqual(before);
+	const renewed = await submitFixed(initial.review);
+	expect(renewed).toMatchObject({
+		revision: initial.revision,
+		revision_state: 'verified',
+		head: fixed
+	});
+	expect(renewed.review).not.toBe(initial.review);
+	const after = await effective();
+	expect(after).toMatchObject([{ intent, review: renewed.review, epoch: 1 }]);
+	await assertApproved(ctx.ports.forge, after);
+	expect(await submitFixed()).toEqual(renewed);
+	// Returning to the original approval cannot restore the first challenge's basis.
+	pr.reviews.nodes[0].id = 'review2';
+	await expect(submitFixed(initial.review)).rejects.toThrow('refresh_unavailable');
+	const restored = await submitFixed(renewed.review);
+	expect(restored.review).toBe(initial.review);
+	const latest = await effective();
+	expect(latest).toMatchObject([{ intent, review: initial.review, epoch: 2 }]);
+	expect(latest).not.toEqual(before);
+	expect(await staged()).toEqual(original);
 	await sql('select delivery.authorize($1,$2,$3)', [id, consent, '8'.repeat(64)]);
+	pr.reviews.nodes[0].id = 'after-signature';
+	await expect(submitFixed(restored.review)).rejects.toThrow('refresh_unavailable');
+	expect(await effective()).toEqual(latest);
+	expect(await staged()).toEqual(original);
 	await board('deploying', 'verified', 'merged');
 	expect(await waiting()).toHaveLength(1);
 	await expect(
@@ -280,5 +354,6 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	expect(await waiting()).toHaveLength(1);
 	await sql('select delivery.observe($1,$2,$3,$4)', [id, tip, bundle, '9'.repeat(64)]);
 	await board('live', 'verified', 'live');
+	await expect(submitFixed(restored.review)).rejects.toThrow('refresh_unavailable');
 	expect(await waiting()).toBeNull();
 });

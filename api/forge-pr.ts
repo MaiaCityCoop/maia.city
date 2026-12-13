@@ -1,16 +1,40 @@
-// I-299: live opens an intent's PR itself, as the App, so no workflow runner is taken to mint a
-// token and call one endpoint (the open-pr workflow did, 40 runs in four hours). An open PR of the
-// branch is updated instead of opened twice, and a draft is marked ready unless a draft is asked for
-// (a cloud worker's draft is done when its worker says so, I-215). Only the outbox calls it.
-// I-223: a write with files has the App commit them first, on main's head, to the branch (made or
-// moved there): the rule evals propose their recording so, with no checkout and no workflow.
+import * as z from 'zod';
 
+// The App transport constrains lookup to a single same-repository head and base.
+// Refuse partial GitHub responses before any PR metadata or readiness mutation.
+const targetPr = z.strictObject({
+	number: z.int().positive(),
+	draft: z.boolean(),
+	node_id: z.string().min(1)
+});
 /** One call to GitHub's API as the App: a REST path, or '/graphql' with a query body. */
 export type PrCall = (
 	method: 'GET' | 'POST' | 'PATCH',
 	path: string,
-	body?: unknown
+	body?: unknown,
+	target?: { repo: string; branch: string; base: 'main' }
 ) => Promise<unknown>;
+
+export function githubPrCall(send: PrCall): PrCall {
+	return async (method, path, body, target) => {
+		if (!target) return send(method, path, body);
+		const ref = (name: string) =>
+			z.object({ ref: z.literal(name), repo: z.object({ full_name: z.literal(target.repo) }) });
+		const raw = await send(method, path + '&base=' + target.base);
+		return z
+			.array(
+				z.object({
+					...targetPr.shape,
+					state: z.literal('open'),
+					head: ref(target.branch),
+					base: ref(target.base)
+				})
+			)
+			.max(1)
+			.parse(raw)
+			.map(({ number, draft, node_id }) => ({ number, draft, node_id }));
+	};
+}
 
 /** What the outbox asks for: the branch's PR into main, with this title and body. */
 export type PrWrite = {
@@ -62,11 +86,17 @@ const READY = `mutation($id: ID!) { markPullRequestReadyForReview(input: { pullR
 export async function openOrUpdatePr(call: PrCall, repo: string, o: PrWrite): Promise<number> {
 	if (o.files?.length) await commitFiles(call, repo, o);
 	const owner = repo.split('/')[0];
-	const open = (await call(
-		'GET',
-		`/repos/${repo}/pulls?head=${owner}:${encodeURIComponent(o.branch)}&state=open`
-	)) as { number: number; draft: boolean; node_id: string }[];
-	const pr = open[0];
+	const [pr] = z
+		.array(targetPr)
+		.max(1)
+		.parse(
+			await call(
+				'GET',
+				`/repos/${repo}/pulls?head=${owner}:${encodeURIComponent(o.branch)}&state=open`,
+				undefined,
+				{ repo, branch: o.branch, base: 'main' }
+			)
+		);
 	if (!pr) {
 		const made = (await call('POST', `/repos/${repo}/pulls`, {
 			head: o.branch,
