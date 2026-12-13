@@ -32,7 +32,7 @@ test('the App selects only the exact main target and never patches a mismatched 
 			return result;
 		}
 		calls.push(method + ' ' + path);
-		return { number: 6 };
+		return method === 'POST' ? { ...pr, number: 6 } : pr;
 	});
 	const write = (expectPr: number | null | undefined) =>
 		openOrUpdatePr(call, repo, { branch, title: 'T', body: '', draft: false, expectPr });
@@ -59,6 +59,46 @@ test('the App selects only the exact main target and never patches a mismatched 
 	for (const expected of [undefined, 5]) await rejects(write(expected), PrTargetMismatch);
 	expect(await write(null)).toBe(6);
 	expect(calls).toEqual(['PATCH /repos/owner/repo/pulls/5', 'POST /repos/owner/repo/pulls']);
+
+	const promote = {
+		id: pr.node_id,
+		number: 5,
+		isDraft: false,
+		state: 'OPEN',
+		isCrossRepository: false,
+		headRefName: branch,
+		baseRefName: 'main'
+	};
+	const ready = (p: object) => ({ data: { markPullRequestReadyForReview: { pullRequest: p } } });
+	const send = (existing: typeof pr | null, response: unknown, promotion?: unknown) =>
+		openOrUpdatePr(
+			githubPrCall(async (method, path) =>
+				method === 'GET' ? (existing ? [existing] : []) : path === '/graphql' ? promotion : response
+			),
+			repo,
+			{ branch, title: 'T', body: '', draft: false, expectPr: existing?.number ?? null }
+		);
+	const draft = { ...pr, draft: true };
+	for (const bad of [
+		{ number: 5 },
+		{ ...pr, state: 'closed' },
+		{ ...pr, head: ref(branch, 'fork/repo') },
+		draft
+	]) {
+		await rejects(send(null, bad));
+		await rejects(send(pr, bad));
+	}
+	await rejects(send(pr, { ...pr, number: 6 }));
+	await rejects(send(pr, { ...pr, node_id: 'other' }));
+	for (const bad of [
+		{},
+		ready({ ...promote, isDraft: true }),
+		ready({ ...promote, id: 'other' }),
+		ready({ ...promote, baseRefName: 'next' }),
+		{ ...ready(promote), errors: [{}] }
+	])
+		await rejects(send(draft, draft, bad));
+	expect(await send(draft, draft, ready(promote))).toBe(5);
 });
 test('release rechecks require explicit queue and auto-merge facts for the approved head', async () => {
 	const head = 'a'.repeat(40);

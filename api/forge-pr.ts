@@ -12,7 +12,7 @@ export type PrCall = (
 	method: 'GET' | 'POST' | 'PATCH',
 	path: string,
 	body?: unknown,
-	target?: { repo: string; branch: string; base: 'main' }
+	target?: { repo: string; branch: string; base: 'main'; prior?: z.infer<typeof targetPr> }
 ) => Promise<unknown>;
 
 export function githubPrCall(send: PrCall): PrCall {
@@ -20,19 +20,51 @@ export function githubPrCall(send: PrCall): PrCall {
 		if (!target) return send(method, path, body);
 		const ref = (name: string) =>
 			z.object({ ref: z.literal(name), repo: z.object({ full_name: z.literal(target.repo) }) });
-		const raw = await send(method, path + '&base=' + target.base);
-		return z
-			.array(
-				z.object({
-					...targetPr.shape,
-					state: z.literal('open'),
-					head: ref(target.branch),
-					base: ref(target.base)
+		const pull = z.object({
+			...targetPr.shape,
+			state: z.literal('open'),
+			head: ref(target.branch),
+			base: ref(target.base)
+		});
+		if (method === 'GET') {
+			const raw = await send(method, path + '&base=' + target.base);
+			return z
+				.array(pull)
+				.max(1)
+				.parse(raw)
+				.map(({ number, draft, node_id }) => ({ number, draft, node_id }));
+		}
+		// A write with an incomplete response may have reached GitHub. Keep it
+		// unconfirmed. Never report a pre-send refusal or consume an assignment.
+		const raw = await send(method, path, body);
+		const prior = target.prior;
+		if (path === '/graphql' && prior) {
+			const ready = z.object({
+				id: z.literal(prior.node_id),
+				number: z.literal(prior.number),
+				isDraft: z.literal(false),
+				state: z.literal('OPEN'),
+				isCrossRepository: z.literal(false),
+				headRefName: z.literal(target.branch),
+				baseRefName: z.literal(target.base)
+			});
+			return z
+				.object({
+					errors: z.array(z.unknown()).max(0).optional(),
+					data: z.object({ markPullRequestReadyForReview: z.object({ pullRequest: ready }) })
 				})
-			)
-			.max(1)
-			.parse(raw)
-			.map(({ number, draft, node_id }) => ({ number, draft, node_id }));
+				.parse(raw);
+		}
+		const result = pull.parse(raw);
+		if (
+			prior
+				? result.number !== prior.number ||
+					result.node_id !== prior.node_id ||
+					result.draft !== prior.draft
+				: result.draft !== z.object({ draft: z.boolean() }).parse(body).draft
+		)
+			throw Error('Unexpected GitHub PR response');
+		return result;
 	};
 }
 
@@ -84,13 +116,14 @@ async function commitFiles(call: PrCall, repo: string, o: PrWrite) {
 export class PrTargetMismatch extends Error {}
 
 const READY = `mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) {
-	clientMutationId } }`;
+	pullRequest { id number isDraft state isCrossRepository headRefName baseRefName } } }`;
 
 /** Opens or updates the PR of the branch into main; returns its number. */
 export async function openOrUpdatePr(call: PrCall, repo: string, o: PrWrite): Promise<number> {
 	if (o.files?.length) await commitFiles(call, repo, o);
 	else if (o.branch === RULE_SCORES_BRANCH) throw new PrTargetMismatch('Reserved PR branch');
 	const owner = repo.split('/')[0];
+	const target = { repo, branch: o.branch, base: 'main' as const };
 	const [pr] = z
 		.array(targetPr)
 		.max(1)
@@ -99,7 +132,7 @@ export async function openOrUpdatePr(call: PrCall, repo: string, o: PrWrite): Pr
 				'GET',
 				`/repos/${repo}/pulls?head=${owner}:${encodeURIComponent(o.branch)}&state=open`,
 				undefined,
-				{ repo, branch: o.branch, base: 'main' }
+				target
 			)
 		);
 	// A branch name does not authorize editing an existing PR. Check the Live
@@ -107,23 +140,21 @@ export async function openOrUpdatePr(call: PrCall, repo: string, o: PrWrite): Pr
 	if (!o.files?.length && (pr?.number ?? null) !== o.expectPr)
 		throw new PrTargetMismatch('PR does not match Live receipt');
 	if (!pr) {
-		const made = (await call('POST', `/repos/${repo}/pulls`, {
-			head: o.branch,
-			base: 'main',
-			title: o.title,
-			body: o.body,
-			draft: o.draft
-		})) as { number: number };
-		return made.number;
+		const body = { head: o.branch, base: 'main', title: o.title, body: o.body, draft: o.draft };
+		const made = await call('POST', `/repos/${repo}/pulls`, body, target);
+		return z.object({ number: targetPr.shape.number }).parse(made).number;
 	}
-	await call('PATCH', `/repos/${repo}/pulls/${pr.number}`, { title: o.title, body: o.body });
+	const receipt = { ...target, prior: pr };
+	const patch = { title: o.title, body: o.body };
+	await call('PATCH', `/repos/${repo}/pulls/${pr.number}`, patch, receipt);
 	if (pr.draft && !o.draft) {
-		const res = (await call('POST', '/graphql', {
-			query: READY,
-			variables: { id: pr.node_id }
-		})) as { errors?: { message: string }[] };
-		if (res.errors?.length)
-			throw new Error(`github ready #${pr.number}: ${res.errors.map((e) => e.message).join('; ')}`);
+		const body = { query: READY, variables: { id: pr.node_id } };
+		try {
+			await call('POST', '/graphql', body, receipt);
+		} catch (cause) {
+			// A refused second write must not send the successful PATCH again.
+			throw new Error('PR metadata saved, readiness unconfirmed', { cause });
+		}
 	}
 	return pr.number;
 }

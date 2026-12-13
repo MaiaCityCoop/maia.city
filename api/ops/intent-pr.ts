@@ -1,11 +1,12 @@
+import { prOpened, type PrLink } from './intent-state';
+import { transaction } from './tx';
 import { reserveBranch } from './pr-ownership';
 import { RULE_SCORES_BRANCH, PrTargetMismatch } from '../forge-pr';
-import { assertRevisionEditable } from './delivery';
+import { assertRevisionEditable, requireLiveDelivery } from './delivery';
 import { appendTrace } from './trace';
 import * as z from 'zod';
 import { STATE_IS, STATE_IN, HOLDABLE } from '../intent-lifecycle';
 import { admissionDigest, assertPolicyCoverage, dependencies, eligibleApproval } from './admission';
-import { config, isPglite } from '../config';
 import { waitsOf } from './needs';
 import { openTodos } from './open-work';
 import { AVAILABLE, queue, flush } from './forge-outbox';
@@ -45,14 +46,18 @@ export async function linkRequestedPr(
 	branch: string,
 	number: number,
 	holder: string,
-	token: number
+	token: number,
+	draft?: boolean
 ) {
 	if (!Number.isSafeInteger(number) || number <= 0) throw Error('Invalid PR receipt');
-	const [linked] = await ctx.db.query(
-		`UPDATE intent SET pr_number=$5,updated_at=now() WHERE ${REQUESTED} AND (pr_number IS NULL OR pr_number=$5) RETURNING id`,
-		[id, branch, holder, token, number]
-	);
-	return !!linked;
+	return transaction(ctx, async (t) => {
+		const [linked] = await t.db.query<PrLink>(
+			`UPDATE intent SET pr_number=$5,updated_at=now() WHERE ${REQUESTED} AND (pr_number IS NULL OR pr_number=$5) RETURNING state,delegate_to`,
+			[id, branch, holder, token, number]
+		);
+		if (linked && draft === false) await prOpened(t, id, number, linked);
+		return !!linked;
+	});
 }
 
 /** Commit the reservation before opening a PR. A lost acknowledgement must survive a process restart. */
@@ -99,7 +104,7 @@ export async function deliverRequestedPr(
 	}
 	if (!Number.isSafeInteger(number) || number <= 0) throw Error('Invalid PR receipt');
 	await mark(`unconfirmed: PR #${number}`);
-	if (!(await linkRequestedPr(ctx, intent, w.branch, number, holder, token)))
+	if (!(await linkRequestedPr(ctx, intent, w.branch, number, holder, token, w.draft)))
 		throw Error('Lease or branch changed during PR open');
 	return { number };
 }
@@ -224,7 +229,7 @@ export const intentPrOps = [
 				.optional()
 		}),
 		run: async (ctx, i) => {
-			if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
+			requireLiveDelivery();
 			const id = await intentId(ctx, i.intent);
 			const { branch, pr, token } = await heldBranch(ctx, id);
 			if (!featureBranch(branch)) throw new OpError(400, 'bad_branch');

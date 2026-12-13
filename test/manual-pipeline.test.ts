@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
+import { recordingForge } from './helpers/fixtures';
 import { useLocal } from './helpers/local';
+const app = recordingForge({ openPr: async ({ draft }) => (draft ? 871 : 872) });
 const { run, sql, actors } = useLocal('manual-pipeline', {
+	forge: app.forge,
 	env: { MAIA_CLOUD_WORKER_FIRE_TOKEN: 'unused-test-value' }
 });
 test('assignment records a decision, leaves claiming explicit and respects the lease through handoff', async () => {
@@ -14,6 +17,10 @@ test('assignment records a decision, leaves claiming explicit and respects the l
 		description: 'Review manually'
 	});
 	const { claim } = await run('intent.claim', { intent }, actors.agent);
+	const held = await get();
+	for (const to of ['claude', null])
+		await expect(run('intent.delegate', { intent, to })).rejects.toThrow('claimed');
+	expect(await get()).toMatchObject({ delegate_to: 'claude', trace: held.trace });
 	await expect(run('intent.claim', { intent })).rejects.toThrow('claimed');
 	await run('intent.release', { intent, token: claim.token }, actors.agent);
 	const next = await run('intent.claim', { intent });
@@ -58,4 +65,52 @@ test('a stale release cannot clear a new lease and a failed trace rolls back the
 	const race = await Promise.allSettled([release(fresh.token), release(fresh.token)]);
 	expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
 	expect(race.find((r) => r.status === 'rejected')?.reason.message).toBe('not_holder');
+});
+
+test('only a non-draft App PR consumes an assignment, exactly once', async () => {
+	for (const draft of [true, false]) {
+		const { id: intent } = await run('intent.create', {
+			title: 'Link assignment',
+			state: 'working'
+		});
+		const get = () => run('intent.get', { intent });
+		await run('intent.delegate', { intent, to: 'claude' });
+		await run('intent.claim', { intent });
+		const { name, delegated_at } = await get();
+		await run('intent.update', { intent, branch: `codex/link-${name}` });
+		const title = `Link assignment (${name})`;
+		const post = async (body: string) => {
+			expect((await run('intent.pr', { intent, title, body, draft })).sent).toBe('sent');
+		};
+		await post('Open');
+		const linked = await get();
+		expect(linked).toMatchObject({
+			pr_number: draft ? 871 : 872,
+			delegate_to: draft ? 'claude' : null,
+			delegated_at: draft ? delegated_at : null
+		});
+		const cleared = linked.trace.filter((t: { title: string }) =>
+			t.title.startsWith('Delegation cleared')
+		);
+		expect(cleared).toEqual(
+			draft
+				? []
+				: [expect.objectContaining({ kind: 'note', title: 'Delegation cleared: PR #872 opened' })]
+		);
+		await post('Update');
+		expect((await get()).trace).toEqual(linked.trace);
+		if (draft) {
+			await sql("insert into delivery.change(intent,head,review,state) values($1,$2,$3,'ready')", [
+				intent,
+				'a'.repeat(40),
+				'b'.repeat(64)
+			]);
+			await expect(run('intent.delegate', { intent, to: null })).rejects.toThrow('revision_pinned');
+			expect(await get()).toMatchObject({
+				delegate_to: 'claude',
+				delegated_at,
+				trace: linked.trace
+			});
+		}
+	}
 });

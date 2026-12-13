@@ -29,7 +29,7 @@ export type IndexLimits = { memories: number; passages: number; budgetMs: number
 export function getEmbedder() {
 	const { model, dims } = config.embed;
 	// PGlite (dev, tests) never borrows avenMAIA's key: it embeds only with its own.
-	const apiKey = credential('embed') || (isPglite ? '' : credential('redpill'));
+	const apiKey = credential('embed') || (isPglite() ? '' : credential('redpill'));
 	return apiKey ? sized(model, dims, attestedEmbeddings(apiKey, model, dims)) : null;
 }
 

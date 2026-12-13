@@ -1,7 +1,7 @@
 // The operator can queue a review, never sign it. Only a verified owner can
 // change the Live registry and its cursor, together in one short transaction.
 import { z } from 'zod';
-import { config, isPglite } from '../config';
+import { requireLiveDelivery } from './delivery';
 import { digest, restore } from '../gates';
 import { policyPlan } from './policy-plan';
 import { defineOp, OpError, one, type DbContext, type OpContext } from './registry';
@@ -33,7 +33,7 @@ export async function registeredPolicy(ctx: DbContext, policy: string) {
 }
 
 async function review(ctx: DbContext, id?: string) {
-	if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
+	requireLiveDelivery();
 	if (id) await ctx.db.query("select pg_advisory_xact_lock(hashtextextended('delivery.policy',0))");
 	const [r] = await ctx.db.query<Request>(
 		`select id,intent,base,runner,policy,previous,predecessor,rollback,changes,

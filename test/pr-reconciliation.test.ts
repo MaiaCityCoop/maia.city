@@ -229,3 +229,37 @@ test('PR identity changed at GitHub stops at lookup and leaves the original link
 	expect(await receipt()).toBe(73);
 	expect(methods).toEqual(['GET']);
 });
+
+test('readiness refusal after a successful PATCH never replays metadata', async () => {
+	const { drain } = await import('../api/ops/forge-outbox');
+	const { githubPrCall, openOrUpdatePr } = await import('../api/forge-pr');
+	const branch = 'codex/partial-ready';
+	const { intent, request, row } = await setup(branch);
+	await run('intent.update', { intent, pr_number: 75 });
+	const repo = 'owner/repo';
+	const ref = (ref: string) => ({ ref, repo: { full_name: repo } });
+	const pr = {
+		number: 75,
+		node_id: 'p',
+		state: 'open',
+		draft: true,
+		base: ref('main'),
+		head: ref(branch)
+	};
+	const writes: string[] = [];
+	const call = githubPrCall(async (method, path) => {
+		if (method === 'GET') return [pr];
+		writes.push(method + ' ' + path);
+		if (path === '/graphql') throw Error('github /graphql: 403 refused');
+		return pr;
+	});
+	open = (write) => openOrUpdatePr(call, repo, write);
+	expect((await request()).sent).toBe('queued');
+	const held = await row();
+	expect(held).toMatchObject({ sent_at: null, error: 'unconfirmed' });
+	await sql('UPDATE forge_outbox SET not_before=now() WHERE id=$1', [held.id]);
+	await drain(ctx);
+	expect((await request()).sent).toBe('none');
+	expect(await row()).toEqual(held);
+	expect(writes).toEqual(['PATCH /repos/owner/repo/pulls/75', 'POST /graphql']);
+});

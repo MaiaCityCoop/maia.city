@@ -43,8 +43,9 @@ function apiUrl(): string {
 const env = process.env.NEON_BRANCH ?? 'localhost';
 const self = apiUrl();
 const isAccountSystem = process.env.AUTH_MODE === 'provider' || env === 'live';
-/** PGlite: local dev, cloud sessions, CI. Set by api/dev.ts. */
-export const isPglite = process.env.MAIA_DB === 'pglite';
+// A local fixture can start after a pure consumer first loads config. Hosted
+// branches must never acquire local privileges or fake adapters.
+export const isPglite = () => env === 'localhost' && process.env.MAIA_DB === 'pglite';
 const isLocal = env === 'localhost';
 
 /**

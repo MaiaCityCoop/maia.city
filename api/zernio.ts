@@ -345,5 +345,5 @@ function unconfigured(): Publisher {
 /** The real client where the key is set; on PGlite (dev, tests) the fake; elsewhere none. */
 export function getPublisher(): Publisher {
 	const key = credential('zernio');
-	return key ? zernioPublisher(key) : isPglite ? fakePublisher() : unconfigured();
+	return key ? zernioPublisher(key) : isPglite() ? fakePublisher() : unconfigured();
 }

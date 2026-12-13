@@ -20,13 +20,17 @@ export const REVISION_FROM = `FROM intent i LEFT JOIN delivery.board d ON d.inte
 export const CAN_ASK = `${STATE_IN('i.state', IN_FLIGHT)} AND d.phase IS DISTINCT FROM 'live'`;
 export const QUESTION = `CASE WHEN ${CAN_ASK} THEN i.needs_decision END`;
 
+export function requireLiveDelivery() {
+	if (!config.github.acceptSnapshots && !isPglite()) throw new OpError(403, 'not_live');
+}
+
 // An initialized stream owns coordination even when no batch is ready.
 export async function snapshotsActive(ctx: OpContext, lock = false) {
 	const [stream] = await ctx.db.query(
 		'SELECT singleton FROM delivery.stream' + (lock ? ' FOR UPDATE' : '')
 	);
 	if (!stream) return false;
-	if (!config.github.acceptSnapshots && !isPglite) throw new OpError(403, 'not_live');
+	requireLiveDelivery();
 	return true;
 }
 

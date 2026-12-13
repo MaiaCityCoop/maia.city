@@ -4,7 +4,7 @@ import { assertRevisionEditable, CAN_ASK, REVISION_FROM } from './delivery';
 // a holder whose lease lapsed is fenced out once someone else has taken over.
 import * as z from 'zod';
 import { HOLDABLE } from '../intent-lifecycle';
-import { intentKey, intentId, LEASE_S, holderOf } from './intent-edit';
+import { editing, intentKey, intentId, LEASE_S, holderOf } from './intent-edit';
 import { appendTrace } from './trace';
 import { moveIntent } from './intent-state';
 import { intentDetail } from './intents';
@@ -182,15 +182,13 @@ export const claimOps = [
 			to: z.enum(['claude']).nullable(),
 			note: z.string().trim().max(280).optional()
 		}),
-		run: async (ctx, i) => {
-			const id = await intentId(ctx, i.intent);
-			return transaction(ctx, async (ctx) => {
-				if (i.to) await assertRevisionEditable(ctx, id);
+		run: (ctx, i) =>
+			editing(ctx, i.intent, async (ctx, id) => {
+				await assertRevisionEditable(ctx, id);
 				const row = await one(
-					ctx.db.query<{ state: string }>('SELECT state FROM intent WHERE id=$1 FOR UPDATE', [id])
+					ctx.db.query<{ state: string }>('SELECT state FROM intent WHERE id=$1', [id])
 				);
-				if (i.to && !HOLDABLE.includes(row.state))
-					throw new OpError(400, `not_delegable: ${row.state}`);
+				if (!HOLDABLE.includes(row.state)) throw new OpError(400, `not_delegable: ${row.state}`);
 				await ctx.db.query(
 					`UPDATE intent SET delegate_to = $2, delegated_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END,
  updated_at = now() WHERE id = $1`,
@@ -202,8 +200,7 @@ export const claimOps = [
 					title: i.to ? `Delegated to ${i.to}` : 'Delegation withdrawn',
 					description: i.note
 				});
-			});
-		}
+			})
 	}),
 	// I-260: the order of work is links between intents, not a phrase in a description.
 	defineOp({
@@ -217,9 +214,8 @@ export const claimOps = [
 				.array(z.object({ intent: intentKey, level: z.enum(NEED_LEVELS).default('merged') }))
 				.max(20)
 		}),
-		run: async (ctx, i) => {
-			const id = await intentId(ctx, i.intent);
-			return transaction(ctx, async (ctx) => {
+		run: (ctx, i) =>
+			editing(ctx, i.intent, async (ctx, id) => {
 				await assertRevisionEditable(ctx, id);
 				const row = await one(
 					ctx.db.query<{ state: string; name: string }>(
@@ -267,8 +263,7 @@ export const claimOps = [
 					title: after.length ? `Needs ${waitText(after)}` : 'Waits for nothing',
 					description: `Its needs: ${needs.length ? needs.map((n) => `${n.name} (${n.level})`).join(', ') : 'none'}.`
 				});
-			});
-		}
+			})
 	}),
 	// I-260: the board's cards say what they wait for.
 	defineOp({

@@ -49,6 +49,8 @@ Keep the external hold through post-sign inspection. Reopen for one manual canar
 
 ## Manual delivery
 
+A delegation records an assignment. The session still claims the intent before work. Another session cannot change the assignment or dependencies while a lease is active. Pinned revisions refuse reassignment and withdrawal. A draft App request keeps the assignment. A confirmed non-draft App receipt clears it and records the handoff once. If metadata was updated but draft promotion failed, reconcile GitHub before any retry. The write remains unconfirmed and the claim stays separate from the assignment.
+
 Keep the database tree, Neon configuration and job declarations identical to the trusted runner. Composition isolates an incompatible member before verification so the remaining members can advance. Database and host changes require a separate reviewed installation with delivery idle and the verified base and runner updated together.
 
 Read `harness.metrics` for the same half-open UTC window before and after a change. Verified members count at successful verification. Observed members count when Live observes the signed release, including members carried forward together. A lost claim, failed batch or expired attempt remains visible separately. The 60 per hour target applies to verified members. A null cost means the sampled job histories or readings cannot establish it.

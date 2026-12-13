@@ -38,7 +38,7 @@ export const holderOf = (ctx: OpContext) => ctx.user.session ?? `user:${ctx.user
 /** I-8: how long a claim lasts without a heartbeat or an edit by its holder. */
 export const LEASE_S = 600;
 
-type Holding = { holder: string; agent: string | null; actor: string | null; expires_at: string };
+type Holding = { agent: string | null; actor: string | null; expires_at: string };
 
 /**
  * I-201: one intent, one builder. While another session's lease on an intent runs, nobody else
@@ -66,7 +66,7 @@ export async function fence(ctx: OpContext, ids: string[]) {
 		 ), renewed AS (
 		 UPDATE claim c SET expires_at=greatest(c.expires_at,now()+make_interval(secs=>$4))
 		 FROM held h WHERE h.intent_id=c.intent_id AND h.holder=$3
-		 ) SELECT * FROM held WHERE holder<>$3 LIMIT 1`,
+		 ) SELECT agent,actor,expires_at FROM held WHERE holder<>$3 LIMIT 1`,
 		[ids, HOLDABLE, holderOf(ctx), LEASE_S]
 	);
 	if (other)

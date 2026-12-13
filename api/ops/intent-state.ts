@@ -106,22 +106,21 @@ async function applyMove(
  * What a PR opening does to its intent: the delegation ends (I-43), the work continues on the PR,
  * and a defined intent moves to working (I-58).
  */
-async function prOpened(
-	ctx: OpContext,
-	id: string,
-	pr: number,
-	state: string,
-	wasDelegated: string | null
-) {
-	if (wasDelegated)
+export type PrLink = { state: string; delegate_to: string | null };
+
+// Both paths already hold the intent row from UPDATE ... RETURNING in this transaction.
+export async function prOpened(ctx: OpContext, id: string, pr: number, row: PrLink) {
+	if (row.delegate_to) {
+		await ctx.db.query('UPDATE intent SET delegate_to=NULL, delegated_at=NULL WHERE id=$1', [id]);
 		await appendTrace(ctx, {
 			about: [id],
 			kind: 'note',
 			title: `Delegation cleared: PR #${pr} opened`,
-			description: `Was delegated to ${wasDelegated}; the work continues on the PR.`
+			description: `Was delegated to ${row.delegate_to}; the work continues on the PR.`
 		});
+	}
 
-	if (state === 'defined') return moveIntent(ctx, id, 'defined', 'working', `PR #${pr} opened`);
+	if (row.state === 'defined') return moveIntent(ctx, id, 'defined', 'working', `PR #${pr} opened`);
 	return null;
 }
 
@@ -187,18 +186,15 @@ export const intentStateOps = [
 					}
 				}
 				// I-43: an open PR ends the delegation; the agent's work now lives on the PR.
-				const [w] = await ctx.db.query<Write & { was_delegated: string | null; state: string }>(
-					`WITH before AS (SELECT delegate_to FROM intent WHERE id = $1)
-				 UPDATE intent SET title = coalesce($2, title), description = coalesce($3, description),
+				const [w] = await ctx.db.query<Write & PrLink>(
+					`UPDATE intent SET title = coalesce($2, title), description = coalesce($3, description),
 				   goal = coalesce($4, goal), research = coalesce($5, research),
 				   position = coalesce($6, position),
 				   branch = CASE WHEN $7::boolean THEN $8::text ELSE branch END,
 				   pr_number = CASE WHEN $9::boolean THEN $10::int ELSE pr_number END,
-				   delegate_to = CASE WHEN $10::int IS NOT NULL THEN NULL ELSE delegate_to END,
-				   delegated_at = CASE WHEN $10::int IS NOT NULL THEN NULL ELSE delegated_at END,
 				   updated_at = now()
 				 WHERE id = $1
-				 RETURNING id, state, ${TXID}, (SELECT delegate_to FROM before) AS was_delegated`,
+				 RETURNING id, state, ${TXID}, delegate_to`,
 					[
 						id,
 						i.title ?? null,
@@ -214,7 +210,7 @@ export const intentStateOps = [
 				);
 				if (!w) throw new OpError(404, 'not_found');
 				if (!i.pr_number) return { id: w.id, txid: w.txid };
-				const moved = await prOpened(ctx, id, i.pr_number, w.state, w.was_delegated);
+				const moved = await prOpened(ctx, id, i.pr_number, w);
 				return { id: w.id, txid: moved?.txid ?? w.txid };
 			});
 		}
