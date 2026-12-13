@@ -3,20 +3,7 @@
 // and the rest of the *Sync family) outside the local entry points that set up a run before any
 // request (api/dev.ts, api/local.ts, api/migrate.ts, api/reset-env.ts) and the PGlite adapter's disk
 // store, which runs only locally. Use node:fs/promises or Bun.file. Must be 0.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-
-const walk = (dir: string): string[] => {
-	try {
-		return readdirSync(dir).flatMap((f) => {
-			if (f === 'node_modules' || f.startsWith('.')) return [];
-			const p = join(dir, f);
-			return statSync(p).isDirectory() ? walk(p) : [p];
-		});
-	} catch {
-		return []; // a folder this checkout does not have touches no disk
-	}
-};
+import { files, text as read } from './lib';
 
 const ALLOWED = new Set([
 	'api/dev.ts',
@@ -30,10 +17,10 @@ const FS =
 	/\b(?:readFile|writeFile|appendFile|exists|readdir|stat|lstat|mkdir|mkdtemp|rm|rmdir|unlink|copyFile|rename|open|access|realpath|chmod|truncate)Sync\s*\(/;
 
 let count = 0;
-for (const f of walk('api')) {
+for (const f of files('api')) {
 	const path = f.replaceAll('\\', '/');
 	if (!path.endsWith('.ts') || path.endsWith('.test.ts') || ALLOWED.has(path)) continue;
-	readFileSync(f, 'utf8')
+	read(f)
 		.split('\n')
 		.forEach((line, i) => {
 			const t = line.trim();

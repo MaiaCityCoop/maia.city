@@ -3,7 +3,7 @@
 // a branch for about 20 minutes before it was defined. intent.claim took only defined, working and
 // delegated ideas, so a session on an idea nobody delegated had no way to say "I am on this" and
 // nothing kept a second session off it. Now any idea is claimable: it stays an idea (the rules for
-// leaving idea are unchanged), the board shows it under Define with its holder, a second session is
+// leaving idea are unchanged), the board shows it under Building with its holder, a second session is
 // refused, and every session is told to claim before its first edit.
 import { expect, test } from 'bun:test';
 import { ada, bob, useBrain } from '../test/helpers/brain';
@@ -21,12 +21,12 @@ test('an idea nobody delegated is claimed by the session that starts on it', asy
 	expect(got.claim).toMatchObject({ session: ada.session, agent: ada.client });
 	expect(got.trace.map((t: { title: string }) => t.title)).toContain('Claimed by Claude Code');
 
-	// The board puts it under Define, with its holder.
+	// The board puts it under Building, with its holder.
 	const listed = (await run('intent.list', {})).intents ?? (await run('intent.list', {}));
 	const card = (listed as { id: string; claim_agent: string | null }[]).find((c) => c.id === i.id);
 	expect(card?.claim_agent).toBe('Claude Code');
 	const { columnOf } = await import('../src/lib/stages');
-	expect(columnOf({ state: 'idea', delegate_to: null }, true)).toBe('defined');
+	expect(columnOf({ state: 'idea' }, true)).toBe('working');
 
 	// A second session is kept off it while the lease runs.
 	await expect(run('intent.claim', { intent: i.id }, bob)).rejects.toThrow('claimed');

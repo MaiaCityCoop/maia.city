@@ -4,8 +4,9 @@
 // a fence: the model gets no tools, so nothing in a page can make it act. Without a model, or
 // when its answer is not verified or not usable, the source's own blurb stands in and the summary
 // stays empty.
+import type { Database } from '../adapters';
 import * as z from 'zod';
-import { ask, budget, getAiGateway } from '../ai';
+import { ask, budget, type AiGateway } from '../ai';
 import { config } from '../config';
 import { PROMPTS } from '../prompts';
 import type { Metadata, Source } from './types';
@@ -62,13 +63,15 @@ export const Answer = z.object({
 });
 
 export async function writeUp(
+	gateway: AiGateway | null,
 	kind: string,
 	metadata: Metadata,
-	source: Source | null
+	source: Source | null,
+	db: Database
 ): Promise<Written> {
-	const gateway = getAiGateway();
 	if (!gateway) return fallback(metadata, source);
 	const answer = await ask({
+		db,
 		gateway,
 		prompt: PROMPTS.artifactWrite,
 		messages: [{ role: 'user', content: prompt(kind, metadata, source) }],

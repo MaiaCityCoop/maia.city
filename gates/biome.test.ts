@@ -1,10 +1,8 @@
-// G (I-357) Biome lints and formats: slice 1 of I-315. One biome.jsonc holds the house style (tabs,
-// width 100, single quotes, no trailing commas), Biome lints every non-Svelte file and formats all
-// but .ts and .svelte, which Prettier keeps until their slices. `lint` and `format` call Biome
-// first, and `biome ci .` passes on the tree; no lint rule is switched off without its reason.
+// I-315. One formatter and linter for the complete tree.
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { tracked } from './arch/lib';
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 
@@ -20,20 +18,42 @@ test('biome.jsonc holds the house style', () => {
 	expect(c.javascript?.formatter?.trailingCommas).toBe('none');
 	expect(c.linter?.rules?.preset).toBe('recommended');
 });
-test('Biome is pinned exactly and lint and format call it first', () => {
+test('Biome alone is pinned and runs lint and format', () => {
 	expect(pkg.devDependencies?.['@biomejs/biome']).toMatch(/^\d+\.\d+\.\d+$/);
-	expect(pkg.scripts.lint).toMatch(/^biome ci \. && prettier --check \.$/);
-	expect(pkg.scripts.format).toMatch(/^biome check --write \. && prettier --write \.$/);
+	expect(pkg.scripts.lint).toBe('biome ci .');
+	expect(pkg.scripts.format).toBe('biome format --write .');
+	expect(readFileSync('bun.lock', 'utf8')).not.toContain('"prettier');
+	expect(JSON.stringify(pkg)).not.toContain('prettier');
+	expect(tracked().filter((p) => p.startsWith('.prettier'))).toEqual([]);
 });
 
-test('Prettier keeps only TypeScript and Svelte', () => {
-	const ignore = readFileSync('.prettierignore', 'utf8')
-		.split('\n')
-		.map((l) => l.trim());
-	// Everything is ignored, then .ts and .svelte are let back in.
-	expect(ignore).toContain('*');
-	expect(ignore).toContain('!*.ts');
-	expect(ignore).toContain('!*.svelte');
+test('every tracked TypeScript and Svelte file is checked for formatting', () => {
+	const files = tracked().filter((path) => /\.(ts|svelte)$/.test(path));
+	const r = spawnSync('node_modules/.bin/biome', ['format', '--colors=off', ...files], {
+		encoding: 'utf8'
+	});
+	expect(r.status, r.stderr?.slice(-4000)).toBe(0);
+	expect(r.stdout + r.stderr).toContain(`Checked ${files.length} files`);
+});
+
+test('new TypeScript and Svelte paths format script and markup without registration', () => {
+	const format = (path: string, input: string) => {
+		const r = spawnSync('node_modules/.bin/biome', ['format', '--stdin-file-path=' + path], {
+			encoding: 'utf8',
+			input
+		});
+		expect(r.status, r.stderr).toBe(0);
+		return r.stdout;
+	};
+	expect(format('api/new.ts', 'export const count:number=3;')).toBe(
+		'export const count: number = 3;\n'
+	);
+	expect(
+		format(
+			'src/lib/NewView.svelte',
+			'<script lang="ts">let count:number=3;</script><h2>{count}</h2>'
+		)
+	).toBe('<script lang="ts">\n\tlet count: number = 3;\n</script>\n<h2>{count}</h2>\n');
 });
 
 test('every rule switched off says why, in a comment on its line or the line above', () => {

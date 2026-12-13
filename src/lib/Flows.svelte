@@ -96,19 +96,29 @@
 		<p role="status">Loading…</p>
 	{/if}
 	{#if lanes && !lanes.length}
-		<p class="meta">No actor flow is declared yet.</p>
+		<p class="meta text-sm">No actor flow is declared yet.</p>
 	{/if}
 	{#if lanes?.length}
 		<header class="top">
 			{#if summary}
-				<p class="summary">{summary}</p>
+				<p class="summary text-sm">{summary}</p>
 			{/if}
 			{#if told}
 				<div class="zoom" role="group" aria-label="View">
-					<button type="button" aria-pressed={view === 'story'} onclick={() => (zoom = 'story')}>
+					<button
+						class="text-sm"
+						type="button"
+						aria-pressed={view === 'story'}
+						onclick={() => (zoom = 'story')}
+					>
 						Story
 					</button>
-					<button type="button" aria-pressed={view === 'states'} onclick={() => (zoom = 'states')}>
+					<button
+						class="text-sm"
+						type="button"
+						aria-pressed={view === 'states'}
+						onclick={() => (zoom = 'states')}
+					>
 						States
 					</button>
 				</div>
@@ -151,10 +161,10 @@
 			<p class="error" role="alert">{routed.error}</p>
 		{/if}
 		{#if picked && !route && !routed.error}
-			<p class="meta" role="status">Reading {picked}…</p>
+			<p class="meta text-sm" role="status">Reading {picked}…</p>
 		{/if}
 		{#if route}
-			<p class="meta">
+			<p class="meta text-sm">
 				{subjectName(route.subject)} is in <strong>{route.state}</strong>; {route.steps.length}
 				steps, {route.waiting.length} waiting.
 			</p>
@@ -162,20 +172,31 @@
 		<div class="picks">
 			{#each drawn as l (l.kind)}
 				{#each l.subjects as s (s.subject)}
-					<button type="button" aria-pressed={picked === s.subject} onclick={() => pick(s.subject)}>
+					<button
+						class="radius-sm text-xs"
+						type="button"
+						aria-pressed={picked === s.subject}
+						onclick={() => pick(s.subject)}
+					>
 						{flow === 'all' ? `${l.kind} · ` : ''}{s.label ?? s.key} · {s.state}
 					</button>
 				{/each}
 			{:else}
-				<p class="meta">No subject yet.</p>
+				<p class="meta text-sm">No subject yet.</p>
 			{/each}
 		</div>
 	</AsideSection>
 	<AsideSection heading="Legend">
-		<ul class="legend">
+		<ul class="legend text-sm">
 			{#each LEGEND[view] as [type, label] (type)}
 				<li data-type={type}>
-					<span class="key" aria-hidden="true">
+					<span
+						class="key"
+						class:radius-pill={type === 'start' || type === 'end'}
+						class:radius-sm={type === 'traced'}
+						class:text-xs={type === 'note'}
+						aria-hidden="true"
+					>
 						{#if type in TYPES}
 							<Icon name={TYPES[type as keyof typeof TYPES].icon} size={15} />
 						{/if}
@@ -185,7 +206,7 @@
 			{/each}
 		</ul>
 		{#if view === 'states'}
-			<p class="meta">
+			<p class="meta text-sm">
 				Edges: messages in, transitions taken, effects waiting; dotted, an answer back.
 			</p>
 		{/if}
@@ -207,7 +228,6 @@
 	}
 	.meta {
 		color: var(--muted);
-		font-size: var(--text-sm);
 	}
 	.picks {
 		display: flex;
@@ -215,14 +235,12 @@
 		gap: 0.3rem;
 	}
 	.picks button {
+		font-weight: inherit;
 		padding: 0.2rem 0.55rem;
 		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--text);
-		font: inherit;
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 		overflow-wrap: anywhere;
 	}
 	.picks button[aria-pressed='true'] {
@@ -240,7 +258,6 @@
 		flex: 1 1 20rem;
 		margin: 0;
 		color: var(--ink);
-		font-size: var(--text-sm);
 	}
 	.zoom {
 		display: flex;
@@ -248,7 +265,6 @@
 	}
 	.zoom button {
 		padding: 0.2rem 0.7rem;
-		font-size: var(--text-sm);
 	}
 	.zoom button[aria-pressed='true'] {
 		border-color: var(--navy);
@@ -261,7 +277,6 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		font-size: var(--text-sm);
 	}
 	.legend li {
 		display: grid;
@@ -294,11 +309,9 @@
 	}
 	/* The story's marks drawn as they look on the canvas. */
 	.legend [data-type='start'] .key {
-		border-radius: var(--radius-pill);
 		background: var(--coral);
 	}
 	.legend [data-type='end'] .key {
-		border-radius: var(--radius-pill);
 		background: var(--navy);
 	}
 	.legend [data-type='person'] .key,
@@ -316,11 +329,9 @@
 	}
 	.legend [data-type='traced'] .key {
 		border: 1.5px dashed var(--navy);
-		border-radius: var(--radius-sm);
 	}
 	.legend [data-type='note'] .key::before {
 		content: 'via';
 		font-family: var(--mono);
-		font-size: var(--text-xs);
 	}
 </style>

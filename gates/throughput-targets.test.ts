@@ -1,97 +1,77 @@
-// G (I-309) The throughput targets stand on the card. I-309's goal is 5x merges a day on the same
-// runners with harder gates; harness.metrics answers each of its targets with the measured value,
-// the rule it is held to, whether it is met (null when nothing measures it, never a guess) and where
-// the value comes from. The first judge run of a PR is green only when every verdict of its first
-// judged commit passed. The Dashboard's Throughput card says how many measured targets are met and
-// names each one missed with its value and rule.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
-import type { CiClaims } from '../api/ci';
-import { targetsLine } from '../src/lib/throughput';
-import { activeGate } from '../test/helpers/active-gate';
+import { expect, test } from 'bun:test';
+import { queueFixture } from '../test/helpers/live-queue';
+import { targetsLine, throughputLines } from '../src/lib/throughput';
 
-let run: (name: string, input?: object) => Promise<any>;
-let ci: (name: string, input: object, claims: CiClaims) => Promise<any>;
-let stop = async () => {};
-const person = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const H = 3_600_000;
-
-beforeAll(async () => {
-	const { startLocal } = await import('../api/local');
-	const local = await startLocal({
-		dataDir: 'memory://',
-		apiUrl: 'http://localhost:0',
-		filesDir: `/tmp/maia-gate-targets-${process.pid}`
-	});
-	stop = local.stop;
-	const ops = await import('../api/ops');
-	run = (name, input = {}) => ops.runOp(name, input, person as never);
-	ci = (name, input, claims) => ops.runCiOp(name, input, claims);
-	const { setForge } = await import('../api/forge');
-	setForge(null);
-});
-afterAll(() => stop());
-
-const pr = (n: number, sha: string): CiClaims => ({
-	sha: sha.padEnd(40, '0'),
-	ref: `refs/pull/${n}/merge`,
-	pr: n,
-	event: 'pull_request',
-	runId: `t${n}${sha}`
-});
-
-test('every I-309 target with its value, rule, met and source; first judge runs green per PR', async () => {
-	const now = Date.now();
-	const g = (await activeGate(person, {
-		title: 'targets-probe',
-		runner: 'test',
-		spec: { path: 'gates/targets-probe.test.ts' },
-		rule: '== 1',
-		strength: 'tested',
-		scope: 'global',
-		source: { base64: Buffer.from('// probe').toString('base64') }
-	})) as { id: string; def_hash: string };
-	const report = (value: number, claims: CiClaims) =>
-		ci('gate.report', { gate_id: g.id, def_hash: g.def_hash, value }, claims);
-	// PR 21: its first judged commit failed, the fix passed. PR 22: green on its first run.
-	await report(0, pr(21, 'a1'));
-	await report(1, pr(21, 'a2'));
-	await report(1, pr(22, 'b1'));
-
-	const m = await run('harness.metrics', {
-		from: new Date(now - H).toISOString(),
-		to: new Date(now + H).toISOString()
-	});
-	const t = m.targets;
-	expect(t.map((x: any) => [x.name, x.rule])).toEqual([
-		['merged_per_day', '>= 750'],
+const q = queueFixture('gate-targets');
+test('verification throughput uses actual window hours, independently of observation and queue targets', async () => {
+	const { targetsOf } = await import('../api/ops/targets');
+	q.provide('forge', null);
+	const end = Date.now() + 60_000;
+	const stats = (ms = 3_600_000) =>
+		q.run('harness.metrics', {
+			from: new Date(end - ms).toISOString(),
+			to: new Date(end).toISOString()
+		});
+	const m = await stats();
+	expect(m.targets.map((t: { name: string; rule: string }) => [t.name, t.rule])).toEqual([
+		['verified_per_hour', '>= 60'],
 		['actions_at_once', '<= 20'],
 		['runner_queue_seconds', '< 30'],
-		['ci_minutes_per_merge', '<= 5'],
-		['gate_verdicts_per_merge', '<= 60'],
-		['fix_rounds_per_merge', '<= 0.15'],
-		['first_judge_green', '>= 0.85'],
-		['revert_rate', '<= 0.03'],
-		['unmeasured_on_main', '== 0']
+		['missing', '== 0']
 	]);
-	const by = (name: string) => t.find((x: any) => x.name === name);
-	for (const x of t) expect(x.source.length).toBeGreaterThan(0);
-	// Measured from what live records.
-	expect(by('first_judge_green')).toMatchObject({ value: 0.5, met: false });
-	expect(by('merged_per_day')).toMatchObject({ value: m.flow.merged_per_day, met: false });
-	expect(by('revert_rate')).toMatchObject({ value: m.quality.revert_rate, met: true });
-	expect(by('unmeasured_on_main').value).toBe(m.quality.unmeasured_on_main.length);
-	// Unknown is null, never met: no forge here, no merges to divide by, no queue reading yet.
-	for (const name of [
-		'actions_at_once',
-		'runner_queue_seconds',
-		'ci_minutes_per_merge',
-		'gate_verdicts_per_merge',
-		'fix_rounds_per_merge'
-	])
-		expect(by(name)).toMatchObject({ value: null, met: null });
+	for (const t of m.targets) expect(t.source.length).toBeGreaterThan(0);
+	expect(m.targets[0]).toMatchObject({ value: 0, met: false });
+	for (const t of m.targets.slice(1)) expect(t).toMatchObject({ value: null, met: null });
+	expect(targetsOf({ ...m, delivery: { verified_per_hour: null } })[0]).toMatchObject({
+		value: null,
+		met: null
+	});
+	const unknown = targetsOf({ ...m, delivery: null });
+	expect(unknown.every((t) => t.value === null && t.met === null)).toBe(true);
+	expect(throughputLines({ ...m, delivery: null, targets: unknown })[0]).toBe(
+		'Live delivery unavailable'
+	);
 
-	// The card: how many of those measured are met, and each one missed.
-	expect(targetsLine(t)).toBe(
-		`Targets (I-309): 2 of 4 measured met; missed: merges a day ${m.flow.merged_per_day} (>= 750), first judge runs green 0.5 (>= 0.85)`
+	// Actual Live leases, with no release observation. The verification throughput
+	// goal is independent of the number already deployed.
+	await q.sql(
+		"select delivery.admit(gen_random_uuid(), lpad(n::text,40,'0'), $1) from generate_series(1,59) n",
+		[q.key]
+	);
+	const green = async () => (await q.prepare((await q.take()).id)).finish(true);
+	await green();
+	for (const n of [59, 60, 61]) {
+		if (n > 59) await q.add(n);
+		await green();
+		const actual = await stats();
+		expect(actual.delivery).toMatchObject({
+			verified: n,
+			verified_per_hour: n,
+			observed: 0,
+			observed_per_hour: 0
+		});
+		expect(actual.targets[0]).toMatchObject({ value: n, met: n >= 60 });
+		if (n === 60) {
+			const slower = await stats(3_600_001);
+			expect(slower.targets[0].met).toBe(false);
+			const lines = throughputLines(slower);
+			expect(lines[0]).toContain('59.99 verified per hour');
+			expect(lines.some((l) => l.includes('Median times · verification'))).toBe(true);
+		}
+	}
+	const readings = (actions: number, queue: number, missing: string[]) =>
+		targetsOf({
+			delivery: { verified_per_hour: 59 },
+			ceilings: [
+				{ name: 'actions_at_once', used: actions, limit: 20, use: actions / 20, source: 'sample' }
+			],
+			runner_queue: { p80_seconds: queue, source: 'jobs' },
+			quality: { missing }
+		});
+	expect(targetsLine(readings(20, 29, []))).toBe(
+		'3 of 4 measured targets met · verified per hour 59 (>= 60)'
+	);
+	expect(targetsLine(readings(21, 30, ['G-1']))).toBe(
+		'0 of 4 measured targets met · verified per hour 59 (>= 60) · Actions runs at once 21 (<= 20) · runner wait p80 (s) 30 (< 30) · missing checks 1 (== 0)'
 	);
 });

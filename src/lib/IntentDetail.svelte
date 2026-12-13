@@ -1,10 +1,11 @@
 <script lang="ts">
 	// Read-only: everything here is written by agents through the MCP.
-	import { errorText, op } from './data.svelte';
-	import { ago } from './format';
+	import IntentNotes from './IntentNotes.svelte';
+	import IntentTodos from './IntentTodos.svelte';
+	import { action, op, visibleInterval } from './data.svelte';
+	import { ago, short } from './format';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
-	import Markdown from './Markdown.svelte';
 	import { seededFetch, seedKey } from './live/seed';
 	import { SCHEMA, seedStore, userKey } from './session';
 	import ArtifactChip from './ArtifactChip.svelte';
@@ -12,11 +13,11 @@
 	import ProgressBar from './ProgressBar.svelte';
 	import { countsOf, progress } from './progress';
 	import { SKILLS } from '../../api/shared';
-	import TraceItem from './TraceItem.svelte';
 	import AsideMeta from './shell/AsideMeta.svelte';
 	import AsideSection from './shell/AsideSection.svelte';
 	import { useShell } from './shell/slots.svelte';
-	import { REPO, STATE_HINT, STATE_LABEL, STATES, type IntentDetail } from './intents.svelte';
+	import { REPO, type IntentDetail } from './intents.svelte';
+	import { activity, COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, STATE_LABEL } from './stages';
 
 	let {
 		name,
@@ -31,25 +32,7 @@
 	} = $props();
 
 	let intent = $state<IntentDetail | null>(null);
-	let error = $state<string | null>(null);
-	let researchOpen = $state(false);
-	let traceFilter = $state<string>('all');
 
-	const KINDS = [
-		'decided',
-		'tried',
-		'rejected',
-		'tested',
-		'learned',
-		'blocked',
-		'measured',
-		'state',
-		'note'
-	];
-	const kindsPresent = $derived(KINDS.filter((k) => intent?.trace.some((t) => t.kind === k)));
-	const trace = $derived(
-		intent?.trace.filter((t) => traceFilter === 'all' || t.kind === traceFilter) ?? []
-	);
 	/**
 	 * I-69: the intent's gates and the global guidelines by Skill, as collapsible items with a count
 	 * and a pass state. I-87: every Skill starts collapsed.
@@ -67,31 +50,31 @@
 			return [{ skill: skill ?? 'No skill yet', gates, own, state }];
 		})
 	);
-	const todosDone = $derived(intent?.todos.filter((t) => t.done).length ?? 0);
 	/** I-87: gates and todos together, the same number the board card draws as a bar. */
 	const counts = $derived(intent ? countsOf(intent) : { gates: 0, green: 0, todos: 0, done: 0 });
 	const reached = $derived(counts.green + counts.done);
 	const total = $derived(counts.gates + counts.todos);
-	const stage = $derived(intent ? STATES.indexOf(intent.state as (typeof STATES)[number]) : -1);
+	const column = $derived(intent && columnOf(intent, !!intent.claim));
+	const stage = $derived(COLUMNS.findIndex((s) => s === column));
+	const status = $derived(intent && activity(intent, !!intent.claim));
 
-	onMount(async () => {
-		// Paint the last version of this intent while the fresh one loads (I-18), and never wait on
-		// the browser's cache before asking the API: a stalled IndexedDB hung this page (I-234).
+	const load = action(async () => {
 		const key = seedKey(userKey(), `intent.get:${name}`, SCHEMA);
-		try {
-			intent = await seededFetch(
-				seedStore,
-				key,
-				() => op<IntentDetail>('intent.get', { intent: name }),
-				(stored) => {
-					if (!intent) intent = stored;
-				}
-			);
-		} catch (e) {
-			error = errorText(e);
-		}
+		intent = await seededFetch(
+			seedStore,
+			key,
+			() => op<IntentDetail>('intent.get', { intent: name }),
+			(stored) => {
+				if (!intent) intent = stored;
+			}
+		);
 	});
-
+	visibleInterval(() => {
+		if (!load.busy) void load.run();
+	}, 30_000);
+	onMount(() => {
+		void load.run();
+	});
 	// I-196: the intent's name and title are the top bar; its facts, todos, gates and artifacts the
 	// right aside.
 	useShell(() => ({
@@ -101,18 +84,27 @@
 	}));
 </script>
 
-{#if error}
-	<p class="error" role="alert">{error}</p>
+{#if load.error}
+	<p class="error" role="alert">{load.error}</p>
 {/if}
 
 {#if intent}
-	<section class="hero" data-state={intent.state}>
+	<section class="hero radius-card" data-state={column}>
 		<div class="lead">
+			{#if status}
+				<p class="eyebrow">{status}</p>
+			{/if}
 			<ol class="stepper" aria-label="Stage">
-				{#each STATES as s, n (s)}
-					<li class:done={n < stage} class:now={n === stage} title={STATE_HINT[s]}>
-						<span class="dot"><Icon name={s} size={12} /></span>
-						<span class="lbl">{STATE_LABEL[s]}</span>
+				{#each COLUMNS as s, n (s)}
+					<li
+						class="radius-pill text-tiny"
+						class:done={n < stage}
+						class:now={n === stage}
+						aria-current={n === stage ? 'step' : undefined}
+						title={COLUMN_HINT[s]}
+					>
+						<span class="dot radius-circle"><Icon name={s} size={12} /></span>
+						<span class="lbl">{COLUMN_LABEL[s]}</span>
 					</li>
 				{/each}
 			</ol>
@@ -123,65 +115,14 @@
 				value={progress(countsOf(intent))}
 				label={`${reached} of ${total} gates and todos reached`}
 			/>
-			<p><span class="big">{reached}/{total}</span> gates + todos</p>
+			<p class="text-2xs tracking-label">
+				<span class="big text-xl">{reached}/{total}</span> gates + todos
+			</p>
 		</div>
 	</section>
 
-	<div class="main">
-		<section class="card">
-			<h3 class="eyebrow">Goal</h3>
-			{#if intent.goal}
-				<Markdown text={intent.goal} />
-			{:else}
-				<p class="empty flush">No goal written yet.</p>
-			{/if}
-		</section>
-
-		<section class="card">
-			<div class="head">
-				<h3 class="eyebrow">Research</h3>
-				{#if intent.research}
-					<button type="button" class="chip" onclick={() => (researchOpen = !researchOpen)}>
-						{researchOpen ? 'Collapse' : 'Read all'}
-					</button>
-				{/if}
-			</div>
-			{#if intent.research}
-				<div class:clamp={!researchOpen}><Markdown text={intent.research} /></div>
-			{:else}
-				<p class="empty flush">No research yet.</p>
-			{/if}
-		</section>
-
-		<section class="card">
-			<div class="head">
-				<h3 class="eyebrow">Trace</h3>
-				<span class="count">{intent.trace.length} records</span>
-			</div>
-			{#if kindsPresent.length > 1}
-				<div class="filters" role="group" aria-label="Trace filter">
-					{#each ['all', ...kindsPresent] as k (k)}
-						<button
-							type="button"
-							class="chip"
-							class:on={traceFilter === k}
-							onclick={() => (traceFilter = k)}
-						>
-							{k}
-						</button>
-					{/each}
-				</div>
-			{/if}
-			<ol class="trace">
-				{#each trace as t (t.id)}
-					<TraceItem item={t} />
-				{:else}
-					<li class="empty flush">Nothing recorded yet.</li>
-				{/each}
-			</ol>
-		</section>
-	</div>
-{:else if !error}
+	<IntentNotes {intent} />
+{:else if !load.error}
 	<p class="empty flush" role="status">Loading...</p>
 {/if}
 
@@ -196,7 +137,7 @@
 {#snippet mergeLink()}
 	{#if intent?.merge_sha}
 		<a href={`${REPO}/commit/${intent.merge_sha}`} target="_blank" rel="noopener noreferrer">
-			{intent.merge_sha.slice(0, 7)}
+			{short(intent.merge_sha)}
 		</a>
 	{/if}
 {/snippet}
@@ -206,54 +147,38 @@
 		<AsideMeta
 			heading="Intent"
 			rows={[
-				{ label: 'State', value: `${STATE_LABEL[intent.state]} for ${ago(intent.state_since)}` },
+				{
+					label: 'State',
+					value: status ?? `${STATE_LABEL[intent.state]} for ${ago(intent.state_since)}`
+				},
+				{ label: 'Revision', value: intent.revision_head ? short(intent.revision_head) : '' },
+				{
+					label: 'Snapshot',
+					value: intent.verified_snapshot ? `S-${intent.verified_snapshot}` : ''
+				},
 				{ label: 'About', value: intent.description ?? '' },
 				{ label: 'PR', value: intent.pr_number ? prLink : '' },
 				{ label: 'Branch', value: intent.branch ?? '' },
-				{ label: 'Merged', value: intent.merge_sha ? mergeLink : '' }
+				{ label: 'Merged', value: !intent.phase && intent.merge_sha ? mergeLink : '' }
 			]}
 		/>
-		<AsideSection heading="Todos">
-			<div class="head">
-				<span class="numeral">{todosDone}<small>/{intent.todos.length}</small></span>
-			</div>
-			<ul class="todos">
-				{#each intent.todos as t (t.id)}
-					<li class:done={t.done}>
-						<span class="box">
-							{#if t.done}
-								<Icon name="check" size={13} />
-							{/if}
-						</span>
-						<span>
-							{t.title}
-							{#if t.dropped}
-								<span class="dropped">Dropped: {t.dropped}</span>
-							{/if}
-						</span>
-					</li>
-				{:else}
-					<li class="empty flush">No todos yet.</li>
-				{/each}
-			</ul>
-		</AsideSection>
-
+		<IntentTodos todos={intent.todos} done={counts.done} />
 		<AsideSection heading="Gates by Skill">
 			{#each skillGroups as group (group.skill)}
 				<details class="skill">
 					<summary>
 						<span
-							class="state"
+							class="state radius-circle"
 							class:pass={group.state === 'pass'}
 							class:fail={group.state === 'fail'}
 						></span>
 						<span class="skill-name">{group.skill}</span>
-						<span class="count">{group.gates.length}</span>
+						<span class="count text-sm">{group.gates.length}</span>
 						{#if group.own}
-							<span class="own-count">{group.own} of this intent</span>
+							<span class="own-count text-sm">{group.own} of this intent</span>
 						{/if}
 					</summary>
-					<ul class="gates">
+					<ul class="gates list text-copy">
 						{#each group.gates as g (g.id)}
 							<li class:own={g.required}>
 								<GateRow
@@ -286,12 +211,12 @@
 		</AsideSection>
 
 		<AsideSection heading="Artifacts">
-			<ul class="artifacts">
+			<ul class="artifacts list">
 				{#each intent.artifacts as r (r.id)}
 					<li>
 						<ArtifactChip artifact={r} />
 						{#if r.note}
-							<p class="note">{r.note}</p>
+							<p class="note text-aside">{r.note}</p>
 						{/if}
 					</li>
 				{:else}
@@ -301,7 +226,7 @@
 			<!-- I-88: the other side of a reference: intents that name this one. -->
 			{#if intent.referenced_by?.length}
 				<h4 class="eyebrow refby">Referenced by</h4>
-				<ul class="artifacts">
+				<ul class="artifacts list">
 					{#each intent.referenced_by as other (other.id)}
 						<li>
 							<button type="button" class="gate" onclick={() => onIntent(other.name)}>
@@ -325,7 +250,6 @@
 		gap: 2rem;
 		background: var(--navy);
 		color: var(--navy-ink);
-		border-radius: var(--radius);
 		padding: 1.3rem 1.6rem;
 		margin-bottom: 0.8rem;
 		box-shadow: var(--shadow);
@@ -352,15 +276,12 @@
 		align-items: center;
 		gap: 0.4rem;
 		padding: 0.15rem 0.55rem 0.15rem 0.15rem;
-		border-radius: 999px;
 		border: 1px solid color-mix(in srgb, var(--bg) 18%, transparent);
 		color: color-mix(in srgb, var(--bg) 55%, transparent);
-		font-size: 0.7rem;
 	}
 	.stepper .dot {
 		width: 1.25rem;
 		height: 1.25rem;
-		border-radius: 50%;
 		display: grid;
 		place-items: center;
 		background: color-mix(in srgb, var(--bg) 10%, transparent);
@@ -386,124 +307,16 @@
 	}
 	.progress-line p {
 		margin: 0.4rem 0 0;
-		font-size: 0.6rem;
-		letter-spacing: 0.14em;
 		text-transform: uppercase;
 		color: color-mix(in srgb, var(--bg) 70%, transparent);
 	}
 	.big {
 		font-family: var(--serif);
-		font-size: 1.5rem;
 		letter-spacing: 0;
 		text-transform: none;
 		color: var(--navy-ink);
 	}
 
-	.card {
-		background: var(--card);
-		border-radius: var(--radius);
-		box-shadow: var(--shadow);
-		padding: 1rem 1.2rem;
-		margin-bottom: 0.8rem;
-	}
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		margin-bottom: 0.6rem;
-	}
-	.card h3 {
-		margin: 0 0 0.6rem;
-	}
-	.head h3 {
-		margin: 0;
-	}
-	.count {
-		font-size: 0.8rem;
-		color: var(--muted);
-	}
-	.numeral {
-		font-family: var(--serif);
-		font-size: 1.6rem;
-		line-height: 1;
-		color: var(--green);
-	}
-	.numeral small {
-		font-size: 0.9rem;
-		color: var(--muted);
-	}
-	.chip {
-		font-size: 0.75rem;
-		padding: 0.25rem 0.75rem;
-	}
-	.chip.on {
-		background: var(--navy);
-		border-color: var(--navy);
-		color: var(--navy-ink);
-	}
-	.clamp {
-		max-height: 9rem;
-		overflow: hidden;
-		mask-image: linear-gradient(to bottom, black 60%, transparent);
-	}
-
-	ul,
-	ol {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	.filters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.3rem;
-		margin: 1rem 0 0.4rem;
-	}
-	.trace li {
-		display: grid;
-		grid-template-columns: 1.2rem 1fr;
-		gap: 0.5rem;
-		padding: 0.45rem 0;
-		font-size: 0.9rem;
-		border-bottom: 1px solid var(--line);
-	}
-	.trace li:last-child {
-		border-bottom: none;
-	}
-
-	.todos li {
-		display: flex;
-		gap: 0.6rem;
-		align-items: flex-start;
-		padding: 0.25rem 0;
-		font-size: 0.88rem;
-		color: var(--ink);
-	}
-	.box {
-		flex: none;
-		width: 1.1rem;
-		height: 1.1rem;
-		margin-top: 0.1rem;
-		border-radius: 50%;
-		border: 1.5px solid var(--line);
-		display: grid;
-		place-items: center;
-	}
-	.todos li.done {
-		color: var(--muted);
-		text-decoration: line-through;
-	}
-	/* inline-block: the done line-through does not cross the reason. */
-	.todos .dropped {
-		display: inline-block;
-		font-size: 0.8rem;
-	}
-	.todos li.done .box {
-		background: var(--green);
-		border-color: var(--green);
-		color: var(--white);
-	}
 	.skill summary {
 		display: flex;
 		align-items: center;
@@ -519,14 +332,10 @@
 	}
 	.own-count {
 		margin-left: auto;
-		font-size: 0.8rem;
 		color: var(--muted);
 	}
 	.refby {
 		margin: 0.9rem 0 0.4rem;
-	}
-	.gates li {
-		font-size: 0.88rem;
 	}
 	.gates li + li {
 		border-top: 1px solid var(--line);
@@ -540,7 +349,6 @@
 		width: 0.8rem;
 		height: 0.8rem;
 		margin-top: 0.35rem;
-		border-radius: 50%;
 		border: 2px solid var(--muted);
 		box-sizing: border-box;
 	}
@@ -569,7 +377,6 @@
 		border-bottom: none;
 	}
 	.artifacts .note {
-		font-size: 0.82rem;
 		color: var(--muted);
 		margin-top: 0.2rem;
 	}

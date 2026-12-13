@@ -22,20 +22,16 @@ export const LANES: string[][] = [
 	['check:neon'],
 	['test'],
 	// Neon Functions run Node 24: bundle the API like Neon does and load it there.
-	['build:api', 'test:bundle']
+	['test:bundle']
 ];
 
-// I-270: CI runs the lanes on Node 24 (ci.yml's setup-node); a lane that needs it and runs on
-// another Node (a cloud worker's sandbox has 22) is named, so a local green says what it covered.
-const NODE: Record<string, number> = { 'test:bundle': 24 };
-
-/** The `node` on PATH, which the bundle lane runs; Bun's own process.version is not it. */
-const nodeOnPath = () => Bun.spawnSync(['node', '--version']).stdout.toString().trim() || 'none';
-
-export function runtimeNote(script: string, node = nodeOnPath()): string | null {
-	const want = NODE[script];
-	if (!want || Number(node.replace(/^v/, '').split('.')[0]) === want) return null;
-	return `${script} ran on Node ${node}; CI runs it on Node ${want}`;
+// Only the bundle smoke test invokes Node. Check its runtime on PATH, not Bun's.
+export function runtimeNote(script: string, node?: string): string | null {
+	if (script !== 'test:bundle') return null;
+	const version = node ?? (Bun.spawnSync(['node', '--version']).stdout.toString().trim() || 'none');
+	return /^v?24(?:\.|$)/.test(version)
+		? null
+		: `${script} ran on Node ${version}; CI runs it on Node 24`;
 }
 
 const run = (s: string) => ['bun', 'run', s];
@@ -61,8 +57,20 @@ export async function lane(scripts: string[], cmd: (s: string) => string[] = run
 	return { scripts, ok: true, log, s: (performance.now() - started) / 1000 };
 }
 
+// The snapshot verifier runs every Bun test in its isolated measurement job.
+export function lanesFor(candidate?: string, head?: string) {
+	if (!candidate) return LANES;
+	if (!/^[0-9a-f]{40}$/.test(candidate) || head !== candidate) throw Error('Wrong snapshot tree');
+	return LANES.filter((lane) => lane.length !== 1 || lane[0] !== 'test');
+}
+
 if (import.meta.main) {
-	const results = await inParallel(LANES, LANES.length, (l) => lane(l));
+	const candidate = process.env.MAIA_SNAPSHOT_CANDIDATE;
+	const lanes = lanesFor(
+		candidate,
+		candidate ? (await Bun.$`git rev-parse HEAD`).text().trim() : undefined
+	);
+	const results = await inParallel(lanes, lanes.length, (l) => lane(l));
 	for (const r of results) {
 		console.log(
 			`::group::${r.ok ? 'ok  ' : 'FAIL'} ${r.scripts.join(' -> ')} (${r.s.toFixed(0)} s)`
@@ -72,7 +80,7 @@ if (import.meta.main) {
 	}
 	const failed = results.filter((r) => !r.ok);
 	for (const r of failed) console.log(`::error::${r.scripts.join(' -> ')} failed`);
-	for (const note of LANES.flat().map((s) => runtimeNote(s)))
+	for (const note of lanes.flat().map((s) => runtimeNote(s)))
 		if (note) console.log(`::warning::${note}`);
 	process.exit(failed.length ? 1 : 0);
 }

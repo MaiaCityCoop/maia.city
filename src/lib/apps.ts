@@ -20,7 +20,16 @@ export type AppView =
 /** The drawn icons a card may show (each one is an IconName of Icon.svelte). Kept here, not
  *  imported, so plain TypeScript (gates, tests) reads this file without the Svelte compiler. */
 export type AppIcon =
-	'working' | 'file' | 'gauge' | 'memory' | 'story' | 'people' | 'mail' | 'badge' | 'path' | 'link';
+	| 'working'
+	| 'file'
+	| 'gauge'
+	| 'memory'
+	| 'story'
+	| 'people'
+	| 'mail'
+	| 'badge'
+	| 'path'
+	| 'link';
 
 export type AppSize = 'feature' | 'wide' | 'small';
 
