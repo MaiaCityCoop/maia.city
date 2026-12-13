@@ -11,6 +11,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
 type Step = {
+	id?: string;
 	uses?: string;
 	run?: string;
 	with?: Record<string, string | boolean>;
@@ -18,6 +19,7 @@ type Step = {
 };
 type Perms = string | Record<string, string> | undefined;
 type Job = {
+	outputs?: Record<string, string>;
 	if?: string;
 	needs?: string | string[];
 	permissions?: Perms;
@@ -230,7 +232,9 @@ test('only trusted main jobs can get reporting identity and only measure touches
 	expect(Object.keys(wf.jobs).sort()).toEqual(['measure', 'plan', 'quality', 'reject', 'report']);
 	for (const [name, j] of Object.entries(wf.jobs)) {
 		expect(j.if).toBe(
-			(name === 'reject' ? 'failure() && ' : '') + "github.ref == 'refs/heads/main'"
+			name === 'reject'
+				? "failure() && github.ref == 'refs/heads/main' && needs.report.outputs.recorded != 'true'"
+				: "github.ref == 'refs/heads/main'"
 		);
 		expect(grantsToken(perms(wf, j))).toBe(
 			name === 'plan' || name === 'report' || name === 'reject'
@@ -257,7 +261,7 @@ test('only trusted main jobs can get reporting identity and only measure touches
 			const runs = j.steps?.filter((step) => step.run) ?? [];
 			if (name === 'report') {
 				expect(runs.shift()).toMatchObject({
-					env: { EVIDENCE_ID: '${{ needs.measure.outputs.evidence }}' },
+					env: { EVIDENCE_ID: `\${{ needs.measure.outputs.evidence }}` },
 					run: '[[ "$EVIDENCE_ID" =~ ^[1-9][0-9]*$ ]]'
 				});
 			}
@@ -268,6 +272,7 @@ test('only trusted main jobs can get reporting identity and only measure touches
 	expect(wf.jobs.reject.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
 	expect(wf.jobs.reject.steps?.slice(0, -1)).toEqual(wf.jobs.plan.steps?.slice(0, 2));
 	expect(wf.jobs.measure.needs).toBe('plan');
+	expect(wf.jobs.report.outputs).toEqual({ recorded: `\${{ steps.submit.outputs.recorded }}` });
 	expect(wf.jobs.report.needs).toEqual(['measure', 'quality']);
 	// Only after checking the exact package and recording provenance can Live advance.
 	expect(wf.jobs.report.steps?.slice(-3)).toEqual([
@@ -276,7 +281,7 @@ test('only trusted main jobs can get reporting identity and only measure touches
 			uses: 'actions/attest-build-provenance@v2',
 			with: { 'subject-path': 'evidence/release.tar' }
 		},
-		{ run: 'bun --no-env-file runner/delivery/runner.ts report' }
+		{ id: 'submit', run: 'bun --no-env-file runner/delivery/runner.ts report' }
 	]);
 	expect(leaks(wf)).toEqual([]);
 });

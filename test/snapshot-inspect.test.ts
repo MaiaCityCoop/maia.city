@@ -100,6 +100,24 @@ test('activation distinguishes retired work, held PRs and ordinary requests with
 	}
 });
 
+test('leased and parked check runs block activation until reconciled without exposing payloads', async () => {
+	try {
+		await sql(`insert into forge_outbox(key,kind,adapter,body,not_before,parked_at)
+ select 'inspect-check:'||n,'check','github','{"kind":"check","summary":"private-result"}',
+ now()+interval '1 minute',case when n=2 then now() end from generate_series(1,2) n`);
+		const held = await status();
+		expect(held.blockers).toMatchObject({ legacyChecks: 2, legacyEffects: 2 });
+		expect(JSON.stringify(held)).not.toContain('private-result');
+		expect(() => requirePolicyWindow(held)).toThrow('Reconcile');
+		await sql("update forge_outbox set sent_at=now() where key like 'inspect-check:%'");
+		const cleared = await status();
+		expect(cleared.blockers).toMatchObject({ legacyChecks: 0, legacyEffects: 0 });
+		requirePolicyWindow(cleared);
+	} finally {
+		await sql("delete from forge_outbox where key like 'inspect-check:%'");
+	}
+});
+
 test('inspection exposes current dispatch pins only, withholding signatures and superseded releases', async () => {
 	await activate();
 	const a = await start('c');

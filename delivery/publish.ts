@@ -85,3 +85,16 @@ export function gitPublisher(
 	};
 	return { inspect, publish, next: () => composeNext(db, root, inspect, publish) };
 }
+
+// A conflict-only lease schedules no verification. Ask Live for another lease,
+// but bound each manual dispatch even if conflicting revisions keep arriving.
+export async function publishNext(next: () => ReturnType<typeof composeNext>) {
+	const skipped: { id: string; conflicts: number }[] = [];
+	while (skipped.length < 4) {
+		const job = await next();
+		if (!job) return { idle: true, skipped };
+		if (job.tip) return { ...job, skipped };
+		skipped.push({ id: job.id, conflicts: job.conflicts.length });
+	}
+	return { skipped, limitReached: true, resume: 'publish' };
+}

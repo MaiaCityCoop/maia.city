@@ -2,7 +2,7 @@ import { verifySupport } from './support';
 // Called from the trusted workflow checkout only. Each phase has a separate runner.
 import { checkout } from './checkout';
 import { buildRelease } from './build';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { audience, rejection, report, target } from '../api/ops/snapshot';
 import { verifyArtifact } from './artifact';
 import { call, oidcToken } from '../scripts/live-call';
@@ -64,8 +64,17 @@ switch (process.argv[2]) {
 			'snapshot.report',
 			result
 		);
-		if (!Object.keys(values).length || !Object.values(values).every((v) => v === true))
-			throw Error('Snapshot failed');
+		// Live replies only after committing the verdicts. A measured red still fails
+		// the job, but no longer needs a second call to release the consumed lease.
+		const keys = new Set(result.readings.map((r) => r.key));
+		if (
+			keys.size !== result.readings.length ||
+			Object.keys(values).length !== keys.size ||
+			[...keys].some((key) => typeof values[key] !== 'boolean')
+		)
+			throw Error('Invalid verdicts');
+		if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'recorded=true\n');
+		if (Object.values(values).includes(false)) throw Error('Snapshot failed');
 		break;
 	}
 	default:

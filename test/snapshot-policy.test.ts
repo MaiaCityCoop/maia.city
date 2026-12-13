@@ -36,7 +36,7 @@ async function propose(label: string, prior: Bound[] = []) {
 		title: `Install ${label}`,
 		state: 'working'
 	});
-	const def = gateDef(path, { scope: 'global' });
+	const def = gateDef(path, { scope: prior.length ? 'global' : 'referenced' });
 	const gate = await run('gate.define', { ...def, intent });
 	const source = sourceHash(Buffer.from(def.source.base64, 'base64'));
 	const check = bind(

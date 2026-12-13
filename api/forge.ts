@@ -14,16 +14,12 @@ import type { Statement } from './provenance';
 import type { Ruleset } from './rulesets';
 import { credential } from './services';
 
-export type Check = {
-	sha: string;
-	name: string;
-	conclusion: 'success' | 'failure';
-	title: string;
-	summary: string;
+export type SnapshotTarget = {
+	snapshot: string;
+	candidate: string;
+	manifest: string;
 };
-export type SnapshotTarget = { snapshot: string; candidate: string; manifest: string };
 export type Forge = {
-	check(c: Check): Promise<void>;
 	/** I-61: what these PRs wait on, by number. */
 	pulls(numbers: number[], withReview?: boolean): Promise<Record<number, PrFacts>>;
 	/** I-94: the commits a branch or commit holds, newest first, up to pages of 100. */
@@ -156,19 +152,24 @@ export function openPr(p: OpenPull): OpenPr {
 // Refresh deletes absent PRs. Never hand it a truncated or partial GraphQL result.
 export async function readOpenPulls(repo: string, token: string) {
 	const [owner, name] = repo.split('/');
-	type Page = { nodes: OpenPull[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+	type Page = {
+		nodes: OpenPull[];
+		pageInfo: { hasNextPage: boolean; endCursor: string | null };
+	};
 	const prs = new Map<number, OpenPr>();
 	const seen = new Set<string>();
 	let after: string | null = null;
 	for (;;) {
-		const res: { data?: { repository: { pullRequests: Page } }; errors?: unknown[] } = await gh(
-			'/graphql',
-			token,
-			{
-				method: 'POST',
-				body: JSON.stringify({ query: OPEN_PULLS, variables: { owner, name, after } })
-			}
-		);
+		const res: {
+			data?: { repository: { pullRequests: Page } };
+			errors?: unknown[];
+		} = await gh('/graphql', token, {
+			method: 'POST',
+			body: JSON.stringify({
+				query: OPEN_PULLS,
+				variables: { owner, name, after }
+			})
+		});
 		const page: Page | undefined = res.data?.repository?.pullRequests;
 		if (!page || res.errors?.length) throw Error('Incomplete GitHub PR response');
 		for (const node of page.nodes) prs.set(node.number, openPr(node));
@@ -230,14 +231,13 @@ export async function readPulls(
 		.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} ${revision} }`)
 		.join(' ');
 	const query = `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
-	const res = await gh<{ errors?: unknown[]; data?: { repository: Record<string, Pull | null> } }>(
-		'/graphql',
-		token,
-		{
-			method: 'POST',
-			body: JSON.stringify({ query })
-		}
-	);
+	const res = await gh<{
+		errors?: unknown[];
+		data?: { repository: Record<string, Pull | null> };
+	}>('/graphql', token, {
+		method: 'POST',
+		body: JSON.stringify({ query })
+	});
 	if (withReview && res.errors?.length) throw Error('Incomplete GitHub review response');
 	const found: Record<number, PrFacts> = {};
 	for (const n of numbers) {
@@ -287,11 +287,19 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 				`/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=100`,
 				await installationToken()
 			);
-			return (c.files ?? []).map((f) => ({ path: f.filename, status: f.status }));
+			return (c.files ?? []).map((f) => ({
+				path: f.filename,
+				status: f.status
+			}));
 		},
 		async raw(path, sha) {
 			const token = await installationToken();
-			let file = await gh<{ content?: string; encoding?: string; sha?: string; type?: string }>(
+			let file = await gh<{
+				content?: string;
+				encoding?: string;
+				sha?: string;
+				type?: string;
+			}>(
 				`/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`,
 				token
 			);
@@ -304,18 +312,6 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 		},
 		...reporting(repo, installationToken),
 		openPulls: async () => readOpenPulls(repo, await installationToken()),
-		openPr: (write) => openOrUpdatePr(call, repo, write),
-		async check(c) {
-			await gh(`/repos/${repo}/check-runs`, await installationToken(), {
-				method: 'POST',
-				body: JSON.stringify({
-					name: c.name,
-					head_sha: c.sha,
-					status: 'completed',
-					conclusion: c.conclusion,
-					output: { title: c.title, summary: c.summary.slice(0, 60_000) }
-				})
-			});
-		}
+		openPr: (write) => openOrUpdatePr(call, repo, write)
 	};
 }

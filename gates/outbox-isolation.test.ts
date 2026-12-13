@@ -1,8 +1,8 @@
 // A permanent refusal parks one write. Throttling still applies to the whole adapter.
-import { recordingForge } from '../test/helpers/fixtures';
+import { recordingForge, claimedPr, scorePr } from '../test/helpers/fixtures';
 import { afterEach, beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
-import type { Check } from '../api/forge';
+
 import type { User } from '../api/identity';
 
 const admin: User = {
@@ -16,47 +16,26 @@ let outbox: typeof import('../api/ops/forge-outbox');
 
 const order: string[] = [];
 let prError: Error | null = null;
-const { forge, refuse } = recordingForge({
-	onCheck: (c) => {
-		order.push(`check:${c.sha}`);
-	},
+let throttle: Error | null = null;
+const { forge } = recordingForge({
 	openPr: async (pr) => {
-		order.push('pr:' + pr.branch);
-		if (prError) throw prError;
-		return 123;
+		order.push(pr.title);
+		if (throttle) throw throttle;
+		if (pr.branch === 'codex/isolated' && prError) throw prError;
+		return pr.branch === 'codex/isolated' ? 123 : 124;
 	}
 });
-const { run, ctx, sql } = useLocal('gate-isolation', { as: admin, forge });
-const check = (sha: string): Check => ({
-	sha,
-	name: 'maia judge',
-	conclusion: 'success',
-	title: 'ok',
-	summary: ''
-});
-let request: import('../api/ops/forge-outbox').Write;
-const draft = {
-	kind: 'pr',
-	branch: 'codex/isolated',
-	title: 'Review',
-	draft: false,
-	body: ''
-} as const;
-
+const local = useLocal('gate-isolation', { as: admin, forge });
+const { ctx, sql } = local;
+let request: Awaited<ReturnType<typeof claimedPr>>;
 beforeAll(async () => {
-	const { id: intent } = await run('intent.create', { title: 'Isolated', state: 'working' });
-	const {
-		claim: { token }
-	} = await run('intent.claim', { intent });
-	await run('intent.update', { intent, branch: draft.branch });
-	const { holderOf } = await import('../api/ops/intent-edit');
-	request = { ...draft, intent, token, holder: holderOf(ctx) };
+	request = await claimedPr(local, 'codex/isolated');
 	outbox = await import('../api/ops/forge-outbox');
 });
 afterEach(async () => {
 	order.length = 0;
 	prError = null;
-	refuse(null);
+	throttle = null;
 	await sql('DELETE FROM forge_outbox');
 });
 
@@ -80,7 +59,7 @@ test("GitHub's 403 says whether it is a rate limit or a refusal", async () => {
 		reply(429, { message: 'Too many requests' })
 	];
 	for (const r of limited) {
-		const e = await githubError('/repos/o/r/check-runs', r);
+		const e = await githubError('/repos/o/r/pulls', r);
 		expect(failureOf(e, 1)).toBe('throttled');
 	}
 	// A bare 403 from before this change still pauses the lane: never less careful than it was.
@@ -95,8 +74,8 @@ test("GitHub's 403 says whether it is a rate limit or a refusal", async () => {
 
 test('a refused write parks, and the next write is sent in the same drain', async () => {
 	prError = new Error('github /pulls: 403 refused: Resource not accessible by integration');
-	await outbox.sendAll(ctx, [request]);
-	expect(order).toEqual(['pr:codex/isolated']);
+	await outbox.send(ctx, request);
+	expect(order).toEqual(['codex/isolated']);
 	const [parked] = await sql(
 		`SELECT attempts, error, parked_at IS NOT NULL AS parked,
 		        not_before > now() + interval '50 minutes' AS later
@@ -104,12 +83,12 @@ test('a refused write parks, and the next write is sent in the same drain', asyn
 	);
 	expect(parked).toMatchObject({ attempts: 1, parked: true, later: true });
 	expect(parked.error).toContain('403 refused');
-	// Nothing waits behind it: a judge's check goes out at once.
-	expect(await outbox.send(ctx, { kind: 'check', check: check('k1') })).toBe('sent');
-	expect(order).toEqual(['pr:codex/isolated', 'check:k1']);
+	// Nothing waits behind it: a separate PR goes out at once.
+	expect(await outbox.send(ctx, scorePr('k1'))).toBe('sent');
+	expect(order).toEqual(['codex/isolated', 'k1']);
 	// The same branch asks again: the parked row keeps its key and its park; GitHub is not asked.
-	await outbox.sendAll(ctx, [request]);
-	expect(order).toEqual(['pr:codex/isolated', 'check:k1']);
+	await outbox.send(ctx, request);
+	expect(order).toEqual(['codex/isolated', 'k1']);
 	expect(await sql('SELECT 1 FROM forge_outbox WHERE sent_at IS NULL')).toHaveLength(1);
 	// An hour later (a permission granted meanwhile) it is tried again and sent.
 	prError = null;
@@ -119,27 +98,27 @@ test('a refused write parks, and the next write is sent in the same drain', asyn
 });
 
 test('a rate limit still pauses the lane, as GitHub asks', async () => {
-	refuse('github /repos/o/r/check-runs: 403 rate limited');
-	expect(await outbox.send(ctx, { kind: 'check', check: check('t1') })).toBe('queued');
-	expect(await outbox.send(ctx, { kind: 'check', check: check('t2') })).toBe('queued');
-	expect(order).toEqual(['check:t1']);
+	throttle = new Error('github /repos/o/r/pulls: 403 rate limited');
+	expect(await outbox.send(ctx, scorePr('t1'))).toBe('queued');
+	expect(await outbox.send(ctx, request)).toBe('queued');
+	expect(order).toEqual(['t1']);
 	const rows = await sql('SELECT parked_at FROM forge_outbox WHERE sent_at IS NULL');
 	expect(rows.every((r) => r.parked_at === null)).toBe(true);
 });
 
-test('after throttling, checks and PRs resume in arrival order', async () => {
-	refuse('github /repos/o/r/check-runs: 403 rate limited');
+test('after throttling, manual and scores PRs resume in arrival order', async () => {
+	throttle = new Error('github /repos/o/r/pulls: 403 rate limited');
 	// GitHub said slow down: the lane pauses, and what comes next waits, oldest first by age.
-	await outbox.send(ctx, { kind: 'check', check: check('m0') });
-	await outbox.sendAll(ctx, [request]);
-	await outbox.send(ctx, { kind: 'check', check: check('m1') });
-	expect(order).toEqual(['check:m0']);
+	await outbox.send(ctx, scorePr('m0'));
+	await outbox.send(ctx, request);
+	await outbox.send(ctx, await claimedPr(local, 'm1'));
+	expect(order).toEqual(['m0']);
 	// GitHub is willing again; all are due. All supported writes share the same priority.
-	refuse(null);
+	throttle = null;
 	order.length = 0;
 	await sql(`UPDATE forge_outbox SET not_before = now() WHERE sent_at IS NULL`);
 	await outbox.drain(ctx);
-	expect(order).toEqual(['check:m0', 'pr:codex/isolated', 'check:m1']);
+	expect(order).toEqual(['m0', 'codex/isolated', 'm1']);
 });
 
 test('a parked write crosses outbox_parked at once and does not count as waiting', async () => {

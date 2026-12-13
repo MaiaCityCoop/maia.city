@@ -1,6 +1,6 @@
 import { RULE_SCORES_BRANCH } from '../forge-pr';
 import { CAPACITY } from '../capacity';
-import type { Check, PrWrite } from '../forge';
+import type { PrWrite } from '../forge';
 import { adapter } from './adapter';
 
 /** GitHub's sends per window, below its secondary limits (api/capacity.ts, I-368). */
@@ -10,9 +10,13 @@ export const BUDGET = CAPACITY.github.writes;
 export const VALID_REQUEST = "(kind<>'pr' OR delivery.valid_pr(forge_outbox))";
 
 export type GithubWrite =
-	| { kind: 'check'; check: Check }
 	| { kind: 'dispatch'; snapshot: string }
-	| ({ kind: 'pr'; holder?: string; token?: number; intent?: string } & PrWrite);
+	| ({
+			kind: 'pr';
+			holder?: string;
+			token?: number;
+			intent?: string;
+	  } & PrWrite);
 
 const forge = (ctx: import('../ops/registry').OpContext) => {
 	const f = ctx.ports.forge;
@@ -24,11 +28,6 @@ export const github = adapter<GithubWrite>({
 	budget: BUDGET,
 	reachable: (ctx) => !!ctx.ports.forge,
 	kinds: {
-		check: {
-			first: true,
-			key: (w) => `check:${w.check.sha}:${w.check.name}`,
-			deliver: (ctx, w) => forge(ctx).check(w.check)
-		},
 		dispatch: {
 			first: true,
 			requiresCommit: true,

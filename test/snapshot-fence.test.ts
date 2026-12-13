@@ -2,21 +2,12 @@ import { inspect, requirePolicyWindow } from '../delivery/inspect';
 import { test, expect } from 'bun:test';
 import { useLocal } from './helpers/local';
 import { recordingForge } from './helpers/fixtures';
-import type { Write } from '../api/ops/forge-outbox';
 
 const policy = '1'.repeat(64),
 	sha = 'a'.repeat(40);
 const opened: string[] = [];
-let leased = false;
+
 const forge = recordingForge({
-	onCheck: async () => {
-		const [{ inflight }] = await sql(
-			"select not_before>now() and sent_at is null as inflight from forge_outbox where kind='check'"
-		);
-		if (!inflight) throw Error('Missing send lease');
-		await expect(activate()).rejects.toThrow('legacy effects pending');
-		leased = true;
-	},
 	openPr: async ({ branch }) => {
 		opened.push(branch);
 		return 77;
@@ -25,11 +16,19 @@ const forge = recordingForge({
 const { sql, ctx, run } = useLocal('delivery-fence', { forge: forge.forge });
 const activate = () =>
 	sql('insert into delivery.stream(verified,policy,runner) values($1,$2,$1)', [sha, policy]);
-const check: Write = {
+const check = {
 	kind: 'check',
-	check: { sha, name: 'maia judge', title: 'okay', summary: '', conclusion: 'success' }
+	check: {
+		sha,
+		name: 'maia judge',
+		title: 'okay',
+		summary: '',
+		conclusion: 'success'
+	}
 };
 test('one authority excludes parked writes and in-flight leases, then blocks old actors and dispatches', async () => {
+	const { ROUTES } = await import('../api/outbox');
+	expect(Object.hasOwn(ROUTES, 'check')).toBe(false);
 	const { send, drain } = await import('../api/ops/forge-outbox');
 	await sql('insert into delivery.policy values($1,array[$1::delivery.digest])', [policy]);
 	await sql(`insert into forge_outbox(key,kind,adapter,body,not_before,parked_at)
@@ -39,8 +38,29 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 	await sql("update forge_outbox set parked_at=null where key='old'");
 	await expect(activate()).rejects.toThrow('legacy effects pending');
 	await sql("update forge_outbox set sent_at=now() where key='old'");
-	expect(await send(ctx, check)).toBe('sent');
-	expect(leased).toBe(true);
+	// A check issued by the previous runtime stays visible, even after its lease expires.
+	await sql(
+		"insert into forge_outbox(key,kind,adapter,body,not_before) values('old-check','check','github',$1,now()+interval '60 seconds')",
+		[JSON.stringify(check)]
+	);
+	await expect(activate()).rejects.toThrow('legacy effects pending');
+	await sql("update forge_outbox set not_before=now()-interval '1 minute' where key='old-check'");
+	const oldCheck = () => sql("select * from forge_outbox where key='old-check'");
+	const held = await oldCheck();
+	expect(await drain(ctx)).toMatchObject({
+		sent: 0,
+		failed: 0,
+		pending: 1,
+		reconciliation: 1
+	});
+	expect(await oldCheck()).toEqual(held);
+	expect((await inspect(ctx.db.pool)).blockers?.legacyEffects).toBe(1);
+	expect((await run('actor.flows')).outbox).toMatchObject({
+		waiting: 1,
+		reconciliation: 1
+	});
+	await expect(activate()).rejects.toThrow('legacy effects pending');
+	await sql("update forge_outbox set sent_at=now() where key='old-check'");
 	// Unlike a fresh manual claim, a pre-cutover PR carries no lease provenance.
 	// The old process might still be posting it when this process starts.
 	await sql(`insert into forge_outbox(key,kind,adapter,body,not_before,error)
@@ -85,8 +105,9 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 	expect(
 		await sql("update forge_outbox set sent_at=null where key='pr:old-1' returning id")
 	).toEqual([]);
-	expect(await send(ctx, check)).toBe('none');
+
 	const obsolete = [
+		check,
 		{ kind: 'survey' },
 		{ kind: 'heal', action: { do: 'promote', to: 'live', sha } },
 		{ kind: 'revert', sha, pr: 12, intent: null, gates: [] },
@@ -100,7 +121,10 @@ values ('old','fire','claudeTasks','{"kind":"fire"}','infinity',now())`);
 			[JSON.stringify(obsolete)]
 		)
 	).toEqual([]);
-	const { id: intent } = await run('intent.create', { title: 'Manual', state: 'working' });
+	const { id: intent } = await run('intent.create', {
+		title: 'Manual',
+		state: 'working'
+	});
 	await run('intent.claim', { intent });
 	await run('intent.update', { intent, branch: 'codex/manual' });
 	const [{ seq }] = await sql('SELECT seq FROM intent WHERE id=$1', [intent]);

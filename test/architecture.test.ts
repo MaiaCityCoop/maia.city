@@ -169,13 +169,13 @@ describe('rule 7: no function over 80 lines', () => {
 					`export class K {\n\tm() {\n${body(90)}\n\t}\n}`
 				].join('\n')
 			},
-			'long-functions'
+			'size-limits'
 		);
 		expect(r.count).toBe(4);
 		expect(r.log).toContain('delivery/runner.ts:1 a function of 81 lines');
 		expect(r.log).toContain('api/a.ts:1 a function of 81 lines');
 		expect(r.log).not.toContain('a function of 80 lines');
 	});
-	test('this repository stays within its ratchet', () =>
-		expect(measure('long-functions').count).toBeLessThanOrEqual(3));
+	test('the repository has zero size violations', () =>
+		expect(measure('size-limits').count).toBe(0));
 });

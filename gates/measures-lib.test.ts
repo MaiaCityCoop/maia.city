@@ -29,8 +29,7 @@ const MOVED = [
 	'import-cycles',
 	'job-timeout-max',
 	'llm-outside-gateway',
-	'long-files',
-	'long-functions',
+	'size-limits',
 	'model-names',
 	'module-names',
 	'neon-contract-gaps',
@@ -117,13 +116,24 @@ test('lib.ts blanks comments keeping lines, finds a line by offset and reports a
 	}
 });
 
-test('gates/arch/test-setup-copies.ts counts each setup copy once, not lib.ts or test/helpers', () => {
-	const dir = tree(setupViolations);
+test.each([
+	['all setup violations', setupViolations, 7],
+	...(['definition', 'forge', 'retired', 'shared'] as const).map(
+		(name) =>
+			[
+				name,
+				{ 'test/probe.test.ts': setupViolations[`test/${name}.test.ts`] },
+				name === 'shared' ? 0 : 1
+			] as const
+	)
+] as const)('gates/arch/test-setup-copies.ts counts %s once per copy', (_, fixtures, expected) => {
+	const dir = tree(fixtures);
 	try {
 		git(dir, 'init', '-q');
 		git(dir, 'add', '.');
 		const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch/test-setup-copies.ts')], { cwd: dir });
-		expect(r.stdout.toString()).toBe('4\n');
+		expect(r.exitCode).toBe(0);
+		expect(r.stdout.toString()).toBe(`${expected}\n`);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

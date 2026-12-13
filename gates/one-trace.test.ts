@@ -13,20 +13,20 @@
 import { beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';
 import type { User } from '../api/identity';
-import { gateDef, recordingForge } from '../test/helpers/fixtures';
+import { gateDef, recordingForge, scorePr } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const admin: User = { id: 'u-trace', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true };
 let engine: typeof import('../api/ops/actors');
 
-const { forge, posted } = recordingForge();
+const { forge, posted } = recordingForge({ openPr: async () => 1 });
 const { run, sql, ctx } = useLocal('gate-trace', { as: admin, forge });
 
 beforeAll(async () => {
 	engine = await import('../api/ops/actors');
 	const { defineActor, registerActor } = await import('../api/actors');
 	// A relay: "start" moves to busy and asks the next instance to "pass" it on; "pass" posts a
-	// check whose answer comes back as "answered".
+	// PR whose answer comes back as "answered".
 	registerActor(
 		defineActor({
 			kind: 'trace-relay',
@@ -40,7 +40,7 @@ beforeAll(async () => {
 			],
 			messages: {
 				start: z.object({ next: z.string() }),
-				pass: z.object({ sha: z.string() }),
+				pass: z.object({ title: z.string() }),
 				answered: z.object({ ok: z.boolean(), effect: z.string() })
 			},
 			effects: ['github'],
@@ -49,7 +49,7 @@ beforeAll(async () => {
 					case 'start':
 						return {
 							state: 'busy',
-							send: [{ key: m.payload.next, type: 'pass', payload: { sha: 'f'.repeat(40) } }]
+							send: [{ key: m.payload.next, type: 'pass', payload: { title: 'trace relay' } }]
 						};
 					case 'pass':
 						return {
@@ -57,16 +57,7 @@ beforeAll(async () => {
 							effects: [
 								{
 									adapter: 'github',
-									write: {
-										kind: 'check',
-										check: {
-											sha: m.payload.sha,
-											name: 'trace relay',
-											conclusion: 'success',
-											title: 'ok',
-											summary: ''
-										}
-									},
+									write: scorePr(m.payload.title),
 									reply: 'answered'
 								}
 							]
@@ -125,9 +116,9 @@ test('a round trip is followed by its correlation id, each record naming its cau
 	posted.length = 0;
 	await engine.send(ctx, { kind: K, key: 'r1', type: 'start', payload: { next: 'r2' } });
 	await engine.run(ctx, { budgetMs: 10_000 });
-	// The outbox sent the check; its answer comes back to r2 as a message, handled next pass.
+	// The outbox sent the PR; its answer comes back to r2 as a message, handled next pass.
 	await engine.run(ctx, { budgetMs: 10_000 });
-	expect(posted.map((c) => c.name)).toEqual(['trace relay']);
+	expect(posted.map((c) => c.title)).toEqual(['trace relay']);
 
 	const first = (await run('trace.of', { subject: `${K}:r1` })).records[0];
 	const trip = await run('trace.of', { correlation: first.correlation });

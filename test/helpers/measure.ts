@@ -43,5 +43,13 @@ export const setupViolations = {
 	'gates/arch/walks.ts': "readdirSync('api');",
 	'gates/arch/lib.ts': "readdirSync('.');",
 	'test/golden/surface/ops.json': '{}',
-	'test/b.test.ts': "const ci = { event: 'push' };"
+	'test/b.test.ts': "const ci = { event: 'push' };",
+	'test/definition.test.ts':
+		"const g = { runner:'test', strength:'tested', spec:{path:'g.ts'}, rule:'== 1' };",
+	'test/forge.test.ts': `const fake: Forge = {
+ pulls, history, compare, raw, openPulls, runTimes, rulesets, attestations,
+ async openPr(){return 1}, 'dispatch': async ()=>'1'
+ };`,
+	'test/retired.test.ts': 'const old = { check: async () => {} };',
+	'test/shared.test.ts': "const ok = recordingForge({openPr, dispatch}); const g = gateDef('g.ts');"
 };

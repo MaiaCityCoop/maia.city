@@ -2,6 +2,7 @@ import {
 	libraryRows,
 	isRatchet,
 	CURRENT_GATE,
+	GATE_OBLIGATION,
 	currentResult,
 	type GateResult
 } from './gate-library';
@@ -53,8 +54,8 @@ async function gateId(ctx: OpContext, key: string): Promise<string> {
 export { RUNNABLE };
 
 /**
- * The gates a CI run measures: active global gates, gates of delivered intents, and those of
- * the PR's own intent. The one copy of that rule: gate.plan runs it, gate.audit reports it.
+ * Carry the signed policy across unrelated intents. Live observation advances delivery.board
+ * without rewriting intent.state. Only the exact active version can represent a signed key.
  */
 export function plannedGates(ctx: DbContext, intent: string | null) {
 	return ctx.db.query<{ gate_id: string }>(
@@ -63,6 +64,10 @@ export function plannedGates(ctx: DbContext, intent: string | null) {
 		 WHERE g.state = 'active' AND d.runner = ANY($2::text[])
 		   AND (g.scope = 'global'
 		        OR g.id IN (SELECT to_id FROM ref WHERE from_id = $1 AND rel = 'requires')
+                OR EXISTS (SELECT 1 ${GATE_OBLIGATION}
+                     JOIN delivery.policy p ON o.key=ANY(p.required)
+                     JOIN delivery.stream s ON s.policy=p.digest
+                     WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash AND gd.runner=g.runner)
 		        OR g.id IN (
 		              SELECT r.to_id FROM ref r JOIN intent i ON i.id = r.from_id
 		              WHERE r.rel = 'requires' AND ${IS_DELIVERED('i.state')}))

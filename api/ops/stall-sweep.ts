@@ -35,14 +35,17 @@ export function factsOf(r: Row, now: number): PrFacts {
 	};
 }
 
-/** Every open intent PR live has facts for, with its intent and claim. */
+// Green membership belongs to the intent even if its PR moves. A failure only
+// describes the matching head. An orphan verified row proves neither.
 export async function openPrs(ctx: OpContext) {
 	return ctx.db.query<Row>(
-		`SELECT i.id, i.pr_number::int AS pr_number, 'I-' || i.seq AS name, f.facts,d.state AS revision,
+		`SELECT i.id, i.pr_number::int AS pr_number, 'I-' || i.seq AS name, f.facts,
+ CASE WHEN d.verified_snapshot IS NOT NULL AND d.state='verified' THEN d.state
+      WHEN d.head=f.head_sha THEN nullif(d.state,'verified') END AS revision,
  EXISTS(SELECT FROM ref r JOIN todo t ON t.id=r.to_id WHERE r.from_id=i.id AND r.rel='todo' AND NOT t.done) AS open,
 		        EXISTS (SELECT 1 FROM claim c WHERE c.intent_id = i.id AND c.holder IS NOT NULL
 		                AND c.expires_at > now()) AS held
-		 FROM intent i JOIN pr_facts f ON f.pr_number = i.pr_number LEFT JOIN delivery.board d ON d.intent=i.id AND d.head=f.head_sha
+		 FROM intent i JOIN pr_facts f ON f.pr_number = i.pr_number LEFT JOIN delivery.board d ON d.intent=i.id
 		 WHERE i.state = ANY($1::text[])
 		 ORDER BY i.pr_number`,
 		[HOLDABLE]

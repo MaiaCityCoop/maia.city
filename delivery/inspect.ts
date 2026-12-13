@@ -17,6 +17,7 @@ type Status = {
 		unobserved: number;
 		legacyReleases: number;
 		legacyEffects: number;
+		legacyChecks: number;
 		legacyMessages: number;
 		workerRequests: number;
 		workerReceipts: number;
@@ -67,7 +68,7 @@ export async function inspect(db: Pool) {
 		rows: [status]
 	} = await db.query<Status>(`
  with unsent as (
-   select w.*, (w.kind='pr' and not delivery.valid_pr(w)) as legacy_pr, (adapter='claudeTasks' or kind='fire' or body->>'kind'='fire') as worker
+   select w.*, delivery.legacy_effect(w) as legacy, (w.kind='pr' and not delivery.valid_pr(w)) as legacy_pr, (adapter='claudeTasks' or kind='fire' or body->>'kind'='fire') as worker
    from public.forge_outbox w where sent_at is null
  ), pins as (
    select j.id, jsonb_build_object('snapshot',j.id::text,'candidate',j.candidate,
@@ -96,7 +97,8 @@ export async function inspect(db: Pool) {
    'stalePr',(select count(*) from unsent where kind='pr' and not legacy_pr and error='stale_before_send'),
    'uncertainPr',(select count(*) from unsent where kind='pr' and not legacy_pr and error like 'unconfirmed%'),
    'pendingPr',(select count(*) from unsent where kind='pr' and not legacy_pr and error is distinct from 'stale_before_send' and coalesce(error,'') not like 'unconfirmed%'),
-   'legacyEffects',(select count(*) from public.forge_outbox w where w.sent_at is null and delivery.legacy_effect(w))) as blockers`);
+   'legacyChecks',(select count(*) from unsent where legacy and (kind='check' or body->>'kind'='check')),
+   'legacyEffects',(select count(*) from unsent where legacy)) as blockers`);
 	return { installed: true, ...status };
 }
 

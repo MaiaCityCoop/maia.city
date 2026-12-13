@@ -65,10 +65,11 @@ describe('package and files', () => {
 		);
 		expect(r.count).toBe(2);
 	});
-	test('long-files counts a source file over 400 lines, not one at 400 or a non-source file', () => {
+	test('size-limits counts a source file over 400 lines, not one at 400 or a non-source file', () => {
 		const r = on(
 			{
 				'api/long.ts': lines(401),
+				'src/long.svelte': Array(401).fill('text').join('\n'),
 				'delivery/deploy.ts': lines(401),
 				'api/edge.ts': lines(400),
 				'src/notes.md': lines(900),
@@ -76,9 +77,10 @@ describe('package and files', () => {
 				'e2e/.keep': '',
 				'mods/.keep': ''
 			},
-			'long-files'
+			'size-limits'
 		);
-		expect(r.count).toBe(2);
+		expect(r.count).toBe(3);
+		expect(r.log).toContain('src/long.svelte: 401 lines');
 		expect(r.log).toContain('delivery/deploy.ts: 401 lines');
 		expect(r.log).toContain('api/long.ts: 401 lines');
 	});

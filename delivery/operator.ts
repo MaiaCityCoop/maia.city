@@ -78,8 +78,8 @@ async function run() {
 		}
 		if (stream?.runner !== runner) throw Error('Unsigned runner');
 		if (operation === 'publish') {
-			const { gitPublisher } = await import('./publish');
-			return (await gitPublisher(db, root, undefined, runner).next()) ?? { idle: true };
+			const { gitPublisher, publishNext } = await import('./publish');
+			return await publishNext(gitPublisher(db, root, undefined, runner).next);
 		}
 		if (!settings.RUNNER_TEMP || !settings.MAIA_SNAPSHOT) throw Error('Missing snapshot');
 		const { applyDeployment } = await import('./deploy-host');

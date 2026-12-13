@@ -69,7 +69,24 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 			...gateDef('gates/new.test.ts', { scope: 'global' }),
 			intent: second
 		});
+		const carried = reviewed.protected[0]!;
+		const next = await policyPlan(ctx, second);
+		assert.equal(next.required.length, 2);
+		assert(next.required.includes(carried.key));
+		const preview = await run('gate.preview', { intent: second });
+		assert(
+			preview.gates.some(
+				(row: string[]) =>
+					row[2] === path && row[8] === first.def_hash && row[9] === carried.check.source
+			)
+		);
+		// A mismatched signed mount must never be replaced implicitly by the local gate.
+		const move = (location: string) =>
+			sql('update delivery.obligation set location=$1 where key=$2', [location, carried.key]);
+		await move('gates/moved.test.ts');
 		await assert.rejects(policyPlan(ctx, second), /policy_drop_requires_change/);
+		await move(path);
+		assert.equal((await policyPlan(ctx, second)).policy, next.policy);
 		await run('gate.retire', { id: first.id, intent: second });
 		assert.equal((await policyPlan(ctx, second)).required.length, 1);
 	} finally {

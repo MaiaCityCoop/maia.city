@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test';
-import { recordingForge } from './helpers/fixtures';
+import { recordingForge, scorePr } from './helpers/fixtures';
 import { useLocal } from './helpers/local';
-const { forge, posted, dispatched } = recordingForge();
+const { forge, posted, dispatched } = recordingForge({
+	openPr: async () => 42
+});
 const { ctx, run, sql } = useLocal('worker-ack', { forge });
 test('pending and unconfirmed starts survive concurrent drains as evidence while valid work proceeds', async () => {
 	const { drain, send, enqueue } = await import('../api/ops/forge-outbox');
-	const { id: intent } = await run('intent.create', { title: 'Recover manually' });
+	const { id: intent } = await run('intent.create', {
+		title: 'Recover manually'
+	});
 	await sql(
 		`INSERT INTO forge_outbox(key,kind,adapter,body,task,error,parked_at,sent_at,not_before)
  SELECT 'fire:' || n,'fire','claudeTasks',jsonb_build_object('kind','fire','intent',$1::text,'text','original'),
@@ -17,24 +21,18 @@ test('pending and unconfirmed starts survive concurrent drains as evidence while
 	const rows = () => sql("select * from forge_outbox where kind='fire' order by key");
 	const before = await rows();
 	expect(before).toHaveLength(4);
-	const check = {
-		sha: 'b'.repeat(40),
-		name: 'manual',
-		conclusion: 'success',
-		title: 'verified',
-		summary: 'fixture'
-	} as const;
+	const request = scorePr('Manual');
 	await sql(
-		`INSERT INTO forge_outbox(key,kind,adapter,body) VALUES ('mismatch','check','github','{"kind":"fire"}')`
+		`INSERT INTO forge_outbox(key,kind,adapter,body) VALUES ('mismatch','pr','github','{"kind":"fire"}')`
 	);
-	await enqueue(ctx, sql, [{ write: { kind: 'check', check } }]);
+	await enqueue(ctx, sql, [{ write: request }]);
 	const view = async () => (await run('actor.flows')).outbox;
 	expect(await view()).toMatchObject({
 		waiting: 5,
 		reconciliation: 4,
 		adapters: expect.arrayContaining([expect.objectContaining({ adapter: 'github', waiting: 1 })])
 	});
-	expect(await send(ctx, { kind: 'check', check })).toBe('sent');
+	expect(await send(ctx, request)).toBe('sent');
 	for (const result of await Promise.all([drain(ctx), drain(ctx), drain(ctx)]))
 		expect(result).toMatchObject({ pending: 4, reconciliation: 4 });
 	expect(await view()).toMatchObject({
@@ -43,7 +41,7 @@ test('pending and unconfirmed starts survive concurrent drains as evidence while
 		adapters: expect.arrayContaining([expect.objectContaining({ adapter: 'github', waiting: 0 })])
 	});
 	expect(await rows()).toEqual(before);
-	expect(posted).toEqual([check]);
+	expect(posted).toEqual([request]);
 	expect(dispatched).toEqual([]);
 	const { claim } = await run('intent.claim', { intent });
 	expect(claim.token).toBeGreaterThan(0);

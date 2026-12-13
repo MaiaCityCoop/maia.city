@@ -30,7 +30,8 @@ export type PrFacts = {
 export type Linked = { name: string; held: boolean };
 
 export function needs(pr: PrFacts, now: number): string | null {
-	if (!pr.intent || pr.intent.held || pr.labels.includes(PERSON)) return null;
+	if (pr.revision === 'verified' || !pr.intent || pr.intent.held || pr.labels.includes(PERSON))
+		return null;
 	if (pr.revision === 'failed' || pr.revision === 'paused')
 		return `Live verification ${pr.revision}`;
 	if (pr.revision === 'conflict') return WHY.conflict;

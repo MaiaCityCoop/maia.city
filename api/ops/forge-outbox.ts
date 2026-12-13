@@ -35,7 +35,13 @@ export type Sent = 'sent' | 'queued' | 'none';
 /** Merge duplicate writes by key. Requests requiring commit retain their original payload. */
 export const keyOf = (w: Write): string => kindSpec(w.kind).key(w);
 
-type Row = { id: string; kind: Write['kind']; body: Write; attempts: number; seq: number };
+type Row = {
+	id: string;
+	kind: Write['kind'];
+	body: Write;
+	attempts: number;
+	seq: number;
+};
 
 const routes = JSON.stringify(ROUTES);
 // Retired kinds, conflicting envelopes and prior reservations stay pending for reconciliation.
@@ -134,25 +140,15 @@ export async function send(ctx: OpContext, w: Write): Promise<Sent> {
 }
 
 /**
- * I-252: records many writes in one statement (a healing pass's actions), then sends what the
- * budget allows. Says how many were recorded; none where the service cannot be reached.
- */
-export async function sendAll(ctx: OpContext, writes: Write[]): Promise<number> {
-	const ws = await enqueue(
-		ctx,
-		(sql, params) => ctx.db.query(sql, params),
-		writes.map((write) => ({ write }))
-	);
-	if (ws.length) await drain(ctx);
-	return ws.length;
-}
-
-/**
  * How many more sends a service's budget allows right now: none while its last refusal (403, 429)
  * still waits out its backoff, so a burst of new writes never asks a service that said slow down.
  */
 async function room(ctx: OpContext, s: Service): Promise<number> {
-	const [n] = await ctx.db.query<{ minute: number; hour: number; throttled: boolean }>(
+	const [n] = await ctx.db.query<{
+		minute: number;
+		hour: number;
+		throttled: boolean;
+	}>(
 		`SELECT count(*) FILTER (WHERE sent_at > now() - interval '1 minute')::int AS minute,
 		        count(*) FILTER (WHERE sent_at > now() - interval '1 hour')::int AS hour,
 		        bool_or(sent_at IS NULL AND parked_at IS NULL AND not_before > now()
@@ -197,7 +193,11 @@ async function deliverAll(ctx: OpContext, rows: Row[]) {
 			continue;
 		}
 		const failed_as = failureOf(failure, row.attempts + 1);
-		log('warn', 'forge.write_refused', { key: keyOf(row.body), error: failure, failed_as });
+		log('warn', 'forge.write_refused', {
+			key: keyOf(row.body),
+			error: failure,
+			failed_as
+		});
 		const error = failure.message.slice(0, 500);
 		if (failed_as === 'refused') {
 			failed.push({ id: row.id, error, wait: PARK_S, park: true });
