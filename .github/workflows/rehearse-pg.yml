@@ -1,0 +1,174 @@
+name: Rehearse native PostgreSQL isolation
+on:
+  push:
+    branches: ['codex/i-439-pg-1b162856']
+permissions:
+  contents: read
+jobs:
+  database:
+    if: github.event.created && github.repository == 'MaiaCityCoop/maia.city'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1b162856104c8a989fd5608283b4744543a78dbd
+          path: runner
+          persist-credentials: false
+      - uses: ./runner/.github/actions/snapshot-runner
+      - name: Exercise fresh socket-only cluster on the immutable draft
+        working-directory: runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1b162856104c8a989fd5608283b4744543a78dbd
+          test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          pg=$(pg_config --bindir)
+          "$pg/postgres" --version
+          env -i HOME="$(mktemp -d)" USER="$(id -un)" PATH="$pg:$PATH" LC_ALL=C TMPDIR=/tmp GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file bun --no-env-file delivery/exercise.ts
+          grep -F 'LOCK TABLE gate_change IN ROW EXCLUSIVE MODE NOWAIT' api/ops/gate-from-branch.ts
+          grep -F 'lock table delivery.change, delivery.policy, delivery.obligation, gate, gate_change, gate_def, baseline, release in share row exclusive mode nowait' api/ops/policy.ts
+          cat >/tmp/lock63.py <<'PY'
+          from subprocess import Popen,PIPE
+          def session():
+           return Popen(['stdbuf','-oL','psql','-XAtq','-v','ON_ERROR_STOP=0'],stdin=PIPE,stdout=PIPE,text=True)
+          a,b=session(),session()
+          def run(s,sql,expected='00000'):
+           s.stdin.write(sql+";\n\\echo :SQLSTATE\n")
+           s.stdin.flush()
+           code=s.stdout.readline().strip()
+           print(sql,code,flush=True)
+           assert code==expected
+          tables='delivery.change, delivery.policy, delivery.obligation, gate, gate_change, gate_def, baseline, release'
+          imp='LOCK TABLE gate_change IN ROW EXCLUSIVE MODE NOWAIT'
+          sign='lock table '+tables+' in share row exclusive mode nowait'
+          for l,r,expected in [(imp,sign,'55P03'),(sign,imp,'55P03'),(imp,imp,'00000')]:
+           run(a,'begin')
+           run(a,l)
+           run(b,'begin')
+           run(b,r,expected)
+           run(b,'rollback')
+           run(a,'commit')
+           run(b,'begin')
+           run(b,r)
+           run(b,'commit')
+          for s in (a,b): s.stdin.close(); s.wait()
+          PY
+          env -i HOME="$(mktemp -d)" USER="$(id -un)" PATH="$pg:$PATH" LC_ALL=C TMPDIR=/tmp GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file bun --no-env-file - <<'TS'
+          import {exerciseFixture} from './delivery/exercise-fixture';
+          import {execFileSync} from 'node:child_process';
+          import { strict as assert } from 'node:assert';
+          import { randomBytes } from 'node:crypto';
+          import { readFileSync } from 'node:fs';
+          import { basename, isAbsolute, join } from 'node:path';
+          
+          // Probe only a new database on the exercise's own PG16 socket. No external URL.
+          export async function transaction64(db: any, runnerRoot: string) {
+          	const host = db.options.host;
+          	assert(isAbsolute(host) && /^maia-(integration|cap)-[A-Za-z0-9]+$/.test(basename(host)));
+          	assert.equal(db.options.port, 54839);
+          	const guard = await db.query(
+          		`select current_user as username from pg_settings
+            where name='unix_socket_directories' and setting=$1 and inet_server_addr() is null
+            and current_setting('listen_addresses')='' and current_setting('server_version_num')::int/10000=16`,
+          		[host]
+          	);
+          	assert.equal(guard.rowCount, 1);
+          	const name = 'tx64_' + randomBytes(10).toString('hex');
+          	const file = (f: string) => readFileSync(join(runnerRoot, 'db/migrations/env', f), 'utf8');
+          	const migration = file('20261213024756_delivery.sql');
+          	const pool = new db.constructor({
+          		host,
+          		port: 54839,
+          		database: name,
+          		user: guard.rows[0].username,
+          		ssl: false,
+          		max: 2,
+          		connectionTimeoutMillis: 5000
+          	});
+          	await db.query('create database ' + name + ' template template0');
+          	try {
+          		await pool.query(`create table intent(id uuid primary key, pr_number serial, branch text);
+             create unique index intent_pr_unique on intent(pr_number) where pr_number is not null;
+             create table claim(intent_id uuid primary key,holder text,expires_at timestamptz);
+             create table intent_need(intent_id uuid,need_id uuid,level text);
+             create table schema_migrations(scope text, version text, primary key(scope,version));
+             ${file('20261209232522_forge_outbox.sql')}
+             alter table forge_outbox add column adapter text, add column task text, add column parked_at timestamptz;`);
+          		const a = await pool.connect(),
+          			b = await pool.connect();
+          		const write =
+          			"insert into forge_outbox(key,kind,body,adapter) values('held','check','{}','github') returning id";
+          		const prior = async () =>
+          			(await a.query("select pg_get_indexdef('public.forge_outbox_pending'::regclass) as def"))
+          				.rows[0].def;
+          		try {
+          			const old = await prior();
+          			await a.query('begin');
+          			await a.query(migration);
+          			await a.query("insert into schema_migrations values('env','20261213024756_delivery.sql')");
+          			assert.notEqual(await prior(), old);
+          			await b.query("set statement_timeout='15s'");
+          			const pid = (await b.query('select pg_backend_pid() as pid')).rows[0].pid;
+          			const writer = b.query(write).catch((err: Error) => err);
+          			const deadline = performance.now() + 5000;
+          			while (
+          				!(await a.query('select 1 where pg_backend_pid()=any(pg_blocking_pids($1))', [pid]))
+          					.rowCount
+          			) {
+          				assert(performance.now() < deadline, 'writer never blocked on migration');
+          				await new Promise((resolve) => setTimeout(resolve, 10));
+          			}
+          			await a.query('rollback');
+          			const sent = await writer;
+          			if (sent instanceof Error) throw sent;
+          			assert.equal(sent.rowCount, 1);
+          			assert.equal(await prior(), old);
+          			assert.equal(
+          				(
+          					await a.query(
+          						"select 1 where to_regnamespace('delivery') is null and not exists(select from schema_migrations)"
+          					)
+          				).rowCount,
+          				1
+          			);
+          			await assert.rejects(b.query(write), { code: '23505' });
+          			assert.deepEqual((await a.query('select id from forge_outbox')).rows, sent.rows);
+          			console.log(
+          				'PASS PG16 migration blocked writer, rollback restored index and ledger, writer inserted exactly once'
+          			);
+          			await a.query(
+          				'create schema delivery; create table delivery.partial(id int); insert into delivery.partial values(64)'
+          			);
+          			await a.query('begin');
+          			await assert.rejects(a.query(migration), { code: '42P06' });
+          			await a.query('rollback');
+          			assert.deepEqual((await a.query('select * from delivery.partial')).rows, [{ id: 64 }]);
+          			assert.equal(
+          				(
+          					await a.query(
+          						"select 1 where to_regclass('delivery.stream') is null and not exists(select from schema_migrations)"
+          					)
+          				).rowCount,
+          				1
+          			);
+          			assert.equal(await prior(), old);
+          			assert.deepEqual((await a.query('select id from forge_outbox')).rows, sent.rows);
+          			console.log(
+          				'PASS PG16 partial installation refused 42P06, previous data and index preserved'
+          			);
+          		} finally {
+          			a.release(true);
+          			b.release(true);
+          		}
+          	} finally {
+          		await pool.end();
+          		await db.query('drop database ' + name + ' with (force)');
+          	}
+          }
+          const f=await exerciseFixture();
+          try {
+            await transaction64(f.db,process.cwd());
+            for(const table of ['gate','gate_change','gate_def','baseline','release']) await f.db.query('create table if not exists public.'+table+'(id int)');
+            execFileSync('timeout',['30','python3','/tmp/lock63.py'],{stdio:'inherit',env:{...process.env,PGHOST:f.dir,PGPORT:'54839',PGDATABASE:'postgres'}});
+          } finally {await f.close()}
+          TS
