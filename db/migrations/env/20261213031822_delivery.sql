@@ -41,6 +41,7 @@ create table delivery.snapshot (
   isolated bigint,
   extra delivery.digest[] not null default '{}',
   conflicts bigint[] not null default '{}',
+  unavailable bigint[] not null default '{}' check(unavailable <@ conflicts),
   candidate delivery.oid40,
   manifest delivery.digest,
   requested_at timestamptz,
@@ -152,7 +153,7 @@ begin
 end $$;
 
 -- Conflict reports are scoped to this lease. No member can be silently omitted.
-create function delivery.compose(k bigint, bad bigint[], tip delivery.oid40, m delivery.digest, tests delivery.digest[])
+create function delivery.compose(k bigint, bad bigint[], tip delivery.oid40, m delivery.digest, tests delivery.digest[], missing bigint[] default '{}')
 returns void language plpgsql as $$
 declare job delivery.snapshot; empty_batch boolean;
 begin
@@ -163,11 +164,16 @@ begin
   if tests is null or array_position(tests,null) is not null then raise exception 'invalid test digest'; end if;
   if bad is null or not (bad <@ job.members) or cardinality(bad)<>(select count(distinct n) from unnest(bad)n)
     then raise exception 'invalid conflicts'; end if;
+  if missing is null or not (missing <@ bad) or cardinality(missing)<>(select count(distinct n) from unnest(missing)n)
+    then raise exception 'invalid unavailable members'; end if;
   empty_batch := job.members <@ bad;
   if (tip is null)<>empty_batch or (m is null)<>empty_batch or tip=job.base
     then raise exception 'invalid candidate'; end if;
-  update delivery.change set state='conflict' where id=any(bad);
-  update delivery.snapshot set extra=tests,conflicts=bad,candidate=tip,manifest=m,
+  -- All excluded revisions stay out of proofs. Retry missing objects alone at the back.
+  update delivery.change set state='conflict' where id=any(bad) and id<>all(missing);
+  update delivery.change set turn=default,width=1,attempts=attempts+1,
+    state=case when attempts>=2 then 'paused' else 'ready' end where id=any(missing);
+  update delivery.snapshot set extra=tests,conflicts=bad,unavailable=missing,candidate=tip,manifest=m,
     state=case when empty_batch then 'empty' else 'active' end where id=k;
   if empty_batch then
     update delivery.stream set active=null;
@@ -512,7 +518,7 @@ create function delivery.rates(lo timestamptz, hi timestamptz)
 returns table(admitted int, verified int, observed int, releases int, conflicts int, failed int, expired int)
 language sql stable as $$
  with jobs as (
-   select state,members,conflicts from delivery.snapshot where finished_at>=lo and finished_at<hi
+   select state,members,conflicts,unavailable from delivery.snapshot where finished_at>=lo and finished_at<hi
  ), shipped as (
    select members from delivery.release where observed_at>=lo and observed_at<hi and observed is not null
  )
@@ -521,7 +527,7 @@ language sql stable as $$
       where j.state='green' and m<>all(j.conflicts)),
    (select count(distinct member->>'id')::int from shipped cross join lateral jsonb_array_elements(members) member),
    (select count(*)::int from shipped),
-   coalesce(sum(cardinality(j.conflicts)),0)::int,
+   coalesce(sum(cardinality(j.conflicts)-cardinality(j.unavailable)),0)::int,
    count(*) filter(where j.state='red')::int,
    count(*) filter(where j.state='expired')::int
  from jobs j

@@ -30,9 +30,9 @@ export function queueFixture(tag: string, env: Record<string, string> = {}) {
 	const states = async () =>
 		(await sql('select state from delivery.change order by id')).map((c) => c.state);
 	const stream = async () => (await sql('select verified,active::text from delivery.stream'))[0];
-	async function prepare(id: string, bad: string[] = []) {
+	async function prepare(id: string, bad: string[] = [], missing: (string | null)[] | null = []) {
 		const tip = id.padStart(40, '1');
-		await sql("select delivery.compose($1,$2,$3,$4,'{}')", [id, bad, tip, manifest]);
+		await sql("select delivery.compose($1,$2,$3,$4,'{}',$5)", [id, bad, tip, manifest, missing]);
 		await assign(sql, id, base);
 		return {
 			tip,

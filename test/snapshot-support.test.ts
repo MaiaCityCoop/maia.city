@@ -1,6 +1,6 @@
 import { expect, test, beforeAll, afterAll } from 'bun:test';
 import { fixtureGit } from './helpers/git';
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { symlinkSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { scannerTree } from './helpers/scanner-tree';
@@ -101,6 +101,35 @@ test('a helper substitution and an unapproved migration cannot block an independ
 			throw Error('inventory unavailable');
 		})
 	).toThrow('inventory unavailable');
+});
+
+test('one incompatible tree or missing head cannot poison its peers', () => {
+	const edit = (change: () => void) => {
+		git('checkout', '-q', '--detach', runner);
+		change();
+		return commit();
+	};
+	const missing = 'e'.repeat(40);
+	const good = edit(() => put('src/fixture.ts', 'export const value=3'));
+	const heads = [
+		edit(() => symlinkSync('src/fixture.ts', join(dir, 'alias.ts'))),
+		edit(() => git('rm', '-q', 'src/fixture.svelte')),
+		edit(() => put('e2e/mixed.spec.ts', "import 'bun:test';import '@playwright/test';")),
+		edit(() => put('test/invalid mount.test.ts')),
+		missing,
+		git('commit-tree', runner + '^{tree}', '-m', 'unrelated'),
+		good,
+		edit(() => put('src/fixture.ts', 'export const value=4')),
+		git('rev-parse', runner + ':src/fixture.ts')
+	];
+	const changes = heads.map((head, i) => ({ id: String(i), head }));
+	const result = compose(dir, runner, changes, accept);
+	expect(result.conflicts).toEqual(['0', '1', '2', '3', '4', '5', '7', '8']);
+	expect(result.unavailable).toEqual(['4']);
+	expect(git('rev-parse', result.tip + '^{tree}')).toBe(git('rev-parse', good + '^{tree}'));
+	expect(git('show', '-s', '--format=%P', result.tip!)).toBe(runner + ' ' + good);
+	expect(() => compose(dir, missing, changes, accept)).toThrow('Invalid composition base');
+	expect(() => accept(missing)).toThrow();
 });
 
 const deploymentInputs = [

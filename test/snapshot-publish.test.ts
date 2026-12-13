@@ -1,7 +1,13 @@
 import { expect, test } from 'bun:test';
 import { publishNext } from '../delivery/publish';
 
-const held = (id: string) => ({ id, members: ['1', '2'], tip: null, conflicts: ['1', '2'] });
+const held = (id: string) => ({
+	id,
+	members: ['1', '2'],
+	tip: null,
+	unavailable: [] as string[],
+	conflicts: ['1', '2']
+});
 const skipped = (id: string) => ({ id, conflicts: 2 });
 
 test('manual publish passes held batches and stops at the first mixed candidate', async () => {
@@ -39,4 +45,16 @@ test('sustained conflicts report the explicit resume action without taking anoth
 		resume: 'publish'
 	});
 	expect(calls).toBe(4);
+});
+
+test('a missing commit gets one attempt per manual dispatch', async () => {
+	const job = { ...held('1'), unavailable: ['1'] };
+	let calls = 0;
+	expect(
+		await publishNext(async () => {
+			calls++;
+			return job;
+		})
+	).toEqual({ ...job, skipped: [], resume: 'publish' });
+	expect(calls).toBe(1);
 });

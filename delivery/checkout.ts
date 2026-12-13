@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { REPOSITORY } from '../api/urls';
 import { trustedCheckout, verifyOrigin } from './actions';
 import { gitBlobId } from '../api/gates/git-oid';
-import { sourceHash, type Bound } from '../api/gates/snapshot';
+import { sourceHash, validMountPath, type Bound } from '../api/gates/snapshot';
 import { testFile, verifySources } from './verify';
 
 const oid = z.string().regex(/^(?!0{40}$)[a-f0-9]{40}$/);
@@ -85,6 +85,25 @@ const scopes = [
 	'playwright.config.ts'
 ];
 
+// Only a deterministic violation in a proposed member is a composition conflict.
+// A Git or filesystem error must still abort the lease.
+export class InvalidTree extends Error {}
+
+export function trackedTree(entries: string) {
+	const files = new Map<string, string>();
+	for (const entry of entries.split('\0').filter(Boolean)) {
+		const tab = entry.indexOf('\t');
+		const path = entry.slice(tab + 1);
+		const metadata = entry.slice(0, tab);
+		if (tab < 0 || !path || files.has(path)) throw Error('Invalid Git inventory');
+		if (!/^100(?:644|755) blob [0-9a-f]{40}$/.test(metadata))
+			throw new InvalidTree('Unsafe input ' + path);
+		files.set(path, metadata);
+	}
+	requireScannerInputs([...files.keys()]);
+	return files;
+}
+
 export function requireScannerInputs(paths: string[]) {
 	const visible = paths.filter(
 		(p) => !/(?:^|\/)(?:node_modules|\.[^/]+)(?:\/|$)/.test(p.replace(/^\.github\//, ''))
@@ -96,23 +115,33 @@ export function requireScannerInputs(paths: string[]) {
 				(p) => glob.match(p) && !(scope.startsWith('api/') && /\.(?:test|d)\.ts$/.test(p))
 			)
 		)
-			throw Error('Missing scanner input ' + scope);
+			throw new InvalidTree('Missing scanner input ' + scope);
 	}
 }
 
 // Bun discovers dot and underscore suites everywhere in the tree. The required
 // browser job owns only actual Playwright suites under its configured testDir.
 // Never rely on a comment, a type import or a directory name to opt a test out.
-export function suite(path: string, bytes: Uint8Array) {
+export function suite(path: string, bytes: Uint8Array | (() => string)) {
 	if (!/[._](test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/.test(path)) return null;
 	if (/^e2e\/.*\.(test|spec)\./.test(path)) {
 		const loader = path.endsWith('tsx') ? 'tsx' : path.endsWith('ts') ? 'ts' : 'jsx';
-		const { imports } = new Bun.Transpiler({ loader }).scan(bytes);
+		const source = typeof bytes === 'function' ? bytes() : bytes;
+		const parser = new Bun.Transpiler({ loader });
+		let scan: ReturnType<typeof parser.scan>;
+		try {
+			scan = parser.scan(source);
+		} catch {
+			throw new InvalidTree('Invalid browser suite ' + path);
+		}
+		const { imports } = scan;
 		if (imports.some((i) => i.kind === 'import-statement' && i.path === '@playwright/test')) {
-			if (imports.some((i) => i.path === 'bun:test')) throw Error('Mixed test runners ' + path);
+			if (imports.some((i) => i.path === 'bun:test'))
+				throw new InvalidTree('Mixed test runners ' + path);
 			return 'playwright';
 		}
 	}
+	if (!validMountPath(path)) throw new InvalidTree('Invalid test mount ' + path);
 	return 'bun';
 }
 
@@ -129,33 +158,21 @@ export function checkout(
 		throw Error('Wrong checkout');
 	if (git('write-tree').trim() !== git('rev-parse', 'HEAD^{tree}').trim())
 		throw Error('Index mismatch');
-	const entries = git('ls-tree', '-rz', 'HEAD').split('\0').filter(Boolean);
-	const paths: string[] = [];
+	const files = trackedTree(git('ls-tree', '-rz', 'HEAD'));
 	const tests: Bound[] = [];
-	for (const entry of entries) {
-		const tab = entry.indexOf('\t');
-		const [mode, kind, oid] = entry.slice(0, tab).split(' ');
-		const path = entry.slice(tab + 1);
+	for (const [path, metadata] of files) {
 		const file = join(root, path);
-		if (
-			kind !== 'blob' ||
-			!['100644', '100755'].includes(mode) ||
-			realpathSync(file) !== file ||
-			!statSync(file).isFile()
-		)
+		if (realpathSync(file) !== file || !statSync(file).isFile())
 			throw Error('Unsafe input ' + path);
 		const bytes = readFileSync(file);
-		if (gitBlobId(bytes) !== oid) throw Error('Changed input ' + path);
-		paths.push(path);
+		if (gitBlobId(bytes) !== metadata.slice(-40)) throw Error('Changed input ' + path);
 		if (suite(path, bytes) === 'bun') tests.push(testFile(sourceHash(bytes), path));
 	}
-	requireScannerInputs(paths);
 	if (!tests.length) throw Error('Empty test inventory');
 	// A valid hash on disk alone is insufficient. Every assigned source belongs to the pinned tree.
 	if (assigned || protectedChecks) {
 		const checks = [...(assigned ?? []), ...(protectedChecks ?? [])];
-		const tracked = new Set(paths);
-		for (const { path } of checks) if (!tracked.has(path)) throw Error('Untracked source ' + path);
+		for (const { path } of checks) if (!files.has(path)) throw Error('Untracked source ' + path);
 		verifySources(root, { checks });
 	}
 	if (assigned) {

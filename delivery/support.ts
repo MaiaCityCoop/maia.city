@@ -1,3 +1,4 @@
+import { InvalidTree, suite, trackedTree } from './checkout';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,12 +13,7 @@ function git(root: string, ...args: string[]) {
 }
 function mounts(root: string, ref: string) {
 	if (!/^[a-f0-9]{40}$/.test(ref)) throw Error('Invalid support revision');
-	const files = new Map<string, string>();
-	for (const entry of git(root, 'ls-tree', '-rz', ref).split('\0').filter(Boolean)) {
-		const tab = entry.indexOf('\t');
-		files.set(entry.slice(tab + 1), entry.slice(0, tab));
-	}
-	return files;
+	return trackedTree(git(root, 'ls-tree', '-rz', ref));
 }
 
 // CI entry points, their nested scripts and the install lifecycle run candidate
@@ -196,9 +192,19 @@ export function verifySupport(
 	}
 	if (!matches(ws, tip, actual)) throw Error('Verification support mismatch');
 	return (tree: string) => {
-		const files = mounts(root, tree);
-		return (
-			checks.every(({ path }) => files.get(path) === actual.get(path)) && matches(root, tree, files)
-		);
+		try {
+			const files = mounts(root, tree);
+			for (const [path, entry] of files) {
+				if (entry === actual.get(path)) continue;
+				suite(path, () => git(root, 'cat-file', 'blob', entry.slice(-40)));
+			}
+			return (
+				checks.every(({ path }) => files.get(path) === actual.get(path)) &&
+				matches(root, tree, files)
+			);
+		} catch (error) {
+			if (error instanceof InvalidTree) return false;
+			throw error;
+		}
 	};
 }

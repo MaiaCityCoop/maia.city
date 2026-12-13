@@ -77,6 +77,54 @@ test('one advisory split needs two fresh proofs and leaves the dependent waiting
 	).toEqual([{ state: 'failed' }, { state: 'ready' }]);
 });
 
+test('unavailable heads retry alone without leaking into proof, dependencies or conflict counts', async () => {
+	const lost = await add(100),
+		conflict = await add(101),
+		peer = await add(102);
+	const dependent = await add(103, [lost.id]);
+	const batch = await take(),
+		fresh = await add(104);
+	const excluded = [lost.id, conflict.id];
+	for (const invalid of [null, [null], [lost.id, lost.id], [peer.id], [dependent.id]]) {
+		await expect(prepare(batch.id, excluded, invalid)).rejects.toThrow('invalid unavailable');
+	}
+	await (await prepare(batch.id, excluded, [lost.id])).finish(true);
+	expect(
+		await sql(
+			"select m->>'id' as id from jsonb_array_elements(delivery.members_through($1)) m where m->>'snapshot'=$1::bigint::text",
+			[batch.id]
+		)
+	).toEqual([{ id: peer.id }]);
+	const next = await take();
+	expect(next.members).toEqual([fresh.id]);
+	await (await prepare(next.id)).finish(true);
+	for (const attempt of [2, 3]) {
+		const single = await take();
+		expect(single.members).toEqual([lost.id]);
+		await sql("select delivery.compose($1,$2,null,null,'{}',$2)", [single.id, [lost.id]]);
+		const [row] = await sql('select state,attempts,head from delivery.change where id=$1', [
+			lost.id
+		]);
+		expect(row).toEqual({
+			state: attempt === 3 ? 'paused' : 'ready',
+			attempts: attempt,
+			head: lost.head
+		});
+	}
+	expect(await take()).toBeUndefined();
+	expect(
+		await sql('select state from delivery.change where id=any($1) order by id', [
+			[conflict.id, dependent.id]
+		])
+	).toEqual([{ state: 'conflict' }, { state: 'ready' }]);
+	expect(
+		await sql(
+			"select verified,conflicts from delivery.rates((select finished_at from delivery.snapshot where id=$1),'infinity')",
+			[batch.id]
+		)
+	).toEqual([{ verified: 2, conflicts: 1 }]);
+});
+
 test('wrong hint cannot repeat or assign blame and a stale hint falls back to splitting', async () => {
 	const group = [];
 	for (let n = 60; n < 68; n++) group.push((await add(n)).id);

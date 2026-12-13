@@ -73,8 +73,13 @@ const readiness = `
  ) and to_regprocedure('delivery.take(bigint,bigint)') is not null and exists (
    select from pg_attribute where attrelid=to_regclass('delivery.snapshot')
      and attname='isolated' and atttypid='bigint'::regtype and not attisdropped
+ ) and exists (
+   select from pg_attribute where attrelid=to_regclass('delivery.snapshot')
+     and attname='unavailable' and atttypid='bigint[]'::regtype and attnotnull and not attisdropped
+ ) and exists (
+   select from pg_proc where oid=to_regproc('delivery.compose') and pronargs=6 and proargtypes[5]='bigint[]'::regtype
  ) and not exists (
-   select from unnest(array['admit','compose','assign','finish','stage',
+   select from unnest(array['admit','assign','finish','stage',
      'authorize','observe','members_through','valid_pr','legacy_effect','policy_changes','request_policy','rates','end_claims']) f
    where to_regproc('delivery.' || f) is null
  ) and (select count(*)=2 from pg_trigger
