@@ -10,7 +10,7 @@ import { agentLabel, nextStep, taskState, WAITING } from '../shared';
 import { adapterOf, agentNamed, noWorker, type Agent } from './agents';
 import { assertRevisionEditable } from './delivery';
 import { FOR_SESSION } from './letters';
-import { assign, editing, intentId, intentKey, lockIntent } from './intent-edit';
+import { assign, editing, intentId, intentKey, lockApproval, lockIntent } from './intent-edit';
 import { waitsOf, waitText } from './needs';
 import { defineOp, OpError, one, type OpContext } from './registry';
 import { standingOf } from './reviews';
@@ -266,6 +266,7 @@ const withdraw = (ctx: OpContext, i: Decision, id: string) =>
 		const active = await activeTask(t, id);
 		// I-462: after READY a withdrawal stops the review, the repair and the submission as well.
 		const ready = await standingOf(t, id);
+		if (ready) await lockApproval(t, id);
 		// Once submitted, others wait in the same release. Only a person stops that.
 		if (ready?.marks.submitted && nextStep(ready, ready).step === 'submitted' && !isPersonsWord(t))
 			throw new OpError(

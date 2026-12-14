@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
+import { digest } from '../gates';
 import { authenticReview, reviewChallenge, reviewProof } from '../review-proof';
 import { credential } from '../services';
-import { assertApproved, releaseBasis, REVIEW_MEMBERS, type ReviewReader } from './admission';
+import { assertApproved, REVIEW_MEMBERS, type ReviewReader } from './admission';
 import type { DbContext } from './registry';
 
 // Re-read after the external lookup, without holding database locks across GitHub.
@@ -39,9 +40,9 @@ export async function deploymentReview(
 				)
 			)[0];
 		const before = await read();
-		if (!before || (before.basis && before.basis !== releaseBasis(before.members)))
+		if (!before || (before.basis && before.basis !== digest('release-basis', before.members)))
 			throw Error('Release changed');
-		await assertApproved(forge, before.members, before.approvals);
+		await assertApproved(forge, before.members, before.approvals, true);
 		if (!isDeepStrictEqual(before, await read()) || !fresh()) throw Error('Release changed');
 		// The UPDATE autocommits before a host can receive permission to write.
 		if (

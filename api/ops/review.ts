@@ -8,7 +8,7 @@ import { isAgent } from '../access';
 import { ASKING, nextStep, WAITING } from '../shared';
 import { requireLiveDelivery } from './delivery';
 import { keepPr } from './github-events';
-import { holderOf, intentId, intentKey, lockIntent } from './intent-edit';
+import { holderOf, intentId, intentKey, lockApproval } from './intent-edit';
 import { defineOp, OpError, type OpContext } from './registry';
 import { standingOf, type Standing } from './reviews';
 import { drive } from './self-drive';
@@ -96,7 +96,7 @@ export const reviewOps = [
 			// GitHub is asked before the lock. What it said is checked again when live submits.
 			await stillOpen(ctx, await reviewable(ctx, id, i.head));
 			await transaction(ctx, async (t) => {
-				await lockIntent(t, id);
+				await lockApproval(t, id);
 				const r = await reviewable(t, id, i.head);
 				await assertReviewer(t, r, i.task);
 				// A person was faster than the start: nobody needs to be asked any more.

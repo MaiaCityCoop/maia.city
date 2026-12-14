@@ -2,6 +2,16 @@ import { assertRevisionEditable } from './delivery';
 import type { GateDef } from '../gates';
 import { appendTrace } from './trace';
 import { OpError, type DbContext, type OpContext } from './registry';
+import { mustContain } from './submission';
+
+/**
+ * The checks an intent proposes belong to its verified commit until that is live. A repair that takes
+ * its place and fails leaves that commit in the verified tree, so it does not free them either.
+ */
+async function assertChecksEditable(ctx: OpContext, intent: string) {
+	await assertRevisionEditable(ctx, intent);
+	if (await mustContain(ctx, intent)) throw new OpError(400, 'revision_pinned');
+}
 
 /**
  * I-194: takes back an intent's proposed, unapplied change to one gate (a version or a
@@ -9,7 +19,7 @@ import { OpError, type DbContext, type OpContext } from './registry';
  * intent can propose it; an applied change is the judge's history and is refused.
  */
 export async function withdraw(ctx: OpContext, intent: string, gate: string) {
-	await assertRevisionEditable(ctx, intent);
+	await assertChecksEditable(ctx, intent);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`DELETE FROM gate_change WHERE intent_id = $1 AND gate_id = $2 AND applied_at IS NULL
 		 RETURNING pg_current_xact_id()::text AS txid`,
@@ -118,7 +128,7 @@ export async function propose(
 	changes: { gate: string; def_hash: string | null }[]
 ) {
 	if (!changes.length) throw Error('Empty proposal');
-	await assertRevisionEditable(ctx, intent);
+	await assertChecksEditable(ctx, intent);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`
  WITH batch AS (SELECT gate,def_hash FROM jsonb_to_recordset($2::jsonb) AS b(gate uuid,def_hash text)),
