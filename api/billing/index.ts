@@ -1,6 +1,6 @@
 // I-374: billing's one door for the rest of api: Polar's client (./polar), its webhook and customer
 // state (./polar-events), the products (./products) and the mirror's rows (./mirror).
-export { getPolar } from './polar';
+export { getPolar, polarProblems } from './polar';
 export {
 	citizenshipOf,
 	RELEVANT,
