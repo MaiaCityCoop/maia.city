@@ -160,7 +160,7 @@
 			{:else if me && view === 'profile'}
 				<!-- I-236: your own account, for everyone signed in; its own chunk. -->
 				{#await import('#lib/Profile.svelte') then { default: Profile }}
-					<Profile onChanged={loadMe} onSignOut={signOut} />
+					<Profile role={me.role} onChanged={loadMe} onSignOut={signOut} />
 				{/await}
 			{:else if me && !isAdmin}
 				<!-- I-135: travelers see their membership here; I-159: the way to citizenship is the journey. -->
