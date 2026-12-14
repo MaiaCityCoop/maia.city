@@ -56,7 +56,7 @@ export { RUNNABLE };
  * Review every active runnable definition on first install. After that only signed
  * keys, global checks and these intents' own requirements can select an active gate.
  */
-export function plannedGates(ctx: DbContext, intents: string[] | null) {
+export function plannedGates(ctx: DbContext, intents: string | string[] | null) {
 	return ctx.db.query<{ gate_id: string }>(
 		`SELECT g.id AS gate_id, 'G-' || g.seq AS name, g.title, g.def_hash, d.runner, d.spec, d.rule, d.source_hash
 		 FROM gate g JOIN gate_def d ON d.gate_id = g.id AND d.def_hash = g.def_hash
@@ -68,7 +68,7 @@ export function plannedGates(ctx: DbContext, intents: string[] | null) {
                      JOIN delivery.stream s ON s.policy=p.digest
                      WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash AND gd.runner=g.runner))
 		 ORDER BY g.seq`,
-		[intents, RUNNABLE]
+		[intents === null ? [] : [intents].flat(), RUNNABLE]
 	);
 }
 
@@ -300,20 +300,22 @@ export const gateOps = [
 	defineOp({
 		name: 'gate.skill',
 		kind: 'mutation',
-		description: `Put a gate in its one Skill (I-69): ${SKILLS.join(', ')}. A grouping for the Skills view and for agents, not part of the gate's definition: no new version, no approval. An active Security gate stays in Security.`,
+		description: `Put a gate in its one Skill (I-69): ${SKILLS.join(', ')}. A grouping for the Skills view and for agents, not part of the gate's definition: no new version, no approval. A Security check in force stays in Security.`,
 		input: z.object({ gate: gateKey, skill: z.enum(SKILLS) }),
 		run: async (ctx, { gate, skill }) => {
 			const id = await gateId(ctx, gate);
 			const [at] = await ctx.db.query<{ path: string; brain: boolean; guarded: boolean }>(
 				`SELECT spec->>'path' AS path, state = 'active' AND EXISTS (SELECT 1 FROM skill s
-				   WHERE s.id = g.skill_id AND s.name = 'Security') AS guarded, EXISTS (SELECT 1 FROM ref r JOIN intent i ON i.id = r.from_id
+				   WHERE s.id = g.skill_id AND s.name = 'Security') AND EXISTS (SELECT 1 ${GATE_OBLIGATION}
+				   JOIN delivery.policy p ON o.key=ANY(p.required) JOIN delivery.stream s ON s.policy=p.digest
+				   WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash) AS guarded, EXISTS (SELECT 1 FROM ref r JOIN intent i ON i.id = r.from_id
 				   WHERE r.rel = 'requires' AND r.to_id = g.id AND i.title ~ '^Brain [0-9]+:') AS brain
 				 FROM gate g WHERE g.id = $1`,
 				[id]
 			);
 			ownedBy(owningSkill(at.path) ?? (at.brain ? 'Brain' : undefined), skill);
-			// I-467: the signer sees Security changes first, with the old version's result. An active
-			// check may not step out of that by a regrouping nobody signed.
+			// I-467: the signer sees Security changes first, with the old version's result. A
+			// check in force may not step out of that by a regrouping nobody signed.
 			if (at.guarded && skill !== 'Security') throw new OpError(400, 'security_gate');
 			const [row] = await ctx.db.query<{ id: string; txid: string }>(
 				`UPDATE gate SET skill_id = (SELECT id FROM skill WHERE name = $2), updated_at = now()

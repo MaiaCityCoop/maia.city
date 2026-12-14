@@ -146,7 +146,8 @@ export function restore(job: {
 	policy: string;
 	required: string[];
 	extra: string[];
-	old?: string[];
+	/** Keys of the old versions that only inform the signer. */
+	informs?: string[];
 	definitions: Pick<Bound, 'key' | 'mount' | 'check' | 'path'>[];
 }): Plan {
 	const records = new Map(
@@ -161,7 +162,7 @@ export function restore(job: {
 		if (!g) throw Error('Missing check definition');
 		return g;
 	};
-	const old = job.old ?? [];
+	const old = job.informs ?? [];
 	const all = [...job.required, ...job.extra, ...old];
 	if (
 		records.size !== job.definitions.length ||

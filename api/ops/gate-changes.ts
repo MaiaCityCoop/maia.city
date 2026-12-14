@@ -40,12 +40,12 @@ export async function withdraw(ctx: OpContext, intent: string, gate: string) {
 }
 
 /** I-268: the unapplied changes of intents, in the order of the intents. */
-export function changesOf(ctx: DbContext, intents: string[]) {
+export function changesOf(ctx: DbContext, intents: string | string[]) {
 	return ctx.db.query<{ intent: string; gate_id: string; def_hash: string | null }>(
 		`SELECT intent_id AS intent, gate_id, def_hash FROM gate_change
 		 WHERE intent_id = ANY($1::uuid[]) AND applied_at IS NULL
 		 ORDER BY array_position($1::uuid[], intent_id), at`,
-		[intents]
+		[[intents].flat()]
 	);
 }
 

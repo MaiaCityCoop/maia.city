@@ -10,9 +10,9 @@ CONSTANT RequireFresh
 All == 1..4
 Good == {1, 2}
 VARIABLES ready, split, conflicts, failed, green, measured,
-          staged, members, approved, atApproval, consent, live
+          staged, proven, approved, atApproval, consent, live
 vars == <<ready, split, conflicts, failed, green, measured,
-          staged, members, approved, atApproval, consent, live>>
+          staged, proven, approved, atApproval, consent, live>>
 
 Init ==
     /\ ready = All
@@ -22,7 +22,7 @@ Init ==
     /\ green = {}
     /\ measured = {}
     /\ staged = {}
-    /\ members = {}
+    /\ proven = {}
     /\ approved = {}
     /\ atApproval = {}
     /\ consent = {}
@@ -41,32 +41,37 @@ Finish ==
             /\ failed' = IF red /\ ~retry THEN failed \cup tested ELSE failed
             /\ green' = IF red THEN green ELSE green \cup tested
             /\ measured' = measured \cup tested
-            /\ UNCHANGED <<staged, members, approved, atApproval, consent, live>>
+            /\ UNCHANGED <<staged, proven, approved, atApproval, consent, live>>
 
+\* Only the newest verified tip goes to next. Every release proven there stays on record.
 Stage ==
     /\ approved = live
     /\ green # live
     /\ staged # green
     /\ staged' = green
-    /\ members' = green \ live
+    /\ proven' = proven \cup {green}
     /\ UNCHANGED <<ready, split, conflicts, failed, green, measured,
                    approved, atApproval, consent, live>>
 
+\* I-467: the newest release proven on next can be signed, whatever was verified after it. One that
+\* a newer proven release replaced cannot. Never a second one while a signed one is outstanding.
 Authorize ==
     /\ approved = live
-    /\ staged # live
-    /\ ~RequireFresh \/ staged = green
-    /\ approved' = staged
-    /\ atApproval' = green
-    /\ consent' = live \cup members
+    /\ \E release \in proven :
+        /\ release # live
+        /\ live \subseteq release
+        /\ ~RequireFresh \/ release = staged
+        /\ approved' = release
+        /\ consent' = live \cup (release \ live)
+    /\ atApproval' = staged
     /\ UNCHANGED <<ready, split, conflicts, failed, green, measured,
-                   staged, members, live>>
+                   staged, proven, live>>
 
 Observe ==
     /\ approved # live
     /\ live' = approved
     /\ UNCHANGED <<ready, split, conflicts, failed, green, measured,
-                   staged, members, approved, atApproval, consent>>
+                   staged, proven, approved, atApproval, consent>>
 
 Next == Finish \/ Stage \/ Authorize \/ Observe \/ (ready = {} /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Finish) /\ WF_vars(Stage) /\ WF_vars(Observe)
@@ -77,11 +82,13 @@ TypeOK ==
     /\ split \subseteq ready
     /\ conflicts \subseteq {4}
     /\ failed \subseteq {3}
-    /\ members \subseteq staged
+    /\ proven \subseteq SUBSET Good
 OwnGatesMeasured == green \subseteq measured /\ 4 \notin measured
 OnlyGreen == live \subseteq approved /\ approved \subseteq staged
              /\ staged \subseteq green /\ green \subseteq Good
+\* The signature is for what was then the newest release proven on next, exactly as proven.
 FreshConsent == approved = atApproval
+OnlyProven == approved \in proven \cup {{}}
 CumulativeConsent == approved = consent
 NoRegression == [][live \subseteq live']_vars
 PeersAdvance == <>(green = Good /\ conflicts = {4} /\ failed = {3})
