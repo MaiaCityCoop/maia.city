@@ -2,8 +2,24 @@ name: CI
 
 # Everything below runs on PGlite: no cloud database needed.
 on:
+  # Live's verification runs these same jobs on the composed change (verify-snapshot.yml). A PR runs
+  # them only when it changes what main itself holds: the delivery tool and the inputs it pins.
   pull_request:
     branches: [main]
+    paths:
+      - '.github/**'
+      - 'delivery/**'
+      - 'scripts/**'
+      - 'db/**'
+      - 'e2e/**'
+      - 'lean/**'
+      - 'models/**'
+      - 'test/helpers/**'
+      - 'test/golden/**'
+      - 'neon.ts'
+      - 'api/jobs.ts'
+      - 'package.json'
+      - 'bun.lock'
   push:
     branches: [main]
   # I-59: GitHub's merge queue tests each PR on top of main before it lands.
