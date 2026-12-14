@@ -1,4 +1,4 @@
-import { STATE_IN, IN_FLIGHT, LANDING, IS_HOLDABLE } from '../intent-lifecycle';
+import { STATE_IN, STATE_IS, IN_FLIGHT, LANDING, IS_HOLDABLE } from '../intent-lifecycle';
 import { config, isPglite } from '../config';
 import { OpError, type OpContext } from './registry';
 
@@ -13,6 +13,22 @@ export type Revision = {
 // A stored landing without Live evidence always needs reconciliation.
 export const DISPLAY_PHASE = `coalesce(d.phase, CASE WHEN ${STATE_IN('i.state', LANDING)}
  THEN 'needs reconciliation' END)`;
+
+/** I-462: the newest of two facts: live accepted READY, or its review approved it. */
+export const REVIEWING = `(SELECT CASE t.data->>'fact' WHEN 'ready' THEN 'ready' ELSE 'approved' END FROM ref r
+ JOIN trace t ON t.id = r.from_id WHERE r.to_id = i.id AND r.rel = 'about' AND (t.data->>'fact' = 'ready'
+ OR (t.data->>'fact' = 'review' AND t.data->>'verdict' = 'ready')) ORDER BY t.seq DESC LIMIT 1)`;
+/** A branch, a pull request or work on its trace: what was begun is no idea any more. */
+const WORKED = `(i.branch IS NOT NULL OR i.pr_number IS NOT NULL OR EXISTS (SELECT 1 FROM ref r JOIN trace t
+ ON t.id = r.from_id WHERE r.to_id = i.id AND r.rel = 'about' AND t.kind IN ('tried', 'tested', 'measured')))`;
+/** What decides the column of an open intent beside its state and phase (api/shared/intent-column.ts). */
+export const COLUMN_FIELDS = `CASE WHEN ${IS_HOLDABLE('i.state')} THEN ${REVIEWING} END AS reviewing,
+ CASE WHEN ${STATE_IS('i.state', 'idea')} THEN ${WORKED} END AS worked`;
+/** Since when the delivery does what its phase says, for a submitted revision. */
+export const PHASE_SINCE = `(SELECT CASE d.phase WHEN 'deploying' THEN min(x.signed_at) WHEN 'ready to sign' THEN min(e.recorded_at) END
+ FROM delivery.release x LEFT JOIN delivery.stage_evidence e ON e.snapshot = x.snapshot WHERE x.snapshot >= d.verified_snapshot) AS released_at,
+ (SELECT v.finished_at FROM delivery.snapshot v WHERE v.id = d.verified_snapshot) AS verified_at,
+ (SELECT c.admitted_at FROM delivery.change c WHERE c.id = d.id) AS submitted_at`;
 export const DELIVERY_FROM = 'FROM intent i LEFT JOIN delivery.board d ON d.intent=i.id';
 export const UNOBSERVED = "d.phase IS DISTINCT FROM 'live'";
 export const OPEN_WORK = `${IS_HOLDABLE('i.state')} AND ${UNOBSERVED}`;

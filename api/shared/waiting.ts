@@ -11,6 +11,8 @@ export type PrFacts = {
 	/** Fresh review lookup only. Missing approval never implies closure. */
 	closed?: { branch: string; head: string };
 	approved?: { branch: string; head: string; review: string };
+	/** Fresh lookup only: open into main, no draft, nobody refused it. Live's own review binds to it. */
+	open?: { branch: string; head: string };
 	conflict: boolean;
 	review: boolean;
 	queued: boolean;
@@ -46,7 +48,6 @@ export function prStatus(facts: PrFacts | undefined, revision: PrSnapshot['revis
 	const red = names('failed');
 	if (red) return failed('checks failed: ' + red);
 	if (facts.draft) return pending('draft PR');
-	if (facts.review) return pending("waits for a person's approval");
 	const running = names('running');
 	if (running) return pending('checks running: ' + running);
 	if (facts.base !== 'main') return pending('waits for a PR into main');
@@ -54,7 +55,7 @@ export function prStatus(facts: PrFacts | undefined, revision: PrSnapshot['revis
 	if (revision === 'verified') return { state: 'verified' as const, reason: 'verified by Live' };
 	if (revision === 'ready' || revision === 'checking')
 		return pending(`Live verification: ${revision}`);
-	return pending('waits for Live submission and verification');
+	return pending('waits for its builder to say READY');
 }
 
 export function waitingReason(facts: PrFacts | undefined, decision: string | null | undefined) {

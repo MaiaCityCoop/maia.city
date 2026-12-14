@@ -8,7 +8,7 @@ import { OpError, type OpContext } from './registry';
 
 /** Asked for and not refused. parked_at is when it was asked. */
 const ASKED =
-	"kind = 'start' AND parked_at IS NOT NULL AND coalesce(error, '') NOT LIKE 'refused%'";
+	"kind IN ('start', 'review') AND parked_at IS NOT NULL AND coalesce(error, '') NOT LIKE 'refused%'";
 
 /** Each task with room left, the emptiest first. */
 export async function roomNow(ctx: OpContext) {

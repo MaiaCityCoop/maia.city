@@ -12,6 +12,7 @@
 	"systems": {
 		"accounts": ["system-accounts"],
 		"github": ["webhook-github"],
+		"live": [],
 		"polar": ["webhook-polar"],
 		"postmark": ["webhook-postmark"],
 		"prs": ["system-prs"],

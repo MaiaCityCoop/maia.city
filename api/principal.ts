@@ -12,3 +12,9 @@ export const systemPrincipal = (id: string, name: string, agent = false): User =
 	liveRole: SYSTEM,
 	agent
 });
+
+/**
+ * I-462: live itself, for the steps it takes on a finished intent (api/ops/self-drive.ts). It holds
+ * no capability and runs no op: the steps are live's own code, and their records say Live.
+ */
+export const LIVE = systemPrincipal('live', 'Live');

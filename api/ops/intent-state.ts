@@ -119,6 +119,30 @@ export async function prOpened(ctx: OpContext, id: string, pr: number, row: PrLi
 	return null;
 }
 
+type Defined = { state: string; research: string; goal: string; gates: number; todos: number };
+const defined = (ctx: OpContext, id: string) =>
+	one(
+		ctx.db.query<Defined>(
+			`SELECT i.state, i.research, i.goal,
+			        (SELECT count(*)::int FROM ref r WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
+			        (SELECT count(*)::int FROM ref r WHERE r.from_id = i.id AND r.rel = 'todo') AS todos
+			 FROM intent i WHERE i.id = $1`,
+			[id]
+		)
+	);
+const missingOf = (i: Defined) =>
+	[
+		!i.research.trim() && 'research',
+		!i.goal.trim() && 'goal',
+		i.goal.trim() && !hasFirstPrinciples(i.goal) && 'a first principles section in the goal',
+		i.gates === 0 && 'a referenced gate',
+		i.todos === 0 && 'a todo'
+	].filter((m): m is string => !!m);
+
+/** I-462: what its definition still lacks, by the rule that lets an idea become defined. */
+export const missingDefinition = async (ctx: OpContext, id: string) =>
+	missingOf(await defined(ctx, id));
+
 export const intentStateOps = [
 	defineOp({
 		name: 'intent.create',
@@ -224,34 +248,12 @@ export const intentStateOps = [
 		run: async (ctx, i) => {
 			return editing(ctx, i.intent, async (ctx, id) => {
 				assertManualState(i.state);
-				const before = await one(
-					ctx.db.query<{
-						state: string;
-						research: string;
-						goal: string;
-						gates: number;
-						todos: number;
-					}>(
-						`SELECT i.state, i.research, i.goal,
-				        (SELECT count(*)::int FROM ref r WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
-				        (SELECT count(*)::int FROM ref r WHERE r.from_id = i.id AND r.rel = 'todo') AS todos
-				 FROM intent i WHERE i.id = $1`,
-						[id]
-					)
-				);
+				const before = await defined(ctx, id);
 				if (before.state !== i.state) await assertRevisionEditable(ctx, id);
 				// An idea becomes defined only with research, a goal that says how first principles apply,
 				// written gates and todos (G-10, G-11, I-37).
 				if (before.state === 'idea' && i.state !== 'idea' && i.state !== 'archived') {
-					const missing = [
-						!before.research.trim() && 'research',
-						!before.goal.trim() && 'goal',
-						before.goal.trim() &&
-							!hasFirstPrinciples(before.goal) &&
-							'a first principles section in the goal',
-						before.gates === 0 && 'a referenced gate',
-						before.todos === 0 && 'a todo'
-					].filter(Boolean);
+					const missing = missingOf(before);
 					if (missing.length) throw new OpError(400, `not_defined: missing ${missing.join(', ')}`);
 					if (!touchesOf(before.goal).length && (await holds(ctx, id)))
 						throw new OpError(

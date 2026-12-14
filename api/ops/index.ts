@@ -7,7 +7,7 @@ import type { User } from '../identity';
 import { type Inbound, type Provider, verifyInbound } from '../inbound';
 import { JOBS } from '../jobs';
 import { log } from '../log';
-import { systemPrincipal } from '../principal';
+import { LIVE, systemPrincipal } from '../principal';
 import { fencedForAgents, fencedOutside } from '../brain';
 import { agentBrainOps } from './brain-agent';
 import { contentPublishOps } from './content-publish';
@@ -93,6 +93,7 @@ export async function runOp(
 export const SYSTEMS = {
 	accounts: systemPrincipal('accounts', 'Accounts'),
 	github: systemPrincipal('github', 'GitHub'),
+	live: LIVE,
 	polar: systemPrincipal('polar', 'Polar'),
 	postmark: systemPrincipal('postmark', 'Postmark'),
 	prs: systemPrincipal('prs', 'PR snapshot'),

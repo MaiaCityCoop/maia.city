@@ -111,3 +111,15 @@
 .board > :where(.column) > :where(.strip) .eyebrow {
 	margin: 0;
 }
+/* What waits for a person, above the intent board. */
+.intents > .decisions {
+	border: 1px solid var(--red);
+	border-radius: var(--radius-notice);
+	padding: 0.6rem 0.9rem;
+	margin-bottom: 0.8rem;
+}
+.intents > .decisions ul {
+	margin: 0.3rem 0 0;
+	padding: 0;
+	list-style: none;
+}

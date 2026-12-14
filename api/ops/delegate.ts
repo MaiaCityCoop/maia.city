@@ -5,13 +5,15 @@ import * as z from 'zod';
 import { isAgent } from '../access';
 import type { Purpose } from '../capacity';
 import { HOLDABLE } from '../intent-lifecycle';
-import { agentLabel, taskState, WAITING } from '../shared';
+import { agentLabel, reviewStep, taskState, WAITING } from '../shared';
 import { adapterOf, agentNamed, noWorker, type Agent } from './agents';
 import { assertRevisionEditable } from './delivery';
 import { FOR_SESSION } from './letters';
 import { assign, editing, intentId, intentKey, lockIntent } from './intent-edit';
 import { waitsOf, waitText } from './needs';
 import { defineOp, OpError, one, type OpContext } from './registry';
+import { coverOf, standingOf } from './reviews';
+import { queueRepair } from './self-drive';
 import { refuseTooSoon } from './start-room';
 import { carryOut } from './starts';
 import { activeTask, PAGE_SQL, type Task, taskOf, tasksOf, taskView } from './tasks';
@@ -125,6 +127,14 @@ async function reserve(t: OpContext, id: string, agent: Agent, note?: string) {
 
 type Answer = { id: string; txid: string | null; task: Task | null; says: string };
 
+/** I-462: findings nobody repairs any more. One tap hands the same branch to a cloud worker. */
+async function handRepair(t: OpContext, id: string, agent: Agent) {
+	const r = agent.reached === 'starts' ? await standingOf(t, id) : null;
+	if (!r || reviewStep(r, r) !== 'changes' || r.question) return null;
+	await freeClaim(t, id);
+	return queueRepair(t, r, askedBy(t));
+}
+
 /** Records the decision. The start itself follows once it is committed. */
 async function hand(ctx: OpContext, i: Decision, agent: Agent) {
 	const missing = agent.reached === 'starts' && noWorker();
@@ -137,7 +147,9 @@ async function hand(ctx: OpContext, i: Decision, agent: Agent) {
 				400,
 				`delegated: ${agentLabel(active.agent)} has this intent; withdraw that first (to: null)`
 			);
-		const write = active ? { id, txid: null } : await reserve(t, id, agent, i.note);
+		const write = active
+			? { id, txid: null }
+			: ((await handRepair(t, id, agent)) ?? (await reserve(t, id, agent, i.note)));
 		const task = taskView(await taskOf(t, id));
 		return { ...write, task, says: active ? 'Already delegated, nothing new was started: ' : '' };
 	});
@@ -189,11 +201,14 @@ const withdraw = (ctx: OpContext, i: Decision, id: string) =>
 	transaction(ctx, async (t) => {
 		await t.db.query(`SELECT pg_advisory_xact_lock(${CLAIM_LOCK('$1::uuid::text')})`, [id]);
 		await lockIntent(t, id);
-		const task = await activeTask(t, id);
+		// I-462: a review or a repair that waits for its start rests on this delegation.
+		const covered = await coverOf(t, id);
+		const active = await activeTask(t, id);
+		const task = active ?? (covered ? await taskOf(t, id) : null);
 		// Whatever still waits for this intent goes with it, so nothing starts after a withdrawal.
 		await t.db.query(
 			`UPDATE forge_outbox SET error = 'withdrawn', sent_at = now()
-			 WHERE kind = 'start' AND error = '${WAITING}' AND body->>'intent' = $1`,
+			 WHERE kind IN ('start', 'review') AND error = '${WAITING}' AND body->>'intent' = $1`,
 			[id]
 		);
 		// Not held back by a submitted commit: a person can always take a task back.

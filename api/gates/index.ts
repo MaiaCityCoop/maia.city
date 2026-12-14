@@ -13,6 +13,7 @@ export {
 	type Rule
 } from './rule';
 export { gitBlobId } from './git-oid';
+export { commandInputs, pinned, resolution } from './pinned';
 export {
 	bind,
 	validMountPath,

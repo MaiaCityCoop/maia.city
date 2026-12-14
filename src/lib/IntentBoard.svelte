@@ -1,5 +1,6 @@
 <script lang="ts">
 	import './board.css';
+	import { cardStatus } from './card-status';
 	import { action, allPages, visibleInterval } from './data.svelte';
 	import { ago, localTime } from './format';
 	import { onMount } from 'svelte';
@@ -12,6 +13,7 @@
 	import { Board, REPO } from './intents.svelte';
 	import Question from './Question.svelte';
 	import ProgressBar from './ProgressBar.svelte';
+	import ReviewBadge from './ReviewBadge.svelte';
 	import { progress, type Counts } from './progress';
 	import {
 		cardDetail,
@@ -22,17 +24,14 @@
 		delegateName,
 		prBadge,
 		STATE_HINT,
-		statusOf,
 		taskBadge,
 		workerName,
 		type Column
 	} from './stages';
-	import { waitingReason, waitText } from '../../api/shared';
+	import { reviewText, waitingReason, waitText } from '../../api/shared';
 
 	let { onOpen }: { onOpen: (name: string) => void } = $props();
-
 	const NONE: Counts = { gates: 0, green: 0, todos: 0, done: 0 };
-
 	const board = new Board();
 	const decisions = $derived(
 		board.intents
@@ -76,7 +75,6 @@
 		Object.groupBy(board.intents, (i) => columnOf(i, !!board.claimOf(i.id, now)))
 	);
 	const inColumn = (col: Column) => groups[col] ?? [];
-
 	onMount(() => {
 		liveOpen = localStorage.getItem(LIVE_KEY) === 'open';
 		void connect.run();
@@ -164,22 +162,34 @@
 					{/if}
 					{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}
 						{@const c = s === 'live' ? undefined : board.claimOf(i.id, now)}
-						{@const status = statusOf(i, !!c)}
+						{@const status = cardStatus(i, !!c, now, !!board.tasks[i.id])}
 						{@const facts = i.pr_number ? board.prs[i.pr_number] : undefined}
-						{@const task = board.tasks[i.id] && taskBadge(board.tasks[i.id]!, now, !!c)}
 						{@const question = board.questions[i.id]}
 						{@const asks = board.status === 'live' && i.needs_decision}
-						{@const open = !i.phase && (i.state === 'defined' || i.state === 'working')}
+						{@const review = i.reviewing ? board.reviews[i.id] : undefined}
+						{@const given = board.tasks[i.id] && taskBadge(board.tasks[i.id]!, now, !!c)}
+						{@const task = review && board.tasks[i.id]?.ready ? null : given}
+						{@const open =
+							!i.phase && !i.reviewing && (i.state === 'defined' || i.state === 'working')}
 						{@const pr =
 							board.status === 'live' && open && i.pr_number
-								? prBadge(waitingReason(facts, null), facts)
+								? prBadge(waitingReason(facts, null), facts, now)
 								: null}
 						<div class="card" data-revision={i.revision_state}>
 							<button
 								type="button"
 								class="open"
 								aria-label={`Open I-${i.seq} ${i.title}`}
-								title={cardDetail(i, [status?.label, asks || pr?.label, task?.label], c)}
+								title={cardDetail(
+									i,
+									[
+										status?.label,
+										review && reviewText(review, i, now),
+										asks || pr?.label,
+										task?.label
+									],
+									c
+								)}
 								onclick={() => onOpen(`I-${i.seq}`)}
 							></button>
 							<span class="top">
@@ -213,6 +223,9 @@
 							<span class="badges">
 								{#if status}
 									<Badge {...status} />
+								{/if}
+								{#if review}
+									<ReviewBadge {review} revision={i} task={board.tasks[i.id]} {now} />
 								{/if}
 								{#if asks}
 									<Badge
@@ -283,18 +296,6 @@
 </div>
 
 <style>
-	.decisions {
-		border: 1px solid var(--red);
-		border-radius: var(--radius-notice);
-		padding: 0.6rem 0.9rem;
-		margin-bottom: 0.8rem;
-	}
-	.decisions ul {
-		margin: 0.3rem 0 0;
-		padding: 0;
-		list-style: none;
-	}
-
 	.intents {
 		flex: 1;
 		min-height: 0;
@@ -304,7 +305,7 @@
 	.board {
 		flex: 1;
 		min-height: 0;
-		grid-template-columns: repeat(6, minmax(150px, 1fr));
+		grid-template-columns: repeat(7, minmax(150px, 1fr));
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(150px, 1fr);
 		align-items: stretch;
@@ -333,9 +334,9 @@
 	}
 	/* I-70: a collapsed Live column takes a narrow strip, its name and count read top to bottom. */
 	.board:has(> .collapsed) {
-		grid-template-columns: repeat(5, minmax(150px, 1fr)) 2.4rem;
+		grid-template-columns: repeat(6, minmax(150px, 1fr)) 2.4rem;
 	}
-	/* The Archive follows the six columns: a strip until opened. */
+	/* The Archive follows the seven columns: a strip until opened. */
 	.board:has(> .shelf) {
 		grid-auto-columns: 2.4rem;
 	}
@@ -383,12 +384,12 @@
 			grid-auto-columns: 85vw;
 		}
 		.board {
-			grid-template-columns: repeat(6, 85vw);
+			grid-template-columns: repeat(7, 85vw);
 			scroll-snap-type: x mandatory;
 			padding-bottom: 0.75rem;
 		}
 		.board:has(> .collapsed) {
-			grid-template-columns: repeat(5, 85vw) 2.4rem;
+			grid-template-columns: repeat(6, 85vw) 2.4rem;
 		}
 		/* I-293: the board clips below its padding, so the shadow must fade out inside it. */
 		.column {

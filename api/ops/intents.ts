@@ -14,18 +14,23 @@ import { TRACE_COLUMNS } from './trace';
 import { defineOp, type OpContext, one } from './registry';
 import { UNMET, waitsOf } from './needs';
 import {
+	COLUMN_FIELDS,
 	DELEGATE,
 	DELIVERY_FROM,
 	OPEN_WORK,
+	PHASE_SINCE,
 	UNOBSERVED,
 	QUESTION,
+	REVIEWING,
 	REVISION_FIELDS,
 	REVISION_FROM,
 	type Revision
 } from './delivery';
+import { LANE } from './delivery-time';
 import { offsetOf, paged, PAGING } from './page';
 import { taskState, underWay } from '../shared';
 import { questionOf } from './questions';
+import { reviewView } from './reviews';
 import { SHORT_SESSION, taskOf, tasksOf, taskView } from './tasks';
 import { names, overlapping, touchesOf } from '../overlaps';
 
@@ -85,7 +90,8 @@ const COUNTS = `(SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
 				          WHERE r.from_id = i.id AND r.rel = 'todo' AND t.done) AS done`;
 export const BOARD_SQL = `SELECT i.id, i.seq, i.title, i.description, i.state, i.position, i.branch, i.pr_number,
 i.updated_at, i.state_since, ${DELEGATE}, ${QUESTION} AS needs_decision,
-${REVISION_FIELDS},
+${REVISION_FIELDS}, ${COLUMN_FIELDS}, ${PHASE_SINCE},
+CASE WHEN ${STATE_IN('i.state', HOLDABLE)} AND ${REVIEWING} = 'approved' THEN ${LANE} END AS lane,
 (SELECT json_agg(json_build_object('name','I-' || x.seq,'level',n.level,'state',x.state) ORDER BY x.seq)
  FROM intent_need n JOIN intent x ON x.id=n.need_id
  WHERE n.intent_id=i.id AND ${STATE_IN('i.state', HOLDABLE)} AND ${UNMET}) AS waits,
@@ -139,7 +145,7 @@ async function overlapsOf(ctx: OpContext, id: string, goal: string) {
 export async function intentDetail(ctx: OpContext, id: string) {
 	const intent = await one(
 		ctx.db.query<Intent & { gates: { required: boolean }[]; revision_review: string | null }>(
-			`SELECT ${INTENT_ROW}, ${REVISION_FIELDS},
+			`SELECT ${INTENT_ROW}, ${REVISION_FIELDS}, ${COLUMN_FIELDS},
  (SELECT json_build_object('verified',s.verified,'runner',s.runner,'snapshot',
    (SELECT max(j.id)::text FROM delivery.snapshot j WHERE j.state='green' AND j.candidate=s.verified))
   FROM delivery.stream s) AS delivery_base,
@@ -149,7 +155,7 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		)
 	);
-	const [todos, artifacts, trace, [claim], referenced_by, task, asked] = await Promise.all([
+	const [todos, artifacts, trace, [claim], referenced_by, task, asked, review] = await Promise.all([
 		ctx.db.query(
 			`SELECT t.id, t.title, t.done, t.dropped FROM ref r JOIN todo t ON t.id = r.to_id
 					 WHERE r.from_id = $1 AND r.rel = 'todo' ORDER BY r.position`,
@@ -186,7 +192,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		),
 		taskOf(ctx, id),
-		questionOf(ctx, id)
+		questionOf(ctx, id),
+		reviewView(ctx, id)
 	]);
 	return {
 		...intent,
@@ -196,6 +203,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 		task: taskView(task),
 		// Who asked the open question, and the answers they suggest.
 		asked,
+		// I-462: its review: the exact head, the builder's answers, the findings and earlier rounds.
+		review,
 		todos,
 		artifacts,
 		trace,

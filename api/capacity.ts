@@ -1,5 +1,5 @@
 /** What a cloud worker is started for. A new purpose gets its own bound here. */
-export type Purpose = 'build';
+export type Purpose = 'build' | 'review' | 'repair';
 
 // Live owns verification. The github limits apply only to its transport.
 export const CAPACITY = {
@@ -10,8 +10,12 @@ export const CAPACITY = {
 		 * names 100 an hour for the whole account). Each task is one row in api/cloud-tasks.ts.
 		 */
 		startsPerTaskHour: 30,
-		/** An agent starts one intent for one purpose once in this time. A person may sooner. */
-		againAfterMinutes: { build: 30 } satisfies Record<Purpose, number>,
+		/**
+		 * An agent starts one intent for one purpose once in this time. A person may sooner. Live
+		 * itself starts one review for each READY and one repair for each commit sent back, whatever
+		 * the time: those are bounded by the rounds (api/ops/self-drive.ts, I-462).
+		 */
+		againAfterMinutes: { build: 30, review: 0, repair: 0 } satisfies Record<Purpose, number>,
 		/**
 		 * Starts look wrong when this many in a row were refused or never claimed by then. Until then
 		 * live cannot know, so all the room of the hour may be used first.

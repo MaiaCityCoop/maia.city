@@ -9,6 +9,7 @@ import { refreshOpen } from './github-events';
 import { defineOp, type OpContext } from './registry';
 import { config } from '../config';
 import { inspectGuards } from './live-guards';
+import { driveAll } from './self-drive';
 import { carryOut } from './starts';
 import { watch } from './watch';
 
@@ -22,14 +23,19 @@ export const jobOps = [
 		async (ctx) => ({
 			...(await runActors(ctx, { budgetMs: 30_000 })),
 			ticks: await keepTicks(ctx),
+			// I-462: every finished intent takes its next step, the review of a delegated one included.
+			drive: await driveAll(ctx),
 			// I-459: decisions that waited for room. It starts nothing nobody decided.
 			starts: (await carryOut(ctx)).started
 		})
 	),
 	job(
 		'job.advance',
-		'I-457: what the delivery state asks for is started now; the minute clock stays the fallback.',
-		wake
+		'I-457: what the delivery state asks for is started now; the minute clock stays the fallback. I-462: a verification that just ended red goes back to its builder first.',
+		async (ctx) => {
+			await driveAll(ctx);
+			return wake(ctx);
+		}
 	),
 	job(
 		'job.pr_facts',

@@ -26,9 +26,9 @@ const FACTS = `o.id, i.id AS intent_id, 'I-' || i.seq AS intent, o.kind,
  o.created_at, o.parked_at AS asked_at, o.sent_at, o.error, ${IS_DELIVERED('i.state')} AS delivered,
  i.needs_decision AS question, i.pr_number, coalesce(c.holder = o.body->>'session', false) AS held,
  c.claimed_at, c.expires_at,
- (SELECT substr(t.title, 7, 40) FROM ref r JOIN trace t ON t.id = r.from_id
+ (SELECT t.data->>'head' FROM ref r JOIN trace t ON t.id = r.from_id
   WHERE r.to_id = i.id AND r.rel = 'about' AND t.at >= o.created_at AND t.session = o.body->>'session'
-   AND t.title ~ '^READY [0-9a-f]{40}( |$)' ORDER BY t.seq DESC LIMIT 1) AS ready`;
+   AND t.data->>'fact' = 'ready' ORDER BY t.seq DESC LIMIT 1) AS ready`;
 const FROM_TASKS = `FROM forge_outbox o JOIN intent i ON i.id::text = o.body->>'intent'
  LEFT JOIN claim c ON c.intent_id = i.id`;
 

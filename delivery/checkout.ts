@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { REPOSITORY } from '../api/urls';
 import { trustedCheckout, verifyOrigin } from './actions';
 import { gitBlobId } from '../api/gates/git-oid';
+import { suiteName } from '../api/gates/pinned';
 import { sourceHash, validMountPath, type Bound } from '../api/gates/snapshot';
 import { testFile, verifySources } from './verify';
 
@@ -122,7 +123,6 @@ export function requireScannerInputs(paths: string[]) {
 // Bun discovers dot and underscore suites everywhere in the tree. The required
 // browser job owns only actual Playwright suites under its configured testDir.
 // Never rely on a comment, a type import or a directory name to opt a test out.
-export const suiteName = /[._](test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 export function suite(path: string, bytes: Uint8Array | (() => string)) {
 	if (!suiteName.test(path)) return null;
 	if (/^e2e\/.*\.(test|spec)\./.test(path)) {
