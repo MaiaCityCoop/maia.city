@@ -19,6 +19,8 @@ export type Kind<W> = {
 	first?: true;
 	/** An irreversible send must be able to commit its reservation before network I/O. */
 	requiresCommit?: true;
+	/** Its sent rows are kept as the record of what was started. */
+	keep?: true;
 };
 
 /** What the engine drives, the same for every adapter whatever its writes. */

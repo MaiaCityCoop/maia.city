@@ -6,7 +6,7 @@ on:
 permissions: { contents: read }
 jobs:
   contract:
-    if: github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     environment: next
     timeout-minutes: 10
     runs-on: ubuntu-latest

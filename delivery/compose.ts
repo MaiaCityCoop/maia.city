@@ -102,7 +102,8 @@ export async function composeNext(
 	dir: string,
 	inspect: (
 		tip: string,
-		policy: string
+		policy: string,
+		role?: 'base'
 	) => Promise<{ plan: Plan; inputs: Inputs; accept: (tree: string) => boolean }>,
 	publish: (snapshot: string, tip: string) => Promise<string>,
 	hint?: { snapshot: string; suspect: string }
@@ -121,7 +122,7 @@ export async function composeNext(
 		);
 		if (!changes.length || changes.length !== job.members.length)
 			throw Error('Incomplete snapshot');
-		const baseline = await inspect(job.base, job.policy);
+		const baseline = await inspect(job.base, job.policy, 'base');
 		if (baseline.plan.policy !== job.policy) throw Error('Snapshot policy mismatch');
 		const { tip, conflicts, unavailable, tree } = compose(dir, job.base, changes, baseline.accept);
 		let fingerprint: string | null = null;

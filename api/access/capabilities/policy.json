@@ -9,6 +9,10 @@
 		"description": "Review the proposed Live verification policy",
 		"groups": ["admin"]
 	},
+	"policy.request": {
+		"description": "Have the trusted job stage an intent's gate changes for the owner's signature",
+		"groups": ["admin"]
+	},
 	"policy.sign": {
 		"denied": "humans_only: the owner signs the policy",
 		"description": "Install an operator-staged policy with a verified owner passkey",

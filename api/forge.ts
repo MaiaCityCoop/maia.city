@@ -9,7 +9,7 @@ import { gh } from './forge-http';
 import { reporting } from './forge-pipeline';
 import { githubPrCall, openOrUpdatePr, type PrWrite } from './forge-pr';
 export type { PrWrite };
-import { snapshotWorkflow } from './urls';
+import { deliveryWorkflow, snapshotWorkflow } from './urls';
 import type { Statement } from './provenance';
 import type { Ruleset } from './rulesets';
 import { credential } from './services';
@@ -19,12 +19,22 @@ export type SnapshotTarget = {
 	candidate: string;
 	manifest: string;
 };
+/** One run of delivery.yml, with the inputs its operation reads. */
+export type DeliveryStep = {
+	operation: 'publish' | 'next' | 'live' | 'policy';
+	runner: string;
+} & Partial<
+	SnapshotTarget &
+		Record<'artifact' | 'verifier' | 'signature' | 'base' | 'review' | 'policy', string>
+>;
 export type Forge = {
 	/** I-61: what these PRs wait on, by number. */
 	pulls(numbers: number[], withReview?: boolean): Promise<Record<number, PrFacts>>;
 	/** I-94: the commits a branch or commit holds, newest first, up to pages of 100. */
 	history(ref: string, pages: number): Promise<string[]>;
 	dispatch(inputs: SnapshotTarget): Promise<string>;
+	/** I-453: starts one delivery step; answers its run id. */
+	start(inputs: DeliveryStep): Promise<string>;
 	/** I-228: the files a commit changes against a base (GitHub's three-dot compare). */
 	compare(base: string, head: string): Promise<{ path: string; status: string }[]>;
 	/** I-228: one file's bytes at a commit. */
@@ -66,7 +76,7 @@ type Pull = {
 	isCrossRepository?: boolean;
 	headRefName?: string;
 	headRefOid?: string;
-	reviews?: { nodes: { id: string; commit: { oid: string } | null }[] };
+	reviews?: { nodes: { id: string; state: string; commit: { oid: string } | null }[] };
 	mergeable: string;
 	reviewDecision: string | null;
 	isInMergeQueue?: boolean;
@@ -125,14 +135,18 @@ function mainHead(p: Pull) {
 export function toFacts(p: Pull): PrFacts {
 	const head = p.commits.nodes[0]?.commit;
 	const contexts = head?.statusCheckRollup?.contexts.nodes ?? [];
-	const review = p.reviews?.nodes[0];
+	// The latest word of everyone who may write here. GitHub's own decision stays empty while the
+	// branch asks for no approval, so it cannot say yes; it can still say no.
+	const said = p.reviews?.nodes ?? [];
+	const review = said.find((r) => r.state === 'APPROVED' && r.commit?.oid === p.headRefOid);
 	const target = mainHead(p);
 	const approved =
 		target &&
 		p.state === 'OPEN' &&
 		p.isDraft === false &&
-		p.reviewDecision === 'APPROVED' &&
-		review?.commit?.oid === target.head
+		(p.reviewDecision === 'APPROVED' || p.reviewDecision === null) &&
+		!said.some((r) => r.state === 'CHANGES_REQUESTED') &&
+		review
 			? { ...target, review: review.id }
 			: null;
 	return {
@@ -233,7 +247,7 @@ export async function readPulls(
 ) {
 	const [owner, name] = repo.split('/');
 	const revision = withReview
-		? 'state merged isCrossRepository autoMergeRequest { enabledAt } headRefName headRefOid reviews(last:1,states:[APPROVED]) {nodes {id commit {oid}}}'
+		? 'state merged isCrossRepository autoMergeRequest { enabledAt } headRefName headRefOid reviews: latestOpinionatedReviews(first:100,writersOnly:true) {nodes {id state commit {oid}}}'
 		: '';
 	const fields = numbers
 		.map((n) => `p${n}: pullRequest(number: ${n}) { ${PULL} ${revision} }`)
@@ -264,23 +278,22 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 	const call = githubPrCall(async (method, path, body) =>
 		gh(path, await installationToken(), { method, body: JSON.stringify(body) })
 	);
+	const runWorkflow = async (workflow: string, inputs: SnapshotTarget | DeliveryStep) => {
+		const result = await gh<{ workflow_run_id: number }>(
+			`/repos/${repo}/actions/workflows/${workflow}/dispatches`,
+			await installationToken(),
+			{ method: 'POST', body: JSON.stringify({ ref: 'main', inputs }) },
+			'2026-03-10'
+		);
+		if (!Number.isSafeInteger(result.workflow_run_id) || result.workflow_run_id <= 0)
+			throw Error('Missing workflow receipt');
+		return String(result.workflow_run_id);
+	};
 	return {
 		pulls: async (numbers, withReview) =>
 			readPulls(repo, await installationToken(), numbers, withReview),
-		async dispatch(inputs) {
-			const result = await gh<{ workflow_run_id: number }>(
-				`/repos/${repo}/actions/workflows/${snapshotWorkflow}/dispatches`,
-				await installationToken(),
-				{
-					method: 'POST',
-					body: JSON.stringify({ ref: 'main', inputs })
-				},
-				'2026-03-10'
-			);
-			if (!Number.isSafeInteger(result.workflow_run_id) || result.workflow_run_id <= 0)
-				throw Error('Missing workflow receipt');
-			return String(result.workflow_run_id);
-		},
+		dispatch: (inputs) => runWorkflow(snapshotWorkflow, inputs),
+		start: (inputs) => runWorkflow(deliveryWorkflow, inputs),
 		async history(ref, pages) {
 			const token = await installationToken();
 			const shas: string[] = [];

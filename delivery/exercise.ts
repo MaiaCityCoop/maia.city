@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { CLAIM_LOCK } from '../api/ops/tx';
-import { CI_REPOSITORY } from '../api/ci';
+import { CI_REPOSITORY, CI_SUBJECT } from '../api/ci';
 import { digest } from '../api/gates/snapshot';
 import { dispatchSnapshot, stageWorkflow } from '../api/ops/snapshot';
 import { exerciseFixture, hash } from './exercise-fixture';
@@ -192,7 +192,7 @@ try {
 	const identity = {
 		workflow_ref: stageWorkflow,
 		environment: 'next',
-		sub: 'repo:' + CI_REPOSITORY + ':environment:next',
+		sub: CI_SUBJECT + ':environment:next',
 		run_id: '991'
 	};
 

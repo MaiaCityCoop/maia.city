@@ -106,6 +106,43 @@ test('a helper substitution and an unapproved migration cannot block an independ
 	).toThrow('inventory unavailable');
 });
 
+test('a signed tool ahead of the base accepts only changes that bring its inputs along', () => {
+	git('checkout', '-q', '--detach', runner);
+	put('test/golden/access/new.op.json', '["admin"]');
+	put('test/helpers/dynamic.ts', 'export const expected=2');
+	const tool = commit();
+	expect(() => verifySupport(dir, runner, checks, dir, tool)).toThrow(
+		'Verification support mismatch'
+	);
+	const allows = verifySupport(dir, runner, checks, dir, tool, 'base');
+
+	put('src/fixture.ts', 'export const value=5');
+	const current = commit();
+	git('checkout', '-q', '--detach', runner);
+	put('src/other.ts', 'export const value=6');
+	const behind = commit();
+	put('test/golden/access/new.op.json', '["admin","agent"]');
+	put('test/helpers/dynamic.ts', 'export const expected=2');
+	const widened = commit();
+	git('checkout', '-q', '--detach', tool);
+	put('gates/required.test.ts', 'replaced');
+	const weakened = commit();
+
+	const changes = [behind, widened, weakened, current].map((head, i) => ({ id: String(i), head }));
+	const result = compose(dir, runner, changes, allows);
+	expect(result.conflicts).toEqual(['0', '1', '2']);
+	expect(git('rev-parse', result.tip + '^{tree}')).toBe(git('rev-parse', current + '^{tree}'));
+	// The composed candidate is held to the signed tool without exception.
+	expect(() => verifySupport(dir, result.tip!, checks, dir, tool)).not.toThrow();
+	for (const head of [behind, widened])
+		expect(() => verifySupport(dir, head, checks, dir, tool)).toThrow(
+			'Verification support mismatch'
+		);
+	// Once the base caught up, an ordinary change needs nothing special.
+	const next = verifySupport(dir, result.tip!, checks, dir, tool);
+	expect(compose(dir, result.tip!, [{ id: '9', head: behind }], next).conflicts).toEqual([]);
+});
+
 test('one incompatible tree or missing head cannot poison its peers', () => {
 	const edit = (change: () => void) => {
 		git('checkout', '-q', '--detach', runner);
