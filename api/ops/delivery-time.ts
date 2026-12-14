@@ -7,36 +7,46 @@ import { changedPaths, type Shown } from './release-review';
 /** The hard limit, in seconds. */
 export const DELIVERY_LIMIT_S = 180;
 
-/** What makes a delivery fast or slow. A release that changes it is the way out of a slow one. */
+/** The delivery itself: what runs, measures, installs and starts it. Tests and tools beside it are not. */
 const DELIVERY =
-	/^(\.github\/|delivery\/|scripts\/|api\/(jobs\.ts$|outbox\/|ops\/(advance|snapshot)))/;
+	/^(\.github\/(workflows|actions)\/|delivery\/[\w-]+\.ts$|scripts\/(gate-[\w-]+|pool|ci-lanes)\.ts$|api\/(jobs\.ts$|outbox\/|ops\/(advance|delivery-time|snapshot[\w-]*)\.ts$))/;
 
+type Delivery = { snapshot: string; seconds: number | null; limit: number };
 /**
  * The newest release that reached live, with its slowest change: a change counts from its
- * submission until the first snapshot that carried it stood proven on next. A time Live does not
- * have makes the whole unknown. Only a release signed under the limit is held to it: the round that
- * brings the limit was installed by the Live before it, and locks nothing out.
+ * submission until the first snapshot that carried it stood proven on next. One that failed alone
+ * counts from that failure, for what follows is a person's retry. A time Live does not have makes
+ * the whole unknown. A release is held to the limit it was signed under: the round that brings the
+ * limit was signed before it and locks nothing out.
  */
-export async function lastDelivery(ctx: OpContext) {
-	const [last] = await ctx.db.query<{ snapshot: string; seconds: number | null; held: boolean }>(
-		`SELECT r.snapshot::text, r.signed_payload ? 'limit_s' AS held, CASE WHEN bool_and(m.to_next IS NOT NULL)
+export async function lastDelivery(ctx: OpContext): Promise<Delivery | null> {
+	const [last] = await ctx.db.query<Delivery>(
+		`SELECT r.snapshot::text, (r.signed_payload->>'limit_s')::int AS "limit",
+ CASE WHEN bool_and(m.to_next IS NOT NULL)
   THEN ceil(max(m.to_next)+extract(epoch FROM r.observed_at-r.signed_at))::int END AS seconds
  FROM delivery.release r CROSS JOIN LATERAL (
-  SELECT extract(epoch FROM (SELECT min(e.recorded_at) FROM delivery.stage_evidence e
-    WHERE e.snapshot BETWEEN c.snapshot AND r.snapshot)-d.admitted_at) AS to_next
+  SELECT CASE WHEN d.admitted_at IS NOT NULL THEN extract(epoch FROM proof.at-greatest(d.admitted_at,
+    (SELECT max(f.finished_at) FROM delivery.snapshot f
+      WHERE f.state='red' AND f.members=ARRAY[c.id] AND f.finished_at<proof.at))) END AS to_next
   FROM jsonb_to_recordset(r.members) AS c(id bigint,snapshot bigint)
-  LEFT JOIN delivery.change d ON d.id=c.id) m
+  LEFT JOIN delivery.change d ON d.id=c.id
+  CROSS JOIN LATERAL (SELECT min(e.recorded_at) AS at FROM delivery.stage_evidence e
+    WHERE e.snapshot BETWEEN c.snapshot AND r.snapshot) proof) m
  WHERE r.observed IS NOT NULL GROUP BY r.snapshot,r.signed_payload,r.observed_at,r.signed_at
  ORDER BY r.snapshot DESC LIMIT 1`
 	);
-	return last?.held ? { snapshot: last.snapshot, seconds: last.seconds } : null;
+	return last?.limit ? last : null;
 }
 
-/** Refuses to offer a release while the last delivery was too slow or its time is unknown. */
+/**
+ * Refuses to offer a release while the last delivery was too slow or its time is unknown. Only a
+ * release whose every change works on the delivery itself may pass; it answers why, for the card.
+ */
 export async function assertFastDelivery(ctx: OpContext, intents: Shown[]) {
 	const last = await lastDelivery(ctx);
-	if (!last || (last.seconds !== null && last.seconds <= DELIVERY_LIMIT_S)) return;
+	if (!last || (last.seconds !== null && last.seconds <= last.limit)) return null;
 	const paths = await Promise.all(intents.map((i) => changedPaths(ctx, i)));
-	if (paths.some((p) => p?.some((path) => DELIVERY.test(path)))) return;
-	throw new OpError(400, `delivery_too_slow:${last.seconds ?? 'unknown'}`);
+	if (paths.length && paths.every((p) => p?.some((path) => DELIVERY.test(path))))
+		return { seconds: last.seconds, limit: last.limit };
+	throw new OpError(400, `delivery_too_slow:${last.seconds ?? 'unknown'}:${last.limit}`);
 }

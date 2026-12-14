@@ -2,12 +2,14 @@
 // reads the time from its own records, so no change can report its own. A slow delivery stops the
 // next signature until the delivery is faster; it never stops an installation.
 import { beforeEach, expect, test } from 'bun:test';
+import { DELIVERY_LIMIT_S } from '../api/ops/delivery-time';
 import { liveRelease } from './helpers/live-release';
 
 const paths = new Map<string, string[] | null>();
 const live = liveRelease('delivery-time');
 const { sql, ctx, provide, recorder, activate, start, signature, run } = live;
-beforeEach(() =>
+/** Live remembers the paths it read per connection: a new one reads them again. */
+const reconnect = () =>
 	provide('forge', {
 		...recorder.forge,
 		compare: async (_base: string, head: string) => {
@@ -15,8 +17,8 @@ beforeEach(() =>
 			if (touched === null) throw Error('GitHub unavailable');
 			return (touched ?? ['src/lib/Thing.svelte']).map((path) => ({ path, status: 'modified' }));
 		}
-	})
-);
+	});
+beforeEach(reconnect);
 type Job = Awaited<ReturnType<typeof start>>;
 
 async function staged(seed: string, touched?: string[] | null) {
@@ -41,6 +43,7 @@ async function ship(job: Job) {
 	await run('release.sign', { release, response });
 	await job.observe();
 }
+const LIMIT = DELIVERY_LIMIT_S;
 const last = async () => (await import('../api/ops/delivery-time')).lastDelivery(ctx);
 
 test('the signature costs nothing, every other second counts, and the next change is refused', async () => {
@@ -58,27 +61,80 @@ test('the signature costs nothing, every other second counts, and the next chang
 	await timed(bringing, 600, 5, 170);
 	expect(await last()).toBeNull();
 	const first = await staged('c');
-	expect(await run('release.pending')).toMatchObject({ snapshot: first.snapshot, limit_s: 180 });
+	expect(await run('release.pending')).toMatchObject({ snapshot: first.snapshot, limit_s: LIMIT });
 	await ship(first);
-	await timed(first, 100, 86_400, 80);
-	expect(await last()).toEqual({ snapshot: first.snapshot, seconds: 180 });
+	await timed(first, LIMIT - 80, 86_400, 80);
+	expect(await last()).toEqual({ snapshot: first.snapshot, seconds: LIMIT, limit: LIMIT });
 
 	const second = await staged('d', null); // its paths cannot be read yet
 	expect(await run('release.pending')).toMatchObject({ snapshot: second.snapshot });
-	await timed(first, 101, 5, 80);
-	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow:181');
+	await timed(first, LIMIT - 79, 5, 80);
+	await expect(run('release.pending')).rejects.toThrow(`delivery_too_slow:${LIMIT + 1}:${LIMIT}`);
 
 	// The person cannot sign around it either, not even with a challenge from before.
-	await timed(first, 100, 5, 80);
+	await timed(first, LIMIT - 80, 5, 80);
 	const { release, response } = await signature('time-before');
-	await timed(first, 101, 5, 80);
+	await timed(first, LIMIT - 79, 5, 80);
 	await expect(run('release.challenge', { release })).rejects.toThrow('delivery_too_slow');
 	await expect(run('release.sign', { release, response })).rejects.toThrow('delivery_too_slow');
 
-	// A change of the delivery itself is the way out. Unread paths were no proof of one.
+	// Only work on the delivery itself is the way out, and the card says so. Files beside it are not.
+	paths.set(second.candidate, ['scripts/README.md', 'delivery/README.md', 'test/pool.test.ts']);
+	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow');
 	paths.set(second.candidate, ['delivery/runner.ts', 'src/lib/Thing.svelte']);
-	expect(await run('release.pending')).toMatchObject({ snapshot: second.snapshot });
-	await ship(second);
+	reconnect();
+	expect(await run('release.pending')).toMatchObject({
+		snapshot: second.snapshot,
+		slow: { seconds: LIMIT + 1, limit: LIMIT }
+	});
+
+	// An ordinary change does not ride along on it.
+	const rider = await staged('1');
+	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow');
+	paths.set(rider.candidate, ['.github/workflows/ci.yml']);
+	reconnect();
+	await ship(rider);
+
+	// The slowest change counts, each until it was first proven on next.
+	const evidence = (job: Job, ago: number) =>
+		sql(
+			'update delivery.stage_evidence set recorded_at=now()-make_interval(secs=>$2) where snapshot=$1',
+			[job.snapshot, ago]
+		);
+	const admitted = (job: Job, ago: number) =>
+		sql('update delivery.change set admitted_at=now()-make_interval(secs=>$2) where head=$1', [
+			job.candidate,
+			ago
+		]);
+	await timed(rider, 20, 5, 30);
+	await evidence(second, 1000);
+	await admitted(second, 1070);
+	expect(await last()).toMatchObject({ seconds: 100 });
+
+	// One that failed alone waited for a person's retry: only what followed counts.
+	const red = await start('2');
+	await red.finish({ [live.key]: false });
+	await admitted(second, 90_000);
+	expect((await last())?.seconds).toBeGreaterThan(80_000);
+	await sql(
+		`update delivery.snapshot set finished_at=now()-interval '1070 seconds',
+ members=array[(select id from delivery.change where head=$2)] where id=$1`,
+		[red.snapshot, second.candidate]
+	);
+	expect(await last()).toMatchObject({ seconds: 100 });
+
+	// Each release is held to the limit its owner signed, not to a later one.
+	await sql(
+		`update delivery.release set signed_payload=signed_payload||'{"limit_s":60}' where snapshot=$1`,
+		[rider.snapshot]
+	);
+	await staged('3');
+	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow:100:60');
+	await sql(
+		`update delivery.release set signed_payload=signed_payload||jsonb_build_object('limit_s',$2::int) where snapshot=$1`,
+		[rider.snapshot, LIMIT]
+	);
+	expect(await run('release.pending')).toMatchObject({ slow: null });
 });
 
 test('a missing time is not a pass, and a signed installation is never held up', async () => {
@@ -92,7 +148,7 @@ test('a missing time is not a pass, and a signed installation is never held up',
 	await run('release.sign', { release, response });
 	// The delivery before turns out unknown while this one installs: it goes on to the end.
 	await sql('update delivery.release set observed_at=null where snapshot=$1', [snapshot]);
-	expect(await last()).toEqual({ snapshot, seconds: null });
+	expect(await last()).toEqual({ snapshot, seconds: null, limit: LIMIT });
 	await advance(ctx);
 	const rows = await sql("select key from forge_outbox where key like 'live:'||$1||':%'", [
 		third.snapshot
@@ -112,11 +168,11 @@ test('a missing time is not a pass, and a signed installation is never held up',
 
 test('the board says why nothing can be signed', async () => {
 	const { reviewFailure } = await import('../src/lib/release-card');
-	expect(reviewFailure('delivery_too_slow:740')).toStartWith(
-		'The last delivery took 12 min 20 s. The limit is 3 minutes'
+	expect(reviewFailure('delivery_too_slow:740:480')).toStartWith(
+		'The last delivery took 12 min 20 s. The limit is 8 min 0 s without your signature.'
 	);
-	expect(reviewFailure('delivery_too_slow:unknown')).toStartWith(
-		'The last delivery has no measured time.'
+	expect(reviewFailure('delivery_too_slow:unknown:180')).toStartWith(
+		'The last delivery has no measured time. The limit is 3 min 0 s'
 	);
 });
 

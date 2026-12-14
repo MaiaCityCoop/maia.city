@@ -261,7 +261,10 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('not_admitted');
 	reclaim = false;
 	expect(await sql('select id from delivery.change where intent=$1', [intent])).toEqual([]);
+	const steps = () => sql("select key from forge_outbox where kind='advance'");
+	expect(await steps()).toEqual([]);
 	const accepted = await run('intent.submit', { intent, head });
+	expect(await steps()).toHaveLength(1); // the submission itself asks for the next step
 	await expect(run('gate.define', gateDef('gates/late.test.ts', { intent }))).rejects.toThrow(
 		'revision_pinned'
 	);
