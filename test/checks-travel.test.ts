@@ -717,3 +717,40 @@ test('once a signed release is observed, the next one goes to staging at once', 
 	expect(again.step).not.toBe(going.step);
 	expect((await stage(s2)).status).toBe(200);
 });
+
+test('a check in the verified base stays as it was verified, even when a repair of its intent failed', async () => {
+	const source = START.kept + '// verified\n';
+	const first = await intent('Verified with its check', { 'gates/kept.test.ts': source }, (i) =>
+		define('kept', source, { intent: i, id: gates.kept.id })
+	);
+	await drain();
+	expect(await stateOf(first.change)).toBe('verified');
+	// I-462: a repair takes the place of the verified commit, and fails. The first one stays in the base.
+	await sql("update delivery.change set state='superseded' where id=$1", [first.change]);
+	await sql("insert into delivery.change(intent,head,review,state) values($1,$2,$3,'failed')", [
+		first.id,
+		'e'.repeat(40),
+		'd'.repeat(64)
+	]);
+	for (const edit of [
+		() => run('gate.withdraw', { intent: first.id, id: gates.kept.id }),
+		() => run('gate.retire', { intent: first.id, id: gates.kept.id }),
+		() => define('kept', START.kept, { intent: first.id, id: gates.kept.id }),
+		() => define('kept', source, { intent: first.id, id: gates.kept.id, title: 'Other words' })
+	])
+		await expect(edit()).rejects.toThrow(/verified_checks|words_in_force/);
+	await expect(run('gate.skill', { gate: gates.kept.id, skill: 'Security' })).rejects.toThrow(
+		'check_waiting'
+	);
+	// Everybody else goes on, and another intent may change that check after it.
+	const next = START.kept + '// verified, then changed\n';
+	const other = await intent('Changes it after', { 'gates/kept.test.ts': next }, (i) =>
+		define('kept', next, { intent: i, id: gates.kept.id })
+	);
+	const [v] = await drain();
+	expect(await stateOf(other.change)).toBe('verified');
+	await ship(v);
+	expect((await gate(gates.kept.id)).def_hash).toBe(
+		(await sql('select def_hash from gate_change where intent_id=$1', [other.id]))[0].def_hash
+	);
+});

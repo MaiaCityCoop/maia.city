@@ -13,7 +13,7 @@ import { owningSkill, SKILLS, type Skill } from '../shared';
 import { gateTwins } from './duplicates';
 import { QUESTION, REVISION_FROM } from './delivery';
 import { defHash, isLooserCheck, parseRule } from '../gates';
-import { propose, storeVersion, withdraw } from './gate-changes';
+import { propose, storeVersion, WAITING_INTENTS, withdraw } from './gate-changes';
 import { HISTORICAL, RUNNABLE, RUNNERS } from './open-work';
 import { intentKey, editing } from './intent-edit';
 import { storeBlob } from './blob-store';
@@ -307,8 +307,8 @@ export const gateOps = [
 				`SELECT spec->>'path' AS path, state = 'active' AND EXISTS (SELECT 1 FROM skill s
 				   WHERE s.id = g.skill_id AND s.name = 'Security') AND EXISTS (SELECT 1 ${GATE_OBLIGATION}
 				   JOIN delivery.policy p ON o.key=ANY(p.required) JOIN delivery.stream s ON s.policy=p.digest
-				   WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash) AS guarded, EXISTS (SELECT 1 FROM gate_change c JOIN delivery.change r ON r.intent=c.intent_id
-				   WHERE c.gate_id=g.id AND c.applied_at IS NULL AND r.state IN ('ready','checking','verified')) AS waiting, EXISTS (SELECT 1 FROM ref r JOIN intent i ON i.id = r.from_id
+				   WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash) AS guarded, EXISTS (SELECT 1 FROM gate_change c WHERE c.gate_id=g.id AND c.applied_at IS NULL
+				   AND c.intent_id IN ${WAITING_INTENTS}) AS waiting, EXISTS (SELECT 1 FROM ref r JOIN intent i ON i.id = r.from_id
 				   WHERE r.rel = 'requires' AND r.to_id = g.id AND i.title ~ '^Brain [0-9]+:') AS brain
 				 FROM gate g WHERE g.id = $1`,
 				[id]
