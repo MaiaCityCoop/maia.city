@@ -188,9 +188,10 @@ const judge = new RegExp(
 			'models/',
 			'api/gates/',
 			'api/(?:ci|review-proof|forge|audience)\\.ts$',
-			'api/ops/(?:(?:snapshot|policy|release|gate)[\\w-]*|gates|admission|submission|intent-pr|delivery|passkey|deploy-review|tx)\\.ts$',
+			'api/ops/(?:(?:snapshot|policy|release|gate)[\\w-]*|gates|admission|submission|intent-pr|delivery|passkey|deploy-review|tx|registry|run)\\.ts$',
 			'src/lib/(?:Sign\\w+\\.svelte|(?:release|policy|check)-card\\.ts)$',
 			'scripts/(?:gate-[\\w-]+|check-auth|live-call)\\.ts$',
+			'gates/(?:test-forgery|verdict-writers)\\.ts$',
 			'(?:test|gates)/(?:snapshot|policy|release|checks-travel|judge|runner|pipeline-model|promote|own-version|required-checks|sign-button|security-signer|gate-)[\\w-]*\\.test\\.ts$'
 		].join('|') +
 		')'

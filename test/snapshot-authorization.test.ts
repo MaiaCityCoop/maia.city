@@ -123,6 +123,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 			1,
 			createHash('sha256').update(bytes).digest('hex')
 		);
+		const live = (id: string) => selectAuthorization(db, 'live', id);
 		const checked = (env: 'live' | 'next', use: Parameters<typeof withDeploymentPreflight>[5]) =>
 			withDeploymentPreflight(db, env, snapshot, path, dir, use);
 		const forbidden = async () => {
@@ -328,6 +329,35 @@ async function signedPackage(seed: string, wrongSite = false) {
 			})
 		).toBe('accepted');
 		expect(existsSync(root)).toBe(false);
+
+		// I-467: a consent renewed while the job runs is as valid as the first, but not the one this job
+		// began with. It stops at its next look, and goes on only under what it started with.
+		await checked('live', async (_plan, auth, _signal, confirm) => {
+			await confirm();
+			const [now] = await sql(
+				'select receipt,nonce,signed_payload,signed_by,credential_id,assertion from delivery.release where snapshot=$1',
+				[snapshot]
+			);
+			const put = (nonce: string, signature: string) =>
+				sql('update delivery.release set nonce=$2,receipt=$3 where snapshot=$1', [
+					snapshot,
+					nonce,
+					signature
+				]);
+			const renewed = digest('live-signature', [
+				digest('live-release', now.signed_payload),
+				'renewed',
+				now.signed_by,
+				now.credential_id,
+				now.assertion
+			]);
+			await put('renewed', renewed);
+			const fresh = await live(snapshot);
+			expect<unknown>(fresh).toEqual({ ...auth, signature: renewed });
+			await rejects(confirm(), /Deployment authorization changed/);
+			await put(now.nonce, now.receipt);
+			await confirm();
+		});
 
 		// Approval can disappear after signing, or between setup and the first write.
 		for (const revokeAt of [1, 2, 3, 4, 5]) {

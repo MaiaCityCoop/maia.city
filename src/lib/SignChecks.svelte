@@ -8,7 +8,9 @@
 		heading,
 		headlines,
 		inOrder,
+		losses,
 		oldSays,
+		rewritten,
 		titleOf,
 		weaker,
 		type CheckChange
@@ -16,20 +18,24 @@
 	import { op, query } from './data.svelte';
 
 	let { checks }: { checks: CheckChange[] } = $props();
-	const top = $derived(headlines(checks));
 	let opened = $state<Record<string, boolean>>({});
 	const text = async (hash?: string) =>
 		hash ? (await op<{ text: string }>('blob.text', { hash })).text : '';
 	const sources = query(async () => {
-		const wanted = checks.filter((c) => guarded(c) || opened[c.id]);
+		const wanted = checks.filter((c) => guarded(c) || rewritten(c) || opened[c.id]);
 		const read = await Promise.all(
 			wanted.map(async (c) => {
 				const [before, after] = await Promise.all([text(c.before?.source), text(c.after?.source)]);
-				return [c.id, difference(before, after)] as const;
+				const lost = rewritten(c) ? losses(before, after) : [];
+				return [c.id, { lines: difference(before, after), lost }] as const;
 			})
 		);
 		return Object.fromEntries(read);
 	});
+	const lost = $derived(
+		Object.fromEntries(Object.entries(sources.value ?? {}).map(([id, s]) => [id, s.lost]))
+	);
+	const top = $derived(headlines(checks, lost));
 </script>
 
 <section class="radius-tile text-caption" aria-label="Checks this release changes">
@@ -38,10 +44,12 @@
 		<div class="loud">{line}</div>
 	{/each}
 	<ul>
-		{#each inOrder(checks) as c (c.id)}
+		{#each inOrder(checks, lost) as c (c.id)}
 			{@const says = oldSays(c)}
 			<li>
-				<b class:loud={!!weaker(c) || guarded(c)}> {guarded(c) ? 'Security: ' : ''}{heading(c)} </b>
+				<b class:loud={!!weaker(c, lost) || guarded(c)}>
+					{guarded(c) ? 'Security: ' : ''}{heading(c)}
+				</b>
 				<div>{titleOf(c)}</div>
 				{#each facts(c) as line (line)}
 					<div class="meta">{line}</div>
@@ -52,7 +60,10 @@
 				{#if says}
 					<div class:loud={says.failed}>{says.text}</div>
 				{/if}
-				{#if guarded(c)}
+				{#if lost[c.id]?.length}
+					<div class="loud">Now {lost[c.id].join(', ')}</div>
+				{/if}
+				{#if guarded(c) || lost[c.id]?.length || (rewritten(c) && sources.error)}
 					{@render source(c)}
 				{:else}
 					<details ontoggle={(e) => (opened[c.id] ||= e.currentTarget.open)}>
@@ -65,7 +76,7 @@
 	</ul>
 </section>
 {#snippet source(c: CheckChange)}
-	{@const lines = sources.value?.[c.id]}
+	{@const lines = sources.value?.[c.id]?.lines}
 	{#if sources.error}
 		<p role="alert" class="loud">The source could not be read: {sources.error}</p>
 	{:else if !lines}

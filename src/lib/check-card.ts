@@ -70,27 +70,59 @@ export function oldSays({ old, before }: CheckChange) {
 	return { failed: true, text: `The old version fails on the new code${measured}` };
 }
 
+/** Its source changed: no rule can say whether it still holds as much. Only reading it can. */
+export const rewritten = (c: CheckChange) =>
+	!!c.before && !!c.after && c.before.source !== c.after.source;
+
+/** The code without its comments: an assertion somebody commented out asserts nothing. */
+const code = (source: string) =>
+	source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+const times = (source: string, what: RegExp) => code(source).match(what)?.length ?? 0;
+const ASSERTS = /\b(?:expect|assert(?:\.\w+)?|rejects|throws)\s*\(/g;
+const TESTS = /\b(?:test|it)(?:\.each\([\s\S]*?\))?\s*\(/g;
+const LEFT_OUT = /\b(?:test|it|describe)\.(?:skip|only|todo|if|skipIf|todoIf|failing)\b/g;
+
+/** What a rewritten check visibly lost. Finding nothing proves nothing: a limit can move in a word. */
+export function losses(before: string, after: string) {
+	const lost: string[] = [];
+	const count = (what: RegExp, words: string) => {
+		const [was, is] = [times(before, what), times(after, what)];
+		if (is < was) lost.push(`has ${is} ${words} instead of ${was}`);
+	};
+	count(ASSERTS, 'assertions');
+	count(TESTS, 'tests');
+	if (times(after, LEFT_OUT) > times(before, LEFT_OUT)) lost.push('leaves a test out');
+	return lost;
+}
+/** What each check visibly lost, by its id, once its source is read. */
+export type Lost = Record<string, string[]>;
+
 /** Why this check got weaker, or may have; null when nothing says so. */
-export function weaker(c: CheckChange) {
+export function weaker(c: CheckChange, lost: Lost = {}) {
 	if (!c.after) return 'is no longer checked';
 	if (c.loosens) return 'allows more than before';
 	if (oldSays(c)?.failed) return 'would have failed as it was';
-	return null;
+	return lost[c.id]?.length ? lost[c.id].join(', ') : null;
 }
 
-/** Security first, then what got weaker, then the other changes, then what is new. */
-export function inOrder(checks: CheckChange[]) {
-	const rank = (c: CheckChange) => (guarded(c) ? 0 : weaker(c) ? 1 : c.before ? 2 : 3);
+/** Security first, then what got weaker, then what is rewritten, then the rest. */
+export function inOrder(checks: CheckChange[], lost: Lost = {}) {
+	const rank = (c: CheckChange) =>
+		guarded(c) ? 0 : weaker(c, lost) ? 1 : rewritten(c) ? 2 : c.before ? 3 : 4;
 	return [...checks].sort((a, b) => rank(a) - rank(b));
 }
 
-/** The first thing read: which checks got weaker, by name, then how many change at all. */
-export function headlines(checks: CheckChange[]) {
-	const weak = inOrder(checks).filter(weaker);
-	const all = `${checks.length} ${checks.length === 1 ? 'check changes' : 'checks change'}`;
+/** The first thing read: what got weaker, by name, and how much only reading the source can tell. */
+export function headlines(checks: CheckChange[], lost: Lost = {}) {
+	const weak = inOrder(checks, lost).filter((c) => weaker(c, lost));
+	const open = checks.filter(rewritten).length;
 	return {
-		weak: weak.map((c) => `${guarded(c) ? 'Security ' : ''}${c.name} ${weaker(c)}`),
-		all: weak.length ? `${all}, ${weak.length} weaker` : `${all}, none weaker by its rule`
+		weak: weak.map((c) => `${guarded(c) ? 'Security ' : ''}${c.name} ${weaker(c, lost)}`),
+		all: [
+			`${checks.length} ${checks.length === 1 ? 'check changes' : 'checks change'}`,
+			...(weak.length ? [`${weak.length} weaker`] : []),
+			...(open ? [`${open} rewritten, read the source`] : [])
+		].join(', ')
 	};
 }
 

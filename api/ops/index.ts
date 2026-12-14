@@ -17,6 +17,7 @@ import * as modules from './modules';
 import { beginRun, endRun, takeSlot } from './job-runs';
 import { observed } from './observe';
 import { OpError, type Emit, type Op, type OpContext } from './registry';
+import { found, perform } from './run';
 
 /** The stories app's ops (I-126, I-128), named stories.* since I-139. */
 const storiesOps = [...contentOps, ...contentPublishOps] as Op[];
@@ -37,8 +38,7 @@ export const isMutation = (name: string) => byName.get(name)?.kind === 'mutation
  * refused op is refused whole and its kind is told only to who may run it. Answers its kind.
  */
 export function kindFor(name: string, user: User) {
-	const op = byName.get(name);
-	if (!op) throw new OpError(404, 'unknown_op');
+	const op = found(byName, name);
 	authorize(user, op.capability);
 	return op.kind;
 }
@@ -76,12 +76,10 @@ export async function runOp(
 ): Promise<unknown> {
 	const kind = isSystem(user) ? 'system' : user.agent ? 'agent' : 'person';
 	return observed(name, kind, async () => {
-		const op = byName.get(name);
-		if (!op) throw new OpError(404, 'unknown_op');
 		// I-173: the one check. CI ops are granted to no person, only to runOp's CI twin below.
-		authorize(user, op.capability);
-		const input = parse(op, rawInput);
-		return [input, await op.run({ ...contextFor(user, runtime), emit }, input)];
+		return perform(found(byName, name), rawInput, { ...contextFor(user, runtime), emit }, (c) =>
+			authorize(user, c)
+		);
 	});
 }
 
@@ -152,18 +150,10 @@ export async function runCiOp(
 	runtime?: Runtime
 ): Promise<unknown> {
 	return observed(name, 'ci', async () => {
-		const op = byName.get(name);
-		if (!op) throw new OpError(404, 'unknown_op');
-		authorizeCi(ci, op.capability);
-		const input = parse(op, rawInput);
-		return [input, await op.run(contextFor(CI_USER, runtime), input)];
+		return perform(found(byName, name), rawInput, contextFor(CI_USER, runtime), (c) =>
+			authorizeCi(ci, c)
+		);
 	});
-}
-
-function parse(op: Op, rawInput: unknown) {
-	const parsed = op.input.safeParse(rawInput ?? {});
-	if (!parsed.success) throw new OpError(400, `bad_input: ${z.prettifyError(parsed.error)}`);
-	return parsed.data;
 }
 
 /**

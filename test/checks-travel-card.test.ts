@@ -6,6 +6,7 @@ import {
 	facts,
 	headlines,
 	inOrder,
+	losses,
 	oldSays,
 	type CheckChange
 } from '../src/lib/check-card';
@@ -86,10 +87,17 @@ test('what got weaker is named first, Security before all, and a test says no ba
 		weak: ['Security G-1 would have failed as it was', 'G-2 is no longer checked']
 	});
 	expect(oldSays(checks[3])!.text).toBe('The old version fails on the new code');
-	// A rewritten check can be weaker without any rule saying so: the card claims no more than it knows.
-	expect(headlines([check({ skill: 'Coding' })])).toEqual({
-		all: '1 check changes, none weaker by its rule',
+	// A rewritten check can be weaker without any rule saying so: the card asks for a reader.
+	const after = side({ source: 'b' });
+	expect(headlines([check({ skill: 'Coding', after })])).toEqual({
+		all: '1 check changes, 1 rewritten, read the source',
 		weak: []
+	});
+	expect(
+		headlines([check({ skill: 'Coding', after })], { '1': ['has 0 assertions instead of 2'] })
+	).toEqual({
+		all: '1 check changes, 1 weaker, 1 rewritten, read the source',
+		weak: ['G-1 has 0 assertions instead of 2']
 	});
 });
 
@@ -110,7 +118,34 @@ test('the checks stand above the button, and a Security check has nothing to unf
 	expect(card.indexOf('<SignChecks')).toBeGreaterThan(0);
 	expect(card.indexOf('<SignChecks')).toBeLessThan(card.indexOf('{@render consent(release)}'));
 	const ui = readFileSync('src/lib/SignChecks.svelte', 'utf8');
-	const open = ui.slice(ui.indexOf('{#if guarded(c)}'), ui.indexOf('{:else}\n\t\t\t\t\t<details'));
+	const open = ui.slice(
+		ui.indexOf('{#if guarded(c) ||'),
+		ui.indexOf('{:else}\n\t\t\t\t\t<details')
+	);
 	expect(open).toContain('{@render source(c)}');
 	expect(open).not.toContain('<details');
+});
+
+test('a rewritten check that loses an assertion or a test, or leaves one out, says so', () => {
+	const two =
+		"test('a', () => {\n\texpect(1).toBe(1);\n\texpect(2).toBe(2);\n});\ntest('b', () => {});\n";
+	expect(losses(two, two)).toEqual([]);
+	expect(losses(two, two.replace('\texpect(2).toBe(2);\n', ''))).toEqual([
+		'has 1 assertions instead of 2'
+	]);
+	expect(losses(two, two.replace('\texpect(2)', '\t// expect(2)'))).toEqual([
+		'has 1 assertions instead of 2'
+	]);
+	expect(losses(two, two.replace('\texpect(2)', '\t/* expect(2) */ void (2)'))).toEqual([
+		'has 1 assertions instead of 2'
+	]);
+	expect(losses(two, two.replace("test('b', () => {});\n", ''))).toEqual([
+		'has 1 tests instead of 2'
+	]);
+	for (const how of ['skip', 'only', 'todo', 'if(false)', 'skipIf(true)', 'failing'])
+		expect(losses(two, two.replace("test('b'", `test.${how}('b'`)).join()).toContain(
+			'leaves a test out'
+		);
+	// An address is no comment, and more is not less.
+	expect(losses("expect('https://a');", "expect('https://a');expect(2);")).toEqual([]);
 });

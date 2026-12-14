@@ -325,6 +325,13 @@ test('ten intents, four of them with changed checks, reach live in one release w
 	});
 	expect(review.checks[2]).toMatchObject({ loosens: true, after: null, intents: [removed.name] });
 	expect(review.intents).toHaveLength(10);
+	// What the person reads is what the judge derived: nothing on the way adds, drops or rewords it.
+	const { releaseChecks } = await import('../api/ops/policy-plan');
+	const { ops } = await import('../api/ops');
+	const { releaseOps } = await import('../api/ops/release');
+	expect(review.checks).toEqual(JSON.parse(JSON.stringify(await releaseChecks(ctx, v.job!.id))));
+	for (const own of releaseOps)
+		expect(ops.find((o) => o.name === own.name)!.run === (own.run as unknown)).toBe(true);
 
 	const first = await sign();
 	expect(await force()).toEqual(before);
