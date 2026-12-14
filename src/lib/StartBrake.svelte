@@ -1,6 +1,7 @@
 <script lang="ts">
-	// I-459: the one switch that stops every further start of a cloud worker. When live stopped them
-	// itself the line asks whether to go on, and one tap answers.
+	// I-459: stopped cloud worker starts. I-478: the board says nothing about starts while they are
+	// allowed; they are stopped by telling a session (agent.brake on) or by live itself. Only stopped
+	// starts stand above the columns, in red, because only a person may start them again.
 	import { action, op } from './data.svelte';
 	import { ago } from './format';
 	import type { Brake } from '../../api/shared';
@@ -11,22 +12,19 @@
 	const turn = action((on: boolean) => op('agent.brake', { on }));
 </script>
 
-<section class="brake text-compact" aria-label="Cloud worker starts" aria-busy={turn.busy}>
-	{#if brake?.on}
+{#if brake?.on}
+	<section class="brake text-compact" aria-label="Cloud worker starts" aria-busy={turn.busy}>
 		<p class="stopped">
 			{brake.title} ({brake.agent ?? brake.actor}, {ago(brake.at, now)} ago){waiting
 				? `. ${waiting} waiting`
 				: ''}
 		</p>
 		<button type="button" disabled={turn.busy} onclick={() => turn.run(false)}>Start again</button>
-	{:else}
-		<p>Cloud workers start{waiting ? `, ${waiting} waiting for room` : ''}</p>
-		<button type="button" disabled={turn.busy} onclick={() => turn.run(true)}>Stop starts</button>
-	{/if}
-	{#if turn.error}
-		<p class="error" role="alert">{turn.error}</p>
-	{/if}
-</section>
+		{#if turn.error}
+			<p class="error" role="alert">{turn.error}</p>
+		{/if}
+	</section>
+{/if}
 
 <style>
 	.brake {
