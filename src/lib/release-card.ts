@@ -147,6 +147,12 @@ export type Release = {
 
 export const fullDigest = (s?: string) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 
+/** Why the passkey gave no signature. */
+export const passkeyFailure = (error: unknown) =>
+	error instanceof Error && error.name === 'NotAllowedError'
+		? 'Passkey confirmation was canceled or timed out. No signature was sent.'
+		: 'Passkey confirmation was unavailable. No signature was sent.';
+
 // Approval digests are ordered by revision, not by the visible card order.
 export function completeRenewal(r: Release) {
 	return (

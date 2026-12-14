@@ -12,6 +12,7 @@
 		gateOrder,
 		loud,
 		numbersLine,
+		passkeyFailure,
 		principleLines,
 		type Release,
 		completeRenewal,
@@ -36,6 +37,11 @@
 
 	let renewal = $state(false);
 	const renewing = $derived(deploying && renewal);
+	// I-448: renewal is offered only while Live has one to offer; its answer is null otherwise.
+	const renewable = query(
+		async () => deploying && !renewal && !!(await op('release.pending', { renew: true })),
+		{ every: 120_000 }
+	);
 	let held = $state<Release | null>(null);
 	let problem = $state('');
 	const pending = query(async () => {
@@ -66,10 +72,7 @@
 			);
 			const response = await startAuthentication({ optionsJSON: options }).catch(
 				(error: unknown) => {
-					problem =
-						error instanceof Error && error.name === 'NotAllowedError'
-							? 'Passkey confirmation was canceled or timed out. No signature was sent.'
-							: 'Passkey confirmation was unavailable. No signature was sent.';
+					problem = passkeyFailure(error);
 					return null;
 				}
 			);
@@ -115,7 +118,7 @@
 	}
 </script>
 
-{#if deploying && (!release || renewing)}
+{#if renewing || (deploying && !release && renewable.value)}
 	<button
 		type="button"
 		class="more text-fine"

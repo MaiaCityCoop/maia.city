@@ -99,3 +99,13 @@ test('links and buttons on a card take a tap of 32px and sit above the card butt
 	expect(tap?.[1]).toContain('z-index: var(--z-raised)');
 	expect(tap?.[2]).toContain('height: 2rem');
 });
+
+test('after signing, renewal is offered only when Live has one to offer', () => {
+	const sign = readFileSync('src/lib/SignRelease.svelte', 'utf8');
+	// Live answers null unless a renewal is possible (test/snapshot-sign.test.ts).
+	expect(sign).toMatch(
+		/renewable = query\([\s\S]{0,60}deploying && !renewal && [\s\S]{0,60}renew: true/
+	);
+	const shown = sign.slice(sign.indexOf('</script>'), sign.indexOf("'Check renewed approvals'"));
+	expect(shown).toContain('{#if renewing || (deploying && !release && renewable.value)}');
+});
