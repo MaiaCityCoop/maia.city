@@ -105,11 +105,11 @@ async function runTool(
 			changed: [],
 			result: { error: "arguments are not JSON in the tool's shape" }
 		};
-	const { executeOps, searchOps, isMutation } = await ops();
+	const { runAll, searchOps, isMutation } = await ops();
 	if (name === 'search') return { ok: true, changed: [], result: searchOps(user, input.query) };
 	if (name === 'execute' && input.calls) {
 		const calls: OpCall[] = input.calls.slice(0, 20);
-		const r = await executeOps(user, calls, ctx);
+		const r = await runAll(user, calls, ctx);
 		const changed = changesOf(calls, r.results, isMutation);
 		const no = r.results.find((x) => !x.ok && isRefusal(x.error));
 		const refused = no && !no.ok ? `${no.op} (${no.error})` : undefined;
@@ -217,8 +217,8 @@ type WakeResult = Record<string, WakeItem | WakeItem[] | string | null | undefin
  * brain holds nothing or cannot be read.
  */
 export async function brainWake(ctx: OpContext): Promise<string> {
-	const { executeOps } = await ops();
-	const r = await executeOps(
+	const { runAll } = await ops();
+	const r = await runAll(
 		asMaia(ctx.user),
 		[{ op: 'brain.wake', input: { project: 'maia.city' } }],
 		ctx

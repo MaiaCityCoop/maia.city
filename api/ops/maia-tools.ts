@@ -11,11 +11,11 @@ import { EXECUTE_DESCRIPTION, SEARCH_DESCRIPTION } from '../tool-descriptions';
  * when she runs, never at import, so the two form no import cycle (I-183).
  */
 export const ops = async () => {
-	const [{ executeOps, searchOps }, { isMutation }] = await Promise.all([
+	const [{ runAll, searchOps }, { isMutation }] = await Promise.all([
 		import('../agent-tools'),
 		import('./index')
 	]);
-	return { executeOps, searchOps, isMutation };
+	return { runAll, searchOps, isMutation };
 };
 
 /** changed: the mutations that succeeded, from the op results (I-55); absent on older steps. */
