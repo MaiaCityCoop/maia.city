@@ -54,21 +54,21 @@ export { RUNNABLE };
 
 /**
  * Review every active runnable definition on first install. After that only signed
- * keys, global checks and this intent's own requirements can select an active gate.
+ * keys, global checks and these intents' own requirements can select an active gate.
  */
-export function plannedGates(ctx: DbContext, intent: string | null) {
+export function plannedGates(ctx: DbContext, intents: string[] | null) {
 	return ctx.db.query<{ gate_id: string }>(
 		`SELECT g.id AS gate_id, 'G-' || g.seq AS name, g.title, g.def_hash, d.runner, d.spec, d.rule, d.source_hash
 		 FROM gate g JOIN gate_def d ON d.gate_id = g.id AND d.def_hash = g.def_hash
 		 WHERE g.state = 'active' AND d.runner = ANY($2::text[])
 		   AND (NOT EXISTS (SELECT 1 FROM delivery.stream) OR g.scope = 'global'
-		        OR g.id IN (SELECT to_id FROM ref WHERE from_id = $1 AND rel = 'requires')
+		        OR g.id IN (SELECT to_id FROM ref WHERE from_id = ANY($1::uuid[]) AND rel = 'requires')
                 OR EXISTS (SELECT 1 ${GATE_OBLIGATION}
                      JOIN delivery.policy p ON o.key=ANY(p.required)
                      JOIN delivery.stream s ON s.policy=p.digest
                      WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash AND gd.runner=g.runner))
 		 ORDER BY g.seq`,
-		[intent, RUNNABLE]
+		[intents, RUNNABLE]
 	);
 }
 
@@ -155,7 +155,7 @@ export const gateOps = [
 		name: 'gate.define',
 		kind: 'mutation',
 		description:
-			'Record a gate definition with a source hash, runner, rule, tolerance and skill. A new gate without an intent stays in draft. Version changes require an intent and cannot loosen the rule. Use deterministic inputs. Live requires separate policy approval before admitting an intent with pending gate changes. Merging a PR grants no approval.',
+			'Record a gate definition with a source hash, runner, rule, tolerance and skill. A new gate without an intent stays in draft. Version changes require an intent and cannot loosen the rule. Use deterministic inputs. The change travels with its intent: it is verified with the code, named on the release card and takes effect when the signed release is observed.',
 		input: z.object({
 			id: gateKey.optional(),
 			intent: intentKey.optional(),
@@ -241,7 +241,7 @@ export const gateOps = [
 		name: 'gate.retire',
 		kind: 'mutation',
 		description:
-			'Propose removing a gate from the reviewed policy. Preserve its history. Retirement requires owner review.',
+			'Propose removing a gate. It travels with its intent, is named on the release card and leaves when the signed release is observed. Its history stays.',
 		input: z.object({ id: gateKey, intent: intentKey }),
 		run: async (ctx, i) => {
 			const id = await gateId(ctx, i.id);
@@ -300,17 +300,21 @@ export const gateOps = [
 	defineOp({
 		name: 'gate.skill',
 		kind: 'mutation',
-		description: `Put a gate in its one Skill (I-69): ${SKILLS.join(', ')}. A grouping for the Skills view and for agents, not part of the gate's definition: no new version, no approval.`,
+		description: `Put a gate in its one Skill (I-69): ${SKILLS.join(', ')}. A grouping for the Skills view and for agents, not part of the gate's definition: no new version, no approval. An active Security gate stays in Security.`,
 		input: z.object({ gate: gateKey, skill: z.enum(SKILLS) }),
 		run: async (ctx, { gate, skill }) => {
 			const id = await gateId(ctx, gate);
-			const [at] = await ctx.db.query<{ path: string; brain: boolean }>(
-				`SELECT spec->>'path' AS path, EXISTS (SELECT 1 FROM ref r JOIN intent i ON i.id = r.from_id
+			const [at] = await ctx.db.query<{ path: string; brain: boolean; guarded: boolean }>(
+				`SELECT spec->>'path' AS path, state = 'active' AND EXISTS (SELECT 1 FROM skill s
+				   WHERE s.id = g.skill_id AND s.name = 'Security') AS guarded, EXISTS (SELECT 1 FROM ref r JOIN intent i ON i.id = r.from_id
 				   WHERE r.rel = 'requires' AND r.to_id = g.id AND i.title ~ '^Brain [0-9]+:') AS brain
 				 FROM gate g WHERE g.id = $1`,
 				[id]
 			);
 			ownedBy(owningSkill(at.path) ?? (at.brain ? 'Brain' : undefined), skill);
+			// I-467: the signer sees Security changes first, with the old version's result. An active
+			// check may not step out of that by a regrouping nobody signed.
+			if (at.guarded && skill !== 'Security') throw new OpError(400, 'security_gate');
 			const [row] = await ctx.db.query<{ id: string; txid: string }>(
 				`UPDATE gate SET skill_id = (SELECT id FROM skill WHERE name = $2), updated_at = now()
 				 WHERE id = $1 RETURNING id, ${TXID}`,

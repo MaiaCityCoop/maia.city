@@ -89,7 +89,7 @@ async function record(
 	// Exclude policy activation of new siblings while concurrent imports remain compatible.
 	await ctx.db.query('LOCK TABLE gate_change IN ROW EXCLUSIVE MODE NOWAIT');
 	const { rows, paths } = await resolveManifest(ctx, requested);
-	const pending = new Map((await changesOf(ctx, intent)).map((c) => [c.gate_id, c.def_hash]));
+	const pending = new Map((await changesOf(ctx, [intent])).map((c) => [c.gate_id, c.def_hash]));
 	const proposed: {
 		gate: string;
 		name: string;

@@ -19,7 +19,8 @@ export type Check = {
 	baseline: number | null;
 	tolerance: number;
 };
-export type Reading = { key: string; value: number };
+/** null: an old version that could not run on the new tree. No check that decides may be null. */
+export type Reading = { key: string; value: number | null };
 
 // A version identifies the assertion itself. Relocation does not change it.
 export function version(g: Check) {
@@ -56,19 +57,24 @@ export type Bound = ReturnType<typeof bind>;
 
 const byKey = (a: Bound, b: Bound) => a.key.localeCompare(b.key);
 
-export function plan(policy: Bound[], inventory: Bound[]) {
+// `old`: replaced or removed versions that only inform the signer. They never enter a verdict.
+export function plan(policy: Bound[], inventory: Bound[], old: Bound[] = []) {
 	if (!policy.length || !inventory.length) throw Error('Incomplete inventory');
 	const checks = new Map(policy.map((g) => [g.key, g]));
 	if (checks.size !== policy.length) throw Error('Duplicate policy obligation');
 	const candidate = inventory.filter((g) => !checks.has(g.key)).sort(byKey);
 	if (new Set(candidate.map((g) => g.key)).size !== candidate.length)
 		throw Error('Duplicate test obligation');
+	const decides = new Set([...policy, ...candidate].map((g) => g.key));
+	if (new Set(old.map((g) => g.key)).size !== old.length || old.some((g) => decides.has(g.key)))
+		throw Error('Duplicate old version');
 	// Match Live's restored order so a shuffled preview cannot change test batches.
 	const required = [...checks.keys()].sort();
 	return {
 		protected: required.map((key) => checks.get(key)!),
 		candidate,
 		required,
+		old: [...old].sort(byKey),
 		policy: digest('policy', required)
 	};
 }
@@ -89,7 +95,13 @@ export function manifest(
 		)
 	)
 		throw Error('Incomplete inputs');
-	return digest('manifest', [p.policy, p.candidate.map((c) => c.key).sort(), inputs]);
+	const old = p.old.map((c) => c.key).sort();
+	return digest('manifest', [
+		p.policy,
+		p.candidate.map((c) => c.key).sort(),
+		inputs,
+		...(old.length ? [old] : [])
+	]);
 }
 
 export class InvalidMeasurements extends Error {}
@@ -101,7 +113,8 @@ export function verdicts(
 	bundle: string
 ) {
 	const measurements = new Map(reports.map((r) => [r.key, r.value]));
-	const checks = [...p.protected, ...p.candidate].sort(byKey);
+	const old = new Set(p.old.map((g) => g.key));
+	const checks = [...p.protected, ...p.candidate, ...p.old].sort(byKey);
 	if (
 		!valid(manifest) ||
 		!valid(bundle) ||
@@ -112,13 +125,20 @@ export function verdicts(
 		throw new InvalidMeasurements('Wrong measurement set');
 	const ordered = checks.map(({ check: g, key }) => {
 		const value = measurements.get(key);
-		if (value === undefined || !Number.isFinite(value))
+		if (value === null && old.has(key)) return { key, value, limit: null, pass: false };
+		if (value === undefined || value === null || !Number.isFinite(value))
 			throw new InvalidMeasurements(`Missing measurement ${key}`);
 		const { limit, pass } = judgeValue(g.rule, value, g.baseline, g.tolerance);
 		return { key, value, limit, pass };
 	});
 	const proof = digest('proof', [snapshot, manifest, bundle, ordered]);
-	return { proof, results: Object.fromEntries(ordered.map((r) => [r.key, r.pass])) };
+	// An old version is bound by the proof and shown to the signer. It decides nothing.
+	const decides = ordered.filter((r) => !old.has(r.key));
+	return {
+		proof,
+		results: Object.fromEntries(decides.map((r) => [r.key, r.pass])),
+		ordered
+	};
 }
 
 // Resolve only immutable keys selected by Live. Recompute all stored identifiers.
@@ -126,6 +146,7 @@ export function restore(job: {
 	policy: string;
 	required: string[];
 	extra: string[];
+	old?: string[];
 	definitions: Pick<Bound, 'key' | 'mount' | 'check' | 'path'>[];
 }): Plan {
 	const records = new Map(
@@ -140,10 +161,12 @@ export function restore(job: {
 		if (!g) throw Error('Missing check definition');
 		return g;
 	};
+	const old = job.old ?? [];
+	const all = [...job.required, ...job.extra, ...old];
 	if (
 		records.size !== job.definitions.length ||
-		records.size !== job.required.length + job.extra.length ||
-		records.size !== new Set([...job.required, ...job.extra]).size ||
+		records.size !== all.length ||
+		records.size !== new Set(all).size ||
 		digest('policy', job.required) !== job.policy
 	)
 		throw Error('Invalid registry');
@@ -151,6 +174,7 @@ export function restore(job: {
 		policy: job.policy,
 		required: job.required,
 		protected: job.required.map(get),
-		candidate: job.extra.map(get)
+		candidate: job.extra.map(get),
+		old: old.map(get)
 	};
 }

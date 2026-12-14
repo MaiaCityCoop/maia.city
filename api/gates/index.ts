@@ -18,6 +18,8 @@ export {
 	validMountPath,
 	plan,
 	type Check,
+	type Bound,
+	type Reading,
 	sourceHash,
 	digest,
 	restore,
