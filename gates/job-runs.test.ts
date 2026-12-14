@@ -9,7 +9,7 @@ import { useLocal } from '../test/helpers/local';
 
 let app: { request: (path: string, init?: RequestInit) => Response | Promise<Response> };
 const person: User = { id: 'u-ada', name: 'Ada', role: 'admin', liveRole: 'admin', agent: false };
-const { run, sql } = useLocal('gate-job-runs', { as: person });
+const { run, sql, ctx } = useLocal('gate-job-runs', { as: person });
 const M = 60_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -75,6 +75,38 @@ test('missed runs: the closed cron slots in the window with no run, from the fir
 	const c = await missed(t0, t0 + 120 * M);
 	expect(c).toMatchObject({ used: 2, limit: 0, use: 1 });
 	expect(c.source).toContain('/jobs/actors 2');
+	// v2 (I-447): each one by its time and cause, or that live recorded none.
+	expect(c.source).toContain('2025-03-02 00:45 UTC: nothing live recorded says why');
+	expect(c.source).toContain('2025-03-02 01:25 UTC: nothing live recorded says why');
 	// A window with every slot run reads 0, at no use.
 	expect(await missed(t0 + 50 * M, t0 + 80 * M)).toMatchObject({ used: 0, use: 0 });
+});
+
+test('v2 (I-447): a run is logged as it begins, so one that fails or is cut off is found', async () => {
+	const { beginRun, runGaps, takeSlot } = await import('../api/ops/job-runs');
+	await sql(`DELETE FROM job_run`);
+	await sql(`DELETE FROM job_slot`);
+	const started = await takeSlot(ctx, '/jobs/actors');
+	await beginRun(ctx, '/jobs/actors', started!);
+	expect(await sql(`SELECT path, ok FROM job_run`)).toEqual([{ path: '/jobs/actors', ok: false }]);
+	const now = Date.now();
+	const broken = async (at: number) =>
+		(await runGaps(ctx, { start: now - M, end: at }, at))!
+			.map((g) => g.kind)
+			.filter((k) => k !== 'missed');
+	expect(await broken(now + M)).toEqual([]);
+	expect(await broken(now + 10 * M)).toEqual(['unfinished']);
+	await sql(`UPDATE job_run SET ended_at = started_at + interval '1 second'`);
+	expect(await broken(now + M)).toEqual(['failed']);
+});
+
+test('v2 (I-447): the log records the runs and cannot stop one', async () => {
+	await sql(`DELETE FROM job_slot`);
+	await sql(`ALTER TABLE job_run RENAME TO job_run_gone`);
+	try {
+		expect((await app.request('/jobs/actors', { method: 'POST' })).status).toBe(200);
+		expect((await run('pipeline.health')).stopped).toContain('run log cannot be read');
+	} finally {
+		await sql(`ALTER TABLE job_run_gone RENAME TO job_run`);
+	}
 });

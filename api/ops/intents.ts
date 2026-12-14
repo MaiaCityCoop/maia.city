@@ -13,6 +13,7 @@ import { intentKey, intentId } from './intent-edit';
 import { TRACE_COLUMNS } from './trace';
 import { defineOp, type OpContext, one } from './registry';
 import { UNMET, waitsOf } from './needs';
+import { checksOf, PROOFS } from './intent-checks';
 import {
 	DELEGATE,
 	DELIVERY_FROM,
@@ -93,7 +94,7 @@ ${REVISION_FIELDS},
 ${PROGRESS_FROM} WHERE ${IS_OPEN('i.state')} ORDER BY i.position,i.seq`;
 // Return revision and detail gates from the same statement snapshot.
 const DETAIL_GATES = `(SELECT coalesce(json_agg(detail),'[]') FROM (SELECT g.id, 'G-' || g.seq AS name, g.title, g.description, g.runner, g.spec, g.rule,
-g.strength, g.scope, ${GATE_BASELINE},
+g.strength, g.scope, g.state, ${GATE_BASELINE},
 (SELECT s.name FROM skill s WHERE s.id = g.skill_id) AS skill,
 EXISTS (SELECT 1 FROM ref r WHERE r.from_id = i.id AND r.rel = 'requires' AND r.to_id = g.id) AS required,
 CASE WHEN ${OWN_GREEN} THEN true END AS pass
@@ -149,9 +150,9 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		)
 	);
-	const [todos, artifacts, trace, [claim], referenced_by, task, asked] = await Promise.all([
+	const [todos, artifacts, trace, [claim], referenced_by, task, asked, checks] = await Promise.all([
 		ctx.db.query(
-			`SELECT t.id, t.title, t.done, t.dropped FROM ref r JOIN todo t ON t.id = r.to_id
+			`SELECT t.id, t.title, t.done, t.dropped, ${PROOFS} FROM ref r JOIN todo t ON t.id = r.to_id
 					 WHERE r.from_id = $1 AND r.rel = 'todo' ORDER BY r.position`,
 			[id]
 		),
@@ -186,7 +187,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		),
 		taskOf(ctx, id),
-		questionOf(ctx, id)
+		questionOf(ctx, id),
+		checksOf(ctx, id)
 	]);
 	return {
 		...intent,
@@ -199,7 +201,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 		todos,
 		artifacts,
 		trace,
-		referenced_by
+		referenced_by,
+		checks
 	};
 }
 

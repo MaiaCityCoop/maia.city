@@ -569,6 +569,14 @@ function onTheTables() {
 		expect(row.agent).toBe('Claude Code');
 	});
 
+	test('a proven name is read by the access engine and by the one name helper, nowhere else', () => {
+		// Any other reader would lose an agent nobody confirmed, or decide access on its own.
+		const readers = spawnSync('git', ['grep', '-lF', 'user.client', '--', 'api'], {
+			encoding: 'utf8'
+		});
+		expect(readers.stdout.trim().split('\n')).toEqual(['api/access/index.ts', 'api/principal.ts']);
+	});
+
 	test('a confirmation is for the name that was shown, not for a later one', async () => {
 		// Registered by a signed-in person, so this client can rename itself.
 		const sly = await register(as('ada'), 'Cursor');
