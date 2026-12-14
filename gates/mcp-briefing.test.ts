@@ -5,6 +5,7 @@
 // No prompt leaves the machine for a cue. The renderer lives once, in api/brain/briefing.ts; the
 // maia mod that once woke and cued is deleted (I-282).
 import { beforeAll, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
 
@@ -138,4 +139,8 @@ test('claiming an intent cues what the brain holds about it; the JSON answer is 
 	expect(quiet).toHaveLength(1);
 	const read = await execute([{ op: 'intent.get', input: { intent: id }, fields: ['title'] }]);
 	expect(read).toHaveLength(1);
+});
+
+test('one renderer in api/brain/briefing.ts', () => {
+	expect(existsSync('api/brain/briefing.ts')).toBe(true);
 });

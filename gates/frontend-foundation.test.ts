@@ -3,6 +3,7 @@
 // primitives in +layout.svelte, and this slice's own files at 0 on G-353's measure
 // (gates/arch/frontend-copies.ts).
 import { expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
 const read = (f: string) => readFileSync(f, 'utf8');
@@ -68,4 +69,22 @@ test('tokens and global primitives live in +layout.svelte', () => {
 		'.pill'
 	])
 		expect(layout).toContain(primitive);
+});
+
+test("this slice's files are at 0 on G-353's measure", () => {
+	const r = spawnSync(process.execPath, ['gates/arch/frontend-copies.ts'], { encoding: 'utf8' });
+	expect(r.status).toBe(0);
+	const listed = r.stderr.split('\n').map((l) => l.split(':')[0]);
+	const slice = [
+		'src/lib/brain.ts',
+		'src/lib/intents.svelte.ts',
+		'src/lib/MailLane.svelte',
+		'src/lib/release-card.ts',
+		'src/lib/billing-view.ts',
+		'src/lib/blobs.ts',
+		'src/lib/data.svelte.ts',
+		'src/lib/Async.svelte'
+	];
+	const offenders = listed.filter((f) => slice.includes(f) || f.startsWith('src/lib/shell/'));
+	expect(offenders).toEqual([]);
 });

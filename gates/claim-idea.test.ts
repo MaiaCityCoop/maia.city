@@ -41,6 +41,12 @@ test('claiming changes nothing about what leaving idea needs', async () => {
 	expect((await run('intent.get', { intent: i.id })).state).toBe('idea');
 });
 
+test('an archived intent is still not claimable', async () => {
+	const i = await run('intent.create', { title: 'Dropped' });
+	await run('intent.move', { intent: i.id, state: 'archived' });
+	await expect(run('intent.claim', { intent: i.id })).rejects.toThrow('not_claimable');
+});
+
 test('every session is told to claim before its first edit, an idea too', async () => {
 	const { buildInstructions } = await import('../api/instructions');
 	const { getAdapters } = await import('../api/adapters');

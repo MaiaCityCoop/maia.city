@@ -24,6 +24,10 @@ const API = files('api');
 
 useLocal('one-door', { forge: recordingForge().forge });
 
+test('an op context is built only in api/ops/index.ts', () => {
+	expect(API.filter((f) => f !== 'api/ops/index.ts' && /\bcontextFor\(/.test(read(f)))).toEqual([]);
+});
+
 test('a system principal is built only at the door, and each is declared in groups.json', async () => {
 	const builders = API.filter(
 		(f) =>
