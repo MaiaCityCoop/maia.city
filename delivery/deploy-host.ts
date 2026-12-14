@@ -8,15 +8,9 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Pool } from 'pg';
-import {
-	required,
-	target,
-	deploymentSettings,
-	type pagesAccess,
-	type Vars,
-	type Target
-} from './target';
-import { pullBranch, verifyCli } from './neon';
+import { target, deploymentSettings, type pagesAccess, type Vars, type Target } from './target';
+import type { Branch } from './neon';
+import { stopwatch } from './pace';
 
 import { withDeploymentPreflight } from './authorization';
 import { trustedMigrations, verifyApi, verifyDeployment } from './deploy';
@@ -32,6 +26,8 @@ export type Host = {
 	review: (request: Request) => Promise<Response>;
 	root: string;
 	settings: NodeJS.ProcessEnv;
+	/** The target's checked connection, read with the pinned CLI before this delivery began. */
+	pull: () => Promise<Branch>;
 	execute: (request: Command) => Promise<string>;
 	read: (url: string, signal: AbortSignal) => Promise<Response>;
 	wait: (signal: AbortSignal) => Promise<void>;
@@ -64,7 +60,15 @@ export async function untilReady<T>(
 	}
 }
 
-type Package = Pick<ReturnType<typeof import('./deploy').prepareDeployment>, 'root' | 'candidate'>;
+// Work that may overlap. Every part ends before the result is judged, so none outlives the
+// workspace it uses, and one failure fails the whole.
+async function together(...work: Promise<unknown>[]) {
+	for (const part of await Promise.allSettled(work))
+		if (part.status === 'rejected') throw part.reason;
+}
+
+type Deployment = ReturnType<typeof import('./deploy').prepareDeployment>;
+type Package = Pick<Deployment, 'root' | 'candidate'>;
 async function prepareHost(
 	host: Host,
 	env: Target,
@@ -75,7 +79,7 @@ async function prepareHost(
 	neonKey: string,
 	liveDb: string
 ) {
-	const { root, settings } = host;
+	const { root } = host;
 	const { live } = target(env);
 	const base = { HOME: work, PATH: path, LANG: 'C', CI: 'true' };
 	const run = async (cmd: Command['cmd'], args: string[], cwd: string, vars: Vars = {}) => {
@@ -100,14 +104,7 @@ async function prepareHost(
 		throw Error('Trusted checkout changed');
 	const neon = (args: string[], vars: Vars = {}) =>
 		run('neon', args, work, { NEON_API_KEY: neonKey, ...vars });
-	verifyCli(await run('neon', ['--version'], work));
-	const { dest, database, realtime } = await pullBranch(
-		work,
-		env,
-		required(settings, 'MAIA_TARGET_PGHOST'),
-		true,
-		neon
-	);
+	const { dest, database, realtime } = await host.pull();
 	if ((new URL(database).hostname === liveDb) !== live) throw Error('Wrong migration target');
 	if (!realtime?.trim()) throw Error('Missing Realtime secret');
 	// Use the pinned installation's policy. The wrapper checks the prebuilt source
@@ -225,6 +222,52 @@ function assertInstallation(
 	if (auth.runner !== runner || realpathSync(root) !== root) throw Error('Untrusted installation');
 }
 
+// The three writes to the outside, each with its own time in the log. deployArchive decides which
+// waits for which.
+function remoteWrites(
+	at: {
+		host: Host;
+		env: Target;
+		plan: Deployment;
+		signal: AbortSignal;
+		secrets: Vars;
+		root: string;
+	},
+	{ run, neon, dest, realtime }: Awaited<ReturnType<typeof prepareHost>>,
+	push: () => Promise<unknown>
+) {
+	const { host, env, plan, signal, secrets, root } = at;
+	const read = (active: AbortSignal) => (url: string) => host.read(url, active);
+	const deployApi = async () => {
+		const spent = stopwatch();
+		await neon(['deploy', ...dest, '--no-env-pull', '-y'], {
+			...secrets,
+			NEON_REALTIME_SECRET: realtime,
+			MAIA_COMMIT: plan.candidate,
+			MAIA_BUNDLE: plan.bundle,
+			// The CLI asks whether the build is done every two seconds unless told otherwise.
+			NEON_FUNCTIONS_POLL_INTERVAL_MS: '500'
+		});
+		spent('API deployment');
+		await untilReady((active) => verifyApi(plan, env, read(active)), host, signal);
+		spent("Neon's switch to the new version");
+	};
+	const checkZernio = async () => {
+		const spent = stopwatch();
+		await run('bun', ['--no-env-file', 'scripts/zernio-webhook.ts'], root, {
+			ZERNIO_API_KEY: secrets.ZERNIO_API_KEY,
+			ZERNIO_WEBHOOK_SECRET: secrets.ZERNIO_WEBHOOK_SECRET
+		});
+		spent('Zernio check');
+	};
+	const publishSite = async () => {
+		const spent = stopwatch();
+		await push();
+		spent('site push');
+	};
+	return { read, deployApi, checkZernio, publishSite };
+}
+
 export async function deployArchive(
 	db: Pool,
 	env: Target,
@@ -234,6 +277,7 @@ export async function deployArchive(
 ) {
 	const { root, settings } = host;
 	const { runner, live, api, secrets, neonKey, pages, liveDb } = deploymentSettings(settings, env);
+	const took = stopwatch();
 	return withDeploymentPreflight(
 		db,
 		env,
@@ -241,6 +285,7 @@ export async function deployArchive(
 		archive,
 		root,
 		async (plan, auth, signal, reselect) => {
+			took('authorization and archive');
 			assertInstallation(host, snapshot, runner, auth);
 			const confirm = async (reserve = false) => {
 				if (live)
@@ -253,23 +298,17 @@ export async function deployArchive(
 			const work = join(plan.root, 'host');
 			mkdirSync(work, { mode: 0o700 });
 
-			const { git, run, neon, dest, database, realtime } = await prepareHost(
-				host,
-				env,
-				plan,
-				work,
-				runner,
-				signal,
-				neonKey,
-				liveDb
-			);
-			const { commit, ref } = await preparePages(env, plan, site, pages, git);
+			const tools = await prepareHost(host, env, plan, work, runner, signal, neonKey, liveDb);
+			took('workspace');
+			const { commit, ref } = await preparePages(env, plan, site, pages, tools.git);
+			took('site commit');
+			// Nothing below runs without this: on live it asks for the signature again.
 			await confirm(true);
-			await run('bun', ['--no-env-file', 'api/migrate.ts'], root, {
+			await tools.run('bun', ['--no-env-file', 'api/migrate.ts'], root, {
 				NEON_BRANCH: env,
 				API_URL: api,
-				DATABASE_URL: database,
-				NEON_REALTIME_SECRET: realtime,
+				DATABASE_URL: tools.database,
+				NEON_REALTIME_SECRET: tools.realtime,
 				...(live
 					? {
 							BETTER_AUTH_SECRET: secrets.BETTER_AUTH_SECRET,
@@ -279,30 +318,32 @@ export async function deployArchive(
 					: {})
 			});
 			await confirm();
-			await neon(['deploy', ...dest, '--no-env-pull', '-y'], {
-				...secrets,
-				NEON_REALTIME_SECRET: realtime,
-				MAIA_COMMIT: plan.candidate,
-				MAIA_BUNDLE: plan.bundle
-			});
-			const read = (active: AbortSignal) => (url: string) => host.read(url, active);
-			await untilReady((active) => verifyApi(plan, env, read(active)), host, signal);
-			await confirm();
-			if (live) {
-				await run('bun', ['--no-env-file', 'scripts/zernio-webhook.ts'], root, {
-					ZERNIO_API_KEY: secrets.ZERNIO_API_KEY,
-					ZERNIO_WEBHOOK_SECRET: secrets.ZERNIO_WEBHOOK_SECRET
-				});
-				await confirm();
-			}
-			await pages(plan.root, (url, auth) =>
-				git(['push', '--recurse-submodules=no', url, commit + ':' + ref], site, auth)
+			took('migrations');
+			const { read, deployApi, checkZernio, publishSite } = remoteWrites(
+				{ host, env, plan, signal, secrets, root },
+				tools,
+				() =>
+					pages(plan.root, (url, auth) =>
+						tools.git(['push', '--recurse-submodules=no', url, commit + ':' + ref], site, auth)
+					)
 			);
+			if (live) {
+				// People use this site: it is published only once the API it needs answers and the
+				// signature still stands. Zernio's check needs that API too, but not the site.
+				await deployApi();
+				await confirm();
+				await together(publishSite(), checkZernio());
+			} else {
+				// The staged site talks to Live's API, so it has nothing to wait for here.
+				await together(deployApi(), publishSite());
+			}
+			took('API and site');
 			const health = await untilReady(
 				(active) => verifyDeployment(plan, env, read(active)),
 				host,
 				signal
 			);
+			took('both served');
 			await confirm();
 			return { ...auth, health };
 		}
@@ -314,12 +355,14 @@ export async function applyDeployment(
 	env: Target,
 	snapshot: string,
 	archive: string,
-	settings: NodeJS.ProcessEnv
+	settings: NodeJS.ProcessEnv,
+	branch: Branch
 ) {
 	return deployArchive(db, env, snapshot, archive, {
 		review: (request) => fetch(request),
 		root: resolve(import.meta.dir, '..'),
 		settings,
+		pull: async () => branch,
 		execute: async ({ cmd, args, cwd, env, signal }) =>
 			(
 				await promisify(execFile)(cmd, args, {

@@ -1,6 +1,8 @@
 import { reviewProof } from '../../api/review-proof';
-import { realpathSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pullBranch } from '../../delivery/neon';
 import { deploymentRuntime } from '../../delivery/target';
 import type { Host } from '../../delivery/deploy-host';
 import { LIVE_API_URL, NEXT_API_URL } from '../../api/urls';
@@ -66,6 +68,18 @@ export function rehearsal(
 			}),
 		root: realpathSync(root),
 		settings,
+		// The real pull and its identity checks, answered by the stand-in CLI below.
+		pull: async () => {
+			const cwd = mkdtempSync(join(tmpdir(), 'maia-pull-'));
+			const { signal } = new AbortController();
+			try {
+				return await pullBranch(cwd, env, settings.MAIA_TARGET_PGHOST!, true, (args) =>
+					host.execute({ cmd: 'neon', args, cwd, env: { NEON_API_KEY: 'neon-test' }, signal })
+				);
+			} finally {
+				rmSync(cwd, { recursive: true, force: true });
+			}
+		},
 		execute: async (request) => {
 			calls.push(request);
 			const { cmd, args, cwd } = request;
@@ -79,7 +93,6 @@ export function rehearsal(
 				return 'a'.repeat(40);
 			}
 			if (cmd === 'neon') {
-				if (args[0] === '--version') return '9.15.3';
 				if (args[0] === 'env')
 					writeFileSync(
 						args.at(-1)!,
