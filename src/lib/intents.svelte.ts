@@ -36,7 +36,14 @@ export type ClaimRow = {
 	expires_at: string;
 };
 
-export type Todo = { id: string; title: string; done: boolean; dropped?: string | null };
+export type Todo = {
+	id: string;
+	title: string;
+	done: boolean;
+	dropped?: string | null;
+	/** I-463: the gates that prove it, by id. */
+	proofs?: string[];
+};
 export type Artifact = {
 	id: string;
 	kind: string;
@@ -109,6 +116,8 @@ export type IntentDetail = IntentCard & {
 	goal: string;
 	research: string;
 	todos: Todo[];
+	/** I-463: what verifying its current commit showed; missing in an answer stored before. */
+	checks?: import('./done-when').IntentChecks;
 	artifacts: Artifact[];
 	trace: Trace[];
 	gates: Gate[];

@@ -13,6 +13,7 @@ import { intentKey, intentId } from './intent-edit';
 import { TRACE_COLUMNS } from './trace';
 import { defineOp, type OpContext, one } from './registry';
 import { UNMET, waitsOf } from './needs';
+import { checksOf, PROOFS } from './intent-checks';
 import {
 	DELEGATE,
 	DELIVERY_FROM,
@@ -146,9 +147,9 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		)
 	);
-	const [todos, artifacts, trace, [claim], referenced_by] = await Promise.all([
+	const [todos, artifacts, trace, [claim], referenced_by, checks] = await Promise.all([
 		ctx.db.query(
-			`SELECT t.id, t.title, t.done, t.dropped FROM ref r JOIN todo t ON t.id = r.to_id
+			`SELECT t.id, t.title, t.done, t.dropped, ${PROOFS} FROM ref r JOIN todo t ON t.id = r.to_id
 					 WHERE r.from_id = $1 AND r.rel = 'todo' ORDER BY r.position`,
 			[id]
 		),
@@ -181,7 +182,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 					   OR i.id IN (SELECT a.to_id FROM ref a WHERE a.from_id = r.from_id AND a.rel = 'about')
 					 WHERE r.to_id = $1 AND r.rel = 'about' AND i.id <> $1 ORDER BY i.seq`,
 			[id]
-		)
+		),
+		checksOf(ctx, id)
 	]);
 	return {
 		...intent,
@@ -190,7 +192,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 		todos,
 		artifacts,
 		trace,
-		referenced_by
+		referenced_by,
+		checks
 	};
 }
 

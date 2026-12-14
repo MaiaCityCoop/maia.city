@@ -36,6 +36,16 @@ async function refuseDelivered(ctx: OpContext, intent: string) {
 	if (row) throw new OpError(403, 'gate_pipeline: retire the gate on an intent instead');
 }
 
+/** The intents a todo belongs to; none for anything else. */
+async function ownersOf(ctx: OpContext, todo: string) {
+	const rows = await ctx.db.query<{ id: string }>(
+		`SELECT i.id FROM ref r JOIN intent i ON i.id = r.from_id
+		 WHERE r.to_id = $1 AND r.rel = 'todo' ORDER BY i.id`,
+		[todo]
+	);
+	return rows.map((r) => r.id);
+}
+
 // Lock the todo before reading its owners. Otherwise a simultaneous link to a
 // pinned intent could miss a reopen, with each operation seeing the old state.
 function editTodo<T>(
@@ -48,15 +58,7 @@ function editTodo<T>(
 		const { done } = await one(
 			t.db.query<{ done: boolean }>('SELECT done FROM todo WHERE id=$1 FOR UPDATE', [id])
 		);
-		const owners = from
-			? await intentsAmong(t, [from])
-			: (
-					await t.db.query<{ id: string }>(
-						`SELECT i.id FROM ref r JOIN intent i ON i.id = r.from_id
-			 WHERE r.to_id = $1 AND r.rel = 'todo' ORDER BY i.id`,
-						[id]
-					)
-				).map((r) => r.id);
+		const owners = from ? await intentsAmong(t, [from]) : await ownersOf(t, id);
 		return fenced(t, owners, (locked) => edit(locked, owners, done));
 	});
 }
@@ -67,7 +69,9 @@ async function editRef<T>(
 	edit: (t: OpContext, open: boolean) => Promise<T>
 ) {
 	if (i.rel === 'todo') return editTodo(ctx, i.to, (t, _, done) => edit(t, !done), i.from);
-	return fenced(ctx, await intentsAmong(ctx, [i.from]), (t) => edit(t, false));
+	// A link from a todo (the gate that proves it) is an edit of the intent the todo belongs to.
+	const owners = [...(await intentsAmong(ctx, [i.from])), ...(await ownersOf(ctx, i.from))];
+	return fenced(ctx, owners, (t) => edit(t, false));
 }
 
 async function requireDrop(ctx: OpContext, owners: string[]) {
@@ -158,7 +162,7 @@ export const intentRefOps = [
 		name: 'ref.add',
 		kind: 'mutation',
 		description:
-			'Link two existing entities: rel is todo, artifact, requires (intent -> gate) or about (trace -> anything).',
+			'Link two existing entities: rel is todo, artifact, requires (intent -> gate) or about (trace -> anything, todo -> the gate that proves it).',
 		input: reference,
 		run: async (ctx, i) => {
 			return editRef(ctx, i, async (ctx, open) => {

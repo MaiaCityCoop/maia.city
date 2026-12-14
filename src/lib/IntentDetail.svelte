@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Read-only: everything here is written by agents through the MCP.
 	import IntentNotes from './IntentNotes.svelte';
-	import IntentTodos from './IntentTodos.svelte';
+	import DoneWhen from './DoneWhen.svelte';
 	import { action, op, visibleInterval } from './data.svelte';
 	import { ago, short } from './format';
 	import { onMount } from 'svelte';
@@ -34,12 +34,12 @@
 	let intent = $state<IntentDetail | null>(null);
 
 	/**
-	 * I-69: the intent's gates and the global guidelines by Skill, as collapsible items with a count
-	 * and a pass state. I-87: every Skill starts collapsed.
+	 * I-69: the intent's own gates by Skill, collapsed (I-87). I-463: their state is in Done when, and
+	 * the general checks are one line there; this keeps what each gate is.
 	 */
 	const skillGroups = $derived(
 		[...SKILLS, null].flatMap((skill) => {
-			const gates = (intent?.gates ?? []).filter((g) => (g.skill ?? null) === skill);
+			const gates = (intent?.gates ?? []).filter((g) => g.required && (g.skill ?? null) === skill);
 			if (!gates.length) return [];
 			const own = gates.filter((g) => g.required).length;
 			const state = gates.some((g) => g.pass === false)
@@ -121,7 +121,7 @@
 		</div>
 	</section>
 
-	<IntentTodos todos={intent.todos} done={counts.done} />
+	<DoneWhen {intent} {onGate} />
 	<IntentNotes {intent} />
 {:else if !load.error}
 	<p class="empty flush" role="status">Loading...</p>
@@ -163,52 +163,54 @@
 				{ label: 'Merged', value: !intent.phase && intent.merge_sha ? mergeLink : '' }
 			]}
 		/>
-		<AsideSection heading="Gates by Skill">
-			{#each skillGroups as group (group.skill)}
-				<details class="skill">
-					<summary>
-						<span
-							class="state radius-circle"
-							class:pass={group.state === 'pass'}
-							class:fail={group.state === 'fail'}
-						></span>
-						<span class="skill-name">{group.skill}</span>
-						<span class="count text-sm">{group.gates.length}</span>
-						{#if group.own}
-							<span class="own-count text-sm">{group.own} of this intent</span>
-						{/if}
-					</summary>
-					<ul class="gates list text-copy">
-						{#each group.gates as g (g.id)}
-							<li class:own={g.required}>
-								<GateRow
-									name={g.name}
-									title={g.title}
-									description={g.description}
-									status={g.pass === true
-										? 'pass'
-										: g.pass === false
-											? 'fail'
-											: g.runner === 'review' || g.runner === 'manual'
-												? 'guideline'
-												: 'not measured'}
-									meta={[
-										g.runner,
-										g.strength,
-										g.required ? 'this intent' : g.scope === 'global' ? 'global' : ''
-									]
-										.filter(Boolean)
-										.join(' · ')}
-									onOpen={onGate}
-								/>
-							</li>
-						{:else}
-							<p class="empty flush">No gates referenced yet.</p>
-						{/each}
-					</ul>
-				</details>
-			{/each}
-		</AsideSection>
+		{#if skillGroups.length}
+			<AsideSection heading="Its gates">
+				{#each skillGroups as group (group.skill)}
+					<details class="skill">
+						<summary>
+							<span
+								class="state radius-circle"
+								class:pass={group.state === 'pass'}
+								class:fail={group.state === 'fail'}
+							></span>
+							<span class="skill-name">{group.skill}</span>
+							<span class="count text-sm">{group.gates.length}</span>
+							{#if group.own}
+								<span class="own-count text-sm">{group.own} of this intent</span>
+							{/if}
+						</summary>
+						<ul class="gates list text-copy">
+							{#each group.gates as g (g.id)}
+								<li class:own={g.required}>
+									<GateRow
+										name={g.name}
+										title={g.title}
+										description={g.description}
+										status={g.pass === true
+											? 'pass'
+											: g.pass === false
+												? 'fail'
+												: g.runner === 'review' || g.runner === 'manual'
+													? 'guideline'
+													: 'not measured'}
+										meta={[
+											g.runner,
+											g.strength,
+											g.required ? 'this intent' : g.scope === 'global' ? 'global' : ''
+										]
+											.filter(Boolean)
+											.join(' · ')}
+										onOpen={onGate}
+									/>
+								</li>
+							{:else}
+								<p class="empty flush">No gates referenced yet.</p>
+							{/each}
+						</ul>
+					</details>
+				{/each}
+			</AsideSection>
+		{/if}
 
 		<AsideSection heading="Artifacts">
 			<ul class="artifacts list">
