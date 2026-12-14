@@ -6,7 +6,7 @@ import type { User } from '../api/identity';
 import { gateDef } from './helpers/fixtures';
 import { actors, useLocal } from './helpers/local';
 
-const { ctx, run, sql } = useLocal('delegated-work');
+const { ctx, run, sql, provide } = useLocal('delegated-work');
 const TOKENS = ['', '_2', '_3'].map((n) => `MAIA_CLOUD_WORKER_FIRE_TOKEN${n}`);
 const as = (session: string): User => ({ ...actors.agent, session });
 
@@ -200,4 +200,44 @@ test("the open page's live row changes with its trace, todos, claim, question an
 	const still = await row();
 	await call(worker);
 	expect(await row()).toBe(still);
+});
+
+test('a worker cannot hand work on through avenMAIA either', async () => {
+	const { worker } = await working('Sends her ahead', 'worker-f');
+	// No start may be open here: while one is, every unknown session is refused anyway.
+	await sql(
+		`update forge_outbox set parked_at = parked_at - interval '1 day' where kind = 'start'`
+	);
+	const { id } = await run('intent.create', { title: 'Wanted by the worker' });
+	const call = { op: 'intent.delegate', input: { intent: id, to: 'claude' } };
+	const ask = async (by?: User) => {
+		const replies = [
+			{
+				content: null,
+				tool_calls: [
+					{
+						id: 'c1',
+						type: 'function',
+						function: { name: 'execute', arguments: JSON.stringify({ calls: [call] }) }
+					}
+				]
+			},
+			{ content: 'I passed it on.' },
+			{ content: 'I could not.' },
+			{ content: 'I could not.' }
+		];
+		provide('ai', {
+			chat: async () => ({
+				message: { role: 'assistant', ...replies.shift()! },
+				verified: true,
+				receiptId: null
+			})
+		} as never);
+		await run('maia.chat', { message: 'Give it to claude' }, by).finally(() =>
+			provide('ai', null as never)
+		);
+		return (await run('intent.get', { intent: id })).delegate_to;
+	};
+	expect(await ask(worker)).toBeNull();
+	expect(await ask()).toBe('claude');
 });

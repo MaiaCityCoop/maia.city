@@ -1,3 +1,4 @@
+import { agentName } from '../principal';
 import { assertRevisionEditable } from './delivery';
 // I-8: agents pull work. A session claims an intent under a lease and keeps it alive with
 // heartbeats; nobody else may take it meanwhile. The token rises with every new holder, so
@@ -20,7 +21,7 @@ import { CLAIM_LOCK, transaction } from './tx';
 const token = z.number().int().positive();
 
 const who = (ctx: OpContext) =>
-	ctx.user.agent ? (ctx.user.client ?? ctx.user.name) : ctx.user.name;
+	ctx.user.agent ? (agentName(ctx.user) ?? ctx.user.name) : ctx.user.name;
 
 /** How many of the newest trace records the brief names. */
 const BRIEF_TRACE = 10;
@@ -116,7 +117,7 @@ export const claimOps = [
 					[
 						id,
 						holder,
-						ctx.user.agent ? (ctx.user.client ?? null) : null,
+						ctx.user.agent ? agentName(ctx.user) : null,
 						ctx.user.name,
 						ctx.user.id,
 						// A delegated task's lease is always the short one, so its end says when it last called.
