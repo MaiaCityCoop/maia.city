@@ -104,6 +104,7 @@ function neon() {
 						address: (s) => NEXT_API_URL.replace('-api.', `-${s}.`),
 						read: () => readActive(ctx.db.pool),
 						send: (url, init) => request(new Request(url, init)),
+						now: clock,
 						pause: async () => {}
 					})
 				);
@@ -112,7 +113,7 @@ function neon() {
 			expect(env.MAIA_SLOT.value).toBe(slot);
 			const { commit, bundle } = { commit: env.MAIA_COMMIT.value!, bundle: env.MAIA_BUNDLE.value! };
 			const before = functions.get(slot);
-			const now = behindDoor(key, { commit, bundle }, api(commit, bundle, over.health));
+			const now = behindDoor(key, { commit, bundle }, api(commit, bundle, over.health), clock);
 			let calls = 0;
 			functions.set(slot, (r) => (before && over.remembered?.(++calls) ? before(r) : now(r)));
 			await over.installed?.(slot);
@@ -141,11 +142,14 @@ function neon() {
 	return { deliver, served, functions, log, front, request };
 }
 beforeEach(async () => {
+	skew = 0;
 	await sql('delete from delivery.front_door');
 	await sql('insert into delivery.front_door default values');
 });
-/** The pointer is read again after a second; a fresh door reads it at once. */
-const second = () => Bun.sleep(1_050);
+/** The door reads the pointer again after a second; its clock is moved, nobody waits. */
+let skew = 0;
+const second = async () => void (skew += 1_000);
+const clock = () => Date.now() + skew;
 
 test('the first delivery puts the door in front without a gap, the next ones take turns', async () => {
 	const n = neon();
@@ -233,7 +237,7 @@ test('two deliveries at once: the one that was overtaken is red and changes noth
 	const { slot } = (await readActive(ctx.db.pool))!;
 	n.functions.set(
 		slot,
-		behindDoor(key, { commit: hex('b', 40), bundle: hex('b') }, () => new Response('b ran'))
+		behindDoor(key, { commit: hex('b', 40), bundle: hex('b') }, () => new Response('b ran'), clock)
 	);
 	expect(await n.served()).toBe(503);
 });
