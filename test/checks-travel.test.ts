@@ -575,3 +575,21 @@ test('a proposal that became looser than what is in force stays out, and a metri
 	expect([v.job!.tip, v.job!.conflicts]).toEqual([null, [loose.change]]);
 	expect(await force()).toEqual(strict);
 });
+
+test('a difference nobody accounts for is refused, never shown as nothing', async () => {
+	const { checkChanges, policyPlan } = await import('../api/ops/policy-plan');
+	const set = await policyPlan(ctx, []);
+	expect(await checkChanges(ctx, set, [])).toEqual([]);
+	const fewer = { ...set, required: set.required.slice(1), versions: set.versions };
+	await expect(checkChanges(ctx, fewer, [])).rejects.toThrow('unexplained_check_change');
+	// A check that is active but not in force cannot leave unseen either.
+	const loose = await define('loose', ALWAYS, {
+		intent: (await run('intent.create', { title: 'L' })).id
+	});
+	await sql("update gate set state='active',def_hash=$2 where id=$1", [loose.id, loose.def_hash]);
+	const { id } = await run('intent.create', { title: 'Retires it', state: 'working' });
+	await run('gate.retire', { id: loose.id, intent: id });
+	const { assertDerivable } = await import('../api/ops/policy-plan');
+	await expect(assertDerivable(ctx, id)).rejects.toThrow('unexplained_check_change');
+	await sql("update gate set state='draft' where id=$1", [loose.id]);
+});
