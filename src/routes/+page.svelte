@@ -20,7 +20,8 @@
 	import ArtifactView from '#lib/ArtifactView.svelte';
 	import { readRoute, type Route, type View } from '#lib/views.ts';
 	import Waitlist from '#lib/Waitlist.svelte';
-	import { shouldReload } from '#lib/release.ts';
+	import { setReloadBusy, shouldReload } from '#lib/release.ts';
+	import LazyView from '#lib/LazyView.svelte';
 
 	let me = $state<Me | null>(null);
 	let loading = $state(true);
@@ -51,10 +52,12 @@
 		history.pushState(null, '', url);
 		scrollTo(0, 0);
 	}
+	const toGame = () => go({ v: 'game' });
 	const isAdmin = $derived(me?.role === 'admin');
 	const view = $derived<View>(route.v);
 	/** I-30: the avenMAIA chat, opened from the nav pill's star. */
 	let chatOpen = $state(false);
+	setReloadBusy(() => chatOpen); // I-474: a view's "Try again" never reloads over an open chat.
 	/** I-72: a tab in the background switches to a new release while nobody looks. */
 	function reloadIfAway() {
 		if (
@@ -158,31 +161,36 @@
 				</section>
 			{:else if me && view === 'journey'}
 				<!-- I-146: the onboarding, for everyone signed in; its own chunk. -->
-				{#await import('#lib/Journey.svelte') then { default: Journey }}
-					<Journey onGame={() => go({ v: 'game' })} />
-				{/await}
+				<LazyView load={() => import('#lib/Journey.svelte')} props={{ onGame: toGame }} />
 			{:else if me && view === 'profile'}
 				<!-- I-236: your own account, for everyone signed in; its own chunk. -->
-				{#await import('#lib/Profile.svelte') then { default: Profile }}
-					<Profile role={me.role} onChanged={loadMe} onSignOut={signOut} />
-				{/await}
+				<LazyView
+					load={() => import('#lib/Profile.svelte')}
+					props={{ role: me.role, onChanged: loadMe, onSignOut: signOut }}
+				/>
 			{:else if me && !isAdmin}
 				<!-- I-135: travelers see their membership here; I-159: the way to citizenship is the journey. -->
 				{#if view === 'membership'}
-					{#await import('#lib/Membership.svelte') then { default: Membership }}
-						<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />
-					{/await}
+					<LazyView load={() => import('#lib/Membership.svelte')}>
+						{#snippet children(Membership)}
+							<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />
+						{/snippet}
+					</LazyView>
 				{:else if view === 'game'}
 					<!-- I-159: "Become a citizen" leads to the journey, never straight to the checkout. -->
-					{#await import('#lib/GameScreen.svelte') then { default: GameScreen }}
-						<GameScreen onMembership={() => go({ v: 'journey' })} />
-					{/await}
+					<LazyView load={() => import('#lib/GameScreen.svelte')}>
+						{#snippet children(GameScreen)}
+							<GameScreen onMembership={() => go({ v: 'journey' })} />
+						{/snippet}
+					</LazyView>
 				{:else}
 					<!-- I-159: a signed-in person lands on the journey at their level. -->
 					<Waitlist>
-						{#await import('#lib/Journey.svelte') then { default: Journey }}
-							<Journey onGame={() => go({ v: 'game' })} />
-						{/await}
+						<LazyView load={() => import('#lib/Journey.svelte')}>
+							{#snippet children(Journey)}
+								<Journey onGame={() => go({ v: 'game' })} />
+							{/snippet}
+						</LazyView>
 					</Waitlist>
 				{/if}
 			{:else if me}
@@ -191,51 +199,60 @@
 				{:else if view === 'identities'}
 					<!-- I-189: every author, with its accounts; its own chunk, fetched when opened. -->
 					{#key route.p}
-						{#await import('#lib/Identities.svelte') then { default: Identities }}
-							<Identities
-								identity={route.p}
-								onOpen={(p) => go({ v: 'identities', p })}
-								onClose={() => go({ v: 'identities' })}
-								onArtifact={(r) => go({ v: 'artifacts', r })}
-							/>
-						{/await}
+						<LazyView
+							load={() => import('#lib/Identities.svelte')}
+							props={{
+								identity: route.p,
+								onOpen: (p) => go({ v: 'identities', p }),
+								onClose: () => go({ v: 'identities' }),
+								onArtifact: (r) => go({ v: 'artifacts', r })
+							}}
+						/>
 					{/key}
 				{:else if view === 'home'}
 					<Dashboard role={me.role} onGo={(v) => go({ v })} />
 				{:else if view === 'brain'}
 					<!-- I-145: the Brain notebook is its own chunk, fetched when opened. -->
-					{#await import('#lib/BrainView.svelte') then { default: BrainView }}
-						<BrainView
-							kind={route.k ?? 'memories'}
-							memory={route.m}
-							onKind={(k) => go({ v: 'brain', k })}
-							onMemory={(m) => go({ v: 'brain', k: route.k, m })}
-						/>
-					{/await}
+					<LazyView load={() => import('#lib/BrainView.svelte')}>
+						{#snippet children(BrainView)}
+							<BrainView
+								kind={route.k ?? 'memories'}
+								memory={route.m}
+								onKind={(k) => go({ v: 'brain', k })}
+								onMemory={(m) => go({ v: 'brain', k: route.k, m })}
+							/>
+						{/snippet}
+					</LazyView>
 				{:else if view === 'membership'}
 					<!-- I-159: admins go through the same onboarding as everyone. -->
-					{#await import('#lib/Membership.svelte') then { default: Membership }}
-						<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />
-					{/await}
+					<LazyView load={() => import('#lib/Membership.svelte')}>
+						{#snippet children(Membership)}
+							<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />
+						{/snippet}
+					</LazyView>
 				{:else if view === 'game'}
-					{#await import('#lib/GameScreen.svelte') then { default: GameScreen }}
-						<GameScreen onMembership={() => go({ v: 'journey' })} />
-					{/await}
+					<LazyView load={() => import('#lib/GameScreen.svelte')}>
+						{#snippet children(GameScreen)}
+							<GameScreen onMembership={() => go({ v: 'journey' })} />
+						{/snippet}
+					</LazyView>
 				{:else if view === 'flows'}
 					<!-- I-263: every flow, admins only; its own chunk, fetched when opened. -->
-					{#await import('#lib/Flows.svelte') then { default: Flows }}
-						<Flows />
-					{/await}
+					<LazyView load={() => import('#lib/Flows.svelte')} />
 				{:else if view === 'inbox'}
 					<!-- I-148: every mail, admins only; its own chunk, fetched when opened. -->
-					{#await import('#lib/Inbox.svelte') then { default: Inbox }}
-						<Inbox mail={route.m} onMail={(m) => go({ v: 'inbox', m })} />
-					{/await}
+					<LazyView load={() => import('#lib/Inbox.svelte')}>
+						{#snippet children(Inbox)}
+							<Inbox mail={route.m} onMail={(m) => go({ v: 'inbox', m })} />
+						{/snippet}
+					</LazyView>
 				{:else if view === 'stories'}
 					<!-- I-127: the Stories view is its own chunk, fetched when opened. -->
-					{#await import('#lib/StoriesView.svelte') then { default: StoriesView }}
-						<StoriesView story={route.c} onStory={(c) => go({ v: 'stories', c })} />
-					{/await}
+					<LazyView load={() => import('#lib/StoriesView.svelte')}>
+						{#snippet children(StoriesView)}
+							<StoriesView story={route.c} onStory={(c) => go({ v: 'stories', c })} />
+						{/snippet}
+					</LazyView>
 				{:else if view === 'gates' && route.g}
 					{#key route.g}
 						<GateView
@@ -271,9 +288,10 @@
 						/>
 					{/key}
 				{:else}
-					{#await import('#lib/IntentBoard.svelte') then { default: IntentBoard }}
-						<IntentBoard onOpen={(i) => go({ v: 'intents', i })} />
-					{/await}
+					<LazyView
+						load={() => import('#lib/IntentBoard.svelte')}
+						props={{ onOpen: (i) => go({ v: 'intents', i }) }}
+					/>
 				{/if}
 			{:else}
 				<!-- Our sign-in is drawn for the navy brand, so it keeps a navy card on the paper app. -->

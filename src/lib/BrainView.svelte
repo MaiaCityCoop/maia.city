@@ -7,6 +7,7 @@
 	import { action, op, query, visibleInterval } from './data.svelte';
 	import { ago } from './format';
 	import BrainDetail from './BrainDetail.svelte';
+	import LazyView from './LazyView.svelte';
 	import BrainScreens from './BrainScreens.svelte';
 	import * as b from './brain';
 	import './brain-notebook.css';
@@ -118,9 +119,11 @@
 				<p class="error" role="alert">{error}</p>
 			{/if}
 			{#if mind}
-				{#await import('./BrainGraph.svelte') then Graph}
-					<Graph.default {memory} onMemory={(id: string) => onMemory(id)} />
-				{/await}
+				<LazyView load={() => import('./BrainGraph.svelte')}>
+					{#snippet children(Graph)}
+						<Graph {memory} onMemory={(id: string) => onMemory(id)} />
+					{/snippet}
+				</LazyView>
 			{:else if screen}
 				{#key screen}
 					<BrainScreens {screen} {tick} onMemory={(id) => onMemory(id)} />
