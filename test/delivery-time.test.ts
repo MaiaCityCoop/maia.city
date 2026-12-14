@@ -1,4 +1,4 @@
-// I-457: from submitted to live in at most 180 s of machine time, the signature not counted. Live
+// I-457: from submitted to live within the hard limit of machine time, the signature not counted. Live
 // reads the time from its own records, so no change can report its own. A slow delivery stops the
 // next signature until the delivery is faster; it never stops an installation.
 import { beforeEach, expect, test } from 'bun:test';
@@ -164,6 +164,10 @@ test('a missing time is not a pass, and a signed installation is never held up',
 	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow:740');
 	await timed(third, 100, 5, 40);
 	expect(await run('release.pending')).toMatchObject({ name: expect.stringMatching(/^S-/) });
+});
+
+test('the limit only goes down from 8 minutes', () => {
+	expect(LIMIT).toBeLessThanOrEqual(480);
 });
 
 test('the board says why nothing can be signed', async () => {
