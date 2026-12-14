@@ -310,6 +310,10 @@ test('I-462: every card between idea and live says its step, its round and since
 	);
 	expect(status({ phase: 'deploying', ...verified, released_at: before(1) })).toBe('Deploying 1m');
 	expect(status({ pr_number: null })).toBe('Waits for a builder 10h');
+	expect(status({ pr_number: null, state: 'defined' })).toBe('Waits for a builder 10h');
+	// What was delivered before there were phases, and an idea, wait for nobody.
+	for (const state of ['live', 'archived', 'idea'])
+		expect(status({ pr_number: null, state })).toBeNull();
 	expect(status({ pr_number: 7 })).toBeNull(); // its pull request says the reason
 	expect(prBadge(waitingReason(pr, null), { ...pr, pushed_at: before(30) }, now).text).toBe(
 		'Waits for READY 30m'

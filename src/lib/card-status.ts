@@ -30,7 +30,7 @@ export function cardStatus(i: Card, claimed: boolean, now: number, given = false
 	if (
 		i.phase ||
 		i.reviewing ||
-		i.state === 'idea' ||
+		(i.state !== 'defined' && i.state !== 'working') ||
 		claimed ||
 		given ||
 		i.delegate_to ||
