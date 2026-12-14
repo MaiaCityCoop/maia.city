@@ -13,6 +13,7 @@ export type PrFacts = {
 	approved?: { branch: string; head: string; review: string };
 	/** Fresh lookup only: open into main, no draft, nobody refused it. Live's own review binds to it. */
 	open?: { branch: string; head: string };
+	/** GitHub's word about main. Stored and shown nowhere as a reason (I-486): live checks the base. */
 	conflict: boolean;
 	review: boolean;
 	queued: boolean;
@@ -31,14 +32,16 @@ export type PrSnapshot = {
 	revision: 'ready' | 'checking' | 'paused' | 'conflict' | 'failed' | 'verified' | 'blocked' | null;
 };
 
-// GitHub can surface a blocker, but only Live can verify a revision.
+// GitHub can surface a blocker, but only Live can verify a revision. I-486: a conflict is live's,
+// found against the verified base. GitHub's conflict with main (facts.conflict) is no reason: after
+// a squash into main it reports one for a branch whose content merges cleanly.
 export function prStatus(facts: PrFacts | undefined, revision: PrSnapshot['revision'] = null) {
 	const failed = (reason: string) => ({ state: 'failed' as const, reason });
 	const pending = (reason: string) => ({ state: 'pending' as const, reason });
 	if (!facts) return pending('PR state not read');
 	if (revision === 'failed' || revision === 'paused')
 		return failed(`Live verification ${revision}`);
-	if (facts.conflict || revision === 'conflict') return failed('merge conflict');
+	if (revision === 'conflict') return failed('merge conflict');
 	if (facts.changes_requested) return failed('review changes requested');
 	const names = (state: PrCheck['state']) =>
 		facts.checks
