@@ -15,9 +15,11 @@ WebAssembly), in-process and throwaway.
 | `next`: staging                       | Neon branch `next`   | https://next.maia.city            |
 | `live`: production, owns all accounts | Neon branch `live`   | https://maia.city                 |
 
-Flow: `feat/*` → PR → `main` → PR → `next` → PR → `live`. `main` is integration only (CI on
-PGlite). Pushing to `next` or `live` migrates that database, deploys its API with `neon deploy`
-and publishes its site (`live` → this repo's Pages, `next` → `MaiaCityCoop/next.maia.city`).
+Flow: branch → reviewed PR → `intent.submit` → Live verifies a snapshot → `next` → passkey
+signature → `live`. `cloud/worker.md` says how to work on an intent, `delivery/README.md` how a
+snapshot is verified, signed and deployed. A deployment migrates that environment's database,
+deploys its API and publishes its site (`live` → this repo's Pages, `next` →
+`MaiaCityCoop/next.maia.city`).
 `next` keeps its data between deploys; run the **Reset next** workflow to start it over.
 
 ## One account system, roles per environment
@@ -52,8 +54,8 @@ The adapters are the only place where environments differ:
 | Live queries | Neon Realtime, sealed queries | PGlite live queries over SSE                              |
 | Files        | Neon Object Storage           | a folder on disk, signed URLs                             |
 
-`test/contract.test.ts` is one contract for both: CI runs it on PGlite, and every `next` deploy
-runs it against Neon.
+`test/contract.test.ts` is one contract for both: CI runs it on PGlite, and
+`neon-contract.yml` runs it against Neon before a deployment to `next` is observed.
 
 ## Storage
 
@@ -99,7 +101,7 @@ what the brain holds about it.
 1. Add `db/migrations/env/NNNN_what.sql` (or `accounts/` for account-only tables, live only).
 2. Add or change operations in `api/ops/`.
 3. `bun run test` runs migrations + operations + MCP on PGlite in seconds.
-4. PR → `main` (CI) → `next` (real Neon) → `live`.
+4. Submit the reviewed PR: its snapshot goes to `next` (real Neon), then to `live` once signed.
 
 Never change a migration that has run on `next` or `live`; add a new one.
 
