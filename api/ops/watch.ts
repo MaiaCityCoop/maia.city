@@ -128,16 +128,18 @@ export async function watch(ctx: OpContext, now = Date.now()) {
  * that cannot be read says so; it never reads as running.
  */
 export async function clockStopped(ctx: Pick<OpContext, 'db'>, now = Date.now()) {
-	const [last, measured] = await Promise.all([
-		lastRun(ctx, now),
-		ctx.db
-			.query<{ at: string | null }>('SELECT max(measured_at) AS at FROM watch_signal')
-			.then(([r]) => (r?.at ? new Date(r.at).getTime() : null))
-			.catch((error: unknown) => {
-				log('warn', 'watch.unread', { error });
-				return undefined;
-			})
-	]);
+	const measuredAt = async () => {
+		try {
+			const [r] = await ctx.db.query<{ at: string | null }>(
+				'SELECT max(measured_at) AS at FROM watch_signal'
+			);
+			return r?.at ? new Date(r.at).getTime() : null;
+		} catch (error) {
+			log('warn', 'watch.unread', { error });
+			return undefined;
+		}
+	};
+	const [last, measured] = await Promise.all([lastRun(ctx, now), measuredAt()]);
 	if (measured === undefined)
 		return "The watcher's readings cannot be read, so a stopped clock is not seen.";
 	return stopped({ now, missed: last.missed, last_run: last.at, measured_at: measured });

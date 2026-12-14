@@ -1,17 +1,23 @@
 <script lang="ts">
 	// I-473: a stopped clock reaches whoever is signed in, on every page, not only the health card.
 	import { API_URL } from './api';
-	import { clockBanner } from './clock-banner';
+	import { bannerText, clockBanner } from './clock-banner';
 	import { query } from './data.svelte';
 
 	const health = query(
-		async () => clockBanner(await (await fetch(`${API_URL}/health`, { cache: 'no-store' })).json()),
+		async () => {
+			const res = await fetch(`${API_URL}/health`, { cache: 'no-store' });
+			if (!res.headers.get('content-type')?.includes('json'))
+				throw new Error(`/health ${res.status}`);
+			return clockBanner(await res.json());
+		},
 		{ every: 60_000 }
 	);
+	const text = $derived(bannerText(health));
 </script>
 
-{#if health.value}
-	<p class="clock text-sm" role="alert">{health.value}</p>
+{#if text}
+	<p class="clock text-sm" role="alert">{text}</p>
 {/if}
 
 <style>

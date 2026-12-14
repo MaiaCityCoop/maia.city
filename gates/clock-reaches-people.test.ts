@@ -1,14 +1,17 @@
-// I-473: the clock cannot report its own stop. /health says it on every read, without failing a
-// release, and every signed-in board page shows it.
-import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+// I-473: the clock cannot report its own stop. /health says it on every plain read, without failing
+// or slowing a release, and every signed-in board page shows it.
+import { afterAll, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { compile } from 'svelte/compiler';
+import { render } from 'svelte/server';
 import { useLocal } from '../test/helpers/local';
-import { clockBanner } from '../src/lib/clock-banner';
+import { bannerText, clockBanner, UNREACHED } from '../src/lib/clock-banner';
 
 const { sql } = useLocal('gate-clock-reaches-people');
-const health = async () => {
+const health = async (path = '/health', maxAge = 0) => {
 	const { app } = await import('../api/index');
-	const res = await app.request('/health');
+	const res = await app.request(path, {}, { clockMaxAgeMs: maxAge });
 	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 };
 
@@ -26,6 +29,10 @@ test('/health says nothing where no clock ever ran, and since when once it stopp
 	expect(halted.status).toBe(200);
 	expect(halted.body.ok).toBe(true);
 	expect(halted.body.stopped).toStartWith('The clock has not run since ');
+	// The readiness probe a release waits on never reads the clock.
+	const probe = await health('/health?ready=1');
+	expect(probe.body).toMatchObject({ ok: true, ready: true });
+	expect(probe.body).not.toHaveProperty('stopped');
 
 	// It runs again and the watcher measured: nothing to say.
 	await sql(
@@ -36,7 +43,38 @@ test('/health says nothing where no clock ever ran, and since when once it stopp
 	expect((await health()).body.stopped).toBeNull();
 });
 
-test('a store that fails or hangs reads as unseen, never as running, and leaks no error', async () => {
+test('one reading serves every reader for its age: public reads cannot flood the store', async () => {
+	const { getAdapters, setAdapters } = await import('../api/adapters');
+	const { clockHealth } = await import('../api/ops/index');
+	const adapters = getAdapters();
+	let reads = 0;
+	setAdapters({
+		...adapters,
+		db: {
+			...adapters.db,
+			query: (async (text: string, params?: unknown[]) => {
+				reads++;
+				return adapters.db.query(text, params);
+			}) as typeof adapters.db.query
+		}
+	});
+	try {
+		const now = Date.now();
+		await clockHealth({ maxAgeMs: 0, now });
+		const first = reads;
+		expect(first).toBeGreaterThan(0);
+		await Promise.all(
+			Array.from({ length: 20 }, (_, i) => clockHealth({ maxAgeMs: 30_000, now: now + i }))
+		);
+		expect(reads).toBe(first);
+		await clockHealth({ maxAgeMs: 30_000, now: now + 30_000 });
+		expect(reads).toBe(2 * first);
+	} finally {
+		setAdapters(adapters);
+	}
+});
+
+test('a store that fails, hangs or is missing reads as unseen, never as running, and leaks nothing', async () => {
 	const { getAdapters, setAdapters } = await import('../api/adapters');
 	const { clockHealth } = await import('../api/ops/index');
 	const adapters = getAdapters();
@@ -52,8 +90,11 @@ test('a store that fails or hangs reads as unseen, never as running, and leaks n
 
 		setAdapters({ ...adapters, db: { ...adapters.db, query: () => new Promise(() => {}) } });
 		const started = Date.now();
-		expect(await clockHealth(50)).toContain('cannot be read');
+		expect(await clockHealth({ ms: 50, maxAgeMs: 0 })).toContain('cannot be read');
 		expect(Date.now() - started).toBeLessThan(1_000);
+
+		setAdapters({ ...adapters, db: undefined as never });
+		expect(await clockHealth({ maxAgeMs: 0 })).toContain('cannot be read');
 	} finally {
 		setAdapters(adapters);
 	}
@@ -68,17 +109,54 @@ test('a store that fails or hangs reads as unseen, never as running, and leaks n
 	}
 });
 
-test('every signed-in page shows what /health says, and nothing while the clock runs', () => {
+const dir = mkdtempSync(join(import.meta.dir, '../node_modules/.cache-clock-banner-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+test('every signed-in page draws what /health says, and says so when it cannot read it', async () => {
 	expect(clockBanner({ ok: true, stopped: null })).toBeNull();
 	expect(clockBanner({ ok: true })).toBeNull();
 	expect(clockBanner(null)).toBeNull();
-	expect(clockBanner({ stopped: 'The clock has not run since 2026-12-14 10:05 UTC.' })).toBe(
-		'The clock has not run since 2026-12-14 10:05 UTC.'
-	);
+	expect(bannerText({ value: 'stopped', error: 'network' })).toBe(UNREACHED);
+
+	const built = await Bun.build({
+		entrypoints: ['src/lib/ClockBanner.svelte'],
+		outdir: dir,
+		target: 'bun',
+		external: ['svelte', 'svelte/*'],
+		plugins: [
+			{
+				name: 'svelte',
+				setup(b) {
+					// The reading stands in for what query() holds after reading /health.
+					b.onResolve({ filter: /\/data\.svelte$/ }, () => ({ path: 'data', namespace: 'stub' }));
+					b.onResolve({ filter: /^\.\/api$/ }, () => ({ path: 'api', namespace: 'stub' }));
+					b.onLoad({ filter: /^data$/, namespace: 'stub' }, () => ({
+						contents: 'export const query = () => globalThis.clockRead;',
+						loader: 'js'
+					}));
+					b.onLoad({ filter: /^api$/, namespace: 'stub' }, () => ({
+						contents: "export const API_URL = '';",
+						loader: 'js'
+					}));
+					b.onLoad({ filter: /\.svelte$/ }, ({ path }) => ({
+						contents: compile(readFileSync(path, 'utf8'), { generate: 'server', filename: path }).js
+							.code,
+						loader: 'js'
+					}));
+				}
+			}
+		]
+	});
+	const Banner = (await import(built.outputs[0]!.path)).default;
+	const draw = (value: string | null, error: string | null = null) => {
+		Object.assign(globalThis, { clockRead: { value, error, loading: false } });
+		return render(Banner, { props: {} }).body;
+	};
+	const stop = 'The clock has not run since 2026-12-14 10:05 UTC.';
+	expect(draw(stop)).toMatch(/<p[^>]*role="alert"[^>]*>The clock has not run since 2026-12-14/);
+	expect(draw(null)).not.toContain('<p');
+	expect(draw(stop, 'network')).toContain(UNREACHED);
+
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	expect(page).toMatch(/<Shell[^>]*>\s*\{#if me\}\s*<ClockBanner \/>\s*\{\/if\}/);
-	const banner = readFileSync('src/lib/ClockBanner.svelte', 'utf8');
-	expect(banner).toContain('/health');
-	expect(banner).toContain('clockBanner(');
-	expect(banner).toContain('role="alert"');
 });
