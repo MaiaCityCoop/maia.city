@@ -120,7 +120,9 @@
 			{/if}
 			{#if mind}
 				<LazyView load={() => import('./BrainGraph.svelte')}>
-					{#snippet children(Graph)}<Graph {memory} onMemory={(id: string) => onMemory(id)} />{/snippet}
+					{#snippet children(Graph)}
+						<Graph {memory} onMemory={(id: string) => onMemory(id)} />
+					{/snippet}
 				</LazyView>
 			{:else if screen}
 				{#key screen}

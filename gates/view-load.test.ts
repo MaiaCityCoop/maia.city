@@ -26,8 +26,8 @@ test('no view is fetched by a bare {#await import()}: every one goes through Laz
 	const files = [...svelteFiles('src/routes'), ...svelteFiles('src/lib')];
 	// Every dynamic import() in a component is the load of a LazyView, nothing else.
 	const bare = files.flatMap((f) =>
-		[...read(f).matchAll(/(.{0,30})\bimport\s*\(/g)]
-			.filter((m) => !/<LazyView load=\{\(\) => $/.test(m[1]))
+		[...read(f).matchAll(/([\s\S]{0,30})\bimport\s*\(/g)]
+			.filter((m) => !/<LazyView\s+load=\{\(\) => $/.test(m[1]))
 			.map((m) => `${f}: ${m[0]}`)
 	);
 	expect(bare).toEqual([]);
@@ -45,7 +45,7 @@ test('no view is fetched by a bare {#await import()}: every one goes through Laz
 		'IntentBoard'
 	])
 		expect(page).toMatch(
-			new RegExp(`<LazyView load=\\{\\(\\) => import\\('#lib/${view}\\.svelte'\\)\\}`)
+			new RegExp(`<LazyView\\s+load=\\{\\(\\) => import\\('#lib/${view}\\.svelte'\\)\\}`)
 		);
 	expect(read('src/lib/BrainView.svelte')).toMatch(
 		/<LazyView load=\{\(\) => import\('\.\/BrainGraph\.svelte'\)\}/
@@ -67,6 +67,10 @@ test('LazyView has a failure path: it says what failed and offers a retry', () =
 	expect(lazy).toMatch(/const busy = reloadBusy\(\);/);
 	expect(lazy).toMatch(/\bbusy,\n/);
 	expect(lazy.match(/location\.reload/g)).toHaveLength(1);
+	// Drawn by the page's children, or else as the loaded component with its props.
+	expect(lazy).toMatch(
+		/\{#if children\}\s*\{@render children\(loaded\.default\)\}\s*\{:else\}\s*<loaded\.default \{\.\.\.props/
+	);
 	// A release blocked by the open chat says how out: close the chat.
 	expect(failed).toMatch(/\{#if updated\.current && busy\(\)\}[\s\S]*Close the chat/);
 	// The page hands in the chat as what a reload would lose.

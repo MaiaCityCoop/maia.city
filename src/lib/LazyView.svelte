@@ -1,13 +1,21 @@
-<script lang="ts" generics="T">
+<script lang="ts" generics="T extends Component<any>">
 	// I-474: a view fetched when it is opened (its own chunk). Offline, or in a tab open across a
 	// release (the old file answers 404), it says so and offers a retry instead of breaking the app.
 	// The retry follows retryView (release.ts): a fresh page after a release, else the file again.
-	import type { Snippet } from 'svelte';
+	// A view is drawn with its props, or by children when the page spells its markup out.
+	import type { Component, ComponentProps, Snippet } from 'svelte';
 	import { updated } from '$app/state';
 	import { reloadBusy, retryView } from './release';
 
-	let { load, children }: { load: () => Promise<{ default: T }>; children: Snippet<[T]> } =
-		$props();
+	let {
+		load,
+		props,
+		children
+	}: {
+		load: () => Promise<{ default: T }>;
+		props?: ComponentProps<T>;
+		children?: Snippet<[T]>;
+	} = $props();
 	const busy = reloadBusy();
 	let attempt = $state(0);
 	const view = $derived.by(() => {
@@ -27,7 +35,11 @@
 {#await view}
 	<p class="empty" role="status">Loading…</p>
 {:then loaded}
-	{@render children(loaded.default)}
+	{#if children}
+		{@render children(loaded.default)}
+	{:else}
+		<loaded.default {...props as ComponentProps<T>} />
+	{/if}
 {:catch}
 	<div class="error" role="alert">
 		{#if updated.current && busy()}
