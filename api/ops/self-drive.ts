@@ -9,7 +9,6 @@ import { LIVE } from '../principal';
 import { nextStep, ROUNDS, WAITING } from '../shared';
 import { wake } from './advance';
 import { noWorker } from './agents';
-import { waitsForDelivery } from './delivery-time';
 import { lockIntent } from './intent-edit';
 import { post } from './letters';
 import { putQuestion, STOP } from './questions';
@@ -118,7 +117,6 @@ const WHY: Record<string, string> = {
 };
 
 async function submit(ctx: OpContext, r: Standing) {
-	if (await waitsForDelivery(ctx, r)) return false;
 	const { branch, pr_number: pr, head } = r;
 	try {
 		await submitReviewed(ctx, r.intent_id, { head }, { branch, pr, token: null });

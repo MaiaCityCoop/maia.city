@@ -8,7 +8,6 @@ export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
 import type { Revision, State } from './stages';
 import {
 	type Brake,
-	type DeliveryFacts,
 	type PrFacts,
 	type Question,
 	type ReviewFacts,
@@ -32,8 +31,6 @@ export type IntentCard = Revision & {
 	/** I-49: the question it waits on a person for, shown on its card. */
 	needs_decision?: string | null;
 	waits?: { name: string; level: string; state: string }[] | null;
-	/** I-462: what the delivery does now, which can keep an approved commit outside. */
-	lane?: DeliveryFacts | null;
 	progress?: import('./progress').Counts;
 };
 

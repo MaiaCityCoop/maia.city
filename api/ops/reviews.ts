@@ -2,9 +2,8 @@
 // Each is one trace record with a named fact in its data. No op lets a caller write that data, so a
 // sentence in a trace never counts. The records are read here, by every op and by the board's feed.
 import { IS_HOLDABLE } from '../intent-lifecycle';
-import { type Beside, type DeliveryFacts, nextStep, type ReviewFacts } from '../shared';
+import { type Beside, nextStep, type ReviewFacts } from '../shared';
 import type { OpContext } from './registry';
-import { LANE } from './delivery-time';
 import { UNMET } from './needs';
 import { BRAKE_SQL } from './start-brake';
 
@@ -64,7 +63,6 @@ export type Standing = ReviewFacts &
 		/** For live's own letters. Nobody else reads a whole session id. */
 		builder_session: string | null;
 		revision: string | null;
-		lane: DeliveryFacts;
 	};
 
 export const standings = (ctx: OpContext, ids: string[] | null = null) =>
@@ -73,8 +71,7 @@ export const standings = (ctx: OpContext, ids: string[] | null = null) =>
 		  (SELECT session FROM trace WHERE id = q.ready) AS builder_session,
 		  c.id::text AS revision, c.state AS revision_state, c.head AS revision_head, c.phase,
 		  (SELECT json_agg(json_build_object('name', 'I-' || x.seq, 'level', n.level, 'state', x.state) ORDER BY x.seq)
-		   FROM intent_need n JOIN intent x ON x.id = n.need_id WHERE n.intent_id = i.id AND ${UNMET}) AS waits,
-		  ${LANE} AS lane
+		   FROM intent_need n JOIN intent x ON x.id = n.need_id WHERE n.intent_id = i.id AND ${UNMET}) AS waits
 		 FROM (${REVIEWS_SQL}) q JOIN intent i ON i.id = q.intent_id
 		 LEFT JOIN delivery.board c ON c.intent = q.intent_id
 		 WHERE ($1::uuid[] IS NULL OR q.intent_id = ANY($1::uuid[])) AND c.phase IS DISTINCT FROM 'live'`,

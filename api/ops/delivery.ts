@@ -15,7 +15,7 @@ export const DISPLAY_PHASE = `coalesce(d.phase, CASE WHEN ${STATE_IN('i.state', 
  THEN 'needs reconciliation' END)`;
 
 /** I-462: the newest of two facts: live accepted READY, or its review approved it. */
-export const REVIEWING = `(SELECT CASE t.data->>'fact' WHEN 'ready' THEN 'ready' ELSE 'approved' END FROM ref r
+const REVIEWING = `(SELECT CASE t.data->>'fact' WHEN 'ready' THEN 'ready' ELSE 'approved' END FROM ref r
  JOIN trace t ON t.id = r.from_id WHERE r.to_id = i.id AND r.rel = 'about' AND (t.data->>'fact' = 'ready'
  OR (t.data->>'fact' = 'review' AND t.data->>'verdict' = 'ready')) ORDER BY t.seq DESC LIMIT 1)`;
 /** A branch, a pull request or work on its trace: what was begun is no idea any more. */

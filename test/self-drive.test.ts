@@ -320,8 +320,9 @@ test('only the reviewer live started for this READY, or a person, gives the appr
 			await expect(review(w, who, { task: shown })).rejects.toThrow('not_reviewer');
 		await expect(review(w, { ...actors.agent, session: null })).rejects.toThrow('no_session');
 		// avenMAIA is an agent like any other: what a person writes to her is no person's verdict.
-		const maia = { ...as(`maia-${w.pr}`), client: 'avenMAIA', words: 'Approve it' };
-		await expect(review(w, maia, { task: undefined })).rejects.toThrow('not_reviewer');
+		const { asMaia } = await import('../api/principal');
+		for (const maia of [asMaia(person, 'Approve it'), asMaia(w.builder, 'Approve it')])
+			await expect(review(w, maia, { task: undefined })).rejects.toThrow('not_reviewer');
 		// Even the builder that somehow learned the id does not review its own work.
 		await expect(review(w, w.builder)).rejects.toThrow('own_work');
 		expect(await changes(w)).toEqual([]);
@@ -878,56 +879,27 @@ async function signed(tip: string) {
 		);
 	};
 }
-/** What refuses the signature of a changed check: api/ops/policy.ts, delivery_busy. */
-const busy = async () =>
-	(
-		await sql(`select 1 where exists(select from delivery.change where state in ('ready','checking'))
- or exists(select from delivery.snapshot where state='green' and id>coalesce((select max(snapshot) from delivery.release where observed is not null),0))`)
-	).length > 0;
-async function approved(files?: File[]) {
+async function approved() {
 	const w = await claimed();
-	if (files) changed.set(w.head, files);
 	await ready(w);
 	await review(w, as(`approves-${w.pr}`));
 	return w;
 }
 
-test('a change on next and a signature for the delivery can never block each other', async () => {
+test('an approved commit is submitted at once, while a release installs and after a slow one too', async () => {
 	const { BOARD_SQL } = await import('../api/ops/intents');
 	const { columnOf } = await import('../src/lib/stages');
-	const column = async (w: Work) => {
-		const card = (await sql(BOARD_SQL)).find((c) => c.id === w.id);
-		return columnOf(card, false);
-	};
-	const before = await approved();
-	expect(await changes(before)).toHaveLength(1);
+	await approved();
 	const confirm = await signed(sha(5001));
-
-	// A release is being installed and its time is open: it may turn out too slow.
 	const during = await approved();
-	expect((await get(during)).review.says).toBe(
-		'approved, waits for the release that is being installed'
-	);
-	expect(await column(during)).toBe('merged');
-	await confirm(900);
-	await pass();
-	await pass();
-	const says = (await get(during)).review.says;
-	expect(says).toContain('waits for the change that makes the delivery fast again');
-	expect(await changes(during)).toEqual([]);
-	expect(await busy()).toBe(false); // so the owner can sign the changed check now
-
-	const repairs = await approved([edit('api/ops/advance.ts')]);
-	expect(await changes(repairs)).toEqual([{ head: repairs.head, state: 'ready' }]);
-	await pass();
 	expect(await changes(during)).toEqual([{ head: during.head, state: 'ready' }]);
-	const both = await signed(sha(5002)); // one snapshot carries the repair and what waited for it
-	await both(60);
-	expect(await busy()).toBe(false);
-
-	// Nothing is held any more once a delivery was fast enough.
+	await confirm(900);
+	const { slowDelivery } = await import('../api/ops/delivery-time');
+	expect(await slowDelivery(ctx)).not.toBeNull(); // the card warns of it, and nothing is held
 	const after = await approved();
 	expect(await changes(after)).toEqual([{ head: after.head, state: 'ready' }]);
+	const card = (await sql(BOARD_SQL)).find((c) => c.id === after.id);
+	expect(columnOf(card, false)).toBe('merged');
 });
 
 test('both roles read one list of questions, and live asks exactly that list', async () => {

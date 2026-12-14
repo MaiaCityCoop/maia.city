@@ -288,12 +288,6 @@ test('I-462: every card between idea and live says its step, its round and since
 	expect(said({ ...yes, gates: true })).toBe('Waits for your signature on the checks · 3m');
 	const waits = [{ name: 'I-459', level: 'merged', state: 'working' }];
 	expect(said(yes, { waits })).toBe('Waits for I-459 · 3m');
-	const lane = { installing: false, last_delivery: { seconds: 300, limit: 420 } };
-	expect(said(yes, { lane })).toBe('Submitting · 3m');
-	expect(said(yes, { lane: { ...lane, installing: true } })).toBe('Waits for the release · 3m');
-	expect(said(yes, { lane: { ...lane, last_delivery: { seconds: 900, limit: 420 } } })).toBe(
-		'Waits for the delivery · 3m'
-	);
 	expect(said(yes, { revision_head: A, revision_state: 'ready' })).toBeNull();
 	for (const revision_state of ['failed', 'conflict', 'paused'])
 		expect(said(yes, { revision_head: A, revision_state })).toBe('Repair 2 of 3 · 3m');
@@ -402,7 +396,7 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 	let walked = 0;
 
 	const walk = (axes: Record<string, readonly unknown[]>) => {
-		for (const { revision, waits, lane, ...more } of every(axes)) {
+		for (const { revision, waits, ...more } of every(axes)) {
 			const r = { ...FACTS, ready_at: ago(80), ...more } as ReviewFacts;
 			const card = {
 				...{ state: 'working' as const, state_since: ago(99), pr_number: 7, reviewing: 'ready' },
@@ -412,8 +406,7 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 							phase: PHASE[revision as string] ?? 'building'
 						}
 					: {}),
-				waits: (waits ?? null) as never,
-				lane: (lane ?? null) as never
+				waits: (waits ?? null) as never
 			};
 			const n = nextStep(r, card, NOW);
 			const badge = reviewBadge(r, card, NOW);
@@ -506,11 +499,6 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 		todos: [0, 2],
 		gates: [false, true],
 		waits: [null, [{ name: 'I-459', level: 'merged', state: 'working' }]],
-		lane: [
-			null,
-			{ installing: true, last_delivery: null },
-			{ installing: false, last_delivery: { seconds: 900, limit: 420 } }
-		],
 		refused: [null, 'a reason']
 	});
 	expect(untrue).toEqual([]);

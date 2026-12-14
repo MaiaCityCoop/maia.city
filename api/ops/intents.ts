@@ -21,12 +21,10 @@ import {
 	PHASE_SINCE,
 	UNOBSERVED,
 	QUESTION,
-	REVIEWING,
 	REVISION_FIELDS,
 	REVISION_FROM,
 	type Revision
 } from './delivery';
-import { LANE } from './delivery-time';
 import { offsetOf, paged, PAGING } from './page';
 import { taskState, underWay } from '../shared';
 import { questionOf } from './questions';
@@ -91,7 +89,6 @@ const COUNTS = `(SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
 export const BOARD_SQL = `SELECT i.id, i.seq, i.title, i.description, i.state, i.position, i.branch, i.pr_number,
 i.updated_at, i.state_since, ${DELEGATE}, ${QUESTION} AS needs_decision,
 ${REVISION_FIELDS}, ${COLUMN_FIELDS}, ${PHASE_SINCE},
-CASE WHEN ${STATE_IN('i.state', HOLDABLE)} AND ${REVIEWING} = 'approved' THEN ${LANE} END AS lane,
 (SELECT json_agg(json_build_object('name','I-' || x.seq,'level',n.level,'state',x.state) ORDER BY x.seq)
  FROM intent_need n JOIN intent x ON x.id=n.need_id
  WHERE n.intent_id=i.id AND ${STATE_IN('i.state', HOLDABLE)} AND ${UNMET}) AS waits,

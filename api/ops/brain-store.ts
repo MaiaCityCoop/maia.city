@@ -1,5 +1,6 @@
 // I-97 The brain's store helpers: every database call of the brain lives under api/ops (G-34), and
 // later brains (recall, consolidation, wake, view) build on these rather than repeat them.
+import { agentName } from '../principal';
 import * as z from 'zod';
 import type { Memory } from '../brain';
 import { reconsolidate } from '../brain';
@@ -24,7 +25,7 @@ export const tx = <T>(ctx: OpContext, fn: (q: Q) => Promise<T>): Promise<T> =>
 
 /** Who writes: the agent's client and the person it acts for. */
 export const author = (ctx: OpContext) => ({
-	agent: ctx.user.agent ? (ctx.user.client ?? ctx.user.name) : '',
+	agent: ctx.user.agent ? (agentName(ctx.user) ?? ctx.user.name) : '',
 	person: ctx.user.name
 });
 export const sessionOf = (ctx: OpContext, given?: string) =>

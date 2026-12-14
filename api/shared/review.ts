@@ -79,23 +79,12 @@ export type ReviewFacts = {
 	} | null;
 };
 
-/** What can hold an approved commit outside (api/ops/delivery-time.ts, waitsForDelivery). */
-export type DeliveryFacts = {
-	/** A signed release is being installed. */
-	installing: boolean;
-	last_delivery: { seconds: number | null; limit: number | null } | null;
-};
-const tooSlow = ({ last_delivery: l }: DeliveryFacts) =>
-	!!l?.limit && (l.seconds === null || l.seconds > l.limit);
-export const deliveryHolds = (r: DeliveryFacts) => r.installing || tooSlow(r);
-
 /** What the same card knows of the submission and of the intents it needs first. */
 export type Beside = {
 	phase?: string | null;
 	revision_head?: string | null;
 	revision_state?: string | null;
 	waits?: Parameters<typeof waitText>[0] | null;
-	lane?: DeliveryFacts | null;
 };
 
 export type ReviewStep = 'review' | 'changes' | 'approved' | 'submitted';
@@ -333,20 +322,13 @@ function approved(facts: Read): Next {
 			r.todos === 1 ? '1 open todo' : `${r.todos} open todos`,
 			'approved, but not all its todos are done'
 		);
-	const waits = (word: string, says: string, act?: 'submit') =>
-		say({
-			...(act && { act }),
+	if (i.waits?.length)
+		return say({
 			on: 'others',
-			word,
-			says: `approved, waits for ${says}`,
+			word: `Waits for ${i.waits[0]!.name}`,
+			says: `approved, waits for ${waitText(i.waits)}`,
 			tone: 'busy'
 		});
-	if (i.waits?.length) return waits(`Waits for ${i.waits[0]!.name}`, waitText(i.waits));
-	// Live tries all the same: only it can read whether this is the change the delivery waits for.
-	if (i.lane && deliveryHolds(i.lane))
-		return i.lane.installing
-			? waits('Waits for the release', 'the release that is being installed', 'submit')
-			: waits('Waits for the delivery', 'the change that makes the delivery fast again', 'submit');
 	const submit = { act: 'submit', on: 'live' } as const;
 	return r.refused
 		? say({
