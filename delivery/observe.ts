@@ -2,6 +2,7 @@
 import { audience, observedReport, stageReport } from '../api/ops/snapshot';
 import { call, oidcToken } from '../scripts/live-call';
 import { prepareDeployment, verifyDeployment } from './deploy';
+import { wakeLive } from './pace';
 
 const {
 	SNAPSHOT: snapshot,
@@ -36,6 +37,7 @@ try {
 		body
 	);
 	if (!/^[a-f0-9]{64}$/.test(result.receipt)) throw Error('Missing stage receipt');
+	await wakeLive(); // what waited for this deployment may start
 } finally {
 	plan.cleanup();
 }

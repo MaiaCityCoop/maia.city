@@ -1,7 +1,7 @@
 // I-291: the Proposal review at a glance. One compact card per intent the release carries: what
 // needs attention (a loosened or retired gate) stands out and comes first; everything else is
 // quiet and one tap away. The rules for the card live here; SignRelease.svelte only draws them.
-import { duration, plural } from './format';
+import { duration, plural, stopwatch } from './format';
 
 export type GateChange = {
 	name: string;
@@ -130,6 +130,8 @@ export type Release = {
 	supersedes?: string;
 	approvals?: string[];
 	digest: string;
+	/** The last delivery was too slow, and this release may pass because it works on that. */
+	slow?: { seconds: number | null; limit: number; riders: string[] } | null;
 	candidate: string;
 	artifact: string;
 	stage: { run_id: string; evidence: string };
@@ -153,8 +155,24 @@ export function completeRenewal(r: Release) {
 	);
 }
 
+/** How the last delivery missed its limit. */
+export const slowLine = (seconds: number | null, limit: number) =>
+	`The last delivery ${seconds ? `took ${stopwatch(seconds)}` : 'has no measured time'}. The limit is ${stopwatch(limit)} without your signature.`;
+
+/** Why this release passes the limit all the same, and what it brings along. */
+export function exceptionLine({ slow, intents }: Pick<Release, 'slow' | 'intents'>) {
+	if (!slow) return '';
+	const names = intents.filter((i) => slow.riders.includes(i.id)).map((i) => i.name);
+	const along = names.length ? ` It also brings along ${names.join(', ')}.` : '';
+	return `${slowLine(slow.seconds, slow.limit)} This release may pass because it changes the delivery itself.${along}`;
+}
+
 export function reviewFailure(code: string) {
-	switch (code.split(':')[0]) {
+	const [reason, seconds, limit] = code.split(':');
+	switch (reason) {
+		case 'delivery_too_slow': {
+			return `${slowLine(Number(seconds) || null, Number(limit))} Nothing new can be signed until the delivery itself is faster.`;
+		}
 		case 'review_unavailable':
 			return 'PR reviews could not be verified. Check again when GitHub is available.';
 		case 'unreviewed_head':
