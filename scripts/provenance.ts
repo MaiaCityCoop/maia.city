@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { REPOSITORY, snapshotWorkflow } from '../api/urls';
 
-export function attestation(phase: 'initial' | 'snapshot') {
+function attestation() {
 	const [path, digest, sha, ...extra] = process.argv.slice(2);
 	if (
 		!path ||
@@ -14,8 +14,6 @@ export function attestation(phase: 'initial' | 'snapshot') {
 		!/^(?!0{40}$)[a-f0-9]{40}$/.test(sha)
 	)
 		throw Error('Expected release archive, SHA-256 and trusted main SHA');
-	const ref = 'refs/heads/main';
-	const workflow = `.github/workflows/${phase === 'initial' ? 'initial-build.yml' : snapshotWorkflow}`;
 	const command = [
 		'gh',
 		'attestation',
@@ -24,20 +22,20 @@ export function attestation(phase: 'initial' | 'snapshot') {
 		'--repo',
 		REPOSITORY,
 		'--signer-workflow',
-		`${REPOSITORY}/${workflow}`,
+		`${REPOSITORY}/.github/workflows/${snapshotWorkflow}`,
 		'--source-ref',
-		ref,
+		'refs/heads/main',
 		'--source-digest',
 		sha,
 		'--signer-digest',
 		sha,
 		'--deny-self-hosted-runners'
 	];
-	return { path, digest, sha, ref, workflow, command };
+	return { path, digest, command };
 }
 
 if (import.meta.main) {
-	const { path, digest, command } = attestation('snapshot');
+	const { path, digest, command } = attestation();
 	if (createHash('sha256').update(readFileSync(path)).digest('hex') !== digest)
 		throw Error('Unexpected release archive digest');
 	const verified = Bun.spawnSync(command, {

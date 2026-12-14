@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test';
 import { fixtureGit } from './helpers/git';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { defHash } from '../api/gates/def-hash';
 import { parsePreview, PREVIEW_COLUMNS } from '../api/gates/preview';
-import { bind, plan, sourceHash } from '../api/gates/snapshot';
+import { bind, plan, restore, sourceHash, type Plan } from '../api/gates/snapshot';
+import { testFile, verifySources } from '../delivery/verify';
+import { batches } from '../scripts/gate-measure';
 import { scannerTree } from './helpers/scanner-tree';
 
 const path = 'test/check.test.ts';
@@ -113,5 +115,39 @@ test('rehearsal checks the committed bytes and never adds missing gates', () => 
 		expect(run(preview('extra.test.ts')).stderr.toString()).toContain('Untracked source');
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+test('shuffled rehearsal inputs produce the same ordered two-lane batches as Live', () => {
+	const ws = realpathSync(mkdtempSync(join(tmpdir(), 'maia-order-')));
+	try {
+		const inventory = Array.from({ length: 6 }, (_, index) => {
+			const path = `gate-${index}.test.ts`;
+			const bytes = Buffer.from(path);
+			writeFileSync(join(ws, path), bytes);
+			return testFile(sourceHash(bytes), path);
+		}).sort((a, b) => b.key.localeCompare(a.key));
+		const policy = inventory.slice(0, 4);
+		const rehearsal = plan(policy, inventory);
+		const extra = rehearsal.candidate.map((g) => g.key);
+		expect(extra).toEqual(
+			inventory
+				.slice(4)
+				.map((g) => g.key)
+				.sort()
+		);
+		const live = restore({
+			policy: rehearsal.policy,
+			required: rehearsal.required,
+			extra,
+			definitions: inventory
+		});
+		const groups = (p: Plan) =>
+			batches(verifySources(ws, { checks: [...p.protected, ...p.candidate] }), 2);
+		expect(groups(rehearsal)).toEqual(groups(live));
+		expect(rehearsal).toEqual(live);
+		expect(plan([...policy].reverse(), [...inventory].reverse())).toEqual(live);
+	} finally {
+		rmSync(ws, { recursive: true, force: true });
 	}
 });
