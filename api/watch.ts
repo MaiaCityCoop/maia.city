@@ -29,10 +29,53 @@ export const THRESHOLDS = {
 	outbox_parked: 0,
 	/** Each hard ceiling's use in the last hour (harness.metrics' ceilings). */
 	ceiling: 0.8,
+	/** Scheduled runs in the last hour that failed or never ended. */
+	runs_broken: 0,
 	snapshot: 0
 } as const;
 export const change = (now: number | null, before: number | null) =>
 	now === null || before === null ? null : now - before;
+/** I-447: what the clock did not do: slots without a run (count in a row), or one broken run. */
+export type Gap = {
+	path: string;
+	kind: 'missed' | 'failed' | 'unfinished';
+	from: number;
+	count: number;
+	cause: string;
+};
+const minute = (at: number) => new Date(at).toISOString().slice(11, 16);
+const moment = (at: number) => `${new Date(at).toISOString().slice(0, 10)} ${minute(at)}`;
+/** "/jobs/actors 2026-12-14 10:05 to 10:07 UTC, 3 runs: S-9 was being installed". */
+export const gapLine = (g: Gap) =>
+	`${g.path} ${
+		g.count > 1
+			? `${moment(g.from)} to ${minute(g.from + (g.count - 1) * 60_000)} UTC, ${g.count} runs`
+			: `${moment(g.from)} UTC`
+	}: ${g.cause}`;
+
+/** Slots the clock may be behind before it counts as stopped, and how long a watch may be due. */
+const CLOCK_BEHIND = 3;
+const WATCH_DUE_MS = 25 * 60_000;
+/**
+ * I-447: whether the clock or the watcher on it has stopped. It is said when health is read, because
+ * neither can report its own stop. Null where nothing was ever logged or measured: no clock runs there.
+ */
+export function stopped(f: {
+	now: number;
+	missed: number;
+	last_run: number | null;
+	measured_at: number | null;
+}): string | null {
+	const at = (ms: number) => `${moment(ms)} UTC`;
+	if (f.last_run === null) return null;
+	if (f.missed >= CLOCK_BEHIND)
+		return `The clock has not run since ${at(f.last_run)}. The readings are from before.`;
+	if (f.measured_at === null) return 'The clock runs, but the watcher has never measured anything.';
+	return f.now - f.measured_at > WATCH_DUE_MS
+		? `The clock runs, but the watcher has measured nothing since ${at(f.measured_at)}.`
+		: null;
+}
+
 const watched = ['failed', 'conflicts', 'expired'] as const;
 type Counts = Record<(typeof watched)[number], number | null>;
 
@@ -60,6 +103,8 @@ export type WatchFacts = {
 		error?: string | null;
 	}[];
 	ceilings: { name: string; used: number | null; limit: number; use: number | null }[];
+	/** What the clock did not do in the last hour; null when its log is empty. */
+	runs?: Gap[] | null;
 	quality: Counts & { before: Counts; missing: string[] | null };
 };
 
@@ -144,6 +189,8 @@ function outboxSignals(f: WatchFacts): Signal[] {
 
 export function signalsOf(f: WatchFacts): Signal[] {
 	const q = f.quality;
+	const missed = f.runs?.filter((g) => g.kind === 'missed') ?? [];
+	const broken = f.runs?.filter((g) => g.kind !== 'missed');
 	return [
 		signal(
 			'claims_expired',
@@ -161,8 +208,18 @@ export function signalsOf(f: WatchFacts): Signal[] {
 				`ceiling:${c.name}`,
 				c.use,
 				THRESHOLDS.ceiling,
-				c.used === null ? 'unknown' : `used ${c.used} of ${c.limit} in the last hour`
+				c.used === null
+					? 'unknown'
+					: c.name === 'neon_schedule_missed' && missed.length
+						? missed.map(gapLine).join('; ')
+						: `used ${c.used} of ${c.limit} in the last hour`
 			)
+		),
+		signal(
+			'runs_broken',
+			broken?.length ?? null,
+			THRESHOLDS.runs_broken,
+			broken ? broken.map(gapLine).join('; ') || 'none' : 'unknown'
 		),
 
 		...watched.map((k) => {

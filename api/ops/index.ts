@@ -14,7 +14,7 @@ import { contentPublishOps } from './content-publish';
 import { brainViewOps } from './brain-view';
 import { contentOps } from './content';
 import * as modules from './modules';
-import { logRun, takeSlot } from './job-runs';
+import { endRun, takeSlot } from './job-runs';
 import { observed } from './observe';
 import { OpError, type Emit, type Op, type OpContext } from './registry';
 
@@ -115,14 +115,14 @@ export const verifyAs = (provider: Provider & SystemId, req: Request): Promise<I
 
 /**
  * I-308, I-277, I-335: one scheduled job through the door: its path's slot first (null: too soon,
- * nothing done), then its op run as the schedule, then the run logged (ok or not).
+ * nothing done), then its op run as the schedule, then how it ended logged (ok or not).
  */
 export async function runJob(path: string, runtime?: Runtime): Promise<{ result: unknown } | null> {
 	const job = JOBS[path];
 	if (!job) throw new OpError(404, 'not_found');
 	const ctx = contextFor(SYSTEMS.schedule, runtime);
-	if (!(await takeSlot(ctx, path))) return null;
-	const started = new Date();
+	const started = await takeSlot(ctx, path);
+	if (!started) return null;
 	let ok = false;
 	try {
 		// Watch has no independent clock. Its own atomic slot also covers manual requests.
@@ -136,7 +136,7 @@ export async function runJob(path: string, runtime?: Runtime): Promise<{ result:
 		ok = true;
 		return { result };
 	} finally {
-		await logRun(ctx, { path, started, ended: new Date(), ok });
+		await endRun(ctx, { path, started, ok });
 	}
 }
 
