@@ -1,6 +1,6 @@
-// I-466: a refused request leaves nothing behind: no member, no identity, no "last seen". Asked over
-// HTTP of the whole app booted as next. The environment is read once per process, so this suite starts
-// itself again in that role.
+// I-466: a refused request leaves nothing behind, and on a deployed environment only Neon's schedule
+// starts a job. Asked over HTTP of the whole app booted as next. The environment is read once per
+// process, so this suite starts itself again in that role.
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -48,7 +48,7 @@ async function next() {
 		live.stop(true);
 		await local.stop();
 	};
-	return { sql: local.sql, token, post, stop };
+	return { app, sql: local.sql, token, post, stop };
 }
 type Next = Awaited<ReturnType<typeof next>>;
 
@@ -103,14 +103,66 @@ async function refusedPeople({ sql, token, post }: Next) {
 	expect(await days()).toBe(0);
 }
 
+async function jobs({ app, sql, post }: Next) {
+	const { JOBS } = await import('../api/jobs');
+	const NEON = { 'x-neon-trigger-invocation-id': 'abc123' };
+	const taken = async () =>
+		(await sql(`SELECT path FROM job_slot WHERE path <> 'neon' ORDER BY path`)).map((r) => r.path);
+	const reset = () => sql(`DELETE FROM job_slot WHERE path <> 'neon'`);
+	const closed = Object.keys(JOBS).filter((path) => path !== '/jobs/advance');
+	expect(closed.length).toBeGreaterThan(2);
+
+	// Nothing has proved yet that the header arrives here: the clock is not stopped on a guess.
+	expect((await post('/jobs/watch')).status).not.toBe(401);
+	// Neon's first call proves it, and from then on it is the only one.
+	expect((await post('/jobs/pr-facts', NEON)).status).not.toBe(401);
+	await reset();
+	const refused = async (headers: Record<string, string> = {}) => {
+		for (const path of closed) {
+			const res = await post(path, headers, { invocation_id: 'abc123' });
+			expect([path, res.status, await res.json()]).toEqual([path, 401, { error: 'schedule_only' }]);
+		}
+	};
+	await refused();
+	await refused({ 'x-neon-trigger-invocation-id': '' });
+	await refused({ 'x-neon-trigger': 'abc123' });
+	await refused({ authorization: 'Bearer abc123' });
+	// Neon posts; a link, a crawler or an image never starts a job, whatever it carries.
+	for (const path of [...closed, '/jobs/advance'])
+		expect((await app.request(path, { headers: NEON })).status).toBe(404);
+	// Refused, it took no slot: the schedule's own call comes through at once.
+	expect(await taken()).toEqual([]);
+	expect((await post('/jobs/watch', NEON)).status).not.toBe(401);
+	expect(await taken()).toEqual(['/jobs/watch']);
+	expect((await post('/jobs/watch', NEON)).status).toBe(429);
+
+	// The proof stops arriving: shut for five minutes, then the clock goes on without it. A refused
+	// call does not keep it shut, and Neon's next one shuts it again.
+	const proofAge = (age: string) =>
+		sql(`UPDATE job_slot SET at = now() - $1::interval WHERE path = 'neon'`, [age]);
+	await reset();
+	await proofAge('4 minutes 50 seconds');
+	await refused();
+	await proofAge('5 minutes 1 second');
+	expect((await post('/jobs/watch')).status).not.toBe(401);
+	expect(await taken()).toEqual(['/jobs/watch']);
+	await post('/jobs/pr-facts', NEON);
+	await refused();
+
+	// I-457: a finished delivery job may ask for the next step, at most every five seconds.
+	expect((await post('/jobs/advance')).status).not.toBe(401);
+	expect((await post('/jobs/advance')).status).toBe(429);
+}
+
 if (process.env[ROLE]) {
 	test('as next', async () => {
 		const env = await next();
 		await refusedPeople(env);
+		await jobs(env);
 		await env.stop();
 	});
 } else {
-	test('a refused request writes nothing about who asked', () => {
+	test('a refused request writes nothing, and only the schedule starts a job', () => {
 		const r = spawnSync('bun', ['--no-env-file', 'test', '--timeout', '60000', import.meta.path], {
 			encoding: 'utf8',
 			env: {

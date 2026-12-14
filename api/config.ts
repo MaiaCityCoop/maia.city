@@ -74,6 +74,8 @@ export const config = {
 	env,
 	apiUrl: self,
 	isAccountSystem,
+	/** It runs as a function on Neon, whose edge vouches for some headers (api/ops/schedule-door.ts). */
+	onNeon: !isLocal,
 	/**
 	 * I-465: roles are granted on live, with a passkey, and every deployed environment takes them from
 	 * there. Only a localhost run may set its own: its database is a throwaway on the developer's own
