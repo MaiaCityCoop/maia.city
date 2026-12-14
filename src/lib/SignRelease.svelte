@@ -115,7 +115,7 @@
 {#if deploying && (!release || renewing)}
 	<button
 		type="button"
-		class="sign radius-tile text-detail"
+		class="more text-fine"
 		disabled={pending.loading || signing.busy}
 		onclick={() => {
 			problem = '';

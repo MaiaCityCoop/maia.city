@@ -113,7 +113,7 @@ test('the board counts each intent and observation frees only the deployed claim
 	await run('release.sign', await signature());
 	await expect(j.observe('f'.repeat(40))).rejects.toThrow('unexpected deployment');
 	expect(await held()).toBe(true);
-	await added('merged');
+	await added('shipping');
 	await coordination(true);
 	await j.observe();
 	await coordination(false);
@@ -175,4 +175,12 @@ test('a shared edit renews only active leases, while the session can revive its 
 	expect(await leases()).toEqual([lapsed, renewed]);
 	await keepHeld(actors.agent, ctx);
 	expect(await leases()).toEqual([renewed, renewed]);
+});
+
+test('a card only ever moves right on its way to live', async () => {
+	const { COLUMNS, columnOf } = await import('../src/lib/stages');
+	const way = ['building', 'verifying', 'ready to sign', 'deploying', 'live'].map((phase) =>
+		COLUMNS.indexOf(columnOf({ state: 'working', phase }, false) as (typeof COLUMNS)[number])
+	);
+	expect(way).toEqual([1, 2, 3, 4, 5]);
 });

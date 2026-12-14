@@ -1,4 +1,4 @@
-// I-271: the Dashboard's Pipeline health card, from pipeline.health: each signal the watcher
+// I-271: the Pipeline health card under the flows, from pipeline.health: each signal the watcher
 // measures, its last value against its threshold. Plain TypeScript, so a gate reads it.
 
 export type HealthSignal = {

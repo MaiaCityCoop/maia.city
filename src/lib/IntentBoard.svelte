@@ -281,7 +281,7 @@
 	.board {
 		flex: 1;
 		min-height: 0;
-		grid-template-columns: repeat(5, minmax(150px, 1fr));
+		grid-template-columns: repeat(6, minmax(150px, 1fr));
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(150px, 1fr);
 		align-items: stretch;
@@ -310,9 +310,9 @@
 	}
 	/* I-70: a collapsed Live column takes a narrow strip, its name and count read top to bottom. */
 	.board:has(> .collapsed) {
-		grid-template-columns: repeat(4, minmax(150px, 1fr)) 2.4rem;
+		grid-template-columns: repeat(5, minmax(150px, 1fr)) 2.4rem;
 	}
-	/* The Archive follows the five columns: a strip until opened. */
+	/* The Archive follows the six columns: a strip until opened. */
 	.board:has(> .shelf) {
 		grid-auto-columns: 2.4rem;
 	}
@@ -380,12 +380,12 @@
 			grid-auto-columns: 85vw;
 		}
 		.board {
-			grid-template-columns: repeat(5, 85vw);
+			grid-template-columns: repeat(6, 85vw);
 			scroll-snap-type: x mandatory;
 			padding-bottom: 0.75rem;
 		}
 		.board:has(> .collapsed) {
-			grid-template-columns: repeat(4, 85vw) 2.4rem;
+			grid-template-columns: repeat(5, 85vw) 2.4rem;
 		}
 		/* I-293: the board clips below its padding, so the shadow must fade out inside it. */
 		.column {
