@@ -298,11 +298,17 @@ export const gateOps = [
 		input: z.object({ gate: gateKey, skill: z.enum(SKILLS) }),
 		run: async (ctx, { gate, skill }) => {
 			const id = await gateId(ctx, gate);
-			const [at] = await ctx.db.query<{ path: string; brain: boolean; guarded: boolean }>(
+			const [at] = await ctx.db.query<{
+				path: string;
+				brain: boolean;
+				guarded: boolean;
+				waiting: boolean;
+			}>(
 				`SELECT spec->>'path' AS path, state = 'active' AND EXISTS (SELECT 1 FROM skill s
 				   WHERE s.id = g.skill_id AND s.name = 'Security') AND EXISTS (SELECT 1 ${GATE_OBLIGATION}
 				   JOIN delivery.policy p ON o.key=ANY(p.required) JOIN delivery.stream s ON s.policy=p.digest
-				   WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash) AS guarded, EXISTS (SELECT 1 FROM ref r JOIN intent i ON i.id = r.from_id
+				   WHERE gd.gate_id=g.id AND gd.def_hash=g.def_hash) AS guarded, EXISTS (SELECT 1 FROM gate_change c JOIN delivery.change r ON r.intent=c.intent_id
+				   WHERE c.gate_id=g.id AND c.applied_at IS NULL AND r.state IN ('ready','checking','verified')) AS waiting, EXISTS (SELECT 1 FROM ref r JOIN intent i ON i.id = r.from_id
 				   WHERE r.rel = 'requires' AND r.to_id = g.id AND i.title ~ '^Brain [0-9]+:') AS brain
 				 FROM gate g WHERE g.id = $1`,
 				[id]
@@ -311,6 +317,8 @@ export const gateOps = [
 			// I-467: the signer sees Security changes first, with the old version's result. A
 			// check in force may not step out of that by a regrouping nobody signed.
 			if (at.guarded && skill !== 'Security') throw new OpError(400, 'security_gate');
+			// One that waits for a release was measured as what it is: it keeps its place until then.
+			if (at.waiting) throw new OpError(400, 'check_waiting');
 			const [row] = await ctx.db.query<{ id: string; txid: string }>(
 				`UPDATE gate SET skill_id = (SELECT id FROM skill WHERE name = $2), updated_at = now()
 				 WHERE id = $1 RETURNING id, ${TXID}`,

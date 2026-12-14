@@ -78,6 +78,30 @@ export async function overlay<T extends { gate_id: string }>(
 	return [...byGate.values()];
 }
 
+/**
+ * I-467: the words of a check are what the signer reads, so they are signed or they stay. A version
+ * in force, or one a submitted intent carries, keeps the title and description it has.
+ */
+async function keepWords(
+	ctx: OpContext,
+	gate: string,
+	def_hash: string,
+	title: string,
+	description: string | undefined
+) {
+	const [fixed] = await ctx.db.query(
+		`SELECT 1 FROM gate_def d WHERE d.gate_id=$1 AND d.def_hash=$2
+ AND (d.title IS DISTINCT FROM $3 OR ($4::text IS NOT NULL AND d.description IS DISTINCT FROM $4))
+ AND (EXISTS (SELECT 1 FROM gate_change c JOIN delivery.change r ON r.intent=c.intent_id
+   WHERE c.gate_id=d.gate_id AND c.def_hash=d.def_hash AND c.applied_at IS NULL
+   AND r.state IN ('ready','checking','verified'))
+  OR EXISTS (SELECT 1 FROM gate g WHERE g.id=d.gate_id AND g.state='active' AND g.def_hash=d.def_hash
+   AND EXISTS (SELECT 1 FROM delivery.stream)))`,
+		[gate, def_hash, title, description ?? null]
+	);
+	if (fixed) throw new OpError(400, 'words_in_force: new words need a new version of the check');
+}
+
 /** I-190: a version carries the words it was proposed with; activation copies them. */
 export async function storeVersion(
 	ctx: OpContext,
@@ -88,6 +112,7 @@ export async function storeVersion(
 	description: string | undefined,
 	preserveWords = false
 ) {
+	if (!preserveWords) await keepWords(ctx, gate, def_hash, title, description);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`WITH stored AS (INSERT INTO gate_def (def_hash, gate_id, runner, spec, rule, tolerance, source_hash, created_by,
 		   title, description)

@@ -18,6 +18,10 @@ beforeEach(async () => {
 	await sql('truncate delivery.change,delivery.snapshot,delivery.policy,delivery.stream cascade');
 	await sql('delete from forge_outbox');
 	await ctx.db.pool.query(forward);
+	await sql(
+		"insert into schema_migrations(scope,version) values('env',$1) on conflict do nothing",
+		[FILE]
+	);
 	await activate();
 	await sql('insert into delivery.policy values($1,array[$2::delivery.digest])', [other, otherKey]);
 });
@@ -43,7 +47,9 @@ test('the way back is the earlier text, word for word', () => {
 			.replace(/^--.*\n/gm, '')
 			.split(/\s+/)
 			.join(' ');
-	const objects = back.split(/^(?=create or replace )/m).slice(1);
+	const [text, ledger] = back.split('-- The ledger');
+	const objects = text.split(/^(?=create or replace )/m).slice(1);
+	expect(ledger).toContain(`version='${FILE}'`);
 	expect(objects).toHaveLength(5);
 	for (const o of objects)
 		expect(words(original)).toContain(words(o).trim().replace('create or replace', 'create'));
@@ -221,4 +227,17 @@ test('nothing is signable beside a signed release, even if a newer stage was rec
 	);
 	expect(await signable()).toEqual([]);
 	await expect(authorize(s9, '6'.repeat(64), other)).rejects.toThrow('stale release');
+});
+
+test('after the way back the ledger lets a later release apply the change again', async () => {
+	const applied = () =>
+		sql("select version from schema_migrations where scope='env' and version=$1", [FILE]);
+	expect(await applied()).toHaveLength(1);
+	await ctx.db.pool.query(back);
+	expect(await applied()).toEqual([]);
+	const { migrate } = await import('../api/migrations');
+	const done: string[] = [];
+	await migrate(ctx.db.pool, { accounts: false, seed: false, log: (m) => done.push(m) });
+	expect(done).toEqual(['applied env/' + FILE]);
+	expect(await applied()).toHaveLength(1);
 });

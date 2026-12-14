@@ -14,26 +14,47 @@ const blob = (root: string, oid: string) =>
 	execFileSync('git', ['--no-replace-objects', '-C', root, 'cat-file', 'blob', oid], {
 		maxBuffer: 64 * 1024 * 1024
 	});
-/** A metric that is only itself. Outside gates/ and test/ nothing travels as a check. */
+/** A metric that is only itself. No part of the judge travels, whatever a proposal calls it. */
 const travels = ({ path, check }: Bound) =>
-	check.runner === 'metric' && /^(?:gates|test)\//.test(path);
-/** A changed check that another check or helper imports would change that one unnamed. */
-function shared(root: string, tree: string, { path }: Bound, checks: Bound[]) {
+	check.runner === 'metric' && /^(?:gates|test)\//.test(path) && !judge.test(path);
+/** Loads a module by a path that is put together at run time. */
+const COMPUTED = /\b(?:import|require)\(\s*(?!['"`][^'"`$]*['"`]\s*\))/;
+/**
+ * Whether anything uses this check as a helper. Then a change to it would change that other one
+ * unnamed. A test that runs the metric as a program is its proof, not its user.
+ */
+function shared(root: string, tree: string, { path }: Bound) {
 	const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.[jt]s$/, '');
-	const quoted = '/' + stem.replace(/[.]/g, '\\.') + '(\\.[jt]s)?[\'"`]';
+	const named = '[\'"`/]' + stem.replace(/[.]/g, '\\.') + '(\\.[jt]s)?[\'"`]';
 	const r = spawnSync(
 		'git',
-		['--no-replace-objects', '-C', root, 'grep', '-lE', quoted, tree, '--', 'gates', 'test'],
+		['--no-replace-objects', '-C', root, 'grep', '-lE', named, tree, '--'].concat([
+			'gates',
+			'test',
+			'e2e',
+			'scripts'
+		]),
 		{ encoding: 'utf8' }
 	);
 	if (r.status === 1) return false;
 	if (r.status !== 0) throw Error('Cannot read check imports');
-	const own = new Set(checks.map((c) => c.path));
+	const loader = new Bun.Transpiler({ loader: 'tsx' });
 	return r.stdout
 		.trim()
 		.split('\n')
 		.map((line) => line.slice(tree.length + 1))
-		.some((file) => file !== path && (own.has(file) || !suiteName.test(file)));
+		.filter((file) => file !== path && /\.[cm]?[jt]sx?$/.test(file))
+		.some((file) => {
+			if (file.startsWith('e2e/') || !suiteName.test(file)) return true;
+			const source = git(root, 'show', tree + ':' + file);
+			if (COMPUTED.test(source)) return true;
+			return new RegExp(named).test(
+				loader
+					.scanImports(source)
+					.map((i) => JSON.stringify(i.path))
+					.join(' ')
+			);
+		});
 }
 function mounts(root: string, ref: string) {
 	if (!/^[a-f0-9]{40}$/.test(ref)) throw Error('Invalid support revision');
@@ -152,12 +173,28 @@ const proofInputs =
 // This also covers computed imports, fixtures and the server started by Playwright.
 // Standalone Bun suites enter the measured inventory through checkout instead.
 /**
- * I-467: what decides which checks run, how they are judged, and what the signer reads. It ships
- * with the product but may not change together with what it judges: only through a reviewed merge to
- * main and the tool's own signature.
+ * I-467: the judge. One rule decides what belongs here: the code that itself derives, compares,
+ * verifies or words what is judged, signed or shown to the signer, and the tests that hold it to
+ * that. Code that only carries it (routes, the queue, configuration, the database adapter) ships
+ * like any other, because those pinned tests run against it and fail when it carries wrongly.
+ * The judge changes through a reviewed merge to main and the tool's own signature, never together
+ * with what it judges.
  */
-const judge =
-	/^(?:delivery\/|\.github\/|models\/|api\/gates\/|api\/(?:ci|review-proof)\.ts$|api\/ops\/(?:(?:snapshot|policy|release|gate)[\w-]*|gates|admission|passkey|deploy-review)\.ts$|src\/lib\/(?:Sign\w+\.svelte|(?:release|policy|check)-card\.ts)$|scripts\/(?:gate-[\w-]+|check-auth|live-call)\.ts$|(?:test|gates)\/(?:snapshot|policy|release|checks-travel|judge|runner|pipeline-model|promote|required-checks|sign-button|security-signer)[\w-]*\.test\.ts$)/;
+const judge = new RegExp(
+	'^(?:' +
+		[
+			'delivery/',
+			'\\.github/',
+			'models/',
+			'api/gates/',
+			'api/(?:ci|review-proof|forge|audience)\\.ts$',
+			'api/ops/(?:(?:snapshot|policy|release|gate)[\\w-]*|gates|admission|submission|intent-pr|delivery|passkey|deploy-review|tx)\\.ts$',
+			'src/lib/(?:Sign\\w+\\.svelte|(?:release|policy|check)-card\\.ts)$',
+			'scripts/(?:gate-[\\w-]+|check-auth|live-call)\\.ts$',
+			'(?:test|gates)/(?:snapshot|policy|release|checks-travel|judge|runner|pipeline-model|promote|own-version|required-checks|sign-button|security-signer|gate-)[\\w-]*\\.test\\.ts$'
+		].join('|') +
+		')'
+);
 
 function pinned(path: string) {
 	return (
@@ -232,7 +269,7 @@ export function verifySupport(
 			}
 			return (
 				proposed.every((c) => holds(files, c)) &&
-				!proposed.some((c) => !known.has(c.key) && shared(root, tree, c, proposed)) &&
+				!proposed.some((c) => !known.has(c.key) && shared(root, tree, c)) &&
 				matches(root, tree, files, proposed)
 			);
 		} catch (error) {

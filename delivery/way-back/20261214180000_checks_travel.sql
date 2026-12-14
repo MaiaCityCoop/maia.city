@@ -65,3 +65,6 @@ begin
   update delivery.release set receipt=signature where snapshot=k and consent=approved and receipt is null;
   if not found then raise exception 'consent mismatch'; end if;
 end $$;
+
+-- The ledger says what the database holds, so a later release can apply the change again.
+delete from public.schema_migrations where scope='env' and version='20261214180000_checks_travel.sql';

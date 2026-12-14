@@ -56,34 +56,50 @@ export function facts({ before, after, intents }: CheckChange) {
 }
 
 /** What the version in force says about the new code. A hint, but never left out. */
-export function oldSays({ old }: CheckChange) {
+export function oldSays({ old, before }: CheckChange) {
 	if (!old) return null;
 	if (old.value === null)
 		return { failed: true, text: 'The old version did not run on the new code' };
-	return old.pass
-		? { failed: false, text: 'The old version still passes on the new code (a hint, not proof)' }
-		: {
-				failed: true,
-				text: `The old version FAILS on the new code: ${old.value}, allowed ${old.limit}`
-			};
+	if (old.pass)
+		return {
+			failed: false,
+			text: 'The old version still passes on the new code (a hint, not proof)'
+		};
+	const measured =
+		before?.runner === 'metric' ? `: it measures ${old.value}, allowed ${old.limit}` : '';
+	return { failed: true, text: `The old version fails on the new code${measured}` };
 }
 
-/** One line above the button: how many change, and what needs the closest look. */
-export function summary(checks: CheckChange[]) {
-	const count = (n: number, words: string) => (n ? [`${n} ${words}`] : []);
-	return [
-		`${checks.length} ${checks.length === 1 ? 'check changes' : 'checks change'}`,
-		...count(checks.filter(guarded).length, 'in Security'),
-		...count(checks.filter((c) => !c.after).length, 'removed'),
-		...count(checks.filter((c) => c.loosens).length, 'allow more than before'),
-		...count(checks.filter((c) => oldSays(c)?.failed).length, 'failed in the old version')
-	].join(', ');
+/** Why this check got weaker, or may have; null when nothing says so. */
+export function weaker(c: CheckChange) {
+	if (!c.after) return 'is no longer checked';
+	if (c.loosens) return 'allows more than before';
+	if (oldSays(c)?.failed) return 'would have failed as it was';
+	return null;
+}
+
+/** Security first, then what got weaker, then the other changes, then what is new. */
+export function inOrder(checks: CheckChange[]) {
+	const rank = (c: CheckChange) => (guarded(c) ? 0 : weaker(c) ? 1 : c.before ? 2 : 3);
+	return [...checks].sort((a, b) => rank(a) - rank(b));
+}
+
+/** The first thing read: which checks got weaker, by name, then how many change at all. */
+export function headlines(checks: CheckChange[]) {
+	const weak = inOrder(checks).filter(weaker);
+	const all = `${checks.length} ${checks.length === 1 ? 'check changes' : 'checks change'}`;
+	return {
+		weak: weak.map((c) => `${guarded(c) ? 'Security ' : ''}${c.name} ${weaker(c)}`),
+		all: weak.length ? `${all}, ${weak.length} weaker` : `${all}, none weaker by its rule`
+	};
 }
 
 export type Line = { kind: 'same' | 'gone' | 'new' | 'skip'; text: string };
 /** The source difference, with three lines around each change. */
 export function difference(before: string, after: string): Line[] {
-	const [a, b] = [before, after].map((s) => (s ? s.replace(/\n$/, '').split('\n') : []));
+	const [a, b] = [before, after].map((s) =>
+		s ? s.replace(/\n$/, '').replaceAll('\t', '  ').split('\n') : []
+	);
 	const common = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
 	for (let i = a.length - 1; i >= 0; i--)
 		for (let j = b.length - 1; j >= 0; j--)

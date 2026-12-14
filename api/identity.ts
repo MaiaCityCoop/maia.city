@@ -118,8 +118,8 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 	);
 	// I-189: a member is an identity from the first time this environment sees them.
 	if (rows[0]?.inserted) await ensureMemberIdentity(db, { id, name });
-	// On live the account's role is authoritative; elsewhere a local override wins.
-	const role = config.isAccountSystem ? liveRole : (rows[0]?.role ?? liveRole);
+	// The live role is the role (I-465); only a localhost run may set its own over it.
+	const role = (config.ownRoles && rows[0]?.role) || liveRole;
 	const citizen = !!rows[0]?.citizen;
 	return { id, name, liveRole, role, agent, client: null, ...through, citizen, email };
 }

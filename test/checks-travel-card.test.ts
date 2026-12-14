@@ -1,7 +1,14 @@
 // I-467: the signer reads every changed check in words, with nothing left to find out alone.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { difference, facts, oldSays, summary, type CheckChange } from '../src/lib/check-card';
+import {
+	difference,
+	facts,
+	headlines,
+	inOrder,
+	oldSays,
+	type CheckChange
+} from '../src/lib/check-card';
 
 const side = (over: object = {}) => ({
 	title: 'Holds',
@@ -58,23 +65,32 @@ test('an old version that fails or did not run is a failure, and a pass is only 
 	const says = (old: CheckChange['old']) => oldSays(check({ old }));
 	expect(says(undefined)).toBeNull();
 	expect(says({ value: null, limit: null, pass: false })).toMatchObject({ failed: true });
-	expect(says({ value: 5, limit: 2, pass: false })!.text).toContain('FAILS on the new code: 5');
+	expect(says({ value: 5, limit: 2, pass: false })!.text).toBe(
+		'The old version fails on the new code: it measures 5, allowed 2'
+	);
 	expect(says({ value: 1, limit: 2, pass: true })).toMatchObject({ failed: false });
 	expect(says({ value: 1, limit: 2, pass: true })!.text).toContain('not proof');
 });
 
-test('the line above the button counts what needs the closest look', () => {
-	const failed = { value: null, limit: null, pass: false };
-	expect(
-		summary([
-			check({ loosens: true, old: failed }),
-			check({ skill: 'Coding', after: null, loosens: true }),
-			check({ skill: null, before: null })
-		])
-	).toBe(
-		'3 checks change, 1 in Security, 1 removed, 2 allow more than before, 1 failed in the old version'
-	);
-	expect(summary([check({ skill: 'Coding' })])).toBe('1 check changes');
+test('what got weaker is named first, Security before all, and a test says no bare numbers', () => {
+	const failed = { value: 0, limit: 1, pass: false };
+	const checks = [
+		check({ id: '4', name: 'G-4', skill: 'Coding', before: null }),
+		check({ id: '3', name: 'G-3', skill: 'Coding' }),
+		check({ id: '2', name: 'G-2', skill: 'Coding', after: null, loosens: true }),
+		check({ id: '1', name: 'G-1', before: side({ runner: 'test' }), old: failed })
+	];
+	expect(inOrder(checks).map((c) => c.name)).toEqual(['G-1', 'G-2', 'G-3', 'G-4']);
+	expect(headlines(checks)).toEqual({
+		all: '4 checks change, 2 weaker',
+		weak: ['Security G-1 would have failed as it was', 'G-2 is no longer checked']
+	});
+	expect(oldSays(checks[3])!.text).toBe('The old version fails on the new code');
+	// A rewritten check can be weaker without any rule saying so: the card claims no more than it knows.
+	expect(headlines([check({ skill: 'Coding' })])).toEqual({
+		all: '1 check changes, none weaker by its rule',
+		weak: []
+	});
 });
 
 test('the source difference keeps every changed line and folds only what stayed the same', () => {

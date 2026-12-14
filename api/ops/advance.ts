@@ -35,7 +35,8 @@ SELECT 'live:'||j.id||':'||left(r.receipt,12) AS base, jsonb_build_object('opera
  FROM s CROSS JOIN delivery.release r JOIN delivery.snapshot j ON j.id=r.snapshot
  WHERE ${ON_RUNNER} AND r.receipt IS NOT NULL AND r.signed_at IS NOT NULL AND r.observed IS NULL AND r.effects='unused'
 UNION ALL
-SELECT 'next:'||j.id, jsonb_build_object('operation','next',${TARGET}), 2, 35
+-- A release observed meanwhile moved this one's members: its staging starts afresh, at once.
+SELECT 'next:'||j.id||':'||coalesce((SELECT max(snapshot) FROM delivery.release WHERE observed IS NOT NULL),0), jsonb_build_object('operation','next',${TARGET}), 2, 35
  FROM s CROSS JOIN delivery.stageable j
  WHERE ${ON_RUNNER} AND NOT EXISTS (SELECT FROM delivery.release r WHERE r.snapshot=j.id)
 UNION ALL

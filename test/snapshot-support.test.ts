@@ -342,17 +342,56 @@ test('a declared metric travels as exactly its declared bytes, and nothing besid
 	const rule = from(() => put('api/gates/rule.ts', source));
 	expect(accept(rule, [...checks, metric('api/gates/rule.ts', source)])).toBe(false);
 });
-test('a metric another check or helper imports cannot travel: it would change that one unnamed', () => {
+test('nothing of the judge travels under another name: a retired judge test declared as a metric stays out', () => {
+	for (const path of judge.filter((p) => p.endsWith('.ts'))) {
+		const source = 'console.log(1)';
+		const tree = from(() => put(path, source));
+		const left = checks.filter((c) => c.path !== path);
+		expect([path, accept(tree, [...left, metric(path, source, '== 1')])]).toEqual([path, false]);
+	}
+});
+test('a metric anything uses as a helper cannot travel, one that a test runs as a program can', () => {
 	const path = 'gates/arch/shared.ts';
 	const source = 'console.log(0)';
-	const user = "import '../arch/shared';console.log(0)";
-	const both = from(() => {
+	const declared = metric(path, source);
+	const users: [string, string, boolean][] = [
+		['gates/more/user.ts', "import '../arch/shared';console.log(0)", false],
+		['e2e/user.ts', "import '../gates/arch/shared';", false],
+		[
+			'e2e/joined.spec.ts',
+			"import {test} from '@playwright/test';const f='gates/arch/shared.ts';",
+			false
+		],
+		['scripts/user.ts', "const f = 'shared';", false],
+		['test/static.test.ts', "import {test} from 'bun:test';import '../gates/arch/shared';", false],
+		[
+			'test/late.test.ts',
+			"import {test} from 'bun:test';await import('../gates/arch/shared.ts');",
+			false
+		],
+		[
+			'test/joined.test.ts',
+			"import {test} from 'bun:test';await import(['..','gates','arch','shared.ts'].join('/'));",
+			false
+		],
+		[
+			'test/template.test.ts',
+			"import {test} from 'bun:test';const n='shared';await import(`../gates/arch/${n}`);",
+			false
+		],
+		[
+			'test/proof.test.ts',
+			"import {test} from 'bun:test';Bun.spawnSync(['bun','gates/arch/shared.ts']);",
+			true
+		]
+	];
+	for (const [file, text, allowed] of users) {
+		// The user is already there, as in main and in every tree built on it.
+		const base = from(() => put(file, text));
+		const allows = verifySupport(dir, base, checks, dir, base);
 		put(path, source);
-		put('gates/more/user.ts', user);
-	});
-	expect(accept(both, [...checks, metric(path, source), metric('gates/more/user.ts', user)])).toBe(
-		false
-	);
+		expect([file, allows(commit(), [...checks, declared])]).toEqual([file, allowed]);
+	}
 });
 test('a changed test check must be in the tree with its declared bytes', () => {
 	const path = 'gates/required.test.ts';

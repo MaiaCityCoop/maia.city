@@ -6,14 +6,17 @@
 		facts,
 		guarded,
 		heading,
+		headlines,
+		inOrder,
 		oldSays,
-		summary,
 		titleOf,
+		weaker,
 		type CheckChange
 	} from './check-card';
 	import { op, query } from './data.svelte';
 
 	let { checks }: { checks: CheckChange[] } = $props();
+	const top = $derived(headlines(checks));
 	let opened = $state<Record<string, boolean>>({});
 	const text = async (hash?: string) =>
 		hash ? (await op<{ text: string }>('blob.text', { hash })).text : '';
@@ -30,17 +33,20 @@
 </script>
 
 <section class="radius-tile text-caption" aria-label="Checks this release changes">
-	<strong>{summary(checks)}</strong>
+	<strong>{top.all}</strong>
+	{#each top.weak as line (line)}
+		<div class="loud">{line}</div>
+	{/each}
 	<ul>
-		{#each checks as c (c.id)}
+		{#each inOrder(checks) as c (c.id)}
 			{@const says = oldSays(c)}
 			<li>
-				<b class:loud={c.loosens || guarded(c)}> {guarded(c) ? 'Security: ' : ''}{heading(c)} </b>
+				<b class:loud={!!weaker(c) || guarded(c)}> {guarded(c) ? 'Security: ' : ''}{heading(c)} </b>
 				<div>{titleOf(c)}</div>
 				{#each facts(c) as line (line)}
 					<div class="meta">{line}</div>
 				{/each}
-				{#if c.loosens}
+				{#if c.loosens && c.after}
 					<div class="loud">Allows more than before</div>
 				{/if}
 				{#if says}

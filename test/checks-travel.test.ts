@@ -503,7 +503,7 @@ test('not signing is enough: a following change puts the check back and everythi
 });
 
 test('a missing, changed or invented old result refuses the stage, the review and the deployment', async () => {
-	await intent(
+	const weak = await intent(
 		'Weaker once more',
 		{ 'src/guard.txt': 'broken', 'gates/guard.test.ts': ALWAYS },
 		(i) => define('guard', ALWAYS, { intent: i, id: gates.guard.id })
@@ -569,10 +569,7 @@ test('a missing, changed or invented old result refuses the stage, the review an
 	// A set that is not the signed one is found before live changes, and never comes into force.
 	const strong = await force();
 	const drop = (v: string | null) =>
-		sql('update gate_change set def_hash=$2 where gate_id=$1 and applied_at is null', [
-			gates.guard.id,
-			v
-		]);
+		sql('update gate_change set def_hash=$2 where intent_id=$1', [weak.id, v]);
 	await drop(null);
 	await expect(signedChecks(ctx, snapshot)).rejects.toThrow('unsigned_checks');
 	expect((await observe(unable, receipt)).status).toBe(400);
@@ -631,4 +628,85 @@ test('a difference nobody accounts for is refused, never shown as nothing', asyn
 	const { assertDerivable } = await import('../api/ops/policy-plan');
 	await expect(assertDerivable(ctx, id)).rejects.toThrow('unexplained_check_change');
 	await sql("update gate set state='draft' where id=$1", [loose.id]);
+});
+
+test('the words of a check are signed or they stay, and a waiting check keeps its place', async () => {
+	const { def_hash } = await gate(gates.kept.id);
+	const { id } = await run('intent.create', { title: 'Renames it', state: 'working' });
+	const rename = (title: string, source = START.kept) =>
+		define('kept', source, { intent: id, id: gates.kept.id, title });
+	await expect(rename('Spelling of button labels')).rejects.toThrow('words_in_force');
+	// The same words change nothing, and new words come with a new version.
+	expect((await rename('gates/kept.test.ts')).def_hash).toBe(def_hash);
+	await run('gate.withdraw', { intent: id, id: gates.kept.id });
+	const source = START.kept + '// reworded\n';
+	const reworded = await intent('New words', { 'gates/kept.test.ts': source }, (i) =>
+		define('kept', source, { intent: i, id: gates.kept.id, title: 'Kept is still kept' })
+	);
+	await expect(rename('Something else', source)).rejects.toThrow('words_in_force');
+	for (const skill of ['Security', 'Delivery'])
+		await expect(run('gate.skill', { gate: gates.kept.id, skill })).rejects.toThrow(
+			'check_waiting'
+		);
+	const [v] = await drain();
+	expect((await stage(v)).status).toBe(200);
+	const [named] = (await run('release.pending')).checks;
+	expect([named.before.title, named.after.title]).toEqual([
+		'gates/kept.test.ts',
+		'Kept is still kept'
+	]);
+	const signature = await sign();
+	await authorize(v, signature);
+	expect((await observe(v, signature)).status).toBe(200);
+	expect(await stateOf(reworded.change)).toBe('verified');
+	await run('gate.skill', { gate: gates.kept.id, skill: 'Coding' });
+});
+
+test('live gets no permission to deploy a release whose checks are not the signed ones', async () => {
+	const source = START.kept + '// last\n';
+	const one = await intent('One more', { 'gates/kept.test.ts': source }, (i) =>
+		define('kept', source, { intent: i, id: gates.kept.id })
+	);
+	const [v] = await drain();
+	expect((await stage(v)).status).toBe(200);
+	const signature = await sign();
+	const set = (def: string | null) =>
+		sql('update gate_change set def_hash=$2 where intent_id=$1', [one.id, def]);
+	const [{ def_hash }] = await sql('select def_hash from gate_change where intent_id=$1', [one.id]);
+	await set(null);
+	await expect(authorize(v, signature)).rejects.toThrow('withdrawn');
+	expect(await sql('select effects from delivery.release where snapshot=$1', [v.job!.id])).toEqual([
+		{ effects: 'unused' }
+	]);
+	await set(def_hash);
+	await authorize(v, signature);
+	expect((await observe(v, signature)).status).toBe(200);
+});
+
+test('once a signed release is observed, the next one goes to staging at once', async () => {
+	const steps = async () =>
+		((await run('pipeline.steps')) as { step: string; started: number }[]).filter((s) =>
+			s.step.startsWith('next:')
+		);
+	await intent('S1', { 'src/s1.txt': 'x' });
+	const [s1] = await drain();
+	expect((await stage(s1)).status).toBe(200);
+	await intent('S2', { 'src/s2.txt': 'x' });
+	const [s2] = await drain();
+	// S2 is on its way to next when S1 is signed: its stage is refused, as its members still move.
+	const [going] = await steps();
+	await sql(
+		`insert into forge_outbox(key,kind,adapter,body,sent_at) values($1,'advance','github','{}',now())`,
+		[going.step + '#1']
+	);
+	expect((await steps())[0]).toMatchObject({ step: going.step, started: 1 });
+	const signature = await sign();
+	expect((await stage(s2)).status).toBe(409);
+	expect(await steps()).toEqual([]);
+	await authorize(s1, signature);
+	expect((await observe(s1, signature)).status).toBe(200);
+	const [again] = await steps();
+	expect(again).toMatchObject({ started: 0 });
+	expect(again.step).not.toBe(going.step);
+	expect((await stage(s2)).status).toBe(200);
 });
