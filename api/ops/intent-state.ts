@@ -8,6 +8,8 @@ import { transaction } from './tx';
 import { assertRevisionEditable } from './delivery';
 import { touchesOf } from '../overlaps';
 import { intentTwins } from './duplicates';
+import { mustContain } from './submission';
+import { isAgent } from '../access';
 
 const state = z.enum(STATES);
 
@@ -250,6 +252,12 @@ export const intentStateOps = [
 				assertManualState(i.state);
 				const before = await defined(ctx, id);
 				if (before.state !== i.state) await assertRevisionEditable(ctx, id);
+				// Its commit is in the verified tree, so the next release waits for it and needs its card.
+				if (i.state === 'archived' && isAgent(ctx.user) && (await mustContain(ctx, id)))
+					throw new OpError(
+						403,
+						'person_only: a commit of it is verified and not live yet, and the next release waits for it. Repair it, or a person archives it'
+					);
 				// An idea becomes defined only with research, a goal that says how first principles apply,
 				// written gates and todos (G-10, G-11, I-37).
 				if (before.state === 'idea' && i.state !== 'idea' && i.state !== 'archived') {
