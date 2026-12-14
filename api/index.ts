@@ -69,10 +69,24 @@ app.get('/health', async (c) => {
 			ok = false;
 		}
 	}
+	// I-473: said on every plain read, never a reason for 503. The readiness probe leaves it out:
+	// a release must not wait for the clock.
+	const clock = probe
+		? {}
+		: {
+				stopped: await import('./ops')
+					.then(({ clockHealth }) =>
+						clockHealth({
+							maxAgeMs: (c.env as AppEnv['Bindings'] | undefined)?.clockMaxAgeMs
+						})
+					)
+					.catch(() => "The clock's log cannot be read, so a stopped clock is not seen.")
+			};
 	return c.json(
 		{
 			ok,
 			...(probe ? { ready: ok } : {}),
+			...clock,
 			env: config.env,
 			commit: config.commit,
 			bundle: config.bundle,

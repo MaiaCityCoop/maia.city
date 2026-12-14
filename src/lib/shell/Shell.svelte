@@ -7,12 +7,20 @@
 	// the scrim or a second tap on their button. The bottom bar is the one home of back, the aside
 	// buttons and the centre (the nav pill, or Sign in).
 	import type { Snippet } from 'svelte';
+	import LazyView from '../LazyView.svelte';
 	import Logo from '../Logo.svelte';
 	import BottomBar from './BottomBar.svelte';
 	import { shell } from './slots.svelte';
 	import { chrome } from '../chrome.svelte';
 
-	let { title, center, children }: { title: string; center: Snippet; children: Snippet } = $props();
+	// I-473: clock is set for whoever is signed in; they see a stopped clock on every view. The
+	// banner is its own chunk (LazyView), so the first load does not grow; one that cannot load says so.
+	let {
+		title,
+		center,
+		clock = false,
+		children
+	}: { title: string; center: Snippet; clock?: boolean; children: Snippet } = $props();
 	const s = $derived(shell.slots);
 
 	// The legal links live in the account menu while the shell is up: the bottom bar holds that edge.
@@ -40,7 +48,12 @@
 			{@render s.left()}
 		</aside>
 	{/if}
-	<div class="content">{@render children()}</div>
+	<div class="content">
+		{#if clock}
+			<LazyView load={() => import('../ClockBanner.svelte')} />
+		{/if}
+		{@render children()}
+	</div>
 	{#if s.right}
 		<aside class="side card r" class:open={shell.drawer === 'right'} aria-label="Details">
 			{@render s.right()}

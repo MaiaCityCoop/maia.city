@@ -286,7 +286,7 @@ export async function missedRuns(
  * When the clock last ran (null: never logged, undefined: the log cannot be read) and how many of its
  * slots have closed since, at most an hour of them.
  */
-export async function lastRun(ctx: OpContext, now = Date.now()) {
+export async function lastRun(ctx: Pick<OpContext, 'db'>, now = Date.now()) {
 	const rows = await seen(
 		ctx.db.query<{ path: string; at: string }>(
 			`SELECT path, max(started_at) AS at FROM job_run WHERE path = ANY($1::text[])
