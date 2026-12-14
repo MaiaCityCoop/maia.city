@@ -10,8 +10,8 @@ import {
 import { decodeJwt } from 'jose';
 import * as z from 'zod';
 
-/** A consent or a refresh token: the OAuth standard's columns, the MCP URLs it is for among them. */
-type Grant = { clientId: string; createdAt: Date; [column: string]: unknown };
+/** A consent or a refresh token; `resources` are the MCP URLs it is for (RFC 8707). */
+type Grant = { clientId: string; createdAt: Date; resources?: string[] | null };
 type Client = { clientId: string; name?: string | null };
 export type ConnectedAgent = {
 	client: string;
@@ -26,12 +26,9 @@ export type ConnectedAgent = {
 /** More than anyone has; the adapter stops at 100 when no limit is given. */
 const ALL = 1000;
 
-/**
- * The environments whose MCP URL one of the grants names. The URLs are found by value: the naming
- * gate (gates/artifact-one-name.test.ts) does not let this file say the OAuth column's name.
- */
+/** The environments whose MCP URL one of the grants names. */
 const reachOf = (grants: Grant[], environments: Record<string, string>) => {
-	const named = new Set(grants.flatMap((g) => Object.values(g).flat()));
+	const named = new Set(grants.flatMap((g) => g.resources ?? []));
 	return Object.entries(environments).flatMap(([url, name]) => (named.has(url) ? [name] : []));
 };
 
