@@ -28,11 +28,12 @@ async function readyIdea(title: string) {
 	return i;
 }
 
-test('six columns keep signed deployments separate from unsigned proposals', async () => {
+test('seven columns keep signed deployments separate from unsigned proposals', async () => {
 	const { columnOf, COLUMNS, COLUMN_LABEL } = await import('../src/lib/stages');
 	expect(COLUMNS.map((k) => COLUMN_LABEL[k])).toEqual([
 		'Ideas',
 		'Building',
+		'Reviewing',
 		'Verifying',
 		'Proposal',
 		'Shipping',

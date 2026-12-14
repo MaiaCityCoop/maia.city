@@ -8,3 +8,4 @@ export * from './skills';
 export * from './task';
 export * from './waiting';
 export * from './intent-column';
+export * from './review';

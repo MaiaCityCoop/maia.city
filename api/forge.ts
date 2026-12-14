@@ -5,6 +5,7 @@ import type { PrCheck, PrFacts } from './shared';
 export type { PrFacts };
 import { checkState as classify, type CheckContext } from './checks';
 import { config } from './config';
+import type { Changed } from './patches';
 import { gh } from './forge-http';
 import { reporting } from './forge-pipeline';
 import { githubPrCall, openOrUpdatePr, type PrWrite } from './forge-pr';
@@ -36,7 +37,7 @@ export type Forge = {
 	/** I-453: starts one delivery step; answers its run id. */
 	start(inputs: DeliveryStep): Promise<string>;
 	/** I-228: the files a commit changes against a base (GitHub's three-dot compare). */
-	compare(base: string, head: string): Promise<{ path: string; status: string }[]>;
+	compare(base: string, head: string): Promise<Changed[]>;
 	/** I-228: one file's bytes at a commit. */
 	raw(path: string, sha: string): Promise<Uint8Array>;
 	/** I-299: opens (or updates, and marks ready) the PR of an intent's branch as the App. */
@@ -140,16 +141,15 @@ export function toFacts(p: Pull): PrFacts {
 	const said = p.reviews?.nodes ?? [];
 	const review = said.find((r) => r.state === 'APPROVED' && r.commit?.oid === p.headRefOid);
 	const target = mainHead(p);
+	const refused =
+		p.reviewDecision === 'CHANGES_REQUESTED' || said.some((r) => r.state === 'CHANGES_REQUESTED');
+	const open = target && p.state === 'OPEN' && p.isDraft === false && !refused ? target : null;
 	const approved =
-		target &&
-		p.state === 'OPEN' &&
-		p.isDraft === false &&
-		(p.reviewDecision === 'APPROVED' || p.reviewDecision === null) &&
-		!said.some((r) => r.state === 'CHANGES_REQUESTED') &&
-		review
-			? { ...target, review: review.id }
+		open && (p.reviewDecision === 'APPROVED' || p.reviewDecision === null) && review
+			? { ...open, review: review.id }
 			: null;
 	return {
+		...(open ? { open } : {}),
 		...(approved ? { approved } : {}),
 		conflict: p.mergeable === 'CONFLICTING',
 		review: p.reviewDecision === 'REVIEW_REQUIRED' || p.reviewDecision === 'CHANGES_REQUESTED',
@@ -308,13 +308,23 @@ function appForge(appId: string, pem: string, repo: string): Forge {
 			return shas;
 		},
 		async compare(base, head) {
-			const c = await gh<{ files?: { filename: string; status: string }[] }>(
+			type File = {
+				filename: string;
+				status: string;
+				previous_filename?: string;
+				patch?: string;
+				sha?: string;
+			};
+			const c = await gh<{ files?: File[] }>(
 				`/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=100`,
 				await installationToken()
 			);
 			return (c.files ?? []).map((f) => ({
 				path: f.filename,
-				status: f.status
+				status: f.status,
+				...(f.previous_filename && { previous: f.previous_filename }),
+				...(f.patch !== undefined && { patch: f.patch }),
+				...(f.sha && { blob: f.sha })
 			}));
 		},
 		async raw(path, sha) {

@@ -62,6 +62,7 @@ async function delegate(
 }
 const idea = async (title: string) => (await run('intent.create', { title })).id as string;
 const name = async (id: string) => (await run('intent.get', { intent: id })).name as string;
+const get = (intent: string) => run('intent.get', { intent });
 const task = async (id: string) => (await run('intent.get', { intent: id })).task;
 const starts = (id: string) =>
 	sql("select id,error,sent_at,task,body from forge_outbox where body->>'intent'=$1", [id]);
@@ -631,19 +632,28 @@ test('READY with a commit and a PR completes it; letting go without one fails it
 	const { task: t } = await delegate(id, 'cloud-worker');
 	const worker = as('worker-2');
 	const { claim } = await run('intent.claim', { intent: id, task: t!.id }, worker);
+	// I-462: READY is a fact that live recorded (test/self-drive.test.ts). Words in a trace are none.
 	const commit = 'd'.repeat(40);
 	await run('trace.append', { intent: id, kind: 'tested', title: `READY ${commit}` }, worker);
-	expect((await task(id)).state).toBe('working');
+	await run('intent.update', { intent: id, pr_number: 612 }, worker);
+	expect(await task(id)).toMatchObject({ state: 'working', commit: null });
+	const { appendTrace } = await import('../api/ops/trace');
+	const says = (head: string, user: User) =>
+		appendTrace(
+			{ ...ctx, user },
+			{
+				about: [id],
+				kind: 'tested',
+				title: `READY ${head}`,
+				data: { fact: 'ready', head, round: 1 }
+			}
+		);
+	await says(commit, worker);
 	// A later commit counts, and nobody else's does.
 	const last = 'e'.repeat(40);
-	await run('trace.append', { intent: id, kind: 'tested', title: `READY ${last}` }, worker);
-	await run('intent.update', { intent: id, pr_number: 612 }, worker);
+	await says(last, worker);
 	await run('intent.release', { intent: id, token: claim.token }, worker);
-	await run(
-		'trace.append',
-		{ intent: id, kind: 'tested', title: `READY ${'f'.repeat(40)}` },
-		as('not-the-worker')
-	);
+	await says('f'.repeat(40), as('not-the-worker'));
 	expect(await task(id)).toMatchObject({ state: 'completed', commit: last, pr: 612 });
 
 	const lost = await idea('Let go');
@@ -795,4 +805,30 @@ test('no token appears in a log, an error, a trace, an answer or the outbox', as
 	said.push(await run('agent.list'), await sql('select * from forge_outbox'));
 	said.push(await sql('select title,description,summary,data from trace'), lines);
 	expect(JSON.stringify(said)).not.toContain(SECRET);
+});
+
+test('a task that has not started cannot be bound to a session, so its worker finds it free', async () => {
+	const id = await idea('Full while asked');
+	const early = as('read-the-id-somewhere');
+	let refused: unknown;
+	answer = async () => {
+		const { id: shown } = await task(id);
+		refused = await run('intent.claim', { intent: id, task: shown }, early).catch((e) => e.message);
+		return new Response(null, { status: 429 });
+	};
+	const { task: t } = await delegate(id, 'cloud-worker');
+	expect(refused).toStartWith('not_started:');
+	await expect(run('intent.claim', { intent: id, task: t!.id }, early)).rejects.toThrow(
+		'not_started'
+	);
+	expect((await starts(id))[0].body).not.toHaveProperty('session');
+	expect((await get(id)).claim).toBeNull();
+
+	answer = () => new Response(null);
+	await sql("update forge_outbox set not_before=now() where error='waiting'");
+	await (await import('../api/ops/starts')).carryOut(ctx);
+	const worker = as('the-real-worker');
+	await run('intent.claim', { intent: id, task: t!.id }, worker);
+	expect(await task(id)).toMatchObject({ state: 'working' });
+	await delegate(id, null);
 });

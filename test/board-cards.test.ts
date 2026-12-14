@@ -5,7 +5,14 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
-import { type PrFacts, prStatus, type TaskFacts, waitingReason } from '../api/shared';
+import {
+	type PrFacts,
+	prStatus,
+	type ReviewFacts,
+	type TaskFacts,
+	waitingReason
+} from '../api/shared';
+import { cardStatus, reviewBadge } from '../src/lib/card-status';
 import { offersRenewal } from '../src/lib/release-card';
 import {
 	activity,
@@ -56,10 +63,9 @@ test('every reason an open PR waits has its own word; the sentence stays as the 
 		[{ ...pr, checks: checks('failed', 'a name too long for a card', 'e2e') }, 'e2e +1'],
 		[{ ...pr, checks: checks('failed', 'a name too long for a card') }, 'Failed 1'],
 		[{ ...pr, draft: true }, 'Draft'],
-		[{ ...pr, review: true }, 'Approval'],
 		[{ ...pr, checks: checks('running', 'build') }, 'Running 1'],
 		[{ ...pr, base: 'other' }, 'Not on main'],
-		[pr, 'To submit']
+		[pr, 'Waits for READY']
 	];
 	for (const [facts, text] of cases) {
 		const badge = prBadge(waitingReason(facts, null), facts);
@@ -186,10 +192,10 @@ test('a card says in a word what the agent it was given to does, and since when 
 		const b = taskBadge({ ...started, ...t }, now);
 		return b && `${b.text} ${b.tone}`;
 	};
-	expect(said({ error: 'waiting', sent_at: null })).toBe('Queued quiet');
-	expect(said({})).toBe('Started quiet');
+	expect(said({ error: 'waiting', sent_at: null })).toBe('Queued 6m quiet');
+	expect(said({})).toBe('Started 5m quiet');
 	expect(said({ error: 'unconfirmed: no answer', sent_at: null })).toBe('Started? bad');
-	expect(said(claimed)).toBe('Agent works busy');
+	expect(said(claimed)).toBe('Agent works 4m busy');
 	expect(said({ ...claimed, expires_at: before(10) })).toBe('Silent 20m bad');
 	expect(said({ ...claimed, question: 'Which?' })).toBe('Agent asks busy');
 	expect(said({ ...claimed, pr_number: 7, ready: A })).toBe('READY good');
@@ -214,8 +220,71 @@ test('a card shows who holds the intent now, not what an earlier agent did with 
 	expect(taskBadge(stopped, now, false)?.text).toBe('Stopped');
 	expect(taskBadge(stopped, now, true)).toBeNull();
 	const held = { ...stopped, held: true, expires_at: new Date(now + 600_000).toISOString() };
-	expect(taskBadge(held, now, true)?.text).toBe('Agent works');
+	expect(taskBadge(held, now, true)?.text).toStartWith('Agent works');
 	expect(readFileSync('src/lib/IntentBoard.svelte', 'utf8')).toContain(
 		'taskBadge(board.tasks[i.id]!, now, !!c)'
+	);
+});
+
+test('I-462: every card between idea and live says its step, its round and since when', () => {
+	const now = Date.parse('2026-12-14T12:00:00Z');
+	const before = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+	const facts: ReviewFacts = {
+		intent_id: 'i',
+		intent: 'I-1',
+		ready: 'r',
+		head: A,
+		round: 2,
+		ready_at: before(9),
+		builder: 'b',
+		verdict: null,
+		reviewer: { error: null, sent_at: before(5), asked_at: before(6) },
+		back: null,
+		question: null,
+		todos: 0,
+		gates: false,
+		head_sha: A
+	};
+	const yes = { verdict: { id: 'v', result: 'ready' as const, at: before(3), session: null } };
+	const no = { verdict: { id: 'v', result: 'findings' as const, at: before(3), session: null } };
+	const said = (more: Partial<ReviewFacts>, beside = {}) =>
+		reviewBadge({ ...facts, ...more }, beside, now)?.text ?? null;
+	expect(said({})).toBe('Review 2 of 3 · 5m');
+	expect(said({ reviewer: null })).toBe('Needs a reviewer 2 of 3 · 9m');
+	expect(said({ question: 'Which?' })).toBe('Waits for your answer · 9m');
+	const back = { how: 'start' as const, at: before(2), heard: null };
+	expect(said({ ...no, back })).toBe('Changes asked 2 of 3 · 2m');
+	expect(said({ head_sha: 'b'.repeat(40) })).toBe('Branch moved · 9m');
+	// An approved commit that is not submitted yet names what it waits for.
+	expect(said(yes)).toBe('Submitting · 3m');
+	expect(said({ ...yes, gates: true })).toBe('Waits for your signature on the checks · 3m');
+	const waits = [{ name: 'I-459', level: 'merged', state: 'working' }];
+	expect(said(yes, { waits })).toBe('Waits for I-459 · 3m');
+	const lane = { installing: false, last_delivery: { seconds: 300, limit: 420 } };
+	expect(said(yes, { lane })).toBe('Submitting · 3m');
+	expect(said(yes, { lane: { ...lane, installing: true } })).toBe('Waits for the release · 3m');
+	expect(said(yes, { lane: { ...lane, last_delivery: { seconds: 900, limit: 420 } } })).toBe(
+		'Waits for the delivery · 3m'
+	);
+	expect(said(yes, { revision_head: A, revision_state: 'ready' })).toBeNull();
+	expect(said(yes, { revision_head: A, revision_state: 'failed' })).toBe(
+		'Changes asked 2 of 3 · 3m'
+	);
+
+	const card = { state: 'working' as const, state_since: before(600), pr_number: 7 };
+	const status = (more: object) => cardStatus({ ...card, ...more }, false, now)?.text ?? null;
+	const submitted = { submitted_at: before(8), revision_state: 'ready' };
+	expect(status({ phase: 'building', ...submitted })).toBe('Queued 8m');
+	expect(status({ phase: 'verifying', ...submitted })).toBe('Verifying 8m');
+	const verified = { ...submitted, verified_snapshot: '4', verified_at: before(4) };
+	expect(status({ phase: 'verifying', ...verified })).toBe('Verified 4m');
+	expect(status({ phase: 'ready to sign', ...verified, released_at: before(1) })).toBe(
+		'Ready to sign 1m'
+	);
+	expect(status({ phase: 'deploying', ...verified, released_at: before(1) })).toBe('Deploying 1m');
+	expect(status({ pr_number: null })).toBe('Waits for a builder 10h');
+	expect(status({ pr_number: 7 })).toBeNull(); // its pull request says the reason
+	expect(prBadge(waitingReason(pr, null), { ...pr, pushed_at: before(30) }, now).text).toBe(
+		'Waits for READY 30m'
 	);
 });

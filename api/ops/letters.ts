@@ -11,7 +11,14 @@ export const FOR_SESSION = (session: string) => `EXISTS (SELECT 1 FROM forge_out
  WHERE l.key = 'letter:' || m.id AND l.kind = 'letter' AND l.body->>'session' = ${session})`;
 
 /** Leaves a message about an intent for one session. Call it inside the change it tells about. */
-export async function post(ctx: OpContext, intent: string, session: string, body: string) {
+export async function post(
+	ctx: OpContext,
+	intent: string,
+	session: string,
+	body: string,
+	/** I-462: the READY whose findings it brings. */
+	of?: string
+) {
 	const id = crypto.randomUUID();
 	const sender = ctx.user.agent ? (ctx.user.client ?? ctx.user.name) : ctx.user.name;
 	await ctx.db.query('INSERT INTO inbox (id, intent_id, body, sender) VALUES ($1, $2, $3, $4)', [
@@ -23,7 +30,7 @@ export async function post(ctx: OpContext, intent: string, session: string, body
 	await ctx.db.query(
 		`INSERT INTO forge_outbox (key, kind, adapter, body, sent_at)
 		 VALUES ($1, 'letter', 'agents', $2::jsonb, now())`,
-		[`letter:${id}`, JSON.stringify({ kind: 'letter', message: id, session })]
+		[`letter:${id}`, JSON.stringify({ kind: 'letter', message: id, session, of })]
 	);
 	return id;
 }

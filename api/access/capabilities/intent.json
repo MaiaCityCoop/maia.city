@@ -70,6 +70,10 @@
 		"description": "The files an intent's goal says it will touch (## Touches) and the intents in defined or working whose lists overlap them, with the paths and whether the…",
 		"groups": ["admin", "avenmaia"]
 	},
+	"intent.review": {
+		"description": "Record the one verdict on a READY commit another agent built",
+		"groups": ["admin", "avenmaia"]
+	},
 	"intent.submit": {
 		"description": "Admit an approved, claimed revision for verification",
 		"groups": ["admin", "avenmaia"]
@@ -89,6 +93,10 @@
 	},
 	"intent.queue": {
 		"description": "List unclaimed work for manual handoff and show unresolved dependencies",
+		"groups": ["admin", "avenmaia"]
+	},
+	"intent.ready": {
+		"description": "Say that the intent you hold is finished at the exact head of its pull request, with answers to the shared questions",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.release": {

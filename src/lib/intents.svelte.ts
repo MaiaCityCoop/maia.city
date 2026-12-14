@@ -6,7 +6,15 @@ import { SCHEMA, seedStore, takeHandle, userKey } from './session';
 
 export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
 import type { Revision, State } from './stages';
-import { type Brake, type PrFacts, type Question, type TaskFacts, WAITING } from '../../api/shared';
+import {
+	type Brake,
+	type DeliveryFacts,
+	type PrFacts,
+	type Question,
+	type ReviewFacts,
+	type TaskFacts,
+	WAITING
+} from '../../api/shared';
 
 export type IntentCard = Revision & {
 	id: string;
@@ -24,6 +32,8 @@ export type IntentCard = Revision & {
 	/** I-49: the question it waits on a person for, shown on its card. */
 	needs_decision?: string | null;
 	waits?: { name: string; level: string; state: string }[] | null;
+	/** I-462: what the delivery does now, which can keep an approved commit outside. */
+	lane?: DeliveryFacts | null;
 	progress?: import('./progress').Counts;
 };
 
@@ -108,6 +118,7 @@ export type IntentDetail = IntentCard & {
 	name: string;
 	asked?: Question | null;
 	task?: { agent: string; says: string | null; asked_by: string | null } | null;
+	review?: { says: string; round: number; findings: string | null } | null;
 	goal: string;
 	research: string;
 	todos: Todo[];
@@ -143,6 +154,8 @@ export class Board {
 	questions = $derived(this.#byIntent<Question>('question'));
 	/** I-459: the newest word on whether cloud workers may start. */
 	brake = $derived(this.#all<Brake>('brake')[0]);
+	/** I-462: where each finished intent stands between READY and its submission, by intent. */
+	reviews = $derived(this.#byIntent<ReviewFacts>('review'));
 	status = $state<LiveStatus>('connecting');
 	#cardsError = $state<string | null>(null);
 	#factsError = $state<string | null>(null);

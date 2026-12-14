@@ -14,7 +14,7 @@ import { appendTrace } from './trace';
 import { inTransaction, transaction } from './tx';
 
 const WAITS = `forge_outbox o JOIN intent i ON i.id::text = o.body->>'intent'
- WHERE o.kind = 'start' AND o.error = '${WAITING}'`;
+ WHERE o.kind IN ('start', 'review') AND o.error = '${WAITING}'`;
 
 /** The oldest decision whose intent asks nobody and needs nothing first. Only an intent's newest counts. */
 const NEXT = `SELECT o.id, o.not_before <= now() AS due FROM ${WAITS} AND i.needs_decision IS NULL
@@ -26,8 +26,9 @@ const NEXT = `SELECT o.id, o.not_before <= now() AS due FROM ${WAITS} AND i.need
 async function dropClosed(t: OpContext) {
 	const gone = await t.db.query<{ id: string; intent: string }>(
 		`UPDATE forge_outbox d SET error = 'withdrawn: no longer needed', sent_at = now()
-		 FROM (SELECT o.id, i.id AS intent FROM ${WAITS} AND (NOT (${IS_HOLDABLE('i.state')}) OR i.pr_number IS NOT NULL
-		  OR EXISTS (SELECT 1 FROM delivery.change v WHERE v.intent = i.id AND v.state <> 'superseded'))) g
+		 FROM (SELECT o.id, i.id AS intent FROM ${WAITS} AND (NOT (${IS_HOLDABLE('i.state')})
+		  OR (coalesce(o.body->>'purpose', 'build') = 'build' AND (i.pr_number IS NOT NULL
+		   OR EXISTS (SELECT 1 FROM delivery.change v WHERE v.intent = i.id AND v.state <> 'superseded'))))) g
 		 WHERE d.id = g.id RETURNING g.id, g.intent`
 	);
 	if (gone.length)
@@ -51,7 +52,8 @@ const take = (ctx: OpContext) =>
 		const [row] = await t.db.query<Handed & { agent: string; place: string }>(
 			`UPDATE forge_outbox o SET error = '${ASKING}', task = $2, parked_at = now(), attempts = attempts + 1
 			 FROM intent i WHERE o.id = $1 AND o.error = '${WAITING}' AND i.id::text = o.body->>'intent'
-			 RETURNING o.id, i.id AS intent, 'I-' || i.seq AS name, o.body->>'agent' AS agent, o.task AS place`,
+			 RETURNING o.id, i.id AS intent, 'I-' || i.seq AS name, o.body->>'agent' AS agent, o.task AS place,
+			  CASE WHEN o.kind = 'review' THEN o.body->>'head' END AS review`,
 			[first.id, room.place]
 		);
 		return row ?? null;
@@ -68,12 +70,20 @@ const settle = async (ctx: OpContext, id: string, SET: string, params: unknown[]
 
 const said = (
 	ctx: OpContext,
-	{ id, intent }: Handed,
+	{ id, intent, review }: Handed,
 	title: string,
 	description: string,
 	outcome: 'ok' | 'fail' | 'open'
 ) =>
-	appendTrace(ctx, { about: [intent], kind: 'note', title, description, outcome, correlation: id });
+	appendTrace(ctx, {
+		about: [intent],
+		kind: 'note',
+		title,
+		description,
+		outcome,
+		// Who knows a review's id is its reviewer, so it is written nowhere before the verdict.
+		...(!review && { correlation: id })
+	});
 
 /** What a refusal leads to: another task, the queue again when one was only full or the brake is on, or the end. */
 const refused = (ctx: OpContext, task: Handed, tried: Map<string, number>) =>
@@ -111,7 +121,8 @@ async function ask(ctx: OpContext, task: Handed & { agent: string; place: string
 		const asked = await adapterOf(task.agent).start({ ...task, place });
 		if (asked.outcome === 'started') {
 			const kept = await settle(ctx, task.id, 'error = NULL, sent_at = now()');
-			const title = kept ? 'Cloud worker started' : 'A cloud worker started after its withdrawal';
+			const what = task.review ? 'reviewer' : 'worker';
+			const title = kept ? `Cloud ${what} started` : `A cloud ${what} started after its withdrawal`;
 			await said(ctx, task, title, `Task ${place} took it.`, kept ? 'ok' : 'open');
 			return true;
 		}
@@ -121,7 +132,9 @@ async function ask(ctx: OpContext, task: Handed & { agent: string; place: string
 				ctx,
 				task,
 				'Nobody knows whether a cloud worker started',
-				'The task service gave no clear answer. Live does not ask again. Withdraw it to delegate anew.',
+				task.review
+					? 'The task service gave no clear answer. Live does not ask again. Another session may review it.'
+					: 'The task service gave no clear answer. Live does not ask again. Withdraw it to delegate anew.',
 				'open'
 			);
 			return false;

@@ -62,6 +62,19 @@ function assertPerson({ user }: OpContext, i: { decision: string; relay?: boolea
 		);
 }
 
+type Put = { question: string; answers: string[]; recommended?: string | null; fact?: string };
+/** Puts a question on the intent. The caller holds its row. fact: live asks it itself (I-462). */
+export async function putQuestion(t: OpContext, id: string, q: Put) {
+	await setQuestion(t, id, q.question);
+	return appendTrace(t, {
+		about: [id],
+		kind: 'blocked',
+		title: `Needs a decision: ${q.question}`,
+		outcome: 'open',
+		data: { recommended: null, ...q }
+	});
+}
+
 export const questionOps = [
 	defineOp({
 		name: 'intent.ask',
@@ -87,13 +100,10 @@ export const questionOps = [
 					id
 				]);
 				if (!open) throw new OpError(400, 'intent_completed');
-				await setQuestion(t, id, i.question);
-				return appendTrace(t, {
-					about: [id],
-					kind: 'blocked',
-					title: `Needs a decision: ${i.question}`,
-					outcome: 'open',
-					data: { question: i.question, answers, recommended: i.recommended ?? null }
+				return putQuestion(t, id, {
+					question: i.question,
+					answers,
+					recommended: i.recommended ?? null
 				});
 			});
 		}

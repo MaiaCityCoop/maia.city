@@ -1,15 +1,28 @@
 // I-459: the record of what was handed to an agent. A row here is the one reservation of a start, and
-// is kept. No drain ever sends it: only the decision that wrote the row asks for the session, once
-// (api/ops/delegate.ts), so neither the schedule nor a retry can start anything.
+// is kept. No drain ever sends it. A person's decision asks for its session at once, and live asks for
+// the review and the repair that decision covers (api/ops/starts.ts), each row once.
 import { adapter } from './adapter';
 
 export type AgentWrite =
 	/** Live asks a service for one session. session: the one that took the task. */
-	| { kind: 'start'; intent: string; agent: string; n: number; note?: string; session?: string }
+	| {
+			kind: 'start';
+			intent: string;
+			agent: string;
+			n: number;
+			note?: string;
+			session?: string;
+			/** I-462: live hands findings back under the delegation that is there already. */
+			purpose?: 'repair';
+			/** The READY that was sent back. */
+			of?: string;
+	  }
+	/** I-462: the one review of one READY. session: the reviewer. */
+	| { kind: 'review'; intent: string; ready: string; head: string; files: number; session?: string }
 	/** A running session is told. */
 	| { kind: 'tell'; intent: string; agent: string; n: number; note?: string; session: string }
 	/** Addresses one inbox message to one session (api/ops/letters.ts). */
-	| { kind: 'letter'; message: string; session: string };
+	| { kind: 'letter'; message: string; session: string; of?: string };
 
 const never = async () => {
 	throw new Error('Only the decision that delegates hands an intent to an agent');
@@ -22,6 +35,7 @@ export const agents = adapter<AgentWrite>({
 	kinds: {
 		start: { keep: true, key: byIntent, deliver: never },
 		tell: { keep: true, key: byIntent, deliver: never },
+		review: { keep: true, key: (w) => `review:${w.ready}`, deliver: never },
 		letter: { keep: true, key: (w) => `letter:${w.message}`, deliver: never }
 	}
 });
