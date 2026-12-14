@@ -1,0 +1,1 @@
+import{C as e,at as t,it as n,j as r,k as i}from"../chunks/BEuM3iDO.js";import{t as a}from"../chunks/n_N8eDLH.js";import{t as o}from"../chunks/D_2lWnvN.js";import"../chunks/x0Jw9ZVJ.js";var s=r(`<p role="status">Opening your profile…</p>`);function c(r,c){t(c,!0),e(()=>a(`${o(`/`)}?v=profile`,{replaceState:!0}));var l=s();i(r,l),n()}export{c as component};
