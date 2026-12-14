@@ -2,6 +2,8 @@
 	// I-486: where the review of an intent stands: the round, who acts and since when, the finding
 	// and the newest steps of its repair; earlier rounds folded below. Every text here is shown as
 	// text: a finding is written by an agent and never becomes HTML.
+	import { onMount } from 'svelte';
+	import { ROUNDS } from '../../api/shared';
 	import { ago, short } from './format';
 	import {
 		firstLine,
@@ -15,34 +17,48 @@
 	let {
 		review,
 		trace,
-		now = Date.now()
+		now
 	}: {
 		review:
-			| { says: string; on?: string; round: number; findings: string | null }
+			| { says: string; on?: string; head?: string; round: number; findings: string | null }
 			| null
 			| undefined;
 		trace: RoundRecord[];
+		/** Fixed for a test; on the page the clock ticks. */
 		now?: number;
 	} = $props();
+
+	let tick = $state(Date.now());
+	onMount(() => {
+		const t = setInterval(() => (tick = Date.now()), 15_000);
+		return () => clearInterval(t);
+	});
+	const clock = $derived(now ?? tick);
 
 	const rounds = $derived(roundsOf(trace));
 	const current = $derived(rounds[0]);
 	const earlier = $derived(rounds.slice(1));
+	const verdict = $derived(current?.verdict ?? null);
 	// Live's word on the current round first: it also names a red verification of the commit.
-	const finding = $derived(
-		review
-			? (review.findings ?? '')
-			: current?.verdict?.result === 'findings'
-				? current.verdict.text
-				: ''
+	const said = $derived(review?.findings || verdict?.text || '');
+	const saidLabel = $derived(
+		review?.findings || verdict?.result !== 'ready' ? 'What was found' : 'What the reviewer said'
 	);
-	const since = $derived(current?.steps[0]?.at ?? current?.verdict?.at ?? current?.ready.at);
+	// When the current step began: the verdict, else the READY.
+	const since = $derived(verdict?.at ?? current?.ready.at);
+	const head = $derived(review?.head || current?.head || '');
 	const VERDICT = { ready: 'ready', findings: 'changes asked' } as const;
+	const says = $derived(
+		review?.says ??
+			(verdict
+				? `${VERDICT[verdict.result]} at ${short(head, 8)}`
+				: `not reviewed at ${short(head, 8)}`)
+	);
 	const meta = $derived(
 		[
 			review?.on && `${ON_WORD[review.on] ?? review.on} acts`,
-			since && `since ${ago(since, now)}`,
-			current && `commit ${short(current.head, 8)}`
+			since && `since ${ago(since, clock)}`,
+			head && `commit ${short(head, 8)}`
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -63,27 +79,22 @@
 	{/if}
 {/snippet}
 
-{#if current}
+{#if review || current}
 	<section class="card record" aria-label="Review">
-		<h3 class="eyebrow">Review · round {review?.round ?? current.n} of 3</h3>
-		<p class="says text-copy">
-			{review?.says ??
-				(current.verdict
-					? `${VERDICT[current.verdict.result]} at ${short(current.head, 8)}`
-					: 'in review')}
-		</p>
+		<h3 class="eyebrow">Review · round {review?.round ?? current?.n} of {ROUNDS}</h3>
+		<p class="says text-copy">{says}</p>
 		<p class="meta text-sm">{meta}</p>
-		{#if finding}
-			<h4 class="apart text-sm">What was found</h4>
-			{@render text(finding)}
+		{#if said}
+			<h4 class="apart text-sm">{saidLabel}</h4>
+			{@render text(said)}
 		{/if}
-		{#if current.steps.length}
+		{#if current?.steps.length}
 			<h4 class="apart text-sm">The repair so far</h4>
 			<ul class="list steps text-sm">
 				{#each current.steps.slice(0, 5) as s (s.id)}
 					<li data-outcome={s.outcome}>
 						<span class="what">{s.title}</span>
-						<span class="when">{ago(s.at, now)}</span>
+						<span class="when">{ago(s.at, clock)}</span>
 					</li>
 				{/each}
 			</ul>

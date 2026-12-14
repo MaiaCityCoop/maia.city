@@ -122,7 +122,13 @@ export type IntentDetail = IntentCard & {
 	asked?: Question | null;
 	task?: { agent: string; says: string | null; asked_by: string | null } | null;
 	/** I-486: reviewView's step in words, who acts now, the round and the findings. */
-	review?: { says: string; on: string; round: number; findings: string | null } | null;
+	review?: {
+		says: string;
+		on: string;
+		head: string;
+		round: number;
+		findings: string | null;
+	} | null;
 	goal: string;
 	research: string;
 	todos: Todo[];

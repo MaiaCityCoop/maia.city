@@ -88,7 +88,8 @@ test('an intent in repair shows the round, who acts, the finding and the newest 
 	expect(page).toContain('round 1 of 3');
 	expect(page).toContain('changes asked: its builder repairs');
 	expect(page).toContain('The builder acts');
-	expect(page).toContain('since 5m');
+	// Since the verdict: when the builder's turn began, not its newest record.
+	expect(page).toContain('since 20m');
 	expect(page).toContain('Repaired: prStatus reads revision_state');
 	expect(page).toContain('Test written for the finding');
 	expect(page.indexOf('Repaired')).toBeLessThan(page.indexOf('Test written'));
@@ -136,6 +137,48 @@ test('a submitted intent, no longer in review, still shows what each round said'
 	expect(page).toContain('&lt;b>the badge&lt;/b>');
 	// Nothing before READY: no section.
 	expect(html({ review: null, trace: [rec('n', 'Claimed', 1)] })).not.toContain('Review');
+});
+
+test('a review outside the trace window still shows its step, round and finding', () => {
+	const page = html({
+		review: { says: 'changes asked', on: 'agent', head: head1, round: 2, findings: 'the finding' },
+		trace: [rec('n', 'Claimed', 1)]
+	});
+	expect(page).toContain('round 2 of 3');
+	expect(page).toContain('changes asked');
+	expect(page).toContain('the finding');
+	expect(page).toContain('commit aaaaaaaa');
+});
+
+test('an approving round shows what the reviewer said; an unreviewed one does not claim a review', () => {
+	const approved = [
+		rec(
+			'v',
+			'Review 1',
+			2,
+			{ fact: 'review', of: 'r', head: head1, verdict: 'ready', by: 'reviewer' },
+			{
+				summary: 'Tried the badge with a clean base.'
+			}
+		),
+		rec('r', 'READY', 9, { fact: 'ready', head: head1, round: 1 })
+	];
+	for (const review of [null, { says: 'approved', on: 'live', round: 1, findings: null }]) {
+		const page = html({ review, trace: approved });
+		expect(page).toContain('What the reviewer said');
+		expect(page).toContain('Tried the badge with a clean base.');
+	}
+	const unreviewed = html({ review: null, trace: approved.slice(1) });
+	expect(unreviewed).not.toContain('in review');
+	expect(unreviewed).toContain('not reviewed at aaaaaaaa');
+});
+
+test('the clock ticks on the page and the round limit is the shared one', () => {
+	const src = read('src/lib/IntentReview.svelte');
+	expect(src).toMatch(/setInterval\(/);
+	expect(src).not.toMatch(/now = Date\.now\(\)/);
+	expect(src).toContain('of {ROUNDS}');
+	expect(render(IntentReview, { props: { review: null, trace: inRepair } }).body).toContain('of 3');
 });
 
 test('the intent page draws the section and reloads it like the board does', () => {
