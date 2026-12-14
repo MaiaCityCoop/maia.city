@@ -22,9 +22,14 @@ const TRACKED = spawnSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf
 	.stdout.split('\0')
 	.filter((path) => path && existsSync(join(ROOT, path)));
 type Edit = string | null | ((text: string) => string);
+// The user's own git settings (an excludes file, hooks) must not decide what the copy holds.
+const GIT_ENV = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 
 const git = (dir: string, ...args: string[]) => {
-	const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir });
+	const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
+		cwd: dir,
+		env: { ...process.env, ...GIT_ENV }
+	});
 	if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
 };
 
@@ -53,12 +58,15 @@ function run(gate: string, edits: Record<string, Edit> = {}, only?: string) {
 		}
 		// Scanners list what git tracks (gates/arch/lib.ts): the planted files are tracked too.
 		git(dir, 'init', '-q');
-		git(dir, 'add', '-A');
+		git(dir, 'add', '-A', '-f', '--', '.', ':!node_modules');
+		// A planted run keeps what it caches (a database migrated with the plant) inside the copy.
+		const tmp = Object.keys(edits).length ? join(dir, '.tmp') : process.env.TMPDIR;
+		if (tmp) mkdirSync(tmp, { recursive: true });
 		const args = ['--no-env-file', 'test', '--timeout', '60000', gate];
 		const r = spawnSync(process.execPath, only ? [...args, '-t', only] : args, {
 			cwd: dir,
 			encoding: 'utf8',
-			env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR },
+			env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: tmp, ...GIT_ENV },
 			timeout: 60_000
 		});
 		const out = `${r.stdout}${r.stderr}`;
@@ -77,15 +85,20 @@ function check(
 	only?: string
 ) {
 	describe(gate, () => {
+		let clean = 0;
 		test('passes on a clean copy', () => {
 			const r = run(gate, {}, only);
 			expect(r.failed, r.out).toEqual([]);
 			expect(r.passed, r.out).toBeGreaterThan(0);
 			expect(r.status, r.out).toBe(0);
+			clean = r.passed;
 		});
 		test.each(faults)('catches %s', (_, edits, fails) => {
 			const r = run(gate, edits, only);
 			expect(r.failed, r.out).toEqual([fails].flat());
+			// Every other test still ran and passed: a broken copy cannot stand in for the fault.
+			expect(clean).toBeGreaterThan(0);
+			expect(r.passed + r.failed.length, r.out).toBe(clean);
 			expect(r.status).not.toBe(0);
 		});
 	});
@@ -119,6 +132,31 @@ check('gates/maia-chat.test.ts', [
 			)
 		},
 		'the chat reaches avenMAIA only through the maia.chat op'
+	],
+	[
+		'the chat opening its own socket',
+		{
+			'src/lib/MaiaChat.svelte': swap(
+				'</script>',
+				"\tconst socket = () => new WebSocket('wss://model.example');\n</script>"
+			)
+		},
+		'the chat reaches avenMAIA only through the maia.chat op'
+	],
+	[
+		'a model chosen in the browser',
+		{
+			'src/lib/MaiaChat.svelte': swap(
+				'</script>',
+				"\tconst options = { model: 'any-model' };\n</script>"
+			)
+		},
+		'the chat reaches avenMAIA only through the maia.chat op'
+	],
+	[
+		'a star enabled without onMaia',
+		{ 'src/lib/NavPill.svelte': swap('disabled={!onMaia}', '') },
+		'the star is in every pill, disabled unless the page hands it an onMaia; only admins get one'
 	]
 ]);
 
@@ -158,6 +196,14 @@ check('gates/access-per-file.test.ts', [
 		'groups.json and the index grant nothing: no capability is named there'
 	],
 	[
+		'a capability named in the index',
+		{
+			'api/access/capabilities/index.ts': (text) =>
+				`${text}export const granted = ['members.set_role'];\n`
+		},
+		'groups.json and the index grant nothing: no capability is named there'
+	],
+	[
 		'a capability with no golden file',
 		{ 'test/golden/access/actor.get.json': null },
 		'the golden matrix is one file per capability'
@@ -193,6 +239,14 @@ check(
 					'export const Q = `SELECT g.id FROM gate g JOIN gate_def gd ON gd.def_hash = g.def_hash`;\n'
 			},
 			'no query finds a gate version by its content hash alone'
+		],
+		[
+			'a lookup by the content hash alone',
+			{
+				'api/ops/planted.ts':
+					'export const Q = `SELECT gd.rule FROM gate_def gd WHERE gd.def_hash = $1`;\n'
+			},
+			'no query finds a gate version by its content hash alone'
 		]
 	],
 	'no query finds a gate version by its content hash alone'
@@ -219,10 +273,28 @@ check('gates/arch/data-invariants.test.ts', [
 		'live queries are deterministic'
 	],
 	[
+		'a live query the board does not open',
+		{
+			'api/ops/boot.ts': swap(
+				"'intent.live': BOARD_SQL,",
+				"'intent.live': BOARD_SQL,\n\t'intent.planted': BOARD_SQL,"
+			)
+		},
+		'live queries are deterministic'
+	],
+	[
 		'an auth table created by an environment migration',
 		{
 			'db/migrations/env/29991231235959_planted.sql':
 				'create table if not exists "session" (id text primary key);\n'
+		},
+		'auth tables only in account-system migrations'
+	],
+	[
+		'a user table created by an environment migration',
+		{
+			'db/migrations/env/29991231235959_planted.sql':
+				'create table if not exists "user" (id text primary key);\n'
 		},
 		'auth tables only in account-system migrations'
 	]
