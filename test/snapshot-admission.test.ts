@@ -196,7 +196,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 			{ run_id: String(123 + before) }
 		]);
 		await board('verifying', 'checking', 'merged', subject);
-		// Synthetic verifier output. The signed HTTP protocol is exercised in delivery/exercise.ts.
+		// Synthetic verifier output. gates/snapshot-trust.test.ts covers the signed HTTP protocol.
 		const key = '2'.repeat(64);
 		await sql('select delivery.finish($1,$2,$3,$4,$5,$6,$7)', [
 			snapshot,

@@ -26,9 +26,7 @@ Select one operation and leave unrelated fields empty. Copy identifiers from Liv
 
 ## First installation
 
-For the initial build only, compare the pinned preview and policy in `initial-build.yml` to the full Live inventory. Dispatch from protected main with its exact SHA. Require a successful first attempt, verify the hosted provenance against this repository, workflow, SHA and archive, then retire the workflow after the observed transition. The build issues no deployment consent.
-
-Before the first installation, fetch the reviewed main commit and check the archive digest against independent build provenance. From the clean checkout run `bun --no-env-file scripts/initial-provenance.ts <release.tar> <archive-sha256> <reviewed-main-sha>`. This requires GitHub’s attestation for the protected initial build and checks the signed subject against the reviewed archive. Stop on any failure. Then run `bun --no-env-file delivery/bootstrap.ts <reviewed-main-sha> <release.tar> <archive-sha256>`. It compares the archive and tracked inputs without extraction. It cannot authorize installation, attest the generated code or create a release. Record the bundle, site, archive and runner hashes with the owner approval and tested rollback point.
+Before the first installation, fetch the reviewed main commit and check the archive digest against independent build provenance. Then, from the clean checkout, run `bun --no-env-file delivery/bootstrap.ts <reviewed-main-sha> <release.tar> <archive-sha256>`. It compares the archive and tracked inputs without extraction. It cannot authorize installation, attest the generated code or create a release. Record the bundle, site, archive and runner hashes with the owner approval and tested rollback point.
 
 ### Hold writes during the first installation
 
@@ -81,10 +79,6 @@ After a measured failure, if a diagnostic points to a single revision, dispatch 
 
 One verification slot serves the stream. At five minutes per successful batch, 60 intents per hour requires five successful members per batch before retries. Measure queue and verification time, successful members, retries, conflicts and observed deployment latency. Failed batches return in smaller groups behind waiting work. Three singleton expirations pause that revision. An expired lease is reclaimed by the next selection. A lost dispatch receipt must never trigger a second send for the same lease. Compare `awaitingReceipt` with the assigned run on GitHub. Inspect `uncertainDispatch` and `staleDispatch` separately. The former may have started on GitHub. A confirmed composition failure before dispatch or an authenticated failure of an assigned run makes the lease immediately reclaimable by the next publish. Only Live can select its successor.
 
-## Isolated verification
-
-Run `LC_ALL=C TMPDIR=/private/tmp bun --no-env-file delivery/exercise.ts` with PostgreSQL 15 tools and Git 2.47 on PATH. The test creates a private Unix socket, a fresh database and a disposable Git repository. Real Bun tests run on the composed file. The fixture supplies review, runner identity, passkey and health evidence. It never uses production credentials.
-
 ## Gate identity
 
 ### Propose source changes
@@ -108,17 +102,11 @@ The execution version covers the source bytes, runner, filter, rule and toleranc
 
 The publisher and measurement job compare browser tests, their server, shared test helpers and fixtures with the reviewed runner by Git mode and blob. Changes to those inputs require a runner review. New standalone Bun suites enter the measured inventory automatically. Workspace setup must generate the route metadata and app configuration successfully before measurement.
 
-## Linux rehearsal before activation
-
-Use a reviewed draft SHA and a sanitized, full-hash gate preview for that exact tree. Run the offline command above first. From a disposable detached checkout of the draft, create a single child commit adding only the regular file `.rehearsal-preview.json` with that preview. The preview will be visible in Git history. Do not include credentials, source exports or unrelated MCP results.
-
-Push that child once to a new `refs/heads/rehearse/<40-character draft SHA>` in this repository. The read-only workflow verifies the parent and sole addition before running the draft's own trusted setup. Both runner and candidate checkouts use the parent commit. Only the isolated measurement subprocess receives that parent as its synthetic GITHUB_SHA. The rehearsal uses the same sandbox, build, verification inputs, measurement command, artifact validation and verdict calculation as the snapshot path. Compare the logged policy digest and candidate SHA with the offline review. The log records the archive digest and check count. No artifact is published, no Live proof is submitted and no approval is granted. The 30-minute diagnostic timeout does not extend the Live lease.
-
 ## Report authentication
 
 Live installs the obligations and policy in one transaction. Each composed snapshot accepts one assignment to a GitHub run, attempt and trusted main commit. The reporting job requests a short-lived OIDC token whose audience covers the entire report. The planning job uses a separate audience to request the exact authorized checks. The measurement job has no OIDC permission. Keep candidate execution isolated from reporting. Live verifies the token, reconstructs the obligations and computes all verdicts from raw measurements. PostgreSQL accepts a single completion while the exact assignment is current.
 
-The Live API handles POST /ci/snapshot.plan and /ci/snapshot.report. The exercise signs tokens with a disposable RSA key, races two submissions, and runs both trusted commands over loopback HTTP. Live requests one verifier run against main through the shared GitHub outbox. A lost receipt leaves the attempt pending until its lease expires. The runner verifies every protected source in the committed tree before the sandbox builds the release. The public Live API and Realtime addresses are pinned in `api/urls.ts`. The reporting job verifies the package and candidate and binds the entire archive digest to the evidence. Staging and deployment must verify provenance and use the exact same bytes. GitHub dispatch, the Linux sandbox, the production issuer and deployment still need end-to-end testing.
+The Live API handles POST /ci/snapshot.plan and /ci/snapshot.report. Live requests one verifier run against main through the shared GitHub outbox. A lost receipt leaves the attempt pending until its lease expires. The runner verifies every protected source in the committed tree before the sandbox builds the release. The public Live API and Realtime addresses are pinned in `api/urls.ts`. The reporting job verifies the package and candidate and binds the entire archive digest to the evidence. Staging and deployment must verify provenance and use the exact same bytes. GitHub dispatch, the Linux sandbox, the production issuer and deployment still need end-to-end testing.
 
 ## Release package
 
@@ -136,7 +124,7 @@ Verify real hosted execution on the trusted runner.
 
 ### PR judge accepted only authorized jobs and pinned reports
 
-test/judge.test.ts rejects retired endpoints, stale keys and nonfinite values. delivery/exercise.ts checks authenticated HTTP submissions.
+test/judge.test.ts rejects retired endpoints, stale keys and nonfinite values. gates/snapshot-trust.test.ts checks authenticated HTTP submissions.
 
 Required GitHub contexts still refer to the branch path.
 
