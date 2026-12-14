@@ -1,6 +1,6 @@
 <script lang="ts">
 	import './board.css';
-	import { action, visibleInterval } from './data.svelte';
+	import { action, allPages, visibleInterval } from './data.svelte';
 	import { ago, short, localTime } from './format';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
@@ -9,7 +9,15 @@
 	import { Board } from './intents.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
-	import { activity, COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, type Column } from './stages';
+	import {
+		activity,
+		COLUMN_HINT,
+		COLUMN_LABEL,
+		COLUMNS,
+		columnOf,
+		STATE_HINT,
+		type Column
+	} from './stages';
 	import { waitingReason, waitText } from '../../api/shared';
 
 	let { onOpen }: { onOpen: (name: string) => void } = $props();
@@ -34,6 +42,19 @@
 	const setLive = (open: boolean) => {
 		liveOpen = open;
 		localStorage.setItem(LIVE_KEY, open ? 'open' : 'closed');
+	};
+
+	/** Closed work, kept as history: read when its strip is opened, never part of the live feed. */
+	type Archived = { id: string; name: string; title: string; state_since: string };
+	let archive = $state<Archived[] | null>(null);
+	let archiveOpen = $state(false);
+	const readArchive = action(async () => {
+		const rows = await allPages<Archived>('intent.list', { archived: true });
+		archive = rows.sort((a, b) => Date.parse(b.state_since) - Date.parse(a.state_since));
+	});
+	const setArchive = (open: boolean) => {
+		archiveOpen = open;
+		if (open) void readArchive.run();
 	};
 
 	/** I-291: the intents the pending release's review shows as its own cards. */
@@ -188,6 +209,44 @@
 				{/if}
 			</section>
 		{/each}
+		<section class="column" class:shelf={!archiveOpen} data-state="archived" aria-label="Archive">
+			{#if archiveOpen}
+				<header title={STATE_HINT.archived}>
+					<span class="icon"><Icon name="archived" size={15} /></span>
+					<h3 class="eyebrow">Archive</h3>
+					<span class="n">{archive?.length ?? ''}</span>
+					<button
+						type="button"
+						class="fold"
+						aria-expanded="true"
+						aria-label="Collapse the Archive"
+						onclick={() => setArchive(false)}
+					>
+						<Icon name="back" size={13} />
+					</button>
+				</header>
+				{#if readArchive.error}
+					<p class="error" role="alert">{readArchive.error}</p>
+				{/if}
+				{#each archive ?? [] as i (i.id)}
+					<button type="button" class="card" onclick={() => onOpen(i.name)}>
+						<span class="eyebrow">{i.name} · {ago(i.state_since, now)}</span>
+						<span class="title">{i.title}</span>
+					</button>
+				{/each}
+			{:else}
+				<button
+					type="button"
+					class="strip"
+					aria-expanded="false"
+					title={`${STATE_HINT.archived} Click to show.`}
+					onclick={() => setArchive(true)}
+				>
+					<span class="icon"><Icon name="archived" size={15} /></span>
+					<span class="eyebrow">Archive</span>
+				</button>
+			{/if}
+		</section>
 	</div>
 </div>
 
@@ -223,6 +282,8 @@
 		flex: 1;
 		min-height: 0;
 		grid-template-columns: repeat(5, minmax(150px, 1fr));
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(150px, 1fr);
 		align-items: stretch;
 		overflow-x: auto;
 		overflow-y: hidden;
@@ -251,7 +312,11 @@
 	.board:has(> .collapsed) {
 		grid-template-columns: repeat(4, minmax(150px, 1fr)) 2.4rem;
 	}
-	.column.collapsed {
+	/* The Archive follows the five columns: a strip until opened. */
+	.board:has(> .shelf) {
+		grid-auto-columns: 2.4rem;
+	}
+	.column:is(.collapsed, .shelf) {
 		padding: 0;
 	}
 	.strip {
@@ -276,17 +341,6 @@
 	}
 	.strip .eyebrow {
 		margin: 0;
-	}
-	.fold {
-		all: unset;
-		cursor: pointer;
-		display: grid;
-		place-items: center;
-		color: var(--muted);
-		transform: scaleX(-1);
-	}
-	.fold:hover {
-		color: var(--ink);
 	}
 	.card {
 		display: flex;
@@ -322,6 +376,9 @@
 		margin-top: 0.35rem;
 	}
 	@media (max-width: 760px) {
+		.board:not(:has(> .shelf)) {
+			grid-auto-columns: 85vw;
+		}
 		.board {
 			grid-template-columns: repeat(5, 85vw);
 			scroll-snap-type: x mandatory;

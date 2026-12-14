@@ -45,13 +45,15 @@ async function observe(handle: LiveHandle, query: { sql: string; params: unknown
 		// to the same SQL the sealed handle carries.
 		expect(handle.sealed).toBeTruthy();
 		const { createRealtime, rawSql } = await import('@neon/realtime/server');
+		const { inlineViews, VIEWS_SQL } = await import('../api/adapters/views');
+		const sql = inlineViews(query.sql, await adapters.db.query(VIEWS_SQL));
 		const realtime = createRealtime({
 			url: process.env.NEON_REALTIME_URL!,
 			secret: process.env.NEON_REALTIME_SECRET!,
 			db: new URL(process.env.DATABASE_URL!).pathname.slice(1) || 'neondb'
 		});
 		const sub = await realtime.subscribe(
-			rawSql<{ id: string; title: string }>(query.sql, query.params as never[])
+			rawSql<{ id: string; title: string }>(sql, query.params as never[])
 		);
 		sub.onChange((s) => s.data && updates.push({ rows: [...s.data] }));
 		close = () => realtime.close();
@@ -90,6 +92,18 @@ test('live: initial rows, then each committed write; txid becomes visible', asyn
 	await feed.until((rows) => !rows.some((r) => r.title === probe));
 	feed.close();
 }, 30_000);
+
+// The feed compiles a query when it is subscribed to, and refuses what it cannot follow (a view, a
+// volatile expression): the board was empty on live on 2026-12-14 because nothing asked it before.
+test('live: every query the app opens on start is accepted and answers', async () => {
+	const { START_QUERIES } = await import('../api/ops/boot');
+	for (const sql of Object.values(START_QUERIES)) {
+		const query = { sql, params: [] };
+		const feed = await observe(await adapters.live.expose(query), query);
+		await feed.until(() => true);
+		feed.close();
+	}
+}, 60_000);
 
 // I-199: runs on every target. On neon the deploy job pulls Neon Object Storage's keys for this
 // step; without them the put below fails, and so does the contract.

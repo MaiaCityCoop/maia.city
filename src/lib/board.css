@@ -53,3 +53,14 @@
 	font-size: var(--text-item);
 	line-height: 1.2;
 }
+.board > .column > header > .fold {
+	all: unset;
+	cursor: pointer;
+	display: grid;
+	place-items: center;
+	color: var(--muted);
+	transform: scaleX(-1);
+}
+.board > .column > header > .fold:hover {
+	color: var(--ink);
+}

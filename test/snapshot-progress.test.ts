@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { activeGate } from './helpers/active-gate';
 import { gateDef } from './helpers/fixtures';
 import { useLocal } from './helpers/local';
+import { inlineViews, VIEWS_SQL, type View } from '../api/adapters/views';
 
 const { actors, run, sql, ctx } = useLocal('snapshot-progress');
 const head = 'a'.repeat(40),
@@ -12,7 +13,12 @@ async function expectEvidence(intent: string, pass: true | null) {
 	const { BOARD_SQL } = await import('../api/ops/intents');
 	const detail = await run('intent.get', { intent });
 	const progress = (await run('intent.progress'))[intent];
-	const card = (await sql(BOARD_SQL)).find((r) => r.id === intent);
+	const board = await sql(BOARD_SQL);
+	const card = board.find((r) => r.id === intent);
+	// What Neon's live feed is given reads no view and says the same.
+	const fed = inlineViews(BOARD_SQL, await sql<View>(VIEWS_SQL));
+	expect(fed).not.toMatch(/delivery\.(board|pending|stageable)\b/);
+	expect(await sql(fed)).toEqual(board);
 	expect(detail.gates.filter((g: { required: boolean }) => g.required)).toMatchObject([{ pass }]);
 	expect(progress.green).toBe(Number(pass));
 	expect(card.progress).toEqual(progress);
