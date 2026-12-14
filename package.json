@@ -25,7 +25,6 @@
 		"test:bundle": "bun run build:fn && bun scripts/bundle-smoke.ts",
 		"check:neon": "bun --no-env-file scripts/check-neon-config.ts",
 		"ci:lanes": "bun scripts/ci-lanes.ts",
-		"delivery:exercise": "bun --no-env-file delivery/exercise.ts",
 		"delivery:rehearse": "bun --no-env-file delivery/rehearse.ts",
 		"gates:changed": "bun scripts/gates-changed.ts",
 		"model": "bun scripts/tlc.ts",
