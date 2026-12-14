@@ -1,14 +1,8 @@
-// I-311. Apply the same rule to every tracked test, including future suites.
+// I-311. The shared fixtures say what the hand-written ones said. G-352 (test-setup-copies) holds
+// every tracked test, future suites included, to the one setup (I-481).
 import { expect, test } from 'bun:test';
-import { measure } from '../test/helpers/measure';
 import { claims, gateDef, recordingForge, scorePr } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
-
-test('all suites use shared fixtures, scanner discovery and API definitions', () => {
-	const result = measure('test-setup-copies');
-	expect(result.log).toBe('');
-	expect(result.count).toBe(0);
-});
 
 const { run, ci, sql, ctx, actors } = useLocal('local-fixture');
 

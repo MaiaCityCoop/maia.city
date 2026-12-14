@@ -151,14 +151,12 @@ button.plain.radius-sm {
 	margin-top: 1rem;
 	color: var(--ink);
 }
-button.reference,
-button.decision-link {
+button.reference {
 	all: unset;
 	cursor: pointer;
 	color: var(--ink);
 }
-.text-detail,
-button.decision-link {
+.text-detail {
 	font-size: 0.85rem;
 }
 button.reference {
