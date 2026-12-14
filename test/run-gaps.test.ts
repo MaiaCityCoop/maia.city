@@ -309,3 +309,30 @@ test('the metrics name every gap of their window, so a later look still finds th
 	expect(source).not.toContain('10:07 UTC');
 	expect(source).toEndWith('; and 2 earlier');
 });
+
+test("the watcher's own pass reads the last hour's runs and traces the cause", async () => {
+	const { watch } = await import('../api/ops/watch');
+	const now = Date.now();
+	await sql('DELETE FROM job_run');
+	for (const [ago, ok] of [
+		[90, false],
+		[12, false],
+		[2, true]
+	] as const)
+		await sql('INSERT INTO job_run VALUES ($1, $2, $3, $4)', [
+			PATH,
+			iso(now - ago * M),
+			iso(now - ago * M + 900),
+			ok
+		]);
+	const { crossed } = await watch(ctx, now);
+	expect(crossed).toContain('runs_broken');
+	const broken = (await run('pipeline.health')).signals.find(
+		(s: { name: string }) => s.name === 'runs_broken'
+	);
+	// The one 90 minutes ago is not of this hour.
+	expect(broken).toMatchObject({ value: 1, crossed: true });
+	expect(broken.evidence).toContain("it failed; its error is in the function's log");
+	const [traced] = await sql("SELECT description FROM trace WHERE subject = 'watch:runs_broken'");
+	expect(traced.description).toContain('it failed');
+});
