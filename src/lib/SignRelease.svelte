@@ -161,7 +161,7 @@
 		</details>
 	{/if}
 	<ul class="review text-caption" aria-label="What this release carries">
-		{#each cardOrder(release.intents) as i (i.id)}
+		{#each cardOrder(release.intents) as i (i.id + i.head)}
 			<li class="rcard radius-tile">
 				<details>
 					<summary>

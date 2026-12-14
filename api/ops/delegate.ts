@@ -266,6 +266,12 @@ const withdraw = (ctx: OpContext, i: Decision, id: string) =>
 		const active = await activeTask(t, id);
 		// I-462: after READY a withdrawal stops the review, the repair and the submission as well.
 		const ready = await standingOf(t, id);
+		// Once submitted, others wait in the same release. Only a person stops that.
+		if (ready?.marks.submitted && nextStep(ready, ready).step === 'submitted' && !isPersonsWord(t))
+			throw new OpError(
+				403,
+				'person_only: it is submitted, and other intents may wait in the same release. A person takes it back'
+			);
 		// Whatever still waits for this intent goes with it, so nothing starts after a withdrawal.
 		await t.db.query(
 			`UPDATE forge_outbox SET error = 'withdrawn', sent_at = coalesce(sent_at, now())

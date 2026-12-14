@@ -13,6 +13,7 @@ import { readyChecks } from './ready-checks';
 import { defineOp, OpError, type OpContext } from './registry';
 import { standingOf } from './reviews';
 import { askPerson, drive } from './self-drive';
+import { mustContain } from './submission';
 import { appendTrace } from './trace';
 import { needSession } from './worker-sessions';
 
@@ -44,19 +45,42 @@ type Said = {
 	what: string;
 	answers: Record<string, string>;
 	pr: number;
+	/** The commit of this intent live verified before, which the head contains. */
+	follows: string | null;
 };
 
+/** Whether a commit descends from another, by its newest three hundred ancestors. */
+const contains = async (ctx: OpContext, head: string, earlier: string) =>
+	head === earlier ||
+	(
+		await ctx.ports.forge!.history(head, 3).catch(() => {
+			throw new OpError(
+				400,
+				'not_read: GitHub did not answer. Nothing was recorded, say READY again'
+			);
+		})
+	).includes(earlier);
+
 /** Why this head cannot be said READY again, or null. */
-async function said(t: OpContext, id: string, head: string) {
-	const [revision] = await t.db.query<{ head: string; state: string }>(
-		"SELECT head, state FROM delivery.change WHERE intent = $1 AND state IN ('ready', 'checking', 'verified')",
+async function said(t: OpContext, id: string, { head, follows }: Said) {
+	const [revision] = await t.db.query<{ head: string; state: string; signed: boolean }>(
+		`SELECT c.head, c.state, EXISTS (SELECT 1 FROM delivery.board b JOIN delivery.release r ON r.snapshot >= b.verified_snapshot
+		  WHERE b.id = c.id AND r.receipt IS NOT NULL) AS signed
+		 FROM delivery.change c WHERE c.intent = $1 AND c.state IN ('ready', 'checking', 'verified')`,
 		[id]
 	);
 	const now = await standingOf(t, id);
 	const same = now?.head === head;
-	// What live has already verified cannot be taken out. Only its approval can be given again.
-	if (revision && !(same && revision.head === head && (now.marks.voided || !now.marks.submitted)))
-		throw new OpError(400, `submitted: ${revision.head.slice(0, 8)} is already with live`);
+	if (revision?.head === head && !(same && (now.marks.voided || !now.marks.submitted)))
+		throw new OpError(400, `submitted: ${head.slice(0, 8)} is already with live`);
+	if (revision && revision.head !== head && revision.signed)
+		throw new OpError(
+			400,
+			'signed: its commit is being installed. What is missing is a new intent'
+		);
+	// Read without the lock before. Another commit may have been verified meanwhile.
+	if (head !== follows && (await mustContain(t, id)) !== follows)
+		throw new OpError(400, 'conflict: live verified another commit meanwhile. Say READY again');
 	if (!same) return null;
 	const findings = now.verdict?.result === 'findings';
 	if (!revision && (findings || now.revision_head === head))
@@ -70,7 +94,7 @@ async function said(t: OpContext, id: string, head: string) {
 /** Records it and ends the claim, or asks a person once the rounds are used up. */
 async function accept(t: OpContext, id: string, s: Said) {
 	await lockIntent(t, id);
-	const before = await said(t, id, s.head);
+	const before = await said(t, id, s);
 	if (before) return 'same' as const;
 	const earlier = await standingOf(t, id);
 	if (earlier?.hold) return 'held' as const;
@@ -140,12 +164,17 @@ export const readyOps = [
 			const missing = await unfinished(ctx, id, i.answers);
 			if (!pr) throw notReady([...missing, 'an open pull request (intent.pr)']);
 			missing.push(...(await readyChecks(ctx, { pr, branch, head: i.head })));
+			const follows = await mustContain(ctx, id);
+			if (follows && !(await contains(ctx, i.head, follows)))
+				missing.push(
+					`not_after: live already verified ${follows.slice(0, 8)} of this intent, and it cannot be taken out: build on top of it`
+				);
 			if (missing.length) throw notReady(missing);
 			const done = await editing(ctx, id, async (t) => {
 				const now = await heldBranch(t, id);
 				if (now.branch !== branch || now.pr !== pr)
 					throw new OpError(400, 'conflict: its branch or pull request changed. Say READY again');
-				return accept(t, id, { ...i, pr });
+				return accept(t, id, { ...i, pr, follows });
 			});
 			if (done === 'held' || done === 'over') throw new OpError(400, REFUSED[done]);
 			await drive(ctx, id);
