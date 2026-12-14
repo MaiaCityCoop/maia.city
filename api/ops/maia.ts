@@ -28,6 +28,7 @@ import {
 	WITHDRAWN_PAST,
 	WITHDRAWN_REFUSAL
 } from '../maia-ground';
+import { asMaia } from '../principal';
 import { PROMPTS } from '../prompts';
 import { maiaToolsFor, numbersOf, ops, runCalls, type Step, titleOf } from './maia-tools';
 import { defineOp, OpError, type OpContext } from './registry';
@@ -206,15 +207,6 @@ const remember = async (ctx: OpContext, t: Turn) => {
 	);
 	return id;
 };
-
-/** The admin as avenMAIA acts for them, one session per turn. words: what they just wrote to her. */
-const asMaia = (user: User, words = ''): User => ({
-	...user,
-	agent: true,
-	client: 'avenMAIA',
-	session: `avenmaia-${crypto.randomUUID()}`,
-	words
-});
 
 type WakeItem = { text: string; signed_by?: string | null };
 type WakeResult = Record<string, WakeItem | WakeItem[] | string | null | undefined>;
