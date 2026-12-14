@@ -9,7 +9,7 @@ import {
 	LIVE_REVIEW,
 	type LiveReview
 } from './admission';
-import { editing, holderOf } from './intent-edit';
+import { editing, holderOf, lockIntent } from './intent-edit';
 import { waitsOf } from './needs';
 import { openTodos } from './open-work';
 import { reserveBranch } from './pr-ownership';
@@ -224,9 +224,10 @@ export async function submitReviewed(ctx: OpContext, id: string, i: Submission, 
 	const at = { pr, target, branch, head: i.head };
 	const facts = await readPulls(ctx, at);
 	const admit = async (t: OpContext) => {
-		// This locks the intent. READY, a verdict, a withdrawal and a question take the same lock.
-		const deps = await submissionDependencies(t, id, pr, branch);
+		// READY, a verdict, a withdrawal and a question take the same lock.
+		await lockIntent(t, id);
 		const { approval, ready } = await approvalNow(t, id, facts, at);
+		const deps = await submissionDependencies(t, id, pr, branch);
 		const review = admissionDigest(id, target, approval, deps);
 		const [previous] = await t.db.query<Admitted>(
 			`SELECT head,review,state,pr_chain,coalesce(refreshed_review,review) as effective,admitted_review_id as original FROM delivery.change
