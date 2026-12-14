@@ -108,7 +108,8 @@ const settle = (ctx: OpContext, id: string) =>
 /** The submission's own refusals, as a person reads them. */
 const WHY: Record<string, string> = {
 	open_work: 'a todo or an intent it needs is still open',
-	policy_review_required: 'a check it needs is not signed yet',
+	policy_review_required:
+		'a check it needs is not in force, or its own change to the checks does not fit',
 	not_ready: 'it is not in work any more, or a question is open',
 	unreviewed_head: 'GitHub does not show the reviewed commit as open',
 	revision_pinned: 'another intent already uses its branch',
@@ -128,7 +129,7 @@ async function submit(ctx: OpContext, r: Standing) {
 	} catch (e) {
 		if (!(e instanceof OpError)) throw e;
 		// The card says what the submission itself answered. The next pass tries again.
-		const why = WHY[e.code] ?? e.code;
+		const why = WHY[e.code.split(':')[0]!] ?? e.code;
 		if (why !== r.refused)
 			await appendTrace(ctx, {
 				about: [r.intent_id],

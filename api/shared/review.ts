@@ -73,7 +73,6 @@ export type ReviewFacts = {
 	};
 	question: string | null;
 	todos: number;
-	gates: boolean;
 	/** Someone holds the claim until then. */
 	claimed_until: string | null;
 	/** The brake on cloud worker starts is on. */
@@ -344,12 +343,7 @@ function reviewing({ r, now, given, round, say, person, tap }: Read): Next | nul
 }
 
 function approved(facts: Read): Next {
-	const { r, i, say, person } = facts;
-	if (r.gates)
-		return person(
-			'Waits for your signature on the checks',
-			'approved, waits for your signature on the checks'
-		);
+	const { r, i, say } = facts;
 	if (r.todos)
 		return unfinished(
 			facts,

@@ -226,7 +226,7 @@
 				{/each}
 			</ul>
 			<p class="empty flush">
-				A new version takes effect when the owner signs the verification policy on Live.
+				A new version travels with its intent and takes effect when its signed release is live.
 			</p>
 		</AsideSection>
 	{/if}

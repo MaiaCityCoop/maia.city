@@ -293,6 +293,7 @@ const judge = [
 	'api/ops/admission.ts',
 	'api/ops/passkey.ts',
 	'api/ops/submission.ts',
+	'api/ops/intent-edit.ts',
 	'api/ops/review.ts',
 	'api/ops/reviews.ts',
 	'api/ops/ready.ts',

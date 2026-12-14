@@ -244,7 +244,6 @@ const FACTS: ReviewFacts = {
 	marks: { voided: false, reopened: false, submitted: true },
 	question: null,
 	todos: 0,
-	gates: false,
 	claimed_until: null,
 	brake: false,
 	refused: null,
@@ -286,7 +285,6 @@ test('I-462: every card between idea and live says its step, its round and since
 	expect(said({ ...yes, refused: 'another intent already uses its branch' })).toBe(
 		'Not submitted · 3m'
 	);
-	expect(said({ ...yes, gates: true })).toBe('Waits for your signature on the checks · 3m');
 	const waits = [{ name: 'I-459', level: 'merged', state: 'working' }];
 	expect(said(yes, { waits })).toBe('Waits for I-459 · 3m');
 	expect(said(yes, { revision_head: A, revision_state: 'ready' })).toBeNull();
@@ -445,7 +443,6 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 					n.act === 'submit' &&
 						(r.verdict?.result !== 'ready' ||
 							!fine ||
-							r.gates ||
 							r.todos ||
 							card.waits ||
 							r.marks.voided ||
@@ -481,12 +478,7 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 					'waits for nothing that is there'
 				],
 				[
-					n.on === 'person' &&
-						!n.tap &&
-						!r.question &&
-						!r.gates &&
-						!(starts && r.brake) &&
-						!(inside && !fine),
+					n.on === 'person' && !n.tap && !r.question && !(starts && r.brake) && !(inside && !fine),
 					'names no step for the person'
 				],
 				[n.tap && r.question && !r.hold, 'taps past a question'],
@@ -517,7 +509,6 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 		question: [null, 'Which?'],
 		back: [null, BACKS[4], BACKS[9]],
 		todos: [0, 2],
-		gates: [false, true],
 		waits: [null, [{ name: 'I-459', level: 'merged', state: 'working' }]],
 		refused: [null, 'a reason']
 	});

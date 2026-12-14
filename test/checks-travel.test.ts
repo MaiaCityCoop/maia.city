@@ -2,7 +2,7 @@
 // measurement of new and old versions, and the real plan, report, stage, signature and observation.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { generateKeyPair, SignJWT } from 'jose';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { CI_ISSUER, CI_REPOSITORY, CI_SUBJECT } from '../api/ci';
@@ -753,4 +753,109 @@ test('a check in the verified base stays as it was verified, even when a repair 
 	expect((await gate(gates.kept.id)).def_hash).toBe(
 		(await sql('select def_hash from gate_change where intent_id=$1', [other.id]))[0].def_hash
 	);
+});
+
+test('the way out: a verified snapshot that can never be released gives the base back, and work goes on', async () => {
+	const script = readFileSync('delivery/way-back/free-the-base.sql', 'utf8');
+	const free = async () => {
+		try {
+			await ctx.db.pool.query(script);
+		} catch (error) {
+			await ctx.db.pool.query('rollback');
+			throw error;
+		}
+	};
+	const tip = async () => (await sql('select verified,policy from delivery.stream'))[0];
+	const live = await intent('Live before it', { 'src/before.txt': 'x' });
+	await ship((await drain())[0]);
+	expect(await stateOf(live.change)).toBe('verified');
+	const before = await tip();
+	await expect(free()).rejects.toThrow('nothing to take out');
+
+	// Two snapshots stand on it, with a changed check, and one intent still waits.
+	const source = START.kept + '// cannot be released\n';
+	const stuck = await intent('Cannot be released', { 'gates/kept.test.ts': source }, (i) =>
+		define('kept', source, { intent: i, id: gates.kept.id })
+	);
+	const [first] = await drain();
+	expect((await stage(first)).status).toBe(200);
+	const onTop = await intent('Stands on it', { 'src/on-top.txt': 'x' });
+	await drain();
+	const waiting = await intent('Waits', { 'src/waits.txt': 'x' });
+
+	// Neither way forward is open: that is the state this is for.
+	const key = await passkey(sql, actors.admin.id, crypto.randomUUID());
+	const { id: asks } = await run('intent.create', { title: 'Repaired tool', state: 'working' });
+	const tool = async (next: string) => {
+		const at = await tip();
+		await sql('select delivery.request_policy($1,$2,$3,$4,null)', [
+			asks,
+			at.verified,
+			next,
+			at.policy
+		]);
+		const request = await run('policy.pending');
+		const { challenge } = await run('policy.challenge', {
+			id: request.id,
+			digest: request.digest
+		});
+		return run('policy.sign', { id: request.id, response: key(challenge) });
+	};
+	await sql(
+		`insert into delivery.policy_request(intent,base,runner,policy,changes,signed_at,receipt)
+ select $1,verified,runner,policy,'[]',now(),$2 from delivery.stream`,
+		[asks, 'c'.repeat(64)]
+	);
+	await expect(tool('9'.repeat(40))).rejects.toThrow('delivery_busy');
+
+	// It refuses what it must not decide: a running verification, an open signature, a gap.
+	const refused = async (what: string, put: string, back: string) => {
+		const was = JSON.stringify(await sql('select * from delivery.change order by id'));
+		await sql(put);
+		const at = await tip();
+		await expect(free()).rejects.toThrow(what);
+		expect(await tip()).toEqual(at);
+		await sql(back);
+		expect(JSON.stringify(await sql('select * from delivery.change order by id'))).toBe(was);
+	};
+	const { snapshot } = first.target!;
+	await refused(
+		'is being verified',
+		`update delivery.stream set active=${snapshot}`,
+		'update delivery.stream set active=null'
+	);
+	await refused(
+		'a signed release is not observed',
+		`update delivery.release set receipt='${'e'.repeat(64)}' where snapshot=${snapshot}`,
+		`update delivery.release set receipt=null where snapshot=${snapshot}`
+	);
+	await refused(
+		'does not stand on the one before',
+		`update delivery.snapshot set base='${'1'.repeat(40)}' where id=${snapshot}`,
+		`update delivery.snapshot set base='${before.verified}' where id=${snapshot}`
+	);
+
+	const force_ = await force();
+	await free();
+	expect(await tip()).toEqual(before);
+	expect(await force()).toEqual(force_);
+	expect(await stateOf(live.change)).toBe('verified');
+	expect((await sql('select phase from delivery.board where intent=$1', [live.id]))[0].phase).toBe(
+		'live'
+	);
+	for (const i of [stuck, onTop, waiting]) expect(await stateOf(i.change)).toBe('failed');
+	expect(await run('release.pending')).toBeNull();
+	await expect(free()).rejects.toThrow('nothing to take out');
+
+	// The repaired tool can be signed now, and the same check change goes all the way to live.
+	await tool('9'.repeat(40));
+	expect((await sql('select runner from delivery.stream'))[0].runner).toBe('9'.repeat(40));
+	await sql('update delivery.stream set runner=$1', [runner]); // this fixture has one tool's tree
+	await run('gate.withdraw', { intent: stuck.id, id: gates.kept.id });
+	const again = await intent('Released after all', { 'gates/kept.test.ts': source }, (i) =>
+		define('kept', source, { intent: i, id: gates.kept.id })
+	);
+	await ship((await drain())[0]);
+	expect(await stateOf(again.change)).toBe('verified');
+	expect((await force()).policy).not.toBe(force_.policy);
 });

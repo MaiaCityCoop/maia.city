@@ -33,7 +33,7 @@ export const previewOps = [
 		name: 'gate.preview',
 		kind: 'query',
 		description:
-			'Preview proposed gates with full definition and source hashes. Save this response for bun run gates:changed. Only the signed Live policy authorizes delivery.',
+			'Preview proposed gates with full definition and source hashes. Save this response for bun run gates:changed. Live derives the set again for every snapshot; only a signed release puts it in force.',
 		input: z.object({ intent: intentKey }).strict(),
 		run: async (ctx, input) => {
 			const id = await intentId(ctx, input.intent);
