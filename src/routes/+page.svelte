@@ -143,7 +143,7 @@
 	</dialog>
 {:else}
 	<main class:fit={me && isAdmin && !handoffTo && view === 'intents' && !route.i}>
-		<Shell title={routeTitle(view)} {center}>
+		<Shell title={routeTitle(view)} {center} clock={!!me}>
 			{#if handoff.error}
 				<p class="error" role="alert">{handoff.error}</p>
 			{/if}
