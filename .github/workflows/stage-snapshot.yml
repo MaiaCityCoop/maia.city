@@ -39,8 +39,8 @@ jobs:
   observe:
     if: github.ref == 'refs/heads/main'
     environment: ${{ inputs.signature && 'live' || 'next' }}
-    # Above the wait's own limit, so a wait that runs out says so.
-    timeout-minutes: 18
+    # Above the wait's own limit (delivery/wait.ts), so a wait that runs out says so.
+    timeout-minutes: 27
     runs-on: ubuntu-latest
     permissions: { contents: read, actions: read, attestations: read, id-token: write }
     steps:
@@ -63,6 +63,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNATURE: ${{ inputs.signature }}
+      # An open door ends the job here. The observation asks again while it watches the release.
       - name: Check anonymous API and MCP protection
         run: bun --no-env-file runner/scripts/check-auth.ts
         env:

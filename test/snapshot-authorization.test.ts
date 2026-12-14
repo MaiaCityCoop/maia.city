@@ -322,7 +322,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 		expect(existsSync(root)).toBe(false);
 
 		// Approval can disappear after signing, or between setup and the first write.
-		for (const revokeAt of [1, 2, 3, 4]) {
+		for (const revokeAt of [1, 2, 3, 4, 5]) {
 			const withdrawn = sample('live');
 			const review = withdrawn.host.review;
 			const grants: boolean[] = [];
@@ -331,15 +331,16 @@ async function signedPackage(seed: string, wrongSite = false) {
 				return grants.length === revokeAt ? new Response(null, { status: 409 }) : review(req);
 			};
 			await rejects(deployArchive(db, 'live', snapshot, path, withdrawn.host), /withdrawn/);
-			expect(grants).toEqual([false, true, false, false].slice(0, revokeAt));
+			expect(grants).toEqual([false, true, false, false, false].slice(0, revokeAt));
 			if (revokeAt === 1) expect(withdrawn.calls).toHaveLength(0);
 			expect(withdrawn.calls.some((c) => c.args.includes('api/migrate.ts'))).toBe(revokeAt >= 3);
-			expect(withdrawn.calls.some((c) => c.args.includes('deploy'))).toBe(revokeAt === 4);
+			expect(withdrawn.calls.some((c) => c.args.includes('deploy'))).toBe(revokeAt >= 4);
+			// Withdrawn after everything was written, the job is still red.
 			expect(
-				withdrawn.calls.some(
+				withdrawn.calls.filter(
 					({ args }) => args.includes('push') || args.includes('scripts/zernio-webhook.ts')
 				)
-			).toBe(false);
+			).toHaveLength(revokeAt === 5 ? 2 : 0);
 		}
 		// People never get a site whose API does not answer yet.
 		const silent = sample('live');

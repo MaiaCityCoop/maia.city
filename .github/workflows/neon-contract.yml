@@ -10,7 +10,8 @@ jobs:
   contract:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     environment: next
-    timeout-minutes: 10
+    # Above the wait's own limit (delivery/wait.ts).
+    timeout-minutes: 27
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
