@@ -55,6 +55,32 @@ async function review(ctx: DbContext, id?: string) {
 	};
 }
 
+// The words for the hashes, read beside the review and outside its digest: titles and rules come
+// from the very definitions the change names.
+async function about(ctx: DbContext, r: Summary) {
+	const [intent] = await ctx.db.query<{ name: string; title: string; description: string }>(
+		"select 'I-'||seq as name,title,coalesce(description,'') as description from intent where id=$1",
+		[r.intent]
+	);
+	const [today] = await ctx.db.query<{ checks: number }>(
+		'select cardinality(required) as checks from delivery.policy where digest=$1',
+		[r.previous]
+	);
+	const gates = await ctx.db.query<{
+		id: string;
+		title: string;
+		before: string | null;
+		after: string | null;
+	}>(
+		`select g.id,coalesce(a.title,b.title,g.title) as title,b.rule as before,a.rule as after
+ from jsonb_to_recordset($1::jsonb) as e(id uuid,before text,after text) join gate g on g.id=e.id
+ left join gate_def b on b.gate_id=e.id and b.def_hash=e.before
+ left join gate_def a on a.gate_id=e.id and a.def_hash=e.after`,
+		[JSON.stringify(r.changes)]
+	);
+	return { intent: intent ?? null, checks: today?.checks ?? null, gates };
+}
+
 // Both the trusted staging transaction and the owner see this exact payload.
 // Challenge material stays private to the signing ceremony.
 export async function pendingPolicy(ctx: DbContext) {
@@ -172,9 +198,13 @@ export const policyOps = [
 	defineOp({
 		name: 'policy.pending',
 		kind: 'query',
-		description: 'Read the exact pending Live verification policy and gate changes.',
+		description:
+			'Read the exact pending Live verification policy and gate changes, with their titles and rules under about.',
 		input: z.strictObject({}),
-		run: pendingPolicy
+		run: async (ctx) => {
+			const pending = await pendingPolicy(ctx);
+			return pending && { ...pending, about: await about(ctx, pending) };
+		}
 	}),
 	defineOp({
 		name: 'policy.challenge',

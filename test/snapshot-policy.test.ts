@@ -10,7 +10,16 @@ const base = 'a'.repeat(40);
 const authority = () => sql('select verified,policy,runner from delivery.stream');
 const state = async (id: string) =>
 	(await sql('select state,def_hash from gate where id=$1', [id]))[0];
-const pending = () => run('policy.pending');
+/** The signed review; the words beside it are outside the digest. */
+const pending = async () => {
+	const review = await run('policy.pending');
+	if (!review) return null;
+	const { about, ...signed } = review;
+	expect(about.gates.map((g: { id: string }) => g.id).sort()).toEqual(
+		signed.changes.map((c: { id: string }) => c.id).sort()
+	);
+	return signed;
+};
 const challenge = ({ id, digest }: { id: string; digest: string }) =>
 	run('policy.challenge', { id, digest });
 const request = async (
@@ -111,6 +120,11 @@ async function installPolicy() {
 		checks: 1
 	});
 	expect(review.changes).toContainEqual(expect.objectContaining({ after: first.gate.def_hash }));
+	expect((await run('policy.pending')).about).toEqual({
+		intent: { name: expect.stringMatching(/^I-\d+$/), title: 'Install b', description: '' },
+		checks: null,
+		gates: [{ id: first.gate.id, title: 'gates/policy-b.test.ts', before: null, after: '== 1' }]
+	});
 	expect(await authority()).toEqual([]);
 	await expect(challenge({ ...review, digest: '0'.repeat(64) })).rejects.toThrow('stale_review');
 	await expect(challenge(review)).rejects.toThrow('no_passkeys');
