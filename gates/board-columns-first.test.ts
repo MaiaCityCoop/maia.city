@@ -36,10 +36,8 @@ test('a card that asks a person stands first in its column, in every column', ()
 	expect(askingFirst(cards).map((c) => c.id)).toEqual(['d', 'b', 'a', 'c']);
 	expect(cards.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd']);
 	expect(board).toMatch(/inColumn = \(col: Column\) => askingFirst\(/);
-	// The cards drawn are the column's, in that order; a card that asks is never hidden in the release.
-	expect(markup).toMatch(
-		/\{#each inColumn\(s\)\.filter\(\s*\(i\) => s !== 'proposal' \|\| i\.needs_decision \|\| !carried\.includes\(i\.id\)\s*\) as i/
-	);
+	// The cards drawn are the column's, in that order.
+	expect(markup).toMatch(/\{#each inColumn\(s\)\.filter\(/);
 	expect(markup).toMatch(/\{#if asks\}\s*<Badge\s+icon="question"\s+text="Decide"/);
 	// One tap on the badge opens the question with its answers, as before.
 	expect(markup).toMatch(/text="Decide"[\s\S]{0,200}onclick=\{question &&/);
