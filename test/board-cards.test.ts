@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
-import { type PrFacts, prStatus, waitingReason } from '../api/shared';
+import { type PrFacts, prStatus, type TaskFacts, waitingReason } from '../api/shared';
 import { offersRenewal } from '../src/lib/release-card';
 import {
 	activity,
@@ -14,6 +14,7 @@ import {
 	type Revision,
 	type State,
 	statusOf,
+	taskBadge,
 	workerName
 } from '../src/lib/stages';
 
@@ -154,4 +155,67 @@ test('wrapped need chips keep their 32px apart', () => {
 		Number(what.exec(readFileSync(`src/lib/${file}`, 'utf8'))?.[1]);
 	const chip = rem('Badge.svelte', /min-height: ([\d.]+)rem/);
 	expect(chip + rem('Needs.svelte', /row-gap: ([\d.]+)rem/)).toBeGreaterThanOrEqual(2);
+});
+
+test('a card says in a word what the agent it was given to does, and since when it is silent', () => {
+	const now = Date.parse('2026-12-14T12:00:00Z');
+	const before = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+	const started: TaskFacts = {
+		id: 't',
+		intent_id: 'i',
+		intent: 'I-1',
+		kind: 'start',
+		agent: 'cloud-worker',
+		note: null,
+		asked_by: 'Ada',
+		place: '1',
+		created_at: before(6),
+		asked_at: before(6),
+		sent_at: before(5),
+		error: null,
+		delivered: false,
+		question: null,
+		pr_number: null,
+		held: false,
+		claimed_at: null,
+		expires_at: null,
+		ready: null
+	};
+	const claimed = { ...started, held: true, claimed_at: before(4), expires_at: before(-10) };
+	const said = (t: Partial<TaskFacts>) => {
+		const b = taskBadge({ ...started, ...t }, now);
+		return b && `${b.text} ${b.tone}`;
+	};
+	expect(said({ error: 'waiting', sent_at: null })).toBe('Queued quiet');
+	expect(said({})).toBe('Started quiet');
+	expect(said({ error: 'unconfirmed: no answer', sent_at: null })).toBe('Started? bad');
+	expect(said(claimed)).toBe('Agent works busy');
+	expect(said({ ...claimed, expires_at: before(10) })).toBe('Silent 20m bad');
+	expect(said({ ...claimed, question: 'Which?' })).toBe('Agent asks busy');
+	expect(said({ ...claimed, pr_number: 7, ready: A })).toBe('READY good');
+	expect(said({ error: 'refused: 403' })).toBe('Not started bad');
+	expect(said({ error: 'withdrawn' })).toBeNull();
+	expect(taskBadge(started, now)?.label).toBe('cloud worker started · asked by Ada');
+});
+
+test('a card shows who holds the intent now, not what an earlier agent did with it', () => {
+	const now = Date.now();
+	const at = new Date(now - 60_000).toISOString();
+	const stopped = {
+		kind: 'start',
+		agent: 'cloud-worker',
+		created_at: at,
+		asked_at: at,
+		sent_at: at,
+		claimed_at: at,
+		error: null,
+		held: false
+	} as TaskFacts;
+	expect(taskBadge(stopped, now, false)?.text).toBe('Stopped');
+	expect(taskBadge(stopped, now, true)).toBeNull();
+	const held = { ...stopped, held: true, expires_at: new Date(now + 600_000).toISOString() };
+	expect(taskBadge(held, now, true)?.text).toBe('Agent works');
+	expect(readFileSync('src/lib/IntentBoard.svelte', 'utf8')).toContain(
+		'taskBadge(board.tasks[i.id]!, now, !!c)'
+	);
 });

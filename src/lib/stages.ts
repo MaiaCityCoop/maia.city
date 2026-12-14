@@ -1,5 +1,14 @@
-import { INTENT_COLUMN_LABEL as COLUMN_LABEL, type PrFacts, waitText } from '../../api/shared';
-import { localTime, short } from './format';
+import {
+	INTENT_COLUMN_LABEL as COLUMN_LABEL,
+	type PrFacts,
+	silentSince,
+	type TaskFacts,
+	taskState,
+	taskText,
+	WAITING,
+	waitText
+} from '../../api/shared';
+import { ago, localTime, short } from './format';
 export { intentColumn as columnOf } from '../../api/shared';
 export { COLUMN_LABEL };
 
@@ -87,15 +96,18 @@ export const cardDetail = (
 		.join(' · ');
 
 type StatusIcon =
+	| 'bolt'
 	| 'branch'
 	| 'check'
 	| 'commit'
 	| 'defined'
+	| 'delegated'
 	| 'live'
 	| 'note'
 	| 'people'
 	| 'pr'
 	| 'proposal'
+	| 'question'
 	| 'shipping'
 	| 'stop'
 	| 'tray'
@@ -186,4 +198,25 @@ export function prBadge(reason: string, facts: PrFacts | undefined): Status {
 				? `${text} ${names('running').length}`
 				: text;
 	return badge(reason, full, icon, tone);
+}
+
+/**
+ * The agent a card's intent was given to, as a badge: its state, or its silence, in a word. Nothing
+ * when someone else holds the claim now: the card names them instead.
+ */
+export function taskBadge(t: TaskFacts, now: number, claimed = false): Status | null {
+	if (claimed && !t.held) return null;
+	const says = taskText(t, now, localTime);
+	if (!says) return null;
+	const label = t.asked_by ? `${says} · asked by ${t.asked_by}` : says;
+	const silent = silentSince(t, now);
+	if (silent) return badge(label, `Silent ${ago(silent, now)}`, 'stop', 'bad');
+	const state = taskState(t, now);
+	if (state === 'working') return badge(label, 'Agent works', 'bolt', 'busy');
+	if (state === 'input-required') return badge(label, 'Agent asks', 'question', 'busy');
+	if (state === 'completed') return badge(label, t.ready ? 'READY' : 'Agent done', 'check', 'good');
+	if (state === 'failed') return badge(label, t.error ? 'Not started' : 'Stopped', 'x', 'bad');
+	if (state === 'unknown') return badge(label, 'Started?', 'stop', 'bad');
+	if (t.error === WAITING) return badge(label, 'Queued', 'tray', 'quiet');
+	return badge(label, t.kind === 'tell' ? 'Told' : 'Started', 'delegated', 'quiet');
 }

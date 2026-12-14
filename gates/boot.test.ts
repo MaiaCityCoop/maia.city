@@ -9,7 +9,7 @@ const {
 test('app.boot returns the user and a live handle for every board query', async () => {
 	const boot = await runOp('app.boot', {}, admin);
 	expect(boot.me).toMatchObject({ id: 'u-admin', role: 'admin' });
-	const queries = ['intent.live', 'intent.live_claims', 'intent.live_prs'];
+	const queries = ['intent.live', 'intent.live_facts'];
 	expect(Object.keys(boot.live).sort()).toEqual(queries);
 	for (const q of queries) {
 		expect(boot.live[q]).toBeTruthy();

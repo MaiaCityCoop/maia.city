@@ -7,24 +7,18 @@ import { ada, useBrain } from './helpers/brain';
 
 const { run } = useBrain('op-coverage');
 
-test('app.boot says who you are and opens the board, its PRs and its claims live', async () => {
+test('app.boot says who you are and opens the board and its facts live', async () => {
 	const boot = await run('app.boot');
 	expect(boot.me).toMatchObject({ id: ada.id, name: ada.name, role: 'admin' });
-	expect(Object.keys(boot.live).sort()).toEqual([
-		'intent.live',
-		'intent.live_claims',
-		'intent.live_prs'
-	]);
+	expect(Object.keys(boot.live).sort()).toEqual(['intent.live', 'intent.live_facts']);
 	const traveler = { ...ada, id: 'u-trav', role: 'traveler', liveRole: 'traveler', agent: false };
 	expect((await run('app.boot', {}, traveler)).live).toEqual({});
 });
 
-test('intent.live_prs and intent.live_claims hand out a live handle like the board', async () => {
+test('intent.live_facts hands out a live handle like the board', async () => {
 	const board = await run('intent.live');
-	for (const op of ['intent.live_prs', 'intent.live_claims']) {
-		const handle = await run(op);
-		expect(Object.keys(handle).sort()).toEqual(Object.keys(board).sort());
-	}
+	const handle = await run('intent.live_facts');
+	expect(Object.keys(handle).sort()).toEqual(Object.keys(board).sort());
 });
 
 test('intent.heartbeat keeps a claim and intent.release frees it, only with the current token', async () => {

@@ -168,8 +168,8 @@ test('a missing time is not a pass, and a signed installation is never held up',
 	expect(await run('release.pending')).toMatchObject({ name: expect.stringMatching(/^S-/) });
 });
 
-test('the limit only goes down from 7 minutes', () => {
-	expect(LIMIT).toBeLessThanOrEqual(420);
+test('the limit is at most 9 minutes: Samuel raised it from 7 until the front door is live (I-461)', () => {
+	expect(LIMIT).toBeLessThanOrEqual(540);
 });
 
 test('the board says why nothing can be signed', async () => {

@@ -6,7 +6,7 @@ import { SCHEMA, seedStore, takeHandle, userKey } from './session';
 
 export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
 import type { Revision, State } from './stages';
-import type { PrFacts } from '../../api/shared';
+import { type Brake, type PrFacts, type Question, type TaskFacts, WAITING } from '../../api/shared';
 
 export type IntentCard = Revision & {
 	id: string;
@@ -106,6 +106,8 @@ export type IntentDetail = IntentCard & {
 		expires_at: string;
 	} | null;
 	name: string;
+	asked?: Question | null;
+	task?: { agent: string; says: string | null; asked_by: string | null } | null;
 	goal: string;
 	research: string;
 	todos: Todo[];
@@ -118,56 +120,123 @@ export type IntentDetail = IntentCard & {
 
 export type Write = { id: string; txid: string };
 
-/** The intent board as live queries; transport-agnostic (see src/lib/live). */
+/** I-459: one fact about an intent, or about the whole board (no intent). */
+type Fact = { intent: string | null; kind: string; data: unknown };
+
+/**
+ * The intent board as live queries; transport-agnostic (see src/lib/live). Two feeds: the cards, and
+ * every fact beside them. A feed is a connection, so a new fact is a new kind in the second one.
+ */
 export class Board {
 	intents = $state<IntentCard[]>([]);
-	claims = $state<ClaimRow[]>([]);
+	#facts = $state.raw<Fact[]>([]);
+	claims = $derived(this.#all<ClaimRow>('claim'));
 	/** I-220: what each open PR waits on, by PR number, pushed as GitHub's webhook reports it. */
-	prs = $state<Record<number, PrFacts>>({});
+	prs = $derived(
+		Object.fromEntries(
+			this.#all<{ pr_number: number; facts: PrFacts }>('pr').map((r) => [r.pr_number, r.facts])
+		) as Record<number, PrFacts>
+	);
+	/** I-459: the newest task of each intent an agent was given, by intent. */
+	tasks = $derived(this.#byIntent<TaskFacts>('task'));
+	/** I-459: the open question of each intent, by intent. */
+	questions = $derived(this.#byIntent<Question>('question'));
+	/** I-459: the newest word on whether cloud workers may start. */
+	brake = $derived(this.#all<Brake>('brake')[0]);
 	status = $state<LiveStatus>('connecting');
-	error = $state<string | null>(null);
+	#cardsError = $state<string | null>(null);
+	#factsError = $state<string | null>(null);
 
 	#subs: LiveSubscription<unknown>[] = [];
-	#main?: LiveSubscription<IntentCard>;
+
+	#all<T>(kind: string) {
+		return this.#facts.filter((f) => f.kind === kind).map((f) => f.data as T);
+	}
+	#byIntent<T>(kind: string): Record<string, T> {
+		return Object.fromEntries(
+			this.#facts.filter((f) => f.kind === kind).map((f) => [f.intent, f.data as T])
+		);
+	}
+
+	/** What a feed says is wrong. Cards without their facts would look free when they are not. */
+	get error() {
+		return this.#cardsError ?? this.#factsError;
+	}
 
 	/** Paints from the stored rows at once, then follows the live queries (I-18). */
 	start() {
-		const user = userKey();
-		this.#main = seeded<IntentCard>(
-			() => subscribeLive<IntentCard>(firstFromBoot('intent.live')),
-			seedStore,
-			seedKey(user, 'intent.live', SCHEMA)
-		);
-		this.#main.onChange(({ rows, status, error }) => {
+		const follow = <Row>(name: string) =>
+			seeded<Row>(
+				() => subscribeLive<Row>(firstFromBoot(name)),
+				seedStore,
+				seedKey(userKey(), name, SCHEMA)
+			);
+		const cards = follow<IntentCard>('intent.live');
+		cards.onChange(({ rows, status, error }) => {
 			this.intents = rows;
 			this.status = status;
-			this.error = error;
+			this.#cardsError = error;
 		});
-		const claims = seeded<ClaimRow>(
-			() => subscribeLive(firstFromBoot('intent.live_claims')),
-			seedStore,
-			seedKey(user, 'intent.live_claims', SCHEMA)
-		);
-		claims.onChange(({ rows }) => (this.claims = rows));
-		const prs = seeded<{ pr_number: number; facts: PrFacts }>(
-			() => subscribeLive(firstFromBoot('intent.live_prs')),
-			seedStore,
-			seedKey(user, 'intent.live_prs', SCHEMA)
-		);
-		prs.onChange(
-			({ rows }) => (this.prs = Object.fromEntries(rows.map((r) => [r.pr_number, r.facts])))
-		);
-		this.#subs = [this.#main, claims, prs] as LiveSubscription<unknown>[];
+		const facts = follow<Fact>('intent.live_facts');
+		facts.onChange(({ rows, error }) => {
+			this.#facts = rows;
+			this.#factsError = error;
+		});
+		this.#subs = [cards, facts] as LiveSubscription<unknown>[];
 	}
 
 	stop() {
 		for (const s of this.#subs) s.close();
 	}
 
+	/** How many decided starts wait for room. */
+	get waiting() {
+		return Object.values(this.tasks).filter((t) => t.error === WAITING).length;
+	}
+
 	/** The claim on an intent while its lease runs (now: the caller's clock tick). */
 	claimOf(id: string, now = Date.now()) {
 		return this.claims.find((c) => c.intent_id === id && new Date(c.expires_at).getTime() > now);
 	}
+}
+
+/**
+ * Reads an open intent page again as soon as live says it changed, one read at a time. Where the
+ * feed cannot be followed the page's own interval stays. Returns how to stop.
+ */
+export function followIntent(intent: string, read: () => Promise<unknown>) {
+	let seen: string | undefined;
+	let sub: LiveSubscription<object> | undefined;
+	let stopped = false;
+	let reading = false;
+	let again = false;
+	const refresh = async () => {
+		again = true;
+		if (reading) return;
+		reading = true;
+		while (again && !stopped) {
+			again = false;
+			await read();
+		}
+		reading = false;
+	};
+	subscribeLive<object>(() => op<LiveHandle>('intent.live_page', { intent })).then(
+		(s) => {
+			if (stopped) return s.close();
+			sub = s;
+			s.onChange(({ rows }) => {
+				if (!rows.length) return;
+				const next = JSON.stringify(rows);
+				if (seen !== undefined && next !== seen) void refresh();
+				seen = next;
+			});
+		},
+		() => {}
+	);
+	return () => {
+		stopped = true;
+		sub?.close();
+	};
 }
 
 /** The boot call's handle the first time, a freshly sealed one for every renewal. */
