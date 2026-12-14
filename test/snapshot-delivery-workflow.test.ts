@@ -80,9 +80,7 @@ test('operator credentials are isolated from setup, scoped to their target and n
 		const step = job.steps.at(-1);
 		expect(step.run).toBe('bun --no-env-file delivery/operator.ts');
 		expect(step.env.NEON_API_KEY).toBe('${{ secrets.NEON_API_KEY }}');
-		expect(step.env.MAIA_PAGES_TOKEN).toBe(
-			name === 'live' ? '${{ github.token }}' : undefined
-		);
+		expect(step.env.MAIA_PAGES_TOKEN).toBe(name === 'live' ? '${{ github.token }}' : undefined);
 		expect(step.env.NEXT_PAGES_DEPLOY_KEY).toBe(
 			name === 'next' ? '${{ secrets.NEXT_PAGES_DEPLOY_KEY }}' : undefined
 		);
