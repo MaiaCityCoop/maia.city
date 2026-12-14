@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { claims } from './helpers/fixtures';
+import { fixtureGit } from './helpers/git';
 import { REPOSITORY } from '../api/urls';
 
 const file = readFileSync('.github/workflows/delivery.yml', 'utf8');
@@ -65,7 +66,8 @@ test('operator credentials are isolated from setup, scoped to their target and n
 	const { observe } = flow.jobs;
 	expect(observe.steps).toBeUndefined();
 	expect(observe.uses).toBe('./.github/workflows/stage-snapshot.yml');
-	expect(observe.needs).toEqual(['next', 'live']);
+	// It starts beside the deployment. What it waits for there: test/delivery-wait.test.ts.
+	expect(observe.needs).toBeUndefined();
 	expect(observe.permissions).toEqual({
 		contents: 'read',
 		actions: 'read',
@@ -73,10 +75,11 @@ test('operator credentials are isolated from setup, scoped to their target and n
 		'id-token': 'write'
 	});
 	expect(Object.keys(observe.secrets)).toEqual(['NEON_API_KEY']);
-	for (const env of ['next', 'live'])
-		expect(observe.if).toContain(
-			`inputs.operation == '${env}' && needs.${env}.result == 'success'`
-		);
+	expect(observe.if.replace(/\s+/g, ' ')).toBe(
+		"github.ref == 'refs/heads/main' && inputs.candidate != '' && " +
+			"((inputs.operation == 'next' && inputs.signature == '') || " +
+			"(inputs.operation == 'live' && inputs.signature != ''))"
+	);
 	const called = Bun.YAML.parse(
 		readFileSync('.github/workflows/stage-snapshot.yml', 'utf8')
 	) as any;
@@ -100,7 +103,8 @@ test('operator credentials are isolated from setup, scoped to their target and n
 		expect(job.environment).toBe(deploy ? name : undefined);
 		expect(job.steps[0]).toEqual({
 			uses: 'actions/checkout@v4',
-			with: { 'fetch-depth': 0, 'persist-credentials': name === 'publish' }
+			// Only composing and reviewing read history.
+			with: { 'fetch-depth': deploy ? 1 : 0, 'persist-credentials': name === 'publish' }
 		});
 		expect(job.steps[1].uses).toBe('./.github/actions/delivery-setup');
 		expect(JSON.stringify(job.steps.slice(0, -1))).not.toContain('secrets.');
@@ -117,9 +121,64 @@ test('operator credentials are isolated from setup, scoped to their target and n
 			expect(step.env[prefix + 'POSTMARK_SERVER_TOKEN']).toBe('${{ secrets.POSTMARK_MAIL_KEY }}');
 		} else expect(Object.keys(step.env).sort()).toEqual(['NEON_API_KEY', 'RUNNER_ENVIRONMENT']);
 	}
-	expect(tools[2].with['bun-version']).toBe('1.4.4');
-	expect(tools[4].run).toContain('bun install --frozen-lockfile --ignore-scripts');
-	expect(tools[4].run).toContain('neon@9.15.3');
+	expect(tools[2].with).toEqual({ 'bun-version': '1.4.4', 'no-cache': true });
+	expect(tools).toHaveLength(5);
+});
+
+test('a runner that is no longer the newest main is refused, also from a shallow checkout', () => {
+	const root = mkdtempSync(join(tmpdir(), 'maia-stale-'));
+	try {
+		const origin = join(root, 'origin');
+		mkdirSync(origin);
+		const git = fixtureGit(origin);
+		git('init', '-q', '-b', 'main');
+		git('commit', '-qm', 'one', '--allow-empty');
+		const runner = git('rev-parse', 'HEAD');
+		const clone = join(root, 'clone');
+		fixtureGit(root)('clone', '-q', '--depth=1', 'file://' + origin, clone);
+		const run = () =>
+			spawnSync('bash', ['-c', tools[1].run], {
+				cwd: clone,
+				env: { PATH: process.env.PATH, HOME: root, GITHUB_SHA: runner }
+			}).status;
+		expect(run()).toBe(0);
+		git('commit', '-qm', 'two', '--allow-empty');
+		expect(run()).not.toBe(0);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('no job restores Bun from the shared cache, and the Neon CLI comes only from its lock', () => {
+	const files = [...new Bun.Glob('.github/{workflows,actions}/**/*.yml').scanSync({ dot: true })];
+	expect(files.length).toBeGreaterThan(8);
+	let installs = 0;
+	for (const path of files) {
+		const text = readFileSync(path, 'utf8');
+		expect(text, path).not.toMatch(/(?:bunx|npx|npm install|bun add)\b[^\n]*\bneon\b/);
+		const yaml = Bun.YAML.parse(text) as any;
+		const steps = [...Object.values(yaml.jobs ?? {}), yaml.runs].flatMap(
+			(j: any) => j?.steps ?? []
+		);
+		for (const step of steps.filter((s: any) => s.uses?.startsWith('oven-sh/setup-bun@'))) {
+			installs++;
+			expect(step.with, path).toEqual({ 'bun-version': '1.4.4', 'no-cache': true });
+		}
+		for (const { run = '' } of steps)
+			if (run.includes('--cwd delivery/cli'))
+				expect(run, path).toContain(
+					'bun install --cwd delivery/cli --frozen-lockfile --ignore-scripts'
+				);
+			else expect(run, path).not.toContain('install --cwd');
+	}
+	expect(installs).toBeGreaterThan(6);
+	const cli = JSON.parse(readFileSync('delivery/cli/package.json', 'utf8'));
+	expect(cli.dependencies).toEqual({ neon: '9.15.3' });
+	// Every package of its tree is held to a checksum.
+	const lock = readFileSync('delivery/cli/bun.lock', 'utf8');
+	const packages = lock.slice(lock.indexOf('"packages"')).match(/^ {4}".+$/gm) ?? [];
+	expect(packages.length).toBeGreaterThan(100);
+	expect(packages.filter((line) => !/"sha512-[A-Za-z0-9+/=]{88}"\],$/.test(line))).toEqual([]);
 });
 
 test('the actual deployment step downloads only a successful matching verifier run and demands provenance', () => {
@@ -137,8 +196,20 @@ test('the actual deployment step downloads only a successful matching verifier r
 		conclusion: 'success'
 	};
 	const verify = tools.at(-1);
-	expect(verify.if).toBe("env.MAIA_OPERATION == 'next' || env.MAIA_OPERATION == 'live'");
 	try {
+		// Installing runs beside it. Here it only records that it ran, without GitHub's token.
+		writeFileSync(
+			join(root, 'bun'),
+			`#!/bin/bash
+[[ "$1" == install ]] || exec ${process.execPath} "$@"
+[[ "$*" == *"--frozen-lockfile --ignore-scripts" && -z "\${GH_TOKEN:-}" ]] || exit 1
+echo "$*" >> "$RUNNER_TEMP/installed"
+exit "\${INSTALL:-0}"
+`,
+			{ mode: 0o700 }
+		);
+		for (const name of ['sudo', 'git'])
+			writeFileSync(join(root, name), '#!/bin/bash\n', { mode: 0o700 });
 		writeFileSync(
 			join(root, 'gh'),
 			`#!/bin/bash
@@ -165,6 +236,8 @@ esac
 					RUNNER_TEMP: dir,
 					GITHUB_REPOSITORY: REPOSITORY,
 					GITHUB_SHA: sha,
+					GH_TOKEN: 'job',
+					MAIA_OPERATION: 'next',
 					MAIA_VERIFIER: '123',
 					MAIA_ARTIFACT: createHash('sha256').update('fixture').digest('hex'),
 					META: JSON.stringify({ ...metadata, ...change }),
@@ -196,6 +269,12 @@ esac
 		expect(attempt({}, { MAIA_VERIFIER: '../other' })).toEqual([1, false]);
 		expect(attempt({}, { MAIA_ARTIFACT: 'f'.repeat(64) })).toEqual([1, true]);
 		expect(attempt({}, { VERDICT: '1' })).toEqual([1, true]);
+		// Both must succeed, whichever ends first.
+		expect(attempt({}, { INSTALL: '1' })[0]).toBe(1);
+		expect(attempt({}, { MAIA_OPERATION: 'live' })).toEqual([0, true]);
+		expect(attempt({}, { MAIA_OPERATION: 'live', VERDICT: '1' })).toEqual([1, true]);
+		// Nothing to authenticate when nothing is deployed.
+		expect(attempt({}, { MAIA_OPERATION: 'publish', VERDICT: '1' })).toEqual([0, false]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

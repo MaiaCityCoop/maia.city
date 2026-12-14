@@ -49,9 +49,9 @@ jobs:
           ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.4 }
+        with: { bun-version: 1.4.4, no-cache: true }
       - uses: actions/setup-node@v4
-        with: { node-version: '24.11.1' }
+        with: { node-version: '24' }
       - run: bun install --frozen-lockfile
       # I-66: the same checks as before, side by side: lint, typecheck then the app build, neon.ts
       # (I-23), unit + adapter contract + MCP tests (PGlite), and the API bundle on Node 24.
@@ -91,9 +91,9 @@ jobs:
           ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.4 }
+        with: { bun-version: 1.4.4, no-cache: true }
       - uses: actions/setup-node@v4
-        with: { node-version: '24.11.1' }
+        with: { node-version: '24' }
       - run: bun install --frozen-lockfile
       - name: Lean version
         id: lean
@@ -108,18 +108,23 @@ jobs:
         timeout-minutes: 10
         run: bun run proofs
 
+  # Each browser suite on a runner of its own (I-458), with its own servers and database. A suite
+  # that is not named here never runs: test/snapshot-shards.test.ts holds the list to the files.
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      matrix:
+        suite: [board, journey]
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.4 }
+        with: { bun-version: 1.4.4, no-cache: true }
       - uses: actions/setup-node@v4
-        with: { node-version: '24.11.1' }
+        with: { node-version: '24' }
       - run: bun install --frozen-lockfile
       # I-79: no system packages at run time. The browser comes from a cache keyed on the
       # Playwright version; the runner image already carries the libraries Chromium needs.
@@ -137,13 +142,13 @@ jobs:
         run: bunx playwright install chromium
       - name: End-to-end (PGlite, two environments, passkeys, MCP)
         timeout-minutes: 12
-        run: bun run test:e2e
+        run: bun run test:e2e e2e/${{ matrix.suite }}.spec.ts
       # I-21: the e2e flake did not reproduce in 30 runs; when it fails, keep its trace.
       - name: Upload e2e evidence
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-trace
+          name: e2e-trace-${{ matrix.suite }}
           path: test-results/
           retention-days: 1
 
@@ -165,7 +170,8 @@ jobs:
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: e2e-trace
+          pattern: e2e-trace-*
+          merge-multiple: true
           path: test-results
       - name: Upload e2e evidence
         if: failure() && needs.e2e.result == 'failure'
