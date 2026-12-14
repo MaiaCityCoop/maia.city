@@ -11,6 +11,7 @@ type Row = {
 	facts: Stored;
 	revision: PrFacts['revision'];
 	open: boolean;
+	question?: string | null;
 };
 
 /** The facts needs() reads, from what live stores of a PR. */
@@ -30,6 +31,7 @@ export function factsOf(r: Row, now: number): PrFacts {
 			conclusion: c.state === 'failed' ? 'failure' : c.state === 'passed' ? 'success' : null
 		})),
 		changesRequested: !!f.changes_requested,
+		question: r.question,
 		intent: { name: r.name, held: r.held }
 	};
 }
@@ -37,9 +39,9 @@ export function factsOf(r: Row, now: number): PrFacts {
 // Green membership belongs to the intent even if its PR moves. A failure only
 // describes the matching head. An orphan verified row proves neither.
 export async function openPrs(ctx: OpContext) {
-	const { OPEN_PRS } = await import('./delivery');
+	const { OPEN_PRS, QUESTION } = await import('./delivery');
 	return ctx.db.query<Row>(
-		`SELECT i.id, i.pr_number::int AS pr_number, 'I-' || i.seq AS name, f.facts,
+		`SELECT i.id, i.pr_number::int AS pr_number, 'I-' || i.seq AS name, f.facts, ${QUESTION} AS question,
  CASE WHEN d.verified_snapshot IS NOT NULL AND d.state='verified' THEN d.state
       WHEN d.head=f.head_sha THEN nullif(d.state,'verified') END AS revision,
  EXISTS(SELECT FROM ref r JOIN todo t ON t.id=r.to_id WHERE r.from_id=i.id AND r.rel='todo' AND NOT t.done) AS open,
