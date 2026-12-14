@@ -6,9 +6,10 @@ import { changedPaths, type Shown } from './release-review';
 
 /**
  * The hard limit, in seconds. Samuel, 2026-12-14: everything counts, Neon's switch to the new
- * version included. 7 minutes with this round (I-458), lower when the measured times allow it.
+ * version included. 9 minutes until the front door (I-461) takes Neon's switch out of the time,
+ * which alone took up to 2 of them; then 5.
  */
-export const DELIVERY_LIMIT_S = 420;
+export const DELIVERY_LIMIT_S = 540;
 
 /** The delivery itself: what runs, measures, installs and starts it. Tests and tools beside it are not. */
 const DELIVERY =
@@ -20,7 +21,8 @@ type Delivery = { snapshot: string; seconds: number | null; limit: number };
  * submission until the first snapshot that carried it stood proven on next. A retry is a new
  * submission. A time Live does not have makes
  * the whole unknown. A release is held to the limit it was signed under: the round that brings the
- * limit was signed before it and locks nothing out.
+ * limit was signed before it and locks nothing out. A limit raised since then counts at once, or a
+ * release that is within today's limit would still hold the next one back (I-459).
  */
 export async function lastDelivery(ctx: OpContext): Promise<Delivery | null> {
 	const [last] = await ctx.db.query<Delivery>(
@@ -36,7 +38,7 @@ export async function lastDelivery(ctx: OpContext): Promise<Delivery | null> {
  WHERE r.observed IS NOT NULL GROUP BY r.snapshot,r.signed_payload,r.observed_at,r.signed_at
  ORDER BY r.snapshot DESC LIMIT 1`
 	);
-	return last?.limit ? last : null;
+	return last?.limit ? { ...last, limit: Math.max(last.limit, DELIVERY_LIMIT_S) } : null;
 }
 
 /**

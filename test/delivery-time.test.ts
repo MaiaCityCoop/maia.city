@@ -65,6 +65,17 @@ test('the signature costs nothing, every other second counts, and the next chang
 	await ship(first);
 	await timed(first, LIMIT - 80, 86_400, 80);
 	expect(await last()).toEqual({ snapshot: first.snapshot, seconds: LIMIT, limit: LIMIT });
+	// A limit raised after that release was signed counts at once; one lowered since never does.
+	const signedUnder = (limit: number) =>
+		sql(
+			`update delivery.release set signed_payload=jsonb_set(signed_payload,'{limit_s}',$2::jsonb) where snapshot=$1`,
+			[first.snapshot, JSON.stringify(limit)]
+		);
+	await signedUnder(LIMIT - 120);
+	expect(await last()).toMatchObject({ seconds: LIMIT, limit: LIMIT });
+	await signedUnder(LIMIT + 60);
+	expect(await last()).toMatchObject({ limit: LIMIT + 60 });
+	await signedUnder(LIMIT);
 
 	const second = await staged('d', null); // its paths cannot be read yet
 	expect(await run('release.pending')).toMatchObject({ snapshot: second.snapshot });
@@ -168,8 +179,8 @@ test('a missing time is not a pass, and a signed installation is never held up',
 	expect(await run('release.pending')).toMatchObject({ name: expect.stringMatching(/^S-/) });
 });
 
-test('the limit only goes down from 7 minutes', () => {
-	expect(LIMIT).toBeLessThanOrEqual(420);
+test('the limit is at most 9 minutes: Samuel raised it from 7 until the front door is live (I-461)', () => {
+	expect(LIMIT).toBeLessThanOrEqual(540);
 });
 
 test('the board says why nothing can be signed', async () => {
