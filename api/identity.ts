@@ -25,6 +25,11 @@ export type User = {
 	label?: string | null;
 	/** Agents only: the MCP session (Mcp-Session-Id) of this request. */
 	session?: string | null;
+	/**
+	 * I-459: avenMAIA's own turn inside live, and what the person wrote in it. Only api/ops/maia.ts
+	 * sets it; no token, client name or header can.
+	 */
+	words?: string;
 	/** I-133: a running subscription in this environment. Not a token claim: live cannot know it. */
 	citizen?: boolean;
 	/** I-146: the verified email live's token carries (level 2); null without one. */

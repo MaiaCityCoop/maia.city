@@ -28,7 +28,7 @@
 	font-size: var(--text-lead);
 	color: var(--ink);
 }
-.board > :where(.column) > :where(button.card) {
+.board > :where(.column) > :where(.card) {
 	all: unset;
 	box-sizing: border-box;
 	width: 100%;
@@ -37,14 +37,14 @@
 	background: var(--card-2);
 	box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
 }
-.board > .column > button.card:hover {
+.board > .column > .card:hover {
 	box-shadow: var(--shadow);
 }
 .board > .column > button.card:focus-visible {
 	outline: 2px solid var(--amber);
 	outline-offset: 2px;
 }
-.board > .column > .card > .eyebrow {
+.board > .column > .card .eyebrow {
 	font-size: var(--text-2xs);
 }
 .board > .column > .card > .title {
@@ -63,4 +63,51 @@
 }
 .board > .column > header > .fold:hover {
 	color: var(--ink);
+}
+/* I-448: the whole card opens its intent; its links are raised above this button. */
+.board .card > .open {
+	all: unset;
+	position: absolute;
+	inset: 0;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+.board .card > .open:focus-visible {
+	outline: 2px solid var(--amber);
+	outline-offset: 2px;
+}
+.board .card > :is(.top, .badges) {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem;
+}
+.board .card > .top > .worker {
+	margin-left: auto;
+}
+.board .card > .badges {
+	margin-top: 0.25rem;
+}
+/* A folded column: its name and count, read top to bottom. */
+.board > :where(.column) > :where(.strip) {
+	all: unset;
+	box-sizing: border-box;
+	cursor: pointer;
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.6rem 0;
+	color: var(--ink);
+}
+.board > :where(.column) > :where(.strip):hover {
+	background: var(--card-2);
+}
+.board > :where(.column) > :where(.strip):focus-visible {
+	outline: 2px solid var(--amber);
+	outline-offset: -2px;
+}
+.board > :where(.column) > :where(.strip) .eyebrow {
+	margin: 0;
 }
