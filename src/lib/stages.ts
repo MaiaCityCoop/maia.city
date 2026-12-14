@@ -200,8 +200,12 @@ export function prBadge(reason: string, facts: PrFacts | undefined): Status {
 	return badge(reason, full, icon, tone);
 }
 
-/** The agent a card's intent was given to, as a badge: its state, or its silence, in a word. */
-export function taskBadge(t: TaskFacts, now: number): Status | null {
+/**
+ * The agent a card's intent was given to, as a badge: its state, or its silence, in a word. Nothing
+ * when someone else holds the claim now: the card names them instead.
+ */
+export function taskBadge(t: TaskFacts, now: number, claimed = false): Status | null {
+	if (claimed && !t.held) return null;
 	const says = taskText(t, now, localTime);
 	if (!says) return null;
 	const label = t.asked_by ? `${says} · asked by ${t.asked_by}` : says;

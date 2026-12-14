@@ -197,3 +197,25 @@ test('a card says in a word what the agent it was given to does, and since when 
 	expect(said({ error: 'withdrawn' })).toBeNull();
 	expect(taskBadge(started, now)?.label).toBe('cloud worker started · asked by Ada');
 });
+
+test('a card shows who holds the intent now, not what an earlier agent did with it', () => {
+	const now = Date.now();
+	const at = new Date(now - 60_000).toISOString();
+	const stopped = {
+		kind: 'start',
+		agent: 'cloud-worker',
+		created_at: at,
+		asked_at: at,
+		sent_at: at,
+		claimed_at: at,
+		error: null,
+		held: false
+	} as TaskFacts;
+	expect(taskBadge(stopped, now, false)?.text).toBe('Stopped');
+	expect(taskBadge(stopped, now, true)).toBeNull();
+	const held = { ...stopped, held: true, expires_at: new Date(now + 600_000).toISOString() };
+	expect(taskBadge(held, now, true)?.text).toBe('Agent works');
+	expect(readFileSync('src/lib/IntentBoard.svelte', 'utf8')).toContain(
+		'taskBadge(board.tasks[i.id]!, now, !!c)'
+	);
+});

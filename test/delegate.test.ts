@@ -2,6 +2,7 @@
 // and nothing else in live can start anything.
 import { afterAll, beforeEach, expect, test } from 'bun:test';
 import { useNetwork } from '../api/services/transport';
+import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import { claims, recordingForge } from './helpers/fixtures';
 import { actors, useLocal } from './helpers/local';
@@ -314,6 +315,90 @@ test('a person stops all further starts at once, and only a person lets them go 
 	expect(BRAKE_SQL).not.toMatch(/\bnow\(|delivery\./);
 });
 
+test('a decision that still waits cannot be claimed, and one intent never starts twice', async () => {
+	await mayStart(true);
+	await run('agent.brake', { on: true });
+	const id = await idea('Claimed while it waits');
+	const { task: t } = await delegate(id, 'cloud-worker');
+	const eager = as('eager-session');
+	await expect(run('intent.claim', { intent: id, task: t!.id }, eager)).rejects.toThrow(
+		'not_started'
+	);
+	await expect(run('intent.claim', { intent: id }, eager)).rejects.toThrow('delegated:');
+	expect((await task(id)).state).toBe('submitted');
+
+	// Even a row left waiting behind a newer one, however it came to be, is never carried out.
+	await sql(
+		`insert into claim(intent_id,holder,agent,actor,user_id,claimed_at,expires_at)
+		 values($1,null,'x','x','x',now()+interval '1 second',now())`,
+		[id]
+	);
+	expect((await task(id)).state).toBe('submitted');
+	await sql(
+		`insert into forge_outbox(key,kind,adapter,body,error) select 'agent:'||$1||'#0','start','agents',body||'{"n":0}','waiting'
+		 from forge_outbox where id=$2`,
+		[id, t!.id]
+	);
+	const waiting = async () => (await starts(id)).filter((r) => r.error === 'waiting').length;
+	expect(await waiting()).toBe(2);
+	expect((await delegate(id, null)).says).toBe('withdrawn before anything was started');
+	expect(await waiting()).toBe(0);
+	await run('agent.brake', { on: false });
+	expect(await clock()).toEqual({ started: 0 });
+	await delegate(id, 'cloud-worker');
+	expect(await clock()).toEqual({ started: 0 });
+	expect(asked()).toEqual([id]);
+});
+
+test('of two waiting rows of one intent only the newest is carried out', async () => {
+	await mayStart(true);
+	const id = await idea('Two rows');
+	for (const n of [1, 2])
+		await sql(
+			`insert into forge_outbox(key,kind,adapter,body,error) values('agent:'||$1||'#'||$2,'start','agents',
+			 jsonb_build_object('kind','start','intent',$1::text,'agent','cloud-worker','n',$2::int,'purpose','build'),'waiting')`,
+			[id, String(n)]
+		);
+	expect(await clock()).toEqual({ started: 1 });
+	expect(asked()).toEqual([id]);
+});
+
+test('the brake holds between a refusal and the next task too', async () => {
+	await mayStart(true);
+	answer = async () => {
+		await run('agent.brake', { on: true });
+		return new Response(null, { status: 403 });
+	};
+	const id = await idea('Stopped in between');
+	expect((await delegate(id, 'cloud-worker')).says).toContain('starts are stopped');
+	expect(asks).toHaveLength(1);
+	answer = () => new Response(null);
+	await run('agent.brake', { on: false });
+	expect(await clock()).toEqual({ started: 1 });
+
+	// It waits for a start being taken, so none begins after it answered.
+	const order: string[] = [];
+	const db = {
+		...ctx.db,
+		transaction: (fn: (t: typeof ctx.db) => Promise<unknown>) =>
+			ctx.db.transaction((t) =>
+				fn({
+					...t,
+					query: (q: string, p?: unknown[]) => {
+						if (q.includes('agent:cloud-worker')) order.push('lock');
+						if (q.includes('INSERT INTO trace')) order.push('brake');
+						return t.query(q, p);
+					}
+				} as never)
+			)
+	} as typeof ctx.db;
+	const { brakeOps } = await import('../api/ops/start-brake');
+	await brakeOps[0]!.run({ ...ctx, db }, { on: true } as never);
+	expect(order).toEqual(['lock', 'brake']);
+	// What it cannot do is said where it is described.
+	expect(brakeOps[0]!.description).toMatch(/ten minutes after .* a whole hour's room/);
+});
+
 test('five starts in a row that never claimed stop the next one with a question on the board', async () => {
 	await mayStart(true);
 	const brake = async () => {
@@ -453,7 +538,7 @@ test('the worker takes its task, works, and is told once when it is withdrawn', 
 	expect((await execute(worker, id)) as object).not.toHaveProperty('board');
 });
 
-test('no agent that may be a worker hands work on', async () => {
+test('an agent live can tell is a worker, or may be one, hands no work on', async () => {
 	const other = await idea('Wanted');
 	const nobody: User = { ...actors.agent, session: null };
 	await expect(delegate(other, 'cloud-worker', nobody)).rejects.toThrow('no_session');
@@ -471,6 +556,9 @@ test('no agent that may be a worker hands work on', async () => {
 	expect((await delegate(other, 'claude', known)).says).toContain('noted');
 	await delegate(other, null, known);
 
+	// The same when its decision had waited for hours before it was asked for.
+	await sql("update forge_outbox set created_at=now()-interval '3 hours' where id=$1", [t!.id]);
+	await expect(delegate(other, 'cloud-worker', first)).rejects.toThrow('maybe_worker');
 	await run('intent.claim', { intent: id, task: t!.id }, first);
 	const second = as('second-worker');
 	await expect(run('intent.claim', { intent: id, task: t!.id }, second)).rejects.toThrow('claimed');
@@ -485,6 +573,14 @@ test('no agent that may be a worker hands work on', async () => {
 	await expect(run('intent.submit', { intent: id, head: 'e'.repeat(40) }, second)).rejects.toThrow(
 		'worker: a cloud worker never submits'
 	);
+});
+
+test('what live cannot tell about a worker is said where the worker reads', () => {
+	const worker = readFileSync('cloud/worker.md', 'utf8').replace(/\s+/g, ' ');
+	expect(worker).toContain(
+		'Known limit: Live knows a worker only by the session that claimed the task.'
+	);
+	expect(worker).toMatch(/fresh connection .* Live cannot recognise it/);
 });
 
 test('a person can always take a task back, with a submitted commit too', async () => {
@@ -528,7 +624,7 @@ test('every change of a delegation locks the intent before its row, so none wait
 	answer = () => new Response(null);
 	await delegate(id, 'cloud-worker');
 	await delegate(id, null, person, 'live', watched);
-	expect(seen).toEqual(['intent', 'row']);
+	expect(seen).toEqual(['intent', 'row', 'row']);
 });
 
 test('READY with a commit and a PR completes it; letting go without one fails it', async () => {

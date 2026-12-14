@@ -13,7 +13,20 @@ import {
 
 export { claimsAction, stripToolLines };
 
-type Result = { op: string; ok: boolean };
+type Result = { op: string; ok: boolean; result?: unknown };
+
+/**
+ * The targets a call wrote to. A list op answers each one under results (I-459): a refused one, or
+ * one with no transaction, changed nothing.
+ */
+function written(input: Record<string, unknown> | undefined, result: unknown): unknown[] {
+	const r = result as { txid?: unknown; results?: unknown } | null | undefined;
+	if (Array.isArray(r?.results))
+		return (r.results as { intent?: unknown; error?: unknown; txid?: unknown }[])
+			.filter((x) => x.error === undefined && x.txid !== null)
+			.map((x) => x.intent);
+	return r?.txid === null ? [] : [input?.intent ?? input?.id];
+}
 
 /** Successful mutations among an execute call's results, each as "op" or "op target". */
 export function changesOf(
@@ -23,8 +36,9 @@ export function changesOf(
 ) {
 	return results.flatMap((r, i) => {
 		if (!r.ok || !isMutation(r.op)) return [];
-		const target = calls[i]?.input?.intent ?? calls[i]?.input?.id;
-		return [target === undefined ? r.op : `${r.op} ${String(target)}`];
+		return written(calls[i]?.input, r.result).map((target) =>
+			target === undefined ? r.op : `${r.op} ${String(target)}`
+		);
 	});
 }
 

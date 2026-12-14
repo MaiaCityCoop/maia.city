@@ -8,20 +8,19 @@ import { adapterOf, noWorker, type Handed } from './agents';
 import { assign, lockIntent } from './intent-edit';
 import { UNMET } from './needs';
 import type { OpContext } from './registry';
-import { stopped } from './start-brake';
+import { PLACES, stopped } from './start-brake';
 import { roomNow } from './start-room';
 import { appendTrace } from './trace';
 import { inTransaction, transaction } from './tx';
 
-/** Held by whoever takes a decision or moves it to another task, after the intent's row if at all. */
-const PLACES = "SELECT pg_advisory_xact_lock(hashtextextended('agent:cloud-worker', 0))";
-
 const WAITS = `forge_outbox o JOIN intent i ON i.id::text = o.body->>'intent'
  WHERE o.kind = 'start' AND o.error = '${WAITING}'`;
 
-/** The oldest decision whose intent asks nobody and needs nothing first. */
+/** The oldest decision whose intent asks nobody and needs nothing first. Only an intent's newest counts. */
 const NEXT = `SELECT o.id, o.not_before <= now() AS due FROM ${WAITS} AND i.needs_decision IS NULL
- AND NOT EXISTS (SELECT 1 FROM intent_need n WHERE n.intent_id = i.id AND ${UNMET}) ORDER BY o.seq LIMIT 1`;
+ AND NOT EXISTS (SELECT 1 FROM intent_need n WHERE n.intent_id = i.id AND ${UNMET})
+ AND NOT EXISTS (SELECT 1 FROM forge_outbox n WHERE n.kind IN ('start', 'tell')
+  AND n.body->>'intent' = o.body->>'intent' AND n.seq > o.seq) ORDER BY o.seq LIMIT 1`;
 
 /** An intent that was closed or got its PR while its decision waited needs no worker any more. */
 async function dropClosed(t: OpContext) {
@@ -76,22 +75,25 @@ const said = (
 ) =>
 	appendTrace(ctx, { about: [intent], kind: 'note', title, description, outcome, correlation: id });
 
-/** What a refusal leads to: another task, the queue again when one was only full, or the end. */
+/** What a refusal leads to: another task, the queue again when one was only full or the brake is on, or the end. */
 const refused = (ctx: OpContext, task: Handed, tried: Map<string, number>) =>
 	transaction(ctx, async (t) => {
 		await lockIntent(t, task.intent);
 		await t.db.query(PLACES);
-		const next = (await roomNow(t)).find((p) => !tried.has(p.place));
+		const halted = await stopped(t);
+		const next = halted ? undefined : (await roomNow(t)).find((p) => !tried.has(p.place));
 		if (next)
 			return (await settle(t, task.id, 'task = $2, parked_at = now()', [next.place]))
 				? next.place
 				: null;
 		const status = [...tried.values()].at(-1);
-		if ([...tried.values()].includes(429)) {
+		if (halted || [...tried.values()].includes(429)) {
 			await settle(
 				t,
 				task.id,
-				`error = '${WAITING}', task = NULL, parked_at = NULL, not_before = now() + interval '1 minute'`
+				`error = '${WAITING}', task = NULL, parked_at = NULL, not_before = now() + make_interval(mins => $2)`,
+				// A full service is not asked again at once. A released brake has nothing to wait for.
+				[halted ? 0 : 1]
 			);
 			return null;
 		}

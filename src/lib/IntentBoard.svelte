@@ -166,7 +166,7 @@
 						{@const c = s === 'live' ? undefined : board.claimOf(i.id, now)}
 						{@const status = statusOf(i, !!c)}
 						{@const facts = i.pr_number ? board.prs[i.pr_number] : undefined}
-						{@const task = board.tasks[i.id] && taskBadge(board.tasks[i.id]!, now)}
+						{@const task = board.tasks[i.id] && taskBadge(board.tasks[i.id]!, now, !!c)}
 						{@const question = board.questions[i.id]}
 						{@const asks = board.status === 'live' && i.needs_decision}
 						{@const open = !i.phase && (i.state === 'defined' || i.state === 'working')}

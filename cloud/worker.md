@@ -37,6 +37,10 @@ never answer a question yourself, and you cannot pass one on.
 You never approve, submit (`intent.submit`), merge, sign, deploy or delegate, and you never
 start, rerun or dispatch a workflow. Reviewing and submitting are for someone else.
 
+Known limit: Live knows a worker only by the session that claimed the task. If you open a
+fresh connection after claiming, Live cannot recognise it as yours, and nothing there stops
+you from delegating. The rule holds all the same: you never delegate, from any connection.
+
 Leave these alone: `delivery/`, `.github/`, `db/`, `e2e/`, `scripts/`, `neon.ts`, `api/jobs.ts`,
 `package.json`, `test/helpers/`, `test/golden/` and every file that exists in `gates/`. If the
 work needs one of them, stop and say in a trace which one and why.

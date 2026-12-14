@@ -1,8 +1,8 @@
 // I-459: which sessions live started, and what they may not do. Live knows one by the task it
-// claimed, for good: every session ever bound to a task stays a worker.
+// claimed: every session ever bound to a task stays a worker. It knows no more than the session.
 import { CAPACITY } from '../capacity';
 import { isAgent } from '../access';
-import { agentLabel } from '../shared';
+import { agentLabel, WAITING } from '../shared';
 import { holderOf, lockIntent } from './intent-edit';
 import { post } from './letters';
 import { OpError, type OpContext } from './registry';
@@ -30,8 +30,9 @@ export function needSession(ctx: OpContext) {
 }
 
 /**
- * Who may hand work on: a person, and an agent live can tell from a worker. While a started worker
- * has not claimed its task, a session live never heard from before that start may be that worker.
+ * Who may hand work on: a person, and an agent live does not take for a worker. While a started
+ * worker has not claimed its task, a session live never heard from before the ask may be it. Known
+ * limit: a worker that opens a fresh connection after claiming is a new session to live, and passes.
  */
 export async function refuseDelegating(ctx: OpContext) {
 	if (!isAgent(ctx.user)) return;
@@ -40,8 +41,8 @@ export async function refuseDelegating(ctx: OpContext) {
 	if (ctx.user.words !== undefined) return;
 	const [awaited] = await ctx.db.query(
 		`SELECT 1 FROM forge_outbox o WHERE o.kind = 'start' AND o.body->>'session' IS NULL AND o.parked_at IS NOT NULL
-		 AND coalesce(o.error, '') NOT LIKE 'refused%' AND o.created_at > now() - make_interval(mins => $2)
-		 AND NOT EXISTS (SELECT 1 FROM trace t WHERE t.session = $1 AND t.at <= o.created_at) LIMIT 1`,
+		 AND coalesce(o.error, '') NOT LIKE 'refused%' AND o.parked_at > now() - make_interval(mins => $2)
+		 AND NOT EXISTS (SELECT 1 FROM trace t WHERE t.session = $1 AND t.at <= o.parked_at) LIMIT 1`,
 		[ctx.user.session, CAPACITY.agents.awaitedMinutes]
 	);
 	if (awaited)
@@ -79,6 +80,8 @@ export async function acceptTask(t: OpContext, id: string, shown?: string) {
 		[id]
 	);
 	if (held) throw new OpError(403, 'claimed');
+	if (task.error === WAITING)
+		throw new OpError(403, 'not_started: live has asked for no worker yet, so nobody can be it');
 	await t.db.query(
 		`UPDATE forge_outbox SET body = body || jsonb_build_object('session', $2::text,
 		  'sessions', coalesce(body->'sessions', '[]') || to_jsonb($2::text)) WHERE id = $1`,
