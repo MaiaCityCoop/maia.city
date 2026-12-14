@@ -97,11 +97,10 @@ test('the watch reads each ticking kind from the actor inbox', async () => {
 
 	const { watch } = await import('../api/ops/watch');
 	const reading = async () =>
-		(
-			await sql<{ value: number | null; evidence: string }>(
-				"SELECT value, evidence FROM watch_signal WHERE name = 'ticks_overdue'"
-			)
-		)[0];
+		(await sql("SELECT value, evidence FROM watch_signal WHERE name = 'ticks_overdue'"))[0] as {
+			value: number | null;
+			evidence: string;
+		};
 	await watch(ctx, at);
 	const row = await reading();
 	expect(row.value).toBe(2);
@@ -117,8 +116,8 @@ test('the watch reads each ticking kind from the actor inbox', async () => {
 		await sql('ALTER TABLE actor_message_away RENAME TO actor_message');
 	}
 	expect(await reading()).toMatchObject({ value: null, evidence: 'unknown' });
-	const [{ n }] = await sql<{ n: number }>(
+	const [{ n }] = (await sql(
 		'SELECT count(*)::int AS n FROM watch_signal WHERE measured_at = (SELECT max(measured_at) FROM watch_signal)'
-	);
+	)) as { n: number }[];
 	expect(n).toBeGreaterThan(5);
 });
