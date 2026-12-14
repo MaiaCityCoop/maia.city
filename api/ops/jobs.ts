@@ -9,6 +9,7 @@ import { refreshOpen } from './github-events';
 import { defineOp, type OpContext } from './registry';
 import { config } from '../config';
 import { inspectGuards } from './live-guards';
+import { carryOut } from './starts';
 import { watch } from './watch';
 
 const job = (name: string, description: string, run: (ctx: OpContext) => Promise<unknown>) =>
@@ -20,7 +21,9 @@ export const jobOps = [
 		"I-261: the actor engine's pass (due messages within a time budget, then the outbox sends what waits); I-267: then every ticking actor's next tick is kept.",
 		async (ctx) => ({
 			...(await runActors(ctx, { budgetMs: 30_000 })),
-			ticks: await keepTicks(ctx)
+			ticks: await keepTicks(ctx),
+			// I-459: decisions that waited for room. It starts nothing nobody decided.
+			starts: (await carryOut(ctx)).started
 		})
 	),
 	job(

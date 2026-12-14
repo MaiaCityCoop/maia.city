@@ -7,48 +7,47 @@
 
 	let {
 		intent,
-		text,
 		asked,
 		now,
 		onAnswered
 	}: {
 		intent: string;
-		text: string;
-		/** Who asked and what they suggest. Missing for a question asked before there were any. */
-		asked?: Question | null;
+		/**
+		 * The one record the text, the answers and the id come from. Show it under {#key asked.id}:
+		 * words typed for one question never answer the next.
+		 */
+		asked: Question;
 		now: number;
 		onAnswered?: () => void;
 	} = $props();
 
 	const answers = $derived(
-		(asked?.answers ?? []).toSorted(
-			(a, b) => Number(b === asked?.recommended) - Number(a === asked?.recommended)
+		(asked.answers ?? []).toSorted(
+			(a, b) => Number(b === asked.recommended) - Number(a === asked.recommended)
 		)
 	);
 	const answer = action(async (decision: string) => {
-		await op('intent.decide', { intent, decision, question: asked?.id });
+		await op('intent.decide', { intent, decision, question: asked.id });
 		onAnswered?.();
 	});
 </script>
 
-<section class="question" aria-busy={answer.busy} aria-label={`Question: ${text}`}>
-	<p class="text-copy">{text}</p>
-	{#if asked}
-		<p class="who text-2xs">
-			{asked.agent ?? asked.actor}{asked.session ? ` ${short(asked.session, 8)}` : ''} asked
-			{ago(asked.at, now)} ago
-		</p>
-	{/if}
+<section class="question" aria-busy={answer.busy} aria-label={`Question: ${asked.question}`}>
+	<p class="text-copy">{asked.question}</p>
+	<p class="who text-2xs">
+		{asked.agent ?? asked.actor}{asked.session ? ` ${short(asked.session, 8)}` : ''} asked
+		{ago(asked.at, now)} ago
+	</p>
 	{#if answers.length}
 		<div class="answers">
 			{#each answers as a (a)}
 				<button
 					type="button"
-					class:recommended={a === asked?.recommended}
+					class:recommended={a === asked.recommended}
 					disabled={answer.busy}
 					onclick={() => answer.run(a)}
 				>
-					{a}{a === asked?.recommended ? ' (recommended)' : ''}
+					{a}{a === asked.recommended ? ' (recommended)' : ''}
 				</button>
 			{/each}
 		</div>

@@ -6,6 +6,7 @@
 	import Icon from './Icon.svelte';
 	import SignPolicy from './SignPolicy.svelte';
 	import SignRelease from './SignRelease.svelte';
+	import StartBrake from './StartBrake.svelte';
 	import TaskLine from './TaskLine.svelte';
 	import { Board } from './intents.svelte';
 	import Question from './Question.svelte';
@@ -77,6 +78,10 @@
 <div class="intents">
 	{#if board.error || connect.error}
 		<p class="error" role="alert">{board.error ?? connect.error}</p>
+	{/if}
+
+	{#if board.status === 'live'}
+		<StartBrake brake={board.brake} waiting={board.waiting} {now} />
 	{/if}
 
 	{#if board.status === 'live' && decisions.length}
@@ -201,8 +206,10 @@
 
 							<ProgressBar class="bar" value={progress(i.progress ?? NONE)} />
 						</button>
-						{#if board.status === 'live' && i.needs_decision}
-							<Question intent={i.id} text={i.needs_decision} asked={board.questions[i.id]} {now} />
+						{#if i.needs_decision && board.questions[i.id]}
+							{#key board.questions[i.id]!.id}
+								<Question intent={i.id} asked={board.questions[i.id]!} {now} />
+							{/key}
 						{/if}
 					{/each}
 				{/if}

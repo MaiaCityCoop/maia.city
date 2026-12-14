@@ -40,6 +40,8 @@ async function working(title: string, session: string) {
 	await run('intent.claim', { intent: id, task: task.id }, as(session));
 	return { id, task: task.id, worker: as(session) };
 }
+const answer = async (intent: string) =>
+	run('intent.decide', { intent, decision: 'Yes', question: (await get(intent)).asked.id });
 const call = async (user: User, op = 'intent.list', input: object = { limit: 1 }) => {
 	const { executeOps } = await import('../api/agent-tools');
 	const r = await executeOps(user, [{ op, input: input as Record<string, unknown> }], ctx);
@@ -111,7 +113,7 @@ test('two workers are told apart by the session that signed the call, whatever n
 				agent: 'Claude Code',
 				correlation: w.task
 			});
-		await run('intent.decide', { intent: w.id, decision: 'Yes' });
+		await answer(w.id);
 	}
 	const trip = await run('trace.of', { correlation: one.task });
 	expect(trip.records.every((r: { session: string }) => r.session !== 'worker-b')).toBe(true);
@@ -190,7 +192,7 @@ test("the open page's live row changes with its trace, todos, claim, question an
 	const { id: todo } = await run('todo.add', { intent: id, title: 'y' }, worker);
 	await moved('todo', () => run('todo.update', { id: todo, done: true }, worker));
 	await moved('question', () => run('intent.ask', { intent: id, question: 'z?' }, worker));
-	await moved('answer', () => run('intent.decide', { intent: id, decision: 'ok' }));
+	await moved('answer', () => answer(id));
 	await moved('withdrawal', () => delegate(id, null));
 	expect(await run('intent.live_page', { intent: id })).toMatchObject({ kind: 'stream' });
 	expect(PAGE_SQL).not.toMatch(/\bnow\(|delivery\./);

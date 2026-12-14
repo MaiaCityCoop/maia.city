@@ -19,8 +19,11 @@ export type TaskFacts = {
 	kind: 'start' | 'tell';
 	agent: string;
 	note: string | null;
+	asked_by: string | null;
 	place: string | null;
 	created_at: string;
+	/** When the service was asked for it. */
+	asked_at: string | null;
 	sent_at: string | null;
 	error: string | null;
 	/** The work landed. */
@@ -38,11 +41,13 @@ export type TaskFacts = {
 
 /** The start was asked for and nobody has answered yet. Anything after it is an outcome. */
 export const ASKING = 'unconfirmed';
+/** Decided, and not asked for yet. */
+export const WAITING = 'waiting';
 /** Longer than three asks may take. A start still asking by then lost its answer. */
 const ASKING_MS = 2 * 60_000;
 
 const starting = (t: TaskFacts, now: number) =>
-	t.error === ASKING && now - Date.parse(t.created_at) < ASKING_MS;
+	t.error === ASKING && now - Date.parse(t.asked_at ?? t.created_at) < ASKING_MS;
 
 export function taskState(t: TaskFacts, now = Date.now()): TaskState {
 	if (t.error?.startsWith('withdrawn')) return 'canceled';
@@ -50,9 +55,10 @@ export function taskState(t: TaskFacts, now = Date.now()): TaskState {
 	if (t.delivered || (t.ready && t.pr_number)) return 'completed';
 	if (t.question) return 'input-required';
 	if (t.held) return 'working';
-	// Its session took the intent and let it go without READY.
-	if (t.claimed_at && Date.parse(t.claimed_at) >= Date.parse(t.created_at)) return 'failed';
-	return t.sent_at || starting(t, now) ? 'submitted' : 'unknown';
+	// Its session took the intent and let it go. Only a cloud worker owes a READY for its PR.
+	if (t.claimed_at && Date.parse(t.claimed_at) >= Date.parse(t.created_at))
+		return t.kind === 'tell' && t.pr_number ? 'completed' : 'failed';
+	return t.sent_at || t.error === WAITING || starting(t, now) ? 'submitted' : 'unknown';
 }
 
 /** A task that still has its agent. Nothing new starts for the intent meanwhile. */
@@ -97,14 +103,19 @@ function stateText(t: TaskFacts, now: number): string | null {
 	const state = taskState(t, now);
 	if (state === 'canceled') return null;
 	if (state === 'completed')
-		return `${who} is done${t.ready ? `: READY ${t.ready.slice(0, 8)}` : ''}`;
+		return t.ready || t.delivered
+			? `${who} is done${t.ready ? `: READY ${t.ready.slice(0, 8)}` : ''}`
+			: `${who} let it go with PR #${t.pr_number} open, without READY`;
 	if (state === 'failed')
-		return t.error ? `no ${who} started: the start was refused` : `${who} stopped before READY`;
+		return t.error
+			? `no ${who} started: the start was refused`
+			: `${who} stopped before READY${t.pr_number ? `, PR #${t.pr_number} is open` : ''}`;
 	if (state === 'input-required') return `${who} waits for an answer`;
 	if (state === 'working') return `${who} is working`;
 	if (state === 'unknown') return `${who}: nobody knows whether it started`;
 	if (t.kind === 'tell') return `waiting for ${who}`;
-	return t.sent_at ? `${who} started` : `waiting for a ${who}`;
+	if (t.error === WAITING) return `${who} starts as soon as there is room`;
+	return t.sent_at ? `${who} started` : `${who} is being started`;
 }
 
 /** I-459: who asked a person, since when, and the answers they suggest. */
@@ -118,4 +129,14 @@ export type Question = {
 	session: string | null;
 	answers: string[] | null;
 	recommended: string | null;
+};
+
+/** I-459: whether further starts of cloud workers are stopped, and the words that say why. */
+export type Brake = {
+	id: string;
+	at: string;
+	title: string;
+	actor: string;
+	agent: string | null;
+	on: boolean;
 };

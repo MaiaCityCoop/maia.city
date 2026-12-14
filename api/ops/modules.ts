@@ -39,6 +39,7 @@ export { prOps } from './prs';
 export { questionOps } from './questions';
 export { releaseOps } from './release';
 export { rulesOps } from './rules';
+export { brakeOps } from './start-brake';
 export { storageOps } from './storage';
 export { traceOps } from './trace';
 export { watchOps } from './watch';

@@ -123,14 +123,15 @@
 		</div>
 	</section>
 
-	{#if intent.needs_decision}
-		<Question
-			intent={intent.id}
-			text={intent.needs_decision}
-			asked={intent.asked}
-			now={Date.now()}
-			onAnswered={() => void load.run()}
-		/>
+	{#if intent.asked}
+		{#key intent.asked.id}
+			<Question
+				intent={intent.id}
+				asked={intent.asked}
+				now={Date.now()}
+				onAnswered={() => void load.run()}
+			/>
+		{/key}
 	{/if}
 	<IntentTodos todos={intent.todos} done={counts.done} />
 	<IntentNotes {intent} />
@@ -164,6 +165,7 @@
 					value: status ?? `${STATE_LABEL[intent.state]} for ${ago(intent.state_since)}`
 				},
 				{ label: 'Agent', value: intent.task?.says ?? '' },
+				{ label: 'Asked by', value: (intent.task?.says && intent.task.asked_by) || '' },
 				{ label: 'Revision', value: intent.revision_head ? short(intent.revision_head) : '' },
 				{
 					label: 'Snapshot',

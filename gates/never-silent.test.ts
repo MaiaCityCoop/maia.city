@@ -31,7 +31,9 @@ test('an intent that needs a decision says so, and workers leave it alone', asyn
 	expect(t[0].kind).toBe('blocked');
 	expect(t[0].title).toMatch(/G-12/);
 
-	await run('intent.decide', { intent: i.id, decision: 'Yes, define a new G-12 version.' });
+	const { asked: open } = await run('intent.get', { intent: i.id });
+	const decision = 'Yes, define a new G-12 version.';
+	await run('intent.decide', { intent: i.id, decision, question: open.id });
 	const decided = await row(i.id);
 	expect(decided.needs_decision).toBeNull();
 	expect(await offered(i.id)).toBe(true);

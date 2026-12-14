@@ -14,16 +14,26 @@ import type { OpContext } from './registry';
 /** The outbox kinds that hand an intent to an agent (api/outbox/agents.ts). */
 const HANDED = "('start','tell')";
 
-/** One row per intent ever delegated, its newest task. A live query: no clock, no view. */
-export const TASKS_SQL = `SELECT o.id, i.id AS intent_id, 'I-' || i.seq AS intent, o.kind,
- o.body->>'agent' AS agent, o.body->>'note' AS note, o.task AS place, o.created_at, o.sent_at, o.error,
- ${IS_DELIVERED('i.state')} AS delivered, i.needs_decision AS question, i.pr_number,
- coalesce(c.holder = o.body->>'session', false) AS held, c.claimed_at, c.expires_at,
- (SELECT max(substr(t.title, 7, 40)) FROM ref r JOIN trace t ON t.id = r.from_id
-  WHERE r.to_id = i.id AND r.rel = 'about' AND t.at >= o.created_at
-   AND t.title ~ '^READY [0-9a-f]{40}( |$)') AS ready
- FROM forge_outbox o JOIN intent i ON i.id::text = o.body->>'intent'
- LEFT JOIN claim c ON c.intent_id = i.id
+/** A session id as anyone may read it: enough to tell sessions apart, not enough to sign as one. */
+export const SHORT_SESSION = (col: string) =>
+	`CASE WHEN length(${col}) > 12 THEN left(${col}, 8) ELSE ${col} END`;
+
+// Found without an index. Measured on PGlite, the lookup every call makes takes 9 ms over 50,000
+// kept outbox rows and 30 ms over 200,000. At 60 intents an hour that is about a month; from some
+// 500,000 rows on it needs an index on the session, which is a migration.
+const FACTS = `o.id, i.id AS intent_id, 'I-' || i.seq AS intent, o.kind,
+ o.body->>'agent' AS agent, o.body->>'note' AS note, o.body->>'by' AS asked_by, o.task AS place,
+ o.created_at, o.parked_at AS asked_at, o.sent_at, o.error, ${IS_DELIVERED('i.state')} AS delivered,
+ i.needs_decision AS question, i.pr_number, coalesce(c.holder = o.body->>'session', false) AS held,
+ c.claimed_at, c.expires_at,
+ (SELECT substr(t.title, 7, 40) FROM ref r JOIN trace t ON t.id = r.from_id
+  WHERE r.to_id = i.id AND r.rel = 'about' AND t.at >= o.created_at AND t.session = o.body->>'session'
+   AND t.title ~ '^READY [0-9a-f]{40}( |$)' ORDER BY t.seq DESC LIMIT 1) AS ready`;
+const FROM_TASKS = `FROM forge_outbox o JOIN intent i ON i.id::text = o.body->>'intent'
+ LEFT JOIN claim c ON c.intent_id = i.id`;
+
+/** One row per open intent ever delegated, its newest task. A live query: no clock, no view. */
+export const TASKS_SQL = `SELECT ${FACTS} ${FROM_TASKS}
  WHERE o.kind IN ${HANDED} AND ${IS_OPEN('i.state')}
   AND NOT EXISTS (SELECT 1 FROM forge_outbox p WHERE p.kind IN ${HANDED}
    AND p.body->>'intent' = o.body->>'intent' AND p.seq > o.seq)
@@ -66,6 +76,8 @@ export type Task = {
 	note: string | null;
 	since: string;
 	commit: string | null;
+	/** Who decided it: a person, or which agent session for whom. */
+	asked_by: string | null;
 	pr: number | null;
 };
 
@@ -79,6 +91,7 @@ export const taskView = (t: TaskFacts | null): Task | null =>
 		silent_since: silentSince(t),
 		note: t.note,
 		since: t.created_at,
-		commit: t.ready,
+		commit: taskState(t) === 'canceled' ? null : t.ready,
+		asked_by: t.asked_by,
 		pr: t.pr_number
 	};

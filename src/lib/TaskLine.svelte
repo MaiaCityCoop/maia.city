@@ -9,7 +9,11 @@
 </script>
 
 {#if text}
-	<span class="task text-compact" data-task={task.kind} class:silent={silentSince(task, now)}
+	<span
+		class="task text-compact"
+		title={task.asked_by ? `Asked by ${task.asked_by}` : undefined}
+		data-task={task.kind}
+		class:silent={silentSince(task, now)}
 		>{text}</span
 	>
 {/if}

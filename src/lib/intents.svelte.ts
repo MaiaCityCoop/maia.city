@@ -6,7 +6,7 @@ import { SCHEMA, seedStore, takeHandle, userKey } from './session';
 
 export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
 import type { Revision, State } from './stages';
-import type { PrFacts, Question, TaskFacts } from '../../api/shared';
+import { type Brake, type PrFacts, type Question, type TaskFacts, WAITING } from '../../api/shared';
 
 export type IntentCard = Revision & {
 	id: string;
@@ -107,7 +107,7 @@ export type IntentDetail = IntentCard & {
 	} | null;
 	name: string;
 	asked?: Question | null;
-	task?: { agent: string; state: string; says: string | null } | null;
+	task?: { agent: string; says: string | null; asked_by: string | null } | null;
 	goal: string;
 	research: string;
 	todos: Todo[];
@@ -130,6 +130,8 @@ export class Board {
 	tasks = $state<Record<string, TaskFacts>>({});
 	/** I-459: the open question of each intent, by intent. */
 	questions = $state<Record<string, Question>>({});
+	/** I-459: the newest word on whether cloud workers may start. */
+	brake = $state<Brake | undefined>();
 	status = $state<LiveStatus>('connecting');
 	error = $state<string | null>(null);
 
@@ -179,11 +181,22 @@ export class Board {
 		questions.onChange(
 			({ rows }) => (this.questions = Object.fromEntries(rows.map((r) => [r.intent_id, r])))
 		);
-		this.#subs = [this.#main, claims, prs, tasks, questions] as LiveSubscription<unknown>[];
+		const brake = seeded<Brake>(
+			() => subscribeLive(firstFromBoot('agent.live_brake')),
+			seedStore,
+			seedKey(user, 'agent.live_brake', SCHEMA)
+		);
+		brake.onChange(({ rows }) => (this.brake = rows[0]));
+		this.#subs = [this.#main, claims, prs, tasks, questions, brake] as LiveSubscription<unknown>[];
 	}
 
 	stop() {
 		for (const s of this.#subs) s.close();
+	}
+
+	/** How many decided starts wait for room. */
+	get waiting() {
+		return Object.values(this.tasks).filter((t) => t.error === WAITING).length;
 	}
 
 	/** The claim on an intent while its lease runs (now: the caller's clock tick). */
