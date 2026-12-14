@@ -6,7 +6,12 @@ const none = () => false;
 
 test('every file runs exactly once, whatever was measured before', () => {
 	const files = Array.from({ length: 50 }, (_, i) => `test/${i}.test.ts`);
-	for (const times of [{}, { 'test/3.test.ts': 90 }, { 'test/gone.test.ts': 5 }])
+	const measured: Record<string, number>[] = [
+		{},
+		{ 'test/3.test.ts': 90 },
+		{ 'test/gone.test.ts': 5 }
+	];
+	for (const times of measured)
 		for (const count of [1, 2, 6, 80])
 			expect(deal(files, times, count, none).flat().sort()).toEqual([...files].sort());
 	const slow = deal(files, { 'test/3.test.ts': 90 }, 6, none);

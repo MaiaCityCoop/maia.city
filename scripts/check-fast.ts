@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname } from 'node:path';
 
+const TEST_TYPES = 'gates/arch/typescript-only.ts';
 const TIMES = 'node_modules/.cache/check-fast.json';
 const TEST_FILE = '**/*{.test,_test,.spec,_spec}.{ts,tsx,js,jsx,mjs,cjs}';
 type Times = Record<string, number>;
@@ -77,17 +78,21 @@ function nativePath() {
 	}
 }
 
+const running = new Set<Bun.Subprocess>();
+
 async function run(args: string[], PATH: string) {
 	const p = Bun.spawn([process.execPath, ...args], {
 		stdout: 'pipe',
 		stderr: 'pipe',
 		env: { ...process.env, PATH }
 	});
+	running.add(p);
 	const [out, err, code] = await Promise.all([
 		new Response(p.stdout).text(),
 		new Response(p.stderr).text(),
 		p.exited
 	]);
+	running.delete(p);
 	return { said: out + err, code };
 }
 
@@ -101,6 +106,12 @@ async function main() {
 		console.log(`${since()} ${ok ? 'ok ' : 'RED'} ${what}`);
 		if (!ok) console.log(said);
 	};
+	// Stopped from outside, it takes its parts along.
+	for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const)
+		process.on(signal, () => {
+			for (const p of running) p.kill('SIGKILL');
+			process.exit(1);
+		});
 	const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'));
 	// The first part writes what the other parts and some tests read.
 	const [sync, ...types] = (scripts.typecheck as string).split(' && ');
@@ -125,10 +136,22 @@ async function main() {
 		Object.assign(times, r.times);
 		tell(`tests ${n + 1}/${lanes.length}`, r.ok, failures(said));
 	};
-	await Promise.all([step(scripts.lint), ...types.map(step), ...lanes.map(suite)]);
+	// `typecheck` covers src, api and scripts; live measures the types of the tests with this file.
+	const testTypes = async () => {
+		const { said, code } = await run([TEST_TYPES], PATH);
+		tell('types of the tests', code === 0 && said.trim().split('\n').at(-1) === '0', said);
+	};
+	const parts = [step(scripts.lint), testTypes(), ...types.map(step), ...lanes.map(suite)];
+	await Promise.all(parts);
 	mkdirSync(dirname(TIMES), { recursive: true });
 	writeFileSync(TIMES, JSON.stringify(times));
 	console.log(`${since()} ${red ? 'RED' : 'all green'}: ${tests} tests in ${files.length} files`);
+	console.log('Not run here: the measures, browser tests and proofs. Live runs them.');
+	const unknown = execFileSync('git', ['ls-files', '-o', '--exclude-standard'], {
+		encoding: 'utf8'
+	});
+	const added = unknown.split('\n').filter((f) => /^(gates|test|e2e)\/.*\.ts$/.test(f));
+	if (added.length) console.log('Types not checked until git add:', added.join(', '));
 	process.exitCode = red ? 1 : 0;
 }
 if (import.meta.main) await main();
