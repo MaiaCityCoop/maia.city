@@ -23,7 +23,7 @@ export type Capability = {
 	 * for a fresh passkey step-up where the environment holds passkeys (api/ops/passkey.ts).
 	 */
 	grantsAccess?: boolean;
-	/** Only for an agent whose OAuth client is one of these (by name, case-insensitive). */
+	/** Only for an agent whose OAuth client is one of these (by its confirmed name, any case). */
 	clients?: string[];
 	/** The code an agent or client refusal throws (403), instead of forbidden. */
 	denied?: string;

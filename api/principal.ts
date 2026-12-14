@@ -12,3 +12,22 @@ export const systemPrincipal = (id: string, name: string, agent = false): User =
 	liveRole: SYSTEM,
 	agent
 });
+
+/**
+ * What an agent is called in records: its proven name, else what it calls itself (I-443); null for
+ * one that says nothing. Never a question of access.
+ */
+export const agentName = (user: User): string | null => user.client ?? user.label ?? null;
+
+/**
+ * Whoever wrote to her, as avenMAIA acts for them. For a person: a session per turn, and words, what
+ * they just wrote. An agent that writes to her stays that agent's session and gives no person's
+ * words, so every rule that stops the agent stops her too (I-443).
+ */
+export const asMaia = (user: User, words = ''): User => ({
+	...user,
+	agent: true,
+	client: 'avenMAIA',
+	session: user.agent ? user.session : `avenmaia-${crypto.randomUUID()}`,
+	words: user.agent ? undefined : words
+});
