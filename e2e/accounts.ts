@@ -94,10 +94,32 @@ function policyFixture() {
 		about: {
 			intent: { name: 'I-7', title: 'Fewer checks for one fact', description: 'One is enough.' },
 			checks: 401,
+			tool: 'f'.repeat(40),
 			gates: [
-				{ id: changes[0].id, title: 'The old list', before: '== 1', after: null },
-				{ id: changes[1].id, title: 'Page weight', before: '<= 9', after: '<= 8' },
-				{ id: changes[2].id, title: 'The new list', before: null, after: '== 1' }
+				{
+					id: changes[0].id,
+					title: 'The old list',
+					renamed: null,
+					path: 'gates/old.test.ts',
+					before: '== 1',
+					after: null
+				},
+				{
+					id: changes[1].id,
+					title: 'Page weight',
+					renamed: null,
+					path: 'gates/weight.ts',
+					before: '<= 9',
+					after: '<= 8'
+				},
+				{
+					id: changes[2].id,
+					title: 'The new list',
+					renamed: null,
+					path: 'gates/new.test.ts',
+					before: null,
+					after: '== 1'
+				}
 			]
 		}
 	};
@@ -119,6 +141,7 @@ async function readPolicy(page: Page, policy: ReturnType<typeof policyFixture>) 
 		'Limit <= 9 becomes <= 8'
 	);
 	await expect(dialog.getByRole('region', { name: 'New (1)' })).toContainText('The new list');
+	await expect(dialog).toContainText('installs a new version of the delivery tool');
 	// The hashes are one tap away and complete.
 	await expect(dialog.getByText(digest, { exact: true })).toBeHidden();
 	await dialog.getByText('Technical details · code a1b2 c3d4').click();

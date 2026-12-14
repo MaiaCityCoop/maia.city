@@ -59,9 +59,8 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 			assert.equal(review.mode, mode);
 			assert.equal(review.previous, previous?.policy ?? null);
 			assert.equal(review.predecessor, previous?.id ?? null);
-			const { about, ...shown } = await run('policy.pending');
-			assert.deepEqual(JSON.parse(JSON.stringify(review)), shown);
-			assert.equal(about.gates.length, review.changes.length);
+			assert.deepEqual(JSON.parse(JSON.stringify(review)), await run('policy.pending'));
+			assert.equal(review.about.gates.length, review.changes.length);
 			const privateReview = {
 				...review,
 				challenge_user: actors.admin.id,
@@ -80,7 +79,7 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 			});
 			const key = await register(sql, actors.admin.id, 'policy-cli-' + mode);
 			const { challenge } = await run('policy.challenge', { id: review.id, digest: hash });
-			assert.deepEqual(await run('policy.pending'), { ...review, about });
+			assert.deepEqual(await run('policy.pending'), review);
 			const { receipt } = await run('policy.sign', { id: review.id, response: key(challenge) });
 			assert.deepEqual(
 				(

@@ -3,7 +3,14 @@
 import { plural } from './format';
 
 type Change = { id: string; name: string; before: string | null; after: string | null };
-type Words = { id: string; title: string; before: string | null; after: string | null };
+type Words = {
+	id: string;
+	title: string;
+	renamed: string | null;
+	path: string | null;
+	before: string | null;
+	after: string | null;
+};
 export type Policy = {
 	id: string;
 	intent: string | null;
@@ -17,12 +24,14 @@ export type Policy = {
 	mode: 'install' | 'rotate' | 'rollback';
 	checks: number;
 	changes: Change[];
-	/** The names behind the hashes, read by Live beside the signed review. */
+	/** The words for the hashes; the digest covers them too. */
 	about: {
 		intent: { name: string; title: string; description: string } | null;
 		/** How many checks apply today; null before the first policy. */
 		checks: number | null;
-		/** Each changed gate's title, and its rule before and after. */
+		/** The delivery tool of today. */
+		tool: string | null;
+		/** Each changed gate's title and file, and its rule before and after. */
 		gates: Words[];
 	};
 };
@@ -40,11 +49,19 @@ export function changeGroups({ changes, about }: Policy) {
 	const group = (heading: string, stops: boolean, of: (c: Change) => boolean) => {
 		const items = changes.filter(of).map((c) => {
 			const w = words.get(c.id);
-			const moved = c.before && c.after && w && w.before !== w.after;
+			const notes: string[] = [];
+			if (w?.renamed) notes.push(`Its title becomes: ${w.renamed}`);
+			if (c.before && c.after)
+				notes.push(
+					w && w.before !== w.after
+						? `Limit ${w.before} becomes ${w.after}`
+						: 'Same limit, the check itself is rewritten'
+				);
 			return {
 				name: c.name,
 				title: w?.title ?? 'No title on Live',
-				rule: moved ? `Limit ${w.before} becomes ${w.after}` : ''
+				path: w?.path ?? '',
+				notes
 			};
 		});
 		return { heading: `${heading} (${items.length})`, stops, items };
@@ -54,6 +71,35 @@ export function changeGroups({ changes, about }: Policy) {
 		group('Changed', false, (c) => c.before !== null && c.after !== null),
 		group('New', false, (c) => c.before === null && c.after !== null)
 	].filter((g) => g.items.length);
+}
+
+/** What signing does besides the list. It never releases anything. */
+export const effect = ({ about, runner }: Policy) =>
+	about.tool && about.tool !== runner
+		? 'This changes what is checked and installs a new version of the delivery tool. It releases nothing.'
+		: 'This changes what is checked. It releases nothing.';
+
+/** Live's refusal in words; null when no answer came, so nobody knows yet whether it was signed. */
+export function refusal(code: string, status: number) {
+	if (!code || status >= 500 || status === 408) return null;
+	switch (code.split(':')[0]) {
+		case 'delivery_busy':
+			return 'A release is on its way. Sign this once it is live.';
+		case 'no_passkeys':
+		case 'not_your_passkey':
+			return 'Sign in with the account that registered your passkey.';
+		case 'bad_signature':
+			return 'Live did not accept this passkey. Nothing was signed.';
+		case 'stale_review':
+		case 'stale_policy':
+		case 'stale_policy_base':
+		case 'policy_changed':
+		case 'gate_changed':
+		case 'no_challenge':
+			return 'This change is no longer the one you read. Nothing was signed. Close it and review it again.';
+		default:
+			return 'Live refused this change. Nothing was signed.';
+	}
 }
 
 /** The start of the digest, short enough to compare by eye with the trusted job's log. */

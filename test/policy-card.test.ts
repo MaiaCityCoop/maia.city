@@ -1,6 +1,13 @@
 // A change to the checks is judged by a person: it must say in words what stops being checked.
 import { expect, test } from 'bun:test';
-import { changeGroups, checkCode, headline, type Policy } from '../src/lib/policy-card';
+import {
+	changeGroups,
+	checkCode,
+	effect,
+	headline,
+	refusal,
+	type Policy
+} from '../src/lib/policy-card';
 
 const change = (id: string, before: string | null, after: string | null) => ({
 	id,
@@ -16,10 +23,18 @@ const policy = (over: Partial<Policy> = {}) =>
 		about: {
 			intent: null,
 			checks: 343,
+			tool: 'a',
 			gates: [
-				{ id: '1', title: 'New one', before: null, after: '== 1' },
-				{ id: '2', title: 'Weight', before: '<= 9', after: '<= 8' },
-				{ id: '3', title: 'Old one', before: '== 1', after: null }
+				{ id: '1', title: 'New one', renamed: null, path: 'n.ts', before: null, after: '== 1' },
+				{
+					id: '2',
+					title: 'Weight',
+					renamed: 'Lighter',
+					path: 'w.ts',
+					before: '<= 9',
+					after: '<= 8'
+				},
+				{ id: '3', title: 'Old one', renamed: null, path: 'o.ts', before: '== 1', after: null }
 			]
 		},
 		...over
@@ -30,19 +45,30 @@ test('what stops being checked comes first, by title, and a moved limit names bo
 		{
 			heading: 'No longer required (1)',
 			stops: true,
-			items: [{ name: 'G-3', title: 'Old one', rule: '' }]
+			items: [{ name: 'G-3', title: 'Old one', path: 'o.ts', notes: [] }]
 		},
 		{
 			heading: 'Changed (1)',
 			stops: false,
-			items: [{ name: 'G-2', title: 'Weight', rule: 'Limit <= 9 becomes <= 8' }]
+			items: [
+				{
+					name: 'G-2',
+					title: 'Weight',
+					path: 'w.ts',
+					notes: ['Its title becomes: Lighter', 'Limit <= 9 becomes <= 8']
+				}
+			]
 		},
-		{ heading: 'New (1)', stops: false, items: [{ name: 'G-1', title: 'New one', rule: '' }] }
+		{
+			heading: 'New (1)',
+			stops: false,
+			items: [{ name: 'G-1', title: 'New one', path: 'n.ts', notes: [] }]
+		}
 	]);
 });
 
 test('a change without words is still listed, never left out', () => {
-	const bare = policy({ about: { intent: null, checks: 343, gates: [] } });
+	const bare = policy({ about: { intent: null, checks: 343, tool: null, gates: [] } });
 	expect(changeGroups(bare).flatMap((g) => g.items.map((i) => i.name))).toEqual([
 		'G-3',
 		'G-2',
@@ -59,4 +85,22 @@ test('the headline says how many checks apply before and after', () => {
 	);
 	expect(headline(policy({ mode: 'rollback' }))).toBe('Goes back to the previous 335 checks.');
 	expect(checkCode('474e48a8'.padEnd(64, 'b'))).toBe('code 474e 48a8');
+});
+
+test('a rewritten check and a new delivery tool are said, not hidden in the hashes', () => {
+	const same = policy();
+	same.about.gates[1] = { ...same.about.gates[1], renamed: null, after: '<= 9' };
+	expect(changeGroups(same)[1].items[0].notes).toEqual([
+		'Same limit, the check itself is rewritten'
+	]);
+	expect(effect(policy({ runner: 'a' }))).not.toContain('delivery tool');
+	expect(effect(policy({ runner: 'b' }))).toContain('new version of the delivery tool');
+});
+
+test('a refusal says nothing was signed; a missing answer never claims that', () => {
+	for (const code of ['delivery_busy', 'stale_review', 'bad_signature: x', 'policy_changed', 'odd'])
+		expect(refusal(code, 400)).toBeString();
+	expect(refusal('stale_review', 400)).toContain('Nothing was signed');
+	expect(refusal('internal', 500)).toBeNull();
+	expect(refusal('', 0)).toBeNull();
 });
