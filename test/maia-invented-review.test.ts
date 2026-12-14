@@ -86,6 +86,17 @@ test('honest replies stay: update words, earlier turns, and what she read', () =
 	);
 });
 
+test('what one call did in several ways may be said in full', () => {
+	each(null, ran('intent.create'), ['I created I-90 and set its goal.']);
+	each(null, ran('intent.needs I-9'), ['I linked I-9 to I-3.', 'I set I-9 to wait for I-3.']);
+	each(null, ran('intent.delegate I-9'), [
+		'I withdrew the delegation of I-9.',
+		'I removed the delegation of I-9.'
+	]);
+	each('action', ran('intent.needs I-9'), ['I deleted I-9.', 'I set I-12 to wait for I-3.']);
+	each('action', ran('intent.delegate I-9'), ['I withdrew the delegation of I-12.']);
+});
+
 test('an invented refusal without a subject is one too', () => {
 	const texts = [
 		'Permission denied.',

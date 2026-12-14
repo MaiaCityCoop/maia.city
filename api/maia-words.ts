@@ -24,8 +24,8 @@ const ALSO: Record<string, string> = {
 	add: 'attached created linked',
 	ask: 'sent',
 	claim: 'moved',
-	create: 'captured',
-	delegate: 'assigned handed moved promoted',
+	create: 'captured set',
+	delegate: 'assigned handed moved promoted removed withdrawn withdrew',
 	drop: 'deleted removed',
 	forget: 'deleted removed',
 	handoff: 'handed',
@@ -33,6 +33,7 @@ const ALSO: Record<string, string> = {
 	mail: 'sent',
 	message: 'sent',
 	move: 'archived promoted put set',
+	needs: 'linked set',
 	remove: 'deleted',
 	require: 'linked',
 	update: 'corrected linked put removed renamed set'
