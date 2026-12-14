@@ -104,94 +104,95 @@ def spec : Spec where
     ⟨false, false, none⟩, -- 95 intent.live_claims
     ⟨false, false, none⟩, -- 96 intent.live_prs
     ⟨false, false, none⟩, -- 97 intent.live_page
-    ⟨false, false, none⟩, -- 98 intent.live_tasks
-    ⟨false, false, none⟩, -- 99 intent.message
-    ⟨false, false, none⟩, -- 100 intent.move
-    ⟨false, false, none⟩, -- 101 intent.needs
-    ⟨false, false, none⟩, -- 102 intent.overlaps
-    ⟨false, false, none⟩, -- 103 intent.submit
-    ⟨false, false, none⟩, -- 104 intent.pr
-    ⟨false, false, none⟩, -- 105 intent.pr_status
-    ⟨false, false, none⟩, -- 106 intent.progress
-    ⟨false, false, none⟩, -- 107 intent.queue
-    ⟨false, false, none⟩, -- 108 intent.release
-    ⟨false, false, none⟩, -- 109 intent.require
-    ⟨false, false, none⟩, -- 110 intent.update
-    ⟨false, false, none⟩, -- 111 intent.waits
-    ⟨false, false, none⟩, -- 112 job.actors
-    ⟨false, false, none⟩, -- 113 job.advance
-    ⟨false, false, none⟩, -- 114 job.pr_facts
-    ⟨false, false, none⟩, -- 115 job.watch
-    ⟨false, false, none⟩, -- 116 maia.chat
-    ⟨false, false, none⟩, -- 117 maia.history
-    ⟨false, false, none⟩, -- 118 mail.code
-    ⟨false, false, none⟩, -- 119 mail.flows
-    ⟨true, false, none⟩, -- 120 mail.get
-    ⟨true, false, none⟩, -- 121 mail.list
-    ⟨false, false, none⟩, -- 122 mcp.use
-    ⟨false, false, none⟩, -- 123 members.list
-    ⟨true, true, none⟩, -- 124 members.role_challenge
-    ⟨true, true, none⟩, -- 125 members.set_role
-    ⟨false, false, none⟩, -- 126 onboarding.invite
-    ⟨false, false, none⟩, -- 127 onboarding.invite.self
-    ⟨false, false, none⟩, -- 128 onboarding.invite.without_citizenship
-    ⟨false, false, none⟩, -- 129 onboarding.status
-    ⟨true, false, none⟩, -- 130 outside.unfenced
-    ⟨false, false, none⟩, -- 131 pipeline.health
-    ⟨false, false, none⟩, -- 132 pipeline.pr
-    ⟨false, false, none⟩, -- 133 pipeline.steps
-    ⟨true, false, none⟩, -- 134 policy.challenge
-    ⟨false, false, none⟩, -- 135 policy.pending
-    ⟨false, false, none⟩, -- 136 policy.request
-    ⟨true, false, none⟩, -- 137 policy.sign
-    ⟨false, false, none⟩, -- 138 ref.add
-    ⟨false, false, none⟩, -- 139 ref.remove
-    ⟨true, false, none⟩, -- 140 release.challenge
-    ⟨false, false, none⟩, -- 141 release.pending
-    ⟨true, false, none⟩, -- 142 release.sign
-    ⟨false, false, none⟩, -- 143 release.status
-    ⟨false, false, none⟩, -- 144 rules.get
-    ⟨false, false, none⟩, -- 145 storage.test_upload
-    ⟨true, false, none⟩, -- 146 stories.approve
-    ⟨false, false, none⟩, -- 147 stories.cancel
-    ⟨false, false, none⟩, -- 148 stories.create_story
-    ⟨false, false, none⟩, -- 149 stories.destinations
-    ⟨false, false, none⟩, -- 150 stories.draft
-    ⟨false, false, none⟩, -- 151 stories.drop
-    ⟨false, false, none⟩, -- 152 stories.edit
-    ⟨false, false, none⟩, -- 153 stories.publish
-    ⟨false, false, none⟩, -- 154 stories.reconcile
-    ⟨false, false, none⟩, -- 155 stories.reschedule
-    ⟨false, false, none⟩, -- 156 stories.stories
-    ⟨false, false, none⟩, -- 157 stories.story
-    ⟨false, false, none⟩, -- 158 stories.submit
-    ⟨false, false, none⟩, -- 159 stories.update_story
-    ⟨false, false, none⟩, -- 160 todo.add
-    ⟨false, false, none⟩, -- 161 todo.remove
-    ⟨false, false, none⟩, -- 162 todo.update
-    ⟨false, false, none⟩, -- 163 trace.append
-    ⟨false, false, none⟩, -- 164 trace.of
-    ⟨false, false, none⟩, -- 165 village.join
-    ⟨false, false, none⟩, -- 166 voice.use
-    ⟨false, false, none⟩, -- 167 webhook.github
-    ⟨false, false, none⟩, -- 168 webhook.polar
-    ⟨false, false, none⟩, -- 169 webhook.postmark
-    ⟨false, false, none⟩, -- 170 webhook.postmark_inbound
-    ⟨false, false, none⟩ -- 171 webhook.zernio
+    ⟨false, false, none⟩, -- 98 intent.live_questions
+    ⟨false, false, none⟩, -- 99 intent.live_tasks
+    ⟨false, false, none⟩, -- 100 intent.message
+    ⟨false, false, none⟩, -- 101 intent.move
+    ⟨false, false, none⟩, -- 102 intent.needs
+    ⟨false, false, none⟩, -- 103 intent.overlaps
+    ⟨false, false, none⟩, -- 104 intent.submit
+    ⟨false, false, none⟩, -- 105 intent.pr
+    ⟨false, false, none⟩, -- 106 intent.pr_status
+    ⟨false, false, none⟩, -- 107 intent.progress
+    ⟨false, false, none⟩, -- 108 intent.queue
+    ⟨false, false, none⟩, -- 109 intent.release
+    ⟨false, false, none⟩, -- 110 intent.require
+    ⟨false, false, none⟩, -- 111 intent.update
+    ⟨false, false, none⟩, -- 112 intent.waits
+    ⟨false, false, none⟩, -- 113 job.actors
+    ⟨false, false, none⟩, -- 114 job.advance
+    ⟨false, false, none⟩, -- 115 job.pr_facts
+    ⟨false, false, none⟩, -- 116 job.watch
+    ⟨false, false, none⟩, -- 117 maia.chat
+    ⟨false, false, none⟩, -- 118 maia.history
+    ⟨false, false, none⟩, -- 119 mail.code
+    ⟨false, false, none⟩, -- 120 mail.flows
+    ⟨true, false, none⟩, -- 121 mail.get
+    ⟨true, false, none⟩, -- 122 mail.list
+    ⟨false, false, none⟩, -- 123 mcp.use
+    ⟨false, false, none⟩, -- 124 members.list
+    ⟨true, true, none⟩, -- 125 members.role_challenge
+    ⟨true, true, none⟩, -- 126 members.set_role
+    ⟨false, false, none⟩, -- 127 onboarding.invite
+    ⟨false, false, none⟩, -- 128 onboarding.invite.self
+    ⟨false, false, none⟩, -- 129 onboarding.invite.without_citizenship
+    ⟨false, false, none⟩, -- 130 onboarding.status
+    ⟨true, false, none⟩, -- 131 outside.unfenced
+    ⟨false, false, none⟩, -- 132 pipeline.health
+    ⟨false, false, none⟩, -- 133 pipeline.pr
+    ⟨false, false, none⟩, -- 134 pipeline.steps
+    ⟨true, false, none⟩, -- 135 policy.challenge
+    ⟨false, false, none⟩, -- 136 policy.pending
+    ⟨false, false, none⟩, -- 137 policy.request
+    ⟨true, false, none⟩, -- 138 policy.sign
+    ⟨false, false, none⟩, -- 139 ref.add
+    ⟨false, false, none⟩, -- 140 ref.remove
+    ⟨true, false, none⟩, -- 141 release.challenge
+    ⟨false, false, none⟩, -- 142 release.pending
+    ⟨true, false, none⟩, -- 143 release.sign
+    ⟨false, false, none⟩, -- 144 release.status
+    ⟨false, false, none⟩, -- 145 rules.get
+    ⟨false, false, none⟩, -- 146 storage.test_upload
+    ⟨true, false, none⟩, -- 147 stories.approve
+    ⟨false, false, none⟩, -- 148 stories.cancel
+    ⟨false, false, none⟩, -- 149 stories.create_story
+    ⟨false, false, none⟩, -- 150 stories.destinations
+    ⟨false, false, none⟩, -- 151 stories.draft
+    ⟨false, false, none⟩, -- 152 stories.drop
+    ⟨false, false, none⟩, -- 153 stories.edit
+    ⟨false, false, none⟩, -- 154 stories.publish
+    ⟨false, false, none⟩, -- 155 stories.reconcile
+    ⟨false, false, none⟩, -- 156 stories.reschedule
+    ⟨false, false, none⟩, -- 157 stories.stories
+    ⟨false, false, none⟩, -- 158 stories.story
+    ⟨false, false, none⟩, -- 159 stories.submit
+    ⟨false, false, none⟩, -- 160 stories.update_story
+    ⟨false, false, none⟩, -- 161 todo.add
+    ⟨false, false, none⟩, -- 162 todo.remove
+    ⟨false, false, none⟩, -- 163 todo.update
+    ⟨false, false, none⟩, -- 164 trace.append
+    ⟨false, false, none⟩, -- 165 trace.of
+    ⟨false, false, none⟩, -- 166 village.join
+    ⟨false, false, none⟩, -- 167 voice.use
+    ⟨false, false, none⟩, -- 168 webhook.github
+    ⟨false, false, none⟩, -- 169 webhook.polar
+    ⟨false, false, none⟩, -- 170 webhook.postmark
+    ⟨false, false, none⟩, -- 171 webhook.postmark_inbound
+    ⟨false, false, none⟩ -- 172 webhook.zernio
   ]
   groups := [
-    ⟨false, [], [6, 16, 17, 18, 19, 20, 22, 24, 65, 126, 129, 165]⟩, -- 0 traveler
-    ⟨false, [0], [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 21, 23, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 116, 117, 119, 120, 121, 122, 123, 124, 125, 127, 128, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 166]⟩, -- 1 admin
-    ⟨true, [], [5, 7, 8, 9, 10, 11, 12, 13, 14, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 55, 56, 57, 58, 60, 61, 62, 69, 70, 71, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 144, 160, 161, 162, 163, 164]⟩, -- 2 avenmaia
+    ⟨false, [], [6, 16, 17, 18, 19, 20, 22, 24, 65, 127, 130, 166]⟩, -- 0 traveler
+    ⟨false, [0], [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 21, 23, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 117, 118, 120, 121, 122, 123, 124, 125, 126, 128, 129, 131, 132, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 167]⟩, -- 1 admin
+    ⟨true, [], [5, 7, 8, 9, 10, 11, 12, 13, 14, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 55, 56, 57, 58, 60, 61, 62, 69, 70, 71, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 145, 161, 162, 163, 164, 165]⟩, -- 2 avenmaia
     ⟨false, [], [15, 25]⟩, -- 3 billing-runner
-    ⟨false, [], [167]⟩, -- 4 webhook-github
-    ⟨false, [], [168]⟩, -- 5 webhook-polar
-    ⟨false, [], [169, 170]⟩, -- 6 webhook-postmark
-    ⟨false, [], [171]⟩, -- 7 webhook-zernio
-    ⟨false, [], [112, 113, 114, 115]⟩, -- 8 system-schedule
-    ⟨false, [], [118]⟩, -- 9 system-accounts
-    ⟨false, [], [143]⟩, -- 10 system-release
-    ⟨false, [], [132]⟩ -- 11 system-prs
+    ⟨false, [], [168]⟩, -- 4 webhook-github
+    ⟨false, [], [169]⟩, -- 5 webhook-polar
+    ⟨false, [], [170, 171]⟩, -- 6 webhook-postmark
+    ⟨false, [], [172]⟩, -- 7 webhook-zernio
+    ⟨false, [], [113, 114, 115, 116]⟩, -- 8 system-schedule
+    ⟨false, [], [119]⟩, -- 9 system-accounts
+    ⟨false, [], [144]⟩, -- 10 system-release
+    ⟨false, [], [133]⟩ -- 11 system-prs
   ]
   roles := [
     [1], -- 0 admin
@@ -204,35 +205,35 @@ def spec : Spec where
 
 /-- Each group's closure as a bit mask, by group index: Ladder.Access.masks_checked proves them. -/
 def closureMasks : List Nat := [
-    46768052395354528708090026189750542983858761957440, -- 0 traveler
-    187072198422538046202573248153028442563660279152639, -- 1 admin
-    45306573058003194187234229737775646905759004917664, -- 2 avenmaia
+    93536104790709057416180052379464192479570081808448, -- 0 traveler
+    374144396845076092405146496306056885127320591892479, -- 1 admin
+    90613146116006388374468459622526321693950748950432, -- 2 avenmaia
     33587200, -- 3 billing-runner
-    187072209578355573530071658587684226515959365500928, -- 4 webhook-github
-    374144419156711147060143317175368453031918731001856, -- 5 webhook-polar
-    2244866514940266882360859903052210718191512386011136, -- 6 webhook-postmark
-    2993155353253689176481146537402947624255349848014848, -- 7 webhook-zernio
-    77884452878022414427957444938301440, -- 8 system-schedule
-    332306998946228968225951765070086144, -- 9 system-accounts
-    11150372599265311570767859136324180752990208, -- 10 system-release
-    5444517870735015415413993718908291383296 -- 11 system-prs
+    374144419156711147060143317175368453031918731001856, -- 4 webhook-github
+    748288838313422294120286634350736906063837462003712, -- 5 webhook-polar
+    4489733029880533764721719806104421436383024772022272, -- 6 webhook-postmark
+    5986310706507378352962293074805895248510699696029696, -- 7 webhook-zernio
+    155768905756044828855914889876602880, -- 8 system-schedule
+    664613997892457936451903530140172288, -- 9 system-accounts
+    22300745198530623141535718272648361505980416, -- 10 system-release
+    10889035741470030830827987437816582766592 -- 11 system-prs
 ]
 
 /-- How many capabilities are declared: indexes below this one. -/
-def declared : Nat := 172
+def declared : Nat := 173
 
 /-- What the TypeScript authorize allowed each principal kind: bit i for capability i. -/
 def allowedByTypescript : List (Principal × Nat) := [
-    (⟨some 0, false, none⟩, 187072198422538046202573248153028442563247962292223), -- 156 allowed: admin, person
-    (⟨some 0, true, some 0⟩, 187072102053142814097331610761967430681213123133439), -- 145 allowed: admin, agent Claude
-    (⟨some 0, true, some 1⟩, 45306573058003194187234229737775646764609199701920), -- 81 allowed: admin, agent avenMAIA
-    (⟨some 0, true, none⟩, 187072102053142814097331610761967430680800806273023), -- 143 allowed: admin, agent Some Other Agent
-    (⟨some 0, true, none⟩, 187072102053142814097331610761967430680800806273023), -- 143 allowed: admin, agent with no client
-    (⟨some 1, false, none⟩, 46768052395354528708090026189750542983858761957440), -- 12 allowed: traveler, person
-    (⟨some 1, true, some 0⟩, 46768052395354528708090026189750542983858761957440), -- 12 allowed: traveler, agent Claude
+    (⟨some 0, false, none⟩, 374144396845076092405146496306056885126908275032063), -- 157 allowed: admin, person
+    (⟨some 0, true, some 0⟩, 374144204106285628194663221523935455978314581114879), -- 146 allowed: admin, agent Claude
+    (⟨some 0, true, some 1⟩, 90613146116006388374468459622526321552800943734688), -- 82 allowed: admin, agent avenMAIA
+    (⟨some 0, true, none⟩, 374144204106285628194663221523935455977902264254463), -- 144 allowed: admin, agent Some Other Agent
+    (⟨some 0, true, none⟩, 374144204106285628194663221523935455977902264254463), -- 144 allowed: admin, agent with no client
+    (⟨some 1, false, none⟩, 93536104790709057416180052379464192479570081808448), -- 12 allowed: traveler, person
+    (⟨some 1, true, some 0⟩, 93536104790709057416180052379464192479570081808448), -- 12 allowed: traveler, agent Claude
     (⟨some 1, true, some 1⟩, 0), -- 0 allowed: traveler, agent avenMAIA
-    (⟨some 1, true, none⟩, 46768052395354528708090026189750542983858761957440), -- 12 allowed: traveler, agent Some Other Agent
-    (⟨some 1, true, none⟩, 46768052395354528708090026189750542983858761957440), -- 12 allowed: traveler, agent with no client
+    (⟨some 1, true, none⟩, 93536104790709057416180052379464192479570081808448), -- 12 allowed: traveler, agent Some Other Agent
+    (⟨some 1, true, none⟩, 93536104790709057416180052379464192479570081808448), -- 12 allowed: traveler, agent with no client
     (⟨none, false, none⟩, 0), -- 0 allowed: no role, person
     (⟨none, true, some 0⟩, 0), -- 0 allowed: no role, agent Claude
     (⟨none, true, some 1⟩, 0), -- 0 allowed: no role, agent avenMAIA

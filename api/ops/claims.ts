@@ -1,4 +1,4 @@
-import { assertRevisionEditable, CAN_ASK, REVISION_FROM } from './delivery';
+import { assertRevisionEditable } from './delivery';
 // I-8: agents pull work. A session claims an intent under a lease and keeps it alive with
 // heartbeats; nobody else may take it meanwhile. The token rises with every new holder, so
 // a holder whose lease lapsed is fenced out once someone else has taken over.
@@ -272,24 +272,6 @@ export const claimOps = [
 		input: z.object({}),
 		run: boardWaits
 	}),
-	// I-49: work that waits for a person says so on its card, and is absent from the queue.
-	defineOp({
-		name: 'intent.ask',
-		kind: 'mutation',
-		description:
-			"Say an intent waits for a person's decision (for example loosening an approved gate). The question shows on its card and it stays out of the queue until intent.decide answers it.",
-		input: z.object({ intent: intentKey, question: z.string().trim().min(1).max(280) }),
-		run: (ctx, i) =>
-			setDecision(ctx, i.intent, i.question, 'blocked', `Needs a decision: ${i.question}`)
-	}),
-	defineOp({
-		name: 'intent.decide',
-		kind: 'mutation',
-		description:
-			'Answer the question an intent waits on (intent.ask): clears it from the card and restores queue eligibility.',
-		input: z.object({ intent: intentKey, decision: z.string().trim().min(1).max(280) }),
-		run: (ctx, i) => setDecision(ctx, i.intent, null, 'decided', `Decided: ${i.decision}`)
-	}),
 	defineOp({
 		name: 'intent.message',
 		kind: 'mutation',
@@ -333,35 +315,3 @@ export const claimOps = [
 		}
 	})
 ];
-
-/** Sets or clears the question an intent waits on, with its trace record (I-49). */
-async function setDecision(
-	ctx: OpContext,
-	key: z.infer<typeof intentKey>,
-	question: string | null,
-	kind: 'blocked' | 'decided',
-	title: string
-) {
-	const id = await intentId(ctx, key);
-	return transaction(ctx, async (t) => {
-		if (question !== null) {
-			// Lock both completion paths, then read a fresh snapshot after any concurrent observation.
-			await t.db.query('SELECT id FROM intent WHERE id=$1 FOR UPDATE', [id]);
-			await t.db.query('SELECT singleton FROM delivery.stream FOR SHARE');
-			const [open] = await t.db.query(`SELECT 1 ${REVISION_FROM} WHERE i.id=$1 AND ${CAN_ASK}`, [
-				id
-			]);
-			if (!open) throw new OpError(400, 'intent_completed');
-		}
-		await t.db.query('UPDATE intent SET needs_decision = $2, updated_at = now() WHERE id = $1', [
-			id,
-			question
-		]);
-		return appendTrace(t, {
-			about: [id],
-			kind,
-			title,
-			outcome: question ? 'open' : 'ok'
-		});
-	});
-}

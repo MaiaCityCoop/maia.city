@@ -97,8 +97,9 @@ test('live: initial rows, then each committed write; txid becomes visible', asyn
 // volatile expression): the board was empty on live on 2026-12-14 because nothing asked it before.
 test('live: every query the board opens is accepted and answers', async () => {
 	const { START_QUERIES } = await import('../api/ops/boot');
+	const { QUESTIONS_SQL } = await import('../api/ops/questions');
 	const { PAGE_SQL, TASKS_SQL } = await import('../api/ops/tasks');
-	for (const sql of [...Object.values(START_QUERIES), TASKS_SQL, PAGE_SQL]) {
+	for (const sql of [...Object.values(START_QUERIES), TASKS_SQL, QUESTIONS_SQL, PAGE_SQL]) {
 		const query = { sql, params: sql === PAGE_SQL ? [crypto.randomUUID()] : [] };
 		const feed = await observe(await adapters.live.expose(query), query);
 		await feed.until(() => true);

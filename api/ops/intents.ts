@@ -25,6 +25,7 @@ import {
 } from './delivery';
 import { offsetOf, paged, PAGING } from './page';
 import { taskState, underWay } from '../shared';
+import { questionOf } from './questions';
 import { taskOf, tasksOf, taskView } from './tasks';
 import { names, overlapping, touchesOf } from '../overlaps';
 
@@ -148,7 +149,7 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		)
 	);
-	const [todos, artifacts, trace, [claim], referenced_by, task] = await Promise.all([
+	const [todos, artifacts, trace, [claim], referenced_by, task, asked] = await Promise.all([
 		ctx.db.query(
 			`SELECT t.id, t.title, t.done, t.dropped FROM ref r JOIN todo t ON t.id = r.to_id
 					 WHERE r.from_id = $1 AND r.rel = 'todo' ORDER BY r.position`,
@@ -184,7 +185,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 					 WHERE r.to_id = $1 AND r.rel = 'about' AND i.id <> $1 ORDER BY i.seq`,
 			[id]
 		),
-		taskOf(ctx, id)
+		taskOf(ctx, id),
+		questionOf(ctx, id)
 	]);
 	return {
 		...intent,
@@ -192,6 +194,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 		claim: claim ?? null,
 		// I-459: who has it, in A2A's states.
 		task: taskView(task),
+		// Who asked the open question, and the answers they suggest.
+		asked,
 		todos,
 		artifacts,
 		trace,

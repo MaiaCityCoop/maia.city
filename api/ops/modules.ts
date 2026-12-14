@@ -36,6 +36,7 @@ export { memberOps } from './members';
 export { onboardingOps } from './onboarding';
 export { policyOps } from './policy';
 export { prOps } from './prs';
+export { questionOps } from './questions';
 export { releaseOps } from './release';
 export { rulesOps } from './rules';
 export { storageOps } from './storage';

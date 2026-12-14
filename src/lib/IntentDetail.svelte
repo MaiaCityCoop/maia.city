@@ -8,7 +8,8 @@
 	import Icon from './Icon.svelte';
 	import { seededFetch, seedKey } from './live/seed';
 	import { SCHEMA, seedStore, userKey } from './session';
-	import ArtifactChip from './ArtifactChip.svelte';
+	import IntentArtifacts from './IntentArtifacts.svelte';
+	import Question from './Question.svelte';
 	import GateRow from './GateRow.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { countsOf, progress } from './progress';
@@ -122,6 +123,15 @@
 		</div>
 	</section>
 
+	{#if intent.needs_decision}
+		<Question
+			intent={intent.id}
+			text={intent.needs_decision}
+			asked={intent.asked}
+			now={Date.now()}
+			onAnswered={() => void load.run()}
+		/>
+	{/if}
 	<IntentTodos todos={intent.todos} done={counts.done} />
 	<IntentNotes {intent} />
 {:else if !load.error}
@@ -212,34 +222,7 @@
 			{/each}
 		</AsideSection>
 
-		<AsideSection heading="Artifacts">
-			<ul class="artifacts list">
-				{#each intent.artifacts as r (r.id)}
-					<li>
-						<ArtifactChip artifact={r} />
-						{#if r.note}
-							<p class="note text-aside">{r.note}</p>
-						{/if}
-					</li>
-				{:else}
-					<li class="empty flush">No artifacts yet.</li>
-				{/each}
-			</ul>
-			<!-- I-88: the other side of a reference: intents that name this one. -->
-			{#if intent.referenced_by?.length}
-				<h4 class="eyebrow refby">Referenced by</h4>
-				<ul class="artifacts list">
-					{#each intent.referenced_by as other (other.id)}
-						<li>
-							<button type="button" class="gate" onclick={() => onIntent(other.name)}>
-								{other.name}
-								{other.title}
-							</button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</AsideSection>
+		<IntentArtifacts {intent} {onIntent} />
 	{/if}
 {/snippet}
 
@@ -336,14 +319,10 @@
 		margin-left: auto;
 		color: var(--muted);
 	}
-	.refby {
-		margin: 0.9rem 0 0.4rem;
-	}
 	.gates li + li {
 		border-top: 1px solid var(--line);
 	}
-	.gates p,
-	.artifacts p {
+	.gates p {
 		margin: 0;
 	}
 	.state {
@@ -361,26 +340,6 @@
 	.state.fail {
 		background: var(--red);
 		border-color: var(--red);
-	}
-	.gate {
-		all: unset;
-		cursor: pointer;
-		color: var(--ink);
-	}
-	.gate:hover {
-		text-decoration: underline;
-	}
-	.artifacts li {
-		display: grid;
-		gap: 0.2rem;
-		padding: 0.3rem 0;
-	}
-	.artifacts li:last-child {
-		border-bottom: none;
-	}
-	.artifacts .note {
-		color: var(--muted);
-		margin-top: 0.2rem;
 	}
 
 	@media (max-width: 900px) {

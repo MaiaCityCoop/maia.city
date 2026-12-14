@@ -6,7 +6,7 @@ import { SCHEMA, seedStore, takeHandle, userKey } from './session';
 
 export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
 import type { Revision, State } from './stages';
-import type { PrFacts, TaskFacts } from '../../api/shared';
+import type { PrFacts, Question, TaskFacts } from '../../api/shared';
 
 export type IntentCard = Revision & {
 	id: string;
@@ -106,6 +106,7 @@ export type IntentDetail = IntentCard & {
 		expires_at: string;
 	} | null;
 	name: string;
+	asked?: Question | null;
 	task?: { agent: string; state: string; says: string | null } | null;
 	goal: string;
 	research: string;
@@ -127,6 +128,8 @@ export class Board {
 	prs = $state<Record<number, PrFacts>>({});
 	/** I-459: the newest task of each intent an agent was given, by intent. */
 	tasks = $state<Record<string, TaskFacts>>({});
+	/** I-459: the open question of each intent, by intent. */
+	questions = $state<Record<string, Question>>({});
 	status = $state<LiveStatus>('connecting');
 	error = $state<string | null>(null);
 
@@ -168,7 +171,15 @@ export class Board {
 		tasks.onChange(
 			({ rows }) => (this.tasks = Object.fromEntries(rows.map((r) => [r.intent_id, r])))
 		);
-		this.#subs = [this.#main, claims, prs, tasks] as LiveSubscription<unknown>[];
+		const questions = seeded<Question>(
+			() => subscribeLive(firstFromBoot('intent.live_questions')),
+			seedStore,
+			seedKey(user, 'intent.live_questions', SCHEMA)
+		);
+		questions.onChange(
+			({ rows }) => (this.questions = Object.fromEntries(rows.map((r) => [r.intent_id, r])))
+		);
+		this.#subs = [this.#main, claims, prs, tasks, questions] as LiveSubscription<unknown>[];
 	}
 
 	stop() {
