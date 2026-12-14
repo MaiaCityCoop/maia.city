@@ -128,18 +128,24 @@ async function asLive() {
 		 ON CONFLICT (user_id) DO UPDATE SET role = 'admin'`,
 		[user.id]
 	);
-	const session = await ctx.internalAdapter.createSession(user.id, false, {
-		audience: config.audience
-	});
-	const cookie = `${session.token}.${await makeSignature(session.token, ctx.secret)}`;
+	/** A session of the person made on the page of that environment; answers its signed cookie. */
+	const signIn = async (audience: string) => {
+		const { token } = await ctx.internalAdapter.createSession(user.id, false, { audience });
+		return `${token}.${await makeSignature(token, ctx.secret)}`;
+	};
 
 	const ask = (path: string, init: RequestInit = {}) => fetch(`${BASE}/api/auth${path}`, init);
-	const person = (path: string, init: RequestInit = {}) => {
-		const headers = new Headers(init.headers);
-		headers.set('origin', ORIGIN);
-		headers.set('x-auth-cookies', `${ctx.authCookies.sessionToken.name}=${cookie}`);
-		return ask(path, { ...init, headers });
-	};
+	const withSession =
+		(signed: string) =>
+		(path: string, init: RequestInit = {}) => {
+			const headers = new Headers(init.headers);
+			headers.set('origin', ORIGIN);
+			headers.set('x-auth-cookies', `${ctx.authCookies.sessionToken.name}=${signed}`);
+			return ask(path, { ...init, headers });
+		};
+	const person = withSession(await signIn(config.audience));
+	const second = withSession(await signIn(config.audience));
+	const onNext = withSession(await signIn('maia-city:staging'));
 	const rpc = (token: string, method: string, params: object = {}) =>
 		fetch(`${BASE}/mcp`, {
 			method: 'POST',
@@ -175,15 +181,31 @@ async function asLive() {
 	expect(await names()).toEqual([['Claude Code', 'live']]);
 	// I-443: the name opens nothing until the person confirms it; the same token then may.
 	expect(await dream(tokens.access_token)).toContain('claude_only');
-	expect((await person('/agents/confirm', about(client))).status).toBe(200);
-	const dreamt = await dream(tokens.access_token);
-	expect(dreamt).toContain('brain.dream_claim');
-	expect(dreamt).not.toContain('claude_only');
+	// Neither the agent itself nor a session of next's page can confirm it.
+	const itself = about(client);
+	itself.headers = { ...itself.headers, authorization: `Bearer ${tokens.access_token}` };
+	expect((await ask('/agents/confirm', itself)).status).toBe(401);
+	const foreign = await onNext('/agents/confirm', about(client));
+	expect([foreign.status, await foreign.text()]).toEqual([
+		403,
+		expect.stringContaining('session_foreign')
+	]);
+	// A renewal does not either.
+	const renewal = await renew(ask, client, tokens.refresh_token);
+	const renewed = (await renewal.json()) as typeof tokens;
+	expect(await dream(renewed.access_token)).toContain('claude_only');
+
+	expect((await second('/agents/confirm', about(client))).status).toBe(200);
+	for (const token of [tokens.access_token, renewed.access_token]) {
+		const dreamt = await dream(token);
+		expect(dreamt).toContain('brain.dream_claim');
+		expect(dreamt).not.toContain('claude_only');
+	}
 
 	expect((await person('/agents/disconnect', about(client))).status).toBe(200);
 
 	expect(await mcp(tokens.access_token)).toBe(401);
-	expect((await renew(ask, client, tokens.refresh_token)).status).toBe(400);
+	expect((await renew(ask, client, renewed.refresh_token)).status).toBe(400);
 	expect((await redeem(ask, client, spare, config.mcpUrl)).status).toBe(400);
 	expect(await names()).toEqual([]);
 	server.stop(true);
