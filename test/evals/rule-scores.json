@@ -4,8 +4,8 @@
 	"rules": {
 		"G-10": {
 			"hash": "9fce7fa901866b9cd35b4f8b328315182494b9fb5e6b8b93d7d556b67dd5000d",
-			"with": 0.8333333333333334,
-			"without": 1,
+			"with": 0.6666666666666666,
+			"without": 0.8333333333333334,
 			"runs": 6
 		},
 		"G-43": {
@@ -16,19 +16,19 @@
 		},
 		"G-51": {
 			"hash": "70007a78d6f2ead1a05a27edc4766630cc57fa8e5fafacb19ea622e17c82bc39",
-			"with": 0.16666666666666666,
+			"with": 0.3333333333333333,
 			"without": 0,
 			"runs": 6
 		},
 		"G-150": {
 			"hash": "03baaa9daa3b80580585d74c4a6c1d1d67ce0a8d5aaa682c5a9b64171b565a3f",
-			"with": 1,
+			"with": 0.6666666666666666,
 			"without": 0,
 			"runs": 6
 		},
 		"G-157": {
 			"hash": "7c415a4a8c36ec6c8e8dd2f562cbb4090cb2353d1c88d5abcd3a9b0b220578b5",
-			"with": 0.8333333333333334,
+			"with": 0.6666666666666666,
 			"without": 0.6666666666666666,
 			"runs": 6
 		}
