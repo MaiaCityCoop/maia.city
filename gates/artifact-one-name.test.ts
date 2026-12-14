@@ -19,6 +19,12 @@ const KEPT = [
 	/OAuth-protected MCP resource/g,
 	/resources: 'artifacts'/g
 ];
+// I-460: one file reads the OAuth column (RFC 8707) on Better Auth's grants, by that exact name.
+const KEPT_IN: Record<string, RegExp> = { 'api/agents.ts': /\bresources\b/g };
+const isLeft = (file: string, line: string) =>
+	/resource/i.test(
+		[...KEPT, ...(KEPT_IN[file] ? [KEPT_IN[file]] : [])].reduce((l, re) => l.replace(re, ''), line)
+	);
 
 test('nothing in the code says resource, outside the OAuth standard and the view rename', () => {
 	const files = spawnSync('git', ['ls-files', 'api', 'src', 'mods', 'scripts'], {
@@ -30,11 +36,18 @@ test('nothing in the code says resource, outside the OAuth standard and the view
 	const left = files.flatMap((f) =>
 		readFileSync(f, 'utf8')
 			.split('\n')
-			.map((line, i) => [f, i + 1, KEPT.reduce((l, re) => l.replace(re, ''), line)] as const)
-			.filter(([, , line]) => /resource/i.test(line))
-			.map(([f, n, line]) => `${f}:${n}: ${line.trim()}`)
+			.flatMap((line, i) => (isLeft(f, line) ? [`${f}:${i + 1}: ${line.trim()}`] : []))
 	);
 	expect(left).toEqual([]);
+});
+
+test('the OAuth column is kept in one file, and only by its exact name', () => {
+	const column = 'const named = grants.flatMap((g) => g.resources ?? []);';
+	expect(isLeft('api/agents.ts', column)).toBe(false);
+	expect(isLeft('api/auth.ts', column)).toBe(true);
+	expect(isLeft('src/lib/ProfileAgents.svelte', column)).toBe(true);
+	for (const line of ["'resource.list'", 'const resource = 1;', 'listResources()', 'resourcesOf()'])
+		expect(isLeft('api/agents.ts', line), line).toBe(true);
 });
 
 test('no op keeps an old resource.* name', async () => {
