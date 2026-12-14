@@ -62,6 +62,9 @@ export function pagesAccess(settings: NodeJS.ProcessEnv, env: Target) {
 	};
 }
 
+// Start a cloud worker on Live (I-459). A missing one never holds back a delivery.
+const OPTIONAL_LIVE = ['', '_2', '_3'].map((n) => 'MAIA_CLOUD_WORKER_FIRE_TOKEN' + n);
+
 // Strictly separate target runtime, database, Neon control plane and Pages credentials.
 export function deploymentRuntime(settings: NodeJS.ProcessEnv, env: Target): Vars {
 	const names = ['POLAR_API_KEY', 'POSTMARK_SERVER_TOKEN'];
@@ -76,6 +79,12 @@ export function deploymentRuntime(settings: NodeJS.ProcessEnv, env: Target): Var
 	return {
 		...Object.fromEntries(
 			names.map((name) => [name, required(settings, 'MAIA_' + env.toUpperCase() + '_' + name)])
+		),
+		...Object.fromEntries(
+			(env === 'live' ? OPTIONAL_LIVE : []).flatMap((name) => {
+				const value = settings['MAIA_LIVE_' + name]?.trim();
+				return value ? [[name, value]] : [];
+			})
 		),
 		POLAR_SERVER: env === 'live' ? 'production' : 'sandbox',
 		POLAR_ORGANIZATION_ID:

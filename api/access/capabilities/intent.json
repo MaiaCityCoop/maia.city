@@ -1,6 +1,6 @@
 {
 	"intent.ask": {
-		"description": "Say an intent waits for a person's decision (for example loosening an approved gate)",
+		"description": "Put a question to a person, with suggested answers",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.changes": {
@@ -16,11 +16,11 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.decide": {
-		"description": "Answer the question an intent waits on (intent.ask)",
+		"description": "A person's answer to the question an intent waits on. An agent only relays one, and the trace says so",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.delegate": {
-		"description": "Record a manual assignment to Claude or withdraw it without starting a session",
+		"description": "Give an intent to one agent or take it back. Only this decision starts a cloud worker, once",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.get": {
@@ -44,13 +44,13 @@
 		"offered": false,
 		"groups": ["admin", "avenmaia"]
 	},
-	"intent.live_claims": {
-		"description": "A live subscription to who holds which intent, for the board",
+	"intent.live_facts": {
+		"description": "A live subscription to every fact the board shows beside an intent",
 		"offered": false,
 		"groups": ["admin", "avenmaia"]
 	},
-	"intent.live_prs": {
-		"description": "A live subscription to what each open PR waits on, kept current by GitHub's webhook",
+	"intent.live_page": {
+		"description": "A live subscription to what makes an open intent page read its intent again",
 		"offered": false,
 		"groups": ["admin", "avenmaia"]
 	},

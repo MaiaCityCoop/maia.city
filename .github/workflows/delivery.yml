@@ -101,6 +101,10 @@ jobs:
           MAIA_LIVE_ZERNIO_WEBHOOK_SECRET: ${{ secrets.ZERNIO_WEBHOOK_SECRET }}
           MAIA_LIVE_MAIA_GITHUB_WEBHOOK_SECRET: ${{ secrets.MAIA_GITHUB_WEBHOOK_SECRET }}
           MAIA_LIVE_SUPADATA_API_KEY: ${{ secrets.SUPADATA_API_KEY }}
+          # Optional: without one, live offers that many fewer places for a cloud worker (I-459).
+          MAIA_LIVE_MAIA_CLOUD_WORKER_FIRE_TOKEN: ${{ secrets.MAIA_CLOUD_WORKER_FIRE_TOKEN }}
+          MAIA_LIVE_MAIA_CLOUD_WORKER_FIRE_TOKEN_2: ${{ secrets.MAIA_CLOUD_WORKER_FIRE_TOKEN_2 }}
+          MAIA_LIVE_MAIA_CLOUD_WORKER_FIRE_TOKEN_3: ${{ secrets.MAIA_CLOUD_WORKER_FIRE_TOKEN_3 }}
   # A separate job without deployment credentials checks what is served and tells Live. It starts
   # beside the deployment (I-458) and reads that job's success from this run before it goes on.
   observe:

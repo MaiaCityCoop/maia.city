@@ -189,6 +189,8 @@ export const config = {
 		model: process.env.BRAIN_EMBED_MODEL ?? 'qwen/qwen3-embedding-8b',
 		dims: Number(process.env.BRAIN_EMBED_DIMS ?? 1024)
 	},
+	/** I-459: whether this environment may start a cloud worker. Only live ever does. */
+	agents: { start: env === 'live' },
 	/** The GitHub App the judge posts its check with (I-53). Set on live only. */
 	github: {
 		acceptSnapshots: env === 'live',

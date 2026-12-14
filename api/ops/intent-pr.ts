@@ -16,6 +16,7 @@ import type { PrWrite } from '../forge';
 import { heldBranch } from './gate-from-branch';
 import { intentKey, intentId, editing, holderOf } from './intent-edit';
 import { defineOp, OpError, type OpContext } from './registry';
+import { refuseWorker } from './worker-sessions';
 
 const PROTECTED = new Set(['main', 'next', 'live', RULE_SCORES_BRANCH]);
 
@@ -231,6 +232,7 @@ export const intentPrOps = [
 		}),
 		run: async (ctx, i) => {
 			requireLiveDelivery();
+			await refuseWorker(ctx, 'submits');
 			const id = await intentId(ctx, i.intent);
 			const { branch, pr, token } = await heldBranch(ctx, id);
 			if (!featureBranch(branch)) throw new OpError(400, 'bad_branch');
