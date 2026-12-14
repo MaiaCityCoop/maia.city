@@ -4,28 +4,10 @@
 import { GATE_REVISION } from './gate-library';
 import { DELIVERY_FROM } from './delivery';
 import type { OpContext } from './registry';
+import type { IntentChecks } from '../shared';
 
-type CheckResult = {
-	gate: string | null;
-	name: string | null;
-	title: string;
-	passed: boolean | null;
-	value: number | null;
-	rule: string | null;
-	runner: string | null;
-	baseline: number | null;
-};
-export type IntentChecks = {
-	/** The general checks: every one of the verification but the intent's own. */
-	total: number;
-	state: 'waiting' | 'passed' | 'failed';
-	at: string | null;
-	snapshot: string | null;
-	run: string | null;
-	own: CheckResult[];
-	failed: CheckResult[];
-};
-
+/** A broken build fails everything at once; the page and a claim's brief need only the first. */
+const NAMED = 50;
 const CHECKS = `WITH run AS (
  SELECT j.id, j.state, j.finished_at, j.run_id, j.verdicts, j.readings
  ${DELIVERY_FROM} LEFT JOIN pr_facts f ON f.pr_number=i.pr_number
@@ -59,7 +41,9 @@ SELECT (SELECT count(*)::int FROM found WHERE NOT own) AS total,
  (SELECT finished_at FROM run) AS at, (SELECT id::text FROM run) AS snapshot,
  (SELECT run_id FROM run) AS run,
  coalesce((SELECT json_agg(result ORDER BY place) FROM shown WHERE own AND passed IS NOT NULL),'[]') AS own,
- coalesce((SELECT json_agg(result ORDER BY place,location) FROM shown WHERE NOT own AND NOT passed),'[]') AS failed`;
+ (SELECT count(*)::int FROM shown WHERE NOT own) AS failures,
+ coalesce((SELECT json_agg(result ORDER BY place,location) FROM (SELECT * FROM shown WHERE NOT own
+  ORDER BY place,location LIMIT ${NAMED}) first),'[]') AS failed`;
 
 export async function checksOf(ctx: OpContext, intent: string) {
 	const [row] = await ctx.db.query<IntentChecks>(CHECKS, [intent]);

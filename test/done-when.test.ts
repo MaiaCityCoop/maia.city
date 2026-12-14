@@ -1,16 +1,22 @@
 // I-463: one list says when an intent is done. Its todos come first, each proof stands below the
 // todo it proves, and the general checks are one quiet line that opens only what failed.
 import { expect, test } from 'bun:test';
-import { doneWhen, generalLine, reasonOf, stateOf } from '../src/lib/done-when';
-import type { IntentChecks } from '../src/lib/done-when';
-import type { Gate, Todo } from '../src/lib/intents.svelte';
+import type { IntentChecks } from '../api/shared';
+import {
+	doneWhen,
+	generalLine,
+	type Proof,
+	reasonOf,
+	stateOf,
+	type Todo
+} from '../src/lib/done-when';
 import { verifyGate } from './helpers/verified-gate';
 import { activeGate } from './helpers/active-gate';
 import { gateDef } from './helpers/fixtures';
 import { useLocal } from './helpers/local';
 
-const gate = (id: string, more: Partial<Gate> = {}) =>
-	({ id, name: `G-${id}`, title: id, required: true, pass: null, ...more }) as Gate;
+const gate = (id: string, more: Partial<Proof> = {}) =>
+	({ id, name: `G-${id}`, title: id, required: true, pass: null, ...more }) as Proof;
 const todo = (id: string, done = false, proofs: string[] = []): Todo => ({
 	id,
 	title: id,
@@ -24,6 +30,7 @@ const none: IntentChecks = {
 	snapshot: null,
 	run: null,
 	own: [],
+	failures: 0,
 	failed: []
 };
 const result = (passed: boolean) => ({
@@ -36,7 +43,7 @@ const result = (passed: boolean) => ({
 	runner: 'test',
 	baseline: null
 });
-const ids = (rows: { todo: Todo; proofs: Gate[] }[]) =>
+const ids = (rows: { todo: Todo; proofs: Proof[] }[]) =>
 	rows.map((r) => [r.todo.id, ...r.proofs.map((p) => p.id)]);
 
 test('todos keep their order and a proof stands below the one it proves, once', () => {
@@ -93,8 +100,7 @@ test('the general checks are one line', () => {
 	expect(generalLine({ ...none, total: 332, state: 'passed', at })).toBe(
 		'All 332 general checks passed, 2026-12-14 16:20 UTC'
 	);
-	const failed = [result(false), result(false)];
-	expect(generalLine({ ...none, total: 332, state: 'failed', at, failed })).toBe(
+	expect(generalLine({ ...none, total: 332, state: 'failed', at, failures: 2 })).toBe(
 		'2 of 332 general checks failed, 2026-12-14 16:20 UTC'
 	);
 	// Only a proof of the intent failed: the general ones did not.
@@ -140,7 +146,7 @@ test('live answers each proof, the failed general checks and the link to its tod
 	// Without the link to the intent the same failure is a general one.
 	await sql("DELETE FROM ref WHERE from_id = $1 AND rel = 'requires'", [id]);
 	got = await get();
-	expect(got.checks).toMatchObject({ state: 'failed', total: 1, own: [] });
+	expect(got.checks).toMatchObject({ state: 'failed', total: 1, own: [], failures: 1 });
 	expect(got.checks.failed).toMatchObject([{ title: 'Own', passed: false }]);
 
 	// A new commit has not been checked: the old result is not its result.

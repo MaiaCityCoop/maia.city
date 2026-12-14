@@ -6,7 +6,7 @@ import { SCHEMA, seedStore, takeHandle, userKey } from './session';
 
 export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
 import type { Revision, State } from './stages';
-import type { PrFacts } from '../../api/shared';
+import type { IntentChecks, PrFacts } from '../../api/shared';
 
 export type IntentCard = Revision & {
 	id: string;
@@ -36,14 +36,8 @@ export type ClaimRow = {
 	expires_at: string;
 };
 
-export type Todo = {
-	id: string;
-	title: string;
-	done: boolean;
-	dropped?: string | null;
-	/** I-463: the gates that prove it, by id. */
-	proofs?: string[];
-};
+export type { Todo } from './done-when';
+import type { Todo } from './done-when';
 export type Artifact = {
 	id: string;
 	kind: string;
@@ -117,7 +111,7 @@ export type IntentDetail = IntentCard & {
 	research: string;
 	todos: Todo[];
 	/** I-463: what verifying its current commit showed; missing in an answer stored before. */
-	checks?: import('./done-when').IntentChecks;
+	checks?: IntentChecks;
 	artifacts: Artifact[];
 	trace: Trace[];
 	gates: Gate[];

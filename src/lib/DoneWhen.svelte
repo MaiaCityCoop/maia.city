@@ -2,17 +2,18 @@
 	// I-463: what still has to happen, and what proves that it did, in one list: each proof below
 	// the todo it proves, then one quiet line for the general checks that opens only the failed.
 	import {
-		type CheckResult,
 		doneWhen,
 		generalLine,
+		type Proof,
 		reasonOf,
 		resultOf,
 		STATE_WORD,
 		stateOf
 	} from './done-when';
+	import type { CheckResult } from '../../api/shared';
 	import { plural, stamp } from './format';
 	import Icon from './Icon.svelte';
-	import { type Gate, type IntentDetail, REPO } from './intents.svelte';
+	import { type IntentDetail, REPO } from './intents.svelte';
 
 	let { intent, onGate }: { intent: IntentDetail; onGate: (name: string) => void } = $props();
 
@@ -35,7 +36,7 @@
 	{/if}
 {/snippet}
 
-{#snippet proof(g: Gate)}
+{#snippet proof(g: Proof)}
 	{@const state = stateOf(g, checks)}
 	{@const result = resultOf(g, checks)}
 	<details class="proof" data-state={state}>
@@ -115,6 +116,9 @@
 						<div class="more">{@render why(r)}</div>
 					</li>
 				{/each}
+				{#if checks.failures > checks.failed.length}
+					<li>And {checks.failures - checks.failed.length} more, in the run.</li>
+				{/if}
 			</ul>
 		</details>
 	{:else}

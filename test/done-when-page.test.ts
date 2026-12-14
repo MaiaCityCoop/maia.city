@@ -67,6 +67,7 @@ const checks = {
 	snapshot: null,
 	run: null,
 	own: [],
+	failures: 0,
 	failed: []
 };
 /** What a person reads without opening anything, and everything in the card. */
@@ -121,14 +122,20 @@ test('failures are seen closed, with reason and run one tap away', () => {
 	const { seen, all, html } = draw({
 		todos: [todo(1, { done: true, proofs: ['g1'] })],
 		gates: [gate(1)],
-		checks: { ...run, own: [failure(1)], failed: [metric, failure(10, { name: null, gate: null })] }
+		checks: {
+			...run,
+			own: [failure(1)],
+			failures: 60,
+			failed: [metric, failure(10, { name: null, gate: null })]
+		}
 	});
 	expect(seen).toContain('Proof 1 failed , 2026-12-14 16:20 UTC');
-	expect(seen).toContain('2 of 332 general checks failed');
+	expect(seen).toContain('60 of 332 general checks failed');
 	expect(seen).not.toContain('Check 9');
 	expect(all).toContain('Check 9 Measured 7, allowed <= 5.'.replace('<', '&lt;'));
 	expect(html).toContain('https://example.com/repo/actions/runs/123');
 	expect(all).not.toContain('Open null');
+	expect(all).toContain('And 58 more, in the run.');
 });
 
 test('long German titles stay whole, and markup in a title stays text', () => {

@@ -7,3 +7,4 @@ export * from './content';
 export * from './skills';
 export * from './waiting';
 export * from './intent-column';
+export type { CheckResult, IntentChecks } from './intent-checks';
