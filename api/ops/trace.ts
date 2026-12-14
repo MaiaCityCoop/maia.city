@@ -1,3 +1,4 @@
+import { agentName } from '../principal';
 import * as z from 'zod';
 import { intentKey, intentId, fenced, title, type Write, TXID, intentsAmong } from './intent-edit';
 import { attach, type ArtifactIn, artifactIn } from './artifacts';
@@ -47,7 +48,7 @@ export async function appendTrace(
 			t.session ?? (ctx.user.agent ? (ctx.user.session ?? null) : null),
 			ctx.user.name,
 			t.about,
-			ctx.user.agent ? (ctx.user.client ?? null) : null,
+			ctx.user.agent ? agentName(ctx.user) : null,
 			t.subject ?? null,
 			t.cause ?? null,
 			t.correlation ?? null,
