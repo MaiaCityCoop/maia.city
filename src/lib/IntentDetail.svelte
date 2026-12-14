@@ -31,11 +31,6 @@
 	} = $props();
 
 	let intent = $state<IntentDetail | null>(null);
-	/** I-486: a READY live recorded (only live writes data); then the page has a review to show. */
-	const saidReady = (t: { data?: unknown }) =>
-		(t.data as { fact?: string } | null)?.fact === 'ready';
-	/** I-486: the review's times tick with the reload. */
-	let now = $state(Date.now());
 
 	/** I-87: gates and todos together, the same number the board card draws as a bar. */
 	const counts = $derived(intent ? countsOf(intent) : { gates: 0, green: 0, todos: 0, done: 0 });
@@ -57,7 +52,6 @@
 		);
 	});
 	visibleInterval(() => {
-		now = Date.now();
 		if (!load.busy) void load.run();
 	}, 30_000);
 	onMount(() => {
@@ -121,10 +115,10 @@
 		{/key}
 	{/if}
 	<!-- I-486: its own chunk, fetched once the intent has a review to show. -->
-	{#if intent.review || intent.trace.some(saidReady)}
+	{#if intent.review || intent.revision_head}
 		<LazyView
 			load={() => import('./IntentReview.svelte')}
-			props={{ review: intent.review, trace: intent.trace, now }}
+			props={{ review: intent.review, trace: intent.trace, now: Date.now() }}
 		/>
 	{/if}
 	<DoneWhen {intent} {onGate} />

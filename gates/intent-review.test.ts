@@ -173,9 +173,11 @@ test('an approving round shows what the reviewer said; an unreviewed one does no
 	expect(unreviewed).toContain('not reviewed at aaaaaaaa');
 });
 
-test("the clock ticks with the page reload and the round limit is live's own", () => {
+test("the clock moves with the page reload and the round limit is live's own", () => {
 	const page = read('src/lib/IntentDetail.svelte');
-	expect(page).toMatch(/visibleInterval\(\(\) => \{\s*now = Date\.now\(\);/);
+	// The props are read again with each 30 s reload, so the clock moves with the page.
+	expect(page).toMatch(/props=\{\{[^}]*now: Date\.now\(\) \}\}/);
+	expect(page).toMatch(/visibleInterval\(\(\) => \{\s*if \(!load\.busy\) void load\.run\(\);/);
 	const src = read('src/lib/IntentReview.svelte');
 	expect(src).not.toMatch(/Date\.now\(\)|setInterval/);
 	// No second copy of the round limit: live's own words (review.says) carry it.
@@ -185,8 +187,9 @@ test("the clock ticks with the page reload and the round limit is live's own", (
 test('the intent page draws the section and reloads it like the board does', () => {
 	const page = read('src/lib/IntentDetail.svelte');
 	// Its own chunk, fetched only once there is a review, so the first load stays in budget (G-162).
+	// Live's review, or a revision it holds (a submitted or live intent): then there are rounds to show.
 	expect(page).toMatch(
-		/\{#if intent\.review \|\| intent\.trace\.some\(saidReady\)\}\s*<LazyView\s+load=\{\(\) => import\('\.\/IntentReview\.svelte'\)\}\s+props=\{\{ review: intent\.review, trace: intent\.trace, now \}\}/
+		/\{#if intent\.review \|\| intent\.revision_head\}\s*<LazyView\s+load=\{\(\) => import\('\.\/IntentReview\.svelte'\)\}\s+props=\{\{ review: intent\.review, trace: intent\.trace, now: Date\.now\(\) \}\}/
 	);
 	expect(page).toContain('followIntent(name, load.run)');
 	expect(read('src/lib/intents.svelte.ts')).toMatch(/review\?: \{[^}]*on: string/);
