@@ -43,9 +43,14 @@
 {#snippet proof(g: Proof, also = false)}
 	{@const state = stateOf(g, checks)}
 	{@const result = resultOf(g, checks)}
+	<!-- I-487: a proof's mark is a todo's box: a check when passed, an x when failed, else empty. -->
 	<details class={also ? 'proof also' : 'proof'} data-state={state}>
 		<summary class="focus-row">
-			<span class="mark radius-circle"></span>
+			<span class="mark radius-circle">
+				{#if state === 'passed' || state === 'failed'}
+					<Icon name={state === 'passed' ? 'check' : 'x'} size={13} />
+				{/if}
+			</span>
 			<span class="line">
 				<span class="what">{g.title}</span>
 				<span class="state text-sm">
@@ -171,10 +176,9 @@
 		box-sizing: border-box;
 		margin-top: 0.1rem;
 		border: 1.5px solid var(--line);
-	}
-	.box {
 		display: grid;
 		place-items: center;
+		color: var(--white);
 	}
 	.done .what {
 		color: var(--muted);
@@ -183,7 +187,6 @@
 	.done .box {
 		background: var(--green);
 		border-color: var(--green);
-		color: var(--white);
 	}
 	.dropped .what,
 	.because {
@@ -240,13 +243,6 @@
 		flex: 1 1 12rem;
 		min-width: 0;
 	}
-	.mark {
-		width: 0.7rem;
-		height: 0.7rem;
-		margin: 0 0.2rem;
-		border: 2px solid var(--muted);
-		align-self: center;
-	}
 	.state {
 		color: var(--muted);
 	}
@@ -267,8 +263,9 @@
 	:is([data-state='passed'], [data-state='failed']) .state {
 		color: var(--is);
 	}
-	[data-state='outdated'] .mark {
-		border-color: var(--green);
+	/* The time a check passed is quiet; the word carries the state. */
+	.at {
+		color: var(--muted);
 	}
 	.more {
 		display: grid;

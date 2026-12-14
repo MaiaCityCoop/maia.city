@@ -67,18 +67,23 @@ export const CLAIMS_SQL = `SELECT intent_id, agent, actor, claimed_at, expires_a
 const PROGRESS_FROM = `${REVISION_FROM}
  LEFT JOIN delivery.stream stream ON true
  LEFT JOIN delivery.snapshot j ON j.id=d.verified_snapshot AND d.state='verified'
-   AND j.policy=stream.policy AND j.runner_sha=stream.runner
    AND (f.head_sha IS NULL OR f.head_sha=d.head)
  LEFT JOIN delivery.policy p ON p.digest=j.policy`;
-// Each obligation binds the full definition, mount and baseline. Only a signed
-// policy key in this revision's conflict-free snapshot can supply a green result.
+// Each obligation binds the full definition, mount and baseline. Only this revision's
+// conflict-free verified snapshot can supply a green result, for one exact version: the intent's
+// open proposal for the gate, else the version in force (a retired gate has none). A check in force
+// needs a signed key of the stream's current policy. A check the intent itself changes (I-487) comes
+// into force only with its release, so the pass of exactly its own version counts before and after
+// that, until another version replaces it.
 // One count, compared outside it: Neon Realtime refuses the same test nested in a CASE.
 const OWN_GREEN = `(j.id IS NOT NULL AND (SELECT count(*)
  ${GATE_OBLIGATION}
  ${VERIFIED_READING}
- LEFT JOIN gate_change gc ON gc.intent_id=i.id AND gc.gate_id=gd.gate_id AND gc.applied_at IS NULL
- WHERE gd.gate_id=g.id AND gd.def_hash=CASE WHEN gc.gate_id IS NULL THEN g.def_hash ELSE gc.def_hash END
- AND o.key=ANY(p.required) AND ${PASSED_READING})=1)`;
+ LEFT JOIN gate_change gc ON gc.intent_id=i.id AND gc.gate_id=gd.gate_id
+ WHERE gd.gate_id=g.id AND gd.def_hash=CASE WHEN gc.gate_id IS NOT NULL AND gc.applied_at IS NULL
+  THEN gc.def_hash WHEN g.state<>'retired' THEN g.def_hash END
+ AND (gc.def_hash=gd.def_hash OR (j.policy=stream.policy AND j.runner_sha=stream.runner
+  AND o.key=ANY(p.required))) AND ${PASSED_READING})=1)`;
 const COUNTS = `(SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
 				          WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
 				        (SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
