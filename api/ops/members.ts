@@ -15,8 +15,9 @@ type Role = 'admin' | 'traveler';
 /**
  * I-165: the one place live (the account system) and the other environments differ here. On live
  * every account comes from live's "user" and account_role, so a person who never called this API is
- * listed too, and a role change is the account's live role; elsewhere the people who used this
- * environment (member), whose role here is an override. Emails are verified ones only.
+ * listed too, and a role change is the account's live role. Elsewhere the people who used this
+ * environment (member) are listed. I-465: a deployed one takes their roles from live and changes
+ * none; a localhost run may override them in its own database. Emails are verified ones only.
  */
 const SEAM = {
 	accounts: {
@@ -37,21 +38,34 @@ const SEAM = {
 			]);
 		}
 	},
-	env: {
+	deployed: {
+		people: `SELECT user_id AS id, name, email, live_role, NULL::text AS override, last_seen
+		           FROM member`
+	},
+	localhost: {
 		people: `SELECT user_id AS id, name, email, live_role, role AS override, last_seen FROM member`,
 		role: `SELECT coalesce(role, live_role) AS role, live_role FROM member WHERE user_id = $1`,
 		admins: `SELECT count(*)::int AS n FROM member
 		          WHERE coalesce(role, live_role) = 'admin' AND user_id <> $1`,
 		inherit: true,
-		/** No passkeys here: agents are refused by the capability, people need no step-up. */
-		proved: async (..._: Parameters<typeof stepUp>) => {},
+		/** No passkey of maia.city works on a localhost page. Agents are refused by the capability. */
+		proved: null,
 		async write(ctx: OpContext, id: string, role: Role | null) {
 			await ctx.db.query('UPDATE member SET role = $2 WHERE user_id = $1', [id, role]);
 		}
 	}
 };
-const side = (ctx: OpContext) => (ctx.isAccountSystem ? 'accounts' : 'env');
-const seam = (ctx: OpContext) => SEAM[side(ctx)];
+function side(ctx: OpContext) {
+	if (ctx.isAccountSystem) return 'accounts';
+	return config.ownRoles ? 'localhost' : 'deployed';
+}
+
+/** Where a role is changed: live, or a localhost run. A deployed environment refuses (I-465). */
+function rolesOf(ctx: OpContext) {
+	const here = side(ctx);
+	if (here === 'deployed') throw new OpError(403, 'roles_on_live: roles are set on maia.city');
+	return SEAM[here];
+}
 
 /** A person's verified email, so they can be invited by their user id (onboarding.invite). */
 export async function emailOf(ctx: OpContext, id: string): Promise<string | null> {
@@ -169,7 +183,7 @@ export const memberOps = [
 		name: 'members.list',
 		kind: 'query',
 		description:
-			"Every account (on live, the account system: all of live's accounts; elsewhere the people who used this environment) with its live role and this environment's override, its onboarding stage (traveler, verified, invited with invite_expires_at, citizen, villager), whether it is a citizen, paid_incomplete: paying without having finished the onboarding, which is not citizenship (I-159, I-165), and invite: whether you may invite them now ('ready', 'no_email': they need a verified email first, or null) (I-177)." +
+			"Every account (on live, the account system: all of live's accounts; elsewhere the people who used this environment) with its live role and, on localhost, the override there, its onboarding stage (traveler, verified, invited with invite_expires_at, citizen, villager), whether it is a citizen, paid_incomplete: paying without having finished the onboarding, which is not citizenship (I-159, I-165), and invite: whether you may invite them now ('ready', 'no_email': they need a verified email first, or null) (I-177)." +
 			PAGING(500),
 		input: z.object(paged(500, 500)),
 		run: async (ctx, i) => {
@@ -195,6 +209,7 @@ export const memberOps = [
 			return {
 				env: ctx.env,
 				isAccountSystem: ctx.isAccountSystem,
+				roles_here: side(ctx) !== 'deployed',
 				members: rows.map((r) => {
 					const invite = r.invite_expires_at ? { expires_at: r.invite_expires_at } : null;
 					const { stage } = levelOf(
@@ -216,11 +231,11 @@ export const memberOps = [
 		name: 'members.set_role',
 		kind: 'mutation',
 		description:
-			"On live: set an account's live role (the default everywhere). Elsewhere: override it in this environment; null = inherit. Refused (last_admin) when it would leave no admin, whoever asks; every change is kept in member_audit (I-165). People only (I-305): on live it needs response, the person's passkey assertion over a members.role_challenge for this id and role.",
+			"On live: set an account's live role, which holds in every environment. Next, main and previews refuse (roles_on_live, I-465): they take roles from live. A localhost run may override it in its own database; null = inherit. Refused (last_admin) when it would leave no admin, whoever asks; every change is kept in member_audit (I-165). People only (I-305): on live it needs response, the person's passkey assertion over a members.role_challenge for this id and role.",
 		input: z.object({ ...roleInput, response: z.record(z.string(), z.unknown()).optional() }),
 		run: async (ctx, { id, role, response }) => {
+			const here = rolesOf(ctx);
 			if (id === ctx.user.id) throw new OpError(400, 'cannot_change_own_role');
-			const here = seam(ctx);
 			if (!here.inherit && !role) throw new OpError(400, 'live_role_required');
 			const [now] = await ctx.db.query<{ role: Role | null; live_role: Role | null }>(here.role, [
 				id
@@ -230,7 +245,7 @@ export const memberOps = [
 			// The last admin is the last person in the admin group, whatever the role is called.
 			const admin = (r?: Role | null) => roleGroups(r).includes('admin');
 			if (admin(now?.role) && !admin(after) && !others?.n) throw new OpError(400, 'last_admin');
-			await here.proved(ctx, id, role, response);
+			await here.proved?.(ctx, id, role, response);
 			await here.write(ctx, id, role);
 			await audit(ctx, 'role', id, { from: now?.role ?? null, to: after, set: role });
 			return { ok: true };
@@ -243,6 +258,7 @@ export const memberOps = [
 			'I-305: a passkey challenge bound to one role change (this id, this role), for your own passkeys, good for five minutes and once; members.set_role takes the assertion as response. People only.',
 		input: z.object(roleInput),
 		run: async (ctx, { id, role }) => {
+			rolesOf(ctx);
 			if (id === ctx.user.id) throw new OpError(400, 'cannot_change_own_role');
 			const challenge = randomBytes(32).toString('base64url');
 			const options = await passkeyOptions(ctx, challenge);
