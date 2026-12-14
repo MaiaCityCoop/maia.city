@@ -1,29 +1,19 @@
-// I-462: live drives a finished intent itself, from READY to its submission. Each pass reads the
-// recorded facts and takes the one step that follows: ask for the review, hand findings back, ask a
-// person after the last round, or submit. The person's delegation covers the review and the repair
-// rounds. Every step is its own record, the start, the letter, the question or the submission, named
-// after the READY it follows, so a second pass, a retry or two callers at once find it done. Nothing
-// else is stored: where an intent stands is always read from these records. Without a delegation live starts nobody.
+// I-462: live drives a finished intent itself, from READY to its submission. nextStep
+// (api/shared/review.ts) decides what comes next from the recorded facts; this file only does it:
+// ask for the review every READY gets, hand findings back, ask a person after the last round, or
+// submit. Every step is its own record, the start, the letter, the question or the submission, named
+// after the READY it follows, so a second pass, a retry or two callers at once find it done.
 import { config, isPglite } from '../config';
 import { log } from '../log';
 import { LIVE } from '../principal';
-import { reviewStep, reviewWaits, ROUNDS, WAITING } from '../shared';
+import { nextStep, ROUNDS, WAITING } from '../shared';
 import { wake } from './advance';
-import { waitsForDelivery } from './delivery-time';
+import { noWorker } from './agents';
 import { lockIntent } from './intent-edit';
 import { post } from './letters';
-import { putQuestion } from './questions';
+import { putQuestion, STOP } from './questions';
 import { OpError, type OpContext } from './registry';
-import {
-	coverOf,
-	GO_ON,
-	redOf,
-	roundsOf,
-	standingOf,
-	standings,
-	STOP,
-	type Standing
-} from './reviews';
+import { redOf, standingOf, standings, type Standing } from './reviews';
 import { carryOut } from './starts';
 import { submitReviewed } from './submission';
 import { appendTrace } from './trace';
@@ -41,109 +31,113 @@ export async function askPerson(t: OpContext, id: string) {
 	if (!row || row.open) return null;
 	return putQuestion(t, id, {
 		question: `${row.name} was reviewed ${ROUNDS} times and still needs repair. How does it go on?`,
-		answers: [GO_ON, STOP],
+		answers: ['Three more rounds', STOP],
 		fact: 'rounds'
 	});
 }
 
-/** A new builder for this round, under the delegation that is there. One row for one sent-back head. */
-export async function queueRepair(t: OpContext, r: Standing, by: string) {
+/** Writes one start live makes for this READY. The outbox carries it out, in order and once. */
+async function queueStart(t: OpContext, r: Standing, kind: 'start' | 'review', body: object) {
+	// Asked for again: what came before it is over, whoever still holds its id.
 	await t.db.query(
-		`INSERT INTO forge_outbox (key, kind, adapter, body, error)
-		 SELECT 'agent:' || $1 || '#' || n, 'start', 'agents', jsonb_build_object('n', n) || $2::jsonb, '${WAITING}'
-		 FROM (SELECT count(*) + 1 AS n FROM forge_outbox WHERE kind IN ('start', 'tell') AND body->>'intent' = $1) c`,
+		`UPDATE forge_outbox SET error = 'withdrawn: replaced', sent_at = coalesce(sent_at, now())
+		 WHERE kind = $1 AND body->>'of' = $2 AND coalesce(error, '') !~ '^(withdrawn|refused)'`,
+		[kind, r.ready]
+	);
+	const missing = noWorker();
+	await t.db.query(
+		`INSERT INTO forge_outbox (key, kind, adapter, body, error, sent_at)
+		 SELECT CASE $2 WHEN 'review' THEN 'review:' || ($3::jsonb->>'of') ELSE 'agent:' || $1 END || '#' || n, $2, 'agents',
+		  jsonb_build_object('n', n) || $3::jsonb, $4, CASE WHEN $4 = '${WAITING}' THEN NULL ELSE now() END
+		 FROM (SELECT count(*) + 1 AS n FROM forge_outbox WHERE body->>'intent' = $1
+		  AND CASE $2 WHEN 'review' THEN kind = 'review' ELSE kind IN ('start', 'tell') END) c`,
 		[
 			r.intent_id,
-			JSON.stringify({
-				kind: 'start',
-				intent: r.intent_id,
-				agent: 'cloud-worker',
-				purpose: 'repair',
-				of: r.ready,
-				by,
-				note: `Repair round ${r.round}: read review in intent.get first, then mend the branch ${r.branch}.`
-			})
+			kind,
+			JSON.stringify({ kind, intent: r.intent_id, agent: 'cloud-worker', of: r.ready, ...body }),
+			missing ? `refused: ${missing}` : WAITING
 		]
 	);
-	return appendTrace(t, {
+}
+
+/** A new builder for this round, on the same branch. */
+async function queueRepair(t: OpContext, r: Standing) {
+	await queueStart(t, r, 'start', {
+		purpose: 'repair',
+		by: 'live',
+		note: r.marks.voided
+			? `Given on after it was taken back. Check the branch ${r.branch} and say READY again, for the same commit if it was submitted already.`
+			: `Repair round ${r.round}: read review in intent.get first, then mend the branch ${r.branch}.`
+	});
+	await appendTrace(t, {
 		about: [r.intent_id],
 		kind: 'note',
 		title: `Round ${r.round} goes back to a cloud worker`,
-		description: (await redOf(t, r)) ?? 'The review asked for changes.',
+		description: (await redOf(t, r)) ?? nextStep(r, r).says,
 		outcome: 'open'
 	});
 }
 
-/** A session that live started has ended with READY. Only one that still runs reads a letter. */
-const ended = async (t: OpContext, session: string | null) =>
-	!session ||
-	(
-		await t.db.query(
-			`SELECT 1 FROM forge_outbox WHERE kind = 'start'
-			 AND (body->>'session' = $1 OR coalesce(body->'sessions', '[]') ? $1) LIMIT 1`,
-			[session]
-		)
-	).length > 0;
+const queueReview = (t: OpContext, r: Standing) =>
+	queueStart(t, r, 'review', { purpose: 'review', head: r.head });
 
-/** Findings go to whoever can act on them. Its record is the start or the letter itself. */
-async function handBack(t: OpContext, r: Standing) {
-	const rounds = await roundsOf(t, r.intent_id);
-	if (rounds.stopped) return;
-	if (rounds.over) {
-		await askPerson(t, r.intent_id);
-		return;
-	}
-	if (await ended(t, r.builder_session)) {
-		if (await coverOf(t, r.intent_id)) await queueRepair(t, r, 'live, under its delegation');
-		return;
-	}
-	await post(
+const tell = (t: OpContext, r: Standing) =>
+	post(
 		t,
 		r.intent_id,
 		r.builder_session!,
 		`${r.intent} at ${r.head} was sent back in round ${r.round}. intent.get has what to repair under review. Claim it, mend the same branch and say READY for the new commit.`,
 		r.ready
 	);
-}
 
-/** The one start a READY brings. Its key is the READY, so there is never a second. */
-async function queueReview(t: OpContext, r: Standing) {
-	if (!(await coverOf(t, r.intent_id))) return;
-	await t.db.query(
-		`INSERT INTO forge_outbox (key, kind, adapter, body, error)
-		 SELECT 'review:' || s.id, 'review', 'agents', jsonb_build_object('kind', 'review', 'intent', $2::text,
-		  'agent', 'cloud-worker', 'purpose', 'review', 'ready', s.id, 'head', $3::text, 'files', s.data->'files'), '${WAITING}'
-		 FROM trace s WHERE s.id = $1`,
-		[r.ready, r.intent_id, r.head]
-	);
-}
-
-/** Whether the recorded facts ask for a step now. */
-function due(r: Standing) {
-	const step = reviewStep(r, r);
-	if (step === 'changes') return !r.back && !r.question;
-	if (step === 'review') return !r.reviewer;
-	return step === 'approved' && !reviewWaits(r, r).length;
-}
-
-/** The step inside live's own records. Answers the intent when it may be submitted now. */
+/** The step inside live's own records. Answers the intent when it is to be submitted now. */
 const settle = (ctx: OpContext, id: string) =>
 	transaction(ctx, async (t) => {
 		await lockIntent(t, id);
 		const r = await standingOf(t, id);
-		if (!r || !due(r)) return null;
-		const step = reviewStep(r, r);
-		if (step === 'changes') await handBack(t, r);
-		else if (step === 'review') await queueReview(t, r);
-		else return r;
+		const act = r && nextStep(r, r).act;
+		if (!r || !act) return null;
+		if (act === 'submit') return r;
+		if (act === 'review') await queueReview(t, r);
+		if (act === 'repair') await queueRepair(t, r);
+		if (act === 'tell') await tell(t, r);
+		if (act === 'ask') await askPerson(t, id);
 		return null;
 	});
 
+/** The submission's own refusals, as a person reads them. */
+const WHY: Record<string, string> = {
+	open_work: 'a todo or an intent it needs is still open',
+	policy_review_required: 'a check it needs is not signed yet',
+	not_ready: 'it is not in work any more, or a question is open',
+	unreviewed_head: 'GitHub does not show the reviewed commit as open',
+	revision_pinned: 'another intent already uses its branch',
+	pr_pending: 'a change to its pull request is still on its way to GitHub',
+	not_admitted: 'an intent it needs is not verified yet',
+	bad_branch: 'its branch is not a feature branch',
+	still_verifying: 'its verification is still running',
+	new_head_required: 'this commit was already submitted under another approval'
+};
+
 async function submit(ctx: OpContext, r: Standing) {
-	if (await waitsForDelivery(ctx, r)) return false;
 	const { branch, pr_number: pr, head } = r;
-	await submitReviewed(ctx, r.intent_id, { head }, { branch, pr, token: null });
-	return true;
+	try {
+		await submitReviewed(ctx, r.intent_id, { head }, { branch, pr, token: null });
+		return true;
+	} catch (e) {
+		if (!(e instanceof OpError)) throw e;
+		// The card says what the submission itself answered. The next pass tries again.
+		const why = WHY[e.code] ?? e.code;
+		if (why !== r.refused)
+			await appendTrace(ctx, {
+				about: [r.intent_id],
+				kind: 'note',
+				title: `Live could not submit ${head.slice(0, 8)}: ${why}`,
+				outcome: 'open',
+				data: { fact: 'refused', of: r.ready, why }
+			});
+		return false;
+	}
 }
 
 async function step(ctx: OpContext, id: string) {
@@ -151,8 +145,8 @@ async function step(ctx: OpContext, id: string) {
 		const r = await settle(ctx, id);
 		return !!r && (await submit(ctx, r));
 	} catch (error) {
-		// Nothing is half done: the facts stay, the card says what they wait for, the next pass looks again.
-		log(error instanceof OpError ? 'info' : 'warn', 'self_drive.step', { key: id, error });
+		// Nothing is half done: the facts stay and the next pass looks again.
+		log('warn', 'self_drive.step', { key: id, error });
 		return false;
 	}
 }
@@ -174,15 +168,12 @@ const SIDE_BY_SIDE = 8;
 export async function driveAll(ctx: OpContext) {
 	if (!mayDrive()) return { moved: 0, submitted: 0 };
 	const live = asLive(ctx);
-	// GitHub is only asked about a pull request its webhook last reported open at this commit.
-	const ready = (await standings(live)).filter(
-		(r) => due(r) && (reviewStep(r, r) !== 'approved' || (r.pr_open && r.head_sha === r.head))
-	);
+	const due = (await standings(live)).filter((r) => nextStep(r, r).act);
 	let submitted = 0;
-	for (let n = 0; n < ready.length; n += SIDE_BY_SIDE) {
-		const batch = ready.slice(n, n + SIDE_BY_SIDE).map((r) => step(live, r.intent_id));
+	for (let n = 0; n < due.length; n += SIDE_BY_SIDE) {
+		const batch = due.slice(n, n + SIDE_BY_SIDE).map((r) => step(live, r.intent_id));
 		submitted += (await Promise.all(batch)).filter(Boolean).length;
 	}
 	if (submitted) await wake(live);
-	return { moved: ready.length, submitted };
+	return { moved: due.length, submitted };
 }

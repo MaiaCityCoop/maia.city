@@ -7,6 +7,12 @@ type LibraryRow = { rule: string; state: string };
 export const isRatchet = (g: LibraryRow) =>
 	g.state === 'active' && direction(parseRule(g.rule).op) !== 'exact';
 
+// Which version of which gate an obligation (o) of a verification checked. Its baseline may have
+// moved since, so it names the gate and proves nothing about today's rule.
+export const GATE_REVISION = `gd.spec->>'path'=o.location AND gd.source_hash=o.spec->>'source'
+ AND gd.runner=o.spec->>'runner' AND gd.rule=o.spec->>'rule'
+ AND gd.spec->>'name' IS NOT DISTINCT FROM o.spec->>'filter'`;
+
 // The intent and the library must resolve the same active definition against the signed policy.
 export const GATE_OBLIGATION = `FROM gate_def gd JOIN delivery.obligation o ON o.location=gd.spec->>'path'
  AND o.spec=jsonb_build_object('source',gd.source_hash,'runner',gd.runner,

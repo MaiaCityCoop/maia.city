@@ -1,6 +1,7 @@
 // I-49, I-459: a question an agent puts to a person, and the person's answer. The text waits on the
 // intent, and the record that asked says who, since when and which answers were suggested. An answer
 // is a decision about the work. It signs nothing: changed checks and releases wait for the passkey.
+import { agentName } from '../principal';
 import * as z from 'zod';
 import { isAgent } from '../access';
 import type { Question } from '../shared';
@@ -61,6 +62,9 @@ function assertPerson({ user }: OpContext, i: { decision: string; relay?: boolea
 			'person_only: pass on only the words the person wrote in this message, with relay: true. Otherwise they answer on the board'
 		);
 }
+
+/** The answer to live's question about the rounds that ends it. */
+export const STOP = 'Stop here';
 
 type Put = { question: string; answers: string[]; recommended?: string | null; fact?: string };
 /** Puts a question on the intent. The caller holds its row. fact: live asks it itself (I-462). */
@@ -141,10 +145,10 @@ export const questionOps = [
 					);
 				await setQuestion(t, id, null);
 				const by = isAgent(t.user)
-					? `${t.user.name}, relayed by ${t.user.client ?? 'an agent'}`
+					? `${t.user.name}, relayed by ${agentName(t.user) ?? 'an agent'}`
 					: t.user.name;
-				const [asker] = await t.db.query<{ session: string | null }>(
-					'SELECT session FROM trace WHERE id = $1',
+				const [asker] = await t.db.query<{ session: string | null; rounds: boolean }>(
+					"SELECT session, coalesce(data->>'fact' = 'rounds', false) AS rounds FROM trace WHERE id = $1",
 					[i.question]
 				);
 				if (asker?.session)
@@ -159,7 +163,14 @@ export const questionOps = [
 					kind: 'decided',
 					title: `${isAgent(t.user) ? 'Decided (relayed)' : 'Decided'}: ${i.decision}`,
 					description: `${by}, to: ${now.question}`,
-					data: { to: asked?.id ?? null, question: now.question, decision: i.decision, by }
+					data: {
+						// I-462: live's own question. Any answer but the last word opens more rounds.
+						...(asker?.rounds && { fact: i.decision === STOP ? 'stop' : 'go' }),
+						to: asked?.id ?? null,
+						question: now.question,
+						decision: i.decision,
+						by
+					}
 				});
 			});
 		}

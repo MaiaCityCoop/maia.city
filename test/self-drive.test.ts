@@ -58,6 +58,8 @@ const { ctx, run, sql } = useLocal('self-drive', { forge });
 
 const TOKENS = ['', '_2', '_3'].map((n) => `MAIA_CLOUD_WORKER_FIRE_TOKEN${n}`);
 let asks: string[] = [];
+/** Everything any started session was ever told. */
+const told: string[] = [];
 let answer: () => Response | Promise<Response> = () => new Response(null);
 const mayStart = async (start: boolean) => {
 	(await import('../api/config')).config.agents.start = start;
@@ -67,7 +69,9 @@ beforeAll(async () => {
 	await mayStart(true);
 	for (const key of TOKENS) process.env[key] = 'test-value';
 	useNetwork(async (_url, init) => {
-		asks.push(JSON.parse(String(init.body)).text);
+		const { text } = JSON.parse(String(init.body));
+		asks.push(text);
+		told.push(text);
 		return answer();
 	});
 });
@@ -158,12 +162,22 @@ const ready = (w: Work, more: object = {}) =>
 	);
 /** The task id the newest start text names: only a started session knows it. */
 const taskIn = (text: string) => /Task ([0-9a-f-]{36})\./.exec(text)![1]!;
+/** What the reviewer live started for this head was told, and nobody else. */
+const taskFor = (w: Pick<Work, 'id' | 'head'>) =>
+	taskIn(told.findLast((t) => t.includes(`(${w.id}) at ${w.head}.`))!);
 const review = (w: Work, user: User, more: object = {}) =>
 	run(
 		'intent.review',
-		{ intent: w.id, head: w.head, verdict: 'ready', summary: TRIED, ...more },
+		{
+			...{ intent: w.id, head: w.head, verdict: 'ready', summary: TRIED },
+			...(user.agent && !('task' in more) && { task: taskFor(w) }),
+			...more
+		},
 		user
 	);
+/** Gives it to a cloud worker again, as the tap on its card does. */
+const goOn = (w: { id: string }) =>
+	run('intent.delegate', { intent: w.id, to: 'cloud-worker' }, person);
 const get = (w: { id: string }) => run('intent.get', { intent: w.id });
 const changes = (w: { id: string }) =>
 	sql("select head,state from delivery.change where intent=$1 and state<>'superseded'", [w.id]);
@@ -200,7 +214,7 @@ test('READY is reviewed once, approved by the verdict and submitted, with no ses
 	expect(asks).toHaveLength(1);
 
 	const verdict = await review(w, as('reviewer-1'), { task: taskIn(asks[0]!) });
-	expect(verdict).toMatchObject({ says: 'submitted', next: null });
+	expect(verdict).toMatchObject({ says: 'submitted' });
 	expect(await changes(w)).toEqual([{ head: w.head, state: 'ready' }]);
 	const [change] = await sql('select admitted_review_id from delivery.change where intent=$1', [
 		w.id
@@ -251,13 +265,24 @@ test('live says everything that is missing at once, and records nothing', async 
 	changed.set(w.head, [edit('src/lib/Thing.svelte'), edit('neon.ts'), edit('test/golden/x.json')]);
 	bytes.set(`neon.ts@${w.head}`, 'mine').set(`test/golden/x.json@${runner}`, null);
 	await refused('the tool on main holds another version of neon.ts, test/golden/x.json');
+	await sql(
+		"insert into delivery.obligation values($1,$1,'gates/held.test.ts','{}') on conflict do nothing",
+		['2'.repeat(64)]
+	);
+	// Of a package.json the delivery holds its own commands and how packages resolve, nothing else.
+	const pkg = (scripts: object) => JSON.stringify({ scripts: { test: 'bun test', ...scripts } });
+	changed.set(w.head, [edit('package.json')]);
+	bytes.set(`package.json@${runner}`, pkg({})).set(`package.json@${w.head}`, pkg({ test: 'true' }));
+	await refused('the tool on main holds another version of package.json');
+	bytes.set(`package.json@${w.head}`, pkg({ dev: 'vite dev' }));
+	await refused('an answer to broken', { answers: { ...ANSWERS, broken: '' } });
+	changed.set(w.head, [edit('src/lib/Thing.svelte'), edit('package.json'), edit('neon.ts')]);
 	bytes.set(`neon.ts@${runner}`, 'mine').set(`test/golden/x.json@${w.head}`, null);
 	expect(
 		await sql("select id from trace where data->>'fact'='ready' and data->>'head'=$1", [w.head])
 	).toEqual([]);
 	expect((await ready(w)).round).toBe(1);
-	expect(asks).toEqual([]); // nobody delegated it: live starts nobody
-	expect((await get(w)).review.says).toContain('any session that did not build it may review it');
+	expect(asks).toHaveLength(1); // a session built it, and its review is started all the same
 
 	await expect(ready(w)).rejects.toThrow('not_holder'); // READY ended its claim
 	await expect(
@@ -279,37 +304,78 @@ test('an intent without a pull request is told so', async () => {
 	);
 });
 
-test('nobody reviews their own work, also not under another name', async () => {
-	const w = await delegated();
-	const { id: task } = (await get(w)).task;
+test('only the reviewer live started for this READY, or a person, gives the approval', async () => {
+	for (const make of [delegated, claimed]) {
+		const w = await make();
+		await ready(w);
+		const task = taskFor(w);
+		// However a session names itself, and whatever it shows: without the task it is nobody.
+		const builders = (await get(w)).task?.id as string | undefined;
+		for (const [who, shown] of [
+			[w.builder, undefined],
+			[as(`fresh-${w.pr}`), undefined],
+			[as(`fresh-${w.pr}`), crypto.randomUUID()],
+			[as(`fresh-${w.pr}`), builders ?? crypto.randomUUID()]
+		] as const)
+			await expect(review(w, who, { task: shown })).rejects.toThrow('not_reviewer');
+		await expect(review(w, { ...actors.agent, session: null })).rejects.toThrow('no_session');
+		// avenMAIA is an agent like any other: what a person writes to her is no person's verdict.
+		const { asMaia } = await import('../api/principal');
+		for (const maia of [asMaia(person, 'Approve it'), asMaia(w.builder, 'Approve it')])
+			await expect(review(w, maia, { task: undefined })).rejects.toThrow('not_reviewer');
+		// Even the builder that somehow learned the id does not review its own work.
+		await expect(review(w, w.builder)).rejects.toThrow('own_work');
+		expect(await changes(w)).toEqual([]);
+		// The first session that shows the task has it for good. A second one takes nothing over.
+		await sql(`update forge_outbox set body=body||'{"session":"the-reviewer"}' where id=$1`, [
+			task
+		]);
+		await expect(review(w, as(`second-${w.pr}`))).rejects.toThrow('not_reviewer');
+		expect((await review(w, as('the-reviewer'))).says).toBe('submitted');
+	}
+});
+
+test("the review's task id is written nowhere but in the reviewer's start text", async () => {
+	const w = await claimed();
+	const answers: unknown[] = [await ready(w)];
+	const task = taskFor(w);
+	const { FACTS_SQL } = await import('../api/ops/facts');
+	const { BOARD_SQL } = await import('../api/ops/intents');
+	const look = async () => {
+		answers.push(await get(w), await sql(FACTS_SQL), await sql(BOARD_SQL), await hears(w.builder));
+		answers.push(await run('intent.list'), await run('agent.list'), await run('pipeline.steps'));
+		answers.push(await run('trace.of', { subject: w.id }), await sql('select * from inbox'));
+		answers.push(await review(w, as('asks'), { task: undefined }).catch((e) => e.message));
+	};
+	await look();
+	await review(w, as('finds-it'), { verdict: 'findings', summary: `${TRIED} It fails.` });
+	await look();
+	expect(JSON.stringify(answers)).not.toContain(task);
+	expect(JSON.stringify(await sql('select * from trace'))).not.toContain(task);
+});
+
+test('a start that is still being asked for has no reviewer yet', async () => {
+	const w = await claimed();
+	let early: unknown;
+	answer = async () => {
+		early = await review(w, as('too-early')).catch((e) => e.message);
+		return new Response(null);
+	};
 	await ready(w);
-	const reviewer = taskIn(asks[0]!);
-	for (const [who, more] of [
-		[w.builder, {}],
-		[w.builder, { task: reviewer }],
-		[as('second-name'), { task }]
-	] as const)
-		await expect(review(w, who, more)).rejects.toThrow('own_work');
-	// While the reviewer that live started has it, nobody else does.
-	await expect(review(w, as('passer-by'))).rejects.toThrow('in_review');
-	await sql("update forge_outbox set sent_at=now()-interval '61 minutes' where id=$1", [reviewer]);
-	expect((await get(w)).review.says).toContain('the reviewer is silent');
-	await expect(review(w, as('fresh-name'))).rejects.toThrow('maybe_builder');
-	await expect(review(w, { ...actors.agent, session: null })).rejects.toThrow('no_session');
-	// A session that once held the claim is a builder too, after it let go and for good.
-	const held = await claimed();
-	const before = as('held-it-before');
-	const { claim } = await run('intent.claim', { intent: held.id }, held.builder);
-	await run('intent.release', { intent: held.id, token: claim.token }, held.builder);
-	const second = await run('intent.claim', { intent: held.id }, before);
-	await run('intent.release', { intent: held.id, token: second.claim.token }, before);
-	await run('intent.claim', { intent: held.id }, held.builder);
-	await ready(held);
-	await expect(review(held, before)).rejects.toThrow('own_work');
-	expect(await changes(held)).toEqual([]);
-	// A person may, and so may another session.
-	expect((await review(held, person)).says).toBe('submitted');
-	expect(await changes(w)).toEqual([]);
+	expect(early).toStartWith('not_reviewer');
+	answer = () => new Response(null);
+	expect((await review(w, as('in-time'))).says).toBe('submitted');
+});
+
+test('a reviewer delegates nothing, also before live knows its session', async () => {
+	const w = await claimed();
+	await ready(w);
+	const other = await built();
+	const gives = (user: User) => run('intent.delegate', { intent: other.id, to: 'claude' }, user);
+	await expect(gives(as('just-started'))).rejects.toThrow('maybe_worker');
+	const reviewer = as('reviewer-gives');
+	await review(w, reviewer);
+	await expect(gives(reviewer)).rejects.toThrow('worker: a cloud worker never delegates');
 });
 
 test('a person who held the claim cannot review it either', async () => {
@@ -320,13 +386,22 @@ test('a person who held the claim cannot review it either', async () => {
 	await ready({ ...w, builder: person });
 	await expect(review(w, person)).rejects.toThrow('own_work');
 	expect((await review(w, as('other-reviewer'))).says).toBe('submitted');
+	// A person who did not build it may, also before the started reviewer is done.
+	const other = await claimed();
+	await ready(other);
+	expect((await review(other, person)).says).toBe('submitted');
+	await expect(review(other, as('too-late'))).rejects.toThrow('reviewed');
 });
 
 test('two verdicts at once record one, submit once, and later ones are refused', async () => {
 	const w = await claimed();
 	await ready(w);
-	const both = await Promise.allSettled([review(w, as('one')), review(w, as('two'))]);
-	expect(both.map((b) => b.status).sort()).toEqual(['fulfilled', 'rejected']);
+	const both = await Promise.allSettled([
+		review(w, as('one')),
+		review(w, as('two')),
+		review(w, person)
+	]);
+	expect(both.map((b) => b.status).sort()).toEqual(['fulfilled', 'rejected', 'rejected']);
 	await Promise.all([pass(), pass()]);
 	expect(await changes(w)).toEqual([{ head: w.head, state: 'ready' }]);
 	const { trace } = await get(w);
@@ -347,7 +422,7 @@ test('an approval waits for what is open, says for what, and goes on by itself',
 	};
 	const { id: todo } = await run('todo.add', { intent: w.id, title: 'One more' });
 	await review(w, as('waits'));
-	await waits('waits for 1 open todo');
+	await waits('not all its todos are done');
 	await run('todo.update', { id: todo, done: true });
 	await run('intent.ask', { intent: w.id, question: 'Really?' });
 	await waits('waits for your answer');
@@ -375,33 +450,86 @@ test('an approval waits for what is open, says for what, and goes on by itself',
 
 test('a verdict is for the exact head: another one, or a branch that moved, is refused', async () => {
 	const w = await claimed();
-	await expect(review(w, as('early'))).rejects.toThrow('no_ready');
+	await expect(review(w, as('early'), { task: undefined })).rejects.toThrow('no_ready');
 	await ready(w);
-	await expect(review({ ...w, head: sha(5) }, as('r'))).rejects.toThrow(
+	await expect(review({ ...w, head: sha(5) }, as('r'), { task: undefined })).rejects.toThrow(
 		`moved: READY now names ${w.head}`
 	);
 	prs.set(w.pr, { branch: w.branch, head: sha(6) });
-	await expect(review(w, as('r'))).rejects.toThrow(
+	await expect(review(w, as('r'), { task: undefined })).rejects.toThrow(
 		'moved: the pull request is not open at this commit'
 	);
-	expect((await get(w)).review.step).toBe('review');
+	expect((await get(w)).review).toMatchObject({ step: 'review', on: 'person', tap: true });
+	expect((await get(w)).review.says).toContain('the branch moved after READY');
 });
 
-test('a lost start stays unknown, is never repeated, and another session can step in', async () => {
-	const job = await delegated();
-	answer = () => {
-		throw Error('socket closed');
-	};
-	expect((await ready(job)).says).toContain('nobody knows whether the reviewer started');
-	answer = () => new Response(null);
-	for (let n = 0; n < 3; n++) await clock();
-	expect(asks).toHaveLength(1);
-	const known = as('known-session');
-	await sql(
-		"insert into trace(id,kind,title,session,actor,at) values(gen_random_uuid(),'note','Here',$1,'Ada',now()-interval '1 day')",
-		[known.session]
-	);
-	expect((await review(job, known)).says).toBe('submitted');
+test('a lost, refused or silent reviewer is never replaced by itself, and by one tap of a person', async () => {
+	for (const [reply, says] of [
+		[() => Promise.reject(Error('socket closed')), 'the answer was lost'],
+		[() => new Response(null, { status: 403 }), 'could not be started'],
+		[() => new Response(null), 'is silent']
+	] as const) {
+		const w = await claimed();
+		answer = reply as () => Response;
+		asks = [];
+		await ready(w);
+		answer = () => new Response(null);
+		const first = taskFor(w);
+		await sql(
+			"update forge_outbox set sent_at=now()-interval '61 minutes' where id=$1 and error is null",
+			[first]
+		);
+		expect((await get(w)).review).toMatchObject({ on: 'person', tap: true });
+		expect((await get(w)).review.says).toContain(says);
+		const before = asks.length;
+		for (let n = 0; n < 3; n++) await clock();
+		expect(asks).toHaveLength(before);
+		expect((await goOn(w)).says).toContain('a cloud worker reviews it');
+		expect(asks).toHaveLength(before + 1);
+		// The one it replaced is out, however late it comes.
+		const late = review(w, as('late'), { task: first });
+		await expect(late).rejects.toThrow('not_reviewer');
+		expect((await goOn(w)).says).toStartWith('Nothing new was started: in review');
+		expect((await review(w, as(`replaces-${w.pr}`))).says).toBe('submitted');
+	}
+});
+
+test('a lost answer does not shut out the reviewer that did start', async () => {
+	const w = await claimed();
+	answer = () => Promise.reject(Error('socket closed'));
+	await ready(w);
+	expect((await review(w, as('started-anyway'))).says).toBe('submitted');
+});
+
+test('the newest READY counts: an older one is void with its verdict, whatever it said', async () => {
+	for (const last of ['findings', 'ready'] as const) {
+		const w = await claimed();
+		const summary = `${TRIED} As it stands.`;
+		await ready(w);
+		// Approved, but a todo keeps it outside.
+		const { id: todo } = await run('todo.add', { intent: w.id, title: 'Later' });
+		await review(w, as(`old-${w.pr}`), {
+			verdict: last === 'ready' ? 'findings' : 'ready',
+			summary
+		});
+		await run('todo.update', { id: todo, done: true });
+		const again = async (head: string) => {
+			await run('intent.claim', { intent: w.id }, w.builder);
+			await push(w, head);
+			await ready({ ...w, head });
+		};
+		await sql('update pr_facts set head_sha=$2 where pr_number=$1', [w.pr, sha(88)]);
+		await again(nextHead());
+		await again(w.head); // forced back to the first commit
+		const hand = as(`hand-${w.pr}`);
+		await run('intent.claim', { intent: w.id }, hand);
+		const submit = () => run('intent.submit', { intent: w.id, head: w.head }, hand);
+		await expect(submit()).rejects.toThrow('unreviewed_head'); // not reviewed as it stands
+		await review(w, as(`new-${w.pr}`), { verdict: last, summary });
+		if (last === 'findings') await expect(submit()).rejects.toThrow(/unreviewed_head|not_ready/);
+		expect(await changes(w)).toEqual(last === 'ready' ? [{ head: w.head, state: 'ready' }] : []);
+		expect((await get(w)).review.step).toBe(last === 'ready' ? 'submitted' : 'changes');
+	}
 });
 
 test('findings start one new builder, its READY the next review, and its approval submits', async () => {
@@ -415,7 +543,7 @@ test('findings start one new builder, its READY the next review, and its approva
 		summary: found,
 		proposes: 'What happens to the second of two writers?'
 	});
-	expect(sent.says).toBe('changes asked · round 1 of 3: a cloud worker repairs it');
+	expect(sent.says).toBe('changes asked · round 1 of 3: a cloud worker has started');
 	expect(asks).toHaveLength(2);
 	expect(asks[1]).toStartWith('Start intent I-');
 	for (let n = 0; n < 3; n++) await clock();
@@ -443,7 +571,7 @@ test('findings start one new builder, its READY the next review, and its approva
 	});
 	expect(asks).toHaveLength(3);
 	expect((await get(w)).review.earlier).toMatchObject([{ verdict: 'findings', summary: found }]);
-	await expect(review(again, repairer, { task: taskIn(asks[2]!) })).rejects.toThrow('own_work');
+	await expect(review(again, repairer)).rejects.toThrow('own_work');
 	expect((await review(again, as('reviewer-b'), { task: taskIn(asks[2]!) })).says).toBe(
 		'submitted'
 	);
@@ -455,11 +583,10 @@ test('a session that still runs gets its findings with its next call, and a sile
 	const w = await claimed();
 	await ready(w);
 	await review(w, as('finds'), { verdict: 'findings', summary: `${TRIED} It fails.` });
-	expect(asks).toEqual([]);
+	asks = [];
 	expect(await hears(w.builder)).toEqual([expect.stringContaining('was sent back in round 1')]);
 	expect(await hears(w.builder)).toEqual([]);
 	const { REVIEWS_SQL } = await import('../api/ops/reviews');
-	expect(REVIEWS_SQL).not.toMatch(/\bnow\(/);
 	const facts = async () => (await sql(REVIEWS_SQL)).find((r) => r.intent_id === w.id);
 	// The board hears of it in its one feed of facts.
 	const { FACTS_SQL } = await import('../api/ops/facts');
@@ -469,26 +596,37 @@ test('a session that still runs gets its findings with its next call, and a sile
 		verdict: { result: 'findings' },
 		back: { how: 'tell' }
 	});
-	const { builderSilent, reviewText } = await import('../api/shared');
-	expect(builderSilent(await facts())).toBe(false);
-	const later = Date.now() + 16 * 60_000;
-	expect(builderSilent(await facts(), later)).toBe(true);
-	expect(reviewText(await facts(), {}, later)).toBe(
-		'changes asked · round 1 of 3: its builder is silent'
+	const { nextStep } = await import('../api/shared');
+	expect(nextStep(await facts()).says).toBe(
+		'changes asked · round 1 of 3: its builder has the findings'
 	);
+	const later = nextStep(await facts(), {}, Date.now() + 16 * 60_000);
+	expect(later).toMatchObject({ on: 'person', tap: true });
+	expect(later.says).toContain('its builder is silent');
 	await pass();
 	expect(asks).toEqual([]); // shown only, nothing is taken away
-	const tapped = await run('intent.delegate', { intent: w.id, to: 'cloud-worker' }, person);
-	expect(tapped.says).toContain('cloud worker started');
+	expect((await goOn(w)).says).toStartWith('Nothing new was started');
+	await sql(
+		"update forge_outbox set created_at=now()-interval '16 minutes', sent_at=now()-interval '16 minutes' where kind='letter'"
+	);
+	await sql(
+		"update trace set at=at-interval '20 minutes' where session=$1 and data->>'fact' is null",
+		[w.builder.session]
+	);
+	await sql(
+		"update trace set at=at-interval '17 minutes' where data->>'fact' is not null and id in (select from_id from ref where to_id=$1)",
+		[w.id]
+	);
+	expect((await goOn(w)).says).toContain('a cloud worker has started');
 	expect(asks).toHaveLength(1);
-	expect((await get(w)).review.says).toContain('a cloud worker repairs it');
 	const repairer = as('relief');
 	await run('intent.claim', { intent: w.id, task: taskIn(asks[0]!) }, repairer);
+	expect((await get(w)).review.says).toContain('a cloud worker repairs it');
 	const head = nextHead();
 	await push(w, head);
-	await ready({ ...w, head, builder: repairer });
-	// No delegation to build covers it, so live starts no reviewer. The one before is asked again.
-	expect(await hears(as('finds'))).toEqual([expect.stringContaining(`READY again at ${head}`)]);
+	const again = { ...w, head, builder: repairer };
+	await ready(again);
+	expect((await review(again, as('relieved'))).says).toBe('submitted');
 });
 
 /** One round of a delegated intent: READY, findings. Answers the head's successor. */
@@ -518,7 +656,7 @@ test('three rounds end in one question, and the answer decides', async () => {
 	expect(starts).toBe(2 * ROUNDS - 1);
 	const { asked, review: now } = await get(w);
 	expect(asked).toMatchObject({ answers: ['Three more rounds', 'Stop here'], actor: 'Live' });
-	expect(now.says).toBe(`changes asked · round ${ROUNDS} of ${ROUNDS}: waits for your answer`);
+	expect(now).toMatchObject({ on: 'person', says: 'waits for your answer to its question' });
 	for (let n = 0; n < 3; n++) await clock();
 	expect(asks).toHaveLength(starts);
 	const questions = async () =>
@@ -547,9 +685,7 @@ test('three rounds end in one question, and the answer decides', async () => {
 	await run('intent.claim', { intent: w.id }, stubborn);
 	await push(w, nextHead());
 	const head = prs.get(w.pr)!.head;
-	await expect(ready({ ...w, head, builder: stubborn })).rejects.toThrow(
-		'stopped: a person stopped'
-	);
+	await expect(ready({ ...w, head, builder: stubborn })).rejects.toThrow('taken_back: a person');
 });
 
 test('READY again and again without a review uses up the rounds too', async () => {
@@ -566,18 +702,60 @@ test('READY again and again without a review uses up the rounds too', async () =
 	expect((await get(w)).asked.answers).toContain('Stop here');
 });
 
-test('a withdrawn delegation starts nothing more', async () => {
-	const w = await delegated();
-	await ready(w);
+test('a withdrawal stops the review and the submission, and giving it back goes on', async () => {
+	for (const make of [delegated, claimed]) {
+		const w = await make();
+		await ready(w);
+		asks = [];
+		await run('intent.delegate', { intent: w.id, to: null }, person);
+		expect((await get(w)).review).toMatchObject({ on: 'person', tap: true });
+		expect((await get(w)).review.says).toStartWith('a person took it back');
+		for (const user of [as(`out-${w.pr}`), person])
+			await expect(review(w, user)).rejects.toThrow('void: ');
+		await clock();
+		expect(await changes(w)).toEqual([]);
+		const hand = as(`hand-${w.pr}`);
+		await run('intent.claim', { intent: w.id }, hand);
+		await expect(run('intent.submit', { intent: w.id, head: w.head }, hand)).rejects.toThrow(
+			'unreviewed_head'
+		);
+		await sql('update claim set holder=null where intent_id=$1', [w.id]);
+		expect(asks).toEqual([]);
+		expect((await goOn(w)).says).toContain('a cloud worker has started');
+		const again = await repair(w, `given-on-${w.pr}`);
+		await ready(again);
+		expect((await review(again, as(`yes-${w.pr}`))).says).toBe('submitted');
+	}
+});
+
+test('a review that waits for a start goes with the withdrawal', async () => {
+	const w = await claimed();
+	await run('agent.brake', { on: true }, person);
+	asks = [];
+	expect((await ready(w)).says).toContain('cloud worker starts are stopped');
+	expect((await get(w)).review.on).toBe('person');
 	await run('intent.delegate', { intent: w.id, to: null }, person);
-	await review(w, as('rev-withdrawn'), {
-		task: taskIn(asks[0]!),
-		verdict: 'findings',
-		summary: `${TRIED} It fails.`
-	});
+	await run('agent.brake', { on: false }, person);
+	for (let n = 0; n < 3; n++) await clock();
+	expect(asks).toEqual([]);
+	expect((await goOn(w)).says).toContain('a cloud worker has started');
+	expect(asks).toEqual([expect.stringContaining('Start intent I-')]);
+});
+
+test('after "Stop here" one tap goes on, and the repair gets its review', async () => {
+	let w = await delegated();
+	for (let n = 1; n <= ROUNDS; n++) {
+		await round(w, `stop-${w.pr}-${n}`);
+		if (n < ROUNDS) w = await repair(w, `stop-rep-${w.pr}-${n}`);
+	}
+	const { asked } = await get(w);
+	await run('intent.decide', { intent: w.id, decision: 'Stop here', question: asked.id }, person);
 	await clock();
-	expect(asks).toHaveLength(1);
-	expect((await get(w)).review.says).toContain('nobody repairs it');
+	expect((await get(w)).review).toMatchObject({ on: 'person', tap: true });
+	expect((await goOn(w)).says).toContain('a cloud worker has started');
+	w = await repair(w, `goes-on-${w.pr}`);
+	expect((await ready(w)).says).toBe('in review · round 1 of 3: a cloud worker reviews it');
+	expect((await review(w, as('at-last'))).says).toBe('submitted');
 });
 
 /** Live's verification of everything submitted, with its outcome. */
@@ -606,7 +784,7 @@ test('a red verification goes back to the builder once, and not into a loop', as
 	for (let n = 0; n < 4; n++) await clock();
 	expect(asks).toHaveLength(2);
 	const { review: now, trace } = await get(w);
-	expect(now.says).toBe('checks failed · round 1 of 3: a cloud worker repairs it');
+	expect(now.says).toBe('checks failed · round 1 of 3: a cloud worker has started');
 	expect(now.findings).toMatch(/^Verification S-\d+ was red\./);
 	expect(
 		trace.filter((t: { title: string }) => t.title.startsWith('Round 1 goes back'))
@@ -644,33 +822,36 @@ test('sixty READY intents: one start each, in order, side by side, and verified 
 	await sql('update delivery.stream set active=null');
 }, 120_000);
 
-test('beyond the hour a review waits in order, and a reviewer may take the next small one', async () => {
-	const first = await delegated();
-	const second = await delegated();
-	const large = await delegated();
+test('beyond the hour a review waits in order, and is counted as a start like any other', async () => {
+	const { roomNow } = await import('../api/ops/start-room');
+	const left = async () => (await roomNow(ctx)).reduce((n, p) => n + p.left, 0);
+	const first = await claimed();
+	const room = await left();
 	await ready(first);
-	const task = taskIn(asks[0]!);
-	// The service is full: ninety starts in this hour.
-	answer = () => new Response(null, { status: 429 });
-	changed.set(
-		large.head,
-		Array.from({ length: 40 }, (_, n) => edit(`src/f${n}.ts`))
+	expect(await left()).toBe(room - 1);
+	const second = await claimed();
+	const third = await claimed();
+	await sql(
+		`insert into forge_outbox(key,kind,adapter,body,task,parked_at,sent_at)
+		 select 'fill:'||p||n,'review','agents','{}',p::text,now(),now() from generate_series(1,3) p, generate_series(1,30) n`
 	);
-	expect((await ready(large)).says).toContain('waits for a free start');
-	expect((await ready(second)).says).toContain('waits for a free start');
-	const me = as('busy-reviewer');
-	const { next } = await review(first, me, { task });
-	expect(next).toMatchObject({ intent: second.id, head: second.head });
-	expect((await review(second, me, { task: next.task })).next).toBeNull(); // the large one needs its own
-	expect(await changes(second)).toEqual([{ head: second.head, state: 'ready' }]);
-	await expect(review(large, me, { task: next.task })).rejects.toThrow('task_over');
-	answer = () => new Response(null);
-	await sql("update forge_outbox set not_before=now() where error='waiting'");
+	expect(await left()).toBe(0);
 	asks = [];
+	for (const w of [second, third])
+		expect((await ready(w)).says).toContain('the reviewer waits for a free start');
+	expect((await get(second)).review.on).toBe('others');
+	expect(asks).toEqual([]);
+	await sql("delete from forge_outbox where key like 'fill:%'");
 	await clock();
-	expect(asks).toEqual([expect.stringContaining(`at ${large.head}`)]);
-	const { trace } = await get(large);
+	expect(asks.map((a) => a.match(/at ([0-9a-f]{40})/)![1])).toEqual([second.head, third.head]);
+	const { trace } = await get(third);
 	expect(trace.some((t: { title: string }) => t.title === 'Cloud reviewer started')).toBe(true);
+	// What it needs first does not keep a review waiting. It keeps the submission waiting.
+	const need = await run('intent.create', { title: 'First' });
+	const needs = await claimed();
+	await run('intent.needs', { intent: needs.id, needs: [{ intent: need.id }] }, needs.builder);
+	expect((await ready(needs)).says).toContain('a cloud worker reviews it');
+	expect((await review(needs, as('of-needs'))).says).toContain('waits for I-');
 });
 
 const ARTIFACT = '4'.repeat(64);
@@ -697,56 +878,197 @@ async function signed(tip: string) {
 		);
 	};
 }
-/** What refuses the signature of a changed check: api/ops/policy.ts, delivery_busy. */
-const busy = async () =>
-	(
-		await sql(`select 1 where exists(select from delivery.change where state in ('ready','checking'))
- or exists(select from delivery.snapshot where state='green' and id>coalesce((select max(snapshot) from delivery.release where observed is not null),0))`)
-	).length > 0;
-async function approved(files?: File[]) {
+async function approved() {
 	const w = await claimed();
-	if (files) changed.set(w.head, files);
 	await ready(w);
 	await review(w, as(`approves-${w.pr}`));
 	return w;
 }
 
-test('a change on next and a signature for the delivery can never block each other', async () => {
+test('an approved commit is submitted at once, while a release installs and after a slow one too', async () => {
 	const { BOARD_SQL } = await import('../api/ops/intents');
 	const { columnOf } = await import('../src/lib/stages');
-	const column = async (w: Work) => {
-		const card = (await sql(BOARD_SQL)).find((c) => c.id === w.id);
-		return columnOf(card, false);
-	};
-	const before = await approved();
-	expect(await changes(before)).toHaveLength(1);
+	await approved();
 	const confirm = await signed(sha(5001));
-
-	// A release is being installed and its time is open: it may turn out too slow.
 	const during = await approved();
-	expect((await get(during)).review.says).toBe(
-		'approved · round 1 of 3, waits for the release that is being installed'
-	);
-	expect(await column(during)).toBe('merged');
-	await confirm(900);
-	await pass();
-	await pass();
-	const says = (await get(during)).review.says;
-	expect(says).toContain('waits for the change that makes the delivery fast again');
-	expect(await changes(during)).toEqual([]);
-	expect(await busy()).toBe(false); // so the owner can sign the changed check now
-
-	const repairs = await approved([edit('api/ops/advance.ts')]);
-	expect(await changes(repairs)).toEqual([{ head: repairs.head, state: 'ready' }]);
-	await pass();
 	expect(await changes(during)).toEqual([{ head: during.head, state: 'ready' }]);
-	const both = await signed(sha(5002)); // one snapshot carries the repair and what waited for it
-	await both(60);
-	expect(await busy()).toBe(false);
-
-	// Nothing is held any more once a delivery was fast enough.
+	await confirm(900);
+	const { slowDelivery } = await import('../api/ops/delivery-time');
+	expect(await slowDelivery(ctx)).not.toBeNull(); // the card warns of it, and nothing is held
 	const after = await approved();
 	expect(await changes(after)).toEqual([{ head: after.head, state: 'ready' }]);
+	const card = (await sql(BOARD_SQL)).find((c) => c.id === after.id);
+	expect(columnOf(card, false)).toBe('merged');
+});
+
+/** What an agent does with an intent somebody took back or stopped. */
+const revives = async (w: { id: string }, user: User) =>
+	run('intent.delegate', { intent: w.id, to: 'cloud-worker' }, user);
+const { asMaia } = await import('../api/principal');
+
+test("a person's no is undone by a person only, however late, and the old approval stays void", async () => {
+	const name = async (w: { id: string }) => (await get(w)).name as string;
+	for (const how of ['withdrawn', 'stopped'] as const) {
+		let w = await claimed();
+		if (how === 'withdrawn') {
+			await ready(w);
+			const { id: todo } = await run('todo.add', { intent: w.id, title: 'Holds it' });
+			await review(w, as(`yes-${w.pr}`));
+			await run('intent.delegate', { intent: w.id, to: null }, person);
+			await run('todo.update', { id: todo, done: true });
+		} else {
+			for (let n = 1; n <= ROUNDS; n++) {
+				await ready(w);
+				const summary = `${TRIED} Broken.`;
+				await review(w, as(`no-${w.pr}-${n}`), { verdict: 'findings', summary });
+				if (n === ROUNDS) break;
+				await run('intent.claim', { intent: w.id }, w.builder);
+				const head = nextHead();
+				await push(w, head);
+				w = { ...w, head };
+			}
+			const { asked } = await get(w);
+			const answer = { intent: w.id, decision: 'Stop here', question: asked.id };
+			await run('intent.decide', answer, person);
+		}
+		asks = [];
+		const other = as(`known-${w.pr}`);
+		await run('trace.append', { intent: w.id, kind: 'note', title: 'Here' }, other);
+		for (const minutes of [0, 31, 60 * 24 * 30]) {
+			await sql("update trace set at=at-make_interval(mins=>$1) where data->>'fact' is not null", [
+				minutes
+			]);
+			for (const user of [w.builder, other, asMaia(w.builder, `Give ${await name(w)} back`)])
+				await expect(revives(w, user)).rejects.toThrow('person_only');
+			// A person who writes to her about something else has not said it either.
+			await expect(revives(w, asMaia(person, 'How is the weather?'))).rejects.toThrow(
+				'person_only'
+			);
+			await clock();
+		}
+		// Nor does the builder get round it with a new READY.
+		await run('intent.claim', { intent: w.id }, w.builder);
+		const head = nextHead();
+		await push(w, head);
+		await expect(ready({ ...w, head })).rejects.toThrow('taken_back');
+		await sql('update claim set holder=null where intent_id=$1', [w.id]);
+		await push(w, w.head);
+		expect([asks, await changes(w)]).toEqual([[], []]);
+
+		// The person does, here through avenMAIA. The old yes stays void: it takes a READY and a verdict.
+		const given = await revives(w, asMaia(person, `Give ${await name(w)} to a worker again`));
+		expect(given.says).toContain('a cloud worker');
+		expect(given.says).not.toContain('withdrawn');
+		for (let n = 0; n < 3; n++) await clock();
+		expect(asks).toEqual([expect.stringContaining('Start intent I-')]);
+		expect(await changes(w)).toEqual([]);
+		const again = await repair(w, `back-${w.pr}`);
+		await ready(again);
+		expect((await review(again, as(`new-yes-${w.pr}`))).says).toBe('submitted');
+	}
+});
+
+test('rounds are counted per intent, and only the answer to the question starts them again', async () => {
+	let w = await claimed();
+	for (let n = 1; n <= ROUNDS; n++) {
+		expect((await ready(w)).round).toBe(n);
+		// Its own withdrawal, or a person's who gives it on, is no new count.
+		if (n === 2) {
+			await run('intent.delegate', { intent: w.id, to: null }, person);
+			await goOn(w);
+			w = await repair(w, `given-${w.pr}`);
+			continue;
+		}
+		const other = as(`takes-${w.pr}-${n}`);
+		await run('trace.append', { intent: w.id, kind: 'note', title: 'Here' }, other);
+		await sql("update trace set at=at-interval '1 day' where session=$1", [other.session]);
+		await run('intent.delegate', { intent: w.id, to: null }, other);
+		await run('intent.claim', { intent: w.id }, w.builder);
+		const head = nextHead();
+		await push(w, head);
+		w = { ...w, head };
+	}
+	const reviews = () => told.filter((t) => t.startsWith('Review') && t.includes(w.id)).length;
+	expect(reviews()).toBe(ROUNDS);
+	for (let n = 0; n < 3; n++) await expect(ready(w)).rejects.toThrow('rounds_used');
+	await clock();
+	expect(reviews()).toBe(ROUNDS);
+	const { asked } = await get(w);
+	const answer = { intent: w.id, decision: 'Three more rounds', question: asked.id };
+	await run('intent.decide', answer, person);
+	expect((await ready(w)).round).toBe(1);
+});
+
+test('what decides is read under the lock its writers take: a withdrawal or a READY in between wins', async () => {
+	// Everything was read, and before live has its lock somebody else is faster.
+	const meanwhile = async (w: Work, change: () => Promise<unknown>) => {
+		const { submitReviewed } = await import('../api/ops/submission');
+		const db = {
+			...ctx.db,
+			query: ctx.db.query,
+			transaction: async (fn: never) => {
+				await change();
+				return ctx.db.transaction(fn);
+			}
+		} as typeof ctx.db;
+		const by = { branch: w.branch, pr: w.pr, token: null };
+		return submitReviewed({ ...ctx, db }, w.id, { head: w.head }, by);
+	};
+	const held = async () => {
+		const w = await claimed();
+		await ready(w);
+		const { id: todo } = await run('todo.add', { intent: w.id, title: 'Holds it' });
+		await review(w, as(`approves-${w.pr}`));
+		return { w, free: () => run('todo.update', { id: todo, done: true }) };
+	};
+	const first = await held();
+	await first.free();
+	await expect(
+		meanwhile(first.w, () => run('intent.delegate', { intent: first.w.id, to: null }, person))
+	).rejects.toThrow('unreviewed_head');
+	expect(await changes(first.w)).toEqual([]);
+
+	const second = await held();
+	await second.free();
+	const head = nextHead();
+	await run('intent.claim', { intent: second.w.id }, second.w.builder);
+	await expect(
+		meanwhile(second.w, async () => {
+			await push(second.w, head);
+			await ready({ ...second.w, head });
+			await push(second.w, second.w.head);
+		})
+	).rejects.toThrow('unreviewed_head');
+	expect(await changes(second.w)).toEqual([]);
+	// The newer commit goes its way, and nothing unapprovable stands before later releases.
+	await push(second.w, head);
+	expect((await review({ ...second.w, head }, as('the-newer'))).says).toBe('submitted');
+	expect(await changes(second.w)).toEqual([{ head, state: 'ready' }]);
+});
+
+test('taken back after its verification, the same commit is approved again and releases go on', async () => {
+	const { REVIEW_MEMBERS, assertApproved } = await import('../api/ops/admission');
+	const w = await approved();
+	const snapshot = await verify(true, sha(6101));
+	const own = async () =>
+		(await sql(`select ${REVIEW_MEMBERS} as members`, [snapshot]))[0].members.filter(
+			(m: { intent: string }) => m.intent === w.id
+		);
+	await assertApproved(forge, await own());
+	await run('intent.delegate', { intent: w.id, to: null }, person);
+	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
+	await goOn(w);
+	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
+	const worker = as(`again-${w.pr}`);
+	await run('intent.claim', { intent: w.id, task: taskIn(asks.at(-1)!) }, worker);
+	await push(w, nextHead());
+	const other = { ...w, head: prs.get(w.pr)!.head, builder: worker };
+	await expect(ready(other)).rejects.toThrow('submitted: ');
+	await push(w, w.head);
+	await ready({ ...w, builder: worker });
+	expect((await review(w, as('approves-again'))).says).toBe('submitted');
+	await assertApproved(forge, await own());
+	expect(await changes(w)).toEqual([{ head: w.head, state: 'verified' }]);
 });
 
 test('both roles read one list of questions, and live asks exactly that list', async () => {
@@ -773,7 +1095,7 @@ test('the approval is read again at signing and deployment, for the same head, r
 	const signedFor = await members();
 	const mine = signedFor.filter((m: { intent: string }) => m.intent === w.id);
 	expect(mine).toMatchObject([
-		{ head: w.head, verdict: { data: { verdict: 'ready', head: w.head } } }
+		{ head: w.head, live: { head: w.head, taken: false, verdict: { data: { verdict: 'ready' } } } }
 	]);
 	await assertApproved(forge, mine);
 
@@ -789,9 +1111,31 @@ test('the approval is read again at signing and deployment, for the same head, r
 	prs.set(w.pr, { branch: w.branch, head: w.head });
 	await assertApproved(forge, mine);
 
+	// A question asked after the submission stops every later stage, and the card says so. The answer
+	// brings the very same approval back. A withdrawal stops them too, and its approval stays void.
+	const own = async () => (await members()).filter((m: { intent: string }) => m.intent === w.id);
+	await run('intent.ask', { intent: w.id, question: 'Is the old row kept?' });
+	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
+	expect((await get(w)).review).toMatchObject({ on: 'person' });
+	const { asked } = await get(w);
+	await run('intent.decide', { intent: w.id, decision: 'Yes', question: asked.id }, person);
+	expect(await own()).toEqual(mine);
+	await run('intent.delegate', { intent: w.id, to: null }, person);
+	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
+	expect((await get(w)).review.says).toStartWith('a person took it back');
+	await goOn(w);
+	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
+	const worker = as(`once-more-${w.pr}`);
+	await run('intent.claim', { intent: w.id, task: taskIn(asks.at(-1)!) }, worker);
+	await ready({ ...w, builder: worker });
+	await review(w, as(`approves-again-${w.pr}`));
+	await assertApproved(forge, await own());
+	const settledFor = await members();
+	const renewed = settledFor.filter((m: { intent: string }) => m.intent === w.id);
+
 	// A verdict changed after the fact is another approval, and so is one by another session.
 	const { trace } = await get(w);
-	const verdict = trace.find((t: { title: string }) => t.title.startsWith('Review 1')).id;
+	const verdict = trace.find((t: { title: string }) => t.title.startsWith('Review 2')).id;
 	for (const change of [
 		`data=data||'{"verdict":"findings"}'`,
 		`data=data||'{"round":7}'`,
@@ -800,7 +1144,7 @@ test('the approval is read again at signing and deployment, for the same head, r
 		const [was] = await sql('select session,data from trace where id=$1', [verdict]);
 		await sql(`update trace set ${change} where id=$1`, [verdict]);
 		const now = (await members()).filter((m: { intent: string }) => m.intent === w.id);
-		expect(now).not.toEqual(mine);
+		expect(now).not.toEqual(renewed);
 		await expect(assertApproved(forge, now)).rejects.toThrow('unreviewed_head');
 		await sql('update trace set session=$2,data=$3 where id=$1', [
 			verdict,
@@ -808,7 +1152,33 @@ test('the approval is read again at signing and deployment, for the same head, r
 			JSON.stringify(was.data)
 		]);
 	}
-	expect(await members()).toEqual(signedFor);
+	expect(await members()).toEqual(settledFor);
+});
+
+test('taken back after the signature, it installs only with a new approval the signer can renew', async () => {
+	const { REVIEW_MEMBERS, currentApprovals, releaseBasis } = await import('../api/ops/admission');
+	const w = await approved();
+	const confirm = await signed(sha(6301));
+	const [{ snapshot }] = await sql(
+		'select max(snapshot)::text as snapshot from delivery.release where receipt is not null'
+	);
+	const members = async () =>
+		(await sql(`select ${REVIEW_MEMBERS} as members`, [snapshot]))[0].members;
+	const [basis, before] = [
+		releaseBasis(await members()),
+		await currentApprovals(forge, await members())
+	];
+	await run('intent.delegate', { intent: w.id, to: null }, person);
+	await expect(currentApprovals(forge, await members())).rejects.toThrow('unreviewed_head');
+	await goOn(w);
+	const worker = as(`signed-again-${w.pr}`);
+	await run('intent.claim', { intent: w.id, task: taskIn(asks.at(-1)!) }, worker);
+	await ready({ ...w, builder: worker });
+	expect((await review(w, as('after-signature'))).says).toBe('submitted');
+	// What was signed is the same, and the approval is another: that is what a renewal signs.
+	expect(releaseBasis(await members())).toBe(basis);
+	expect(await currentApprovals(forge, await members())).not.toEqual(before);
+	await confirm(60);
 });
 
 test('findings are no approval for anyone, not by hand and not for the next head', async () => {
@@ -829,4 +1199,42 @@ test('findings are no approval for anyone, not by hand and not for the next head
 	await push(w, head);
 	await expect(submit(head)).rejects.toThrow('unreviewed_head');
 	expect(await changes(w)).toEqual([]);
+});
+
+test('an approval is for its own commit: another one on the same branch is not approved by it', async () => {
+	const w = await claimed();
+	await ready(w);
+	const { id: todo } = await run('todo.add', { intent: w.id, title: 'Keeps it outside' });
+	await review(w, as('approves-this-one'));
+	const hand = as('brings-another');
+	await run('intent.claim', { intent: w.id }, hand);
+	await run('todo.update', { id: todo, done: true }, hand);
+	const head = nextHead();
+	await push(w, head);
+	await expect(run('intent.submit', { intent: w.id, head }, hand)).rejects.toThrow(
+		'unreviewed_head'
+	);
+	await pass();
+	expect(await changes(w)).toEqual([]);
+});
+
+test('by hand no more is submitted than live would: a question, and a branch that is none', async () => {
+	const w = await claimed();
+	await ready(w);
+	const { id: todo } = await run('todo.add', { intent: w.id, title: 'Holds it' });
+	await review(w, as('says-yes'));
+	const hand = as('hand-in');
+	await run('intent.claim', { intent: w.id }, hand);
+	await run('todo.update', { id: todo, done: true }, hand);
+	const submit = () => run('intent.submit', { intent: w.id, head: w.head }, hand);
+	await run('intent.ask', { intent: w.id, question: 'Really?' }, hand);
+	await expect(submit()).rejects.toThrow('not_ready');
+	const { asked } = await get(w);
+	await run('intent.decide', { intent: w.id, decision: 'Yes', question: asked.id }, person);
+	await run('intent.update', { intent: w.id, branch: 'next' }, hand);
+	await expect(submit()).rejects.toThrow('bad_branch');
+	expect((await pass()).submitted).toBe(0);
+	expect((await get(w)).review.says).toContain('its branch is not a feature branch');
+	await run('intent.update', { intent: w.id, branch: w.branch }, hand);
+	expect((await submit()).revision_state).toBe('ready');
 });

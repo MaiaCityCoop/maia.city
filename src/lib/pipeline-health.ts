@@ -10,7 +10,19 @@ export type HealthSignal = {
 	measured_at: string;
 	recorded_at: string | null;
 };
-export type PipelineHealth = { window_hours: number; signals: HealthSignal[] };
+export type PipelineHealth = {
+	window_hours: number;
+	/** I-447: since when the clock or the watcher has not run; null while both do. */
+	stopped: string | null;
+	signals: HealthSignal[];
+};
+
+/** The card's first line when no signal speaks for itself. A stopped watcher calls nothing healthy. */
+export function healthHead({ stopped, signals }: PipelineHealth) {
+	if (stopped) return { text: stopped, bad: true };
+	if (!signals.length || signals.some((s) => s.crossed)) return null;
+	return { text: `All ${signals.length} signals are within their thresholds.`, bad: false };
+}
 
 /** One line per signal: crossed first, then the rest in the watcher's order. */
 export function healthLines(h: PipelineHealth) {
@@ -18,6 +30,7 @@ export function healthLines(h: PipelineHealth) {
 	return rows.map((s) => ({
 		name: s.name,
 		crossed: s.crossed,
+		why: s.evidence,
 		text: `${s.name.replace(/_/g, ' ')}: ${s.value ?? '?'} (threshold ${s.threshold})`
 	}));
 }

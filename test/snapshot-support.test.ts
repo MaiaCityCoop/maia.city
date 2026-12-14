@@ -7,7 +7,9 @@ import { scannerTree } from './helpers/scanner-tree';
 import { verifySupport } from '../delivery/support';
 import { checkout } from '../delivery/checkout';
 import { compose } from '../delivery/compose';
+import { resolution } from '../api/gates/pinned';
 import type { Bound } from '../api/gates/snapshot';
+import { LANES } from '../scripts/ci-lanes';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-support-'));
 const git = fixtureGit(dir, 'Local');
@@ -269,4 +271,13 @@ test('existing verification commands cannot be removed or replaced while unrelat
 		put('package.json', JSON.stringify(pkg));
 		expect(allows(commit())).toBe(allowed);
 	}
+});
+
+test('every script a CI lane runs is held to the tool on main', () => {
+	for (const name of LANES.flat()) {
+		const was = resolution(JSON.stringify({ scripts: { [name]: 'a' } }));
+		expect(resolution(JSON.stringify({ scripts: { [name]: 'b' } })), name).not.toBe(was);
+	}
+	const own = (dev: string) => resolution(JSON.stringify({ scripts: { dev } }));
+	expect(own('a')).toBe(own('b'));
 });

@@ -1,69 +1,65 @@
 // I-462: the independent review of one READY commit, recorded on live. It is the approval: bound to
-// the exact head, the pull request and the reviewing session (api/ops/admission.ts). Whoever built
-// the intent, or ever held it, cannot give it.
+// the exact head, the pull request and the reviewing session (api/ops/admission.ts). Two can give it:
+// the one session live itself started for exactly this READY, and a person. Sessions name
+// themselves, so nothing a session says about itself counts. What counts is the task only the
+// started reviewer was told.
 import * as z from 'zod';
 import { isAgent } from '../access';
-import { reviewerState, reviewText, WAITING } from '../shared';
+import { ASKING, nextStep, WAITING } from '../shared';
 import { requireLiveDelivery } from './delivery';
+import { keepPr } from './github-events';
 import { holderOf, intentId, intentKey, lockIntent } from './intent-edit';
 import { defineOp, OpError, type OpContext } from './registry';
 import { standingOf, type Standing } from './reviews';
 import { drive } from './self-drive';
-import { nextReview } from './review-next';
 import { appendTrace } from './trace';
 import { transaction } from './tx';
 import { needSession } from './worker-sessions';
 
-/** Sessions live knows as builders of intent $1: they held it, said READY, or had a task of it. */
+/** Whoever held intent $1, said READY for it or had a task to build it: $2 the holder, $3 the name. */
 const BUILT = `SELECT 1 FROM ref r JOIN trace t ON t.id = r.from_id
  WHERE r.to_id = $1::uuid AND r.rel = 'about' AND (t.data->>'fact' = 'ready' AND $2 IN (t.data->>'by', t.session)
   OR (CASE WHEN t.session IS NULL THEN $2 LIKE 'user:%' AND t.actor = $3 ELSE t.session = $2 END)
    AND t.title LIKE 'Claimed by %')
- UNION ALL SELECT 1 FROM claim WHERE intent_id = $1::uuid AND holder = $2
- UNION ALL SELECT 1 FROM forge_outbox o WHERE o.kind IN ('start', 'tell') AND o.body->>'intent' = $1::uuid::text
-  AND (o.body->>'session' = $2 OR coalesce(o.body->'sessions', '[]') ? $2 OR o.id::text = $4)`;
+ UNION ALL SELECT 1 FROM claim WHERE intent_id = $1::uuid AND holder = $2`;
 
-/** A builder that live started could come back under a fresh name. Only a known session is let in. */
-const UNKNOWN = `SELECT 1 FROM forge_outbox o WHERE o.kind = 'start' AND o.body->>'intent' = $1::uuid::text
- AND o.parked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM trace t WHERE t.session = $2 AND t.at < o.parked_at)`;
-
-/** The reviewer live started has the review. Anyone else only when there is none, or it is lost. */
+/**
+ * Lets in a person, and the reviewer live started: the first session that shows the task id has the
+ * task for good. The id is written in its start text and nowhere else (api/ops/starts.ts).
+ */
 async function assertReviewer(t: OpContext, r: Standing, task: string | undefined) {
 	const me = holderOf(t);
-	const [built] = await t.db.query(BUILT, [r.intent_id, me, t.user.name, task ?? '']);
+	if (isAgent(t.user)) {
+		const [mine] = await t.db.query(
+			`UPDATE forge_outbox SET body = body || jsonb_build_object('session', $3::text),
+			  error = NULL, sent_at = coalesce(sent_at, now())
+			 WHERE id = $1 AND kind = 'review' AND body->>'of' = $2 AND parked_at IS NOT NULL
+			  AND coalesce(error, '') NOT LIKE 'withdrawn%' AND coalesce(error, '') NOT LIKE 'refused%'
+			  AND NOT (coalesce(error, '') = '${ASKING}' AND parked_at > now() - interval '2 minutes')
+			  AND coalesce(body->>'session', $3) = $3
+			  AND NOT EXISTS (SELECT 1 FROM forge_outbox n WHERE n.kind = 'review' AND n.body->>'of' = $2 AND n.seq > forge_outbox.seq)
+			 RETURNING id`,
+			[task ?? null, r.ready, me]
+		);
+		if (!mine)
+			throw new OpError(
+				403,
+				'not_reviewer: only the reviewer live started for this READY, or a person, may review it. Stop here'
+			);
+	}
+	const [built] = await t.db.query(BUILT, [r.intent_id, me, t.user.name]);
 	if (built) throw new OpError(403, 'own_work: whoever built or held this intent cannot review it');
-	const [given] = await t.db.query<{ id: string; session: string | null }>(
-		"SELECT id, body->>'session' AS session FROM forge_outbox WHERE key = 'review:' || $1",
-		[r.ready]
-	);
-	const mine = !!given && (given.session ? given.session === me : given.id === task);
-	if (mine) return given.id;
-	if (task) throw new OpError(403, 'task_over: this review was given to someone else. Stop here');
-	const state = reviewerState(r.reviewer);
-	if (state === 'started' || state === 'asking')
-		throw new OpError(
-			403,
-			'in_review: a reviewer that live started has it. Another session may take over once that one is silent for an hour'
-		);
-	if (!isAgent(t.user)) return null;
-	const [unknown] = await t.db.query(UNKNOWN, [r.intent_id, me]);
-	if (unknown)
-		throw new OpError(
-			403,
-			'maybe_builder: a cloud worker built this and live never heard from this session before it. A session live knows, or a person, may review it'
-		);
-	return null;
 }
 
-const LATE = 'reviewed: this commit has its review';
-
-/** The newest READY, still without a verdict and still the head of the open pull request. */
+/** The newest READY, still without a verdict and still to be submitted. */
 async function reviewable(ctx: OpContext, id: string, head: string) {
 	const r = await standingOf(ctx, id);
 	if (!r) throw new OpError(400, 'no_ready: nobody said READY for this intent');
 	if (r.head !== head)
 		throw new OpError(400, `moved: READY now names ${r.head}. Review that commit, not ${head}`);
-	if (r.verdict || r.revision_head === head) throw new OpError(400, LATE);
+	if (r.marks.voided)
+		throw new OpError(400, 'void: this READY was taken back. It takes a new one to be reviewed');
+	if (r.verdict) throw new OpError(400, 'reviewed: this commit has its review');
 	return r;
 }
 
@@ -71,6 +67,7 @@ async function stillOpen(ctx: OpContext, r: Standing) {
 	const forge = ctx.ports.forge;
 	if (!forge) throw new OpError(400, 'no_forge');
 	const facts = (await forge.pulls([r.pr_number], true))[r.pr_number];
+	if (facts) await keepPr(ctx, r.pr_number, facts.open?.head ?? null, facts);
 	if (facts?.open?.head !== r.head || facts.open.branch !== r.branch)
 		throw new OpError(
 			400,
@@ -83,7 +80,7 @@ export const reviewOps = [
 		name: 'intent.review',
 		kind: 'mutation',
 		description:
-			"Record the one verdict on a READY commit you did not build: ready, or findings with what to repair. summary says what you tried and what happened, or the findings with file and line. Read intent.get first: its review holds the exact head, the builder's answers and what earlier rounds said. task is the id your start text names. proposes adds a question the shared list should have asked, as a proposal a person sees. Live binds the verdict to this head and to your session. ready makes live submit it at once, findings go back to the builder. The answer may carry next: another small review to do in this session.",
+			"Record the one verdict on a READY commit: ready, or findings with what to repair. Only the reviewer live started for this READY may, with the task id its start text names, or a person who did not build it. summary says what you tried and what happened, or the findings with file and line. Read intent.get first: its review holds the exact head, the builder's answers and what earlier rounds said. proposes adds a question the shared list should have asked, as a proposal a person sees. Live binds the verdict to this READY and to your session. ready makes live submit it at once, findings go back to the builder.",
 		input: z.object({
 			intent: intentKey,
 			head: z.string().regex(/^[0-9a-f]{40}$/),
@@ -94,20 +91,19 @@ export const reviewOps = [
 		}),
 		run: async (ctx, i) => {
 			requireLiveDelivery();
-			if (isAgent(ctx.user)) needSession(ctx);
+			needSession(ctx);
 			const id = await intentId(ctx, i.intent);
 			// GitHub is asked before the lock. What it said is checked again when live submits.
 			await stillOpen(ctx, await reviewable(ctx, id, i.head));
-			const task = await transaction(ctx, async (t) => {
+			await transaction(ctx, async (t) => {
 				await lockIntent(t, id);
 				const r = await reviewable(t, id, i.head);
-				const given = await assertReviewer(t, r, i.task);
+				await assertReviewer(t, r, i.task);
+				// A person was faster than the start: nobody needs to be asked any more.
 				await t.db.query(
-					`UPDATE forge_outbox SET sent_at = coalesce(sent_at, now()),
-					  error = CASE WHEN error = '${WAITING}' THEN 'withdrawn: reviewed' ELSE error END,
-					  body = CASE WHEN $2::uuid IS NULL THEN body ELSE body || jsonb_build_object('session', $3::text) END
-					 WHERE key = 'review:' || $1`,
-					[r.ready, given, holderOf(t)]
+					`UPDATE forge_outbox SET error = 'withdrawn: reviewed', sent_at = now()
+					 WHERE kind = 'review' AND body->>'of' = $1 AND error = '${WAITING}'`,
+					[r.ready]
 				);
 				const ready = i.verdict === 'ready';
 				await appendTrace(t, {
@@ -116,7 +112,6 @@ export const reviewOps = [
 					title: `Review ${r.round}: ${ready ? 'ready' : 'changes asked'} at ${i.head.slice(0, 8)}`,
 					summary: i.summary,
 					outcome: ready ? 'ok' : 'fail',
-					correlation: given ?? undefined,
 					data: {
 						fact: 'review',
 						of: r.ready,
@@ -124,8 +119,7 @@ export const reviewOps = [
 						pr: r.pr_number,
 						verdict: i.verdict,
 						round: r.round,
-						...(t.user.session ? {} : { by: holderOf(t) }),
-						started: !!given
+						by: isAgent(t.user) ? 'reviewer' : 'person'
 					}
 				});
 				if (i.proposes)
@@ -137,15 +131,10 @@ export const reviewOps = [
 						outcome: 'open',
 						subject: 'review:questions'
 					});
-				return given;
 			});
 			await drive(ctx, id);
 			const r = (await standingOf(ctx, id))!;
-			return {
-				id: r.verdict!.id,
-				says: reviewText(r, r),
-				next: task ? await nextReview(ctx) : null
-			};
+			return { id: r.verdict!.id, says: nextStep(r, r).says };
 		}
 	})
 ];

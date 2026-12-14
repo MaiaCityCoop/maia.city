@@ -11,11 +11,10 @@ export const CAPACITY = {
 		 */
 		startsPerTaskHour: 30,
 		/**
-		 * An agent starts one intent for one purpose once in this time. A person may sooner. Live
-		 * itself starts one review for each READY and one repair for each commit sent back, whatever
-		 * the time: those are bounded by the rounds (api/ops/self-drive.ts, I-462).
+		 * An agent starts one intent once in this time. A person may sooner. Reviews and repairs are
+		 * live's own starts: the rounds bound them (api/shared/review.ts, I-462).
 		 */
-		againAfterMinutes: { build: 30, review: 0, repair: 0 } satisfies Record<Purpose, number>,
+		againAfterMinutes: { build: 30 } satisfies Partial<Record<Purpose, number>>,
 		/**
 		 * Starts look wrong when this many in a row were refused or never claimed by then. Until then
 		 * live cannot know, so all the room of the hour may be used first.

@@ -124,7 +124,7 @@ test('no agent answers a question, and none can claim to relay', async () => {
 
 test('avenMAIA passes on only what the person wrote to her in that turn', async () => {
 	const { provide } = local;
-	const chat = async (message: string, decision: string, relay = true) => {
+	const chat = async (message: string, decision: string, relay = true, by?: User) => {
 		const id = await asked(`Loosen ${message}?`);
 		const [{ id: question }] = await live(id);
 		const call = { op: 'intent.decide', input: { intent: id, decision, relay, question } };
@@ -148,7 +148,7 @@ test('avenMAIA passes on only what the person wrote to her in that turn', async 
 				receiptId: null
 			})
 		} as never);
-		await run('maia.chat', { message });
+		await run('maia.chat', { message }, by);
 		provide('ai', null as never);
 		return get(id);
 	};
@@ -158,6 +158,9 @@ test('avenMAIA passes on only what the person wrote to her in that turn', async 
 		['No, leave it', 'No', false]
 	] as const)
 		expect((await chat(message, decision, relay)).needs_decision, message).not.toBeNull();
+	// What an agent writes to her is the agent's word, however it is put: she is no way around a person.
+	for (const by of [asker, other])
+		expect((await chat('No, leave it', 'No, leave it', true, by)).needs_decision).not.toBeNull();
 	const told = await chat('Tell them: no, leave it.', 'No, leave it');
 	expect(told.needs_decision).toBeNull();
 	expect(told.trace[0]).toMatchObject({
@@ -166,6 +169,38 @@ test('avenMAIA passes on only what the person wrote to her in that turn', async 
 		agent: 'avenMAIA'
 	});
 	expect(await call(asker)).toEqual([expect.stringContaining('(Ada, relayed by avenMAIA)')]);
+});
+
+test('an agent that talks to avenMAIA still gets the answer to its question', async () => {
+	const id = await asked('Blue or red?');
+	const [{ id: question }] = await live(id);
+	await run('intent.decide', { intent: id, decision: 'Blue', question });
+	const replies = [
+		{
+			content: null,
+			tool_calls: [
+				{
+					id: 'c1',
+					type: 'function',
+					function: {
+						name: 'execute',
+						arguments: JSON.stringify({ calls: [{ op: 'intent.list', input: { limit: 1 } }] })
+					}
+				}
+			]
+		},
+		{ content: 'Hello.' }
+	];
+	local.provide('ai', {
+		chat: async () => ({
+			message: { role: 'assistant', ...replies.shift()! },
+			verified: true,
+			receiptId: null
+		})
+	} as never);
+	await run('maia.chat', { message: 'Hi' }, asker);
+	local.provide('ai', null as never);
+	expect(await call(asker)).toEqual([expect.stringContaining('Blue')]);
 });
 
 test('the card and the intent page answer with one tap or a few words', async () => {

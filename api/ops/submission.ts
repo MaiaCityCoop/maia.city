@@ -6,8 +6,8 @@ import {
 	assertPolicyCoverage,
 	dependencies,
 	eligibleApproval,
-	LIVE_VERDICT,
-	type Verdict
+	LIVE_REVIEW,
+	type LiveReview
 } from './admission';
 import { editing, holderOf } from './intent-edit';
 import { waitsOf } from './needs';
@@ -16,7 +16,10 @@ import { reserveBranch } from './pr-ownership';
 import { OpError, type OpContext } from './registry';
 import { appendTrace } from './trace';
 import { transaction } from './tx';
+import { isAgent } from '../access';
+import type { PrFacts } from '../forge';
 import { RULE_SCORES_BRANCH } from '../forge-pr';
+import { LIVE } from '../principal';
 
 const PROTECTED = new Set(['main', 'next', 'live', RULE_SCORES_BRANCH]);
 
@@ -39,30 +42,35 @@ async function retryOnBase(ctx: OpContext, revision: string, base: string) {
 	if (!row) throw new OpError(400, 'retry_unavailable');
 }
 
-async function reviewedHead(
+/** What GitHub says of the pull request. Read without a lock: it is another system's answer. */
+async function readPulls(
 	ctx: OpContext,
-	id: string,
-	pr: number,
-	target: number,
-	branch: string,
-	head: string
+	{ pr, target, branch, head }: { pr: number; target: number; branch: string; head: string }
 ) {
-	// Read GitHub without holding a database lease lock. Recheck the PR and holder inside the edit.
 	const forge = ctx.ports.forge;
 	if (!forge) throw new OpError(400, 'no_forge');
-
 	const facts = await forge.pulls(target === pr ? [pr] : [pr, target], true);
 	const closed = facts[pr]?.closed;
 	if (target !== pr && (!closed || closed.branch !== branch || closed.head !== head))
 		throw new OpError(403, 'unreviewed_head');
-	const [{ verdict }] = await ctx.db.query<{ verdict: Verdict | null }>(
-		`SELECT ${LIVE_VERDICT('$1::uuid', '$2', '$3::int')} AS verdict`,
-		[id, head, target]
+	return facts[target];
+}
+
+/** Live's own side of the approval. The caller holds the intent's row, as whoever writes it does. */
+async function approvalNow(
+	t: OpContext,
+	id: string,
+	facts: PrFacts | undefined,
+	{ target, branch, head }: { target: number; branch: string; head: string }
+) {
+	const [{ live }] = await t.db.query<{ live: LiveReview | null }>(
+		`SELECT ${LIVE_REVIEW('$1::uuid')} AS live`,
+		[id]
 	);
-	const approval = eligibleApproval(facts[target], verdict);
+	const approval = eligibleApproval(facts, target, live);
 	if (!approval || approval.head !== head || approval.branch !== branch || !approval.review)
 		throw new OpError(403, 'unreviewed_head');
-	return approval;
+	return { approval, ready: live?.ready };
 }
 
 type Admitted = {
@@ -147,7 +155,7 @@ function assertFollows(
 		pr: number;
 		target: number;
 		review: string;
-		approval: Awaited<ReturnType<typeof reviewedHead>>;
+		approval: Awaited<ReturnType<typeof approvalNow>>['approval'];
 		deps: Awaited<ReturnType<typeof submissionDependencies>>;
 	}
 ) {
@@ -178,9 +186,31 @@ function assertFollows(
 		throw new OpError(400, 'new_head_required');
 }
 
+/** Whether a person signed the release this intent's commit is part of. */
+const signedAlready = async (t: OpContext, id: string) =>
+	(
+		await t.db.query(
+			`SELECT 1 FROM delivery.board b JOIN delivery.release r ON r.snapshot >= b.verified_snapshot
+			 WHERE b.intent = $1 AND r.receipt IS NOT NULL LIMIT 1`,
+			[id]
+		)
+	).length > 0;
+
+/** The record that this READY, with its verdict, is the one that was submitted. */
+async function submittedFor(t: OpContext, id: string, head: string, ready?: string) {
+	if (!ready) return;
+	await appendTrace(t, {
+		about: [id],
+		kind: 'decided',
+		title: `Submitted${isAgent(t.user) ? '' : ` by ${t.user.name === LIVE.name ? 'live' : t.user.name}`}: ${head.slice(0, 8)}`,
+		description: 'Reviewed and complete. Live verifies it now with whatever else is ready.',
+		data: { fact: 'submitted', of: ready }
+	});
+}
+
 /**
- * Submits one exact reviewed head. Both ways in make the same checks: the approval is read fresh, the
- * intent is locked, and its todos, question, needs and checks are read under that lock. The holder
+ * Submits one exact reviewed head. Both ways in make the same checks. GitHub is asked first, then
+ * the intent is locked, and everything live itself decides by is read under that lock. The holder
  * acts under its claim. Live acts on READY and the recorded review, where no claim is needed: the
  * review names the head, and a branch that moved since is no longer that head.
  */
@@ -191,9 +221,12 @@ export async function submitReviewed(ctx: OpContext, id: string, i: Submission, 
 	const target = i.replacement_pr ?? pr;
 	if (i.replacement_pr && (target === pr || !i.refresh_review || i.retry_base))
 		throw new OpError(400, 'refresh_unavailable');
-	const approval = await reviewedHead(ctx, id, pr, target, branch, i.head);
+	const at = { pr, target, branch, head: i.head };
+	const facts = await readPulls(ctx, at);
 	const admit = async (t: OpContext) => {
+		// This locks the intent. READY, a verdict, a withdrawal and a question take the same lock.
 		const deps = await submissionDependencies(t, id, pr, branch);
+		const { approval, ready } = await approvalNow(t, id, facts, at);
 		const review = admissionDigest(id, target, approval, deps);
 		const [previous] = await t.db.query<Admitted>(
 			`SELECT head,review,state,pr_chain,coalesce(refreshed_review,review) as effective,admitted_review_id as original FROM delivery.change
@@ -201,7 +234,22 @@ export async function submitReviewed(ctx: OpContext, id: string, i: Submission, 
  ORDER BY (head=$2) DESC LIMIT 1 FOR UPDATE`,
 			[id, i.head]
 		);
-		assertFollows(i, previous, { id, pr, target, review, approval, deps });
+		const again = token === null && !!previous && previous.effective !== review;
+		if (again && previous.state !== 'verified') throw new OpError(400, 'still_verifying');
+		if (again && (await signedAlready(t, id))) {
+			// Its release is signed. The signer renews that signature over the approval it has now.
+			await submittedFor(t, id, i.head, ready);
+			return { revision: null, head: i.head, review, revision_state: previous.state };
+		}
+		const refresh = again ? previous.effective : i.refresh_review;
+		assertFollows({ ...i, refresh_review: refresh }, previous, {
+			id,
+			pr,
+			target,
+			review,
+			approval,
+			deps
+		});
 		const [row] = await t.db.query<{ revision: string }>(
 			`SELECT delivery.admit($1,$2,$3,$5::bigint[])::text AS revision FROM delivery.stream
 WHERE $6::int IS NULL OR EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 AND expires_at>clock_timestamp())`,
@@ -213,15 +261,9 @@ WHERE $6::int IS NULL OR EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holde
 				row.revision,
 				approval.review
 			]);
-		if (i.refresh_review) await refreshApproval(t, row.revision, review, pr, target);
+		if (refresh) await refreshApproval(t, row.revision, review, pr, target);
 		if (i.retry_base) await retryOnBase(t, row.revision, i.retry_base);
-		if (!previous && token === null)
-			await appendTrace(t, {
-				about: [id],
-				kind: 'decided',
-				title: `Submitted by live: ${i.head.slice(0, 8)}`,
-				description: 'Reviewed and complete. Live verifies it now with whatever else is ready.'
-			});
+		if (!previous || refresh) await submittedFor(t, id, i.head, ready);
 		return {
 			...row,
 			head: i.head,

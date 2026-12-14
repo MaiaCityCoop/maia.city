@@ -65,6 +65,9 @@
 		gap: 0.2rem;
 		min-height: 1.15rem;
 		box-sizing: border-box;
+		/* Words that do not fit the column wrap inside the badge. */
+		max-width: 100%;
+		white-space: normal;
 		padding: 0 0.4rem;
 		/* A bare button inherits its text size; this one keeps the badge's. */
 		font-size: var(--text-2xs);

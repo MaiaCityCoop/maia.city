@@ -17,8 +17,16 @@ export type AgentWrite =
 			/** The READY that was sent back. */
 			of?: string;
 	  }
-	/** I-462: the one review of one READY. session: the reviewer. */
-	| { kind: 'review'; intent: string; ready: string; head: string; files: number; session?: string }
+	/** I-462: a review of one READY (of) at its head. session: the reviewer it is bound to. */
+	| {
+			kind: 'review';
+			intent: string;
+			agent: string;
+			n: number;
+			of: string;
+			head: string;
+			session?: string;
+	  }
 	/** A running session is told. */
 	| { kind: 'tell'; intent: string; agent: string; n: number; note?: string; session: string }
 	/** Addresses one inbox message to one session (api/ops/letters.ts). */
@@ -35,7 +43,7 @@ export const agents = adapter<AgentWrite>({
 	kinds: {
 		start: { keep: true, key: byIntent, deliver: never },
 		tell: { keep: true, key: byIntent, deliver: never },
-		review: { keep: true, key: (w) => `review:${w.ready}`, deliver: never },
+		review: { keep: true, key: (w) => `review:${w.of}#${w.n}`, deliver: never },
 		letter: { keep: true, key: (w) => `letter:${w.message}`, deliver: never }
 	}
 });

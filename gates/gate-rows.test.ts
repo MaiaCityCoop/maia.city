@@ -21,13 +21,22 @@ test('a trend is drawn only when it shows something', () => {
 	expect(read('src/lib/GateRow.svelte')).toMatch(/worthDrawing\(/);
 });
 
-test('one row lists a gate everywhere gates are listed', () => {
-	for (const view of ['src/lib/GateLibrary.svelte', 'src/lib/IntentDetail.svelte']) {
-		const src = read(view);
-		expect(src).toMatch(/import GateRow from '\.\/GateRow\.svelte'/);
-		expect(markup(src)).toMatch(/<GateRow[\s>]/);
-		expect(markup(src)).not.toMatch(/class="spark"|class="desc">\{g\.description/);
-	}
+test('one row lists a gate in the Skills view; an intent lists its own in Done when', () => {
+	const library = read('src/lib/GateLibrary.svelte');
+	expect(library).toMatch(/import GateRow from '\.\/GateRow\.svelte'/);
+	expect(markup(library)).toMatch(/<GateRow[\s>]/);
+	// I-463: an intent's gate is a proof with one state, its description closed until tapped.
+	const list = markup(read('src/lib/DoneWhen.svelte'));
+	expect(list).toMatch(/<details\s+class=\{also \? 'proof also' : 'proof'\}(?![^>]*\bopen\b)/);
+	const summary = list.match(/<summary class="focus-row">\s*<span class="mark[\s\S]*?<\/summary>/);
+	expect(summary?.[0]).toContain('{g.title}');
+	expect(summary?.[0]).not.toContain('description');
+	for (const view of [
+		library,
+		read('src/lib/DoneWhen.svelte'),
+		read('src/lib/IntentDetail.svelte')
+	])
+		expect(markup(view)).not.toMatch(/class="spark"|class="desc">\{g\.description/);
 });
 
 test('the line is title, status and numbers; the description opens on tap', () => {

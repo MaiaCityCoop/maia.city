@@ -1,11 +1,12 @@
 // Pipeline health is advisory. Record crossings with the affected intents in one transaction.
 import * as z from 'zod';
 import { needs } from '../stall';
-import { signalsOf, WINDOW_MS, type Signal, type WatchFacts } from '../watch';
+import { signalsOf, stopped, WINDOW_MS, type Signal, type WatchFacts } from '../watch';
 import { transaction } from './tx';
 import { lostClaims, qualityOf } from './quality';
 import { appendTrace } from './trace';
 import { defineOp, type OpContext } from './registry';
+import { lastRun, runGaps } from './job-runs';
 import { factsOf, openPrs } from './stall-sweep';
 import { DAY, ceilingUsage } from './throughput';
 
@@ -15,7 +16,8 @@ const span = (from: number, to: number) => [iso(from), iso(to)];
 
 /** Live's records as the watch's facts, at this moment. */
 async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
-	const [prs, lost, quality, outbox, ceilings] = await Promise.all([
+	const hour = { start: now - HOUR, end: now };
+	const [prs, lost, quality, outbox, ceilings, runs] = await Promise.all([
 		openPrs(ctx),
 		lostClaims(ctx, span(now - DAY, now)),
 		qualityOf(ctx, span(now - 7 * DAY, now), span(now - 14 * DAY, now - 7 * DAY)),
@@ -29,7 +31,8 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 			`SELECT adapter, created_at, key, parked_at IS NOT NULL AS parked, error
 			 FROM forge_outbox WHERE sent_at IS NULL`
 		),
-		ceilingUsage(ctx, { start: now - HOUR, end: now }, span(now - HOUR, now))
+		ceilingUsage(ctx, hour, span(now - HOUR, now)),
+		runGaps(ctx, hour, now)
 	]);
 	return {
 		now,
@@ -52,6 +55,7 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 			error: o.error
 		})),
 		ceilings,
+		runs,
 		quality
 	};
 }
@@ -116,12 +120,12 @@ export const watchOps = [
 		name: 'pipeline.health',
 		kind: 'query',
 		description:
-			'Latest advisory readings, thresholds and evidence. recorded_at is the last time the crossing was traced, at most once per window_hours. No sessions are started.',
+			'Latest advisory readings, thresholds and evidence. recorded_at is the last time the crossing was traced, at most once per window_hours. stopped says since when the clock or the watcher itself has not run, or null: the readings are then old. No sessions are started.',
 		input: z.object({}),
-		run: async (ctx) => ({
-			window_hours: WINDOW_MS / HOUR,
-			signals: (
-				await ctx.db.query<{
+		run: async (ctx) => {
+			const now = Date.now();
+			const [rows, last] = await Promise.all([
+				ctx.db.query<{
 					name: string;
 					value: number | null;
 					threshold: number;
@@ -133,12 +137,20 @@ export const watchOps = [
 					`SELECT name, value, threshold, crossed, evidence, measured_at, fired_at AS recorded_at
 					 FROM watch_signal WHERE measured_at = (SELECT max(measured_at) FROM watch_signal)
  ORDER BY position, name`
-				)
-			).map((s) => ({
+				),
+				lastRun(ctx, now)
+			]);
+			const signals = rows.map((s) => ({
 				...s,
 				measured_at: new Date(s.measured_at).toISOString(),
 				recorded_at: s.recorded_at ? new Date(s.recorded_at).toISOString() : null
-			}))
-		})
+			}));
+			const measured_at = signals[0] ? Date.parse(signals[0].measured_at) : null;
+			return {
+				window_hours: WINDOW_MS / HOUR,
+				stopped: stopped({ now, missed: last.missed, last_run: last.at, measured_at }),
+				signals
+			};
+		}
 	})
 ];

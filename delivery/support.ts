@@ -1,6 +1,5 @@
 import { InvalidTree, suite, trackedTree } from './checkout';
 import { execFileSync } from 'node:child_process';
-import { LANES } from '../scripts/ci-lanes';
 import { commandInputs, pinned, resolution } from '../api/gates/pinned';
 import type { Bound } from '../api/gates/snapshot';
 
@@ -15,23 +14,8 @@ function mounts(root: string, ref: string) {
 	return trackedTree(git(root, 'ls-tree', '-rz', ref));
 }
 
-// CI entry points, their nested scripts and the install lifecycle run candidate
-// code. Read the lane names from the trusted runner, never from that candidate.
-const commands = new Set(
-	[
-		...LANES.flat(),
-		'ci:lanes',
-		'model',
-		'proofs',
-		'test:e2e',
-		'build:e2e',
-		'build:fn',
-		'install',
-		'prepare'
-	].flatMap((name) => [name, `pre${name}`, `post${name}`])
-);
 const resolved = (root: string, ref: string) =>
-	resolution(git(root, 'show', ref + ':package.json'), (name) => commands.has(name));
+	resolution(git(root, 'show', ref + ':package.json'));
 
 // Called after checkout verified the exact tracked tree and protected gate bytes.
 // Compare mode, blob and mount against the independent runner commit. The resulting

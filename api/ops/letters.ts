@@ -1,5 +1,6 @@
 // I-459: a message for one session. It waits in the inbox as every message does, and an outbox row
 // names the session, so it is answered with that session's next call and with nobody else's.
+import { agentName } from '../principal';
 import type { OpContext } from './registry';
 
 /** SQL: the inbox row m is addressed to another session than $n. */
@@ -20,7 +21,7 @@ export async function post(
 	of?: string
 ) {
 	const id = crypto.randomUUID();
-	const sender = ctx.user.agent ? (ctx.user.client ?? ctx.user.name) : ctx.user.name;
+	const sender = ctx.user.agent ? (agentName(ctx.user) ?? ctx.user.name) : ctx.user.name;
 	await ctx.db.query('INSERT INTO inbox (id, intent_id, body, sender) VALUES ($1, $2, $3, $4)', [
 		id,
 		intent,

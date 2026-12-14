@@ -8,7 +8,7 @@ export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
 import type { Revision, State } from './stages';
 import {
 	type Brake,
-	type DeliveryFacts,
+	type IntentChecks,
 	type PrFacts,
 	type Question,
 	type ReviewFacts,
@@ -32,8 +32,6 @@ export type IntentCard = Revision & {
 	/** I-49: the question it waits on a person for, shown on its card. */
 	needs_decision?: string | null;
 	waits?: { name: string; level: string; state: string }[] | null;
-	/** I-462: what the delivery does now, which can keep an approved commit outside. */
-	lane?: DeliveryFacts | null;
 	progress?: import('./progress').Counts;
 };
 
@@ -46,7 +44,8 @@ export type ClaimRow = {
 	expires_at: string;
 };
 
-export type Todo = { id: string; title: string; done: boolean; dropped?: string | null };
+export type { Todo } from './done-when';
+import type { Todo } from './done-when';
 export type Artifact = {
 	id: string;
 	kind: string;
@@ -103,6 +102,8 @@ export type Gate = {
 	baseline: number | null;
 	required: boolean;
 	pass: boolean | null;
+	/** Its lifecycle: draft, active or retired. */
+	state?: string;
 	/** I-69: the one Skill it belongs to; null until set. */
 	skill?: string | null;
 };
@@ -122,6 +123,8 @@ export type IntentDetail = IntentCard & {
 	goal: string;
 	research: string;
 	todos: Todo[];
+	/** I-463: what verifying its current commit showed; missing in an answer stored before. */
+	checks?: IntentChecks;
 	artifacts: Artifact[];
 	trace: Trace[];
 	gates: Gate[];

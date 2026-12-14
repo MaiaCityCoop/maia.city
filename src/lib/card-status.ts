@@ -1,26 +1,8 @@
 // I-462: what a card says is happening now and since when, from the facts live pushes. Only the board
 // reads this, so it is loaded with the board and not with the first page.
-import {
-	approvedWait,
-	type Beside,
-	type ReviewFacts,
-	type ReviewStep,
-	reviewerState,
-	reviewSince,
-	reviewStep,
-	reviewText,
-	roundText
-} from '../../api/shared';
+import { type Beside, nextStep, type ReviewFacts, type ReviewStep } from '../../api/shared';
 import { ago } from './format';
-import {
-	badge,
-	type Revision,
-	type State,
-	type Status,
-	type StatusIcon,
-	statusOf,
-	type Tone
-} from './stages';
+import { badge, type Revision, type State, type Status, type StatusIcon, statusOf } from './stages';
 
 /** The record that began the phase a card is in. */
 const phaseSince = (i: Revision) =>
@@ -48,7 +30,7 @@ export function cardStatus(i: Card, claimed: boolean, now: number, given = false
 	if (
 		i.phase ||
 		i.reviewing ||
-		i.state === 'idea' ||
+		(i.state !== 'defined' && i.state !== 'working') ||
 		claimed ||
 		given ||
 		i.delegate_to ||
@@ -63,30 +45,17 @@ export function cardStatus(i: Card, claimed: boolean, now: number, given = false
 	);
 }
 
-/** The short form of each step of a review (api/shared/review.ts). */
-const REVIEW_BADGE: Record<ReviewStep, [text: string, icon: StatusIcon, tone: Tone]> = {
-	checking: ['Waits for your answer', 'question', 'busy'],
-	review: ['Review', 'reviewing', 'busy'],
-	changes: ['Changes asked', 'note', 'bad'],
-	approved: ['Submitting', 'check', 'good'],
-	moved: ['Branch moved', 'commit', 'bad'],
-	submitted: ['Submitted', 'check', 'good']
+const STEP_ICON: Record<ReviewStep, StatusIcon> = {
+	review: 'reviewing',
+	changes: 'note',
+	approved: 'check',
+	submitted: 'stop'
 };
-const NO_REVIEWER = ['none', 'lost', 'refused', 'silent'];
 
-/** Where a finished intent stands, its round and since when. Submitted, the phase says it. */
+/** What happens next with a finished intent and since when. Null: its phase says it. */
 export function reviewBadge(r: ReviewFacts, i: Beside, now: number): Status | null {
-	const step = reviewStep(r, i);
-	if (step === 'submitted') return null;
-	const [text, icon, tone] = REVIEW_BADGE[step];
-	const waits = step === 'approved' ? approvedWait(r, i) : null;
-	const alone = step === 'review' && NO_REVIEWER.includes(reviewerState(r.reviewer, now));
-	const round = step === 'review' || step === 'changes' ? ` ${roundText(r)}` : '';
-	const word = waits ?? (alone ? 'Needs a reviewer' : text) + round;
-	return badge(
-		reviewText(r, i, now),
-		`${word} · ${ago(reviewSince(r, i), now)}`,
-		waits ? 'tray' : icon,
-		alone ? 'bad' : waits ? 'busy' : tone
-	);
+	const { word, says, since, step, tone, on } = nextStep(r, i, now);
+	if (!word) return null;
+	const icon = on === 'others' ? 'tray' : STEP_ICON[step];
+	return badge(says, `${word} · ${ago(since, now)}`, icon, tone);
 }

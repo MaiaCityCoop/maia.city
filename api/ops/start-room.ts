@@ -2,7 +2,7 @@
 // are the service's own (api/capacity.ts). Live adds one rule: an agent starts an intent once in a
 // while, so a loop of withdrawing and delegating starts nothing.
 import { isAgent } from '../access';
-import { CAPACITY, type Purpose } from '../capacity';
+import { CAPACITY } from '../capacity';
 import { readyPlaces } from '../cloud-tasks';
 import { OpError, type OpContext } from './registry';
 
@@ -24,7 +24,11 @@ export async function roomNow(ctx: OpContext) {
 }
 
 /** Refuses an agent's second start of an intent for one purpose. The caller holds the intent's row. */
-export async function refuseTooSoon(t: OpContext, intent: string, purpose: Purpose) {
+export async function refuseTooSoon(
+	t: OpContext,
+	intent: string,
+	purpose: keyof typeof CAPACITY.agents.againAfterMinutes
+) {
 	// On the board a person sees what they start again.
 	if (!isAgent(t.user)) return;
 	const minutes = CAPACITY.agents.againAfterMinutes[purpose];
