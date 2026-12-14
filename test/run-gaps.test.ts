@@ -362,7 +362,7 @@ test('a run log that is missing or refuses to be written stops no job, and healt
 		return status;
 	};
 	const worked = Object.fromEntries(Object.keys(JOBS).map((p) => [p, 200]));
-	expect({ ...(await all()), '/jobs/actors': 200 }).toEqual(worked);
+	expect(await all()).toEqual(worked);
 	await sql('ALTER TABLE job_run RENAME TO job_run_gone');
 	try {
 		expect(await all()).toEqual(worked);
