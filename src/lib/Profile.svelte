@@ -132,8 +132,15 @@
 	const reloadAgents = async () => {
 		agents = await loadAgents(() => authClient.$fetch<Agent[]>('/agents/list', { method: 'GET' }));
 	};
-	async function disconnect(client: string) {
-		await must(authClient.$fetch('/agents/disconnect', { method: 'POST', body: { client } }));
+	/** Confirming a name (I-443) wants a fresh session: an older one asks for the passkey first. */
+	async function changeAgent(what: 'confirm' | 'disconnect', client: string) {
+		const tell = () => authClient.$fetch(`/agents/${what}`, { method: 'POST', body: { client } });
+		let res = await tell();
+		if (needsStepUp(res.error) && account) {
+			await confirmWithPasskey(account.id);
+			res = await tell();
+		}
+		await must(Promise.resolve(res));
 		await reloadAgents();
 	}
 
@@ -275,7 +282,7 @@
 				'Connected agents',
 				'Apps you approved to act as you. A disconnected one stops on live at once, elsewhere within the hour, until you approve it again.'
 			)}
-			<ProfileAgents {agents} onDisconnect={disconnect} onRetry={reloadAgents} />
+			<ProfileAgents {agents} onChange={changeAgent} onRetry={reloadAgents} />
 		</section>
 
 		<section class="danger" aria-labelledby="profile-danger">

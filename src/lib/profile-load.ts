@@ -44,6 +44,8 @@ export type Agent = {
 	reach: string[];
 	approved: Date | string | null;
 	used: Date | string | null;
+	/** You confirmed its name (I-443); until then it is only what the app calls itself. */
+	confirmed: boolean;
 };
 /** A part that loaded, or why not; stepUp: a passkey confirmation would let it load. */
 export type Part<T> = { ok: true; data: T } | { ok: false; stepUp: boolean; error: string };
