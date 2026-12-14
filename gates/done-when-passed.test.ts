@@ -103,6 +103,21 @@ test('a pass of another version than the one in question is never a pass', async
 	expect((await seen(theirs.id)).green).toBe(0);
 });
 
+test('its own applied version, then another intent retires the check: no longer passed', async () => {
+	const { v1, id, propose } = await changing('dw-retired-later');
+	const v2 = await propose({ source: { base64: b64('// mine, released') } });
+	await verifyGate(ctx, id, { id: v1.id, def_hash: v2.def_hash });
+	await seedGateChanges(actors.admin, id);
+	await streamMoves();
+	expect(await seen(id)).toEqual({ state: 'passed', green: 1 });
+	// The retired gate keeps v2 as its def_hash: only the retired guard stops the own-version pass.
+	const { id: other } = await run('intent.create', { title: 'Retires it' });
+	await run('gate.retire', { id: v1.id, intent: other });
+	await seedGateChanges(actors.admin, other);
+	expect(await seen(id)).toEqual({ state: 'retired', green: 0 });
+	expect(STATE_WORD.retired).toBe('Retired, no longer checked');
+});
+
 test('a check in force counts only for the stream it was verified on', async () => {
 	const { v1, id } = await changing('dw-in-force');
 	await streamBack();

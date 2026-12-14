@@ -173,6 +173,15 @@ test('a required gate that proves no step stands apart and never looks like a pr
 	expect(draw({ gates: [gate(1, { state: 'retired' })] }).seen).toContain(
 		'Retired, no longer checked'
 	);
+	// A retired check that once passed or failed needs no new check: it is retired.
+	for (const passed of [true, false]) {
+		const once = draw({
+			gates: [gate(1, { state: 'retired' })],
+			checks: { ...checks, own: [failure(1, { passed, value: passed ? 1 : 0 })] }
+		}).seen;
+		expect(once).toContain('Retired, no longer checked');
+		expect(once).not.toMatch(/Needs a new check|Failed/);
+	}
 });
 
 test('a dropped todo says dropped, with its reason, however long the list is', () => {

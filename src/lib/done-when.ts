@@ -54,12 +54,15 @@ export const resultOf = (gate: Proof, checks: IntentChecks | undefined) =>
 /**
  * A proof's one state. `pass` is live's one word for a pass of exactly the version in question, the
  * one the progress counts on the page and the board: the intent's own changed check before its
- * release too (I-487). Any other passed result is of a replaced version and needs a new check.
+ * release too (I-487). A retired check is retired, whatever it once read. Any other passed result
+ * is of a replaced version and needs a new check.
  */
 export function stateOf(gate: Proof, checks: IntentChecks | undefined) {
 	if (gate.pass === true) return 'passed';
+	// A retired check needs no new check, whatever result it once had.
+	if (gate.state === 'retired') return 'retired';
 	const result = resultOf(gate, checks);
-	if (!result) return gate.state === 'retired' ? 'retired' : 'open';
+	if (!result) return 'open';
 	return result.passed ? 'outdated' : 'failed';
 }
 export type ProofState = ReturnType<typeof stateOf>;
