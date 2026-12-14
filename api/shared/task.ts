@@ -54,11 +54,13 @@ export function taskState(t: TaskFacts, now = Date.now()): TaskState {
 	if (t.error?.startsWith('refused')) return 'failed';
 	if (t.delivered || (t.ready && t.pr_number)) return 'completed';
 	if (t.question) return 'input-required';
+	// Nobody was asked yet, so whatever a claim says, no agent of this task has stopped.
+	if (t.error === WAITING) return 'submitted';
 	if (t.held) return 'working';
 	// Its session took the intent and let it go. Only a cloud worker owes a READY for its PR.
 	if (t.claimed_at && Date.parse(t.claimed_at) >= Date.parse(t.created_at))
 		return t.kind === 'tell' && t.pr_number ? 'completed' : 'failed';
-	return t.sent_at || t.error === WAITING || starting(t, now) ? 'submitted' : 'unknown';
+	return t.sent_at || starting(t, now) ? 'submitted' : 'unknown';
 }
 
 /** A task that still has its agent. Nothing new starts for the intent meanwhile. */

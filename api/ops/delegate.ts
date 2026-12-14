@@ -190,6 +190,12 @@ const withdraw = (ctx: OpContext, i: Decision, id: string) =>
 		await t.db.query(`SELECT pg_advisory_xact_lock(${CLAIM_LOCK('$1::uuid::text')})`, [id]);
 		await lockIntent(t, id);
 		const task = await activeTask(t, id);
+		// Whatever still waits for this intent goes with it, so nothing starts after a withdrawal.
+		await t.db.query(
+			`UPDATE forge_outbox SET error = 'withdrawn', sent_at = now()
+			 WHERE kind = 'start' AND error = '${WAITING}' AND body->>'intent' = $1`,
+			[id]
+		);
 		// Not held back by a submitted commit: a person can always take a task back.
 		if (!task) return null;
 		const [row] = await t.db.query<{ session: string | null }>(

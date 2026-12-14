@@ -12,7 +12,10 @@ export const CAPACITY = {
 		startsPerTaskHour: 30,
 		/** An agent starts one intent for one purpose once in this time. A person may sooner. */
 		againAfterMinutes: { build: 30 } satisfies Record<Purpose, number>,
-		/** Starts look wrong when this many in a row were refused or never claimed by then. */
+		/**
+		 * Starts look wrong when this many in a row were refused or never claimed by then. Until then
+		 * live cannot know, so all the room of the hour may be used first.
+		 */
 		wrong: { inARow: 5, afterMinutes: 10 },
 		/** A session that calls for the first time may be a worker live awaits this long. */
 		awaitedMinutes: 60,

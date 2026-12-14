@@ -2,7 +2,20 @@
 // 2026-12-07: she answered "all delegated" with no call made, copying the "[tools used: ...]"
 // line her past answers carried in context. Pure, so it is tested without a model.
 
-type Result = { op: string; ok: boolean };
+type Result = { op: string; ok: boolean; result?: unknown };
+
+/**
+ * The targets a call wrote to. A list op answers each one under results (I-459): a refused one, or
+ * one with no transaction, changed nothing.
+ */
+function written(input: Record<string, unknown> | undefined, result: unknown): unknown[] {
+	const r = result as { txid?: unknown; results?: unknown } | null | undefined;
+	if (Array.isArray(r?.results))
+		return (r.results as { intent?: unknown; error?: unknown; txid?: unknown }[])
+			.filter((x) => x.error === undefined && x.txid !== null)
+			.map((x) => x.intent);
+	return r?.txid === null ? [] : [input?.intent ?? input?.id];
+}
 
 /** A line in the model's own text that pretends to be a tool record: dropped from replies. */
 const TOOL_LINE = /^[ \t]*\[tools? used:[^\]\n]*\][ \t]*$/gim;
@@ -22,8 +35,9 @@ export function changesOf(
 ) {
 	return results.flatMap((r, i) => {
 		if (!r.ok || !isMutation(r.op)) return [];
-		const target = calls[i]?.input?.intent ?? calls[i]?.input?.id;
-		return [target === undefined ? r.op : `${r.op} ${String(target)}`];
+		return written(calls[i]?.input, r.result).map((target) =>
+			target === undefined ? r.op : `${r.op} ${String(target)}`
+		);
 	});
 }
 
