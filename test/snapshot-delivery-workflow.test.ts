@@ -21,7 +21,7 @@ test('the first manual dispatch pins its own trusted workflow and operation befo
 	const { observe, ...others } = flow.jobs;
 	expect(JSON.stringify(others) + setup).not.toContain('id-token');
 	expect(observe.permissions['id-token']).toBe('write');
-	const pin = flow.jobs.pin.steps[0].run;
+	const pin = tools[0].run; // the first step of every job that gets a credential, before it does
 	const env = {
 		GITHUB_REPOSITORY: REPOSITORY,
 		GITHUB_EVENT_NAME: 'workflow_dispatch',
@@ -61,14 +61,7 @@ test('the first manual dispatch pins its own trusted workflow and operation befo
 });
 
 test('operator credentials are isolated from setup, scoped to their target and never passed to PRs', () => {
-	expect(Object.keys(flow.jobs).sort()).toEqual([
-		'live',
-		'next',
-		'observe',
-		'pin',
-		'publish',
-		'review'
-	]);
+	expect(Object.keys(flow.jobs).sort()).toEqual(['live', 'next', 'observe', 'publish', 'review']);
 	const { observe } = flow.jobs;
 	expect(observe.steps).toBeUndefined();
 	expect(observe.uses).toBe('./.github/workflows/stage-snapshot.yml');
@@ -94,13 +87,11 @@ test('operator credentials are isolated from setup, scoped to their target and n
 		expect(observe.with[name]).toBe(`\${{ inputs.${name} }}`);
 		expect(flow.on.workflow_dispatch.inputs[name]).toBeDefined();
 	}
-	expect(JSON.stringify(flow.env) + setup + JSON.stringify(flow.jobs.pin)).not.toContain(
-		'secrets.'
-	);
+	expect(JSON.stringify(flow.env) + setup).not.toContain('secrets.');
 	for (const name of ['review', 'publish', 'next', 'live']) {
 		const job = flow.jobs[name];
 		const deploy = name === 'next' || name === 'live';
-		expect(job.needs).toBe('pin');
+		expect(job.needs).toBeUndefined();
 		expect(job.if).toContain("github.ref == 'refs/heads/main'");
 		expect(job.permissions).toEqual({
 			contents: name === 'publish' || name === 'live' ? 'write' : 'read',
@@ -126,9 +117,9 @@ test('operator credentials are isolated from setup, scoped to their target and n
 			expect(step.env[prefix + 'POSTMARK_SERVER_TOKEN']).toBe('${{ secrets.POSTMARK_MAIL_KEY }}');
 		} else expect(Object.keys(step.env).sort()).toEqual(['NEON_API_KEY', 'RUNNER_ENVIRONMENT']);
 	}
-	expect(tools[1].with['bun-version']).toBe('1.4.4');
-	expect(tools[3].run).toContain('bun install --frozen-lockfile --ignore-scripts');
-	expect(tools[3].run).toContain('neon@9.15.3');
+	expect(tools[2].with['bun-version']).toBe('1.4.4');
+	expect(tools[4].run).toContain('bun install --frozen-lockfile --ignore-scripts');
+	expect(tools[4].run).toContain('neon@9.15.3');
 });
 
 test('the actual deployment step downloads only a successful matching verifier run and demands provenance', () => {
@@ -154,7 +145,9 @@ test('the actual deployment step downloads only a successful matching verifier r
 set -eu
 case "$1" in
 api) [[ "$2" == "repos/$GITHUB_REPOSITORY/actions/runs/123" ]] || exit 1
-  echo "$META" ;;
+  echo asked >> "$RUNNER_TEMP/asked"
+  if [[ "$(wc -l < "$RUNNER_TEMP/asked")" -le "\${EARLY:-0}" ]]; then jq '.status="in_progress"|.conclusion=null' <<<"$META"
+  else echo "$META"; fi ;;
 run) [[ "$*" == "run download 123 --repo $GITHUB_REPOSITORY --name snapshot-evidence --dir $RUNNER_TEMP/evidence" ]] || exit 1
   printf fixture > "$RUNNER_TEMP/evidence/release.tar" ;;
 attestation) [[ "$2" == verify && "$*" == *"--source-digest $GITHUB_SHA --signer-digest $GITHUB_SHA --deny-self-hosted-runners"* ]] || exit 1
@@ -176,6 +169,7 @@ esac
 					MAIA_ARTIFACT: createHash('sha256').update('fixture').digest('hex'),
 					META: JSON.stringify({ ...metadata, ...change }),
 					VERDICT: '0',
+					MAIA_POLL_SECONDS: '0',
 					...env
 				}
 			});
@@ -194,6 +188,11 @@ esac
 			{ head_repository: { full_name: 'fork/project' } }
 		])
 			expect(attempt(change)).toEqual([1, false]);
+		// Live starts this seconds before the verifier's run closes. It waits, and a run that never
+		// closes proves nothing.
+		expect(attempt({}, { EARLY: '3' })).toEqual([0, true]);
+		expect(attempt({ conclusion: 'failure' }, { EARLY: '3' })).toEqual([1, false]);
+		expect(attempt({}, { EARLY: '20' })).toEqual([1, false]);
 		expect(attempt({}, { MAIA_VERIFIER: '../other' })).toEqual([1, false]);
 		expect(attempt({}, { MAIA_ARTIFACT: 'f'.repeat(64) })).toEqual([1, true]);
 		expect(attempt({}, { VERDICT: '1' })).toEqual([1, true]);

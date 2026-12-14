@@ -239,6 +239,8 @@ test('a human signature authorizes one exact staged snapshot without promoting a
 	const oldGrant = confirmReview({ review }, auth, webhook, new AbortController().signal, true);
 	await entered.promise;
 	const renewed = await renew();
+	expect(renewed.limit_s).toBe(pending.limit_s);
+	expect(renewed.limit_s).toBeGreaterThan(0);
 	expect(renewed).toMatchObject({
 		supersedes: rows[0].receipt,
 		artifact: auth.artifact,

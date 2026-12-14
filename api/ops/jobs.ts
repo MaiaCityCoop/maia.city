@@ -3,6 +3,7 @@
 // everyone's. Each takes no input and answers counts only (I-101). The table is api/jobs.ts.
 import * as z from 'zod';
 import { run as runActors } from './actors';
+import { wake } from './advance';
 import { keepTicks } from './actor-ticks';
 import { refreshOpen } from './github-events';
 import { defineOp, type OpContext } from './registry';
@@ -21,6 +22,11 @@ export const jobOps = [
 			...(await runActors(ctx, { budgetMs: 30_000 })),
 			ticks: await keepTicks(ctx)
 		})
+	),
+	job(
+		'job.advance',
+		'I-457: what the delivery state asks for is started now; the minute clock stays the fallback.',
+		wake
 	),
 	job(
 		'job.pr_facts',

@@ -49,3 +49,42 @@ export async function collect(ws: string, assignment: Assignment, lanes: number)
 export function testFile(source: string, path: string) {
 	return bind({ source, runner: 'test', rule: '== 1', baseline: null, tolerance: 0 }, path);
 }
+
+/** How many runners share one assignment; verify-snapshot.yml names each (I-457). */
+export const SHARDS = 8;
+/** The shards besides 0, whose evidence also carries the release. */
+export const SHARES = Array.from({ length: SHARDS - 1 }, (_, n) => n + 1);
+const COST = { proof: 12, metric: 2, test: 1 };
+const BUILD = 20;
+/**
+ * The checks one runner measures: every check on exactly one, the heaviest placed first on the
+ * least loaded. Shard 0 also builds the release. Every runner computes the same split from the
+ * assignment Live gave, and Live accepts only the complete set.
+ */
+export function shardOf<C extends Pick<Bound, 'check'>>(
+	checks: C[],
+	shard: number,
+	shards = SHARDS
+) {
+	if (!Number.isSafeInteger(shard) || shard < 0 || shard >= shards) throw Error('Invalid shard');
+	const load = Array.from({ length: shards }, (_, i): number => (i ? 0 : BUILD));
+	const mine: C[] = [];
+	const cost = (c: C) => COST[c.check.runner];
+	for (const c of [...checks].sort((a, b) => cost(b) - cost(a))) {
+		const lightest = load.indexOf(Math.min(...load));
+		load[lightest] += cost(c);
+		if (lightest === shard) mine.push(c);
+	}
+	return mine;
+}
+
+type Reading = Awaited<ReturnType<typeof collect>>[number];
+/** One evidence set from all shards. A missing, empty or repeated part is no evidence at all. */
+export function joinReadings(parts: unknown[]) {
+	if (parts.length !== SHARDS || parts.some((p) => !Array.isArray(p) || !p.length))
+		throw Error('Incomplete evidence');
+	const readings = parts.flat() as Reading[];
+	if (new Set(readings.map((r) => r.key)).size !== readings.length)
+		throw Error('Repeated evidence');
+	return readings;
+}
