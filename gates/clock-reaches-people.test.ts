@@ -157,6 +157,9 @@ test('every signed-in page draws what /health says, and says so when it cannot r
 	expect(draw(null)).not.toContain('<p');
 	expect(draw(stop, 'network')).toContain(UNREACHED);
 
+	// Every view is drawn in the one Shell; it draws the banner for whoever is signed in.
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
-	expect(page).toMatch(/<Shell[^>]*>\s*\{#if me\}\s*<ClockBanner \/>\s*\{\/if\}/);
+	expect(page).toMatch(/<Shell[^>]*\sclock=\{!!me\}[^>]*>/);
+	const shell = readFileSync('src/lib/shell/Shell.svelte', 'utf8');
+	expect(shell).toMatch(/\{#if clock\}\s*<ClockBanner \/>\s*\{\/if\}\s*\{@render children\(\)\}/);
 });
