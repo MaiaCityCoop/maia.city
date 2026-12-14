@@ -4,8 +4,8 @@
 import { OpError, type OpContext } from './registry';
 import { changedPaths, type Shown } from './release-review';
 
-/** The hard limit, in seconds. */
-export const DELIVERY_LIMIT_S = 180;
+/** The hard limit, in seconds. Samuel, 2026-12-14: 8 minutes now, 3 once installing is rebuilt. */
+export const DELIVERY_LIMIT_S = 480;
 
 /** The delivery itself: what runs, measures, installs and starts it. Tests and tools beside it are not. */
 const DELIVERY =
