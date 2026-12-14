@@ -1,8 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import * as z from 'zod';
 import type { PrFacts } from '../forge';
 import { log } from '../log';
-import { defineOp, type OpContext } from './registry';
+import { type OpContext } from './registry';
 
 /** GitHub's X-Hub-Signature-256: "sha256=" and the hex HMAC of the raw body. */
 export function verifyGithub(secret: string | undefined, raw: string, header: string | null) {
@@ -102,15 +101,5 @@ export async function refreshOpen(ctx: OpContext) {
 }
 
 /** I-220: the PR facts the board follows, pushed as they change. */
-export const PRS_SQL = 'SELECT pr_number, facts FROM pr_facts ORDER BY pr_number';
-
-export const githubOps = [
-	defineOp({
-		name: 'intent.live_prs',
-		kind: 'query',
-		description:
-			"A live subscription to what each open PR waits on (conflict, review, queue, checks), kept current by GitHub's webhook.",
-		input: z.object({}),
-		run: (ctx) => ctx.live.expose({ sql: PRS_SQL, params: [] })
-	})
-];
+export const PRS_SQL = `SELECT i.id AS intent_id, p.pr_number, p.facts FROM pr_facts p
+ JOIN intent i ON i.pr_number = p.pr_number`;

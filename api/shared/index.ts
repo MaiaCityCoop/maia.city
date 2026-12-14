@@ -5,5 +5,6 @@ export * from './accounts';
 export * from './artifact-group';
 export * from './content';
 export * from './skills';
+export * from './task';
 export * from './waiting';
 export * from './intent-column';
