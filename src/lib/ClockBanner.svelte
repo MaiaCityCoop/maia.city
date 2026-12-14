@@ -1,5 +1,6 @@
 <script lang="ts">
 	// I-473: a stopped clock reaches whoever is signed in, on every page, not only the health card.
+	// no loading state: the banner stays empty until there is something to say; a page never waits on it.
 	import { API_URL } from './api';
 	import { bannerText, clockBanner } from './clock-banner';
 	import { query } from './data.svelte';
