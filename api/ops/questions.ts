@@ -1,6 +1,7 @@
 // I-49, I-459: a question an agent puts to a person, and the person's answer. The text waits on the
 // intent, and the record that asked says who, since when and which answers were suggested. An answer
 // is a decision about the work. It signs nothing: changed checks and releases wait for the passkey.
+import { agentName } from '../principal';
 import * as z from 'zod';
 import { isAgent } from '../access';
 import type { Question } from '../shared';
@@ -131,7 +132,7 @@ export const questionOps = [
 					);
 				await setQuestion(t, id, null);
 				const by = isAgent(t.user)
-					? `${t.user.name}, relayed by ${t.user.client ?? 'an agent'}`
+					? `${t.user.name}, relayed by ${agentName(t.user) ?? 'an agent'}`
 					: t.user.name;
 				const [asker] = await t.db.query<{ session: string | null }>(
 					'SELECT session FROM trace WHERE id = $1',
