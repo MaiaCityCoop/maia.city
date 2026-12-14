@@ -86,6 +86,25 @@ export const SECRETS = {
 		hosts: ['api.github.com'],
 		description: "The GitHub App's private key: Live authenticates repository operations with it."
 	},
+	cloudWorkerFire: {
+		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN',
+		owners: ['api/cloud-tasks.ts'],
+		hosts: ['api.anthropic.com'],
+		description:
+			'Starts a cloud worker in the first Claude task, only on a decision to delegate (I-459). Live only; without it that place is not offered.'
+	},
+	cloudWorkerFire2: {
+		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN_2',
+		owners: ['api/cloud-tasks.ts'],
+		hosts: ['api.anthropic.com'],
+		description: 'The same for the second Claude task.'
+	},
+	cloudWorkerFire3: {
+		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN_3',
+		owners: ['api/cloud-tasks.ts'],
+		hosts: ['api.anthropic.com'],
+		description: 'The same for the third Claude task.'
+	},
 	zernio: {
 		env: 'ZERNIO_API_KEY',
 		owners: ['api/zernio.ts', 'scripts/zernio-webhook.ts', 'scripts/bundle-smoke.ts'],
@@ -196,6 +215,13 @@ export const SERVICES = {
 		attempts: 1,
 		description:
 			'Plain embeddings for scripts; the API itself reaches RedPill only through the attested connection (api/ai.ts).'
+	},
+	claudeTasks: {
+		hosts: ['api.anthropic.com'],
+		timeoutMs: 15_000,
+		// A repeated start would be a second session.
+		attempts: 1,
+		description: 'The run API of the Claude tasks: starts the cloud worker a person decided on.'
 	},
 	polar: {
 		hosts: ['api.polar.sh', 'sandbox-api.polar.sh'],

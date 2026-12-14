@@ -3,6 +3,7 @@
 // so the areas are imported here statically; this file names areas, never a capability.
 // gates/access-per-file.test.ts holds it to the folder: no area missed, none invented.
 import actor from './actor.json';
+import agent from './agent.json';
 import app from './app.json';
 import artifact from './artifact.json';
 import billing from './billing.json';
@@ -39,6 +40,7 @@ import webhook from './webhook.json';
 
 export const AREAS: Record<string, Record<string, object>> = {
 	actor,
+	agent,
 	app,
 	artifact,
 	billing,

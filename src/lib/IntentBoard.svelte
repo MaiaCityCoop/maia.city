@@ -6,6 +6,7 @@
 	import Icon from './Icon.svelte';
 	import SignPolicy from './SignPolicy.svelte';
 	import SignRelease from './SignRelease.svelte';
+	import TaskLine from './TaskLine.svelte';
 	import { Board } from './intents.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
@@ -189,7 +190,9 @@
 									waits for {waitText(i.waits)}
 								</span>
 							{/if}
-							{#if i.delegate_to && !c}
+							{#if board.tasks[i.id]}
+								<TaskLine task={board.tasks[i.id]!} {now} />
+							{:else if i.delegate_to && !c}
 								<span class="claim text-compact">
 									delegated to {i.delegate_to === 'claude' ? 'Claude' : i.delegate_to}
 								</span>

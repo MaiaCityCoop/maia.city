@@ -2,6 +2,7 @@
 // adapter is one file and one line here. Everything else (the Write type, ADAPTERS, keys,
 // budgets) is derived from these.
 import type { Common, Kind } from './adapter';
+import { agents } from './agents';
 import { brain } from './brain';
 import { delivery } from './delivery';
 import { evals } from './evals';
@@ -12,7 +13,7 @@ import { stories } from './stories';
 import { thumbnails } from './thumbnails';
 import { zernio } from './zernio';
 
-export { type DeliveryWrite } from './delivery';
+export type { DeliveryWrite } from './delivery';
 export { BUDGET, PENDING_WRITE, VALID_REQUEST, type GithubWrite } from './github';
 export { type Failure, failureOf } from './failure';
 
@@ -25,7 +26,8 @@ export const OUTBOX = {
 	polar,
 	brain,
 	evals,
-	thumbnails
+	thumbnails,
+	agents
 };
 
 export type AdapterName = keyof typeof OUTBOX;

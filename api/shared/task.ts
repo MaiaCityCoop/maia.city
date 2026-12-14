@@ -1,0 +1,80 @@
+// I-459: the state of a delegated task, in A2A's words. Derived from what live already records (the
+// outbox row, the claim, the question, the PR, the READY trace) and stored nowhere, so the board and
+// intent.get cannot disagree.
+export type TaskState =
+	| 'submitted'
+	| 'working'
+	| 'input-required'
+	| 'completed'
+	| 'failed'
+	| 'canceled'
+	| 'unknown';
+
+/** What live knows of an intent's newest task (api/ops/tasks.ts, TASKS_SQL). */
+export type TaskFacts = {
+	id: string;
+	intent_id: string;
+	intent: string;
+	/** start: live starts a session for it. tell: a running session was told. */
+	kind: 'start' | 'tell';
+	agent: string;
+	note: string | null;
+	place: string | null;
+	created_at: string;
+	sent_at: string | null;
+	error: string | null;
+	/** The work landed. */
+	delivered: boolean;
+	question: string | null;
+	pr_number: number | null;
+	/** The claim now belongs to the session that has the task. */
+	held: boolean;
+	/** When the intent's claim was last taken. */
+	claimed_at: string | null;
+	expires_at: string | null;
+	/** The commit a READY trace named since the task was handed over. */
+	ready: string | null;
+};
+
+/** The start was asked for and nobody has answered yet. Anything after it is an outcome. */
+export const ASKING = 'unconfirmed';
+/** Longer than three asks may take. A start still asking by then lost its answer. */
+const ASKING_MS = 2 * 60_000;
+
+const starting = (t: TaskFacts, now: number) =>
+	t.error === ASKING && now - Date.parse(t.created_at) < ASKING_MS;
+
+export function taskState(t: TaskFacts, now = Date.now()): TaskState {
+	if (t.error?.startsWith('withdrawn')) return 'canceled';
+	if (t.error?.startsWith('refused')) return 'failed';
+	if (t.delivered || (t.ready && t.pr_number)) return 'completed';
+	if (t.question) return 'input-required';
+	if (t.held) return 'working';
+	// Its session took the intent and let it go without READY.
+	if (t.claimed_at && Date.parse(t.claimed_at) >= Date.parse(t.created_at)) return 'failed';
+	return t.sent_at || starting(t, now) ? 'submitted' : 'unknown';
+}
+
+/** A task that still has its agent. Nothing new starts for the intent meanwhile. */
+export const underWay = (s: TaskState) =>
+	s === 'submitted' || s === 'working' || s === 'input-required' || s === 'unknown';
+
+/** "cloud-worker" and "session:1a2b3c4d" as a person reads them. */
+export const agentLabel = (agent: string) =>
+	agent.startsWith('session:') ? `session ${agent.slice('session:'.length)}` : 'cloud worker';
+
+/** One line for the card and the answer. Null once a task is withdrawn. */
+export function taskText(t: TaskFacts, now = Date.now()): string | null {
+	const who = agentLabel(t.agent);
+	const state = taskState(t, now);
+	if (state === 'canceled') return null;
+	if (state === 'completed')
+		return `${who} is done${t.ready ? `: READY ${t.ready.slice(0, 8)}` : ''}`;
+	if (state === 'failed')
+		return t.error ? `no ${who} started: the start was refused` : `${who} stopped before READY`;
+	if (state === 'input-required') return `${who} waits for an answer`;
+	if (state === 'working') return `${who} is working`;
+	if (state === 'unknown') return `${who}: nobody knows whether it started`;
+	if (t.kind === 'tell') return `waiting for ${who}`;
+	return t.sent_at ? `${who} started` : `waiting for a ${who}`;
+}

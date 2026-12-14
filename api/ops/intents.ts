@@ -24,6 +24,8 @@ import {
 	type Revision
 } from './delivery';
 import { offsetOf, paged, PAGING } from './page';
+import { taskState, underWay } from '../shared';
+import { taskOf, tasksOf, taskView } from './tasks';
 import { names, overlapping, touchesOf } from '../overlaps';
 
 /** I-162: how many free intents of each kind (delegated to Claude, other) intent.queue returns. */
@@ -146,7 +148,7 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		)
 	);
-	const [todos, artifacts, trace, [claim], referenced_by] = await Promise.all([
+	const [todos, artifacts, trace, [claim], referenced_by, task] = await Promise.all([
 		ctx.db.query(
 			`SELECT t.id, t.title, t.done, t.dropped FROM ref r JOIN todo t ON t.id = r.to_id
 					 WHERE r.from_id = $1 AND r.rel = 'todo' ORDER BY r.position`,
@@ -181,12 +183,15 @@ export async function intentDetail(ctx: OpContext, id: string) {
 					   OR i.id IN (SELECT a.to_id FROM ref a WHERE a.from_id = r.from_id AND a.rel = 'about')
 					 WHERE r.to_id = $1 AND r.rel = 'about' AND i.id <> $1 ORDER BY i.seq`,
 			[id]
-		)
+		),
+		taskOf(ctx, id)
 	]);
 	return {
 		...intent,
 		name: `I-${intent.seq}`,
 		claim: claim ?? null,
+		// I-459: who has it, in A2A's states.
+		task: taskView(task),
 		todos,
 		artifacts,
 		trace,
@@ -240,10 +245,23 @@ export const intentOps = [
 				ctx,
 				rows.map((r) => r.id)
 			);
-			const intents = rows.map(({ rank: _rank, ...r }) => ({
-				...r,
-				needs: (waits.get(r.id) ?? []).map((w) => w.name)
-			}));
+			// I-459: what an agent already has is not free.
+			const taken = new Set(
+				(
+					await tasksOf(
+						ctx,
+						rows.map((r) => r.id)
+					)
+				)
+					.filter((t) => underWay(taskState(t)))
+					.map((t) => t.intent_id)
+			);
+			const intents = rows
+				.filter((r) => !taken.has(r.id))
+				.map(({ rank: _rank, ...r }) => ({
+					...r,
+					needs: (waits.get(r.id) ?? []).map((w) => w.name)
+				}));
 			const pending = [...new Set(intents.flatMap((i) => i.needs))];
 			const [held] = intent
 				? await ctx.db.query<{ id: string; name: string; state: string; pr_number: number | null }>(

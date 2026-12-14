@@ -20,7 +20,7 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.delegate": {
-		"description": "Record a manual assignment to Claude or withdraw it without starting a session",
+		"description": "Give an intent to one agent or take it back. Only this decision starts a cloud worker, once",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.get": {
@@ -51,6 +51,11 @@
 	},
 	"intent.live_prs": {
 		"description": "A live subscription to what each open PR waits on, kept current by GitHub's webhook",
+		"offered": false,
+		"groups": ["admin", "avenmaia"]
+	},
+	"intent.live_tasks": {
+		"description": "A live subscription to which agent has which intent, for the board",
 		"offered": false,
 		"groups": ["admin", "avenmaia"]
 	},
