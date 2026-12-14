@@ -25,6 +25,14 @@ describe('rule 19: values never enter SQL as text', () => {
 		expect(r.log).toContain('api/ops/x.ts:5 SQL interpolates ${kind}');
 		expect(r.log).toContain('$n parameter');
 	});
+	test.each([
+		['a tagged template', 'const q = sql`id = ${id}`;'],
+		['exec', 'db.exec(`VACUUM ${table}`);']
+	])('a value in %s is found', (_, code) => {
+		const r = on({ 'api/ops/x.ts': code }, 'sql-interpolation');
+		expect(r.count).toBe(1);
+		expect(r.log).toContain('api/ops/x.ts:1 SQL interpolates');
+	});
 	test('this repository has none', () => expect(measure('sql-interpolation').count).toBe(0));
 });
 
@@ -66,6 +74,16 @@ describe('rule 22: no unsanitized HTML', () => {
 		expect(r.log).toContain('src/lib/Comment.svelte:1 {@html}');
 		expect(r.log).toContain('src/lib/dom.ts:1 raw DOM HTML write');
 		expect(r.log).toContain('<Markdown text={...} />');
+	});
+	test.each([
+		'el.outerHTML = text;',
+		"el.insertAdjacentHTML('beforeend', text);",
+		'document.write(text);',
+		'document.writeln(text);'
+	])('the raw DOM write %s is found', (code) => {
+		const r = on({ 'src/lib/dom.ts': code }, 'unsafe-html');
+		expect(r.count).toBe(1);
+		expect(r.log).toContain('src/lib/dom.ts:1 raw DOM HTML write');
 	});
 	test('this repository has none', () => expect(measure('unsafe-html').count).toBe(0));
 });
