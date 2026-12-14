@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collect, type SnapshotAssignment } from './verify';
 import { verdicts, sourceHash } from '../api/gates/snapshot';
+import { LIVE_API_URL } from '../api/urls';
 import {
 	dispatchSnapshot,
 	snapshotResponse,
@@ -90,16 +91,31 @@ async function verifyCli(
 			return snapshotResponse(req, true, () => db, keys);
 		}
 	});
+	// The CLI calls live's fixed address. Its fetch is the seam: live's requests reach this server.
+	const transport = join(dir, 'transport.js');
+	writeFileSync(
+		transport,
+		`const real = globalThis.fetch;
+globalThis.fetch = (url, init) =>
+	real(String(url).replace(${JSON.stringify(LIVE_API_URL)}, ${JSON.stringify(server.url.origin)}), init);
+`
+	);
 	const cli = async (phase: string) => {
 		const child = Bun.spawn(
-			[process.execPath, '--no-env-file', join(import.meta.dir, 'runner.ts'), phase],
+			[
+				process.execPath,
+				'--no-env-file',
+				'--preload',
+				transport,
+				join(import.meta.dir, 'runner.ts'),
+				phase
+			],
 			{
 				cwd: dir,
 				env: {
 					SNAPSHOT: id,
 					CANDIDATE: tip,
 					MANIFEST: m,
-					MAIA_GATE_API: server.url.origin,
 					ACTIONS_ID_TOKEN_REQUEST_URL: server.url.origin + '/token?test=1',
 					ACTIONS_ID_TOKEN_REQUEST_TOKEN: secret
 				},
