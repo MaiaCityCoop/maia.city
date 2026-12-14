@@ -119,9 +119,14 @@ test('a card the release carries that asks a person shows Decide first in its co
 	);
 	const proposal = markup.slice(markup.indexOf("{#if s === 'proposal'}"));
 	const row = proposal.slice(0, proposal.indexOf('<div class="sign-row">'));
-	expect(row).toMatch(/\{#each carriedAsking as i \(i\.id\)\}/);
 	expect(row).toMatch(
-		/\{#each carriedAsking[\s\S]*<Badge\s+icon="question"\s+text="Decide"\s+tone="bad"\s+onclick=\{question &&/
+		/<CarriedAsks asking=\{carriedAsking\} questions=\{board\.questions\} \{now\} \{onOpen\} \/>/
 	);
-	expect(row).toMatch(/<Question intent=\{i\.id\} asked=\{question\}/);
+	const asks = read('../src/lib/CarriedAsks.svelte');
+	expect(asks).toMatch(
+		/\{#each asking as i \(i\.id\)\}\s*\{@const question = questions\[i\.id\]\}\s*<div class="carried-asks">\s*<Badge\s+icon="question"\s+text="Decide"\s+tone="bad"\s+onclick=\{question && \(\(\) => \(answering = answering === i\.id \? null : i\.id\)\)\}/
+	);
+	expect(asks).toMatch(
+		/\{#if question && answering === i\.id\}\s*\{#key question\.id\}\s*<Question intent=\{i\.id\} asked=\{question\}/
+	);
 });

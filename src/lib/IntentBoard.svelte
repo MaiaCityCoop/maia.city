@@ -5,6 +5,7 @@
 	import { ago, localTime } from './format';
 	import { onMount } from 'svelte';
 	import Badge from './Badge.svelte';
+	import CarriedAsks from './CarriedAsks.svelte';
 	import Icon from './Icon.svelte';
 	import Needs from './Needs.svelte';
 	import SignPolicy from './SignPolicy.svelte';
@@ -71,10 +72,7 @@
 		Object.groupBy(board.intents, (i) => columnOf(i, !!board.claimOf(i.id, now)))
 	);
 	const inColumn = (col: Column) => askingFirst(groups[col] ?? []);
-	/**
-	 * I-478: a proposal the release carries has no card of its own (I-291). When it asks a person,
-	 * its Decide stands first in the column, above the release card, so the question is never drawn nowhere.
-	 */
+	/** I-478: carried proposals that ask a person; CarriedAsks draws their Decide. */
 	const carriedAsking = $derived(
 		board.status === 'live'
 			? inColumn('proposal').filter((i) => i.needs_decision && carried.includes(i.id))
@@ -138,26 +136,7 @@
 					</header>
 
 					{#if s === 'proposal'}
-						{#each carriedAsking as i (i.id)}
-							{@const question = board.questions[i.id]}
-							<div class="carried-asks">
-								<Badge
-									icon="question"
-									text="Decide"
-									tone="bad"
-									onclick={question && (() => (answering = answering === i.id ? null : i.id))}
-									label="Needs a decision: {i.needs_decision}"
-								/>
-								<button type="button" class="link" onclick={() => onOpen(`I-${i.seq}`)}>
-									I-{i.seq} {i.title}
-								</button>
-							</div>
-							{#if question && answering === i.id}
-								{#key question.id}
-									<Question intent={i.id} asked={question} {now} />
-								{/key}
-							{/if}
-						{/each}
+						<CarriedAsks asking={carriedAsking} questions={board.questions} {now} {onOpen} />
 						<div class="sign-row">
 							<SignPolicy />
 							<SignRelease
@@ -334,26 +313,6 @@
 	}
 	.sign-row {
 		margin: 0 0.25rem 0.6rem;
-	}
-	.carried-asks {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		margin: 0 0.25rem 0.6rem;
-		min-width: 0;
-	}
-	.carried-asks .link {
-		min-width: 0;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: inherit;
-		font: inherit;
-		cursor: pointer;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		text-align: left;
 	}
 	.column header {
 		position: sticky;
