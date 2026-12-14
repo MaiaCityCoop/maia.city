@@ -4,6 +4,7 @@
 	import { updated } from '$app/state';
 	import { authClient, clearSession, completeHandoff, redeemHandoff, type Me } from '#lib/api.ts';
 	import Auth from '#lib/Auth.svelte';
+	import ClockBanner from '#lib/ClockBanner.svelte';
 	import { boot, forget, rememberedMe } from '#lib/session.ts';
 	import Dashboard from '#lib/Dashboard.svelte';
 	import GateLibrary from '#lib/GateLibrary.svelte';
@@ -141,6 +142,9 @@
 {:else}
 	<main class:fit={me && isAdmin && !handoffTo && view === 'intents' && !route.i}>
 		<Shell title={routeTitle(view)} {center}>
+			{#if me}
+				<ClockBanner />
+			{/if}
 			{#if handoff.error}
 				<p class="error" role="alert">{handoff.error}</p>
 			{/if}

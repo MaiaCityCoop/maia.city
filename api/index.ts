@@ -69,10 +69,13 @@ app.get('/health', async (c) => {
 			ok = false;
 		}
 	}
+	// I-473: said on every read, never a reason for 503: a release must not wait for the clock.
+	const stopped = await (await import('./ops')).clockHealth().catch(() => null);
 	return c.json(
 		{
 			ok,
 			...(probe ? { ready: ok } : {}),
+			stopped,
 			env: config.env,
 			commit: config.commit,
 			bundle: config.bundle,
