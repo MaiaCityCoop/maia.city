@@ -60,10 +60,14 @@ export const resultOf = (gate: Proof, checks: IntentChecks | undefined) =>
 export function stateOf(gate: Proof, checks: IntentChecks | undefined) {
 	if (gate.pass === true) return 'passed';
 	const result = resultOf(gate, checks);
-	if (result && !result.passed) return 'failed';
 	// A retired check needs no new check: an earlier pass of it is no reason to run it again.
-	if (gate.state === 'retired') return 'retired';
-	return result ? 'outdated' : 'open';
+	return result?.passed === false
+		? 'failed'
+		: gate.state === 'retired'
+			? 'retired'
+			: result
+				? 'outdated'
+				: 'open';
 }
 export type ProofState = ReturnType<typeof stateOf>;
 

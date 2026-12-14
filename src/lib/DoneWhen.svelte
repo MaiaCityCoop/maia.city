@@ -43,13 +43,11 @@
 {#snippet proof(g: Proof, also = false)}
 	{@const state = stateOf(g, checks)}
 	{@const result = resultOf(g, checks)}
-	<!-- I-487: a proof's mark is a todo's box: a check when passed, an x when failed, else empty. -->
+	<!-- I-487: a proof's mark is a todo's box: a check when passed, an x when failed, else empty (CSS). -->
 	<details class={also ? 'proof also' : 'proof'} data-state={state}>
 		<summary class="focus-row">
 			<span class="mark radius-circle">
-				{#if state === 'passed' || state === 'failed'}
-					<Icon name={state === 'passed' ? 'check' : 'x'} size={13} />
-				{/if}
+				<Icon name={state === 'passed' ? 'check' : 'x'} size={13} />
 			</span>
 			<span class="line">
 				<span class="what">{g.title}</span>
@@ -183,6 +181,10 @@
 	.done .what {
 		color: var(--muted);
 		text-decoration: line-through;
+	}
+	/* Only a pass or a failure has a sign in its circle. */
+	[data-state]:not([data-state='passed'], [data-state='failed']) > summary > .mark > :global(*) {
+		display: none;
 	}
 	.done .box {
 		background: var(--green);
