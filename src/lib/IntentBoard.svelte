@@ -28,7 +28,7 @@
 		workerName,
 		type Column
 	} from './stages';
-	import { reviewText, waitingReason, waitText } from '../../api/shared';
+	import { nextStep, waitingReason, waitText } from '../../api/shared';
 
 	let { onOpen }: { onOpen: (name: string) => void } = $props();
 	const NONE: Counts = { gates: 0, green: 0, todos: 0, done: 0 };
@@ -184,7 +184,7 @@
 									i,
 									[
 										status?.label,
-										review && reviewText(review, i, now),
+										review && nextStep(review, i, now).says,
 										asks || pr?.label,
 										task?.label
 									],
@@ -225,7 +225,7 @@
 									<Badge {...status} />
 								{/if}
 								{#if review}
-									<ReviewBadge {review} revision={i} task={board.tasks[i.id]} {now} />
+									<ReviewBadge {review} card={i} {now} />
 								{/if}
 								{#if asks}
 									<Badge

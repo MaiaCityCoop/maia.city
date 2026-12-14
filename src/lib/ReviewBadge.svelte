@@ -1,34 +1,15 @@
 <script lang="ts">
-	// I-462: where a finished intent stands before its submission, and the one tap that hands a
-	// repair to a cloud worker once nobody works on it. Nothing is taken away before that tap.
+	// I-462: what happens next with a finished intent (nextStep in api/shared/review.ts), and the one
+	// tap a person has where nobody is on it any more. Nothing is taken away before that tap.
 	import Badge from './Badge.svelte';
 	import { action, op } from './data.svelte';
-	import {
-		builderSilent,
-		type ReviewFacts,
-		reviewStep,
-		type TaskFacts,
-		taskState
-	} from '../../api/shared';
+	import { type Beside, nextStep, type ReviewFacts } from '../../api/shared';
 	import { reviewBadge } from './card-status';
-	import type { Revision } from './stages';
 
-	let {
-		review,
-		revision,
-		task,
-		now
-	}: { review: ReviewFacts; revision: Revision; task?: TaskFacts; now: number } = $props();
+	let { review, card, now }: { review: ReviewFacts; card: Beside; now: number } = $props();
 
-	const badge = $derived(reviewBadge(review, revision, now));
-	/** Nobody repairs it: nobody has it, its session went quiet, or the worker stopped or never started. */
-	const alone = $derived(
-		reviewStep(review, revision) === 'changes' &&
-			!review.question &&
-			(!review.back ||
-				builderSilent(review, now) ||
-				(review.back.how === 'start' && !!task && taskState(task, now) === 'failed'))
-	);
+	const badge = $derived(reviewBadge(review, card, now));
+	const alone = $derived(nextStep(review, card, now).tap);
 	const relieve = action(() =>
 		op('intent.delegate', { intent: review.intent_id, to: 'cloud-worker' })
 	);
@@ -43,7 +24,7 @@
 			icon="delegated"
 			text="To a cloud worker"
 			tone="busy"
-			label={`Hand the repair of ${review.intent} to a cloud worker`}
+			label={`Give ${review.intent} to a cloud worker to go on`}
 			onclick={() => void relieve.run()}
 		/>
 	</span>

@@ -16,9 +16,11 @@ import { inTransaction, transaction } from './tx';
 const WAITS = `forge_outbox o JOIN intent i ON i.id::text = o.body->>'intent'
  WHERE o.kind IN ('start', 'review') AND o.error = '${WAITING}'`;
 
-/** The oldest decision whose intent asks nobody and needs nothing first. Only an intent's newest counts. */
+/** The oldest decision whose intent asks nobody. Only an intent's newest counts, and what it needs
+ * first must be there before it is built. A review or a repair waits for neither. */
 const NEXT = `SELECT o.id, o.not_before <= now() AS due FROM ${WAITS} AND i.needs_decision IS NULL
- AND NOT EXISTS (SELECT 1 FROM intent_need n WHERE n.intent_id = i.id AND ${UNMET})
+ AND (coalesce(o.body->>'purpose', 'build') <> 'build'
+  OR NOT EXISTS (SELECT 1 FROM intent_need n WHERE n.intent_id = i.id AND ${UNMET}))
  AND NOT EXISTS (SELECT 1 FROM forge_outbox n WHERE n.kind IN ('start', 'tell')
   AND n.body->>'intent' = o.body->>'intent' AND n.seq > o.seq) ORDER BY o.seq LIMIT 1`;
 
@@ -133,7 +135,7 @@ async function ask(ctx: OpContext, task: Handed & { agent: string; place: string
 				task,
 				'Nobody knows whether a cloud worker started',
 				task.review
-					? 'The task service gave no clear answer. Live does not ask again. Another session may review it.'
+					? 'The task service gave no clear answer. Live does not ask again. A person can ask for another reviewer on the board.'
 					: 'The task service gave no clear answer. Live does not ask again. Withdraw it to delegate anew.',
 				'open'
 			);

@@ -62,6 +62,9 @@ function assertPerson({ user }: OpContext, i: { decision: string; relay?: boolea
 		);
 }
 
+/** The answer to live's question about the rounds that ends it. */
+export const STOP = 'Stop here';
+
 type Put = { question: string; answers: string[]; recommended?: string | null; fact?: string };
 /** Puts a question on the intent. The caller holds its row. fact: live asks it itself (I-462). */
 export async function putQuestion(t: OpContext, id: string, q: Put) {
@@ -143,8 +146,8 @@ export const questionOps = [
 				const by = isAgent(t.user)
 					? `${t.user.name}, relayed by ${t.user.client ?? 'an agent'}`
 					: t.user.name;
-				const [asker] = await t.db.query<{ session: string | null }>(
-					'SELECT session FROM trace WHERE id = $1',
+				const [asker] = await t.db.query<{ session: string | null; rounds: boolean }>(
+					"SELECT session, coalesce(data->>'fact' = 'rounds', false) AS rounds FROM trace WHERE id = $1",
 					[i.question]
 				);
 				if (asker?.session)
@@ -159,7 +162,14 @@ export const questionOps = [
 					kind: 'decided',
 					title: `${isAgent(t.user) ? 'Decided (relayed)' : 'Decided'}: ${i.decision}`,
 					description: `${by}, to: ${now.question}`,
-					data: { to: asked?.id ?? null, question: now.question, decision: i.decision, by }
+					data: {
+						// I-462: live's own question. Any answer but the last word opens more rounds.
+						...(asker?.rounds && { fact: i.decision === STOP ? 'stop' : 'go' }),
+						to: asked?.id ?? null,
+						question: now.question,
+						decision: i.decision,
+						by
+					}
 				});
 			});
 		}

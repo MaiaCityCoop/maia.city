@@ -36,35 +36,47 @@ type Member = {
 	pr: number;
 	review: string;
 	deps: Dependency[];
-	verdict?: Verdict;
+	live?: LiveReview;
+	/** A question waits for a person: nothing goes further until it is answered. */
+	question?: true;
 };
 export type ReviewReader = Pick<Forge, 'pulls'> | null;
 
-/** I-462: the review live recorded for one exact head of one pull request (api/ops/review.ts). */
-export type Verdict = {
-	id: string;
-	session: string | null;
-	data: { head: string; verdict: string };
+/** I-462: the newest READY of an intent, the one verdict on it, and whether a person took it back. */
+export type LiveReview = {
+	head: string;
+	pr: number;
+	taken: boolean;
+	verdict?: { id: string; session?: string; data: { verdict: string } };
 };
 
-/** SQL: that record as jsonb, or null. One verdict decides a head, so there is at most one. */
-export const LIVE_VERDICT = (intent: string, head: string, pr: string) =>
-	`(select jsonb_build_object('id',v.id,'session',v.session,'data',v.data) from ref rv join trace v on v.id=rv.from_id
- where rv.to_id=${intent} and rv.rel='about' and v.data->>'fact'='review' and v.data->>'head'=${head}
- and v.data->>'pr'=(${pr})::text order by v.seq limit 1)`;
+/**
+ * SQL: that record as jsonb, or null for an intent nobody said READY for. Only the newest READY
+ * counts. An older one is void with its verdict, whatever it said and whichever commit it named.
+ */
+export const LIVE_REVIEW = (intent: string) =>
+	`(select jsonb_strip_nulls(jsonb_build_object('head',s.data->'head','pr',s.data->'pr','taken',
+ coalesce((select w.data->>'fact'='stop' or (w.data->>'fact'='taken' and w.at>s.at) from ref rw join trace w on w.id=rw.from_id
+  where rw.to_id=${intent} and rw.rel='about' and w.data->>'fact' in ('given','taken','go','stop') order by w.seq desc limit 1),false),
+ 'verdict',(select jsonb_build_object('id',v.id,'session',v.session,'data',v.data) from ref rv join trace v on v.id=rv.from_id
+  where rv.to_id=${intent} and rv.rel='about' and v.data->>'fact'='review' and v.data->>'of'=s.id::text order by v.seq desc limit 1)))
+ from ref rs join trace s on s.id=rs.from_id where rs.to_id=${intent} and rs.rel='about' and s.data->>'fact'='ready'
+ order by s.seq desc limit 1)`;
 
 /**
- * The approval of a pull request as it stands now. Live's own verdict decides when there is one: it
- * is bound to the head, the reviewing session and everything the record says, so a changed record or
- * a moved branch is no approval. Without one a person's review on GitHub counts as before. A change
- * asked for on GitHub refuses both.
+ * The approval of a pull request as it stands now. Once somebody said READY, live's own review decides
+ * alone: bound to the head, the pull request, the reviewing session and everything the record says,
+ * so a changed record or a moved branch is no approval. An intent without a READY still counts a
+ * person's review on GitHub. A change asked for on GitHub refuses both.
  */
-export function eligibleApproval(facts: PrFacts | undefined, verdict?: Verdict | null) {
+export function eligibleApproval(facts: PrFacts | undefined, pr: number, live?: LiveReview | null) {
 	if (facts?.queued !== false) return undefined;
-	if (!verdict) return facts.approved;
-	const { id, session, data } = verdict;
-	if (data.verdict !== 'ready' || !facts.open || facts.open.head !== data.head) return undefined;
-	return { ...facts.open, review: `live:${id}:${digest('live-review', [id, session, data])}` };
+	if (!live) return facts.approved;
+	const { verdict, head, taken } = live;
+	if (taken || verdict?.data.verdict !== 'ready') return undefined;
+	if (live.pr !== pr || facts.open?.head !== head) return undefined;
+	const seal = digest('live-review', [verdict.id, verdict.session ?? null, verdict.data]);
+	return { ...facts.open, review: `live:${verdict.id}:${seal}` };
 }
 
 export const admissionDigest = (
@@ -81,11 +93,12 @@ export const dependencies = (
 
 // Preserve missing intents in the result. Losing even one member must fail the whole review.
 // Re-read this exact projection under the stream lock after the external lookup. A member names its
-// verdict only when live has one: what was signed before I-462 keeps its exact basis.
+// READY and an open question only when there is one: what was signed before I-462 keeps its basis.
 export const REVIEW_MEMBERS = `(select jsonb_agg(jsonb_build_object(
  'intent',m.intent,'head',m.head,'review',coalesce(c.refreshed_review,m.review),'epoch',c.review_epoch,'pr',i.pr_number,'branch',i.branch,
  'deps',coalesce((select jsonb_agg(d) from (${dependencies('m.intent')}) d),'[]'::jsonb))
- || jsonb_strip_nulls(jsonb_build_object('verdict',${LIVE_VERDICT('m.intent', 'm.head', 'i.pr_number')})) order by m.id)
+ || jsonb_strip_nulls(jsonb_build_object('live',${LIVE_REVIEW('m.intent')},
+ 'question',case when i.needs_decision is not null then true end)) order by m.id)
  from jsonb_to_recordset(delivery.members_through($1::bigint)) as m(id bigint,intent uuid,head text,review text)
  left join delivery.change c on c.id=m.id left join intent i on i.id=m.intent)`;
 
@@ -106,7 +119,7 @@ export async function currentApprovals(forge: ReviewReader, members: Member[] | 
 			throw new OpError(403, 'review_unavailable');
 		});
 		for (const m of batch) {
-			const approval = eligibleApproval(facts[m.pr], m.verdict);
+			const approval = m.question ? undefined : eligibleApproval(facts[m.pr], m.pr, m.live);
 			if (!approval?.review || approval.head !== m.head || approval.branch !== m.branch)
 				throw new OpError(403, 'unreviewed_head');
 			approvals.push(admissionDigest(m.intent, m.pr, approval, m.deps));

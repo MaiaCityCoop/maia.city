@@ -6,8 +6,8 @@ import {
 	assertPolicyCoverage,
 	dependencies,
 	eligibleApproval,
-	LIVE_VERDICT,
-	type Verdict
+	LIVE_REVIEW,
+	type LiveReview
 } from './admission';
 import { editing, holderOf } from './intent-edit';
 import { waitsOf } from './needs';
@@ -55,11 +55,11 @@ async function reviewedHead(
 	const closed = facts[pr]?.closed;
 	if (target !== pr && (!closed || closed.branch !== branch || closed.head !== head))
 		throw new OpError(403, 'unreviewed_head');
-	const [{ verdict }] = await ctx.db.query<{ verdict: Verdict | null }>(
-		`SELECT ${LIVE_VERDICT('$1::uuid', '$2', '$3::int')} AS verdict`,
-		[id, head, target]
+	const [{ live }] = await ctx.db.query<{ live: LiveReview | null }>(
+		`SELECT ${LIVE_REVIEW('$1::uuid')} AS live`,
+		[id]
 	);
-	const approval = eligibleApproval(facts[target], verdict);
+	const approval = eligibleApproval(facts[target], target, live);
 	if (!approval || approval.head !== head || approval.branch !== branch || !approval.review)
 		throw new OpError(403, 'unreviewed_head');
 	return approval;

@@ -71,7 +71,7 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.review": {
-		"description": "Record the one verdict on a READY commit another agent built",
+		"description": "Record the one verdict on a READY commit: its started reviewer, or a person",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.submit": {

@@ -92,8 +92,31 @@ const fields = [
 	'peerDependencies',
 	'optionalDependencies'
 ];
-/** What of a package.json decides how packages and the pinned commands resolve. Null: not readable. */
-export function resolution(text: string, isCommand: (name: string) => boolean = () => true) {
+/**
+ * The package scripts a delivery runs on a candidate, with the hooks Bun runs around them. They are
+ * held to the tool on main; any other script is the candidate's own. Every CI lane is one of them
+ * (test/snapshot-support.test.ts).
+ */
+const COMMANDS = new Set(
+	[
+		'lint',
+		'typecheck',
+		'build',
+		'check:neon',
+		'test',
+		'test:bundle',
+		'ci:lanes',
+		'model',
+		'proofs',
+		'test:e2e',
+		'build:e2e',
+		'build:fn',
+		'install',
+		'prepare'
+	].flatMap((name) => [name, `pre${name}`, `post${name}`])
+);
+/** What of a package.json decides how packages and those commands resolve. Null: not readable. */
+export function resolution(text: string) {
 	let pkg: Record<string, unknown>;
 	try {
 		pkg = JSON.parse(text);
@@ -106,7 +129,7 @@ export function resolution(text: string, isCommand: (name: string) => boolean = 
 	return JSON.stringify([
 		fields.map((key) => [key, pkg[key] ?? null]),
 		Object.entries(scripts)
-			.filter(([key]) => isCommand(key))
+			.filter(([key]) => COMMANDS.has(key))
 			.sort(([a], [b]) => a.localeCompare(b))
 	]);
 }

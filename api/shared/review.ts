@@ -1,6 +1,6 @@
 // I-462: where a finished intent stands between READY and its submission, from the facts live
 // records (api/ops/reviews.ts). Pure, so the card, the intent page and the answers say the same.
-import { ASKING, WAITING } from './task';
+import { ASKING, LEASE_MS, WAITING } from './task';
 import { waitText } from './waiting';
 
 /**
@@ -22,7 +22,22 @@ export type QuestionKey = keyof typeof QUESTIONS;
 /** Reviews one delegation covers before a person is asked. */
 export const ROUNDS = 3;
 
-/** What live knows of an intent's newest READY. */
+/** A step that was handed to an agent: when, and how its start and its session stand. */
+export type Handover = {
+	how: 'start' | 'tell';
+	at: string;
+	error: string | null;
+	sent_at: string | null;
+	asked_at: string | null;
+	/** The claim now belongs to the session that has it. */
+	held: boolean;
+	claimed_at: string | null;
+	expires_at: string | null;
+	/** The session's last record on this intent. */
+	heard: string | null;
+};
+
+/** What live knows of an intent's newest READY. Older ones, and every verdict on them, are void. */
 export type ReviewFacts = {
 	intent_id: string;
 	intent: string;
@@ -31,18 +46,37 @@ export type ReviewFacts = {
 	head: string;
 	round: number;
 	ready_at: string;
-	/** Whoever said READY: a session, or null for a person. */
-	builder: string | null;
-	verdict: { id: string; result: 'ready' | 'findings'; at: string; session: string | null } | null;
-	/** The reviewer live started, or will. */
-	reviewer: { error: string | null; sent_at: string | null; asked_at: string | null } | null;
-	/** How it went back to its builder: start (a new one), tell (its session, and when it last called). */
-	back: { how: 'start' | 'tell'; at: string; heard: string | null } | null;
+	/** The session that said READY has ended, or a person said it: no letter reaches anyone. */
+	ended: boolean;
+	verdict: { id: string; result: 'ready' | 'findings'; at: string } | null;
+	/** The newest reviewer live started for this READY, or will. */
+	reviewer: {
+		error: string | null;
+		sent_at: string | null;
+		asked_at: string | null;
+		at: string;
+	} | null;
+	/** To whom this READY went back, the newest. */
+	back: Handover | null;
+	/** A person's newest decision on who works on it. go and stop answer live's own question. */
+	decided: { how: 'given' | 'taken' | 'go' | 'stop'; to: string | null; at: string } | null;
 	question: string | null;
 	todos: number;
 	gates: boolean;
-	/** The head GitHub last reported for the open pull request. Null: live knows of none. */
-	head_sha: string | null;
+	/** Someone holds the claim until then. */
+	claimed_until: string | null;
+	/** The brake on cloud worker starts is on. */
+	brake: boolean;
+	/** What live's last submission of this commit was refused for. */
+	refused: string | null;
+	/** What GitHub last reported of the open pull request. Null: live knows of none. */
+	pr: {
+		head: string | null;
+		base: string | null;
+		draft: boolean;
+		changes_requested: boolean;
+		queued: boolean;
+	} | null;
 };
 
 /** What can hold an approved commit outside (api/ops/delivery-time.ts, waitsForDelivery). */
@@ -57,127 +91,293 @@ export const deliveryHolds = (r: DeliveryFacts) => r.installing || tooSlow(r);
 
 /** What the same card knows of the submission and of the intents it needs first. */
 export type Beside = {
+	phase?: string | null;
 	revision_head?: string | null;
 	revision_state?: string | null;
 	waits?: Parameters<typeof waitText>[0] | null;
 	lane?: DeliveryFacts | null;
 };
 
-export type ReviewStep = 'checking' | 'review' | 'changes' | 'approved' | 'submitted' | 'moved';
+export type ReviewStep = 'review' | 'changes' | 'approved' | 'submitted';
+/** What happens next with a finished intent, and who does it. */
+export type Next = {
+	step: ReviewStep;
+	/** What live does now. Without it live waits for whoever `on` names. */
+	act?: 'review' | 'repair' | 'tell' | 'ask' | 'submit';
+	on: 'live' | 'agent' | 'person' | 'others';
+	/** The person's one step is to give it to a cloud worker: the board offers the tap. */
+	tap?: true;
+	/** A few words for the card. Empty: the phase on the card says it. */
+	word: string;
+	says: string;
+	since: string;
+	tone: 'good' | 'busy' | 'bad';
+};
 
-/** A started reviewer without a verdict for this long is silent: any other session may review. */
+/** A started reviewer without a verdict for this long is silent. */
 export const REVIEW_MS = 60 * 60_000;
-/** A builder that has not called for this long after findings is shown as silent. */
+/** A session that has not called for this long after findings is silent. */
 const SILENT_MS = 15 * 60_000;
 /** An ask still open after this long lost its answer. */
 const ASKING_MS = 2 * 60_000;
 
-export type ReviewerState =
-	| 'none'
-	| 'waiting'
-	| 'asking'
-	| 'started'
-	| 'silent'
-	| 'lost'
-	| 'refused';
-export function reviewerState(r: ReviewFacts['reviewer'], now = Date.now()): ReviewerState {
-	if (!r) return 'none';
-	if (r.error === WAITING) return 'waiting';
-	if (r.error?.startsWith('refused')) return 'refused';
-	if (r.error === ASKING && now - Date.parse(r.asked_at ?? '') < ASKING_MS) return 'asking';
-	if (r.error || !r.sent_at) return 'lost';
-	return now - Date.parse(r.sent_at) > REVIEW_MS ? 'silent' : 'started';
+const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number.NEGATIVE_INFINITY);
+
+type Start = 'waiting' | 'asking' | 'started' | 'lost' | 'refused' | 'taken';
+function startState(s: Pick<Handover, 'error' | 'sent_at' | 'asked_at'>, now: number): Start {
+	if (s.error === WAITING) return 'waiting';
+	if (s.error?.startsWith('refused')) return 'refused';
+	if (s.error?.startsWith('withdrawn')) return 'taken';
+	if (s.error === ASKING && now - ms(s.asked_at) < ASKING_MS) return 'asking';
+	return s.error || !s.sent_at ? 'lost' : 'started';
 }
 
-export function reviewStep(r: ReviewFacts, i: Beside = {}): ReviewStep {
-	const submitted = i.revision_head === r.head;
-	const failed = i.revision_state === 'failed' || i.revision_state === 'conflict';
-	if ((submitted && failed) || r.verdict?.result === 'findings') return 'changes';
-	if (submitted) return 'submitted';
-	if (r.head_sha && r.head_sha !== r.head) return 'moved';
-	if (r.verdict) return 'approved';
-	return r.question ? 'checking' : 'review';
+type Work = Start | 'working' | 'told' | 'stopped' | 'silent';
+/** What became of a repair that was handed over. */
+function workState(b: Handover, now: number): Work {
+	const start = startState(b, now);
+	if (b.how === 'start' && start !== 'started') return b.held ? 'working' : start;
+	if (start === 'taken') return start;
+	// A session calls as long as its claim runs, so the end of the claim says when it last did.
+	if (b.held) return now - ms(b.expires_at) > SILENT_MS - LEASE_MS ? 'silent' : 'working';
+	if (ms(b.claimed_at) >= ms(b.at)) return 'stopped';
+	const heard = Math.max(ms(b.at), ms(b.sent_at), ms(b.heard));
+	return now - heard > SILENT_MS ? 'silent' : b.how === 'tell' ? 'told' : 'started';
 }
 
-/** What an approved commit still waits for, in words. The same reasons keep live from submitting it. */
-export function reviewWaits(r: ReviewFacts, i: Beside = {}): string[] {
-	return [
-		r.question && 'your answer',
-		r.gates && 'your signature on the checks',
-		i.waits?.length && waitText(i.waits),
-		r.todos && `${r.todos} open ${r.todos === 1 ? 'todo' : 'todos'}`
-	].filter((w): w is string => !!w);
+/** Why GitHub's side keeps the commit out, in words and short. Null: the pull request is in order. */
+function prTrouble({ pr, head }: ReviewFacts): [word: string, says: string] | null {
+	if (!pr) return ['PR closed', 'its pull request is not open'];
+	if (pr.head && pr.head !== head) return ['Branch moved', 'the branch moved after READY'];
+	if (pr.changes_requested)
+		return ['GitHub: changes', 'someone asked for changes on its pull request'];
+	if (pr.draft) return ['PR is a draft', 'its pull request is a draft again'];
+	if (pr.base !== 'main') return ['Wrong PR base', 'its pull request does not go into main'];
+	return pr.queued ? ['In GitHub queue', 'its pull request sits in a merge queue on GitHub'] : null;
 }
-/** Nothing of its own is open. Only the delivery can keep it outside now. */
-const behind = ({ lane }: Beside) =>
-	!lane
-		? null
-		: lane.installing
-			? 'the release that is being installed'
-			: tooSlow(lane)
-				? 'the change that makes the delivery fast again'
-				: null;
 
-const ANYONE = 'any session that did not build it may review it';
-const REVIEWER: Record<ReviewerState, string> = {
-	none: `live starts no reviewer, ${ANYONE}`,
+type Begun = 'waiting' | 'asking' | 'started';
+const STARTS: Record<Begun, string> = {
 	waiting: 'waits for a free start',
-	asking: 'a reviewer is being started',
-	started: 'a cloud worker reviews it',
-	silent: `the reviewer is silent, ${ANYONE}`,
-	lost: `nobody knows whether the reviewer started, ${ANYONE}`,
-	refused: `no reviewer could be started, ${ANYONE}`
+	asking: 'is being started',
+	started: 'has started'
 };
+/** Why a start came to nothing, as the end of a sentence about a worker. */
+type Gone = 'lost' | 'refused' | 'taken' | 'stopped' | 'silent';
+const GONE: Record<Gone, string> = {
+	lost: 'may or may not have started: the answer was lost',
+	refused: 'could not be started',
+	taken: 'was taken back',
+	stopped: 'stopped without a new READY',
+	silent: 'is silent'
+};
+const TO_WORKER = 'give it to a cloud worker to go on';
+const BRAKED = 'cloud worker starts are stopped, release them on the board';
 
-/** The builder's session went quiet after findings: a person may hand the repair to a cloud worker. */
-export const builderSilent = (r: ReviewFacts, now = Date.now()) =>
-	r.back?.how === 'tell' &&
-	now - Math.max(Date.parse(r.back.at), Date.parse(r.back.heard ?? r.back.at)) > SILENT_MS;
+/** The facts as every rule below reads them. */
+function read(r: ReviewFacts, i: Beside, now: number) {
+	const submitted = i.revision_head === r.head ? (i.revision_state ?? null) : null;
+	const red = submitted === 'failed' || submitted === 'conflict' || submitted === 'paused';
+	const findings = r.verdict?.result === 'findings';
+	const inside = !!submitted && !red;
+	const sentBack = red || findings;
+	const step: ReviewStep = inside
+		? 'submitted'
+		: sentBack
+			? 'changes'
+			: r.verdict
+				? 'approved'
+				: 'review';
+	const trouble = prTrouble(r);
+	const began = r.verdict?.at ?? r.ready_at;
+	const say = (n: Omit<Next, 'step' | 'since'> & { since?: string | null }): Next => ({
+		...n,
+		step,
+		since: n.since ?? began
+	});
+	return {
+		...{ r, i, now, inside, sentBack, trouble, say },
+		round: `round ${roundText(r)}`,
+		why: findings ? 'changes asked' : red ? 'checks failed' : (trouble?.[1] ?? 'not finished'),
+		/** A person gave it to an agent and nothing followed yet. */
+		given:
+			r.decided?.how === 'given' &&
+			ms(r.decided.at) >
+				Math.max(ms(r.ready_at), ms(r.verdict?.at), ms(r.reviewer?.at), ms(r.back?.at)),
+		person: (word: string, says: string, since?: string | null): Next =>
+			say({ on: 'person', word, says, since, tone: 'bad' }),
+		/** The one step a person has when nobody is on it any more. */
+		tap: (word: string, says: string, since?: string | null): Next =>
+			say({ on: 'person', word, says: `${says}: ${TO_WORKER}`, since, tone: 'bad', tap: true }),
+		repair: (says: string): Next =>
+			say({ act: 'repair', on: 'live', word: `Repair ${roundText(r)}`, says, tone: 'busy' })
+	};
+}
+type Read = ReturnType<typeof read>;
 
-const BACK = { start: 'a cloud worker repairs it', tell: 'its builder has the findings' };
-
-/** Since when the step lasts, from the record that began it. */
-export function reviewSince(r: ReviewFacts, i: Beside = {}): string {
-	const step = reviewStep(r, i);
-	if (step === 'changes') return r.back?.at ?? r.verdict?.at ?? r.ready_at;
-	if (step === 'approved') return r.verdict!.at;
-	return (step === 'review' && (r.reviewer?.sent_at ?? r.reviewer?.asked_at)) || r.ready_at;
+/** A person's word comes before everything that is not live yet. */
+function heldByPerson({ r, i, inside, trouble, say, person, tap }: Read): Next | null {
+	const through = say({ on: 'live', word: '', says: 'submitted', tone: 'good' });
+	if (i.phase === 'live') return through;
+	const taken = r.decided?.how === 'taken' && ms(r.decided.at) > ms(r.ready_at);
+	if (taken) return tap('Taken back', 'a person took it back', r.decided!.at);
+	if (r.decided?.how === 'stop') return tap('Stopped', 'a person stopped it', r.decided.at);
+	if (r.question) return person('Waits for your answer', 'waits for your answer to its question');
+	if (!inside) return null;
+	return trouble
+		? person(
+				trouble[0],
+				`${trouble[1]}. It is not signed or installed until that is put right on GitHub`
+			)
+		: through;
 }
 
-/** Which of the rounds one delegation covers. */
-export const roundText = (r: ReviewFacts) => `${r.round} of ${ROUNDS}`;
+/** Someone was already asked to mend it. What they do comes before why. */
+function beingRepaired({ r, now, given, why, round, say, person, tap }: Read): Next | null {
+	if (!r.back || given) return null;
+	const work = workState(r.back, now);
+	const since = r.back.at;
+	const who = r.back.how === 'start' ? 'a cloud worker' : 'its builder';
+	const of = `${why} · ${round}`;
+	if (work === 'waiting' && r.brake) return person('Starts stopped', `${of}: ${BRAKED}`, since);
+	if (work in GONE) return tap('Nobody repairs', `${of}, ${who} ${GONE[work as Gone]}`, since);
+	const does =
+		work === 'working'
+			? 'repairs it'
+			: work === 'told'
+				? 'has the findings'
+				: STARTS[work as Begun];
+	return say({
+		on: work === 'waiting' ? 'others' : 'agent',
+		word: `${work === 'waiting' ? 'Repair waits' : 'Repair'} ${roundText(r)}`,
+		says: `${of}: ${who} ${does}`,
+		since,
+		tone: 'busy'
+	});
+}
 
-/** One line for the card and the answer. */
-export function reviewText(r: ReviewFacts, i: Beside = {}, now = Date.now()): string {
-	const step = reviewStep(r, i);
-	const round = `round ${roundText(r)}`;
-	if (step === 'submitted') return 'submitted';
-	if (step === 'moved')
-		return 'the branch moved after READY: its builder says READY for the new commit';
-	const waits = reviewWaits(r, i);
-	if (step === 'changes') {
-		const why = r.verdict?.result === 'findings' ? 'changes asked' : 'checks failed';
-		const who = builderSilent(r, now)
-			? 'its builder is silent'
-			: r.question
-				? 'waits for your answer'
-				: r.back
-					? BACK[r.back.how]
-					: 'nobody repairs it';
-		return `${why} · ${round}: ${who}`;
+/** Findings or red checks that nobody has yet. */
+function sentBack({ r, sentBack, given, why, round, say, repair, tap }: Read): Next | null {
+	if (!sentBack) return null;
+	const of = `${why} · ${round}`;
+	const asked = `${of}: a cloud worker is asked to repair it`;
+	if (given) return repair(asked);
+	if (roundsUsed(r) >= ROUNDS) {
+		const says = `${of}: live asks you how it goes on`;
+		return say({ act: 'ask', on: 'live', word: 'Asks you', says, tone: 'busy' });
 	}
-	if (step === 'approved') {
-		const outside = behind(i);
-		const why = waits.length ? waits.join(', ') : outside;
-		return `approved · ${round}${why ? `, waits for ${why}` : ', live submits it'}`;
+	if (!r.ended) {
+		const word = `Repair ${roundText(r)}`;
+		return say({ act: 'tell', on: 'live', word, says: `${of}: its builder is told`, tone: 'busy' });
 	}
-	if (step === 'checking') return `checking · waits for ${waits.join(', ')}`;
-	return `in review · ${round}: ${REVIEWER[reviewerState(r.reviewer, now)]}`;
+	// A delegation covers its repairs. A note for "any Claude session" starts nobody.
+	const covered = r.decided && r.decided.how !== 'taken' && r.decided.to !== 'claude';
+	return covered ? repair(asked) : tap('Nobody repairs', of);
 }
 
-/** What an approved commit waits for, short enough for a card. Null: live submits it now. */
-export function approvedWait(r: ReviewFacts, i: Beside = {}): string | null {
-	const first =
-		reviewWaits(r, i)[0] ?? (behind(i) && (i.lane?.installing ? 'the release' : 'the delivery'));
-	return first ? `Waits for ${first}` : null;
+/** Nothing live can do: whoever works on it says READY again, or a person hands it on. */
+function unfinished({ r, now, given, say, repair, tap }: Read, word: string, says: string): Next {
+	if (given) return repair(`${says}: a cloud worker is asked to finish it`);
+	return ms(r.claimed_until) > now
+		? say({
+				on: 'agent',
+				word,
+				says: `${says}: whoever works on it says READY again`,
+				tone: 'busy'
+			})
+		: tap(word, says);
 }
+
+function reviewing({ r, now, given, round, say, person, tap }: Read): Next | null {
+	if (r.verdict) return null;
+	const of = `in review · ${round}`;
+	const word = `Review ${roundText(r)}`;
+	if (!r.reviewer || given)
+		return say({
+			act: 'review',
+			on: 'live',
+			word,
+			says: `${of}: a reviewer is asked for`,
+			tone: 'busy'
+		});
+	const { sent_at, asked_at, at } = r.reviewer;
+	const since = sent_at ?? asked_at ?? at;
+	const state = startState(r.reviewer, now);
+	if (state === 'waiting' && r.brake) return person('Starts stopped', `${of}: ${BRAKED}`, since);
+	const silent = state === 'started' && now - ms(sent_at) > REVIEW_MS;
+	if (silent || state in GONE)
+		return tap(
+			'No reviewer',
+			`${of}, the reviewer ${GONE[silent ? 'silent' : (state as Gone)]}`,
+			since
+		);
+	return say({
+		on: state === 'waiting' ? 'others' : 'agent',
+		word: state === 'waiting' ? `Review waits ${roundText(r)}` : word,
+		says: `${of}: ${state === 'started' ? 'a cloud worker reviews it' : `the reviewer ${STARTS[state as Begun]}`}`,
+		since,
+		tone: 'busy'
+	});
+}
+
+function approved(facts: Read): Next {
+	const { r, i, say, person } = facts;
+	if (r.gates)
+		return person(
+			'Waits for your signature on the checks',
+			'approved, waits for your signature on the checks'
+		);
+	if (r.todos)
+		return unfinished(
+			facts,
+			r.todos === 1 ? '1 open todo' : `${r.todos} open todos`,
+			'approved, but not all its todos are done'
+		);
+	const waits = (word: string, says: string, act?: 'submit') =>
+		say({
+			...(act && { act }),
+			on: 'others',
+			word,
+			says: `approved, waits for ${says}`,
+			tone: 'busy'
+		});
+	if (i.waits?.length) return waits(`Waits for ${i.waits[0]!.name}`, waitText(i.waits));
+	// Live tries all the same: only it can read whether this is the change the delivery waits for.
+	if (i.lane && deliveryHolds(i.lane))
+		return i.lane.installing
+			? waits('Waits for the release', 'the release that is being installed', 'submit')
+			: waits('Waits for the delivery', 'the change that makes the delivery fast again', 'submit');
+	const submit = { act: 'submit', on: 'live' } as const;
+	return r.refused
+		? say({
+				...submit,
+				word: 'Not submitted',
+				says: `approved, but live could not submit it: ${r.refused}`,
+				tone: 'bad'
+			})
+		: say({ ...submit, word: 'Submitting', says: 'approved, live submits it', tone: 'good' });
+}
+
+/**
+ * The one place that decides what happens next with a finished intent. Live takes the step it names
+ * (api/ops/self-drive.ts) and the card, the page and the answers say it, so they cannot disagree.
+ * Every answer is a step of live, work that runs, or one named step of a person.
+ */
+export function nextStep(r: ReviewFacts, i: Beside = {}, now = Date.now()): Next {
+	const facts = read(r, i, now);
+	return (
+		heldByPerson(facts) ??
+		beingRepaired(facts) ??
+		sentBack(facts) ??
+		(facts.trouble && unfinished(facts, ...facts.trouble)) ??
+		reviewing(facts) ??
+		approved(facts)
+	);
+}
+
+/** Which of the rounds one decision covers. */
+export const roundText = (r: Pick<ReviewFacts, 'round'>) => `${r.round} of ${ROUNDS}`;
+
+/** Whether the newest READY used up the rounds, and no person decided since. */
+export const roundsUsed = (r: ReviewFacts) =>
+	r.decided && ms(r.decided.at) > ms(r.ready_at) ? 0 : r.round;

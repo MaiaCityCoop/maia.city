@@ -4,6 +4,7 @@
 import type { PrFacts } from '../forge';
 import { commandInputs, pinned, resolution } from '../gates';
 import { conflicting, MOST_FILES, type Changed } from '../patches';
+import { keepPr } from './github-events';
 import { OpError, type OpContext } from './registry';
 
 type Asked = { pr: number; branch: string; head: string };
@@ -56,8 +57,8 @@ async function heldByTool(ctx: OpContext, files: Changed[], head: string, s: Str
 	return found;
 }
 
-/** Everything the builder still has to mend, and how many files the review has to read. */
-export async function readyChecks(ctx: OpContext, asked: Asked) {
+/** Everything the builder still has to mend. */
+export async function readyChecks(ctx: OpContext, asked: Asked): Promise<string[]> {
 	const forge = ctx.ports.forge;
 	if (!forge) throw new OpError(400, 'no_forge');
 	const [stream] = await ctx.db.query<Stream>(
@@ -73,15 +74,16 @@ export async function readyChecks(ctx: OpContext, asked: Asked) {
 		);
 	};
 	const facts = await forge.pulls([asked.pr], true).catch(unread);
-	const missing = ofPull(facts[asked.pr], asked);
-	if (missing.length) return { missing, files: 0 };
+	const now = facts[asked.pr];
+	if (now) await keepPr(ctx, asked.pr, now.open?.head ?? null, now);
+	const missing = ofPull(now, asked);
+	if (missing.length) return missing;
 	const [mine, theirs] = await Promise.all([
 		forge.compare(stream.verified, asked.head),
 		forge.compare(asked.head, stream.verified)
 	]).catch(unread);
 	const base = stream.verified.slice(0, 8);
-	if (!mine.length)
-		return { missing: [`nothing changed against the verified base ${base}`], files: 0 };
+	if (!mine.length) return [`nothing changed against the verified base ${base}`];
 	if (mine.length >= MOST_FILES || theirs.length >= MOST_FILES)
 		missing.push(`too many files differ from the verified base ${base}: merge it into the branch`);
 	const met = conflicting(mine, theirs);
@@ -92,5 +94,5 @@ export async function readyChecks(ctx: OpContext, asked: Asked) {
 		missing.push(
 			`the delivery would refuse it, the tool on main holds another version of ${named(held)}`
 		);
-	return { missing, files: mine.length };
+	return missing;
 }

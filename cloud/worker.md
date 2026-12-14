@@ -16,7 +16,8 @@ Building and reviewing are one workflow with one list of questions.
    what the helper sees.
 3. It says `READY` with `intent.ready`: the exact commit and its answer to every question.
    Live checks at once and answers with everything that is missing.
-4. Live starts one independent reviewer in a session of its own. It checks the answers by
+4. Live starts one independent reviewer for every `READY`, in a session of its own. Only that
+   session's verdict counts, or a person's. It checks the answers by
    trying, then looks for what the list does not ask, and records one verdict for that commit.
 5. Findings go back to the builder and the next `READY` is reviewed again. After three rounds
    live asks a person. An approved commit is submitted by live itself.
@@ -111,14 +112,14 @@ On any other text, stop without changing anything.
    `findings` it names each with file, line, how to see it and what must be true instead.
    Report what breaks a rule, loses data, locks someone out or does not do what the goal says.
    Taste is no finding.
-5. When the answer carries `next`, review that commit the same way, with its own task id and
-   its own verdict. Otherwise stop.
+5. Stop. The task id in your start text is yours alone: never write it into a trace, a commit, a
+   message or a file. Whoever shows it first is the reviewer.
 
 A reviewer reads and tries. It never claims the intent, edits the branch or the pull request,
 pushes, approves on GitHub, submits, merges, signs, deploys, delegates or starts a workflow.
 
-Any other session may review a READY commit the same way, without a task id, when the card says
-that no reviewer was started or that it is silent. Whoever built the intent or ever held it cannot.
+No other session can review, however it names itself. When a reviewer was lost, refused or went
+silent, the card says so, and a person starts another with one tap.
 
 ## Manual handoff
 

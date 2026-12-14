@@ -2,18 +2,16 @@
 // commit of its open pull request, with its answers to the shared questions. Live checks at once and
 // says in words what is missing. An accepted READY ends the claim: from here live drives it.
 import * as z from 'zod';
-import { isAgent } from '../access';
 import { HOLDABLE } from '../intent-lifecycle';
-import { QUESTIONS, reviewText, ROUNDS, WAITING, type QuestionKey } from '../shared';
+import { nextStep, QUESTIONS, ROUNDS, roundsUsed, WAITING, type QuestionKey } from '../shared';
 import { requireLiveDelivery } from './delivery';
 import { heldBranch } from './gate-from-branch';
 import { editing, holderOf, intentId, intentKey, lockIntent } from './intent-edit';
 import { missingDefinition, moveIntent } from './intent-state';
-import { post } from './letters';
 import { openTodos } from './open-work';
 import { readyChecks } from './ready-checks';
 import { defineOp, OpError, type OpContext } from './registry';
-import { coverOf, roundsOf, standingOf } from './reviews';
+import { standingOf } from './reviews';
 import { askPerson, drive } from './self-drive';
 import { appendTrace } from './trace';
 import { needSession } from './worker-sessions';
@@ -46,7 +44,6 @@ type Said = {
 	what: string;
 	answers: Record<string, string>;
 	pr: number;
-	files: number;
 };
 
 /** Why this head cannot be said READY again, or null. */
@@ -59,6 +56,9 @@ async function said(t: OpContext, id: string, head: string) {
 		throw new OpError(400, `submitted: ${revision.head.slice(0, 8)} is already with live`);
 	const now = await standingOf(t, id);
 	if (now?.head !== head) return null;
+	// Taken back since: whoever says READY now starts a new review.
+	if (now.decided?.how === 'taken' && Date.parse(now.decided.at) > Date.parse(now.ready_at))
+		return null;
 	if (now.verdict?.result === 'findings' || now.revision_head === head)
 		throw new OpError(
 			400,
@@ -72,9 +72,10 @@ async function accept(t: OpContext, id: string, s: Said) {
 	await lockIntent(t, id);
 	const before = await said(t, id, s.head);
 	if (before) return 'same' as const;
-	const rounds = await roundsOf(t, id);
-	if (rounds.stopped) return 'stopped' as const;
-	if (rounds.over) {
+	const earlier = await standingOf(t, id);
+	if (earlier?.decided?.how === 'stop') return 'stopped' as const;
+	const used = earlier ? roundsUsed(earlier) : 0;
+	if (used >= ROUNDS) {
 		await askPerson(t, id);
 		return 'over' as const;
 	}
@@ -90,7 +91,6 @@ async function accept(t: OpContext, id: string, s: Said) {
 		 WHERE kind = 'review' AND body->>'intent' = $1 AND error = '${WAITING}'`,
 		[id]
 	);
-	const earlier = await standingOf(t, id);
 	await appendTrace(t, {
 		about: [id],
 		kind: 'tested',
@@ -102,8 +102,7 @@ async function accept(t: OpContext, id: string, s: Said) {
 			fact: 'ready',
 			head: s.head,
 			pr: s.pr,
-			files: s.files,
-			round: rounds.used + 1,
+			round: used + 1,
 			// A session is read from the record itself. Its whole id never stands where anyone reads it.
 			...(t.user.session ? {} : { by: holderOf(t) }),
 			answers: s.answers
@@ -113,19 +112,12 @@ async function accept(t: OpContext, id: string, s: Said) {
 		'UPDATE claim SET holder = NULL, expires_at = now() WHERE intent_id = $1 AND holder = $2',
 		[id, holderOf(t)]
 	);
-	// Live starts no reviewer without a delegation. Whoever reviewed before is asked again.
-	if (earlier?.reviewer_session && !(await coverOf(t, id)))
-		await post(
-			t,
-			id,
-			earlier.reviewer_session,
-			`${earlier.intent} is READY again at ${s.head}. Review your findings and the change with intent.review.`
-		);
 	return 'new' as const;
 }
 
 const REFUSED = {
-	stopped: 'stopped: a person stopped this intent. Only a new delegation starts it again',
+	stopped:
+		'stopped: a person stopped this intent. Giving it to an agent again on the board starts it',
 	over: `rounds_used: ${ROUNDS} reviews found something. A person decides on the board how it goes on`
 };
 
@@ -143,24 +135,23 @@ export const readyOps = [
 		}),
 		run: async (ctx, i) => {
 			requireLiveDelivery();
-			if (isAgent(ctx.user)) needSession(ctx);
+			needSession(ctx);
 			const id = await intentId(ctx, i.intent);
 			const { branch, pr } = await heldBranch(ctx, id);
 			const missing = await unfinished(ctx, id, i.answers);
 			if (!pr) throw notReady([...missing, 'an open pull request (intent.pr)']);
-			const checks = await readyChecks(ctx, { pr, branch, head: i.head });
-			missing.push(...checks.missing);
+			missing.push(...(await readyChecks(ctx, { pr, branch, head: i.head })));
 			if (missing.length) throw notReady(missing);
 			const done = await editing(ctx, id, async (t) => {
 				const now = await heldBranch(t, id);
 				if (now.branch !== branch || now.pr !== pr)
 					throw new OpError(400, 'conflict: its branch or pull request changed. Say READY again');
-				return accept(t, id, { ...i, pr, files: checks.files });
+				return accept(t, id, { ...i, pr });
 			});
 			if (done === 'stopped' || done === 'over') throw new OpError(400, REFUSED[done]);
 			await drive(ctx, id);
 			const r = (await standingOf(ctx, id))!;
-			return { id: r.ready, head: r.head, round: r.round, says: reviewText(r, r) };
+			return { id: r.ready, head: r.head, round: r.round, says: nextStep(r, r).says };
 		}
 	})
 ];

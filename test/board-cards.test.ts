@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import {
+	nextStep,
 	type PrFacts,
 	prStatus,
 	type ReviewFacts,
@@ -226,37 +227,64 @@ test('a card shows who holds the intent now, not what an earlier agent did with 
 	);
 });
 
+const NOW = Date.parse('2026-12-14T12:00:00Z');
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+const FACTS: ReviewFacts = {
+	intent_id: 'i',
+	intent: 'I-1',
+	ready: 'r',
+	head: A,
+	round: 2,
+	ready_at: ago(9),
+	ended: false,
+	verdict: null,
+	reviewer: { error: null, sent_at: ago(5), asked_at: ago(6), at: ago(8) },
+	back: null,
+	decided: null,
+	question: null,
+	todos: 0,
+	gates: false,
+	claimed_until: null,
+	brake: false,
+	refused: null,
+	pr: { head: A, base: 'main', draft: false, changes_requested: false, queued: false }
+};
+const BACK: NonNullable<ReviewFacts['back']> = {
+	how: 'start',
+	at: ago(2),
+	error: null,
+	sent_at: ago(2),
+	asked_at: ago(2),
+	held: false,
+	claimed_at: null,
+	expires_at: null,
+	heard: null
+};
+
 test('I-462: every card between idea and live says its step, its round and since when', () => {
 	const now = Date.parse('2026-12-14T12:00:00Z');
 	const before = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
-	const facts: ReviewFacts = {
-		intent_id: 'i',
-		intent: 'I-1',
-		ready: 'r',
-		head: A,
-		round: 2,
-		ready_at: before(9),
-		builder: 'b',
-		verdict: null,
-		reviewer: { error: null, sent_at: before(5), asked_at: before(6) },
-		back: null,
-		question: null,
-		todos: 0,
-		gates: false,
-		head_sha: A
-	};
-	const yes = { verdict: { id: 'v', result: 'ready' as const, at: before(3), session: null } };
-	const no = { verdict: { id: 'v', result: 'findings' as const, at: before(3), session: null } };
+	const facts = FACTS;
+	const yes = { verdict: { id: 'v', result: 'ready' as const, at: before(3) } };
+	const no = { verdict: { id: 'v', result: 'findings' as const, at: before(3) } };
 	const said = (more: Partial<ReviewFacts>, beside = {}) =>
 		reviewBadge({ ...facts, ...more }, beside, now)?.text ?? null;
 	expect(said({})).toBe('Review 2 of 3 · 5m');
-	expect(said({ reviewer: null })).toBe('Needs a reviewer 2 of 3 · 9m');
+	expect(said({ reviewer: { ...facts.reviewer!, error: 'refused: 403' } })).toBe(
+		'No reviewer · 5m'
+	);
 	expect(said({ question: 'Which?' })).toBe('Waits for your answer · 9m');
-	const back = { how: 'start' as const, at: before(2), heard: null };
-	expect(said({ ...no, back })).toBe('Changes asked 2 of 3 · 2m');
-	expect(said({ head_sha: 'b'.repeat(40) })).toBe('Branch moved · 9m');
+	expect(said({ ...no, back: BACK })).toBe('Repair 2 of 3 · 2m');
+	expect(said({ ...no, back: { ...BACK, error: 'withdrawn' } })).toBe('Nobody repairs · 2m');
+	expect(said({ pr: { ...facts.pr!, head: 'b'.repeat(40) } })).toBe('Branch moved · 9m');
 	// An approved commit that is not submitted yet names what it waits for.
 	expect(said(yes)).toBe('Submitting · 3m');
+	expect(said({ ...yes, pr: { ...facts.pr!, changes_requested: true } })).toBe(
+		'GitHub: changes · 3m'
+	);
+	expect(said({ ...yes, refused: 'another intent already uses its branch' })).toBe(
+		'Not submitted · 3m'
+	);
 	expect(said({ ...yes, gates: true })).toBe('Waits for your signature on the checks · 3m');
 	const waits = [{ name: 'I-459', level: 'merged', state: 'working' }];
 	expect(said(yes, { waits })).toBe('Waits for I-459 · 3m');
@@ -267,9 +295,8 @@ test('I-462: every card between idea and live says its step, its round and since
 		'Waits for the delivery · 3m'
 	);
 	expect(said(yes, { revision_head: A, revision_state: 'ready' })).toBeNull();
-	expect(said(yes, { revision_head: A, revision_state: 'failed' })).toBe(
-		'Changes asked 2 of 3 · 3m'
-	);
+	for (const revision_state of ['failed', 'conflict', 'paused'])
+		expect(said(yes, { revision_head: A, revision_state })).toBe('Repair 2 of 3 · 3m');
 
 	const card = { state: 'working' as const, state_since: before(600), pr_number: 7 };
 	const status = (more: object) => cardStatus({ ...card, ...more }, false, now)?.text ?? null;
@@ -288,3 +315,200 @@ test('I-462: every card between idea and live says its step, its round and since
 		'Waits for READY 30m'
 	);
 });
+
+/** Every combination of these, one after the other. */
+function* every<T extends Record<string, readonly unknown[]>>(
+	axes: T
+): Generator<{ [K in keyof T]: T[K][number] }> {
+	const keys = Object.keys(axes);
+	const at = keys.map(() => 0);
+	for (;;) {
+		yield Object.fromEntries(keys.map((k, n) => [k, axes[k]![at[n]!]])) as never;
+		let n = 0;
+		while (n < keys.length && ++at[n]! === axes[keys[n]!]!.length) at[n++] = 0;
+		if (n === keys.length) return;
+	}
+}
+
+test('I-462: no combination of facts leaves a card blank, untrue or without a next step', () => {
+	const reviewer = (error: string | null, sent: number | null, asked: number | null) => ({
+		...{ error, at: ago(90) },
+		sent_at: sent === null ? null : ago(sent),
+		asked_at: asked === null ? null : ago(asked)
+	});
+	const back = (more: object) => ({
+		...BACK,
+		at: ago(40),
+		sent_at: ago(40),
+		asked_at: ago(40),
+		...more
+	});
+	const held = { held: true, claimed_at: ago(30), expires_at: ago(-9) };
+	const REVIEWERS = [
+		null,
+		reviewer('waiting', null, null),
+		reviewer('unconfirmed', null, 1),
+		reviewer(null, 5, 5),
+		reviewer(null, 70, 70),
+		reviewer('unconfirmed: no answer', null, 20),
+		reviewer('refused: 403', 20, 20),
+		reviewer('withdrawn', 20, 20)
+	];
+	const BACKS = [
+		null,
+		back({ error: 'waiting', sent_at: null, asked_at: null }),
+		back({ error: 'unconfirmed', sent_at: null, asked_at: ago(1) }),
+		back({ sent_at: ago(5) }),
+		back(held),
+		back({ ...held, expires_at: ago(20) }),
+		back({ claimed_at: ago(30) }),
+		back({}),
+		back({ error: 'unconfirmed: no answer', sent_at: null }),
+		back({ error: 'refused: 403' }),
+		back({ error: 'withdrawn' }),
+		back({ how: 'tell', at: ago(5), sent_at: ago(5) }),
+		back({ how: 'tell' }),
+		back({ how: 'tell', ...held })
+	];
+	const ALIVE = [1, 2, 3, 4, 11, 13].map((n) => BACKS[n]);
+	const PRS = [
+		FACTS.pr,
+		null,
+		...[
+			{ head: 'b'.repeat(40) },
+			{ draft: true },
+			{ base: 'next' },
+			{ changes_requested: true },
+			{ queued: true }
+		].map((p) => ({ ...FACTS.pr!, ...p }))
+	];
+	const decided = (how: string, at: number, to: string | null = null) => ({ how, to, at: ago(at) });
+	const REVISIONS = [
+		null,
+		'ready',
+		'checking',
+		'verified',
+		'failed',
+		'conflict',
+		'paused'
+	] as const;
+	const PHASE: Record<string, string> = { checking: 'verifying', verified: 'ready to sign' };
+	const verdict = (result: string) => ({ id: 'v', result, at: ago(60) });
+	const untrue: string[] = [];
+	let walked = 0;
+
+	const walk = (axes: Record<string, readonly unknown[]>) => {
+		for (const { revision, waits, lane, ...more } of every(axes)) {
+			const r = { ...FACTS, ready_at: ago(80), ...more } as ReviewFacts;
+			const card = {
+				...{ state: 'working' as const, state_since: ago(99), pr_number: 7, reviewing: 'ready' },
+				...(revision
+					? {
+							...{ revision_head: A, revision_state: revision as string, submitted_at: ago(50) },
+							phase: PHASE[revision as string] ?? 'building'
+						}
+					: {}),
+				waits: (waits ?? null) as never,
+				lane: (lane ?? null) as never
+			};
+			const n = nextStep(r, card, NOW);
+			const badge = reviewBadge(r, card, NOW);
+			walked++;
+			const red = ['failed', 'conflict', 'paused'].includes(revision as string);
+			const inside = !!revision && !red;
+			const taken = r.decided?.how === 'taken' && Date.parse(r.decided.at) > Date.parse(r.ready_at);
+			const person = taken || r.decided?.how === 'stop' || !!r.question;
+			const ok = r.pr && r.pr.head === A && r.pr.base === 'main' && !r.pr.draft && !r.pr.queued;
+			const fine = !!ok && !r.pr!.changes_requested;
+			const starts = [r.reviewer?.error, r.back?.error].includes('waiting');
+			const open =
+				!r.verdict && [...REVIEWERS.slice(1, 4), FACTS.reviewer].includes(r.reviewer as never);
+			const why: [unknown, string][] = [
+				[!badge && !cardStatus(card, false, NOW), 'blank card'],
+				[!n.says || (!n.word && !inside), 'says nothing'],
+				[n.act && person, 'live acts against a person'],
+				[
+					n.act === 'submit' &&
+						(r.verdict?.result !== 'ready' ||
+							!fine ||
+							r.gates ||
+							r.todos ||
+							card.waits ||
+							revision),
+					'submits what may not be'
+				],
+				[n.act === 'review' && (r.verdict || revision), 'reviews again'],
+				[n.act === 'repair' && inside, 'repairs what is submitted'],
+				[
+					n.on === 'live' && !n.act && !(inside && fine && !person),
+					'says live acts, and it does not'
+				],
+				[
+					n.on === 'agent' &&
+						!ALIVE.includes(r.back as never) &&
+						!open &&
+						!(r.claimed_until && Date.parse(r.claimed_until) > NOW),
+					'names an agent that is not there'
+				],
+				[
+					n.on === 'others' && !n.act && !card.waits && !(starts && !r.brake),
+					'waits for nothing that is there'
+				],
+				[
+					n.on === 'person' &&
+						!n.tap &&
+						!r.question &&
+						!r.gates &&
+						!(starts && r.brake) &&
+						!(inside && !fine),
+					'names no step for the person'
+				],
+				[n.tap && r.question && !taken && r.decided?.how !== 'stop', 'taps past a question'],
+				[/Submit/.test(n.word) && n.act !== 'submit', 'says Submitting and is not']
+			];
+			for (const [wrong, what] of why)
+				if (wrong && untrue.length < 5)
+					untrue.push(`${what}: ${JSON.stringify({ n, r, revision })}`);
+		}
+	};
+	walk({
+		verdict: [null, verdict('ready'), verdict('findings')],
+		revision: REVISIONS,
+		reviewer: REVIEWERS,
+		back: BACKS,
+		decided: [
+			null,
+			decided('given', 95, 'cloud-worker'),
+			decided('given', 1, 'cloud-worker'),
+			decided('given', 95, 'claude'),
+			decided('taken', 95),
+			decided('taken', 1),
+			decided('stop', 1),
+			decided('go', 1)
+		],
+		question: [null, 'Which?'],
+		ended: [true, false],
+		brake: [true, false],
+		round: [1, 3]
+	});
+	walk({
+		verdict: [null, verdict('ready'), verdict('findings')],
+		revision: REVISIONS,
+		pr: PRS,
+		claimed_until: [null, ago(-9), ago(9)],
+		decided: [null, decided('given', 1, 'cloud-worker'), decided('taken', 1)],
+		question: [null, 'Which?'],
+		back: [null, BACKS[4], BACKS[9]],
+		todos: [0, 2],
+		gates: [false, true],
+		waits: [null, [{ name: 'I-459', level: 'merged', state: 'working' }]],
+		lane: [
+			null,
+			{ installing: true, last_delivery: null },
+			{ installing: false, last_delivery: { seconds: 900, limit: 420 } }
+		],
+		refused: [null, 'a reason']
+	});
+	expect(untrue).toEqual([]);
+	expect(walked).toBeGreaterThan(300_000);
+}, 60_000);
