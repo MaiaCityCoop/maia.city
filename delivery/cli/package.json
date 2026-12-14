@@ -1,0 +1,7 @@
+{
+	"name": "maia-delivery-cli",
+	"private": true,
+	"dependencies": {
+		"neon": "9.15.3"
+	}
+}

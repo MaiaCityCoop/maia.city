@@ -81,6 +81,15 @@ test('the signature costs nothing, every other second counts, and the next chang
 	// Only work on the delivery itself is the way out, and the card says so. Files beside it are not.
 	paths.set(second.candidate, ['scripts/README.md', 'delivery/README.md', 'test/pool.test.ts']);
 	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow');
+	// The locked Neon CLI installs every delivery, so a newer lock is work on the delivery too.
+	for (const file of ['delivery/cli/package.json', 'delivery/cli/bun.lock']) {
+		paths.set(second.candidate, [file]);
+		reconnect();
+		expect((await run('release.pending')).slow.riders).toEqual([]);
+	}
+	paths.set(second.candidate, ['delivery/cli/notes.md', 'bun.lock']);
+	reconnect();
+	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow');
 	paths.set(second.candidate, ['delivery/runner.ts', 'src/lib/Thing.svelte']);
 	reconnect();
 	expect(await run('release.pending')).toMatchObject({
@@ -159,8 +168,8 @@ test('a missing time is not a pass, and a signed installation is never held up',
 	expect(await run('release.pending')).toMatchObject({ name: expect.stringMatching(/^S-/) });
 });
 
-test('the limit only goes down from 8 minutes', () => {
-	expect(LIMIT).toBeLessThanOrEqual(480);
+test('the limit only goes down from 7 minutes', () => {
+	expect(LIMIT).toBeLessThanOrEqual(420);
 });
 
 test('the board says why nothing can be signed', async () => {
