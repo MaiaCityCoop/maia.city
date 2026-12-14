@@ -12,7 +12,7 @@ import * as z from 'zod';
 import { owningSkill, SKILLS, type Skill } from '../shared';
 import { gateTwins } from './duplicates';
 import { QUESTION, REVISION_FROM } from './delivery';
-import { defHash, isLooser, parseRule } from '../gates';
+import { defHash, isLooserCheck, parseRule } from '../gates';
 import { propose, storeVersion, withdraw } from './gate-changes';
 import { HISTORICAL, RUNNABLE, RUNNERS } from './open-work';
 import { intentKey, editing } from './intent-edit';
@@ -122,13 +122,7 @@ async function refuseLooser(ctx: OpContext, id: string, next: Def) {
 	);
 	if (!cur && next.tolerance > TOLERANCE_CAP)
 		throw new OpError(400, `tolerance_cap: a new gate takes at most ${TOLERANCE_CAP}`);
-	if (
-		cur &&
-		cur.def_hash !== next.def_hash &&
-		(cur.runner !== next.runner ||
-			isLooser(next.rule, cur.rule) ||
-			Number(next.tolerance) > Number(cur.tolerance))
-	)
+	if (cur && cur.def_hash !== next.def_hash && isLooserCheck(next, cur))
 		throw new OpError(400, 'looser_rule');
 }
 

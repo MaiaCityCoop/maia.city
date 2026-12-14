@@ -17,12 +17,12 @@ Select one operation and leave unrelated fields empty. Copy identifiers from Liv
 | operation | Inputs besides `operation` and `runner` | Expected result                                                                    |
 | --------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
 | `inspect` | None                                    | Read installation status, verified base, runner and policy.                        |
-| `policy`  | `base`, `review`, `policy`              | Stage one request for owner approval.                                              |
+| `policy`  | `base`, `review`, `policy`              | Stage one new delivery tool for owner approval.                                    |
 | `publish` | Optional `snapshot` and `suspect`       | Publish at most one immutable candidate. Skip up to four fully conflicted batches. |
 | `next`    | `snapshot`, `artifact`, `verifier`      | Deploy the authorized package to staging.                                          |
 | `live`    | Same three values as `next`             | Deploy the signed package to production.                                           |
 
-`base` is the reviewed 40-character commit. For installation set it equal to `runner`. For an existing stream use `stream.verified`. `review` names the gate-change intent (for example `I-439`) or the signed predecessor request UUID for a rollback. `policy` is the 64-character digest from the reviewed gate plan. `snapshot` is the decimal Live snapshot ID. `artifact` is the SHA-256 of `release.tar`, without a prefix. `verifier` is the numeric GitHub run ID of the original successful `verify-snapshot.yml` run, distinct from the artifact ID and the deployment run ID.
+`base` is the reviewed 40-character commit. For installation set it equal to `runner`. For an existing stream use `stream.verified`. `review` names the intent that asks for the tool (for example `I-439`). `policy` is the 64-character digest of the set of checks in force, which a new tool never changes. `snapshot` is the decimal Live snapshot ID. `artifact` is the SHA-256 of `release.tar`, without a prefix. `verifier` is the numeric GitHub run ID of the original successful `verify-snapshot.yml` run, distinct from the artifact ID and the deployment run ID.
 
 ## Bootstrap and policy rotation
 
@@ -31,7 +31,7 @@ Select one operation and leave unrelated fields empty. Copy identifiers from Liv
 3. Dispatch `policy`. Staging a new request cancels any unsigned predecessor. Open the successful first attempt of **Operate Live delivery** on the reviewed main commit. In the review job compare the request ID, base, runner, previous and proposed policy, check count, change count and mode with Live. The public log shows counts and hashes. Inspect the complete gate changes and predecessor on Live against your approved inventory. The owner reviews the change on the board, which names every check that stops, changes or starts. The card shows the start of the review digest. Compare it with the digest in that job's log, which commits to the whole request, including the ordered changes. Live binds the passkey to the digest the card shows and refuses any other. A different request for the same policy has a different digest. Stop on any mismatch.
 4. Run `inspect` again and check `blockers` before signing. Require `active` to be null, with zero `queued` revisions, `legacyReleases` and `unobserved` green batches. Initial activation also rejects unsent `legacyEffects`, including leases and parked retries. Review `legacyChecks` against GitHub before reconciling outstanding check writes. The new adapter cannot publish them. Split retired worker effects by missing or recorded task ID (`workerRequests`, `workerReceipts`). Reconcile every `legacyPr` with GitHub while the old drain is stopped. Missing sender identity can conceal an accepted remote write, even on an expired lease. A pending PR send freezes manual changes to its branch and PR link. A current holder can share a branch name for an unlinked draft, but cannot take over an existing linked PR. A confirmed pre-send rejection (`stalePr`) keeps its audit row and frees the branch key for a fresh holder request. An uncertain GitHub write (`uncertainPr`) retains the key and blocks resubmission. Check GitHub before resolving a held request. Unclassified requests appear in `pendingPr`. Review pending `legacyMessages` from retired actors separately. They cannot dispatch through the new engine. Reconcile old effects against actual remote state before retrying. Changing `main` mid-flight can strand verification or observation on the old runner.
 5. Once the checks pass, the owner uses `policy.challenge` and `policy.sign` on Live. Run `inspect` again and compare `policyReceipt.request` with the reviewed request ID. Confirm the active runner, policy and verified base against the reviewed request before admission. If the reply is lost, inspect the signed request before considering another review. An absent receipt requires investigation.
-6. For policy rollback use the immediately preceding signed request UUID and its approved runner and policy. Both approvals must refer to the current verified base, with source bytes still available. If the required runner differs from trusted `main`, stop for a reviewed runner change. Rollback requires a fresh passkey and leaves deployed code and data unchanged.
+6. A tool is replaced only by another signed tool. To go back, revert it on `main` and sign that commit. The set of checks in force never changes here, and a request that carries a check change is refused (`checks_travel`).
 
 ## Manual delivery
 
@@ -67,6 +67,20 @@ After a measured failure, if a diagnostic points to a single revision, dispatch 
 
 One verification slot serves the stream. At five minutes per successful batch, 60 intents per hour requires five successful members per batch before retries. Measure queue and verification time, successful members, retries, conflicts and observed deployment latency. Failed batches return in smaller groups behind waiting work. Three singleton expirations pause that revision. An expired lease is reclaimed by the next selection. A lost dispatch receipt must never trigger a second send for the same lease. Compare `awaitingReceipt` with the assigned run on GitHub. Inspect `uncertainDispatch` and `staleDispatch` separately. The former may have started on GitHub. A confirmed composition failure before dispatch or an authenticated failure of an assigned run makes the lease immediately reclaimable by the next publish. Only Live can select its successor.
 
+## Checks travel with their intent
+
+An intent carries its check changes (I-467). There is one set of checks, always derived in `api/ops/policy-plan.ts`: what is in force on live plus the net changes of the intents that wait for a release. Nothing stores a second copy.
+
+1. `intent.submit` admits an intent with pending changes and pins them. One that Live cannot derive is refused with its reason.
+2. `publish` lays each member's changes over the set, in order. Every check must then be in the merged tree with exactly its declared bytes. A second change of the same check, other bytes, or a version looser than the one in force is a conflict of that member. A failing member leaves with its changes.
+3. The snapshot is judged by its own set. A changed or removed Security check also runs in its old version: last, alone, in its own process, on the new tree. Live sends those bytes with the assignment. What an old version says is bound by the manifest and the proof and decides nothing. It is a hint: candidate code can influence a test process.
+4. The card names every difference between the set in force and the new one, Security first and never folded. The digest and the passkey cover these lines. A missing or changed old result refuses the review. One that did not run counts as failed.
+5. Before live receives anything, and again in the observation's transaction, Live compares the signed changes with what it derives. Only an observed release moves the set in force. Its history row in `delivery.policy_request` carries the release's receipt.
+
+To take out an unsigned change, do not sign and submit a change that puts the check back. Every snapshot runs its whole set on the whole tree, so the restored check also judges what was built in between. Until then the unsigned version is part of the verified base, never of what is in force.
+
+What judges does not travel. `pinned()` in `delivery/support.ts` lists it: the delivery tool, the workflows, the code that derives, judges, signs and shows checks, their tests, every helper, fixture and golden file. An intent that touches one stays out of the snapshot. It changes through a reviewed merge to `main` and the tool's own signature. Only a metric that is itself a declared check may differ from `main`, and not while another check or helper imports it.
+
 ## Gate identity
 
 ### Propose source changes
@@ -76,7 +90,7 @@ An admin holding the intent claim calls `gate.from_branch` with exactly `{ inten
 - Read `gate.get` for each active gate. Use its UUID as `gate` and its current active `def_hash` as `expected_def_hash`. This BLAKE3 digest covers the stored runner, specification including the path and optional test name, rule, tolerance and source hash.
 - Compute `source_hash` as BLAKE3 over the exact new file bytes at the commit. Both hash fields require 64 lowercase hexadecimal characters. Git object IDs and abbreviated display hashes are invalid here.
 - Include one entry per active gate sharing each mounted file, even when filters differ. They share the new source hash and each supplies its own current definition hash. Refresh the full set if the claim, branch or definitions change.
-- Use `gate.define` for new gates and `gate.retire` for explicit retirements. Deleting a file never retires its gate. Proposals require separate policy approval.
+- Use `gate.define` for new gates and `gate.retire` for explicit retirements. Deleting a file never retires its gate. A proposal travels with its intent (see Checks travel with their intent).
 
 ### Verify the proposed policy
 

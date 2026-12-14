@@ -7,7 +7,7 @@ import { scannerTree } from './helpers/scanner-tree';
 import { verifySupport } from '../delivery/support';
 import { checkout } from '../delivery/checkout';
 import { compose } from '../delivery/compose';
-import type { Bound } from '../api/gates/snapshot';
+import { bind, sourceHash, type Bound } from '../api/gates/snapshot';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-support-'));
 const git = fixtureGit(dir, 'Local');
@@ -31,7 +31,7 @@ const proofInputs = [
 	'lean/Ladder/Rule.lean',
 	'lean/Main.lean'
 ];
-let runner: string, checks: Bound[], accept: (tree: string) => boolean;
+let runner: string, checks: Bound[], accept: (tree: string, proposed?: Bound[]) => boolean;
 beforeAll(() => {
 	git('init', '-q');
 	// compose runs its own Git subprocess, just as on the trusted publisher.
@@ -83,7 +83,6 @@ test('a helper substitution and an unapproved migration cannot block an independ
 	put('lean/Ladder/New.lean', '-- unrelated');
 	put('test/new.test.ts', "import {test} from 'bun:test';test('extra',()=>{})");
 	put('package.json', '{"scripts":{"dev":"updated"}}');
-	put('delivery/fixture.ts', 'export const current=1');
 	const good = commit();
 	expect(checkout(dir, good)).toHaveLength(2);
 	expect(() => verifySupport(dir, good, checks, dir, runner)).not.toThrow();
@@ -95,7 +94,7 @@ test('a helper substitution and an unapproved migration cannot block an independ
 			{ head: good, id: '2' },
 			{ head: migration, id: '3' }
 		],
-		accept
+		(tree) => accept(tree)
 	);
 	expect(result.conflicts).toEqual(['1', '3']);
 	expect(git('rev-parse', result.tip + '^{tree}')).toBe(git('rev-parse', good + '^{tree}'));
@@ -129,7 +128,7 @@ test('a signed tool ahead of the base accepts only changes that bring its inputs
 	const weakened = commit();
 
 	const changes = [behind, widened, weakened, current].map((head, i) => ({ id: String(i), head }));
-	const result = compose(dir, runner, changes, allows);
+	const result = compose(dir, runner, changes, (tree) => allows(tree));
 	expect(result.conflicts).toEqual(['0', '1', '2']);
 	expect(git('rev-parse', result.tip + '^{tree}')).toBe(git('rev-parse', current + '^{tree}'));
 	// The composed candidate is held to the signed tool without exception.
@@ -140,7 +139,9 @@ test('a signed tool ahead of the base accepts only changes that bring its inputs
 		);
 	// Once the base caught up, an ordinary change needs nothing special.
 	const next = verifySupport(dir, result.tip!, checks, dir, tool);
-	expect(compose(dir, result.tip!, [{ id: '9', head: behind }], next).conflicts).toEqual([]);
+	expect(
+		compose(dir, result.tip!, [{ id: '9', head: behind }], (tree) => next(tree)).conflicts
+	).toEqual([]);
 });
 
 test('one incompatible tree or missing head cannot poison its peers', () => {
@@ -163,12 +164,14 @@ test('one incompatible tree or missing head cannot poison its peers', () => {
 		git('rev-parse', runner + ':src/fixture.ts')
 	];
 	const changes = heads.map((head, i) => ({ id: String(i), head }));
-	const result = compose(dir, runner, changes, accept);
+	const result = compose(dir, runner, changes, (tree) => accept(tree));
 	expect(result.conflicts).toEqual(['0', '1', '2', '3', '4', '5', '7', '8']);
 	expect(result.unavailable).toEqual(['4']);
 	expect(git('rev-parse', result.tip + '^{tree}')).toBe(git('rev-parse', good + '^{tree}'));
 	expect(git('show', '-s', '--format=%P', result.tip!)).toBe(runner + ' ' + good);
-	expect(() => compose(dir, missing, changes, accept)).toThrow('Invalid composition base');
+	expect(() => compose(dir, missing, changes, (tree) => accept(tree))).toThrow(
+		'Invalid composition base'
+	);
 	expect(() => accept(missing)).toThrow();
 });
 
@@ -269,4 +272,97 @@ test('existing verification commands cannot be removed or replaced while unrelat
 		put('package.json', JSON.stringify(pkg));
 		expect(allows(commit())).toBe(allowed);
 	}
+});
+
+// I-467: what judges may not change together with what it judges.
+const judge = [
+	'delivery/runner.ts',
+	'delivery/support.ts',
+	'.github/workflows/verify-snapshot.yml',
+	'.github/actions/setup/action.yml',
+	'api/gates/rule.ts',
+	'api/gates/snapshot.ts',
+	'api/ops/snapshot.ts',
+	'api/ops/snapshot-sign.ts',
+	'api/ops/policy-plan.ts',
+	'api/ops/release-review.ts',
+	'api/ops/gates.ts',
+	'api/ops/gate-changes.ts',
+	'api/ops/admission.ts',
+	'api/ops/passkey.ts',
+	'src/lib/SignRelease.svelte',
+	'src/lib/release-card.ts',
+	'src/lib/SignChecks.svelte',
+	'src/lib/check-card.ts',
+	'scripts/gate-results.ts',
+	'scripts/gate-sandbox.ts',
+	'models/Pipeline.tla',
+	'test/snapshot-sign.test.ts',
+	'test/checks-travel-sql.test.ts',
+	'gates/release-card.test.ts',
+	'gates/promote.test.ts',
+	'gates/pipeline-model.test.ts'
+];
+test.each(judge)('an intent cannot change or add %s of the judge', (path) => {
+	git('checkout', '-q', '--detach', runner);
+	put(path, '-- weakened');
+	expect(accept(commit())).toBe(false);
+});
+
+const metric = (path: string, source: string, rule = '== 0'): Bound =>
+	bind(
+		{
+			runner: 'metric',
+			source: sourceHash(Buffer.from(source)),
+			rule,
+			baseline: null,
+			tolerance: 0
+		},
+		path
+	);
+const from = (change: () => void) => {
+	git('checkout', '-q', '--detach', runner);
+	change();
+	return commit();
+};
+test('a declared metric travels as exactly its declared bytes, and nothing beside it', () => {
+	const path = 'gates/arch/new.ts';
+	const source = 'console.log(0)';
+	const declared = metric(path, source);
+	const tree = from(() => put(path, source));
+	expect(accept(tree)).toBe(false); // nobody declared it
+	expect(accept(tree, [...checks, declared])).toBe(true);
+	expect(accept(tree, [...checks, metric(path, 'console.log(1)')])).toBe(false);
+	const helper = from(() => {
+		put(path, source);
+		put('test/helpers/dynamic.ts', 'export const expected=3');
+	});
+	expect(accept(helper, [...checks, declared])).toBe(false);
+	// A part of the judge stays put even when somebody declares it a metric.
+	const rule = from(() => put('api/gates/rule.ts', source));
+	expect(accept(rule, [...checks, metric('api/gates/rule.ts', source)])).toBe(false);
+});
+test('a metric another check or helper imports cannot travel: it would change that one unnamed', () => {
+	const path = 'gates/arch/shared.ts';
+	const source = 'console.log(0)';
+	const user = "import '../arch/shared';console.log(0)";
+	const both = from(() => {
+		put(path, source);
+		put('gates/more/user.ts', user);
+	});
+	expect(accept(both, [...checks, metric(path, source), metric('gates/more/user.ts', user)])).toBe(
+		false
+	);
+});
+test('a changed test check must be in the tree with its declared bytes', () => {
+	const path = 'gates/required.test.ts';
+	const source = "import {test} from 'bun:test';test('always',()=>{})";
+	const tree = from(() => put(path, source));
+	const others = checks.filter((c) => c.path !== path);
+	const old = checks.find((c) => c.path === path)!;
+	const changed = bind({ ...old.check, source: sourceHash(Buffer.from(source)) }, path);
+	expect(accept(tree)).toBe(false);
+	expect(accept(tree, [...others, changed])).toBe(true);
+	expect(accept(tree, [...others, old])).toBe(false);
+	expect(accept(tree, [...others, changed, old])).toBe(false);
 });

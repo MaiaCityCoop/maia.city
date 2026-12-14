@@ -1,10 +1,12 @@
-import { readFileSync, realpathSync, lstatSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { batches, measureBatch } from '../scripts/gate-measure';
+import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, resolve, sep } from 'node:path';
+import { batches, measure, measureBatch } from '../scripts/gate-measure';
 import { inParallel } from '../scripts/pool';
-import { bind, sourceHash, validMountPath, type Bound } from '../api/gates/snapshot';
+import { bind, sourceHash, validMountPath, type Bound, type Reading } from '../api/gates/snapshot';
 export type Assignment = { checks: Bound[] };
-export type SnapshotAssignment = Assignment & { protectedCount: number };
+/** A replaced version with its bytes, to run once more on the new tree. */
+type OldVersion = Bound & { bytes: string };
+export type SnapshotAssignment = Assignment & { protectedCount: number; old?: OldVersion[] };
 // The assigned files must already exist in the exact verified Git checkout.
 export function verifySources(ws: string, { checks }: Assignment) {
 	const root = realpathSync(ws);
@@ -45,6 +47,45 @@ export async function collect(ws: string, assignment: Assignment, lanes: number)
 		const seen = new Set(readings.map((r) => r.key));
 		const missing = tasks.filter((t) => !seen.has(t.key)).map((t) => t.spec.path);
 		throw Error('Incomplete measurements ' + JSON.stringify(missing));
+	}
+	return readings;
+}
+
+/**
+ * I-467: what the replaced versions say about the new code. One after another, each alone in its own
+ * process, written over the new file and taken away again. One that cannot run says null: the signer
+ * reads that as a failure. It decides nothing, so it never stops the measurement.
+ */
+export async function collectOld(ws: string, old: OldVersion[]): Promise<Reading[]> {
+	const root = realpathSync(ws);
+	const readings: Reading[] = [];
+	for (const { key, path, check, bytes } of old) {
+		const source = Buffer.from(bytes, 'base64');
+		if (
+			!validMountPath(path) ||
+			bind(check, path).key !== key ||
+			sourceHash(source) !== check.source
+		)
+			throw Error('Invalid old version ' + key);
+		const file = resolve(root, path);
+		const now = lstatSync(file, { throwIfNoEntry: false });
+		const kept = now?.isFile() ? readFileSync(file) : null;
+		let value: number | null = null;
+		try {
+			mkdirSync(dirname(file), { recursive: true });
+			if (!(realpathSync(dirname(file)) + sep).startsWith(root + sep))
+				throw Error('Outside the tree');
+			writeFileSync(file, source);
+			const m = await measure(root, { runner: check.runner, spec: { path, name: check.filter } });
+			if (Number.isFinite(m.value)) value = m.value;
+		} catch (error) {
+			console.warn('Old version unavailable', path, String(error));
+		} finally {
+			if (kept) writeFileSync(file, kept);
+			else if (!now) rmSync(file, { force: true });
+		}
+		console.log(`old version ${value ?? 'did not run'} ${path}`);
+		readings.push({ key, value });
 	}
 	return readings;
 }
@@ -115,7 +156,6 @@ export function shardOf<C extends Weighed>(checks: C[], shard: number, shards = 
 	return Array.from({ length: hands }, (_, n) => mine.filter((_, i) => i % hands === n)).flat();
 }
 
-type Reading = Awaited<ReturnType<typeof collect>>[number];
 /** One evidence set from all shards. A missing, empty or repeated part is no evidence at all. */
 export function joinReadings(parts: unknown[]) {
 	if (parts.length !== SHARDS || parts.some((p) => !Array.isArray(p) || !p.length))

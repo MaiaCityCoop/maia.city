@@ -1,11 +1,11 @@
 <script lang="ts">
-	// A change to the checks every release must pass, signed on the board like a release. It says in
-	// words what stops, changes and starts being checked; the exact hashes are one tap away. Live
-	// binds the passkey to the digest of the review shown here and refuses any other.
+	// A new delivery tool, signed on the board like a release. It judges every check, so it is never
+	// part of a release. Live binds the passkey to the digest of the review shown here.
 	import { startAuthentication } from '@simplewebauthn/browser';
 	import { ApiError, ENV_NAME } from './api';
 	import { action, op, query } from './data.svelte';
-	import { changeGroups, checkCode, effect, headline, refusal, type Policy } from './policy-card';
+	import { REPO } from './intents.svelte';
+	import { checkCode, effect, refusal, type Policy } from './policy-card';
 
 	const waiting = query(
 		() => (ENV_NAME === 'live' ? op<Policy | null>('policy.pending') : Promise.resolve(null)),
@@ -47,7 +47,7 @@
 			const result = await op<{ receipt: string }>('policy.sign', { id, response });
 			shown = null;
 			if (/^[a-f0-9]{64}$/.test(result?.receipt ?? ''))
-				note = 'Signed. The new checks apply from the next release on.';
+				note = 'Signed. The new tool works from the next verification on.';
 			else problem = UNKNOWN;
 		} catch (e) {
 			// Once sent, a lost answer is read back from Live, never signed a second time.
@@ -67,7 +67,7 @@
 {/if}
 {#if waiting.value}
 	<button type="button" class="review text-sm" disabled={signing.busy} onclick={open}>
-		Review change to the checks
+		Review new delivery tool
 	</button>
 {/if}
 <dialog
@@ -80,7 +80,7 @@
 	}}
 >
 	<button type="button" class="close" disabled={signing.busy} onclick={close}>Close</button>
-	<h2 id="policy-title">Change to the checks</h2>
+	<h2 id="policy-title">New delivery tool</h2>
 	{#if shown}
 		{@const selected = shown}
 		{#if selected.about.intent}
@@ -89,24 +89,17 @@
 				<p>{selected.about.intent.description}</p>
 			{/if}
 		{/if}
-		<p>{headline(selected)}</p>
 		<p class="meta">{effect(selected)}</p>
-		{#each changeGroups(selected) as group (group.heading)}
-			<section aria-label={group.heading}>
-				<h3 class="text-md" class:stops={group.stops}>{group.heading}</h3>
-				<ul>
-					{#each group.items as item (item.name)}
-						<li>
-							<span>{item.title}</span>
-							<div class="meta text-sm">{item.name} {item.path}</div>
-							{#each item.notes as line (line)}
-								<div class="text-sm">{line}</div>
-							{/each}
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/each}
+		{#if selected.about.tool}
+			<p>
+				<a
+					href={`${REPO}/compare/${selected.about.tool}...${selected.runner}`}
+					target="_blank"
+					rel="noreferrer"
+					>Review diff</a
+				>
+			</p>
+		{/if}
 		<button
 			type="button"
 			class="primary"
@@ -120,20 +113,14 @@
 			<dl class="text-sm">
 				{#each Object.entries({
 					'Review digest': selected.digest,
-					Policy: selected.policy,
-					Previous: selected.previous ?? 'None',
+					'Set of checks': selected.policy,
 					Base: selected.base,
-					Runner: selected.runner,
-					Request: selected.id,
-					'Predecessor request': selected.predecessor ?? 'None',
-					'Rollback request': selected.rollback ?? 'None'
+					'Tool today': selected.about.tool ?? 'None',
+					'New tool': selected.runner,
+					Request: selected.id
 				}) as [label, value]}
 					<dt>{label}</dt>
 					<dd><code>{value}</code></dd>
-				{/each}
-				{#each selected.changes as change (change.id)}
-					<dt>{change.name}</dt>
-					<dd><code>{change.before ?? 'None'}</code> to <code>{change.after ?? 'None'}</code></dd>
 				{/each}
 			</dl>
 		</details>
@@ -167,21 +154,6 @@
 	}
 	.meta {
 		color: var(--muted);
-	}
-	h3 {
-		margin: 1rem 0 0.3rem;
-	}
-	ul {
-		margin: 0 0 1rem;
-		padding: 0;
-		list-style: none;
-	}
-	li {
-		border-top: 1px solid var(--line);
-		padding: 0.5rem 0;
-	}
-	.stops {
-		color: var(--red);
 	}
 	details {
 		margin-top: 1rem;

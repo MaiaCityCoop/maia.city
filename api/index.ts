@@ -201,7 +201,8 @@ app.post('/ci/:name', async (c) => {
 			keys,
 			config.github.acceptSnapshots && c.req.param('name') === 'snapshot.stage'
 				? runtime.ports.forge
-				: null
+				: null,
+			runtime.files
 		);
 	const ci = await verifyCiToken(c.req.header('authorization'), keys);
 	return c.json(

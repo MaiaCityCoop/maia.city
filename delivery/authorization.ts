@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import { prepareDeployment } from './deploy';
 import { digest, restore, verdicts, type Reading } from '../api/gates/snapshot';
 import { RELEASE_CONSENT } from '../api/ops/admission';
+import { ASSIGNED, ASSIGNMENT } from '../api/ops/snapshot-assignment';
 import { stageReport } from '../api/ops/snapshot';
 
 type Evidence = Parameters<typeof restore>[0] & {
@@ -50,14 +51,11 @@ export async function selectAuthorization(
 	const { rows } = await db.query<Evidence>(
 		`
  select j.candidate,j.manifest,j.artifact,j.run_id as verifier,s.runner,
- j.policy,p.required::text[] as required,j.extra::text[] as extra,
- (select jsonb_agg(jsonb_build_object('key',o.key,'mount',o.mount,'path',o.location,'check',o.spec))
-  from delivery.obligation o where o.key=any(p.required || j.extra)) as definitions,
+ ${ASSIGNMENT},
  j.readings,j.proof,j.verdicts as results,e.details,e.run_id as stage_run,r.staged,
  r.receipt as signature,r.signed_payload,r.nonce,r.signed_by,r.credential_id,r.assertion
  from delivery.snapshot j
- join delivery.stream s on s.policy=j.policy and s.runner=j.runner_sha
- join delivery.policy p on p.digest=j.policy
+ join delivery.stream s on s.runner=j.runner_sha ${ASSIGNED}
  left join delivery.release r on r.snapshot=j.id
  left join delivery.stage_evidence e on e.snapshot=j.id
  where j.id=$1 and j.state='green' and j.attempt='1' and j.requested_at is not null

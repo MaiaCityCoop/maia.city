@@ -4,10 +4,12 @@ import { jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { Pool } from 'pg';
 import { REVIEW_MEMBERS, assertApproved, type ReviewReader } from './admission';
 import { OpError } from './registry';
+import { ASSIGNED, ASSIGNMENT } from './snapshot-assignment';
+import { atomically } from './tx';
 import { deliveryWorkflow, snapshotWorkflow } from '../urls';
 import { z } from 'zod';
 import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY, CI_SUBJECT } from '../ci';
-import { digest, restore, verdicts, InvalidMeasurements, type Plan } from '../gates';
+import { digest, restore, sourceHash, verdicts, InvalidMeasurements, type Plan } from '../gates';
 
 const hex = z.string().regex(/^[0-9a-f]{64}$/);
 export const target = z.strictObject({
@@ -20,7 +22,7 @@ type Rejection = z.infer<typeof rejection>;
 export const report = target.extend({
 	bundle: hex,
 	readings: z
-		.array(z.strictObject({ key: hex, value: z.number() }))
+		.array(z.strictObject({ key: hex, value: z.number().nullable() }))
 		.min(1)
 		.max(10000)
 });
@@ -61,7 +63,7 @@ export const workflow =
 
 // Only Live installs a plan. The runner cannot change a rule, baseline or mount.
 export async function register(db: Pick<Pool, 'query'>, p: Plan) {
-	const definitions = [...p.protected, ...p.candidate].map((g) => ({
+	const definitions = [...p.protected, ...p.candidate, ...p.old].map((g) => ({
 		path: g.path,
 		key: g.key,
 		mount: g.mount,
@@ -71,6 +73,7 @@ export async function register(db: Pick<Pool, 'query'>, p: Plan) {
 		policy: p.policy,
 		required: p.required,
 		extra: p.candidate.map((g) => g.key),
+		informs: p.old.map((g) => g.key),
 		definitions
 	});
 	await db.query(
@@ -89,7 +92,8 @@ export async function snapshotResponse(
 	live: boolean,
 	pool: () => Pool,
 	keys: JWTVerifyGetKey,
-	reviews?: ReviewReader
+	reviews?: ReviewReader,
+	files?: Files
 ) {
 	if (!live) return Response.json({ error: 'not_found' }, { status: 404 });
 	const auth = req.headers.get('authorization');
@@ -107,7 +111,7 @@ export async function snapshotResponse(
 	const parsed = schema.safeParse(await req.json().catch(() => null));
 	if (!parsed.success) return Response.json({ error: 'invalid_report' }, { status: 400 });
 	try {
-		return Response.json(await receive(pool(), auth.slice(7), parsed.data, keys, reviews));
+		return Response.json(await receive(pool(), auth.slice(7), parsed.data, keys, reviews, files));
 	} catch (e) {
 		if (e instanceof OpError) return Response.json({ error: e.code }, { status: e.status });
 		if (e instanceof Untrusted) return denied();
@@ -119,6 +123,9 @@ export async function snapshotResponse(
 	}
 }
 
+/** Where Live keeps the bytes of every proposed check, by their hash. */
+type Files = { get(key: string): Promise<Uint8Array | null | undefined> };
+
 class Untrusted extends Error {}
 class Stale extends Error {}
 async function receive(
@@ -126,7 +133,8 @@ async function receive(
 	token: string,
 	r: Report | StageReport | Observed | Target | Rejection,
 	keys: JWTVerifyGetKey,
-	reviews?: ReviewReader
+	reviews?: ReviewReader,
+	files?: Files
 ) {
 	const { payload: c } = await jwtVerify(token, keys, {
 		algorithms: ['RS256'],
@@ -166,7 +174,7 @@ async function receive(
 		const { rowCount } = await db.query(
 			`update delivery.snapshot j set deadline=clock_timestamp()
 from delivery.stream s
-where j.id=$1 and s.active=j.id and j.state='active' and j.base=s.verified and j.policy=s.policy
+where j.id=$1 and s.active=j.id and j.state='active' and j.base=s.verified
  and j.candidate=$2 and j.manifest=$3 and j.run_id=$4 and j.attempt=$5 and j.attempt='1'
  and j.runner_sha=$6 and s.runner=j.runner_sha and j.requested_at is not null
  and j.deadline>clock_timestamp()`,
@@ -178,12 +186,9 @@ where j.id=$1 and s.active=j.id and j.state='active' and j.base=s.verified and j
 	const {
 		rows: [job]
 	} = await db.query(
-		`select s.policy,p.required::text[] as required,s.extra::text[] as extra,
- (select jsonb_agg(jsonb_build_object('key',o.key,'mount',o.mount,'path',o.location,'check',o.spec))
- from delivery.obligation o where o.key=any(p.required || s.extra)) as definitions
- from delivery.snapshot s join delivery.policy p on p.digest=s.policy
- where s.id=$1 and s.state='active' and s.candidate=$2 and s.manifest=$3 and
- s.run_id=$4 and s.attempt=$5 and s.runner_sha=$6 and s.deadline>clock_timestamp()`,
+		`select ${ASSIGNMENT} from delivery.snapshot j ${ASSIGNED}
+ where j.id=$1 and j.state='active' and j.candidate=$2 and j.manifest=$3 and
+ j.run_id=$4 and j.attempt=$5 and j.runner_sha=$6 and j.deadline>clock_timestamp()`,
 		[r.snapshot, r.candidate, r.manifest, c.run_id, c.run_attempt, c.sha]
 	);
 	if (!job) throw new Stale('Unassigned or stale report');
@@ -191,9 +196,22 @@ where j.id=$1 and s.active=j.id and j.state='active' and j.base=s.verified and j
 	if (!('readings' in r))
 		return {
 			protectedCount: plan.protected.length,
-			checks: [...plan.protected, ...plan.candidate]
+			checks: [...plan.protected, ...plan.candidate],
+			...(plan.old.length ? { old: await withBytes(plan.old, files) } : {})
 		};
 	return finishReport(db, r, plan);
+}
+
+// The runner gets the old bytes with the assignment: it holds no key and no history of its own.
+async function withBytes(old: Plan['old'], files?: Files) {
+	return Promise.all(
+		old.map(async (check) => {
+			const bytes = await files?.get('blobs/' + check.check.source);
+			if (!bytes || sourceHash(bytes) !== check.check.source)
+				throw new OpError(400, 'old_source_missing');
+			return { ...check, bytes: Buffer.from(bytes).toString('base64') };
+		})
+	);
 }
 
 async function finishReport(db: Pool, r: Report, plan: Plan) {
@@ -231,7 +249,7 @@ export async function dispatchSnapshot(
 	} = await db.query<Target>(
 		`update delivery.snapshot j set requested_at=clock_timestamp(),runner_sha=s.runner
 from delivery.stream s where s.active=j.id and j.id=$1 and j.state='active'
-and j.policy=s.policy and j.base=s.verified and j.candidate is not null
+and j.base=s.verified and j.candidate is not null
 and j.requested_at is null and j.deadline>clock_timestamp()
 returning j.id::text as snapshot,j.candidate,j.manifest`,
 		[id]
@@ -265,6 +283,46 @@ export async function reconcileDispatch(db: Pool, row: string, id: string, error
 	throw Error(reason, { cause: error });
 }
 
+// The deployment is confirmed and its signed set of checks comes into force, or neither happens.
+async function observeRelease(db: Pool, r: Observed, runner: string, run: string, receipt: string) {
+	const {
+		snapshot,
+		candidate,
+		artifact,
+		details: { bundle, site }
+	} = r;
+	// Loaded here: only Live observes, and the jobs that import this file have no configuration.
+	const { activateChecks, signedChecks } = await import('./policy-activation');
+	return atomically(db, async (t) => {
+		const checks = await signedChecks(t, snapshot);
+		const rows = await t.db.query(
+			`select delivery.observe(j.id,j.candidate,j.artifact,$7)
+from delivery.snapshot j join delivery.release r on j.id=r.snapshot
+join delivery.stage_evidence e using(snapshot) cross join delivery.stream s
+where j.id=$1 and j.candidate=$2 and j.manifest=$3 and j.artifact=$4 and j.run_id=$5 and s.runner=$6
+and r.receipt=$8 and r.effects is distinct from 'unused' and r.signed_at is not null and r.observed is null and r.staged=e.evidence
+and e.details->>'bundle'=$9 and e.details->>'site'=$10 and e.run_id<>$11
+and e.artifact=j.artifact and e.policy=j.policy and e.runner_sha=s.runner`,
+			[
+				snapshot,
+				candidate,
+				r.manifest,
+				artifact,
+				r.verifier,
+				runner,
+				receipt,
+				r.signature,
+				bundle,
+				site,
+				run
+			]
+		);
+		if (rows.length !== 1) throw new Stale('Not signed or already observed');
+		await activateChecks(t, snapshot, checks);
+		return { receipt };
+	});
+}
+
 async function recordObservation(
 	db: Pool,
 	r: StageReport | Observed,
@@ -285,32 +343,7 @@ async function recordObservation(
 	)
 		throw new Untrusted('Mismatched health evidence');
 	const receipt = digest(live ? 'observe' : 'stage', [r, runner, run, '1']);
-	if (live) {
-		const { rowCount } = await db.query(
-			`select delivery.observe(j.id,j.candidate,j.artifact,$7)
-from delivery.snapshot j join delivery.release r on j.id=r.snapshot
-join delivery.stage_evidence e using(snapshot) cross join delivery.stream s
-where j.id=$1 and j.candidate=$2 and j.manifest=$3 and j.artifact=$4 and j.run_id=$5 and s.runner=$6
-and r.receipt=$8 and r.effects is distinct from 'unused' and r.signed_at is not null and r.observed is null and r.staged=e.evidence
-and e.details->>'bundle'=$9 and e.details->>'site'=$10 and e.run_id<>$11
-and e.artifact=j.artifact and e.policy=j.policy and s.policy=j.policy and e.runner_sha=s.runner`,
-			[
-				snapshot,
-				candidate,
-				r.manifest,
-				artifact,
-				r.verifier,
-				runner,
-				receipt,
-				r.signature,
-				bundle,
-				site,
-				run
-			]
-		);
-		if (rowCount !== 1) throw new Stale('Not signed or already observed');
-		return { receipt };
-	}
+	if ('signature' in r) return observeRelease(db, r, runner, run, receipt);
 
 	const {
 		rows: [current]
@@ -323,6 +356,9 @@ and e.artifact=j.artifact and e.policy=j.policy and s.policy=j.policy and e.runn
 	);
 	if (!current) throw new Stale('Stage no longer current');
 	await assertApproved(reviews ?? null, current.members);
+	// What the signer will read must already hold here: the set, its names and every old result.
+	const { releaseChecks } = await import('./policy-plan');
+	await atomically(db, (t) => releaseChecks(t, snapshot));
 	const { rowCount } = await db.query(
 		`with staged as materialized (
 select j.id,j.candidate,j.manifest,j.artifact,j.policy,s.runner,delivery.stage(j.id,j.artifact,$7) as consent

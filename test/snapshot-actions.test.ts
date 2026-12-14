@@ -145,9 +145,9 @@ test('operator pins both origin directions, main and approved base before propos
 	const stream = { verified: 'b'.repeat(40), policy: env.MAIA_POLICY, runner: sha };
 	expect(() => proposal(env, sha, stream)).toThrow('pins');
 	expect(() => proposal({ ...env, MAIA_BASE: stream.verified }, sha)).toThrow('pins');
-	const id = 'ffb7ab14-5345-4db4-bf98-a1d7bc2f2872';
-	expect(() => proposal({ ...env, MAIA_REVIEW: id }, sha)).toThrow('review');
-	expect(
-		proposal({ ...env, MAIA_BASE: stream.verified, MAIA_REVIEW: id }, sha, stream)
-	).toMatchObject({ rollback: id });
+	// Only an intent asks for a tool. There is no rollback of checks beside a release.
+	for (const review of ['ffb7ab14-5345-4db4-bf98-a1d7bc2f2872', '', 'I-0'])
+		expect(() =>
+			proposal({ ...env, MAIA_BASE: stream.verified, MAIA_REVIEW: review }, sha, stream)
+		).toThrow('review');
 });

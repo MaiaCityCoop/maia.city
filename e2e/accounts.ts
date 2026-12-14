@@ -71,56 +71,17 @@ export async function liveOp(page: Page, name: string, input: object) {
 function policyFixture() {
 	const id = crypto.randomUUID(),
 		digest = 'a1b2c3d4' + 'a'.repeat(56);
-	const gate = (n: number, before: string | null, after: string | null) => ({
-		id: crypto.randomUUID(),
-		name: `G-${n}`,
-		before: before && before.repeat(64),
-		after: after && after.repeat(64)
-	});
-	const changes = [gate(1, '1', null), gate(2, '2', '3'), gate(3, null, '4')];
 	return {
 		id,
-		intent: crypto.randomUUID(),
-		predecessor: crypto.randomUUID(),
-		rollback: null,
 		digest,
 		base: 'b'.repeat(40),
 		runner: 'c'.repeat(40),
 		policy: 'd'.repeat(64),
-		previous: 'e'.repeat(64),
-		mode: 'rotate',
+		mode: 'tool',
 		checks: 400,
-		changes,
 		about: {
-			intent: { name: 'I-7', title: 'Fewer checks for one fact', description: 'One is enough.' },
-			checks: 401,
-			tool: 'f'.repeat(40),
-			gates: [
-				{
-					id: changes[0].id,
-					title: 'The old list',
-					renamed: null,
-					path: 'gates/old.test.ts',
-					before: '== 1',
-					after: null
-				},
-				{
-					id: changes[1].id,
-					title: 'Page weight',
-					renamed: null,
-					path: 'gates/weight.ts',
-					before: '<= 9',
-					after: '<= 8'
-				},
-				{
-					id: changes[2].id,
-					title: 'The new list',
-					renamed: null,
-					path: 'gates/new.test.ts',
-					before: null,
-					after: '== 1'
-				}
-			]
+			intent: { name: 'I-7', title: 'A faster runner', description: 'It measures in parallel.' },
+			tool: 'f'.repeat(40)
 		}
 	};
 }
@@ -128,24 +89,20 @@ function policyFixture() {
 // What the owner reads before signing: words first, the complete hashes one tap away.
 async function readPolicy(page: Page, policy: ReturnType<typeof policyFixture>) {
 	const { digest } = policy;
-	const open = page.getByRole('button', { name: 'Review change to the checks' });
-	const dialog = page.getByRole('dialog', { name: 'Change to the checks' });
+	const open = page.getByRole('button', { name: 'Review new delivery tool' });
+	const dialog = page.getByRole('dialog', { name: 'New delivery tool' });
 	const close = dialog.getByRole('button', { name: 'Close' });
 	await open.click();
-	await expect(dialog).toContainText('I-7 · Fewer checks for one fact');
-	await expect(dialog).toContainText('401 checks today, 400 after you sign.');
-	await expect(dialog.getByRole('region', { name: 'No longer required (1)' })).toContainText(
-		'The old list'
+	await expect(dialog).toContainText('I-7 · A faster runner');
+	await expect(dialog).toContainText('The new tool runs the same 400 checks.');
+	await expect(dialog.getByRole('link', { name: 'Review diff' })).toHaveAttribute(
+		'href',
+		new RegExp(`/compare/${policy.about.tool}\\.\\.\\.${policy.runner}$`)
 	);
-	await expect(dialog.getByRole('region', { name: 'Changed (1)' })).toContainText(
-		'Limit <= 9 becomes <= 8'
-	);
-	await expect(dialog.getByRole('region', { name: 'New (1)' })).toContainText('The new list');
-	await expect(dialog).toContainText('installs a new version of the delivery tool');
 	// The hashes are one tap away and complete.
 	await expect(dialog.getByText(digest, { exact: true })).toBeHidden();
 	await dialog.getByText('Technical details · code a1b2 c3d4').click();
-	for (const hash of [digest, policy.policy, policy.previous, policy.base, policy.runner])
+	for (const hash of [digest, policy.policy, policy.base, policy.runner, policy.about.tool])
 		await expect(dialog.getByText(hash, { exact: true })).toBeVisible();
 	await close.click();
 }
@@ -186,8 +143,8 @@ export async function reviewPolicy(page: Page) {
 	});
 	await page.reload();
 	await readPolicy(page, policy);
-	const open = page.getByRole('button', { name: 'Review change to the checks' });
-	const dialog = page.getByRole('dialog', { name: 'Change to the checks' });
+	const open = page.getByRole('button', { name: 'Review new delivery tool' });
+	const dialog = page.getByRole('dialog', { name: 'New delivery tool' });
 	const sign = dialog.getByRole('button', { name: 'Sign with passkey' });
 	const close = dialog.getByRole('button', { name: 'Close' });
 	for (failure of ['challenge', 'lost', 'receipt', null] as const) {

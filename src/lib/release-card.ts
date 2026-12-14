@@ -1,6 +1,7 @@
 // I-291: the Proposal review at a glance. One compact card per intent the release carries: what
 // needs attention (a loosened or retired gate, a changed Security gate) stands out and comes first; everything else is
 // quiet and one tap away. The rules for the card live here; SignRelease.svelte only draws them.
+import type { CheckChange } from './check-card';
 import { duration, plural, stopwatch } from './format';
 
 export type GateChange = {
@@ -138,6 +139,8 @@ export type Release = {
 	supersedes?: string;
 	approvals?: string[];
 	digest: string;
+	/** Every check this release changes, part of what is signed. Absent when none does. */
+	checks?: CheckChange[];
 	/** The last delivery was too slow, and this release may pass because it works on that. */
 	slow?: { seconds: number | null; limit: number; riders: string[] } | null;
 	candidate: string;
