@@ -52,8 +52,8 @@ const BEGUN = `SELECT 'live:'||snapshot||':'||left(receipt,12) AS base, NULL::js
  FROM delivery.release WHERE receipt IS NOT NULL AND observed IS NULL AND effects='started'`;
 
 // A start that GitHub refused still waits for its own retry, however long that takes.
-const withStarts = (
-	set: string
+const WITH_STARTS = (
+	SET: string
 ) => `SELECT w.base, w.inputs, w.tries, p.n, p.open, p.last FROM (${SET}) w
  CROSS JOIN LATERAL (SELECT count(*)::int AS n, max(coalesce(sent_at,parked_at)) AS last,
    coalesce(bool_or((sent_at IS NULL AND error IS DISTINCT FROM 'unconfirmed')
