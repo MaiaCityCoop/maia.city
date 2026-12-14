@@ -7,13 +7,13 @@
 	// the scrim or a second tap on their button. The bottom bar is the one home of back, the aside
 	// buttons and the centre (the nav pill, or Sign in).
 	import type { Snippet } from 'svelte';
-	import ClockBanner from '../ClockBanner.svelte';
 	import Logo from '../Logo.svelte';
 	import BottomBar from './BottomBar.svelte';
 	import { shell } from './slots.svelte';
 	import { chrome } from '../chrome.svelte';
 
-	// I-473: clock is set for whoever is signed in; they see a stopped clock on every view.
+	// I-473: clock is set for whoever is signed in; they see a stopped clock on every view. The
+	// banner is its own chunk, so the first load does not grow; a chunk that cannot load says so.
 	let {
 		title,
 		center,
@@ -21,6 +21,7 @@
 		children
 	}: { title: string; center: Snippet; clock?: boolean; children: Snippet } = $props();
 	const s = $derived(shell.slots);
+	const banner = $derived(clock ? import('../ClockBanner.svelte') : null);
 
 	// The legal links live in the account menu while the shell is up: the bottom bar holds that edge.
 	$effect(() => {
@@ -48,8 +49,14 @@
 		</aside>
 	{/if}
 	<div class="content">
-		{#if clock}
-			<ClockBanner />
+		{#if banner}
+			{#await banner then b}
+				<b.default />
+			{:catch}
+				<p class="error" role="alert">
+					Whether the clock runs cannot be shown. Reload to try again.
+				</p>
+			{/await}
 		{/if}
 		{@render children()}
 	</div>
