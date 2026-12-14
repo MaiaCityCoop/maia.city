@@ -13,6 +13,7 @@ import { intentKey, intentId } from './intent-edit';
 import { TRACE_COLUMNS } from './trace';
 import { defineOp, type OpContext, one } from './registry';
 import { UNMET, waitsOf } from './needs';
+import { checksOf, PROOFS } from './intent-checks';
 import {
 	COLUMN_FIELDS,
 	DELEGATE,
@@ -96,7 +97,7 @@ ${REVISION_FIELDS}, ${COLUMN_FIELDS}, ${PHASE_SINCE},
 ${PROGRESS_FROM} WHERE ${IS_OPEN('i.state')} ORDER BY i.position,i.seq`;
 // Return revision and detail gates from the same statement snapshot.
 const DETAIL_GATES = `(SELECT coalesce(json_agg(detail),'[]') FROM (SELECT g.id, 'G-' || g.seq AS name, g.title, g.description, g.runner, g.spec, g.rule,
-g.strength, g.scope, ${GATE_BASELINE},
+g.strength, g.scope, g.state, ${GATE_BASELINE},
 (SELECT s.name FROM skill s WHERE s.id = g.skill_id) AS skill,
 EXISTS (SELECT 1 FROM ref r WHERE r.from_id = i.id AND r.rel = 'requires' AND r.to_id = g.id) AS required,
 CASE WHEN ${OWN_GREEN} THEN true END AS pass
@@ -152,46 +153,48 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		)
 	);
-	const [todos, artifacts, trace, [claim], referenced_by, task, asked, review] = await Promise.all([
-		ctx.db.query(
-			`SELECT t.id, t.title, t.done, t.dropped FROM ref r JOIN todo t ON t.id = r.to_id
+	const [todos, artifacts, trace, [claim], referenced_by, task, asked, review, checks] =
+		await Promise.all([
+			ctx.db.query(
+				`SELECT t.id, t.title, t.done, t.dropped, ${PROOFS} FROM ref r JOIN todo t ON t.id = r.to_id
 					 WHERE r.from_id = $1 AND r.rel = 'todo' ORDER BY r.position`,
-			[id]
-		),
-		ctx.db.query(
-			`SELECT s.id, s.kind, s.title, s.note, s.url, s.blob_hash,
+				[id]
+			),
+			ctx.db.query(
+				`SELECT s.id, s.kind, s.title, s.note, s.url, s.blob_hash,
 					        b.size::int AS blob_size, b.content_type AS blob_type
 					 FROM (${REFERENCED('$1')}) s LEFT JOIN blob b ON b.hash = s.blob_hash ORDER BY s.position`,
-			[id]
-		),
-		ctx.db.query(
-			`SELECT ${TRACE_COLUMNS},
+				[id]
+			),
+			ctx.db.query(
+				`SELECT ${TRACE_COLUMNS},
 					        coalesce((SELECT json_agg(json_build_object('id', s.id, 'kind', s.kind, 'title', s.title,
 					                    'note', s.note, 'url', s.url, 'blob_hash', s.blob_hash) ORDER BY s.position)
 					                  FROM (${REFERENCED('t.id')}) s), '[]') AS artifacts
 					 FROM ref r JOIN trace t ON t.id = r.from_id
 					 WHERE r.to_id = $1 AND r.rel = 'about' ORDER BY t.at DESC, t.seq DESC LIMIT 500`,
-			[id]
-		),
-		// I-8: who holds the intent now (a lapsed lease holds nothing).
-		ctx.db.query(
-			`SELECT ${SHORT_SESSION('holder')} AS session, agent, actor, token::int AS token, claimed_at, expires_at
+				[id]
+			),
+			// I-8: who holds the intent now (a lapsed lease holds nothing).
+			ctx.db.query(
+				`SELECT ${SHORT_SESSION('holder')} AS session, agent, actor, token::int AS token, claimed_at, expires_at
 					 FROM claim WHERE intent_id = $1 AND holder IS NOT NULL AND expires_at > now()`,
-			[id]
-		),
-		// I-88, I-192: the other side of an about link: intents that name this one, directly or
-		// in one of their trace records.
-		ctx.db.query(
-			`SELECT DISTINCT i.id, 'I-' || i.seq AS name, i.title, i.seq FROM ref r
+				[id]
+			),
+			// I-88, I-192: the other side of an about link: intents that name this one, directly or
+			// in one of their trace records.
+			ctx.db.query(
+				`SELECT DISTINCT i.id, 'I-' || i.seq AS name, i.title, i.seq FROM ref r
 					 JOIN intent i ON i.id = r.from_id
 					   OR i.id IN (SELECT a.to_id FROM ref a WHERE a.from_id = r.from_id AND a.rel = 'about')
 					 WHERE r.to_id = $1 AND r.rel = 'about' AND i.id <> $1 ORDER BY i.seq`,
-			[id]
-		),
-		taskOf(ctx, id),
-		questionOf(ctx, id),
-		reviewView(ctx, id)
-	]);
+				[id]
+			),
+			taskOf(ctx, id),
+			questionOf(ctx, id),
+			reviewView(ctx, id),
+			checksOf(ctx, id)
+		]);
 	return {
 		...intent,
 		name: `I-${intent.seq}`,
@@ -205,7 +208,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 		todos,
 		artifacts,
 		trace,
-		referenced_by
+		referenced_by,
+		checks
 	};
 }
 

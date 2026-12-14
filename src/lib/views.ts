@@ -1,5 +1,5 @@
 import { APPS, EXCEPTIONS, type AppView } from './apps';
-import { readBrainRoute, type Kind, type Screen } from './brain';
+import { readBrainRoute, type Kind, type Screen } from './brain-route';
 export type View = AppView | keyof typeof EXCEPTIONS;
 // I-139: views renamed since; an old link names the old view and lands on the new one. Kept apart
 // from the views themselves so the page loads it without loading them.

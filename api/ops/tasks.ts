@@ -46,7 +46,11 @@ export const PAGE_SQL = `SELECT i.id, i.updated_at,
  (SELECT max(t.seq)::text FROM ref r JOIN trace t ON t.id = r.from_id
   WHERE r.to_id = i.id AND r.rel = 'about') AS trace,
  (SELECT json_agg(json_build_array(d.id, d.title, d.done, d.dropped) ORDER BY d.id)
-  FROM ref r JOIN todo d ON d.id = r.to_id WHERE r.from_id = i.id AND r.rel = 'todo') AS todos
+  FROM ref r JOIN todo d ON d.id = r.to_id WHERE r.from_id = i.id AND r.rel = 'todo') AS todos,
+ (SELECT json_agg(q.to_id ORDER BY q.to_id) FROM ref q WHERE q.from_id = i.id AND q.rel = 'requires') AS gates,
+ (SELECT json_agg(json_build_array(p.from_id, p.to_id) ORDER BY p.from_id, p.to_id)
+  FROM ref r JOIN ref p ON p.from_id = r.to_id AND p.rel = 'about'
+  WHERE r.from_id = i.id AND r.rel = 'todo') AS proofs
  FROM intent i WHERE i.id = $1::uuid`;
 
 /** Every intent's newest task, or only those of the given intents. */
