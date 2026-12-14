@@ -106,6 +106,7 @@ export type IntentDetail = IntentCard & {
 		expires_at: string;
 	} | null;
 	name: string;
+	task?: { agent: string; state: string; says: string | null } | null;
 	goal: string;
 	research: string;
 	todos: Todo[];
@@ -178,6 +179,45 @@ export class Board {
 	claimOf(id: string, now = Date.now()) {
 		return this.claims.find((c) => c.intent_id === id && new Date(c.expires_at).getTime() > now);
 	}
+}
+
+/**
+ * Reads an open intent page again as soon as live says it changed, one read at a time. Where the
+ * feed cannot be followed the page's own interval stays. Returns how to stop.
+ */
+export function followIntent(intent: string, read: () => Promise<unknown>) {
+	let seen: string | undefined;
+	let sub: LiveSubscription<object> | undefined;
+	let stopped = false;
+	let reading = false;
+	let again = false;
+	const refresh = async () => {
+		again = true;
+		if (reading) return;
+		reading = true;
+		while (again && !stopped) {
+			again = false;
+			await read();
+		}
+		reading = false;
+	};
+	subscribeLive<object>(() => op<LiveHandle>('intent.live_page', { intent })).then(
+		(s) => {
+			if (stopped) return s.close();
+			sub = s;
+			s.onChange(({ rows }) => {
+				if (!rows.length) return;
+				const next = JSON.stringify(rows);
+				if (seen !== undefined && next !== seen) void refresh();
+				seen = next;
+			});
+		},
+		() => {}
+	);
+	return () => {
+		stopped = true;
+		sub?.close();
+	};
 }
 
 /** The boot call's handle the first time, a freshly sealed one for every renewal. */

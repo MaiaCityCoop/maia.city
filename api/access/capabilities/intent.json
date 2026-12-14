@@ -54,6 +54,11 @@
 		"offered": false,
 		"groups": ["admin", "avenmaia"]
 	},
+	"intent.live_page": {
+		"description": "A live subscription to what makes an open intent page read its intent again",
+		"offered": false,
+		"groups": ["admin", "avenmaia"]
+	},
 	"intent.live_tasks": {
 		"description": "A live subscription to which agent has which intent, for the board",
 		"offered": false,

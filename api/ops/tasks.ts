@@ -1,7 +1,14 @@
 // I-459: the newest task of each intent, read from the outbox row that reserved it, the claim, the
 // question, the PR and the trace. One query for the board's live feed and for every op.
 import { IS_DELIVERED, IS_OPEN } from '../intent-lifecycle';
-import { taskState, taskText, underWay, type TaskFacts, type TaskState } from '../shared';
+import {
+	silentSince,
+	taskState,
+	taskText,
+	underWay,
+	type TaskFacts,
+	type TaskState
+} from '../shared';
 import type { OpContext } from './registry';
 
 /** The outbox kinds that hand an intent to an agent (api/outbox/agents.ts). */
@@ -21,6 +28,17 @@ export const TASKS_SQL = `SELECT o.id, i.id AS intent_id, 'I-' || i.seq AS inten
   AND NOT EXISTS (SELECT 1 FROM forge_outbox p WHERE p.kind IN ${HANDED}
    AND p.body->>'intent' = o.body->>'intent' AND p.seq > o.seq)
  ORDER BY o.seq`;
+
+/**
+ * What changes when an open intent page has to be read again. Claims, questions and tasks write a
+ * trace record, so its newest one stands for them. A live query.
+ */
+export const PAGE_SQL = `SELECT i.id, i.updated_at,
+ (SELECT max(t.seq)::text FROM ref r JOIN trace t ON t.id = r.from_id
+  WHERE r.to_id = i.id AND r.rel = 'about') AS trace,
+ (SELECT json_agg(json_build_array(d.id, d.title, d.done, d.dropped) ORDER BY d.id)
+  FROM ref r JOIN todo d ON d.id = r.to_id WHERE r.from_id = i.id AND r.rel = 'todo') AS todos
+ FROM intent i WHERE i.id = $1::uuid`;
 
 /** Every intent's newest task, or only those of the given intents. */
 export const tasksOf = (ctx: OpContext, ids: string[] | null = null) =>
@@ -43,6 +61,8 @@ export type Task = {
 	agent: string;
 	state: TaskState;
 	says: string | null;
+	/** The last sign of life, once the agent has said nothing for 15 minutes. */
+	silent_since: string | null;
 	note: string | null;
 	since: string;
 	commit: string | null;
@@ -56,6 +76,7 @@ export const taskView = (t: TaskFacts | null): Task | null =>
 		agent: t.agent,
 		state: taskState(t),
 		says: taskText(t),
+		silent_since: silentSince(t),
 		note: t.note,
 		since: t.created_at,
 		commit: t.ready,

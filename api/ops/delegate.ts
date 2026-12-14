@@ -11,7 +11,7 @@ import { FOR_SESSION } from './letters';
 import { editing, holderOf, intentId, intentKey } from './intent-edit';
 import { waitsOf, waitText } from './needs';
 import { defineOp, OpError, one, type OpContext } from './registry';
-import { activeTask, taskOf, TASKS_SQL, taskView } from './tasks';
+import { activeTask, PAGE_SQL, taskOf, TASKS_SQL, taskView } from './tasks';
 import { appendTrace } from './trace';
 import { CLAIM_LOCK, inTransaction, transaction } from './tx';
 
@@ -303,13 +303,13 @@ export async function acceptTask(t: OpContext, id: string, shown?: string) {
 	const task = await activeTask(t, id);
 	if (shown && shown !== task?.id)
 		throw new OpError(403, 'task_over: this task was withdrawn or replaced. Stop here');
-	if (!task) return;
+	if (!task) return null;
 	const me = holderOf(t);
 	const [row] = await t.db.query<{ session: string | null }>(
 		"SELECT body->>'session' AS session FROM forge_outbox WHERE id = $1",
 		[task.id]
 	);
-	if (row?.session === me) return;
+	if (row?.session === me) return task;
 	if (task.kind !== 'start' || !shown)
 		throw new OpError(
 			403,
@@ -319,6 +319,7 @@ export async function acceptTask(t: OpContext, id: string, shown?: string) {
 		"UPDATE forge_outbox SET body = body || jsonb_build_object('session', $2::text) WHERE id = $1",
 		[task.id, me]
 	);
+	return task;
 }
 
 export const delegateOps = [
@@ -345,5 +346,13 @@ export const delegateOps = [
 		description: 'A live subscription to which agent has which intent, for the board.',
 		input: z.object({}),
 		run: (ctx) => ctx.live.expose({ sql: TASKS_SQL, params: [] })
+	}),
+	defineOp({
+		name: 'intent.live_page',
+		kind: 'query',
+		description: 'A live subscription to what makes an open intent page read its intent again.',
+		input: z.object({ intent: intentKey }),
+		run: async (ctx, i) =>
+			ctx.live.expose({ sql: PAGE_SQL, params: [await intentId(ctx, i.intent)] })
 	})
 ];
