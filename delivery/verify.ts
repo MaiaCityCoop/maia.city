@@ -165,3 +165,20 @@ export function joinReadings(parts: unknown[]) {
 		throw Error('Repeated evidence');
 	return readings;
 }
+
+/**
+ * I-488: every shard's evidence. What decides and what the old versions of replaced Security checks
+ * say stay apart: Live answers a verdict for the first only. Refused before Live is asked when it is
+ * not whole, because Live would record a result the run cannot confirm.
+ */
+export function loadReadings(dirs: string[]) {
+	const read = (dir: string, file: string): unknown =>
+		JSON.parse(readFileSync(resolve(dir, file), 'utf8'));
+	const decides = joinReadings(dirs.map((dir) => read(dir, 'readings.json')));
+	const old = dirs.map((dir) => read(dir, 'old.json'));
+	if (old.some((part) => !Array.isArray(part))) throw Error('Incomplete evidence');
+	const readings = [...decides, ...(old.flat() as Reading[])];
+	if (new Set(readings.map((r) => r.key)).size !== readings.length)
+		throw Error('Repeated evidence');
+	return { decides, readings };
+}

@@ -13,7 +13,7 @@ import { verifyManifest } from './runtime';
 import {
 	collect,
 	collectOld,
-	joinReadings,
+	loadReadings,
 	SHARES,
 	shardOf,
 	type Assignment,
@@ -71,6 +71,7 @@ switch (process.argv[2]) {
 		// Last and alone: an old version can no longer touch what decides.
 		const informs = await collectOld('ws', old);
 		took(old.length + ' old versions');
+		// I-488: apart, because Live answers a verdict only for what decides (loadReadings).
 		writeFileSync('evidence/readings.json', JSON.stringify(readings));
 		writeFileSync('evidence/old.json', JSON.stringify(informs));
 		break;
@@ -86,13 +87,7 @@ switch (process.argv[2]) {
 	case 'report': {
 		const bundle = verifyArtifact('evidence/release.tar', id.candidate);
 		const parts = ['evidence', ...SHARES.map((n) => `shards/snapshot-readings-${n}`)];
-		const decides = joinReadings(parts.map((dir) => read(dir + '/readings.json')));
-		// I-488: the old versions of replaced Security checks, apart from what decides. They only
-		// inform the signer: Live keeps them and answers no verdict for them.
-		const informs = parts.flatMap((dir) => read(dir + '/old.json') as Reading[]);
-		const readings = [...decides, ...informs];
-		if (new Set(readings.map((r) => r.key)).size !== readings.length)
-			throw Error('Repeated evidence');
+		const { decides, readings } = loadReadings(parts);
 		const result = report.parse({ ...id, bundle, readings });
 		const values = await call<Record<string, boolean>>(
 			await oidcToken(audience(result)),
@@ -101,6 +96,7 @@ switch (process.argv[2]) {
 		);
 		// Live replies only after committing the verdicts. A measured red still fails
 		// the job, but no longer needs a second call to release the consumed lease.
+		// An old version only informs the signer: Live keeps it and answers no verdict for it.
 		if (
 			Object.keys(values).length !== decides.length ||
 			decides.some(({ key }) => typeof values[key] !== 'boolean')
