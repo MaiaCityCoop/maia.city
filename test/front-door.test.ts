@@ -356,6 +356,77 @@ test('a caller cannot pass a proof or its own address off through the door', asy
 	expect(seen.slice(1).map((r) => r.headers.get('x-forwarded-for'))).toEqual(['203.0.113.8', null]);
 });
 
+test("Neon's mark on its schedule calls reaches the version, and only through the door", async () => {
+	const TRIGGER = 'x-neon-trigger-invocation-id';
+	const c = city();
+	const a = await deliver('a', '1');
+	const seen: (string | null)[] = [];
+	c.install(a.slot, 'a', (r) => {
+		seen.push(r.headers.get(TRIGGER));
+		return new Response('ok');
+	});
+	await a.go();
+	// Neon strips the header on every public address, so on the second hop too, or somebody sets it.
+	let between: string | null = null;
+	const fetch = createDoor({
+		key,
+		door: hex('d'),
+		origin,
+		address: (slot) => `https://br-test-${slot}.compute.invalid`,
+		read: () => readActive(ctx.db.pool),
+		send: (url, init) => {
+			const headers = new Headers(init.headers);
+			headers.delete(TRIGGER);
+			if (between) headers.set(TRIGGER, between);
+			return c.send(url, { ...init, headers });
+		}
+	});
+	await fetch(ask('/jobs/actors', { method: 'POST', headers: { [TRIGGER]: 'from-neon' } }));
+	between = 'forged';
+	await fetch(ask('/jobs/actors', { method: 'POST' }));
+	await fetch(ask('/jobs/actors', { method: 'POST', headers: { [TRIGGER]: 'from-neon' } }));
+	expect(seen).toEqual(['from-neon', null, 'from-neon']);
+	// Around the door it starts nothing at all.
+	const direct = new Request(`https://br-test-${a.slot}.compute.invalid/jobs/actors`, {
+		method: 'POST',
+		headers: { [TRIGGER]: 'forged' }
+	});
+	expect((await c.installed.get(a.slot)!(direct)).status).toBe(421);
+	expect(seen).toHaveLength(3);
+});
+
+test('an older door and an older version still understand a newer one', async () => {
+	const c = city();
+	const seen: Request[] = [];
+	c.install('apia', 'a', (r) => {
+		seen.push(r);
+		return new Response('ok');
+	});
+	const proof = (forwarded: Record<string, string | null>, more = {}) =>
+		signProof(key, {
+			at: Date.now(),
+			method: 'GET',
+			path: '/',
+			origin,
+			commit: hex('a', 40),
+			bundle: hex('a'),
+			forwarded,
+			...more
+		});
+	const send = (value: string) =>
+		c.installed.get('apia')!(
+			new Request('https://br-test-apia.compute.invalid/', {
+				headers: { [PROOF]: value, 'x-real-ip': 'the hop', 'x-neon-trigger-invocation-id': 'x' }
+			})
+		);
+	expect((await send(proof({ 'x-forwarded-for': '203.0.113.7' }))).status).toBe(200);
+	expect((await send(proof({ 'x-from-the-future': '1' }, { later: true }))).status).toBe(200);
+	expect(seen.map((r) => r.headers.get('x-forwarded-for'))).toEqual(['203.0.113.7', null]);
+	for (const r of seen)
+		for (const name of ['x-real-ip', 'x-neon-trigger-invocation-id', 'x-from-the-future'])
+			expect([name, r.headers.get(name)]).toEqual([name, null]);
+});
+
 test('redirects, cookies and a stream pass as they are, and leaving ends the call behind', async () => {
 	const c = city();
 	const a = await deliver('a', '1');

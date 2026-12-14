@@ -12,26 +12,31 @@ export const REFUSED = 'x-maia-door-refused';
 export const ANSWERED = 'x-maia-door-answered';
 const FRESH_MS = 30_000;
 
-/** What the hop would overwrite. Better Auth limits by x-forwarded-for, so it must stay the caller's. */
+/**
+ * What Neon sets on the public address and the hop would overwrite or lose, so it travels in the
+ * proof. Better Auth limits by x-forwarded-for. The trigger id marks Neon's own schedule calls; Neon
+ * strips a caller's copy before the door, which could not tell the two apart (I-466).
+ */
 export const FORWARDED = [
 	'x-forwarded-for',
 	'x-forwarded-host',
 	'x-forwarded-proto',
 	'x-real-ip',
-	'forwarded'
+	'forwarded',
+	'x-neon-trigger-invocation-id'
 ] as const;
 
-const claims = z
-	.object({
-		at: z.number().int(),
-		method: z.string(),
-		path: z.string(),
-		origin: z.url(),
-		commit: z.string().regex(/^[a-f0-9]{40}$/),
-		bundle: z.string().regex(/^[a-f0-9]{64}$/),
-		forwarded: z.record(z.enum(FORWARDED), z.string().nullable())
-	})
-	.strict();
+// Not strict: a delivery replaces the door after the version, and an undo brings an older version
+// behind a newer door. What one side does not know is ignored, what it misses counts as not sent.
+const claims = z.object({
+	at: z.number().int(),
+	method: z.string(),
+	path: z.string(),
+	origin: z.url(),
+	commit: z.string().regex(/^[a-f0-9]{40}$/),
+	bundle: z.string().regex(/^[a-f0-9]{64}$/),
+	forwarded: z.record(z.string(), z.string().nullable())
+});
 export type Proof = z.infer<typeof claims>;
 export type Version = Pick<Proof, 'commit' | 'bundle'>;
 
@@ -86,7 +91,7 @@ export function behindDoor(key: string, own: Version, serve: Serve, now = Date.n
 		const headers = new Headers(request.headers);
 		headers.delete(PROOF);
 		for (const name of FORWARDED) {
-			const value = proof.forwarded[name];
+			const value = proof.forwarded[name] ?? null;
 			if (value === null) headers.delete(name);
 			else headers.set(name, value);
 		}

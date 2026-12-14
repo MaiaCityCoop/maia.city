@@ -1,16 +1,7 @@
 // I-461: the front door. It keeps the environment's public address and forwards each request to the
 // version the pointer names. It decides nothing else: no sign-in, no limits, no content. Built from
 // the trusted checkout (delivery/front-door.ts), never from a release archive.
-import {
-	ANSWERED,
-	FORWARDED,
-	pathOf,
-	PROOF,
-	REFUSED,
-	signProof,
-	type Proof,
-	type Version
-} from '../api/door';
+import { ANSWERED, FORWARDED, pathOf, PROOF, REFUSED, signProof, type Version } from '../api/door';
 
 export type Active = Version & { slot: string; generation: string };
 export type DoorHost = {
@@ -70,9 +61,7 @@ const refuse = (status: number, error: string) =>
 /** The request as a version accepts it: the caller's headers, with nothing a caller could forge. */
 export function forwarding(host: Pick<DoorHost, 'key' | 'origin'>, request: Request, to: Version) {
 	const headers = new Headers(request.headers);
-	const forwarded = Object.fromEntries(
-		FORWARDED.map((name) => [name, request.headers.get(name)])
-	) as Proof['forwarded'];
+	const forwarded = Object.fromEntries(FORWARDED.map((name) => [name, request.headers.get(name)]));
 	const named = (request.headers.get('connection') ?? '').split(',').map((h) => h.trim());
 	for (const name of [...HOP, ...FORWARDED, ...named]) if (name) headers.delete(name);
 	for (const name of [...headers.keys()]) if (name.startsWith(PROOF)) headers.delete(name);
