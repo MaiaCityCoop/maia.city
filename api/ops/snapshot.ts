@@ -3,7 +3,8 @@
 import { jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { Pool } from 'pg';
 import { REVIEW_MEMBERS, assertApproved, type ReviewReader } from './admission';
-import { OpError } from './registry';
+import { lockIntents } from './intent-edit';
+import { OpError, type DbContext } from './registry';
 import { deliveryWorkflow, snapshotWorkflow } from '../urls';
 import { z } from 'zod';
 import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY, CI_SUBJECT } from '../ci';
@@ -265,6 +266,29 @@ export async function reconcileDispatch(db: Pool, row: string, id: string, error
 	throw Error(reason, { cause: error });
 }
 
+/** One write over facts that others can change, with the rows of these intents locked before it reads. */
+async function underLock(
+	db: Pool,
+	intents: string[],
+	write: (q: (text: string, values: unknown[]) => Promise<number | null>) => Promise<number | null>
+) {
+	const client = await db.connect();
+	try {
+		await client.query('BEGIN');
+		const query: DbContext['db']['query'] = async (text, values) =>
+			(await client.query(text, values as never)).rows as never;
+		await lockIntents({ db: { query } } as DbContext, intents);
+		const written = await write(async (q, values) => (await client.query(q, values)).rowCount);
+		await client.query('COMMIT');
+		return written;
+	} catch (e) {
+		await client.query('ROLLBACK');
+		throw e;
+	} finally {
+		client.release();
+	}
+}
+
 async function recordObservation(
 	db: Pool,
 	r: StageReport | Observed,
@@ -323,8 +347,10 @@ and e.artifact=j.artifact and e.policy=j.policy and s.policy=j.policy and e.runn
 	);
 	if (!current) throw new Stale('Stage no longer current');
 	await assertApproved(reviews ?? null, current.members);
-	const { rowCount } = await db.query(
-		`with staged as materialized (
+	const intents = (current.members as { intent: string }[]).map((m) => m.intent);
+	const rowCount = await underLock(db, intents, (q) =>
+		q(
+			`with staged as materialized (
 select j.id,j.candidate,j.manifest,j.artifact,j.policy,s.runner,delivery.stage(j.id,j.artifact,$7) as consent
 from delivery.stageable j cross join delivery.stream s
 where j.id=$1 and j.candidate=$2 and j.manifest=$3 and j.artifact=$4 and j.run_id=$5 and s.runner=$6
@@ -332,18 +358,19 @@ and ${REVIEW_MEMBERS}=$10::jsonb and not exists(select from delivery.stage_evide
 )
 insert into delivery.stage_evidence(snapshot,candidate,manifest,artifact,policy,runner_sha,evidence,run_id,attempt,details)
 select id,candidate,manifest,artifact,policy,runner,$7,$8,'1',$9::jsonb from staged where consent is not null`,
-		[
-			r.snapshot,
-			r.candidate,
-			r.manifest,
-			r.artifact,
-			r.verifier,
-			runner,
-			receipt,
-			run,
-			JSON.stringify(r.details),
-			JSON.stringify(current.members)
-		]
+			[
+				r.snapshot,
+				r.candidate,
+				r.manifest,
+				r.artifact,
+				r.verifier,
+				runner,
+				receipt,
+				run,
+				JSON.stringify(r.details),
+				JSON.stringify(current.members)
+			]
+		)
 	);
 	if (rowCount !== 1) throw new Stale('Stage no longer current');
 	return { receipt };

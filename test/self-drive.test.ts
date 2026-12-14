@@ -57,7 +57,11 @@ const forge = recordingForge({
 	history: async (ref) => (ref === 'main' ? [runner] : [ref, ...(parents.get(ref) ?? [])]),
 	start: async () => '7000'
 }).forge;
-const { ctx, run, sql } = useLocal('self-drive', { forge });
+const WEBHOOK = 'isolated-deployment-key';
+const { ctx, run, sql } = useLocal('self-drive', {
+	forge,
+	env: { MAIA_GITHUB_WEBHOOK_SECRET: WEBHOOK }
+});
 
 const TOKENS = ['', '_2', '_3'].map((n) => `MAIA_CLOUD_WORKER_FIRE_TOKEN${n}`);
 let asks: string[] = [];
@@ -93,6 +97,9 @@ beforeEach(async () => {
 	await sql("update delivery.change set state='superseded'");
 	await sql("update delivery.snapshot set state='expired' where state in ('green','active')");
 	await sql('update delivery.stream set active=null');
+	await sql(
+		"update delivery.release set observed=repeat('0',64) where receipt is not null and observed is null"
+	);
 	await sql("update intent set state='archived' where state<>'archived'");
 	await sql(
 		"update forge_outbox set parked_at=parked_at-interval '2 hours' where parked_at is not null"
@@ -1116,15 +1123,8 @@ test('the approval is read again at signing and deployment, for the same head, r
 	prs.set(w.pr, { branch: w.branch, head: w.head });
 	await assertApproved(forge, mine);
 
-	// A question asked after the submission stops every later stage, and the card says so. The answer
-	// brings the very same approval back. A withdrawal stops them too, and its approval stays void.
+	// A withdrawal stops every later stage, the card says so, and its approval stays void.
 	const own = async () => (await members()).filter((m: { intent: string }) => m.intent === w.id);
-	await run('intent.ask', { intent: w.id, question: 'Is the old row kept?' });
-	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
-	expect((await get(w)).review).toMatchObject({ on: 'person' });
-	const { asked } = await get(w);
-	await run('intent.decide', { intent: w.id, decision: 'Yes', question: asked.id }, person);
-	expect(await own()).toEqual(mine);
 	await run('intent.delegate', { intent: w.id, to: null }, person);
 	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
 	expect((await get(w)).review.says).toStartWith('a person took it back');
@@ -1307,36 +1307,295 @@ test('a repair that fails, or is taken back as well, releases nothing', async ()
 	await expect(assertApproved(forge, await second())).rejects.toThrow('unreviewed_head');
 });
 
-test('taken back after the signature, it installs only with a new approval the signer can renew', async () => {
-	const { REVIEW_MEMBERS, currentApprovals, releaseBasis } = await import('../api/ops/admission');
-	const w = await approved();
-	const confirm = await signed(sha(6301));
-	const [{ snapshot }] = await sql(
-		'select max(snapshot)::text as snapshot from delivery.release where receipt is not null'
+type Db = typeof ctx.db;
+/** ctx whose next transaction finds that somebody else was faster. */
+const overtaken = (user: User, change: () => Promise<unknown>) => {
+	let first = true;
+	const transaction = async (fn: never) => {
+		if (first) {
+			first = false;
+			await change();
+		}
+		return ctx.db.transaction(fn);
+	};
+	return { ...ctx, user, db: { ...ctx.db, query: ctx.db.query, transaction } } as typeof ctx;
+};
+let keys = 0;
+/** The owner's signature as the board gives it: on what is pending, with a real passkey assertion. */
+async function signing() {
+	const key = await register(sql, person.id, `owner-${++keys}`);
+	const { id: release, digest } = await run('release.pending', {}, person);
+	const { challenge } = await run('release.challenge', { release, digest }, person);
+	const input = { release, response: key(challenge), renew: false };
+	const { releaseOps } = await import('../api/ops/release');
+	const op = releaseOps.find((o) => o.name === 'release.sign')!;
+	return (as: typeof ctx = { ...ctx, user: person }) => op.run(as, input as never);
+}
+const receiptOf = async (snapshot: string) =>
+	(
+		await sql('select receipt,signed_payload from delivery.release where snapshot=$1', [snapshot])
+	)[0];
+/** The host asks live once more before it installs, as delivery/deploy-host.ts does. */
+async function installs(snapshot: string) {
+	const { deploymentReview } = await import('../api/ops/deploy-review');
+	const { confirmReview } = await import('../delivery/deploy-host');
+	const { receipt, signed_payload } = await receiptOf(snapshot);
+	await confirmReview(
+		{ review: (req: Request) => deploymentReview(req, true, ctx, forge) },
+		{ ...signed_payload, runner, signature: receipt },
+		WEBHOOK,
+		new AbortController().signal,
+		true
 	);
-	const members = async () =>
-		(await sql(`select ${REVIEW_MEMBERS} as members`, [snapshot]))[0].members;
-	const [basis, before] = [
-		releaseBasis(await members()),
-		await currentApprovals(forge, await members())
-	];
-	await run('intent.delegate', { intent: w.id, to: null }, person);
-	await expect(currentApprovals(forge, await members())).rejects.toThrow('unreviewed_head');
-	await goOn(w);
-	const worker = as(`signed-again-${w.pr}`);
-	await run('intent.claim', { intent: w.id, task: taskIn(asks.at(-1)!) }, worker);
-	// What is signed is not followed by another commit any more.
-	const late = { ...w, head: nextHead(), builder: worker };
-	parents.set(late.head, [w.head]);
-	await push(w, late.head);
-	await expect(ready(late)).rejects.toThrow('signed: ');
+	const tip = signed_payload.candidate;
+	await sql('select delivery.observe($1,$2,$3,$4)', [snapshot, tip, ARTIFACT, receipt]);
+}
+/** A repair on top of what is verified, pushed and ready to be said READY. */
+async function followUp(w: Work): Promise<Work> {
+	const next = { ...w, head: nextHead() };
+	parents.set(next.head, [w.head]);
+	await run('intent.claim', { intent: w.id }, w.builder);
+	await push(w, next.head);
+	return next;
+}
+
+test('whoever is first wins: a READY before the signature voids it, and the follow-up goes on', async () => {
+	const w = await approved();
+	const snapshot = await staged(sha(6601));
+	const sign = await signing();
+	let next = w;
+	// GitHub has answered, and the READY lands before live signs.
+	const late = overtaken(person, async () => {
+		next = await followUp(w);
+		await ready(next);
+	});
+	await expect(sign(late)).rejects.toThrow('stale_review');
+	expect((await receiptOf(snapshot)).receipt).toBeNull();
+	expect((await review(next, as('of-the-follow-up'))).says).toBe('submitted');
+	await staged(sha(6602));
+	const again = await signing();
+	await again();
+	const [{ latest }] = await sql('select max(snapshot)::text as latest from delivery.release');
+	await installs(latest);
+	expect(await sql('select phase from delivery.board where intent=$1', [w.id])).toEqual([
+		{ phase: 'live' }
+	]);
+});
+
+test('after the signature nothing can void it: each says so, and the release installs', async () => {
+	const w = await approved();
+	const other = await approved();
+	// Live asked how it goes on before the signature. The last word would make the review void.
+	const third = await approved();
+	const snapshot = await staged(sha(6612));
+	const { askPerson } = await import('../api/ops/self-drive');
+	await ctx.db.transaction((q) => askPerson({ ...ctx, user: person, db: q } as never, third.id));
+	const sign = await signing();
+	await sign();
+	const { asked } = await get(third);
+	const says = (decision: string) =>
+		run('intent.decide', { intent: third.id, decision, question: asked.id }, person);
+	await expect(says('Stop here')).rejects.toThrow('signed: ');
+	await says('Three more rounds');
+	const payload = (await receiptOf(snapshot)).signed_payload;
+
+	const next = await followUp(w); // pushed as well: the branch is at another commit now
+	await expect(ready(next)).rejects.toThrow('signed: ');
 	await push(w, w.head);
-	await ready({ ...w, builder: worker });
-	expect((await review(w, as('after-signature'))).says).toBe('submitted');
-	// What was signed is the same, and the approval is another: that is what a renewal signs.
-	expect(releaseBasis(await members())).toBe(basis);
-	expect(await currentApprovals(forge, await members())).not.toEqual(before);
-	await confirm(60);
+	await expect(ready({ ...w })).rejects.toThrow(/signed: |submitted: /);
+	await push(w, next.head);
+	for (const user of [person, w.builder, asMaia(person, `Take ${(await get(w)).name} back`)])
+		await expect(run('intent.delegate', { intent: w.id, to: null }, user)).rejects.toThrow(
+			/signed: |person_only/
+		);
+	await expect(review(w, person)).rejects.toThrow(/signed: |reviewed: /);
+	// A question is asked and shown. It holds nothing.
+	await run('intent.ask', { intent: other.id, question: 'Is that all?' }, other.builder);
+	expect((await get(other)).review.says).toContain('the release does not wait for it');
+	await installs(snapshot);
+	expect((await receiptOf(snapshot)).signed_payload).toEqual(payload);
+	for (const { id } of [w, other, third])
+		expect(await sql('select phase from delivery.board where intent=$1', [id])).toEqual([
+			{ phase: 'live' }
+		]);
+});
+
+test("a question on a submitted intent holds nobody's release, a person's withdrawal does", async () => {
+	const w = await approved();
+	const healthy = await approved();
+	const { assertApproved } = await import('../api/ops/admission');
+	const snapshot = await staged(sha(6621));
+	await run('intent.ask', { intent: w.id, question: 'Shall I add a page?' }, w.builder);
+	await assertApproved(forge, await heldBy(snapshot));
+	expect((await get(w)).review).toMatchObject({ on: 'person', step: 'submitted' });
+	await run('intent.delegate', { intent: w.id, to: null }, person);
+	await expect(assertApproved(forge, await heldBy(snapshot))).rejects.toThrow('unreviewed_head');
+	expect((await get(healthy)).review.says).toBe('submitted');
+});
+
+for (const [ending, n] of [
+	['runs out of time', 6630],
+	['ends green', 6650]
+] as const)
+	test(`a dependent whose check ${ending} after its need was followed still goes live with it`, async () => {
+		const need = await approved();
+		await verify(true, sha(n + 1));
+		const onTop = await claimed();
+		await run('intent.needs', { intent: onTop.id, needs: [{ intent: need.id }] }, onTop.builder);
+		await ready(onTop);
+		expect((await review(onTop, as('depends-on-it'))).says).toBe('submitted');
+		// Its verification runs while the repair of what it needs is submitted.
+		const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
+		await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [snapshot, sha(n + 2), manifest]);
+		const next = await followUp(need);
+		await ready(next);
+		expect((await review(next, as('follows-the-need'))).says).toBe('submitted');
+		if (ending === 'ends green') {
+			const [{ run_id }] = await sql('select run_id from delivery.snapshot where id=$1', [
+				snapshot
+			]);
+			// Live may have sent it off by itself meanwhile.
+			if (!run_id) await assign(sql, snapshot, runner);
+			const key = '2'.repeat(64);
+			const target = { snapshot, candidate: sha(n + 2), manifest };
+			await finishBatch(sql, target, policy, '4'.repeat(64), { [key]: true }, [{ key, value: 1 }]);
+		} else
+			await sql("update delivery.snapshot set deadline=now()-interval '1 minute' where id=$1", [
+				snapshot
+			]);
+		const states = async () =>
+			[...(await changes(need)), ...(await changes(onTop))].map((c) => c.state);
+		await staged(sha(n + 3));
+		if ((await states()).includes('ready')) await staged(sha(n + 4));
+		expect(await states()).toEqual(['verified', 'verified']);
+		const { assertApproved } = await import('../api/ops/admission');
+		const [{ latest }] = await sql('select max(id)::text as latest from delivery.snapshot');
+		await assertApproved(forge, await heldBy(latest));
+		await (await signing())();
+		await installs(latest);
+		for (const { id } of [need, onTop])
+			expect(await sql('select phase from delivery.board where intent=$1', [id])).toEqual([
+				{ phase: 'live' }
+			]);
+	});
+
+test('a repair changes no check proposals while an earlier commit is verified and not live', async () => {
+	const { propose, withdraw } = await import('../api/ops/gate-changes');
+	const w = await approved();
+	await staged(sha(6661));
+	const next = await followUp(w);
+	const refused = async () => {
+		const gate = crypto.randomUUID();
+		const t = { ...ctx, user: w.builder } as never;
+		await expect(propose(t, w.id, [{ gate, def_hash: null }])).rejects.toThrow('revision_pinned');
+		await expect(withdraw(t, w.id, gate)).rejects.toThrow('revision_pinned');
+	};
+	await refused();
+	await ready(next);
+	expect((await review(next, as('repairs-it'))).says).toBe('submitted');
+	await refused();
+	// The repair is red. The first commit is still in the verified tree, with the checks it had.
+	await verify(false, sha(6662));
+	expect((await changes(w)).map((c) => c.state)).toContain('failed');
+	await refused();
+});
+
+test('whatever voids an approval and whatever relies on one locks its intents first', async () => {
+	const FACTS = /data->>'fact'|delivery\.change|delivery\.release|'(fact|READY)|needs_decision ?=/i;
+	/** What each does inside its transactions, shortened to the lock and the first look at a fact. */
+	const watched = (user: User) => {
+		const seen: string[][] = [];
+		const db = {
+			...ctx.db,
+			query: ctx.db.query,
+			transaction: (fn: (t: Db) => Promise<unknown>) =>
+				ctx.db.transaction((t) => {
+					const mine: string[] = [];
+					seen.push(mine);
+					return fn({
+						...t,
+						query: (q: string, p?: unknown[]) => {
+							if (/FROM intent WHERE id[\s\S]*FOR UPDATE/i.test(q))
+								mine.push(`lock ${JSON.stringify(p)}`);
+							// The queue of starts drops what needs no builder any more. It relies on no approval.
+							else if (q.includes('UPDATE forge_outbox d')) return t.query(q, p);
+							else if (FACTS.test(q) || FACTS.test(JSON.stringify(p ?? []))) mine.push('fact');
+							return t.query(q, p);
+						}
+					} as never);
+				})
+		} as Db;
+		return { c: { ...ctx, user, db }, seen };
+	};
+	const op = async (module: string, name: string) =>
+		Object.values(await import(`../api/ops/${module}`))
+			.filter(Array.isArray)
+			.flat()
+			.find((o) => o.name === name) as { run: (c: unknown, i: unknown) => Promise<unknown> };
+	const locksFirst = async (
+		what: string,
+		user: User,
+		ids: string[],
+		act: (c: unknown) => Promise<unknown>
+	) => {
+		const { c, seen } = watched(user);
+		await act(c);
+		const relies = seen.filter((s) => s.includes('fact'));
+		expect(relies.length, what).toBeGreaterThan(0);
+		for (const s of relies) {
+			expect(s[0], what).toStartWith('lock');
+			for (const id of ids) expect(s[0], what).toContain(id);
+		}
+	};
+	const need = await approved();
+	await verify(true, sha(6641));
+	const w = await claimed();
+	await run('intent.needs', { intent: w.id, needs: [{ intent: need.id }] }, w.builder);
+	const i = { intent: w.id, head: w.head };
+	const [readyOp, reviewOp] = [
+		await op('ready', 'intent.ready'),
+		await op('review', 'intent.review')
+	];
+	await locksFirst('READY', w.builder, [w.id], (c) =>
+		readyOp.run(c, { ...i, what: 'x', answers: ANSWERS })
+	);
+	const { id: todo } = await run('todo.add', { intent: w.id, title: 'Holds it' });
+	await locksFirst('verdict', as('locks'), [w.id], (c) =>
+		reviewOp.run(c, { ...i, verdict: 'ready', summary: TRIED, task: taskFor(w) })
+	);
+	await run('todo.update', { id: todo, done: true });
+	const { submitReviewed } = await import('../api/ops/submission');
+	// Its needs decide too, so whoever changes them is kept out as well.
+	await locksFirst('admission', person, [w.id, need.id], (c) =>
+		submitReviewed(
+			c as typeof ctx,
+			w.id,
+			{ head: w.head },
+			{ branch: w.branch, pr: w.pr, token: null }
+		)
+	);
+	const asks = await op('questions', 'intent.ask');
+	await locksFirst('question', w.builder, [w.id], (c) =>
+		asks.run(c, { intent: w.id, question: 'Really?' })
+	);
+	await staged(sha(6642));
+	const all = [need.id, w.id];
+	const key = await register(sql, person.id, `locks-${++keys}`);
+	const { id: release, digest } = await run('release.pending', {}, person);
+	let challenge = '';
+	const challenges = await op('release', 'release.challenge');
+	await locksFirst('challenge', person, all, async (c) => {
+		({ challenge } = (await challenges.run(c, { release, digest, renew: false })) as never);
+	});
+	const signs = await op('release', 'release.sign');
+	await locksFirst('signature', person, all, (c) =>
+		signs.run(c, { release, response: key(challenge), renew: false })
+	);
+	const back = await approved();
+	const gives = await op('delegate', 'intent.delegate');
+	await locksFirst('withdrawal', person, [back.id], (c) =>
+		gives.run(c, { intent: back.id, to: null })
+	);
 });
 
 test('findings are no approval for anyone, not by hand and not for the next head', async () => {

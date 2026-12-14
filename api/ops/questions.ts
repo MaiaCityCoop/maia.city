@@ -6,7 +6,7 @@ import * as z from 'zod';
 import { isAgent } from '../access';
 import type { Question } from '../shared';
 import { CAN_ASK, REVISION_FROM } from './delivery';
-import { intentId, intentKey } from './intent-edit';
+import { intentId, intentKey, lockApproval } from './intent-edit';
 import { post } from './letters';
 import { defineOp, OpError, type OpContext } from './registry';
 import { SHORT_SESSION } from './tasks';
@@ -143,7 +143,6 @@ export const questionOps = [
 						400,
 						'changed: the question changed meanwhile. Read it and answer again'
 					);
-				await setQuestion(t, id, null);
 				const by = isAgent(t.user)
 					? `${t.user.name}, relayed by ${agentName(t.user) ?? 'an agent'}`
 					: t.user.name;
@@ -151,6 +150,10 @@ export const questionOps = [
 					"SELECT session, coalesce(data->>'fact' = 'rounds', false) AS rounds FROM trace WHERE id = $1",
 					[i.question]
 				);
+				const stops = asker?.rounds && i.decision === STOP;
+				// The last word makes the review void. Not once its release is signed.
+				if (stops) await lockApproval(t, id);
+				await setQuestion(t, id, null);
 				if (asker?.session)
 					await post(
 						t,
@@ -165,7 +168,7 @@ export const questionOps = [
 					description: `${by}, to: ${now.question}`,
 					data: {
 						// I-462: live's own question. Any answer but the last word opens more rounds.
-						...(asker?.rounds && { fact: i.decision === STOP ? 'stop' : 'go' }),
+						...(asker?.rounds && { fact: stops ? 'stop' : 'go' }),
 						to: asked?.id ?? null,
 						question: now.question,
 						decision: i.decision,

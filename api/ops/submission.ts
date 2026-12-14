@@ -9,7 +9,7 @@ import {
 	LIVE_REVIEW,
 	type LiveReview
 } from './admission';
-import { editing, holderOf, lockIntent } from './intent-edit';
+import { editing, holderOf, lockApproval, lockIntents } from './intent-edit';
 import { waitsOf } from './needs';
 import { openTodos } from './open-work';
 import { reserveBranch } from './pr-ownership';
@@ -207,7 +207,6 @@ export async function mustContain(ctx: OpContext, id: string): Promise<string | 
  */
 async function makeWay(t: OpContext, id: string, state: string) {
 	if (state === 'checking') throw new OpError(400, 'still_verifying');
-	if (await signedAlready(t, id)) throw new OpError(400, 'signed');
 	await t.db.query(
 		"UPDATE delivery.change SET state = 'superseded' WHERE intent = $1 AND state = 'verified'",
 		[id]
@@ -215,8 +214,11 @@ async function makeWay(t: OpContext, id: string, state: string) {
 }
 
 /**
- * Whoever waits for this intent waits for its newest commit from now on, under the approval it has.
- * Only one whose approval is exactly the recorded one moves along; its checks run on the result.
+ * Whoever waits for this intent waits for its newest commit from now on, under the approval it has,
+ * also one that is being checked right now or failed: it may be checked again. Only one whose
+ * approval is exactly the recorded one moves along; its checks run on the result. A dependent is
+ * admitted under this intent's lock, so none is missed. One that is verified keeps what it was
+ * verified with.
  */
 async function rebind(t: OpContext, id: string, revision: string) {
 	const waiting = await t.db.query<{
@@ -233,7 +235,7 @@ async function rebind(t: OpContext, id: string, revision: string) {
 		  (SELECT json_agg(json_build_object('id', n.need_id, 'level', n.level, 'revision', p.id::text) ORDER BY n.need_id)
 		   FROM intent_need n LEFT JOIN delivery.change p ON p.intent = n.need_id AND p.id = ANY(c.needs) WHERE n.intent_id = c.intent) AS deps
 		 FROM delivery.change c JOIN intent i ON i.id = c.intent
-		 WHERE c.state = 'ready' AND c.needs && (SELECT array_agg(o.id) FROM delivery.change o WHERE o.intent = $1 AND o.id <> $2)`,
+		 WHERE c.state NOT IN ('verified', 'superseded') AND c.needs && (SELECT array_agg(o.id) FROM delivery.change o WHERE o.intent = $1 AND o.id <> $2)`,
 		[id, revision]
 	);
 	const digestOf = (w: (typeof waiting)[number], deps: typeof w.deps) =>
@@ -246,20 +248,11 @@ async function rebind(t: OpContext, id: string, revision: string) {
 		});
 	await t.db.query(
 		`UPDATE delivery.change c SET review = m.review, needs = m.needs
-		 FROM jsonb_to_recordset($1::jsonb) AS m(id bigint, review text, needs bigint[]) WHERE c.id = m.id`,
+		 FROM jsonb_to_recordset($1::jsonb) AS m(id bigint, review text, needs bigint[])
+		 WHERE c.id = m.id AND c.state NOT IN ('verified', 'superseded')`,
 		[JSON.stringify(moved)]
 	);
 }
-
-/** Whether a person signed the release this intent's commit is part of. */
-const signedAlready = async (t: OpContext, id: string) =>
-	(
-		await t.db.query(
-			`SELECT 1 FROM delivery.board b JOIN delivery.release r ON r.snapshot >= b.verified_snapshot
-			 WHERE b.intent = $1 AND r.receipt IS NOT NULL LIMIT 1`,
-			[id]
-		)
-	).length > 0;
 
 /** The record that this READY, with its verdict, is the one that was submitted. */
 async function submittedFor(t: OpContext, id: string, head: string, ready?: string) {
@@ -272,6 +265,14 @@ async function submittedFor(t: OpContext, id: string, head: string, ready?: stri
 		data: { fact: 'submitted', of: ready }
 	});
 }
+
+const needsOf = async (t: OpContext, id: string) =>
+	(
+		await t.db.query<{ id: string }>(
+			'SELECT need_id AS id FROM intent_need WHERE intent_id = $1 ORDER BY need_id',
+			[id]
+		)
+	).map((n) => n.id);
 
 /**
  * Submits one exact reviewed head. Both ways in make the same checks. GitHub is asked first, then
@@ -289,8 +290,11 @@ export async function submitReviewed(ctx: OpContext, id: string, i: Submission, 
 	const at = { pr, target, branch, head: i.head };
 	const facts = await readPulls(ctx, at);
 	const admit = async (t: OpContext) => {
-		// READY, a verdict, a withdrawal and a question take the same lock.
-		await lockIntent(t, id);
+		// READY, a verdict, a withdrawal and a question take the same lock. What this one needs decides
+		// as well, so its rows are locked with it: nobody follows a need while it is being counted on.
+		const needs = await needsOf(t, id);
+		await lockIntents(t, [id, ...needs]);
+		if ((await needsOf(t, id)).join() !== needs.join()) throw new OpError(400, 'needs_changed');
 		const { approval, live } = await approvalNow(t, id, facts, at);
 		const deps = await submissionDependencies(t, id, pr, branch);
 		const review = admissionDigest(id, target, approval, deps);
@@ -301,14 +305,12 @@ export async function submitReviewed(ctx: OpContext, id: string, i: Submission, 
 			[id, i.head]
 		);
 		const follows = !!live && !!previous && previous.head !== i.head;
-		if (follows) await makeWay(t, id, previous.state);
+		if (follows) {
+			await lockApproval(t, id);
+			await makeWay(t, id, previous.state);
+		}
 		const again = token === null && !!previous && !follows && previous.effective !== review;
 		if (again && previous.state !== 'verified') throw new OpError(400, 'still_verifying');
-		if (again && (await signedAlready(t, id))) {
-			// Its release is signed. The signer renews that signature over the approval it has now.
-			await submittedFor(t, id, i.head, live?.ready);
-			return { revision: null, head: i.head, review, revision_state: previous.state };
-		}
 		const refresh = again ? previous.effective : i.refresh_review;
 		assertFollows({ ...i, refresh_review: refresh }, follows ? undefined : previous, {
 			id,

@@ -145,10 +145,12 @@ function workState(b: Handover, now: number): Work {
 	return now - heard > SILENT_MS ? 'silent' : b.how === 'tell' ? 'told' : 'started';
 }
 
-/** Why GitHub's side keeps the commit out, in words and short. Null: the pull request is in order. */
-function prTrouble({ pr, head }: ReviewFacts): [word: string, says: string] | null {
+/** Why GitHub's side keeps the commit out, short and in words. Null: the pull request is in order. */
+function prTrouble({ pr, head }: ReviewFacts, signed: boolean): [string, string] | null {
 	if (!pr) return ['PR closed', 'its pull request is not open'];
-	if (pr.head && pr.head !== head) return ['Branch moved', 'the branch moved after READY'];
+	// What was signed is the exact commit. A branch that moved on since holds it up no more.
+	if (pr.head && pr.head !== head && !signed)
+		return ['Branch moved', 'the branch moved after READY'];
 	if (pr.changes_requested)
 		return ['GitHub: changes', 'someone asked for changes on its pull request'];
 	if (pr.draft) return ['PR is a draft', 'its pull request is a draft again'];
@@ -189,7 +191,7 @@ function read(r: ReviewFacts, i: Beside, now: number) {
 			: r.verdict
 				? 'approved'
 				: 'review';
-	const trouble = prTrouble(r);
+	const trouble = prTrouble(r, i.phase === 'deploying');
 	const began = r.verdict?.at ?? r.ready_at;
 	const say = (n: Omit<Next, 'step' | 'since'> & { since?: string | null }): Next => ({
 		...n,
@@ -243,8 +245,12 @@ function heldByPerson({ r, i, inside, trouble, say, person, tap }: Read): Next |
 	if (i.phase === 'live') return through;
 	if (r.hold?.how === 'stop') return tap('Stopped', 'a person stopped it', r.hold.at);
 	if (r.hold) return tap('Taken back', 'a person took it back', r.hold.at);
-	if (r.question) return person('Waits for your answer', 'waits for your answer to its question');
-	if (!inside) return null;
+	if (!inside)
+		return r.question
+			? person('Waits for your answer', 'waits for your answer to its question')
+			: null;
+	if (r.question && !trouble)
+		return person('Asks you', 'submitted. It asks you, and the release does not wait for it');
 	return trouble
 		? person(
 				trouble[0],

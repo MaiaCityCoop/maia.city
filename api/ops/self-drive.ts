@@ -115,7 +115,7 @@ const WHY: Record<string, string> = {
 	pr_pending: 'a change to its pull request is still on its way to GitHub',
 	not_admitted: 'an intent it needs is not verified yet',
 	bad_branch: 'its branch is not a feature branch',
-	signed: 'the commit before it is signed and being installed',
+	needs_changed: 'what it needs changed just now',
 	still_verifying: 'its verification is still running',
 	new_head_required: 'this commit was already submitted under another approval'
 };

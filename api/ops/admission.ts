@@ -37,8 +37,6 @@ type Member = {
 	review: string;
 	deps: Dependency[];
 	live?: LiveReview;
-	/** A question waits for a person: nothing goes further until it is answered. */
-	question?: true;
 	/** A later commit of the same intent took its place. */
 	superseded?: true;
 };
@@ -73,14 +71,20 @@ export const LIVE_REVIEW = (intent: string) =>
  * so a changed record or a moved branch is no approval. An intent without a READY still counts a
  * person's review on GitHub. A change asked for on GitHub refuses both.
  */
-export function eligibleApproval(facts: PrFacts | undefined, pr: number, live?: LiveReview | null) {
+export function eligibleApproval(
+	facts: PrFacts | undefined,
+	pr: number,
+	live?: LiveReview | null,
+	signed = false
+) {
 	if (facts?.queued !== false) return undefined;
 	if (!live) return facts.approved;
 	const { verdict, head, taken } = live;
 	if (taken || verdict?.data.verdict !== 'ready') return undefined;
-	if (live.pr !== pr || facts.open?.head !== head) return undefined;
+	const { open } = facts;
+	if (live.pr !== pr || !open || (open.head !== head && !signed)) return undefined;
 	const seal = digest('live-review', [verdict.id, verdict.session ?? null, verdict.data]);
-	return { ...facts.open, review: `live:${verdict.id}:${seal}` };
+	return { branch: open.branch, head, review: `live:${verdict.id}:${seal}` };
 }
 
 export const admissionDigest = (
@@ -105,24 +109,26 @@ const PINNED = `select n.need_id as id,n.level,coalesce((select p.id from delive
 
 // Preserve missing intents in the result. Losing even one member must fail the whole review.
 // Re-read this exact projection under the stream lock after the external lookup. A member names its
-// READY and an open question only when there is one: what was signed before I-462 keeps its basis.
+// READY only when there is one: what was signed before I-462 keeps its basis.
 export const REVIEW_MEMBERS = `(select jsonb_agg(jsonb_build_object(
  'intent',m.intent,'head',m.head,'review',coalesce(c.refreshed_review,m.review),'epoch',c.review_epoch,'pr',i.pr_number,'branch',i.branch,
  'deps',coalesce((select jsonb_agg(d) from (${PINNED}) d),'[]'::jsonb))
  || jsonb_strip_nulls(jsonb_build_object('live',${LIVE_REVIEW('m.intent')},
- 'superseded',case when c.state='superseded' then true end,
- 'question',case when i.needs_decision is not null then true end)) order by m.id)
+ 'superseded',case when c.state='superseded' then true end)) order by m.id)
  from jsonb_to_recordset(delivery.members_through($1::bigint)) as m(id bigint,intent uuid,head text,review text)
  left join delivery.change c on c.id=m.id left join intent i on i.id=m.intent)`;
 
 /**
- * What a signature is bound to beside the approvals themselves. Who reviewed and whether a question
- * is open is checked fresh at every stage, so a review given again can be signed again.
+ * The approvals of a release as GitHub and live have them now. signed: the owner's signature is on it.
+ * What was signed is the exact commit, and nobody can make its review void any more (lockApproval), so
+ * a branch that moved on since does not hold it up. A change asked for, a closed pull request or a
+ * withdrawn review on GitHub still does.
  */
-export const releaseBasis = (members: Member[] | null) =>
-	digest('release-basis', members?.map(({ live: _live, question: _question, ...m }) => m) ?? null);
-
-export async function currentApprovals(forge: ReviewReader, members: Member[] | null) {
+export async function currentApprovals(
+	forge: ReviewReader,
+	members: Member[] | null,
+	signed = false
+) {
 	if (
 		!forge ||
 		!members?.length ||
@@ -144,7 +150,7 @@ export async function currentApprovals(forge: ReviewReader, members: Member[] | 
 				approvals.push(m.review);
 				continue;
 			}
-			const approval = m.question ? undefined : eligibleApproval(facts[m.pr], m.pr, m.live);
+			const approval = eligibleApproval(facts[m.pr], m.pr, m.live, signed);
 			if (!approval?.review || approval.head !== m.head || approval.branch !== m.branch)
 				throw new OpError(403, 'unreviewed_head');
 			approvals.push(admissionDigest(m.intent, m.pr, approval, m.deps));
@@ -156,9 +162,10 @@ export async function currentApprovals(forge: ReviewReader, members: Member[] | 
 export async function assertApproved(
 	forge: ReviewReader,
 	members: Member[] | null,
-	expected?: string[]
+	expected?: string[],
+	installing = false
 ) {
-	const approvals = await currentApprovals(forge, members);
+	const approvals = await currentApprovals(forge, members, installing);
 	const signed = expected ?? members!.map((m) => m.review);
 	if (approvals.length !== signed.length || approvals.some((a, i) => a !== signed[i]))
 		throw new OpError(403, 'unreviewed_head');

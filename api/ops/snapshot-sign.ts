@@ -1,4 +1,4 @@
-import { currentApprovals, releaseBasis, REVIEW_MEMBERS, RELEASE_CONSENT } from './admission';
+import { currentApprovals, REVIEW_MEMBERS, RELEASE_CONSENT } from './admission';
 import { snapshotsActive } from './delivery';
 import { stageReport } from './snapshot';
 import { digest } from '../gates';
@@ -41,7 +41,7 @@ async function basisOf(ctx: OpContext, snapshot: string) {
 		`select ${REVIEW_MEMBERS} as members`,
 		[snapshot]
 	);
-	return { members, basis: releaseBasis(members) };
+	return { members, basis: digest('release-basis', members) };
 }
 
 export async function pendingSnapshot(
@@ -156,7 +156,8 @@ async function prepareReview(
 				])
 		)
 			throw new OpError(400, 'stale_review');
-		const approvals = lockedApprovals ?? (await currentApprovals(ctx.ports.forge, current.members));
+		const approvals =
+			lockedApprovals ?? (await currentApprovals(ctx.ports.forge, current.members, true));
 		if (approvals.every((a, n) => a === (prior?.[n] ?? current.members?.[n].review))) return null;
 		payload.approvals = approvals;
 		payload.supersedes = receipt;

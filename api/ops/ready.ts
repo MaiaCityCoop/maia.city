@@ -6,7 +6,7 @@ import { HOLDABLE } from '../intent-lifecycle';
 import { nextStep, QUESTIONS, ROUNDS, roundsUsed, WAITING, type QuestionKey } from '../shared';
 import { requireLiveDelivery } from './delivery';
 import { heldBranch } from './gate-from-branch';
-import { editing, holderOf, intentId, intentKey, lockIntent } from './intent-edit';
+import { editing, holderOf, intentId, intentKey, lockApproval } from './intent-edit';
 import { missingDefinition, moveIntent } from './intent-state';
 import { openTodos } from './open-work';
 import { readyChecks } from './ready-checks';
@@ -63,21 +63,14 @@ const contains = async (ctx: OpContext, head: string, earlier: string) =>
 
 /** Why this head cannot be said READY again, or null. */
 async function said(t: OpContext, id: string, { head, follows }: Said) {
-	const [revision] = await t.db.query<{ head: string; state: string; signed: boolean }>(
-		`SELECT c.head, c.state, EXISTS (SELECT 1 FROM delivery.board b JOIN delivery.release r ON r.snapshot >= b.verified_snapshot
-		  WHERE b.id = c.id AND r.receipt IS NOT NULL) AS signed
-		 FROM delivery.change c WHERE c.intent = $1 AND c.state IN ('ready', 'checking', 'verified')`,
+	const [revision] = await t.db.query<{ head: string }>(
+		"SELECT head FROM delivery.change WHERE intent = $1 AND state IN ('ready', 'checking', 'verified')",
 		[id]
 	);
 	const now = await standingOf(t, id);
 	const same = now?.head === head;
 	if (revision?.head === head && !(same && (now.marks.voided || !now.marks.submitted)))
 		throw new OpError(400, `submitted: ${head.slice(0, 8)} is already with live`);
-	if (revision && revision.head !== head && revision.signed)
-		throw new OpError(
-			400,
-			'signed: its commit is being installed. What is missing is a new intent'
-		);
 	// Read without the lock before. Another commit may have been verified meanwhile.
 	if (head !== follows && (await mustContain(t, id)) !== follows)
 		throw new OpError(400, 'conflict: live verified another commit meanwhile. Say READY again');
@@ -93,7 +86,7 @@ async function said(t: OpContext, id: string, { head, follows }: Said) {
 
 /** Records it and ends the claim, or asks a person once the rounds are used up. */
 async function accept(t: OpContext, id: string, s: Said) {
-	await lockIntent(t, id);
+	await lockApproval(t, id);
 	const before = await said(t, id, s);
 	if (before) return 'same' as const;
 	const earlier = await standingOf(t, id);
