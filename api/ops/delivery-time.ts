@@ -14,8 +14,8 @@ const DELIVERY =
 type Delivery = { snapshot: string; seconds: number | null; limit: number };
 /**
  * The newest release that reached live, with its slowest change: a change counts from its
- * submission until the first snapshot that carried it stood proven on next. One that failed alone
- * counts from that failure, for what follows is a person's retry. A time Live does not have makes
+ * submission until the first snapshot that carried it stood proven on next. A retry is a new
+ * submission. A time Live does not have makes
  * the whole unknown. A release is held to the limit it was signed under: the round that brings the
  * limit was signed before it and locks nothing out.
  */
@@ -25,9 +25,7 @@ export async function lastDelivery(ctx: OpContext): Promise<Delivery | null> {
  CASE WHEN bool_and(m.to_next IS NOT NULL)
   THEN ceil(max(m.to_next)+extract(epoch FROM r.observed_at-r.signed_at))::int END AS seconds
  FROM delivery.release r CROSS JOIN LATERAL (
-  SELECT CASE WHEN d.admitted_at IS NOT NULL THEN extract(epoch FROM proof.at-greatest(d.admitted_at,
-    (SELECT max(f.finished_at) FROM delivery.snapshot f
-      WHERE f.state='red' AND f.members=ARRAY[c.id] AND f.finished_at<proof.at))) END AS to_next
+  SELECT extract(epoch FROM proof.at-d.admitted_at) AS to_next
   FROM jsonb_to_recordset(r.members) AS c(id bigint,snapshot bigint)
   LEFT JOIN delivery.change d ON d.id=c.id
   CROSS JOIN LATERAL (SELECT min(e.recorded_at) AS at FROM delivery.stage_evidence e
@@ -39,14 +37,17 @@ export async function lastDelivery(ctx: OpContext): Promise<Delivery | null> {
 }
 
 /**
- * Refuses to offer a release while the last delivery was too slow or its time is unknown. Only a
- * release whose every change works on the delivery itself may pass; it answers why, for the card.
+ * Refuses to offer a release while the last delivery was too slow or its time is unknown. A release
+ * that works on the delivery itself is the way out. It carries whatever was verified before it, so
+ * the others it brings along are named for the card and not hidden behind it.
  */
 export async function assertFastDelivery(ctx: OpContext, intents: Shown[]) {
 	const last = await lastDelivery(ctx);
 	if (!last || (last.seconds !== null && last.seconds <= last.limit)) return null;
 	const paths = await Promise.all(intents.map((i) => changedPaths(ctx, i)));
-	if (paths.length && paths.every((p) => p?.some((path) => DELIVERY.test(path))))
-		return { seconds: last.seconds, limit: last.limit };
-	throw new OpError(400, `delivery_too_slow:${last.seconds ?? 'unknown'}:${last.limit}`);
+	const works = paths.map((p) => !!p?.some((path) => DELIVERY.test(path)));
+	if (!works.includes(true))
+		throw new OpError(400, `delivery_too_slow:${last.seconds ?? 'unknown'}:${last.limit}`);
+	const riders = intents.filter((_, n) => !works[n]).map((i) => i.id);
+	return { seconds: last.seconds, limit: last.limit, riders };
 }
