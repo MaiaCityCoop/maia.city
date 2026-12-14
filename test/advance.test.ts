@@ -96,6 +96,22 @@ test('a change drives itself to the signature, and from the signature to live', 
 	expect(await pass()).toEqual([]);
 });
 
+test('waking Live starts the step itself, and a failure there is no failure of the caller', async () => {
+	const { wake } = await import('../api/ops/advance');
+	const job = await start('8');
+	await job.finish();
+	expect(await wake(ctx)).toEqual({ steps: 1, sent: 1 });
+	expect(started.map((s) => s.operation)).toEqual(['next']);
+	await job.attest();
+	answer = async () => {
+		throw Error('socket closed');
+	};
+	const { release, response } = await signature(`wake-${crypto.randomUUID()}`);
+	await run('release.sign', { release, response });
+	expect(await wake(ctx)).toEqual({ steps: 1, sent: 0 });
+	await job.observe();
+});
+
 test('a red result, a lost answer and a refusal never start anything twice', async () => {
 	const red = await start('d');
 	await red.finish({ [live.key]: false });

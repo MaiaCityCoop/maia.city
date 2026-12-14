@@ -15,6 +15,7 @@
 		principleLines,
 		type Release,
 		completeRenewal,
+		exceptionLine,
 		fullDigest,
 		reviewFailure,
 		signLabel
@@ -98,6 +99,8 @@
 				held = selected;
 				return;
 			}
+			// Live starts the installation now. Unheard, its clock does within a minute.
+			void fetch(`${API_URL}/jobs/advance`, { method: 'POST' }).catch(() => {});
 			if (selected.supersedes) renewal = false;
 			else await pending.reload();
 		} catch (e) {
@@ -129,6 +132,9 @@
 	{/if}
 {/if}
 {#if release}
+	{#if release.slow}
+		<p class="text-caption">{exceptionLine(release)}</p>
+	{/if}
 	{#if !release.supersedes}
 		{@render consent(release)}
 	{/if}

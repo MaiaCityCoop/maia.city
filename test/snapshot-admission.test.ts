@@ -261,7 +261,10 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('not_admitted');
 	reclaim = false;
 	expect(await sql('select id from delivery.change where intent=$1', [intent])).toEqual([]);
+	const steps = () => sql("select key from forge_outbox where kind='advance'");
+	expect(await steps()).toEqual([]);
 	const accepted = await run('intent.submit', { intent, head });
+	expect(await steps()).toHaveLength(1); // the submission itself asks for the next step
 	await expect(run('gate.define', gateDef('gates/late.test.ts', { intent }))).rejects.toThrow(
 		'revision_pinned'
 	);
@@ -314,7 +317,14 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await expect(replay(repaired)).rejects.toThrow('new_head_required');
 	pr.reviews.nodes[0].id = 'retry-review';
 	const { verified } = await checkBase();
+	// A person's retry starts a new count of machine time; the hours before it were waiting.
+	await sql("update delivery.change set admitted_at=now()-interval '1 day' where head=$1", [retry]);
 	expect(await replay(verified)).toMatchObject({ head: retry, revision_state: 'ready' });
+	const [{ age }] = await sql(
+		'select extract(epoch from now()-admitted_at)::float as age from delivery.change where head=$1',
+		[retry]
+	);
+	expect(age).toBeLessThan(60);
 	await expect(replay(repaired)).rejects.toThrow('retry_unavailable');
 	await board('building', 'ready', 'working');
 	await verify('e'.repeat(40), false);
