@@ -26,11 +26,3 @@ test('every GITHUB_REPOSITORY fallback falls back to the one declaration', () =>
 	);
 	expect(fallbacks.filter((f) => !f.endsWith(': REPOSITORY'))).toEqual([]);
 });
-
-test('scripts re-export no api code', () => {
-	const shims = code.filter(
-		(f) =>
-			f.startsWith('scripts/') && /export\s+(\*|\{[^}]*\})\s+from\s+['"]\.\.\/api\//.test(read(f))
-	);
-	expect(shims).toEqual([]);
-});

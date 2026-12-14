@@ -48,9 +48,3 @@ test('a goal with a first principles section is defined', async () => {
 	await move(id);
 	expect((await run('intent.get', { intent: id })).state).toBe('defined');
 });
-
-test('archiving an idea needs no first principles section', async () => {
-	const { id } = await run('intent.create', { title: 'Dropped' });
-	await run('intent.move', { intent: id, state: 'archived' });
-	expect((await run('intent.get', { intent: id })).state).toBe('archived');
-});

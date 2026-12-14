@@ -95,10 +95,10 @@
 		grid-template-columns: var(--aside-width) minmax(0, 1fr);
 	}
 	.body.right {
-		grid-template-columns: minmax(0, 1fr) var(--aside-width);
+		grid-template-columns: minmax(0, 1fr) var(--details-width);
 	}
 	.body.left.right {
-		grid-template-columns: var(--aside-width) minmax(0, 1fr) var(--aside-width);
+		grid-template-columns: var(--aside-width) minmax(0, 1fr) var(--details-width);
 	}
 	.content {
 		min-width: 0;
