@@ -36,6 +36,19 @@ export type Device = {
 	active: string;
 	current: boolean;
 };
+/** An agent you approved, as the account system lists it (api/agents.ts). */
+export type Agent = {
+	client: string;
+	name: string;
+	/** The environments it may act in. */
+	reach: string[];
+	approved: Date | string | null;
+	used: Date | string | null;
+	/** You confirmed its name (I-443); until then it is only what the app calls itself. */
+	confirmed: boolean;
+	/** Where it signs in from: tells two agents of one name apart. */
+	answers_at: string[];
+};
 /** A part that loaded, or why not; stepUp: a passkey confirmation would let it load. */
 export type Part<T> = { ok: true; data: T } | { ok: false; stepUp: boolean; error: string };
 
@@ -149,6 +162,18 @@ export async function loadSessions(
 
 export const loadKeys = (c: Pick<ProfileCalls, 'listUserPasskeys'>) =>
 	settle(c.listUserPasskeys, '', (list) => list ?? []);
+
+/** What a page of another environment says: its session may not manage agents (I-304). */
+export const AGENTS_ON_LIVE = 'Your agents are managed on your profile at maia.city.';
+
+export async function loadAgents(
+	listAgents: () => Promise<Result<Agent[]>>
+): Promise<Part<Agent[]>> {
+	const part = await settle(listAgents, '', (list) => list ?? []);
+	return !part.ok && part.error.startsWith('session_foreign')
+		? { ...part, error: AGENTS_ON_LIVE }
+		: part;
+}
 
 /**
  * The page's parts, each on its own: who you are (no account means signed out), your passkeys and

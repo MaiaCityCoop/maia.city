@@ -18,10 +18,10 @@
 		principleLines,
 		type Release,
 		completeRenewal,
-		exceptionLine,
 		fullDigest,
 		reviewFailure,
-		signLabel
+		signLabel,
+		slowLine
 	} from './release-card';
 
 	// I-291: the board leaves out its own card for an intent the review already shows.
@@ -137,7 +137,7 @@
 {/if}
 {#if release}
 	{#if release.slow}
-		<p class="text-caption">{exceptionLine(release)}</p>
+		<p class="text-caption loud">{slowLine(release.slow)}</p>
 	{/if}
 	{#if release.checks?.length}
 		<SignChecks checks={release.checks} />
