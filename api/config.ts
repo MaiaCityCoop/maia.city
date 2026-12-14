@@ -121,6 +121,10 @@ export const config = {
 	get bundle(): string | null {
 		return process.env.MAIA_BUNDLE ?? null;
 	},
+	/** I-461: the second name this version runs under, behind the front door; null as `api` itself. */
+	get slot(): string | null {
+		return process.env.MAIA_SLOT ?? null;
+	},
 	/**
 	 * I-133, I-150: Polar. next holds the sandbox org's key, live the production org's; without a key
 	 * there is no billing. A deployed process with a key names its server and organisation or

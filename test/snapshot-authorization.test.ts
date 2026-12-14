@@ -4,6 +4,10 @@ import { rejects } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { deployArchive } from '../delivery/deploy-host';
 import { rehearsal } from './helpers/deploy-host';
+import { memoryNeon, pointerDatabase } from './helpers/memory-neon';
+import { doorKey } from '../api/door';
+import { LIVE_API_URL, NEXT_API_URL } from '../api/urls';
+import { readActive } from '../delivery/pointer';
 import {
 	cpSync,
 	readFileSync,
@@ -308,7 +312,43 @@ async function signedPackage(seed: string, wrongSite = false) {
 			}
 			return result;
 		};
-		if (!wrongSite) expect((await rehearse('next')).health).toBe(stage.details.health);
+		// The same delivery through the front door (I-461): the real policy, pointer, guard and order.
+		const throughDoor = async (target: 'next' | 'live', revokeAt = 0) => {
+			const pointer = await pointerDatabase();
+			const { host, calls } = sample(target);
+			const city = memoryNeon(pointer, target === 'live' ? LIVE_API_URL : NEXT_API_URL, target);
+			const order: string[] = [];
+			const { execute, review } = host;
+			host.front = city.front;
+			host.review = async (req) => {
+				order.push('confirm');
+				const revoked = order.filter((o) => o === 'confirm').length === revokeAt;
+				return revoked ? new Response(null, { status: 409 }) : review(req);
+			};
+			host.execute = async (command) => {
+				const reply = await execute(command);
+				if (command.args.includes('push')) order.push('site');
+				if (command.args.includes('api/migrate.ts')) order.push('migrate');
+				if (command.args[0] === 'deploy') {
+					order.push('install');
+					await city.install(command.cwd, command.env, (from) => doorKey(from, target));
+				}
+				return reply;
+			};
+			const done = await deployArchive(db, target, snapshot, path, host).then(
+				() => 'delivered',
+				(error: Error) => error.message
+			);
+			return { done, order, calls, served: await city.served(), active: await readActive(pointer) };
+		};
+		if (!wrongSite) {
+			expect((await rehearse('next')).health).toBe(stage.details.health);
+			const { done, served, active, calls } = await throughDoor('next');
+			expect([done, served]).toEqual(['delivered', seed]);
+			expect(active).toMatchObject({ slot: 'apia', commit: candidate });
+			for (const { args, env } of calls)
+				if (args[0] !== 'deploy') expect(env.MAIA_DOOR_KEY).toBeUndefined();
+		}
 		const evidence = await attest({ report: stage, runId: '991' + snapshot });
 		const { receipt } = await run('release.sign', await signature('credential-' + seed));
 		if (wrongSite) {
@@ -446,6 +486,16 @@ async function signedPackage(seed: string, wrongSite = false) {
 			expect(blocked.calls).toHaveLength(0);
 			await sql('update delivery.release set consent=$1 where snapshot=$2', [consent, snapshot]);
 		}
+		// Through the door the signature is asked for once more, right before the switch.
+		const signed = await throughDoor('live');
+		expect([signed.done, signed.served]).toEqual(['delivered', seed]);
+		expect(signed.order).toEqual(
+			'confirm confirm migrate confirm install confirm install confirm site confirm'.split(' ')
+		);
+		const withdrawn = await throughDoor('live', 4);
+		expect(withdrawn.done).toMatch(/withdrawn/);
+		expect(withdrawn.order.filter((o) => o === 'install')).toHaveLength(1); // beside the old one
+		expect([withdrawn.active, withdrawn.served]).toEqual([null, '0']);
 		// Only authenticated observation can consume the pending deployment.
 		expect(await rehearse('live')).toMatchObject({ signature: receipt, artifact });
 		await sql('select delivery.observe($1,$2,$3,$4)', [snapshot, candidate, artifact, evidence]);
