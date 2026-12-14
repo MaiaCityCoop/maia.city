@@ -97,7 +97,7 @@ jobs:
     environment: live
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions: { contents: read, actions: read, attestations: read }
+    permissions: { contents: write, actions: read, attestations: read }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0, persist-credentials: false }
@@ -106,7 +106,8 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          MAIA_PAGES_TOKEN: ${{ secrets.MAIA_PAGES_TOKEN }}
+          # The job's own token: it ends with the job, and its push publishes gh-pages.
+          MAIA_PAGES_TOKEN: ${{ github.token }}
           MAIA_LIVE_POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}
           MAIA_LIVE_POSTMARK_SERVER_TOKEN: ${{ secrets.POSTMARK_MAIL_KEY }}
           MAIA_LIVE_BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
