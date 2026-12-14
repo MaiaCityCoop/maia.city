@@ -108,7 +108,7 @@ test('a card the release carries that asks a person shows Decide on its release 
 	// I-291 draws a carried proposal only on the release card. Its question must not vanish there:
 	// the entry carries the same loud Decide, and one tap opens the question with its answers.
 	const release = read('../src/lib/SignRelease.svelte');
-	expect(markup).toMatch(/<SignRelease\b[^>]*\basking=\{asking\}/);
+	expect(markup).toMatch(/<SignRelease\b[^>]*\{asking\}/);
 	expect(board).toMatch(/const asking = \$derived\.by\(/);
 	expect(board).toMatch(/needs_decision/);
 	const entry = release.slice(release.indexOf('cardOrder(release.intents)'));

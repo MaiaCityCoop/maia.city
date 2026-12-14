@@ -71,6 +71,16 @@
 		Object.groupBy(board.intents, (i) => columnOf(i, !!board.claimOf(i.id, now)))
 	);
 	const inColumn = (col: Column) => askingFirst(groups[col] ?? []);
+	/** I-478: the release card draws a carried card's Decide, since the board leaves that card out. */
+	const asking = $derived.by(() =>
+		board.status === 'live'
+			? Object.fromEntries(
+					board.intents
+						.filter((i) => i.needs_decision)
+						.map((i) => [i.id, { says: i.needs_decision!, asked: board.questions[i.id] }])
+				)
+			: {}
+	);
 	onMount(() => {
 		liveOpen = localStorage.getItem(LIVE_KEY) === 'open';
 		void connect.run();
@@ -133,6 +143,8 @@
 							<SignPolicy />
 							<SignRelease
 								bind:carried
+								{asking}
+								{now}
 								deploying={board.intents.some((i) => i.phase === 'deploying')}
 								{onOpen}
 								revision={inColumn(s)
