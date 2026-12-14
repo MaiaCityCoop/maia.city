@@ -1,6 +1,5 @@
 // I-457: one assignment, eight runners, one complete evidence set. A missing part is no evidence.
 import { expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
 import { bind, verdicts, plan } from '../api/gates/snapshot';
 import { costOf, joinReadings, SHARDS, shardOf, SLOW_PATHS } from '../delivery/verify';
 import { stopwatch, wakeLive } from '../delivery/pace';
@@ -45,10 +44,9 @@ test('every check is measured on exactly one runner, and none carries much more 
 		expect(() => shardOf(checks, bad)).toThrow('Invalid shard');
 });
 
-test('the slow checks are known by name, spread over the runners and not all first on one', () => {
-	// A renamed or removed file leaves this list with it.
-	for (const path of SLOW_PATHS)
-		expect({ path, there: existsSync(path) }).toEqual({ path, there: true });
+test('the checks known to be slow are spread over the runners and not all first on one', () => {
+	// The list only balances. A name in it that no longer exists costs nothing, so main and live may
+	// differ and a slow test may be deleted without touching the runner.
 	const named = SLOW_PATHS.map((path, n) => ({
 		...check(n + 2000, path.endsWith('.test.ts') ? 'test' : 'metric'),
 		path

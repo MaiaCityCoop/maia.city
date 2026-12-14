@@ -1,9 +1,10 @@
 // The observer checks a deployed release and cannot deploy it.
 import { audience, observedReport, stageReport } from '../api/ops/snapshot';
+import { checkAuth } from '../scripts/check-auth';
 import { call, oidcToken } from '../scripts/live-call';
 import { prepareDeployment, verifyDeployment } from './deploy';
 import { wakeLive } from './pace';
-import { until } from './wait';
+import { steadily } from './wait';
 
 const {
 	SNAPSHOT: snapshot,
@@ -14,11 +15,12 @@ const {
 	VERIFIER: verifier
 } = process.env;
 if (!snapshot || !candidate || !artifact) throw Error('Missing stage target');
+const env = signature ? 'live' : 'next';
 const plan = prepareDeployment('evidence/release.tar', { snapshot, candidate, artifact }, 'runner');
 try {
 	const observe = async () => {
 		try {
-			return await verifyDeployment(plan, signature ? 'live' : 'next', (url) =>
+			return await verifyDeployment(plan, env, (url) =>
 				fetch(url, {
 					redirect: 'error',
 					cache: 'no-store',
@@ -30,9 +32,8 @@ try {
 			return undefined;
 		}
 	};
-	// For about a minute after the switch Neon's old version may still answer now and then. Only the
-	// exact release ends this, and a release that never shows ends it red.
-	const health = await until(observe, 90_000, 2_000);
+	// Only the exact release, seen steadily and closed to anonymous callers, is worth an identity.
+	const health = await steadily(observe, () => checkAuth(env));
 	const body = (signature ? observedReport : stageReport).parse({
 		...(signature ? { signature } : {}),
 		snapshot,

@@ -39,7 +39,8 @@ test('the observer consumes the verifier artifact, reruns environment checks and
 				name,
 				status: 'completed',
 				conclusion: name === 'next' ? 'success' : contract,
-				head_sha: 'a'
+				head_sha: 'a',
+				run_attempt: 1
 			})),
 			needed,
 			'a'

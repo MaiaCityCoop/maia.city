@@ -81,6 +81,15 @@ test('the signature costs nothing, every other second counts, and the next chang
 	// Only work on the delivery itself is the way out, and the card says so. Files beside it are not.
 	paths.set(second.candidate, ['scripts/README.md', 'delivery/README.md', 'test/pool.test.ts']);
 	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow');
+	// The locked Neon CLI installs every delivery, so a newer lock is work on the delivery too.
+	for (const file of ['delivery/cli/package.json', 'delivery/cli/bun.lock']) {
+		paths.set(second.candidate, [file]);
+		reconnect();
+		expect((await run('release.pending')).slow.riders).toEqual([]);
+	}
+	paths.set(second.candidate, ['delivery/cli/notes.md', 'bun.lock']);
+	reconnect();
+	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow');
 	paths.set(second.candidate, ['delivery/runner.ts', 'src/lib/Thing.svelte']);
 	reconnect();
 	expect(await run('release.pending')).toMatchObject({
