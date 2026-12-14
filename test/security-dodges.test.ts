@@ -66,6 +66,20 @@ describe('G-209 SQL: values never enter SQL as text', () => {
 		expect(r.log).toBe('');
 		expect(r.count).toBe(0);
 	});
+	test('a template is counted once, however many ways it reaches a query', () => {
+		const r = lines(
+			'api/ops/x.ts',
+			[
+				'export const f = (db: any, id: string) => {',
+				'  const w = `SELECT * FROM t WHERE id = ${id}`;',
+				'  db.query(w);',
+				'  return db.query(w);',
+				'};'
+			],
+			'sql-interpolation'
+		);
+		expect(r.count).toBe(1);
+	});
 	test('this repository has none', () => expect(measure('sql-interpolation').count).toBe(0));
 });
 
@@ -386,6 +400,58 @@ describe('nothing the line rules counted is let through', () => {
 			'sql-interpolation'
 		],
 		[
+			'sql: a template after ||',
+			'api/ops/a.ts',
+			['export const f = (db: any, id: string) => db.query(`id = ${id}` || `x`);'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template after ??',
+			'api/ops/a.ts',
+			['export const f = (db: any, id: string) => db.query(undefined ?? `id = ${id}`);'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template right of &&',
+			'api/ops/a.ts',
+			['export const f = (db: any, id: string) => db.query(id && `id = ${id}`);'],
+			'sql-interpolation'
+		],
+		[
+			'sql: an awaited template',
+			'api/ops/a.ts',
+			['export const f = async (db: any, id: string) => db.query(await `id = ${id}`);'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template right of a comma',
+			'api/ops/a.ts',
+			['export const f = (db: any, id: string) => db.query((0, `id = ${id}`));'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a name made from a template with a method called on it',
+			'api/ops/a.ts',
+			[
+				'export const f = (db: any, id: string) => {',
+				'  const w = `id = ${id}`.trim();',
+				'  return db.query(w);',
+				'};'
+			],
+			'sql-interpolation'
+		],
+		[
+			'sql: a name made from a + chain with a template',
+			'api/ops/a.ts',
+			[
+				'export const f = (db: any, id: string) => {',
+				"  const w = 'x' + `id = ${id}`;",
+				'  return db.query(w);',
+				'};'
+			],
+			'sql-interpolation'
+		],
+		[
 			'input: an awaited cast',
 			'api/x.ts',
 			[
@@ -545,6 +611,17 @@ describe('nothing the line rules counted is let through', () => {
 				'export const f = (db: any, id: string) => {',
 				'  const w = `${id}`;',
 				"  return db.query(`${id}`.length > 0 ? 'SELECT 1 FROM t WHERE id = $1' : 'SELECT 2', [w, `${id}`]);",
+				'};'
+			],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template in the condition of a conditional or left of a comma is no SQL text',
+			'api/ops/a.ts',
+			[
+				'export const f = (db: any, id: string) => {',
+				"  db.query(`${id}` ? 'SELECT 1' : 'SELECT 2');",
+				"  return db.query((`${id}`, 'SELECT 1'));",
 				'};'
 			],
 			'sql-interpolation'

@@ -19,13 +19,18 @@ const RUNS = new Set(['query', 'sql', 'exec']);
 const CONSTANT = /^[A-Z][A-Z0-9_]*$/;
 
 /** The declarations of a name in this file (every one: more findings, never fewer). */
+const table = new WeakMap<Parsed, Map<string, ts.Node[]>>();
 const declared = (p: Parsed, name: string) => {
-	const out: ts.Node[] = [];
-	each(p, (n) => {
-		if ((ts.isVariableDeclaration(n) || ts.isBindingElement(n)) && ts.isIdentifier(n.name))
-			if (n.name.text === name) out.push(n);
-	});
-	return out;
+	let byName = table.get(p);
+	if (!byName) {
+		const m = new Map<string, ts.Node[]>();
+		each(p, (n) => {
+			if ((ts.isVariableDeclaration(n) || ts.isBindingElement(n)) && ts.isIdentifier(n.name))
+				m.set(n.name.text, [...(m.get(n.name.text) ?? []), n]);
+		});
+		table.set(p, (byName = m));
+	}
+	return byName.get(name) ?? [];
 };
 
 /** The names a callee goes by: its last member, through local aliases and .bind(). */
@@ -70,8 +75,8 @@ const literal = (e: ts.Expression): boolean => {
 
 /**
  * The outermost expression a value flows into unchanged as text: up through parentheses, any cast
- * (as, satisfies, <T>, !), a branch of a conditional, either side of a +, the right of a comma and
- * a method called on it (`...`.trim()).
+ * (as, satisfies, <T>, !), await, a branch of a conditional, either side of a +, || or ??, the
+ * right of && or a comma and a method called on it (`...`.trim()).
  */
 const climb = (n: ts.Node): ts.Node => {
 	let c = n;
@@ -84,7 +89,14 @@ const climb = (n: ts.Node): ts.Node => {
 			ts.isTypeAssertionExpression(up) ||
 			ts.isNonNullExpression(up) ||
 			(ts.isConditionalExpression(up) && c !== up.condition) ||
-			(ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.PlusToken) ||
+			ts.isAwaitExpression(up) ||
+			(ts.isBinaryExpression(up) &&
+				(up.operatorToken.kind === ts.SyntaxKind.PlusToken ||
+					up.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+					up.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)) ||
+			(ts.isBinaryExpression(up) &&
+				up.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+				c === up.right) ||
 			(ts.isBinaryExpression(up) &&
 				up.operatorToken.kind === ts.SyntaxKind.CommaToken &&
 				c === up.right)
@@ -162,9 +174,11 @@ for (const path of files('api', 'scripts', 'mods', 'db', 'src')) {
 	};
 	/**
 	 * A local name handed to a query, and every name it was made from in turn: each template that
-	 * flows unchanged into one of their values is checked for holes.
+	 * flows unchanged into one of their values is checked for holes. A name is followed once per
+	 * file: its templates are checked the first time, so a second query adds nothing.
 	 */
-	const handed = (arg: ts.Expression, seen = new Set<string>()) =>
+	const followed = new Set<string>();
+	const handed = (arg: ts.Expression, seen = followed) =>
 		flowing(arg, (n) => {
 			if (!ts.isIdentifier(n) || seen.has(n.text)) return;
 			seen.add(n.text);
