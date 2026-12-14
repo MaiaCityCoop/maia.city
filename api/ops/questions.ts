@@ -17,13 +17,14 @@ import { transaction } from './tx';
 const ASKS = (t: string) => `${t}.kind = 'blocked' AND (${t}.data->>'question' = i.needs_decision
  OR (${t}.data IS NULL AND ${t}.title = left('Needs a decision: ' || i.needs_decision, 200)))`;
 
-/** The open question of each intent with the record that asked it. A live query: no clock, no view. */
+/** The open question of each intent with the record that asked it. A note with the same title never
+ * takes the place of the record live wrote. A live query: no clock, no view. */
 export const QUESTIONS_SQL = `SELECT t.id, i.id AS intent_id, i.needs_decision AS question, t.at, t.agent,
  t.actor, ${SHORT_SESSION('t.session')} AS session, t.data->'answers' AS answers, t.data->>'recommended' AS recommended
  FROM intent i JOIN ref r ON r.to_id = i.id AND r.rel = 'about' JOIN trace t ON t.id = r.from_id
  WHERE i.needs_decision IS NOT NULL AND ${ASKS('t')}
   AND NOT EXISTS (SELECT 1 FROM ref n JOIN trace l ON l.id = n.from_id WHERE n.to_id = i.id
-   AND n.rel = 'about' AND ${ASKS('l')} AND l.seq > t.seq)`;
+   AND n.rel = 'about' AND ${ASKS('l')} AND (l.data IS NOT NULL, l.seq) > (t.data IS NOT NULL, t.seq))`;
 
 export const questionOf = async (ctx: OpContext, id: string): Promise<Question | null> =>
 	(
