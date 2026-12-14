@@ -2,8 +2,6 @@
 	// I-486: where the review of an intent stands: the round, who acts and since when, the finding
 	// and the newest steps of its repair; earlier rounds folded below. Every text here is shown as
 	// text: a finding is written by an agent and never becomes HTML.
-	import { onMount } from 'svelte';
-	import { ROUNDS } from '../../api/shared';
 	import { ago, short } from './format';
 	import {
 		firstLine,
@@ -24,16 +22,9 @@
 			| null
 			| undefined;
 		trace: RoundRecord[];
-		/** Fixed for a test; on the page the clock ticks. */
-		now?: number;
+		/** The page's clock: IntentDetail ticks it with its reload. */
+		now: number;
 	} = $props();
-
-	let tick = $state(Date.now());
-	onMount(() => {
-		const t = setInterval(() => (tick = Date.now()), 15_000);
-		return () => clearInterval(t);
-	});
-	const clock = $derived(now ?? tick);
 
 	const rounds = $derived(roundsOf(trace));
 	const current = $derived(rounds[0]);
@@ -57,7 +48,7 @@
 	const meta = $derived(
 		[
 			review?.on && `${ON_WORD[review.on] ?? review.on} acts`,
-			since && `since ${ago(since, clock)}`,
+			since && `since ${ago(since, now)}`,
 			head && `commit ${short(head, 8)}`
 		]
 			.filter(Boolean)
@@ -81,7 +72,7 @@
 
 {#if review || current}
 	<section class="card record" aria-label="Review">
-		<h3 class="eyebrow">Review · round {review?.round ?? current?.n} of {ROUNDS}</h3>
+		<h3 class="eyebrow">Review · round {review?.round ?? current?.n}</h3>
 		<p class="says text-copy">{says}</p>
 		<p class="meta text-sm">{meta}</p>
 		{#if said}
@@ -94,7 +85,7 @@
 				{#each current.steps.slice(0, 5) as s (s.id)}
 					<li data-outcome={s.outcome}>
 						<span class="what">{s.title}</span>
-						<span class="when">{ago(s.at, clock)}</span>
+						<span class="when">{ago(s.at, now)}</span>
 					</li>
 				{/each}
 			</ul>

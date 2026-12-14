@@ -85,7 +85,7 @@ test('an intent in repair shows the round, who acts, the finding and the newest 
 		},
 		trace: inRepair
 	});
-	expect(page).toContain('round 1 of 3');
+	expect(page).toContain('Review · round 1');
 	expect(page).toContain('changes asked: its builder repairs');
 	expect(page).toContain('The builder acts');
 	// Since the verdict: when the builder's turn began, not its newest record.
@@ -129,7 +129,7 @@ test('a submitted intent, no longer in review, still shows what each round said'
 		...inRepair
 	];
 	const page = html({ review: null, trace });
-	expect(page).toContain('round 2 of 3');
+	expect(page).toContain('Review · round 2');
 	expect(page).toContain('ready at bbbbbbbb');
 	expect(page).toMatch(
 		/<details[^>]*>\s*<summary[^>]*>\s*Round 1: changes asked at aaaaaaaa, by the reviewer/
@@ -144,7 +144,7 @@ test('a review outside the trace window still shows its step, round and finding'
 		review: { says: 'changes asked', on: 'agent', head: head1, round: 2, findings: 'the finding' },
 		trace: [rec('n', 'Claimed', 1)]
 	});
-	expect(page).toContain('round 2 of 3');
+	expect(page).toContain('Review · round 2');
 	expect(page).toContain('changes asked');
 	expect(page).toContain('the finding');
 	expect(page).toContain('commit aaaaaaaa');
@@ -173,17 +173,21 @@ test('an approving round shows what the reviewer said; an unreviewed one does no
 	expect(unreviewed).toContain('not reviewed at aaaaaaaa');
 });
 
-test('the clock ticks on the page and the round limit is the shared one', () => {
+test("the clock ticks with the page reload and the round limit is live's own", () => {
+	const page = read('src/lib/IntentDetail.svelte');
+	expect(page).toMatch(/visibleInterval\(\(\) => \{\s*now = Date\.now\(\);/);
 	const src = read('src/lib/IntentReview.svelte');
-	expect(src).toMatch(/setInterval\(/);
-	expect(src).not.toMatch(/now = Date\.now\(\)/);
-	expect(src).toContain('of {ROUNDS}');
-	expect(render(IntentReview, { props: { review: null, trace: inRepair } }).body).toContain('of 3');
+	expect(src).not.toMatch(/Date\.now\(\)|setInterval/);
+	// No second copy of the round limit: live's own words (review.says) carry it.
+	expect(src).not.toMatch(/of \d|ROUNDS/);
 });
 
 test('the intent page draws the section and reloads it like the board does', () => {
 	const page = read('src/lib/IntentDetail.svelte');
-	expect(page).toMatch(/<IntentReview\s+review=\{intent\.review\}\s+trace=\{intent\.trace\}/);
+	// Its own chunk, fetched only once there is a review, so the first load stays in budget (G-162).
+	expect(page).toMatch(
+		/\{#if intent\.review \|\| intent\.trace\.some\(saidReady\)\}\s*<LazyView\s+load=\{\(\) => import\('\.\/IntentReview\.svelte'\)\}\s+props=\{\{ review: intent\.review, trace: intent\.trace, now \}\}/
+	);
 	expect(page).toContain('followIntent(name, load.run)');
 	expect(read('src/lib/intents.svelte.ts')).toMatch(/review\?: \{[^}]*on: string/);
 });
