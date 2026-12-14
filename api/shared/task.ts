@@ -106,3 +106,16 @@ function stateText(t: TaskFacts, now: number): string | null {
 	if (t.kind === 'tell') return `waiting for ${who}`;
 	return t.sent_at ? `${who} started` : `waiting for a ${who}`;
 }
+
+/** I-459: who asked a person, since when, and the answers they suggest. */
+export type Question = {
+	id: string;
+	intent_id: string;
+	question: string;
+	at: string;
+	agent: string | null;
+	actor: string;
+	session: string | null;
+	answers: string[] | null;
+	recommended: string | null;
+};

@@ -8,6 +8,7 @@
 	import SignRelease from './SignRelease.svelte';
 	import TaskLine from './TaskLine.svelte';
 	import { Board } from './intents.svelte';
+	import Question from './Question.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
 	import {
@@ -169,14 +170,6 @@
 							{#if status}
 								<span class="claim text-compact">{status}</span>
 							{/if}
-							{#if board.status === 'live' && i.needs_decision}
-								<span
-									class="decision text-compact"
-									title="Waits for a person's decision (intent.decide)"
-								>
-									<Icon name="stop" size={12} /> Needs a decision: {i.needs_decision}
-								</span>
-							{/if}
 							{#if board.status === 'live' &&
 								!i.phase &&
 								i.pr_number &&
@@ -208,6 +201,9 @@
 
 							<ProgressBar class="bar" value={progress(i.progress ?? NONE)} />
 						</button>
+						{#if board.status === 'live' && i.needs_decision}
+							<Question intent={i.id} text={i.needs_decision} asked={board.questions[i.id]} {now} />
+						{/if}
 					{/each}
 				{/if}
 			</section>
@@ -264,12 +260,6 @@
 		margin: 0.3rem 0 0;
 		padding: 0;
 		list-style: none;
-	}
-	.decision {
-		display: flex;
-		gap: 0.3rem;
-		align-items: baseline;
-		color: var(--red);
 	}
 	.claim {
 		color: var(--amber-ink);

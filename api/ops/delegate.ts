@@ -39,14 +39,14 @@ const assign = (ctx: OpContext, id: string, to: 'claude' | null) =>
 		[id, to]
 	);
 
-/** A session live started never hands work on. Live knows it by the task it claimed. */
-async function refuseWorker(ctx: OpContext) {
+/** What a session live started never does. Live knows it by the task it claimed. */
+export async function refuseWorker(ctx: OpContext, why: string) {
 	if (!ctx.user.session) return;
 	const [worker] = await ctx.db.query(
 		"SELECT 1 FROM forge_outbox WHERE kind = 'start' AND body->>'session' = $1 LIMIT 1",
 		[ctx.user.session]
 	);
-	if (worker) throw new OpError(403, 'worker: a cloud worker never delegates');
+	if (worker) throw new OpError(403, `worker: a cloud worker never ${why}`);
 }
 
 /** Refuses while anyone holds it, and clears a lapsed lease, so its old session cannot wake it. */
@@ -334,7 +334,7 @@ export const delegateOps = [
 			note: z.string().trim().max(280).optional()
 		}),
 		run: async (ctx, i) => {
-			await refuseWorker(ctx);
+			await refuseWorker(ctx, 'delegates');
 			if (i.to === null)
 				return (await withdraw(ctx, i, await intentId(ctx, i.intent))) ?? note(ctx, i, null);
 			return i.to === 'claude' ? note(ctx, i, 'claude') : hand(ctx, i, await agentNamed(ctx, i.to));

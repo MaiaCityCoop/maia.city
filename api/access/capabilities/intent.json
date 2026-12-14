@@ -1,6 +1,6 @@
 {
 	"intent.ask": {
-		"description": "Say an intent waits for a person's decision (for example loosening an approved gate)",
+		"description": "Put a question to a person, with suggested answers",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.changes": {
@@ -16,7 +16,7 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.decide": {
-		"description": "Answer the question an intent waits on (intent.ask)",
+		"description": "A person's answer to the question an intent waits on. An agent only relays one, and the trace says so",
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.delegate": {
@@ -56,6 +56,11 @@
 	},
 	"intent.live_page": {
 		"description": "A live subscription to what makes an open intent page read its intent again",
+		"offered": false,
+		"groups": ["admin", "avenmaia"]
+	},
+	"intent.live_questions": {
+		"description": "A live subscription to the open questions and their suggested answers, for the board",
 		"offered": false,
 		"groups": ["admin", "avenmaia"]
 	},

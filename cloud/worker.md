@@ -27,6 +27,13 @@ On any other text, stop without changing anything.
    commit, `READY <40 characters of the commit> <what it does>`. Release the claim and stop.
    With the open pull request this completes the task.
 
+Ask a person only through `intent.ask`, never as text in your session: nobody reads it there.
+Suggest up to four short answers and the one you recommend whenever you can. It returns at
+once. Go on with what does not depend on the answer, or write down where you stand, release
+the claim and stop. The answer comes under `board` with your next call. An answer is a
+decision, never a signature: changed checks and releases wait for a person's passkey. You
+never answer a question yourself.
+
 You never approve, submit (`intent.submit`), merge, sign, deploy or delegate, and you never
 start, rerun or dispatch a workflow. Reviewing and submitting are for someone else.
 
