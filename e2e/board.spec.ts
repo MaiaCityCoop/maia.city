@@ -17,7 +17,7 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	await reviewPolicy(alice);
 	// I-70: Live starts collapsed to a strip with no cards; a click opens it.
 	await expect(alice.getByText('Found Maia City')).toHaveCount(0);
-	await alice.locator('button.strip').click();
+	await alice.locator('.column[data-state=live] .strip').click();
 	await expect(alice.getByText('Found Maia City')).toBeVisible(); // seed data
 
 	const bob = await signUp(browser, `Bob-${run}`);
@@ -353,6 +353,12 @@ test('one account system, roles per environment, live board, storage', async ({ 
 	await alice.goto(`${LIVE}/?v=intents`);
 	await expect(alice.locator('.card', { hasText: card })).toBeVisible();
 	await liveOp(alice, 'intent.move', { intent: id, state: 'archived' });
+	await expect(alice.locator('.card', { hasText: card })).toHaveCount(0);
+	// The Archive strip opens the closed work, kept as history.
+	const archive = alice.locator('.column[data-state=archived]');
+	await archive.locator('.strip').click();
+	await expect(archive.locator('.card', { hasText: card })).toBeVisible();
+	await archive.getByRole('button', { name: 'Collapse the Archive' }).click();
 	await expect(alice.locator('.card', { hasText: card })).toHaveCount(0);
 	// I-71: the account lives in the pill: its menu shows who you are and signs you out; it
 	// stays on screen at desktop and phone widths, and Escape or a click outside closes it.

@@ -33,7 +33,7 @@ export const STATE_HINT: Record<State, string> = {
 	proposal: 'The verified release passed staging and awaits your passkey signature.',
 	shipping: 'Signed; the release to live is running.',
 	live: 'Released to everyone.',
-	archived: 'Dropped, kept for the record.'
+	archived: 'Closed work, kept as history.'
 };
 
 export type Column = keyof typeof COLUMN_LABEL;

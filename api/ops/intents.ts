@@ -65,17 +65,17 @@ const PROGRESS_FROM = `${REVISION_FROM}
  LEFT JOIN delivery.policy p ON p.digest=j.policy`;
 // Each obligation binds the full definition, mount and baseline. Only a signed
 // policy key in this revision's conflict-free snapshot can supply a green result.
-const OWN_PASS = `CASE WHEN j.id IS NULL THEN NULL
- ELSE (SELECT CASE WHEN count(*)=1 THEN true END
+// One count, compared outside it: Neon Realtime refuses the same test nested in a CASE.
+const OWN_GREEN = `(j.id IS NOT NULL AND (SELECT count(*)
  ${GATE_OBLIGATION}
  ${VERIFIED_READING}
  LEFT JOIN gate_change gc ON gc.intent_id=i.id AND gc.gate_id=gd.gate_id AND gc.applied_at IS NULL
  WHERE gd.gate_id=g.id AND gd.def_hash=CASE WHEN gc.gate_id IS NULL THEN g.def_hash ELSE gc.def_hash END
- AND o.key=ANY(p.required) AND ${PASSED_READING}) END`;
+ AND o.key=ANY(p.required) AND ${PASSED_READING})=1)`;
 const COUNTS = `(SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
 				          WHERE r.from_id = i.id AND r.rel = 'requires') AS gates,
 				        (SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
-				          WHERE r.from_id = i.id AND r.rel = 'requires' AND ${OWN_PASS} IS TRUE) AS green,
+				          WHERE r.from_id = i.id AND r.rel = 'requires' AND ${OWN_GREEN}) AS green,
 				        (SELECT count(*)::int FROM ref r JOIN todo t ON t.id = r.to_id
 				          WHERE r.from_id = i.id AND r.rel = 'todo') AS todos,
 				        (SELECT count(*)::int FROM ref r JOIN todo t ON t.id = r.to_id
@@ -93,7 +93,7 @@ const DETAIL_GATES = `(SELECT coalesce(json_agg(detail),'[]') FROM (SELECT g.id,
 g.strength, g.scope, ${GATE_BASELINE},
 (SELECT s.name FROM skill s WHERE s.id = g.skill_id) AS skill,
 EXISTS (SELECT 1 FROM ref r WHERE r.from_id = i.id AND r.rel = 'requires' AND r.to_id = g.id) AS required,
-${OWN_PASS} AS pass
+CASE WHEN ${OWN_GREEN} THEN true END AS pass
 FROM gate g
 WHERE (g.scope = 'global' AND g.state = 'active')
 OR g.id IN (SELECT to_id FROM ref WHERE from_id = i.id AND rel = 'requires')

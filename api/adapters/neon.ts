@@ -5,6 +5,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { Adapters } from './types';
 import { pgDatabase } from './pg';
+import { inlineViews, VIEWS_SQL, type View } from './views';
 
 export function neonAdapters(databaseUrl: string, bucket: string, secret: string): Adapters {
 	if (!secret) throw new Error('Neon Realtime needs its sealing secret');
@@ -14,12 +15,23 @@ export function neonAdapters(databaseUrl: string, bucket: string, secret: string
 	});
 	const s3 = new S3Client({ forcePathStyle: true });
 
+	const db = pgDatabase(new pg.Pool({ connectionString: databaseUrl, max: 5 }));
+	// A release migrates before its API starts, so the definitions hold for this process.
+	let views: Promise<View[]> | undefined;
+	const readViews = () =>
+		(views ??= db.query<View>(VIEWS_SQL).catch((e) => {
+			views = undefined;
+			throw e;
+		}));
+
 	return {
-		db: pgDatabase(new pg.Pool({ connectionString: databaseUrl, max: 5 })),
+		db,
 		live: {
 			expose: async ({ sql, params }) => ({
 				kind: 'neon',
-				sealed: await realtime.seal({ query: rawSql(sql, params as never[]) })
+				sealed: await realtime.seal({
+					query: rawSql(inlineViews(sql, await readViews()), params as never[])
+				})
 			})
 		},
 		files: {
