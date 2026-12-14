@@ -76,12 +76,5 @@ export const brakeOps = [
 				return pull(t, i.on, `${title}${i.why ? `: ${i.why}` : ''}`);
 			});
 		}
-	}),
-	defineOp({
-		name: 'agent.live_brake',
-		kind: 'query',
-		description: 'A live subscription to the brake on cloud worker starts, for the board.',
-		input: z.object({}),
-		run: (ctx) => ctx.live.expose({ sql: BRAKE_SQL, params: [] })
 	})
 ];

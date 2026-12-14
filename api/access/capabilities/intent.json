@@ -44,28 +44,13 @@
 		"offered": false,
 		"groups": ["admin", "avenmaia"]
 	},
-	"intent.live_claims": {
-		"description": "A live subscription to who holds which intent, for the board",
-		"offered": false,
-		"groups": ["admin", "avenmaia"]
-	},
-	"intent.live_prs": {
-		"description": "A live subscription to what each open PR waits on, kept current by GitHub's webhook",
+	"intent.live_facts": {
+		"description": "A live subscription to every fact the board shows beside an intent",
 		"offered": false,
 		"groups": ["admin", "avenmaia"]
 	},
 	"intent.live_page": {
 		"description": "A live subscription to what makes an open intent page read its intent again",
-		"offered": false,
-		"groups": ["admin", "avenmaia"]
-	},
-	"intent.live_questions": {
-		"description": "A live subscription to the open questions and their suggested answers, for the board",
-		"offered": false,
-		"groups": ["admin", "avenmaia"]
-	},
-	"intent.live_tasks": {
-		"description": "A live subscription to which agent has which intent, for the board",
 		"offered": false,
 		"groups": ["admin", "avenmaia"]
 	},

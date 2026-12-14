@@ -310,7 +310,6 @@ test('a person stops all further starts at once, and only a person lets them go 
 	await run('agent.brake', { on: false });
 	expect(await clock()).toEqual({ started: 1 });
 	expect(asked()).toEqual([id]);
-	expect(await run('agent.live_brake')).toMatchObject({ kind: 'stream' });
 	const { BRAKE_SQL } = await import('../api/ops/start-brake');
 	expect(BRAKE_SQL).not.toMatch(/\bnow\(|delivery\./);
 });
@@ -662,7 +661,6 @@ test('a named session gets it with its next call, and no other session does', as
 	const b = as('bbbbbbbb-session');
 	for (const s of [a, b])
 		await run('trace.append', { intent: await idea('Sign'), kind: 'note', title: 'Here' }, s);
-	expect(await run('intent.live_tasks')).toMatchObject({ kind: 'stream' });
 	const list = (await run('agent.list', {}, a)) as { name: string; you?: true }[];
 	expect(list.find((x) => x.you)?.name).toBe('session:aaaaaaaa');
 	expect(JSON.stringify(list)).not.toContain(a.session!);
