@@ -1,6 +1,7 @@
 // I-459: one decision hands one intent to one agent. The decision reserves the start in its own
 // transaction, marked as asked, and then asks once. Nothing else may ask: no drain, no schedule, no
 // webhook. So a lost answer stays a lost answer, and two decisions at one moment make one start.
+import { agentName } from '../principal';
 import * as z from 'zod';
 import { isAgent } from '../access';
 import type { Purpose } from '../capacity';
@@ -68,7 +69,7 @@ async function refuseUnready(t: OpContext, id: string, row: Row) {
 /** Who decided it, as the board says it. */
 const askedBy = ({ user }: OpContext) =>
 	isAgent(user)
-		? `${user.client ?? 'an agent'}${user.session ? ` ${user.session.slice(0, 8)}` : ''} for ${user.name}`
+		? `${agentName(user) ?? 'an agent'}${user.session ? ` ${user.session.slice(0, 8)}` : ''} for ${user.name}`
 		: user.name;
 
 type Decision = { intent: z.infer<typeof intentKey>; note?: string };

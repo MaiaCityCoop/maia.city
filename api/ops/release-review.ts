@@ -107,9 +107,6 @@ async function pathsFor(ctx: OpContext, { base, head }: Shown, budget: { left: n
 	}
 }
 
-/** The paths one change touched, or null when they cannot be read. */
-export const changedPaths = (ctx: OpContext, i: Shown) => pathsFor(ctx, i, { left: 1 });
-
 /** I-272: each intent with its principles, gate rules, touched areas and numbers. */
 export async function reviewed(ctx: OpContext, intents: Shown[]) {
 	const rows = await ctx.db.query<ReviewRow>(
