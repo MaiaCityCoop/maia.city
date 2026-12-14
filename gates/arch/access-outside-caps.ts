@@ -48,10 +48,14 @@ const key = (e: ts.Node) =>
  * local made from it (const r = user.role, const { role: r } = user). */
 const paths = (p: Parsed, e: ts.Expression, seen = new Set<string>()): string[] => {
 	const b = bare(e);
-	const k = key(b);
-	if (k !== undefined)
-		return paths(p, (b as ts.PropertyAccessExpression).expression, seen).map((x) => `${x}.${k}`);
-	if (!ts.isIdentifier(b)) return [];
+	if (ts.isPropertyAccessExpression(b) || ts.isElementAccessExpression(b)) {
+		const k = key(b) ?? '*';
+		const base = paths(p, b.expression, seen);
+		return (base.length ? base : ['']).map((x) => `${x}.${k}`);
+	}
+	if (ts.isAwaitExpression(b)) return paths(p, b.expression, seen);
+	// this, a call or any other computed root: unknown, but what is read off it still counts.
+	if (!ts.isIdentifier(b)) return [''];
 	if (seen.has(b.text)) return [b.text];
 	seen.add(b.text);
 	const out = [b.text];
@@ -89,25 +93,27 @@ const role = (p: Parsed, e: ts.Expression, other?: string) =>
 		if (k !== 'role' && k !== 'liveRole') return false;
 		return PRINCIPALS.has(owner(x) ?? '') || (other !== undefined && ROLES.has(other));
 	});
-const opOf = (p: Parsed, e: ts.Expression) => paths(p, e).some((x) => last(x) === 'op');
+/** A call's op: a member named op (x.op, x['op'], const { op } = x), not a bare name op. */
+const opOf = (p: Parsed, e: ts.Expression) =>
+	paths(p, e).some((x) => last(x) === 'op' && x.includes('.'));
+/** Any value named op, for op.startsWith('intent.'), which the line rule counted on a bare name. */
+const anyOp = (p: Parsed, e: ts.Expression) => paths(p, e).some((x) => last(x) === 'op');
 
-/** True when a value gates: an if/while/for test, or an operand of && || ??. A ?: that only picks
- * a label (ctx.user.agent ? 'agent' : 'person') says who acted and decides nothing. */
+/** True when a value gates: it sits anywhere in an if/while/do/for test (passed to a call or
+ * turned into a key there too), or is an operand of && || ??. A ?: outside a test that only picks
+ * a label (const by = ctx.user.agent ? 'agent' : 'person') says who acted and decides nothing. */
 const decides = (n: ts.Node) => {
-	let c = n;
-	for (;;) {
+	for (let c: ts.Node = n; ; c = c.parent) {
 		const up = c.parent;
-		if (ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up)) c = up;
-		else if (ts.isPrefixUnaryExpression(up) && up.operator === ts.SyntaxKind.ExclamationToken)
-			c = up;
-		else if (ts.isBinaryExpression(up) && LOGIC.has(up.operatorToken.kind)) return true;
-		else if (ts.isBinaryExpression(up) && EQUAL.has(up.operatorToken.kind)) c = up;
-		else
-			return (
-				((ts.isIfStatement(up) || ts.isWhileStatement(up) || ts.isDoStatement(up)) &&
-					up.expression === c) ||
-				(ts.isForStatement(up) && up.condition === c)
-			);
+		if (!up || ts.isFunctionLike(up) || ts.isSourceFile(up)) return false;
+		if (ts.isBinaryExpression(up) && LOGIC.has(up.operatorToken.kind)) return true;
+		if (
+			(ts.isIfStatement(up) || ts.isWhileStatement(up) || ts.isDoStatement(up)) &&
+			up.expression === c
+		)
+			return true;
+		if (ts.isForStatement(up) && up.condition === c) return true;
+		if (ts.isStatement(up)) return false;
 	}
 };
 
@@ -148,7 +154,7 @@ for (const path of files('api')) {
 		} else if (ts.isNewExpression(n) && origins(p, n.expression).includes('Set')) {
 			const list = n.arguments?.[0] && bare(n.arguments[0]);
 			if (list && ts.isArrayLiteralExpression(list))
-				if (list.elements.some((x) => OP_NAME.test(text(x) ?? ''))) hit(n, 'op names listed');
+				if (OP_NAME.test(text(list.elements[0] ?? list) ?? '')) hit(n, 'op names listed');
 		} else if (ts.isPropertyAssignment(n)) {
 			const name = ts.isComputedPropertyName(n.name) ? bare(n.name.expression) : n.name;
 			const k = ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
@@ -157,7 +163,7 @@ for (const path of files('api')) {
 		} else if (ts.isCallExpression(n) && key(bare(n.expression)) === 'startsWith') {
 			const on = (bare(n.expression) as ts.PropertyAccessExpression).expression;
 			const arg = n.arguments[0] && text(n.arguments[0]);
-			if (arg && OP_FAMILY.test(arg) && opOf(p, on)) hit(n, 'op family tested');
+			if (arg && OP_FAMILY.test(arg) && anyOp(p, on)) hit(n, 'op family tested');
 		}
 	});
 }

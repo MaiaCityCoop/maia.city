@@ -5,8 +5,9 @@
 //     keeps only http(s) links), unless its file draws one of our own assets imported with ?url (a
 //     file we ship, such as the privacy policy or the landing scene);
 //   - in code: a write to innerHTML or outerHTML (=, +=, by dot or by ['key']), either one as a key
-//     of an object (Object.assign(el, { innerHTML })), and any use of insertAdjacentHTML or of
-//     document.write / writeln (called, renamed, bound or by ['key']), which bypass Svelte entirely.
+//     of an object given a value that is not a literal text (Object.assign(el, { innerHTML })),
+//     and any use of insertAdjacentHTML or of write / writeln of a document (the global one, a
+//     popup's w.document, called, renamed, bound or by ['key']), which bypass Svelte entirely.
 //   - the same writes in a component's markup or a static .html page, read as text.
 // A comment, a string or a line break in code never hides or fakes one. Must be 0.
 import ts from 'typescript';
@@ -29,6 +30,12 @@ const key = (e: ts.Node) =>
 			? (bare(e.argumentExpression) as ts.StringLiteralLike).text
 			: undefined;
 
+/** True when a receiver is a document: one named document, or any x.document (w.document). */
+const documentOf = (e: ts.Expression) => {
+	const b = bare(e);
+	return (ts.isIdentifier(b) && b.text === 'document') || key(b) === 'document';
+};
+
 const assigns = (k: ts.SyntaxKind) =>
 	k >= ts.SyntaxKind.FirstAssignment && k <= ts.SyntaxKind.LastAssignment;
 
@@ -40,10 +47,13 @@ for (const path of files('src', 'static')) {
 	const src = text(path);
 	if (!path.endsWith('.ts') && !path.endsWith('.js')) {
 		// Markup is read as text: blank the script blocks, the parse reads those below.
-		const markup = src.replace(
-			/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/g,
-			(_, a, body, z) => a + body.replace(/[^\n]/g, ' ') + z
-		);
+		// A static page keeps its scripts in the text: they are read the same way.
+		const markup = path.endsWith('.html')
+			? src
+			: src.replace(
+					/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/g,
+					(_, a, body, z) => a + body.replace(/[^\n]/g, ' ') + z
+				);
 		const ownAsset = OWN_ASSET.test(src);
 		markup.split('\n').forEach((line, i) => {
 			if (HTML_TAG.test(line) && path !== RENDERER && !ownAsset)
@@ -65,7 +75,8 @@ for (const path of files('src', 'static')) {
 		} else if (k === 'insertAdjacentHTML') flag(p.line(n), MARKUP);
 		else if (
 			(k === 'write' || k === 'writeln') &&
-			origins(p, n as ts.Expression).includes(`document.${k}`)
+			(origins(p, n as ts.Expression).includes(`document.${k}`) ||
+				documentOf((n as ts.PropertyAccessExpression).expression))
 		)
 			flag(p.line(n), MARKUP);
 		else if (
@@ -73,7 +84,13 @@ for (const path of files('src', 'static')) {
 			ts.isObjectLiteralExpression(n.parent)
 		) {
 			const name = ts.isComputedPropertyName(n.name) ? bare(n.name.expression) : n.name;
-			if ((ts.isIdentifier(name) || ts.isStringLiteralLike(name)) && WRITES.has(name.text))
+			const value = ts.isPropertyAssignment(n) ? bare(n.initializer) : undefined;
+			const fixed = !!value && ts.isStringLiteralLike(value);
+			if (
+				(ts.isIdentifier(name) || ts.isStringLiteralLike(name)) &&
+				WRITES.has(name.text) &&
+				!fixed
+			)
 				flag(p.line(n), MARKUP);
 		}
 	});

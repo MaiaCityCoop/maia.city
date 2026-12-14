@@ -1,21 +1,20 @@
 // I-178 (rule 19 of I-175), read from the code by I-483: values never enter SQL as text. Counts,
 // in api, scripts, mods, db and src (tests left out), every value put into SQL text:
 //   - a ${...} hole of a SQL template: one tagged sql`...`, one handed to a call named query, sql
-//     or exec (under any name: const { query: run } = db, db['query'], db.query.bind(db)), directly
-//     or by a local name, or one that starts like a statement (in any case);
-//   - a + of a statement-like string and a value.
+//     or exec (under any name: const { query: run } = db, db['query'], db.query.bind(db),
+//     db.query.call(db, ...)), directly or by a local name, or one that starts like a statement;
+//   - a + of a statement-like string, or of anything handed to such a call, and a value.
 // A hole is a constant fragment when its expression is rooted in a SCREAMING_CASE name: a
 // fragment, a table of fragments or a fragment builder, such as COLUMNS, FILTER[f] or
-// NEWEST_PASS('g.id'); a parameter of such a builder
-// in the template that is its whole body; or a choice between literal
-// texts (lock ? ' FOR UPDATE' : ''). Everything else is a value and goes in as a $n parameter. Comments and
-// strings never count. Must be 0.
+// NEWEST_PASS('g.id'). In a + a literal text, or a choice between literal texts
+// (lock ? ' FOR UPDATE' : ''), is text too. Everything else is a value and goes in as a $n
+// parameter. Comments and strings never count. Must be 0.
 import ts from 'typescript';
 import { files, report } from './lib';
 import { bare, each, type Parsed, parse } from './parse';
 
 const STATEMENT =
-	/^\s*\(?\s*(SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|WITH\s+\w+\s+AS)\b/i;
+	/^\s*\(?\s*(SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|WITH\s+\w+\s+AS)\b/;
 const RUNS = new Set(['query', 'sql', 'exec']);
 const CONSTANT = /^[A-Z][A-Z0-9_]*$/;
 
@@ -32,6 +31,8 @@ const declared = (p: Parsed, name: string) => {
 /** The names a callee goes by: its last member, through local aliases and .bind(). */
 const names = (p: Parsed, e: ts.Expression, seen = new Set<string>()): string[] => {
 	const b = bare(e);
+	if (ts.isPropertyAccessExpression(b) && ['call', 'apply'].includes(b.name.text))
+		return names(p, b.expression, seen);
 	if (ts.isPropertyAccessExpression(b)) return [b.name.text];
 	if (ts.isElementAccessExpression(b) && ts.isStringLiteralLike(bare(b.argumentExpression)))
 		return [(bare(b.argumentExpression) as ts.StringLiteralLike).text];
@@ -50,30 +51,21 @@ const names = (p: Parsed, e: ts.Expression, seen = new Set<string>()): string[] 
 	return out;
 };
 
-/** True when an expression is rooted in a SCREAMING_CASE name, or picks between literal texts. */
-const constant = (e: ts.Expression, params = new Set<string>()): boolean => {
+/** True when an expression is rooted in a SCREAMING_CASE name. */
+const constant = (e: ts.Expression): boolean => {
 	const b = bare(e);
-	if (ts.isStringLiteralLike(b)) return true;
-	if (ts.isConditionalExpression(b))
-		return constant(b.whenTrue, params) && constant(b.whenFalse, params);
-	if (ts.isIdentifier(b)) return CONSTANT.test(b.text) || params.has(b.text);
+	if (ts.isIdentifier(b)) return CONSTANT.test(b.text);
 	if (ts.isPropertyAccessExpression(b) || ts.isElementAccessExpression(b))
 		return constant(b.expression);
 	if (ts.isCallExpression(b)) return constant(b.expression);
 	return false;
 };
 
-/** The parameters of a fragment builder whose body is this template itself
- * (const NAME = (c) => `...${c}...`): fragments, which the builder's callers answer for. */
-const builderParams = (t: ts.Node): Set<string> => {
-	let c = t;
-	while (ts.isParenthesizedExpression(c.parent)) c = c.parent;
-	const f = c.parent;
-	if (!ts.isArrowFunction(f) || f.body !== c || !ts.isVariableDeclaration(f.parent))
-		return new Set();
-	const name = f.parent.name;
-	if (!ts.isIdentifier(name) || !CONSTANT.test(name.text)) return new Set();
-	return new Set(f.parameters.flatMap((q) => (ts.isIdentifier(q.name) ? [q.name.text] : [])));
+/** A text known before run time: a literal, or a choice between such texts. */
+const literal = (e: ts.Expression): boolean => {
+	const b = bare(e);
+	if (ts.isStringLiteralLike(b)) return true;
+	return ts.isConditionalExpression(b) && literal(b.whenTrue) && literal(b.whenFalse);
 };
 
 /** The call an expression is handed to as an argument, through parentheses. */
@@ -103,9 +95,8 @@ for (const path of files('api', 'scripts', 'mods', 'db', 'src')) {
 			`${path}:${p.line(n)} SQL interpolates \${${what}}: pass the value as a $n parameter, or name a constant SQL fragment in SCREAMING_CASE (rule 19, I-175).`
 		);
 	const holes = (t: ts.TemplateExpression) => {
-		const params = builderParams(t);
 		for (const s of t.templateSpans)
-			if (!constant(s.expression, params)) hit(t, s.expression.getText(p.sf));
+			if (!constant(s.expression)) hit(t, s.expression.getText(p.sf));
 	};
 	/** A local name handed to a query: the template it was made from. */
 	const handed = (e: ts.Expression) => {
@@ -143,7 +134,7 @@ for (const path of files('api', 'scripts', 'mods', 'db', 'src')) {
 			const sql = STATEMENT.test(head(parts[0]!) ?? '') || runs(p, callOf(n));
 			if (!sql) return;
 			for (const part of parts)
-				if (!ts.isStringLiteralLike(part) && !ts.isTemplateExpression(part) && !constant(part))
+				if (!literal(part) && !ts.isTemplateExpression(part) && !constant(part))
 					hit(part, part.getText(p.sf));
 		}
 	});

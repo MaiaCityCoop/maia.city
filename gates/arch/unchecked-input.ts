@@ -3,9 +3,9 @@
 // /api/op, /api/stream, /ci, the MCP and avenMAIA's execute). Counts, in api, the places that take
 // outside data past that door unchecked:
 //   - JSON.parse(...), under any name (const { parse } = JSON), cast with `as SomeType` or
-//     <SomeType> (a cast checks nothing; `as unknown` is fine, it forces a check);
+//     <SomeType>, awaited or not (a cast checks nothing; `as unknown` is fine, it forces a check);
 //   - a request body (.json() or .parseBody() of req, under any name or by ['json']) handed to
-//     anything but runOp, sseOp or runCiOp, unless a failed read answers null (.catch(() => null)),
+//     anything but runOp, sseOp or runCiOp (as an argument or inside one), unless a failed read answers null (.catch(() => null)),
 //     which the caller then parses.
 // A line break, a comment or a string never hides or fakes one. Parse it with a zod schema
 // (Schema.parse / safeParse) instead. 7 on 2026-12-09; locked at 0 by I-244.
@@ -54,27 +54,22 @@ const answersNull = (h: ts.Expression | undefined) => {
 	);
 };
 
-/** True when a body read reaches an op door, or a failed read answers null. */
+/** True when a body read reaches an op door (as an argument, or inside one), or a failed read
+ * answers null. Only expressions are climbed: a statement or a function ends the search. */
 const checked = (p: Parsed, read: ts.Expression) => {
-	let c: ts.Node = read;
-	for (;;) {
+	for (let c: ts.Node = read; ; c = c.parent) {
 		const up = c.parent;
-		if (ts.isParenthesizedExpression(up) || ts.isAwaitExpression(up) || ts.isAsExpression(up)) {
-			c = up;
-			continue;
-		}
+		if (!up || ts.isStatement(up) || ts.isFunctionLike(up) || ts.isSourceFile(up)) return false;
 		if (ts.isPropertyAccessExpression(up) && up.expression === c && up.name.text === 'catch') {
 			const call = up.parent;
-			if (!ts.isCallExpression(call)) return false;
-			if (answersNull(call.arguments[0])) return true;
-			c = call;
-			continue;
+			if (ts.isCallExpression(call) && answersNull(call.arguments[0])) return true;
 		}
-		return (
+		if (
 			ts.isCallExpression(up) &&
 			up.arguments.includes(c as ts.Expression) &&
 			names(p, up.expression).some((n) => DOORS.has(n))
-		);
+		)
+			return true;
 	}
 };
 
@@ -88,7 +83,8 @@ for (const path of files('api')) {
 		);
 	each(p, (n) => {
 		if (ts.isAsExpression(n) || ts.isTypeAssertionExpression(n)) {
-			const inner = bare(n.expression);
+			let inner = bare(n.expression);
+			while (ts.isAwaitExpression(inner)) inner = bare(inner.expression);
 			if (n.type.kind === ts.SyntaxKind.UnknownKeyword || !ts.isCallExpression(inner)) return;
 			if (origins(p, inner.expression).includes('JSON.parse')) hit(n, 'casts parsed JSON');
 		} else if (ts.isCallExpression(n)) {
