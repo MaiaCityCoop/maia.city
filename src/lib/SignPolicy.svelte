@@ -3,9 +3,9 @@
 	// words what stops, changes and starts being checked; the exact hashes are one tap away. Live
 	// binds the passkey to the digest of the review shown here and refuses any other.
 	import { startAuthentication } from '@simplewebauthn/browser';
-	import { ENV_NAME } from './api';
+	import { ApiError, ENV_NAME } from './api';
 	import { action, op, query } from './data.svelte';
-	import { changeGroups, checkCode, headline, type Policy } from './policy-card';
+	import { changeGroups, checkCode, effect, headline, refusal, type Policy } from './policy-card';
 
 	const waiting = query(
 		() => (ENV_NAME === 'live' ? op<Policy | null>('policy.pending') : Promise.resolve(null)),
@@ -15,35 +15,46 @@
 	/** What the owner reads: a later request never changes it under the passkey. */
 	let shown = $state.raw<Policy | null>(null);
 	let note = $state('');
-	/** An error belongs to this reading; opening again starts clean. */
-	let tried = $state(false);
+	/** What went wrong with this reading; opening again starts clean. */
+	let problem = $state('');
+	const UNKNOWN =
+		'No answer came back. Close this: the board shows the change again if it is not signed.';
 
 	function open() {
 		note = '';
-		tried = false;
+		problem = '';
 		shown = waiting.value ?? null;
 		if (!shown || !dialog) return;
 		dialog.showModal();
 		dialog.scrollTop = 0;
 	}
 	const signing = action(async (selected: Policy) => {
-		tried = true;
 		const { id, digest } = selected;
-		const optionsJSON = await op<
-			Parameters<typeof startAuthentication>[0]['optionsJSON'] & { digest: string }
-		>('policy.challenge', { id, digest });
-		if (optionsJSON.digest !== digest) {
+		problem = '';
+		let sent = false;
+		try {
+			const optionsJSON = await op<
+				Parameters<typeof startAuthentication>[0]['optionsJSON'] & { digest: string }
+			>('policy.challenge', { id, digest });
+			if (optionsJSON.digest !== digest) throw new ApiError('', 400, 'stale_review');
+			const response = await startAuthentication({ optionsJSON }).catch((e: unknown) => {
+				const canceled = e instanceof Error && e.name === 'NotAllowedError';
+				problem = `The passkey was ${canceled ? 'not confirmed' : 'not available'}. Nothing was signed.`;
+				return null;
+			});
+			if (!response) return;
+			sent = true;
+			const result = await op<{ receipt: string }>('policy.sign', { id, response });
 			shown = null;
-			throw new Error('This change is not the one you read. Close it and review it again.');
+			if (/^[a-f0-9]{64}$/.test(result?.receipt ?? ''))
+				note = 'Signed. The new checks apply from the next release on.';
+			else problem = UNKNOWN;
+		} catch (e) {
+			// Once sent, a lost answer is read back from Live, never signed a second time.
+			shown = null;
+			const refused = e instanceof ApiError ? refusal(e.code, e.status) : null;
+			problem = refused ?? (sent ? UNKNOWN : 'Live did not answer. Nothing was signed.');
 		}
-		const response = await startAuthentication({ optionsJSON });
-		// Once sent, a lost answer is read back from Live, never signed a second time.
-		shown = null;
-		note = 'No answer yet. Close this: the board shows the change again if it is not signed.';
-		const result = await op<{ receipt: string }>('policy.sign', { id, response });
-		if (typeof result?.receipt !== 'string' || !/^[a-f0-9]{64}$/.test(result.receipt))
-			throw new Error('Live did not confirm the signature.');
-		note = 'Signed. The new checks apply from the next release on.';
 	});
 	function close() {
 		dialog?.close();
@@ -79,7 +90,7 @@
 			{/if}
 		{/if}
 		<p>{headline(selected)}</p>
-		<p class="meta">This changes what is checked. It releases nothing.</p>
+		<p class="meta">{effect(selected)}</p>
 		{#each changeGroups(selected) as group (group.heading)}
 			<section aria-label={group.heading}>
 				<h3 class="text-md" class:stops={group.stops}>{group.heading}</h3>
@@ -87,10 +98,10 @@
 					{#each group.items as item (item.name)}
 						<li>
 							<span>{item.title}</span>
-							<span class="meta text-sm">{item.name}</span>
-							{#if item.rule}
-								<div class="text-sm">{item.rule}</div>
-							{/if}
+							<div class="meta text-sm">{item.name} {item.path}</div>
+							{#each item.notes as line (line)}
+								<div class="text-sm">{line}</div>
+							{/each}
 						</li>
 					{/each}
 				</ul>
@@ -126,11 +137,11 @@
 				{/each}
 			</dl>
 		</details>
-	{:else}
-		<p role="status">{signing.busy ? 'Signing…' : note}</p>
+	{:else if note}
+		<p role="status">{note}</p>
 	{/if}
-	{#if tried && signing.error}
-		<p role="alert" class="error">{signing.error}</p>
+	{#if problem}
+		<p role="alert" class="error">{problem}</p>
 	{/if}
 </dialog>
 

@@ -38,6 +38,8 @@ async function sign(job: Job) {
 	await job.finish();
 	await pass();
 	await job.attest();
+	await pass();
+	expect(started.filter((s) => s.operation === 'live' && s.snapshot === job.snapshot)).toEqual([]);
 	const { release, response } = await signature(`rollback-${job.snapshot}`);
 	await run('release.sign', { release, response });
 }
