@@ -180,6 +180,9 @@ test('a required gate that proves no step stands apart and never looks like a pr
 	}).seen;
 	expect(once).toContain('Retired, no longer checked');
 	expect(once).not.toContain('Needs a new check');
+	// A pass live counts is drawn passed, even of a gate whose state still says retired: the page
+	// and the number never disagree.
+	expect(draw({ gates: [gate(1, { state: 'retired', pass: true })] }).seen).toContain('Passed');
 });
 
 test('a dropped todo says dropped, with its reason, however long the list is', () => {

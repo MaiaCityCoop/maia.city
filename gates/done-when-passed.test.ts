@@ -127,6 +127,19 @@ test('a check in force counts only for the stream it was verified on', async () 
 	expect((await seen(id)).green).toBe(0);
 });
 
+test('a check in force counts only for the policy it was verified on, also on the same runner', async () => {
+	const { v1, id } = await changing('dw-policy');
+	await streamBack();
+	await verifyGate(ctx, id, v1);
+	expect(await seen(id)).toEqual({ state: 'passed', green: 1 });
+	// Another policy is signed on the same runner: verifying another check moves only the policy.
+	const next = await changing('dw-policy-next');
+	await verifyGate(ctx, next.id, next.v1);
+	const [{ runner }] = await sql('SELECT runner FROM delivery.stream');
+	expect(runner).toBe('f'.repeat(40));
+	expect(await seen(id)).toEqual({ state: 'outdated', green: 0 });
+});
+
 test('the page draws a pass as a checkmark in the circle a done todo has, and says it in words', () => {
 	const src = readFileSync(new URL('../src/lib/DoneWhen.svelte', import.meta.url), 'utf8');
 	const at = src.indexOf('{#snippet proof(');
