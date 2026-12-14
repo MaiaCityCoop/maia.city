@@ -87,10 +87,10 @@ export function losses(before: string, after: string) {
 	const lost: string[] = [];
 	const count = (what: RegExp, words: string) => {
 		const [was, is] = [times(before, what), times(after, what)];
-		if (is < was) lost.push(`has ${is} ${words} instead of ${was}`);
+		if (is < was) lost.push(`has ${is} ${words}${is === 1 ? '' : 's'} instead of ${was}`);
 	};
-	count(ASSERTS, 'assertions');
-	count(TESTS, 'tests');
+	count(ASSERTS, 'assertion');
+	count(TESTS, 'test');
 	if (times(after, LEFT_OUT) > times(before, LEFT_OUT)) lost.push('leaves a test out');
 	return lost;
 }

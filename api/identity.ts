@@ -1,10 +1,11 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { MiddlewareHandler } from 'hono';
 import { CONFIRMED_SQL } from './agent-names';
+import { onceAllowed } from './arrivals';
 import { config } from './config';
 import { getAdapters, type Database } from './adapters';
 import { CITIZEN_SQL } from './ops/citizen';
-import { ensureMemberIdentity } from './ops/identities';
+import { seen } from './ops/member-seen';
 
 export type Role = 'admin' | 'traveler';
 /** I-308: a principal that is no person: in no group (api/access), so it is granted nothing. */
@@ -108,20 +109,18 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 				)[0]?.role
 			)
 		: asRole(claims.role);
-	const rows = await db.query<{ role: Role | null; citizen: boolean; inserted: boolean }>(
-		`INSERT INTO member (user_id, name, live_role, email) VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, live_role = excluded.live_role,
-		   email = COALESCE(excluded.email, member.email), last_seen = now()
-		 RETURNING role, EXISTS (SELECT 1 FROM billing_citizen c
-		   WHERE c.user_id = member.user_id AND ${CITIZEN_SQL('c')}) AS citizen, (xmax = 0) AS inserted`,
-		[id, name, liveRole, email]
+	const [here] = await db.query<{ role: Role | null; citizen: boolean }>(
+		`SELECT (SELECT role FROM member WHERE user_id = $1) AS role,
+		        EXISTS (SELECT 1 FROM billing_citizen c WHERE c.user_id = $1 AND ${CITIZEN_SQL('c')}) AS citizen`,
+		[id]
 	);
-	// I-189: a member is an identity from the first time this environment sees them.
-	if (rows[0]?.inserted) await ensureMemberIdentity(db, { id, name });
 	// The live role is the role (I-465); only a localhost run may set its own over it.
-	const role = (config.ownRoles && rows[0]?.role) || liveRole;
-	const citizen = !!rows[0]?.citizen;
-	return { id, name, liveRole, role, agent, client: null, ...through, citizen, email };
+	const role = (config.ownRoles && here?.role) || liveRole;
+	const citizen = !!here?.citizen;
+	return onceAllowed(
+		{ id, name, liveRole, role, agent, client: null, ...through, citizen, email },
+		() => seen(db, { id, name, liveRole, email })
+	);
 }
 
 /**

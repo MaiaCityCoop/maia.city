@@ -131,16 +131,16 @@ test('a rewritten check that loses an assertion or a test, or leaves one out, sa
 		"test('a', () => {\n\texpect(1).toBe(1);\n\texpect(2).toBe(2);\n});\ntest('b', () => {});\n";
 	expect(losses(two, two)).toEqual([]);
 	expect(losses(two, two.replace('\texpect(2).toBe(2);\n', ''))).toEqual([
-		'has 1 assertions instead of 2'
+		'has 1 assertion instead of 2'
 	]);
 	expect(losses(two, two.replace('\texpect(2)', '\t// expect(2)'))).toEqual([
-		'has 1 assertions instead of 2'
+		'has 1 assertion instead of 2'
 	]);
 	expect(losses(two, two.replace('\texpect(2)', '\t/* expect(2) */ void (2)'))).toEqual([
-		'has 1 assertions instead of 2'
+		'has 1 assertion instead of 2'
 	]);
 	expect(losses(two, two.replace("test('b', () => {});\n", ''))).toEqual([
-		'has 1 tests instead of 2'
+		'has 1 test instead of 2'
 	]);
 	for (const how of ['skip', 'only', 'todo', 'if(false)', 'skipIf(true)', 'failing'])
 		expect(losses(two, two.replace("test('b'", `test.${how}('b'`)).join()).toContain(

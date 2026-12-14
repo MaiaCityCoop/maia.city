@@ -17,10 +17,12 @@ export async function perform(
 	op: Listed,
 	rawInput: unknown,
 	ctx: OpContext,
-	mayRun: (capability: string) => void
+	ask: { mayRun: (capability: string) => void; allowed?: () => Promise<void> }
 ): Promise<[input: unknown, output: unknown]> {
-	mayRun(op.capability);
+	ask.mayRun(op.capability);
 	const parsed = op.input.safeParse(rawInput ?? {});
 	if (!parsed.success) throw new OpError(400, `bad_input: ${z.prettifyError(parsed.error)}`);
+	// Only now: a request refused for its sender or its input has written nothing.
+	await ask.allowed?.();
 	return [parsed.data, await op.run(ctx, parsed.data)];
 }

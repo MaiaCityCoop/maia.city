@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { authorize, authorizeCi, checkOp, forAgents, isSystem, listedFor } from '../access';
+import { allowed } from '../arrivals';
 import { config } from '../config';
 import { getAdapters, type Runtime } from '../adapters';
 import type { CiClaims } from '../ci';
@@ -77,8 +78,14 @@ export async function runOp(
 	const kind = isSystem(user) ? 'system' : user.agent ? 'agent' : 'person';
 	return observed(name, kind, async () => {
 		// I-173: the one check. CI ops are granted to no person, only to runOp's CI twin below.
-		return perform(found(byName, name), rawInput, { ...contextFor(user, runtime), emit }, (c) =>
-			authorize(user, c)
+		return perform(
+			found(byName, name),
+			rawInput,
+			{ ...contextFor(user, runtime), emit },
+			{
+				mayRun: (c) => authorize(user, c),
+				allowed: () => allowed(user)
+			}
 		);
 	});
 }
@@ -150,9 +157,9 @@ export async function runCiOp(
 	runtime?: Runtime
 ): Promise<unknown> {
 	return observed(name, 'ci', async () => {
-		return perform(found(byName, name), rawInput, contextFor(CI_USER, runtime), (c) =>
-			authorizeCi(ci, c)
-		);
+		return perform(found(byName, name), rawInput, contextFor(CI_USER, runtime), {
+			mayRun: (c) => authorizeCi(ci, c)
+		});
 	});
 }
 
