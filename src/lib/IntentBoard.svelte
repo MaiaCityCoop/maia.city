@@ -73,7 +73,7 @@
 	const inColumn = (col: Column) => askingFirst(groups[col] ?? []);
 	/**
 	 * I-478: a proposal the release carries has no card of its own (I-291). When it asks a person,
-	 * its Decide stands under the release card, so the question is never drawn nowhere.
+	 * its Decide stands first in the column, above the release card, so the question is never drawn nowhere.
 	 */
 	const carriedAsking = $derived(
 		board.status === 'live'
@@ -138,17 +138,6 @@
 					</header>
 
 					{#if s === 'proposal'}
-						<div class="sign-row">
-							<SignPolicy />
-							<SignRelease
-								bind:carried
-								deploying={board.intents.some((i) => i.phase === 'deploying')}
-								{onOpen}
-								revision={inColumn(s)
-									.map((i) => `${i.id}-${i.updated_at}`)
-									.join(',')}
-							/>
-						</div>
 						{#each carriedAsking as i (i.id)}
 							{@const question = board.questions[i.id]}
 							<div class="carried-asks">
@@ -169,6 +158,17 @@
 								{/key}
 							{/if}
 						{/each}
+						<div class="sign-row">
+							<SignPolicy />
+							<SignRelease
+								bind:carried
+								deploying={board.intents.some((i) => i.phase === 'deploying')}
+								{onOpen}
+								revision={inColumn(s)
+									.map((i) => `${i.id}-${i.updated_at}`)
+									.join(',')}
+							/>
+						</div>
 					{/if}
 					{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}
 						{@const c = s === 'live' ? undefined : board.claimOf(i.id, now)}

@@ -34,12 +34,18 @@ test('a card that asks a person stands first in its column, in every column', ()
 	];
 	expect(askingFirst(cards).map((c) => c.id)).toEqual(['d', 'b', 'a', 'c']);
 	expect(cards.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd']);
-	expect(board).toMatch(/inColumn = \(col: Column\) => askingFirst\(/);
-	// The cards drawn are the column's, in that order.
-	expect(markup).toMatch(/\{#each inColumn\(s\)\.filter\(/);
-	expect(markup).toMatch(/\{#if asks\}\s*<Badge\s+icon="question"\s+text="Decide"/);
-	// One tap on the badge opens the question with its answers, as before.
-	expect(markup).toMatch(/text="Decide"[\s\S]{0,200}onclick=\{question &&/);
+	expect(board).toMatch(
+		/const inColumn = \(col: Column\) => askingFirst\(groups\[col\] \?\? \[\]\);\n/
+	);
+	// The cards drawn are the column's, in that order; only I-291's carried proposals are left out.
+	expect(markup).toContain(
+		"{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}"
+	);
+	// One tap on the card's own badge opens the question with its answers, as before.
+	const card = markup.slice(markup.lastIndexOf('{#if asks}'));
+	expect(card).toMatch(
+		/^\{#if asks\}\s*<Badge\s+icon="question"\s+text="Decide"\s+tone="bad"\s+onclick=\{question && \(\(\) => \(answering = answering === i\.id \? null : i\.id\)\)\}/
+	);
 });
 
 test('the board has no start switch; Start again asks to start, and says so in red', () => {
@@ -104,15 +110,15 @@ test('allowed starts draw nothing; stopped starts are said with Start again', as
 	expect(line).toMatch(/<button[^>]*>Start again<\/button>/);
 });
 
-test('a card the release carries that asks a person shows Decide under the release card', () => {
+test('a card the release carries that asks a person shows Decide first in its column', () => {
 	// I-291 draws a carried proposal only on the release card, and the question box is gone. Its
-	// question must not vanish: a loud Decide for it stands under the release card, in the proposal
-	// column, and one tap opens the question with its answers.
+	// question must not vanish: a loud Decide for it stands first in the proposal column, above the
+	// release card, and one tap opens the question with its answers.
 	expect(board).toMatch(
 		/const carriedAsking = \$derived\(\s*board\.status === 'live'\s*\?\s*inColumn\('proposal'\)\.filter\(\(i\) => i\.needs_decision && carried\.includes\(i\.id\)\)/
 	);
 	const proposal = markup.slice(markup.indexOf("{#if s === 'proposal'}"));
-	const row = proposal.slice(0, proposal.indexOf('{#each inColumn(s).filter('));
+	const row = proposal.slice(0, proposal.indexOf('<div class="sign-row">'));
 	expect(row).toMatch(/\{#each carriedAsking as i \(i\.id\)\}/);
 	expect(row).toMatch(
 		/\{#each carriedAsking[\s\S]*<Badge\s+icon="question"\s+text="Decide"\s+tone="bad"\s+onclick=\{question &&/
