@@ -12,6 +12,7 @@ import { neonAdapters } from './neon';
 import type { Adapters } from './types';
 import { requiredCredential } from '../services';
 import { assertDeployed } from './boot';
+import { doorKey } from '../door';
 
 export type Runtime = Adapters & { ports: Ports };
 let current: Runtime | undefined;
@@ -31,6 +32,9 @@ export function getAdapters(): Runtime {
 	}
 	return current!;
 }
+
+/** I-461: what this version checks the front door's proofs with; the secret stays in here. */
+export const ownDoorKey = () => doorKey(requiredCredential('realtime'), config.env);
 
 /** I-374: local runs (api/local.ts) install these; the deployed API never calls them. */
 export { pgliteAdapters } from './pglite';
