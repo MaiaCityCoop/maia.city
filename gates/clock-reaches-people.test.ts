@@ -161,12 +161,9 @@ test('every signed-in page draws what /health says, and says so when it cannot r
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	expect(page).toMatch(/<Shell[^>]*\sclock=\{!!me\}[^>]*>/);
 	const shell = readFileSync('src/lib/shell/Shell.svelte', 'utf8');
-	// Its own chunk, loaded only for someone signed in, drawn before the view; never in the first load.
+	// Its own chunk through LazyView, only for someone signed in, before the view; never in the first load.
 	expect(shell).toMatch(
-		/const banner = \$derived\(clock \? import\('\.\.\/ClockBanner\.svelte'\) : null\)/
-	);
-	expect(shell).toMatch(
-		/\{#if banner\}\s*\{#await banner then b\}\s*<b\.default \/>\s*\{:catch\}\s*<p[^>]*role="alert"[\s\S]*?\{\/await\}\s*\{\/if\}\s*\{@render children\(\)\}/
+		/\{#if clock\}\s*<LazyView load=\{\(\) => import\('\.\.\/ClockBanner\.svelte'\)\} \/>\s*\{\/if\}\s*\{@render children\(\)\}/
 	);
 	expect(shell).not.toMatch(/import ClockBanner/);
 });
