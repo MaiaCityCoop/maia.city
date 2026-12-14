@@ -145,7 +145,9 @@ test('the actual deployment step downloads only a successful matching verifier r
 set -eu
 case "$1" in
 api) [[ "$2" == "repos/$GITHUB_REPOSITORY/actions/runs/123" ]] || exit 1
-  echo "$META" ;;
+  echo asked >> "$RUNNER_TEMP/asked"
+  if [[ "$(wc -l < "$RUNNER_TEMP/asked")" -le "\${EARLY:-0}" ]]; then jq '.status="in_progress"|.conclusion=null' <<<"$META"
+  else echo "$META"; fi ;;
 run) [[ "$*" == "run download 123 --repo $GITHUB_REPOSITORY --name snapshot-evidence --dir $RUNNER_TEMP/evidence" ]] || exit 1
   printf fixture > "$RUNNER_TEMP/evidence/release.tar" ;;
 attestation) [[ "$2" == verify && "$*" == *"--source-digest $GITHUB_SHA --signer-digest $GITHUB_SHA --deny-self-hosted-runners"* ]] || exit 1
@@ -186,6 +188,11 @@ esac
 			{ head_repository: { full_name: 'fork/project' } }
 		])
 			expect(attempt(change)).toEqual([1, false]);
+		// Live starts this seconds before the verifier's run closes. It waits, and a run that never
+		// closes proves nothing.
+		expect(attempt({}, { EARLY: '3' })).toEqual([0, true]);
+		expect(attempt({ conclusion: 'failure' }, { EARLY: '3' })).toEqual([1, false]);
+		expect(attempt({}, { EARLY: '20' })).toEqual([1, false]);
 		expect(attempt({}, { MAIA_VERIFIER: '../other' })).toEqual([1, false]);
 		expect(attempt({}, { MAIA_ARTIFACT: 'f'.repeat(64) })).toEqual([1, true]);
 		expect(attempt({}, { VERDICT: '1' })).toEqual([1, true]);

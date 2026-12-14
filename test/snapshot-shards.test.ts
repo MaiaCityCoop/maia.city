@@ -72,3 +72,21 @@ test('waking Live carries no identity, and a silent Live fails nothing', async (
 	stopwatch((l) => lines.push(l))('build');
 	expect(lines[0]).toMatch(/^0\.0 s build$/);
 });
+
+test('CI still runs both halves of the job it split', async () => {
+	const { jobs } = Bun.YAML.parse(await Bun.file('.github/workflows/ci.yml').text()) as any;
+	expect(jobs.lanes.strategy).toEqual({ matrix: { part: ['lanes', 'model'] } });
+	const when = (run: string) => {
+		const steps = jobs.lanes.steps.filter((s: { run?: string }) => s.run === run);
+		expect(steps).toHaveLength(1);
+		return steps[0].if;
+	};
+	expect(when('bun run ci:lanes')).toBe("matrix.part == 'lanes'");
+	expect(when('bun run model')).toBe("matrix.part == 'model'");
+	expect(jobs.ci.needs).toEqual(['lanes', 'e2e', 'proofs']);
+});
+
+test('each job that ends a step asks for the next one', async () => {
+	for (const file of ['operator', 'runner', 'observe'])
+		expect(await Bun.file(`delivery/${file}.ts`).text()).toMatch(/\bawait wakeLive\(\)/);
+});

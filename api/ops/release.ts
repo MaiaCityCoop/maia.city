@@ -64,8 +64,8 @@ export const releaseOps = [
 		run: async (ctx, { renew }) => {
 			const r = await pendingSnapshot(ctx, undefined, renew);
 			if (!r) return null;
-			if (!renew) await assertFastDelivery(ctx, r.intents);
-			return { ...r.summary, intents: await reviewed(ctx, r.intents) };
+			const slow = renew ? null : await assertFastDelivery(ctx, r.intents);
+			return { ...r.summary, slow, intents: await reviewed(ctx, r.intents) };
 		}
 	}),
 	defineOp({

@@ -16,7 +16,8 @@
 		completeRenewal,
 		fullDigest,
 		reviewFailure,
-		signLabel
+		signLabel,
+		slowLine
 	} from './release-card';
 
 	// I-291: the board leaves out its own card for an intent the review already shows.
@@ -130,6 +131,12 @@
 	{/if}
 {/if}
 {#if release}
+	{#if release.slow}
+		<p class="text-caption">
+			{slowLine(release.slow.seconds, release.slow.limit)} This release may pass because it changes
+			the delivery itself.
+		</p>
+	{/if}
 	{#if !release.supersedes}
 		{@render consent(release)}
 	{/if}

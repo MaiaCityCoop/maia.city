@@ -130,6 +130,8 @@ export type Release = {
 	supersedes?: string;
 	approvals?: string[];
 	digest: string;
+	/** The last delivery was too slow, and this release may pass because it works on that. */
+	slow?: { seconds: number | null; limit: number } | null;
 	candidate: string;
 	artifact: string;
 	stage: { run_id: string; evidence: string };
@@ -153,13 +155,15 @@ export function completeRenewal(r: Release) {
 	);
 }
 
+/** How the last delivery missed its limit. */
+export const slowLine = (seconds: number | null, limit: number) =>
+	`The last delivery ${seconds ? `took ${stopwatch(seconds)}` : 'has no measured time'}. The limit is ${stopwatch(limit)} without your signature.`;
+
 export function reviewFailure(code: string) {
-	const [reason, detail] = code.split(':');
+	const [reason, seconds, limit] = code.split(':');
 	switch (reason) {
 		case 'delivery_too_slow': {
-			const s = Number(detail);
-			const took = s ? `took ${stopwatch(s)}` : 'has no measured time';
-			return `The last delivery ${took}. The limit is 3 minutes without your signature, so nothing new can be signed until the delivery itself is faster.`;
+			return `${slowLine(Number(seconds) || null, Number(limit))} Nothing new can be signed until the delivery itself is faster.`;
 		}
 		case 'review_unavailable':
 			return 'PR reviews could not be verified. Check again when GitHub is available.';
