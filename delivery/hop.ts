@@ -18,11 +18,25 @@ export type Hop = {
 };
 const EMPTY = new Set([204, 205, 304]);
 
+/**
+ * Where the body ends is said here, for every method. Node says it for some only: a DELETE's body
+ * went out unframed and was read as the next request on that connection. What the caller stated is
+ * never passed on: a whole body has the length it has, a stream goes in chunks and may be any length.
+ */
+function framed(headers: Headers, body: Hop['body']) {
+	const all = Object.fromEntries(headers);
+	delete all['content-length'];
+	delete all['transfer-encoding'];
+	if (body instanceof ReadableStream) all['transfer-encoding'] = 'chunked';
+	else if (body) all['content-length'] = String(body.byteLength);
+	return all;
+}
+
 /** Sends it once and answers as soon as the headers are there. A redirect is an answer too. */
 export function hop(url: string, { method, headers, body, signal }: Hop): Promise<Response> {
 	const { request } = url.startsWith('https:') ? https : http;
 	return new Promise((resolve, reject) => {
-		const call = request(url, { method, headers: Object.fromEntries(headers), signal }, (got) => {
+		const call = request(url, { method, headers: framed(headers, body), signal }, (got) => {
 			const status = got.statusCode ?? 502;
 			const told = new Headers();
 			for (let i = 0; i < got.rawHeaders.length; i += 2)

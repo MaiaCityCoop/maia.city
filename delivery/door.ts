@@ -100,9 +100,6 @@ export function createDoor(host: DoorHost) {
 
 	const once = (request: Request, active: Active, body: Hop['body']) => {
 		const headers = forwarding(host, request, active)(now());
-		// What is sent on as it arrives keeps the length its sender gave.
-		const length = request.headers.get('content-length');
-		if (body instanceof ReadableStream && length) headers.set('content-length', length);
 		const { method, signal } = request;
 		return send(host.address(active.slot) + pathOf(request.url), { method, headers, body, signal });
 	};
