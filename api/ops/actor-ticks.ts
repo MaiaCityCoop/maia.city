@@ -2,6 +2,7 @@
 // runs it after each pass of /jobs/actors). Billing's hourly reconcile and the brain's upkeep tick so.
 import { ticking } from '../actors';
 import { config } from '../config';
+import type { Tick } from '../watch';
 import type { OpContext } from './registry';
 
 /**
@@ -41,4 +42,38 @@ export async function keepTicks(ctx: OpContext) {
 		]
 	);
 	return moved.length + added.length;
+}
+
+/**
+ * I-473: each ticking kind as the watch reads it, from the inbox alone: its last good tick, its
+ * pending one and the newest error. No new log: an unhandled tick past its time is overdue.
+ */
+export async function tickFacts(ctx: OpContext): Promise<Tick[]> {
+	const kinds = ticking();
+	if (!kinds.length) return [];
+	const rows = await ctx.db.query<{
+		kind: string;
+		every_s: number;
+		last_ok: string | null;
+		pending: string | null;
+		error: string | null;
+	}>(
+		`SELECT k.kind, k.every_s,
+		        (SELECT max(m.handled_at) FROM actor_message m WHERE m.kind = k.kind AND m.key = 'main'
+		           AND m.type = 'tick' AND m.handled_at IS NOT NULL AND m.error IS NULL) AS last_ok,
+		        (SELECT min(m.deliver_at) FROM actor_message m WHERE m.kind = k.kind AND m.key = 'main'
+		           AND m.type = 'tick' AND m.handled_at IS NULL) AS pending,
+		        (SELECT m.error FROM actor_message m WHERE m.kind = k.kind AND m.key = 'main'
+		           AND m.type = 'tick' ORDER BY m.seq DESC LIMIT 1) AS error
+		 FROM unnest($1::text[], $2::float8[]) AS k(kind, every_s)`,
+		[kinds.map((k) => k.kind), kinds.map((k) => k.every_s)]
+	);
+	const ms = (at: string | null) => (at === null ? null : new Date(at).getTime());
+	return rows.map((r) => ({
+		kind: r.kind,
+		every_s: Number(r.every_s),
+		last_ok: ms(r.last_ok),
+		pending: ms(r.pending),
+		error: r.error
+	}));
 }

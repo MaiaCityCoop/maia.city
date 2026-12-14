@@ -6,6 +6,7 @@ import { transaction } from './tx';
 import { lostClaims, qualityOf } from './quality';
 import { appendTrace } from './trace';
 import { defineOp, type OpContext } from './registry';
+import { tickFacts } from './actor-ticks';
 import { lastRun, runGaps } from './job-runs';
 import { factsOf, openPrs } from './stall-sweep';
 import { DAY, ceilingUsage } from './throughput';
@@ -17,7 +18,7 @@ const span = (from: number, to: number) => [iso(from), iso(to)];
 /** Live's records as the watch's facts, at this moment. */
 async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 	const hour = { start: now - HOUR, end: now };
-	const [prs, lost, quality, outbox, ceilings, runs] = await Promise.all([
+	const [prs, lost, quality, outbox, ceilings, runs, ticks] = await Promise.all([
 		openPrs(ctx),
 		lostClaims(ctx, span(now - DAY, now)),
 		qualityOf(ctx, span(now - 7 * DAY, now), span(now - 14 * DAY, now - 7 * DAY)),
@@ -32,7 +33,8 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 			 FROM forge_outbox WHERE sent_at IS NULL`
 		),
 		ceilingUsage(ctx, hour, span(now - HOUR, now)),
-		runGaps(ctx, hour, now)
+		runGaps(ctx, hour, now),
+		tickFacts(ctx).catch(() => null)
 	]);
 	return {
 		now,
@@ -56,6 +58,7 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 		})),
 		ceilings,
 		runs,
+		ticks,
 		quality
 	};
 }
