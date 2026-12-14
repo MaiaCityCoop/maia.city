@@ -245,10 +245,12 @@ test('the actor clock samples stalled PRs once per ten-minute slot and shares it
 	});
 });
 
-test("the watcher's limits are in cloud/worker.md and the Dashboard shows the health card", () => {
+test("the watcher's limits are in cloud/worker.md and the Flows page shows the health card", () => {
 	const worker = read('cloud/worker.md');
 	expect(worker).toMatch(/never[^.]*sign/i);
 	expect(worker).toContain('pipeline.health');
 	expect(worker).toMatch(/never loosen a gate/i);
-	expect(read('src/lib/Dashboard.svelte')).toContain("'pipeline.health'");
+	expect(read('src/lib/PipelinePanel.svelte')).toContain("'pipeline.health'");
+	expect(read('src/lib/Flows.svelte')).toContain('<PipelinePanel />');
+	expect(read('src/lib/Dashboard.svelte')).not.toMatch(/pipeline\.health|harness\.metrics/);
 });

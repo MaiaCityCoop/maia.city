@@ -15,6 +15,7 @@
 	import { litOf, type Route } from './flow/route';
 	import { READABLE, storyGraph } from './flow/story';
 	import Inspector, { type MailFlow } from './flow/Inspector.svelte';
+	import PipelinePanel from './PipelinePanel.svelte';
 	import AsideNav from './shell/AsideNav.svelte';
 	import AsideSection from './shell/AsideSection.svelte';
 	import { reveal, useShell } from './shell/slots.svelte';
@@ -135,6 +136,7 @@
 		{/key}
 	{/if}
 </section>
+<PipelinePanel />
 
 {#snippet aside()}
 	<AsideNav

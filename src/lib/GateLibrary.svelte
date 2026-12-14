@@ -39,26 +39,34 @@
 	const all = $derived(library.error ? [] : (library.value ?? []));
 	const error = $derived(library.error);
 	let filter = $state('all');
-	const FILTERS = ['all', 'global', 'test', 'metric', 'review', 'proof', 'manual'];
+	const FILTERS = ['all', 'global', 'test', 'metric', 'review', 'proof', 'manual', 'retired'];
 	const matches = (g: LibraryGate, f: string) =>
 		f === 'all' || (f === 'global' ? g.scope === 'global' : g.runner === f);
+	/** A Skill's gates are the ones that hold now; its retired ones stand apart, for the history. */
+	const split = (gates: LibraryGate[]) => ({
+		gates: gates.filter((g) => g.state !== 'retired'),
+		retired: gates.filter((g) => g.state === 'retired')
+	});
 	/** Every gate by Skill, in the Skills' order; gates without one come last. */
 	const groups = $derived(
 		[
 			...SKILLS.map((name) => {
 				const gates = all.filter((g) => g.skill === name);
-				return { skill: name as string, line: gates[0]?.skill_line ?? '', gates };
+				return { skill: name as string, line: gates[0]?.skill_line ?? '', ...split(gates) };
 			}),
 			{
 				skill: 'No skill yet',
 				line: 'Gates nobody has put in a Skill.',
-				gates: all.filter((g) => !g.skill)
+				...split(all.filter((g) => !g.skill))
 			}
-		].filter((s) => s.gates.length)
+		].filter((s) => s.gates.length || s.retired.length)
 	);
 	const current = $derived(groups.find((s) => s.skill === skill) ?? null);
-	const count = (f: string) => (current?.gates ?? []).filter((g) => matches(g, f)).length;
-	const shown = $derived((current?.gates ?? []).filter((g) => matches(g, filter)));
+	const under = (f: string) =>
+		f === 'retired'
+			? (current?.retired ?? [])
+			: (current?.gates ?? []).filter((g) => matches(g, f));
+	const shown = $derived(under(filter));
 	const isGuideline = (g: LibraryGate) => g.runner === 'review' || g.runner === 'manual';
 	/** A Skill's state: fail if any of its gates fails, open if one is not measured yet, else pass. */
 	const stateOf = (gates: LibraryGate[]) => {
@@ -163,7 +171,7 @@
 		items={FILTERS.map((f) => ({
 			key: f,
 			label: f,
-			count: count(f),
+			count: under(f).length,
 			on: filter === f,
 			pick: () => (filter = f)
 		}))}
