@@ -147,6 +147,21 @@ export type Release = {
 
 export const fullDigest = (s?: string) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 
+/**
+ * After signing, renewal is offered when Live has one. A check that failed offers it too: opening it
+ * shows the reason, which would otherwise stay hidden.
+ */
+export const offersRenewal = (
+	at: { deploying: boolean; release: boolean; renewing: boolean },
+	check: { value?: boolean; error: string | null }
+) => at.renewing || (at.deploying && !at.release && (!!check.value || !!check.error));
+
+/** Why the passkey gave no signature. */
+export const passkeyFailure = (error: unknown) =>
+	error instanceof Error && error.name === 'NotAllowedError'
+		? 'Passkey confirmation was canceled or timed out. No signature was sent.'
+		: 'Passkey confirmation was unavailable. No signature was sent.';
+
 // Approval digests are ordered by revision, not by the visible card order.
 export function completeRenewal(r: Release) {
 	return (
