@@ -1,20 +1,22 @@
-// I-459: the three Claude tasks live can start a cloud worker in, one worker each. One POST per ask,
+// I-459: the scheduled Claude tasks live starts cloud workers with; each start is its own session. One POST per ask,
 // never repeated here: the run API has no idempotency key, so a second ask could be a second session.
+import { CAPACITY } from './capacity';
 import { credential, egress, type SecretName } from './services';
 
 const RUN_API = 'https://api.anthropic.com/v1/claude_code/routines';
+/** One row per scheduled task. Another row is more room: each takes its own starts an hour. */
 const TASKS = [
 	{ place: '1', id: 'trig_01CDpCSTw3HzbKjYNHE81kqi', credential: 'cloudWorkerFire' },
 	{ place: '2', id: 'trig_015gg5CxjJ1bETdQSabGSHnx', credential: 'cloudWorkerFire2' },
 	{ place: '3', id: 'trig_01FJT3NQJdgoWa7wzLbD7tTj', credential: 'cloudWorkerFire3' }
 ] as const satisfies { place: string; id: string; credential: SecretName }[];
 
-/** How many workers fit at once: one per task. */
-export const PLACES = TASKS.length;
-
-/** The places this environment holds a token for. */
-export const readyPlaces = (): string[] =>
-	TASKS.filter((t) => credential(t.credential)).map((t) => t.place);
+/** The tasks this environment holds a token for, and what the service lets each start an hour. */
+export const readyPlaces = () =>
+	TASKS.filter((t) => credential(t.credential)).map(({ place }) => ({
+		place: place as string,
+		perHour: CAPACITY.agents.startsPerTaskHour
+	}));
 
 /** started, refused with the status it said, or unknown: it may have started. */
 export type Asked =

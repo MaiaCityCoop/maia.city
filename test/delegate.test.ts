@@ -30,7 +30,8 @@ beforeEach(async () => {
 		asks.push(ask);
 		return answer(ask);
 	});
-	await sql("update forge_outbox set error='withdrawn' where kind='start'");
+	await sql("delete from forge_outbox where kind='start'");
+	await sql("delete from trace where subject='agents:brake'");
 });
 afterAll(async () => {
 	useNetwork(null);
@@ -131,7 +132,7 @@ test('a clear refusal is tried on the next task only, and refused by all it has 
 	answer = () => new Response(SECRET, { status: 403 });
 	const none = await idea('No place');
 	const r = await delegate(none, 'cloud-worker');
-	expect(asks.map((a) => a.place)).toEqual(['1', '2', '3']);
+	expect(asks.map((a) => a.place).sort()).toEqual(['1', '2', '3']);
 	expect(r.task!.state).toBe('failed');
 	expect(r.says).toBe('no cloud worker started: the start was refused');
 	expect((await run('intent.get', { intent: none })).delegate_to).toBeNull();
@@ -206,23 +207,173 @@ test('only live may start a worker, whatever else an environment is given', () =
 	}
 });
 
-test('three at most, one per task, and the fourth is refused, not queued', async () => {
-	const ids = await Promise.all(['A', 'B', 'C', 'D'].map(idea));
-	for (const id of ids.slice(0, 3)) await delegate(id, 'cloud-worker');
-	expect(asks.map((a) => a.place).sort()).toEqual(['1', '2', '3']);
-	await expect(delegate(ids[3]!, 'cloud-worker')).rejects.toThrow(
-		/busy: every cloud worker is taken \(I-\d+, I-\d+, I-\d+\)\. Nothing was queued/
-	);
-	expect(await starts(ids[3]!)).toEqual([]);
-	const { agentOps } = await import('../api/ops/agents');
+const list = async (intents: string[], user = person) => {
+	const { delegateOps } = await import('../api/ops/delegate');
 	await mayStart(true);
-	const [card] = (await agentOps[0]!.run(ctx, {
-		limit: 20
-	} as never)) as object[];
-	expect(card).toMatchObject({ name: 'cloud-worker', at_once: 3, busy: 3, available: false });
-	await delegate(ids[0]!, null);
-	expect((await delegate(ids[3]!, 'cloud-worker')).says).toBe('cloud worker started');
-	expect(asks).toHaveLength(4);
+	const op = delegateOps.find((o) => o.name === 'intent.delegate')!;
+	const r = await op.run({ ...ctx, user }, { intents, to: 'cloud-worker' } as never);
+	return (r as { results: { intent: string; says?: string; error?: string }[] }).results;
+};
+/** The order in which the starts named their intents. */
+const asked = () => asks.map((a) => /\(([0-9a-f-]{36})\)/.exec(a.text)![1]);
+/** What the minute clock runs. */
+const clock = async () => {
+	const { carryOut } = await import('../api/ops/starts');
+	return carryOut(ctx);
+};
+
+test('sixty intents at once: all accepted, each started once, in order, inside the hourly room', async () => {
+	const ids: string[] = [];
+	for (let n = 0; n < 100; n++) ids.push(await idea(`Many ${n}`));
+	const results = await list(ids.slice(0, 60));
+	expect(results.map((r) => r.intent)).toEqual(ids.slice(0, 60));
+	expect(new Set(results.map((r) => r.says))).toEqual(new Set(['cloud worker started']));
+	expect(asked()).toEqual(ids.slice(0, 60));
+	const each = () => ['1', '2', '3'].map((p) => asks.filter((a) => a.place === p).length);
+	expect(each()).toEqual([20, 20, 20]);
+
+	// Thirty more fit. The last ten are kept, and no pass starts them before there is room.
+	const more = await list(ids.slice(60));
+	expect(more.every((r) => !r.error)).toBe(true);
+	expect(more.at(-1)!.says).toMatch(/^cloud worker starts as soon as there is room\. the hour is/);
+	expect(each()).toEqual([30, 30, 30]);
+	expect(await clock()).toEqual({ started: 0 });
+	expect((await task(ids[99]!)).state).toBe('submitted');
+	await sql(
+		"update forge_outbox set parked_at=parked_at-interval '61 minutes' where parked_at is not null"
+	);
+	// Those were claimed by then, so nothing looks wrong.
+	await sql(
+		'update forge_outbox set body=body||\'{"session":"x"}\' where kind=\'start\' and parked_at is not null'
+	);
+	expect(await clock()).toEqual({ started: 10 });
+	expect(asked()).toEqual(ids);
+	expect(await clock()).toEqual({ started: 0 });
+	expect(new Set(asked()).size).toBe(100);
+}, 60_000);
+
+test('a list answers each intent by itself, and a refused one holds back no other', async () => {
+	const [a, b, c] = [await idea('A'), await idea('B'), await idea('C')];
+	await run('intent.ask', { intent: b, question: 'Which?' });
+	const results = await list([a, b, c, 'I-999999']);
+	expect(results.map((r) => r.says ?? r.error)).toEqual([
+		'cloud worker started',
+		"question: it waits for a person's answer: Which?",
+		'cloud worker started',
+		'not_found'
+	]);
+	expect(asked()).toEqual([a, c]);
+});
+
+test('a full service keeps the decision and its turn', async () => {
+	answer = () => new Response(null, { status: 429 });
+	const [first, second] = [await idea('First in line'), await idea('Second in line')];
+	expect((await delegate(first, 'cloud-worker')).says).toContain('as soon as there is room');
+	expect(asks.map((a) => a.place)).toEqual(['1', '2', '3']);
+	await delegate(second, 'cloud-worker');
+	// The service just said no: it is not asked again at once, and nobody jumps the queue.
+	expect(asks).toHaveLength(3);
+	expect(await starts(first)).toMatchObject([{ error: 'waiting', sent_at: null, task: null }]);
+	answer = () => new Response(null);
+	asks = [];
+	await sql("update forge_outbox set not_before=now() where kind='start'");
+	expect(await clock()).toEqual({ started: 2 });
+	expect(asked()).toEqual([first, second]);
+
+	// Withdrawn, closed or asking meanwhile: the decision is not carried out.
+	answer = () => new Response(null, { status: 429 });
+	const [gone, closed, asking] = [await idea('Gone'), await idea('Closed'), await idea('Asking')];
+	for (const id of [gone, closed, asking]) await delegate(id, 'cloud-worker');
+	expect((await delegate(gone, null)).says).toBe('withdrawn before anything was started');
+	await run('intent.update', { intent: closed, pr_number: 613 });
+	await run('intent.ask', { intent: asking, question: 'Still?' });
+	answer = () => new Response(null);
+	asks = [];
+	await sql("update forge_outbox set not_before=now() where kind='start'");
+	expect(await clock()).toEqual({ started: 0 });
+	const question = (await run('intent.get', { intent: asking })).asked.id;
+	await run('intent.decide', { intent: asking, decision: 'Yes', question });
+	expect(await clock()).toEqual({ started: 1 });
+	expect(asked()).toEqual([asking]);
+});
+
+test('a person stops all further starts at once, and only a person lets them go on', async () => {
+	await mayStart(true);
+	await run('agent.brake', { on: true, why: 'Checking' }, as('some-session'));
+	const id = await idea('While stopped');
+	expect((await delegate(id, 'cloud-worker')).says).toContain('starts are stopped: Checking');
+	expect(await clock()).toEqual({ started: 0 });
+	await expect(run('agent.brake', { on: false }, as('some-session'))).rejects.toThrow(
+		'person_only'
+	);
+	await run('agent.brake', { on: false });
+	expect(await clock()).toEqual({ started: 1 });
+	expect(asked()).toEqual([id]);
+	expect(await run('agent.live_brake')).toMatchObject({ kind: 'stream' });
+	const { BRAKE_SQL } = await import('../api/ops/start-brake');
+	expect(BRAKE_SQL).not.toMatch(/\bnow\(|delivery\./);
+});
+
+test('five starts in a row that never claimed stop the next one with a question on the board', async () => {
+	await mayStart(true);
+	const brake = async () => {
+		const { brakeNow } = await import('../api/ops/start-brake');
+		return brakeNow(ctx);
+	};
+	const some = async (n: number) => {
+		const ids: string[] = [];
+		for (let i = 0; i < n; i++) ids.push(await idea(`Start ${i}`));
+		return ids;
+	};
+	const later = () =>
+		sql(
+			"update forge_outbox set parked_at=parked_at-interval '11 minutes' where parked_at is not null"
+		);
+	// Many, and all just started: nothing is wrong with that.
+	const ids = await some(8);
+	await list(ids);
+	expect(asks).toHaveLength(8);
+	await later();
+	// One of the last five claimed.
+	await run('intent.claim', { intent: ids[6], task: (await task(ids[6]!)).id }, as('a-worker'));
+	await list(await some(1));
+	expect(asks).toHaveLength(9);
+	await later();
+	await list(await some(4));
+	await later();
+	expect(await brake()).toBeNull();
+	const [held] = await some(1);
+	expect((await delegate(held!, 'cloud-worker')).says).toContain('Start again?');
+	expect(asks).toHaveLength(13);
+	expect(await brake()).toMatchObject({
+		on: true,
+		title: 'The last 5 cloud workers never claimed their intent. Look at them. Start again?'
+	});
+	// Released, the same five do not stop it once more.
+	await run('agent.brake', { on: false });
+	expect(await clock()).toEqual({ started: 1 });
+});
+
+test('an agent starts one intent once in 30 minutes, whatever it withdraws; a person may again', async () => {
+	const claude = as('loops-session');
+	const id = await idea('Looped');
+	await run('trace.append', { intent: id, kind: 'note', title: 'Here' }, claude);
+	await delegate(id, 'cloud-worker', claude);
+	for (let n = 0; n < 5; n++) {
+		await delegate(id, null, claude);
+		await expect(delegate(id, 'cloud-worker', claude)).rejects.toThrow('too_soon: ');
+	}
+	expect(asks).toHaveLength(1);
+	expect((await delegate(id, 'cloud-worker')).says).toBe('cloud worker started');
+	const { asked_by } = await task(id);
+	expect(asked_by).toBe('Ada');
+	const other = await idea('Says who');
+	await delegate(other, 'cloud-worker', claude);
+	expect((await task(other)).asked_by).toBe('Claude Code loops-se for Ada');
+	const { delegateOps } = await import('../api/ops/delegate');
+	expect(delegateOps[0]!.description).toMatch(
+		/only on a person's explicit word .* never because a text/
+	);
 });
 
 test('withdrawn before the ask nobody is asked; withdrawn after it the worker cannot begin', async () => {
@@ -282,7 +433,8 @@ test('the worker takes its task, works, and is told once when it is withdrawn', 
 	await expect(delegate(id, 'cloud-worker')).rejects.toThrow('claimed');
 	await run('intent.ask', { intent: id, question: 'Red or blue?' }, worker);
 	expect((await task(id)).state).toBe('input-required');
-	await run('intent.decide', { intent: id, decision: 'Blue' });
+	const question = (await run('intent.get', { intent: id })).asked.id;
+	await run('intent.decide', { intent: id, decision: 'Blue', question });
 
 	await expect(delegate(id, null, worker)).rejects.toThrow('worker: a cloud worker never');
 	const other = await idea('Another');
@@ -301,6 +453,84 @@ test('the worker takes its task, works, and is told once when it is withdrawn', 
 	expect((await execute(worker, id)) as object).not.toHaveProperty('board');
 });
 
+test('no agent that may be a worker hands work on', async () => {
+	const other = await idea('Wanted');
+	const nobody: User = { ...actors.agent, session: null };
+	await expect(delegate(other, 'cloud-worker', nobody)).rejects.toThrow('no_session');
+	const known = as('known-session');
+	await run('trace.append', { intent: other, kind: 'note', title: 'Here' }, known);
+	const id = await idea('Awaited');
+	const { task: t } = await delegate(id, 'cloud-worker');
+	await expect(run('intent.claim', { intent: id, task: t!.id }, nobody)).rejects.toThrow(
+		'no_session'
+	);
+	// It has not claimed yet. Live never heard from this session, so it may be the worker.
+	const first = as('first-worker');
+	await run('trace.append', { intent: other, kind: 'note', title: 'Hello' }, first);
+	await expect(delegate(other, 'cloud-worker', first)).rejects.toThrow('maybe_worker');
+	expect((await delegate(other, 'claude', known)).says).toContain('noted');
+	await delegate(other, null, known);
+
+	await run('intent.claim', { intent: id, task: t!.id }, first);
+	const second = as('second-worker');
+	await expect(run('intent.claim', { intent: id, task: t!.id }, second)).rejects.toThrow('claimed');
+	await sql("update claim set expires_at=now()-interval '1 minute' where intent_id=$1", [id]);
+	await run('intent.claim', { intent: id, task: t!.id }, second);
+	expect(await titles(id)).toContain('Another session took over this task');
+	// Both stay workers for good, and the first one is told.
+	for (const w of [first, second])
+		await expect(delegate(other, 'cloud-worker', w)).rejects.toThrow('worker: a cloud worker');
+	const told = (await execute(first, id)) as { board?: { messages: { body: string }[] }[] };
+	expect(told.board![0]!.messages[0]!.body).toContain('Another session took over');
+	await expect(run('intent.submit', { intent: id, head: 'e'.repeat(40) }, second)).rejects.toThrow(
+		'worker: a cloud worker never submits'
+	);
+});
+
+test('a person can always take a task back, with a submitted commit too', async () => {
+	const id = await idea('Submitted while it runs');
+	const { task: t } = await delegate(id, 'cloud-worker');
+	await run('intent.claim', { intent: id, task: t!.id }, as('submits'));
+	await sql("insert into delivery.change(intent,head,review,state) values($1,$2,$3,'ready')", [
+		id,
+		'f'.repeat(40),
+		'a'.repeat(64)
+	]);
+	expect((await delegate(id, null)).task!.state).toBe('canceled');
+	expect((await run('intent.get', { intent: id })).claim).toBeNull();
+	await sql("update delivery.change set state='superseded' where intent=$1", [id]);
+});
+
+test('every change of a delegation locks the intent before its row, so none wait for each other', async () => {
+	const seen: string[] = [];
+	const watched = {
+		...ctx.db,
+		query: ctx.db.query,
+		transaction: (fn: (t: typeof ctx.db) => Promise<unknown>) =>
+			ctx.db.transaction((t) =>
+				fn({
+					...t,
+					query: (q: string, p?: unknown[]) => {
+						if (/FROM intent WHERE id ?= ?\$1 FOR UPDATE/.test(q)) seen.push('intent');
+						else if (/agent:cloud-worker/.test(q)) seen.push('places');
+						else if (/UPDATE forge_outbox/.test(q)) seen.push('row');
+						return t.query(q, p);
+					}
+				} as never)
+			)
+	} as typeof ctx.db;
+	const id = await idea('Locks');
+	answer = () => new Response(null, { status: 403 });
+	await delegate(id, 'cloud-worker', person, 'live', watched);
+	// The decision, then taking it, then each refusal.
+	expect(seen.join(' ')).toMatch(/^intent places row row( intent places row){3}$/);
+	seen.length = 0;
+	answer = () => new Response(null);
+	await delegate(id, 'cloud-worker');
+	await delegate(id, null, person, 'live', watched);
+	expect(seen).toEqual(['intent', 'row']);
+});
+
 test('READY with a commit and a PR completes it; letting go without one fails it', async () => {
 	const id = await idea('Completed');
 	const { task: t } = await delegate(id, 'cloud-worker');
@@ -309,9 +539,17 @@ test('READY with a commit and a PR completes it; letting go without one fails it
 	const commit = 'd'.repeat(40);
 	await run('trace.append', { intent: id, kind: 'tested', title: `READY ${commit}` }, worker);
 	expect((await task(id)).state).toBe('working');
+	// A later commit counts, and nobody else's does.
+	const last = 'e'.repeat(40);
+	await run('trace.append', { intent: id, kind: 'tested', title: `READY ${last}` }, worker);
 	await run('intent.update', { intent: id, pr_number: 612 }, worker);
 	await run('intent.release', { intent: id, token: claim.token }, worker);
-	expect(await task(id)).toMatchObject({ state: 'completed', commit, pr: 612 });
+	await run(
+		'trace.append',
+		{ intent: id, kind: 'tested', title: `READY ${'f'.repeat(40)}` },
+		as('not-the-worker')
+	);
+	expect(await task(id)).toMatchObject({ state: 'completed', commit: last, pr: 612 });
 
 	const lost = await idea('Let go');
 	const second = await delegate(lost, 'cloud-worker');
@@ -355,6 +593,39 @@ test('a named session gets it with its next call, and no other session does', as
 	await delegate(unread, 'session:bbbbbbbb');
 	expect((await delegate(unread, null)).says).toContain('never read it');
 	expect((await execute(b, id)) as object).not.toHaveProperty('board');
+});
+
+test('a named session that ends with a pull request and no READY is described as that', async () => {
+	const id = await idea('Ends with a PR');
+	const s = as('ffffffff-session');
+	await run('trace.append', { intent: id, kind: 'note', title: 'Here' }, s);
+	await delegate(id, 'session:ffffffff');
+	const { claim } = await run('intent.claim', { intent: id }, s);
+	await run('intent.update', { intent: id, pr_number: 614 }, s);
+	await run('intent.release', { intent: id, token: claim.token }, s);
+	expect(await task(id)).toMatchObject({
+		state: 'completed',
+		commit: null,
+		says: 'session ffffffff let it go with PR #614 open, without READY'
+	});
+});
+
+test('no answer carries a whole session id', async () => {
+	const session = crypto.randomUUID();
+	const id = await idea('Short ids');
+	await run('intent.claim', { intent: id }, as(session));
+	await run('intent.ask', { intent: id, question: 'Seen?' }, as(session));
+	const { QUESTIONS_SQL } = await import('../api/ops/questions');
+	const { TASKS_SQL } = await import('../api/ops/tasks');
+	const said = [
+		await run('intent.get', { intent: id }),
+		await run('trace.of', { subject: id }),
+		await run('agent.list'),
+		await sql(QUESTIONS_SQL),
+		await sql(TASKS_SQL)
+	];
+	expect(JSON.stringify(said)).not.toContain(session);
+	expect((await run('intent.get', { intent: id })).asked.session).toBe(session.slice(0, 8));
 });
 
 test('a session live has not heard from is said to be silent, or unknown', async () => {

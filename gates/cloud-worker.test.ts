@@ -131,7 +131,18 @@ test('only the op that delegates can ask for a worker', async () => {
 			new RegExp(`\\b${name}\\b`).test(readFileSync(f, 'utf8'))
 		);
 	expect(callers('askForWorker').sort()).toEqual(['api/cloud-tasks.ts', 'api/ops/agents.ts']);
-	expect(callers('adapter\\.start')).toEqual(['api/ops/delegate.ts']);
+	expect(callers('\\)\\.start')).toEqual(['api/ops/starts.ts']);
+	// The clock carries out what was decided. Only a decision writes a start.
+	expect(callers('carryOut').sort()).toEqual([
+		'api/ops/delegate.ts',
+		'api/ops/jobs.ts',
+		'api/ops/starts.ts'
+	]);
+	expect(callers('INSERT INTO forge_outbox').sort()).toEqual([
+		'api/ops/delegate.ts',
+		'api/ops/forge-outbox.ts',
+		'api/ops/letters.ts'
+	]);
 	const { OUTBOX } = await import('../api/outbox');
 	// No drain sends it, on live or anywhere, whatever the row says.
 	expect(OUTBOX.agents.reachable!({ env: 'live' } as never)).toBe(false);

@@ -8,7 +8,7 @@ import { underWay } from '../shared';
 import { activeTask } from './tasks';
 import { HOLDABLE } from '../intent-lifecycle';
 import { editing, intentKey, intentId, LEASE_S, holderOf } from './intent-edit';
-import { acceptTask } from './delegate';
+import { acceptTask } from './worker-sessions';
 import { FOR_ANOTHER } from './letters';
 import { appendTrace } from './trace';
 import { moveIntent } from './intent-state';

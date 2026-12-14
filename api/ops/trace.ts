@@ -1,10 +1,11 @@
 import * as z from 'zod';
 import { intentKey, intentId, fenced, title, type Write, TXID, intentsAmong } from './intent-edit';
 import { attach, type ArtifactIn, artifactIn } from './artifacts';
+import { SHORT_SESSION } from './tasks';
 import { defineOp, OpError, type OpContext } from './registry';
 
 /** I-275: the columns every reader gets of a trace record (t), causation and structured fields too. */
-export const TRACE_COLUMNS = `t.id, t.kind, t.title, t.description, t.summary, t.outcome, t.session,
+export const TRACE_COLUMNS = `t.id, t.kind, t.title, t.description, t.summary, t.outcome, ${SHORT_SESSION('t.session')} AS session,
 	t.actor, t.agent, t.at, t.subject, t.cause, t.correlation, t.data`;
 
 /** I-459: the delegation this session works on, as the trip its records belong to. */

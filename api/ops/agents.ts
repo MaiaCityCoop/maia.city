@@ -7,13 +7,15 @@
 // READY, and tell to a message on the same task. The state words are A2A's already (api/shared). Live
 // speaks no A2A itself and opens no door for it.
 import * as z from 'zod';
-import { askForWorker, PLACES, readyPlaces, type Asked } from '../cloud-tasks';
+import { askForWorker, readyPlaces, type Asked } from '../cloud-tasks';
 import { config } from '../config';
-import { taskState, underWay } from '../shared';
 import { post } from './letters';
 import { offsetOf, paged, PAGING } from './page';
 import { defineOp, OpError, type OpContext } from './registry';
-import { tasksOf } from './tasks';
+import { brakeNow } from './start-brake';
+import { roomNow } from './start-room';
+import { SHORT_SESSION, tasksOf } from './tasks';
+import { taskState, underWay } from '../shared';
 
 /** A task being handed over. session: who has it, once that is known. */
 export type Handed = { id: string; intent: string; name: string; place?: string; session?: string };
@@ -68,26 +70,24 @@ export const noWorker = () =>
 			? null
 			: 'this environment has no token for a cloud worker';
 
-/** The cloud worker tasks under way, with the place each one holds. */
-export const workersNow = async (ctx: OpContext) =>
-	(await tasksOf(ctx)).filter((t) => t.kind === 'start' && underWay(taskState(t)));
-
 async function cloudWorkerCard(ctx: OpContext): Promise<Agent> {
-	const at_once = PLACES;
-	const busy = await workersNow(ctx);
-	const reason =
-		noWorker() ??
-		(busy.length < readyPlaces().length
-			? null
-			: `every place is taken: ${busy.map((t) => t.intent).join(', ')}`);
+	const missing = noWorker();
+	const [tasks, room, brake] = await Promise.all([tasksOf(ctx), roomNow(ctx), brakeNow(ctx)]);
+	const left = room.reduce((n, p) => n + p.left, 0);
 	return {
 		name: CLOUD_WORKER,
 		what: 'A new Claude session in the cloud. It builds one intent, opens its PR and stops.',
 		reached: 'starts',
-		at_once,
-		busy: busy.length,
-		available: !reason,
-		reason,
+		at_once: null,
+		busy: tasks.filter((t) => t.kind === 'start' && underWay(taskState(t))).length,
+		available: !missing,
+		reason:
+			missing ??
+			(brake?.on
+				? `${brake.title}. New ones wait`
+				: left
+					? null
+					: 'the hour is used up; new ones start in order as soon as there is room'),
 		adapter: cloudWorker
 	};
 }
@@ -109,6 +109,7 @@ const KNOWN_DAYS = 3;
 
 type Heard = {
 	session: string;
+	short: string;
 	agent: string;
 	actor: string | null;
 	heard: string;
@@ -117,7 +118,7 @@ type Heard = {
 
 // A claim is renewed for ten minutes by every call, so its end says when the session last called.
 // Workers and avenMAIA's own turns are no one to hand work to.
-const HEARD = `SELECT s.session, max(s.agent) AS agent, max(s.actor) AS actor, max(s.at) AS heard,
+const HEARD = `SELECT s.session, ${SHORT_SESSION('s.session')} AS short, max(s.agent) AS agent, max(s.actor) AS actor, max(s.at) AS heard,
  string_agg(DISTINCT s.holds, ', ') AS holds FROM (
   SELECT c.holder AS session, c.agent, c.actor, 'I-' || i.seq AS holds,
    greatest(c.claimed_at, least(c.expires_at - interval '10 minutes', now())) AS at
@@ -125,18 +126,16 @@ const HEARD = `SELECT s.session, max(s.agent) AS agent, max(s.actor) AS actor, m
   UNION ALL SELECT t.session, t.agent, t.actor, NULL, t.at FROM trace t
   WHERE t.session IS NOT NULL AND t.agent IS NOT NULL
  ) s WHERE s.at > now() - make_interval(days => ${KNOWN_DAYS}) AND s.agent <> 'avenMAIA'
- AND NOT EXISTS (SELECT 1 FROM forge_outbox o WHERE o.kind = 'start' AND o.body->>'session' = s.session)
+ AND NOT EXISTS (SELECT 1 FROM forge_outbox o WHERE o.kind = 'start' AND 
+  (o.body->>'session' = s.session OR coalesce(o.body->'sessions', '[]') ? s.session))
  AND ($1::text IS NULL OR starts_with(s.session, $1))
  GROUP BY s.session ORDER BY heard DESC LIMIT $2 OFFSET $3`;
-
-/** Enough of the id to tell sessions apart. The whole id is what a session signs its calls with. */
-const SHORT = 8;
 
 function sessionCard(ctx: OpContext, h: Heard): Agent {
 	const at = new Date(h.heard);
 	const available = Date.now() - at.getTime() < LATELY_MS;
 	return {
-		name: `session:${h.session.slice(0, SHORT)}`,
+		name: `session:${h.short}`,
 		what: `${h.agent} session of ${h.actor ?? 'nobody named'}${h.holds ? `, holds ${h.holds}` : ''}`,
 		reached: 'listens',
 		at_once: null,

@@ -44,7 +44,8 @@ test('intents that asked a person are listed until decided', async () => {
 	expect(d.intents.find((x: { id: string }) => x.id === i.id)?.question).toBe(
 		'Delete the old rows?'
 	);
-	await run('intent.decide', { intent: i.id, decision: 'Yes' }, person);
+	const { asked } = await run('intent.get', { intent: i.id });
+	await run('intent.decide', { intent: i.id, decision: 'Yes', question: asked.id }, person);
 	d = await run('decision.list', {}, agent);
 	expect(d.intents.find((x: { id: string }) => x.id === i.id)).toBeUndefined();
 });

@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
 import { actors, useLocal } from './helpers/local';
 
-const { ctx, run, sql } = useLocal('questions');
+const local = useLocal('questions');
+const { ctx, run, sql } = local;
 const as = (session: string, client = 'Claude Code'): User => ({
 	...actors.agent,
 	client,
@@ -40,7 +41,7 @@ test('the board says who asks, since when, and which answers they suggest', asyn
 		question: 'Which column?',
 		agent: 'Claude Code',
 		actor: 'Ada',
-		session: 'asking-session',
+		session: 'asking-s',
 		answers,
 		recommended: 'Drop the old one'
 	});
@@ -55,8 +56,10 @@ test('the board says who asks, since when, and which answers they suggest', asyn
 	await expect(bad({ answers: ['1'], recommended: '2' })).rejects.toThrow('one of answers');
 	// One asked before there were suggestions can still be answered.
 	await sql('update trace set data=null where id=$1', [row.id]);
-	expect(await live(id)).toEqual([]);
-	await run('intent.decide', { intent: id, decision: 'Both' });
+	const [old] = await live(id);
+	expect(old).toMatchObject({ id: row.id, question: 'Which column?', answers: null });
+	await run('intent.decide', { intent: id, decision: 'Both', question: old.id });
+	await call(asker);
 });
 
 test("a person's answer is traced with name and question, and reaches the asker once", async () => {
@@ -83,7 +86,8 @@ test('an asker that let the intent go still gets the answer, and the next holder
 	const { claim } = await run('intent.claim', { intent: id }, asker);
 	await run('intent.release', { intent: id, token: claim.token }, asker);
 	await run('intent.claim', { intent: id }, other);
-	await run('intent.decide', { intent: id, decision: 'Go' });
+	const [{ id: question }] = await live(id);
+	await run('intent.decide', { intent: id, decision: 'Go', question });
 	expect(await call(other)).toBeUndefined();
 	expect(await call(asker)).toEqual([expect.stringContaining('": Go (Ada)')]);
 });
@@ -94,6 +98,7 @@ test('an answered or changed question is refused in plain words', async () => {
 	await run('intent.ask', { intent: id, question: 'Second?' }, asker);
 	const answer = (question?: string) =>
 		run('intent.decide', { intent: id, decision: 'Yes', question });
+	await expect(answer()).rejects.toThrow('which_question: say which question this answers');
 	await expect(answer(first)).rejects.toThrow('changed: the question changed meanwhile');
 	expect((await get(id)).needs_decision).toBe('Second?');
 	const [{ id: second }] = await live(id);
@@ -103,27 +108,62 @@ test('an answered or changed question is refused in plain words', async () => {
 	expect(await call(asker)).toHaveLength(1);
 });
 
-test('no agent answers a question. One may pass on what a person said, and the trace says so', async () => {
+test('no agent answers a question, and none can claim to relay', async () => {
 	const id = await asked('Loosen it?');
+	const [{ id: question }] = await live(id);
 	const decide = (user: User, relay?: boolean) =>
-		run('intent.decide', { intent: id, decision: 'No', relay }, user);
-	for (const user of [asker, other, as('avenmaia-1', 'avenMAIA')])
-		await expect(decide(user)).rejects.toThrow('person_only: a person answers this on the board');
-	await expect(decide(asker, true)).rejects.toThrow('you asked this question');
-	await expect(decide({ ...actors.traveler }, true)).rejects.toThrow('forbidden');
-	const { id: theirs } = await run('intent.create', { title: 'A worker has this' });
-	await sql(
-		`insert into forge_outbox(key,kind,adapter,body,sent_at) values('agent:'||$1||'#1','start','agents',
-		 jsonb_build_object('kind','start','intent',$1::text,'agent','cloud-worker','n',1,'session','a-worker'),now())`,
-		[theirs]
-	);
-	await expect(decide(as('a-worker'), true)).rejects.toThrow('never answers a question');
+		run('intent.decide', { intent: id, decision: 'No', relay, question }, user);
+	// A client that calls itself avenMAIA is an agent like any other.
+	for (const user of [asker, other, as('avenmaia-1', 'avenMAIA'), { ...asker, session: null }])
+		for (const relay of [undefined, true])
+			await expect(decide(user, relay)).rejects.toThrow(
+				'person_only: a person answers this question on the board, not an agent'
+			);
+	await expect(decide(actors.traveler)).rejects.toThrow('forbidden');
 	expect((await get(id)).needs_decision).toBe('Loosen it?');
+});
 
-	await decide(as('avenmaia-2', 'avenMAIA'), true);
-	expect((await get(id)).trace[0]).toMatchObject({
-		title: 'Decided (relayed): No',
-		description: 'Ada, relayed by avenMAIA, to: Loosen it?',
+test('avenMAIA passes on only what the person wrote to her in that turn', async () => {
+	const { provide } = local;
+	const chat = async (message: string, decision: string, relay = true) => {
+		const id = await asked(`Loosen ${message}?`);
+		const [{ id: question }] = await live(id);
+		const call = { op: 'intent.decide', input: { intent: id, decision, relay, question } };
+		const replies = [
+			{
+				content: null,
+				tool_calls: [
+					{
+						id: 'c1',
+						type: 'function',
+						function: { name: 'execute', arguments: JSON.stringify({ calls: [call] }) }
+					}
+				]
+			},
+			{ content: 'Passed on.' }
+		];
+		provide('ai', {
+			chat: async () => ({
+				message: { role: 'assistant', ...replies.shift()! },
+				verified: true,
+				receiptId: null
+			})
+		} as never);
+		await run('maia.chat', { message });
+		provide('ai', null as never);
+		return get(id);
+	};
+	for (const [message, decision, relay] of [
+		['What is open?', 'No', true],
+		['I know nothing about it', 'No', true],
+		['No, leave it', 'No', false]
+	] as const)
+		expect((await chat(message, decision, relay)).needs_decision, message).not.toBeNull();
+	const told = await chat('Tell them: no, leave it.', 'No, leave it');
+	expect(told.needs_decision).toBeNull();
+	expect(told.trace[0]).toMatchObject({
+		title: 'Decided (relayed): No, leave it',
+		description: 'Ada, relayed by avenMAIA, to: Loosen Tell them: no, leave it.?',
 		agent: 'avenMAIA'
 	});
 	expect(await call(asker)).toEqual([expect.stringContaining('(Ada, relayed by avenMAIA)')]);
@@ -136,7 +176,12 @@ test('the card and the intent page answer with one tap or a few words', async ()
 	const { warnings } = compile(read('Question'), { generate: 'server' });
 	expect(warnings).toEqual([]);
 	const question = read('Question');
-	expect(question).toContain('question: asked?.id');
+	// Words for one question never reach the next: the box is made anew for each, and one record
+	// gives its text, its answers and the id that is sent.
+	expect(question).toContain('question: asked.id');
+	expect(question).toContain('{asked.question}');
+	for (const view of ['IntentBoard', 'IntentDetail'])
+		expect(read(view)).toMatch(/\{#key [^}]*\.id\}\s*<Question/);
 	// The recommended answer comes first, and a finger can hit each.
 	expect(question).toMatch(/toSorted\([\s\S]*recommended/);
 	expect(question).toContain('min-height: 2.75rem');

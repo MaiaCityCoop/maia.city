@@ -32,7 +32,7 @@ Suggest up to four short answers and the one you recommend whenever you can. It 
 once. Go on with what does not depend on the answer, or write down where you stand, release
 the claim and stop. The answer comes under `board` with your next call. An answer is a
 decision, never a signature: changed checks and releases wait for a person's passkey. You
-never answer a question yourself.
+never answer a question yourself, and you cannot pass one on.
 
 You never approve, submit (`intent.submit`), merge, sign, deploy or delegate, and you never
 start, rerun or dispatch a workflow. Reviewing and submitting are for someone else.
@@ -45,7 +45,7 @@ Live cannot interrupt a session between two calls. A message, a changed todo, an
 a withdrawal comes under `board` with your next call to Live, once. So call Live at least
 every ten minutes, `intent.heartbeat` is enough: after 15 minutes without a call the card
 shows you as silent. That is shown only, nothing is restarted or taken away. When the task
-is withdrawn, stop at once and push nothing more.
+is withdrawn, or another session took it over, stop at once and push nothing more.
 
 ## Manual handoff
 

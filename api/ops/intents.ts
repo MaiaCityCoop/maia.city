@@ -26,7 +26,7 @@ import {
 import { offsetOf, paged, PAGING } from './page';
 import { taskState, underWay } from '../shared';
 import { questionOf } from './questions';
-import { taskOf, tasksOf, taskView } from './tasks';
+import { SHORT_SESSION, taskOf, tasksOf, taskView } from './tasks';
 import { names, overlapping, touchesOf } from '../overlaps';
 
 /** I-162: how many free intents of each kind (delegated to Claude, other) intent.queue returns. */
@@ -172,7 +172,7 @@ export async function intentDetail(ctx: OpContext, id: string) {
 		),
 		// I-8: who holds the intent now (a lapsed lease holds nothing).
 		ctx.db.query(
-			`SELECT holder AS session, agent, actor, token::int AS token, claimed_at, expires_at
+			`SELECT ${SHORT_SESSION('holder')} AS session, agent, actor, token::int AS token, claimed_at, expires_at
 					 FROM claim WHERE intent_id = $1 AND holder IS NOT NULL AND expires_at > now()`,
 			[id]
 		),
