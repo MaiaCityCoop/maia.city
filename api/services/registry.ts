@@ -129,7 +129,7 @@ export const SECRETS = {
 	},
 	hetzner: {
 		env: 'HETZNER_API_KEY',
-		owners: ['scripts/postmark-sync.ts', 'scripts/hetzner-dns.sh'],
+		owners: ['scripts/postmark-sync.ts', 'scripts/hetzner-dns.ts'],
 		hosts: ['api.hetzner.cloud', 'dns.hetzner.com'],
 		description: "CI only: maia.city's DNS at Hetzner (DKIM, Return-Path, DMARC)."
 	},
