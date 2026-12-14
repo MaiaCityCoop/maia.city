@@ -58,6 +58,21 @@ test('a check the intent changes passed in verification: passed, before and afte
 	expect(await seen(id)).toEqual({ state: 'passed', green: 1 });
 });
 
+test('once another version replaced its own, the intent passes the check in force like anyone', async () => {
+	const { v1, id, propose } = await changing('dw-replaced');
+	await propose({ source: { base64: b64('// mine') } });
+	await seedGateChanges(actors.admin, id);
+	const { id: other } = await run('intent.create', { title: 'Next version' });
+	const v3 = await propose({ source: { base64: b64('// theirs, later') } }, other);
+	await seedGateChanges(actors.admin, other);
+	await streamBack();
+	await verifyGate(ctx, id, { id: v1.id, def_hash: v3.def_hash });
+	expect(await seen(id)).toEqual({ state: 'passed', green: 1 });
+	// The check in force needs the stream it was verified on, whoever changed it once.
+	await streamMoves();
+	expect(await seen(id)).toEqual({ state: 'outdated', green: 0 });
+});
+
 test('a pass of another version than the one in question is never a pass', async () => {
 	// The older version ran and passed; the intent proposes another one now.
 	const older = await changing('dw-older');
