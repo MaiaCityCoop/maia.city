@@ -36,8 +36,7 @@ const FROM_TASKS = `FROM forge_outbox o JOIN intent i ON i.id::text = o.body->>'
 export const TASKS_SQL = `SELECT ${FACTS} ${FROM_TASKS}
  WHERE o.kind IN ${HANDED} AND ${IS_OPEN('i.state')}
   AND NOT EXISTS (SELECT 1 FROM forge_outbox p WHERE p.kind IN ${HANDED}
-   AND p.body->>'intent' = o.body->>'intent' AND p.seq > o.seq)
- ORDER BY o.seq`;
+   AND p.body->>'intent' = o.body->>'intent' AND p.seq > o.seq)`;
 
 /**
  * What changes when an open intent page has to be read again. Claims, questions and tasks write a

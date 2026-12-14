@@ -120,74 +120,69 @@ export type IntentDetail = IntentCard & {
 
 export type Write = { id: string; txid: string };
 
-/** The intent board as live queries; transport-agnostic (see src/lib/live). */
+/** I-459: one fact about an intent, or about the whole board (no intent). */
+type Fact = { intent: string | null; kind: string; data: unknown };
+
+/**
+ * The intent board as live queries; transport-agnostic (see src/lib/live). Two feeds: the cards, and
+ * every fact beside them. A feed is a connection, so a new fact is a new kind in the second one.
+ */
 export class Board {
 	intents = $state<IntentCard[]>([]);
-	claims = $state<ClaimRow[]>([]);
+	#facts = $state.raw<Fact[]>([]);
+	claims = $derived(this.#all<ClaimRow>('claim'));
 	/** I-220: what each open PR waits on, by PR number, pushed as GitHub's webhook reports it. */
-	prs = $state<Record<number, PrFacts>>({});
+	prs = $derived(
+		Object.fromEntries(
+			this.#all<{ pr_number: number; facts: PrFacts }>('pr').map((r) => [r.pr_number, r.facts])
+		) as Record<number, PrFacts>
+	);
 	/** I-459: the newest task of each intent an agent was given, by intent. */
-	tasks = $state<Record<string, TaskFacts>>({});
+	tasks = $derived(this.#byIntent<TaskFacts>('task'));
 	/** I-459: the open question of each intent, by intent. */
-	questions = $state<Record<string, Question>>({});
+	questions = $derived(this.#byIntent<Question>('question'));
 	/** I-459: the newest word on whether cloud workers may start. */
-	brake = $state<Brake | undefined>();
+	brake = $derived(this.#all<Brake>('brake')[0]);
 	status = $state<LiveStatus>('connecting');
-	error = $state<string | null>(null);
+	#cardsError = $state<string | null>(null);
+	#factsError = $state<string | null>(null);
 
 	#subs: LiveSubscription<unknown>[] = [];
-	#main?: LiveSubscription<IntentCard>;
+
+	#all<T>(kind: string) {
+		return this.#facts.filter((f) => f.kind === kind).map((f) => f.data as T);
+	}
+	#byIntent<T>(kind: string): Record<string, T> {
+		return Object.fromEntries(
+			this.#facts.filter((f) => f.kind === kind).map((f) => [f.intent, f.data as T])
+		);
+	}
+
+	/** What a feed says is wrong. Cards without their facts would look free when they are not. */
+	get error() {
+		return this.#cardsError ?? this.#factsError;
+	}
 
 	/** Paints from the stored rows at once, then follows the live queries (I-18). */
 	start() {
-		const user = userKey();
-		this.#main = seeded<IntentCard>(
-			() => subscribeLive<IntentCard>(firstFromBoot('intent.live')),
-			seedStore,
-			seedKey(user, 'intent.live', SCHEMA)
-		);
-		this.#main.onChange(({ rows, status, error }) => {
+		const follow = <Row>(name: string) =>
+			seeded<Row>(
+				() => subscribeLive<Row>(firstFromBoot(name)),
+				seedStore,
+				seedKey(userKey(), name, SCHEMA)
+			);
+		const cards = follow<IntentCard>('intent.live');
+		cards.onChange(({ rows, status, error }) => {
 			this.intents = rows;
 			this.status = status;
-			this.error = error;
+			this.#cardsError = error;
 		});
-		const claims = seeded<ClaimRow>(
-			() => subscribeLive(firstFromBoot('intent.live_claims')),
-			seedStore,
-			seedKey(user, 'intent.live_claims', SCHEMA)
-		);
-		claims.onChange(({ rows }) => (this.claims = rows));
-		const prs = seeded<{ pr_number: number; facts: PrFacts }>(
-			() => subscribeLive(firstFromBoot('intent.live_prs')),
-			seedStore,
-			seedKey(user, 'intent.live_prs', SCHEMA)
-		);
-		prs.onChange(
-			({ rows }) => (this.prs = Object.fromEntries(rows.map((r) => [r.pr_number, r.facts])))
-		);
-		const tasks = seeded<TaskFacts>(
-			() => subscribeLive(firstFromBoot('intent.live_tasks')),
-			seedStore,
-			seedKey(user, 'intent.live_tasks', SCHEMA)
-		);
-		tasks.onChange(
-			({ rows }) => (this.tasks = Object.fromEntries(rows.map((r) => [r.intent_id, r])))
-		);
-		const questions = seeded<Question>(
-			() => subscribeLive(firstFromBoot('intent.live_questions')),
-			seedStore,
-			seedKey(user, 'intent.live_questions', SCHEMA)
-		);
-		questions.onChange(
-			({ rows }) => (this.questions = Object.fromEntries(rows.map((r) => [r.intent_id, r])))
-		);
-		const brake = seeded<Brake>(
-			() => subscribeLive(firstFromBoot('agent.live_brake')),
-			seedStore,
-			seedKey(user, 'agent.live_brake', SCHEMA)
-		);
-		brake.onChange(({ rows }) => (this.brake = rows[0]));
-		this.#subs = [this.#main, claims, prs, tasks, questions, brake] as LiveSubscription<unknown>[];
+		const facts = follow<Fact>('intent.live_facts');
+		facts.onChange(({ rows, error }) => {
+			this.#facts = rows;
+			this.#factsError = error;
+		});
+		this.#subs = [cards, facts] as LiveSubscription<unknown>[];
 	}
 
 	stop() {

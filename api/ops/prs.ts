@@ -1,5 +1,5 @@
 // I-61: the facts of every open PR. I-220: GitHub's webhook stores them in pr_facts as they
-// change; this reads them, and the board follows the same rows live (intent.live_prs).
+// change; this reads them, and the board follows the same rows live (intent.live_facts).
 import * as z from 'zod';
 import { OPEN_PRS, QUESTION, REVISION_FIELDS, REVISION_FROM, type Revision } from './delivery';
 import { UNMET } from './needs';

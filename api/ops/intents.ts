@@ -59,7 +59,7 @@ interface Intent extends Revision {
 
 /** I-8: held claims for the board. No now() in a live query: the client compares expires_at. */
 export const CLAIMS_SQL = `SELECT intent_id, agent, actor, claimed_at, expires_at FROM claim
-	WHERE holder IS NOT NULL ORDER BY intent_id`;
+	WHERE holder IS NOT NULL`;
 const PROGRESS_FROM = `${REVISION_FROM}
  LEFT JOIN delivery.stream stream ON true
  LEFT JOIN delivery.snapshot j ON j.id=d.verified_snapshot AND d.state='verified'
@@ -282,13 +282,6 @@ export const intentOps = [
 		description: 'A live subscription to the intent board for the browser.',
 		input: z.object({}),
 		run: (ctx) => ctx.live.expose({ sql: BOARD_SQL, params: [] })
-	}),
-	defineOp({
-		name: 'intent.live_claims',
-		kind: 'query',
-		description: 'A live subscription to who holds which intent, for the board.',
-		input: z.object({}),
-		run: (ctx) => ctx.live.expose({ sql: CLAIMS_SQL, params: [] })
 	}),
 	// I-87: the same counts as the board, for callers without a subscription.
 	defineOp({

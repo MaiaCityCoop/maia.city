@@ -6,10 +6,5 @@
 	"agent.list": {
 		"description": "Who an intent can be given to, and whether each is available now",
 		"groups": ["admin", "avenmaia"]
-	},
-	"agent.live_brake": {
-		"description": "A live subscription to the brake on cloud worker starts, for the board",
-		"offered": false,
-		"groups": ["admin", "avenmaia"]
 	}
 }

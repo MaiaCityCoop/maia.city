@@ -22,8 +22,7 @@ export const QUESTIONS_SQL = `SELECT t.id, i.id AS intent_id, i.needs_decision A
  FROM intent i JOIN ref r ON r.to_id = i.id AND r.rel = 'about' JOIN trace t ON t.id = r.from_id
  WHERE i.needs_decision IS NOT NULL AND ${ASKS('t')}
   AND NOT EXISTS (SELECT 1 FROM ref n JOIN trace l ON l.id = n.from_id WHERE n.to_id = i.id
-   AND n.rel = 'about' AND ${ASKS('l')} AND l.seq > t.seq)
- ORDER BY t.seq`;
+   AND n.rel = 'about' AND ${ASKS('l')} AND l.seq > t.seq)`;
 
 export const questionOf = async (ctx: OpContext, id: string): Promise<Question | null> =>
 	(
@@ -154,13 +153,5 @@ export const questionOps = [
 				});
 			});
 		}
-	}),
-	defineOp({
-		name: 'intent.live_questions',
-		kind: 'query',
-		description:
-			'A live subscription to the open questions and their suggested answers, for the board.',
-		input: z.object({}),
-		run: (ctx) => ctx.live.expose({ sql: QUESTIONS_SQL, params: [] })
 	})
 ];

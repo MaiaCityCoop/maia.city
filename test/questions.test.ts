@@ -47,7 +47,6 @@ test('the board says who asks, since when, and which answers they suggest', asyn
 	});
 	expect(Date.now() - new Date(row.at).getTime()).toBeLessThan(60_000);
 	expect((await get(id)).asked).toEqual(row);
-	expect(await run('intent.live_questions')).toMatchObject({ kind: 'stream' });
 	const { QUESTIONS_SQL } = await import('../api/ops/questions');
 	expect(QUESTIONS_SQL).not.toMatch(/\bnow\(|delivery\./);
 

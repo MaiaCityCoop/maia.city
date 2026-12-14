@@ -6,7 +6,7 @@ import { isAgent } from '../access';
 import type { Purpose } from '../capacity';
 import { HOLDABLE } from '../intent-lifecycle';
 import { agentLabel, taskState, WAITING } from '../shared';
-import { adapterOf, agentNamed, noWorker, type Agent, type Handed } from './agents';
+import { adapterOf, agentNamed, noWorker, type Agent } from './agents';
 import { assertRevisionEditable } from './delivery';
 import { FOR_SESSION } from './letters';
 import { assign, editing, intentId, intentKey, lockIntent } from './intent-edit';
@@ -14,7 +14,7 @@ import { waitsOf, waitText } from './needs';
 import { defineOp, OpError, one, type OpContext } from './registry';
 import { refuseTooSoon } from './start-room';
 import { carryOut } from './starts';
-import { activeTask, PAGE_SQL, type Task, taskOf, tasksOf, TASKS_SQL, taskView } from './tasks';
+import { activeTask, PAGE_SQL, type Task, taskOf, tasksOf, taskView } from './tasks';
 import { appendTrace } from './trace';
 import { refuseDelegating } from './worker-sessions';
 import { CLAIM_LOCK, inTransaction, transaction } from './tx';
@@ -284,13 +284,6 @@ export const delegateOps = [
 			const after = new Map((await carried(given)).map((a) => [a.id, a]));
 			return { results: results.map((r) => ('error' in r ? r : { ...r, ...after.get(r.id) })) };
 		}
-	}),
-	defineOp({
-		name: 'intent.live_tasks',
-		kind: 'query',
-		description: 'A live subscription to which agent has which intent, for the board.',
-		input: z.object({}),
-		run: (ctx) => ctx.live.expose({ sql: TASKS_SQL, params: [] })
 	}),
 	defineOp({
 		name: 'intent.live_page',
