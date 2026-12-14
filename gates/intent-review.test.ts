@@ -1,0 +1,159 @@
+// G (I-486) The intent page shows its review, and a card says Conflict only when live found one.
+// Samuel, 2026-12-14: 'why dont we have insight into the actual review repair state progressing in
+// our ui?' I-478 had one precise finding and a running repair; its page said only 'changes asked,
+// round 1 of 3'. And I-473 showed a red Conflict that was GitHub's word about main after a squash,
+// while its branch merged cleanly with the verified base.
+import { afterAll, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { compile } from 'svelte/compiler';
+import { render } from 'svelte/server';
+import type { PrFacts } from '../api/shared';
+
+const root = new URL('../', import.meta.url).pathname;
+const read = (path: string) => readFileSync(join(root, path), 'utf8');
+const dir = mkdtempSync(join(root, 'node_modules/.cache-intent-review-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const built = await Bun.build({
+	entrypoints: [join(root, 'src/lib/IntentReview.svelte')],
+	outdir: dir,
+	target: 'bun',
+	external: ['svelte', 'svelte/*'],
+	plugins: [
+		{
+			name: 'svelte',
+			setup(b) {
+				b.onLoad({ filter: /\.svelte$/ }, ({ path }) => ({
+					contents: compile(readFileSync(path, 'utf8'), { generate: 'server', filename: path }).js
+						.code,
+					loader: 'js'
+				}));
+			}
+		}
+	]
+});
+const IntentReview = (await import(built.outputs[0].path)).default;
+
+const now = Date.parse('2026-12-14T21:00:00Z');
+const at = (min: number) => new Date(now - min * 60_000).toISOString();
+const head1 = 'a'.repeat(40);
+const head2 = 'b'.repeat(40);
+const rec = (id: string, title: string, min: number, data: unknown = null, more = {}) => ({
+	id,
+	title,
+	summary: '',
+	outcome: 'ok',
+	at: at(min),
+	data,
+	...more
+});
+const finding = 'G-12 fails: <b>the badge</b> stays red when the base is clean.';
+/** Newest first, as intent.get answers. */
+const inRepair = [
+	rec('s2', 'Repaired: prStatus reads revision_state', 5),
+	rec('s1', 'Test written for the finding', 12),
+	// A verdict counts only for its own READY: this one names another.
+	rec('f', 'Review 1: ready at aaaaaaaa', 8, { fact: 'review', of: 'other', verdict: 'ready' }),
+	rec(
+		'v1',
+		'Review 1: changes asked at aaaaaaaa',
+		20,
+		{
+			fact: 'review',
+			of: 'r1',
+			head: head1,
+			verdict: 'findings',
+			round: 1,
+			by: 'reviewer'
+		},
+		{ summary: finding, outcome: 'fail' }
+	),
+	rec('r1', `READY ${head1} first`, 40, { fact: 'ready', head: head1, round: 1 }),
+	// A sentence is no fact: only live writes data.
+	rec('x', 'Review 1: ready at aaaaaaaa', 30)
+];
+const html = (props: object) => render(IntentReview, { props: { now, ...props } }).body;
+
+test('an intent in repair shows the round, who acts, the finding and the newest repair steps', () => {
+	const page = html({
+		review: {
+			says: 'changes asked: its builder repairs',
+			on: 'agent',
+			round: 1,
+			findings: finding
+		},
+		trace: inRepair
+	});
+	expect(page).toContain('round 1 of 3');
+	expect(page).toContain('changes asked: its builder repairs');
+	expect(page).toContain('The builder acts');
+	expect(page).toContain('since 5m');
+	expect(page).toContain('Repaired: prStatus reads revision_state');
+	expect(page).toContain('Test written for the finding');
+	expect(page.indexOf('Repaired')).toBeLessThan(page.indexOf('Test written'));
+	// The finding is text: what an agent wrote never becomes markup.
+	expect(page).toContain('&lt;b>the badge&lt;/b>');
+	expect(page).not.toContain('<b>the badge</b>');
+	expect(read('src/lib/IntentReview.svelte')).not.toContain('{@html');
+});
+
+test('a long finding is folded, its first line showing', () => {
+	const long = `First line of the finding\n${'detail '.repeat(100)}`;
+	const page = html({
+		review: { says: 'changes asked', on: 'agent', round: 1, findings: long },
+		trace: inRepair
+	});
+	expect(page).toMatch(/<details[^>]*>\s*<summary[^>]*>First line of the finding<\/summary>/);
+	expect(page).toContain('detail detail');
+});
+
+test('a submitted intent, no longer in review, still shows what each round said', () => {
+	const trace = [
+		rec(
+			'v2',
+			'Review 2: ready at bbbbbbbb',
+			1,
+			{
+				fact: 'review',
+				of: 'r2',
+				head: head2,
+				verdict: 'ready',
+				round: 2,
+				by: 'reviewer'
+			},
+			{ summary: 'Tried the badge with a clean base: no conflict.' }
+		),
+		rec('r2', `READY ${head2} repaired`, 3, { fact: 'ready', head: head2, round: 2 }),
+		...inRepair
+	];
+	const page = html({ review: null, trace });
+	expect(page).toContain('round 2 of 3');
+	expect(page).toContain('ready at bbbbbbbb');
+	expect(page).toMatch(
+		/<details[^>]*>\s*<summary[^>]*>\s*Round 1: changes asked at aaaaaaaa, by the reviewer/
+	);
+	expect(page).toContain('&lt;b>the badge&lt;/b>');
+	// Nothing before READY: no section.
+	expect(html({ review: null, trace: [rec('n', 'Claimed', 1)] })).not.toContain('Review');
+});
+
+test('the intent page draws the section and reloads it like the board does', () => {
+	const page = read('src/lib/IntentDetail.svelte');
+	expect(page).toMatch(/<IntentReview\s+review=\{intent\.review\}\s+trace=\{intent\.trace\}/);
+	expect(page).toContain('followIntent(name, load.run)');
+	expect(read('src/lib/intents.svelte.ts')).toMatch(/review\?: \{[^}]*on: string/);
+});
+
+test("a card says Conflict only when live found one, not for GitHub's word about main", async () => {
+	const { prStatus, waitingReason } = await import('../api/shared');
+	const pr: PrFacts = { base: 'main', conflict: true, review: false, queued: false, checks: [] };
+	expect(waitingReason(pr, null)).not.toMatch(/conflict/);
+	expect(prStatus(pr).state).not.toBe('failed');
+	expect(prStatus({ ...pr, conflict: false }, 'conflict')).toEqual({
+		state: 'failed',
+		reason: 'merge conflict'
+	});
+	const { prBadge } = await import('../src/lib/stages');
+	expect(prBadge(prStatus(pr).reason, pr).text).not.toBe('Conflict');
+});

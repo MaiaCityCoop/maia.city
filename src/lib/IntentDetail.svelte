@@ -9,6 +9,7 @@
 	import { seededFetch, seedKey } from './live/seed';
 	import { SCHEMA, seedStore, userKey } from './session';
 	import IntentArtifacts from './IntentArtifacts.svelte';
+	import IntentReview from './IntentReview.svelte';
 	import Question from './Question.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { countsOf, progress } from './progress';
@@ -113,6 +114,7 @@
 			/>
 		{/key}
 	{/if}
+	<IntentReview review={intent.review} trace={intent.trace} />
 	<DoneWhen {intent} {onGate} />
 	<IntentNotes {intent} />
 {:else if !load.error}
@@ -146,7 +148,6 @@
 				},
 				{ label: 'Agent', value: intent.task?.says ?? '' },
 				{ label: 'Asked by', value: (intent.task?.says && intent.task.asked_by) || '' },
-				{ label: 'Review', value: intent.review?.says ?? '' },
 				{ label: 'Revision', value: intent.revision_head ? short(intent.revision_head) : '' },
 				{
 					label: 'Snapshot',

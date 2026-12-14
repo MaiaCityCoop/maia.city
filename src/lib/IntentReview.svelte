@@ -1,0 +1,151 @@
+<script lang="ts">
+	// I-486: where the review of an intent stands: the round, who acts and since when, the finding
+	// and the newest steps of its repair; earlier rounds folded below. Every text here is shown as
+	// text: a finding is written by an agent and never becomes HTML.
+	import { ago, short } from './format';
+	import {
+		firstLine,
+		isLong,
+		ON_WORD,
+		type Round,
+		type RoundRecord,
+		roundsOf
+	} from './review-rounds';
+
+	let {
+		review,
+		trace,
+		now = Date.now()
+	}: {
+		review:
+			| { says: string; on?: string; round: number; findings: string | null }
+			| null
+			| undefined;
+		trace: RoundRecord[];
+		now?: number;
+	} = $props();
+
+	const rounds = $derived(roundsOf(trace));
+	const current = $derived(rounds[0]);
+	const earlier = $derived(rounds.slice(1));
+	// Live's word on the current round first: it also names a red verification of the commit.
+	const finding = $derived(
+		review
+			? (review.findings ?? '')
+			: current?.verdict?.result === 'findings'
+				? current.verdict.text
+				: ''
+	);
+	const since = $derived(current?.steps[0]?.at ?? current?.verdict?.at ?? current?.ready.at);
+	const VERDICT = { ready: 'ready', findings: 'changes asked' } as const;
+	const meta = $derived(
+		[
+			review?.on && `${ON_WORD[review.on] ?? review.on} acts`,
+			since && `since ${ago(since, now)}`,
+			current && `commit ${short(current.head, 8)}`
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
+	const roundLine = (r: Round) =>
+		`Round ${r.n}: ${r.verdict ? VERDICT[r.verdict.result] : 'not reviewed'} at ${short(r.head, 8)}` +
+		(r.verdict ? `, by ${r.verdict.by}` : '');
+</script>
+
+{#snippet text(body: string)}
+	{#if isLong(body)}
+		<details class="folded text-copy">
+			<summary class="focus-row">{firstLine(body)}</summary>
+			<p class="body">{body}</p>
+		</details>
+	{:else}
+		<p class="body">{body}</p>
+	{/if}
+{/snippet}
+
+{#if current}
+	<section class="card record" aria-label="Review">
+		<h3 class="eyebrow">Review · round {review?.round ?? current.n} of 3</h3>
+		<p class="says text-copy">
+			{review?.says ??
+				(current.verdict
+					? `${VERDICT[current.verdict.result]} at ${short(current.head, 8)}`
+					: 'in review')}
+		</p>
+		<p class="meta text-sm">{meta}</p>
+		{#if finding}
+			<h4 class="apart text-sm">What was found</h4>
+			{@render text(finding)}
+		{/if}
+		{#if current.steps.length}
+			<h4 class="apart text-sm">The repair so far</h4>
+			<ul class="list steps text-sm">
+				{#each current.steps.slice(0, 5) as s (s.id)}
+					<li data-outcome={s.outcome}>
+						<span class="what">{s.title}</span>
+						<span class="when">{ago(s.at, now)}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#each earlier as r (r.ready.id)}
+			<details class="folded round text-sm">
+				<summary class="focus-row">{roundLine(r)}</summary>
+				{#if r.verdict?.text}
+					<p class="body">{r.verdict.text}</p>
+				{/if}
+			</details>
+		{/each}
+	</section>
+{/if}
+
+<style>
+	.says {
+		margin: 0.3rem 0 0;
+		color: var(--ink);
+		overflow-wrap: anywhere;
+	}
+	.meta,
+	.when {
+		color: var(--muted);
+	}
+	.meta {
+		margin: 0.2rem 0 0;
+	}
+	.apart {
+		margin: 0.7rem 0 0.2rem;
+		color: var(--muted);
+		font-weight: 500;
+	}
+	.body {
+		margin: 0.2rem 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		color: var(--ink);
+	}
+	.steps li {
+		display: flex;
+		gap: 0.6rem;
+		justify-content: space-between;
+		padding: 0.15rem 0;
+	}
+	.steps .what {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.steps [data-outcome='fail'] .what {
+		color: var(--red);
+	}
+	.when {
+		flex: none;
+	}
+	summary {
+		cursor: pointer;
+		padding: 0.3rem 0;
+		overflow-wrap: anywhere;
+	}
+	.round {
+		margin-top: 0.4rem;
+		border-top: 1px solid var(--line);
+	}
+</style>
