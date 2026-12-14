@@ -17,7 +17,8 @@ import {
 } from '../outbox';
 import { log } from '../log';
 import { inTransaction } from './tx';
-import type { OpContext } from './registry';
+import { OpError, type OpContext } from './registry';
+import { appendTrace } from './trace';
 
 export type { Write };
 
@@ -30,7 +31,7 @@ const MAX_BACKOFF_S = 15 * 60;
 /** I-402: how long a refused write parks before it is tried again (a permission granted meanwhile). */
 const PARK_S = 60 * 60;
 
-/** sent: the service has it; queued: it waits in the outbox; none: no forge here (tests, next). */
+/** sent: the service has it; queued: it waits in the outbox; none: not recorded. */
 export type Sent = 'sent' | 'queued' | 'none';
 
 /** Merge duplicate writes by key. Requests requiring commit retain their original payload. */
@@ -58,6 +59,48 @@ const SAME_ROUTE = `${available('forge_outbox.')} AND forge_outbox.adapter=exclu
 /** Whether this environment can send to the service at all. */
 const reachable = async (ctx: OpContext, s: Service) =>
 	Object.hasOwn(OUTBOX, s) && ((await outboxAdapter(s).reachable?.(ctx)) ?? true);
+async function unreachable(ctx: OpContext, writes: Write[]) {
+	const out: Service[] = [];
+	for (const s of new Set(writes.map((w) => serviceOf(w.kind))))
+		if (!(await reachable(ctx, s))) out.push(s);
+	return out;
+}
+
+// I-451: only live answers for delivery. There a write nothing can send is an error. Elsewhere
+// (tests, next) it is left out.
+const refusal = (ctx: OpContext, out: Service[]) =>
+	out.length && ctx.env === 'live'
+		? new OpError(400, `adapter_unreachable: ${out.join(', ')}`)
+		: null;
+
+/**
+ * Whether this kind can be sent from here. On live an unreachable service leaves a trace and
+ * throws, so call it before opening a transaction that the error would roll back.
+ */
+export async function canSend(ctx: OpContext, w: Pick<Write, 'kind'>): Promise<boolean> {
+	const out = await unreachable(ctx, [w as Write]);
+	const error = refusal(ctx, out);
+	if (!error) return !out.length;
+	log('error', 'outbox.unreachable', { kind: w.kind, error });
+	await appendTrace(ctx, {
+		about: [],
+		kind: 'note',
+		outcome: 'fail',
+		subject: `outbox:${out[0]}`,
+		title: `A ${w.kind} write was refused: live cannot reach ${out[0]}`
+	});
+	throw error;
+}
+
+/** An actor's step whose effects live cannot send fails and waits. Its step record says why. */
+export async function failClosed<
+	R extends { outcome: string; error?: string; effects?: { write: Write }[] }
+>(ctx: OpContext, r: R) {
+	const writes = (r.effects ?? []).map((e) => e.write);
+	const error = refusal(ctx, await unreachable(ctx, writes));
+	return error ? { outcome: 'failed' as const, error: error.message } : r;
+}
+
 /** A service's sends per window. */
 const budgetOf = async (s: Service) => {
 	const b = outboxAdapter(s).budget;
@@ -82,17 +125,21 @@ export type Exec = (sql: string, params?: unknown[]) => Promise<unknown>;
 
 /**
  * Records writes in one statement, without sending: compatible unsent duplicates merge (a
- * reply is kept). Writes to a service this environment cannot reach are left out; says which were kept.
+ * reply is kept). Writes to a service this environment cannot reach are left out, and an error on
+ * live; says which were kept.
  */
 export async function enqueue(
 	ctx: OpContext,
 	q: (sql: string, params: unknown[]) => Promise<{ key: string }[]>,
 	writes: { write: Write; reply?: Reply }[]
 ) {
-	const can = new Map<Service, boolean>();
-	for (const s of new Set(writes.map((w) => serviceOf(w.write.kind))))
-		can.set(s, await reachable(ctx, s));
-	const ws = writes.filter((w) => can.get(serviceOf(w.write.kind)));
+	const out = await unreachable(
+		ctx,
+		writes.map((w) => w.write)
+	);
+	const error = refusal(ctx, out);
+	if (error) throw error;
+	const ws = writes.filter((w) => !out.includes(serviceOf(w.write.kind)));
 	if (!ws.length) return ws;
 	const recorded = await q(
 		`INSERT INTO forge_outbox (key, kind, adapter, body, reply)
@@ -118,7 +165,7 @@ export async function enqueue(
 
 /** Queue under the caller's claim. Commit the request before external PR delivery. */
 export async function queue(ctx: OpContext, w: Write): Promise<string | null> {
-	if (!(await reachable(ctx, serviceOf(w.kind)))) return null;
+	if (!(await canSend(ctx, w))) return null;
 	const [row] = await ctx.db.query<{ id: string }>(
 		`INSERT INTO forge_outbox (key, kind, adapter, body) VALUES ($1, $2, $3, $4::jsonb)
 		 ${PENDING_KEY} DO UPDATE SET body = excluded.body WHERE ${SAME_ROUTE}

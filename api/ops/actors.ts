@@ -22,7 +22,7 @@ import './rule-evals-actor';
 import './timer-actors';
 import { log } from '../log';
 import { tx } from './brain-store';
-import { drainJob, enqueue, type Exec, keyOf } from './forge-outbox';
+import { drainJob, enqueue, type Exec, failClosed, keyOf } from './forge-outbox';
 import { defineOp, OpError, type OpContext } from './registry';
 
 /** A handler that keeps failing gives up after this many attempts (dead); its instance moves on. */
@@ -214,7 +214,7 @@ export async function step(ctx: OpContext, kind: string, key: string): Promise<O
 		if (!head || head.waits) return null;
 		const t0 = performance.now();
 		const trip = { cause: head.id, correlation: head.correlation ?? head.id };
-		const r = attempt(kind, { kind, key, state: row.state, data: row.data }, head);
+		const r = await failClosed(ctx, attempt(kind, { kind, key, ...row }, head));
 		let effects: ReturnType<typeof effectRecord>[] = [];
 		if (r.outcome === 'ok') {
 			const kept = await enqueue(

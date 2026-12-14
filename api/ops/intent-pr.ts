@@ -9,7 +9,7 @@ import { STATE_IS, STATE_IN, HOLDABLE } from '../intent-lifecycle';
 import { admissionDigest, assertPolicyCoverage, dependencies, eligibleApproval } from './admission';
 import { waitsOf } from './needs';
 import { openTodos } from './open-work';
-import { AVAILABLE, queue, flush } from './forge-outbox';
+import { AVAILABLE, canSend, queue, flush } from './forge-outbox';
 import type { GithubWrite } from '../outbox';
 import type { PrWrite } from '../forge';
 import { heldBranch } from './gate-from-branch';
@@ -309,6 +309,7 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 A
 			draft: z.boolean().default(false)
 		}),
 		run: async (ctx, i) => {
+			await canSend(ctx, { kind: 'pr' });
 			const { branch, row } = await editing(ctx, i.intent, async (ctx, id) => {
 				const { branch, seq, token } = await heldBranch(ctx, id);
 				if (!featureBranch(branch))
