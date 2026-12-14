@@ -1,4 +1,5 @@
-import { INTENT_COLUMN_LABEL as COLUMN_LABEL } from '../../api/shared';
+import { INTENT_COLUMN_LABEL as COLUMN_LABEL, type PrFacts } from '../../api/shared';
+import { short } from './format';
 export { intentColumn as columnOf } from '../../api/shared';
 export { COLUMN_LABEL };
 
@@ -55,27 +56,100 @@ export type Revision = {
 	verified_snapshot?: string | null;
 };
 
-export function activity(i: Revision & { state: State }, claimed: boolean) {
-	if (i.phase === 'live') return 'Live';
-	if (i.phase === 'needs reconciliation') return 'Needs reconciliation';
-	if (i.phase === 'deploying') return 'Signed · deploying';
-	if (i.phase === 'ready to sign') return COLUMN_LABEL.proposal;
+/** The exact snapshot or revision behind a card, for its tooltip. */
+export const revisionOf = (i: Revision) =>
+	i.verified_snapshot
+		? `Snapshot S-${i.verified_snapshot}`
+		: i.revision_head
+			? `Revision ${short(i.revision_head)}`
+			: undefined;
+
+export type Tone = 'quiet' | 'good' | 'busy' | 'bad';
+type StatusIcon =
+	| 'branch'
+	| 'check'
+	| 'commit'
+	| 'defined'
+	| 'live'
+	| 'note'
+	| 'people'
+	| 'pr'
+	| 'proposal'
+	| 'shipping'
+	| 'stop'
+	| 'tray'
+	| 'working'
+	| 'x';
+/** A badge on a card: an icon and a word. The label says it in full, for the tooltip and a reader. */
+export type Status = { label: string; text: string; icon: StatusIcon; tone: Tone };
+const badge = (label: string, text: string, icon: StatusIcon, tone: Tone): Status => ({
+	label,
+	text,
+	icon,
+	tone
+});
+
+/** Where an intent stands: its phase on live first, then its stored state. */
+export function statusOf(i: Revision & { state: State }, claimed: boolean): Status | null {
+	const lost = badge('Needs reconciliation', 'Reconcile', 'stop', 'bad');
+	if (i.phase === 'live') return badge('Live', 'Live', 'live', 'good');
+	if (i.phase === 'needs reconciliation') return lost;
+	if (i.phase === 'deploying') return badge('Signed · deploying', 'Deploying', 'shipping', 'busy');
+	if (i.phase === 'ready to sign')
+		return badge(COLUMN_LABEL.proposal, 'Ready to sign', 'proposal', 'busy');
 	if (i.phase === 'verifying')
-		return i.verified_snapshot ? 'Verified · awaiting staging' : 'Verifying';
+		return i.verified_snapshot
+			? badge('Verified · awaiting staging', 'Verified', 'check', 'good')
+			: badge('Verifying', 'Verifying', 'working', 'busy');
 	if (i.phase === 'building') {
-		if (i.revision_state === 'ready') return 'Queued for verification';
+		if (i.revision_state === 'ready')
+			return badge('Queued for verification', 'Queued', 'tray', 'quiet');
 		if (i.head_sha && i.revision_head && i.head_sha !== i.revision_head)
-			return 'Needs review · PR head differs';
+			return badge('Needs review · PR head differs', 'Review', 'commit', 'busy');
 		if (i.revision_state === 'conflict')
-			return i.head_sha && i.revision_head
-				? 'Merge conflict'
-				: 'Last submission conflicted · PR head unavailable';
-		if (i.revision_state === 'failed') return 'Verification failed';
-		if (i.revision_state === 'paused') return 'Verification paused';
-		return COLUMN_LABEL.working;
+			return badge(
+				i.head_sha && i.revision_head
+					? 'Merge conflict'
+					: 'Last submission conflicted · PR head unavailable',
+				'Conflict',
+				'branch',
+				'bad'
+			);
+		if (i.revision_state === 'failed') return badge('Verification failed', 'Failed', 'x', 'bad');
+		if (i.revision_state === 'paused')
+			return badge('Verification paused', 'Paused', 'stop', 'busy');
+		return badge(COLUMN_LABEL.working, COLUMN_LABEL.working, 'working', 'quiet');
 	}
-	if (i.state === 'merged' || i.state === 'proposal' || i.state === 'shipping')
-		return 'Needs reconciliation';
-	if (i.state === 'idea' && claimed) return 'Defining';
-	return i.state === 'defined' ? 'Defined' : null;
+	if (i.state === 'merged' || i.state === 'proposal' || i.state === 'shipping') return lost;
+	if (i.state === 'idea' && claimed) return badge('Defining', 'Defining', 'defined', 'quiet');
+	return i.state === 'defined' ? badge('Defined', 'Defined', 'defined', 'quiet') : null;
+}
+
+export const activity = (i: Revision & { state: State }, claimed: boolean) =>
+	statusOf(i, claimed)?.label ?? null;
+
+/** The short form of each reason prStatus (api/shared) gives, by how the reason starts. */
+const PR_BADGE: [reason: string, text: string, icon: StatusIcon, tone: Tone][] = [
+	['PR state not read', 'Not read', 'pr', 'quiet'],
+	['merge conflict', 'Conflict', 'branch', 'bad'],
+	['review changes requested', 'Changes', 'note', 'bad'],
+	['checks failed', 'Failed', 'x', 'bad'],
+	['draft PR', 'Draft', 'pr', 'quiet'],
+	["waits for a person's approval", 'Approval', 'people', 'busy'],
+	['checks running', 'Running', 'working', 'busy'],
+	['waits for a PR into main', 'Not on main', 'branch', 'busy'],
+	['waits for Live submission', 'To submit', 'tray', 'quiet']
+];
+
+/** An open PR's reason as a badge; failed and running checks carry their count. */
+export function prBadge(reason: string, facts: PrFacts | undefined): Status {
+	const [start, text, icon, tone] = PR_BADGE.find(([r]) => reason.startsWith(r)) ?? [
+		'',
+		'Waiting',
+		'pr',
+		'quiet'
+	];
+	const state = { 'checks failed': 'failed', 'checks running': 'running' }[start];
+	const n = state && facts?.checks.filter((c) => c.state === state).length;
+	return badge(reason, n ? `${text} ${n}` : text, icon, tone);
 }

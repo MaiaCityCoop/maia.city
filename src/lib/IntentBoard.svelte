@@ -1,21 +1,25 @@
 <script lang="ts">
 	import './board.css';
 	import { action, allPages, visibleInterval } from './data.svelte';
-	import { ago, short, localTime } from './format';
+	import { ago, localTime } from './format';
 	import { onMount } from 'svelte';
+	import Badge from './Badge.svelte';
 	import Icon from './Icon.svelte';
+	import Needs from './Needs.svelte';
 	import SignPolicy from './SignPolicy.svelte';
 	import SignRelease from './SignRelease.svelte';
-	import { Board } from './intents.svelte';
+	import { Board, REPO } from './intents.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
 	import {
-		activity,
 		COLUMN_HINT,
 		COLUMN_LABEL,
 		COLUMNS,
 		columnOf,
+		prBadge,
+		revisionOf,
 		STATE_HINT,
+		statusOf,
 		type Column
 	} from './stages';
 	import { waitingReason, waitText } from '../../api/shared';
@@ -148,63 +152,70 @@
 					{/if}
 					{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}
 						{@const c = s === 'live' ? undefined : board.claimOf(i.id, now)}
-						{@const status = activity(i, !!c)}
-						<button
-							type="button"
-							class="card"
-							data-revision={i.revision_state}
-							aria-label={`Open I-${i.seq} ${i.title}`}
-							onclick={() => onOpen(`I-${i.seq}`)}
-						>
-							<span class="eyebrow"
-								>I-{i.seq} ·
-								{i.verified_snapshot
-									? `S-${i.verified_snapshot}`
-									: i.revision_head
-										? short(i.revision_head)
-										: ago(i.state_since, now)}</span
-							>
+						{@const status = statusOf(i, !!c)}
+						{@const facts = i.pr_number ? board.prs[i.pr_number] : undefined}
+						{@const asks = board.status === 'live' && i.needs_decision}
+						{@const open = !i.phase && (i.state === 'defined' || i.state === 'working')}
+						{@const pr =
+							board.status === 'live' && open && i.pr_number
+								? prBadge(waitingReason(facts, null), facts)
+								: null}
+						<div class="card" data-revision={i.revision_state}>
+							<button
+								type="button"
+								class="open"
+								aria-label={`Open I-${i.seq} ${i.title}`}
+								title={[revisionOf(i), status?.label, asks || pr?.label]
+									.filter(Boolean)
+									.join(' · ')}
+								onclick={() => onOpen(`I-${i.seq}`)}
+							></button>
+							<span class="top">
+								<span class="eyebrow">I-{i.seq} · {ago(i.state_since, now)}</span>
+								{#if i.pr_number}
+									<Badge
+										label="PR #{i.pr_number}"
+										text={`#${i.pr_number}`}
+										href={`${REPO}/pull/${i.pr_number}`}
+									/>
+								{/if}
+								<span class="worker">
+									{#if c}
+										<Badge
+											icon="bolt"
+											text={ago(c.claimed_at, now)}
+											label="{c.agent ?? c.actor}, lease until {localTime(c.expires_at)}"
+										/>
+									{:else if i.delegate_to}
+										<Badge
+											icon="delegated"
+											label="delegated to {i.delegate_to === 'claude' ? 'Claude' : i.delegate_to}"
+										/>
+									{/if}
+								</span>
+							</span>
 							<span class="title">{i.title}</span>
-							{#if status}
-								<span class="claim text-compact">{status}</span>
-							{/if}
-							{#if board.status === 'live' && i.needs_decision}
-								<span
-									class="decision text-compact"
-									title="Waits for a person's decision (intent.decide)"
-								>
-									<Icon name="stop" size={12} /> Needs a decision: {i.needs_decision}
-								</span>
-							{/if}
-							{#if board.status === 'live' &&
-								!i.phase &&
-								i.pr_number &&
-								(i.state === 'defined' || i.state === 'working')}
-								<span class="claim text-compact">
-									{waitingReason(board.prs[i.pr_number], i.needs_decision)}
-								</span>
-							{/if}
-							{#if i.waits?.length}
-								<span class="claim text-compact" title="Its work starts when these land (I-260)">
-									waits for {waitText(i.waits)}
-								</span>
-							{/if}
-							{#if i.delegate_to && !c}
-								<span class="claim text-compact">
-									delegated to {i.delegate_to === 'claude' ? 'Claude' : i.delegate_to}
-								</span>
-							{/if}
-							{#if c}
-								<span class="claim text-compact" title={`Lease until ${localTime(c.expires_at)}`}>
-									{c.agent ?? c.actor} · {ago(c.claimed_at, now)}
-								</span>
-							{/if}
-							{#if i.pr_number}
-								<span class="foot text-foot">PR #{i.pr_number}</span>
-							{/if}
+							<span class="badges">
+								{#if status}
+									<Badge {...status} />
+								{/if}
+								{#if asks}
+									<Badge
+										icon="question"
+										text="Decide"
+										tone="bad"
+										label="Needs a decision: {i.needs_decision}"
+									/>
+								{:else if pr}
+									<Badge {...pr} />
+								{/if}
+								{#if i.waits?.length}
+									<Needs waits={i.waits} label="waits for {waitText(i.waits)}" {onOpen} />
+								{/if}
+							</span>
 
 							<ProgressBar class="bar" value={progress(i.progress ?? NONE)} />
-						</button>
+						</div>
 					{/each}
 				{/if}
 			</section>
@@ -261,15 +272,6 @@
 		margin: 0.3rem 0 0;
 		padding: 0;
 		list-style: none;
-	}
-	.decision {
-		display: flex;
-		gap: 0.3rem;
-		align-items: baseline;
-		color: var(--red);
-	}
-	.claim {
-		color: var(--amber-ink);
 	}
 
 	.intents {
@@ -343,6 +345,9 @@
 		margin: 0;
 	}
 	.card {
+		position: relative;
+		/* Its raised links stay below the column's sticky header. */
+		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		padding: 0.35rem 0.5rem;
@@ -355,7 +360,8 @@
 		transform: translateY(-1px);
 	}
 	.card .eyebrow {
-		margin: 0 0 0.1rem;
+		margin: 0;
+		white-space: nowrap;
 	}
 	.title {
 		margin: 0;
@@ -366,10 +372,6 @@
 		line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
-	}
-	.foot {
-		margin-top: 0.2rem;
-		color: var(--muted);
 	}
 	/* I-87: a thin line under the card, filled as far as gates and todos are reached. */
 	.card :global(.bar) {
