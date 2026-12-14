@@ -13,12 +13,15 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const board = read('../src/lib/IntentBoard.svelte');
 const markup = board.slice(board.indexOf('</script>'), board.indexOf('<style>'));
 const css = read('../src/lib/board.css');
+const brake = read('../src/lib/StartBrake.svelte');
 
 test('nothing but stopped starts stands between the title and the columns', () => {
 	const above = markup.slice(0, markup.indexOf('<div class="board">'));
 	expect(above).not.toContain('class="decisions"');
 	expect(above).not.toContain('Waiting for a person');
-	expect(above).toMatch(/<StartBrake\b[^>]*\bstopped\b/);
+	expect(above).toMatch(
+		/\{#if board\.status === 'live'\}\s*<StartBrake\b[^>]*\bstopped\b[^>]*\/>\s*\{\/if\}/
+	);
 	expect(css).not.toMatch(/\.decisions\b/);
 });
 
@@ -33,11 +36,22 @@ test('a card that asks a person stands first in its column, in every column', ()
 	expect(askingFirst(cards).map((c) => c.id)).toEqual(['d', 'b', 'a', 'c']);
 	expect(cards.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd']);
 	expect(board).toMatch(/inColumn = \(col: Column\) => askingFirst\(/);
+	// The cards drawn are the column's, in that order; a card that asks is never hidden in the release.
+	expect(markup).toMatch(
+		/\{#each inColumn\(s\)\.filter\(\s*\(i\) => s !== 'proposal' \|\| i\.needs_decision \|\| !carried\.includes\(i\.id\)\s*\) as i/
+	);
+	expect(markup).toMatch(/\{#if asks\}\s*<Badge\s+icon="question"\s+text="Decide"/);
 	// One tap on the badge opens the question with its answers, as before.
 	expect(markup).toMatch(/text="Decide"[\s\S]{0,200}onclick=\{question &&/);
 });
 
-test("the switch sits in the Building column's header", () => {
+test("the switch sits in the Building column's header and each button does what it says", () => {
+	expect(brake).toMatch(/onclick=\{\(\) => turn\.run\(false\)\}>Start again</);
+	expect(brake).toMatch(
+		/aria-label=\{`Stop cloud worker starts[\s\S]{0,300}onclick=\{\(\) => turn\.run\(true\)\}/
+	);
+	expect(brake).toMatch(/\.stopped \{\s*color: var\(--red\);/);
+	expect(brake.match(/\{#if turn\.error\}/g)).toHaveLength(2);
 	expect(markup).toMatch(
 		/<header[^>]*>[\s\S]*?\{#if s === 'working'[^}]*\}\s*<StartBrake[^>]*\bswitch\b/
 	);
@@ -88,9 +102,10 @@ test('the switch has a spoken name; stopped starts are said in red with Start ag
 	const header = draw({ brake: undefined, switch: true });
 	expect(header).toMatch(/<button[^>]*aria-label="Stop cloud worker starts"/);
 	expect(header.replace(/<[^>]*>/g, '').trim()).toBe('');
-	expect(draw({ brake: { ...on, on: false }, switch: true, waiting: 3 })).toMatch(
-		/aria-label="Stop cloud worker starts"[^>]*title="[^"]*3 waiting for room/
-	);
+	// The count of waiting starts is read without hover: spoken in the name, shown beside the icon.
+	const busy = draw({ brake: { ...on, on: false }, switch: true, waiting: 3 });
+	expect(busy).toMatch(/aria-label="Stop cloud worker starts, 3 waiting for room"/);
+	expect(busy.replace(/<[^>]*>/g, '').trim()).toBe('3');
 	expect(draw({ brake: undefined, stopped: true })).not.toMatch(/<button|<p/);
 
 	// Stopped: the line above says so in red with Start again; the header shows no second switch.

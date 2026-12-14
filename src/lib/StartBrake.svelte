@@ -40,13 +40,16 @@
 	<button
 		type="button"
 		class="switch"
-		aria-label="Stop cloud worker starts"
+		aria-label={`Stop cloud worker starts${waiting ? `, ${waiting} waiting for room` : ''}`}
 		title={`Cloud workers start${waiting ? `, ${waiting} waiting for room` : ''}. Stop starts.`}
 		aria-busy={turn.busy}
 		disabled={turn.busy}
 		onclick={() => turn.run(true)}
 	>
 		<Icon name="stop" size={13} />
+		{#if waiting}
+			<span class="waiting" aria-hidden="true">{waiting}</span>
+		{/if}
 	</button>
 	{#if turn.error}
 		<p class="error" role="alert">{turn.error}</p>
@@ -75,13 +78,17 @@
 	.switch {
 		all: unset;
 		cursor: pointer;
-		display: grid;
-		place-items: center;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.2rem;
 		min-width: 2rem;
 		min-height: 2rem;
-		margin-left: auto;
 		border-radius: var(--radius-sm);
 		color: var(--muted);
+	}
+	.waiting {
+		font-size: var(--text-2xs);
 	}
 	.switch:hover {
 		color: var(--red);

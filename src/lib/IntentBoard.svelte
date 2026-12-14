@@ -144,7 +144,9 @@
 							/>
 						</div>
 					{/if}
-					{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}
+					{#each inColumn(s).filter(
+						(i) => s !== 'proposal' || i.needs_decision || !carried.includes(i.id)
+					) as i (i.id)}
 						{@const c = s === 'live' ? undefined : board.claimOf(i.id, now)}
 						{@const status = cardStatus(i, !!c, now, !!board.tasks[i.id])}
 						{@const facts = i.pr_number ? board.prs[i.pr_number] : undefined}
