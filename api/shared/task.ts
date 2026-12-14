@@ -63,8 +63,36 @@ export const underWay = (s: TaskState) =>
 export const agentLabel = (agent: string) =>
 	agent.startsWith('session:') ? `session ${agent.slice('session:'.length)}` : 'cloud worker';
 
-/** One line for the card and the answer. Null once a task is withdrawn. */
-export function taskText(t: TaskFacts, now = Date.now()): string | null {
+/** A claim runs out this long after the last call of the session that holds it. */
+export const LEASE_MS = 10 * 60_000;
+const SILENT_MS = 15 * 60_000;
+
+/** The last sign of life: the session's last call, or the moment it was started or told. */
+export const lastSign = (t: TaskFacts) =>
+	t.held && t.expires_at
+		? Date.parse(t.expires_at) - LEASE_MS
+		: Date.parse(t.sent_at ?? t.created_at);
+
+/** Shown only. Nothing is restarted or taken away for it. */
+export function silentSince(t: TaskFacts, now = Date.now()): string | null {
+	const state = taskState(t, now);
+	const at = lastSign(t);
+	const speaks = state === 'working' || (state === 'submitted' && !!t.sent_at);
+	return speaks && now - at > SILENT_MS ? new Date(at).toISOString() : null;
+}
+
+/** One line for the card and the answer. Null once a task is withdrawn. clock writes a time. */
+export function taskText(
+	t: TaskFacts,
+	now = Date.now(),
+	clock: (iso: string) => string = (iso) => iso
+): string | null {
+	const says = stateText(t, now);
+	const silent = silentSince(t, now);
+	return says && silent ? `${says}, silent since ${clock(silent)}` : says;
+}
+
+function stateText(t: TaskFacts, now: number): string | null {
 	const who = agentLabel(t.agent);
 	const state = taskState(t, now);
 	if (state === 'canceled') return null;

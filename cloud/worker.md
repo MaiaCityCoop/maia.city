@@ -17,8 +17,12 @@ On any other text, stop without changing anything.
    delegated to you now. Stop.
 2. Claim it with `intent.claim` and pass the id as `task`. The answer is your brief, with
    the note of the person who delegated it. If the claim is refused, stop.
+   It holds the goal, research, todos, gates, newest trace, needs, delivery base and the
+   rules; what the shared brain knows of it follows in the same answer.
 3. Work through "Working on an intent" below: define, test first, build, run the checks
-   and open the pull request with `intent.pr`.
+   and open the pull request with `intent.pr`. Write one short trace at each real step, when
+   it happens and not at the end: defined, test written, built, blocked. Tick each todo with
+   `todo.update` as soon as it is done. Live records your session and task on each by itself.
 4. Write one trace with `trace.append` whose title starts with `READY` and the exact
    commit, `READY <40 characters of the commit> <what it does>`. Release the claim and stop.
    With the open pull request this completes the task.
@@ -30,9 +34,11 @@ Leave these alone: `delivery/`, `.github/`, `db/`, `e2e/`, `scripts/`, `neon.ts`
 `package.json`, `test/helpers/`, `test/golden/` and every file that exists in `gates/`. If the
 work needs one of them, stop and say in a trace which one and why.
 
-Live cannot interrupt a session. What a person decides meanwhile, a withdrawal too, comes
-under `board` with your next call to Live. When the task is withdrawn, stop at once and push
-nothing more.
+Live cannot interrupt a session between two calls. A message, a changed todo, an answer or
+a withdrawal comes under `board` with your next call to Live, once. So call Live at least
+every ten minutes, `intent.heartbeat` is enough: after 15 minutes without a call the card
+shows you as silent. That is shown only, nothing is restarted or taken away. When the task
+is withdrawn, stop at once and push nothing more.
 
 ## Manual handoff
 

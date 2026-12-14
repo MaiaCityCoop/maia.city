@@ -3,6 +3,9 @@ import { assertRevisionEditable, CAN_ASK, REVISION_FROM } from './delivery';
 // heartbeats; nobody else may take it meanwhile. The token rises with every new holder, so
 // a holder whose lease lapsed is fenced out once someone else has taken over.
 import * as z from 'zod';
+import { DEFAULT_PROJECT } from '../brain';
+import { underWay } from '../shared';
+import { activeTask } from './tasks';
 import { HOLDABLE } from '../intent-lifecycle';
 import { editing, intentKey, intentId, LEASE_S, holderOf } from './intent-edit';
 import { acceptTask } from './delegate';
@@ -36,9 +39,21 @@ async function briefOf(ctx: OpContext, id: string) {
 		trace: full.trace
 			.slice(0, BRIEF_TRACE)
 			.map(({ kind, title, outcome, at }) => ({ kind, title, outcome, at })),
-		trace_count: full.trace.length
+		trace_count: full.trace.length,
+		needs: ((await waitsOf(ctx, [id])).get(id) ?? []).map(({ name, level, state }) => ({
+			name,
+			level,
+			state
+		})),
+		// I-459: whoever was handed the intent gets the rules and the brain's wake with it. Others were
+		// told on connect.
+		...(full.task && underWay(full.task.state) && { rules: await rulesFor(ctx) })
 	};
 }
+
+// Lazily: the text is read through ops, which load this registry.
+const rulesFor = async (ctx: OpContext) =>
+	(await import('../mcp-brief')).connectText(ctx, ctx.user, DEFAULT_PROJECT);
 
 type Claim = { token: number; expires_at: string };
 
@@ -78,7 +93,7 @@ export const claimOps = [
 			const { id, claim } = await transaction(ctx, async (ctx) => {
 				const id = await intentId(ctx, i.intent);
 				const intent = await claimable(ctx, id);
-				await acceptTask(ctx, id, i.task);
+				const task = await acceptTask(ctx, id, i.task);
 				const holder = holderOf(ctx);
 				const [before] = await ctx.db.query<{
 					holder: string | null;
@@ -104,7 +119,8 @@ export const claimOps = [
 						ctx.user.agent ? (ctx.user.client ?? null) : null,
 						ctx.user.name,
 						ctx.user.id,
-						i.lease_s ?? LEASE_S
+						// A delegated task's lease is always the short one, so its end says when it last called.
+						task ? LEASE_S : (i.lease_s ?? LEASE_S)
 					]
 				);
 				if (!c) throw new OpError(403, 'claimed');
@@ -150,7 +166,12 @@ export const claimOps = [
 					`UPDATE claim SET expires_at = statement_timestamp() + make_interval(secs => $4)
 				 WHERE intent_id = $1 AND holder = $2 AND token = $3
 				 RETURNING token::int AS token, expires_at`,
-					[id, holderOf(ctx), i.token, i.lease_s ?? LEASE_S]
+					[
+						id,
+						holderOf(ctx),
+						i.token,
+						(await activeTask(ctx, id)) ? LEASE_S : (i.lease_s ?? LEASE_S)
+					]
 				);
 				if (!c) throw new OpError(403, 'not_holder');
 				return c;

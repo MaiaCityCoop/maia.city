@@ -16,7 +16,7 @@
 	import AsideMeta from './shell/AsideMeta.svelte';
 	import AsideSection from './shell/AsideSection.svelte';
 	import { useShell } from './shell/slots.svelte';
-	import { REPO, type IntentDetail } from './intents.svelte';
+	import { followIntent, REPO, type IntentDetail } from './intents.svelte';
 	import { activity, COLUMN_HINT, COLUMN_LABEL, COLUMNS, columnOf, STATE_LABEL } from './stages';
 
 	let {
@@ -74,6 +74,7 @@
 	}, 30_000);
 	onMount(() => {
 		void load.run();
+		return followIntent(name, load.run);
 	});
 	// I-196: the intent's name and title are the top bar; its facts, todos, gates and artifacts the
 	// right aside.
@@ -151,6 +152,7 @@
 					label: 'State',
 					value: status ?? `${STATE_LABEL[intent.state]} for ${ago(intent.state_since)}`
 				},
+				{ label: 'Agent', value: intent.task?.says ?? '' },
 				{ label: 'Revision', value: intent.revision_head ? short(intent.revision_head) : '' },
 				{
 					label: 'Snapshot',
