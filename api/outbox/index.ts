@@ -12,6 +12,7 @@ import { stories } from './stories';
 import { thumbnails } from './thumbnails';
 import { zernio } from './zernio';
 
+export { type DeliveryWrite } from './delivery';
 export { BUDGET, PENDING_WRITE, VALID_REQUEST, type GithubWrite } from './github';
 export { type Failure, failureOf } from './failure';
 

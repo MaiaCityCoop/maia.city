@@ -27,7 +27,7 @@ on:
 permissions: {}
 jobs:
   contract:
-    if: github.ref == 'refs/heads/main' && !inputs.signature
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.signature }}
     uses: ./.github/workflows/neon-contract.yml
     permissions: { contents: read }
     secrets:

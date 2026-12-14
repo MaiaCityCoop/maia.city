@@ -315,7 +315,11 @@ export async function run(
 		}
 		if (!moved) break;
 	}
-	const steps = await advance(ctx);
+	// A delivery that cannot go on never holds back mail or billing.
+	const steps = await advance(ctx).catch((error: unknown) => {
+		log('error', 'delivery.advance_failed', { error });
+		return [];
+	});
 	return { ...counts, steps, outbox: await drainJob(ctx) };
 }
 

@@ -7,8 +7,10 @@ const { sql, ctx, provide, recorder, activate, start, signature, run } = live;
 
 let started: DeliveryStep[] = [];
 let answer: () => Promise<string> = async () => String(7000 + started.length);
+let main = live.runner;
 const forge = {
 	...recorder.forge,
+	history: async () => [main],
 	start: async (step: DeliveryStep) => {
 		started.push(step);
 		return answer();
@@ -21,6 +23,12 @@ const pass = async () => {
 	await drain(ctx);
 	return steps;
 };
+const liveStep = async (snapshot: string) => {
+	const [{ receipt }] = await sql('select receipt from delivery.release where snapshot=$1', [
+		snapshot
+	]);
+	return `live:${snapshot}:${receipt.slice(0, 12)}`;
+};
 const later = (minutes: number) =>
 	sql(
 		`update forge_outbox set sent_at=sent_at-make_interval(mins=>$1),
@@ -30,6 +38,7 @@ const later = (minutes: number) =>
 beforeEach(() => {
 	provide('forge', forge);
 	started = [];
+	main = live.runner;
 	answer = async () => String(7000 + started.length);
 });
 
@@ -71,7 +80,7 @@ test('a change drives itself to the signature, and from the signature to live', 
 
 	const { release, response } = await signature();
 	await run('release.sign', { release, response });
-	expect(await pass()).toEqual([`live:${job.snapshot}#1`]);
+	expect(await pass()).toEqual([`${await liveStep(job.snapshot)}#1`]);
 	const [{ receipt }] = await sql('select receipt from delivery.release where snapshot=$1', [
 		job.snapshot
 	]);
@@ -117,16 +126,16 @@ test('a red result, a lost answer and a refusal never start anything twice', asy
 	answer = async () => {
 		throw Error('github /repos/x/actions/workflows/delivery.yml/dispatches: 422 not yet');
 	};
-	expect(await pass()).toEqual([`live:${job.snapshot}#1`]);
+	expect(await pass()).toEqual([`${await liveStep(job.snapshot)}#1`]);
 	answer = async () => '8002';
 	await later(1);
 	expect(await pass()).toEqual([]);
 	expect(started.map((s) => s.operation)).toEqual(['next', 'next', 'live', 'live']);
 	const rows = await sql(
-		"select key,sent_at is not null as sent from forge_outbox where key like 'live:'||$1||'#%'",
+		"select key,sent_at is not null as sent from forge_outbox where key like 'live:'||$1||':%'",
 		[job.snapshot]
 	);
-	expect(rows).toEqual([{ key: `live:${job.snapshot}#1`, sent: true }]);
+	expect(rows).toEqual([{ key: `${await liveStep(job.snapshot)}#1`, sent: true }]);
 	await job.observe();
 });
 
@@ -153,10 +162,99 @@ test('a live deployment that already began is never started, even without its re
 	await began('started');
 	expect(await pass()).toEqual([]);
 	await began('unused');
-	expect(await pass()).toEqual([`live:${job.snapshot}#1`]);
+	expect(await pass()).toEqual([`${await liveStep(job.snapshot)}#1`]);
 	await began('started');
 	await job.observe();
 	expect(started.map((s) => s.operation)).toEqual(['live']);
+});
+
+test('a verified change goes to next before the following one is verified', async () => {
+	const job = await start('6');
+	const { id } = await run('intent.create', { title: 'Arrives meanwhile', state: 'working' });
+	await sql('select delivery.admit($1,$2,$3)', [id, '5'.repeat(40), 'e'.repeat(64)]);
+	await job.finish();
+	expect(await pass()).toEqual([`next:${job.snapshot}#1`]);
+	expect((await run('pipeline.steps')).map((s: { step: string }) => s.step)).toEqual([
+		`next:${job.snapshot}`
+	]);
+	// A step that used up its starts blocks nothing: the next result may take its place.
+	await later(40);
+	await pass();
+	await later(40);
+	expect((await pass()).map((s) => s.split(':')[0])).toEqual(['publish']);
+	await sql("update delivery.change set state='superseded' where intent=$1", [id]);
+	await job.attest();
+});
+
+test('a renewed consent is a new step, and a deployment nobody confirmed is shown, not repeated', async () => {
+	const job = await start('4');
+	await job.finish();
+	await job.attest();
+	const { release, response } = await signature(`renew-${crypto.randomUUID()}`);
+	await run('release.sign', { release, response });
+	const first = await liveStep(job.snapshot);
+	expect(await pass()).toEqual([`${first}#1`]);
+	await later(40);
+	expect(await run('pipeline.steps')).toContainEqual(
+		expect.objectContaining({ step: first, stuck: true })
+	);
+	await sql('update delivery.release set receipt=$2 where snapshot=$1', [
+		job.snapshot,
+		'f'.repeat(64)
+	]);
+	const renewed = await liveStep(job.snapshot);
+	expect(await pass()).toEqual([`${renewed}#1`]);
+	expect(started.map((s) => s.signature)).toEqual([expect.any(String), 'f'.repeat(64)]);
+	await sql("update delivery.release set effects='started' where snapshot=$1", [job.snapshot]);
+	expect(await run('pipeline.steps')).toEqual([
+		expect.objectContaining({ step: renewed, stuck: false })
+	]);
+	await later(40);
+	expect(await pass()).toEqual([]);
+	expect(await run('pipeline.steps')).toEqual([
+		expect.objectContaining({ step: renewed, stuck: true })
+	]);
+	await job.observe();
+	expect(await run('pipeline.steps')).toEqual([]);
+});
+
+test('a moved main spends no start, and a refused start is not overtaken', async () => {
+	const job = await start('3');
+	await job.finish();
+	main = '0'.repeat(40);
+	expect(await pass()).toEqual([`next:${job.snapshot}#1`]);
+	expect(started).toEqual([]);
+	main = live.runner;
+	answer = async () => {
+		throw Error('github /repos/x: 403 refused');
+	};
+	await later(1);
+	expect(await pass()).toEqual([]);
+	await sql("update forge_outbox set not_before=now()+interval '1 hour' where sent_at is null");
+	await sql("update forge_outbox set parked_at=now()-interval '50 minutes' where sent_at is null");
+	expect(await pass()).toEqual([]); // GitHub's refusal outlasts the step's wait
+	answer = async () => '8003';
+	await later(1);
+	expect(await pass()).toEqual([]);
+	expect(started).toHaveLength(2);
+	await job.attest();
+});
+
+test('a delivery that cannot go on never holds back the other messages', async () => {
+	const { run: pass } = await import('../api/ops/actors');
+	const broken = {
+		...ctx,
+		db: {
+			...ctx.db,
+			transaction: async () => {
+				throw Error('delivery is broken');
+			}
+		}
+	};
+	expect(await pass(broken as typeof ctx, { budgetMs: 1 })).toMatchObject({
+		steps: [],
+		outbox: { failed: 0 }
+	});
 });
 
 test('pipeline.steps names a step that used up its starts', async () => {

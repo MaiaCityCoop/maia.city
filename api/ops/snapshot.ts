@@ -6,7 +6,7 @@ import { REVIEW_MEMBERS, assertApproved, type ReviewReader } from './admission';
 import { OpError } from './registry';
 import { deliveryWorkflow, snapshotWorkflow } from '../urls';
 import { z } from 'zod';
-import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY } from '../ci';
+import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY, CI_SUBJECT } from '../ci';
 import { digest, restore, verdicts, InvalidMeasurements, type Plan } from '../gates';
 
 const hex = z.string().regex(/^[0-9a-f]{64}$/);
@@ -153,7 +153,7 @@ async function receive(
 		const env = 'signature' in r ? 'live' : 'next';
 		if (
 			c.environment !== env ||
-			c.sub !== 'repo:' + CI_REPOSITORY + ':environment:' + env ||
+			c.sub !== CI_SUBJECT + ':environment:' + env ||
 			c.run_attempt !== '1' ||
 			!/^[1-9][0-9]{0,18}$/.test(c.run_id) ||
 			c.run_id === r.verifier

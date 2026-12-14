@@ -33,7 +33,9 @@ test('only the observer job is heard, called by the delivery run or started by h
 		{ ...called, event_name: 'push' },
 		{ ...called, run_attempt: '2' },
 		{ ...called, environment: 'live' },
-		{ ...called, repository: 'someone/fork' }
+		{ ...called, repository: 'someone/fork' },
+		{ ...called, sub: 'repo:MaiaCityCoop/maia.city:environment:next' },
+		{ ...called, sub: 'repo:MaiaCityCoop@179935835/maia.city@1:environment:next' }
 	])
 		expect(await heard(forged)).toBe(401);
 	expect(await sql('select snapshot from delivery.stage_evidence')).toEqual([]);
