@@ -205,3 +205,22 @@ test('the page draws the list above the goal, and its side column lists no gates
 	expect(page).toMatch(/<DoneWhen \{intent\} \{onGate\} \/>\s*<IntentNotes \{intent\} \/>/);
 	expect(page).not.toMatch(/GateRow|SKILLS|intent\??\.gates/);
 });
+
+test('the arrow of a row is drawn, and stays on the row whatever wraps beside it', () => {
+	const { html } = draw({
+		todos: Array.from({ length: 9 }, (_, n) => todo(n, { done: true, proofs: n ? [] : ['g1'] })),
+		gates: [gate(1), gate(2)],
+		checks: { ...checks, state: 'failed', at, failures: 1, failed: [failure(9)] }
+	});
+	const rows = html.match(/<summary[\s\S]*?<\/summary>/g) ?? [];
+	// A proof, one that proves no step, the folded todos, the failed general checks.
+	expect(rows).toHaveLength(4);
+	for (const row of rows)
+		expect(row).toMatch(/class="opens[^"]*">\s*<svg[^>]*>\s*<path d="M9 6l6 6-6 6"/);
+	const css = readFileSync('src/lib/DoneWhen.svelte', 'utf8');
+	expect(css).toMatch(/\n\tsummary \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/);
+	expect(css).toMatch(
+		/\.proof > summary \{[^}]*grid-template-columns: auto minmax\(0, 1fr\) auto;/
+	);
+	expect(/\n\tsummary \{([^}]*)\}/.exec(css)![1]).not.toContain('wrap');
+});

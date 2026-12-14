@@ -46,11 +46,13 @@
 	<details class={also ? 'proof also' : 'proof'} data-state={state}>
 		<summary class="focus-row">
 			<span class="mark radius-circle"></span>
-			<span class="what">{g.title}</span>
-			<span class="state text-sm">
-				{STATE_WORD[state]}{#if (state === 'passed' || result) && checks?.at}
-					<span class="at">, {stamp(checks.at)} UTC</span>
-				{/if}
+			<span class="line">
+				<span class="what">{g.title}</span>
+				<span class="state text-sm">
+					{STATE_WORD[state]}{#if (state === 'passed' || result) && checks?.at}
+						<span class="at">, {stamp(checks.at)} UTC</span>
+					{/if}
+				</span>
 			</span>
 			{@render opens()}
 			{#if state === 'failed' && result}
@@ -193,7 +195,6 @@
 	.opens {
 		display: grid;
 		align-self: center;
-		margin-left: auto;
 		color: var(--muted);
 		transition: transform 0.15s ease;
 	}
@@ -201,8 +202,7 @@
 		transform: rotate(90deg);
 	}
 	.reason {
-		flex: 1 1 100%;
-		padding-left: 1.7rem;
+		grid-column: 2 / -1;
 		color: var(--red);
 		overflow-wrap: anywhere;
 	}
@@ -214,14 +214,23 @@
 	.under {
 		padding-left: 1.7rem;
 	}
+	/* The text takes what is left and wraps within it; the arrow keeps its own column. */
 	summary {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 0.1rem 0.6rem;
 		padding: 0.35rem 0;
 		cursor: pointer;
 		list-style: none;
+	}
+	.proof > summary {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
+	.line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.1rem 0.6rem;
 	}
 	summary::-webkit-details-marker {
 		display: none;

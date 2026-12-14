@@ -8,6 +8,7 @@
 	import Dashboard from '#lib/Dashboard.svelte';
 	import GateLibrary from '#lib/GateLibrary.svelte';
 	import GateView from '#lib/GateView.svelte';
+	import IntentDetail from '#lib/IntentDetail.svelte';
 	import Landing from '#lib/Landing.svelte';
 	import MaiaChat from '#lib/MaiaChat.svelte';
 	import NavPill from '#lib/NavPill.svelte';
@@ -257,17 +258,14 @@
 				{:else if view === 'artifacts'}
 					<ArtifactLibrary onOpen={(r) => go({ v: 'artifacts', r })} />
 				{:else if route.i}
-					<!-- I-463: the intent page is its own chunk, fetched when opened. -->
-					{#await import('#lib/IntentDetail.svelte') then { default: IntentDetail }}
-						{#key route.i}
-							<IntentDetail
-								name={route.i}
-								onClose={() => go({ v: 'intents' })}
-								onGate={(g) => go({ v: 'gates', g })}
-								onIntent={(i) => go({ v: 'intents', i })}
-							/>
-						{/key}
-					{/await}
+					{#key route.i}
+						<IntentDetail
+							name={route.i}
+							onClose={() => go({ v: 'intents' })}
+							onGate={(g) => go({ v: 'gates', g })}
+							onIntent={(i) => go({ v: 'intents', i })}
+						/>
+					{/key}
 				{:else}
 					{#await import('#lib/IntentBoard.svelte') then { default: IntentBoard }}
 						<IntentBoard onOpen={(i) => go({ v: 'intents', i })} />
