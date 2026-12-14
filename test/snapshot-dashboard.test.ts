@@ -182,5 +182,16 @@ test('a card only ever moves right on its way to live', async () => {
 	const way = ['building', 'verifying', 'ready to sign', 'deploying', 'live'].map((phase) =>
 		COLUMNS.indexOf(columnOf({ state: 'working', phase }, false) as (typeof COLUMNS)[number])
 	);
-	expect(way).toEqual([1, 2, 3, 4, 5]);
+	expect(way).toEqual([1, 3, 4, 5, 6]);
+	// I-462: READY brings it to Reviewing, findings keep it there, and no failed check takes it back.
+	const stays = [
+		{ state: 'working', reviewing: 'ready' },
+		{ state: 'working', reviewing: 'approved' },
+		{ state: 'working', reviewing: 'ready', phase: 'building', revision_state: 'ready' },
+		{ state: 'working', reviewing: 'ready', phase: 'building', revision_state: 'failed' }
+	] as const;
+	expect(stays.map((i) => columnOf(i, false))).toEqual(['reviewing', 'merged', 'merged', 'merged']);
+	// Work that was begun is no idea again when its claim ends.
+	expect(columnOf({ state: 'idea', worked: true }, false)).toBe('working');
+	expect(columnOf({ state: 'idea' }, false)).toBe('idea');
 });

@@ -1,3 +1,4 @@
+import { agentName } from '../principal';
 import * as z from 'zod';
 import { intentKey, intentId, fenced, title, type Write, TXID, intentsAmong } from './intent-edit';
 import { unproved } from './intent-checks';
@@ -39,7 +40,7 @@ export async function appendTrace(
 		                      subject, cause, correlation, data)
 		   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $10, $11, $12, coalesce($13, ${OWN_TASK}), $14::jsonb) RETURNING id
 		 ), r AS (
-		   INSERT INTO ref (from_id, rel, to_id) SELECT $1, 'about', unnest($9::uuid[]) RETURNING 1
+		   INSERT INTO ref (from_id, rel, to_id) SELECT DISTINCT $1::uuid, 'about', unnest($9::uuid[]) RETURNING 1
 		 ) SELECT (SELECT id FROM t) AS id, ${TXID}`,
 		[
 			id,
@@ -53,7 +54,7 @@ export async function appendTrace(
 			ctx.user.session ?? t.session ?? null,
 			ctx.user.name,
 			t.about,
-			ctx.user.agent ? (ctx.user.client ?? null) : null,
+			ctx.user.agent ? agentName(ctx.user) : null,
 			t.subject ?? null,
 			t.cause ?? null,
 			t.correlation ?? null,

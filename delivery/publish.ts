@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { snapshotInputs, runtimeDigests } from './runtime';
-import { plan, restore } from '../api/gates/snapshot';
+import type { Bound } from '../api/gates/snapshot';
 import { checkout } from './checkout';
 import { composeNext } from './compose';
 
@@ -38,21 +38,13 @@ export function gitPublisher(
 	const validate = (tip: string) => {
 		if (!/^[a-f0-9]{40}$/.test(tip)) throw Error('Invalid candidate');
 	};
-	const inspect = async (tip: string, policy: string, role?: 'base') => {
+	const inspect = async (tip: string, checks: Bound[], role?: 'base') => {
 		validate(tip);
 		const {
 			rows: [current]
-		} = await db.query(
-			`select s.runner,s.policy,p.required::text[] as required,
- jsonb_agg(jsonb_build_object('key',o.key,'mount',o.mount,'path',o.location,'check',o.spec)) as definitions
- from delivery.stream s join delivery.policy p on p.digest=s.policy
- join delivery.obligation o on o.key=any(p.required)
- where s.policy=$1 group by s.runner,s.policy,p.required`,
-			[policy]
-		);
+		} = await db.query<{ runner: string }>('select runner from delivery.stream');
 		if (!current || (expectedRunner && current.runner !== expectedRunner))
 			throw Error('Missing Live policy');
-		const { protected: checks } = restore({ ...current, extra: [] });
 		const ws = mkdtempSync(join(tmpdir(), 'maia-inventory-'));
 		try {
 			git('clone', '--shared', '--no-checkout', '--', root, ws);
@@ -60,7 +52,7 @@ export function gitPublisher(
 			const inventory = checkout(ws, tip, undefined, checks);
 			return {
 				accept: verifySupport(ws, tip, checks, root, current.runner, role),
-				plan: plan(checks, inventory),
+				inventory,
 				inputs: snapshotInputs(ws, current.runner, runtime)
 			};
 		} finally {

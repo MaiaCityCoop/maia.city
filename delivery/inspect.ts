@@ -117,7 +117,7 @@ export async function inspect(db: Pool) {
  ), pins as (
    select j.id, jsonb_build_object('snapshot',j.id::text,'candidate',j.candidate,
     'manifest',j.manifest,'artifact',j.artifact,'verifier',j.run_id) as data
-   from delivery.snapshot j join delivery.stream s on s.policy=j.policy and s.runner=j.runner_sha
+   from delivery.snapshot j join delivery.stream s on s.runner=j.runner_sha
    where j.state='green' and j.attempt='1' and j.requested_at is not null and j.run_id is not null
      and not exists(select from public.release where state='pending')
  )

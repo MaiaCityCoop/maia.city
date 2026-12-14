@@ -4,6 +4,10 @@ import { rejects } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { deployArchive } from '../delivery/deploy-host';
 import { rehearsal } from './helpers/deploy-host';
+import { memoryNeon, pointerDatabase } from './helpers/memory-neon';
+import { doorKey } from '../api/door';
+import { LIVE_API_URL, NEXT_API_URL } from '../api/urls';
+import { readActive } from '../delivery/pointer';
 import {
 	cpSync,
 	readFileSync,
@@ -123,6 +127,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 			1,
 			createHash('sha256').update(bytes).digest('hex')
 		);
+		const live = (id: string) => selectAuthorization(db, 'live', id);
 		const checked = (env: 'live' | 'next', use: Parameters<typeof withDeploymentPreflight>[5]) =>
 			withDeploymentPreflight(db, env, snapshot, path, dir, use);
 		const forbidden = async () => {
@@ -152,6 +157,14 @@ async function signedPackage(seed: string, wrongSite = false) {
 			async (plan, auth, signal) => {
 				expect(signal.aborted).toBe(false);
 				root = plan.root;
+				// I-467: the deployment migrates this same database on live. While it runs it may hold its
+				// own place in line, and nothing a migration of the delivery schema would wait for.
+				const held = await sql(
+					`select l.locktype, c.relname from pg_locks l left join pg_class c on c.oid=l.relation
+ left join pg_namespace n on n.oid=c.relnamespace
+ where l.granted and (l.locktype='advisory' or n.nspname='delivery')`
+				);
+				expect(held).toEqual([{ locktype: 'advisory', relname: null }]);
 				await rejects(checked('next', forbidden), /target busy/);
 				expect(existsSync(join(root, 'dist/fn/index.mjs'))).toBe(true);
 				cpSync(join(plan.root, 'db'), join(dir, 'db'), { recursive: true });
@@ -299,7 +312,43 @@ async function signedPackage(seed: string, wrongSite = false) {
 			}
 			return result;
 		};
-		if (!wrongSite) expect((await rehearse('next')).health).toBe(stage.details.health);
+		// The same delivery through the front door (I-461): the real policy, pointer, guard and order.
+		const throughDoor = async (target: 'next' | 'live', revokeAt = 0) => {
+			const pointer = await pointerDatabase();
+			const { host, calls } = sample(target);
+			const city = memoryNeon(pointer, target === 'live' ? LIVE_API_URL : NEXT_API_URL, target);
+			const order: string[] = [];
+			const { execute, review } = host;
+			host.front = city.front;
+			host.review = async (req) => {
+				order.push('confirm');
+				const revoked = order.filter((o) => o === 'confirm').length === revokeAt;
+				return revoked ? new Response(null, { status: 409 }) : review(req);
+			};
+			host.execute = async (command) => {
+				const reply = await execute(command);
+				if (command.args.includes('push')) order.push('site');
+				if (command.args.includes('api/migrate.ts')) order.push('migrate');
+				if (command.args[0] === 'deploy') {
+					order.push('install');
+					await city.install(command.cwd, command.env, (from) => doorKey(from, target));
+				}
+				return reply;
+			};
+			const done = await deployArchive(db, target, snapshot, path, host).then(
+				() => 'delivered',
+				(error: Error) => error.message
+			);
+			return { done, order, calls, served: await city.served(), active: await readActive(pointer) };
+		};
+		if (!wrongSite) {
+			expect((await rehearse('next')).health).toBe(stage.details.health);
+			const { done, served, active, calls } = await throughDoor('next');
+			expect([done, served]).toEqual(['delivered', seed]);
+			expect(active).toMatchObject({ slot: 'apia', commit: candidate });
+			for (const { args, env } of calls)
+				if (args[0] !== 'deploy') expect(env.MAIA_DOOR_KEY).toBeUndefined();
+		}
 		const evidence = await attest({ report: stage, runId: '991' + snapshot });
 		const { receipt } = await run('release.sign', await signature('credential-' + seed));
 		if (wrongSite) {
@@ -320,6 +369,35 @@ async function signedPackage(seed: string, wrongSite = false) {
 			})
 		).toBe('accepted');
 		expect(existsSync(root)).toBe(false);
+
+		// I-467: a consent renewed while the job runs is as valid as the first, but not the one this job
+		// began with. It stops at its next look, and goes on only under what it started with.
+		await checked('live', async (_plan, auth, _signal, confirm) => {
+			await confirm();
+			const [now] = await sql(
+				'select receipt,nonce,signed_payload,signed_by,credential_id,assertion from delivery.release where snapshot=$1',
+				[snapshot]
+			);
+			const put = (nonce: string, signature: string) =>
+				sql('update delivery.release set nonce=$2,receipt=$3 where snapshot=$1', [
+					snapshot,
+					nonce,
+					signature
+				]);
+			const renewed = digest('live-signature', [
+				digest('live-release', now.signed_payload),
+				'renewed',
+				now.signed_by,
+				now.credential_id,
+				now.assertion
+			]);
+			await put('renewed', renewed);
+			const fresh = await live(snapshot);
+			expect<unknown>(fresh).toEqual({ ...auth, signature: renewed });
+			await rejects(confirm(), /Deployment authorization changed/);
+			await put(now.nonce, now.receipt);
+			await confirm();
+		});
 
 		// Approval can disappear after signing, or between setup and the first write.
 		for (const revokeAt of [1, 2, 3, 4, 5]) {
@@ -408,6 +486,16 @@ async function signedPackage(seed: string, wrongSite = false) {
 			expect(blocked.calls).toHaveLength(0);
 			await sql('update delivery.release set consent=$1 where snapshot=$2', [consent, snapshot]);
 		}
+		// Through the door the signature is asked for once more, right before the switch.
+		const signed = await throughDoor('live');
+		expect([signed.done, signed.served]).toEqual(['delivered', seed]);
+		expect(signed.order).toEqual(
+			'confirm confirm migrate confirm install confirm install confirm site confirm'.split(' ')
+		);
+		const withdrawn = await throughDoor('live', 4);
+		expect(withdrawn.done).toMatch(/withdrawn/);
+		expect(withdrawn.order.filter((o) => o === 'install')).toHaveLength(1); // beside the old one
+		expect([withdrawn.active, withdrawn.served]).toEqual([null, '0']);
 		// Only authenticated observation can consume the pending deployment.
 		expect(await rehearse('live')).toMatchObject({ signature: receipt, artifact });
 		await sql('select delivery.observe($1,$2,$3,$4)', [snapshot, candidate, artifact, evidence]);

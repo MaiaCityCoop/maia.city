@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { getAdapters } from './adapters';
+import { allowed } from './arrivals';
 import { githubCiKeys, verifyCiToken } from './ci';
 import { config } from './config';
 import { relayRequest, relayResponse } from './cookie-relay';
@@ -166,6 +167,7 @@ app.all('/mcp', async (c) => {
 	// Agents act with the caller's role here, and only admins get MCP at all.
 	if (!may(user, 'mcp.use'))
 		return c.json({ error: 'forbidden', reason: 'MCP is for admins only' }, 403);
+	await allowed(user);
 	// Loaded on first use: the MCP SDK evaluates zod schemas at import time.
 	const { handleMcp } = await import('./mcp');
 	return handleMcp(c.req.raw, user);
@@ -201,7 +203,8 @@ app.post('/ci/:name', async (c) => {
 			keys,
 			config.github.acceptSnapshots && c.req.param('name') === 'snapshot.stage'
 				? runtime.ports.forge
-				: null
+				: null,
+			runtime.files
 		);
 	const ci = await verifyCiToken(c.req.header('authorization'), keys);
 	return c.json(

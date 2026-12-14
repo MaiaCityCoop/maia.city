@@ -146,6 +146,7 @@
 				},
 				{ label: 'Agent', value: intent.task?.says ?? '' },
 				{ label: 'Asked by', value: (intent.task?.says && intent.task.asked_by) || '' },
+				{ label: 'Review', value: intent.review?.says ?? '' },
 				{ label: 'Revision', value: intent.revision_head ? short(intent.revision_head) : '' },
 				{
 					label: 'Snapshot',

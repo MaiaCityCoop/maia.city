@@ -35,17 +35,24 @@ export function principlesOf(goal: string): string | null {
 	return text ? text : null;
 }
 
+/** What a change replaces: recorded once it applied, the version in force until then. */
+export const BEFORE = {
+	def_hash:
+		"CASE WHEN c.applied_at IS NULL THEN CASE WHEN g.state='active' THEN g.def_hash END ELSE c.prev_def_hash END",
+	state: 'CASE WHEN c.applied_at IS NULL THEN g.state ELSE c.prev_state END'
+};
+
 /** I-272: what each intent carries beyond the signed record, for the person reviewing it. */
 const REVIEW_COLUMNS = `i.id, i.goal, i.created_at,
 	(SELECT coalesce(json_agg(json_build_object('name', 'G-' || g.seq, 'rule', d.rule,
 	        'tolerance', d.tolerance, 'prev_rule', p.rule, 'prev_tolerance', p.tolerance,
-	        'security_changed', c.prev_state = 'active' AND c.def_hash <> c.prev_def_hash
+	        'security_changed', ${BEFORE.state} = 'active' AND c.def_hash IS DISTINCT FROM ${BEFORE.def_hash}
 	          AND EXISTS (SELECT 1 FROM skill s WHERE s.id = g.skill_id AND s.name = 'Security'))
 	        ORDER BY g.seq), '[]')
 	   FROM gate_change c JOIN gate g ON g.id = c.gate_id
 	   LEFT JOIN gate_def d ON d.gate_id = c.gate_id AND d.def_hash = c.def_hash
-	   LEFT JOIN gate_def p ON p.gate_id = c.gate_id AND p.def_hash = c.prev_def_hash
-	  WHERE c.intent_id = i.id AND c.applied_at IS NOT NULL) AS rules,
+	   LEFT JOIN gate_def p ON p.gate_id = c.gate_id AND p.def_hash = ${BEFORE.def_hash}
+	  WHERE c.intent_id = i.id) AS rules,
 	(SELECT count(*)::int FROM ref r JOIN trace t ON t.id = r.from_id
 	  WHERE r.to_id = i.id AND r.rel = 'about' AND t.title LIKE 'Fix round%') AS fix_rounds,
 	(SELECT count(*)::int FROM ref r JOIN trace t ON t.id = r.from_id
@@ -106,9 +113,6 @@ async function pathsFor(ctx: OpContext, { base, head }: Shown, budget: { left: n
 		return null;
 	}
 }
-
-/** The paths one change touched, or null when they cannot be read. */
-export const changedPaths = (ctx: OpContext, i: Shown) => pathsFor(ctx, i, { left: 1 });
 
 /** I-272: each intent with its principles, gate rules, touched areas and numbers. */
 export async function reviewed(ctx: OpContext, intents: Shown[]) {

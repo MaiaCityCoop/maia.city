@@ -24,6 +24,32 @@ export async function until<T>(
 	throw Error('Waited too long');
 }
 
+// Poll at a fixed cadence while the previous version is draining. Only a
+// successful probe may finish the wait. Abort leftover requests on exit.
+export async function untilReady<T>(
+	probe: (signal: AbortSignal) => Promise<T>,
+	host: { wait: (signal: AbortSignal) => Promise<void> },
+	signal: AbortSignal
+) {
+	const stop = new AbortController();
+	const active = AbortSignal.any([signal, stop.signal]);
+	const { promise, resolve } = Promise.withResolvers<T>();
+	try {
+		for (let i = 0; i < 90; i++) {
+			active.throwIfAborted();
+			void probe(active).then(resolve, () => {});
+			const result = await Promise.race([promise.then((value) => ({ value })), host.wait(active)]);
+			if (result) {
+				active.throwIfAborted();
+				return result.value;
+			}
+		}
+		throw Error('Deployment did not become ready');
+	} finally {
+		stop.abort();
+	}
+}
+
 /**
  * While Neon switches, the old version still answers now and then, so one right answer may be luck.
  * This takes five in a row, a second apart, then the check, then one more: about five seconds. Any

@@ -26,6 +26,32 @@ export async function intentId(ctx: DbContext, key: z.infer<typeof intentKey>): 
 export const lockIntent = (t: OpContext, id: string) =>
 	t.db.query('SELECT id FROM intent WHERE id = $1 FOR UPDATE', [id]);
 
+/** The rows of several intents, always in the same order, so no two who lock them wait for each other. */
+export const lockIntents = (t: Pick<OpContext, 'db'>, ids: string[]) =>
+	t.db.query('SELECT id FROM intent WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [
+		[...new Set(ids)]
+	]);
+
+/**
+ * I-462: the lock of everyone who can make an approval void: a READY, a verdict, a withdrawal, a later
+ * commit. Whoever relies on approvals takes the same rows (lockIntents) and reads the facts after it:
+ * admission, staging, the challenge and the signature. So one of the two is first and the other sees
+ * it. Once a release is signed, nothing in it can be made void any more until it is live.
+ */
+export async function lockApproval(t: OpContext, id: string) {
+	await lockIntent(t, id);
+	const [signed] = await t.db.query(
+		`SELECT 1 FROM delivery.release r CROSS JOIN LATERAL jsonb_to_recordset(r.members) AS m(intent uuid)
+		 WHERE r.receipt IS NOT NULL AND r.observed IS NULL AND m.intent = $1 LIMIT 1`,
+		[id]
+	);
+	if (signed)
+		throw new OpError(
+			400,
+			'signed: the owner signed the release this intent is in, and it is being installed. Nothing in it changes until it is live. What is missing is a new intent'
+		);
+}
+
 /** Notes on the intent whether an agent has it. */
 export const assign = (ctx: OpContext, id: string, to: 'claude' | null) =>
 	ctx.db.query(

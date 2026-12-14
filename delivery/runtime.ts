@@ -51,13 +51,13 @@ export function runnerRuntime() {
 export function verifyManifest(
 	ws: string,
 	expected: string,
-	{ checks, protectedCount }: SnapshotAssignment,
+	{ checks, protectedCount, old = [] }: SnapshotAssignment,
 	inventory: Bound[],
 	actual = runnerRuntime()
 ) {
 	if (!Number.isSafeInteger(protectedCount) || protectedCount < 1 || protectedCount > checks.length)
 		throw Error('Invalid protected count');
-	const p = plan(checks.slice(0, protectedCount), inventory);
+	const p = plan(checks.slice(0, protectedCount), inventory, old);
 	const ordered = [...p.protected, ...p.candidate];
 	if (ordered.length !== checks.length || ordered.some((c, i) => c.key !== checks[i].key))
 		throw Error('Unexpected verification assignment');

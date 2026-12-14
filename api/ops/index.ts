@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { authorize, authorizeCi, checkOp, forAgents, isSystem, listedFor } from '../access';
+import { allowed } from '../arrivals';
 import { config } from '../config';
 import { getAdapters, type Runtime } from '../adapters';
 import type { CiClaims } from '../ci';
@@ -7,16 +8,17 @@ import type { User } from '../identity';
 import { type Inbound, type Provider, verifyInbound } from '../inbound';
 import { JOBS } from '../jobs';
 import { log } from '../log';
-import { systemPrincipal } from '../principal';
+import { LIVE, systemPrincipal } from '../principal';
 import { fencedForAgents, fencedOutside } from '../brain';
 import { agentBrainOps } from './brain-agent';
 import { contentPublishOps } from './content-publish';
 import { brainViewOps } from './brain-view';
 import { contentOps } from './content';
 import * as modules from './modules';
-import { logRun, takeSlot } from './job-runs';
+import { beginRun, endRun, takeSlot } from './job-runs';
 import { observed } from './observe';
 import { OpError, type Emit, type Op, type OpContext } from './registry';
+import { found, perform } from './run';
 
 /** The stories app's ops (I-126, I-128), named stories.* since I-139. */
 const storiesOps = [...contentOps, ...contentPublishOps] as Op[];
@@ -37,8 +39,7 @@ export const isMutation = (name: string) => byName.get(name)?.kind === 'mutation
  * refused op is refused whole and its kind is told only to who may run it. Answers its kind.
  */
 export function kindFor(name: string, user: User) {
-	const op = byName.get(name);
-	if (!op) throw new OpError(404, 'unknown_op');
+	const op = found(byName, name);
 	authorize(user, op.capability);
 	return op.kind;
 }
@@ -76,12 +77,16 @@ export async function runOp(
 ): Promise<unknown> {
 	const kind = isSystem(user) ? 'system' : user.agent ? 'agent' : 'person';
 	return observed(name, kind, async () => {
-		const op = byName.get(name);
-		if (!op) throw new OpError(404, 'unknown_op');
 		// I-173: the one check. CI ops are granted to no person, only to runOp's CI twin below.
-		authorize(user, op.capability);
-		const input = parse(op, rawInput);
-		return [input, await op.run({ ...contextFor(user, runtime), emit }, input)];
+		return perform(
+			found(byName, name),
+			rawInput,
+			{ ...contextFor(user, runtime), emit },
+			{
+				mayRun: (c) => authorize(user, c),
+				allowed: () => allowed(user)
+			}
+		);
 	});
 }
 
@@ -93,6 +98,7 @@ export async function runOp(
 export const SYSTEMS = {
 	accounts: systemPrincipal('accounts', 'Accounts'),
 	github: systemPrincipal('github', 'GitHub'),
+	live: LIVE,
 	polar: systemPrincipal('polar', 'Polar'),
 	postmark: systemPrincipal('postmark', 'Postmark'),
 	prs: systemPrincipal('prs', 'PR snapshot'),
@@ -115,14 +121,15 @@ export const verifyAs = (provider: Provider & SystemId, req: Request): Promise<I
 
 /**
  * I-308, I-277, I-335: one scheduled job through the door: its path's slot first (null: too soon,
- * nothing done), then its op run as the schedule, then the run logged (ok or not).
+ * nothing done), then its op run as the schedule, then how it ended logged (ok or not).
  */
 export async function runJob(path: string, runtime?: Runtime): Promise<{ result: unknown } | null> {
 	const job = JOBS[path];
 	if (!job) throw new OpError(404, 'not_found');
 	const ctx = contextFor(SYSTEMS.schedule, runtime);
-	if (!(await takeSlot(ctx, path))) return null;
-	const started = new Date();
+	const started = await takeSlot(ctx, path);
+	if (!started) return null;
+	await beginRun(ctx, path, started);
 	let ok = false;
 	try {
 		// Watch has no independent clock. Its own atomic slot also covers manual requests.
@@ -136,7 +143,7 @@ export async function runJob(path: string, runtime?: Runtime): Promise<{ result:
 		ok = true;
 		return { result };
 	} finally {
-		await logRun(ctx, { path, started, ended: new Date(), ok });
+		await endRun(ctx, { path, started, ok });
 	}
 }
 
@@ -151,18 +158,10 @@ export async function runCiOp(
 	runtime?: Runtime
 ): Promise<unknown> {
 	return observed(name, 'ci', async () => {
-		const op = byName.get(name);
-		if (!op) throw new OpError(404, 'unknown_op');
-		authorizeCi(ci, op.capability);
-		const input = parse(op, rawInput);
-		return [input, await op.run(contextFor(CI_USER, runtime), input)];
+		return perform(found(byName, name), rawInput, contextFor(CI_USER, runtime), {
+			mayRun: (c) => authorizeCi(ci, c)
+		});
 	});
-}
-
-function parse(op: Op, rawInput: unknown) {
-	const parsed = op.input.safeParse(rawInput ?? {});
-	if (!parsed.success) throw new OpError(400, `bad_input: ${z.prettifyError(parsed.error)}`);
-	return parsed.data;
 }
 
 /**

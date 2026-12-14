@@ -1,8 +1,9 @@
 // I-289: one transaction for an op's reads and writes. Inside one, ctx.db runs on the transaction,
 // and a nested call joins it: a second transaction would wait for this one to end (PGlite runs one
 // at a time), so it would never come.
+import type { Pool } from 'pg';
 import type { Database } from '../adapters';
-import type { OpContext } from './registry';
+import type { DbContext, OpContext } from './registry';
 
 const open = new WeakSet<Database>();
 
@@ -21,6 +22,35 @@ export function transaction<T>(ctx: OpContext, fn: (ctx: OpContext) => Promise<T
 		open.add(db);
 		return fn({ ...ctx, db });
 	});
+}
+
+/** The same queries on a bare pool, for the trusted jobs that come without an op. */
+export const onPool = (pool: Pool): DbContext => ({
+	db: {
+		pool,
+		query: async (sql, params) => (await pool.query(sql, params)).rows as never,
+		transaction: (fn) => atomically(pool, ({ db }) => fn({ query: db.query }))
+	}
+});
+
+/** One transaction on a bare pool, for the trusted jobs that come without an op. */
+export async function atomically<T>(pool: Pool, fn: (ctx: DbContext) => Promise<T>) {
+	const client = await pool.connect();
+	const query: Database['query'] = async (sql, params) =>
+		(await client.query(sql, params)).rows as never;
+	try {
+		await client.query('BEGIN');
+		const out = await fn({
+			db: { pool, query, transaction: (inner) => inner({ query }) }
+		});
+		await client.query('COMMIT');
+		return out;
+	} catch (error) {
+		await client.query('ROLLBACK');
+		throw error;
+	} finally {
+		client.release();
+	}
 }
 
 /**

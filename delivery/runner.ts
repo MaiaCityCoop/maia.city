@@ -3,6 +3,7 @@ import { verifySupport } from './support';
 import { checkout } from './checkout';
 import { buildRelease } from './build';
 import { appendFileSync, chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import type { Reading } from '../api/gates/snapshot';
 import { audience, rejection, report, target } from '../api/ops/snapshot';
 import { verifyArtifact } from './artifact';
 import { call, oidcToken } from '../scripts/live-call';
@@ -11,6 +12,7 @@ import { forProofs, toolchain } from '../scripts/lean';
 import { verifyManifest } from './runtime';
 import {
 	collect,
+	collectOld,
 	joinReadings,
 	SHARES,
 	shardOf,
@@ -46,8 +48,10 @@ switch (process.argv[2]) {
 		verifyManifest('ws', id.manifest, all, inventory);
 		// Every runner checked the whole assignment. From here each does its own share of it.
 		const shard = Number(process.env.SHARD || Number.NaN);
-		const assignment: Assignment = { checks: shardOf(all.checks, shard) };
-		const { checks } = assignment;
+		const checks = shardOf([...all.checks, ...(all.old ?? [])], shard);
+		const decides = new Set(all.checks.map((c) => c.key));
+		const assignment: Assignment = { checks: checks.filter((c) => decides.has(c.key)) };
+		const old = (all.old ?? []).filter((o) => checks.some((c) => c.key === o.key));
 		if (!install('ws')) throw Error('Dependency installation failed');
 		took('checkout, sandbox, install');
 		if (shard === 0) {
@@ -62,8 +66,11 @@ switch (process.argv[2]) {
 		await forProofs(checks.map((c) => c.check));
 		if (checks.some((c) => c.check.runner === 'proof')) sandboxPath(await toolchain());
 		took('proof tools');
-		const readings = await collect('ws', assignment, 2);
-		took(checks.length + ' checks');
+		const readings: Reading[] = await collect('ws', assignment, 2);
+		took(assignment.checks.length + ' checks');
+		// Last and alone: an old version can no longer touch what decides.
+		readings.push(...(await collectOld('ws', old)));
+		took(old.length + ' old versions');
 		writeFileSync('evidence/readings.json', JSON.stringify(readings));
 		break;
 	}

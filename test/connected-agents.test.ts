@@ -9,9 +9,11 @@ import { betterAuth } from 'better-auth';
 import { makeSignature } from 'better-auth/crypto';
 import { getMigrations } from 'better-auth/db/migration';
 import { jwt, testUtils } from 'better-auth/plugins';
+import { may } from '../api/access';
 import { agents, type ConnectedAgent } from '../api/agents';
 import { FOREIGN_SESSION_PATHS } from '../api/audience';
 import { AGENTS_ON_LIVE, loadAgents } from '../src/lib/profile-load';
+import { gateDef } from './helpers/fixtures';
 import { startTestLocal, useLocal } from './helpers/local';
 
 /** Set for the run that is the live app. */
@@ -87,7 +89,8 @@ const redeem = (ask: Ask, client: string, code: string, resource?: string) =>
 const renew = (ask: Ask, client: string, refresh_token: string) =>
 	ask('/oauth2/token', form({ grant_type: 'refresh_token', refresh_token, client_id: client }));
 
-const disconnect = (client: string): RequestInit => ({
+/** A person's post about one agent: Disconnect, or confirming its name. */
+const about = (client: string): RequestInit => ({
 	method: 'POST',
 	headers: { 'content-type': 'application/json' },
 	body: JSON.stringify({ client })
@@ -126,29 +129,39 @@ async function asLive() {
 		 ON CONFLICT (user_id) DO UPDATE SET role = 'admin'`,
 		[user.id]
 	);
-	const session = await ctx.internalAdapter.createSession(user.id, false, {
-		audience: config.audience
-	});
-	const cookie = `${session.token}.${await makeSignature(session.token, ctx.secret)}`;
+	/** A session of the person made on the page of that environment; answers its signed cookie. */
+	const signIn = async (audience: string) => {
+		const { token } = await ctx.internalAdapter.createSession(user.id, false, { audience });
+		return `${token}.${await makeSignature(token, ctx.secret)}`;
+	};
 
 	const ask = (path: string, init: RequestInit = {}) => fetch(`${BASE}/api/auth${path}`, init);
-	const person = (path: string, init: RequestInit = {}) => {
-		const headers = new Headers(init.headers);
-		headers.set('origin', ORIGIN);
-		headers.set('x-auth-cookies', `${ctx.authCookies.sessionToken.name}=${cookie}`);
-		return ask(path, { ...init, headers });
-	};
-	const mcp = async (token: string) => {
-		const res = await fetch(`${BASE}/mcp`, {
+	const withSession =
+		(signed: string) =>
+		(path: string, init: RequestInit = {}) => {
+			const headers = new Headers(init.headers);
+			headers.set('origin', ORIGIN);
+			headers.set('x-auth-cookies', `${ctx.authCookies.sessionToken.name}=${signed}`);
+			return ask(path, { ...init, headers });
+		};
+	const person = withSession(await signIn(config.audience));
+	const second = withSession(await signIn(config.audience));
+	const onNext = withSession(await signIn('maia-city:staging'));
+	const rpc = (token: string, method: string, params: object = {}) =>
+		fetch(`${BASE}/mcp`, {
 			method: 'POST',
 			headers: {
 				authorization: `Bearer ${token}`,
 				'content-type': 'application/json',
 				accept: 'application/json, text/event-stream'
 			},
-			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
 		});
-		return res.status;
+	const mcp = async (token: string) => (await rpc(token, 'tools/list')).status;
+	/** What live says when the agent wants to dream, which only a confirmed Claude may. */
+	const dream = async (token: string) => {
+		const call = { calls: [{ op: 'brain.dream_claim' }] };
+		return (await rpc(token, 'tools/call', { name: 'execute', arguments: call })).text();
 	};
 
 	const client = await register(ask, 'Claude Code');
@@ -167,11 +180,34 @@ async function asLive() {
 		]);
 	expect(await mcp(tokens.access_token)).toBe(200);
 	expect(await names()).toEqual([['Claude Code', 'live']]);
+	// I-443: the name opens nothing until the person confirms it; the same token then may.
+	expect(await dream(tokens.access_token)).toContain('claude_only');
+	// Neither the agent itself nor a session of next's page can confirm it.
+	const named = { ...about(client), body: JSON.stringify({ client, name: 'Claude Code' }) };
+	const itself = { ...named };
+	itself.headers = { ...itself.headers, authorization: `Bearer ${tokens.access_token}` };
+	expect((await ask('/agents/confirm', itself)).status).toBe(401);
+	const foreign = await onNext('/agents/confirm', named);
+	expect([foreign.status, await foreign.text()]).toEqual([
+		403,
+		expect.stringContaining('session_foreign')
+	]);
+	// A renewal does not either.
+	const renewal = await renew(ask, client, tokens.refresh_token);
+	const renewed = (await renewal.json()) as typeof tokens;
+	expect(await dream(renewed.access_token)).toContain('claude_only');
 
-	expect((await person('/agents/disconnect', disconnect(client))).status).toBe(200);
+	expect((await second('/agents/confirm', named)).status).toBe(200);
+	for (const token of [tokens.access_token, renewed.access_token]) {
+		const dreamt = await dream(token);
+		expect(dreamt).toContain('brain.dream_claim');
+		expect(dreamt).not.toContain('claude_only');
+	}
+
+	expect((await person('/agents/disconnect', about(client))).status).toBe(200);
 
 	expect(await mcp(tokens.access_token)).toBe(401);
-	expect((await renew(ask, client, tokens.refresh_token)).status).toBe(400);
+	expect((await renew(ask, client, renewed.refresh_token)).status).toBe(400);
 	expect((await redeem(ask, client, spare, config.mcpUrl)).status).toBe(400);
 	expect(await names()).toEqual([]);
 	server.stop(true);
@@ -219,8 +255,14 @@ function onTheTables() {
 			'base64url'
 		);
 
+	/** An approval from before names were asked about, of a client as old. */
 	async function approve(clientId: string, userId: string, resource: string) {
 		const { adapter } = await auth.$context;
+		await adapter.update({
+			model: 'oauthClient',
+			where: [{ field: 'clientId', value: clientId }],
+			update: { createdAt: at(1), updatedAt: at(1) }
+		});
 		const data = { clientId, userId, scopes: ['offline_access'], resources: [resource] };
 		await adapter.create({
 			model: 'oauthConsent',
@@ -284,6 +326,23 @@ function onTheTables() {
 	const identity = () => import('../api/identity');
 	const onLive = async (clientId: string, who: string) =>
 		(await identity()).agentClient({ azp: clientId, sub: people[who].id }, local.ctx.db);
+	const CLAUDE = { client: 'Claude Code', label: 'Claude Code' };
+	const SELF_NAMED = { client: null, label: 'Claude Code' };
+	const confirming = (client: string, name: string): RequestInit => ({
+		...about(client),
+		body: JSON.stringify({ client, name })
+	});
+	const confirm = async (who: string, client: string, name = 'Claude Code') =>
+		(await as(who)('/agents/confirm', confirming(client, name))).status;
+	/** A client approved just now, as a person does it. */
+	const signedIn = async (who: string, name: string) => {
+		const id = await register(ask, name);
+		await redeem(ask, id, await approvedCode(as(who), id, LIVE), LIVE);
+		return id;
+	};
+	/** An agent of an admin, as api/identity.ts makes it. */
+	const acts = (agent: { client?: string | null; label: string }) =>
+		({ id: 'u', name: 'Ada', role: 'admin', liveRole: 'admin', agent: true, ...agent }) as const;
 
 	beforeAll(async () => {
 		auth = build();
@@ -311,14 +370,18 @@ function onTheTables() {
 				name: 'Claude Code',
 				reach: ['live'],
 				approved: at(2).toISOString(),
-				used: at(4).toISOString()
+				used: at(4).toISOString(),
+				confirmed: true,
+				answers_at: ['localhost']
 			},
 			{
 				client: cloud,
 				name: 'An app',
 				reach: ['next'],
 				approved: at(2).toISOString(),
-				used: null
+				used: null,
+				confirmed: true,
+				answers_at: ['localhost']
 			}
 		] as never);
 		expect((await list('bob')).map((a) => a.client)).toEqual([code]);
@@ -328,13 +391,13 @@ function onTheTables() {
 		const { ada, bob } = people;
 		const mine = await token(code, ada.id, 5);
 		const theirs = await token(code, bob.id, 5);
-		expect(await onLive(code, 'ada')).toBe('Claude Code');
+		expect(await onLive(code, 'ada')).toEqual(CLAUDE);
 		// The renewal works until then, so its refusal below is Disconnect's doing.
 		const before = await renew(ask, code, mine);
 		expect(before.status).toBe(200);
 		const { refresh_token: renewed } = (await before.json()) as { refresh_token: string };
 
-		expect((await as('ada')('/agents/disconnect', disconnect(code))).status).toBe(200);
+		expect((await as('ada')('/agents/disconnect', about(code))).status).toBe(200);
 
 		expect((await list('ada')).map((a) => a.client)).toEqual([cloud]);
 		expect((await renew(ask, code, renewed)).status).toBe(400);
@@ -345,11 +408,11 @@ function onTheTables() {
 			[code]
 		);
 		expect(left).toEqual([{ userId: bob.id }]);
-		expect(await onLive(code, 'bob')).toBe('Claude Code');
+		expect(await onLive(code, 'bob')).toEqual(CLAUDE);
 		expect((await renew(ask, code, theirs)).status).toBe(200);
 		// Approving it again connects it again.
 		await approve(code, ada.id, LIVE);
-		expect(await onLive(code, 'ada')).toBe('Claude Code');
+		expect(await onLive(code, 'ada')).toEqual(CLAUDE);
 	});
 
 	test('a token left without an approval is still listed, so it can be disconnected', async () => {
@@ -357,7 +420,7 @@ function onTheTables() {
 		await token(stray, people.bob.id, 6);
 		const found = (await list('bob')).find((a) => a.client === stray);
 		expect(found).toMatchObject({ name: 'Stray', reach: ['live'], approved: null });
-		await as('bob')('/agents/disconnect', disconnect(stray));
+		await as('bob')('/agents/disconnect', about(stray));
 		expect((await list('bob')).some((a) => a.client === stray)).toBe(false);
 	});
 
@@ -371,7 +434,7 @@ function onTheTables() {
 		// The same kind of code works while the approval stands.
 		expect((await redeem(ask, late, first, url)).status).toBe(200);
 		expect(await held(late, 'bob')).toBeGreaterThan(0);
-		await as('bob')('/agents/disconnect', disconnect(late));
+		await as('bob')('/agents/disconnect', about(late));
 
 		const refused = await redeem(ask, late, spare, url);
 		expect(refused.status).toBe(400);
@@ -401,9 +464,192 @@ function onTheTables() {
 		});
 	});
 
+	test('a name opens nothing until the person confirms that one client (I-443)', async () => {
+		const mine = await signedIn('ada', 'Claude Code');
+		const other = await signedIn('ada', 'Claude Code');
+		await redeem(ask, mine, await approvedCode(as('bob'), mine, LIVE), LIVE);
+		const confirmed = async () => (await list('ada')).find((a) => a.client === mine)?.confirmed;
+		expect(await onLive(mine, 'ada')).toEqual(SELF_NAMED);
+		expect(await confirmed()).toBe(false);
+
+		expect(await confirm('ada', mine)).toBe(200);
+		expect(await confirm('ada', mine)).toBe(200); // twice is once
+		expect(await onLive(mine, 'ada')).toEqual(CLAUDE);
+		expect(await confirmed()).toBe(true);
+		// Not for another client of the same name, nor for the same client of another person.
+		expect(await onLive(other, 'ada')).toEqual(SELF_NAMED);
+		expect(await onLive(mine, 'bob')).toEqual(SELF_NAMED);
+
+		// Disconnect ends it: approved again, the client is on its own word again.
+		await as('ada')('/agents/disconnect', about(mine));
+		expect(await onLive(mine, 'ada')).toBeNull();
+		expect(await confirm('ada', mine)).toBe(404);
+		await redeem(ask, mine, await approvedCode(as('ada'), mine, LIVE), LIVE);
+		expect(await onLive(mine, 'ada')).toEqual(SELF_NAMED);
+	});
+
+	test('a confirmation holds for the name it was given for, and until it expires', async () => {
+		const agent = await signedIn('ada', 'Claude Code');
+		await confirm('ada', agent);
+		const rename = 'UPDATE "oauthClient" SET name = $2 WHERE "clientId" = $1';
+		await local.sql(rename, [agent, 'Claude']);
+		expect(await onLive(agent, 'ada')).toEqual({ client: null, label: 'Claude' });
+		await local.sql(rename, [agent, 'Claude Code']);
+		expect(await onLive(agent, 'ada')).toEqual(CLAUDE);
+		await local.sql(
+			`UPDATE verification SET "expiresAt" = now() - interval '1 second'
+			 WHERE identifier = (SELECT 'agent-name:' || id FROM "oauthConsent" WHERE "clientId" = $1)`,
+			[agent]
+		);
+		expect(await onLive(agent, 'ada')).toEqual(SELF_NAMED);
+	});
+
+	test('an agent approved before names had to be confirmed keeps its name', async () => {
+		const old = await register(ask, 'Claude Code');
+		await approve(old, people.ada.id, LIVE);
+		expect(await onLive(old, 'ada')).toEqual(CLAUDE);
+	});
+
+	test('a self-given name opens nothing and takes nothing else away', () => {
+		// Said by leaving the proven name empty, so one that is missing opens nothing either.
+		for (const label of ['Claude Code', 'Claude', 'Codex', 'avenMAIA'])
+			for (const agent of [acts({ client: null, label }), acts({ label })]) {
+				expect(may(agent, 'brain.dream_claim'), label).toBe(false);
+				for (const op of [
+					'mcp.use',
+					'brain.recall',
+					'brain.capture',
+					'intent.claim',
+					'gate.define'
+				])
+					expect(may(agent, op), `${label} ${op}`).toBe(true);
+			}
+		expect(may(acts(CLAUDE), 'brain.dream_claim')).toBe(true);
+		expect(may(acts({ client: 'Codex', label: 'Codex' }), 'brain.dream_claim')).toBe(false);
+	});
+
+	test('avenMAIA holds her own group only, whoever calls her', async () => {
+		// As the API makes one from the token of an agent nobody confirmed.
+		const unconfirmed = await onLive(await signedIn('ada', 'Claude Code'), 'ada');
+		const callers = [
+			{ ...acts(SELF_NAMED), ...unconfirmed },
+			acts(SELF_NAMED),
+			acts(CLAUDE),
+			acts({ client: null, label: 'avenMAIA' }),
+			{ ...acts(CLAUDE), agent: false, client: undefined }
+		];
+		for (const caller of callers)
+			for (const [op, input] of [
+				['members.list', {}],
+				['gate.define', gateDef('gates/x.test.ts', { title: 'x', source: { base64: 'eA==' } })]
+			] as const) {
+				const args = JSON.stringify({ calls: [{ op, input }] });
+				const calls = [
+					{ id: 'c1', type: 'function', function: { name: 'execute', arguments: args } }
+				];
+				const turns = [{ role: 'assistant', content: null, tool_calls: calls }];
+				local.provide('ai', {
+					chat: async () => ({
+						message: turns.shift() ?? { role: 'assistant', content: 'done' },
+						verified: true
+					})
+				} as never);
+				const out = await local.run('maia.chat', { message: 'go' }, caller as never);
+				expect(out.steps.at(-1), `${op} for ${caller.client} ${caller.label}`).toMatchObject({
+					ok: false
+				});
+				expect(JSON.stringify(out.steps)).toContain('forbidden');
+			}
+	});
+
+	test('records name an agent as it calls itself, proven or not', async () => {
+		const { id } = await local.run('intent.create', { title: 'Who wrote this' }, acts(SELF_NAMED));
+		await local.run('trace.append', { intent: id, kind: 'note', title: 'x' }, acts(SELF_NAMED));
+		const [row] = await local.sql(`SELECT agent FROM trace WHERE title = 'x'`);
+		expect(row.agent).toBe('Claude Code');
+	});
+
+	test('a proven name is read by the access engine and by the one name helper, nowhere else', () => {
+		// Any other reader would lose an agent nobody confirmed, or decide access on its own.
+		const readers = spawnSync('git', ['grep', '-lF', 'user.client', '--', 'api'], {
+			encoding: 'utf8'
+		});
+		expect(readers.stdout.trim().split('\n')).toEqual(['api/access/index.ts', 'api/principal.ts']);
+	});
+
+	test('a confirmation is for the name that was shown, not for a later one', async () => {
+		// Registered by a signed-in person, so this client can rename itself.
+		const sly = await register(as('ada'), 'Cursor');
+		await redeem(ask, sly, await approvedCode(as('ada'), sly, LIVE), LIVE);
+		const rename = (client_name: string) =>
+			as('ada')('/oauth2/update-client', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ client_id: sly, update: { client_name } })
+			});
+		expect((await rename('Claude Code')).status).toBe(200);
+		const late = await as('ada')('/agents/confirm', confirming(sly, 'Cursor'));
+		expect(late.status).toBe(409);
+		expect(await late.json()).toMatchObject({ message: expect.stringContaining('Claude Code') });
+		expect(await onLive(sly, 'ada')).toEqual(SELF_NAMED);
+		// Confirmed as Cursor, it loses that with the next name, on the page too.
+		await rename('Cursor');
+		expect(await confirm('ada', sly, 'Cursor')).toBe(200);
+		const row = async () => (await list('ada')).find((a) => a.client === sly);
+		expect(await row()).toMatchObject({ name: 'Cursor', confirmed: true });
+		await rename('Claude Code');
+		expect(await row()).toMatchObject({ name: 'Claude Code', confirmed: false });
+		expect(await onLive(sly, 'ada')).toEqual(SELF_NAMED);
+		expect((await as('ada')('/agents/confirm', about(sly))).status).toBe(400); // names nothing
+	});
+
+	test('an agent from before loses its name when it changes it', async () => {
+		const old = await register(ask, 'Cursor');
+		await approve(old, people.ada.id, LIVE);
+		const confirmed = async () => (await list('ada')).find((a) => a.client === old)?.confirmed;
+		expect([await onLive(old, 'ada'), await confirmed()]).toEqual([
+			{ client: 'Cursor', label: 'Cursor' },
+			true
+		]);
+		const rename = 'UPDATE "oauthClient" SET name = $2, "updatedAt" = now() WHERE "clientId" = $1';
+		await local.sql(rename, [old, 'Claude Code']);
+		expect([await onLive(old, 'ada'), await confirmed()]).toEqual([SELF_NAMED, false]);
+	});
+
+	test('two agents of one name are told apart by where they answer and their id', async () => {
+		const one = await signedIn('ada', 'Claude Code');
+		const two = await signedIn('ada', 'Claude Code');
+		const home = 'UPDATE "oauthClient" SET "redirectUris" = $2 WHERE "clientId" = $1';
+		const [was] = await local.sql(
+			`SELECT "redirectUris" AS uris FROM "oauthClient" WHERE "clientId" = $1`,
+			[two]
+		);
+		const swap = JSON.stringify(was.uris).replaceAll('http://localhost:9', 'https://claude.ai');
+		await local.sql(home, [two, JSON.parse(swap)]);
+		const homes = (await list('ada')).filter((a) => [one, two].includes(a.client));
+		expect(Object.fromEntries(homes.map((a) => [a.client, a.answers_at]))).toEqual({
+			[one]: ['localhost'],
+			[two]: ['claude.ai']
+		});
+	});
+
+	test('confirming a name takes a fresh session of a person on this page', async () => {
+		const agent = await signedIn('bob', 'Claude Code');
+		expect((await ask('/agents/confirm', confirming(agent, 'Claude Code'))).status).toBe(401);
+		expect(FOREIGN_SESSION_PATHS.has('/agents/confirm')).toBe(false);
+		expect(await confirm('ada', agent)).toBe(404); // not hers
+		const age = `UPDATE session SET "createdAt" = now() - $2::interval WHERE "userId" = $1`;
+		await local.sql(age, [people.bob.id, '25 hours']);
+		const stale = await as('bob')('/agents/confirm', confirming(agent, 'Claude Code'));
+		expect(stale.status).toBe(403);
+		expect(await stale.json()).toMatchObject({ code: 'SESSION_NOT_FRESH' });
+		expect(await onLive(agent, 'bob')).toEqual(SELF_NAMED);
+		await local.sql(age, [people.bob.id, '0 hours']);
+	});
+
 	test('only a signed-in session of this page lists or disconnects agents', async () => {
 		expect((await ask('/agents/list')).status).toBe(401);
-		expect((await ask('/agents/disconnect', disconnect(cloud))).status).toBe(401);
+		expect((await ask('/agents/disconnect', about(cloud))).status).toBe(401);
 		expect((await list('ada')).some((a) => a.client === cloud)).toBe(true);
 		// I-304: a session of next's or localhost's page is refused by auth.ts's hook.
 		for (const path of ['/agents/list', '/agents/disconnect'])
@@ -412,7 +658,10 @@ function onTheTables() {
 
 	test('elsewhere an agent goes by its client id; live alone knows the approvals', async () => {
 		const { agentClient } = await identity();
-		expect(await agentClient({ azp: 'code', sub: 'u1' }, null)).toBe('code');
+		expect(await agentClient({ azp: 'code', sub: 'u1' }, null)).toEqual({
+			client: null,
+			label: 'code'
+		});
 		expect(await agentClient({ sub: 'u1' }, null)).toBeNull();
 	});
 
@@ -422,7 +671,9 @@ function onTheTables() {
 			name: 'Claude Code',
 			reach: ['live'],
 			approved: null,
-			used: null
+			used: null,
+			confirmed: true,
+			answers_at: []
 		};
 		const listed = await loadAgents(() => Promise.resolve({ data: [row], error: null }));
 		expect(listed).toEqual({ ok: true, data: [row] });
@@ -443,7 +694,7 @@ function onTheTables() {
 		);
 		expect(order[0]).toBeGreaterThan(0);
 		expect(order).toEqual([...order].sort((a, b) => a - b));
-		expect(page).toContain("'/agents/disconnect'");
+		expect(page).toContain('`/agents/${what}`');
 	});
 
 	test('an agent reaches the MCP of live with a signed token until Disconnect, and not after', () => {

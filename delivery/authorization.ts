@@ -1,10 +1,11 @@
 // Trusted Live reader only. Re-select immediately before deployment. This
 // decision is neither a lease nor permission to execute code in the archive.
 import { isDeepStrictEqual } from 'node:util';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { prepareDeployment } from './deploy';
 import { digest, restore, verdicts, type Reading } from '../api/gates/snapshot';
 import { RELEASE_CONSENT } from '../api/ops/admission';
+import { ASSIGNED, ASSIGNMENT } from '../api/ops/snapshot-assignment';
 import { stageReport } from '../api/ops/snapshot';
 
 type Evidence = Parameters<typeof restore>[0] & {
@@ -50,14 +51,11 @@ export async function selectAuthorization(
 	const { rows } = await db.query<Evidence>(
 		`
  select j.candidate,j.manifest,j.artifact,j.run_id as verifier,s.runner,
- j.policy,p.required::text[] as required,j.extra::text[] as extra,
- (select jsonb_agg(jsonb_build_object('key',o.key,'mount',o.mount,'path',o.location,'check',o.spec))
-  from delivery.obligation o where o.key=any(p.required || j.extra)) as definitions,
+ ${ASSIGNMENT},
  j.readings,j.proof,j.verdicts as results,e.details,e.run_id as stage_run,r.staged,
  r.receipt as signature,r.signed_payload,r.nonce,r.signed_by,r.credential_id,r.assertion
  from delivery.snapshot j
- join delivery.stream s on s.policy=j.policy and s.runner=j.runner_sha
- join delivery.policy p on p.digest=j.policy
+ join delivery.stream s on s.runner=j.runner_sha ${ASSIGNED}
  left join delivery.release r on r.snapshot=j.id
  left join delivery.stage_evidence e on e.snapshot=j.id
  where j.id=$1 and j.state='green' and j.attempt='1' and j.requested_at is not null
@@ -120,6 +118,16 @@ const busy = new Set<'next' | 'live'>();
 type Authorization = Awaited<ReturnType<typeof selectAuthorization>>;
 type Prepared = ReturnType<typeof prepareDeployment>;
 
+/** One read in its own read-only transaction: whatever it locked is free again when it returns. */
+async function readOnly<T>(client: PoolClient, read: (db: PoolClient) => Promise<T>) {
+	await client.query('begin read only');
+	try {
+		return await read(client);
+	} finally {
+		await client.query('rollback');
+	}
+}
+
 // This is a bounded preflight, not a durable deployment lease. Only a trusted
 // callback may use the private directory. Finish all reads before returning
 // and honor cancellation on connection loss. Never forward the Live reader's credentials.
@@ -147,18 +155,21 @@ export async function withDeploymentPreflight<T>(
 		client.on('end', lost);
 		let released = false;
 		try {
-			await client.query('begin read only');
+			// The place in line belongs to the session, not to a transaction. On live the deployment
+			// migrates this same database: a transaction left open would keep every table and view it
+			// read locked, and the migration would wait for the job that waits for it.
 			const lock = await client.query<{ held: boolean }>(
-				'select pg_try_advisory_xact_lock(hashtextextended($1,0)) as held',
+				'select pg_try_advisory_lock(hashtextextended($1,0)) as held',
 				['maia.city/deployment/' + env]
 			);
 			if (lock.rows[0]?.held !== true) throw Error('Deployment target busy');
-			const before = await selectAuthorization(client, env, snapshot);
+			const select = () => readOnly(client, (db) => selectAuthorization(db, env, snapshot));
+			const before = await select();
 			const plan = prepareDeployment(archivePath, before, trustedRoot);
 			try {
 				const confirm = async () => {
 					stop.signal.throwIfAborted();
-					const latest = await selectAuthorization(client, env, snapshot);
+					const latest = await select();
 					if (!isDeepStrictEqual(before, latest)) throw Error('Deployment authorization changed');
 					stop.signal.throwIfAborted();
 				};
@@ -174,7 +185,8 @@ export async function withDeploymentPreflight<T>(
 			}
 		} finally {
 			try {
-				await client.query('rollback');
+				// Ends every session lock. If it cannot, the connection is closed and takes them along.
+				await client.query('select pg_advisory_unlock_all()');
 				released = true;
 			} finally {
 				client.off('error', lost);

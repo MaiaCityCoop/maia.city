@@ -13,12 +13,13 @@ test('each blocker is named, and no open PR is without a reason', async () => {
 	const { waitingReason, prStatus } = await import('../api/shared');
 	const cases: [any, RegExp][] = [
 		[{ ...pr, conflict: true }, /merge conflict/],
-		[{ ...pr, review: true }, /person.*approv/],
+		// I-462: live's own review approves, so GitHub asking for one is no reason to wait.
+		[{ ...pr, review: true }, /say READY/],
 		[{ ...pr, checks: check('failed') }, /failed: lint/],
 		[{ ...pr, draft: true }, /draft/],
 		[{ ...pr, checks: check('running') }, /running: lint/],
-		[{ ...pr, checks: check('passed') }, /Live submission/],
-		[pr, /Live submission/],
+		[{ ...pr, checks: check('passed') }, /say READY/],
+		[pr, /say READY/],
 		[undefined, /not read/]
 	];
 	for (const [facts, says] of cases) expect(waitingReason(facts, null)).toMatch(says);

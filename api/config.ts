@@ -14,7 +14,7 @@ import {
  *  - account system (Neon branch "live", or AUTH_MODE=provider for local tests):
  *    owns accounts + passkeys (Better Auth) and issues short-lived JWTs.
  *  - environment (next, main, preview/*, localhost): no accounts of its own;
- *    trusts JWTs from the account system and keeps only its own roles + data.
+ *    trusts JWTs from the account system, roles included, and keeps only its own data.
  */
 /** Passkeys are bound to maia.city, so they work on maia.city and next.maia.city. */
 export const RP_ID = 'maia.city';
@@ -74,6 +74,12 @@ export const config = {
 	env,
 	apiUrl: self,
 	isAccountSystem,
+	/**
+	 * I-465: roles are granted on live, with a passkey, and every deployed environment takes them from
+	 * there. Only a localhost run may set its own: its database is a throwaway on the developer's own
+	 * machine, and no passkey of maia.city works on its page.
+	 */
+	ownRoles: isLocal && !isAccountSystem,
 	/** Where accounts live. Everyone verifies JWTs against its JWKS. */
 	authUrl: isAccountSystem ? self : (process.env.AUTH_URL ?? LIVE_API_URL),
 	/**
@@ -114,6 +120,10 @@ export const config = {
 	/** I-219: the sha256 of the API bundle this function runs, attested by the deploy that built it. */
 	get bundle(): string | null {
 		return process.env.MAIA_BUNDLE ?? null;
+	},
+	/** I-461: the second name this version runs under, behind the front door; null as `api` itself. */
+	get slot(): string | null {
+		return process.env.MAIA_SLOT ?? null;
 	},
 	/**
 	 * I-133, I-150: Polar. next holds the sandbox org's key, live the production org's; without a key

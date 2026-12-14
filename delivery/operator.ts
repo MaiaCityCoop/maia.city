@@ -24,9 +24,8 @@ export function proposal(settings: NodeJS.ProcessEnv, runner: string, stream?: S
 	const review = settings.MAIA_REVIEW ?? '';
 	if (!base || base !== (stream?.verified ?? runner) || !policy || !/^[0-9a-f]{64}$/.test(policy))
 		throw Error('Invalid policy pins');
-	if (/^I-[1-9][0-9]*$/.test(review)) return { base, runner, policy, intent: review };
-	if (!stream || !z.uuid().safeParse(review).success) throw Error('Invalid review');
-	return { base, runner, policy, rollback: review };
+	if (!/^I-[1-9][0-9]*$/.test(review)) throw Error('Invalid review');
+	return { base, runner, policy, intent: review };
 }
 
 // Public Actions logs need the commitment, never the detailed Live change list.

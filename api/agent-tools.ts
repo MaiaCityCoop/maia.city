@@ -127,7 +127,8 @@ export async function executeOps(user: User, calls: OpCall[], runtime: Runtime =
 	return board ? { ...r, board } : r;
 }
 
-async function runAll(user: User, calls: OpCall[], runtime: Runtime) {
+/** The calls alone: avenMAIA's steps inside one call, which hands out no mail of the agent that called. */
+export async function runAll(user: User, calls: OpCall[], runtime: Runtime) {
 	const results: OpResult[] = [];
 	for (const [i, call] of calls.entries()) {
 		try {

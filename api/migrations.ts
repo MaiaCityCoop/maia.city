@@ -4,6 +4,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import type pg from 'pg';
 
+export const LOCK_TIMEOUT = '5s';
 const dir = new URL('../db/migrations/', import.meta.url);
 
 async function applyScope(pool: pg.Pool, scope: 'accounts' | 'env', log: (m: string) => void) {
@@ -25,6 +26,9 @@ async function applyScope(pool: pg.Pool, scope: 'accounts' | 'env', log: (m: str
 		const client = await pool.connect();
 		try {
 			await client.query('BEGIN');
+			// A change that cannot have its tables soon gives up whole: everything that asks for them
+			// would otherwise wait behind it.
+			await client.query(`SET LOCAL lock_timeout='${LOCK_TIMEOUT}'`);
 			await client.query(sql);
 			await client.query('INSERT INTO schema_migrations (scope, version) VALUES ($1, $2)', [
 				scope,

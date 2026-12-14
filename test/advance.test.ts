@@ -42,6 +42,10 @@ beforeEach(() => {
 	answer = async () => String(7000 + started.length);
 });
 
+/** The step names the last observed release, so its staging starts afresh after each one. */
+const nextStep = (snapshot: string, n: number) =>
+	expect.stringMatching(new RegExp(`^next:${snapshot}:\\d+#${n}$`));
+
 test('a change drives itself to the signature, and from the signature to live', async () => {
 	expect(await pass()).toEqual([]); // no stream yet: nothing may start
 	await activate();
@@ -58,7 +62,7 @@ test('a change drives itself to the signature, and from the signature to live', 
 	const job = await start('c');
 	expect(await pass()).toEqual([]); // verification runs: nothing to do
 	await job.finish();
-	expect(await pass()).toEqual([`next:${job.snapshot}#1`]);
+	expect(await pass()).toEqual([nextStep(job.snapshot, 1)]);
 	const [{ run_id: verifier }] = await sql('select run_id from delivery.snapshot where id=$1', [
 		job.snapshot
 	]);
@@ -123,14 +127,14 @@ test('a red result, a lost answer and a refusal never start anything twice', asy
 	answer = async () => {
 		throw Error('socket closed');
 	};
-	expect(await pass()).toEqual([`next:${job.snapshot}#1`]);
+	expect(await pass()).toEqual([nextStep(job.snapshot, 1)]);
 	expect(await pass()).toEqual([]);
 	await later(20);
 	expect(await pass()).toEqual([]);
 	expect(started).toHaveLength(1);
 	answer = async () => '8001';
 	await later(20);
-	expect(await pass()).toEqual([`next:${job.snapshot}#2`]);
+	expect(await pass()).toEqual([nextStep(job.snapshot, 2)]);
 	await later(600);
 	expect(await pass()).toEqual([]); // two tries, then it waits for someone to look
 	expect(started).toHaveLength(2);
@@ -161,7 +165,7 @@ test('a step that is no longer wanted when its turn comes is dropped, and two pa
 	const job = await start('9');
 	await job.finish();
 	const both = await Promise.all([advance(ctx), advance(ctx)]);
-	expect(both.flat()).toEqual([`next:${job.snapshot}#1`]);
+	expect(both.flat()).toEqual([nextStep(job.snapshot, 1)]);
 	await job.attest(); // someone staged it meanwhile
 	await drain(ctx);
 	expect(started).toEqual([]);
@@ -189,9 +193,9 @@ test('a verified change goes to next before the following one is verified', asyn
 	const { id } = await run('intent.create', { title: 'Arrives meanwhile', state: 'working' });
 	await sql('select delivery.admit($1,$2,$3)', [id, '5'.repeat(40), 'e'.repeat(64)]);
 	await job.finish();
-	expect(await pass()).toEqual([`next:${job.snapshot}#1`]);
+	expect(await pass()).toEqual([nextStep(job.snapshot, 1)]);
 	expect((await run('pipeline.steps')).map((s: { step: string }) => s.step)).toEqual([
-		`next:${job.snapshot}`
+		expect.stringMatching(new RegExp(`^next:${job.snapshot}:\\d+$`))
 	]);
 	// A step that used up its starts blocks nothing: the next result may take its place.
 	await later(40);
@@ -238,7 +242,7 @@ test('a moved main spends no start, and a refused start is not overtaken', async
 	const job = await start('3');
 	await job.finish();
 	main = '0'.repeat(40);
-	expect(await pass()).toEqual([`next:${job.snapshot}#1`]);
+	expect(await pass()).toEqual([nextStep(job.snapshot, 1)]);
 	expect(started).toEqual([]);
 	main = live.runner;
 	answer = async () => {
@@ -277,13 +281,22 @@ test('pipeline.steps names a step that used up its starts', async () => {
 	const job = await start('8');
 	await job.finish();
 	expect(await run('pipeline.steps')).toContainEqual(
-		expect.objectContaining({ step: `next:${job.snapshot}`, started: 0, stuck: false })
+		expect.objectContaining({
+			step: expect.stringMatching(new RegExp(`^next:${job.snapshot}:\\d+$`)),
+			started: 0,
+			stuck: false
+		})
 	);
 	await pass();
 	await later(40);
 	await pass();
 	await later(40);
 	expect(await run('pipeline.steps')).toContainEqual(
-		expect.objectContaining({ step: `next:${job.snapshot}`, started: 2, of: 2, stuck: true })
+		expect.objectContaining({
+			step: expect.stringMatching(new RegExp(`^next:${job.snapshot}:\\d+$`)),
+			started: 2,
+			of: 2,
+			stuck: true
+		})
 	);
 });

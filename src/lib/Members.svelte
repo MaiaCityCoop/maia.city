@@ -24,7 +24,13 @@
 		/** I-177: the server says whether you may invite them now, and why not. */
 		invite: 'ready' | 'no_email' | null;
 	};
-	type List = { env: string; isAccountSystem: boolean; members: Member[] };
+	type List = {
+		env: string;
+		isAccountSystem: boolean;
+		/** I-465: roles are changed here (live, or a localhost run); elsewhere they come from live. */
+		roles_here: boolean;
+		members: Member[];
+	};
 	// I-329: the list is a query and each change an action (data.svelte.ts); the list reloads
 	// after every change, failed or not.
 	const list = query(() => op<List>('members.list'));
@@ -88,7 +94,9 @@
 {#if data}
 	<p class="hint">
 		{#if data.isAccountSystem}
-			Every account, with its <strong>live</strong> role, the default in every environment.
+			Every account, with its <strong>live</strong> role, which holds in every environment.
+		{:else if !data.roles_here}
+			Roles come from live. Change them on your Members page at maia.city.
 		{:else}
 			Roles in <strong>{data.env}</strong> only. "inherit" uses the account's live role.
 		{/if}
@@ -121,22 +129,24 @@
 					</div>
 				</dl>
 				<div class="controls">
-					<label class="role">
-						<span>{data.isAccountSystem ? 'Role' : 'Role here'}</span>
-						<select
-							class="radius-xs"
-							aria-label="Role for {m.name}"
-							disabled={!!why || busy === m.id}
-							value={data.isAccountSystem ? m.live_role : (m.override ?? 'inherit')}
-							onchange={(e) => setRole(m.id, e.currentTarget.value)}
-						>
-							{#if !data.isAccountSystem}
-								<option value="inherit">inherit ({m.live_role})</option>
-							{/if}
-							<option value="admin">admin</option>
-							<option value="traveler">traveler</option>
-						</select>
-					</label>
+					{#if data.roles_here}
+						<label class="role">
+							<span>{data.isAccountSystem ? 'Role' : 'Role here'}</span>
+							<select
+								class="radius-xs"
+								aria-label="Role for {m.name}"
+								disabled={!!why || busy === m.id}
+								value={data.isAccountSystem ? m.live_role : (m.override ?? 'inherit')}
+								onchange={(e) => setRole(m.id, e.currentTarget.value)}
+							>
+								{#if !data.isAccountSystem}
+									<option value="inherit">inherit ({m.live_role})</option>
+								{/if}
+								<option value="admin">admin</option>
+								<option value="traveler">traveler</option>
+							</select>
+						</label>
+					{/if}
 					{#if m.invite === 'ready'}
 						<button
 							type="button"
@@ -149,7 +159,7 @@
 						</button>
 					{/if}
 				</div>
-				{#if why && m.id !== me.id}
+				{#if data.roles_here && why && m.id !== me.id}
 					<p class="note text-sm">{why}</p>
 				{/if}
 				{#if m.invite === 'no_email'}

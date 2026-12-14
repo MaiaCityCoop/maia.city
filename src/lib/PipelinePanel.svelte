@@ -4,12 +4,13 @@
 	import { op, query } from './data.svelte';
 	import { stamp } from './format';
 	import Icon from './Icon.svelte';
-	import { healthLines, type PipelineHealth } from './pipeline-health';
+	import { healthHead, healthLines, type PipelineHealth } from './pipeline-health';
 	import { throughputLines, type Throughput } from './throughput';
 
 	const health = query(() => op<PipelineHealth>('pipeline.health'), { every: 60_000 });
 	const throughput = query(() => op<Throughput>('harness.metrics'), { every: 300_000 });
 	const signals = $derived(health.value ? healthLines(health.value) : []);
+	const head = $derived(health.value ? healthHead(health.value) : null);
 	const crossed = $derived(signals.filter((s) => s.crossed));
 	const lines = $derived(throughput.value ? throughputLines(throughput.value) : []);
 	const error = $derived(health.error ?? throughput.error);
@@ -21,13 +22,17 @@
 	{:else if !health.value && !throughput.value}
 		<p role="status">Loading the pipeline…</p>
 	{/if}
-	{#if signals.length}
+	{#if signals.length || head}
 		<article class="card">
 			<h2 class="eyebrow"><Icon name="gauge" size={14} /> Pipeline health</h2>
+			{#if head}
+				<p class:crossed={head.bad} role={head.bad ? 'alert' : undefined}>{head.text}</p>
+			{/if}
 			{#each crossed as s (s.name)}
-				<p class="crossed">{s.text}</p>
-			{:else}
-				<p>All {signals.length} signals are within their thresholds.</p>
+				<div>
+					<p class="crossed">{s.text}</p>
+					<p class="text-sm">{s.why}</p>
+				</div>
 			{/each}
 			<details>
 				<summary class="text-sm">Every signal</summary>

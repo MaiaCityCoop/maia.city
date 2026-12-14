@@ -1,9 +1,11 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { MiddlewareHandler } from 'hono';
+import { CONFIRMED_SQL } from './agent-names';
+import { onceAllowed } from './arrivals';
 import { config } from './config';
 import { getAdapters, type Database } from './adapters';
 import { CITIZEN_SQL } from './ops/citizen';
-import { ensureMemberIdentity } from './ops/identities';
+import { seen } from './ops/member-seen';
 
 export type Role = 'admin' | 'traveler';
 /** I-308: a principal that is no person: in no group (api/access), so it is granted nothing. */
@@ -14,8 +16,14 @@ export type User = {
 	role: Role | System;
 	liveRole: Role | System;
 	agent: boolean;
-	/** Agents only: the OAuth client that acts for the account (e.g. 'Claude Code'). */
+	/**
+	 * Agents only: the OAuth client that acts for the account (e.g. 'Claude Code'), where its name is
+	 * proven: by the person (I-443) or by the server itself (avenMAIA). Access goes by it, so a name
+	 * the client merely gave itself never stands here; that one is `label`.
+	 */
 	client?: string | null;
+	/** Agents only: what the client calls itself, for records. It opens nothing. */
+	label?: string | null;
 	/** Agents only: the MCP session (Mcp-Session-Id) of this request. */
 	session?: string | null;
 	/**
@@ -91,8 +99,8 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 			: null;
 	const { db } = getAdapters();
 	const agent = claims.agent === true;
-	const client = agent ? await agentClient(claims, config.isAccountSystem ? db : null) : null;
-	if (agent && !client) return null;
+	const through = agent ? await agentClient(claims, config.isAccountSystem ? db : null) : null;
+	if (agent && !through) return null;
 	// In the account system the live role is read fresh; elsewhere it comes from the token.
 	const liveRole = config.isAccountSystem
 		? asRole(
@@ -101,40 +109,43 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 				)[0]?.role
 			)
 		: asRole(claims.role);
-	const rows = await db.query<{ role: Role | null; citizen: boolean; inserted: boolean }>(
-		`INSERT INTO member (user_id, name, live_role, email) VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, live_role = excluded.live_role,
-		   email = COALESCE(excluded.email, member.email), last_seen = now()
-		 RETURNING role, EXISTS (SELECT 1 FROM billing_citizen c
-		   WHERE c.user_id = member.user_id AND ${CITIZEN_SQL('c')}) AS citizen, (xmax = 0) AS inserted`,
-		[id, name, liveRole, email]
+	const [here] = await db.query<{ role: Role | null; citizen: boolean }>(
+		`SELECT (SELECT role FROM member WHERE user_id = $1) AS role,
+		        EXISTS (SELECT 1 FROM billing_citizen c WHERE c.user_id = $1 AND ${CITIZEN_SQL('c')}) AS citizen`,
+		[id]
 	);
-	// I-189: a member is an identity from the first time this environment sees them.
-	if (rows[0]?.inserted) await ensureMemberIdentity(db, { id, name });
-	// On live the account's role is authoritative; elsewhere a local override wins.
-	const role = config.isAccountSystem ? liveRole : (rows[0]?.role ?? liveRole);
-	const citizen = !!rows[0]?.citizen;
-	return { id, name, liveRole, role, agent, client, citizen, email };
+	// The live role is the role (I-465); only a localhost run may set its own over it.
+	const role = (config.ownRoles && here?.role) || liveRole;
+	const citizen = !!here?.citizen;
+	return onceAllowed(
+		{ id, name, liveRole, role, agent, client: null, ...through, citizen, email },
+		() => seen(db, { id, name, liveRole, email })
+	);
 }
 
 /**
  * The agent a token acts through: its registered name on live, its client id elsewhere. I-449: an
  * access token outlives Disconnect by up to an hour, so live (the account system) also asks whether
- * the person's approval still stands; null when it does not.
+ * the person's approval still stands; null when it does not. I-443: a client picks its own name, so
+ * that is its `label`; it is its `client` too once the person confirmed it (api/agent-names.ts).
  */
 export async function agentClient(
 	claims: Record<string, unknown>,
 	approvals: Pick<Database, 'query'> | null
-): Promise<string | null> {
+): Promise<{ client: string | null; label: string } | null> {
 	const clientId = String(claims.azp ?? claims.client_id ?? '');
 	if (!clientId) return null;
-	if (!approvals) return clientId.slice(0, 200);
-	const rows = await approvals.query<{ name: string | null }>(
-		`SELECT c.name FROM "oauthConsent" a JOIN "oauthClient" c ON c."clientId" = a."clientId"
-		 WHERE a."clientId" = $1 AND a."userId" = $2 LIMIT 1`,
+	// Elsewhere nobody can say what was confirmed on live.
+	if (!approvals) return { client: null, label: clientId.slice(0, 200) };
+	const rows = await approvals.query<{ name: string | null; confirmed: boolean }>(
+		`SELECT c.name, (${CONFIRMED_SQL}) AS confirmed
+		 FROM "oauthConsent" a JOIN "oauthClient" c ON c."clientId" = a."clientId"
+		 WHERE a."clientId" = $1 AND a."userId" = $2 ORDER BY confirmed DESC LIMIT 1`,
 		[clientId, String(claims.sub)]
 	);
-	return rows[0] ? (rows[0].name || clientId).slice(0, 200) : null;
+	if (!rows[0]) return null;
+	const label = (rows[0].name || clientId).slice(0, 200);
+	return { client: rows[0].confirmed ? label : null, label };
 }
 
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {

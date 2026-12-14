@@ -35,7 +35,7 @@ export type TaskFacts = {
 	/** When the intent's claim was last taken. */
 	claimed_at: string | null;
 	expires_at: string | null;
-	/** The commit a READY trace named since the task was handed over. */
+	/** The commit its session said READY for since the task was handed over (I-462). */
 	ready: string | null;
 };
 
@@ -46,7 +46,7 @@ export const WAITING = 'waiting';
 /** Longer than three asks may take. A start still asking by then lost its answer. */
 const ASKING_MS = 2 * 60_000;
 
-const starting = (t: TaskFacts, now: number) =>
+export const asking = (t: Pick<TaskFacts, 'error' | 'asked_at' | 'created_at'>, now = Date.now()) =>
 	t.error === ASKING && now - Date.parse(t.asked_at ?? t.created_at) < ASKING_MS;
 
 export function taskState(t: TaskFacts, now = Date.now()): TaskState {
@@ -60,7 +60,7 @@ export function taskState(t: TaskFacts, now = Date.now()): TaskState {
 	// Its session took the intent and let it go. Only a cloud worker owes a READY for its PR.
 	if (t.claimed_at && Date.parse(t.claimed_at) >= Date.parse(t.created_at))
 		return t.kind === 'tell' && t.pr_number ? 'completed' : 'failed';
-	return t.sent_at || starting(t, now) ? 'submitted' : 'unknown';
+	return t.sent_at || asking(t, now) ? 'submitted' : 'unknown';
 }
 
 /** A task that still has its agent. Nothing new starts for the intent meanwhile. */

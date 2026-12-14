@@ -22,13 +22,13 @@ deploys its API and publishes its site (`live` → this repo's Pages, `next` →
 `MaiaCityCoop/next.maia.city`).
 `next` keeps its data between deploys; run the **Reset next** workflow to start it over.
 
-## One account system, roles per environment
+## One account system, one role everywhere
 
 - **Accounts live only on `live`.** Better Auth + passkeys run in the live API, which issues
   15-minute JWTs. Every other environment only verifies those JWTs.
-- **Roles are per environment.** Each database has a `member` table: your role there is your
-  live role unless an admin of that environment overrides it (Members panel). The first
-  account ever is `admin`, everyone after is a `traveler` (read only).
+- **Roles are granted on live**, on the Members page, with the granting admin's passkey. Every
+  deployed environment takes them from live's signed token. Only a localhost run may override a role,
+  in its own database. The first account ever is `admin`, everyone after is a `traveler` (read only).
 - Passkeys are bound to `maia.city`, so one passkey works on `maia.city` and `next.maia.city`.
 - **Localhost** signs in through a hand-off: the live site issues a 60-second one-time code that
   only an `http://localhost:*` origin can receive.

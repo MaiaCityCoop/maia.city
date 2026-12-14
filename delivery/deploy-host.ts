@@ -11,9 +11,13 @@ import type { Pool } from 'pg';
 import { target, deploymentSettings, type pagesAccess, type Vars, type Target } from './target';
 import type { Branch } from './neon';
 import { stopwatch } from './pace';
+import { deployBehindDoor, frontOf, type Front } from './front-door';
+import { untilReady } from './wait';
 
 import { withDeploymentPreflight } from './authorization';
 import { trustedMigrations, verifyApi, verifyDeployment } from './deploy';
+
+export { untilReady };
 
 type Command = {
 	cmd: 'git' | 'neon' | 'bun';
@@ -31,40 +35,38 @@ export type Host = {
 	execute: (request: Command) => Promise<string>;
 	read: (url: string, signal: AbortSignal) => Promise<Response>;
 	wait: (signal: AbortSignal) => Promise<void>;
+	/** Set where deliveries go through the front door (I-461). */
+	front?: Front;
 };
 const oid = /^[a-f0-9]{40}$/;
 const path = '/usr/local/bin:/usr/bin:/bin';
-// Poll at a fixed cadence while the previous version is draining. Only a
-// successful probe may finish the wait. Abort leftover requests on exit.
-export async function untilReady<T>(
-	probe: (signal: AbortSignal) => Promise<T>,
-	host: Pick<Host, 'wait'>,
-	signal: AbortSignal
-) {
-	const stop = new AbortController();
-	const active = AbortSignal.any([signal, stop.signal]);
-	const { promise, resolve } = Promise.withResolvers<T>();
-	try {
-		for (let i = 0; i < 90; i++) {
-			active.throwIfAborted();
-			void probe(active).then(resolve, () => {});
-			const result = await Promise.race([promise.then((value) => ({ value })), host.wait(active)]);
-			if (result) {
-				active.throwIfAborted();
-				return result.value;
-			}
-		}
-		throw Error('Deployment did not become ready');
-	} finally {
-		stop.abort();
-	}
-}
-
 // Work that may overlap. Every part ends before the result is judged, so none outlives the
 // workspace it uses, and one failure fails the whole.
 async function together(...work: Promise<unknown>[]) {
 	for (const part of await Promise.allSettled(work))
 		if (part.status === 'rejected') throw part.reason;
+}
+
+/**
+ * The policy one installation uses: the reviewed neon.ts with one function. A version under a
+ * second name gets no schedule, and the name it must be asked by.
+ */
+export function policySource(live: boolean, slot?: string) {
+	const installed = slot
+		? `const version={...api,name:'Maia City API ${slot}',env:{...env,MAIA_SLOT:{value:'${slot}',required:true}}};
+export default {...policy,functions:{${slot}:version},triggers:{}};`
+		: 'export default {...policy,functions:{api:{...api,env}}};';
+	return `import policy from './policy';
+const api=policy.functions.api;
+if(api.bundler!=='none'||api.source!=='./dist/fn')throw Error('Expected prebuilt API');
+const env={...api.env};
+if(${live}){
+ // Only the existing Live function owns the GitHub App and Redpill credentials.
+ const app=Object.keys(env).filter(key=>key.startsWith('MAIA_BOT_'));
+ if(app.length!==2||!('REDPILL_API_KEY' in env))throw Error('Unexpected Live secret policy');
+ for(const key of [...app,'REDPILL_API_KEY'])env[key]={value:undefined,required:false,onUndefined:'skip'};
+}
+${installed}`;
 }
 
 type Deployment = ReturnType<typeof import('./deploy').prepareDeployment>;
@@ -115,20 +117,7 @@ async function prepareHost(
 	symlinkSync(join(root, 'node_modules'), join(work, 'node_modules'), 'dir');
 	mkdirSync(join(work, 'dist/fn'), { recursive: true });
 	copyFileSync(join(plan.root, 'dist/fn/index.mjs'), join(work, 'dist/fn/index.mjs'));
-	writeFileSync(
-		join(work, 'neon.ts'),
-		`import policy from './policy';
-const api=policy.functions.api;
-if(api.bundler!=='none'||api.source!=='./dist/fn')throw Error('Expected prebuilt API');
-const env={...api.env};
-if(${live}){
- // Only the existing Live function owns the GitHub App and Redpill credentials.
- const app=Object.keys(env).filter(key=>key.startsWith('MAIA_BOT_'));
- if(app.length!==2||!('REDPILL_API_KEY' in env))throw Error('Unexpected Live secret policy');
- for(const key of [...app,'REDPILL_API_KEY'])env[key]={value:undefined,required:false,onUndefined:'skip'};
-}
-export default {...policy,functions:{api:{...api,env}}};`
-	);
+	writeFileSync(join(work, 'neon.ts'), policySource(live));
 
 	return { git, run, neon, dest, database, realtime };
 }
@@ -232,22 +221,31 @@ function remoteWrites(
 		signal: AbortSignal;
 		secrets: Vars;
 		root: string;
+		work: string;
+		confirm: () => Promise<void>;
 	},
-	{ run, neon, dest, realtime }: Awaited<ReturnType<typeof prepareHost>>,
+	{ run, neon, dest, database, realtime }: Awaited<ReturnType<typeof prepareHost>>,
 	push: () => Promise<unknown>
 ) {
 	const { host, env, plan, signal, secrets, root } = at;
 	const read = (active: AbortSignal) => (url: string) => host.read(url, active);
 	const deployApi = async () => {
 		const spent = stopwatch();
-		await neon(['deploy', ...dest, '--no-env-pull', '-y'], {
-			...secrets,
-			NEON_REALTIME_SECRET: realtime,
-			MAIA_COMMIT: plan.candidate,
-			MAIA_BUNDLE: plan.bundle,
-			// The CLI asks whether the build is done every two seconds unless told otherwise.
-			NEON_FUNCTIONS_POLL_INTERVAL_MS: '500'
-		});
+		const deploy = (vars: Vars = {}) =>
+			neon(['deploy', ...dest, '--no-env-pull', '-y'], {
+				...secrets,
+				NEON_REALTIME_SECRET: realtime,
+				MAIA_COMMIT: plan.candidate,
+				MAIA_BUNDLE: plan.bundle,
+				// The CLI asks whether the build is done every two seconds unless told otherwise.
+				NEON_FUNCTIONS_POLL_INTERVAL_MS: '500',
+				...vars
+			});
+		if (host.front) {
+			const policy = (slot?: string) => policySource(env === 'live', slot);
+			const todo = { ...at, release: plan, database, realtime, policy, deploy, spent };
+			await deployBehindDoor(todo, host.front);
+		} else await deploy();
 		spent('API deployment');
 		await untilReady((active) => verifyApi(plan, env, read(active)), host, signal);
 		spent("Neon's switch to the new version");
@@ -320,7 +318,7 @@ export async function deployArchive(
 			await confirm();
 			took('migrations');
 			const { read, deployApi, checkZernio, publishSite } = remoteWrites(
-				{ host, env, plan, signal, secrets, root },
+				{ host, env, plan, signal, secrets, root, work, confirm: () => confirm() },
 				tools,
 				() =>
 					pages(plan.root, (url, auth) =>
@@ -380,6 +378,7 @@ export async function applyDeployment(
 				cache: 'no-store',
 				signal: AbortSignal.any([signal, AbortSignal.timeout(5000)])
 			}),
-		wait: (signal) => sleep(2000, undefined, { signal })
+		wait: (signal) => sleep(2000, undefined, { signal }),
+		front: frontOf(env)
 	});
 }
