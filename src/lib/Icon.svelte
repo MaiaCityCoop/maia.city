@@ -18,6 +18,7 @@
 		| 'check'
 		| 'x'
 		| 'stop'
+		| 'question'
 		| 'gauge'
 		| 'commit'
 		| 'branch'
@@ -124,6 +125,9 @@
 	{:else if name === 'stop'}
 		<circle cx="12" cy="12" r="8.5" />
 		<path d="M6 6l12 12" />
+	{:else if name === 'question'}
+		<circle cx="12" cy="12" r="8.5" />
+		<path d="M9.5 9.7a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.1" />
 	{:else if name === 'gauge'}
 		<path d="M4 16a8 8 0 1 1 16 0" />
 		<path d="M12 16l4-5" />

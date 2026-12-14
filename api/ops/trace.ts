@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { intentKey, intentId, fenced, title, type Write, TXID, intentsAmong } from './intent-edit';
+import { unproved } from './intent-checks';
 import { attach, type ArtifactIn, artifactIn } from './artifacts';
 import { SHORT_SESSION } from './tasks';
 import { defineOp, OpError, type OpContext } from './registry';
@@ -123,7 +124,7 @@ export const traceOps = [
 		name: 'trace.append',
 		kind: 'mutation',
 		description:
-			'Write one memory record at every checkpoint while working. Shape: kind (note, tried, rejected, tested, decided, learned, blocked, measured); title (one line, max 200: what happened or was decided); description (one line, max 280: why it matters); summary (Markdown, max 8000: context, what exactly happened or was measured, what it means next); outcome (ok, fail, open); artifacts (what it rests on that someone can open: links by url, files by blob hash; commits and PRs go in the text); about (the intent, plus any other intent, gate or entity it names, by id). Records are never edited.',
+			'Write one memory record at every checkpoint while working. Shape: kind (note, tried, rejected, tested, decided, learned, blocked, measured); title (one line, max 200: what happened or was decided); description (one line, max 280: why it matters); summary (Markdown, max 8000: context, what exactly happened or was measured, what it means next); outcome (ok, fail, open); artifacts (what it rests on that someone can open: links by url, files by blob hash; commits and PRs go in the text); about (the intent, plus any other intent, gate or entity it names, by id). A title that starts with READY also answers unproved: the todos without a proof, which is a gate the intent requires and the todo is linked to (ref.add from the todo, rel about, to the gate); name in the summary the test that proves each, or say that none does. Records are never edited.',
 		input: z.object({
 			intent: intentKey.optional(),
 			about: z.array(z.uuid()).max(20).optional(),
@@ -139,8 +140,11 @@ export const traceOps = [
 			const about = [...(i.about ?? [])];
 			if (i.intent !== undefined) about.unshift(await intentId(ctx, i.intent));
 			if (!about.length) throw new OpError(400, 'bad_input: intent or about is required');
-			return fenced(ctx, await intentsAmong(ctx, about), async (ctx) => {
-				return appendTrace(ctx, { ...i, about });
+			const intents = await intentsAmong(ctx, about);
+			return fenced(ctx, intents, async (ctx) => {
+				const written = await appendTrace(ctx, { ...i, about });
+				if (!/^READY\b/.test(i.title)) return written;
+				return { ...written, unproved: await unproved(ctx, intents) };
 			});
 		}
 	}),

@@ -9,9 +9,6 @@
 	import { COLUMN_LABEL as INTENT_LABEL, COLUMNS as INTENT_COLUMNS } from './stages';
 	import { COLUMNS, type Column } from '../../api/shared';
 	import { COLUMN_LABEL } from './stories-view';
-	import { stamp } from './format';
-	import { throughputLines, type Throughput } from './throughput';
-	import { healthLines, type PipelineHealth } from './pipeline-health';
 
 	let { role, onGo }: { role: string; onGo: (view: AppView) => void } = $props();
 	const apps = $derived(appsFor(role));
@@ -25,18 +22,11 @@
 		/** I-139: stories by the column they sit in, and the posts that are live. */
 		stories: { columns: Record<Column, number>; posted: number };
 	};
-	const adminQuery = <T>(name: string) =>
-		query(async () => (role === 'admin' ? op<T>(name) : null), {
-			every: name === 'harness.metrics' ? 300_000 : 60_000
-		});
-	const dashboard = adminQuery<Summary>('dashboard.summary');
-	const throughput = adminQuery<Throughput>('harness.metrics');
-	const health = adminQuery<PipelineHealth>('pipeline.health');
+	const dashboard = query(
+		async () => (role === 'admin' ? op<Summary>('dashboard.summary') : null),
+		{ every: 60_000 }
+	);
 	const s = $derived(dashboard.value);
-	const t = $derived(throughput.value);
-	const h = $derived(health.value);
-	const error = $derived(dashboard.error ?? throughput.error ?? health.error);
-	const lines = $derived(t ? throughputLines(t) : []);
 
 	const sum = (o: Record<string, number> | undefined, keys?: string[]) =>
 		Object.entries(o ?? {})
@@ -57,12 +47,11 @@
 	}
 </script>
 
-{#if error}
-	<p class="error" role="alert">{error}</p>
+{#if dashboard.error}
+	<p class="error" role="alert">{dashboard.error}</p>
 {/if}
 
-{#if role === 'admin' &&
-	[dashboard, throughput, health].some((q) => q.loading && q.value === undefined)}
+{#if role === 'admin' && dashboard.loading && dashboard.value === undefined}
 	<p role="status" class="empty">Loading dashboard figures…</p>
 {/if}
 <div class="grid">
@@ -108,52 +97,7 @@
 	{/each}
 </div>
 
-{#if t}
-	<section class="throughput tile panel panel-control" aria-label="Throughput">
-		<span class="eyebrow"
-			><Icon name="gauge" size={14} /> Last 7 days through {stamp(t.to)} UTC</span
-		>
-		<span class="title">Throughput</span>
-		<ul class="text-item">
-			{#each lines as l, i (i)}
-				<li class:near={i === lines.length - 1}>{l}</li>
-			{/each}
-		</ul>
-	</section>
-{/if}
-
-{#if h?.signals.length}
-	<section class="throughput tile panel panel-control" aria-label="Pipeline health">
-		<span class="eyebrow"><Icon name="gauge" size={14} /> Watcher · every 10 minutes</span>
-		<span class="title">Pipeline health</span>
-		<ul class="text-item">
-			{#each healthLines(h) as l (l.name)}
-				<li class:near={l.crossed}>{l.text}</li>
-			{/each}
-		</ul>
-	</section>
-{/if}
-
 <style>
-	.throughput {
-		cursor: default;
-		margin-top: 0.9rem;
-		width: 100%;
-	}
-	.throughput:hover {
-		transform: none;
-	}
-	.throughput ul {
-		margin: 0;
-		padding-left: 1.1rem;
-		display: grid;
-		gap: 0.2rem;
-		color: var(--text);
-	}
-	.throughput .near {
-		color: var(--ink);
-		font-weight: 600;
-	}
 	/* Mobile first: one column; the breakpoints are apps.ts's BENTO (tablet 2, desktop 4). Rows
 	   are half a game-home card; on the desktop grid a feature card takes two of them. */
 	.grid {

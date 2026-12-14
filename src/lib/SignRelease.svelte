@@ -10,7 +10,10 @@
 		chips,
 		gateLine,
 		gateOrder,
+		loud,
 		numbersLine,
+		offersRenewal,
+		passkeyFailure,
 		principleLines,
 		type Release,
 		completeRenewal,
@@ -35,6 +38,10 @@
 
 	let renewal = $state(false);
 	const renewing = $derived(deploying && renewal);
+	const renewable = query(
+		async () => deploying && !renewal && !!(await op('release.pending', { renew: true })),
+		{ every: 120_000 }
+	);
 	let held = $state<Release | null>(null);
 	let problem = $state('');
 	const pending = query(async () => {
@@ -65,10 +72,7 @@
 			);
 			const response = await startAuthentication({ optionsJSON: options }).catch(
 				(error: unknown) => {
-					problem =
-						error instanceof Error && error.name === 'NotAllowedError'
-							? 'Passkey confirmation was canceled or timed out. No signature was sent.'
-							: 'Passkey confirmation was unavailable. No signature was sent.';
+					problem = passkeyFailure(error);
 					return null;
 				}
 			);
@@ -114,10 +118,10 @@
 	}
 </script>
 
-{#if deploying && (!release || renewing)}
+{#if offersRenewal({ deploying, renewing, release: !!release }, renewable)}
 	<button
 		type="button"
-		class="sign radius-tile text-detail"
+		class="more text-fine"
 		disabled={pending.loading || signing.busy}
 		onclick={() => {
 			problem = '';
@@ -199,7 +203,7 @@
 					{#if i.gates.length}
 						<ul class="gates text-tiny" aria-label={`Gate changes by ${i.name}`}>
 							{#each gateOrder(i.gates) as g (g.name)}
-								<li title={g.title} class:loud={g.loosens}>{gateLine(g)}</li>
+								<li title={g.title} class:loud={loud(g)}>{gateLine(g)}</li>
 							{/each}
 						</ul>
 					{/if}

@@ -65,6 +65,10 @@ export function deployedProblems(): string[] {
 	return problems;
 }
 
+export type PolarServer = 'production' | 'sandbox';
+const polarServer = (name?: string): PolarServer | null =>
+	name === 'production' || name === 'sandbox' ? name : null;
+
 export const config = {
 	/** Environment name: the Neon branch (live, next), or localhost for PGlite runs. */
 	env,
@@ -113,13 +117,12 @@ export const config = {
 	},
 	/**
 	 * I-133, I-150: Polar. next holds the sandbox org's key, live the production org's; without a key
-	 * there is no billing. The server is production only where POLAR_SERVER says so.
+	 * there is no billing. A deployed process with a key names its server and organisation or
+	 * refuses to start (polarProblems). Only a local run defaults to the sandbox.
 	 */
 	polar: {
 		organizationId: process.env.POLAR_ORGANIZATION_ID ?? '',
-		environment: (process.env.POLAR_SERVER === 'production' ? 'production' : 'sandbox') as
-			| 'production'
-			| 'sandbox'
+		environment: polarServer(process.env.POLAR_SERVER) ?? (isLocal ? 'sandbox' : null)
 	},
 	/**
 	 * I-146: mail through Postmark (codes, invites, level mails). The server token is read from

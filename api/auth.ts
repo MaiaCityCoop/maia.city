@@ -7,6 +7,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/a
 import { config, LOCAL_API_URL, NEXT_API_URL } from './config';
 import { clientDataOrigin, FOREIGN_SESSION_PATHS, sessionAudience } from './audience';
 import { getAdapters } from './adapters';
+import { agents } from './agents';
 import { handoff } from './handoff';
 import { isLastAdmin } from './ops/members';
 import { emailClaims, sendCode } from './onboarding';
@@ -44,8 +45,13 @@ export async function refuseLastAdmin(user: { id: string }): Promise<void> {
 		});
 }
 
-/** Every environment's MCP that live issues agent tokens for (the token audience). */
-const MCP_RESOURCES = [...new Set([config.mcpUrl, `${NEXT_API_URL}/mcp`, `${LOCAL_API_URL}/mcp`])];
+/** Every environment's MCP that live issues agent tokens for (the token audience), by name. */
+const MCP_ENVIRONMENTS = {
+	[config.mcpUrl]: 'live',
+	[`${NEXT_API_URL}/mcp`]: 'next',
+	[`${LOCAL_API_URL}/mcp`]: 'local'
+};
+const MCP_RESOURCES = Object.keys(MCP_ENVIRONMENTS);
 
 const secret = requiredCredential('auth');
 
@@ -157,6 +163,7 @@ export const auth = betterAuth({
 			}
 		}),
 		handoff(),
+		agents(MCP_ENVIRONMENTS),
 		// Agents (e.g. Claude) sign in with OAuth: the user approves with their passkey on
 		// maia.city, and the agent gets a short-lived token for one environment's MCP.
 		mcp({

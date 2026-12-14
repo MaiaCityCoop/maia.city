@@ -1,6 +1,17 @@
 // What avenMAIA changed is read from the ops that ran, never from her words (I-55). Seen
 // 2026-12-07: she answered "all delegated" with no call made, copying the "[tools used: ...]"
 // line her past answers carried in context. Pure, so it is tested without a model.
+import {
+	claimsAction,
+	claimsBeyond,
+	claimsRefusal,
+	codesIn,
+	opsIn,
+	statements,
+	stripToolLines
+} from './maia-claims';
+
+export { claimsAction, stripToolLines };
 
 type Result = { op: string; ok: boolean; result?: unknown };
 
@@ -16,16 +27,6 @@ function written(input: Record<string, unknown> | undefined, result: unknown): u
 			.map((x) => x.intent);
 	return r?.txid === null ? [] : [input?.intent ?? input?.id];
 }
-
-/** A line in the model's own text that pretends to be a tool record: dropped from replies. */
-const TOOL_LINE = /^[ \t]*\[tools? used:[^\]\n]*\][ \t]*$/gim;
-
-/** Her reply without any tool record she wrote herself. */
-export const stripToolLines = (text: string) =>
-	text
-		.replace(TOOL_LINE, '')
-		.replace(/\n{3,}/g, '\n\n')
-		.trim();
 
 /** Successful mutations among an execute call's results, each as "op" or "op target". */
 export function changesOf(
@@ -49,34 +50,69 @@ export const changeNote = (changes: string[]) =>
 // 2026-12-08: "promote intine 83 to waiting" got "Done. I-83 (...) is moved from idea to
 // waiting" with no call made, and a title I-83 never had.
 
-/** Words that report an action as done. */
-const ACTION =
-	/\b(done|moved|delegated|archived|created|captured|renamed|updated|promoted|sent|added|changed|assigned|handed|saved|stored|recorded)\b/i;
-/** A sentence with one of these is not a report that something happened. */
-const HEDGE =
-	/\b(not|no|nothing|never|cannot|can't|couldn't|didn't|won't|wasn't|isn't|will|would|shall|should|could|can|may|might|if|want|ask)\b|n't\b/i;
+/** What a turn's steps record: what each changed, and the call that failed with its code. */
+type Ran = { ok: boolean; changed?: string[]; error?: string };
 
-/** True when the text reports, in some sentence, an action as done. */
-export const claimsAction = (text: string) =>
-	stripToolLines(text)
-		.split(/(?<=[.!?\n])\s+/)
-		.some((s) => {
-			// A title in quotes or brackets is not her words about what happened (I-121).
-			const said = s.replace(/\([^()]*\)|"[^"]*"/g, ' ');
-			return !s.trim().endsWith('?') && ACTION.test(said) && !HEDGE.test(said);
-		});
+/** True when a call of the turn failed as the sentence says: that op, with that code. */
+const refusalRan = (s: string, steps: Ran[]) => {
+	const failed = steps.filter((x) => !x.ok || x.error);
+	const errors = failed.flatMap((x) => x.error ?? []);
+	// Steps from before I-221 carry no error: that one failed is all they can say.
+	if (errors.length < failed.length) return true;
+	const named = opsIn(s);
+	return errors.some(
+		(e) =>
+			(!named.length || named.some((op) => e.includes(op))) &&
+			codesIn(s).every((c) => e.includes(c))
+	);
+};
+
+/**
+ * I-450: what her text reports that no call of the turn did, or null. When nothing changed, any
+ * report of an action is invented. When something did, each report must be one of the changes, on
+ * the intent it names; a sentence about the world she read of is left alone. `numbers` gives the
+ * I-number of an intent a call named by its id.
+ */
+export function inventedIn(
+	text: string,
+	steps: Ran[],
+	numbers: Record<string, string> = {}
+): 'action' | 'refusal' | null {
+	const changes = steps.flatMap((s) => s.changed ?? []);
+	if (changes.length ? claimsBeyond(text, changes, numbers) : claimsAction(text)) return 'action';
+	return statements(text).some((s) => claimsRefusal(s.text) && !refusalRan(s.text, steps))
+		? 'refusal'
+		: null;
+}
 
 /** Sent once when she claims an action no call made; her next answer must call a tool. */
 export const NO_CALL_NUDGE =
 	'Your last answer said something was done, but no tool call ran in this turn, so nothing changed. Make the call now with execute; if you cannot or should not, call search or intent.get and then say plainly that you did not do it.';
 
 /** What the admin is told when she claims an action twice and still no call changed anything. */
-export const NO_CHANGE_REPLY =
+const NO_CHANGE_REPLY =
 	'I did not change anything: no call ran in this turn, so my answer claiming it was withdrawn. Tell me again which intent and what to do, and I will make the call.';
+
+/** I-450: what she is told, after her context, before she is asked again about such a refusal. */
+export const NO_REFUSAL_RAN = '\n\nIn this turn so far no call of yours was refused.';
+
+/** What the admin is told when she reports a refusal twice and no call was refused. */
+const NO_REFUSAL_REPLY =
+	'No call was refused in this turn, so I withdrew my answer, which said so. Tell me again what to do, and I will make the call.';
+
+/** What the admin is told in place of an invented answer: what the ops did, or that none did. */
+export const toldInstead = (invented: 'action' | 'refusal', changes: string[]) => {
+	if (changes.length)
+		return `${changeNote(changes)} I withdrew my answer: it reported something no call in this turn did.`;
+	return invented === 'refusal' ? NO_REFUSAL_REPLY : NO_CHANGE_REPLY;
+};
 
 /** A past answer that claimed a change its steps never made, as the model sees it later. */
 export const WITHDRAWN_PAST =
 	'[Withdrawn: this earlier answer claimed a change, but no call ran and nothing was changed.]';
+/** The same for a refusal no call got, so she stops repeating it (I-450). */
+export const WITHDRAWN_REFUSAL =
+	'[Withdrawn: this earlier answer reported a refusal, but no call was refused.]';
 
 /** An intent named with a title: I-83 ("..."), I-83 "..." or I-83: "...". */
 const NAMED = /\bI-(\d+)(\s*(?:\(\s*|:\s*)?)["“]([^"”\n]{1,200})["”]/g;

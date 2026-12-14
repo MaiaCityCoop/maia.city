@@ -28,13 +28,14 @@ async function readyIdea(title: string) {
 	return i;
 }
 
-test('five columns keep signed deployments separate from unsigned proposals', async () => {
+test('six columns keep signed deployments separate from unsigned proposals', async () => {
 	const { columnOf, COLUMNS, COLUMN_LABEL } = await import('../src/lib/stages');
 	expect(COLUMNS.map((k) => COLUMN_LABEL[k])).toEqual([
 		'Ideas',
 		'Building',
 		'Verifying',
-		'Ready to sign',
+		'Proposal',
+		'Shipping',
 		'Live'
 	]);
 	const delegated = { state: 'idea' as const, delegate_to: 'claude' };

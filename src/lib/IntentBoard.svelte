@@ -1,24 +1,30 @@
 <script lang="ts">
 	import './board.css';
 	import { action, allPages, visibleInterval } from './data.svelte';
-	import { ago, short, localTime } from './format';
+	import { ago, localTime } from './format';
 	import { onMount } from 'svelte';
+	import Badge from './Badge.svelte';
 	import Icon from './Icon.svelte';
+	import Needs from './Needs.svelte';
 	import SignPolicy from './SignPolicy.svelte';
 	import SignRelease from './SignRelease.svelte';
 	import StartBrake from './StartBrake.svelte';
-	import TaskLine from './TaskLine.svelte';
-	import { Board } from './intents.svelte';
+	import { Board, REPO } from './intents.svelte';
 	import Question from './Question.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
 	import {
-		activity,
+		cardDetail,
 		COLUMN_HINT,
 		COLUMN_LABEL,
 		COLUMNS,
 		columnOf,
+		delegateName,
+		prBadge,
 		STATE_HINT,
+		statusOf,
+		taskBadge,
+		workerName,
 		type Column
 	} from './stages';
 	import { waitingReason, waitText } from '../../api/shared';
@@ -46,6 +52,9 @@
 		liveOpen = open;
 		localStorage.setItem(LIVE_KEY, open ? 'open' : 'closed');
 	};
+
+	/** The card whose question is open for an answer. */
+	let answering = $state<string | null>(null);
 
 	/** Closed work, kept as history: read when its strip is opened, never part of the live feed. */
 	type Archived = { id: string; name: string; title: string; state_since: string };
@@ -155,60 +164,77 @@
 					{/if}
 					{#each inColumn(s).filter((i) => s !== 'proposal' || !carried.includes(i.id)) as i (i.id)}
 						{@const c = s === 'live' ? undefined : board.claimOf(i.id, now)}
-						{@const status = activity(i, !!c)}
-						<button
-							type="button"
-							class="card"
-							data-revision={i.revision_state}
-							aria-label={`Open I-${i.seq} ${i.title}`}
-							onclick={() => onOpen(`I-${i.seq}`)}
-						>
-							<span class="eyebrow"
-								>I-{i.seq} ·
-								{i.verified_snapshot
-									? `S-${i.verified_snapshot}`
-									: i.revision_head
-										? short(i.revision_head)
-										: ago(i.state_since, now)}</span
-							>
+						{@const status = statusOf(i, !!c)}
+						{@const facts = i.pr_number ? board.prs[i.pr_number] : undefined}
+						{@const task = board.tasks[i.id] && taskBadge(board.tasks[i.id]!, now, !!c)}
+						{@const question = board.questions[i.id]}
+						{@const asks = board.status === 'live' && i.needs_decision}
+						{@const open = !i.phase && (i.state === 'defined' || i.state === 'working')}
+						{@const pr =
+							board.status === 'live' && open && i.pr_number
+								? prBadge(waitingReason(facts, null), facts)
+								: null}
+						<div class="card" data-revision={i.revision_state}>
+							<button
+								type="button"
+								class="open"
+								aria-label={`Open I-${i.seq} ${i.title}`}
+								title={cardDetail(i, [status?.label, asks || pr?.label, task?.label], c)}
+								onclick={() => onOpen(`I-${i.seq}`)}
+							></button>
+							<span class="top">
+								<span class="eyebrow">I-{i.seq} · {ago(i.state_since, now)}</span>
+								{#if i.pr_number}
+									<Badge
+										label="PR #{i.pr_number}"
+										text={`#${i.pr_number}`}
+										href={`${REPO}/pull/${i.pr_number}`}
+									/>
+								{/if}
+								<span class="worker">
+									{#if task}
+										<Badge {...task} />
+									{:else if c}
+										<Badge
+											icon="bolt"
+											text={`${workerName(c)} ${ago(c.claimed_at, now)}`}
+											label="{c.agent ?? c.actor}, lease until {localTime(c.expires_at)}"
+										/>
+									{:else if i.delegate_to}
+										<Badge
+											icon="delegated"
+											text={delegateName(i.delegate_to)}
+											label="delegated to {delegateName(i.delegate_to)}"
+										/>
+									{/if}
+								</span>
+							</span>
 							<span class="title">{i.title}</span>
-							{#if status}
-								<span class="claim text-compact">{status}</span>
-							{/if}
-							{#if board.status === 'live' &&
-								!i.phase &&
-								i.pr_number &&
-								(i.state === 'defined' || i.state === 'working')}
-								<span class="claim text-compact">
-									{waitingReason(board.prs[i.pr_number], i.needs_decision)}
-								</span>
-							{/if}
-							{#if i.waits?.length}
-								<span class="claim text-compact" title="Its work starts when these land (I-260)">
-									waits for {waitText(i.waits)}
-								</span>
-							{/if}
-							{#if board.tasks[i.id]}
-								<TaskLine task={board.tasks[i.id]!} {now} />
-							{:else if i.delegate_to && !c}
-								<span class="claim text-compact">
-									delegated to {i.delegate_to === 'claude' ? 'Claude' : i.delegate_to}
-								</span>
-							{/if}
-							{#if c}
-								<span class="claim text-compact" title={`Lease until ${localTime(c.expires_at)}`}>
-									{c.agent ?? c.actor} · {ago(c.claimed_at, now)}
-								</span>
-							{/if}
-							{#if i.pr_number}
-								<span class="foot text-foot">PR #{i.pr_number}</span>
-							{/if}
+							<span class="badges">
+								{#if status}
+									<Badge {...status} />
+								{/if}
+								{#if asks}
+									<Badge
+										icon="question"
+										text="Decide"
+										tone="bad"
+										onclick={question && (() => (answering = answering === i.id ? null : i.id))}
+										label="Needs a decision: {i.needs_decision}"
+									/>
+								{:else if pr}
+									<Badge {...pr} />
+								{/if}
+								{#if i.waits?.length}
+									<Needs waits={i.waits} label="waits for {waitText(i.waits)}" {onOpen} />
+								{/if}
+							</span>
 
 							<ProgressBar class="bar" value={progress(i.progress ?? NONE)} />
-						</button>
-						{#if i.needs_decision && board.questions[i.id]}
-							{#key board.questions[i.id]!.id}
-								<Question intent={i.id} asked={board.questions[i.id]!} {now} />
+						</div>
+						{#if question && answering === i.id}
+							{#key question.id}
+								<Question intent={i.id} asked={question} {now} />
 							{/key}
 						{/if}
 					{/each}
@@ -268,9 +294,6 @@
 		padding: 0;
 		list-style: none;
 	}
-	.claim {
-		color: var(--amber-ink);
-	}
 
 	.intents {
 		flex: 1;
@@ -281,7 +304,7 @@
 	.board {
 		flex: 1;
 		min-height: 0;
-		grid-template-columns: repeat(5, minmax(150px, 1fr));
+		grid-template-columns: repeat(6, minmax(150px, 1fr));
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(150px, 1fr);
 		align-items: stretch;
@@ -310,9 +333,9 @@
 	}
 	/* I-70: a collapsed Live column takes a narrow strip, its name and count read top to bottom. */
 	.board:has(> .collapsed) {
-		grid-template-columns: repeat(4, minmax(150px, 1fr)) 2.4rem;
+		grid-template-columns: repeat(5, minmax(150px, 1fr)) 2.4rem;
 	}
-	/* The Archive follows the five columns: a strip until opened. */
+	/* The Archive follows the six columns: a strip until opened. */
 	.board:has(> .shelf) {
 		grid-auto-columns: 2.4rem;
 	}
@@ -320,29 +343,12 @@
 		padding: 0;
 	}
 	.strip {
-		all: unset;
-		box-sizing: border-box;
-		cursor: pointer;
-		width: 100%;
-		height: 100%;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.6rem 0;
 		writing-mode: vertical-rl;
-		color: var(--ink);
-	}
-	.strip:hover {
-		background: var(--card-2);
-	}
-	.strip:focus-visible {
-		outline: 2px solid var(--amber);
-		outline-offset: -2px;
-	}
-	.strip .eyebrow {
-		margin: 0;
 	}
 	.card {
+		position: relative;
+		/* Its raised links stay below the column's sticky header. */
+		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		padding: 0.35rem 0.5rem;
@@ -355,7 +361,8 @@
 		transform: translateY(-1px);
 	}
 	.card .eyebrow {
-		margin: 0 0 0.1rem;
+		margin: 0;
+		white-space: nowrap;
 	}
 	.title {
 		margin: 0;
@@ -367,10 +374,6 @@
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
-	.foot {
-		margin-top: 0.2rem;
-		color: var(--muted);
-	}
 	/* I-87: a thin line under the card, filled as far as gates and todos are reached. */
 	.card :global(.bar) {
 		margin-top: 0.35rem;
@@ -380,12 +383,12 @@
 			grid-auto-columns: 85vw;
 		}
 		.board {
-			grid-template-columns: repeat(5, 85vw);
+			grid-template-columns: repeat(6, 85vw);
 			scroll-snap-type: x mandatory;
 			padding-bottom: 0.75rem;
 		}
 		.board:has(> .collapsed) {
-			grid-template-columns: repeat(4, 85vw) 2.4rem;
+			grid-template-columns: repeat(5, 85vw) 2.4rem;
 		}
 		/* I-293: the board clips below its padding, so the shadow must fade out inside it. */
 		.column {

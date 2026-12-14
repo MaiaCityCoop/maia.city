@@ -1,15 +1,13 @@
 // I-102: what the Brain view reads, and the little it works out itself. The view only reads
 // (brain.summary, brain.list, brain.get); every write reaches the brain through MCP (G-5).
 // Shapes: Brain 1's contract (brain-contract.md); field names are the tables' own.
+import type { Kind, Screen } from './brain-route';
 import { clock, day, monthDay, plural, stamp } from './format';
+
+export * from './brain-route';
 
 export const BRAIN_OPS = ['brain.summary', 'brain.list', 'brain.get'] as const;
 
-export const KINDS = ['memories', 'beliefs', 'journal', 'notes', 'handoffs'] as const;
-export type Kind = (typeof KINDS)[number];
-/** I-114: screens beside the lists: the day-by-day log, an agent's questions, upkeep and settings. */
-export const SCREENS = ['log', 'questions', 'hours', 'settings'] as const;
-export type Screen = (typeof SCREENS)[number];
 /** I-145: the notebook's rooms, in Mnemos's order; Shared holds our handoffs. */
 export const ROOMS = [
 	'log',
@@ -226,14 +224,6 @@ export function listInput(kind: Kind, filter: Filter, sort: Sort, cursor: string
 		...(kind === 'memories' ? { filter, sort } : {}),
 		...(cursor ? { cursor } : {})
 	};
-}
-
-/** ?k=<kind> and ?m=<memory id> keep the open tab and memory in the URL. */
-export function readBrainRoute(search: string): { kind: Kind | Screen; memory: string | null } {
-	const p = new URLSearchParams(search);
-	const k = p.get('k') as Kind | Screen | null;
-	const known = k && ((KINDS as readonly string[]).includes(k) || SCREENS.includes(k as Screen));
-	return { kind: known ? k : 'memories', memory: p.get('m') };
 }
 
 /** I-114: one event in the log: a memory or lesson kept, a journal entry, a note, a handoff, a
