@@ -6,6 +6,7 @@ import { transaction } from './tx';
 import { lostClaims, qualityOf } from './quality';
 import { appendTrace } from './trace';
 import { defineOp, type OpContext } from './registry';
+import { log } from '../log';
 import { tickFacts } from './actor-ticks';
 import { lastRun, runGaps } from './job-runs';
 import { factsOf, openPrs } from './stall-sweep';
@@ -34,7 +35,10 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 		),
 		ceilingUsage(ctx, hour, span(now - HOUR, now)),
 		runGaps(ctx, hour, now),
-		tickFacts(ctx).catch(() => null)
+		tickFacts(ctx).catch((error: unknown) => {
+			log('warn', 'watch.ticks_unreadable', { error });
+			return null;
+		})
 	]);
 	return {
 		now,

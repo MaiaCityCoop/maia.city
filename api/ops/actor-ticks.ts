@@ -46,7 +46,7 @@ export async function keepTicks(ctx: OpContext) {
 
 /**
  * I-473: each ticking kind as the watch reads it, from the inbox alone: its last good tick, its
- * pending one and the newest error. No new log: an unhandled tick past its time is overdue.
+ * first tick and the newest error since the last good one. No new log.
  */
 export async function tickFacts(ctx: OpContext): Promise<Tick[]> {
 	const kinds = ticking();
@@ -55,17 +55,23 @@ export async function tickFacts(ctx: OpContext): Promise<Tick[]> {
 		kind: string;
 		every_s: number;
 		last_ok: string | null;
-		pending: string | null;
+		first: string | null;
 		error: string | null;
 	}>(
-		`SELECT k.kind, k.every_s,
-		        (SELECT max(m.handled_at) FROM actor_message m WHERE m.kind = k.kind AND m.key = 'main'
-		           AND m.type = 'tick' AND m.handled_at IS NOT NULL AND m.error IS NULL) AS last_ok,
-		        (SELECT min(m.deliver_at) FROM actor_message m WHERE m.kind = k.kind AND m.key = 'main'
-		           AND m.type = 'tick' AND m.handled_at IS NULL) AS pending,
-		        (SELECT m.error FROM actor_message m WHERE m.kind = k.kind AND m.key = 'main'
-		           AND m.type = 'tick' ORDER BY m.seq DESC LIMIT 1) AS error
-		 FROM unnest($1::text[], $2::float8[]) AS k(kind, every_s)`,
+		`SELECT k.kind, k.every_s, ok.last_ok, f.first, e.error
+		 FROM unnest($1::text[], $2::float8[]) AS k(kind, every_s)
+		 CROSS JOIN LATERAL (
+		   SELECT max(m.handled_at) AS last_ok FROM actor_message m
+		   WHERE m.kind = k.kind AND m.key = 'main' AND m.type = 'tick'
+		     AND m.handled_at IS NOT NULL AND m.error IS NULL) ok
+		 CROSS JOIN LATERAL (
+		   SELECT min(m.deliver_at) AS first FROM actor_message m
+		   WHERE m.kind = k.kind AND m.key = 'main' AND m.type = 'tick') f
+		 LEFT JOIN LATERAL (
+		   SELECT m.error FROM actor_message m
+		   WHERE m.kind = k.kind AND m.key = 'main' AND m.type = 'tick' AND m.error IS NOT NULL
+		     AND (ok.last_ok IS NULL OR coalesce(m.handled_at, m.deliver_at) > ok.last_ok)
+		   ORDER BY m.seq DESC LIMIT 1) e ON true`,
 		[kinds.map((k) => k.kind), kinds.map((k) => k.every_s)]
 	);
 	const ms = (at: string | null) => (at === null ? null : new Date(at).getTime());
@@ -73,7 +79,7 @@ export async function tickFacts(ctx: OpContext): Promise<Tick[]> {
 		kind: r.kind,
 		every_s: Number(r.every_s),
 		last_ok: ms(r.last_ok),
-		pending: ms(r.pending),
+		first: ms(r.first),
 		error: r.error
 	}));
 }

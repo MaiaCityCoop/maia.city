@@ -104,21 +104,24 @@ export type Tick = {
 	every_s: number;
 	/** When its last tick was handled without an error; null when none was. */
 	last_ok: number | null;
-	/** When its pending tick is due; null when none is kept. */
-	pending: number | null;
-	/** The error of its newest tick, if that one failed. */
+	/** When its first tick ever was due; null when none was ever kept. */
+	first: number | null;
+	/** The newest error of a tick after the last good one; null when none failed since. */
 	error: string | null;
 };
 /**
  * How late a tick's work may be before it counts as overdue: five failed attempts take about eight
- * minutes, and a pass may run behind; the slowest tick (10 minutes) stays well inside.
+ * minutes, and a pass may run behind. A kind's own interval (every_s) comes on top.
  */
 export const TICK_LATE_MS = 30 * 60_000;
 /**
- * I-473: since when a kind's work is due: every_s after its last good tick, else its pending tick.
- * A failed tick is handled (dead) and the next waits every_s, so only the last good one counts.
+ * I-473: since when a kind's work is due: every_s after its last good tick, else since its first
+ * tick. A failed tick is handled (dead) and the next waits every_s, and a deploy brings a pending
+ * tick forward, so neither the pending tick nor a dead one says how late the work is.
+ * A kind with no tick at all is not late here: keepTicks runs on the clock, which runs_broken and
+ * stopped watch.
  */
-export const tickDue = (t: Tick) => (t.last_ok !== null ? t.last_ok + t.every_s * 1000 : t.pending);
+export const tickDue = (t: Tick) => (t.last_ok !== null ? t.last_ok + t.every_s * 1000 : t.first);
 /** The kinds whose work is overdue at now, the longest overdue first. */
 export function overdueTicks(ticks: Tick[], now: number) {
 	return ticks

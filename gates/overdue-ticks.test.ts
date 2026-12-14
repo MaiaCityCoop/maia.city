@@ -27,7 +27,7 @@ const tick = (t: Partial<Tick>): Tick => ({
 	kind: 'billing',
 	every_s: 3600,
 	last_ok: null,
-	pending: null,
+	first: null,
 	error: null,
 	...t
 });
@@ -36,7 +36,7 @@ test('a tick is overdue when its work is TICK_LATE_MS past every_s after its las
 	const due = now - TICK_LATE_MS;
 	// Exactly at the limit: still in time. One minute later: overdue.
 	expect(overdueTicks([tick({ last_ok: due - 3600_000 })], now)).toEqual([]);
-	const late = tick({ last_ok: due - 3600_000 - MIN, pending: now + MIN, error: 'refused' });
+	const late = tick({ last_ok: due - 3600_000 - MIN, first: now - 9 * 3600_000, error: 'refused' });
 	expect(overdueTicks([late], now)).toEqual([late]);
 	// A dead tick moved the pending one an hour on: the last good one still says it is late.
 	const s = signal([late, tick({ kind: 'brain', every_s: 4 * 3600, last_ok: now - 3600_000 })]);
@@ -44,14 +44,15 @@ test('a tick is overdue when its work is TICK_LATE_MS past every_s after its las
 	expect(s.evidence).toBe('billing due since 2026-12-14 11:29 UTC, last error: refused');
 });
 
-test('a kind never handled is late from its first pending tick; none kept is not late', () => {
-	const never = tick({ kind: 'thumbnails', pending: now - TICK_LATE_MS - MIN });
+test('a kind never handled well is late from its first tick; none kept is not late', () => {
+	// Its ticks die and the next one waits every_s: the first one still says since when.
+	const never = tick({ kind: 'thumbnails', first: now - TICK_LATE_MS - MIN });
 	expect(signal([never, tick({ kind: 'brain' })])).toMatchObject({
 		value: 1,
 		crossed: true,
 		evidence: 'thumbnails due since 2026-12-14 11:29 UTC, never handled'
 	});
-	expect(signal([tick({ pending: now - MIN })])).toMatchObject({
+	expect(signal([tick({ first: now - MIN })])).toMatchObject({
 		value: 0,
 		crossed: false,
 		evidence: 'none'
@@ -76,23 +77,48 @@ test('the watch reads each ticking kind from the actor inbox', async () => {
 	await put('billing', 10, false, null);
 	await put('brain', 30, true, null);
 	await put('brain', -200, false, null);
+	await put('rule-evals', 300, true, 'dead: boom');
+	await put('rule-evals', -60, false, null);
 	const at = Date.now();
 	const ticks = await tickFacts(ctx);
 	const by = Object.fromEntries(ticks.map((t) => [t.kind, t]));
 	expect(Object.keys(by).sort()).toEqual(['billing', 'brain', 'rule-evals', 'thumbnails']);
 	expect(by.billing.every_s).toBe(3600);
 	expect(Math.round((at - by.billing.last_ok!) / MIN)).toBe(200);
-	expect(Math.round((at - by.billing.pending!) / MIN)).toBe(10);
-	expect(by.billing.error).toBeNull();
-	expect(by.thumbnails).toMatchObject({ last_ok: null, pending: null, error: null });
+	expect(Math.round((at - by.billing.first!) / MIN)).toBe(200);
+	// The dead tick's error stays named although a fresh tick waits after it.
+	expect(by.billing.error).toBe('dead: refused');
+	expect(by.brain.error).toBeNull();
+	expect(by['rule-evals']).toMatchObject({ last_ok: null, error: 'dead: boom' });
+	expect(Math.round((at - by['rule-evals'].first!) / MIN)).toBe(300);
+	expect(by.thumbnails).toMatchObject({ last_ok: null, first: null, error: null });
 	const late = overdueTicks(ticks, at);
-	expect(late.map((t) => t.kind)).toEqual(['billing']);
+	expect(late.map((t) => t.kind)).toEqual(['rule-evals', 'billing']);
 
 	const { watch } = await import('../api/ops/watch');
+	const reading = async () =>
+		(
+			await sql<{ value: number | null; evidence: string }>(
+				"SELECT value, evidence FROM watch_signal WHERE name = 'ticks_overdue'"
+			)
+		)[0];
 	await watch(ctx, at);
-	const [row] = await sql<{ value: number; evidence: string }>(
-		"SELECT value, evidence FROM watch_signal WHERE name = 'ticks_overdue'"
+	const row = await reading();
+	expect(row.value).toBe(2);
+	expect(row.evidence).toStartWith('rule-evals due since');
+	expect(row.evidence).toContain('never handled, last error: dead: boom');
+	expect(row.evidence).toContain('last error: dead: refused');
+
+	// An inbox that cannot be read leaves the signal unknown; the other signals are still measured.
+	await sql('ALTER TABLE actor_message RENAME TO actor_message_away');
+	try {
+		await watch(ctx, at + MIN);
+	} finally {
+		await sql('ALTER TABLE actor_message_away RENAME TO actor_message');
+	}
+	expect(await reading()).toMatchObject({ value: null, evidence: 'unknown' });
+	const [{ n }] = await sql<{ n: number }>(
+		'SELECT count(*)::int AS n FROM watch_signal WHERE measured_at = (SELECT max(measured_at) FROM watch_signal)'
 	);
-	expect(row.value).toBe(1);
-	expect(row.evidence).toStartWith('billing due since');
+	expect(n).toBeGreaterThan(5);
 });
