@@ -21,6 +21,8 @@ export type PrFacts = {
 	pushedAt: string;
 	checks: { name: string; conclusion: string | null }[];
 	openTodos?: boolean;
+	/** Live's open question to a person (intent.ask): the PR waits for the answer. */
+	question?: string | null;
 	revision?: PrSnapshot['revision'];
 	changesRequested: boolean;
 	/** The intent live links to this PR and whether a session holds its claim; null: none. */
@@ -31,8 +33,8 @@ export type PrFacts = {
 export type Linked = { name: string; held: boolean };
 
 export function needs(pr: PrFacts, now: number): string | null {
-	if (pr.revision === 'verified' || !pr.intent || pr.intent.held || pr.labels.includes(PERSON))
-		return null;
+	const waitsOnPerson = !!pr.question || pr.labels.includes(PERSON);
+	if (pr.revision === 'verified' || !pr.intent || pr.intent.held || waitsOnPerson) return null;
 	if (pr.revision === 'failed' || pr.revision === 'paused')
 		return `Live verification ${pr.revision}`;
 	if (pr.revision === 'conflict') return WHY.composition;
