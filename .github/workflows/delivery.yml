@@ -68,7 +68,7 @@ jobs:
     permissions: { contents: read, actions: read, attestations: read }
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { fetch-depth: 1, persist-credentials: false }
       - uses: ./.github/actions/delivery-setup
       - run: bun --no-env-file delivery/operator.ts
         env:
@@ -86,7 +86,7 @@ jobs:
     permissions: { contents: write, actions: read, attestations: read }
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { fetch-depth: 1, persist-credentials: false }
       - uses: ./.github/actions/delivery-setup
       - run: bun --no-env-file delivery/operator.ts
         env:
@@ -101,13 +101,13 @@ jobs:
           MAIA_LIVE_ZERNIO_WEBHOOK_SECRET: ${{ secrets.ZERNIO_WEBHOOK_SECRET }}
           MAIA_LIVE_MAIA_GITHUB_WEBHOOK_SECRET: ${{ secrets.MAIA_GITHUB_WEBHOOK_SECRET }}
           MAIA_LIVE_SUPADATA_API_KEY: ${{ secrets.SUPADATA_API_KEY }}
-  # A separate job without deployment credentials checks what is served and tells Live.
+  # A separate job without deployment credentials checks what is served and tells Live. It starts
+  # beside the deployment (I-458) and reads that job's success from this run before it goes on.
   observe:
-    needs: [next, live]
     if: >-
-      !cancelled() && github.ref == 'refs/heads/main' && inputs.candidate != '' &&
-      ((inputs.operation == 'next' && needs.next.result == 'success' && inputs.signature == '') ||
-       (inputs.operation == 'live' && needs.live.result == 'success' && inputs.signature != ''))
+      github.ref == 'refs/heads/main' && inputs.candidate != '' &&
+      ((inputs.operation == 'next' && inputs.signature == '') ||
+       (inputs.operation == 'live' && inputs.signature != ''))
     permissions: { contents: read, actions: read, attestations: read, id-token: write }
     uses: ./.github/workflows/stage-snapshot.yml
     secrets:

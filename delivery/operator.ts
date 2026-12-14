@@ -5,8 +5,8 @@ import { Pool } from 'pg';
 import { z } from 'zod';
 import { LIVE_API_URL } from '../api/urls';
 import { requireActions, trustedCheckout, verifyOrigin } from './actions';
-import { pullLive } from './neon';
-import { wakeLive } from './pace';
+import { pullTarget } from './neon';
+import { stopwatch, wakeLive } from './pace';
 
 type Operation = Parameters<typeof requireActions>[1];
 type Stream = { verified: string; runner: string; policy: string };
@@ -59,8 +59,16 @@ async function run() {
 	const host = settings.MAIA_LIVE_PGHOST;
 	const key = settings.NEON_API_KEY;
 	if (!host || !key) throw Error('Missing Live configuration');
+	const took = stopwatch();
+	// Live's database answers every operation. A delivery also needs its target: on live that is the
+	// same branch, read once, on next a second one, read at the same time.
+	const [live, branch] = await Promise.all([
+		pullTarget(key, 'live', host, operation === 'live'),
+		operation === 'next' ? pullTarget(key, 'next', settings.MAIA_TARGET_PGHOST ?? '', true) : null
+	]);
+	took('Neon connections');
 	const db = new Pool({
-		connectionString: await pullLive(key, host),
+		connectionString: live.database,
 		max: 2,
 		connectionTimeoutMillis: 10000
 	});
@@ -106,7 +114,8 @@ async function run() {
 			operation,
 			settings.MAIA_SNAPSHOT,
 			join(settings.RUNNER_TEMP, 'evidence', 'release.tar'),
-			settings
+			settings,
+			branch ?? live
 		);
 		return { operation, snapshot: settings.MAIA_SNAPSHOT };
 	} finally {

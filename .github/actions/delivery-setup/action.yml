@@ -15,40 +15,53 @@ runs:
     - shell: bash
       run: |
         set -euo pipefail
+        # A shallow checkout only repeats the commit it was given. Ask GitHub where main is now.
+        GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main
         [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse refs/remotes/origin/main)" == "$GITHUB_SHA" ]] || exit 1
         test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+    # Not from the cache: jobs that run unreviewed code may write it, and this job gets credentials.
     - uses: oven-sh/setup-bun@v2
-      with: { bun-version: 1.4.4 }
+      with: { bun-version: 1.4.4, no-cache: true }
+    # The major version Neon runs. The runner image brings one, so nothing is downloaded.
     - uses: actions/setup-node@v4
-      with: { node-version: '24.11.1' }
-    - shell: bash
-      run: |
-        set -euo pipefail
-        bun install --frozen-lockfile --ignore-scripts
-        npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund neon@9.15.3
-        sudo -n ln -sfn "$(command -v bun)" /usr/local/bin/bun
-        sudo -n ln -sfn "$(command -v node)" /usr/local/bin/node
-        sudo -n ln -sfn "$RUNNER_TEMP/cli/node_modules/.bin/neon" /usr/local/bin/neon
-        test -z "$(git status --porcelain --untracked-files=all)"
-    - name: Authenticate the verifier run and exact release archive
-      if: env.MAIA_OPERATION == 'next' || env.MAIA_OPERATION == 'live'
+      with: { node-version: '24' }
+    - name: Install the locked tools and authenticate the exact release archive
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        [[ "$MAIA_VERIFIER" =~ ^[1-9][0-9]{0,18}$ && "$MAIA_ARTIFACT" =~ ^[0-9a-f]{64}$ ]] || exit 1
-        # Live starts this job as soon as the verifier reported, seconds before that run closes.
-        for _ in {1..20}; do
-          verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MAIA_VERIFIER")
-          [[ "$(jq -r .status <<<"$verified")" == completed ]] && break
-          sleep "${MAIA_POLL_SECONDS:-3}"
-        done
-        jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --arg run "$MAIA_VERIFIER" '
-            (.id|tostring) == $run and .repository.full_name == $repo and .head_repository.full_name == $repo and
-            .path == ".github/workflows/verify-snapshot.yml" and .event == "workflow_dispatch" and
-            .head_sha == $sha and .head_branch == "main" and .run_attempt == 1 and
-            .status == "completed" and .conclusion == "success"' <<<"$verified" >/dev/null
-        mkdir "$RUNNER_TEMP/evidence"
-        gh run download "$MAIA_VERIFIER" --repo "$GITHUB_REPOSITORY" --name snapshot-evidence --dir "$RUNNER_TEMP/evidence"
-        bun --no-env-file scripts/provenance.ts "$RUNNER_TEMP/evidence/release.tar" "$MAIA_ARTIFACT" "$GITHUB_SHA"
+        tools() {
+          env -u GH_TOKEN bun install --frozen-lockfile --ignore-scripts
+          env -u GH_TOKEN bun install --cwd delivery/cli --frozen-lockfile --ignore-scripts
+          sudo -n ln -sfn "$(command -v bun)" /usr/local/bin/bun
+          sudo -n ln -sfn "$(command -v node)" /usr/local/bin/node
+          sudo -n ln -sfn "$PWD/delivery/cli/node_modules/.bin/neon" /usr/local/bin/neon
+          test -z "$(git status --porcelain --untracked-files=all)"
+        }
+        archive() {
+          [[ "$MAIA_VERIFIER" =~ ^[1-9][0-9]{0,18}$ && "$MAIA_ARTIFACT" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          # Live starts this job as soon as the verifier reported, seconds before that run closes.
+          for _ in {1..20}; do
+            verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MAIA_VERIFIER")
+            [[ "$(jq -r .status <<<"$verified")" == completed ]] && break
+            sleep "${MAIA_POLL_SECONDS:-3}"
+          done
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --arg run "$MAIA_VERIFIER" '
+              (.id|tostring) == $run and .repository.full_name == $repo and .head_repository.full_name == $repo and
+              .path == ".github/workflows/verify-snapshot.yml" and .event == "workflow_dispatch" and
+              .head_sha == $sha and .head_branch == "main" and .run_attempt == 1 and
+              .status == "completed" and .conclusion == "success"' <<<"$verified" >/dev/null
+          mkdir "$RUNNER_TEMP/evidence"
+          gh run download "$MAIA_VERIFIER" --repo "$GITHUB_REPOSITORY" --name snapshot-evidence --dir "$RUNNER_TEMP/evidence"
+          bun --no-env-file scripts/provenance.ts "$RUNNER_TEMP/evidence/release.tar" "$MAIA_ARTIFACT" "$GITHUB_SHA"
+        }
+        # Side by side: neither needs the other, and the job needs both.
+        if [[ "$MAIA_OPERATION" == next || "$MAIA_OPERATION" == live ]]; then
+          archive &
+          authenticated=$!
+          tools
+          wait "$authenticated"
+        else
+          tools
+        fi

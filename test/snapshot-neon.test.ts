@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { existsSync, statSync, writeFileSync, chmodSync } from 'node:fs';
-import { checkDatabase, project, pullLive } from '../delivery/neon';
+import { checkDatabase, project, pullTarget } from '../delivery/neon';
 
 const endpoint = 'ep-fixture.c-10.eu-central-1.aws.neon.tech';
 const uri = `postgresql://role:fixture@${endpoint}/neondb?sslmode=require&channel_binding=require`;
@@ -31,14 +31,20 @@ test('only a pinned direct endpoint is accepted and TLS validation is mandatory'
 
 test('pinned Live pull exposes only the API key to pull, verifies identity and cleans up', async () => {
 	const calls: { file: string; args: string[]; cwd: string; env: Record<string, string> }[] = [];
-	const url = await pullLive('fake-key', endpoint, (file, args, cwd, env) => {
-		calls.push({ file, args, cwd, env });
-		if (args[0] === '--version') return 'neon 9.15.3\n';
-		expect(statSync(cwd).mode & 0o777).toBe(0o700);
-		expect(statSync(args.at(-1)!).mode & 0o777).toBe(0o600);
-		writeFileSync(args.at(-1)!, vars);
-		return '';
-	});
+	const { database: url } = await pullTarget(
+		'fake-key',
+		'live',
+		endpoint,
+		false,
+		(file, args, cwd, env) => {
+			calls.push({ file, args, cwd, env });
+			if (args[0] === '--version') return 'neon 9.15.3\n';
+			expect(statSync(cwd).mode & 0o777).toBe(0o700);
+			expect(statSync(args.at(-1)!).mode & 0o777).toBe(0o600);
+			writeFileSync(args.at(-1)!, vars);
+			return '';
+		}
+	);
 	expect(url).toBe(checkDatabase(uri, endpoint));
 	expect(project).toBe('summer-wind-84184820');
 	const cwd = calls[0].cwd;
@@ -87,7 +93,7 @@ test('wrong CLI, branch, API, unsafe file and failed pulls leave no secret or fi
 		let dir = '';
 		let pulls = 0;
 		await expect(
-			pullLive('fake-key', endpoint, (_file, args, cwd) => {
+			pullTarget('fake-key', 'live', endpoint, false, (_file, args, cwd) => {
 				dir = cwd;
 				if (args[0] === '--version') return bad === 'version' ? '9.15.0' : '9.15.3';
 				pulls++;
@@ -97,7 +103,7 @@ test('wrong CLI, branch, API, unsafe file and failed pulls leave no secret or fi
 				if (bad === 'unsafe') chmodSync(path, 0o644);
 				return '';
 			})
-		).rejects.toThrow(/^Could not verify Live database connection$/);
+		).rejects.toThrow(/^Could not verify the database connection of live$/);
 		expect(pulls).toBe(bad === 'version' ? 0 : 1);
 		expect(existsSync(dir)).toBe(false);
 	}

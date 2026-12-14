@@ -3,6 +3,7 @@ import { audience, observedReport, stageReport } from '../api/ops/snapshot';
 import { call, oidcToken } from '../scripts/live-call';
 import { prepareDeployment, verifyDeployment } from './deploy';
 import { wakeLive } from './pace';
+import { until } from './wait';
 
 const {
 	SNAPSHOT: snapshot,
@@ -15,13 +16,23 @@ const {
 if (!snapshot || !candidate || !artifact) throw Error('Missing stage target');
 const plan = prepareDeployment('evidence/release.tar', { snapshot, candidate, artifact }, 'runner');
 try {
-	const health = await verifyDeployment(plan, signature ? 'live' : 'next', (url) =>
-		fetch(url, {
-			redirect: 'error',
-			cache: 'no-store',
-			signal: AbortSignal.timeout(url.endsWith('/health?ready=1') ? 3_000 : 15_000)
-		})
-	);
+	const observe = async () => {
+		try {
+			return await verifyDeployment(plan, signature ? 'live' : 'next', (url) =>
+				fetch(url, {
+					redirect: 'error',
+					cache: 'no-store',
+					signal: AbortSignal.timeout(url.endsWith('/health?ready=1') ? 3_000 : 15_000)
+				})
+			);
+		} catch (error) {
+			console.warn('Not served yet:', error instanceof Error ? error.message : 'no answer');
+			return undefined;
+		}
+	};
+	// For about a minute after the switch Neon's old version may still answer now and then. Only the
+	// exact release ends this, and a release that never shows ends it red.
+	const health = await until(observe, 90_000, 2_000);
 	const body = (signature ? observedReport : stageReport).parse({
 		...(signature ? { signature } : {}),
 		snapshot,
