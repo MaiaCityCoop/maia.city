@@ -5,7 +5,7 @@ import { onceAllowed } from './arrivals';
 import { config } from './config';
 import { getAdapters, type Database } from './adapters';
 import { CITIZEN_SQL } from './ops/citizen';
-import { ensureMemberIdentity } from './ops/identities';
+import { seen } from './ops/member-seen';
 
 export type Role = 'admin' | 'traveler';
 /** I-308: a principal that is no person: in no group (api/access), so it is granted nothing. */
@@ -117,21 +117,10 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 	// The live role is the role (I-465); only a localhost run may set its own over it.
 	const role = (config.ownRoles && here?.role) || liveRole;
 	const citizen = !!here?.citizen;
-	const user: User = { id, name, liveRole, role, agent, client: null, ...through, citizen, email };
-	onceAllowed(user, () => seen(db, { id, name, liveRole, email }));
-	return user;
-}
-
-/** Notes that a person used this environment; their first time makes them an identity too (I-189). */
-async function seen(db: Database, p: Pick<User, 'id' | 'name' | 'liveRole' | 'email'>) {
-	const [row] = await db.query<{ inserted: boolean }>(
-		`INSERT INTO member (user_id, name, live_role, email) VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, live_role = excluded.live_role,
-		   email = COALESCE(excluded.email, member.email), last_seen = now()
-		 RETURNING (xmax = 0) AS inserted`,
-		[p.id, p.name, p.liveRole, p.email]
+	return onceAllowed(
+		{ id, name, liveRole, role, agent, client: null, ...through, citizen, email },
+		() => seen(db, { id, name, liveRole, email })
 	);
-	if (row?.inserted) await ensureMemberIdentity(db, p);
 }
 
 /**

@@ -7,8 +7,10 @@ type Arrival = { write: () => Promise<void>; done?: Promise<void> };
 const arrivals = new WeakMap<User, Arrival>();
 
 /** Leaves what is to be written about this principal, once something is allowed to them. */
-export const onceAllowed = (user: User, write: () => Promise<void>) =>
+export function onceAllowed(user: User, write: () => Promise<void>): User {
 	arrivals.set(user, { write });
+	return user;
+}
 
 /** Something was allowed: written once for the request, and every caller waits for that one write. */
 export async function allowed(user: User): Promise<void> {
