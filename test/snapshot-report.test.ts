@@ -16,6 +16,7 @@ test('only an exact committed verdict suppresses reject, including a red that st
 		const readings = (at: string, shard: string) => {
 			mkdirSync(join(dir, at), { recursive: true });
 			writeFileSync(join(dir, at, 'readings.json'), JSON.stringify([{ key: shard, value: 0 }]));
+			writeFileSync(join(dir, at, 'old.json'), '[]');
 		};
 		const keys = [key, ...SHARES.map((n) => String(n).repeat(64))];
 		keys.forEach((k, n) => readings(n ? `shards/snapshot-readings-${n}` : 'evidence', k));
@@ -33,7 +34,7 @@ test('only an exact committed verdict suppresses reject, including a red that st
 			};
 		`
 		);
-		const report = (reply: unknown, status = 200) => {
+		const report = (reply: unknown, status = 200, sent = ['report']) => {
 			writeFileSync(output, '');
 			const result = Bun.spawnSync(
 				[
@@ -64,7 +65,7 @@ test('only an exact committed verdict suppresses reject, including a red that st
 					.toString()
 					.split('\n')
 					.filter((l) => /^(report|verification)$/.test(l))
-			).toEqual(['report']);
+			).toEqual(sent);
 			return { code: result.exitCode, recorded: readFileSync(output, 'utf8') };
 		};
 		expect(report(all(true))).toEqual({ code: 0, recorded: 'recorded=true\n' });
@@ -75,6 +76,27 @@ test('only an exact committed verdict suppresses reject, including a red that st
 		for (const reply of [{}, { ...all(true), other: true }, { [key]: false }, all('false')])
 			expect(report(reply)).toEqual({ code: 1, recorded: '' });
 		expect(report({ [key]: false }, 409)).toEqual({ code: 1, recorded: '' });
+
+		// I-488: a replaced Security check runs in its old version too. It decides nothing, so Live
+		// answers no verdict for it, and the run still ends green.
+		const old = 'e'.repeat(64);
+		const informs = (value: unknown) =>
+			writeFileSync(join(dir, 'shards/snapshot-readings-3/old.json'), JSON.stringify(value));
+		informs([{ key: old, value: null }]);
+		expect(report(all(true))).toEqual({ code: 0, recorded: 'recorded=true\n' });
+		expect(report({ ...all(true), [key]: false })).toEqual({
+			code: 1,
+			recorded: 'recorded=true\n'
+		});
+		const { [key]: _, ...short } = all(true);
+		for (const reply of [short, { ...short, [old]: true }, { ...all(true), [old]: true }])
+			expect(report(reply)).toEqual({ code: 1, recorded: '' });
+		// A check that decides is no old version as well, and evidence without the list is not whole:
+		// neither reaches Live, which would record a result this run cannot confirm.
+		informs([{ key, value: 0 }]);
+		expect(report(all(true), 200, [])).toEqual({ code: 1, recorded: '' });
+		rmSync(join(dir, 'shards/snapshot-readings-3/old.json'));
+		expect(report(all(true), 200, [])).toEqual({ code: 1, recorded: '' });
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
