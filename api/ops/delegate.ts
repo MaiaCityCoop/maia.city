@@ -19,7 +19,7 @@ import { refuseTooSoon } from './start-room';
 import { carryOut } from './starts';
 import { activeTask, PAGE_SQL, type Task, taskOf, tasksOf, taskView } from './tasks';
 import { appendTrace } from './trace';
-import { refuseDelegating } from './worker-sessions';
+import { isPersonsWord, personNames, refuseDelegating } from './worker-sessions';
 import { CLAIM_LOCK, inTransaction, transaction } from './tx';
 
 type Row = {
@@ -127,7 +127,14 @@ async function reserve(t: OpContext, id: string, agent: Agent, note?: string) {
 	return write;
 }
 
-type Answer = { id: string; txid: string | null; task: Task | null; says: string; goesOn?: true };
+type Answer = {
+	id: string;
+	txid: string | null;
+	task: Task | null;
+	says: string;
+	told?: true;
+	goesOn?: true;
+};
 
 /**
  * I-462: an intent that said READY is live's to carry on. Giving it to a cloud worker again is the
@@ -139,19 +146,29 @@ async function carryOn(t: OpContext, id: string, agent: Agent): Promise<Answer |
 	const r = (await standingOf(t, id))!;
 	const next = nextStep(r, r);
 	const task = taskView(await taskOf(t, id));
-	if (!next.tap) return { id, txid: null, task, says: `Nothing new was started: ${next.says}` };
+	if (!next.tap) {
+		const says = `Nothing new was started: ${next.says}`;
+		return { id, txid: null, task, says, told: true };
+	}
+	// Where nobody is on it any more a person decides, however long ago the last word was.
+	if (!personNames(t, r.intent)) throw new OpError(403, PERSON_GIVES);
 	if (agent.reached !== 'starts') throw new OpError(400, READY_GIVEN);
 	await freeClaim(t, id);
-	await refuseTooSoon(t, id, next.step === 'review' ? 'review' : 'repair');
 	const write = await appendTrace(t, {
 		about: [id],
 		kind: 'decided',
 		title: `Given to a ${agentLabel(agent.name)} to go on`,
 		description: `Asked by ${askedBy(t)}. ${next.says}`.slice(0, 280),
-		data: { fact: 'given', to: agent.name }
+		// After "Stop here" this is another answer to the same question: the rounds start again.
+		data: {
+			fact: r.hold?.how === 'stop' ? 'go' : 'given',
+			...{ to: agent.name, by: 'person', of: r.ready }
+		}
 	});
-	return { ...write, task, says: '', goesOn: true };
+	return { ...write, task, says: '', told: true, goesOn: true };
 }
+const PERSON_GIVES =
+	'person_only: a person gives this intent on, with the tap on its card, or by naming it to avenMAIA';
 const READY_GIVEN =
 	'ready: it said READY, so live carries it on. Give it to cloud-worker, or let the session claim it and say READY itself';
 
@@ -180,8 +197,8 @@ async function told(ctx: OpContext, answers: Answer[], agent: Agent): Promise<An
 	// Read again: the starts may have used up the room, or stopped themselves.
 	const { reason } = agent.reached === 'starts' ? await agentNamed(ctx, agent.name) : agent;
 	const now = new Map((await tasksOf(ctx, null)).map((t) => [t.id, t]));
-	return answers.map(({ goesOn, ...a }) => {
-		if (goesOn) return a;
+	return answers.map(({ told, goesOn: _goesOn, ...a }) => {
+		if (told) return a;
 		const row = a.task && now.get(a.task.id);
 		const task = row ? taskView(row) : a.task;
 		// Why it still waits, or that the session was last heard long ago.
@@ -213,21 +230,28 @@ const note = (ctx: OpContext, i: Decision, to: 'claude' | null) =>
 			kind: 'decided',
 			title: to ? `Delegated to ${to}` : 'Delegation withdrawn',
 			description: i.note,
-			data: to ? { fact: 'given', to } : { fact: 'taken' }
+			data: to ? { fact: 'given', to } : takenBy(t)
 		});
 		const says = to ? 'noted for Claude; a person starts the session' : 'withdrawn';
 		return { ...write, task: null, says };
 	});
 
+/** A withdrawal says whose it is. of: the READY it makes void; only a person undoes a person's. */
+const takenBy = (t: OpContext, of?: string) => ({
+	fact: 'taken',
+	by: isPersonsWord(t) ? 'person' : 'agent',
+	...(of && { of })
+});
+
 /** Nobody works on it: the review and the submission themselves are taken back. */
-async function stopReady(t: OpContext, i: Decision, id: string): Promise<Answer> {
+async function stopReady(t: OpContext, i: Decision, id: string, ready: string): Promise<Answer> {
 	await assign(t, id, null);
 	const write = await appendTrace(t, {
 		about: [id],
 		kind: 'decided',
 		title: 'Delegation withdrawn',
 		description: i.note,
-		data: { fact: 'taken' }
+		data: takenBy(t, ready)
 	});
 	const says =
 		'withdrawn: live reviews, submits and signs nothing more of it until it is given again';
@@ -249,7 +273,7 @@ const withdraw = (ctx: OpContext, i: Decision, id: string) =>
 			  OR kind = 'review' AND coalesce(error, '') NOT LIKE 'withdrawn%' AND coalesce(error, '') NOT LIKE 'refused%')`,
 			[id]
 		);
-		if (ready && !active) return stopReady(t, i, id);
+		if (ready && !active) return stopReady(t, i, id, ready.ready);
 		const task = active;
 		// Not held back by a submitted commit: a person can always take a task back.
 		if (!task) return null;
@@ -285,7 +309,7 @@ const withdraw = (ctx: OpContext, i: Decision, id: string) =>
 			title: 'Delegation withdrawn',
 			description: i.note,
 			correlation: task.id,
-			data: { fact: 'taken' }
+			data: takenBy(t, ready?.ready)
 		});
 		const heard = unread.length
 			? '. The session never read it'

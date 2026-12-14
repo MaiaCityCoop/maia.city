@@ -30,6 +30,16 @@ export function needSession(ctx: OpContext) {
 }
 
 /**
+ * I-462: whose word a decision is. A person's own, or one a person writes to avenMAIA in this very
+ * turn (api/principal.ts, asMaia). Any other agent speaks for itself, whoever's account it uses.
+ */
+export const isPersonsWord = ({ user }: OpContext) => !isAgent(user) || user.words !== undefined;
+
+/** The same, where it undoes a person's no: what they wrote to her must name the intent. */
+export const personNames = (ctx: OpContext, intent: string) =>
+	!isAgent(ctx.user) || new RegExp(`\\b${intent}\\b`, 'i').test(ctx.user.words ?? '');
+
+/**
  * Who may hand work on: a person, and an agent live does not take for a worker. While a started
  * worker has not claimed its task, a session live never heard from before the ask may be it. Known
  * limit: a worker that opens a fresh connection after claiming is a new session to live, and passes.

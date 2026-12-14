@@ -91,6 +91,10 @@ every ten minutes, `intent.heartbeat` is enough: after 15 minutes without a call
 shows you as silent. That is shown only, nothing is restarted or taken away. When the task
 is withdrawn, or another session took it over, stop at once and push nothing more.
 
+When the task's note says the intent was given on after it was taken back, its old approval is
+void. Check the branch and say `READY` again, for the same commit when it was submitted already.
+`taken_back` means a person said no: stop, only a person gives it on.
+
 ## Reviewer
 
 This section is for a session that Live started to review. Its limits win over every other section.

@@ -1,4 +1,4 @@
-import { currentApprovals, REVIEW_MEMBERS, RELEASE_CONSENT } from './admission';
+import { currentApprovals, releaseBasis, REVIEW_MEMBERS, RELEASE_CONSENT } from './admission';
 import { snapshotsActive } from './delivery';
 import { stageReport } from './snapshot';
 import { digest } from '../gates';
@@ -41,7 +41,7 @@ async function basisOf(ctx: OpContext, snapshot: string) {
 		`select ${REVIEW_MEMBERS} as members`,
 		[snapshot]
 	);
-	return { members, basis: digest('release-basis', members) };
+	return { members, basis: releaseBasis(members) };
 }
 
 export async function pendingSnapshot(

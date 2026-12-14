@@ -240,7 +240,8 @@ const FACTS: ReviewFacts = {
 	verdict: null,
 	reviewer: { error: null, sent_at: ago(5), asked_at: ago(6), at: ago(8) },
 	back: null,
-	decided: null,
+	...{ decided: null, hold: null },
+	marks: { voided: false, reopened: false, submitted: true },
 	question: null,
 	todos: 0,
 	gates: false,
@@ -381,6 +382,23 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 		].map((p) => ({ ...FACTS.pr!, ...p }))
 	];
 	const decided = (how: string, at: number, to: string | null = null) => ({ how, to, at: ago(at) });
+	const marks = (more: object) => ({ marks: { ...FACTS.marks, ...more } });
+	const no = (how: string) => ({ hold: { how, at: ago(1) }, ...marks({ voided: true }) });
+	/** What was said about who works on it, with everything that follows from it. */
+	const WORDS = [
+		{},
+		{ decided: decided('given', 95, 'cloud-worker') },
+		{ decided: decided('given', 1, 'cloud-worker') },
+		{ decided: decided('given', 95, 'claude') },
+		{ decided: decided('taken', 95) },
+		{ decided: decided('taken', 1), ...marks({ voided: true }) },
+		{ decided: decided('taken', 1), ...no('taken') },
+		{ decided: decided('given', 1, 'cloud-worker'), ...marks({ voided: true }) },
+		{ decided: decided('stop', 1), ...no('stop') },
+		{ decided: decided('go', 1), ...marks({ reopened: true }) },
+		{ decided: decided('go', 1, 'cloud-worker'), ...marks({ voided: true, reopened: true }) },
+		marks({ submitted: false })
+	];
 	const REVISIONS = [
 		null,
 		'ready',
@@ -396,8 +414,8 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 	let walked = 0;
 
 	const walk = (axes: Record<string, readonly unknown[]>) => {
-		for (const { revision, waits, ...more } of every(axes)) {
-			const r = { ...FACTS, ready_at: ago(80), ...more } as ReviewFacts;
+		for (const { revision, waits, word, ...more } of every(axes)) {
+			const r = { ...FACTS, ready_at: ago(80), ...more, ...(word as object) } as ReviewFacts;
 			const card = {
 				...{ state: 'working' as const, state_since: ago(99), pr_number: 7, reviewing: 'ready' },
 				...(revision
@@ -412,9 +430,8 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 			const badge = reviewBadge(r, card, NOW);
 			walked++;
 			const red = ['failed', 'conflict', 'paused'].includes(revision as string);
-			const inside = !!revision && !red;
-			const taken = r.decided?.how === 'taken' && Date.parse(r.decided.at) > Date.parse(r.ready_at);
-			const person = taken || r.decided?.how === 'stop' || !!r.question;
+			const inside = !!revision && !red && r.marks.submitted && !r.marks.voided;
+			const person = !!r.hold || !!r.question;
 			const ok = r.pr && r.pr.head === A && r.pr.base === 'main' && !r.pr.draft && !r.pr.queued;
 			const fine = !!ok && !r.pr!.changes_requested;
 			const starts = [r.reviewer?.error, r.back?.error].includes('waiting');
@@ -431,10 +448,22 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 							r.gates ||
 							r.todos ||
 							card.waits ||
-							revision),
+							r.marks.voided ||
+							inside ||
+							red),
 					'submits what may not be'
 				],
-				[n.act === 'review' && (r.verdict || revision), 'reviews again'],
+				[n.act === 'review' && (r.verdict || inside || r.marks.voided), 'reviews again'],
+				[
+					n.act &&
+						n.act !== 'ask' &&
+						n.act !== 'submit' &&
+						n.act !== 'review' &&
+						r.round === 3 &&
+						!r.marks.reopened,
+					'starts past the last round'
+				],
+				[r.hold && !n.tap, "goes on over a person's no"],
 				[n.act === 'repair' && inside, 'repairs what is submitted'],
 				[
 					n.on === 'live' && !n.act && !(inside && fine && !person),
@@ -460,7 +489,7 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 						!(inside && !fine),
 					'names no step for the person'
 				],
-				[n.tap && r.question && !taken && r.decided?.how !== 'stop', 'taps past a question'],
+				[n.tap && r.question && !r.hold, 'taps past a question'],
 				[/Submit/.test(n.word) && n.act !== 'submit', 'says Submitting and is not']
 			];
 			for (const [wrong, what] of why)
@@ -473,16 +502,7 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 		revision: REVISIONS,
 		reviewer: REVIEWERS,
 		back: BACKS,
-		decided: [
-			null,
-			decided('given', 95, 'cloud-worker'),
-			decided('given', 1, 'cloud-worker'),
-			decided('given', 95, 'claude'),
-			decided('taken', 95),
-			decided('taken', 1),
-			decided('stop', 1),
-			decided('go', 1)
-		],
+		word: WORDS,
 		question: [null, 'Which?'],
 		ended: [true, false],
 		brake: [true, false],
@@ -493,7 +513,7 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 		revision: REVISIONS,
 		pr: PRS,
 		claimed_until: [null, ago(-9), ago(9)],
-		decided: [null, decided('given', 1, 'cloud-worker'), decided('taken', 1)],
+		word: [WORDS[0], WORDS[2], WORDS[6], WORDS[8]],
 		question: [null, 'Which?'],
 		back: [null, BACKS[4], BACKS[9]],
 		todos: [0, 2],

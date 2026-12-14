@@ -526,7 +526,7 @@ test('the newest READY counts: an older one is void with its verdict, whatever i
 		const submit = () => run('intent.submit', { intent: w.id, head: w.head }, hand);
 		await expect(submit()).rejects.toThrow('unreviewed_head'); // not reviewed as it stands
 		await review(w, as(`new-${w.pr}`), { verdict: last, summary });
-		if (last === 'findings') await expect(submit()).rejects.toThrow('unreviewed_head');
+		if (last === 'findings') await expect(submit()).rejects.toThrow(/unreviewed_head|not_ready/);
 		expect(await changes(w)).toEqual(last === 'ready' ? [{ head: w.head, state: 'ready' }] : []);
 		expect((await get(w)).review.step).toBe(last === 'ready' ? 'submitted' : 'changes');
 	}
@@ -685,9 +685,7 @@ test('three rounds end in one question, and the answer decides', async () => {
 	await run('intent.claim', { intent: w.id }, stubborn);
 	await push(w, nextHead());
 	const head = prs.get(w.pr)!.head;
-	await expect(ready({ ...w, head, builder: stubborn })).rejects.toThrow(
-		'stopped: a person stopped'
-	);
+	await expect(ready({ ...w, head, builder: stubborn })).rejects.toThrow('taken_back: a person');
 });
 
 test('READY again and again without a review uses up the rounds too', async () => {
@@ -712,9 +710,8 @@ test('a withdrawal stops the review and the submission, and giving it back goes 
 		await run('intent.delegate', { intent: w.id, to: null }, person);
 		expect((await get(w)).review).toMatchObject({ on: 'person', tap: true });
 		expect((await get(w)).review.says).toStartWith('a person took it back');
-		await expect(review(w, as(`out-${w.pr}`))).rejects.toThrow('not_reviewer');
-		// A person's own yes is recorded, and still nothing is submitted while it is taken back.
-		expect((await review(w, person)).says).toStartWith('a person took it back');
+		for (const user of [as(`out-${w.pr}`), person])
+			await expect(review(w, user)).rejects.toThrow('void: ');
 		await clock();
 		expect(await changes(w)).toEqual([]);
 		const hand = as(`hand-${w.pr}`);
@@ -723,8 +720,11 @@ test('a withdrawal stops the review and the submission, and giving it back goes 
 			'unreviewed_head'
 		);
 		await sql('update claim set holder=null where intent_id=$1', [w.id]);
-		expect((await goOn(w)).says).toBe('submitted');
 		expect(asks).toEqual([]);
+		expect((await goOn(w)).says).toContain('a cloud worker has started');
+		const again = await repair(w, `given-on-${w.pr}`);
+		await ready(again);
+		expect((await review(again, as(`yes-${w.pr}`))).says).toBe('submitted');
 	}
 });
 
@@ -738,9 +738,8 @@ test('a review that waits for a start goes with the withdrawal', async () => {
 	await run('agent.brake', { on: false }, person);
 	for (let n = 0; n < 3; n++) await clock();
 	expect(asks).toEqual([]);
-	expect((await goOn(w)).says).toContain('a cloud worker reviews it');
-	expect(asks).toHaveLength(1);
-	expect((await review(w, as('after-all'))).says).toBe('submitted');
+	expect((await goOn(w)).says).toContain('a cloud worker has started');
+	expect(asks).toEqual([expect.stringContaining('Start intent I-')]);
 });
 
 test('after "Stop here" one tap goes on, and the repair gets its review', async () => {
@@ -902,6 +901,176 @@ test('an approved commit is submitted at once, while a release installs and afte
 	expect(columnOf(card, false)).toBe('merged');
 });
 
+/** What an agent does with an intent somebody took back or stopped. */
+const revives = async (w: { id: string }, user: User) =>
+	run('intent.delegate', { intent: w.id, to: 'cloud-worker' }, user);
+const { asMaia } = await import('../api/principal');
+
+test("a person's no is undone by a person only, however late, and the old approval stays void", async () => {
+	const name = async (w: { id: string }) => (await get(w)).name as string;
+	for (const how of ['withdrawn', 'stopped'] as const) {
+		let w = await claimed();
+		if (how === 'withdrawn') {
+			await ready(w);
+			const { id: todo } = await run('todo.add', { intent: w.id, title: 'Holds it' });
+			await review(w, as(`yes-${w.pr}`));
+			await run('intent.delegate', { intent: w.id, to: null }, person);
+			await run('todo.update', { id: todo, done: true });
+		} else {
+			for (let n = 1; n <= ROUNDS; n++) {
+				await ready(w);
+				const summary = `${TRIED} Broken.`;
+				await review(w, as(`no-${w.pr}-${n}`), { verdict: 'findings', summary });
+				if (n === ROUNDS) break;
+				await run('intent.claim', { intent: w.id }, w.builder);
+				const head = nextHead();
+				await push(w, head);
+				w = { ...w, head };
+			}
+			const { asked } = await get(w);
+			const answer = { intent: w.id, decision: 'Stop here', question: asked.id };
+			await run('intent.decide', answer, person);
+		}
+		asks = [];
+		const other = as(`known-${w.pr}`);
+		await run('trace.append', { intent: w.id, kind: 'note', title: 'Here' }, other);
+		for (const minutes of [0, 31, 60 * 24 * 30]) {
+			await sql("update trace set at=at-make_interval(mins=>$1) where data->>'fact' is not null", [
+				minutes
+			]);
+			for (const user of [w.builder, other, asMaia(w.builder, `Give ${await name(w)} back`)])
+				await expect(revives(w, user)).rejects.toThrow('person_only');
+			// A person who writes to her about something else has not said it either.
+			await expect(revives(w, asMaia(person, 'How is the weather?'))).rejects.toThrow(
+				'person_only'
+			);
+			await clock();
+		}
+		// Nor does the builder get round it with a new READY.
+		await run('intent.claim', { intent: w.id }, w.builder);
+		const head = nextHead();
+		await push(w, head);
+		await expect(ready({ ...w, head })).rejects.toThrow('taken_back');
+		await sql('update claim set holder=null where intent_id=$1', [w.id]);
+		await push(w, w.head);
+		expect([asks, await changes(w)]).toEqual([[], []]);
+
+		// The person does, here through avenMAIA. The old yes stays void: it takes a READY and a verdict.
+		const given = await revives(w, asMaia(person, `Give ${await name(w)} to a worker again`));
+		expect(given.says).toContain('a cloud worker');
+		expect(given.says).not.toContain('withdrawn');
+		for (let n = 0; n < 3; n++) await clock();
+		expect(asks).toEqual([expect.stringContaining('Start intent I-')]);
+		expect(await changes(w)).toEqual([]);
+		const again = await repair(w, `back-${w.pr}`);
+		await ready(again);
+		expect((await review(again, as(`new-yes-${w.pr}`))).says).toBe('submitted');
+	}
+});
+
+test('rounds are counted per intent, and only the answer to the question starts them again', async () => {
+	let w = await claimed();
+	for (let n = 1; n <= ROUNDS; n++) {
+		expect((await ready(w)).round).toBe(n);
+		// Its own withdrawal, or a person's who gives it on, is no new count.
+		if (n === 2) {
+			await run('intent.delegate', { intent: w.id, to: null }, person);
+			await goOn(w);
+			w = await repair(w, `given-${w.pr}`);
+			continue;
+		}
+		const other = as(`takes-${w.pr}-${n}`);
+		await run('trace.append', { intent: w.id, kind: 'note', title: 'Here' }, other);
+		await sql("update trace set at=at-interval '1 day' where session=$1", [other.session]);
+		await run('intent.delegate', { intent: w.id, to: null }, other);
+		await run('intent.claim', { intent: w.id }, w.builder);
+		const head = nextHead();
+		await push(w, head);
+		w = { ...w, head };
+	}
+	const reviews = () => told.filter((t) => t.startsWith('Review') && t.includes(w.id)).length;
+	expect(reviews()).toBe(ROUNDS);
+	for (let n = 0; n < 3; n++) await expect(ready(w)).rejects.toThrow('rounds_used');
+	await clock();
+	expect(reviews()).toBe(ROUNDS);
+	const { asked } = await get(w);
+	const answer = { intent: w.id, decision: 'Three more rounds', question: asked.id };
+	await run('intent.decide', answer, person);
+	expect((await ready(w)).round).toBe(1);
+});
+
+test('what decides is read under the lock its writers take: a withdrawal or a READY in between wins', async () => {
+	// Everything was read, and before live has its lock somebody else is faster.
+	const meanwhile = async (w: Work, change: () => Promise<unknown>) => {
+		const { submitReviewed } = await import('../api/ops/submission');
+		const db = {
+			...ctx.db,
+			query: ctx.db.query,
+			transaction: async (fn: never) => {
+				await change();
+				return ctx.db.transaction(fn);
+			}
+		} as typeof ctx.db;
+		const by = { branch: w.branch, pr: w.pr, token: null };
+		return submitReviewed({ ...ctx, db }, w.id, { head: w.head }, by);
+	};
+	const held = async () => {
+		const w = await claimed();
+		await ready(w);
+		const { id: todo } = await run('todo.add', { intent: w.id, title: 'Holds it' });
+		await review(w, as(`approves-${w.pr}`));
+		return { w, free: () => run('todo.update', { id: todo, done: true }) };
+	};
+	const first = await held();
+	await first.free();
+	await expect(
+		meanwhile(first.w, () => run('intent.delegate', { intent: first.w.id, to: null }, person))
+	).rejects.toThrow('unreviewed_head');
+	expect(await changes(first.w)).toEqual([]);
+
+	const second = await held();
+	await second.free();
+	const head = nextHead();
+	await run('intent.claim', { intent: second.w.id }, second.w.builder);
+	await expect(
+		meanwhile(second.w, async () => {
+			await push(second.w, head);
+			await ready({ ...second.w, head });
+			await push(second.w, second.w.head);
+		})
+	).rejects.toThrow('unreviewed_head');
+	expect(await changes(second.w)).toEqual([]);
+	// The newer commit goes its way, and nothing unapprovable stands before later releases.
+	await push(second.w, head);
+	expect((await review({ ...second.w, head }, as('the-newer'))).says).toBe('submitted');
+	expect(await changes(second.w)).toEqual([{ head, state: 'ready' }]);
+});
+
+test('taken back after its verification, the same commit is approved again and releases go on', async () => {
+	const { REVIEW_MEMBERS, assertApproved } = await import('../api/ops/admission');
+	const w = await approved();
+	const snapshot = await verify(true, sha(6101));
+	const own = async () =>
+		(await sql(`select ${REVIEW_MEMBERS} as members`, [snapshot]))[0].members.filter(
+			(m: { intent: string }) => m.intent === w.id
+		);
+	await assertApproved(forge, await own());
+	await run('intent.delegate', { intent: w.id, to: null }, person);
+	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
+	await goOn(w);
+	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
+	const worker = as(`again-${w.pr}`);
+	await run('intent.claim', { intent: w.id, task: taskIn(asks.at(-1)!) }, worker);
+	await push(w, nextHead());
+	const other = { ...w, head: prs.get(w.pr)!.head, builder: worker };
+	await expect(ready(other)).rejects.toThrow('submitted: ');
+	await push(w, w.head);
+	await ready({ ...w, builder: worker });
+	expect((await review(w, as('approves-again'))).says).toBe('submitted');
+	await assertApproved(forge, await own());
+	expect(await changes(w)).toEqual([{ head: w.head, state: 'verified' }]);
+});
+
 test('both roles read one list of questions, and live asks exactly that list', async () => {
 	const { readFileSync } = await import('node:fs');
 	const worker = readFileSync('cloud/worker.md', 'utf8');
@@ -942,8 +1111,8 @@ test('the approval is read again at signing and deployment, for the same head, r
 	prs.set(w.pr, { branch: w.branch, head: w.head });
 	await assertApproved(forge, mine);
 
-	// A question asked after the submission, and a withdrawal, stop every later stage, and the card
-	// says so. The answer, and giving it back, bring the very same approval back.
+	// A question asked after the submission stops every later stage, and the card says so. The answer
+	// brings the very same approval back. A withdrawal stops them too, and its approval stays void.
 	const own = async () => (await members()).filter((m: { intent: string }) => m.intent === w.id);
 	await run('intent.ask', { intent: w.id, question: 'Is the old row kept?' });
 	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
@@ -954,13 +1123,19 @@ test('the approval is read again at signing and deployment, for the same head, r
 	await run('intent.delegate', { intent: w.id, to: null }, person);
 	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
 	expect((await get(w)).review.says).toStartWith('a person took it back');
-	expect((await goOn(w)).says).toBe('submitted');
-	expect(await own()).toEqual(mine);
-	await assertApproved(forge, mine);
+	await goOn(w);
+	await expect(assertApproved(forge, await own())).rejects.toThrow('unreviewed_head');
+	const worker = as(`once-more-${w.pr}`);
+	await run('intent.claim', { intent: w.id, task: taskIn(asks.at(-1)!) }, worker);
+	await ready({ ...w, builder: worker });
+	await review(w, as(`approves-again-${w.pr}`));
+	await assertApproved(forge, await own());
+	const settledFor = await members();
+	const renewed = settledFor.filter((m: { intent: string }) => m.intent === w.id);
 
 	// A verdict changed after the fact is another approval, and so is one by another session.
 	const { trace } = await get(w);
-	const verdict = trace.find((t: { title: string }) => t.title.startsWith('Review 1')).id;
+	const verdict = trace.find((t: { title: string }) => t.title.startsWith('Review 2')).id;
 	for (const change of [
 		`data=data||'{"verdict":"findings"}'`,
 		`data=data||'{"round":7}'`,
@@ -969,7 +1144,7 @@ test('the approval is read again at signing and deployment, for the same head, r
 		const [was] = await sql('select session,data from trace where id=$1', [verdict]);
 		await sql(`update trace set ${change} where id=$1`, [verdict]);
 		const now = (await members()).filter((m: { intent: string }) => m.intent === w.id);
-		expect(now).not.toEqual(mine);
+		expect(now).not.toEqual(renewed);
 		await expect(assertApproved(forge, now)).rejects.toThrow('unreviewed_head');
 		await sql('update trace set session=$2,data=$3 where id=$1', [
 			verdict,
@@ -977,7 +1152,33 @@ test('the approval is read again at signing and deployment, for the same head, r
 			JSON.stringify(was.data)
 		]);
 	}
-	expect(await members()).toEqual(signedFor);
+	expect(await members()).toEqual(settledFor);
+});
+
+test('taken back after the signature, it installs only with a new approval the signer can renew', async () => {
+	const { REVIEW_MEMBERS, currentApprovals, releaseBasis } = await import('../api/ops/admission');
+	const w = await approved();
+	const confirm = await signed(sha(6301));
+	const [{ snapshot }] = await sql(
+		'select max(snapshot)::text as snapshot from delivery.release where receipt is not null'
+	);
+	const members = async () =>
+		(await sql(`select ${REVIEW_MEMBERS} as members`, [snapshot]))[0].members;
+	const [basis, before] = [
+		releaseBasis(await members()),
+		await currentApprovals(forge, await members())
+	];
+	await run('intent.delegate', { intent: w.id, to: null }, person);
+	await expect(currentApprovals(forge, await members())).rejects.toThrow('unreviewed_head');
+	await goOn(w);
+	const worker = as(`signed-again-${w.pr}`);
+	await run('intent.claim', { intent: w.id, task: taskIn(asks.at(-1)!) }, worker);
+	await ready({ ...w, builder: worker });
+	expect((await review(w, as('after-signature'))).says).toBe('submitted');
+	// What was signed is the same, and the approval is another: that is what a renewal signs.
+	expect(releaseBasis(await members())).toBe(basis);
+	expect(await currentApprovals(forge, await members())).not.toEqual(before);
+	await confirm(60);
 });
 
 test('findings are no approval for anyone, not by hand and not for the next head', async () => {

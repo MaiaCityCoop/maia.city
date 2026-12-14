@@ -52,19 +52,19 @@ async function said(t: OpContext, id: string, head: string) {
 		"SELECT head, state FROM delivery.change WHERE intent = $1 AND state IN ('ready', 'checking', 'verified')",
 		[id]
 	);
-	if (revision)
-		throw new OpError(400, `submitted: ${revision.head.slice(0, 8)} is already with live`);
 	const now = await standingOf(t, id);
-	if (now?.head !== head) return null;
-	// Taken back since: whoever says READY now starts a new review.
-	if (now.decided?.how === 'taken' && Date.parse(now.decided.at) > Date.parse(now.ready_at))
-		return null;
-	if (now.verdict?.result === 'findings' || now.revision_head === head)
+	const same = now?.head === head;
+	// What live has already verified cannot be taken out. Only its approval can be given again.
+	if (revision && !(same && revision.head === head && (now.marks.voided || !now.marks.submitted)))
+		throw new OpError(400, `submitted: ${revision.head.slice(0, 8)} is already with live`);
+	if (!same) return null;
+	const findings = now.verdict?.result === 'findings';
+	if (!revision && (findings || now.revision_head === head))
 		throw new OpError(
 			400,
 			'sent_back: this commit was sent back. Repair it and say READY for a new one'
 		);
-	return now;
+	return now.marks.voided || findings ? null : now;
 }
 
 /** Records it and ends the claim, or asks a person once the rounds are used up. */
@@ -73,7 +73,7 @@ async function accept(t: OpContext, id: string, s: Said) {
 	const before = await said(t, id, s.head);
 	if (before) return 'same' as const;
 	const earlier = await standingOf(t, id);
-	if (earlier?.decided?.how === 'stop') return 'stopped' as const;
+	if (earlier?.hold) return 'held' as const;
 	const used = earlier ? roundsUsed(earlier) : 0;
 	if (used >= ROUNDS) {
 		await askPerson(t, id);
@@ -116,8 +116,7 @@ async function accept(t: OpContext, id: string, s: Said) {
 }
 
 const REFUSED = {
-	stopped:
-		'stopped: a person stopped this intent. Giving it to an agent again on the board starts it',
+	held: 'taken_back: a person took this intent back or stopped it. Only a person gives it on, with one tap on its card',
 	over: `rounds_used: ${ROUNDS} reviews found something. A person decides on the board how it goes on`
 };
 
@@ -148,7 +147,7 @@ export const readyOps = [
 					throw new OpError(400, 'conflict: its branch or pull request changed. Say READY again');
 				return accept(t, id, { ...i, pr });
 			});
-			if (done === 'stopped' || done === 'over') throw new OpError(400, REFUSED[done]);
+			if (done === 'held' || done === 'over') throw new OpError(400, REFUSED[done]);
 			await drive(ctx, id);
 			const r = (await standingOf(ctx, id))!;
 			return { id: r.ready, head: r.head, round: r.round, says: nextStep(r, r).says };

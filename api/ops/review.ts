@@ -57,8 +57,9 @@ async function reviewable(ctx: OpContext, id: string, head: string) {
 	if (!r) throw new OpError(400, 'no_ready: nobody said READY for this intent');
 	if (r.head !== head)
 		throw new OpError(400, `moved: READY now names ${r.head}. Review that commit, not ${head}`);
-	if (r.verdict || r.revision_head === head)
-		throw new OpError(400, 'reviewed: this commit has its review');
+	if (r.marks.voided)
+		throw new OpError(400, 'void: this READY was taken back. It takes a new one to be reviewed');
+	if (r.verdict) throw new OpError(400, 'reviewed: this commit has its review');
 	return r;
 }
 

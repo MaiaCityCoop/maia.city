@@ -58,8 +58,19 @@ export type ReviewFacts = {
 	} | null;
 	/** To whom this READY went back, the newest. */
 	back: Handover | null;
-	/** A person's newest decision on who works on it. go and stop answer live's own question. */
+	/** The newest decision on who works on it. go and stop answer live's own question. */
 	decided: { how: 'given' | 'taken' | 'go' | 'stop'; to: string | null; at: string } | null;
+	/** A person's no that no person has undone since. */
+	hold: { how: 'taken' | 'stop'; at: string } | null;
+	/** What happened since this READY. */
+	marks: {
+		/** Somebody took it back: its approval is void for good. */
+		voided: boolean;
+		/** A person answered the question about the rounds: the count starts again. */
+		reopened: boolean;
+		/** This READY is the one that was submitted, not an older one of the same commit. */
+		submitted: boolean;
+	};
 	question: string | null;
 	todos: number;
 	gates: boolean;
@@ -160,6 +171,7 @@ const GONE: Record<Gone, string> = {
 	stopped: 'stopped without a new READY',
 	silent: 'is silent'
 };
+const CLOUD_WORKER = 'cloud-worker';
 const TO_WORKER = 'give it to a cloud worker to go on';
 const BRAKED = 'cloud worker starts are stopped, release them on the board';
 
@@ -168,8 +180,8 @@ function read(r: ReviewFacts, i: Beside, now: number) {
 	const submitted = i.revision_head === r.head ? (i.revision_state ?? null) : null;
 	const red = submitted === 'failed' || submitted === 'conflict' || submitted === 'paused';
 	const findings = r.verdict?.result === 'findings';
-	const inside = !!submitted && !red;
-	const sentBack = red || findings;
+	const inside = !!submitted && !red && r.marks.submitted && !r.marks.voided;
+	const sentBack = red || findings || r.marks.voided;
 	const step: ReviewStep = inside
 		? 'submitted'
 		: sentBack
@@ -187,10 +199,16 @@ function read(r: ReviewFacts, i: Beside, now: number) {
 	return {
 		...{ r, i, now, inside, sentBack, trouble, say },
 		round: `round ${roundText(r)}`,
-		why: findings ? 'changes asked' : red ? 'checks failed' : (trouble?.[1] ?? 'not finished'),
+		why: findings
+			? 'changes asked'
+			: red
+				? 'checks failed'
+				: r.marks.voided
+					? 'its approval is void'
+					: (trouble?.[1] ?? 'not finished'),
 		/** A person gave it to an agent and nothing followed yet. */
 		given:
-			r.decided?.how === 'given' &&
+			(r.decided?.how === 'given' || (r.decided?.how === 'go' && r.decided.to === CLOUD_WORKER)) &&
 			ms(r.decided.at) >
 				Math.max(ms(r.ready_at), ms(r.verdict?.at), ms(r.reviewer?.at), ms(r.back?.at)),
 		person: (word: string, says: string, since?: string | null): Next =>
@@ -198,8 +216,23 @@ function read(r: ReviewFacts, i: Beside, now: number) {
 		/** The one step a person has when nobody is on it any more. */
 		tap: (word: string, says: string, since?: string | null): Next =>
 			say({ on: 'person', word, says: `${says}: ${TO_WORKER}`, since, tone: 'bad', tap: true }),
+		/** A new builder, or the question to a person once the rounds are used up. */
 		repair: (says: string): Next =>
-			say({ act: 'repair', on: 'live', word: `Repair ${roundText(r)}`, says, tone: 'busy' })
+			roundsUsed(r) >= ROUNDS
+				? say({
+						act: 'ask',
+						on: 'live',
+						word: 'Asks you',
+						says: `${says}: live asks you how it goes on`,
+						tone: 'busy'
+					})
+				: say({
+						act: 'repair',
+						on: 'live',
+						word: `Repair ${roundText(r)}`,
+						says: `${says}: a cloud worker is asked to go on with it`,
+						tone: 'busy'
+					})
 	};
 }
 type Read = ReturnType<typeof read>;
@@ -208,9 +241,8 @@ type Read = ReturnType<typeof read>;
 function heldByPerson({ r, i, inside, trouble, say, person, tap }: Read): Next | null {
 	const through = say({ on: 'live', word: '', says: 'submitted', tone: 'good' });
 	if (i.phase === 'live') return through;
-	const taken = r.decided?.how === 'taken' && ms(r.decided.at) > ms(r.ready_at);
-	if (taken) return tap('Taken back', 'a person took it back', r.decided!.at);
-	if (r.decided?.how === 'stop') return tap('Stopped', 'a person stopped it', r.decided.at);
+	if (r.hold?.how === 'stop') return tap('Stopped', 'a person stopped it', r.hold.at);
+	if (r.hold) return tap('Taken back', 'a person took it back', r.hold.at);
 	if (r.question) return person('Waits for your answer', 'waits for your answer to its question');
 	if (!inside) return null;
 	return trouble
@@ -249,24 +281,20 @@ function beingRepaired({ r, now, given, why, round, say, person, tap }: Read): N
 function sentBack({ r, sentBack, given, why, round, say, repair, tap }: Read): Next | null {
 	if (!sentBack) return null;
 	const of = `${why} · ${round}`;
-	const asked = `${of}: a cloud worker is asked to repair it`;
-	if (given) return repair(asked);
-	if (roundsUsed(r) >= ROUNDS) {
-		const says = `${of}: live asks you how it goes on`;
-		return say({ act: 'ask', on: 'live', word: 'Asks you', says, tone: 'busy' });
-	}
+	if (given || roundsUsed(r) >= ROUNDS) return repair(of);
+	// Taken back by an agent: nobody is meant to go on with it until a person gives it on.
+	if (r.decided?.how === 'taken') return tap('Taken back', of, r.decided.at);
 	if (!r.ended) {
 		const word = `Repair ${roundText(r)}`;
 		return say({ act: 'tell', on: 'live', word, says: `${of}: its builder is told`, tone: 'busy' });
 	}
 	// A delegation covers its repairs. A note for "any Claude session" starts nobody.
-	const covered = r.decided && r.decided.how !== 'taken' && r.decided.to !== 'claude';
-	return covered ? repair(asked) : tap('Nobody repairs', of);
+	return r.decided && r.decided.to !== 'claude' ? repair(of) : tap('Nobody repairs', of);
 }
 
 /** Nothing live can do: whoever works on it says READY again, or a person hands it on. */
 function unfinished({ r, now, given, say, repair, tap }: Read, word: string, says: string): Next {
-	if (given) return repair(`${says}: a cloud worker is asked to finish it`);
+	if (given) return repair(says);
 	return ms(r.claimed_until) > now
 		? say({
 				on: 'agent',
@@ -360,6 +388,6 @@ export function nextStep(r: ReviewFacts, i: Beside = {}, now = Date.now()): Next
 /** Which of the rounds one decision covers. */
 export const roundText = (r: Pick<ReviewFacts, 'round'>) => `${r.round} of ${ROUNDS}`;
 
-/** Whether the newest READY used up the rounds, and no person decided since. */
-export const roundsUsed = (r: ReviewFacts) =>
-	r.decided && ms(r.decided.at) > ms(r.ready_at) ? 0 : r.round;
+/** The rounds used since a person last answered the question about them. Nothing else resets them. */
+export const roundsUsed = (r: Pick<ReviewFacts, 'round' | 'marks'>) =>
+	r.marks.reopened ? 0 : r.round;

@@ -13,6 +13,13 @@ const FACT = (t: string, fact: string) =>
  AND ${t}.data->>'fact' = '${fact}'`;
 const OF_READY = (t: string) => `AND ${t}.data->>'of' = s.id::text ORDER BY ${t}.seq DESC LIMIT 1`;
 
+/** What came after READY s, in one look at the intent's own records. */
+const MARKS = `(SELECT json_build_object(
+ 'voided', coalesce(max(w.seq) FILTER (WHERE w.data->>'fact' IN ('taken', 'stop')) > s.seq, false),
+ 'reopened', coalesce(max(w.seq) FILTER (WHERE w.data->>'fact' = 'go') > s.seq, false),
+ 'submitted', coalesce(bool_or(w.data->>'fact' = 'submitted' AND w.data->>'of' = s.id::text), false))
+ FROM ref r_w JOIN trace w ON w.id = r_w.from_id WHERE r_w.to_id = i.id AND r_w.rel = 'about')`;
+
 /** A change to the checks that its owner has not signed yet. */
 const UNSIGNED = `EXISTS (SELECT 1 FROM gate_change gc WHERE gc.intent_id = i.id AND gc.applied_at IS NULL)`;
 
@@ -37,6 +44,11 @@ export const REVIEWS_SQL = `SELECT i.id AS intent_id, 'I-' || i.seq AS intent, s
  (SELECT json_build_object('how', d.data->>'fact', 'to', d.data->>'to', 'at', d.at) FROM ref r_d JOIN trace d
   ON d.id = r_d.from_id WHERE r_d.to_id = i.id AND r_d.rel = 'about'
   AND d.data->>'fact' IN ('given', 'taken', 'go', 'stop') ORDER BY d.seq DESC LIMIT 1) AS decided,
+ (SELECT CASE WHEN p.data->>'fact' IN ('taken', 'stop') THEN json_build_object('how', p.data->>'fact', 'at', p.at) END
+  FROM ref r_p JOIN trace p ON p.id = r_p.from_id WHERE r_p.to_id = i.id AND r_p.rel = 'about'
+  AND (p.data->>'fact' IN ('go', 'stop') OR p.data->>'by' = 'person' AND p.data->>'of' IS NOT NULL
+   AND p.data->>'fact' IN ('given', 'taken')) ORDER BY p.seq DESC LIMIT 1) AS hold,
+ ${MARKS} AS marks,
  (SELECT h.data->>'why' FROM ${FACT('h', 'refused')} ${OF_READY('h')}) AS refused,
  i.needs_decision AS question, ${UNSIGNED} AS gates,
  CASE WHEN c.holder IS NOT NULL THEN c.expires_at END AS claimed_until,
@@ -53,7 +65,7 @@ export const REVIEWS_SQL = `SELECT i.id AS intent_id, 'I-' || i.seq AS intent, s
  ORDER BY s.seq`;
 
 const REVIEW_COLUMNS = `q.intent_id, q.intent, q.ready, q.head, q.round, q.ready_at, q.ended, q.verdict, q.reviewer,
- q.back, q.decided, q.refused, q.question, q.gates, q.claimed_until, q.brake, q.pr, q.todos`;
+ q.back, q.decided, q.hold, q.marks, q.refused, q.question, q.gates, q.claimed_until, q.brake, q.pr, q.todos`;
 
 /** With what only live reads: the revision, the branch and whole session ids. */
 export type Standing = ReviewFacts &

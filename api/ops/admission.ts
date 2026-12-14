@@ -42,8 +42,9 @@ type Member = {
 };
 export type ReviewReader = Pick<Forge, 'pulls'> | null;
 
-/** I-462: the newest READY of an intent, the one verdict on it, and whether a person took it back. */
+/** I-462: the newest READY of an intent, the one verdict on it, and whether it was taken back since. */
 export type LiveReview = {
+	ready: string;
 	head: string;
 	pr: number;
 	taken: boolean;
@@ -52,12 +53,13 @@ export type LiveReview = {
 
 /**
  * SQL: that record as jsonb, or null for an intent nobody said READY for. Only the newest READY
- * counts. An older one is void with its verdict, whatever it said and whichever commit it named.
+ * counts. An older one is void with its verdict, whatever it said and whichever commit it named. One
+ * that was taken back stays void: giving it on again asks for a new READY and a new verdict.
  */
 export const LIVE_REVIEW = (intent: string) =>
-	`(select jsonb_strip_nulls(jsonb_build_object('head',s.data->'head','pr',s.data->'pr','taken',
- coalesce((select w.data->>'fact'='stop' or (w.data->>'fact'='taken' and w.at>s.at) from ref rw join trace w on w.id=rw.from_id
-  where rw.to_id=${intent} and rw.rel='about' and w.data->>'fact' in ('given','taken','go','stop') order by w.seq desc limit 1),false),
+	`(select jsonb_strip_nulls(jsonb_build_object('ready',s.id,'head',s.data->'head','pr',s.data->'pr','taken',
+ coalesce((select max(w.seq) from ref rw join trace w on w.id=rw.from_id where rw.to_id=${intent} and rw.rel='about'
+  and w.data->>'fact' in ('taken','stop'))>s.seq,false),
  'verdict',(select jsonb_build_object('id',v.id,'session',v.session,'data',v.data) from ref rv join trace v on v.id=rv.from_id
   where rv.to_id=${intent} and rv.rel='about' and v.data->>'fact'='review' and v.data->>'of'=s.id::text order by v.seq desc limit 1)))
  from ref rs join trace s on s.id=rs.from_id where rs.to_id=${intent} and rs.rel='about' and s.data->>'fact'='ready'
@@ -101,6 +103,13 @@ export const REVIEW_MEMBERS = `(select jsonb_agg(jsonb_build_object(
  'question',case when i.needs_decision is not null then true end)) order by m.id)
  from jsonb_to_recordset(delivery.members_through($1::bigint)) as m(id bigint,intent uuid,head text,review text)
  left join delivery.change c on c.id=m.id left join intent i on i.id=m.intent)`;
+
+/**
+ * What a signature is bound to beside the approvals themselves. Who reviewed and whether a question
+ * is open is checked fresh at every stage, so a review given again can be signed again.
+ */
+export const releaseBasis = (members: Member[] | null) =>
+	digest('release-basis', members?.map(({ live: _live, question: _question, ...m }) => m) ?? null);
 
 export async function currentApprovals(forge: ReviewReader, members: Member[] | null) {
 	if (
