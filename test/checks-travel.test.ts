@@ -738,7 +738,7 @@ test('a check in the verified base stays as it was verified, even when a repair 
 		() => define('kept', START.kept, { intent: first.id, id: gates.kept.id }),
 		() => define('kept', source, { intent: first.id, id: gates.kept.id, title: 'Other words' })
 	])
-		await expect(edit()).rejects.toThrow(/verified_checks|words_in_force/);
+		await expect(edit()).rejects.toThrow(/revision_pinned|words_in_force/);
 	await expect(run('gate.skill', { gate: gates.kept.id, skill: 'Security' })).rejects.toThrow(
 		'check_waiting'
 	);

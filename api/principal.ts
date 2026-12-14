@@ -14,6 +14,12 @@ export const systemPrincipal = (id: string, name: string, agent = false): User =
 });
 
 /**
+ * I-462: live itself, for the steps it takes on a finished intent (api/ops/self-drive.ts). It holds
+ * no capability and runs no op: the steps are live's own code, and their records say Live.
+ */
+export const LIVE = systemPrincipal('live', 'Live');
+
+/**
  * What an agent is called in records: its proven name, else what it calls itself (I-443); null for
  * one that says nothing. Never a question of access.
  */

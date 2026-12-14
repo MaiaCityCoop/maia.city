@@ -191,7 +191,7 @@ export function reviewFailure(code: string) {
 		case 'review_unavailable':
 			return 'PR reviews could not be verified. Check again when GitHub is available.';
 		case 'unreviewed_head':
-			return 'A required PR approval is missing or withdrawn. Obtain fresh approval for the same head, then check again.';
+			return 'An approval is missing or withdrawn, or a question is open. The card of that intent says what it waits for.';
 		case 'no_challenge':
 		case 'stale_review':
 		case 'no_pending_release':

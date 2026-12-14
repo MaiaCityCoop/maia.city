@@ -1,6 +1,7 @@
 // Live binds the human's passkey to the cumulative review and attested artifact.
 import * as z from 'zod';
 import { assertApproved } from './admission';
+import { lockIntents } from './intent-edit';
 import { transaction, inTransaction } from './tx';
 import { issueReview, verifyReview } from './passkey';
 import { defineOp, OpError, type OpContext } from './registry';
@@ -22,6 +23,11 @@ async function withApproval<T>(
 	// A renewal belongs to a release that was already signed: its installation goes on.
 	if (!renew) await assertApproved(ctx.ports.forge, before.reviewMembers);
 	return transaction(ctx, async (t) => {
+		// Whoever could make one of these approvals void waits, or was first and is seen here.
+		await lockIntents(
+			t,
+			before.members.map((m) => m.intent)
+		);
 		const r = await pendingSnapshot(t, id, renew, before.approvals);
 		if (!r || r.digest !== before.digest) throw new OpError(400, 'stale_review');
 		return run(t, r);

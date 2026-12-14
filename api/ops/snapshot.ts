@@ -3,6 +3,7 @@
 import { jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { Pool } from 'pg';
 import { REVIEW_MEMBERS, assertApproved, type ReviewReader } from './admission';
+import { lockIntents } from './intent-edit';
 import { OpError } from './registry';
 import { ASSIGNED, ASSIGNMENT } from './snapshot-assignment';
 import { atomically } from './tx';
@@ -356,31 +357,35 @@ async function recordObservation(
 	);
 	if (!current) throw new Stale('Stage no longer current');
 	await assertApproved(reviews ?? null, current.members);
-	// What the signer will read must already hold here: the set, its names and every old result.
+	const intents = (current.members as { intent: string }[]).map((m) => m.intent);
 	const { releaseChecks } = await import('./policy-plan');
-	await atomically(db, (t) => releaseChecks(t, snapshot));
-	const { rowCount } = await db.query(
-		`with staged as materialized (
+	const staged = await atomically(db, async (t) => {
+		await lockIntents(t, intents);
+		// What the signer will read must already hold here: the set, its names and every old result.
+		await releaseChecks(t, snapshot);
+		return t.db.query(
+			`with staged as materialized (
 select j.id,j.candidate,j.manifest,j.artifact,j.policy,s.runner,delivery.stage(j.id,j.artifact,$7) as consent
 from delivery.stageable j cross join delivery.stream s
 where j.id=$1 and j.candidate=$2 and j.manifest=$3 and j.artifact=$4 and j.run_id=$5 and s.runner=$6
 and ${REVIEW_MEMBERS}=$10::jsonb and not exists(select from delivery.stage_evidence where snapshot=j.id or run_id=$8)
 )
 insert into delivery.stage_evidence(snapshot,candidate,manifest,artifact,policy,runner_sha,evidence,run_id,attempt,details)
-select id,candidate,manifest,artifact,policy,runner,$7,$8,'1',$9::jsonb from staged where consent is not null`,
-		[
-			r.snapshot,
-			r.candidate,
-			r.manifest,
-			r.artifact,
-			r.verifier,
-			runner,
-			receipt,
-			run,
-			JSON.stringify(r.details),
-			JSON.stringify(current.members)
-		]
-	);
-	if (rowCount !== 1) throw new Stale('Stage no longer current');
+select id,candidate,manifest,artifact,policy,runner,$7,$8,'1',$9::jsonb from staged where consent is not null returning snapshot`,
+			[
+				r.snapshot,
+				r.candidate,
+				r.manifest,
+				r.artifact,
+				r.verifier,
+				runner,
+				receipt,
+				run,
+				JSON.stringify(r.details),
+				JSON.stringify(current.members)
+			]
+		);
+	});
+	if (staged.length !== 1) throw new Stale('Stage no longer current');
 	return { receipt };
 }

@@ -14,6 +14,7 @@ export {
 	type Rule
 } from './rule';
 export { gitBlobId } from './git-oid';
+export { commandInputs, pinned, resolution, travelling } from './pinned';
 export {
 	bind,
 	validMountPath,

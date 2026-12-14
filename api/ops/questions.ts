@@ -6,7 +6,7 @@ import * as z from 'zod';
 import { isAgent } from '../access';
 import type { Question } from '../shared';
 import { CAN_ASK, REVISION_FROM } from './delivery';
-import { intentId, intentKey } from './intent-edit';
+import { intentId, intentKey, lockApproval } from './intent-edit';
 import { post } from './letters';
 import { defineOp, OpError, type OpContext } from './registry';
 import { SHORT_SESSION } from './tasks';
@@ -63,6 +63,22 @@ function assertPerson({ user }: OpContext, i: { decision: string; relay?: boolea
 		);
 }
 
+/** The answer to live's question about the rounds that ends it. */
+export const STOP = 'Stop here';
+
+type Put = { question: string; answers: string[]; recommended?: string | null; fact?: string };
+/** Puts a question on the intent. The caller holds its row. fact: live asks it itself (I-462). */
+export async function putQuestion(t: OpContext, id: string, q: Put) {
+	await setQuestion(t, id, q.question);
+	return appendTrace(t, {
+		about: [id],
+		kind: 'blocked',
+		title: `Needs a decision: ${q.question}`,
+		outcome: 'open',
+		data: { recommended: null, ...q }
+	});
+}
+
 export const questionOps = [
 	defineOp({
 		name: 'intent.ask',
@@ -88,13 +104,10 @@ export const questionOps = [
 					id
 				]);
 				if (!open) throw new OpError(400, 'intent_completed');
-				await setQuestion(t, id, i.question);
-				return appendTrace(t, {
-					about: [id],
-					kind: 'blocked',
-					title: `Needs a decision: ${i.question}`,
-					outcome: 'open',
-					data: { question: i.question, answers, recommended: i.recommended ?? null }
+				return putQuestion(t, id, {
+					question: i.question,
+					answers,
+					recommended: i.recommended ?? null
 				});
 			});
 		}
@@ -130,14 +143,17 @@ export const questionOps = [
 						400,
 						'changed: the question changed meanwhile. Read it and answer again'
 					);
-				await setQuestion(t, id, null);
 				const by = isAgent(t.user)
 					? `${t.user.name}, relayed by ${agentName(t.user) ?? 'an agent'}`
 					: t.user.name;
-				const [asker] = await t.db.query<{ session: string | null }>(
-					'SELECT session FROM trace WHERE id = $1',
+				const [asker] = await t.db.query<{ session: string | null; rounds: boolean }>(
+					"SELECT session, coalesce(data->>'fact' = 'rounds', false) AS rounds FROM trace WHERE id = $1",
 					[i.question]
 				);
+				const stops = asker?.rounds && i.decision === STOP;
+				// The last word makes the review void. Not once its release is signed.
+				if (stops) await lockApproval(t, id);
+				await setQuestion(t, id, null);
 				if (asker?.session)
 					await post(
 						t,
@@ -150,7 +166,14 @@ export const questionOps = [
 					kind: 'decided',
 					title: `${isAgent(t.user) ? 'Decided (relayed)' : 'Decided'}: ${i.decision}`,
 					description: `${by}, to: ${now.question}`,
-					data: { to: asked?.id ?? null, question: now.question, decision: i.decision, by }
+					data: {
+						// I-462: live's own question. Any answer but the last word opens more rounds.
+						...(asker?.rounds && { fact: stops ? 'stop' : 'go' }),
+						to: asked?.id ?? null,
+						question: now.question,
+						decision: i.decision,
+						by
+					}
 				});
 			});
 		}

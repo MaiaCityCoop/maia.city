@@ -1,4 +1,4 @@
-import { beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, spyOn, test } from 'bun:test';
 import type { PrFacts, SnapshotTarget } from '../api/forge';
 import { recordingForge } from './helpers/fixtures';
 import { expectOnlyVerifiers } from './helpers/forge-effects';
@@ -190,4 +190,40 @@ test('only an explicitly closed PR may transfer the same verified head to a newl
 		run('intent.submit', { intent, head, refresh_review: next.review, replacement_pr: 5 })
 	).rejects.toThrow('not_holder');
 	await expect(run('intent.claim', { intent })).rejects.toThrow('not_claimable: live');
+});
+
+test('staging locks the intents it relies on before it reads their approvals and writes', async () => {
+	const { intent } = await admit(98);
+	const batch = await verifiedBatch({ sql, ctx }, 'e', recorder.dispatched);
+	const { snapshot, candidate } = batch;
+	expected.push({ snapshot, candidate, manifest });
+	const { pool } = ctx.db;
+	const connect = pool.connect.bind(pool);
+	const seen: string[] = [];
+	const watched = spyOn(pool, 'connect').mockImplementation((async (done?: never) => {
+		// pool.query takes its own connection this way. Only the transaction is watched.
+		if (done) return connect(done);
+		const client = await connect();
+		const query = client.query.bind(client) as (...a: unknown[]) => unknown;
+		return {
+			query: (q: string, p?: unknown[]) => {
+				seen.push(`${q} ${JSON.stringify(p ?? [])}`);
+				return query(q, p);
+			},
+			release: () => client.release()
+		};
+	}) as never);
+	try {
+		expect((await batch.submit(batch.report)).status).toBe(200);
+	} finally {
+		watched.mockRestore();
+	}
+	const lock = seen.findIndex(
+		(q) => q.includes('FROM intent WHERE id') && q.includes('FOR UPDATE')
+	);
+	const write = seen.findIndex((q) => q.includes('insert into delivery.stage_evidence'));
+	expect(seen[lock]).toContain(intent);
+	expect(lock).toBeGreaterThan(seen.indexOf('BEGIN []'));
+	expect(write).toBeGreaterThan(lock);
+	expect(seen.slice(write)).toContain('COMMIT []');
 });

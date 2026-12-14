@@ -161,7 +161,8 @@ async function prepareReview(
 				])
 		)
 			throw new OpError(400, 'stale_review');
-		const approvals = lockedApprovals ?? (await currentApprovals(ctx.ports.forge, current.members));
+		const approvals =
+			lockedApprovals ?? (await currentApprovals(ctx.ports.forge, current.members, true));
 		if (approvals.every((a, n) => a === (prior?.[n] ?? current.members?.[n].review))) return null;
 		payload.approvals = approvals;
 		payload.supersedes = receipt;

@@ -38,11 +38,56 @@ type Member = {
 	pr: number;
 	review: string;
 	deps: Dependency[];
+	live?: LiveReview;
+	/** A later commit of the same intent took its place. */
+	superseded?: true;
 };
 export type ReviewReader = Pick<Forge, 'pulls'> | null;
 
-export const eligibleApproval = (facts: PrFacts | undefined) =>
-	facts?.queued === false ? facts.approved : undefined;
+/** I-462: the newest READY of an intent, the one verdict on it, and whether it was taken back since. */
+export type LiveReview = {
+	ready: string;
+	head: string;
+	pr: number;
+	taken: boolean;
+	verdict?: { id: string; session?: string; data: { verdict: string } };
+};
+
+/**
+ * SQL: that record as jsonb, or null for an intent nobody said READY for. Only the newest READY
+ * counts. An older one is void with its verdict, whatever it said and whichever commit it named. One
+ * that was taken back stays void: giving it on again asks for a new READY and a new verdict.
+ */
+export const LIVE_REVIEW = (intent: string) =>
+	`(select jsonb_strip_nulls(jsonb_build_object('ready',s.id,'head',s.data->'head','pr',s.data->'pr','taken',
+ coalesce((select max(w.seq) from ref rw join trace w on w.id=rw.from_id where rw.to_id=${intent} and rw.rel='about'
+  and w.data->>'fact' in ('taken','stop'))>s.seq,false),
+ 'verdict',(select jsonb_build_object('id',v.id,'session',v.session,'data',v.data) from ref rv join trace v on v.id=rv.from_id
+  where rv.to_id=${intent} and rv.rel='about' and v.data->>'fact'='review' and v.data->>'of'=s.id::text order by v.seq desc limit 1)))
+ from ref rs join trace s on s.id=rs.from_id where rs.to_id=${intent} and rs.rel='about' and s.data->>'fact'='ready'
+ order by s.seq desc limit 1)`;
+
+/**
+ * The approval of a pull request as it stands now. Once somebody said READY, live's own review decides
+ * alone: bound to the head, the pull request, the reviewing session and everything the record says,
+ * so a changed record or a moved branch is no approval. An intent without a READY still counts a
+ * person's review on GitHub. A change asked for on GitHub refuses both.
+ */
+export function eligibleApproval(
+	facts: PrFacts | undefined,
+	pr: number,
+	live?: LiveReview | null,
+	signed = false
+) {
+	if (facts?.queued !== false) return undefined;
+	if (!live) return facts.approved;
+	const { verdict, head, taken } = live;
+	if (taken || verdict?.data.verdict !== 'ready') return undefined;
+	const { open } = facts;
+	if (live.pr !== pr || !open || (open.head !== head && !signed)) return undefined;
+	const seal = digest('live-review', [verdict.id, verdict.session ?? null, verdict.data]);
+	return { branch: open.branch, head, review: `live:${verdict.id}:${seal}` };
+}
 
 export const admissionDigest = (
 	id: string,
@@ -51,20 +96,41 @@ export const admissionDigest = (
 	deps: Dependency[]
 ) => digest('review', [id, pr, approval, deps]);
 
-export const dependencies = (
-	owner: '$1' | 'm.intent'
-) => `select n.need_id as id,n.level,${NEED_REVISION}::text as revision
- from intent_need n where n.intent_id=${owner} order by n.need_id`;
+export const DEPENDENCIES = `select n.need_id as id,n.level,${NEED_REVISION}::text as revision
+ from intent_need n where n.intent_id=$1 order by n.need_id`;
+
+/**
+ * What member c needed, by the revision it was admitted with. A verified prerequisite whose repair
+ * took its place, and is verified itself, still counts: the repair contains it.
+ */
+const PINNED = `select n.need_id as id,n.level,coalesce((select p.id from delivery.change p
+  where p.intent=n.need_id and p.id=any(c.needs) and p.state='superseded'
+  and exists(select from delivery.snapshot g where g.state='green' and p.id=any(g.members) and p.id<>all(g.conflicts))
+  and exists(select from delivery.board h where h.intent=p.intent and h.state='verified' and h.id>p.id) limit 1),
+ ${NEED_REVISION})::text as revision from intent_need n where n.intent_id=m.intent order by n.need_id`;
 
 // Preserve missing intents in the result. Losing even one member must fail the whole review.
-// Re-read this exact projection under the stream lock after the external lookup.
+// Re-read this exact projection under the stream lock after the external lookup. A member names its
+// READY only when there is one: what was signed before I-462 keeps its basis.
 export const REVIEW_MEMBERS = `(select jsonb_agg(jsonb_build_object(
  'intent',m.intent,'head',m.head,'review',coalesce(c.refreshed_review,m.review),'epoch',c.review_epoch,'pr',i.pr_number,'branch',i.branch,
- 'deps',coalesce((select jsonb_agg(d) from (${dependencies('m.intent')}) d),'[]'::jsonb)) order by m.id)
+ 'deps',coalesce((select jsonb_agg(d) from (${PINNED}) d),'[]'::jsonb))
+ || jsonb_strip_nulls(jsonb_build_object('live',${LIVE_REVIEW('m.intent')},
+ 'superseded',case when c.state='superseded' then true end)) order by m.id)
  from jsonb_to_recordset(delivery.members_through($1::bigint)) as m(id bigint,intent uuid,head text,review text)
  left join delivery.change c on c.id=m.id left join intent i on i.id=m.intent)`;
 
-export async function currentApprovals(forge: ReviewReader, members: Member[] | null) {
+/**
+ * The approvals of a release as GitHub and live have them now. signed: the owner's signature is on it.
+ * What was signed is the exact commit, and nobody can make its review void any more (lockApproval), so
+ * a branch that moved on since does not hold it up. A change asked for, a closed pull request or a
+ * withdrawn review on GitHub still does.
+ */
+export async function currentApprovals(
+	forge: ReviewReader,
+	members: Member[] | null,
+	signed = false
+) {
 	if (
 		!forge ||
 		!members?.length ||
@@ -81,7 +147,12 @@ export async function currentApprovals(forge: ReviewReader, members: Member[] | 
 			throw new OpError(403, 'review_unavailable');
 		});
 		for (const m of batch) {
-			const approval = eligibleApproval(facts[m.pr]);
+			// The repair speaks for the commit it contains. It is checked itself, in this same release.
+			if (m.superseded && members.some((h) => h.intent === m.intent && !h.superseded)) {
+				approvals.push(m.review);
+				continue;
+			}
+			const approval = eligibleApproval(facts[m.pr], m.pr, m.live, signed);
 			if (!approval?.review || approval.head !== m.head || approval.branch !== m.branch)
 				throw new OpError(403, 'unreviewed_head');
 			approvals.push(admissionDigest(m.intent, m.pr, approval, m.deps));
@@ -93,9 +164,10 @@ export async function currentApprovals(forge: ReviewReader, members: Member[] | 
 export async function assertApproved(
 	forge: ReviewReader,
 	members: Member[] | null,
-	expected?: string[]
+	expected?: string[],
+	installing = false
 ) {
-	const approvals = await currentApprovals(forge, members);
+	const approvals = await currentApprovals(forge, members, installing);
 	const signed = expected ?? members!.map((m) => m.review);
 	if (approvals.length !== signed.length || approvals.some((a, i) => a !== signed[i]))
 		throw new OpError(403, 'unreviewed_head');

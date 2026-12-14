@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
-import { authenticReview, reviewChallenge, reviewProof } from '../review-proof';
 import { digest } from '../gates';
 import { signedChecks } from './policy-activation';
+import { authenticReview, reviewChallenge, reviewProof } from '../review-proof';
 import { credential } from '../services';
 import { assertApproved, REVIEW_MEMBERS, type ReviewReader } from './admission';
 import type { DbContext } from './registry';
@@ -45,7 +45,7 @@ export async function deploymentReview(
 			throw Error('Release changed');
 		// A set that could not come into force later must never reach live first.
 		await signedChecks(ctx, r.snapshot);
-		await assertApproved(forge, before.members, before.approvals);
+		await assertApproved(forge, before.members, before.approvals, true);
 		if (!isDeepStrictEqual(before, await read()) || !fresh()) throw Error('Release changed');
 		// The UPDATE autocommits before a host can receive permission to write.
 		if (

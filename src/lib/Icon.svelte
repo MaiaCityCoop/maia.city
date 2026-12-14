@@ -5,6 +5,7 @@
 		| 'delegated'
 		| 'defined'
 		| 'working'
+		| 'reviewing'
 		| 'merged'
 		| 'flask'
 		| 'proposal'
@@ -83,6 +84,9 @@
 		<path d="M20 12a8 8 0 1 1-2.3-5.6" />
 		<path d="M20 4v4.5h-4.5" />
 		<path d="M12 8v4l2.5 2" />
+	{:else if name === 'reviewing'}
+		<circle cx="10.5" cy="10.5" r="6.5" />
+		<path d="m15.5 15.5 5 5M7.8 10.6l2 2 3.6-4" />
 	{:else if name === 'merged'}
 		<circle cx="6" cy="5" r="2" />
 		<circle cx="6" cy="19" r="2" />

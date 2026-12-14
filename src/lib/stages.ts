@@ -51,6 +51,7 @@ export const COLUMNS = Object.keys(COLUMN_LABEL) as Column[];
 export const COLUMN_HINT: Record<Column, string> = {
 	idea: 'Unclaimed ideas, including delegated work.',
 	working: 'Being defined or built.',
+	reviewing: 'Finished by its builder. Another agent reviews it, findings are repaired here.',
 	merged: 'Being checked, then installed and tested on next.',
 	proposal: STATE_HINT.proposal,
 	shipping: 'Signed. Live is installing and confirming it.',
@@ -58,6 +59,14 @@ export const COLUMN_HINT: Record<Column, string> = {
 };
 
 export type Revision = {
+	/** ready: live accepted READY. approved: its review said yes (I-462). */
+	reviewing?: string | null;
+	/** A branch, a pull request or work on its trace. */
+	worked?: boolean | null;
+	/** When it was submitted, verified, and stood on next or was signed: since when its phase lasts. */
+	submitted_at?: string | null;
+	verified_at?: string | null;
+	released_at?: string | null;
 	phase?: string | null;
 	revision_state?: string | null;
 	revision_head?: string | null;
@@ -95,7 +104,7 @@ export const cardDetail = (
 		.filter(Boolean)
 		.join(' · ');
 
-type StatusIcon =
+export type StatusIcon =
 	| 'bolt'
 	| 'branch'
 	| 'check'
@@ -104,10 +113,10 @@ type StatusIcon =
 	| 'delegated'
 	| 'live'
 	| 'note'
-	| 'people'
 	| 'pr'
 	| 'proposal'
 	| 'question'
+	| 'reviewing'
 	| 'shipping'
 	| 'stop'
 	| 'tray'
@@ -115,7 +124,7 @@ type StatusIcon =
 	| 'x';
 /** A badge on a card: an icon and a word. The label says it in full, for the tooltip and a reader. */
 export type Status = { label: string; text: string; icon: StatusIcon; tone: Tone };
-const badge = (label: string, text: string, icon: StatusIcon, tone: Tone): Status => ({
+export const badge = (label: string, text: string, icon: StatusIcon, tone: Tone): Status => ({
 	label,
 	text,
 	icon,
@@ -135,6 +144,8 @@ export function statusOf(i: Revision & { state: State }, claimed: boolean): Stat
 			? badge('Verified · awaiting staging', 'Verified', 'check', 'good')
 			: badge('Verifying', 'Verifying', 'working', 'busy');
 	if (i.phase === 'building') {
+		// A repaired commit in review says more than the one that failed before it.
+		if (i.reviewing && i.revision_state !== 'ready') return null;
 		if (i.revision_state === 'ready')
 			return badge('Queued for verification', 'Queued', 'tray', 'quiet');
 		if (i.head_sha && i.revision_head && i.head_sha !== i.revision_head)
@@ -168,10 +179,9 @@ const PR_BADGE: [reason: string, text: string, icon: StatusIcon, tone: Tone][] =
 	['review changes requested', 'Changes', 'note', 'bad'],
 	['checks failed', 'Failed', 'x', 'bad'],
 	['draft PR', 'Draft', 'pr', 'quiet'],
-	["waits for a person's approval", 'Approval', 'people', 'busy'],
 	['checks running', 'Running', 'working', 'busy'],
 	['waits for a PR into main', 'Not on main', 'branch', 'busy'],
-	['waits for Live submission', 'To submit', 'tray', 'quiet']
+	['waits for its builder to say READY', 'Waits for READY', 'tray', 'quiet']
 ];
 
 /** Failed checks by name where one fits on a card ("lint +1"), else their count. */
@@ -182,7 +192,7 @@ function failedText(names: string[]) {
 }
 
 /** An open PR's reason as a badge; it names a failed check and counts the running ones. */
-export function prBadge(reason: string, facts: PrFacts | undefined): Status {
+export function prBadge(reason: string, facts: PrFacts | undefined, now?: number): Status {
 	const [start, text, icon, tone] = PR_BADGE.find(([r]) => reason.startsWith(r)) ?? [
 		'',
 		'Waiting',
@@ -197,7 +207,9 @@ export function prBadge(reason: string, facts: PrFacts | undefined): Status {
 			: start === 'checks running'
 				? `${text} ${names('running').length}`
 				: text;
-	return badge(reason, full, icon, tone);
+	// Since its newest commit, the last thing its builder did.
+	const since = now && facts?.pushed_at ? ` ${ago(facts.pushed_at, now)}` : '';
+	return badge(reason, full + since, icon, tone);
 }
 
 /**
@@ -212,11 +224,14 @@ export function taskBadge(t: TaskFacts, now: number, claimed = false): Status | 
 	const silent = silentSince(t, now);
 	if (silent) return badge(label, `Silent ${ago(silent, now)}`, 'stop', 'bad');
 	const state = taskState(t, now);
-	if (state === 'working') return badge(label, 'Agent works', 'bolt', 'busy');
+	if (state === 'working')
+		return badge(label, `Agent works ${ago(t.claimed_at ?? t.created_at, now)}`, 'bolt', 'busy');
 	if (state === 'input-required') return badge(label, 'Agent asks', 'question', 'busy');
+	// Once live accepted READY, the review says where it stands.
 	if (state === 'completed') return badge(label, t.ready ? 'READY' : 'Agent done', 'check', 'good');
 	if (state === 'failed') return badge(label, t.error ? 'Not started' : 'Stopped', 'x', 'bad');
 	if (state === 'unknown') return badge(label, 'Started?', 'stop', 'bad');
-	if (t.error === WAITING) return badge(label, 'Queued', 'tray', 'quiet');
-	return badge(label, t.kind === 'tell' ? 'Told' : 'Started', 'delegated', 'quiet');
+	if (t.error === WAITING) return badge(label, `Queued ${ago(t.created_at, now)}`, 'tray', 'quiet');
+	const since = ago(t.sent_at ?? t.created_at, now);
+	return badge(label, `${t.kind === 'tell' ? 'Told' : 'Started'} ${since}`, 'delegated', 'quiet');
 }

@@ -2,7 +2,7 @@
 // claimed: every session ever bound to a task stays a worker. It knows no more than the session.
 import { CAPACITY } from '../capacity';
 import { isAgent } from '../access';
-import { agentLabel, WAITING } from '../shared';
+import { agentLabel, asking, WAITING } from '../shared';
 import { holderOf, lockIntent } from './intent-edit';
 import { post } from './letters';
 import { OpError, type OpContext } from './registry';
@@ -17,7 +17,7 @@ const BOUND = (session: string) =>
 export async function refuseWorker(ctx: OpContext, why: string) {
 	if (!ctx.user.session) return;
 	const [worker] = await ctx.db.query(
-		`SELECT 1 FROM forge_outbox WHERE kind = 'start' AND ${BOUND('$1')} LIMIT 1`,
+		`SELECT 1 FROM forge_outbox WHERE kind IN ('start', 'review') AND ${BOUND('$1')} LIMIT 1`,
 		[ctx.user.session]
 	);
 	if (worker) throw new OpError(403, `worker: a cloud worker never ${why}`);
@@ -30,6 +30,16 @@ export function needSession(ctx: OpContext) {
 }
 
 /**
+ * I-462: whose word a decision is. A person's own, or one a person writes to avenMAIA in this very
+ * turn (api/principal.ts, asMaia). Any other agent speaks for itself, whoever's account it uses.
+ */
+export const isPersonsWord = ({ user }: OpContext) => !isAgent(user) || user.words !== undefined;
+
+/** The same, where it undoes a person's no: what they wrote to her must name the intent. */
+export const personNames = (ctx: OpContext, intent: string) =>
+	!isAgent(ctx.user) || new RegExp(`\\b${intent}\\b`, 'i').test(ctx.user.words ?? '');
+
+/**
  * Who may hand work on: a person, and an agent live does not take for a worker. While a started
  * worker has not claimed its task, a session live never heard from before the ask may be it. Known
  * limit: a worker that opens a fresh connection after claiming is a new session to live, and passes.
@@ -40,7 +50,7 @@ export async function refuseDelegating(ctx: OpContext) {
 	await refuseWorker(ctx, 'delegates');
 	if (ctx.user.words !== undefined) return;
 	const [awaited] = await ctx.db.query(
-		`SELECT 1 FROM forge_outbox o WHERE o.kind = 'start' AND o.body->>'session' IS NULL AND o.parked_at IS NOT NULL
+		`SELECT 1 FROM forge_outbox o WHERE o.kind IN ('start', 'review') AND o.body->>'session' IS NULL AND o.parked_at IS NOT NULL
 		 AND coalesce(o.error, '') NOT LIKE 'refused%' AND o.parked_at > now() - make_interval(mins => $2)
 		 AND NOT EXISTS (SELECT 1 FROM trace t WHERE t.session = $1 AND t.at <= o.parked_at) LIMIT 1`,
 		[ctx.user.session, CAPACITY.agents.awaitedMinutes]
@@ -65,6 +75,12 @@ export async function acceptTask(t: OpContext, id: string, shown?: string) {
 		throw new OpError(403, 'task_over: this task was withdrawn or replaced. Stop here');
 	if (!task) return null;
 	const me = holderOf(t);
+	// A task nobody started has no session. Whoever shows it now read its id somewhere.
+	if (shown && (task.error === WAITING || asking(task)))
+		throw new OpError(
+			403,
+			'not_started: live has not started this task yet. Call again in a minute'
+		);
 	const [row] = await t.db.query<{ session: string | null }>(
 		"SELECT body->>'session' AS session FROM forge_outbox WHERE id = $1",
 		[task.id]

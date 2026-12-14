@@ -8,6 +8,8 @@ import { verifySupport } from '../delivery/support';
 import { checkout } from '../delivery/checkout';
 import { compose } from '../delivery/compose';
 import { bind, sourceHash, type Bound } from '../api/gates/snapshot';
+import { resolution } from '../api/gates/pinned';
+import { LANES } from '../scripts/ci-lanes';
 
 const dir = mkdtempSync(join(tmpdir(), 'maia-support-'));
 const git = fixtureGit(dir, 'Local');
@@ -290,6 +292,12 @@ const judge = [
 	'api/ops/gate-changes.ts',
 	'api/ops/admission.ts',
 	'api/ops/passkey.ts',
+	'api/ops/submission.ts',
+	'api/ops/review.ts',
+	'api/ops/reviews.ts',
+	'api/ops/ready.ts',
+	'api/ops/ready-checks.ts',
+	'test/self-drive.test.ts',
 	'api/ops/registry.ts',
 	'api/ops/run.ts',
 	'gates/test-forgery.ts',
@@ -408,4 +416,13 @@ test('a changed test check must be in the tree with its declared bytes', () => {
 	expect(accept(tree, [...others, changed])).toBe(true);
 	expect(accept(tree, [...others, old])).toBe(false);
 	expect(accept(tree, [...others, changed, old])).toBe(false);
+});
+
+test('every script a CI lane runs is held to the tool on main', () => {
+	for (const name of LANES.flat()) {
+		const was = resolution(JSON.stringify({ scripts: { [name]: 'a' } }));
+		expect(resolution(JSON.stringify({ scripts: { [name]: 'b' } })), name).not.toBe(was);
+	}
+	const own = (dev: string) => resolution(JSON.stringify({ scripts: { dev } }));
+	expect(own('a')).toBe(own('b'));
 });

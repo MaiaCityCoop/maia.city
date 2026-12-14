@@ -2,24 +2,23 @@ import { assertRevisionEditable } from './delivery';
 import type { GateDef } from '../gates';
 import { appendTrace } from './trace';
 import { OpError, type DbContext, type OpContext } from './registry';
+import { mustContain } from './submission';
+
+/**
+ * The checks an intent proposes belong to its verified commit until that is live. A repair that takes
+ * its place and fails leaves that commit in the verified tree, so it does not free them either.
+ */
+async function assertChecksEditable(ctx: OpContext, intent: string) {
+	await assertRevisionEditable(ctx, intent);
+	if (await mustContain(ctx, intent)) throw new OpError(400, 'revision_pinned');
+}
 
 /**
  * SQL: the intents whose checks wait for a release: submitted, or part of the verified base. A commit
- * in the base stays there even when a later one of its intent took its place and failed (I-462), so
- * its checks stay as they were verified. Another intent can change them after it.
+ * in the base stays there even when a later one of its intent took its place and failed (I-462).
  */
 export const WAITING_INTENTS = `(SELECT r.intent FROM delivery.change r WHERE r.state IN ('ready','checking','verified')
  UNION SELECT (m->>'intent')::uuid FROM jsonb_array_elements(delivery.members_through(9223372036854775807)) m)`;
-
-async function assertChecksOpen(ctx: OpContext, intent: string) {
-	await assertRevisionEditable(ctx, intent);
-	const [waits] = await ctx.db.query(`SELECT 1 WHERE $1::uuid IN ${WAITING_INTENTS}`, [intent]);
-	if (waits)
-		throw new OpError(
-			400,
-			'verified_checks: its checks are part of the verified base; change them on another intent'
-		);
-}
 
 /**
  * I-194: takes back an intent's proposed, unapplied change to one gate (a version or a
@@ -27,7 +26,7 @@ async function assertChecksOpen(ctx: OpContext, intent: string) {
  * intent can propose it; an applied change is the judge's history and is refused.
  */
 export async function withdraw(ctx: OpContext, intent: string, gate: string) {
-	await assertChecksOpen(ctx, intent);
+	await assertChecksEditable(ctx, intent);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`DELETE FROM gate_change WHERE intent_id = $1 AND gate_id = $2 AND applied_at IS NULL
 		 RETURNING pg_current_xact_id()::text AS txid`,
@@ -162,7 +161,7 @@ export async function propose(
 	changes: { gate: string; def_hash: string | null }[]
 ) {
 	if (!changes.length) throw Error('Empty proposal');
-	await assertChecksOpen(ctx, intent);
+	await assertChecksEditable(ctx, intent);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`
  WITH batch AS (SELECT gate,def_hash FROM jsonb_to_recordset($2::jsonb) AS b(gate uuid,def_hash text)),
