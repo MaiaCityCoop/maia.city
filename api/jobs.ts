@@ -24,6 +24,8 @@ export const JOBS: Record<string, Job> = {
 		minInterval: 30,
 		cron: '* * * * *'
 	},
+	// I-457: a delivery job ended, so the next step may start now and not at the next full minute.
+	'/jobs/advance': { op: 'job.advance', minInterval: 5 },
 	// I-220: every open PR's state read again; job.watch refreshes before sampling.
 	'/jobs/pr-facts': { op: 'job.pr_facts', minInterval: 300 },
 	// I-271: the actors pass and manual calls share this ten-minute watch slot.

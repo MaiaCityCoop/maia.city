@@ -37,6 +37,10 @@ jobs:
   # the required check, passes only when all did.
   lanes:
     runs-on: ubuntu-24.04
+    # The models take longer than all lanes together, so they get a runner of their own (I-457).
+    strategy:
+      matrix:
+        part: [lanes, model]
     # A hung run must not hold the merge queue (I-59).
     timeout-minutes: 30
     steps:
@@ -52,6 +56,7 @@ jobs:
       # I-66: the same checks as before, side by side: lint, typecheck then the app build, neon.ts
       # (I-23), unit + adapter contract + MCP tests (PGlite), and the API bundle on Node 24.
       - name: Checks, tests and builds in parallel lanes
+        if: matrix.part == 'lanes'
         run: bun run ci:lanes
         env:
           MAIA_SNAPSHOT_CANDIDATE: ${{ inputs.candidate }}
@@ -59,15 +64,17 @@ jobs:
       # TLC is one pinned jar, verified by SHA-256 and kept in a cache keyed on its version; the
       # runner image brings Java, so nothing is installed at run time (G-105).
       - name: TLC version
+        if: matrix.part == 'model'
         id: tlc
         run: echo "version=$(bun -e "console.log((await import('./scripts/tlc.ts')).TLC.version)")" >> "$GITHUB_OUTPUT"
       - name: TLC cache
-        if: ${{ !inputs.candidate }}
+        if: ${{ matrix.part == 'model' && !inputs.candidate }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/tla
           key: tla2tools-${{ steps.tlc.outputs.version }}
       - name: Model-check the engine, the outbox and the claims
+        if: matrix.part == 'model'
         timeout-minutes: 10
         run: bun run model
 

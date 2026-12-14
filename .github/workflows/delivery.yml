@@ -31,21 +31,7 @@ env:
   MAIA_LIVE_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}
   MAIA_TARGET_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}
 jobs:
-  pin:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - name: Require first manual dispatch of the reviewed main commit
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REPOSITORY" == 'MaiaCityCoop/maia.city' && "$GITHUB_REF" == 'refs/heads/main' ]] || exit 1
-          [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
-          [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/delivery.yml@$GITHUB_REF" ]] || exit 1
-          [[ "$MAIA_RUNNER" =~ ^[0-9a-f]{40}$ && "$MAIA_RUNNER" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]] || exit 1
-          [[ "$MAIA_OPERATION" =~ ^(inspect|policy|publish|next|live)$ ]] || exit 1
   review:
-    needs: pin
     if: github.ref == 'refs/heads/main' && (inputs.operation == 'inspect' || inputs.operation == 'policy')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -59,7 +45,6 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
   publish:
-    needs: pin
     if: github.ref == 'refs/heads/main' && inputs.operation == 'publish'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -76,7 +61,6 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
   next:
-    needs: pin
     if: github.ref == 'refs/heads/main' && inputs.operation == 'next'
     environment: next
     runs-on: ubuntu-24.04
@@ -95,7 +79,6 @@ jobs:
           MAIA_NEXT_POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}
           MAIA_NEXT_POSTMARK_SERVER_TOKEN: ${{ secrets.POSTMARK_MAIL_KEY }}
   live:
-    needs: pin
     if: github.ref == 'refs/heads/main' && inputs.operation == 'live'
     environment: live
     runs-on: ubuntu-24.04

@@ -98,6 +98,8 @@
 				held = selected;
 				return;
 			}
+			// Live starts the installation now. Unheard, its clock does within a minute.
+			void fetch(`${API_URL}/jobs/advance`, { method: 'POST' }).catch(() => {});
 			if (selected.supersedes) renewal = false;
 			else await pending.reload();
 		} catch (e) {

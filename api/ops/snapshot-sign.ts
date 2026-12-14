@@ -5,6 +5,7 @@ import { digest } from '../gates';
 import { appendTrace } from './trace';
 import { OpError, type OpContext, one } from './registry';
 import type { Shown } from './release-review';
+import { DELIVERY_LIMIT_S } from './delivery-time';
 
 type ReviewIntent = Shown & { pending: boolean; pr_number: number; pr_chain: number[] };
 
@@ -28,7 +29,7 @@ type Snapshot = {
 
 type Previous = {
 	receipt: string;
-	signed_payload: { approvals?: string[]; supersedes?: string; basis: string };
+	signed_payload: { approvals?: string[]; supersedes?: string; basis: string; limit_s?: number };
 	signed_by: string;
 	credential_id: string;
 	assertion: unknown;
@@ -127,7 +128,14 @@ async function prepareReview(
 		renewal,
 		...review
 	} = r;
-	const payload = { ...review, intents, basis: current.basis } as typeof review & {
+	// I-457: the limit this delivery is held to is part of what is signed. A renewal keeps its own.
+	const limit_s = receipt ? signed_payload.limit_s : DELIVERY_LIMIT_S;
+	const payload = {
+		...review,
+		intents,
+		basis: current.basis,
+		...(limit_s ? { limit_s } : {})
+	} as typeof review & {
 		intents: typeof intents;
 		basis: string;
 		supersedes?: string;

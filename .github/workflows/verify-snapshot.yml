@@ -24,20 +24,32 @@ jobs:
       - run: bun --no-env-file runner/delivery/runner.ts plan
       - uses: actions/upload-artifact@v4
         with: { name: snapshot-plan, path: checks.json, if-no-files-found: error }
+  # Takes nothing from the plan, so it does not wait for it. The report waits for both.
   quality:
     if: github.ref == 'refs/heads/main'
-    needs: plan
     permissions: { contents: read }
     uses: ./.github/workflows/ci.yml
     with:
       candidate: ${{ inputs.candidate }}
+  # One assignment split over eight runners (I-457). Shard 0 also builds the release. Each names its
+  # own artifact ID, which no other job can replace; the report takes exactly these eight.
   measure:
     outputs:
-      evidence: ${{ steps.evidence.outputs.artifact-id }}
+      evidence: ${{ steps.shard.outputs.id_0 }}
+      evidence_1: ${{ steps.shard.outputs.id_1 }}
+      evidence_2: ${{ steps.shard.outputs.id_2 }}
+      evidence_3: ${{ steps.shard.outputs.id_3 }}
+      evidence_4: ${{ steps.shard.outputs.id_4 }}
+      evidence_5: ${{ steps.shard.outputs.id_5 }}
+      evidence_6: ${{ steps.shard.outputs.id_6 }}
+      evidence_7: ${{ steps.shard.outputs.id_7 }}
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: plan
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
         with: { path: runner, persist-credentials: false }
@@ -51,10 +63,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: snapshot-plan }
       - run: bun --no-env-file runner/delivery/runner.ts measure
-        env: { MAIA_GATE_SANDBOX: '1' }
+        env: { MAIA_GATE_SANDBOX: '1', SHARD: '${{ matrix.shard }}' }
       - uses: actions/upload-artifact@v4
         id: evidence
-        with: { name: snapshot-evidence, path: evidence, if-no-files-found: error }
+        with:
+          name: ${{ matrix.shard == 0 && 'snapshot-evidence' || format('snapshot-readings-{0}', matrix.shard) }}
+          path: evidence
+          if-no-files-found: error
+      - id: shard
+        run: echo "id_$SHARD=$EVIDENCE_ID" >> "$GITHUB_OUTPUT"
+        env:
+          { SHARD: '${{ matrix.shard }}', EVIDENCE_ID: '${{ steps.evidence.outputs.artifact-id }}' }
   report:
     outputs:
       recorded: ${{ steps.submit.outputs.recorded }}
@@ -67,15 +86,19 @@ jobs:
       - uses: actions/checkout@v4
         with: { path: runner, persist-credentials: false }
       - uses: ./runner/.github/actions/snapshot-runner
-      - name: Require the measurement job's artifact ID
+      - name: Require every shard's artifact ID
         env:
-          EVIDENCE_ID: ${{ needs.measure.outputs.evidence }}
-        run: '[[ "$EVIDENCE_ID" =~ ^[1-9][0-9]*$ ]]'
+          EVIDENCE_IDS: ${{ needs.measure.outputs.evidence }},${{ needs.measure.outputs.evidence_1 }},${{ needs.measure.outputs.evidence_2 }},${{ needs.measure.outputs.evidence_3 }},${{ needs.measure.outputs.evidence_4 }},${{ needs.measure.outputs.evidence_5 }},${{ needs.measure.outputs.evidence_6 }},${{ needs.measure.outputs.evidence_7 }}
+        run: '[[ "$EVIDENCE_IDS" =~ ^[1-9][0-9]*(,[1-9][0-9]*){7}$ ]]'
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.measure.outputs.evidence }}
           merge-multiple: true
           path: evidence
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.measure.outputs.evidence_1 }},${{ needs.measure.outputs.evidence_2 }},${{ needs.measure.outputs.evidence_3 }},${{ needs.measure.outputs.evidence_4 }},${{ needs.measure.outputs.evidence_5 }},${{ needs.measure.outputs.evidence_6 }},${{ needs.measure.outputs.evidence_7 }}
+          path: shards
       - run: bun --no-env-file runner/delivery/runner.ts verify
       - uses: actions/attest-build-provenance@v2
         with: { subject-path: evidence/release.tar }
