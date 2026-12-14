@@ -1,6 +1,6 @@
 name: Observe Live snapshot on next or live
 on:
-  # Live's delivery run calls it after a deployment. By hand it repeats one observation.
+  # Live's delivery run calls it beside the deployment. By hand it repeats one observation.
   workflow_call:
     inputs:
       snapshot: { type: string, required: true }
@@ -30,16 +30,17 @@ jobs:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.signature }}
     uses: ./.github/workflows/neon-contract.yml
     permissions: { contents: read }
+    with:
+      candidate: ${{ inputs.candidate }}
     secrets:
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+  # Starts and prepares beside the deployment and the contract (I-458). What it needs from them it
+  # reads from this run before it looks at anything served: see delivery/wait.ts.
   observe:
-    needs: contract
-    if: >-
-      !cancelled() && github.ref == 'refs/heads/main' &&
-      ((inputs.signature && needs.contract.result == 'skipped') ||
-       (!inputs.signature && needs.contract.result == 'success'))
+    if: github.ref == 'refs/heads/main'
     environment: ${{ inputs.signature && 'live' || 'next' }}
-    timeout-minutes: 5
+    # Above the wait's own limit (delivery/wait.ts), so a wait that runs out says so.
+    timeout-minutes: 27
     runs-on: ubuntu-latest
     permissions: { contents: read, actions: read, attestations: read, id-token: write }
     steps:
@@ -57,6 +58,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT: ${{ inputs.artifact }}
+      - name: Wait until this run's deployment and contract succeeded
+        run: bun --no-env-file runner/delivery/wait.ts run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNATURE: ${{ inputs.signature }}
+      # An open door ends the job here. The observation asks again while it watches the release.
       - name: Check anonymous API and MCP protection
         run: bun --no-env-file runner/scripts/check-auth.ts
         env:

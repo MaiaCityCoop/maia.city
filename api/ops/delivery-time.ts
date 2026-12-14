@@ -4,12 +4,15 @@
 import { OpError, type OpContext } from './registry';
 import { changedPaths, type Shown } from './release-review';
 
-/** The hard limit, in seconds. Samuel, 2026-12-14: 8 minutes now, 3 once installing is rebuilt. */
-export const DELIVERY_LIMIT_S = 480;
+/**
+ * The hard limit, in seconds. Samuel, 2026-12-14: everything counts, Neon's switch to the new
+ * version included. 7 minutes with this round (I-458), lower when the measured times allow it.
+ */
+export const DELIVERY_LIMIT_S = 420;
 
 /** The delivery itself: what runs, measures, installs and starts it. Tests and tools beside it are not. */
 const DELIVERY =
-	/^(\.github\/(workflows|actions)\/|delivery\/[\w-]+\.ts$|scripts\/(gate-[\w-]+|pool|ci-lanes)\.ts$|api\/(jobs\.ts$|outbox\/|ops\/(advance|delivery-time|snapshot[\w-]*)\.ts$))/;
+	/^(\.github\/(workflows|actions)\/|delivery\/([\w-]+\.ts|cli\/(package\.json|bun\.lock))$|scripts\/(gate-[\w-]+|pool|ci-lanes)\.ts$|api\/(jobs\.ts$|outbox\/|ops\/(advance|delivery-time|snapshot[\w-]*)\.ts$))/;
 
 type Delivery = { snapshot: string; seconds: number | null; limit: number };
 /**

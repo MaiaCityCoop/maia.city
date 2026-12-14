@@ -22,8 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
+        with: { bun-version: 1.4.4, no-cache: true }
       - run: |
-          bunx neon@latest env pull --project-id summer-wind-84184820 --branch next \
+          bun install --frozen-lockfile
+          bun install --cwd delivery/cli --frozen-lockfile --ignore-scripts
+      - run: |
+          delivery/cli/node_modules/.bin/neon env pull --project-id summer-wind-84184820 --branch next \
             --services postgres,realtime,functions --file .env.deploy
           bun --env-file=.env.deploy api/reset-env.ts

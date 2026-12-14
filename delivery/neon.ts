@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseEnv } from 'node:util';
+import { parseEnv, promisify } from 'node:util';
 import { target, type Target } from './target';
 
 export const project = 'summer-wind-84184820';
@@ -28,16 +28,12 @@ export function checkDatabase(value: string, expected: string) {
 	return url.toString();
 }
 
-type Command = (file: string, args: string[], cwd: string, env: Record<string, string>) => string;
-const execute: Command = (file, args, cwd, env) =>
-	execFileSync(file, args, {
-		cwd,
-		env,
-		encoding: 'utf8',
-		stdio: ['ignore', 'pipe', 'ignore'],
-		timeout: 60000,
-		killSignal: 'SIGKILL'
-	});
+type Reply = string | Promise<string>;
+type Command = (file: string, args: string[], cwd: string, env: Record<string, string>) => Reply;
+// Not the synchronous call: a delivery to next pulls two branches at once.
+const execute: Command = async (file, args, cwd, env) =>
+	(await promisify(execFile)(file, args, { cwd, env, timeout: 60000, killSignal: 'SIGKILL' }))
+		.stdout;
 
 // Use one identity check for the coordinator and both deployment targets.
 // Only the deployment host needs the Realtime secret.
@@ -46,7 +42,7 @@ export async function pullBranch(
 	env: Target,
 	expected: string,
 	deploy: boolean,
-	run: (args: string[]) => string | Promise<string>
+	run: (args: string[]) => Reply
 ) {
 	const { branch, api } = target(env);
 	const dest = ['--project-id', project, '--branch', branch];
@@ -82,31 +78,39 @@ export async function pullBranch(
 		rmSync(file, { force: true });
 	}
 }
+export type Branch = Awaited<ReturnType<typeof pullBranch>>;
+
 export function verifyCli(version: string) {
 	if (!/^(?:neon(?:ctl)?\s+)?9\.15\.3$/.test(version.trim())) throw Error('Unexpected Neon CLI');
 }
 
 // Pin project and branch independently of any local CLI context. The caller
 // supplies the trusted endpoint separately from the credentials being checked.
-export async function pullLive(key: string, expected: string, run: Command = execute) {
-	if (!key.trim() || !expected) throw Error('Missing Live connection settings');
+// One pull per branch: a delivery to live reads Live and deploys it with the same answer.
+export async function pullTarget(
+	key: string,
+	env: Target,
+	expected: string,
+	deploy: boolean,
+	run: Command = execute
+) {
+	if (!key.trim() || !expected) throw Error('Missing connection settings for ' + env);
 	const work = mkdtempSync(join(tmpdir(), 'maia-neon-'));
 	try {
-		const env = {
+		const vars = {
 			HOME: work,
 			TMPDIR: work,
 			PATH: '/usr/local/bin:/usr/bin:/bin',
 			LANG: 'C',
 			CI: 'true'
 		};
-		verifyCli(run(cli, ['--version'], work, env));
-		const result = await pullBranch(work, 'live', expected, false, (args) =>
-			run(cli, args, work, { ...env, NEON_API_KEY: key })
+		verifyCli(await run(cli, ['--version'], work, vars));
+		return await pullBranch(work, env, expected, deploy, (args) =>
+			run(cli, args, work, { ...vars, NEON_API_KEY: key })
 		);
-		return result.database;
 	} catch {
 		// Subprocess errors may contain the entire environment or command output.
-		throw Error('Could not verify Live database connection');
+		throw Error('Could not verify the database connection of ' + env);
 	} finally {
 		rmSync(work, { recursive: true, force: true });
 	}
