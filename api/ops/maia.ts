@@ -29,7 +29,7 @@ import {
 	WITHDRAWN_REFUSAL
 } from '../maia-ground';
 import { PROMPTS } from '../prompts';
-import { maiaToolsFor, ops, runCalls, type Step, titleOf } from './maia-tools';
+import { maiaToolsFor, numbersOf, ops, runCalls, type Step, titleOf } from './maia-tools';
 import { defineOp, OpError, type OpContext } from './registry';
 import { offsetOf, paged, PAGING } from './page';
 
@@ -311,10 +311,10 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 			const text = answer.message.content ?? '';
 			// I-85, I-450: an invented report is never shown. She is asked once more, a tool required,
 			// unless something changed (nothing is done twice); then the admin is told what ran.
-			const invented = inventedIn(text, steps);
+			const changes = changedIn(steps);
+			const invented = inventedIn(text, steps, await numbersOf(as, text, changes, ctx));
 			if (!invented) return done(text);
 			emit('withdrawn', { round });
-			const changes = changedIn(steps);
 			if (pressed || changes.length) {
 				emit('text-delta', { round, text: toldInstead(invented, changes) });
 				return done(toldInstead(invented, changes));
