@@ -85,14 +85,19 @@ test('the signature costs nothing, every other second counts, and the next chang
 	reconnect();
 	expect(await run('release.pending')).toMatchObject({
 		snapshot: second.snapshot,
-		slow: { seconds: LIMIT + 1, limit: LIMIT }
+		slow: { seconds: LIMIT + 1, limit: LIMIT, riders: [] }
 	});
 
-	// An ordinary change does not ride along on it.
+	// Verified changes cannot be taken out again, so an ordinary one before or after the repair
+	// comes along. It is named, and it never opens the way by itself.
 	const rider = await staged('1');
-	await expect(run('release.pending')).rejects.toThrow('delivery_too_slow');
-	paths.set(rider.candidate, ['.github/workflows/ci.yml']);
-	reconnect();
+	const both = await run('release.pending');
+	expect(both.slow).toEqual({ seconds: LIMIT + 1, limit: LIMIT, riders: [rider.id] });
+	const { exceptionLine } = await import('../src/lib/release-card');
+	const name = both.intents.find((i: { id: string }) => i.id === rider.id).name;
+	expect(exceptionLine(both)).toEndWith(
+		`changes the delivery itself. It also brings along ${name}.`
+	);
 	await ship(rider);
 
 	// The slowest change counts, each until it was first proven on next.
@@ -109,18 +114,6 @@ test('the signature costs nothing, every other second counts, and the next chang
 	await timed(rider, 20, 5, 30);
 	await evidence(second, 1000);
 	await admitted(second, 1070);
-	expect(await last()).toMatchObject({ seconds: 100 });
-
-	// One that failed alone waited for a person's retry: only what followed counts.
-	const red = await start('2');
-	await red.finish({ [live.key]: false });
-	await admitted(second, 90_000);
-	expect((await last())?.seconds).toBeGreaterThan(80_000);
-	await sql(
-		`update delivery.snapshot set finished_at=now()-interval '1070 seconds',
- members=array[(select id from delivery.change where head=$2)] where id=$1`,
-		[red.snapshot, second.candidate]
-	);
 	expect(await last()).toMatchObject({ seconds: 100 });
 
 	// Each release is held to the limit its owner signed, not to a later one.

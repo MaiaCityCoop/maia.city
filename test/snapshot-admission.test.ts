@@ -317,7 +317,14 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await expect(replay(repaired)).rejects.toThrow('new_head_required');
 	pr.reviews.nodes[0].id = 'retry-review';
 	const { verified } = await checkBase();
+	// A person's retry starts a new count of machine time; the hours before it were waiting.
+	await sql("update delivery.change set admitted_at=now()-interval '1 day' where head=$1", [retry]);
 	expect(await replay(verified)).toMatchObject({ head: retry, revision_state: 'ready' });
+	const [{ age }] = await sql(
+		'select extract(epoch from now()-admitted_at)::float as age from delivery.change where head=$1',
+		[retry]
+	);
+	expect(age).toBeLessThan(60);
 	await expect(replay(repaired)).rejects.toThrow('retry_unavailable');
 	await board('building', 'ready', 'working');
 	await verify('e'.repeat(40), false);

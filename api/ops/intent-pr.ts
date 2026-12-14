@@ -116,7 +116,7 @@ const revisionHash = z.string().regex(/^[0-9a-f]{40}$/);
 // submission can retry them. Keep the failed snapshots and remeasure singly.
 async function retryOnBase(ctx: OpContext, revision: string, base: string) {
 	const [row] = await ctx.db.query(
-		`UPDATE delivery.change c SET state='ready', width=1, turn=default
+		`UPDATE delivery.change c SET state='ready', width=1, turn=default, admitted_at=clock_timestamp()
  FROM delivery.stream s
  WHERE c.id=$1 AND c.state IN ('failed','conflict') AND s.verified=$2
  AND EXISTS (SELECT FROM delivery.snapshot j WHERE j.state='green' AND j.candidate=s.verified
