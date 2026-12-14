@@ -1,6 +1,7 @@
 // I-291: the Proposal review at a glance. One compact card per intent the release carries: what
 // needs attention (a loosened or retired gate, a changed Security gate) stands out and comes first; everything else is
 // quiet and one tap away. The rules for the card live here; SignRelease.svelte only draws them.
+import type { CheckChange } from './check-card';
 import { duration, plural, stopwatch } from './format';
 
 export type GateChange = {
@@ -138,6 +139,8 @@ export type Release = {
 	supersedes?: string;
 	approvals?: string[];
 	digest: string;
+	/** Every check this release changes, part of what is signed. Absent when none does. */
+	checks?: CheckChange[];
 	/** The last delivery missed its limit. A warning: it stops nothing. */
 	slow?: { seconds: number | null; limit: number } | null;
 	candidate: string;
@@ -188,7 +191,7 @@ export function reviewFailure(code: string) {
 		case 'review_unavailable':
 			return 'PR reviews could not be verified. Check again when GitHub is available.';
 		case 'unreviewed_head':
-			return 'A required PR approval is missing or withdrawn. Obtain fresh approval for the same head, then check again.';
+			return 'An approval is missing or withdrawn, or a question is open. The card of that intent says what it waits for.';
 		case 'no_challenge':
 		case 'stale_review':
 		case 'no_pending_release':

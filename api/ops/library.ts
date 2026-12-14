@@ -17,7 +17,7 @@ import { intentKey, intentId, link, type Write } from './intent-edit';
 import { artifactKind, artifactUrl } from './artifacts';
 import { storeBlob } from './blob-store';
 import { IS_OPEN, type IntentState } from '../intent-lifecycle';
-import { DELIVERY_FROM, DISPLAY_PHASE } from './delivery';
+import { COLUMN_FIELDS, DELIVERY_FROM, DISPLAY_PHASE } from './delivery';
 import { POSTS } from './content';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { offsetOf, paged, PAGING } from './page';
@@ -61,11 +61,20 @@ export const libraryOps = [
 		input: z.object({}),
 		run: async (ctx) => {
 			const [intents, artifacts, [totals], stories, [live]] = await Promise.all([
-				ctx.db.query<{ state: IntentState; phase: string | null; claimed: boolean; n: number }>(
-					`SELECT i.state,${DISPLAY_PHASE} AS phase,c.intent_id IS NOT NULL AS claimed,count(*)::int AS n
+				ctx.db.query<{
+					state: IntentState;
+					phase: string | null;
+					revision_state: string | null;
+					claimed: boolean;
+					reviewing: string | null;
+					worked: boolean | null;
+					n: number;
+				}>(
+					`SELECT i.state,${DISPLAY_PHASE} AS phase,d.state AS revision_state,c.intent_id IS NOT NULL AS claimed,
+ ${COLUMN_FIELDS},count(*)::int AS n
  ${DELIVERY_FROM}
  LEFT JOIN claim c ON c.intent_id=i.id AND c.holder IS NOT NULL AND c.expires_at>now()
- WHERE ${IS_OPEN('i.state')} GROUP BY 1,2,3`
+ WHERE ${IS_OPEN('i.state')} GROUP BY 1,2,3,4,5,6`
 				),
 				// I-75: grouped by the Artifacts page's own rule; stored blobs that are no artifact
 				// (gate sources, run logs) are not counted.

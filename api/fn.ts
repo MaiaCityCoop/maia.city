@@ -5,4 +5,14 @@ process.setSourceMapsEnabled?.(true);
 // live needs); the error names the setting.
 (await import('./adapters')).assertDeployed();
 const { app } = await import('./index');
-export default app;
+// I-461: under a second name it answers only what the front door signed for exactly this version.
+async function versionBehindDoor(commit: string | null, bundle: string | null) {
+	const [{ behindDoor }, { ownDoorKey }] = await Promise.all([
+		import('./door'),
+		import('./adapters')
+	]);
+	if (!commit || !bundle) throw new Error('Refusing to start: a version must know what it is');
+	return { fetch: behindDoor(ownDoorKey(), { commit, bundle }, (request) => app.fetch(request)) };
+}
+const { slot, commit, bundle } = (await import('./config')).config;
+export default slot ? await versionBehindDoor(commit, bundle) : app;

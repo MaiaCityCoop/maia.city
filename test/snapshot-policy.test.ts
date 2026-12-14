@@ -111,19 +111,13 @@ async function installPolicy() {
 		checks: 1
 	});
 	expect(review.changes).toContainEqual(expect.objectContaining({ after: first.gate.def_hash }));
-	expect(review.about).toMatchObject({
-		intent: { title: 'Install b' },
-		checks: null,
-		tool: null,
-		gates: [{ id: first.gate.id, title: 'gates/policy-b.test.ts', path: 'gates/policy-b.test.ts' }]
-	});
+	expect(review.about).toMatchObject({ intent: { title: 'Install b' }, tool: null });
 	// Words changed after the owner read them are another review.
-	await sql("update gate_def set title='Harmless' where gate_id=$1", [first.gate.id]);
+	const rename = (title: string) =>
+		sql('update intent set title=$2 where id=$1', [first.intent, title]);
+	await rename('Harmless');
 	await expect(challenge(review)).rejects.toThrow('stale_review');
-	await sql('update gate_def set title=$2 where gate_id=$1', [
-		first.gate.id,
-		review.about.gates[0].title
-	]);
+	await rename('Install b');
 	expect(await authority()).toEqual([]);
 	await expect(challenge({ ...review, digest: '0'.repeat(64) })).rejects.toThrow('stale_review');
 	await expect(challenge(review)).rejects.toThrow('no_passkeys');
@@ -174,21 +168,22 @@ async function installPolicy() {
 	return { ...first, install };
 }
 type Installed = Awaited<ReturnType<typeof installPolicy>>;
-async function rotatePolicy(first: Installed) {
-	const second = await propose('c', [first.check]);
-	const replaced = await request(second.intent, second.runner, second.policy);
-	const prior = await ceremony(replaced, 'rotate');
-	const rotation = await request(second.intent, second.runner, second.policy);
+async function rotateTool(first: Installed) {
+	const { id: intent } = await run('intent.create', { title: 'Next tool', state: 'working' });
+	const runner = 'c'.repeat(40);
+	const replaced = await request(intent, runner, first.policy);
+	const prior = await ceremony(replaced, 'tool');
+	const rotation = await request(intent, runner, first.policy);
 	expect(rotation).not.toBe(replaced);
 	await expect(run('policy.sign', prior.input)).rejects.toThrow('stale_policy');
 	await expect(challenge(prior.review)).rejects.toThrow('stale_policy');
-	const rotate = await ceremony(rotation, 'rotate');
-	expect(rotate.review).toMatchObject({ previous: first.policy, policy: second.policy, checks: 2 });
+	const rotate = await ceremony(rotation, 'tool');
+	expect(rotate.review).toMatchObject({ previous: first.policy, policy: first.policy, checks: 1 });
+	expect(rotate.review.about.tool).toBe(first.runner);
 	const unchanged = async () => {
 		expect(await authority()).toEqual([
 			{ verified: base, runner: first.runner, policy: first.policy }
 		]);
-		expect((await state(second.gate.id)).state).toBe('draft');
 		expect(
 			await sql('select receipt from delivery.policy_request where id=$1', [rotation])
 		).toEqual([{ receipt: null }]);
@@ -197,79 +192,37 @@ async function rotatePolicy(first: Installed) {
 	await expect(run('policy.sign', rotate.input)).rejects.toThrow('stale_policy_base');
 	await sql('update delivery.stream set verified=$1', [base]);
 	await unchanged();
-	await sql('update gate_change set def_hash=null where intent_id=$1', [second.intent]);
-	await expect(run('policy.sign', rotate.input)).rejects.toThrow('policy_changed');
-	await unchanged();
-	await sql('update gate_change set def_hash=$1 where intent_id=$2', [
-		second.gate.def_hash,
-		second.intent
-	]);
-	await sql('update delivery.obligation set location=$1 where key=$2', [
-		'gates/replaced.test.ts',
-		second.check.key
-	]);
-	await expect(run('policy.sign', rotate.input)).rejects.toThrow();
-	await unchanged();
-	await sql('update delivery.obligation set location=$1 where key=$2', [
-		second.check.path,
-		second.check.key
-	]);
-	await approve(rotate.input, second.runner, second.policy);
-	expect(await state(second.gate.id)).toEqual({ state: 'active', def_hash: second.gate.def_hash });
-	return { ...second, rotation };
-}
-
-test('only an admin passkey can install an unchanged policy, rotate it and reverse the last rotation on a quiet base', async () => {
-	const first = await installPolicy();
-	const { install } = first;
-	const second = await rotatePolicy(first);
-	const { rotation } = second;
-	await expect(request(null, first.runner, first.policy, crypto.randomUUID())).rejects.toThrow(
-		'invalid rollback'
-	);
-	await expect(request(null, first.runner, first.policy, rotation)).rejects.toThrow();
-	await expect(request(null, second.runner, first.policy, install)).rejects.toThrow();
-	await expect(
-		request(null, first.runner, first.policy, install, 'e'.repeat(40))
-	).rejects.toThrow();
-	// Even if the operator supplies the current cursor, an older approval cannot follow it.
-	const moved = 'e'.repeat(40);
-	await sql('update delivery.stream set verified=$1', [moved]);
-	await expect(request(null, first.runner, first.policy, install, moved)).rejects.toThrow();
-	await sql('update delivery.stream set verified=$1', [base]);
-	const rollback = await request(null, first.runner, first.policy, install);
-	// A queued request cannot be retargeted to a newer stream, even if a fresh
-	// passkey assertion covers the changed request bytes.
-	await sql('update delivery.stream set verified=$1', [moved]);
-	await sql('update delivery.policy_request set base=$1 where id=$2', [moved, rollback]);
-	const forged = await pending();
-	const key = await passkey(sql, actors.admin.id, 'retargeted');
-	const options = await challenge(forged);
-	await expect(
-		run('policy.sign', { id: rollback, response: key(options.challenge) })
-	).rejects.toThrow('invalid_rollback');
-	expect(await authority()).toEqual([
-		{ verified: moved, runner: second.runner, policy: second.policy }
-	]);
-	await sql('update delivery.stream set verified=$1', [base]);
-	await sql('update delivery.policy_request set base=$1 where id=$2', [base, rollback]);
-
-	const undo = await ceremony(rollback, 'rollback');
-	expect(undo.review).toMatchObject({ previous: second.policy, policy: first.policy, checks: 1 });
-	expect(undo.review.changes).toContainEqual(
-		expect.objectContaining({ before: second.gate.def_hash, after: null })
-	);
 	const [{ id }] = await sql('select delivery.admit(gen_random_uuid(),$1,$2)::text as id', [
 		base,
 		'e'.repeat(64)
 	]);
-	await expect(run('policy.sign', undo.input)).rejects.toThrow('delivery_busy');
-	expect(await authority()).toEqual([
-		{ verified: base, runner: second.runner, policy: second.policy }
-	]);
-	expect((await state(second.gate.id)).state).toBe('active');
+	await expect(run('policy.sign', rotate.input)).rejects.toThrow('delivery_busy');
+	await unchanged();
 	await sql("update delivery.change set state='superseded' where id=$1", [id]);
-	await approve(undo.input, first.runner, first.policy);
-	expect((await state(second.gate.id)).state).toBe('retired');
+	await approve(rotate.input, runner, first.policy);
+	return { runner, intent };
+}
+
+test('only an admin passkey installs the first set and changes the tool, and no check ever moves with a tool', async () => {
+	const first = await installPolicy();
+	const tool = await rotateTool(first);
+	const now = [{ verified: base, runner: tool.runner, policy: first.policy }];
+
+	// I-467: a request that carries a check, names another set or goes back is never signed.
+	const second = await propose('d', [first.check]);
+	const carries = await ceremony(
+		await request(second.intent, second.runner, second.policy),
+		'tool'
+	);
+	await expect(run('policy.sign', carries.input)).rejects.toThrow('checks_travel');
+	const hidden = await request(tool.intent, second.runner, second.policy);
+	const other = await ceremony(hidden, 'tool');
+	expect(other.review.changes).toEqual([]);
+	await expect(run('policy.sign', other.input)).rejects.toThrow('checks_travel');
+	const back = await request(null, first.runner, first.policy, first.install);
+	const undo = await ceremony(back, 'tool');
+	await expect(run('policy.sign', undo.input)).rejects.toThrow('checks_travel');
+	expect(await authority()).toEqual(now);
+	expect((await state(second.gate.id)).state).toBe('draft');
 	expect(await state(first.gate.id)).toEqual({ state: 'active', def_hash: first.gate.def_hash });
 });

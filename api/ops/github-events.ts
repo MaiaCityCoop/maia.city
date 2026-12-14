@@ -75,6 +75,16 @@ async function store(
 	);
 }
 
+/** I-462: what live just read of one pull request itself, so nothing waits for the next webhook. */
+export async function keepPr(ctx: OpContext, pr: number, head: string | null, facts: PrFacts) {
+	if (facts.closed) {
+		await ctx.db.query('DELETE FROM pr_facts WHERE pr_number = $1', [pr]);
+		return;
+	}
+	const { approved: _approved, open: _open, ...kept } = facts;
+	await store(ctx, [{ pr_number: pr, head_sha: head, facts: kept }]);
+}
+
 export async function applyDelivery(ctx: OpContext, id: string, event: string, p: Payload) {
 	log('info', 'github.delivery', { key: id, kind: event });
 	const prs = await touched(ctx, event, p);

@@ -18,6 +18,7 @@ test('TLC checks isolation and release safety, and must find the stale approval 
 		'OwnGatesMeasured',
 		'OnlyGreen',
 		'FreshConsent',
+		'OnlyProven',
 		'CumulativeConsent',
 		'NoRegression',
 		'PeersAdvance',
@@ -28,7 +29,7 @@ test('TLC checks isolation and release safety, and must find the stale approval 
 });
 
 const { add, take, prepare, sql, states, key } = queueFixture('pipeline-model');
-test('red and conflicting revisions isolate, later green work invalidates stale consent and requires cumulative signing', async () => {
+test('red and conflicting revisions isolate, a release proven on next is signable until a newer one is proven there, and signing is cumulative', async () => {
 	const one = await add(1);
 	const bad = await add(3);
 	const conflict = await add(4);
@@ -60,13 +61,24 @@ test('red and conflicting revisions isolate, later green work invalidates stale 
 	const second = await take();
 	const proof = await prepare(second.id);
 	await proof.finish(true);
-	await expect(authorize(first, stale)).rejects.toThrow('stale release');
+	// I-467: a newer verification alone takes nothing away, but never goes out under the old consent.
+	const signable = async () =>
+		(await sql('select snapshot::text as id,consent from delivery.pending')) as {
+			id: string;
+			consent: string;
+		}[];
+	expect(await signable()).toEqual([{ id: first, consent: stale }]);
+	await expect(authorize(second.id, stale)).rejects.toThrow('stale release');
 	await expect(stage(first)).rejects.toThrow('stale stage');
 	const current = await stage(second.id);
+	expect(await signable()).toEqual([{ id: second.id, consent: current }]);
+	await expect(authorize(first, stale)).rejects.toThrow('stale release');
 	const [pending] = await sql('select members from delivery.pending');
 	expect(pending.members.map((m: { id: string }) => m.id)).toEqual([one.id, two.id]);
 	await expect(authorize(second.id, stale)).rejects.toThrow('consent mismatch');
 	await authorize(second.id, current);
+	expect(await signable()).toEqual([]);
+	await expect(authorize(second.id, current)).rejects.toThrow('stale release');
 	const observe = (tip: string) =>
 		sql('select delivery.observe($1,$2,$3,$3)', [second.id, tip, key]);
 	await expect(observe(batch.tip)).rejects.toThrow('unexpected deployment');

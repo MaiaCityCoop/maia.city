@@ -89,7 +89,7 @@ async function record(
 	// Exclude policy activation of new siblings while concurrent imports remain compatible.
 	await ctx.db.query('LOCK TABLE gate_change IN ROW EXCLUSIVE MODE NOWAIT');
 	const { rows, paths } = await resolveManifest(ctx, requested);
-	const pending = new Map((await changesOf(ctx, intent)).map((c) => [c.gate_id, c.def_hash]));
+	const pending = new Map((await changesOf(ctx, [intent])).map((c) => [c.gate_id, c.def_hash]));
 	const proposed: {
 		gate: string;
 		name: string;
@@ -125,7 +125,7 @@ export const gateFromBranchOps = [
 		name: 'gate.from_branch',
 		kind: 'mutation',
 		description:
-			'Propose source-only changes at a commit on the claimed intent branch. Include every active gate sharing each file, its current definition hash and the new BLAKE3 source hash. Live verifies the bytes and preserves rules. New gates use gate.define, removals use gate.retire. Activation needs separate policy approval.',
+			'Propose source-only changes at a commit on the claimed intent branch. Include every active gate sharing each file, its current definition hash and the new BLAKE3 source hash. Live verifies the bytes and preserves rules. New gates use gate.define, removals use gate.retire. The change travels with its intent and takes effect when its signed release is live.',
 		input: z.strictObject({
 			intent: intentKey,
 			commit: z.string().regex(/^[0-9a-f]{40}$/),

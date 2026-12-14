@@ -6,6 +6,7 @@ export {
 	direction,
 	improves,
 	isLooser,
+	isLooserCheck,
 	judgeValue,
 	limitFor,
 	parseRule,
@@ -13,11 +14,14 @@ export {
 	type Rule
 } from './rule';
 export { gitBlobId } from './git-oid';
+export { commandInputs, pinned, resolution, travelling } from './pinned';
 export {
 	bind,
 	validMountPath,
 	plan,
 	type Check,
+	type Bound,
+	type Reading,
 	sourceHash,
 	digest,
 	restore,

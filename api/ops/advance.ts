@@ -10,7 +10,7 @@ import { log } from '../log';
 import { z } from 'zod';
 import { requireLiveDelivery } from './delivery';
 import { intentId, intentKey } from './intent-edit';
-import { policyPlan } from './policy-plan';
+import { changesOf } from './gate-changes';
 import { defineOp, OpError, type OpContext } from './registry';
 import { transaction } from './tx';
 
@@ -26,7 +26,7 @@ type Step = {
 
 const TARGET = `'runner',s.runner,'snapshot',j.id::text,'candidate',j.candidate,'manifest',j.manifest,
  'artifact',j.artifact,'verifier',j.run_id`;
-const ON_RUNNER = 'j.policy=s.policy AND j.runner_sha=s.runner';
+const ON_RUNNER = 'j.runner_sha=s.runner';
 
 /** Every step the state asks for now. wait: the minutes after which an unanswered start is over. */
 const WANTED = `WITH s AS (SELECT policy,runner,active FROM delivery.stream)
@@ -35,7 +35,8 @@ SELECT 'live:'||j.id||':'||left(r.receipt,12) AS base, jsonb_build_object('opera
  FROM s CROSS JOIN delivery.release r JOIN delivery.snapshot j ON j.id=r.snapshot
  WHERE ${ON_RUNNER} AND r.receipt IS NOT NULL AND r.signed_at IS NOT NULL AND r.observed IS NULL AND r.effects='unused'
 UNION ALL
-SELECT 'next:'||j.id, jsonb_build_object('operation','next',${TARGET}), 2, 35
+-- A release observed meanwhile moved this one's members: its staging starts afresh, at once.
+SELECT 'next:'||j.id||':'||coalesce((SELECT max(snapshot) FROM delivery.release WHERE observed IS NOT NULL),0), jsonb_build_object('operation','next',${TARGET}), 2, 35
  FROM s CROSS JOIN delivery.stageable j
  WHERE ${ON_RUNNER} AND NOT EXISTS (SELECT FROM delivery.release r WHERE r.snapshot=j.id)
 UNION ALL
@@ -169,18 +170,19 @@ export const advanceOps = [
 		name: 'policy.request',
 		kind: 'mutation',
 		description:
-			"Have the trusted job stage this intent's gate changes, with main as the delivery tool, as the policy the owner signs. It signs and changes nothing itself.",
+			"Have the trusted job stage main as the delivery tool the owner signs. The tool is signed alone: an intent's check changes travel with its release. It signs and changes nothing itself.",
 		input: z.strictObject({ intent: intentKey }),
 		run: async (ctx, i) => {
 			requireLiveDelivery();
 			const id = await intentId(ctx, i.intent);
-			const [at] = await ctx.db.query<{ name: string; verified: string | null }>(
-				"SELECT 'I-'||i.seq AS name, (SELECT verified FROM delivery.stream) AS verified FROM intent i WHERE i.id=$1",
+			const [at] = await ctx.db.query<{ name: string; verified: string | null; policy: string }>(
+				"SELECT 'I-'||i.seq AS name, (SELECT verified FROM delivery.stream) AS verified,(SELECT policy FROM delivery.stream) AS policy FROM intent i WHERE i.id=$1",
 				[id]
 			);
 			const runner = (await ctx.ports.forge?.history('main', 1))?.[0];
 			if (!at?.verified || !runner) throw new OpError(400, 'not_ready');
-			const { policy } = await policyPlan(ctx, id);
+			if ((await changesOf(ctx, id)).length) throw new OpError(400, 'tool_alone');
+			const { policy } = at;
 			const base = `policy:${policy}:${runner}`;
 			return transaction(ctx, async (t) => {
 				await t.db.query('SELECT singleton FROM delivery.stream FOR UPDATE');

@@ -15,9 +15,11 @@ import { defineOp, type OpContext, one } from './registry';
 import { UNMET, waitsOf } from './needs';
 import { checksOf, PROOFS } from './intent-checks';
 import {
+	COLUMN_FIELDS,
 	DELEGATE,
 	DELIVERY_FROM,
 	OPEN_WORK,
+	PHASE_SINCE,
 	UNOBSERVED,
 	QUESTION,
 	REVISION_FIELDS,
@@ -27,6 +29,7 @@ import {
 import { offsetOf, paged, PAGING } from './page';
 import { taskState, underWay } from '../shared';
 import { questionOf } from './questions';
+import { reviewView } from './reviews';
 import { SHORT_SESSION, taskOf, tasksOf, taskView } from './tasks';
 import { names, overlapping, touchesOf } from '../overlaps';
 
@@ -86,7 +89,7 @@ const COUNTS = `(SELECT count(*)::int FROM ref r JOIN gate g ON g.id = r.to_id
 				          WHERE r.from_id = i.id AND r.rel = 'todo' AND t.done) AS done`;
 export const BOARD_SQL = `SELECT i.id, i.seq, i.title, i.description, i.state, i.position, i.branch, i.pr_number,
 i.updated_at, i.state_since, ${DELEGATE}, ${QUESTION} AS needs_decision,
-${REVISION_FIELDS},
+${REVISION_FIELDS}, ${COLUMN_FIELDS}, ${PHASE_SINCE},
 (SELECT json_agg(json_build_object('name','I-' || x.seq,'level',n.level,'state',x.state) ORDER BY x.seq)
  FROM intent_need n JOIN intent x ON x.id=n.need_id
  WHERE n.intent_id=i.id AND ${STATE_IN('i.state', HOLDABLE)} AND ${UNMET}) AS waits,
@@ -140,7 +143,7 @@ async function overlapsOf(ctx: OpContext, id: string, goal: string) {
 export async function intentDetail(ctx: OpContext, id: string) {
 	const intent = await one(
 		ctx.db.query<Intent & { gates: { required: boolean }[]; revision_review: string | null }>(
-			`SELECT ${INTENT_ROW}, ${REVISION_FIELDS},
+			`SELECT ${INTENT_ROW}, ${REVISION_FIELDS}, ${COLUMN_FIELDS},
  (SELECT json_build_object('verified',s.verified,'runner',s.runner,'snapshot',
    (SELECT max(j.id)::text FROM delivery.snapshot j WHERE j.state='green' AND j.candidate=s.verified))
   FROM delivery.stream s) AS delivery_base,
@@ -150,46 +153,48 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		)
 	);
-	const [todos, artifacts, trace, [claim], referenced_by, task, asked, checks] = await Promise.all([
-		ctx.db.query(
-			`SELECT t.id, t.title, t.done, t.dropped, ${PROOFS} FROM ref r JOIN todo t ON t.id = r.to_id
+	const [todos, artifacts, trace, [claim], referenced_by, task, asked, review, checks] =
+		await Promise.all([
+			ctx.db.query(
+				`SELECT t.id, t.title, t.done, t.dropped, ${PROOFS} FROM ref r JOIN todo t ON t.id = r.to_id
 					 WHERE r.from_id = $1 AND r.rel = 'todo' ORDER BY r.position`,
-			[id]
-		),
-		ctx.db.query(
-			`SELECT s.id, s.kind, s.title, s.note, s.url, s.blob_hash,
+				[id]
+			),
+			ctx.db.query(
+				`SELECT s.id, s.kind, s.title, s.note, s.url, s.blob_hash,
 					        b.size::int AS blob_size, b.content_type AS blob_type
 					 FROM (${REFERENCED('$1')}) s LEFT JOIN blob b ON b.hash = s.blob_hash ORDER BY s.position`,
-			[id]
-		),
-		ctx.db.query(
-			`SELECT ${TRACE_COLUMNS},
+				[id]
+			),
+			ctx.db.query(
+				`SELECT ${TRACE_COLUMNS},
 					        coalesce((SELECT json_agg(json_build_object('id', s.id, 'kind', s.kind, 'title', s.title,
 					                    'note', s.note, 'url', s.url, 'blob_hash', s.blob_hash) ORDER BY s.position)
 					                  FROM (${REFERENCED('t.id')}) s), '[]') AS artifacts
 					 FROM ref r JOIN trace t ON t.id = r.from_id
 					 WHERE r.to_id = $1 AND r.rel = 'about' ORDER BY t.at DESC, t.seq DESC LIMIT 500`,
-			[id]
-		),
-		// I-8: who holds the intent now (a lapsed lease holds nothing).
-		ctx.db.query(
-			`SELECT ${SHORT_SESSION('holder')} AS session, agent, actor, token::int AS token, claimed_at, expires_at
+				[id]
+			),
+			// I-8: who holds the intent now (a lapsed lease holds nothing).
+			ctx.db.query(
+				`SELECT ${SHORT_SESSION('holder')} AS session, agent, actor, token::int AS token, claimed_at, expires_at
 					 FROM claim WHERE intent_id = $1 AND holder IS NOT NULL AND expires_at > now()`,
-			[id]
-		),
-		// I-88, I-192: the other side of an about link: intents that name this one, directly or
-		// in one of their trace records.
-		ctx.db.query(
-			`SELECT DISTINCT i.id, 'I-' || i.seq AS name, i.title, i.seq FROM ref r
+				[id]
+			),
+			// I-88, I-192: the other side of an about link: intents that name this one, directly or
+			// in one of their trace records.
+			ctx.db.query(
+				`SELECT DISTINCT i.id, 'I-' || i.seq AS name, i.title, i.seq FROM ref r
 					 JOIN intent i ON i.id = r.from_id
 					   OR i.id IN (SELECT a.to_id FROM ref a WHERE a.from_id = r.from_id AND a.rel = 'about')
 					 WHERE r.to_id = $1 AND r.rel = 'about' AND i.id <> $1 ORDER BY i.seq`,
-			[id]
-		),
-		taskOf(ctx, id),
-		questionOf(ctx, id),
-		checksOf(ctx, id)
-	]);
+				[id]
+			),
+			taskOf(ctx, id),
+			questionOf(ctx, id),
+			reviewView(ctx, id),
+			checksOf(ctx, id)
+		]);
 	return {
 		...intent,
 		name: `I-${intent.seq}`,
@@ -198,6 +203,8 @@ export async function intentDetail(ctx: OpContext, id: string) {
 		task: taskView(task),
 		// Who asked the open question, and the answers they suggest.
 		asked,
+		// I-462: its review: the exact head, the builder's answers, the findings and earlier rounds.
+		review,
 		todos,
 		artifacts,
 		trace,

@@ -60,7 +60,6 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 			assert.equal(review.previous, previous?.policy ?? null);
 			assert.equal(review.predecessor, previous?.id ?? null);
 			assert.deepEqual(JSON.parse(JSON.stringify(review)), await run('policy.pending'));
-			assert.equal(review.about.gates.length, review.changes.length);
 			const privateReview = {
 				...review,
 				challenge_user: actors.admin.id,
@@ -77,7 +76,7 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 				changes: review.changes.length,
 				digest: hash
 			});
-			const key = await register(sql, actors.admin.id, 'policy-cli-' + mode);
+			const key = await register(sql, actors.admin.id, 'policy-cli-' + review.id);
 			const { challenge } = await run('policy.challenge', { id: review.id, digest: hash });
 			assert.deepEqual(await run('policy.pending'), review);
 			const { receipt } = await run('policy.sign', { id: review.id, response: key(challenge) });
@@ -99,10 +98,6 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 		assert.equal(
 			(await sql('select id from delivery.policy_request where signed_at is null'))[0].id,
 			staged.id
-		);
-		await assert.rejects(
-			stagePolicy(ctx, dir, { ...request, intent: undefined, rollback: staged.id }),
-			/signed predecessor/
 		);
 		writeFileSync(join(dir, path), 'changed');
 		await assert.rejects(stagePolicy(ctx, dir, request), /Changed input/);
@@ -133,30 +128,25 @@ test('only stage reviewed, committed sources and explicitly retired obligations'
 		await run('gate.retire', { id: first.id, intent: second });
 		const replacementPlan = await policyPlan(ctx, second);
 		assert.equal(replacementPlan.required.length, 1);
-		const rotation = await stagePolicy(ctx, dir, {
+		// I-467: checks travel with their intent. A request that still carries them is never signed.
+		const old = await stagePolicy(ctx, dir, {
 			...request,
 			intent: second,
 			policy: replacementPlan.policy
 		});
 		assert.deepEqual(
-			rotation.changes.map(({ id, before, after }) => [id, before, after]),
+			old.changes.map(({ id, before, after }) => [id, before, after]),
 			[
 				[first.id, first.def_hash, null],
 				[replacement.id, null, replacement.def_hash]
 			]
 		);
-		await approve(rotation, 'rotate', staged);
-		const undo = await stagePolicy(ctx, dir, {
-			...request,
-			intent: undefined,
-			rollback: staged.id
-		});
-		assert.equal(undo.rollback, staged.id);
-		assert.deepEqual(
-			undo.changes,
-			rotation.changes.map((change) => ({ ...change, before: change.after, after: change.before }))
-		);
-		await approve(undo, 'rollback', rotation);
+		await assert.rejects(approve(old, 'tool', staged), /checks_travel/);
+		assert.equal((await run('gate.get', { id: first.id })).state, 'active');
+		const { id: third } = await run('intent.create', { title: 'Tool', state: 'working' });
+		const tool = await stagePolicy(ctx, dir, { ...request, intent: third });
+		assert.deepEqual(tool.changes, []);
+		await approve(tool, 'tool', staged);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

@@ -1,5 +1,6 @@
-// Only a person's decision to delegate starts a cloud worker (I-459, test/delegate.test.ts). No old
-// message, GitHub event, schedule or failure does.
+// Only a person's decision to delegate starts a cloud worker (I-459, test/delegate.test.ts). It covers
+// the review of that intent and its repair rounds, which live starts (I-462, test/self-drive.test.ts).
+// No old message, GitHub event, schedule or failure starts anything without it.
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { needs, QUIET_MS, type PrFacts } from '../api/stall';
@@ -132,16 +133,19 @@ test('only the op that delegates can ask for a worker', async () => {
 		);
 	expect(callers('askForWorker').sort()).toEqual(['api/cloud-tasks.ts', 'api/ops/agents.ts']);
 	expect(callers('\\)\\.start')).toEqual(['api/ops/starts.ts']);
-	// The clock carries out what was decided. Only a decision writes a start.
+	// The clock carries out what was decided. A start is written by a decision, or by live for the
+	// review and the repair that the same decision covers.
 	expect(callers('carryOut').sort()).toEqual([
 		'api/ops/delegate.ts',
 		'api/ops/jobs.ts',
+		'api/ops/self-drive.ts',
 		'api/ops/starts.ts'
 	]);
 	expect(callers('INSERT INTO forge_outbox').sort()).toEqual([
 		'api/ops/delegate.ts',
 		'api/ops/forge-outbox.ts',
-		'api/ops/letters.ts'
+		'api/ops/letters.ts',
+		'api/ops/self-drive.ts'
 	]);
 	const { OUTBOX } = await import('../api/outbox');
 	// No drain sends it, on live or anywhere, whatever the row says.
@@ -150,7 +154,7 @@ test('only the op that delegates can ask for a worker', async () => {
 		await expect(kind.deliver({} as never, {} as never, '')).rejects.toThrow('Only the decision');
 });
 
-test('the worker claims its task and stops at READY; submission stays with a session it was given to', () => {
+test('the worker claims its task and stops at READY; another session reviews and live submits', () => {
 	const worker = readFileSync('cloud/worker.md', 'utf8');
 	const own = worker.slice(worker.indexOf('## Cloud worker'), worker.indexOf('## Manual handoff'));
 	expect(own).toMatch(/stop without changing anything/);

@@ -18,7 +18,15 @@ import { SHORT_SESSION, tasksOf } from './tasks';
 import { taskState, underWay } from '../shared';
 
 /** A task being handed over. session: who has it, once that is known. */
-export type Handed = { id: string; intent: string; name: string; place?: string; session?: string };
+export type Handed = {
+	id: string;
+	intent: string;
+	name: string;
+	place?: string;
+	session?: string;
+	/** I-462: the exact commit to review. Without it the session builds. */
+	review?: string;
+};
 
 export type AgentAdapter = {
 	/** Asks for one new session, once. */
@@ -33,10 +41,12 @@ const tell: AgentAdapter['tell'] = async (ctx, task, words) =>
 const CLOUD_WORKER = 'cloud-worker';
 
 const cloudWorker: AgentAdapter = {
-	start: ({ id, intent, name, place }) =>
+	start: ({ id, intent, name, place, review }) =>
 		askForWorker(
 			place ?? '',
-			`Start intent ${name} (${intent}). Task ${id}. Follow "Cloud worker" in cloud/worker.md on origin/main.`
+			review
+				? `Review intent ${name} (${intent}) at ${review}. Task ${id}. Follow "Reviewer" in cloud/worker.md on origin/main.`
+				: `Start intent ${name} (${intent}). Task ${id}. Follow "Cloud worker" in cloud/worker.md on origin/main.`
 		),
 	tell
 };
@@ -126,7 +136,7 @@ const HEARD = `SELECT s.session, ${SHORT_SESSION('s.session')} AS short, max(s.a
   UNION ALL SELECT t.session, t.agent, t.actor, NULL, t.at FROM trace t
   WHERE t.session IS NOT NULL AND t.agent IS NOT NULL
  ) s WHERE s.at > now() - make_interval(days => ${KNOWN_DAYS}) AND s.agent <> 'avenMAIA'
- AND NOT EXISTS (SELECT 1 FROM forge_outbox o WHERE o.kind = 'start' AND 
+ AND NOT EXISTS (SELECT 1 FROM forge_outbox o WHERE o.kind IN ('start', 'review') AND
   (o.body->>'session' = s.session OR coalesce(o.body->'sessions', '[]') ? s.session))
  AND ($1::text IS NULL OR starts_with(s.session, $1))
  GROUP BY s.session ORDER BY heard DESC LIMIT $2 OFFSET $3`;

@@ -11,6 +11,7 @@ import {
 	type IntentChecks,
 	type PrFacts,
 	type Question,
+	type ReviewFacts,
 	type TaskFacts,
 	WAITING
 } from '../../api/shared';
@@ -118,6 +119,7 @@ export type IntentDetail = IntentCard & {
 	name: string;
 	asked?: Question | null;
 	task?: { agent: string; says: string | null; asked_by: string | null } | null;
+	review?: { says: string; round: number; findings: string | null } | null;
 	goal: string;
 	research: string;
 	todos: Todo[];
@@ -155,6 +157,8 @@ export class Board {
 	questions = $derived(this.#byIntent<Question>('question'));
 	/** I-459: the newest word on whether cloud workers may start. */
 	brake = $derived(this.#all<Brake>('brake')[0]);
+	/** I-462: where each finished intent stands between READY and its submission, by intent. */
+	reviews = $derived(this.#byIntent<ReviewFacts>('review'));
 	status = $state<LiveStatus>('connecting');
 	#cardsError = $state<string | null>(null);
 	#factsError = $state<string | null>(null);

@@ -2,12 +2,13 @@ import { currentApprovals, REVIEW_MEMBERS, RELEASE_CONSENT } from './admission';
 import { snapshotsActive } from './delivery';
 import { stageReport } from './snapshot';
 import { digest } from '../gates';
+import { named, releaseChecks, type CheckChange } from './policy-plan';
 import { appendTrace } from './trace';
 import { OpError, type OpContext, one } from './registry';
-import type { Shown } from './release-review';
+import { BEFORE, type Shown } from './release-review';
 import { DELIVERY_LIMIT_S } from './delivery-time';
 
-type ReviewIntent = Shown & { pending: boolean; pr_number: number; pr_chain: number[] };
+type ReviewIntent = Shown & { pr_number: number; pr_chain: number[] };
 
 type Snapshot = {
 	id: string;
@@ -68,7 +69,7 @@ WHERE (not $1 and exists(select from delivery.pending where snapshot=j.id)) OR
  and ${RELEASE_CONSENT} and r.credential_id=r.assertion->>'id' and r.assertion->>'type'='public-key'
  and not exists(select from delivery.release where snapshot>j.id and receipt is not null)
  and r.effects='unused' and r.signed_by=$2 and r.challenge_user=$2 and r.challenge is null
- and r.members=delivery.members_through(j.id) and j.state='green' and j.policy=s.policy and j.runner_sha=s.runner)
+ and r.members=delivery.members_through(j.id) and j.state='green' and j.runner_sha=s.runner)
 ${LOCK_RELEASE}`,
 		[renew, ctx.user.id]
 	);
@@ -88,10 +89,9 @@ ${LOCK_RELEASE}`,
 		throw new OpError(400, 'stage_unattested');
 	const intents = await ctx.db.query<ReviewIntent>(
 		`SELECT i.id,'I-' || i.seq AS name,i.title,j.base,m.head,i.pr_number,revision.pr_chain,
-EXISTS (SELECT 1 FROM gate_change WHERE intent_id=i.id AND applied_at IS NULL) AS pending,
 (SELECT coalesce(json_agg(json_build_object('name','G-' || g.seq,'title',g.title,'def_hash',c.def_hash,
-'prev_def_hash',c.prev_def_hash,'change',CASE WHEN c.def_hash IS NULL THEN 'retired'
-WHEN c.prev_state='draft' THEN 'new' ELSE 'changed' END) ORDER BY g.seq),'[]')
+'prev_def_hash',${BEFORE.def_hash},'change',CASE WHEN c.def_hash IS NULL THEN 'retired'
+WHEN ${BEFORE.state}='active' THEN 'changed' ELSE 'new' END) ORDER BY g.seq),'[]')
 FROM gate_change c JOIN gate g ON g.id=c.gate_id WHERE c.intent_id=i.id) AS gates
 FROM jsonb_to_recordset($1::jsonb) AS m(id bigint,intent uuid,head text,snapshot bigint)
 JOIN delivery.change revision ON revision.id=m.id AND revision.intent=m.intent AND revision.head=m.head
@@ -101,11 +101,12 @@ JOIN delivery.snapshot j ON j.id=m.snapshot JOIN intent i ON i.id=m.intent ORDER
 	if (
 		!intents.length ||
 		intents.length !== r.members.length ||
-		intents.some((i) => i.pending || (i.pr_chain.length > 0 && i.pr_chain.at(-1) !== i.pr_number))
+		intents.some((i) => i.pr_chain.length > 0 && i.pr_chain.at(-1) !== i.pr_number)
 	)
 		throw new OpError(400, 'incomplete_release_review');
 	const basis = await basisOf(ctx, snapshot);
-	return prepareReview(ctx, r, intents, basis, lockedApprovals);
+	const checks = await named('incomplete_release_review', () => releaseChecks(ctx, snapshot));
+	return prepareReview(ctx, r, intents, basis, checks, lockedApprovals);
 }
 
 async function prepareReview(
@@ -113,6 +114,7 @@ async function prepareReview(
 	r: Snapshot & Previous,
 	intents: ReviewIntent[],
 	current: Awaited<ReturnType<typeof basisOf>>,
+	checks: CheckChange[],
 	lockedApprovals?: string[]
 ) {
 	const {
@@ -134,10 +136,13 @@ async function prepareReview(
 		...review,
 		intents,
 		basis: current.basis,
+		// I-467: every check this release changes, with what the old Security version said.
+		...(checks.length ? { checks } : {}),
 		...(limit_s ? { limit_s } : {})
 	} as typeof review & {
 		intents: typeof intents;
 		basis: string;
+		checks?: CheckChange[];
 		supersedes?: string;
 		approvals?: string[];
 	};
@@ -156,7 +161,8 @@ async function prepareReview(
 				])
 		)
 			throw new OpError(400, 'stale_review');
-		const approvals = lockedApprovals ?? (await currentApprovals(ctx.ports.forge, current.members));
+		const approvals =
+			lockedApprovals ?? (await currentApprovals(ctx.ports.forge, current.members, true));
 		if (approvals.every((a, n) => a === (prior?.[n] ?? current.members?.[n].review))) return null;
 		payload.approvals = approvals;
 		payload.supersedes = receipt;

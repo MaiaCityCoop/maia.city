@@ -7,6 +7,7 @@ import { PRS_SQL } from './github-events';
 import { CLAIMS_SQL } from './intents';
 import { QUESTIONS_SQL } from './questions';
 import { defineOp } from './registry';
+import { REVIEWS_SQL } from './reviews';
 import { BRAKE_SQL } from './start-brake';
 import { TASKS_SQL } from './tasks';
 
@@ -16,6 +17,7 @@ const FACTS: [kind: string, sql: string, intent: string][] = [
 	['pr', PRS_SQL, 'x.intent_id::text'],
 	['task', TASKS_SQL, 'x.intent_id::text'],
 	['question', QUESTIONS_SQL, 'x.intent_id::text'],
+	['review', REVIEWS_SQL, 'x.intent_id::text'],
 	['brake', BRAKE_SQL, 'NULL::text']
 ];
 
@@ -30,7 +32,7 @@ export const factOps = [
 		name: 'intent.live_facts',
 		kind: 'query',
 		description:
-			'A live subscription to every fact the board shows beside an intent, as { intent, kind, data }: who holds it, its pull request, its agent, its open question, and the brake on cloud workers.',
+			'A live subscription to every fact the board shows beside an intent, as { intent, kind, data }: who holds it, its pull request, its agent, its open question, its review, and the brake on cloud workers.',
 		input: z.object({}),
 		run: (ctx) => ctx.live.expose({ sql: FACTS_SQL, params: [] })
 	})

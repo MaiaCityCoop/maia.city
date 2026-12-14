@@ -2,6 +2,23 @@ import { assertRevisionEditable } from './delivery';
 import type { GateDef } from '../gates';
 import { appendTrace } from './trace';
 import { OpError, type DbContext, type OpContext } from './registry';
+import { mustContain } from './submission';
+
+/**
+ * The checks an intent proposes belong to its verified commit until that is live. A repair that takes
+ * its place and fails leaves that commit in the verified tree, so it does not free them either.
+ */
+async function assertChecksEditable(ctx: OpContext, intent: string) {
+	await assertRevisionEditable(ctx, intent);
+	if (await mustContain(ctx, intent)) throw new OpError(400, 'revision_pinned');
+}
+
+/**
+ * SQL: the intents whose checks wait for a release: submitted, or part of the verified base. A commit
+ * in the base stays there even when a later one of its intent took its place and failed (I-462).
+ */
+export const WAITING_INTENTS = `(SELECT r.intent FROM delivery.change r WHERE r.state IN ('ready','checking','verified')
+ UNION SELECT (m->>'intent')::uuid FROM jsonb_array_elements(delivery.members_through(9223372036854775807)) m)`;
 
 /**
  * I-194: takes back an intent's proposed, unapplied change to one gate (a version or a
@@ -9,7 +26,7 @@ import { OpError, type DbContext, type OpContext } from './registry';
  * intent can propose it; an applied change is the judge's history and is refused.
  */
 export async function withdraw(ctx: OpContext, intent: string, gate: string) {
-	await assertRevisionEditable(ctx, intent);
+	await assertChecksEditable(ctx, intent);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`DELETE FROM gate_change WHERE intent_id = $1 AND gate_id = $2 AND applied_at IS NULL
 		 RETURNING pg_current_xact_id()::text AS txid`,
@@ -39,11 +56,13 @@ export async function withdraw(ctx: OpContext, intent: string, gate: string) {
 	return w.txid;
 }
 
-/** I-268: an intent's own unapplied changes, as its PR's plan will measure them. */
-export function changesOf(ctx: DbContext, intent: string) {
-	return ctx.db.query<{ gate_id: string; def_hash: string | null }>(
-		`SELECT gate_id, def_hash FROM gate_change WHERE intent_id = $1 AND applied_at IS NULL ORDER BY at`,
-		[intent]
+/** I-268: the unapplied changes of intents, in the order of the intents. */
+export function changesOf(ctx: DbContext, intents: string | string[]) {
+	return ctx.db.query<{ intent: string; gate_id: string; def_hash: string | null }>(
+		`SELECT intent_id AS intent, gate_id, def_hash FROM gate_change
+		 WHERE intent_id = ANY($1::uuid[]) AND applied_at IS NULL
+		 ORDER BY array_position($1::uuid[], intent_id), at`,
+		[[intents].flat()]
 	);
 }
 
@@ -76,6 +95,29 @@ export async function overlay<T extends { gate_id: string }>(
 	return [...byGate.values()];
 }
 
+/**
+ * I-467: the words of a check are what the signer reads, so they are signed or they stay. A version
+ * in force, or one a submitted intent carries, keeps the title and description it has.
+ */
+async function keepWords(
+	ctx: OpContext,
+	gate: string,
+	def_hash: string,
+	title: string,
+	description: string | undefined
+) {
+	const [fixed] = await ctx.db.query(
+		`SELECT 1 FROM gate_def d WHERE d.gate_id=$1 AND d.def_hash=$2
+ AND (d.title IS DISTINCT FROM $3 OR ($4::text IS NOT NULL AND d.description IS DISTINCT FROM $4))
+ AND (EXISTS (SELECT 1 FROM gate_change c WHERE c.gate_id=d.gate_id AND c.def_hash=d.def_hash
+   AND c.applied_at IS NULL AND c.intent_id IN ${WAITING_INTENTS})
+  OR EXISTS (SELECT 1 FROM gate g WHERE g.id=d.gate_id AND g.state='active' AND g.def_hash=d.def_hash
+   AND EXISTS (SELECT 1 FROM delivery.stream)))`,
+		[gate, def_hash, title, description ?? null]
+	);
+	if (fixed) throw new OpError(400, 'words_in_force: new words need a new version of the check');
+}
+
 /** I-190: a version carries the words it was proposed with; activation copies them. */
 export async function storeVersion(
 	ctx: OpContext,
@@ -86,6 +128,7 @@ export async function storeVersion(
 	description: string | undefined,
 	preserveWords = false
 ) {
+	if (!preserveWords) await keepWords(ctx, gate, def_hash, title, description);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`WITH stored AS (INSERT INTO gate_def (def_hash, gate_id, runner, spec, rule, tolerance, source_hash, created_by,
 		   title, description)
@@ -118,7 +161,7 @@ export async function propose(
 	changes: { gate: string; def_hash: string | null }[]
 ) {
 	if (!changes.length) throw Error('Empty proposal');
-	await assertRevisionEditable(ctx, intent);
+	await assertChecksEditable(ctx, intent);
 	const [w] = await ctx.db.query<{ txid: string }>(
 		`
  WITH batch AS (SELECT gate,def_hash FROM jsonb_to_recordset($2::jsonb) AS b(gate uuid,def_hash text)),

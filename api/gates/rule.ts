@@ -45,6 +45,13 @@ export function judgeValue(rule: string, value: number, baseline: number | null,
 	return { limit, pass: Number.isFinite(value) && compare(value, op, limit) };
 }
 
+type Held = { runner: string; rule: string; tolerance: number };
+/** A version that would accept what the one before it rejects, by its rule, slack or runner. */
+export const isLooserCheck = (next: Held, prev: Held) =>
+	next.runner !== prev.runner ||
+	isLooser(next.rule, prev.rule) ||
+	Number(next.tolerance) > Number(prev.tolerance);
+
 /** True if `value` is strictly better than `baseline` in the rule's direction. */
 export function improves(rule: string, value: number, baseline: number | null): boolean {
 	const d = direction(parseRule(rule).op);

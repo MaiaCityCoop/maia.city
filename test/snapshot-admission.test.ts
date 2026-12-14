@@ -278,7 +278,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await run('intent.needs', { intent: follower.id, needs: [{ intent, level: 'live' }] });
 	const waiting = async () => (await sql(BOARD_SQL)).find((c) => c.id === follower.id).waits;
 	expect(await waiting()).toHaveLength(1);
-	await board('building', 'ready', 'working');
+	await board('building', 'ready', 'merged');
 	expect(accepted.revision_state).toBe('ready');
 	const [{ collision }] = await sql('select id::text as collision from delivery.take()');
 	await sql("select delivery.compose($1,array[$2::bigint],null,null,'{}')", [
@@ -299,7 +299,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		head: retry,
 		revision_state: 'ready'
 	});
-	await board('building', 'ready', 'working');
+	await board('building', 'ready', 'merged');
 	const red = await verify(candidate, false);
 	await board('building', 'failed', 'working');
 	const replay = (retry_base: string) => run('intent.submit', { intent, head: retry, retry_base });
@@ -326,7 +326,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	);
 	expect(age).toBeLessThan(60);
 	await expect(replay(repaired)).rejects.toThrow('retry_unavailable');
-	await board('building', 'ready', 'working');
+	await board('building', 'ready', 'merged');
 	await verify('e'.repeat(40), false);
 	await expect(replay(repaired)).rejects.toThrow('retry_unavailable');
 	expect(await sql('select state from delivery.snapshot where id=$1', [red])).toEqual([
@@ -341,7 +341,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	const submitFixed = (refresh_review?: string) =>
 		run('intent.submit', { intent, head: fixed, refresh_review });
 	const initial = await submitFixed();
-	await board('building', 'ready', 'working');
+	await board('building', 'ready', 'merged');
 	const tip = '6'.repeat(40);
 	const id = await verify(tip, true);
 	verified_snapshot = id;

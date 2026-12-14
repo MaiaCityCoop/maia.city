@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
-import { authenticReview, reviewChallenge, reviewProof } from '../review-proof';
 import { digest } from '../gates';
+import { signedChecks } from './policy-activation';
+import { authenticReview, reviewChallenge, reviewProof } from '../review-proof';
 import { credential } from '../services';
 import { assertApproved, REVIEW_MEMBERS, type ReviewReader } from './admission';
 import type { DbContext } from './registry';
@@ -31,7 +32,7 @@ export async function deploymentReview(
 				}>(
 					`select ${REVIEW_MEMBERS} as members,r.signed_payload->'approvals' as approvals,r.signed_payload->>'basis' as basis from delivery.release r
  join delivery.snapshot j on j.id=r.snapshot
- join delivery.stream s on s.policy=j.policy and s.runner=j.runner_sha
+ join delivery.stream s on s.runner=j.runner_sha
  where j.id=$1 and j.state='green' and j.candidate=$2 and j.manifest=$3 and j.artifact=$4
  and j.run_id=$5 and s.runner=$6 and r.receipt=$7 and r.signed_at is not null
  and r.observed is null and r.members=delivery.members_through(j.id)
@@ -42,7 +43,9 @@ export async function deploymentReview(
 		const before = await read();
 		if (!before || (before.basis && before.basis !== digest('release-basis', before.members)))
 			throw Error('Release changed');
-		await assertApproved(forge, before.members, before.approvals);
+		// A set that could not come into force later must never reach live first.
+		await signedChecks(ctx, r.snapshot);
+		await assertApproved(forge, before.members, before.approvals, true);
 		if (!isDeepStrictEqual(before, await read()) || !fresh()) throw Error('Release changed');
 		// The UPDATE autocommits before a host can receive permission to write.
 		if (

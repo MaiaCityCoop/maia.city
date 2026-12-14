@@ -3,6 +3,7 @@ import { BASELINE_FOR } from './gate-columns';
 import * as z from 'zod';
 import { changesOf, overlay } from './gate-changes';
 import { plannedGates, RUNNABLE } from './gates';
+import { unobserved } from './policy-plan';
 import { intentKey, intentId } from './intent-edit';
 import { defineOp, type OpContext } from './registry';
 
@@ -21,8 +22,10 @@ type Planned = {
 
 /** The gates the intent's PR will measure, each at the version it will run. */
 async function planOf(ctx: OpContext, id: string) {
-	const active = (await plannedGates(ctx, id)) as Planned[];
-	return overlay(ctx, active, await changesOf(ctx, id), RUNNABLE);
+	// New work starts from the verified tip, so it meets the checks verified there too.
+	const intents = [...(await unobserved(ctx)), id];
+	const active = (await plannedGates(ctx, intents)) as Planned[];
+	return overlay(ctx, active, await changesOf(ctx, intents), RUNNABLE);
 }
 
 export const previewOps = [
@@ -30,7 +33,7 @@ export const previewOps = [
 		name: 'gate.preview',
 		kind: 'query',
 		description:
-			'Preview proposed gates with full definition and source hashes. Save this response for bun run gates:changed. Only the signed Live policy authorizes delivery.',
+			'Preview proposed gates with full definition and source hashes. Save this response for bun run gates:changed. Live derives the set again for every snapshot; only a signed release puts it in force.',
 		input: z.object({ intent: intentKey }).strict(),
 		run: async (ctx, input) => {
 			const id = await intentId(ctx, input.intent);

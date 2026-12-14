@@ -16,7 +16,7 @@ const version = (intent: string, text: string, id?: string) =>
 		intent,
 		...gateDef('gates/own-952.test.ts', { source: { base64: b64(text) } })
 	}) as Promise<{ id: string; def_hash: string }>;
-test('only the policy covering the active version authorizes it, even with historical greens for both versions', async () => {
+test('only the set covering the active version admits it, and a change travels as its own version, even with historical greens for both', async () => {
 	const { policyPlan } = await import('../api/ops/policy-plan');
 	const { register } = await import('../api/ops/snapshot');
 	const { assertPolicyCoverage } = await import('../api/ops/admission');
@@ -38,19 +38,21 @@ test('only the policy covering the active version authorizes it, even with histo
 	await blocked();
 	await seedGateChanges(actors.agent, id);
 	await coverage();
+	// I-467: a pending version is admitted with its intent and judged as itself, never as v1.
 	const next = await version(id, '// v2', gate.id);
-	await blocked();
+	await coverage();
 	await green(next.def_hash, '7');
-	await blocked();
 	const v2 = await policyPlan(ctx, id);
 	expect(v2.required).not.toEqual(v1.required);
+	expect(v2.versions.map((v) => v.def_hash)).toEqual([next.def_hash]);
+	expect((await run('gate.get', { id: gate.id })).def_hash).toBe(gate.def_hash);
 	await register(ctx.db.pool, v2);
 	await seedGateChanges(actors.agent, id);
 	await blocked();
 	await sql('update delivery.stream set policy=$1', [v2.policy]);
 	await coverage();
 	await version(id, '// v3', gate.id);
-	await blocked();
+	await coverage();
 	await run('gate.withdraw', { id: gate.id, intent: id });
 	await coverage();
 	await expectOnlyVerifiers(sql, recorder);
