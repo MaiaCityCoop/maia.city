@@ -131,8 +131,8 @@ const head = (e: ts.Expression) => {
 };
 
 /** The first part of the + chain an expression stands in, through parentheses and casts. */
-const lead = (n: ts.Node): ts.Expression | undefined => {
-	let c = n;
+const lead = (n: ts.Expression): ts.Expression | undefined => {
+	let c: ts.Expression = n;
 	let top: ts.Expression | undefined;
 	for (;;) {
 		const up = c.parent;
