@@ -4,7 +4,7 @@ import { STATE_IS } from '../intent-lifecycle';
 import {
 	admissionDigest,
 	assertPolicyCoverage,
-	dependencies,
+	DEPENDENCIES,
 	eligibleApproval,
 	LIVE_REVIEW,
 	type LiveReview
@@ -70,7 +70,7 @@ async function approvalNow(
 	const approval = eligibleApproval(facts, target, live);
 	if (!approval || approval.head !== head || approval.branch !== branch || !approval.review)
 		throw new OpError(403, 'unreviewed_head');
-	return { approval, ready: live?.ready };
+	return { approval, live };
 }
 
 type Admitted = {
@@ -130,7 +130,7 @@ async function submissionDependencies(t: OpContext, id: string, pr: number, bran
 		throw new OpError(400, 'open_work');
 	await assertPolicyCoverage(t, id);
 	const deps = await t.db.query<{ id: string; level: string; revision: string | null }>(
-		dependencies('$1'),
+		DEPENDENCIES,
 		[id]
 	);
 	if (deps.some((d) => d.revision === null)) throw new OpError(403, 'not_admitted');
@@ -186,6 +186,71 @@ function assertFollows(
 		throw new OpError(400, 'new_head_required');
 }
 
+/**
+ * The commit of this intent the next one must contain: what live verifies or verified and no person
+ * signed into a live release yet. It cannot be taken out of the base any more, only followed.
+ */
+export async function mustContain(ctx: OpContext, id: string): Promise<string | null> {
+	const [row] = await ctx.db.query<{ head: string }>(
+		`SELECT c.head FROM delivery.change c WHERE c.intent = $1 AND (c.state IN ('ready', 'checking', 'verified')
+		  OR EXISTS (SELECT FROM delivery.snapshot j WHERE j.state = 'green' AND c.id = ANY(j.members)
+		   AND c.id <> ALL(j.conflicts) AND j.id > coalesce((SELECT max(snapshot) FROM delivery.release WHERE observed IS NOT NULL), 0)))
+		 ORDER BY c.id DESC LIMIT 1`,
+		[id]
+	);
+	return row?.head ?? null;
+}
+
+/**
+ * The earlier commit steps back for the one that contains it, as READY made sure (api/ops/ready.ts).
+ * Since that READY nothing else of this intent can be submitted. Its members stay in their snapshot.
+ */
+async function makeWay(t: OpContext, id: string, state: string) {
+	if (state === 'checking') throw new OpError(400, 'still_verifying');
+	if (await signedAlready(t, id)) throw new OpError(400, 'signed');
+	await t.db.query(
+		"UPDATE delivery.change SET state = 'superseded' WHERE intent = $1 AND state = 'verified'",
+		[id]
+	);
+}
+
+/**
+ * Whoever waits for this intent waits for its newest commit from now on, under the approval it has.
+ * Only one whose approval is exactly the recorded one moves along; its checks run on the result.
+ */
+async function rebind(t: OpContext, id: string, revision: string) {
+	const waiting = await t.db.query<{
+		id: string;
+		intent: string;
+		review: string;
+		original: string | null;
+		branch: string;
+		pr: number;
+		head: string;
+		deps: Awaited<ReturnType<typeof submissionDependencies>>;
+	}>(
+		`SELECT c.id::text AS id, c.intent, c.review, c.admitted_review_id AS original, i.branch, i.pr_number::int AS pr, c.head,
+		  (SELECT json_agg(json_build_object('id', n.need_id, 'level', n.level, 'revision', p.id::text) ORDER BY n.need_id)
+		   FROM intent_need n LEFT JOIN delivery.change p ON p.intent = n.need_id AND p.id = ANY(c.needs) WHERE n.intent_id = c.intent) AS deps
+		 FROM delivery.change c JOIN intent i ON i.id = c.intent
+		 WHERE c.state = 'ready' AND c.needs && (SELECT array_agg(o.id) FROM delivery.change o WHERE o.intent = $1 AND o.id <> $2)`,
+		[id, revision]
+	);
+	const digestOf = (w: (typeof waiting)[number], deps: typeof w.deps) =>
+		admissionDigest(w.intent, w.pr, { branch: w.branch, head: w.head, review: w.original! }, deps);
+	const moved = waiting
+		.filter((w) => w.original && digestOf(w, w.deps) === w.review)
+		.map((w) => {
+			const deps = w.deps.map((d) => (d.id === id ? { ...d, revision } : d));
+			return { id: w.id, review: digestOf(w, deps), needs: deps.map((d) => d.revision) };
+		});
+	await t.db.query(
+		`UPDATE delivery.change c SET review = m.review, needs = m.needs
+		 FROM jsonb_to_recordset($1::jsonb) AS m(id bigint, review text, needs bigint[]) WHERE c.id = m.id`,
+		[JSON.stringify(moved)]
+	);
+}
+
 /** Whether a person signed the release this intent's commit is part of. */
 const signedAlready = async (t: OpContext, id: string) =>
 	(
@@ -226,7 +291,7 @@ export async function submitReviewed(ctx: OpContext, id: string, i: Submission, 
 	const admit = async (t: OpContext) => {
 		// READY, a verdict, a withdrawal and a question take the same lock.
 		await lockIntent(t, id);
-		const { approval, ready } = await approvalNow(t, id, facts, at);
+		const { approval, live } = await approvalNow(t, id, facts, at);
 		const deps = await submissionDependencies(t, id, pr, branch);
 		const review = admissionDigest(id, target, approval, deps);
 		const [previous] = await t.db.query<Admitted>(
@@ -235,15 +300,17 @@ export async function submitReviewed(ctx: OpContext, id: string, i: Submission, 
  ORDER BY (head=$2) DESC LIMIT 1 FOR UPDATE`,
 			[id, i.head]
 		);
-		const again = token === null && !!previous && previous.effective !== review;
+		const follows = !!live && !!previous && previous.head !== i.head;
+		if (follows) await makeWay(t, id, previous.state);
+		const again = token === null && !!previous && !follows && previous.effective !== review;
 		if (again && previous.state !== 'verified') throw new OpError(400, 'still_verifying');
 		if (again && (await signedAlready(t, id))) {
 			// Its release is signed. The signer renews that signature over the approval it has now.
-			await submittedFor(t, id, i.head, ready);
+			await submittedFor(t, id, i.head, live?.ready);
 			return { revision: null, head: i.head, review, revision_state: previous.state };
 		}
 		const refresh = again ? previous.effective : i.refresh_review;
-		assertFollows({ ...i, refresh_review: refresh }, previous, {
+		assertFollows({ ...i, refresh_review: refresh }, follows ? undefined : previous, {
 			id,
 			pr,
 			target,
@@ -254,22 +321,31 @@ export async function submitReviewed(ctx: OpContext, id: string, i: Submission, 
 		const [row] = await t.db.query<{ revision: string }>(
 			`SELECT delivery.admit($1,$2,$3,$5::bigint[])::text AS revision FROM delivery.stream
 WHERE $6::int IS NULL OR EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 AND expires_at>clock_timestamp())`,
-			[id, i.head, previous?.review ?? review, holderOf(t), deps.map((d) => d.revision), token]
+			[
+				id,
+				i.head,
+				(follows ? null : previous?.review) ?? review,
+				holderOf(t),
+				deps.map((d) => d.revision),
+				token
+			]
 		);
 		if (!row) throw new OpError(403, 'not_admitted');
-		if (!previous)
+		const first = !previous || follows;
+		if (first)
 			await t.db.query('UPDATE delivery.change SET admitted_review_id=$2 WHERE id=$1', [
 				row.revision,
 				approval.review
 			]);
 		if (refresh) await refreshApproval(t, row.revision, review, pr, target);
 		if (i.retry_base) await retryOnBase(t, row.revision, i.retry_base);
-		if (!previous || refresh) await submittedFor(t, id, i.head, ready);
+		if (live) await rebind(t, id, row.revision);
+		if (first || refresh) await submittedFor(t, id, i.head, live?.ready);
 		return {
 			...row,
 			head: i.head,
 			review,
-			revision_state: i.retry_base ? 'ready' : (previous?.state ?? 'ready')
+			revision_state: i.retry_base || first ? 'ready' : previous!.state
 		};
 	};
 	return token === null ? transaction(ctx, admit) : editing(ctx, id, admit);

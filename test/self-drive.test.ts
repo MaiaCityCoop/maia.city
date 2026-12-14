@@ -7,6 +7,7 @@ import { useNetwork } from '../api/services/transport';
 import { QUESTIONS, ROUNDS } from '../api/shared';
 import { gateDef, recordingForge } from './helpers/fixtures';
 import { actors, useLocal } from './helpers/local';
+import { register } from './helpers/release-key';
 import {
 	activate,
 	assign,
@@ -32,6 +33,8 @@ let since: File[] = [];
 /** Files by "path@commit". Anything else is the same everywhere. */
 const bytes = new Map<string, string | null>();
 let offline = false;
+/** The commits a head descends from. */
+const parents = new Map<string, string[]>();
 const isHead = (head: string) => [...prs.values()].some((p) => p.head === head);
 const forge = recordingForge({
 	pulls: async (numbers) => {
@@ -51,7 +54,7 @@ const forge = recordingForge({
 		if (text === null) throw Error(`github /contents/${path}: 404 Not Found`);
 		return new TextEncoder().encode(text);
 	},
-	history: async () => [runner],
+	history: async (ref) => (ref === 'main' ? [runner] : [ref, ...(parents.get(ref) ?? [])]),
 	start: async () => '7000'
 }).forge;
 const { ctx, run, sql } = useLocal('self-drive', { forge });
@@ -88,6 +91,8 @@ beforeEach(async () => {
 	bytes.clear();
 	// Every test starts with an idle delivery and the whole hour free.
 	await sql("update delivery.change set state='superseded'");
+	await sql("update delivery.snapshot set state='expired' where state in ('green','active')");
+	await sql('update delivery.stream set active=null');
 	await sql("update intent set state='archived' where state<>'archived'");
 	await sql(
 		"update forge_outbox set parked_at=parked_at-interval '2 hours' where parked_at is not null"
@@ -1063,7 +1068,7 @@ test('taken back after its verification, the same commit is approved again and r
 	await run('intent.claim', { intent: w.id, task: taskIn(asks.at(-1)!) }, worker);
 	await push(w, nextHead());
 	const other = { ...w, head: prs.get(w.pr)!.head, builder: worker };
-	await expect(ready(other)).rejects.toThrow('submitted: ');
+	await expect(ready(other)).rejects.toThrow('not_after: ');
 	await push(w, w.head);
 	await ready({ ...w, builder: worker });
 	expect((await review(w, as('approves-again'))).says).toBe('submitted');
@@ -1155,6 +1160,153 @@ test('the approval is read again at signing and deployment, for the same head, r
 	expect(await members()).toEqual(settledFor);
 });
 
+/** What a release through this snapshot holds, as every approval check reads it. */
+async function heldBy(snapshot: string) {
+	const { REVIEW_MEMBERS } = await import('../api/ops/admission');
+	return (await sql(`select ${REVIEW_MEMBERS} as members`, [snapshot]))[0].members;
+}
+/** On next: staged with the evidence the observer would bring. */
+async function staged(tip: string) {
+	const snapshot = await verify(true, tip);
+	const target = { snapshot, candidate: tip, manifest };
+	await saveStage(sql, stageSample(target, ARTIFACT, snapshot), policy, runner, `90${snapshot}`);
+	return snapshot;
+}
+
+test('a verified commit with a fault is followed by its repair, and the healthy intents go with it', async () => {
+	const { assertApproved } = await import('../api/ops/admission');
+	const bad = await approved();
+	const healthy = await approved();
+	// Both build on the faulty one: this is verified with it, the last still waits its turn.
+	const onTop = await claimed();
+	await run('intent.needs', { intent: onTop.id, needs: [{ intent: healthy.id }] }, onTop.builder);
+	const first = await staged(sha(6401));
+	await ready(onTop);
+	expect((await review(onTop, as('on-top'))).says).toBe('submitted');
+	const dependent = await claimed();
+	await run(
+		'intent.needs',
+		{ intent: dependent.id, needs: [{ intent: bad.id }] },
+		dependent.builder
+	);
+	await ready(dependent);
+	expect((await review(dependent, as('dependent'))).says).toBe('submitted');
+	await assertApproved(forge, await heldBy(first));
+
+	// An agent cannot stop what others wait in. A person can.
+	await expect(run('intent.delegate', { intent: bad.id, to: null }, bad.builder)).rejects.toThrow(
+		'person_only'
+	);
+	await assertApproved(forge, await heldBy(first));
+	await run('intent.delegate', { intent: bad.id, to: null, note: 'It loses a row' }, person);
+	await expect(assertApproved(forge, await heldBy(first))).rejects.toThrow('unreviewed_head');
+	await goOn(bad);
+	const worker = as(`mends-${bad.pr}`);
+	await run('intent.claim', { intent: bad.id, task: taskIn(asks.at(-1)!) }, worker);
+
+	// Only a commit that contains the verified one may follow it.
+	const stray = { ...bad, head: nextHead(), builder: worker };
+	await push(bad, stray.head);
+	await expect(ready(stray)).rejects.toThrow('not_after: ');
+	const mended = { ...bad, head: nextHead(), builder: worker };
+	parents.set(mended.head, [bad.head]);
+	await push(bad, mended.head);
+	await ready(mended);
+	// Until the repair is verified nothing with the faulty commit alone is signed.
+	await expect(assertApproved(forge, await heldBy(first))).rejects.toThrow('unreviewed_head');
+	expect((await review(mended, as('approves-repair'))).says).toBe('submitted');
+	expect(await changes(bad)).toEqual([{ head: mended.head, state: 'ready' }]);
+	await expect(assertApproved(forge, await heldBy(first))).rejects.toThrow('unreviewed_head');
+
+	const second = await staged(sha(6402));
+	const members = await heldBy(second);
+	expect(members.map((m: { head: string }) => m.head)).toEqual(
+		expect.arrayContaining([bad.head, healthy.head, onTop.head, mended.head])
+	);
+	await assertApproved(forge, members);
+	// The one that needed it follows with the repaired commit, without a new review.
+	const third = await staged(sha(6403));
+	await assertApproved(forge, await heldBy(third));
+	expect(await changes(dependent)).toEqual([{ head: dependent.head, state: 'verified' }]);
+
+	// A person signs it for real, and both commits of the one intent are on the card.
+	const key = await register(sql, person.id, 'key-of-repair');
+	const pending = await run('release.pending', {}, person);
+	expect(
+		pending.intents
+			.filter((i: { id: string }) => i.id === bad.id)
+			.map((i: { head: string }) => i.head)
+	).toEqual([bad.head, mended.head]);
+	const { id: release, digest } = pending;
+	const { challenge } = await run('release.challenge', { release, digest }, person);
+	await run('release.sign', { release, response: key(challenge) }, person);
+	const [{ receipt }] = await sql('select receipt from delivery.release where snapshot=$1', [
+		third
+	]);
+	await sql('select delivery.observe($1,$2,$3,$4)', [third, sha(6403), ARTIFACT, receipt]);
+	const [card] = await sql('select phase,head from delivery.board where intent=$1', [bad.id]);
+	expect(card).toEqual({ phase: 'live', head: mended.head });
+});
+
+test('a READY that another submission of the intent overtakes is refused, not put beside it', async () => {
+	const w = await claimed();
+	await ready(w);
+	const { id: todo } = await run('todo.add', { intent: w.id, title: 'Holds it' });
+	await review(w, as(`overtakes-${w.pr}`));
+	await run('intent.claim', { intent: w.id }, w.builder);
+	const head = nextHead();
+	await push(w, head);
+	const { readyOps } = await import('../api/ops/ready');
+	await run('todo.update', { id: todo, done: true }, w.builder);
+	let first = true;
+	const db = {
+		...ctx.db,
+		query: ctx.db.query,
+		transaction: async (fn: never) => {
+			if (first) {
+				first = false;
+				await push(w, w.head);
+				await pass();
+				await push(w, head);
+			}
+			return ctx.db.transaction(fn);
+		}
+	} as typeof ctx.db;
+	const input = { intent: w.id, head, what: 'newer', answers: ANSWERS };
+	await expect(readyOps[0]!.run({ ...ctx, db, user: w.builder }, input)).rejects.toThrow(
+		'conflict: live verified another commit'
+	);
+	expect(await changes(w)).toEqual([{ head: w.head, state: 'ready' }]);
+});
+
+test('a repair that fails, or is taken back as well, releases nothing', async () => {
+	const { assertApproved } = await import('../api/ops/admission');
+	const w = await approved();
+	const first = await staged(sha(6501));
+	const mended = { ...w, head: nextHead() };
+	parents.set(mended.head, [w.head]);
+	await run('intent.claim', { intent: w.id }, w.builder);
+	await push(w, mended.head);
+	await ready(mended);
+	const second = async () =>
+		heldBy((await sql('select max(id)::text as id from delivery.snapshot'))[0].id);
+	await review(mended, as(`repairs-${w.pr}`));
+	await verify(false, sha(6502));
+	expect(await changes(w)).toEqual([{ head: mended.head, state: 'failed' }]);
+	await expect(assertApproved(forge, await heldBy(first))).rejects.toThrow('unreviewed_head');
+	// Mended once more: it still follows the verified one, and then it is verified itself.
+	const again = { ...w, head: nextHead() };
+	parents.set(again.head, [mended.head, w.head]);
+	await run('intent.claim', { intent: w.id }, w.builder);
+	await push(w, again.head);
+	await ready(again);
+	await review(again, as(`repairs-again-${w.pr}`));
+	await staged(sha(6503));
+	await assertApproved(forge, await second());
+	await run('intent.delegate', { intent: w.id, to: null }, person);
+	await expect(assertApproved(forge, await second())).rejects.toThrow('unreviewed_head');
+});
+
 test('taken back after the signature, it installs only with a new approval the signer can renew', async () => {
 	const { REVIEW_MEMBERS, currentApprovals, releaseBasis } = await import('../api/ops/admission');
 	const w = await approved();
@@ -1173,6 +1325,12 @@ test('taken back after the signature, it installs only with a new approval the s
 	await goOn(w);
 	const worker = as(`signed-again-${w.pr}`);
 	await run('intent.claim', { intent: w.id, task: taskIn(asks.at(-1)!) }, worker);
+	// What is signed is not followed by another commit any more.
+	const late = { ...w, head: nextHead(), builder: worker };
+	parents.set(late.head, [w.head]);
+	await push(w, late.head);
+	await expect(ready(late)).rejects.toThrow('signed: ');
+	await push(w, w.head);
 	await ready({ ...w, builder: worker });
 	expect((await review(w, as('after-signature'))).says).toBe('submitted');
 	// What was signed is the same, and the approval is another: that is what a renewal signs.

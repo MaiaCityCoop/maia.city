@@ -66,7 +66,7 @@ async function queueRepair(t: OpContext, r: Standing) {
 		purpose: 'repair',
 		by: 'live',
 		note: r.marks.voided
-			? `Given on after it was taken back. Check the branch ${r.branch} and say READY again, for the same commit if it was submitted already.`
+			? `Given on after it was taken back. Check the branch ${r.branch} and say READY again: for the same commit when nothing is wrong with it, else for a repair on top of it.`
 			: `Repair round ${r.round}: read review in intent.get first, then mend the branch ${r.branch}.`
 	});
 	await appendTrace(t, {
@@ -115,6 +115,7 @@ const WHY: Record<string, string> = {
 	pr_pending: 'a change to its pull request is still on its way to GitHub',
 	not_admitted: 'an intent it needs is not verified yet',
 	bad_branch: 'its branch is not a feature branch',
+	signed: 'the commit before it is signed and being installed',
 	still_verifying: 'its verification is still running',
 	new_head_required: 'this commit was already submitted under another approval'
 };
