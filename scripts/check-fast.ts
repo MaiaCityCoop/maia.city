@@ -44,6 +44,19 @@ export function readRun(said: string, files: string[], code: number) {
 	return { ok: code === 0 && Number(ran) === files.length, tests: Number(tests), times };
 }
 
+/** Only the failed tests, each with what it said; the end of the output if none is named. */
+export function failures(said: string) {
+	const found: string[] = [];
+	let block: string[] = [];
+	for (const line of said.split('\n')) {
+		const result = /^\((pass|fail|skip|todo)\) /.exec(line)?.[1];
+		if (result === 'fail' && block.some((l) => l.trim())) found.push([...block, line].join('\n'));
+		if (result || /^\S+\.\w+:$/.test(line) || /^\d+ tests? failed:$/.test(line)) block = [];
+		else block.push(line);
+	}
+	return found.join('\n') || said.slice(-4_000);
+}
+
 /**
  * An Intel git on an Apple chip is translated on every start: one file that starts it often took
  * 52 s with it and 7 s without (2026-12-14). Apple's own is native, so it goes first on the path.
@@ -86,14 +99,14 @@ async function main() {
 	const tell = (what: string, ok: boolean, said: string) => {
 		red ||= !ok;
 		console.log(`${since()} ${ok ? 'ok ' : 'RED'} ${what}`);
-		if (!ok) console.log(said.slice(-8_000));
+		if (!ok) console.log(said);
 	};
 	const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'));
 	// The first part writes what the other parts and some tests read.
 	const [sync, ...types] = (scripts.typecheck as string).split(' && ');
 	const step = async (command: string) => {
 		const { said, code } = await run(['x', '--no-install', ...command.split(' ')], PATH);
-		tell(command, code === 0, said);
+		tell(command, code === 0, said.slice(-8_000));
 	};
 	await step(sync!);
 	const files = ['test', 'gates']
@@ -110,11 +123,7 @@ async function main() {
 		const r = readRun(said, mine, code);
 		tests += r.tests;
 		Object.assign(times, r.times);
-		const failed = said
-			.split('\n(')
-			.filter((part) => part.startsWith('fail)'))
-			.map((part) => '(' + part.split('\n')[0]);
-		tell(`tests ${n + 1}/${lanes.length}`, r.ok, said + '\n' + [...new Set(failed)].join('\n'));
+		tell(`tests ${n + 1}/${lanes.length}`, r.ok, failures(said));
 	};
 	await Promise.all([step(scripts.lint), ...types.map(step), ...lanes.map(suite)]);
 	mkdirSync(dirname(TIMES), { recursive: true });

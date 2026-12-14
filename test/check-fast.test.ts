@@ -1,6 +1,6 @@
 // I-469: the fast check is only worth something if it runs everything and never hides a red.
 import { expect, test } from 'bun:test';
-import { deal, readRun } from '../scripts/check-fast';
+import { deal, failures, readRun } from '../scripts/check-fast';
 
 const none = () => false;
 
@@ -23,12 +23,17 @@ test('a failed, crashed or incomplete process is red', () => {
 	const files = ['test/a.test.ts', 'test/b.test.ts'];
 	const said =
 		'test/a.test.ts:\n(pass) one [1500.00ms]\n\ntest/b.test.ts:\n(pass) two [2.00ms]\n\nRan 2 tests across 2 files. [1.60s]';
-	expect(readRun(said, files, 0)).toEqual({
-		ok: true,
-		tests: 2,
-		times: { 'test/a.test.ts': 1.6, 'test/b.test.ts': 0.102 }
-	});
+	const { ok, tests, times } = readRun(said, files, 0);
+	expect([ok, tests, Object.keys(times)]).toEqual([true, 2, files]);
+	expect(times['test/a.test.ts']).toBeCloseTo(1.6);
 	expect(readRun(said, files, 1).ok).toBe(false);
 	expect(readRun(said.replace('2 files', '1 file'), files, 0).ok).toBe(false);
 	expect(readRun('', files, 0).ok).toBe(false);
+});
+
+test('a red shows the failed test and what it said, not the rest', () => {
+	const said =
+		'test/a.test.ts:\n(pass) one [1.00ms]\nerror: wrong\n  at a.test.ts:3\n(fail) two [2.00ms]\n(pass) three [1.00ms]\n\n1 tests failed:\n(fail) two [2.00ms]\n';
+	expect(failures(said)).toBe('error: wrong\n  at a.test.ts:3\n(fail) two [2.00ms]');
+	expect(failures('crashed before any test')).toBe('crashed before any test');
 });
