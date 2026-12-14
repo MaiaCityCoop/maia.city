@@ -57,7 +57,8 @@ const checks = (state: 'failed' | 'running', ...names: string[]) =>
 test('every reason an open PR waits has its own word; the sentence stays as the label', () => {
 	const cases: [PrFacts | undefined, string][] = [
 		[undefined, 'Not read'],
-		[{ ...pr, conflict: true }, 'Conflict'],
+		// I-486: GitHub's conflict with main is no reason on a card; live's own is (below).
+		[{ ...pr, conflict: true }, 'Waits for READY'],
 		[{ ...pr, changes_requested: true }, 'Changes'],
 		[{ ...pr, checks: checks('failed', 'lint') }, 'lint'],
 		[{ ...pr, checks: checks('failed', 'lint', 'e2e') }, 'lint +1'],
@@ -73,6 +74,7 @@ test('every reason an open PR waits has its own word; the sentence stays as the 
 		expect(badge.text).toBe(text);
 		expect(badge.label).toBe(prStatus(facts).reason);
 	}
+	expect(prBadge(prStatus(pr, 'conflict').reason, pr).text).toBe('Conflict');
 	expect(prBadge('a reason added later', pr)).toMatchObject({
 		text: 'Waiting',
 		label: 'a reason added later'
