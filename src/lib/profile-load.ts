@@ -10,7 +10,32 @@ export type Key = {
 	createdAt: Date | string;
 	deviceType?: string;
 };
-export type Account = { id: string; name: string; email: string; emailVerified: boolean };
+export type Account = {
+	id: string;
+	name: string;
+	email: string;
+	emailVerified: boolean;
+	createdAt?: Date | string;
+};
+/** A session as Better Auth lists it, with our audience (api/auth.ts). */
+export type Session = {
+	id?: string;
+	token?: string;
+	userAgent?: string | null;
+	audience?: string | null;
+	createdAt?: Date | string;
+	updatedAt?: Date | string;
+};
+export type Device = {
+	id: string;
+	token: string;
+	name: string;
+	/** The environment whose page signed in (I-304). */
+	env: string;
+	signedIn: string;
+	active: string;
+	current: boolean;
+};
 /** A part that loaded, or why not; stepUp: a passkey confirmation would let it load. */
 export type Part<T> = { ok: true; data: T } | { ok: false; stepUp: boolean; error: string };
 
@@ -50,32 +75,97 @@ export async function settle<T, U = T>(
 }
 
 export type ProfileCalls = {
-	getSession: () => Promise<Result<{ user: Account } | null>>;
+	getSession: () => Promise<Result<{ user: Account; session?: { id: string } } | null>>;
 	listUserPasskeys: () => Promise<Result<Key[]>>;
-	listSessions: () => Promise<Result<unknown[]>>;
+	listSessions: () => Promise<Result<Session[]>>;
 };
 
-export const loadSessions = (c: Pick<ProfileCalls, 'listSessions'>) =>
-	settle(c.listSessions, STEP_UP_TEXT.sessions, (all) => all?.length ?? 0);
+// First match wins: Edge and the Claude app also say Chrome, and Chrome says Safari.
+const BROWSERS: [RegExp, string][] = [
+	[/\bClaude\//, 'Claude app'],
+	[/\bEdg(e|A|iOS)?\//, 'Edge'],
+	[/\b(OPR|Opera)\//, 'Opera'],
+	[/\b(Firefox|FxiOS)\//, 'Firefox'],
+	[/\b(HeadlessChrome|Chrome|CriOS)\//, 'Chrome'],
+	[/\bSafari\//, 'Safari']
+];
+const SYSTEMS: [RegExp, string][] = [
+	[/\biPhone\b/, 'iPhone'],
+	[/\biPad\b/, 'iPad'],
+	[/\bAndroid\b/, 'Android'],
+	[/\bWindows\b/, 'Windows'],
+	[/\bMac OS X\b|\bMacintosh\b/, 'macOS'],
+	[/\bCrOS\b/, 'ChromeOS'],
+	[/\bLinux\b/, 'Linux']
+];
+const ENVIRONMENTS: Record<string, string> = {
+	'maia-city:live': 'live',
+	'maia-city:staging': 'next',
+	'maia-city:local': 'local'
+};
+
+/** "Safari on iPhone": what a user agent says, in words. */
+export function deviceName(userAgent?: string | null) {
+	const first = (table: [RegExp, string][]) => table.find(([re]) => re.test(userAgent ?? ''))?.[1];
+	return `${first(BROWSERS) ?? 'Unknown browser'} on ${first(SYSTEMS) ?? 'an unknown system'}`;
+}
+
+/** An ISO moment, or '' where the account system gave none. */
+export function iso(d?: Date | string) {
+	const t = d ? new Date(d) : null;
+	return t && !Number.isNaN(t.getTime()) ? t.toISOString() : '';
+}
+
+/** One row per signed-in device: this one first, then the most recently active. */
+export function deviceRows(all: Session[], current: string | null): Device[] {
+	return all
+		.flatMap(({ id, token, userAgent, audience, createdAt, updatedAt }) =>
+			id && token
+				? [
+						{
+							id,
+							token,
+							name: deviceName(userAgent),
+							env: ENVIRONMENTS[audience ?? ''] ?? 'unbound',
+							signedIn: iso(createdAt),
+							active: iso(updatedAt),
+							current: id === current
+						}
+					]
+				: []
+		)
+		.sort((a, b) => Number(b.current) - Number(a.current) || b.active.localeCompare(a.active));
+}
+
+/** How many devices are signed in (or why that is hidden) and their sessions. */
+export async function loadSessions(
+	c: Pick<ProfileCalls, 'listSessions'>
+): Promise<{ sessions: Part<number>; devices: Session[] }> {
+	const all = await settle(c.listSessions, STEP_UP_TEXT.sessions, (list) => list ?? []);
+	return all.ok
+		? { sessions: { ok: true, data: all.data.length }, devices: all.data }
+		: { sessions: all, devices: [] };
+}
 
 export const loadKeys = (c: Pick<ProfileCalls, 'listUserPasskeys'>) =>
 	settle(c.listUserPasskeys, '', (list) => list ?? []);
 
 /**
  * The page's parts, each on its own: who you are (no account means signed out), your passkeys and
- * how many sessions you have. A refused part never hides another.
+ * the devices you are signed in on. A refused part never hides another.
  */
 export async function loadProfile(c: ProfileCalls) {
 	// settle never throws, so one part's refusal cannot reject the others.
-	const [session, keys, sessions] = await Promise.all([
-		settle(c.getSession, '', (s) => s?.user ?? null),
+	const [session, keys, signedIn] = await Promise.all([
+		settle(c.getSession, '', (s) => s ?? null),
 		loadKeys(c),
 		loadSessions(c)
 	]);
 	return {
-		account: session.ok ? session.data : null,
+		account: session.ok ? (session.data?.user ?? null) : null,
 		accountError: session.ok ? null : session.error,
+		current: (session.ok && session.data?.session?.id) || null,
 		keys,
-		sessions
+		...signedIn
 	};
 }

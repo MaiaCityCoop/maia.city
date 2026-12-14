@@ -1,17 +1,20 @@
 <script lang="ts">
-	// I-236: your own profile page (Samuel, 2026-12-09: "the actual profile page with profile's name
-	// and account settings", every setting that exists). Reached from the account menu and at
-	// /profile/. Everything here is Better Auth on the account system (live), which every
-	// environment's browser already talks to: no op of ours in between. Admins manage other people
-	// in Members; everyone manages themselves here. Typing happens only in RenameField (G-5).
+	// I-236: your own profile page, at /profile/ and in the account menu. Everything here is Better
+	// Auth on the account system (live), which every environment's browser already talks to: no op
+	// of ours in between. Typing happens only in RenameField and EmailLevel (G-5).
 	// I-314: each part loads on its own (loadProfile); a part Better Auth guards with a fresh session
 	// (the session list, deleting) asks "Confirm it's you" in place instead of failing the page.
+	// I-451: a settings page of one-row settings, the danger zone last.
 	import { onMount } from 'svelte';
-	import { authClient, confirmWithPasskey, refreshToken } from './api';
+	import { authClient, confirmWithPasskey, refreshToken, type Role } from './api';
 	import EmailLevel from './EmailLevel.svelte';
 	import { action } from './data.svelte';
-	import { day, plural } from './format';
+	import { day } from './format';
+	import ProfileKeys from './ProfileKeys.svelte';
+	import ProfileSessions from './ProfileSessions.svelte';
 	import {
+		deviceRows,
+		iso,
 		loadProfile,
 		loadSessions,
 		needsStepUp,
@@ -19,15 +22,19 @@
 		type Account,
 		type Key,
 		type Part,
-		type Result
+		type Result,
+		type Session
 	} from './profile-load';
 	import RenameField from './RenameField.svelte';
 
-	let { onChanged, onSignOut }: { onChanged: () => void; onSignOut: () => void } = $props();
+	let { role, onChanged, onSignOut }: { role: Role; onChanged: () => void; onSignOut: () => void } =
+		$props();
 
 	let account = $state<Account | null>(null);
 	let keys = $state<Part<Key[]>>({ ok: true, data: [] });
 	let sessions = $state<Part<number>>({ ok: true, data: 0 });
+	let devices = $state<Session[]>([]);
+	let current = $state<string | null>(null);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 	// I-329: every change on the page is one action (data.svelte.ts), one at a time: busy while it
@@ -35,15 +42,14 @@
 	const change = action((step: () => Promise<unknown>) => step());
 	const busy = $derived(change.busy);
 	const error = $derived(change.error ?? loadError);
-	let editing = $state<'name' | string | null>(null);
+	let editing = $state(false);
 	let addingEmail = $state(false);
 	let confirmDelete = $state(false);
 	let deleteStepUp = $state(false);
 
 	/** A placeholder address (a passkey-only account) is no email at all. */
 	const realEmail = (a: Account) => (/@passkey\.invalid$/.test(a.email) ? null : a.email);
-	const added = (d: Date | string) => day(new Date(d).toISOString());
-	const keyList = $derived(keys.ok ? keys.data : []);
+	const initial = $derived((account?.name.trim()[0] ?? '?').toUpperCase());
 
 	async function must<T>(call: Promise<Result<T>>): Promise<T> {
 		const res = await call;
@@ -68,8 +74,7 @@
 		}
 		if (!p.account) return onSignOut();
 		account = p.account;
-		keys = p.keys;
-		sessions = p.sessions;
+		({ keys, sessions, devices, current } = p);
 	}
 
 	/** The one step-up: a passkey sign-in renews the session, then only the asking part retries. */
@@ -80,7 +85,10 @@
 			await retry();
 		});
 
-	const confirmSessions = () => confirmThen(async () => (sessions = await loadSessions(calls)));
+	const reloadSessions = async () => {
+		({ sessions, devices } = await loadSessions(calls));
+	};
+	const confirmSessions = () => confirmThen(reloadSessions);
 
 	/** One action at a time; its failure is shown, the page reloads what it shows after. */
 	const act = (step: () => Promise<unknown>) =>
@@ -91,7 +99,7 @@
 
 	async function rename(name: string) {
 		await must(authClient.updateUser({ name }));
-		editing = null;
+		editing = false;
 		// The next token carries the new name, so the account menu shows it too.
 		refreshToken();
 		onChanged();
@@ -100,13 +108,24 @@
 
 	async function renameKey(id: string, name: string) {
 		await must(authClient.passkey.updatePasskey({ id, name }));
-		editing = null;
 		await load();
 	}
 
 	const addKey = () =>
 		act(() => must(authClient.passkey.addPasskey({ name: account?.name ?? undefined })));
 	const removeKey = (id: string) => act(() => must(authClient.passkey.deletePasskey({ id })));
+
+	/** Signs one other device out. A session that is not fresh asks for the passkey in place. */
+	const signOutDevice = (token: string) =>
+		change.run(async () => {
+			const res = await authClient.revokeSession({ token });
+			if (needsStepUp(res.error))
+				sessions = { ok: false, stepUp: true, error: STEP_UP_TEXT.sessions };
+			else {
+				await must(Promise.resolve(res));
+				await reloadSessions();
+			}
+		});
 
 	const signOutEverywhere = () =>
 		change.run(async () => {
@@ -127,205 +146,255 @@
 	onMount(load);
 </script>
 
-<section class="profile" aria-busy={loading}>
+{#snippet heading(id: string, title: string, line: string)}
+	<div class="about">
+		<h2 class="text-lg" id={`profile-${id}`}>{title}</h2>
+		<p class="hint text-sm">{line}</p>
+	</div>
+{/snippet}
+
+<div class="profile" aria-busy={loading}>
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{/if}
 	{#if loading && !account}
 		<p role="status">Loading your account…</p>
 	{:else if account}
-		<article class="card" aria-labelledby="profile-name">
-			<h2 class="text-lg" id="profile-name">Name</h2>
-			{#if editing === 'name'}
-				<RenameField
-					id="profile-rename"
-					label="Your name"
-					value={account.name}
-					onSave={rename}
-					onCancel={() => (editing = null)}
-				/>
-			{:else}
-				<p class="value">{account.name}</p>
-				<button type="button" onclick={() => (editing = 'name')} disabled={busy}>
-					Change name
-				</button>
-			{/if}
-		</article>
+		<header class="who card">
+			<span class="hex text-xl" aria-hidden="true">{initial}</span>
+			<div class="what">
+				<strong class="text-xl">{account.name}</strong>
+				<span class="hint">{realEmail(account) ?? 'No email yet'}</span>
+				<span class="hint text-sm">
+					<span class="role">{role}</span>
+					{#if account.createdAt}
+						· Member since {day(iso(account.createdAt))}
+					{/if}
+				</span>
+			</div>
+		</header>
 
-		<article class="card" aria-labelledby="profile-email">
-			<h2 class="text-lg" id="profile-email">Email</h2>
-			{#if realEmail(account)}
-				<p class="value">
-					{realEmail(account)}
-					<span class="tag text-xs">{account.emailVerified ? 'verified' : 'not verified'}</span>
-				</p>
-			{:else}
-				<p class="hint text-sm">
-					No email yet. Your passkey is your key; an email lets us reach you.
-				</p>
-			{/if}
-			{#if addingEmail}
-				<EmailLevel
-					onVerified={() => {
-						addingEmail = false;
-						onChanged();
-						load();
-					}}
-				/>
-				<button type="button" onclick={() => (addingEmail = false)}>Cancel</button>
-			{:else}
-				<button type="button" onclick={() => (addingEmail = true)} disabled={busy}>
-					{realEmail(account) ? 'Change email' : 'Add email'}
-				</button>
-			{/if}
-		</article>
-
-		<article class="card" aria-labelledby="profile-keys">
-			<h2 class="text-lg" id="profile-keys">Passkeys</h2>
-			{#if !keys.ok}
-				<p class="error" role="alert">{keys.error}</p>
-			{/if}
-			<ul class="keys">
-				{#each keyList as key (key.id)}
-					<li>
-						{#if editing === key.id}
-							<RenameField
-								id={`key-${key.id}`}
-								label="Passkey name"
-								value={key.name ?? ''}
-								onSave={(name) => renameKey(key.id, name)}
-								onCancel={() => (editing = null)}
-							/>
+		<section aria-labelledby="profile-account">
+			{@render heading('account', 'Account', 'Your name, and the address we reach you at.')}
+			<ul class="rows card">
+				<li>
+					{#if editing}
+						<RenameField
+							id="profile-rename"
+							label="Your name"
+							value={account.name}
+							onSave={rename}
+							onCancel={() => (editing = false)}
+						/>
+					{:else}
+						<span class="what">
+							<span class="hint text-sm">Name</span>
+							<strong>{account.name}</strong>
+						</span>
+						<button
+							type="button"
+							aria-label="Change name"
+							onclick={() => (editing = true)}
+							disabled={busy}
+						>
+							Change
+						</button>
+					{/if}
+				</li>
+				<li>
+					<span class="what">
+						<span class="hint text-sm">Email</span>
+						{#if realEmail(account)}
+							<strong>{realEmail(account)}</strong>
+							<span class="hint text-xs"
+								>{account.emailVerified ? 'verified' : 'not verified'}</span
+							>
 						{:else}
-							<span class="key">
-								<strong>{key.name || 'Passkey'}</strong>
-								<span class="hint text-sm">added {added(key.createdAt)}</span>
-							</span>
-							<span class="actions">
-								<button type="button" onclick={() => (editing = key.id)} disabled={busy}>
-									Rename
-								</button>
-								<!-- The last passkey stays: without it nobody could sign in to this account. -->
-								<button
-									type="button"
-									onclick={() => removeKey(key.id)}
-									disabled={busy || keyList.length < 2}
-									title={keyList.length < 2 ? 'Your only passkey: add another first' : undefined}
-								>
-									Remove
-								</button>
+							<span class="hint text-sm">
+								No email yet. Your passkey is your key; an email lets us reach you.
 							</span>
 						{/if}
+					</span>
+					{#if addingEmail}
+						<button type="button" onclick={() => (addingEmail = false)}>Cancel</button>
+					{:else}
+						<button
+							type="button"
+							aria-label={realEmail(account) ? 'Change email' : 'Add email'}
+							onclick={() => (addingEmail = true)}
+							disabled={busy}
+						>
+							{realEmail(account) ? 'Change' : 'Add'}
+						</button>
+					{/if}
+				</li>
+				{#if addingEmail}
+					<li>
+						<EmailLevel
+							onVerified={() => {
+								addingEmail = false;
+								onChanged();
+								load();
+							}}
+						/>
 					</li>
-				{/each}
+				{/if}
 			</ul>
-			<button type="button" class="primary" onclick={addKey} disabled={busy}>Add a passkey</button>
-		</article>
+		</section>
 
-		<article class="card" aria-labelledby="profile-sessions">
-			<h2 class="text-lg" id="profile-sessions">Sessions</h2>
-			{#if sessions.ok}
-				<p class="value">Signed in on {plural(sessions.data, 'device')}.</p>
-			{:else if sessions.stepUp}
-				<p class="hint text-sm">{sessions.error}</p>
-				<button type="button" class="primary" onclick={confirmSessions} disabled={busy}>
-					Confirm it's you
-				</button>
-			{:else}
-				<p class="error" role="alert">{sessions.error}</p>
-			{/if}
-			<button type="button" onclick={signOutEverywhere} disabled={busy}>Sign out everywhere</button>
-		</article>
+		<section aria-labelledby="profile-keys">
+			{@render heading('keys', 'Passkeys', 'What signs you in. No password exists.')}
+			<ProfileKeys {keys} {busy} onRename={renameKey} onAdd={addKey} onRemove={removeKey} />
+		</section>
 
-		<article class="card danger" aria-labelledby="profile-delete">
-			<h2 class="text-lg" id="profile-delete">Delete account</h2>
-			{#if confirmDelete}
-				<p>
-					This deletes your account, its passkeys and its sessions on Maia City for good. It cannot
-					be undone.
-				</p>
-				{#if deleteStepUp}
-					<p class="hint text-sm">{STEP_UP_TEXT.delete}</p>
-					<button type="button" class="primary" onclick={() => confirmThen(remove)} disabled={busy}>
+		<section aria-labelledby="profile-sessions">
+			{@render heading(
+				'sessions',
+				'Sessions',
+				'Every browser you are signed in on, and the environment it signed in to. Agents hold their own tokens.'
+			)}
+			<ProfileSessions
+				{sessions}
+				devices={deviceRows(devices, current)}
+				{busy}
+				onSignOut={signOutDevice}
+				onSignOutEverywhere={signOutEverywhere}
+			>
+				{#snippet stepUp()}
+					<button type="button" class="primary" onclick={confirmSessions} disabled={busy}>
 						Confirm it's you
 					</button>
-				{/if}
-				<span class="actions">
-					<button type="button" class="delete" onclick={deleteAccount} disabled={busy}>
-						Delete my account
-					</button>
-					<button type="button" onclick={() => (confirmDelete = false)} disabled={busy}>
-						Keep it
-					</button>
-				</span>
-			{:else}
-				<button type="button" onclick={() => (confirmDelete = true)} disabled={busy}>
-					Delete account
-				</button>
-			{/if}
-		</article>
+				{/snippet}
+			</ProfileSessions>
+		</section>
+
+		<section class="danger" aria-labelledby="profile-danger">
+			{@render heading('danger', 'Danger zone', 'What cannot be undone.')}
+			<ul class="rows card">
+				<li>
+					<span class="what">
+						<strong>Delete account</strong>
+						<span class="hint text-sm">
+							This deletes your account, its passkeys and its sessions on Maia City for good.
+						</span>
+					</span>
+					{#if confirmDelete}
+						{#if deleteStepUp}
+							<p class="hint text-sm">{STEP_UP_TEXT.delete}</p>
+							<button
+								type="button"
+								class="primary"
+								onclick={() => confirmThen(remove)}
+								disabled={busy}
+							>
+								Confirm it's you
+							</button>
+						{/if}
+						<span class="actions">
+							<button type="button" class="delete" onclick={deleteAccount} disabled={busy}>
+								Delete my account
+							</button>
+							<button type="button" onclick={() => (confirmDelete = false)} disabled={busy}>
+								Keep it
+							</button>
+						</span>
+					{:else}
+						<button
+							type="button"
+							class="delete"
+							onclick={() => (confirmDelete = true)}
+							disabled={busy}
+						>
+							Delete account
+						</button>
+					{/if}
+				</li>
+			</ul>
+		</section>
 	{/if}
-</section>
+</div>
 
 <style>
 	.profile {
 		display: grid;
-		gap: 1rem;
-		max-width: 40rem;
+		gap: 2rem;
+		max-width: 60rem;
 		margin: 0 auto;
+		/* Nothing ends under the nav pill. */
 		padding: 0 1rem var(--bar-room);
 	}
-	.card {
-		display: grid;
-		gap: 0.6rem;
-		justify-items: start;
-		padding: 1.1rem 1.2rem;
-	}
-	h2 {
+	.profile :global(:is(p, h2)) {
 		margin: 0;
 	}
-	.value,
-	.hint,
-	.profile [role='alert'] {
-		margin: 0;
-	}
-	.hint {
+	.profile :global(.hint) {
 		color: var(--muted);
 	}
-	.tag {
-		margin-left: 0.4rem;
-		color: var(--muted);
-	}
-	.keys {
+	.profile :global(.what) {
 		display: grid;
-		gap: 0.5rem;
-		width: 100%;
+		gap: 0.15rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	/* The one look of a settings row, in every section. */
+	.profile :global(.rows) {
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
-	.keys li {
+	.profile :global(.rows > li) {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: center;
-		gap: 0.5rem;
-		padding-bottom: 0.5rem;
-		border-bottom: 1px solid var(--line);
+		gap: 0.6rem 1rem;
+		padding: 0.85rem 1.1rem;
 	}
-	.key {
-		display: grid;
+	.profile :global(.rows > li + li) {
+		border-top: 1px solid var(--line);
 	}
-	.actions {
+	.profile :global(.actions) {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
-	.danger h2 {
-		color: var(--red);
+	.who {
+		display: flex;
+		align-items: center;
+		gap: 1.1rem;
+		padding: 1.2rem 1.4rem;
 	}
+	/* The nav pill's hexagon, larger. */
+	.hex {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 4rem;
+		height: 3.6rem;
+		background: var(--amber);
+		color: var(--navy);
+		font-weight: 700;
+		clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%);
+	}
+	.role {
+		text-transform: capitalize;
+	}
+	section {
+		display: grid;
+		gap: 0.6rem;
+	}
+	.danger h2,
 	.delete {
-		border-color: var(--red);
 		color: var(--red);
+		border-color: var(--red);
+	}
+	.danger .rows {
+		outline: 1px solid var(--red);
+	}
+	/* On a wide screen a section's purpose stands beside its rows. */
+	@media (min-width: 1100px) {
+		section {
+			grid-template-columns: 15rem minmax(0, 1fr);
+			gap: 2rem;
+		}
 	}
 </style>
