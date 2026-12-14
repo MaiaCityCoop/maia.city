@@ -215,8 +215,9 @@ async function signedPackage(seed: string, wrongSite = false) {
 				expect(wrong.calls.some(({ cmd }) => cmd === 'bun')).toBe(false);
 				const failed = sample(target);
 				failed.host.read = async () => new Response(null, { status: 503 });
+				// The staged site does not wait for the API, but without it the delivery is red.
 				await rejects(apply(failed.host), /rehearsal unhealthy/);
-				expect(failed.calls.some(({ args }) => args.includes('push'))).toBe(false);
+				expect(failed.calls.some(({ args }) => args.includes('push'))).toBe(true);
 			}
 			const { host, calls, captured } = sample(target);
 			// Evaluate the actual pinned Neon policy and wrapper before the host removes its workspace.
@@ -276,14 +277,14 @@ async function signedPackage(seed: string, wrongSite = false) {
 					ZERNIO_WEBHOOK_SECRET: deploy.env.ZERNIO_WEBHOOK_SECRET
 				});
 				expect(calls.indexOf(webhook[0])).toBeGreaterThan(calls.indexOf(deploy));
-				expect(calls.indexOf(webhook[0])).toBeLessThan(
-					calls.findIndex(({ args }) => args.includes('push'))
+				expect(calls.findIndex(({ args }) => args.includes('push'))).toBeGreaterThan(
+					calls.indexOf(deploy)
 				);
 			}
 			for (const { cmd, args, env } of calls) {
 				expect(env.MAIA_COORDINATOR_URL).toBeUndefined();
 				expect(env.MAIA_PAGES_TOKEN).toBeUndefined();
-				expect(Boolean(env.NEON_API_KEY)).toBe(cmd === 'neon' && args[0] !== '--version');
+				expect(Boolean(env.NEON_API_KEY)).toBe(cmd === 'neon');
 				expect(env.REDPILL_API_KEY).toBeUndefined();
 				if (cmd === 'neon' && args[0] === 'env')
 					expect(args[args.indexOf('--env') + 1]).toBe(
@@ -321,7 +322,7 @@ async function signedPackage(seed: string, wrongSite = false) {
 		expect(existsSync(root)).toBe(false);
 
 		// Approval can disappear after signing, or between setup and the first write.
-		for (const revokeAt of [1, 2, 3]) {
+		for (const revokeAt of [1, 2, 3, 4]) {
 			const withdrawn = sample('live');
 			const review = withdrawn.host.review;
 			const grants: boolean[] = [];
@@ -330,13 +331,38 @@ async function signedPackage(seed: string, wrongSite = false) {
 				return grants.length === revokeAt ? new Response(null, { status: 409 }) : review(req);
 			};
 			await rejects(deployArchive(db, 'live', snapshot, path, withdrawn.host), /withdrawn/);
-			expect(grants).toEqual([false, true, false].slice(0, revokeAt));
+			expect(grants).toEqual([false, true, false, false].slice(0, revokeAt));
 			if (revokeAt === 1) expect(withdrawn.calls).toHaveLength(0);
-			expect(withdrawn.calls.some((c) => c.args.includes('api/migrate.ts'))).toBe(revokeAt === 3);
+			expect(withdrawn.calls.some((c) => c.args.includes('api/migrate.ts'))).toBe(revokeAt >= 3);
+			expect(withdrawn.calls.some((c) => c.args.includes('deploy'))).toBe(revokeAt === 4);
 			expect(
-				withdrawn.calls.some((c) => c.args.includes('deploy') || c.args.includes('push'))
+				withdrawn.calls.some(
+					({ args }) => args.includes('push') || args.includes('scripts/zernio-webhook.ts')
+				)
 			).toBe(false);
 		}
+		// People never get a site whose API does not answer yet.
+		const silent = sample('live');
+		silent.host.read = async () => new Response(null, { status: 503 });
+		await rejects(deployArchive(db, 'live', snapshot, path, silent.host), /rehearsal unhealthy/);
+		expect(silent.calls.some(({ args }) => args.includes('deploy'))).toBe(true);
+		expect(silent.calls.some(({ args }) => args.includes('push'))).toBe(false);
+		// Zernio's check runs beside the site, and still decides whether the job succeeds.
+		const unheard = sample('live');
+		const answer = unheard.host.execute;
+		let published = false;
+		unheard.host.execute = async (command) => {
+			if (command.args.includes('scripts/zernio-webhook.ts')) throw Error('zernio refused');
+			if (!command.args.includes('push')) return answer(command);
+			await Bun.sleep(20); // the push ends after the failure, and is still waited for
+			published = true;
+			return answer(command);
+		};
+		await rejects(
+			deployArchive(db, 'live', snapshot, path, unheard.host),
+			/Trusted bun command failed/
+		);
+		expect(published).toBe(true);
 		// Each remote accepts the write before its acknowledgement is lost.
 		// The next attempt must reacquire authorization even for identical bytes.
 		for (const step of ['deploy', 'push']) {

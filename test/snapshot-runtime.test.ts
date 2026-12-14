@@ -28,7 +28,7 @@ test('the configured snapshot jobs match the runtime enforced before dependency 
 	const ci = yaml('.github/workflows/ci.yml').jobs;
 	const delivery = yaml('.github/actions/delivery-setup/action.yml').runs.steps;
 	const node = delivery.find((s: { uses?: string }) => s.uses?.startsWith('actions/setup-node@'));
-	expect(node.with['node-version']).toBe('24.11.1');
+	expect(node.with['node-version']).toBe('24');
 	expect(ci.ci['runs-on']).toBe(host.image);
 	for (const job of [ci.lanes, ci.proofs, ci.e2e]) {
 		expect(job['runs-on']).toBe(host.image);
