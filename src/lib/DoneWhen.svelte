@@ -18,7 +18,7 @@
 	let { intent, onGate }: { intent: IntentDetail; onGate: (name: string) => void } = $props();
 
 	const checks = $derived(intent.checks);
-	const list = $derived(doneWhen(intent.todos, intent.gates, checks));
+	const list = $derived(doneWhen(intent.todos, intent.gates));
 	const proved = $derived([...list.open, ...list.done].some((s) => s.proofs.length));
 	const running = $derived(intent.revision_state === 'checking');
 </script>

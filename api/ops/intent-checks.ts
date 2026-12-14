@@ -1,7 +1,6 @@
 // I-463: what checking an intent's current commit showed: each of its own proofs, and the general
 // checks as one number with the failed ones named. Only a finished verification of exactly this
 // commit counts, alone for a red one: in a shared red batch nobody knows yet whose failure it is.
-// I-487: each result says whether the version that ran is the one in question now.
 import { GATE_REVISION } from './gate-library';
 import { DELIVERY_FROM } from './delivery';
 import type { OpContext } from './registry';
@@ -24,19 +23,16 @@ const CHECKS = `WITH run AS (
  unnest(p.required) k WHERE NOT EXISTS (SELECT 1 FROM run)
 ), found AS (
  SELECT DISTINCT ON (k.key) k.key, k.passed, o.location, o.spec, g.id AS gate, g.seq, g.title,
- EXISTS (SELECT 1 FROM ref r WHERE r.from_id=$1 AND r.rel='requires' AND r.to_id=g.id) AS own,
- gd.def_hash=coalesce((SELECT c.def_hash FROM gate_change c WHERE c.intent_id=$1
-  AND c.gate_id=g.id AND c.applied_at IS NULL),g.def_hash) AS current
+ EXISTS (SELECT 1 FROM ref r WHERE r.from_id=$1 AND r.rel='requires' AND r.to_id=g.id) AS own
  FROM keys k LEFT JOIN delivery.obligation o ON o.key=k.key
  LEFT JOIN (gate_def gd JOIN gate g ON g.id=gd.gate_id) ON ${GATE_REVISION}
- ORDER BY k.key, own DESC, current DESC NULLS LAST, (g.state='active') DESC, g.seq
+ ORDER BY k.key, own DESC, (g.state='active') DESC, g.seq
 ), shown AS (
  SELECT own, passed, json_build_object('gate',gate,'name','G-' || seq,
   'title',coalesce(title,location,'A check of this change'),'passed',passed,
   'value',(SELECT item->'value' FROM run, jsonb_array_elements(run.readings) item
    WHERE item->>'key'=key LIMIT 1),
-  'rule',spec->>'rule','runner',spec->>'runner','baseline',spec->'baseline',
-  'current',coalesce(current,false)) AS result,
+  'rule',spec->>'rule','runner',spec->>'runner','baseline',spec->'baseline') AS result,
  coalesce(seq,0) AS place, location
  FROM found WHERE own OR NOT passed
 )

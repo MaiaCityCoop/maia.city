@@ -76,15 +76,10 @@ test('a long list folds what is done, never a step that is open or whose proof h
 	expect(doneWhen([], [])).toEqual({ open: [], done: [], unlinked: [] });
 });
 
-test('a proof says one state, and a result for a replaced version is not called a pass', () => {
+test('a proof says one state, and a result for older checks is not called a pass', () => {
 	expect(stateOf(gate('a'), none)).toBe('open');
 	expect(stateOf(gate('a', { pass: true }), none)).toBe('passed');
 	expect(stateOf(gate('a'), { ...none, own: [result(false)] })).toBe('failed');
-	// I-487: a pass of the version in question now is a pass; of a replaced one, it needs a new check.
-	expect(stateOf(gate('a'), { ...none, own: [{ ...result(true), current: true }] })).toBe('passed');
-	expect(stateOf(gate('a'), { ...none, own: [{ ...result(true), current: false }] })).toBe(
-		'outdated'
-	);
 	expect(stateOf(gate('a'), { ...none, own: [result(true)] })).toBe('outdated');
 	expect(stateOf(gate('a', { state: 'retired' }), none)).toBe('retired');
 	// What was measured before it was retired still stands.
@@ -161,9 +156,7 @@ test('live answers each proof, the failed general checks and the link to its tod
 	await verifyGate(ctx, id, mine, 0);
 	got = await get();
 	expect(got.checks).toMatchObject({ state: 'failed', total: 0, failed: [] });
-	expect(got.checks.own).toMatchObject([
-		{ gate: mine.id, title: 'Own', passed: false, value: 0, current: true }
-	]);
+	expect(got.checks.own).toMatchObject([{ gate: mine.id, title: 'Own', passed: false, value: 0 }]);
 	expect(got.checks.at).toBeTruthy();
 
 	// Without the link to the intent the same failure is a general one.
