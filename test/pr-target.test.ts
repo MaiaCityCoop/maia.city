@@ -112,7 +112,7 @@ test('release rechecks require explicit queue and auto-merge facts for the appro
 		headRefName: branch,
 		headRefOid: head,
 		reviewDecision: 'APPROVED',
-		reviews: { nodes: [{ id: 'review', commit: { oid: head } }] },
+		reviews: { nodes: [{ id: 'review', state: 'APPROVED', commit: { oid: head } }] },
 		commits: { nodes: [] }
 	};
 	let change: object = {};
@@ -120,6 +120,7 @@ test('release rechecks require explicit queue and auto-merge facts for the appro
 		const { query } = JSON.parse(String(init.body));
 		expect(query).toContain('isInMergeQueue');
 		expect(query).toContain('autoMergeRequest');
+		expect(query).toContain('latestOpinionatedReviews(first:100,writersOnly:true)');
 		return Response.json({ data: { repository: { p5: { ...pr, ...change } } } });
 	});
 	const pulls = (ids: number[], review?: boolean) => readPulls(repo, 'stub', ids, review);

@@ -4,6 +4,7 @@
 // A module whose ops need wrapping (fenced for agents, renamed) stays named in index.ts.
 export { actorFlowOps } from './actor-flows';
 export { actorOps } from './actors';
+export { advanceOps } from './advance';
 export { artifactFromBranchOps } from './artifact-from-branch';
 export { artifactOps } from './artifacts';
 export { billingOps } from './billing';

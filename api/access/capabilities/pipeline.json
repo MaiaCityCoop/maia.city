@@ -6,5 +6,9 @@
 	"pipeline.pr": {
 		"description": "One PR's snapshot as live stored it: public, for scripts/wait-pr.ts (I-319)",
 		"groups": ["system-prs"]
+	},
+	"pipeline.steps": {
+		"description": "See which delivery step Live waits for, and which is stuck",
+		"groups": ["admin"]
 	}
 }

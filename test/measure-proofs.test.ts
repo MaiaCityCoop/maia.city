@@ -139,6 +139,19 @@ describe('access (I-172)', () => {
 		);
 		expect(r.count).toBe(2);
 	});
+	test.each([
+		['agent gated', 'if (user.agent !== null) limit();'],
+		['agent gated', 'const ok = user.agent && mayWrite;'],
+		['op names listed', "const OPS = new Set([\n\t'intent.get',\n\t'intent.list'\n]);"],
+		['exposure flag', 'export const op = { mcp: false };'],
+		['op input shaped', "if (call.op === 'intent.move') return call.input.state === 'archived';"],
+		['op input shaped', "if ('intent.move' === call.op) return false;"],
+		['op family tested', "if (op.startsWith('gate.')) return false;"]
+	])('access-outside-caps finds %s: %s', (_, code) => {
+		// Only api/access decides access, so the same line counts once.
+		const r = on({ 'api/access/index.ts': code, 'api/ops/x.ts': code }, 'access-outside-caps');
+		expect(r.count).toBe(1);
+	});
 });
 
 describe('what git tracks and tsc reads', () => {

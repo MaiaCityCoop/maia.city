@@ -1,7 +1,7 @@
 // I-191: the one way out. The transport refuses a host its service does not declare, retries only
 // what is safe to repeat, honours a caller's abort, counts what it did, and never logs a key; the
 // measure behind G-222 finds every call made around it.
-import { scannerCount } from './helpers/measure';
+import { on, scannerCount } from './helpers/measure';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -127,6 +127,16 @@ describe('G-222: every call goes through the transport', () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	test.each([
+		['fetch', 'const r = await globalThis.fetch(url);'],
+		['node http', 'const r = https.request(url);'],
+		['node http', 'const r = http.get(url);']
+	])('%s is found in: %s', (what, code) => {
+		const r = on({ 'api/zernio.ts': code }, 'egress-outside-gateway');
+		expect(r.count).toBe(1);
+		expect(r.log).toContain(`api/zernio.ts:1 calls ${what} around the transport`);
 	});
 
 	test('this repository has none', () => {

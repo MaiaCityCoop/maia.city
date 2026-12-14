@@ -16,7 +16,11 @@ const sha = 'a'.repeat(40);
 test('the first manual dispatch pins its own trusted workflow and operation before any credentials', () => {
 	expect(Object.keys(flow.on)).toEqual(['workflow_dispatch']);
 	expect(flow.permissions).toEqual({});
-	expect(file + setup).not.toMatch(/id-token:|write-all|MAIA_BOT_|REDPILL_API_KEY/);
+	expect(file + setup).not.toMatch(/write-all|MAIA_BOT_|REDPILL_API_KEY/);
+	// Only the observer may prove who it is to Live. It holds no deployment credential.
+	const { observe, ...others } = flow.jobs;
+	expect(JSON.stringify(others) + setup).not.toContain('id-token');
+	expect(observe.permissions['id-token']).toBe('write');
 	const pin = flow.jobs.pin.steps[0].run;
 	const env = {
 		GITHUB_REPOSITORY: REPOSITORY,
@@ -57,7 +61,39 @@ test('the first manual dispatch pins its own trusted workflow and operation befo
 });
 
 test('operator credentials are isolated from setup, scoped to their target and never passed to PRs', () => {
-	expect(Object.keys(flow.jobs).sort()).toEqual(['live', 'next', 'pin', 'publish', 'review']);
+	expect(Object.keys(flow.jobs).sort()).toEqual([
+		'live',
+		'next',
+		'observe',
+		'pin',
+		'publish',
+		'review'
+	]);
+	const { observe } = flow.jobs;
+	expect(observe.steps).toBeUndefined();
+	expect(observe.uses).toBe('./.github/workflows/stage-snapshot.yml');
+	expect(observe.needs).toEqual(['next', 'live']);
+	expect(observe.permissions).toEqual({
+		contents: 'read',
+		actions: 'read',
+		attestations: 'read',
+		'id-token': 'write'
+	});
+	expect(Object.keys(observe.secrets)).toEqual(['NEON_API_KEY']);
+	for (const env of ['next', 'live'])
+		expect(observe.if).toContain(
+			`inputs.operation == '${env}' && needs.${env}.result == 'success'`
+		);
+	const called = Bun.YAML.parse(
+		readFileSync('.github/workflows/stage-snapshot.yml', 'utf8')
+	) as any;
+	expect(Object.keys(observe.with).sort()).toEqual(
+		Object.keys(called.on.workflow_call.inputs).sort()
+	);
+	for (const name of Object.keys(observe.with)) {
+		expect(observe.with[name]).toBe(`\${{ inputs.${name} }}`);
+		expect(flow.on.workflow_dispatch.inputs[name]).toBeDefined();
+	}
 	expect(JSON.stringify(flow.env) + setup + JSON.stringify(flow.jobs.pin)).not.toContain(
 		'secrets.'
 	);
@@ -67,7 +103,7 @@ test('operator credentials are isolated from setup, scoped to their target and n
 		expect(job.needs).toBe('pin');
 		expect(job.if).toContain("github.ref == 'refs/heads/main'");
 		expect(job.permissions).toEqual({
-			contents: name === 'publish' ? 'write' : 'read',
+			contents: name === 'publish' || name === 'live' ? 'write' : 'read',
 			...(deploy ? { actions: 'read', attestations: 'read' } : {})
 		});
 		expect(job.environment).toBe(deploy ? name : undefined);
@@ -80,9 +116,7 @@ test('operator credentials are isolated from setup, scoped to their target and n
 		const step = job.steps.at(-1);
 		expect(step.run).toBe('bun --no-env-file delivery/operator.ts');
 		expect(step.env.NEON_API_KEY).toBe('${{ secrets.NEON_API_KEY }}');
-		expect(step.env.MAIA_PAGES_TOKEN).toBe(
-			name === 'live' ? '${{ secrets.MAIA_PAGES_TOKEN }}' : undefined
-		);
+		expect(step.env.MAIA_PAGES_TOKEN).toBe(name === 'live' ? '${{ github.token }}' : undefined);
 		expect(step.env.NEXT_PAGES_DEPLOY_KEY).toBe(
 			name === 'next' ? '${{ secrets.NEXT_PAGES_DEPLOY_KEY }}' : undefined
 		);

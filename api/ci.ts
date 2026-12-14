@@ -6,6 +6,8 @@ import { REPOSITORY } from './urls';
 export const CI_ISSUER = 'https://token.actions.githubusercontent.com';
 export const CI_AUDIENCE = 'maia.city';
 export const CI_REPOSITORY = REPOSITORY;
+/** GitHub names this repository by its ids in every token: a renamed or recreated one is another. */
+export const CI_SUBJECT = 'repo:MaiaCityCoop@179935835/maia.city@1485847852';
 /** I-133: the billing sync, from main only: it may ask for billing.sync and nothing else. */
 export const CI_BILLING_WORKFLOW = `${CI_REPOSITORY}/.github/workflows/billing-sync.yml@refs/heads/main`;
 
