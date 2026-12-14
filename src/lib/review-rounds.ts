@@ -62,13 +62,17 @@ export function roundsOf(trace: RoundRecord[]): Round[] {
 	return rounds.reverse();
 }
 
-/** Who acts now, in words, from reviewView's `on`. */
-export const ON_WORD: Record<string, string> = {
+/**
+ * Who acts now, in words. reviewView's `on` is 'agent' for the reviewer during the review step
+ * and for the builder afterwards, so the step decides which agent it is.
+ */
+const ON_WORD: Record<string, string> = {
 	live: 'Live',
-	agent: 'The builder',
 	person: 'A person',
 	others: 'Other intents'
 };
+export const whoActs = (step: string | undefined, on: string): string =>
+	on === 'agent' ? (step === 'review' ? 'The reviewer' : 'The builder') : (ON_WORD[on] ?? on);
 
 /** A finding longer than this is folded, its first line showing. */
 export const LONG = 400;

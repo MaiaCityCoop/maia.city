@@ -6,10 +6,10 @@
 	import {
 		firstLine,
 		isLong,
-		ON_WORD,
 		type Round,
 		type RoundRecord,
-		roundsOf
+		roundsOf,
+		whoActs
 	} from './review-rounds';
 
 	let {
@@ -18,7 +18,14 @@
 		now
 	}: {
 		review:
-			| { says: string; on?: string; head?: string; round: number; findings: string | null }
+			| {
+					step?: string;
+					says: string;
+					on?: string;
+					head?: string;
+					round: number;
+					findings: string | null;
+			  }
 			| null
 			| undefined;
 		trace: RoundRecord[];
@@ -47,7 +54,7 @@
 	);
 	const meta = $derived(
 		[
-			review?.on && `${ON_WORD[review.on] ?? review.on} acts`,
+			review?.on && `${whoActs(review.step, review.on)} acts`,
 			since && `since ${ago(since, now)}`,
 			head && `commit ${short(head, 8)}`
 		]

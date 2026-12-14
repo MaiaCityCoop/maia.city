@@ -69,15 +69,18 @@ const inRepair = [
 		},
 		{ summary: finding, outcome: 'fail' }
 	),
-	rec('r1', `READY ${head1} first`, 40, { fact: 'ready', head: head1, round: 1 }),
-	// A sentence is no fact: only live writes data.
-	rec('x', 'Review 1: ready at aaaaaaaa', 30)
+	rec('r1', `READY ${head1} first`, 40, { fact: 'ready', head: head1, round: 1 })
 ];
+// A sentence is no fact: only live writes data. It stands after the findings verdict, where a
+// roundsOf that read titles would take it as the round's new verdict and end the repair.
+inRepair.splice(3, 0, rec('x', 'Review 1: ready at aaaaaaaa', 15));
+const { roundsOf } = await import('../src/lib/review-rounds');
 const html = (props: object) => render(IntentReview, { props: { now, ...props } }).body;
 
 test('an intent in repair shows the round, who acts, the finding and the newest repair steps', () => {
 	const page = html({
 		review: {
+			step: 'changes',
 			says: 'changes asked: its builder repairs',
 			on: 'agent',
 			round: 1,
@@ -93,10 +96,36 @@ test('an intent in repair shows the round, who acts, the finding and the newest 
 	expect(page).toContain('Repaired: prStatus reads revision_state');
 	expect(page).toContain('Test written for the finding');
 	expect(page.indexOf('Repaired')).toBeLessThan(page.indexOf('Test written'));
+	// The forged sentence is shown as a step of the repair, never as a verdict.
+	const rounds = roundsOf(inRepair);
+	expect(rounds).toHaveLength(1);
+	expect(rounds[0].verdict?.result).toBe('findings');
+	expect(rounds[0].steps.map((s) => s.id)).toEqual(['s2', 's1', 'f', 'x']);
+	expect(page).not.toContain('What the reviewer said');
 	// The finding is text: what an agent wrote never becomes markup.
 	expect(page).toContain('&lt;b>the badge&lt;/b>');
 	expect(page).not.toContain('<b>the badge</b>');
 	expect(read('src/lib/IntentReview.svelte')).not.toContain('{@html');
+});
+
+test('during the review step the reviewer acts, not the builder', () => {
+	const ready = inRepair.at(-1);
+	const review = (step: string) => ({
+		step,
+		says: 'in review · round 1 of 3: a cloud worker reviews it',
+		on: 'agent',
+		head: head1,
+		round: 1,
+		findings: null
+	});
+	const reviewing = html({ review: review('review'), trace: [ready] });
+	expect(reviewing).toContain('The reviewer acts');
+	expect(reviewing).not.toContain('The builder acts');
+	for (const step of ['changes', 'approved'])
+		expect(html({ review: review(step), trace: [ready] })).toContain('The builder acts');
+	expect(html({ review: { ...review('review'), on: 'live' }, trace: [ready] })).toContain(
+		'Live acts'
+	);
 });
 
 test('a long finding is folded, its first line showing', () => {
@@ -192,7 +221,9 @@ test('the intent page draws the section and reloads it like the board does', () 
 		/\{#if intent\.review \|\| intent\.revision_head\}\s*<LazyView\s+load=\{\(\) => import\('\.\/IntentReview\.svelte'\)\}\s+props=\{\{ review: intent\.review, trace: intent\.trace, now: Date\.now\(\) \}\}/
 	);
 	expect(page).toContain('followIntent(name, load.run)');
-	expect(read('src/lib/intents.svelte.ts')).toMatch(/review\?: \{[^}]*on: string/);
+	expect(read('src/lib/intents.svelte.ts')).toMatch(
+		/review\?: \{[^}]*step: string;[^}]*on: string/
+	);
 });
 
 test("a card says Conflict only when live found one, not for GitHub's word about main", async () => {

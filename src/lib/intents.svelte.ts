@@ -123,6 +123,7 @@ export type IntentDetail = IntentCard & {
 	task?: { agent: string; says: string | null; asked_by: string | null } | null;
 	/** I-486: reviewView's step in words, who acts now, the round and the findings. */
 	review?: {
+		step: string;
 		says: string;
 		on: string;
 		head: string;
