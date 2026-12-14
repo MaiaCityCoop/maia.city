@@ -24,7 +24,12 @@ function svelteFiles(dir: string): string[] {
 
 test('no view is fetched by a bare {#await import()}: every one goes through LazyView', () => {
 	const files = [...svelteFiles('src/routes'), ...svelteFiles('src/lib')];
-	const bare = files.filter((f) => /\{#await\s+import\(/.test(read(f)));
+	// Every dynamic import() in a component is the load of a LazyView, nothing else.
+	const bare = files.flatMap((f) =>
+		[...read(f).matchAll(/(.{0,30})\bimport\s*\(/g)]
+			.filter((m) => !/<LazyView load=\{\(\) => $/.test(m[1]))
+			.map((m) => `${f}: ${m[0]}`)
+	);
 	expect(bare).toEqual([]);
 	const page = read('src/routes/+page.svelte');
 	for (const view of [
@@ -53,8 +58,19 @@ test('LazyView has a failure path: it says what failed and offers a retry', () =
 	const failed = lazy.slice(lazy.indexOf('{:catch'), lazy.indexOf('{/await}'));
 	expect(failed).toMatch(/role="alert"/);
 	expect(failed).toMatch(/<button type="button" onclick=\{retry\}>Try again<\/button>/);
-	expect(lazy).toMatch(/retryView\(/);
-	expect(lazy).toMatch(/updated\.check\(\)/);
+	// The wiring: a retry asks for a new version, re-runs the import (attempt is read by the
+	// derived promise), reloads only through retryView, and reads the page's busy state.
+	expect(lazy).toMatch(/retryView\(\{[^}]*check: \(\) => updated\.check\(\)/);
+	expect(lazy).toMatch(/reload: \(\) => location\.reload\(\)/);
+	expect(lazy).toMatch(/again: \(\) => attempt\+\+/);
+	expect(lazy).toMatch(/\$derived\.by\(\(\) => \{\s*void attempt;\s*return load\(\);/);
+	expect(lazy).toMatch(/const busy = reloadBusy\(\);/);
+	expect(lazy).toMatch(/\bbusy,\n/);
+	expect(lazy.match(/location\.reload/g)).toHaveLength(1);
+	// A release blocked by the open chat says how out: close the chat.
+	expect(failed).toMatch(/\{#if updated\.current && busy\(\)\}[\s\S]*Close the chat/);
+	// The page hands in the chat as what a reload would lose.
+	expect(read('src/routes/+page.svelte')).toMatch(/setReloadBusy\(\(\) => chatOpen\)/);
 });
 
 test('the retry: a new release loads the page fresh, otherwise the file is fetched again', async () => {
@@ -62,7 +78,7 @@ test('the retry: a new release loads the page fresh, otherwise the file is fetch
 		const did: string[] = [];
 		await retryView({
 			check: o.check,
-			busy: o.busy ?? false,
+			busy: () => o.busy ?? false,
 			reload: () => did.push('reload'),
 			again: () => did.push('again')
 		});
@@ -82,6 +98,19 @@ test('the retry: a new release loads the page fresh, otherwise the file is fetch
 	).toEqual(['again']);
 	// The chat is open: never lose what is typed; fetch again and keep saying so.
 	expect(await run({ check: async () => true, busy: true })).toEqual(['again']);
+	// The chat opened while the check ran: still never a reload over it.
+	let open = false;
+	const did: string[] = [];
+	await retryView({
+		check: async () => {
+			open = true;
+			return true;
+		},
+		busy: () => open,
+		reload: () => did.push('reload'),
+		again: () => did.push('again')
+	});
+	expect(did).toEqual(['again']);
 });
 
 const dir = join(root, 'node_modules/.cache/gate-view-load');

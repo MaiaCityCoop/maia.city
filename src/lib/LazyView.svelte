@@ -17,7 +17,7 @@
 	async function retry() {
 		await retryView({
 			check: () => updated.check(),
-			busy: busy(),
+			busy,
 			reload: () => location.reload(),
 			again: () => attempt++
 		});
@@ -30,7 +30,12 @@
 	{@render children(loaded.default)}
 {:catch}
 	<div class="error" role="alert">
-		<p>This view could not load. You may be offline, or a new version is out.</p>
+		{#if updated.current && busy()}
+			<!-- A new release is out, but a reload now would lose the open chat. -->
+			<p>A new version is out. Close the chat, then try again to load it.</p>
+		{:else}
+			<p>This view could not load. You may be offline, or a new version is out.</p>
+		{/if}
 		<button type="button" onclick={retry}>Try again</button>
 	</div>
 {/await}

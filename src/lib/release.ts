@@ -28,12 +28,13 @@ export function shouldReload(s: ReloadState): boolean {
  */
 export async function retryView(r: {
 	check: () => Promise<boolean>;
-	busy: boolean;
+	/** Read after the check: a chat opened while it ran still counts. */
+	busy: () => boolean;
 	reload: () => void;
 	again: () => void;
 }) {
 	const updated = await r.check().catch(() => false);
-	if (shouldReload({ updated, hidden: false, navigating: true, busy: r.busy })) r.reload();
+	if (shouldReload({ updated, hidden: false, navigating: true, busy: r.busy() })) r.reload();
 	else r.again();
 }
 
