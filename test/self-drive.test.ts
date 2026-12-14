@@ -1500,6 +1500,83 @@ test('a repair changes no check proposals while an earlier commit is verified an
 	await refused();
 });
 
+/** The links of a record about an intent, as any admin agent may ask for them. */
+async function relinked(record: string, intent: string, other: string) {
+	const stranger = as(`relinks-${++keys}`);
+	for (const [op, to] of [
+		['ref.remove', intent],
+		['ref.add', other]
+	] as const)
+		for (const user of [stranger, person])
+			await expect(run(op, { from: record, rel: 'about', to }, user)).rejects.toThrow('record: ');
+}
+const recordsOf = (intent: string, which: string) =>
+	sql(
+		`select t.id from trace t join ref r on r.from_id = t.id and r.rel = 'about' where r.to_id = $1 and ${which} order by t.seq`,
+		[intent]
+	) as Promise<{ id: string }[]>;
+
+test('no record that decides something is unlinked or linked elsewhere, whoever asks', async () => {
+	const w = await approved();
+	const other = await claimed();
+	await run('intent.ask', { intent: w.id, question: 'Keep it?' }, w.builder);
+	const { asked } = await get(w);
+	await run('intent.decide', { intent: w.id, decision: 'Yes', question: asked.id }, person);
+	await run('intent.delegate', { intent: w.id, to: null }, person);
+	const facts = await recordsOf(
+		w.id,
+		"t.data->>'fact' in ('ready', 'review', 'submitted', 'taken')"
+	);
+	expect(facts).toHaveLength(4);
+	const question = await recordsOf(w.id, "t.data->>'question' is not null");
+	expect(question).toHaveLength(2);
+	// Who built it is read from its claims: they keep a builder from reviewing its own work.
+	const claims = await recordsOf(w.id, "t.title like 'Claimed by %'");
+	expect(claims.length).toBeGreaterThan(0);
+	for (const { id } of [...facts, ...question, ...claims]) await relinked(id, w.id, other.id);
+	// A plain note may name one more intent. It decides nothing.
+	const { id: note } = await run(
+		'trace.append',
+		{ intent: other.id, kind: 'note', title: 'Seen' },
+		other.builder
+	);
+	await run('ref.add', { from: note, rel: 'about', to: w.id }, other.builder);
+});
+
+test("nobody's note takes the place of the question live asked", async () => {
+	const w = await approved();
+	const { askPerson } = await import('../api/ops/self-drive');
+	await ctx.db.transaction((q) => askPerson({ ...ctx, user: person, db: q } as never, w.id));
+	const { asked } = await get(w);
+	const [{ needs_decision: words }] = await sql('select needs_decision from intent where id=$1', [
+		w.id
+	]);
+	await run(
+		'trace.append',
+		{ intent: w.id, kind: 'blocked', title: `Needs a decision: ${words}` },
+		w.builder
+	);
+	expect((await get(w)).asked.id).toBe(asked.id);
+	await run('intent.decide', { intent: w.id, decision: 'Stop here', question: asked.id }, person);
+	expect(await recordsOf(w.id, "t.data->>'fact' = 'stop'")).toHaveLength(1);
+});
+
+test('an agent cannot archive an intent whose commit is verified and not live', async () => {
+	const w = await approved();
+	await staged(sha(6671));
+	const next = await followUp(w);
+	await ready(next);
+	expect((await review(next, as('repairs-again'))).says).toBe('submitted');
+	await verify(false, sha(6672));
+	const archive = (user: User) =>
+		run('intent.move', { intent: w.id, state: 'archived', why: 'Not wanted' }, user);
+	await expect(archive(as('tidies-up'))).rejects.toThrow('person_only');
+	expect((await get(w)).state).toBe('working');
+	// What was never verified is archived as before.
+	const idle = await claimed();
+	await run('intent.move', { intent: idle.id, state: 'archived' }, idle.builder);
+});
+
 test('whatever voids an approval and whatever relies on one locks its intents first', async () => {
 	const FACTS = /data->>'fact'|delivery\.change|delivery\.release|'(fact|READY)|needs_decision ?=/i;
 	/** What each does inside its transactions, shortened to the lock and the first look at a fact. */

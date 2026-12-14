@@ -64,11 +64,30 @@ function editTodo<T>(
 	});
 }
 
+/**
+ * I-462: a record live wrote is a fact that decides: READY, a verdict, a withdrawal, a question and its
+ * answer (they carry data), and who claimed the intent. Its links are as fixed as the record, for
+ * everyone. Only what a caller wrote as a note may name one more entity, or one less.
+ */
+async function refuseRecord(ctx: OpContext, from: string) {
+	const [fact] = await ctx.db.query(
+		`SELECT 1 FROM trace WHERE id = $1
+		 AND (data IS NOT NULL OR title LIKE 'Claimed by %' OR title LIKE 'Needs a decision: %')`,
+		[from]
+	);
+	if (fact)
+		throw new OpError(
+			403,
+			'record: live wrote this record and decides by it, so its links stay. Write a new record instead'
+		);
+}
+
 async function editRef<T>(
 	ctx: OpContext,
 	i: z.infer<typeof reference>,
 	edit: (t: OpContext, open: boolean) => Promise<T>
 ) {
+	await refuseRecord(ctx, i.from);
 	if (i.rel === 'todo') return editTodo(ctx, i.to, (t, _, done) => edit(t, !done), i.from);
 	// A link from a todo (the gate that proves it) is an edit of the intent the todo belongs to.
 	const owners = [...(await intentsAmong(ctx, [i.from])), ...(await ownersOf(ctx, i.from))];
