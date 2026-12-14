@@ -67,7 +67,7 @@ test('operator credentials are isolated from setup, scoped to their target and n
 		expect(job.needs).toBe('pin');
 		expect(job.if).toContain("github.ref == 'refs/heads/main'");
 		expect(job.permissions).toEqual({
-			contents: name === 'publish' ? 'write' : 'read',
+			contents: name === 'publish' || name === 'live' ? 'write' : 'read',
 			...(deploy ? { actions: 'read', attestations: 'read' } : {})
 		});
 		expect(job.environment).toBe(deploy ? name : undefined);
@@ -81,7 +81,7 @@ test('operator credentials are isolated from setup, scoped to their target and n
 		expect(step.run).toBe('bun --no-env-file delivery/operator.ts');
 		expect(step.env.NEON_API_KEY).toBe('${{ secrets.NEON_API_KEY }}');
 		expect(step.env.MAIA_PAGES_TOKEN).toBe(
-			name === 'live' ? '${{ secrets.MAIA_PAGES_TOKEN }}' : undefined
+			name === 'live' ? '${{ github.token }}' : undefined
 		);
 		expect(step.env.NEXT_PAGES_DEPLOY_KEY).toBe(
 			name === 'next' ? '${{ secrets.NEXT_PAGES_DEPLOY_KEY }}' : undefined
