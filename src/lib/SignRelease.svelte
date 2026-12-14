@@ -6,9 +6,6 @@
 	import { startAuthentication } from '@simplewebauthn/browser';
 	import { REPO } from './intents.svelte';
 	import SignChecks from './SignChecks.svelte';
-	import Badge from './Badge.svelte';
-	import Question from './Question.svelte';
-	import type { Question as Asked } from '../../api/shared';
 	import {
 		cardOrder,
 		chips,
@@ -32,19 +29,13 @@
 		carried = $bindable([]),
 		onOpen,
 		deploying,
-		revision,
-		asking = {},
-		now = Date.now()
+		revision
 	}: {
 		deploying: boolean;
 		revision: string;
 		carried?: string[];
 		onOpen?: (name: string) => void;
-		/** I-478: carried intents that wait for a person's answer; the board draws no card for them. */
-		asking?: Record<string, { says: string; asked?: Asked }>;
-		now?: number;
 	} = $props();
-	let answering = $state<string | null>(null);
 
 	let renewal = $state(false);
 	const renewing = $derived(deploying && renewal);
@@ -173,22 +164,7 @@
 	{/if}
 	<ul class="review text-caption" aria-label="What this release carries">
 		{#each cardOrder(release.intents) as i (i.id + i.head)}
-			{@const asks = asking[i.id]}
 			<li class="rcard radius-tile">
-				{#if asks}
-					<Badge
-						icon="question"
-						text="Decide"
-						tone="bad"
-						onclick={asks.asked && (() => (answering = answering === i.id ? null : i.id))}
-						label="Needs a decision: {asks.says}"
-					/>
-					{#if asks.asked && answering === i.id}
-						{#key asks.asked.id}
-							<Question intent={i.id} asked={asks.asked} {now} />
-						{/key}
-					{/if}
-				{/if}
 				<details>
 					<summary>
 						<span class="rtitle"><b>{i.name}</b> {i.title}</span>

@@ -104,16 +104,18 @@ test('allowed starts draw nothing; stopped starts are said with Start again', as
 	expect(line).toMatch(/<button[^>]*>Start again<\/button>/);
 });
 
-test('a card the release carries that asks a person shows Decide on its release entry', () => {
-	// I-291 draws a carried proposal only on the release card. Its question must not vanish there:
-	// the entry carries the same loud Decide, and one tap opens the question with its answers.
-	const release = read('../src/lib/SignRelease.svelte');
-	expect(markup).toMatch(/<SignRelease\b[^>]*\{asking\}/);
-	expect(board).toMatch(/const asking = \$derived\.by\(/);
-	expect(board).toMatch(/needs_decision/);
-	const entry = release.slice(release.indexOf('cardOrder(release.intents)'));
-	expect(entry).toMatch(
-		/\{#if asks\}\s*<Badge\s+icon="question"\s+text="Decide"\s+tone="bad"[\s\S]{0,200}onclick=\{asks\.asked &&/
+test('a card the release carries that asks a person shows Decide under the release card', () => {
+	// I-291 draws a carried proposal only on the release card, and the question box is gone. Its
+	// question must not vanish: a loud Decide for it stands under the release card, in the proposal
+	// column, and one tap opens the question with its answers.
+	expect(board).toMatch(
+		/const carriedAsking = \$derived\(\s*board\.status === 'live'\s*\?\s*inColumn\('proposal'\)\.filter\(\(i\) => i\.needs_decision && carried\.includes\(i\.id\)\)/
 	);
-	expect(entry).toMatch(/<Question intent=\{i\.id\} asked=\{asks\.asked\}/);
+	const proposal = markup.slice(markup.indexOf("{#if s === 'proposal'}"));
+	const row = proposal.slice(0, proposal.indexOf('{#each inColumn(s).filter('));
+	expect(row).toMatch(/\{#each carriedAsking as i \(i\.id\)\}/);
+	expect(row).toMatch(
+		/\{#each carriedAsking[\s\S]*<Badge\s+icon="question"\s+text="Decide"\s+tone="bad"\s+onclick=\{question &&/
+	);
+	expect(row).toMatch(/<Question intent=\{i\.id\} asked=\{question\}/);
 });
