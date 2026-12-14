@@ -297,7 +297,7 @@ test('every way to citizenship goes through the journey', () => {
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	// A signed-in non-admin's home is the journey at their level.
 	expect(page).toMatch(
-		/<Waitlist>\s*\{#await import\('#lib\/Journey\.svelte'\) then \{ default: Journey \}\}/
+		/<Waitlist>\s*<LazyView load=\{\(\) => import\('#lib\/Journey\.svelte'\)\}>\s*\{#snippet children\(Journey\)\}/
 	);
 	// The game's "Become a citizen" leads to the journey, never to the membership's checkout.
 	expect(
