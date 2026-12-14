@@ -149,3 +149,10 @@ test('no service that follows links is led to a private address by a redirect or
 	expect(new Set(asked)).toEqual(new Set(['example.org']));
 	expect(reached).toBe(0);
 });
+
+test('names that only look like a Polar key are not secrets', async () => {
+	const { holdsSecret } = await import('../api/brain/secrets');
+	expect(holdsSecret('polar_sync_billing_products_and_webhooks')).toBe(false);
+	expect(holdsSecret('polar_api_key_is_not_set_on_next')).toBe(false);
+	expect(holdsSecret(`polar_oat_${'Ab3'.repeat(12)}`)).toBe(true);
+});

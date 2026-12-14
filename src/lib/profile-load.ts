@@ -169,3 +169,10 @@ export async function loadProfile(c: ProfileCalls) {
 		...signedIn
 	};
 }
+
+/** The list with the session that asks. Confirming with a passkey signs in anew, so the session
+ * the page opened with is then just another device. */
+export async function reloadDevices(calls: Pick<ProfileCalls, 'getSession' | 'listSessions'>) {
+	const [list, session] = await Promise.all([loadSessions(calls), settle(calls.getSession, '')]);
+	return { ...list, current: (session.ok && session.data?.session?.id) || null };
+}

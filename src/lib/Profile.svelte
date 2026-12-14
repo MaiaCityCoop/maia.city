@@ -16,8 +16,8 @@
 		deviceRows,
 		iso,
 		loadProfile,
-		loadSessions,
 		needsStepUp,
+		reloadDevices,
 		STEP_UP_TEXT,
 		type Account,
 		type Key,
@@ -86,7 +86,7 @@
 		});
 
 	const reloadSessions = async () => {
-		({ sessions, devices } = await loadSessions(calls));
+		({ sessions, devices, current } = await reloadDevices(calls));
 	};
 	const confirmSessions = () => confirmThen(reloadSessions);
 

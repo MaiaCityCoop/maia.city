@@ -1,7 +1,13 @@
 // I-451: the profile's session list is one row per signed-in device. Before, it said only "Signed in
 // on 8 devices", which nobody could act on.
 import { expect, test } from 'bun:test';
-import { deviceName, deviceRows, loadProfile, loadSessions } from '../src/lib/profile-load';
+import {
+	deviceName,
+	deviceRows,
+	loadProfile,
+	loadSessions,
+	reloadDevices
+} from '../src/lib/profile-load';
 
 const APPLE = 'AppleWebKit/537.36 (KHTML, like Gecko)';
 const UA = {
@@ -69,4 +75,32 @@ test('the page loads the devices with their count; a refused list shows none', a
 		listSessions: () => Promise.resolve({ data: null, error: { code: 'SESSION_NOT_FRESH' } })
 	});
 	expect(refused).toMatchObject({ sessions: { ok: false, stepUp: true }, devices: [] });
+});
+
+test('after confirming with a passkey, this device is the new session, not the one the page opened with', async () => {
+	let mine = 's1';
+	const calls = {
+		getSession: () => ok({ user: account, session: { id: mine } }),
+		listUserPasskeys: () => ok([]),
+		listSessions: () => ok(SESSIONS)
+	};
+	expect((await loadProfile(calls)).current).toBe('s1');
+	mine = 's3'; // confirmWithPasskey signs in anew
+	const { devices, current } = await reloadDevices(calls);
+	expect(
+		deviceRows(devices, current)
+			.filter((d) => d.current)
+			.map((d) => d.id)
+	).toEqual(['s3']);
+	const unknown = await reloadDevices({
+		...calls,
+		getSession: () => Promise.resolve({ data: null, error: { message: 'offline' } })
+	});
+	expect(unknown).toMatchObject({ current: null, sessions: { ok: true } });
+});
+
+test('the page never reloads its devices without asking which session is its own', async () => {
+	const page = await Bun.file('src/lib/Profile.svelte').text();
+	expect(page).toContain('await reloadDevices(calls)');
+	expect(page).not.toMatch(/\bloadSessions\b/);
 });
