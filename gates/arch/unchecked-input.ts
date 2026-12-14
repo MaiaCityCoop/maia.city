@@ -1,36 +1,103 @@
-// I-178 (rule 17 of I-175): what comes from outside is checked against a schema before it is used.
-// Every op's input is a zod schema that runOp parses (the op doors: /api/op, /api/stream, /ci, the
-// MCP and avenMAIA's execute). Counts, in api, the places that take outside data past that door
-// unchecked:
-//   - JSON.parse(...) cast with `as SomeType` (a cast checks nothing; `as unknown` is fine, it
-//     forces a check);
-//   - a request body (req.json(), req.text(), req.parseBody()) handed to anything but runOp, sseOp,
-//     runCiOp or a signature check.
-// Parse it with a zod schema (Schema.parse / safeParse) instead. 7 on 2026-12-09; locked at 0 by I-244.
-import { files, text as read } from './lib';
+// I-178 (rule 17 of I-175), read from the code by I-483: what comes from outside is checked against a
+// schema before it is used. Every op's input is a zod schema that runOp parses (the op doors:
+// /api/op, /api/stream, /ci, the MCP and avenMAIA's execute). Counts, in api, the places that take
+// outside data past that door unchecked:
+//   - JSON.parse(...), under any name (const { parse } = JSON), cast with `as SomeType` or
+//     <SomeType> (a cast checks nothing; `as unknown` is fine, it forces a check);
+//   - a request body (.json() or .parseBody() of req, under any name or by ['json']) handed to
+//     anything but runOp, sseOp or runCiOp, unless a failed read answers null (.catch(() => null)),
+//     which the caller then parses.
+// A line break, a comment or a string never hides or fakes one. Parse it with a zod schema
+// (Schema.parse / safeParse) instead. 7 on 2026-12-09; locked at 0 by I-244.
+import ts from 'typescript';
+import { files, report } from './lib';
+import { bare, each, origins, type Parsed, parse } from './parse';
 
-const CAST = /JSON\.parse\((?:[^()]|\([^()]*\))*\)\s+as\s+(?!unknown\b)[\w{[]/;
-const BODY = /\breq\.(?:json|parseBody)\(\)/;
-const DOOR = /\b(?:runOp|sseOp|runCiOp)\s*\(|\.catch\(\s*\(\)\s*=>\s*null\s*\)/;
+const DOORS = new Set(['runOp', 'sseOp', 'runCiOp']);
+const BODY = new Set(['json', 'parseBody']);
 
-let count = 0;
-for (const f of files('api')) {
-	if (!f.endsWith('.ts') || f.endsWith('.test.ts')) continue;
-	read(f)
-		.split('\n')
-		.forEach((line, i) => {
-			const t = line.trim();
-			if (t.startsWith('//') || t.startsWith('*')) return;
-			const what = CAST.test(t)
-				? 'casts parsed JSON'
-				: BODY.test(t) && !DOOR.test(t)
-					? 'uses a request body'
-					: null;
-			if (!what) return;
-			count++;
-			console.error(
-				`${f}:${i + 1} ${what} without a schema: parse it with a zod schema (safeParse) first (rule 17, I-175).`
-			);
-		});
+/** The last name of a member, by dot or by a literal key. */
+const key = (e: ts.Expression) =>
+	ts.isPropertyAccessExpression(e)
+		? e.name.text
+		: ts.isElementAccessExpression(e) && ts.isStringLiteralLike(bare(e.argumentExpression))
+			? (bare(e.argumentExpression) as ts.StringLiteralLike).text
+			: undefined;
+
+/** The names a value goes by: an identifier's own, its member's, and what it was made from here. */
+const names = (p: Parsed, e: ts.Expression, seen = new Set<string>()): string[] => {
+	const b = bare(e);
+	const k = key(b);
+	if (k !== undefined) return [k];
+	if (!ts.isIdentifier(b) || seen.has(b.text)) return [];
+	seen.add(b.text);
+	const out = [b.text];
+	each(p, (n) => {
+		if (!ts.isVariableDeclaration(n) && !ts.isBindingElement(n)) return;
+		if (!ts.isIdentifier(n.name) || n.name.text !== b.text) return;
+		if (ts.isBindingElement(n)) {
+			const from = n.propertyName;
+			if (from && (ts.isIdentifier(from) || ts.isStringLiteralLike(from))) out.push(from.text);
+		} else if (n.initializer) out.push(...names(p, n.initializer, seen));
+	});
+	return out;
+};
+
+/** True when a handler only answers null. */
+const answersNull = (h: ts.Expression | undefined) => {
+	const f = h && bare(h);
+	return (
+		!!f &&
+		(ts.isArrowFunction(f) || ts.isFunctionExpression(f)) &&
+		!ts.isBlock(f.body) &&
+		bare(f.body).kind === ts.SyntaxKind.NullKeyword
+	);
+};
+
+/** True when a body read reaches an op door, or a failed read answers null. */
+const checked = (p: Parsed, read: ts.Expression) => {
+	let c: ts.Node = read;
+	for (;;) {
+		const up = c.parent;
+		if (ts.isParenthesizedExpression(up) || ts.isAwaitExpression(up) || ts.isAsExpression(up)) {
+			c = up;
+			continue;
+		}
+		if (ts.isPropertyAccessExpression(up) && up.expression === c && up.name.text === 'catch') {
+			const call = up.parent;
+			if (!ts.isCallExpression(call)) return false;
+			if (answersNull(call.arguments[0])) return true;
+			c = call;
+			continue;
+		}
+		return (
+			ts.isCallExpression(up) &&
+			up.arguments.includes(c as ts.Expression) &&
+			names(p, up.expression).some((n) => DOORS.has(n))
+		);
+	}
+};
+
+const found: string[] = [];
+for (const path of files('api')) {
+	if (!path.endsWith('.ts') || path.endsWith('.test.ts')) continue;
+	const p = parse(path);
+	const hit = (n: ts.Node, what: string) =>
+		found.push(
+			`${path}:${p.line(n)} ${what} without a schema: parse it with a zod schema (safeParse) first (rule 17, I-175).`
+		);
+	each(p, (n) => {
+		if (ts.isAsExpression(n) || ts.isTypeAssertionExpression(n)) {
+			const inner = bare(n.expression);
+			if (n.type.kind === ts.SyntaxKind.UnknownKeyword || !ts.isCallExpression(inner)) return;
+			if (origins(p, inner.expression).includes('JSON.parse')) hit(n, 'casts parsed JSON');
+		} else if (ts.isCallExpression(n)) {
+			const callee = bare(n.expression);
+			const k = key(callee);
+			if (!k || !BODY.has(k)) return;
+			const on = (callee as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression;
+			if (names(p, on).includes('req') && !checked(p, n)) hit(n, 'uses a request body');
+		}
+	});
 }
-console.log(count);
+report(found);

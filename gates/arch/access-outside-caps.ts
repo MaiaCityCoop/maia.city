@@ -13,45 +13,152 @@
 // not a ratchet: it lands with the change that moves every one of them into capabilities (I-173).
 // I-176 (admin, 2026-12-09: "avenMAIA shouldn't have some exception/position") removed the last
 // one, maia-policy.ts, and added the input-shape rules: 7 on main before, 0 after, and stays 0.
-import { files, text } from './lib';
+// I-483 reads the code instead of lines: a comparison either way round, switch/case, a member by
+// ['key'], a destructured or renamed local (const { role: r } = user), new Set<string>([...]),
+// a quoted key and a line break no longer hide a decision; a comment or a string never makes one.
+import ts from 'typescript';
+import { files, report } from './lib';
+import { bare, each, origins, type Parsed, parse } from './parse';
 
-const RULES: [string, RegExp][] = [
-	[
-		'role compared',
-		/\b(?:user|op|now\??)\.(?:role|liveRole)\s*[!=]==|\brole\s*[!=]==\s*'(?:admin|traveler|citizen|ci)'/
-	],
-	[
-		'agent gated',
-		/\buser\.agent\b.*(?:&&|\|\||\)\s*(?:throw|return|\{|$))|\b(?:if|while)\s*\(.*\buser\.agent\b/
-	],
-	['op names listed', /new Set\(\[\s*'[a-z-]+\.[a-z.-]+'/],
-	['exposure flag', /\bmcp\s*(?::\s*false|[!=]==\s*false)/],
-	[
-		'op input shaped',
-		/\.op\??\s*[!=]==\s*'[a-z-]+\.[a-z_.-]+'|'[a-z-]+\.[a-z_.-]+'\s*[!=]==\s*\w+\??\.op\b/
-	],
-	['op family tested', /\bop\??\.startsWith\(\s*'[a-z-]+\./]
-];
-/** A multi-line `new Set([` whose first entry is an op name: MAIA_OPS's shape. */
-const LISTED_ACROSS = /new Set\(\[\s*\n\s*'[a-z-]+\.[a-z.-]+'/g;
+const ROLES = new Set(['admin', 'traveler', 'citizen', 'ci']);
+const PRINCIPALS = new Set(['user', 'op', 'now']);
+const OP_NAME = /^[a-z-]+\.[a-z_.-]+$/;
+const OP_FAMILY = /^[a-z-]+\./;
+const EQUAL = new Set([
+	ts.SyntaxKind.EqualsEqualsEqualsToken,
+	ts.SyntaxKind.ExclamationEqualsEqualsToken,
+	ts.SyntaxKind.EqualsEqualsToken,
+	ts.SyntaxKind.ExclamationEqualsToken
+]);
+const LOGIC = new Set([
+	ts.SyntaxKind.AmpersandAmpersandToken,
+	ts.SyntaxKind.BarBarToken,
+	ts.SyntaxKind.QuestionQuestionToken
+]);
 
-let count = 0;
-const found: string[] = [];
-for (const f of files('api')) {
-	if (!f.endsWith('.ts') || f.startsWith('api/access/') || f.endsWith('.test.ts')) continue;
-	const src = text(f);
-	src.split('\n').forEach((line, i) => {
-		const t = line.trim();
-		if (t.startsWith('//') || t.startsWith('*')) return;
-		for (const [what, re] of RULES)
-			if (re.test(t)) {
-				count++;
-				found.push(`${f}:${i + 1} ${what}`);
-				break;
-			}
+/** A member's name, by dot or by a literal key. */
+const key = (e: ts.Node) =>
+	ts.isPropertyAccessExpression(e)
+		? e.name.text
+		: ts.isElementAccessExpression(e) && ts.isStringLiteralLike(bare(e.argumentExpression))
+			? (bare(e.argumentExpression) as ts.StringLiteralLike).text
+			: undefined;
+
+/** The paths a value was read from in this file: 'user.role' for user.role, user['role'], and a
+ * local made from it (const r = user.role, const { role: r } = user). */
+const paths = (p: Parsed, e: ts.Expression, seen = new Set<string>()): string[] => {
+	const b = bare(e);
+	const k = key(b);
+	if (k !== undefined)
+		return paths(p, (b as ts.PropertyAccessExpression).expression, seen).map((x) => `${x}.${k}`);
+	if (!ts.isIdentifier(b)) return [];
+	if (seen.has(b.text)) return [b.text];
+	seen.add(b.text);
+	const out = [b.text];
+	each(p, (n) => {
+		if (!ts.isVariableDeclaration(n) && !ts.isBindingElement(n)) return;
+		if (!ts.isIdentifier(n.name) || n.name.text !== b.text) return;
+		if (ts.isVariableDeclaration(n)) {
+			if (n.initializer) out.push(...paths(p, n.initializer, seen));
+			return;
+		}
+		const from = n.propertyName ?? n.name;
+		const decl = n.parent.parent;
+		if (!(ts.isIdentifier(from) || ts.isStringLiteralLike(from))) return;
+		const base =
+			ts.isVariableDeclaration(decl) && decl.initializer ? paths(p, decl.initializer, seen) : [];
+		out.push(...(base.length ? base.map((x) => `${x}.${from.text}`) : [from.text]));
 	});
-	count += (src.match(LISTED_ACROSS) ?? []).length;
-	for (const m of src.matchAll(LISTED_ACROSS)) found.push(`${f}@${m.index} op names listed`);
+	return out;
+};
+
+const last = (path: string) => path.slice(path.lastIndexOf('.') + 1);
+const owner = (path: string) => {
+	const parts = path.split('.');
+	return parts.length > 1 ? parts[parts.length - 2]! : undefined;
+};
+const text = (e: ts.Expression) => {
+	const b = bare(e);
+	return ts.isStringLiteralLike(b) ? b.text : undefined;
+};
+
+/** A role read off a principal, or a role-named value compared with a role. */
+const role = (p: Parsed, e: ts.Expression, other?: string) =>
+	paths(p, e).some((x) => {
+		const k = last(x);
+		if (k !== 'role' && k !== 'liveRole') return false;
+		return PRINCIPALS.has(owner(x) ?? '') || (other !== undefined && ROLES.has(other));
+	});
+const opOf = (p: Parsed, e: ts.Expression) => paths(p, e).some((x) => last(x) === 'op');
+
+/** True when a value gates: an if/while/for test, or an operand of && || ??. A ?: that only picks
+ * a label (ctx.user.agent ? 'agent' : 'person') says who acted and decides nothing. */
+const decides = (n: ts.Node) => {
+	let c = n;
+	for (;;) {
+		const up = c.parent;
+		if (ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up)) c = up;
+		else if (ts.isPrefixUnaryExpression(up) && up.operator === ts.SyntaxKind.ExclamationToken)
+			c = up;
+		else if (ts.isBinaryExpression(up) && LOGIC.has(up.operatorToken.kind)) return true;
+		else if (ts.isBinaryExpression(up) && EQUAL.has(up.operatorToken.kind)) c = up;
+		else
+			return (
+				((ts.isIfStatement(up) || ts.isWhileStatement(up) || ts.isDoStatement(up)) &&
+					up.expression === c) ||
+				(ts.isForStatement(up) && up.condition === c)
+			);
+	}
+};
+
+const found: string[] = [];
+for (const path of files('api')) {
+	if (!path.endsWith('.ts') || path.startsWith('api/access/') || path.endsWith('.test.ts'))
+		continue;
+	const p = parse(path);
+	const hit = (n: ts.Node, what: string) => found.push(`${path}:${p.line(n)} ${what}`);
+	each(p, (n) => {
+		if (ts.isBinaryExpression(n) && EQUAL.has(n.operatorToken.kind)) {
+			const [l, r] = [n.left, n.right];
+			const [lt, rt] = [text(l), text(r)];
+			if (role(p, l, rt) || role(p, r, lt)) hit(n, 'role compared');
+			else if ((rt && OP_NAME.test(rt) && opOf(p, l)) || (lt && OP_NAME.test(lt) && opOf(p, r)))
+				hit(n, 'op input shaped');
+			else if (
+				(paths(p, l).some((x) => last(x) === 'mcp') &&
+					bare(r).kind === ts.SyntaxKind.FalseKeyword) ||
+				(paths(p, r).some((x) => last(x) === 'mcp') && bare(l).kind === ts.SyntaxKind.FalseKeyword)
+			)
+				hit(n, 'exposure flag');
+		} else if (ts.isSwitchStatement(n)) {
+			const cases = n.caseBlock.clauses.flatMap((c) =>
+				ts.isCaseClause(c) && text(c.expression) !== undefined ? [text(c.expression)!] : []
+			);
+			if (cases.some((c) => role(p, n.expression, c))) hit(n, 'role compared');
+			else if (cases.some((c) => OP_NAME.test(c)) && opOf(p, n.expression))
+				hit(n, 'op input shaped');
+		} else if (
+			(ts.isIdentifier(n) || ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) &&
+			!(ts.isPropertyAccessExpression(n.parent) && n.parent.expression === n) &&
+			!(ts.isElementAccessExpression(n.parent) && n.parent.expression === n) &&
+			paths(p, n as ts.Expression).some((x) => x.endsWith('user.agent')) &&
+			decides(n)
+		) {
+			hit(n, 'agent gated');
+		} else if (ts.isNewExpression(n) && origins(p, n.expression).includes('Set')) {
+			const list = n.arguments?.[0] && bare(n.arguments[0]);
+			if (list && ts.isArrayLiteralExpression(list))
+				if (list.elements.some((x) => OP_NAME.test(text(x) ?? ''))) hit(n, 'op names listed');
+		} else if (ts.isPropertyAssignment(n)) {
+			const name = ts.isComputedPropertyName(n.name) ? bare(n.name.expression) : n.name;
+			const k = ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
+			if (k === 'mcp' && bare(n.initializer).kind === ts.SyntaxKind.FalseKeyword)
+				hit(n, 'exposure flag');
+		} else if (ts.isCallExpression(n) && key(bare(n.expression)) === 'startsWith') {
+			const on = (bare(n.expression) as ts.PropertyAccessExpression).expression;
+			const arg = n.arguments[0] && text(n.arguments[0]);
+			if (arg && OP_FAMILY.test(arg) && opOf(p, on)) hit(n, 'op family tested');
+		}
+	});
 }
-if (process.env.VERBOSE) console.error(found.join('\n'));
-console.log(count);
+report(found);
