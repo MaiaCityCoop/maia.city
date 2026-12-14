@@ -3,8 +3,7 @@ import { seedVerdict } from '../test/helpers/historical';
 // G (I-87) One progress number per intent: (green gates + done todos) / (all gates + all todos),
 // from one function, on the detail circle and as a bar on the board card. Samuel, 2026-12-07: the
 // circle counted gates only, and the card showed a description line and an 'N gates' footer
-// instead. Skill groups start collapsed, and an intent's gate section shows either its skill rows
-// or 'No gates referenced yet', never both.
+// instead. I-463: an intent's own gates stand in its Done when list, and nowhere else on its page.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { User } from '../api/identity';
@@ -76,11 +75,9 @@ test('the card has no description line and no gates footer; the PR link stays', 
 	expect(card).toMatch(/PR #\{i\.pr_number\}/);
 });
 
-test('skill groups start collapsed; rows or the empty line, never both', () => {
-	const detail = markup('IntentDetail.svelte');
-	expect(detail).toMatch(/<details class="skill"(?![^>]*\bopen\b)[^>]*>/);
-	expect(detail).toMatch(
-		/\{#each skillGroups as group[\s\S]*?\{:else\}\s*<p class="empty flush">No gates referenced yet\.<\/p>/
-	);
-	expect(detail.match(/No gates referenced yet\./g)).toHaveLength(1);
+test('the intent page shows its gates once, in Done when, and no list by Skill', () => {
+	// I-463: before, skill groups in the side column repeated them.
+	expect(markup('IntentDetail.svelte').match(/<DoneWhen /g)).toHaveLength(1);
+	expect(markup('IntentDetail.svelte')).not.toMatch(/class="skill"|<GateRow/);
+	expect(markup('DoneWhen.svelte')).toMatch(/aria-label="Done when"/);
 });

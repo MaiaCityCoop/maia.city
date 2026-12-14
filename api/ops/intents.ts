@@ -91,7 +91,7 @@ ${REVISION_FIELDS},
 ${PROGRESS_FROM} WHERE ${IS_OPEN('i.state')} ORDER BY i.position,i.seq`;
 // Return revision and detail gates from the same statement snapshot.
 const DETAIL_GATES = `(SELECT coalesce(json_agg(detail),'[]') FROM (SELECT g.id, 'G-' || g.seq AS name, g.title, g.description, g.runner, g.spec, g.rule,
-g.strength, g.scope, ${GATE_BASELINE},
+g.strength, g.scope, g.state, ${GATE_BASELINE},
 (SELECT s.name FROM skill s WHERE s.id = g.skill_id) AS skill,
 EXISTS (SELECT 1 FROM ref r WHERE r.from_id = i.id AND r.rel = 'requires' AND r.to_id = g.id) AS required,
 CASE WHEN ${OWN_GREEN} THEN true END AS pass

@@ -94,6 +94,8 @@ export type Gate = {
 	baseline: number | null;
 	required: boolean;
 	pass: boolean | null;
+	/** Its lifecycle: draft, active or retired. */
+	state?: string;
 	/** I-69: the one Skill it belongs to; null until set. */
 	skill?: string | null;
 };

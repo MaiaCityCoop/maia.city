@@ -9,10 +9,8 @@
 	import { seededFetch, seedKey } from './live/seed';
 	import { SCHEMA, seedStore, userKey } from './session';
 	import ArtifactChip from './ArtifactChip.svelte';
-	import GateRow from './GateRow.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { countsOf, progress } from './progress';
-	import { SKILLS } from '../../api/shared';
 	import AsideMeta from './shell/AsideMeta.svelte';
 	import AsideSection from './shell/AsideSection.svelte';
 	import { useShell } from './shell/slots.svelte';
@@ -33,23 +31,6 @@
 
 	let intent = $state<IntentDetail | null>(null);
 
-	/**
-	 * I-69: the intent's own gates by Skill, collapsed (I-87). I-463: their state is in Done when, and
-	 * the general checks are one line there; this keeps what each gate is.
-	 */
-	const skillGroups = $derived(
-		[...SKILLS, null].flatMap((skill) => {
-			const gates = (intent?.gates ?? []).filter((g) => g.required && (g.skill ?? null) === skill);
-			if (!gates.length) return [];
-			const own = gates.filter((g) => g.required).length;
-			const state = gates.some((g) => g.pass === false)
-				? 'fail'
-				: gates.every((g) => g.pass)
-					? 'pass'
-					: 'open';
-			return [{ skill: skill ?? 'No skill yet', gates, own, state }];
-		})
-	);
 	/** I-87: gates and todos together, the same number the board card draws as a bar. */
 	const counts = $derived(intent ? countsOf(intent) : { gates: 0, green: 0, todos: 0, done: 0 });
 	const reached = $derived(counts.green + counts.done);
@@ -163,55 +144,6 @@
 				{ label: 'Merged', value: !intent.phase && intent.merge_sha ? mergeLink : '' }
 			]}
 		/>
-		{#if skillGroups.length}
-			<AsideSection heading="Its gates">
-				{#each skillGroups as group (group.skill)}
-					<details class="skill">
-						<summary>
-							<span
-								class="state radius-circle"
-								class:pass={group.state === 'pass'}
-								class:fail={group.state === 'fail'}
-							></span>
-							<span class="skill-name">{group.skill}</span>
-							<span class="count text-sm">{group.gates.length}</span>
-							{#if group.own}
-								<span class="own-count text-sm">{group.own} of this intent</span>
-							{/if}
-						</summary>
-						<ul class="gates list text-copy">
-							{#each group.gates as g (g.id)}
-								<li class:own={g.required}>
-									<GateRow
-										name={g.name}
-										title={g.title}
-										description={g.description}
-										status={g.pass === true
-											? 'pass'
-											: g.pass === false
-												? 'fail'
-												: g.runner === 'review' || g.runner === 'manual'
-													? 'guideline'
-													: 'not measured'}
-										meta={[
-											g.runner,
-											g.strength,
-											g.required ? 'this intent' : g.scope === 'global' ? 'global' : ''
-										]
-											.filter(Boolean)
-											.join(' · ')}
-										onOpen={onGate}
-									/>
-								</li>
-							{:else}
-								<p class="empty flush">No gates referenced yet.</p>
-							{/each}
-						</ul>
-					</details>
-				{/each}
-			</AsideSection>
-		{/if}
-
 		<AsideSection heading="Artifacts">
 			<ul class="artifacts list">
 				{#each intent.artifacts as r (r.id)}
@@ -319,48 +251,11 @@
 		color: var(--navy-ink);
 	}
 
-	.skill summary {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		cursor: pointer;
-		padding: 0.35rem 0;
-	}
-	.skill-name {
-		font-weight: 600;
-	}
-	.skill .count {
-		color: var(--muted);
-	}
-	.own-count {
-		margin-left: auto;
-		color: var(--muted);
-	}
 	.refby {
 		margin: 0.9rem 0 0.4rem;
 	}
-	.gates li + li {
-		border-top: 1px solid var(--line);
-	}
-	.gates p,
 	.artifacts p {
 		margin: 0;
-	}
-	.state {
-		flex: none;
-		width: 0.8rem;
-		height: 0.8rem;
-		margin-top: 0.35rem;
-		border: 2px solid var(--muted);
-		box-sizing: border-box;
-	}
-	.state.pass {
-		background: var(--green);
-		border-color: var(--green);
-	}
-	.state.fail {
-		background: var(--red);
-		border-color: var(--red);
 	}
 	.gate {
 		all: unset;

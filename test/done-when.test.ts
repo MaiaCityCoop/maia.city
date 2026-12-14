@@ -10,6 +10,8 @@ import {
 	stateOf,
 	type Todo
 } from '../src/lib/done-when';
+import { bind, plan, verdicts } from '../api/gates';
+import { assign, finishBatch } from './helpers/snapshot';
 import { verifyGate } from './helpers/verified-gate';
 import { activeGate } from './helpers/active-gate';
 import { gateDef } from './helpers/fixtures';
@@ -56,8 +58,8 @@ test('todos keep their order and a proof stands below the one it proves, once', 
 		['two', 'b']
 	]);
 	expect(list.done).toEqual([]);
-	// Only the intent's own gates are proofs; one that proves no known todo comes after them.
-	expect(list.proofs.map((p) => p.id)).toEqual(['c']);
+	// A required gate that proves no step is not a proof: it is handed out apart.
+	expect(list.unlinked.map((p) => p.id)).toEqual(['c']);
 });
 
 test('a long list folds what is done, never a step that is open or whose proof has not passed', () => {
@@ -68,7 +70,10 @@ test('a long list folds what is done, never a step that is open or whose proof h
 	expect(list.open.map((r) => r.todo.id)).toEqual(['t3', ...many.slice(30).map((t) => t.id)]);
 	expect(list.done).toHaveLength(29);
 	expect(doneWhen(many.slice(0, 5), []).done).toEqual([]);
-	expect(doneWhen([], [])).toEqual({ open: [], done: [], proofs: [] });
+	// A dropped step is not a finished one: it stays, with its reason.
+	many[7].dropped = 'not needed';
+	expect(doneWhen(many, []).open.map((r) => r.todo.id)).toContain('t7');
+	expect(doneWhen([], [])).toEqual({ open: [], done: [], unlinked: [] });
 });
 
 test('a proof says one state, and a result for older checks is not called a pass', () => {
@@ -76,6 +81,10 @@ test('a proof says one state, and a result for older checks is not called a pass
 	expect(stateOf(gate('a', { pass: true }), none)).toBe('passed');
 	expect(stateOf(gate('a'), { ...none, own: [result(false)] })).toBe('failed');
 	expect(stateOf(gate('a'), { ...none, own: [result(true)] })).toBe('outdated');
+	expect(stateOf(gate('a', { state: 'retired' }), none)).toBe('retired');
+	// What was measured before it was retired still stands.
+	const failed = { ...none, own: [result(false)] };
+	expect(stateOf(gate('a', { state: 'retired' }), failed)).toBe('failed');
 	expect(stateOf(gate('a'), undefined)).toBe('open'); // a page painted from an older stored answer
 });
 
@@ -132,6 +141,13 @@ test('live answers each proof, the failed general checks and the link to its tod
 	expect(
 		await run('trace.append', { intent: id, kind: 'note', title: 'Ready?' })
 	).not.toHaveProperty('unproved');
+	// A gate the intent does not require proves nothing: neither READY nor the page takes it.
+	const loose = await activeGate(actors.admin, gateDef('gates/dw-loose.test.ts', { title: 'L' }));
+	await run('ref.add', { from: bare.id, rel: 'about', to: loose.id });
+	expect((await get()).todos[1].proofs).toEqual([]);
+	expect(
+		(await run('trace.append', { intent: id, kind: 'note', title: 'READY at abc' })).unproved
+	).toEqual(['Without proof']);
 	await run('todo.update', { id: bare.id, drop: 'not needed' });
 	expect(
 		(await run('trace.append', { intent: id, kind: 'note', title: 'READY at abc' })).unproved
@@ -166,4 +182,102 @@ test("a todo is linked to its proof only by who holds the todo's intent", async 
 	await expect(run('ref.add', { from: step.id, rel: 'about', to: g.id }, other)).rejects.toThrow(
 		'claimed'
 	);
+});
+
+/** Verifies these intents together in one snapshot: n general checks, all with this value. */
+async function verify(intents: string[], n: number, value: number, conflicts: string[] = []) {
+	const hex = (k: number) => k.toString(16).padStart(64, '0');
+	const bound = Array.from({ length: n }, (_, k) =>
+		bind(
+			{ runner: 'test', rule: '== 1', tolerance: 0, source: hex(k + 1), baseline: null },
+			`gates/dw-many-${k}.test.ts`
+		)
+	);
+	const p = plan(bound, bound);
+	const { register } = await import('../api/ops/snapshot');
+	await register(ctx.db.pool, p);
+	await sql(
+		`insert into delivery.stream(verified,policy,runner) values($1,$2,$1)
+		 on conflict(singleton) do update set policy=excluded.policy`,
+		['f'.repeat(40), p.policy]
+	);
+	for (const i of intents)
+		await sql('select delivery.admit($1,$2,$3)', [
+			i,
+			i.replaceAll('-', '').padStart(40, '0'),
+			hex(9)
+		]);
+	const [{ snapshot }] = await sql('select id::text as snapshot from delivery.take()');
+	const [{ out }] = await sql(
+		`select coalesce(array_agg(id),'{}')::text as out from delivery.change
+		 where intent=any($1::uuid[]) and state='checking'`,
+		[conflicts]
+	);
+	const candidate = snapshot.padStart(40, '2');
+	await sql('select delivery.compose($1,$2::bigint[],$3,$4,$5)', [
+		snapshot,
+		out,
+		candidate,
+		p.policy,
+		'{}'
+	]);
+	const [{ runner }] = await sql('select runner from delivery.stream');
+	await assign(sql, snapshot, runner);
+	const readings = bound.map((b) => ({ key: b.key, value }));
+	const { results, proof } = verdicts(p, readings, snapshot, p.policy, hex(8));
+	await finishBatch(
+		sql,
+		{ snapshot, candidate, manifest: p.policy },
+		proof,
+		hex(8),
+		results,
+		readings
+	);
+	return snapshot;
+}
+const checksOf = async (intent: string) => (await run('intent.get', { intent })).checks;
+const intents = async (...titles: string[]) => {
+	const made = [];
+	for (const title of titles) made.push((await run('intent.create', { title })).id as string);
+	return made;
+};
+
+test('a red batch blames nobody; the run that failed alone does', async () => {
+	const [a, b] = await intents('Batch A', 'Batch B');
+	const shared = await verify([a, b], 2, 0);
+	for (const id of [a, b])
+		expect(await checksOf(id)).toMatchObject({ state: 'waiting', failures: 0, at: null });
+	// The batch is split: each one is now measured alone, and the newest run speaks.
+	const alone = [await verify([], 2, 0), await verify([], 2, 0)];
+	expect(alone).not.toContain(shared);
+	const seen = [await checksOf(a), await checksOf(b)];
+	expect(seen.map((c) => c.state)).toEqual(['failed', 'failed']);
+	expect(seen.map((c) => c.snapshot).sort()).toEqual(alone.sort());
+});
+
+test('a conflicted member was not measured by the run that left it out', async () => {
+	const [a, b] = await intents('Merged', 'Conflicted');
+	const snapshot = await verify([a, b], 2, 1, [b]);
+	expect(await checksOf(a)).toMatchObject({ state: 'passed', snapshot, total: 2 });
+	expect(await checksOf(b)).toMatchObject({ state: 'waiting', snapshot: null });
+	// Not even when its row says verified.
+	await sql("update delivery.change set state='verified' where intent=$1", [b]);
+	expect(await checksOf(b)).toMatchObject({ state: 'waiting', snapshot: null });
+});
+
+test('when everything fails, fifty are named and all are counted', async () => {
+	const [a] = await intents('Broken build');
+	await verify([a], 60, 0);
+	const checks = await checksOf(a);
+	expect([checks.total, checks.failures, checks.failed.length]).toEqual([60, 60, 50]);
+});
+
+test('a gate retired before any check says so', async () => {
+	const [id] = await intents('Retired');
+	const g = await activeGate(actors.admin, gateDef('gates/dw-retired.test.ts', { title: 'Old' }));
+	await run('intent.require', { intent: id, gate: g.id });
+	await sql("update gate set state='retired' where id=$1", [g.id]);
+	const got = await run('intent.get', { intent: id });
+	const mine = got.gates.find((x: { id: string }) => x.id === g.id);
+	expect(stateOf(mine, got.checks)).toBe('retired');
 });

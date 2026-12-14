@@ -19,11 +19,11 @@
 
 	const checks = $derived(intent.checks);
 	const list = $derived(doneWhen(intent.todos, intent.gates));
+	const proved = $derived([...list.open, ...list.done].some((s) => s.proofs.length));
 	const running = $derived(intent.revision_state === 'checking');
 </script>
 
-{#snippet why(r: CheckResult)}
-	<p>{reasonOf(r)}</p>
+{#snippet links(r: CheckResult)}
 	{#if checks?.run}
 		<a href={`${REPO}/actions/runs/${checks.run}`} target="_blank" rel="noopener noreferrer"
 			>See the run</a
@@ -36,22 +36,30 @@
 	{/if}
 {/snippet}
 
-{#snippet proof(g: Proof)}
+{#snippet opens()}
+	<span class="opens"><Icon name="chevron" size={13} /></span>
+{/snippet}
+
+{#snippet proof(g: Proof, also = false)}
 	{@const state = stateOf(g, checks)}
 	{@const result = resultOf(g, checks)}
-	<details class="proof" data-state={state}>
+	<details class={also ? 'proof also' : 'proof'} data-state={state}>
 		<summary class="focus-row">
 			<span class="mark radius-circle"></span>
 			<span class="what">{g.title}</span>
 			<span class="state text-sm">
-				{STATE_WORD[state]}{#if state !== 'open' && checks?.at}
+				{STATE_WORD[state]}{#if (state === 'passed' || result) && checks?.at}
 					<span class="at">, {stamp(checks.at)} UTC</span>
 				{/if}
 			</span>
+			{@render opens()}
+			{#if state === 'failed' && result}
+				<span class="reason text-sm">{reasonOf(result)}</span>
+			{/if}
 		</summary>
 		<div class="more text-sm">
 			{#if state === 'failed' && result}
-				{@render why(result)}
+				{@render links(result)}
 			{:else}
 				<p>{g.description || 'No description.'}</p>
 				<button type="button" class="reference" onclick={() => onGate(g.name)}>
@@ -64,17 +72,18 @@
 
 {#snippet steps(rows: typeof list.open)}
 	{#each rows as { todo, proofs } (todo.id)}
-		<li class="todo" class:done={todo.done}>
+		{@const word = todo.dropped ? 'dropped' : todo.done ? 'done' : 'open'}
+		<li class={`todo ${word}`}>
 			<span class="box radius-circle">
-				{#if todo.done}
-					<Icon name="check" size={13} />
+				{#if word !== 'open'}
+					<Icon name={word === 'done' ? 'check' : 'x'} size={13} />
 				{/if}
 			</span>
 			<span>
 				<span class="what">{todo.title}</span>
-				<span class="sr">{todo.done ? '(done)' : '(open)'}</span>
+				<span class="sr">({word})</span>
 				{#if todo.dropped}
-					<span class="dropped text-sm">Dropped: {todo.dropped}</span>
+					<span class="because text-sm">Dropped: {todo.dropped}</span>
 				{/if}
 			</span>
 		</li>
@@ -91,29 +100,43 @@
 		{#if !intent.todos.length}
 			<li class="empty flush">No todos yet.</li>
 		{/if}
-		{#each list.proofs as g (g.id)}
-			<li>{@render proof(g)}</li>
-		{/each}
-		{#if !list.proofs.length && !intent.gates.some((g) => g.required)}
-			<li class="empty flush">No proof of its own yet.</li>
+		{#if intent.todos.length && !proved}
+			<li class="empty flush">No step has a proof yet.</li>
 		{/if}
 	</ul>
 	{#if list.done.length}
 		<details class="folded text-copy">
-			<summary class="focus-row">{plural(list.done.length, 'finished todo')}</summary>
+			<summary class="focus-row">
+				{plural(list.done.length, 'finished todo')}
+				{@render opens()}
+			</summary>
 			<ul class="list">
 				{@render steps(list.done)}
 			</ul>
 		</details>
 	{/if}
+	{#if list.unlinked.length}
+		<h4 class="apart text-sm">Also required, proves no step</h4>
+		<ul class="list text-copy">
+			{#each list.unlinked as g (g.id)}
+				<li>{@render proof(g, true)}</li>
+			{/each}
+		</ul>
+	{/if}
 	{#if checks?.failed.length}
 		<details class="general failed text-sm">
-			<summary class="focus-row">{generalLine(checks)}</summary>
+			<summary class="focus-row">
+				{generalLine(checks)}
+				{@render opens()}
+			</summary>
 			<ul class="list">
 				{#each checks.failed as r, n (n)}
 					<li>
 						<p class="what">{r.title}</p>
-						<div class="more">{@render why(r)}</div>
+						<div class="more">
+							<p>{reasonOf(r)}</p>
+							{@render links(r)}
+						</div>
 					</li>
 				{/each}
 				{#if checks.failures > checks.failed.length}
@@ -160,9 +183,33 @@
 		border-color: var(--green);
 		color: var(--white);
 	}
-	.dropped {
-		display: block;
+	.dropped .what,
+	.because {
 		color: var(--muted);
+	}
+	.because {
+		display: block;
+	}
+	.opens {
+		display: grid;
+		align-self: center;
+		margin-left: auto;
+		color: var(--muted);
+		transition: transform 0.15s ease;
+	}
+	details[open] > summary > .opens {
+		transform: rotate(90deg);
+	}
+	.reason {
+		flex: 1 1 100%;
+		padding-left: 1.7rem;
+		color: var(--red);
+		overflow-wrap: anywhere;
+	}
+	.apart {
+		margin: 0.7rem 0 0;
+		color: var(--muted);
+		font-weight: 500;
 	}
 	.under {
 		padding-left: 1.7rem;
@@ -196,6 +243,10 @@
 	}
 	[data-state='passed'] {
 		--is: var(--green);
+	}
+	/* A required gate that proves no step passes quietly: green is for proofs. */
+	.also[data-state='passed'] {
+		--is: var(--muted);
 	}
 	[data-state='failed'] {
 		--is: var(--red);

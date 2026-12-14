@@ -50,17 +50,20 @@ export async function checksOf(ctx: OpContext, intent: string) {
 	return row;
 }
 
-/** The gates a todo is linked to, as its proofs (t is the todo). */
-export const PROOFS = `ARRAY(SELECT p.to_id FROM ref p JOIN gate g ON g.id=p.to_id
- WHERE p.from_id=t.id AND p.rel='about' ORDER BY p.position) AS proofs`;
+/**
+ * The one rule for what proves a todo (t): a gate it is linked to that its intent requires (r is the
+ * intent's link to the todo). Any other gate is not measured for this intent.
+ */
+const PROVES = `FROM ref p JOIN ref q ON q.to_id=p.to_id AND q.rel='requires' AND q.from_id=r.from_id
+ WHERE p.from_id=t.id AND p.rel='about'`;
+export const PROOFS = `ARRAY(SELECT p.to_id ${PROVES} ORDER BY p.position) AS proofs`;
 
 /** The todos of these intents that nothing proves; a dropped one needs no proof. */
 export async function unproved(ctx: OpContext, intents: string[]) {
 	const rows = await ctx.db.query<{ title: string }>(
 		`SELECT t.title FROM ref r JOIN todo t ON t.id=r.to_id
  WHERE r.from_id=ANY($1::uuid[]) AND r.rel='todo' AND t.dropped IS NULL
- AND NOT EXISTS (SELECT 1 FROM ref p JOIN gate g ON g.id=p.to_id
-  WHERE p.from_id=t.id AND p.rel='about') ORDER BY r.position`,
+ AND NOT EXISTS (SELECT 1 ${PROVES}) ORDER BY r.position`,
 		[intents]
 	);
 	return rows.map((r) => r.title);

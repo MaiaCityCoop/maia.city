@@ -89,7 +89,7 @@ function draw(intent: object) {
 
 test('an intent with no todos and no gates says so', () => {
 	expect(draw({}).seen).toBe(
-		'Done when No todos yet. No proof of its own yet. All 332 general checks run during verification'
+		'Done when No todos yet. All 332 general checks run during verification'
 	);
 });
 
@@ -153,4 +153,55 @@ test('long German titles stay whole, and markup in a title stays text', () => {
 	expect(readFileSync('src/lib/DoneWhen.svelte', 'utf8')).toMatch(
 		/\.what \{[^}]*overflow-wrap: anywhere/
 	);
+});
+
+test('a required gate that proves no step stands apart and never looks like a proof', () => {
+	const { seen, html } = draw({
+		todos: [todo(1, { proofs: ['g1'] }), todo(2)],
+		gates: [gate(1, { pass: true }), gate(2, { pass: true })]
+	});
+	expect(seen).toMatch(
+		/Step 1 \(open\) Proof 1 passed.*Step 2.*Also required, proves no step Proof 2 passed/
+	);
+	const apart = html.slice(html.indexOf('Also required'));
+	expect(html.slice(0, html.indexOf('Also required'))).toContain('class="proof');
+	expect(apart).not.toMatch(/class="proof(?! also)/);
+	// Its pass is not drawn in the green of a proof.
+	const css = readFileSync('src/lib/DoneWhen.svelte', 'utf8');
+	expect(css).toMatch(/\.also\[data-state='passed'\] \{\s*--is: var\(--muted\)/);
+	expect(draw({ todos: [todo(1)], gates: [gate(1)] }).seen).toContain('No step has a proof yet.');
+	expect(draw({ gates: [gate(1, { state: 'retired' })] }).seen).toContain(
+		'retired, no longer checked'
+	);
+});
+
+test('a dropped todo says dropped, with its reason, however long the list is', () => {
+	const todos = Array.from({ length: 12 }, (_, n) => todo(n, { done: true }));
+	const { seen, html } = draw({ todos: [...todos, todo(99, { done: true, dropped: 'überholt' })] });
+	expect(seen).toContain('12 finished todos');
+	expect(seen).toMatch(/Step 99 \(dropped\) Dropped: überholt/);
+	expect(html).not.toMatch(/class="todo done[^"]*"(?:(?!<\/li>)[\s\S])*Step 99/);
+});
+
+test('a failed proof says why without a tap, and every row shows that it opens', () => {
+	const { seen, html } = draw({
+		todos: [todo(1, { proofs: ['g1'] })],
+		gates: [gate(1), gate(2)],
+		checks: {
+			...checks,
+			state: 'failed',
+			at,
+			own: [failure(1, { runner: 'metric', value: 7, rule: '<= 5' })]
+		}
+	});
+	expect(seen).toContain('Measured 7, allowed &lt;= 5.');
+	const summaries = html.match(/<summary[\s\S]*?<\/summary>/g) ?? [];
+	expect(summaries).toHaveLength(2);
+	for (const line of summaries) expect(line).toContain('class="opens');
+});
+
+test('the page draws the list above the goal, and its side column lists no gates', () => {
+	const page = readFileSync('src/lib/IntentDetail.svelte', 'utf8');
+	expect(page).toMatch(/<DoneWhen \{intent\} \{onGate\} \/>\s*<IntentNotes \{intent\} \/>/);
+	expect(page).not.toMatch(/GateRow|SKILLS|intent\??\.gates/);
 });

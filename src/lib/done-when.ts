@@ -18,13 +18,17 @@ export type Proof = {
 	description: string;
 	required: boolean;
 	pass: boolean | null;
+	state?: string;
 };
 
 /** A short list is shown whole; a longer one folds its finished steps. */
 const WHOLE = 6;
 type Step = { todo: Todo; proofs: Proof[] };
 
-/** Todos in order, each followed by its proofs; a proof stands once, unlinked ones come last. */
+/**
+ * Todos in order, each followed by its proofs; a proof stands once. A required gate linked to no
+ * todo proves no step (it may only satisfy the definition), so it is handed out apart.
+ */
 export function doneWhen(todos: Todo[], gates: Proof[]) {
 	const left = new Map(gates.filter((g) => g.required).map((g) => [g.id, g]));
 	const steps = todos.map((todo): Step => {
@@ -33,11 +37,14 @@ export function doneWhen(todos: Todo[], gates: Proof[]) {
 		return { todo, proofs };
 	});
 	const folds = (s: Step) =>
-		todos.length > WHOLE && s.todo.done && s.proofs.every((p) => p.pass === true);
+		todos.length > WHOLE &&
+		s.todo.done &&
+		!s.todo.dropped &&
+		s.proofs.every((p) => p.pass === true);
 	return {
 		open: steps.filter((s) => !folds(s)),
 		done: steps.filter(folds),
-		proofs: [...left.values()]
+		unlinked: [...left.values()]
 	};
 }
 
@@ -51,7 +58,7 @@ export const resultOf = (gate: Proof, checks: IntentChecks | undefined) =>
 export function stateOf(gate: Proof, checks: IntentChecks | undefined) {
 	if (gate.pass === true) return 'passed';
 	const result = resultOf(gate, checks);
-	if (!result) return 'open';
+	if (!result) return gate.state === 'retired' ? 'retired' : 'open';
 	return result.passed ? 'outdated' : 'failed';
 }
 export type ProofState = ReturnType<typeof stateOf>;
@@ -60,7 +67,8 @@ export const STATE_WORD: Record<ProofState, string> = {
 	open: 'not checked yet',
 	passed: 'passed',
 	failed: 'failed',
-	outdated: 'passed, checks changed since'
+	outdated: 'passed, checks changed since',
+	retired: 'retired, no longer checked'
 };
 
 /** Why a check failed, in plain words. */
