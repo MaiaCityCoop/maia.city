@@ -158,40 +158,30 @@
 			{:else if me && view === 'journey'}
 				<!-- I-146: the onboarding, for everyone signed in; its own chunk. -->
 				<LazyView load={() => import('#lib/Journey.svelte')}>
-					{#snippet children(Journey)}
-						<Journey onGame={() => go({ v: 'game' })} />
-					{/snippet}
+					{#snippet children(Journey)}<Journey onGame={() => go({ v: 'game' })} />{/snippet}
 				</LazyView>
 			{:else if me && view === 'profile'}
 				<!-- I-236: your own account, for everyone signed in; its own chunk. -->
 				{@const role = me.role}
 				<LazyView load={() => import('#lib/Profile.svelte')}>
-					{#snippet children(Profile)}
-						<Profile {role} onChanged={loadMe} onSignOut={signOut} />
-					{/snippet}
+					{#snippet children(Profile)}<Profile {role} onChanged={loadMe} onSignOut={signOut} />{/snippet}
 				</LazyView>
 			{:else if me && !isAdmin}
 				<!-- I-135: travelers see their membership here; I-159: the way to citizenship is the journey. -->
 				{#if view === 'membership'}
 					<LazyView load={() => import('#lib/Membership.svelte')}>
-						{#snippet children(Membership)}
-							<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />
-						{/snippet}
+						{#snippet children(Membership)}<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />{/snippet}
 					</LazyView>
 				{:else if view === 'game'}
 					<!-- I-159: "Become a citizen" leads to the journey, never straight to the checkout. -->
 					<LazyView load={() => import('#lib/GameScreen.svelte')}>
-						{#snippet children(GameScreen)}
-							<GameScreen onMembership={() => go({ v: 'journey' })} />
-						{/snippet}
+						{#snippet children(GameScreen)}<GameScreen onMembership={() => go({ v: 'journey' })} />{/snippet}
 					</LazyView>
 				{:else}
 					<!-- I-159: a signed-in person lands on the journey at their level. -->
 					<Waitlist>
 						<LazyView load={() => import('#lib/Journey.svelte')}>
-							{#snippet children(Journey)}
-								<Journey onGame={() => go({ v: 'game' })} />
-							{/snippet}
+							{#snippet children(Journey)}<Journey onGame={() => go({ v: 'game' })} />{/snippet}
 						</LazyView>
 					</Waitlist>
 				{/if}
@@ -229,36 +219,26 @@
 				{:else if view === 'membership'}
 					<!-- I-159: admins go through the same onboarding as everyone. -->
 					<LazyView load={() => import('#lib/Membership.svelte')}>
-						{#snippet children(Membership)}
-							<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />
-						{/snippet}
+						{#snippet children(Membership)}<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />{/snippet}
 					</LazyView>
 				{:else if view === 'game'}
 					<LazyView load={() => import('#lib/GameScreen.svelte')}>
-						{#snippet children(GameScreen)}
-							<GameScreen onMembership={() => go({ v: 'journey' })} />
-						{/snippet}
+						{#snippet children(GameScreen)}<GameScreen onMembership={() => go({ v: 'journey' })} />{/snippet}
 					</LazyView>
 				{:else if view === 'flows'}
 					<!-- I-263: every flow, admins only; its own chunk, fetched when opened. -->
 					<LazyView load={() => import('#lib/Flows.svelte')}>
-						{#snippet children(Flows)}
-							<Flows />
-						{/snippet}
+						{#snippet children(Flows)}<Flows />{/snippet}
 					</LazyView>
 				{:else if view === 'inbox'}
 					<!-- I-148: every mail, admins only; its own chunk, fetched when opened. -->
 					<LazyView load={() => import('#lib/Inbox.svelte')}>
-						{#snippet children(Inbox)}
-							<Inbox mail={route.m} onMail={(m) => go({ v: 'inbox', m })} />
-						{/snippet}
+						{#snippet children(Inbox)}<Inbox mail={route.m} onMail={(m) => go({ v: 'inbox', m })} />{/snippet}
 					</LazyView>
 				{:else if view === 'stories'}
 					<!-- I-127: the Stories view is its own chunk, fetched when opened. -->
 					<LazyView load={() => import('#lib/StoriesView.svelte')}>
-						{#snippet children(StoriesView)}
-							<StoriesView story={route.c} onStory={(c) => go({ v: 'stories', c })} />
-						{/snippet}
+						{#snippet children(StoriesView)}<StoriesView story={route.c} onStory={(c) => go({ v: 'stories', c })} />{/snippet}
 					</LazyView>
 				{:else if view === 'gates' && route.g}
 					{#key route.g}
@@ -296,9 +276,7 @@
 					{/key}
 				{:else}
 					<LazyView load={() => import('#lib/IntentBoard.svelte')}>
-						{#snippet children(IntentBoard)}
-							<IntentBoard onOpen={(i) => go({ v: 'intents', i })} />
-						{/snippet}
+						{#snippet children(IntentBoard)}<IntentBoard onOpen={(i) => go({ v: 'intents', i })} />{/snippet}
 					</LazyView>
 				{/if}
 			{:else}
