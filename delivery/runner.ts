@@ -69,9 +69,10 @@ switch (process.argv[2]) {
 		const readings: Reading[] = await collect('ws', assignment, 2);
 		took(assignment.checks.length + ' checks');
 		// Last and alone: an old version can no longer touch what decides.
-		readings.push(...(await collectOld('ws', old)));
+		const informs = await collectOld('ws', old);
 		took(old.length + ' old versions');
 		writeFileSync('evidence/readings.json', JSON.stringify(readings));
+		writeFileSync('evidence/old.json', JSON.stringify(informs));
 		break;
 	}
 	case 'verify':
@@ -85,11 +86,14 @@ switch (process.argv[2]) {
 	case 'report': {
 		const bundle = verifyArtifact('evidence/release.tar', id.candidate);
 		const parts = ['evidence', ...SHARES.map((n) => `shards/snapshot-readings-${n}`)];
-		const result = report.parse({
-			...id,
-			bundle,
-			readings: joinReadings(parts.map((dir) => read(dir + '/readings.json')))
-		});
+		const decides = joinReadings(parts.map((dir) => read(dir + '/readings.json')));
+		// I-488: the old versions of replaced Security checks, apart from what decides. They only
+		// inform the signer: Live keeps them and answers no verdict for them.
+		const informs = parts.flatMap((dir) => read(dir + '/old.json') as Reading[]);
+		const readings = [...decides, ...informs];
+		if (new Set(readings.map((r) => r.key)).size !== readings.length)
+			throw Error('Repeated evidence');
+		const result = report.parse({ ...id, bundle, readings });
 		const values = await call<Record<string, boolean>>(
 			await oidcToken(audience(result)),
 			'snapshot.report',
@@ -97,11 +101,9 @@ switch (process.argv[2]) {
 		);
 		// Live replies only after committing the verdicts. A measured red still fails
 		// the job, but no longer needs a second call to release the consumed lease.
-		const keys = new Set(result.readings.map((r) => r.key));
 		if (
-			keys.size !== result.readings.length ||
-			Object.keys(values).length !== keys.size ||
-			[...keys].some((key) => typeof values[key] !== 'boolean')
+			Object.keys(values).length !== decides.length ||
+			decides.some(({ key }) => typeof values[key] !== 'boolean')
 		)
 			throw Error('Invalid verdicts');
 		if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'recorded=true\n');
