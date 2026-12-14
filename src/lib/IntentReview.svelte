@@ -54,7 +54,7 @@
 	);
 	const meta = $derived(
 		[
-			review?.on && `${whoActs(review.step, review.on)} acts`,
+			review?.on && whoActs(review.step, review.on) && `${whoActs(review.step, review.on)} acts`,
 			since && `since ${ago(since, now)}`,
 			head && `commit ${short(head, 8)}`
 		]

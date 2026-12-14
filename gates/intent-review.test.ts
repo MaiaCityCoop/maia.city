@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import type { PrFacts } from '../api/shared';
+import { nextStep, type ReviewFacts } from '../api/shared/review';
 
 const root = new URL('../', import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -108,24 +109,57 @@ test('an intent in repair shows the round, who acts, the finding and the newest 
 	expect(read('src/lib/IntentReview.svelte')).not.toContain('{@html');
 });
 
-test('during the review step the reviewer acts, not the builder', () => {
+test("during the review step no role is guessed: live's own words name who acts", () => {
+	// Both answers are nextStep's own, step 'review' with on 'agent': once the reviewer works, once
+	// the builder must say READY again because the pull request is gone.
+	const t = Date.parse('2026-12-14T21:00:00Z');
+	const iso = (min: number) => new Date(t - min * 60_000).toISOString();
+	const facts = {
+		intent_id: 'i',
+		intent: 'I-1',
+		ready: 'r1',
+		head: head1,
+		round: 1,
+		ready_at: iso(30),
+		ended: false,
+		verdict: null,
+		reviewer: null,
+		back: null,
+		decided: null,
+		hold: null,
+		marks: { voided: false, reopened: false, submitted: false },
+		question: null,
+		todos: 0,
+		claimed_until: iso(-10),
+		brake: false,
+		refused: null,
+		pr: { head: head1, base: 'main', draft: false, changes_requested: false, queued: false }
+	} as unknown as ReviewFacts;
+	const reviewer = { error: null, sent_at: iso(5), asked_at: iso(5), at: iso(5) };
+	const cases = [
+		nextStep({ ...facts, reviewer } as ReviewFacts, {}, t),
+		nextStep({ ...facts, pr: null }, {}, t)
+	];
 	const ready = inRepair.at(-1);
-	const review = (step: string) => ({
+	for (const n of cases) {
+		expect([n.step, n.on]).toEqual(['review', 'agent']);
+		const page = html({ review: { ...n, head: head1, round: 1, findings: null }, trace: [ready] });
+		expect(page).toContain(n.says);
+		expect(page).not.toMatch(/The (builder|reviewer) acts/);
+	}
+	expect(cases[0].says).toContain('reviews it');
+	expect(cases[1].says).toContain('READY again');
+	const review = (step: string, on: string) => ({
 		step,
-		says: 'in review · round 1 of 3: a cloud worker reviews it',
-		on: 'agent',
+		says: 'x',
+		on,
 		head: head1,
 		round: 1,
 		findings: null
 	});
-	const reviewing = html({ review: review('review'), trace: [ready] });
-	expect(reviewing).toContain('The reviewer acts');
-	expect(reviewing).not.toContain('The builder acts');
 	for (const step of ['changes', 'approved'])
-		expect(html({ review: review(step), trace: [ready] })).toContain('The builder acts');
-	expect(html({ review: { ...review('review'), on: 'live' }, trace: [ready] })).toContain(
-		'Live acts'
-	);
+		expect(html({ review: review(step, 'agent'), trace: [ready] })).toContain('The builder acts');
+	expect(html({ review: review('review', 'live'), trace: [ready] })).toContain('Live acts');
 });
 
 test('a long finding is folded, its first line showing', () => {

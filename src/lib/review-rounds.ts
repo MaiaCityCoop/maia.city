@@ -63,16 +63,18 @@ export function roundsOf(trace: RoundRecord[]): Round[] {
 }
 
 /**
- * Who acts now, in words. reviewView's `on` is 'agent' for the reviewer during the review step
- * and for the builder afterwards, so the step decides which agent it is.
+ * Who acts now, in words. reviewView's `on` is 'agent' for the builder in steps 'changes' and
+ * 'approved', but in step 'review' for the reviewer as well as for a builder who must say READY
+ * again (nextStep's unfinished). reviewView (pinned) passes no more than step, says and on, so for
+ * that step no role is guessed: live's `says` above it names who.
  */
 const ON_WORD: Record<string, string> = {
 	live: 'Live',
 	person: 'A person',
 	others: 'Other intents'
 };
-export const whoActs = (step: string | undefined, on: string): string =>
-	on === 'agent' ? (step === 'review' ? 'The reviewer' : 'The builder') : (ON_WORD[on] ?? on);
+export const whoActs = (step: string | undefined, on: string): string | null =>
+	on !== 'agent' ? (ON_WORD[on] ?? on) : step === 'review' ? null : 'The builder';
 
 /** A finding longer than this is folded, its first line showing. */
 export const LONG = 400;
