@@ -96,7 +96,7 @@ test('an intent with no todos and no gates says so', () => {
 test('an answer stored before the checks existed still paints', () => {
 	const { seen } = draw({ checks: undefined, todos: [todo(1)], gates: [gate(1)] });
 	expect(seen).toContain('Step 1');
-	expect(seen).toContain('Proof 1 not checked yet');
+	expect(seen).toContain('Proof 1 Not checked yet');
 	expect(seen).toContain('The general checks run during verification');
 });
 
@@ -129,7 +129,7 @@ test('failures are seen closed, with reason and run one tap away', () => {
 			failed: [metric, failure(10, { name: null, gate: null })]
 		}
 	});
-	expect(seen).toContain('Proof 1 failed , 2026-12-14 16:20 UTC');
+	expect(seen).toContain('Proof 1 Failed , 2026-12-14 16:20 UTC');
 	expect(seen).toContain('60 of 332 general checks failed');
 	expect(seen).not.toContain('Check 9');
 	expect(all).toContain('Check 9 Measured 7, allowed <= 5.'.replace('<', '&lt;'));
@@ -147,7 +147,7 @@ test('long German titles stay whole, and markup in a title stays text', () => {
 		],
 		gates: [gate(1, { title: `Prüfung ${long}` })]
 	});
-	expect(seen).toContain(`Prüfung ${long} not checked yet`);
+	expect(seen).toContain(`Prüfung ${long} Not checked yet`);
 	expect(seen).toContain('Dropped: überholt');
 	expect(html).not.toContain('<b>');
 	expect(readFileSync('src/lib/DoneWhen.svelte', 'utf8')).toMatch(
@@ -161,7 +161,7 @@ test('a required gate that proves no step stands apart and never looks like a pr
 		gates: [gate(1, { pass: true }), gate(2, { pass: true })]
 	});
 	expect(seen).toMatch(
-		/Step 1 \(open\) Proof 1 passed.*Step 2.*Also required, proves no step Proof 2 passed/
+		/Step 1 \(open\) Proof 1 Passed.*Step 2.*Also required, proves no step Proof 2 Passed/
 	);
 	const apart = html.slice(html.indexOf('Also required'));
 	expect(html.slice(0, html.indexOf('Also required'))).toContain('class="proof');
@@ -171,7 +171,7 @@ test('a required gate that proves no step stands apart and never looks like a pr
 	expect(css).toMatch(/\.also\[data-state='passed'\] \{\s*--is: var\(--muted\)/);
 	expect(draw({ todos: [todo(1)], gates: [gate(1)] }).seen).toContain('No step has a proof yet.');
 	expect(draw({ gates: [gate(1, { state: 'retired' })] }).seen).toContain(
-		'retired, no longer checked'
+		'Retired, no longer checked'
 	);
 });
 

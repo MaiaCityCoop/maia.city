@@ -8,6 +8,11 @@ export type CheckResult = {
 	rule: string | null;
 	runner: string | null;
 	baseline: number | null;
+	/**
+	 * I-487: the version that ran is the one in question now: the intent's open proposal for that
+	 * check, or without one the version in force. Missing in an answer stored before.
+	 */
+	current?: boolean;
 };
 export type IntentChecks = {
 	/** The general checks: every one of the verification but the intent's own. */

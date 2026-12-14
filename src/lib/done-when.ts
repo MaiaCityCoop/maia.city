@@ -29,7 +29,7 @@ type Step = { todo: Todo; proofs: Proof[] };
  * Todos in order, each followed by its proofs; a proof stands once. A required gate linked to no
  * todo proves no step (it may only satisfy the definition), so it is handed out apart.
  */
-export function doneWhen(todos: Todo[], gates: Proof[]) {
+export function doneWhen(todos: Todo[], gates: Proof[], checks?: IntentChecks) {
 	const left = new Map(gates.filter((g) => g.required).map((g) => [g.id, g]));
 	const steps = todos.map((todo): Step => {
 		const proofs = (todo.proofs ?? []).flatMap((id) => left.get(id) ?? []);
@@ -40,7 +40,7 @@ export function doneWhen(todos: Todo[], gates: Proof[]) {
 		todos.length > WHOLE &&
 		s.todo.done &&
 		!s.todo.dropped &&
-		s.proofs.every((p) => p.pass === true);
+		s.proofs.every((p) => passes(p, checks));
 	return {
 		open: steps.filter((s) => !folds(s)),
 		done: steps.filter(folds),
@@ -52,23 +52,30 @@ export const resultOf = (gate: Proof, checks: IntentChecks | undefined) =>
 	checks?.own.find((r) => r.gate === gate.id);
 
 /**
- * A proof's one state. `pass` is live's word for today's version of the check, the one the progress
- * counts; a pass of an older version is shown as outdated, never as passed.
+ * A proof's one state (I-487). It passed when live says so for the version in force (`pass`), or
+ * when verifying this very commit passed the version in question now: the intent's own proposal,
+ * which comes into force only with its release. A pass of a version replaced since needs a new
+ * check; it is never called a pass.
  */
 export function stateOf(gate: Proof, checks: IntentChecks | undefined) {
 	if (gate.pass === true) return 'passed';
 	const result = resultOf(gate, checks);
 	if (!result) return gate.state === 'retired' ? 'retired' : 'open';
-	return result.passed ? 'outdated' : 'failed';
+	if (!result.passed) return 'failed';
+	return result.current === true ? 'passed' : 'outdated';
 }
 export type ProofState = ReturnType<typeof stateOf>;
 
+/** The one test of a pass: the list, its folding and the page's progress number all ask it. */
+export const passes = (gate: Proof, checks: IntentChecks | undefined) =>
+	stateOf(gate, checks) === 'passed';
+
 export const STATE_WORD: Record<ProofState, string> = {
-	open: 'not checked yet',
-	passed: 'passed',
-	failed: 'failed',
-	outdated: 'passed, checks changed since',
-	retired: 'retired, no longer checked'
+	open: 'Not checked yet',
+	passed: 'Passed',
+	failed: 'Failed',
+	outdated: 'Needs a new check',
+	retired: 'Retired, no longer checked'
 };
 
 /** Why a check failed, in plain words. */
