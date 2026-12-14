@@ -4,9 +4,11 @@
 // proves nothing happened), and the answer carries that intent's unread messages, each once. This
 // is what the maia mod's heartbeat and inbox hook did for a local session only.
 import type { Runtime } from '../adapters';
+import { may } from '../access';
 import type { User } from '../identity';
 import { log } from '../log';
 import { HOLDABLE } from '../intent-lifecycle';
+import { FOR_ANOTHER, FOR_SESSION } from './letters';
 import { LEASE_S } from './intent-edit';
 
 export type BoardMessage = { body: string; sender: string; at: string };
@@ -32,10 +34,15 @@ export async function keepHeld(user: User, runtime: Runtime): Promise<Board | nu
  RETURNING c.intent_id,'I-' || l.seq AS name
  ), messages AS (
  UPDATE inbox m SET read_at=now() FROM held h
- WHERE m.intent_id=h.intent_id AND m.read_at IS NULL
+ WHERE m.intent_id=h.intent_id AND m.read_at IS NULL AND NOT ${FOR_ANOTHER('$1')} AND NOT ${FOR_SESSION('$1')}
  RETURNING h.name,m.body,m.sender,m.at,m.seq
- ) SELECT name,body,sender,at FROM messages ORDER BY seq`,
-			[user.session, LEASE_S, HOLDABLE]
+ ), letters AS (
+ UPDATE inbox m SET read_at=now() FROM intent i
+ WHERE i.id=m.intent_id AND m.read_at IS NULL AND $4 AND ${FOR_SESSION('$1')}
+ RETURNING 'I-' || i.seq AS name,m.body,m.sender,m.at,m.seq
+ ) SELECT name,body,sender,at FROM (SELECT name,body,sender,at,seq FROM messages UNION ALL SELECT name,body,sender,at,seq FROM letters) m ORDER BY seq`,
+			// An assignment names an intent, so only someone who may read intents gets it.
+			[user.session, LEASE_S, HOLDABLE, may(user, 'intent.get')]
 		);
 		if (!read.length) return null;
 		const byIntent = new Map<string, BoardMessage[]>();

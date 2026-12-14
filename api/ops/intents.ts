@@ -24,6 +24,9 @@ import {
 	type Revision
 } from './delivery';
 import { offsetOf, paged, PAGING } from './page';
+import { taskState, underWay } from '../shared';
+import { questionOf } from './questions';
+import { SHORT_SESSION, taskOf, tasksOf, taskView } from './tasks';
 import { names, overlapping, touchesOf } from '../overlaps';
 
 /** I-162: how many free intents of each kind (delegated to Claude, other) intent.queue returns. */
@@ -56,7 +59,7 @@ interface Intent extends Revision {
 
 /** I-8: held claims for the board. No now() in a live query: the client compares expires_at. */
 export const CLAIMS_SQL = `SELECT intent_id, agent, actor, claimed_at, expires_at FROM claim
-	WHERE holder IS NOT NULL ORDER BY intent_id`;
+	WHERE holder IS NOT NULL`;
 const PROGRESS_FROM = `${REVISION_FROM}
  LEFT JOIN delivery.stream stream ON true
  LEFT JOIN delivery.snapshot j ON j.id=d.verified_snapshot AND d.state='verified'
@@ -146,7 +149,7 @@ export async function intentDetail(ctx: OpContext, id: string) {
 			[id]
 		)
 	);
-	const [todos, artifacts, trace, [claim], referenced_by] = await Promise.all([
+	const [todos, artifacts, trace, [claim], referenced_by, task, asked] = await Promise.all([
 		ctx.db.query(
 			`SELECT t.id, t.title, t.done, t.dropped FROM ref r JOIN todo t ON t.id = r.to_id
 					 WHERE r.from_id = $1 AND r.rel = 'todo' ORDER BY r.position`,
@@ -169,7 +172,7 @@ export async function intentDetail(ctx: OpContext, id: string) {
 		),
 		// I-8: who holds the intent now (a lapsed lease holds nothing).
 		ctx.db.query(
-			`SELECT holder AS session, agent, actor, token::int AS token, claimed_at, expires_at
+			`SELECT ${SHORT_SESSION('holder')} AS session, agent, actor, token::int AS token, claimed_at, expires_at
 					 FROM claim WHERE intent_id = $1 AND holder IS NOT NULL AND expires_at > now()`,
 			[id]
 		),
@@ -181,12 +184,18 @@ export async function intentDetail(ctx: OpContext, id: string) {
 					   OR i.id IN (SELECT a.to_id FROM ref a WHERE a.from_id = r.from_id AND a.rel = 'about')
 					 WHERE r.to_id = $1 AND r.rel = 'about' AND i.id <> $1 ORDER BY i.seq`,
 			[id]
-		)
+		),
+		taskOf(ctx, id),
+		questionOf(ctx, id)
 	]);
 	return {
 		...intent,
 		name: `I-${intent.seq}`,
 		claim: claim ?? null,
+		// I-459: who has it, in A2A's states.
+		task: taskView(task),
+		// Who asked the open question, and the answers they suggest.
+		asked,
 		todos,
 		artifacts,
 		trace,
@@ -240,10 +249,23 @@ export const intentOps = [
 				ctx,
 				rows.map((r) => r.id)
 			);
-			const intents = rows.map(({ rank: _rank, ...r }) => ({
-				...r,
-				needs: (waits.get(r.id) ?? []).map((w) => w.name)
-			}));
+			// I-459: what an agent already has is not free.
+			const taken = new Set(
+				(
+					await tasksOf(
+						ctx,
+						rows.map((r) => r.id)
+					)
+				)
+					.filter((t) => underWay(taskState(t)))
+					.map((t) => t.intent_id)
+			);
+			const intents = rows
+				.filter((r) => !taken.has(r.id))
+				.map(({ rank: _rank, ...r }) => ({
+					...r,
+					needs: (waits.get(r.id) ?? []).map((w) => w.name)
+				}));
 			const pending = [...new Set(intents.flatMap((i) => i.needs))];
 			const [held] = intent
 				? await ctx.db.query<{ id: string; name: string; state: string; pr_number: number | null }>(
@@ -260,13 +282,6 @@ export const intentOps = [
 		description: 'A live subscription to the intent board for the browser.',
 		input: z.object({}),
 		run: (ctx) => ctx.live.expose({ sql: BOARD_SQL, params: [] })
-	}),
-	defineOp({
-		name: 'intent.live_claims',
-		kind: 'query',
-		description: 'A live subscription to who holds which intent, for the board.',
-		input: z.object({}),
-		run: (ctx) => ctx.live.expose({ sql: CLAIMS_SQL, params: [] })
 	}),
 	// I-87: the same counts as the board, for callers without a subscription.
 	defineOp({

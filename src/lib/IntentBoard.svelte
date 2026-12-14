@@ -6,7 +6,10 @@
 	import Icon from './Icon.svelte';
 	import SignPolicy from './SignPolicy.svelte';
 	import SignRelease from './SignRelease.svelte';
+	import StartBrake from './StartBrake.svelte';
+	import TaskLine from './TaskLine.svelte';
 	import { Board } from './intents.svelte';
+	import Question from './Question.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
 	import {
@@ -75,6 +78,10 @@
 <div class="intents">
 	{#if board.error || connect.error}
 		<p class="error" role="alert">{board.error ?? connect.error}</p>
+	{/if}
+
+	{#if board.status === 'live'}
+		<StartBrake brake={board.brake} waiting={board.waiting} {now} />
 	{/if}
 
 	{#if board.status === 'live' && decisions.length}
@@ -168,14 +175,6 @@
 							{#if status}
 								<span class="claim text-compact">{status}</span>
 							{/if}
-							{#if board.status === 'live' && i.needs_decision}
-								<span
-									class="decision text-compact"
-									title="Waits for a person's decision (intent.decide)"
-								>
-									<Icon name="stop" size={12} /> Needs a decision: {i.needs_decision}
-								</span>
-							{/if}
 							{#if board.status === 'live' &&
 								!i.phase &&
 								i.pr_number &&
@@ -189,7 +188,9 @@
 									waits for {waitText(i.waits)}
 								</span>
 							{/if}
-							{#if i.delegate_to && !c}
+							{#if board.tasks[i.id]}
+								<TaskLine task={board.tasks[i.id]!} {now} />
+							{:else if i.delegate_to && !c}
 								<span class="claim text-compact">
 									delegated to {i.delegate_to === 'claude' ? 'Claude' : i.delegate_to}
 								</span>
@@ -205,6 +206,11 @@
 
 							<ProgressBar class="bar" value={progress(i.progress ?? NONE)} />
 						</button>
+						{#if i.needs_decision && board.questions[i.id]}
+							{#key board.questions[i.id]!.id}
+								<Question intent={i.id} asked={board.questions[i.id]!} {now} />
+							{/key}
+						{/if}
 					{/each}
 				{/if}
 			</section>
@@ -261,12 +267,6 @@
 		margin: 0.3rem 0 0;
 		padding: 0;
 		list-style: none;
-	}
-	.decision {
-		display: flex;
-		gap: 0.3rem;
-		align-items: baseline;
-		color: var(--red);
 	}
 	.claim {
 		color: var(--amber-ink);

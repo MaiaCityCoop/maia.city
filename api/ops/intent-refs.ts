@@ -14,6 +14,7 @@ import {
 } from './intent-edit';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { offsetOf, paged, PAGING } from './page';
+import { noteTodo } from './task-notes';
 import { transaction } from './tx';
 import { assertRevisionEditable } from './delivery';
 
@@ -102,6 +103,7 @@ export const intentRefOps = [
 					ctx.user.id
 				]);
 				const txid = await link(ctx, owner, 'todo', id);
+				await noteTodo(ctx, await intentsAmong(ctx, [owner]), `Todo added: ${i.title}`);
 				return { id, txid };
 			});
 		}
@@ -123,15 +125,18 @@ export const intentRefOps = [
 			const done = i.drop !== undefined ? true : (i.done ?? null);
 			return editTodo(ctx, i.id, async (ctx, owners) => {
 				if (done === false) for (const id of owners) await assertRevisionEditable(ctx, id);
-				return one(
-					ctx.db.query<Write>(
+				const { title: words, ...write } = await one(
+					ctx.db.query<Write & { title: string }>(
 						`UPDATE todo SET title = coalesce($2, title), done = coalesce($3, done),
 					   dropped = CASE WHEN $4::text IS NOT NULL THEN $4 WHEN $3 IS NOT NULL THEN NULL ELSE dropped END,
 					   updated_at = now()
-					 WHERE id = $1 RETURNING id, ${TXID}`,
+					 WHERE id = $1 RETURNING id, title, ${TXID}`,
 						[i.id, i.title ?? null, done, i.drop ?? null]
 					)
 				);
+				const change = i.drop ? 'dropped' : done ? 'done' : done === false ? 'reopened' : 'renamed';
+				await noteTodo(ctx, owners, `Todo ${change}: ${words}`);
+				return write;
 			});
 		}
 	}),
@@ -144,13 +149,15 @@ export const intentRefOps = [
 		run: (ctx, { id }) =>
 			editTodo(ctx, id, async (t, owners) => {
 				await requireDrop(t, owners);
-				return one(
-					t.db.query<Write>(
+				const { title: words, ...write } = await one(
+					t.db.query<Write & { title: string }>(
 						`WITH unlinked AS (DELETE FROM ref WHERE to_id=$1 OR from_id=$1)
- DELETE FROM todo WHERE id=$1 RETURNING id, ${TXID}`,
+ DELETE FROM todo WHERE id=$1 RETURNING id, title, ${TXID}`,
 						[id]
 					)
 				);
+				await noteTodo(t, owners, `Todo removed: ${words}`);
+				return write;
 			})
 	}),
 

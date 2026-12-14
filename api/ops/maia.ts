@@ -250,7 +250,8 @@ export async function brainWake(ctx: OpContext): Promise<string> {
 
 /** One turn of the tool loop: tools run only on verified answers (I-29), events stream (I-33). */
 async function converse(ctx: OpContext, gateway: AiGateway, context: string, convo: AiMessage[]) {
-	const as = asMaia(ctx.user);
+	// The newest message is the one the person just wrote.
+	const as = { ...asMaia(ctx.user), words: String(convo.at(-1)?.content ?? '') };
 	const run = runTool.bind(null, ctx);
 	const steps: Step[] = [];
 	const receipts: string[] = [];
