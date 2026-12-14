@@ -68,10 +68,42 @@ const literal = (e: ts.Expression): boolean => {
 	return ts.isConditionalExpression(b) && literal(b.whenTrue) && literal(b.whenFalse);
 };
 
-/** The call an expression is handed to as an argument, through parentheses. */
-const callOf = (n: ts.Node): ts.CallExpression | undefined => {
+/**
+ * The outermost expression a value flows into unchanged as text: up through parentheses, any cast
+ * (as, satisfies, <T>, !), a branch of a conditional, either side of a +, the right of a comma and
+ * a method called on it (`...`.trim()).
+ */
+const climb = (n: ts.Node): ts.Node => {
 	let c = n;
-	while (ts.isParenthesizedExpression(c.parent) || ts.isAsExpression(c.parent)) c = c.parent;
+	for (;;) {
+		const up = c.parent;
+		if (
+			ts.isParenthesizedExpression(up) ||
+			ts.isAsExpression(up) ||
+			ts.isSatisfiesExpression(up) ||
+			ts.isTypeAssertionExpression(up) ||
+			ts.isNonNullExpression(up) ||
+			(ts.isConditionalExpression(up) && c !== up.condition) ||
+			(ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.PlusToken) ||
+			(ts.isBinaryExpression(up) &&
+				up.operatorToken.kind === ts.SyntaxKind.CommaToken &&
+				c === up.right)
+		)
+			c = up;
+		else if (
+			ts.isPropertyAccessExpression(up) &&
+			c === up.expression &&
+			ts.isCallExpression(up.parent) &&
+			up.parent.expression === up
+		)
+			c = up.parent;
+		else return c;
+	}
+};
+
+/** The call an expression is handed to as an argument, through everything `climb` passes. */
+const callOf = (n: ts.Node): ts.CallExpression | undefined => {
+	const c = climb(n);
 	const up = c.parent;
 	return ts.isCallExpression(up) && up.arguments.includes(c as ts.Expression) ? up : undefined;
 };
@@ -86,6 +118,25 @@ const head = (e: ts.Expression) => {
 	return undefined;
 };
 
+/** The first part of the + chain an expression stands in, through parentheses and casts. */
+const lead = (n: ts.Node): ts.Expression | undefined => {
+	let c = n;
+	let top: ts.Expression | undefined;
+	for (;;) {
+		const up = c.parent;
+		if (ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.PlusToken) top = up;
+		else if (!ts.isExpression(up) || bare(up) !== bare(c)) break;
+		c = up;
+	}
+	let e = top;
+	while (e) {
+		const b = bare(e);
+		if (!(ts.isBinaryExpression(b) && b.operatorToken.kind === ts.SyntaxKind.PlusToken)) return b;
+		e = b.left;
+	}
+	return undefined;
+};
+
 const found: string[] = [];
 for (const path of files('api', 'scripts', 'mods', 'db', 'src')) {
 	if (!/\.(ts|svelte)$/.test(path) || path.endsWith('.test.ts')) continue;
@@ -94,27 +145,44 @@ for (const path of files('api', 'scripts', 'mods', 'db', 'src')) {
 		found.push(
 			`${path}:${p.line(n)} SQL interpolates \${${what}}: pass the value as a $n parameter, or name a constant SQL fragment in SCREAMING_CASE (rule 19, I-175).`
 		);
+	const checked = new Set<ts.Node>();
 	const holes = (t: ts.TemplateExpression) => {
+		if (checked.has(t)) return;
+		checked.add(t);
 		for (const s of t.templateSpans)
 			if (!constant(s.expression)) hit(t, s.expression.getText(p.sf));
 	};
-	/** A local name handed to a query: the template it was made from. */
-	const handed = (e: ts.Expression) => {
-		const b = bare(e);
-		if (!ts.isIdentifier(b)) return;
-		for (const d of declared(p, b.text))
-			if (
-				ts.isVariableDeclaration(d) &&
-				d.initializer &&
-				ts.isTemplateExpression(bare(d.initializer))
-			)
-				holes(bare(d.initializer) as ts.TemplateExpression);
+	/** Calls `visit` on every node inside `root` whose value flows unchanged into it (`climb`). */
+	const flowing = (root: ts.Node, visit: (n: ts.Node) => void) => {
+		const walk = (n: ts.Node): void => {
+			if (climb(n) === root) visit(n);
+			ts.forEachChild(n, walk);
+		};
+		walk(root);
 	};
+	/**
+	 * A local name handed to a query, and every name it was made from in turn: each template that
+	 * flows unchanged into one of their values is checked for holes.
+	 */
+	const handed = (arg: ts.Expression, seen = new Set<string>()) =>
+		flowing(arg, (n) => {
+			if (!ts.isIdentifier(n) || seen.has(n.text)) return;
+			seen.add(n.text);
+			for (const d of declared(p, n.text)) {
+				if (!ts.isVariableDeclaration(d) || !d.initializer) continue;
+				flowing(d.initializer, (m) => {
+					if (ts.isTemplateExpression(m)) holes(m);
+				});
+				handed(d.initializer, seen);
+			}
+		});
 	each(p, (n) => {
 		if (ts.isTemplateExpression(n)) {
 			const up = n.parent;
 			const tagged = ts.isTaggedTemplateExpression(up) && names(p, up.tag).some((x) => x === 'sql');
-			if (tagged || STATEMENT.test(n.head.text) || runs(p, callOf(n))) holes(n);
+			const first = lead(n);
+			const led = !!first && first !== n && STATEMENT.test(head(first) ?? '');
+			if (tagged || led || STATEMENT.test(n.head.text) || runs(p, callOf(n))) holes(n);
 		} else if (ts.isCallExpression(n) && runs(p, n)) {
 			for (const a of n.arguments) handed(a);
 		} else if (

@@ -324,6 +324,68 @@ describe('nothing the line rules counted is let through', () => {
 			'sql-interpolation'
 		],
 		[
+			'sql: a template followed by satisfies',
+			'api/ops/a.ts',
+			['export const f = (db: any, id: string) => db.query(`id = ${id}` satisfies string);'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template followed by + text',
+			'api/ops/a.ts',
+			["export const f = (db: any, id: string) => db.query(`id = ${id}` + ' LIMIT 1');"],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template followed by !',
+			'api/ops/a.ts',
+			['export const f = (db: any, id: string) => db.query(`id = ${id}`!);'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a method called on a template',
+			'api/ops/a.ts',
+			['export const f = (db: any, id: string) => db.query(`id = ${id}`.trim());'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template cast with <string>',
+			'api/ops/a.ts',
+			['export const f = (db: any, id: string) => db.query(<string>`id = ${id}`);'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template in a conditional branch',
+			'api/ops/a.ts',
+			['export const f = (db: any, id: string) => db.query(id ? `id = ${id}` : `x`);'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template after a statement in a + chain',
+			'api/ops/a.ts',
+			[
+				'export const f = (db: any, id: string) => db.exec(`SELECT 1 FROM t ` + `WHERE id = ${id}`);'
+			],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template handed through two local names',
+			'api/ops/a.ts',
+			[
+				'export const f = (db: any, id: string) => {',
+				'  const w = `id = ${id}`;',
+				'  const w2 = w;',
+				'  return db.query(w2);',
+				'};'
+			],
+			'sql-interpolation'
+		],
+		[
+			'sql: a statement-led + chain with a template, not handed to a call',
+			'api/ops/a.ts',
+			["export const f = (id: string) => 'SELECT * FROM t ' + `WHERE id = ${id}`;"],
+			'sql-interpolation'
+		],
+		[
 			'input: an awaited cast',
 			'api/x.ts',
 			[
@@ -474,6 +536,17 @@ describe('nothing the line rules counted is let through', () => {
 			'sql: words like a statement in an ordinary sentence',
 			'src/lib/x.ts',
 			['export const hint = (n: number) => `Select ${n} files to upload`;'],
+			'sql-interpolation'
+		],
+		[
+			'sql: a template in a condition or as a parameter value is no SQL text',
+			'api/ops/a.ts',
+			[
+				'export const f = (db: any, id: string) => {',
+				'  const w = `${id}`;',
+				"  return db.query(`${id}`.length > 0 ? 'SELECT 1 FROM t WHERE id = $1' : 'SELECT 2', [w, `${id}`]);",
+				'};'
+			],
 			'sql-interpolation'
 		],
 		[
