@@ -32,6 +32,46 @@ export async function registeredPolicy(ctx: DbContext, policy: string) {
 	return restore(registry);
 }
 
+// What the hashes mean, in words. It is part of the digest: words changed after the owner read them
+// are another review, which Live refuses. An installed gate keeps the title its last signature
+// gave it; the path comes from the definition itself.
+async function about(ctx: DbContext, r: Request) {
+	const [intent] = await ctx.db.query<{ name: string; title: string; description: string }>(
+		"select 'I-'||seq as name,title,coalesce(description,'') as description from intent where id=$1",
+		[r.intent]
+	);
+	const [today] = await ctx.db.query<{ checks: number }>(
+		'select cardinality(required) as checks from delivery.policy where digest=$1',
+		[r.previous]
+	);
+	const [tool] = await ctx.db.query<{ runner: string }>(
+		'select runner from delivery.policy_request where id=$1',
+		[r.predecessor]
+	);
+	const gates = await ctx.db.query<{
+		id: string;
+		title: string;
+		renamed: string | null;
+		path: string | null;
+		before: string | null;
+		after: string | null;
+	}>(
+		`select g.id,case when e.before is null then coalesce(a.title,g.title) else g.title end as title,
+ case when e.before is not null and a.title<>g.title then a.title end as renamed,
+ coalesce(a.spec,b.spec)->>'path' as path,b.rule as before,a.rule as after
+ from jsonb_to_recordset($1::jsonb) as e(id uuid,before text,after text) join gate g on g.id=e.id
+ left join gate_def b on b.gate_id=e.id and b.def_hash=e.before
+ left join gate_def a on a.gate_id=e.id and a.def_hash=e.after order by g.seq`,
+		[JSON.stringify(r.changes)]
+	);
+	return {
+		intent: intent ?? null,
+		checks: today?.checks ?? null,
+		tool: tool?.runner ?? null,
+		gates
+	};
+}
+
 async function review(ctx: DbContext, id?: string) {
 	requireLiveDelivery();
 	if (id) await ctx.db.query("select pg_advisory_xact_lock(hashtextextended('delivery.policy',0))");
@@ -46,7 +86,8 @@ async function review(ctx: DbContext, id?: string) {
 	const payload = {
 		...data,
 		checks: verified.required.length,
-		mode: r.rollback ? 'rollback' : r.previous ? 'rotate' : 'install'
+		mode: r.rollback ? 'rollback' : r.previous ? 'rotate' : 'install',
+		about: await about(ctx, r)
 	};
 	const summary = { ...payload, digest: digest('live-policy', payload) };
 	return {
@@ -172,7 +213,8 @@ export const policyOps = [
 	defineOp({
 		name: 'policy.pending',
 		kind: 'query',
-		description: 'Read the exact pending Live verification policy and gate changes.',
+		description:
+			'Read the exact pending Live verification policy and gate changes, with their titles and rules under about.',
 		input: z.strictObject({}),
 		run: pendingPolicy
 	}),

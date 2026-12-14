@@ -157,8 +157,9 @@
 	:global(:root) {
 		--pill-height: 2.75rem;
 		--pill-safe: max(0px, calc(env(safe-area-inset-bottom) - 1rem));
-		/* I-196: the shell's asides, and the room the bottom bar keeps under the content. */
+		/* I-196: the shell's asides (details a fifth wider), and the bottom bar's room. */
 		--aside-width: 17rem;
+		--details-width: 20.4rem;
 		/* I-235: an aside as a drawer on a phone or tablet; its close tab slides to this edge. I-257:
 		   a little wider than the column (80% of a 390 px phone), leaving room for the scrim, back
 		   and the close tab side by side. */

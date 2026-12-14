@@ -111,6 +111,19 @@ async function installPolicy() {
 		checks: 1
 	});
 	expect(review.changes).toContainEqual(expect.objectContaining({ after: first.gate.def_hash }));
+	expect(review.about).toMatchObject({
+		intent: { title: 'Install b' },
+		checks: null,
+		tool: null,
+		gates: [{ id: first.gate.id, title: 'gates/policy-b.test.ts', path: 'gates/policy-b.test.ts' }]
+	});
+	// Words changed after the owner read them are another review.
+	await sql("update gate_def set title='Harmless' where gate_id=$1", [first.gate.id]);
+	await expect(challenge(review)).rejects.toThrow('stale_review');
+	await sql('update gate_def set title=$2 where gate_id=$1', [
+		first.gate.id,
+		review.about.gates[0].title
+	]);
 	expect(await authority()).toEqual([]);
 	await expect(challenge({ ...review, digest: '0'.repeat(64) })).rejects.toThrow('stale_review');
 	await expect(challenge(review)).rejects.toThrow('no_passkeys');

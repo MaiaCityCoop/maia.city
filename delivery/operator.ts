@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Pool } from 'pg';
 import { z } from 'zod';
-import { LIVE_API_URL, LIVE_ORIGIN } from '../api/urls';
+import { LIVE_API_URL } from '../api/urls';
 import { requireActions, trustedCheckout, verifyOrigin } from './actions';
 import { pullLive } from './neon';
 
@@ -31,7 +31,6 @@ export function proposal(settings: NodeJS.ProcessEnv, runner: string, stream?: S
 // Public Actions logs need the commitment, never the detailed Live change list.
 export function reviewPins(review: Awaited<ReturnType<typeof import('./policy').stagePolicy>>) {
 	const { id, base, runner, policy, previous, mode, checks, changes, digest } = review;
-	const reviewUrl = `${LIVE_ORIGIN}/login/activate/#review=${digest}`;
 	return {
 		id,
 		base,
@@ -41,8 +40,7 @@ export function reviewPins(review: Awaited<ReturnType<typeof import('./policy').
 		mode,
 		checks,
 		changes: changes.length,
-		digest,
-		reviewUrl
+		digest
 	};
 }
 

@@ -1,13 +1,13 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
-	import AsideSection from './shell/AsideSection.svelte';
 	import type { Todo } from './intents.svelte';
 
 	let { todos, done }: { todos: Todo[]; done: number } = $props();
 </script>
 
-<AsideSection heading="Todos">
+<section class="card record" aria-label="Todos">
 	<div class="record-head">
+		<h3 class="eyebrow">Todos</h3>
 		<span class="numeral">{done}<small class="text-md">/{todos.length}</small></span>
 	</div>
 	<ul class="todos list text-copy">
@@ -29,7 +29,7 @@
 			<li class="empty flush">No todos yet.</li>
 		{/each}
 	</ul>
-</AsideSection>
+</section>
 
 <style>
 	.numeral {

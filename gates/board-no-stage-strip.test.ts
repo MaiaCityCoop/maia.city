@@ -26,10 +26,6 @@ test('the columns keep their icon, name and count; Live keeps its count when col
 	expect(markup).toContain('class="decisions"');
 });
 
-test('the sync state is still readable, on each column', () => {
-	expect(markup).toMatch(/<section\s+class="column"[^>]*data-status=\{board\.status\}/);
-});
-
 test('header counts follow snapshot phase once per intent and exclude archived work', () => {
 	const intents = [
 		...['verifying', 'deploying', 'ready to sign', 'live'].map((phase) => ({

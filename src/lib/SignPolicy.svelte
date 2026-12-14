@@ -1,163 +1,149 @@
 <script lang="ts">
+	// A change to the checks every release must pass, signed on the board like a release. It says in
+	// words what stops, changes and starts being checked; the exact hashes are one tap away. Live
+	// binds the passkey to the digest of the review shown here and refuses any other.
 	import { startAuthentication } from '@simplewebauthn/browser';
-	import { ENV_NAME } from './api';
-	import { action, op } from './data.svelte';
+	import { ApiError, ENV_NAME } from './api';
+	import { action, op, query } from './data.svelte';
+	import { changeGroups, checkCode, effect, headline, refusal, type Policy } from './policy-card';
 
-	type Policy = {
-		id: string;
-		intent: string | null;
-		predecessor: string | null;
-		rollback: string | null;
-		digest: string;
-		base: string;
-		runner: string;
-		policy: string;
-		previous: string | null;
-		mode: 'install' | 'rotate' | 'rollback';
-		checks: number;
-		changes: { id: string; name: string; before: string | null; after: string | null }[];
-	};
-
+	const waiting = query(
+		() => (ENV_NAME === 'live' ? op<Policy | null>('policy.pending') : Promise.resolve(null)),
+		{ every: 60_000 }
+	);
 	let dialog = $state<HTMLDialogElement>();
-	let pending = $state.raw<Policy | null>(null);
+	/** What the owner reads: a later request never changes it under the passkey. */
+	let shown = $state.raw<Policy | null>(null);
 	let note = $state('');
-	let receipt = $state('');
-	const linkedDigest = () => /^#review=([a-f0-9]{64})$/.exec(location.hash)?.[1];
-	let expected = $state<string>();
-	const matches = $derived(!!expected && expected === pending?.digest);
-	function requireLink() {
-		if (!matches || expected !== linkedDigest()) {
-			expected = undefined;
-			throw new Error('Review link changed. Reopen the policy review.');
-		}
-	}
-	const review = action(async (selected?: Policy) => {
+	/** What went wrong with this reading; opening again starts clean. */
+	let problem = $state('');
+	const UNKNOWN =
+		'No answer came back. Close this: the board shows the change again if it is not signed.';
+
+	function open() {
 		note = '';
-		receipt = '';
-		if (!selected) {
-			expected = linkedDigest();
-			pending = null;
-			if (!dialog) return;
-			dialog.showModal();
-			dialog.scrollTop = 0;
-			pending = await op<Policy | null>('policy.pending');
-			if (!pending) note = 'No policy is waiting for review.';
-			return;
-		}
-		if (selected !== pending) return;
-		requireLink();
+		problem = '';
+		shown = waiting.value ?? null;
+		if (!shown || !dialog) return;
+		dialog.showModal();
+		dialog.scrollTop = 0;
+	}
+	const signing = action(async (selected: Policy) => {
 		const { id, digest } = selected;
-		const optionsJSON = await op<
-			Parameters<typeof startAuthentication>[0]['optionsJSON'] & { digest: string }
-		>('policy.challenge', { id, digest });
-		requireLink();
-		if (optionsJSON.digest !== digest) {
-			pending = null;
-			throw new Error('Challenge digest mismatch. Reopen the policy review.');
+		problem = '';
+		let sent = false;
+		try {
+			const optionsJSON = await op<
+				Parameters<typeof startAuthentication>[0]['optionsJSON'] & { digest: string }
+			>('policy.challenge', { id, digest });
+			if (optionsJSON.digest !== digest) throw new ApiError('', 400, 'stale_review');
+			const response = await startAuthentication({ optionsJSON }).catch((e: unknown) => {
+				const canceled = e instanceof Error && e.name === 'NotAllowedError';
+				problem = `The passkey was ${canceled ? 'not confirmed' : 'not available'}. Nothing was signed.`;
+				return null;
+			});
+			if (!response) return;
+			sent = true;
+			const result = await op<{ receipt: string }>('policy.sign', { id, response });
+			shown = null;
+			if (/^[a-f0-9]{64}$/.test(result?.receipt ?? ''))
+				note = 'Signed. The new checks apply from the next release on.';
+			else problem = UNKNOWN;
+		} catch (e) {
+			// Once sent, a lost answer is read back from Live, never signed a second time.
+			shown = null;
+			const refused = e instanceof ApiError ? refusal(e.code, e.status) : null;
+			problem = refused ?? (sent ? UNKNOWN : 'Live did not answer. Nothing was signed.');
 		}
-		const response = await startAuthentication({ optionsJSON });
-		requireLink();
-		// Once submitted, a lost response must be reconciled before another review.
-		pending = null;
-		note = 'Check the signed policy in Live before starting another review.';
-		const result = await op<{ receipt: string }>('policy.sign', { id, response });
-		if (typeof result?.receipt !== 'string' || !/^[a-f0-9]{64}$/.test(result.receipt))
-			throw new Error('Missing policy receipt.');
-		receipt = result.receipt;
-		note = 'Policy signed. Release approval is separate.';
 	});
+	function close() {
+		dialog?.close();
+		void waiting.reload();
+	}
 </script>
 
-<svelte:window
-	onhashchange={() => {
-		if (linkedDigest() !== expected) expected = undefined;
-	}}
-/>
-
-{#if ENV_NAME === 'live'}
-	<button type="button" class="review text-sm" disabled={review.busy} onclick={() => review.run()}>
-		Review policy
+{#if waiting.error}
+	<p role="alert" class="error">{waiting.error}</p>
+{/if}
+{#if waiting.value}
+	<button type="button" class="review text-sm" disabled={signing.busy} onclick={open}>
+		Review change to the checks
 	</button>
-	<dialog
-		class="radius-card"
-		bind:this={dialog}
-		aria-labelledby="policy-title"
-		oncancel={(e) => {
-			if (review.busy) e.preventDefault();
-		}}
-	>
-		<button type="button" class="close" disabled={review.busy} onclick={() => dialog?.close()}>
-			Close
+{/if}
+<dialog
+	class="radius-card"
+	bind:this={dialog}
+	aria-labelledby="policy-title"
+	oncancel={(e) => {
+		e.preventDefault();
+		if (!signing.busy) close();
+	}}
+>
+	<button type="button" class="close" disabled={signing.busy} onclick={close}>Close</button>
+	<h2 id="policy-title">Change to the checks</h2>
+	{#if shown}
+		{@const selected = shown}
+		{#if selected.about.intent}
+			<p><strong>{selected.about.intent.name} · {selected.about.intent.title}</strong></p>
+			{#if selected.about.intent.description}
+				<p>{selected.about.intent.description}</p>
+			{/if}
+		{/if}
+		<p>{headline(selected)}</p>
+		<p class="meta">{effect(selected)}</p>
+		{#each changeGroups(selected) as group (group.heading)}
+			<section aria-label={group.heading}>
+				<h3 class="text-md" class:stops={group.stops}>{group.heading}</h3>
+				<ul>
+					{#each group.items as item (item.name)}
+						<li>
+							<span>{item.title}</span>
+							<div class="meta text-sm">{item.name} {item.path}</div>
+							{#each item.notes as line (line)}
+								<div class="text-sm">{line}</div>
+							{/each}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/each}
+		<button
+			type="button"
+			class="primary"
+			disabled={signing.busy}
+			onclick={() => signing.run(selected)}
+		>
+			{signing.busy ? 'Signing…' : 'Sign with passkey'}
 		</button>
-		<h2 id="policy-title">Verification policy</h2>
-		{#if pending}
-			{@const selected = pending}
-			<p>
-				<strong>Policy {selected.mode}</strong> · {selected.checks} checks ·
-				{selected.changes.length} changes ·
-				<strong class="retire">
-					{selected.changes.filter((c) => c.after === null).length} retirements
-				</strong>
-			</p>
-			<p>Signing installs this verification policy on Live. It never deploys code.</p>
-			<dl>
+		<details>
+			<summary class="text-sm">Technical details · {checkCode(selected.digest)}</summary>
+			<dl class="text-sm">
 				{#each Object.entries({
-					Request: selected.id,
-					Intent: selected.intent ?? 'None',
-					'Predecessor request': selected.predecessor ?? 'None',
-					'Rollback request': selected.rollback ?? 'None',
+					'Review digest': selected.digest,
+					Policy: selected.policy,
+					Previous: selected.previous ?? 'None',
 					Base: selected.base,
 					Runner: selected.runner,
-					Previous: selected.previous ?? 'None',
-					Policy: selected.policy,
-					'Review digest': selected.digest
+					Request: selected.id,
+					'Predecessor request': selected.predecessor ?? 'None',
+					'Rollback request': selected.rollback ?? 'None'
 				}) as [label, value]}
 					<dt>{label}</dt>
 					<dd><code>{value}</code></dd>
 				{/each}
-			</dl>
-			<ol>
-				{#each selected.changes as change}
-					<li>
-						<strong class:retire={change.after === null}>
-							{change.after === null ? 'Retire' : change.before === null ? 'Add' : 'Update'}
-							{change.name}
-						</strong>
-						<div>Gate ID <code>{change.id}</code></div>
-						{#if change.before !== null}
-							<div>Before <code>{change.before}</code></div>
-						{/if}
-						{#if change.after !== null}
-							<div>After <code>{change.after}</code></div>
-						{/if}
-					</li>
+				{#each selected.changes as change (change.id)}
+					<dt>{change.name}</dt>
+					<dd><code>{change.before ?? 'None'}</code> to <code>{change.after ?? 'None'}</code></dd>
 				{/each}
-			</ol>
-			<p role="status" class:retire={!matches}>
-				{matches
-					? 'Review digest matches the operator link.'
-					: 'Open the trusted operator link on Live and review the policy again. The review digest is missing or does not match.'}
-			</p>
-			<button
-				type="button"
-				class="primary"
-				disabled={review.busy || !matches}
-				onclick={() => review.run(selected)}
-			>
-				{review.busy ? 'Signing…' : 'Sign policy with passkey'}
-			</button>
-		{:else}
-			<p role="status">{review.busy ? (note ? 'Signing…' : 'Loading policy…') : note}</p>
-		{/if}
-		{#if receipt}
-			<p>Save this receipt for the operator to compare with Live.</p>
-			<code>{receipt}</code>
-		{/if}
-		{#if review.error}
-			<p role="alert" class="error">{review.error}</p>
-		{/if}
-	</dialog>
-{/if}
+			</dl>
+		</details>
+	{:else if note}
+		<p role="status">{note}</p>
+	{/if}
+	{#if problem}
+		<p role="alert" class="error">{problem}</p>
+	{/if}
+</dialog>
 
 <style>
 	.review {
@@ -165,7 +151,7 @@
 		margin-bottom: 0.4rem;
 	}
 	dialog {
-		width: min(44rem, 92vw);
+		width: min(40rem, 92vw);
 		max-height: 85dvh;
 		background: var(--card);
 		color: var(--ink);
@@ -179,17 +165,35 @@
 	.close {
 		float: right;
 	}
-	dt {
-		font-weight: 700;
+	.meta {
+		color: var(--muted);
 	}
-	dd {
-		margin: 0 0 0.45rem;
+	h3 {
+		margin: 1rem 0 0.3rem;
+	}
+	ul {
+		margin: 0 0 1rem;
+		padding: 0;
+		list-style: none;
 	}
 	li {
 		border-top: 1px solid var(--line);
-		padding: 0.55rem 0;
+		padding: 0.5rem 0;
 	}
-	.retire {
+	.stops {
 		color: var(--red);
+	}
+	details {
+		margin-top: 1rem;
+	}
+	summary {
+		color: var(--muted);
+		cursor: pointer;
+	}
+	dt {
+		font-weight: 600;
+	}
+	dd {
+		margin: 0 0 0.4rem;
 	}
 </style>

@@ -75,8 +75,8 @@
 	onMount(() => {
 		void load.run();
 	});
-	// I-196: the intent's name and title are the top bar; its facts, todos, gates and artifacts the
-	// right aside.
+	// I-196: the intent's name and title are the top bar; its facts, gates and artifacts the
+	// right aside; its todos stand above the goal.
 	useShell(() => ({
 		title: intent ? `${intent.name} · ${intent.title}` : name,
 		back: { to: 'intents', onclick: onClose },
@@ -121,6 +121,7 @@
 		</div>
 	</section>
 
+	<IntentTodos todos={intent.todos} done={counts.done} />
 	<IntentNotes {intent} />
 {:else if !load.error}
 	<p class="empty flush" role="status">Loading...</p>
@@ -162,7 +163,6 @@
 				{ label: 'Merged', value: !intent.phase && intent.merge_sha ? mergeLink : '' }
 			]}
 		/>
-		<IntentTodos todos={intent.todos} done={counts.done} />
 		<AsideSection heading="Gates by Skill">
 			{#each skillGroups as group (group.skill)}
 				<details class="skill">
