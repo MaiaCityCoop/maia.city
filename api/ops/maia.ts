@@ -20,14 +20,16 @@ import {
 import {
 	changeNote,
 	changesOf,
-	claimsAction,
-	NO_CHANGE_REPLY,
+	inventedIn,
+	NO_REFUSAL_RAN,
 	stripToolLines,
+	toldInstead,
 	trueTitles,
-	WITHDRAWN_PAST
+	WITHDRAWN_PAST,
+	WITHDRAWN_REFUSAL
 } from '../maia-ground';
 import { PROMPTS } from '../prompts';
-import { maiaToolsFor, ops, runCalls, type Step, titleOf } from './maia-tools';
+import { maiaToolsFor, numbersOf, ops, runCalls, type Step, titleOf } from './maia-tools';
 import { defineOp, OpError, type OpContext } from './registry';
 import { offsetOf, paged, PAGING } from './page';
 
@@ -154,14 +156,16 @@ const asContext = (t: Turn): AiMessage => ({
 });
 
 /**
- * Her past answer as she sees it: one that claimed a change no step made is replaced by a
- * withdrawal (I-85), so she stops imitating it. Steps from before I-55 carry no record of what
+ * Her past answer as she sees it: one that claimed a change no step made (I-85), or a refusal no
+ * call got (I-450), is replaced by a withdrawal, so she stops imitating it. Steps from before I-55 carry no record of what
  * changed; those answers are left as they are.
  */
 const pastAnswer = (t: Turn) => {
 	const steps = t.steps ?? [];
 	const known = steps.every((s) => Array.isArray(s.changed));
-	if (known && !changedIn(steps).length && claimsAction(t.content)) return WITHDRAWN_PAST;
+	const invented = known && inventedIn(t.content, steps);
+	if (invented === 'refusal') return WITHDRAWN_REFUSAL;
+	if (invented && !changedIn(steps).length) return WITHDRAWN_PAST;
 	return stripToolLines(t.content);
 };
 
@@ -267,8 +271,8 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 		const saved = changedIn(steps).some((c) => c.startsWith('brain.capture'));
 		return { reply: saved ? `${reply}\n\n${SAVED_NOTE}` : reply, ...record() };
 	};
-	/** Set after one claim with no call: the next answer must call a tool (I-85). */
-	let pressed = false;
+	/** Set after one invented report: the next answer must call a tool (I-85, I-450). */
+	let pressed: 'action' | 'refusal' | null = null;
 	let toolChoice: 'required' | undefined;
 	// I-182 (rules 54, 55): the turn's steps and tokens are bounded, whatever the model asks.
 	const limit = budget(config.ai.budgets.maiaTurn);
@@ -279,7 +283,7 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 			db: ctx.db,
 			gateway,
 			prompt: PROMPTS.maiaRole,
-			context,
+			context: pressed === 'refusal' ? context + NO_REFUSAL_RAN : context,
 			messages: convo,
 			tools: maiaToolsFor(as),
 			budget: limit,
@@ -305,15 +309,17 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 		const calls = answer.message.tool_calls ?? [];
 		if (!calls.length) {
 			const text = answer.message.content ?? '';
-			// I-85: a claim with no change behind it is never shown. Asked once more with a tool
-			// required; claimed again with still nothing changed, the admin is told so.
-			if (changedIn(steps).length || !claimsAction(text)) return done(text);
+			// I-85, I-450: an invented report is never shown. She is asked once more, a tool required,
+			// unless something changed (nothing is done twice); then the admin is told what ran.
+			const changes = changedIn(steps);
+			const invented = inventedIn(text, steps, await numbersOf(as, text, changes, ctx));
+			if (!invented) return done(text);
 			emit('withdrawn', { round });
-			if (pressed) {
-				emit('text-delta', { round, text: NO_CHANGE_REPLY });
-				return done(NO_CHANGE_REPLY);
+			if (pressed || changes.length) {
+				emit('text-delta', { round, text: toldInstead(invented, changes) });
+				return done(toldInstead(invented, changes));
 			}
-			pressed = true;
+			pressed = invented;
 			toolChoice = 'required';
 			convo.push(answer.message, note(PROMPTS.maiaNudge));
 			continue;
