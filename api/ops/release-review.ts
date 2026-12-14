@@ -38,7 +38,10 @@ export function principlesOf(goal: string): string | null {
 /** I-272: what each intent carries beyond the signed record, for the person reviewing it. */
 const REVIEW_COLUMNS = `i.id, i.goal, i.created_at,
 	(SELECT coalesce(json_agg(json_build_object('name', 'G-' || g.seq, 'rule', d.rule,
-	        'tolerance', d.tolerance, 'prev_rule', p.rule, 'prev_tolerance', p.tolerance) ORDER BY g.seq), '[]')
+	        'tolerance', d.tolerance, 'prev_rule', p.rule, 'prev_tolerance', p.tolerance,
+	        'security_changed', c.prev_state = 'active' AND c.def_hash <> c.prev_def_hash
+	          AND EXISTS (SELECT 1 FROM skill s WHERE s.id = g.skill_id AND s.name = 'Security'))
+	        ORDER BY g.seq), '[]')
 	   FROM gate_change c JOIN gate g ON g.id = c.gate_id
 	   LEFT JOIN gate_def d ON d.gate_id = c.gate_id AND d.def_hash = c.def_hash
 	   LEFT JOIN gate_def p ON p.gate_id = c.gate_id AND p.def_hash = c.prev_def_hash
@@ -57,6 +60,8 @@ type Rules = {
 	tolerance: number | null;
 	prev_rule: string | null;
 	prev_tolerance: number | null;
+	/** I-451: an active Security gate got a new definition. Its rule can read the same while its source holds less. */
+	security_changed: boolean | null;
 };
 type ReviewRow = {
 	id: string;
@@ -126,7 +131,8 @@ export async function reviewed(ctx: OpContext, intents: Shown[]) {
 						...g,
 						rule: x?.rule ?? null,
 						prev_rule: x?.prev_rule ?? null,
-						loosens: !!x && loosens(x)
+						loosens: !!x && loosens(x),
+						security_changed: !!x?.security_changed
 					};
 				}),
 				areas: paths ? riskAreas(paths) : null,

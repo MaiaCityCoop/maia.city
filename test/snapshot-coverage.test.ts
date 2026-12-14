@@ -30,7 +30,12 @@ test('admission requires exact signed coverage and freezes requirements until th
 	const path = 'gates/required.ts';
 	const required = await activeGate(
 		actors.admin,
-		gateDef(path, { runner: 'metric', rule: '<= 10', tolerance: 0.1, spec: { path, name: 'size' } })
+		gateDef(path, {
+			runner: 'metric',
+			rule: '<= 10',
+			tolerance: 0.05,
+			spec: { path, name: 'size' }
+		})
 	);
 	const manual = await activeGate(actors.admin, gateDef('review/manual', { runner: 'manual' }));
 	const { id: intent } = await run('intent.create', {

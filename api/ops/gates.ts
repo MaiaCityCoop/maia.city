@@ -110,6 +110,9 @@ type Def = {
 	source_hash: string;
 };
 
+/** I-451: the most ratchet slack a gate may start with. No later version can raise it. */
+const TOLERANCE_CAP = 0.05;
+
 /** A new version may never loosen the active rule, however it is activated (I-6). */
 async function refuseLooser(ctx: OpContext, id: string, next: Def) {
 	const [cur] = await ctx.db.query<Def>(
@@ -117,6 +120,8 @@ async function refuseLooser(ctx: OpContext, id: string, next: Def) {
 		 WHERE g.id = $1 AND g.state = 'active'`,
 		[id]
 	);
+	if (!cur && next.tolerance > TOLERANCE_CAP)
+		throw new OpError(400, `tolerance_cap: a new gate takes at most ${TOLERANCE_CAP}`);
 	if (
 		cur &&
 		cur.def_hash !== next.def_hash &&
@@ -198,8 +203,8 @@ export const gateOps = [
 					(!g.id && (await isBrainIntent(ctx, intent)) ? 'Brain' : undefined);
 				const skill = ownedBy(owner, g.skill);
 				// A proposal leaves an existing gate as it is until its PR merges.
-				if (g.id) await refuseLooser(ctx, id, { ...def, def_hash });
-				else {
+				await refuseLooser(ctx, id, { ...def, def_hash });
+				if (!g.id) {
 					await ctx.db.query(
 						`INSERT INTO gate (id, title, description, runner, spec, rule, strength, scope, owner, skill_id, state)
 					 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT id FROM skill WHERE name = $10), 'draft')`,
