@@ -1,0 +1,1 @@
+var e=[`memories`,`beliefs`,`journal`,`notes`,`handoffs`],t=[`log`,`questions`,`hours`,`settings`];function n(n){let r=new URLSearchParams(n),i=r.get(`k`);return{kind:i&&(e.includes(i)||t.includes(i))?i:`memories`,memory:r.get(`m`)}}export{n,t};
