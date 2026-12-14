@@ -19,12 +19,8 @@ Object.assign(process.env, {
 	RP_ID: 'localhost',
 	BETTER_AUTH_SECRET: crypto.randomUUID() + crypto.randomUUID()
 });
-const { startLocal } = await import('../api/local');
-const local = await startLocal({
-	dataDir: 'memory://',
-	apiUrl: BASE,
-	filesDir: `/tmp/maia-agent-live-${process.pid}`
-});
+const { startTestLocal } = await import('./helpers/local');
+const local = await startTestLocal('agent-live');
 app = (await import('../api/index')).app;
 const { auth } = await import('../api/auth');
 const { config } = await import('../api/config');
@@ -34,7 +30,7 @@ const user = await ctx.internalAdapter.createUser(
 	{ name: 'Ada', email: 'ada@example.org' },
 	{ method: 'passkey' }
 );
-await local.adapters.db.pool.query(
+await local.sql(
 	`INSERT INTO account_role (user_id, role) VALUES ($1, 'admin')
 	 ON CONFLICT (user_id) DO UPDATE SET role = 'admin'`,
 	[user.id]
