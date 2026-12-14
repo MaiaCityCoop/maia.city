@@ -65,15 +65,11 @@ test('the app registry, the dashboard and the view say Skills and list gates by 
 	expect(lib).toMatch(/\{#each groups as group/);
 });
 
-test('the intent page groups its gates and the global guidelines by Skill, collapsible, own gates marked', async () => {
+test('the intent page lists no gates by Skill; intent.get hands each gate its Skill', async () => {
+	// I-463: its own gates stand in Done when, the general checks are one line there.
 	const detail = readFileSync('src/lib/IntentDetail.svelte', 'utf8');
-	expect(detail).toMatch(/import \{[^}]*SKILLS[^}]*\} from '\.\.\/\.\.\/api\/shared'/);
-	expect(detail).toMatch(/<details class="skill"/);
-	expect(detail).toMatch(
-		/<summary>[\s\S]*group\.skill[\s\S]*group\.gates\.length[\s\S]*<\/summary>/
-	);
-	expect(detail).toMatch(/class:pass=\{group\.state === 'pass'\}/);
-	expect(detail).toMatch(/class:own=\{g\.required\}/);
+	expect(detail).toMatch(/<DoneWhen /);
+	expect(detail).not.toMatch(/SKILLS|GateRow|intent\??\.gates/);
 	// intent.get hands each gate its Skill.
 	const g = await gate('on-an-intent');
 	await run('gate.skill', { gate: g.id, skill: 'Intent' });
