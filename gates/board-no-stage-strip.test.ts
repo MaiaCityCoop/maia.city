@@ -51,15 +51,17 @@ test('header counts follow snapshot phase once per intent and exclude archived w
 	expect(counts(false)).toEqual([
 		['Ideas', 1],
 		['Building', 1],
-		['Verifying', 2],
-		['Ready to sign', 1],
+		['Verifying', 1],
+		['Proposal', 1],
+		['Shipping', 1],
 		['Live', 2]
 	]);
 	expect(counts(true)).toEqual([
 		['Ideas', 0],
 		['Building', 2],
-		['Verifying', 2],
-		['Ready to sign', 1],
+		['Verifying', 1],
+		['Proposal', 1],
+		['Shipping', 1],
 		['Live', 2]
 	]);
 });

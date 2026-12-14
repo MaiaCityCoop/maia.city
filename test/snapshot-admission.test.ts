@@ -387,12 +387,12 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await expect(submitFixed(restored.review)).rejects.toThrow('refresh_unavailable');
 	expect(await effective()).toEqual(latest);
 	expect(await staged()).toEqual(original);
-	await board('deploying', 'verified', 'merged');
+	await board('deploying', 'verified', 'shipping');
 	expect(await waiting()).toHaveLength(1);
 	await expect(
 		sql('select delivery.observe($1,$2,$3,$4)', [id, candidate, bundle, '9'.repeat(64)])
 	).rejects.toThrow('unexpected deployment');
-	await board('deploying', 'verified', 'merged');
+	await board('deploying', 'verified', 'shipping');
 	expect(await waiting()).toHaveLength(1);
 	await sql('select delivery.observe($1,$2,$3,$4)', [id, tip, bundle, '9'.repeat(64)]);
 	await board('live', 'verified', 'live');

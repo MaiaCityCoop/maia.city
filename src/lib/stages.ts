@@ -41,8 +41,9 @@ export const COLUMNS = Object.keys(COLUMN_LABEL) as Column[];
 export const COLUMN_HINT: Record<Column, string> = {
 	idea: 'Unclaimed ideas, including delegated work.',
 	working: 'Being defined or built.',
-	merged: 'Checking changes or confirming a signed deployment.',
+	merged: 'Being checked, then installed and tested on next.',
 	proposal: STATE_HINT.proposal,
+	shipping: 'Signed. Live is installing and confirming it.',
 	live: STATE_HINT.live
 };
 
