@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { SHARES } from '../delivery/verify';
 import { releaseFixture } from './helpers/release-fixture';
 
 test('only an exact committed verdict suppresses reject, including a red that still fails CI', () => {
@@ -12,13 +13,20 @@ test('only an exact committed verdict suppresses reject, including a red that st
 	try {
 		mkdirSync(join(dir, 'evidence'));
 		writeFileSync(join(dir, 'evidence/release.tar'), releaseFixture(candidate));
-		writeFileSync(join(dir, 'evidence/readings.json'), JSON.stringify([{ key, value: 0 }]));
+		const readings = (at: string, shard: string) => {
+			mkdirSync(join(dir, at), { recursive: true });
+			writeFileSync(join(dir, at, 'readings.json'), JSON.stringify([{ key: shard, value: 0 }]));
+		};
+		const keys = [key, ...SHARES.map((n) => String(n).repeat(64))];
+		keys.forEach((k, n) => readings(n ? `shards/snapshot-readings-${n}` : 'evidence', k));
+		const all = (value: unknown) => Object.fromEntries(keys.map((k) => [k, value]));
 		// Isolate the transport in this subprocess. No credentials or external endpoints.
 		writeFileSync(
 			join(dir, 'transport.js'),
 			`
 			globalThis.fetch = async (url, init) => {
 				if (url.startsWith('https://issuer.invalid/')) return Response.json({value:'fixture'});
+				if (url.endsWith('/jobs/advance')) return new Response('{}');
 				if (url !== 'https://live.invalid/ci/snapshot.report') throw Error('unexpected endpoint');
 				console.log(JSON.parse(init.body).failure ?? 'report');
 				return Response.json(JSON.parse(process.env.REPLY), { status: Number(process.env.STATUS) });
@@ -51,12 +59,20 @@ test('only an exact committed verdict suppresses reject, including a red that st
 					}
 				}
 			);
-			expect(result.stdout.toString()).toBe('report\n');
+			expect(
+				result.stdout
+					.toString()
+					.split('\n')
+					.filter((l) => /^(report|verification)$/.test(l))
+			).toEqual(['report']);
 			return { code: result.exitCode, recorded: readFileSync(output, 'utf8') };
 		};
-		expect(report({ [key]: true })).toEqual({ code: 0, recorded: 'recorded=true\n' });
-		expect(report({ [key]: false })).toEqual({ code: 1, recorded: 'recorded=true\n' });
-		for (const reply of [{}, { other: true }, { [key]: false, extra: true }, { [key]: 'false' }])
+		expect(report(all(true))).toEqual({ code: 0, recorded: 'recorded=true\n' });
+		expect(report({ ...all(true), [key]: false })).toEqual({
+			code: 1,
+			recorded: 'recorded=true\n'
+		});
+		for (const reply of [{}, { ...all(true), other: true }, { [key]: false }, all('false')])
 			expect(report(reply)).toEqual({ code: 1, recorded: '' });
 		expect(report({ [key]: false }, 409)).toEqual({ code: 1, recorded: '' });
 	} finally {

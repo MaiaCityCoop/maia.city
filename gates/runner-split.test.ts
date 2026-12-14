@@ -10,7 +10,15 @@ const inputs = { snapshot: input, candidate: input, manifest: input };
 const read = { contents: 'read' };
 const oidc = { ...read, 'id-token': 'write' };
 const candidate = `\${{ inputs.candidate }}`;
+// One assignment on eight runners. Each shard's artifact ID comes from its own job, so no other job's
+// upload can stand in for it, and the report takes all eight or none.
+const shards = [0, 1, 2, 3, 4, 5, 6, 7];
 const evidence = `\${{ needs.measure.outputs.evidence }}`;
+const others = shards
+	.slice(1)
+	.map((n) => `\${{ needs.measure.outputs.evidence_${n} }}`)
+	.join(',');
+const shard = `\${{ matrix.shard }}`;
 const run = (phase: string) => ({ run: `bun --no-env-file runner/delivery/runner.ts ${phase}` });
 const checkout = 'actions/checkout@v4';
 const trusted = [
@@ -31,7 +39,6 @@ const jobs = {
 	},
 	quality: {
 		if: main,
-		needs: 'plan',
 		permissions: read,
 		uses: './.github/workflows/ci.yml',
 		with: { candidate }
@@ -40,7 +47,10 @@ const jobs = {
 		...hosted,
 		if: main,
 		needs: 'plan',
-		outputs: { evidence: `\${{ steps.evidence.outputs.artifact-id }}` },
+		strategy: { matrix: { shard: shards } },
+		outputs: Object.fromEntries(
+			shards.map((n) => [n ? `evidence_${n}` : 'evidence', `\${{ steps.shard.outputs.id_${n} }}`])
+		),
 		steps: [
 			...trusted,
 			{
@@ -48,8 +58,19 @@ const jobs = {
 				with: { path: 'ws', ref: candidate, 'persist-credentials': false, 'fetch-depth': 2 }
 			},
 			{ uses: 'actions/download-artifact@v4', with: { name: 'snapshot-plan' } },
-			{ ...run('measure'), env: { MAIA_GATE_SANDBOX: '1' } },
-			{ id: 'evidence', ...upload('snapshot-evidence', 'evidence') }
+			{ ...run('measure'), env: { MAIA_GATE_SANDBOX: '1', SHARD: shard } },
+			{
+				id: 'evidence',
+				...upload(
+					`\${{ matrix.shard == 0 && 'snapshot-evidence' || format('snapshot-readings-{0}', matrix.shard) }}`,
+					'evidence'
+				)
+			},
+			{
+				id: 'shard',
+				run: 'echo "id_$SHARD=$EVIDENCE_ID" >> "$GITHUB_OUTPUT"',
+				env: { SHARD: shard, EVIDENCE_ID: `\${{ steps.evidence.outputs.artifact-id }}` }
+			}
 		]
 	},
 	report: {
@@ -60,10 +81,17 @@ const jobs = {
 		outputs: { recorded: `\${{ steps.submit.outputs.recorded }}` },
 		steps: [
 			...trusted,
-			{ env: { EVIDENCE_ID: evidence }, run: '[[ "$EVIDENCE_ID" =~ ^[1-9][0-9]*$ ]]' },
+			{
+				env: { EVIDENCE_IDS: `${evidence},${others}` },
+				run: '[[ "$EVIDENCE_IDS" =~ ^[1-9][0-9]*(,[1-9][0-9]*){7}$ ]]'
+			},
 			{
 				uses: 'actions/download-artifact@v4',
 				with: { 'artifact-ids': evidence, 'merge-multiple': true, path: 'evidence' }
+			},
+			{
+				uses: 'actions/download-artifact@v4',
+				with: { 'artifact-ids': others, path: 'shards' }
 			},
 			run('verify'),
 			{
@@ -162,6 +190,8 @@ test('candidate execution with reporting authority is forbidden regardless of ev
 	}
 	change('quality', { secrets: 'inherit' });
 	change('measure', { 'runs-on': 'self-hosted' });
+	change('measure', { strategy: { matrix: { shard: shards.slice(1) } } });
+	change('measure', { strategy: { 'fail-fast': false, matrix: { shard: shards } } });
 	refuse({ defaults: { run: { 'working-directory': 'ws' } } });
 	refuse({ jobs: { ...wf.jobs, extra: wf.jobs.plan } });
 	change('report', { steps: [...wf.jobs.report.steps!].reverse() });

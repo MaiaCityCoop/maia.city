@@ -5,7 +5,8 @@
 import type { DeliveryStep } from '../forge';
 import type { DeliveryWrite } from '../outbox';
 import { config, isPglite } from '../config';
-import { enqueue } from './forge-outbox';
+import { drain, enqueue } from './forge-outbox';
+import { log } from '../log';
 import { z } from 'zod';
 import { requireLiveDelivery } from './delivery';
 import { intentId, intentKey } from './intent-edit';
@@ -128,6 +129,21 @@ export async function startStep(ctx: OpContext, w: DeliveryWrite, id: string) {
 				[id]
 			);
 		throw e;
+	}
+}
+
+/**
+ * The next step, now. Whatever goes wrong here changes nothing for the caller: the step stays
+ * wanted, its starts stay bounded, and the clock's pass comes within a minute.
+ */
+export async function wake(ctx: OpContext) {
+	try {
+		const steps = await advance(ctx);
+		const { sent } = await drain(ctx);
+		return { steps: steps.length, sent };
+	} catch (error) {
+		log('warn', 'delivery.wake_failed', { error });
+		return { steps: 0, sent: 0 };
 	}
 }
 
