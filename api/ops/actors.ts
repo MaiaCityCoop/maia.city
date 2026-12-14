@@ -20,6 +20,7 @@ import './billing-actor';
 import './brain-actor';
 import './rule-evals-actor';
 import './timer-actors';
+import { advance } from './advance';
 import { log } from '../log';
 import { tx } from './brain-store';
 import { drainJob, enqueue, type Exec, keyOf } from './forge-outbox';
@@ -314,7 +315,8 @@ export async function run(
 		}
 		if (!moved) break;
 	}
-	return { ...counts, outbox: await drainJob(ctx) };
+	const steps = await advance(ctx);
+	return { ...counts, steps, outbox: await drainJob(ctx) };
 }
 
 /** An instance as the view and agents read it: state, data, newest steps, what waits in its inbox. */

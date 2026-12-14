@@ -86,6 +86,7 @@ export function recordingForge({ openPr, ...overrides }: Partial<Forge> = {}) {
 		compare: async () => [],
 		raw: unexpected,
 		openPulls: unexpected,
+		start: unexpected,
 		runTimes: async () => [],
 		rulesets: unexpected,
 		attestations: unexpected,

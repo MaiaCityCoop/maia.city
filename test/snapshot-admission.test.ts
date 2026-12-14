@@ -23,7 +23,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		isDraft: false,
 		isCrossRepository: false,
 		state: 'OPEN',
-		reviews: { nodes: [{ id: 'review1', commit: { oid: head } }] },
+		reviews: { nodes: [{ id: 'review1', state: 'APPROVED', commit: { oid: head } }] },
 		commits: { nodes: [] }
 	};
 	for (const change of [
@@ -37,9 +37,23 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 		{ baseRefName: 'next' },
 		{ headRefOid: candidate },
 		{ reviews: { nodes: [] } },
+		{ reviews: { nodes: [{ id: 'old', state: 'APPROVED', commit: { oid: candidate } }] } },
+		{
+			reviewDecision: null,
+			reviews: {
+				nodes: [...pr.reviews.nodes, { id: 'no', state: 'CHANGES_REQUESTED', commit: null }]
+			}
+		},
+		{ reviewDecision: 'REVIEW_REQUIRED' },
 		{ reviewDecision: 'CHANGES_REQUESTED' }
 	])
-		expect(toFacts({ ...pr, ...change }).approved).toBeUndefined();
+		expect(toFacts({ ...pr, ...change } as typeof pr).approved).toBeUndefined();
+	// GitHub decides nothing while the branch asks for no approval. The approval itself counts.
+	expect(toFacts({ ...pr, reviewDecision: null }).approved).toEqual({
+		branch,
+		head,
+		review: 'review1'
+	});
 	let changePr = false,
 		reclaim = false;
 	const sent: unknown[] = [];
@@ -277,7 +291,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await expect(run('intent.submit', { intent, head })).rejects.toThrow('new_head_required');
 	const retry = '8'.repeat(40);
 	pr.headRefOid = retry;
-	pr.reviews.nodes = [{ id: 'retry-review', commit: { oid: retry } }];
+	pr.reviews.nodes = [{ id: 'retry-review', state: 'APPROVED', commit: { oid: retry } }];
 	expect(await run('intent.submit', { intent, head: retry })).toMatchObject({
 		head: retry,
 		revision_state: 'ready'
@@ -313,7 +327,7 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	await run('intent.update', { intent, branch, pr_number: 854 });
 	const fixed = '5'.repeat(40);
 	pr.headRefOid = fixed;
-	pr.reviews.nodes = [{ id: 'review2', commit: { oid: fixed } }];
+	pr.reviews.nodes = [{ id: 'review2', state: 'APPROVED', commit: { oid: fixed } }];
 	const submitFixed = (refresh_review?: string) =>
 		run('intent.submit', { intent, head: fixed, refresh_review });
 	const initial = await submitFixed();

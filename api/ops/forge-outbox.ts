@@ -9,6 +9,7 @@ import {
 	PENDING_WRITE,
 	FIRST_KINDS,
 	COMMITTED_KINDS,
+	KEPT_KINDS,
 	failureOf,
 	kindSpec,
 	OUTBOX,
@@ -326,6 +327,9 @@ export async function pendingOutbox(ctx: OpContext) {
 /** The drain of the engine's pass on Neon's schedule: sends what waits, forgets sent rows after a day. */
 export async function drainJob(ctx: OpContext) {
 	const done = await drain(ctx, BUDGET.perMinute);
-	await ctx.db.query(`DELETE FROM forge_outbox WHERE sent_at < now() - interval '1 day'`);
+	await ctx.db.query(
+		`DELETE FROM forge_outbox WHERE sent_at < now() - interval '1 day' AND kind <> ALL($1::text[])`,
+		[KEPT_KINDS]
+	);
 	return done;
 }

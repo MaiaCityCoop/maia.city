@@ -5,6 +5,7 @@
 export const REPOSITORY = 'MaiaCityCoop/maia.city';
 
 export const snapshotWorkflow = 'verify-snapshot.yml';
+export const deliveryWorkflow = 'delivery.yml';
 
 /** live only. */
 export const LIVE_ORIGIN = 'https://maia.city';
