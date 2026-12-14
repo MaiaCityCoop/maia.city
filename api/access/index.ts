@@ -87,10 +87,6 @@ export function effective(group: string, seen: string[] = []): Set<string> {
 /** The groups a role puts a person in; none for no role or an unknown one. */
 export const roleGroups = (role?: string | null): string[] => (role && SPEC.roles[role]) || [];
 
-/** I-443: the agent client a principal acts through, unless its name is only its own word. */
-const provedClient = (user: User) =>
-	user.agent && !user.claimed ? (user.client ?? undefined) : undefined;
-
 /**
  * The groups a principal is in. An agent client named in groups.json (avenMAIA) has its own
  * groups instead of its person's; any other agent has its person's, less what is human-only. A
@@ -99,15 +95,14 @@ const provedClient = (user: User) =>
 export function groupsOf(user: User, ci?: CiClaims): string[] {
 	if (ci) return ci.runner === 'billing' ? SPEC.runners.billing : [];
 	if (isSystem(user)) return SPEC.systems[user.id] ?? [];
-	const client = provedClient(user);
-	const own = client ? SPEC.clients[client] : undefined;
+	const own = user.agent && user.client ? SPEC.clients[user.client] : undefined;
 	return own ?? roleGroups(user.role);
 }
 
 const holds = (groups: string[], capability: string) =>
 	groups.some((g) => effective(g).has(capability));
 
-const clientIs = (client: string | undefined, name: string) =>
+const clientIs = (client: string | null | undefined, name: string) =>
 	new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(client ?? '');
 
 /** Never for an agent: human-only, or it grants access (I-305). */
@@ -131,7 +126,7 @@ export function authorize(user: User, capability: string): void {
 	if (!spec) throw new OpError(403, 'forbidden');
 	const agent = isAgent(user);
 	if (agent && peopleOnly(spec)) throw new OpError(403, spec.denied ?? 'forbidden');
-	if (spec.clients && !(agent && spec.clients.some((c) => clientIs(provedClient(user), c))))
+	if (spec.clients && !(agent && spec.clients.some((c) => clientIs(user.client, c))))
 		throw new OpError(403, spec.denied ?? 'forbidden');
 	if (!holds(groupsOf(user), capability)) throw new OpError(403, spec.refused ?? 'forbidden');
 	// An agent never has more than the person it acts for.

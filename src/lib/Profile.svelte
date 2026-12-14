@@ -133,15 +133,16 @@
 		agents = await loadAgents(() => authClient.$fetch<Agent[]>('/agents/list', { method: 'GET' }));
 	};
 	/** Confirming a name (I-443) wants a fresh session: an older one asks for the passkey first. */
-	async function changeAgent(what: 'confirm' | 'disconnect', client: string) {
-		const tell = () => authClient.$fetch(`/agents/${what}`, { method: 'POST', body: { client } });
+	async function changeAgent(what: 'confirm' | 'disconnect', { client, name }: Agent) {
+		const body = what === 'confirm' ? { client, name } : { client };
+		const tell = () => authClient.$fetch(`/agents/${what}`, { method: 'POST', body });
 		let res = await tell();
 		if (needsStepUp(res.error) && account) {
 			await confirmWithPasskey(account.id);
 			res = await tell();
 		}
-		await must(Promise.resolve(res));
 		await reloadAgents();
+		await must(Promise.resolve(res));
 	}
 
 	const signOutEverywhere = () =>

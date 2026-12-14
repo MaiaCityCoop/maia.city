@@ -15,10 +15,14 @@ export type User = {
 	role: Role | System;
 	liveRole: Role | System;
 	agent: boolean;
-	/** Agents only: the OAuth client that acts for the account (e.g. 'Claude Code'). */
+	/**
+	 * Agents only: the OAuth client that acts for the account (e.g. 'Claude Code'), where its name is
+	 * proven: by the person (I-443) or by the server itself (avenMAIA). Access goes by it, so a name
+	 * the client merely gave itself never stands here; that one is `label`.
+	 */
 	client?: string | null;
-	/** Agents only: the client's name is only its own word (I-443), so it opens nothing (api/access). */
-	claimed?: boolean;
+	/** Agents only: what the client calls itself, for records. It opens nothing. */
+	label?: string | null;
 	/** Agents only: the MCP session (Mcp-Session-Id) of this request. */
 	session?: string | null;
 	/** I-133: a running subscription in this environment. Not a token claim: live cannot know it. */
@@ -112,32 +116,32 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 	// On live the account's role is authoritative; elsewhere a local override wins.
 	const role = config.isAccountSystem ? liveRole : (rows[0]?.role ?? liveRole);
 	const citizen = !!rows[0]?.citizen;
-	const client = through?.name ?? null;
-	return { id, name, liveRole, role, agent, client, claimed: through?.claimed, citizen, email };
+	return { id, name, liveRole, role, agent, client: null, ...through, citizen, email };
 }
 
 /**
  * The agent a token acts through: its registered name on live, its client id elsewhere. I-449: an
  * access token outlives Disconnect by up to an hour, so live (the account system) also asks whether
  * the person's approval still stands; null when it does not. I-443: a client picks its own name, so
- * the name is `claimed` until the person confirmed it for this client (api/agent-names.ts).
+ * that is its `label`; it is its `client` too once the person confirmed it (api/agent-names.ts).
  */
 export async function agentClient(
 	claims: Record<string, unknown>,
 	approvals: Pick<Database, 'query'> | null
-): Promise<{ name: string; claimed: boolean } | null> {
+): Promise<{ client: string | null; label: string } | null> {
 	const clientId = String(claims.azp ?? claims.client_id ?? '');
 	if (!clientId) return null;
 	// Elsewhere nobody can say what was confirmed on live.
-	if (!approvals) return { name: clientId.slice(0, 200), claimed: true };
+	if (!approvals) return { client: null, label: clientId.slice(0, 200) };
 	const rows = await approvals.query<{ name: string | null; confirmed: boolean }>(
-		`SELECT c.name, ${CONFIRMED_SQL} AS confirmed
+		`SELECT c.name, (${CONFIRMED_SQL}) AS confirmed
 		 FROM "oauthConsent" a JOIN "oauthClient" c ON c."clientId" = a."clientId"
 		 WHERE a."clientId" = $1 AND a."userId" = $2 ORDER BY confirmed DESC LIMIT 1`,
 		[clientId, String(claims.sub)]
 	);
 	if (!rows[0]) return null;
-	return { name: (rows[0].name || clientId).slice(0, 200), claimed: !rows[0].confirmed };
+	const label = (rows[0].name || clientId).slice(0, 200);
+	return { client: rows[0].confirmed ? label : null, label };
 }
 
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {

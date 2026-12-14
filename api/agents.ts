@@ -10,11 +10,17 @@ import {
 } from 'better-auth/api';
 import { decodeJwt } from 'jose';
 import * as z from 'zod';
-import { confirmationOf, NAMES_SINCE } from './agent-names';
+import { type Confirmation, confirmationOf, isConfirmed } from './agent-names';
 
 /** A consent or a refresh token; `resources` are the MCP URLs it is for (RFC 8707). */
 type Grant = { id: string; clientId: string; createdAt: Date; resources?: string[] | null };
-type Client = { clientId: string; name?: string | null };
+type Client = {
+	clientId: string;
+	name?: string | null;
+	redirectUris?: string[] | null;
+	createdAt?: Date | null;
+	updatedAt?: Date | null;
+};
 export type ConnectedAgent = {
 	client: string;
 	name: string;
@@ -25,8 +31,9 @@ export type ConnectedAgent = {
 	used: Date | null;
 	/** I-443: the person confirmed its name; until then the name opens nothing. */
 	confirmed: boolean;
+	/** The hosts it signs in from (its callbacks): what tells two agents of one name apart. */
+	answers_at: string[];
 };
-type Confirmation = { identifier: string; value: string };
 
 /** More than anyone has; the adapter stops at 100 when no limit is given. */
 const ALL = 1000;
@@ -39,6 +46,12 @@ const reachOf = (grants: Grant[], environments: Record<string, string>) => {
 	return Object.entries(environments).flatMap(([url, name]) => (named.has(url) ? [name] : []));
 };
 
+/** A custom scheme such as cursor:// has no host to show, so its scheme is. */
+const hostsOf = ({ redirectUris }: Client) => {
+	const urls = (redirectUris ?? []).filter((u) => URL.canParse(u)).map((u) => new URL(u));
+	return [...new Set(urls.map((u) => u.hostname || u.protocol))].sort();
+};
+
 /** One row per client, the last used first. `tokens` come newest first. */
 function rows(
 	consents: Grant[],
@@ -47,21 +60,20 @@ function rows(
 	confirmations: Confirmation[],
 	environments: Record<string, string>
 ): ConnectedAgent[] {
-	const isConfirmed = (approval: Grant, name?: string | null) =>
-		approval.createdAt < NAMES_SINCE ||
-		confirmations.some((c) => c.identifier === confirmationOf(approval.id) && c.value === name);
 	const last = (a: ConnectedAgent) => Number(a.used ?? a.approved ?? 0);
 	return clients
-		.map(({ clientId, name }) => {
+		.map((client) => {
+			const { clientId } = client;
 			const approvals = consents.filter((c) => c.clientId === clientId);
 			const held = tokens.filter((t) => t.clientId === clientId);
 			return {
 				client: clientId,
-				name: name || 'An app',
+				name: client.name || 'An app',
 				reach: reachOf([...approvals, ...held], environments),
 				approved: approvals[0]?.createdAt ?? null,
 				used: held[0]?.createdAt ?? null,
-				confirmed: approvals.some((a) => isConfirmed(a, name))
+				confirmed: approvals.some((a) => isConfirmed(a, client, confirmations)),
+				answers_at: hostsOf(client)
 			};
 		})
 		.sort((a, b) => last(b) - last(a));
@@ -130,15 +142,18 @@ const confirmationsOf = (adapter: Adapter, approvals: Grant[]) =>
 		: Promise.resolve([]);
 
 const ABOUT = z.object({ client: z.string().min(1).max(200) });
+/** With the name the person saw. */
+const NAMED = ABOUT.extend({ name: z.string().min(1).max(1000) });
 
 /**
- * I-443: the person says that this one client is what its name says. It widens what the agent may
+ * I-443: the person says that this one client is what the name they saw says. A client that changed
+ * its name since is refused, and what is kept is the name they saw, never a later one. It widens what the agent may
  * do, so it takes a fresh session (a passkey sign-in less than a day old), as Better Auth's own
  * sensitive endpoints do.
  */
 const confirmAgent = createAuthEndpoint(
 	'/agents/confirm',
-	{ method: 'POST', use: [freshSessionMiddleware], body: ABOUT },
+	{ method: 'POST', use: [freshSessionMiddleware], body: NAMED },
 	async (ctx) => {
 		const { adapter, internalAdapter, session } = ctx.context;
 		const pair = { clientId: ctx.body.client, userId: session.user.id };
@@ -151,6 +166,10 @@ const confirmAgent = createAuthEndpoint(
 		]);
 		if (!approval || !client?.name)
 			throw new APIError('NOT_FOUND', { message: 'This agent is not connected.' });
+		if (client.name !== ctx.body.name)
+			throw new APIError('CONFLICT', {
+				message: `This agent calls itself "${client.name}" now. Look again before you confirm.`
+			});
 		const identifier = confirmationOf(approval.id);
 		await adapter.deleteMany({
 			model: 'verification',
@@ -158,7 +177,7 @@ const confirmAgent = createAuthEndpoint(
 		});
 		await internalAdapter.createVerificationValue({
 			identifier,
-			value: client.name,
+			value: ctx.body.name,
 			expiresAt: new Date(Date.now() + CONFIRMED_FOR)
 		});
 		return ctx.json({ ok: true });

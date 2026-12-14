@@ -2,7 +2,7 @@
 	// I-449: one row per agent you approved, on the profile page. Profile.svelte owns the calls and the
 	// rows' look; what a button failed with is said at its row.
 	import { action } from './data.svelte';
-	import { ago, day } from './format';
+	import { ago, day, short } from './format';
 	import { AGENTS_ON_LIVE, iso, type Agent, type Part } from './profile-load';
 
 	let {
@@ -12,14 +12,14 @@
 	}: {
 		/** null while the list loads. */
 		agents: Part<Agent[]> | null;
-		onChange: (what: 'confirm' | 'disconnect', client: string) => Promise<void>;
+		onChange: (what: 'confirm' | 'disconnect', agent: Agent) => Promise<void>;
 		onRetry: () => Promise<void>;
 	} = $props();
 
 	let asked = $state('');
-	const change = action((what: 'confirm' | 'disconnect', client: string) => {
-		asked = client;
-		return onChange(what, client);
+	const change = action((what: 'confirm' | 'disconnect', agent: Agent) => {
+		asked = agent.client;
+		return onChange(what, agent);
 	});
 	const retry = action(() => onRetry());
 </script>
@@ -45,15 +45,19 @@
 						{[
 							a.reach.length && `Reaches ${a.reach.join(', ')}`,
 							a.approved && `approved ${day(iso(a.approved))}`,
-							a.used && `active ${ago(iso(a.used))} ago`
+							a.used && `active ${ago(iso(a.used))} ago`,
+							a.answers_at.length && `signs in from ${a.answers_at.join(', ')}`,
+							`id ${short(a.client)}`
 						]
 							.filter(Boolean)
 							.join(' · ')}
 					</span>
 					{#if !a.confirmed}
 						<span class="hint text-sm">
-							The app chose this name itself. Confirm it only if you connected this app: a confirmed
-							Claude may also dream for the brain.
+							It gave itself this name. Confirm it only if this is the app you connected.
+							{#if /^claude\b/i.test(a.name)}
+								A confirmed Claude may also dream for the brain.
+							{/if}
 						</span>
 					{/if}
 					{#if change.error && asked === a.client}
@@ -65,7 +69,7 @@
 						<button
 							type="button"
 							aria-label={`Confirm the name ${a.name}`}
-							onclick={() => change.run('confirm', a.client)}
+							onclick={() => change.run('confirm', a)}
 							disabled={change.busy}
 						>
 							Confirm name
@@ -74,7 +78,7 @@
 					<button
 						type="button"
 						aria-label={`Disconnect ${a.name}`}
-						onclick={() => change.run('disconnect', a.client)}
+						onclick={() => change.run('disconnect', a)}
 						disabled={change.busy}
 					>
 						Disconnect

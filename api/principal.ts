@@ -12,3 +12,9 @@ export const systemPrincipal = (id: string, name: string, agent = false): User =
 	liveRole: SYSTEM,
 	agent
 });
+
+/**
+ * What an agent is called in records: its proven name, else what it calls itself (I-443); null for
+ * one that says nothing. Never a question of access.
+ */
+export const agentName = (user: User): string | null => user.client ?? user.label ?? null;
