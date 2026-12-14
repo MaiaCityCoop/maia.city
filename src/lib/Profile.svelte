@@ -132,11 +132,10 @@
 	const reloadAgents = async () => {
 		agents = await loadAgents(() => authClient.$fetch<Agent[]>('/agents/list', { method: 'GET' }));
 	};
-	const disconnect = (client: string) =>
-		change.run(async () => {
-			await must(authClient.$fetch('/agents/disconnect', { method: 'POST', body: { client } }));
-			await reloadAgents();
-		});
+	async function disconnect(client: string) {
+		await must(authClient.$fetch('/agents/disconnect', { method: 'POST', body: { client } }));
+		await reloadAgents();
+	}
 
 	const signOutEverywhere = () =>
 		change.run(async () => {
@@ -276,7 +275,7 @@
 				'Connected agents',
 				'Apps you approved to act as you. A disconnected one stops on live at once, elsewhere within the hour, until you approve it again.'
 			)}
-			<ProfileAgents {agents} {busy} onDisconnect={disconnect} />
+			<ProfileAgents {agents} onDisconnect={disconnect} onRetry={reloadAgents} />
 		</section>
 
 		<section class="danger" aria-labelledby="profile-danger">

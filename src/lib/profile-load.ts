@@ -159,8 +159,17 @@ export async function loadSessions(
 export const loadKeys = (c: Pick<ProfileCalls, 'listUserPasskeys'>) =>
 	settle(c.listUserPasskeys, '', (list) => list ?? []);
 
-export const loadAgents = (listAgents: () => Promise<Result<Agent[]>>) =>
-	settle(listAgents, '', (list) => list ?? []);
+/** What a page of another environment says: its session may not manage agents (I-304). */
+export const AGENTS_ON_LIVE = 'Your agents are managed on your profile at maia.city.';
+
+export async function loadAgents(
+	listAgents: () => Promise<Result<Agent[]>>
+): Promise<Part<Agent[]>> {
+	const part = await settle(listAgents, '', (list) => list ?? []);
+	return !part.ok && part.error.startsWith('session_foreign')
+		? { ...part, error: AGENTS_ON_LIVE }
+		: part;
+}
 
 /**
  * The page's parts, each on its own: who you are (no account means signed out), your passkeys and

@@ -7,7 +7,8 @@ import { getMigrations } from 'better-auth/db/migration';
 import { jwt, testUtils } from 'better-auth/plugins';
 import { agents, type ConnectedAgent } from '../api/agents';
 import { FOREIGN_SESSION_PATHS } from '../api/audience';
-import { loadAgents } from '../src/lib/profile-load';
+import { AGENTS_ON_LIVE, loadAgents } from '../src/lib/profile-load';
+import { approvedCode, redeem, register, renew } from './agent-sign-in';
 import { useLocal } from './helpers/local';
 
 const local = useLocal('connected-agents');
@@ -50,17 +51,6 @@ const hashed = async (token: string) =>
 		'base64url'
 	);
 
-/** Registers itself the way an agent does, and answers its client id. */
-async function client(client_name?: string) {
-	const res = await call('/oauth2/register', undefined, {
-		client_name,
-		redirect_uris: ['http://localhost:9/callback'],
-		token_endpoint_auth_method: 'none',
-		grant_types: ['authorization_code', 'refresh_token'],
-		response_types: ['code']
-	});
-	return ((await res.json()) as { client_id: string }).client_id;
-}
 async function approve(clientId: string, userId: string, resource: string) {
 	const { adapter } = await auth.$context;
 	const data = { clientId, userId, scopes: ['offline_access'], resources: [resource] };
@@ -100,31 +90,32 @@ async function token(clientId: string, userId: string, hour: number, revoked?: D
 	return value;
 }
 
-const call = (path: string, who?: string, body?: object) => {
-	const headers = new Headers(who ? people[who].headers : {});
+const ask = (path: string, init?: RequestInit) =>
+	auth.handler(new Request(`${BASE}/api/auth${path}`, init));
+/** Asks with `who`'s session, as their browser does. */
+const as = (who: string) => (path: string, init?: RequestInit) => {
+	const headers = new Headers(init?.headers);
 	headers.set('origin', BASE);
-	if (body) headers.set('content-type', 'application/json');
-	return auth.handler(
-		new Request(`${BASE}/api/auth${path}`, {
-			method: body ? 'POST' : 'GET',
-			headers,
-			body: body && JSON.stringify(body)
-		})
-	);
+	people[who].headers.forEach((value, name) => headers.set(name, value));
+	return ask(path, { ...init, headers });
 };
+const disconnect = (client: string): RequestInit => ({
+	method: 'POST',
+	headers: { 'content-type': 'application/json', origin: BASE },
+	body: JSON.stringify({ client })
+});
 const list = async (who: string) =>
-	(await (await call('/agents/list', who)).json()) as ConnectedAgent[];
-const renew = (clientId: string, value: string) =>
-	auth.handler(
-		new Request(`${BASE}/api/auth/oauth2/token`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/x-www-form-urlencoded' },
-			body: new URLSearchParams({
-				grant_type: 'refresh_token',
-				refresh_token: value,
-				client_id: clientId
-			})
-		})
+	(await (await as(who)('/agents/list')).json()) as ConnectedAgent[];
+/** How many tokens an agent holds for a person. */
+const held = async (clientId: string, who: string) =>
+	Number(
+		(
+			await local.sql(
+				`SELECT (SELECT count(*) FROM "oauthRefreshToken" WHERE "clientId" = $1 AND "userId" = $2)
+				 + (SELECT count(*) FROM "oauthAccessToken" WHERE "clientId" = $1 AND "userId" = $2) AS n`,
+				[clientId, people[who].id]
+			)
+		)[0].n
 	);
 /** Imported once the local environment runs: identity.ts reads the config as it loads. */
 const identity = () => import('../api/identity');
@@ -144,8 +135,8 @@ beforeAll(async () => {
 test('one row per agent you approved: its name, reach, approval and last use, newest first', async () => {
 	const { ada, bob } = people;
 	expect(await list('ada')).toEqual([]);
-	code = await client('Claude Code');
-	cloud = await client();
+	code = await register(ask, 'Claude Code');
+	cloud = await register(ask);
 	await approve(cloud, ada.id, NEXT);
 	await approve(code, ada.id, LIVE);
 	await approve(code, bob.id, LIVE);
@@ -176,14 +167,14 @@ test('Disconnect ends the approval, its renewals and its access on live, for you
 	const theirs = await token(code, bob.id, 5);
 	expect(await onLive(code, 'ada')).toBe('Claude Code');
 	// The renewal works until then, so its refusal below is Disconnect's doing.
-	const before = await renew(code, mine);
+	const before = await renew(ask, code, mine);
 	expect(before.status).toBe(200);
 	const { refresh_token: renewed } = (await before.json()) as { refresh_token: string };
 
-	expect((await call('/agents/disconnect', 'ada', { client: code })).status).toBe(200);
+	expect((await as('ada')('/agents/disconnect', disconnect(code))).status).toBe(200);
 
 	expect((await list('ada')).map((a) => a.client)).toEqual([cloud]);
-	expect((await renew(code, renewed)).status).toBe(400);
+	expect((await renew(ask, code, renewed)).status).toBe(400);
 	expect(await onLive(code, 'ada')).toBeNull();
 	const left = await local.sql(
 		`SELECT "userId" FROM "oauthAccessToken" WHERE "clientId" = $1
@@ -192,24 +183,64 @@ test('Disconnect ends the approval, its renewals and its access on live, for you
 	);
 	expect(left).toEqual([{ userId: bob.id }]);
 	expect(await onLive(code, 'bob')).toBe('Claude Code');
-	expect((await renew(code, theirs)).status).toBe(200);
+	expect((await renew(ask, code, theirs)).status).toBe(200);
 	// Approving it again connects it again.
 	await approve(code, ada.id, LIVE);
 	expect(await onLive(code, 'ada')).toBe('Claude Code');
 });
 
 test('a token left without an approval is still listed, so it can be disconnected', async () => {
-	const stray = await client('Stray');
+	const stray = await register(ask, 'Stray');
 	await token(stray, people.bob.id, 6);
 	const found = (await list('bob')).find((a) => a.client === stray);
 	expect(found).toMatchObject({ name: 'Stray', reach: ['live'], approved: null });
-	await call('/agents/disconnect', 'bob', { client: stray });
+	await as('bob')('/agents/disconnect', disconnect(stray));
 	expect((await list('bob')).some((a) => a.client === stray)).toBe(false);
 });
 
+test.each([
+	['next', NEXT],
+	['no environment named', undefined]
+])('a code issued before Disconnect buys nothing after it (%s)', async (_, url) => {
+	const late = await register(ask, 'Late');
+	const first = await approvedCode(as('bob'), late, url);
+	const spare = await approvedCode(as('bob'), late, url);
+	// The same kind of code works while the approval stands.
+	expect((await redeem(ask, late, first, url)).status).toBe(200);
+	expect(await held(late, 'bob')).toBeGreaterThan(0);
+	await as('bob')('/agents/disconnect', disconnect(late));
+
+	const refused = await redeem(ask, late, spare, url);
+	expect(refused.status).toBe(400);
+	expect(await refused.json()).toMatchObject({ error: 'invalid_grant' });
+	expect(await held(late, 'bob')).toBe(0);
+});
+
+test('a renewal in flight during Disconnect leaves no token behind', async () => {
+	const busy = await register(ask, 'Busy');
+	const res = await redeem(ask, busy, await approvedCode(as('bob'), busy, NEXT), NEXT);
+	const { refresh_token } = (await res.json()) as { refresh_token: string };
+	// Where Disconnect stands when the renewal passes it: the approval gone, the tokens not yet.
+	await local.sql('DELETE FROM "oauthConsent" WHERE "clientId" = $1', [busy]);
+	expect((await renew(ask, busy, refresh_token)).status).toBe(400);
+	expect(await held(busy, 'bob')).toBe(0);
+});
+
+test('an expired token counts neither as reach nor as use', async () => {
+	const old = await register(ask, 'Old');
+	await approve(old, people.bob.id, NEXT);
+	await token(old, people.bob.id, 7);
+	const expire = 'UPDATE "oauthRefreshToken" SET "expiresAt" = $2 WHERE "clientId" = $1';
+	await local.sql(expire, [old, at(8)]);
+	expect((await list('bob')).find((a) => a.client === old)).toMatchObject({
+		reach: ['next'],
+		used: null
+	});
+});
+
 test('only a signed-in session of this page lists or disconnects agents', async () => {
-	expect((await call('/agents/list')).status).toBe(401);
-	expect((await call('/agents/disconnect', undefined, { client: cloud })).status).toBe(401);
+	expect((await ask('/agents/list')).status).toBe(401);
+	expect((await ask('/agents/disconnect', disconnect(cloud))).status).toBe(401);
 	expect((await list('ada')).some((a) => a.client === cloud)).toBe(true);
 	// I-304: a session of next's or localhost's page is refused by auth.ts's hook.
 	for (const path of ['/agents/list', '/agents/disconnect'])
@@ -227,9 +258,15 @@ test('the page shows the agents on their own: a refusal is a message, not a blan
 	const listed = await loadAgents(() => Promise.resolve({ data: [row], error: null }));
 	expect(listed).toEqual({ ok: true, data: [row] });
 	const refused = await loadAgents(() =>
-		Promise.resolve({ data: null, error: { message: 'session_foreign' } })
+		Promise.resolve({ data: null, error: { message: 'Down' } })
 	);
-	expect(refused).toEqual({ ok: false, stepUp: false, error: 'session_foreign' });
+	expect(refused).toEqual({ ok: false, stepUp: false, error: 'Down' });
+	// A page of next or localhost says where agents are managed, not the hook's code.
+	const foreign = await loadAgents(() =>
+		Promise.resolve({ data: null, error: { message: 'session_foreign: sign in on this page' } })
+	);
+	expect(foreign).toEqual({ ok: false, stepUp: false, error: AGENTS_ON_LIVE });
+	expect(AGENTS_ON_LIVE).toContain('maia.city');
 	const page = await Bun.file('src/lib/Profile.svelte').text();
 	// After the sessions, and the danger zone stays last.
 	const order = ['sessions', 'agents', 'danger'].map((id) =>
