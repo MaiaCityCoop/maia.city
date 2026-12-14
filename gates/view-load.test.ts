@@ -78,6 +78,9 @@ test('LazyView has a failure path: it says what failed and offers a retry', () =
 });
 
 test('the retry: a new release loads the page fresh, otherwise the file is fetched again', async () => {
+	// What SvelteKit's version check answers: a new release, the same one, or no answer (offline).
+	const answers = (updated: boolean) => () => Promise.resolve(updated);
+	const offline = () => Promise.reject(new Error('offline'));
 	const run = async (o: { check: () => Promise<boolean>; busy?: boolean }) => {
 		const did: string[] = [];
 		await retryView({
@@ -89,26 +92,20 @@ test('the retry: a new release loads the page fresh, otherwise the file is fetch
 		return did;
 	};
 	// A release came out: the old file is gone, so only a fresh page can show the view.
-	expect(await run({ check: async () => true })).toEqual(['reload']);
+	expect(await run({ check: answers(true) })).toEqual(['reload']);
 	// Same release (offline a moment, a blip): fetch the file again.
-	expect(await run({ check: async () => false })).toEqual(['again']);
+	expect(await run({ check: answers(false) })).toEqual(['again']);
 	// The check itself failed (offline): fetch again, never a reload into an offline error page.
-	expect(
-		await run({
-			check: async () => {
-				throw new Error('offline');
-			}
-		})
-	).toEqual(['again']);
+	expect(await run({ check: offline })).toEqual(['again']);
 	// The chat is open: never lose what is typed; fetch again and keep saying so.
-	expect(await run({ check: async () => true, busy: true })).toEqual(['again']);
+	expect(await run({ check: answers(true), busy: true })).toEqual(['again']);
 	// The chat opened while the check ran: still never a reload over it.
 	let open = false;
 	const did: string[] = [];
 	await retryView({
-		check: async () => {
+		check: () => {
 			open = true;
-			return true;
+			return Promise.resolve(true);
 		},
 		busy: () => open,
 		reload: () => did.push('reload'),
@@ -127,7 +124,7 @@ test('while the file loads, LazyView says so', async () => {
 		// The server render has no SvelteKit app around it.
 		.replace(
 			/import \{ updated \} from '\$app\/state';/,
-			'const updated = { current: false, check: async () => false };'
+			'const updated = { current: false, check: () => Promise.resolve(false) };'
 		)
 		.replace(/from '\.\/release(\.ts)?'/, `from '${join(root, 'src/lib/release.ts')}'`);
 	writeFileSync(file, compile(source, { generate: 'server', filename: 'LazyView.svelte' }).js.code);
