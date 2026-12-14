@@ -47,6 +47,9 @@ export function doorKey(secret: string, env: string) {
 		.update('maia.city/front-door/key/v1\0' + env)
 		.digest('hex');
 }
+/** Names a key without giving it away: whether two sides hold the same one. */
+export const keyId = (key: string) =>
+	createHmac('sha256', key).update('maia.city/front-door/key-id/v1').digest('hex');
 const mark = (key: string, body: string) =>
 	createHmac('sha256', key)
 		.update('maia.city/front-door/request/v1\0')

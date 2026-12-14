@@ -1,19 +1,29 @@
 // I-461: the front door. It keeps the environment's public address and forwards each request to the
 // version the pointer names. It decides nothing else: no sign-in, no limits, no content. Built from
 // the trusted checkout (delivery/front-door.ts), never from a release archive.
-import { ANSWERED, FORWARDED, pathOf, PROOF, REFUSED, signProof, type Version } from '../api/door';
+import {
+	ANSWERED,
+	FORWARDED,
+	keyId,
+	pathOf,
+	PROOF,
+	REFUSED,
+	signProof,
+	type Version
+} from '../api/door';
+import { hop, type Hop } from './hop';
 
 export type Active = Version & { slot: string; generation: string };
 export type DoorHost = {
 	key: string;
-	/** The door's own bytes, so a delivery can tell whether it must be installed. */
+	/** Everything this door is made of, so a delivery can tell whether it must be installed. */
 	door: string;
 	origin: string;
 	/** The address of the function with this name. */
 	address: (slot: string) => string;
 	/** The pointer's row; null while no version was ever switched on. */
 	read: () => Promise<Active | null>;
-	send?: (url: string, init: RequestInit) => Promise<Response>;
+	send?: (url: string, call: Hop) => Promise<Response>;
 	now?: () => number;
 	pause?: (ms: number) => Promise<unknown>;
 };
@@ -65,8 +75,6 @@ export function forwarding(host: Pick<DoorHost, 'key' | 'origin'>, request: Requ
 	const named = (request.headers.get('connection') ?? '').split(',').map((h) => h.trim());
 	for (const name of [...HOP, ...FORWARDED, ...named]) if (name) headers.delete(name);
 	for (const name of [...headers.keys()]) if (name.startsWith(PROOF)) headers.delete(name);
-	// The public address compresses for the caller; between the two functions nothing is.
-	headers.set('accept-encoding', 'identity');
 	return (at: number) => {
 		const { commit, bundle } = to;
 		const path = pathOf(request.url);
@@ -79,42 +87,31 @@ export function forwarding(host: Pick<DoorHost, 'key' | 'origin'>, request: Requ
 
 function returned(answer: Response) {
 	const headers = new Headers(answer.headers);
-	// fetch already unpacked a packed body, so its size and packing no longer describe it.
-	if (headers.has('content-encoding')) headers.delete('content-length');
-	for (const name of [
-		'content-encoding',
-		'connection',
-		'keep-alive',
-		'transfer-encoding',
-		ANSWERED
-	])
+	for (const name of ['connection', 'keep-alive', 'transfer-encoding', ANSWERED])
 		headers.delete(name);
 	return new Response(answer.body, { status: answer.status, headers });
 }
 
 export function createDoor(host: DoorHost) {
 	const now = host.now ?? Date.now;
-	const send = host.send ?? fetch;
+	const send = host.send ?? hop;
 	const pause = host.pause ?? ((ms: number) => new Promise((done) => setTimeout(done, ms)));
 	const pointer = pointerCache(host.read, now);
 
-	async function once(request: Request, active: Active, body: RequestInit['body']) {
-		const init: RequestInit & { duplex: 'half' } = {
-			method: request.method,
-			headers: forwarding(host, request, active)(now()),
-			body,
-			redirect: 'manual',
-			signal: request.signal,
-			duplex: 'half'
-		};
-		return send(host.address(active.slot) + pathOf(request.url), init);
-	}
+	const once = (request: Request, active: Active, body: Hop['body']) => {
+		const headers = forwarding(host, request, active)(now());
+		// What is sent on as it arrives keeps the length its sender gave.
+		const length = request.headers.get('content-length');
+		if (body instanceof ReadableStream && length) headers.set('content-length', length);
+		const { method, signal } = request;
+		return send(host.address(active.slot) + pathOf(request.url), { method, headers, body, signal });
+	};
 
 	return async (request: Request): Promise<Response> => {
 		let active = await pointer();
 		if (new URL(request.url).pathname === '/door')
 			return Response.json(
-				{ door: host.door, active },
+				{ door: host.door, key: keyId(host.key), active },
 				{ status: active ? 200 : 503, headers: { 'cache-control': 'no-store' } }
 			);
 		const length = Number(request.headers.get('content-length') ?? Number.NaN);

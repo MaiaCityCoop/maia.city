@@ -33,17 +33,20 @@ export async function claimSlot(db: Db, claim: string): Promise<Slot> {
 
 type Installed = { candidate: string; bundle: string; snapshot: string };
 const MIGRATIONS = '(select count(*)::int from schema_migrations)';
-/** Switches to what this claim installed. Fails if another delivery took the slot meanwhile. */
-export async function switchTo(db: Db, claim: string, version: Installed) {
+/**
+ * Switches to what this claim installed. Fails if another delivery took the slot meanwhile. Without
+ * `undo` the version before cannot come back: the door no longer holds the key it answers to.
+ */
+export async function switchTo(db: Db, claim: string, version: Installed, undo = true) {
 	const { candidate, bundle, snapshot } = version;
 	const { rows } = await db.query<{ generation: string }>(
 		`update delivery.front_door set
- before=case when slot is not null then jsonb_build_object('slot',slot,'candidate',candidate,
+ before=case when slot is not null and $5 then jsonb_build_object('slot',slot,'candidate',candidate,
   'bundle',bundle,'snapshot',snapshot::text,'migrations',migrations) end,
  slot=claimed,candidate=$2,bundle=$3,snapshot=$4,migrations=${MIGRATIONS},generation=generation+1,switched_at=now(),
  claim=null,claimed=null,claimed_at=null
  where claim=$1 returning generation::text`,
-		[claim, candidate, bundle, snapshot]
+		[claim, candidate, bundle, snapshot, undo]
 	);
 	if (rows.length !== 1) throw Error('Another delivery took the front door');
 	return rows[0].generation;

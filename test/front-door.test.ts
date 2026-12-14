@@ -2,8 +2,9 @@
 // pointer row. Whatever goes wrong, a caller gets the version the pointer names or no version.
 import { beforeEach, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
-import { behindDoor, doorKey, PROOF, readProof, signProof } from '../api/door';
+import { ANSWERED, behindDoor, doorKey, keyId, PROOF, readProof, signProof } from '../api/door';
 import { createDoor, LAST_KNOWN_MS, type Active } from '../delivery/door';
+import type { Hop } from '../delivery/hop';
 import { claimSlot, readActive, switchTo, undoSwitch } from '../delivery/pointer';
 import { useLocal } from './helpers/local';
 
@@ -43,11 +44,11 @@ function city() {
 				clock
 			)
 		);
-	const send = async (url: string, init: RequestInit) => {
+	const send = async (url: string, call: Hop) => {
 		const slot = new URL(url).hostname.split('.')[0].replace('br-test-', '');
 		const version = installed.get(slot);
 		if (!version) throw Error('no such function');
-		return version(new Request(url, init));
+		return version(new Request(url, call));
 	};
 	const door = () =>
 		createDoor({
@@ -255,6 +256,15 @@ test('a call that may have run is never sent twice', async () => {
 		expect([answer.status, await answer.text()]).not.toContain('not ours');
 		expect(answer.status).toBe(502);
 	}
+});
+
+test('an answer of another version under this name is not passed on', async () => {
+	const c = city();
+	const a = await deliver('a', '1');
+	await a.go();
+	c.installed.set(a.slot, () => new Response('b', { headers: { [ANSWERED]: hex('b') } }));
+	const answer = await c.door()(ask());
+	expect([answer.status, await answer.text()]).toEqual([502, '{"error":"version_unreachable"}']);
 });
 
 test('nobody reaches a version around the door, with a forged, copied, old or foreign proof', async () => {
@@ -477,7 +487,7 @@ test('the door tells which door and which version it is, nothing more', async ()
 		bundle: hex('a'),
 		generation: '1'
 	};
-	expect(await answer.json()).toEqual({ door: hex('d'), active });
+	expect(await answer.json()).toEqual({ door: hex('d'), key: keyId(key), active });
 });
 
 test('only the pointer module writes the row', () => {

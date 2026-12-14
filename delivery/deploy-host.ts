@@ -242,7 +242,7 @@ function remoteWrites(
 				...vars
 			});
 		if (host.front) {
-			const policy = (slot: string) => policySource(env === 'live', slot);
+			const policy = (slot?: string) => policySource(env === 'live', slot);
 			const todo = { ...at, release: plan, database, realtime, policy, deploy, spent };
 			await deployBehindDoor(todo, host.front);
 		} else await deploy();

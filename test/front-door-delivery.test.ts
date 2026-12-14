@@ -5,13 +5,13 @@ import { afterAll, beforeEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { behindDoor, doorKey } from '../api/door';
+import { behindDoor, doorKey, keyId } from '../api/door';
 import { NEXT_API_URL } from '../api/urls';
 import { policySource } from '../delivery/deploy-host';
-import { createDoor } from '../delivery/door';
-import { buildDoor, deployBehindDoor, frontOf, type Front } from '../delivery/front-door';
+import { buildDoor, deployBehindDoor, frontOf } from '../delivery/front-door';
 import { readActive, undoSwitch } from '../delivery/pointer';
 import { useLocal } from './helpers/local';
+import { evaluate, memoryNeon, type Over } from './helpers/memory-neon';
 
 const { ctx, sql } = useLocal('front-door-delivery');
 const root = resolve(import.meta.dir, '..');
@@ -25,99 +25,29 @@ const release = (c: string, snapshot: string) => ({
 	bundle: hex(c),
 	snapshot
 });
-const branch = new URL(NEXT_API_URL).hostname.split('-api.')[0];
 
-/** Evaluates the policy in a workspace exactly as the CLI would, with the job's variables. */
-function evaluate(work: string, vars: Record<string, string>) {
-	const r = Bun.spawnSync(
-		[
-			process.execPath,
-			'--no-env-file',
-			'-e',
-			"import p from './neon.ts';console.log(JSON.stringify({f:p.functions,t:Object.values(p.triggers).map(t=>t.function)}))"
-		],
-		{ cwd: work, env: { PATH: process.env.PATH, ...vars } }
-	);
-	if (r.exitCode) throw Error(r.stderr.toString());
-	return JSON.parse(r.stdout.toString()) as {
-		f: Record<string, { source: string; env: Record<string, { value?: string }> }>;
-		t: string[];
-	};
-}
-
-type Fn = (request: Request) => Promise<Response> | Response;
 function neon() {
-	const functions = new Map<string, Fn>();
-	const log: string[] = [];
-	let time = 0;
-	const request = async (r: Request) => {
-		const slot = new URL(r.url).hostname.split('.')[0].replace(branch + '-', '');
-		const fn = functions.get(slot);
-		return fn ? fn(r) : new Response('no function', { status: 404 });
-	};
-	const api =
-		(commit: string, bundle: string, health = {}): Fn =>
-		() =>
-			Response.json({ ok: true, ready: true, env: 'next', commit, bundle, ...health });
-	functions.set('api', api(hex('0', 40), hex('0')));
-	const front: Front = {
-		open: () => ({ query: ctx.db.pool.query.bind(ctx.db.pool), end: async () => {} }) as never,
-		build: async () => 'door code',
-		request,
-		clock: { now: () => time, sleep: async (ms) => void (time += ms) }
-	};
+	const city = memoryNeon(ctx.db.pool, NEXT_API_URL, 'next');
+	let secret = realtime;
+	const keyOf = (from: string) => doorKey(from, 'next');
 	let n = 0;
 	const deliver = (
 		c: string,
 		snapshot: string,
-		over: {
-			health?: object;
-			confirm?: () => Promise<void>;
-			installed?: (slot: string) => Promise<void> | void;
-			/** Whether Neon sends this call to the copy it remembers. */
-			remembered?: (call: number) => boolean;
-		} = {}
+		over: Over & { confirm?: () => Promise<void> } = {}
 	) => {
 		const work = join(scratch, String(++n) + c);
 		mkdirSync(join(work, 'api'), { recursive: true });
 		copyFileSync(join(root, 'neon.ts'), join(work, 'policy.ts'));
 		copyFileSync(join(root, 'api/jobs.ts'), join(work, 'api/jobs.ts'));
 		const own = release(c, snapshot);
-		const base = {
-			NEON_REALTIME_SECRET: realtime,
+		const vars = {
+			NEON_REALTIME_SECRET: secret,
 			MAIA_COMMIT: own.candidate,
 			MAIA_BUNDLE: own.bundle
 		};
-		const deploy = async (vars: Record<string, string> = {}) => {
-			const { f, t } = evaluate(work, { ...base, ...vars });
-			const [[slot, { source, env }], ...more] = Object.entries(f);
-			expect(more).toEqual([]);
-			log.push(`${c} installs ${slot} from ${source}, ${t.length} schedules`);
-			if (slot === 'api') {
-				expect(Object.keys(env).sort()).toEqual(['MAIA_DOOR', 'MAIA_DOOR_KEY']);
-				functions.set(
-					'api',
-					createDoor({
-						key: env.MAIA_DOOR_KEY.value!,
-						door: env.MAIA_DOOR.value!,
-						origin: NEXT_API_URL,
-						address: (s) => NEXT_API_URL.replace('-api.', `-${s}.`),
-						read: () => readActive(ctx.db.pool),
-						send: (url, init) => request(new Request(url, init)),
-						now: clock,
-						pause: async () => {}
-					})
-				);
-				return;
-			}
-			expect(env.MAIA_SLOT.value).toBe(slot);
-			const { commit, bundle } = { commit: env.MAIA_COMMIT.value!, bundle: env.MAIA_BUNDLE.value! };
-			const before = functions.get(slot);
-			const now = behindDoor(key, { commit, bundle }, api(commit, bundle, over.health), clock);
-			let calls = 0;
-			functions.set(slot, (r) => (before && over.remembered?.(++calls) ? before(r) : now(r)));
-			await over.installed?.(slot);
-		};
+		const deploy = (more: Record<string, string> = {}) =>
+			city.install(work, { ...vars, ...more }, keyOf, over);
 		return deployBehindDoor(
 			{
 				env: 'next',
@@ -125,32 +55,22 @@ function neon() {
 				root,
 				work,
 				database: '',
-				realtime,
+				realtime: secret,
 				signal: new AbortController().signal,
 				policy: (slot) => policySource(false, slot),
 				deploy,
-				confirm: over.confirm ?? (async () => void log.push(c + ' confirmed')),
+				confirm: over.confirm ?? (async () => void city.log.push(c + ' confirmed')),
 				spent: () => {}
 			},
-			front
+			city.front
 		);
 	};
-	const served = async () => {
-		const answer = await request(new Request(NEXT_API_URL + '/health'));
-		return answer.status === 200 ? ((await answer.json()).commit as string)[0] : answer.status;
-	};
-	return { deliver, served, functions, log, front, request };
+	return { ...city, deliver, rotate: () => void (secret += '-rotated') };
 }
 beforeEach(async () => {
-	skew = 0;
 	await sql('delete from delivery.front_door');
 	await sql('insert into delivery.front_door default values');
 });
-/** The door reads the pointer again after a second; its clock is moved, nobody waits. */
-let skew = 0;
-const second = async () => void (skew += 1_000);
-const clock = () => Date.now() + skew;
-
 test('the first delivery puts the door in front without a gap, the next ones take turns', async () => {
 	const n = neon();
 	expect(await n.served()).toBe('0');
@@ -161,13 +81,13 @@ test('the first delivery puts the door in front without a gap, the next ones tak
 	expect(n.log).toEqual([
 		'a installs apia from ./dist/fn, 0 schedules',
 		'a confirmed',
-		'a installs api from ./dist/door, 1 schedules'
+		'door installs api from ./dist/door, 1 schedules'
 	]);
 	await n.deliver('b', '2', { installed: async () => expect(await n.served()).toBe('a') });
-	await second();
+	n.second();
 	expect(await n.served()).toBe('b');
 	await n.deliver('c', '3');
-	await second();
+	n.second();
 	expect(await n.served()).toBe('c');
 	// The door itself was installed once.
 	expect(n.log.slice(3)).toEqual([
@@ -178,7 +98,7 @@ test('the first delivery puts the door in front without a gap, the next ones tak
 	]);
 	const { generation } = (await readActive(ctx.db.pool))!;
 	expect(await undoSwitch(ctx.db.pool, generation)).toBe('apib');
-	await second();
+	n.second();
 	expect(await n.served()).toBe('b');
 });
 
@@ -198,10 +118,124 @@ test('a version that is not ready, not itself or no longer signed is never switc
 	await expect(
 		n.deliver('b', '2', { installed: () => Promise.reject(Error('job died')) })
 	).rejects.toThrow('job died');
-	await second();
+	n.second();
 	expect(await n.served()).toBe('a');
 	await n.deliver('b', '2');
-	await second();
+	n.second();
+	expect(await n.served()).toBe('b');
+});
+
+test('a version that answers without a proof, unmarked or by redirect is never switched on', async () => {
+	const n = neon();
+	await n.deliver('a', '1');
+	const unmarked =
+		(guarded: (r: Request) => unknown) =>
+		async (r: Request): Promise<Response> => {
+			const answer = (await guarded(r)) as Response;
+			const headers = new Headers(answer.headers);
+			headers.delete('x-maia-door-answered');
+			return new Response(answer.body, { status: answer.status, headers });
+		};
+	const elsewhere = NEXT_API_URL.replace('-api.', '-other.') + '/health?ready=1';
+	const bad: NonNullable<Over['instead']>[] = [
+		(_, plain) => plain, // no guard at all
+		(guarded, plain) => (r) => (r.headers.has('x-maia-door') ? guarded(r) : plain(r)),
+		(guarded) => unmarked(guarded),
+		// It says that it refuses, and answers all the same.
+		(guarded) => (r) =>
+			r.headers.has('x-maia-door')
+				? guarded(r)
+				: new Response('ran', { headers: { 'x-maia-door-refused': '1' } }),
+		// It refuses, but its refusal does not say that nothing ran.
+		(guarded) => (r) =>
+			r.headers.has('x-maia-door') ? guarded(r) : new Response(null, { status: 421 }),
+		(guarded) => {
+			n.functions.set('other', guarded);
+			return () => new Response(null, { status: 302, headers: { location: elsewhere } });
+		}
+	];
+	for (const [i, instead] of bad.entries())
+		await expect(n.deliver('b', '2', { instead }).then(() => `switched on ${i}`)).rejects.toThrow(
+			'Waited too long'
+		);
+	n.second();
+	expect(await n.served()).toBe('a');
+});
+
+test('a changed schedule or code installs the door again, nothing else does', async () => {
+	const n = neon();
+	await n.deliver('a', '1');
+	const doors = () => n.log.filter((l) => l.startsWith('door')).length;
+	expect(doors()).toBe(1);
+	await n.deliver('b', '2');
+	expect(doors()).toBe(1);
+	n.parts.services = 'another schedule';
+	await n.deliver('c', '3');
+	expect(doors()).toBe(2);
+	n.parts.code = 'another door';
+	await n.deliver('d', '4');
+	expect(doors()).toBe(3);
+	n.second();
+	expect(await n.served()).toBe('d');
+	// The real parts follow the job table.
+	const other = mkdtempSync(join(scratch, 'jobs-'));
+	mkdirSync(join(other, 'api'));
+	copyFileSync(join(root, 'neon.ts'), join(other, 'neon.ts'));
+	const jobs = readFileSync(join(root, 'api/jobs.ts'), 'utf8');
+	writeFileSync(join(other, 'api/jobs.ts'), jobs.replace("'* * * * *'", "'*/2 * * * *'"));
+	const policy = (await import(join(other, 'neon.ts'))).default;
+	const { functions: _, ...services } = policy;
+	expect(JSON.stringify(services)).not.toBe((await buildDoor(root)).services);
+});
+
+test('a rotated secret leaves no gap, and the version before it cannot come back', async () => {
+	const n = neon();
+	await n.deliver('a', '1');
+	await n.deliver('b', '2');
+	n.rotate();
+	const seen = new Set<unknown>();
+	const look = async () => {
+		n.second();
+		seen.add(await n.served());
+	};
+	await n.deliver('c', '3', { installed: look, confirm: look });
+	await look();
+	expect([...seen]).toEqual(['c']); // b until then, c from its first step on, never an error
+	expect(n.log.slice(-3)).toEqual([
+		'c installs api from ./dist/fn, 1 schedules',
+		'c installs apia from ./dist/fn, 0 schedules',
+		'door installs api from ./dist/door, 1 schedules'
+	]);
+	const { generation } = (await readActive(ctx.db.pool))!;
+	await expect(undoSwitch(ctx.db.pool, generation)).rejects.toThrow('Nothing to undo');
+	await n.deliver('d', '4');
+	n.second();
+	expect(await n.served()).toBe('d');
+	expect(n.log.filter((l) => l.startsWith('door'))).toHaveLength(2);
+});
+
+test('the old door is waited out, also when it serves this very release', async () => {
+	const n = neon();
+	await n.deliver('a', '1');
+	n.rotate();
+	let asked = 0;
+	let installedAt = 0;
+	// Neon goes on sending calls to the old door, whose active version is the one delivered again.
+	await n.deliver('a', '1', {
+		oldDoor: (call) => (asked = call) <= 30,
+		installed: () => void (installedAt = asked)
+	});
+	expect(installedAt).toBeGreaterThan(30);
+	n.second();
+	expect(await n.served()).toBe('a');
+});
+
+test('a public address that does not answer is repaired by the next delivery', async () => {
+	const n = neon();
+	await n.deliver('a', '1');
+	n.functions.set('api', () => new Response('bad gateway', { status: 502 }));
+	await n.deliver('b', '2');
+	n.second();
 	expect(await n.served()).toBe('b');
 });
 
@@ -219,8 +253,8 @@ test('a name that Neon remembers the old version under is waited out, not truste
 		},
 		confirm: async () => void (switchedAt = asked)
 	});
-	expect(switchedAt).toBe(85);
-	await second();
+	expect(switchedAt).toBe(86); // asked twice each time, with and without a proof
+	n.second();
 	expect(await n.served()).toBe('c');
 });
 
@@ -231,13 +265,18 @@ test('two deliveries at once: the one that was overtaken is red and changes noth
 	await expect(
 		n.deliver('b', '2', { confirm: async () => void (await n.deliver('c', '3')) })
 	).rejects.toThrow('Another delivery');
-	await second();
+	n.second();
 	expect(await n.served()).toBe('c');
 	// b's installation arrives late and lands on the active name: no answer, never b.
 	const { slot } = (await readActive(ctx.db.pool))!;
 	n.functions.set(
 		slot,
-		behindDoor(key, { commit: hex('b', 40), bundle: hex('b') }, () => new Response('b ran'), clock)
+		behindDoor(
+			key,
+			{ commit: hex('b', 40), bundle: hex('b') },
+			() => new Response('b ran'),
+			n.clock
+		)
 	);
 	expect(await n.served()).toBe(503);
 });
@@ -247,7 +286,7 @@ test('a lost reply after the switch is repaired by delivering the same release a
 	await n.deliver('a', '1');
 	await n.deliver('b', '2');
 	await n.deliver('b', '2');
-	await second();
+	n.second();
 	expect(await n.served()).toBe('b');
 });
 
@@ -270,8 +309,12 @@ test('live keeps the keys only its functions hold, under a second name too', () 
 });
 
 test('the built door and the built API start in Node, and the API answers only the door', async () => {
-	const code = await buildDoor(root);
-	expect(await buildDoor(root)).toBe(code);
+	const { code, services } = await buildDoor(root);
+	expect(await buildDoor(root)).toEqual({ code, services });
+	expect(JSON.parse(services).triggers.actors).toMatchObject({
+		function: 'api',
+		cron: '* * * * *'
+	});
 	expect(code).not.toContain(root);
 	const sha = createHash('sha256').update(code).digest('hex');
 	const door = join(scratch, 'door.mjs');
@@ -306,7 +349,7 @@ test('the built door and the built API start in Node, and the API answers only t
 			),
 			{ MAIA_DOOR_KEY: key, MAIA_DOOR: sha }
 		)
-	).toEqual([503, { door: sha, active: null }]);
+	).toEqual([503, { door: sha, key: keyId(key), active: null }]);
 	const own = doorKey(settings.NEON_REALTIME_SECRET, 'next');
 	const { signProof } = await import('../api/door');
 	const none = {
@@ -332,6 +375,14 @@ test('the built door and the built API start in Node, and the API answers only t
 		[421, null],
 		[200, hex('a', 40)]
 	]);
+	// A version that does not know what it is cannot refuse anything, so it does not start.
+	for (const name of ['MAIA_COMMIT', 'MAIA_BUNDLE']) {
+		const r = Bun.spawnSync(['node', '--input-type=module', '-e', asked(fn, ask)], {
+			env: { ...settings, MAIA_SLOT: 'apia', [name]: '' }
+		});
+		expect(r.exitCode).not.toBe(0);
+		expect(r.stderr.toString()).toContain('a version must know what it is');
+	}
 	expect(run(asked(fn, ask), {})[0]).toEqual([200, hex('a', 40)]);
 	expect(readFileSync(door, 'utf8')).not.toContain('sourceMappingURL');
 }, 60_000);

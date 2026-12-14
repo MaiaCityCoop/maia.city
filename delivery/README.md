@@ -59,13 +59,15 @@ The delivery run ends with the observation, in a job without deployment credenti
 
 Built, and switched off in both environments (`FRONT_DOOR` in `delivery/front-door.ts`). While it is off a delivery replaces `api` as described above. I-461 holds the design and what must be measured before it is switched on.
 
-With it on, `api` is the front door and `apia` and `apib` each hold one version. `delivery.front_door` is one row in the target's own database and names the version that answers. A delivery claims the free name, installs there, asks that version directly until it answered five times in a row, confirms the authorization again and only then switches. The door sends every request with a short-lived proof for one commit and bundle. A version answers 421 to anything else, so an unfinished installation, an old copy Neon still remembers and a direct call all reach nobody.
+With it on, `api` is the front door and `apia` and `apib` each hold one version. `delivery.front_door` is one row in the target's own database and names the version that answers. A delivery claims the free name, installs there, asks that version directly until it answered five times in a row and refused every call without a proof, confirms the authorization again and only then switches. The door sends every request with a short-lived proof for one commit and bundle. A version answers 421 to anything else, so an unfinished installation, an old copy Neon still remembers and a direct call all reach nobody.
 
 - **Failed before the switch:** the active version goes on answering. Dispatch the same operation again.
 - **Overtaken by another delivery:** the older one ends red with "Another delivery took the front door". The generation in `GET /door` and the commit show what answers.
 - **503 `no_version`:** the pointer is empty or could not be read for a minute, or the active name holds another version than the pointer says. Deliver the active release again.
 - **Undo:** `undoSwitch` in `delivery/pointer.ts` goes back once, as long as the version before is still installed and no migration ran since. Starting a delivery ends that possibility. No operation calls it yet. On live it will need a passkey.
-- **The door itself** is built from the trusted checkout and installed only if its hash differs from the one `GET /door` tells. That installation waits for Neon's switch.
+- **The door itself** is built from the trusted checkout. It is installed if anything it is made of differs from what `GET /door` tells: its code, the schedule or the key. That installation waits for Neon's switch.
+- **A rotated Realtime secret:** deliver once. The release first becomes `api` itself, then goes behind a new door, so nobody sees a gap. That delivery waits for Neon's switch twice, and the version before it cannot come back.
+- **Switching off:** with `FRONT_DOOR` off the next delivery installs the API as `api` again, as without a door.
 
 Before live is switched on, a person gives `apia` and `apib` there the three keys that only the live function holds: `MAIA_BOT_APP_ID`, `MAIA_BOT_PRIVATE_KEY` and `REDPILL_API_KEY`. A version without them refuses to start and is never switched on.
 
