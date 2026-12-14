@@ -204,7 +204,7 @@ describe('G-218 seams: service SDKs only inside their seams', () => {
 				"export type { Client } from 'pg';",
 				"type P = typeof import('pg');",
 				"// import { Pool } from 'pg'",
-				'const s = "import(\'pg\')";',
+				`const s = "import('pg')";`,
 				'export const all: [Pool | P, string] = [null as never, s];'
 			],
 			'sdk-outside-seams'
