@@ -6,7 +6,16 @@ import { join } from 'node:path';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 import { type PrFacts, prStatus, waitingReason } from '../api/shared';
-import { activity, prBadge, type Revision, type State, statusOf } from '../src/lib/stages';
+import { offersRenewal } from '../src/lib/release-card';
+import {
+	activity,
+	cardDetail,
+	prBadge,
+	type Revision,
+	type State,
+	statusOf,
+	workerName
+} from '../src/lib/stages';
 
 const A = 'a'.repeat(40);
 const word = (i: Revision & { state?: State }, claimed = false) => {
@@ -41,7 +50,10 @@ test('every reason an open PR waits has its own word; the sentence stays as the 
 		[undefined, 'Not read'],
 		[{ ...pr, conflict: true }, 'Conflict'],
 		[{ ...pr, changes_requested: true }, 'Changes'],
-		[{ ...pr, checks: checks('failed', 'lint', 'e2e') }, 'Failed 2'],
+		[{ ...pr, checks: checks('failed', 'lint') }, 'lint'],
+		[{ ...pr, checks: checks('failed', 'lint', 'e2e') }, 'lint +1'],
+		[{ ...pr, checks: checks('failed', 'a name too long for a card', 'e2e') }, 'e2e +1'],
+		[{ ...pr, checks: checks('failed', 'a name too long for a card') }, 'Failed 1'],
 		[{ ...pr, draft: true }, 'Draft'],
 		[{ ...pr, review: true }, 'Approval'],
 		[{ ...pr, checks: checks('running', 'build') }, 'Running 1'],
@@ -100,12 +112,46 @@ test('links and buttons on a card take a tap of 32px and sit above the card butt
 	expect(tap?.[2]).toContain('height: 2rem');
 });
 
-test('after signing, renewal is offered only when Live has one to offer', () => {
-	const sign = readFileSync('src/lib/SignRelease.svelte', 'utf8');
-	// Live answers null unless a renewal is possible (test/snapshot-sign.test.ts).
-	expect(sign).toMatch(
-		/renewable = query\([\s\S]{0,60}deploying && !renewal && [\s\S]{0,60}renew: true/
-	);
-	const shown = sign.slice(sign.indexOf('</script>'), sign.indexOf("'Check renewed approvals'"));
-	expect(shown).toContain('{#if renewing || (deploying && !release && renewable.value)}');
+test('after signing, renewal is offered when Live has one or could not say, never otherwise', () => {
+	const signed = { deploying: true, release: false, renewing: false };
+	const answer = (value?: boolean, error: string | null = null) => ({ value, error });
+	expect(offersRenewal(signed, answer(true))).toBe(true);
+	expect(offersRenewal(signed, answer(false))).toBe(false);
+	expect(offersRenewal(signed, answer())).toBe(false);
+	// The check failed, on the first load or later: the button leads to the reason.
+	expect(offersRenewal(signed, answer(undefined, 'stale_review'))).toBe(true);
+	expect(offersRenewal(signed, answer(false, 'unreviewed_head'))).toBe(true);
+	// A proposal to sign comes first; nothing is renewed before a signature.
+	expect(offersRenewal({ ...signed, release: true }, answer(true))).toBe(false);
+	expect(offersRenewal({ ...signed, deploying: false }, answer(true))).toBe(false);
+	// Once opened, the way back stays.
+	expect(offersRenewal({ ...signed, release: true, renewing: true }, answer(false))).toBe(true);
+});
+
+test('a card names its worker, and its tooltip holds what the badges shorten', () => {
+	const claim = { agent: 'Claude Code (maia)', actor: 'Ada', expires_at: '2026-12-14T16:00:00Z' };
+	expect(workerName(claim)).toBe('Claude');
+	expect(workerName({ ...claim, agent: null, actor: 'Ada Lovelace' })).toBe('Ada');
+	const waits = ['I-1', 'I-2', 'I-3', 'I-4'].map((name) => ({
+		name,
+		level: 'merged',
+		state: 'idea'
+	}));
+	const said = cardDetail({ verified_snapshot: '4', waits }, ['Verifying', null], claim);
+	for (const part of [
+		'Snapshot S-4',
+		'Verifying',
+		'waits for I-1, I-2, I-3, I-4',
+		'Claude Code (maia), lease until'
+	])
+		expect(said).toContain(part);
+	expect(cardDetail({ delegate_to: 'claude' }, [null])).toBe('delegated to Claude');
+	expect(cardDetail({}, [null])).toBe('');
+});
+
+test('wrapped need chips keep their 32px apart', () => {
+	const rem = (file: string, what: RegExp) =>
+		Number(what.exec(readFileSync(`src/lib/${file}`, 'utf8'))?.[1]);
+	const chip = rem('Badge.svelte', /min-height: ([\d.]+)rem/);
+	expect(chip + rem('Needs.svelte', /row-gap: ([\d.]+)rem/)).toBeGreaterThanOrEqual(2);
 });

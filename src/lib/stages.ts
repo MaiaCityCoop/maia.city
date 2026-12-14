@@ -1,5 +1,5 @@
-import { INTENT_COLUMN_LABEL as COLUMN_LABEL, type PrFacts } from '../../api/shared';
-import { short } from './format';
+import { INTENT_COLUMN_LABEL as COLUMN_LABEL, type PrFacts, waitText } from '../../api/shared';
+import { localTime, short } from './format';
 export { intentColumn as columnOf } from '../../api/shared';
 export { COLUMN_LABEL };
 
@@ -56,8 +56,8 @@ export type Revision = {
 	verified_snapshot?: string | null;
 };
 
-/** The exact snapshot or revision behind a card, for its tooltip. */
-export const revisionOf = (i: Revision) =>
+/** The exact snapshot or revision behind a card. */
+const revisionOf = (i: Revision) =>
 	i.verified_snapshot
 		? `Snapshot S-${i.verified_snapshot}`
 		: i.revision_head
@@ -65,6 +65,27 @@ export const revisionOf = (i: Revision) =>
 			: undefined;
 
 export type Tone = 'quiet' | 'good' | 'busy' | 'bad';
+type Worker = { agent: string | null; actor: string; expires_at: string };
+/** The first word of who holds a claim: "Claude" for "Claude Code (maia)". */
+export const workerName = (c: Worker) => (c.agent ?? c.actor).split(/[\s(]/)[0];
+export const delegateName = (to: string) => (to === 'claude' ? 'Claude' : to);
+
+/** A card's tooltip: in full what its badges shorten, its worker and everything it waits for. */
+export const cardDetail = (
+	i: Revision & { delegate_to?: string | null; waits?: Parameters<typeof waitText>[0] | null },
+	facts: (string | null | undefined)[],
+	claim?: Worker
+) =>
+	[
+		revisionOf(i),
+		...facts,
+		claim && `${claim.agent ?? claim.actor}, lease until ${localTime(claim.expires_at)}`,
+		!claim && i.delegate_to && `delegated to ${delegateName(i.delegate_to)}`,
+		i.waits?.length && `waits for ${waitText(i.waits)}`
+	]
+		.filter(Boolean)
+		.join(' · ');
+
 type StatusIcon =
 	| 'branch'
 	| 'check'
@@ -141,7 +162,14 @@ const PR_BADGE: [reason: string, text: string, icon: StatusIcon, tone: Tone][] =
 	['waits for Live submission', 'To submit', 'tray', 'quiet']
 ];
 
-/** An open PR's reason as a badge; failed and running checks carry their count. */
+/** Failed checks by name where one fits on a card ("lint +1"), else their count. */
+function failedText(names: string[]) {
+	const name = names.find((n) => n.length <= 12);
+	if (!name) return `Failed ${names.length}`;
+	return names.length > 1 ? `${name} +${names.length - 1}` : name;
+}
+
+/** An open PR's reason as a badge; it names a failed check and counts the running ones. */
 export function prBadge(reason: string, facts: PrFacts | undefined): Status {
 	const [start, text, icon, tone] = PR_BADGE.find(([r]) => reason.startsWith(r)) ?? [
 		'',
@@ -149,7 +177,13 @@ export function prBadge(reason: string, facts: PrFacts | undefined): Status {
 		'pr',
 		'quiet'
 	];
-	const state = { 'checks failed': 'failed', 'checks running': 'running' }[start];
-	const n = state && facts?.checks.filter((c) => c.state === state).length;
-	return badge(reason, n ? `${text} ${n}` : text, icon, tone);
+	const names = (state: string) =>
+		(facts?.checks ?? []).filter((c) => c.state === state).map((c) => c.name);
+	const full =
+		start === 'checks failed'
+			? failedText(names('failed'))
+			: start === 'checks running'
+				? `${text} ${names('running').length}`
+				: text;
+	return badge(reason, full, icon, tone);
 }

@@ -12,6 +12,7 @@
 		gateOrder,
 		loud,
 		numbersLine,
+		offersRenewal,
 		passkeyFailure,
 		principleLines,
 		type Release,
@@ -37,7 +38,6 @@
 
 	let renewal = $state(false);
 	const renewing = $derived(deploying && renewal);
-	// I-448: renewal is offered only while Live has one to offer; its answer is null otherwise.
 	const renewable = query(
 		async () => deploying && !renewal && !!(await op('release.pending', { renew: true })),
 		{ every: 120_000 }
@@ -118,7 +118,7 @@
 	}
 </script>
 
-{#if renewing || (deploying && !release && renewable.value)}
+{#if offersRenewal({ deploying, renewing, release: !!release }, renewable)}
 	<button
 		type="button"
 		class="more text-fine"

@@ -12,14 +12,16 @@
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
 	import {
+		cardDetail,
 		COLUMN_HINT,
 		COLUMN_LABEL,
 		COLUMNS,
 		columnOf,
+		delegateName,
 		prBadge,
-		revisionOf,
 		STATE_HINT,
 		statusOf,
+		workerName,
 		type Column
 	} from './stages';
 	import { waitingReason, waitText } from '../../api/shared';
@@ -165,9 +167,7 @@
 								type="button"
 								class="open"
 								aria-label={`Open I-${i.seq} ${i.title}`}
-								title={[revisionOf(i), status?.label, asks || pr?.label]
-									.filter(Boolean)
-									.join(' · ')}
+								title={cardDetail(i, [status?.label, asks || pr?.label], c)}
 								onclick={() => onOpen(`I-${i.seq}`)}
 							></button>
 							<span class="top">
@@ -183,13 +183,14 @@
 									{#if c}
 										<Badge
 											icon="bolt"
-											text={ago(c.claimed_at, now)}
+											text={`${workerName(c)} ${ago(c.claimed_at, now)}`}
 											label="{c.agent ?? c.actor}, lease until {localTime(c.expires_at)}"
 										/>
 									{:else if i.delegate_to}
 										<Badge
 											icon="delegated"
-											label="delegated to {i.delegate_to === 'claude' ? 'Claude' : i.delegate_to}"
+											text={delegateName(i.delegate_to)}
+											label="delegated to {delegateName(i.delegate_to)}"
 										/>
 									{/if}
 								</span>

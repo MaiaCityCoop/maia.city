@@ -33,7 +33,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		/* Wrapped chips keep their 32px tap areas apart. */
 		gap: 0.25rem;
+		row-gap: 0.85rem;
 		color: var(--muted);
 	}
 </style>
