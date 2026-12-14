@@ -1,0 +1,1 @@
+var e={maia:`Maia City`,youtube:`YouTube`,x:`X`,instagram:`Instagram`,tiktok:`TikTok`,linkedin:`LinkedIn`,github:`GitHub`,web:`Website`},t=[`human`,`agent`,`coop`],n={human:`Human`,agent:`Agent`,coop:`Coop`};export{n,e as r,t};

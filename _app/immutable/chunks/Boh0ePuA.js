@@ -1,0 +1,1 @@
+function e(e){let t=e.gates+e.todos;return t?(e.green+e.done)/t:0}function t(e){let t=e.gates.filter(e=>e.required);return{gates:t.length,green:t.filter(e=>e.pass===!0).length,todos:e.todos.length,done:e.todos.filter(e=>e.done).length}}export{e as n,t};
