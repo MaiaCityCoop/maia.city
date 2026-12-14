@@ -7,9 +7,10 @@ import { changedPaths, type Shown } from './release-review';
 
 /**
  * The hard limit, in seconds. Samuel, 2026-12-14: everything counts, Neon's switch to the new
- * version included. 7 minutes with this round (I-458), lower when the measured times allow it.
+ * version included. 9 minutes until the front door (I-461) takes Neon's switch out of the time,
+ * which alone took up to 2 of them; then 5.
  */
-export const DELIVERY_LIMIT_S = 420;
+export const DELIVERY_LIMIT_S = 540;
 
 /** The delivery itself: what runs, measures, installs and starts it. Tests and tools beside it are not. */
 const DELIVERY =
