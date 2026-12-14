@@ -20,6 +20,7 @@ test('a question to a person silences a red PR until it is answered', async () =
 	expect(await why()).toEqual(['it conflicts with main']);
 	await run('intent.ask', { intent, question: 'Keep both columns?' });
 	expect(await why()).toEqual([null]);
-	await run('intent.decide', { intent, decision: 'Yes' });
+	const { asked } = await run('intent.get', { intent });
+	await run('intent.decide', { intent, decision: 'Yes', question: asked.id });
 	expect(await why()).toEqual(['it conflicts with main']);
 });

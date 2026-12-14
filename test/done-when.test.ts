@@ -281,3 +281,17 @@ test('a gate retired before any check says so', async () => {
 	const mine = got.gates.find((x: { id: string }) => x.id === g.id);
 	expect(stateOf(mine, got.checks)).toBe('retired');
 });
+
+test("the page's one feed says when a proof is linked or a gate required", async () => {
+	const { PAGE_SQL } = await import('../api/ops/tasks');
+	const [id] = await intents('Followed');
+	const step = await run('todo.add', { intent: id, title: 'Step' });
+	const g = await activeGate(actors.admin, gateDef('gates/dw-feed.test.ts', { title: 'Feed' }));
+	const says = async () => JSON.stringify(await sql(PAGE_SQL, [id]));
+	const before = await says();
+	await run('intent.require', { intent: id, gate: g.id });
+	const required = await says();
+	expect(required).not.toBe(before);
+	await run('ref.add', { from: step.id, rel: 'about', to: g.id });
+	expect(await says()).not.toBe(required);
+});

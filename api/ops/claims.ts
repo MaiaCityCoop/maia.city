@@ -1,10 +1,15 @@
-import { assertRevisionEditable, CAN_ASK, REVISION_FROM } from './delivery';
+import { assertRevisionEditable } from './delivery';
 // I-8: agents pull work. A session claims an intent under a lease and keeps it alive with
 // heartbeats; nobody else may take it meanwhile. The token rises with every new holder, so
 // a holder whose lease lapsed is fenced out once someone else has taken over.
 import * as z from 'zod';
+import { DEFAULT_PROJECT } from '../brain';
+import { underWay } from '../shared';
+import { activeTask } from './tasks';
 import { HOLDABLE } from '../intent-lifecycle';
 import { editing, intentKey, intentId, LEASE_S, holderOf } from './intent-edit';
+import { acceptTask } from './worker-sessions';
+import { FOR_ANOTHER } from './letters';
 import { appendTrace } from './trace';
 import { moveIntent } from './intent-state';
 import { intentDetail } from './intents';
@@ -34,9 +39,21 @@ async function briefOf(ctx: OpContext, id: string) {
 		trace: full.trace
 			.slice(0, BRIEF_TRACE)
 			.map(({ kind, title, outcome, at }) => ({ kind, title, outcome, at })),
-		trace_count: full.trace.length
+		trace_count: full.trace.length,
+		needs: ((await waitsOf(ctx, [id])).get(id) ?? []).map(({ name, level, state }) => ({
+			name,
+			level,
+			state
+		})),
+		// I-459: whoever was handed the intent gets the rules and the brain's wake with it. Others were
+		// told on connect.
+		...(full.task && underWay(full.task.state) && { rules: await rulesFor(ctx) })
 	};
 }
+
+// Lazily: the text is read through ops, which load this registry.
+const rulesFor = async (ctx: OpContext) =>
+	(await import('../mcp-brief')).connectText(ctx, ctx.user, DEFAULT_PROJECT);
 
 type Claim = { token: number; expires_at: string };
 
@@ -66,12 +83,17 @@ export const claimOps = [
 		name: 'intent.claim',
 		kind: 'mutation',
 		description:
-			"Claim an idea, defined or working intent for this session (an idea before your first edit on it, delegated or not: it stays an idea and shows under Building, I-187) and get its brief plus { token, expires_at }: the intent as intent.get, cut to what the work needs (its own gates, not the global ones; the newest 10 trace titles and trace_count; artifacts by id, kind and title), small enough to keep (I-216). Read the rest with intent.get. A defined intent moves to working. Refused with 'claimed' while another session's lease runs; claiming again in the same session renews it. Every execute of this session renews it and answers the board's unread messages for it under board (I-280); intent.heartbeat renews it by itself (default lease 10 minutes), free it with intent.release; it ends by itself when the intent goes live, is merged or is archived (I-245). While you hold it, every other session's edit of the intent is refused (claimed, I-201); one refused that way stops before any edit and may leave you an intent.message.",
-		input: z.object({ intent: intentKey, lease_s: z.number().int().min(60).max(3600).optional() }),
+			"Claim an idea, defined or working intent for this session (an idea before your first edit on it, delegated or not: it stays an idea and shows under Building, I-187) and get its brief plus { token, expires_at }: the intent as intent.get, cut to what the work needs (its own gates, not the global ones; the newest 10 trace titles and trace_count; artifacts by id, kind and title), small enough to keep (I-216). Read the rest with intent.get. A defined intent moves to working. Refused with 'claimed' while another session's lease runs; claiming again in the same session renews it. Every execute of this session renews it and answers the board's unread messages for it under board (I-280); intent.heartbeat renews it by itself (default lease 10 minutes), free it with intent.release; it ends by itself when the intent goes live, is merged or is archived (I-245). While you hold it, every other session's edit of the intent is refused (claimed, I-201); one refused that way stops before any edit and may leave you an intent.message. While an agent has the intent (intent.delegate, I-459) only that agent may claim it; a session live started passes the task its start text names.",
+		input: z.object({
+			intent: intentKey,
+			lease_s: z.number().int().min(60).max(3600).optional(),
+			task: z.uuid().optional()
+		}),
 		run: async (ctx, i) => {
 			const { id, claim } = await transaction(ctx, async (ctx) => {
 				const id = await intentId(ctx, i.intent);
 				const intent = await claimable(ctx, id);
+				const task = await acceptTask(ctx, id, i.task);
 				const holder = holderOf(ctx);
 				const [before] = await ctx.db.query<{
 					holder: string | null;
@@ -97,7 +119,8 @@ export const claimOps = [
 						ctx.user.agent ? (ctx.user.client ?? null) : null,
 						ctx.user.name,
 						ctx.user.id,
-						i.lease_s ?? LEASE_S
+						// A delegated task's lease is always the short one, so its end says when it last called.
+						task ? LEASE_S : (i.lease_s ?? LEASE_S)
 					]
 				);
 				if (!c) throw new OpError(403, 'claimed');
@@ -143,7 +166,12 @@ export const claimOps = [
 					`UPDATE claim SET expires_at = statement_timestamp() + make_interval(secs => $4)
 				 WHERE intent_id = $1 AND holder = $2 AND token = $3
 				 RETURNING token::int AS token, expires_at`,
-					[id, holderOf(ctx), i.token, i.lease_s ?? LEASE_S]
+					[
+						id,
+						holderOf(ctx),
+						i.token,
+						(await activeTask(ctx, id)) ? LEASE_S : (i.lease_s ?? LEASE_S)
+					]
 				);
 				if (!c) throw new OpError(403, 'not_holder');
 				return c;
@@ -171,36 +199,6 @@ export const claimOps = [
 				});
 			});
 		}
-	}),
-	defineOp({
-		name: 'intent.delegate',
-		kind: 'mutation',
-		description:
-			'Record a manual assignment to Claude, or null to withdraw it. This adds a trace entry. An operator must start the session and claim the intent separately.',
-		input: z.object({
-			intent: intentKey,
-			to: z.enum(['claude']).nullable(),
-			note: z.string().trim().max(280).optional()
-		}),
-		run: (ctx, i) =>
-			editing(ctx, i.intent, async (ctx, id) => {
-				await assertRevisionEditable(ctx, id);
-				const row = await one(
-					ctx.db.query<{ state: string }>('SELECT state FROM intent WHERE id=$1', [id])
-				);
-				if (!HOLDABLE.includes(row.state)) throw new OpError(400, `not_delegable: ${row.state}`);
-				await ctx.db.query(
-					`UPDATE intent SET delegate_to = $2, delegated_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END,
- updated_at = now() WHERE id = $1`,
-					[id, i.to]
-				);
-				return appendTrace(ctx, {
-					about: [id],
-					kind: 'decided',
-					title: i.to ? `Delegated to ${i.to}` : 'Delegation withdrawn',
-					description: i.note
-				});
-			})
 	}),
 	// I-260: the order of work is links between intents, not a phrase in a description.
 	defineOp({
@@ -274,24 +272,6 @@ export const claimOps = [
 		input: z.object({}),
 		run: boardWaits
 	}),
-	// I-49: work that waits for a person says so on its card, and is absent from the queue.
-	defineOp({
-		name: 'intent.ask',
-		kind: 'mutation',
-		description:
-			"Say an intent waits for a person's decision (for example loosening an approved gate). The question shows on its card and it stays out of the queue until intent.decide answers it.",
-		input: z.object({ intent: intentKey, question: z.string().trim().min(1).max(280) }),
-		run: (ctx, i) =>
-			setDecision(ctx, i.intent, i.question, 'blocked', `Needs a decision: ${i.question}`)
-	}),
-	defineOp({
-		name: 'intent.decide',
-		kind: 'mutation',
-		description:
-			'Answer the question an intent waits on (intent.ask): clears it from the card and restores queue eligibility.',
-		input: z.object({ intent: intentKey, decision: z.string().trim().min(1).max(280) }),
-		run: (ctx, i) => setDecision(ctx, i.intent, null, 'decided', `Decided: ${i.decision}`)
-	}),
 	defineOp({
 		name: 'intent.message',
 		kind: 'mutation',
@@ -325,9 +305,9 @@ export const claimOps = [
 				if (!held) throw new OpError(403, 'not_holder');
 				const messages = await ctx.db.query(
 					`UPDATE inbox SET read_at = now() WHERE id IN (
-				   SELECT id FROM inbox WHERE intent_id = $1 AND read_at IS NULL ORDER BY seq FOR UPDATE)
+				   SELECT m.id FROM inbox m WHERE m.intent_id = $1 AND m.read_at IS NULL AND NOT ${FOR_ANOTHER('$2')} ORDER BY m.seq FOR UPDATE)
 				 RETURNING body, sender, at, seq`,
-					[id]
+					[id, holderOf(ctx)]
 				);
 				messages.sort((a, b) => Number(a.seq) - Number(b.seq));
 				return { messages: messages.map(({ body, sender, at }) => ({ body, sender, at })) };
@@ -335,35 +315,3 @@ export const claimOps = [
 		}
 	})
 ];
-
-/** Sets or clears the question an intent waits on, with its trace record (I-49). */
-async function setDecision(
-	ctx: OpContext,
-	key: z.infer<typeof intentKey>,
-	question: string | null,
-	kind: 'blocked' | 'decided',
-	title: string
-) {
-	const id = await intentId(ctx, key);
-	return transaction(ctx, async (t) => {
-		if (question !== null) {
-			// Lock both completion paths, then read a fresh snapshot after any concurrent observation.
-			await t.db.query('SELECT id FROM intent WHERE id=$1 FOR UPDATE', [id]);
-			await t.db.query('SELECT singleton FROM delivery.stream FOR SHARE');
-			const [open] = await t.db.query(`SELECT 1 ${REVISION_FROM} WHERE i.id=$1 AND ${CAN_ASK}`, [
-				id
-			]);
-			if (!open) throw new OpError(400, 'intent_completed');
-		}
-		await t.db.query('UPDATE intent SET needs_decision = $2, updated_at = now() WHERE id = $1', [
-			id,
-			question
-		]);
-		return appendTrace(t, {
-			about: [id],
-			kind,
-			title,
-			outcome: question ? 'open' : 'ok'
-		});
-	});
-}

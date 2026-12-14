@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { MiddlewareHandler } from 'hono';
 import { config } from './config';
-import { getAdapters } from './adapters';
+import { getAdapters, type Database } from './adapters';
 import { CITIZEN_SQL } from './ops/citizen';
 import { ensureMemberIdentity } from './ops/identities';
 
@@ -18,6 +18,11 @@ export type User = {
 	client?: string | null;
 	/** Agents only: the MCP session (Mcp-Session-Id) of this request. */
 	session?: string | null;
+	/**
+	 * I-459: avenMAIA's own turn inside live, and what the person wrote in it. Only api/ops/maia.ts
+	 * sets it; no token, client name or header can.
+	 */
+	words?: string;
 	/** I-133: a running subscription in this environment. Not a token claim: live cannot know it. */
 	citizen?: boolean;
 	/** I-146: the verified email live's token carries (level 2); null without one. */
@@ -85,6 +90,9 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 			? claims.email.toLowerCase().slice(0, 320)
 			: null;
 	const { db } = getAdapters();
+	const agent = claims.agent === true;
+	const client = agent ? await agentClient(claims, config.isAccountSystem ? db : null) : null;
+	if (agent && !client) return null;
 	// In the account system the live role is read fresh; elsewhere it comes from the token.
 	const liveRole = config.isAccountSystem
 		? asRole(
@@ -105,24 +113,28 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 	if (rows[0]?.inserted) await ensureMemberIdentity(db, { id, name });
 	// On live the account's role is authoritative; elsewhere a local override wins.
 	const role = config.isAccountSystem ? liveRole : (rows[0]?.role ?? liveRole);
-	const agent = claims.agent === true;
 	const citizen = !!rows[0]?.citizen;
-	const client = agent ? await clientName(claims) : null;
 	return { id, name, liveRole, role, agent, client, citizen, email };
 }
 
-/** The OAuth client's registered name on live (the account system); its id elsewhere. */
-async function clientName(claims: Record<string, unknown>): Promise<string | null> {
+/**
+ * The agent a token acts through: its registered name on live, its client id elsewhere. I-449: an
+ * access token outlives Disconnect by up to an hour, so live (the account system) also asks whether
+ * the person's approval still stands; null when it does not.
+ */
+export async function agentClient(
+	claims: Record<string, unknown>,
+	approvals: Pick<Database, 'query'> | null
+): Promise<string | null> {
 	const clientId = String(claims.azp ?? claims.client_id ?? '');
 	if (!clientId) return null;
-	if (!config.isAccountSystem) return clientId.slice(0, 200);
-	const rows = await getAdapters()
-		.db.query<{ name: string | null }>('SELECT name FROM "oauthClient" WHERE "clientId" = $1', [
-			clientId
-		])
-		// No client row: the agent is named by its client id.
-		.catch(() => []);
-	return (rows[0]?.name || clientId).slice(0, 200);
+	if (!approvals) return clientId.slice(0, 200);
+	const rows = await approvals.query<{ name: string | null }>(
+		`SELECT c.name FROM "oauthConsent" a JOIN "oauthClient" c ON c."clientId" = a."clientId"
+		 WHERE a."clientId" = $1 AND a."userId" = $2 LIMIT 1`,
+		[clientId, String(claims.sub)]
+	);
+	return rows[0] ? (rows[0].name || clientId).slice(0, 200) : null;
 }
 
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {

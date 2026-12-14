@@ -9,17 +9,19 @@
 	import { authClient, confirmWithPasskey, refreshToken, type Role } from './api';
 	import EmailLevel from './EmailLevel.svelte';
 	import { action } from './data.svelte';
-	import { day } from './format';
+	import ProfileAgents from './ProfileAgents.svelte';
+	import ProfileHeader from './ProfileHeader.svelte';
 	import ProfileKeys from './ProfileKeys.svelte';
 	import ProfileSessions from './ProfileSessions.svelte';
 	import {
 		deviceRows,
-		iso,
+		loadAgents,
 		loadProfile,
 		needsStepUp,
 		reloadDevices,
 		STEP_UP_TEXT,
 		type Account,
+		type Agent,
 		type Key,
 		type Part,
 		type Result,
@@ -35,6 +37,7 @@
 	let sessions = $state<Part<number>>({ ok: true, data: 0 });
 	let devices = $state<Session[]>([]);
 	let current = $state<string | null>(null);
+	let agents = $state<Part<Agent[]> | null>(null);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 	// I-329: every change on the page is one action (data.svelte.ts), one at a time: busy while it
@@ -49,7 +52,6 @@
 
 	/** A placeholder address (a passkey-only account) is no email at all. */
 	const realEmail = (a: Account) => (/@passkey\.invalid$/.test(a.email) ? null : a.email);
-	const initial = $derived((account?.name.trim()[0] ?? '?').toUpperCase());
 
 	async function must<T>(call: Promise<Result<T>>): Promise<T> {
 		const res = await call;
@@ -127,6 +129,14 @@
 			}
 		});
 
+	const reloadAgents = async () => {
+		agents = await loadAgents(() => authClient.$fetch<Agent[]>('/agents/list', { method: 'GET' }));
+	};
+	async function disconnect(client: string) {
+		await must(authClient.$fetch('/agents/disconnect', { method: 'POST', body: { client } }));
+		await reloadAgents();
+	}
+
 	const signOutEverywhere = () =>
 		change.run(async () => {
 			await must(authClient.revokeSessions());
@@ -143,7 +153,10 @@
 	}
 	const deleteAccount = () => change.run(remove);
 
-	onMount(load);
+	onMount(() => {
+		load();
+		reloadAgents();
+	});
 </script>
 
 {#snippet heading(id: string, title: string, line: string)}
@@ -160,19 +173,7 @@
 	{#if loading && !account}
 		<p role="status">Loading your account…</p>
 	{:else if account}
-		<header class="who card">
-			<span class="hex text-xl" aria-hidden="true">{initial}</span>
-			<div class="what">
-				<strong class="text-xl">{account.name}</strong>
-				<span class="hint">{realEmail(account) ?? 'No email yet'}</span>
-				<span class="hint text-sm">
-					<span class="role">{role}</span>
-					{#if account.createdAt}
-						· Member since {day(iso(account.createdAt))}
-					{/if}
-				</span>
-			</div>
-		</header>
+		<ProfileHeader {account} {role} email={realEmail(account)} />
 
 		<section aria-labelledby="profile-account">
 			{@render heading('account', 'Account', 'Your name, and the address we reach you at.')}
@@ -268,6 +269,15 @@
 			</ProfileSessions>
 		</section>
 
+		<section aria-labelledby="profile-agents">
+			{@render heading(
+				'agents',
+				'Connected agents',
+				'Apps you approved to act as you. A disconnected one stops on live at once, elsewhere within the hour, until you approve it again.'
+			)}
+			<ProfileAgents {agents} onDisconnect={disconnect} onRetry={reloadAgents} />
+		</section>
+
 		<section class="danger" aria-labelledby="profile-danger">
 			{@render heading('danger', 'Danger zone', 'What cannot be undone.')}
 			<ul class="rows card">
@@ -356,27 +366,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-	}
-	.who {
-		display: flex;
-		align-items: center;
-		gap: 1.1rem;
-		padding: 1.2rem 1.4rem;
-	}
-	/* The nav pill's hexagon, larger. */
-	.hex {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 4rem;
-		height: 3.6rem;
-		background: var(--amber);
-		color: var(--navy);
-		font-weight: 700;
-		clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%);
-	}
-	.role {
-		text-transform: capitalize;
 	}
 	section {
 		display: grid;

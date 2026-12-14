@@ -8,7 +8,9 @@
 	import Needs from './Needs.svelte';
 	import SignPolicy from './SignPolicy.svelte';
 	import SignRelease from './SignRelease.svelte';
+	import StartBrake from './StartBrake.svelte';
 	import { Board, REPO } from './intents.svelte';
+	import Question from './Question.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { progress, type Counts } from './progress';
 	import {
@@ -21,6 +23,7 @@
 		prBadge,
 		STATE_HINT,
 		statusOf,
+		taskBadge,
 		workerName,
 		type Column
 	} from './stages';
@@ -49,6 +52,9 @@
 		liveOpen = open;
 		localStorage.setItem(LIVE_KEY, open ? 'open' : 'closed');
 	};
+
+	/** The card whose question is open for an answer. */
+	let answering = $state<string | null>(null);
 
 	/** Closed work, kept as history: read when its strip is opened, never part of the live feed. */
 	type Archived = { id: string; name: string; title: string; state_since: string };
@@ -81,6 +87,10 @@
 <div class="intents">
 	{#if board.error || connect.error}
 		<p class="error" role="alert">{board.error ?? connect.error}</p>
+	{/if}
+
+	{#if board.status === 'live'}
+		<StartBrake brake={board.brake} waiting={board.waiting} {now} />
 	{/if}
 
 	{#if board.status === 'live' && decisions.length}
@@ -156,6 +166,8 @@
 						{@const c = s === 'live' ? undefined : board.claimOf(i.id, now)}
 						{@const status = statusOf(i, !!c)}
 						{@const facts = i.pr_number ? board.prs[i.pr_number] : undefined}
+						{@const task = board.tasks[i.id] && taskBadge(board.tasks[i.id]!, now, !!c)}
+						{@const question = board.questions[i.id]}
 						{@const asks = board.status === 'live' && i.needs_decision}
 						{@const open = !i.phase && (i.state === 'defined' || i.state === 'working')}
 						{@const pr =
@@ -167,7 +179,7 @@
 								type="button"
 								class="open"
 								aria-label={`Open I-${i.seq} ${i.title}`}
-								title={cardDetail(i, [status?.label, asks || pr?.label], c)}
+								title={cardDetail(i, [status?.label, asks || pr?.label, task?.label], c)}
 								onclick={() => onOpen(`I-${i.seq}`)}
 							></button>
 							<span class="top">
@@ -180,7 +192,9 @@
 									/>
 								{/if}
 								<span class="worker">
-									{#if c}
+									{#if task}
+										<Badge {...task} />
+									{:else if c}
 										<Badge
 											icon="bolt"
 											text={`${workerName(c)} ${ago(c.claimed_at, now)}`}
@@ -205,6 +219,7 @@
 										icon="question"
 										text="Decide"
 										tone="bad"
+										onclick={question && (() => (answering = answering === i.id ? null : i.id))}
 										label="Needs a decision: {i.needs_decision}"
 									/>
 								{:else if pr}
@@ -217,6 +232,11 @@
 
 							<ProgressBar class="bar" value={progress(i.progress ?? NONE)} />
 						</div>
+						{#if question && answering === i.id}
+							{#key question.id}
+								<Question intent={i.id} asked={question} {now} />
+							{/key}
+						{/if}
 					{/each}
 				{/if}
 			</section>
@@ -323,27 +343,7 @@
 		padding: 0;
 	}
 	.strip {
-		all: unset;
-		box-sizing: border-box;
-		cursor: pointer;
-		width: 100%;
-		height: 100%;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.6rem 0;
 		writing-mode: vertical-rl;
-		color: var(--ink);
-	}
-	.strip:hover {
-		background: var(--card-2);
-	}
-	.strip:focus-visible {
-		outline: 2px solid var(--amber);
-		outline-offset: -2px;
-	}
-	.strip .eyebrow {
-		margin: 0;
 	}
 	.card {
 		position: relative;

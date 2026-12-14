@@ -2,11 +2,16 @@ import * as z from 'zod';
 import { intentKey, intentId, fenced, title, type Write, TXID, intentsAmong } from './intent-edit';
 import { unproved } from './intent-checks';
 import { attach, type ArtifactIn, artifactIn } from './artifacts';
+import { SHORT_SESSION } from './tasks';
 import { defineOp, OpError, type OpContext } from './registry';
 
 /** I-275: the columns every reader gets of a trace record (t), causation and structured fields too. */
-export const TRACE_COLUMNS = `t.id, t.kind, t.title, t.description, t.summary, t.outcome, t.session,
+export const TRACE_COLUMNS = `t.id, t.kind, t.title, t.description, t.summary, t.outcome, ${SHORT_SESSION('t.session')} AS session,
 	t.actor, t.agent, t.at, t.subject, t.cause, t.correlation, t.data`;
+
+/** I-459: the delegation this session works on, as the trip its records belong to. */
+const OWN_TASK = `(SELECT o.id FROM forge_outbox o WHERE o.kind IN ('start', 'tell')
+ AND o.body->>'session' = $7::text AND o.body->>'intent' = ANY($9::uuid[]::text[]) ORDER BY o.seq DESC LIMIT 1)`;
 
 /** Appends one trace record about the given entities, with its artifacts. */
 export async function appendTrace(
@@ -32,7 +37,7 @@ export async function appendTrace(
 		`WITH t AS (
 		   INSERT INTO trace (id, kind, title, description, summary, outcome, session, actor, agent,
 		                      subject, cause, correlation, data)
-		   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $10, $11, $12, $13, $14::jsonb) RETURNING id
+		   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $10, $11, $12, coalesce($13, ${OWN_TASK}), $14::jsonb) RETURNING id
 		 ), r AS (
 		   INSERT INTO ref (from_id, rel, to_id) SELECT $1, 'about', unnest($9::uuid[]) RETURNING 1
 		 ) SELECT (SELECT id FROM t) AS id, ${TXID}`,
@@ -44,8 +49,8 @@ export async function appendTrace(
 			(t.description ?? '').slice(0, 280),
 			t.summary ?? '',
 			t.outcome ?? 'ok',
-			// Agents: the MCP session; a session the agent names itself still wins.
-			t.session ?? (ctx.user.agent ? (ctx.user.session ?? null) : null),
+			// I-459: the session that signed the call. A name in the input never stands in for it.
+			ctx.user.session ?? t.session ?? null,
 			ctx.user.name,
 			t.about,
 			ctx.user.agent ? (ctx.user.client ?? null) : null,

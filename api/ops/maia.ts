@@ -157,8 +157,7 @@ const asContext = (t: Turn): AiMessage => ({
 
 /**
  * Her past answer as she sees it: one that claimed a change no step made (I-85), or a refusal no
- * call got (I-450), is replaced by a withdrawal, so she stops imitating it. Steps from before I-55 carry no record of what
- * changed; those answers are left as they are.
+ * call got (I-450), is replaced by a withdrawal. Answers from before I-55 carry no record and stay.
  */
 const pastAnswer = (t: Turn) => {
 	const steps = t.steps ?? [];
@@ -208,12 +207,13 @@ const remember = async (ctx: OpContext, t: Turn) => {
 	return id;
 };
 
-/** The admin as avenMAIA acts for them: marked as the agent avenMAIA, one session per turn. */
-const asMaia = (user: User): User => ({
+/** The admin as avenMAIA acts for them, one session per turn. words: what they just wrote to her. */
+const asMaia = (user: User, words = ''): User => ({
 	...user,
 	agent: true,
 	client: 'avenMAIA',
-	session: `avenmaia-${crypto.randomUUID()}`
+	session: `avenmaia-${crypto.randomUUID()}`,
+	words
 });
 
 type WakeItem = { text: string; signed_by?: string | null };
@@ -254,7 +254,7 @@ export async function brainWake(ctx: OpContext): Promise<string> {
 
 /** One turn of the tool loop: tools run only on verified answers (I-29), events stream (I-33). */
 async function converse(ctx: OpContext, gateway: AiGateway, context: string, convo: AiMessage[]) {
-	const as = asMaia(ctx.user);
+	const as = asMaia(ctx.user, String(convo.at(-1)?.content ?? ''));
 	const run = runTool.bind(null, ctx);
 	const steps: Step[] = [];
 	const receipts: string[] = [];

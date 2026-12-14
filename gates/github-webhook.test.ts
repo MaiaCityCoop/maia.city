@@ -150,9 +150,12 @@ test('the fallback refresh keeps every open PR with one inventory read', async (
 
 test('the board follows the rows live and no longer polls GitHub', async () => {
 	const boot = await run('app.boot');
-	expect(Object.keys(boot.live)).toContain('intent.live_prs');
+	expect(Object.keys(boot.live)).toContain('intent.live_facts');
+	const { FACTS_SQL } = await import('../api/ops/facts');
+	const prs = await sql(`SELECT data->>'pr_number' AS pr FROM (${FACTS_SQL}) f WHERE kind = 'pr'`);
+	expect(prs.map((r) => r.pr)).toContain('804');
 	expect(read('src/lib/IntentBoard.svelte')).not.toContain("'intent.pr_status'");
-	expect(read('src/lib/intents.svelte.ts')).toContain("firstFromBoot('intent.live_prs')");
+	expect(read('src/lib/intents.svelte.ts')).toContain("follow<Fact>('intent.live_facts')");
 	expect(read('api/ops/prs.ts')).not.toMatch(/getForge|pulls\(/);
 	// The secret reaches live only.
 	expect(sampleRuntime('next').MAIA_GITHUB_WEBHOOK_SECRET).toBeUndefined();

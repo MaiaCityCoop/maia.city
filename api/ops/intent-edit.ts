@@ -19,6 +19,21 @@ export async function intentId(ctx: DbContext, key: z.infer<typeof intentKey>): 
 	return row.id;
 }
 
+/**
+ * The intent's row, locked. Every change of a delegation takes it first, then the places
+ * (api/ops/starts.ts), then the outbox row, so no two of them wait for each other.
+ */
+export const lockIntent = (t: OpContext, id: string) =>
+	t.db.query('SELECT id FROM intent WHERE id = $1 FOR UPDATE', [id]);
+
+/** Notes on the intent whether an agent has it. */
+export const assign = (ctx: OpContext, id: string, to: 'claude' | null) =>
+	ctx.db.query(
+		`UPDATE intent SET delegate_to = $2, delegated_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END,
+		 updated_at = now() WHERE id = $1`,
+		[id, to]
+	);
+
 /** Links two entities; harmless if the link exists. Returns the txid. */
 export async function link(ctx: OpContext, from: string, rel: string, to: string) {
 	const [row] = await ctx.db.query<{ txid: string }>(
