@@ -309,16 +309,15 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 		const calls = answer.message.tool_calls ?? [];
 		if (!calls.length) {
 			const text = answer.message.content ?? '';
-			// I-85, I-450: an invented report is never shown. She is asked once more, a tool required;
-			// not once something changed, so nothing is done twice. Then the admin is told so.
+			// I-85, I-450: an invented report is never shown. She is asked once more, a tool required,
+			// unless something changed (nothing is done twice); then the admin is told what ran.
 			const invented = inventedIn(text, steps);
 			if (!invented) return done(text);
 			emit('withdrawn', { round });
 			const changes = changedIn(steps);
 			if (pressed || changes.length) {
-				const told = toldInstead(invented, changes);
-				emit('text-delta', { round, text: told });
-				return done(told);
+				emit('text-delta', { round, text: toldInstead(invented, changes) });
+				return done(toldInstead(invented, changes));
 			}
 			pressed = invented;
 			toolChoice = 'required';
