@@ -41,7 +41,8 @@ export type User = {
  * passes the key set its CI tokens are signed with.
  */
 export type AppEnv = {
-	Bindings: { ciKeys?: JWTVerifyGetKey };
+	/** clockMaxAgeMs: how long /health may reuse its clock reading (I-473); tests pass 0. */
+	Bindings: { ciKeys?: JWTVerifyGetKey; clockMaxAgeMs?: number };
 	Variables: { user: User };
 };
 

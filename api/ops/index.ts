@@ -19,6 +19,7 @@ import { beginRun, endRun, takeSlot } from './job-runs';
 import { observed } from './observe';
 import { OpError, type Emit, type Op, type OpContext } from './registry';
 import { found, perform } from './run';
+import { clockStopped } from './watch';
 
 /** The stories app's ops (I-126, I-128), named stories.* since I-139. */
 const storiesOps = [...contentOps, ...contentPublishOps] as Op[];
@@ -58,6 +59,29 @@ export async function releaseReadiness(accounts: boolean) {
 			? 'SELECT r.receipt,e.snapshot,u.id,s.id,p."credentialID",a.role FROM delivery.release r, delivery.stage_evidence e, "user" u, session s, passkey p, account_role a LIMIT 0'
 			: 'SELECT r.receipt,e.snapshot FROM delivery.release r, delivery.stage_evidence e LIMIT 0'
 	);
+}
+
+export const CLOCK_UNREAD = "The clock's log cannot be read, so a stopped clock is not seen.";
+let clockRead: { at: number; value: Promise<string | null> } | undefined;
+/**
+ * I-473: /health says whether the clock or its watcher stopped, so a person's board and any outside
+ * monitor see it without the clock. One reading serves every reader for maxAgeMs, so public reads
+ * never reach the store more often than that; a slow (ms) or failing store reads as unseen.
+ */
+export function clockHealth({ ms = 2_000, maxAgeMs = 30_000, now = Date.now() } = {}) {
+	const age = clockRead ? now - clockRead.at : -1;
+	if (clockRead && age >= 0 && age < maxAgeMs) return clockRead.value;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const value = Promise.race([
+		clockStopped({ db: getAdapters().db }),
+		new Promise<string>((ok) => {
+			timer = setTimeout(() => ok(CLOCK_UNREAD), ms);
+		})
+	])
+		.catch(() => CLOCK_UNREAD)
+		.finally(() => clearTimeout(timer));
+	clockRead = { at: now, value };
+	return value;
 }
 
 export function contextFor(user: User, runtime = getAdapters()): OpContext {

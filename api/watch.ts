@@ -31,6 +31,8 @@ export const THRESHOLDS = {
 	ceiling: 0.8,
 	/** Scheduled runs in the last hour that failed or never ended. */
 	runs_broken: 0,
+	/** I-473: ticking actor kinds whose periodic work is more than TICK_LATE_MS overdue. */
+	ticks_overdue: 0,
 	snapshot: 0
 } as const;
 export const change = (now: number | null, before: number | null) =>
@@ -96,6 +98,45 @@ export function stopped(f: {
 		: null;
 }
 
+/** I-473: one ticking actor kind as the watch reads it (times in ms). */
+export type Tick = {
+	kind: string;
+	every_s: number;
+	/** When its last tick was handled without an error; null when none was. */
+	last_ok: number | null;
+	/** When its first tick ever was due; null when none was ever kept. */
+	first: number | null;
+	/** The newest error of a tick after the last good one; null when none failed since. */
+	error: string | null;
+};
+/**
+ * How late a tick's work may be before it counts as overdue: five failed attempts take about eight
+ * minutes, and a pass may run behind. A kind's own interval (every_s) comes on top.
+ */
+export const TICK_LATE_MS = 30 * 60_000;
+/**
+ * I-473: since when a kind's work is due: every_s after its last good tick, else since its first
+ * tick. A failed tick is handled (dead) and the next waits every_s, and a deploy brings a pending
+ * tick forward, so neither the pending tick nor a dead one says how late the work is.
+ * A kind with no tick at all is not late here: keepTicks runs on the clock, which runs_broken and
+ * stopped watch.
+ */
+export const tickDue = (t: Tick) => (t.last_ok !== null ? t.last_ok + t.every_s * 1000 : t.first);
+/** The kinds whose work is overdue at now, the longest overdue first. */
+export function overdueTicks(ticks: Tick[], now: number) {
+	return ticks
+		.filter((t) => {
+			const due = tickDue(t);
+			return due !== null && now - due > TICK_LATE_MS;
+		})
+		.sort((a, b) => tickDue(a)! - tickDue(b)!);
+}
+/** "billing due since 2026-12-14 10:05 UTC, last error: refused" */
+export const tickLine = (t: Tick) =>
+	`${t.kind} due since ${moment(tickDue(t)!)} UTC${t.last_ok === null ? ', never handled' : ''}${
+		t.error ? `, last error: ${t.error.slice(0, 120)}` : ''
+	}`;
+
 const watched = ['failed', 'conflicts', 'expired'] as const;
 type Counts = Record<(typeof watched)[number], number | null>;
 
@@ -125,6 +166,8 @@ export type WatchFacts = {
 	ceilings: { name: string; used: number | null; limit: number; use: number | null }[];
 	/** What the clock did not do in the last hour; null when its log is empty or cannot be read. */
 	runs?: Gap[] | null;
+	/** I-473: every ticking actor kind; null when the inbox cannot be read. */
+	ticks?: Tick[] | null;
 	quality: Counts & { before: Counts; missing: string[] | null };
 };
 
@@ -207,6 +250,17 @@ function outboxSignals(f: WatchFacts): Signal[] {
 	];
 }
 
+function ticksSignal(f: WatchFacts): Signal {
+	if (!f.ticks) return signal('ticks_overdue', null, THRESHOLDS.ticks_overdue, 'unknown');
+	const late = overdueTicks(f.ticks, f.now);
+	return signal(
+		'ticks_overdue',
+		late.length,
+		THRESHOLDS.ticks_overdue,
+		late.map(tickLine).join('; ') || 'none'
+	);
+}
+
 export function signalsOf(f: WatchFacts): Signal[] {
 	const q = f.quality;
 	const missed = f.runs?.filter((g) => g.kind === 'missed') ?? [];
@@ -241,6 +295,7 @@ export function signalsOf(f: WatchFacts): Signal[] {
 			THRESHOLDS.runs_broken,
 			broken ? nameGaps(broken) || 'none' : 'unknown'
 		),
+		ticksSignal(f),
 
 		...watched.map((k) => {
 			const delta = change(q[k], q.before[k]);

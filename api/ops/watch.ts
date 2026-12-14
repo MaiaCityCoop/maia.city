@@ -6,6 +6,8 @@ import { transaction } from './tx';
 import { lostClaims, qualityOf } from './quality';
 import { appendTrace } from './trace';
 import { defineOp, type OpContext } from './registry';
+import { log } from '../log';
+import { tickFacts } from './actor-ticks';
 import { lastRun, runGaps } from './job-runs';
 import { factsOf, openPrs } from './stall-sweep';
 import { DAY, ceilingUsage } from './throughput';
@@ -17,7 +19,7 @@ const span = (from: number, to: number) => [iso(from), iso(to)];
 /** Live's records as the watch's facts, at this moment. */
 async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 	const hour = { start: now - HOUR, end: now };
-	const [prs, lost, quality, outbox, ceilings, runs] = await Promise.all([
+	const [prs, lost, quality, outbox, ceilings, runs, ticks] = await Promise.all([
 		openPrs(ctx),
 		lostClaims(ctx, span(now - DAY, now)),
 		qualityOf(ctx, span(now - 7 * DAY, now), span(now - 14 * DAY, now - 7 * DAY)),
@@ -32,7 +34,11 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 			 FROM forge_outbox WHERE sent_at IS NULL`
 		),
 		ceilingUsage(ctx, hour, span(now - HOUR, now)),
-		runGaps(ctx, hour, now)
+		runGaps(ctx, hour, now),
+		tickFacts(ctx).catch((error: unknown) => {
+			log('warn', 'watch.ticks_unreadable', { error });
+			return null;
+		})
 	]);
 	return {
 		now,
@@ -56,6 +62,7 @@ async function readFacts(ctx: OpContext, now: number): Promise<WatchFacts> {
 		})),
 		ceilings,
 		runs,
+		ticks,
 		quality
 	};
 }
@@ -115,6 +122,29 @@ export async function watch(ctx: OpContext, now = Date.now()) {
 	});
 }
 
+/**
+ * I-473: whether the clock or the watcher on it has stopped, read outside the clock: by
+ * pipeline.health and by /health, which a person's board and any outside monitor read. A store
+ * that cannot be read says so; it never reads as running.
+ */
+export async function clockStopped(ctx: Pick<OpContext, 'db'>, now = Date.now()) {
+	const measuredAt = async () => {
+		try {
+			const [r] = await ctx.db.query<{ at: string | null }>(
+				'SELECT max(measured_at) AS at FROM watch_signal'
+			);
+			return r?.at ? new Date(r.at).getTime() : null;
+		} catch (error) {
+			log('warn', 'watch.unread', { error });
+			return undefined;
+		}
+	};
+	const [last, measured] = await Promise.all([lastRun(ctx, now), measuredAt()]);
+	if (measured === undefined)
+		return "The watcher's readings cannot be read, so a stopped clock is not seen.";
+	return stopped({ now, missed: last.missed, last_run: last.at, measured_at: measured });
+}
+
 export const watchOps = [
 	defineOp({
 		name: 'pipeline.health',
@@ -124,7 +154,7 @@ export const watchOps = [
 		input: z.object({}),
 		run: async (ctx) => {
 			const now = Date.now();
-			const [rows, last] = await Promise.all([
+			const [rows, halt] = await Promise.all([
 				ctx.db.query<{
 					name: string;
 					value: number | null;
@@ -138,17 +168,16 @@ export const watchOps = [
 					 FROM watch_signal WHERE measured_at = (SELECT max(measured_at) FROM watch_signal)
  ORDER BY position, name`
 				),
-				lastRun(ctx, now)
+				clockStopped(ctx, now)
 			]);
 			const signals = rows.map((s) => ({
 				...s,
 				measured_at: new Date(s.measured_at).toISOString(),
 				recorded_at: s.recorded_at ? new Date(s.recorded_at).toISOString() : null
 			}));
-			const measured_at = signals[0] ? Date.parse(signals[0].measured_at) : null;
 			return {
 				window_hours: WINDOW_MS / HOUR,
-				stopped: stopped({ now, missed: last.missed, last_run: last.at, measured_at }),
+				stopped: halt,
 				signals
 			};
 		}
