@@ -1,7 +1,8 @@
 // G (I-80) The board has no stage strip. Samuel, 2026-12-07: the numbered strip above the columns
 // (01 Idea ... 08 Live, each with its count) repeats every column's own icon, name and count. It is
-// gone; the columns keep their headers, the collapsed Live strip keeps its count, the decision box
-// stays, and the sync state stays readable as data-status, now on each column (e2e reads it).
+// gone; the columns keep their headers, the collapsed Live strip keeps its count, and the sync state
+// stays readable as data-status, now on each column (e2e reads it). I-478: the decision box went too;
+// a question is said on its card.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { columnOf, COLUMNS, COLUMN_LABEL } from '../src/lib/stages';
@@ -23,7 +24,7 @@ test('the columns keep their icon, name and count; Live keeps its count when col
 		/<header[^>]*>[\s\S]*?<Icon name=\{s\}[\s\S]*?COLUMN_LABEL\[s\][\s\S]*?class="n"/
 	);
 	expect(markup).toMatch(/class="strip"[\s\S]*?class="n">\{inColumn\(s\)\.length\}/);
-	expect(markup).toContain('class="decisions"');
+	expect(markup).not.toContain('class="decisions"');
 });
 
 test('header counts follow snapshot phase once per intent and exclude archived work', () => {

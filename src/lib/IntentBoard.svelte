@@ -16,6 +16,7 @@
 	import ReviewBadge from './ReviewBadge.svelte';
 	import { progress, type Counts } from './progress';
 	import {
+		askingFirst,
 		cardDetail,
 		COLUMN_HINT,
 		COLUMN_LABEL,
@@ -33,11 +34,6 @@
 	let { onOpen }: { onOpen: (name: string) => void } = $props();
 	const NONE: Counts = { gates: 0, green: 0, todos: 0, done: 0 };
 	const board = new Board();
-	const decisions = $derived(
-		board.intents
-			.filter((i) => i.needs_decision)
-			.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.seq - a.seq)
-	);
 	const connect = action(async () => board.start());
 	let now = $state(Date.now());
 	visibleInterval(() => {
@@ -74,7 +70,7 @@
 	const groups = $derived.by(() =>
 		Object.groupBy(board.intents, (i) => columnOf(i, !!board.claimOf(i.id, now)))
 	);
-	const inColumn = (col: Column) => groups[col] ?? [];
+	const inColumn = (col: Column) => askingFirst(groups[col] ?? []);
 	onMount(() => {
 		liveOpen = localStorage.getItem(LIVE_KEY) === 'open';
 		void connect.run();
@@ -88,22 +84,7 @@
 	{/if}
 
 	{#if board.status === 'live'}
-		<StartBrake brake={board.brake} waiting={board.waiting} {now} />
-	{/if}
-
-	{#if board.status === 'live' && decisions.length}
-		<section class="decisions" aria-label="Waiting for a person">
-			<h3 class="eyebrow">Waiting for a person</h3>
-			<ul>
-				{#each decisions as d (d.id)}
-					<li>
-						<button type="button" class="decision-link" onclick={() => onOpen('I-' + d.seq)}>
-							{`I-${d.seq}`}: {d.needs_decision}
-						</button>
-					</li>
-				{/each}
-			</ul>
-		</section>
+		<StartBrake brake={board.brake} waiting={board.waiting} {now} stopped />
 	{/if}
 
 	<div class="board">
@@ -133,6 +114,9 @@
 						<span class="icon"><Icon name={s} size={15} /></span>
 						<h3 class="eyebrow">{COLUMN_LABEL[s]}</h3>
 						<span class="n">{inColumn(s).length}</span>
+						{#if s === 'working' && board.status === 'live'}
+							<StartBrake brake={board.brake} waiting={board.waiting} {now} switch />
+						{/if}
 						{#if s === 'live'}
 							<button
 								type="button"

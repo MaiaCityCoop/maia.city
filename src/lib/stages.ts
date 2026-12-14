@@ -235,3 +235,16 @@ export function taskBadge(t: TaskFacts, now: number, claimed = false): Status | 
 	const since = ago(t.sent_at ?? t.created_at, now);
 	return badge(label, `${t.kind === 'tell' ? 'Told' : 'Started'} ${since}`, 'delegated', 'quiet');
 }
+
+/**
+ * I-478: a card that asks a person stands first in its column, the newest question on top; the rest
+ * keep the board's order. What waits for a person is said once, on its card.
+ */
+export const askingFirst = <T extends { needs_decision?: string | null; updated_at: string }>(
+	cards: readonly T[]
+): T[] => {
+	const asking = cards
+		.filter((c) => c.needs_decision)
+		.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+	return [...asking, ...cards.filter((c) => !c.needs_decision)];
+};

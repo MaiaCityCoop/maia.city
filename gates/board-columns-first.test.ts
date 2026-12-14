@@ -32,7 +32,7 @@ test('a card that asks a person stands first in its column, in every column', ()
 	];
 	expect(askingFirst(cards).map((c) => c.id)).toEqual(['d', 'b', 'a', 'c']);
 	expect(cards.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd']);
-	expect(markup).toMatch(/inColumn = \(col: Column\) => askingFirst\(/);
+	expect(board).toMatch(/inColumn = \(col: Column\) => askingFirst\(/);
 	// One tap on the badge opens the question with its answers, as before.
 	expect(markup).toMatch(/text="Decide"[\s\S]{0,200}onclick=\{question &&/);
 });
@@ -56,6 +56,13 @@ test('the switch has a spoken name; stopped starts are said in red with Start ag
 			{
 				name: 'svelte',
 				setup(b) {
+					// The switch's call to live is not drawn: a stand-in keeps the app's config out.
+					b.onResolve({ filter: /\/data\.svelte$/ }, () => ({ path: 'data', namespace: 'stub' }));
+					b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+						contents:
+							'export const op = async () => {}; export const action = (fn) => Object.assign(fn, { run: fn, busy: false, error: null });',
+						loader: 'js'
+					}));
 					b.onLoad({ filter: /\.svelte$/ }, ({ path }) => ({
 						contents: compile(readFileSync(path, 'utf8'), { generate: 'server', filename: path }).js
 							.code,
@@ -80,7 +87,7 @@ test('the switch has a spoken name; stopped starts are said in red with Start ag
 	// Starts allowed: the header holds one icon button with a name, the line above holds nothing.
 	const header = draw({ brake: undefined, switch: true });
 	expect(header).toMatch(/<button[^>]*aria-label="Stop cloud worker starts"/);
-	expect(header).not.toMatch(/Cloud workers start/);
+	expect(header.replace(/<[^>]*>/g, '').trim()).toBe('');
 	expect(draw({ brake: { ...on, on: false }, switch: true, waiting: 3 })).toMatch(
 		/aria-label="Stop cloud worker starts"[^>]*title="[^"]*3 waiting for room/
 	);
