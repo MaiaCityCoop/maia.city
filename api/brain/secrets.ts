@@ -7,6 +7,10 @@ const SECRETS = [
 	/\bsk-[A-Za-z0-9_-]{20,}|\bnpg_[A-Za-z0-9]{10,}|\bAIza[\w-]{35}/,
 	/\bxox[abprs]-[A-Za-z0-9-]{10,}/,
 	/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/,
+	/\bpolar_[a-z]{2,4}_[A-Za-z0-9_]{20,}|\bwhsec_[A-Za-z0-9+/=]{24,}/,
+	/\bnapi_[A-Za-z0-9]{40,}|\bnrt_[a-z]+_[A-Za-z0-9]{40,}/,
+	// A Postmark token is a bare UUID: only its name gives it away.
+	/postmark[\w-]*(?:key|token)["'`\]]*\s*[:=,]\s*["'`]?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i,
 	/\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]{3,}@/i,
 	/(password|passwd|secret|api[_-]?key|token)["']?\s*[:=]\s*["']?(?=[^\s"']*\d)[^\s"']{12,}/i
 ];
