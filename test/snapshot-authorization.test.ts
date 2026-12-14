@@ -152,6 +152,14 @@ async function signedPackage(seed: string, wrongSite = false) {
 			async (plan, auth, signal) => {
 				expect(signal.aborted).toBe(false);
 				root = plan.root;
+				// I-467: the deployment migrates this same database on live. While it runs it may hold its
+				// own place in line, and nothing a migration of the delivery schema would wait for.
+				const held = await sql(
+					`select l.locktype, c.relname from pg_locks l left join pg_class c on c.oid=l.relation
+ left join pg_namespace n on n.oid=c.relnamespace
+ where l.granted and (l.locktype='advisory' or n.nspname='delivery')`
+				);
+				expect(held).toEqual([{ locktype: 'advisory', relname: null }]);
 				await rejects(checked('next', forbidden), /target busy/);
 				expect(existsSync(join(root, 'dist/fn/index.mjs'))).toBe(true);
 				cpSync(join(plan.root, 'db'), join(dir, 'db'), { recursive: true });

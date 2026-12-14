@@ -25,7 +25,11 @@ const recorder = recordingForge({
 			])
 		)
 });
-const { ctx, run, sql, actors } = useLocal('checks-travel', { forge: recorder.forge });
+const webhook = 'isolated-review-key';
+const { ctx, run, sql, actors } = useLocal('checks-travel', {
+	forge: recorder.forge,
+	env: { MAIA_GITHUB_WEBHOOK_SECRET: webhook }
+});
 const dir = mkdtempSync(join(tmpdir(), 'maia-travel-'));
 const git = fixtureGit(dir);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -211,18 +215,46 @@ function details(v: Verified, env: 'next' | 'live') {
 	};
 }
 const stage = (v: Verified) => send('stage', details(v, 'next'), 'next', '7' + v.run_id);
-async function sign() {
-	const review = await run('release.pending');
+async function sign(renew = false) {
+	const review = await run('release.pending', { renew });
 	const key = await passkey(sql, actors.admin.id, crypto.randomUUID());
 	const { challenge } = await run('release.challenge', {
 		release: review.id,
-		digest: review.digest
+		digest: review.digest,
+		renew
 	});
-	const { receipt } = await run('release.sign', { release: review.id, response: key(challenge) });
+	const { receipt } = await run('release.sign', {
+		release: review.id,
+		response: key(challenge),
+		renew
+	});
 	return receipt as string;
 }
+/** What the live job does with a signature, through its own functions: select, confirm, reserve. */
+async function authorize(v: Verified, signature: string) {
+	const { selectAuthorization } = await import('../delivery/authorization');
+	const { confirmReview } = await import('../delivery/deploy-host');
+	const { deploymentReview } = await import('../api/ops/deploy-review');
+	const chosen = await selectAuthorization(ctx.db.pool, 'live', v.job!.id);
+	expect(chosen).toMatchObject({ env: 'live', runner, signature, candidate: v.target!.candidate });
+	const review = (request: Request) => deploymentReview(request, true, ctx, ctx.ports.forge);
+	const confirm = (reserve: boolean) =>
+		confirmReview({ review }, chosen as never, webhook, new AbortController().signal, reserve);
+	await confirm(false);
+	await confirm(true);
+	expect(await selectAuthorization(ctx.db.pool, 'live', v.job!.id)).toEqual(chosen);
+}
+/** A second approval of the same heads asks for the owner's consent again, over the same checks. */
+async function renewed(v: Verified, first: string) {
+	const reviews = new Map([...approvals].map(([n, a]) => [n, a.review]));
+	for (const a of approvals.values()) a.review += '-again';
+	const receipt = await sign(true);
+	expect(receipt).not.toBe(first);
+	await authorize(v, receipt);
+	expect(reviews.size).toBe(approvals.size);
+	return receipt;
+}
 async function observe(v: Verified, signature: string) {
-	await sql("update delivery.release set effects='started' where snapshot=$1", [v.job!.id]);
 	return send('observe', { ...details(v, 'live'), signature }, 'live', '8' + v.run_id);
 }
 const force = async () => {
@@ -294,9 +326,11 @@ test('ten intents, four of them with changed checks, reach live in one release w
 	expect(review.checks[2]).toMatchObject({ loosens: true, after: null, intents: [removed.name] });
 	expect(review.intents).toHaveLength(10);
 
-	const receipt = await sign();
+	const first = await sign();
 	expect(await force()).toEqual(before);
 	expect((await gate(gates.gone.id)).state).toBe('active');
+	// The signature must still be provable from what the database gives back, and renewable.
+	const receipt = await renewed(v, first);
 	// Live installs nothing when the observation fails.
 	const wrong = { ...details(v, 'live'), signature: 'f'.repeat(64) };
 	expect((await send('observe', wrong, 'live', '8' + v.run_id)).status).toBe(409);
@@ -338,7 +372,9 @@ async function drain() {
 }
 async function ship(v: Verified) {
 	expect((await stage(v)).status).toBe(200);
-	expect((await observe(v, await sign())).status).toBe(200);
+	const signature = await sign();
+	await authorize(v, signature);
+	expect((await observe(v, signature)).status).toBe(200);
 }
 
 test('an intent whose new check is empty, skipped or does not run leaves with its checks, and the rest goes on', async () => {
@@ -453,7 +489,9 @@ test('not signing is enough: a following change puts the check back and everythi
 	expect(clean.intents.map((i: any) => i.id)).toEqual(
 		expect.arrayContaining([weak.id, later.id, back.id])
 	);
-	expect((await observe(whole, await sign())).status).toBe(200);
+	const signature = await sign();
+	await authorize(whole, signature);
+	expect((await observe(whole, signature)).status).toBe(200);
 	expect(await force()).toEqual(strong);
 	expect(real.id).not.toBe(weak.id);
 	expect(
@@ -525,6 +563,7 @@ test('a missing, changed or invented old result refuses the stage, the review an
 	);
 
 	const receipt = await sign();
+	await authorize(unable, receipt);
 	const { signedChecks } = await import('../api/ops/policy-activation');
 	expect((await signedChecks(ctx, snapshot)).changes).toHaveLength(1);
 	// A set that is not the signed one is found before live changes, and never comes into force.
