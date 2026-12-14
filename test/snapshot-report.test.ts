@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { LIVE_API_URL } from '../api/urls';
 import { releaseFixture } from './helpers/release-fixture';
 
 test('only an exact committed verdict suppresses reject, including a red that still fails CI', () => {
@@ -19,7 +20,7 @@ test('only an exact committed verdict suppresses reject, including a red that st
 			`
 			globalThis.fetch = async (url, init) => {
 				if (url.startsWith('https://issuer.invalid/')) return Response.json({value:'fixture'});
-				if (url !== 'https://live.invalid/ci/snapshot.report') throw Error('unexpected endpoint');
+				if (url !== '${LIVE_API_URL}/ci/snapshot.report') throw Error('unexpected endpoint');
 				console.log(JSON.parse(init.body).failure ?? 'report');
 				return Response.json(JSON.parse(process.env.REPLY), { status: Number(process.env.STATUS) });
 			};
@@ -43,7 +44,8 @@ test('only an exact committed verdict suppresses reject, including a red that st
 						CANDIDATE: candidate,
 						MANIFEST: 'c'.repeat(64),
 						GITHUB_OUTPUT: output,
-						MAIA_GATE_API: 'https://live.invalid',
+						// I-444: no setting moves live's address.
+						MAIA_GATE_API: 'https://elsewhere.invalid',
 						ACTIONS_ID_TOKEN_REQUEST_URL: 'https://issuer.invalid/?fixture',
 						ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture',
 						REPLY: JSON.stringify(reply),

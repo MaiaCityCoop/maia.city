@@ -11,8 +11,6 @@ export class OpCallError extends Error {
 	}
 }
 
-export const LIVE = process.env.MAIA_GATE_API ?? LIVE_API_URL;
-
 /** I-246: a cached token is fetched again once it has fewer than this many seconds left. */
 export const TOKEN_MARGIN_S = 90;
 let cached: { audience: string; value: string; exp: number } | undefined;
@@ -49,7 +47,7 @@ export async function oidcToken(audience = 'maia.city'): Promise<string> {
 
 /** Runs one CI op on live; throws OpCallError with live's error code. */
 export async function call<T>(token: string, op: string, input: object): Promise<T> {
-	const res = await fetch(`${LIVE}/ci/${op}`, {
+	const res = await fetch(`${LIVE_API_URL}/ci/${op}`, {
 		method: 'POST',
 		headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
 		body: JSON.stringify(input)
