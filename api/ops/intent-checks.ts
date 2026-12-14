@@ -42,7 +42,7 @@ SELECT (SELECT count(*)::int FROM found WHERE NOT own) AS total,
  (SELECT run_id FROM run) AS run,
  coalesce((SELECT json_agg(result ORDER BY place) FROM shown WHERE own AND passed IS NOT NULL),'[]') AS own,
  (SELECT count(*)::int FROM shown WHERE NOT own) AS failures,
- coalesce((SELECT json_agg(result ORDER BY place,location) FROM (SELECT * FROM shown WHERE NOT own
+ coalesce((SELECT json_agg(result ORDER BY place,location) FROM (SELECT result, place, location FROM shown WHERE NOT own
   ORDER BY place,location LIMIT ${NAMED}) first),'[]') AS failed`;
 
 export async function checksOf(ctx: OpContext, intent: string) {
