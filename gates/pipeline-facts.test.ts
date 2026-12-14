@@ -1,7 +1,5 @@
 // G (I-318) Pipeline facts are declared once. The repository's name is written out in one place,
 // api/urls.ts REPOSITORY, and api and scripts import it (a GITHUB_REPOSITORY fallback included).
-// Scripts call api code; they do not re-export it as a second copy (I-319 removed the last two,
-// scripts/gh.ts's MERGEABLE_NOW and scripts/reconcile.ts).
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
