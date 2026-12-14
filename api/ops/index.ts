@@ -14,7 +14,7 @@ import { contentPublishOps } from './content-publish';
 import { brainViewOps } from './brain-view';
 import { contentOps } from './content';
 import * as modules from './modules';
-import { endRun, takeSlot } from './job-runs';
+import { beginRun, endRun, takeSlot } from './job-runs';
 import { observed } from './observe';
 import { OpError, type Emit, type Op, type OpContext } from './registry';
 
@@ -123,6 +123,7 @@ export async function runJob(path: string, runtime?: Runtime): Promise<{ result:
 	const ctx = contextFor(SYSTEMS.schedule, runtime);
 	const started = await takeSlot(ctx, path);
 	if (!started) return null;
+	await beginRun(ctx, path, started);
 	let ok = false;
 	try {
 		// Watch has no independent clock. Its own atomic slot also covers manual requests.

@@ -3,7 +3,7 @@ import { config } from '../config';
 import type { Forge, RunTime } from '../forge';
 import { BUDGET } from './forge-outbox';
 import { missedRuns } from './job-runs';
-import { type Gap, gapLine } from '../watch';
+import { type Gap, nameGaps } from '../watch';
 import type { OpContext } from './registry';
 
 export const DAY = 86_400_000;
@@ -132,15 +132,10 @@ export async function ceilingUsage(ctx: OpContext, w: Win, window: string[]) {
 	return ceilingsOf(await usage(ctx, w, window), w);
 }
 
-/** How many gaps the metrics name: the newest ones. */
-const NAMED = 5;
-/** " (/jobs/actors 2): <each gap and its cause>; and 3 earlier", or nothing. */
+/** " (/jobs/actors 2): <the newest gaps and their causes>; and 3 more", or nothing. */
 function missedBy({ by_path, gaps }: { by_path: Record<string, number>; gaps: Gap[] }) {
-	if (!gaps.length) return '';
 	const counts = Object.entries(by_path).map(([p, n]) => `${p} ${n}`);
-	const named = gaps.slice(-NAMED).map(gapLine);
-	if (gaps.length > NAMED) named.push(`and ${gaps.length - NAMED} earlier`);
-	return ` (${counts.join(', ')}): ${named.join('; ')}`;
+	return gaps.length ? ` (${counts.join(', ')}): ${nameGaps(gaps)}` : '';
 }
 
 const OUTBOX = 'the GitHub outbox';
@@ -184,7 +179,7 @@ function ceilingsOf(r: Read, w: Win): Ceiling[] {
 			r.missed?.total ?? null,
 			0,
 			r.missed === null
-				? 'unknown: the job run log is empty'
+				? 'unknown: the job run log is empty or cannot be read'
 				: `the job run log: cron slots with no run${missedBy(r.missed)}`
 		)
 	];

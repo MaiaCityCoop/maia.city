@@ -83,10 +83,11 @@ test('missed runs: the closed cron slots in the window with no run, from the fir
 });
 
 test('v2 (I-447): a run is logged as it begins, so one that fails or is cut off is found', async () => {
-	const { runGaps, takeSlot } = await import('../api/ops/job-runs');
+	const { beginRun, runGaps, takeSlot } = await import('../api/ops/job-runs');
 	await sql(`DELETE FROM job_run`);
 	await sql(`DELETE FROM job_slot`);
-	expect(await takeSlot(ctx, '/jobs/actors')).toBeTruthy();
+	const started = await takeSlot(ctx, '/jobs/actors');
+	await beginRun(ctx, '/jobs/actors', started!);
 	expect(await sql(`SELECT path, ok FROM job_run`)).toEqual([{ path: '/jobs/actors', ok: false }]);
 	const now = Date.now();
 	const broken = async (at: number) =>
@@ -97,4 +98,15 @@ test('v2 (I-447): a run is logged as it begins, so one that fails or is cut off 
 	expect(await broken(now + 10 * M)).toEqual(['unfinished']);
 	await sql(`UPDATE job_run SET ended_at = started_at + interval '1 second'`);
 	expect(await broken(now + M)).toEqual(['failed']);
+});
+
+test('v2 (I-447): the log records the runs and cannot stop one', async () => {
+	await sql(`DELETE FROM job_slot`);
+	await sql(`ALTER TABLE job_run RENAME TO job_run_gone`);
+	try {
+		expect((await app.request('/jobs/actors', { method: 'POST' })).status).toBe(200);
+		expect((await run('pipeline.health')).stopped).toContain('run log cannot be read');
+	} finally {
+		await sql(`ALTER TABLE job_run_gone RENAME TO job_run`);
+	}
 });

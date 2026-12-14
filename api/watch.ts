@@ -42,6 +42,8 @@ export type Gap = {
 	from: number;
 	count: number;
 	cause: string;
+	/** A release explains it: named, and no alarm. */
+	expected?: true;
 };
 const minute = (at: number) => new Date(at).toISOString().slice(11, 16);
 const moment = (at: number) => `${new Date(at).toISOString().slice(0, 10)} ${minute(at)}`;
@@ -53,6 +55,18 @@ export const gapLine = (g: Gap) =>
 			: `${moment(g.from)} UTC`
 	}: ${g.cause}`;
 
+/** How many gaps a line names. */
+const NAMED = 3;
+/** The newest gaps, those nothing excuses first, and how many more there are. */
+export function nameGaps(gaps: Gap[]) {
+	const newest = [...gaps].sort(
+		(a, b) => Number(!!a.expected) - Number(!!b.expected) || b.from - a.from
+	);
+	const named = newest.slice(0, NAMED).map(gapLine);
+	if (gaps.length > NAMED) named.push(`and ${gaps.length - NAMED} more`);
+	return named.join('; ');
+}
+
 /** Slots the clock may be behind before it counts as stopped, and how long a watch may be due. */
 const CLOCK_BEHIND = 3;
 const WATCH_DUE_MS = 25 * 60_000;
@@ -63,15 +77,21 @@ const WATCH_DUE_MS = 25 * 60_000;
 export function stopped(f: {
 	now: number;
 	missed: number;
-	last_run: number | null;
+	/** Undefined: the run log cannot be read. */
+	last_run: number | null | undefined;
 	measured_at: number | null;
 }): string | null {
 	const at = (ms: number) => `${moment(ms)} UTC`;
+	const overdue = f.measured_at !== null && f.now - f.measured_at > WATCH_DUE_MS;
+	if (f.last_run === undefined)
+		return `The run log cannot be read, so missed and failed runs are not seen.${
+			overdue ? ` The watcher has measured nothing since ${at(f.measured_at!)}.` : ''
+		}`;
 	if (f.last_run === null) return null;
 	if (f.missed >= CLOCK_BEHIND)
 		return `The clock has not run since ${at(f.last_run)}. The readings are from before.`;
 	if (f.measured_at === null) return 'The clock runs, but the watcher has never measured anything.';
-	return f.now - f.measured_at > WATCH_DUE_MS
+	return overdue
 		? `The clock runs, but the watcher has measured nothing since ${at(f.measured_at)}.`
 		: null;
 }
@@ -103,7 +123,7 @@ export type WatchFacts = {
 		error?: string | null;
 	}[];
 	ceilings: { name: string; used: number | null; limit: number; use: number | null }[];
-	/** What the clock did not do in the last hour; null when its log is empty. */
+	/** What the clock did not do in the last hour; null when its log is empty or cannot be read. */
 	runs?: Gap[] | null;
 	quality: Counts & { before: Counts; missing: string[] | null };
 };
@@ -191,6 +211,7 @@ export function signalsOf(f: WatchFacts): Signal[] {
 	const q = f.quality;
 	const missed = f.runs?.filter((g) => g.kind === 'missed') ?? [];
 	const broken = f.runs?.filter((g) => g.kind !== 'missed');
+	const alarming = (gaps: Gap[]) => gaps.filter((g) => !g.expected).length;
 	return [
 		signal(
 			'claims_expired',
@@ -203,23 +224,22 @@ export function signalsOf(f: WatchFacts): Signal[] {
 		),
 		...prSignals(f),
 		...outboxSignals(f),
-		...f.ceilings.map((c) =>
-			signal(
-				`ceiling:${c.name}`,
+		...f.ceilings.map((c) => {
+			const name = `ceiling:${c.name}`;
+			if (c.name === 'neon_schedule_missed' && missed.length)
+				return signal(name, alarming(missed) ? c.use : 0, THRESHOLDS.ceiling, nameGaps(missed));
+			return signal(
+				name,
 				c.use,
 				THRESHOLDS.ceiling,
-				c.used === null
-					? 'unknown'
-					: c.name === 'neon_schedule_missed' && missed.length
-						? missed.map(gapLine).join('; ')
-						: `used ${c.used} of ${c.limit} in the last hour`
-			)
-		),
+				c.used === null ? 'unknown' : `used ${c.used} of ${c.limit} in the last hour`
+			);
+		}),
 		signal(
 			'runs_broken',
-			broken?.length ?? null,
+			broken ? alarming(broken) : null,
 			THRESHOLDS.runs_broken,
-			broken ? broken.map(gapLine).join('; ') || 'none' : 'unknown'
+			broken ? nameGaps(broken) || 'none' : 'unknown'
 		),
 
 		...watched.map((k) => {
