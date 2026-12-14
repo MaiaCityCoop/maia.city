@@ -3,10 +3,18 @@ description: Verify the reviewed runner and prepare any requested deployment arc
 runs:
   using: composite
   steps:
+    - name: Require first manual dispatch of the reviewed main commit
+      shell: bash
+      run: |
+        set -euo pipefail
+        [[ "$GITHUB_REPOSITORY" == 'MaiaCityCoop/maia.city' && "$GITHUB_REF" == 'refs/heads/main' ]] || exit 1
+        [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
+        [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/delivery.yml@$GITHUB_REF" ]] || exit 1
+        [[ "$MAIA_RUNNER" =~ ^[0-9a-f]{40}$ && "$MAIA_RUNNER" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]] || exit 1
+        [[ "$MAIA_OPERATION" =~ ^(inspect|policy|publish|next|live)$ ]] || exit 1
     - shell: bash
       run: |
         set -euo pipefail
-        [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_SHA" == "$MAIA_RUNNER" && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
         [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse refs/remotes/origin/main)" == "$GITHUB_SHA" ]] || exit 1
         test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
     - uses: oven-sh/setup-bun@v2
@@ -30,12 +38,17 @@ runs:
       run: |
         set -euo pipefail
         [[ "$MAIA_VERIFIER" =~ ^[1-9][0-9]{0,18}$ && "$MAIA_ARTIFACT" =~ ^[0-9a-f]{64}$ ]] || exit 1
-        gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MAIA_VERIFIER" |
-          jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --arg run "$MAIA_VERIFIER" '
+        # Live starts this job as soon as the verifier reported, seconds before that run closes.
+        for _ in {1..20}; do
+          verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MAIA_VERIFIER")
+          [[ "$(jq -r .status <<<"$verified")" == completed ]] && break
+          sleep "${MAIA_POLL_SECONDS:-3}"
+        done
+        jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --arg run "$MAIA_VERIFIER" '
             (.id|tostring) == $run and .repository.full_name == $repo and .head_repository.full_name == $repo and
             .path == ".github/workflows/verify-snapshot.yml" and .event == "workflow_dispatch" and
             .head_sha == $sha and .head_branch == "main" and .run_attempt == 1 and
-            .status == "completed" and .conclusion == "success"' >/dev/null
+            .status == "completed" and .conclusion == "success"' <<<"$verified" >/dev/null
         mkdir "$RUNNER_TEMP/evidence"
         gh run download "$MAIA_VERIFIER" --repo "$GITHUB_REPOSITORY" --name snapshot-evidence --dir "$RUNNER_TEMP/evidence"
         bun --no-env-file scripts/provenance.ts "$RUNNER_TEMP/evidence/release.tar" "$MAIA_ARTIFACT" "$GITHUB_SHA"

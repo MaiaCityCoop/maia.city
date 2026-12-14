@@ -47,6 +47,10 @@ export function duration(seconds: number) {
 	return `${Math.round(seconds / DAY)} d`;
 }
 
+/** "12 min 20 s": an exact short time. */
+export const stopwatch = (seconds: number) =>
+	`${Math.floor(seconds / MINUTE)} min ${seconds % MINUTE} s`;
+
 /** The first n characters of a hash or a commit. */
 export const short = (hash: string, n = 7) => hash.slice(0, n);
 

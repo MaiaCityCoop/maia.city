@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { LIVE_API_URL } from '../api/urls';
 import { requireActions, trustedCheckout, verifyOrigin } from './actions';
 import { pullLive } from './neon';
+import { wakeLive } from './pace';
 
 type Operation = Parameters<typeof requireActions>[1];
 type Stream = { verified: string; runner: string; policy: string };
@@ -94,7 +95,9 @@ async function run() {
 						})
 						.parse({ snapshot: settings.MAIA_SNAPSHOT, suspect: settings.MAIA_SUSPECT })
 				: undefined;
-			return await publishNext(gitPublisher(db, root, undefined, runner, hint).next);
+			const published = await publishNext(gitPublisher(db, root, undefined, runner, hint).next);
+			await wakeLive();
+			return published;
 		}
 		if (!settings.RUNNER_TEMP || !settings.MAIA_SNAPSHOT) throw Error('Missing snapshot');
 		const { applyDeployment } = await import('./deploy-host');

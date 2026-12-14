@@ -5,6 +5,7 @@ import { transaction, inTransaction } from './tx';
 import { issueReview, verifyReview } from './passkey';
 import { defineOp, OpError, type OpContext } from './registry';
 import { reviewed } from './release-review';
+import { assertFastDelivery } from './delivery-time';
 import { pendingSnapshot, signSnapshot } from './snapshot-sign';
 
 const uuid = z.uuid();
@@ -18,7 +19,11 @@ async function withApproval<T>(
 	if (inTransaction(ctx)) throw new OpError(400, 'review_inside_transaction');
 	const before = await pendingSnapshot(ctx, undefined, renew);
 	if (!before || before.id !== id) throw new OpError(404, 'no_pending_release');
-	if (!renew) await assertApproved(ctx.ports.forge, before.reviewMembers);
+	// A renewal belongs to a release that was already signed: its installation goes on.
+	if (!renew) {
+		await assertFastDelivery(ctx, before.intents);
+		await assertApproved(ctx.ports.forge, before.reviewMembers);
+	}
 	return transaction(ctx, async (t) => {
 		const r = await pendingSnapshot(t, id, renew, before.approvals);
 		if (!r || r.digest !== before.digest) throw new OpError(400, 'stale_review');
@@ -58,7 +63,9 @@ export const releaseOps = [
 		input: z.object({ renew: z.boolean().default(false) }),
 		run: async (ctx, { renew }) => {
 			const r = await pendingSnapshot(ctx, undefined, renew);
-			return r ? { ...r.summary, intents: await reviewed(ctx, r.intents) } : null;
+			if (!r) return null;
+			if (!renew) await assertFastDelivery(ctx, r.intents);
+			return { ...r.summary, intents: await reviewed(ctx, r.intents) };
 		}
 	}),
 	defineOp({

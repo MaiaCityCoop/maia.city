@@ -1,7 +1,7 @@
 // I-291: the Proposal review at a glance. One compact card per intent the release carries: what
 // needs attention (a loosened or retired gate) stands out and comes first; everything else is
 // quiet and one tap away. The rules for the card live here; SignRelease.svelte only draws them.
-import { duration, plural } from './format';
+import { duration, plural, stopwatch } from './format';
 
 export type GateChange = {
 	name: string;
@@ -154,7 +154,13 @@ export function completeRenewal(r: Release) {
 }
 
 export function reviewFailure(code: string) {
-	switch (code.split(':')[0]) {
+	const [reason, detail] = code.split(':');
+	switch (reason) {
+		case 'delivery_too_slow': {
+			const s = Number(detail);
+			const took = s ? `took ${stopwatch(s)}` : 'has no measured time';
+			return `The last delivery ${took}. The limit is 3 minutes without your signature, so nothing new can be signed until the delivery itself is faster.`;
+		}
 		case 'review_unavailable':
 			return 'PR reviews could not be verified. Check again when GitHub is available.';
 		case 'unreviewed_head':

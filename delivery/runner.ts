@@ -9,7 +9,15 @@ import { call, oidcToken } from '../scripts/live-call';
 import { enterSandbox, install, sandboxPath, syncWorkspace } from '../scripts/gate-sandbox';
 import { forProofs, toolchain } from '../scripts/lean';
 import { verifyManifest } from './runtime';
-import { collect, type Assignment, type SnapshotAssignment } from './verify';
+import {
+	collect,
+	joinReadings,
+	SHARES,
+	shardOf,
+	type Assignment,
+	type SnapshotAssignment
+} from './verify';
+import { stopwatch, wakeLive } from './pace';
 
 const { SNAPSHOT: snapshot, CANDIDATE: candidate, MANIFEST: manifest } = process.env;
 const id = target.parse({ snapshot, candidate, manifest });
@@ -24,27 +32,38 @@ switch (process.argv[2]) {
 	case 'measure': {
 		if (process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
 			throw Error('Measurement job has identity permissions');
-		const assignment = read('checks.json') as SnapshotAssignment;
-		const { checks } = assignment;
-		const inventory = checkout('ws', id.candidate, checks);
+		const all = read('checks.json') as SnapshotAssignment;
+		const took = stopwatch();
+		const inventory = checkout('ws', id.candidate, all.checks);
 		if (!enterSandbox('ws', 'evidence')) throw Error('Sandbox required');
 		verifySupport(
 			'ws',
 			id.candidate,
-			checks.slice(0, assignment.protectedCount),
+			all.checks.slice(0, all.protectedCount),
 			'runner',
 			process.env.GITHUB_SHA ?? ''
 		);
-		verifyManifest('ws', id.manifest, assignment, inventory);
+		verifyManifest('ws', id.manifest, all, inventory);
+		// Every runner checked the whole assignment. From here each does its own share of it.
+		const shard = Number(process.env.SHARD || Number.NaN);
+		const assignment: Assignment = { checks: shardOf(all.checks, shard) };
+		const { checks } = assignment;
 		if (!install('ws')) throw Error('Dependency installation failed');
-		buildRelease('ws', 'evidence/release.tar', id.candidate);
+		took('checkout, sandbox, install');
+		if (shard === 0) {
+			buildRelease('ws', 'evidence/release.tar', id.candidate);
+			took('build');
+		}
 		syncWorkspace('ws');
+		took('sync');
 		// Never trust a pre-existing toolchain. Each run verifies the pinned archive before use.
 		process.env.LEAN_CACHE = mkdtempSync('/tmp/maia-lean-');
 		chmodSync(process.env.LEAN_CACHE, 0o755);
 		await forProofs(checks.map((c) => c.check));
 		if (checks.some((c) => c.check.runner === 'proof')) sandboxPath(await toolchain());
+		took('proof tools');
 		const readings = await collect('ws', assignment, 2);
+		took(checks.length + ' checks');
 		writeFileSync('evidence/readings.json', JSON.stringify(readings));
 		break;
 	}
@@ -58,7 +77,12 @@ switch (process.argv[2]) {
 	}
 	case 'report': {
 		const bundle = verifyArtifact('evidence/release.tar', id.candidate);
-		const result = report.parse({ ...id, bundle, readings: read('evidence/readings.json') });
+		const parts = ['evidence', ...SHARES.map((n) => `shards/snapshot-readings-${n}`)];
+		const result = report.parse({
+			...id,
+			bundle,
+			readings: joinReadings(parts.map((dir) => read(dir + '/readings.json')))
+		});
 		const values = await call<Record<string, boolean>>(
 			await oidcToken(audience(result)),
 			'snapshot.report',
@@ -74,6 +98,7 @@ switch (process.argv[2]) {
 		)
 			throw Error('Invalid verdicts');
 		if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'recorded=true\n');
+		await wakeLive();
 		if (Object.values(values).includes(false)) throw Error('Snapshot failed');
 		break;
 	}

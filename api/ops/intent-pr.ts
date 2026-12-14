@@ -1,3 +1,4 @@
+import { wake } from './advance';
 import { prOpened, type PrLink } from './intent-state';
 import { transaction } from './tx';
 import { reserveBranch } from './pr-ownership';
@@ -238,7 +239,7 @@ export const intentPrOps = [
 			if (i.replacement_pr && (target === pr || !i.refresh_review || i.retry_base))
 				throw new OpError(400, 'refresh_unavailable');
 			const approval = await reviewedHead(ctx, pr, target, branch, i.head);
-			return editing(ctx, id, async (t, id) => {
+			const submitted = await editing(ctx, id, async (t, id) => {
 				const deps = await submissionDependencies(t, id, pr, branch);
 				const review = admissionDigest(id, target, approval, deps);
 				const [previous] = await t.db.query<Admitted>(
@@ -295,6 +296,8 @@ WHERE EXISTS(SELECT 1 FROM claim WHERE intent_id=$1 AND holder=$4 AND token=$6 A
 					revision_state: i.retry_base ? 'ready' : (previous?.state ?? 'ready')
 				};
 			});
+			await wake(ctx);
+			return submitted;
 		}
 	}),
 	defineOp({
