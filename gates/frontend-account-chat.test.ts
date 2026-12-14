@@ -1,45 +1,38 @@
 // I-329 (I-312 slice 4): the account, chat, landing and route views use the shared data layer
 // (src/lib/data.svelte.ts), the one formatter (src/lib/format.ts) and the tokens and primitives of
-// +layout.svelte: each of them is at 0 on G-353's measure (gates/arch/frontend-copies.ts). The two
-// OAuth cards (login, consent) share <AuthCard>.
+// +layout.svelte; G-353 (gates/arch/frontend-copies.ts) measures every one of them at 0 (I-481). The
+// two OAuth cards (login, consent) share <AuthCard>, rendered here on the server (G-131).
 import { expect, test } from 'bun:test';
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createRawSnippet } from 'svelte';
+import { compile } from 'svelte/compiler';
+import { render } from 'svelte/server';
 
-const SLICE = [
-	'src/lib/Auth.svelte',
-	'src/lib/AuthCard.svelte',
-	'src/lib/EmailLevel.svelte',
-	'src/lib/Identities.svelte',
-	'src/lib/Members.svelte',
-	'src/lib/Membership.svelte',
-	'src/lib/Profile.svelte',
-	'src/lib/RenameField.svelte',
-	'src/lib/Landing.svelte',
-	'src/lib/LandingLinks.svelte',
-	'src/lib/Legal.svelte',
-	'src/lib/NavPill.svelte',
-	'src/lib/ProgressBar.svelte',
-	'src/lib/MaiaChat.svelte',
-	'src/lib/ChatImages.svelte',
-	'src/lib/ChatSteps.svelte',
-	'src/lib/ChatThinking.svelte',
-	'src/lib/VoiceInput.svelte',
-	'src/routes/+page.svelte',
-	'src/routes/consent/+page.svelte',
-	'src/routes/login/+page.svelte'
-];
+// Components load compiled for the server, as SvelteKit renders them.
+Bun.plugin({
+	name: 'svelte-server',
+	setup(b) {
+		b.onLoad({ filter: /\.svelte$/ }, async (a) => ({
+			contents: compile(await Bun.file(a.path).text(), { generate: 'server', filename: a.path }).js
+				.code,
+			loader: 'js'
+		}));
+	}
+});
 
-test("this slice's files are at 0 on G-353's measure", () => {
-	const r = spawnSync(process.execPath, ['gates/arch/frontend-copies.ts'], { encoding: 'utf8' });
-	expect(r.status).toBe(0);
-	const listed = r.stderr.split('\n').map((l) => l.split(':')[0]);
-	expect(listed.filter((f) => SLICE.includes(f))).toEqual([]);
+test('<AuthCard> draws its page and the action error once, as an alert', async () => {
+	const { default: AuthCard } = await import('../src/lib/AuthCard.svelte');
+	const children = createRawSnippet(() => ({ render: () => '<h1>Sign in</h1>' }));
+	const failed = render(AuthCard, { props: { error: 'Code expired', children } }).body;
+	expect(failed).toContain('<h1>Sign in</h1>');
+	expect(failed.match(/role="alert"/g)).toHaveLength(1);
+	expect(failed).toMatch(/role="alert"[^>]*>Code expired</);
+	const fine = render(AuthCard, { props: { error: null, children } }).body;
+	expect(fine).toContain('<h1>Sign in</h1>');
+	expect(fine).not.toContain('role="alert"');
 });
 
 test('the OAuth sign-in cards share <AuthCard>', () => {
-	const card = readFileSync('src/lib/AuthCard.svelte', 'utf8');
-	expect(card).toContain('role="alert"');
 	for (const route of ['src/routes/login/+page.svelte', 'src/routes/consent/+page.svelte']) {
 		const page = readFileSync(route, 'utf8');
 		expect(page).toContain('<AuthCard');

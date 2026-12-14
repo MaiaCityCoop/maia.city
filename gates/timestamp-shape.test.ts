@@ -1,10 +1,9 @@
 // I-334: the adapter decides a timestamp's shape once. Every executor (PGlite's query and
 // transaction, and pg's, which live and next run on Neon) answers timestamptz and timestamp
 // columns as the ISO string the API has always answered (Date#toISOString), so no op converts a
-// date by hand: G-354's dates count (instanceof Date in api/) is 0.
+// date by hand: G-354's dates count (instanceof Date in api/) holds that (I-481).
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
-import { spawnSync } from 'node:child_process';
 import pg from 'pg';
 import type { Database } from '../api/adapters';
 
@@ -40,17 +39,4 @@ test('every executor answers timestamps as ISO strings', async () => {
 		const inTx = await e.transaction(async (t) => (await t.query(SQL))[0]);
 		expect({ name, row: inTx }).toEqual({ name, row: WANT });
 	}
-});
-
-test('no date is converted by hand in api', () => {
-	const run = spawnSync(process.execPath, ['gates/arch/api-context-copies.ts'], {
-		encoding: 'utf8'
-	});
-	expect(run.status).toBe(0);
-	const dates = run.stderr
-		.split('\n')
-		.filter((l) => l.includes(': {'))
-		.map((l) => `${l.slice(0, l.indexOf(':'))} ${JSON.parse(l.slice(l.indexOf(': ') + 2)).dates}`)
-		.filter((l) => !l.endsWith(' 0'));
-	expect(dates).toEqual([]);
 });
