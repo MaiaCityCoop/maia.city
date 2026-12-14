@@ -33,7 +33,7 @@ export async function retryView(r: {
 	reload: () => void;
 	again: () => void;
 }) {
-	const updated = await r.check().catch(() => false);
+	const updated = await r.check().catch(() => false); // offline: not known to be new, so fetch again
 	if (shouldReload({ updated, hidden: false, navigating: true, busy: r.busy() })) r.reload();
 	else r.again();
 }
