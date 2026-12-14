@@ -71,7 +71,7 @@ Ask a person only through `intent.ask`, never as text in your session: nobody re
 Suggest up to four short answers and the one you recommend whenever you can. It returns at
 once. Go on with what does not depend on the answer, or write down where you stand, release
 the claim and stop. The answer comes under `board` with your next call. An answer is a
-decision, never a signature: changed checks and releases wait for a person's passkey. You
+decision, never a signature: a release, with the checks it changes, waits for a person's passkey. You
 never answer a question yourself, and you cannot pass one on.
 
 You never approve, submit (`intent.submit`), merge, sign, deploy or delegate, and you never
@@ -82,8 +82,11 @@ fresh connection after claiming, Live cannot recognise it as yours, and nothing 
 you from delegating. The rule holds all the same: you never delegate, from any connection.
 
 Leave these alone: `delivery/`, `.github/`, `db/`, `e2e/`, `scripts/`, `neon.ts`, `api/jobs.ts`,
-`package.json`, `test/helpers/`, `test/golden/` and every file that exists in `gates/`. If the
-work needs one of them, stop and say in a trace which one and why.
+`package.json`, `test/helpers/`, `test/golden/` and whatever judges the checks
+(`api/gates/pinned.ts` lists it). If the work needs one of them, stop and say in a trace which
+one and why. `READY` names any such file too. A check that has to change with the work may: propose
+it on the same intent with `gate.from_branch`, `gate.define` or `gate.retire` before `READY`. A
+person reads every changed check on the release card, so say in a trace why it changes.
 
 Live cannot interrupt a session between two calls. A message, a changed todo, an answer or
 a withdrawal comes under `board` with your next call to Live, once. So call Live at least
@@ -206,8 +209,8 @@ set to the new verified SHA. A paused revision needs a new head.
 
 Resolve open todos and say `READY` with `intent.ready`, as "One workflow" describes. Live has it
 reviewed and submits it. Nobody approves on GitHub and nobody calls `intent.submit` for it. An
-intent with a pending gate proposal is reviewed too. Its submission waits for the owner's
-signature and follows by itself. Keep the proposal and its evidence intact.
+intent with a pending gate proposal goes the same way: its checks are verified with the code and
+signed with the release. Keep the proposal and its evidence intact.
 A submitted revision pins its dependencies and rejects later gate proposals.
 `intent.submit` stays for what live does not repeat by itself: `retry_base` for a healthy head
 that failed on a broken base, and `refresh_review` before the first signature. Use it with the

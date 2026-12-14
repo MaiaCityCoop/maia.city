@@ -72,7 +72,7 @@ const judge = new RegExp(
 			'models/',
 			'api/gates/',
 			'api/(?:ci|review-proof|forge|audience)\\.ts$',
-			'api/ops/(?:(?:snapshot|policy|release|gate)[\\w-]*|gates|admission|submission|ready[\\w-]*|reviews?|delivery|passkey|deploy-review|tx|registry|run)\\.ts$',
+			'api/ops/(?:(?:snapshot|policy|release|gate)[\\w-]*|gates|admission|submission|ready[\\w-]*|reviews?|delivery|passkey|deploy-review|intent-edit|tx|registry|run)\\.ts$',
 			'src/lib/(?:Sign\\w+\\.svelte|(?:release|policy|check)-card\\.ts)$',
 			'scripts/(?:gate-[\\w-]+|check-auth|live-call)\\.ts$',
 			'gates/(?:test-forgery|verdict-writers)\\.ts$',

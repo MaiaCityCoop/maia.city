@@ -20,9 +20,6 @@ const MARKS = `(SELECT json_build_object(
  'submitted', coalesce(bool_or(w.data->>'fact' = 'submitted' AND w.data->>'of' = s.id::text), false))
  FROM ref r_w JOIN trace w ON w.id = r_w.from_id WHERE r_w.to_id = i.id AND r_w.rel = 'about')`;
 
-/** A change to the checks that its owner has not signed yet. */
-const UNSIGNED = `EXISTS (SELECT 1 FROM gate_change gc WHERE gc.intent_id = i.id AND gc.applied_at IS NULL)`;
-
 /** One row per open intent that said READY, its newest: older ones and their verdicts are void. A live
  * query: no clock, no view. What happens next follows from this row alone (nextStep in
  * api/shared/review.ts), and no state is stored beside the records. */
@@ -50,7 +47,7 @@ export const REVIEWS_SQL = `SELECT i.id AS intent_id, 'I-' || i.seq AS intent, s
    AND p.data->>'fact' IN ('given', 'taken')) ORDER BY p.seq DESC LIMIT 1) AS hold,
  ${MARKS} AS marks,
  (SELECT h.data->>'why' FROM ${FACT('h', 'refused')} ${OF_READY('h')}) AS refused,
- i.needs_decision AS question, ${UNSIGNED} AS gates,
+ i.needs_decision AS question,
  CASE WHEN c.holder IS NOT NULL THEN c.expires_at END AS claimed_until,
  EXISTS (SELECT 1 FROM (${BRAKE_SQL}) k WHERE k."on") AS brake,
  CASE WHEN f.pr_number IS NOT NULL THEN json_build_object('head', f.head_sha, 'base', f.facts->>'base',
@@ -65,7 +62,7 @@ export const REVIEWS_SQL = `SELECT i.id AS intent_id, 'I-' || i.seq AS intent, s
  ORDER BY s.seq`;
 
 const REVIEW_COLUMNS = `q.intent_id, q.intent, q.ready, q.head, q.round, q.ready_at, q.ended, q.verdict, q.reviewer,
- q.back, q.decided, q.hold, q.marks, q.refused, q.question, q.gates, q.claimed_until, q.brake, q.pr, q.todos`;
+ q.back, q.decided, q.hold, q.marks, q.refused, q.question, q.claimed_until, q.brake, q.pr, q.todos`;
 
 /** With what only live reads: the revision, the branch and whole session ids. */
 export type Standing = ReviewFacts &

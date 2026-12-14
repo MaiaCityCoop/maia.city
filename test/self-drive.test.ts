@@ -5,6 +5,7 @@ import type { PrFacts } from '../api/forge';
 import type { User } from '../api/identity';
 import { useNetwork } from '../api/services/transport';
 import { QUESTIONS, ROUNDS } from '../api/shared';
+import { seedGateChanges } from './helpers/active-gate';
 import { gateDef, recordingForge } from './helpers/fixtures';
 import { actors, useLocal } from './helpers/local';
 import { register } from './helpers/release-key';
@@ -444,9 +445,6 @@ test('an approval waits for what is open, says for what, and goes on by itself',
 	await run('intent.needs', { intent: w.id, needs: [{ intent: first.id }] });
 	await waits(`waits for ${(await get(first)).name}`);
 	await run('intent.needs', { intent: w.id, needs: [] });
-	const gate = await run('gate.define', gateDef('gates/changed-check.test.ts', { intent: w.id }));
-	await waits('your signature on the checks');
-	await run('gate.withdraw', { intent: w.id, id: gate.id });
 	// GitHub refuses it, or the branch moved: the approval is of another head.
 	await sql(`update pr_facts set facts=facts||'{"changes_requested":true}' where pr_number=$1`, [
 		w.pr
@@ -458,6 +456,40 @@ test('an approval waits for what is open, says for what, and goes on by itself',
 	await push(w, w.head);
 	expect(await pass()).toEqual({ moved: 1, submitted: 1 });
 	expect(await changes(w)).toEqual([{ head: w.head, state: 'ready' }]);
+});
+
+test('an intent that changes a check is submitted like any other: no signature comes before', async () => {
+	// The set in force holds one real check, as on live.
+	const { id: first } = await run('intent.create', { title: 'The check of today' });
+	const path = 'gates/changed-check.test.ts';
+	const { id: gate } = await run('gate.define', gateDef(path, { intent: first }));
+	await seedGateChanges(actors.admin, first);
+	const { policyPlan } = await import('../api/ops/policy-plan');
+	const { register } = await import('../api/ops/snapshot');
+	// This suite runs with a made-up set; for this test it is the one check above.
+	const [{ row }] = await sql('select row_to_json(s) as row from delivery.stream s');
+	const inForce = async (policy: string) => {
+		await sql('delete from delivery.stream');
+		await sql(
+			'insert into delivery.stream select * from json_populate_record(null::delivery.stream,$1::json)',
+			[JSON.stringify({ ...row, policy })]
+		);
+	};
+	await sql('delete from delivery.stream');
+	const set = await policyPlan(ctx, first);
+	await register(ctx.db.pool, set);
+	await inForce(set.policy);
+	const w = await claimed();
+	const source = { base64: btoa('a stricter check') };
+	await run('gate.define', { ...gateDef(path, { intent: w.id }), id: gate, source }, w.builder);
+	changed.set(w.head, [edit('src/lib/Thing.svelte'), edit(path)]);
+	await ready(w);
+	expect((await get(w)).review.says).not.toContain('signature');
+	await review(w, as('reads-the-check'));
+	await pass();
+	expect((await get(w)).review?.says ?? '').not.toMatch(/signature|could not submit/);
+	expect(await changes(w)).toEqual([{ head: w.head, state: 'ready' }]);
+	await inForce(row.policy);
 });
 
 test('a verdict is for the exact head: another one, or a branch that moved, is refused', async () => {
