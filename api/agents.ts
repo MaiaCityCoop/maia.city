@@ -2,11 +2,8 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthEndpoint, sessionMiddleware } from 'better-auth/api';
 import * as z from 'zod';
 
-type Grant = {
-	clientId: string;
-	resources?: string[] | null;
-	createdAt: Date;
-};
+/** A consent or a refresh token: the OAuth standard's columns, the MCP URLs it is for among them. */
+type Grant = { clientId: string; createdAt: Date; [column: string]: unknown };
 type Client = { clientId: string; name?: string | null };
 export type ConnectedAgent = {
 	client: string;
@@ -20,6 +17,35 @@ export type ConnectedAgent = {
 
 /** More than anyone has; the adapter stops at 100 when no limit is given. */
 const ALL = 1000;
+
+/** The environments whose MCP URL one of the grants names. */
+const reachOf = (grants: Grant[], environments: Record<string, string>) => {
+	const named = new Set(grants.flatMap((g) => Object.values(g).flat()));
+	return Object.entries(environments).flatMap(([url, name]) => (named.has(url) ? [name] : []));
+};
+
+/** One row per client, the last used first. `tokens` come newest first. */
+function rows(
+	consents: Grant[],
+	tokens: Grant[],
+	clients: Client[],
+	environments: Record<string, string>
+): ConnectedAgent[] {
+	const last = (a: ConnectedAgent) => Number(a.used ?? a.approved ?? 0);
+	return clients
+		.map(({ clientId, name }) => {
+			const approvals = consents.filter((c) => c.clientId === clientId);
+			const held = tokens.filter((t) => t.clientId === clientId);
+			return {
+				client: clientId,
+				name: name || 'An app',
+				reach: reachOf([...approvals, ...held], environments),
+				approved: approvals[0]?.createdAt ?? null,
+				used: held[0]?.createdAt ?? null
+			};
+		})
+		.sort((a, b) => last(b) - last(a));
+}
 
 /**
  * I-449: the agents a person approved (OAuth clients), and Disconnect. Endpoints of the account
@@ -36,14 +62,13 @@ export const agents = (environments: Record<string, string>) =>
 				async (ctx) => {
 					const { adapter } = ctx.context;
 					const mine = { field: 'userId', value: ctx.context.session.user.id };
-					const newest = { field: 'createdAt', direction: 'desc' as const };
 					const [consents, tokens] = await Promise.all([
 						adapter.findMany<Grant>({ model: 'oauthConsent', where: [mine], limit: ALL }),
 						// A renewed token is marked revoked, so this is the current one of each sign-in.
 						adapter.findMany<Grant>({
 							model: 'oauthRefreshToken',
 							where: [mine, { field: 'revoked', value: null }],
-							sortBy: newest,
+							sortBy: { field: 'createdAt', direction: 'desc' },
 							limit: ALL
 						})
 					]);
@@ -55,20 +80,7 @@ export const agents = (environments: Record<string, string>) =>
 						where: [{ field: 'clientId', operator: 'in', value: ids }],
 						limit: ALL
 					});
-					const list = ids.map((client): ConnectedAgent => {
-						const consent = consents.find((c) => c.clientId === client);
-						const held = tokens.filter((t) => t.clientId === client);
-						const urls = [consent, ...held].flatMap((g) => g?.resources ?? []);
-						return {
-							client,
-							name: clients.find((c) => c.clientId === client)?.name || 'An app',
-							reach: [...new Set(urls.map((url) => environments[url] ?? url))],
-							approved: consent?.createdAt ?? null,
-							used: held[0]?.createdAt ?? null
-						};
-					});
-					const last = (a: ConnectedAgent) => Number(a.used ?? a.approved ?? 0);
-					return ctx.json(list.sort((a, b) => last(b) - last(a)));
+					return ctx.json(rows(consents, tokens, clients, environments));
 				}
 			),
 			disconnectAgent: createAuthEndpoint(

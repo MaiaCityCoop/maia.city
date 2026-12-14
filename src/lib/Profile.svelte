@@ -9,13 +9,12 @@
 	import { authClient, confirmWithPasskey, refreshToken, type Role } from './api';
 	import EmailLevel from './EmailLevel.svelte';
 	import { action } from './data.svelte';
-	import { day } from './format';
 	import ProfileAgents from './ProfileAgents.svelte';
+	import ProfileHeader from './ProfileHeader.svelte';
 	import ProfileKeys from './ProfileKeys.svelte';
 	import ProfileSessions from './ProfileSessions.svelte';
 	import {
 		deviceRows,
-		iso,
 		loadAgents,
 		loadProfile,
 		needsStepUp,
@@ -53,7 +52,6 @@
 
 	/** A placeholder address (a passkey-only account) is no email at all. */
 	const realEmail = (a: Account) => (/@passkey\.invalid$/.test(a.email) ? null : a.email);
-	const initial = $derived((account?.name.trim()[0] ?? '?').toUpperCase());
 
 	async function must<T>(call: Promise<Result<T>>): Promise<T> {
 		const res = await call;
@@ -176,19 +174,7 @@
 	{#if loading && !account}
 		<p role="status">Loading your account…</p>
 	{:else if account}
-		<header class="who card">
-			<span class="hex text-xl" aria-hidden="true">{initial}</span>
-			<div class="what">
-				<strong class="text-xl">{account.name}</strong>
-				<span class="hint">{realEmail(account) ?? 'No email yet'}</span>
-				<span class="hint text-sm">
-					<span class="role">{role}</span>
-					{#if account.createdAt}
-						· Member since {day(iso(account.createdAt))}
-					{/if}
-				</span>
-			</div>
-		</header>
+		<ProfileHeader {account} {role} email={realEmail(account)} />
 
 		<section aria-labelledby="profile-account">
 			{@render heading('account', 'Account', 'Your name, and the address we reach you at.')}
@@ -381,27 +367,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-	}
-	.who {
-		display: flex;
-		align-items: center;
-		gap: 1.1rem;
-		padding: 1.2rem 1.4rem;
-	}
-	/* The nav pill's hexagon, larger. */
-	.hex {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 4rem;
-		height: 3.6rem;
-		background: var(--amber);
-		color: var(--navy);
-		font-weight: 700;
-		clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%);
-	}
-	.role {
-		text-transform: capitalize;
 	}
 	section {
 		display: grid;
