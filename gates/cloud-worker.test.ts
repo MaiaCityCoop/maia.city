@@ -1,4 +1,5 @@
-// Manual delegation has no launch adapter or GitHub fallback.
+// Only a person's decision to delegate starts a cloud worker (I-459, test/delegate.test.ts). No old
+// message, GitHub event, schedule or failure does.
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { needs, QUIET_MS, type PrFacts } from '../api/stall';
@@ -46,8 +47,16 @@ test('no GitHub path starts a worker: the draft and label workflows, their scrip
 		const text = readFileSync(`${WF}/${f}`, 'utf8');
 		expect(text).not.toContain('intent-delegated');
 		expect(text).not.toContain('needs-fixing');
-		expect(text).not.toContain('MAIA_CLOUD_WORKER_FIRE_TOKEN');
+		// Only the live deployment passes the tokens on, and only as settings of the API.
+		if (f !== 'delivery.yml') expect(text).not.toContain('MAIA_CLOUD_WORKER_FIRE_TOKEN');
 	}
+	const delivery = Bun.YAML.parse(readFileSync(`${WF}/delivery.yml`, 'utf8')) as {
+		jobs: Record<string, object>;
+	};
+	for (const [name, job] of Object.entries(delivery.jobs))
+		expect(JSON.stringify(job).includes('MAIA_CLOUD_WORKER_FIRE_TOKEN'), name).toBe(
+			name === 'live'
+		);
 	// Live asks GitHub for no draft, and labels no PR to wake anyone.
 	for (const f of ['api/ops/stall-sweep.ts', 'api/ops/forge-outbox.ts'])
 		expect(readFileSync(f, 'utf8')).not.toMatch(/intent-delegated|kind: 'label'|needs-fixing/);
@@ -116,8 +125,28 @@ test('failed runs cannot restart workers or dispatch a workflow', async () => {
 		expect(readFileSync('api/ops/' + module + '.ts', 'utf8')).not.toContain('startWorker');
 });
 
-test('manual instructions require claim and submission, with no implicit trigger', () => {
+test('only the op that delegates can ask for a worker', async () => {
+	const callers = (name: string) =>
+		[...new Bun.Glob('api/**/*.ts').scanSync()].filter((f) =>
+			new RegExp(`\\b${name}\\b`).test(readFileSync(f, 'utf8'))
+		);
+	expect(callers('askForWorker').sort()).toEqual(['api/cloud-tasks.ts', 'api/ops/agents.ts']);
+	expect(callers('adapter\\.start')).toEqual(['api/ops/delegate.ts']);
+	const { OUTBOX } = await import('../api/outbox');
+	// No drain sends it, on live or anywhere, whatever the row says.
+	expect(OUTBOX.agents.reachable!({ env: 'live' } as never)).toBe(false);
+	for (const kind of Object.values(OUTBOX.agents.kinds))
+		await expect(kind.deliver({} as never, {} as never, '')).rejects.toThrow('Only the decision');
+});
+
+test('the worker claims its task and stops at READY; submission stays with a session it was given to', () => {
 	const worker = readFileSync('cloud/worker.md', 'utf8');
+	const own = worker.slice(worker.indexOf('## Cloud worker'), worker.indexOf('## Manual handoff'));
+	expect(own).toMatch(/stop without changing anything/);
+	expect(own).toMatch(
+		/never approve, submit \(`intent\.submit`\), merge, sign, deploy or delegate/
+	);
+	expect(own).toContain('`READY`');
 	expect(worker).toContain('intent.claim');
 	expect(worker).toContain('intent.submit');
 	expect(worker).not.toMatch(/pull_request event|labeled needs-fixing|needs-fixing/i);

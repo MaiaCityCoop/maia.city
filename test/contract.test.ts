@@ -95,9 +95,10 @@ test('live: initial rows, then each committed write; txid becomes visible', asyn
 
 // The feed compiles a query when it is subscribed to, and refuses what it cannot follow (a view, a
 // volatile expression): the board was empty on live on 2026-12-14 because nothing asked it before.
-test('live: every query the app opens on start is accepted and answers', async () => {
+test('live: every query the board opens is accepted and answers', async () => {
 	const { START_QUERIES } = await import('../api/ops/boot');
-	for (const sql of Object.values(START_QUERIES)) {
+	const { TASKS_SQL } = await import('../api/ops/tasks');
+	for (const sql of [...Object.values(START_QUERIES), TASKS_SQL]) {
 		const query = { sql, params: [] };
 		const feed = await observe(await adapters.live.expose(query), query);
 		await feed.until(() => true);

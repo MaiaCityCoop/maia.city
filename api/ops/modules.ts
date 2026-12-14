@@ -5,6 +5,7 @@
 export { actorFlowOps } from './actor-flows';
 export { actorOps } from './actors';
 export { advanceOps } from './advance';
+export { agentOps } from './agents';
 export { artifactFromBranchOps } from './artifact-from-branch';
 export { artifactOps } from './artifacts';
 export { billingOps } from './billing';
@@ -14,6 +15,7 @@ export { bootOps } from './boot';
 export { brainJobOps } from './brain-jobs';
 export { brainUpkeepOps } from './brain-upkeep';
 export { claimOps } from './claims';
+export { delegateOps } from './delegate';
 export { duplicateOps } from './duplicates';
 export { gateFromBranchOps } from './gate-from-branch';
 export { previewOps } from './gate-preview';

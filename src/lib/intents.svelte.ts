@@ -6,7 +6,7 @@ import { SCHEMA, seedStore, takeHandle, userKey } from './session';
 
 export { STATE_HINT, STATE_LABEL, STATES, type State } from './stages';
 import type { Revision, State } from './stages';
-import type { PrFacts } from '../../api/shared';
+import type { PrFacts, TaskFacts } from '../../api/shared';
 
 export type IntentCard = Revision & {
 	id: string;
@@ -124,6 +124,8 @@ export class Board {
 	claims = $state<ClaimRow[]>([]);
 	/** I-220: what each open PR waits on, by PR number, pushed as GitHub's webhook reports it. */
 	prs = $state<Record<number, PrFacts>>({});
+	/** I-459: the newest task of each intent an agent was given, by intent. */
+	tasks = $state<Record<string, TaskFacts>>({});
 	status = $state<LiveStatus>('connecting');
 	error = $state<string | null>(null);
 
@@ -157,7 +159,15 @@ export class Board {
 		prs.onChange(
 			({ rows }) => (this.prs = Object.fromEntries(rows.map((r) => [r.pr_number, r.facts])))
 		);
-		this.#subs = [this.#main, claims, prs] as LiveSubscription<unknown>[];
+		const tasks = seeded<TaskFacts>(
+			() => subscribeLive(firstFromBoot('intent.live_tasks')),
+			seedStore,
+			seedKey(user, 'intent.live_tasks', SCHEMA)
+		);
+		tasks.onChange(
+			({ rows }) => (this.tasks = Object.fromEntries(rows.map((r) => [r.intent_id, r])))
+		);
+		this.#subs = [this.#main, claims, prs, tasks] as LiveSubscription<unknown>[];
 	}
 
 	stop() {

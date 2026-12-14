@@ -50,6 +50,19 @@ export default defineConfig({
 				SUPADATA_API_KEY: { value: process.env.SUPADATA_API_KEY, required: false },
 				// I-147: the environment's Postmark server token (next sandbox, live production).
 				POSTMARK_SERVER_TOKEN: { value: process.env.POSTMARK_SERVER_TOKEN, required: false },
+				// I-459: live starts a cloud worker with these; live only. Unset, that place is not offered.
+				MAIA_CLOUD_WORKER_FIRE_TOKEN: {
+					value: process.env.MAIA_CLOUD_WORKER_FIRE_TOKEN,
+					required: false
+				},
+				MAIA_CLOUD_WORKER_FIRE_TOKEN_2: {
+					value: process.env.MAIA_CLOUD_WORKER_FIRE_TOKEN_2,
+					required: false
+				},
+				MAIA_CLOUD_WORKER_FIRE_TOKEN_3: {
+					value: process.env.MAIA_CLOUD_WORKER_FIRE_TOKEN_3,
+					required: false
+				},
 				// The commit and API bundle SHA-256 reported by /health.
 				MAIA_COMMIT: { value: process.env.MAIA_COMMIT, required: true },
 				MAIA_BUNDLE: { value: process.env.MAIA_BUNDLE, required: true }

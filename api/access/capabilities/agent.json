@@ -1,0 +1,6 @@
+{
+	"agent.list": {
+		"description": "Who an intent can be given to, and whether each is available now",
+		"groups": ["admin", "avenmaia"]
+	}
+}
