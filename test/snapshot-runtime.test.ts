@@ -81,6 +81,17 @@ test('measurement rebuilds the published manifest from Git, checks, lockfile and
 				'Unexpected verification assignment'
 			);
 		}
+		// I-467: an old version the plan names is bound too. None may go missing, change or be added.
+		const old = { ...testFile('d'.repeat(64), 'a.test.ts'), bytes: '' };
+		const other = { ...testFile('e'.repeat(64), 'a.test.ts'), bytes: '' };
+		const bound = manifest(plan([a], inventory, [old]), inputs);
+		const asked = (o?: (typeof old)[], fingerprint = bound) =>
+			verifyManifest(ws, fingerprint, { ...input, ...(o ? { old: o } : {}) }, inventory, host);
+		expect(() => asked([old])).not.toThrow();
+		for (const wrong of [undefined, [], [other], [old, other]])
+			expect(() => asked(wrong)).toThrow('Snapshot manifest mismatch');
+		expect(() => asked([old], expected)).toThrow('Snapshot manifest mismatch');
+		expect(() => asked([old, old])).toThrow('Duplicate old version');
 		for (const patch of [
 			{ runner: 'b'.repeat(40) },
 			{ bun: '1.4.3' },

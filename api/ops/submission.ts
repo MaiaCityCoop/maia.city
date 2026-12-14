@@ -34,7 +34,7 @@ async function retryOnBase(ctx: OpContext, revision: string, base: string) {
  FROM delivery.stream s
  WHERE c.id=$1 AND c.state IN ('failed','conflict') AND s.verified=$2
  AND EXISTS (SELECT FROM delivery.snapshot j WHERE j.state='green' AND j.candidate=s.verified
- AND j.policy=s.policy AND j.runner_sha=s.runner)
+ AND j.runner_sha=s.runner)
  AND s.verified<>(SELECT j.base FROM delivery.snapshot j WHERE c.id=ANY(j.members) ORDER BY j.id DESC LIMIT 1)
  RETURNING c.id`,
 		[revision, base]

@@ -5,6 +5,7 @@
 	import { action, op, query } from './data.svelte';
 	import { startAuthentication } from '@simplewebauthn/browser';
 	import { REPO } from './intents.svelte';
+	import SignChecks from './SignChecks.svelte';
 	import {
 		cardOrder,
 		chips,
@@ -138,12 +139,13 @@
 	{#if release.slow}
 		<p class="text-caption loud">{slowLine(release.slow)}</p>
 	{/if}
+	{#if release.checks?.length}
+		<SignChecks checks={release.checks} />
+	{/if}
 	{#if !release.supersedes}
 		{@render consent(release)}
 	{/if}
-	<!-- I-291: one compact card per intent (I-272's review): title, a chip row (loosens in red first)
-     and its numbers; the First principles, the gate changes and the diff open on tap. I-14: the
-     gate changes are part of what the signature covers. -->
+	<!-- I-291: one compact card per intent; principles, gate changes and the diff open on tap. -->
 	{#if release.supersedes}
 		<section class="rcard radius-tile text-caption" aria-label="Renewal evidence">
 			<strong>Snapshot {release.snapshot} · New PR approvals for the same archive</strong>
@@ -365,7 +367,6 @@
 		color: var(--red);
 		font-weight: 700;
 	}
-	/* I-77: let the full warning wrap on narrow columns. */
 	.sign {
 		display: block;
 		width: 100%;
@@ -387,7 +388,6 @@
 		opacity: 0.6;
 		cursor: wait;
 	}
-	/* I-77: the signed state takes the same full-width slot as the button. */
 	.note {
 		display: block;
 		width: 100%;

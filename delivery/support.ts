@@ -1,13 +1,57 @@
 import { InvalidTree, suite, trackedTree } from './checkout';
-import { execFileSync } from 'node:child_process';
-import { commandInputs, pinned, resolution } from '../api/gates/pinned';
-import type { Bound } from '../api/gates/snapshot';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { commandInputs, pinned, resolution, suiteName, travelling } from '../api/gates/pinned';
+import { sourceHash, type Bound } from '../api/gates/snapshot';
 
 function git(root: string, ...args: string[]) {
 	return execFileSync('git', ['--no-replace-objects', '-C', root, ...args], {
 		encoding: 'utf8',
 		maxBuffer: 64 * 1024 * 1024
 	});
+}
+const blob = (root: string, oid: string) =>
+	execFileSync('git', ['--no-replace-objects', '-C', root, 'cat-file', 'blob', oid], {
+		maxBuffer: 64 * 1024 * 1024
+	});
+const travels = ({ path, check }: Bound) => travelling(path, check.runner);
+/** Loads a module by a path that is put together at run time. */
+const COMPUTED = /\b(?:import|require)\(\s*(?!['"`][^'"`$]*['"`]\s*\))/;
+/**
+ * Whether anything uses this check as a helper. Then a change to it would change that other one
+ * unnamed. A test that runs the metric as a program is its proof, not its user.
+ */
+function shared(root: string, tree: string, { path }: Bound) {
+	const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.[jt]s$/, '');
+	const named = '[\'"`/]' + stem.replace(/[.]/g, '\\.') + '(\\.[jt]s)?[\'"`]';
+	const r = spawnSync(
+		'git',
+		['--no-replace-objects', '-C', root, 'grep', '-lE', named, tree, '--'].concat([
+			'gates',
+			'test',
+			'e2e',
+			'scripts'
+		]),
+		{ encoding: 'utf8' }
+	);
+	if (r.status === 1) return false;
+	if (r.status !== 0) throw Error('Cannot read check imports');
+	const loader = new Bun.Transpiler({ loader: 'tsx' });
+	return r.stdout
+		.trim()
+		.split('\n')
+		.map((line) => line.slice(tree.length + 1))
+		.filter((file) => file !== path && /\.[cm]?[jt]sx?$/.test(file))
+		.some((file) => {
+			if (file.startsWith('e2e/') || !suiteName.test(file)) return true;
+			const source = git(root, 'show', tree + ':' + file);
+			if (COMPUTED.test(source)) return true;
+			return new RegExp(named).test(
+				loader
+					.scanImports(source)
+					.map((i) => JSON.stringify(i.path))
+					.join(' ')
+			);
+		});
 }
 function mounts(root: string, ref: string) {
 	if (!/^[a-f0-9]{40}$/.test(ref)) throw Error('Invalid support revision');
@@ -33,11 +77,15 @@ export function verifySupport(
 	if (git(ws, 'ls-files', '--others', '-z')) throw Error('Untracked verification inputs');
 	const trusted = mounts(root, runner);
 	const actual = mounts(ws, tip);
-	const paths = commandInputs(checks.map(({ path }) => path));
-	for (const file of trusted.keys()) if (pinned(file)) paths.add(file);
-	function matches(repo: string, tree: string, files: Map<string, string>) {
-		for (const path of files.keys()) if (pinned(path) && !trusted.has(path)) return false;
+	function matches(repo: string, tree: string, files: Map<string, string>, checks: Bound[]) {
+		// A declared metric travels as a check of its own bytes. Every helper beside it stays pinned.
+		const declared = new Set(checks.filter((c) => travels(c)).map((c) => c.path));
+		const paths = commandInputs(checks.map(({ path }) => path));
+		for (const file of trusted.keys()) if (pinned(file)) paths.add(file);
+		for (const path of files.keys())
+			if (pinned(path) && !trusted.has(path) && !declared.has(path)) return false;
 		for (const path of paths) {
+			if (declared.has(path)) continue;
 			const expected = trusted.get(path),
 				received = files.get(path);
 			if (expected === received) continue;
@@ -53,9 +101,17 @@ export function verifySupport(
 		}
 		return true;
 	}
-	if (role === 'candidate' && !matches(ws, tip, actual))
+	if (role === 'candidate' && !matches(ws, tip, actual, checks))
 		throw Error('Verification support mismatch');
-	return (tree: string) => {
+	const known = new Set(checks.map((c) => c.key));
+	// Every check of the proposed set must be in the tree with exactly its declared bytes.
+	const holds = (files: Map<string, string>, { key, path, check }: Bound) => {
+		const entry = files.get(path);
+		if (!entry) return false;
+		if (known.has(key) && entry === actual.get(path)) return true;
+		return sourceHash(blob(root, entry.slice(-40))) === check.source;
+	};
+	return (tree: string, proposed = checks) => {
 		try {
 			const files = mounts(root, tree);
 			for (const [path, entry] of files) {
@@ -63,8 +119,9 @@ export function verifySupport(
 				suite(path, () => git(root, 'cat-file', 'blob', entry.slice(-40)));
 			}
 			return (
-				checks.every(({ path }) => files.get(path) === actual.get(path)) &&
-				matches(root, tree, files)
+				proposed.every((c) => holds(files, c)) &&
+				!proposed.some((c) => !known.has(c.key) && shared(root, tree, c)) &&
+				matches(root, tree, files, proposed)
 			);
 		} catch (error) {
 			if (error instanceof InvalidTree) return false;

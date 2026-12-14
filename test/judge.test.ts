@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { bind, plan, verdicts } from '../api/gates/snapshot';
+import { bind, digest, plan, verdicts } from '../api/gates/snapshot';
 import { useLocal } from './helpers/local';
 const { ci } = useLocal('immutable-verdicts');
 test('the reviewed baseline binds the verdict and rejects stale or nonfinite measurements', () => {
@@ -36,4 +36,17 @@ test('G-4: no service writes legacy verdicts or baselines', async () => {
 	const out = Bun.spawnSync(['bun', 'gates/verdict-writers.ts']);
 	expect(out.exitCode).toBe(0);
 	expect(out.stdout.toString().trim()).toBe('0');
+});
+
+test('what is hashed is what is stored: every value hashes as it reads back from JSON', () => {
+	const values = [
+		{ a: undefined, b: 1 },
+		{ deep: [{ filter: undefined, rule: '== 1' }, undefined, null] },
+		{ at: new Date(0), n: Number.NaN, zero: -0, small: 1e-7 },
+		{ b: 1, a: { d: 2, c: [3] } }
+	];
+	for (const value of values)
+		expect(digest('any', value)).toBe(digest('any', JSON.parse(JSON.stringify(value))));
+	expect(digest('any', { a: undefined })).toBe(digest('any', {}));
+	expect(digest('any', { a: null })).not.toBe(digest('any', {}));
 });

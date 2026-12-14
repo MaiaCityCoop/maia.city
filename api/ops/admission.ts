@@ -11,9 +11,7 @@ export async function assertPolicyCoverage(ctx: DbContext, intent: string) {
 	const [stream] = await ctx.db.query('SELECT singleton FROM delivery.stream FOR SHARE');
 	if (!stream) throw new OpError(403, 'not_admitted');
 	const [missing] = await ctx.db.query(
-		`SELECT 1 FROM gate_change WHERE intent_id=$1 AND applied_at IS NULL
- UNION ALL
- SELECT 1 FROM (
+		`SELECT 1 FROM (
   SELECT to_id AS id FROM ref WHERE from_id=$1 AND rel='requires'
   UNION SELECT id FROM gate WHERE scope='global' AND state='active'
  ) required LEFT JOIN gate g ON g.id=required.id
@@ -26,6 +24,10 @@ export async function assertPolicyCoverage(ctx: DbContext, intent: string) {
 		[intent, RUNNABLE]
 	);
 	if (missing) throw new OpError(400, 'policy_review_required');
+	// I-467: the intent's own check changes travel with it. One Live cannot derive stops here.
+	// Loaded here, because the trusted jobs import this file without any configuration.
+	const { assertDerivable } = await import('./policy-plan');
+	await assertDerivable(ctx, intent);
 }
 
 type Dependency = { id: string; level: string; revision: string | null };

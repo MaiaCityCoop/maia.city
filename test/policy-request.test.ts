@@ -27,16 +27,17 @@ test('a policy is staged on request, once per job, and nothing is signed', async
 		signed.policy,
 		'b'.repeat(40)
 	]);
-	const other = await activeGate(actors.admin, gateDef('gates/other.test.ts'));
-	await run('intent.require', { intent: id, gate: other.id });
+	// I-467: an intent's check changes travel with its release, never with the tool.
+	const own = await run('gate.define', gateDef('gates/own.test.ts', { intent: id }));
+	await expect(run('policy.request', { intent: id })).rejects.toThrow('tool_alone');
+	await run('gate.withdraw', { id: own.id, intent: id });
 
 	const { step, queued } = await run('policy.request', { intent: id });
 	expect(queued).toBe(true);
 	const { drain } = await import('../api/ops/forge-outbox');
 	await drain(ctx);
-	const { policy } = await policyPlan(ctx, id);
-	expect(policy).not.toBe(signed.policy);
 	const [{ name }] = await sql("select 'I-'||seq as name from intent where id=$1", [id]);
+	const { policy } = signed;
 	expect(started).toEqual([
 		{ operation: 'policy', runner: main, base: verified, review: name, policy }
 	]);
@@ -44,5 +45,5 @@ test('a policy is staged on request, once per job, and nothing is signed', async
 	await expect(run('policy.request', { intent: id }, actors.traveler)).rejects.toThrow();
 	expect(await sql('select id from delivery.policy_request')).toEqual([]);
 	expect(await sql('select policy from delivery.stream')).toEqual([{ policy: signed.policy }]);
-	expect(gate.id).not.toBe(other.id);
+	expect((await run('gate.get', { id: gate.id })).state).toBe('active');
 });

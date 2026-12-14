@@ -56,6 +56,31 @@ export function commandInputs(checks: string[]) {
 const proofInputs =
 	/^lean\/(?:.*\/)?(?:lakefile\.(?:lean|toml)|lake-manifest\.json|lean-toolchain|\.lake\/.*|.*\.[oi]lean|(?:AccessSpec|Ladder|Main|Rule)\.lean)$/;
 
+/**
+ * I-467: the judge. One rule decides what belongs here: the code that itself derives, compares,
+ * verifies or words what is judged, signed or shown to the signer, and the tests that hold it to
+ * that. Code that only carries it (routes, the queue, configuration, the database adapter) ships
+ * like any other, because those pinned tests run against it and fail when it carries wrongly.
+ * The judge changes through a reviewed merge to main and the tool's own signature, never together
+ * with what it judges.
+ */
+const judge = new RegExp(
+	'^(?:' +
+		[
+			'delivery/',
+			'\\.github/',
+			'models/',
+			'api/gates/',
+			'api/(?:ci|review-proof|forge|audience)\\.ts$',
+			'api/ops/(?:(?:snapshot|policy|release|gate)[\\w-]*|gates|admission|submission|ready[\\w-]*|reviews?|delivery|passkey|deploy-review|tx|registry|run)\\.ts$',
+			'src/lib/(?:Sign\\w+\\.svelte|(?:release|policy|check)-card\\.ts)$',
+			'scripts/(?:gate-[\\w-]+|check-auth|live-call)\\.ts$',
+			'gates/(?:test-forgery|verdict-writers)\\.ts$',
+			'(?:test|gates)/(?:snapshot|policy|release|checks-travel|judge|runner|pipeline-model|promote|own-version|required-checks|sign-button|security-signer|self-drive|gate-)[\\w-]*\\.test\\.ts$'
+		].join('|') +
+		')'
+);
+
 // deploy.ts requires exact runner copies of the Neon config and entire database tree.
 // Refuse additions as well as edits and removals before any member can advance Live.
 // Compare the entire browser harness and non-suite test inputs by Git mode and blob.
@@ -63,6 +88,7 @@ const proofInputs =
 // Standalone Bun suites enter the measured inventory through checkout instead.
 export function pinned(path: string) {
 	return (
+		judge.test(path) ||
 		proofInputs.test(path) ||
 		path === 'neon.ts' ||
 		path === 'api/jobs.ts' ||
@@ -73,6 +99,13 @@ export function pinned(path: string) {
 		path.split('/').includes('node_modules')
 	);
 }
+
+/**
+ * A declared metric is only itself, so it may differ from the tool's copy while a proposal names its
+ * exact bytes. No part of the judge travels, whatever a proposal calls it.
+ */
+export const travelling = (path: string, runner: string) =>
+	runner === 'metric' && /^(?:gates|test)\//.test(path) && !judge.test(path);
 
 const fields = [
 	'trustedDependencies',

@@ -2,7 +2,7 @@
 // the verified base without a conflict, and it changes no file the delivery would refuse because the
 // tool on main holds another version of it. Reads GitHub only, and says what is missing in words.
 import type { PrFacts } from '../forge';
-import { commandInputs, pinned, resolution } from '../gates';
+import { commandInputs, pinned, resolution, travelling } from '../gates';
 import { conflicting, MOST_FILES, type Changed } from '../patches';
 import { keepPr } from './github-events';
 import { OpError, type OpContext } from './registry';
@@ -22,7 +22,7 @@ function ofPull(facts: PrFacts | undefined, { pr, branch, head }: Asked): string
 	return [];
 }
 
-type Stream = { verified: string; runner: string; checks: string[] };
+type Stream = { verified: string; runner: string; checks: string[]; metrics: string[] };
 
 /** The bytes of a file at a commit, as text. Null: the commit does not have it. */
 async function at(ctx: OpContext, path: string, sha: string) {
@@ -38,7 +38,9 @@ async function at(ctx: OpContext, path: string, sha: string) {
 async function heldByTool(ctx: OpContext, files: Changed[], head: string, s: Stream) {
 	const inputs = commandInputs(s.checks);
 	const paths = files.flatMap((f) => (f.previous ? [f.path, f.previous] : [f.path]));
-	const asked = [...new Set(paths)].filter((p) => pinned(p) || inputs.has(p));
+	// A measure the intent itself proposes travels with it (I-467). Composition checks its exact bytes.
+	const own = new Set(s.metrics.filter((p) => travelling(p, 'metric')));
+	const asked = [...new Set(paths)].filter((p) => (pinned(p) && !own.has(p)) || inputs.has(p));
 	// A change of this many held files is a change of the tool itself. Do not read them one by one.
 	if (asked.length > 40) return asked;
 	const differs = async (path: string) => {
@@ -63,8 +65,12 @@ export async function readyChecks(ctx: OpContext, asked: Asked): Promise<string[
 	if (!forge) throw new OpError(400, 'no_forge');
 	const [stream] = await ctx.db.query<Stream>(
 		`SELECT s.verified, s.runner, coalesce((SELECT array_agg(o.location) FROM delivery.policy p
-		  JOIN delivery.obligation o ON o.key = ANY(p.required) WHERE p.digest = s.policy), '{}') AS checks
-		 FROM delivery.stream s`
+		  JOIN delivery.obligation o ON o.key = ANY(p.required) WHERE p.digest = s.policy), '{}') AS checks,
+		  coalesce((SELECT array_agg(d.spec->>'path') FROM intent i JOIN gate_change c ON c.intent_id = i.id AND c.applied_at IS NULL
+		   JOIN gate_def d ON d.gate_id = c.gate_id AND d.def_hash = c.def_hash AND d.runner = 'metric'
+		   WHERE i.pr_number = $1), '{}') AS metrics
+		 FROM delivery.stream s`,
+		[asked.pr]
 	);
 	if (!stream) throw new OpError(400, 'not_ready: live has no verified base yet');
 	const unread = () => {
