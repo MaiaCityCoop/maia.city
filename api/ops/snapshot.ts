@@ -1,12 +1,12 @@
 // Live only. The trusted reporting job requests a short-lived OIDC token for
 // the canonical measurements. The candidate and measurement jobs have no token.
-import { jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { Pool } from 'pg';
 import { REVIEW_MEMBERS, assertApproved, type ReviewReader } from './admission';
 import { OpError } from './registry';
-import { snapshotWorkflow } from '../urls';
+import { deliveryWorkflow, snapshotWorkflow } from '../urls';
 import { z } from 'zod';
-import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY } from '../ci';
+import { CI_AUDIENCE, CI_ISSUER, CI_REPOSITORY, CI_SUBJECT } from '../ci';
 import { digest, restore, verdicts, InvalidMeasurements, type Plan } from '../gates';
 
 const hex = z.string().regex(/^[0-9a-f]{64}$/);
@@ -34,6 +34,11 @@ export type Observed = z.infer<typeof observedReport>;
 export type StageReport = z.infer<typeof stageReport>;
 export const stageWorkflow =
 	CI_REPOSITORY + '/.github/workflows/stage-snapshot.yml@refs/heads/main';
+/** The observer runs by hand, or as the last job of the delivery live started (I-453). */
+const driven = CI_REPOSITORY + '/.github/workflows/' + deliveryWorkflow + '@refs/heads/main';
+const observer = (c: JWTPayload) =>
+	c.workflow_ref === stageWorkflow ||
+	(c.workflow_ref === driven && c.job_workflow_ref === stageWorkflow);
 export type Report = z.infer<typeof report>;
 export type Target = z.infer<typeof target>;
 export const audience = (r: Report | StageReport | Observed | Target | Rejection) =>
@@ -137,7 +142,7 @@ async function receive(
 		c.repository !== CI_REPOSITORY ||
 		c.ref !== 'refs/heads/main' ||
 		c.event_name !== 'workflow_dispatch' ||
-		c.workflow_ref !== ('artifact' in r ? stageWorkflow : workflow) ||
+		!('artifact' in r ? observer(c) : c.workflow_ref === workflow) ||
 		typeof c.run_id !== 'string' ||
 		typeof c.run_attempt !== 'string' ||
 		typeof c.sha !== 'string' ||
@@ -148,7 +153,7 @@ async function receive(
 		const env = 'signature' in r ? 'live' : 'next';
 		if (
 			c.environment !== env ||
-			c.sub !== 'repo:' + CI_REPOSITORY + ':environment:' + env ||
+			c.sub !== CI_SUBJECT + ':environment:' + env ||
 			c.run_attempt !== '1' ||
 			!/^[1-9][0-9]{0,18}$/.test(c.run_id) ||
 			c.run_id === r.verifier

@@ -16,11 +16,11 @@ export async function verifiedBatch(
 	const { snapshot } = target;
 	await finishBatch(sql, target, '6'.repeat(64), artifact, { [key]: true }, [{ key, value: 1 }]);
 	const { snapshotResponse, audience, stageWorkflow } = await import('../../api/ops/snapshot');
-	const { CI_REPOSITORY, CI_ISSUER } = await import('../../api/ci');
+	const { CI_REPOSITORY, CI_SUBJECT, CI_ISSUER } = await import('../../api/ci');
 	const { privateKey, publicKey } = await generateKeyPair('RS256');
 	const run_id = String(900000 + Number(snapshot));
 	const report = stageSample(target, artifact, String(dispatched.length), '7'.repeat(64));
-	const token = (body: typeof report, env = 'next') =>
+	const token = (body: typeof report, env = 'next', claims: Record<string, unknown> = {}) =>
 		new SignJWT({
 			repository: CI_REPOSITORY,
 			ref: 'refs/heads/main',
@@ -30,10 +30,11 @@ export async function verifiedBatch(
 			run_attempt: '1',
 			sha: runner,
 			workflow_sha: runner,
-			environment: env
+			environment: env,
+			sub: CI_SUBJECT + ':environment:' + env,
+			...claims
 		})
 			.setIssuer(CI_ISSUER)
-			.setSubject('repo:' + CI_REPOSITORY + ':environment:' + env)
 			.setAudience(audience(body))
 			.setIssuedAt()
 			.setExpirationTime('1m')
@@ -72,5 +73,5 @@ export async function verifiedBatch(
 		return (await submit(body, await token(body, env), 'observe')).status;
 	};
 
-	return { observe, snapshot, candidate, artifact, run_id, report, submit };
+	return { observe, snapshot, candidate, artifact, run_id, report, submit, token };
 }

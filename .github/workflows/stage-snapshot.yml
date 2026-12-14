@@ -1,5 +1,16 @@
 name: Observe Live snapshot on next or live
 on:
+  # Live's delivery run calls it after a deployment. By hand it repeats one observation.
+  workflow_call:
+    inputs:
+      snapshot: { type: string, required: true }
+      candidate: { type: string, required: true }
+      manifest: { type: string, required: true }
+      artifact: { type: string, required: true }
+      signature: { type: string, required: false }
+      verifier: { type: string, required: true }
+    secrets:
+      NEON_API_KEY: { required: true }
   workflow_dispatch:
     inputs:
       snapshot: { type: string, required: true }
@@ -16,7 +27,7 @@ on:
 permissions: {}
 jobs:
   contract:
-    if: github.ref == 'refs/heads/main' && !inputs.signature
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.signature }}
     uses: ./.github/workflows/neon-contract.yml
     permissions: { contents: read }
     secrets:

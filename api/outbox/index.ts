@@ -3,6 +3,7 @@
 // budgets) is derived from these.
 import type { Common, Kind } from './adapter';
 import { brain } from './brain';
+import { delivery } from './delivery';
 import { evals } from './evals';
 import { github } from './github';
 import { polar } from './polar';
@@ -11,11 +12,13 @@ import { stories } from './stories';
 import { thumbnails } from './thumbnails';
 import { zernio } from './zernio';
 
+export { type DeliveryWrite } from './delivery';
 export { BUDGET, PENDING_WRITE, VALID_REQUEST, type GithubWrite } from './github';
 export { type Failure, failureOf } from './failure';
 
 export const OUTBOX = {
 	github,
+	delivery,
 	postmark,
 	zernio,
 	stories,
@@ -43,6 +46,9 @@ export const kindSpec = (kind: Write['kind']) => KINDS[kind]!;
 export const FIRST_KINDS = Object.keys(KINDS).filter((k) => KINDS[k]!.first);
 
 export const COMMITTED_KINDS = Object.keys(KINDS).filter((k) => KINDS[k]!.requiresCommit);
+
+/** Kinds whose sent rows stay: they are the record that a step was started. */
+export const KEPT_KINDS = Object.keys(KINDS).filter((k) => KINDS[k]!.keep);
 
 /** Both new writes and existing queued rows follow the same routing table. */
 export const ROUTES = Object.fromEntries(
