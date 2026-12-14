@@ -84,7 +84,7 @@
 	{/if}
 
 	{#if board.status === 'live'}
-		<StartBrake brake={board.brake} waiting={board.waiting} {now} stopped />
+		<StartBrake brake={board.brake} waiting={board.waiting} {now} />
 	{/if}
 
 	<div class="board">
@@ -114,9 +114,6 @@
 						<span class="icon"><Icon name={s} size={15} /></span>
 						<h3 class="eyebrow">{COLUMN_LABEL[s]}</h3>
 						<span class="n">{inColumn(s).length}</span>
-						{#if s === 'working' && board.status === 'live'}
-							<StartBrake brake={board.brake} waiting={board.waiting} {now} switch />
-						{/if}
 						{#if s === 'live'}
 							<button
 								type="button"

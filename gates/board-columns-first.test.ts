@@ -1,7 +1,8 @@
 // G (I-478) The board starts with its columns. Samuel, 2026-12-14: 'how can we get rid of those 2
 // sections?' What waits for a person is said once, on its card: the card that asks stands first in
-// its column with its badge 'Decide'. The switch that stops cloud worker starts sits in the Building
-// column's header as one small named icon button; only stopped starts stand above the columns, in red.
+// its column with its badge 'Decide'. While cloud worker starts are allowed the board says nothing
+// about them (a session stops them with agent.brake, or live itself); only stopped starts stand above
+// the columns, in red, with Start again, because only a person may release them.
 import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,9 +20,7 @@ test('nothing but stopped starts stands between the title and the columns', () =
 	const above = markup.slice(0, markup.indexOf('<div class="board">'));
 	expect(above).not.toContain('class="decisions"');
 	expect(above).not.toContain('Waiting for a person');
-	expect(above).toMatch(
-		/\{#if board\.status === 'live'\}\s*<StartBrake\b[^>]*\bstopped\b[^>]*\/>\s*\{\/if\}/
-	);
+	expect(above).toMatch(/\{#if board\.status === 'live'\}\s*<StartBrake\b[^>]*\/>\s*\{\/if\}/);
 	expect(css).not.toMatch(/\.decisions\b/);
 });
 
@@ -43,22 +42,20 @@ test('a card that asks a person stands first in its column, in every column', ()
 	expect(markup).toMatch(/text="Decide"[\s\S]{0,200}onclick=\{question &&/);
 });
 
-test("the switch sits in the Building column's header and each button does what it says", () => {
+test('the board has no start switch; Start again asks to start, and says so in red', () => {
+	expect(markup).not.toMatch(/<StartBrake[^>]*\bswitch\b/);
+	expect(markup.match(/<StartBrake\b/g)).toHaveLength(1);
+	expect(brake).not.toContain('turn.run(true)');
+	expect(brake).not.toMatch(/Stop (cloud worker )?starts/);
 	expect(brake).toMatch(/onclick=\{\(\) => turn\.run\(false\)\}>Start again</);
-	expect(brake).toMatch(
-		/aria-label=\{`Stop cloud worker starts[\s\S]{0,300}onclick=\{\(\) => turn\.run\(true\)\}/
-	);
 	expect(brake).toMatch(/\.stopped \{\s*color: var\(--red\);/);
-	expect(brake.match(/\{#if turn\.error\}/g)).toHaveLength(2);
-	expect(markup).toMatch(
-		/<header[^>]*>[\s\S]*?\{#if s === 'working'[^}]*\}\s*<StartBrake[^>]*\bswitch\b/
-	);
+	expect(brake).toMatch(/\{#if turn\.error\}/);
 });
 
 const dir = mkdtempSync(join(import.meta.dir, '../node_modules/.cache-brake-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-test('the switch has a spoken name; stopped starts are said in red with Start again', async () => {
+test('allowed starts draw nothing; stopped starts are said with Start again', async () => {
 	const built = await Bun.build({
 		entrypoints: ['src/lib/StartBrake.svelte'],
 		outdir: dir,
@@ -96,20 +93,13 @@ test('the switch has a spoken name; stopped starts are said in red with Start ag
 	};
 	const draw = (props: object) => render(StartBrake, { props: { waiting: 0, now, ...props } }).body;
 
-	// Starts allowed: the header holds one icon button with a name, the line above holds nothing.
-	const header = draw({ brake: undefined, switch: true });
-	expect(header).toMatch(/<button[^>]*aria-label="Stop cloud worker starts"/);
-	expect(header.replace(/<[^>]*>/g, '').trim()).toBe('');
-	// The count of waiting starts is read without hover: spoken in the name, shown beside the icon.
-	const busy = draw({ brake: { ...on, on: false }, switch: true, waiting: 3 });
-	expect(busy).toMatch(/aria-label="Stop cloud worker starts, 3 waiting for room"/);
-	expect(busy.replace(/<[^>]*>/g, '').trim()).toBe('3');
-	expect(draw({ brake: undefined, stopped: true })).not.toMatch(/<button|<p/);
+	// Starts allowed: nothing is drawn.
+	expect(draw({ brake: undefined }).trim()).toMatch(/^(<!--[^>]*-->)*$/);
+	expect(draw({ brake: { ...on, on: false }, waiting: 3 }).trim()).toMatch(/^(<!--[^>]*-->)*$/);
 
-	// Stopped: the line above says so in red with Start again; the header shows no second switch.
-	const line = draw({ brake: on, stopped: true, waiting: 2 });
+	// Stopped: the line above says so with Start again.
+	const line = draw({ brake: on, waiting: 2 });
 	expect(line).toMatch(/class="stopped[^"]*"[^>]*>[^<]*Cloud worker starts are stopped/);
 	expect(line).toContain('2 waiting');
 	expect(line).toMatch(/<button[^>]*>Start again<\/button>/);
-	expect(draw({ brake: on, switch: true })).not.toMatch(/<button/);
 });
