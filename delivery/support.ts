@@ -142,12 +142,15 @@ function pinned(path: string) {
 // Called after checkout verified the exact tracked tree and protected gate bytes.
 // Compare mode, blob and mount against the independent runner commit. The resulting
 // predicate checks each prospective merge before it can affect the batch.
+// A base was verified by the tool of its time, so a newly signed tool may be ahead of it. The
+// first change that lands must then bring the tool's inputs: every candidate still matches them.
 export function verifySupport(
 	ws: string,
 	tip: string,
 	checks: Bound[],
 	root: string,
-	runner: string
+	runner: string,
+	role: 'candidate' | 'base' = 'candidate'
 ) {
 	if (git(ws, 'ls-files', '--others', '-z')) throw Error('Untracked verification inputs');
 	const trusted = mounts(root, runner);
@@ -172,7 +175,8 @@ export function verifySupport(
 		}
 		return true;
 	}
-	if (!matches(ws, tip, actual)) throw Error('Verification support mismatch');
+	if (role === 'candidate' && !matches(ws, tip, actual))
+		throw Error('Verification support mismatch');
 	return (tree: string) => {
 		try {
 			const files = mounts(root, tree);

@@ -38,7 +38,7 @@ export function gitPublisher(
 	const validate = (tip: string) => {
 		if (!/^[a-f0-9]{40}$/.test(tip)) throw Error('Invalid candidate');
 	};
-	const inspect = async (tip: string, policy: string) => {
+	const inspect = async (tip: string, policy: string, role?: 'base') => {
 		validate(tip);
 		const {
 			rows: [current]
@@ -59,7 +59,7 @@ export function gitPublisher(
 			git('-C', ws, 'checkout', '--detach', tip);
 			const inventory = checkout(ws, tip, undefined, checks);
 			return {
-				accept: verifySupport(ws, tip, checks, root, current.runner),
+				accept: verifySupport(ws, tip, checks, root, current.runner, role),
 				plan: plan(checks, inventory),
 				inputs: snapshotInputs(ws, current.runner, runtime)
 			};
