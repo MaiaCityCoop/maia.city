@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { authorize, authorizeCi, checkOp, forAgents, isSystem, listedFor } from '../access';
+import { allowed } from '../arrivals';
 import { config } from '../config';
 import { getAdapters, type Runtime } from '../adapters';
 import type { CiClaims } from '../ci';
@@ -45,6 +46,7 @@ export function kindFor(name: string, user: User) {
 
 export { OpError };
 export { deploymentReview } from './deploy-review';
+export { fromSchedule } from './schedule-door';
 export { snapshotResponse } from './snapshot';
 export type { Emit, Op };
 
@@ -81,6 +83,7 @@ export async function runOp(
 		// I-173: the one check. CI ops are granted to no person, only to runOp's CI twin below.
 		authorize(user, op.capability);
 		const input = parse(op, rawInput);
+		await allowed(user);
 		return [input, await op.run({ ...contextFor(user, runtime), emit }, input)];
 	});
 }
