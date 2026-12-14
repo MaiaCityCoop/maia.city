@@ -74,7 +74,8 @@ function neon() {
 			health?: object;
 			confirm?: () => Promise<void>;
 			installed?: (slot: string) => Promise<void> | void;
-			remembered?: number;
+			/** Whether Neon sends this call to the copy it remembers. */
+			remembered?: (call: number) => boolean;
 		} = {}
 	) => {
 		const work = join(scratch, String(++n) + c);
@@ -113,9 +114,7 @@ function neon() {
 			const before = functions.get(slot);
 			const now = behindDoor(key, { commit, bundle }, api(commit, bundle, over.health));
 			let calls = 0;
-			functions.set(slot, (r) =>
-				before && ++calls <= (over.remembered ?? 0) ? before(r) : now(r)
-			);
+			functions.set(slot, (r) => (before && over.remembered?.(++calls) ? before(r) : now(r)));
 			await over.installed?.(slot);
 		};
 		return deployBehindDoor(
@@ -206,7 +205,17 @@ test('a name that Neon remembers the old version under is waited out, not truste
 	const n = neon();
 	await n.deliver('a', '1');
 	await n.deliver('b', '2');
-	await n.deliver('c', '3', { remembered: 40 });
+	// First only the old copy answers, then now this one, now that one: four right answers are luck.
+	let asked = 0;
+	let switchedAt = 0;
+	await n.deliver('c', '3', {
+		remembered: (call) => {
+			asked = call;
+			return call <= 40 || (call <= 80 && call % 5 === 0);
+		},
+		confirm: async () => void (switchedAt = asked)
+	});
+	expect(switchedAt).toBe(85);
 	await second();
 	expect(await n.served()).toBe('c');
 });
