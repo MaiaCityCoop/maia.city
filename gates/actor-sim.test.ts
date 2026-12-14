@@ -301,17 +301,19 @@ async function simulate(seed: number) {
 	expect({ seed, acks: acks.length }).toEqual({ seed, acks: rows.filter((x) => x.reply).length });
 }
 
-test('the engine and its outbox keep their invariants through seeded interleavings and crashes', async () => {
-	for (const seed of SEEDS) await simulate(seed);
-}, 240_000);
+// One test per seed (I-480): each stays far below the 60 s suite limit and names its seed.
+test.each(SEEDS)('the engine and its outbox keep their invariants through seed %d', (seed) =>
+	simulate(seed)
+);
 
 // ---- claims and leases ----------------------------------------------------------------------------
 
 const session = (s: string): User =>
 	({ ...admin, id: `u-${s}`, name: s, agent: true, client: 'sim', session: s }) as User;
 
-test('claims and leases: one holder, fenced tokens, accepted exactly when the model says', async () => {
-	for (const seed of SEEDS) {
+test.each(SEEDS)(
+	'claims and leases through seed %d: one holder, fenced tokens, accepted exactly when the model says',
+	async (seed) => {
 		const r = rng(seed);
 		const i = (await run('intent.create', { title: `Claimed by seed ${seed}` })) as {
 			id: string;
@@ -386,4 +388,4 @@ test('claims and leases: one holder, fenced tokens, accepted exactly when the mo
 			});
 		}
 	}
-}, 240_000);
+);
