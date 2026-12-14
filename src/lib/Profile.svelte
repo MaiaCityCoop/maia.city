@@ -10,16 +10,19 @@
 	import EmailLevel from './EmailLevel.svelte';
 	import { action } from './data.svelte';
 	import { day } from './format';
+	import ProfileAgents from './ProfileAgents.svelte';
 	import ProfileKeys from './ProfileKeys.svelte';
 	import ProfileSessions from './ProfileSessions.svelte';
 	import {
 		deviceRows,
 		iso,
+		loadAgents,
 		loadProfile,
 		needsStepUp,
 		reloadDevices,
 		STEP_UP_TEXT,
 		type Account,
+		type Agent,
 		type Key,
 		type Part,
 		type Result,
@@ -35,6 +38,7 @@
 	let sessions = $state<Part<number>>({ ok: true, data: 0 });
 	let devices = $state<Session[]>([]);
 	let current = $state<string | null>(null);
+	let agents = $state<Part<Agent[]> | null>(null);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 	// I-329: every change on the page is one action (data.svelte.ts), one at a time: busy while it
@@ -127,6 +131,15 @@
 			}
 		});
 
+	const reloadAgents = async () => {
+		agents = await loadAgents(() => authClient.$fetch<Agent[]>('/agents/list', { method: 'GET' }));
+	};
+	const disconnect = (client: string) =>
+		change.run(async () => {
+			await must(authClient.$fetch('/agents/disconnect', { method: 'POST', body: { client } }));
+			await reloadAgents();
+		});
+
 	const signOutEverywhere = () =>
 		change.run(async () => {
 			await must(authClient.revokeSessions());
@@ -143,7 +156,10 @@
 	}
 	const deleteAccount = () => change.run(remove);
 
-	onMount(load);
+	onMount(() => {
+		load();
+		reloadAgents();
+	});
 </script>
 
 {#snippet heading(id: string, title: string, line: string)}
@@ -266,6 +282,15 @@
 					</button>
 				{/snippet}
 			</ProfileSessions>
+		</section>
+
+		<section aria-labelledby="profile-agents">
+			{@render heading(
+				'agents',
+				'Connected agents',
+				'Apps you approved to act as you. A disconnected one stops on live at once, elsewhere within the hour, until you approve it again.'
+			)}
+			<ProfileAgents {agents} {busy} onDisconnect={disconnect} />
 		</section>
 
 		<section class="danger" aria-labelledby="profile-danger">

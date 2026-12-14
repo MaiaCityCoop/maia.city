@@ -36,6 +36,15 @@ export type Device = {
 	active: string;
 	current: boolean;
 };
+/** An agent you approved, as the account system lists it (api/agents.ts). */
+export type Agent = {
+	client: string;
+	name: string;
+	/** The environments it may act in. */
+	reach: string[];
+	approved: Date | string | null;
+	used: Date | string | null;
+};
 /** A part that loaded, or why not; stepUp: a passkey confirmation would let it load. */
 export type Part<T> = { ok: true; data: T } | { ok: false; stepUp: boolean; error: string };
 
@@ -149,6 +158,9 @@ export async function loadSessions(
 
 export const loadKeys = (c: Pick<ProfileCalls, 'listUserPasskeys'>) =>
 	settle(c.listUserPasskeys, '', (list) => list ?? []);
+
+export const loadAgents = (listAgents: () => Promise<Result<Agent[]>>) =>
+	settle(listAgents, '', (list) => list ?? []);
 
 /**
  * The page's parts, each on its own: who you are (no account means signed out), your passkeys and
