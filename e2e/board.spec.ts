@@ -310,21 +310,16 @@ test('one account system, roles per environment, live board, storage', async ({ 
 		expect(b.x + b.width).toBeLessThan(pill.x);
 	}
 	await alice.setViewportSize({ width: 390, height: 844 });
-	// I-196: on a phone the gates are in the right aside, a drawer opened from the bottom bar.
-	await alice.getByRole('button', { name: 'Details', exact: true }).click();
-	// Skill groups start collapsed (I-87) and a fresh read may redraw them: open, then click.
+	// I-463: an intent's own gates stand in its Done when list, above the goal. A fresh read may
+	// redraw them: open the row, then its button.
+	const doneWhen = alice.getByRole('region', { name: 'Done when' });
 	await expect(async () => {
-		await alice
-			.locator('details.skill')
+		await doneWhen
+			.locator('details.proof', { hasText: 'Migration applies' })
 			.first()
 			.evaluate((d) => ((d as HTMLDetailsElement).open = true));
-		// I-117: the gate's row is a GateRow too: open it, then its Open button.
-		await alice
-			.locator('details.skill details.gate-row', { hasText: 'Migration applies' })
-			.first()
-			.evaluate((d) => ((d as HTMLDetailsElement).open = true));
-		await alice
-			.getByRole('button', { name: /Migration applies/ })
+		await doneWhen
+			.getByRole('button', { name: /^Open G-/ })
 			.first()
 			.click({ timeout: 2000 });
 	}).toPass({ timeout: 15_000 });
