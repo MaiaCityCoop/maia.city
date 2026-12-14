@@ -12,10 +12,6 @@ import { CHALLENGE_MS, passkeyOptions, verifyPasskey } from './passkey';
 
 type Role = 'admin' | 'traveler';
 
-/** The people who used this environment, with the role set here as `override`. */
-const peopleHere = (override: string) =>
-	`SELECT user_id AS id, name, email, live_role, ${override} AS override, last_seen FROM member`;
-
 /**
  * I-165: the one place live (the account system) and the other environments differ here. On live
  * every account comes from live's "user" and account_role, so a person who never called this API is
@@ -42,9 +38,12 @@ const SEAM = {
 			]);
 		}
 	},
-	deployed: { people: peopleHere('NULL::text') },
+	deployed: {
+		people: `SELECT user_id AS id, name, email, live_role, NULL::text AS override, last_seen
+		           FROM member`
+	},
 	localhost: {
-		people: peopleHere('role'),
+		people: `SELECT user_id AS id, name, email, live_role, role AS override, last_seen FROM member`,
 		role: `SELECT coalesce(role, live_role) AS role, live_role FROM member WHERE user_id = $1`,
 		admins: `SELECT count(*)::int AS n FROM member
 		          WHERE coalesce(role, live_role) = 'admin' AND user_id <> $1`,
