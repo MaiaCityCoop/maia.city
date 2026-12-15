@@ -67,7 +67,8 @@ const checks = (state: 'failed' | 'running', ...names: string[]) =>
 test('every reason an open PR waits has its own word; the sentence stays as the label', () => {
 	const cases: [PrFacts | undefined, string][] = [
 		[undefined, 'Not read'],
-		[{ ...pr, conflict: true }, 'Conflict'],
+		// I-484: GitHub's conflict with main is no reason; live's own is (statusOf above).
+		[{ ...pr, conflict: true }, 'Waits for READY'],
 		[{ ...pr, changes_requested: true }, 'Changes'],
 		[{ ...pr, checks: checks('failed', 'lint') }, 'lint'],
 		[{ ...pr, checks: checks('failed', 'lint', 'e2e') }, 'lint +1'],

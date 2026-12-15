@@ -21,7 +21,8 @@ test('green members stay out of stale PR alarms through observation even when th
  union all select 902,$2,$4::jsonb`,
 		[a.id, a.candidate, failure, { pushed_at: old, conflict: true }]
 	);
-	const alarm = async (value: number, conflicts = 1) => {
+	// I-484: GitHub's conflict with main alone is no stall reason. Live's own conflict is.
+	const alarm = async (value: number, conflicts = 0) => {
 		await watch(ctx);
 		const signals = (await run('pipeline.health')).signals as {
 			name: string;
@@ -55,7 +56,12 @@ test('green members stay out of stale PR alarms through observation even when th
 	await alarm(0);
 	await sql("update delivery.change set state='failed' where intent=$1", [other.id]);
 	await alarm(1, 0);
-	// A revision failure cannot follow a new head. The PR conflict remains actionable.
+	// A revision failure cannot follow a new head.
 	await sql('update pr_facts set head_sha=$1 where pr_number=902', ['e'.repeat(40)]);
 	await alarm(0);
+	await sql("update delivery.change set state='conflict', head=$2 where intent=$1", [
+		other.id,
+		'e'.repeat(40)
+	]);
+	await alarm(0, 1);
 });
