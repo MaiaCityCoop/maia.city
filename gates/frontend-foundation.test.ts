@@ -17,9 +17,6 @@ test('one data layer: op, allPages, query, action and errorText live in data.sve
 	expect(read('src/lib/poll.ts')).toContain('visibilitychange');
 	expect(data).toContain('seedStore');
 	expect(existsSync('src/lib/error-text.ts')).toBe(false);
-	expect(read('src/lib/intents.svelte.ts')).not.toMatch(
-		/export (?:const|async function) (op|allPages)\b/
-	);
 	const async = read('src/lib/Async.svelte');
 	expect(async).toContain('role="status"');
 	expect(async).toContain('role="alert"');
@@ -77,9 +74,6 @@ test("this slice's files are at 0 on G-353's measure", () => {
 	const listed = r.stderr.split('\n').map((l) => l.split(':')[0]);
 	const slice = [
 		'src/lib/brain.ts',
-		'src/lib/intents.svelte.ts',
-		'src/lib/MailLane.svelte',
-		'src/lib/release-card.ts',
 		'src/lib/billing-view.ts',
 		'src/lib/blobs.ts',
 		'src/lib/data.svelte.ts',

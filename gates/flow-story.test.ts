@@ -44,7 +44,7 @@ beforeAll(async () => {
 	storyFaults = (await import('../api/actors/story')).storyFaults;
 });
 
-const KINDS = ['brain', 'billing', 'post', 'rule-evals', 'mail.invite'];
+const KINDS = ['brain', 'billing', 'post', 'mail.invite'];
 
 test('every actor kind that runs tells its story, and the story holds against its declaration', () => {
 	const ds = declarations();

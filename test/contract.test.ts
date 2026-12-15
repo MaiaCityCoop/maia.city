@@ -77,34 +77,21 @@ test('database: query with params and a txid-returning write', async () => {
 test('live: initial rows, then each committed write; txid becomes visible', async () => {
 	const probe = `contract-probe-${crypto.randomUUID()}`;
 	const query = {
-		sql: 'SELECT id, title FROM todo WHERE title LIKE $1 ORDER BY title',
+		sql: 'SELECT id, name AS title FROM identity WHERE name LIKE $1 ORDER BY name',
 		params: ['contract-probe-%']
 	};
 	const feed = await observe(await adapters.live.expose(query), query);
 	await feed.until((rows) => !rows.some((r) => r.title === probe));
 	const [{ txid }] = await adapters.db.query<{ txid: string }>(
-		'INSERT INTO todo (id, title) VALUES ($1, $2) RETURNING pg_current_xact_id()::text AS txid',
+		'INSERT INTO identity (id, name) VALUES ($1, $2) RETURNING pg_current_xact_id()::text AS txid',
 		[crypto.randomUUID(), probe]
 	);
 	const seen = await feed.until((rows) => rows.some((r) => r.title === probe));
 	if (seen.xmax !== undefined) expect(BigInt(txid) < seen.xmax).toBe(true);
-	await adapters.db.query('DELETE FROM todo WHERE title = $1', [probe]);
+	await adapters.db.query('DELETE FROM identity WHERE name = $1', [probe]);
 	await feed.until((rows) => !rows.some((r) => r.title === probe));
 	feed.close();
 }, 30_000);
-
-// The feed compiles a query when it is subscribed to, and refuses what it cannot follow (a view, a
-// volatile expression): the board was empty on live on 2026-12-14 because nothing asked it before.
-test('live: every query the board opens is accepted and answers', async () => {
-	const { START_QUERIES } = await import('../api/ops/boot');
-	const { PAGE_SQL } = await import('../api/ops/tasks');
-	for (const sql of [...Object.values(START_QUERIES), PAGE_SQL]) {
-		const query = { sql, params: sql === PAGE_SQL ? [crypto.randomUUID()] : [] };
-		const feed = await observe(await adapters.live.expose(query), query);
-		await feed.until(() => true);
-		feed.close();
-	}
-}, 60_000);
 
 // I-199: runs on every target. On neon the deploy job pulls Neon Object Storage's keys for this
 // step; without them the put below fails, and so does the contract.

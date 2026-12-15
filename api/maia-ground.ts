@@ -87,11 +87,11 @@ export function inventedIn(
 
 /** Sent once when she claims an action no call made; her next answer must call a tool. */
 export const NO_CALL_NUDGE =
-	'Your last answer said something was done, but no tool call ran in this turn, so nothing changed. Make the call now with execute; if you cannot or should not, call search or intent.get and then say plainly that you did not do it.';
+	'Your last answer said something was done, but no tool call ran in this turn, so nothing changed. Make the call now with execute; if you cannot or should not, call search and then say plainly that you did not do it.';
 
 /** What the admin is told when she claims an action twice and still no call changed anything. */
 const NO_CHANGE_REPLY =
-	'I did not change anything: no call ran in this turn, so my answer claiming it was withdrawn. Tell me again which intent and what to do, and I will make the call.';
+	'I did not change anything: no call ran in this turn, so my answer claiming it was withdrawn. Tell me again what to do, and I will make the call.';
 
 /** I-450: what she is told, after her context, before she is asked again about such a refusal. */
 export const NO_REFUSAL_RAN = '\n\nIn this turn so far no call of yours was refused.';
@@ -113,23 +113,3 @@ export const WITHDRAWN_PAST =
 /** The same for a refusal no call got, so she stops repeating it (I-450). */
 export const WITHDRAWN_REFUSAL =
 	'[Withdrawn: this earlier answer reported a refusal, but no call was refused.]';
-
-/** An intent named with a title: I-83 ("..."), I-83 "..." or I-83: "...". */
-const NAMED = /\bI-(\d+)(\s*(?:\(\s*|:\s*)?)["“]([^"”\n]{1,200})["”]/g;
-
-/**
- * The text with every title it gives an intent replaced by the intent's real title (I-85: she
- * named I-83 from memory, wrongly). titleOf returns undefined for an intent it cannot read.
- */
-export async function trueTitles(
-	text: string,
-	titleOf: (seq: string) => Promise<string | undefined>
-) {
-	const found = [...text.matchAll(NAMED)];
-	const real = new Map<string, string | undefined>();
-	for (const m of found) if (!real.has(m[1])) real.set(m[1], await titleOf(m[1]));
-	return text.replace(NAMED, (all, seq: string, gap: string, said: string) => {
-		const title = real.get(seq);
-		return title === undefined || title === said ? all : `I-${seq}${gap}"${title}"`;
-	});
-}

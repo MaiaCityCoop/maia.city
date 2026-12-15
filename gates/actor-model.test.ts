@@ -1,11 +1,10 @@
-// G (I-210) The TLA+ models of the actor engine, its outbox and the claims are checked by TLC on
-// every change. models/ActorEngine.tla and models/Claims.tla state the invariants (one step at a
+// G (I-210) The TLA+ model of the actor engine and its outbox is checked by TLC on every change.
+// models/ActorEngine.tla states the invariants (one step at a
 // time per instance, order, each message ended once, step and effects committed together, nothing
-// lost, a write sent once unless a drain let it go, one lease holder, fenced tokens, no foreign
-// edit); scripts/tlc.ts runs TLC on every config in models/ and holds each to what it must say: no
+// lost, a write sent once unless a drain let it go); scripts/tlc.ts runs TLC on every config in models/ and holds each to what it must say: no
 // error, or, for ActorEngine.strict.cfg, the outbox's at-least-once counterexample (SentOnce), so
 // a model that stops reaching that case fails too. TLC is a pinned, released jar checked by SHA-256
-// and cached by version; CI's lanes job runs it, since gates measure nothing over the network.
+// and cached by version; CI's model job runs it, since gates measure nothing over the network.
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { CHECKS, expected, TLC, verdict } from '../scripts/tlc';
@@ -38,7 +37,7 @@ test('every config in models/ is checked, and every name it checks is defined in
 			});
 		if (c.violates) expect(names).toEqual([c.violates]);
 	}
-	// The engine's model states what the engine promises (I-261) and the claims' what I-201 does.
+	// The engine's model states what the engine promises (I-261).
 	expect(named('models/ActorEngine.cfg')).toEqual(
 		expect.arrayContaining([
 			'OneStepAtATime',
@@ -50,9 +49,6 @@ test('every config in models/ is checked, and every name it checks is defined in
 			'AllHandled',
 			'AllSent'
 		])
-	);
-	expect(named('models/Claims.cfg')).toEqual(
-		expect.arrayContaining(['OneHolder', 'NoForeignEdit', 'StaleFenced', 'TakeoverRaises'])
 	);
 });
 
@@ -92,8 +88,8 @@ test('TLC is a released jar pinned by SHA-256, and CI runs it on every change fr
 	);
 	expect(TLC.version).not.toBe('1.8.0');
 	expect(JSON.parse(readFileSync('package.json', 'utf8')).scripts.model).toBe('bun scripts/tlc.ts');
-	const { lanes } = yaml('.github/workflows/ci.yml').jobs;
-	const steps = lanes.steps as {
+	const { model: job } = yaml('.github/workflows/ci.yml').jobs;
+	const steps = job.steps as {
 		run?: string;
 		uses?: string;
 		with?: any;

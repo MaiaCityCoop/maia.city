@@ -3,7 +3,6 @@ import { getAiGateway } from '../ai';
 import { getAsrGateway } from '../asr';
 import { getPolar } from '../billing';
 import { getTranscriber, guardedGet } from '../extract';
-import { getForge } from '../forge';
 import { getEmbedder } from '../ops/brain-recall';
 import { getPublisher } from '../zernio';
 
@@ -12,7 +11,6 @@ import { neonAdapters } from './neon';
 import type { Adapters } from './types';
 import { requiredCredential } from '../services';
 import { assertDeployed } from './boot';
-import { doorKey } from '../door';
 
 export type Runtime = Adapters & { ports: Ports };
 let current: Runtime | undefined;
@@ -33,16 +31,12 @@ export function getAdapters(): Runtime {
 	return current!;
 }
 
-/** I-461: what this version checks the front door's proofs with; the secret stays in here. */
-export const ownDoorKey = () => doorKey(requiredCredential('realtime'), config.env);
-
 /** I-374: local runs (api/local.ts) install these; the deployed API never calls them. */
 export { pgliteAdapters } from './pglite';
 export type { Adapters, Database, FileStore, LiveHandle, LiveQueries, LiveQuery } from './types';
 export { assertDeployed } from './boot';
 
 const factories = {
-	forge: getForge,
 	ai: getAiGateway,
 	asr: getAsrGateway,
 	polar: getPolar,
@@ -52,7 +46,7 @@ const factories = {
 	get: () => guardedGet
 };
 export type Ports = { readonly [K in keyof typeof factories]: ReturnType<(typeof factories)[K]> };
-// Each adapter set owns its lazily initialized clients, including the installation token cache.
+// Each adapter set owns its lazily initialized clients.
 export function createPorts(overrides: Partial<Ports> = {}): Ports {
 	const clients = {} as Ports;
 	for (const [name, make] of Object.entries(factories)) {

@@ -95,21 +95,20 @@ async function agentToken(page: Page, resource: string): Promise<string> {
 	return tokenRes.access_token;
 }
 
-export async function checkMcp(alice: Page, bob: Page, run: string) {
+export async function checkMcp(alice: Page, bob: Page) {
 	// --- An agent signs in the way Claude does (OAuth + PKCE, approved with Alice's passkey
-	// session on the live app), then adds an intent through the localhost MCP; it shows up live.
-	const agentCard = `Planted by an agent ${run}`;
+	// session on the live app), then reads the brain through the localhost MCP.
 	const token = await agentToken(alice, 'http://localhost:8787/mcp');
 	const result = await mcpCall('http://localhost:8787/mcp', token, {
 		method: 'tools/call',
 		params: {
 			name: 'execute',
-			arguments: { calls: [{ op: 'intent.create', input: { title: agentCard } }] }
+			arguments: { calls: [{ op: 'brain.summary', input: {} }] }
 		}
 	});
 	expect(result.result.isError).toBeFalsy();
-	await alice.goto(`${LOCAL}/?v=intents`);
-	await expect(alice.getByText(agentCard)).toBeVisible();
+	expect(JSON.stringify(result.result)).toContain('memories');
+	await alice.goto(LOCAL);
 
 	// The official MCP client library (what Claude Code builds on) discovers live too.
 	const info = await discoverOAuthServerInfo('http://localhost:8787/mcp');

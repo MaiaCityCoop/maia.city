@@ -1,6 +1,0 @@
-{
-	"harness.metrics": {
-		"description": "How the harness itself performs in a window (default the last 7 days; from and to as ISO times)",
-		"groups": ["admin"]
-	}
-}

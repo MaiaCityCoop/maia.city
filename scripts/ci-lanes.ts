@@ -22,7 +22,9 @@ export const LANES: string[][] = [
 	['check:neon'],
 	['test'],
 	// Neon Functions run Node 24: bundle the API like Neon does and load it there.
-	['test:bundle']
+	['test:bundle'],
+	// The repo's metric checks (scripts/checks.ts), each against its rule.
+	['checks']
 ];
 
 // Only the bundle smoke test invokes Node. Check its runtime on PATH, not Bun's.
@@ -57,19 +59,8 @@ export async function lane(scripts: string[], cmd: (s: string) => string[] = run
 	return { scripts, ok: true, log, s: (performance.now() - started) / 1000 };
 }
 
-// The snapshot verifier runs every Bun test in its isolated measurement job.
-export function lanesFor(candidate?: string, head?: string) {
-	if (!candidate) return LANES;
-	if (!/^[0-9a-f]{40}$/.test(candidate) || head !== candidate) throw Error('Wrong snapshot tree');
-	return LANES.filter((lane) => lane.length !== 1 || lane[0] !== 'test');
-}
-
 if (import.meta.main) {
-	const candidate = process.env.MAIA_SNAPSHOT_CANDIDATE;
-	const lanes = lanesFor(
-		candidate,
-		candidate ? (await Bun.$`git rev-parse HEAD`).text().trim() : undefined
-	);
+	const lanes = LANES;
 	const results = await inParallel(lanes, lanes.length, (l) => lane(l));
 	for (const r of results) {
 		console.log(

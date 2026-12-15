@@ -1,4 +1,3 @@
-import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-128) Content 3: an approved post goes out through Zernio and its state comes back. Only a post
 // a person approved is sent, keyed by its id so a retry never posts twice; Zernio schedules it;
 // reschedule and cancel go through Zernio; a verified webhook or the reconcile poll sets posted,
@@ -12,6 +11,15 @@ import { createHmac } from 'node:crypto';
 
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
+import { runtime, TARGETS } from '../scripts/deploy';
+/** What the deploy hands the function, each secret set to <env>-test-<its name on the function>. */
+const sampleRuntime = (env: 'live' | 'next') =>
+	runtime(
+		env,
+		Object.fromEntries(
+			Object.entries(TARGETS[env].secrets).map(([n, s]) => [s, `${env}-test-${n}`])
+		)
+	);
 
 let zernio: any;
 let app: any;

@@ -122,9 +122,9 @@ describe('rules 47, 49: modules are named and placed predictably', () => {
 				'src/lib/Card.svelte': '<script>export default {}</script>',
 				'src/routes/+page.svelte': '<p></p>',
 				'src/routes/+layout.ts': 'export const ssr = false;',
-				'src/lib/intents.svelte.ts': 'export const a = 1;',
+				'src/lib/chrome.svelte.ts': 'export const a = 1;',
 				'mods/maia/hooks/register.test.tsx': 'test("m", () => {});',
-				'e2e/board.spec.ts': 'test("b", () => {});'
+				'e2e/app.spec.ts': 'test("b", () => {});'
 			},
 			'module-names'
 		);
@@ -137,7 +137,7 @@ describe('rules 47, 49: modules are named and placed predictably', () => {
 		expect(r.log).not.toContain('Card.svelte');
 		expect(r.log).not.toContain('src/routes');
 		expect(r.log).not.toContain('register.test.tsx');
-		expect(r.log).not.toContain('board.spec.ts');
+		expect(r.log).not.toContain('app.spec.ts');
 		expect(r.count).toBe(5);
 	});
 	test('this repository has none', () => expect(measure('module-names').count).toBe(0));

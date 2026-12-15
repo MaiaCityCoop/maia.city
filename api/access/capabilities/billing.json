@@ -1,8 +1,4 @@
 {
-	"billing.backfill": {
-		"description": "After billing.sync (I-150)",
-		"groups": ["billing-runner"]
-	},
 	"billing.cancel": {
 		"description": "Cancel your subscription at the end of the period you paid for; you stay a citizen until then",
 		"offered": false,
@@ -45,9 +41,5 @@
 		"description": "Keep your subscription after all",
 		"offered": false,
 		"groups": ["traveler"]
-	},
-	"billing.sync": {
-		"description": "Make Polar's products match the products file and register our one webhook for every event type, removing any other",
-		"groups": ["billing-runner"]
 	}
 }

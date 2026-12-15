@@ -45,15 +45,6 @@ function loadedWith(entry: string) {
 	return seen;
 }
 
-test('the intent page comes with the app: no file of its own can be missing when it is opened', () => {
-	// I-463: as its own file, opening an intent offline or across a release broke the whole app.
-	const page = readFileSync('src/routes/+page.svelte', 'utf8');
-	expect(page).not.toMatch(/import\(\s*['"][^'"]*IntentDetail/);
-	const first = loadedWith('src/routes/+page.svelte');
-	for (const file of ['IntentDetail', 'DoneWhen', 'Question', 'IntentNotes'])
-		expect([...first]).toContain(`src/lib/${file}.svelte`);
-});
-
 test("a view of its own file leaves nothing behind: the router does not load the Brain's code", () => {
 	const first = [...loadedWith('src/routes/+page.svelte')];
 	expect(first).toContain('src/lib/views.ts');

@@ -5,7 +5,7 @@
 // page the passkey signed (never a header); a token carries only its session's audience; a session
 // from another environment may not act on the account; the hand-off gives localhost a local
 // session; a relayed browser session without an Origin is refused; and only live's own page may
-// collect a release signature.
+// ask for a step-up signature.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
@@ -75,12 +75,10 @@ test('a session from another environment may not act on the account', () => {
 	expect(src('api/auth.ts')).toMatch(/audience !== config\.audience/);
 });
 
-test("release.sign on live lists no origin but live's own page", () => {
+test("a step-up on live lists no origin but live's own page", () => {
 	expect(signOriginsFor()).toEqual([LIVE_ORIGIN]);
 	expect(passkeyOriginsFor()).toContain(STAGING_ORIGIN); // sign-in still works on next
-	for (const file of ['api/ops/release.ts', 'api/ops/policy.ts'])
-		expect(src(file)).toMatch(/await verifyReview\(/);
-	expect(src('api/ops/passkey.ts')).toMatch(/expectedOrigin: config\.signOrigins/);
+	expect(src('api/ops/members.ts')).toMatch(/expectedOrigin: config\.signOrigins/);
 });
 
 test('the hand-off gives localhost a local session, single use and short-lived', () => {

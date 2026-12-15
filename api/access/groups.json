@@ -6,17 +6,10 @@
 	"clients": {
 		"avenMAIA": ["avenmaia"]
 	},
-	"runners": {
-		"billing": ["billing-runner"]
-	},
 	"systems": {
 		"accounts": ["system-accounts"],
-		"github": ["webhook-github"],
-		"live": [],
 		"polar": ["webhook-polar"],
 		"postmark": ["webhook-postmark"],
-		"prs": ["system-prs"],
-		"release": ["system-release"],
 		"schedule": ["system-schedule"],
 		"zernio": ["webhook-zernio"]
 	},
@@ -29,14 +22,8 @@
 			"includes": ["traveler"]
 		},
 		"avenmaia": {
-			"description": "avenMAIA, acting for her person: a subset of that account, full intent, todo, trace, artifact and identity management, reads and the brain; never more than her person (I-176)",
+			"description": "avenMAIA, acting for her person: a subset of that account, artifact and identity management, reads and the brain; never more than her person (I-176)",
 			"agent": true
-		},
-		"billing-runner": {
-			"description": "The billing sync workflow (I-133)"
-		},
-		"webhook-github": {
-			"description": "GitHub's webhook, by its verified signature (I-335)"
 		},
 		"webhook-polar": {
 			"description": "Polar's webhook, by its verified Standard Webhooks signature (I-335)"
@@ -52,12 +39,6 @@
 		},
 		"system-accounts": {
 			"description": "The account system, asking for a sign-in code mail (I-335)"
-		},
-		"system-release": {
-			"description": "The public release read, for the deploy and the promotion (I-335)"
-		},
-		"system-prs": {
-			"description": "The public PR snapshot read, for scripts/wait-pr.ts (I-319)"
 		}
 	}
 }

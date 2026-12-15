@@ -26,8 +26,7 @@
 		"test:bundle": "bun run build:fn && bun scripts/bundle-smoke.ts",
 		"check:neon": "bun --no-env-file scripts/check-neon-config.ts",
 		"ci:lanes": "bun scripts/ci-lanes.ts",
-		"delivery:rehearse": "bun --no-env-file delivery/rehearse.ts",
-		"gates:changed": "bun scripts/gates-changed.ts",
+		"checks": "bun scripts/checks.ts",
 		"model": "bun scripts/tlc.ts",
 		"proofs": "bun scripts/lean.ts",
 		"build:fn": "bun scripts/build-fn.ts"
@@ -41,8 +40,6 @@
 		"@fontsource/dm-serif-display": "^5.3.1",
 		"@fontsource/ibm-plex-mono": "^5.3.2",
 		"@neon/config": "^1.14.17",
-		"@neon/env": "^2.1.20",
-		"@neon/functions": "^0.11.0",
 		"@playwright/test": "^1.65.2",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.2.0",
@@ -50,15 +47,12 @@
 		"@types/bun": "^1.4.5",
 		"@types/node": "^26.6.11",
 		"@types/pg": "^8.23.1",
-		"@types/ws": "^8.18.2",
-		"dotenv-cli": "^11.1.0",
 		"esbuild": "^0.28.2",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
 		"tsx": "^4.23.15",
 		"typescript": "^6.0.3",
-		"vite": "^8.3.8",
-		"ws": "^8.23.1"
+		"vite": "^8.3.8"
 	},
 	"dependencies": {
 		"@aws-sdk/client-s3": "^3.1185.0",

@@ -1,0 +1,102 @@
+name: Deploy
+
+# Every push to main: CI, then next (staging), then live. Each environment job runs in its GitHub
+# environment, which holds its secrets; scripts/deploy.ts does the work and never prints them.
+# One queue for the whole run: a deploy never cancels one that runs, and next and live always
+# carry the same commit (a newer pending run replaces an older pending one).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: { group: deploy, cancel-in-progress: false }
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  next:
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    environment: { name: next, url: 'https://next.maia.city' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4, no-cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - name: Install the locked packages and the pinned Neon CLI
+        run: |
+          bun install --frozen-lockfile
+          bun install --cwd tools/neon-cli --frozen-lockfile --ignore-scripts
+      - name: Build the API bundle and the site
+        run: bun --no-env-file scripts/deploy.ts build next
+      - name: Migrate, deploy the API, wait for health, publish the site
+        run: bun --no-env-file scripts/deploy.ts ship next
+        env:
+          MAIA_LIVE_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}
+          MAIA_NEXT_PGHOST: ${{ vars.MAIA_NEXT_PGHOST }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEXT_PAGES_DEPLOY_KEY: ${{ secrets.NEXT_PAGES_DEPLOY_KEY }}
+          POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}
+          POSTMARK_MAIL_KEY: ${{ secrets.POSTMARK_MAIL_KEY }}
+      # The adapters against next's real services, on this commit's migrations and API.
+      - name: Adapter contract on next
+        timeout-minutes: 10
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/next.env"' EXIT
+          tools/neon-cli/node_modules/.bin/neon env pull --project-id summer-wind-84184820 --branch br-wild-fog-bhxug8xx \
+            --services postgres,realtime,functions,object-storage --file "$RUNNER_TEMP/next.env" > /dev/null
+          unset NEON_API_KEY
+          bun --env-file="$RUNNER_TEMP/next.env" -e 'if (process.env.NEON_BRANCH !== "next" || process.env.NEON_BRANCH_ID !== "br-wild-fog-bhxug8xx") throw Error("Unexpected branch")'
+          CONTRACT_TARGET=neon bun --env-file="$RUNNER_TEMP/next.env" test test/contract.test.ts
+
+  live:
+    needs: next
+    if: github.ref == 'refs/heads/main'
+    environment: { name: live, url: 'https://maia.city' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The job token pushes live's site to this repository's gh-pages.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4, no-cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - name: Install the locked packages and the pinned Neon CLI
+        run: |
+          bun install --frozen-lockfile
+          bun install --cwd tools/neon-cli --frozen-lockfile --ignore-scripts
+      - name: Build the API bundle and the site
+        run: bun --no-env-file scripts/deploy.ts build live
+      - name: Migrate, deploy the API, wait for health, publish the site
+        run: bun --no-env-file scripts/deploy.ts ship live
+        env:
+          MAIA_LIVE_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PAGES_TOKEN: ${{ github.token }}
+          POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}
+          POSTMARK_MAIL_KEY: ${{ secrets.POSTMARK_MAIL_KEY }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ZERNIO_WEBHOOK_SECRET: ${{ secrets.ZERNIO_WEBHOOK_SECRET }}
+          SUPADATA_API_KEY: ${{ secrets.SUPADATA_API_KEY }}
+      # Exactly one Zernio webhook points at live's API, signed with our secret.
+      - name: Zernio webhook
+        run: bun --no-env-file scripts/zernio-webhook.ts
+        env:
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ZERNIO_WEBHOOK_SECRET: ${{ secrets.ZERNIO_WEBHOOK_SECRET }}

@@ -8,7 +8,6 @@
 //   - a principal in no group is refused everything; a group grants only declared capabilities.
 //   - a human-only capability (a release signature, a post approval) is never granted to an
 //     agent, and an agent never has more than the person it acts for.
-//   - CI capabilities belong to the runners alone, each runner to its own (I-68, I-133).
 //   - the effective grants are golden, one file per capability, so every change is a diff.
 // That the decisions live only there is counted by gates/arch/access-outside-caps.ts (== 0).
 import { expect, test } from 'bun:test';
@@ -19,7 +18,6 @@ useBrain('access-caps');
 
 type Groups = {
 	roles: Record<string, string[]>;
-	runners: Record<string, string[]>;
 	groups: Record<string, { agent?: boolean; includes?: string[] }>;
 };
 const groupsSpec = (): Groups => JSON.parse(readFileSync('api/access/groups.json', 'utf8'));
@@ -78,15 +76,14 @@ test('nothing is granted by default: no group, no access, for every op', async (
 });
 
 test('capabilities name only defined groups, which include through acyclic includes', async () => {
-	const { groups, roles, runners } = groupsSpec();
+	const { groups, roles } = groupsSpec();
 	for (const [c, spec] of Object.entries((await capsSpec()).capabilities)) {
 		expect(spec.groups.length, `${c} is held by some group`).toBeGreaterThan(0);
 		for (const g of spec.groups) expect(groups[g], `${c} names ${g}`).toBeDefined();
 	}
 	for (const [name, g] of Object.entries(groups))
 		for (const i of g.includes ?? []) expect(groups[i], `${name} includes ${i}`).toBeDefined();
-	for (const g of [...Object.values(roles), ...Object.values(runners)].flat())
-		expect(groups[g], g).toBeDefined();
+	for (const g of Object.values(roles).flat()) expect(groups[g], g).toBeDefined();
 	const { effective } = await access();
 	for (const name of Object.keys(groups)) expect(() => effective(name)).not.toThrow();
 });
@@ -95,7 +92,7 @@ test('human-only capabilities never reach an agent; an agent never exceeds its p
 	const human = Object.entries((await capsSpec()).capabilities)
 		.filter(([, c]) => c.humanOnly)
 		.map(([n]) => n);
-	expect(human).toEqual(expect.arrayContaining(['release.sign', 'stories.approve']));
+	expect(human).toEqual(expect.arrayContaining(['stories.approve']));
 	const { groups } = groupsSpec();
 	const { effective, authorize, groupsOf } = await access();
 	for (const c of human) {
@@ -109,24 +106,6 @@ test('human-only capabilities never reach an agent; an agent never exceeds its p
 		for (const c of effective(g)) expect(mine.has(c), `agent ${g}: ${c}`).toBe(true);
 	const { catalog } = await registry();
 	for (const c of catalog(undefined, agent as never)) expect(human, c.name).not.toContain(c.name);
-});
-
-test('CI capabilities are the runners’ alone, each runner its own', async () => {
-	const { runners, roles } = groupsSpec();
-	const { effective, authorizeCi } = await access();
-	const held = (gs: string[]) => new Set(gs.flatMap((g) => [...effective(g)]));
-	const people = held(Object.values(roles).flat());
-	const sets = Object.entries(runners).map(([r, gs]) => [r, held(gs)] as const);
-	for (const [r, caps] of sets) {
-		for (const c of caps) expect(people.has(c), `${r}: ${c}`).toBe(false);
-		for (const [other, theirs] of sets)
-			if (other !== r)
-				for (const c of caps) expect(theirs.has(c), `${r}/${other}: ${c}`).toBe(false);
-	}
-	const ci = (runner?: string) => ({ runner }) as never;
-	expect(() => authorizeCi(ci('billing'), 'billing.sync')).not.toThrow();
-	expect(() => authorizeCi(ci(), 'billing.sync')).toThrow('forbidden');
-	expect(() => authorizeCi(ci('billing'), 'intent.get')).toThrow('unknown_op');
 });
 
 test('the effective grants are the golden files: every change is a reviewed diff', async () => {

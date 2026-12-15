@@ -1,26 +1,19 @@
 # I-147: Postmark as code. scripts/postmark-sync.ts makes the environment's Postmark server (the
 # one its own POSTMARK_MAIL_KEY environment secret belongs to: next the sandbox server, live the
 # production server) match scripts/postmark-state.ts; on live it also keeps the sending domain and
-# the Hetzner DNS (DKIM, Return-Path, MX), written before the inbound settings. It runs like the
-# deploy, in the GitHub environment of the branch it runs on (environment next only lets branch
-# next use it): on push to next and live when the state changes, and on dispatch from either
-# branch; a dispatch with dry_run reports drift as a warning and writes nothing. Without its secrets
-# a job skips and names them. Secrets reach the script as env only and are never printed. CI never
-# creates a server.
+# the Hetzner DNS (DKIM, Return-Path, MX), written before the inbound settings. Dispatch it from
+# main for one environment; it runs in that GitHub environment. A dry run reports drift as a
+# warning and writes nothing. Secrets reach the script as env only and are never printed.
 name: Postmark
 
 on:
-  push:
-    branches: [next, live]
-    paths:
-      [
-        scripts/postmark-state.ts,
-        scripts/postmark-sync.ts,
-        scripts/hetzner-dns.ts,
-        api/mail/webhook.ts,
-      ]
   workflow_dispatch:
     inputs:
+      env:
+        description: Environment
+        type: choice
+        options: [next, live]
+        required: true
       dry_run:
         description: Only report drift
         type: boolean
@@ -31,14 +24,14 @@ permissions:
 
 jobs:
   sync:
-    if: github.ref_name == 'next' || github.ref_name == 'live'
-    environment: ${{ github.ref_name }}
-    concurrency: postmark-${{ github.ref_name }}
+    if: github.ref == 'refs/heads/main'
+    environment: ${{ inputs.env }}
+    concurrency: postmark-${{ inputs.env }}
     runs-on: ubuntu-latest
-    # Waits for this push's deploy to serve (at most 20 min), then syncs.
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.4, no-cache: true }
       - run: bun install --frozen-lockfile
@@ -47,4 +40,4 @@ jobs:
           POSTMARK_MAIL_KEY: ${{ secrets.POSTMARK_MAIL_KEY }}
           POSTMARK_API_KEY: ${{ secrets.POSTMARK_API_KEY }}
           HETZNER_API_KEY: ${{ secrets.HETZNER_API_KEY }}
-        run: bun scripts/postmark-sync.ts --env=${{ github.ref_name }} ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: bun scripts/postmark-sync.ts --env=${{ inputs.env }} ${{ inputs.dry_run && '--dry-run' || '' }}

@@ -8,7 +8,7 @@ import type { OpCall } from '../agent-tools';
 import { ask, budget, note, spent, type AiGateway, type AiMessage } from '../ai';
 import { config } from '../config';
 import type { User } from '../identity';
-import { buildInstructions } from '../instructions';
+import { instructions } from '../instructions';
 import {
 	checkImages,
 	dataUrls,
@@ -24,13 +24,12 @@ import {
 	NO_REFUSAL_RAN,
 	stripToolLines,
 	toldInstead,
-	trueTitles,
 	WITHDRAWN_PAST,
 	WITHDRAWN_REFUSAL
 } from '../maia-ground';
 import { asMaia } from '../principal';
 import { PROMPTS } from '../prompts';
-import { maiaToolsFor, numbersOf, ops, runCalls, type Step, titleOf } from './maia-tools';
+import { maiaToolsFor, ops, runCalls, type Step } from './maia-tools';
 import { defineOp, OpError, type OpContext } from './registry';
 import { offsetOf, paged, PAGING } from './page';
 
@@ -256,9 +255,9 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 		const changes = changedIn(steps);
 		return { changes, note: changeNote(changes), steps, receipts };
 	};
-	/** Her reply, without any tool record she wrote herself, naming intents by their real titles. */
+	/** Her reply, without any tool record she wrote herself. */
 	const done = async (text: string) => {
-		const reply = await trueTitles(stripToolLines(text), (seq) => titleOf(as, seq, ctx));
+		const reply = stripToolLines(text);
 		// I-122: a save of hers is always told, with who can read it; never without one.
 		const saved = changedIn(steps).some((c) => c.startsWith('brain.capture'));
 		return { reply: saved ? `${reply}\n\n${SAVED_NOTE}` : reply, ...record() };
@@ -304,7 +303,7 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 			// I-85, I-450: an invented report is never shown. She is asked once more, a tool required,
 			// unless something changed (nothing is done twice); then the admin is told what ran.
 			const changes = changedIn(steps);
-			const invented = inventedIn(text, steps, await numbersOf(as, text, changes, ctx));
+			const invented = inventedIn(text, steps);
 			if (!invented) return done(text);
 			emit('withdrawn', { round });
 			if (pressed || changes.length) {
@@ -358,7 +357,7 @@ export const maiaOps = [
 			const images = await keepImages(ctx, await checkImages(ctx, i.images ?? []));
 			const asked = await remember(ctx, { role: 'user', content: message, images });
 			const wake = await brainWake(ctx);
-			const context = `${await buildInstructions(ctx, ctx.user)}${wake ? `\n\n${wake}` : ''}`;
+			const context = `${instructions(ctx.user)}${wake ? `\n\n${wake}` : ''}`;
 			const turns = fitWindow(`${PROMPTS.maiaRole.text}\n\n${context}`, await history(ctx));
 			const convo = turns.map(asContext);
 			// The model reads the images in the turn they were sent in; later turns get a note.

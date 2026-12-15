@@ -1,8 +1,4 @@
 {
-	"webhook.github": {
-		"description": "Applies one verified GitHub delivery, once (I-220, I-335)",
-		"groups": ["webhook-github"]
-	},
 	"webhook.polar": {
 		"description": "Applies one verified Polar webhook, once (I-134, I-335)",
 		"groups": ["webhook-polar"]

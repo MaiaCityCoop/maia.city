@@ -35,9 +35,3 @@ test('distinct blocks, 7-line repeats and files outside the scanned folders coun
 	expect(r.count).toBe(0);
 	expect(r.log).toBe('');
 });
-
-test('the trusted runner shares the same duplication limit as the API', () => {
-	const r = on({ 'api/a.ts': block('k'), 'delivery/b.ts': block('k') });
-	expect(r.count).toBe(8);
-	expect(r.log).toContain('delivery/b.ts');
-});

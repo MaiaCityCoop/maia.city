@@ -1,17 +1,14 @@
-// G (I-104) No view pans sideways on a phone, and an intent's progress is a line. Samuel,
-// 2026-12-08, on an iPhone: after scrolling down the intent page could be panned left and right
-// (the nav tabs and the content were wider than the screen), and the progress ring's label spilled
-// over the ring. Every route is drawn inside one container that is never wider than the screen and
-// clips sideways overflow; there are no nav tabs to widen it (I-154: the Dashboard's tiles wrap); the intent page and the board
-// cards draw progress() with one line component. The e2e run checks every view at 390 px, at the
+// G (I-104) No view pans sideways on a phone, and progress is a line. Samuel, 2026-12-08, on an
+// iPhone: after scrolling down a page could be panned left and right (the nav tabs and the content
+// were wider than the screen). Every route is drawn inside one container that is never wider than
+// the screen and clips sideways overflow; there are no nav tabs to widen it (I-154: the Dashboard's
+// tiles wrap); progress is one line component. The e2e run checks every view at 390 px, at the
 // top and scrolled to the bottom; this gate fails when a view bypasses the container.
 import { expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
-
-import { countsOf, progress } from '../src/lib/progress';
 
 const root = new URL('../', import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -56,15 +53,7 @@ test('no tab bar widens the page; the Dashboard tiles wrap to the screen', () =>
 	expect(css).toMatch(/\n\t\.tile\s*\{[^}]*min-width:\s*0/);
 });
 
-test('the intent page shows progress as a line, with the component the cards use', () => {
-	const detail = read('src/lib/IntentDetail.svelte');
-	expect(markup(detail)).toMatch(/<ProgressBar[\s\S]*?value=\{progress\(countsOf\(intent\)\)\}/);
-	expect(detail).not.toMatch(/class="ring"|<circle/);
-	expect(markup(read('src/lib/IntentBoard.svelte'))).toMatch(/<ProgressBar[^>]*progress\(/);
-	expect(markup(read('src/lib/ProgressBar.svelte'))).toMatch(/role="progressbar"/);
-});
-
-test('the line draws progress() of the intent, clamped, as an accessible progressbar', async () => {
+test('the progress line is clamped and an accessible progressbar', async () => {
 	// Compiled and rendered on the server, from the component's own source.
 	const { js } = compile(read('src/lib/ProgressBar.svelte'), {
 		generate: 'server',
@@ -77,14 +66,7 @@ test('the line draws progress() of the intent, clamped, as an accessible progres
 	const ProgressBar = (await import(file)).default;
 	const draw = (value: number) => render(ProgressBar, { props: { value } }).body;
 
-	const intent = {
-		gates: [
-			{ required: true, pass: true },
-			{ required: true, pass: null }
-		],
-		todos: [{ done: true }, { done: false }, { done: false }]
-	};
-	const html = draw(progress(countsOf(intent)));
+	const html = draw(0.4);
 	expect(html).toContain('role="progressbar"');
 	expect(html).toContain('aria-valuenow="40"');
 	expect(html).toContain('width: 40%');
@@ -94,13 +76,12 @@ test('the line draws progress() of the intent, clamped, as an accessible progres
 });
 
 test('the e2e run checks every view at 390 px, at the top and scrolled down', () => {
-	const e2e = read('e2e/board.spec.ts');
+	const e2e = read('e2e/app.spec.ts');
 	expect(e2e).toMatch(/setViewportSize\(\{ width: 390/);
 	for (const view of [
 		"noSideways('Dashboard')",
-		"['intents', 'artifacts', 'skills', 'members']",
-		'intent page',
-		'gate page',
+		"['artifacts', 'members']",
+		'artifact page',
 		"'/site-notice/', '/privacy-policy/'"
 	])
 		expect(e2e).toContain(view);

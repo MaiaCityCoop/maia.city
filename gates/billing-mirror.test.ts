@@ -1,4 +1,3 @@
-import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-150) Billing 5: our database mirrors every Polar event and state, and the frontend reads
 // from us. Against a fake Polar (no network): every webhook type Polar 2026-10 can send is
 // registered by billing.sync and stored raw, once per webhook-id; customers, subscriptions,
@@ -11,8 +10,16 @@ import { useNetwork } from '../api/services/transport';
 import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { ada } from '../test/helpers/brain';
-import { claims } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
+import { runtime, TARGETS } from '../scripts/deploy';
+/** What the deploy hands the function, each secret set to <env>-test-<its name on the function>. */
+const sampleRuntime = (env: 'live' | 'next') =>
+	runtime(
+		env,
+		Object.fromEntries(
+			Object.entries(TARGETS[env].secrets).map(([n, s]) => [s, `${env}-test-${n}`])
+		)
+	);
 
 const SECRET = 'polar_whs_mirror';
 const ORG = '838af8c7-f755-41e6-88e1-4a51d55c5293';
@@ -23,7 +30,6 @@ const local = useLocal('billing-mirror', { as: ada });
 const { provide } = local;
 const { sql } = local;
 const runOp = (name: string, input: object, user: object) => local.run(name, input, user as never);
-const runCiOp = (name: string, input: object, ci: object) => local.ci(name, input, ci as never);
 
 /** Every event type Polar's 2026-10 API can send to a webhook endpoint. */
 const ALL_TYPES = [
@@ -216,7 +222,6 @@ const tom = {
 	liveRole: 'traveler',
 	agent: false
 };
-const billingRun = claims.main('a'.repeat(40), { runId: '1', runner: 'billing' });
 
 beforeAll(async () => {
 	app = (await import('../api/index')).app;
@@ -497,7 +502,7 @@ test('the reconcile, re-reading Polar, writes the same mirror the webhooks did',
 	provide('polar', null);
 });
 
-test('billing.sync owns one webhook for every event and removes the rest; billing.backfill fills the mirror', async () => {
+test('a sync owns one webhook for every event, removes the rest and fills the mirror', async () => {
 	const fixtures = {
 		customers: [customer('u-s1')],
 		orders: [order('u-s1', 7)],
@@ -511,20 +516,18 @@ test('billing.sync owns one webhook for every event and removes the rest; billin
 	};
 	const polar = polarHolding(fixtures, [foreign]);
 	provide('polar', polar);
-	expect(await runCiOp('billing.sync', {}, billingRun)).toMatchObject({ webhook: 'created' });
+	const { polarWrite } = await import('../api/ops/billing-events');
+	const sync = () => polarWrite(local.ctx, { kind: 'polar', op: 'sync', commit: null });
+	expect(await sync()).toMatchObject({ webhook: 'created' });
 	expect(polar.state.deleted).toEqual(['wh_old']);
 	expect(polar.state.hooks).toHaveLength(1);
 	expect([...polar.state.hooks[0].events].sort()).toEqual([...ALL_TYPES].sort());
 	// A second sync changes nothing in Polar.
-	expect(await runCiOp('billing.sync', {}, billingRun)).toMatchObject({ webhook: 'unchanged' });
+	const again = (await sync()) as { mirrored: unknown };
+	expect(again).toMatchObject({ webhook: 'unchanged' });
 	expect(polar.state.deleted).toEqual(['wh_old']);
-	const r = await runCiOp('billing.backfill', {}, billingRun);
-	expect(r.mirrored).toMatchObject({ customers: 1, orders: 1, products: 1, failed: [] });
+	expect(again.mirrored).toMatchObject({ customers: 1, orders: 1, products: 1, failed: [] });
 	expect((await sql(`SELECT 1 FROM billing_order WHERE polar_id = 'ord_u-s1_7'`)).length).toBe(1);
-	// Only the billing workflow may ask for it.
-	await expect(runCiOp('billing.backfill', {}, { ...billingRun, runner: 'ci' })).rejects.toThrow(
-		'forbidden'
-	);
 	provide('polar', null);
 });
 

@@ -15,6 +15,7 @@ permissions:
 jobs:
   reset:
     if: inputs.confirm == 'next'
+    environment: next
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -25,8 +26,8 @@ jobs:
         with: { bun-version: 1.4.4, no-cache: true }
       - run: |
           bun install --frozen-lockfile
-          bun install --cwd delivery/cli --frozen-lockfile --ignore-scripts
+          bun install --cwd tools/neon-cli --frozen-lockfile --ignore-scripts
       - run: |
-          delivery/cli/node_modules/.bin/neon env pull --project-id summer-wind-84184820 --branch next \
+          tools/neon-cli/node_modules/.bin/neon env pull --project-id summer-wind-84184820 --branch next \
             --services postgres,realtime,functions --file .env.deploy
           bun --env-file=.env.deploy api/reset-env.ts

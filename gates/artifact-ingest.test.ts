@@ -105,9 +105,8 @@ beforeAll(async () => {
 
 const text = async (hash: string) => (await run('blob.text', { hash })).text as string;
 
-test('a video of our channel keeps title, thumbnail and its Zernio transcript, on its intent', async () => {
-	const { id: intent } = await run('intent.create', { title: 'Watch list' });
-	const r = await run('artifact.ingest', { url: `https://youtu.be/${VIDEO}?t=10`, intent });
+test('a video of our channel keeps title, thumbnail and its Zernio transcript', async () => {
+	const r = await run('artifact.ingest', { url: `https://youtu.be/${VIDEO}?t=10` });
 	expect([r.kind, r.subtype, r.title, r.status, r.deduped]).toEqual([
 		'video',
 		'youtube',
@@ -125,7 +124,6 @@ test('a video of our channel keeps title, thumbnail and its Zernio transcript, o
 	expect(await text(full.source_hash)).toBe('[0:00] Hello all.\n\n[0:40] Welcome.');
 	expect(full.thumbnail_hash).toMatch(/^[0-9a-f]{64}$/);
 	expect(full.thumbnail_url).toBeTruthy();
-	expect(full.referenced_by.intents.map((i: { id: string }) => i.id)).toEqual([intent]);
 	const row = (await run('artifact.library')).find((x: { id: string }) => x.id === r.id);
 	expect([row.subtype, row.status, !!row.thumbnail_url]).toEqual(['youtube', 'ready', true]);
 });

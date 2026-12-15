@@ -1,14 +1,12 @@
 import * as z from 'zod';
-import { authorize, authorizeCi, checkOp, forAgents, isSystem, listedFor } from '../access';
+import { authorize, checkOp, forAgents, isSystem, listedFor } from '../access';
 import { allowed } from '../arrivals';
 import { config } from '../config';
 import { getAdapters, type Runtime } from '../adapters';
-import type { CiClaims } from '../ci';
 import type { User } from '../identity';
 import { type Inbound, type Provider, verifyInbound } from '../inbound';
 import { JOBS } from '../jobs';
-import { log } from '../log';
-import { LIVE, systemPrincipal } from '../principal';
+import { systemPrincipal } from '../principal';
 import { fencedForAgents, fencedOutside } from '../brain';
 import { agentBrainOps } from './brain-agent';
 import { contentPublishOps } from './content-publish';
@@ -45,18 +43,16 @@ export function kindFor(name: string, user: User) {
 }
 
 export { OpError };
-export { deploymentReview } from './deploy-review';
-export { snapshotResponse } from './snapshot';
 export type { Emit, Op };
 
-// Check connectivity and read access to the release and authentication
-// schemas without reading any account, session or release rows.
+// Check connectivity and read access to the product and authentication schemas without reading
+// any account, session or member rows.
 export async function releaseReadiness(accounts: boolean) {
 	const db = getAdapters().db;
 	await db.query(
 		accounts
-			? 'SELECT r.receipt,e.snapshot,u.id,s.id,p."credentialID",a.role FROM delivery.release r, delivery.stage_evidence e, "user" u, session s, passkey p, account_role a LIMIT 0'
-			: 'SELECT r.receipt,e.snapshot FROM delivery.release r, delivery.stage_evidence e LIMIT 0'
+			? 'SELECT j.path,u.id,s.id,p."credentialID",a.role FROM job_run j, "user" u, session s, passkey p, account_role a LIMIT 0'
+			: 'SELECT j.path FROM job_run j LIMIT 0'
 	);
 }
 
@@ -97,12 +93,8 @@ export async function runOp(
  */
 export const SYSTEMS = {
 	accounts: systemPrincipal('accounts', 'Accounts'),
-	github: systemPrincipal('github', 'GitHub'),
-	live: LIVE,
 	polar: systemPrincipal('polar', 'Polar'),
 	postmark: systemPrincipal('postmark', 'Postmark'),
-	prs: systemPrincipal('prs', 'PR snapshot'),
-	release: systemPrincipal('release', 'release'),
 	schedule: systemPrincipal('schedule', 'schedule'),
 	zernio: systemPrincipal('zernio', 'Zernio')
 } as const;
@@ -132,36 +124,12 @@ export async function runJob(path: string, runtime?: Runtime): Promise<{ result:
 	await beginRun(ctx, path, started);
 	let ok = false;
 	try {
-		// Watch has no independent clock. Its own atomic slot also covers manual requests.
-		// Keep a slow or unavailable Forge from preventing the actor pass.
-		const [result] = await Promise.all([
-			runOp(job.op, {}, SYSTEMS.schedule, undefined, ctx),
-			job.companion
-				? runJob(job.companion, ctx).catch((error) => log('warn', 'watch.failed', { error }))
-				: null
-		]);
+		const result = await runOp(job.op, {}, SYSTEMS.schedule, undefined, ctx);
 		ok = true;
 		return { result };
 	} finally {
 		await endRun(ctx, { path, started, ok });
 	}
-}
-
-/** The billing runner's identity: no account, only what its verified token says. */
-const CI_USER = systemPrincipal('ci', 'CI', true);
-
-/** Runs a CI op for a verified GitHub OIDC token (see api/ci.ts). Nothing else may call CI ops. */
-export async function runCiOp(
-	name: string,
-	rawInput: unknown,
-	ci: CiClaims,
-	runtime?: Runtime
-): Promise<unknown> {
-	return observed(name, 'ci', async () => {
-		return perform(found(byName, name), rawInput, contextFor(CI_USER, runtime), {
-			mayRun: (c) => authorizeCi(ci, c)
-		});
-	});
 }
 
 /**

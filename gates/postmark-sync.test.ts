@@ -1,4 +1,3 @@
-import { sampleRuntime } from '../test/helpers/deploy-host';
 // G (I-147) Postmark as code, applied by CI, never by hand. Against fakes (no network): each
 // environment's server (the one its own POSTMARK_MAIL_KEY belongs to; CI never creates one) gets
 // tracking off, named streams and one authenticated webhook to its own environment's API; live also
@@ -27,6 +26,15 @@ import {
 	type Postmark,
 	type ServerSettings
 } from '../scripts/postmark-sync';
+import { runtime, TARGETS } from '../scripts/deploy';
+/** What the deploy hands the function, each secret set to <env>-test-<its name on the function>. */
+const sampleRuntime = (env: 'live' | 'next') =>
+	runtime(
+		env,
+		Object.fromEntries(
+			Object.entries(TARGETS[env].secrets).map(([n, s]) => [s, `${env}-test-${n}`])
+		)
+	);
 
 const MAIL_KEY = 'server-token-not-real';
 const DKIM = `k=rsa;p=${'A'.repeat(400)}`;
@@ -185,10 +193,9 @@ test('without its secrets a job skips and names them; CI never creates a server'
 
 test('CI wires it per environment; the deploy passes its environment mail key', () => {
 	const wf = readFileSync('.github/workflows/postmark.yml', 'utf8');
-	// Like the deploy: the environment of the branch it runs on (next only lets branch next in).
-	expect(wf).toMatch(/branches: \[next, live\]/);
-	expect(wf).toMatch(/environment: \$\{\{ github\.ref_name \}\}/);
-	// Environments next and live accept only their own branch (I-151): nothing runs from main.
+	// Dispatched from main for one environment; it runs in that GitHub environment.
+	expect(wf).toMatch(/options: \[next, live\]/);
+	expect(wf).toMatch(/environment: \$\{\{ inputs\.env \}\}/);
 	expect(wf).not.toMatch(/schedule:/);
 	expect(wf).not.toMatch(/matrix/);
 	for (const s of ['POSTMARK_API_KEY', 'POSTMARK_MAIL_KEY', 'HETZNER_API_KEY'])

@@ -58,9 +58,9 @@ test('the transport never reads globalThis.fetch: a test injects a network', asy
 		return new Response('swapped');
 	}) as unknown as typeof fetch;
 	const seen = network(() => new Response('injected'));
-	const res = await egress('github', 'https://api.github.com/repos/a/b');
+	const res = await egress('postmark', 'https://api.postmarkapp.com/repos/a/b');
 	expect(await res.text()).toBe('injected');
-	expect(seen.map((s) => s.url)).toEqual(['https://api.github.com/repos/a/b']);
+	expect(seen.map((s) => s.url)).toEqual(['https://api.postmarkapp.com/repos/a/b']);
 	expect(swapped).toBe(0);
 	expect(readFileSync('api/services/transport.ts', 'utf8')).not.toMatch(/globalThis\.fetch/);
 });

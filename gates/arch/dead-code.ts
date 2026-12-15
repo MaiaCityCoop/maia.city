@@ -1,5 +1,5 @@
 // I-208 (dead code, families 1 and 2 of the verification ladder): code nothing reaches is code
-// someone still reads, updates and trusts. Counts, in api, src, scripts, delivery and mods:
+// someone still reads, updates and trusts. Counts, in api, src, scripts and mods:
 //   - an export whose name appears in no other file and nowhere else in its own file;
 //   - a source file whose path or name no other file (code, package.json, configs, workflows) names.
 // Not counted: SvelteKit's route files (+page, +layout, +server and their exports), and an export
@@ -7,17 +7,9 @@
 // Delete what is dead instead. Must be 0.
 import { files, report, text } from './lib';
 
-const code = files(
-	'api',
-	'src',
-	'scripts',
-	'delivery',
-	'mods',
-	'gates',
-	'test',
-	'e2e',
-	'db'
-).filter((f) => /\.(ts|tsx|svelte|js|json)$/.test(f));
+const code = files('api', 'src', 'scripts', 'mods', 'gates', 'test', 'e2e', 'db').filter((f) =>
+	/\.(ts|tsx|svelte|js|json)$/.test(f)
+);
 const config = files('package.json', 'vite.config.ts', 'playwright.config.ts', '.github').filter(
 	(f) => text(f)
 );
@@ -27,7 +19,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const sources = code.filter(
 	(f) =>
-		/^(api|src|scripts|delivery|mods)\//.test(f) &&
+		/^(api|src|scripts|mods)\//.test(f) &&
 		/\.(ts|tsx|svelte)$/.test(f) &&
 		!/\.(test|d)\.tsx?$/.test(f) &&
 		!/\/\+[\w.@-]+$/.test(f) &&

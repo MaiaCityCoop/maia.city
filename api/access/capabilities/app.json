@@ -1,6 +1,6 @@
 {
 	"app.boot": {
-		"description": "Who you are and a live handle for every query the app opens on start",
+		"description": "Who you are",
 		"offered": false,
 		"groups": ["traveler"]
 	}

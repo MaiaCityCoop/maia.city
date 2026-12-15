@@ -24,7 +24,7 @@
 	type Reply = { reply: string; steps: Step[]; receipts: string[] };
 	type History = { messages: Msg[] };
 
-	let { onClose, onIntent }: { onClose: () => void; onIntent: (name: string) => void } = $props();
+	let { onClose }: { onClose: () => void } = $props();
 	let messages = $state<Msg[]>([]);
 	/** The conversation is loaded from live when the chat opens (I-35). */
 	let loading = $state(true);
@@ -140,9 +140,7 @@
 		{#if loading}
 			<p class="hint">Loading your conversation with avenMAIA.</p>
 		{:else if messages.length === 0}
-			<p class="hint">
-				Tell avenMAIA what you want: a new idea, a definition, or which intent to delegate.
-			</p>
+			<p class="hint">Tell avenMAIA what you want: a new idea, a memory, or a story to tell.</p>
 		{/if}
 		{#each messages as m, i (i)}
 			<p class="msg radius-sm {m.role}">{tidy(m.content)}</p>
@@ -150,7 +148,7 @@
 				<ChatImages images={m.images} />
 			{/if}
 			{#if m.steps?.length}
-				<ChatSteps steps={m.steps} {onIntent} />
+				<ChatSteps steps={m.steps} />
 			{/if}
 			<!-- I-55: what changed is read from the ops that ran, not from her words. -->
 			{@const changed = m.role === 'assistant' ? changeLine(m.steps) : null}
@@ -161,7 +159,7 @@
 			{/if}
 		{/each}
 		{#if busy && liveSteps.length}
-			<ChatSteps steps={liveSteps} {onIntent} />
+			<ChatSteps steps={liveSteps} />
 		{/if}
 		{#if busy && liveText}
 			<!-- pre-wrap: the bubble holds the text alone; its note goes under it (I-360). -->

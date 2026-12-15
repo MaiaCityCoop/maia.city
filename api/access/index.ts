@@ -1,12 +1,11 @@
 // I-173: who may do what has one source and one enforcement point. capabilities/<area>.json declares
 // every capability and the groups that hold it (I-355: one file per area, so adding one touches
 // one file); groups.json says which groups a principal is in, from facts about it (its role, the
-// agent client acting for it, the CI runner's token), and what a group includes. Nothing is
+// agent client acting for it), and what a group includes. Nothing is
 // granted by default: a capability no group holds is refused, and so is one nobody declared.
 // Every op needs one declared capability (its own name unless it names another); other checks
 // (MCP, voice, the board's live queries) name theirs. Nothing outside this folder decides access
 // (G-206 counts every role, agent or op-list check elsewhere, and must read 0).
-import type { CiClaims } from '../ci';
 import type { User } from '../identity';
 import { OpError, type Op } from '../ops/registry';
 import { AREAS } from './capabilities';
@@ -36,7 +35,6 @@ type Group = { description: string; agent?: boolean; includes?: string[] };
 type Groups = {
 	roles: Record<string, string[]>;
 	clients: Record<string, string[]>;
-	runners: Record<string, string[]>;
 	/** I-335: each system principal (a webhook, the schedule) by its id, and its own groups. */
 	systems: Record<string, string[]>;
 	groups: Record<string, Group>;
@@ -59,7 +57,6 @@ export const grantsOf = (group: string): readonly string[] => GRANTS.get(group) 
 const FIELD = [
 	'mcp.use',
 	'voice.use',
-	'board.live',
 	'billing.order.any',
 	'onboarding.invite.without_citizenship',
 	'onboarding.invite.self',
@@ -92,8 +89,7 @@ export const roleGroups = (role?: string | null): string[] => (role && SPEC.role
  * groups instead of its person's; any other agent has its person's, less what is human-only. A
  * system principal (built only at the door, api/ops/index.ts) is in the groups its id declares.
  */
-export function groupsOf(user: User, ci?: CiClaims): string[] {
-	if (ci) return ci.runner === 'billing' ? SPEC.runners.billing : [];
+export function groupsOf(user: User): string[] {
 	if (isSystem(user)) return SPEC.systems[user.id] ?? [];
 	const own = user.agent && user.client ? SPEC.clients[user.client] : undefined;
 	return own ?? roleGroups(user.role);
@@ -163,17 +159,6 @@ export const listedFor = (user: User, capability: string) =>
 /** With no agent named: what some agent, acting for some person, may be offered. */
 export const forAgents = (capability: string) =>
 	offered(capability) && holds(Object.values(SPEC.roles).flat(), capability);
-
-const RUNNER_GROUPS = Object.values(SPEC.runners).flat();
-
-/**
- * A CI op, for a verified GitHub OIDC token: one no runner holds is unknown here (404, as it is
- * reached through runOp); one another runner holds is forbidden (I-68, I-133).
- */
-export function authorizeCi(ci: CiClaims, capability: string): void {
-	if (!holds(RUNNER_GROUPS, capability)) throw new OpError(404, 'unknown_op');
-	if (!holds(groupsOf({} as User, ci), capability)) throw new OpError(403, 'forbidden');
-}
 
 /** An op's capability: the one it names, else its own name. It must be declared. */
 export function checkOp<O extends Op>(op: O): O & { capability: string } {

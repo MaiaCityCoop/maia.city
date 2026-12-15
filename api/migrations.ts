@@ -60,6 +60,6 @@ export async function migrate(
 	await applyScope(pool, 'env', log);
 	if (opts.seed) {
 		await pool.query(await readFile(new URL('../db/seed.sql', import.meta.url), 'utf8'));
-		log('seed applied (fills an empty board only)');
+		log('seed applied (fills what is empty only)');
 	}
 }

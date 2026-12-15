@@ -25,14 +25,12 @@ export default defineConfig({
 				// Only the account system (live, the default branch) needs it.
 				BETTER_AUTH_SECRET: { value: process.env.BETTER_AUTH_SECRET, required: 'default-branch' },
 				NEON_REALTIME_SECRET: { value: process.env.NEON_REALTIME_SECRET, required: true },
-				// avenMAIA's attested model (I-29): live only.
-				REDPILL_API_KEY: { value: process.env.REDPILL_API_KEY, required: 'default-branch' },
-				// I-53: the judge posts 'maia judge' through the GitHub App; live only. The PEM goes on
-				// as one line with escaped newlines, so it survives a .env file; api/forge.ts restores it.
-				MAIA_BOT_APP_ID: { value: process.env.MAIA_BOT_APP_ID, required: 'default-branch' },
-				MAIA_BOT_PRIVATE_KEY: {
-					value: process.env.MAIA_BOT_PRIVATE_KEY?.replace(/\r?\n/g, '\\n'),
-					required: 'default-branch'
+				// avenMAIA's attested model (I-29): live only. The key stays the one stored on live's function;
+				// a deploy never passes it, so it is kept as it is.
+				REDPILL_API_KEY: {
+					value: process.env.REDPILL_API_KEY,
+					required: false,
+					onUndefined: 'skip'
 				},
 				// I-128: Zernio, live only; unset, the API publishes to a fake.
 				ZERNIO_API_KEY: { value: process.env.ZERNIO_API_KEY, required: 'default-branch' },
@@ -41,28 +39,10 @@ export default defineConfig({
 				POLAR_ORGANIZATION_ID: { value: process.env.POLAR_ORGANIZATION_ID, required: false },
 				POLAR_SERVER: { value: process.env.POLAR_SERVER, required: false },
 				ZERNIO_WEBHOOK_SECRET: { value: process.env.ZERNIO_WEBHOOK_SECRET, required: false },
-				// I-220: GitHub's webhook signs with it; live only (I-230: it never reached the function).
-				MAIA_GITHUB_WEBHOOK_SECRET: {
-					value: process.env.MAIA_GITHUB_WEBHOOK_SECRET,
-					required: 'default-branch'
-				},
 				// I-169: Supadata transcripts for videos not on our channel; unset, they are kept partial.
 				SUPADATA_API_KEY: { value: process.env.SUPADATA_API_KEY, required: false },
 				// I-147: the environment's Postmark server token (next sandbox, live production).
 				POSTMARK_SERVER_TOKEN: { value: process.env.POSTMARK_SERVER_TOKEN, required: false },
-				// I-459: live starts a cloud worker with these; live only. Unset, that place is not offered.
-				MAIA_CLOUD_WORKER_FIRE_TOKEN: {
-					value: process.env.MAIA_CLOUD_WORKER_FIRE_TOKEN,
-					required: false
-				},
-				MAIA_CLOUD_WORKER_FIRE_TOKEN_2: {
-					value: process.env.MAIA_CLOUD_WORKER_FIRE_TOKEN_2,
-					required: false
-				},
-				MAIA_CLOUD_WORKER_FIRE_TOKEN_3: {
-					value: process.env.MAIA_CLOUD_WORKER_FIRE_TOKEN_3,
-					required: false
-				},
 				// The commit and API bundle SHA-256 reported by /health.
 				MAIA_COMMIT: { value: process.env.MAIA_COMMIT, required: true },
 				MAIA_BUNDLE: { value: process.env.MAIA_BUNDLE, required: true }
@@ -74,8 +54,7 @@ export default defineConfig({
 	},
 	// I-335: one trigger per scheduled row of the JOBS table (api/jobs.ts), named by its path's last
 	// part: the actor engine's pass every minute (I-261: the outbox drains there; I-267: the brain's
-	// upkeep and billing's reconcile are actor ticks; I-320: so are the thumbnails and the nightly CI
-	// and gate runs; I-266: so is the pipeline's healing pass) and the pipeline watch (I-271).
+	// upkeep and billing's reconcile are actor ticks; I-320: so are the thumbnails).
 	triggers: Object.fromEntries(
 		Object.entries(JOBS).flatMap(([path, job]) =>
 			job.cron

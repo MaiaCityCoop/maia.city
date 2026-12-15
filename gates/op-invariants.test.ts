@@ -3,10 +3,9 @@
 //   - invariant(cond, name, fields) in api/invariant.ts: a broken one is logged as one 'invariant'
 //     event through api/log.ts and counted (invariantStats); while serving it never throws to the
 //     caller, under bun test it throws, so every test that runs an op checks its invariants.
-//   - every op run through runOp (and runCiOp) writes one 'op' line: the op, its duration in ms,
-//     ok or the error's code, and the principal's kind (person, agent or ci), never who it was.
-//   - the first invariants on results: a paged op answers no list longer than its limit; a claim
-//     answers a positive token; intent.move answers the id it moved.
+//   - every op run through runOp writes one 'op' line: the op, its duration in ms, ok or the
+//     error's code, and the principal's kind (person or agent), never who it was.
+//   - the first invariant on results: a paged op answers no list longer than its limit.
 import { afterEach, beforeAll, expect, spyOn, test } from 'bun:test';
 import { ada, useBrain } from '../test/helpers/brain';
 
@@ -41,29 +40,31 @@ afterEach(() => {
 });
 
 test('a broken invariant throws under test, and is logged and counted', async () => {
-	const before = invariantStats().byName['gate.sample'] ?? 0;
-	const errors = await linesOf('error', async () => invariant(false, 'gate.sample', { op: 'x.y' }));
-	expect(() => invariant(false, 'gate.sample')).toThrow('invariant broken: gate.sample');
-	expect(errors).toEqual([{ level: 'error', event: 'invariant', name: 'gate.sample', op: 'x.y' }]);
-	expect(invariantStats().byName['gate.sample']).toBe(before + 2);
-	invariant(true, 'gate.sample');
-	expect(invariantStats().byName['gate.sample']).toBe(before + 2);
+	const before = invariantStats().byName['probe.sample'] ?? 0;
+	const errors = await linesOf('error', async () =>
+		invariant(false, 'probe.sample', { op: 'x.y' })
+	);
+	expect(() => invariant(false, 'probe.sample')).toThrow('invariant broken: probe.sample');
+	expect(errors).toEqual([{ level: 'error', event: 'invariant', name: 'probe.sample', op: 'x.y' }]);
+	expect(invariantStats().byName['probe.sample']).toBe(before + 2);
+	invariant(true, 'probe.sample');
+	expect(invariantStats().byName['probe.sample']).toBe(before + 2);
 });
 
 test('while serving a broken invariant never throws to the caller', () => {
 	config.strictInvariants = false;
 	const spy = spyOn(console, 'error').mockImplementation(() => {});
-	expect(() => invariant(false, 'gate.serving')).not.toThrow();
+	expect(() => invariant(false, 'probe.serving')).not.toThrow();
 	spy.mockRestore();
-	expect(invariantStats().byName['gate.serving']).toBe(1);
+	expect(invariantStats().byName['probe.serving']).toBe(1);
 	expect(invariantStats().total).toBeGreaterThanOrEqual(1);
 });
 
 test('every op writes one trace line with its duration and the principal kind, never who', async () => {
 	opTrace.quiet = false;
-	const ok = await linesOf('log', () => run('intent.list', { limit: 5 }));
+	const ok = await linesOf('log', () => run('identity.list', { limit: 5 }));
 	expect(ok).toHaveLength(1);
-	expect(ok[0]).toMatchObject({ level: 'info', event: 'op', op: 'intent.list', ok: true });
+	expect(ok[0]).toMatchObject({ level: 'info', event: 'op', op: 'identity.list', ok: true });
 	expect(ok[0].principal).toBe('agent');
 	expect(typeof ok[0].ms).toBe('number');
 	expect(ok[0].ms).toBeGreaterThanOrEqual(0);
@@ -76,22 +77,17 @@ test('every op writes one trace line with its duration and the principal kind, n
 		expect.objectContaining({ event: 'op', op: 'no.such_op', principal: 'person', ok: false })
 	]);
 	expect(refused[0].code).toBe('unknown_op');
-	const bad = await linesOf('log', () => run('intent.list', { limit: -1 }));
-	expect(bad[0]).toMatchObject({ op: 'intent.list', ok: false, code: 'bad_input' });
+	const bad = await linesOf('log', () => run('identity.list', { limit: -1 }));
+	expect(bad[0]).toMatchObject({ op: 'identity.list', ok: false, code: 'bad_input' });
 });
 
 test('the first invariants hold on real results and catch broken ones', async () => {
-	const { id } = await run('intent.create', { title: 'Invariants' });
-	const claimed = await run('intent.claim', { intent: id });
-	expect(claimed.claim.token).toBeGreaterThan(0);
-	expect((await run('intent.list', { limit: 1 })).length).toBeLessThanOrEqual(1);
+	expect((await run('identity.list', { limit: 1 })).length).toBeLessThanOrEqual(1);
 
-	expect(() => checkResult('intent.list', { limit: 1 }, [1, 2])).toThrow('paged.within_limit');
+	expect(() => checkResult('identity.list', { limit: 1 }, [1, 2])).toThrow('paged.within_limit');
 	expect(() => checkResult('member.list', { limit: 1 }, { members: [1, 2] })).toThrow(
 		'paged.within_limit'
 	);
-	expect(() => checkResult('intent.claim', {}, { claim: {} })).toThrow('intent.claim.token');
-	expect(() => checkResult('intent.move', {}, {})).toThrow('intent.move.answer');
-	expect(() => checkResult('intent.list', { limit: 2 }, [1, 2])).not.toThrow();
+	expect(() => checkResult('identity.list', { limit: 2 }, [1, 2])).not.toThrow();
 	expect(() => checkResult('anything.else', {}, { rows: [1, 2, 3] })).not.toThrow();
 });

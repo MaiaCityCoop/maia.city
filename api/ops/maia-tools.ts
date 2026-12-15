@@ -1,7 +1,6 @@
 // avenMAIA's two tools at run time (I-29, I-171): how the model sees them, how a call runs as her,
 // and how one answer's calls run in order. Split from ./maia.ts so each file stays readable (I-183).
 import type { AiMessage, ToolCall, ToolDef } from '../ai';
-import type { Runtime } from '../adapters';
 import type { User } from '../identity';
 import type { Emit } from './registry';
 import { EXECUTE_DESCRIPTION, SEARCH_DESCRIPTION } from '../tool-descriptions';
@@ -63,38 +62,6 @@ export function maiaToolsFor(user: User): ToolDef[] {
 			}
 		}
 	];
-}
-
-/** An intent's title by its number, read as she reads it; undefined when it cannot be read. */
-export async function titleOf(user: User, seq: string, runtime: Runtime) {
-	const { runCall } = await import('../agent-tools');
-	const intent = (await runCall(
-		user,
-		{ op: 'intent.get', input: { intent: `I-${seq}` } },
-		runtime
-		// A failed optional label lookup leaves the intent number visible.
-	).catch(() => null)) as { title?: string } | null;
-	return intent?.title;
-}
-
-/**
- * I-450: the I-number of each intent a turn's changes name by its id, read as she reads it, so an
- * answer that names an intent can be held against the call. Nothing is read for an answer naming none.
- */
-export async function numbersOf(user: User, text: string, changes: string[], runtime: Runtime) {
-	if (!/\bI-\d/i.test(text)) return {};
-	const { runCall } = await import('../agent-tools');
-	const ids = new Set(changes.map((c) => c.split(' ')[1]).filter((id) => id?.length === 36));
-	const numbers: Record<string, string> = {};
-	for (const id of ids) {
-		const call = { op: 'intent.get', input: { intent: id } };
-		// An id that is no intent's, or cannot be read, stays unknown: the answer is not judged by it.
-		const intent = (await runCall(user, call, runtime).catch(() => null)) as {
-			name?: string;
-		} | null;
-		if (intent?.name) numbers[id] = intent.name;
-	}
-	return numbers;
 }
 
 /** The most of one tool result the model is handed back. */

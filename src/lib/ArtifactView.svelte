@@ -1,5 +1,5 @@
 <script lang="ts">
-	// One artifact, blob or link, with a preview in place and what references it.
+	// One artifact, blob or link, with a preview in place and who made it.
 	import { action, op } from './data.svelte';
 	import { ago } from './format';
 	import { onMount } from 'svelte';
@@ -9,7 +9,6 @@
 	import Markdown from './Markdown.svelte';
 	import ArtifactAbout from './ArtifactAbout.svelte';
 	import AsideMeta from './shell/AsideMeta.svelte';
-	import AsideSection from './shell/AsideSection.svelte';
 	import { useShell } from './shell/slots.svelte';
 	import ArtifactAuthors, { type Author } from './ArtifactAuthors.svelte';
 	import {
@@ -18,17 +17,15 @@
 		artifactSource,
 		subtypeLabel,
 		type LibraryArtifact
-	} from './intents.svelte';
+	} from './artifacts';
 
 	let {
 		id,
 		onClose,
-		onIntent,
 		onIdentity = () => {}
 	}: {
 		id: string;
 		onClose: () => void;
-		onIntent: (name: string) => void;
 		/** I-189: open an author's identity. */
 		onIdentity?: (id: string) => void;
 	} = $props();
@@ -36,10 +33,6 @@
 	type Full = LibraryArtifact & {
 		/** I-189: who made it, in order: each account it came from and the identity behind it. */
 		authors: Author[];
-		referenced_by: {
-			intents: { id: string; name: string; title: string; state: string }[];
-			trace: { id: string; kind: string; title: string; at: string; intent: string | null }[];
-		};
 	};
 	let r = $state<Full | null>(null);
 
@@ -77,7 +70,7 @@
 	onMount(() => {
 		void load.run();
 	});
-	// I-196: the artifact's title is the top bar; its facts and who references it the right aside.
+	// I-196: the artifact's title is the top bar; its facts and its authors the right aside.
 	useShell(() => ({
 		title: r?.title ?? 'Artifact',
 		back: { to: 'artifacts', onclick: onClose },
@@ -162,35 +155,6 @@
 			/>
 
 			<ArtifactAuthors authors={r.authors ?? []} {onIdentity} />
-
-			<AsideSection heading="Referenced by">
-				<ul>
-					{#each r.referenced_by.intents as i (i.id)}
-						<li>
-							<button type="button" class="ref reference" onclick={() => onIntent(i.name)}>
-								<span class="tag text-micro tracking-tag">{i.name}</span>{i.title}
-							</button>
-						</li>
-					{/each}
-					{#each r.referenced_by.trace as t (t.id)}
-						<li>
-							<button
-								type="button"
-								class="ref reference"
-								disabled={!t.intent}
-								onclick={() => t.intent && onIntent(t.intent)}
-							>
-								<span class="tag text-micro tracking-tag">{t.kind}</span>{t.title}{#if t.intent}
-									<span class="in text-compact">in {t.intent}</span>
-								{/if}
-							</button>
-						</li>
-					{/each}
-					{#if !r.referenced_by.intents.length && !r.referenced_by.trace.length}
-						<li class="empty flush">Nothing references it.</li>
-					{/if}
-				</ul>
-			</AsideSection>
 		</div>
 	{/if}
 {/snippet}
@@ -280,7 +244,7 @@
 	.hint {
 		color: var(--muted);
 	}
-	/* The reference lists of the right aside and of its author list (ArtifactAuthors). */
+	/* The author list of the right aside (ArtifactAuthors). */
 	.facts :global(ul) {
 		list-style: none;
 		margin: 0;

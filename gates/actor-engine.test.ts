@@ -1,6 +1,6 @@
 // G (I-261) The actor engine: durable inboxes, pure handlers, one scheduler, effects through adapters.
 // Slice 1 of I-258. Every flow will run on one primitive, so its promises are pinned here on a test
-// actor, on a local database with a recording forge:
+// actor, on a local database with a recording publisher:
 //   - one instance handles its messages one at a time, in the order they were sent, each exactly once,
 //     however many scheduler passes run at once;
 //   - a handler is pure: the engine commits its state, effects and sent messages in one transaction
@@ -15,19 +15,33 @@
 //   - one Neon schedule, /jobs/actors every minute, delivers due messages and drains the outbox.
 import { afterEach, beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';
-import { recordingForge, scorePr } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const { provide, run, sql, ctx } = useLocal('gate-actors');
 
 let engine: typeof import('../api/ops/actors');
 
-const { forge: recorder, posted, refuse } = recordingForge({ openPr: async () => 1 });
+/** A Zernio that records what it publishes, or refuses with an error. */
+const posted: { title: string }[] = [];
+let refusal: string | null = null;
+const refuse = (e: string | null) => {
+	refusal = e;
+};
+const publisher = {
+	publish: async (input: { content: string }) => {
+		if (refusal) throw new Error(refusal);
+		posted.push({ title: input.content });
+		return { id: 'z-1' };
+	},
+	read: async () => ({}),
+	reschedule: async () => ({}),
+	cancel: async () => ({})
+};
 
 type Data = { seen: number[]; replies: number };
 
 beforeAll(async () => {
-	provide('forge', null);
+	provide('publisher', publisher as never);
 	engine = await import('../api/ops/actors');
 	const { defineActor, registerActor } = await import('../api/actors');
 	registerActor(
@@ -51,7 +65,7 @@ beforeAll(async () => {
 				propose: z.object({ title: z.string() }),
 				opened: z.object({ ok: z.boolean() })
 			},
-			effects: ['github'],
+			effects: ['zernio'],
 			handle(s, m) {
 				const data = s.data as Data;
 				switch (m.type) {
@@ -72,8 +86,12 @@ beforeAll(async () => {
 						return {
 							effects: [
 								{
-									adapter: 'github',
-									write: scorePr(m.payload.title),
+									adapter: 'zernio',
+									write: {
+										kind: 'publish',
+										post: 'proposal',
+										input: { content: m.payload.title }
+									} as never,
 									reply: 'opened'
 								}
 							]
@@ -88,7 +106,6 @@ beforeAll(async () => {
 afterEach(async () => {
 	posted.length = 0;
 	refuse(null);
-	provide('forge', null);
 	await sql("DELETE FROM trace WHERE kind = 'step'");
 	await sql('DELETE FROM actor_message');
 	await sql('DELETE FROM actor');
@@ -198,19 +215,18 @@ test('an undeclared transition, message or adapter is refused and commits nothin
 });
 
 test('an effect names its adapter, goes through the one outbox, and its answer comes back', async () => {
-	provide('forge', recorder);
-	refuse('github /repos/o/r/pulls: 403');
+	refuse('zernio /posts: 429');
 	await to('j', 'propose', { title: 's1' });
 	await to('j', 'propose', { title: 's1' });
 	await engine.run(ctx, { budgetMs: 10_000 });
 	// Refused: one row (the same key merges), naming its adapter and the actor to answer.
 	const rows = await sql('SELECT adapter, reply FROM forge_outbox WHERE sent_at IS NULL');
 	expect(rows).toEqual([
-		{ adapter: 'github', reply: expect.objectContaining({ kind: K, key: 'j', type: 'opened' }) }
+		{ adapter: 'zernio', reply: expect.objectContaining({ kind: K, key: 'j', type: 'opened' }) }
 	]);
 	const steps = (await view('j')).steps;
 	expect(steps[0]!.effects).toEqual([
-		expect.objectContaining({ adapter: 'github', key: 'pr:avenMAIA/rule-scores' })
+		expect.objectContaining({ adapter: 'zernio', key: 'publish:proposal' })
 	]);
 	refuse(null);
 	await sql('UPDATE forge_outbox SET not_before = now() WHERE sent_at IS NULL');
@@ -227,7 +243,7 @@ test('declarations are plain data, and the ops read an actor and send it a messa
 	expect(JSON.parse(JSON.stringify(decl))).toEqual(decl);
 	expect(decl.states).toEqual(['idle', 'counting', 'done']);
 	expect(decl.transitions).toContainEqual(['idle', 'counting']);
-	expect(decl.effects).toEqual(['github']);
+	expect(decl.effects).toEqual(['zernio']);
 	expect(decl.messages.add.properties.n.type).toBe('number');
 	await run('actor.send', { kind: K, key: 'k', type: 'add', payload: { n: 4 } });
 	const got = (await run('actor.get', { kind: K, key: 'k' })) as any;

@@ -6,7 +6,7 @@ const MAX_BODY = 80,
 	MAX_FILE = 400;
 
 const found: string[] = [];
-for (const path of files('api', 'src', 'scripts', 'delivery', 'mods', 'e2e')) {
+for (const path of files('api', 'src', 'scripts', 'mods', 'e2e')) {
 	if (!/\.(ts|tsx|svelte|js|mjs)$/.test(path)) continue;
 	const source = text(path);
 	if (/\.(ts|tsx|svelte)$/.test(path)) {

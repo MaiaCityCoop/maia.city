@@ -59,42 +59,40 @@ test('tools/list offers exactly search and execute', async () => {
 test('search lists ops with roles and input schemas, without browser plumbing', async () => {
 	const { data } = await call(admin, 'search', {});
 	const names = data.operations.map((o: { name: string }) => o.name);
-	expect(names).toContain('intent.create');
-	expect(names).not.toContain('intent.live');
+	expect(names).toContain('identity.create');
+	expect(names).not.toContain('app.boot');
 	expect(
-		data.operations.find((o: { name: string }) => o.name === 'intent.create').input.properties.title
+		data.operations.find((o: { name: string }) => o.name === 'identity.create').input.properties
+			.name
 	).toBeTruthy();
-	expect((await call(admin, 'search', { query: 'trace' })).data.operations.length).toBeGreaterThan(
+	expect((await call(admin, 'search', { query: 'brain' })).data.operations.length).toBeGreaterThan(
 		0
 	);
 });
 
-test('execute runs a plan in order and returns txids', async () => {
+const newIdentity = { kind: 'human', name: 'From an agent', links: ['https://example.com/agent'] };
+
+test('execute runs a plan in order', async () => {
 	const { isError, data } = await call(admin, 'execute', {
-		calls: [{ op: 'intent.create', input: { title: 'From an agent' } }, { op: 'intent.list' }]
+		calls: [{ op: 'identity.create', input: newIdentity }, { op: 'identity.list' }]
 	});
 	expect(isError).toBe(false);
 	const created = data.results[0].result;
-	expect(created.txid).toMatch(/^\d+$/);
-	expect(data.results[1].result.some((c: { title: string }) => c.title === 'From an agent')).toBe(
+	expect(created.id).toBeString();
+	expect(data.results[1].result.some((c: { name: string }) => c.name === 'From an agent')).toBe(
 		true
 	);
-
-	const moved = await call(admin, 'execute', {
-		calls: [{ op: 'intent.move', input: { intent: created.id, state: 'archived' } }]
-	});
-	expect(moved.isError).toBe(false);
 });
 
 test('roles hold for agents: a traveler can neither read nor write', async () => {
 	const denied = await call(traveler, 'execute', {
-		calls: [{ op: 'intent.list' }, { op: 'intent.create', input: { title: 'nope' } }]
+		calls: [{ op: 'identity.list' }, { op: 'identity.create', input: newIdentity }]
 	});
 	expect(denied.isError).toBe(true);
 	expect(denied.data.stoppedAt).toBe(0);
 	expect(denied.data.results[0].error).toBe('forbidden');
 	const plan = await call(admin, 'execute', {
-		calls: [{ op: 'intent.list' }, { op: 'artifact.library' }]
+		calls: [{ op: 'identity.list' }, { op: 'artifact.library' }]
 	});
 	expect(plan.isError).toBe(false);
 });
@@ -139,8 +137,8 @@ test('initialize issues a session id; later requests keep the one they send', as
 
 test('bad input and unknown ops are reported, not run', async () => {
 	expect(
-		(await call(admin, 'execute', { calls: [{ op: 'intent.create', input: {} }] })).data.results[0]
-			.error
+		(await call(admin, 'execute', { calls: [{ op: 'identity.create', input: {} }] })).data
+			.results[0].error
 	).toMatch(/^bad_input/);
 	expect(
 		(await call(admin, 'execute', { calls: [{ op: 'db.drop_everything' }] })).data.results[0].error

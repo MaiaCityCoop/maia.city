@@ -29,21 +29,21 @@ export type Secret = {
 export const SECRETS = {
 	database: {
 		env: 'DATABASE_URL',
-		owners: ['api/adapters/index.ts', 'scripts/bundle-smoke.ts'],
+		owners: ['api/adapters/index.ts', 'scripts/bundle-smoke.ts', 'scripts/deploy.ts'],
 		hosts: ['neon.tech'],
 		deploy: 'neon',
 		description: "This environment's Postgres: the pool the Neon adapters open."
 	},
 	realtime: {
 		env: 'NEON_REALTIME_SECRET',
-		owners: ['api/adapters/index.ts', 'scripts/bundle-smoke.ts'],
+		owners: ['api/adapters/index.ts', 'scripts/bundle-smoke.ts', 'scripts/deploy.ts'],
 		hosts: [],
 		deploy: 'neon',
 		description: 'Seals the live queries a browser may subscribe to (Neon Realtime).'
 	},
 	auth: {
 		env: 'BETTER_AUTH_SECRET',
-		owners: ['api/auth.ts', 'scripts/bundle-smoke.ts'],
+		owners: ['api/auth.ts', 'scripts/bundle-smoke.ts', 'scripts/deploy.ts'],
 		hosts: [],
 		description:
 			"Better Auth's signing secret: the account system (live) refuses to start without it."
@@ -63,79 +63,51 @@ export const SECRETS = {
 	},
 	polar: {
 		env: 'POLAR_API_KEY',
-		owners: ['api/billing/polar.ts', 'scripts/env-secrets.ts'],
+		owners: ['api/billing/polar.ts', 'scripts/env-secrets.ts', 'scripts/deploy.ts'],
 		hosts: ['api.polar.sh', 'sandbox-api.polar.sh'],
 		description: "Polar's organization key: next the sandbox org's, live the production org's."
 	},
 	postmark: {
 		env: 'POSTMARK_SERVER_TOKEN',
-		owners: ['api/mail/index.ts', 'scripts/bundle-smoke.ts'],
+		owners: ['api/mail/index.ts', 'scripts/bundle-smoke.ts', 'scripts/deploy.ts'],
 		hosts: ['api.postmarkapp.com'],
 		live: 'required',
 		description: "Postmark's server token; its webhooks authenticate with a pair derived from it."
 	},
-	githubAppId: {
-		env: 'MAIA_BOT_APP_ID',
-		owners: ['api/forge.ts'],
-		hosts: ['api.github.com'],
-		description: "The GitHub App's id; useless without its key, kept beside it."
-	},
-	githubKey: {
-		env: 'MAIA_BOT_PRIVATE_KEY',
-		owners: ['api/forge.ts'],
-		hosts: ['api.github.com'],
-		description: "The GitHub App's private key: Live authenticates repository operations with it."
-	},
-	cloudWorkerFire: {
-		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN',
-		owners: ['api/cloud-tasks.ts'],
-		hosts: ['api.anthropic.com'],
-		description:
-			'Starts a cloud worker in the first Claude task, only on a decision to delegate (I-459). Live only; without it that place is not offered.'
-	},
-	cloudWorkerFire2: {
-		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN_2',
-		owners: ['api/cloud-tasks.ts'],
-		hosts: ['api.anthropic.com'],
-		description: 'The same for the second Claude task.'
-	},
-	cloudWorkerFire3: {
-		env: 'MAIA_CLOUD_WORKER_FIRE_TOKEN_3',
-		owners: ['api/cloud-tasks.ts'],
-		hosts: ['api.anthropic.com'],
-		description: 'The same for the third Claude task.'
-	},
 	zernio: {
 		env: 'ZERNIO_API_KEY',
-		owners: ['api/zernio.ts', 'scripts/zernio-webhook.ts', 'scripts/bundle-smoke.ts'],
+		owners: [
+			'api/zernio.ts',
+			'scripts/zernio-webhook.ts',
+			'scripts/bundle-smoke.ts',
+			'scripts/deploy.ts'
+		],
 		hosts: ['api.zernio.com'],
 		live: 'required',
 		description:
 			'Publishing through Zernio (live only); without it a publish is an error (a fake only on PGlite).'
 	},
-	githubWebhook: {
-		env: 'MAIA_GITHUB_WEBHOOK_SECRET',
-		owners: ['api/inbound.ts', 'api/ops/deploy-review.ts'],
-		hosts: [],
-		description:
-			"Checks the signature of the avenMAIA App's webhook (I-220): live only; without it every delivery is refused."
-	},
 	zernioWebhook: {
 		env: 'ZERNIO_WEBHOOK_SECRET',
-		owners: ['api/inbound.ts', 'scripts/zernio-webhook.ts'],
+		owners: ['api/inbound.ts', 'scripts/zernio-webhook.ts', 'scripts/deploy.ts'],
 		hosts: ['api.zernio.com'],
 		description:
 			"Checks Zernio's webhook signature; CI hands it to Zernio once, when it registers the webhook."
 	},
 	supadata: {
 		env: 'SUPADATA_API_KEY',
-		owners: ['api/extract/supadata.ts'],
+		owners: ['api/extract/supadata.ts', 'scripts/deploy.ts'],
 		hosts: ['api.supadata.ai'],
 		description: "Transcripts of other channels' YouTube videos (live only)."
 	},
 	postmarkMail: {
 		env: 'POSTMARK_MAIL_KEY',
-		owners: ['scripts/postmark-sync.ts', 'scripts/postmark-state.ts', 'scripts/env-secrets.ts'],
+		owners: [
+			'scripts/postmark-sync.ts',
+			'scripts/postmark-state.ts',
+			'scripts/env-secrets.ts',
+			'scripts/deploy.ts'
+		],
 		hosts: ['api.postmarkapp.com'],
 		description:
 			"CI only: the token of this environment's Postmark server (a GitHub environment secret)."
@@ -151,18 +123,6 @@ export const SECRETS = {
 		owners: ['scripts/postmark-sync.ts', 'scripts/hetzner-dns.sh'],
 		hosts: ['api.hetzner.cloud', 'dns.hetzner.com'],
 		description: "CI only: maia.city's DNS at Hetzner (DKIM, Return-Path, DMARC)."
-	},
-	githubToken: {
-		env: 'GH_TOKEN',
-		owners: ['scripts/provenance.ts'],
-		hosts: ['api.github.com'],
-		description: "CI only: the job's read token; the gh CLI reads it itself."
-	},
-	actionsOidc: {
-		env: 'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
-		owners: ['scripts/live-call.ts'],
-		hosts: ['actions.githubusercontent.com'],
-		description: "CI only: GitHub's runtime token for asking an OIDC token that live's /ci trusts."
 	}
 } as const satisfies Record<string, Secret>;
 
@@ -185,18 +145,6 @@ export type Service = {
 };
 
 export const SERVICES = {
-	github: {
-		hosts: ['api.github.com'],
-		timeoutMs: 15_000,
-		attempts: 3,
-		description: 'The forge: PR facts, checks and dispatches, with the GitHub App token.'
-	},
-	environments: {
-		hosts: ['aws.neon.tech'],
-		timeoutMs: 10_000,
-		attempts: 2,
-		description: "Our own environments' /health: the commit each serves (I-252, the healing pass)."
-	},
 	zernio: {
 		hosts: ['api.zernio.com'],
 		timeoutMs: 30_000,
@@ -215,13 +163,6 @@ export const SERVICES = {
 		attempts: 1,
 		description:
 			'Plain embeddings for scripts; the API itself reaches RedPill only through the attested connection (api/ai.ts).'
-	},
-	claudeTasks: {
-		hosts: ['api.anthropic.com'],
-		timeoutMs: 15_000,
-		// A repeated start would be a second session.
-		attempts: 1,
-		description: 'The run API of the Claude tasks: starts the cloud worker a person decided on.'
 	},
 	polar: {
 		hosts: ['api.polar.sh', 'sandbox-api.polar.sh'],

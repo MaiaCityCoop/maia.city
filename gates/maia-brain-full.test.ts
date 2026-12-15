@@ -62,10 +62,10 @@ test('every brain op is hers, a standing capture too', () => {
 		expect(() => authorize(maia, op)).not.toThrow();
 });
 
-test('a refusal outside the board does not claim she may only edit ideas', () => {
-	expect(refusedReply('gate.define (forbidden)')).toContain('gate.define (forbidden)');
-	expect(refusedReply('gate.define (forbidden)')).not.toMatch(/only archive ideas/);
-	expect(refusedReply('gate.define (forbidden)')).not.toContain('not_for_avenmaia');
+test('a refusal names what was refused and does not claim she may only edit ideas', () => {
+	expect(refusedReply('members.list (forbidden)')).toContain('members.list (forbidden)');
+	expect(refusedReply('members.list (forbidden)')).not.toMatch(/only archive ideas/);
+	expect(refusedReply('members.list (forbidden)')).not.toContain('not_for_avenmaia');
 });
 
 test('she captures a standing rule, corrects it, hands off and forgets, all through her chat', async () => {

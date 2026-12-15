@@ -1,5 +1,4 @@
-/* Shared by the intent and story boards. Snap widths, scroll bounds and
-   collapsed columns belong to the individual views. Keep nested reviews out. */
+/* The story board's columns and cards. Snap widths and scroll bounds belong to the view. */
 .board {
 	display: grid;
 	gap: 0.45rem;
@@ -19,11 +18,11 @@
 .board > .column > header h3 {
 	flex: 1;
 }
-.board > .column > :is(header, .strip) > .eyebrow {
+.board > .column > header > .eyebrow {
 	margin: 0;
 	font-size: var(--text-column-label);
 }
-.board > .column > :is(header, .strip) > .n {
+.board > .column > header > .n {
 	font-family: var(--serif);
 	font-size: var(--text-lead);
 	color: var(--ink);
@@ -52,74 +51,4 @@
 	font-family: var(--serif);
 	font-size: var(--text-item);
 	line-height: 1.2;
-}
-.board > .column > header > .fold {
-	all: unset;
-	cursor: pointer;
-	display: grid;
-	place-items: center;
-	color: var(--muted);
-	transform: scaleX(-1);
-}
-.board > .column > header > .fold:hover {
-	color: var(--ink);
-}
-/* I-448: the whole card opens its intent; its links are raised above this button. */
-.board .card > .open {
-	all: unset;
-	position: absolute;
-	inset: 0;
-	border-radius: var(--radius-sm);
-	cursor: pointer;
-}
-.board .card > .open:focus-visible {
-	outline: 2px solid var(--amber);
-	outline-offset: 2px;
-}
-.board .card > :is(.top, .badges) {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.25rem;
-}
-.board .card > .top > .worker {
-	margin-left: auto;
-}
-.board .card > .badges {
-	margin-top: 0.25rem;
-}
-/* A folded column: its name and count, read top to bottom. */
-.board > :where(.column) > :where(.strip) {
-	all: unset;
-	box-sizing: border-box;
-	cursor: pointer;
-	width: 100%;
-	height: 100%;
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	padding: 0.6rem 0;
-	color: var(--ink);
-}
-.board > :where(.column) > :where(.strip):hover {
-	background: var(--card-2);
-}
-.board > :where(.column) > :where(.strip):focus-visible {
-	outline: 2px solid var(--amber);
-	outline-offset: -2px;
-}
-.board > :where(.column) > :where(.strip) .eyebrow {
-	margin: 0;
-}
-/* What waits for a person, above the intent board. */
-.intents > .decisions {
-	border: 1px solid var(--red);
-	border-radius: var(--radius-notice);
-	padding: 0.6rem 0.9rem;
-	margin-bottom: 0.8rem;
-}
-.intents > .decisions ul {
-	margin: 0.3rem 0 0;
-	padding: 0;
-	list-style: none;
 }

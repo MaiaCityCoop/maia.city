@@ -16,10 +16,7 @@ export function canonicalView(v: string): string {
 
 export type Route = {
 	v: View;
-	i: string | null;
 	r: string | null;
-	g: string | null;
-	s: string | null;
 	k: Kind | Screen | null;
 	m: string | null;
 	c: string | null;
@@ -31,10 +28,7 @@ export function readRoute(
 	replace = (query: string) => history.replaceState(null, '', query)
 ): Route {
 	const p = new URLSearchParams(search);
-	const i = p.get('i');
 	const r = p.get('r');
-	const g = p.get('g');
-	const s = p.get('s');
 	const v = canonicalView(p.get('v') ?? '') as View;
 	// I-139: an old link (?v=content) shows the new name in the address bar too.
 	if (p.get('v') && p.get('v') !== v) {
@@ -46,17 +40,10 @@ export function readRoute(
 		v:
 			APPS.some((app) => app.view === v) || Object.hasOwn(EXCEPTIONS, v)
 				? v
-				: i
-					? 'intents'
-					: r
-						? 'artifacts'
-						: g || s
-							? 'gates'
-							: 'home',
-		i,
+				: r
+					? 'artifacts'
+					: 'home',
 		r,
-		g,
-		s,
 		k: brain.kind,
 		m: brain.memory,
 		c: p.get('c'),

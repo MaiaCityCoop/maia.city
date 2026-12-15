@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { intentKey, intentId, title, link, type Write, TXID } from './intent-edit';
+import { title, link, type Write, TXID } from './refs';
 import { storeBlob } from './blob-store';
 import { defineOp, OpError, type OpContext, one } from './registry';
 import { offsetOf, paged, PAGING } from './page';
@@ -10,7 +10,7 @@ export type ArtifactIn = z.infer<typeof artifactIn>;
 
 /**
  * Stores an artifact and links it to `owner`. I-192: an artifact is a file we store or a link
- * elsewhere; an intent or a gate is named with an about link, never stored as an artifact.
+ * elsewhere.
  */
 export async function attach(ctx: OpContext, owner: string | null, r: ArtifactIn): Promise<Write> {
 	if ([r.url, r.blob_hash].filter((v) => v !== undefined).length !== 1)
@@ -48,16 +48,15 @@ export const artifactKind = z.enum([
 	'other'
 ]);
 /**
- * I-192: a link into our own repository (a PR, a commit, a CI run) is not an artifact: the PR is
- * the intent's pr_number, the commit is the verdict's, and the text of a trace record names them.
+ * I-192: a link into our own repository (a PR, a commit, a CI run) is not an artifact: the
+ * repository is the record of its own changes.
  */
 export const artifactUrl = z
 	.url()
 	.regex(/^https?:\/\//)
 	.max(2000)
 	.refine((u) => !/^https?:\/\/(www\.)?github\.com\/MaiaCityCoop\/maia\.city(\/|$|[?#])/i.test(u), {
-		message:
-			'our repository is not an artifact: set the PR on the intent (pr_number), name commits in the text'
+		message: 'our repository is not an artifact: it keeps its own PRs and commits'
 	});
 /** What a new artifact points at: a link (url) or a stored file (blob_hash), exactly one. */
 export const artifactIn = z.object({
@@ -100,12 +99,9 @@ export const artifactOps = [
 		name: 'artifact.add',
 		kind: 'mutation',
 		description:
-			"Add an artifact and link it to an intent (or to any entity, as about). An artifact is a file we store or a link elsewhere: kind paper, article, doc, issue, file, design, code, video, image, other; exactly one of url and blob_hash (from blob.put). Intents and gates are not artifacts: name them with ref.add rel about. Our repository's PRs, commits and branches are not artifacts either: they live on the intent (pr_number, branch) and the verdicts.",
-		input: artifactIn.extend({ intent: intentKey.optional(), about: z.uuid().optional() }),
-		run: async (ctx, { intent, about, ...r }) => {
-			const owner = about ?? (intent !== undefined ? await intentId(ctx, intent) : null);
-			return attach(ctx, owner, r);
-		}
+			"Add an artifact, optionally linked to an entity (about, such as a story). An artifact is a file we store or a link elsewhere: kind paper, article, doc, issue, file, design, code, video, image, other; exactly one of url and blob_hash (from blob.put). Our repository's PRs, commits and branches are not artifacts.",
+		input: artifactIn.extend({ about: z.uuid().optional() }),
+		run: async (ctx, { about, ...r }) => attach(ctx, about ?? null, r)
 	}),
 	defineOp({
 		name: 'artifact.list',

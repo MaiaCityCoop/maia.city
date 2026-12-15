@@ -106,5 +106,5 @@ test('the view is fetched only when opened and fits a phone like the intent boar
 		/@media \(max-width: 760px\)[\s\S]*grid-template-columns: repeat\(6, 85vw\)/
 	);
 	expect(board).toMatch(/scroll-snap-type: x mandatory/);
-	expect(read('e2e/board.spec.ts')).toContain("await noSideways('Stories');");
+	expect(read('e2e/app.spec.ts')).toContain("await noSideways('Stories');");
 });

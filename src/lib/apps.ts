@@ -6,9 +6,7 @@
 // The order below is the reading order and is packed without holes at every grid width (BENTO).
 
 export type AppView =
-	| 'intents'
 	| 'artifacts'
-	| 'gates'
 	| 'brain'
 	| 'stories'
 	| 'members'
@@ -19,17 +17,7 @@ export type AppView =
 
 /** The drawn icons a card may show (each one is an IconName of Icon.svelte). Kept here, not
  *  imported, so plain TypeScript (gates, tests) reads this file without the Svelte compiler. */
-export type AppIcon =
-	| 'working'
-	| 'file'
-	| 'gauge'
-	| 'memory'
-	| 'story'
-	| 'people'
-	| 'mail'
-	| 'badge'
-	| 'path'
-	| 'link';
+export type AppIcon = 'file' | 'memory' | 'story' | 'people' | 'mail' | 'badge' | 'path' | 'link';
 
 export type AppSize = 'feature' | 'wide' | 'small';
 
@@ -50,15 +38,6 @@ export type App = {
 
 export const APPS: readonly App[] = [
 	{
-		view: 'intents',
-		title: 'Intents',
-		icon: 'working',
-		group: 'Work',
-		line: 'Every piece of work, from the first idea to live.',
-		size: 'feature',
-		who: 'admin'
-	},
-	{
 		view: 'stories',
 		title: 'Stories',
 		icon: 'story',
@@ -78,11 +57,11 @@ export const APPS: readonly App[] = [
 		who: 'admin'
 	},
 	{
-		view: 'gates',
-		title: 'Skills',
-		icon: 'gauge',
-		group: 'Law',
-		line: 'What must hold before work counts.',
+		view: 'flows',
+		title: 'Flows',
+		icon: 'path',
+		group: 'Work',
+		line: 'Every flow as it runs: states, numbers, one route.',
 		size: 'small',
 		who: 'admin'
 	},
@@ -92,7 +71,7 @@ export const APPS: readonly App[] = [
 		icon: 'memory',
 		group: 'Memory',
 		line: 'What every agent remembers and believes.',
-		size: 'wide',
+		size: 'feature',
 		who: 'admin'
 	},
 	{
@@ -119,15 +98,6 @@ export const APPS: readonly App[] = [
 		icon: 'mail',
 		group: 'Mail',
 		line: 'Every mail in and out.',
-		size: 'wide',
-		who: 'admin'
-	},
-	{
-		view: 'flows',
-		title: 'Flows',
-		icon: 'path',
-		group: 'Work',
-		line: 'Every flow as it runs: states, numbers, one route.',
 		size: 'small',
 		who: 'admin'
 	},

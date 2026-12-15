@@ -4,17 +4,15 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { getAdapters } from './adapters';
 import { allowed } from './arrivals';
-import { githubCiKeys, verifyCiToken } from './ci';
 import { config } from './config';
 import { relayRequest, relayResponse } from './cookie-relay';
 import { requireUser, resolveAgent, type AppEnv } from './identity';
-import { deploymentReview, snapshotResponse, OpError, runCiOp, runSystem } from './ops';
+import { OpError } from './ops';
 import { voiceRoutes } from './routes/voice';
 import { MAX_AUDIO_BYTES } from './ops';
 import { jobs } from './routes/jobs';
 import { polarWebhook } from './routes/polar';
 import { postmarkWebhook } from './routes/postmark';
-import { githubWebhook } from './routes/github';
 import { zernioWebhook } from './routes/zernio';
 import { opRoutes } from './routes/ops';
 import { streamRoutes } from './routes/stream';
@@ -118,26 +116,6 @@ if (accounts) {
 }
 
 // PGlite only: live-query streams and signed file downloads (capability URLs, no JWT).
-// I-11: whether a signed release covers a next commit; public, the deploy and the promotion read it.
-// I-335: the op release.status, run as the release reader's declared principal.
-app.get('/release/signed', async (c) =>
-	c.json((await runSystem('release', 'release.status', { sha: null })) as never)
-);
-app.get('/release/:sha', async (c) => {
-	const sha = c.req.param('sha');
-	if (!/^[0-9a-f]{40}$/.test(sha)) return c.json({ error: 'bad_sha' }, 400);
-	return c.json((await runSystem('release', 'release.status', { sha })) as never);
-});
-
-// I-319: one PR's snapshot (pr_facts), public as the repository is; scripts/wait-pr.ts reads it
-// instead of asking GitHub. The op pipeline.pr, run as the PR reader's declared principal.
-app.get('/pr/:number', async (c) => {
-	const pr = Number(c.req.param('number'));
-	if (!Number.isInteger(pr) || pr <= 0) return c.json({ error: 'bad_input' }, 400);
-	const row = await runSystem('prs', 'pipeline.pr', { pr });
-	return row ? c.json(row as never) : c.json({ error: 'not_found' }, 404);
-});
-
 app.get('/live/:id', (c) => {
 	const live = getAdapters().live as { stream?: (id: string) => Response | null };
 	return live.stream?.(c.req.param('id')) ?? c.json({ error: 'not_found' }, 404);
@@ -177,40 +155,10 @@ app.all('/mcp', async (c) => {
 app.route('/jobs', jobs);
 // I-128: Zernio reports what happened to a post; signed, see api/routes/zernio.ts.
 app.route('/webhooks/zernio', zernioWebhook);
-// I-220: GitHub reports PR and workflow changes; the board and the reconcile pass act on them.
-app.route('/webhooks/github', githubWebhook);
 // I-134: Polar reports a customer's subscriptions; signed, see api/routes/polar.ts.
 app.route('/webhooks/polar', polarWebhook);
 // I-148: Postmark reports mail events and inbound mail; basic auth, see api/routes/postmark.ts.
 app.route('/webhooks/postmark', postmarkWebhook);
-
-// Snapshot delivery and billing sync: GitHub Actions OIDC tokens only (see api/ci.ts), never a browser or an agent.
-// I-410: the keys come with the request (app.fetch(req, { ciKeys }) in tests), GitHub's otherwise.
-app.post('/ci/:name', async (c) => {
-	const runtime = getAdapters();
-	if (c.req.param('name') === 'snapshot.review')
-		return deploymentReview(c.req.raw, config.github.acceptSnapshots, runtime, runtime.ports.forge);
-	const keys = (c.env as AppEnv['Bindings'] | undefined)?.ciKeys ?? githubCiKeys;
-	if (
-		['snapshot.plan', 'snapshot.report', 'snapshot.stage', 'snapshot.observe'].includes(
-			c.req.param('name')
-		)
-	)
-		return snapshotResponse(
-			c.req.raw,
-			config.github.acceptSnapshots,
-			() => runtime.db.pool,
-			keys,
-			config.github.acceptSnapshots && c.req.param('name') === 'snapshot.stage'
-				? runtime.ports.forge
-				: null,
-			runtime.files
-		);
-	const ci = await verifyCiToken(c.req.header('authorization'), keys);
-	return c.json(
-		await runCiOp(c.req.param('name'), await c.req.json().catch(() => ({})), ci, runtime)
-	);
-});
 
 // Everything else is locked: a valid live-account JWT is required, and a browser
 // request must come from an origin allowed for this path (CORS only covers reads).

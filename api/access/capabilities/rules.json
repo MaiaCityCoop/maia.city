@@ -1,6 +1,0 @@
-{
-	"rules.get": {
-		"description": "The rules every agent session works by: what the MCP sends on connect (I-214)",
-		"groups": ["admin", "avenmaia"]
-	}
-}

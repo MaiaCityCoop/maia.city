@@ -1,13 +1,8 @@
-# I-209: the Ladder's proofs, Lean 4 core only (no mathlib). The toolchain is pinned in
+# I-209: the access proofs, Lean 4 core only (no mathlib). The toolchain is pinned in
 # lean-toolchain and in scripts/lean.ts (version and SHA-256), which fetches it into a cache.
-# `lake build` checks every proof; a proof gate (runner 'proof') counts 1 only for a build with
-# no sorry. The executable feeds the differential test in scripts/lean.ts.
+# `lake build` checks every proof; scripts/lean.ts fails a build that uses sorry.
 name = "ladder"
 defaultTargets = ["Ladder"]
 
 [[lean_lib]]
 name = "Ladder"
-
-[[lean_exe]]
-name = "ladder-diff"
-root = "Main"

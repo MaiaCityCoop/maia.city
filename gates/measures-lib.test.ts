@@ -117,15 +117,12 @@ test('lib.ts blanks comments keeping lines, finds a line by offset and reports a
 });
 
 test.each([
-	['all setup violations', setupViolations, 7],
-	...(['definition', 'forge', 'retired', 'shared'] as const).map(
-		(name) =>
-			[
-				name,
-				{ 'test/probe.test.ts': setupViolations[`test/${name}.test.ts`] },
-				name === 'shared' ? 0 : 1
-			] as const
-	)
+	['all setup violations', setupViolations, 3],
+	[
+		'a fixture from test/helpers',
+		{ 'test/shared.test.ts': setupViolations['test/shared.test.ts'] },
+		0
+	]
 ] as const)('gates/arch/test-setup-copies.ts counts %s once per copy', (_, fixtures, expected) => {
 	const dir = tree(fixtures);
 	try {

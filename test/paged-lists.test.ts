@@ -12,13 +12,18 @@ const admin = actors.admin;
 type Row = { id: string; name: string };
 const run = (name: string, input: object = {}) => runOp(name, input) as Promise<Row[]>;
 
-test('intent.list pages: limit rows at a time, from the cursor, the last page short', async () => {
-	for (let n = 1; n <= 5; n++) await runOp('intent.create', { title: `Paged ${n}` }, admin);
-	const everything = await run('intent.list', { limit: 500 });
+test('identity.list pages: limit rows at a time, from the cursor, the last page short', async () => {
+	for (let n = 1; n <= 5; n++)
+		await runOp(
+			'identity.create',
+			{ kind: 'human', name: `Paged ${n}`, links: [`https://paged-${n}.example.com`] },
+			admin
+		);
+	const everything = await run('identity.list', { limit: 1000 });
 	expect(everything.length).toBeGreaterThanOrEqual(5);
 
-	const first = await run('intent.list', { limit: 2 });
-	const second = await run('intent.list', { limit: 2, cursor: '2' });
+	const first = await run('identity.list', { limit: 2 });
+	const second = await run('identity.list', { limit: 2, cursor: '2' });
 	expect(first.length).toBe(2);
 	expect(second.length).toBe(2);
 	expect(first.map((r) => r.id)).toEqual(everything.slice(0, 2).map((r) => r.id));
@@ -27,7 +32,7 @@ test('intent.list pages: limit rows at a time, from the cursor, the last page sh
 	// Paging to the end gives every row exactly once, and the last page is short.
 	const seen: string[] = [];
 	for (let offset = 0; ; offset += 2) {
-		const page = await run('intent.list', { limit: 2, cursor: String(offset) });
+		const page = await run('identity.list', { limit: 2, cursor: String(offset) });
 		seen.push(...page.map((r) => r.id));
 		if (page.length < 2) break;
 	}
@@ -36,8 +41,8 @@ test('intent.list pages: limit rows at a time, from the cursor, the last page sh
 });
 
 test('a limit above the ceiling, or a cursor that is not an offset, is refused', async () => {
-	await expect(run('intent.list', { limit: 501 })).rejects.toThrow();
-	await expect(run('gate.list', { cursor: 'next' })).rejects.toThrow();
+	await expect(run('identity.list', { limit: 1001 })).rejects.toThrow();
+	await expect(run('identity.list', { cursor: 'next' })).rejects.toThrow();
 	await expect(run('artifact.list', { limit: 0 })).rejects.toThrow();
 });
 

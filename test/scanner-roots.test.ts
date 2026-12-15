@@ -39,27 +39,23 @@ test('a genuine zero, a violation in every source scope and unavailable inputs s
 			put(p, 'el.inner' + 'HTML = value');
 		expect(scan('unsafe-html').count).toBe(2);
 		expect(scan('no-runtime-installs').count).toBe(0);
-		put('.github/actions/setup/action.yml', 'runs:\n  steps:\n    - run: apt install example');
 		put(
 			'.github/workflows/test.yml',
 			'jobs:\n  build:\n    steps:\n      - run: apt install example'
 		);
-		expect(scan('no-runtime-installs').count).toBe(2);
+		expect(scan('no-runtime-installs').count).toBe(1);
 		expect(scan('runtime-deps').count).toBe(0);
 		put('package.json', JSON.stringify({ dependencies: { example: '1' } }));
 		expect(scan('runtime-deps').count).toBe(1);
-		expect(scan('pipeline-second-paths').count).toBe(0);
-		put('neon.ts', "[{cron:'a'},{cron:'b'}]");
-		expect(scan('pipeline-second-paths').count).toBe(1);
 		const before = scan('dead-code');
-		expect(before.log).toContain('delivery/fixture.ts');
-		put('vite.config.ts', "import 'delivery/fixture';");
+		expect(before.log).toContain('scripts/fixture.ts');
+		put('vite.config.ts', "import 'scripts/fixture';");
 		expect(scan('dead-code').count).toBeLessThan(before.count);
 		put('vite.config.ts', '{}');
-		put('playwright.config.ts', "import 'delivery/fixture';");
-		expect(scan('dead-code').log).not.toContain('delivery/fixture.ts');
-		git('rm', '-q', '-f', '.github/actions/setup/action.yml');
-		expect(() => scan('no-runtime-installs')).toThrow('No scanner inputs under .github/actions');
+		put('playwright.config.ts', "import 'scripts/fixture';");
+		expect(scan('dead-code').log).not.toContain('scripts/fixture.ts');
+		git('rm', '-q', '-f', '.github/workflows/test.yml');
+		expect(() => scan('no-runtime-installs')).toThrow('No scanner inputs under .github/workflows');
 		rmSync(join(dir, 'db/fixture.sql'));
 		expect(() => scan('suppressions')).toThrow('db/fixture.sql');
 	} finally {

@@ -13,7 +13,6 @@ import { may } from '../api/access';
 import { agents, type ConnectedAgent } from '../api/agents';
 import { FOREIGN_SESSION_PATHS } from '../api/audience';
 import { AGENTS_ON_LIVE, loadAgents } from '../src/lib/profile-load';
-import { gateDef } from './helpers/fixtures';
 import { startTestLocal, useLocal } from './helpers/local';
 
 /** Set for the run that is the live app. */
@@ -515,13 +514,7 @@ function onTheTables() {
 		for (const label of ['Claude Code', 'Claude', 'Codex', 'avenMAIA'])
 			for (const agent of [acts({ client: null, label }), acts({ label })]) {
 				expect(may(agent, 'brain.dream_claim'), label).toBe(false);
-				for (const op of [
-					'mcp.use',
-					'brain.recall',
-					'brain.capture',
-					'intent.claim',
-					'gate.define'
-				])
+				for (const op of ['mcp.use', 'brain.recall', 'brain.capture'])
 					expect(may(agent, op), `${label} ${op}`).toBe(true);
 			}
 		expect(may(acts(CLAUDE), 'brain.dream_claim')).toBe(true);
@@ -539,10 +532,7 @@ function onTheTables() {
 			{ ...acts(CLAUDE), agent: false, client: undefined }
 		];
 		for (const caller of callers)
-			for (const [op, input] of [
-				['members.list', {}],
-				['gate.define', gateDef('gates/x.test.ts', { title: 'x', source: { base64: 'eA==' } })]
-			] as const) {
+			for (const [op, input] of [['members.list', {}]] as const) {
 				const args = JSON.stringify({ calls: [{ op, input }] });
 				const calls = [
 					{ id: 'c1', type: 'function', function: { name: 'execute', arguments: args } }
@@ -563,9 +553,8 @@ function onTheTables() {
 	});
 
 	test('records name an agent as it calls itself, proven or not', async () => {
-		const { id } = await local.run('intent.create', { title: 'Who wrote this' }, acts(SELF_NAMED));
-		await local.run('trace.append', { intent: id, kind: 'note', title: 'x' }, acts(SELF_NAMED));
-		const [row] = await local.sql(`SELECT agent FROM trace WHERE title = 'x'`);
+		const c = await local.run('brain.capture', { text: 'Who wrote this' }, acts(SELF_NAMED));
+		const [row] = await local.sql('SELECT agent FROM brain_memory WHERE id = $1', [c.memory]);
 		expect(row.agent).toBe('Claude Code');
 	});
 

@@ -1,9 +1,22 @@
-import { metricValue } from '../../scripts/gate-results';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dir, '../..');
+
+/** A measure's value: its whole output one non-negative number and its exit 0, else NaN. */
+function metricValue(code: number | null, stdout: string) {
+	const text = stdout.trim();
+	const value = Number(text);
+	return code === 0 &&
+		value >= 0 &&
+		value <= Number.MAX_SAFE_INTEGER &&
+		/^\d+(?:\.\d+)?$/.test(text) &&
+		String(value) === text
+		? value
+		: Number.NaN;
+}
+
 type Run = { count: number; log: string };
 export const measure = (name: string, cwd = ROOT): Run => {
 	const r = Bun.spawnSync(['bun', join(ROOT, 'gates/arch', `${name}.ts`)], { cwd });
