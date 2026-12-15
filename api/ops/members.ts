@@ -166,7 +166,7 @@ async function stepUp(
 			)
 		: [];
 	if (!c || !challenge) throw new OpError(400, 'no_challenge: ask for a new one');
-	// Granting access is signed from live's own page only, as a release is (I-304).
+	// Granting access is signed from live's own page only (I-304).
 	const v = await verifyPasskey(ctx, challenge, response, { expectedOrigin: config.signOrigins });
 	// The challenge is spent once, with the passkey's counter.
 	await tx(ctx, async (q) => {

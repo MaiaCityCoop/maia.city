@@ -4,7 +4,6 @@
 // stalled, so intent.get was never sent. Now a one-shot op goes through seededFetch: the stored
 // row paints while the fetch runs, the fetch never waits on the store, and the fresh row wins.
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import { createSeedStore, seededFetch, type SeedStorage } from '../src/lib/live/seed';
 
 type Row = { name: string; v: string };
@@ -84,10 +83,4 @@ test('a failed fetch is thrown to the page, which shows its error', async () => 
 	const failing = () => Promise.reject(new Error('unauthorized'));
 	await expect(seededFetch(store, 'k', failing, () => {})).rejects.toThrow('unauthorized');
 	expect(writes).toEqual([]);
-});
-
-test('the intent page loads through seededFetch and awaits no seed load of its own', () => {
-	const page = readFileSync('src/lib/IntentDetail.svelte', 'utf8');
-	expect(page).toContain('seededFetch(');
-	expect(page).not.toMatch(/await\s+seedStore\.load/);
 });

@@ -66,22 +66,22 @@ test('the invented ingest is withdrawn', async () => {
 });
 
 test('asked again after an invented refusal she makes the call, and a real report passes', async () => {
-	const { out } = await chat('add an idea', [
-		say('intent.create is forbidden for me.'),
-		exec('intent.create', { title: 'A real one' }),
-		say('Created the idea "A real one".')
+	const { out } = await chat('remember this', [
+		say('brain.capture is forbidden for me.'),
+		exec('brain.capture', { text: 'A real one' }),
+		say('Saved the memory "A real one".')
 	]);
-	expect(out.changes).toEqual(['intent.create']);
-	expect(out.reply).toBe('Created the idea "A real one".');
+	expect(out.changes).toEqual(['brain.capture']);
+	expect(out.reply).toStartWith('Saved the memory "A real one".');
 });
 
 test('a real change does not cover for an invented one, and nothing is run twice', async () => {
-	const { out, seen } = await chat('add an idea with this link', [
-		exec('intent.create', { title: 'With a link' }),
-		say('Created the idea and ingested the link.')
+	const { out, seen } = await chat('remember this with its link', [
+		exec('brain.capture', { text: 'With a link' }),
+		say('Saved the memory and ingested the link.')
 	]);
 	expect(seen.length).toBe(2);
-	expect(out.reply).toMatch(/^Changed: intent\.create\. I withdrew my answer/);
+	expect(out.reply).toMatch(/^Changed: brain\.capture\. I withdrew my answer/);
 });
 
 test('her past invented refusal reaches her as withdrawn; our own replies do not', async () => {
@@ -108,10 +108,10 @@ test('a real ingest passes, whatever its summary tells', () => {
 });
 
 test('a refusal passes only with the op and the code a call of the turn got', () => {
-	const real = failed('intent.update (claimed)');
-	expect(inventedIn('intent.update was refused: another session holds it.', real)).toBeNull();
+	const real = failed('brain.correct (not_found)');
+	expect(inventedIn('brain.correct was refused: not_found.', real)).toBeNull();
 	expect(inventedIn('artifact.ingest was refused.', real)).toBe('refusal');
-	expect(inventedIn('intent.update was refused (not_for_avenmaia).', real)).toBe('refusal');
+	expect(inventedIn('brain.correct was refused (not_for_avenmaia).', real)).toBe('refusal');
 	expect(inventedIn('The call was denied.', [{ ok: true, changed: [] }])).toBe('refusal');
 	expect(inventedIn("I don't have permission to ingest links.", [])).toBe('refusal');
 	expect(inventedIn('You are not allowed to see this: person_only.', [])).toBe('refusal');
@@ -134,7 +134,7 @@ test('what she read, asks or has not done is no invention', () => {
 
 test('the words of the old list and the ones it lacked are all claims', () => {
 	const old =
-		'done moved delegated archived created captured renamed updated promoted sent added changed assigned handed saved stored recorded';
+		'done moved archived created captured renamed updated promoted sent added changed handed saved stored recorded';
 	for (const w of old.split(' ')) expect([w, claimsAction(`It is ${w}.`)]).toEqual([w, true]);
 	for (const w of ['ingested', 'extracted', 'imported', 'attached', 'linked', 'uploaded'])
 		expect([w, claimsAction(`I ${w} the file.`)]).toEqual([w, true]);

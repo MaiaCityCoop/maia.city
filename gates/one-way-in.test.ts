@@ -28,9 +28,7 @@ test('app links, selections and fallback routes resolve through one registry', (
 	}
 	for (const v of ['toString', 'constructor', '__proto__', 'unknown'])
 		expect(readRoute('?v=' + v).v).toBe('home');
-	expect(readRoute('?i=I-12').v).toBe('intents');
 	expect(readRoute('?r=doc').v).toBe('artifacts');
-	expect(readRoute('?s=Security')).toMatchObject({ v: 'gates', s: 'Security' });
 	expect(readRoute('?v=identities&p=author').p).toBe('author');
 	expect(readRoute('?v=brain&k=journal&m=m1')).toMatchObject({ k: 'journal', m: 'm1' });
 	const changes: string[] = [];
@@ -79,7 +77,7 @@ test('the Dashboard draws one card per app the person may open, for their role',
 	expect(admin).toEqual(APPS.map((a) => a.view));
 	const traveler = appsFor('traveler').map((a) => a.view);
 	expect(traveler).toEqual(['membership']);
-	for (const v of ['members', 'brain', 'intents', 'gates', 'artifacts', 'stories', 'inbox'])
+	for (const v of ['members', 'brain', 'artifacts', 'stories', 'inbox'])
 		expect(traveler).not.toContain(v);
 	// The cards come from the registry, never a hand-kept list.
 	const dash = read('src/lib/Dashboard.svelte');
@@ -99,7 +97,7 @@ test('the home button always leads to the Dashboard; back still works inside an 
 	// An unknown or empty ?v= lands on the Dashboard.
 	expect(page).toMatch(/: 'home',\n/);
 	// The detail views keep their back button to their app.
-	for (const f of ['IntentDetail', 'ArtifactView', 'GateView', 'StoryPage'])
+	for (const f of ['ArtifactView', 'StoryPage'])
 		expect(read(`src/lib/${f}.svelte`), f).toMatch(/back: [^\n]*\{ to: '\w+', onclick: /);
 });
 

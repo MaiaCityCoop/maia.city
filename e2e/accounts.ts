@@ -68,106 +68,14 @@ export async function liveOp(page: Page, name: string, input: object) {
 	);
 }
 
-function policyFixture() {
-	const id = crypto.randomUUID(),
-		digest = 'a1b2c3d4' + 'a'.repeat(56);
-	return {
-		id,
-		digest,
-		base: 'b'.repeat(40),
-		runner: 'c'.repeat(40),
-		policy: 'd'.repeat(64),
-		mode: 'tool',
-		checks: 400,
-		about: {
-			intent: { name: 'I-7', title: 'A faster runner', description: 'It measures in parallel.' },
-			tool: 'f'.repeat(40)
-		}
-	};
-}
-
-// What the owner reads before signing: words first, the complete hashes one tap away.
-async function readPolicy(page: Page, policy: ReturnType<typeof policyFixture>) {
-	const { digest } = policy;
-	const open = page.getByRole('button', { name: 'Review new delivery tool' });
-	const dialog = page.getByRole('dialog', { name: 'New delivery tool' });
-	const close = dialog.getByRole('button', { name: 'Close' });
-	await open.click();
-	await expect(dialog).toContainText('I-7 · A faster runner');
-	await expect(dialog).toContainText('The new tool runs the same 400 checks.');
-	await expect(dialog.getByRole('link', { name: 'Review diff' })).toHaveAttribute(
-		'href',
-		new RegExp(`/compare/${policy.about.tool}\\.\\.\\.${policy.runner}$`)
-	);
-	// The hashes are one tap away and complete.
-	await expect(dialog.getByText(digest, { exact: true })).toBeHidden();
-	await dialog.getByText('Technical details · code a1b2 c3d4').click();
-	for (const hash of [digest, policy.policy, policy.base, policy.runner, policy.about.tool])
-		await expect(dialog.getByText(hash, { exact: true })).toBeVisible();
-	await close.click();
-}
-
-// Exercise the real browser passkey prompt against synthetic policy operations only.
-export async function reviewPolicy(page: Page) {
-	const policy = policyFixture();
-	const { id, digest } = policy;
-	let failure: 'challenge' | 'lost' | 'receipt' | null = null;
-	let signed = false;
-	// The board reads what is waiting on its own clock, so only the owner's steps are counted.
-	const steps: string[] = [];
-	const route = '**/api/op/policy.*';
-	await page.route(route, async (r) => {
-		const req = r.request();
-		const name = req.url().split('.').at(-1)!;
-		if (name === 'pending') return r.fulfill({ json: signed ? null : policy });
-		steps.push(name);
-		if (name === 'challenge') {
-			expect(req.postDataJSON()).toEqual({ id, digest });
-			return r.fulfill({
-				json: {
-					digest: failure === 'challenge' ? policy.policy : digest,
-					challenge: Buffer.alloc(32, 7).toString('base64url'),
-					rpId: 'localhost',
-					userVerification: 'required'
-				}
-			});
-		}
-		expect(name).toBe('sign');
-		expect(req.postDataJSON()).toMatchObject({
-			id,
-			response: { type: 'public-key', response: { signature: expect.any(String) } }
-		});
-		if (failure === 'lost') return r.abort();
-		signed = !failure;
-		await r.fulfill({ json: { receipt: (failure ? 'x' : 'f').repeat(64) } });
-	});
-	await page.reload();
-	await readPolicy(page, policy);
-	const open = page.getByRole('button', { name: 'Review new delivery tool' });
-	const dialog = page.getByRole('dialog', { name: 'New delivery tool' });
-	const sign = dialog.getByRole('button', { name: 'Sign with passkey' });
-	const close = dialog.getByRole('button', { name: 'Close' });
-	for (failure of ['challenge', 'lost', 'receipt', null] as const) {
-		steps.length = 0;
-		await open.click();
-		await sign.click();
-		if (failure) await expect(dialog.getByRole('alert')).toBeVisible();
-		else await expect(dialog.getByRole('status')).toContainText('Signed.');
-		await expect(sign).toHaveCount(0);
-		expect(steps).toEqual(failure === 'challenge' ? ['challenge'] : ['challenge', 'sign']);
-		await close.click();
-	}
-	await expect(open).toHaveCount(0);
-	await page.unroute(route);
-}
-
 export async function checkEnvironments(alice: Page, bob: Page, run: string) {
-	// A traveler can neither read nor write intents and artifacts through the API.
+	// A traveler can neither read nor write artifacts, members or the brain through the API.
 	const statuses = [
-		(await liveOp(bob, 'intent.create', { title: 'sneaky' })).status,
-		(await liveOp(bob, 'intent.list', {})).status,
-		(await liveOp(bob, 'intent.live', {})).status,
-		(await liveOp(bob, 'artifact.library', {})).status
+		(await liveOp(bob, 'artifact.add', { kind: 'other', title: 'sneaky', url: 'https://x.org/' }))
+			.status,
+		(await liveOp(bob, 'artifact.library', {})).status,
+		(await liveOp(bob, 'members.list', {})).status,
+		(await liveOp(bob, 'brain.summary', {})).status
 	];
 	expect(statuses).toEqual([403, 403, 403, 403]);
 

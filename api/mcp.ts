@@ -7,10 +7,10 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import * as z from 'zod';
 import { getAdapters, type Runtime } from './adapters';
 import { config } from './config';
-import { projectOf } from './brain';
-import { claimCues, connectText } from './mcp-brief';
+import { projectOf, renderWake, type Wake } from './brain';
+import { instructions as baseInstructions } from './instructions';
 import type { User } from './identity';
-import { EACH_MAX, executeOps, searchOps } from './agent-tools';
+import { EACH_MAX, executeOps, runCall, searchOps } from './agent-tools';
 import { EXECUTE_DESCRIPTION, SEARCH_DESCRIPTION } from './tool-descriptions';
 
 // I-171: compact JSON; indentation added about a third to every answer.
@@ -18,7 +18,7 @@ const text = (value: unknown) => ({
 	content: [{ type: 'text' as const, text: JSON.stringify(value) }]
 });
 
-function server(user: User, project: string, runtime: Runtime, instructions?: string) {
+function server(user: User, runtime: Runtime, instructions?: string) {
 	const mcp = new McpServer(
 		{ name: `maia-city-${config.env}`, version: '1.0.0' },
 		instructions ? { instructions } : undefined
@@ -61,7 +61,7 @@ function server(user: User, project: string, runtime: Runtime, instructions?: st
 								.array(z.string().min(1).max(200))
 								.max(100)
 								.optional()
-								.describe('Paths to keep in the answer, such as "trace.title".')
+								.describe('Paths to keep in the answer, such as "authors.name".')
 						})
 					)
 					.min(1)
@@ -71,12 +71,7 @@ function server(user: User, project: string, runtime: Runtime, instructions?: st
 		async ({ calls }) => {
 			const r = await executeOps(user, calls, runtime);
 			if ('stoppedAt' in r) return { ...text(r), isError: true };
-			// I-279: a claimed intent's cue rides after the JSON, which stays the first block.
-			const cues = await claimCues(user, project, r.results, runtime).catch(() => []);
-			const answer = text(r);
-			return {
-				content: [...answer.content, ...cues.map((c) => ({ type: 'text' as const, text: c }))]
-			};
+			return text(r);
 		}
 	);
 	return mcp;
@@ -85,7 +80,7 @@ function server(user: User, project: string, runtime: Runtime, instructions?: st
 /**
  * Stateless streamable HTTP: a fresh server and transport per request. A session id is
  * issued at initialize (Mcp-Session-Id) but nothing is stored: clients send it back, and
- * it only says which conversation a trace record came from.
+ * it only says which conversation a call came from.
  */
 export async function handleMcp(req: Request, user: User): Promise<Response> {
 	if (req.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
@@ -96,14 +91,13 @@ export async function handleMcp(req: Request, user: User): Promise<Response> {
 	const issued = initialize && !session ? crypto.randomUUID() : null;
 	const project = projectOf(req.url);
 	const who = { ...user, session: session ?? issued };
-	// Instructions are built from live's global gates, only when a session starts; the shared
-	// brain's wake follows them (I-279, api/mcp-brief.ts).
+	// I-279: the instructions, then the shared brain's wake for the project, when a session starts.
 	const instructions = initialize ? await connectText(runtime, who, project) : undefined;
 	const transport = new WebStandardStreamableHTTPServerTransport({
 		sessionIdGenerator: undefined,
 		enableJsonResponse: true
 	});
-	await server(who, project, runtime, instructions).connect(transport);
+	await server(who, runtime, instructions).connect(transport);
 	const res = await transport.handleRequest(req);
 	if (!issued) return res;
 	const headers = new Headers(res.headers);
@@ -118,4 +112,24 @@ async function isInitialize(req: Request): Promise<boolean> {
 	return msgs.some(
 		(m) => m && typeof m === 'object' && (m as { method?: string }).method === 'initialize'
 	);
+}
+
+/** What a session is told on connect: the short static instructions, then the wake packet. */
+export async function connectText(runtime: Runtime, user: User, project: string): Promise<string> {
+	return [baseInstructions(user), await wakeBlock(user, project, runtime)]
+		.filter(Boolean)
+		.join('\n\n');
+}
+
+/** The wake packet for a new MCP session; null when the brain holds or allows nothing. */
+async function wakeBlock(user: User, project: string, runtime: Runtime): Promise<string | null> {
+	// A brain that cannot be read leaves the session unbriefed: a briefing never fails a session.
+	const w = (await runCall(user, { op: 'brain.wake', input: { project } }, runtime).catch(
+		() => null
+	)) as Wake | null;
+	try {
+		return renderWake(w, project);
+	} catch {
+		return null;
+	}
 }

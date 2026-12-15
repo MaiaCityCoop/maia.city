@@ -195,16 +195,5 @@ export const billingEventOps = [
 			"Read every Polar customer's state again and write citizenship from it, healing missed webhooks. Citizen means an active or trialing subscription to the citizen product (kept until the end of a period cancelled at its end) held by someone who finished the onboarding (I-159). Next only; elsewhere it does nothing. Returns { checked, citizens }.",
 		input: z.object({}),
 		run: (ctx) => reconcile(ctx)
-	}),
-	defineOp({
-		name: 'billing.backfill',
-		kind: 'mutation',
-		description:
-			"After billing.sync (I-150): read Polar's customers, products, subscriptions, orders and benefit grants into the mirror and write citizenship from Polar's state. Counts only.",
-		input: z.object({}),
-		run: (ctx) => {
-			if (!ctx.ports.polar) throw new OpError(400, 'billing_unavailable');
-			return reconcile(ctx);
-		}
 	})
 ];

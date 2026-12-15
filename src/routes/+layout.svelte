@@ -192,11 +192,6 @@
 		min-width: 0;
 		box-sizing: border-box;
 	}
-	/* I-48: a view that fits (the board) holds the page to the viewport, so it never scrolls. */
-	.page:has(> :global(main.fit)) {
-		height: 100dvh;
-		min-height: 0;
-	}
 	footer {
 		display: flex;
 		justify-content: flex-end;

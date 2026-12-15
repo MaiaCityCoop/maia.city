@@ -7,7 +7,6 @@ import * as z from 'zod';
 import { once, type Inbound, type Provider } from '../inbound';
 import { handleWebhook } from './billing-events';
 import { applyEvent } from './content-publish';
-import { applyDelivery } from './github-events';
 import { applyMailEvent, postmarkEvent, postmarkInbound, storeInbound } from './mail';
 import { defineOp, OpError, type OpContext } from './registry';
 import { zernioPost } from '../zernio';
@@ -16,9 +15,7 @@ import { zernioPost } from '../zernio';
 const delivery = z.object({
 	id: z.string().min(1),
 	at: z.string().nullable().default(null),
-	body: z.string(),
-	/** GitHub's x-github-event header; the other providers carry their event in the body. */
-	event: z.string().optional()
+	body: z.string()
 });
 type Delivery = z.infer<typeof delivery>;
 
@@ -67,19 +64,6 @@ const webhook = <T>(
 	});
 
 export const webhookOps = [
-	webhook(
-		'webhook.github',
-		'github',
-		"I-220: one verified GitHub delivery (the avenMAIA App's), applied once per signed body.",
-		async (ctx, d, i) => {
-			if (!d.event) throw new OpError(400, 'not_a_delivery');
-			if (d.event === 'ping') return { pong: true };
-			const event = d.event;
-			return once(ctx, i, () => applyDelivery(ctx, i.id, event, JSON.parse(i.body)), {
-				duplicate: true
-			});
-		}
-	),
 	webhook(
 		'webhook.polar',
 		'polar',

@@ -66,7 +66,7 @@ async function refusedPeople({ sql, token, post }: Next) {
 	expect(await status('/api/op/no.such_op', bo)).toBe(404);
 	expect(await status('/api/op/app.boot', bearer('made-up'))).toBe(401);
 	const admin = bearer(await token('u-sam', 'admin'));
-	expect(await status('/api/op/intent.get', admin, { intent: {} })).toBe(400);
+	expect(await status('/api/op/brain.get', admin, { id: {} })).toBe(400);
 	const agent = { agent: true, azp: 'client-1' };
 	const list = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} };
 	const accept = { accept: 'application/json, text/event-stream' };

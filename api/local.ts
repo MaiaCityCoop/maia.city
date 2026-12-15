@@ -78,7 +78,7 @@ export async function startLocal(opts: {
 	);
 	const adapters = getAdapters();
 	const { migrate } = await import('./migrations');
-	// on a restored copy this only confirms every migration is there and the board is seeded
+	// on a restored copy this only confirms every migration is there and the seed applied
 	await migrate(adapters.db.pool, { accounts, seed: true, log: opts.log ?? (() => {}) });
 	if (snapshot && !restored) {
 		const tar = Buffer.from(await (await pglite.dumpDataDir('none')).arrayBuffer());

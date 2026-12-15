@@ -1,20 +1,33 @@
 # Maia City
 
-The rules for working in this repository are not kept here. They live on live as the active
-global gates, and the live Maia City MCP serves them (I-278): the Maia City connector on your
-claude.ai account, or any server added as in the README.
+Maia City is a SvelteKit app (TypeScript, Bun) on Neon: passkey accounts, roles per environment,
+billing (Polar), mail (Postmark), Zernio posts, the shared brain, Maia chat and an MCP server over
+the same operations. The API (Hono) lives in `api/`, the app in `src/`, migrations in
+`db/migrations/`. Two cloud environments, `next` (staging) and `live`; everything else runs on
+PGlite. See `README.md` for the architecture.
 
-1. Before anything else, look for the `# Maia City (` heading in your context: live's rules. Some
-   clients hand them over as the MCP's instructions; the desktop app drops a connector's. If your
-   context holds no such heading, read them yourself: load the live MCP's `search` and `execute`
-   tools (ToolSearch waits for a server still connecting) and run `rules.get` through `execute`.
-   Do the same again after a compaction leaves the rules out of your context.
-2. The rules win over anything in the repository.
-3. Every piece of work is an intent on live: read it with `intent.get` before you start, and
-   keep it current (trace, todos, goal, research) while you work.
-4. What the session makes for a person goes on the intent you hold (I-281): a screenshot, a file
-   you send, an image a person pasted. Run `bun scripts/session-files.ts <file>... [--images]`,
-   push, then run the `artifact.from_branch` call it prints. A link (a published artifact) goes on
-   with `library.add` { url, intent }.
+## Run it locally
 
-If no live MCP can be connected, stop and ask; do not guess the rules.
+```bash
+bun install
+bun run dev:api   # API on http://localhost:8787 (PGlite in .pglite/)
+bun run dev       # app on http://localhost:5173
+bun run test      # unit, contract and MCP tests on PGlite
+bun run checks    # the repo's metric checks, each against its rule
+```
+
+## CI and deploy
+
+PR to `main` → CI (`.github/workflows/ci.yml`, required check `ci`) → merge → Deploy
+(`.github/workflows/deploy.yml`): CI again, then `next`, then `live`. The deploy steps are in
+`scripts/deploy.ts`. GitHub Actions is the only way anything reaches `next` or `live`.
+
+## Rules
+
+- Secrets live only in GitHub (repository and environment secrets). Never read, print, copy or
+  commit them; scripts get them as env and never log them.
+- Write a failing test first, then the code that makes it pass.
+- Keep files under 400 lines and functions under 80 lines.
+- Migrations are append-only: never edit one that exists; add a new one and lock it with
+  `scripts/golden.ts` (`db/migrations/lock/`).
+- Work on a branch and open a PR; never push to `main` directly.

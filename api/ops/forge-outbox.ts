@@ -1,15 +1,9 @@
-// The adapter registry owns routing and budgets. A drain leases only matching
-// writes, with the delivery path first. Unrecognized rows stay for reconciliation.
+// I-249: the one outbox. Every write to an outside service is a row here first; a drain sends what
+// waits, each adapter (api/outbox) under its own budget. Unrecognized rows stay for reconciliation.
 import {
-	BUDGET,
 	type AdapterName,
 	adapterOf as serviceOf,
 	ROUTES,
-	VALID_REQUEST,
-	PENDING_WRITE,
-	FIRST_KINDS,
-	COMMITTED_KINDS,
-	KEPT_KINDS,
 	failureOf,
 	kindSpec,
 	OUTBOX,
@@ -17,13 +11,10 @@ import {
 	type Write
 } from '../outbox';
 import { log } from '../log';
-import { inTransaction } from './tx';
 import { OpError, type OpContext } from './registry';
-import { appendTrace } from './trace';
 
 export type { Write };
 
-export { BUDGET };
 type Service = AdapterName;
 /** How long a row a drain took stays its own before another drain may take it. */
 const LEASE_S = 60;
@@ -47,16 +38,12 @@ type Row = {
 };
 
 const routes = JSON.stringify(ROUTES);
-// Retired kinds, conflicting envelopes and prior reservations stay pending for reconciliation.
-const available = (prefix: '' | 'o.' | 'forge_outbox.' = '') =>
-	`${prefix}task IS NULL AND ${prefix}error IS DISTINCT FROM 'stale_before_send' AND coalesce(${prefix}error,'') NOT LIKE 'unconfirmed%'`;
-export const AVAILABLE = available();
-const LEASE_AVAILABLE = available('o.');
-const ELIGIBLE = `${AVAILABLE} AND body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter AND ${VALID_REQUEST}`;
-const PENDING_KEY = `ON CONFLICT (key) WHERE ${PENDING_WRITE}`;
-const SAME_ROUTE = `${available('forge_outbox.')} AND forge_outbox.adapter=excluded.adapter
- AND forge_outbox.kind=excluded.kind AND forge_outbox.body->>'kind'=excluded.kind
- AND (excluded.kind <> ALL($5::text[]) OR forge_outbox.body=excluded.body)`;
+/** A row whose kind its stored adapter still sends; any other stays pending for reconciliation. */
+const ELIGIBLE = `body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter`;
+/** Matches the partial unique index forge_outbox_pending: one unsent write per key. */
+const PENDING_KEY = 'ON CONFLICT (key) WHERE sent_at IS NULL';
+const SAME_ROUTE = `forge_outbox.adapter=excluded.adapter AND forge_outbox.kind=excluded.kind
+ AND forge_outbox.body->>'kind'=excluded.kind`;
 /** Whether this environment can send to the service at all. */
 const reachable = async (ctx: OpContext, s: Service) =>
 	Object.hasOwn(OUTBOX, s) && ((await outboxAdapter(s).reachable?.(ctx)) ?? true);
@@ -73,25 +60,6 @@ const refusal = (ctx: OpContext, out: Service[]) =>
 	out.length && ctx.env === 'live'
 		? new OpError(400, `adapter_unreachable: ${out.join(', ')}`)
 		: null;
-
-/**
- * Whether this kind can be sent from here. On live an unreachable service leaves a trace and
- * throws, so call it before opening a transaction that the error would roll back.
- */
-export async function canSend(ctx: OpContext, w: Pick<Write, 'kind'>): Promise<boolean> {
-	const out = await unreachable(ctx, [w as Write]);
-	const error = refusal(ctx, out);
-	if (!error) return !out.length;
-	log('error', 'outbox.unreachable', { kind: w.kind, error });
-	await appendTrace(ctx, {
-		about: [],
-		kind: 'note',
-		outcome: 'fail',
-		subject: `outbox:${out[0]}`,
-		title: `A ${w.kind} write was refused: live cannot reach ${out[0]}`
-	});
-	throw error;
-}
 
 /** An actor's step whose effects live cannot send fails and waits. Its step record says why. */
 export async function failClosed<
@@ -145,7 +113,7 @@ export async function enqueue(
 	const recorded = await q(
 		`INSERT INTO forge_outbox (key, kind, adapter, body, reply)
 		 SELECT k, kind, adapter, body, reply
-		 FROM unnest($1::text[], $2::text[], $3::text[], $4::jsonb[], $6::jsonb[])
+		 FROM unnest($1::text[], $2::text[], $3::text[], $4::jsonb[], $5::jsonb[])
 		   AS u(k, kind, adapter, body, reply)
 		 ${PENDING_KEY}
 		 DO UPDATE SET body = excluded.body, reply = coalesce(excluded.reply, forge_outbox.reply)
@@ -155,38 +123,12 @@ export async function enqueue(
 			ws.map((w) => w.write.kind),
 			ws.map((w) => serviceOf(w.write.kind)),
 			ws.map((w) => JSON.stringify(w.write)),
-			COMMITTED_KINDS,
 			ws.map((w) => (w.reply ? JSON.stringify(w.reply) : null))
 		]
 	);
 	// A fenced effect was never queued. Actor traces must agree with the database.
 	const keys = new Set(recorded.map((r) => r.key));
 	return ws.filter((w) => keys.has(keyOf(w.write)));
-}
-
-/** Queue under the caller's claim. Commit the request before external PR delivery. */
-export async function queue(ctx: OpContext, w: Write): Promise<string | null> {
-	if (!(await canSend(ctx, w))) return null;
-	const [row] = await ctx.db.query<{ id: string }>(
-		`INSERT INTO forge_outbox (key, kind, adapter, body) VALUES ($1, $2, $3, $4::jsonb)
-		 ${PENDING_KEY} DO UPDATE SET body = excluded.body WHERE ${SAME_ROUTE}
-		 RETURNING id`,
-		[keyOf(w), w.kind, serviceOf(w.kind), JSON.stringify(w), COMMITTED_KINDS]
-	);
-	return row?.id ?? null;
-}
-export async function flush(ctx: OpContext, id: string | null): Promise<Sent> {
-	if (!id) return 'none';
-	await drain(ctx);
-	const [after] = await ctx.db.query<{ sent: boolean }>(
-		"SELECT sent_at IS NOT NULL AS sent FROM forge_outbox WHERE id = $1 AND error IS DISTINCT FROM 'stale_before_send'",
-		[id]
-	);
-	return !after ? 'none' : after.sent ? 'sent' : 'queued';
-}
-
-export async function send(ctx: OpContext, w: Write): Promise<Sent> {
-	return flush(ctx, await queue(ctx, w));
 }
 
 /**
@@ -281,7 +223,6 @@ async function record(ctx: OpContext, sent: Delivered[], failed: Failed[]) {
 			   UPDATE forge_outbox o SET sent_at = now(), error = NULL, parked_at = NULL
 			   FROM unnest($1::uuid[], $2::jsonb[], $3::jsonb[]) AS s(id, body, result)
 			   WHERE o.id = s.id AND o.body = s.body AND o.sent_at IS NULL
- AND o.task IS NULL AND o.error IS DISTINCT FROM 'stale_before_send'
 			   RETURNING o.key, o.reply, s.result)
 			 INSERT INTO actor_message (id, kind, key, type, payload, cause, correlation)
 			 SELECT r.id, reply->>'kind', reply->>'key', reply->>'type',
@@ -303,7 +244,7 @@ async function record(ctx: OpContext, sent: Delivered[], failed: Failed[]) {
 			     parked_at = CASE WHEN f.park THEN now()
 			                      WHEN f.error LIKE 'waits:%' THEN o.parked_at END
 			 FROM unnest($1::uuid[], $2::text[], $3::int[], $4::bool[]) AS f(id, error, wait, park)
-			 WHERE o.id = f.id AND o.sent_at IS NULL AND ${LEASE_AVAILABLE}`,
+			 WHERE o.id = f.id AND o.sent_at IS NULL`,
 			[
 				failed.map((f) => f.id),
 				failed.map((f) => f.error),
@@ -313,10 +254,7 @@ async function record(ctx: OpContext, sent: Delivered[], failed: Failed[]) {
 		);
 }
 
-/**
- * Sends one service's due writes, the merge path first (I-402) and then oldest first, as far as its
- * budget allows; up to max.
- */
+/** Sends one service's due writes, oldest first, as far as its budget allows; up to max. */
 async function drainService(ctx: OpContext, s: Service, max: number) {
 	const n = Math.min(max, await room(ctx, s));
 	const rows = n
@@ -324,15 +262,13 @@ async function drainService(ctx: OpContext, s: Service, max: number) {
 				`UPDATE forge_outbox SET not_before = now() + make_interval(secs => $3)
 				 WHERE id IN (SELECT id FROM forge_outbox
 				              WHERE sent_at IS NULL AND ${ELIGIBLE} AND not_before <= now() AND adapter = $4
- AND kind <> ALL($6::text[])
-				              ORDER BY kind = ANY($5::text[]) DESC, seq LIMIT $2 FOR UPDATE SKIP LOCKED)
+				              ORDER BY seq LIMIT $2 FOR UPDATE SKIP LOCKED)
 				 RETURNING id, kind, body, attempts, seq::float8 AS seq`,
-				[routes, n, LEASE_S, s, FIRST_KINDS, inTransaction(ctx) ? COMMITTED_KINDS : []]
+				[routes, n, LEASE_S, s]
 			)
 		: [];
-	// RETURNING keeps no order: as they were taken, the merge path first, then oldest first.
-	const first = (r: Row) => (FIRST_KINDS.includes(r.kind) ? 0 : 1);
-	rows.sort((a, b) => first(a) - first(b) || a.seq - b.seq);
+	// RETURNING keeps no order: oldest first, as they were taken.
+	rows.sort((a, b) => a.seq - b.seq);
 	const done = await deliverAll(ctx, rows);
 	await record(ctx, done.sent, done.failed);
 	return done;
@@ -343,7 +279,7 @@ async function drainService(ctx: OpContext, s: Service, max: number) {
  * each. Each row is taken under a short lease, so two drains never send the same row. Says what it
  * did and what waits.
  */
-export async function drain(ctx: OpContext, max = 20) {
+async function drain(ctx: OpContext, max = 20) {
 	const done = { sent: 0, failed: 0 };
 	for (const s of Object.keys(OUTBOX) as Service[]) {
 		if (!(await reachable(ctx, s))) continue;
@@ -371,12 +307,12 @@ export async function pendingOutbox(ctx: OpContext) {
 	};
 }
 
+/** The most rows one service sends in one pass of the engine. */
+const PASS_MAX = 60;
+
 /** The drain of the engine's pass on Neon's schedule: sends what waits, forgets sent rows after a day. */
 export async function drainJob(ctx: OpContext) {
-	const done = await drain(ctx, BUDGET.perMinute);
-	await ctx.db.query(
-		`DELETE FROM forge_outbox WHERE sent_at < now() - interval '1 day' AND kind <> ALL($1::text[])`,
-		[KEPT_KINDS]
-	);
+	const done = await drain(ctx, PASS_MAX);
+	await ctx.db.query(`DELETE FROM forge_outbox WHERE sent_at < now() - interval '1 day'`);
 	return done;
 }

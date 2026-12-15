@@ -7,7 +7,7 @@
 	import AsideMeta from './shell/AsideMeta.svelte';
 	import AsideNav from './shell/AsideNav.svelte';
 	import { useShell } from './shell/slots.svelte';
-	import { subtypeLabel } from './intents.svelte';
+	import { subtypeLabel } from './artifacts';
 	import {
 		KIND_LABEL,
 		KINDS,

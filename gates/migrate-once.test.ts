@@ -39,11 +39,6 @@ test('the second in-memory start restores the migrated state and replays no migr
 		`SELECT version FROM schema_migrations WHERE scope = 'env' ORDER BY version`
 	);
 	expect(rows.map((r) => r.version)).toEqual([...envFiles].sort());
-	// the seed is part of the restored state: the board is not empty
-	const { rows: intents } = await second.pool.query<{ n: number }>(
-		'SELECT count(*)::int AS n FROM intent'
-	);
-	expect(intents[0].n).toBeGreaterThan(0);
 	await second.local.stop();
 	stop = async () => {};
 });

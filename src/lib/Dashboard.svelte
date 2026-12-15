@@ -6,7 +6,6 @@
 	import { op, query } from './data.svelte';
 	import { appsFor, type AppView } from './apps';
 	import Icon from './Icon.svelte';
-	import { COLUMN_LABEL as INTENT_LABEL, COLUMNS as INTENT_COLUMNS } from './stages';
 	import { COLUMNS, type Column } from '../../api/shared';
 	import { COLUMN_LABEL } from './stories-view';
 
@@ -14,11 +13,8 @@
 	const apps = $derived(appsFor(role));
 
 	type Summary = {
-		intents: Record<string, number>;
 		/** I-75: by what they point at, as the Artifacts page groups them. */
 		artifacts: Record<'file' | 'link', number>;
-		trace: number;
-		gates: number;
 		/** I-139: stories by the column they sit in, and the posts that are live. */
 		stories: { columns: Record<Column, number>; posted: number };
 	};
@@ -28,19 +24,13 @@
 	);
 	const s = $derived(dashboard.value);
 
-	const sum = (o: Record<string, number> | undefined, keys?: string[]) =>
-		Object.entries(o ?? {})
-			.filter(([k]) => !keys || keys.includes(k))
-			.reduce((n, [, v]) => n + v, 0);
-	/** In flight: every stage before live. */
-	const FLIGHT = INTENT_COLUMNS.filter((st) => st !== 'live');
+	const sum = (o: Record<string, number> | undefined) =>
+		Object.values(o ?? {}).reduce((n, v) => n + v, 0);
 
 	/** The card's live figure: a number and what it counts; null where the app has none yet. */
 	function figure(view: AppView): { n: number; unit: string } | null {
 		if (!s) return null;
-		if (view === 'intents') return { n: sum(s.intents, FLIGHT), unit: 'in flight' };
 		if (view === 'artifacts') return { n: sum(s.artifacts), unit: 'artifacts' };
-		if (view === 'gates') return { n: s.gates, unit: 'gates' };
 		if (view === 'stories')
 			return { n: sum(s.stories.columns), unit: `stories · ${s.stories.posted} live` };
 		return null;
@@ -68,16 +58,7 @@
 			<span class="eyebrow"><Icon name={app.icon} size={14} /> {app.group}</span>
 			<span class="title">{app.title}</span>
 			<span class="line text-item">{app.line}</span>
-			{#if app.size === 'feature' && app.view === 'intents'}
-				<span class="strip">
-					{#each INTENT_COLUMNS as st (st)}
-						<span class="cell radius-sm" data-state={st}>
-							<span class="n">{s ? (s.intents[st] ?? 0) : '—'}</span>
-							<span class="lbl tracking-button">{INTENT_LABEL[st]}</span>
-						</span>
-					{/each}
-				</span>
-			{:else if app.size === 'feature' && app.view === 'stories'}
+			{#if app.size === 'feature' && app.view === 'stories'}
 				<span class="strip">
 					{#each COLUMNS as c (c)}
 						<span class="cell radius-sm" data-column={c}>

@@ -1,16 +1,14 @@
-// G (I-210) The actor engine, its outbox and the claims hold their invariants under seeded chaos.
-// Tests run one interleaving; this drives the real code (api/ops/actors.ts, api/ops/forge-outbox.ts,
-// the claim ops) through many, each from a seed: passes running at once, sends, timers, handlers that
+// G (I-210) The actor engine and its outbox hold their invariants under seeded chaos.
+// Tests run one interleaving; this drives the real code (api/ops/actors.ts, api/ops/forge-outbox.ts)
+// through many, each from a seed: passes running at once, sends, timers, handlers that
 // fail, crashes inside a step's transaction or between a drain's send and its record, duplicate
 // writes, refused sends and time jumps. After every action and at the end it checks what
-// models/ActorEngine.tla and models/Claims.tla promise:
+// models/ActorEngine.tla promises:
 //   - one instance handles its messages in the order they were sent, each to its end once;
 //   - a step commits its state, its effects and its record together, or nothing (no lost message,
 //     no state without its step, no handled step without its effect in the outbox);
 //   - the service gets a write once, unless a drain died after sending it (at least once);
 //   - every effect's answer comes back once, and everything sent is handled once the chaos stops;
-//   - a lease is held by one session; claim, heartbeat, release and edits are accepted exactly when
-//     the model says, and a takeover always raises the fencing token.
 // A seed that ever fails is kept in REGRESSIONS and runs first.
 import { beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';
@@ -25,7 +23,7 @@ const SEEDS = [...REGRESSIONS, ...Array.from({ length: 24 }, (_, i) => 1000 + i)
 const ACTIONS = 60;
 
 const admin: User = { id: 'u-sim', name: 'Sim', role: 'admin', liveRole: 'admin', agent: false };
-const { provide, run, sql, ctx } = useLocal('gate-actor-sim', { as: admin });
+const { provide, sql, ctx } = useLocal('gate-actor-sim', { as: admin });
 
 let engine: typeof import('../api/ops/actors');
 
@@ -303,87 +301,4 @@ async function simulate(seed: number) {
 
 test('the engine and its outbox keep their invariants through seeded interleavings and crashes', async () => {
 	for (const seed of SEEDS) await simulate(seed);
-}, 240_000);
-
-// ---- claims and leases ----------------------------------------------------------------------------
-
-const session = (s: string): User =>
-	({ ...admin, id: `u-${s}`, name: s, agent: true, client: 'sim', session: s }) as User;
-
-test('claims and leases: one holder, fenced tokens, accepted exactly when the model says', async () => {
-	for (const seed of SEEDS) {
-		const r = rng(seed);
-		const i = (await run('intent.create', { title: `Claimed by seed ${seed}` })) as {
-			id: string;
-		};
-		// The model (models/Claims.tla): who holds, with which token, and whether the lease runs.
-		const m = { holder: null as string | null, token: 0, live: false };
-		const mine = new Map<string, number>();
-		const sessions = ['s1', 's2', 's3'];
-		const ok = (p: Promise<unknown>) =>
-			p.then(
-				(v) => ({ ok: true as const, v }),
-				(e: Error) => ({ ok: false as const, e: e.message })
-			);
-		/** One action of session s, checked against the model; answers nothing. */
-		const act = async (s: string, what: string, where: object) => {
-			if (what === 'expire') {
-				await sql(
-					`UPDATE claim SET expires_at = now() - interval '1 second' WHERE intent_id = $1`,
-					[i.id]
-				);
-				m.live = false;
-				return;
-			}
-			if (what === 'claim') {
-				const got = await ok(run('intent.claim', { intent: i.id }, session(s)));
-				const want = m.holder === null || !m.live || m.holder === s;
-				expect({ ...where, ok: got.ok }).toEqual({ ...where, ok: want });
-				if (!got.ok) return;
-				const token = (got.v as { claim: { token: number } }).claim.token;
-				// A renewal keeps the token; a takeover raises it (fencing).
-				const kept = m.holder === s && m.live;
-				if (m.token)
-					expect({ ...where, token }).toEqual({ ...where, token: kept ? m.token : m.token + 1 });
-				Object.assign(m, { holder: s, token, live: true });
-				mine.set(s, token);
-				return;
-			}
-			if (what === 'edit') {
-				const edit = run('intent.update', { intent: i.id, goal: `edit by ${s}` }, session(s));
-				const got = await ok(edit);
-				const want = !(m.holder !== null && m.live && m.holder !== s);
-				expect({ ...where, ok: got.ok }).toEqual({ ...where, ok: want });
-				return;
-			}
-			const token = mine.get(s) ?? 1;
-			if (what === 'heartbeat') {
-				const got = await ok(run('intent.heartbeat', { intent: i.id, token }, session(s)));
-				// A lapsed lease nobody took over may be renewed: the token proves nothing happened.
-				const want = m.holder === s && m.token === token;
-				expect({ ...where, ok: got.ok }).toEqual({ ...where, ok: want });
-				if (got.ok) m.live = true;
-				return;
-			}
-			const got = await ok(run('intent.release', { intent: i.id, token }, session(s)));
-			const want = m.holder === s && m.token === token && m.live;
-			expect({ ...where, ok: got.ok }).toEqual({ ...where, ok: want });
-			if (got.ok) Object.assign(m, { holder: null, live: false });
-		};
-		for (let a = 0; a < ACTIONS; a++) {
-			const s = r.pick(sessions);
-			const what = r.pick(['claim', 'claim', 'heartbeat', 'release', 'edit', 'expire']);
-			const where = { seed, a, s, what };
-			await act(s, what, where);
-			// One holder: the database agrees with the model about who holds a running lease.
-			const [c] = await sql(
-				`SELECT holder, expires_at > now() AS live FROM claim WHERE intent_id = $1`,
-				[i.id]
-			);
-			expect({ ...where, live: (c?.live && c.holder) || null }).toEqual({
-				...where,
-				live: (m.live && m.holder) || null
-			});
-		}
-	}
 }, 240_000);

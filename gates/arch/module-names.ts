@@ -5,7 +5,7 @@
 //   count. The one approved exception: api/fn.ts, whose default export is what Neon Functions runs
 //   (api/index.ts's went with I-206);
 // - a file name that breaks the pattern (rule 49): .ts and .tsx in kebab-case (dotted parts allowed,
-//   as in intents.svelte.ts or x.test.ts) or SvelteKit's +page/+layout/+server; .svelte in PascalCase
+//   as in data.svelte.ts or x.test.ts) or SvelteKit's +page/+layout/+server; .svelte in PascalCase
 //   or SvelteKit's +page/+layout;
 // - a test placed where nothing runs it (rule 49): *.test.ts only under test/ or gates/ (bun test),
 //   *.spec.ts only under e2e/ (Playwright), a mod's *.test.tsx only beside its hooks (Claude Code).

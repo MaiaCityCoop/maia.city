@@ -5,12 +5,9 @@
 // profile page's one rename field (src/lib/RenameField.svelte, I-236: Samuel 2026-12-09, rename
 // yourself and your passkeys) and the inbox's one search field (src/lib/MailSearch.svelte, I-370:
 // Samuel 2026-12-10, no inputs other than search) are the only places allowed to take input.
-// src/lib/AnswerField.svelte is the one field for an answer in one's own words to a question an agent
-// asked on the board (I-459: Samuel 2026-12-14, answer agents' questions on the board).
 // The rule is == 0.
 import { files, text } from './arch/lib';
 const ALLOWED = new Set([
-	'src/lib/AnswerField.svelte',
 	'src/lib/Auth.svelte',
 	'src/lib/EmailLevel.svelte',
 	'src/lib/MaiaChat.svelte',

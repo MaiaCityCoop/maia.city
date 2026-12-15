@@ -1,4 +1,4 @@
-// I-308: the one door for webhooks. Each provider proves a request its own way (GitHub and Zernio
+// I-308: the one door for webhooks. Each provider proves a request its own way (Zernio
 // an HMAC of the body, Polar Standard Webhooks, Postmark the basic auth its sync set), but what
 // follows is one rule for all: the duplicate key comes only from what the provider signed, a signed
 // time must fall within one window, and each key applies once, remembered far longer than the
@@ -9,12 +9,11 @@ import { TOLERANCE_S, verifyWebhook } from './billing';
 import { isPostmark } from './mail';
 import { webhookSecret } from './ops/billing';
 import { claimDelivery, forgetDelivery, KEEP_DAYS } from './ops/inbound-delivery';
-import { verifyGithub } from './ops/github-events';
 import type { OpContext } from './ops/registry';
 import { credential } from './services';
 import { verifySignature } from './zernio';
 
-export type Provider = 'github' | 'zernio' | 'polar' | 'postmark';
+export type Provider = 'zernio' | 'polar' | 'postmark';
 
 /** A request its provider proved: its key (signed content only), its signed time, its raw body. */
 export type Inbound = { provider: Provider; id: string; at: Date | null; body: string };
@@ -38,8 +37,8 @@ function zernioId(body: string): string | null {
 
 /**
  * The provider's proof, checked on the raw body before anything is read; null when it fails, the
- * key is missing or a signed time is outside the window. GitHub and Postmark sign no key of their
- * own (GitHub's delivery header is outside the signature), so theirs is the body's digest.
+ * key is missing or a signed time is outside the window. Postmark signs no key of its
+ * own, so its is the body's digest.
  */
 export async function verifyInbound(
 	ctx: OpContext,
@@ -51,10 +50,7 @@ export async function verifyInbound(
 	const body = await req.text();
 	let id: string | null = null;
 	let at: Date | null = null;
-	if (provider === 'github') {
-		if (verifyGithub(credential('githubWebhook'), body, h('x-hub-signature-256')))
-			id = digest(body);
-	} else if (provider === 'zernio') {
+	if (provider === 'zernio') {
 		const secret = credential('zernioWebhook') ?? '';
 		if (verifySignature(secret, body, h('x-zernio-signature'))) id = zernioId(body);
 	} else if (provider === 'polar') {

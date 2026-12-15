@@ -1,14 +1,12 @@
 <script lang="ts">
 	// avenMAIA's steps as chips (I-33, I-38): the real ops a step runs, each with a short summary of
-	// its input, and the intents it touched as links. Split out of MaiaChat.svelte (I-235, G-128).
+	// its input. Split out of MaiaChat.svelte (I-235, G-128).
 	import { describeCall } from './maia-calls.ts';
 
 	/** ok is undefined while the step runs. */
 	type Step = { tool: string; input: string; ok?: boolean };
 
-	let { steps, onIntent }: { steps: Step[]; onIntent: (name: string) => void } = $props();
-	/** Intent names an execute step touched, for the chips. */
-	const intentsIn = (s: Step) => [...new Set(s.input.match(/I-\d+/g) ?? [])];
+	let { steps }: { steps: Step[] } = $props();
 </script>
 
 <div class="steps">
@@ -25,9 +23,6 @@
 				{/if}
 			</span>
 		{/each}
-		{#each intentsIn(s) as name (name)}
-			<button type="button" class="chip link text-xs" onclick={() => onIntent(name)}>{name}</button>
-		{/each}
 	{/each}
 </div>
 
@@ -43,10 +38,6 @@
 		background: var(--card-2);
 		color: var(--muted);
 		border: 0;
-	}
-	.chip.link {
-		cursor: pointer;
-		color: var(--navy);
 	}
 	.chip.failed {
 		color: var(--red);

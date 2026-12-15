@@ -1,138 +1,106 @@
 name: CI
 
-# Everything below runs on PGlite: no cloud database needed.
+# Everything below runs on PGlite: no cloud database, no secrets. Every PR to main runs it, and
+# the deploy (deploy.yml) runs it again on each push to main before it ships. The job named `ci`
+# passes only when all others did: it is the one required check.
 on:
-  # Live's verification runs these same jobs on the composed change (verify-snapshot.yml). A PR runs
-  # them only when it changes what main itself holds: the delivery tool and the inputs it pins.
   pull_request:
     branches: [main]
-    paths:
-      - '.github/**'
-      - 'delivery/**'
-      - 'scripts/**'
-      - 'db/**'
-      - 'e2e/**'
-      - 'lean/**'
-      - 'models/**'
-      - 'test/helpers/**'
-      - 'test/golden/**'
-      - 'neon.ts'
-      - 'api/jobs.ts'
-      - 'package.json'
-      - 'bun.lock'
-  push:
-    branches: [main]
-  # I-59: GitHub's merge queue tests each PR on top of main before it lands.
-  merge_group:
-  workflow_dispatch:
   workflow_call:
-    inputs:
-      candidate: { type: string, required: true }
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  # I-96: the lanes and the end-to-end test run in two jobs at once (I-209: and the proofs); 'ci',
-  # the required check, passes only when all did.
+  # Lint, typecheck + app build, neon.ts, the unit and contract tests (PGlite), the API bundle on
+  # Node 24 and the repo's metric checks, side by side (scripts/ci-lanes.ts).
   lanes:
     runs-on: ubuntu-24.04
-    # The models take longer than all lanes together, so they get a runner of their own (I-457).
-    strategy:
-      matrix:
-        part: [lanes, model]
-    # A hung run must not hold the merge queue (I-59).
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.candidate || github.sha }}
-          persist-credentials: false
+        with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.4, no-cache: true }
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - run: bun install --frozen-lockfile
-      # I-66: the same checks as before, side by side: lint, typecheck then the app build, neon.ts
-      # (I-23), unit + adapter contract + MCP tests (PGlite), and the API bundle on Node 24.
       - name: Checks, tests and builds in parallel lanes
-        if: matrix.part == 'lanes'
         run: bun run ci:lanes
-        env:
-          MAIA_SNAPSHOT_CANDIDATE: ${{ inputs.candidate }}
-      # I-210: TLC checks the TLA+ models of the actor engine, its outbox and the claims (models/).
-      # TLC is one pinned jar, verified by SHA-256 and kept in a cache keyed on its version; the
-      # runner image brings Java, so nothing is installed at run time (G-105).
+
+  # TLC checks the TLA+ model of the actor engine (models/). TLC is one pinned jar, verified by
+  # SHA-256 and cached by its version; the runner image brings Java.
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4, no-cache: true }
+      - run: bun install --frozen-lockfile
       - name: TLC version
-        if: matrix.part == 'model'
         id: tlc
         run: echo "version=$(bun -e "console.log((await import('./scripts/tlc.ts')).TLC.version)")" >> "$GITHUB_OUTPUT"
       - name: TLC cache
-        if: ${{ matrix.part == 'model' && !inputs.candidate }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/tla
           key: tla2tools-${{ steps.tlc.outputs.version }}
-      - name: Model-check the engine, the outbox and the claims
-        if: matrix.part == 'model'
+      - name: Model-check the actor engine
         timeout-minutes: 10
         run: bun run model
 
-  # I-209: Lean checks the Ladder's proofs (lean/: the gate pass rule, the ratchet only tightens),
-  # then the differential test holds api/gates/rule.ts equal to the Lean model. The toolchain is one
-  # pinned release, verified by SHA-256 and kept in a cache keyed on its version (G-105). Its own
-  # job, beside the lanes, so it adds no wall time.
+  # Lean checks the access proofs (lean/). One pinned toolchain, verified by SHA-256 and cached
+  # by its version.
   proofs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.candidate || github.sha }}
-          persist-credentials: false
+        with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.4, no-cache: true }
-      - uses: actions/setup-node@v4
-        with: { node-version: '24' }
       - run: bun install --frozen-lockfile
       - name: Lean version
         id: lean
         run: echo "version=$(bun -e "console.log((await import('./scripts/lean.ts')).LEAN.version)")" >> "$GITHUB_OUTPUT"
       - name: Lean cache
-        if: ${{ !inputs.candidate }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/lean
           key: lean-${{ steps.lean.outputs.version }}
-      - name: Check the proofs and the differential test
+      - name: Check the access proofs
         timeout-minutes: 10
         run: bun run proofs
 
-  # Each browser suite on a runner of its own (I-458), with its own servers and database. A suite
-  # that is not named here never runs: test/snapshot-shards.test.ts holds the list to the files.
+  # Each browser suite on a runner of its own, with its own servers and database.
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
+      fail-fast: false
       matrix:
-        suite: [board, journey]
+        suite: [journey, app]
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.candidate || github.sha }}
-          persist-credentials: false
+        with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.4, no-cache: true }
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - run: bun install --frozen-lockfile
-      # I-79: no system packages at run time. The browser comes from a cache keyed on the
-      # Playwright version; the runner image already carries the libraries Chromium needs.
+      # No system packages at run time: the browser comes from a cache keyed on the Playwright
+      # version; the runner image already carries the libraries Chromium needs.
       - name: Playwright version
         id: pw
         run: echo "version=$(bun -e "console.log(require('@playwright/test/package.json').version)")" >> "$GITHUB_OUTPUT"
       - name: Browser cache
-        if: ${{ !inputs.candidate }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -143,40 +111,24 @@ jobs:
       - name: End-to-end (PGlite, two environments, passkeys, MCP)
         timeout-minutes: 12
         run: bun run test:e2e e2e/${{ matrix.suite }}.spec.ts
-      # I-21: the e2e flake did not reproduce in 30 runs; when it fails, keep its trace.
       - name: Upload e2e evidence
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-trace-${{ matrix.suite }}
           path: test-results/
-          retention-days: 1
+          retention-days: 7
 
   ci:
-    needs: [lanes, e2e, proofs]
+    needs: [lanes, model, proofs, e2e]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - name: Both passed
-        run: test "$LANES" = success && test "$E2E" = success && test "$PROOFS" = success
+      - name: All passed
+        run: test "$LANES" = success && test "$MODEL" = success && test "$PROOFS" = success && test "$E2E" = success
         env:
           LANES: ${{ needs.lanes.result }}
-          E2E: ${{ needs.e2e.result }}
+          MODEL: ${{ needs.model.result }}
           PROOFS: ${{ needs.proofs.result }}
-      # I-21: a failed end-to-end run leaves its evidence on the required check's job.
-      - name: Collect the e2e evidence
-        if: failure() && needs.e2e.result == 'failure'
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          pattern: e2e-trace-*
-          merge-multiple: true
-          path: test-results
-      - name: Upload e2e evidence
-        if: failure() && needs.e2e.result == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-test-results
-          path: test-results/
-          retention-days: 14
+          E2E: ${{ needs.e2e.result }}

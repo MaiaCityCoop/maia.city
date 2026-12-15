@@ -217,36 +217,14 @@ test('the secret is never printed, not even on failure', async () => {
 });
 
 test('the live deploy runs it once the API is deployed, with the secrets as env only', () => {
-	const host = readFileSync('delivery/deploy-host.ts', 'utf8');
-	const step = host.indexOf("'scripts/zernio-webhook.ts'");
-	const ready = host.indexOf('verifyApi(plan, env, read(active))');
-	expect(ready).toBeGreaterThan(0);
-	expect(step).toBeGreaterThan(ready);
-	expect(host.match(/'scripts\/zernio-webhook\.ts'/g)).toHaveLength(1);
-	// The site is published in one place. On live that and Zernio's check both come after the new
-	// API answered and the signature was confirmed again, and the job needs both to succeed.
-	expect(host.match(/git\(\['push'/g)).toHaveLength(1);
-	const start = host.indexOf('if (live) {', step);
-	const order = host.slice(start, host.indexOf('} else {', start));
-	expect(order.match(/await [^;]+;/g)).toEqual([
-		'await deployApi();',
-		'await confirm();',
-		'await together(publishSite(), checkZernio());'
-	]);
-	expect(host.match(/checkZernio\(\)/g)).toHaveLength(1);
-	expect(host.match(/publishSite\(\)/g)).toHaveLength(2); // here, and on next
-	const deployApi = host.slice(
-		host.indexOf('const deployApi ='),
-		host.indexOf('const checkZernio =')
+	const wf = readFileSync('.github/workflows/deploy.yml', 'utf8');
+	const step = wf.indexOf('run: bun --no-env-file scripts/zernio-webhook.ts');
+	expect(step).toBeGreaterThan(wf.indexOf('scripts/deploy.ts ship live'));
+	expect(wf.match(/scripts\/zernio-webhook\.ts/g)).toHaveLength(1);
+	const env = wf.slice(
+		step,
+		wf.indexOf('\n      - ', step) > 0 ? wf.indexOf('\n      - ', step) : undefined
 	);
-	expect(deployApi).toContain('await untilReady((active) => verifyApi(plan, env, read(active))');
-	expect(host).toMatch(
-		/for \(const part of await Promise\.allSettled\(work\)\)\s*if \(part\.status === 'rejected'\) throw part\.reason;/
-	);
-	expect(start).toBeLessThan(host.indexOf('verifyDeployment(plan, env, read(active))'));
-	expect(host.slice(step, host.indexOf('};', step))).toMatch(
-		/ZERNIO_API_KEY: secrets.ZERNIO_API_KEY,[\s\S]*ZERNIO_WEBHOOK_SECRET: secrets.ZERNIO_WEBHOOK_SECRET/
-	);
-	expect(host).toContain("['--no-env-file', 'scripts/zernio-webhook.ts']");
-	expect(host).toContain('timeout: 240000');
+	expect(env).toContain('ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}');
+	expect(env).toContain('ZERNIO_WEBHOOK_SECRET: ${{ secrets.ZERNIO_WEBHOOK_SECRET }}');
 });

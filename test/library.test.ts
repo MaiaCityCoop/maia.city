@@ -15,53 +15,33 @@ const traveler: User = {
 const local = useLocal('library', { as: admin });
 const run = (name: string, input: object = {}, user = admin) => local.run(name, input, user);
 
-test('library lists blobs and links alike, with what references them', async () => {
-	const { id: intent } = await run('intent.create', { title: 'Library' });
+test('library lists blobs and links alike', async () => {
 	const { hash } = await run('blob.put', {
 		base64: Buffer.from('# Notes\n\nHello').toString('base64'),
 		contentType: 'text/markdown'
 	});
-	const file = await run('artifact.add', {
-		intent,
-		kind: 'file',
-		title: 'notes.md',
-		blob_hash: hash
-	});
+	const file = await run('artifact.add', { kind: 'file', title: 'notes.md', blob_hash: hash });
 	const link = await run('artifact.add', {
-		intent,
 		kind: 'article',
 		title: 'https://example.com/a',
 		url: 'https://example.com/a'
 	});
-	await run('trace.append', {
-		intent,
-		kind: 'learned',
-		title: 'Read the notes',
-		artifacts: [{ kind: 'paper', title: 'Fix', url: 'https://example.com/fix' }]
-	});
 
 	const all = await run('artifact.library');
 	const kinds = all.map((r: { kind: string }) => r.kind);
-	expect(kinds).toEqual(expect.arrayContaining(['file', 'article', 'paper']));
+	expect(kinds).toEqual(expect.arrayContaining(['file', 'article']));
 	const f = all.find((r: { id: string }) => r.id === file.id);
-	expect([f.blob_type, f.blob_size, f.refs]).toEqual(['text/markdown', 14, 1]);
-	expect((await run('artifact.library', { kind: 'paper' })).length).toBe(1);
-
-	const got = await run('artifact.get', { id: link.id });
-	expect(got.referenced_by.intents.map((i: { title: string }) => i.title)).toEqual(['Library']);
-	const paper = (await run('artifact.library', { kind: 'paper' }))[0];
-	const fromTrace = await run('artifact.get', { id: paper.id });
-	expect(fromTrace.referenced_by.trace[0].title).toBe('Read the notes');
-	expect(fromTrace.referenced_by.trace[0].intent).toMatch(/^I-\d+$/);
+	expect([f.blob_type, f.blob_size]).toEqual(['text/markdown', 14]);
+	expect((await run('artifact.library', { kind: 'article' })).length).toBe(1);
 
 	await run('artifact.update', { id: link.id, title: 'Example article' });
 	expect((await run('artifact.get', { id: link.id })).title).toBe('Example article');
 
 	expect((await run('blob.text', { hash })).text).toBe('# Notes\n\nHello');
+	expect((await run('blob.url', { hash })).url).toBeString();
 
 	const summary = await run('dashboard.summary');
-	expect(summary.intents.idea).toBeGreaterThan(0);
-	expect(summary.artifacts).toEqual({ file: 1, link: 2 });
+	expect(summary.artifacts).toEqual({ file: 1, link: 1 });
 });
 
 test('the library is for admins only', async () => {

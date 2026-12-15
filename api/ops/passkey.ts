@@ -1,6 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
-// I-11, I-305: a person proves it is them, now, with their passkey: a release signature and a role
-// change (a step-up). One place reads the person's passkeys, builds the WebAuthn options for a
+// I-305: a person proves it is them, now, with their passkey: a role change (a step-up). One place reads the person's passkeys, builds the WebAuthn options for a
 // challenge and verifies the assertion, from live's own page only (I-304). Passkeys live only in
 // the account system (live).
 import { verifyAuthenticationResponse } from '@simplewebauthn/server';
@@ -76,49 +74,4 @@ export async function verifyPasskey(
 	});
 	if (!v.verified) throw new OpError(401, 'bad_signature');
 	return { key, newCounter: v.authenticationInfo.newCounter };
-}
-
-function challengeOf(digest: string, nonce: string) {
-	return createHash('sha256')
-		.update(Buffer.from(digest + nonce, 'hex'))
-		.digest('base64url');
-}
-
-export type ReviewChallenge = {
-	digest: string;
-	challenge: string | null;
-	nonce: string | null;
-	challenge_user: string | null;
-	challenge_expires: string | null;
-};
-export async function issueReview(ctx: OpContext, current: string, digest?: string) {
-	if (digest !== current) throw new OpError(400, 'stale_review');
-	const nonce = randomBytes(16).toString('hex');
-	return { ...(await passkeyOptions(ctx, challengeOf(current, nonce))), digest: current, nonce };
-}
-export async function verifyReview(
-	t: OpContext,
-	r: ReviewChallenge,
-	response: Record<string, unknown>
-) {
-	if (
-		!r.challenge ||
-		!r.nonce ||
-		r.challenge_user !== t.user.id ||
-		!r.challenge_expires ||
-		new Date(r.challenge_expires).getTime() <= Date.now() ||
-		r.challenge !== challengeOf(r.digest, r.nonce)
-	)
-		throw new OpError(400, 'no_challenge: ask for a new one');
-	const { key, newCounter } = await verifyPasskey(t, r.challenge, response, {
-		expectedOrigin: config.signOrigins
-	});
-	await one(
-		t.db.query(
-			'UPDATE passkey SET counter=$2 WHERE id=$1 AND counter=$3 AND "userId"=$4 RETURNING id',
-			[key.id, newCounter, key.counter, t.user.id]
-		),
-		'stale_passkey'
-	);
-	return key.credentialID;
 }

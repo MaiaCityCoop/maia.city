@@ -18,9 +18,7 @@ import {
 } from '../actors';
 import './billing-actor';
 import './brain-actor';
-import './rule-evals-actor';
 import './timer-actors';
-import { advance } from './advance';
 import { log } from '../log';
 import { tx } from './brain-store';
 import { drainJob, enqueue, type Exec, failClosed, keyOf } from './forge-outbox';
@@ -315,12 +313,7 @@ export async function run(
 		}
 		if (!moved) break;
 	}
-	// A delivery that cannot go on never holds back mail or billing.
-	const steps = await advance(ctx).catch((error: unknown) => {
-		log('error', 'delivery.advance_failed', { error });
-		return [];
-	});
-	return { ...counts, steps, outbox: await drainJob(ctx) };
+	return { ...counts, outbox: await drainJob(ctx) };
 }
 
 /** An instance as the view and agents read it: state, data, newest steps, what waits in its inbox. */

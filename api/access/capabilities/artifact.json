@@ -1,14 +1,10 @@
 {
 	"artifact.add": {
-		"description": "Add an artifact and link it to an intent (or to any entity, as about)",
+		"description": "Add an artifact, optionally linked to an entity (about)",
 		"groups": ["admin", "avenmaia"]
 	},
 	"artifact.author": {
 		"description": "Say who made an artifact, by its account link (I-189)",
-		"groups": ["admin", "avenmaia"]
-	},
-	"artifact.from_branch": {
-		"description": "Put a session's files on the intent it holds, read from the intent's own branch (I-281)",
 		"groups": ["admin", "avenmaia"]
 	},
 	"artifact.get": {

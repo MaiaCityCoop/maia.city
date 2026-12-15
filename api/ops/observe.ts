@@ -25,13 +25,7 @@ const withinLimit: Check = (result, input) => {
 };
 
 /** Invariants by op name, checked on every result; withinLimit applies to every op. */
-const CHECKS: Record<string, Check> = {
-	'intent.claim': (r) => {
-		const token = isObject(r) && isObject(r.claim) ? r.claim.token : undefined;
-		return [Number.isInteger(token) && (token as number) > 0, 'intent.claim.token'];
-	},
-	'intent.move': (r) => [isObject(r) && typeof r.id === 'string' && !!r.txid, 'intent.move.answer']
-};
+const CHECKS: Record<string, Check> = {};
 
 /** Checks one op's result; each broken invariant is logged and counted with the op's name. */
 export function checkResult(op: string, input: unknown, result: unknown) {

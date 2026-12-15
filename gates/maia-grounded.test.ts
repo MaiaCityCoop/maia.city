@@ -1,6 +1,6 @@
 import type { AiMessage } from '../api/ai';
-// I-55: avenMAIA never claims an action she did not run. Seen 2026-12-07: "delegate intent 52,
-// 51 and 50" got "Done ... all delegated [tools used: execute ok]" with no call made, because
+// I-55: avenMAIA never claims an action she did not run. Seen 2026-12-07: a request got
+// "Done ... all delegated [tools used: execute ok]" with no call made, because
 // past answers carried that line in her own text. What changed now comes from the ops that ran.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -14,13 +14,17 @@ const admin: User = {
 	liveRole: 'admin',
 	agent: false
 };
-const { provide, run: runOp } = useLocal('gate-grounded', {
+const {
+	provide,
+	sql,
+	run: runOp
+} = useLocal('gate-grounded', {
 	as: admin,
 	env: { REDPILL_API_KEY: 'rp-test' }
 });
 
 type Msg = { role: string; content: string | null };
-const CLAIM = 'Done, I-50, I-51 and I-52 are delegated.\n\n[tools used: search ok, execute ok]';
+const CLAIM = 'Done, all three are saved.\n\n[tools used: search ok, execute ok]';
 
 /** The model answers with `turns` in order; returns her result and what the model was sent. */
 async function chat(message: string, turns: AiMessage[]) {
@@ -36,9 +40,8 @@ async function chat(message: string, turns: AiMessage[]) {
 }
 
 test('a claim with no call reads as nothing changed, without her fake tool record', async () => {
-	const idea = await runOp('intent.create', { title: 'Not delegated' }, admin);
 	// I-85: a claim with no call is asked again once; she claims again, and nothing changed.
-	const { out } = await chat('delegate it', [
+	const { out } = await chat('remember it', [
 		{ role: 'assistant', content: CLAIM },
 		{ role: 'assistant', content: CLAIM }
 	]);
@@ -46,16 +49,15 @@ test('a claim with no call reads as nothing changed, without her fake tool recor
 	expect(out.note).toBe('Nothing was changed.');
 	expect(out.reply).not.toMatch(/tools used/i);
 	expect(out.steps).toEqual([]);
-	expect((await runOp('intent.get', { intent: idea.id }, admin)).delegate_to).toBeNull();
+	expect(await sql('SELECT 1 FROM brain_memory')).toEqual([]);
 });
 
 test('what changed is listed from the ops that ran', async () => {
-	const idea = await runOp('intent.create', { title: 'Delegate me' }, admin);
 	const calls = [
-		{ op: 'intent.get', input: { intent: idea.id } },
-		{ op: 'intent.delegate', input: { intent: idea.id, to: 'claude' } }
+		{ op: 'brain.recall', input: { query: 'kiln' } },
+		{ op: 'brain.capture', input: { text: 'The kiln fires at dawn' } }
 	];
-	const { out } = await chat('delegate it', [
+	const { out } = await chat('remember it', [
 		{
 			role: 'assistant',
 			content: null,
@@ -67,11 +69,11 @@ test('what changed is listed from the ops that ran', async () => {
 				}
 			]
 		},
-		{ role: 'assistant', content: 'Delegated.' }
+		{ role: 'assistant', content: 'Saved.' }
 	]);
-	expect(out.changes).toEqual([`intent.delegate ${idea.id}`]);
-	expect(out.note).toBe(`Changed: intent.delegate ${idea.id}.`);
-	expect(out.steps[0].changed).toEqual([`intent.delegate ${idea.id}`]);
+	expect(out.changes).toEqual([expect.stringMatching(/^brain\.capture\b/)]);
+	expect(out.note).toMatch(/^Changed: brain\.capture\b.*\.$/);
+	expect(out.steps[0].changed).toEqual(out.changes);
 });
 
 test('past turns reach the model without a tool record in her own text', async () => {
@@ -84,7 +86,7 @@ test('past turns reach the model without a tool record in her own text', async (
 	expect(sent[0].role).toBe('system');
 	expect(sent[0].content).toMatch(/from the ops that ran/);
 	expect(sent[0].content).toMatch(/1\. Nothing was changed\./);
-	expect(sent[0].content).toMatch(/\d+\. Changed: intent\.delegate /);
+	expect(sent[0].content).toMatch(/\d+\. Changed: brain\.capture\b/);
 });
 
 test('the chat shows what changed from the steps, not from her words', () => {

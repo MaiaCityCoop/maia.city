@@ -1,14 +1,21 @@
-import { sampleRuntime } from '../test/helpers/deploy-host';
 // I-133: products as code in each environment's Polar org; the webhook secret stays in that
 // environment's database; citizenship. I-150: Polar on both, next the sandbox, live production.
 import { expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { ada, useBrain } from '../test/helpers/brain';
-import { claims } from '../test/helpers/fixtures';
+import { ada } from '../test/helpers/brain';
+import { useLocal } from '../test/helpers/local';
+import { runtime, TARGETS } from '../scripts/deploy';
+/** What the deploy hands the function, each secret set to <env>-test-<its name on the function>. */
+const sampleRuntime = (env: 'live' | 'next') =>
+	runtime(
+		env,
+		Object.fromEntries(
+			Object.entries(TARGETS[env].secrets).map(([n, s]) => [s, `${env}-test-${n}`])
+		)
+	);
 
-const app = useBrain('billing');
+const app = useLocal('billing', { as: ada });
 const { provide } = app;
-const main = claims.main('a'.repeat(40), { runId: '1' });
 
 /** A Polar that keeps what it is told, and counts the writes. */
 function fake() {
@@ -44,7 +51,7 @@ function fake() {
 }
 
 test('a sync makes Polar match the products file; a second one changes nothing', async () => {
-	const { runCiOp } = await import('../api/ops');
+	const { polarWrite } = await import('../api/ops/billing-events');
 
 	const polar = fake();
 	polar.state.products.push({
@@ -55,16 +62,14 @@ test('a sync makes Polar match the products file; a second one changes nothing',
 		prices: []
 	});
 	provide('polar', polar as any);
-	const sync = (runner?: string) => runCiOp('billing.sync', {}, { ...main, runner } as any);
-	await expect(sync()).rejects.toThrow('forbidden');
-	await expect(sync('ci')).rejects.toThrow('forbidden');
-	const first = await sync('billing');
-	expect(first).toEqual({ created: 1, updated: 0, archived: 1, webhook: 'created' });
+	const sync = () => polarWrite(app.ctx, { kind: 'polar', op: 'sync', commit: null });
+	const first = await sync();
+	expect(first).toMatchObject({ created: 1, updated: 0, archived: 1, webhook: 'created' });
 	const made = polar.state.products[1];
 	expect(made.metadata.maia_key).toBe('maia-citizen');
 	expect(made.prices[0]).toMatchObject({ price_amount: 3000, tax_behavior: 'inclusive' });
 	const writes = polar.state.writes;
-	expect(await sync('billing')).toEqual({
+	expect(await sync()).toMatchObject({
 		created: 0,
 		updated: 0,
 		archived: 0,
@@ -75,7 +80,7 @@ test('a sync makes Polar match the products file; a second one changes nothing',
 	expect([hook.url.endsWith('/webhooks/polar'), hook.secret]).toEqual([true, 'whsec_gate']);
 	expect(JSON.stringify([first, await app.run('members.list')])).not.toContain('whsec_gate');
 	provide('polar', null);
-	await expect(sync('billing')).rejects.toThrow('billing_unavailable');
+	await expect(sync()).rejects.toThrow('no_polar');
 });
 
 test('a citizen is an active subscription, shown beside the role', async () => {

@@ -15,7 +15,6 @@ import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { actions, nextStep } from '../src/lib/billing-view';
-import { claims } from '../test/helpers/fixtures';
 import { useLocal } from '../test/helpers/local';
 
 const SECRET = 'polar_whs_matrix';
@@ -178,18 +177,11 @@ test('a subscription event asks Polar again, under the same rule', async () => {
 	await expectMatrix(true);
 });
 
-test('the reconcile and the backfill write under the same rule', async () => {
+test('the reconcile writes under the same rule', async () => {
 	// The webhooks were missed: our rows say nothing is paid; Polar says everyone paid.
 	await sql(`UPDATE billing_citizen SET status = 'canceled'`);
 	await expectMatrix(false);
 	await run('billing.reconcile', {});
-	await expectMatrix(true);
-	await sql(`UPDATE billing_citizen SET status = 'canceled'`);
-	await local.ci(
-		'billing.backfill',
-		{},
-		claims.main('a'.repeat(40), { runId: 'b', runner: 'billing' })
-	);
 	await expectMatrix(true);
 });
 

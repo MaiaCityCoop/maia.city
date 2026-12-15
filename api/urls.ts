@@ -2,10 +2,6 @@
 // api/config.ts re-exports them.
 
 /** I-318: the repository, declared once; api and scripts import it. */
-export const REPOSITORY = 'MaiaCityCoop/maia.city';
-
-export const snapshotWorkflow = 'verify-snapshot.yml';
-export const deliveryWorkflow = 'delivery.yml';
 
 /** live only. */
 export const LIVE_ORIGIN = 'https://maia.city';

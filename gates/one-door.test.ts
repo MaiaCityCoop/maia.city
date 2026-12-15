@@ -4,7 +4,6 @@
 // and every one it builds is declared in api/access/groups.json (systems), in its own groups; each
 // webhook route is one webhook() factory (verify, then runOp), never verifyInbound or once by hand;
 // each job is one row of the JOBS table, which neon.ts's triggers are built from, run as an op.
-import { recordingForge } from '../test/helpers/fixtures';
 import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -22,7 +21,7 @@ const files = (dir: string): string[] =>
 	});
 const API = files('api');
 
-useLocal('one-door', { forge: recordingForge().forge });
+useLocal('one-door');
 
 test('an op context is built only in api/ops/index.ts', () => {
 	expect(API.filter((f) => f !== 'api/ops/index.ts' && /\bcontextFor\(/.test(read(f)))).toEqual([]);
@@ -52,10 +51,9 @@ test('each system holds only its own door: a webhook may not run a job, nor a pe
 	const { JOBS } = await import('../api/jobs');
 	for (const job of Object.values(JOBS)) {
 		expect(may(SYSTEMS.schedule, job.op), job.op).toBe(true);
-		expect(may(SYSTEMS.github, job.op), job.op).toBe(false);
+		expect(may(SYSTEMS.polar, job.op), job.op).toBe(false);
 	}
 	for (const [id, op] of [
-		['github', 'webhook.github'],
 		['zernio', 'webhook.zernio'],
 		['polar', 'webhook.polar'],
 		['postmark', 'webhook.postmark'],
@@ -69,7 +67,7 @@ test('each system holds only its own door: a webhook may not run a job, nor a pe
 });
 
 test('every webhook route is the one webhook() factory: verified, then run through runOp', () => {
-	for (const f of ['github', 'polar', 'postmark', 'zernio'].map((r) => `api/routes/${r}.ts`)) {
+	for (const f of ['polar', 'postmark', 'zernio'].map((r) => `api/routes/${r}.ts`)) {
 		const t = read(f);
 		expect(t, f).toMatch(/\bwebhook\(\{/);
 		expect(t, f).not.toMatch(/\b(verifyInbound|once)\(/);
@@ -97,9 +95,7 @@ test('neon.ts schedules exactly the JOBS table, and each job is an op', async ()
 
 test('each system runs its own ops through the door and answers', async () => {
 	const { runSystem } = await import('../api/ops');
-	for (const op of ['job.actors', 'job.pr_facts', 'job.watch'])
-		expect(typeof (await runSystem('schedule', op)), op).toBe('object');
-	expect(await runSystem('release', 'release.status', { sha: null })).toBeDefined();
+	expect(typeof (await runSystem('schedule', 'job.actors'))).toBe('object');
 	expect(
 		await runSystem('accounts', 'mail.code', { email: 'a@example.com', otp: '123456' })
 	).toEqual({ mail: expect.any(String) });

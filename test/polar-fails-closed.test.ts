@@ -2,7 +2,15 @@
 // start. Before, a missing POLAR_SERVER sent live's key to the sandbox, and a missing organisation
 // let the webhook sync delete endpoints across everything the key can see.
 import { expect, test } from 'bun:test';
-import { sampleRuntime } from './helpers/deploy-host';
+import { runtime, TARGETS } from '../scripts/deploy';
+/** What the deploy hands the function, each secret set to <env>-test-<its name on the function>. */
+const sampleRuntime = (env: 'live' | 'next') =>
+	runtime(
+		env,
+		Object.fromEntries(
+			Object.entries(TARGETS[env].secrets).map(([n, s]) => [s, `${env}-test-${n}`])
+		)
+	);
 
 const PLATFORM = {
 	PATH: process.env.PATH ?? '',
@@ -10,7 +18,7 @@ const PLATFORM = {
 	DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db',
 	NEON_REALTIME_SECRET: `nrt_live_1${'A'.repeat(43)}`
 };
-// What the delivery host hands the function, so a refusal of a correct deployment shows here.
+// What the deploy hands the function, so a refusal of a correct deployment shows here.
 const deployed = (env: 'live' | 'next'): Record<string, string | undefined> => ({
 	...PLATFORM,
 	...sampleRuntime(env),

@@ -10,7 +10,7 @@
 		subtypeLabel,
 		type LibraryArtifact,
 		type ArtifactGroup
-	} from './intents.svelte';
+	} from './artifacts';
 	import AsideNav from './shell/AsideNav.svelte';
 	import { useShell } from './shell/slots.svelte';
 

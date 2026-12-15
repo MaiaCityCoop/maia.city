@@ -1,11 +1,10 @@
 import type { AiMessage } from '../api/ai';
 // G-62 (I-176) avenMAIA is a subset of her account, decided by the same authorize as any agent.
 // The admin, 2026-12-09: "avenMAIA shouldn't have some exception/position, it follows the same ACC
-// patterns its human has" and "avenMAIA should be a subset of the authenticated account - like full
-// intent and artifact management". Before this, api/maia-policy.ts narrowed her calls by their
-// input (intent.move only to archived, intent.update only title and description) and refused with
-// not_for_avenmaia. Now she may do full intent, todo, trace and artifact management through her
-// chat; outside her group (gate.define, members.list) and beyond her person she is refused with
+// patterns its human has" and "avenMAIA should be a subset of the authenticated account". Before
+// this, api/maia-policy.ts narrowed her calls by their input and refused with not_for_avenmaia.
+// Now she may do full artifact and identity management through her chat; outside her group
+// (members.list) and beyond her person she is refused with
 // authorize's own code, and a refusal still ends her turn instead of being retried (I-42).
 import { beforeAll, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
@@ -53,69 +52,53 @@ const code = (user: any, capability: string) => {
 	}
 };
 
-test('her group is every intent, todo, trace and artifact op the admin has, and nothing human', () => {
+test('her group is every artifact and identity op the admin has, and nothing human', () => {
 	const m = matrix();
-	const mgmt = m.admin.filter((c) => /^(intent|todo|trace|artifact)\./.test(c));
-	expect(mgmt.length).toBeGreaterThan(20);
-	for (const c of mgmt) expect(m.avenmaia).toContain(c);
-	for (const c of ['gate.get', 'gate.list', 'gate.library', 'dashboard.summary', 'brain.recall'])
-		expect(m.avenmaia).toContain(c);
-	for (const c of m.avenmaia)
-		expect(c).not.toMatch(
-			/^(gate\.(define|retire|skill|audit)|members\.|billing\.|mail\.|ci\.|release\.)/
-		);
+	const mgmt = m.admin.filter((c) => /^(artifact|identity)\./.test(c));
+	expect(mgmt.length).toBeGreaterThan(0);
+	for (const c of mgmt) expect(m.avenmaia, c).toContain(c);
+	for (const c of ['dashboard.summary', 'brain.recall']) expect(m.avenmaia, c).toContain(c);
+	for (const c of m.avenmaia) expect(c).not.toMatch(/^(members\.|billing\.|mail\.)/);
 });
 
 test('authorize decides: refused outside her group and beyond her person, with its own code', () => {
-	for (const c of ['intent.move', 'intent.update', 'todo.add', 'artifact.update', 'trace.append'])
-		expect(code(her('admin'), c)).toBe('ok');
-	for (const c of ['gate.define', 'gate.retire', 'members.list', 'release.sign'])
-		expect(code(her('admin'), c)).not.toBe('ok');
-	expect(code(her('admin'), 'gate.define')).toBe('forbidden');
+	for (const c of ['artifact.update', 'artifact.add', 'identity.create', 'identity.update'])
+		expect(code(her('admin'), c), c).toBe('ok');
 	expect(code(her('admin'), 'members.list')).toBe('forbidden');
-	// A traveler's avenMAIA has only what the traveler has and her group allows: none of it.
-	for (const c of ['intent.create', 'intent.move', 'todo.add', 'artifact.ingest'])
-		expect(code(her('traveler'), c)).toBe('forbidden');
+	// Beyond her person: a traveler's avenMAIA has none of it.
+	for (const c of ['artifact.add', 'identity.create', 'artifact.ingest'])
+		expect(code(her('traveler'), c), c).toBe('forbidden');
 });
 
-test('through her chat she defines, edits, moves and archives an intent and manages its todos', async () => {
-	const goal = '## First principles\n\nCuts the old path.\n\n## Touches\n\n- api/x.ts';
-	const created = await run('intent.create', { title: 'Seed for avenMAIA' }, admin);
-	const id = created.id;
-	const { out } = await chat('Define it, add a todo, then archive it.', [
+test('through her chat she adds, renames and links artifacts and identities', async () => {
+	const { out } = await chat('Add the article and name its author.', [
 		execute([
-			{ op: 'intent.update', input: { intent: id, goal, research: 'Read the code.' } },
-			{ op: 'todo.add', input: { intent: id, title: 'Write it' } },
-			{ op: 'trace.append', input: { intent: id, kind: 'note', title: 'Defined by avenMAIA' } },
-			{ op: 'intent.move', input: { intent: id, state: 'archived' } }
+			{
+				op: 'artifact.add',
+				input: { kind: 'article', title: 'Kiln notes', url: 'https://example.com/kiln' }
+			},
+			{
+				op: 'identity.create',
+				input: { kind: 'human', name: 'Kiln Author', links: ['https://kiln-author.example.com'] }
+			}
 		]),
-		{ role: 'assistant', content: 'Defined, a todo added, then archived.' }
+		{ role: 'assistant', content: 'Added the article and its author.' }
 	]);
-	expect(out.reply).not.toContain('not_for_avenmaia');
 	expect(out.changes).toEqual([
-		`intent.update ${id}`,
-		`todo.add ${id}`,
-		`trace.append ${id}`,
-		`intent.move ${id}`
+		expect.stringMatching(/^artifact\.add\b/),
+		expect.stringMatching(/^identity\.create\b/)
 	]);
-	const got = await run('intent.get', { intent: id }, admin);
-	expect(got.state).toBe('archived');
-	expect(got.goal).toContain('## First principles');
-	expect(got.todos.length).toBe(1);
+	const lib = await run('artifact.library', {}, admin);
+	expect(lib.map((a: { title: string }) => a.title)).toContain('Kiln notes');
 });
 
 test('a refusal answers authorize code and ends her turn instead of retrying', async () => {
-	const { out, asked } = await chat('Define a gate.', [
-		execute([
-			{
-				op: 'gate.define',
-				input: { title: 't', runner: 'test', spec: { path: 'x' }, rule: '== 1' }
-			}
-		]),
-		execute([{ op: 'gate.define', input: {} }], 'c2')
+	const { out, asked } = await chat('List the members.', [
+		execute([{ op: 'members.list', input: {} }]),
+		execute([{ op: 'members.list', input: {} }], 'c2')
 	]);
 	expect(asked).toBe(1);
-	expect(out.reply).toMatch(/gate\.define \(forbidden\)/);
+	expect(out.reply).toMatch(/members\.list \(forbidden\)/);
 	expect(out.reply).not.toContain('not_for_avenmaia');
 	expect(out.changes).toEqual([]);
 });

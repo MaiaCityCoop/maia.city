@@ -34,5 +34,5 @@ test('the counter sees a small field and a reset font', () => {
 test('pinch-zoom stays and the browser test focuses a field on a phone', () => {
 	const viewport = readFileSync('src/app.html', 'utf8');
 	expect(viewport).not.toMatch(/user-scalable\s*=\s*(no|0)|maximum-scale/);
-	expect(readFileSync('e2e/board.spec.ts', 'utf8')).toContain('I-316: fields never zoom');
+	expect(readFileSync('e2e/app.spec.ts', 'utf8')).toContain('I-316: fields never zoom');
 });

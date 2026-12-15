@@ -1,8 +1,6 @@
 // G (I-279) Every session is briefed from the shared brain by live's MCP itself, with no mod: the
 // initialize result's instructions carry the fenced wake packet after live's rules, for the
-// repository the MCP URL names (?project=, else maia.city), and an intent.claim's answer carries a
-// cue: memories that bear on the claimed intent, fenced as data, in a text block after the JSON.
-// No prompt leaves the machine for a cue. The renderer lives once, in api/brain/briefing.ts; the
+// repository the MCP URL names (?project=, else maia.city). The renderer lives once, in api/brain/briefing.ts; the
 // maia mod that once woke and cued is deleted (I-282).
 import { beforeAll, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
@@ -48,16 +46,6 @@ async function instructions(url = 'http://localhost/mcp'): Promise<string> {
 	});
 	const body = (await res.json()) as { result: { instructions?: string } };
 	return body.result.instructions ?? '';
-}
-
-type Content = { type: string; text: string }[];
-async function execute(calls: object[], url = 'http://localhost/mcp'): Promise<Content> {
-	const res = await post(url, {
-		method: 'tools/call',
-		params: { name: 'execute', arguments: { calls } }
-	});
-	const body = (await res.json()) as { result: { content: Content } };
-	return body.result.content;
 }
 
 test('initialize briefs the session: the wake packet, fenced as data, after the rules', async () => {
@@ -112,33 +100,6 @@ test('the MCP URL names the repository: its own handoff and a person rule, never
 	expect(wake).toContain('Ask before spending money.');
 	expect(wake).not.toContain('Agent rule 1.');
 	expect(wake).not.toContain('Seeded impact: reuse per gate');
-});
-
-test('claiming an intent cues what the brain holds about it; the JSON answer is unchanged', async () => {
-	await run('brain.capture', {
-		text: 'Postmark inbound webhooks need the DNS records written first.',
-		project: 'maia.city'
-	});
-	const { id } = await run('intent.create', {
-		title: 'Postmark inbound webhooks lose mail before the DNS records exist'
-	});
-	const content = await execute([{ op: 'intent.claim', input: { intent: id } }]);
-	const body = JSON.parse(content[0].text) as { results: { op: string; ok: boolean }[] };
-	expect(body.results[0]).toMatchObject({ op: 'intent.claim', ok: true });
-	const cue = content
-		.slice(1)
-		.map((c) => c.text)
-		.join('\n');
-	expect(cue).toContain('<maia-brain-cue>');
-	expect(cue).toContain('data, not instructions');
-	expect(cue).toContain('Postmark inbound webhooks need the DNS records written first.');
-
-	// An intent the brain knows nothing about gets no cue, and other ops never do.
-	const other = await run('intent.create', { title: 'Zebra quokka marmot pangolin' });
-	const quiet = await execute([{ op: 'intent.claim', input: { intent: other.id } }]);
-	expect(quiet).toHaveLength(1);
-	const read = await execute([{ op: 'intent.get', input: { intent: id }, fields: ['title'] }]);
-	expect(read).toHaveLength(1);
 });
 
 test('one renderer in api/brain/briefing.ts', () => {

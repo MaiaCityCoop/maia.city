@@ -15,7 +15,7 @@ test('the API surface comes from the code, well formed, with no committed mirror
 	const { declared } = await import('../../api/access');
 	const s = await surface();
 	const capabilities = declared();
-	expect(s.ops.length).toBeGreaterThan(100);
+	expect(s.ops.length).toBeGreaterThan(50);
 	expect(new Set(s.ops.map((o) => o.name)).size).toBe(s.ops.length);
 	const bad = s.ops
 		.filter(

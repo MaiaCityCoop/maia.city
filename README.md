@@ -1,7 +1,8 @@
 # Maia City
 
-SvelteKit (TypeScript, Bun) app on a Neon backend. Passkey accounts, a live Kanban board,
-roles per environment, and an MCP server so admins' AI agents can use the same operations.
+SvelteKit (TypeScript, Bun) app on a Neon backend. Passkey accounts, roles per environment,
+billing, mail, the shared brain, Maia chat, and an MCP server so admins' AI agents can use the
+same operations.
 
 ## Environments
 
@@ -15,11 +16,23 @@ WebAssembly), in-process and throwaway.
 | `next`: staging                       | Neon branch `next`   | https://next.maia.city            |
 | `live`: production, owns all accounts | Neon branch `live`   | https://maia.city                 |
 
-Flow: branch → reviewed PR → `intent.submit` → Live verifies a snapshot → `next` → passkey
-signature → `live`. `cloud/worker.md` says how to work on an intent, `delivery/README.md` how a
-snapshot is verified, signed and deployed. A deployment migrates that environment's database,
-deploys its API and publishes its site (`live` → this repo's Pages, `next` →
-`MaiaCityCoop/next.maia.city`).
+## CI and deploy
+
+Plain GitHub Actions:
+
+1. A PR to `main` runs **CI** (`.github/workflows/ci.yml`): lint, typecheck, build, `neon.ts`,
+   the tests, the API bundle on Node 24, the repo checks (`bun run checks`), the TLA+ model, the
+   Lean proofs and the browser tests. Its job `ci` is the required check.
+2. Merge to `main`.
+3. **Deploy** (`.github/workflows/deploy.yml`) runs CI again on the merged commit, then deploys
+   `next`, runs the adapter contract against it, then deploys `live`.
+
+Each deploy (`scripts/deploy.ts`) builds the API bundle and the site, pulls the environment's
+database from Neon and checks its host, runs the migrations, deploys the API, waits until
+`/health?ready=1` reports this commit and bundle, and publishes the site (`live` → this repo's
+`gh-pages`, `next` → `MaiaCityCoop/next.maia.city`). Live also registers the Zernio webhook.
+Deploys of one environment queue; none is cancelled while it runs.
+
 `next` keeps its data between deploys; run the **Reset next** workflow to start it over.
 
 ## One account system, one role everywhere
@@ -44,7 +57,7 @@ deploys its API and publishes its site (`live` → this repo's Pages, `next` →
 | Adapters                  | `api/adapters/`: the only code that differs between Neon and PGlite |
 | Live updates (browser)    | `src/lib/live/`: Neon Realtime or a PGlite stream, one interface    |
 | Migrations                | `db/migrations/{accounts,env}/NNNN_*.sql`, applied once, in order   |
-| Seed data (never on live) | `db/seed.sql`, fills an empty board                                 |
+| Seed data (never on live) | `db/seed.sql`, fills an empty environment                           |
 
 The adapters are the only place where environments differ:
 
@@ -54,14 +67,14 @@ The adapters are the only place where environments differ:
 | Live queries | Neon Realtime, sealed queries | PGlite live queries over SSE                              |
 | Files        | Neon Object Storage           | a folder on disk, signed URLs                             |
 
-`test/contract.test.ts` is one contract for both: CI runs it on PGlite, and
-`neon-contract.yml` runs it against Neon before a deployment to `next` is observed.
+`test/contract.test.ts` is one contract for both: CI runs it on PGlite, and the deploy runs it
+against Neon right after `next` is deployed.
 
 ## Storage
 
 One private bucket, `data`, per Neon branch, declared in `neon.ts`. The API gets its credentials
 from Neon automatically; downloads go through 60-second presigned links. Admins have a
-**Test upload** button on the board to check storage end to end in any environment.
+**Test upload** button to check storage end to end in any environment.
 
 ## Deploying the API
 
@@ -91,19 +104,20 @@ the client registers itself, opens `maia.city/login/` (passkey, or "Continue as"
 signed in) and `maia.city/consent/`, and receives a short-lived token bound to that one
 environment's MCP URL, carrying your name and live role.
 
-Each session is briefed from the shared brain on connect (I-279): the MCP's instructions carry
-live's rules and then the wake packet for `maia.city`; for another repository's memory, add
-`?project=<repository folder name>` to the URL. Claiming an intent answers with a short cue of
-what the brain holds about it.
+Each session is briefed from the shared brain on connect: the MCP's instructions carry the wake
+packet for `maia.city`; for another repository's memory, add `?project=<repository folder name>`
+to the URL.
 
 ## Changing the database
 
-1. Add `db/migrations/env/NNNN_what.sql` (or `accounts/` for account-only tables, live only).
+1. Add `db/migrations/env/<yyyymmddhhmmss>_what.sql` (or `accounts/` for account-only tables,
+   live only), e.g. with `bun scripts/golden.ts --new env what`, and lock it
+   (`db/migrations/lock/`) with `scripts/golden.ts`.
 2. Add or change operations in `api/ops/`.
 3. `bun run test` runs migrations + operations + MCP on PGlite in seconds.
-4. Submit the reviewed PR: its snapshot goes to `next` (real Neon), then to `live` once signed.
+4. Open a PR; once CI is green and it is merged, the deploy migrates `next`, then `live`.
 
-Never change a migration that has run on `next` or `live`; add a new one.
+Migrations are append-only: never change one that has run; add a new one.
 
 ## Local development
 
@@ -117,12 +131,18 @@ bun run dev       # app on http://localhost:5173 → "Sign in with your Maia Cit
 
 ```bash
 bun run test      # adapter contract + operations + MCP (PGlite)
-bun run test:e2e  # two environments on PGlite: passkeys, hand-off, roles, live board, storage, MCP
+bun run checks    # the repo's metric checks, each against its rule
+bun run test:e2e  # two environments on PGlite: passkeys, hand-off, roles, storage, MCP
 ```
 
-## Secrets (GitHub → Settings → Secrets and variables → Actions)
+## Secrets (GitHub → Settings → Secrets and variables, and Environments)
 
-- `NEON_API_KEY`: Neon API key
-- `BETTER_AUTH_SECRET`: live only. Losing it signs everyone out once; accounts and passkeys stay.
-- `NEXT_PAGES_DEPLOY_KEY`: write deploy key for `MaiaCityCoop/next.maia.city`
-- `HETZNER_API_KEY`: DNS for maia.city (workflow **DNS (Hetzner)**)
+Secrets live only in GitHub; never in the repository, never printed by a workflow.
+
+- Repository: `NEON_API_KEY`, `HETZNER_API_KEY` (DNS and Postmark workflows), variables
+  `MAIA_LIVE_PGHOST` and `MAIA_NEXT_PGHOST` (each deploy checks the database host against them)
+- Environment `next`: `POLAR_API_KEY` (sandbox), `POSTMARK_MAIL_KEY`, `POSTMARK_API_KEY`,
+  `NEXT_PAGES_DEPLOY_KEY` (write deploy key for `MaiaCityCoop/next.maia.city`)
+- Environment `live`: `POLAR_API_KEY` (production), `POSTMARK_MAIL_KEY`, `POSTMARK_API_KEY`,
+  `BETTER_AUTH_SECRET` (losing it signs everyone out once; accounts and passkeys stay),
+  `ZERNIO_API_KEY`, `ZERNIO_WEBHOOK_SECRET`, `SUPADATA_API_KEY`, `REDPILL_API_KEY`

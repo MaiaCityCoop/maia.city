@@ -25,7 +25,7 @@ const read = (path: string) => readFileSync(root + path, 'utf8');
 
 let ctx: OpContext;
 let run: (name: string, input?: object, user?: User) => Promise<any>;
-useLocal('gate-flows');
+const { sql } = useLocal('gate-flows');
 let engine: typeof import('../api/ops/actors');
 let declarations: typeof import('../api/actors').declarations;
 
@@ -57,7 +57,7 @@ beforeAll(async () => {
 				finish: z.object({}),
 				later: z.object({})
 			},
-			effects: ['github'],
+			effects: ['zernio'],
 			handle(_s, m) {
 				switch (m.type) {
 					case 'start':
@@ -101,7 +101,7 @@ test('actor.flows draws one lane per declared actor kind, with numbers from the 
 			['busy', 'done']
 		],
 		messages: ['start', 'pass', 'finish', 'later'],
-		effects: ['github']
+		effects: ['zernio']
 	});
 
 	const node = (s: string) => lane.numbers.states.find((n: any) => n.state === s);
@@ -138,8 +138,11 @@ test("actor.route follows one subject's round trips across actors and says where
 		[`${K}:b`, 'pass', 'idle', 'busy', 'ok'],
 		[`${K}:b`, 'finish', 'busy', 'done', 'ok']
 	]);
-	const trace = await run('trace.of', { subject: `${K}:a` });
-	expect(route.steps[0].correlation).toBe(trace.records[0].correlation);
+	const [first] = await sql(
+		`SELECT correlation::text FROM trace WHERE kind = 'step' AND subject = $1 ORDER BY seq LIMIT 1`,
+		[`${K}:a`]
+	);
+	expect(route.steps[0].correlation).toBe(first.correlation);
 	expect(route.steps[1].caused_by).toBe(route.steps[0].message);
 	// The timer waits in a's inbox.
 	expect(route.waiting).toEqual([

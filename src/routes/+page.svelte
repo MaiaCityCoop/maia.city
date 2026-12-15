@@ -6,9 +6,6 @@
 	import Auth from '#lib/Auth.svelte';
 	import { boot, forget, rememberedMe } from '#lib/session.ts';
 	import Dashboard from '#lib/Dashboard.svelte';
-	import GateLibrary from '#lib/GateLibrary.svelte';
-	import GateView from '#lib/GateView.svelte';
-	import IntentDetail from '#lib/IntentDetail.svelte';
 	import Landing from '#lib/Landing.svelte';
 	import MaiaChat from '#lib/MaiaChat.svelte';
 	import NavPill from '#lib/NavPill.svelte';
@@ -28,10 +25,7 @@
 	function go(next: Partial<Route>) {
 		route = {
 			v: 'home',
-			i: null,
 			r: null,
-			g: null,
-			s: null,
 			k: null,
 			m: null,
 			c: null,
@@ -39,11 +33,10 @@
 			...next
 		};
 		const url = new URL(location.href);
-		for (const k of ['v', 'i', 'r', 'g', 's', 'k', 'm', 'c', 'p']) url.searchParams.delete(k);
+		for (const k of ['v', 'r', 'k', 'm', 'c', 'p']) url.searchParams.delete(k);
 		if (route.v !== 'home') url.searchParams.set('v', route.v);
-		for (const k of ['i', 'r', 'g', 'k', 'm', 'c', 'p'] as const)
+		for (const k of ['r', 'k', 'm', 'c', 'p'] as const)
 			if (route[k]) url.searchParams.set(k, route[k]);
-		if (route.s) url.searchParams.set('s', route.s);
 		// I-72: a new release is out, so this navigation loads it instead of staying on old code.
 		if (shouldReload({ updated: updated.current, hidden: false, navigating: true, busy: chatOpen }))
 			return location.assign(url);
@@ -139,7 +132,7 @@
 		<Auth onSignedIn={signedIn} mode={authMode} />
 	</dialog>
 {:else}
-	<main class:fit={me && isAdmin && !handoffTo && view === 'intents' && !route.i}>
+	<main>
 		<Shell title={routeTitle(view)} {center}>
 			{#if handoff.error}
 				<p class="error" role="alert">{handoff.error}</p>
@@ -232,44 +225,19 @@
 					{#await import('#lib/StoriesView.svelte') then { default: StoriesView }}
 						<StoriesView story={route.c} onStory={(c) => go({ v: 'stories', c })} />
 					{/await}
-				{:else if view === 'gates' && route.g}
-					{#key route.g}
-						<GateView
-							name={route.g}
-							onClose={() => go({ v: 'gates' })}
-							onIntent={(i) => go({ v: 'intents', i })}
-						/>
-					{/key}
-				{:else if view === 'gates'}
-					<GateLibrary
-						skill={route.s}
-						onSkill={(s) => go({ v: 'gates', s })}
-						onOpen={(g) => go({ v: 'gates', g })}
-					/>
 				{:else if view === 'artifacts' && route.r}
 					{#key route.r}
 						<ArtifactView
 							id={route.r}
 							onClose={() => go({ v: 'artifacts' })}
-							onIntent={(i) => go({ v: 'intents', i })}
 							onIdentity={(p) => go({ v: 'identities', p })}
 						/>
 					{/key}
 				{:else if view === 'artifacts'}
 					<ArtifactLibrary onOpen={(r) => go({ v: 'artifacts', r })} />
-				{:else if route.i}
-					{#key route.i}
-						<IntentDetail
-							name={route.i}
-							onClose={() => go({ v: 'intents' })}
-							onGate={(g) => go({ v: 'gates', g })}
-							onIntent={(i) => go({ v: 'intents', i })}
-						/>
-					{/key}
 				{:else}
-					{#await import('#lib/IntentBoard.svelte') then { default: IntentBoard }}
-						<IntentBoard onOpen={(i) => go({ v: 'intents', i })} />
-					{/await}
+					<!-- I-154: a view that is gone (an old link) lands on the Dashboard. -->
+					<Dashboard role={me.role} onGo={(v) => go({ v })} />
 				{/if}
 			{:else}
 				<!-- Our sign-in is drawn for the navy brand, so it keeps a navy card on the paper app. -->
@@ -277,13 +245,7 @@
 			{/if}
 		</Shell>
 		{#if isAdmin && chatOpen}
-			<MaiaChat
-				onClose={() => (chatOpen = false)}
-				onIntent={(i) => {
-					chatOpen = false;
-					go({ v: 'intents', i });
-				}}
-			/>
+			<MaiaChat onClose={() => (chatOpen = false)} />
 		{/if}
 	</main>
 {/if}
@@ -361,20 +323,6 @@
 		max-width: 1400px;
 		margin: 0 auto;
 		padding: 1rem 1.25rem 7rem;
-	}
-	/* I-48: on the board the page does not scroll; main fills the space left and the columns scroll. */
-	main.fit {
-		min-height: 0;
-		/* I-57: the columns run to the bottom; each column keeps the nav pill's room itself. */
-		padding-bottom: 0.75rem;
-		display: flex;
-		flex-direction: column;
-	}
-	/* I-293: on a phone the board's own bottom padding (its columns' shadow room) is the whole gap. */
-	@media (max-width: 760px) {
-		main.fit {
-			padding-bottom: 0;
-		}
 	}
 	.handoff {
 		padding: 1.4rem;

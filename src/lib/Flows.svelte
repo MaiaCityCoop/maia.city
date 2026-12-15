@@ -15,7 +15,6 @@
 	import { litOf, type Route } from './flow/route';
 	import { READABLE, storyGraph } from './flow/story';
 	import Inspector, { type MailFlow } from './flow/Inspector.svelte';
-	import PipelinePanel from './PipelinePanel.svelte';
 	import AsideNav from './shell/AsideNav.svelte';
 	import AsideSection from './shell/AsideSection.svelte';
 	import { reveal, useShell } from './shell/slots.svelte';
@@ -29,11 +28,9 @@
 	const lanes = $derived(flows.value?.[0].flows ?? null);
 	const outbox = $derived(flows.value?.[0].outbox ?? { waiting: 0, adapters: [] });
 	const mail = $derived(flows.value?.[1].flows ?? []);
-	/** The flow chosen in the aside; until then the intent flow, or the first. */
+	/** The flow chosen in the aside; until then the first. */
 	let chosen = $state<string | null>(null);
-	const flow = $derived(
-		chosen ?? (lanes?.some((l) => l.kind === 'intent') ? 'intent' : (lanes?.[0]?.kind ?? 'all'))
-	);
+	const flow = $derived(chosen ?? lanes?.[0]?.kind ?? 'all');
 	let picked = $state<string | null>(null);
 	const routed = query(() =>
 		picked ? op<Route>('actor.route', { subject: picked }) : Promise.resolve(null)
@@ -136,7 +133,6 @@
 		{/key}
 	{/if}
 </section>
-<PipelinePanel />
 
 {#snippet aside()}
 	<AsideNav

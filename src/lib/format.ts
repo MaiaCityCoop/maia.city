@@ -100,6 +100,5 @@ export function mailDay(iso: string, now = Date.now()) {
 }
 
 /** Times the viewer needs in their own time zone (leases, posts and trace details). */
-export const localTime = (iso: string) => new Date(iso).toLocaleTimeString();
 export const localStamp = (iso: string, options?: Intl.DateTimeFormatOptions) =>
 	new Date(iso).toLocaleString(undefined, options);

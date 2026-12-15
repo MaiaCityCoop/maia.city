@@ -4,7 +4,7 @@
 	// transcript or the page's text), loaded from its blob.
 	import { op, query } from './data.svelte';
 	import Markdown from './Markdown.svelte';
-	import type { LibraryArtifact } from './intents.svelte';
+	import type { LibraryArtifact } from './artifacts';
 
 	let { r }: { r: LibraryArtifact } = $props();
 

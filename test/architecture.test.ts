@@ -161,7 +161,7 @@ describe('rule 7: no function over 80 lines', () => {
 	test('a long function, method or arrow is found; one of 80 lines is not', () => {
 		const r = on(
 			{
-				'delivery/runner.ts': `function worker() {\n${body(79)}\n}`,
+				'scripts/runner.ts': `function worker() {\n${body(79)}\n}`,
 				'api/a.ts': [
 					`export function long() {\n${body(79)}\n}`,
 					`export function ok() {\n${body(78)}\n}`,
@@ -172,7 +172,7 @@ describe('rule 7: no function over 80 lines', () => {
 			'size-limits'
 		);
 		expect(r.count).toBe(4);
-		expect(r.log).toContain('delivery/runner.ts:1 a function of 81 lines');
+		expect(r.log).toContain('scripts/runner.ts:1 a function of 81 lines');
 		expect(r.log).toContain('api/a.ts:1 a function of 81 lines');
 		expect(r.log).not.toContain('a function of 80 lines');
 	});

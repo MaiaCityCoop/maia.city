@@ -4,7 +4,7 @@
 // are kept under the MCP session's, and the footer named an operation that cannot read by id.
 // I-279: live's MCP briefs every session itself, so this drives the real MCP (api/mcp.ts) the way
 // a client connects, against the real ops on a local server: what an agent keeps in one MCP
-// session is what the next session's instructions show, and no prompt is ever sent for a cue.
+// session is what the next session's instructions show.
 import { beforeAll, expect, test } from 'bun:test';
 import type { User } from '../api/identity';
 import { useLocal } from '../test/helpers/local';
@@ -89,13 +89,6 @@ test('what an agent kept in this MCP session is in the next briefing, own handof
 		/memory ids: ([^.]+)\. Read one whole with brain\.get/.exec(wake)?.[1].split(', ') ?? [];
 	expect(ids.length).toBeGreaterThan(0);
 	for (const id of ids) expect(await run('brain.get', { id })).toBeTruthy();
-});
-
-test('no prompt leaves for a cue: the cue comes from the claimed intent, through the MCP', async () => {
-	const src = await Bun.file('api/mcp-brief.ts').text();
-	expect(src).toContain("op: 'brain.cue'");
-	expect(src).toMatch(/input: \{ project, prompt \}/);
-	expect(src).toMatch(/\[about\?\.title, about\?\.description\]/);
 });
 
 test('what agents search says what the operations do; optional inputs are optional', async () => {

@@ -7,42 +7,14 @@ import { ada, useBrain } from './helpers/brain';
 
 const { run } = useBrain('op-coverage');
 
-test('app.boot says who you are and opens the board and its facts live', async () => {
+test('app.boot says who you are', async () => {
 	const boot = await run('app.boot');
 	expect(boot.me).toMatchObject({ id: ada.id, name: ada.name, role: 'admin' });
-	expect(Object.keys(boot.live).sort()).toEqual(['intent.live', 'intent.live_facts']);
-	const traveler = { ...ada, id: 'u-trav', role: 'traveler', liveRole: 'traveler', agent: false };
-	expect((await run('app.boot', {}, traveler)).live).toEqual({});
 });
 
-test('intent.live_facts hands out a live handle like the board', async () => {
-	const board = await run('intent.live');
-	const handle = await run('intent.live_facts');
-	expect(Object.keys(handle).sort()).toEqual(Object.keys(board).sort());
-});
-
-test('intent.heartbeat keeps a claim and intent.release frees it, only with the current token', async () => {
-	const { id } = await run('intent.create', { title: 'Held by a heartbeat', state: 'defined' });
-	const { claim } = await run('intent.claim', { intent: id });
-	const beat = await run('intent.heartbeat', { intent: id, token: claim.token, lease_s: 900 });
-	expect(beat.token).toBe(claim.token);
-	expect(new Date(beat.expires_at).getTime()).toBeGreaterThan(new Date(claim.expires_at).getTime());
-	await expect(run('intent.heartbeat', { intent: id, token: claim.token + 1 })).rejects.toThrow(
-		'not_holder'
-	);
-	await run('intent.release', { intent: id, token: claim.token, why: 'done here' });
-	await expect(run('intent.heartbeat', { intent: id, token: claim.token })).rejects.toThrow(
-		'not_holder'
-	);
-	const { trace } = await run('intent.get', { intent: id });
-	expect(trace.map((t: { title: string }) => t.title)).toContain('Released by Claude Code');
-});
-
-test('artifact.list finds an artifact by its words; ref.add links two entities', async () => {
-	const { id: intent } = await run('intent.create', { title: 'Artifacts' });
+test('artifact.list finds an artifact by its words', async () => {
 	const word = `needle-${crypto.randomUUID().slice(0, 8)}`;
 	const r = await run('artifact.add', {
-		intent,
 		kind: 'article',
 		title: `About ${word}`,
 		url: 'https://example.com/needle'
@@ -50,13 +22,6 @@ test('artifact.list finds an artifact by its words; ref.add links two entities',
 	const found = await run('artifact.list', { q: word });
 	expect(found.map((x: { id: string }) => x.id)).toEqual([r.id]);
 	expect((await run('artifact.list', {})).length).toBeGreaterThanOrEqual(1);
-
-	const { id: other } = await run('intent.create', { title: 'Linked from a trace record' });
-	const { id: record } = await run('trace.append', { intent, kind: 'note', title: 'Points on' });
-	const linked = await run('ref.add', { from: record, rel: 'about', to: other });
-	expect(linked.id).toBe(other);
-	const { trace } = await run('intent.get', { intent: other });
-	expect(trace.map((t: { id: string }) => t.id)).toContain(record);
 });
 
 test('brain.page links the Brain view; brain.context wakes a session and finds memories', async () => {

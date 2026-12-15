@@ -30,12 +30,12 @@ function network(...statuses: number[]) {
 describe('egress(): the one way out', () => {
 	test('a host the service does not declare is refused before anything is sent', async () => {
 		const seen = network();
-		await expect(egress('github', 'https://evil.example.com/repos')).rejects.toThrow(
-			'egress: github may not call https://evil.example.com'
+		await expect(egress('zernio', 'https://evil.example.com/repos')).rejects.toThrow(
+			'egress: zernio may not call https://evil.example.com'
 		);
-		await expect(egress('github', 'http://api.github.com/x')).rejects.toThrow('may not call');
+		await expect(egress('zernio', 'http://api.zernio.com/x')).rejects.toThrow('may not call');
 		expect(seen).toEqual([]);
-		expect(allowed('github', new URL('https://api.github.com/repos/a/b'))).toBe(true);
+		expect(allowed('zernio', new URL('https://api.zernio.com/repos/a/b'))).toBe(true);
 		expect(allowed('zernio', new URL('https://zernio.invalid/v2/posts'))).toBe(false);
 		expect(allowed('polarFiles', new URL('data:application/pdf;base64,JVBERg=='))).toBe(false);
 		expect(allowed('web', new URL('https://example.org/a'))).toBe(true);
@@ -43,14 +43,14 @@ describe('egress(): the one way out', () => {
 
 	test('a GET is retried on a 503 and a 429; the key goes only to the declared host', async () => {
 		const seen = network(503, 429, 200);
-		const res = await egress('github', 'https://api.github.com/repos/a/b', {
+		const res = await egress('zernio', 'https://api.zernio.com/repos/a/b', {
 			headers: { authorization: 'Bearer made-up' }
 		});
 		expect(res.status).toBe(200);
 		expect(seen.map((s) => [s.url, s.auth])).toEqual([
-			['https://api.github.com/repos/a/b', 'Bearer made-up'],
-			['https://api.github.com/repos/a/b', 'Bearer made-up'],
-			['https://api.github.com/repos/a/b', 'Bearer made-up']
+			['https://api.zernio.com/repos/a/b', 'Bearer made-up'],
+			['https://api.zernio.com/repos/a/b', 'Bearer made-up'],
+			['https://api.zernio.com/repos/a/b', 'Bearer made-up']
 		]);
 	});
 
@@ -92,7 +92,7 @@ describe('egress(): the one way out', () => {
 		const keep = [console.log, console.error, console.warn];
 		console.log = console.error = console.warn = (...a: unknown[]) => void logged.push(a);
 		try {
-			await egress('github', 'https://api.github.com/x', {
+			await egress('zernio', 'https://api.zernio.com/x', {
 				headers: { authorization: 'Bearer made-up' }
 			});
 		} finally {

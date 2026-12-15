@@ -128,7 +128,7 @@ test('a pass of the engine ticks both: one upkeep cycle and one sync per deploye
 	};
 	const cycles = async () => (await sql('SELECT count(*)::int AS n FROM brain_cycle'))[0].n;
 	// A pass keeps the next ticks after handling what was due: the first ticks come on the second.
-	const scheduled = ['billing', 'brain', 'rule-evals', 'thumbnails'];
+	const scheduled = ['billing', 'brain', 'thumbnails'];
 	expect((await pass()).ticks).toBe(scheduled.length);
 	expect(
 		await sql(

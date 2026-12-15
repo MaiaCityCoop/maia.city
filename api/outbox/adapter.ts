@@ -15,12 +15,6 @@ export type Kind<W> = {
 	key: (w: W) => string;
 	/** An object it answers rides on the reply to the actor that asked (I-262). */
 	deliver: (ctx: OpContext, w: W, rowId: string) => Promise<unknown>;
-	/** I-402: the delivery path is sent before upkeep. */
-	first?: true;
-	/** An irreversible send must be able to commit its reservation before network I/O. */
-	requiresCommit?: true;
-	/** Its sent rows are kept as the record of what was started. */
-	keep?: true;
 };
 
 /** What the engine drives, the same for every adapter whatever its writes. */

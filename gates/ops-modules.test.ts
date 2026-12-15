@@ -28,7 +28,7 @@ test('modules.ts holds only sorted one-line module exports', () => {
 	expect(other, 'lines that are not one module export').toEqual([]);
 	const paths = listed().map(path);
 	expect(paths, 'sorted by file, each once').toEqual([...new Set(paths)].sort());
-	expect(paths.length).toBeGreaterThan(20);
+	expect(paths.length).toBeGreaterThan(10);
 });
 
 test('index.ts collects modules.ts and names none of its modules', () => {

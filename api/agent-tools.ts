@@ -6,7 +6,6 @@ import { getAdapters, type Runtime } from './adapters';
 import { config } from './config';
 import type { User } from './identity';
 import { catalog, kindFor, OpError, runOp } from './ops';
-import { keepHeld } from './ops/held';
 import { log } from './log';
 
 /** The most items one call's each may run. */
@@ -117,14 +116,9 @@ export async function runCall(user: User, call: OpCall, runtime: Runtime) {
 	);
 }
 
-/**
- * Runs the calls in order and stops at the first error, which it reports. Then, for the session
- * holding a claim, renews its lease and adds the board's unread messages for it (I-280).
- */
+/** Runs the calls in order and stops at the first error, which it reports. */
 export async function executeOps(user: User, calls: OpCall[], runtime: Runtime = getAdapters()) {
-	const r = await runAll(user, calls, runtime);
-	const board = await keepHeld(user, runtime);
-	return board ? { ...r, board } : r;
+	return runAll(user, calls, runtime);
 }
 
 /** The calls alone: avenMAIA's steps inside one call, which hands out no mail of the agent that called. */

@@ -1,12 +1,10 @@
-// I-207: property tests for the pure kernels that decide merges and access. Each property is
+// I-207: property tests for the pure kernel that decides access. Each property is
 // checked on many generated cases from a seeded generator (MAIA_SEED, 1 by default), so a run is
 // the same everywhere and a failure names the seed and the case. No dependency: a 32-bit
 // mulberry generator is enough to explore these small input spaces.
 import { describe, expect, test } from 'bun:test';
 import groupsJson from '../api/access/groups.json';
 import { declared, effective, grantsOf, may, roleGroups } from '../api/access';
-import { canonical, defHash } from '../api/gates/def-hash';
-import { compare, isLooser, judgeValue, limitFor, parseRule, type Op } from '../api/gates/rule';
 import type { User } from '../api/identity';
 
 const SEED = Number(process.env.MAIA_SEED ?? 1);
@@ -35,93 +33,6 @@ function forAll<T>(gen: (r: () => number) => T, prop: (x: T) => void) {
 		}
 	}
 }
-
-const OPS: Op[] = ['<=', '<', '>=', '>', '=='];
-const rule = (r: () => number) => `${pick(r, OPS)} ${int(r, -3, 3)}`;
-/** Every value that can tell two rules with these targets apart: each target, and between. */
-const probes = (...rules: string[]) => {
-	const ts = rules.map((x) => parseRule(x).target);
-	return [-1e9, 1e9, ...ts.flatMap((t) => [t - 0.5, t, t + 0.5])];
-};
-const accepts = (rule: string, v: number) => {
-	const { op, target } = parseRule(rule);
-	return compare(v, op, target);
-};
-
-describe('the gate rule (api/gates/rule.ts)', () => {
-	test('parseRule reads back the op and the target it was written with', () =>
-		forAll(
-			(r) => ({ op: pick(r, OPS), target: int(r, -1000, 1000) / 4 }),
-			({ op, target }) => expect(parseRule(`${op} ${target}`)).toEqual({ op, target })
-		));
-
-	test('isLooser is true exactly when the new rule accepts a value the old one rejects', () =>
-		forAll(
-			(r) => ({ prev: rule(r), next: rule(r) }),
-			({ prev, next }) => {
-				const witness = probes(prev, next).some((v) => accepts(next, v) && !accepts(prev, v));
-				expect(isLooser(next, prev)).toBe(witness);
-			}
-		));
-
-	test('a rule is never looser than itself, and tightening twice stays tighter', () =>
-		forAll(
-			(r) => [rule(r), rule(r), rule(r)] as const,
-			([a, b, c]) => {
-				expect(isLooser(a, a)).toBe(false);
-				if (!isLooser(b, a) && !isLooser(c, b)) expect(isLooser(c, a)).toBe(false);
-			}
-		));
-
-	test('the ratchet only tightens: the limit never accepts what the rule rejects', () =>
-		forAll(
-			(r) => ({ rule: rule(r), baseline: r() < 0.2 ? null : int(r, -5, 5), v: int(r, -6, 6) }),
-			({ rule: x, baseline, v }) => {
-				const { op, target } = parseRule(x);
-				const limit = limitFor({ op, target }, baseline);
-				if (compare(v, op, limit)) expect(compare(v, op, target)).toBe(true);
-			}
-		));
-
-	test('a value that passes against its own baseline passes judgeValue', () =>
-		forAll(
-			(r) => ({ rule: rule(r), v: int(r, -5, 5) }),
-			({ rule: x, v }) => {
-				if (accepts(x, v)) expect(judgeValue(x, v, v).pass).toBe(true);
-				expect(judgeValue(x, Number.NaN, null).pass).toBe(false);
-			}
-		));
-});
-
-describe('the gate definition hash (api/gates/def-hash.ts)', () => {
-	const def = (r: () => number) => ({
-		runner: pick(r, ['test', 'metric', 'proof']),
-		spec: { path: `gates/${int(r, 0, 9)}.ts`, ...(r() < 0.5 ? { name: `n${int(r, 0, 9)}` } : {}) },
-		rule: rule(r),
-		tolerance: pick(r, [0, 0.05, 0.1]),
-		source_hash: int(r, 0, 9).toString(16).repeat(64)
-	});
-	test('the order of keys does not change the hash', () =>
-		forAll(def, (d) => {
-			const shuffled = Object.fromEntries(Object.entries(d).reverse()) as typeof d;
-			shuffled.spec = Object.fromEntries(Object.entries(d.spec).reverse()) as typeof d.spec;
-			expect(defHash(shuffled)).toBe(defHash(d));
-			expect(canonical(shuffled)).toBe(canonical(d));
-		}));
-	test('any change to a field changes the hash', () =>
-		forAll(def, (d) => {
-			const h = defHash(d);
-			expect(defHash({ ...d, rule: `${d.rule}1` })).not.toBe(h);
-			expect(defHash({ ...d, tolerance: d.tolerance + 0.01 })).not.toBe(h);
-			expect(defHash({ ...d, spec: { ...d.spec, path: `${d.spec.path}x` } })).not.toBe(h);
-			expect(
-				defHash({
-					...d,
-					source_hash: 'f'.repeat(64) === d.source_hash ? '0'.repeat(64) : 'f'.repeat(64)
-				})
-			).not.toBe(h);
-		}));
-});
 
 describe('access (api/access)', () => {
 	const caps = Object.keys(declared());

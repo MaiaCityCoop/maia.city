@@ -22,7 +22,7 @@ test('one back button, in the pill style, on every detail view', () => {
 		expect(bar).toContain(line);
 	expect(read('lib/NavPill.svelte')).toContain('<nav class="pill control"');
 	expect(existsSync('src/lib/BackButton.svelte')).toBe(false);
-	for (const view of ['IntentDetail', 'ArtifactView', 'GateView', 'GateLibrary', 'BrainView']) {
+	for (const view of ['ArtifactView', 'BrainView']) {
 		const source = read(`lib/${view}.svelte`);
 		expect(source).toMatch(/back: [^\n]*\{ to: '\w+', onclick: /);
 		expect(source).not.toContain('class="back"');
@@ -37,5 +37,5 @@ test('the pill sits low, above the safe area, and the browser test measures it',
 	expect(read('lib/shell/BottomBar.svelte')).toContain(
 		'bottom: 0.5rem;\n\t\tmargin-bottom: var(--pill-safe)'
 	);
-	expect(readFileSync('e2e/board.spec.ts', 'utf8')).toContain('back button at 320');
+	expect(readFileSync('e2e/app.spec.ts', 'utf8')).toContain('back button at 320');
 });

@@ -8,6 +8,7 @@ import { useLocal } from '../test/helpers/local';
 const KEY = 'rp-test-secret-key-0123456789';
 const {
 	provide,
+	sql,
 	run: runOp,
 	actors: { admin, traveler }
 } = useLocal('gate-avenmaia', { env: { REDPILL_API_KEY: KEY } });
@@ -33,20 +34,14 @@ const call = (id: string, name: string, args: unknown) => ({
 });
 
 test('avenMAIA writes through execute as the caller, marked as agent avenMAIA', async () => {
-	const intent = await runOp('intent.create', { title: 'Delegate me' }, admin);
 	const m = scripted([
-		{ role: 'assistant', content: null, tool_calls: [call('c1', 'search', { query: 'trace' })] },
+		{ role: 'assistant', content: null, tool_calls: [call('c1', 'search', { query: 'brain' })] },
 		{
 			role: 'assistant',
 			content: null,
 			tool_calls: [
 				call('c2', 'execute', {
-					calls: [
-						{
-							op: 'trace.append',
-							input: { intent: intent.id, kind: 'decided', title: 'Delegated to Claude' }
-						}
-					]
+					calls: [{ op: 'brain.capture', input: { text: 'Delegated to Claude' } }]
 				})
 			]
 		},
@@ -58,16 +53,16 @@ test('avenMAIA writes through execute as the caller, marked as agent avenMAIA', 
 		{ messages: [{ role: 'user', content: 'Delegate it' }] },
 		admin
 	);
-	expect(r.reply).toBe('Done: recorded the delegation.');
+	expect(r.reply).toStartWith('Done: recorded the delegation.');
 	expect(r.steps.map((s: { tool: string; ok: boolean }) => [s.tool, s.ok])).toEqual([
 		['search', true],
 		['execute', true]
 	]);
 	expect(m.seen[0].tools.map((t) => t.function.name).sort()).toEqual(['execute', 'search']);
-	const t = (await runOp('intent.get', { intent: intent.id }, admin)).trace.find(
-		(x: { title: string }) => x.title === 'Delegated to Claude'
+	const [t] = await sql(
+		`SELECT person, agent FROM brain_memory WHERE content = 'Delegated to Claude'`
 	);
-	expect([t.actor, t.agent]).toEqual(['Ada', 'avenMAIA']);
+	expect([t.person, t.agent]).toEqual([admin.name, 'avenMAIA']);
 	expect(JSON.stringify(r)).not.toContain(KEY);
 });
 
@@ -85,7 +80,8 @@ test('only admins may talk to avenMAIA', async () => {
 });
 
 test('an unverified answer is refused before any tool runs', async () => {
-	const before = (await runOp('intent.list', {}, admin)).length;
+	const memories = async () => (await sql('SELECT 1 FROM brain_memory')).length;
+	const before = await memories();
 	provide(
 		'ai',
 		scripted(
@@ -95,7 +91,7 @@ test('an unverified answer is refused before any tool runs', async () => {
 					content: null,
 					tool_calls: [
 						call('c1', 'execute', {
-							calls: [{ op: 'intent.create', input: { title: 'Should not exist' } }]
+							calls: [{ op: 'brain.capture', input: { text: 'Should not exist' } }]
 						})
 					]
 				}
@@ -108,7 +104,7 @@ test('an unverified answer is refused before any tool runs', async () => {
 		(x) => x
 	);
 	expect(e?.message).toContain('unverified');
-	expect((await runOp('intent.list', {}, admin)).length).toBe(before);
+	expect(await memories()).toBe(before);
 });
 
 test('a runaway tool loop stops after a bounded number of rounds', async () => {

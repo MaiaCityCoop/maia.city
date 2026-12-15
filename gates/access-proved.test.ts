@@ -6,19 +6,13 @@
 // capability. This gate holds the TypeScript half: lean/Ladder/AccessData.lean must be exactly
 // what scripts/lean-access.ts writes now from api/access's files and authorize, so a change to the
 // files or to authorize that the model does not follow breaks the proof CI's proofs job builds.
-// It also holds the proof runner's file mode, so a proof gate can hash-lock the theorems' file.
-// Hermetic: a stub `lake` stands in for Lean; CI's proofs job builds the real thing.
-import { afterAll, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// CI's proofs job builds the real thing.
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dir, '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
-const dirs: string[] = [];
-afterAll(() => {
-	for (const d of dirs) rmSync(d, { recursive: true, force: true });
-});
 
 describe('the model reads the real files', () => {
 	test('lean/Ladder/AccessData.lean is what scripts/lean-access.ts writes now', async () => {
@@ -74,48 +68,5 @@ describe('the proofs', () => {
 	test('the default build checks them: CI’s proofs job builds Ladder', () => {
 		expect(read('lean/Ladder.lean')).toMatch(/^import Ladder\.Access$/m);
 		expect(read('lean/lakefile.toml')).toContain('defaultTargets = ["Ladder"]');
-	});
-});
-
-describe('a proof gate on one file', () => {
-	/** A workspace with a Lean package and a stub lake that records its arguments. */
-	async function measureFile(path: string, script = 'exit 0') {
-		const ws = mkdtempSync(join(tmpdir(), 'i349-ws-'));
-		const bin = mkdtempSync(join(tmpdir(), 'i349-bin-'));
-		dirs.push(ws, bin);
-		mkdirSync(join(ws, 'lean', 'Ladder'), { recursive: true });
-		writeFileSync(join(ws, 'lean', 'lakefile.toml'), 'name = "ladder"\n');
-		writeFileSync(join(bin, 'lake'), `#!/bin/sh\necho "$*" > "${join(bin, 'args')}"\n${script}\n`);
-		chmodSync(join(bin, 'lake'), 0o755);
-		const { measure } = await import('../scripts/gate-measure');
-		const old = process.env.PATH;
-		process.env.PATH = `${bin}:${old}`;
-		try {
-			const m = await measure(ws, { runner: 'proof', spec: { path } });
-			let args = '';
-			try {
-				args = readFileSync(join(bin, 'args'), 'utf8').trim();
-			} catch {}
-			return { value: m.value, args };
-		} finally {
-			process.env.PATH = old;
-		}
-	}
-	test('a .lean spec.path builds that module in the package above it', async () => {
-		const m = await measureFile('lean/Ladder/Access.lean');
-		expect(m.args).toBe('--dir lean build Ladder.Access');
-		expect(m.value).toBe(1);
-	});
-	test('a sorry in it still counts 0', async () => {
-		const m = await measureFile('lean/Ladder/Access.lean', `echo "declaration uses 'sorry'"`);
-		expect(m.value).toBe(0);
-	});
-	test('a .lean file in no package counts 0 and runs nothing', async () => {
-		const m = await measureFile('elsewhere/Access.lean');
-		expect(m).toEqual({ value: 0, args: '' });
-	});
-	test('a directory spec.path builds the package as before', async () => {
-		const m = await measureFile('lean');
-		expect(m.args).toBe('--dir lean build');
 	});
 });

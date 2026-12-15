@@ -1,14 +1,11 @@
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { readdirSync, readFileSync } from 'node:fs';
-import { recordingForge } from '../test/helpers/fixtures';
 import neon from '../neon';
 
 let app: any;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
 const fixture = useLocal('one-clock', { env: { MAIA_COMMIT: 'c'.repeat(40) } });
-const { provide } = fixture;
-const { forge, dispatched } = recordingForge();
 // Each pass stands for a schedule minute later; the job's interval guard is cleared first (I-308).
 const pass = async () => {
 	await sql('DELETE FROM job_slot');
@@ -31,7 +28,6 @@ const age = async (kind: string, s: number) => {
 beforeAll(async () => {
 	sql = fixture.sql;
 	app = (await import('../api/index')).app;
-	provide('forge', forge);
 });
 
 const on = (file: string) =>
@@ -41,11 +37,7 @@ const on = (file: string) =>
 		}
 	).on;
 
-test('CI and the gates keep workflow_dispatch and lose their own schedules; no workflow schedules remain', () => {
-	for (const file of ['ci.yml', 'verify-snapshot.yml', 'stage-snapshot.yml']) {
-		expect(Object.keys(on(file))).toContain('workflow_dispatch');
-		expect(Object.keys(on(file))).not.toContain('schedule');
-	}
+test('no workflow keeps a schedule: the actor engine is the one clock', () => {
 	const crons = readdirSync('.github/workflows').filter((f) => 'schedule' in (on(f) ?? {}));
 	expect(crons).toEqual([]);
 });
@@ -65,15 +57,13 @@ test('only thumbnails retains a backfill tick and nightly is absent', async () =
 	expect(kinds.thumbnails?.tick?.every_s).toBe(600);
 });
 
-test('a stale nightly tick cannot dispatch a workflow or starve upkeep', async () => {
+test('a stale nightly tick cannot starve upkeep', async () => {
 	await sql(
 		"INSERT INTO actor_message(kind,key,type,payload) VALUES ('nightly','main','tick','{}')"
 	);
 	await age('nightly', 86400);
 	await pass();
 	await pass();
-	expect(dispatched).toEqual([]);
-	expect(await sql("SELECT kind FROM forge_outbox WHERE adapter='github'")).toEqual([]);
 	expect(
 		await sql("SELECT kind FROM actor_message WHERE kind='nightly' AND handled_at IS NULL")
 	).toHaveLength(1);

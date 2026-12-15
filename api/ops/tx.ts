@@ -24,41 +24,6 @@ export function transaction<T>(ctx: OpContext, fn: (ctx: OpContext) => Promise<T
 	});
 }
 
-/** The same queries on a bare pool, for the trusted jobs that come without an op. */
-export const onPool = (pool: Pool): DbContext => ({
-	db: {
-		pool,
-		query: async (sql, params) => (await pool.query(sql, params)).rows as never,
-		transaction: (fn) => atomically(pool, ({ db }) => fn({ query: db.query }))
-	}
-});
-
-/** One transaction on a bare pool, for the trusted jobs that come without an op. */
-export async function atomically<T>(pool: Pool, fn: (ctx: DbContext) => Promise<T>) {
-	const client = await pool.connect();
-	const query: Database['query'] = async (sql, params) =>
-		(await client.query(sql, params)).rows as never;
-	try {
-		await client.query('BEGIN');
-		const out = await fn({
-			db: { pool, query, transaction: (inner) => inner({ query }) }
-		});
-		await client.query('COMMIT');
-		return out;
-	} catch (error) {
-		await client.query('ROLLBACK');
-		throw error;
-	} finally {
-		client.release();
-	}
-}
-
-/**
- * I-289: the advisory lock key of an intent's claim. Edits hold it shared for their transaction,
- * intent.claim exclusively, so a claim waits for the edits under way and none starts during it.
- */
-export const CLAIM_LOCK = (param: string) => `hashtextextended('claim:' || ${param}, 0)`;
-
 /**
  * I-350: fn in one transaction that holds key's advisory lock until it ends; busy's answer, at once,
  * while another transaction holds it. For a count that must not change between reading and acting.
