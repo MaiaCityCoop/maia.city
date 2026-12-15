@@ -673,7 +673,7 @@ test('an intent retires a historical gate in the open, and changing one stays re
 			name: 'G-' + seq,
 			before: expect.objectContaining({ key: null, runner: 'duration', def_hash: old.def_hash }),
 			after: null,
-			loosens: false,
+			loosens: true,
 			intents: [retires.name]
 		})
 	]);

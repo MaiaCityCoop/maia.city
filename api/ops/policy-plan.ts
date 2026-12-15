@@ -165,8 +165,7 @@ type Side = ReturnType<typeof side>;
 
 /** More passes than before: a removed check, a looser rule, more slack or a looser held value. */
 function loosens(before: Side | null, after: Side | null) {
-	// I-484: a check without a key decides nothing, so removing it lets nothing more pass.
-	if (!before?.key) return false;
+	if (!before) return false;
 	return !after || after.filter !== before.filter || isLooserCheck(after, before);
 }
 
