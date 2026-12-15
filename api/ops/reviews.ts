@@ -6,6 +6,9 @@ import { type Beside, nextStep, type ReviewFacts } from '../shared';
 import type { OpContext } from './registry';
 import { UNMET } from './needs';
 import { BRAKE_SQL } from './start-brake';
+import { REPOSITORY } from '../urls';
+
+const runUrl = (run: string | null) => `https://github.com/${REPOSITORY}/actions/runs/${run}`;
 
 /** The record t about intent i that carries this fact. */
 const FACT = (t: string, fact: string) =>
@@ -72,6 +75,8 @@ export type Standing = ReviewFacts &
 		/** For live's own letters. Nobody else reads a whole session id. */
 		builder_session: string | null;
 		revision: string | null;
+		/** Why live refused the revision (I-484). */
+		revision_reason: string | null;
 	};
 
 export const standings = (ctx: OpContext, ids: string[] | null = null) =>
@@ -79,6 +84,7 @@ export const standings = (ctx: OpContext, ids: string[] | null = null) =>
 		`SELECT ${REVIEW_COLUMNS}, i.branch, i.pr_number::int AS pr_number,
 		  (SELECT session FROM trace WHERE id = q.ready) AS builder_session,
 		  c.id::text AS revision, c.state AS revision_state, c.head AS revision_head, c.phase,
+		  c.reason AS revision_reason,
 		  (SELECT json_agg(json_build_object('name', 'I-' || x.seq, 'level', n.level, 'state', x.state) ORDER BY x.seq)
 		   FROM intent_need n JOIN intent x ON x.id = n.need_id WHERE n.intent_id = i.id AND ${UNMET}) AS waits
 		 FROM (${REVIEWS_SQL}) q JOIN intent i ON i.id = q.intent_id
@@ -94,15 +100,27 @@ export async function redOf(ctx: OpContext, r: Standing): Promise<string | null>
 	if (r.revision_head !== r.head) return null;
 	if (r.revision_state === 'conflict')
 		return 'It conflicts with what was verified meanwhile. Merge the newest verified commit into the branch and say READY for the result.';
+	// I-484: a rule kept it out. Merging changes nothing; the code has to.
+	if (r.revision_state === 'refused')
+		return `Live refused it: ${r.revision_reason}. Change the branch so that no longer holds and say READY for the result.`;
 	if (r.revision_state === 'paused')
 		return 'Its verification could not finish three times. Merge the newest verified commit into the branch and say READY for the result.';
 	if (r.revision_state !== 'failed') return null;
-	const [red] = await ctx.db.query<{ snapshot: string; checks: string[] | null }>(
-		`SELECT j.id::text AS snapshot, (SELECT array_agg(DISTINCT o.location) FROM jsonb_each(j.verdicts) e
+	const [red] = await ctx.db.query<{
+		snapshot: string;
+		run: string | null;
+		quality: boolean;
+		checks: string[] | null;
+	}>(
+		`SELECT j.id::text AS snapshot, j.run_id AS run, j.state = 'red' AND j.verdicts IS NULL AS quality,
+		 (SELECT array_agg(DISTINCT o.location) FROM jsonb_each(j.verdicts) e
 		  JOIN delivery.obligation o ON o.key = e.key WHERE e.value = 'false') AS checks
 		 FROM delivery.snapshot j WHERE $1::bigint = ANY(j.members) ORDER BY j.id DESC LIMIT 1`,
 		[r.revision]
 	);
+	// I-484: red without verdicts is the run's browser tests or CI (delivery.quality_red).
+	if (red?.quality)
+		return `Its browser tests or CI were red in run ${red.run} (${runUrl(red.run)}); fix them and say READY for the result.`;
 	const named = red?.checks?.length ? ` Failed: ${red.checks.slice(0, 20).join(', ')}.` : '';
 	return `Verification S-${red?.snapshot ?? '?'} was red.${named}`;
 }
