@@ -34,7 +34,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 
 	// --- Artifact library: blobs and links alike, admins only
 	await alice.getByRole('button', { name: 'Open artifacts' }).click();
-	// The group filters show only when both files and links exist; here there is one file.
+	await alice.getByRole('button', { name: /^Files/ }).click();
 	await alice.locator('.grid .card', { hasText: 'plan.txt' }).click();
 	await expect(alice.locator('pre', { hasText: `hello from ${run}` })).toBeVisible();
 	await expect(alice.locator('input, textarea, select')).toHaveCount(0);
@@ -91,7 +91,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await open('stories');
 	await noSideways('Stories');
 	await open('artifacts');
-	await alice.getByRole('button', { name: /^Files/ }).click();
+	// At phone width the kind filter sits behind the menu; the file shows under all kinds.
 	await alice.locator('.grid .card', { hasText: 'plan.txt' }).click();
 	await expect(alice.locator('pre', { hasText: `hello from ${run}` })).toBeVisible();
 	await noSideways('artifact page');
