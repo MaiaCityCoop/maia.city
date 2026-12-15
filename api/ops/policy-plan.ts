@@ -18,6 +18,7 @@ import {
 } from '../gates';
 import { changesOf, overlay } from './gate-changes';
 import { plannedGates, RUNNABLE } from './gates';
+import { HISTORICAL } from './open-work';
 import { OpError, one, type DbContext } from './registry';
 import { ASSIGNED, ASSIGNMENT } from './snapshot-assignment';
 
@@ -39,7 +40,7 @@ type Definition = Ref & {
 };
 
 /** The exact versions, each bound to its place, rule, baseline and source. */
-async function versionsOf(ctx: DbContext, refs: Ref[]) {
+async function versionsOf(ctx: DbContext, refs: Ref[], runners = RUNNABLE) {
 	const rows = await ctx.db.query<Definition>(
 		`SELECT d.gate_id,d.def_hash,'G-'||g.seq AS name,coalesce(d.title,g.title) AS title,s.name AS skill,
  d.runner,d.spec,d.rule,d.source_hash,d.tolerance,${BASELINE_FOR('selected')} AS baseline
@@ -56,7 +57,7 @@ async function versionsOf(ctx: DbContext, refs: Ref[]) {
 		const { rule, runner, tolerance, baseline, source_hash: source } = row;
 		parseRule(rule);
 		if (
-			!RUNNABLE.includes(runner) ||
+			!runners.includes(runner) ||
 			!/^[a-f0-9]{64}$/.test(source) ||
 			defHash(row) !== row.def_hash
 		)
@@ -155,14 +156,17 @@ export async function registeredPolicy(ctx: DbContext, policy: string) {
 
 const side = ({ def_hash, title, check }: Version) => {
 	const { runner, filter, rule, tolerance, baseline, source } = check.check;
-	const { key, path } = check;
+	const { path } = check;
+	// I-484: a historical check is no obligation, so it has no key.
+	const key = RUNNABLE.includes(runner) ? check.key : null;
 	return { def_hash, title, key, path, runner, filter, rule, tolerance, baseline, source };
 };
 type Side = ReturnType<typeof side>;
 
 /** More passes than before: a removed check, a looser rule, more slack or a looser held value. */
 function loosens(before: Side | null, after: Side | null) {
-	if (!before) return false;
+	// I-484: a check without a key decides nothing, so removing it lets nothing more pass.
+	if (!before?.key) return false;
 	return !after || after.filter !== before.filter || isLooserCheck(after, before);
 }
 
@@ -184,8 +188,10 @@ export async function checkChanges(ctx: DbContext, next: CheckSet, intents: stri
 		[[...net.keys()]]
 	);
 	const before = new Map<string, Version>();
-	for (const v of await versionsOf(ctx, active))
-		if (gone.delete(v.check.key)) before.set(v.gate_id, v);
+	// I-484: a historical gate is in force nowhere; it may only leave, and that is named too.
+	for (const v of await versionsOf(ctx, active, [...RUNNABLE, ...HISTORICAL]))
+		if (gone.delete(v.check.key) || (!side(v).key && net.get(v.gate_id) === null))
+			before.set(v.gate_id, v);
 	const after = new Map(
 		next.versions.filter((v) => !force.has(v.check.key)).map((v) => [v.gate_id, v])
 	);
@@ -309,7 +315,7 @@ export async function releaseChecks(ctx: DbContext, snapshot: string): Promise<C
 	if (proof !== row.proof) throw new OpError(400, 'old_result_changed');
 	const results = new Map(ordered.map(({ key, ...result }) => [key, result]));
 	return changes.map((c) => {
-		if (!c.before || c.skill !== 'Security') return c;
+		if (!c.before?.key || c.skill !== 'Security') return c;
 		const old = results.get(c.before.key);
 		if (!old) throw new OpError(400, 'old_result_missing');
 		return { ...c, old };

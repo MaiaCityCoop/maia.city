@@ -637,6 +637,66 @@ test('a difference nobody accounts for is refused, never shown as nothing', asyn
 	await sql("update gate set state='draft' where id=$1", [loose.id]);
 });
 
+/** I-484: a gate from before the cutover, with a runner nothing runs any more. */
+async function historical(path: string, rule = '<= 90', id: string = crypto.randomUUID()) {
+	const { storeBlob } = await import('../api/ops/blob-store');
+	const { storeVersion } = await import('../api/ops/gate-changes');
+	const { defHash } = await import('../api/gates');
+	const source_hash = await storeBlob(ctx, new TextEncoder().encode(path), 'text/plain');
+	const def = { runner: 'duration', spec: { path }, rule, tolerance: 0, source_hash };
+	const def_hash = defHash(def);
+	await sql(
+		`insert into gate (id,title,runner,spec,rule,strength,state,def_hash)
+ values ($1,$2,'duration',$3,$4,'measured','active',$5) on conflict (id) do nothing`,
+		[id, path, JSON.stringify(def.spec), rule, def_hash]
+	);
+	await storeVersion(ctx, id, def as never, def_hash, path, undefined);
+	return { id, def_hash };
+}
+
+test('an intent retires a historical gate in the open, and changing one stays refused', async () => {
+	const { assertDerivable } = await import('../api/ops/policy-plan');
+	const old = await historical('stage/live');
+	const [{ seq }] = await sql('select seq from gate where id=$1', [old.id]);
+	const before = await force();
+	const retires = await intent('Retires a duration gate', { 'src/retired.txt': 'x' }, (i) =>
+		run('gate.retire', { id: old.id, intent: i })
+	);
+	await assertDerivable(ctx, retires.id);
+	const [v] = await drain();
+	expect(v.job!.conflicts).toEqual([]);
+	expect(await stateOf(retires.change)).toBe('verified');
+	expect((await stage(v)).status).toBe(200);
+	const { checks } = await run('release.pending');
+	expect(checks).toEqual([
+		expect.objectContaining({
+			name: 'G-' + seq,
+			before: expect.objectContaining({ key: null, runner: 'duration', def_hash: old.def_hash }),
+			after: null,
+			loosens: false,
+			intents: [retires.name]
+		})
+	]);
+	const signature = await sign();
+	await authorize(v, signature);
+	expect((await observe(v, signature)).status).toBe(200);
+	expect(await gate(old.id)).toMatchObject({ state: 'retired' });
+	expect((await force()).required).toEqual(before.required);
+
+	// A new version of a historical gate is no retirement: it is refused as before.
+	const kept = await historical('stage/next');
+	const changed = await historical('stage/next', '<= 30', kept.id);
+	const { id } = await run('intent.create', { title: 'Changes a duration gate', state: 'working' });
+	await sql('insert into gate_change(intent_id,gate_id,def_hash,proposed_by) values($1,$2,$3,$4)', [
+		id,
+		kept.id,
+		changed.def_hash,
+		'test'
+	]);
+	await expect(assertDerivable(ctx, id)).rejects.toThrow('policy_review_required');
+	await sql('delete from gate_change where intent_id=$1', [id]);
+});
+
 test('the words of a check are signed or they stay, and a waiting check keeps its place', async () => {
 	const { def_hash } = await gate(gates.kept.id);
 	const { id } = await run('intent.create', { title: 'Renames it', state: 'working' });
