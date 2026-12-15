@@ -89,7 +89,6 @@ insert into delivery.policy values($2,$3) on conflict do nothing`,
 	);
 }
 
-/** The lease a failed job may end: its own, exactly as assigned (I-484). */
 const OWN_LEASE = `j.id=$1 and s.active=j.id and j.state='active' and j.base=s.verified
  and j.candidate=$2 and j.manifest=$3 and j.run_id=$4 and j.attempt=$5 and j.attempt='1'
  and j.runner_sha=$6 and s.runner=j.runner_sha and j.requested_at is not null
@@ -177,7 +176,7 @@ async function receive(
 			throw new Untrusted('Wrong stage identity');
 		return recordObservation(db, r, c.sha, c.run_id, reviews);
 	}
-	// A failed job can release only its own lease. No fabricated readings or proof.
+	// A failed job can release only its own lease (OWN_LEASE). No fabricated readings or proof.
 	if ('failure' in r) {
 		// I-484: red browser tests or CI make the snapshot red at once; a lost run only ends its lease.
 		const { rowCount } = await db.query(
