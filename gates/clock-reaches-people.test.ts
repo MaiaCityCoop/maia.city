@@ -198,15 +198,24 @@ test('the banner loads quietly, and quiet hides only the wait, never a failure',
 	expect(pending(true)).not.toMatch(/role="status"/);
 
 	// quiet reaches nothing but the pending text: no alias of it, and the failure (alert and
-	// Try again, G-446) is drawn whatever quiet says.
-	const code = source.replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');
+	// Try again, G-446) is drawn whatever quiet or the caller says: the {:catch} block is exactly this.
+	const code = source
+		.replace(/\/\*[\s\S]*?\*\//g, '')
+		.replace(/\/\/.*$/gm, '')
+		.replace(/<!--[\s\S]*?-->/g, '');
 	expect(code.match(/\bquiet\b/g)).toHaveLength(3);
 	expect(code).toMatch(/\bquiet = false,/);
 	expect(code).toMatch(/\bquiet\?: boolean;/);
 	expect(code).toMatch(
 		/\{#await view\}\s*\{#if !quiet\}\s*<p class="empty" role="status">Loading…<\/p>\s*\{\/if\}\s*\{:then loaded\}/
 	);
-	const failed = code.slice(code.indexOf('{:catch'), code.indexOf('{/await}'));
-	expect(failed).toMatch(/role="alert"/);
-	expect(failed).toContain('Try again');
+	const failed = code.slice(code.indexOf('{:catch'), code.indexOf('{/await}')).replace(/\s+/g, ' ');
+	expect(failed.trim()).toBe(
+		[
+			'{:catch} <div class="error" role="alert"> {#if updated.current && busy()}',
+			'<p>A new version is out. Close the chat, then try again to load it.</p> {:else}',
+			'<p>This view could not load. You may be offline, or a new version is out.</p> {/if}',
+			'<button type="button" onclick={retry}>Try again</button> </div>'
+		].join(' ')
+	);
 });
