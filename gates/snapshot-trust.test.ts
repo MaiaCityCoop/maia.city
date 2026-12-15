@@ -241,4 +241,84 @@ test('only a pinned workflow for the assigned run and exact snapshot body can su
 		{ state: 'checking', width: 1 },
 		{ state: 'ready', width: 1 }
 	]);
+
+	// I-484: red browser tests or CI make the snapshot red at once, under the same trust checks as
+	// any failure: no readings, no proof, no attempt counted. A single member fails, a group halves.
+	const quality = async (seed: string) => {
+		const [{ id }] = await sql('select active::text as id from delivery.stream');
+		const red = {
+			...refusal,
+			snapshot: id,
+			candidate: seed.repeat(40),
+			failure: 'quality'
+		} as const;
+		await sql("select delivery.compose($1,'{}',$2,$3,'{}')", [id, red.candidate, manifest]);
+		await (await import('../api/ops/forge-outbox')).drain(ctx);
+		const [{ run_id }] = await sql('select run_id from delivery.snapshot where id=$1', [id]);
+		return { red, run_id, token: await sign({ run_id }, audience(red)) };
+	};
+	const one = await quality('f');
+	const [lone] = await sql(
+		"select id::text,head,attempts from delivery.change where state='checking'"
+	);
+	expect((await send(one.token, { ...one.red, failure: 'verification' })).status).toBe(401);
+	expect((await send(await sign({ run_id: one.run_id }, audience(refusal)), one.red)).status).toBe(
+		401
+	);
+	expect(
+		(
+			await send(
+				await sign({ run_id: one.run_id, workflow_ref: 'fork' }, audience(one.red)),
+				one.red
+			)
+		).status
+	).toBe(401);
+	for (const change of [
+		{ run_id: '99' },
+		{ run_attempt: '2' },
+		{ sha: candidate, workflow_sha: candidate }
+	])
+		expect(
+			(await send(await sign({ run_id: one.run_id, ...change }, audience(one.red)), one.red)).status
+		).toBe(409);
+	expect(await sql('select state from delivery.snapshot where id=$1', [one.red.snapshot])).toEqual([
+		{ state: 'active' }
+	]);
+	expect((await send(one.token, one.red)).status).toBe(200);
+	expect((await send(one.token, one.red)).status).toBe(409);
+	expect(
+		await sql('select state,proof,artifact,readings,verdicts from delivery.snapshot where id=$1', [
+			one.red.snapshot
+		])
+	).toEqual([{ state: 'red', proof: null, artifact: null, readings: null, verdicts: null }]);
+	expect(await sql('select state,attempts from delivery.change where id=$1', [lone.id])).toEqual([
+		{ state: 'failed', attempts: lone.attempts }
+	]);
+	expect(await sql('select active from delivery.stream')).toEqual([{ active: null }]);
+	const { redOf } = await import('../api/ops/reviews');
+	const said = await redOf(ctx, {
+		head: lone.head,
+		revision_head: lone.head,
+		revision_state: 'failed',
+		revision: lone.id
+	} as never);
+	expect(said).toContain(`Its browser tests or CI were red in run ${one.run_id}`);
+
+	for (const seed of ['4', '5', '6']) {
+		const { id } = await run('intent.create', { title: 'Group ' + seed, state: 'working' });
+		await sql('select delivery.admit($1,$2,$3)', [id, seed.repeat(40), source]);
+	}
+	// The member left over from the split goes alone first, then the fresh three together.
+	await sql('select delivery.take()');
+	const left = await quality('7');
+	expect((await send(left.token, left.red)).status).toBe(200);
+	await sql('select delivery.take()');
+	const three = await quality('8');
+	expect((await send(three.token, three.red)).status).toBe(200);
+	expect(
+		await sql(
+			'select c.state,c.width,c.attempts from delivery.change c join delivery.snapshot j on c.id=any(j.members) where j.id=$1',
+			[three.red.snapshot]
+		)
+	).toEqual([1, 2, 3].map(() => ({ state: 'ready', width: 1, attempts: 0 })));
 });

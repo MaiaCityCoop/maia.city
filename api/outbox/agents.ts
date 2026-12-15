@@ -12,9 +12,9 @@ export type AgentWrite =
 			n: number;
 			note?: string;
 			session?: string;
-			/** I-462: live hands findings back under the delegation that is there already. */
-			purpose?: 'repair';
-			/** The READY that was sent back. */
+			/** I-462: live hands findings back; I-484: a person's answer reaches a new worker. */
+			purpose?: 'repair' | 'answer';
+			/** The READY that was sent back, or the question that was answered. */
 			of?: string;
 	  }
 	/** I-462: a review of one READY (of) at its head. session: the reviewer it is bound to. */

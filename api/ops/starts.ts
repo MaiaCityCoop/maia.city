@@ -24,6 +24,37 @@ const NEXT = `SELECT o.id, o.not_before <= now() AS due FROM ${WAITS} AND i.need
  AND NOT EXISTS (SELECT 1 FROM forge_outbox n WHERE n.kind IN ('start', 'tell')
   AND n.body->>'intent' = o.body->>'intent' AND n.seq > o.seq) ORDER BY o.seq LIMIT 1`;
 
+/** Writes one start live makes itself, after of: a READY, or a person's answer (I-484). The outbox
+ * carries it out, in order and once. */
+export async function queueStart(
+	t: OpContext,
+	intent: string,
+	of: string,
+	kind: 'start' | 'review',
+	body: object
+) {
+	// Asked for again: what came before it is over, whoever still holds its id.
+	await t.db.query(
+		`UPDATE forge_outbox SET error = 'withdrawn: replaced', sent_at = coalesce(sent_at, now())
+		 WHERE kind = $1 AND body->>'of' = $2 AND coalesce(error, '') !~ '^(withdrawn|refused)'`,
+		[kind, of]
+	);
+	const missing = noWorker();
+	await t.db.query(
+		`INSERT INTO forge_outbox (key, kind, adapter, body, error, sent_at)
+		 SELECT CASE $2 WHEN 'review' THEN 'review:' || ($3::jsonb->>'of') ELSE 'agent:' || $1 END || '#' || n, $2, 'agents',
+		  jsonb_build_object('n', n) || $3::jsonb, $4, CASE WHEN $4 = '${WAITING}' THEN NULL ELSE now() END
+		 FROM (SELECT count(*) + 1 AS n FROM forge_outbox WHERE body->>'intent' = $1
+		  AND CASE $2 WHEN 'review' THEN kind = 'review' ELSE kind IN ('start', 'tell') END) c`,
+		[
+			intent,
+			kind,
+			JSON.stringify({ kind, intent, agent: 'cloud-worker', of, ...body }),
+			missing ? `refused: ${missing}` : WAITING
+		]
+	);
+}
+
 /** An intent that was closed or got its PR while its decision waited needs no worker any more. */
 async function dropClosed(t: OpContext) {
 	const gone = await t.db.query<{ id: string; intent: string }>(

@@ -110,7 +110,7 @@ export const intentPrOps = [
 		name: 'intent.submit',
 		kind: 'mutation',
 		description:
-			'Manually admit the exact reviewed head of a claimed working intent to Live verification. Requires its own approved main PR. Repeating an identical submission returns its current revision_state. For a failed or conflicting head, retry_base explicitly requests fresh verification after a different base turns green. Before first signature, pass the previous review digest in refresh_review to bind a replacement approval on the identical verified revision. Only for a closed unmerged PR, include replacement_pr with the newly approved PR number for the same branch and commit.',
+			'Manually admit the exact reviewed head of a claimed working intent to Live verification. Requires its own approved main PR. Repeating an identical submission returns its current revision_state. For a failed, conflicting or refused head, retry_base explicitly requests fresh verification after a different base turns green. Before first signature, pass the previous review digest in refresh_review to bind a replacement approval on the identical verified revision. Only for a closed unmerged PR, include replacement_pr with the newly approved PR number for the same branch and commit.',
 		input: z.strictObject({
 			intent: intentKey,
 			head: revisionHash,

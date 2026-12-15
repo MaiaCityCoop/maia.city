@@ -1,5 +1,5 @@
 /** What a cloud worker is started for. A new purpose gets its own bound here. */
-export type Purpose = 'build' | 'review' | 'repair';
+export type Purpose = 'build' | 'review' | 'repair' | 'answer';
 
 // Live owns verification. The github limits apply only to its transport.
 export const CAPACITY = {

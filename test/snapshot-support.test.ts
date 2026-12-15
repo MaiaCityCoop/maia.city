@@ -33,7 +33,7 @@ const proofInputs = [
 	'lean/Ladder/Rule.lean',
 	'lean/Main.lean'
 ];
-let runner: string, checks: Bound[], accept: (tree: string, proposed?: Bound[]) => boolean;
+let runner: string, checks: Bound[], accept: (tree: string, proposed?: Bound[]) => string | null;
 beforeAll(() => {
 	git('init', '-q');
 	// compose runs its own Git subprocess, just as on the trusted publisher.
@@ -98,7 +98,11 @@ test('a helper substitution and an unapproved migration cannot block an independ
 		],
 		(tree) => accept(tree)
 	);
-	expect(result.conflicts).toEqual(['1', '3']);
+	expect(result.conflicts).toEqual([]);
+	expect(result.refused).toEqual([
+		{ id: '1', why: 'test/nested/assert.ts differs from the signed runner' },
+		{ id: '3', why: 'db/migrations/env/new.sql is pinned but not in the signed runner' }
+	]);
 	expect(git('rev-parse', result.tip + '^{tree}')).toBe(git('rev-parse', good + '^{tree}'));
 	expect(() =>
 		compose(dir, runner, [{ head: good, id: '2' }], () => {
@@ -131,7 +135,14 @@ test('a signed tool ahead of the base accepts only changes that bring its inputs
 
 	const changes = [behind, widened, weakened, current].map((head, i) => ({ id: String(i), head }));
 	const result = compose(dir, runner, changes, (tree) => allows(tree));
-	expect(result.conflicts).toEqual(['0', '1', '2']);
+	expect(result.conflicts).toEqual([]);
+	// I-484: each says the rule that kept it out, naming the file.
+	const access = 'test/golden/access/new.op.json differs from the signed runner';
+	expect(result.refused).toEqual([
+		{ id: '0', why: access },
+		{ id: '1', why: access },
+		{ id: '2', why: 'gates/required.test.ts is missing or not the bytes its check declares' }
+	]);
 	expect(git('rev-parse', result.tip + '^{tree}')).toBe(git('rev-parse', current + '^{tree}'));
 	// The composed candidate is held to the signed tool without exception.
 	expect(() => verifySupport(dir, result.tip!, checks, dir, tool)).not.toThrow();
@@ -167,7 +178,13 @@ test('one incompatible tree or missing head cannot poison its peers', () => {
 	];
 	const changes = heads.map((head, i) => ({ id: String(i), head }));
 	const result = compose(dir, runner, changes, (tree) => accept(tree));
-	expect(result.conflicts).toEqual(['0', '1', '2', '3', '4', '5', '7', '8']);
+	expect(result.conflicts).toEqual(['4', '5', '7', '8']);
+	expect(result.refused).toEqual([
+		{ id: '0', why: 'Unsafe input alias.ts' },
+		{ id: '1', why: 'Missing scanner input src/**/*.svelte' },
+		{ id: '2', why: 'Mixed test runners e2e/mixed.spec.ts' },
+		{ id: '3', why: 'Invalid test mount test/invalid mount.test.ts' }
+	]);
 	expect(result.unavailable).toEqual(['4']);
 	expect(git('rev-parse', result.tip + '^{tree}')).toBe(git('rev-parse', good + '^{tree}'));
 	expect(git('show', '-s', '--format=%P', result.tip!)).toBe(runner + ' ' + good);
@@ -220,12 +237,12 @@ test.each([
 ])('rejects changed support mount %s', (path) => {
 	git('checkout', '-q', '--detach', runner);
 	put(path, path.endsWith('.json') ? '{"type":"module"}' : 'export function verify(){}');
-	expect(accept(commit())).toBe(false);
+	expect(accept(commit())).not.toBeNull();
 });
 test.each([...deploymentInputs, ...proofInputs])('rejects removal of pinned input %s', (path) => {
 	git('checkout', '-q', '--detach', runner);
 	git('mv', path, 'moved');
-	expect(accept(commit())).toBe(false);
+	expect(accept(commit())).not.toBeNull();
 });
 test('rejects untracked shadows and removal of the imported module', () => {
 	git('checkout', '-q', '--detach', runner);
@@ -234,7 +251,7 @@ test('rejects untracked shadows and removal of the imported module', () => {
 		'Untracked verification inputs'
 	);
 	git('mv', 'test/nested/assert.ts', 'test/moved.ts');
-	expect(accept(commit())).toBe(false);
+	expect(accept(commit())).not.toBeNull();
 });
 
 test.each([
@@ -257,7 +274,7 @@ test.each([
 ])('rejects candidate changes to package command %s', (name) => {
 	git('checkout', '-q', '--detach', runner);
 	put('package.json', JSON.stringify({ scripts: { [name]: 'echo changed' } }));
-	expect(accept(commit())).toBe(false);
+	expect(accept(commit())).not.toBeNull();
 });
 test('existing verification commands cannot be removed or replaced while unrelated scripts can change', () => {
 	git('checkout', '-q', '--detach', runner);
@@ -272,7 +289,7 @@ test('existing verification commands cannot be removed or replaced while unrelat
 		[{ scripts, trustedDependencies: ['example'] }, false]
 	] as const) {
 		put('package.json', JSON.stringify(pkg));
-		expect(allows(commit())).toBe(allowed);
+		expect(allows(commit()) === null).toBe(allowed);
 	}
 });
 
@@ -319,7 +336,7 @@ const judge = [
 test.each(judge)('an intent cannot change or add %s of the judge', (path) => {
 	git('checkout', '-q', '--detach', runner);
 	put(path, '-- weakened');
-	expect(accept(commit())).toBe(false);
+	expect(accept(commit())).not.toBeNull();
 });
 
 const metric = (path: string, source: string, rule = '== 0'): Bound =>
@@ -343,24 +360,27 @@ test('a declared metric travels as exactly its declared bytes, and nothing besid
 	const source = 'console.log(0)';
 	const declared = metric(path, source);
 	const tree = from(() => put(path, source));
-	expect(accept(tree)).toBe(false); // nobody declared it
-	expect(accept(tree, [...checks, declared])).toBe(true);
-	expect(accept(tree, [...checks, metric(path, 'console.log(1)')])).toBe(false);
+	expect(accept(tree)).not.toBeNull(); // nobody declared it
+	expect(accept(tree, [...checks, declared])).toBeNull();
+	expect(accept(tree, [...checks, metric(path, 'console.log(1)')])).not.toBeNull();
 	const helper = from(() => {
 		put(path, source);
 		put('test/helpers/dynamic.ts', 'export const expected=3');
 	});
-	expect(accept(helper, [...checks, declared])).toBe(false);
+	expect(accept(helper, [...checks, declared])).not.toBeNull();
 	// A part of the judge stays put even when somebody declares it a metric.
 	const rule = from(() => put('api/gates/rule.ts', source));
-	expect(accept(rule, [...checks, metric('api/gates/rule.ts', source)])).toBe(false);
+	expect(accept(rule, [...checks, metric('api/gates/rule.ts', source)])).not.toBeNull();
 });
 test('nothing of the judge travels under another name: a retired judge test declared as a metric stays out', () => {
 	for (const path of judge.filter((p) => p.endsWith('.ts'))) {
 		const source = 'console.log(1)';
 		const tree = from(() => put(path, source));
 		const left = checks.filter((c) => c.path !== path);
-		expect([path, accept(tree, [...left, metric(path, source, '== 1')])]).toEqual([path, false]);
+		expect([path, accept(tree, [...left, metric(path, source, '== 1')]) === null]).toEqual([
+			path,
+			false
+		]);
 	}
 });
 test('a metric anything uses as a helper cannot travel, one that a test runs as a program can', () => {
@@ -403,7 +423,11 @@ test('a metric anything uses as a helper cannot travel, one that a test runs as 
 		const base = from(() => put(file, text));
 		const allows = verifySupport(dir, base, checks, dir, base);
 		put(path, source);
-		expect([file, allows(commit(), [...checks, declared])]).toEqual([file, allowed]);
+		const why = allows(commit(), [...checks, declared]);
+		expect([file, why === null]).toEqual([file, allowed]);
+		// I-484: the refusal names the rule and the file, as the builder must read it.
+		if (file === 'test/joined.test.ts') expect(why).toBe(`a suite computes an import: ${file}`);
+		if (file === 'test/static.test.ts') expect(why).toBe(`${file} imports ${path}`);
 	}
 });
 test('a changed test check must be in the tree with its declared bytes', () => {
@@ -413,10 +437,10 @@ test('a changed test check must be in the tree with its declared bytes', () => {
 	const others = checks.filter((c) => c.path !== path);
 	const old = checks.find((c) => c.path === path)!;
 	const changed = bind({ ...old.check, source: sourceHash(Buffer.from(source)) }, path);
-	expect(accept(tree)).toBe(false);
-	expect(accept(tree, [...others, changed])).toBe(true);
-	expect(accept(tree, [...others, old])).toBe(false);
-	expect(accept(tree, [...others, changed, old])).toBe(false);
+	expect(accept(tree)).not.toBeNull();
+	expect(accept(tree, [...others, changed])).toBeNull();
+	expect(accept(tree, [...others, old])).not.toBeNull();
+	expect(accept(tree, [...others, changed, old])).not.toBeNull();
 });
 
 test('every script a CI lane runs is held to the tool on main', () => {

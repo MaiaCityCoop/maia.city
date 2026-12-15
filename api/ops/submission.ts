@@ -32,7 +32,7 @@ async function retryOnBase(ctx: OpContext, revision: string, base: string) {
 	const [row] = await ctx.db.query(
 		`UPDATE delivery.change c SET state='ready', width=1, turn=default, admitted_at=clock_timestamp()
  FROM delivery.stream s
- WHERE c.id=$1 AND c.state IN ('failed','conflict') AND s.verified=$2
+ WHERE c.id=$1 AND c.state IN ('failed','conflict','refused') AND s.verified=$2
  AND EXISTS (SELECT FROM delivery.snapshot j WHERE j.state='green' AND j.candidate=s.verified
  AND j.runner_sha=s.runner)
  AND s.verified<>(SELECT j.base FROM delivery.snapshot j WHERE c.id=ANY(j.members) ORDER BY j.id DESC LIMIT 1)

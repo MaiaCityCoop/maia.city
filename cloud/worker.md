@@ -70,7 +70,8 @@ and say `READY` for the new commit. Do not start over and do not open another pu
 Ask a person only through `intent.ask`, never as text in your session: nobody reads it there.
 Suggest up to four short answers and the one you recommend whenever you can. It returns at
 once. Go on with what does not depend on the answer, or write down where you stand, release
-the claim and stop. The answer comes under `board` with your next call. An answer is a
+the claim and stop. The answer comes under `board` with your next call. Once you stopped, a new
+worker gets it in its task's note and continues on the same branch and pull request. An answer is a
 decision, never a signature: a release, with the checks it changes, waits for a person's passkey. You
 never answer a question yourself, and you cannot pass one on.
 

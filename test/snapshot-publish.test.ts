@@ -6,9 +6,10 @@ const held = (id: string) => ({
 	members: ['1', '2'],
 	tip: null,
 	unavailable: [] as string[],
-	conflicts: ['1', '2']
+	conflicts: ['1', '2'],
+	refused: [] as { id: string; why: string }[]
 });
-const skipped = (id: string) => ({ id, conflicts: 2 });
+const skipped = (id: string) => ({ id, conflicts: 2, refused: 0 });
 
 test('manual publish passes held batches and stops at the first mixed candidate', async () => {
 	const job = { ...held('3'), tip: 'a'.repeat(40), conflicts: ['1'] };

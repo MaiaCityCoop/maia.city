@@ -6,15 +6,14 @@
 import { config, isPglite } from '../config';
 import { log } from '../log';
 import { LIVE } from '../principal';
-import { nextStep, ROUNDS, WAITING } from '../shared';
+import { nextStep, ROUNDS } from '../shared';
 import { wake } from './advance';
-import { noWorker } from './agents';
 import { lockIntent } from './intent-edit';
 import { post } from './letters';
 import { putQuestion, STOP } from './questions';
 import { OpError, type OpContext } from './registry';
 import { redOf, standingOf, standings, type Standing } from './reviews';
-import { carryOut } from './starts';
+import { carryOut, queueStart } from './starts';
 import { submitReviewed } from './submission';
 import { appendTrace } from './trace';
 import { transaction } from './tx';
@@ -36,33 +35,9 @@ export async function askPerson(t: OpContext, id: string) {
 	});
 }
 
-/** Writes one start live makes for this READY. The outbox carries it out, in order and once. */
-async function queueStart(t: OpContext, r: Standing, kind: 'start' | 'review', body: object) {
-	// Asked for again: what came before it is over, whoever still holds its id.
-	await t.db.query(
-		`UPDATE forge_outbox SET error = 'withdrawn: replaced', sent_at = coalesce(sent_at, now())
-		 WHERE kind = $1 AND body->>'of' = $2 AND coalesce(error, '') !~ '^(withdrawn|refused)'`,
-		[kind, r.ready]
-	);
-	const missing = noWorker();
-	await t.db.query(
-		`INSERT INTO forge_outbox (key, kind, adapter, body, error, sent_at)
-		 SELECT CASE $2 WHEN 'review' THEN 'review:' || ($3::jsonb->>'of') ELSE 'agent:' || $1 END || '#' || n, $2, 'agents',
-		  jsonb_build_object('n', n) || $3::jsonb, $4, CASE WHEN $4 = '${WAITING}' THEN NULL ELSE now() END
-		 FROM (SELECT count(*) + 1 AS n FROM forge_outbox WHERE body->>'intent' = $1
-		  AND CASE $2 WHEN 'review' THEN kind = 'review' ELSE kind IN ('start', 'tell') END) c`,
-		[
-			r.intent_id,
-			kind,
-			JSON.stringify({ kind, intent: r.intent_id, agent: 'cloud-worker', of: r.ready, ...body }),
-			missing ? `refused: ${missing}` : WAITING
-		]
-	);
-}
-
 /** A new builder for this round, on the same branch. */
 async function queueRepair(t: OpContext, r: Standing) {
-	await queueStart(t, r, 'start', {
+	await queueStart(t, r.intent_id, r.ready, 'start', {
 		purpose: 'repair',
 		by: 'live',
 		note: r.marks.voided
@@ -79,7 +54,7 @@ async function queueRepair(t: OpContext, r: Standing) {
 }
 
 const queueReview = (t: OpContext, r: Standing) =>
-	queueStart(t, r, 'review', { purpose: 'review', head: r.head });
+	queueStart(t, r.intent_id, r.ready, 'review', { purpose: 'review', head: r.head });
 
 const tell = (t: OpContext, r: Standing) =>
 	post(

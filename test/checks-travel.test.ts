@@ -415,26 +415,55 @@ test('an intent whose new check is empty, skipped or does not run leaves with it
 	expect(policy).toBe(before.policy);
 });
 
-test('two members changing one check: the second is an ordinary conflict, so is one whose bytes differ', async () => {
+test('one check changed twice: the same version joins, another is refused; so is one whose bytes differ (I-484)', async () => {
 	const two = (word: string) => holds('src/plain.txt', 'two') + '// ' + word + '\n';
 	const own = (word: string) => (i: string) =>
 		define('plain', two(word), { intent: i, id: gates.plain.id });
 	const a = await intent('First', { 'gates/plain.test.ts': two('a') }, own('a'));
-	const b = await intent('Second', { 'src/b.txt': 'x' }, own('a'));
+	const b = await intent('Same version', { 'src/b.txt': 'x' }, own('a'));
+	const other = await intent('Other version', { 'src/d.txt': 'x' }, own('d'));
 	const undeclared = await intent('Says nothing', { 'gates/kept.test.ts': ALWAYS });
 	const lies = await intent('Says something else', { 'gates/kept.test.ts': ALWAYS }, (i) =>
 		define('kept', holds('src/kept.txt', 'kept') + '// other\n', { intent: i, id: gates.kept.id })
 	);
 	const fine = await intent('Beside them', { 'src/c.txt': 'x' });
-	const [v] = await drain();
-	expect(v.job!.conflicts).toEqual([b, undeclared, lies].map((i) => i.change));
-	for (const i of [a, fine]) expect(await stateOf(i.change)).toBe('verified');
+	const runs = await drain();
+	const [v] = runs;
+	// I-484: no merge conflict among them; each names the rule that kept it out, and so do its card
+	// and what its builder reads. The same version twice is one change, not a reason.
+	expect(v.job!.conflicts).toEqual([]);
+	const why = [
+		`${gates.plain.name} is already changed differently by ${a.name}`,
+		'gates/kept.test.ts is missing or not the bytes its check declares',
+		'gates/kept.test.ts is missing or not the bytes its check declares'
+	];
+	const out = [other, undeclared, lies];
+	expect(v.job!.refused).toEqual(out.map((i, n) => ({ id: i.change, why: why[n] })));
+	// Kept out by a rule, so not counted as merge conflicts (delivery.rates).
+	const [{ refused }] = await sql('select refused from delivery.snapshot where id=$1', [v.job!.id]);
+	expect(refused.map(String)).toEqual(out.map((i) => String(i.change)));
+	expect(
+		await sql('select state,reason from delivery.board where id=any($1) order by id', [
+			out.map((i) => i.change)
+		])
+	).toEqual(why.map((reason) => ({ state: 'refused', reason })));
+	const { redOf } = await import('../api/ops/reviews');
+	const said = await redOf(ctx, {
+		head: other.head,
+		revision_head: other.head,
+		revision_state: 'refused',
+		revision_reason: why[0]
+	} as never);
+	expect(said).toContain(`Live refused it: ${why[0]}.`);
+	expect(said).not.toContain('Merge');
+	for (const i of [a, b, fine]) expect(await stateOf(i.change)).toBe('verified');
 	await ship(v);
 	const { def_hash } = await gate(gates.plain.id);
-	expect(await sql('select def_hash from gate_change where intent_id=$1', [a.id])).toEqual([
-		{ def_hash }
-	]);
-	expect(await sql('select applied_at from gate_change where intent_id=$1', [b.id])).toEqual([
+	for (const i of [a, b])
+		expect(await sql('select def_hash from gate_change where intent_id=$1', [i.id])).toEqual([
+			{ def_hash }
+		]);
+	expect(await sql('select applied_at from gate_change where intent_id=$1', [other.id])).toEqual([
 		{ applied_at: null }
 	]);
 });
@@ -447,7 +476,10 @@ test('an intent that also changes the judge stays out with its checks', async ()
 		(id) => define('kept', source, { intent: id, id: gates.kept.id })
 	);
 	const [v] = await drain();
-	expect([v.job!.tip, v.job!.conflicts]).toEqual([null, [i.change]]);
+	expect([v.job!.tip, v.job!.conflicts]).toEqual([null, []]);
+	expect(v.job!.refused).toEqual([
+		{ id: i.change, why: 'delivery/fixture.ts differs from the signed runner' }
+	]);
 });
 
 test('not signing is enough: a following change puts the check back and everything is judged by it again', async () => {
@@ -615,7 +647,12 @@ test('a proposal that became looser than what is in force stays out, and a metri
 		sql('update gate_change set intent_id=$2 where intent_id=$1', [late, i])
 	);
 	const [v] = await drain();
-	expect([v.job!.tip, v.job!.conflicts]).toEqual([null, [loose.change]]);
+	expect([v.job!.tip, v.job!.conflicts]).toEqual([null, []]);
+	const [{ name }] = await sql("select 'G-'||seq as name from gate where id=$1", [id]);
+	expect(v.job!.refused).toEqual([
+		{ id: loose.change, why: `its check change for ${name} is looser` }
+	]);
+	expect(await stateOf(loose.change)).toBe('refused');
 	expect(await force()).toEqual(strict);
 });
 
@@ -635,6 +672,89 @@ test('a difference nobody accounts for is refused, never shown as nothing', asyn
 	const { assertDerivable } = await import('../api/ops/policy-plan');
 	await expect(assertDerivable(ctx, id)).rejects.toThrow('unexplained_check_change');
 	await sql("update gate set state='draft' where id=$1", [loose.id]);
+});
+
+/** I-484: a version as it was stored, past the refusals of gate.define. */
+async function version(gate: string, path: string, rule = '<= 90', runner = 'duration') {
+	const { storeBlob } = await import('../api/ops/blob-store');
+	const { defHash } = await import('../api/gates');
+	const source_hash = await storeBlob(ctx, new TextEncoder().encode(path), 'text/plain');
+	const def = { runner, spec: { path }, rule, tolerance: 0, source_hash };
+	const def_hash = defHash(def);
+	const store = async () => {
+		const { storeVersion } = await import('../api/ops/gate-changes');
+		await storeVersion(ctx, gate, def as never, def_hash, path, undefined);
+		return def_hash;
+	};
+	return { def, def_hash, store };
+}
+
+/** I-484: a gate from before the cutover, with a runner nothing runs any more. */
+async function historical(path: string, skill: string | null = null) {
+	const id = crypto.randomUUID();
+	const { def, def_hash, store } = await version(id, path);
+	await sql(
+		`insert into gate (id,title,runner,spec,rule,strength,state,def_hash,skill_id)
+ values ($1,$2,'duration',$3,$4,'measured','active',$5,(select id from skill where name=$6))`,
+		[id, path, JSON.stringify(def.spec), def.rule, def_hash, skill]
+	);
+	await store();
+	return { id, def_hash };
+}
+
+test('an intent retires historical gates in the open, a Security one too, and changing one stays refused', async () => {
+	const { assertDerivable } = await import('../api/ops/policy-plan');
+	const old = await historical('stage/live');
+	const guard = await historical('runtime/invariants', 'Security');
+	const name = async (id: string) =>
+		'G-' + (await sql('select seq from gate where id=$1', [id]))[0].seq;
+	const before = await force();
+	const retires = await intent('Retires two duration gates', { 'src/retired.txt': 'x' }, (i) =>
+		run('gate.retire', { id: old.id, intent: i }).then(() =>
+			run('gate.retire', { id: guard.id, intent: i })
+		)
+	);
+	await assertDerivable(ctx, retires.id);
+	const [v] = await drain();
+	expect(v.job!.conflicts).toEqual([]);
+	expect(v.old).toEqual([]);
+	expect(await stateOf(retires.change)).toBe('verified');
+	expect((await stage(v)).status).toBe(200);
+	const { checks } = await run('release.pending');
+	const gone = (g: { id: string; def_hash: string }, skill: string | null) =>
+		expect.objectContaining({
+			skill,
+			before: expect.objectContaining({ key: null, runner: 'duration', def_hash: g.def_hash }),
+			after: null,
+			loosens: true,
+			intents: [retires.name]
+		});
+	expect(checks).toEqual([gone(guard, 'Security'), gone(old, null)]);
+	expect(checks.map((c: { name: string }) => c.name)).toEqual([
+		await name(guard.id),
+		await name(old.id)
+	]);
+	const signature = await sign();
+	await authorize(v, signature);
+	expect((await observe(v, signature)).status).toBe(200);
+	for (const g of [old, guard]) expect(await gate(g.id)).toMatchObject({ state: 'retired' });
+	expect((await force()).required).toEqual(before.required);
+
+	// A new version of a historical gate is no retirement, historical or runnable: it is refused.
+	const kept = await historical('stage/next');
+	for (const [rule, runner] of [
+		['<= 30', 'duration'],
+		['== 1', 'test']
+	]) {
+		const def_hash = await (await version(kept.id, 'stage/next', rule, runner)).store();
+		const { id } = await run('intent.create', { title: 'Changes it', state: 'working' });
+		await sql(
+			'insert into gate_change(intent_id,gate_id,def_hash,proposed_by) values($1,$2,$3,$4)',
+			[id, kept.id, def_hash, 'test']
+		);
+		await expect(assertDerivable(ctx, id)).rejects.toThrow('policy_review_required');
+		await sql('delete from gate_change where intent_id=$1', [id]);
+	}
 });
 
 test('the words of a check are signed or they stay, and a waiting check keeps its place', async () => {

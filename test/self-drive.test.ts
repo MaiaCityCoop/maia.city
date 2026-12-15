@@ -864,7 +864,7 @@ test('sixty READY intents: one start each, in order, side by side, and verified 
 	expect(members).toBe(32); // as many as one verification takes, in one snapshot
 	await sql("update delivery.snapshot set state='expired' where state='active'");
 	await sql('update delivery.stream set active=null');
-}, 120_000);
+}, 60_000); // I-484: about 4-5 s here, linear in the number of intents
 
 test('beyond the hour a review waits in order, and is counted as a start like any other', async () => {
 	const { roomNow } = await import('../api/ops/start-room');

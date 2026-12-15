@@ -299,6 +299,61 @@ test('a full service keeps the decision and its turn', async () => {
 	expect(asked()).toEqual([asking]);
 });
 
+/** The starts of one intent, oldest first. */
+const startRows = (id: string) =>
+	sql(
+		"select error, body from forge_outbox where kind='start' and body->>'intent'=$1 order by seq",
+		[id]
+	);
+
+test('I-484: an answer after the worker stopped starts exactly one worker that goes on with it', async () => {
+	const id = await idea('Asks and stops');
+	const { task: t } = await delegate(id, 'cloud-worker');
+	// Sessions of other tests: agent.list pages them, and the last test reads one page.
+	const worker = as('worker-1');
+	const { claim } = await run('intent.claim', { intent: id, task: t!.id }, worker);
+	await run('intent.ask', { intent: id, question: 'Which size budget?' }, worker);
+	await run('intent.release', { intent: id, token: claim.token }, worker);
+	const question = (await get(id)).asked.id;
+	await run('intent.decide', { intent: id, decision: '22 kB', question });
+	const [, next] = await startRows(id);
+	expect(next).toMatchObject({
+		error: 'waiting',
+		body: { purpose: 'answer', agent: 'cloud-worker', of: question }
+	});
+	expect(next!.body.note).toContain('on its branch and pull request');
+	expect(next!.body.note).toContain('"Which size budget?"');
+	expect(next!.body.note).toContain('"22 kB"');
+	expect((await task(id)).state).toBe('submitted');
+	// Answered twice, or asked again by the worker that stopped: no second start.
+	await expect(run('intent.decide', { intent: id, decision: 'No', question })).rejects.toThrow(
+		'answered'
+	);
+	await run('intent.ask', { intent: id, question: 'And the font?' }, worker);
+	const again = (await get(id)).asked.id;
+	await run('intent.decide', { intent: id, decision: 'None', question: again });
+	expect(await startRows(id)).toHaveLength(2);
+	asks = [];
+	expect(await clock()).toEqual({ started: 1 });
+	expect(asked()).toEqual([id]);
+});
+
+test('I-484: an answer while the worker still works only reaches it as a letter', async () => {
+	const id = await idea('Asks and works on');
+	const { task: t } = await delegate(id, 'cloud-worker');
+	const worker = as('worker-3');
+	await run('intent.claim', { intent: id, task: t!.id }, worker);
+	await run('intent.ask', { intent: id, question: 'Keep going?' }, worker);
+	const question = (await get(id)).asked.id;
+	await run('intent.decide', { intent: id, decision: 'Yes', question });
+	expect(await startRows(id)).toHaveLength(1);
+	expect((await task(id)).state).toBe('working');
+	const told = (await execute(worker, id)) as {
+		board?: { messages: { body: string }[] }[];
+	};
+	expect(told.board![0]!.messages[0]!.body).toContain('Answer to "Keep going?": Yes');
+});
+
 test('a person stops all further starts at once, and only a person lets them go on', async () => {
 	await mayStart(true);
 	await run('agent.brake', { on: true, why: 'Checking' }, as('some-session'));
