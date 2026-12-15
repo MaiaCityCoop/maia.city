@@ -132,12 +132,9 @@ function layers(start: CheckSet, sets: Map<string, CheckSet | string>, changes: 
 	const gates = (s: CheckSet) => new Map(s.versions.map((v) => [v.gate_id, v]));
 	const base = gates(start);
 	const taken = new Map<string, string>();
-	/** I-484: kept out only because an earlier member moves the same gate: no fault of its own. */
-	const later = new Set<string>();
 	let current = new Map([...base].map(([g, v]) => [g, v.check]));
 	return {
 		checks: () => [...current.values()],
-		later,
 		/** The set with this member, offered to `fits`; kept only when nothing speaks against it. */
 		add(id: string, fits: (checks: Bound[]) => string | null) {
 			const own = sets.get(id);
@@ -146,11 +143,12 @@ function layers(start: CheckSet, sets: Map<string, CheckSet | string>, changes: 
 			const moved = [...new Set([...base.keys(), ...mine.keys()])].filter(
 				(g) => base.get(g)?.check.key !== mine.get(g)?.check.key
 			);
-			const twice = moved.find((g) => taken.has(g));
-			if (twice) {
-				later.add(id);
-				return `${(mine.get(twice) ?? base.get(twice))!.name} is already changed by ${names.get(taken.get(twice)!)}`;
-			}
+			// I-484: the same version twice is one change; another version would silently overwrite it.
+			const twice = moved.find(
+				(g) => taken.has(g) && current.get(g)?.key !== mine.get(g)?.check.key
+			);
+			if (twice)
+				return `${(mine.get(twice) ?? base.get(twice))!.name} is already changed differently by ${names.get(taken.get(twice)!)}`;
 			const next = new Map(current);
 			for (const g of moved) {
 				const version = mine.get(g);
@@ -159,41 +157,30 @@ function layers(start: CheckSet, sets: Map<string, CheckSet | string>, changes: 
 			}
 			const why = fits([...next.values()]);
 			if (why !== null) return why;
-			for (const g of moved) taken.set(g, id);
+			// The first to move a gate is named, also when a later one brings the same version.
+			for (const g of moved) if (!taken.has(g)) taken.set(g, id);
 			current = next;
 			return null;
 		}
 	};
 }
 
-/**
- * I-484: delivery.compose holds every member left out; one a rule keeps out says why. A member that
- * only waits for another's change of the same gate goes back in line, judged again on its own.
- */
+/** I-484: delivery.compose holds every member left out; a refused one says why. */
 async function refuse(
 	t: Pick<DbContext['db'], 'query'>,
 	snapshot: string,
-	out: { id: string; why: string }[],
-	later: Set<string>
+	refused: { id: string; why: string }[]
 ) {
 	// Kept apart from the conflicts, so delivery.rates does not count them as merge conflicts.
 	await t.query('update delivery.snapshot set refused=$2 where id=$1', [
 		snapshot,
-		out.map((r) => r.id)
+		refused.map((r) => r.id)
 	]);
-	const back = out.filter((r) => later.has(r.id)).map((r) => r.id);
-	const returned = await t.query(
-		`update delivery.change set state='ready',turn=default,width=1
- where id=any($1::bigint[]) and state='conflict' returning id`,
-		[back]
-	);
-	const refused = out.filter((r) => !later.has(r.id));
-	if (returned.length !== back.length) throw Error('Refusal mismatch');
+	// A reason may name paths a candidate chose: it is kept short, in characters.
 	const marked = await t.query(
-		`update delivery.change c set state='refused',reason=r.why
+		`update delivery.change c set state='refused',reason=left(r.why,300)
  from jsonb_to_recordset($1::jsonb) r(id bigint,why text) where c.id=r.id and c.state='conflict' returning c.id`,
-		// A reason may name paths a candidate chose: it is kept short.
-		[JSON.stringify(refused.map((r) => ({ ...r, why: r.why.slice(0, 300) })))]
+		[JSON.stringify(refused)]
 	);
 	if (marked.length !== refused.length) throw Error('Refusal mismatch');
 }
@@ -277,7 +264,7 @@ export async function composeNext(
 				tests,
 				unavailable
 			]);
-			await refuse(t, job.id, refused, set.later);
+			await refuse(t, job.id, refused);
 			await t.query('update delivery.snapshot set policy=$2,readings=$3 where id=$1', [
 				job.id,
 				policy,

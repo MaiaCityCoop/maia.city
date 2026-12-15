@@ -415,12 +415,13 @@ test('an intent whose new check is empty, skipped or does not run leaves with it
 	expect(policy).toBe(before.policy);
 });
 
-test('two members changing one check: the second waits and is judged alone; one whose bytes differ is refused (I-484)', async () => {
+test('one check changed twice: the same version joins, another is refused; so is one whose bytes differ (I-484)', async () => {
 	const two = (word: string) => holds('src/plain.txt', 'two') + '// ' + word + '\n';
 	const own = (word: string) => (i: string) =>
 		define('plain', two(word), { intent: i, id: gates.plain.id });
 	const a = await intent('First', { 'gates/plain.test.ts': two('a') }, own('a'));
-	const b = await intent('Second', { 'src/b.txt': 'x' }, own('a'));
+	const b = await intent('Same version', { 'src/b.txt': 'x' }, own('a'));
+	const other = await intent('Other version', { 'src/d.txt': 'x' }, own('d'));
 	const undeclared = await intent('Says nothing', { 'gates/kept.test.ts': ALWAYS });
 	const lies = await intent('Says something else', { 'gates/kept.test.ts': ALWAYS }, (i) =>
 		define('kept', holds('src/kept.txt', 'kept') + '// other\n', { intent: i, id: gates.kept.id })
@@ -429,47 +430,42 @@ test('two members changing one check: the second waits and is judged alone; one 
 	const runs = await drain();
 	const [v] = runs;
 	// I-484: no merge conflict among them; each names the rule that kept it out, and so do its card
-	// and what its builder reads.
+	// and what its builder reads. The same version twice is one change, not a reason.
 	expect(v.job!.conflicts).toEqual([]);
 	const why = [
-		`${gates.plain.name} is already changed by ${a.name}`,
+		`${gates.plain.name} is already changed differently by ${a.name}`,
 		'gates/kept.test.ts is missing or not the bytes its check declares',
 		'gates/kept.test.ts is missing or not the bytes its check declares'
 	];
-	expect(v.job!.refused).toEqual(
-		[b, undeclared, lies].map((i, n) => ({ id: i.change, why: why[n] }))
-	);
+	const out = [other, undeclared, lies];
+	expect(v.job!.refused).toEqual(out.map((i, n) => ({ id: i.change, why: why[n] })));
 	// Kept out by a rule, so not counted as merge conflicts (delivery.rates).
 	const [{ refused }] = await sql('select refused from delivery.snapshot where id=$1', [v.job!.id]);
-	expect(refused.map(String)).toEqual([b, undeclared, lies].map((i) => String(i.change)));
-	// The second waited only for the first: back in line, judged alone on the new base, where the
-	// same version is already there, so it lands too. Only the rule-breakers stay refused.
-	expect(runs[1].job).toMatchObject({ members: [String(b.change)], refused: [] });
+	expect(refused.map(String)).toEqual(out.map((i) => String(i.change)));
 	expect(
 		await sql('select state,reason from delivery.board where id=any($1) order by id', [
-			[b, undeclared, lies].map((i) => i.change)
+			out.map((i) => i.change)
 		])
-	).toEqual([
-		{ state: 'verified', reason: null },
-		...why.slice(1).map((reason) => ({ state: 'refused', reason }))
-	]);
+	).toEqual(why.map((reason) => ({ state: 'refused', reason })));
 	const { redOf } = await import('../api/ops/reviews');
 	const said = await redOf(ctx, {
-		head: b.head,
-		revision_head: b.head,
+		head: other.head,
+		revision_head: other.head,
 		revision_state: 'refused',
-		revision_reason: why[1]
+		revision_reason: why[0]
 	} as never);
-	expect(said).toContain(`Live refused it: ${why[1]}.`);
+	expect(said).toContain(`Live refused it: ${why[0]}.`);
 	expect(said).not.toContain('Merge');
-	for (const i of [a, fine]) expect(await stateOf(i.change)).toBe('verified');
-	// Only the newest verified tip goes to next: it holds both, with the one version they share.
-	await ship(runs.at(-1)!);
+	for (const i of [a, b, fine]) expect(await stateOf(i.change)).toBe('verified');
+	await ship(v);
 	const { def_hash } = await gate(gates.plain.id);
 	for (const i of [a, b])
 		expect(await sql('select def_hash from gate_change where intent_id=$1', [i.id])).toEqual([
 			{ def_hash }
 		]);
+	expect(await sql('select applied_at from gate_change where intent_id=$1', [other.id])).toEqual([
+		{ applied_at: null }
+	]);
 });
 
 test('an intent that also changes the judge stays out with its checks', async () => {
