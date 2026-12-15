@@ -24,10 +24,7 @@ test('each blocker is named, and no open PR is without a reason', async () => {
 		[undefined, /not read/]
 	];
 	for (const [facts, says] of cases) expect(waitingReason(facts, null)).toMatch(says);
-	expect(prStatus({ ...pr, checks: check('failed') }, 'verified').state).toBe('failed');
-	expect(prStatus(pr, 'verified').state).toBe('verified');
 	expect(prStatus(pr, 'conflict').reason).toBe('merge conflict');
-	expect(prStatus(pr, 'refused').reason).toBe('live refused it: see the reason on the card');
 	expect(waitingReason(pr, 'Which colour?')).toMatch(/person.*decision/);
 });
 

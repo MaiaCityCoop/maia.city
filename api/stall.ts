@@ -1,5 +1,8 @@
 // Read-only stall signals. Neither the watcher nor a check title dispatches work.
-import { REFUSED, type PrSnapshot } from './shared';
+import type { PrSnapshot } from './shared';
+
+/** I-484: live refused the change's checks; its card and repair note name the rule. */
+const REFUSED = 'live refused it: see the reason on the card';
 export const PERSON = 'needs-person';
 /** A draft with no push this long may need attention. */
 export const QUIET_MS = 60 * 60_000;
