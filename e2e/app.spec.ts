@@ -34,7 +34,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 
 	// --- Artifact library: blobs and links alike, admins only
 	await alice.getByRole('button', { name: 'Open artifacts' }).click();
-	await alice.getByRole('button', { name: /^Files/ }).click();
+	// The group filters show only when both files and links exist; here there is one file.
 	await alice.locator('.grid .card', { hasText: 'plan.txt' }).click();
 	await expect(alice.locator('pre', { hasText: `hello from ${run}` })).toBeVisible();
 	await expect(alice.locator('input, textarea, select')).toHaveCount(0);
