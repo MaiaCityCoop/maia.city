@@ -94,7 +94,6 @@ jobs:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
           ZERNIO_WEBHOOK_SECRET: ${{ secrets.ZERNIO_WEBHOOK_SECRET }}
           SUPADATA_API_KEY: ${{ secrets.SUPADATA_API_KEY }}
-          REDPILL_API_KEY: ${{ secrets.REDPILL_API_KEY }}
       # Exactly one Zernio webhook points at live's API, signed with our secret.
       - name: Zernio webhook
         run: bun --no-env-file scripts/zernio-webhook.ts

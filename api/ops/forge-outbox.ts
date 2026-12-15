@@ -40,7 +40,7 @@ type Row = {
 const routes = JSON.stringify(ROUTES);
 /** A row whose kind its stored adapter still sends; any other stays pending for reconciliation. */
 const ELIGIBLE = `body->>'kind'=kind AND ($1::jsonb ->> kind)=adapter`;
-/** Matches the partial unique index forge_outbox_pending: one unsent write per key. */
+/** Matches the partial unique index forge_outbox_unsent: one unsent write per key. */
 const PENDING_KEY = 'ON CONFLICT (key) WHERE sent_at IS NULL';
 const SAME_ROUTE = `forge_outbox.adapter=excluded.adapter AND forge_outbox.kind=excluded.kind
  AND forge_outbox.body->>'kind'=excluded.kind`;

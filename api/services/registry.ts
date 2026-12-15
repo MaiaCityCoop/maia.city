@@ -50,13 +50,7 @@ export const SECRETS = {
 	},
 	redpill: {
 		env: 'REDPILL_API_KEY',
-		owners: [
-			'api/ai.ts',
-			'api/asr.ts',
-			'api/ops/brain-recall.ts',
-			'scripts/brain-record.ts',
-			'scripts/deploy.ts'
-		],
+		owners: ['api/ai.ts', 'api/asr.ts', 'api/ops/brain-recall.ts', 'scripts/brain-record.ts'],
 		hosts: ['tee.redpill.ai'],
 		description: "avenMAIA's model, speech to text and the brain's embeddings, set on live only."
 	},

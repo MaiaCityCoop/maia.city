@@ -25,8 +25,13 @@ export default defineConfig({
 				// Only the account system (live, the default branch) needs it.
 				BETTER_AUTH_SECRET: { value: process.env.BETTER_AUTH_SECRET, required: 'default-branch' },
 				NEON_REALTIME_SECRET: { value: process.env.NEON_REALTIME_SECRET, required: true },
-				// avenMAIA's attested model (I-29): live only.
-				REDPILL_API_KEY: { value: process.env.REDPILL_API_KEY, required: 'default-branch' },
+				// avenMAIA's attested model (I-29): live only. The key stays the one stored on live's function;
+				// a deploy never passes it, so it is kept as it is.
+				REDPILL_API_KEY: {
+					value: process.env.REDPILL_API_KEY,
+					required: false,
+					onUndefined: 'skip'
+				},
 				// I-128: Zernio, live only; unset, the API publishes to a fake.
 				ZERNIO_API_KEY: { value: process.env.ZERNIO_API_KEY, required: 'default-branch' },
 				// I-133: Polar's sandbox, next only.
