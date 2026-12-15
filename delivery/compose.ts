@@ -65,7 +65,8 @@ export function compose(
 	dir: string,
 	base: string,
 	changes: Member[],
-	accept: (tree: string, id: string) => boolean
+	/** Null when the member's tree may join; else why not, in a few plain words (I-484). */
+	accept: (tree: string, id: string) => string | null
 ) {
 	const git = (...args: string[]) =>
 		execFileSync('git', ['--no-replace-objects', ...args], {
@@ -76,78 +77,98 @@ export function compose(
 	const objects = availability(dir, base, changes);
 	const unavailable: string[] = [];
 	const conflicts: string[] = [];
+	// I-484: a member a rule keeps out is refused with that rule, never called a conflict.
+	const refused: { id: string; why: string }[] = [];
 	let tip = base;
 	for (const { id, head } of changes) {
 		const kind = objects.get(head);
 		const tree = kind === 'commit' ? merge(dir, tip, head) : null;
-		if (!tree || !accept(tree, id)) {
+		const why = tree && accept(tree, id);
+		if (why) refused.push({ id, why });
+		else if (!tree) {
 			if (kind === 'missing') unavailable.push(id);
 			conflicts.push(id);
-			continue;
 		}
+		if (!tree || why) continue;
 		tip = git('commit-tree', tree, '-p', tip, '-p', head, '-m', 'Integrate change ' + id);
 	}
 	return {
 		tip: tip === base ? null : tip,
 		conflicts,
+		refused,
 		unavailable,
 		tree: digest('tree', git('rev-parse', tip + '^{tree}'))
 	};
 }
 
-type Change = Member & { intent: string };
+type Change = Member & { intent: string; name: string };
 
 /**
  * What each member alone makes of the checks at the verified tip. A change Live cannot derive, or
- * one that silently loosens what is in force, belongs to its member: null keeps that member out.
+ * one that silently loosens what is in force, belongs to its member: the reason keeps it out.
  */
 async function bring(ctx: DbContext, waiting: string[], changes: Change[]) {
 	const { checkChanges, policyPlan } = await import('../api/ops/policy-plan');
 	const { OpError } = await import('../api/ops/registry');
-	const sets = new Map<string, CheckSet | null>();
+	const sets = new Map<string, CheckSet | string>();
 	for (const { id, intent } of changes) {
 		const intents = [...waiting, intent];
 		try {
 			const next = await policyPlan(ctx, intents);
 			const named = await checkChanges(ctx, next, intents);
-			sets.set(id, named.some((c) => c.brings.includes(intent) && c.looser) ? null : next);
+			const loose = named.find((c) => c.brings.includes(intent) && c.looser);
+			sets.set(id, loose ? `its check change for ${loose.name} is looser` : next);
 		} catch (error) {
 			if (!(error instanceof OpError)) throw error;
-			sets.set(id, null);
+			sets.set(id, error.code);
 		}
 	}
 	return sets;
 }
 
-/** Lays each accepted member's changes over the set so far. The same check twice is a conflict. */
-function layers(start: CheckSet, sets: Map<string, CheckSet | null>) {
-	const gates = (s: CheckSet) => new Map(s.versions.map((v) => [v.gate_id, v.check]));
+/** Lays each accepted member's changes over the set so far. The same check twice is refused. */
+function layers(start: CheckSet, sets: Map<string, CheckSet | string>, changes: Change[]) {
+	const names = new Map(changes.map((c) => [c.id, c.name]));
+	const gates = (s: CheckSet) => new Map(s.versions.map((v) => [v.gate_id, v]));
 	const base = gates(start);
-	const taken = new Set<string>();
-	let current = new Map(base);
+	const taken = new Map<string, string>();
+	let current = new Map([...base].map(([g, v]) => [g, v.check]));
 	return {
 		checks: () => [...current.values()],
-		/** The set with this member, offered to `fits`; kept only when it does. */
-		add(id: string, fits: (checks: Bound[]) => boolean) {
+		/** The set with this member, offered to `fits`; kept only when nothing speaks against it. */
+		add(id: string, fits: (checks: Bound[]) => string | null) {
 			const own = sets.get(id);
-			if (!own) return false;
+			if (typeof own !== 'object') return own ?? 'its checks are unknown';
 			const mine = gates(own);
 			const moved = [...new Set([...base.keys(), ...mine.keys()])].filter(
-				(g) => base.get(g)?.key !== mine.get(g)?.key
+				(g) => base.get(g)?.check.key !== mine.get(g)?.check.key
 			);
-			if (moved.some((g) => taken.has(g))) return false;
+			const twice = moved.find((g) => taken.has(g));
+			if (twice)
+				return `${(mine.get(twice) ?? base.get(twice))!.name} is already changed by ${names.get(taken.get(twice)!)}`;
 			const next = new Map(current);
 			for (const g of moved) {
-				const check = mine.get(g);
-				if (check) next.set(g, check);
+				const version = mine.get(g);
+				if (version) next.set(g, version.check);
 				else next.delete(g);
 			}
-			if (!fits([...next.values()])) return false;
-			for (const g of moved) taken.add(g);
+			const why = fits([...next.values()]);
+			if (why) return why;
+			for (const g of moved) taken.set(g, id);
 			current = next;
-			return true;
+			return null;
 		}
 	};
+}
+
+/** I-484: delivery.compose holds every member left out; a refused one says why. */
+async function refuse(t: Pick<DbContext['db'], 'query'>, refused: { id: string; why: string }[]) {
+	const marked = await t.query(
+		`update delivery.change c set state='refused',reason=r.why
+ from jsonb_to_recordset($1::jsonb) r(id bigint,why text) where c.id=r.id and c.state='conflict' returning c.id`,
+		[JSON.stringify(refused)]
+	);
+	if (marked.length !== refused.length) throw Error('Refusal mismatch');
 }
 
 type Lease = { id: string; base: string; policy: string; members: string[] };
@@ -166,7 +187,7 @@ export async function composeNext(
 	) => Promise<{
 		inventory: Bound[];
 		inputs: Inputs;
-		accept: (tree: string, checks: Bound[]) => boolean;
+		accept: (tree: string, checks: Bound[]) => string | null;
 	}>,
 	publish: (snapshot: string, tip: string) => Promise<string>,
 	hint?: { snapshot: string; suspect: string }
@@ -180,7 +201,7 @@ export async function composeNext(
 	if (!job) return null;
 	try {
 		const { rows: changes } = await db.query<Change>(
-			"select id,head,intent from delivery.change where id=any($1::bigint[]) and state='checking' order by array_position($1,id)",
+			"select c.id,c.head,c.intent,'I-'||i.seq as name from delivery.change c join intent i on i.id=c.intent where c.id=any($1::bigint[]) and c.state='checking' order by array_position($1,c.id)",
 			[job.members]
 		);
 		if (!changes.length || changes.length !== job.members.length)
@@ -192,16 +213,20 @@ export async function composeNext(
 		const waiting = await unobserved(ctx);
 		const start = await policyPlan(ctx, waiting);
 		const baseline = await inspect(job.base, start.protected, 'base');
-		const set = layers(start, await bring(ctx, waiting, changes));
-		const { tip, conflicts, unavailable, tree } = compose(dir, job.base, changes, (tree, id) =>
-			set.add(id, (checks) => baseline.accept(tree, checks))
+		const set = layers(start, await bring(ctx, waiting, changes), changes);
+		const { tip, conflicts, refused, unavailable, tree } = compose(
+			dir,
+			job.base,
+			changes,
+			(tree, id) => set.add(id, (checks) => baseline.accept(tree, checks))
 		);
+		const out = new Set([...conflicts, ...refused.map((r) => r.id)]);
 		let fingerprint: string | null = null;
 		let tests: string[] = [];
 		let policy = job.policy;
 		let readings: string | null = null;
 		if (tip) {
-			const intents = changes.filter((c) => !conflicts.includes(c.id)).map((c) => c.intent);
+			const intents = changes.filter((c) => !out.has(c.id)).map((c) => c.intent);
 			const next = await policyPlan(ctx, [...waiting, ...intents]);
 			const { inventory, inputs } = await inspect(tip, next.protected);
 			const { policy: composed } = plan(set.checks(), inventory);
@@ -219,19 +244,20 @@ export async function composeNext(
 		await ctx.db.transaction(async (t) => {
 			await t.query('select delivery.compose($1,$2,$3,$4,$5,$6)', [
 				job.id,
-				conflicts,
+				job.members.filter((id) => out.has(id)),
 				tip,
 				fingerprint,
 				tests,
 				unavailable
 			]);
+			await refuse(t, refused);
 			await t.query('update delivery.snapshot set policy=$2,readings=$3 where id=$1', [
 				job.id,
 				policy,
 				readings
 			]);
 		});
-		return { id: job.id, members: job.members, tip, conflicts, unavailable };
+		return { id: job.id, members: job.members, tip, conflicts, refused, unavailable };
 	} catch (error) {
 		// Only relinquish this unpublished lease. A lost acknowledgement after a
 		// successful compose must never invalidate work already sent for verification.

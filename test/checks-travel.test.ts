@@ -415,7 +415,7 @@ test('an intent whose new check is empty, skipped or does not run leaves with it
 	expect(policy).toBe(before.policy);
 });
 
-test('two members changing one check: the second is an ordinary conflict, so is one whose bytes differ', async () => {
+test('two members changing one check: the second is refused, so is one whose bytes differ (I-484)', async () => {
 	const two = (word: string) => holds('src/plain.txt', 'two') + '// ' + word + '\n';
 	const own = (word: string) => (i: string) =>
 		define('plain', two(word), { intent: i, id: gates.plain.id });
@@ -427,7 +427,31 @@ test('two members changing one check: the second is an ordinary conflict, so is 
 	);
 	const fine = await intent('Beside them', { 'src/c.txt': 'x' });
 	const [v] = await drain();
-	expect(v.job!.conflicts).toEqual([b, undeclared, lies].map((i) => i.change));
+	// I-484: no merge conflict among them; each names the rule that kept it out, and so do its card
+	// and what its builder reads.
+	expect(v.job!.conflicts).toEqual([]);
+	const why = [
+		`${gates.plain.name} is already changed by ${a.name}`,
+		'gates/kept.test.ts is missing or not the bytes its check declares',
+		'gates/kept.test.ts is missing or not the bytes its check declares'
+	];
+	expect(v.job!.refused).toEqual(
+		[b, undeclared, lies].map((i, n) => ({ id: i.change, why: why[n] }))
+	);
+	expect(
+		await sql('select state,reason from delivery.board where id=any($1) order by id', [
+			[b, undeclared, lies].map((i) => i.change)
+		])
+	).toEqual(why.map((reason) => ({ state: 'refused', reason })));
+	const { redOf } = await import('../api/ops/reviews');
+	const said = await redOf(ctx, {
+		head: b.head,
+		revision_head: b.head,
+		revision_state: 'refused',
+		revision_reason: why[0]
+	} as never);
+	expect(said).toContain(`Live refused it: ${why[0]}.`);
+	expect(said).not.toContain('Merge');
 	for (const i of [a, fine]) expect(await stateOf(i.change)).toBe('verified');
 	await ship(v);
 	const { def_hash } = await gate(gates.plain.id);
@@ -447,7 +471,10 @@ test('an intent that also changes the judge stays out with its checks', async ()
 		(id) => define('kept', source, { intent: id, id: gates.kept.id })
 	);
 	const [v] = await drain();
-	expect([v.job!.tip, v.job!.conflicts]).toEqual([null, [i.change]]);
+	expect([v.job!.tip, v.job!.conflicts]).toEqual([null, []]);
+	expect(v.job!.refused).toEqual([
+		{ id: i.change, why: 'delivery/fixture.ts differs from the signed runner' }
+	]);
 });
 
 test('not signing is enough: a following change puts the check back and everything is judged by it again', async () => {
@@ -615,7 +642,12 @@ test('a proposal that became looser than what is in force stays out, and a metri
 		sql('update gate_change set intent_id=$2 where intent_id=$1', [late, i])
 	);
 	const [v] = await drain();
-	expect([v.job!.tip, v.job!.conflicts]).toEqual([null, [loose.change]]);
+	expect([v.job!.tip, v.job!.conflicts]).toEqual([null, []]);
+	const [{ name }] = await sql("select 'G-'||seq as name from gate where id=$1", [id]);
+	expect(v.job!.refused).toEqual([
+		{ id: loose.change, why: `its check change for ${name} is looser` }
+	]);
+	expect(await stateOf(loose.change)).toBe('refused');
 	expect(await force()).toEqual(strict);
 });
 

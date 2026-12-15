@@ -152,3 +152,23 @@ test('wrong hint cannot repeat or assign blame and a stale hint falls back to sp
 	expect(repeated.isolated).toBeNull();
 	expect(repeated.members).toHaveLength(3);
 });
+
+test('a refused revision keeps its reason and a new head replaces it (I-484)', async () => {
+	const refused = await add(70);
+	await sql(
+		"update delivery.change set state='refused',reason='G-1 is already changed by I-2' where id=$1",
+		[refused.id]
+	);
+	expect(await sql('select state,reason from delivery.board where id=$1', [refused.id])).toEqual([
+		{ state: 'refused', reason: 'G-1 is already changed by I-2' }
+	]);
+	const fixed = await add(71, [], refused.intent);
+	expect(
+		await sql('select id::text,state from delivery.change where id=any($1) order by id', [
+			[refused.id, fixed.id]
+		])
+	).toEqual([
+		{ id: refused.id, state: 'superseded' },
+		{ id: fixed.id, state: 'ready' }
+	]);
+});

@@ -18,7 +18,7 @@ const travels = ({ path, check }: Bound) => travelling(path, check.runner);
 const COMPUTED = /\b(?:import|require)\(\s*(?!['"`][^'"`$]*['"`]\s*\))/;
 /**
  * Whether anything uses this check as a helper. Then a change to it would change that other one
- * unnamed. A test that runs the metric as a program is its proof, not its user.
+ * unnamed. A test that runs the metric as a program is its proof, not its user. I-484: says which.
  */
 function shared(root: string, tree: string, { path }: Bound) {
 	const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.[jt]s$/, '');
@@ -33,25 +33,21 @@ function shared(root: string, tree: string, { path }: Bound) {
 		]),
 		{ encoding: 'utf8' }
 	);
-	if (r.status === 1) return false;
+	if (r.status === 1) return null;
 	if (r.status !== 0) throw Error('Cannot read check imports');
 	const loader = new Bun.Transpiler({ loader: 'tsx' });
-	return r.stdout
+	for (const file of r.stdout
 		.trim()
 		.split('\n')
 		.map((line) => line.slice(tree.length + 1))
-		.filter((file) => file !== path && /\.[cm]?[jt]sx?$/.test(file))
-		.some((file) => {
-			if (file.startsWith('e2e/') || !suiteName.test(file)) return true;
-			const source = git(root, 'show', tree + ':' + file);
-			if (COMPUTED.test(source)) return true;
-			return new RegExp(named).test(
-				loader
-					.scanImports(source)
-					.map((i) => JSON.stringify(i.path))
-					.join(' ')
-			);
-		});
+		.filter((file) => file !== path && /\.[cm]?[jt]sx?$/.test(file))) {
+		if (file.startsWith('e2e/') || !suiteName.test(file)) return `${file} uses ${path}`;
+		const source = git(root, 'show', tree + ':' + file);
+		if (COMPUTED.test(source)) return `a suite computes an import: ${file}`;
+		const imports = loader.scanImports(source).map((i) => JSON.stringify(i.path));
+		if (new RegExp(named).test(imports.join(' '))) return `${file} imports ${path}`;
+	}
+	return null;
 }
 function mounts(root: string, ref: string) {
 	if (!/^[a-f0-9]{40}$/.test(ref)) throw Error('Invalid support revision');
@@ -77,13 +73,15 @@ export function verifySupport(
 	if (git(ws, 'ls-files', '--others', '-z')) throw Error('Untracked verification inputs');
 	const trusted = mounts(root, runner);
 	const actual = mounts(ws, tip);
-	function matches(repo: string, tree: string, files: Map<string, string>, checks: Bound[]) {
+	/** Null when the tree runs as the signed runner does; else the file that differs (I-484). */
+	function differs(repo: string, tree: string, files: Map<string, string>, checks: Bound[]) {
 		// A declared metric travels as a check of its own bytes. Every helper beside it stays pinned.
 		const declared = new Set(checks.filter((c) => travels(c)).map((c) => c.path));
 		const paths = commandInputs(checks.map(({ path }) => path));
 		for (const file of trusted.keys()) if (pinned(file)) paths.add(file);
 		for (const path of files.keys())
-			if (pinned(path) && !trusted.has(path) && !declared.has(path)) return false;
+			if (pinned(path) && !trusted.has(path) && !declared.has(path))
+				return `${path} is pinned but not in the signed runner`;
 		for (const path of paths) {
 			if (declared.has(path)) continue;
 			const expected = trusted.get(path),
@@ -95,13 +93,14 @@ export function verifySupport(
 				!received ||
 				expected.split(' ')[0] !== received.split(' ')[0]
 			)
-				return false;
+				return `${path} differs from the signed runner`;
 			const candidate = resolved(repo, tree);
-			if (!candidate || candidate !== resolved(root, runner)) return false;
+			if (!candidate || candidate !== resolved(root, runner))
+				return 'package.json resolves other dependencies than the signed runner';
 		}
-		return true;
+		return null;
 	}
-	if (role === 'candidate' && !matches(ws, tip, actual, checks))
+	if (role === 'candidate' && differs(ws, tip, actual, checks))
 		throw Error('Verification support mismatch');
 	const known = new Set(checks.map((c) => c.key));
 	// Every check of the proposed set must be in the tree with exactly its declared bytes.
@@ -111,20 +110,23 @@ export function verifySupport(
 		if (known.has(key) && entry === actual.get(path)) return true;
 		return sourceHash(blob(root, entry.slice(-40))) === check.source;
 	};
-	return (tree: string, proposed = checks) => {
+	/** Null when the tree may join; else why not, naming the file (I-484). */
+	return (tree: string, proposed = checks): string | null => {
 		try {
 			const files = mounts(root, tree);
 			for (const [path, entry] of files) {
 				if (entry === actual.get(path)) continue;
 				suite(path, () => git(root, 'cat-file', 'blob', entry.slice(-40)));
 			}
-			return (
-				proposed.every((c) => holds(files, c)) &&
-				!proposed.some((c) => !known.has(c.key) && shared(root, tree, c)) &&
-				matches(root, tree, files, proposed)
-			);
+			const wrong = proposed.find((c) => !holds(files, c));
+			if (wrong) return `${wrong.path} is missing or not the bytes its check declares`;
+			for (const c of proposed) {
+				const user = known.has(c.key) ? null : shared(root, tree, c);
+				if (user) return user;
+			}
+			return differs(root, tree, files, proposed);
 		} catch (error) {
-			if (error instanceof InvalidTree) return false;
+			if (error instanceof InvalidTree) return error.message;
 			throw error;
 		}
 	};
