@@ -2,6 +2,7 @@
 import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { useLocal } from '../test/helpers/local';
+import { WHY } from '../api/stall';
 import { signalsOf, THRESHOLDS, WINDOW_MS, type WatchFacts } from '../api/watch';
 import { recordingForge } from '../test/helpers/fixtures';
 let refreshes = 0;
@@ -28,6 +29,13 @@ const { run, sql, ctx } = useLocal('gate-pipeline-watch', {
 const read = (f: string) => readFileSync(f, 'utf8');
 const HOUR = 3_600_000;
 let app: { request: (path: string, init?: RequestInit) => Promise<Response> };
+/** I-484: only live's own conflict counts, never GitHub's with main. */
+const liveConflict = (intent: string, head: string) =>
+	sql("insert into delivery.change(intent,head,review,state) values($1,$2,$3,'conflict')", [
+		intent,
+		head,
+		'b'.repeat(64)
+	]);
 const watch = async (now?: number) => (await import('../api/ops/watch')).watch(ctx, now);
 beforeAll(async () => {
 	app = (await import('../api/index')).app as never;
@@ -74,10 +82,12 @@ test('each signal is computed from facts by one function, against its threshold 
 				intent: 'i-1',
 				name: 'I-1',
 				pr: 901,
-				why: 'it conflicts with main',
+				why: 'Live could not compose the reviewed revision',
 				pushed_at: now - 3 * HOUR
 			},
 			{ intent: 'i-2', name: 'I-2', pr: 902, why: 'ci failure', pushed_at: now - 3 * HOUR },
+			// I-484: live refusing the checks is no conflict.
+			{ intent: 'i-6', name: 'I-6', pr: 906, why: WHY.refused, pushed_at: now - 3 * HOUR },
 			{
 				intent: 'i-3',
 				name: 'I-3',
@@ -112,7 +122,7 @@ test('each signal is computed from facts by one function, against its threshold 
 	});
 	const by = Object.fromEntries(off.map((s) => [s.name, s]));
 	expect(by.conflict_untaken).toMatchObject({ value: 1, crossed: true, about: ['i-1'] });
-	expect(by.red_unfixed).toMatchObject({ value: 1, crossed: true, about: ['i-2'] });
+	expect(by.red_unfixed).toMatchObject({ value: 2, crossed: true, about: ['i-2', 'i-6'] });
 	expect(by.pr_unworked).toMatchObject({ value: 1, crossed: true, about: ['i-3'] });
 	expect(by.claims_expired.crossed).toBe(true);
 	expect(by.claims_expired.about).toHaveLength(THRESHOLDS.claims_expired + 1);
@@ -135,7 +145,9 @@ test('a crossed threshold traces on the intent concerned and records the signal 
 	const { id } = await run('intent.create', { title: 'Has a stalled PR' });
 	await run('intent.update', { intent: id, pr_number: 931 });
 	const pushed = new Date(Date.now() - 4 * HOUR).toISOString();
-	await sql(`INSERT INTO pr_facts (pr_number, head_sha, facts) VALUES ($1, 'h931', $2::jsonb)`, [
+	const head = '9'.repeat(40);
+	await liveConflict(id, head);
+	await sql(`INSERT INTO pr_facts (pr_number, head_sha, facts) VALUES ($1, $3, $2::jsonb)`, [
 		931,
 		JSON.stringify({
 			conflict: true,
@@ -146,7 +158,8 @@ test('a crossed threshold traces on the intent concerned and records the signal 
 			labels: [],
 			pushed_at: pushed,
 			changes_requested: false
-		})
+		}),
+		head
 	]);
 
 	const now = Date.now();
@@ -218,6 +231,7 @@ test('the actor clock samples stalled PRs once per ten-minute slot and shares it
 		(await sql("select count(*)::int as n from trace where subject='watch:conflict_untaken'"))[0].n;
 	const { id } = await run('intent.create', { title: 'Refreshed stall' });
 	await run('intent.update', { intent: id, pr_number: 932 });
+	await liveConflict(id, 'a'.repeat(40));
 	const before = await count();
 	expect((await request('actors')).status).toBe(200);
 	const first = await reading();
