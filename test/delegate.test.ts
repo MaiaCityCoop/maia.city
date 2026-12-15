@@ -354,6 +354,24 @@ test('I-484: an answer while the worker still works only reaches it as a letter'
 	expect(told.board![0]!.messages[0]!.body).toContain('Answer to "Keep going?": Yes');
 });
 
+test("I-484: an answer to another session's question starts no worker, though the last start stopped", async () => {
+	const id = await idea('Stopped, then asked by another');
+	const { task: t } = await delegate(id, 'cloud-worker');
+	// The worker stops without asking: its start task is over. Known sessions only (agent.list pages).
+	const worker = as('worker-1');
+	const { claim } = await run('intent.claim', { intent: id, task: t!.id }, worker);
+	await run('intent.release', { intent: id, token: claim.token }, worker);
+	expect((await task(id)).state).toBe('failed');
+	// Another session asks and stops. Its answer is no word to start a cloud worker.
+	const other = as('worker-3');
+	const { claim: mine } = await run('intent.claim', { intent: id }, other);
+	await run('intent.ask', { intent: id, question: 'Mine?' }, other);
+	await run('intent.release', { intent: id, token: mine.token }, other);
+	const question = (await get(id)).asked.id;
+	await run('intent.decide', { intent: id, decision: 'Yes', question });
+	expect(await startRows(id)).toHaveLength(1);
+});
+
 test('a person stops all further starts at once, and only a person lets them go on', async () => {
 	await mayStart(true);
 	await run('agent.brake', { on: true, why: 'Checking' }, as('some-session'));

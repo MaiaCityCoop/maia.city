@@ -103,6 +103,20 @@ test("I-484: GitHub's conflict alone is no stall; live's remains visible unless 
 	expect(await sql("select 1 from forge_outbox where kind in ('fire','label')")).toEqual([]);
 });
 
+test('I-484: a change live refused names the refusal, not a failed check or a quiet PR', async () => {
+	const id = await intentWithPr(903);
+	github.set(
+		903,
+		clean({ draft: true, pushed_at: old, checks: [{ name: 'ci', state: 'failed' }] })
+	);
+	await sql(
+		"insert into delivery.change(intent,head,review,state,reason) values($1,$2,$3,'refused',$4)",
+		[id, 'a'.repeat(40), 'b'.repeat(64), 'G-198 is a historical check']
+	);
+	const { WHY } = await import('../api/stall');
+	expect(await refresh()).toEqual({ 903: WHY.refused });
+});
+
 test('a signed check delivery surfaces a failure only for a linked PR without a person hold', async () => {
 	await intentWithPr(911);
 	await intentWithPr(912);
