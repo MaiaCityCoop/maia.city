@@ -1,5 +1,6 @@
 <script lang="ts">
-	// The one logo (I-82): the singularity from the landing page. Never redrawn.
+	// The one logo (I-82): the singularity from the landing page (dawn-scene.svg). Never redrawn.
+	// singularity.svg carries no comment: it is inlined into the first load (I-473).
 	import singularity from './assets/singularity.svg';
 
 	let { size, class: cls = '' }: { size: number | string; class?: string } = $props();

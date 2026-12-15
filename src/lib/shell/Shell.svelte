@@ -14,7 +14,7 @@
 	import { chrome } from '../chrome.svelte';
 
 	// I-473: clock is set for whoever is signed in; they see a stopped clock on every view. The
-	// banner is its own chunk (LazyView), so the first load does not grow; one that cannot load says so.
+	// banner is its own chunk (LazyView), so the first load does not grow; it loads quietly, and one that cannot load says so.
 	let {
 		title,
 		center,
@@ -50,7 +50,7 @@
 	{/if}
 	<div class="content">
 		{#if clock}
-			<LazyView load={() => import('../ClockBanner.svelte')} />
+			<LazyView load={() => import('../ClockBanner.svelte')} quiet />
 		{/if}
 		{@render children()}
 	</div>

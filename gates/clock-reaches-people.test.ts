@@ -1,7 +1,7 @@
 // I-473: the clock cannot report its own stop. /health says it on every plain read, without failing
 // or slowing a release, and every signed-in board page shows it.
 import { afterAll, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
@@ -161,9 +161,52 @@ test('every signed-in page draws what /health says, and says so when it cannot r
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	expect(page).toMatch(/<Shell[^>]*\sclock=\{!!me\}[^>]*>/);
 	const shell = readFileSync('src/lib/shell/Shell.svelte', 'utf8');
-	// Its own chunk through LazyView, only for someone signed in, before the view; never in the first load.
+	// Its own chunk through LazyView, only for someone signed in, before the view; never in the first
+	// load. Quiet: the view below already says 'Loading…', the banner must not say it a second time.
 	expect(shell).toMatch(
-		/\{#if clock\}\s*<LazyView load=\{\(\) => import\('\.\.\/ClockBanner\.svelte'\)\} \/>\s*\{\/if\}\s*\{@render children\(\)\}/
+		/\{#if clock\}\s*<LazyView load=\{\(\) => import\('\.\.\/ClockBanner\.svelte'\)\} quiet \/>\s*\{\/if\}\s*\{@render children\(\)\}/
 	);
 	expect(shell).not.toMatch(/import ClockBanner/);
+});
+
+/** LazyView compiled for the server, outside a SvelteKit app (as in gates/view-load.test.ts). */
+async function lazyView(source: string) {
+	const file = join(dir, `LazyView-${process.pid}-${Math.random().toString(36).slice(2)}.js`);
+	const code = source
+		.replace(
+			/import \{ updated \} from '\$app\/state';/,
+			'const updated = { current: false, check: () => Promise.resolve(false) };'
+		)
+		.replace(
+			/from '\.\/release(\.ts)?'/,
+			`from '${join(import.meta.dir, '../src/lib/release.ts')}'`
+		);
+	writeFileSync(file, compile(code, { generate: 'server', filename: 'LazyView.svelte' }).js.code);
+	return (await import(file)).default;
+}
+
+test('the banner loads quietly, and quiet hides only the wait, never a failure', async () => {
+	const source = readFileSync('src/lib/LazyView.svelte', 'utf8');
+	const LazyView = await lazyView(source);
+	const pending = (quiet: boolean) =>
+		render(LazyView, {
+			props: { load: () => new Promise(() => {}), children: () => {}, quiet },
+			context: new Map()
+		}).body;
+	expect(pending(false)).toContain('Loading…');
+	expect(pending(true)).not.toContain('Loading…');
+	expect(pending(true)).not.toMatch(/role="status"/);
+
+	// quiet reaches nothing but the pending text: no alias of it, and the failure (alert and
+	// Try again, G-446) is drawn whatever quiet says.
+	const code = source.replace(/\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, '');
+	expect(code.match(/\bquiet\b/g)).toHaveLength(3);
+	expect(code).toMatch(/\bquiet = false,/);
+	expect(code).toMatch(/\bquiet\?: boolean;/);
+	expect(code).toMatch(
+		/\{#await view\}\s*\{#if !quiet\}\s*<p class="empty" role="status">Loading…<\/p>\s*\{\/if\}\s*\{:then loaded\}/
+	);
+	const failed = code.slice(code.indexOf('{:catch'), code.indexOf('{/await}'));
+	expect(failed).toMatch(/role="alert"/);
+	expect(failed).toContain('Try again');
 });

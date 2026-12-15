@@ -3,6 +3,7 @@
 	// release (the old file answers 404), it says so and offers a retry instead of breaking the app.
 	// The retry follows retryView (release.ts): a fresh page after a release, else the file again.
 	// A view is drawn with its props, or by children when the page spells its markup out.
+	// quiet (I-473): nothing is said while it loads; a failure still says so and offers a retry.
 	import type { Component, ComponentProps, Snippet } from 'svelte';
 	import { updated } from '$app/state';
 	import { reloadBusy, retryView } from './release';
@@ -10,10 +11,12 @@
 	let {
 		load,
 		props,
+		quiet = false,
 		children
 	}: {
 		load: () => Promise<{ default: T }>;
 		props?: ComponentProps<T>;
+		quiet?: boolean;
 		children?: Snippet<[T]>;
 	} = $props();
 	const busy = reloadBusy();
@@ -33,7 +36,9 @@
 </script>
 
 {#await view}
-	<p class="empty" role="status">Loading…</p>
+	{#if !quiet}
+		<p class="empty" role="status">Loading…</p>
+	{/if}
 {:then loaded}
 	{#if children}
 		{@render children(loaded.default)}
