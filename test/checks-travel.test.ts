@@ -455,7 +455,8 @@ test('one check changed twice: the same version joins, another is refused; so is
 		revision_reason: why[0]
 	} as never);
 	expect(said).toContain(`Live refused it: ${why[0]}.`);
-	expect(said).not.toContain('Merge');
+	expect(said).toContain('Change the branch so that no longer holds');
+	expect(said).not.toMatch(/merge/i);
 	for (const i of [a, b, fine]) expect(await stateOf(i.change)).toBe('verified');
 	await ship(v);
 	const { def_hash } = await gate(gates.plain.id);

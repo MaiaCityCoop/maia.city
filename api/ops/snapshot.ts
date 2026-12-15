@@ -89,6 +89,11 @@ insert into delivery.policy values($2,$3) on conflict do nothing`,
 	);
 }
 
+const OWN_LEASE = `j.id=$1 and s.active=j.id and j.state='active' and j.base=s.verified
+ and j.candidate=$2 and j.manifest=$3 and j.run_id=$4 and j.attempt=$5 and j.attempt='1'
+ and j.runner_sha=$6 and s.runner=j.runner_sha and j.requested_at is not null
+ and j.deadline>clock_timestamp()`;
+
 export async function snapshotResponse(
 	req: Request,
 	live: boolean,
@@ -171,22 +176,18 @@ async function receive(
 			throw new Untrusted('Wrong stage identity');
 		return recordObservation(db, r, c.sha, c.run_id, reviews);
 	}
-	// A failed job can release only its own lease. No fabricated readings or proof.
+	// A failed job can release only its own lease (OWN_LEASE). No fabricated readings or proof.
 	if ('failure' in r) {
-		const own = `j.id=$1 and s.active=j.id and j.state='active' and j.base=s.verified
- and j.candidate=$2 and j.manifest=$3 and j.run_id=$4 and j.attempt=$5 and j.attempt='1'
- and j.runner_sha=$6 and s.runner=j.runner_sha and j.requested_at is not null
- and j.deadline>clock_timestamp()`;
 		// I-484: red browser tests or CI make the snapshot red at once; a lost run only ends its lease.
 		const { rowCount } = await db.query(
 			r.failure === 'quality'
 				? `with current_job as materialized (
-select j.id from delivery.snapshot j, delivery.stream s where ${own} for update of s,j
+select j.id from delivery.snapshot j, delivery.stream s where ${OWN_LEASE} for update of s,j
 )
 select delivery.quality_red(id) from current_job`
 				: `update delivery.snapshot j set deadline=clock_timestamp()
 from delivery.stream s
-where ${own}`,
+where ${OWN_LEASE}`,
 			[r.snapshot, r.candidate, r.manifest, c.run_id, c.run_attempt, c.sha]
 		);
 		if (rowCount !== 1) throw new Stale('Unassigned or stale failure');
