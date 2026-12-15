@@ -57,3 +57,15 @@ test('live keeps the facts of every open PR, and the card shows the reason', asy
 	expect(board).toContain('board.prs[i.pr_number]');
 	expect(board).toContain('waitingReason(');
 });
+
+test('wait-pr reads live verdict over GitHub facts; the board does not need it (I-484)', async () => {
+	const { verdictOf } = await import('../scripts/wait-pr');
+	expect(verdictOf(pr, 'verified').state).toBe('verified');
+	expect(verdictOf({ ...pr, checks: check('failed') }, 'verified').state).toBe('failed');
+	for (const red of ['failed', 'paused', 'refused'] as const)
+		expect(verdictOf(pr, red)).toEqual({ state: 'failed', reason: `Live verification ${red}` });
+	expect(verdictOf(pr, 'checking').reason).toBe('Live verification: checking');
+	expect(verdictOf(pr, 'blocked').state).toBe('pending');
+	expect(verdictOf(pr, null).reason).toMatch(/say READY/);
+	expect(verdictOf(undefined, 'failed').reason).toBe('PR state not read');
+});
