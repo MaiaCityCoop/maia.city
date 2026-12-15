@@ -80,15 +80,19 @@ test('one advisory split needs two fresh proofs and leaves the dependent waiting
 test('unavailable heads retry alone without leaking into proof, dependencies or conflict counts', async () => {
 	const lost = await add(100),
 		conflict = await add(101),
-		peer = await add(102);
+		peer = await add(102),
+		turned = await add(105);
 	const dependent = await add(103, [lost.id]);
 	const batch = await take(),
 		fresh = await add(104);
-	const excluded = [lost.id, conflict.id];
+	const excluded = [lost.id, conflict.id, turned.id];
 	for (const invalid of [null, [null], [lost.id, lost.id], [peer.id], [dependent.id]]) {
 		await expect(prepare(batch.id, excluded, invalid)).rejects.toThrow('invalid unavailable');
 	}
-	await (await prepare(batch.id, excluded, [lost.id])).finish(true);
+	const proof = await prepare(batch.id, excluded, [lost.id]);
+	// I-484: a refused member stays out like a conflict, but is no merge conflict in the rates.
+	await sql('update delivery.snapshot set refused=$2 where id=$1', [batch.id, [turned.id]]);
+	await proof.finish(true);
 	expect(
 		await sql(
 			"select m->>'id' as id from jsonb_array_elements(delivery.members_through($1)) m where m->>'snapshot'=$1::bigint::text",
@@ -151,4 +155,24 @@ test('wrong hint cannot repeat or assign blame and a stale hint falls back to sp
 	const repeated = await hint(rest.id, rest.members[0]);
 	expect(repeated.isolated).toBeNull();
 	expect(repeated.members).toHaveLength(3);
+});
+
+test('a refused revision keeps its reason and a new head replaces it (I-484)', async () => {
+	const refused = await add(70);
+	await sql(
+		"update delivery.change set state='refused',reason='its check change for G-1 is looser' where id=$1",
+		[refused.id]
+	);
+	expect(await sql('select state,reason from delivery.board where id=$1', [refused.id])).toEqual([
+		{ state: 'refused', reason: 'its check change for G-1 is looser' }
+	]);
+	const fixed = await add(71, [], refused.intent);
+	expect(
+		await sql('select id::text,state from delivery.change where id=any($1) order by id', [
+			[refused.id, fixed.id]
+		])
+	).toEqual([
+		{ id: refused.id, state: 'superseded' },
+		{ id: fixed.id, state: 'ready' }
+	]);
 });

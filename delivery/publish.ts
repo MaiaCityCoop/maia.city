@@ -82,14 +82,14 @@ export function gitPublisher(
 // A conflict-only lease schedules no verification. Ask Live for another lease,
 // but bound each manual dispatch even if conflicting revisions keep arriving.
 export async function publishNext(next: () => ReturnType<typeof composeNext>) {
-	const skipped: { id: string; conflicts: number }[] = [];
+	const skipped: { id: string; conflicts: number; refused: number }[] = [];
 	while (skipped.length < 4) {
 		const job = await next();
 		if (!job) return { idle: true, skipped };
 		if (job.tip) return { ...job, skipped };
 		// A fresh checkout may recover a missing commit. Never burn all retries in one dispatch.
 		if (job.unavailable.length) return { ...job, skipped, resume: 'publish' };
-		skipped.push({ id: job.id, conflicts: job.conflicts.length });
+		skipped.push({ id: job.id, conflicts: job.conflicts.length, refused: job.refused.length });
 	}
 	return { skipped, limitReached: true, resume: 'publish' };
 }

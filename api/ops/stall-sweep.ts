@@ -21,7 +21,6 @@ export function factsOf(r: Row, now: number): PrFacts {
 		number: r.pr_number,
 		draft: !!f.draft,
 		labels: f.labels ?? [],
-		mergeable: f.conflict ? 'dirty' : 'clean',
 		// Unknown: not quiet (only a draft silent for an hour is).
 		pushedAt: f.pushed_at ?? new Date(now).toISOString(),
 		revision: r.revision,

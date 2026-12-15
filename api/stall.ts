@@ -1,12 +1,16 @@
 // Read-only stall signals. Neither the watcher nor a check title dispatches work.
 import type { PrSnapshot } from './shared';
+
+/** I-484: live refused the change's checks; its card and repair note name the rule. */
+const REFUSED = 'live refused it: see the reason on the card';
 export const PERSON = 'needs-person';
 /** A draft with no push this long may need attention. */
 export const QUIET_MS = 60 * 60_000;
 const FAILED = ['failure', 'timed_out', 'cancelled', 'action_required'];
-/** needs()'s reasons other than a failed check (that one names the check), for whoever sorts them. */
+/** needs()'s reasons other than a failed check (that one names the check), for whoever sorts them.
+ * I-484: no conflict GitHub reports against main: live judges conflicts against the verified base. */
 export const WHY = {
-	conflict: 'it conflicts with main',
+	refused: REFUSED,
 	composition: 'Live could not compose the reviewed revision',
 	review: 'a review asked for changes',
 	quiet: 'no recent push'
@@ -17,7 +21,6 @@ export type PrFacts = {
 	number: number;
 	draft: boolean;
 	labels: string[];
-	mergeable: string | null;
 	pushedAt: string;
 	checks: { name: string; conclusion: string | null }[];
 	openTodos?: boolean;
@@ -38,9 +41,9 @@ export function needs(pr: PrFacts, now: number): string | null {
 	if (pr.revision === 'failed' || pr.revision === 'paused')
 		return `Live verification ${pr.revision}`;
 	if (pr.revision === 'conflict') return WHY.composition;
+	if (pr.revision === 'refused') return WHY.refused;
 	const failed = pr.checks.find((c) => FAILED.includes(c.conclusion ?? ''));
 	if (failed) return `${failed.name} ${failed.conclusion}`;
-	if (pr.mergeable === 'dirty') return WHY.conflict;
 	if (pr.changesRequested) return WHY.review;
 	const waits = pr.draft || pr.openTodos;
 	if (waits && now - Date.parse(pr.pushedAt) > QUIET_MS) return WHY.quiet;

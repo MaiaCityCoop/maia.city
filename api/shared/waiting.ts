@@ -29,18 +29,26 @@ export type PrFacts = {
 export type PrSnapshot = {
 	head_sha: string | null;
 	facts: PrFacts;
-	revision: 'ready' | 'checking' | 'paused' | 'conflict' | 'failed' | 'verified' | 'blocked' | null;
+	revision:
+		| 'ready'
+		| 'checking'
+		| 'paused'
+		| 'conflict'
+		| 'failed'
+		| 'refused'
+		| 'verified'
+		| 'blocked'
+		| null;
 };
 
-// GitHub can surface a blocker, but only Live can verify a revision. I-486: a conflict is live's,
+// GitHub can surface a blocker, but only Live can verify a revision; the card reads live's own state
+// (src/lib/stages.ts statusOf), so only live's conflict is told here (I-484: the rest was never used). I-486: a conflict is live's,
 // found against the verified base. GitHub's conflict with main (facts.conflict) is no reason: after
 // a squash into main it reports one for a branch whose content merges cleanly.
 export function prStatus(facts: PrFacts | undefined, revision: PrSnapshot['revision'] = null) {
 	const failed = (reason: string) => ({ state: 'failed' as const, reason });
 	const pending = (reason: string) => ({ state: 'pending' as const, reason });
 	if (!facts) return pending('PR state not read');
-	if (revision === 'failed' || revision === 'paused')
-		return failed(`Live verification ${revision}`);
 	if (revision === 'conflict') return failed('merge conflict');
 	if (facts.changes_requested) return failed('review changes requested');
 	const names = (state: PrCheck['state']) =>
@@ -54,10 +62,6 @@ export function prStatus(facts: PrFacts | undefined, revision: PrSnapshot['revis
 	const running = names('running');
 	if (running) return pending('checks running: ' + running);
 	if (facts.base !== 'main') return pending('waits for a PR into main');
-	if (revision === 'blocked') return pending('waits for dependencies or a decision');
-	if (revision === 'verified') return { state: 'verified' as const, reason: 'verified by Live' };
-	if (revision === 'ready' || revision === 'checking')
-		return pending(`Live verification: ${revision}`);
 	return pending('waits for its builder to say READY');
 }
 

@@ -69,6 +69,8 @@ export type Revision = {
 	released_at?: string | null;
 	phase?: string | null;
 	revision_state?: string | null;
+	/** Why live refused it (I-484). */
+	revision_reason?: string | null;
 	revision_head?: string | null;
 	head_sha?: string | null;
 	verified_snapshot?: string | null;
@@ -159,6 +161,9 @@ export function statusOf(i: Revision & { state: State }, claimed: boolean): Stat
 				'branch',
 				'bad'
 			);
+		// I-484: a rule kept it out, not a merge: the label names the rule.
+		if (i.revision_state === 'refused')
+			return badge(`Refused: ${i.revision_reason ?? 'no reason recorded'}`, 'Refused', 'x', 'bad');
 		if (i.revision_state === 'failed') return badge('Verification failed', 'Failed', 'x', 'bad');
 		if (i.revision_state === 'paused')
 			return badge('Verification paused', 'Paused', 'stop', 'busy');

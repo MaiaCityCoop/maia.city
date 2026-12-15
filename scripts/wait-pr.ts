@@ -5,9 +5,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { API } from '../api/provenance';
 import { retry } from '../api/retry';
-import { prStatus, type PrSnapshot } from '../api/shared';
+import { prStatus, type PrFacts, type PrSnapshot } from '../api/shared';
 
 export const EVERY_MS = 30_000;
+
+/**
+ * Live's word on the revision over GitHub's facts. Only this script needs it: the board reads live's
+ * state through statusOf, so it stays out of the first load (I-484).
+ */
+export function verdictOf(facts: PrFacts | undefined, revision: PrSnapshot['revision']) {
+	const failed = (reason: string) => ({ state: 'failed' as const, reason });
+	const pending = (reason: string) => ({ state: 'pending' as const, reason });
+	if (facts && (revision === 'failed' || revision === 'paused' || revision === 'refused'))
+		return failed(`Live verification ${revision}`);
+	const status = prStatus(facts, revision);
+	if (status.reason !== 'waits for its builder to say READY') return status;
+	if (revision === 'blocked') return pending('waits for dependencies or a decision');
+	if (revision === 'verified') return { state: 'verified' as const, reason: 'verified by Live' };
+	if (revision === 'ready' || revision === 'checking')
+		return pending(`Live verification: ${revision}`);
+	return status;
+}
 
 type Snapshot = PrSnapshot | null;
 
@@ -54,7 +72,7 @@ export async function waitPr(pr: number, d: Deps = {}) {
 			head ??= snapshot.head_sha;
 			if (snapshot.head_sha !== head)
 				throw Error(`waiting for ${head.slice(0, 7)}, Live shows ${snapshot.head_sha.slice(0, 7)}`);
-			const status = prStatus(snapshot.facts, snapshot.revision);
+			const status = verdictOf(snapshot.facts, snapshot.revision);
 			if (status.state === 'pending') throw Error(status.reason);
 			return { head, ...status };
 		},

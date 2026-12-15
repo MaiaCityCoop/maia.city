@@ -80,7 +80,9 @@ switch (process.argv[2]) {
 		verifyArtifact('evidence/release.tar', id.candidate);
 		break;
 	case 'reject': {
-		const failure = rejection.parse({ ...id, failure: 'verification' });
+		// I-484: the workflow passes needs.quality.result. Red browser tests or CI are the candidate's.
+		const quality = process.argv[3] === 'failure';
+		const failure = rejection.parse({ ...id, failure: quality ? 'quality' : 'verification' });
 		await call(await oidcToken(audience(failure)), 'snapshot.report', failure);
 		break;
 	}

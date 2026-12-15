@@ -83,13 +83,23 @@ async function refresh() {
 	return stalls();
 }
 
-test('a conflict remains visible across refreshes unless a session holds the intent', async () => {
-	await intentWithPr(901);
-	await intentWithPr(902, true);
+/** Live could not compose this intent's reviewed head (the PR's head here). */
+const liveConflict = (intent: string) =>
+	sql("insert into delivery.change(intent,head,review,state) values($1,$2,$3,'conflict')", [
+		intent,
+		'a'.repeat(40),
+		'b'.repeat(64)
+	]);
+
+test("I-484: GitHub's conflict alone is no stall; live's remains visible unless a session holds the intent", async () => {
+	const ids = [await intentWithPr(901), await intentWithPr(902, true)];
 	for (const pr of [901, 902]) github.set(pr, clean({ conflict: true, pushed_at: old }));
 	await deliver('push', { ref: 'refs/heads/main', after: 'm2' });
-	expect(await refresh()).toEqual({ 901: 'it conflicts with main', 902: null });
-	expect(await refresh()).toEqual({ 901: 'it conflicts with main', 902: null });
+	expect(await refresh()).toEqual({ 901: null, 902: null });
+	for (const intent of ids) await liveConflict(intent);
+	const composed = 'Live could not compose the reviewed revision';
+	expect(await refresh()).toEqual({ 901: composed, 902: null });
+	expect(await refresh()).toEqual({ 901: composed, 902: null });
 	expect(await sql("select 1 from forge_outbox where kind in ('fire','label')")).toEqual([]);
 });
 
@@ -143,8 +153,9 @@ test('manual watch reports stale PRs without task credentials and clears resolve
 		(await run('pipeline.health')).signals.find(
 			(s: { name: string }) => s.name === 'conflict_untaken'
 		);
-	await intentWithPr(931);
-	github.set(931, clean({ conflict: true, pushed_at: old }));
+	const id = await intentWithPr(931);
+	await liveConflict(id);
+	github.set(931, clean({ pushed_at: old }));
 	const res = await app.request('/jobs/watch', { method: 'POST' });
 	expect(res.ok).toBe(true);
 	const first = await signal();
@@ -153,6 +164,7 @@ test('manual watch reports stale PRs without task credentials and clears resolve
 		crossed: true,
 		evidence: expect.stringContaining('#931')
 	});
+	await sql("update delivery.change set state='superseded' where intent=$1", [id]);
 	github.set(931, clean());
 	await refresh();
 	await watch(ctx);

@@ -4,12 +4,13 @@
 import { agentName } from '../principal';
 import * as z from 'zod';
 import { isAgent } from '../access';
-import type { Question } from '../shared';
+import { taskState, type Question } from '../shared';
 import { CAN_ASK, REVISION_FROM } from './delivery';
 import { intentId, intentKey, lockApproval } from './intent-edit';
 import { post } from './letters';
 import { defineOp, OpError, type OpContext } from './registry';
-import { SHORT_SESSION } from './tasks';
+import { queueStart } from './starts';
+import { SHORT_SESSION, taskOf } from './tasks';
 import { appendTrace } from './trace';
 import { transaction } from './tx';
 
@@ -77,6 +78,36 @@ export async function putQuestion(t: OpContext, id: string, q: Put) {
 		title: `Needs a decision: ${q.question}`,
 		outcome: 'open',
 		data: { recommended: null, ...q }
+	});
+}
+
+type Answered = {
+	session: string;
+	to: string;
+	question: string;
+	decision: string;
+	by: string;
+};
+/**
+ * I-484: a cloud worker that asked and stopped makes no next call, so its letter reaches nobody. A new
+ * worker goes on with the answer on the same branch. Only a task of the session that asked, and only
+ * once it stopped: one waiting or under way already has its agent.
+ */
+async function goOn(t: OpContext, id: string, a: Answered) {
+	const task = await taskOf(t, id);
+	if (task?.kind !== 'start' || task.error || taskState(task) !== 'failed') return;
+	const [asked] = await t.db.query(
+		`SELECT 1 FROM forge_outbox WHERE id = $1
+		 AND (body->>'session' = $2 OR coalesce(body->'sessions', '[]') ? $2)`,
+		[task.id, a.session]
+	);
+	if (!asked) return;
+	// "Start a cloud worker only on a person's word": the answer to its own question is that word.
+	// Both are at most 280 characters, so the note carries them whole.
+	await queueStart(t, id, a.to, 'start', {
+		purpose: 'answer',
+		by: a.by,
+		note: `Go on where the last worker stopped, on its branch and pull request. It asked: "${a.question}" ${a.by} answered: "${a.decision}"`
 	});
 }
 
@@ -155,13 +186,21 @@ export const questionOps = [
 				// The last word makes the review void. Not once its release is signed.
 				if (stops) await lockApproval(t, id);
 				await setQuestion(t, id, null);
-				if (asker?.session)
+				if (asker?.session) {
 					await post(
 						t,
 						id,
 						asker.session,
 						`Answer to "${now.question}": ${i.decision} (${by}). It signs nothing.`
 					);
+					await goOn(t, id, {
+						session: asker.session,
+						to: i.question,
+						question: now.question,
+						decision: i.decision,
+						by
+					});
+				}
 				return appendTrace(t, {
 					about: [id],
 					kind: 'decided',
