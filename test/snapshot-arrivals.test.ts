@@ -80,15 +80,19 @@ test('one advisory split needs two fresh proofs and leaves the dependent waiting
 test('unavailable heads retry alone without leaking into proof, dependencies or conflict counts', async () => {
 	const lost = await add(100),
 		conflict = await add(101),
-		peer = await add(102);
+		peer = await add(102),
+		turned = await add(105);
 	const dependent = await add(103, [lost.id]);
 	const batch = await take(),
 		fresh = await add(104);
-	const excluded = [lost.id, conflict.id];
+	const excluded = [lost.id, conflict.id, turned.id];
 	for (const invalid of [null, [null], [lost.id, lost.id], [peer.id], [dependent.id]]) {
 		await expect(prepare(batch.id, excluded, invalid)).rejects.toThrow('invalid unavailable');
 	}
-	await (await prepare(batch.id, excluded, [lost.id])).finish(true);
+	const proof = await prepare(batch.id, excluded, [lost.id]);
+	// I-484: a refused member stays out like a conflict, but is no merge conflict in the rates.
+	await sql('update delivery.snapshot set refused=$2 where id=$1', [batch.id, [turned.id]]);
+	await proof.finish(true);
 	expect(
 		await sql(
 			"select m->>'id' as id from jsonb_array_elements(delivery.members_through($1)) m where m->>'snapshot'=$1::bigint::text",

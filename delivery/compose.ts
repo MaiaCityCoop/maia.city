@@ -83,13 +83,13 @@ export function compose(
 	for (const { id, head } of changes) {
 		const kind = objects.get(head);
 		const tree = kind === 'commit' ? merge(dir, tip, head) : null;
-		const why = tree && accept(tree, id);
-		if (why) refused.push({ id, why });
+		const why = tree === null ? null : accept(tree, id);
+		if (why !== null) refused.push({ id, why });
 		else if (!tree) {
 			if (kind === 'missing') unavailable.push(id);
 			conflicts.push(id);
 		}
-		if (!tree || why) continue;
+		if (!tree || why !== null) continue;
 		tip = git('commit-tree', tree, '-p', tip, '-p', head, '-m', 'Integrate change ' + id);
 	}
 	return {
@@ -162,7 +162,16 @@ function layers(start: CheckSet, sets: Map<string, CheckSet | string>, changes: 
 }
 
 /** I-484: delivery.compose holds every member left out; a refused one says why. */
-async function refuse(t: Pick<DbContext['db'], 'query'>, refused: { id: string; why: string }[]) {
+async function refuse(
+	t: Pick<DbContext['db'], 'query'>,
+	snapshot: string,
+	refused: { id: string; why: string }[]
+) {
+	// Kept apart from the conflicts, so delivery.rates does not count them as merge conflicts.
+	await t.query('update delivery.snapshot set refused=$2 where id=$1', [
+		snapshot,
+		refused.map((r) => r.id)
+	]);
 	const marked = await t.query(
 		`update delivery.change c set state='refused',reason=r.why
  from jsonb_to_recordset($1::jsonb) r(id bigint,why text) where c.id=r.id and c.state='conflict' returning c.id`,
@@ -250,7 +259,7 @@ export async function composeNext(
 				tests,
 				unavailable
 			]);
-			await refuse(t, refused);
+			await refuse(t, job.id, refused);
 			await t.query('update delivery.snapshot set policy=$2,readings=$3 where id=$1', [
 				job.id,
 				policy,

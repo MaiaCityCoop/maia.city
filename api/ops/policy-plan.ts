@@ -187,10 +187,12 @@ export async function checkChanges(ctx: DbContext, next: CheckSet, intents: stri
 		[[...net.keys()]]
 	);
 	const before = new Map<string, Version>();
-	// I-484: a historical gate is in force nowhere; it may only leave, and that is named too.
-	for (const v of await versionsOf(ctx, active, [...RUNNABLE, ...HISTORICAL]))
-		if (gone.delete(v.check.key) || (!side(v).key && net.get(v.gate_id) === null))
-			before.set(v.gate_id, v);
+	for (const v of await versionsOf(ctx, active, [...RUNNABLE, ...HISTORICAL])) {
+		// I-484: a historical gate is in force nowhere; it may only leave, and that is named too.
+		const past = !side(v).key;
+		if (past && net.get(v.gate_id) !== null) throw new OpError(400, 'unexplained_check_change');
+		if (past || gone.delete(v.check.key)) before.set(v.gate_id, v);
+	}
 	const after = new Map(
 		next.versions.filter((v) => !force.has(v.check.key)).map((v) => [v.gate_id, v])
 	);
@@ -248,8 +250,8 @@ export async function oldVersions(
  SELECT c.gate_id,c.def_hash FROM c JOIN gate g ON g.id=c.gate_id JOIN skill s ON s.id=g.skill_id
  WHERE s.name='Security' AND c.def_hash IS NOT NULL
  UNION SELECT g.id,g.def_hash FROM c JOIN gate g ON g.id=c.gate_id JOIN skill s ON s.id=g.skill_id
- WHERE s.name='Security' AND g.state='active' AND g.def_hash IS NOT NULL`,
-		[intents]
+ WHERE s.name='Security' AND g.state='active' AND g.def_hash IS NOT NULL AND g.runner=ANY($2::text[])`,
+		[intents, RUNNABLE]
 	);
 	const decides = new Set([...next.required, ...extra]);
 	return (await versionsOf(ctx, refs)).map((v) => v.check).filter((c) => !decides.has(c.key));

@@ -101,8 +101,13 @@ export async function redOf(ctx: OpContext, r: Standing): Promise<string | null>
 	if (r.revision_state === 'conflict')
 		return 'It conflicts with what was verified meanwhile. Merge the newest verified commit into the branch and say READY for the result.';
 	// I-484: a rule kept it out. Merging changes nothing; the code has to.
-	if (r.revision_state === 'refused')
-		return `Live refused it: ${r.revision_reason}. Change the branch so that no longer holds and say READY for the result.`;
+	if (r.revision_state === 'refused') {
+		// Another intent changes the same check first: its branch cannot fix that, the new base can.
+		const first = r.revision_reason?.match(/is already changed by (I-\d+)$/)?.[1];
+		return first
+			? `Live refused it: ${r.revision_reason}. Wait until ${first} is verified, then merge the newest verified commit into the branch and say READY for the result.`
+			: `Live refused it: ${r.revision_reason}. Change the branch so that no longer holds and say READY for the result.`;
+	}
 	if (r.revision_state === 'paused')
 		return 'Its verification could not finish three times. Merge the newest verified commit into the branch and say READY for the result.';
 	if (r.revision_state !== 'failed') return null;
@@ -118,7 +123,7 @@ export async function redOf(ctx: OpContext, r: Standing): Promise<string | null>
 		 FROM delivery.snapshot j WHERE $1::bigint = ANY(j.members) ORDER BY j.id DESC LIMIT 1`,
 		[r.revision]
 	);
-	// I-484: red without verdicts is the run's browser tests or CI (delivery.quality_red).
+	// I-484: only delivery.quality_red makes a snapshot red without verdicts: its browser tests or CI.
 	if (red?.quality)
 		return `Its browser tests or CI were red in run ${red.run} (${runUrl(red.run)}); fix them and say READY for the result.`;
 	const named = red?.checks?.length ? ` Failed: ${red.checks.slice(0, 20).join(', ')}.` : '';
