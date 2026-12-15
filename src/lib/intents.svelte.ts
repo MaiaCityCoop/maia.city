@@ -89,6 +89,8 @@ export type Trace = {
 	session: string | null;
 	actor: string;
 	at: string;
+	/** Live's own facts (READY, a verdict); no op lets a caller write them. */
+	data?: unknown;
 };
 export type Gate = {
 	id: string;
@@ -119,7 +121,15 @@ export type IntentDetail = IntentCard & {
 	name: string;
 	asked?: Question | null;
 	task?: { agent: string; says: string | null; asked_by: string | null } | null;
-	review?: { says: string; round: number; findings: string | null } | null;
+	/** I-486: reviewView's step in words, who acts now, the round and the findings. */
+	review?: {
+		step: string;
+		says: string;
+		on: string;
+		head: string;
+		round: number;
+		findings: string | null;
+	} | null;
 	goal: string;
 	research: string;
 	todos: Todo[];

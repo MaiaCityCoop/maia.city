@@ -12,7 +12,8 @@ const check = (state: PrCheck['state']): PrCheck[] => [{ name: 'lint', state }];
 test('each blocker is named, and no open PR is without a reason', async () => {
 	const { waitingReason, prStatus } = await import('../api/shared');
 	const cases: [any, RegExp][] = [
-		[{ ...pr, conflict: true }, /merge conflict/],
+		// I-486: GitHub's conflict with main is no reason; live's own conflict is (prStatus below).
+		[{ ...pr, conflict: true }, /say READY/],
 		// I-462: live's own review approves, so GitHub asking for one is no reason to wait.
 		[{ ...pr, review: true }, /say READY/],
 		[{ ...pr, checks: check('failed') }, /failed: lint/],
@@ -25,6 +26,7 @@ test('each blocker is named, and no open PR is without a reason', async () => {
 	for (const [facts, says] of cases) expect(waitingReason(facts, null)).toMatch(says);
 	expect(prStatus({ ...pr, checks: check('failed') }, 'verified').state).toBe('failed');
 	expect(prStatus(pr, 'verified').state).toBe('verified');
+	expect(prStatus(pr, 'conflict').reason).toBe('merge conflict');
 	expect(waitingReason(pr, 'Which colour?')).toMatch(/person.*decision/);
 });
 

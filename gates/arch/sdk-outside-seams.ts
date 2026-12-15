@@ -1,9 +1,13 @@
-// I-179 (rule 6 of I-175): an external service's client is made only inside its seam, so a test can
-// swap it and nothing else holds a connection of its own. Counts value imports (static or dynamic;
-// `import type` is fine) of a service SDK in api, scripts, mods and src outside the files that own
-// that service. Use the seam's function (getAdapters, getAiGateway, the mail module, polar()).
-// Must be 0.
-import { files, report, text } from './lib';
+// I-179 (rule 6 of I-175), read from the code by I-483: an external service's client is made only
+// inside its seam, so a test can swap it and nothing else holds a connection of its own. Counts
+// every value load of a service SDK in api, scripts, mods and src outside the files that own that
+// service: import (anywhere on a line), export … from, require(), import x = require() and
+// import(), the specifier written as a string or a plain template. `import type` and `export type`
+// are fine, and so is a type position such as typeof import('pg'). Use the seam's function
+// (getAdapters, getAiGateway, the mail module, polar()). Must be 0.
+import ts from 'typescript';
+import { files, report } from './lib';
+import { imports, parse } from './parse';
 
 /** Package prefix -> the files or folders that may import it. */
 const SEAMS: [string, string[]][] = [
@@ -19,18 +23,22 @@ const SEAMS: [string, string[]][] = [
 const owner = (pkg: string) =>
 	SEAMS.find(([p]) => (p.endsWith('/') ? pkg.startsWith(p) : pkg === p || pkg.startsWith(`${p}/`)));
 
-const STATIC = /^\s*import\s+(?!type\b)[^'"]*?from\s+['"]([^'"]+)['"]/gm;
-const DYNAMIC = /(?<!type\s+\w+\s*=\s*|:\s*)\bimport\(\s*['"]([^'"]+)['"]\s*\)(?!\.[A-Z])/g;
+/** True for a load that brings in types only. */
+const typeOnly = (n: ts.Node) =>
+	(ts.isImportDeclaration(n) && !!n.importClause?.isTypeOnly) ||
+	(ts.isExportDeclaration(n) && n.isTypeOnly) ||
+	(ts.isImportEqualsDeclaration(n) && n.isTypeOnly);
 
 const found: string[] = [];
 for (const path of files('api', 'scripts', 'mods', 'src')) {
 	if (!/\.(ts|tsx|svelte|mjs)$/.test(path) || path.endsWith('.test.ts')) continue;
-	const src = text(path);
-	for (const m of [...src.matchAll(STATIC), ...src.matchAll(DYNAMIC)]) {
-		const seam = owner(m[1]);
-		if (!seam || seam[1].some((s) => (s.endsWith('/') ? path.startsWith(s) : path === s))) continue;
+	const p = parse(path);
+	for (const { node, module } of imports(p)) {
+		const seam = owner(module);
+		if (!seam || typeOnly(node)) continue;
+		if (seam[1].some((s) => (s.endsWith('/') ? path.startsWith(s) : path === s))) continue;
 		found.push(
-			`${path}:${src.slice(0, m.index).split('\n').length} imports ${m[1]} outside its seam (${seam[1].join(', ')}): call the seam instead (rule 6, I-175).`
+			`${path}:${p.line(node)} imports ${module} outside its seam (${seam[1].join(', ')}): call the seam instead (rule 6, I-175).`
 		);
 	}
 }
