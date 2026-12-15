@@ -46,11 +46,11 @@ test('each delivery phase has one short word', () => {
 	const refused = {
 		...built,
 		revision_state: 'refused',
-		revision_reason: 'G-206 is already changed by I-480'
+		revision_reason: 'its check change for G-206 is looser'
 	};
 	expect(word(refused)).toBe('Refused bad');
 	expect(activity({ state: 'working', ...refused }, false)).toBe(
-		'Refused: G-206 is already changed by I-480'
+		'Refused: its check change for G-206 is looser'
 	);
 	expect(word({ ...built, revision_state: 'failed' })).toBe('Failed bad');
 	expect(word({ ...built, revision_state: 'paused' })).toBe('Paused busy');
@@ -540,11 +540,6 @@ test('I-484: a refusal says what the builder can do about it', async () => {
 				revision_reason
 			} as never
 		);
-	// Another intent changes the check first: no change of the branch helps, the new base does.
-	const first = await said('G-206 is already changed by I-480');
-	expect(first).toContain('Live refused it: G-206 is already changed by I-480.');
-	expect(first).toContain('Wait until I-480 is verified, then merge the newest verified commit');
-	expect(first).not.toContain('Change the branch');
 	const own = await said('its check change for G-162 is looser');
 	expect(own).toContain('Change the branch so that no longer holds');
 	expect(own).not.toContain('merge');

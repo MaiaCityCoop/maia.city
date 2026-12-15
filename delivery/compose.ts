@@ -132,9 +132,12 @@ function layers(start: CheckSet, sets: Map<string, CheckSet | string>, changes: 
 	const gates = (s: CheckSet) => new Map(s.versions.map((v) => [v.gate_id, v]));
 	const base = gates(start);
 	const taken = new Map<string, string>();
+	/** I-484: kept out only because an earlier member moves the same gate: no fault of its own. */
+	const later = new Set<string>();
 	let current = new Map([...base].map(([g, v]) => [g, v.check]));
 	return {
 		checks: () => [...current.values()],
+		later,
 		/** The set with this member, offered to `fits`; kept only when nothing speaks against it. */
 		add(id: string, fits: (checks: Bound[]) => string | null) {
 			const own = sets.get(id);
@@ -144,8 +147,10 @@ function layers(start: CheckSet, sets: Map<string, CheckSet | string>, changes: 
 				(g) => base.get(g)?.check.key !== mine.get(g)?.check.key
 			);
 			const twice = moved.find((g) => taken.has(g));
-			if (twice)
+			if (twice) {
+				later.add(id);
 				return `${(mine.get(twice) ?? base.get(twice))!.name} is already changed by ${names.get(taken.get(twice)!)}`;
+			}
 			const next = new Map(current);
 			for (const g of moved) {
 				const version = mine.get(g);
@@ -153,7 +158,7 @@ function layers(start: CheckSet, sets: Map<string, CheckSet | string>, changes: 
 				else next.delete(g);
 			}
 			const why = fits([...next.values()]);
-			if (why) return why;
+			if (why !== null) return why;
 			for (const g of moved) taken.set(g, id);
 			current = next;
 			return null;
@@ -161,21 +166,34 @@ function layers(start: CheckSet, sets: Map<string, CheckSet | string>, changes: 
 	};
 }
 
-/** I-484: delivery.compose holds every member left out; a refused one says why. */
+/**
+ * I-484: delivery.compose holds every member left out; one a rule keeps out says why. A member that
+ * only waits for another's change of the same gate goes back in line, judged again on its own.
+ */
 async function refuse(
 	t: Pick<DbContext['db'], 'query'>,
 	snapshot: string,
-	refused: { id: string; why: string }[]
+	out: { id: string; why: string }[],
+	later: Set<string>
 ) {
 	// Kept apart from the conflicts, so delivery.rates does not count them as merge conflicts.
 	await t.query('update delivery.snapshot set refused=$2 where id=$1', [
 		snapshot,
-		refused.map((r) => r.id)
+		out.map((r) => r.id)
 	]);
+	const back = out.filter((r) => later.has(r.id)).map((r) => r.id);
+	const returned = await t.query(
+		`update delivery.change set state='ready',turn=default,width=1
+ where id=any($1::bigint[]) and state='conflict' returning id`,
+		[back]
+	);
+	const refused = out.filter((r) => !later.has(r.id));
+	if (returned.length !== back.length) throw Error('Refusal mismatch');
 	const marked = await t.query(
 		`update delivery.change c set state='refused',reason=r.why
  from jsonb_to_recordset($1::jsonb) r(id bigint,why text) where c.id=r.id and c.state='conflict' returning c.id`,
-		[JSON.stringify(refused)]
+		// A reason may name paths a candidate chose: it is kept short.
+		[JSON.stringify(refused.map((r) => ({ ...r, why: r.why.slice(0, 300) })))]
 	);
 	if (marked.length !== refused.length) throw Error('Refusal mismatch');
 }
@@ -259,7 +277,7 @@ export async function composeNext(
 				tests,
 				unavailable
 			]);
-			await refuse(t, job.id, refused);
+			await refuse(t, job.id, refused, set.later);
 			await t.query('update delivery.snapshot set policy=$2,readings=$3 where id=$1', [
 				job.id,
 				policy,

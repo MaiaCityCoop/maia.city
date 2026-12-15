@@ -415,7 +415,7 @@ test('an intent whose new check is empty, skipped or does not run leaves with it
 	expect(policy).toBe(before.policy);
 });
 
-test('two members changing one check: the second is refused, so is one whose bytes differ (I-484)', async () => {
+test('two members changing one check: the second waits and is judged alone; one whose bytes differ is refused (I-484)', async () => {
 	const two = (word: string) => holds('src/plain.txt', 'two') + '// ' + word + '\n';
 	const own = (word: string) => (i: string) =>
 		define('plain', two(word), { intent: i, id: gates.plain.id });
@@ -426,7 +426,8 @@ test('two members changing one check: the second is refused, so is one whose byt
 		define('kept', holds('src/kept.txt', 'kept') + '// other\n', { intent: i, id: gates.kept.id })
 	);
 	const fine = await intent('Beside them', { 'src/c.txt': 'x' });
-	const [v] = await drain();
+	const runs = await drain();
+	const [v] = runs;
 	// I-484: no merge conflict among them; each names the rule that kept it out, and so do its card
 	// and what its builder reads.
 	expect(v.job!.conflicts).toEqual([]);
@@ -438,29 +439,37 @@ test('two members changing one check: the second is refused, so is one whose byt
 	expect(v.job!.refused).toEqual(
 		[b, undeclared, lies].map((i, n) => ({ id: i.change, why: why[n] }))
 	);
+	// Kept out by a rule, so not counted as merge conflicts (delivery.rates).
+	const [{ refused }] = await sql('select refused from delivery.snapshot where id=$1', [v.job!.id]);
+	expect(refused.map(String)).toEqual([b, undeclared, lies].map((i) => String(i.change)));
+	// The second waited only for the first: back in line, judged alone on the new base, where the
+	// same version is already there, so it lands too. Only the rule-breakers stay refused.
+	expect(runs[1].job).toMatchObject({ members: [String(b.change)], refused: [] });
 	expect(
 		await sql('select state,reason from delivery.board where id=any($1) order by id', [
 			[b, undeclared, lies].map((i) => i.change)
 		])
-	).toEqual(why.map((reason) => ({ state: 'refused', reason })));
+	).toEqual([
+		{ state: 'verified', reason: null },
+		...why.slice(1).map((reason) => ({ state: 'refused', reason }))
+	]);
 	const { redOf } = await import('../api/ops/reviews');
 	const said = await redOf(ctx, {
 		head: b.head,
 		revision_head: b.head,
 		revision_state: 'refused',
-		revision_reason: why[0]
+		revision_reason: why[1]
 	} as never);
-	expect(said).toContain(`Live refused it: ${why[0]}.`);
+	expect(said).toContain(`Live refused it: ${why[1]}.`);
 	expect(said).not.toContain('Merge');
 	for (const i of [a, fine]) expect(await stateOf(i.change)).toBe('verified');
-	await ship(v);
+	// Only the newest verified tip goes to next: it holds both, with the one version they share.
+	await ship(runs.at(-1)!);
 	const { def_hash } = await gate(gates.plain.id);
-	expect(await sql('select def_hash from gate_change where intent_id=$1', [a.id])).toEqual([
-		{ def_hash }
-	]);
-	expect(await sql('select applied_at from gate_change where intent_id=$1', [b.id])).toEqual([
-		{ applied_at: null }
-	]);
+	for (const i of [a, b])
+		expect(await sql('select def_hash from gate_change where intent_id=$1', [i.id])).toEqual([
+			{ def_hash }
+		]);
 });
 
 test('an intent that also changes the judge stays out with its checks', async () => {

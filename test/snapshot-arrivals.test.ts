@@ -160,11 +160,11 @@ test('wrong hint cannot repeat or assign blame and a stale hint falls back to sp
 test('a refused revision keeps its reason and a new head replaces it (I-484)', async () => {
 	const refused = await add(70);
 	await sql(
-		"update delivery.change set state='refused',reason='G-1 is already changed by I-2' where id=$1",
+		"update delivery.change set state='refused',reason='its check change for G-1 is looser' where id=$1",
 		[refused.id]
 	);
 	expect(await sql('select state,reason from delivery.board where id=$1', [refused.id])).toEqual([
-		{ state: 'refused', reason: 'G-1 is already changed by I-2' }
+		{ state: 'refused', reason: 'its check change for G-1 is looser' }
 	]);
 	const fixed = await add(71, [], refused.intent);
 	expect(
