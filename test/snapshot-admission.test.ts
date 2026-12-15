@@ -318,7 +318,11 @@ test('one run per reviewed revision and the board follows failed, signed and obs
 	pr.reviews.nodes[0].id = 'retry-review';
 	const { verified } = await checkBase();
 	// A person's retry starts a new count of machine time; the hours before it were waiting.
-	await sql("update delivery.change set admitted_at=now()-interval '1 day' where head=$1", [retry]);
+	// I-484: a refused head retries on a new base like a failed one (the same rule admits both).
+	await sql(
+		"update delivery.change set state='refused',reason='its check change for G-1 is looser',admitted_at=now()-interval '1 day' where head=$1",
+		[retry]
+	);
 	expect(await replay(verified)).toMatchObject({ head: retry, revision_state: 'ready' });
 	const [{ age }] = await sql(
 		'select extract(epoch from now()-admitted_at)::float as age from delivery.change where head=$1',

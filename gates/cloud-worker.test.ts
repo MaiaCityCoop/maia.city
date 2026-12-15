@@ -75,7 +75,6 @@ const facts = (more: Partial<PrFacts>): PrFacts => ({
 	number: 9,
 	draft: false,
 	labels: [],
-	mergeable: 'clean',
 	pushedAt: '2026-12-09T10:00:00Z',
 	checks: [{ name: 'ci', conclusion: 'success' }],
 	changesRequested: false,
@@ -92,7 +91,9 @@ test('the pipeline reports each reason a PR needs attention', () => {
 	expect(needs(facts({ checks: [{ name: 'e2e', conclusion: 'timed_out' }] }), now)).toBe(
 		'e2e timed_out'
 	);
-	expect(needs(facts({ mergeable: 'dirty' }), now)).toBe('it conflicts with main');
+	expect(needs(facts({ revision: 'conflict' }), now)).toBe(
+		'Live could not compose the reviewed revision'
+	);
 	expect(needs(facts({ changesRequested: true }), now)).toBe('a review asked for changes');
 	const quiet = now + QUIET_MS;
 	expect(needs(facts({ draft: true }), quiet)).toBe('no recent push');
@@ -134,7 +135,7 @@ test('only the op that delegates can ask for a worker', async () => {
 	expect(callers('askForWorker').sort()).toEqual(['api/cloud-tasks.ts', 'api/ops/agents.ts']);
 	expect(callers('\\)\\.start')).toEqual(['api/ops/starts.ts']);
 	// The clock carries out what was decided. A start is written by a decision, or by live for the
-	// review and the repair that the same decision covers.
+	// review and the repair that the same decision covers, and on a person's answer to the worker (I-484).
 	expect(callers('carryOut').sort()).toEqual([
 		'api/ops/delegate.ts',
 		'api/ops/jobs.ts',
@@ -145,7 +146,7 @@ test('only the op that delegates can ask for a worker', async () => {
 		'api/ops/delegate.ts',
 		'api/ops/forge-outbox.ts',
 		'api/ops/letters.ts',
-		'api/ops/self-drive.ts'
+		'api/ops/starts.ts'
 	]);
 	const { OUTBOX } = await import('../api/outbox');
 	// No drain sends it, on live or anywhere, whatever the row says.

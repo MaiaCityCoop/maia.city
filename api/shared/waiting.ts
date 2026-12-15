@@ -29,8 +29,20 @@ export type PrFacts = {
 export type PrSnapshot = {
 	head_sha: string | null;
 	facts: PrFacts;
-	revision: 'ready' | 'checking' | 'paused' | 'conflict' | 'failed' | 'verified' | 'blocked' | null;
+	revision:
+		| 'ready'
+		| 'checking'
+		| 'paused'
+		| 'conflict'
+		| 'failed'
+		| 'refused'
+		| 'verified'
+		| 'blocked'
+		| null;
 };
+
+/** I-484: live refused the change's checks; the card says why. */
+export const REFUSED = 'live refused it: see the reason on the card';
 
 // GitHub can surface a blocker, but only Live can verify a revision. I-486: a conflict is live's,
 // found against the verified base. GitHub's conflict with main (facts.conflict) is no reason: after
@@ -42,6 +54,7 @@ export function prStatus(facts: PrFacts | undefined, revision: PrSnapshot['revis
 	if (revision === 'failed' || revision === 'paused')
 		return failed(`Live verification ${revision}`);
 	if (revision === 'conflict') return failed('merge conflict');
+	if (revision === 'refused') return failed(REFUSED);
 	if (facts.changes_requested) return failed('review changes requested');
 	const names = (state: PrCheck['state']) =>
 		facts.checks

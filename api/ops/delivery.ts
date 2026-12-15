@@ -5,6 +5,7 @@ import { OpError, type OpContext } from './registry';
 export type Revision = {
 	phase: string | null;
 	revision_state: string | null;
+	revision_reason: string | null;
 	revision_head: string | null;
 	verified_snapshot: string | null;
 	head_sha: string | null;
@@ -36,7 +37,7 @@ export const OPEN_PRS = `${DELIVERY_FROM} JOIN pr_facts f ON f.pr_number=i.pr_nu
 export const DELEGATE = `CASE WHEN ${OPEN_WORK} THEN i.delegate_to END AS delegate_to`;
 
 // Keep the admitted revision visible even if the linked PR changes head or closes.
-export const REVISION_FIELDS = `${DISPLAY_PHASE} AS phase, d.state AS revision_state, d.head AS revision_head,
+export const REVISION_FIELDS = `${DISPLAY_PHASE} AS phase, d.state AS revision_state, d.reason AS revision_reason, d.head AS revision_head,
  d.verified_snapshot::text AS verified_snapshot, f.head_sha`;
 export const REVISION_FROM = `${DELIVERY_FROM}
  LEFT JOIN pr_facts f ON f.pr_number=i.pr_number`;

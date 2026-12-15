@@ -179,7 +179,8 @@ const BRAKED = 'cloud worker starts are stopped, release them on the board';
 /** The facts as every rule below reads them. */
 function read(r: ReviewFacts, i: Beside, now: number) {
 	const submitted = i.revision_head === r.head ? (i.revision_state ?? null) : null;
-	const red = submitted === 'failed' || submitted === 'conflict' || submitted === 'paused';
+	// I-484: a refused revision goes back to its builder like a red one, with live's reason.
+	const red = ['failed', 'conflict', 'refused', 'paused'].includes(submitted as string);
 	const findings = r.verdict?.result === 'findings';
 	const inside = !!submitted && !red && r.marks.submitted && !r.marks.voided;
 	const sentBack = red || findings || r.marks.voided;
@@ -203,7 +204,9 @@ function read(r: ReviewFacts, i: Beside, now: number) {
 		why: findings
 			? 'changes asked'
 			: red
-				? 'checks failed'
+				? submitted === 'refused'
+					? 'live refused it'
+					: 'checks failed'
 				: r.marks.voided
 					? 'its approval is void'
 					: (trouble?.[1] ?? 'not finished'),

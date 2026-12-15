@@ -106,7 +106,8 @@ const jobs = {
 		if: `failure() && ${main} && needs.report.outputs.recorded != 'true'`,
 		needs: ['plan', 'measure', 'quality', 'report'],
 		permissions: oidc,
-		steps: [...trusted, run('reject')]
+		// I-484: GitHub's own word on the quality job; only 'failure' makes the snapshot red.
+		steps: [...trusted, run(`reject \${{ needs.quality.result }}`)]
 	}
 };
 type Step = { name?: string } & Record<string, unknown>;

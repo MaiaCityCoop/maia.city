@@ -42,6 +42,16 @@ test('each delivery phase has one short word', () => {
 	const built = { phase: 'building', revision_head: A, head_sha: A };
 	expect(word({ ...built, revision_state: 'ready' })).toBe('Queued quiet');
 	expect(word({ ...built, revision_state: 'conflict' })).toBe('Conflict bad');
+	// I-484: a rule kept it out. The card says so with the rule, never "Merge conflict".
+	const refused = {
+		...built,
+		revision_state: 'refused',
+		revision_reason: 'its check change for G-206 is looser'
+	};
+	expect(word(refused)).toBe('Refused bad');
+	expect(activity({ state: 'working', ...refused }, false)).toBe(
+		'Refused: its check change for G-206 is looser'
+	);
 	expect(word({ ...built, revision_state: 'failed' })).toBe('Failed bad');
 	expect(word({ ...built, revision_state: 'paused' })).toBe('Paused busy');
 	expect(word({ ...built, head_sha: 'b'.repeat(40) })).toBe('Review busy');
@@ -290,7 +300,7 @@ test('I-462: every card between idea and live says its step, its round and since
 	const waits = [{ name: 'I-459', level: 'merged', state: 'working' }];
 	expect(said(yes, { waits })).toBe('Waits for I-459 · 3m');
 	expect(said(yes, { revision_head: A, revision_state: 'ready' })).toBeNull();
-	for (const revision_state of ['failed', 'conflict', 'paused'])
+	for (const revision_state of ['failed', 'conflict', 'refused', 'paused'])
 		expect(said(yes, { revision_head: A, revision_state })).toBe('Repair 2 of 3 · 3m');
 
 	const card = { state: 'working' as const, state_since: before(600), pr_number: 7 };
@@ -406,6 +416,7 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 		'verified',
 		'failed',
 		'conflict',
+		'refused',
 		'paused'
 	] as const;
 	const PHASE: Record<string, string> = { checking: 'verifying', verified: 'ready to sign' };
@@ -429,7 +440,7 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 			const n = nextStep(r, card, NOW);
 			const badge = reviewBadge(r, card, NOW);
 			walked++;
-			const red = ['failed', 'conflict', 'paused'].includes(revision as string);
+			const red = ['failed', 'conflict', 'refused', 'paused'].includes(revision as string);
 			const inside = !!revision && !red && r.marks.submitted && !r.marks.voided;
 			const person = !!r.hold || !!r.question;
 			const ok = r.pr && r.pr.head === A && r.pr.base === 'main' && !r.pr.draft && !r.pr.queued;
@@ -517,3 +528,20 @@ test('I-462: no combination of facts leaves a card blank, untrue or without a ne
 	expect(untrue).toEqual([]);
 	expect(walked).toBeGreaterThan(300_000);
 }, 60_000);
+
+test('I-484: a refusal says what the builder can do about it', async () => {
+	const { redOf } = await import('../api/ops/reviews');
+	const said = (revision_reason: string) =>
+		redOf(
+			{} as never,
+			{
+				head: A,
+				revision_head: A,
+				revision_state: 'refused',
+				revision_reason
+			} as never
+		);
+	const own = await said('its check change for G-162 is looser');
+	expect(own).toContain('Change the branch so that no longer holds');
+	expect(own).not.toContain('merge');
+});
