@@ -29,7 +29,7 @@ export async function signUp(browser: Browser, name: string): Promise<Page> {
 	return page;
 }
 
-/** I-71, I-195: everyone signed in sees their role in the pill's account menu. */
+/** Everyone signed in sees their role in the pill's account menu. */
 export async function roleIs(page: Page, role: 'admin' | 'traveler') {
 	await page.getByRole('button', { name: /^Account: / }).click();
 	await expect(page.getByRole('menu', { name: 'Account' }).locator(`strong.${role}`)).toBeVisible();
@@ -81,7 +81,7 @@ export async function checkEnvironments(alice: Page, bob: Page, run: string) {
 
 	// --- Localhost environment: same accounts via hand-off, roles mirror live
 	await handoff(alice);
-	// I-196: the environment's name is in the account menu, not a badge in the top bar.
+	// The environment's name is in the account menu, not a badge in the top bar.
 	await alice.getByRole('button', { name: /^Account: / }).click();
 	await expect(
 		alice.getByRole('menu', { name: 'Account' }).getByText(/· localhost$/)

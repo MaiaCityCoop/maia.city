@@ -1,11 +1,11 @@
 <script lang="ts">
-	// I-196: the one bottom bar. Left to right: the left aside's button at the edge, back (detail
-	// views, I-119) beside it (Samuel, 2026-12-09), the centre (the nav pill when signed in), the right
+	// The one bottom bar. Left to right: the left aside's button at the edge, back (detail
+	// views) beside it (Samuel, 2026-12-09), the centre (the nav pill when signed in), the right
 	// aside's button. The aside buttons show only on a phone or tablet, where the asides are drawers,
 	// and only when the view has that aside. Every round button shares the pill's height and its
-	// distance from the bottom. I-235: every button is the one dark control (brand.css). I-292:
+	// distance from the bottom. Every button is the one dark control (brand.css).
 	// an open drawer's button stays where it is, which is the drawer's outer bottom corner, and shows
-	// an x. I-257: while a drawer is open (a phone or tablet) the pill is hidden, so nothing covers
+	// an x. While a drawer is open (a phone or tablet) the pill is hidden, so nothing covers
 	// the drawer, and back hides where it would sit on the open drawer (drawerCovers).
 	import type { Snippet } from 'svelte';
 	import { BACK } from '../back';
@@ -95,7 +95,7 @@
 		display: grid;
 		place-items: center;
 	}
-	/* I-257: on the drawer layout an open drawer takes the bar's place where it covers it
+	/* On the drawer layout an open drawer takes the bar's place where it covers it
 	   (drawerCovers): the pill, and back where it would sit on the drawer. */
 	@media (max-width: 1023px) {
 		.covered,

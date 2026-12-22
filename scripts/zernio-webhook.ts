@@ -1,9 +1,9 @@
-// I-132: Zernio's webhook, registered by CI instead of by hand in Zernio's dashboard. Exactly one
+// Zernio's webhook, registered by CI instead of by hand in Zernio's dashboard. Exactly one
 // webhook points at the live API's /webhooks/zernio for the post events, signed with our secret
 // (the GitHub secret ZERNIO_WEBHOOK_SECRET). This uses Zernio's v1 webhook settings
 // (/v1/webhooks/settings): there we supply the secret, while v2's POST /webhooks generates its own
 // and shows it once, which a workflow could not store. Everything else goes through v2
-// (api/zernio.ts); this is the one v1 call left (I-224), and v1 keeps working after its support
+// (api/zernio.ts); this is the one v1 call left, and v1 keeps working after its support
 // ends in March 2027. A test delivery proves Zernio signs the way
 // api/zernio.ts checks. The secret is sent to Zernio and compared in memory, and never logged.
 import { createHash } from 'node:crypto';
@@ -65,7 +65,7 @@ export type EnsureOptions = {
  * Throws when anything fails; never prints the secret.
  */
 export async function ensureWebhook(o: EnsureOptions) {
-	// v1 on purpose (I-224): only v1 takes our secret; v2's POST /webhooks shows its own once.
+	// v1 on purpose: only v1 takes our secret; v2's POST /webhooks shows its own once.
 	const base = o.base ?? 'https://zernio.com/api/v1';
 	const go = o.fetch ?? fetch;
 	const log = o.log ?? console.log;

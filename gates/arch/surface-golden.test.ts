@@ -1,4 +1,4 @@
-// G-39 (I-27, I-65, I-332): the API surface is read from the code, surface() in scripts/golden.ts,
+// The API surface is read from the code, surface() in scripts/golden.ts,
 // and nothing mirrors it in the repository: no test/golden/surface to regenerate on every op change.
 // What the mirror's review caught stays checked here, on the code itself: every op has one name of
 // the form area.verb, is a query or a mutation, needs a capability that access declares, and takes

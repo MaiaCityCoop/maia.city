@@ -1,4 +1,4 @@
-// I-325: the outbox's adapters, one file each. A new kind goes in its adapter's file; a new
+// The outbox's adapters, one file each. A new kind goes in its adapter's file; a new
 // adapter is one file and one line here. Everything else (the Write type, ADAPTERS, keys,
 // budgets) is derived from these.
 import type { Common, Kind } from './adapter';

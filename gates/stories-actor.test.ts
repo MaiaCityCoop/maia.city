@@ -1,5 +1,5 @@
-// G (I-264) Stories run on actors: a post actor publishes through Zernio, and its reconcile is a tick.
-// Slice 4 of I-258. A post's life at Zernio (approved -> scheduled -> publishing -> posted | failed,
+// Stories run on actors: a post actor publishes through Zernio, and its reconcile is a tick.
+// A post's life at Zernio (approved -> scheduled -> publishing -> posted | failed,
 // and cancel back to approved) is a `post` actor's state, keyed by the post id:
 //   - publishing, reading back, rescheduling and cancelling are effects through the `zernio` adapter
 //     of the one outbox, and Zernio's answer comes back to the actor as a message;

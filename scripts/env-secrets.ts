@@ -1,4 +1,4 @@
-// I-151: keys whose value differs between next and live are GitHub environment secrets, read only
+// Keys whose value differs between next and live are GitHub environment secrets, read only
 // where an environment decides them: inside a job that runs in an environment, never in a
 // workflow-level env (only the repo copy is there), and plainly, with no branch ternary picking
 // between values. Every other secret stays a repo secret (Samuel, 2026-12-08).

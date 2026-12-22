@@ -36,5 +36,5 @@ vite.config.ts.timestamp-*
 /.pglite
 /.local-files
 /dist
-# I-12: marks a Claude session folder as a Maia City worker
+# Marks a Claude session folder as a Maia City worker
 .maia-worker

@@ -1,11 +1,11 @@
-// G (I-148) Every mail lands in Postgres: an admin-only inbox, Postmark events and inbound.
+// Every mail lands in Postgres: an admin-only inbox, Postmark events and inbound.
 // Decided with Samuel 2026-12-08: every mail Maia City sends goes through the one mail module,
 // which keeps it in mail_message (live redacts the one-time code in the stored copy; next keeps
 // it, since its sandbox server never delivers); Postmark's webhooks (basic auth derived from the
-// server token, I-147) add events, applied once, rolled up onto the message's status, and
+// server token) add events, applied once, rolled up onto the message's status, and
 // inbound mail as direction in. Only a person who is an admin reads mail: a traveler, a citizen
 // and an agent token are refused every mail op. The Inbox view is admin only, read-only, its own
-// chunk. Nothing leaves the process: without a token mail stays in the outbox. I-262: a mail is
+// chunk. Nothing leaves the process: without a token mail stays in the outbox. A mail is
 // sent by its flow's actor, and its status is that actor's state, moved by Postmark's events.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -66,7 +66,7 @@ async function basic(token = TOKEN) {
 test('every mail op is a person admin’s: travelers, citizens and agent tokens get 403', async () => {
 	const names = mailOps.map((o) => o.name).sort();
 	expect(names).toEqual(['mail.get', 'mail.list']);
-	// I-173: each needs a human-only capability that only the admin group grants.
+	// Each needs a human-only capability that only the admin group grants.
 	const { declared, matrix } = await import('../api/access');
 	const capabilities = declared();
 	for (const o of mailOps) {
@@ -191,7 +191,7 @@ test('inbound mail is stored once as direction in, attachments as metadata only'
 
 test('the Inbox is the admins’ alone, read-only and its own chunk', async () => {
 	const page = read('src/routes/+page.svelte');
-	// I-154: no tab bar; the Inbox is an admins' app in the registry, opened from its Dashboard tile.
+	// No tab bar; the Inbox is an admins' app in the registry, opened from its Dashboard tile.
 	const { appsFor } = await import('../src/lib/apps');
 	expect(appsFor('admin').find((a) => a.view === 'inbox')?.title).toBe('Inbox');
 	expect(appsFor('traveler').map((a) => a.view)).not.toContain('inbox');

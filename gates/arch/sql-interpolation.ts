@@ -1,4 +1,4 @@
-// I-178 (rule 19 of I-175): values never enter SQL as text. Counts `${...}` inside SQL template
+// Values never enter SQL as text. Counts `${...}` inside SQL template
 // literals (a query(...) or sql`...` call, or any template that starts like a statement) whose
 // expression is not a constant fragment: it must start with a SCREAMING_CASE name (a fragment, a
 // table of fragments or a fragment builder, such as COLUMNS, FILTER[f] or NEWEST_PASS('g.id')).
@@ -63,7 +63,7 @@ for (const f of files('api', 'scripts', 'mods', 'db', 'src')) {
 			count++;
 			const line = src.slice(0, t.at).split('\n').length;
 			console.error(
-				`${f}:${line} SQL interpolates \${${h}}: pass the value as a $n parameter, or name a constant SQL fragment in SCREAMING_CASE (rule 19, I-175).`
+				`${f}:${line} SQL interpolates \${${h}}: pass the value as a $n parameter, or name a constant SQL fragment in SCREAMING_CASE (rule 19).`
 			);
 		}
 	}

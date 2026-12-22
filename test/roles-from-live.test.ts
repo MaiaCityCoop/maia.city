@@ -1,4 +1,4 @@
-// I-465: a role is granted on live only, where a person proves it with their passkey (I-305). Every
+// A role is granted on live only, where a person proves it with their passkey. Every
 // other deployed environment (next, main, previews) has no roles of its own: it takes them from
 // live's signed token. Asked over HTTP of the whole app, booted as each environment. The environment
 // is read once per process, so this suite starts itself again in that role.

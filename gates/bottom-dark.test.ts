@@ -1,7 +1,7 @@
-// I-235: the bottom of the screen is one brand-dark control area (Samuel, 2026-12-09). Every
+// The bottom of the screen is one brand-dark control area (Samuel, 2026-12-09). Every
 // button of the bottom bar and the nav pill is an ink control with light icons, drawn by the one
 // `.control` style in brand.css. An open aside's toggle stays dark and shows an x in its own
-// place, the drawer's outer corner (I-292, gates/drawer-corner.test.ts). The avenMAIA chat (from I-231) has no
+// place, the drawer's outer corner (gates/drawer-corner.test.ts). The avenMAIA chat has no
 // header, is closed by the same half-circle tab at its bottom centre, sits closer to the bar, is a
 // little larger, and keeps the newest message in view through one scroll rule. Read from the
 // sources; the contrast is computed from the tokens.
@@ -69,7 +69,7 @@ test('the close-tab shape: a half circle under the chat', () => {
 	expect(decl(rule(chat, '.close-tab'), 'border-radius')).toBe(
 		'0 0 var(--radius-pill) var(--radius-pill)'
 	);
-	// I-283: the chat's tab is the card's own (its colour), so it is not a dark control; its look
+	// The chat's tab is the card's own (its colour), so it is not a dark control; its look
 	// and place are held by gates/chat-phone.test.ts.
 	expect(chat).toMatch(
 		/<button type="button" class="close-tab" aria-label="Close" onclick=\{onClose\}>/
@@ -90,7 +90,7 @@ test("each aside's button is a dark control, open or closed", () => {
 });
 
 test("an open drawer's toggle stays in place: no slide to the drawer's inner edge", () => {
-	// I-257 made it a little wider (gates/drawer-phone.test.ts holds its size).
+	// It is a little wider now (gates/drawer-phone.test.ts holds its size).
 	expect(brand).toMatch(/--drawer-width: min\([\d.]+rem, \d+vw\);/);
 	expect(decl(rule(shell, '.side'), 'width') ?? shell).toContain('var(--drawer-width)');
 	const style = bar.slice(bar.indexOf('<style>'));
@@ -103,7 +103,7 @@ test('the chat has no header, sits lower and is a little larger', () => {
 	expect(markup).not.toContain('<header>');
 	expect(markup).not.toMatch(/orchestrates intents/i);
 	const c = rule(chat, '.chat');
-	// Before: bottom 6.5rem, width min(36rem, ...), max-height min(70vh, 40rem). I-283: its close
+	// Before: bottom 6.5rem, width min(36rem, ...), max-height min(70vh, 40rem). Its close
 	// tab's lower edge keeps the bar's gap above the pill (gates/chat-phone.test.ts).
 	expect(decl(c, 'bottom')).toBe('calc(var(--pill-safe) + 1.5rem + var(--pill-height) * 1.5)');
 	const width = Number(decl(c, 'width')?.match(/^min\(([\d.]+)rem/)?.[1]);

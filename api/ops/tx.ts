@@ -1,4 +1,4 @@
-// I-289: one transaction for an op's reads and writes. Inside one, ctx.db runs on the transaction,
+// One transaction for an op's reads and writes. Inside one, ctx.db runs on the transaction,
 // and a nested call joins it: a second transaction would wait for this one to end (PGlite runs one
 // at a time), so it would never come.
 import type { Pool } from 'pg';
@@ -25,7 +25,7 @@ export function transaction<T>(ctx: OpContext, fn: (ctx: OpContext) => Promise<T
 }
 
 /**
- * I-350: fn in one transaction that holds key's advisory lock until it ends; busy's answer, at once,
+ * Fn in one transaction that holds key's advisory lock until it ends; busy's answer, at once,
  * while another transaction holds it. For a count that must not change between reading and acting.
  */
 export function alone<T>(ctx: OpContext, key: string, fn: (ctx: OpContext) => Promise<T>, busy: T) {

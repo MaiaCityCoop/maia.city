@@ -1,11 +1,11 @@
-// G (I-71) The account lives in the bottom nav pill. Samuel, 2026-12-07: the top bar carried
+// The account lives in the bottom nav pill. Samuel, 2026-12-07: the top bar carried
 // 'Samuel · admin' and Sign out while the pill's right wing showed initials that did nothing.
 // Now the top bar holds neither; the pill's right wing is a button with the signed-in person's
 // initial that opens a small menu above it (name, role, Sign out), closed by Escape or a click
-// outside and kept inside the screen. v3 (I-195, Samuel 2026-12-09: "ensure every view has the
+// outside and kept inside the screen. v3 (Samuel 2026-12-09: "ensure every view has the
 // navPill bottom center ui, so we can always get back to home"): every signed-in view has the
 // pill, travelers' journey and membership included; it is drawn once, after the view chain, so no
-// view can lose it; the traveler-only 'Signed in as' line is gone. The star stays the admins' (G-47).
+// view can lose it; the traveler-only 'Signed in as' line is gone. The star stays the admins'.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
@@ -37,7 +37,7 @@ test('the menu shows name and role, signs out, closes on Escape or outside, stay
 	expect(pill).toMatch(/b\.left \+ b\.width \/ 2 - w \/ 2/);
 });
 
-test('every signed-in view has the pill, drawn once after the view chain (I-195)', () => {
+test('every signed-in view has the pill, drawn once after the view chain', () => {
 	expect(page.match(/<NavPill\b/g)).toHaveLength(1);
 	const at = page.indexOf('<NavPill');
 	// After the last view of the chain closes, so every branch (journey, travelers, admins) gets it.

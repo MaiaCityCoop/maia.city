@@ -1,4 +1,4 @@
-// I-469: everything a session checks before it pushes, side by side: bun run check:fast. The same
+// Everything a session checks before it pushes, side by side: bun run check:fast. The same
 // lint, typecheck and tests as `lint`, `typecheck` and `test`, only not one after another. CI
 // still runs everything on the PR; nothing here stands in for that.
 import { execFileSync } from 'node:child_process';

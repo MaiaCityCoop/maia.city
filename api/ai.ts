@@ -1,7 +1,7 @@
-// avenMAIA's model (I-29), behind one seam. On live it is RedPill's attested gateway: the
+// avenMAIA's model, behind one seam. On live it is RedPill's attested gateway: the
 // connection verifies the TEE attestation and pins its TLS key, and every answer's signed
 // receipt is verified before anything acts on it. Tests install a scripted gateway instead.
-// I-182 (rules 52-59 of I-175): this is the only file that talks to a model (chat, embeddings,
+// This is the only file that talks to a model (chat, embeddings,
 // transcription), and ask() the only way to chat: a versioned prompt, a step and token budget, a
 // schema for a structured answer, and one ai_call row per call with its tokens, cost and latency.
 import type { Database } from './adapters';
@@ -24,7 +24,7 @@ export type AiMessage = {
 	content: string | null;
 	tool_calls?: ToolCall[];
 	tool_call_id?: string;
-	/** I-232: images a user message carries, as data: URLs; only toOpenAi turns them into parts. */
+	/** Images a user message carries, as data: URLs; only toOpenAi turns them into parts. */
 	images?: string[];
 };
 export type ToolDef = {
@@ -37,12 +37,12 @@ export type AiAnswer = {
 	message: AiMessage;
 	verified: boolean;
 	receiptId?: string;
-	/** I-182: the model that answered and what it counted; absent from scripted gateways. */
+	/** The model that answered and what it counted; absent from scripted gateways. */
 	model?: string;
 	usage?: Usage;
 };
 /**
- * onDelta, when given, receives the answer's text as the model writes it (I-33). It is not
+ * onDelta, when given, receives the answer's text as the model writes it. It is not
  * verified yet: the answer, and with it every tool call, counts only once `verified` is true.
  */
 export type AiGateway = {
@@ -50,7 +50,7 @@ export type AiGateway = {
 		messages: AiMessage[];
 		tools: ToolDef[];
 		onDelta?: (text: string) => void;
-		/** 'required': the answer must call a tool (I-85, after a claim with no call). */
+		/** 'required': the answer must call a tool (after a claim with no call). */
 		toolChoice?: 'required';
 	}): Promise<AiAnswer>;
 };
@@ -116,9 +116,9 @@ function redpill(): AiGateway {
 	return {
 		async chat({ messages, tools, onDelta, toolChoice }) {
 			const { aci, client } = await connection();
-			// Streamed (I-33): the verifier hashes the raw SSE bytes as they pass, so the receipt
+			// Streamed: the verifier hashes the raw SSE bytes as they pass, so the receipt
 			// checked after the last chunk covers exactly what was streamed.
-			// I-121: a busy model is waited out, then the second private model answers. Only the
+			// A busy model is waited out, then the second private model answers. Only the
 			// request is retried, before any text; the SDK's own retries are off.
 			const { stream, model } = await firstFree(
 				[config.ai.model, config.ai.fallbackModel],
@@ -128,11 +128,11 @@ function redpill(): AiGateway {
 							{
 								model,
 								messages: messages.map(toOpenAi),
-								// I-169: a call without tools (the ingest write step) sends none, not an empty list.
+								// A call without tools (the ingest write step) sends none, not an empty list.
 								...(tools.length ? { tools } : {}),
 								...(toolChoice ? { tool_choice: toolChoice } : {}),
 								stream: true,
-								// I-182: the last chunk carries the call's token counts.
+								// The last chunk carries the call's token counts.
 								stream_options: { include_usage: true }
 							},
 							{ maxRetries: 0 }
@@ -210,10 +210,10 @@ export const budget = (limit: { steps: number; tokens: number }): Budget => ({
 /** True once a loop may not ask again: its steps are used up or its tokens are. */
 export const spent = (b: Budget) => b.spent.steps >= b.steps || b.spent.tokens >= b.tokens;
 
-/** I-232: what one image is estimated to cost, whatever its size as base64. */
+/** What one image is estimated to cost, whatever its size as base64. */
 export const IMAGE_TOKENS = 1500;
 /**
- * About four characters a token (as I-35's window does) where the provider did not count; an
+ * About four characters a token (as the context window does) where the provider did not count; an
  * image counts IMAGE_TOKENS, not the length of its data: URL.
  */
 const estimate = (value: unknown) => {

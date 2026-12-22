@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
 	import Button from './brand/Button.svelte';
-	// I-451: one row per signed-in device on the profile page, this one first. Profile.svelte owns the
+	// One row per signed-in device on the profile page, this one first. Profile.svelte owns the
 	// calls and the rows' look.
 	import type { Snippet } from 'svelte';
 	import { ago, day, plural } from './format';

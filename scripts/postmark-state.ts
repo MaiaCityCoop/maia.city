@@ -1,4 +1,4 @@
-// I-147: Postmark as code. Everything Maia City's Postmark servers should hold, in one place;
+// Postmark as code. Everything Maia City's Postmark servers should hold, in one place;
 // scripts/postmark-sync.ts makes each environment's server (and, for live, the sending domain and
 // the Hetzner DNS) match it and reports drift. Nothing is set by hand in Postmark's UI (Samuel,
 // 2026-12-08); only the account's approval is a person's. CI never creates a server: each
@@ -27,7 +27,7 @@ const TRIGGERS = {
 };
 
 /**
- * I-164: maia.city's DMARC policy. Without a _dmarc record iCloud accepted level-2 codes (Postmark
+ * maia.city's DMARC policy. Without a _dmarc record iCloud accepted level-2 codes (Postmark
  * 'Delivery') and kept them out of the inbox. p=none while the aggregate reports (to dmarc@, the
  * inbound stream, so the mail inbox) are read; p=quarantine once they are clean. Relaxed alignment:
  * DKIM signs as maia.city and the Return-Path is pm-bounces.maia.city.
@@ -54,7 +54,7 @@ export function wanted(env: Env) {
 		domain: inbound ? { name: ZONE, returnPath: `pm-bounces.${ZONE}` } : null,
 		/** Inbound mail for the whole domain goes to the live server (maia.city had no MX). */
 		mx: inbound ? { name: '@', priority: 10, host: 'inbound.postmarkapp.com' } : null,
-		/** The domain's DMARC policy, kept with the rest of its DNS (I-164). */
+		/** The domain's DMARC policy, kept with the rest of its DNS. */
 		dmarc: inbound ? ({ name: '_dmarc', type: 'TXT', value: DMARC } as DnsRecord) : null
 	};
 }
@@ -96,7 +96,7 @@ export function wantedRecords(
 }
 type MX = { name: string; priority: number; host: string };
 
-/** I-164: whether the zone holds the wanted DMARC record (null when the environment keeps none). */
+/** Whether the zone holds the wanted DMARC record (null when the environment keeps none). */
 export const hasDmarc = (current: DnsRecord[], dmarc: DnsRecord | null) =>
 	dmarc ? planDns(current, [dmarc]).length === 0 : null;
 

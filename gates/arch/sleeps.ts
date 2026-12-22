@@ -1,4 +1,4 @@
-// G (I-27) Backoff with jitter: every wait-and-retry goes through one helper (scripts/retry.ts
+// Backoff with jitter: every wait-and-retry goes through one helper (scripts/retry.ts
 // or api/retry.ts). Counts other sleeps: Bun.sleep(, sleep(, new Promise(r => setTimeout(.
 import { files, text } from './lib';
 const HELPERS = [/^scripts\/retry\.ts$/, /^api\/retry\.ts$/];

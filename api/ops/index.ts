@@ -16,7 +16,7 @@ import { observed } from './observe';
 import { OpError, type Emit, type Op, type OpContext } from './registry';
 import { found, perform } from './run';
 
-/** The stories app's ops (I-126, I-128), named stories.* since I-139. */
+/** The stories app's ops, named stories.*. */
 const storiesOps = [...contentOps, ...contentPublishOps] as Op[];
 
 /** Every query and mutation the app and agents can run. */
@@ -24,13 +24,13 @@ export const ops: (Op & { capability: string })[] = [
 	...(Object.values(modules).flat() as Op[]),
 	...storiesOps
 ].map((op) => checkOp(fencedOutside(op as Op)));
-/** Every op, each with the capability it needs (I-173). */
+/** Every op, each with the capability it needs. */
 export const allOps = () => ops;
 const byName = new Map(ops.map((op) => [op.name, op]));
-/** True for an op that writes: what avenMAIA's replies report as changed (I-55). */
+/** True for an op that writes: what avenMAIA's replies report as changed. */
 export const isMutation = (name: string) => byName.get(name)?.kind === 'mutation';
 /**
- * I-171: checks an op once before a batch (each): it exists and the principal may run it, so a
+ * Checks an op once before a batch (each): it exists and the principal may run it, so a
  * refused op is refused whole and its kind is told only to who may run it. Answers its kind.
  */
 export function kindFor(name: string, user: User) {
@@ -59,7 +59,7 @@ export function contextFor(user: User, runtime = getAdapters()): OpContext {
 
 /**
  * Validate, authorize and run one op. Throws OpError on bad input, a capability not held or missing rows.
- * emit, when given, receives the op's progress events (the stream route, I-33).
+ * emit, when given, receives the op's progress events (the stream route).
  */
 export async function runOp(
 	name: string,
@@ -70,7 +70,7 @@ export async function runOp(
 ): Promise<unknown> {
 	const kind = isSystem(user) ? 'system' : user.agent ? 'agent' : 'person';
 	return observed(name, kind, async () => {
-		// I-173: the one check. CI ops are granted to no person, only to runOp's CI twin below.
+		// The one check. CI ops are granted to no person, only to runOp's CI twin below.
 		return perform(
 			found(byName, name),
 			rawInput,
@@ -84,7 +84,7 @@ export async function runOp(
 }
 
 /**
- * I-335: who acts for each door from outside, the only system principals there are. Each is in the
+ * Who acts for each door from outside, the only system principals there are. Each is in the
  * groups api/access/groups.json declares for its id (systems), so it holds its own door's ops and
  * nothing else; webhooks, jobs, the release read and the account system run through runOp as them.
  */
@@ -102,14 +102,14 @@ export const runSystem = (system: SystemId, name: string, input: unknown = {}) =
 	runOp(name, input, SYSTEMS[system]);
 
 /**
- * I-308, I-335: a webhook's request, proved by its provider (api/inbound.ts) under its own system
+ * A webhook's request, proved by its provider (api/inbound.ts) under its own system
  * principal before anything is read; null when the proof fails. The op it then runs applies it once.
  */
 export const verifyAs = (provider: Provider & SystemId, req: Request): Promise<Inbound | null> =>
 	verifyInbound(contextFor(SYSTEMS[provider]), provider, req);
 
 /**
- * I-308, I-277, I-335: one scheduled job through the door: its path's slot first (null: too soon,
+ * One scheduled job through the door: its path's slot first (null: too soon,
  * nothing done), then its op run as the schedule, then how it ended logged (ok or not).
  */
 export async function runJob(path: string, runtime?: Runtime): Promise<{ result: unknown } | null> {
@@ -134,7 +134,7 @@ export async function runJob(path: string, runtime?: Runtime): Promise<{ result:
  * with kinds, descriptions and input JSON schemas.
  */
 export function catalog(filter?: string, user?: User) {
-	// I-221: each word of the query matches on its own, so one search answers every op it names;
+	// Each word of the query matches on its own, so one search answers every op it names;
 	// ops matching more words come first, and a word found in the name counts above the description.
 	const words = (filter ?? '')
 		.toLowerCase()
@@ -157,7 +157,7 @@ export function catalog(filter?: string, user?: User) {
 			name: op.name,
 			kind: op.kind,
 			description: op.description,
-			// I-109: as a caller writes it: a field with a default is optional, not required.
+			// As a caller writes it: a field with a default is optional, not required.
 			input: z.toJSONSchema(op.input, { io: 'input' })
 		}));
 }

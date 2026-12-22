@@ -1,5 +1,5 @@
-// I-263: the flow view's two reads (slice 3 of I-258). Both are drawn from what runs: the actor
-// declarations the engine executes (api/actors) and the one trace it writes (I-275), plus the actor
+// The flow view's two reads. Both are drawn from what runs: the actor
+// declarations the engine executes (api/actors) and the one trace it writes, plus the actor
 // rows and the inbox for where things stand now. actor.flows answers one lane per declared kind with
 // numbers per state and per transition; actor.route answers one subject's route across actors,
 // followed by correlation, and the messages that still wait, with why.
@@ -138,7 +138,7 @@ export async function flows(ctx: OpContext, limit: number, cursor?: string) {
 }
 
 /**
- * I-317: where effects wait. Per adapter: the writes it sends, its budget and the rows still unsent
+ * Where effects wait. Per adapter: the writes it sends, its budget and the rows still unsent
  * in the outbox; the flow canvas draws it between the operations and the adapters.
  */
 export async function outbox(ctx: OpContext) {
@@ -243,7 +243,7 @@ export const actorFlowOps = [
 		name: 'actor.flows',
 		kind: 'query',
 		description:
-			'Every actor flow as the flow view draws it (I-263, I-317): one lane per declared actor kind with its states, transitions, the messages it accepts, its tick (every_s, or null) and the adapters its effects go through; its story (I-369: lanes, steps in time order with what starts each and the states and adapter behind it, loops back; null when the kind tells none); numbers per state from the one trace and the inbox (instances in it now, handled, failed, waiting, last step) and per transition (taken); and its newest subjects, each with a label (platform and title for a post, else null); and the outbox: total waiting, how many need reconciliation and per adapter the writes it sends, its budget (perMinute, perHour) and the rows still waiting. Flows change in code, never here.' +
+			'Every actor flow as the flow view draws it: one lane per declared actor kind with its states, transitions, the messages it accepts, its tick (every_s, or null) and the adapters its effects go through; its story (lanes, steps in time order with what starts each and the states and adapter behind it, loops back; null when the kind tells none); numbers per state from the one trace and the inbox (instances in it now, handled, failed, waiting, last step) and per transition (taken); and its newest subjects, each with a label (platform and title for a post, else null); and the outbox: total waiting, how many need reconciliation and per adapter the writes it sends, its budget (perMinute, perHour) and the rows still waiting. Flows change in code, never here.' +
 			PAGING(50),
 		input: z.object(paged(50, 100)),
 		run: async (ctx, i) => ({
@@ -255,7 +255,7 @@ export const actorFlowOps = [
 		name: 'actor.route',
 		kind: 'query',
 		description:
-			"One subject's route through the flows (I-263), subject as kind:key: its state, its steps and every step its round trips caused in other actors (followed by correlation, oldest first, the newest 200), and the messages still waiting, each with why: timer (not yet due), retry (after an error) or due (the next pass).",
+			"One subject's route through the flows, subject as kind:key: its state, its steps and every step its round trips caused in other actors (followed by correlation, oldest first, the newest 200), and the messages still waiting, each with why: timer (not yet due), retry (after an error) or due (the next pass).",
 		input: z.object({ subject: z.string().min(3).max(320) }),
 		run: (ctx, i) => route(ctx, i.subject)
 	})

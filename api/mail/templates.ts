@@ -1,4 +1,4 @@
-// I-146: every mail Maia City sends, as code. Plain text only: no tracking, no remote images.
+// Every mail Maia City sends, as code. Plain text only: no tracking, no remote images.
 // Each template is a pure function of its values; api/mail sends what it returns.
 export type Templates = {
 	otp: { otp: string };

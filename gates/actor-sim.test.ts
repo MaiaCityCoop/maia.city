@@ -1,4 +1,4 @@
-// G (I-210) The actor engine and its outbox hold their invariants under seeded chaos.
+// The actor engine and its outbox hold their invariants under seeded chaos.
 // Tests run one interleaving; this drives the real code (api/ops/actors.ts, api/ops/forge-outbox.ts)
 // through many, each from a seed: passes running at once, sends, timers, handlers that
 // fail, crashes inside a step's transaction or between a drain's send and its record, duplicate
@@ -152,7 +152,7 @@ beforeAll(async () => {
 });
 
 async function reset() {
-	// I-275: a step's record is a trace record (kind step) about its instance.
+	// A step's record is a trace record (kind step) about its instance.
 	await sql("DELETE FROM trace WHERE kind = 'step'");
 	for (const t of ['actor_message', 'actor', 'forge_outbox']) await sql(`DELETE FROM ${t}`);
 	received.length = 0;

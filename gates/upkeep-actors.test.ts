@@ -1,4 +1,4 @@
-// G (I-267) Billing's upkeep runs on an actor. Its reconcile is a tick the engine
+// Billing's upkeep runs on an actor. Its reconcile is a tick the engine
 // keeps on its one schedule (/jobs/actors); every write to Polar is an effect
 // through the one outbox (adapter polar, with its own budget and backoff). Polar's
 // verified webhook events that need Polar again are messages to the billing actor. Its own Neon
@@ -29,7 +29,7 @@ const isCitizen = async (user: string) =>
 	['active', 'trialing'].includes(
 		(await sql('SELECT status FROM billing_citizen WHERE user_id = $1', [user]))[0]?.status
 	);
-// I-308: each pass stands for a schedule minute later; the job's interval guard is cleared first.
+// Each pass stands for a schedule minute later; the job's interval guard is cleared first.
 const pass = async () => {
 	await sql('DELETE FROM job_slot');
 	return (await app.request('/jobs/actors', { method: 'POST' })).json();

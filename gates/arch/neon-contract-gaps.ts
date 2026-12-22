@@ -1,4 +1,4 @@
-// I-199: the adapter contract runs whole against Neon. Counts, so that every part of
+// The adapter contract runs whole against Neon. Counts, so that every part of
 // test/contract.test.ts that passes on PGlite also runs on the deployed next branch:
 //   - a skipped, conditional or todo test in test/contract.test.ts (skip, skipIf, todo, if,
 //     only): on neon a missing key must fail the contract, never hide a half of it;
@@ -45,4 +45,4 @@ for (const path of files(WORKFLOWS)) {
 	});
 }
 
-report(findings.map((f) => `${f} (I-199).`));
+report(findings.map((f) => `${f}.`));

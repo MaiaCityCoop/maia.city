@@ -1,4 +1,4 @@
-// G-354 is the one check of the API's one door, one row helper and one date shape. Each thing it
+// One check of the API's one door, one row helper and one date shape. Each thing it
 // counts is planted here alone, so none of them can go blind behind the others.
 import { expect, test } from 'bun:test';
 import { on } from './helpers/measure';

@@ -1,4 +1,4 @@
-// G (I-369) Flows explain the round trip. Every flow is drawn as a swim-lane story, end to end:
+// Flows explain the round trip. Every flow is drawn as a swim-lane story, end to end:
 //   - every actor kind that runs declares its story next to its states: the parties that act (lanes),
 //     the steps in time order, each one plain sentence with at most five words of detail, what starts
 //     each step (a person, an event, the schedule), the loops back; every declared state stands in a

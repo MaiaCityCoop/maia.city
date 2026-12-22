@@ -1,4 +1,4 @@
-// G (I-27) Bun everywhere: no npm, npx, yarn or pnpm in package scripts and workflows, and no
+// Bun everywhere: no npm, npx, yarn or pnpm in package scripts and workflows, and no
 // other package manager's lockfile.
 import { tracked, text } from './lib';
 const re = /(^|[\s;&|(])(npm|npx|yarn|pnpm)(\s|$)/gm;

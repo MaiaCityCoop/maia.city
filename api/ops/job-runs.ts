@@ -1,5 +1,5 @@
-// I-277: live keeps a log of its Neon scheduled runs. The job router writes one row per run (path,
-// started, ended, ok). I-335: the JOBS table (api/jobs.ts) is the one source; neon.ts's triggers are built
+// Live keeps a log of its Neon scheduled runs. The job router writes one row per run (path,
+// started, ended, ok). The JOBS table (api/jobs.ts) is the one source; neon.ts's triggers are built
 // from it, and SCHEDULE and MIN_INTERVAL_S below are views of it, never copies.
 import { JOBS } from '../jobs';
 import { log } from '../log';
@@ -12,7 +12,7 @@ export const SCHEDULE: Record<string, string> = Object.fromEntries(
 
 const KEEP_MS = 30 * 86_400_000;
 
-/** I-308: the least time between two runs of each job path (JOBS' minInterval). */
+/** The least time between two runs of each job path (JOBS' minInterval). */
 export const MIN_INTERVAL_S: Record<string, number> = Object.fromEntries(
 	Object.entries(JOBS).map(([path, j]) => [path, j.minInterval])
 );
@@ -45,7 +45,7 @@ async function logRun(ctx: OpContext, path: string, text: string, values: unknow
 	}
 }
 
-/** Logs a scheduled run as it begins, not ended yet (I-447): cut off, it leaves its row, not a hole. */
+/** Logs a scheduled run as it begins, not ended yet: cut off, it leaves its row, not a hole. */
 export const beginRun = (ctx: OpContext, path: string, started: string) =>
 	logRun(
 		ctx,

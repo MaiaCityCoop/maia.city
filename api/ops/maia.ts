@@ -1,7 +1,7 @@
-// avenMAIA (I-29): Maia City's own orchestrating agent. Admins talk to her; she reads and
+// avenMAIA: Maia City's own orchestrating agent. Admins talk to her; she reads and
 // writes only through the two tools every agent has (search, execute), as the admin who
 // asked, marked as agent avenMAIA. What she may run is decided by authorize alone, like any agent's:
-// her group, capped by her person's (I-176).
+// her group, capped by her person's.
 import * as z from 'zod';
 import { isRefusal } from '../access';
 import type { OpCall } from '../agent-tools';
@@ -35,9 +35,9 @@ import { offsetOf, paged, PAGING } from './page';
 
 export { maiaToolsFor } from './maia-tools';
 
-/** Her turn's budget ran out (I-182): what ran is listed, and she can go on when asked. */
-/** I-244: a tool call's arguments, checked before they run; a call keeps keys it should not have,
- * so the op door can say where they belong (G-277). */
+/** Her turn's budget ran out: what ran is listed, and she can go on when asked. */
+/** A tool call's arguments, checked before they run; a call keeps keys it should not have,
+ * so the op door can say where they belong. */
 const toolArgs = z.object({
 	query: z.string().optional(),
 	calls: z
@@ -53,7 +53,7 @@ const toolArgs = z.object({
 });
 
 export const STOPPED = 'I stopped at the limit of one turn; ask me to continue.';
-/** I-221: when the budget ends her turn right after a failed call, she says that call's error. */
+/** When the budget ends her turn right after a failed call, she says that call's error. */
 const stoppedReply = (steps: Step[]) => {
 	const error = steps.at(-1)?.error;
 	return error ? `${STOPPED}\n\nMy last call failed: ${error}.` : STOPPED;
@@ -61,16 +61,16 @@ const stoppedReply = (steps: Step[]) => {
 const BUSY_AFTER_STEPS =
 	'The model became busy before I could finish; what ran is listed here. Ask me to continue.';
 const isCode = (e: unknown, code: string) => e instanceof OpError && e.code === code;
-/** Her context window (I-35): the newest turns that fit, oldest dropped first. */
+/** Her context window: the newest turns that fit, oldest dropped first. */
 export const MAX_CONTEXT_TOKENS = 100_000;
 
-/** What she says after a refusal: she stops and names the op and its code (I-42). */
+/** What she says after a refusal: she stops and names the op and its code. */
 export const refusedReply = (what: string) =>
 	`I can't run ${what}: access refused, so I stopped. It is outside what I may do for you.`;
 
 /**
  * Runs one tool call; a malformed call is reported back to the model, not thrown. A call authorize
- * refuses comes back with refused set, which ends her turn (I-42).
+ * refuses comes back with refused set, which ends her turn.
  */
 async function runTool(
 	ctx: OpContext,
@@ -141,7 +141,7 @@ export function fitWindow<T extends { content: string }>(
 }
 
 /**
- * What the model sees of a past turn (I-55): her words as she said them, without any tool
+ * What the model sees of a past turn: her words as she said them, without any tool
  * record she wrote. A summary inside her own text taught her to write it instead of calling
  * tools; what the ops changed reaches her in the system prompt instead (ledger).
  */
@@ -151,8 +151,8 @@ const asContext = (t: Turn): AiMessage => ({
 });
 
 /**
- * Her past answer as she sees it: one that claimed a change no step made (I-85), or a refusal no
- * call got (I-450), is replaced by a withdrawal. Answers from before I-55 carry no record and stay.
+ * Her past answer as she sees it: one that claimed a change no step made, or a refusal no
+ * call got, is replaced by a withdrawal. Old answers carry no record and stay.
  */
 const pastAnswer = (t: Turn) => {
 	const steps = t.steps ?? [];
@@ -175,7 +175,7 @@ const ledger = (turns: Turn[]) => {
 /** Everything a turn's steps changed. */
 const changedIn = (steps: Step[] = []) => steps.flatMap((s) => s.changed ?? []);
 
-/** A person's history, oldest first; a page (I-198) counts back from the newest message. */
+/** A person's history, oldest first; a page counts back from the newest message. */
 const history = async (ctx: OpContext, limit: number | null = null, offset = 0) =>
 	(
 		await ctx.db.query<Turn & { at: string }>(
@@ -202,27 +202,27 @@ const remember = async (ctx: OpContext, t: Turn) => {
 	return id;
 };
 
-/** One turn of the tool loop: tools run only on verified answers (I-29), events stream (I-33). */
+/** One turn of the tool loop: tools run only on verified answers, events stream. */
 async function converse(ctx: OpContext, gateway: AiGateway, context: string, convo: AiMessage[]) {
 	const as = asMaia(ctx.user, String(convo.at(-1)?.content ?? ''));
 	const run = runTool.bind(null, ctx);
 	const steps: Step[] = [];
 	const receipts: string[] = [];
 	const emit = ctx.emit ?? (() => {});
-	/** What changed comes from the ops that ran, never from her text (I-55). */
+	/** What changed comes from the ops that ran, never from her text. */
 	const record = () => {
 		const changes = changedIn(steps);
 		return { changes, note: changeNote(changes), steps, receipts };
 	};
 	/** Her reply, without any tool record she wrote herself. */
 	const done = (text: string) => ({ reply: stripToolLines(text), ...record() });
-	/** Set after one invented report: the next answer must call a tool (I-85, I-450). */
+	/** Set after one invented report: the next answer must call a tool. */
 	let pressed: 'action' | 'refusal' | null = null;
 	let toolChoice: 'required' | undefined;
-	// I-182 (rules 54, 55): the turn's steps and tokens are bounded, whatever the model asks.
+	// rules 54, 55: the turn's steps and tokens are bounded, whatever the model asks.
 	const limit = budget(config.ai.budgets.maiaTurn);
 	for (let round = 0; !spent(limit); round++) {
-		// Deltas are shown as unverified (I-33); nothing acts on them until verified.
+		// Deltas are shown as unverified; nothing acts on them until verified.
 		let streamed = false;
 		const answer = await ask({
 			db: ctx.db,
@@ -235,7 +235,7 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 			toolChoice,
 			onDelta: (text) => ((streamed = true), emit('text-delta', { round, text }))
 		})
-			// I-121: busy after she already ran calls: the turn keeps its record.
+			// Busy after she already ran calls: the turn keeps its record.
 			.catch((e) => {
 				if (isCode(e, 'ai_budget')) return 'budget' as const;
 				return steps.length && isCode(e, 'ai_busy') ? null : Promise.reject(e);
@@ -254,7 +254,7 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 		const calls = answer.message.tool_calls ?? [];
 		if (!calls.length) {
 			const text = answer.message.content ?? '';
-			// I-85, I-450: an invented report is never shown. She is asked once more, a tool required,
+			// An invented report is never shown. She is asked once more, a tool required,
 			// unless something changed (nothing is done twice); then the admin is told what ran.
 			const changes = changedIn(steps);
 			const invented = inventedIn(text, steps);
@@ -272,7 +272,7 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 		convo.push(answer.message);
 		const refused = await runCalls({ as, run, calls, round, steps, convo, emit });
 		if (refused === null) continue;
-		// A refusal ends the turn: asking the model again only retried it (I-42).
+		// A refusal ends the turn: asking the model again only retried it.
 		emit('text-delta', { round, text: refusedReply(refused) });
 		return { reply: refusedReply(refused), ...record() };
 	}
@@ -296,7 +296,7 @@ export const maiaOps = [
 					.min(1)
 					.max(40)
 					.optional(),
-				/** I-232: images stored with blob.put (png, jpeg, webp, gif), by hash. */
+				/** Images stored with blob.put (png, jpeg, webp, gif), by hash. */
 				images: z
 					.array(z.string().regex(/^[0-9a-f]{64}$/))
 					.max(MAX_IMAGES)
@@ -307,7 +307,7 @@ export const maiaOps = [
 			const gateway = ctx.ports.ai;
 			if (!gateway) throw new OpError(400, 'ai_unavailable');
 			const message = i.message ?? i.messages!.at(-1)!.content;
-			// I-232: every image is checked before anything is kept, then kept as an artifact.
+			// Every image is checked before anything is kept, then kept as an artifact.
 			const images = await keepImages(ctx, await checkImages(ctx, i.images ?? []));
 			const asked = await remember(ctx, { role: 'user', content: message, images });
 			const context = instructions(ctx.user);
@@ -322,7 +322,7 @@ export const maiaOps = [
 				};
 			const result = await converse(ctx, gateway, context + ledger(turns), convo).catch(
 				async (e) => {
-					// I-121: nothing ran and the chat gives the message back, so it is not kept twice.
+					// Nothing ran and the chat gives the message back, so it is not kept twice.
 					if (isCode(e, 'ai_busy'))
 						await ctx.db.query('DELETE FROM maia_message WHERE id = $1', [asked]);
 					throw e;

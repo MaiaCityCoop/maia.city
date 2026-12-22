@@ -1,4 +1,4 @@
-// G (I-27) Data invariants: after all migrations every table has a primary key (live queries
+// Data invariants: after all migrations every table has a primary key (live queries
 // and sync need one); the board's live SQL is deterministic (no clock or randomness); auth
 // tables are created only by account-system migrations.
 import { expect, test } from 'bun:test';

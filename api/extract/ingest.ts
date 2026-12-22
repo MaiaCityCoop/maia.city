@@ -1,4 +1,4 @@
-// I-169: one pipeline for every link. plan() picks the adapter and the address a link is kept
+// One pipeline for every link. plan() picks the adapter and the address a link is kept
 // under; extract() reads it through the adapter, fetches its thumbnail and has the model write
 // the entry. Nothing here touches the database: artifact.ingest (api/ops/library.ts) dedupes,
 // stores the blobs and saves the row. A new platform is one adapter file and one line in ADAPTERS.
@@ -42,7 +42,7 @@ export type Extracted = {
 	thumbnail: { bytes: Uint8Array; type: string } | null;
 	meta: Record<string, unknown>;
 	status: 'ready' | 'partial';
-	/** I-189: the accounts the source credits, in order, made the artifact's authors. */
+	/** The accounts the source credits, in order, made the artifact's authors. */
 	by: Author[];
 };
 

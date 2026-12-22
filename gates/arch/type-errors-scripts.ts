@@ -1,5 +1,5 @@
-// I-90: scripts are typechecked. Nothing checked them, so scripts/revert-pr.ts called a must()
-// that did not exist and the I-22 revert job threw on every red main. Counts tsc errors in
+// Scripts are typechecked. Nothing checked them, so scripts/revert-pr.ts called a must()
+// that did not exist and the revert job threw on every red main. Counts tsc errors in
 // scripts/ (scripts/tsconfig.json, strict). Prints the count; the rule is == 0.
 export {};
 

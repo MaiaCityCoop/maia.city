@@ -1,4 +1,4 @@
-// G (I-234) An intent page never waits on the browser's cache.
+// An intent page never waits on the browser's cache.
 // 2026-12-09, found on live in Safari: every intent page stayed on "Loading..." with no error.
 // IntentDetail awaited the seed store (IndexedDB) before it asked the API, and IndexedDB had
 // stalled, so intent.get was never sent. Now a one-shot op goes through seededFetch: the stored

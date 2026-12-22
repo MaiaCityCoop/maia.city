@@ -1,6 +1,6 @@
-// I-335: every scheduled job is an op, run through runOp by the schedule's declared system principal
+// Every scheduled job is an op, run through runOp by the schedule's declared system principal
 // (api/ops/index.ts runJob), so authorization and the observed log line are the same door as
-// everyone's. Each takes no input and answers counts only (I-101). The table is api/jobs.ts.
+// everyone's. Each takes no input and answers counts only. The table is api/jobs.ts.
 import * as z from 'zod';
 import { run as runActors } from './actors';
 import { keepTicks } from './actor-ticks';
@@ -12,7 +12,7 @@ const job = (name: string, description: string, run: (ctx: OpContext) => Promise
 export const jobOps = [
 	job(
 		'job.actors',
-		"I-261: the actor engine's pass (due messages within a time budget, then the outbox sends what waits); I-267: then every ticking actor's next tick is kept.",
+		"The actor engine's pass (due messages within a time budget, then the outbox sends what waits); then every ticking actor's next tick is kept.",
 		async (ctx) => ({
 			...(await runActors(ctx, { budgetMs: 30_000 })),
 			ticks: await keepTicks(ctx)

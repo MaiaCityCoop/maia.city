@@ -1,4 +1,4 @@
-// G (I-147) Postmark as code, applied by CI, never by hand. Against fakes (no network): each
+// Postmark as code, applied by CI, never by hand. Against fakes (no network): each
 // environment's server (the one its own POSTMARK_MAIL_KEY belongs to; CI never creates one) gets
 // tracking off, named streams and one authenticated webhook to its own environment's API; live also
 // gets inbound (domain, hook with basic auth) and keeps the sending domain and the Hetzner DNS

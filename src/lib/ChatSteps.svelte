@@ -1,6 +1,6 @@
 <script lang="ts">
-	// avenMAIA's steps as chips (I-33, I-38): the real ops a step runs, each with a short summary of
-	// its input. Split out of MaiaChat.svelte (I-235, G-128).
+	// avenMAIA's steps as chips: the real ops a step runs, each with a short summary of
+	// its input. Split out of MaiaChat.svelte.
 	import { describeCall } from './maia-calls.ts';
 
 	/** ok is undefined while the step runs. */

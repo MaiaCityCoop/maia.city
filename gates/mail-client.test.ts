@@ -1,6 +1,6 @@
-// G (I-370) The inbox reads like a mail app. Samuel, 2026-12-10 (two screenshots at 1440 px): the
+// The inbox reads like a mail app. Samuel, 2026-12-10 (two screenshots at 1440 px): the
 // inbox was a narrow card in an empty page whose mails unfolded inline and made the card jump.
-// Decided on I-370:
+// Decided:
 //   - mail.list searches on the server (q: address or subject), filters by flow, answers a short
 //     one-line preview of each mail's text, the total that matches, and counts per direction and
 //     flow for the aside; the list needs no mail.get per row;
@@ -8,8 +8,8 @@
 //     (Today, Yesterday, then dates), and a status shows only when it is not the normal one;
 //   - the list and a reading pane sit side by side: the list has a fixed width and never unfolds a
 //     mail inline; ?v=inbox&m=<id> opens a mail; a phone shows one pane with a way back;
-//   - the search field is the inbox's one input, in its own component (G-5 allows it by name).
-// I-148 stays: admins only, read-only otherwise, a mail's HTML is never rendered.
+//   - the search field is the inbox's one input, in its own component (the no-inputs rule allows it by name).
+// Still: admins only, read-only otherwise, a mail's HTML is never rendered.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { ada, useApp } from '../test/helpers/app';

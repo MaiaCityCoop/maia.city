@@ -1,4 +1,4 @@
-// G-6 (I-18) One boot call: who you are, in one request.
+// One boot call: who you are, in one request.
 import { expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 const {

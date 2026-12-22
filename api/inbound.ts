@@ -1,4 +1,4 @@
-// I-308: the one door for webhooks. Each provider proves a request its own way (Zernio
+// The one door for webhooks. Each provider proves a request its own way (Zernio
 // an HMAC of the body, Polar Standard Webhooks, Postmark the basic auth its sync set), but what
 // follows is one rule for all: the duplicate key comes only from what the provider signed, a signed
 // time must fall within one window, and each key applies once, remembered far longer than the
@@ -24,7 +24,7 @@ export { KEEP_DAYS };
 
 const digest = (body: string) => createHash('sha256').update(body).digest('hex');
 
-/** The key Zernio signed: the event's own id inside the body (I-244: read through a schema). */
+/** The key Zernio signed: the event's own id inside the body (read through a schema). */
 const zernioKey = z.object({ id: z.string().min(1) });
 function zernioId(body: string): string | null {
 	try {

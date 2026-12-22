@@ -1,9 +1,9 @@
-// I-188: every secret this codebase touches, ours and third parties', declared once. Each has the
+// Every secret this codebase touches, ours and third parties', declared once. Each has the
 // files allowed to use it (its owners) and the hosts it may be sent to. In api and src nothing
 // outside api/services names a secret; an owner there asks credential(name) and gets the value at
-// call time, so a key set later (a test, a rotated secret) is seen on the next call. I-193: CI
+// call time, so a key set later (a test, a rotated secret) is seen on the next call. CI
 // scripts and mods read theirs from the job's environment, and may name only the secrets they own.
-// G-221 holds both.
+// A gate holds both.
 
 export type Secret = {
 	/** The environment variable that carries it. */
@@ -14,13 +14,13 @@ export type Secret = {
 	hosts: string[];
 	description: string;
 	/**
-	 * I-230: how an api-owned secret reaches the deployed function. The trusted host supplies it
+	 * How an api-owned secret reaches the deployed function. The trusted host supplies it
 	 * through the reviewed Neon configuration. 'neon' means Neon
 	 * provides it (env pull). false: never deployed (dev and tests only).
 	 */
 	deploy?: 'neon' | false;
 	/**
-	 * I-382: live refuses to start without it (api/boot.ts), because nothing would stand in for it
+	 * Live refuses to start without it (api/boot.ts), because nothing would stand in for it
 	 * but a fake that reports success.
 	 */
 	live?: 'required';
@@ -122,10 +122,10 @@ export const SECRETS = {
 export type SecretName = keyof typeof SECRETS;
 
 /**
- * I-191: every third party this API calls, declared once. The transport (api/services/transport.ts)
+ * Every third party this API calls, declared once. The transport (api/services/transport.ts)
  * refuses any other host, times every call out, retries only what is safe to repeat (GET, HEAD, or
  * a request with an Idempotency-Key) and records each call's duration and outcome. No host passes
- * by its name alone: a test injects a network (useNetwork) instead (I-398).
+ * by its name alone: a test injects a network (useNetwork) instead.
  */
 export type Service = {
 	/** Hosts it may reach (a host or any subdomain of it); 'public' for any public address. */
@@ -162,17 +162,17 @@ export const SERVICES = {
 		timeoutMs: 30_000,
 		attempts: 3,
 		description:
-			"Billing: Polar's client (api/billing/polar.ts) sends every request through egress (I-398)."
+			"Billing: Polar's client (api/billing/polar.ts) sends every request through egress."
 	},
 	postmark: {
 		hosts: ['api.postmarkapp.com'],
 		timeoutMs: 15_000,
 		// A mail has no idempotency key here; the mail actor retries a failed send itself.
 		attempts: 1,
-		description: "Mail: one POST to Postmark's /email per mail (api/mail/index.ts, I-398)."
+		description: "Mail: one POST to Postmark's /email per mail (api/mail/index.ts)."
 	},
 	polarFiles: {
-		// The link comes from Polar's authenticated answer; its host is not documented (I-191 keeps
+		// The link comes from Polar's authenticated answer; its host is not documented (we keep
 		// pinning it open until a production download shows it).
 		hosts: 'public',
 		timeoutMs: 30_000,

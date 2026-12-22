@@ -1,4 +1,4 @@
-// I-466: a person counts as seen in this environment only once a door let them in. api/identity.ts
+// A person counts as seen in this environment only once a door let them in. api/identity.ts
 // says who a token is and leaves here what is to be written about them; the door that allowed
 // something (runOp, /mcp) has it written. So a refused request leaves nothing behind.
 import type { User } from './identity';

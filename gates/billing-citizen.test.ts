@@ -1,4 +1,4 @@
-// G (I-159) Citizen only through the whole onboarding. Decided with Samuel 2026-12-08: nobody is a
+// Citizen only through the whole onboarding. Decided with Samuel 2026-12-08: nobody is a
 // citizen without a passkey account (level 1), a verified email (level 2) and an invite redeemed
 // through billing.checkout while it held (level 3), and a running subscription. One rule, in
 // api/ops/citizen.ts, decides it for every path that writes (each webhook, the reconcile, the
@@ -6,7 +6,7 @@
 // the session). A payment without the onboarding is kept and shown to admins as paid with the
 // onboarding incomplete; it becomes citizenship when that person redeems an invite, without a
 // second payment. Only api/ops/citizen.ts writes billing_citizen, and no op sets citizenship.
-// Admins go through the same onboarding; only an admin may invite themselves (I-177). In the app a signed-in
+// Admins go through the same onboarding; only an admin may invite themselves. In the app a signed-in
 // non-admin lands on the journey at their level, every "Become a citizen" leads there, and the
 // membership shows the level and the next step; the checkout is offered only at level 3 while the
 // invite holds (the browser test checks a fresh traveler).
@@ -231,7 +231,7 @@ test('only api/ops/citizen.ts writes citizenship, every read uses its rule, no o
 
 test('admins go through the same onboarding: no admin is a citizen by role; only an admin invites themselves', async () => {
 	expect(await reads('u-l1')).toEqual(all(false));
-	// I-177 (decided with Samuel 2026-12-09): with one admin and no citizen nobody could invite
+	// decided with Samuel 2026-12-09: with one admin and no citizen nobody could invite
 	// him, so an admin may invite themselves (onboarding.invite.self); a citizen may not.
 	await expect(
 		run('onboarding.invite', { user: 'u-full' }, person('u-full', email('u-full')))

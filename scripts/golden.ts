@@ -1,14 +1,14 @@
-// I-27: golden files. The hash of every migration and who holds which capability are frozen in the
+// Golden files. The hash of every migration and who holds which capability are frozen in the
 // repository; the gates compare the code against them, so a change to either shows up in the PR's
 // diff. After an intended change:
 //   bun scripts/golden.ts --write
 //
-// I-65: one file per migration lock, and new migrations named by their UTC time, so two PRs that
+// One file per migration lock, and new migrations named by their UTC time, so two PRs that
 // each add a migration touch no file in common and merge cleanly.
 //   db/migrations/lock/<scope>/<migration>.blake3   bun scripts/golden.ts --new <scope> <slug>
-// I-173: test/golden/access/<capability>.json, the groups that hold it, includes followed (I-355:
+// test/golden/access/<capability>.json, the groups that hold it, includes followed (
 // one file per capability, so adding one touches no shared file).
-// I-332: the API surface (every op's name, kind, capability and input schema, and every route) is
+// The API surface (every op's name, kind, capability and input schema, and every route) is
 // not mirrored in the repository: surface() reads it from the code, and every test calls it.
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';

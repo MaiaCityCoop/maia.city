@@ -1,9 +1,9 @@
-// I-257: on a phone an open drawer hides the nav pill, keeps its close button in its corner and is a
-// little wider (Samuel, 2026-12-10, from I-254's detail on an iPhone). On the shell's drawer layout
+// On a phone an open drawer hides the nav pill, keeps its close button in its corner and is a
+// little wider (Samuel, 2026-12-10, from a detail on an iPhone). On the shell's drawer layout
 // (max-width 1023px), while a drawer is open the bar's centre (the nav pill) is hidden; back hides
 // only where it would sit on the open drawer; the drawer takes 80-88% of a 390 px phone and
 // still leaves the scrim to tap; and on that phone the close button, in the drawer's outer bottom
-// corner (I-292), touches no other button of the bar. Runs drawerCovers, the rule the bar hides by; reads the bar and the
+// corner, touches no other button of the bar. Runs drawerCovers, the rule the bar hides by; reads the bar and the
 // tokens from the sources and computes the geometry from them.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -75,7 +75,7 @@ test('back hides only where it would sit on the open drawer', () => {
 });
 
 test("on a phone the close button sits in the drawer's outer corner and touches no other button", () => {
-	// I-292: the right drawer's button at the screen's right edge, inside the drawer; back at the
+	// The right drawer's button at the screen's right edge, inside the drawer; back at the
 	// left edge, on the scrim.
 	const rightButton = [PHONE - inset - pill, PHONE - inset];
 	const back = [inset, inset + pill];

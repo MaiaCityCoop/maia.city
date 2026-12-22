@@ -11,7 +11,7 @@
 	let name = $state<string | null>(null);
 	let loading = $state(true);
 
-	// On success the page goes on to consent, so busy stays until it has left (I-329: an action).
+	// On success the page goes on to consent, so busy stays until it has left (an action).
 	let leaving = $state(false);
 	const step = action(async (go: () => Promise<void>) => {
 		await go();

@@ -1,4 +1,4 @@
-// I-304, proved by running it: a relayed browser session names the page it comes from, or is refused.
+// Proved by running it: a relayed browser session names the page it comes from, or is refused.
 // gates/live-trusts-live.test.ts reads that the guard is there. This asks the API.
 import { expect, test } from 'bun:test';
 import { useLocal } from './helpers/local';

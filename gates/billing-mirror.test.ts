@@ -1,4 +1,4 @@
-// G (I-150) Billing 5: our database mirrors every Polar event and state, and the frontend reads
+// Billing 5: our database mirrors every Polar event and state, and the frontend reads
 // from us. Against a fake Polar (no network): every webhook type Polar 2026-10 can send is
 // registered by billing.sync and stored raw, once per webhook-id; customers, subscriptions,
 // orders (with their invoice status), products and benefit grants are applied to mirror tables;
@@ -362,7 +362,7 @@ test('no billing read touches Polar: every query op reads our database', async (
 test('an invoice is generated, fetched once into our store, and served only from us', async () => {
 	const PDF = Buffer.from('%PDF-1.4 maia invoice');
 	const LINK = 'https://files.polar.example/invoices/ord_u-inv_8.pdf';
-	// Polar's link answered by a network the test injects: egress refuses data: URLs (I-398).
+	// Polar's link answered by a network the test injects: egress refuses data: URLs.
 	const downloads: string[] = [];
 	useNetwork(async (url) => {
 		downloads.push(url.href);
@@ -534,7 +534,7 @@ test('a sync owns one webhook for every event, removes the rest and fills the mi
 test('each environment syncs its own Polar org: next the sandbox, live production', async () => {
 	expect(sampleRuntime('live').POLAR_ORGANIZATION_ID).toBe(LIVE_ORG);
 	expect(sampleRuntime('next').POLAR_ORGANIZATION_ID).toBe(ORG);
-	// I-267: each environment syncs itself with the key it holds: its billing actor's first tick
+	// Each environment syncs itself with the key it holds: its billing actor's first tick
 	// after a deploy syncs products and the webhook and backfills the mirror, once per commit.
 	expect(existsSync('.github/workflows/billing-sync.yml')).toBe(false);
 	const { billingActor } = await import('../api/ops/billing-actor');

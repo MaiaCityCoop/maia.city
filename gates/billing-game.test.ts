@@ -1,8 +1,8 @@
-// G (I-136) Billing 4: citizens see the 'Hello Maia City' game screen, and only they. Decided with
-// Samuel on I-131: citizen is an entitlement from an active (or trialing) subscription in this
+// Billing 4: citizens see the 'Hello Maia City' game screen, and only they. Decided with
+// Samuel: citizen is an entitlement from an active (or trialing) subscription in this
 // environment, not a role. The server decides: game.hello answers a citizen and refuses anyone
 // else with not_citizen, whatever their role, including a citizen whose subscription has ended.
-// The screen asks only game.hello; a refused person gets a button to become a citizen (I-135), and
+// The screen asks only game.hello; a refused person gets a button to become a citizen, and
 // a citizen's membership leads on to the game. A paid checkout returns to ?v=game.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ const status = (user: string, s: string, cancel = false) =>
 test('a citizen is greeted; a traveler or an admin who is not a citizen is refused', async () => {
 	await expect(run('game.hello', {}, tom)).rejects.toThrow(/not_citizen/);
 	await expect(run('game.hello', {}, sam)).rejects.toThrow(/not_citizen/);
-	// The one citizen rule (I-133): exactly these statuses are citizens.
+	// The one citizen rule: exactly these statuses are citizens.
 	expect(CITIZEN_STATUSES).toEqual(['active', 'trialing']);
 	for (const running of CITIZEN_STATUSES) {
 		await status('u-tom', running);

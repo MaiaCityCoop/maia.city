@@ -1,4 +1,4 @@
-// I-284: an image artifact shows its picture. Each stored image (jpeg, png, webp) gets a thumbnail
+// An image artifact shows its picture. Each stored image (jpeg, png, webp) gets a thumbnail
 // when it is added: a JPEG of at most 256 px, smaller than the original, turned upright by EXIF.
 // Images stored before get theirs from the backfill pass; one that cannot be read keeps the file
 // tile and is not tried again. In the browser, a link that expired is asked for once more, fresh.
@@ -140,7 +140,7 @@ test('a phone photo stored turned (EXIF orientation 6) gets an upright thumbnail
 });
 
 test('images stored before get theirs from the backfill; an unreadable one is tried once', async () => {
-	const old = await addImage(jpegOf(800, 600), 'image/jpeg', 'Stored before I-284');
+	const old = await addImage(jpegOf(800, 600), 'image/jpeg', 'Stored before thumbnails');
 	await sql('UPDATE artifact SET thumbnail_hash = NULL WHERE id = $1', [old.id]);
 	const broken = await addImage(new TextEncoder().encode('not a picture'), 'image/png', 'Broken');
 	expect(broken.thumbnail_hash).toBeNull();

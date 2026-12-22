@@ -1,5 +1,5 @@
-// G (I-30) avenMAIA chat: admins only, through maia.chat alone. v2 (I-195): the nav pill is
-// everyone's now (G-102), so this gate keeps only what is avenMAIA's. Samuel, 2026-12-09: the star
+// G avenMAIA chat: admins only, through maia.chat alone. v2: the nav pill is
+// everyone's now, so this gate keeps only what is avenMAIA's. Samuel, 2026-12-09: the star
 // is in everyone's pill, "just disabled for non admin": only admins are handed onMaia, without it
 // the star is disabled; the chat renders only for admins and reaches her only through the
 // maia.chat op (no fetch, no model or key in the browser).

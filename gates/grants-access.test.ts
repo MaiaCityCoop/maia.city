@@ -1,4 +1,4 @@
-// G (I-305) Granting access is a person's act. Found 2026-12-10: members.set_role was not human-only,
+// Granting access is a person's act. Found 2026-12-10: members.set_role was not human-only,
 // so an agent acting for an admin could make any account an admin, and text ingested from the web
 // (artifact.ingest, blob.text) reached agents unfenced: a prompt-injection path to that op.
 // - Every op that writes account_role or member.role carries a capability that grants access:

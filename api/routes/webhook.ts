@@ -1,4 +1,4 @@
-// I-335: the one webhook door. A provider's request is proved first (I-308, api/inbound.ts, under its
+// The one webhook door. A provider's request is proved first (api/inbound.ts, under its
 // own declared system principal), then the verified delivery runs its op through runOp as that
 // principal (api/ops/webhooks.ts): authorization, input parsing and the observed log line, as for
 // every other entry. A request that fails its proof is refused before anything is read.

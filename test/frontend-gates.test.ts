@@ -1,4 +1,4 @@
-// I-184: the frontend's gates (I-175 slice 7, rules 29, 34, 36 to 39). Each measure finds every shape
+// The frontend's gates (rules 29, 34, 36 to 39). Each measure finds every shape
 // it counts on a throwaway tree, and none of the allowed forms; then this repository holds its rule.
 import { describe, expect, test } from 'bun:test';
 import { measure, on } from './helpers/measure';

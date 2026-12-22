@@ -1,4 +1,4 @@
-// The outbox's Zernio adapter (I-264): a post's publish, read, reschedule and cancel, keyed by our
+// The outbox's Zernio adapter: a post's publish, read, reschedule and cancel, keyed by our
 // post id (its Idempotency-Key and externalId); the answer is Zernio's word on the post.
 import type { PublishInput } from '../zernio';
 import { adapter } from './adapter';

@@ -1,11 +1,11 @@
 <script lang="ts">
 	import Button from '../brand/Button.svelte';
-	// I-317: our own small canvas, Svelte Flow's essence for a read-only graph. One viewport
+	// Our own small canvas, Svelte Flow's essence for a read-only graph. One viewport
 	// { x, y, zoom } moves the node layer and the edge layer together with one CSS transform; a drag
 	// pans, the wheel and a pinch zoom around the pointer; fit view frames the whole graph. Edges are
 	// beziers in one SVG under the nodes, labelled at their middle; a minimap on wide screens shows
 	// the graph and the part on screen, and a drag on it pans. Nothing is dragged, connected or edited.
-	// I-369: a story fits at no less than READABLE, so its text never reads under 11 px: it fits the
+	// A story fits at no less than READABLE, so its text never reads under 11 px: it fits the
 	// height and the rest scrolls; its lanes are frames under the arrows, its loops dip under the steps.
 	import { bezier, fitView, loop, visible, zoomAt, type View } from './geometry';
 	import FlowNodeView from './FlowNode.svelte';

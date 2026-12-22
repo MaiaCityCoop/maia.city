@@ -1,6 +1,6 @@
 {
 	"mail.code": {
-		"description": "Sends a sign-in code mail through the email-code flow (I-146, I-262)",
+		"description": "Sends a sign-in code mail through the email-code flow",
 		"groups": ["system-accounts"]
 	},
 	"mail.flows": {

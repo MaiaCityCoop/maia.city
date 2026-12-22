@@ -3,10 +3,10 @@
 	import pillRing from './assets/pill-ring.svg';
 	import Button from './brand/Button.svelte';
 	import Logo from './Logo.svelte';
-	// The bottom navigation pill (I-30): home, avenMAIA (the star) and who you are. I-195: everyone
+	// The bottom navigation pill: home, avenMAIA (the star) and who you are. everyone
 	// sees the star; only admins are handed onMaia, so for anyone else it is there but disabled.
-	// I-71: the right wing is the account: the signed-in person's initial; it opens a small panel
-	// centred above the logo (I-89) with name, role, the profile page (I-236) and Sign out. A click
+	// The right wing is the account: the signed-in person's initial; it opens a small panel
+	// centred above the logo with name, role, the profile page and Sign out. A click
 	// outside or Escape closes it; the panel is kept inside the screen.
 	import { resolve } from '$app/paths';
 	import { ENV_NAME } from './api';
@@ -31,7 +31,7 @@
 	let left = $state(0);
 	const MARGIN = 12;
 
-	/** Centres the panel over the logo (I-89), then keeps it inside the viewport. */
+	/** Centres the panel over the logo, then keeps it inside the viewport. */
 	function place() {
 		if (!button || !panel) return;
 		const b = (star ?? button).getBoundingClientRect();
@@ -102,7 +102,7 @@
 		<p class="role text-sm"><strong class={me.role}>{me.role}</strong> · {ENV_NAME}</p>
 		<Button small role="menuitem" href={resolve('profile/')}>Profile</Button>
 		<Button small role="menuitem" onclick={onSignOut}>Sign out</Button>
-		<!-- I-196: the bottom bar holds the screen's edge, so the legal links live here. -->
+		<!-- The bottom bar holds the screen's edge, so the legal links live here. -->
 		<p class="legal text-sm">
 			<a role="menuitem" href={resolve('site-notice/')}>Site notice</a>
 			<a role="menuitem" href={resolve('privacy-policy/')}>Privacy</a>

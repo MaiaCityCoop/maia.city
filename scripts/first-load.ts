@@ -1,4 +1,4 @@
-// I-116: the JavaScript a page loads first: the scripts its HTML names as modulepreload. The
+// The JavaScript a page loads first: the scripts its HTML names as modulepreload. The
 // first-load gate (gates/arch/first-load.ts) sums them for the built home page.
 
 /** The modulepreload script paths a page's HTML names, relative to the build folder, once each. */

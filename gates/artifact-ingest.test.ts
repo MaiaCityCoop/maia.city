@@ -1,7 +1,7 @@
-// G (I-169) Any link becomes an artifact read from its source, through one pipeline. A YouTube
+// Any link becomes an artifact read from its source, through one pipeline. A YouTube
 // video keeps its title, thumbnail and transcript (Zernio for our channel, Supadata for any other,
 // partial with neither); a web page keeps its Open Graph data and readable text; the model writes
-// a description of at most 3 sentences (I-174) and a summary, an overview then the key points, only
+// a description of at most 3 sentences and a summary, an overview then the key points, only
 // from a verified answer; a link is kept once; private
 // addresses are refused; avenMAIA may ingest. Every network call here is a fake.
 import { beforeAll, expect, test } from 'bun:test';
@@ -114,7 +114,7 @@ test('a video of our channel keeps title, thumbnail and its Zernio transcript', 
 		'ready',
 		false
 	]);
-	// I-174: the model's 4 sentences are cut to 3, in one paragraph; its overview and points are kept.
+	// The model's 4 sentences are cut to 3, in one paragraph; its overview and points are kept.
 	expect(r.description).toBe('It is one. It costs $3.50 in U.S. stores. It answers three.');
 	expect(r.summary).toBe('An overview of it.\n\n- Point A\n- Point B');
 
@@ -226,7 +226,7 @@ test('the real GET reaches only the public internet', async () => {
 	await expect(guardedGet('ftp://example.com/x')).rejects.toThrow('not_http');
 });
 
-// I-307: an IPv4 address inside IPv6, as `new URL` writes it (::ffff:a9fe:a9fe), is the IPv4
+// An IPv4 address inside IPv6, as `new URL` writes it (::ffff:a9fe:a9fe), is the IPv4
 // address it reaches. Each is refused directly and behind a redirect, by every 'public' service.
 const SMUGGLED = [
 	'http://[::ffff:127.0.0.1]/',

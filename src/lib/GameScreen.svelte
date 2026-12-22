@@ -2,9 +2,9 @@
 	import Card from './brand/Card.svelte';
 	import Button from './brand/Button.svelte';
 	import { op, query } from './data.svelte';
-	// I-136: the citizens' game screen, a mock for now. game.hello decides on the server who may
-	// see it; anyone else gets the way to become a citizen (I-135), which is the journey (I-159;
-	// onMembership leads there). A paid checkout returns here.
+	// The citizens' game screen, a mock for now. game.hello decides on the server who may
+	// see it; anyone else gets the way to become a citizen, which is the journey
+	// (onMembership leads there). A paid checkout returns here.
 
 	let { onMembership }: { onMembership: () => void } = $props();
 

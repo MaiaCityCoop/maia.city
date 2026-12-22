@@ -1,5 +1,5 @@
 import type { AiMessage } from '../api/ai';
-// I-55: avenMAIA never claims an action she did not run. Seen 2026-12-07: a request got
+// avenMAIA never claims an action she did not run. Seen 2026-12-07: a request got
 // "Done ... all delegated [tools used: execute ok]" with no call made, because
 // past answers carried that line in her own text. What changed now comes from the ops that ran.
 import { expect, test } from 'bun:test';
@@ -40,7 +40,7 @@ async function chat(message: string, turns: AiMessage[]) {
 }
 
 test('a claim with no call reads as nothing changed, without her fake tool record', async () => {
-	// I-85: a claim with no call is asked again once; she claims again, and nothing changed.
+	// A claim with no call is asked again once; she claims again, and nothing changed.
 	const { out } = await chat('remember it', [
 		{ role: 'assistant', content: CLAIM },
 		{ role: 'assistant', content: CLAIM }

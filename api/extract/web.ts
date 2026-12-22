@@ -1,4 +1,4 @@
-// I-169: any web page, and the adapter every other link falls back to. Metadata from Open Graph,
+// Any web page, and the adapter every other link falls back to. Metadata from Open Graph,
 // Twitter card and <title>; the original is the page's main text (its <article>, else <main>,
 // else <body>) as plain Markdown, without scripts, navigation, headers, footers and forms.
 // No DOM library: tags are read with patterns, which is enough for metadata and readable text.
@@ -86,7 +86,7 @@ export function pageMetadata(html: string, url: string): Metadata {
 		decode(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '').trim();
 	const author = m.get('author') ?? m.get('article:author');
 	const site = m.get('og:site_name') ?? new URL(url).hostname.replace(/^www\./, '');
-	// I-189: a page credits a profile when its author is a link; otherwise the site speaks.
+	// A page credits a profile when its author is a link; otherwise the site speaks.
 	const by = [
 		author && /^https?:\/\//.test(author)
 			? { name: author, url: author }

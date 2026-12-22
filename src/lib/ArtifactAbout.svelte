@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
-	// I-169, I-174: what artifact.ingest wrote for a link: its description (three sentences at most)
+	// What artifact.ingest wrote for a link: its description (three sentences at most)
 	// and its summary (an overview, then the key points), and the original it was read from (a
 	// transcript or the page's text), loaded from its blob.
 	import { op, query } from './data.svelte';

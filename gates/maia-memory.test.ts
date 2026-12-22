@@ -1,4 +1,4 @@
-// G (I-35) avenMAIA remembers. Each admin's conversation is stored on live, append-only, with her
+// G avenMAIA remembers. Each admin's conversation is stored on live, append-only, with her
 // tool steps in summary; maia.chat takes only the new message and the server sends her the newest
 // turns that fit in 100k (estimated) tokens, oldest dropped first, the system prompt always kept.
 // maia.history returns only the caller's own conversation; the chat loads it when it opens.

@@ -1,4 +1,4 @@
-// I-451: on live a write to a service it cannot reach is an error, never dropped. Elsewhere such a
+// On live a write to a service it cannot reach is an error, never dropped. Elsewhere such a
 // write is still left out.
 import { beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';

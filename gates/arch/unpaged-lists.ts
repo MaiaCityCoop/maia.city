@@ -1,9 +1,9 @@
-// I-181 (rule 11 of I-175): a list op pages. Reads the API surface from the code (surface() in
-// scripts/golden.ts, I-332) and counts query ops that return a collection (named *.list, *.library,
+// A list op pages. Reads the API surface from the code (surface() in
+// scripts/golden.ts) and counts query ops that return a collection (named *.list, *.library,
 // *.history, *.log, *.journal, *.jobs, *.flows, *.orders, *.inbox, or *_list) whose input has no
 // limit: they answer the whole table, which grows (gate.library already answered 324 KB on
 // 2026-12-09). Add limit (and a cursor) to the op's input and LIMIT to its query. intent.queue is
-// bounded by its own rule (G-196). Ratchet: 12 on 2026-12-09, only falls.
+// bounded by its own rule. Ratchet: 12 on 2026-12-09, only falls.
 import { join } from 'node:path';
 import { report } from './lib';
 
@@ -26,6 +26,6 @@ report(
 		)
 		.map(
 			(op) =>
-				`${op.name} returns a collection without a limit: add limit (and a cursor) to its input and LIMIT to its query (rule 11, I-175).`
+				`${op.name} returns a collection without a limit: add limit (and a cursor) to its input and LIMIT to its query (rule 11).`
 		)
 );

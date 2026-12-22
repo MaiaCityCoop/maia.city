@@ -1,4 +1,4 @@
-// I-383: a session or agent token is trusted only when live signed it for this environment, now.
+// A session or agent token is trusted only when live signed it for this environment, now.
 // Every refused case is one a forged, replayed or misdirected token would try.
 import { beforeAll, expect, test } from 'bun:test';
 import { createLocalJWKSet, exportJWK, exportSPKI, generateKeyPair, SignJWT, type JWK } from 'jose';

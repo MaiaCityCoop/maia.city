@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Button from './brand/Button.svelte';
-	// I-146 level 2: the signed-in passkey account adds an email by Better Auth's emailOTP
+	// Level 2: the signed-in passkey account adds an email by Better Auth's emailOTP
 	// change-email code round trip, on the same user. The only inputs outside sign-in, consent,
-	// Members and the chat: G-5 names this file (Samuel, 2026-12-08).
+	// Members and the chat: the no-inputs rule names this file (Samuel, 2026-12-08).
 	import { action } from './data.svelte';
 	import { authClient, refreshToken } from './api';
 
@@ -11,7 +11,7 @@
 	let email = $state('');
 	let code = $state('');
 	let sent = $state(false);
-	// I-329: each step is one action (data.svelte.ts): busy while it runs, its error kept.
+	// Each step is one action (data.svelte.ts): busy while it runs, its error kept.
 	const step = action(
 		async (call: () => Promise<{ error: { message?: string } | null }>, done: () => void) => {
 			const res = await call();

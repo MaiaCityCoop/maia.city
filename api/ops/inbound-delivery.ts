@@ -1,4 +1,4 @@
-// I-308: the one duplicate rule's table (api/inbound.ts's once): each (provider, key) is claimed
+// The one duplicate rule's table (api/inbound.ts's once): each (provider, key) is claimed
 // once and kept KEEP_DAYS; a key whose apply failed is forgotten so the provider's retry applies.
 import type { OpContext } from './registry';
 

@@ -1,5 +1,5 @@
-// I-311: the one local fixture. A test file calls useLocal once at its top: it boots PGlite with
-// every migration before the file's tests (from the machine's migrated copy, I-238), stops it after
+// The one local fixture. A test file calls useLocal once at its top: it boots PGlite with
+// every migration before the file's tests (from the machine's migrated copy), stops it after
 // them, and hands back the op runner, SQL on this file's database and the op context. Files no longer start the database or write their own admin objects.
 import { afterAll, beforeAll } from 'bun:test';
 import type { User } from '../../api/identity';

@@ -21,7 +21,7 @@ for (const env of ['next', 'live']) {
 			DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db',
 			NEON_REALTIME_SECRET: 'nrt_live_1' + 'A'.repeat(43),
 			BETTER_AUTH_SECRET: 'bundle-smoke-secret-made-up-for-the-smoke-run-never-used-elsewhere',
-			// I-382: live refuses to start without the keys it would otherwise fake (made up here).
+			// Live refuses to start without the keys it would otherwise fake (made up here).
 			ZERNIO_API_KEY: 'bundle-smoke-made-up',
 			POSTMARK_SERVER_TOKEN: 'bundle-smoke-made-up'
 		}

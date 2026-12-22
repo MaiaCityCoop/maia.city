@@ -1,4 +1,4 @@
-// G (I-171) Batch reads: one execute call reads many records, and only the fields asked for.
+// Batch reads: one execute call reads many records, and only the fields asked for.
 // Seen 2026-12-09: reading 170 records took 170 calls, 20 per execute, and each batch of 20
 // answered megabytes. Now every call to execute takes two standard options, for every query op, in
 // one place (api/agent-tools):
@@ -7,7 +7,7 @@
 //   - fields: keep only the named paths ("accounts.url"), walking through arrays.
 // avenMAIA is no exception: her execute is everyone's, each and fields included, and what she may
 // run is decided by the same authorize, from her group, never more than her person's.
-// Deny by default (I-173) holds for a batch: the op is authorized once before any item runs, and
+// Deny by default holds for a batch: the op is authorized once before any item runs, and
 // runOp authorizes every item again.
 import { expect, test } from 'bun:test';
 import { useApp } from '../test/helpers/app';

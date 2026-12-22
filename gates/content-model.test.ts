@@ -1,4 +1,4 @@
-// I-126: a story derives posts; limits are checked at draft time; only a person approves.
+// A story derives posts; limits are checked at draft time; only a person approves.
 import { expect, test } from 'bun:test';
 import { columnOf, problems } from '../api/shared';
 import { ada, useApp } from '../test/helpers/app';

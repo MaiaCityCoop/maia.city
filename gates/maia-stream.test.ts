@@ -1,4 +1,4 @@
-// G (I-33) avenMAIA streams her work. POST /api/stream/<op> answers with server-sent events while
+// G avenMAIA streams her work. POST /api/stream/<op> answers with server-sent events while
 // the op runs: maia.chat emits text-delta as the model writes, verified once the answer's receipt
 // checks out (or withdrawn when it does not), step-started and step-done around each tool call,
 // and done with the same result the plain op returns. Tool calls still run only after the answer

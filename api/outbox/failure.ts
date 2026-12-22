@@ -1,4 +1,4 @@
-// I-402: what a failed write means for the outbox, in one place. A write can fail in three ways:
+// What a failed write means for the outbox, in one place. A write can fail in three ways:
 //   - throttled: the service said slow down (429, GitHub's 403 rate limit, or a bare 403 from before
 //     GitHub's errors said which): the adapter's lane pauses for the backoff, as the service asks;
 //   - refused: the service will not take this write as it stands (a 403 refusal such as a missing

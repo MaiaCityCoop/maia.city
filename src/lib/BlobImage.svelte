@@ -1,5 +1,5 @@
 <script lang="ts">
-	// I-284: one stored image (a thumbnail or the original), read the one way blobs are read
+	// One stored image (a thumbnail or the original), read the one way blobs are read
 	// (blob.url): a link handed in is tried first; when it fails (expired) a fresh one is asked for
 	// once; then the fallback shows, never a broken image.
 	import type { Snippet } from 'svelte';

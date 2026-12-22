@@ -1,6 +1,6 @@
-// I-128 Content 3, I-264: an approved post goes out through Zernio, and its state comes back. The
+// An approved post goes out through Zernio, and its state comes back. The
 // post's life at Zernio (approved -> scheduled -> publishing -> posted | failed, and cancelling;
-// content-contract.md, I-126) is its post actor's (api/ops/post-actor.ts): these ops check what a
+// content-contract.md) is its post actor's (api/ops/post-actor.ts): these ops check what a
 // person may ask and send the actor a message. Only a post a person approved is sent, with exactly
 // the approved content, keyed by its id (Zernio's Idempotency-Key and externalId), so a retry never
 // posts twice. Zernio's verified webhooks are events for the actor, and its own tick reads back what
@@ -63,7 +63,7 @@ async function settle(ctx: OpContext, post: string) {
 	return { state: p.state, url: (a.data as { url?: string | null }).url ?? null };
 }
 
-/** A Zernio event for one of our posts, found by Zernio's id; the route applies each event once (I-308). */
+/** A Zernio event for one of our posts, found by Zernio's id; the route applies each event once. */
 export async function applyEvent(
 	ctx: OpContext,
 	event: { id: string; event: string; post: ZernioPost }
@@ -165,8 +165,8 @@ export const contentPublishOps = [
 ];
 
 /**
- * I-264: a posted post's live URL as an artifact the post points at, once: the artifact is made
- * only while the post points at none. The outbox's stories adapter sends it (I-325).
+ * A posted post's live URL as an artifact the post points at, once: the artifact is made
+ * only while the post points at none. The outbox's stories adapter sends it.
  */
 export async function linkPost(
 	ctx: OpContext,

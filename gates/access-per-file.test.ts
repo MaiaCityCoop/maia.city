@@ -1,5 +1,5 @@
-// G (I-355) Adding a capability touches one file in api/access: its area's declaration, where it
-// also names the groups that hold it. I-325 replayed a week of main and found the shared access
+// Adding a capability touches one file in api/access: its area's declaration, where it
+// also names the groups that hold it. A replay of a week of main and found the shared access
 // registries conflicting 9 times (groups.json 4, the matrix golden 3, capabilities.json 2). Pinned:
 //   - a capability `<area>.<rest>` is declared in api/access/capabilities/<area>.json, with its own
 //     `groups`; every file there is loaded (the index misses none, invents none);

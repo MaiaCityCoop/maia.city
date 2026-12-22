@@ -1,4 +1,4 @@
-// I-128: the in-memory Zernio for PGlite (dev, tests) only (I-382): posts live in memory and nothing
+// The in-memory Zernio for PGlite (dev, tests) only: posts live in memory and nothing
 // leaves the process. Every deployed environment has the real client or none (api/zernio.ts).
 import type { Captions, Publication, Publisher, PublishInput, ZernioStatus } from './zernio';
 

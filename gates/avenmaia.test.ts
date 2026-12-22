@@ -1,4 +1,4 @@
-// G (I-29) avenMAIA orchestrates through the same two tools as every agent. maia.chat (admins
+// G avenMAIA orchestrates through the same two tools as every agent. maia.chat (admins
 // only) runs the model's tool calls (search, execute) through runOp as the caller, marked
 // as agent avenMAIA; an answer whose receipt is not verified is refused before any tool runs;
 // the gateway key never appears in what the op returns.

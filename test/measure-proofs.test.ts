@@ -1,4 +1,4 @@
-// I-186: mutation testing of the gates. Each measure that had no proof gets one here: on a
+// Mutation testing of the gates. Each measure that had no proof gets one here: on a
 // throwaway tree it counts the violation it names, and not the allowed form beside it. The last
 // test holds every measure in gates/arch to this (unproved-measures, == 0).
 import { describe, expect, test } from 'bun:test';
@@ -81,7 +81,7 @@ describe('package and files', () => {
 	});
 });
 
-describe('the model gateway (I-182)', () => {
+describe('the model gateway', () => {
 	test('llm-outside-gateway counts client calls and endpoints outside api/ai.ts, not comments', () => {
 		const r = on(
 			{
@@ -122,7 +122,7 @@ describe('the model gateway (I-182)', () => {
 	});
 });
 
-describe('access (I-172)', () => {
+describe('access', () => {
 	test('access-outside-caps counts a role compared and a listed op set outside api/access', () => {
 		const r = on(
 			{
@@ -230,7 +230,7 @@ describe('what git tracks and tsc reads', () => {
 	});
 });
 
-describe('dead code (I-208)', () => {
+describe('dead code', () => {
 	test('dead-code counts an export nothing uses and a file nothing reaches (once), not route files, kept names or a script package.json runs', () => {
 		const r = on(
 			{
@@ -254,7 +254,7 @@ describe('dead code (I-208)', () => {
 	});
 });
 
-describe('every measure is proved (I-186)', () => {
+describe('every measure is proved', () => {
 	test('unproved-measures counts a tracked measure no test runs, not a helper, a proved one or an untracked one', () => {
 		const r = on(
 			{

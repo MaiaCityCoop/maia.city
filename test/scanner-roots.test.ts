@@ -1,4 +1,4 @@
-// I-395. Real scanners on a tracked tree. Exercise sibling roots together so a
+// Real scanners on a tracked tree. Exercise sibling roots together so a
 // valid result elsewhere cannot mask a directory silently dropped from a scan.
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';

@@ -62,7 +62,7 @@ async function agentToken(page: Page, resource: string): Promise<string> {
 		authorize.searchParams.set(k, v);
 
 	// The browser part: login (already signed in → one click), then consent.
-	// I-21: nothing serves the callback, so the redirect used to end on chrome-error a moment
+	// Nothing serves the callback, so the redirect used to end on chrome-error a moment
 	// after the request was seen, and interrupted the test's next page.goto. Answer it here.
 	await page.route(`${redirectUri}**`, (r) =>
 		r.fulfill({ status: 200, contentType: 'text/html', body: 'ok' })
@@ -72,7 +72,7 @@ async function agentToken(page: Page, resource: string): Promise<string> {
 	await page.getByRole('button', { name: /^Continue as / }).click();
 	await page.getByRole('button', { name: 'Allow' }).click();
 	const code = new URL((await callback).url()).searchParams.get('code')!;
-	// I-21: nothing serves the callback, so the page ends on chrome-error a moment after the
+	// Nothing serves the callback, so the page ends on chrome-error a moment after the
 	// request was seen; a page.goto started before that commits gets interrupted by it. Wait
 	// until the failed navigation has landed.
 	await expect.poll(() => page.url(), { timeout: 10_000 }).toMatch(/^chrome-error:|localhost:9\//);

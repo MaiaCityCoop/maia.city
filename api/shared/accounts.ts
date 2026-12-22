@@ -1,4 +1,4 @@
-// I-189: an account is one place an identity speaks from: a YouTube channel, an X or Instagram
+// An account is one place an identity speaks from: a YouTube channel, an X or Instagram
 // handle, a GitHub user, a website, or its Maia City account. This file is the one rule that turns
 // a link into an account (its platform, the one URL it is kept under, and its handle), shared by
 // the server (ingest, identity.link) and the Identities page. Plain TypeScript: no Svelte, no db.

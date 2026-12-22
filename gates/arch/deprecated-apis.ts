@@ -1,4 +1,4 @@
-// I-185 (rule 46 of I-175): no deprecated API. Type-checks api and scripts with their own tsconfig
+// No deprecated API. Type-checks api and scripts with their own tsconfig
 // and counts uses of a symbol or call signature whose declaration carries @deprecated (Node, Bun,
 // TypeScript's lib, zod, Hono or our own code): what a library has marked for removal is what
 // breaks on its next major. Use the replacement its @deprecated note names. Must be 0.
@@ -29,7 +29,7 @@ export const deprecatedApis: TypeRule = () => {
 		const key = `${path}:${line + 1}`;
 		if (seen.has(key)) return;
 		seen.add(key);
-		return `${key} uses ${what}, which is marked @deprecated: use the replacement its note names (rule 46, I-175).`;
+		return `${key} uses ${what}, which is marked @deprecated: use the replacement its note names (rule 46).`;
 	};
 };
 

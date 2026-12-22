@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Legal from '#lib/Legal.svelte';
-	// I-113: the policy's words are a file fetched with the page, not part of the app's JavaScript
-	// (G-129). Our own static text, drawn as written.
+	// The policy's words are a file fetched with the page, not part of the app's JavaScript.
+	// Our own static text, drawn as written.
 	import policyUrl from '#lib/assets/privacy-policy.html?url';
 
 	let policy = $state('');

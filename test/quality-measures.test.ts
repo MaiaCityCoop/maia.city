@@ -1,4 +1,4 @@
-// I-185: the code-quality measures of I-175's eighth slice see what they claim to see. Each measure
+// The code-quality measures see what they claim to see. Each measure
 // is run on a throwaway tree holding one violation per shape it counts (it must find every one, with
 // file and line) and the safe forms next to them (it must find none of those), then on this repository.
 import { beforeAll, describe, expect, test } from 'bun:test';
@@ -11,7 +11,7 @@ import { scanTypes } from '../gates/arch/typed';
 import { measure, on } from './helpers/measure';
 
 const lines = (...l: string[]) => l.join('\n');
-/** A tree's own scripts/golden.ts, whose surface() answers these ops (I-332). */
+/** A tree's own scripts/golden.ts, whose surface() answers these ops. */
 const surfaceOf = (ops: object[]) =>
 	`export const surface = async () => (${JSON.stringify({ ops, routes: [] })});\n`;
 /** Fixture lines with a ~ inside each directive, so this file does not hold the directives itself. */

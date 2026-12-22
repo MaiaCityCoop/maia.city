@@ -1,6 +1,6 @@
 {
 	"job.actors": {
-		"description": "The actor engine's pass: due messages, the outbox, the ticks kept (I-261, I-267)",
+		"description": "The actor engine's pass: due messages, the outbox, the ticks kept",
 		"groups": ["system-schedule"]
 	}
 }

@@ -1,8 +1,8 @@
-// I-148: every mail Maia City sends or receives lands in this environment's Postgres, and only
+// Every mail Maia City sends or receives lands in this environment's Postgres, and only
 // admins read it. The mail module records what it sends (recordSent); the Postmark webhook route
 // stores events (applyMailEvent) and inbound mail (storeInbound). mail.list and mail.get are a
 // person admin's alone: no traveler, no citizen and no agent token reads anyone's mail.
-// I-262: an outbound mail's state lives only in its flow's actor (api/mail/actors): an event is
+// An outbound mail's state lives only in its flow's actor (api/mail/actors): an event is
 // stored once here and handed to that actor as a message; mail.list and mail.get read the state there.
 import * as z from 'zod';
 import type { Database } from '../adapters';
@@ -34,7 +34,7 @@ export async function recordSent(db: Database, m: OutMail) {
 	);
 }
 
-/** The fields of Postmark's event payloads this module reads, checked at the door (I-244). */
+/** The fields of Postmark's event payloads this module reads, checked at the door. */
 export const postmarkEvent = z.object({
 	RecordType: z.string().nullish(),
 	MessageID: z.string().nullish(),
@@ -56,7 +56,7 @@ const timeOf = (e: PostmarkEvent) => e.DeliveredAt ?? e.BouncedAt ?? e.ReceivedA
 
 /**
  * Applies one Postmark event once: a retry of the same record claims the same key. The event goes
- * to its mail's actor as a postmark message (I-262), which decides what it does to the state.
+ * to its mail's actor as a postmark message, which decides what it does to the state.
  */
 export async function applyMailEvent(ctx: OpContext, e: PostmarkEvent) {
 	if (!e.RecordType || !e.MessageID) return { applied: false };
@@ -99,7 +99,7 @@ export async function applyMailEvent(ctx: OpContext, e: PostmarkEvent) {
 	return { applied: true };
 }
 
-/** The fields of Postmark's inbound payload this module keeps, checked at the door (I-244). */
+/** The fields of Postmark's inbound payload this module keeps, checked at the door. */
 export const postmarkInbound = z.object({
 	MessageID: z.string().nullish(),
 	From: z.string().nullish(),
@@ -148,7 +148,7 @@ export async function storeInbound(ctx: OpContext, m: PostmarkInbound) {
 	return { stored: rows.length > 0 };
 }
 
-/** An outbound mail's actor (I-262): its state is the mail's status. */
+/** An outbound mail's actor: its state is the mail's status. */
 const MAIL_ACTOR = `LEFT JOIN actor a ON m.direction = 'out' AND a.kind = 'mail.' || m.flow AND a.key = m.id::text`;
 /** An inbound mail's status is its own (received); an outbound mail's its actor's state. */
 const MAIL_STATUS = `coalesce(m.status, a.state)`;
@@ -178,7 +178,7 @@ export const mailOps = [
 		name: 'mail.list',
 		kind: 'query',
 		description:
-			'Every mail this environment sent or received, newest first: direction, from, to, subject, flow, status and a one-line preview of its text. q searches the addresses and the subject, flow keeps one flow; total counts what matches, counts the whole mailbox per direction and flow (I-370; admins only, never agents).',
+			'Every mail this environment sent or received, newest first: direction, from, to, subject, flow, status and a one-line preview of its text. q searches the addresses and the subject, flow keeps one flow; total counts what matches, counts the whole mailbox per direction and flow (admins only, never agents).',
 		input: z.object({
 			direction: z.enum(['in', 'out']).optional(),
 			q: z.string().trim().max(200).optional(),

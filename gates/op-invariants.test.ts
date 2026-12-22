@@ -1,4 +1,4 @@
-// G (I-211, ladder family 5 of I-186) Runtime invariants on op results, and one trace line per op.
+// Runtime invariants on op results, and one trace line per op.
 // What this pins:
 //   - invariant(cond, name, fields) in api/invariant.ts: a broken one is logged as one 'invariant'
 //     event through api/log.ts and counted (invariantStats); while serving it never throws to the

@@ -4,7 +4,7 @@
 		"groups": ["admin"]
 	},
 	"members.role_challenge": {
-		"description": "A passkey challenge bound to one role change, for your own passkeys (I-305)",
+		"description": "A passkey challenge bound to one role change, for your own passkeys",
 		"humanOnly": true,
 		"grantsAccess": true,
 		"groups": ["admin"]

@@ -1,5 +1,5 @@
-// G (I-263) One flow view draws every actor flow. Slice 3 of I-258: the view is drawn from what runs,
-// the actor declarations and the one trace (I-275), never by hand:
+// One flow view draws every actor flow. The view is drawn from what runs,
+// the actor declarations and the one trace, never by hand:
 //   - actor.flows answers one lane per declared actor kind: its states, transitions, the messages it
 //     accepts and the adapters its effects go through, with numbers from the recorded steps per
 //     state (instances, handled, failed, waiting, last) and per transition (taken), and its newest
@@ -9,7 +9,7 @@
 //     wait, each with why (a timer, a retry after an error, or due for the next pass);
 //   - only admins read either;
 //   - the Flows view replaces Automations: an admins' app, its own chunk, read-only, reading only
-//     actor.flows, actor.route and mail.flows; since I-317 mail is drawn like every actor, on the
+//     actor.flows, actor.route and mail.flows; mail is drawn like every actor, on the
 //     flow canvas (src/lib/flow), and mail.flows only shows a mail actor's mail.
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
@@ -186,7 +186,7 @@ test('the Flows view replaces Automations: an admins’ app, its own chunk, read
 	expect(page).not.toMatch(/Automations/);
 
 	// The view and its parts read only the flows, the routes and the mail flows, and take no input.
-	// I-317: the lanes became one node canvas under src/lib/flow (gates/flow-canvas.test.ts).
+	// The lanes became one node canvas under src/lib/flow (gates/flow-canvas.test.ts).
 	const parts = [
 		'src/lib/Flows.svelte',
 		...readdirSync(root + 'src/lib/flow').map((f) => `src/lib/flow/${f}`)

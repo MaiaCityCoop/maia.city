@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	/** A mail flow as mail.flows answers it (I-149): the mail a mail actor sends, with its numbers. */
+	/** A mail flow as mail.flows answers it: the mail a mail actor sends, with its numbers. */
 	export type MailFlow = {
 		name: string;
 		trigger: string;
@@ -20,7 +20,7 @@
 </script>
 
 <script lang="ts">
-	// I-317: the inspector of one node, in the shell's right aside (the drawer on a phone): its
+	// The inspector of one node, in the shell's right aside (the drawer on a phone): its
 	// declaration, its numbers, the picked route's steps through it, and what waits there and why.
 	// A mail actor also shows the mail it sends, rendered with sample values (mail.flows).
 	import AsideMeta, { type MetaRow } from '../shell/AsideMeta.svelte';
@@ -86,7 +86,7 @@
 				{ label: 'Waiting', value: ad.waiting }
 			];
 		if (n.type === 'outbox') return [...base, { label: 'Waiting', value: outbox.waiting }];
-		// I-369: a story's step: what it is, what starts it, the states behind it and its plumbing.
+		// A story's step: what it is, what starts it, the states behind it and its plumbing.
 		if (n.type === 'step') {
 			const st = (n.states ?? []).map((s) => lane?.numbers.states.find((x) => x.state === s));
 			return [

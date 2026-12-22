@@ -1,4 +1,4 @@
-// I-211 (I-186, ladder family 5): invariants that must hold while the API serves. A broken one never
+// ladder family 5: invariants that must hold while the API serves. A broken one never
 // fails the caller's request in production: it is written as one 'invariant' event through
 // api/log.ts and counted, so a run on next can be read for any that broke. Under bun test it throws,
 // so every test that runs an op also checks its invariants.

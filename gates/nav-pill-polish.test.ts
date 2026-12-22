@@ -1,4 +1,4 @@
-// I-89: the account menu centred on the logo. The brand: the pill is ink inside its ring of dots,
+// The account menu centred on the logo. The brand: the pill is ink inside its ring of dots,
 // and hovering the star only moves the star, never the pill.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// I-180 (rule 32 of I-175): one way to log in the API. Each event is one JSON line with its level, a
+// One way to log in the API. Each event is one JSON line with its level, a
 // stable event name and its fields, so logs can be searched by field instead of read as prose. An
 // error is written as its name, message and stack. A field whose name looks like a credential or a
 // personal value (token, secret, password, key, authorization, cookie, session, email) is written

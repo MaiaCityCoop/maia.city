@@ -1,6 +1,6 @@
 <script lang="ts">
-	// I-232: the images of a chat message as thumbnails; while one is being written, each can be
-	// removed. Stored images are read the one way (BlobImage, I-284), as the artifact view does.
+	// The images of a chat message as thumbnails; while one is being written, each can be
+	// removed. Stored images are read the one way (BlobImage), as the artifact view does.
 	import BlobImage from './BlobImage.svelte';
 	import Icon from './Icon.svelte';
 	import type { Attached } from './maia-images';
@@ -60,7 +60,7 @@
 		object-fit: cover;
 		background: var(--sand);
 	}
-	/* I-283: a round x in the thumbnail's corner. */
+	/* A round x in the thumbnail's corner. */
 	button {
 		position: absolute;
 		top: 0.2rem;

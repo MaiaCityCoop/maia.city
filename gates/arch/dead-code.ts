@@ -1,4 +1,4 @@
-// I-208 (dead code, families 1 and 2 of the verification ladder): code nothing reaches is code
+// dead code, families 1 and 2 of the verification ladder: code nothing reaches is code
 // someone still reads, updates and trusts. Counts, in api, src, scripts and mods:
 //   - an export whose name appears in no other file and nowhere else in its own file;
 //   - a source file whose path or name no other file (code, package.json, configs, workflows) names.
@@ -33,7 +33,7 @@ for (const f of sources) {
 	const base = stem.split('/').pop() ?? stem;
 	const named = new RegExp(`['"\`/]${esc(base)}(\\.(ts|tsx|svelte|js))?['"\`]|${esc(stem)}`);
 	if (!elsewhere(f, named)) {
-		found.push(`${f} is reached from nowhere: delete it, or import or run it (I-208).`);
+		found.push(`${f} is reached from nowhere: delete it, or import or run it.`);
 		continue;
 	}
 	for (const m of src.matchAll(
@@ -45,7 +45,7 @@ for (const f of sources) {
 		if (elsewhere(f, new RegExp(`\\b${esc(name)}\\b`)) || (src.match(word)?.length ?? 0) > 1)
 			continue;
 		found.push(
-			`${f}:${src.slice(0, m.index).split('\n').length + (m[1]?.split('\n').length ?? 1) - 1} exports ${name}, which nothing uses: delete it, or say why in a "kept:" doc comment (I-208).`
+			`${f}:${src.slice(0, m.index).split('\n').length + (m[1]?.split('\n').length ?? 1) - 1} exports ${name}, which nothing uses: delete it, or say why in a "kept:" doc comment.`
 		);
 	}
 }

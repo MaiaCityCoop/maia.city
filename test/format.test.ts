@@ -1,4 +1,4 @@
-// I-326: the one formatter (src/lib/format.ts).
+// The one formatter (src/lib/format.ts).
 import { expect, test } from 'bun:test';
 import * as f from '../src/lib/format';
 
@@ -15,7 +15,6 @@ test('stamps, days and clocks read the ISO string as written (UTC)', () => {
 	expect(f.stamp('2026-12-10T09:05:33.120Z')).toBe('2026-12-10 09:05');
 	expect(f.day('2026-12-10T09:05:33Z')).toBe('2026-12-10');
 	expect(f.clock('2026-12-10T09:05:33Z')).toBe('09:05');
-	expect(f.monthDay('2026-10-30T23:59:00Z')).toBe('Oct 30');
 	// ICU joins date and time with ', ' or ' at ' depending on its version
 	expect(f.longStamp('2026-10-30T09:20:00Z')).toMatch(/^Friday, October 30(,| at) 9:20 AM UTC$/);
 });

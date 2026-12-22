@@ -1,4 +1,4 @@
-// I-386: proves gates/arch/legacy-paths on a throwaway tree: it counts an op alias and a
+// Proves gates/arch/legacy-paths on a throwaway tree: it counts an op alias and a
 // production call of a test setter, and not the allowed forms beside them (a test's call, the
 // setter's own module, the PGlite boot).
 import { expect, test } from 'bun:test';

@@ -1,4 +1,4 @@
-// G (I-158) The Dashboard is a composed bento grid. Samuel 2026-12-08: the I-154 tiles were too
+// The Dashboard is a composed bento grid. Samuel 2026-12-08: the earlier tiles were too
 // small, plain and uniform, the old game home's cards too large. A hybrid: cards in three sizes
 // (feature 2x2, wide 2x1, small 1x1) set per app in the app registry, never placed by hand in the
 // page; each card with the same parts (group as eyebrow, title, one line, live figure, arrow, one
@@ -7,12 +7,45 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { APPS, BENTO, appsFor, pack, span } from '../src/lib/apps';
+import { APPS, type AppSize, BENTO, appsFor, span } from '../src/lib/apps';
 
 const root = new URL('../', import.meta.url).pathname;
 const dash = readFileSync(join(root, 'src/lib/Dashboard.svelte'), 'utf8');
 const markup = dash.slice(dash.indexOf('</script>'), dash.indexOf('<style>'));
 const css = dash.slice(dash.indexOf('<style>'));
+
+/**
+ * Places the cards as CSS grid's sparse auto-placement does (row by row, each card at the first
+ * cell it fits at or after the previous one) and returns the rows used and the empty cells left
+ * inside them. A composed grid has none.
+ */
+function pack(sizes: readonly AppSize[], columns: number): { rows: number; holes: number } {
+	const filled: boolean[][] = [];
+	const free = (r: number, c: number) => !filled[r]?.[c];
+	const fits = (r: number, c: number, s: { cols: number; rows: number }) => {
+		if (c + s.cols > columns) return false;
+		for (let dr = 0; dr < s.rows; dr++)
+			for (let dc = 0; dc < s.cols; dc++) if (!free(r + dr, c + dc)) return false;
+		return true;
+	};
+	let cursor = 0;
+	for (const size of sizes) {
+		const s = span(size, columns);
+		let at = cursor;
+		while (!fits(Math.floor(at / columns), at % columns, s)) at++;
+		const r = Math.floor(at / columns);
+		const c = at % columns;
+		for (let dr = 0; dr < s.rows; dr++) {
+			filled[r + dr] ??= [];
+			for (let dc = 0; dc < s.cols; dc++) filled[r + dr][c + dc] = true;
+		}
+		cursor = at + s.cols;
+	}
+	const rows = filled.length;
+	let holes = 0;
+	for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) if (free(r, c)) holes++;
+	return { rows, holes };
+}
 
 test('the packing sees holes when there are some', () => {
 	expect(pack(['small'], 4)).toEqual({ rows: 1, holes: 3 });

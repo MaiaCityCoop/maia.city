@@ -1,4 +1,4 @@
-// G (I-304) Live trusts only live. Found 2026-12-10: every environment shared the token audience
+// Live trusts only live. Found 2026-12-10: every environment shared the token audience
 // 'maia-city', so a live admin's token on next (which runs main's unsigned code) could be replayed
 // on live, and live's release.sign accepted a passkey assertion made on next.maia.city. Now each
 // environment has its own audience; a session on the account system is bound at sign-in to the

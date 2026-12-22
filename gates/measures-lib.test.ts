@@ -1,5 +1,5 @@
 import { setupViolations } from '../test/helpers/measure';
-// I-330 (slice 1 of I-311): a measure in gates/arch lists and reads the repository through
+// A measure in gates/arch lists and reads the repository through
 // gates/arch/lib.ts, not with its own walk. Pins:
 //   - the measures this slice moved import lib.ts and list no files themselves (no readdirSync,
 //     ls-files or new Glob), so the next copy of a walk is a red gate, not a review comment;
@@ -7,7 +7,7 @@ import { setupViolations } from '../test/helpers/measure';
 //     root that starts with a dot or is node_modules, as the walks did, and walks a tree outside
 //     git (where a measure's own test plants its files);
 //   - report() prints each finding on stderr and the count on stdout;
-//   - G-352's measure (gates/arch/test-setup-copies.ts, committed here byte for byte) counts what
+//   - the measure (gates/arch/test-setup-copies.ts, committed here byte for byte) counts what
 //     it names.
 import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

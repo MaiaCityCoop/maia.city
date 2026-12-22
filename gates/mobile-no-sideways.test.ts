@@ -1,7 +1,7 @@
-// G (I-104) No view pans sideways on a phone, and progress is a line. Samuel, 2026-12-08, on an
+// No view pans sideways on a phone, and progress is a line. Samuel, 2026-12-08, on an
 // iPhone: after scrolling down a page could be panned left and right (the nav tabs and the content
 // were wider than the screen). Every route is drawn inside one container that is never wider than
-// the screen and clips sideways overflow; there are no nav tabs to widen it (I-154: the Dashboard's
+// the screen and clips sideways overflow; there are no nav tabs to widen it (the Dashboard's
 // tiles wrap); progress is one line component. The e2e run checks every view at 390 px, at the
 // top and scrolled to the bottom; this gate fails when a view bypasses the container.
 import { expect, test } from 'bun:test';
@@ -46,7 +46,7 @@ test('the container is never wider than the screen and clips sideways overflow',
 });
 
 test('no tab bar widens the page; the Dashboard tiles wrap to the screen', () => {
-	// I-154: the header tabs are gone; the tiles sit in a grid that fits as many as the width holds.
+	// The header tabs are gone; the tiles sit in a grid that fits as many as the width holds.
 	expect(markup(read('src/routes/+page.svelte'))).not.toMatch(/<nav\b/);
 	const css = style(read('src/lib/Dashboard.svelte'));
 	expect(css).toMatch(/\n\t\.grid\s*\{[^}]*repeat\(auto-fill, minmax\(min\([^)]+\), 1fr\)\)/);

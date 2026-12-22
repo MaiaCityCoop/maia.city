@@ -1,4 +1,4 @@
-// G (I-382) Fail closed in production. Found 2026-12-10: a deployed process without NEON_BRANCH
+// Fail closed in production. Found 2026-12-10: a deployed process without NEON_BRANCH
 // acted as localhost (local audience, localhost origins, codes kept, seeded data); the test knobs
 // APP_ORIGIN, RP_ID, AUTH_URL and AUTH_MODE worked on any database; and a missing Zernio key or
 // Postmark token swapped in a fake that reported success. Now a deployed process (the function,

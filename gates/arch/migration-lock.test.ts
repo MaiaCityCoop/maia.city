@@ -1,4 +1,4 @@
-// G (I-27, I-65) Migrations are append-only. Every migration's hash is locked and never changes,
+// Migrations are append-only. Every migration's hash is locked and never changes,
 // none disappears and every file is locked. The numbered ones (0001..) keep their frozen lock in
 // db/migrations/lock.json and stay without gaps; new ones are named by their UTC time
 // (<yyyymmddhhmmss>_slug.sql) and lock themselves in db/migrations/lock/<scope>/<file>.blake3,

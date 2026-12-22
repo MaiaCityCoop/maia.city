@@ -1,4 +1,4 @@
-// I-317: every flow as one graph of typed nodes, built from what runs (actor.flows: the declarations
+// Every flow as one graph of typed nodes, built from what runs (actor.flows: the declarations
 // and the one trace) and laid out by our own small layered layout, left to right:
 //   triggers (the messages a kind accepts) -> the actor, framed with its states by depth from its
 //   initial state -> its operation (the handler and the effects it emits) -> the outbox (where
@@ -8,7 +8,7 @@
 import { duration } from '../format';
 import type { Story } from './story';
 
-/** One actor kind as actor.flows answers it (I-263, I-317). */
+/** One actor kind as actor.flows answers it. */
 export type Lane = {
 	kind: string;
 	description: string;
@@ -29,9 +29,9 @@ export type Lane = {
 		}[];
 		edges: { from: string; to: string; taken: number }[];
 	};
-	/** I-369: subjects named (I-xxx and title for an intent), the key when nothing names them. */
+	/** Subjects named (I-xxx and title for an intent), the key when nothing names them. */
 	subjects: { subject: string; key: string; label?: string | null; state: string; at: string }[];
-	/** I-369: the round trip as the kind declares it; null for a kind that tells none. */
+	/** The round trip as the kind declares it; null for a kind that tells none. */
 	story?: Story | null;
 };
 /** The outbox as actor.flows answers it: per adapter its writes, budget and rows waiting. */
@@ -74,7 +74,7 @@ export type FlowNode = {
 	initial?: boolean;
 	/** A state's numbers: instances in it now, failed and waiting messages. */
 	stats?: { instances: number; failed: number; waiting: number };
-	/** I-369, a story's step: the actor states it stands for (none: only the trace records it). */
+	/** A story's step: the actor states it stands for (none: only the trace records it). */
 	states?: string[];
 	/** The plumbing under a step: the adapter, its budget, what waits. */
 	note?: string;
@@ -93,7 +93,7 @@ export type FlowEdge = {
 	active?: boolean;
 	/** An answer coming back against the flow, drawn faint. */
 	back?: boolean;
-	/** I-369: a loop back in a story, drawn under the steps. */
+	/** A loop back in a story, drawn under the steps. */
 	loop?: boolean;
 	/** What starts the step it leads to: a person, an event or the schedule. */
 	when?: 'person' | 'event' | 'schedule';
@@ -346,10 +346,6 @@ export function graphOf(input: Lane[], outbox: Outbox): Graph {
 	edges.push(...rest.edges);
 	return { nodes, edges, bounds: boundsOf(nodes) };
 }
-
-/** Stable between loads: the drawing does not depend on the order the flows come in. */
-export const layoutStable = (lanes: Lane[], outbox: Outbox) =>
-	JSON.stringify(graphOf(lanes, outbox)) === JSON.stringify(graphOf([...lanes].reverse(), outbox));
 
 /**
  * Where an edge leaves and arrives: the source's right side, the target's left side. A message

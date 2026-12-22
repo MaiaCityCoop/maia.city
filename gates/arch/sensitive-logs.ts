@@ -1,4 +1,4 @@
-// I-178 (rule 18 of I-175): logs never carry credentials or personal data. Counts console.* calls
+// Logs never carry credentials or personal data. Counts console.* calls
 // in api, scripts and mods whose logged values (the code, not the words of a string) name a
 // sensitive field: a token, secret, password, key, authorization or cookie header, a session, or
 // an email address. Log the event and an id instead (user id, mail id), never the value itself.
@@ -39,7 +39,7 @@ for (const f of files('api', 'scripts', 'mods')) {
 		if (!hit) continue;
 		count++;
 		console.error(
-			`${f}:${src.slice(0, c.at).split('\n').length} logs ${hit[0]}: log the event and an id, never a credential or personal value (rule 18, I-175).`
+			`${f}:${src.slice(0, c.at).split('\n').length} logs ${hit[0]}: log the event and an id, never a credential or personal value (rule 18).`
 		);
 	}
 }

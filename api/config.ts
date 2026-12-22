@@ -21,8 +21,8 @@ export { LIVE_API_URL, LIVE_ORIGIN, NEXT_API_URL, STAGING_ORIGIN };
 export const LOCAL_API_URL = 'http://localhost:8787';
 
 /**
- * I-188: the one reader of the environment (G-217). Secrets are not read here but through
- * api/services (credential), which is the only caller for a secret's name (G-221).
+ * The one reader of the environment. Secrets are not read here but through
+ * api/services (credential), which is the only caller for a secret's name.
  */
 export const readEnv = (name: string): string | undefined => process.env[name];
 
@@ -37,7 +37,7 @@ function apiUrl(): string {
 	return `https://${required('NEON_BRANCH_ID')}-api${required('NEON_FUNCTION_HOST_SUFFIX')}`;
 }
 
-/** Local runs (PGlite) only: a deployed process must name its branch (api/boot.ts, I-382). */
+/** Local runs (PGlite) only: a deployed process must name its branch (api/boot.ts). */
 const env = process.env.NEON_BRANCH ?? 'localhost';
 const self = apiUrl();
 const isAccountSystem = process.env.AUTH_MODE === 'provider' || env === 'live';
@@ -47,7 +47,7 @@ export const isPglite = () => env === 'localhost' && process.env.MAIA_DB === 'pg
 const isLocal = env === 'localhost';
 
 /**
- * I-382: settings that exist for local tests (a local account system, its page and passkey RP, a
+ * Settings that exist for local tests (a local account system, its page and passkey RP, a
  * PGlite database). A deployed process refuses to start with any of them set.
  */
 const TEST_SETTINGS = ['APP_ORIGIN', 'RP_ID', 'AUTH_URL', 'AUTH_MODE', 'MAIA_DB'] as const;
@@ -73,7 +73,7 @@ export const config = {
 	apiUrl: self,
 	isAccountSystem,
 	/**
-	 * I-465: roles are granted on live, with a passkey, and every deployed environment takes them from
+	 * Roles are granted on live, with a passkey, and every deployed environment takes them from
 	 * there. Only a localhost run may set its own: its database is a throwaway on the developer's own
 	 * machine, and no passkey of maia.city works on its page.
 	 */
@@ -94,14 +94,14 @@ export const config = {
 			: origin === STAGING_ORIGIN || (isLocal && isLocalOrigin(origin))),
 	/** Pages where sign-in passkey ceremonies run (localhost only in local tests). */
 	passkeyOrigins: passkeyOriginsFor(process.env.APP_ORIGIN),
-	/** I-304: the one page a release signature may come from: live's own. */
+	/** The one page a release signature may come from: live's own. */
 	signOrigins: signOriginsFor(process.env.APP_ORIGIN),
-	/** I-304: the audience this environment's browser tokens must carry; no other is accepted. */
+	/** The audience this environment's browser tokens must carry; no other is accepted. */
 	audience: audienceFor(env),
 	rpID: process.env.RP_ID ?? RP_ID,
 	/** The live app, where agents sign in (/login/) and approve access (/consent/). */
 	appOrigin: process.env.APP_ORIGIN ?? LIVE_ORIGIN,
-	/** I-146: where this environment's own app is opened (links in mails). */
+	/** Where this environment's own app is opened (links in mails). */
 	siteOrigin:
 		env === 'live'
 			? LIVE_ORIGIN
@@ -111,16 +111,16 @@ export const config = {
 	/** This environment's MCP URL: the audience its agent tokens must carry. */
 	mcpUrl: `${self}/mcp`,
 	bucket: 'data',
-	/** The deployed commit (I-9), set by the deploy: an intent is live once live serves it. */
+	/** The deployed commit, set by the deploy: an intent is live once live serves it. */
 	get commit(): string | null {
 		return process.env.MAIA_COMMIT ?? null;
 	},
-	/** I-219: the sha256 of the API bundle this function runs, attested by the deploy that built it. */
+	/** The sha256 of the API bundle this function runs, attested by the deploy that built it. */
 	get bundle(): string | null {
 		return process.env.MAIA_BUNDLE ?? null;
 	},
 	/**
-	 * I-133, I-150: Polar. next holds the sandbox org's key, live the production org's; without a key
+	 * Polar. next holds the sandbox org's key, live the production org's; without a key
 	 * there is no billing. A deployed process with a key names its server and organisation or
 	 * refuses to start (polarProblems). Only a local run defaults to the sandbox.
 	 */
@@ -129,26 +129,26 @@ export const config = {
 		environment: polarServer(process.env.POLAR_SERVER) ?? (isLocal ? 'sandbox' : null)
 	},
 	/**
-	 * I-146: mail through Postmark (codes, invites, level mails). The server token is read from
+	 * Mail through Postmark (codes, invites, level mails). The server token is read from
 	 * Postmark by CI at deploy (live and next) and never committed; without it mail stays in an
 	 * in-process outbox (api/mail).
 	 */
 	mail: {
 		from: 'Maia City <hello@maia.city>',
 		/**
-		 * I-148: whether the stored copy of a mail keeps its one-time code. Live redacts it; next
+		 * Whether the stored copy of a mail keeps its one-time code. Live redacts it; next
 		 * sends through Postmark's sandbox, which never delivers, so testers read the code there.
 		 */
 		keepCodes: env !== 'live'
 	},
-	/** avenMAIA's model behind RedPill's attested gateway (I-29). The key is set on live only. */
+	/** avenMAIA's model behind RedPill's attested gateway. The key is set on live only. */
 	ai: {
 		baseUrl: process.env.REDPILL_BASE_URL ?? 'https://tee.redpill.ai/v1',
 		model: process.env.AVENMAIA_MODEL ?? 'phala/qwen4-35b-a3b-uncensored',
-		/** Asked when the first is at capacity (I-121): also served in RedPill's TEE. */
+		/** Asked when the first is at capacity: also served in RedPill's TEE. */
 		fallbackModel: process.env.AVENMAIA_FALLBACK_MODEL ?? 'phala/qwen3.8-27b-uncensored',
 		/**
-		 * I-182 (rule 59): what a chat model costs, USD per million tokens read and written, from
+		 * rule 59: what a chat model costs, USD per million tokens read and written, from
 		 * RedPill's model list (api.redpill.ai/v1/models, 2026-12-09). A model without a price is
 		 * recorded with no cost.
 		 */
@@ -157,7 +157,7 @@ export const config = {
 			'phala/qwen3.8-27b-uncensored': { input: 0.3, output: 1.5 }
 		} as Record<string, { input: number; output: number }>,
 		/**
-		 * I-182 (rules 54, 55): each loop's limits. avenMAIA's turn: 8 rounds of tool calls and
+		 * rules 54, 55: each loop's limits. avenMAIA's turn: 8 rounds of tool calls and
 		 * 600k tokens (her window is 100k a call, so it binds only on a turn that keeps a full window
 		 * for six rounds). An artifact's write-up: one call, its 48k-character original and answer.
 		 */
@@ -167,7 +167,7 @@ export const config = {
 		}
 	},
 	/**
-	 * I-128: publishing through Zernio. The key and the webhook secret are set on live only; without
+	 * Publishing through Zernio. The key and the webhook secret are set on live only; without
 	 * the key every environment publishes to a fake that never leaves the process.
 	 */
 	zernio: {
@@ -179,13 +179,13 @@ export const config = {
 		timezone: 'Europe/Berlin'
 	},
 	/**
-	 * I-169: transcripts of public YouTube videos that are not on our channel, from Supadata's
+	 * Transcripts of public YouTube videos that are not on our channel, from Supadata's
 	 * free plan. The key is set on live only; without it such a video is kept as partial.
 	 */
 	supadata: {
 		baseUrl: 'https://api.supadata.ai/v1'
 	},
-	/** I-211: under bun test, a broken invariant throws; while serving it is logged and counted. */
+	/** Under bun test, a broken invariant throws; while serving it is logged and counted. */
 	strictInvariants: process.env.NODE_ENV === 'test'
 };
 

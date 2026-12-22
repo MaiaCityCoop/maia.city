@@ -1,4 +1,4 @@
-// I-184 (rule 38 of I-175): an icon is drawn once, in src/lib/Icon.svelte. Counts every inline <svg>
+// An icon is drawn once, in src/lib/Icon.svelte. Counts every inline <svg>
 // in a .svelte file other than Icon.svelte and Logo.svelte whose viewBox is a fixed string: a fixed
 // box is a drawn icon. Charts and scenes size their box from data ({...}) and are not counted.
 // Add the icon to Icon.svelte and use <Icon name="..." />. Must be 0.

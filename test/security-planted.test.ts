@@ -1,5 +1,5 @@
-// I-451: security gates seen failing. Each case plants what a gate must catch: the key formats this
-// city holds (G-210), RedPill serving whose attestation does not verify (G-154), and a link into
+// Security gates seen failing. Each case plants what a gate must catch: the key formats this
+// city holds, RedPill serving whose attestation does not verify, and a link into
 // the private network for every service there is, so a new service is covered without an edit here.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { on } from './helpers/measure';

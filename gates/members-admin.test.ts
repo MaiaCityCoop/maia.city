@@ -1,12 +1,12 @@
-// G (I-165) The admin Members page: every account, its level, an Invite button and the role
+// The admin Members page: every account, its level, an Invite button and the role
 // select, and never fewer than one admin. Decided with Samuel 2026-12-08: an explicit exception to
-// the agent-driven UI (G-5) for exactly these two controls on this admin-only page; the Test upload
+// the agent-driven UI for exactly these two controls on this admin-only page; the Test upload
 // button goes. Seen on live the same day: Members listed only Samuel while a traveler 'Bobo' had
 // an account, because members.list read only the environment's member rows (written when a person
 // calls the API) and not live's accounts. On live (the account system) it now lists every account.
 // The role op refuses any change that would leave no admin (last_admin), whoever calls it, and
 // every invite and role change writes a member_audit record (who, what, when).
-// I-305: a role change is a person's act: an agent, whoever it acts for, is refused, and on live a
+// A role change is a person's act: an agent, whoever it acts for, is refused, and on live a
 // person's change needs a passkey step-up (gates/grants-access.test.ts holds the step-up itself).
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
@@ -40,7 +40,7 @@ async function onLive(name: string, input: object, user: object = ada) {
 test('the last admin can never be demoted, whoever calls it', async () => {
 	await member('u-only', 'traveler', 'admin');
 	await member('u-other', 'traveler');
-	// Ada is an admin agent: she never changes a role, whoever she acts for (I-305).
+	// Ada is an admin agent: she never changes a role, whoever she acts for.
 	await expect(run('members.set_role', { id: 'u-other', role: 'admin' })).rejects.toMatchObject({
 		status: 403
 	});
@@ -86,7 +86,7 @@ test('on live it lists every account, also one that never called the API, and ke
 	await expect(
 		onLive('members.set_role', { id: 'u-sam', role: 'traveler' }, { ...sam, id: 'u-x' })
 	).rejects.toThrow('last_admin');
-	// On live a change needs the person's passkey step-up (I-305); without it nothing changes.
+	// On live a change needs the person's passkey step-up; without it nothing changes.
 	await expect(onLive('members.set_role', { id: 'u-bobo', role: 'admin' }, sam)).rejects.toThrow(
 		'step_up_required'
 	);
@@ -119,7 +119,7 @@ test('non-admins get 403 on both member ops and the page is not theirs', async (
 	expect(appsFor('admin').map((a) => a.view)).toContain('members');
 });
 
-test('no Test upload; G-5 names exactly the Invite button and the role select', () => {
+test('no Test upload; the no-inputs rule names exactly the Invite button and the role select', () => {
 	const page = readFileSync('src/lib/Members.svelte', 'utf8');
 	expect(existsSync('src/lib/TestUpload.svelte')).toBe(false);
 	expect(page).not.toMatch(/TestUpload|test-upload|type="file"/);

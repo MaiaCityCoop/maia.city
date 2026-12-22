@@ -1,5 +1,5 @@
-// G (I-262) Mail runs on actors: every mail flow a mail actor, its delay a timer, Postmark's events
-// as messages. Mail is the first real flow on the engine (I-261), so it proves it end to end:
+// Mail runs on actors: every mail flow a mail actor, its delay a timer, Postmark's events
+// as messages. Mail is the first real flow on the engine, so it proves it end to end:
 //   - every flow of api/mail/flows.ts is an actor kind mail.<flow> the engine runs, declared as plain
 //     data (states, transitions, messages, the postmark adapter) and shown by mail.flows;
 //   - a flow's trigger is a request message checked by its guards (a valid address, the template's
@@ -206,13 +206,13 @@ test('no mail is sent outside an actor: callers trigger flows, only the adapter 
 	for (const f of files('api')) {
 		const src = read(f);
 		if (f !== 'api/mail/index.ts') expect(src, f).not.toMatch(/\.sendEmail\(|new ServerClient\(/);
-		// I-325: the outbox's postmark adapter is the one place a mail is delivered.
+		// The outbox's postmark adapter is the one place a mail is delivered.
 		if (f !== 'api/outbox/postmark.ts') expect(src, f).not.toMatch(/(?<!function )\bdeliverMail\(/);
 		expect(src, f).not.toMatch(/\bsendMail\(/);
 	}
 	expect(read('api/ops/onboarding.ts')).toMatch(/startMail\(\s*ctx,\s*'level-2'/);
 	expect(read('api/ops/onboarding.ts')).toMatch(/startMail\(\s*ctx,\s*'invite'/);
-	// I-335: the account system asks for the code mail through the op mail.code.
+	// The account system asks for the code mail through the op mail.code.
 	expect(read('api/onboarding/account.ts')).toMatch(/runSystem\('accounts', 'mail\.code'/);
 	expect(read('api/ops/mail-flows.ts')).toMatch(/startMail\([^;]*'email-code'/);
 });

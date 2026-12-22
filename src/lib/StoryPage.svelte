@@ -2,9 +2,9 @@
 	import Card from './brand/Card.svelte';
 	import Button from './brand/Button.svelte';
 	import { localStamp } from './format';
-	// I-127: one story and its posts: what each would say, where, its state and planned time, its
+	// One story and its posts: what each would say, where, its state and planned time, its
 	// link once posted and its failure. The only thing a person does here is approve, one post or
-	// all that wait, with buttons (G-5); agents draft and edit through MCP.
+	// all that wait, with buttons; agents draft and edit through MCP.
 	import { action, op, query } from './data.svelte';
 	import Markdown from './Markdown.svelte';
 	import ProgressBar from './ProgressBar.svelte';
@@ -28,7 +28,7 @@
 	const waiting = $derived(story ? v.waiting(story.posts) : []);
 	const when = (iso: string | null) => (iso ? localStamp(iso) : 'No time set');
 
-	// I-196: the story's title is the top bar; where it stands the right aside.
+	// The story's title is the top bar; where it stands the right aside.
 	useShell(() => ({
 		title: story?.title ?? 'Story',
 		back: { to: 'stories', onclick: onClose },

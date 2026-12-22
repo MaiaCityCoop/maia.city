@@ -1,15 +1,15 @@
-// G (I-139) The app is called Stories, and every view in the nav has its Dashboard card. Samuel
+// The app is called Stories, and every view in the nav has its Dashboard card. Samuel
 // 2026-12-08: "Not content". Wherever a person or agent sees it, the stories app is 'Stories': the
 // nav, the back button, the Dashboard card, the route (?v=stories; an old ?v=content link still
-// lands there) and the MCP operations (stories.*; I-386: the content.* aliases, kept for a
+// lands there) and the MCP operations (stories.*; the content.* aliases, kept for a
 // release after the rename, are gone). The Dashboard has a card for every view the nav
 // offers, so a new view cannot ship without one; the Stories card counts stories by column and the
 // posts that are live.
-// I-143: #325 landed as a merge commit, so this gate never activated; it is proposed again and
+// #325 landed as a merge commit, so this gate never activated; it is proposed again and
 // lands through the pipeline with its own squash-merged PR.
-// I-154: the tab bar is gone; the apps are listed once in src/lib/apps.ts, and the Dashboard draws
+// The tab bar is gone; the apps are listed once in src/lib/apps.ts, and the Dashboard draws
 // its tiles from that list, so 'the nav' here is that registry; a tile has one count line.
-// I-158: a card shows its group and one line from the registry.
+// A card shows its group and one line from the registry.
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,7 +17,6 @@ import { ada, useApp } from '../test/helpers/app';
 import { APPS } from '../src/lib/apps';
 import { BACK } from '../src/lib/back';
 import { COLUMNS } from '../api/shared';
-import { readStoriesRoute } from '../src/lib/stories-view';
 import { canonicalView } from '../src/lib/views';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -31,7 +30,7 @@ const CONTENT = /\bContent\b/;
 const { run } = useApp('stories-name');
 const person = { ...ada, id: 'u-sam', name: 'Sam', agent: false, client: undefined };
 
-/** The apps the Dashboard offers, and their titles (I-154: the registry replaced the tab bar). */
+/** The apps the Dashboard offers, and their titles (the registry replaced the tab bar). */
 function navViews() {
 	return APPS.map((a) => ({ view: a.view as string, label: a.title }));
 }
@@ -53,8 +52,6 @@ test('the app is Stories in the registry, the back button, the card and the rout
 	expect(BACK).toHaveProperty('stories', 'Back to Stories');
 	for (const label of Object.values(BACK)) expect(label).not.toMatch(CONTENT);
 	// The route, and an old link to the Content view, which lands on Stories.
-	expect(readStoriesRoute('?v=stories&c=abc')).toEqual({ story: 'abc' });
-	expect(readStoriesRoute('?v=content&c=abc')).toEqual({ story: 'abc' });
 	expect(canonicalView('content')).toBe('stories');
 	expect(canonicalView('stories')).toBe('stories');
 	expect(canonicalView('inbox')).toBe('inbox');
@@ -110,7 +107,7 @@ test('the Stories card counts stories by column and the posts that are live', as
 	expect(s.stories.columns.story).toBe(2);
 	expect(s.stories.columns.approval).toBe(1);
 	expect(s.stories.posted).toBe(0);
-	// I-154: the tile is compact: one count line, the stories over all columns and the live posts.
+	// The tile is compact: one count line, the stories over all columns and the live posts.
 	const tile = read('src/lib/Dashboard.svelte');
 	expect(tile).toMatch(/sum\(s\.stories\.columns\)/);
 	expect(tile).toMatch(/s\.stories\.posted/);

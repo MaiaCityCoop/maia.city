@@ -1,9 +1,9 @@
-// G-5 (global) Read-only views have no input fields. Metric: counts <input>, <textarea>,
+// (global) Read-only views have no input fields. Metric: counts <input>, <textarea>,
 // <select> and contenteditable in the app's views; sign-in, consent, the admin Members page,
-// the avenMAIA chat (I-30, the one place to talk to the orchestrator), the level 2 email
-// and code step (src/lib/EmailLevel.svelte, I-146: Samuel 2026-12-08, auth like sign-in) and the
-// profile page's one rename field (src/lib/RenameField.svelte, I-236: Samuel 2026-12-09, rename
-// yourself and your passkeys) and the inbox's one search field (src/lib/MailSearch.svelte, I-370:
+// the avenMAIA chat (the one place to talk to the orchestrator), the level 2 email
+// and code step (src/lib/EmailLevel.svelte, Samuel 2026-12-08, auth like sign-in) and the
+// profile page's one rename field (src/lib/RenameField.svelte, Samuel 2026-12-09, rename
+// yourself and your passkeys) and the inbox's one search field (src/lib/MailSearch.svelte:
 // Samuel 2026-12-10, no inputs other than search) are the only places allowed to take input.
 // The rule is == 0.
 import { files, text } from './arch/lib';

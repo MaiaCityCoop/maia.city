@@ -1,6 +1,6 @@
-// I-169: the one way an adapter reads a link. A pasted URL is fetched by our server, so it may
+// The one way an adapter reads a link. A pasted URL is fetched by our server, so it may
 // only reach the public internet: egress('web') checks every address it dials and every redirect
-// (I-307, api/services/address.ts); here, 10 s and 5 MB at most. Tests inject a fake, so
+// (api/services/address.ts); here, 10 s and 5 MB at most. Tests inject a fake, so
 // no test touches the network.
 import { egress, NotPublic } from '../services';
 

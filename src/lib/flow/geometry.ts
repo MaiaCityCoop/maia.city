@@ -1,4 +1,4 @@
-// I-317: the canvas math the flow view needs, kept from Svelte Flow's ideas (@xyflow/system, MIT)
+// The canvas math the flow view needs, kept from Svelte Flow's ideas (@xyflow/system, MIT)
 // and nothing more: one viewport transform shared by the node layer and the edge layer, a bezier
 // between two handles, fit view, zoom around a point, and the part of the graph the screen shows
 // (the minimap's rectangle). Pure functions, tested by gates/flow-canvas.test.ts.
@@ -58,7 +58,7 @@ export function visible(v: View, width: number, height: number): Rect {
 }
 
 /**
- * I-369: a story's loop back, from under its source to under its target: a curve that dips below
+ * A story's loop back, from under its source to under its target: a curve that dips below
  * both, its label at the lowest point.
  */
 export function loop(sx: number, sy: number, tx: number, ty: number, dip = 28) {

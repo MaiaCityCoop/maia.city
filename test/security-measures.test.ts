@@ -1,4 +1,4 @@
-// I-178: the security measures of I-175's first slice see what they claim to see. Each measure is run
+// The security measures see what they claim to see. Each measure is run
 // on a throwaway tree holding one violation per shape it counts (it must find every one, with file
 // and line) and the safe forms next to them (it must find none of those), then on this repository.
 import { describe, expect, test } from 'bun:test';
@@ -151,6 +151,6 @@ describe('rule 17: outside data is checked by a schema', () => {
 		expect(r.log).toContain('api/routes/x.ts:1 casts parsed JSON');
 		expect(r.log).toContain('api/routes/x.ts:3 uses a request body');
 	});
-	test('this repository has none (locked at 0 by I-244)', () =>
+	test('this repository has none (locked at 0)', () =>
 		expect(measure('unchecked-input').count).toBe(0));
 });

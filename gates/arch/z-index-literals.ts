@@ -1,4 +1,4 @@
-// I-184 (rule 36 of I-175): stacking comes from one scale. Counts every z-index in src that is not
+// Stacking comes from one scale. Counts every z-index in src that is not
 // var(--z-...), the layers declared in src/lib/brand/brand.css. Must be 0.
 import { frontend, report } from './frontend-files';
 

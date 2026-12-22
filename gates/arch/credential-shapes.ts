@@ -1,4 +1,4 @@
-// Shapes of credentials no file of this repository may hold (I-99, I-178): well-known keys, and a
+// Shapes of credentials no file of this repository may hold: well-known keys, and a
 // named assignment of a long value with a digit in it.
 const SECRETS = [
 	/-----BEGIN [A-Z ]*PRIVATE KEY-----/,

@@ -1,5 +1,5 @@
-// I-188: one door to every secret. credential() reads a secret at call time through the one env
-// reader and nothing else in api or src names or asks for one; the measure behind G-221 finds every
+// One door to every secret. credential() reads a secret at call time through the one env
+// reader and nothing else in api or src names or asks for one; the measure behind that rule finds every
 // way around that on a throwaway tree, and none in this repository.
 import { scannerCount } from './helpers/measure';
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -47,7 +47,7 @@ describe('credential(): the one door', () => {
 	});
 });
 
-describe('G-221: nothing goes around the door', () => {
+describe('Nothing goes around the door', () => {
 	test('a named secret, a stranger asking, a direct env read and a script naming a secret it does not own are each found', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'i188-'));
 		const files: Record<string, string> = {
@@ -71,7 +71,7 @@ describe('G-221: nothing goes around the door', () => {
 				writeFileSync(join(dir, path), text);
 			}
 			mkdirSync(join(dir, 'gates/arch'), { recursive: true });
-			// The measure and the lib it lists files with (I-330), beside the tree's own registry.
+			// The measure and the lib it lists files with, beside the tree's own registry.
 			for (const f of ['secrets-outside-gateway.ts', 'lib.ts'])
 				writeFileSync(
 					join(dir, 'gates/arch', f),

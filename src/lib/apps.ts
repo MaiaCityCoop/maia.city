@@ -1,6 +1,6 @@
-// I-154: one way in. There is no menu at the top: every app opens from its Dashboard card, and the
+// One way in. There is no menu at the top: every app opens from its Dashboard card, and the
 // nav pill's home button leads back to the Dashboard. This list is the one registry of the apps.
-// I-158: the Dashboard is a composed bento grid. Each app's size and group live here, not in the
+// The Dashboard is a composed bento grid. Each app's size and group live here, not in the
 // page: a feature card spans two columns (and two rows on the desktop grid), a wide one two
 // columns, a small one one; on one column every card is one row.
 // The order below is the reading order and is packed without holes at every grid width (BENTO).
@@ -123,45 +123,12 @@ export function span(size: AppSize, columns: number): { cols: number; rows: numb
 	return { cols: 1, rows: 1 };
 }
 
-/**
- * Places the cards as CSS grid's sparse auto-placement does (row by row, each card at the first
- * cell it fits at or after the previous one) and returns the rows used and the empty cells left
- * inside them. A composed grid has none.
- */
-export function pack(sizes: readonly AppSize[], columns: number): { rows: number; holes: number } {
-	const filled: boolean[][] = [];
-	const free = (r: number, c: number) => !filled[r]?.[c];
-	const fits = (r: number, c: number, s: { cols: number; rows: number }) => {
-		if (c + s.cols > columns) return false;
-		for (let dr = 0; dr < s.rows; dr++)
-			for (let dc = 0; dc < s.cols; dc++) if (!free(r + dr, c + dc)) return false;
-		return true;
-	};
-	let cursor = 0;
-	for (const size of sizes) {
-		const s = span(size, columns);
-		let at = cursor;
-		while (!fits(Math.floor(at / columns), at % columns, s)) at++;
-		const r = Math.floor(at / columns);
-		const c = at % columns;
-		for (let dr = 0; dr < s.rows; dr++) {
-			filled[r + dr] ??= [];
-			for (let dc = 0; dc < s.cols; dc++) filled[r + dr][c + dc] = true;
-		}
-		cursor = at + s.cols;
-	}
-	const rows = filled.length;
-	let holes = 0;
-	for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) if (free(r, c)) holes++;
-	return { rows, holes };
-}
-
-/** I-196: the views that are not apps, and the title the top bar shows on each. */
+/** The views that are not apps, and the title the top bar shows on each. */
 export const EXCEPTIONS = {
 	home: 'Maia City',
 	game: 'Game',
 	journey: 'Journey',
-	// I-236: your own account, for everyone signed in; reached from the account menu.
+	// Your own account, for everyone signed in; reached from the account menu.
 	profile: 'Profile'
 } as const;
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// I-196: the one sub-nav of an aside: tabs, rooms and filters alike. A heading, then one row per
+	// The one sub-nav of an aside: tabs, rooms and filters alike. A heading, then one row per
 	// choice with its count; the chosen one is marked. Picking one on a phone closes the drawer.
 	import AsideSection from './AsideSection.svelte';
 	import { shell } from './slots.svelte';

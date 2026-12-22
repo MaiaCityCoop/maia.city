@@ -1,4 +1,4 @@
-// G (I-275) One trace for every flow. The actor engine's steps are records of the one trace table,
+// One trace for every flow. The actor engine's steps are records of the one trace table,
 // never a second history beside it:
 //   - an actor step is a trace record (kind step) about its subject, with its structured fields
 //     (actor kind and key, message, from and to state, effects, sent, outcome, error, ms, attempt);

@@ -1,4 +1,4 @@
-// I-356: every plain op module, one line each, sorted by file. Adding a module adds its line in
+// Every plain op module, one line each, sorted by file. Adding a module adds its line in
 // its sorted place here and touches nothing else, so two branches that each add one merge cleanly
 // (unless both land between the same two lines). index.ts collects whatever this file exports.
 // A module whose ops need wrapping (fenced for agents, renamed) stays named in index.ts.

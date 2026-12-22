@@ -15,13 +15,13 @@
 	import AsideNav from './shell/AsideNav.svelte';
 	import { useShell } from './shell/slots.svelte';
 
-	// I-192: every artifact is a file we store or a link elsewhere; intents and PRs are not here.
+	// Every artifact is a file we store or a link elsewhere; intents and PRs are not here.
 	let { onOpen }: { onOpen: (id: string) => void } = $props();
 
 	const lib = query(() => op<LibraryArtifact[]>('artifact.library'));
 	const all = $derived(lib.value ?? []);
 	let group = $state<ArtifactGroup | 'all'>('all');
-	/** I-169: the source a link was read from (YouTube, Web), or every source. */
+	/** The source a link was read from (YouTube, Web), or every source. */
 	let subtype = $state<string | null>(null);
 
 	const GROUPS: { key: ArtifactGroup | 'all'; label: string }[] = [
@@ -48,7 +48,7 @@
 		)
 	);
 
-	// I-196: what to show is the left aside: by kind, then by source.
+	// What to show is the left aside: by kind, then by source.
 	useShell(() => ({ left: filters }));
 </script>
 
@@ -65,7 +65,7 @@
 			</span>
 		{/snippet}
 		<Card as="button" class="artifact" onclick={() => onOpen(r.id)}>
-			<!-- I-284: an image or a link with a picture shows its thumbnail; else the file tile. -->
+			<!-- An image or a link with a picture shows its thumbnail; else the file tile. -->
 			{#if r.thumbnail_hash}
 				<BlobImage
 					class="tile thumb radius-sm"

@@ -1,4 +1,4 @@
-// I-207: property tests for the pure kernel that decides access. Each property is
+// Property tests for the pure kernel that decides access. Each property is
 // checked on many generated cases from a seeded generator (MAIA_SEED, 1 by default), so a run is
 // the same everywhere and a failure names the seed and the case. No dependency: a 32-bit
 // mulberry generator is enough to explore these small input spaces.

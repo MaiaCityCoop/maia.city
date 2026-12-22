@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
-	// I-189: every identity (human, agent, coop) with the accounts it speaks from, and what it
-	// authored. Read-only like every view (G-5): linking an account, merging two identities or
+	// Every identity (human, agent, coop) with the accounts it speaks from, and what it
+	// authored. Read-only like every view: linking an account, merging two identities or
 	// splitting one off is asked of avenMAIA, who runs identity.link, identity.merge, identity.move.
 	import { op, query } from './data.svelte';
 	import { ago } from './format';
@@ -59,7 +59,7 @@
 	};
 	type Filter = IdentityKind | 'unclassified' | 'all';
 
-	// I-329: one query (data.svelte.ts): the identity when one is open, else the list.
+	// One query (data.svelte.ts): the identity when one is open, else the list.
 	const got = query<{ one?: Full; all?: Identity[] }>(async () =>
 		identity
 			? { one: await op<Full>('identity.get', { id: identity }) }
@@ -79,7 +79,7 @@
 	const matches = (i: Identity, f: Filter) =>
 		f === 'all' || (f === 'unclassified' ? !i.kind : i.kind === f);
 	const shown = $derived(all.filter((i) => matches(i, filter)));
-	// I-196: a person's name is the top bar and their facts the right aside; the list's kinds are the
+	// A person's name is the top bar and their facts the right aside; the list's kinds are the
 	// left aside; back is the bottom bar's.
 	useShell(() =>
 		identity

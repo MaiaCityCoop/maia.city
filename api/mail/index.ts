@@ -1,9 +1,9 @@
-// I-146: the one way Maia City sends mail, always through a named flow (./flows). I-262: a flow is
+// The one way Maia City sends mail, always through a named flow (./flows). A flow is
 // an actor (./actors); startMail is its trigger and the only way in. The actor's effect comes back
 // here through the postmark adapter of the one outbox (deliverMail): one POST to Postmark's HTTP API
-// through egress (I-398) where a server token is set (live and next, put there by CI at deploy); everywhere else an
+// through egress where a server token is set (live and next, put there by CI at deploy); everywhere else an
 // in-process outbox that never leaves the process, which tests read. Templates are code
-// (./templates). Never logs an address or a body. I-148: every mail sent is also kept in this
+// (./templates). Never logs an address or a body. Every mail sent is also kept in this
 // environment's mail_message, its one-time code redacted where config.mail.keepCodes is off (live).
 import { timingSafeEqual } from 'node:crypto';
 import { getAdapters } from '../adapters';
@@ -13,7 +13,7 @@ import type { OpContext } from '../ops/registry';
 import { kindOf } from './actors';
 
 export { kindOf };
-/** I-374: the flows and templates, for the mail.flows op. */
+/** The flows and templates, for the mail.flows op. */
 export { FLOWS, type FlowName, type FlowValues } from './flows';
 export { templates, type TemplateName, type Templates } from './templates';
 import { FLOWS, type FlowName, type FlowValues } from './flows';
@@ -131,7 +131,7 @@ export async function deliverMail(
 			postmarkId
 		});
 	const token = credential('postmark');
-	// I-382: off PGlite a mail without Postmark is an error (the outbox retries it), never kept
+	// Off PGlite a mail without Postmark is an error (the outbox retries it), never kept
 	// in the process and reported delivered.
 	if (!token && !isPglite())
 		throw new Error(`${SECRETS.postmark.env} is not set: mail cannot be sent`);
@@ -158,7 +158,7 @@ export async function deliverMail(
 }
 
 /**
- * I-148, I-308: Postmark's proof on its webhooks, the basic auth I-147's sync derived from this
+ * Postmark's proof on its webhooks, the basic auth the sync derived from this
  * environment's server token, compared in constant time; api/inbound.ts is its one caller.
  */
 export function isPostmark(header: string | undefined) {

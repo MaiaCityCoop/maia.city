@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
-	// I-370: the reading pane of the inbox. One mail whole: its subject, who sent it to whom and
+	// The reading pane of the inbox. One mail whole: its subject, who sent it to whom and
 	// when, its flow and status, the delivery events as a small timeline, attachments as chips and
-	// the text at a readable width. Read-only (I-148): a mail's HTML is never rendered, only its text.
+	// the text at a readable width. Read-only: a mail's HTML is never rendered, only its text.
 	import { bytes, longStamp, stamp } from './format';
 	import { loudStatus } from './mail';
 

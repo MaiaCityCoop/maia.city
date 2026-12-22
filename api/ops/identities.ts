@@ -1,4 +1,4 @@
-// I-189: identities. Who made something is an identity (a human, an agent or a coop) that speaks
+// identities. Who made something is an identity (a human, an agent or a coop) that speaks
 // from accounts on any platform; an artifact points at the account it came from (ref rel 'author'),
 // so clustering (moving accounts between identities: link, move, merge) never touches artifacts.
 // Every member is an identity with its Maia City account. The account rule is api/shared/accounts.ts.
@@ -127,7 +127,7 @@ export const identityOps = [
 		name: 'identity.list',
 		kind: 'query',
 		description:
-			"Every identity (I-189): humans, agents and coops, each with its accounts (YouTube, X, Instagram, a website, its Maia City account), how many artifacts it authored, and member_id when it is a member. kind 'unclassified' lists the authors read from links that nobody has classified yet; q finds words in a name, handle or account URL." +
+			"Every identity: humans, agents and coops, each with its accounts (YouTube, X, Instagram, a website, its Maia City account), how many artifacts it authored, and member_id when it is a member. kind 'unclassified' lists the authors read from links that nobody has classified yet; q finds words in a name, handle or account URL." +
 			PAGING(1000),
 		input: z.object({
 			kind: z.enum([...KINDS, 'unclassified']).optional(),
@@ -175,7 +175,7 @@ export const identityOps = [
 				throw new OpError(400, 'bad_input: an identity needs at least one account link');
 			const platforms = accounts.map((a) => a.platform);
 			const urls = accounts.map((a) => a.url);
-			// I-181: every link is checked in one read, and the identity and its accounts are one write.
+			// Every link is checked in one read, and the identity and its accounts are one write.
 			const [taken] = await ctx.db.query<{ name: string; identity_id: string; url: string }>(
 				`SELECT i.name, a.identity_id, a.url FROM identity_account a JOIN identity i ON i.id = a.identity_id
 				 JOIN unnest($1::text[], $2::text[]) AS l(platform, url) ON l.platform = a.platform AND l.url = a.url

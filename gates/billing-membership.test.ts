@@ -1,16 +1,16 @@
-// G (I-135) Billing 3: membership is self-served in our UI, and only ever your own. Decided with
-// Samuel on I-131: any signed-in person subscribes through a Polar checkout made for them (its
+// Billing 3: membership is self-served in our UI, and only ever your own. Decided with
+// Samuel: any signed-in person subscribes through a Polar checkout made for them (its
 // customer's external id is their user id) and sees where their membership stands; a citizen
 // cancels at the end of the period, keeps it after all or changes plan; what they paid for, with
 // its invoice, comes through our ops, never Polar's portal: what they paid for is read from our
-// mirror of Polar's orders and the invoice is served from our own storage (I-150). Cards are not managed in
+// mirror of Polar's orders and the invoice is served from our own storage. Cards are not managed in
 // our UI at all (Samuel, 2026-12-08). Every op
 // acts on the caller's own user id; another person's order is not found. Without Polar (live,
 // PGlite) the Polar ops answer billing_unavailable while the membership still reads. The view has
 // buttons only, is fetched when opened and reachable from the wait list. Polar is a fake here.
-// I-146 tightens the checkout: citizenship is invite only, so it needs a verified email and an
+// The checkout is tighter now: citizenship is invite only, so it needs a verified email and an
 // invite younger than 24 h, and the Polar customer is made by us from that email.
-// I-159: the view offers subscribing only at level 3 while the invite holds, shows the level and
+// The view offers subscribing only at level 3 while the invite holds, shows the level and
 // the next step otherwise, and leads to the journey; nothing else leads to the checkout.
 import { afterEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -103,7 +103,7 @@ test('a traveler sees their membership and the plans, without Polar', async () =
 	expect(b.actions(m, true).map((a) => a.kind)).toEqual(['subscribe', 'subscribe']);
 	expect(b.actions(m, false)).toEqual([]);
 	await expect(run('billing.cancel', {}, tom)).rejects.toThrow(/billing_unavailable/);
-	// What you paid for is read from our mirror (I-150), so it answers without Polar too.
+	// What you paid for is read from our mirror, so it answers without Polar too.
 	expect(await run('billing.orders', {}, tom)).toEqual({ orders: [] });
 });
 
@@ -183,7 +183,7 @@ test('payments and invoices are your own; another person’s order is not found'
 		 ('o-tom', 'c-tom', 'u-tom', 'Maia Citizen', 'paid', true, 3000, 'eur', true, '2026-12-08T10:00:00Z', '{}'),
 		 ('o-eve', 'c-eve', 'u-eve', 'Maia Citizen', 'paid', true, 3000, 'eur', false, '2026-12-08T11:00:00Z', '{}')`
 	);
-	// Tom's invoice is kept in our blob store (I-150); Eve's is not yet.
+	// Tom's invoice is kept in our blob store; Eve's is not yet.
 	await sql(`UPDATE billing_order SET invoice_blob = $1 WHERE polar_id = 'o-tom'`, [
 		'b'.repeat(64)
 	]);
@@ -220,7 +220,7 @@ test('the view has buttons only, is its own chunk, and travelers reach it', () =
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	expect(page).toMatch(/import\('#lib\/Membership\.svelte'\)/);
 	expect(page).not.toMatch(/import \w+ from '#lib\/Membership\.svelte'/);
-	// I-159: travelers reach it from the journey; it leads back there until they may pay.
+	// Travelers reach it from the journey; it leads back there until they may pay.
 	expect(page).toMatch(
 		/<Membership onGame=\{\(\) => go\(\{ v: 'game' \}\)\} onJourney=\{\(\) => go\(\{ v: 'journey' \}\)\} \/>/
 	);

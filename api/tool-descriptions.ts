@@ -1,6 +1,6 @@
-// What every agent's two tools say about themselves (I-171), shared by the MCP server (api/mcp.ts)
+// What every agent's two tools say about themselves, shared by the MCP server (api/mcp.ts)
 // and avenMAIA (api/ops/maia.ts). It depends on config alone, so avenMAIA's op can describe her tools
-// without importing the op registry that lists her (I-183: no import cycle).
+// without importing the op registry that lists her (no import cycle).
 import { config } from './config';
 import type { User } from './identity';
 

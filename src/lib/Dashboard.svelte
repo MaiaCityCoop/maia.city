@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
-	// The home and the only way into an app (I-154), as a composed bento grid (I-158): feature
+	// The home and the only way into an app, as a composed bento grid: feature
 	// cards span two columns and rows, wide ones two columns, small ones one, as the app registry
 	// (apps.ts) says; the order there packs without holes at every width. Each card: the group as
 	// eyebrow, a title, one short line, a live figure and the arrow; one card is ink.
@@ -14,9 +14,9 @@
 	const apps = $derived(appsFor(role));
 
 	type Summary = {
-		/** I-75: by what they point at, as the Artifacts page groups them. */
+		/** By what they point at, as the Artifacts page groups them. */
 		artifacts: Record<'file' | 'link', number>;
-		/** I-139: stories by the column they sit in, and the posts that are live. */
+		/** Stories by the column they sit in, and the posts that are live. */
 		stories: { columns: Record<Column, number>; posted: number };
 	};
 	const dashboard = query(

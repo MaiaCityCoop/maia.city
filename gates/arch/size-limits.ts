@@ -1,4 +1,4 @@
-// I-373. One scan enforces file and function size independently. Both must be zero.
+// One scan enforces file and function size independently. Both must be zero.
 import ts from 'typescript';
 import { files, report, text } from './lib';
 
@@ -23,7 +23,7 @@ for (const path of files('api', 'src', 'scripts', 'mods', 'e2e')) {
 			const lines = line(body.end) - line(body.getStart(sf)) + 1;
 			if (lines > MAX_BODY) {
 				found.push(
-					`${path}:${line(n.getStart(sf))} a function of ${lines} lines (most ${MAX_BODY}): split it into named steps (I-183).`
+					`${path}:${line(n.getStart(sf))} a function of ${lines} lines (most ${MAX_BODY}): split it into named steps.`
 				);
 			}
 		}

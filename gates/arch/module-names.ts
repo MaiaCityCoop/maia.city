@@ -1,9 +1,9 @@
-// I-185 (rules 47 and 49 of I-175): a module is found by its name and imports by name. Counts, in
+// A module is found by its name and imports by name. Counts, in
 // api, scripts, mods, src, gates, test, e2e and db:
 // - a default export in a .ts or .tsx file (rule 47): export it by name, so every import says what
 //   it takes and a rename reaches every caller. Svelte components are default by design and do not
 //   count. The one approved exception: api/fn.ts, whose default export is what Neon Functions runs
-//   (api/index.ts's went with I-206);
+//   (api/index.ts's is gone);
 // - a file name that breaks the pattern (rule 49): .ts and .tsx in kebab-case (dotted parts allowed,
 //   as in data.svelte.ts or x.test.ts) or SvelteKit's +page/+layout/+server; .svelte in PascalCase
 //   or SvelteKit's +page/+layout;
@@ -31,8 +31,8 @@ for (const path of files(...dirs)) {
 			path,
 			1,
 			path.endsWith('.svelte')
-				? 'is not named like a component: PascalCase.svelte, or +page/+layout (rule 49, I-175).'
-				: 'is not named in kebab-case: lower-case words joined by hyphens (rule 49, I-175).'
+				? 'is not named like a component: PascalCase.svelte, or +page/+layout (rule 49).'
+				: 'is not named in kebab-case: lower-case words joined by hyphens (rule 49).'
 		);
 	const test = /\.test\.tsx?$/.test(name);
 	const spec = /\.spec\.tsx?$/.test(name);
@@ -44,7 +44,7 @@ for (const path of files(...dirs)) {
 		flag(
 			path,
 			1,
-			'is a test where nothing runs it: *.test.ts goes under test/ or gates/, *.spec.ts under e2e/ (rule 49, I-175).'
+			'is a test where nothing runs it: *.test.ts goes under test/ or gates/, *.spec.ts under e2e/ (rule 49).'
 		);
 	if (path.endsWith('.svelte') || DEFAULT_ENTRIES.has(path)) continue;
 	text(path)
@@ -54,7 +54,7 @@ for (const path of files(...dirs)) {
 				flag(
 					path,
 					i + 1,
-					'has a default export: export it by name and import it by that name (rule 47, I-175).'
+					'has a default export: export it by name and import it by that name (rule 47).'
 				);
 		});
 }

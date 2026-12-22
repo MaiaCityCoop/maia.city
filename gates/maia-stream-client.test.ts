@@ -1,4 +1,4 @@
-// G (I-33) The chat shows avenMAIA's work as it streams. src/lib/sse.ts parses server-sent events
+// The chat shows avenMAIA's work as it streams. src/lib/sse.ts parses server-sent events
 // however the bytes are split; the chat streams maia.chat through opStream, shows each step and
 // the text as it arrives (marked unverified until verified, cleared when withdrawn), and falls back
 // to the plain maia.chat op only when the stream cannot be opened.

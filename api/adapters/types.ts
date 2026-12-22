@@ -17,7 +17,7 @@ export interface Database {
 		params?: unknown[]
 	): Promise<Row[]>;
 	/**
-	 * I-289: fn's queries in one transaction, committed when it resolves, rolled back when it throws.
+	 * fn's queries in one transaction, committed when it resolves, rolled back when it throws.
 	 * On PGlite it runs on the instance itself, so its live queries see the writes.
 	 */
 	transaction<T>(fn: (db: Pick<Database, 'query'>) => Promise<T>): Promise<T>;

@@ -16,7 +16,7 @@
 </script>
 
 <script lang="ts">
-	// I-317: one node of the flow canvas, drawn by its type: a trigger with its source, an actor's
+	// One node of the flow canvas, drawn by its type: a trigger with its source, an actor's
 	// frame, a state with its numbers, the operation, the outbox and an adapter. A tap opens it in
 	// the inspector; a lit node is on the picked route, the node where it rests pulses with why.
 	import Icon from '../Icon.svelte';
@@ -40,7 +40,7 @@
 </script>
 
 {#if n.type === 'lane'}
-	<!-- I-369: a lane: one party's band across the story, its name at the left. -->
+	<!-- A lane: one party's band across the story, its name at the left. -->
 	<div
 		class="band"
 		style:left="{n.x}px"
@@ -56,7 +56,7 @@
 		</span>
 	</div>
 {:else if n.type === 'step'}
-	<!-- I-369: a step: who does what in one sentence, its detail, its numbers and its plumbing. -->
+	<!-- A step: who does what in one sentence, its detail, its numbers and its plumbing. -->
 	<button
 		type="button"
 		class="node text-sm radius-sm step"
@@ -227,7 +227,7 @@
 		--tone: var(--leaf);
 		border-radius: var(--radius-sm) var(--radius) var(--radius) var(--radius-sm);
 	}
-	/* I-369: a story's lane band and its steps. */
+	/* A story's lane band and its steps. */
 	.band {
 		position: absolute;
 		box-sizing: border-box;

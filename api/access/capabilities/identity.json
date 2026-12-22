@@ -1,30 +1,30 @@
 {
 	"identity.create": {
-		"description": "Add an identity with its account links (I-189)",
+		"description": "Add an identity with its account links",
 		"groups": ["admin", "avenmaia"]
 	},
 	"identity.get": {
-		"description": "Read one identity with its accounts and what it authored (I-189)",
+		"description": "Read one identity with its accounts and what it authored",
 		"groups": ["admin", "avenmaia"]
 	},
 	"identity.link": {
-		"description": "Link one more account to an identity (I-189)",
+		"description": "Link one more account to an identity",
 		"groups": ["admin", "avenmaia"]
 	},
 	"identity.list": {
-		"description": "List identities (humans, agents, coops) with their accounts (I-189)",
+		"description": "List identities (humans, agents, coops) with their accounts",
 		"groups": ["admin", "avenmaia"]
 	},
 	"identity.merge": {
-		"description": "Merge two identities into one (I-189)",
+		"description": "Merge two identities into one",
 		"groups": ["admin", "avenmaia"]
 	},
 	"identity.move": {
-		"description": "Move an account to another identity, or split it off (I-189)",
+		"description": "Move an account to another identity, or split it off",
 		"groups": ["admin", "avenmaia"]
 	},
 	"identity.update": {
-		"description": "Correct an identity's kind, name or note (I-189)",
+		"description": "Correct an identity's kind, name or note",
 		"groups": ["admin", "avenmaia"]
 	}
 }

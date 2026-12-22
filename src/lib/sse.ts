@@ -1,4 +1,4 @@
-// Server-sent events off a byte stream (I-33): feed it text as it arrives, in any pieces; it calls
+// Server-sent events off a byte stream: feed it text as it arrives, in any pieces; it calls
 // back once per complete event with its name and JSON payload. Comments (": ...") are skipped.
 export function sseParser(onEvent: (event: string, data: unknown) => void) {
 	let buf = '';

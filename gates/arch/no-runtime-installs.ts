@@ -1,4 +1,4 @@
-// I-79: CI never installs system packages at run time. 2026-12-07: `playwright install
+// CI never installs system packages at run time. 2026-12-07: `playwright install
 // --with-deps` pulled apt packages inside the e2e step; a slow Ubuntu mirror took 11 min 42 s for
 // 35 MB and the step hit its limit (#180), and the signed release PR #201 sat there 6+ minutes.
 // The browser comes from a cache keyed on the Playwright version; the runner image already has

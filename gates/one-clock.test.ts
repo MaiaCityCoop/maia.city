@@ -6,7 +6,7 @@ import neon from '../neon';
 let app: any;
 let sql: (q: string, p?: unknown[]) => Promise<any[]>;
 const fixture = useLocal('one-clock', { env: { MAIA_COMMIT: 'c'.repeat(40) } });
-// Each pass stands for a schedule minute later; the job's interval guard is cleared first (I-308).
+// Each pass stands for a schedule minute later; the job's interval guard is cleared first.
 const pass = async () => {
 	await sql('DELETE FROM job_slot');
 	return (await app.request('/jobs/actors', { method: 'POST' })).json();

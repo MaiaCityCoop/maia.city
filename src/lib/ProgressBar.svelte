@@ -1,5 +1,5 @@
 <script lang="ts">
-	// I-87, I-104: an intent's progress as one line, the same on the board card and the intent page.
+	// An intent's progress as one line, the same on the board card and the intent page.
 	// `value` is progress() of the intent's counts, 0..1.
 	let {
 		value,

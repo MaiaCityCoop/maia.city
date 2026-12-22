@@ -1,4 +1,4 @@
-// G-27 (I-21) A failed end-to-end run leaves its evidence: Playwright keeps the trace of a
+// A failed end-to-end run leaves its evidence: Playwright keeps the trace of a
 // failed test, and CI uploads the results when the e2e step fails.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';

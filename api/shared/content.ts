@@ -1,4 +1,4 @@
-// I-126: the Content app's one model, shared by the ops and the view. A story derives posts; a
+// The Content app's one model, shared by the ops and the view. A story derives posts; a
 // post is one platform, one type, its own content. What a destination accepts is declared here
 // and checked when a post is drafted.
 

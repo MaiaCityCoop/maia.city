@@ -9,14 +9,14 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	// --- Accounts (live): first account is admin, the next a traveler
 	const alice = await signUp(browser, `Alice-${run}`);
 	await roleIs(alice, 'admin');
-	// Admins land on the dashboard (I-196: the top bar names it 'Maia City').
+	// Admins land on the dashboard (the top bar names it 'Maia City').
 	await expect(alice.getByRole('heading', { name: 'Maia City', level: 1 })).toBeVisible();
 
 	const bob = await signUp(browser, `Bob-${run}`);
 	await roleIs(bob, 'traveler');
-	// I-159: a fresh traveler lands on the journey at level 1, and nothing else
+	// A fresh traveler lands on the journey at level 1, and nothing else
 	await expect(bob.getByRole('heading', { name: 'Level 1 · Traveler' })).toBeVisible();
-	// I-195: the traveler has the nav pill (home, a disabled star, the account) and no other nav.
+	// The traveler has the nav pill (home, a disabled star, the account) and no other nav.
 	await expect(bob.getByRole('navigation')).toHaveCount(1);
 	await expect(bob.getByRole('navigation', { name: 'Quick' })).toBeVisible();
 
@@ -42,7 +42,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await checkEnvironments(alice, bob, run);
 	await checkMcp(alice, bob);
 
-	// --- I-30: the nav pill's star opens the avenMAIA chat (admins); without a model key
+	// --- The nav pill's star opens the avenMAIA chat (admins); without a model key
 	// (everything but live) she says so instead of answering.
 	await alice.goto(`${LIVE}/`);
 	await alice.getByRole('button', { name: 'Talk to avenMAIA' }).click();
@@ -54,7 +54,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await chat.getByRole('button', { name: 'Close' }).click();
 	await expect(chat).toHaveCount(0);
 
-	// --- I-104: no view pans sideways on a phone, scrolled to the top or the bottom.
+	// --- No view pans sideways on a phone, scrolled to the top or the bottom.
 	await alice.setViewportSize({ width: 390, height: 844 });
 	/** The page is no wider than the screen, at the top and scrolled to the bottom. */
 	const noSideways = async (path: string) => {
@@ -70,7 +70,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	};
 	// One page load, then the app's own navigation: every reload asks live for the session, and
 	// live's sign-in rate limit is one shared bucket in this test.
-	// I-154: no tab bar; every app opens from its Dashboard card, and the pill's home button leads back.
+	// No tab bar; every app opens from its Dashboard card, and the pill's home button leads back.
 	const home = alice
 		.getByRole('navigation', { name: 'Quick' })
 		.getByRole('button', { name: 'Home' });
@@ -87,7 +87,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 		await expect(alice.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
 		await noSideways(app);
 	}
-	// I-127: the Stories board fits the phone too; its columns scroll inside their own box.
+	// The Stories board fits the phone too; its columns scroll inside their own box.
 	await open('stories');
 	await noSideways('Stories');
 	await open('artifacts');
@@ -95,7 +95,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await alice.locator('.grid .card', { hasText: 'plan.txt' }).click();
 	await expect(alice.locator('pre', { hasText: `hello from ${run}` })).toBeVisible();
 	await noSideways('artifact page');
-	// --- I-119: the back button sits at the bottom left, as tall as the nav pill and level with
+	// --- The back button sits at the bottom left, as tall as the nav pill and level with
 	// it, and never covers it, down to a 320 px screen (the back button at 320).
 	const back = alice.getByRole('button', { name: 'Back to Artifacts' });
 	for (const width of [390, 320]) {
@@ -109,7 +109,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 		expect(b.x + b.width).toBeLessThan(pill.x);
 	}
 	await alice.setViewportSize({ width: 390, height: 844 });
-	// --- I-316: fields never zoom. iOS Safari zooms into a focused field under 16px and stays
+	// --- Fields never zoom. iOS Safari zooms into a focused field under 16px and stays
 	// zoomed; every field is 16px or more, and focusing the profile's name field leaves the bottom
 	// bar inside the screen.
 	await alice.goto(`${LIVE}/?v=profile`);
@@ -130,7 +130,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 
 	// --- Sign out, sign back in with the stored passkey (live)
 	await alice.goto(`${LIVE}/`);
-	// I-71: the account lives in the pill: its menu shows who you are and signs you out; it
+	// The account lives in the pill: its menu shows who you are and signs you out; it
 	// stays on screen at desktop and phone widths, and Escape or a click outside closes it.
 	const account = alice.getByRole('button', { name: /^Account: / });
 	await expect(alice.locator('header .who')).toHaveCount(0);

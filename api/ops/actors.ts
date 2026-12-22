@@ -1,7 +1,7 @@
-// I-261: the actor engine (slice 1 of I-258). Every message is a row in actor_message first; a step
+// The actor engine. Every message is a row in actor_message first; a step
 // takes one instance's oldest due message under the instance's row lock, runs the pure handler
 // (api/actors) and commits, in one transaction, the new state, the messages it sent, its effects
-// (rows of the one outbox, I-249) and the record of the step. I-275: that record is a trace record
+// (rows of the one outbox) and the record of the step. That record is a trace record
 // (kind step) about its subject, and every message carries the message that caused it and its round
 // trip's correlation id (the root message), so trace.of follows a trip across actors. A pass each
 // minute (/jobs/actors) delivers what is due within a time budget, then drains the outbox.
@@ -154,12 +154,12 @@ type StepRecord = {
 	/** The message that caused the handled one; null for a root. */
 	caused_by: string | null;
 	correlation: string;
-	/** I-265: what the handler said happened; the record's title. */
+	/** What the handler said happened; the record's title. */
 	say: string | null;
 };
 
 /**
- * I-275: the record of a step, in the one trace: kind step, subject kind:key, caused by the message
+ * The record of a step, in the one trace: kind step, subject kind:key, caused by the message
  * it handled. A key that is an id (an intent, a post) also makes it a record about that entity.
  */
 async function recordStep(q: Exec, s: StepRecord) {
@@ -355,7 +355,7 @@ export const actorOps = [
 		name: 'actor.kinds',
 		kind: 'query',
 		description:
-			'Every actor kind the engine runs, as plain data (I-261): states, declared transitions, the messages it accepts (JSON Schema) and the adapters its effects go through.',
+			'Every actor kind the engine runs, as plain data: states, declared transitions, the messages it accepts (JSON Schema) and the adapters its effects go through.',
 		input: z.object({}),
 		run: async () => declarations()
 	}),
@@ -363,7 +363,7 @@ export const actorOps = [
 		name: 'actor.get',
 		kind: 'query',
 		description:
-			'One actor instance (I-261): its state and data, its newest 50 steps (from, to, message, effects, outcome, ms) and the messages waiting in its inbox.',
+			'One actor instance: its state and data, its newest 50 steps (from, to, message, effects, outcome, ms) and the messages waiting in its inbox.',
 		input: z.object(instance),
 		run: (ctx, i) => read(ctx, i.kind, i.key)
 	}),
@@ -371,7 +371,7 @@ export const actorOps = [
 		name: 'actor.send',
 		kind: 'mutation',
 		description:
-			'Send an actor instance a message (I-261), checked against its declaration; delay_s makes it a timer. Without a delay it is handled at once, as far as its inbox allows. Answers the instance as actor.get.',
+			'Send an actor instance a message, checked against its declaration; delay_s makes it a timer. Without a delay it is handled at once, as far as its inbox allows. Answers the instance as actor.get.',
 		input: z.object({
 			...instance,
 			type: z.string().min(1).max(100),

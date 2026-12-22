@@ -1,4 +1,4 @@
-// I-385: the one way a security measure in gates/arch reads code instead of text. A file is parsed
+// The one way a security measure in gates/arch reads code instead of text. A file is parsed
 // with the TypeScript compiler (a .svelte file by its <script> blocks, lines kept), so a comment,
 // a string or a line break never hides or fakes a finding. origins() answers what an expression
 // really names, through the dodges a text match misses:

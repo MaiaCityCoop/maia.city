@@ -1,7 +1,7 @@
 <script lang="ts">
-	// While avenMAIA works (I-283: out of MaiaChat, beside her spark): what she is doing, by the
+	// While avenMAIA works (out of MaiaChat, beside her spark): what she is doing, by the
 	// seconds since the question was sent. Shown only while busy, so the count starts when it appears.
-	// I-329: the count is a clock (stopwatch.svelte.ts), not a refetch loop.
+	// The count is a clock (stopwatch.svelte.ts), not a refetch loop.
 	// no error state: it fetches nothing, the clock cannot fail.
 	// no loading state: it is itself the waiting state of the chat.
 	import { stopwatch } from './stopwatch.svelte';

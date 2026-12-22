@@ -7,7 +7,7 @@ export type OpContext = Runtime & {
 	user: User;
 	env: string;
 	isAccountSystem: boolean;
-	/** Progress events for the stream route (I-33); absent on the plain route, so ops may skip them. */
+	/** Progress events for the stream route; absent on the plain route, so ops may skip them. */
 	emit?: Emit;
 };
 
@@ -19,12 +19,12 @@ export type Op<I extends z.ZodType = z.ZodType, O = unknown> = {
 	kind: 'query' | 'mutation';
 	description: string;
 	/**
-	 * The capability it needs (I-173): its own name unless it names another. It must be declared in
+	 * The capability it needs: its own name unless it names another. It must be declared in
 	 * api/access/capabilities/<area>.json with the groups that hold it, or nobody may run it.
 	 */
 	capability?: string;
 	/**
-	 * I-305: it hands back text from outside (an ingested page, a transcript, a stored file). An
+	 * It hands back text from outside (an ingested page, a transcript, a stored file). An
 	 * agent gets the answer fenced as data (api/fence.ts).
 	 */
 	outside?: boolean;
@@ -43,7 +43,7 @@ export class OpError extends Error {
 	}
 }
 
-/** I-333: the one row a query answers, or a 404 with code when it answers none. */
+/** The one row a query answers, or a 404 with code when it answers none. */
 export async function one<Row>(rows: Promise<Row[]>, code = 'not_found'): Promise<Row> {
 	const [row] = await rows;
 	if (row === undefined) throw new OpError(404, code);

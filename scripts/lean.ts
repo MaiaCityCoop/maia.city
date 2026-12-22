@@ -1,4 +1,4 @@
-// I-209, I-349: Lean 4 checks the access proofs in gates/proofs/lean/. The toolchain is one pinned release,
+// Lean 4 checks the access proofs in gates/proofs/lean/. The toolchain is one pinned release,
 // fetched once into a cache (CI keeps the cache keyed on the version) and checked against its
 // SHA-256, the way scripts/tlc.ts keeps TLC.
 //

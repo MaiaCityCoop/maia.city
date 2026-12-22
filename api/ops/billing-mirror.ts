@@ -1,4 +1,4 @@
-// I-150 Billing 5: the mirror's writes. One upsert per entity, guarded by modified_at so an
+// Billing: the mirror's writes. One upsert per entity, guarded by modified_at so an
 // older event arriving late changes nothing; the webhook applies what it is told, and the
 // backfill (billing.sync, the reconcile) re-reads Polar's lists and heals what was missed.
 import type { Polar } from '@polar-sh/sdk/2026-10';
@@ -126,7 +126,7 @@ export async function keepInvoices(ctx: OpContext, polar: Polar, ids?: string[])
 			done.failed++; // counted and healed by the next reconcile; one order never fails the rest
 		}
 	}
-	// I-244: every stored invoice is linked to its order in one statement.
+	// Every stored invoice is linked to its order in one statement.
 	if (kept.length)
 		await ctx.db.query(
 			`UPDATE billing_order o SET invoice_blob = u.hash

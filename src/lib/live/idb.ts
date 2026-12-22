@@ -5,12 +5,12 @@ import type { SeedStorage } from './seed';
 const DB = 'maia-seed';
 const STORE = 'rows';
 
-/** I-234: how long an open may take before the seed counts as absent. */
+/** How long an open may take before the seed counts as absent. */
 const OPEN_MS = 3000;
 let connection: Promise<IDBDatabase> | null = null;
 
 /**
- * One connection per page, reopened once the browser closes it (I-234). Opening one per read and
+ * One connection per page, reopened once the browser closes it. Opening one per read and
  * write and never closing any is what let Safari's IndexedDB stall; a stalled open gives up after
  * OPEN_MS, so a caller sees no seed instead of waiting forever.
  */

@@ -1,4 +1,4 @@
-// I-316: form controls whose font could fall under 16px, which makes iOS Safari zoom into them
+// Form controls whose font could fall under 16px, which makes iOS Safari zoom into them
 // when focused and stay zoomed. Reads every style in src (Svelte <style> blocks and .css files) and
 // lists each rule that targets an input, select or textarea (by element, or by a class written on
 // one in the same file) and sets a font-size under 16px or resets the size with the `font`

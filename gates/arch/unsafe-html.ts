@@ -1,4 +1,4 @@
-// I-178 (rule 22 of I-175): no unsanitized HTML reaches the page. Counts, in src and static:
+// No unsanitized HTML reaches the page. Counts, in src and static:
 //   - {@html ...} anywhere but src/lib/Markdown.svelte (the one renderer, src/lib/markdown.ts,
 //     shows raw HTML as text and keeps only http(s) links), unless its file draws one of our own
 //     assets imported with ?url (a file we ship, such as the privacy policy or the landing scene);
@@ -14,7 +14,7 @@ const RAW_DOM =
 let count = 0;
 const flag = (f: string, line: number, what: string) => {
 	count++;
-	console.error(`${f}:${line} ${what} (rule 22, I-175).`);
+	console.error(`${f}:${line} ${what} (rule 22).`);
 };
 for (const f of files('src', 'static')) {
 	if (!/\.(ts|svelte|js|html)$/.test(f) || f.endsWith('.test.ts')) continue;

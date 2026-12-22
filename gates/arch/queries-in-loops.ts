@@ -1,8 +1,8 @@
-// I-181 (rule 9 of I-175): no query per item. Counts, in api, an awaited database call (ctx.db.query,
+// No query per item. Counts, in api, an awaited database call (ctx.db.query,
 // db.query, or a transaction's q(...)) inside the body of a for loop or a .map/.forEach/.flatMap
 // callback: one round trip per row, which grows with the data. Read or write the set in one
 // statement instead (WHERE id = ANY($1), INSERT ... SELECT unnest($1), a join). Each loop counts
-// once. 14 on 2026-12-09; locked at 0 by I-244.
+// once. 14 on 2026-12-09; locked at 0.
 import { files, report, text } from './lib';
 
 const LOOP = /^\s*for\s*\(|\.(?:map|forEach|flatMap)\(\s*(?:async\s*)?\(?[\w,\s{}[\]]*\)?\s*=>/;
@@ -23,7 +23,7 @@ for (const path of files('api')) {
 			const awaited = /\bawait\b/.test(l) || /\bawait\s*$/.test(lines[j - 1] ?? '');
 			if (QUERY.test(l) && awaited && !l.trim().startsWith('//')) {
 				found.push(
-					`${path}:${j + 1} queries once per item of the loop at line ${i + 1}: read or write the set in one statement (= ANY($1), unnest, a join) (rule 9, I-175).`
+					`${path}:${j + 1} queries once per item of the loop at line ${i + 1}: read or write the set in one statement (= ANY($1), unnest, a join) (rule 9).`
 				);
 				break;
 			}

@@ -1,5 +1,5 @@
-// I-185 (rules 42 and 43 of I-175): every suppression and every skipped test says why. Counts, in
-// api, scripts, mods, src, gates, test, e2e and db (gates/ since I-206 cleaned its locked sources; there
+// Every suppression and every skipped test says why. Counts, in
+// api, scripts, mods, src, gates, test, e2e and db (gates/ included; there
 // only git-tracked files, as the judge's workspace also holds sources of other intents' drafts):
 // - comments for linters we do not run (ESLint, Biome, oxlint, TSLint): they suppress nothing and
 //   hide what they were for, so delete them (rule 42);
@@ -45,7 +45,7 @@ for (const f of files(...dirs)) {
 			return report(
 				path,
 				i + 1,
-				'suppresses a linter we do not run (no ESLint, Biome or oxlint here): delete the comment (rule 42, I-175).'
+				'suppresses a linter we do not run (no ESLint, Biome or oxlint here): delete the comment (rule 42).'
 			);
 		const need = NEEDS_REASON.exec(line);
 		if (need) {
@@ -55,7 +55,7 @@ for (const f of files(...dirs)) {
 				report(
 					path,
 					i + 1,
-					`has ${need[1]} without its reason: say why in a comment on the line above (rule 42, I-175).`
+					`has ${need[1]} without its reason: say why in a comment on the line above (rule 42).`
 				);
 			return;
 		}
@@ -64,13 +64,13 @@ for (const f of files(...dirs)) {
 			return report(
 				path,
 				i + 1,
-				'runs only this test and silences the rest: remove .only (rule 43, I-175).'
+				'runs only this test and silences the rest: remove .only (rule 43).'
 			);
 		if (SKIP.test(line) && !INTENT.test(line) && !INTENT.test(above ?? ''))
 			report(
 				path,
 				i + 1,
-				'skips a test without the intent it waits for: name it (I-n) on this line or the line above (rule 43, I-175).'
+				'skips a test without the intent it waits for: name it (I-n) on this line or the line above (rule 43).'
 			);
 	});
 }

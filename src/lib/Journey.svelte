@@ -2,11 +2,11 @@
 	import Card from './brand/Card.svelte';
 	import Button from './brand/Button.svelte';
 	import { stamp } from './format';
-	// I-146: where a person stands in Maia City, and the one next step. Level 1 traveler (passkey,
+	// Where a person stands in Maia City, and the one next step. Level 1 traveler (passkey,
 	// the mock sandbox), level 2 (a verified email by code),
 	// level 3 by invitation (24 h to pay through the Polar checkout), citizen, villager. The server
 	// decides every level (onboarding.status); buttons only here, the email and code fields live in
-	// EmailLevel.svelte (G-5). Levels and game are mocks.
+	// EmailLevel.svelte. Levels and game are mocks.
 	import { action, op, query } from './data.svelte';
 	import EmailLevel from './EmailLevel.svelte';
 

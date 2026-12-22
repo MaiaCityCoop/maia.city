@@ -1,5 +1,5 @@
-// I-333: rows have one helper. one() answers the single row or throws OpError(404, code), and no
-// op reads a row and then writes its own 404 (G-354's handMade404 count, by its committed measure).
+// Rows have one helper. one() answers the single row or throws OpError(404, code), and no
+// op reads a row and then writes its own 404 (the handMade404 count, by its committed measure).
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 

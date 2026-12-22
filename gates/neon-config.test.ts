@@ -1,4 +1,4 @@
-// I-23: CI validates neon.ts before merge; a config the Neon CLI would refuse fails the check.
+// CI validates neon.ts before merge; a config the Neon CLI would refuse fails the check.
 import { afterAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ const real = readFileSync(join(import.meta.dir, '..', 'neon.ts'), 'utf8');
 const variant = (name: string, source: string) => {
 	mkdirSync(join(dir, name));
 	const path = join(dir, name, 'neon.ts');
-	// I-335: neon.ts imports the JOBS table; the copy imports the repository's.
+	// neon.ts imports the JOBS table; the copy imports the repository's.
 	writeFileSync(
 		path,
 		source.replace("from './api/jobs'", `from '${join(import.meta.dir, '..', 'api', 'jobs')}'`)

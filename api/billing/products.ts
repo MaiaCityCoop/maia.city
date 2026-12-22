@@ -1,4 +1,4 @@
-// I-133: what Maia City sells, as code. billing.sync makes Polar match this file; nothing is
+// What Maia City sells, as code. billing.sync makes Polar match this file; nothing is
 // edited in Polar's dashboard. Each product carries metadata.maia_key = key.
 import type { models } from '@polar-sh/sdk/2026-10';
 
@@ -17,7 +17,7 @@ export const PRODUCTS = [
 ] as const;
 
 /**
- * What Polar reports to next's /webhooks/polar: every event type of the 2026-10 API (I-150). Each
+ * What Polar reports to next's /webhooks/polar: every event type of the 2026-10 API. Each
  * is kept raw in billing_event; customers, subscriptions, orders, products and benefit grants are
  * also mirrored (api/billing/mirror.ts).
  */

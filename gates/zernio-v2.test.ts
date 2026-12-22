@@ -1,4 +1,4 @@
-// G (I-224) Zernio fully on API v2. Every list Zernio pages is read by cursor until hasMore is
+// Zernio fully on API v2. Every list Zernio pages is read by cursor until hasMore is
 // false; an error is v2's one error body as a typed ZernioError (code, type, param, retryable,
 // requestId), retried only when Zernio says retryable and the call is safe to repeat; a 429 waits
 // Retry-After when Zernio sends it; a 202 answers with a job that is read at /jobs/{jobId} until it
@@ -209,5 +209,5 @@ test('no call to zernio.com/api/v1 is left but the webhook registration, with it
 	expect(v1).toEqual(['scripts/zernio-webhook.ts']);
 	const script = readFileSync('scripts/zernio-webhook.ts', 'utf8');
 	// The reason sits on the line above the one v1 base.
-	expect(script).toMatch(/\/\/ v1 on purpose \(I-224\):.*\n.*zernio\.com\/api\/v1/);
+	expect(script).toMatch(/\/\/ v1 on purpose:.*\n.*zernio\.com\/api\/v1/);
 });

@@ -1,4 +1,4 @@
-// The streaming door to the ops registry (I-33): POST /api/stream/<name> runs the op exactly as
+// The streaming door to the ops registry: POST /api/stream/<name> runs the op exactly as
 // /api/op/<name> does (same validation, same roles) and answers with server-sent events: whatever
 // the op emits while it runs, then `done` with its result or `error` with its code.
 import { Hono } from 'hono';

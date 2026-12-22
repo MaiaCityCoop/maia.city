@@ -1,4 +1,4 @@
-// I-325 (slice of I-309): no outbox registry that every intent edits. Each adapter is one file
+// No outbox registry that every intent edits. Each adapter is one file
 // under api/outbox/ that owns its kinds (key and delivery) and its budget; the engine
 // (api/ops/forge-outbox.ts) and the actor core (api/actors/index.ts) name no kind and no adapter,
 // and the schema keeps no CHECK list of either. So two intents that each add a kind to an adapter

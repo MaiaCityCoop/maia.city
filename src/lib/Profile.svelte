@@ -1,12 +1,12 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
 	import Button from './brand/Button.svelte';
-	// I-236: your own profile page, at /profile/ and in the account menu. Everything here is Better
+	// Your own profile page, at /profile/ and in the account menu. Everything here is Better
 	// Auth on the account system (live), which every environment's browser already talks to: no op
-	// of ours in between. Typing happens only in RenameField and EmailLevel (G-5).
-	// I-314: each part loads on its own (loadProfile); a part Better Auth guards with a fresh session
+	// of ours in between. Typing happens only in RenameField and EmailLevel.
+	// Each part loads on its own (loadProfile); a part Better Auth guards with a fresh session
 	// (the session list, deleting) asks "Confirm it's you" in place instead of failing the page.
-	// I-451: a settings page of one-row settings, the danger zone last.
+	// A settings page of one-row settings, the danger zone last.
 	import { onMount } from 'svelte';
 	import { authClient, confirmWithPasskey, refreshToken, type Role } from './api';
 	import EmailLevel from './EmailLevel.svelte';
@@ -42,7 +42,7 @@
 	let agents = $state<Part<Agent[]> | null>(null);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
-	// I-329: every change on the page is one action (data.svelte.ts), one at a time: busy while it
+	// Every change on the page is one action (data.svelte.ts), one at a time: busy while it
 	// runs, its failure shown.
 	const change = action((step: () => Promise<unknown>) => step());
 	const busy = $derived(change.busy);
@@ -134,7 +134,7 @@
 	const reloadAgents = async () => {
 		agents = await loadAgents(() => authClient.$fetch<Agent[]>('/agents/list', { method: 'GET' }));
 	};
-	/** Confirming a name (I-443) wants a fresh session: an older one asks for the passkey first. */
+	/** Confirming a name wants a fresh session: an older one asks for the passkey first. */
 	async function changeAgent(what: 'confirm' | 'disconnect', { client, name }: Agent) {
 		const body = what === 'confirm' ? { client, name } : { client };
 		const tell = () => authClient.$fetch(`/agents/${what}`, { method: 'POST', body });

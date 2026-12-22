@@ -1,4 +1,4 @@
-// I-466: a refused request leaves nothing behind: no member, no identity, no "last seen". Asked over
+// A refused request leaves nothing behind: no member, no identity, no "last seen". Asked over
 // HTTP of the whole app booted as next. The environment is read once per process, so this suite starts
 // itself again in that role.
 import { expect, test } from 'bun:test';

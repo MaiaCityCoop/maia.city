@@ -3,7 +3,7 @@ import type { Database } from './types';
 import { log } from '../log';
 
 /**
- * I-334: the one shape of a timestamp in a row: the ISO string the API answers (Date#toISOString),
+ * The one shape of a timestamp in a row: the ISO string the API answers (Date#toISOString),
  * whichever executor ran the query. pg's own parser reads the text (timestamp as local time, as it
  * always has), then the value is written as ISO; arrays element by element, infinity as pg gives it.
  */

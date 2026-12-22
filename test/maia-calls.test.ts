@@ -1,4 +1,4 @@
-// The chat names the real ops avenMAIA runs, with a short summary of each input (from I-38).
+// The chat names the real ops avenMAIA runs, with a short summary of each input.
 import { expect, test } from 'bun:test';
 import { describeCall } from '../src/lib/maia-calls';
 

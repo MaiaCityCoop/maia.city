@@ -1,4 +1,4 @@
-// What avenMAIA changed is read from the ops that ran, never from her words (I-55). Seen
+// What avenMAIA changed is read from the ops that ran, never from her words. Seen
 // 2026-12-07: she answered "all delegated" with no call made, copying the "[tools used: ...]"
 // line her past answers carried in context. Pure, so it is tested without a model.
 import {
@@ -16,7 +16,7 @@ export { claimsAction, stripToolLines };
 type Result = { op: string; ok: boolean; result?: unknown };
 
 /**
- * The targets a call wrote to. A list op answers each one under results (I-459): a refused one, or
+ * The targets a call wrote to. A list op answers each one under results: a refused one, or
  * one with no transaction, changed nothing.
  */
 function written(input: Record<string, unknown> | undefined, result: unknown): unknown[] {
@@ -46,7 +46,7 @@ export function changesOf(
 export const changeNote = (changes: string[]) =>
 	changes.length ? `Changed: ${changes.join(', ')}.` : 'Nothing was changed.';
 
-// I-85: a reply that claims an action is never shown when no call changed anything. Seen
+// A reply that claims an action is never shown when no call changed anything. Seen
 // 2026-12-08: "promote intine 83 to waiting" got "Done. I-83 (...) is moved from idea to
 // waiting" with no call made, and a title I-83 never had.
 
@@ -57,7 +57,7 @@ type Ran = { ok: boolean; changed?: string[]; error?: string };
 const refusalRan = (s: string, steps: Ran[]) => {
 	const failed = steps.filter((x) => !x.ok || x.error);
 	const errors = failed.flatMap((x) => x.error ?? []);
-	// Steps from before I-221 carry no error: that one failed is all they can say.
+	// Old steps carry no error: that one failed is all they can say.
 	if (errors.length < failed.length) return true;
 	const named = opsIn(s);
 	return errors.some(
@@ -68,7 +68,7 @@ const refusalRan = (s: string, steps: Ran[]) => {
 };
 
 /**
- * I-450: what her text reports that no call of the turn did, or null. When nothing changed, any
+ * What her text reports that no call of the turn did, or null. When nothing changed, any
  * report of an action is invented. When something did, each report must be one of the changes, on
  * the thing it names; a sentence about the world she read of is left alone. `numbers` gives the
  * I-number of a thing a call named by its id.
@@ -93,7 +93,7 @@ export const NO_CALL_NUDGE =
 const NO_CHANGE_REPLY =
 	'I did not change anything: no call ran in this turn, so my answer claiming it was withdrawn. Tell me again what to do, and I will make the call.';
 
-/** I-450: what she is told, after her context, before she is asked again about such a refusal. */
+/** What she is told, after her context, before she is asked again about such a refusal. */
 export const NO_REFUSAL_RAN = '\n\nIn this turn so far no call of yours was refused.';
 
 /** What the admin is told when she reports a refusal twice and no call was refused. */
@@ -110,6 +110,6 @@ export const toldInstead = (invented: 'action' | 'refusal', changes: string[]) =
 /** A past answer that claimed a change its steps never made, as the model sees it later. */
 export const WITHDRAWN_PAST =
 	'[Withdrawn: this earlier answer claimed a change, but no call ran and nothing was changed.]';
-/** The same for a refusal no call got, so she stops repeating it (I-450). */
+/** The same for a refusal no call got, so she stops repeating it. */
 export const WITHDRAWN_REFUSAL =
 	'[Withdrawn: this earlier answer reported a refusal, but no call was refused.]';

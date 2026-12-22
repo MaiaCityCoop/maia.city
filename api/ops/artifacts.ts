@@ -9,13 +9,13 @@ import { thumbnailFor } from './thumbnails';
 export type ArtifactIn = z.infer<typeof artifactIn>;
 
 /**
- * Stores an artifact and links it to `owner`. I-192: an artifact is a file we store or a link
+ * Stores an artifact and links it to `owner`. An artifact is a file we store or a link
  * elsewhere.
  */
 export async function attach(ctx: OpContext, owner: string | null, r: ArtifactIn): Promise<Write> {
 	if ([r.url, r.blob_hash].filter((v) => v !== undefined).length !== 1)
 		throw new OpError(400, 'bad_input: give exactly one of url, blob_hash');
-	// I-284: an image gets its thumbnail as it is added, so the list shows the picture at once.
+	// An image gets its thumbnail as it is added, so the list shows the picture at once.
 	const thumbnail = r.blob_hash ? await thumbnailFor(ctx, r.blob_hash) : null;
 	const [w] = await ctx.db.query<Write>(
 		`INSERT INTO artifact (id, kind, title, note, url, blob_hash, thumbnail_hash, created_by)
@@ -48,7 +48,7 @@ export const artifactKind = z.enum([
 	'other'
 ]);
 /**
- * I-192: a link into our own repository (a PR, a commit, a CI run) is not an artifact: the
+ * A link into our own repository (a PR, a commit, a CI run) is not an artifact: the
  * repository is the record of its own changes.
  */
 export const artifactUrl = z

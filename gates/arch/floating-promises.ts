@@ -1,4 +1,4 @@
-// I-180 (rule 25 of I-175): no promise is left floating, so no failure goes unseen. Type-checks api
+// No promise is left floating, so no failure goes unseen. Type-checks api
 // and scripts with their own tsconfig and counts expression statements whose value is a promise that
 // is neither awaited, returned, voided (void p, saying on purpose), nor handled (.catch(...),
 // .then(ok, onRejected)). Await it, return it, handle its rejection, or mark it void with a reason.
@@ -22,7 +22,7 @@ export const floatingPromises: TypeRule = () => (n, checker, path) => {
 	const call = ts.isCallExpression(e) || ts.isPropertyAccessExpression(e);
 	if (!call || handled(e) || !isPromise(checker.getTypeAtLocation(e))) return;
 	const { line } = n.getSourceFile().getLineAndCharacterOfPosition(n.getStart());
-	return `${path}:${line + 1} leaves a promise floating: await it, return it, handle its rejection, or write void with a reason (rule 25, I-175).`;
+	return `${path}:${line + 1} leaves a promise floating: await it, return it, handle its rejection, or write void with a reason (rule 25).`;
 };
 
 if (import.meta.main) console.log(scanTypes({ floatingPromises }).floatingPromises);

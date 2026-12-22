@@ -1,4 +1,4 @@
-// I-314: the profile page loads each part on its own. Better Auth guards some endpoints with a
+// The profile page loads each part on its own. Better Auth guards some endpoints with a
 // fresh session (younger than freshAge, a day): the session list (SESSION_NOT_FRESH) and deleting
 // the account (SESSION_EXPIRED). Such a refusal is not a failure of the page: the part asks for a
 // passkey confirmation (confirmWithPasskey in api.ts) and retries itself.
@@ -30,7 +30,7 @@ export type Device = {
 	id: string;
 	token: string;
 	name: string;
-	/** The environment whose page signed in (I-304). */
+	/** The environment whose page signed in. */
 	env: string;
 	signedIn: string;
 	active: string;
@@ -44,7 +44,7 @@ export type Agent = {
 	reach: string[];
 	approved: Date | string | null;
 	used: Date | string | null;
-	/** You confirmed its name (I-443); until then it is only what the app calls itself. */
+	/** You confirmed its name; until then it is only what the app calls itself. */
 	confirmed: boolean;
 	/** Where it signs in from: tells two agents of one name apart. */
 	answers_at: string[];
@@ -163,7 +163,7 @@ export async function loadSessions(
 export const loadKeys = (c: Pick<ProfileCalls, 'listUserPasskeys'>) =>
 	settle(c.listUserPasskeys, '', (list) => list ?? []);
 
-/** What a page of another environment says: its session may not manage agents (I-304). */
+/** What a page of another environment says: its session may not manage agents. */
 export const AGENTS_ON_LIVE = 'Your agents are managed on your profile at maia.city.';
 
 export async function loadAgents(

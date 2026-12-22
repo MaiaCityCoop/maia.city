@@ -1,4 +1,4 @@
-// I-196: the chrome measure (gates/arch/chrome-outside-shell.ts) sees what it claims to see. It runs on
+// The chrome measure (gates/arch/chrome-outside-shell.ts) sees what it claims to see. It runs on
 // a throwaway tree holding each shape it counts (it must find every one, with file and line) and the
 // forms that are fine (inside the shell, signed-out pages, content headings), then on this repository.
 import { expect, test } from 'bun:test';

@@ -1,5 +1,5 @@
-// I-450: what avenMAIA says she did, or was refused, really happened in that turn. The chat of
-// 2026-12-10 (I-432) is replayed: she said artifact.ingest was "not allowed for avenMAIA
+// What avenMAIA says she did, or was refused, really happened in that turn. The chat of
+// 2026-12-10 is replayed: she said artifact.ingest was "not allowed for avenMAIA
 // (not_for_avenmaia)", a code that no longer exists, and then "Ingested successfully", both with
 // no call made.
 import { expect, test } from 'bun:test';

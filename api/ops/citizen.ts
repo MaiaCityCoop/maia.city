@@ -1,4 +1,4 @@
-// I-159: who is a citizen, in one place. A citizen has gone through the whole onboarding, a
+// Who is a citizen, in one place. A citizen has gone through the whole onboarding, a
 // passkey account (level 1), a verified email (level 2) and an invite redeemed through
 // billing.checkout while it held (level 3), and has a running subscription to the citizen product.
 // Polar's state says only whether someone paid; this module alone writes billing_citizen and

@@ -1,4 +1,4 @@
-// G (I-146) Onboarding: passkey traveler, email for level 2, invite, Polar, village. Decided with
+// Onboarding: passkey traveler, email for level 2, invite, Polar, village. Decided with
 // Samuel 2026-12-08: a passkey makes a traveler at level 1; a verified email (Better Auth's
 // emailOTP change-email code, on the same live user, its code mailed by live) is level 2, and the
 // environment sends its mock budget mail once, the first time it sees the verified email;
@@ -243,7 +243,7 @@ test('one mail module; every mail through a named flow; Postmark only with a ser
 	}
 	expect(Object.keys(FLOWS).sort()).toEqual(['email-code', 'invite', 'level-2']);
 	const m = readFileSync('api/mail/index.ts', 'utf8');
-	// I-398: one POST to Postmark's API through egress, never its SDK.
+	// One POST to Postmark's API through egress, never its SDK.
 	expect(m).toMatch(/egress\('postmark', 'https:\/\/api\.postmarkapp\.com\/email'/);
 	expect(m).not.toMatch(/from 'postmark'/);
 	expect(m).toMatch(/POSTMARK_SERVER_TOKEN|config\.mail/);
@@ -262,7 +262,7 @@ test('the journey view: buttons only, its own chunk; the email step is EmailLeve
 	expect(view).toMatch(/<EmailLevel\b/);
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	expect(page).toMatch(/import\('#lib\/Journey\.svelte'\)/);
-	// The email and code fields: one component, the only one G-5 names besides sign-in.
+	// The email and code fields: one component, the only one the no-inputs rule names besides sign-in.
 	const level = readFileSync('src/lib/EmailLevel.svelte', 'utf8');
 	expect(level).toMatch(/emailOtp\.requestEmailChange/);
 	expect(level).toMatch(/emailOtp\.changeEmail/);

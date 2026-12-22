@@ -1,6 +1,6 @@
-// I-146: every mail Maia City sends goes through a named flow, declared here as code: what
+// Every mail Maia City sends goes through a named flow, declared here as code: what
 // triggers it, its conditions, its delay, its template and stream, and sample values to preview
-// it with. I-262: each flow runs as its own actor (./actors, kind mail.<flow>): values is the
+// it with. Each flow runs as its own actor (./actors, kind mail.<flow>): values is the
 // guard its trigger message is checked by, delay its timer. The admin Automations view draws each
 // flow and its actor's declaration as trigger -> wait/condition -> mail. No mail is sent outside a flow.
 import * as z from 'zod';

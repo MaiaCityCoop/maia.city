@@ -1,4 +1,4 @@
-// I-184 (rule 39 of I-175): a component that fetches shows that it is waiting and that it failed.
+// A component that fetches shows that it is waiting and that it failed.
 // Counts, per .svelte in src that calls op(), fetch() or opens a live query: a missing error state
 // (an element with role="alert") and a missing loading state (aria-busy, or role="status").
 // A component whose failure leaves nothing to show says so in a `// no error state: <why>` (or

@@ -1,4 +1,4 @@
-// I-164: maia.city mail passes DMARC. 2026-12-08: two level-2 codes to an iCloud address show
+// maia.city mail passes DMARC. 2026-12-08: two level-2 codes to an iCloud address show
 // Postmark 'Delivery' (accepted at 16:25 and 17:32 UTC) and never reached the inbox; maia.city had
 // no _dmarc record, and iCloud and Gmail filter mail from domains without a DMARC policy. Now the
 // live DNS sync keeps _dmarc.maia.city TXT next to DKIM, Return-Path and MX, as code: p=none with

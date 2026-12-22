@@ -1,4 +1,4 @@
-// I-169: transcripts of public YouTube videos that are not on our channel, from Supadata
+// Transcripts of public YouTube videos that are not on our channel, from Supadata
 // (api.supadata.ai, free plan: 100 transcripts a month). mode=native asks only for the caption
 // track YouTube already has, one credit each; a video without one gives none (partial). Behind one
 // seam: where SUPADATA_API_KEY is set (live), the real client; everywhere else none. Only the

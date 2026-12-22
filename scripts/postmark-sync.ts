@@ -1,8 +1,8 @@
-// I-147: Postmark is wired only by CI, never by hand. For one environment (--env live|next) this
+// Postmark is wired only by CI, never by hand. For one environment (--env live|next) this
 // makes the server its POSTMARK_MAIL_KEY belongs to match scripts/postmark-state.ts: settings
 // (tracking, inbound domain and hook), stream names, one authenticated webhook per sending stream
 // to that environment's API. For live it also keeps the sending domain maia.city and the Hetzner
-// DNS (DKIM, Return-Path, MX for inbound, DMARC: I-164) and asks Postmark to verify the domain. It
+// DNS (DKIM, Return-Path, MX for inbound, DMARC) and asks Postmark to verify the domain. It
 // never creates a server. A second run changes nothing; --dry-run reports the drift and writes
 // nothing; without its secrets it skips and names them. Secrets reach it as env only; it prints
 // names, ids and counts, never a token, a password or a key.
@@ -98,7 +98,7 @@ export function planHooks(current: Hook[], want: Hook[]) {
 export type SyncResult = {
 	changes: string[];
 	verified: { dkim: boolean; returnPath: boolean } | null;
-	dmarc: boolean | null; // I-164: the zone holds _dmarc after applying; null on a dry run
+	dmarc: boolean | null; // The zone holds _dmarc after applying; null on a dry run
 };
 
 /** Makes one environment's server (and, for live, the domain and DNS) match the state. */
@@ -354,7 +354,7 @@ if (import.meta.main) {
 		`done ${env}: ${r.changes.length} change(s)${dryRun ? ' found (dry run)' : ' applied'}`
 	);
 	if (r.dmarc === false) {
-		console.log('::error title=DMARC missing::_dmarc TXT not in the zone after the sync (I-164)');
+		console.log('::error title=DMARC missing::_dmarc TXT not in the zone after the sync');
 		process.exit(1);
 	}
 	if (r.verified && !(r.verified.dkim && r.verified.returnPath))
