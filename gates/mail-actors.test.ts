@@ -13,9 +13,9 @@
 //   - no mail is sent outside an actor: the callers trigger flows, and only the adapter sends.
 import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 
-const { run, sql } = useBrain('mail-actors');
+const { run, sql } = useApp('mail-actors');
 const root = new URL('../', import.meta.url).pathname;
 const read = (path: string) => readFileSync(root + path, 'utf8');
 const sam = { ...ada, id: 'u-sam', agent: false, client: undefined };

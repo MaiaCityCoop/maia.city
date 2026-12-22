@@ -10,9 +10,9 @@
 // person's change needs a passkey step-up (gates/grants-access.test.ts holds the step-up itself).
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 
-const { run, sql } = useBrain('members-admin');
+const { run, sql } = useApp('members-admin');
 const traveler = { ...ada, id: 'u-trav', name: 'Trav', role: 'traveler', liveRole: 'traveler' };
 /** An admin person, not an agent: the only one who changes a role. */
 const sam = { id: 'u-sam', name: 'Sam', role: 'admin', liveRole: 'admin', agent: false };

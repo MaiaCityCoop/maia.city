@@ -1,9 +1,9 @@
 // I-126: a story derives posts; limits are checked at draft time; only a person approves.
 import { expect, test } from 'bun:test';
 import { columnOf, problems } from '../api/shared';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 
-const app = useBrain('content');
+const app = useApp('content');
 const sam = { ...ada, id: 'u-sam', name: 'Sam', agent: false, client: null };
 
 test('a story sits at its least advanced post; dropped posts do not count', () => {

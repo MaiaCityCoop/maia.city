@@ -37,3 +37,10 @@ export function alone<T>(ctx: OpContext, key: string, fn: (ctx: OpContext) => Pr
 		return lock?.held ? fn(t) : busy;
 	});
 }
+
+/** A query inside one transaction. */
+export type Q = <R = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<R[]>;
+
+/** Runs fn in one transaction: a failed write leaves nothing. Inside one already, it joins it. */
+export const tx = <T>(ctx: OpContext, fn: (q: Q) => Promise<T>): Promise<T> =>
+	transaction(ctx, (t) => fn((sql, params) => t.db.query(sql, params) as never));

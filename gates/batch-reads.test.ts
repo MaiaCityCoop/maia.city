@@ -10,15 +10,15 @@
 // Deny by default (I-173) holds for a batch: the op is authorized once before any item runs, and
 // runOp authorizes every item again.
 import { expect, test } from 'bun:test';
-import { useBrain } from '../test/helpers/brain';
+import { useApp } from '../test/helpers/app';
 
-const { run } = useBrain('batch-reads');
+const { run } = useApp('batch-reads');
 
 const traveler = { id: 'u-tess', name: 'Tess', role: 'traveler', liveRole: 'traveler' };
 
 async function execute(calls: Record<string, unknown>[], user?: object) {
 	const { executeOps } = await import('../api/agent-tools');
-	const { ada } = await import('../test/helpers/brain');
+	const { ada } = await import('../test/helpers/app');
 	return executeOps((user ?? ada) as never, calls as never);
 }
 

@@ -7,7 +7,7 @@
 import { CITIZEN, isCitizen } from '../billing';
 import type { CustomerState } from '../billing';
 import { citizenshipOf } from '../billing';
-import type { Q } from './brain-store';
+import type { Q } from './tx';
 
 /** Whether a billing_citizen row (named by alias) holds a running subscription: paid. */
 export const PAID_SQL = (alias: string) => `${alias}.status IN ('active', 'trialing')`;

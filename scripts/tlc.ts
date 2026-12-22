@@ -1,4 +1,4 @@
-// I-210: TLC checks the TLA+ models in models/ (the actor engine and its outbox).
+// I-210: TLC checks the TLA+ models in gates/proofs/models/ (the actor engine and its outbox).
 // Each check names a spec, a config and what TLC must say: no error, or (for a config that states a
 // promise the code does not keep) the one invariant it must find violated, so a model that stops
 // reaching that case is caught too. TLC is one pinned jar, fetched once into a cache (CI keeps the
@@ -19,8 +19,12 @@ export const TLC = {
 export type Check = { spec: string; cfg: string; violates?: string };
 
 export const CHECKS: Check[] = [
-	{ spec: 'models/ActorEngine.tla', cfg: 'models/ActorEngine.cfg' },
-	{ spec: 'models/ActorEngine.tla', cfg: 'models/ActorEngine.strict.cfg', violates: 'SentOnce' }
+	{ spec: 'gates/proofs/models/ActorEngine.tla', cfg: 'gates/proofs/models/ActorEngine.cfg' },
+	{
+		spec: 'gates/proofs/models/ActorEngine.tla',
+		cfg: 'gates/proofs/models/ActorEngine.strict.cfg',
+		violates: 'SentOnce'
+	}
 ];
 
 export type Verdict = {
@@ -91,7 +95,7 @@ export async function check(c: Check, jarPath: string, root = process.cwd()) {
 				resolve(root, c.cfg),
 				resolve(root, c.spec)
 			],
-			{ stdout: 'pipe', stderr: 'pipe', cwd: resolve(root, 'models') }
+			{ stdout: 'pipe', stderr: 'pipe', cwd: resolve(root, 'gates/proofs/models') }
 		);
 		const [out, err] = await Promise.all([
 			new Response(p.stdout).text(),

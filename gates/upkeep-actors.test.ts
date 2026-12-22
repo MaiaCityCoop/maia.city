@@ -1,7 +1,7 @@
-// G (I-267) Billing and brain upkeep run on actors. Their reconciles and upkeep are ticks the engine
-// keeps on its one schedule (/jobs/actors); every write to Polar and every upkeep cycle is an effect
-// through the one outbox (adapters polar and brain, each with its own budget and backoff). Polar's
-// verified webhook events that need Polar again are messages to the billing actor. Their own Neon
+// G (I-267) Billing's upkeep runs on an actor. Its reconcile is a tick the engine
+// keeps on its one schedule (/jobs/actors); every write to Polar is an effect
+// through the one outbox (adapter polar, with its own budget and backoff). Polar's
+// verified webhook events that need Polar again are messages to the billing actor. Its own Neon
 // schedules, routes and the billing-sync workflow are gone; a deploy of a new commit makes the
 // billing actor sync products and the webhook once.
 import { beforeAll, expect, test } from 'bun:test';
@@ -98,52 +98,45 @@ beforeAll(async () => {
 	} as never);
 });
 
-test('billing and brain are actor kinds with a tick, writing through the polar and brain adapters', async () => {
+test('billing is an actor kind with a tick, writing through the polar adapter', async () => {
 	const { declarations } = await import('../api/actors');
 	const kinds = Object.fromEntries(declarations().map((d) => [d.kind, d]));
 	expect(kinds.billing?.effects).toEqual(['polar']);
-	expect(kinds.brain?.effects).toEqual(['brain']);
-	for (const k of ['billing', 'brain']) expect(Object.keys(kinds[k]!.messages)).toContain('tick');
+	expect(kinds.brain).toBeUndefined();
 	expect(Object.keys(kinds.billing!.messages)).toEqual(
 		expect.arrayContaining(['tick', 'customer', 'order'])
 	);
 });
 
-test('their own schedules, routes and the billing-sync workflow are gone', async () => {
+test('its own schedules, routes and the billing-sync workflow are gone', async () => {
 	const paths = Object.values(neon.triggers ?? {}).map((t: any) => t.functionPath);
 	expect(paths).not.toContain('/jobs/billing-reconcile');
-	expect(paths).not.toContain('/jobs/brain-upkeep');
 	expect(paths).toContain('/jobs/actors');
 	expect(existsSync('.github/workflows/billing-sync.yml')).toBe(false);
-	expect(readFileSync('api/routes/jobs.ts', 'utf8')).not.toMatch(/brain-upkeep|billing-reconcile/);
-	for (const p of ['/jobs/brain-upkeep', '/jobs/billing-reconcile'])
-		expect((await app.request(p, { method: 'POST' })).status).toBe(404);
+	expect(readFileSync('api/routes/jobs.ts', 'utf8')).not.toMatch(/billing-reconcile/);
+	expect((await app.request('/jobs/billing-reconcile', { method: 'POST' })).status).toBe(404);
 });
 
-test('a pass of the engine ticks both: one upkeep cycle and one sync per deployed commit', async () => {
+test('a pass of the engine ticks it: one sync per deployed commit', async () => {
 	states['u-heal'] = {
 		id: 'cus_u-heal',
 		external_id: 'u-heal',
 		active_subscriptions: [sub('s-h')]
 	};
-	const cycles = async () => (await sql('SELECT count(*)::int AS n FROM brain_cycle'))[0].n;
 	// A pass keeps the next ticks after handling what was due: the first ticks come on the second.
-	const scheduled = ['billing', 'brain', 'thumbnails'];
+	const scheduled = ['billing', 'thumbnails'];
 	expect((await pass()).ticks).toBe(scheduled.length);
 	expect(
 		await sql(
 			"SELECT kind FROM actor_message WHERE type='tick' AND key='main' AND handled_at IS NULL ORDER BY kind"
 		)
 	).toEqual(scheduled.map((kind) => ({ kind })));
-	expect(await cycles()).toBe(0);
 	await pass();
-	expect(await cycles()).toBe(1);
 	// The deployed commit is synced: products and our webhook; the reconcile healed u-heal.
 	expect(asked.filter((a) => a === 'products')).toHaveLength(1);
 	expect((await sql('SELECT polar_id FROM billing_webhook'))[0]?.polar_id).toBe('wh_up');
-	// Ticks are timers: a second pass at once runs neither again.
+	// Ticks are timers: a second pass at once runs nothing again.
 	await pass();
-	expect(await cycles()).toBe(1);
 	expect(asked.filter((a) => a === 'products')).toHaveLength(1);
 	// A new deploy: the billing tick comes at once and syncs the new commit, once.
 	process.env.MAIA_COMMIT = 'b'.repeat(40);
@@ -152,9 +145,8 @@ test('a pass of the engine ticks both: one upkeep cycle and one sync per deploye
 	expect(asked.filter((a) => a === 'products')).toHaveLength(2);
 	expect(await isCitizen('u-heal')).toBe(true);
 	const steps = await sql(
-		`SELECT subject, data->>'type' AS type FROM trace WHERE kind = 'step' AND subject IN ('billing:main', 'brain:main')`
+		`SELECT subject, data->>'type' AS type FROM trace WHERE kind = 'step' AND subject = 'billing:main'`
 	);
-	expect(steps.filter((s) => s.subject === 'brain:main' && s.type === 'tick').length).toBe(1);
 	expect(steps.filter((s) => s.subject === 'billing:main' && s.type === 'tick').length).toBe(2);
 });
 

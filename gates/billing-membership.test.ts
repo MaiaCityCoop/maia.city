@@ -14,10 +14,10 @@
 // the next step otherwise, and leads to the journey; nothing else leads to the checkout.
 import { afterEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 import * as b from '../src/lib/billing-view';
 
-const { provide, run, sql } = useBrain('billing-membership');
+const { provide, run, sql } = useApp('billing-membership');
 const tom = {
 	...ada,
 	id: 'u-tom',
@@ -29,7 +29,7 @@ const tom = {
 const eve = { ...tom, id: 'u-eve', name: 'Eve' };
 const ORIGIN = 'https://next.maia.city';
 
-/** The seam reads config, so it loads after useBrain has started the local environment. */
+/** The seam reads config, so it loads after useApp has started the local environment. */
 
 /** A fake Polar that records what it was asked and answers like the sandbox. */
 async function fakePolar() {

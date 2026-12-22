@@ -1,6 +1,0 @@
-{
-	"voice.use": {
-		"description": "Transcribe a voice recording",
-		"groups": ["admin"]
-	}
-}

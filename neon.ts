@@ -53,8 +53,8 @@ export default defineConfig({
 		data: { access: 'private' }
 	},
 	// I-335: one trigger per scheduled row of the JOBS table (api/jobs.ts), named by its path's last
-	// part: the actor engine's pass every minute (I-261: the outbox drains there; I-267: the brain's
-	// upkeep and billing's reconcile are actor ticks; I-320: so are the thumbnails).
+	// part: the actor engine's pass every minute (I-261: the outbox drains there; I-267:
+	// billing's reconcile is an actor tick; I-320: so are the thumbnails).
 	triggers: Object.fromEntries(
 		Object.entries(JOBS).flatMap(([path, job]) =>
 			job.cron

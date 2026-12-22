@@ -13,7 +13,7 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 import { APPS } from '../src/lib/apps';
 import { BACK } from '../src/lib/back';
 import { COLUMNS } from '../api/shared';
@@ -28,7 +28,7 @@ const markup = (src: string) =>
 		: src;
 const CONTENT = /\bContent\b/;
 
-const { run } = useBrain('stories-name');
+const { run } = useApp('stories-name');
 const person = { ...ada, id: 'u-sam', name: 'Sam', agent: false, client: undefined };
 
 /** The apps the Dashboard offers, and their titles (I-154: the registry replaced the tab bar). */
@@ -57,7 +57,7 @@ test('the app is Stories in the registry, the back button, the card and the rout
 	expect(readStoriesRoute('?v=content&c=abc')).toEqual({ story: 'abc' });
 	expect(canonicalView('content')).toBe('stories');
 	expect(canonicalView('stories')).toBe('stories');
-	expect(canonicalView('brain')).toBe('brain');
+	expect(canonicalView('inbox')).toBe('inbox');
 });
 
 test('no view shows the word Content to a person', () => {

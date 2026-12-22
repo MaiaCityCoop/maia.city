@@ -2,7 +2,6 @@
 // adapter is one file and one line here. Everything else (the Write type, ADAPTERS, keys,
 // budgets) is derived from these.
 import type { Common, Kind } from './adapter';
-import { brain } from './brain';
 import { polar } from './polar';
 import { postmark } from './postmark';
 import { stories } from './stories';
@@ -11,7 +10,7 @@ import { zernio } from './zernio';
 
 export { type Failure, failureOf } from './failure';
 
-export const OUTBOX = { postmark, zernio, stories, polar, brain, thumbnails };
+export const OUTBOX = { postmark, zernio, stories, polar, thumbnails };
 
 export type AdapterName = keyof typeof OUTBOX;
 /** Every write the outbox sends, as its adapters declare them. */

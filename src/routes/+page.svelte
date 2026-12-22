@@ -26,17 +26,15 @@
 		route = {
 			v: 'home',
 			r: null,
-			k: null,
 			m: null,
 			c: null,
 			p: null,
 			...next
 		};
 		const url = new URL(location.href);
-		for (const k of ['v', 'r', 'k', 'm', 'c', 'p']) url.searchParams.delete(k);
+		for (const k of ['v', 'r', 'm', 'c', 'p']) url.searchParams.delete(k);
 		if (route.v !== 'home') url.searchParams.set('v', route.v);
-		for (const k of ['r', 'k', 'm', 'c', 'p'] as const)
-			if (route[k]) url.searchParams.set(k, route[k]);
+		for (const k of ['r', 'm', 'c', 'p'] as const) if (route[k]) url.searchParams.set(k, route[k]);
 		// I-72: a new release is out, so this navigation loads it instead of staying on old code.
 		if (shouldReload({ updated: updated.current, hidden: false, navigating: true, busy: chatOpen }))
 			return location.assign(url);
@@ -191,16 +189,6 @@
 					{/key}
 				{:else if view === 'home'}
 					<Dashboard role={me.role} onGo={(v) => go({ v })} />
-				{:else if view === 'brain'}
-					<!-- I-145: the Brain notebook is its own chunk, fetched when opened. -->
-					{#await import('#lib/BrainView.svelte') then { default: BrainView }}
-						<BrainView
-							kind={route.k ?? 'memories'}
-							memory={route.m}
-							onKind={(k) => go({ v: 'brain', k })}
-							onMemory={(m) => go({ v: 'brain', k: route.k, m })}
-						/>
-					{/await}
 				{:else if view === 'membership'}
 					<!-- I-159: admins go through the same onboarding as everyone. -->
 					{#await import('#lib/Membership.svelte') then { default: Membership }}

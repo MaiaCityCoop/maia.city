@@ -157,11 +157,9 @@ async function asLive() {
 			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
 		});
 	const mcp = async (token: string) => (await rpc(token, 'tools/list')).status;
-	/** What live says when the agent wants to dream, which only a confirmed Claude may. */
-	const dream = async (token: string) => {
-		const call = { calls: [{ op: 'brain.dream_claim' }] };
-		return (await rpc(token, 'tools/call', { name: 'execute', arguments: call })).text();
-	};
+	/** Whether the person has confirmed the name the agent gave itself, as their profile lists it. */
+	const confirmed = async () =>
+		((await (await person('/agents/list')).json()) as ConnectedAgent[]).map((a) => a.confirmed);
 
 	const client = await register(ask, 'Claude Code');
 	const first = await redeem(
@@ -179,8 +177,8 @@ async function asLive() {
 		]);
 	expect(await mcp(tokens.access_token)).toBe(200);
 	expect(await names()).toEqual([['Claude Code', 'live']]);
-	// I-443: the name opens nothing until the person confirms it; the same token then may.
-	expect(await dream(tokens.access_token)).toContain('claude_only');
+	// I-443: the name counts for nothing until the person confirms it.
+	expect(await confirmed()).toEqual([false]);
 	// Neither the agent itself nor a session of next's page can confirm it.
 	const named = { ...about(client), body: JSON.stringify({ client, name: 'Claude Code' }) };
 	const itself = { ...named };
@@ -194,14 +192,12 @@ async function asLive() {
 	// A renewal does not either.
 	const renewal = await renew(ask, client, tokens.refresh_token);
 	const renewed = (await renewal.json()) as typeof tokens;
-	expect(await dream(renewed.access_token)).toContain('claude_only');
+	expect(await confirmed()).toEqual([false]);
 
 	expect((await second('/agents/confirm', named)).status).toBe(200);
-	for (const token of [tokens.access_token, renewed.access_token]) {
-		const dreamt = await dream(token);
-		expect(dreamt).toContain('brain.dream_claim');
-		expect(dreamt).not.toContain('claude_only');
-	}
+	expect(await confirmed()).toEqual([true]);
+	for (const token of [tokens.access_token, renewed.access_token])
+		expect(await mcp(token)).toBe(200);
 
 	expect((await person('/agents/disconnect', about(client))).status).toBe(200);
 
@@ -509,16 +505,12 @@ function onTheTables() {
 		expect(await onLive(old, 'ada')).toEqual(CLAUDE);
 	});
 
-	test('a self-given name opens nothing and takes nothing else away', () => {
-		// Said by leaving the proven name empty, so one that is missing opens nothing either.
+	test('a self-given name takes nothing away', () => {
 		for (const label of ['Claude Code', 'Claude', 'Codex', 'avenMAIA'])
 			for (const agent of [acts({ client: null, label }), acts({ label })]) {
-				expect(may(agent, 'brain.dream_claim'), label).toBe(false);
-				for (const op of ['mcp.use', 'brain.recall', 'brain.capture'])
+				for (const op of ['mcp.use', 'artifact.list', 'artifact.add'])
 					expect(may(agent, op), `${label} ${op}`).toBe(true);
 			}
-		expect(may(acts(CLAUDE), 'brain.dream_claim')).toBe(true);
-		expect(may(acts({ client: 'Codex', label: 'Codex' }), 'brain.dream_claim')).toBe(false);
 	});
 
 	test('avenMAIA holds her own group only, whoever calls her', async () => {
@@ -553,8 +545,9 @@ function onTheTables() {
 	});
 
 	test('records name an agent as it calls itself, proven or not', async () => {
-		const c = await local.run('brain.capture', { text: 'Who wrote this' }, acts(SELF_NAMED));
-		const [row] = await local.sql('SELECT agent FROM brain_memory WHERE id = $1', [c.memory]);
+		const story = { title: 'Who wrote this' };
+		const { id } = await local.run('stories.create_story', story, acts(SELF_NAMED));
+		const [row] = await local.sql('SELECT agent FROM content_story WHERE id = $1', [id]);
 		expect(row.agent).toBe('Claude Code');
 	});
 

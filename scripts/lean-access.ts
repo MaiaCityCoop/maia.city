@@ -1,5 +1,5 @@
-// I-349: writes lean/Ladder/AccessData.lean from api/access (capabilities/*.json and groups.json), the
-// files the Lean model of authorize (lean/Ladder/Access.lean) is proved on. Names become indexes.
+// I-349: writes gates/proofs/lean/Ladder/AccessData.lean from api/access (capabilities/*.json and groups.json), the
+// files the Lean model of authorize (gates/proofs/lean/Ladder/Access.lean) is proved on. Names become indexes.
 // It also writes the TypeScript authorize's answer for every principal kind and capability, which
 // the Lean proof agrees_with_typescript holds the model to: the differential test, checked by the
 // kernel. gates/access-proved.test.ts holds the written file equal to what this answers now.
@@ -19,7 +19,15 @@ const SPEC: {
 	groups: Record<string, Group>;
 } = accessGroups();
 
-export const DATA_FILE = resolve(import.meta.dir, '..', 'lean', 'Ladder', 'AccessData.lean');
+export const DATA_FILE = resolve(
+	import.meta.dir,
+	'..',
+	'gates',
+	'proofs',
+	'lean',
+	'Ladder',
+	'AccessData.lean'
+);
 
 /** Groups with every include before its includer; throws on an unknown group or a cycle. */
 function ordered(groups: Record<string, Group>) {
@@ -169,5 +177,5 @@ end Ladder.Access
 
 if (import.meta.main) {
 	writeFileSync(DATA_FILE, accessData());
-	console.log(`wrote ${join('lean', 'Ladder', 'AccessData.lean')}`);
+	console.log(`wrote ${join('gates', 'proofs', 'lean', 'Ladder', 'AccessData.lean')}`);
 }

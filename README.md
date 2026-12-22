@@ -1,7 +1,7 @@
 # Maia City
 
 SvelteKit (TypeScript, Bun) app on a Neon backend. Passkey accounts, roles per environment,
-billing, mail, the shared brain, Maia chat, and an MCP server so admins' AI agents can use the
+billing, mail, Maia chat, and an MCP server so admins' AI agents can use the
 same operations.
 
 ## Environments
@@ -103,10 +103,6 @@ The MCP answers 401 and points the client at live (`/.well-known/oauth-protected
 the client registers itself, opens `maia.city/login/` (passkey, or "Continue as" when you're
 signed in) and `maia.city/consent/`, and receives a short-lived token bound to that one
 environment's MCP URL, carrying your name and live role.
-
-Each session is briefed from the shared brain on connect: the MCP's instructions carry the wake
-packet for `maia.city`; for another repository's memory, add `?project=<repository folder name>`
-to the URL.
 
 ## Changing the database
 

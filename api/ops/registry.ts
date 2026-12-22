@@ -25,7 +25,7 @@ export type Op<I extends z.ZodType = z.ZodType, O = unknown> = {
 	capability?: string;
 	/**
 	 * I-305: it hands back text from outside (an ingested page, a transcript, a stored file). An
-	 * agent gets the answer fenced as data (api/brain/fence.ts).
+	 * agent gets the answer fenced as data (api/fence.ts).
 	 */
 	outside?: boolean;
 	input: I;

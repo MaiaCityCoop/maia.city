@@ -1,7 +1,7 @@
 # Maia City
 
 Maia City is a SvelteKit app (TypeScript, Bun) on Neon: passkey accounts, roles per environment,
-billing (Polar), mail (Postmark), Zernio posts, the shared brain, Maia chat and an MCP server over
+billing (Polar), mail (Postmark), Zernio posts, Maia chat and an MCP server over
 the same operations. The API (Hono) lives in `api/`, the app in `src/`, migrations in
 `db/migrations/`. Two cloud environments, `next` (staging) and `live`; everything else runs on
 PGlite. See `README.md` for the architecture.

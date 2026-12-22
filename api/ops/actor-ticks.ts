@@ -1,5 +1,5 @@
 // I-267: an actor's periodic work is a tick message the engine's schedule keeps (api/routes/jobs.ts
-// runs it after each pass of /jobs/actors). Billing's hourly reconcile and the brain's upkeep tick so.
+// runs it after each pass of /jobs/actors). Billing's hourly reconcile and the thumbnails' backfill tick so.
 import { ticking } from '../actors';
 import { config } from '../config';
 import type { OpContext } from './registry';

@@ -50,16 +50,9 @@ export const SECRETS = {
 	},
 	redpill: {
 		env: 'REDPILL_API_KEY',
-		owners: ['api/ai.ts', 'api/asr.ts', 'api/ops/brain-recall.ts', 'scripts/brain-record.ts'],
+		owners: ['api/ai.ts'],
 		hosts: ['tee.redpill.ai'],
-		description: "avenMAIA's model, speech to text and the brain's embeddings, set on live only."
-	},
-	embed: {
-		env: 'BRAIN_EMBED_KEY',
-		owners: ['api/ops/brain-recall.ts', 'scripts/brain-record.ts'],
-		hosts: ['tee.redpill.ai'],
-		description: "The only key PGlite (dev, tests) embeds with; it never borrows RedPill's.",
-		deploy: false
+		description: "avenMAIA's model, set on live only."
 	},
 	polar: {
 		env: 'POLAR_API_KEY',

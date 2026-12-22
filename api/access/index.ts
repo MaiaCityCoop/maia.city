@@ -4,7 +4,7 @@
 // agent client acting for it), and what a group includes. Nothing is
 // granted by default: a capability no group holds is refused, and so is one nobody declared.
 // Every op needs one declared capability (its own name unless it names another); other checks
-// (MCP, voice, the board's live queries) name theirs. Nothing outside this folder decides access
+// (MCP, the board's live queries) name theirs. Nothing outside this folder decides access
 // (G-206 counts every role, agent or op-list check elsewhere, and must read 0).
 import type { User } from '../identity';
 import { OpError, type Op } from '../ops/registry';
@@ -56,12 +56,9 @@ export const grantsOf = (group: string): readonly string[] => GRANTS.get(group) 
 /** Capabilities that no op needs, checked where the decision is made. */
 const FIELD = [
 	'mcp.use',
-	'voice.use',
 	'billing.order.any',
 	'onboarding.invite.without_citizenship',
 	'onboarding.invite.self',
-	'brain.unfenced',
-	'brain.person_rule',
 	'outside.unfenced'
 ] as const;
 export type FieldCapability = (typeof FIELD)[number];

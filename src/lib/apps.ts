@@ -7,7 +7,6 @@
 
 export type AppView =
 	| 'artifacts'
-	| 'brain'
 	| 'stories'
 	| 'members'
 	| 'identities'
@@ -63,15 +62,6 @@ export const APPS: readonly App[] = [
 		group: 'Work',
 		line: 'Every flow as it runs: states, numbers, one route.',
 		size: 'small',
-		who: 'admin'
-	},
-	{
-		view: 'brain',
-		title: 'Brain',
-		icon: 'memory',
-		group: 'Memory',
-		line: 'What every agent remembers and believes.',
-		size: 'feature',
 		who: 'admin'
 	},
 	{

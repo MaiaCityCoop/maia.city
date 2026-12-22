@@ -24,7 +24,6 @@ const SLICE = [
 	'src/lib/ChatImages.svelte',
 	'src/lib/ChatSteps.svelte',
 	'src/lib/ChatThinking.svelte',
-	'src/lib/VoiceInput.svelte',
 	'src/routes/+page.svelte',
 	'src/routes/consent/+page.svelte',
 	'src/routes/login/+page.svelte'

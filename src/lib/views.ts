@@ -1,5 +1,4 @@
 import { APPS, EXCEPTIONS, type AppView } from './apps';
-import { readBrainRoute, type Kind, type Screen } from './brain-route';
 export type View = AppView | keyof typeof EXCEPTIONS;
 // I-139: views renamed since; an old link names the old view and lands on the new one. Kept apart
 // from the views themselves so the page loads it without loading them.
@@ -17,7 +16,7 @@ export function canonicalView(v: string): string {
 export type Route = {
 	v: View;
 	r: string | null;
-	k: Kind | Screen | null;
+	/** An open mail. */
 	m: string | null;
 	c: string | null;
 	/** I-189: an open identity. */
@@ -35,7 +34,6 @@ export function readRoute(
 		p.set('v', v);
 		replace(`?${p}`);
 	}
-	const brain = readBrainRoute(search);
 	return {
 		v:
 			APPS.some((app) => app.view === v) || Object.hasOwn(EXCEPTIONS, v)
@@ -44,8 +42,7 @@ export function readRoute(
 					? 'artifacts'
 					: 'home',
 		r,
-		k: brain.kind,
-		m: brain.memory,
+		m: p.get('m'),
 		c: p.get('c'),
 		p: p.get('p')
 	};

@@ -12,7 +12,7 @@ import type { Inbound } from '../inbound';
 import { sync } from './billing';
 import { backfill, keepInvoices, mirrorEvent } from './billing-mirror';
 import { writeCitizen } from './citizen';
-import { tx, type Q } from './brain-store';
+import { tx, type Q } from './tx';
 import { defineOp, OpError, type OpContext } from './registry';
 import { run as runActors, send } from './actors';
 import * as z from 'zod';

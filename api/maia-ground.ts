@@ -22,10 +22,10 @@ type Result = { op: string; ok: boolean; result?: unknown };
 function written(input: Record<string, unknown> | undefined, result: unknown): unknown[] {
 	const r = result as { txid?: unknown; results?: unknown } | null | undefined;
 	if (Array.isArray(r?.results))
-		return (r.results as { intent?: unknown; error?: unknown; txid?: unknown }[])
+		return (r.results as { id?: unknown; error?: unknown; txid?: unknown }[])
 			.filter((x) => x.error === undefined && x.txid !== null)
-			.map((x) => x.intent);
-	return r?.txid === null ? [] : [input?.intent ?? input?.id];
+			.map((x) => x.id);
+	return r?.txid === null ? [] : [input?.id];
 }
 
 /** Successful mutations among an execute call's results, each as "op" or "op target". */
@@ -70,8 +70,8 @@ const refusalRan = (s: string, steps: Ran[]) => {
 /**
  * I-450: what her text reports that no call of the turn did, or null. When nothing changed, any
  * report of an action is invented. When something did, each report must be one of the changes, on
- * the intent it names; a sentence about the world she read of is left alone. `numbers` gives the
- * I-number of an intent a call named by its id.
+ * the thing it names; a sentence about the world she read of is left alone. `numbers` gives the
+ * I-number of a thing a call named by its id.
  */
 export function inventedIn(
 	text: string,

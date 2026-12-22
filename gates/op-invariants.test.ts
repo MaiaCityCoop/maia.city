@@ -7,9 +7,9 @@
 //     error's code, and the principal's kind (person or agent), never who it was.
 //   - the first invariant on results: a paged op answers no list longer than its limit.
 import { afterEach, beforeAll, expect, spyOn, test } from 'bun:test';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 
-const { run } = useBrain('op-invariants');
+const { run } = useApp('op-invariants');
 
 // Loaded after the local environment starts: api/config.ts reads it at load.
 let config: typeof import('../api/config').config;

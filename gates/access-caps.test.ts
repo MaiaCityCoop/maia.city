@@ -12,9 +12,9 @@
 // That the decisions live only there is counted by gates/arch/access-outside-caps.ts (== 0).
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { useBrain } from '../test/helpers/brain';
+import { useApp } from '../test/helpers/app';
 
-useBrain('access-caps');
+useApp('access-caps');
 
 type Groups = {
 	roles: Record<string, string[]>;

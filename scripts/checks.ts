@@ -15,7 +15,6 @@ const zero = (name: string) => check(`gates/arch/${name}.ts`, '==', 0);
 
 export const CHECKS: Check[] = [
 	check('gates/no-inputs.ts', '==', 0),
-	check('gates/brain/recall-hit-rate.ts', '>=', 0.933),
 	check('gates/arch/env-seam.ts', '<=', 25),
 	check('gates/arch/db-outside-ops.ts', '<=', 7),
 	check('gates/arch/runtime-deps.ts', '<=', 24),

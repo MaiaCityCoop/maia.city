@@ -22,7 +22,7 @@
 			"includes": ["traveler"]
 		},
 		"avenmaia": {
-			"description": "avenMAIA, acting for her person: a subset of that account, artifact and identity management, reads and the brain; never more than her person (I-176)",
+			"description": "avenMAIA, acting for her person: a subset of that account, artifact and identity management and reads; never more than her person (I-176)",
 			"agent": true
 		},
 		"webhook-polar": {

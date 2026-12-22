@@ -17,10 +17,9 @@ import {
 	Refused
 } from '../actors';
 import './billing-actor';
-import './brain-actor';
 import './timer-actors';
 import { log } from '../log';
-import { tx } from './brain-store';
+import { tx } from './tx';
 import { drainJob, enqueue, type Exec, failClosed, keyOf } from './forge-outbox';
 import { defineOp, OpError, type OpContext } from './registry';
 

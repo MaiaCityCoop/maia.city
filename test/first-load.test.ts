@@ -45,8 +45,8 @@ function loadedWith(entry: string) {
 	return seen;
 }
 
-test("a view of its own file leaves nothing behind: the router does not load the Brain's code", () => {
+test("a view of its own file leaves nothing behind: the router does not load the Flows' code", () => {
 	const first = [...loadedWith('src/routes/+page.svelte')];
 	expect(first).toContain('src/lib/views.ts');
-	expect(first.filter((f) => /\/brain\.ts$|\/Brain[A-Z]/.test(f))).toEqual([]);
+	expect(first.filter((f) => /\/flow\/|\/Flows\./.test(f))).toEqual([]);
 });

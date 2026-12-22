@@ -10,7 +10,7 @@ import {
 	type PostState,
 	type PostType
 } from '../shared';
-import { author } from './brain-store';
+import { author } from './author';
 import { defineOp, OpError, type OpContext, one } from './registry';
 
 type Post = {

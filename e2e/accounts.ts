@@ -69,13 +69,13 @@ export async function liveOp(page: Page, name: string, input: object) {
 }
 
 export async function checkEnvironments(alice: Page, bob: Page, run: string) {
-	// A traveler can neither read nor write artifacts, members or the brain through the API.
+	// A traveler can neither read nor write artifacts, members or the dashboard through the API.
 	const statuses = [
 		(await liveOp(bob, 'artifact.add', { kind: 'other', title: 'sneaky', url: 'https://x.org/' }))
 			.status,
 		(await liveOp(bob, 'artifact.library', {})).status,
 		(await liveOp(bob, 'members.list', {})).status,
-		(await liveOp(bob, 'brain.summary', {})).status
+		(await liveOp(bob, 'dashboard.summary', {})).status
 	];
 	expect(statuses).toEqual([403, 403, 403, 403]);
 

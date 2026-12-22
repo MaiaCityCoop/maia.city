@@ -7,7 +7,6 @@ import app from './app.json';
 import artifact from './artifact.json';
 import billing from './billing.json';
 import blob from './blob.json';
-import brain from './brain.json';
 import dashboard from './dashboard.json';
 import game from './game.json';
 import identity from './identity.json';
@@ -21,7 +20,6 @@ import outside from './outside.json';
 import storage from './storage.json';
 import stories from './stories.json';
 import village from './village.json';
-import voice from './voice.json';
 import webhook from './webhook.json';
 
 export const AREAS: Record<string, Record<string, object>> = {
@@ -30,7 +28,6 @@ export const AREAS: Record<string, Record<string, object>> = {
 	artifact,
 	billing,
 	blob,
-	brain,
 	dashboard,
 	game,
 	identity,
@@ -44,6 +41,5 @@ export const AREAS: Record<string, Record<string, object>> = {
 	storage,
 	stories,
 	village,
-	voice,
 	webhook
 };

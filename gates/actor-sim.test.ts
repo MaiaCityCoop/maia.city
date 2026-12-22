@@ -3,7 +3,7 @@
 // through many, each from a seed: passes running at once, sends, timers, handlers that
 // fail, crashes inside a step's transaction or between a drain's send and its record, duplicate
 // writes, refused sends and time jumps. After every action and at the end it checks what
-// models/ActorEngine.tla promises:
+// gates/proofs/models/ActorEngine.tla promises:
 //   - one instance handles its messages in the order they were sent, each to its end once;
 //   - a step commits its state, its effects and its record together, or nothing (no lost message,
 //     no state without its step, no handled step without its effect in the outbox);

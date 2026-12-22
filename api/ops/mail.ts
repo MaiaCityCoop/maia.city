@@ -6,7 +6,7 @@
 // stored once here and handed to that actor as a message; mail.list and mail.get read the state there.
 import * as z from 'zod';
 import type { Database } from '../adapters';
-import { tx } from './brain-store';
+import { tx } from './tx';
 import { defineOp, type OpContext, one } from './registry';
 
 export type OutMail = {

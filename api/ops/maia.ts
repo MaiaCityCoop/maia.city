@@ -68,11 +68,6 @@ export const MAX_CONTEXT_TOKENS = 100_000;
 export const refusedReply = (what: string) =>
 	`I can't run ${what}: access refused, so I stopped. It is outside what I may do for you.`;
 
-/** I-122: what avenMAIA says whenever a capture of hers ran. */
-export const SAVED_NOTE = 'Saved to the shared brain: every agent can read it.';
-/** Her wake from the brain, at most this long in her system prompt. */
-const WAKE_MAX = 6000;
-
 /**
  * Runs one tool call; a malformed call is reported back to the model, not thrown. A call authorize
  * refuses comes back with refused set, which ends her turn (I-42).
@@ -207,42 +202,6 @@ const remember = async (ctx: OpContext, t: Turn) => {
 	return id;
 };
 
-type WakeItem = { text: string; signed_by?: string | null };
-type WakeResult = Record<string, WakeItem | WakeItem[] | string | null | undefined>;
-
-/**
- * I-122: what the shared brain holds for Maia City, for her system prompt. It is read as an agent
- * reads it (fenced: no stored text can open or close a tag) and marked as data; nothing when the
- * brain holds nothing or cannot be read.
- */
-export async function brainWake(ctx: OpContext): Promise<string> {
-	const { runAll } = await ops();
-	const r = await runAll(
-		asMaia(ctx.user),
-		[{ op: 'brain.wake', input: { project: 'maia.city' } }],
-		ctx
-	);
-	const first = r.results[0];
-	if (!first?.ok) return '';
-	const w = first.result as WakeResult;
-	const items = (key: string) =>
-		[w[key]].flat().filter((i): i is WakeItem => !!i && typeof i === 'object');
-	const lines = [
-		...items('handoff').map((i) => `- where things were left: ${i.text}`),
-		...items('handoffs').map((i) => `- another session left: ${i.text}`),
-		...items('beliefs').map((i) => `- a belief: ${i.text}`),
-		...items('changing').map((i) => `- learned: ${i.text}`),
-		...items('standing')
-			.filter((i) => i.signed_by)
-			.map((i) => `- a rule a person signed: ${i.text}`),
-		...items('journal').map((i) => `- journal: ${i.text}`)
-	].map((l) => l.replace(/\s*\n\s*/g, ' '));
-	if (!lines.length) return '';
-	let body = lines.join('\n');
-	if (body.length > WAKE_MAX) body = `${body.slice(0, WAKE_MAX)} [...]`;
-	return `## What the shared brain holds\n<maia-brain>\n${String(w.data_notice ?? '')}\n${body}\n</maia-brain>`;
-}
-
 /** One turn of the tool loop: tools run only on verified answers (I-29), events stream (I-33). */
 async function converse(ctx: OpContext, gateway: AiGateway, context: string, convo: AiMessage[]) {
 	const as = asMaia(ctx.user, String(convo.at(-1)?.content ?? ''));
@@ -256,12 +215,7 @@ async function converse(ctx: OpContext, gateway: AiGateway, context: string, con
 		return { changes, note: changeNote(changes), steps, receipts };
 	};
 	/** Her reply, without any tool record she wrote herself. */
-	const done = async (text: string) => {
-		const reply = stripToolLines(text);
-		// I-122: a save of hers is always told, with who can read it; never without one.
-		const saved = changedIn(steps).some((c) => c.startsWith('brain.capture'));
-		return { reply: saved ? `${reply}\n\n${SAVED_NOTE}` : reply, ...record() };
-	};
+	const done = (text: string) => ({ reply: stripToolLines(text), ...record() });
 	/** Set after one invented report: the next answer must call a tool (I-85, I-450). */
 	let pressed: 'action' | 'refusal' | null = null;
 	let toolChoice: 'required' | undefined;
@@ -356,8 +310,7 @@ export const maiaOps = [
 			// I-232: every image is checked before anything is kept, then kept as an artifact.
 			const images = await keepImages(ctx, await checkImages(ctx, i.images ?? []));
 			const asked = await remember(ctx, { role: 'user', content: message, images });
-			const wake = await brainWake(ctx);
-			const context = `${instructions(ctx.user)}${wake ? `\n\n${wake}` : ''}`;
+			const context = instructions(ctx.user);
 			const turns = fitWindow(`${PROMPTS.maiaRole.text}\n\n${context}`, await history(ctx));
 			const convo = turns.map(asContext);
 			// The model reads the images in the turn they were sent in; later turns get a note.

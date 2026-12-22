@@ -10,7 +10,6 @@
 	import { changeLine } from './maia-calls.ts';
 	import ChatSteps from './ChatSteps.svelte';
 	import { streamText, tidy } from './maia-stream.ts';
-	import VoiceInput from './VoiceInput.svelte';
 	import ChatImages from './ChatImages.svelte';
 	import ChatThinking from './ChatThinking.svelte';
 	import Logo from './Logo.svelte';
@@ -178,7 +177,7 @@
 		{/if}
 	</div>
 	<!-- I-283: one composer, after the Claude app's (Samuel, 2026-12-10): idle, one pill row of
-	     attach, the field and voice and send; with text or images it grows into a card, the images
+	     attach, the field and send; with text or images it grows into a card, the images
 	     at its top, the field across it, the buttons in a row below. The log scrolls above it. -->
 	<form class="composer radius-lg" class:open onsubmit={(e) => (e.preventDefault(), send())}>
 		<ChatImages bind:images={attached} removable />
@@ -210,8 +209,6 @@
 		>
 			<Icon name="plus" size={20} />
 		</button>
-		<!-- I-39: speech becomes the prompt, sent the same way as typed text. -->
-		<VoiceInput disabled={busy} onTranscript={(text) => ((draft = text), send())} />
 		<button type="submit" class="tool send" aria-label="Send" disabled={busy || !draft.trim()}>
 			<Icon name="arrow-up" size={20} />
 		</button>
@@ -333,8 +330,8 @@
 	.composer {
 		flex: none;
 		display: grid;
-		grid-template-columns: auto 1fr auto auto;
-		grid-template-areas: 'add field voice send';
+		grid-template-columns: auto 1fr auto;
+		grid-template-areas: 'add field send';
 		align-items: end;
 		gap: 0.15rem;
 		margin: 0.6rem 0.75rem 0.75rem;
@@ -347,20 +344,13 @@
 	}
 	.composer.open {
 		grid-template-areas:
-			'images images images images'
-			'field field field field'
-			'add . voice send';
+			'images images images'
+			'field field field'
+			'add . send';
 	}
 	.composer :global(.images) {
 		grid-area: images;
 		padding: 0.4rem 0.4rem 0;
-	}
-	.composer :global(.voice) {
-		grid-area: voice;
-	}
-	.composer :global(.voice-error) {
-		grid-column: 1 / -1;
-		padding: 0 0.6rem 0.4rem;
 	}
 	textarea {
 		grid-area: field;
