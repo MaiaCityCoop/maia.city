@@ -50,7 +50,7 @@ test('no tab bar widens the page; the Dashboard tiles wrap to the screen', () =>
 	expect(markup(read('src/routes/+page.svelte'))).not.toMatch(/<nav\b/);
 	const css = style(read('src/lib/Dashboard.svelte'));
 	expect(css).toMatch(/\n\t\.grid\s*\{[^}]*repeat\(auto-fill, minmax\(min\([^)]+\), 1fr\)\)/);
-	expect(css).toMatch(/\n\t\.tile\s*\{[^}]*min-width:\s*0/);
+	expect(css).toMatch(/\n\t\.grid :global\(\.tile\) \{[^}]*min-width:\s*0/);
 });
 
 test('the progress line is clamped and an accessible progressbar', async () => {

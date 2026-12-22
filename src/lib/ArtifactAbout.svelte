@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
 	// I-169, I-174: what artifact.ingest wrote for a link: its description (three sentences at most)
 	// and its summary (an overview, then the key points), and the original it was read from (a
 	// transcript or the page's text), loaded from its blob.
@@ -17,47 +18,47 @@
 </script>
 
 {#if r.description || r.summary}
-	<section class="card about">
+	<Card>
 		{#if r.description}
 			<h3 class="eyebrow">Description</h3>
-			<p class="lede text-lead">{r.description}</p>
+			<p class="text-lg">{r.description}</p>
 		{/if}
 		{#if r.summary}
 			<h3 class="eyebrow">Summary</h3>
 			<Markdown text={r.summary} />
 		{/if}
-	</section>
+	</Card>
 {/if}
 {#if original != null}
-	<section class="card">
+	<Card>
 		<details>
 			<summary class="eyebrow">{r.kind === 'video' ? 'Transcript' : 'Original text'}</summary>
 			<Markdown text={original} />
 		</details>
-	</section>
+	</Card>
 {:else if loading}
-	<section class="card" aria-busy="true">
+	<Card aria-busy="true">
 		<p class="empty flush">Loading the original.</p>
-	</section>
+	</Card>
 {:else if failed}
-	<section class="card">
+	<Card>
 		<p class="empty flush" role="alert">The original could not be loaded: {failed}</p>
-	</section>
+	</Card>
 {:else if r.status === 'partial'}
-	<section class="card">
+	<Card>
 		<p class="empty flush">
 			{r.kind === 'video'
 				? 'No transcript: the video has no captions we could read.'
 				: 'The original text could not be read.'}
 		</p>
-	</section>
+	</Card>
 {/if}
 
 <style>
-	.about :global(p) {
-		margin: 0 0 0.6rem;
-	}
 	summary {
 		cursor: pointer;
+	}
+	.text-lg {
+		margin: 0 0 var(--space-4);
 	}
 </style>

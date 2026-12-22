@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from './brand/Button.svelte';
 	// I-165: the admin Members page. Its two controls, the Invite button and the role select, are
 	// Samuel's explicit exception to the agent-driven UI (G-5); both only call ops.
 	import { action, op, query } from './data.svelte';
@@ -105,17 +106,17 @@
 		<p class="error" role="alert">{error}</p>
 	{/if}
 	<!-- I-177: one row per person that wraps on a phone, not a five-column table. -->
-	<ul class="members">
+	<ul class="list dotted">
 		{#each data.members as m (m.id)}
 			{@const why = locked(m)}
 			<li class="member">
 				<div class="who">
 					<strong class="name">{m.name}</strong>
 					{#if m.id === me.id}
-						<span class="tag text-xs radius-pill">you</span>
+						<span class="chip">you</span>
 					{/if}
 					{#if m.paid_incomplete}
-						<span class="tag warn text-xs radius-pill"> paid, onboarding incomplete </span>
+						<span class="chip warn"> paid, onboarding incomplete </span>
 					{/if}
 				</div>
 				<dl class="facts">
@@ -133,7 +134,6 @@
 						<label class="role">
 							<span>{data.isAccountSystem ? 'Role' : 'Role here'}</span>
 							<select
-								class="radius-xs"
 								aria-label="Role for {m.name}"
 								disabled={!!why || busy === m.id}
 								value={data.isAccountSystem ? m.live_role : (m.override ?? 'inherit')}
@@ -148,22 +148,21 @@
 						</label>
 					{/if}
 					{#if m.invite === 'ready'}
-						<button
-							type="button"
-							class="invite radius-xs"
+						<Button
+							small
 							disabled={busy === m.id}
 							title="Invite {m.id === me.id ? 'yourself' : m.name} to level 3 (24 hours)"
 							onclick={() => invite(m.id)}
 						>
 							Invite
-						</button>
+						</Button>
 					{/if}
 				</div>
 				{#if data.roles_here && why && m.id !== me.id}
-					<p class="note text-sm">{why}</p>
+					<p class="hint note text-sm">{why}</p>
 				{/if}
 				{#if m.invite === 'no_email'}
-					<p class="note text-sm">Can be invited once they add and verify an email.</p>
+					<p class="hint note text-sm">Can be invited once they add and verify an email.</p>
 				{/if}
 			</li>
 		{/each}
@@ -175,29 +174,14 @@
 {/if}
 
 <style>
-	.tag {
-		color: var(--muted);
-		border: 1px solid var(--line);
-		padding: 0.05rem 0.5rem;
-	}
-	.tag.warn {
-		color: var(--red);
-	}
-	.hint,
-	.note {
-		color: var(--muted);
+	.warn {
+		color: var(--serious);
 	}
 	.note {
 		margin: 0.4rem 0 0;
 	}
-	.members {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
 	.member {
 		padding: 0.85rem 0;
-		border-bottom: 1px solid var(--line);
 		overflow-wrap: anywhere;
 	}
 	.who {
@@ -217,7 +201,7 @@
 		gap: 0.35rem;
 	}
 	.facts dt {
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	.facts dd {
 		margin: 0;
@@ -232,17 +216,9 @@
 		display: flex;
 		align-items: center;
 		gap: 0.4rem;
-		color: var(--muted);
+		color: var(--ink-2);
 	}
-	select,
-	button {
-		background: var(--card-2);
-		color: inherit;
-		border: 1px solid var(--line);
-		padding: 0.4rem 0.6rem;
+	select {
 		max-width: 100%;
-	}
-	.invite {
-		white-space: nowrap;
 	}
 </style>

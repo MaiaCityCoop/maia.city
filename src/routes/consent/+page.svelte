@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/brand/Button.svelte';
 	import { onMount } from 'svelte';
 	import { authClient } from '#lib/api.ts';
 	import AuthCard from '#lib/AuthCard.svelte';
@@ -38,7 +39,7 @@
 		You can disconnect it at any time on your profile page.
 	</p>
 	<div class="actions">
-		<button type="button" onclick={() => answer.run(true)} disabled={busy}>Allow</button>
-		<button type="button" onclick={() => answer.run(false)} disabled={busy}>Deny</button>
+		<Button variant="primary" onclick={() => answer.run(true)} disabled={busy}>Allow</Button>
+		<Button onclick={() => answer.run(false)} disabled={busy}>Deny</Button>
 	</div>
 </AuthCard>

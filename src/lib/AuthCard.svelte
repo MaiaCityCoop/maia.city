@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
 	// I-329 (I-312): the one card of the OAuth sign-in pages (login, consent): the page's own title
 	// and content (the h1 stays in the route, I-196), then the error of its action, drawn once.
 	import type { Snippet } from 'svelte';
@@ -7,36 +8,34 @@
 </script>
 
 <main class="auth-card">
-	{@render children()}
-	{#if error}
-		<p class="error" role="alert">{error}</p>
-	{/if}
+	<Card>
+		{@render children()}
+		{#if error}
+			<p class="error" role="alert">{error}</p>
+		{/if}
+	</Card>
 </main>
 
 <style>
 	.auth-card {
-		max-width: 460px;
-		margin: 4rem auto;
-		padding: var(--space-5);
+		max-width: 30rem;
+		margin: 0 auto;
+		padding: 4rem var(--space-5);
+	}
+	.auth-card :global(.card) {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		align-items: flex-start;
+		gap: var(--space-4);
 	}
-	.auth-card :global(h1) {
-		margin: 0;
-	}
-	/* the page's own lines are hints; its error keeps the global .error's colour */
-	.auth-card :global(p) {
+	.auth-card :global(:is(h1, p)) {
 		margin: 0;
 	}
 	.auth-card :global(p:not(.error)) {
-		color: var(--muted);
-	}
-	.auth-card :global(.actions) {
-		display: flex;
-		gap: var(--space-2);
+		color: var(--ink-2);
 	}
 	.auth-card :global(.link) {
-		color: var(--navy);
+		color: var(--ink);
+		text-decoration: underline;
 	}
 </style>

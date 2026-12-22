@@ -107,7 +107,7 @@ test('each registered app has its card on the grid, sized by the registry', () =
 	const card = shown.slice(shown.indexOf('{#each apps as app'), shown.lastIndexOf('{/each}'));
 	expect(card).toMatch(/<Icon name=\{app\.icon\}/);
 	expect(card).toMatch(/<span class="title">\{app\.title\}<\/span>/);
-	expect(card).toMatch(/class="tile panel panel-control \{app\.size\}"/);
+	expect(card).toMatch(/<Card\s+as="button"\s+class=\{\['tile', app\.size,/);
 	expect(new Set(APPS.map((a) => a.view)).size).toBe(APPS.length);
 	for (const a of APPS) {
 		expect(a.icon, a.view).toBeTruthy();

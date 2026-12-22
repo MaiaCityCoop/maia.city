@@ -29,7 +29,7 @@ export type Story = {
 /** The least zoom a story is fitted at: its text never reads under 11 px (text-xs at 1). */
 export const READABLE = 1;
 
-const STEP = { w: 176, h: 88 };
+const STEP = { w: 176, h: 100 };
 /** A lane's head (its name, on the left), the gaps between columns and rows, a lane's padding. */
 const HEAD = 132;
 const GAP = { col: 104, row: 14, flow: 48 };

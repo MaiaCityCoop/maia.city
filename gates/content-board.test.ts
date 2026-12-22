@@ -92,8 +92,8 @@ test('the view reads two ops and writes only approve, by buttons, no input field
 	expect([...new Set(ops)].sort()).toEqual(['stories.approve', 'stories.stories', 'stories.story']);
 	for (const f of files) expect(f).not.toMatch(/<(input|textarea|select)\b|contenteditable/);
 	const story = markup(files[1]);
-	expect(story).toMatch(/<button[^>]*onclick=\{\(\) => approve\(\{ post: p\.id \}\)\}/);
-	expect(story).toMatch(/<button[^>]*onclick=\{\(\) => approve\(\{ story: id \}\)\}/);
+	expect(story).toMatch(/<Button[^>]*onclick=\{\(\) => approve\(\{ post: p\.id \}\)\}/);
+	expect(story).toMatch(/<Button[^>]*onclick=\{\(\) => approve\(\{ story: id \}\)\}/);
 	expect(markup(files[0])).toMatch(/<ProgressBar[^>]*value=\{v\.line\(/);
 });
 

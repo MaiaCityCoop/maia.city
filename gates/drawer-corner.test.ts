@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { drawerCovers, drawerToggle } from '../src/lib/shell/drawer-tab';
 
 const read = (f: string) => readFileSync(`src/${f}`, 'utf8');
-const layout = read('routes/+layout.svelte');
+const brand = read('lib/brand/brand.css');
 const bar = read('lib/shell/BottomBar.svelte');
 const shell = read('lib/shell/Shell.svelte');
 
@@ -22,7 +22,7 @@ function px(v: string) {
 	const n = Number(m[1]);
 	return m[2] === 'rem' ? n * REM : m[2] === 'vw' ? (n * PHONE) / 100 : n;
 }
-const tokenValue = (name: string) => layout.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1] ?? '';
+const tokenValue = (name: string) => brand.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1] ?? '';
 function length(v: string) {
 	const m = /^min\(([^,]+),([^)]+)\)$/.exec(v.trim());
 	return m ? Math.min(px(m[1]!), px(m[2]!)) : px(v);
@@ -48,23 +48,21 @@ test('open, the toggle is the same round control in its place, with an x', () =>
 	expect(style).not.toContain('translateX');
 	expect(style).not.toContain('--drawer-width');
 	expect(style).not.toContain('close-tab');
-	// The drawers' half-circle tabs are gone; the chat's (down) stays.
-	expect(layout).not.toContain(':global(.close-tab.left)');
-	expect(layout).not.toContain(':global(.close-tab.right)');
-	expect(layout).toContain(':global(.close-tab.down)');
+	// The drawers' half-circle tabs are gone; the chat keeps its own.
+	expect(brand).not.toContain('close-tab');
 });
 
 test('it keeps its label, aria-expanded and a 44 px round target', () => {
 	expect(markup).toMatch(/aria-label="Navigation"\s+aria-expanded=\{shell\.drawer === 'left'\}/);
 	expect(markup).toMatch(/aria-label="Details"\s+aria-expanded=\{shell\.drawer === 'right'\}/);
 	expect(pill).toBeGreaterThanOrEqual(44);
-	// I-326: a square button is round by every button's own pill radius (+layout.svelte), so the
+	// I-326: a square button is round by the control's pill radius (brand.css), so the
 	// bar sets no radius of its own (G-353).
 	expect(style).toMatch(
 		/\.round \{[^}]*width: var\(--pill-height\);[^}]*height: var\(--pill-height\);/
 	);
 	expect(style).not.toMatch(/\.round \{[^}]*border-radius/);
-	expect(layout).toMatch(/:global\(button\) \{[^}]*border-radius: 999px;/);
+	expect(brand).toMatch(/\n\.control \{[^}]*border-radius: var\(--radius-pill\);/);
 });
 
 test('each drawer holds its button in its own outer bottom corner', () => {
@@ -94,11 +92,11 @@ test('each drawer holds its button in its own outer bottom corner', () => {
 });
 
 test("the drawer's content keeps clear of the button", () => {
-	// The bar's top on the phone (no safe area): 0.5rem + pill; the drawer's bottom padding is
-	// --bar-room + 1rem, and --bar-room is pill + safe area + 1rem.
-	expect(tokenValue('bar-room')).toBe('calc(var(--pill-height) + var(--pill-safe) + 1rem)');
+	// The bar's top on the phone (no safe area): 1rem + pill; the drawer's bottom padding is
+	// --bar-room + 1rem, and --bar-room is pill + safe area + 2.25rem.
+	expect(tokenValue('bar-room')).toBe('calc(var(--pill-height) + var(--pill-safe) + 2.25rem)');
 	expect(shell).toMatch(
 		/padding: calc\(1rem \+ env\(safe-area-inset-top\)\) 1rem calc\(var\(--bar-room\) \+ 1rem\);/
 	);
-	expect(pill + 2 * REM).toBeGreaterThan(0.5 * REM + pill);
+	expect(pill + 3.25 * REM).toBeGreaterThan(REM + pill);
 });

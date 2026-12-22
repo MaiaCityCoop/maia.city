@@ -1,0 +1,386 @@
+/* Maia City's brand, in one place: the design reference (design/navpill-decision.zip) as tokens,
+   element styles and shared primitives. A component writes layout only and names what is here; it
+   writes no colour, font, size or radius of its own. Button, Card and Ring draw the rest. */
+:root {
+	color-scheme: light;
+	/* surfaces, lightest last */
+	--ground: #fbf5ea;
+	--sand: #f3eadb;
+	--sand-2: #eadfcb;
+	--paper: #fffdf8;
+	/* ink, and what is quieter than it */
+	--ink: #22264a;
+	--ink-lift: #2e3862;
+	--ink-2: #4b4f6c;
+	--pale: #c9c2b4;
+	/* accents: leaf is go and good, sun is attention, coral marks */
+	--leaf: #1b7c62;
+	--sun: #f2b024;
+	--coral: #e4603f;
+	/* how much is at stake, from a tap to never by accident */
+	--notable: #e0782a;
+	--serious: #c0352e;
+
+	--sans: 'Figtree Variable', system-ui, sans-serif;
+	--heading: 'Bricolage Grotesque Variable', 'Figtree Variable', sans-serif;
+	--mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+	--text-2xs: 0.6875rem;
+	--text-xs: 0.75rem;
+	--text-sm: 0.8125rem;
+	--text-md: 0.9375rem;
+	--text-lg: 1.0625rem;
+	--text-xl: 1.3125rem;
+	--text-2xl: clamp(1.5rem, 3vw, 2rem);
+	--text-display: clamp(2.5rem, 8vw, 4.5rem);
+	--text-code: 0.88em;
+	--tracking-tight: -0.02em;
+
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-5: 1.5rem;
+	--space-6: 2rem;
+	/* between two cards, so their rings never touch */
+	--card-gap: 1.75rem;
+
+	--radius-xs: 6px;
+	--radius-sm: 12px;
+	--radius: 18px;
+	--radius-field: 22px;
+	--radius-pill: 999px;
+
+	/* the brand's one dividing line: a row of small dots, along the bottom of a box */
+	--dots: radial-gradient(circle, var(--pale) 1px, transparent 1.4px) 0 100% / 7px 4px repeat-x;
+	/* only what floats over the page casts a shadow */
+	--shadow: 0 12px 40px rgb(34 38 74 / 14%);
+
+	/* the one stacking scale, lowest first */
+	--z-raised: 1;
+	--z-pane: 20;
+	--z-header: 30;
+	--z-pane-over: 35;
+	--z-nav: 40;
+	--z-nav-menu: 41;
+	--z-modal: 50;
+	--z-modal-top: 51;
+
+	/* the shell: the nav pill and the round buttons share their height and distance from the
+	   bottom, low and clear of the phone's home indicator */
+	--pill-height: 2.75rem;
+	--pill-safe: max(0px, calc(env(safe-area-inset-bottom) - 1rem));
+	--aside-width: 17rem;
+	--details-width: 20.4rem;
+	/* an aside as a drawer leaves room for the scrim, back and its toggle on a phone */
+	--drawer-width: min(20rem, 80vw);
+	--bar-room: calc(var(--pill-height) + var(--pill-safe) + 2.25rem);
+}
+
+body {
+	margin: 0;
+	background: var(--ground);
+	color: var(--ink);
+	font: 1rem / 1.5 var(--sans);
+	-webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+h4 {
+	font-family: var(--heading);
+	font-weight: 600;
+	letter-spacing: var(--tracking-tight);
+	line-height: 1.12;
+	text-wrap: balance;
+}
+a {
+	color: inherit;
+	text-decoration-color: var(--pale);
+	text-underline-offset: 0.2em;
+}
+a:hover {
+	text-decoration-color: currentColor;
+}
+
+/* A bare button draws nothing: a row, a tile, an icon. Button.svelte is the one that looks like
+   a button. */
+button {
+	appearance: none;
+	border: 0;
+	padding: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: inherit;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+:is(a, button, summary):focus-visible {
+	outline: 3px solid var(--leaf);
+	outline-offset: 2px;
+	border-radius: var(--radius-xs);
+}
+
+/* 16px or more, or iOS Safari zooms into the field and stays zoomed. */
+input,
+select,
+textarea {
+	box-sizing: border-box;
+	font: inherit;
+	font-size: max(16px, 1em);
+	color: var(--ink);
+	background: var(--sand);
+	border: 2px solid transparent;
+	border-radius: var(--radius-field);
+	padding: 0.55rem 1.1rem;
+}
+::placeholder {
+	color: var(--ink-2);
+	opacity: 0.8;
+}
+:is(input, select, textarea):focus {
+	outline: none;
+	border-color: var(--leaf);
+}
+
+/* Boxes may shrink below their content's width, so nothing grows past the screen. */
+:where(main div, main section, main article, main aside, main li, main details, main figure) {
+	min-width: 0;
+}
+
+/* The ring (Ring.svelte). A shape sets --ring for its colour. */
+.ring {
+	position: absolute;
+	pointer-events: none;
+}
+.ring svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+.ring rect {
+	fill: none;
+	stroke: var(--ring, var(--ink));
+	stroke-width: var(--ring-dot, 2.6px);
+	stroke-linecap: round;
+	stroke-dasharray: 0 9;
+	transition:
+		stroke 0.25s,
+		stroke-width 0.25s;
+}
+
+/* The button (Button.svelte). Beside another shape it keeps room for both rings. */
+.btn {
+	position: relative;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	flex: none;
+	min-height: 2.75rem;
+	max-width: 100%;
+	margin: 6px;
+	padding: 0.4rem 1.25rem;
+	border-radius: var(--radius-pill);
+	background: var(--sand);
+	color: var(--ink);
+	font-size: var(--text-md);
+	font-weight: 600;
+	line-height: 1.2;
+	text-align: center;
+	text-decoration: none;
+	transition: background 0.2s;
+	--ring: var(--ink);
+}
+.btn.small {
+	min-height: 2rem;
+	margin: 5px;
+	padding: 0.2rem 0.85rem;
+	font-size: var(--text-sm);
+}
+.btn.primary {
+	background: var(--ink);
+	color: var(--paper);
+	--ring: var(--leaf);
+}
+.btn.danger {
+	background: var(--serious);
+	color: var(--paper);
+	--ring: var(--serious);
+}
+.btn:hover:not(:disabled) {
+	background: var(--sand-2);
+	--ring-dot: 3.6px;
+}
+.btn.primary:hover:not(:disabled) {
+	background: var(--ink-lift);
+}
+.btn.danger:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--serious) 90%, var(--ink));
+}
+.btn[aria-pressed='true'] {
+	background: var(--ink);
+	color: var(--paper);
+}
+.btn:focus-visible {
+	outline: none;
+	border-radius: var(--radius-pill);
+	--ring: var(--leaf);
+	--ring-dot: 4.4px;
+}
+.btn.primary:focus-visible {
+	--ring: var(--sun);
+}
+.btn:active:not(:disabled) {
+	transform: scale(0.98);
+}
+
+/* The card (Card.svelte), and the surfaces without a ring: a sheet floats, a panel holds. */
+.card {
+	position: relative;
+	box-sizing: border-box;
+	border-radius: var(--radius);
+	background: var(--paper);
+	padding: 1.25rem 1.5rem 1.4rem;
+}
+.card:focus-visible {
+	outline: none;
+	border-radius: var(--radius);
+	--ring: var(--leaf);
+	--ring-dot: 4.4px;
+}
+button.card:hover {
+	--ring: var(--leaf);
+	--ring-dot: 3.4px;
+}
+.panel {
+	border-radius: var(--radius);
+	background: var(--sand);
+}
+.sheet {
+	border-radius: var(--radius);
+	background: var(--paper);
+	box-shadow: var(--shadow);
+}
+
+/* One narrow column in the middle of the page, and centred words in it. */
+.narrow {
+	width: min(40rem, 100%);
+	margin: var(--space-5) auto;
+	display: grid;
+	gap: var(--card-gap);
+}
+.centered {
+	text-align: center;
+}
+
+/* The dark round control of the bottom bar, and the nav pill. */
+.control {
+	border-radius: var(--radius-pill);
+	background: var(--ink);
+	color: var(--paper);
+}
+button.control:hover:not(:disabled) {
+	background: var(--ink-lift);
+}
+
+/* A row of a list or a sub-nav. */
+.row,
+.ghost {
+	border-radius: var(--radius-sm);
+}
+:is(.row, .ghost):hover {
+	background: color-mix(in srgb, var(--sand-2) 60%, transparent);
+}
+:is(.row, .ghost).on {
+	background: var(--paper);
+	font-weight: 600;
+}
+
+/* Words. */
+.eyebrow,
+.label {
+	font: 600 var(--text-sm) / 1.4 var(--sans);
+	letter-spacing: 0;
+	color: var(--ink-2);
+}
+:where(.hint, .empty) {
+	color: var(--ink-2);
+}
+:where(.error) {
+	color: var(--serious);
+	overflow-wrap: anywhere;
+}
+:where(.empty.flush) {
+	margin: 0;
+}
+/* A small word on sand: a kind, a state. */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: 0.1rem 0.6rem;
+	border-radius: var(--radius-pill);
+	background: var(--sand);
+	color: var(--ink-2);
+	font-size: var(--text-xs);
+	font-weight: 600;
+}
+.list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.dotted > li:not(:last-child) {
+	background: var(--dots);
+}
+.text-2xs {
+	font-size: var(--text-2xs);
+}
+.text-xs {
+	font-size: var(--text-xs);
+}
+.text-sm {
+	font-size: var(--text-sm);
+}
+.text-md {
+	font-size: var(--text-md);
+}
+.text-lg {
+	font-size: var(--text-lg);
+}
+.text-xl {
+	font-size: var(--text-xl);
+}
+.text-2xl {
+	font-size: var(--text-2xl);
+}
+.text-display {
+	font-size: var(--text-display);
+}
+.radius-xs {
+	border-radius: var(--radius-xs);
+}
+.radius-sm {
+	border-radius: var(--radius-sm);
+}
+.radius {
+	border-radius: var(--radius);
+}
+.radius-pill {
+	border-radius: var(--radius-pill);
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}

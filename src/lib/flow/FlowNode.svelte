@@ -104,7 +104,7 @@
 {:else}
 	<button
 		type="button"
-		class="node text-sm {n.type === 'actor' ? 'radius-card' : 'radius-sm'} {n.type}"
+		class="node text-sm {n.type === 'actor' ? 'radius' : 'radius-sm'} {n.type}"
 		class:lit
 		class:here
 		class:selected
@@ -120,9 +120,7 @@
 	>
 		<span class="head">
 			<span class="mark"><Icon name={TYPES[n.type].icon} size={15} /></span>
-			<span class="type text-xs tracking-label"
-				>{n.type === 'actor' ? 'Actor' : TYPES[n.type].label}</span
-			>
+			<span class="type text-xs">{n.type === 'actor' ? 'Actor' : TYPES[n.type].label}</span>
 			<strong class="text-xs">{n.name}</strong>
 		</span>
 		{#if why}
@@ -144,8 +142,8 @@
 
 <style>
 	.node {
-		font-weight: inherit;
-		--tone: var(--navy);
+		line-height: 1.3;
+		--tone: var(--ink);
 		position: absolute;
 		box-sizing: border-box;
 		display: flex;
@@ -153,9 +151,9 @@
 		justify-content: center;
 		gap: 0.15rem;
 		padding: 0.35rem 0.6rem;
-		border: 1.5px solid color-mix(in srgb, var(--tone) 45%, var(--line));
-		background: var(--card-2);
-		color: var(--text);
+		border: 2px solid color-mix(in srgb, var(--tone) 35%, var(--pale));
+		background: var(--sand);
+		color: var(--ink);
 		text-align: left;
 		cursor: pointer;
 		overflow: hidden;
@@ -175,7 +173,6 @@
 		flex: none;
 		color: var(--tone);
 		font-weight: 600;
-		text-transform: uppercase;
 	}
 	strong {
 		overflow: hidden;
@@ -188,13 +185,13 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	.why {
-		color: var(--amber-dark);
+		color: var(--ink);
 	}
 	.bad {
-		color: var(--red);
+		color: var(--serious);
 	}
 	/* Each type its own shape and tone. */
 	.trigger {
@@ -203,13 +200,13 @@
 		padding-left: 0.9rem;
 	}
 	.trigger[data-source='schedule'] {
-		--tone: var(--ember);
+		--tone: var(--notable);
 	}
 	.actor {
 		justify-content: flex-start;
 		padding-top: 0.55rem;
 		border-style: solid;
-		background: color-mix(in srgb, var(--navy) 5%, var(--card));
+		background: color-mix(in srgb, var(--ink) 5%, var(--paper));
 	}
 	.actor .sub {
 		white-space: nowrap;
@@ -218,24 +215,24 @@
 		border-style: dashed;
 	}
 	.operation {
-		--tone: var(--ember);
+		--tone: var(--notable);
 		border-left-width: 5px;
 	}
 	.outbox {
-		--tone: var(--muted);
+		--tone: var(--ink-2);
 		border-style: dashed;
-		background: var(--card);
+		background: var(--paper);
 	}
 	.adapter {
-		--tone: var(--green);
+		--tone: var(--leaf);
 		border-radius: var(--radius-sm) var(--radius) var(--radius) var(--radius-sm);
 	}
 	/* I-369: a story's lane band and its steps. */
 	.band {
 		position: absolute;
 		box-sizing: border-box;
-		border-top: 1px solid var(--line);
-		background: color-mix(in srgb, var(--navy) 3%, transparent);
+		border-top: 1px solid var(--pale);
+		background: color-mix(in srgb, var(--ink) 3%, transparent);
 	}
 	.band:nth-of-type(even) {
 		background: transparent;
@@ -248,14 +245,14 @@
 		flex-direction: column;
 		gap: 0.1rem;
 		max-width: 7rem;
-		color: var(--navy);
+		color: var(--ink);
 	}
 	.who strong {
 		font-family: inherit;
 		white-space: normal;
 	}
 	.flow {
-		color: var(--muted);
+		color: var(--ink-2);
 		font-family: var(--mono);
 	}
 	.step {
@@ -272,6 +269,7 @@
 		border-right-width: 4px;
 	}
 	.title {
+		flex: none;
 		display: -webkit-box;
 		overflow: hidden;
 		-webkit-line-clamp: 2;
@@ -282,14 +280,14 @@
 		line-height: 1.2;
 	}
 	.count {
-		color: var(--navy);
+		color: var(--ink);
 		font-weight: 600;
 	}
 	.note {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		color: var(--muted);
+		color: var(--ink-2);
 		font-family: var(--mono);
 	}
 	.start,
@@ -303,36 +301,36 @@
 		top: -1.45rem;
 		left: -4px;
 		background: var(--coral);
-		color: var(--card);
+		color: var(--paper);
 	}
 	.endmark {
 		top: calc(50% - 0.7rem);
 		right: -3.1rem;
-		background: var(--navy);
-		color: var(--card);
+		background: var(--ink);
+		color: var(--paper);
 	}
 	.lit {
-		border-color: var(--amber);
-		background: color-mix(in srgb, var(--amber) 14%, var(--card-2));
+		border-color: var(--sun);
+		background: color-mix(in srgb, var(--sun) 14%, var(--sand));
 	}
 	.actor.lit {
-		background: color-mix(in srgb, var(--amber) 6%, var(--card));
+		background: color-mix(in srgb, var(--sun) 6%, var(--paper));
 	}
 	.selected {
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--navy) 35%, transparent);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 35%, transparent);
 	}
 	.here {
 		animation: pulse 1.6s ease-in-out infinite;
 	}
 	@keyframes pulse {
 		50% {
-			box-shadow: 0 0 0 6px color-mix(in srgb, var(--amber) 45%, transparent);
+			box-shadow: 0 0 0 6px color-mix(in srgb, var(--sun) 45%, transparent);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.here {
 			animation: none;
-			box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber) 55%, transparent);
+			box-shadow: 0 0 0 4px color-mix(in srgb, var(--sun) 55%, transparent);
 		}
 	}
 </style>

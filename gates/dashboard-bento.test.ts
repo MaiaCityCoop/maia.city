@@ -1,8 +1,8 @@
 // G (I-158) The Dashboard is a composed bento grid. Samuel 2026-12-08: the I-154 tiles were too
 // small, plain and uniform, the old game home's cards too large. A hybrid: cards in three sizes
 // (feature 2x2, wide 2x1, small 1x1) set per app in the app registry, never placed by hand in the
-// page; each card in the game home's style (group as eyebrow, serif title, one line, live figure,
-// amber arrow, one navy accent card) at about half its height; and no empty cell in the grid at
+// page; each card with the same parts (group as eyebrow, title, one line, live figure, arrow, one
+// ink accent card) at about half its height; and no empty cell in the grid at
 // desktop (4 columns), tablet (2) and mobile (1), with the CSS breakpoints the registry names.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -50,12 +50,12 @@ test('the CSS uses the registry’s breakpoints and spans, and nothing is placed
 	// feature also spans 2 rows; on one column every card is one row that grows with its content.
 	expect(css).toMatch(
 		new RegExp(
-			`@media \\(min-width: ${tablet.from}px\\) \\{[^@]*\\.tile\\.feature,\\s*\\.tile\\.wide \\{\\s*grid-column: span 2;`
+			`@media \\(min-width: ${tablet.from}px\\) \\{[^@]*:global\\(\\.tile\\.feature\\),\\s*:global\\(\\.tile\\.wide\\) \\{\\s*grid-column: span 2;`
 		)
 	);
 	expect(css).toMatch(
 		new RegExp(
-			`@media \\(min-width: ${desktop.from}px\\) \\{[^@]*\\.tile\\.feature \\{\\s*grid-row: span 2;`
+			`@media \\(min-width: ${desktop.from}px\\) \\{[^@]*:global\\(\\.tile\\.feature\\) \\{\\s*grid-row: span 2;`
 		)
 	);
 	expect(span('feature', 2)).toEqual({ cols: 2, rows: 1 });
@@ -63,23 +63,24 @@ test('the CSS uses the registry’s breakpoints and spans, and nothing is placed
 	expect(css.slice(0, css.indexOf('@media'))).not.toMatch(/grid-row|grid-column/);
 	expect(css).not.toMatch(/grid-auto-flow:\s*[a-z ]*dense/);
 	// The size comes from the registry; no card is placed by its name.
-	expect(markup).toMatch(/class="tile panel panel-control \{app\.size\}"/);
+	expect(markup).toMatch(
+		/<Card\s+as="button"\s+class=\{\['tile', app\.size, \{ accent: app\.accent \}\]\}/
+	);
 	expect(css).not.toMatch(/data-app|grid-(column|row)-start|grid-area/);
 	// Rows are about half a game-home card (20rem): 9.5rem, a feature two of them.
 	expect(css).toMatch(/grid-auto-rows: minmax\(9\.5rem, auto\)/);
 });
 
-test('each card wears the game home’s parts: eyebrow, serif title, one line, figure, arrow', () => {
+test('each card wears the same parts: eyebrow, title, one line, figure, arrow', () => {
 	const card = markup.slice(markup.indexOf('{#each apps as app'), markup.lastIndexOf('{/each}'));
 	expect(card).toMatch(/<span class="eyebrow">[^]*?\{app\.group\}<\/span>/);
 	expect(card).toMatch(/<span class="title">\{app\.title\}<\/span>/);
-	expect(card).toMatch(/<span class="line text-item">\{app\.line\}<\/span>/);
+	expect(card).toMatch(/<span class="line">\{app\.line\}<\/span>/);
 	expect(card).toMatch(/<span class="big">\{f\.n\}<\/span>/);
-	expect(card).toMatch(/<span class="go radius-circle"><Icon name="arrow"/);
-	expect(card).toMatch(/class:accent=\{app\.accent\}/);
-	expect(css).toMatch(/\.title \{[^}]*font-family: var\(--serif\)/);
-	expect(css).toMatch(/\.go \{[^}]*background: var\(--amber\)/);
-	expect(css).toMatch(/\.accent \{\s*background: var\(--navy\)/);
+	expect(card).toMatch(/<span class="go control"><Icon name="arrow"/);
+	expect(css).toMatch(/\.title \{[^}]*font-family: var\(--heading\)/);
+	expect(css).toMatch(/\.accent \.go\) \{[^}]*background: var\(--sun\)/);
+	expect(css).toMatch(/:global\(\.accent\) \{\s*background: var\(--ink\)/);
 	expect(APPS.filter((a) => a.accent)).toHaveLength(1);
 	for (const a of APPS) {
 		expect(a.group.length, a.view).toBeGreaterThan(2);

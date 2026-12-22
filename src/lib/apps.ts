@@ -29,7 +29,7 @@ export type App = {
 	/** One short line: what the app holds. */
 	line: string;
 	size: AppSize;
-	/** The navy accent card (one on the grid). */
+	/** The ink accent card (one on the grid). */
 	accent?: boolean;
 	/** Who may open it: admins only, or anyone signed in. */
 	who: 'admin' | 'anyone';

@@ -28,11 +28,11 @@
 
 <style>
 	.thinking {
-		color: var(--navy);
+		color: var(--ink);
 	}
 	.thinking small {
 		display: block;
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	.dots i {
 		font-style: normal;

@@ -52,14 +52,8 @@
 		gap: 0.6rem;
 		padding: 0.45rem 0.7rem;
 	}
-	button.on {
-		background: var(--card-2);
-		color: var(--ink);
-		font-weight: 600;
-		box-shadow: var(--shadow);
-	}
 	small {
-		color: var(--muted);
+		color: var(--ink-2);
 		font-variant-numeric: tabular-nums;
 	}
 </style>

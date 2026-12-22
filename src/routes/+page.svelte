@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Button from '#lib/brand/Button.svelte';
+	import Card from '#lib/brand/Card.svelte';
+	import Icon from '#lib/Icon.svelte';
 	import { action } from '#lib/data.svelte.ts';
 	import { onMount } from 'svelte';
 	import { updated } from '$app/state';
@@ -58,9 +61,8 @@
 			location.reload();
 	}
 	$effect(reloadIfAway);
-	/** Visitors: joining the waitlist and signing in open over the landing page. */
+	/** Visitors: signing up and signing in open over the landing page. */
 	let dialog = $state<HTMLDialogElement>();
-	let authMode = $state<'join' | 'signin'>('join');
 	/** Set on the live site when localhost asked to borrow a session. */
 	const handoffTo = new URLSearchParams(location.search).get('handoff');
 
@@ -77,11 +79,6 @@
 		} finally {
 			loading = false;
 		}
-	}
-
-	function openAccount(mode: 'join' | 'signin') {
-		authMode = mode;
-		dialog?.showModal();
 	}
 
 	async function signedIn() {
@@ -116,18 +113,18 @@
 <svelte:document onvisibilitychange={reloadIfAway} />
 
 {#if !me && !handoffTo}
-	<Landing onJoin={() => openAccount('join')} onSignIn={() => openAccount('signin')} />
+	<Landing onEnter={() => dialog?.showModal()} />
 	<dialog
 		bind:this={dialog}
-		class="account radius-lg"
-		aria-label={authMode === 'join' ? 'Join the waitlist' : 'Sign in'}
+		class="account sheet"
+		aria-label="Sign up or sign in"
 		onclick={(e) => e.target === dialog && dialog?.close()}
 		onkeydown={(e) => e.key === 'Escape' && dialog?.close()}
 	>
-		<button type="button" class="close text-lg" aria-label="Close" onclick={() => dialog?.close()}>
-			&#215;
+		<button type="button" class="close" aria-label="Close" onclick={() => dialog?.close()}>
+			<Icon name="x" size={18} />
 		</button>
-		<Auth onSignedIn={signedIn} mode={authMode} />
+		<Auth onSignedIn={signedIn} />
 	</dialog>
 {:else}
 	<main>
@@ -139,10 +136,10 @@
 			{#if loading}
 				<p>Loading…</p>
 			{:else if me && handoffTo}
-				<section class="handoff card">
+				<Card>
 					<p>Sign <strong>{handoffTo}</strong> in as <strong>{me.name}</strong>?</p>
-					<button type="button" onclick={continueHandoff}>Continue to {handoffTo}</button>
-				</section>
+					<Button onclick={continueHandoff}>Continue to {handoffTo}</Button>
+				</Card>
 			{:else if me && view === 'journey'}
 				<!-- I-146: the onboarding, for everyone signed in; its own chunk. -->
 				{#await import('#lib/Journey.svelte') then { default: Journey }}
@@ -228,8 +225,9 @@
 					<Dashboard role={me.role} onGo={(v) => go({ v })} />
 				{/if}
 			{:else}
-				<!-- Our sign-in is drawn for the navy brand, so it keeps a navy card on the paper app. -->
-				<div class="account-card radius-lg"><Auth onSignedIn={loadMe} /></div>
+				<div class="signin">
+					<Card><Auth onSignedIn={loadMe} /></Card>
+				</div>
 			{/if}
 		</Shell>
 		{#if isAdmin && chatOpen}
@@ -253,20 +251,17 @@
 {/snippet}
 
 <style>
+	main {
+		max-width: 1400px;
+		margin: 0 auto;
+		padding: 1rem 1.25rem 7rem;
+	}
 	.account {
-		width: min(560px, calc(100vw - 24px));
+		width: min(30rem, calc(100vw - 24px));
 		box-sizing: border-box;
-		padding: 40px 40px 36px;
-		border: 1px solid color-mix(in srgb, var(--cream) 16%, transparent);
-		background:
-			radial-gradient(
-				120% 80% at 100% 0%,
-				color-mix(in srgb, var(--ember) 16%, transparent),
-				transparent 60%
-			),
-			linear-gradient(180deg, var(--night-2), var(--night));
-		color: var(--cream);
-		box-shadow: 0 30px 80px color-mix(in srgb, var(--shade) 55%, transparent);
+		padding: var(--space-6);
+		border: 0;
+		color: var(--ink);
 	}
 	.account[open] {
 		animation: rise 0.22s ease-out;
@@ -277,42 +272,20 @@
 			transform: translateY(12px) scale(0.98);
 		}
 	}
-	.account-card {
-		max-width: 560px;
-		margin: 3rem auto;
-		padding: 40px;
-		background: linear-gradient(180deg, var(--night-2), var(--night));
-	}
 	.account::backdrop {
-		background: color-mix(in srgb, var(--shade) 62%, transparent);
-		backdrop-filter: blur(6px);
+		background: color-mix(in srgb, var(--ink) 35%, transparent);
 	}
 	.close {
 		position: absolute;
-		top: 16px;
-		right: 16px;
-		width: 40px;
-		height: 40px;
-		padding: 0;
-		border: 1.5px solid color-mix(in srgb, var(--cream) 22%, transparent);
-		background: none;
-		color: var(--cream);
-		line-height: 1;
+		top: var(--space-4);
+		right: var(--space-4);
+		width: 2.75rem;
+		height: 2.75rem;
+		display: grid;
+		place-items: center;
 	}
-	.close:hover {
-		border-color: var(--cream);
-	}
-	@media (max-width: 560px) {
-		.account {
-			padding: 32px 22px 26px;
-		}
-	}
-	main {
-		max-width: 1400px;
-		margin: 0 auto;
-		padding: 1rem 1.25rem 7rem;
-	}
-	.handoff {
-		padding: 1.4rem;
+	.signin {
+		width: min(30rem, 100%);
+		margin: var(--space-6) auto;
 	}
 </style>

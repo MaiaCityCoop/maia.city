@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '../brand/Button.svelte';
 	// I-317: our own small canvas, Svelte Flow's essence for a read-only graph. One viewport
 	// { x, y, zoom } moves the node layer and the edge layer together with one CSS transform; a drag
 	// pans, the wheel and a pinch zoom around the pointer; fit view frames the whole graph. Edges are
@@ -134,7 +135,7 @@
 </script>
 
 <div
-	class="canvas radius-card"
+	class="canvas radius"
 	bind:this={box}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
@@ -201,25 +202,9 @@
 	</div>
 
 	<div class="controls">
-		<button
-			class="text-sm radius-sm"
-			type="button"
-			aria-label="Zoom in"
-			onclick={() => zoomBy(1.25)}
-		>
-			+
-		</button>
-		<button
-			class="text-sm radius-sm"
-			type="button"
-			aria-label="Zoom out"
-			onclick={() => zoomBy(0.8)}
-		>
-			&minus;
-		</button>
-		<button class="text-sm radius-sm" type="button" aria-label="Fit the whole flow" onclick={fit}>
-			Fit
-		</button>
+		<Button small aria-label="Zoom in" onclick={() => zoomBy(1.25)}> + </Button>
+		<Button small aria-label="Zoom out" onclick={() => zoomBy(0.8)}> &minus; </Button>
+		<Button small aria-label="Fit the whole flow" onclick={fit}> Fit </Button>
 	</div>
 
 	<svg
@@ -252,13 +237,12 @@
 		flex: 1;
 		min-height: 24rem;
 		overflow: hidden;
-		background-color: var(--card);
+		background-color: var(--paper);
 		background-image: radial-gradient(
-			color-mix(in srgb, var(--muted) 30%, transparent) 1px,
+			color-mix(in srgb, var(--ink-2) 30%, transparent) 1px,
 			transparent 1px
 		);
 		background-size: 20px 20px;
-		box-shadow: var(--shadow);
 		touch-action: none;
 		user-select: none;
 		cursor: grab;
@@ -281,7 +265,7 @@
 	}
 	path {
 		fill: none;
-		stroke: color-mix(in srgb, var(--muted) 55%, transparent);
+		stroke: color-mix(in srgb, var(--ink-2) 55%, transparent);
 		stroke-width: 1.5;
 	}
 	path.back {
@@ -294,22 +278,22 @@
 		stroke-opacity: 0.85;
 	}
 	path.head {
-		fill: color-mix(in srgb, var(--muted) 80%, transparent);
+		fill: color-mix(in srgb, var(--ink-2) 80%, transparent);
 		stroke: none;
 	}
 	path[data-when='person'] {
-		stroke: color-mix(in srgb, var(--navy) 70%, transparent);
+		stroke: color-mix(in srgb, var(--ink) 70%, transparent);
 	}
 	path[data-when='schedule'] {
-		stroke: var(--ember);
+		stroke: var(--notable);
 	}
 	path.active {
-		stroke: var(--ember);
+		stroke: var(--notable);
 		stroke-dasharray: 6 6;
 		animation: flow 0.8s linear infinite;
 	}
 	path.lit {
-		stroke: var(--amber);
+		stroke: var(--sun);
 		stroke-width: 3.5;
 	}
 	@keyframes flow {
@@ -318,14 +302,14 @@
 		}
 	}
 	text {
-		fill: var(--muted);
+		fill: var(--ink-2);
 		text-anchor: middle;
 		paint-order: stroke;
-		stroke: var(--card);
+		stroke: var(--paper);
 		stroke-width: 4px;
 	}
 	text.lit {
-		fill: var(--amber-dark);
+		fill: var(--ink);
 		font-weight: 600;
 	}
 	.controls {
@@ -335,41 +319,31 @@
 		display: flex;
 		gap: 0.3rem;
 	}
-	.controls button {
-		font-weight: inherit;
-		min-width: 2.2rem;
-		height: 2.2rem;
-		padding: 0 0.6rem;
-		border: 1px solid var(--line);
-		background: var(--card-2);
-		color: var(--text);
-	}
 	.minimap {
 		position: absolute;
 		right: 0.75rem;
 		bottom: 0.75rem;
 		width: 11rem;
 		height: 7rem;
-		border: 1px solid var(--line);
-		background: var(--card-2);
+		background: var(--sand);
 		cursor: pointer;
 	}
 	.minimap rect {
-		fill: color-mix(in srgb, var(--navy) 25%, transparent);
+		fill: color-mix(in srgb, var(--ink) 25%, transparent);
 	}
 	.minimap rect.actor,
 	.minimap rect.lane {
-		fill: color-mix(in srgb, var(--navy) 8%, transparent);
+		fill: color-mix(in srgb, var(--ink) 8%, transparent);
 	}
 	.minimap rect.trigger {
 		fill: var(--coral);
 	}
 	.minimap rect.adapter {
-		fill: var(--green);
+		fill: var(--leaf);
 	}
 	.minimap rect.view {
-		fill: color-mix(in srgb, var(--amber) 15%, transparent);
-		stroke: var(--amber-dark);
+		fill: color-mix(in srgb, var(--sun) 15%, transparent);
+		stroke: var(--ink);
 		stroke-width: 8;
 	}
 	@media (prefers-reduced-motion: reduce) {

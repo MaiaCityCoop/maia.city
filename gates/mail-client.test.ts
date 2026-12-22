@@ -136,7 +136,7 @@ test('the list sits beside a reading pane, never unfolds a mail, and ?m= opens o
 	const inbox = read('src/lib/Inbox.svelte');
 	const page = read('src/routes/+page.svelte');
 	// One list, one pane: a mail opens in the pane, never inline under its row.
-	expect(inbox).toMatch(/class="list\b/);
+	expect(inbox).toMatch(/<Card as="div" class="mails">/);
 	expect(inbox).toMatch(/<MailPane\b/);
 	expect(inbox).not.toMatch(/aria-expanded/);
 	// The list's width is fixed, not sized by its content.

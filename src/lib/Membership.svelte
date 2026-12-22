@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
+	import Button from './brand/Button.svelte';
 	// I-135: your membership, self-served here: subscribe, see where it stands, cancel at the end of
 	// the period or keep it, change plan, and what you paid for with its invoice. Buttons
 	// only (G-5); Polar is reached only through the billing.* ops, never its portal.
@@ -64,95 +66,73 @@
 					: `Change to ${a.plan.name}`;
 </script>
 
-<section class="membership card" aria-label="Membership">
-	{#if error}
-		<p class="error" role="alert">{error}</p>
-	{/if}
-	{#if m}
-		<h2 class="text-2xl">{b.standing(m)}</h2>
-		{#if m.subscription?.amount != null && m.subscription.currency}
-			<p class="meta text-sm">
-				{m.subscription.product} ·
-				{b.money(m.subscription.amount, m.subscription.currency, m.subscription.interval)}
-			</p>
+<div class="narrow">
+	<Card aria-label="Membership">
+		{#if error}
+			<p class="error" role="alert">{error}</p>
 		{/if}
-		{#if !m.citizen && step}
-			<!-- I-159: your level and the one step before you can pay. -->
-			<p class="meta text-sm">Level {step.level}. {step.text}</p>
+		{#if m}
+			<h2 class="text-2xl">{b.standing(m)}</h2>
+			{#if m.subscription?.amount != null && m.subscription.currency}
+				<p class="hint text-sm">
+					{m.subscription.product} ·
+					{b.money(m.subscription.amount, m.subscription.currency, m.subscription.interval)}
+				</p>
+			{/if}
+			{#if !m.citizen && step}
+				<!-- I-159: your level and the one step before you can pay. -->
+				<p class="hint text-sm">Level {step.level}. {step.text}</p>
+			{/if}
+			<div class="actions">
+				<!-- I-136: a citizen goes on to the game. -->
+				{#if m.citizen}
+					<Button variant="primary" onclick={onGame}>Open the game</Button>
+				{/if}
+				{#if !m.citizen && step && !step.canPay}
+					<Button variant="primary" onclick={onJourney}>Your journey</Button>
+				{/if}
+				{#each b.actions(m, !!step?.canPay) as a (a.kind + ('plan' in a ? a.plan.id : ''))}
+					<Button
+						variant={a.kind === 'subscribe' ? 'primary' : 'quiet'}
+						disabled={busy}
+						onclick={() => act(a)}
+					>
+						{label(a)}
+					</Button>
+				{/each}
+			</div>
+		{:else if !error}
+			<p class="empty" role="status">Loading…</p>
 		{/if}
-		<div class="actions">
-			<!-- I-136: a citizen goes on to the game. -->
-			{#if m.citizen}
-				<button type="button" class="primary" onclick={onGame}>Open the game</button>
-			{/if}
-			{#if !m.citizen && step && !step.canPay}
-				<button type="button" class="primary" onclick={onJourney}>Your journey</button>
-			{/if}
-			{#each b.actions(m, !!step?.canPay) as a (a.kind + ('plan' in a ? a.plan.id : ''))}
-				<button
-					type="button"
-					class:primary={a.kind === 'subscribe'}
-					disabled={busy}
-					onclick={() => act(a)}
-				>
-					{label(a)}
-				</button>
-			{/each}
-		</div>
-	{:else if !error}
-		<p class="empty" role="status">Loading…</p>
-	{/if}
-</section>
+	</Card>
 
-{#if orders.length}
-	<section class="part card" aria-label="Payments">
-		<h3 class="eyebrow">Payments</h3>
-		<ul>
-			{#each orders as o (o.id)}
-				<li>
-					<span>{b.orderLine(o)}</span>
-					{#if o.invoice}
-						<button type="button" class="text-sm" onclick={() => download(o.id)}>Invoice</button>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	</section>
-{/if}
+	{#if orders.length}
+		<Card aria-label="Payments">
+			<h3 class="eyebrow">Payments</h3>
+			<ul class="list dotted">
+				{#each orders as o (o.id)}
+					<li>
+						<span>{b.orderLine(o)}</span>
+						{#if o.invoice}
+							<Button onclick={() => download(o.id)}>Invoice</Button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</Card>
+	{/if}
+</div>
 
 <style>
-	.membership,
-	.part {
-		max-width: 40rem;
-		margin: 0 auto 0.8rem;
-		padding: 1.4rem 1.5rem;
-	}
-	.membership {
-		margin-top: 1.5rem;
-	}
 	h2 {
 		margin: 0.3rem 0 0.4rem;
-		line-height: 1.15;
 		overflow-wrap: anywhere;
-	}
-	.meta {
-		color: var(--muted);
 	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
 		margin-top: 0.9rem;
-	}
-	.primary {
-		background: var(--amber);
-		border-color: var(--amber);
-		color: var(--ink);
-	}
-	ul {
-		list-style: none;
-		margin: 0.4rem 0 0;
-		padding: 0;
 	}
 	li {
 		display: flex;
@@ -161,7 +141,6 @@
 		justify-content: space-between;
 		gap: 0.4rem;
 		padding: 0.35rem 0;
-		border-top: 1px solid var(--line);
 		overflow-wrap: anywhere;
 	}
 </style>

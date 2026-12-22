@@ -5,7 +5,7 @@
 // one row (attach, the field taking the width left, send), the buttons round icons with labels
 // and 44 px targets; with text or images it grows into a card, the thumbnails at its top, the field
 // across it, the buttons in a row below. The conversation scrolls above it (it may shrink, the
-// composer not). On a phone return is a new line. The close tab is the card's own: its colour, a navy
+// composer not). On a phone return is a new line. The close tab is the card's own: its colour, an ink
 // cross, a bulge of its outline at the bottom centre, and from its lower edge to the nav pill is the
 // bar's own gap. Escape and the backdrop still close it. Renders the chat and its thumbnail row (compiled for the server
 // from their own sources) for the structure; computes the geometry from the styles and tokens.
@@ -68,7 +68,7 @@ const classAt = (html: string, at: number) =>
 	(/^<[a-z]+[^>]*?class="([^"]*)"/.exec(html.slice(at))?.[1] ?? '').replace(/\s*svelte-\w+/g, '');
 
 const read = (f: string) => readFileSync(`src/${f}`, 'utf8');
-const layout = read('routes/+layout.svelte');
+const brand = read('lib/brand/brand.css');
 const bar = read('lib/shell/BottomBar.svelte');
 const chat = read('lib/MaiaChat.svelte');
 const markup = chat.slice(chat.indexOf('</script>'), chat.indexOf('<style>'));
@@ -85,7 +85,7 @@ const decl = (body: string, prop: string) =>
 const PHONE = 390;
 const REM = 16;
 const tokens: Record<string, number> = {
-	'pill-height': Number(layout.match(/--pill-height:\s*([\d.]+)rem;/)?.[1]) * REM,
+	'pill-height': Number(brand.match(/--pill-height:\s*([\d.]+)rem;/)?.[1]) * REM,
 	// a phone without a home indicator; the safe area moves the bar and the chat alike
 	'pill-safe': 0
 };
@@ -157,7 +157,7 @@ test('idle it is one row; the field takes the width the buttons leave', () => {
 
 test('with text or images it grows into a card: thumbnails on top, the field, then the buttons', async () => {
 	expect(chat).toContain("const open = $derived(draft !== '' || attached.length > 0);");
-	expect(markup).toContain('<form class="composer radius-lg" class:open');
+	expect(markup).toContain('<form class="composer radius" class:open');
 	expect(decl(rule(chat, '.composer.open'), 'grid-template-areas')?.replace(/\s+/g, ' ')).toBe(
 		"'images images images' 'field field field' 'add . send'"
 	);
@@ -194,22 +194,24 @@ test('the conversation scrolls above the composer, which never shrinks under it'
 	expect(log).toBeLessThan(drawn.indexOf('<form'));
 });
 
-test("the close tab is the card's own: its colour, a navy cross, a bulge of its outline", () => {
+test("the close tab is the card's own: its colour, an ink cross, a bulge at its edge", () => {
 	expect(markup).toMatch(
-		/<button type="button" class="close-tab down" aria-label="Close" onclick=\{onClose\}>/
+		/<button type="button" class="close-tab" aria-label="Close" onclick=\{onClose\}>/
 	);
 	// Drawn: right after the composer, the last thing in the card, not a dark control.
 	const tab = drawn.lastIndexOf('<button');
-	expect(classAt(drawn, tab)).toBe('close-tab down');
+	expect(classAt(drawn, tab)).toBe('close-tab');
 	expect(drawn.slice(drawn.lastIndexOf('</form>'), tab)).toMatch(/^<\/form>\s*$/);
-	expect(drawn).toMatch(
-		/<button type="button" class="close-tab down svelte-\w+" aria-label="Close">/
-	);
+	expect(drawn).toMatch(/<button type="button" class="close-tab svelte-\w+" aria-label="Close">/);
 	expect(drawn).not.toMatch(/class="[^"]*control[^"]*close-tab/);
 	const look = rule(chat, '.close-tab');
-	expect(decl(look, 'background')).toBe('var(--card)');
-	expect(decl(look, 'color')).toBe('var(--navy)');
-	expect(decl(look, 'box-shadow')).toBe(decl(rule(chat, '.chat'), 'box-shadow'));
+	expect(decl(look, 'background')).toBe('var(--paper)');
+	expect(markup).toContain('class="chat sheet"');
+	expect(brand).toMatch(
+		/\n\.sheet \{[^}]*background: var\(--paper\);[^}]*box-shadow: var\(--shadow\);/
+	);
+	expect(decl(look, 'box-shadow')).toBe('var(--shadow)');
+	expect(decl(look, 'height')).toBe('calc(var(--pill-height) / 2)');
 	// It hangs from the card's bottom centre, and its shadow is cut where it joins the card.
 	expect(decl(look, 'top')).toBe('100%');
 	expect(decl(look, 'left')).toBe('50%');

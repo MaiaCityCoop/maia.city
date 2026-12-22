@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
 	// I-370: the reading pane of the inbox. One mail whole: its subject, who sent it to whom and
 	// when, its flow and status, the delivery events as a small timeline, attachments as chips and
 	// the text at a readable width. Read-only (I-148): a mail's HTML is never rendered, only its text.
@@ -23,68 +24,74 @@
 	const loud = $derived(mail && loudStatus(mail.status));
 </script>
 
-<article class="pane card" aria-label="Mail" aria-busy={loading}>
-	{#if mail}
-		<header>
-			<h2 class="text-xl">{mail.subject || '(no subject)'}</h2>
-			<dl class="text-sm">
-				<dt>From</dt>
-				<dd>{mail.from}</dd>
-				<dt>To</dt>
-				<dd>{mail.to}</dd>
-				<dt>Date</dt>
-				<dd><time datetime={mail.created_at}>{longStamp(mail.created_at)}</time></dd>
-			</dl>
-			<p class="tags text-xs">
-				<span class="tag mail-tag">{mail.direction === 'out' ? 'Sent' : 'Received'}</span>
-				{#if mail.flow}
-					<span class="tag mail-tag">{mail.flow}</span>
-				{/if}
-				{#if mail.status}
-					<span class="tag mail-tag" class:loud>{mail.status}</span>
-				{/if}
-			</p>
-		</header>
-		{#if mail.events.length}
-			<ol class="events text-xs" aria-label="Delivery">
-				{#each mail.events as e, i (i)}
-					<li>
-						<b>{e.type}</b>
-						{#if e.at}
-							<time datetime={e.at}>{stamp(e.at)}</time>
-						{/if}
-					</li>
-				{/each}
-			</ol>
+<Card as="div" class="pane"
+	><article aria-label="Mail" aria-busy={loading}>
+		{#if mail}
+			<header>
+				<h2 class="text-xl">{mail.subject || '(no subject)'}</h2>
+				<dl class="text-sm">
+					<dt>From</dt>
+					<dd>{mail.from}</dd>
+					<dt>To</dt>
+					<dd>{mail.to}</dd>
+					<dt>Date</dt>
+					<dd><time datetime={mail.created_at}>{longStamp(mail.created_at)}</time></dd>
+				</dl>
+				<p class="tags text-xs">
+					<span class="chip">{mail.direction === 'out' ? 'Sent' : 'Received'}</span>
+					{#if mail.flow}
+						<span class="chip">{mail.flow}</span>
+					{/if}
+					{#if mail.status}
+						<span class="chip" class:loud>{mail.status}</span>
+					{/if}
+				</p>
+			</header>
+			{#if mail.events.length}
+				<ol class="events text-xs" aria-label="Delivery">
+					{#each mail.events as e, i (i)}
+						<li>
+							<b>{e.type}</b>
+							{#if e.at}
+								<time datetime={e.at}>{stamp(e.at)}</time>
+							{/if}
+						</li>
+					{/each}
+				</ol>
+			{/if}
+			{#if mail.attachments.length}
+				<ul class="chips text-xs" aria-label="Attachments">
+					{#each mail.attachments as a, i (i)}
+						<li class="chip">{a.name || 'unnamed'} <span>{a.type} {bytes(a.size)}</span></li>
+					{/each}
+				</ul>
+			{/if}
+			<div class="body">{mail.text || '(no text)'}</div>
+			{#if mail.html}
+				<p class="note text-sm">An HTML part is kept; only the text is shown.</p>
+			{/if}
+		{:else if loading}
+			<p class="quiet" role="status">Opening…</p>
+		{:else}
+			<p class="quiet">Pick a mail to read it.</p>
 		{/if}
-		{#if mail.attachments.length}
-			<ul class="chips text-xs" aria-label="Attachments">
-				{#each mail.attachments as a, i (i)}
-					<li class="chip mail-tag">{a.name || 'unnamed'} <span>{a.type} {bytes(a.size)}</span></li>
-				{/each}
-			</ul>
-		{/if}
-		<div class="body">{mail.text || '(no text)'}</div>
-		{#if mail.html}
-			<p class="note text-sm">An HTML part is kept; only the text is shown.</p>
-		{/if}
-	{:else if loading}
-		<p class="quiet" role="status">Opening…</p>
-	{:else}
-		<p class="quiet">Pick a mail to read it.</p>
-	{/if}
-</article>
+	</article></Card
+>
 
 <style>
-	.pane {
-		min-width: 0;
+	:global(.card.pane) {
 		min-height: 0;
+		padding: 0;
+	}
+	/* The mail scrolls inside its card, so the ring stays whole. */
+	article {
+		height: 100%;
 		overflow-y: auto;
 		padding: var(--space-5) var(--space-6);
 		box-sizing: border-box;
 	}
 	header {
-		border-bottom: 1px solid var(--line);
+		background: var(--dots);
 		padding-bottom: var(--space-3);
 		margin-bottom: var(--space-3);
 	}
@@ -100,7 +107,7 @@
 		margin: 0;
 	}
 	dt {
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	dd {
 		margin: 0;
@@ -116,21 +123,20 @@
 		padding: 0;
 		list-style: none;
 	}
-	.tag,
-	.chip {
-		padding: 0.1rem var(--space-2);
-		background: var(--card-2);
+	.loud {
+		background: var(--serious);
+		color: var(--paper);
 	}
 	.chip span {
-		color: var(--muted);
+		font-weight: 400;
 	}
 	.events {
-		color: var(--muted);
+		color: var(--ink-2);
 		gap: var(--space-1) var(--space-4);
 	}
 	.events b {
 		margin-right: var(--space-1);
-		color: var(--text);
+		color: var(--ink);
 		font-weight: 600;
 	}
 	.body {
@@ -142,7 +148,7 @@
 	}
 	.note,
 	.quiet {
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	.quiet {
 		margin: var(--space-6) auto;

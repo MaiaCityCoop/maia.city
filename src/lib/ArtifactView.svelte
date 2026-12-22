@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
+	import Button from './brand/Button.svelte';
 	// One artifact, blob or link, with a preview in place and who made it.
 	import { action, op } from './data.svelte';
 	import { ago } from './format';
@@ -83,52 +85,61 @@
 {/if}
 
 {#if r}
-	<section class="head card" data-group={group}>
-		<div>
-			<p class="source text-detail">{artifactSource(r)}</p>
-			{#if r.note}
-				<p class="note">{r.note}</p>
-			{/if}
-		</div>
-		{#if href}
-			<a class="open radius-pill" {href} target="_blank" rel="noopener noreferrer">
-				Open <Icon name="arrow" size={16} />
-			</a>
-		{:else if r.blob_hash}
-			<button type="button" class="open radius-pill" onclick={open}>
-				Download <Icon name="arrow" size={16} />
-			</button>
-		{/if}
-	</section>
-
-	<div class="main">
-		<section class="card preview">
-			<h3 class="eyebrow">Preview</h3>
-			{#if isImage && r.blob_hash}
-				<!-- I-284: the image itself, fitted to the screen; a picture that cannot load says so. -->
-				<BlobImage hash={r.blob_hash} class="radius-sm" alt={r.title} fallback={noImage} />
-			{:else if load.busy}
-				<p class="empty flush" role="status">Loading preview…</p>
-			{:else if isPdf && blobUrl}
-				<iframe class="radius-sm" src={blobUrl} title={r.title}></iframe>
-			{:else if text != null}
-				{#if isMarkdown}
-					<Markdown {text} />
-				{:else}
-					<pre class="text-sm radius-sm">{text}</pre>
-				{/if}
-			{:else if r.thumbnail_hash}
-				<BlobImage hash={r.thumbnail_hash} class="radius-sm" url={r.thumbnail_url} alt={r.title} />
-			{:else if group === 'link' && r.url}
-				<div class="linkcard radius-sm">
-					<span class="site text-xl">{site}</span>
-					<span class="url text-detail">{r.url}</span>
-					<span class="hint text-caption">Links open on their own site.</span>
+	<div class="cards">
+		<Card
+			><div class="head">
+				<div>
+					<p class="source text-sm">{artifactSource(r)}</p>
+					{#if r.note}
+						<p class="note">{r.note}</p>
+					{/if}
 				</div>
-			{:else}
-				<p class="empty flush">No preview for {type || 'this file'}.</p>
-			{/if}
-		</section>
+				{#if href}
+					<Button variant="primary" {href} target="_blank" rel="noopener noreferrer">
+						Open <Icon name="arrow" size={16} />
+					</Button>
+				{:else if r.blob_hash}
+					<Button variant="primary" onclick={open}>
+						Download <Icon name="arrow" size={16} />
+					</Button>
+				{/if}
+			</div></Card
+		>
+
+		<Card
+			><div class="preview">
+				<h3 class="eyebrow">Preview</h3>
+				{#if isImage && r.blob_hash}
+					<!-- I-284: the image itself, fitted to the screen; a picture that cannot load says so. -->
+					<BlobImage hash={r.blob_hash} class="radius-sm" alt={r.title} fallback={noImage} />
+				{:else if load.busy}
+					<p class="empty flush" role="status">Loading preview…</p>
+				{:else if isPdf && blobUrl}
+					<iframe class="radius-sm" src={blobUrl} title={r.title}></iframe>
+				{:else if text != null}
+					{#if isMarkdown}
+						<Markdown {text} />
+					{:else}
+						<pre class="text-sm radius-sm">{text}</pre>
+					{/if}
+				{:else if r.thumbnail_hash}
+					<BlobImage
+						hash={r.thumbnail_hash}
+						class="radius-sm"
+						url={r.thumbnail_url}
+						alt={r.title}
+					/>
+				{:else if group === 'link' && r.url}
+					<div class="linkcard radius-sm">
+						<span class="site text-xl">{site}</span>
+						<span class="url text-sm">{r.url}</span>
+						<span class="hint text-xs">Links open on their own site.</span>
+					</div>
+				{:else}
+					<p class="empty flush">No preview for {type || 'this file'}.</p>
+				{/if}
+			</div></Card
+		>
 		<ArtifactAbout {r} />
 	</div>
 {:else if !load.error}
@@ -160,46 +171,28 @@
 {/snippet}
 
 <style>
+	.cards {
+		display: grid;
+		gap: var(--card-gap);
+	}
+	/* Also the cards ArtifactAbout renders. */
+	.cards :global(h3) {
+		margin: 0 0 0.6rem;
+	}
 	.head {
 		display: flex;
-		align-items: flex-end;
+		align-items: center;
 		justify-content: space-between;
-		gap: 1.5rem;
-		padding: 1.3rem 1.6rem;
-		margin-bottom: 0.8rem;
+		gap: var(--space-5);
 	}
 	.source {
 		margin: 0;
-		color: var(--muted);
+		color: var(--ink-2);
 		overflow-wrap: anywhere;
 	}
 	.note {
 		margin: 0.5rem 0 0;
 		max-width: 46rem;
-	}
-	.open {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 0.5rem 1rem;
-		border: none;
-		background: var(--amber);
-		color: var(--amber-ink);
-		font-weight: 500;
-		text-decoration: none;
-		cursor: pointer;
-	}
-	/* Also the cards ArtifactAbout renders inside the grid. */
-	.main :global(.card) {
-		padding: 1rem 1.2rem;
-		margin-bottom: 0.8rem;
-	}
-	.main :global(.card h3) {
-		margin: 0 0 0.6rem;
-	}
-	.main {
-		min-width: 0;
 	}
 	.preview :global(img) {
 		display: block;
@@ -213,36 +206,32 @@
 		width: 100%;
 		height: 70vh;
 		border: none;
-		background: var(--white);
+		background: var(--paper);
 	}
 	pre {
 		margin: 0;
 		max-height: 70vh;
 		overflow: auto;
 		padding: 0.8rem;
-		background: var(--card-2);
+		background: var(--sand);
 		white-space: pre-wrap;
 	}
 	.linkcard {
 		display: grid;
 		gap: 0.35rem;
 		padding: 1.4rem;
-		background: var(--card-2);
-		border: 1px solid var(--line);
+		background: var(--sand);
 	}
 	.site {
 		display: flex;
 		align-items: center;
 		gap: 0.4rem;
-		font-family: var(--serif);
+		font-family: var(--heading);
 		color: var(--ink);
 	}
 	.url {
-		color: var(--text);
+		color: var(--ink);
 		overflow-wrap: anywhere;
-	}
-	.hint {
-		color: var(--muted);
 	}
 	/* The author list of the right aside (ArtifactAuthors). */
 	.facts :global(ul) {
@@ -254,11 +243,8 @@
 		padding: 0.35rem 0;
 		overflow-wrap: anywhere;
 	}
-	.facts :global(.tag) {
-		text-transform: uppercase;
-	}
 	.facts :global(.in) {
-		color: var(--muted);
+		color: var(--ink-2);
 		margin-left: 0.35rem;
 	}
 	@media (max-width: 900px) {

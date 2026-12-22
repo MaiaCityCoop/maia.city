@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { drawerCovers } from '../src/lib/shell/drawer-tab';
 
 const read = (f: string) => readFileSync(`src/${f}`, 'utf8');
-const layout = read('routes/+layout.svelte');
+const brand = read('lib/brand/brand.css');
 const bar = read('lib/shell/BottomBar.svelte');
 
 const PHONE = 390;
@@ -22,7 +22,7 @@ function px(v: string) {
 	const n = Number(m[1]);
 	return m[2] === 'rem' ? n * REM : m[2] === 'vw' ? (n * PHONE) / 100 : n;
 }
-const tokenValue = (name: string) => layout.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1] ?? '';
+const tokenValue = (name: string) => brand.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1] ?? '';
 /** `min(a, b)` of plain lengths, or a plain length. */
 function length(v: string) {
 	const m = /^min\(([^,]+),([^)]+)\)$/.exec(v.trim());

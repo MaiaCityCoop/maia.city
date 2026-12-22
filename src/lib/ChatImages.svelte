@@ -20,7 +20,12 @@
 			<figure class="radius-sm">
 				<BlobImage hash={img.hash} url={img.src} alt="Sent to avenMAIA" fallback={placeholder} />
 				{#if removable}
-					<button type="button" aria-label="Remove image {i + 1}" onclick={() => remove(i)}>
+					<button
+						type="button"
+						class="radius-pill"
+						aria-label="Remove image {i + 1}"
+						onclick={() => remove(i)}
+					>
 						<Icon name="x" size={12} />
 					</button>
 				{/if}
@@ -53,7 +58,7 @@
 		width: 4.5rem;
 		height: 4.5rem;
 		object-fit: cover;
-		background: var(--card-2);
+		background: var(--sand);
 	}
 	/* I-283: a round x in the thumbnail's corner. */
 	button {
@@ -64,10 +69,6 @@
 		height: 1.4rem;
 		display: grid;
 		place-items: center;
-		padding: 0;
-		border: 0;
-		background: var(--card);
-		color: var(--text);
-		cursor: pointer;
+		background: var(--paper);
 	}
 </style>

@@ -2,12 +2,12 @@
 // when focused and stay zoomed. Reads every style in src (Svelte <style> blocks and .css files) and
 // lists each rule that targets an input, select or textarea (by element, or by a class written on
 // one in the same file) and sets a font-size under 16px or resets the size with the `font`
-// shorthand. The one global rule in +layout.svelte that inherits the font for buttons and fields is
-// allowed: the 16px rule follows it. Run directly, it prints the findings and their count.
+// shorthand. The one rule in brand.css that inherits the font for fields is
+// allowed: the 16px size follows it. Run directly, it prints the findings and their count.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const LAYOUT = 'src/routes/+layout.svelte';
+export const BRAND = 'src/lib/brand/brand.css';
 
 const files = (dir: string): string[] =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -64,7 +64,7 @@ const smallDecls = (path: string, selector: string, body: string) =>
 			return { name: prop?.trim(), value: rest.join(':') };
 		})
 		.filter(({ name, value }) => {
-			if (name === 'font') return !(path === LAYOUT && selector.includes('button'));
+			if (name === 'font') return path !== BRAND;
 			return name === 'font-size' && !bigEnough(value);
 		})
 		.map(({ name, value }) => `${path}: ${selector} { ${name}:${value} }`);

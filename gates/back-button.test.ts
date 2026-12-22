@@ -2,7 +2,7 @@
 // v2 (I-196): back is drawn by the shell's bottom bar (src/lib/shell/BottomBar.svelte), never by a
 // view: a detail view hands it over with useShell({ back }); the bar holds back, the pill and the
 // aside buttons at the same height and the same distance from the bottom. v3 (I-235): the pill style
-// is the one dark control (+layout.svelte), no longer the light translucent card.
+// is the one dark control (brand.css), no longer the light translucent card.
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { BACK } from '../src/lib/back';
@@ -14,7 +14,7 @@ test('one back button, in the pill style, on every detail view', () => {
 	expect(bar).toContain('aria-label={BACK[s.back.to]}');
 	for (const line of [
 		'position: fixed',
-		'bottom: 0.5rem',
+		'bottom: 1rem',
 		'margin-bottom: var(--pill-safe)',
 		'height: var(--pill-height)',
 		'class="round control" aria-label={BACK[s.back.to]}'
@@ -31,11 +31,11 @@ test('one back button, in the pill style, on every detail view', () => {
 });
 
 test('the pill sits low, above the safe area, and the browser test measures it', () => {
-	const layout = read('routes/+layout.svelte');
+	const layout = read('lib/brand/brand.css');
 	expect(layout).toContain('--pill-safe: max(0px, calc(env(safe-area-inset-bottom) - 1rem))');
 	expect(read('app.html')).toContain('viewport-fit=cover');
 	expect(read('lib/shell/BottomBar.svelte')).toContain(
-		'bottom: 0.5rem;\n\t\tmargin-bottom: var(--pill-safe)'
+		'bottom: 1rem;\n\t\tmargin-bottom: var(--pill-safe)'
 	);
 	expect(readFileSync('e2e/app.spec.ts', 'utf8')).toContain('back button at 320');
 });

@@ -31,6 +31,6 @@
 		margin: 0 0 0.4rem;
 		font-family: var(--sans);
 		font-weight: 600;
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 </style>

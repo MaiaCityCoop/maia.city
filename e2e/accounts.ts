@@ -20,11 +20,11 @@ export async function signUp(browser: Browser, name: string): Promise<Page> {
 		}
 	});
 	await page.goto(LIVE);
-	// Visitors land on the waitlist page; joining opens the sign-up.
-	await expect(page.getByRole('heading', { name: /We build the world/ })).toBeVisible();
-	await page.getByRole('button', { name: 'Join the waitlist' }).click();
+	// Visitors land on the welcome; its one button opens sign-up and sign-in.
+	await expect(page.getByRole('heading', { name: 'Welcome to Maia City' })).toBeVisible();
+	await page.getByRole('button', { name: 'Sign up or sign in' }).click();
 	await page.getByPlaceholder('Your name').fill(name);
-	await page.getByRole('button', { name: 'Claim my place' }).click();
+	await page.getByRole('button', { name: 'Sign up', exact: true }).click();
 	await expect(page.getByRole('button', { name: `Account: ${name}` })).toBeVisible();
 	return page;
 }
@@ -39,7 +39,7 @@ export async function roleIs(page: Page, role: 'admin' | 'traveler') {
 /** Localhost has no passkeys: it borrows the live session through the hand-off. */
 async function handoff(page: Page) {
 	await page.goto(LOCAL);
-	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await page.getByRole('button', { name: 'Sign up or sign in' }).click();
 	await page.getByRole('button', { name: 'Sign in on Maia City' }).click();
 	await page.getByRole('button', { name: /Continue to http:\/\/localhost:5173/ }).click();
 	await expect(page).toHaveURL(new RegExp(`^${LOCAL}/?$`));

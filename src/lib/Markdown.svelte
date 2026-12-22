@@ -10,16 +10,16 @@
 <style>
 	.md {
 		line-height: 1.55;
-		font-size: var(--text-prose);
-		color: var(--text);
+		font-size: var(--text-md);
+		color: var(--ink);
 	}
 	.md :global(h1),
 	.md :global(h2) {
-		font-size: var(--text-heading);
+		font-size: var(--text-xl);
 		margin: 1rem 0 0.35rem;
 	}
 	.md :global(h3) {
-		font-size: var(--text-subheading);
+		font-size: var(--text-md);
 		margin: 0.9rem 0 0.3rem;
 	}
 	.md :global(:first-child) {
@@ -37,10 +37,10 @@
 		overflow-wrap: normal;
 	}
 	.md :global(code) {
-		font-size: var(--text-inline-code);
-		background: var(--bg);
+		font-size: var(--text-code);
+		background: var(--ground);
 		padding: 0.1rem 0.35rem;
-		border-radius: var(--radius-code);
+		border-radius: var(--radius-xs);
 	}
 	.md :global(table) {
 		border-collapse: collapse;
@@ -51,10 +51,10 @@
 	.md :global(td) {
 		text-align: left;
 		padding: 0.35rem 0.5rem;
-		border-bottom: 1px solid var(--line);
+		background: var(--dots);
 		vertical-align: top;
 	}
 	.md :global(th) {
-		font-weight: 500;
+		font-weight: 600;
 	}
 </style>

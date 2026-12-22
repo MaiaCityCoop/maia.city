@@ -10,18 +10,9 @@
 	import Logo from '../Logo.svelte';
 	import BottomBar from './BottomBar.svelte';
 	import { shell } from './slots.svelte';
-	import { chrome } from '../chrome.svelte';
 
 	let { title, center, children }: { title: string; center: Snippet; children: Snippet } = $props();
 	const s = $derived(shell.slots);
-
-	// The legal links live in the account menu while the shell is up: the bottom bar holds that edge.
-	$effect(() => {
-		chrome.footer = false;
-		return () => {
-			chrome.footer = true;
-		};
-	});
 
 	function key(e: KeyboardEvent) {
 		if (e.key === 'Escape' && shell.drawer) shell.drawer = null;
@@ -30,19 +21,19 @@
 
 <svelte:window onkeydown={key} />
 
-<header class="top card">
+<header class="top">
 	<h1 class="text-xl"><Logo size="2rem" /> <span class="title">{s.title ?? title}</span></h1>
 </header>
 
 <div class="body" class:left={!!s.left} class:right={!!s.right}>
 	{#if s.left}
-		<aside class="side card l" class:open={shell.drawer === 'left'} aria-label="Navigation">
+		<aside class="side panel l" class:open={shell.drawer === 'left'} aria-label="Navigation">
 			{@render s.left()}
 		</aside>
 	{/if}
 	<div class="content">{@render children()}</div>
 	{#if s.right}
-		<aside class="side card r" class:open={shell.drawer === 'right'} aria-label="Details">
+		<aside class="side panel r" class:open={shell.drawer === 'right'} aria-label="Details">
 			{@render s.right()}
 		</aside>
 	{/if}
@@ -51,7 +42,7 @@
 {#if shell.drawer}
 	<button
 		type="button"
-		class="scrim plain"
+		class="scrim"
 		aria-label="Close panel"
 		onclick={() => (shell.drawer = null)}
 	></button>
@@ -63,12 +54,13 @@
 	/* I-40: the top bar stays in view while the page scrolls, under the bottom bar and the chat. */
 	.top {
 		position: sticky;
-		top: 0.5rem;
+		top: 0;
 		z-index: var(--z-header);
 		display: flex;
 		align-items: center;
-		margin-bottom: 1rem;
-		padding: 0.55rem 0.9rem;
+		margin-bottom: var(--space-5);
+		padding: var(--space-3) 0;
+		background: var(--ground);
 	}
 	h1 {
 		margin: 0;
@@ -86,7 +78,7 @@
 	.body {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 1.25rem;
+		gap: var(--card-gap);
 		align-items: start;
 		flex: 1;
 		min-height: 0;
@@ -134,7 +126,7 @@
 			width: var(--drawer-width);
 			z-index: var(--z-nav);
 			/* a drawer meets the screen's edge: a square card */
-			--card-radius: 0;
+			border-radius: 0;
 			padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(var(--bar-room) + 1rem);
 			/* closed, a drawer has no box: nothing reaches past the screen's edge (G-148) */
 			display: none;
@@ -157,7 +149,7 @@
 			position: fixed;
 			inset: 0;
 			z-index: var(--z-pane-over);
-			background: color-mix(in srgb, var(--shade) 35%, transparent);
+			background: color-mix(in srgb, var(--ink) 35%, transparent);
 		}
 	}
 	@keyframes from-left {

@@ -31,10 +31,10 @@
 		gap: 0.35rem 0.9rem;
 	}
 	dt {
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	dd {
 		margin: 0;
-		color: var(--text);
+		color: var(--ink);
 	}
 </style>

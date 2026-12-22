@@ -1,6 +1,6 @@
 // I-326 (I-312 slice 1): the frontend's foundation. One data layer (src/lib/data.svelte.ts: op,
 // allPages, query, action, errorText), one formatter (src/lib/format.ts), the tokens and global
-// primitives in +layout.svelte, and this slice's own files at 0 on G-353's measure
+// primitives in brand.css, and this slice's own files at 0 on G-353's measure
 // (gates/arch/frontend-copies.ts).
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
@@ -37,8 +37,8 @@ test('one formatter: format.ts formats dates, durations, hashes, plurals and siz
 	expect(f.bytes(null)).toBe('');
 });
 
-test('tokens and global primitives live in +layout.svelte', () => {
-	const layout = read('src/routes/+layout.svelte');
+test('tokens and global primitives live in brand.css', () => {
+	const brand = read('src/lib/brand/brand.css');
 	for (const token of [
 		'--text-xs',
 		'--text-sm',
@@ -47,22 +47,24 @@ test('tokens and global primitives live in +layout.svelte', () => {
 		'--text-xl',
 		'--space-1',
 		'--space-6',
-		'--tracking-label',
+		'--tracking-tight',
 		'--radius-pill'
 	])
-		expect(layout).toContain(`${token}:`);
+		expect(brand).toContain(`${token}:`);
 	for (const primitive of [
 		'.error',
 		'.empty',
 		'.card',
-		'.card.inset',
+		'.panel',
+		'.sheet',
+		'.control',
+		'.ring',
 		'.btn',
-		'.plain',
 		'.list',
 		'.label',
-		'.pill'
+		'.chip'
 	])
-		expect(layout).toContain(primitive);
+		expect(brand).toContain(primitive);
 });
 
 test("this slice's files are at 0 on G-353's measure", () => {

@@ -1,8 +1,9 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
 	// The home and the only way into an app (I-154), as a composed bento grid (I-158): feature
 	// cards span two columns and rows, wide ones two columns, small ones one, as the app registry
 	// (apps.ts) says; the order there packs without holes at every width. Each card: the group as
-	// eyebrow, a serif title, one short line, a live figure and the amber arrow; one card is navy.
+	// eyebrow, a title, one short line, a live figure and the arrow; one card is ink.
 	import { op, query } from './data.svelte';
 	import { appsFor, type AppView } from './apps';
 	import Icon from './Icon.svelte';
@@ -47,34 +48,33 @@
 <div class="grid">
 	{#each apps as app (app.view)}
 		{@const f = figure(app.view)}
-		<button
-			type="button"
-			class="tile panel panel-control {app.size}"
-			class:accent={app.accent}
+		<Card
+			as="button"
+			class={['tile', app.size, { accent: app.accent }]}
 			data-app={app.view}
 			onclick={() => onGo(app.view)}
 			aria-label="Open {app.title.toLowerCase()}"
 		>
 			<span class="eyebrow"><Icon name={app.icon} size={14} /> {app.group}</span>
 			<span class="title">{app.title}</span>
-			<span class="line text-item">{app.line}</span>
+			<span class="line">{app.line}</span>
 			{#if app.size === 'feature' && app.view === 'stories'}
 				<span class="strip">
 					{#each COLUMNS as c (c)}
 						<span class="cell radius-sm" data-column={c}>
 							<span class="n">{s ? (s.stories.columns[c] ?? 0) : '—'}</span>
-							<span class="lbl tracking-button">{COLUMN_LABEL[c]}</span>
+							<span class="lbl">{COLUMN_LABEL[c]}</span>
 						</span>
 					{/each}
 				</span>
 			{/if}
 			<span class="foot">
 				{#if f}
-					<span class="big">{f.n}</span><span class="unit text-detail">{f.unit}</span>
+					<span class="big">{f.n}</span><span class="unit text-sm">{f.unit}</span>
 				{/if}
-				<span class="go radius-circle"><Icon name="arrow" size={16} /></span>
+				<span class="go control"><Icon name="arrow" size={16} /></span>
 			</span>
-		</button>
+		</Card>
 	{/each}
 </div>
 
@@ -85,14 +85,14 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
 		grid-auto-rows: minmax(9.5rem, auto);
-		gap: 0.9rem;
+		gap: var(--card-gap);
 	}
 	@media (min-width: 560px) {
 		.grid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
-		.tile.feature,
-		.tile.wide {
+		:global(.tile.feature),
+		:global(.tile.wide) {
 			grid-column: span 2;
 		}
 	}
@@ -100,26 +100,15 @@
 		.grid {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
-		.tile.feature {
+		:global(.tile.feature) {
 			grid-row: span 2;
 		}
 	}
-	.tile {
+	.grid :global(.tile) {
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 0.35rem;
-		padding: 1.1rem 1.25rem;
-		transition:
-			transform 0.15s ease,
-			box-shadow 0.15s ease;
-	}
-	.tile:hover {
-		transform: translateY(-2px);
-	}
-	.tile:focus-visible {
-		outline: 2px solid var(--amber);
-		outline-offset: 3px;
 	}
 	.eyebrow {
 		display: flex;
@@ -128,18 +117,18 @@
 		margin: 0;
 	}
 	.title {
-		font-family: var(--serif);
-		font-size: var(--text-tile);
+		font-family: var(--heading);
+		font-size: var(--text-2xl);
 		line-height: 1.05;
 		color: var(--ink);
 		overflow-wrap: anywhere;
 	}
-	.feature .title {
-		font-size: var(--text-feature);
+	.grid :global(.feature .title) {
+		font-size: var(--text-display);
 	}
 	.line {
 		line-height: 1.4;
-		color: var(--text);
+		color: var(--ink);
 		overflow-wrap: anywhere;
 	}
 	.strip {
@@ -152,20 +141,18 @@
 		display: grid;
 		gap: 0.1rem;
 		padding: 0.4rem 0.5rem;
-		background: var(--card-2);
-		border: 1px solid var(--line);
+		background: var(--sand);
 		min-width: 0;
 	}
 	.cell .n {
-		font-family: var(--serif);
-		font-size: var(--text-count);
+		font-family: var(--heading);
+		font-size: var(--text-xl);
 		line-height: 1;
 		color: var(--ink);
 	}
 	.lbl {
-		font-size: var(--text-counter-label);
-		text-transform: uppercase;
-		color: var(--muted);
+		font-size: var(--text-2xs);
+		color: var(--ink-2);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -178,13 +165,13 @@
 		min-width: 0;
 	}
 	.big {
-		font-family: var(--serif);
-		font-size: var(--text-stat);
+		font-family: var(--heading);
+		font-size: var(--text-2xl);
 		line-height: 1;
-		color: var(--green);
+		color: var(--leaf);
 	}
 	.unit {
-		color: var(--text);
+		color: var(--ink);
 		overflow-wrap: anywhere;
 	}
 	.go {
@@ -195,19 +182,17 @@
 		height: 2.3rem;
 		display: grid;
 		place-items: center;
-		background: var(--amber);
-		color: var(--amber-ink);
 	}
-	.accent {
-		background: var(--navy);
+	/* The one ink card. */
+	.grid :global(.accent) {
+		background: var(--ink);
+		color: var(--paper);
 	}
-	.accent .eyebrow,
-	.accent .line,
-	.accent .unit {
-		color: color-mix(in srgb, var(--navy-ink) 80%, transparent);
+	.grid :global(.accent :is(.eyebrow, .line, .title, .big, .unit)) {
+		color: inherit;
 	}
-	.accent .title,
-	.accent .big {
-		color: var(--navy-ink);
+	.grid :global(.accent .go) {
+		background: var(--sun);
+		color: var(--ink);
 	}
 </style>
