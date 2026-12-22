@@ -10,10 +10,10 @@
 // reads. Polar is a fake here; nothing leaves the process.
 import { afterEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 import { levelOf } from '../api/onboarding/levels';
 
-const { provide, run, sql } = useBrain('billing-onboarding');
+const { provide, run, sql } = useApp('billing-onboarding');
 const traveler = (id: string, name: string, email: string | null = null) => ({
 	...ada,
 	id,

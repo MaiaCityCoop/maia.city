@@ -94,8 +94,8 @@ const RUN = String.raw`I-\d+(?:(?:\s*(?:,|&)\s*(?:(?:and|und)\s)?|\s(?:and|und)\
 const L = String.raw`(?<![\p{L}\p{N}_.])`;
 const R = String.raw`(?![\p{L}\p{N}_]|\.\p{L})`;
 const OTHERS = String.raw`(?! by\b)(?! von\b)(?!:)`;
-/** What a call of hers changes, apart from an intent by its number. */
-const THING = `(?:intents?|ideas?|links?|artifacts?|todos?|gates?|cards?|traces?|Ideen?|Artefakte?|Aufgaben?|Karten?|Einträge?)`;
+/** What a call of hers changes, apart from a thing by its number. */
+const THING = `(?:links?|artifacts?|identit(?:y|ies)|stor(?:y|ies)|Artefakte?|Identität(?:en)?|Geschichten?|Einträge?)`;
 /** What she only ever ingests: an article she reports on was not created or published by her. */
 const MEDIA = `(?:articles?|videos?|files?|images?|pages?|posts?|documents?|papers?|talks?|transcripts?|Artikel|Dateien?|Bild(?:er)?|Seiten?|Dokumente?|Beitr(?:ag|äge))`;
 const SOON = String.raw`(?:(?:\w+ly|also|just|now|then|already|all|both|auch|jetzt|nun|gerade|soeben|damit|bereits) )*`;
@@ -193,7 +193,7 @@ const claimsIn = (s: Said, anything: boolean) => [
 export const claimsAction = (text: string) =>
 	reports(text).some((s) => claimsIn(s, true).length > 0);
 
-const AFTER = new RegExp(`^ (?:(?:the )?intents? )?(${RUN})`, 'i');
+const AFTER = new RegExp(`^ (${RUN})`, 'i');
 const JUST_BEFORE = new RegExp(
 	`(${RUN})(?: (?:has|have|been|was|were|is|are|got|now|just|also|both|all|wurden?|ist|sind|jetzt|nun|auch))* $`,
 	'i'

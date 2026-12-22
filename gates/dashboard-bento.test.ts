@@ -26,8 +26,8 @@ test('the admins’ grid has no empty cell at desktop, tablet and mobile', () =>
 	const sizes = appsFor('admin').map((a) => a.size);
 	expect(BENTO.map((b) => b.columns)).toEqual([4, 2, 1]);
 	for (const b of BENTO) expect(pack(sizes, b.columns), b.name).toMatchObject({ holes: 0 });
-	// A composed grid, not a uniform one: at least two features, and more than one size.
-	expect(sizes.filter((s) => s === 'feature').length).toBeGreaterThanOrEqual(2);
+	// A composed grid, not a uniform one: at least one feature, and every size in use.
+	expect(sizes.filter((s) => s === 'feature').length).toBeGreaterThanOrEqual(1);
 	expect(new Set(sizes).size).toBe(3);
 });
 

@@ -9,8 +9,7 @@ export async function checkDataStates(page: Page) {
 		['stories.stories', 'stories', 'Loading stories…'],
 		['stories.story', 'stories&c=one', 'Loading…'],
 		['artifact.get', 'artifacts&r=one', 'Loading artifact…'],
-		['game.hello', 'game', 'Loading…'],
-		['brain.list', 'brain&k=questions', 'Loading…']
+		['game.hello', 'game', 'Loading…']
 	]) {
 		const route = `**/api/op/${op}`;
 		let release!: () => void;
@@ -40,26 +39,4 @@ export async function checkDataStates(page: Page) {
 	await page.route('**/api/op/stories.stories', (r) => r.fulfill({ json: { stories: [] } }));
 	await page.goto(`${LIVE}/?v=stories`);
 	await expect(page.getByText('No stories yet.')).toBeVisible();
-	await page.route('**/api/op/brain.list', (r) => {
-		const last = !!r.request().postDataJSON().cursor;
-		return r.fulfill({
-			json: {
-				items: [
-					{
-						id: last ? '2' : '1',
-						text: last ? 'question B' : 'question A',
-						created_at: new Date().toISOString(),
-						person: 'Ada'
-					}
-				],
-				next: last ? null : 'page2'
-			}
-		});
-	});
-	await page.goto(`${LIVE}/?v=brain&k=questions`);
-	await expect(page.getByText('question A')).toBeVisible();
-	await page.getByRole('button', { name: 'More', exact: true }).click();
-	await expect(page.getByText('question B')).toBeVisible();
-	await expect(page.getByText('question A')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
 }

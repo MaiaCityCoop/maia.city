@@ -30,7 +30,7 @@ test('app links, selections and fallback routes resolve through one registry', (
 		expect(readRoute('?v=' + v).v).toBe('home');
 	expect(readRoute('?r=doc').v).toBe('artifacts');
 	expect(readRoute('?v=identities&p=author').p).toBe('author');
-	expect(readRoute('?v=brain&k=journal&m=m1')).toMatchObject({ k: 'journal', m: 'm1' });
+	expect(readRoute('?v=inbox&m=m1')).toMatchObject({ v: 'inbox', m: 'm1' });
 	const changes: string[] = [];
 	expect(
 		readRoute('?v=content&c=x', (q) => {
@@ -77,8 +77,7 @@ test('the Dashboard draws one card per app the person may open, for their role',
 	expect(admin).toEqual(APPS.map((a) => a.view));
 	const traveler = appsFor('traveler').map((a) => a.view);
 	expect(traveler).toEqual(['membership']);
-	for (const v of ['members', 'brain', 'artifacts', 'stories', 'inbox'])
-		expect(traveler).not.toContain(v);
+	for (const v of ['members', 'artifacts', 'stories', 'inbox']) expect(traveler).not.toContain(v);
 	// The cards come from the registry, never a hand-kept list.
 	const dash = read('src/lib/Dashboard.svelte');
 	expect(dash).toContain("from './apps'");

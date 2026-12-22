@@ -20,8 +20,8 @@ const KEYS: Record<string, string> = {
 	'github-token': `const k = 'ghs_${'a1'.repeat(18)}';`
 };
 
-test('every key format this city holds is found in code and refused by the brain', async () => {
-	const { holdsSecret } = await import('../api/brain/secrets');
+test('every key format this city holds is found in code', async () => {
+	const { holdsSecret } = await import('../gates/arch/credential-shapes');
 	const files = Object.entries(KEYS).map(([name, line]) => [`api/${name}.ts`, `${line}\n`]);
 	const plain = `const intent = '${uuid}'; // the postmark intent\n`;
 	const r = on(
@@ -59,19 +59,18 @@ mock.module('@phala/aci-verifier/runtime', () => ({
 	})
 }));
 
-test('serving that does not attest is sent no memory, chat or speech', async () => {
-	const { attestedEmbeddings, attestedTranscribe, getAiGateway } = await import('../api/ai');
+test('serving that does not attest is sent no chat', async () => {
+	const { getAiGateway } = await import('../api/ai');
 	const was = process.env.REDPILL_API_KEY;
 	process.env.REDPILL_API_KEY = 'made-up';
 	try {
-		const uses = [
-			() => attestedEmbeddings('made-up', 'model', 2)(['memory']),
-			() => getAiGateway()!.chat({ messages: [{ role: 'user', content: 'hello' }], tools: [] }),
-			() => attestedTranscribe('made-up')(new Blob(['hello']), 'voice.webm')
-		];
-		for (const use of uses) await expect(use()).rejects.toThrow('attestation not verified');
+		const chat = getAiGateway()!.chat({
+			messages: [{ role: 'user', content: 'hello' }],
+			tools: []
+		});
+		await expect(chat).rejects.toThrow('attestation not verified');
 		expect(sent).toEqual([]);
-		expect(closed).toBe(uses.length);
+		expect(closed).toBe(1);
 	} finally {
 		if (was === undefined) delete process.env.REDPILL_API_KEY;
 		else process.env.REDPILL_API_KEY = was;
@@ -151,7 +150,7 @@ test('no service that follows links is led to a private address by a redirect or
 });
 
 test('names that only look like a Polar key are not secrets', async () => {
-	const { holdsSecret } = await import('../api/brain/secrets');
+	const { holdsSecret } = await import('../gates/arch/credential-shapes');
 	expect(holdsSecret('polar_sync_billing_products_and_webhooks')).toBe(false);
 	expect(holdsSecret('polar_api_key_is_not_set_on_next')).toBe(false);
 	expect(holdsSecret(`polar_oat_${'Ab3'.repeat(12)}`)).toBe(true);

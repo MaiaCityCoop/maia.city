@@ -9,11 +9,11 @@
 // like every actor, and its inspector shows the mail.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 import { FLOWS } from '../api/mail/flows';
 import { templates } from '../api/mail/templates';
 
-const { run, sql } = useBrain('mail-flows');
+const { run, sql } = useApp('mail-flows');
 const root = new URL('../', import.meta.url).pathname;
 const read = (path: string) => readFileSync(root + path, 'utf8');
 const sam = { ...ada, id: 'u-sam', agent: false, client: undefined };

@@ -29,11 +29,6 @@ export async function allPages<T>(name: string, input: object = {}, limit = 500)
 	}
 }
 
-/** A local clock with the same visibility and teardown rules as a live query. */
-export function visibleInterval(refresh: () => void, every: number) {
-	$effect(() => poll(refresh, every));
-}
-
 export type Query<T> = {
 	/** The last answer; undefined until the first one (or the stored seed) arrives. */
 	readonly value: T | undefined;

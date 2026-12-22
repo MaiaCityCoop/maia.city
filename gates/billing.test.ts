@@ -2,7 +2,7 @@
 // environment's database; citizenship. I-150: Polar on both, next the sandbox, live production.
 import { expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { ada } from '../test/helpers/brain';
+import { ada } from '../test/helpers/app';
 import { useLocal } from '../test/helpers/local';
 import { runtime, TARGETS } from '../scripts/deploy';
 /** What the deploy hands the function, each secret set to <env>-test-<its name on the function>. */

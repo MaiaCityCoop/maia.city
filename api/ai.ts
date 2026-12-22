@@ -67,8 +67,7 @@ type Attested = {
 
 /**
  * One attested, TLS-pinned connection to RedPill, opened on first use and refreshed when its
- * identity expires. Every POST through it must carry a receipt citing verified serving. Each
- * user (chat, the brain's embeddings) opens its own, so a receipt checked is its own exchange's.
+ * identity expires. Every POST through it must carry a receipt citing verified serving.
  */
 export function attested(apiKey: string): () => Promise<Attested> {
 	let conn: Promise<Attested> | null = null;
@@ -151,30 +150,6 @@ function redpill(): AiGateway {
 				usage
 			};
 		}
-	};
-}
-
-/**
- * The brain's embeddings (I-98) through their own attested connection: each batch is used only
- * when its receipt verifies, so memory text goes only to verified TEE serving. Batches run one
- * at a time, so the receipt checked is the batch's own.
- */
-export function attestedEmbeddings(apiKey: string, model: string, dims: number) {
-	const connection = attested(apiKey);
-	let queue: Promise<unknown> = Promise.resolve();
-	const one = async (input: string[]) => {
-		const { aci, client } = await connection();
-		const res = await client.embeddings.create({ model, input, dimensions: dims });
-		const audit = await aci.verifyReceipt();
-		if (!audit.transcript.verdict.verified)
-			throw new Error(`embedding receipt not verified: ${audit.transcript.verdict.line}`);
-		return res.data.sort((a, b) => a.index - b.index).map((d) => d.embedding);
-	};
-	return (input: string[]): Promise<number[][]> => {
-		const next = queue.then(() => one(input));
-		// The queue only orders calls; each caller still gets its own failure from next.
-		queue = next.catch(() => {});
-		return next;
 	};
 }
 
@@ -348,46 +323,4 @@ export async function ask<T = undefined>(o: {
 	if (failed) throw answer.error;
 	const data = o.schema && answer.verified ? parseWith(o.schema, answer.message.content) : null;
 	return { ...answer, data };
-}
-
-/** A plain OpenAI-compatible /embeddings endpoint (scripts/brain-record.ts records with it). */
-export const hostedEmbeddings =
-	(baseUrl: string, apiKey: string, model: string, dims: number) =>
-	async (texts: string[]): Promise<number[][]> => {
-		const res = await egress('redpill', `${baseUrl.replace(/\/$/, '')}/embeddings`, {
-			method: 'POST',
-			headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
-			body: JSON.stringify({ model, input: texts, dimensions: dims })
-		});
-		if (!res.ok) throw new Error(`embeddings ${res.status}`);
-		const body = (await res.json()) as { data: { index: number; embedding: number[] }[] };
-		return body.data.sort((a, b) => a.index - b.index).map((d) => d.embedding);
-	};
-
-/**
- * Speech to text (I-39) through the same attested connection as chat: the audio goes to POST
- * /audio/transcriptions through the pinned transport, and the answer's receipt is verified before
- * the transcript is used.
- */
-export function attestedTranscribe(apiKey: string) {
-	const connection = attested(apiKey);
-	return async (audio: Blob, fileName: string) => {
-		const { aci } = await connection();
-		const form = new FormData();
-		form.append('file', audio, fileName);
-		form.append('model', config.ai.asrModel);
-		const res = await aci.fetch(`${aci.baseURL.replace(/\/$/, '')}/audio/transcriptions`, {
-			method: 'POST',
-			headers: { authorization: `Bearer ${apiKey}` },
-			body: form
-		});
-		if (!res.ok) throw new Error(`transcription failed: ${res.status}`);
-		const { text } = (await res.json()) as { text?: string };
-		const audit = await aci.verifyReceipt();
-		return {
-			text: text ?? '',
-			verified: audit.transcript.verdict.verified,
-			receiptId: audit.receiptId
-		};
-	};
 }

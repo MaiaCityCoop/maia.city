@@ -9,9 +9,9 @@
 // not; the page is rows that wrap, not a table; the passkey's user name is the person's name.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 
-const { run, sql } = useBrain('members-invite');
+const { run, sql } = useApp('members-invite');
 const person = { ...ada, agent: false, client: undefined, email: 'ada@example.org' };
 
 const member = (id: string, email: string | null) =>

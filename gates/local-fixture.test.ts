@@ -12,9 +12,13 @@ test('all suites use shared fixtures, scanner discovery and API definitions', ()
 const { run, sql, ctx, actors } = useLocal('local-fixture');
 
 test('useLocal runs ops as its actor and SQL on its own database', async () => {
-	const { memory } = await run('brain.capture', { text: 'Fixture' });
-	const [row] = await sql('SELECT content FROM brain_memory WHERE id = $1', [memory]);
-	expect(row.content).toBe('Fixture');
+	const { id } = await run('artifact.add', {
+		kind: 'other',
+		title: 'Fixture',
+		url: 'https://example.com/fixture'
+	});
+	const [row] = await sql('SELECT title FROM artifact WHERE id = $1', [id]);
+	expect(row.title).toBe('Fixture');
 	expect(ctx.user).toEqual(actors.admin);
 	await expect(run('members.list', {}, actors.traveler)).rejects.toThrow();
 });

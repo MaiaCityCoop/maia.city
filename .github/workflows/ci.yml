@@ -33,7 +33,7 @@ jobs:
       - name: Checks, tests and builds in parallel lanes
         run: bun run ci:lanes
 
-  # TLC checks the TLA+ model of the actor engine (models/). TLC is one pinned jar, verified by
+  # TLC checks the TLA+ model of the actor engine (gates/proofs/models/). TLC is one pinned jar, verified by
   # SHA-256 and cached by its version; the runner image brings Java.
   model:
     runs-on: ubuntu-24.04
@@ -56,7 +56,7 @@ jobs:
         timeout-minutes: 10
         run: bun run model
 
-  # Lean checks the access proofs (lean/). One pinned toolchain, verified by SHA-256 and cached
+  # Lean checks the access proofs (gates/proofs/lean/). One pinned toolchain, verified by SHA-256 and cached
   # by its version.
   proofs:
     runs-on: ubuntu-24.04

@@ -8,8 +8,6 @@ export { artifactOps } from './artifacts';
 export { billingEventOps } from './billing-events';
 export { billingSelfOps } from './billing-self';
 export { bootOps } from './boot';
-export { brainJobOps } from './brain-jobs';
-export { brainUpkeepOps } from './brain-upkeep';
 export { identityOps } from './identities';
 export { jobOps } from './jobs';
 export { libraryOps } from './library';

@@ -3,9 +3,9 @@
 // here instead of on live.
 import { expect, test } from 'bun:test';
 import { DESTINATIONS, TYPES } from '../api/shared';
-import { ada, useBrain } from './helpers/brain';
+import { ada, useApp } from './helpers/app';
 
-const { run } = useBrain('op-coverage');
+const { run } = useApp('op-coverage');
 
 test('app.boot says who you are', async () => {
 	const boot = await run('app.boot');
@@ -22,22 +22,6 @@ test('artifact.list finds an artifact by its words', async () => {
 	const found = await run('artifact.list', { q: word });
 	expect(found.map((x: { id: string }) => x.id)).toEqual([r.id]);
 	expect((await run('artifact.list', {})).length).toBeGreaterThanOrEqual(1);
-});
-
-test('brain.page links the Brain view; brain.context wakes a session and finds memories', async () => {
-	expect((await run('brain.page')).url).toMatch(/\/brain$/);
-	const c = await run('brain.capture', {
-		text: 'Kiln vents open before the glaze firing',
-		project: 'x'
-	});
-	const wake = await run('brain.context', { project: 'x' });
-	expect(wake.matches).toBeUndefined();
-	const asked = await run('brain.context', {
-		query: 'kiln glaze firing',
-		project: 'x',
-		max_results: 3
-	});
-	expect(asked.matches.map((m: { id: string }) => m.id)).toContain(c.memory);
 });
 
 test('stories.destinations lists every type and destination', async () => {

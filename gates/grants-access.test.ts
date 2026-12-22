@@ -5,7 +5,7 @@
 //   authorize refuses it to every agent, whoever it acts for, and the agents' catalog never lists it.
 // - On live (the account system) a person's role change spends a fresh passkey step-up bound to
 //   who asks, whose role and to what, once.
-// - Every op an agent can call that hands back outside text is fenced as data, as the brain is.
+// - Every op an agent can call that hands back outside text is fenced as data.
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
@@ -26,7 +26,7 @@ const agent = { ...sam, agent: true, client: 'Claude Code', session: 's-sam' };
 beforeAll(async () => {
 	ops = await import('../api/ops');
 	access = await import('../api/access');
-	fence = await import('../api/brain/fence');
+	fence = await import('../api/fence');
 	const { getAdapters } = await import('../api/adapters');
 	sql = (q, p = []) => getAdapters().db.query(q, p);
 	const { config } = await import('../api/config');

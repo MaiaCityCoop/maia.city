@@ -20,8 +20,6 @@ export const LOCK_DIR = 'db/migrations/lock';
 export const ACCESS_DIR = 'test/golden/access';
 /** The locks of the numbered migrations (0001..), frozen: no new entry is ever added here. */
 export const LEGACY_LOCK = 'db/migrations/lock.json';
-/** kept: G-40's first version imports this name; the same frozen file. */
-export const LOCK_FILE = LEGACY_LOCK;
 export const SCOPES = ['accounts', 'env'] as const;
 
 type Op = { name: string; kind: string; capability: string; input: unknown };

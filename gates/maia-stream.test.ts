@@ -98,7 +98,16 @@ test('steps and text stream in order; tools run only after the answer is verifie
 				content: 'Capturing it.',
 				tool_calls: [
 					call('c1', 'execute', {
-						calls: [{ op: 'brain.capture', input: { text: 'Streamed idea' } }]
+						calls: [
+							{
+								op: 'artifact.add',
+								input: {
+									kind: 'other',
+									title: 'Streamed idea',
+									url: 'https://example.com/streamed-idea'
+								}
+							}
+						]
 					})
 				]
 			},
@@ -126,7 +135,7 @@ test('steps and text stream in order; tools run only after the answer is verifie
 	]);
 	expect(seen[0].data.text).toBe('Captur');
 	expect(seen[3].data.tool).toBe('execute');
-	expect(String(seen[3].data.input)).toContain('brain.capture');
+	expect(String(seen[3].data.input)).toContain('artifact.add');
 	expect(seen[4].data.ok).toBe(true);
 	release();
 	for (let e = await next(); e; e = await next()) seen.push(e);
@@ -142,13 +151,13 @@ test('steps and text stream in order; tools run only after the answer is verifie
 	expect(done.result.reply).toStartWith('Saved it.');
 	expect(done.result.steps.length).toBe(1);
 	expect(done.result.receipts).toEqual(['rcpt-1', 'rcpt-2']);
-	const kept = (await sql('SELECT content FROM brain_memory')).map((r) => r.content);
+	const kept = (await sql('SELECT title FROM artifact')).map((r) => r.title);
 	expect(kept).toContain('Streamed idea');
 });
 
 test('an unverified answer is withdrawn and nothing it asked for runs', async () => {
-	const memories = async () => (await sql('SELECT 1 FROM brain_memory')).length;
-	const before = await memories();
+	const kept = async () => (await sql('SELECT 1 FROM artifact')).length;
+	const before = await kept();
 	provide(
 		'ai',
 		streaming(
@@ -158,7 +167,16 @@ test('an unverified answer is withdrawn and nothing it asked for runs', async ()
 					content: 'Sure',
 					tool_calls: [
 						call('c1', 'execute', {
-							calls: [{ op: 'brain.capture', input: { text: 'Must not exist' } }]
+							calls: [
+								{
+									op: 'artifact.add',
+									input: {
+										kind: 'other',
+										title: 'Must not exist',
+										url: 'https://example.com/must-not-exist'
+									}
+								}
+							]
 						})
 					]
 				}
@@ -171,7 +189,7 @@ test('an unverified answer is withdrawn and nothing it asked for runs', async ()
 	);
 	expect(events.map((e) => e.event)).toEqual(['text-delta', 'withdrawn', 'error']);
 	expect(events[2].data.code).toBe('unverified_answer');
-	expect(await memories()).toBe(before);
+	expect(await kept()).toBe(before);
 });
 
 test('a gateway that does not stream still sends the verified text', async () => {
@@ -198,7 +216,7 @@ test('the stream keeps the op rules: roles and input are checked', async () => {
 	const bad = await drain(sseOp('maia.chat', { messages: [] }, admin));
 	expect(bad[0].event).toBe('error');
 	expect(String(bad[0].data.code)).toContain('bad_input');
-	const plain = await drain(sseOp('brain.summary', {}, admin));
+	const plain = await drain(sseOp('dashboard.summary', {}, admin));
 	expect(plain.map((e) => e.event)).toEqual(['done']);
 });
 

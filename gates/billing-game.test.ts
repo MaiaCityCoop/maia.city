@@ -7,9 +7,9 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { CITIZEN_STATUSES } from '../api/billing/products';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 
-const { run, sql } = useBrain('billing-game');
+const { run, sql } = useApp('billing-game');
 const tom = {
 	...ada,
 	id: 'u-tom',

@@ -5,7 +5,7 @@
 import * as z from 'zod';
 import { accountOf, KINDS } from '../shared';
 import type { Database } from '../adapters';
-import { tx, type Q } from './brain-store';
+import { tx, type Q } from './tx';
 import { link } from './refs';
 import { offsetOf, paged, PAGING } from './page';
 import { defineOp, OpError, type OpContext, one } from './registry';

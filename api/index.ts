@@ -8,8 +8,6 @@ import { config } from './config';
 import { relayRequest, relayResponse } from './cookie-relay';
 import { requireUser, resolveAgent, type AppEnv } from './identity';
 import { OpError } from './ops';
-import { voiceRoutes } from './routes/voice';
-import { MAX_AUDIO_BYTES } from './ops';
 import { jobs } from './routes/jobs';
 import { polarWebhook } from './routes/polar';
 import { postmarkWebhook } from './routes/postmark';
@@ -25,9 +23,9 @@ const app = new Hono<AppEnv>();
 app.use('*', secureHeaders());
 /**
  * I-308: one limit on every request body, before any route (a webhook's verifier among them) reads
- * it: the largest body we take is a voice recording; a 5 MB blob in base64 is well under it.
+ * it: a 5 MB blob in base64, the largest body we take, is well under it.
  */
-export const BODY_LIMIT = MAX_AUDIO_BYTES + 1024 * 1024;
+export const BODY_LIMIT = 11 * 1024 * 1024;
 app.use(
 	'*',
 	bodyLimit({ maxSize: BODY_LIMIT, onError: (c) => c.json({ error: 'too_large' }, 413) })
@@ -172,7 +170,6 @@ app.use('/api/*', requireUser);
 app.get('/api/me', (c) => c.json({ ...c.get('user'), env: config.env }));
 app.route('/api/op', opRoutes);
 app.route('/api/stream', streamRoutes);
-app.route('/api/voice', voiceRoutes);
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((err, c) => {

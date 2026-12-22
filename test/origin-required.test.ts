@@ -16,7 +16,7 @@ const json = { 'content-type': 'application/json' };
 const relayed = { ...json, 'x-auth-cookies': 'session=made-up' };
 const refused = { status: 403, error: 'origin_required' };
 
-test.each(['/api/op/brain.summary', '/api/auth/sign-out', '/api/auth/get-session'])(
+test.each(['/api/op/dashboard.summary', '/api/auth/sign-out', '/api/auth/get-session'])(
 	'%s refuses a relayed session without an Origin',
 	async (path) => {
 		expect(await ask(path, relayed)).toEqual(refused);

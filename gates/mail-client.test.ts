@@ -12,9 +12,9 @@
 // I-148 stays: admins only, read-only otherwise, a mail's HTML is never rendered.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 
-const { run, sql } = useBrain('mail-client');
+const { run, sql } = useApp('mail-client');
 const root = new URL('../', import.meta.url).pathname;
 const read = (path: string) => readFileSync(root + path, 'utf8');
 const sam = { ...ada, id: 'u-sam', name: 'Sam', agent: false, client: undefined, email: null };

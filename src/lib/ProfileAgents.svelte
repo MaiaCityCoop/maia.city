@@ -55,9 +55,6 @@
 					{#if !a.confirmed}
 						<span class="hint text-sm">
 							It gave itself this name. Confirm it only if this is the app you connected.
-							{#if /^claude\b/i.test(a.name)}
-								A confirmed Claude may also dream for the brain.
-							{/if}
 						</span>
 					{/if}
 					{#if change.error && asked === a.client}

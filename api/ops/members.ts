@@ -7,7 +7,7 @@ import { may, roleGroups } from '../access';
 import { offsetOf, paged, PAGING } from './page';
 import { getAdapters } from '../adapters';
 import { config } from '../config';
-import { tx } from './brain-store';
+import { tx } from './tx';
 import { CHALLENGE_MS, passkeyOptions, verifyPasskey } from './passkey';
 
 type Role = 'admin' | 'traveler';

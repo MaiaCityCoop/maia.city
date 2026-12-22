@@ -1,8 +1,8 @@
 // I-283: the avenMAIA chat on a phone (Samuel, 2026-12-10, from an iPhone). The message field had a
-// quarter of the width beside Send, Image and Voice; an attached image ran over the conversation;
+// quarter of the width beside Send and Image; an attached image ran over the conversation;
 // and the close tab hung below the card as a dark half circle on the backdrop. Now, at 390 px, the
 // composer follows the Claude app's: one rounded container holding everything you send. Idle it is
-// one row (attach, the field taking the width left, voice, send), the buttons round icons with labels
+// one row (attach, the field taking the width left, send), the buttons round icons with labels
 // and 44 px targets; with text or images it grows into a card, the thumbnails at its top, the field
 // across it, the buttons in a row below. The conversation scrolls above it (it may shrink, the
 // composer not). On a phone return is a new line. The close tab is the card's own: its colour, a navy
@@ -119,11 +119,11 @@ const button = (label: string) => {
 	return at < 0 ? '' : element(form, at, 'button');
 };
 
-test('one composer holds the field and the three buttons, as labelled icons', () => {
+test('one composer holds the field and its two buttons, as labelled icons', () => {
 	expect(classAt(drawn, drawn.indexOf('<form')).split(' ')).toContain('composer');
 	expect(drawn.match(/<form/g)?.length).toBe(1);
 	expect(form).toContain('aria-label="Message avenMAIA"');
-	for (const label of ['Attach image', 'Voice', 'Send']) {
+	for (const label of ['Attach image', 'Send']) {
 		const b = button(label);
 		expect(b, label).toContain('<svg');
 		// an icon, no words: nothing but the drawing inside the button
@@ -137,8 +137,8 @@ test('one composer holds the field and the three buttons, as labelled icons', ()
 
 test('idle it is one row; the field takes the width the buttons leave', () => {
 	const c = rule(chat, '.composer');
-	expect(decl(c, 'grid-template-columns')).toBe('auto 1fr auto auto');
-	expect(decl(c, 'grid-template-areas')).toBe("'add field voice send'");
+	expect(decl(c, 'grid-template-columns')).toBe('auto 1fr auto');
+	expect(decl(c, 'grid-template-areas')).toBe("'add field send'");
 	expect(decl(rule(chat, 'textarea'), 'grid-area')).toBe('field');
 	expect(decl(rule(chat, '.add'), 'grid-area')).toBe('add');
 	expect(decl(rule(chat, '.send'), 'grid-area')).toBe('send');
@@ -146,15 +146,12 @@ test('idle it is one row; the field takes the width the buttons leave', () => {
 	const tool = rule(chat, '.tool');
 	expect(px(decl(tool, 'width'))).toBeGreaterThanOrEqual(44);
 	expect(px(decl(tool, 'height'))).toBeGreaterThanOrEqual(44);
-	const voice = rule(read('lib/VoiceInput.svelte'), '.voice');
-	expect(px(decl(voice, 'min-width'))).toBeGreaterThanOrEqual(44);
-	expect(px(decl(voice, 'height'))).toBeGreaterThanOrEqual(44);
-	// At 390 px the card is 358 px; the field keeps at least half of it beside the three buttons.
+	// At 390 px the card is 358 px; the field keeps at least half of it beside the two buttons.
 	const card = Math.min(40 * REM, PHONE - 2 * REM);
 	expect(decl(rule(chat, '.chat'), 'width')).toBe('min(40rem, calc(100vw - 2rem))');
 	const margin = decl(c, 'margin')?.split(/\s+/) ?? [];
 	const inner = card - 2 * px(margin[1] ?? margin[0]) - 2 * px(decl(c, 'padding')) - 2;
-	const fieldWidth = inner - 3 * px(decl(tool, 'width')) - 3 * px(decl(c, 'gap'));
+	const fieldWidth = inner - 2 * px(decl(tool, 'width')) - 2 * px(decl(c, 'gap'));
 	expect(fieldWidth).toBeGreaterThanOrEqual(card / 2);
 });
 
@@ -162,7 +159,7 @@ test('with text or images it grows into a card: thumbnails on top, the field, th
 	expect(chat).toContain("const open = $derived(draft !== '' || attached.length > 0);");
 	expect(markup).toContain('<form class="composer radius-lg" class:open');
 	expect(decl(rule(chat, '.composer.open'), 'grid-template-areas')?.replace(/\s+/g, ' ')).toBe(
-		"'images images images images' 'field field field field' 'add . voice send'"
+		"'images images images' 'field field field' 'add . send'"
 	);
 	expect(chat).toMatch(/\.composer :global\(\.images\) \{\s*grid-area: images;/);
 	// The thumbnails of the message being written are inside the composer, and only there.

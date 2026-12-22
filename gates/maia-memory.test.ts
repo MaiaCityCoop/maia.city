@@ -56,7 +56,10 @@ test('tool steps are stored with the answer, in summary', async () => {
 	const call = {
 		id: 'c1',
 		type: 'function' as const,
-		function: { name: 'execute', arguments: JSON.stringify({ calls: [{ op: 'brain.summary' }] }) }
+		function: {
+			name: 'execute',
+			arguments: JSON.stringify({ calls: [{ op: 'dashboard.summary' }] })
+		}
 	};
 	provide(
 		'ai',

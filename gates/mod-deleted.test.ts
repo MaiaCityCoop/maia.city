@@ -1,8 +1,6 @@
 // G (I-282) The maia mod is gone. Live's rules reach a session through CLAUDE.md and rules.get
-// (I-278), the shared brain through live's MCP (I-279), the held claim is kept by the session's own
-// calls (I-280) and session files go on through scripts/session-files.ts (I-281). So nothing is left
-// for the mod to carry: no mods/maia, no marketplace that lists it, and no code that still reads,
-// imports or installs it.
+// (I-278). So nothing is left for the mod to carry: no mods/maia, no marketplace that lists it, and
+// no code that still reads, imports or installs it.
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

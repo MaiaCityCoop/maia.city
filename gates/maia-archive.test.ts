@@ -57,7 +57,7 @@ test('her group is every artifact and identity op the admin has, and nothing hum
 	const mgmt = m.admin.filter((c) => /^(artifact|identity)\./.test(c));
 	expect(mgmt.length).toBeGreaterThan(0);
 	for (const c of mgmt) expect(m.avenmaia, c).toContain(c);
-	for (const c of ['dashboard.summary', 'brain.recall']) expect(m.avenmaia, c).toContain(c);
+	for (const c of ['dashboard.summary', 'artifact.list']) expect(m.avenmaia, c).toContain(c);
 	for (const c of m.avenmaia) expect(c).not.toMatch(/^(members\.|billing\.|mail\.)/);
 });
 

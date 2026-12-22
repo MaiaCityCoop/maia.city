@@ -1,14 +1,14 @@
-// I-209, I-349: Lean 4 checks the access proofs in lean/. The toolchain is one pinned release,
+// I-209, I-349: Lean 4 checks the access proofs in gates/proofs/lean/. The toolchain is one pinned release,
 // fetched once into a cache (CI keeps the cache keyed on the version) and checked against its
 // SHA-256, the way scripts/tlc.ts keeps TLC.
 //
-//   bun scripts/lean.ts           builds lean/; fails when a proof does not build or uses sorry
+//   bun scripts/lean.ts           builds gates/proofs/lean/; fails when a proof does not build or uses sorry
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-/** A released Lean, never a nightly: lean/lean-toolchain names the same version. */
+/** A released Lean, never a nightly: gates/proofs/lean/lean-toolchain names the same version. */
 export const LEAN = {
 	version: '4.19.0',
 	url: 'https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.zip',
@@ -44,14 +44,14 @@ export async function toolchain(dir = process.env.LEAN_CACHE ?? join(homedir(), 
 }
 
 if (import.meta.main) {
-	const root = resolve(import.meta.dir, '..', 'lean');
+	const root = resolve(import.meta.dir, '..', 'gates', 'proofs', 'lean');
 	const env = { ...process.env, PATH: `${await toolchain()}:${process.env.PATH ?? ''}` };
 	const p = Bun.spawnSync(['lake', 'build'], { cwd: root, env, stdout: 'pipe', stderr: 'pipe' });
 	const log = `${p.stdout}${p.stderr}`;
 	if (proofValue(p.exitCode, log) !== 1) {
 		console.log(log);
-		console.log('::error::lean/: the proofs do not build, or one uses sorry');
+		console.log('::error::gates/proofs/lean/: the proofs do not build, or one uses sorry');
 		process.exit(1);
 	}
-	console.log('ok   lean/: every proof builds, none uses sorry');
+	console.log('ok   gates/proofs/lean/: every proof builds, none uses sorry');
 }

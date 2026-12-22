@@ -44,7 +44,7 @@ beforeAll(async () => {
 	storyFaults = (await import('../api/actors/story')).storyFaults;
 });
 
-const KINDS = ['brain', 'billing', 'post', 'mail.invite'];
+const KINDS = ['billing', 'post', 'mail.invite'];
 
 test('every actor kind that runs tells its story, and the story holds against its declaration', () => {
 	const ds = declarations();
@@ -149,15 +149,17 @@ test('the story graph: one band per lane, steps in time order inside their band,
 	expect(steps[0]!.start).toMatch(/You approve/);
 	expect(steps.at(-1)!.end).toBe(true);
 	// Stable whatever the order the flows come in.
-	const brain = (await run('actor.flows', { limit: 100 })).flows.find(
-		(l: Lane) => l.kind === 'brain'
+	const billing = (await run('actor.flows', { limit: 100 })).flows.find(
+		(l: Lane) => l.kind === 'billing'
 	);
-	expect(JSON.stringify(storyGraph([lane, brain], outbox))).toBe(
-		JSON.stringify(storyGraph([brain, lane], outbox))
+	expect(JSON.stringify(storyGraph([lane, billing], outbox))).toBe(
+		JSON.stringify(storyGraph([billing, lane], outbox))
 	);
-	expect(storyGraph([brain], outbox).nodes.find((n) => n.type === 'step')!.start).toMatch(
-		/every 4 h/
-	);
+	const starts = storyGraph([billing], outbox).nodes.map((n) => n.start ?? '');
+	expect(
+		starts.some((s) => /every 1 h/.test(s)),
+		starts.join(' | ')
+	).toBe(true);
 });
 
 test('one story step aggregates subjects across its states', async () => {

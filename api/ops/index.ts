@@ -7,10 +7,8 @@ import type { User } from '../identity';
 import { type Inbound, type Provider, verifyInbound } from '../inbound';
 import { JOBS } from '../jobs';
 import { systemPrincipal } from '../principal';
-import { fencedForAgents, fencedOutside } from '../brain';
-import { agentBrainOps } from './brain-agent';
+import { fencedOutside } from '../fence';
 import { contentPublishOps } from './content-publish';
-import { brainViewOps } from './brain-view';
 import { contentOps } from './content';
 import * as modules from './modules';
 import { beginRun, endRun, takeSlot } from './job-runs';
@@ -24,7 +22,6 @@ const storiesOps = [...contentOps, ...contentPublishOps] as Op[];
 /** Every query and mutation the app and agents can run. */
 export const ops: (Op & { capability: string })[] = [
 	...(Object.values(modules).flat() as Op[]),
-	...[...agentBrainOps, ...(brainViewOps as Op[])].map(fencedForAgents),
 	...storiesOps
 ].map((op) => checkOp(fencedOutside(op as Op)));
 /** Every op, each with the capability it needs (I-173). */
@@ -164,5 +161,3 @@ export function catalog(filter?: string, user?: User) {
 			input: z.toJSONSchema(op.input, { io: 'input' })
 		}));
 }
-
-export { MAX_AUDIO_BYTES, transcribeAudio } from './voice';

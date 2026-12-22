@@ -35,13 +35,22 @@ const call = (id: string, name: string, args: unknown) => ({
 
 test('avenMAIA writes through execute as the caller, marked as agent avenMAIA', async () => {
 	const m = scripted([
-		{ role: 'assistant', content: null, tool_calls: [call('c1', 'search', { query: 'brain' })] },
+		{ role: 'assistant', content: null, tool_calls: [call('c1', 'search', { query: 'artifact' })] },
 		{
 			role: 'assistant',
 			content: null,
 			tool_calls: [
 				call('c2', 'execute', {
-					calls: [{ op: 'brain.capture', input: { text: 'Delegated to Claude' } }]
+					calls: [
+						{
+							op: 'artifact.add',
+							input: {
+								kind: 'other',
+								title: 'Delegated to Claude',
+								url: 'https://example.com/delegated-to-claude'
+							}
+						}
+					]
 				})
 			]
 		},
@@ -59,10 +68,9 @@ test('avenMAIA writes through execute as the caller, marked as agent avenMAIA', 
 		['execute', true]
 	]);
 	expect(m.seen[0].tools.map((t) => t.function.name).sort()).toEqual(['execute', 'search']);
-	const [t] = await sql(
-		`SELECT person, agent FROM brain_memory WHERE content = 'Delegated to Claude'`
-	);
-	expect([t.person, t.agent]).toEqual([admin.name, 'avenMAIA']);
+	expect(r.changes).toEqual(['artifact.add']);
+	const [t] = await sql(`SELECT created_by FROM artifact WHERE title = 'Delegated to Claude'`);
+	expect(t.created_by).toBe(admin.id);
 	expect(JSON.stringify(r)).not.toContain(KEY);
 });
 
@@ -80,8 +88,8 @@ test('only admins may talk to avenMAIA', async () => {
 });
 
 test('an unverified answer is refused before any tool runs', async () => {
-	const memories = async () => (await sql('SELECT 1 FROM brain_memory')).length;
-	const before = await memories();
+	const kept = async () => (await sql('SELECT 1 FROM artifact')).length;
+	const before = await kept();
 	provide(
 		'ai',
 		scripted(
@@ -91,7 +99,16 @@ test('an unverified answer is refused before any tool runs', async () => {
 					content: null,
 					tool_calls: [
 						call('c1', 'execute', {
-							calls: [{ op: 'brain.capture', input: { text: 'Should not exist' } }]
+							calls: [
+								{
+									op: 'artifact.add',
+									input: {
+										kind: 'other',
+										title: 'Should not exist',
+										url: 'https://example.com/should-not-exist'
+									}
+								}
+							]
 						})
 					]
 				}
@@ -104,7 +121,7 @@ test('an unverified answer is refused before any tool runs', async () => {
 		(x) => x
 	);
 	expect(e?.message).toContain('unverified');
-	expect(await memories()).toBe(before);
+	expect(await kept()).toBe(before);
 });
 
 test('a runaway tool loop stops after a bounded number of rounds', async () => {

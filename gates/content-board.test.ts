@@ -9,7 +9,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 import * as v from '../src/lib/stories-view';
 import { COLUMNS } from '../api/shared';
 
@@ -18,7 +18,7 @@ const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const markup = (src: string) => src.slice(src.indexOf('</script>'), src.indexOf('<style>'));
 const style = (src: string) => src.slice(src.indexOf('<style>'));
 
-const { run } = useBrain('content-board');
+const { run } = useApp('content-board');
 const person = { ...ada, id: 'u-sam', name: 'Sam', agent: false, client: undefined };
 
 test('the board has the six columns in order, each named', () => {

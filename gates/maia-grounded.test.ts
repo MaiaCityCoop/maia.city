@@ -49,13 +49,20 @@ test('a claim with no call reads as nothing changed, without her fake tool recor
 	expect(out.note).toBe('Nothing was changed.');
 	expect(out.reply).not.toMatch(/tools used/i);
 	expect(out.steps).toEqual([]);
-	expect(await sql('SELECT 1 FROM brain_memory')).toEqual([]);
+	expect(await sql('SELECT 1 FROM artifact')).toEqual([]);
 });
 
 test('what changed is listed from the ops that ran', async () => {
 	const calls = [
-		{ op: 'brain.recall', input: { query: 'kiln' } },
-		{ op: 'brain.capture', input: { text: 'The kiln fires at dawn' } }
+		{ op: 'artifact.list', input: { q: 'kiln' } },
+		{
+			op: 'artifact.add',
+			input: {
+				kind: 'other',
+				title: 'Kiln fires at dawn',
+				url: 'https://example.com/kiln-fires-at-dawn'
+			}
+		}
 	];
 	const { out } = await chat('remember it', [
 		{
@@ -71,8 +78,8 @@ test('what changed is listed from the ops that ran', async () => {
 		},
 		{ role: 'assistant', content: 'Saved.' }
 	]);
-	expect(out.changes).toEqual([expect.stringMatching(/^brain\.capture\b/)]);
-	expect(out.note).toMatch(/^Changed: brain\.capture\b.*\.$/);
+	expect(out.changes).toEqual([expect.stringMatching(/^artifact\.add\b/)]);
+	expect(out.note).toMatch(/^Changed: artifact\.add\b.*\.$/);
 	expect(out.steps[0].changed).toEqual(out.changes);
 });
 
@@ -86,7 +93,7 @@ test('past turns reach the model without a tool record in her own text', async (
 	expect(sent[0].role).toBe('system');
 	expect(sent[0].content).toMatch(/from the ops that ran/);
 	expect(sent[0].content).toMatch(/1\. Nothing was changed\./);
-	expect(sent[0].content).toMatch(/\d+\. Changed: brain\.capture\b/);
+	expect(sent[0].content).toMatch(/\d+\. Changed: artifact\.add\b/);
 });
 
 test('the chat shows what changed from the steps, not from her words', () => {

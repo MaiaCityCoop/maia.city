@@ -49,10 +49,10 @@ const exec = (calls: unknown[]): AiMessage => ({
 	]
 });
 
-const memories = async () => (await sql('SELECT content FROM brain_memory')).map((r) => r.content);
+const titles = async () => (await sql('SELECT title FROM artifact')).map((r) => r.title);
 
 test('a claim with no call is asked again with a tool required, then told as nothing changed', async () => {
-	const claim = 'Done. The kiln note is saved in the shared brain.';
+	const claim = 'Done. The kiln note is saved in the library.';
 	const { out, seen } = await chat('remember that the kiln vents open first', [
 		say(claim),
 		say(claim)
@@ -63,28 +63,37 @@ test('a claim with no call is asked again with a tool required, then told as not
 	expect(out.reply).not.toMatch(/\bdone\b|saved/i);
 	expect(out.reply).toMatch(/did not change anything/i);
 	expect(out.changes).toEqual([]);
-	expect(await memories()).not.toContain('The kiln vents open first');
+	expect(await titles()).not.toContain('The kiln vents open first');
 });
 
 test('asked again, she makes the call, and her reply passes', async () => {
 	const { out, seen } = await chat('remember that the glaze needs oak ash', [
 		say('Done, it is saved.'),
-		exec([{ op: 'brain.capture', input: { text: 'The glaze needs oak ash' } }]),
-		say('Saved "The glaze needs oak ash" in the shared brain.')
+		exec([
+			{
+				op: 'artifact.add',
+				input: {
+					kind: 'other',
+					title: 'The glaze needs oak ash',
+					url: 'https://example.com/the-glaze-needs-oak-ash'
+				}
+			}
+		]),
+		say('Saved "The glaze needs oak ash" in the library.')
 	]);
 	expect(seen[1].toolChoice).toBe('required');
 	expect(seen[2].toolChoice).toBeUndefined();
-	expect(out.changes).toEqual([expect.stringMatching(/^brain\.capture/)]);
-	expect(out.reply).toStartWith('Saved "The glaze needs oak ash" in the shared brain.');
-	expect(await memories()).toContain('The glaze needs oak ash');
+	expect(out.changes).toEqual([expect.stringMatching(/^artifact\.add/)]);
+	expect(out.reply).toStartWith('Saved "The glaze needs oak ash" in the library.');
+	expect(await titles()).toContain('The glaze needs oak ash');
 });
 
 test('an answer that changed something, or claims nothing, is shown as it is', async () => {
-	const { out, seen } = await chat('what is in the brain?', [
-		say('I did not change anything; three memories are waiting for you.')
+	const { out, seen } = await chat('what is in the library?', [
+		say('I did not change anything; three artifacts are waiting for you.')
 	]);
 	expect(seen.length).toBe(1);
-	expect(out.reply).toBe('I did not change anything; three memories are waiting for you.');
+	expect(out.reply).toBe('I did not change anything; three artifacts are waiting for you.');
 });
 
 test('her past false claims reach her as withdrawn, not as her own words', async () => {
@@ -99,8 +108,8 @@ test('her past false claims reach her as withdrawn, not as her own words', async
 });
 
 test('what counts as a claim', () => {
-	expect(claimsAction('Done. The memory is saved.')).toBe(true);
-	expect(claimsAction('Captured it in the brain.')).toBe(true);
+	expect(claimsAction('Done. The artifact is saved.')).toBe(true);
+	expect(claimsAction('Captured it in the library.')).toBe(true);
 	expect(claimsAction('I did not save it.')).toBe(false);
 	expect(claimsAction('Should I save it?')).toBe(false);
 	expect(claimsAction('I will forget it if you confirm.')).toBe(false);

@@ -1,10 +1,10 @@
 // I-178 (rule 20 of I-175): no credential is written into the repository. Every file git tracks
-// (outside node_modules, lockfiles and binary assets) is read line by line with the same shapes the
-// shared brain refuses to store (api/brain/secrets.ts, I-99): private keys, cloud and GitHub keys,
+// (outside node_modules, lockfiles and binary assets) is read line by line for the shapes in
+// ./credential-shapes.ts: private keys, cloud and GitHub keys,
 // sk- and npg_ keys, Slack tokens, JWTs, passwords in URLs and named assignments of long values.
 // Test files (*.test.ts) are left out: they hold made-up keys on purpose, to prove the refusal.
 // Must be 0: read the value from the environment through api/config.ts, or a CI secret.
-import { holdsSecret } from '../../api/brain/secrets';
+import { holdsSecret } from './credential-shapes';
 import { report, text, tracked } from './lib';
 
 const SKIP =

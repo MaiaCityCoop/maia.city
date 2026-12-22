@@ -69,6 +69,8 @@ const GERMAN: Record<string, string> = {
 /** Words any change makes true, in both languages. */
 const ANY = list('added changed done recorded saved stored updated');
 const ANY_GERMAN = list('aktualisiert eingetragen erledigt geändert gespeichert hinzugefügt');
+/** Reports of things no op of hers does: a claim although no op's name gives the word. */
+const NEVER_HERS = list('handed sent');
 /** Of those, the ones that say an existing thing was edited: creating another is not that. */
 const EDITED = new Set(list('updated changed aktualisiert geändert'));
 /**
@@ -114,7 +116,9 @@ const oneOf = (words: Iterable<string>) =>
 /** Every op's words: hers, and those of ops she does not have ("I published it"). */
 export const WORD = oneOf([...ANY, ...OPS.flatMap(wordsOf)]);
 /** Her own ops' words, a claim wherever they stand when nothing changed. */
-export const HER_WORD = oneOf([...ANY, ...HERS.flatMap(wordsOf)].filter((w) => !FACTS.has(w)));
+export const HER_WORD = oneOf(
+	[...ANY, ...NEVER_HERS, ...HERS.flatMap(wordsOf)].filter((w) => !FACTS.has(w))
+);
 export const GERMAN_WORD = oneOf([...ANY_GERMAN, ...Object.values(GERMAN).flatMap(list)]);
 /** Her ops by their verbs, as in "create was refused"; not those that are also plain facts,
  * nor "pr", which is a noun in her sentences. */
@@ -124,7 +128,7 @@ export const HER_VERB = oneOf(
 	)
 );
 
-/** One change of the turn: its words, and the intent it was on when the call says which. */
+/** One change of the turn: its words, and the thing it was on when the call says which. */
 export type Change = { op: string; words: Set<string>; target: string | null };
 
 /** A change as the steps record it ("op" or "op target"), with its target as an I-number. */
@@ -140,8 +144,8 @@ export function changeOf(recorded: string, numbers: Record<string, string>): Cha
 }
 
 /**
- * True when a change whose target is unknown could be on an intent she names: a created one's
+ * True when a change whose target is unknown could be on a thing she names: a created one's
  * number is not in its call, so only its own words fit it, not "updated I-12".
  */
 export const mayBeOn = (c: Change, word: string) =>
-	!c.target && (!EDITED.has(word) || /^(?:intent\.(?!create)|todo|trace|artifact|ref)/.test(c.op));
+	!c.target && (!EDITED.has(word) || /^artifact/.test(c.op));

@@ -1,7 +1,7 @@
 // G (I-210) The TLA+ model of the actor engine and its outbox is checked by TLC on every change.
-// models/ActorEngine.tla states the invariants (one step at a
+// gates/proofs/models/ActorEngine.tla states the invariants (one step at a
 // time per instance, order, each message ended once, step and effects committed together, nothing
-// lost, a write sent once unless a drain let it go); scripts/tlc.ts runs TLC on every config in models/ and holds each to what it must say: no
+// lost, a write sent once unless a drain let it go); scripts/tlc.ts runs TLC on every config in gates/proofs/models/ and holds each to what it must say: no
 // error, or, for ActorEngine.strict.cfg, the outbox's at-least-once counterexample (SentOnce), so
 // a model that stops reaching that case fails too. TLC is a pinned, released jar checked by SHA-256
 // and cached by version; CI's model job runs it, since gates measure nothing over the network.
@@ -20,10 +20,10 @@ function named(cfg: string) {
 	return [...block('INVARIANTS'), ...block('PROPERTIES')];
 }
 
-test('every config in models/ is checked, and every name it checks is defined in its spec', () => {
-	const cfgs = readdirSync('models')
+test('every config in gates/proofs/models/ is checked, and every name it checks is defined in its spec', () => {
+	const cfgs = readdirSync('gates/proofs/models')
 		.filter((f) => f.endsWith('.cfg'))
-		.map((f) => `models/${f}`);
+		.map((f) => `gates/proofs/models/${f}`);
 	expect(CHECKS.map((c) => c.cfg).sort()).toEqual(cfgs.sort());
 	for (const c of CHECKS) {
 		const spec = readFileSync(c.spec, 'utf8');
@@ -38,7 +38,7 @@ test('every config in models/ is checked, and every name it checks is defined in
 		if (c.violates) expect(names).toEqual([c.violates]);
 	}
 	// The engine's model states what the engine promises (I-261).
-	expect(named('models/ActorEngine.cfg')).toEqual(
+	expect(named('gates/proofs/models/ActorEngine.cfg')).toEqual(
 		expect.arrayContaining([
 			'OneStepAtATime',
 			'HandledOnce',
@@ -70,7 +70,7 @@ test("TLC's answer is read right: clean, a named violation, or broken", () => {
 	const broken = verdict('*** Errors: 1\nError: Parsing or semantic analysis failed.');
 	expect(broken).toMatchObject({ clean: false, violated: null, broken: true });
 
-	const plain = { spec: 'models/X.tla', cfg: 'models/X.cfg' };
+	const plain = { spec: 'gates/proofs/models/X.tla', cfg: 'gates/proofs/models/X.cfg' };
 	const strict = { ...plain, violates: 'SentOnce' };
 	expect(expected(plain, clean)).toBe(true);
 	expect(expected(plain, bad)).toBe(false);

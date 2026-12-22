@@ -9,10 +9,10 @@
 // sent by its flow's actor, and its status is that actor's state, moved by Postmark's events.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { ada, useBrain } from '../test/helpers/brain';
+import { ada, useApp } from '../test/helpers/app';
 import { mailOps } from '../api/ops/mail';
 
-const { run, sql } = useBrain('mail-inbox');
+const { run, sql } = useApp('mail-inbox');
 const root = new URL('../', import.meta.url).pathname;
 const read = (path: string) => readFileSync(root + path, 'utf8');
 

@@ -4,8 +4,7 @@
 // there plus Claude Code and an unknown one, and every declared capability, authorize lets the agent
 // through only when the person's own groups grant it (their ACC). A group granted to an agent client
 // can only narrow what its person has, never widen it; a human-only capability is never an agent's.
-// A capability narrowed to one agent client (brain.dream_claim: a Claude Code session) is still the
-// person's: their groups grant it, and only who runs it is narrowed.
+// A capability narrowed to named agent clients is still the person's: their groups grant it.
 import { expect, test } from 'bun:test';
 import groupsJson from '../api/access/groups.json';
 import { authorize, declared, effective, may, roleGroups } from '../api/access';
@@ -24,7 +23,7 @@ const owns = (role: string | null, cap: string) =>
 	roleGroups(role).some((g) => effective(g).has(cap));
 
 test('the check covers every capability, role and agent client', () => {
-	expect(CAPS.length).toBeGreaterThan(100);
+	expect(CAPS.length).toBeGreaterThan(60);
 	expect(ROLES).toContain('admin');
 	expect(CLIENTS).toContain('avenMAIA');
 });
@@ -60,13 +59,4 @@ test('an undeclared capability is refused for agents and people alike', () => {
 test('what an agent may run and its person may run directly differs only by narrowing', () => {
 	for (const role of ROLES)
 		for (const cap of CAPS) if (may(person(role), cap)) expect(owns(role, cap)).toBe(true);
-});
-
-test('avenMAIA and Claude Code have the brain exactly when their person has it', () => {
-	const brain = CAPS.filter((c) => c.startsWith('brain.'));
-	const reads = ['brain.recall', 'brain.get', 'brain.capture', 'brain.handoff'];
-	for (const client of ['avenMAIA', 'Claude Code']) {
-		for (const c of reads) expect(may(agentOf('admin', client), c)).toBe(true);
-		for (const c of brain) expect(may(agentOf('traveler', client), c)).toBe(owns('traveler', c));
-	}
 });

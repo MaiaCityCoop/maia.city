@@ -38,11 +38,11 @@ describe('rules 40, 41, 44, 45: shipped code is typed, finished and real', () =>
 				'scripts/c.ts': lines('// @ts-ignore', 'throw new Error("Not implemented");'),
 				'gates/d.test.ts': lines('// @ts-nocheck', 'const x: any = 1;'),
 				'api/fixtures.ts': 'export const rows = [];',
-				'api/e.ts': "import { x } from '../test/helpers/brain';",
+				'api/e.ts': "import { x } from '../test/helpers/app';",
 				'api/gates/rule.ts': 'export const r = 1;',
 				'api/f.ts': "import { r } from './gates/rule';",
 				'mods/m/hooks/register.tsx': 'type Api = any;',
-				'scripts/fixtures.ts': "import { s } from '../test/brain/recall-set';"
+				'scripts/fixtures.ts': "import { s } from '../test/helpers/measure';"
 			},
 			'shipped-code'
 		);
@@ -55,7 +55,7 @@ describe('rules 40, 41, 44, 45: shipped code is typed, finished and real', () =>
 		expect(r.log).toContain('scripts/c.ts:2 holds a placeholder');
 		expect(r.log).toContain('gates/d.test.ts:1 switches the type checker off');
 		expect(r.log).toContain('api/fixtures.ts:1 is test data in shipped code');
-		expect(r.log).toContain('api/e.ts:1 imports ../test/helpers/brain from the tests');
+		expect(r.log).toContain('api/e.ts:1 imports ../test/helpers/app from the tests');
 		expect(r.log).not.toContain('api/f.ts');
 		expect(r.log).not.toContain('mods/');
 		expect(r.log).not.toContain('scripts/fixtures.ts');

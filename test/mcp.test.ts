@@ -65,9 +65,9 @@ test('search lists ops with roles and input schemas, without browser plumbing', 
 		data.operations.find((o: { name: string }) => o.name === 'identity.create').input.properties
 			.name
 	).toBeTruthy();
-	expect((await call(admin, 'search', { query: 'brain' })).data.operations.length).toBeGreaterThan(
-		0
-	);
+	expect(
+		(await call(admin, 'search', { query: 'artifact' })).data.operations.length
+	).toBeGreaterThan(0);
 });
 
 const newIdentity = { kind: 'human', name: 'From an agent', links: ['https://example.com/agent'] };

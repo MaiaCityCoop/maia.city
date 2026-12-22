@@ -1,9 +1,7 @@
 // The one place that picks implementations. Nothing else checks the environment.
 import { getAiGateway } from '../ai';
-import { getAsrGateway } from '../asr';
 import { getPolar } from '../billing';
 import { getTranscriber, guardedGet } from '../extract';
-import { getEmbedder } from '../ops/brain-recall';
 import { getPublisher } from '../zernio';
 
 import { config } from '../config';
@@ -38,9 +36,7 @@ export { assertDeployed } from './boot';
 
 const factories = {
 	ai: getAiGateway,
-	asr: getAsrGateway,
 	polar: getPolar,
-	embedder: getEmbedder,
 	transcriber: getTranscriber,
 	publisher: getPublisher,
 	get: () => guardedGet

@@ -10,7 +10,7 @@
 			"!**/package-lock.json",
 			"!**/pnpm-lock.yaml",
 			"!**/yarn.lock",
-			"!lean/lake-manifest.json",
+			"!gates/proofs/lean/lake-manifest.json",
 			"!.claude/approvals.yml"
 		]
 	},
