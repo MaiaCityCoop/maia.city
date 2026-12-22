@@ -50,7 +50,10 @@
 		| 'node'
 		| 'diamond'
 		| 'tray'
-		| 'plug';
+		| 'plug'
+		| 'swarm'
+		| 'play'
+		| 'pause';
 </script>
 
 <script lang="ts">
@@ -200,6 +203,19 @@
 		<path d="M8 10.5V16M8 7.6v.1M11.5 16v-5.5M11.5 13c0-1.6 1-2.6 2.4-2.6s2.1 1 2.1 2.6V16" />
 	{:else if name === 'check'}
 		<path d="M5 12.5l4.5 4.5L19 7.5" />
+	{:else if name === 'swarm'}
+		<g fill="currentColor" stroke="none">
+			<circle cx="12" cy="12" r="2.6" />
+			<circle cx="12" cy="4.5" r="1.7" />
+			<circle cx="19" cy="9" r="1.7" />
+			<circle cx="17" cy="18" r="1.7" />
+			<circle cx="7" cy="18" r="1.7" />
+			<circle cx="5" cy="9" r="1.7" />
+		</g>
+	{:else if name === 'play'}
+		<path d="M8 5v14l11-7Z" />
+	{:else if name === 'pause'}
+		<path d="M9 5v14M15 5v14" />
 	{:else if name === 'bolt'}
 		<path d="M13 2 4 14h7l-1 8 9-12h-7z" />
 	{:else if name === 'frame'}
