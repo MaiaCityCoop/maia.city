@@ -2,7 +2,7 @@
 // content but below the nav pill and the chat. I-154: it holds the brand only; the tabs are gone.
 // v2 (I-196): the top bar is the app shell's (src/lib/shell/Shell.svelte): the logo and the route's
 // title; the pill sits in the shell's bottom bar, which stays above it. Layers resolve through the
-// one --z-* scale in +layout.svelte (I-184).
+// one --z-* scale in brand.css (I-184).
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
@@ -10,11 +10,11 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const page = read('../src/routes/+page.svelte');
 const shell = read('../src/lib/shell/Shell.svelte');
 const bar = read('../src/lib/shell/BottomBar.svelte');
-const layout = read('../src/routes/+layout.svelte');
-/** A layer of the one z-index scale (I-184): var(--z-name) read from +layout.svelte. */
+const brand = read('../src/lib/brand/brand.css');
+/** A layer of the one z-index scale (I-184): var(--z-name) read from brand.css. */
 const layer = (v: string | undefined) => {
 	const name = v?.match(/^var\((--z-[\w-]+)\)$/)?.[1];
-	return Number(name ? layout.match(new RegExp(`${name}:\\s*(-?\\d+);`))?.[1] : v);
+	return Number(name ? brand.match(new RegExp(`${name}:\\s*(-?\\d+);`))?.[1] : v);
 };
 /** The declarations of the first rule whose selector is exactly `sel`. */
 function rule(src: string, sel: string) {
@@ -26,8 +26,8 @@ const decl = (body: string, prop: string) =>
 	body.match(new RegExp(`(?:^|\\s)${prop}:\\s*([^;]+);`))?.[1].trim();
 
 test('the header is sticky at the top', () => {
-	// v3 (I-326): the top bar is a global .card and its title the .text-xl step (G-353).
-	expect(shell).toMatch(/<header class="top card">[\s\S]*<h1 class="text-xl">[\s\S]*<\/header>/);
+	// v3 (I-326): its title is the .text-xl step (G-353).
+	expect(shell).toMatch(/<header class="top">[\s\S]*<h1 class="text-xl">[\s\S]*<\/header>/);
 	const h = rule(shell, '.top');
 	expect(decl(h, 'position')).toBe('sticky');
 	expect(decl(h, 'top')).toBeDefined();

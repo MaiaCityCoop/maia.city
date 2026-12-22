@@ -134,7 +134,7 @@
 
 <!-- A click on the backdrop closes the chat; out of the tab order, as Escape and the close tab are the keyboard's. -->
 <button type="button" class="backdrop" aria-label="Close" tabindex="-1" onclick={onClose}></button>
-<div class="chat card" role="dialog" aria-label="avenMAIA" aria-modal="true" tabindex="-1">
+<div class="chat sheet" role="dialog" aria-label="avenMAIA" aria-modal="true" tabindex="-1">
 	<div class="log" bind:this={log}>
 		{#if loading}
 			<p class="hint">Loading your conversation with avenMAIA.</p>
@@ -179,7 +179,7 @@
 	<!-- I-283: one composer, after the Claude app's (Samuel, 2026-12-10): idle, one pill row of
 	     attach, the field and send; with text or images it grows into a card, the images
 	     at its top, the field across it, the buttons in a row below. The log scrolls above it. -->
-	<form class="composer radius-lg" class:open onsubmit={(e) => (e.preventDefault(), send())}>
+	<form class="composer radius" class:open onsubmit={(e) => (e.preventDefault(), send())}>
 		<ChatImages bind:images={attached} removable />
 		<textarea
 			bind:this={field}
@@ -202,20 +202,25 @@
 		/>
 		<button
 			type="button"
-			class="tool add"
+			class="tool add radius-pill"
 			aria-label="Attach image"
 			disabled={busy || full}
 			onclick={() => picker?.click()}
 		>
 			<Icon name="plus" size={20} />
 		</button>
-		<button type="submit" class="tool send" aria-label="Send" disabled={busy || !draft.trim()}>
+		<button
+			type="submit"
+			class="tool send control"
+			aria-label="Send"
+			disabled={busy || !draft.trim()}
+		>
 			<Icon name="arrow-up" size={20} />
 		</button>
 	</form>
 	<!-- I-235: no header; the chat is closed by the one close tab, a half circle at its bottom centre.
 	     I-283: the card's own, a bulge of its outline in its colour, not a dark control. -->
-	<button type="button" class="close-tab down" aria-label="Close" onclick={onClose}>
+	<button type="button" class="close-tab" aria-label="Close" onclick={onClose}>
 		<Icon name="x" size={16} />
 	</button>
 </div>
@@ -234,14 +239,14 @@
 		/* I-235: a little larger than 36rem x 40rem. I-283: its lowest edge, the close tab's, keeps the
 		   bar's own gap (0.5rem) above the pill, which stands 0.5rem plus its height off the bottom;
 		   the tab is half the pill's height. */
-		bottom: calc(var(--pill-safe) + 1rem + var(--pill-height) * 1.5);
+		bottom: calc(var(--pill-safe) + 1.5rem + var(--pill-height) * 1.5);
 		transform: translateX(-50%);
 		width: min(40rem, calc(100vw - 2rem));
 		max-height: min(76vh, 44rem);
 		display: flex;
 		flex-direction: column;
 		/* the global .card gives its corners; its colour and shadow are named here for the tab */
-		background: var(--card);
+		background: var(--paper);
 		box-shadow: var(--shadow);
 		z-index: var(--z-modal-top);
 	}
@@ -259,11 +264,15 @@
 		position: absolute;
 		top: 100%;
 		left: 50%;
+		display: grid;
+		place-items: center;
+		width: 4rem;
+		height: calc(var(--pill-height) / 2);
+		padding-bottom: 0.3rem;
+		border-radius: 0 0 var(--radius-pill) var(--radius-pill);
 		transform: translateX(-50%);
-		background: var(--card);
-		color: var(--navy);
+		background: var(--paper);
 		box-shadow: var(--shadow);
-		/* its shadow is cut where it joins the card, so the two read as one outline */
 		clip-path: inset(0 -2rem -2rem -2rem);
 	}
 	.log {
@@ -272,20 +281,17 @@
 		overflow-y: auto;
 		padding: 0.8rem 1rem 0;
 	}
-	.hint {
-		color: var(--muted);
-	}
 	.msg {
 		white-space: pre-wrap;
 		margin: 0.5rem 0;
 		padding: 0.55rem 0.8rem;
 	}
 	.msg.user {
-		background: var(--card-2);
+		background: var(--sand);
 		margin-left: 3rem;
 	}
 	.msg.assistant {
-		background: color-mix(in srgb, var(--navy) 8%, transparent);
+		background: color-mix(in srgb, var(--ink) 8%, transparent);
 		margin-right: 3rem;
 	}
 	.thinking {
@@ -317,11 +323,11 @@
 	.changed,
 	.pending {
 		margin: -0.2rem 3rem 0.6rem 0;
-		color: var(--green);
+		color: var(--leaf);
 	}
 	.changed.none,
 	.pending {
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	.streaming.unverified {
 		opacity: 0.7;
@@ -336,11 +342,10 @@
 		gap: 0.15rem;
 		margin: 0.6rem 0.75rem 0.75rem;
 		padding: 0.2rem;
-		border: 1px solid var(--line);
-		background: var(--card-2);
+		background: var(--sand);
 	}
 	.composer:focus-within {
-		border-color: var(--navy);
+		box-shadow: inset 0 0 0 2px var(--leaf);
 	}
 	.composer.open {
 		grid-template-areas:
@@ -365,7 +370,7 @@
 		border: 0;
 		outline: none;
 		background: transparent;
-		color: var(--text);
+		color: var(--ink);
 	}
 	/* Round icon buttons, a 44 px tap target each. */
 	.tool {
@@ -377,9 +382,6 @@
 	}
 	.add {
 		grid-area: add;
-		border-color: transparent;
-		background: transparent;
-		color: var(--navy);
 	}
 	.send {
 		grid-area: send;

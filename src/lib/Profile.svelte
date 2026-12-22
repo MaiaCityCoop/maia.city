@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
+	import Button from './brand/Button.svelte';
 	// I-236: your own profile page, at /profile/ and in the account menu. Everything here is Better
 	// Auth on the account system (live), which every environment's browser already talks to: no op
 	// of ours in between. Typing happens only in RenameField and EmailLevel (G-5).
@@ -185,70 +187,72 @@
 
 		<section aria-labelledby="profile-account">
 			{@render heading('account', 'Account', 'Your name, and the address we reach you at.')}
-			<ul class="rows card">
-				<li>
-					{#if editing}
-						<RenameField
-							id="profile-rename"
-							label="Your name"
-							value={account.name}
-							onSave={rename}
-							onCancel={() => (editing = false)}
-						/>
-					{:else}
-						<span class="what">
-							<span class="hint text-sm">Name</span>
-							<strong>{account.name}</strong>
-						</span>
-						<button
-							type="button"
-							aria-label="Change name"
-							onclick={() => (editing = true)}
-							disabled={busy}
-						>
-							Change
-						</button>
-					{/if}
-				</li>
-				<li>
-					<span class="what">
-						<span class="hint text-sm">Email</span>
-						{#if realEmail(account)}
-							<strong>{realEmail(account)}</strong>
-							<span class="hint text-xs"
-								>{account.emailVerified ? 'verified' : 'not verified'}</span
-							>
-						{:else}
-							<span class="hint text-sm">
-								No email yet. Your passkey is your key; an email lets us reach you.
-							</span>
-						{/if}
-					</span>
-					{#if addingEmail}
-						<button type="button" onclick={() => (addingEmail = false)}>Cancel</button>
-					{:else}
-						<button
-							type="button"
-							aria-label={realEmail(account) ? 'Change email' : 'Add email'}
-							onclick={() => (addingEmail = true)}
-							disabled={busy}
-						>
-							{realEmail(account) ? 'Change' : 'Add'}
-						</button>
-					{/if}
-				</li>
-				{#if addingEmail}
+			<Card as="div"
+				><ul class="rows list dotted">
 					<li>
-						<EmailLevel
-							onVerified={() => {
-								addingEmail = false;
-								onChanged();
-								load();
-							}}
-						/>
+						{#if editing}
+							<RenameField
+								id="profile-rename"
+								label="Your name"
+								value={account.name}
+								onSave={rename}
+								onCancel={() => (editing = false)}
+							/>
+						{:else}
+							<span class="what">
+								<span class="hint text-sm">Name</span>
+								<strong>{account.name}</strong>
+							</span>
+							<Button
+								small
+								aria-label="Change name"
+								onclick={() => (editing = true)}
+								disabled={busy}
+							>
+								Change
+							</Button>
+						{/if}
 					</li>
-				{/if}
-			</ul>
+					<li>
+						<span class="what">
+							<span class="hint text-sm">Email</span>
+							{#if realEmail(account)}
+								<strong>{realEmail(account)}</strong>
+								<span class="hint text-xs"
+									>{account.emailVerified ? 'verified' : 'not verified'}</span
+								>
+							{:else}
+								<span class="hint text-sm">
+									No email yet. Your passkey is your key; an email lets us reach you.
+								</span>
+							{/if}
+						</span>
+						{#if addingEmail}
+							<Button small onclick={() => (addingEmail = false)}>Cancel</Button>
+						{:else}
+							<Button
+								small
+								aria-label={realEmail(account) ? 'Change email' : 'Add email'}
+								onclick={() => (addingEmail = true)}
+								disabled={busy}
+							>
+								{realEmail(account) ? 'Change' : 'Add'}
+							</Button>
+						{/if}
+					</li>
+					{#if addingEmail}
+						<li>
+							<EmailLevel
+								onVerified={() => {
+									addingEmail = false;
+									onChanged();
+									load();
+								}}
+							/>
+						</li>
+					{/if}
+				</ul></Card
+			>
 		</section>
 
 		<section aria-labelledby="profile-keys">
@@ -270,9 +274,9 @@
 				onSignOutEverywhere={signOutEverywhere}
 			>
 				{#snippet stepUp()}
-					<button type="button" class="primary" onclick={confirmSessions} disabled={busy}>
+					<Button variant="primary" small onclick={confirmSessions} disabled={busy}>
 						Confirm it's you
-					</button>
+					</Button>
 				{/snippet}
 			</ProfileSessions>
 		</section>
@@ -288,46 +292,38 @@
 
 		<section class="danger" aria-labelledby="profile-danger">
 			{@render heading('danger', 'Danger zone', 'What cannot be undone.')}
-			<ul class="rows card">
-				<li>
-					<span class="what">
-						<strong>Delete account</strong>
-						<span class="hint text-sm">
-							This deletes your account, its passkeys and its sessions on Maia City for good.
+			<Card as="div"
+				><ul class="rows list dotted">
+					<li>
+						<span class="what">
+							<strong>Delete account</strong>
+							<span class="hint text-sm">
+								This deletes your account, its passkeys and its sessions on Maia City for good.
+							</span>
 						</span>
-					</span>
-					{#if confirmDelete}
-						{#if deleteStepUp}
-							<p class="hint text-sm">{STEP_UP_TEXT.delete}</p>
-							<button
-								type="button"
-								class="primary"
-								onclick={() => confirmThen(remove)}
-								disabled={busy}
-							>
-								Confirm it's you
-							</button>
+						{#if confirmDelete}
+							{#if deleteStepUp}
+								<p class="hint text-sm">{STEP_UP_TEXT.delete}</p>
+								<Button variant="primary" small onclick={() => confirmThen(remove)} disabled={busy}>
+									Confirm it's you
+								</Button>
+							{/if}
+							<span class="actions">
+								<Button variant="danger" small onclick={deleteAccount} disabled={busy}>
+									Delete my account
+								</Button>
+								<Button small onclick={() => (confirmDelete = false)} disabled={busy}>
+									Keep it
+								</Button>
+							</span>
+						{:else}
+							<Button variant="danger" small onclick={() => (confirmDelete = true)} disabled={busy}>
+								Delete account
+							</Button>
 						{/if}
-						<span class="actions">
-							<button type="button" class="delete" onclick={deleteAccount} disabled={busy}>
-								Delete my account
-							</button>
-							<button type="button" onclick={() => (confirmDelete = false)} disabled={busy}>
-								Keep it
-							</button>
-						</span>
-					{:else}
-						<button
-							type="button"
-							class="delete"
-							onclick={() => (confirmDelete = true)}
-							disabled={busy}
-						>
-							Delete account
-						</button>
-					{/if}
-				</li>
-			</ul>
+					</li>
+				</ul></Card
+			>
 		</section>
 	{/if}
 </div>
@@ -344,9 +340,6 @@
 	.profile :global(:is(p, h2)) {
 		margin: 0;
 	}
-	.profile :global(.hint) {
-		color: var(--muted);
-	}
 	.profile :global(.what) {
 		display: grid;
 		gap: 0.15rem;
@@ -354,21 +347,19 @@
 		overflow-wrap: anywhere;
 	}
 	/* The one look of a settings row, in every section. */
-	.profile :global(.rows) {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
 	.profile :global(.rows > li) {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: center;
 		gap: 0.6rem 1rem;
-		padding: 0.85rem 1.1rem;
+		padding: 0.85rem 0;
 	}
-	.profile :global(.rows > li + li) {
-		border-top: 1px solid var(--line);
+	.profile :global(.rows > li:first-child) {
+		padding-top: 0;
+	}
+	.profile :global(.rows > li:last-child) {
+		padding-bottom: 0;
 	}
 	.profile :global(.actions) {
 		display: flex;
@@ -377,15 +368,13 @@
 	}
 	section {
 		display: grid;
-		gap: 0.6rem;
+		gap: 1.1rem;
 	}
-	.danger h2,
-	.delete {
-		color: var(--red);
-		border-color: var(--red);
+	.danger h2 {
+		color: var(--serious);
 	}
-	.danger .rows {
-		outline: 1px solid var(--red);
+	.danger :global(.card) {
+		--ring: var(--serious);
 	}
 	/* On a wide screen a section's purpose stands beside its rows. */
 	@media (min-width: 1100px) {

@@ -1,6 +1,6 @@
 // I-235: the bottom of the screen is one brand-dark control area (Samuel, 2026-12-09). Every
-// button of the bottom bar and the nav pill is a navy control with light icons, drawn by the one
-// `.control` style in +layout.svelte. An open aside's toggle stays dark and shows an x in its own
+// button of the bottom bar and the nav pill is an ink control with light icons, drawn by the one
+// `.control` style in brand.css. An open aside's toggle stays dark and shows an x in its own
 // place, the drawer's outer corner (I-292, gates/drawer-corner.test.ts). The avenMAIA chat (from I-231) has no
 // header, is closed by the same half-circle tab at its bottom centre, sits closer to the bar, is a
 // little larger, and keeps the newest message in view through one scroll rule. Read from the
@@ -10,13 +10,18 @@ import { readFileSync } from 'node:fs';
 import { drawerToggle } from '../src/lib/shell/drawer-tab';
 
 const read = (f: string) => readFileSync(`src/${f}`, 'utf8');
-const layout = read('routes/+layout.svelte');
+const brand = read('lib/brand/brand.css');
 const bar = read('lib/shell/BottomBar.svelte');
 const shell = read('lib/shell/Shell.svelte');
 const pill = read('lib/NavPill.svelte');
 const chat = read('lib/MaiaChat.svelte');
 
-/** The declarations of the first rule whose selector is exactly `sel`. */
+/** The declarations of brand.css's first rule whose selector is exactly `sel`. */
+const brandRule = (sel: string) =>
+	brand.match(
+		new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`)
+	)?.[1] ?? '';
+/** The declarations of a component's first rule whose selector is exactly `sel`. */
 function rule(src: string, sel: string) {
 	const style = src.slice(src.indexOf('<style>'));
 	const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -24,7 +29,7 @@ function rule(src: string, sel: string) {
 }
 const decl = (body: string, prop: string) =>
 	body.match(new RegExp(`(?:^|\\s)${prop}:\\s*([^;]+);`))?.[1]?.trim();
-const token = (name: string) => layout.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`))?.[1];
+const token = (name: string) => brand.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`))?.[1];
 
 /** WCAG relative luminance and contrast ratio of two #rrggbb colours. */
 function luminance(hex: string) {
@@ -44,27 +49,30 @@ const rem = (v: string | undefined) => {
 	return m ? Number(m[1]) : NaN;
 };
 
-test('one dark control style: navy with light ink, AA contrast or better', () => {
-	const control = rule(layout, ':global(.control, button.control)');
-	expect(decl(control, 'background')).toBe('var(--navy)');
-	expect(decl(control, 'color')).toBe('var(--navy-ink)');
-	expect(contrast(token('navy')!, token('navy-ink')!)).toBeGreaterThanOrEqual(4.5);
+test('one dark control style: ink with light text, AA contrast or better', () => {
+	const control = brandRule('.control');
+	expect(decl(control, 'background')).toBe('var(--ink)');
+	expect(decl(control, 'color')).toBe('var(--paper)');
+	expect(contrast(token('ink')!, token('paper')!)).toBeGreaterThanOrEqual(4.5);
 });
 
 test('the bar and the pill use it; the light translucent card look is gone', () => {
-	for (const src of [bar, pill]) expect(src).not.toContain('var(--card) 80%');
+	for (const src of [bar, pill]) expect(src).not.toContain('color-mix');
 	expect(bar).toMatch(/class="round control" aria-label=\{BACK\[s\.back\.to\]\}/);
 	expect(pill).toMatch(/<nav class="pill control" aria-label="Quick">/);
 	// The account menu stays light.
-	expect(decl(rule(pill, '.account'), 'background')).toBe('var(--card)');
+	expect(pill).toMatch(/class="account sheet"/);
+	expect(decl(brandRule('.sheet'), 'background')).toBe('var(--paper)');
 });
 
 test('the close-tab shape: a half circle under the chat', () => {
-	expect(decl(rule(layout, ':global(.close-tab.down)'), 'border-radius')).toMatch(/999px/);
+	expect(decl(rule(chat, '.close-tab'), 'border-radius')).toBe(
+		'0 0 var(--radius-pill) var(--radius-pill)'
+	);
 	// I-283: the chat's tab is the card's own (its colour), so it is not a dark control; its look
 	// and place are held by gates/chat-phone.test.ts.
 	expect(chat).toMatch(
-		/<button type="button" class="close-tab down" aria-label="Close" onclick=\{onClose\}>/
+		/<button type="button" class="close-tab" aria-label="Close" onclick=\{onClose\}>/
 	);
 });
 
@@ -83,7 +91,7 @@ test("each aside's button is a dark control, open or closed", () => {
 
 test("an open drawer's toggle stays in place: no slide to the drawer's inner edge", () => {
 	// I-257 made it a little wider (gates/drawer-phone.test.ts holds its size).
-	expect(layout).toMatch(/--drawer-width: min\([\d.]+rem, \d+vw\);/);
+	expect(brand).toMatch(/--drawer-width: min\([\d.]+rem, \d+vw\);/);
 	expect(decl(rule(shell, '.side'), 'width') ?? shell).toContain('var(--drawer-width)');
 	const style = bar.slice(bar.indexOf('<style>'));
 	expect(style).not.toContain('translateX');
@@ -97,7 +105,7 @@ test('the chat has no header, sits lower and is a little larger', () => {
 	const c = rule(chat, '.chat');
 	// Before: bottom 6.5rem, width min(36rem, ...), max-height min(70vh, 40rem). I-283: its close
 	// tab's lower edge keeps the bar's gap above the pill (gates/chat-phone.test.ts).
-	expect(decl(c, 'bottom')).toBe('calc(var(--pill-safe) + 1rem + var(--pill-height) * 1.5)');
+	expect(decl(c, 'bottom')).toBe('calc(var(--pill-safe) + 1.5rem + var(--pill-height) * 1.5)');
 	const width = Number(decl(c, 'width')?.match(/^min\(([\d.]+)rem/)?.[1]);
 	expect(width).toBeGreaterThan(36);
 	expect(width).toBeLessThanOrEqual(42);

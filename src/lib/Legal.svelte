@@ -15,13 +15,13 @@
 
 <style>
 	.legal {
-		max-width: 760px;
+		max-width: 44rem;
 		margin: 0 auto;
-		padding: 1.5rem;
-		line-height: 1.55;
+		padding: 3rem var(--space-5) 5rem;
+		line-height: 1.6;
 	}
 	.back {
-		color: var(--muted);
+		color: var(--ink-2);
 		text-decoration: none;
 	}
 	.legal :global(h2) {
@@ -29,12 +29,5 @@
 	}
 	.legal :global(h3) {
 		margin-top: 1.4rem;
-	}
-	.legal :global(p),
-	.legal :global(li) {
-		color: var(--text);
-	}
-	.legal :global(a) {
-		color: var(--navy);
 	}
 </style>

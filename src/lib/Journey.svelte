@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
+	import Button from './brand/Button.svelte';
 	import { stamp } from './format';
 	// I-146: where a person stands in Maia City, and the one next step. Level 1 traveler (passkey,
 	// the mock sandbox), level 2 (a verified email by code),
@@ -46,75 +48,77 @@
 		});
 </script>
 
-<section class="welcome card" aria-label="Your journey">
-	{#if s}
-		<ol class="steps text-sm">
-			{#each STEPS as label, i (label)}
-				<li class="radius-pill" class:done={i < at} class:here={i === at}>{label}</li>
-			{/each}
-		</ol>
+<div class="narrow">
+	<Card aria-label="Your journey"
+		><div class="centered">
+			{#if s}
+				<ol class="steps text-sm">
+					{#each STEPS as label, i (label)}
+						<li class="chip" class:done={i < at} class:here={i === at}>{label}</li>
+					{/each}
+				</ol>
 
-		{#if s.stage === 'traveler'}
-			<h2>Level 1 · Traveler</h2>
-			<p class="line">Your passkey is your key. The sandbox is open to you (a mock for now).</p>
-			<div class="sandbox radius-card">Sandbox · level 1</div>
-			{#if addingEmail}
-				<EmailLevel
-					onVerified={() => {
-						addingEmail = false;
-						void status.reload();
-					}}
-				/>
-			{:else}
-				<button type="button" class="primary" onclick={() => (addingEmail = true)}>
-					Add your email: level 2
-				</button>
+				{#if s.stage === 'traveler'}
+					<h2>Level 1 · Traveler</h2>
+					<p class="line">Your passkey is your key. The sandbox is open to you (a mock for now).</p>
+					<div class="sandbox panel">Sandbox · level 1</div>
+					{#if addingEmail}
+						<EmailLevel
+							onVerified={() => {
+								addingEmail = false;
+								void status.reload();
+							}}
+						/>
+					{:else}
+						<Button variant="primary" onclick={() => (addingEmail = true)}>
+							Add your email: level 2
+						</Button>
+					{/if}
+				{:else if s.stage === 'verified'}
+					<h2>Level 2</h2>
+					<p class="line">
+						Your email {s.email} is verified, and your level 2 budget is on its way by mail.
+					</p>
+					<p class="line">
+						Level 3 is by invitation: a citizen invites you{s.invite
+							? `. Your last invitation from ${s.invite.by} ended ${until(s.invite.expires_at)}`
+							: ''}.
+					</p>
+				{:else if s.stage === 'invited' && s.invite}
+					<h2>Level 3 · Invited</h2>
+					<p class="line">
+						{s.invite.by} invites you to become a citizen. The invitation holds until
+						{until(s.invite.expires_at)}.
+					</p>
+					<Button variant="primary" onclick={pay} disabled={busy}>Become a citizen</Button>
+				{:else if s.stage === 'citizen'}
+					<h2>Citizen</h2>
+					<p class="line">
+						Welcome, citizen.
+						{s.villages.length ? 'Choose your village.' : 'No villages are available yet.'}
+					</p>
+					<ul class="villages">
+						{#each s.villages as v (v.id)}
+							<li>
+								<span>{v.name}</span>
+								<Button variant="primary" onclick={() => join(v.id)} disabled={busy}> Join </Button>
+							</li>
+						{/each}
+					</ul>
+				{:else if s.stage === 'villager' && s.village}
+					<h2>{s.village.name}</h2>
+					<p class="line">You live in {s.village.name}.</p>
+					<Button variant="primary" onclick={onGame}>Open the game</Button>
+				{/if}
+			{:else if !error}
+				<p role="status">Loading…</p>
 			{/if}
-		{:else if s.stage === 'verified'}
-			<h2>Level 2</h2>
-			<p class="line">
-				Your email {s.email} is verified, and your level 2 budget is on its way by mail.
-			</p>
-			<p class="line">
-				Level 3 is by invitation: a citizen invites you{s.invite
-					? `. Your last invitation from ${s.invite.by} ended ${until(s.invite.expires_at)}`
-					: ''}.
-			</p>
-		{:else if s.stage === 'invited' && s.invite}
-			<h2>Level 3 · Invited</h2>
-			<p class="line">
-				{s.invite.by} invites you to become a citizen. The invitation holds until
-				{until(s.invite.expires_at)}.
-			</p>
-			<button type="button" class="primary" onclick={pay} disabled={busy}>Become a citizen</button>
-		{:else if s.stage === 'citizen'}
-			<h2>Citizen</h2>
-			<p class="line">
-				Welcome, citizen.
-				{s.villages.length ? 'Choose your village.' : 'No villages are available yet.'}
-			</p>
-			<ul class="villages">
-				{#each s.villages as v (v.id)}
-					<li>
-						<span>{v.name}</span>
-						<button type="button" class="primary" onclick={() => join(v.id)} disabled={busy}>
-							Join
-						</button>
-					</li>
-				{/each}
-			</ul>
-		{:else if s.stage === 'villager' && s.village}
-			<h2>{s.village.name}</h2>
-			<p class="line">You live in {s.village.name}.</p>
-			<button type="button" class="primary" onclick={onGame}>Open the game</button>
-		{/if}
-	{:else if !error}
-		<p role="status">Loading…</p>
-	{/if}
-	{#if error}
-		<p class="error" role="alert">{error}</p>
-	{/if}
-</section>
+			{#if error}
+				<p class="error" role="alert">{error}</p>
+			{/if}
+		</div></Card
+	>
+</div>
 
 <style>
 	.steps {
@@ -126,34 +130,26 @@
 		padding: 0;
 		list-style: none;
 	}
-	.steps li {
-		border: 1px solid var(--line);
-		padding: 0.2rem 0.7rem;
-		color: var(--muted);
-	}
 	.steps li.done {
-		color: var(--ink);
+		color: var(--leaf);
 	}
 	.steps li.here {
-		background: var(--amber);
-		border-color: var(--amber);
-		color: var(--ink);
+		background: var(--ink);
+		color: var(--paper);
 	}
 	h2 {
 		margin: 0.3rem 0 0.7rem;
-		font-size: var(--text-section);
-		line-height: 1.1;
+		font-size: var(--text-2xl);
 		overflow-wrap: anywhere;
 	}
 	.line,
 	.sandbox {
-		color: var(--muted);
+		color: var(--ink-2);
 		overflow-wrap: anywhere;
 	}
 	.sandbox {
 		margin: 1rem auto;
 		padding: 2.4rem 1rem;
-		border: 1px dashed var(--muted);
 	}
 	.villages {
 		margin: 1rem 0 0;

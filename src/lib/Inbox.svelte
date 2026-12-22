@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
 	// I-148: every mail this environment sent or received, for admins only. Read-only: no compose,
 	// no reply; a mail's HTML is never rendered, only its text is shown.
 	// I-370: laid out like a mail app. A fixed-width list (day groups, one-line previews, the time on
@@ -72,7 +73,7 @@
 </script>
 
 <section class="inbox" class:reading={!!mail} aria-label="Inbox">
-	<div class="list card">
+	<Card as="div" class="mails">
 		<div class="toolbar">
 			<MailSearch onSearch={(s) => (q = s)} />
 			<p class="count text-xs" aria-live="polite">
@@ -80,10 +81,10 @@
 			</p>
 		</div>
 		{#if list.error}
-			<p class="error spaced" role="alert">{list.error}</p>
+			<p class="error note" role="alert">{list.error}</p>
 		{/if}
 		{#if open.error}
-			<p class="error spaced" role="alert">{open.error}</p>
+			<p class="error note" role="alert">{open.error}</p>
 		{/if}
 		{#if !list.value && list.loading}
 			<p class="quiet" role="status" aria-busy="true">Loading…</p>
@@ -103,7 +104,7 @@
 								<li>
 									<button
 										type="button"
-										class="row plain radius-sm"
+										class="row"
 										class:on={m.id === mail}
 										aria-current={m.id === mail ? 'true' : undefined}
 										data-id={m.id}
@@ -122,10 +123,10 @@
 										{#if m.flow || loud}
 											<span class="tags text-xs">
 												{#if m.flow}
-													<span class="mail-tag">{m.flow}</span>
+													<span class="chip">{m.flow}</span>
 												{/if}
 												{#if loud}
-													<span class="mail-tag loud">{loud}</span>
+													<span class="chip loud">{loud}</span>
 												{/if}
 											</span>
 										{/if}
@@ -137,7 +138,7 @@
 				{/each}
 			</ol>
 		{/if}
-	</div>
+	</Card>
 	<MailPane mail={reading} loading={!!mail && open.loading} />
 </section>
 
@@ -170,31 +171,38 @@
 {/snippet}
 
 <style>
+	.inbox > :global(.mails) {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		padding: 0;
+	}
+	.note {
+		margin: var(--space-3) var(--space-4);
+	}
+	.loud {
+		background: var(--serious);
+		color: var(--paper);
+	}
 	/* Two panes that fill the content area: the list keeps its width whatever is open. */
 	.inbox {
 		--mail-list: 24rem;
 		display: grid;
 		grid-template-columns: var(--mail-list) minmax(0, 1fr);
-		gap: var(--space-4);
+		gap: var(--card-gap);
 		height: calc(100dvh - 6.5rem - var(--bar-room));
 		min-height: 24rem;
-	}
-	.list {
-		display: flex;
-		flex-direction: column;
-		min-height: 0;
-		overflow: hidden;
 	}
 	.toolbar {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
 		padding: var(--space-3);
-		border-bottom: 1px solid var(--line);
+		background: var(--dots);
 	}
 	.count {
 		margin: 0;
-		color: var(--muted);
+		color: var(--ink-2);
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 	}
@@ -215,8 +223,8 @@
 		z-index: var(--z-raised);
 		margin: 0;
 		padding: var(--space-3) var(--space-2) var(--space-1);
-		background: var(--card);
-		color: var(--muted);
+		background: var(--paper);
+		color: var(--ink-2);
 		font-weight: 600;
 	}
 	.row {
@@ -227,12 +235,8 @@
 		padding: var(--space-2);
 		text-align: left;
 	}
-	.row:hover {
-		background: var(--card-2);
-	}
 	.row.on {
-		background: var(--card-2);
-		box-shadow: var(--shadow);
+		background: var(--sand);
 	}
 	.mark {
 		grid-row: 1 / span 3;
@@ -240,8 +244,8 @@
 		place-items: center;
 		width: 2rem;
 		height: 2rem;
-		background: var(--navy);
-		color: var(--navy-ink);
+		background: var(--ink);
+		color: var(--paper);
 		font-weight: 600;
 	}
 	.who,
@@ -257,11 +261,11 @@
 		font-weight: 600;
 	}
 	.who small {
-		color: var(--muted);
+		color: var(--ink-2);
 		font-weight: 400;
 	}
 	.when {
-		color: var(--muted);
+		color: var(--ink-2);
 		align-self: baseline;
 		font-variant-numeric: tabular-nums;
 	}
@@ -271,7 +275,7 @@
 		grid-column: 2 / -1;
 	}
 	.preview {
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	.tags {
 		display: flex;
@@ -280,7 +284,7 @@
 	}
 	.quiet {
 		margin: var(--space-6) var(--space-4);
-		color: var(--muted);
+		color: var(--ink-2);
 		text-align: center;
 	}
 	/* A phone: one pane at a time; an open mail takes the screen, the shell's back returns. */
@@ -288,7 +292,7 @@
 		.inbox {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.inbox.reading .list,
+		.inbox.reading > :global(.mails),
 		.inbox:not(.reading) :global(.pane) {
 			display: none;
 		}

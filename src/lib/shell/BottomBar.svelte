@@ -3,7 +3,7 @@
 	// views, I-119) beside it (Samuel, 2026-12-09), the centre (the nav pill when signed in), the right
 	// aside's button. The aside buttons show only on a phone or tablet, where the asides are drawers,
 	// and only when the view has that aside. Every round button shares the pill's height and its
-	// distance from the bottom. I-235: every button is the one dark control (+layout.svelte). I-292:
+	// distance from the bottom. I-235: every button is the one dark control (brand.css). I-292:
 	// an open drawer's button stays where it is, which is the drawer's outer bottom corner, and shows
 	// an x. I-257: while a drawer is open (a phone or tablet) the pill is hidden, so nothing covers
 	// the drawer, and back hides where it would sit on the open drawer (drawerCovers).
@@ -62,7 +62,7 @@
 		position: fixed;
 		left: max(0.6rem, env(safe-area-inset-left));
 		right: max(0.6rem, env(safe-area-inset-right));
-		bottom: 0.5rem;
+		bottom: 1rem;
 		margin-bottom: var(--pill-safe);
 		height: var(--pill-height);
 		display: grid;

@@ -1,8 +1,7 @@
-// I-290: the nav pill's logo is a true circle (Samuel, 2026-12-10, on an iPhone: a thin light gap
-// inside the gold ring, the disc a little oval). The logo's own disc in singularity.svg is not round
-// and stops short of its viewBox, so the circle comes from the button: a 1:1 box that never
-// shrinks, filled with the disc's navy and clipping its content to the ring. Measures the disc from
-// the SVG's own path, renders the real Logo on the server and compiles NavPill's styles with Svelte.
+// I-290: the nav pill's star sits on a true circle (Samuel, 2026-12-10, on an iPhone: a thin light
+// gap, the disc a little oval). The circle is the button: a 1:1 box that never shrinks, round, filled
+// with a token; the star alone is drawn on it, so no second disc can leave a gap. Renders the real
+// Logo on the server and compiles NavPill's styles with Svelte.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
@@ -10,8 +9,6 @@ import { render } from 'svelte/server';
 
 const root = new URL('../', import.meta.url).pathname;
 const read = (p: string) => readFileSync(root + p, 'utf8');
-const svg = read('src/lib/assets/singularity.svg');
-const disc = svg.match(/fill="(#[0-9a-fA-F]{6})"/)![1]!.toLowerCase();
 
 // Components load compiled for the server; the logo's SVG loads as its path, as Vite serves it.
 Bun.plugin({
@@ -39,49 +36,27 @@ function star() {
 	return (prop: string) => body.match(new RegExp(`(?:^|[\\s;])${prop}:\\s*([^;]+);`))?.[1]?.trim();
 }
 
-test("the logo's navy disc does not fill its square: the button must", () => {
-	// The disc is the SVG's first shape, absolute moves and cubic curves only. A cubic lies inside
-	// its points' hull, so the points' vertical span bounds the disc's: it stops short of the top
-	// and the bottom of the square viewBox, and the page would show through there.
-	const d = svg.match(/<path d="([^"]+)" fill="#1f2c4a"/i)![1]!;
-	expect(new Set(d.match(/[A-Za-z]/g))).toEqual(new Set(['M', 'C', 'Z']));
-	const ys = d
-		.match(/-?\d+(\.\d+)?/g)!
-		.map(Number)
-		.filter((_, i) => i % 2 === 1);
-	const [, vy, vw, vh] = svg
-		.match(/viewBox="([^"]+)"/)![1]!
-		.split(' ')
-		.map(Number) as number[];
-	expect(disc).toBe('#1f2c4a');
-	expect(vw).toBe(vh);
-	expect(Math.min(...ys)).toBeGreaterThan(vy! + 1);
-	expect(Math.max(...ys)).toBeLessThan(vy! + vh! - 1);
-});
-
-test('the logo fills the button edge to edge, square', async () => {
+test('the pill draws the star alone, square and centred', async () => {
 	const Logo = (await import('../src/lib/Logo.svelte')).default;
-	const { body } = render(Logo, { props: { size: '100%' } });
-	expect(body).toMatch(/<img[^>]*singularity\.svg/);
-	expect(body).toMatch(/style="[^"]*width: 100%;[^"]*height: 100%/);
-	const pill = read('src/lib/NavPill.svelte');
-	expect(pill).toMatch(/class="star"[\s\S]*?<Logo size="100%" \/>/);
+	const { body } = render(Logo, { props: { size: '82%', star: true } });
+	expect(body).toMatch(/<img[^>]*star\.svg/);
+	expect(body).toMatch(/style="[^"]*width: 82%;[^"]*height: 82%/);
+	expect(read('src/lib/NavPill.svelte')).toMatch(/class="star"[\s\S]*?<Logo size="82%" star \/>/);
+	// No disc in the drawing: every dot is one of the two golds and small beside the viewBox.
+	const svg = read('src/lib/assets/star.svg');
+	const size = Number(/viewBox="[\d.]+ [\d.]+ ([\d.]+)/.exec(svg)?.[1]);
+	const dots = [...svg.matchAll(/ r="([\d.]+)"/g)].map((m) => Number(m[1]));
+	expect(new Set(svg.match(/fill="[^"]+"/g))).toEqual(
+		new Set(['fill="#deb354"', 'fill="#eed397"'])
+	);
+	expect(Math.max(...dots)).toBeLessThan(size / 10);
 });
 
-test('nothing light shows inside the gold ring', () => {
+test('the disc is the button: round and filled', () => {
 	const get = star();
-	// The fill is a token (rule 34), and the token is the disc's own colour.
-	expect(get('background')).toBe('var(--logo-disc)');
-	const layout = read('src/routes/+layout.svelte');
-	expect(layout.match(/--logo-disc:\s*(#[0-9a-fA-F]{6});/)?.[1]?.toLowerCase()).toBe(disc);
-	expect(get('overflow')).toBe('hidden');
-	// I-329: round by the global button's pill radius (G-353: no component writes a radius), and
-	// the star sets none of its own that could square it.
-	expect(get('border-radius')).toBeUndefined();
-	expect(read('src/routes/+layout.svelte')).toMatch(
-		/:global\(button\) \{[^}]*border-radius: 999px;/
-	);
-	expect(get('border')).toBe('2px solid var(--amber)');
+	expect(get('background')).toBe('var(--ink-lift)');
+	expect(get('border-radius')).toBe('var(--radius-pill)');
+	expect(get('border')).toBeUndefined();
 });
 
 test('the button is never squeezed into an oval', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from './brand/Button.svelte';
 	// I-263, I-317, I-369: every flow, for admins, drawn from what runs. By default a flow is its
 	// story: who acts in lanes, the steps in time order, what starts each, the loops back, and the
 	// plumbing as a note on its step (src/lib/flow/story.ts); its summary sits on top. States zooms
@@ -94,7 +95,7 @@
 		<p role="status">Loading…</p>
 	{/if}
 	{#if lanes && !lanes.length}
-		<p class="meta text-sm">No actor flow is declared yet.</p>
+		<p class="hint text-sm">No actor flow is declared yet.</p>
 	{/if}
 	{#if lanes?.length}
 		<header class="top">
@@ -103,22 +104,12 @@
 			{/if}
 			{#if told}
 				<div class="zoom" role="group" aria-label="View">
-					<button
-						class="text-sm"
-						type="button"
-						aria-pressed={view === 'story'}
-						onclick={() => (zoom = 'story')}
-					>
+					<Button small aria-pressed={view === 'story'} onclick={() => (zoom = 'story')}>
 						Story
-					</button>
-					<button
-						class="text-sm"
-						type="button"
-						aria-pressed={view === 'states'}
-						onclick={() => (zoom = 'states')}
-					>
+					</Button>
+					<Button small aria-pressed={view === 'states'} onclick={() => (zoom = 'states')}>
 						States
-					</button>
+					</Button>
 				</div>
 			{/if}
 		</header>
@@ -159,10 +150,10 @@
 			<p class="error" role="alert">{routed.error}</p>
 		{/if}
 		{#if picked && !route && !routed.error}
-			<p class="meta text-sm" role="status">Reading {picked}…</p>
+			<p class="hint text-sm" role="status">Reading {picked}…</p>
 		{/if}
 		{#if route}
-			<p class="meta text-sm">
+			<p class="hint text-sm">
 				{subjectName(route.subject)} is in <strong>{route.state}</strong>; {route.steps.length}
 				steps, {route.waiting.length} waiting.
 			</p>
@@ -171,7 +162,8 @@
 			{#each drawn as l (l.kind)}
 				{#each l.subjects as s (s.subject)}
 					<button
-						class="radius-sm text-xs"
+						class="row text-xs"
+						class:on={picked === s.subject}
 						type="button"
 						aria-pressed={picked === s.subject}
 						onclick={() => pick(s.subject)}
@@ -180,7 +172,7 @@
 					</button>
 				{/each}
 			{:else}
-				<p class="meta text-sm">No subject yet.</p>
+				<p class="hint text-sm">No subject yet.</p>
 			{/each}
 		</div>
 	</AsideSection>
@@ -204,7 +196,7 @@
 			{/each}
 		</ul>
 		{#if view === 'states'}
-			<p class="meta text-sm">
+			<p class="hint text-sm">
 				Edges: messages in, transitions taken, effects waiting; dotted, an answer back.
 			</p>
 		{/if}
@@ -224,26 +216,15 @@
 		height: calc(100dvh - 6.5rem - var(--bar-room));
 		min-height: 24rem;
 	}
-	.meta {
-		color: var(--muted);
-	}
 	.picks {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.3rem;
 	}
 	.picks button {
-		font-weight: inherit;
 		padding: 0.2rem 0.55rem;
-		border: 1px solid var(--line);
-		background: none;
-		color: var(--text);
 		font-family: var(--mono);
 		overflow-wrap: anywhere;
-	}
-	.picks button[aria-pressed='true'] {
-		border-color: var(--amber);
-		background: color-mix(in srgb, var(--amber) 14%, transparent);
 	}
 	.top {
 		display: flex;
@@ -260,13 +241,6 @@
 	.zoom {
 		display: flex;
 		gap: 0.3rem;
-	}
-	.zoom button {
-		padding: 0.2rem 0.7rem;
-	}
-	.zoom button[aria-pressed='true'] {
-		border-color: var(--navy);
-		background: color-mix(in srgb, var(--navy) 12%, transparent);
 	}
 	.legend {
 		display: grid;
@@ -288,7 +262,7 @@
 		justify-content: center;
 		width: 1.6rem;
 		height: 1rem;
-		color: var(--navy);
+		color: var(--ink);
 	}
 	.legend [data-type='trigger'] .key,
 	.legend [data-type='loop'] .key {
@@ -296,21 +270,21 @@
 	}
 	.legend [data-type='operation'] .key,
 	.legend [data-type='schedule'] .key {
-		color: var(--ember);
+		color: var(--notable);
 	}
 	.legend [data-type='outbox'] .key,
 	.legend [data-type='note'] .key {
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	.legend [data-type='adapter'] .key {
-		color: var(--green);
+		color: var(--leaf);
 	}
 	/* The story's marks drawn as they look on the canvas. */
 	.legend [data-type='start'] .key {
 		background: var(--coral);
 	}
 	.legend [data-type='end'] .key {
-		background: var(--navy);
+		background: var(--ink);
 	}
 	.legend [data-type='person'] .key,
 	.legend [data-type='event'] .key,
@@ -320,13 +294,13 @@
 		border-top: 2px solid;
 	}
 	.legend [data-type='event'] .key {
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	.legend [data-type='loop'] .key {
 		border-top-style: dashed;
 	}
 	.legend [data-type='traced'] .key {
-		border: 1.5px dashed var(--navy);
+		border: 1.5px dashed var(--ink);
 	}
 	.legend [data-type='note'] .key::before {
 		content: 'via';

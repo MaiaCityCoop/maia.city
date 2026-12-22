@@ -1,13 +1,9 @@
 <script lang="ts">
 	import { action } from './data.svelte';
-	import '@fontsource-variable/bricolage-grotesque';
-	import '@fontsource-variable/unbounded';
-	import '@fontsource/ibm-plex-mono/400.css';
 	import { authClient, SIGNIN, startHandoff } from './api';
-	import HexButton from './HexButton.svelte';
+	import Button from './brand/Button.svelte';
 
-	let { onSignedIn, mode = 'join' }: { onSignedIn: () => void; mode?: 'join' | 'signin' } =
-		$props();
+	let { onSignedIn }: { onSignedIn: () => void } = $props();
 
 	let name = $state('');
 	// I-329: signing in or up is one action (data.svelte.ts): busy while it runs, its error kept.
@@ -29,135 +25,63 @@
 
 <section class="auth">
 	{#if SIGNIN === 'handoff'}
-		<p class="kicker text-xs tracking-wide">MAIA CITY</p>
-		<h2 class="text-3xl tracking-tight">Welcome, <span>founder.</span></h2>
-		<p class="note text-sm">
-			Your Maia City account lives on maia.city. Sign in there and you come straight back here.
+		<h2 class="text-2xl">Welcome to Maia City</h2>
+		<p class="hint">
+			Your account lives on maia.city. Sign in there and you come straight back here.
 		</p>
-		<HexButton onclick={startHandoff}>Sign in on Maia City</HexButton>
+		<Button variant="primary" onclick={startHandoff}>Sign in on Maia City</Button>
 	{:else}
-		<p class="kicker text-xs tracking-wide">{mode === 'join' ? 'THE WAITLIST' : 'WELCOME BACK'}</p>
-		<h2 class="text-3xl tracking-tight">
-			{#if mode === 'join'}
-				Claim your place <span>in Maia City.</span>
-			{:else}
-				Good to see you,
-				<span>founder.</span>
-			{/if}
-		</h2>
-
+		<h2 class="text-2xl">Welcome to Maia City</h2>
 		<form
-			class="join"
 			onsubmit={(e) => {
 				e.preventDefault();
 				signUp();
 			}}
 		>
-			<label class="text-xs tracking-label" for="founder-name">Your name</label>
+			<label class="label" for="founder-name">New here? Tell us your name</label>
 			<input
 				id="founder-name"
-				class="radius-pill text-lg"
 				bind:value={name}
 				placeholder="Your name"
 				required
 				maxlength="40"
 				autocomplete="nickname"
 			/>
-			<HexButton type="submit" disabled={busy || !name.trim()}>Claim my place</HexButton>
-			<p class="note text-sm">No password, no email. Your device keeps your key.</p>
+			<Button type="submit" disabled={busy || !name.trim()}>Sign up</Button>
+			<p class="hint text-sm">No password, no email. Your device keeps your key.</p>
 		</form>
 
-		<div class="or text-xs tracking-label"><span>ALREADY A FOUNDER?</span></div>
-		<HexButton variant="secondary" onclick={signIn} disabled={busy}>
-			Sign in with this device
-		</HexButton>
+		<div class="known">
+			<span class="label">Already have an account?</span>
+			<Button onclick={signIn} disabled={busy}>Sign in with this device</Button>
+		</div>
 	{/if}
 
 	{#if auth.error}
-		<p class="error text-sm" role="alert">{auth.error}</p>
+		<p class="error" role="alert">{auth.error}</p>
 	{/if}
 </section>
 
 <style>
-	.auth {
-		--gold: var(--glow);
-		/* the global .error reads --red: on the night card it is coral */
-		--red: var(--coral);
+	.auth,
+	form,
+	.known {
 		display: flex;
 		flex-direction: column;
-		gap: 18px;
-		color: var(--cream);
-		font-family: var(--grotesque);
+		gap: var(--space-3);
 	}
-	.kicker {
-		margin: 0;
-		font-family: var(--display);
-		color: var(--gold);
+	.auth {
+		gap: var(--space-5);
+	}
+	.known {
+		padding-top: var(--space-5);
+		background: var(--dots);
+		background-position: 0 0;
 	}
 	h2 {
-		margin: -8px 0 4px;
-		font-family: var(--grotesque);
-		color: var(--cream);
-		font-weight: 800;
-		line-height: 1.02;
+		margin: 0 var(--space-6) 0 0;
 	}
-	h2 span {
-		color: var(--gold);
-	}
-	.join {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	label {
-		font-family: var(--mono);
-		text-transform: uppercase;
-		color: color-mix(in srgb, var(--cream) 60%, transparent);
-	}
-	/* No flex: 1 here: along the form's column it would beat the height and squash the field. */
-	input {
-		width: 100%;
-		height: 54px;
-		box-sizing: border-box;
-		padding: 0 22px;
-		border: 1.5px solid color-mix(in srgb, var(--cream) 22%, transparent);
-		background: color-mix(in srgb, var(--cream) 4%, transparent);
-		color: var(--cream);
-		font-family: var(--grotesque);
-		font-weight: 600;
-	}
-	input::placeholder {
-		color: color-mix(in srgb, var(--cream) 35%, transparent);
-	}
-	input:focus {
-		outline: none;
-		border-color: var(--gold);
-		box-shadow: 0 0 0 4px color-mix(in srgb, var(--glow) 18%, transparent);
-	}
-	.note {
+	p {
 		margin: 0;
-		font-family: var(--mono);
-		line-height: 1.6;
-		color: color-mix(in srgb, var(--cream) 60%, transparent);
-	}
-	.or {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		margin-top: 6px;
-		font-family: var(--mono);
-		color: color-mix(in srgb, var(--cream) 45%, transparent);
-	}
-	.or::before,
-	.or::after {
-		content: '';
-		flex: 1;
-		height: 1px;
-		background: color-mix(in srgb, var(--cream) 16%, transparent);
-	}
-	/* the error line: the global error rule, coral here, in the card's mono */
-	.auth > [role='alert'] {
-		margin: 0;
-		font-family: var(--mono);
 	}
 </style>

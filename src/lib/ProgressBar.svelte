@@ -24,13 +24,13 @@
 	.progress {
 		display: block;
 		height: var(--progress-height, 3px);
-		background: var(--progress-track, var(--line));
+		background: var(--progress-track, var(--pale));
 		overflow: hidden;
 	}
 	.progress > span {
 		display: block;
 		height: 100%;
-		background: var(--progress-fill, var(--green));
+		background: var(--progress-fill, var(--leaf));
 		transition: width 0.6s ease;
 	}
 </style>

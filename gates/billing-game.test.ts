@@ -52,11 +52,11 @@ test('the screen asks only the server, and the refused get the way to membership
 		'game.hello'
 	]);
 	expect(screen).toMatch(/not_citizen/);
-	expect(screen).toMatch(/<button[^>]*onclick=\{onMembership\}>Become a citizen<\/button>/);
+	expect(screen).toMatch(/<Button[^>]*onclick=\{onMembership\}>\s*Become a citizen\s*<\/Button>/);
 	expect(screen).not.toMatch(/<(input|textarea|select)\b|contenteditable/);
 	const membership = readFileSync('src/lib/Membership.svelte', 'utf8');
 	expect(membership).toMatch(
-		/\{#if m\.citizen\}\s*<button[^>]*onclick=\{onGame\}>Open the game<\/button>\s*\{\/if\}/
+		/\{#if m\.citizen\}\s*<Button[^>]*onclick=\{onGame\}>\s*Open the game\s*<\/Button>\s*\{\/if\}/
 	);
 });
 

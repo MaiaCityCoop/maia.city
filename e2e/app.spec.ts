@@ -103,7 +103,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 		const b = (await back.boundingBox())!;
 		const pill = (await alice.getByRole('navigation', { name: 'Quick' }).boundingBox())!;
 		expect(b.x).toBeLessThanOrEqual(12);
-		expect(844 - (b.y + b.height)).toBeLessThanOrEqual(12);
+		expect(844 - (b.y + b.height)).toBeLessThanOrEqual(16);
 		expect(Math.abs(b.height - pill.height)).toBeLessThanOrEqual(1);
 		expect(Math.abs(b.y - pill.y)).toBeLessThanOrEqual(1);
 		expect(b.x + b.width).toBeLessThan(pill.x);
@@ -157,7 +157,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await alice.setViewportSize({ width: 1280, height: 800 });
 	await account.click();
 	await alice.getByRole('menuitem', { name: 'Sign out' }).click();
-	await alice.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await alice.getByRole('button', { name: 'Sign up or sign in' }).click();
 	await alice.getByRole('button', { name: 'Sign in with this device' }).click();
 	await account.click();
 	await expect(alice.getByRole('menu', { name: 'Account' }).locator('strong.admin')).toBeVisible();

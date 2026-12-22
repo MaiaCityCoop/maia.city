@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
 	// I-189: every identity (human, agent, coop) with the accounts it speaks from, and what it
 	// authored. Read-only like every view (G-5): linking an account, merging two identities or
 	// splitting one off is asked of avenMAIA, who runs identity.link, identity.merge, identity.move.
@@ -98,16 +99,11 @@
 		{#each list as a (a.id)}
 			<li>
 				{#if a.url}
-					<a
-						class="account text-sm radius-xs"
-						href={a.url}
-						target="_blank"
-						rel="noopener noreferrer"
-					>
+					<a class="account chip" href={a.url} target="_blank" rel="noopener noreferrer">
 						<span class="platform text-xs">{platform(a)}</span>{a.handle}
 					</a>
 				{:else}
-					<span class="account text-sm radius-xs">
+					<span class="account chip">
 						<span class="platform text-xs">{platform(a)}</span>{a.handle}
 					</span>
 				{/if}
@@ -122,27 +118,29 @@
 
 {#if identity}
 	{#if one}
-		<section class="card">
-			<h3 class="eyebrow">Accounts</h3>
-			{@render accounts(one.accounts)}
-		</section>
-		<section class="card">
-			<h3 class="eyebrow">Authored</h3>
-			<ul class="authored">
-				{#each one.artifacts as r (r.id)}
-					<li>
-						<button type="button" class="ref" onclick={() => onArtifact(r.id)}>
-							<span class="tag text-xs radius-pill">
-								{r.subtype ? subtypeLabel(r.subtype) : r.kind}
-							</span>{r.title}
-							<span class="via text-sm">via {PLATFORM_LABEL[r.platform] ?? r.platform}</span>
-						</button>
-					</li>
-				{:else}
-					<li class="empty">Nothing yet.</li>
-				{/each}
-			</ul>
-		</section>
+		<div class="cards">
+			<Card>
+				<h3 class="eyebrow">Accounts</h3>
+				{@render accounts(one.accounts)}
+			</Card>
+			<Card>
+				<h3 class="eyebrow">Authored</h3>
+				<ul class="list authored">
+					{#each one.artifacts as r (r.id)}
+						<li>
+							<button type="button" class="ref" onclick={() => onArtifact(r.id)}>
+								<span class="chip">
+									{r.subtype ? subtypeLabel(r.subtype) : r.kind}
+								</span>{r.title}
+								<span class="via hint text-sm">via {PLATFORM_LABEL[r.platform] ?? r.platform}</span>
+							</button>
+						</li>
+					{:else}
+						<li class="empty">Nothing yet.</li>
+					{/each}
+				</ul>
+			</Card>
+		</div>
 		<p class="hint">
 			Ask avenMAIA to link another account, merge this identity with another or split an account
 			off.
@@ -157,17 +155,17 @@
 		Every author an artifact can name: people, agents and coops, each with the accounts it speaks
 		from. Ask avenMAIA to add one, link an account, or merge two that are the same.
 	</p>
-	<ul class="identities" aria-busy={!loaded}>
+	<ul class="list dotted" aria-busy={!loaded}>
 		{#each shown as i (i.id)}
 			<li class="identity">
 				<button type="button" class="who" onclick={() => onOpen(i.id)}>
 					<strong>{i.name}</strong>
-					<span class="tag text-xs radius-pill" class:unclassified={!i.kind}>{kindOf(i)}</span>
+					<span class="chip" class:unclassified={!i.kind}>{kindOf(i)}</span>
 					{#if i.member_id}
-						<span class="tag text-xs radius-pill">member</span>
+						<span class="chip">member</span>
 					{/if}
 					{#if i.authored}
-						<span class="count text-sm">{i.authored} authored</span>
+						<span class="hint text-sm">{i.authored} authored</span>
 					{/if}
 				</button>
 				{@render accounts(i.accounts)}
@@ -208,79 +206,39 @@
 {/snippet}
 
 <style>
-	.hint,
-	.count,
-	.via {
-		color: var(--muted);
+	.cards {
+		display: grid;
+		gap: var(--card-gap);
 	}
-	.identities,
-	.accounts,
-	.authored {
-		list-style: none;
-		margin: 0;
-		padding: 0;
+	h3 {
+		margin: 0 0 0.5rem;
+	}
+	a.account {
+		text-decoration: none;
 	}
 	.identity {
 		padding: 0.8rem 0;
-		border-bottom: 1px solid var(--line);
 		overflow-wrap: anywhere;
 	}
 	.who {
-		all: unset;
-		cursor: pointer;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.4rem;
 	}
-	.who:focus-visible {
-		outline: 2px solid var(--navy);
-		outline-offset: 2px;
-	}
-	.tag {
-		color: var(--muted);
-		border: 1px solid var(--line);
-		padding: 0.05rem 0.5rem;
-		margin-right: 0.35rem;
-	}
-	.tag.unclassified {
-		border-style: dashed;
+	.unclassified {
+		opacity: 0.7;
 	}
 	.accounts {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.35rem;
-		margin-top: 0.45rem;
-	}
-	.account {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 0.35rem;
-		border: 1px solid var(--line);
-		padding: 0.2rem 0.5rem;
-		color: inherit;
-		text-decoration: none;
-	}
-	a.account:hover {
-		border-color: var(--navy);
-	}
-	.platform {
-		color: var(--muted);
-	}
-	.card {
-		margin: 1rem 0;
-	}
-	.authored li {
-		padding: 0.35rem 0;
+		margin: 0.45rem 0 0;
+		padding: 0;
+		list-style: none;
 	}
 	.ref {
-		all: unset;
-		cursor: pointer;
 		overflow-wrap: anywhere;
-	}
-	.ref:focus-visible {
-		outline: 2px solid var(--navy);
-		outline-offset: 2px;
 	}
 	.via {
 		margin-left: 0.35rem;

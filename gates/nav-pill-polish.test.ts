@@ -1,4 +1,5 @@
-// I-89: calm logo hover, the account menu centred on the logo, the profile hex yellow at rest.
+// I-89: the account menu centred on the logo. The brand: the pill is ink inside its ring of dots,
+// and hovering the star only moves the star, never the pill.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
@@ -7,12 +8,9 @@ const css = pill.split('<style>')[1] as string;
 const rule = (selector: string) =>
 	css.includes(`\t${selector} {`) ? css.split(`\t${selector} {`)[1]!.split('}')[0]! : '';
 
-test('hovering the logo only makes it a tenth larger', () => {
-	// The page's global button:hover paints the border navy; this rule outranks it.
-	const hover = rule('.star:hover:not(:disabled)');
-	expect(hover).toContain('border-color: var(--amber)');
-	expect(hover).toContain('transform: scale(1.1)');
-	expect(hover).not.toMatch(/background|box-shadow|outline/);
+test('hovering the logo only moves the star', () => {
+	const hover = rule('.star:hover:not(:disabled) :global(img)');
+	expect(hover).toMatch(/^\s*transform: [^;]+;\s*$/);
 });
 
 test('the account menu is centred on the logo button', () => {
@@ -20,6 +18,8 @@ test('the account menu is centred on the logo button', () => {
 	expect(pill).toContain('(star ?? button).getBoundingClientRect()');
 });
 
-test('the profile hex is yellow at rest', () => {
-	expect(rule('.me::before')).toContain('background: var(--amber)');
+test('the ring wraps the pill, takes no taps and scales with it', () => {
+	expect(pill).toContain('<img class="outline" src={pillRing} alt="" />');
+	expect(rule('.outline')).toContain('pointer-events: none');
+	expect(rule('.outline')).toMatch(/width: calc\(var\(--unit\) \* \d+\)/);
 });

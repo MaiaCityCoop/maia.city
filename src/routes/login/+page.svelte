@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/brand/Button.svelte';
 	import { onMount } from 'svelte';
 	import { authClient, signInWithPasskey } from '#lib/api.ts';
 	import AuthCard from '#lib/AuthCard.svelte';
@@ -41,16 +42,16 @@
 	{#if loading}
 		<p>Loading…</p>
 	{:else if name}
-		<button type="button" onclick={() => step.run(continueAs)} disabled={busy}>
+		<Button variant="primary" onclick={() => step.run(continueAs)} disabled={busy}>
 			Continue as {name}
-		</button>
+		</Button>
 		<p>
 			Not you?
-			<button type="button" class="plain link" onclick={signIn} disabled={busy}>
+			<button type="button" class="link" onclick={signIn} disabled={busy}>
 				Use another passkey
 			</button>
 		</p>
 	{:else}
-		<button type="button" onclick={signIn} disabled={busy}>Sign in with passkey</button>
+		<Button variant="primary" onclick={signIn} disabled={busy}>Sign in with passkey</Button>
 	{/if}
 </AuthCard>

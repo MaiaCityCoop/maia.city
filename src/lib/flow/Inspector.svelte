@@ -201,13 +201,13 @@
 	}
 	.why {
 		margin: 0;
-		color: var(--amber-dark);
+		color: var(--ink);
 	}
 	.bad {
-		color: var(--red);
+		color: var(--serious);
 	}
 	.meta {
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	pre {
 		max-height: 14rem;

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import './board.css';
 	// I-127: the Stories view (named so in I-139), read only but for approving. Stories run through the columns of
 	// their least advanced post (I-125); agents draft through MCP, a person approves on a story's
 	// page. Loaded as its own chunk when opened.
@@ -40,7 +39,7 @@
 		{/if}
 		<div class="board" aria-busy={list.loading}>
 			{#each COLUMNS as c (c)}
-				<section class="column" data-column={c} aria-label={v.COLUMN_LABEL[c]}>
+				<section class="column panel" data-column={c} aria-label={v.COLUMN_LABEL[c]}>
 					<header title={v.COLUMN_HINT[c]}>
 						<h3 class="eyebrow">{v.COLUMN_LABEL[c]}</h3>
 						<span class="n">{list.value ? cols[c].length : '—'}</span>
@@ -48,14 +47,14 @@
 					{#each cols[c] as s (s.id)}
 						<button
 							type="button"
-							class="card"
+							class="story"
 							aria-label={`Open the story ${s.title}`}
 							onclick={() => onStory(s.id)}
 						>
 							<span class="eyebrow">{v.postCount(s)} · {ago(s.updated_at, now)}</span>
 							<span class="title">{s.title}</span>
 							{#if s.failed}
-								<span class="failed text-compact">{v.failures(s)}</span>
+								<span class="failed text-xs">{v.failures(s)}</span>
 							{/if}
 							<ProgressBar
 								class="bar"
@@ -72,32 +71,48 @@
 
 <style>
 	.board {
+		display: grid;
 		grid-template-columns: repeat(6, minmax(150px, 1fr));
+		gap: var(--space-3);
 		overflow-x: auto;
 		align-items: start;
 		padding-bottom: 0.4rem;
 	}
 	.column {
-		padding: 0 0.4rem 0.6rem;
-		box-shadow: var(--shadow);
+		padding: var(--space-3);
 		min-height: 12rem;
 	}
-	.card {
+	.story {
 		display: grid;
+		width: 100%;
 		gap: 0.1rem;
-		padding: 0.35rem 0.5rem;
-		margin-bottom: 0.25rem;
+		padding: var(--space-3);
+		margin-bottom: var(--space-2);
+		border-radius: var(--radius-sm);
+		background: var(--paper);
 	}
-	.card .eyebrow {
+	header {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		margin-bottom: var(--space-2);
+	}
+	header h3 {
+		margin: 0;
+	}
+	.story .eyebrow {
 		margin: 0;
 	}
 	.title {
+		font-family: var(--heading);
+		font-weight: 600;
+		line-height: 1.2;
 		overflow-wrap: anywhere;
 	}
 	.failed {
-		color: var(--red);
+		color: var(--serious);
 	}
-	.card :global(.bar) {
+	.story :global(.bar) {
 		margin-top: 0.25rem;
 	}
 	@media (max-width: 760px) {

@@ -13,7 +13,7 @@
 	{#each steps as s, j (j)}
 		{#each describeCall(s.tool, s.input) as c, k (k)}
 			<span
-				class="chip text-xs radius-pill"
+				class="chip"
 				class:failed={s.ok === false}
 				class:running={s.ok === undefined}
 				title={c.detail}
@@ -33,21 +33,14 @@
 		gap: 0.3rem;
 		margin: -0.2rem 3rem 0.5rem 0;
 	}
-	.chip {
-		padding: 0.1rem 0.5rem;
-		background: var(--card-2);
-		color: var(--muted);
-		border: 0;
-	}
 	.chip.failed {
-		color: var(--red);
+		color: var(--serious);
 	}
 	.chip small {
 		margin-left: 0.35rem;
 		opacity: 0.8;
 	}
 	.chip.running {
-		color: var(--navy);
-		outline: 1px dashed currentColor;
+		color: var(--ink);
 	}
 </style>

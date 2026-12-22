@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Card from './brand/Card.svelte';
+	import Button from './brand/Button.svelte';
 	import { localStamp } from './format';
 	// I-127: one story and its posts: what each would say, where, its state and planned time, its
 	// link once posted and its failure. The only thing a person does here is approve, one post or
@@ -36,10 +38,10 @@
 
 <article class="story">
 	{#if error}
-		<p class="error wrap" role="alert">{error}</p>
+		<p class="error" role="alert">{error}</p>
 	{/if}
 	{#if story}
-		<div class="intro card">
+		<Card>
 			<ProgressBar
 				value={v.line(story)}
 				label={`${story.progress.done} of ${story.progress.total} posts past ${v.COLUMN_LABEL[story.column]}`}
@@ -47,17 +49,17 @@
 			{#if story.body}
 				<Markdown text={story.body} />
 			{/if}
-		</div>
+		</Card>
 
 		{#if waiting.length > 1}
-			<button type="button" class="all" disabled={busy} onclick={() => approve({ story: id })}>
+			<Button small disabled={busy} onclick={() => approve({ story: id })}>
 				Approve all {waiting.length}
-			</button>
+			</Button>
 		{/if}
 
 		<ul class="posts">
 			{#each story.posts as p (p.id)}
-				<li class="post card" data-state={p.state}>
+				<Card as="li" class={{ dropped: p.state === 'dropped' }} data-state={p.state}>
 					<p class="eyebrow">{p.platform} · {p.type} · {v.STATE_LABEL[p.state]}</p>
 					<p class="preview">{v.preview(p)}</p>
 					{#if p.content.parts && p.content.parts.length > 1}
@@ -69,19 +71,17 @@
 					{/if}
 					<p class="meta text-sm">{when(p.scheduled_at)}</p>
 					{#if p.url}
-						<a class="link text-detail" href={p.url} target="_blank" rel="noopener noreferrer"
+						<a class="link text-sm" href={p.url} target="_blank" rel="noopener noreferrer"
 							>Open the post</a
 						>
 					{/if}
 					{#if p.error}
-						<p class="error wrap">{p.error}</p>
+						<p class="error">{p.error}</p>
 					{/if}
 					{#if p.state === 'review'}
-						<button type="button" disabled={busy} onclick={() => approve({ post: p.id })}>
-							Approve
-						</button>
+						<Button small disabled={busy} onclick={() => approve({ post: p.id })}> Approve </Button>
 					{/if}
-				</li>
+				</Card>
 			{:else}
 				<li class="meta text-sm">No posts derived yet.</li>
 			{/each}
@@ -105,21 +105,21 @@
 
 <style>
 	.story {
-		max-width: 760px;
+		width: min(47rem, 100%);
 		margin: 0 auto;
-	}
-	.intro,
-	.post {
-		padding: 0.9rem 1rem;
-		margin-bottom: 0.6rem;
+		display: grid;
+		gap: var(--card-gap);
+		justify-items: stretch;
 	}
 	.posts {
 		list-style: none;
 		margin: 0;
 		padding: 0;
+		display: grid;
+		gap: var(--card-gap);
 	}
-	.post[data-state='dropped'] {
-		opacity: 0.55;
+	.story :global(.progress) {
+		margin-bottom: var(--space-3);
 	}
 	.preview {
 		margin: 0.2rem 0;
@@ -133,13 +133,16 @@
 	}
 	.meta {
 		margin: 0.2rem 0;
-		color: var(--muted);
+		color: var(--ink-2);
 	}
 	.link {
 		display: inline-block;
 		margin: 0.2rem 0;
 	}
-	.all {
-		margin-bottom: 0.6rem;
+	.posts :global(.dropped) {
+		opacity: 0.55;
+	}
+	.eyebrow {
+		margin: 0;
 	}
 </style>

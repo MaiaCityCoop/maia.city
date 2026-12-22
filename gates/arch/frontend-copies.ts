@@ -1,7 +1,7 @@
 // The frontend has one data layer, one set of UI primitives and tokens, and one formatter.
 // Counts, in src:
 // - error texts built outside the data layer (errorText( outside src/lib/data.svelte.ts);
-// - .error and .empty rules in component styles (one global rule each in +layout.svelte);
+// - .error and .empty rules in component styles (one rule each in brand.css);
 // - refetch loops written by hand (setInterval in components);
 // - dates, durations, hashes and plurals formatted in place (outside src/lib/format.ts);
 // - font-size, letter-spacing and border-radius values written as literals instead of tokens.
@@ -42,16 +42,15 @@ const counts = { errorText: 0, stateRules: 0, loops: 0, format: 0, literals: 0 }
 for (const f of files) {
 	const t = read(f);
 	const css = f.endsWith('.svelte') ? styles(t) : '';
-	const layout = f === 'src/routes/+layout.svelte';
 	const c = {
 		errorText:
 			f === 'src/lib/data.svelte.ts'
 				? 0
 				: (t.match(/\berrorText\(/g) ?? []).length - (/export function errorText/.test(t) ? 1 : 0),
-		stateRules: layout ? 0 : (css.match(/(^|[\s,}])\.(?:error|empty)\s*[{,]/g) ?? []).length,
+		stateRules: (css.match(/(^|[\s,}])\.(?:error|empty)\s*[{,]/g) ?? []).length,
 		loops: f.endsWith('.svelte') ? (t.match(/\bsetInterval\(/g) ?? []).length : 0,
 		format: f === 'src/lib/format.ts' ? 0 : (t.match(FORMAT) ?? []).length,
-		literals: layout || !css ? 0 : literals(parseCss(css).children)
+		literals: css ? literals(parseCss(css).children) : 0
 	};
 	const n = Object.values(c).reduce((a, b) => a + b, 0);
 	if (n) console.error(`${f}: ${JSON.stringify(c)}`);

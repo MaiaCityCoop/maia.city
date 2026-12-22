@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from './brand/Button.svelte';
 	// I-146 level 2: the signed-in passkey account adds an email by Better Auth's emailOTP
 	// change-email code round trip, on the same user. The only inputs outside sign-in, consent,
 	// Members and the chat: G-5 names this file (Samuel, 2026-12-08).
@@ -43,10 +44,9 @@
 				send();
 			}}
 		>
-			<label class="text-sm" for="level-email">Your email</label>
+			<label class="label" for="level-email">Your email</label>
 			<input
 				id="level-email"
-				class="radius-pill"
 				type="email"
 				bind:value={email}
 				placeholder="you@example.org"
@@ -54,7 +54,7 @@
 				maxlength="320"
 				autocomplete="email"
 			/>
-			<button type="submit" class="go" disabled={busy || !email.trim()}>Send code</button>
+			<Button type="submit" disabled={busy || !email.trim()}>Send code</Button>
 			<p class="hint text-sm">We send a code to check it is yours. Your passkey stays your key.</p>
 		</form>
 	{:else}
@@ -64,10 +64,9 @@
 				confirm();
 			}}
 		>
-			<label class="text-sm" for="level-code">The code sent to {email}</label>
+			<label class="label" for="level-code">The code sent to {email}</label>
 			<input
 				id="level-code"
-				class="radius-pill"
 				bind:value={code}
 				placeholder="123456"
 				required
@@ -75,8 +74,8 @@
 				maxlength="6"
 				autocomplete="one-time-code"
 			/>
-			<button type="submit" class="go" disabled={busy || code.trim().length < 6}>Confirm</button>
-			<button type="button" onclick={() => (sent = false)} disabled={busy}>Another email</button>
+			<Button type="submit" disabled={busy || code.trim().length < 6}>Confirm</Button>
+			<Button onclick={() => (sent = false)} disabled={busy}>Another email</Button>
 		</form>
 	{/if}
 	{#if step.error}
@@ -90,20 +89,7 @@
 		gap: 0.6rem;
 		text-align: left;
 	}
-	label {
-		color: var(--muted);
-	}
-	input {
-		padding: 0.7rem 1rem;
-		border: 1px solid var(--muted);
-	}
-	.go {
-		background: var(--amber);
-		border-color: var(--amber);
-		color: var(--ink);
-	}
 	.hint {
 		margin: 0;
-		color: var(--muted);
 	}
 </style>
