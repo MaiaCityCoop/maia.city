@@ -13,6 +13,9 @@
 	let { role, onGo }: { role: string; onGo: (view: AppView) => void } = $props();
 	const apps = $derived(appsFor(role));
 
+	/** The card under the pointer: the motion card plays while it is this one. */
+	let over = $state<AppView | null>(null);
+
 	type Summary = {
 		/** By what they point at, as the Artifacts page groups them. */
 		artifacts: Record<'file' | 'link', number>;
@@ -53,6 +56,8 @@
 			class={['tile', app.size, { accent: app.accent }]}
 			data-app={app.view}
 			onclick={() => onGo(app.view)}
+			onpointerenter={() => (over = app.view)}
+			onpointerleave={() => (over = null)}
 			aria-label="Open {app.title.toLowerCase()}"
 		>
 			<span class="eyebrow"><Icon name={app.icon} size={14} /> {app.group}</span>
@@ -66,6 +71,14 @@
 							<span class="lbl">{COLUMN_LABEL[c]}</span>
 						</span>
 					{/each}
+				</span>
+			{/if}
+			{#if app.view === 'motion'}
+				<span class="preview radius-sm">
+					<!-- Its own chunk, so the first load stays small. -->
+					{#await import('./motion/Preview.svelte') then { default: Preview }}
+						<Preview playing={over === 'motion'} />
+					{/await}
 				</span>
 			{/if}
 			<span class="foot">
@@ -136,6 +149,13 @@
 		grid-template-columns: repeat(auto-fit, minmax(4.2rem, 1fr));
 		gap: 0.35rem;
 		margin-top: 0.4rem;
+	}
+	.preview {
+		flex: 1;
+		min-height: 9rem;
+		margin: 0.4rem 0;
+		overflow: hidden;
+		background: var(--ground);
 	}
 	.cell {
 		display: grid;

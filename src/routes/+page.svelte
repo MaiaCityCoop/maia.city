@@ -200,6 +200,11 @@
 					{#await import('#lib/Flows.svelte') then { default: Flows }}
 						<Flows />
 					{/await}
+				{:else if view === 'motion'}
+					<!-- The brand in motion, admins only; its own chunk, fetched when opened. -->
+					{#await import('#lib/BrandMotion.svelte') then { default: BrandMotion }}
+						<BrandMotion />
+					{/await}
 				{:else if view === 'inbox'}
 					<!-- Every mail, admins only; its own chunk, fetched when opened. -->
 					{#await import('#lib/Inbox.svelte') then { default: Inbox }}
