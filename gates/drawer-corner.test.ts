@@ -1,4 +1,4 @@
-// I-292: an open drawer's close button sits inside the drawer at its outer bottom corner: the
+// An open drawer's close button sits inside the drawer at its outer bottom corner: the
 // right drawer's at the bottom right, the left drawer's at the bottom left (Samuel, 2026-12-10,
 // from an iPhone, where the x sat at the right drawer's inner edge beside back, half on the scrim).
 // The aside's button no longer slides or bulges while open: it stays the round dark control in its
@@ -56,8 +56,8 @@ test('it keeps its label, aria-expanded and a 44 px round target', () => {
 	expect(markup).toMatch(/aria-label="Navigation"\s+aria-expanded=\{shell\.drawer === 'left'\}/);
 	expect(markup).toMatch(/aria-label="Details"\s+aria-expanded=\{shell\.drawer === 'right'\}/);
 	expect(pill).toBeGreaterThanOrEqual(44);
-	// I-326: a square button is round by the control's pill radius (brand.css), so the
-	// bar sets no radius of its own (G-353).
+	// A square button is round by the control's pill radius (brand.css), so the
+	// bar sets no radius of its own.
 	expect(style).toMatch(
 		/\.round \{[^}]*width: var\(--pill-height\);[^}]*height: var\(--pill-height\);/
 	);

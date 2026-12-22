@@ -1,4 +1,4 @@
-// I-267: billing (Polar) as an actor. Its hourly tick reconciles, and syncs products and our webhook
+// Billing (Polar) as an actor. Its hourly tick reconciles, and syncs products and our webhook
 // once for each deployed commit (what billing-sync.yml did after a deploy). Webhook events that need
 // Polar again come as messages. Every Polar call is an effect through the outbox's polar adapter.
 import * as z from 'zod';

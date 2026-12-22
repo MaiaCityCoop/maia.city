@@ -1,11 +1,11 @@
-// I-169: what every source adapter returns. An adapter turns a URL into raw data (metadata and
+// What every source adapter returns. An adapter turns a URL into raw data (metadata and
 // the original text); it never touches the database and never writes prose. The pipeline
 // (api/extract/ingest.ts) and the op (artifact.ingest) do the rest, the same for every source.
 import type { Publisher } from '../zernio';
 import type { Get } from './net';
 import type { Transcriber } from './supadata';
 
-/** I-189: an account a source credits as an author. */
+/** An account a source credits as an author. */
 export type Author = { name: string; url: string };
 
 /** One timed line of a transcript, in seconds. */
@@ -17,7 +17,7 @@ export type Metadata = {
 	/** The source's own blurb (og:description), a fallback when no model writes one. */
 	blurb?: string;
 	author?: string;
-	/** I-189: the accounts the source credits, in order (a YouTube channel, profiles, the site): each
+	/** The accounts the source credits, in order (a YouTube channel, profiles, the site): each
 	 *  one's link and the name it goes by. artifact.ingest makes them the artifact's authors. */
 	by?: Author[];
 	publishedAt?: string;

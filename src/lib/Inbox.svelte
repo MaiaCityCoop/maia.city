@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
-	// I-148: every mail this environment sent or received, for admins only. Read-only: no compose,
+	// Every mail this environment sent or received, for admins only. Read-only: no compose,
 	// no reply; a mail's HTML is never rendered, only its text is shown.
-	// I-370: laid out like a mail app. A fixed-width list (day groups, one-line previews, the time on
+	// Laid out like a mail app. A fixed-width list (day groups, one-line previews, the time on
 	// the right, a status only when it is not the normal one) beside a reading pane; opening a mail
 	// moves nothing in the list. Search and flows run on the server through mail.list. ?m=<id> opens
 	// a mail; up and down move through the list. A phone shows one pane, with the shell's way back.
@@ -52,7 +52,7 @@
 		listEl?.querySelector<HTMLElement>(`[data-id="${next.id}"]`)?.focus();
 	}
 
-	// I-196: the filters are the left aside; an open mail's way back is the shell's (phones).
+	// The filters are the left aside; an open mail's way back is the shell's (phones).
 	useShell(() => ({
 		left: filters,
 		back: mail ? { to: 'inbox', onclick: () => onMail(null) } : undefined

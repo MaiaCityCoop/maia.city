@@ -1,4 +1,4 @@
-// I-180: errors that are never silent. The four measures of I-175's third slice each find every shape
+// Errors that are never silent. The four measures each find every shape
 // they count on a throwaway tree (and none of the allowed forms), then hold on this repository; the
 // one logger writes one JSON line per event, spells errors out and hides sensitive fields.
 import { describe, expect, test } from 'bun:test';
@@ -26,7 +26,7 @@ describe('rules 24 and 28: no error dropped without a word', () => {
 		expect(r.log).toContain('api/a.ts:2 a swallowed rejection');
 		expect(r.log).toContain('api/a.ts:6 a swallowed rejection');
 	});
-	test('this repository has none (locked at 0 by I-244)', () =>
+	test('this repository has none (locked at 0)', () =>
 		expect(measure('silent-catch').count).toBe(0));
 });
 

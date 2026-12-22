@@ -1,4 +1,4 @@
-// I-443: whether a person confirmed an agent's name. A client picks its own name when it registers,
+// Whether a person confirmed an agent's name. A client picks its own name when it registers,
 // so access by name (Claude's dreaming) needs the person's word for that one client. The word is a
 // row of Better Auth's verification table, which only the server writes (as the hand-off does): live
 // runs the trusted checkout's migrator, so a table or column of our own would not be there.

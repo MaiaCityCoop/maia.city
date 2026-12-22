@@ -1,7 +1,7 @@
-// I-119: back is one round button at the bottom left, and the nav pill sits lower.
-// v2 (I-196): back is drawn by the shell's bottom bar (src/lib/shell/BottomBar.svelte), never by a
+// Back is one round button at the bottom left, and the nav pill sits lower.
+// v2: back is drawn by the shell's bottom bar (src/lib/shell/BottomBar.svelte), never by a
 // view: a detail view hands it over with useShell({ back }); the bar holds back, the pill and the
-// aside buttons at the same height and the same distance from the bottom. v3 (I-235): the pill style
+// aside buttons at the same height and the same distance from the bottom. v3: the pill style
 // is the one dark control (brand.css), no longer the light translucent card.
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';

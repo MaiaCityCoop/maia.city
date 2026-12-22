@@ -1,14 +1,14 @@
-// I-188: the one door to every secret. An owner (api/services/registry.ts) asks credential(name) and
+// The one door to every secret. An owner (api/services/registry.ts) asks credential(name) and
 // gets the value at call time, or '' where this environment has none. The value is read through
-// config.readEnv, the one environment reader (G-217); nothing else in api names or reads a secret
-// (G-221). Never log or return what this gives.
+// config.readEnv, the one environment reader; nothing else in api names or reads a secret.
+// Never log or return what this gives.
 import { readEnv } from '../config';
 import { SECRETS, type SecretName } from './registry';
 
 export { SECRETS, type SecretName } from './registry';
-/** The one way out to a third party (I-191). */
+/** The one way out to a third party. */
 export { egress } from './transport';
-/** The one address check a 'public' service dials through (I-307). */
+/** The one address check a 'public' service dials through. */
 export { isPublic, NotPublic } from './address';
 
 /** The secret's value now, or '' when it is not set here. */

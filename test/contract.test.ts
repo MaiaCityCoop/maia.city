@@ -93,7 +93,7 @@ test('live: initial rows, then each committed write; txid becomes visible', asyn
 	feed.close();
 }, 30_000);
 
-// I-199: runs on every target. On neon the deploy job pulls Neon Object Storage's keys for this
+// Runs on every target. On neon the deploy job pulls Neon Object Storage's keys for this
 // step; without them the put below fails, and so does the contract.
 test('files: put, get back, then download via expiring URL', async () => {
 	const key = `contract/${crypto.randomUUID()}.txt`;

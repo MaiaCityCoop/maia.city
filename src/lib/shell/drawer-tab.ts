@@ -1,4 +1,4 @@
-// I-235: an aside's button in the bottom bar: a round dark control with the panel icon. I-292:
+// An aside's button in the bottom bar: a round dark control with the panel icon.
 // while its drawer is open it stays that round control in its own place, at the bar's edge, which
 // is the drawer's outer bottom corner, and shows a cross.
 
@@ -16,7 +16,7 @@ export function drawerToggle(
 	return { class: 'round control toggle', icon: close ? 'x' : PANEL[side], size: close ? 16 : 20 };
 }
 
-/** I-257: what an open drawer covers in the bottom bar on a phone or tablet. The centre (the nav
+/** What an open drawer covers in the bottom bar on a phone or tablet. The centre (the nav
  *  pill) always; back where it would sit on the drawer: on the left one, and on the right one when
  *  it stands second, after the left aside's button. Alone at the edge beside the right drawer it
  *  stays. BottomBar hides what is covered only on the drawer layout. */

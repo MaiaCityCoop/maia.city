@@ -12,7 +12,7 @@ import type { User } from './identity';
 import { EACH_MAX, executeOps, searchOps } from './agent-tools';
 import { EXECUTE_DESCRIPTION, SEARCH_DESCRIPTION } from './tool-descriptions';
 
-// I-171: compact JSON; indentation added about a third to every answer.
+// Compact JSON; indentation added about a third to every answer.
 const text = (value: unknown) => ({
 	content: [{ type: 'text' as const, text: JSON.stringify(value) }]
 });

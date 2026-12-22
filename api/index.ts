@@ -22,7 +22,7 @@ const app = new Hono<AppEnv>();
 
 app.use('*', secureHeaders());
 /**
- * I-308: one limit on every request body, before any route (a webhook's verifier among them) reads
+ * One limit on every request body, before any route (a webhook's verifier among them) reads
  * it: a 5 MB blob in base64, the largest body we take, is well under it.
  */
 export const BODY_LIMIT = 11 * 1024 * 1024;
@@ -41,7 +41,7 @@ app.use(
 	})
 );
 
-// I-304: a browser session (relayed cookies) only ever comes from a page, which names its origin;
+// A browser session (relayed cookies) only ever comes from a page, which names its origin;
 // without one it is refused, not waved through. Bearer tokens carry their own audience.
 app.use('/api/*', async (c, next) => {
 	if (!c.req.header('origin') && c.req.header('x-auth-cookies'))
@@ -149,13 +149,13 @@ app.all('/mcp', async (c) => {
 	return handleMcp(c.req.raw, user);
 });
 
-// Scheduled jobs (I-101): due-only, input-free, counts out; see api/routes/jobs.ts.
+// Scheduled jobs: due-only, input-free, counts out; see api/routes/jobs.ts.
 app.route('/jobs', jobs);
-// I-128: Zernio reports what happened to a post; signed, see api/routes/zernio.ts.
+// Zernio reports what happened to a post; signed, see api/routes/zernio.ts.
 app.route('/webhooks/zernio', zernioWebhook);
-// I-134: Polar reports a customer's subscriptions; signed, see api/routes/polar.ts.
+// Polar reports a customer's subscriptions; signed, see api/routes/polar.ts.
 app.route('/webhooks/polar', polarWebhook);
-// I-148: Postmark reports mail events and inbound mail; basic auth, see api/routes/postmark.ts.
+// Postmark reports mail events and inbound mail; basic auth, see api/routes/postmark.ts.
 app.route('/webhooks/postmark', postmarkWebhook);
 
 // Everything else is locked: a valid live-account JWT is required, and a browser

@@ -1,4 +1,4 @@
-// I-178 (rule 17 of I-175): what comes from outside is checked against a schema before it is used.
+// What comes from outside is checked against a schema before it is used.
 // Every op's input is a zod schema that runOp parses (the op doors: /api/op, /api/stream, /ci, the
 // MCP and avenMAIA's execute). Counts, in api, the places that take outside data past that door
 // unchecked:
@@ -6,7 +6,7 @@
 //     forces a check);
 //   - a request body (req.json(), req.text(), req.parseBody()) handed to anything but runOp, sseOp,
 //     runCiOp or a signature check.
-// Parse it with a zod schema (Schema.parse / safeParse) instead. 7 on 2026-12-09; locked at 0 by I-244.
+// Parse it with a zod schema (Schema.parse / safeParse) instead. 7 on 2026-12-09; locked at 0.
 import { files, text as read } from './lib';
 
 const CAST = /JSON\.parse\((?:[^()]|\([^()]*\))*\)\s+as\s+(?!unknown\b)[\w{[]/;
@@ -29,7 +29,7 @@ for (const f of files('api')) {
 			if (!what) return;
 			count++;
 			console.error(
-				`${f}:${i + 1} ${what} without a schema: parse it with a zod schema (safeParse) first (rule 17, I-175).`
+				`${f}:${i + 1} ${what} without a schema: parse it with a zod schema (safeParse) first (rule 17).`
 			);
 		});
 }

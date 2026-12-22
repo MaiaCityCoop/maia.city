@@ -1,4 +1,4 @@
-// I-128: publishing through Zernio (REST API v2, https://api.zernio.com/v2, Bearer key). Behind one
+// Publishing through Zernio (REST API v2, https://api.zernio.com/v2, Bearer key). Behind one
 // seam, like the forge: on live, where ZERNIO_API_KEY is set, the real client; everywhere else a
 // fake that keeps its posts in memory and never touches the network, so next, tests and local use
 // cannot publish. Zernio does the timed publishing; our database keeps draft, approval and the
@@ -51,7 +51,7 @@ export type Publisher = {
 	cancel(externalId: string): Promise<void>;
 	read(externalId: string): Promise<Publication>;
 	/**
-	 * I-169: the caption track YouTube holds for a video of a connected channel, or null when
+	 * The caption track YouTube holds for a video of a connected channel, or null when
 	 * there is none or the video is not that channel's (v2 VideoTranscript).
 	 */
 	captions(accountId: string, videoId: string): Promise<Captions | null>;
@@ -77,7 +77,7 @@ export const ZERNIO_PLATFORM: Record<string, string> = {
 };
 
 /** One platform target (a v2 post leg; webhooks name the URL publishedUrl and the error a string). */
-/** I-244: a post as Zernio reports it, checked where it arrives from outside (the webhook). */
+/** A post as Zernio reports it, checked where it arrives from outside (the webhook). */
 const target = z.object({
 	platform: z.string().optional(),
 	status: z.string().optional(),
@@ -153,7 +153,7 @@ type V2Error = {
 };
 
 /**
- * A refused or failed Zernio call (I-224): v2's error fields as Zernio sent them. The message keeps
+ * A refused or failed Zernio call: v2's error fields as Zernio sent them. The message keeps
  * method, path, status and code only; Zernio's own message may echo what we sent.
  */
 export class ZernioError extends Error {
@@ -187,7 +187,7 @@ export type ClientOptions = {
 };
 
 /**
- * How every v2 answer is read (I-224): `call` for one request (typed errors, retryable retries,
+ * How every v2 answer is read: `call` for one request (typed errors, retryable retries,
  * 202 jobs waited for), `pages` for a list followed by cursor.
  */
 function v2Client(apiKey: string, base: string, o: ClientOptions) {
@@ -326,7 +326,7 @@ export function zernioPublisher(
 
 export { fakePublisher };
 
-/** I-382: without the key off PGlite (next) every call is an error naming it, never a fake. */
+/** Without the key off PGlite (next) every call is an error naming it, never a fake. */
 function unconfigured(): Publisher {
 	const no = async (): Promise<never> => {
 		throw new Error(`${SECRETS.zernio.env} is not set: Zernio is not configured here`);

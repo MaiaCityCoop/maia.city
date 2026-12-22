@@ -6,7 +6,7 @@
 	let { onSignedIn }: { onSignedIn: () => void } = $props();
 
 	let name = $state('');
-	// I-329: signing in or up is one action (data.svelte.ts): busy while it runs, its error kept.
+	// Signing in or up is one action (data.svelte.ts): busy while it runs, its error kept.
 	const auth = action(async (call: () => Promise<{ error: { message?: string } | null }>) => {
 		const res = await call();
 		if (res.error) throw new Error(res.error.message ?? 'That did not work. Try again.');
@@ -14,7 +14,7 @@
 	});
 	const busy = $derived(auth.busy);
 
-	// I-177: name is the passkey's user name in the person's keychain (Samuel, not the site's name;
+	// Name is the passkey's user name in the person's keychain (Samuel, not the site's name;
 	// the site is the relying party, Maia City, already).
 	const signUp = () =>
 		auth.run(() =>

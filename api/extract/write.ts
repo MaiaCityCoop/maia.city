@@ -1,4 +1,4 @@
-// I-169, I-174: the description (at most 3 sentences) and the summary (an overview, then the key
+// The description (at most 3 sentences) and the summary (an overview, then the key
 // points as bullets) of an ingested artifact, written
 // by avenMAIA's attested model (api/ai.ts) from the stored original only. The original is data in
 // a fence: the model gets no tools, so nothing in a page can make it act. Without a model, or
@@ -13,7 +13,7 @@ import type { Metadata, Source } from './types';
 
 export const DESCRIPTION_MAX = 600;
 export const SUMMARY_MAX = 6000;
-/** I-174: a description is a glance, not a page. */
+/** A description is a glance, not a page. */
 export const DESCRIPTION_SENTENCES = 3;
 /** The most of the original the model reads (about 12k tokens). */
 const SOURCE_MAX = 48_000;
@@ -56,7 +56,7 @@ function prompt(kind: string, metadata: Metadata, source: Source | null): string
 	return `Metadata: ${JSON.stringify(facts)}\n\n<source>\n${original}\n</source>`;
 }
 
-/** I-182 (rule 53): the answer the write-up expects, checked before it is used. */
+/** rule 53: the answer the write-up expects, checked before it is used. */
 export const Answer = z.object({
 	description: z.string().trim().min(1),
 	summary: z.string().catch('')

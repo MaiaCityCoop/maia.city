@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-	// I-315. Biome owns formatting and linting. Each disabled rule explains why.
+	// Biome owns formatting and linting. Each disabled rule explains why.
 	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
 	"files": {
 		"includes": [

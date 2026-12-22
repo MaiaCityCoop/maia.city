@@ -1,4 +1,4 @@
-// G (I-27) Seam: environments differ only in adapters. Counts branching on the environment
+// Seam: environments differ only in adapters. Counts branching on the environment
 // (config.env, config.isAccountSystem, ctx.env, ctx.isAccountSystem, process.env.*) outside the
 // seams: api/config.ts, api/adapters/, src/lib/live/, and the entry points that read settings.
 import { files, text } from './lib';

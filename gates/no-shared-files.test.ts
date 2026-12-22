@@ -1,7 +1,7 @@
-// I-65: no file that every change rewrites. Two branches that each add a migration merge into each
+// No file that every change rewrites. Two branches that each add a migration merge into each
 // other without a conflict: each migration has its own lock file, and new migrations are named by
 // their UTC time instead of the next free number (two PRs took 0014 on 2026-12-07). The API surface
-// has no file at all: surface() reads it from the code (I-332, G-39).
+// has no file at all: surface() reads it from the code.
 import { expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

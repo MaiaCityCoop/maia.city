@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The one logo (I-82): Maia City's star, drawn in dots on its disc. `large` has the dots for big
+	// The one logo: Maia City's star, drawn in dots on its disc. `large` has the dots for big
 	// sizes; `star` is the star alone, for a surface that is its own disc. Never redrawn.
 	import mark from './assets/mark.svg';
 	import markLarge from './assets/mark-large.svg';

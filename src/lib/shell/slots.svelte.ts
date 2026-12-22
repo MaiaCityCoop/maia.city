@@ -1,4 +1,4 @@
-// I-196: the one app shell's slots. A view hands the shell what it shows around itself: a title for
+// The one app shell's slots. A view hands the shell what it shows around itself: a title for
 // the top bar (detail views: the record's name; apps take theirs from apps.ts), the way back, and
 // what goes in the left and right asides (sub-nav, tabs, filters, metadata). The shell draws them,
 // the same way on every view: columns on a wide screen, slide-in drawers on a phone or tablet,

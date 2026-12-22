@@ -1,9 +1,8 @@
-// I-116: what a visitor downloads to open the app stays within a fixed budget. Builds the client as
+// What a visitor downloads to open the app stays within a fixed budget. Builds the client as
 // CI builds it, then sums, gzipped (level 9), the JavaScript the home page loads first: the files
 // build/index.html names as modulepreload (the entry, the root layout and page, and what they
 // import). Views fetched only when opened (dynamic imports) are not part of it. Prints the bytes;
-// the rule is a fixed budget, the size at the time of I-116 plus about 10 %. It replaces G-129,
-// which counted every file and so blocked any new view (Samuel, 2026-12-08).
+// the rule is a fixed budget, the size on 2026-12-08 plus about 10 %.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';

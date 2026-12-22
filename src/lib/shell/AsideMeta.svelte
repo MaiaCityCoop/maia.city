@@ -1,5 +1,5 @@
 <script lang="ts">
-	// I-196: the one metadata block of an aside: a heading, then label and value rows. A value may
+	// The one metadata block of an aside: a heading, then label and value rows. A value may
 	// be drawn by the view (a snippet) when it is more than text: a link, a status, a list.
 	import type { Snippet } from 'svelte';
 	import AsideSection from './AsideSection.svelte';

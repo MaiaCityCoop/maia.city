@@ -1,8 +1,8 @@
-// G (I-154) One way in. Samuel 2026-12-08: the top tab bar goes; every app opens from the
+// One way in. Samuel 2026-12-08: the top tab bar goes; every app opens from the
 // Dashboard, and the nav pill's home button leads back to it. src/lib/apps.ts is the one registry
 // of the apps: the Dashboard draws a card for each app the person may open, so a new view cannot
 // ship without a way in, and no second menu exists anywhere. Samuel, on the trace: the tiles are
-// compact (icon, title, one count line) in a responsive grid, so many more fit. I-158: they are
+// compact (icon, title, one count line) in a responsive grid, so many more fit. They are
 // bento cards in three sizes, set per app in the registry.
 import { readRoute } from '../src/lib/views';
 import { expect, test } from 'bun:test';
@@ -39,21 +39,21 @@ test('app links, selections and fallback routes resolve through one registry', (
 	).toMatchObject({ v: 'stories', c: 'x' });
 	expect(changes).toEqual(['?v=stories&c=x']);
 });
-/** Views that are not apps: apps.ts names them (I-196), the Dashboard itself, the citizens' game
+/** Views that are not apps: apps.ts names them, the Dashboard itself, the citizens' game
  *  (reached from Citizenship), the onboarding journey (reached from the wait list) and your own
- *  profile (reached from the account menu, I-236). One list, read here, not a copy. */
+ *  profile (reached from the account menu). One list, read here, not a copy. */
 const NOT_APPS: string[] = Object.keys(EXCEPTIONS);
 
 test('no tab bar: the page and its views have no Main nav and no tab buttons', () => {
 	const shown = markup(page);
 	expect(shown).not.toContain('aria-label="Main"');
 	expect(shown).not.toMatch(/class:on=\{view === /);
-	// The header keeps the brand and nothing to navigate with. I-196: it is the shell's top bar.
+	// The header keeps the brand and nothing to navigate with. It is the shell's top bar.
 	const shell = read('src/lib/shell/Shell.svelte');
 	const header = shell.slice(shell.indexOf('<header class="top'), shell.indexOf('</header>'));
 	expect(header).toContain('<Logo ');
 	expect(header).not.toMatch(/<nav\b|<button\b|go\(/);
-	// Only the nav pill is a nav (I-30); no other view draws a second menu.
+	// Only the nav pill is a nav; no other view draws a second menu.
 	for (const f of readdirSync(join(root, 'src/lib')).filter((f) => f.endsWith('.svelte'))) {
 		if (f === 'NavPill.svelte') continue;
 		expect(markup(read(`src/lib/${f}`)), f).not.toMatch(/<nav aria-label="(Main|Apps|Tabs)"/);
@@ -101,7 +101,7 @@ test('the home button always leads to the Dashboard; back still works inside an 
 });
 
 test('each registered app has its card on the grid, sized by the registry', () => {
-	// I-158: the compact uniform tile became a bento card (gates/dashboard-bento.test.ts holds
+	// The compact uniform tile became a bento card (gates/dashboard-bento.test.ts holds
 	// its look and the grid); this gate keeps every app reachable through exactly one card.
 	const shown = markup(read('src/lib/Dashboard.svelte'));
 	const card = shown.slice(shown.indexOf('{#each apps as app'), shown.lastIndexOf('{/each}'));

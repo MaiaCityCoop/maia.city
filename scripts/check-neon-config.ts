@@ -1,4 +1,4 @@
-// I-23: validate neon.ts with Neon's own loader before merge. The schema check runs locally
+// Validate neon.ts with Neon's own loader before merge. The schema check runs locally
 // (no API key, no network): unset secrets are omitted, as in a metadata-only read, so CI
 // needs none of the deploy's env, yet a missing `required`, a bad slug or an unknown key fails.
 import { loadConfigFromFile } from '@neon/config';

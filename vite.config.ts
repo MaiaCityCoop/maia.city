@@ -15,7 +15,7 @@ export default defineConfig({
 			// Static SPA: the backend is the Neon Function, not this host.
 			adapter: adapter({ fallback: '404.html' }),
 			paths: { base },
-			// I-72: an open tab finds a new release within a minute (default: an hour).
+			// An open tab finds a new release within a minute (default: an hour).
 			version: {
 				pollInterval: 60_000,
 				...(process.env.MAIA_COMMIT ? { name: process.env.MAIA_COMMIT } : {})

@@ -1,6 +1,6 @@
-// I-185 (rule 50 of I-175, adapted): every op is exercised by a test. Our tests do not sit beside
+// Every op is exercised by a test. Our tests do not sit beside
 // the code (gates/ and test/ run by hash and by bun test), so "colocated unit tests" becomes: every
-// op of the registry, as surface() in scripts/golden.ts reads it from the code (I-332), is named in
+// op of the registry, as surface() in scripts/golden.ts reads it from the code, is named in
 // quotes by a test under test/, gates/ or e2e/. An op no test runs is an op nobody knows still works.
 // Must be 0.
 import { join } from 'node:path';
@@ -20,6 +20,6 @@ report(
 		.filter((op) => !["'", '"', '`'].some((q) => tests.includes(`${q}${op}${q}`)))
 		.map(
 			(op) =>
-				`${op} is run by no test: call it from a test under test/ or gates/ and check its answer (rule 50, I-175).`
+				`${op} is run by no test: call it from a test under test/ or gates/ and check its answer (rule 50).`
 		)
 );

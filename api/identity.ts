@@ -8,7 +8,7 @@ import { CITIZEN_SQL } from './ops/citizen';
 import { seen } from './ops/member-seen';
 
 export type Role = 'admin' | 'traveler';
-/** I-308: a principal that is no person: in no group (api/access), so it is granted nothing. */
+/** A principal that is no person: in no group (api/access), so it is granted nothing. */
 export type System = 'system';
 export type User = {
 	id: string;
@@ -18,7 +18,7 @@ export type User = {
 	agent: boolean;
 	/**
 	 * Agents only: the OAuth client that acts for the account (e.g. 'Claude Code'), where its name is
-	 * proven: by the person (I-443) or by the server itself (avenMAIA). Access goes by it, so a name
+	 * proven: by the person or by the server itself (avenMAIA). Access goes by it, so a name
 	 * the client merely gave itself never stands here; that one is `label`.
 	 */
 	client?: string | null;
@@ -27,17 +27,17 @@ export type User = {
 	/** Agents only: the MCP session (Mcp-Session-Id) of this request. */
 	session?: string | null;
 	/**
-	 * I-459: avenMAIA's own turn inside live, and what the person wrote in it. Only api/ops/maia.ts
+	 * avenMAIA's own turn inside live, and what the person wrote in it. Only api/ops/maia.ts
 	 * sets it; no token, client name or header can.
 	 */
 	words?: string;
-	/** I-133: a running subscription in this environment. Not a token claim: live cannot know it. */
+	/** A running subscription in this environment. Not a token claim: live cannot know it. */
 	citizen?: boolean;
-	/** I-146: the verified email live's token carries (level 2); null without one. */
+	/** The verified email live's token carries (level 2); null without one. */
 	email?: string | null;
 };
 /**
- * I-410: Bindings are what the caller of app.fetch hands in. Deployed, nobody hands any; a test
+ * Bindings are what the caller of app.fetch hands in. Deployed, nobody hands any; a test
  * passes the key set its CI tokens are signed with.
  */
 export type AppEnv = {
@@ -51,7 +51,7 @@ const jwks = createRemoteJWKSet(new URL(`${config.authUrl}/api/auth/jwks`), {
 const asRole = (v: unknown): Role => (v === 'admin' ? 'admin' : 'traveler');
 
 /**
- * Browser sessions: live's JWT for this environment's app. I-304: only this environment's audience
+ * Browser sessions: live's JWT for this environment's app. Only this environment's audience
  * (config.audience); a token minted for another environment is refused.
  */
 export const resolveUser = (authorization: string | undefined) =>
@@ -62,7 +62,7 @@ export const resolveAgent = (authorization: string | undefined) =>
 	resolve(authorization, config.mcpUrl);
 
 /**
- * I-383: the one check every session and agent token passes. Live's signature by a key of its JWKS,
+ * The one check every session and agent token passes. Live's signature by a key of its JWKS,
  * with the algorithm pinned (Better Auth's jwt plugin signs EdDSA; api/auth.ts sets no other), so
  * alg none, an HMAC signed with a public key or any other algorithm is refused; live's issuer; this
  * audience only; and the time claims (exp, nbf, iat) as jose checks them. Null for anything else.
@@ -114,7 +114,7 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 		        EXISTS (SELECT 1 FROM billing_citizen c WHERE c.user_id = $1 AND ${CITIZEN_SQL('c')}) AS citizen`,
 		[id]
 	);
-	// The live role is the role (I-465); only a localhost run may set its own over it.
+	// The live role is the role; only a localhost run may set its own over it.
 	const role = (config.ownRoles && here?.role) || liveRole;
 	const citizen = !!here?.citizen;
 	return onceAllowed(
@@ -124,9 +124,9 @@ async function resolve(authorization: string | undefined, audience: string): Pro
 }
 
 /**
- * The agent a token acts through: its registered name on live, its client id elsewhere. I-449: an
+ * The agent a token acts through: its registered name on live, its client id elsewhere. an
  * access token outlives Disconnect by up to an hour, so live (the account system) also asks whether
- * the person's approval still stands; null when it does not. I-443: a client picks its own name, so
+ * the person's approval still stands; null when it does not. A client picks its own name, so
  * that is its `label`; it is its `client` too once the person confirmed it (api/agent-names.ts).
  */
 export async function agentClient(

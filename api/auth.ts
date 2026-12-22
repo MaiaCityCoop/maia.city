@@ -35,7 +35,7 @@ export async function accountRole(userId: string): Promise<Role> {
 }
 
 /**
- * I-236: a person may delete their own account, but never the last admin: the city would be left
+ * A person may delete their own account, but never the last admin: the city would be left
  * with nobody to sign a release. account_role goes with the user (ON DELETE CASCADE).
  */
 export async function refuseLastAdmin(user: { id: string }): Promise<void> {
@@ -56,7 +56,7 @@ const MCP_RESOURCES = Object.keys(MCP_ENVIRONMENTS);
 const secret = requiredCredential('auth');
 
 /**
- * I-304: a new session is bound to the environment whose page made it. A passkey sign-in tells it
+ * A new session is bound to the environment whose page made it. A passkey sign-in tells it
  * by the origin the authenticator signed; the hand-off passes 'local' itself. Anything else makes
  * no session.
  */
@@ -72,7 +72,7 @@ function bindSession(session: Record<string, unknown>, body: unknown) {
 	return { data: { ...session, audience } };
 }
 
-/** I-304: a token only ever carries the audience its session was bound to at sign-in. */
+/** A token only ever carries the audience its session was bound to at sign-in. */
 function tokenAudience(session: Record<string, unknown>): string {
 	if (typeof session.audience === 'string' && session.audience.startsWith('maia-city:'))
 		return session.audience;
@@ -93,9 +93,9 @@ export const auth = betterAuth({
 		];
 	},
 	emailAndPassword: { enabled: false },
-	// I-304: the environment a session was made for (see bindSession).
+	// The environment a session was made for (see bindSession).
 	session: { additionalFields: { audience: { type: 'string', required: false, input: false } } },
-	// I-304: a session made on another environment's page may only learn who it is, get its own
+	// A session made on another environment's page may only learn who it is, get its own
 	// token, hand off to localhost and sign out: nothing that acts on the account or grants access.
 	hooks: {
 		before: createAuthMiddleware(async (ctx) => {
@@ -105,9 +105,9 @@ export const auth = betterAuth({
 				throw new APIError('FORBIDDEN', { message: 'session_foreign: sign in on this page' });
 		})
 	},
-	// I-236: the profile page. Deleting needs a session younger than a day (Better Auth's freshAge).
+	// The profile page. Deleting needs a session younger than a day (Better Auth's freshAge).
 	user: { deleteUser: { enabled: true, beforeDelete: refuseLastAdmin } },
-	// I-236: a name typed on the profile page is cleaned like a new account's.
+	// A name typed on the profile page is cleaned like a new account's.
 	databaseHooks: {
 		session: {
 			create: { before: async (session, ctx) => bindSession(session, ctx?.body) }
@@ -140,7 +140,7 @@ export const auth = betterAuth({
 				}
 			}
 		}),
-		// I-146 level 2: the passkey user adds an email on the same account by a code round trip
+		// Level 2: the passkey user adds an email on the same account by a code round trip
 		// (request-email-change, then change-email). No sign-in or sign-up by email.
 		emailOTP({
 			sendVerificationOTP: sendCode,
@@ -149,7 +149,7 @@ export const auth = betterAuth({
 			storeOTP: 'hashed'
 		}),
 		jwt({
-			// I-304: tokens come from /token only, each for its session's audience.
+			// Tokens come from /token only, each for its session's audience.
 			disableSettingJwtHeader: true,
 			jwt: {
 				issuer: config.apiUrl,

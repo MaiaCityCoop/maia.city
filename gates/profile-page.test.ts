@@ -1,10 +1,10 @@
-// G (I-236) Your own profile page. Samuel, 2026-12-09: a link in the account menu to "the actual
+// Your own profile page. Samuel, 2026-12-09: a link in the account menu to "the actual
 // profile page with profile's name and account settings", with "all settings that are available",
 // on "its own page". It has its own address (/profile/) and is drawn in the one app shell, so the
-// nav pill and the shell's top bar stay (I-195, I-196). Everything on it is Better Auth's own
+// nav pill and the shell's top bar stay. Everything on it is Better Auth's own
 // endpoints on the account system (live): name, email (EmailLevel's code round trip), passkeys
 // (list, rename, add, remove), sessions (sign out everywhere) and deleting the account. Typing is
-// confined to one small field component, the only new file G-5 names.
+// confined to one small field component, the only new file the no-inputs rule names.
 import { readRoute } from '../src/lib/views';
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
@@ -56,7 +56,7 @@ test('the page shows the name and every account setting Better Auth offers', () 
 	expect(markup(p)).toMatch(/This deletes your account/);
 });
 
-test('typing lives in one field component; the profile page itself takes no input (G-5)', () => {
+test('typing lives in one field component; the profile page itself takes no input', () => {
 	const field = read('src/lib/RenameField.svelte');
 	expect(field.match(/<input\b/g)).toHaveLength(1);
 	expect(field).toMatch(/maxlength=\{max\}/);

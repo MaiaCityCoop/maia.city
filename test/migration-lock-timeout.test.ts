@@ -1,4 +1,4 @@
-// I-467: a migration that cannot have its tables soon gives up whole, instead of holding up live.
+// A migration that cannot have its tables soon gives up whole, instead of holding up live.
 import { expect, test } from 'bun:test';
 import type pg from 'pg';
 

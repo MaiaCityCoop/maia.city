@@ -1,4 +1,4 @@
-// The app's start (I-18): one boot call for who you are, a remembered profile so a reload
+// The app's start: one boot call for who you are, a remembered profile so a reload
 // paints at once, and the seed store for stored answers. The profile
 // is not a secret (id, name, role); tokens and sealed queries are never stored.
 import { apiJson, type Me } from './api';

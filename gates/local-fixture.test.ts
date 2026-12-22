@@ -1,4 +1,4 @@
-// I-311. Apply the same rule to every tracked test, including future suites.
+// Apply the same rule to every tracked test, including future suites.
 import { expect, test } from 'bun:test';
 import { measure } from '../test/helpers/measure';
 import { useLocal } from '../test/helpers/local';

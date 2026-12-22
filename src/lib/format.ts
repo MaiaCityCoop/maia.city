@@ -1,5 +1,5 @@
-// I-312, I-326: the one formatter of the frontend. Dates, times, durations, hashes, plurals and
-// sizes are written here and nowhere else (G-353 counts the copies). Times read in UTC, so a line
+// The one formatter of the frontend. Dates, times, durations, hashes, plurals and
+// sizes are written here and nowhere else (a gate counts the copies). Times read in UTC, so a line
 // says the same on every screen.
 
 /** "30s", "3h", "2d": how long ago, compact. */
@@ -19,10 +19,6 @@ export const day = (iso: string) => iso.slice(0, 10);
 
 /** "09:05": the time of day of an ISO string. */
 export const clock = (iso: string) => iso.slice(11, 16);
-
-/** "Oct 30": a day in the short form of a list. */
-export const monthDay = (iso: string) =>
-	new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 /** "Friday, October 30, 9:20 AM UTC": a moment written out in full. */
 export const longStamp = (iso: string) =>
@@ -71,7 +67,7 @@ const daysAgo = (iso: string, now: number) =>
 		(Date.parse(new Date(now).toISOString().slice(0, 10)) - Date.parse(iso.slice(0, 10))) / 864e5
 	);
 
-/** I-370: a mail list's time: "12:15" today, "Yesterday", "8 Dec", "8 Dec 2025" in another year. */
+/** A mail list's time: "12:15" today, "Yesterday", "8 Dec", "8 Dec 2025" in another year. */
 export function mailTime(iso: string, now = Date.now()) {
 	const ago = daysAgo(iso, now);
 	if (ago === 0) return clock(iso);
@@ -86,7 +82,7 @@ export function mailTime(iso: string, now = Date.now()) {
 	});
 }
 
-/** I-370: a mail list's day group: "Today", "Yesterday", "Tuesday, 8 December". */
+/** A mail list's day group: "Today", "Yesterday", "Tuesday, 8 December". */
 export function mailDay(iso: string, now = Date.now()) {
 	const ago = daysAgo(iso, now);
 	if (ago === 0) return 'Today';

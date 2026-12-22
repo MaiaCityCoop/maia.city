@@ -1,5 +1,5 @@
 <script lang="ts">
-	// I-370: the inbox's one input (G-5 allows this file by name): a search over the addresses and
+	// The inbox's one input (the no-inputs rule allows this file by name): a search over the addresses and
 	// the subject, run on the server by mail.list. It waits for a pause in typing before it asks.
 	let { onSearch }: { onSearch: (q: string) => void } = $props();
 	let timer: ReturnType<typeof setTimeout> | undefined;

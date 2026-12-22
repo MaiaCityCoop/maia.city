@@ -20,7 +20,7 @@ type App = {
 	sql: (q: string, p?: unknown[]) => Promise<any[]>;
 };
 
-/** Starts a fresh local environment for this file (the one fixture, I-311) acting as Ada's agent. */
+/** Starts a fresh local environment for this file (the one fixture) acting as Ada's agent. */
 export function useApp(tag: string): App {
 	const local = useLocal(`app-${tag}`, { as: ada });
 	return {

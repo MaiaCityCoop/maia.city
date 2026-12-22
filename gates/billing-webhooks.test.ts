@@ -1,10 +1,10 @@
-// G (I-134) Polar's webhooks keep citizenship in sync, and a reconcile heals what they missed.
+// Polar's webhooks keep citizenship in sync, and a reconcile heals what they missed.
 // Against a fake Polar (no network): a webhook counts only with a valid Standard Webhooks
 // signature on the raw body, made with the secret billing.sync stored, within five minutes; each
 // webhook-id applies once; citizenship is recomputed from Polar's customer state (an active or
 // trialing subscription to the citizen product; one cancelled at period end until that end;
 // revoked or ended, none), never from the event's name; other events change nothing; the hourly
-// reconcile (I-267: the billing actor's tick) writes every customer from Polar's state, and a
+// reconcile (the billing actor's tick) writes every customer from Polar's state, and a
 // failed read takes nothing away.
 import { beforeAll, expect, test } from 'bun:test';
 import { createHmac } from 'node:crypto';
@@ -187,7 +187,7 @@ test('the hourly reconcile heals missed events, and a failed read takes nothing 
 	// u-1 cannot be read right now: it stays as it was.
 	failing = new Set(['u-1']);
 	// The engine's pass keeps the billing actor's tick; the next pass handles it.
-	// I-308: each pass stands for a schedule minute later; the job's interval guard is cleared first.
+	// Each pass stands for a schedule minute later; the job's interval guard is cleared first.
 	const pass = async () => {
 		await sql('DELETE FROM job_slot');
 		return app.request('/jobs/actors', { method: 'POST' });

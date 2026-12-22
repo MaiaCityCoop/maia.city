@@ -1,4 +1,4 @@
-// I-374: module and layer boundaries are rules, not ratchets (I-183's rules 3 and 5 of I-175, one
+// Module and layer boundaries are rules, not ratchets (rules 3 and 5, one
 // measure, == 0). Two rows, each finding naming its file, line and what to do instead:
 //   - module: a module is used through its index. Every folder under api is a module except the two
 //     layers, ops (one file per op group, listed by ops/index.ts) and routes (one file per door,
@@ -7,7 +7,7 @@
 //     module's index.ts and import the folder.
 //   - layer: the API is the lowest layer. Counts imports in api of files under src, mods or scripts,
 //     which all build on it. Move the shared code into api (pure code the UI reads too goes in
-//     api/shared, G-246) and let the higher layer import it from there.
+//     api/shared) and let the higher layer import it from there.
 import { dirname, join, normalize } from 'node:path';
 import { files, report, text } from './lib';
 
@@ -43,12 +43,12 @@ for (const path of files('api', 'src', 'scripts', 'mods')) {
 				if (!to) continue;
 				if (isApi && HIGHER.some((h) => to.startsWith(h)))
 					found.push(
-						`layer: ${path}:${i + 1} imports ${to} from a higher layer: move the shared code into api (pure code the UI reads too into api/shared) and import it from there (I-374).`
+						`layer: ${path}:${i + 1} imports ${to} from a higher layer: move the shared code into api (pure code the UI reads too into api/shared) and import it from there.`
 					);
 				const mod = inModule(to);
 				if (!mod || mod.name === own || /^index(\.ts)?$/.test(mod.rest)) continue;
 				found.push(
-					`module: ${path}:${i + 1} reaches into api/${mod.name}/${mod.rest}: export it from api/${mod.name}/index.ts and import the module (I-374).`
+					`module: ${path}:${i + 1} reaches into api/${mod.name}/${mod.rest}: export it from api/${mod.name}/index.ts and import the module.`
 				);
 			}
 		});

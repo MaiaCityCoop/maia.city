@@ -1,8 +1,8 @@
-// I-261: the actor engine's pure core (slice 1 of I-258). An actor kind declares its states, its
+// The actor engine's pure core. An actor kind declares its states, its
 // transitions, the messages it accepts (zod) and the adapters its effects may go through; its handler
 // is pure: (state, message) -> { state, data, effects, send }. This file holds the declarations and
 // checks a handler's answer against them; api/ops/actors.ts commits it (the engine's only database
-// code, G-34), and the outbox (api/ops/forge-outbox.ts) is its only way out.
+// code), and the outbox (api/ops/forge-outbox.ts) is its only way out.
 import * as z from 'zod';
 import { type AdapterName, adapterOf, OUTBOX, type Write } from '../outbox';
 import { type Story, storyFaults } from './story';
@@ -11,7 +11,7 @@ export type { Story } from './story';
 
 /**
  * The ports an effect may go through: each sends its kinds of outbox write under its own budget.
- * I-325: each is declared in its own file under api/outbox/; this is derived from them.
+ * Each is declared in its own file under api/outbox/; this is derived from them.
  */
 const adapters = {} as Record<AdapterName, readonly Write['kind'][]>;
 for (const a of Object.keys(OUTBOX) as AdapterName[])
@@ -45,7 +45,7 @@ export type Message<M extends Messages> = {
 }[keyof M & string];
 
 /**
- * What a handler answers: every field optional (no change, nothing out). I-265: say is what happened,
+ * What a handler answers: every field optional (no change, nothing out). say is what happened,
  * in words: the title of the step's trace record instead of "type: from -> to".
  */
 export type Result<D> = {
@@ -67,12 +67,12 @@ export type Actor<D = unknown, M extends Messages = Messages> = {
 	messages: M;
 	effects: Adapter[];
 	/**
-	 * I-267: periodic work. The engine's schedule keeps one pending `tick` message (key main) due
+	 * Periodic work. The engine's schedule keeps one pending `tick` message (key main) due
 	 * every_s after the last one was handled; it carries the deployed commit, and with deploy it
 	 * comes at once when that commit changes. The actor declares the `tick` message itself.
 	 */
 	tick?: { every_s: number; deploy?: boolean };
-	/** I-369: the flow told as a round trip: who acts, the steps in time order, the loops back. */
+	/** The flow told as a round trip: who acts, the steps in time order, the loops back. */
 	story?: Story;
 	handle: (state: ActorState<D>, message: Message<M>) => Result<D> | void;
 };
@@ -105,7 +105,7 @@ export function registerActor<D, M extends Messages>(a: Actor<D, M>) {
 
 export const actorKind = (kind: string) => registry.get(kind);
 
-/** The declarations as plain data: what the flow view draws and agents read (I-258). */
+/** The declarations as plain data: what the flow view draws and agents read. */
 export const declarations = () =>
 	[...registry.values()].map((a) => ({
 		kind: a.kind,
@@ -121,7 +121,7 @@ export const declarations = () =>
 		story: a.story ?? null
 	}));
 
-/** I-267: the kinds that tick, and how often. */
+/** The kinds that tick, and how often. */
 export const ticking = () =>
 	[...registry.values()].flatMap((a) =>
 		a.tick ? [{ kind: a.kind, every_s: a.tick.every_s, deploy: !!a.tick.deploy }] : []

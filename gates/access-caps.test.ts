@@ -1,7 +1,7 @@
-// G (I-173) Capabilities are the one source of truth for access, and nothing is open by default.
+// Capabilities are the one source of truth for access, and nothing is open by default.
 // What this pins, whatever the engine underneath looks like:
 //   - api/access/capabilities/<area>.json declares every capability and the named groups that hold
-//     it (I-355); api/access/groups.json says what a group includes and which groups a principal is
+//     it; api/access/groups.json says what a group includes and which groups a principal is
 //     in (by role, by the agent client acting, by the CI runner). Nothing else grants anything.
 //   - every op needs exactly one declared capability (its own name unless it names another): an
 //     op whose capability is not declared does not register.

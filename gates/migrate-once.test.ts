@@ -1,4 +1,4 @@
-// I-238: a gate run migrates the database once; every later in-memory startLocal restores a copy of
+// A gate run migrates the database once; every later in-memory startLocal restores a copy of
 // that migrated state instead of replaying every migration (2.1-2.7 s down to about 0.3 s).
 import { afterAll, expect, test } from 'bun:test';
 import { readdir } from 'node:fs/promises';

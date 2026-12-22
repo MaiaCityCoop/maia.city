@@ -1,4 +1,4 @@
-// I-232: images an admin sends to avenMAIA. Each is a blob already stored with blob.put; it is
+// Images an admin sends to avenMAIA. Each is a blob already stored with blob.put; it is
 // kept as an artifact of kind image, named on the message row, and read by the model as a data:
 // URL in the turn it was sent only. Later turns carry a short note in its place.
 import { attach } from './artifacts';

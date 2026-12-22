@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Button from './brand/Button.svelte';
 	import { action } from './data.svelte';
-	// I-236: the one place on the profile page where a person types: a name, for themselves or for
-	// one of their passkeys. G-5 names this file (Samuel, 2026-12-09: rename on the profile page).
+	// The one place on the profile page where a person types: a name, for themselves or for
+	// one of their passkeys. the no-inputs rule names this file (Samuel, 2026-12-09: rename on the profile page).
 
 	let {
 		id,

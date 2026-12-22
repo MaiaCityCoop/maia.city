@@ -1,4 +1,4 @@
-// G (I-189) Identities. Who made something is an identity (a human, an agent or a coop) that speaks
+// Identities. Who made something is an identity (a human, an agent or a coop) that speaks
 // from accounts on any platform (a YouTube channel, an X or Instagram profile, a website, its Maia
 // City account). One rule turns a link into an account (api/shared/accounts.ts); an account belongs to
 // one identity; an artifact points at the account it came from (ref rel 'author'), so clustering
@@ -245,12 +245,12 @@ test('only admins, and avenMAIA for an admin, see or change identities', async (
 		Object.entries(matrix())
 			.filter(([, caps]) => (caps as string[]).includes(cap))
 			.map(([group]) => group);
-	// avenMAIA does what the page asks of her, for an admin only (never more than her person, G-216).
+	// avenMAIA does what the page asks of her, for an admin only (never more than her person).
 	for (const cap of ['identity.list', 'identity.merge', 'identity.link', 'artifact.author'])
 		expect(holders(cap), cap).toEqual(['admin', 'avenmaia']);
 });
 
-test('the Identities page lists every identity with its accounts, read-only (G-5); an artifact names its authors', () => {
+test('the Identities page lists every identity with its accounts, read-only; an artifact names its authors', () => {
 	const page = readFileSync('src/lib/Identities.svelte', 'utf8');
 	expect(page).toContain("op<Identity[]>('identity.list'");
 	expect(page).toContain("op<Full>('identity.get'");

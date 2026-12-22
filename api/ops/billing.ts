@@ -1,4 +1,4 @@
-// I-133 Billing 1: products and the webhook as code. billing.sync runs in next, with the key next
+// Billing: products and the webhook as code. billing.sync runs in next, with the key next
 // holds, when CI asks: Polar's products are made to match api/billing/products.ts, and the
 // webhook is registered. The secret Polar returns stays in this database; no op returns it.
 import type { Polar } from '@polar-sh/sdk/2026-10';
@@ -81,7 +81,7 @@ async function syncProducts(ctx: OpContext, polar: Polar) {
 			interval: w.interval
 		});
 	}
-	// I-244: every product's mirror row in one statement.
+	// Every product's mirror row in one statement.
 	await ctx.db.query(
 		`INSERT INTO billing_product (key, polar_id, name, amount, currency, interval)
 		 SELECT key, polar_id, name, amount, currency, interval FROM jsonb_to_recordset($1::jsonb)
@@ -106,7 +106,7 @@ async function syncProducts(ctx: OpContext, polar: Polar) {
 	return done;
 }
 
-/** Our one endpoint, for every event type; any other endpoint in the org is not ours and goes (I-150). */
+/** Our one endpoint, for every event type; any other endpoint in the org is not ours and goes. */
 async function syncWebhook(ctx: OpContext, polar: Polar) {
 	const url = `${config.apiUrl}/webhooks/polar`;
 	const events = [...WEBHOOK_EVENTS];
@@ -137,7 +137,7 @@ async function syncWebhook(ctx: OpContext, polar: Polar) {
 	return did;
 }
 
-/** For the webhook route (I-134): the secret to check a signature with, never to be shown. */
+/** For the webhook route: the secret to check a signature with, never to be shown. */
 export async function webhookSecret(ctx: OpContext): Promise<string | null> {
 	const [row] = await ctx.db.query<{ secret: string }>(
 		'SELECT secret FROM billing_webhook WHERE url = $1',
@@ -146,7 +146,7 @@ export async function webhookSecret(ctx: OpContext): Promise<string | null> {
 	return row?.secret ?? null;
 }
 
-/** Products and our one webhook, made to match the files; counts only (I-267: the billing actor's sync). */
+/** Products and our one webhook, made to match the files; counts only (the billing actor's sync). */
 export async function sync(ctx: OpContext, polar: Polar) {
 	const products = await syncProducts(ctx, polar);
 	return { ...products, webhook: await syncWebhook(ctx, polar) };

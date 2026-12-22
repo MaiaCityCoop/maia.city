@@ -17,7 +17,7 @@ export default defineConfig({
 	functions: {
 		api: {
 			name: 'Maia City API',
-			// Our own bundle (bun run build:fn): unminified, without a source map (I-153), and the exact
+			// Our own bundle (bun run build:fn): unminified, without a source map, and the exact
 			// file CI's smoke test loads. Run build:fn before neon deploy.
 			source: './dist/fn',
 			bundler: 'none',
@@ -25,23 +25,23 @@ export default defineConfig({
 				// Only the account system (live, the default branch) needs it.
 				BETTER_AUTH_SECRET: { value: process.env.BETTER_AUTH_SECRET, required: 'default-branch' },
 				NEON_REALTIME_SECRET: { value: process.env.NEON_REALTIME_SECRET, required: true },
-				// avenMAIA's attested model (I-29): live only. The key stays the one stored on live's function;
+				// avenMAIA's attested model: live only. The key stays the one stored on live's function;
 				// a deploy never passes it, so it is kept as it is.
 				REDPILL_API_KEY: {
 					value: process.env.REDPILL_API_KEY,
 					required: false,
 					onUndefined: 'skip'
 				},
-				// I-128: Zernio, live only; unset, the API publishes to a fake.
+				// Zernio, live only; unset, the API publishes to a fake.
 				ZERNIO_API_KEY: { value: process.env.ZERNIO_API_KEY, required: 'default-branch' },
-				// I-133: Polar's sandbox, next only.
+				// Polar's sandbox, next only.
 				POLAR_API_KEY: { value: process.env.POLAR_API_KEY, required: false },
 				POLAR_ORGANIZATION_ID: { value: process.env.POLAR_ORGANIZATION_ID, required: false },
 				POLAR_SERVER: { value: process.env.POLAR_SERVER, required: false },
 				ZERNIO_WEBHOOK_SECRET: { value: process.env.ZERNIO_WEBHOOK_SECRET, required: false },
-				// I-169: Supadata transcripts for videos not on our channel; unset, they are kept partial.
+				// Supadata transcripts for videos not on our channel; unset, they are kept partial.
 				SUPADATA_API_KEY: { value: process.env.SUPADATA_API_KEY, required: false },
-				// I-147: the environment's Postmark server token (next sandbox, live production).
+				// The environment's Postmark server token (next sandbox, live production).
 				POSTMARK_SERVER_TOKEN: { value: process.env.POSTMARK_SERVER_TOKEN, required: false },
 				// The commit and API bundle SHA-256 reported by /health.
 				MAIA_COMMIT: { value: process.env.MAIA_COMMIT, required: true },
@@ -52,9 +52,9 @@ export default defineConfig({
 	buckets: {
 		data: { access: 'private' }
 	},
-	// I-335: one trigger per scheduled row of the JOBS table (api/jobs.ts), named by its path's last
-	// part: the actor engine's pass every minute (I-261: the outbox drains there; I-267:
-	// billing's reconcile is an actor tick; I-320: so are the thumbnails).
+	// One trigger per scheduled row of the JOBS table (api/jobs.ts), named by its path's last
+	// part: the actor engine's pass every minute (the outbox drains there;
+	// billing's reconcile is an actor tick; so are the thumbnails).
 	triggers: Object.fromEntries(
 		Object.entries(JOBS).flatMap(([path, job]) =>
 			job.cron

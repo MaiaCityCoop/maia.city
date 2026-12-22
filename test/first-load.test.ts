@@ -1,4 +1,4 @@
-// I-116: the first-load gate counts the scripts a page preloads, not the ones it fetches later.
+// The first-load gate counts the scripts a page preloads, not the ones it fetches later.
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

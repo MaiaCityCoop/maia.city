@@ -1,4 +1,4 @@
-// The outbox's Polar adapter (I-267): billing's only way out (sync, reconcile, a customer's state,
+// The outbox's Polar adapter: billing's only way out (sync, reconcile, a customer's state,
 // invoices), made by the billing actor and sent with the context.
 import type { PolarWrite } from '../ops/billing-events';
 import { adapter } from './adapter';

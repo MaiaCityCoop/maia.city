@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Button from './brand/Button.svelte';
-	// I-263, I-317, I-369: every flow, for admins, drawn from what runs. By default a flow is its
+	// Every flow, for admins, drawn from what runs. By default a flow is its
 	// story: who acts in lanes, the steps in time order, what starts each, the loops back, and the
 	// plumbing as a note on its step (src/lib/flow/story.ts); its summary sits on top. States zooms
 	// in on the actors' machines: triggers, the actor framed with its states, its operation, the

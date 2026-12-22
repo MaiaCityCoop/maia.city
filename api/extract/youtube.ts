@@ -1,4 +1,4 @@
-// I-169: a YouTube video. Metadata and thumbnail from YouTube's oEmbed (no key). The transcript,
+// A YouTube video. Metadata and thumbnail from YouTube's oEmbed (no key). The transcript,
 // in order: Zernio's caption track, which it reads only for videos of a channel connected to
 // Zernio; then Supadata for any public video, where its key is set; else none (partial). We
 // never read YouTube's caption endpoints ourselves: they refuse cloud addresses.
@@ -69,7 +69,7 @@ async function transcriptOf(id: string, ctx: AdapterContext): Promise<Source | n
 	return theirs ? readable(theirs) : null;
 }
 
-/** I-244: the fields of YouTube's oEmbed answer this adapter reads, checked before use. */
+/** The fields of YouTube's oEmbed answer this adapter reads, checked before use. */
 const oEmbed = z.object({
 	title: z.string().optional(),
 	author_name: z.string().optional(),

@@ -1,7 +1,7 @@
-// G (I-128) Content 3: an approved post goes out through Zernio and its state comes back. Only a post
+// Content 3: an approved post goes out through Zernio and its state comes back. Only a post
 // a person approved is sent, keyed by its id so a retry never posts twice; Zernio schedules it;
 // reschedule and cancel go through Zernio; a verified webhook or the reconcile poll sets posted,
-// failed and the live URL, which becomes an artifact the post points at. I-264: the post's state
+// failed and the live URL, which becomes an artifact the post points at. The post's state
 // from approval on is its post actor's, read through stories' one view of posts. ZERNIO_API_KEY reaches the
 // live environment only: everywhere else the publisher is a fake that cannot publish, and nothing
 // here may reach zernio.com. The real client speaks API v2, checked against a stub here.

@@ -1,4 +1,4 @@
-// G (I-249) Every write to an outside service goes through one budgeted outbox in Neon.
+// Every write to an outside service goes through one budgeted outbox in Neon.
 // 2026-12-09, found on live: a loop of writes ran a service into its limit, and for ten minutes
 // every write was refused and lost. Now a write is a row first:
 //   - unsent writes with the same key merge: one delivery, the newest;

@@ -1,4 +1,4 @@
-// I-312, I-326: the one data layer of the frontend. Every view asks live through op (the same ops
+// The one data layer of the frontend. Every view asks live through op (the same ops
 // the MCP offers), reads a query through query() (loading, error, a seed from IndexedDB, polling
 // only while the tab is visible) and runs a change through action (busy, error). What a caught
 // error says is written here once (errorText); a view draws it with <Async> or the global .error.
@@ -16,19 +16,6 @@ export function errorText(e: unknown) {
 export const op = <T>(name: string, input: object = {}) =>
 	apiJson<T>(`/api/op/${name}`, { method: 'POST', body: JSON.stringify(input) });
 
-/**
- * I-198: every row of a paged list op (G-230), in order: asks page after page until a page comes
- * back shorter than the limit. For a view that shows the whole list.
- */
-export async function allPages<T>(name: string, input: object = {}, limit = 500): Promise<T[]> {
-	const rows: T[] = [];
-	for (let offset = 0; ; offset += limit) {
-		const page = await op<T[]>(name, { ...input, limit, cursor: String(offset) });
-		rows.push(...page);
-		if (page.length < limit) return rows;
-	}
-}
-
 export type Query<T> = {
 	/** The last answer; undefined until the first one (or the stored seed) arrives. */
 	readonly value: T | undefined;
@@ -44,7 +31,7 @@ export type Query<T> = {
  * A query a view reads. Call it while a component starts: it fetches at once, again whenever the
  * reactive values fn reads change, and every `every` ms while the tab is visible (and as soon as
  * the tab shows again). With `seed` (a name for the query) the stored answer paints at once from
- * IndexedDB while the fetch runs (I-234), and the fresh answer is stored for the next load.
+ * IndexedDB while the fetch runs, and the fresh answer is stored for the next load.
  */
 export function query<T>(
 	fn: () => Promise<T>,

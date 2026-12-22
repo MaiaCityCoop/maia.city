@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
-	// Who you are, on top of the profile page (I-451). Profile.svelte owns the calls and the rows' look.
+	// Who you are, on top of the profile page. Profile.svelte owns the calls and the rows' look.
 	import type { Role } from './api';
 	import { day } from './format';
 	import { iso, type Account } from './profile-load';

@@ -1,4 +1,4 @@
-// I-307: the one address check for a 'public' service. An address is read as bytes, and an IPv4
+// The one address check for a 'public' service. An address is read as bytes, and an IPv4
 // address carried inside IPv6 (mapped ::ffff:0:0/96, compatible ::/96, NAT64 64:ff9b::/96, 6to4
 // 2002::/16) is judged as the IPv4 address it reaches. egress() asks it for every address it dials
 // (api/services/transport.ts), so no caller has a check of its own.

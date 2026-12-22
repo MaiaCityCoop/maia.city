@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
 	import Button from './brand/Button.svelte';
-	// I-449: one row per agent you approved, on the profile page. Profile.svelte owns the calls and the
+	// One row per agent you approved, on the profile page. Profile.svelte owns the calls and the
 	// rows' look; what a button failed with is said at its row.
 	import { action } from './data.svelte';
 	import { ago, day, short } from './format';

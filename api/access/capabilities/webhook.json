@@ -1,18 +1,18 @@
 {
 	"webhook.polar": {
-		"description": "Applies one verified Polar webhook, once (I-134, I-335)",
+		"description": "Applies one verified Polar webhook, once",
 		"groups": ["webhook-polar"]
 	},
 	"webhook.postmark": {
-		"description": "Applies one verified Postmark outbound event, once (I-148, I-335)",
+		"description": "Applies one verified Postmark outbound event, once",
 		"groups": ["webhook-postmark"]
 	},
 	"webhook.postmark_inbound": {
-		"description": "Stores one verified Postmark inbound mail, once (I-148, I-335)",
+		"description": "Stores one verified Postmark inbound mail, once",
 		"groups": ["webhook-postmark"]
 	},
 	"webhook.zernio": {
-		"description": "Applies one verified Zernio post event, once (I-128, I-335)",
+		"description": "Applies one verified Zernio post event, once",
 		"groups": ["webhook-zernio"]
 	}
 }

@@ -1,4 +1,4 @@
-// G (I-177) Members on a phone, an invite that says why not, admins may self-invite, passkeys
+// Members on a phone, an invite that says why not, admins may self-invite, passkeys
 // named after the person. Seen 2026-12-09 on next.maia.city (iPhone): the Members table split
 // words ('Lev el', 'admi n') and stood the Invite button vertical; Bobo's Invite was disabled with
 // the reason only in a tooltip a phone never shows; nobody could invite the only admin (no citizen

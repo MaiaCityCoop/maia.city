@@ -1,4 +1,4 @@
-// I-199: the Neon half of the adapter contract runs whole. The measure finds a skipped contract test
+// The Neon half of the adapter contract runs whole. The measure finds a skipped contract test
 // and a CONTRACT_TARGET=neon step without the object-storage keys on a throwaway tree, and passes
 // the shape the deploy job uses.
 import { expect, test } from 'bun:test';

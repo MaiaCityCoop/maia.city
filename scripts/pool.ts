@@ -1,4 +1,4 @@
-// I-66: lanes run side by side. inParallel runs f over items with at most `limit` in
+// Lanes run side by side. inParallel runs f over items with at most `limit` in
 // flight and returns the results in the items' order, whatever order they finish in. f also gets
 // its lane (0 to limit - 1): no two calls in flight share one.
 export async function inParallel<T, R>(

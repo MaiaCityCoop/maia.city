@@ -1,6 +1,6 @@
 <script lang="ts">
-	// I-127: the Stories view (named so in I-139), read only but for approving. Stories run through the columns of
-	// their least advanced post (I-125); agents draft through MCP, a person approves on a story's
+	// The Stories view, read only but for approving. Stories run through the columns of
+	// their least advanced post; agents draft through MCP, a person approves on a story's
 	// page. Loaded as its own chunk when opened.
 	import { op, query } from './data.svelte';
 	import { ago } from './format';

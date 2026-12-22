@@ -1,4 +1,4 @@
-// I-121: what the chat says when a turn fails: one plain sentence, never a route or a code, and
+// What the chat says when a turn fails: one plain sentence, never a route or a code, and
 // whether the typed message is put back to be sent again.
 const SAID: Record<string, { text: string; keep: boolean }> = {
 	ai_busy: {

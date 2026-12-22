@@ -1,4 +1,4 @@
-// I-198: the one way a list op pages (rule 11 of I-175, G-230). An op that returns a collection takes
+// The one way a list op pages (rule 11). An op that returns a collection takes
 // limit (how many, with a default and a ceiling) and cursor (where to start: the offset of the next
 // row, as a string). Its answer keeps its shape; a page shorter than limit is the last one, so a
 // caller pages by asking again with cursor = String(offset + limit) until a short page comes back.

@@ -1,4 +1,4 @@
-// I-184 (rule 37 of I-175): every control has a name a screen reader can say. Parses each .svelte in
+// Every control has a name a screen reader can say. Parses each .svelte in
 // src and counts every <button>, <a href> and element with role="button" or role="link" that has no
 // aria-label, aria-labelledby or title and no text inside it (text, an {expression}, or a component
 // other than Icon and Logo, which only draw). Give it aria-label, or words. Must be 0.

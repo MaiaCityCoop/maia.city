@@ -8,7 +8,7 @@ import { audienceFor, isLocalOrigin } from './audience';
  * Local dev sign-in: passkeys are bound to the GitHub Pages site, so localhost
  * borrows the account. The live site (signed in) asks for a one-time code (60 s,
  * single use) for a localhost origin; localhost redeems it for a session bound to
- * the local audience (I-304): it signs localhost in, never live.
+ * the local audience: it signs localhost in, never live.
  */
 export const handoff = () =>
 	({
@@ -43,7 +43,7 @@ export const handoff = () =>
 						throw new APIError('UNAUTHORIZED', { message: 'Hand-off code expired' });
 					const user = await ctx.context.internalAdapter.findUserById(v.value);
 					if (!user) throw new APIError('UNAUTHORIZED', { message: 'Unknown account' });
-					// I-304: localhost gets a local session; it can never mint a token for live.
+					// Localhost gets a local session; it can never mint a token for live.
 					const session = await ctx.context.internalAdapter.createSession(user.id, false, {
 						audience: audienceFor('localhost')
 					});

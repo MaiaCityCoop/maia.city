@@ -1,5 +1,5 @@
-// I-127: what the Stories view shows, apart from how it is drawn. The board and a story's page
-// read content.stories and content.story (I-126's contract); the types and columns come from
+// What the Stories view shows, apart from how it is drawn. The board and a story's page
+// read content.stories and content.story; the types and columns come from
 // content.ts, so nothing here decides where a story sits.
 import { COLUMNS, type PostContent, type PostState } from '../../api/shared';
 
@@ -88,9 +88,4 @@ export function preview(p: Pick<Post, 'content'>): string {
 	const m = c.media?.[0];
 	if (m) return `${m.kind === 'video' ? 'Video' : 'Image'}${m.alt ? `: ${m.alt}` : ''}`;
 	return '(empty)';
-}
-
-/** ?v=stories&c=<story id>: the open story (an old ?v=content link reads the same, I-139). */
-export function readStoriesRoute(search: string): { story: string | null } {
-	return { story: new URLSearchParams(search).get('c') };
 }

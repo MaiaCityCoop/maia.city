@@ -1,4 +1,4 @@
-// The text of avenMAIA's answer as the chat shows it (I-46): models often open a round with
+// The text of avenMAIA's answer as the chat shows it: models often open a round with
 // blank lines, and the bubble is white-space: pre-wrap, so those lines would show as space.
 
 /** A message without its leading and trailing blank lines; inner lines and indentation stay. */

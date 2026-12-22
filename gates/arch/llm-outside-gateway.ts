@@ -1,4 +1,4 @@
-// I-182 (rule 52 of I-175): api/ai.ts is the only file that talks to a model, and ask() the only
+// api/ai.ts is the only file that talks to a model, and ask() the only
 // way to chat. Counts, in api, scripts, mods and src outside api/ai.ts: OpenAI-style client calls
 // (chat.completions, embeddings.create, audio.transcriptions), model endpoint paths
 // (/chat/completions, /embeddings, /audio/transcriptions), an attested connection of its own
@@ -22,7 +22,7 @@ for (const path of files('api', 'scripts', 'mods', 'src')) {
 	for (const [re, what] of SHAPES)
 		for (const m of src.matchAll(re)) {
 			found.push(
-				`${path}:${src.slice(0, m.index).split('\n').length} makes ${what} outside api/ai.ts: use ask() or the gateway functions of api/ai.ts (rule 52, I-182).`
+				`${path}:${src.slice(0, m.index).split('\n').length} makes ${what} outside api/ai.ts: use ask() or the gateway functions of api/ai.ts (rule 52).`
 			);
 		}
 }

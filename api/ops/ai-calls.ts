@@ -1,4 +1,4 @@
-// I-182 (rule 59 of I-175): every model call's cost and latency, one ai_call row each. ask()
+// Every model call's cost and latency, one ai_call row each. ask()
 // (api/ai.ts) hands each call here; it runs with the environment's own database.
 import type { Database } from '../adapters';
 import type { AiCall } from '../ai';

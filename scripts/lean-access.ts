@@ -1,4 +1,4 @@
-// I-349: writes gates/proofs/lean/Ladder/AccessData.lean from api/access (capabilities/*.json and groups.json), the
+// Writes gates/proofs/lean/Ladder/AccessData.lean from api/access (capabilities/*.json and groups.json), the
 // files the Lean model of authorize (gates/proofs/lean/Ladder/Access.lean) is proved on. Names become indexes.
 // It also writes the TypeScript authorize's answer for every principal kind and capability, which
 // the Lean proof agrees_with_typescript holds the model to: the differential test, checked by the

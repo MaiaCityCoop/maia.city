@@ -1,4 +1,4 @@
-// I-355: every capability is declared in the file of its area (the name before its first dot),
+// Every capability is declared in the file of its area (the name before its first dot),
 // with the groups that hold it, so adding one touches that one file. The API ships as one bundle,
 // so the areas are imported here statically; this file names areas, never a capability.
 // gates/access-per-file.test.ts holds it to the folder: no area missed, none invented.

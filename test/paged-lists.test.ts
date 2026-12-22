@@ -1,4 +1,4 @@
-// I-198: every list op pages. A page holds at most limit rows; asking again from the cursor gives the
+// Every list op pages. A page holds at most limit rows; asking again from the cursor gives the
 // next rows, none skipped or repeated; a page shorter than limit is the last; a limit above the
 // op's ceiling is refused; and no collection op in the golden surface is left without a limit.
 import { scannerCount } from './helpers/measure';
@@ -60,7 +60,7 @@ test('maia.history pages from the newest message back, each page shown oldest fi
 	expect(before.messages.map((m) => m.content)).toEqual(['message 2', 'message 3']);
 });
 
-test('the golden surface has no collection op without a limit (G-230 reads 0)', () => {
+test('the golden surface has no collection op without a limit', () => {
 	const r = Bun.spawnSync(['bun', 'gates/arch/unpaged-lists.ts'], {
 		cwd: resolve(import.meta.dir, '..')
 	});

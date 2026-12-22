@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
-	// I-329 (I-312): the one card of the OAuth sign-in pages (login, consent): the page's own title
-	// and content (the h1 stays in the route, I-196), then the error of its action, drawn once.
+	// The one card of the OAuth sign-in pages (login, consent): the page's own title
+	// and content (the h1 stays in the route), then the error of its action, drawn once.
 	import type { Snippet } from 'svelte';
 
 	let { error = null, children }: { error?: string | null; children: Snippet } = $props();

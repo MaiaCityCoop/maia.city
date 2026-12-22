@@ -1,5 +1,5 @@
 // The one Markdown renderer for text agents write (goals, research, trace, descriptions). Raw HTML
-// in it is shown as text, never run; only http(s) links survive. I-118: a line break the agent
+// in it is shown as text, never run; only http(s) links survive. A line break the agent
 // wrote stays one, so a Touches list is one file per line.
 import { Marked } from 'marked';
 

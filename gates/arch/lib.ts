@@ -1,4 +1,4 @@
-// I-311 (slice I-330): the one way a measure in gates/arch reads the repository. Files are listed
+// The one way a measure in gates/arch reads the repository. Files are listed
 // once, from what git tracks (the gates workspace also holds sources written from live, which no
 // measure counts), each file is read once, and a measure prints its findings and count through
 // report(). Not a gate by itself. A throwaway tree outside git (a measure's own test) is walked.

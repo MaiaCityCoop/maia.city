@@ -1,4 +1,4 @@
-// I-210: TLC checks the TLA+ models in gates/proofs/models/ (the actor engine and its outbox).
+// TLC checks the TLA+ models in gates/proofs/models/ (the actor engine and its outbox).
 // Each check names a spec, a config and what TLC must say: no error, or (for a config that states a
 // promise the code does not keep) the one invariant it must find violated, so a model that stops
 // reaching that case is caught too. TLC is one pinned jar, fetched once into a cache (CI keeps the

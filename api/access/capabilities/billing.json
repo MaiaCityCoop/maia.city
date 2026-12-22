@@ -10,7 +10,7 @@
 		"groups": ["traveler"]
 	},
 	"billing.checkout": {
-		"description": "Become a citizen (I-146",
+		"description": "Become a citizen",
 		"offered": false,
 		"groups": ["traveler"]
 	},

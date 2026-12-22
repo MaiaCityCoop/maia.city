@@ -60,7 +60,7 @@ async function authFetch(path: string, init: RequestInit = {}): Promise<Response
 export const authClient = createAuthClient({
 	baseURL: `${AUTH_URL}/api/auth`,
 	// oauthProviderClient: on /login/ and /consent/ it attaches the signed OAuth request to calls.
-	// emailOTPClient (I-146): level 2 adds a verified email to the passkey account by a code.
+	// emailOTPClient: level 2 adds a verified email to the passkey account by a code.
 	plugins: [passkeyClient(), oauthProviderClient(), emailOTPClient()],
 	fetchOptions: {
 		credentials: 'omit',
@@ -73,11 +73,11 @@ export const authClient = createAuthClient({
 
 /** Short-lived JWT from the account system, proving who you are to any environment. */
 let cached: { token: string; exp: number } | null = null;
-/** I-159: ops that start together share one token request (the account system rate-limits it). */
+/** Ops that start together share one token request (the account system rate-limits it). */
 let pending: Promise<string | null> | null = null;
 async function fetchToken(): Promise<string | null> {
 	const res = await authFetch('/api/auth/token');
-	// I-304: a session made before tokens were bound to one environment, or for another one, mints
+	// A session made before tokens were bound to one environment, or for another one, mints
 	// nothing: drop it so the next sign-in makes one for this page.
 	if (res.status === 401 || res.status === 403) localStorage.removeItem(JAR_KEY);
 	if (!res.ok) return null;
@@ -91,7 +91,7 @@ function token(): Promise<string | null> {
 	return pending;
 }
 
-/** I-146: the next token is fetched anew, so it carries what just changed (a verified email). */
+/** The next token is fetched anew, so it carries what just changed (a verified email). */
 export function refreshToken() {
 	cached = null;
 	pending = null;
@@ -108,7 +108,7 @@ export async function signInWithPasskey() {
 }
 
 /**
- * I-314: the one step-up for Better Auth's sensitive endpoints (the session list, deleting the
+ * The one step-up for Better Auth's sensitive endpoints (the session list, deleting the
  * account), which want a session younger than freshAge. A passkey sign-in makes a new, fresh
  * session for the same person; the caller then retries only what was refused. Freshness itself
  * stays required on the account system.
@@ -150,7 +150,7 @@ export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<
 }
 
 /**
- * Runs one op through the streaming route (I-33): onEvent sees each event as it arrives; resolves
+ * Runs one op through the streaming route: onEvent sees each event as it arrives; resolves
  * with the op's result. Throws ApiError 'stream_unavailable' only when the stream never opened
  * (nothing ran, so the caller may fall back to the plain op); any later failure carries its code.
  */

@@ -1,11 +1,11 @@
-// I-173: who may do what has one source and one enforcement point. capabilities/<area>.json declares
-// every capability and the groups that hold it (I-355: one file per area, so adding one touches
+// Who may do what has one source and one enforcement point. capabilities/<area>.json declares
+// every capability and the groups that hold it (one file per area, so adding one touches
 // one file); groups.json says which groups a principal is in, from facts about it (its role, the
 // agent client acting for it), and what a group includes. Nothing is
 // granted by default: a capability no group holds is refused, and so is one nobody declared.
 // Every op needs one declared capability (its own name unless it names another); other checks
 // (MCP, the board's live queries) name theirs. Nothing outside this folder decides access
-// (G-206 counts every role, agent or op-list check elsewhere, and must read 0).
+//  (a gate counts every role, agent or op-list check elsewhere, and must read 0).
 import type { User } from '../identity';
 import { OpError, type Op } from '../ops/registry';
 import { AREAS } from './capabilities';
@@ -13,12 +13,12 @@ import groupsJson from './groups.json';
 
 export type Capability = {
 	description: string;
-	/** I-355: the groups that hold it (their includers hold it too). */
+	/** The groups that hold it (their includers hold it too). */
 	groups: string[];
 	/** Never for an agent, whoever it acts for (a release signature, a post approval). */
 	humanOnly?: boolean;
 	/**
-	 * I-305: grants access (a role). Human-only whatever humanOnly says, and the op asks the person
+	 * Grants access (a role). Human-only whatever humanOnly says, and the op asks the person
 	 * for a fresh passkey step-up where the environment holds passkeys (api/ops/passkey.ts).
 	 */
 	grantsAccess?: boolean;
@@ -35,7 +35,7 @@ type Group = { description: string; agent?: boolean; includes?: string[] };
 type Groups = {
 	roles: Record<string, string[]>;
 	clients: Record<string, string[]>;
-	/** I-335: each system principal (a webhook, the schedule) by its id, and its own groups. */
+	/** Each system principal (a webhook, the schedule) by its id, and its own groups. */
 	systems: Record<string, string[]>;
 	groups: Record<string, Group>;
 };
@@ -98,13 +98,13 @@ const holds = (groups: string[], capability: string) =>
 const clientIs = (client: string | null | undefined, name: string) =>
 	new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(client ?? '');
 
-/** Never for an agent: human-only, or it grants access (I-305). */
+/** Never for an agent: human-only, or it grants access. */
 const peopleOnly = (spec: Capability) => !!(spec.humanOnly || spec.grantsAccess);
 
-/** True when a capability grants access, so its op asks for a passkey step-up (I-305). */
+/** True when a capability grants access, so its op asks for a passkey step-up. */
 export const grantsAccess = (capability: string) => !!CAPS[capability]?.grantsAccess;
 
-/** I-335: true for a system principal (a webhook, the schedule), for the observed log line. */
+/** True for a system principal (a webhook, the schedule), for the observed log line. */
 export const isSystem = (user: User) => user.role === 'system';
 
 /** True for an agent, a fact about the principal for behaviour that is not access (a recall). */
@@ -164,7 +164,7 @@ export function checkOp<O extends Op>(op: O): O & { capability: string } {
 	return { ...op, capability };
 }
 
-/** I-349: groups.json as it is, for the Lean model's generator (scripts/lean-access.ts). */
+/** groups.json as it is, for the Lean model's generator (scripts/lean-access.ts). */
 export const accessGroups = (): Readonly<Groups> => SPEC;
 
 /** The effective grants, group by capability: test/golden/access/<capability>.json, turned around. */

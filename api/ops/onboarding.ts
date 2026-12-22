@@ -1,4 +1,4 @@
-// I-146 Onboarding: where a person stands (levelOf), invites and the village. A passkey makes a
+// Onboarding: where a person stands (levelOf), invites and the village. A passkey makes a
 // traveler (level 1); a verified email from live's token is level 2; level 3 is invite only, from
 // a citizen or an admin, and is redeemed through billing.checkout within 24 h; a citizen joins a
 // village (a mock with one village). Inviting is an op, so agents invite through MCP; the UI has
@@ -38,7 +38,7 @@ export async function requireRedeemable(
 	return { email: ctx.user.email, invite: invite.id };
 }
 
-/** I-159: the one citizen rule (api/ops/citizen.ts). */
+/** The one citizen rule (api/ops/citizen.ts). */
 async function isCitizen(ctx: OpContext, userId: string) {
 	const rows = await ctx.db.query(
 		`SELECT 1 FROM billing_citizen c WHERE c.user_id = $1 AND ${CITIZEN_SQL('c')}`,
@@ -110,7 +110,7 @@ export const onboardingOps = [
 		name: 'onboarding.status',
 		kind: 'query',
 		description:
-			'Where you stand in Maia City (I-146): level 1 traveler (passkey), level 2 (verified email), level 3 invited (an invite younger than 24 h), citizen, villager; what comes next, your invite and the villages.',
+			'Where you stand in Maia City: level 1 traveler (passkey), level 2 (verified email), level 3 invited (an invite younger than 24 h), citizen, villager; what comes next, your invite and the villages.',
 		input: z.object({}),
 		run: (ctx) => status(ctx)
 	}),
@@ -118,7 +118,7 @@ export const onboardingOps = [
 		name: 'onboarding.invite',
 		kind: 'mutation',
 		description:
-			'Invite a person to level 3 (citizens and admins): by their user id or their email. They get a mail and have 24 hours to become a citizen through the checkout. Only an admin may invite themselves (I-177); anyone else gets not_yourself.',
+			'Invite a person to level 3 (citizens and admins): by their user id or their email. They get a mail and have 24 hours to become a citizen through the checkout. Only an admin may invite themselves; anyone else gets not_yourself.',
 		input: z
 			.object({ user: z.string().min(1).max(200).optional(), email: z.email().max(320).optional() })
 			.refine((i) => !!i.user !== !!i.email, 'give user or email'),
@@ -128,14 +128,14 @@ export const onboardingOps = [
 				!(await isCitizen(ctx, ctx.user.id))
 			)
 				throw new OpError(403, 'not_allowed');
-			// I-159: admins go through the same onboarding. I-177: an admin may invite themselves
+			// Admins go through the same onboarding. An admin may invite themselves
 			// (with one admin and no citizen, nobody else could); then the same checkout as anyone.
 			const own = ctx.user.email?.toLowerCase();
 			const self = i.user === ctx.user.id || (!!own && i.email?.toLowerCase() === own);
 			if (self && !may(ctx.user, 'onboarding.invite.self')) throw new OpError(400, 'not_yourself');
 			let to = i.email?.toLowerCase() ?? null;
 			if (i.user) {
-				// I-165: on live an account may never have called this API; its verified email is live's.
+				// On live an account may never have called this API; its verified email is live's.
 				const email = await emailOf(ctx, i.user);
 				if (!email) throw new OpError(400, 'no_email');
 				to = email;

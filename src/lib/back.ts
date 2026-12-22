@@ -1,4 +1,4 @@
-// I-119: where the back button of each detail view leads, as its accessible name.
+// Where the back button of each detail view leads, as its accessible name.
 export const BACK = {
 	artifacts: 'Back to Artifacts',
 	stories: 'Back to Stories',

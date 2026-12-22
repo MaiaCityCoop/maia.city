@@ -1,4 +1,4 @@
-// G (I-27) Guard clauses: counts control blocks (if, for, while, switch, try) nested deeper
+// Guard clauses: counts control blocks (if, for, while, switch, try) nested deeper
 // than 3 inside one function in api/, src/ and scripts/. Deal with bad cases first, return early.
 import { files, text } from './lib';
 import ts from 'typescript';

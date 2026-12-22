@@ -1,4 +1,4 @@
-// G (I-335) One door: webhooks and jobs are ops run through runOp by declared system principals.
+// One door: webhooks and jobs are ops run through runOp by declared system principals.
 // Authorization, input parsing and the observed log line happen at one door, or some entry skips
 // them. So: an op context is built only in api/ops/index.ts; a system principal is built only there,
 // and every one it builds is declared in api/access/groups.json (systems), in its own groups; each

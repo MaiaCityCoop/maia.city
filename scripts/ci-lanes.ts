@@ -1,4 +1,4 @@
-// I-66: CI's independent checks run side by side in the one required job 'ci'. Each lane is a
+// CI's independent checks run side by side in the one required job 'ci'. Each lane is a
 // list of package scripts run in order; lanes run in parallel and every lane must pass. Output is
 // printed per lane when it ends, so logs do not interleave. Nothing is skipped: the same checks
 // as before, only not one after another.

@@ -1,4 +1,4 @@
-// G (I-27) Every query and mutation is an op: counts database calls (.query( / pool.) outside
+// Every query and mutation is an op: counts database calls (.query( / pool.) outside
 // api/ops/, api/adapters/, api/migrations.ts.
 import { files, text } from './lib';
 const ALLOWED = [/^api\/ops\//, /^api\/adapters\//, /^api\/migrations\.ts$/];

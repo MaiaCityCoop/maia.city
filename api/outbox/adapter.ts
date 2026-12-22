@@ -1,4 +1,4 @@
-// I-325 (slice of I-309): an outbox adapter is one file that owns everything about its writes:
+// An outbox adapter is one file that owns everything about its writes:
 // each kind's write type, the key that merges unsent duplicates and how it is delivered, plus the
 // adapter's budget and whether this environment can reach its service. The engine
 // (api/ops/forge-outbox.ts) and the actor core derive from these files and name no kind, so a new
@@ -13,7 +13,7 @@ export type Budget = { perMinute: number; perHour: number };
 /** One kind of write: what makes two unsent writes one, and how it is sent. */
 export type Kind<W> = {
 	key: (w: W) => string;
-	/** An object it answers rides on the reply to the actor that asked (I-262). */
+	/** An object it answers rides on the reply to the actor that asked. */
 	deliver: (ctx: OpContext, w: W, rowId: string) => Promise<unknown>;
 };
 

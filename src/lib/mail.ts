@@ -1,4 +1,4 @@
-// I-370: what the inbox shows about a mail at a glance: its day group, the other party's initial,
+// What the inbox shows about a mail at a glance: its day group, the other party's initial,
 // and its status only when it is not the normal one. Times are format.ts's (mailTime, mailDay).
 import { mailDay } from './format';
 

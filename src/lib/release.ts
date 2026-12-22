@@ -1,4 +1,4 @@
-// I-72: when an open tab switches to a new release. SvelteKit detects the new version
+// When an open tab switches to a new release. SvelteKit detects the new version
 // (`updated.current` from $app/state); this is only the rule for when to load it, so a tab never
 // shows an old board for long and nobody loses what they are typing.
 

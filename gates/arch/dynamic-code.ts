@@ -1,4 +1,4 @@
-// I-178 (rule 23 of I-175), rebuilt on the parse of the code by I-385: no code is built from text at
+// (rule 23): no code is built from text at
 // run time. Counts, in api, src, scripts, mods and db (tests left out):
 //   - every reference to eval or Function, however reached: globalThis.eval, window['eval'],
 //     (0, eval)(...), const e = eval, a destructured { Function } = globalThis, Function(name);
@@ -32,7 +32,7 @@ for (const path of files('api', 'src', 'scripts', 'mods', 'db')) {
 	const p = parse(path);
 	const hit = (n: ts.Node, what: string) =>
 		found.push(
-			`${path}:${p.line(n)} ${what} runs text as code: call a function instead (rule 23, I-175).`
+			`${path}:${p.line(n)} ${what} runs text as code: call a function instead (rule 23).`
 		);
 	for (const r of refs(p)) {
 		const up = r.node.parent;

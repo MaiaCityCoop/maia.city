@@ -1,4 +1,4 @@
-// I-249: the one outbox. Every write to an outside service is a row here first; a drain sends what
+// The one outbox. Every write to an outside service is a row here first; a drain sends what
 // waits, each adapter (api/outbox) under its own budget. Unrecognized rows stay for reconciliation.
 import {
 	type AdapterName,
@@ -20,7 +20,7 @@ type Service = AdapterName;
 const LEASE_S = 60;
 /** The longest wait before a failed write is tried again. */
 const MAX_BACKOFF_S = 15 * 60;
-/** I-402: how long a refused write parks before it is tried again (a permission granted meanwhile). */
+/** How long a refused write parks before it is tried again (a permission granted meanwhile). */
 const PARK_S = 60 * 60;
 
 /** sent: the service has it; queued: it waits in the outbox; none: not recorded. */
@@ -54,7 +54,7 @@ async function unreachable(ctx: OpContext, writes: Write[]) {
 	return out;
 }
 
-// I-451: only live answers for delivery. There a write nothing can send is an error. Elsewhere
+// Only live answers for delivery. There a write nothing can send is an error. Elsewhere
 // (tests, next) it is left out.
 const refusal = (ctx: OpContext, out: Service[]) =>
 	out.length && ctx.env === 'live'
@@ -77,7 +77,7 @@ const budgetOf = async (s: Service) => {
 };
 
 /**
- * Who an effect's answer goes to: an actor instance and the message type it comes back as. I-275:
+ * Who an effect's answer goes to: an actor instance and the message type it comes back as.
  * with the message that emitted the effect (cause) and its trip's correlation, so the answer stays
  * on that trip.
  */
@@ -164,7 +164,7 @@ const answerOf = (r: unknown) =>
 
 /**
  * Sends the taken rows one by one. When the service says slow down, the rest of the batch waits too
- * instead of asking again at once; a refused row parks and the next is sent (I-402).
+ * instead of asking again at once; a refused row parks and the next is sent.
  */
 async function deliverAll(ctx: OpContext, rows: Row[]) {
 	const sent: Delivered[] = [];
@@ -212,8 +212,8 @@ async function deliverAll(ctx: OpContext, rows: Row[]) {
 
 /**
  * What a drain did, in two statements. A sent row whose body changed on the way (a newer write
- * merged in) stays unsent: it goes next. A sent row an actor is waiting on answers it with a message
- * (I-261). A failed row waits its backoff; one that only waited behind a refusal keeps its attempt
+ * merged in) stays unsent: it goes next. A sent row an actor is waiting on answers it with a message.
+ * A failed row waits its backoff; one that only waited behind a refusal keeps its attempt
  * count.
  */
 async function record(ctx: OpContext, sent: Delivered[], failed: Failed[]) {

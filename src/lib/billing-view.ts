@@ -1,4 +1,4 @@
-// I-135: what the Membership view shows and offers, apart from how it is drawn. The answers come
+// What the Membership view shows and offers, apart from how it is drawn. The answers come
 // from the billing.* self-serve ops; nothing here talks to Polar.
 import { day } from './format';
 
@@ -53,7 +53,7 @@ export type Action =
 	| { kind: 'cancel' }
 	| { kind: 'resume' }
 	| { kind: 'change'; plan: Plan };
-/** I-159: subscribing is offered only at level 3, while an invite holds (Step.canPay). */
+/** Subscribing is offered only at level 3, while an invite holds (Step.canPay). */
 export function actions(m: Membership, canPay: boolean): Action[] {
 	const s = m.subscription;
 	if (!m.citizen)
@@ -71,7 +71,7 @@ export function actions(m: Membership, canPay: boolean): Action[] {
 export const orderLine = (o: Order) =>
 	`${day(o.created_at)} · ${o.product} · ${money(o.amount, o.currency)} · ${o.status.replace(/_/g, ' ')}`;
 
-/** Where a person stands in the onboarding, as onboarding.status answers (I-146). */
+/** Where a person stands in the onboarding, as onboarding.status answers. */
 export type Onboarding = {
 	level: 1 | 2 | 3;
 	stage: 'traveler' | 'verified' | 'invited' | 'citizen' | 'villager';
@@ -80,7 +80,7 @@ export type Onboarding = {
 export type Step = { level: 1 | 2 | 3; text: string; canPay: boolean };
 
 /**
- * I-159: the one next step for someone who is not a citizen yet, and whether they may pay now:
+ * The one next step for someone who is not a citizen yet, and whether they may pay now:
  * only at level 3 with an invite that still holds. Null for a citizen.
  */
 export function nextStep(o: Onboarding, now: Date): Step | null {

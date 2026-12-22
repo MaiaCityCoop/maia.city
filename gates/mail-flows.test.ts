@@ -1,11 +1,11 @@
-// G (I-149) Automations: every mail flow, drawn from the registry the mail module sends from.
+// Automations: every mail flow, drawn from the registry the mail module sends from.
 // Decided with Samuel 2026-12-08: flows are code (api/mail/flows.ts: trigger, conditions, delay,
 // template, stream, sample values) and the mail module sends only through them, so the admin
 // Automations view can never drift from what runs. Every template is reached by a flow and
-// renders with its flow's sample values; each flow shows its numbers from mail_message (I-148);
-// only admins read it; the view is read-only and its own chunk; since I-154 it is an admins' app
-// in src/lib/apps.ts; since I-263 the mail flows are in the Flows view. Since I-262 each flow is an
-// actor and its numbers come from its instances' states; since I-317 it is drawn on the flow canvas
+// renders with its flow's sample values; each flow shows its numbers from mail_message;
+// only admins read it; the view is read-only and its own chunk; it is an admins' app
+// in src/lib/apps.ts; the mail flows are in the Flows view. Each flow is an
+// actor and its numbers come from its instances' states; it is drawn on the flow canvas
 // like every actor, and its inspector shows the mail.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -39,7 +39,7 @@ test('every template is reached by a flow and renders with its sample values', (
 
 test('mail.flows shows every flow with its mail and its numbers; only admins read it', async () => {
 	await expect(run('mail.flows', {}, tom)).rejects.toMatchObject({ status: 403 });
-	// I-262: a mail's state lives in its flow's actor (kind mail.<flow>, one instance per mail).
+	// A mail's state lives in its flow's actor (kind mail.<flow>, one instance per mail).
 	const out = (flow: string, state: string, at: string) =>
 		sql(
 			`INSERT INTO actor (kind, key, state, created_at) VALUES ('mail.' || $1, gen_random_uuid()::text, $2, $3)`,
@@ -75,8 +75,8 @@ test('mail.flows shows every flow with its mail and its numbers; only admins rea
 
 test('the mail flows are drawn in the Flows view, the admins’, read-only, its own chunk', async () => {
 	const page = read('src/routes/+page.svelte');
-	// I-154: no tab bar; Flows is an admins' app in the registry, opened from its Dashboard tile.
-	// I-263: the Flows view replaced Automations. I-317: a mail flow is an actor on its canvas.
+	// No tab bar; Flows is an admins' app in the registry, opened from its Dashboard tile.
+	// The Flows view replaced Automations. A mail flow is an actor on its canvas.
 	const { appsFor } = await import('../src/lib/apps');
 	expect(appsFor('admin').find((a) => a.view === 'flows')?.title).toBe('Flows');
 	expect(appsFor('traveler').map((a) => a.view)).not.toContain('flows');
@@ -90,7 +90,7 @@ test('the mail flows are drawn in the Flows view, the admins’, read-only, its 
 	const view = read('src/lib/Flows.svelte');
 	const ops = [...view.matchAll(/op<[^>]*>\(\s*'([a-z_.]+)'/g)].map((m) => m[1]);
 	expect(ops).toContain('mail.flows');
-	// I-317: each mail flow is an actor on the flow canvas; its inspector shows the mail.
+	// Each mail flow is an actor on the flow canvas; its inspector shows the mail.
 	const inspector = read('src/lib/flow/Inspector.svelte');
 	expect(view).toMatch(/mail=\{mailOf\(node\)\}/);
 	expect(inspector).toContain('{mail.mail.subject}');

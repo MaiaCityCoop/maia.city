@@ -1,7 +1,7 @@
-// I-334: the adapter decides a timestamp's shape once. Every executor (PGlite's query and
+// The adapter decides a timestamp's shape once. Every executor (PGlite's query and
 // transaction, and pg's, which live and next run on Neon) answers timestamptz and timestamp
 // columns as the ISO string the API has always answered (Date#toISOString), so no op converts a
-// date by hand: G-354's dates count (instanceof Date in api/) is 0.
+// date by hand: the dates count (instanceof Date in api/) is 0.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
 import { spawnSync } from 'node:child_process';

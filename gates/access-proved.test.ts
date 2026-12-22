@@ -1,4 +1,4 @@
-// I-349 The access model is proved in Lean. gates/proofs/lean/Ladder/Access.lean models api/access's authorize
+// The access model is proved in Lean. gates/proofs/lean/Ladder/Access.lean models api/access's authorize
 // and proves, for every access spec: deny by default, an agent never above its person, human-only
 // and access-granting capabilities never an agent's, no role no access, and a client restriction
 // only for the named clients. Of the real files it proves the includes graph acyclic and, by the

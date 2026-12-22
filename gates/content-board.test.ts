@@ -1,10 +1,10 @@
-// G (I-127) The Stories view (named so in I-139): a story board with progress bars and approval. Decided with Samuel
-// on I-125: an admin-only view, 'Stories' since I-139, runs STORIES in the columns Story, Derive, Approval,
+// The Stories view: a story board with progress bars and approval. Decided with Samuel
+// on an admin-only view, Stories, that runs STORIES in the columns Story, Derive, Approval,
 // Scheduled, Publishing, Posted; a story sits in the column of its least advanced post with a
 // line for how many of its posts are past that step, and failures show on the card. A story's page
 // lists its posts with a preview, platform and type, state, planned time, link and failure. The
 // only thing a person does there is approve: one post, or all posts waiting for approval, with
-// buttons and no input fields. It reads stories.stories and stories.story (I-126's contract),
+// buttons and no input fields. It reads stories.stories and stories.story,
 // loads as its own chunk when opened, and fits a phone like the intent board.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -78,11 +78,9 @@ test('a preview shows a thread, a title and media plainly', () => {
 });
 
 test('the route keeps the open story in the URL', () => {
-	expect(v.readStoriesRoute('?v=stories&c=abc')).toEqual({ story: 'abc' });
-	expect(v.readStoriesRoute('?v=stories')).toEqual({ story: null });
 	const page = read('src/routes/+page.svelte');
 	expect(page).toMatch(/'stories'/);
-	// I-154: no tab bar; the Stories tile opens ?v=stories and an open story keeps ?c=.
+	// No tab bar; the Stories tile opens ?v=stories and an open story keeps ?c=.
 	expect(markup(page)).toMatch(/onStory=\{\(c\) => go\(\{ v: 'stories', c \}\)\}/);
 });
 

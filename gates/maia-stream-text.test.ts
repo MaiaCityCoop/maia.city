@@ -1,4 +1,4 @@
-// I-46: the avenMAIA chat shows no blank space while an answer streams. Seen 2026-12-07: the
+// The avenMAIA chat shows no blank space while an answer streams. Seen 2026-12-07: the
 // model's text starts with empty lines and empty rounds were joined with blank lines into a
 // pre-wrap bubble, so the bubble was tall and empty.
 import { expect, test } from 'bun:test';

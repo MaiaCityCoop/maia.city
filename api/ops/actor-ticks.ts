@@ -1,11 +1,11 @@
-// I-267: an actor's periodic work is a tick message the engine's schedule keeps (api/routes/jobs.ts
+// An actor's periodic work is a tick message the engine's schedule keeps (api/routes/jobs.ts
 // runs it after each pass of /jobs/actors). Billing's hourly reconcile and the thumbnails' backfill tick so.
 import { ticking } from '../actors';
 import { config } from '../config';
 import type { OpContext } from './registry';
 
 /**
- * I-267: periodic work is a tick. Each ticking kind keeps one pending `tick` message (key main), due
+ * Periodic work is a tick. Each ticking kind keeps one pending `tick` message (key main), due
  * every_s after its last handled tick (at once the first time). It carries the deployed commit; for
  * a kind that ticks on deploy, a pending tick that carries another one comes due now, so a deploy is
  * seen on the next pass. Run by

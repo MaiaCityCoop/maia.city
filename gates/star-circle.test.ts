@@ -1,4 +1,4 @@
-// I-290: the nav pill's star sits on a true circle (Samuel, 2026-12-10, on an iPhone: a thin light
+// The nav pill's star sits on a true circle (Samuel, 2026-12-10, on an iPhone: a thin light
 // gap, the disc a little oval). The circle is the button: a 1:1 box that never shrinks, round, filled
 // with a token; the star alone is drawn on it, so no second disc can leave a gap. Renders the real
 // Logo on the server and compiles NavPill's styles with Svelte.

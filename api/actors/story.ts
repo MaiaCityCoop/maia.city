@@ -1,4 +1,4 @@
-// I-369: a flow told as a round trip. Each actor kind declares its story next to its states: who acts
+// A flow told as a round trip. Each actor kind declares its story next to its states: who acts
 // (lanes, one per party: the person, Live, a cloud worker, GitHub, a mail or post provider), the
 // steps in time order (one plain sentence each, at most five words of detail), what starts each step
 // (a person's act, an event, a schedule), the loops back, and which of the actor's states each step

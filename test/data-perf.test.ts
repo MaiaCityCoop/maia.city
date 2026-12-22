@@ -1,4 +1,4 @@
-// I-181: data and performance. The six measures of I-175's fourth slice each find every shape they
+// Data and performance. The six measures each find every shape they
 // count on a throwaway tree (and none of the allowed forms), then hold on this repository.
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync } from 'node:fs';
@@ -31,7 +31,7 @@ describe('rule 11: list ops page', () => {
 		input: { type: 'object', properties: props }
 	});
 	test('a collection query without a limit is found; paged ones, single reads and mutations are not', () => {
-		// The tree's own scripts/golden.ts stands in for the code's surface() (I-332).
+		// The tree's own scripts/golden.ts stands in for the code's surface().
 		const ops = [
 			op('thing.list', 'query', {}),
 			op('thing.library', 'query', { limit: { type: 'integer' } }),
@@ -72,7 +72,7 @@ describe('rule 9: no query per item', () => {
 		expect(r.count).toBe(1);
 		expect(r.log).toContain('api/ops/a.ts:3 queries once per item of the loop at line 2');
 	});
-	test('this repository has none (locked at 0 by I-244)', () =>
+	test('this repository has none (locked at 0)', () =>
 		expect(measure('queries-in-loops').count).toBe(0));
 });
 
@@ -100,7 +100,7 @@ describe('rule 12: several writes, one transaction', () => {
 		expect(r.count).toBe(1);
 		expect(r.log).toContain('a.two writes 2 times outside a transaction');
 	});
-	test('this repository has none (locked at 0 by I-244)', () =>
+	test('this repository has none (locked at 0)', () =>
 		expect(measure('writes-outside-tx').count).toBe(0));
 });
 

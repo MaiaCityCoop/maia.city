@@ -1,4 +1,4 @@
-// I-262: every mail flow is an actor on the engine (I-261), kind mail.<flow>, one instance per mail
+// Every mail flow is an actor on the engine, kind mail.<flow>, one instance per mail
 // (its key is the mail's id). Its trigger is a request message, checked by the flow's guards (a
 // valid address, the template's values); its delay is a timer (a due message sent to itself);
 // sending is an effect through the postmark adapter, whose answer comes back as sent; Postmark's
@@ -117,7 +117,7 @@ function onEvent(state: string, record: string, suppress?: boolean | null) {
 }
 
 /**
- * I-369: a mail flow's story, from its declaration: what triggers it, the wait (when it has a delay),
+ * A mail flow's story, from its declaration: what triggers it, the wait (when it has a delay),
  * the send through Postmark, and what Postmark then reports about the mail.
  */
 function storyOf(flow: Flow): Story {

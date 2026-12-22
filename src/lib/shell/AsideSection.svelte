@@ -1,6 +1,6 @@
 <script lang="ts">
-	// I-196: the one block of an aside: a heading, then what the view draws (a list, a chart).
-	// I-326: AsideNav (tag nav) and AsideMeta are this block with their own content, so the
+	// The one block of an aside: a heading, then what the view draws (a list, a chart).
+	// AsideNav (tag nav) and AsideMeta are this block with their own content, so the
 	// heading and the room between blocks are written once.
 	import type { Snippet } from 'svelte';
 

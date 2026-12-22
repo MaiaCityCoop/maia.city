@@ -1,4 +1,4 @@
-// One request opens the app (I-18): who you are.
+// One request opens the app: who you are.
 import * as z from 'zod';
 import { defineOp } from './registry';
 

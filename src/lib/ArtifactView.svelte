@@ -28,12 +28,12 @@
 	}: {
 		id: string;
 		onClose: () => void;
-		/** I-189: open an author's identity. */
+		/** Open an author's identity. */
 		onIdentity?: (id: string) => void;
 	} = $props();
 
 	type Full = LibraryArtifact & {
-		/** I-189: who made it, in order: each account it came from and the identity behind it. */
+		/** Who made it, in order: each account it came from and the identity behind it. */
 		authors: Author[];
 	};
 	let r = $state<Full | null>(null);
@@ -72,7 +72,7 @@
 	onMount(() => {
 		void load.run();
 	});
-	// I-196: the artifact's title is the top bar; its facts and its authors the right aside.
+	// The artifact's title is the top bar; its facts and its authors the right aside.
 	useShell(() => ({
 		title: r?.title ?? 'Artifact',
 		back: { to: 'artifacts', onclick: onClose },
@@ -110,7 +110,7 @@
 			><div class="preview">
 				<h3 class="eyebrow">Preview</h3>
 				{#if isImage && r.blob_hash}
-					<!-- I-284: the image itself, fitted to the screen; a picture that cannot load says so. -->
+					<!-- The image itself, fitted to the screen; a picture that cannot load says so. -->
 					<BlobImage hash={r.blob_hash} class="radius-sm" alt={r.title} fallback={noImage} />
 				{:else if load.busy}
 					<p class="empty flush" role="status">Loading preview…</p>

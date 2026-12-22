@@ -1,4 +1,4 @@
-// G (I-132) CI registers Zernio's webhook: no dashboard step. The live deploy (I-299: a step of its
+// CI registers Zernio's webhook: no dashboard step. The live deploy (a step of its
 // own job, not a workflow on every Deploy run) makes sure exactly one Zernio webhook points at the live API's /webhooks/zernio, for
 // the post events, signed with the GitHub secret ZERNIO_WEBHOOK_SECRET. It uses Zernio's v1
 // webhook settings, the variant where we supply the secret (v2 generates its own). It is

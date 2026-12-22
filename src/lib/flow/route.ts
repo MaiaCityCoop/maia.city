@@ -1,4 +1,4 @@
-// I-317: one subject's route on the flow canvas: what it lights (the triggers, states and
+// One subject's route on the flow canvas: what it lights (the triggers, states and
 // transitions its steps went through, in every actor its round trips reached), the node where it
 // rests, and what waits where, with why. Pure, tested by gates/flow-canvas.test.ts.
 import { stamp } from '../format';
@@ -49,7 +49,7 @@ export function litOf(g: Graph, route: Route | null): Lit {
 		add(lit.edges, `in:${k}:${s.type}`);
 		if (s.from !== s.to) add(lit.edges, `move:${k}:${s.from}>${s.to}`);
 	}
-	// I-369: a story's steps light by the states they stand for; an arrow lights between two lit steps.
+	// A story's steps light by the states they stand for; an arrow lights between two lit steps.
 	const steps = g.nodes.filter((n) => n.type === 'step' && n.states?.length);
 	const stepOf = (kind: string, state: string) =>
 		steps.find((n) => n.kind === kind && n.states!.includes(state));

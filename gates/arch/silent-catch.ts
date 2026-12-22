@@ -1,8 +1,8 @@
-// I-180 (rules 24 and 28 of I-175): an error is never dropped without a word. Counts, in api, scripts,
+// An error is never dropped without a word. Counts, in api, scripts,
 // mods and src, every place that swallows a failure without saying why: an empty catch block, and a
 // rejection handler that only returns a fallback (.catch(() => null | undefined | [] | false | {}),
 // .then(ok, () => {})), unless a comment on its line or the line above says why the failure is safe
-// to drop. Say why, log it (api/log.ts), or let it fail. 29 on 2026-12-09; locked at 0 by I-244.
+// to drop. Say why, log it (api/log.ts), or let it fail. 29 on 2026-12-09; locked at 0.
 import { files, text as read } from './lib';
 
 const FALLBACK = String.raw`(?:\{\s*\}|undefined|null|void 0|false|true|0|''|""|\[\])`;
@@ -30,7 +30,7 @@ for (const f of files('api', 'scripts', 'mods', 'src')) {
 		if (said && what !== 'an empty catch') return;
 		count++;
 		console.error(
-			`${path}:${i + 1} ${what} drops an error silently: say why on this line or the one above, log it, or let it fail (rules 24 and 28, I-175).`
+			`${path}:${i + 1} ${what} drops an error silently: say why on this line or the one above, log it, or let it fail (rules 24 and 28).`
 		);
 	});
 }

@@ -1,4 +1,4 @@
-// I-27: the one place that waits and retries. Exponential backoff with full jitter, so retries
+// The one place that waits and retries. Exponential backoff with full jitter, so retries
 // spread out instead of hammering a struggling service in lockstep.
 
 export type RetryOptions = {
@@ -7,7 +7,7 @@ export type RetryOptions = {
 	/** Delay cap of the first retry; doubles per retry up to maxMs. */
 	baseMs: number;
 	maxMs?: number;
-	/** Never wait less than this; asked before each retry (I-105: GitHub's request limit). */
+	/** Never wait less than this; asked before each retry (GitHub's request limit). */
 	minMs?: () => number;
 	/** Stop retrying after this many milliseconds in all. */
 	deadlineMs?: number;

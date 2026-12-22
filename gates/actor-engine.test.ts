@@ -1,5 +1,5 @@
-// G (I-261) The actor engine: durable inboxes, pure handlers, one scheduler, effects through adapters.
-// Slice 1 of I-258. Every flow will run on one primitive, so its promises are pinned here on a test
+// The actor engine: durable inboxes, pure handlers, one scheduler, effects through adapters.
+// Every flow will run on one primitive, so its promises are pinned here on a test
 // actor, on a local database with a recording publisher:
 //   - one instance handles its messages one at a time, in the order they were sent, each exactly once,
 //     however many scheduler passes run at once;
@@ -11,7 +11,7 @@
 //   - an undeclared transition, message or adapter is refused and commits nothing;
 //   - an effect names its adapter and goes through the one outbox: duplicates merge by key, a refused
 //     send waits, and the adapter's answer comes back to the actor as a message;
-//   - declarations are plain data (the view of I-258 draws them);
+//   - declarations are plain data (the flow view draws them);
 //   - one Neon schedule, /jobs/actors every minute, delivers due messages and drains the outbox.
 import { afterEach, beforeAll, expect, test } from 'bun:test';
 import * as z from 'zod';
@@ -252,7 +252,7 @@ test('declarations are plain data, and the ops read an actor and send it a messa
 });
 
 test('one Neon schedule runs the engine every minute and drains the outbox', async () => {
-	// I-335: neon.ts schedules the JOBS table (api/jobs.ts).
+	// neon.ts schedules the JOBS table (api/jobs.ts).
 	const { JOBS } = await import('../api/jobs');
 	expect(JOBS['/jobs/actors']?.cron).toBe('* * * * *');
 	expect((await import('../neon')).default.triggers?.actors?.functionPath).toBe('/jobs/actors');

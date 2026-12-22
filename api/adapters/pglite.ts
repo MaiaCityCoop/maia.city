@@ -131,14 +131,14 @@ export function pgliteAdapters(opts: {
 	const { pool } = pgDatabase(new pg.Pool({ connectionString: opts.databaseUrl, max: 4 }));
 	return {
 		// Ops query the instance directly so its live queries see every write, with pg's timestamp
-		// parsers (I-334): a row has one shape everywhere;
+		// parsers: a row has one shape everywhere;
 		// the socket pool serves Better Auth and the migrator.
 		db: {
 			pool,
 			query: async (sql, params) =>
 				(await opts.pglite.query(sql, params as never[], { parsers: timestampParsers }))
 					.rows as never,
-			// I-289: PGlite runs one transaction at a time; other queries wait until it ends.
+			// PGlite runs one transaction at a time; other queries wait until it ends.
 			transaction: (fn) =>
 				opts.pglite.transaction((tx) =>
 					fn({

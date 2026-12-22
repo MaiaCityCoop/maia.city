@@ -1,4 +1,4 @@
-// I-305: text from outside (an ingested page, a transcript, a blob anyone stored) goes to an agent
+// Text from outside (an ingested page, a transcript, a blob anyone stored) goes to an agent
 // marked as data, and no stored text can open or close a tag: one fence on every path to an agent.
 // People's views read it raw.
 import type { Op } from './ops/registry';
@@ -15,7 +15,7 @@ const inert = (value: unknown): unknown => {
 	return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, inert(v)]));
 };
 
-/** An op that says it hands back outside text (op.outside), fenced for an agent (I-305). */
+/** An op that says it hands back outside text (op.outside), fenced for an agent. */
 export const fencedOutside = (op: Op): Op =>
 	!op.outside
 		? op

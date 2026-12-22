@@ -1,4 +1,4 @@
-// I-196: page chrome lives in the one app shell (src/lib/shell). Samuel, 2026-12-09: the top bar is
+// Page chrome lives in the one app shell (src/lib/shell). Samuel, 2026-12-09: the top bar is
 // the logo and the route's title, nothing else, standardized across every route; one left and one
 // right aside for sub-nav, tabs and metadata, the same in style and logic; one bottom bar for back,
 // the aside buttons and the nav pill. Counts, in src, outside src/lib/shell:
@@ -13,7 +13,7 @@ import { files, report, text } from './lib';
 
 const SHELL = 'src/lib/shell/';
 const PAGE = 'src/routes/+page.svelte';
-/** Signed-out pages draw their own page (I-196 leaves them out on purpose). */
+/** Signed-out pages draw their own page (left out on purpose). */
 const OWN_PAGE = [
 	'src/lib/Landing.svelte',
 	'src/lib/Legal.svelte',
@@ -23,7 +23,7 @@ const OWN_PAGE = [
 const ACCOUNT_MENU = 'src/lib/NavPill.svelte';
 
 const found: string[] = [];
-const flag = (f: string, line: number, what: string) => found.push(`${f}:${line} ${what} (I-196).`);
+const flag = (f: string, line: number, what: string) => found.push(`${f}:${line} ${what}.`);
 for (const f of files('src')) {
 	if (!f.endsWith('.svelte') || f.startsWith(SHELL)) continue;
 	const lines = text(f).split('\n');

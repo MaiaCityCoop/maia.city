@@ -1,5 +1,5 @@
-// I-305: a person proves it is them, now, with their passkey: a role change (a step-up). One place reads the person's passkeys, builds the WebAuthn options for a
-// challenge and verifies the assertion, from live's own page only (I-304). Passkeys live only in
+// A person proves it is them, now, with their passkey: a role change (a step-up). One place reads the person's passkeys, builds the WebAuthn options for a
+// challenge and verifies the assertion, from live's own page only. Passkeys live only in
 // the account system (live).
 import { verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { config } from '../config';
@@ -53,7 +53,7 @@ export async function verifyPasskey(
 	ctx: OpContext,
 	challenge: string,
 	response: Record<string, unknown>,
-	/** The pages the ceremony may come from; each caller names its own (I-304). */
+	/** The pages the ceremony may come from; each caller names its own. */
 	{ expectedOrigin }: { expectedOrigin: string[] }
 ) {
 	const [key] = await passkeysOf(ctx, ctx.user.id, String(response.id ?? ''));

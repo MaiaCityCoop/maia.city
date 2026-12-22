@@ -1,4 +1,4 @@
-// I-450: what avenMAIA's text reports as done or refused, clause by clause, in English and in the
+// What avenMAIA's text reports as done or refused, clause by clause, in English and in the
 // common German forms. Pure. Where a sentence can be read both ways it is left alone: withdrawing
 // an honest answer costs more than missing a vague one.
 import { isRefusal } from './access';
@@ -26,7 +26,7 @@ export const stripToolLines = (text: string) =>
 
 type Said = { text: string; item: boolean };
 const ITEM = /^\s*(?:[-*+•–]|\d+[.)])\s+/;
-/** Quoted words are not hers: a title, or what someone else said (I-121). */
+/** Quoted words are not hers: a title, or what someone else said. */
 const QUOTED = /"[^"]*"|„[^“”"]*[“”"]|“[^”]*”/g;
 
 /** Her statements, each list item by itself: no questions, no tool record, no quoted words. */

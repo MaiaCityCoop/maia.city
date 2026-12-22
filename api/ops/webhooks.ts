@@ -1,7 +1,7 @@
-// I-335: every webhook is an op, run through runOp by its provider's declared system principal
+// Every webhook is an op, run through runOp by its provider's declared system principal
 // (api/ops/index.ts SYSTEMS, api/access/groups.json systems), so authorization, input parsing and the
 // observed log line are the same door as everyone's. The route (api/routes/webhook.ts) proves the
-// request first (I-308, api/inbound.ts) and hands the op the verified delivery; the op reads its body
+// request first (api/inbound.ts) and hands the op the verified delivery; the op reads its body
 // through the provider's schema and applies it once per signed key.
 import * as z from 'zod';
 import { once, type Inbound, type Provider } from '../inbound';
@@ -26,7 +26,7 @@ const inbound = (provider: Provider, d: Delivery): Inbound => ({
 	body: d.body
 });
 
-/** The body as JSON, or null: refused by the provider's schema below (I-244). */
+/** The body as JSON, or null: refused by the provider's schema below. */
 const json = (body: string): unknown => {
 	try {
 		return JSON.parse(body);
@@ -35,14 +35,14 @@ const json = (body: string): unknown => {
 	}
 };
 
-/** I-244: a body read through its schema, or 400 before anything is stored. */
+/** A body read through its schema, or 400 before anything is stored. */
 function read<S extends z.ZodType>(schema: S, body: string): z.infer<S> {
 	const parsed = schema.safeParse(json(body));
 	if (!parsed.success) throw new OpError(400, 'bad_payload');
 	return parsed.data;
 }
 
-/** I-244: a Zernio webhook's body. Only post events change anything. */
+/** A Zernio webhook's body. Only post events change anything. */
 const zernioEvent = z.object({
 	id: z.string().optional(),
 	event: z.string().optional(),
@@ -67,7 +67,7 @@ export const webhookOps = [
 	webhook(
 		'webhook.polar',
 		'polar',
-		"I-134: one verified Polar webhook, applied once per webhook-id; billing's mirror and citizenship.",
+		"One verified Polar webhook, applied once per webhook-id; billing's mirror and citizenship.",
 		async (ctx, _d, i) => {
 			const r = await once(ctx, i, () => handleWebhook(ctx, i), {
 				status: 200 as const,
@@ -80,7 +80,7 @@ export const webhookOps = [
 	webhook(
 		'webhook.postmark',
 		'postmark',
-		'I-148: one verified Postmark outbound event (delivery, bounce, spam, open, click, subscription change), applied once.',
+		'One verified Postmark outbound event (delivery, bounce, spam, open, click, subscription change), applied once.',
 		async (ctx, d, i) => {
 			const e = read(postmarkEvent, d.body);
 			return once(ctx, i, () => applyMailEvent(ctx, e), { applied: false });
@@ -89,7 +89,7 @@ export const webhookOps = [
 	webhook(
 		'webhook.postmark_inbound',
 		'postmark',
-		'I-148: one verified Postmark inbound mail, stored once.',
+		'One verified Postmark inbound mail, stored once.',
 		async (ctx, d, i) => {
 			const m = read(postmarkInbound, d.body);
 			return once(ctx, i, () => storeInbound(ctx, m), { stored: false });
@@ -98,7 +98,7 @@ export const webhookOps = [
 	webhook(
 		'webhook.zernio',
 		'zernio',
-		'I-128: one verified Zernio event, applied once per its signed id; only post events change anything.',
+		'One verified Zernio event, applied once per its signed id; only post events change anything.',
 		async (ctx, d, i) => {
 			const event = read(zernioEvent, d.body);
 			const kind = event.event;

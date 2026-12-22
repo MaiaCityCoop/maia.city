@@ -1,4 +1,4 @@
-// G (I-192) One name: artifact. Samuel, 2026-12-09: "globally rename resources to artifacts",
+// One name: artifact. Samuel, 2026-12-09: "globally rename resources to artifacts",
 // "clean break". The code says artifact everywhere: no op, column, component, capability, prompt
 // or text says resource, and no alias keeps the old op names. Two things keep the word on purpose:
 // the OAuth standard's own names (RFC 8707 resource, RFC 9728 protected resource metadata), and
@@ -19,7 +19,7 @@ const KEPT = [
 	/OAuth-protected MCP resource/g,
 	/resources: 'artifacts'/g
 ];
-// I-460: one file reads the OAuth column (RFC 8707) on Better Auth's grants, by that exact name.
+// One file reads the OAuth column (RFC 8707) on Better Auth's grants, by that exact name.
 const KEPT_IN: Record<string, RegExp> = { 'api/agents.ts': /\bresources\b/g };
 const isLeft = (file: string, line: string) =>
 	/resource/i.test(
@@ -51,7 +51,7 @@ test('the OAuth column is kept in one file, and only by its exact name', () => {
 });
 
 test('no op keeps an old resource.* name', async () => {
-	// The ops' surface as the code declares it (I-332).
+	// The ops' surface as the code declares it.
 	const { surface } = await import('../scripts/golden');
 	const names = (await surface()).ops.map((o) => o.name);
 	expect(names.filter((n) => n.startsWith('resource.'))).toEqual([]);

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Button from './brand/Button.svelte';
-	// I-165: the admin Members page. Its two controls, the Invite button and the role select, are
-	// Samuel's explicit exception to the agent-driven UI (G-5); both only call ops.
+	// The admin Members page. Its two controls, the Invite button and the role select, are
+	// Samuel's explicit exception to the agent-driven UI; both only call ops.
 	import { action, op, query } from './data.svelte';
 	import type { Me, Role } from './api';
 	import { startAuthentication } from '@simplewebauthn/browser';
@@ -20,19 +20,19 @@
 		stage: Stage;
 		invite_expires_at: string | null;
 		citizen: boolean;
-		/** I-159: paying without having finished the onboarding, which is not citizenship. */
+		/** Paying without having finished the onboarding, which is not citizenship. */
 		paid_incomplete: boolean;
-		/** I-177: the server says whether you may invite them now, and why not. */
+		/** The server says whether you may invite them now, and why not. */
 		invite: 'ready' | 'no_email' | null;
 	};
 	type List = {
 		env: string;
 		isAccountSystem: boolean;
-		/** I-465: roles are changed here (live, or a localhost run); elsewhere they come from live. */
+		/** Roles are changed here (live, or a localhost run); elsewhere they come from live. */
 		roles_here: boolean;
 		members: Member[];
 	};
-	// I-329: the list is a query and each change an action (data.svelte.ts); the list reloads
+	// The list is a query and each change an action (data.svelte.ts); the list reloads
 	// after every change, failed or not.
 	const list = query(() => op<List>('members.list'));
 	const data = $derived(list.value ?? null);
@@ -54,7 +54,7 @@
 		busy = null;
 	}
 
-	/** I-305: on live a role change is signed with your passkey, bound to this id and role. */
+	/** On live a role change is signed with your passkey, bound to this id and role. */
 	async function signedRole(id: string, role: string | null) {
 		if (!data?.isAccountSystem) return op('members.set_role', { id, role });
 		const options = await op<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
@@ -105,7 +105,7 @@
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{/if}
-	<!-- I-177: one row per person that wraps on a phone, not a five-column table. -->
+	<!-- One row per person that wraps on a phone, not a five-column table. -->
 	<ul class="list dotted">
 		{#each data.members as m (m.id)}
 			{@const why = locked(m)}

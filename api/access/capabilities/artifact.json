@@ -4,7 +4,7 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"artifact.author": {
-		"description": "Say who made an artifact, by its account link (I-189)",
+		"description": "Say who made an artifact, by its account link",
 		"groups": ["admin", "avenmaia"]
 	},
 	"artifact.get": {
@@ -12,7 +12,7 @@
 		"groups": ["admin", "avenmaia"]
 	},
 	"artifact.ingest": {
-		"description": "Add any http(s) link as an artifact, read from the source (I-169)",
+		"description": "Add any http(s) link as an artifact, read from the source",
 		"groups": ["admin", "avenmaia"]
 	},
 	"artifact.library": {

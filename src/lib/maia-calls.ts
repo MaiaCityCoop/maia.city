@@ -1,4 +1,4 @@
-// What avenMAIA is doing, for the chat (I-38): her tool calls (search, execute) as the real ops
+// What avenMAIA is doing, for the chat: her tool calls (search, execute) as the real ops
 // they run, with enough of each call's input to read what it touches.
 
 export type CallView = { op: string; detail: string };
@@ -42,7 +42,7 @@ export function describeCall(tool: string, args: string): CallView[] {
 }
 
 /**
- * What an answer changed, from its steps' op results, never from her text (I-55). Null for
+ * What an answer changed, from its steps' op results, never from her text. Null for
  * steps saved before the results were recorded, where the chat cannot know.
  */
 export function changeLine(steps: { changed?: string[] }[] = []): string | null {

@@ -1,4 +1,4 @@
-// I-180 (rule 31 of I-175): one error taxonomy. What is thrown is an Error: an OpError (api/ops/
+// One error taxonomy. What is thrown is an Error: an OpError (api/ops/
 // registry.ts) when the caller can act on it (a status and a code it sees), any other Error for a
 // fault (answered as internal and logged). Counts, in api, scripts, mods and src, throws of anything
 // else: a string, a template, a number, an object or array literal, null or undefined, which carry
@@ -18,7 +18,7 @@ for (const f of files('api', 'scripts', 'mods', 'src')) {
 			if (t.startsWith('//') || t.startsWith('*') || !LITERAL.test(t)) return;
 			count++;
 			console.error(
-				`${path}:${i + 1} throws something that is not an Error: throw new OpError(status, code) for the caller, or new Error(message) for a fault (rule 31, I-175).`
+				`${path}:${i + 1} throws something that is not an Error: throw new OpError(status, code) for the caller, or new Error(message) for a fault (rule 31).`
 			);
 		});
 }

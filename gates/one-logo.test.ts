@@ -1,5 +1,5 @@
-// I-82: one logo, Maia City's star drawn in dots (design/navpill-decision.zip), and a nav pill that
-// is easy to tap. v2 (I-196): the top bar, and with it the logo, is the app shell's.
+// One logo, Maia City's star drawn in dots (design/navpill-decision.zip), and a nav pill that
+// is easy to tap. v2: the top bar, and with it the logo, is the app shell's.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 

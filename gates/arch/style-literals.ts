@@ -1,4 +1,4 @@
-// I-184 (rule 34 of I-175): colors and type come from the tokens. Counts, in src, every hex, rgb()
+// Colors and type come from the tokens. Counts, in src, every hex, rgb()
 // or hsl() color and every font-family stack written outside a custom property's declaration
 // (`--name: ...`, the tokens in src/lib/brand/brand.css). Use var(--token), or
 // color-mix(in srgb, var(--token) N%, transparent) for a shade. Ratchet: only falls.

@@ -9,7 +9,7 @@
 	let app = $state('An app');
 	let you = $state<string | null>(null);
 
-	// On success the page leaves for the agent, so busy stays until then (I-329: an action).
+	// On success the page leaves for the agent, so busy stays until then (an action).
 	let leaving = $state(false);
 	const answer = action(async (accept: boolean) => {
 		await decide(accept);

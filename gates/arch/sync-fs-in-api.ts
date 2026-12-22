@@ -1,4 +1,4 @@
-// I-181 (rule 15 of I-175): a request never waits on the disk synchronously. Counts, in api, the
+// A request never waits on the disk synchronously. Counts, in api, the
 // blocking node:fs calls (readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync,
 // and the rest of the *Sync family) outside the local entry points that set up a run before any
 // request (api/dev.ts, api/local.ts, api/migrate.ts, api/reset-env.ts) and the PGlite adapter's disk
@@ -27,7 +27,7 @@ for (const f of files('api')) {
 			if (t.startsWith('//') || t.startsWith('*') || !SYNC.test(t) || !FS.test(t)) return;
 			count++;
 			console.error(
-				`${path}:${i + 1} blocks on the disk while serving: use node:fs/promises or Bun.file (rule 15, I-175).`
+				`${path}:${i + 1} blocks on the disk while serving: use node:fs/promises or Bun.file (rule 15).`
 			);
 		});
 }

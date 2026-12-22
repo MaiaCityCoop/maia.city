@@ -1,4 +1,4 @@
-# I-147: Postmark as code. scripts/postmark-sync.ts makes the environment's Postmark server (the
+# Postmark as code. scripts/postmark-sync.ts makes the environment's Postmark server (the
 # one its own POSTMARK_MAIL_KEY environment secret belongs to: next the sandbox server, live the
 # production server) match scripts/postmark-state.ts; on live it also keeps the sending domain and
 # the Hetzner DNS (DKIM, Return-Path, MX), written before the inbound settings. Dispatch it from

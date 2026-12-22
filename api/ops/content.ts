@@ -1,4 +1,4 @@
-// I-126 Content 1: stories and their posts. Agents draft over MCP; a person approves each post.
+// Content: stories and their posts. Agents draft over MCP; a person approves each post.
 // The model (types, limits, columns) is api/shared/content.ts, shared with the view.
 import * as z from 'zod';
 import {
@@ -26,7 +26,7 @@ type Story = { id: string; title: string; body: string; updated_at: string };
 const POST = `id, story_id, platform, type, content, state, scheduled_at, approved_by, approved_at,
 	url, error, updated_at`;
 /**
- * I-264: posts as everyone reads them. content_post keeps the person's part (draft, review,
+ * Posts as everyone reads them. content_post keeps the person's part (draft, review,
  * approved, dropped); from approval on, the post actor's state is the post's (once the actor moved
  * after that approval), with Zernio's id, the URL and the error from its data.
  */

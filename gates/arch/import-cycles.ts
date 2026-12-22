@@ -1,4 +1,4 @@
-// I-183 (rule 4 of I-175): no import cycles. Builds the graph of static value imports between source
+// No import cycles. Builds the graph of static value imports between source
 // files in api, src, scripts and mods (`import type` erases at build time and does not count) and
 // counts the files that sit in a cycle, reporting each cycle once. In a cycle one module runs before
 // the other has finished loading, so an export is undefined depending on who loads first. Move the
@@ -68,6 +68,6 @@ for (const f of sources) if (!index.has(f)) connect(f);
 
 for (const c of cycles)
 	console.error(
-		`${c[0]}: in an import cycle of ${c.length} files (${c.join(', ')}): move what they share to a module both import, or load one side at call time with await import() and say why (I-183).`
+		`${c[0]}: in an import cycle of ${c.length} files (${c.join(', ')}): move what they share to a module both import, or load one side at call time with await import() and say why.`
 	);
 console.log(cycles.reduce((n, c) => n + c.length, 0));

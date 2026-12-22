@@ -1,4 +1,4 @@
-// I-150 Billing 5: what a Polar entity becomes in our mirror. Pure: one entity (as a webhook's
+// Billing: what a Polar entity becomes in our mirror. Pure: one entity (as a webhook's
 // data or a list's item, snake_case alike) in, one row for one table out, or null where the
 // entity is not one we mirror or lacks what its row needs. The database side is
 // api/ops/billing-mirror.ts; reads (membership, orders, citizen, admin) use only those tables.

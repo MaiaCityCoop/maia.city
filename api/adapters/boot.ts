@@ -1,4 +1,4 @@
-// I-382: what a deployed process refuses to start without. Deployed means the Neon adapters: the
+// What a deployed process refuses to start without. Deployed means the Neon adapters: the
 // function (api/fn.ts) and the migration or reset that open a real database (getAdapters). PGlite
 // (dev, tests, CI) installs its own adapters and never comes here, so it keeps its localhost
 // default, its test settings and its fakes. Names settings only; never a value.

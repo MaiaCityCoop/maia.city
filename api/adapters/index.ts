@@ -20,7 +20,7 @@ export function setAdapters(adapters: Adapters | Runtime) {
 
 export function getAdapters(): Runtime {
 	if (!current) {
-		// Deployed on Neon (live, next): the function, a migration or a reset. I-382: never on a guess.
+		// Deployed on Neon (live, next): the function, a migration or a reset. Never on a guess.
 		assertDeployed();
 		setAdapters(
 			neonAdapters(requiredCredential('database'), config.bucket, requiredCredential('realtime'))
@@ -29,7 +29,7 @@ export function getAdapters(): Runtime {
 	return current!;
 }
 
-/** I-374: local runs (api/local.ts) install these; the deployed API never calls them. */
+/** Local runs (api/local.ts) install these; the deployed API never calls them. */
 export { pgliteAdapters } from './pglite';
 export type { Adapters, Database, FileStore, LiveHandle, LiveQueries, LiveQuery } from './types';
 export { assertDeployed } from './boot';

@@ -1,4 +1,4 @@
-// I-232: an admin attaches images to a message to avenMAIA. Each image is a blob (blob.put,
+// An admin attaches images to a message to avenMAIA. Each image is a blob (blob.put,
 // BLAKE3, deduped) kept as an artifact of kind image, and the model reads it in that turn only:
 // later turns carry a short note instead of the bytes. The token estimate counts an image as a
 // fixed cost, not its base64 length, so one screenshot cannot spend a whole turn's budget.

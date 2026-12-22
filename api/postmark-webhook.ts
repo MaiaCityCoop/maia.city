@@ -1,4 +1,4 @@
-// I-147: how Postmark proves its webhooks are Postmark's. The sync gives each webhook (and the
+// How Postmark proves its webhooks are Postmark's. The sync gives each webhook (and the
 // inbound hook) HTTP basic auth whose password is derived from the server token both sides hold
 // (POSTMARK_MAIL_KEY in CI, POSTMARK_SERVER_TOKEN in the API), so no further secret is needed.
 // The receiving route (the inbox intent) compares it in constant time.

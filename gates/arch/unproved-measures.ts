@@ -28,7 +28,7 @@ for (const f of measures) {
 	if (wrapped(src).some((m) => all.some((t) => t.includes(`${m}'`)))) continue;
 	count++;
 	console.error(
-		`gates/arch/${f} is not proved: add a test that plants the violation it counts on a throwaway tree and expects the count to rise (I-186).`
+		`gates/arch/${f} is not proved: add a test that plants the violation it counts on a throwaway tree and expects the count to rise.`
 	);
 }
 console.log(count);

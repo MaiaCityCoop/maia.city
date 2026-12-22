@@ -1,7 +1,7 @@
-// I-101: scheduled jobs. Neon's schedule trigger (neon.ts, built from the JOBS table, api/jobs.ts)
-// calls them. Each runs only what is due, takes no input and returns counts only. I-308: Neon's
+// Scheduled jobs. Neon's schedule trigger (neon.ts, built from the JOBS table, api/jobs.ts)
+// calls them. Each runs only what is due, takes no input and returns counts only. Neon's
 // schedule sends no secret, so a job is open to anyone, but no oftener than its least interval: a
-// call sooner answers 429 with nothing done. I-277: every run is logged. I-335: each path runs its
+// call sooner answers 429 with nothing done. Every run is logged. Each path runs its
 // op through the one door (api/ops/index.ts runJob) as the schedule's declared principal, which
 // holds the jobs and nothing else. An unknown path falls through to 404.
 import { Hono } from 'hono';

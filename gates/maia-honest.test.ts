@@ -1,5 +1,5 @@
 import type { AiMessage } from '../api/ai';
-// I-85: avenMAIA cannot say "Done" unless the change happened. Seen 2026-12-08: a request got
+// avenMAIA cannot say "Done" unless the change happened. Seen 2026-12-08: a request got
 // 'Done. ... is moved' with no call made. A claim with no change behind it is withdrawn, she is
 // asked again with a tool required, and if still nothing changed the admin is told so. Past false
 // claims stop reaching her as her own words.

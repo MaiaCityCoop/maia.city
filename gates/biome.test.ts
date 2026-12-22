@@ -1,4 +1,4 @@
-// I-315. One formatter and linter for the complete tree.
+// One formatter and linter for the complete tree.
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

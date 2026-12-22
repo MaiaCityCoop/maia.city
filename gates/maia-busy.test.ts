@@ -1,4 +1,4 @@
-// I-121: a busy model is waited out, then replaced; failing that, one plain sentence.
+// A busy model is waited out, then replaced; failing that, one plain sentence.
 import { expect, test } from 'bun:test';
 import { claimsAction } from '../api/maia-ground';
 import { useLocal } from '../test/helpers/local';

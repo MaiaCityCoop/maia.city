@@ -1,4 +1,4 @@
-// I-134 Billing 2: what Polar tells us, checked and turned into citizenship. Pure: no database, no
+// Billing: what Polar tells us, checked and turned into citizenship. Pure: no database, no
 // network, no clock of its own, so the signature check and the decision are tested directly.
 //
 // Polar signs webhooks the Standard Webhooks way: webhook-signature holds one or more

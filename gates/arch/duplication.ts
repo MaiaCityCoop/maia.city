@@ -1,4 +1,4 @@
-// G-38 (I-27, I-375) Single source of truth: one fact, one home. Counts duplicated code: windows
+// Single source of truth: one fact, one home. Counts duplicated code: windows
 // of 8 consecutive non-trivial lines (whitespace collapsed) that occur in more than one place in
 // api/, src/ and scripts/. Each extra occurrence counts once; overlapping windows merge. A rule,
 // not a ratchet: must be 0. Each copy is named on stderr beside the place it copies.

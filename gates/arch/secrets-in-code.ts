@@ -1,4 +1,4 @@
-// I-178 (rule 20 of I-175): no credential is written into the repository. Every file git tracks
+// No credential is written into the repository. Every file git tracks
 // (outside node_modules, lockfiles and binary assets) is read line by line for the shapes in
 // ./credential-shapes.ts: private keys, cloud and GitHub keys,
 // sk- and npg_ keys, Slack tokens, JWTs, passwords in URLs and named assignments of long values.
@@ -17,7 +17,7 @@ for (const f of tracked().filter((f) => !SKIP.test(f))) {
 		.forEach((line, i) => {
 			if (holdsSecret(line))
 				found.push(
-					`${f}:${i + 1} looks like a credential: remove it, rotate it, and read it from the environment through api/config.ts (rule 20, I-175).`
+					`${f}:${i + 1} looks like a credential: remove it, rotate it, and read it from the environment through api/config.ts (rule 20).`
 				);
 		});
 }

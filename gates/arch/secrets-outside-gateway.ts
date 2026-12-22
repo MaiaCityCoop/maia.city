@@ -1,4 +1,4 @@
-// I-188, I-193: one door to every secret. api/services/registry.ts declares each secret (ours and third
+// One door to every secret. api/services/registry.ts declares each secret (ours and third
 // parties', the API's and CI's) with the files allowed to use it. Counts:
 //   - in api and src: a secret's environment variable named outside api/services (comments and
 //     tests excepted; the local entry points api/dev.ts and api/local.ts may set up a local run);
@@ -18,7 +18,7 @@ const ENTRY = new Set(['api/dev.ts', 'api/local.ts']);
 
 const found: string[] = [];
 const flag = (f: string, line: number, what: string) => {
-	found.push(`${f}:${line} ${what} (I-188, I-193).`);
+	found.push(`${f}:${line} ${what}.`);
 };
 for (const path of files('api', 'src', 'scripts', 'mods')) {
 	if (!/\.(ts|tsx|svelte|mjs|sh)$/.test(path) || path.endsWith('.test.ts')) continue;

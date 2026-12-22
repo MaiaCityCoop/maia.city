@@ -1,4 +1,4 @@
-// I-449: the agents you approved, listed and disconnected: on the account system's own tables (Better
+// The agents you approved, listed and disconnected: on the account system's own tables (Better
 // Auth's migrations on this file's database), through the endpoints the profile page calls, and on
 // the whole app as live runs it, with a signed token on /mcp. The account system is chosen by the
 // environment, so for the second part this suite starts itself once more, in that role.
@@ -177,7 +177,7 @@ async function asLive() {
 		]);
 	expect(await mcp(tokens.access_token)).toBe(200);
 	expect(await names()).toEqual([['Claude Code', 'live']]);
-	// I-443: the name counts for nothing until the person confirms it.
+	// The name counts for nothing until the person confirms it.
 	expect(await confirmed()).toEqual([false]);
 	// Neither the agent itself nor a session of next's page can confirm it.
 	const named = { ...about(client), body: JSON.stringify({ client, name: 'Claude Code' }) };
@@ -459,7 +459,7 @@ function onTheTables() {
 		});
 	});
 
-	test('a name opens nothing until the person confirms that one client (I-443)', async () => {
+	test('a name opens nothing until the person confirms that one client', async () => {
 		const mine = await signedIn('ada', 'Claude Code');
 		const other = await signedIn('ada', 'Claude Code');
 		await redeem(ask, mine, await approvedCode(as('bob'), mine, LIVE), LIVE);
@@ -633,7 +633,7 @@ function onTheTables() {
 		expect((await ask('/agents/list')).status).toBe(401);
 		expect((await ask('/agents/disconnect', about(cloud))).status).toBe(401);
 		expect((await list('ada')).some((a) => a.client === cloud)).toBe(true);
-		// I-304: a session of next's or localhost's page is refused by auth.ts's hook.
+		// A session of next's or localhost's page is refused by auth.ts's hook.
 		for (const path of ['/agents/list', '/agents/disconnect'])
 			expect(FOREIGN_SESSION_PATHS.has(path)).toBe(false);
 	});

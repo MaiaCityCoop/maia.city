@@ -1,6 +1,6 @@
-// G (I-75) Artifact counts tell the truth. 2026-12-07 the dashboard said 5830 files stored: every
+// Artifact counts tell the truth. 2026-12-07 the dashboard said 5830 files stored: every
 // blob was counted. Now the dashboard counts artifacts by what they point at (a stored file or a
-// link, I-192) with the one rule the Artifacts page groups by; there is no commit/PR/path group (I-50).
+// link) with the one rule the Artifacts page groups by; there is no commit/PR/path group.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { useLocal } from '../test/helpers/local';

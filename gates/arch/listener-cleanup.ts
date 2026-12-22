@@ -1,4 +1,4 @@
-// I-184 (rule 29 of I-175): what a component starts it also stops. Counts, per file in src, every
+// What a component starts it also stops. Counts, per file in src, every
 // addEventListener without a removeEventListener (or an AbortSignal passed as `signal`), every
 // setInterval without a clearInterval, and every new EventSource or WebSocket without a .close().
 // A page-wide listener belongs on <svelte:window> or <svelte:document>, which Svelte removes.

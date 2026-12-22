@@ -1,4 +1,4 @@
-// I-50, I-192: an artifact is a file we store or a link elsewhere, nothing else. Our own
+// An artifact is a file we store or a link elsewhere, nothing else. Our own
 // repository's commits, PRs, branches and paths are no artifacts: artifact.add refuses them, and the
 // database refuses one.
 import { expect, test } from 'bun:test';

@@ -1,6 +1,6 @@
 import { APPS, EXCEPTIONS, type AppView } from './apps';
 export type View = AppView | keyof typeof EXCEPTIONS;
-// I-139: views renamed since; an old link names the old view and lands on the new one. Kept apart
+// Views renamed since; an old link names the old view and lands on the new one. Kept apart
 // from the views themselves so the page loads it without loading them.
 const RENAMED: Record<string, string> = {
 	content: 'stories',
@@ -19,7 +19,7 @@ export type Route = {
 	/** An open mail. */
 	m: string | null;
 	c: string | null;
-	/** I-189: an open identity. */
+	/** An open identity. */
 	p: string | null;
 };
 export function readRoute(
@@ -29,7 +29,7 @@ export function readRoute(
 	const p = new URLSearchParams(search);
 	const r = p.get('r');
 	const v = canonicalView(p.get('v') ?? '') as View;
-	// I-139: an old link (?v=content) shows the new name in the address bar too.
+	// An old link (?v=content) shows the new name in the address bar too.
 	if (p.get('v') && p.get('v') !== v) {
 		p.set('v', v);
 		replace(`?${p}`);

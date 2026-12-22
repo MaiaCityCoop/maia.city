@@ -1,4 +1,4 @@
-// I-146: the one level state machine. Levels are derived from what is true, never stored:
+// The one level state machine. Levels are derived from what is true, never stored:
 //   level 1 traveler: signed in with a passkey;
 //   level 2 verified: the account carries a verified email;
 //   level 3 invited:  an invite younger than 24 h (only with a verified email);

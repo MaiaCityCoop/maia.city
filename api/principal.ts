@@ -1,4 +1,4 @@
-// I-308: who acts for a door from outside (a webhook, a scheduled job, a public read, the account
+// Who acts for a door from outside (a webhook, a scheduled job, a public read, the account
 // system, the gate runner): no person, no role, in no group (api/access), so granted nothing. The one
 // way to build such a principal; no route or op writes a User by hand.
 import type { System, User } from './identity';
@@ -14,7 +14,7 @@ export const systemPrincipal = (id: string, name: string, agent = false): User =
 });
 
 /**
- * What an agent is called in records: its proven name, else what it calls itself (I-443); null for
+ * What an agent is called in records: its proven name, else what it calls itself; null for
  * one that says nothing. Never a question of access.
  */
 export const agentName = (user: User): string | null => user.client ?? user.label ?? null;
@@ -22,7 +22,7 @@ export const agentName = (user: User): string | null => user.client ?? user.labe
 /**
  * Whoever wrote to her, as avenMAIA acts for them. For a person: a session per turn, and words, what
  * they just wrote. An agent that writes to her stays that agent's session and gives no person's
- * words, so every rule that stops the agent stops her too (I-443).
+ * words, so every rule that stops the agent stops her too.
  */
 export const asMaia = (user: User, words = ''): User => ({
 	...user,

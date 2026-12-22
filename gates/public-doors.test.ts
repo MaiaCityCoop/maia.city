@@ -1,10 +1,10 @@
-// G (I-308) Every door from outside is bounded before it does work, and webhooks are verified one
+// Every door from outside is bounded before it does work, and webhooks are verified one
 // way. Jobs are public (Neon's schedule sends no secret) and read third parties, so each job path
 // runs no oftener than its least interval: a call sooner answers 429 with nothing done. One body
 // limit holds for every route, before any webhook reads its body. One verifier (api/inbound.ts)
 // takes every webhook: its duplicate key only from what the provider signed, a signed time within
 // one window, each key once in one table kept longer than the window. Whoever acts for a door
-// from outside is built by one systemPrincipal(): no route writes a principal by hand. I-335: each
+// from outside is built by one systemPrincipal(): no route writes a principal by hand. each
 // is in the groups api/access/groups.json declares for its id, and an undeclared one in none.
 import { beforeAll, expect, test } from 'bun:test';
 import { useLocal } from '../test/helpers/local';
@@ -60,7 +60,7 @@ test('one body limit, for every route, before a webhook reads its body', async (
 });
 
 test('every webhook goes through the one verifier, and no route reads an unsigned key', () => {
-	// I-335: each route is the one webhook() factory (api/routes/webhook.ts): verifyInbound first, at
+	// Each route is the one webhook() factory (api/routes/webhook.ts): verifyInbound first, at
 	// the door (api/ops/index.ts verifyAs), then the provider's op, which applies it once.
 	const routes = ['zernio', 'polar', 'postmark'].map((p) => `api/routes/${p}.ts`);
 	for (const f of [...routes, 'api/routes/webhook.ts'])

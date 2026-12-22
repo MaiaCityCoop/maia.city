@@ -1,4 +1,4 @@
-// I-428, I-439: one workflow scan covers both G-87 (present) and G-132 (bounded).
+// One workflow scan covers both: a timeout is present, and it is bounded.
 // A reusable workflow sets its own job limits. GitHub otherwise defaults to six hours.
 import { files, text } from './lib';
 

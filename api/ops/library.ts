@@ -31,7 +31,7 @@ const ARTIFACT_COLUMNS = `s.id, s.kind, s.title, s.note, s.url, s.blob_hash, s.c
 	b.size::int AS blob_size, b.content_type AS blob_type,
 	(SELECT count(*)::int FROM ref r WHERE r.to_id = s.id AND r.rel = 'artifact') AS refs`;
 
-/** I-169: a 60-second link to each row's thumbnail, for the browser to show it. */
+/** A 60-second link to each row's thumbnail, for the browser to show it. */
 async function withThumbnails<R extends { thumbnail_hash?: string | null }>(
 	ctx: OpContext,
 	rows: R[]
@@ -53,18 +53,18 @@ export const libraryOps = [
 		name: 'dashboard.summary',
 		kind: 'query',
 		description:
-			'Counts for the admin dashboard: artifacts by what they are (file, link: the groups of the Artifacts page), and stories by column with the posts that are live (I-139).',
+			'Counts for the admin dashboard: artifacts by what they are (file, link: the groups of the Artifacts page), and stories by column with the posts that are live.',
 		input: z.object({}),
 		run: async (ctx) => {
 			const [artifacts, stories, [live]] = await Promise.all([
-				// I-75: grouped by the Artifacts page's own rule; stored blobs that are no artifact are
+				// Grouped by the Artifacts page's own rule; stored blobs that are no artifact are
 				// not counted.
 				ctx.db.query<{ blob_hash: string | null; url: string | null; n: number }>(
 					`SELECT CASE WHEN blob_hash IS NULL THEN NULL ELSE 'x' END AS blob_hash,
 					        CASE WHEN url IS NULL THEN NULL ELSE 'x' END AS url, count(*)::int AS n
 					 FROM artifact GROUP BY 1, 2`
 				),
-				// I-139: each story's post states, for the column it sits in (api/shared/content.ts).
+				// Each story's post states, for the column it sits in (api/shared/content.ts).
 				ctx.db.query<{ states: PostState[] }>(
 					`SELECT coalesce(array_agg(post.state) FILTER (WHERE post.state IS NOT NULL), '{}') AS states
 					 FROM content_story s LEFT JOIN ${POSTS} ON post.story_id = s.id GROUP BY s.id`
@@ -85,7 +85,7 @@ export const libraryOps = [
 		kind: 'query',
 		outside: true,
 		description:
-			"Every artifact, newest first, with its blob size and type and how many things reference it. Filter by kind. An artifact is a file we store or a link elsewhere (I-192): our repository's PRs are not artifacts." +
+			"Every artifact, newest first, with its blob size and type and how many things reference it. Filter by kind. An artifact is a file we store or a link elsewhere: our repository's PRs are not artifacts." +
 			PAGING(1000),
 		input: z.object({ kind: artifactKind.optional(), ...paged(1000, 1000) }),
 		run: async (ctx, { kind, limit, cursor }) =>
@@ -103,7 +103,7 @@ export const libraryOps = [
 		kind: 'query',
 		outside: true,
 		description:
-			'One artifact with its authors (each account it came from and the identity behind it, I-189).',
+			'One artifact with its authors (each account it came from and the identity behind it).',
 		input: z.object({ id: uuid }),
 		run: async (ctx, { id }) => {
 			const found = await one(
@@ -122,7 +122,7 @@ export const libraryOps = [
 		kind: 'mutation',
 		outside: true,
 		description:
-			"Add any http(s) link as an artifact, read from the source (I-169): use it for every link instead of artifact.add. It keeps the original's title, a description of at most 3 sentences, a summary (an overview, then the key points as bullets), the original text (a YouTube transcript, a page's text; read it with blob.text on source_hash) and the thumbnail; the account the source credits (a YouTube channel, the site) becomes its author, an identity (I-189). subtype names the source (youtube, web); status partial means the original could not be read (a video without captions). A link ingested before is returned as it is (deduped: true); refresh: true reads it again. about links it to an entity (such as a story).",
+			"Add any http(s) link as an artifact, read from the source: use it for every link instead of artifact.add. It keeps the original's title, a description of at most 3 sentences, a summary (an overview, then the key points as bullets), the original text (a YouTube transcript, a page's text; read it with blob.text on source_hash) and the thumbnail; the account the source credits (a YouTube channel, the site) becomes its author, an identity. subtype names the source (youtube, web); status partial means the original could not be read (a video without captions). A link ingested before is returned as it is (deduped: true); refresh: true reads it again. about links it to an entity (such as a story).",
 		input: z.object({ url: artifactUrl, about: uuid.optional(), refresh: z.boolean().optional() }),
 		run: async (ctx, { url, about, refresh }) => {
 			const p = plan(url);
@@ -172,7 +172,7 @@ export const libraryOps = [
 				 RETURNING id, ${TXID}`,
 				values
 			);
-			// I-189: the accounts the source credits are its authors, in order, unless a person set
+			// The accounts the source credits are its authors, in order, unless a person set
 			// the authors already (a refresh never overwrites them).
 			const [authored] = await ctx.db.query(
 				`SELECT 1 FROM ref WHERE from_id = $1 AND rel = 'author' LIMIT 1`,

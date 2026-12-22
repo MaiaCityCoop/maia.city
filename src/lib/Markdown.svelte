@@ -30,7 +30,7 @@
 	.md :global(ol) {
 		margin: 0 0 0.6rem;
 	}
-	/* I-118: a code block scrolls inside its own box instead of widening the card. */
+	/* A code block scrolls inside its own box instead of widening the card. */
 	.md :global(pre) {
 		max-width: 100%;
 		overflow-x: auto;

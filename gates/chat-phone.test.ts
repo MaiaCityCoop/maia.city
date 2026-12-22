@@ -1,4 +1,4 @@
-// I-283: the avenMAIA chat on a phone (Samuel, 2026-12-10, from an iPhone). The message field had a
+// The avenMAIA chat on a phone (Samuel, 2026-12-10, from an iPhone). The message field had a
 // quarter of the width beside Send and Image; an attached image ran over the conversation;
 // and the close tab hung below the card as a dark half circle on the backdrop. Now, at 390 px, the
 // composer follows the Claude app's: one rounded container holding everything you send. Idle it is
@@ -236,7 +236,7 @@ test('return sends on a wide screen, is a new line on a phone; Escape and the ba
 	expect(sendsOnEnter(enter, true)).toBe(false);
 	expect(sendsOnEnter({ key: 'a', shiftKey: false }, false)).toBe(false);
 	expect(chat).toContain("if (sendsOnEnter(e, matchMedia('(pointer: coarse)').matches)) {");
-	// I-360: the backdrop is a button out of the tab order (Biome's a11y rules), still closing on a click.
+	// The backdrop is a button out of the tab order (Biome's a11y rules), still closing on a click.
 	expect(markup).toMatch(
 		/<button\s+type="button"\s+class="backdrop"\s+aria-label="[^"]+"\s+tabindex="-1"\s+onclick=\{onClose\}\s*><\/button>/
 	);

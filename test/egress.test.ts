@@ -1,6 +1,6 @@
-// I-191: the one way out. The transport refuses a host its service does not declare, retries only
+// The one way out. The transport refuses a host its service does not declare, retries only
 // what is safe to repeat, honours a caller's abort, counts what it did, and never logs a key; the
-// measure behind G-222 finds every call made around it.
+// measure behind that rule finds every call made around it.
 import { on, scannerCount } from './helpers/measure';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -102,7 +102,7 @@ describe('egress(): the one way out', () => {
 	});
 });
 
-describe('G-222: every call goes through the transport', () => {
+describe('Every call goes through the transport', () => {
 	test('a bare fetch, node http and a WebSocket are found; the transport and a client method are not', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'i189-'));
 		const files: Record<string, string> = {

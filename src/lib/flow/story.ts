@@ -1,4 +1,4 @@
-// I-369: a flow drawn as a round trip, from the story its actor declares (api/actors/story.ts):
+// A flow drawn as a round trip, from the story its actor declares (api/actors/story.ts):
 // one band per party that acts (lanes), the steps in time order left to right inside their lane's
 // band, each arrow labelled with what starts the step (a person, an event, the schedule), loops
 // back drawn as back edges under the steps, and the plumbing (the adapter, its budget and what

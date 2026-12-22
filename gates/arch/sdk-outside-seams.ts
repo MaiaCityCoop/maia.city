@@ -1,4 +1,4 @@
-// I-179 (rule 6 of I-175): an external service's client is made only inside its seam, so a test can
+// An external service's client is made only inside its seam, so a test can
 // swap it and nothing else holds a connection of its own. Counts value imports (static or dynamic;
 // `import type` is fine) of a service SDK in api, scripts, mods and src outside the files that own
 // that service. Use the seam's function (getAdapters, getAiGateway, the mail module, polar()).
@@ -30,7 +30,7 @@ for (const path of files('api', 'scripts', 'mods', 'src')) {
 		const seam = owner(m[1]);
 		if (!seam || seam[1].some((s) => (s.endsWith('/') ? path.startsWith(s) : path === s))) continue;
 		found.push(
-			`${path}:${src.slice(0, m.index).split('\n').length} imports ${m[1]} outside its seam (${seam[1].join(', ')}): call the seam instead (rule 6, I-175).`
+			`${path}:${src.slice(0, m.index).split('\n').length} imports ${m[1]} outside its seam (${seam[1].join(', ')}): call the seam instead (rule 6).`
 		);
 	}
 }

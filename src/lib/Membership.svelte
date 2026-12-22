@@ -1,20 +1,20 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
 	import Button from './brand/Button.svelte';
-	// I-135: your membership, self-served here: subscribe, see where it stands, cancel at the end of
+	// Your membership, self-served here: subscribe, see where it stands, cancel at the end of
 	// the period or keep it, change plan, and what you paid for with its invoice. Buttons
-	// only (G-5); Polar is reached only through the billing.* ops, never its portal.
+	// only; Polar is reached only through the billing.* ops, never its portal.
 	import { action, op } from './data.svelte';
 	import * as b from './billing-view';
 
 	let { onGame, onJourney }: { onGame: () => void; onJourney: () => void } = $props();
 
 	let m = $state<b.Membership | null>(null);
-	/** I-159: where you stand in the onboarding; paying waits for level 3. */
+	/** Where you stand in the onboarding; paying waits for level 3. */
 	let onboarding = $state<b.Onboarding | null>(null);
 	const step = $derived(onboarding && b.nextStep(onboarding, new Date()));
 	let orders = $state<b.Order[]>([]);
-	// I-329: the loads and each change are actions (data.svelte.ts); the page shows the last error.
+	// The loads and each change are actions (data.svelte.ts); the page shows the last error.
 	const load = action(() =>
 		Promise.all([
 			op<b.Membership>('billing.membership').then((r) => (m = r)),
@@ -80,11 +80,11 @@
 				</p>
 			{/if}
 			{#if !m.citizen && step}
-				<!-- I-159: your level and the one step before you can pay. -->
+				<!-- Your level and the one step before you can pay. -->
 				<p class="hint text-sm">Level {step.level}. {step.text}</p>
 			{/if}
 			<div class="actions">
-				<!-- I-136: a citizen goes on to the game. -->
+				<!-- A citizen goes on to the game. -->
 				{#if m.citizen}
 					<Button variant="primary" onclick={onGame}>Open the game</Button>
 				{/if}

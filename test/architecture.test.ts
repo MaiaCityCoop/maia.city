@@ -1,4 +1,4 @@
-// I-183: architecture as measures. Each of the six measures of I-175's sixth slice finds every shape it
+// Architecture as measures. Each of the six measures finds every shape it
 // counts on a throwaway tree (with file and line) and none of the allowed forms, then holds on this
 // repository within its rule.
 import { describe, expect, test } from 'bun:test';
@@ -147,7 +147,7 @@ describe('rule 5: the API imports no higher layer', () => {
 	});
 });
 
-describe('rules 3 and 5 are one boundaries measure, a rule at 0 (I-374)', () => {
+describe('rules 3 and 5 are one boundaries measure, a rule at 0', () => {
 	test('this repository has no module or layer break', () => {
 		const r = measure('boundaries');
 		expect(r.log).toBe('');

@@ -1,4 +1,4 @@
-// The outbox's mail adapter (I-262): one mail of a flow, sent once by Postmark (or kept in the
+// The outbox's mail adapter: one mail of a flow, sent once by Postmark (or kept in the
 // process where no token is set); its answer carries Postmark's id.
 import type { MailWrite } from '../mail';
 import { adapter } from './adapter';

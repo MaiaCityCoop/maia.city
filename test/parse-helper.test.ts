@@ -1,6 +1,6 @@
-// I-385: security measures read code, not text. Proves gates/arch/parse.ts (what an expression
+// Security measures read code, not text. Proves gates/arch/parse.ts (what an expression
 // really names, through globalThis, casts, comma expressions, local and destructured aliases,
-// renamed imports and this repository's re-exports), and that G-213's measure
+// renamed imports and this repository's re-exports), and that the measure
 // (gates/arch/dynamic-code.ts) rebuilt on it counts every dodge a line regex let through, while a
 // comment, a string or an unrelated member named eval never count.
 import { scannerCount } from './helpers/measure';
@@ -136,7 +136,7 @@ describe('parse.ts: what an expression names', () => {
 	});
 });
 
-describe('G-213 rebuilt: the dodges a line regex let through are counted', () => {
+describe('the dodges a line regex let through are counted', () => {
 	const run = (files: Record<string, string>) => {
 		const r = inTree(files, [join(ROOT, 'gates/arch/dynamic-code.ts')]);
 		return { count: Number(r.out.trim()), log: r.log };

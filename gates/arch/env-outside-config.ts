@@ -1,4 +1,4 @@
-// I-179 (rule 21 of I-175): the environment is read in one place. Counts reads of process.env,
+// The environment is read in one place. Counts reads of process.env,
 // Bun.env and import.meta.env in api and src outside api/config.ts (the one config module, with
 // getters for secrets), src/env.ts (the build-time public variables) and the local entry points
 // that set up a run (api/dev.ts, api/local.ts). Add a field or getter to api/config.ts and read
@@ -18,7 +18,7 @@ for (const path of files('api', 'src')) {
 			const t = line.trim();
 			if (t.startsWith('//') || t.startsWith('*') || !READ.test(t)) return;
 			found.push(
-				`${path}:${i + 1} reads the environment: add it to api/config.ts and read config instead (rule 21, I-175).`
+				`${path}:${i + 1} reads the environment: add it to api/config.ts and read config instead (rule 21).`
 			);
 		});
 }

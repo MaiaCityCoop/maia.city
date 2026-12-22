@@ -1,5 +1,5 @@
-// I-264: the post actor (slice 4 of I-258). A post's life at Zernio (content-contract.md, I-126,
-// I-128): approved -> scheduled -> publishing -> posted | failed, and cancel back to approved. Its
+// The post actor. A post's life at Zernio:
+// approved -> scheduled -> publishing -> posted | failed, and cancel back to approved. Its
 // key is the post id. Publishing, reading back, rescheduling and cancelling are effects through the
 // zernio adapter; Zernio's answer comes back as `answer`, a verified webhook event as `event`, and the
 // reconcile poll is `tick`, a timer the actor sends itself while the post is unsettled. The handler
@@ -42,7 +42,7 @@ const input = z.object({
 	timezone: z.string()
 });
 type Answer = z.output<typeof publication>;
-/** An outbox reply (I-262's shape): Zernio's answer merged in beside ok and effect; none for a cancel. */
+/** An outbox reply: Zernio's answer merged in beside ok and effect; none for a cancel. */
 const answer = publication.partial().extend({ ok: z.boolean(), effect: z.string() });
 
 const TRANSITIONS: [State, State][] = [
@@ -96,7 +96,7 @@ function learn(key: string, state: string, d: Data, pub: Answer, publishing: boo
 export const postActor = defineActor({
 	kind: 'post',
 	description:
-		"A post's life at Zernio (I-264): published, read back, rescheduled and cancelled through the zernio adapter; webhooks are events and a tick reads back what they missed.",
+		"A post's life at Zernio: published, read back, rescheduled and cancelled through the zernio adapter; webhooks are events and a tick reads back what they missed.",
 	initial: 'approved',
 	data: {
 		external_id: null,

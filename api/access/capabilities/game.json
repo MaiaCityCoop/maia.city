@@ -1,6 +1,6 @@
 {
 	"game.hello": {
-		"description": "The citizens' game screen (I-136)",
+		"description": "The citizens' game screen",
 		"offered": false,
 		"groups": ["traveler"]
 	}

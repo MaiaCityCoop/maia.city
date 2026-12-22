@@ -12,7 +12,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 const DB = new URL('../db/', import.meta.url);
 
 /**
- * I-238: where the migrated, seeded state of an in-memory database is kept for this machine. The
+ * Where the migrated, seeded state of an in-memory database is kept for this machine. The
  * name hashes everything that shapes that state (PGlite's version, the scopes, every migration and
  * the seed), so a changed migration never restores a stale copy.
  */
@@ -41,7 +41,7 @@ export async function startLocal(opts: {
 	const { config } = await import('./config');
 	const accounts = config.isAccountSystem;
 
-	// I-238: an in-memory database starts from the migrated state the first start on this machine
+	// An in-memory database starts from the migrated state the first start on this machine
 	// kept, instead of replaying every migration; a data dir on disk keeps its own state.
 	const memory = opts.dataDir === 'memory://';
 	const snapshot = memory ? await snapshotPath(accounts) : undefined;

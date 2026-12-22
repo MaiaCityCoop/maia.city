@@ -1,4 +1,4 @@
-// I-159: a fresh traveler lands on the journey at level 1 and never sees a checkout before level
+// A fresh traveler lands on the journey at level 1 and never sees a checkout before level
 // 3: not on the journey, not on the membership (which names the next step instead), not on the
 // game screen, whose "Become a citizen" leads back to the journey.
 import { test, expect } from '@playwright/test';
@@ -10,7 +10,7 @@ test('fresh traveler never sees a checkout before level 3', async ({ browser }) 
 	// The first account on a fresh live is an admin; make sure ours is a traveler.
 	await signUp(browser, `First-${run}`);
 	const page = await signUp(browser, `Fresh-${run}`);
-	// I-195: the traveler has the pill too: home, and the account with their role.
+	// The traveler has the pill too: home, and the account with their role.
 	await expect(page.getByRole('navigation', { name: 'Quick' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Talk to avenMAIA' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'avenMAIA (admins only)' })).toBeDisabled();

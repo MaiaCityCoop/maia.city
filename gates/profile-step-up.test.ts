@@ -1,4 +1,4 @@
-// G (I-314) The profile page always opens; sensitive parts ask for a passkey instead of failing it.
+// The profile page always opens; sensitive parts ask for a passkey instead of failing it.
 // Samuel's iPhone, 2026-12-10 11:14: /profile showed only "Session is not fresh". Profile.svelte read
 // the session, the passkeys and the session list in one Promise.all, and Better Auth's list-sessions
 // needs a session younger than freshAge (a day): one refused part blanked the whole page. Now every

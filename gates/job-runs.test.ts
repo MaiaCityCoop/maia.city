@@ -1,4 +1,4 @@
-// G (I-277) Live keeps a log of its Neon scheduled runs. Every /jobs/* run the schedule makes is
+// Live keeps a log of its Neon scheduled runs. Every /jobs/* run the schedule makes is
 // written (path, started, ended, ok) as it begins, so one that fails or is cut off is found, and the
 // log can never stop a run.
 import { beforeAll, expect, test } from 'bun:test';

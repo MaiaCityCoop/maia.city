@@ -1,4 +1,4 @@
-// I-211: the one place an op is observed. Every run through runOp or runCiOp writes one 'op' line
+// The one place an op is observed. Every run through runOp or runCiOp writes one 'op' line
 // through api/log.ts (the op, its duration in ms, ok or the error's code, the principal's kind:
 // never who), and its result is checked against the invariants below. Outbound calls are counted
 // apart, by egress() (api/services/transport.ts).
@@ -13,7 +13,7 @@ type Check = (result: unknown, input: Record<string, unknown>) => [boolean, stri
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
 
-/** A paged op (I-198) never answers more rows than its limit, in any list it returns. */
+/** A paged op never answers more rows than its limit, in any list it returns. */
 const withinLimit: Check = (result, input) => {
 	if (typeof input.limit !== 'number') return null;
 	const lists = Array.isArray(result)

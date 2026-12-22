@@ -1,5 +1,5 @@
-// G (I-317) Flows are a node canvas, drawn from what runs, on our own small canvas. The flow view of
-// I-263 drew one lane per actor kind and mail apart; now every flow is one graph of typed nodes:
+// Flows are a node canvas, drawn from what runs, on our own small canvas. The flow view of
+// It once drew one lane per actor kind and mail apart; now every flow is one graph of typed nodes:
 //   - triggers (the messages a kind accepts: a schedule tick, an adapter's answer, or a message from
 //     a person's op or another actor), the actor framed with its states, its operation (the
 //     handler and the effects it emits), the outbox (where effects wait, under each adapter's
@@ -14,7 +14,7 @@
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { bezier, fitView, visible, ZOOM, zoomAt } from '../src/lib/flow/geometry';
-import { graphOf, layoutStable, type Lane, type Outbox } from '../src/lib/flow/graph';
+import { graphOf, type Lane, type Outbox } from '../src/lib/flow/graph';
 import { litOf } from '../src/lib/flow/route';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -153,10 +153,7 @@ test('every declared kind, message and adapter is a node of its type, laid out l
 		'adapter:postmark'
 	]);
 	// Stable between loads: the same declarations give the same drawing.
-	expect(layoutStable([relay, mail], outbox)).toBe(true);
-	expect(JSON.stringify(graphOf([relay, mail], outbox))).toBe(
-		JSON.stringify(graphOf([relay, mail], outbox))
-	);
+	expect(graphOf([relay, mail], outbox)).toEqual(graphOf([mail, relay], outbox));
 });
 
 test("Svelte Flow's math, kept: a bezier between handles, fit view, zoom around a point", () => {

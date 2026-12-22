@@ -1,22 +1,22 @@
 {
 	"actor.flows": {
-		"description": "Every actor flow the flow view draws, with its numbers (I-263)",
+		"description": "Every actor flow the flow view draws, with its numbers",
 		"groups": ["admin"]
 	},
 	"actor.get": {
-		"description": "One actor instance (I-261): its state, data, newest steps and waiting messages",
+		"description": "One actor instance: its state, data, newest steps and waiting messages",
 		"groups": ["admin"]
 	},
 	"actor.kinds": {
-		"description": "Every actor kind the engine runs, as plain data (I-261)",
+		"description": "Every actor kind the engine runs, as plain data",
 		"groups": ["admin"]
 	},
 	"actor.route": {
-		"description": "One subject's route through the flows (I-263)",
+		"description": "One subject's route through the flows",
 		"groups": ["admin"]
 	},
 	"actor.send": {
-		"description": "Send an actor instance a message (I-261)",
+		"description": "Send an actor instance a message",
 		"groups": ["admin"]
 	}
 }

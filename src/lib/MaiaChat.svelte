@@ -2,9 +2,9 @@
 	import { op } from './data.svelte';
 	import { chatError } from './maia-errors';
 	import Icon from './Icon.svelte';
-	// Talk to avenMAIA (I-30). The one deliberate text input in the app (G-5 allows exactly this
+	// Talk to avenMAIA. The one deliberate text input in the app (the no-inputs rule allows exactly this
 	// file): everything she does goes through maia.chat, as you, marked as agent avenMAIA.
-	// Her work streams (I-33): steps as they start and end, text as she writes it, unverified
+	// Her work streams: steps as they start and end, text as she writes it, unverified
 	// until its receipt checks out; the plain op is the fallback when the stream cannot open.
 	import { ApiError, opStream } from './api.ts';
 	import { changeLine } from './maia-calls.ts';
@@ -18,14 +18,14 @@
 
 	/** ok is undefined while the step runs. */
 	type Step = { tool: string; input: string; ok?: boolean; changed?: string[] };
-	/** One message of the conversation kept on live (I-35), with her tool steps in summary. */
+	/** One message of the conversation kept on live, with her tool steps in summary. */
 	type Msg = { role: 'user' | 'assistant'; content: string; steps?: Step[]; images?: Attached[] };
 	type Reply = { reply: string; steps: Step[]; receipts: string[] };
 	type History = { messages: Msg[] };
 
 	let { onClose }: { onClose: () => void } = $props();
 	let messages = $state<Msg[]>([]);
-	/** The conversation is loaded from live when the chat opens (I-35). */
+	/** The conversation is loaded from live when the chat opens. */
 	let loading = $state(true);
 	$effect(() => {
 		op<History>('maia.history')
@@ -35,11 +35,11 @@
 			.finally(() => (loading = false));
 	});
 	let draft = $state('');
-	/** I-232: images stored for the message being written, sent with it by hash. */
+	/** Images stored for the message being written, sent with it by hash. */
 	let attached = $state<Attached[]>([]);
 	let picker: HTMLInputElement | undefined = $state();
 	let field: HTMLTextAreaElement | undefined = $state();
-	/** I-283: the composer is one row until there is something in it. */
+	/** The composer is one row until there is something in it. */
 	const open = $derived(draft !== '' || attached.length > 0);
 	/** The field grows with its lines; its max-height caps it, then it scrolls. */
 	$effect(() => {
@@ -59,7 +59,7 @@
 	const liveText = $derived(streamText(rounds));
 	const unverified = $derived(rounds.some((r) => r.text && !r.verified));
 	let log: HTMLElement | undefined = $state();
-	/** I-235: one rule keeps the newest message in view. An effect runs after the DOM is updated, so
+	/** One rule keeps the newest message in view. An effect runs after the DOM is updated, so
 	 *  it scrolls to the real bottom, whatever grew the log: history, a message, a step, the stream. */
 	$effect(() => {
 		void [messages.length, liveText, liveSteps.length, busy, error, loading];
@@ -110,7 +110,7 @@
 		} catch (e) {
 			const said = chatError(e instanceof ApiError ? e.code.split(':')[0] : '');
 			error = said.text;
-			// I-121: the message goes back into the field, ready to send again.
+			// The message goes back into the field, ready to send again.
 			if (said.keep) {
 				messages = messages.slice(0, -1);
 				draft = text;
@@ -149,7 +149,7 @@
 			{#if m.steps?.length}
 				<ChatSteps steps={m.steps} />
 			{/if}
-			<!-- I-55: what changed is read from the ops that ran, not from her words. -->
+			<!-- What changed is read from the ops that ran, not from her words. -->
 			{@const changed = m.role === 'assistant' ? changeLine(m.steps) : null}
 			{#if changed}
 				<p class="changed text-xs" class:none={changed.startsWith('Nothing')}>
@@ -161,7 +161,7 @@
 			<ChatSteps steps={liveSteps} />
 		{/if}
 		{#if busy && liveText}
-			<!-- pre-wrap: the bubble holds the text alone; its note goes under it (I-360). -->
+			<!-- pre-wrap: the bubble holds the text alone; its note goes under it. -->
 			<p class="msg assistant streaming radius-sm" class:unverified>{liveText}</p>
 			{#if unverified}
 				<p class="pending text-xs">unverified, checking the receipt</p>
@@ -176,7 +176,7 @@
 			<p class="error" role="alert">{error}</p>
 		{/if}
 	</div>
-	<!-- I-283: one composer, after the Claude app's (Samuel, 2026-12-10): idle, one pill row of
+	<!-- One composer, after the Claude app's (Samuel, 2026-12-10): idle, one pill row of
 	     attach, the field and send; with text or images it grows into a card, the images
 	     at its top, the field across it, the buttons in a row below. The log scrolls above it. -->
 	<form class="composer radius" class:open onsubmit={(e) => (e.preventDefault(), send())}>
@@ -190,7 +190,7 @@
 			placeholder="Message avenMAIA"
 			aria-label="Message avenMAIA"
 		></textarea>
-		<!-- I-232: images go with the message (pasted ones too), stored first with blob.put. -->
+		<!-- Images go with the message (pasted ones too), stored first with blob.put. -->
 		<input
 			bind:this={picker}
 			type="file"
@@ -218,8 +218,8 @@
 			<Icon name="arrow-up" size={20} />
 		</button>
 	</form>
-	<!-- I-235: no header; the chat is closed by the one close tab, a half circle at its bottom centre.
-	     I-283: the card's own, a bulge of its outline in its colour, not a dark control. -->
+	<!-- No header; the chat is closed by the one close tab, a half circle at its bottom centre.
+	     The card's own, a bulge of its outline in its colour, not a dark control. -->
 	<button type="button" class="close-tab" aria-label="Close" onclick={onClose}>
 		<Icon name="x" size={16} />
 	</button>
@@ -236,7 +236,7 @@
 	.chat {
 		position: fixed;
 		left: 50%;
-		/* I-235: a little larger than 36rem x 40rem. I-283: its lowest edge, the close tab's, keeps the
+		/* A little larger than 36rem x 40rem. Its lowest edge, the close tab's, keeps the
 		   bar's own gap (0.5rem) above the pill, which stands 0.5rem plus its height off the bottom;
 		   the tab is half the pill's height. */
 		bottom: calc(var(--pill-safe) + 1.5rem + var(--pill-height) * 1.5);
@@ -332,7 +332,7 @@
 	.streaming.unverified {
 		opacity: 0.7;
 	}
-	/* I-283: one rounded container on the card's raised surface; the log above it may shrink, it may not. */
+	/* One rounded container on the card's raised surface; the log above it may shrink, it may not. */
 	.composer {
 		flex: none;
 		display: grid;

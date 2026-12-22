@@ -1,10 +1,10 @@
-// I-191: the one way out to a third party. egress(service, url, init) refuses a host the service
+// The one way out to a third party. egress(service, url, init) refuses a host the service
 // does not declare (api/services/registry.ts), aborts each attempt after the service's timeout,
 // retries only what is safe to repeat (GET, HEAD, or a request with an Idempotency-Key) on a
 // network error, a 429 or a 5xx, with backoff and jitter (never sooner than a Retry-After the
-// provider sent, I-224), and records each call's duration and outcome. It never logs a request's
+// provider sent), and records each call's duration and outcome. It never logs a request's
 // headers or body. RedPill's attested connection (api/ai.ts, api/asr.ts) is its own transport: it
-// verifies the TEE and pins TLS end to end. G-222 holds this. I-307: a 'public' service dials
+// verifies the TEE and pins TLS end to end. A gate holds this. A 'public' service dials
 // through dialPublic: every address the name resolves to is checked (api/services/address.ts) in
 // the connection's own lookup, so the checked address is the one connected to, and each redirect is
 // a new checked dial.
@@ -25,7 +25,7 @@ export type Network = (url: URL, init: RequestInit) => Promise<Response>;
 /** The runtime's own fetch, taken once: a test that swaps the global later changes nothing here. */
 const nativeFetch: typeof fetch = fetch.bind(globalThis);
 
-/** I-398: the network a test injected; it answers every host the allow-lists let through. */
+/** The network a test injected; it answers every host the allow-lists let through. */
 let injected: Network | null = null;
 
 /** Tests only: answer every egress call with this network (null restores the real one). */
@@ -33,7 +33,7 @@ export function useNetwork(network: Network | null) {
 	injected = network;
 }
 
-/** Whether the service may reach this URL. No host passes by its name alone (I-398). */
+/** Whether the service may reach this URL. No host passes by its name alone. */
 export function allowed(service: ServiceName, url: URL): boolean {
 	const { hosts } = SERVICES[service];
 	if (hosts === 'public') return url.protocol === 'https:' || url.protocol === 'http:';

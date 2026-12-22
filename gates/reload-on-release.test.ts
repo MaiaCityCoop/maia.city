@@ -1,4 +1,4 @@
-// I-72: an open tab notices a new release and switches to it. SvelteKit itself detects a new
+// An open tab notices a new release and switches to it. SvelteKit itself detects a new
 // version (`updated` from $app/state: a poll of _app/version.json, and a check when the tab
 // regains focus); the app polls every minute instead of the default hour. Because the app moves
 // between views with history.pushState, SvelteKit never sees a navigation it could turn into a

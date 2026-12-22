@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The home of a signed-in person who is not an admin. I-159: it is the journey at their level
+	// The home of a signed-in person who is not an admin. It is the journey at their level
 	// (passed in as children, the Journey's own chunk); the way to citizenship starts there and
 	// nowhere else.
 	import type { Snippet } from 'svelte';

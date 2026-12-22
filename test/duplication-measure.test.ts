@@ -1,4 +1,4 @@
-// I-375: G-38's measure (gates/arch/duplication.ts) proved on a throwaway tree. It counts an
+// The measure (gates/arch/duplication.ts) proved on a throwaway tree. It counts an
 // 8-line block written twice, in two files or in one, names the copy on stderr, and leaves a
 // block that occurs once, short repeats and code outside api/, src/, delivery/ and scripts/ alone.
 import { expect, test } from 'bun:test';

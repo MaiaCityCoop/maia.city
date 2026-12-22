@@ -14,11 +14,11 @@
 	<title>Maia City</title>
 </svelte:head>
 
-<!-- I-104: the one container every route is drawn in; it never pans sideways (see .page). -->
+<!-- The one container every route is drawn in; it never pans sideways (see .page). -->
 <div class="page">{@render children()}</div>
 
 <style>
-	/* I-104: never wider than the screen; what would stick out sideways is clipped, so no view
+	/* Never wider than the screen; what would stick out sideways is clipped, so no view
 	   pans left and right on a phone. A wide part (the board's columns) scrolls in its own box.
 	   clip, not hidden: it makes no scroll container, so sticky headers still work. */
 	.page {
@@ -30,7 +30,7 @@
 		width: 100%;
 		max-width: 100vw;
 		overflow-x: clip;
-		/* I-118: long words, paths and code names wrap instead of widening their box. */
+		/* Long words, paths and code names wrap instead of widening their box. */
 		overflow-wrap: anywhere;
 	}
 	.page > :global(main) {

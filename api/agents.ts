@@ -29,7 +29,7 @@ export type ConnectedAgent = {
 	approved: Date | null;
 	/** Its newest token: an agent at work renews it every hour. */
 	used: Date | null;
-	/** I-443: the person confirmed its name; until then the name opens nothing. */
+	/** The person confirmed its name; until then the name opens nothing. */
 	confirmed: boolean;
 	/** The hosts it signs in from (its callbacks): what tells two agents of one name apart. */
 	answers_at: string[];
@@ -146,7 +146,7 @@ const ABOUT = z.object({ client: z.string().min(1).max(200) });
 const NAMED = ABOUT.extend({ name: z.string().min(1).max(1000) });
 
 /**
- * I-443: the person says that this one client is what the name they saw says. A client that changed
+ * The person says that this one client is what the name they saw says. A client that changed
  * its name since is refused, and what is kept is the name they saw, never a later one. It widens what the agent may
  * do, so it takes a fresh session (a passkey sign-in less than a day old), as Better Auth's own
  * sensitive endpoints do.
@@ -185,7 +185,7 @@ const confirmAgent = createAuthEndpoint(
 );
 
 /**
- * I-449: the agents a person approved (OAuth clients), and Disconnect. Endpoints of the account
+ * The agents a person approved (OAuth clients), and Disconnect. Endpoints of the account
  * system, not ops: only a browser session of one's own page reaches them, so no agent can list or
  * disconnect another. `environments` names each MCP URL a token may be for.
  */

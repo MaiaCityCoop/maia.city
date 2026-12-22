@@ -1,4 +1,4 @@
-// I-451: a deployed process with a Polar key names its server and organisation or refuses to
+// A deployed process with a Polar key names its server and organisation or refuses to
 // start. Before, a missing POLAR_SERVER sent live's key to the sandbox, and a missing organisation
 // let the webhook sync delete endpoints across everything the key can see.
 import { expect, test } from 'bun:test';

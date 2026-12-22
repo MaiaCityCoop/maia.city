@@ -1,6 +1,6 @@
 // The way every answer takes, the signer's review included: find the op, check who asks, read the
 // input by its schema, run it and hand back exactly what it answered. Which ops there are stays in
-// index.ts; this part is the judge's (delivery/support.ts) and changes only with the tool (I-467).
+// index.ts; this part is the judge's (delivery/support.ts) and changes only with the tool.
 import * as z from 'zod';
 import { OpError, type Op, type OpContext } from './registry';
 

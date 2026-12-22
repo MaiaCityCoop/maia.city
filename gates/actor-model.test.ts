@@ -1,4 +1,4 @@
-// G (I-210) The TLA+ model of the actor engine and its outbox is checked by TLC on every change.
+// The TLA+ model of the actor engine and its outbox is checked by TLC on every change.
 // gates/proofs/models/ActorEngine.tla states the invariants (one step at a
 // time per instance, order, each message ended once, step and effects committed together, nothing
 // lost, a write sent once unless a drain let it go); scripts/tlc.ts runs TLC on every config in gates/proofs/models/ and holds each to what it must say: no
@@ -37,7 +37,7 @@ test('every config in gates/proofs/models/ is checked, and every name it checks 
 			});
 		if (c.violates) expect(names).toEqual([c.violates]);
 	}
-	// The engine's model states what the engine promises (I-261).
+	// The engine's model states what the engine promises.
 	expect(named('gates/proofs/models/ActorEngine.cfg')).toEqual(
 		expect.arrayContaining([
 			'OneStepAtATime',

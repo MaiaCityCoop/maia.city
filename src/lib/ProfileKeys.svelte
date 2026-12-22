@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
 	import Button from './brand/Button.svelte';
-	// I-451: the Passkeys rows of the profile page. Profile.svelte owns the calls and the rows' look.
+	// The Passkeys rows of the profile page. Profile.svelte owns the calls and the rows' look.
 	import { day } from './format';
 	import { iso, type Key, type Part } from './profile-load';
 	import RenameField from './RenameField.svelte';

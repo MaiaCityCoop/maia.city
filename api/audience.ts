@@ -1,4 +1,4 @@
-// I-304: live trusts only live. Every environment has its own token audience, and a session on
+// Live trusts only live. Every environment has its own token audience, and a session on
 // the account system is bound at sign-in to the environment whose page made it: the origin the
 // passkey signed (clientDataJSON), never a header a script can set. A token is minted only for
 // that session's audience, so unsigned code (next, previews, localhost) never holds a credential

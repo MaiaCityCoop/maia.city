@@ -1,4 +1,4 @@
-// I-398 (a slice of I-382): the transport fails closed. No host passes an allow-list by its TLD
+// The transport fails closed. No host passes an allow-list by its TLD
 // (.invalid) and no data: URL passes one; a test answers egress by injecting a network
 // (useNetwork), never by swapping globalThis.fetch, which the transport does not read; and the
 // service SDKs send through egress(): Postmark's HTTP API is called directly, Polar's client's

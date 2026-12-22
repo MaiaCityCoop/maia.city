@@ -1,6 +1,6 @@
 // The two tools every agent gets, in one place: the MCP serves them to outside agents and
 // avenMAIA (api/ai.ts) calls them in-process. Both run as the given user, through runOp.
-// I-171: every call takes two standard read options, for every query op: each (one query per
+// Every call takes two standard read options, for every query op: each (one query per
 // item, in one call) and fields (only the named paths). No op needs its own batch or projection.
 import { getAdapters, type Runtime } from './adapters';
 import { config } from './config';
@@ -56,7 +56,7 @@ const keysOf = (value: unknown): string[] =>
 		.flatMap((v) => Object.keys(v));
 
 /**
- * I-233: fields of which none names a key of the result answered a list of empty objects, and
+ * Fields of which none names a key of the result answered a list of empty objects, and
  * avenMAIA spent her turn guessing again. Refused instead, naming the keys the result has; an
  * empty result is no mistake.
  */
@@ -94,7 +94,7 @@ const CALL_KEYS = new Set(['op', 'input', 'each', 'fields']);
 
 export async function runCall(user: User, call: OpCall, runtime: Runtime) {
 	// One check for every caller (the MCP's schema, avenMAIA's model output): a model may send junk.
-	// I-221: a key beside input was dropped and the op answered a bare bad_input; say where it goes.
+	// A key beside input was dropped and the op answered a bare bad_input; say where it goes.
 	const stray = Object.keys(call).filter((k) => !CALL_KEYS.has(k));
 	if (stray.length)
 		throw new OpError(

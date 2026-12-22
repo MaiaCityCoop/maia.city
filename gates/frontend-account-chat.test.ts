@@ -1,6 +1,6 @@
-// I-329 (I-312 slice 4): the account, chat, landing and route views use the shared data layer
+// The account, chat, landing and route views use the shared data layer
 // (src/lib/data.svelte.ts), the one formatter (src/lib/format.ts) and the tokens and primitives of
-// brand.css: each of them is at 0 on G-353's measure (gates/arch/frontend-copies.ts). The two
+// brand.css: each of them is at 0 on the copies measure (gates/arch/frontend-copies.ts). The two
 // OAuth cards (login, consent) share <AuthCard>.
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
@@ -28,7 +28,7 @@ const SLICE = [
 	'src/routes/login/+page.svelte'
 ];
 
-test("this slice's files are at 0 on G-353's measure", () => {
+test("this slice's files are at 0 on the copies measure", () => {
 	const r = spawnSync(process.execPath, ['gates/arch/frontend-copies.ts'], { encoding: 'utf8' });
 	expect(r.status).toBe(0);
 	const listed = r.stderr.split('\n').map((l) => l.split(':')[0]);

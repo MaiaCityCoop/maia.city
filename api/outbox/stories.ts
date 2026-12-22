@@ -1,4 +1,4 @@
-// The outbox's Stories adapter (I-264): our own store, for what a pure handler may not write
+// The outbox's Stories adapter: our own store, for what a pure handler may not write
 // itself: a posted post's live URL as an artifact the post points at.
 import { adapter } from './adapter';
 

@@ -1,4 +1,4 @@
-// I-329 (I-312): the one second-counter of the frontend. A view that shows how long something has
+// The one second-counter of the frontend. A view that shows how long something has
 // run (avenMAIA thinking) reads seconds from here; it is a clock, not a refetch
 // loop (refetches go through query() in data.svelte.ts), and no component writes its own timer.
 

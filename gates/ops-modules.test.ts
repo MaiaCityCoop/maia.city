@@ -1,5 +1,5 @@
-// G (I-356) Adding an op module touches no line another branch's module touches. api/ops/index.ts
-// was the hottest conflict of a week (I-325: 18 of 157 conflicting replays), because every new
+// Adding an op module touches no line another branch's module touches. api/ops/index.ts
+// was the hottest conflict of a week (18 of 157 conflicting replays), because every new
 // module added one import and one spread at the end of its two lists. The plain modules are listed
 // once in api/ops/modules.ts, one sorted line each, and index.ts collects whatever that file exports:
 // two branches that each add a module merge cleanly unless both land between the same two lines.

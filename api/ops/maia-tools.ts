@@ -1,5 +1,5 @@
-// avenMAIA's two tools at run time (I-29, I-171): how the model sees them, how a call runs as her,
-// and how one answer's calls run in order. Split from ./maia.ts so each file stays readable (I-183).
+// avenMAIA's two tools at run time: how the model sees them, how a call runs as her,
+// and how one answer's calls run in order. Split from ./maia.ts so each file stays readable.
 import type { AiMessage, ToolCall, ToolDef } from '../ai';
 import type { User } from '../identity';
 import type { Emit } from './registry';
@@ -7,7 +7,7 @@ import { EXECUTE_DESCRIPTION, SEARCH_DESCRIPTION } from '../tool-descriptions';
 
 /**
  * Her tools run ops through the op registry (./index), and the registry lists this op: both load
- * when she runs, never at import, so the two form no import cycle (I-183).
+ * when she runs, never at import, so the two form no import cycle.
  */
 export const ops = async () => {
 	const [{ runAll, searchOps }, { isMutation }] = await Promise.all([
@@ -17,11 +17,11 @@ export const ops = async () => {
 	return { runAll, searchOps, isMutation };
 };
 
-/** changed: the mutations that succeeded, from the op results (I-55); absent on older steps. */
-/** error: the failed op and its code (I-221), for the reply when the budget ends the turn. */
+/** changed: the mutations that succeeded, from the op results; absent on older steps. */
+/** error: the failed op and its code, for the reply when the budget ends the turn. */
 export type Step = { tool: string; input: string; ok: boolean; changed?: string[]; error?: string };
 
-/** Her two tools, as the model sees them: the same execute as every agent's (I-171). */
+/** Her two tools, as the model sees them: the same execute as every agent's. */
 export function maiaToolsFor(user: User): ToolDef[] {
 	return [
 		{
@@ -47,7 +47,7 @@ export function maiaToolsFor(user: User): ToolDef[] {
 							items: {
 								type: 'object',
 								required: ['op'],
-								// I-221: the op's own inputs belong inside input, never beside it.
+								// The op's own inputs belong inside input, never beside it.
 								additionalProperties: false,
 								properties: {
 									op: { type: 'string' },
@@ -68,7 +68,7 @@ export function maiaToolsFor(user: User): ToolDef[] {
 export const TOOL_RESULT_MAX = 50_000;
 
 /**
- * A tool result as the model reads it. I-233: one too long is cut and says so, with how to ask for
+ * A tool result as the model reads it. One too long is cut and says so, with how to ask for
  * less, never cut silently into JSON that ends mid-way.
  */
 export function toolText(result: unknown) {
@@ -80,7 +80,7 @@ export function toolText(result: unknown) {
 /** Runs one answer's tool calls in order, each recorded and streamed; the first refusal stops them. */
 export async function runCalls(o: {
 	as: User;
-	/** Runs one call as her; a refusal comes back in refused (I-42). */
+	/** Runs one call as her; a refusal comes back in refused. */
 	run: (
 		user: User,
 		name: string,

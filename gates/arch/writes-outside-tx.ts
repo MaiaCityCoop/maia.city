@@ -1,7 +1,7 @@
-// I-181 (rule 12 of I-175): a mutation that writes more than once writes in one transaction, so a
+// A mutation that writes more than once writes in one transaction, so a
 // failure halfway leaves nothing half done. Counts, in api/ops, mutation ops whose run sends two or
 // more writes (INSERT, UPDATE, DELETE) through ctx.db.query directly instead of inside tx(ctx, async
-// (q) => ...) (api/ops/tx.ts). Each op counts once. 4 on 2026-12-09; locked at 0 by I-244.
+// (q) => ...) (api/ops/tx.ts). Each op counts once. 4 on 2026-12-09; locked at 0.
 import { files, text } from './lib';
 /** The text from an opening brace to its matching close. */
 const block = (src: string, open: number) => {
@@ -31,7 +31,7 @@ for (const path of files('api/ops')) {
 		const name = /name:\s*'([^']+)'/.exec(op)?.[1] ?? '?';
 		count++;
 		console.error(
-			`${path}:${src.slice(0, m.index).split('\n').length} ${name} writes ${writes} times outside a transaction: put the writes in tx(ctx, async (q) => ...) (rule 12, I-175).`
+			`${path}:${src.slice(0, m.index).split('\n').length} ${name} writes ${writes} times outside a transaction: put the writes in tx(ctx, async (q) => ...) (rule 12).`
 		);
 	}
 }

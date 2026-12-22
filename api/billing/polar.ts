@@ -1,6 +1,6 @@
-// I-133: the one way to Polar. The official client on the server POLAR_SERVER names, only where a
+// The one way to Polar. The official client on the server POLAR_SERVER names, only where a
 // key is set; everywhere else there is none, and billing answers billing_unavailable. Tests
-// install a fake with the methods they need. I-398: the client sends every request through egress('polar'),
+// install a fake with the methods they need. The client sends every request through egress('polar'),
 // so Polar is held to its declared hosts, timeout and stats like every other service.
 import { createPolar, createPolarCore, type Polar } from '@polar-sh/sdk/2026-10';
 import { config, type PolarServer } from '../config';

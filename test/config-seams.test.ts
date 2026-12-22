@@ -1,4 +1,4 @@
-// I-179: the config and client seam measures of I-175's second slice see what they claim to see. Each
+// The config and client seam measures see what they claim to see. Each
 // runs on a throwaway tree with one violation per shape next to the allowed forms, then on this
 // repository.
 import { describe, expect, test } from 'bun:test';

@@ -1,7 +1,7 @@
-// I-284: an image artifact's thumbnail, made once on the server from the stored image: at most
+// An image artifact's thumbnail, made once on the server from the stored image: at most
 // 256 px on its longest side, a JPEG of a few KB, so the Artifacts list never loads an original.
 // The one place it is made: when an image artifact is added (attach, in ./artifacts) and by the
-// backfill pass (the thumbnails actor's tick, I-320) for images stored before. Anything it cannot read gives null,
+// backfill pass (the thumbnails actor's tick) for images stored before. Anything it cannot read gives null,
 // and the list shows the file tile.
 import { storeBlob } from './blob-store';
 import type { OpContext } from './registry';

@@ -1,11 +1,11 @@
 import type { AiMessage } from '../api/ai';
-// G-62 (I-176) avenMAIA is a subset of her account, decided by the same authorize as any agent.
+// avenMAIA is a subset of her account, decided by the same authorize as any agent.
 // The admin, 2026-12-09: "avenMAIA shouldn't have some exception/position, it follows the same ACC
 // patterns its human has" and "avenMAIA should be a subset of the authenticated account". Before
 // this, api/maia-policy.ts narrowed her calls by their input and refused with not_for_avenmaia.
 // Now she may do full artifact and identity management through her chat; outside her group
 // (members.list) and beyond her person she is refused with
-// authorize's own code, and a refusal still ends her turn instead of being retried (I-42).
+// authorize's own code, and a refusal still ends her turn instead of being retried.
 import { beforeAll, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import type { User } from '../api/identity';

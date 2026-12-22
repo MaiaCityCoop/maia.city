@@ -1,4 +1,4 @@
-// The outbox's thumbnails adapter (I-320): one backfill pass of image thumbnails (I-284), inside
+// The outbox's thumbnails adapter: one backfill pass of image thumbnails, inside
 // the engine's minute, so within a smaller time budget than the old route had.
 import { adapter } from './adapter';
 

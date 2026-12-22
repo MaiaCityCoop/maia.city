@@ -1,4 +1,4 @@
-// I-450: the words that report an action come from the ops' own names, so a new op is covered the
+// The words that report an action come from the ops' own names, so a new op is covered the
 // day it is declared. Seen 2026-12-10: "Ingested successfully" and "artifact.ingest: not allowed
 // (not_for_avenmaia)", both with no call made; "ingested" was missing from a hand-written list.
 // Pure: what the words mean in a sentence is ./maia-claims.ts.

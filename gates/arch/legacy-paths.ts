@@ -1,12 +1,10 @@
-// I-386: one path, no legacy. Counts what still runs beside the one path it duplicates:
+// One path, no legacy. Counts what still runs beside the one path it duplicates:
 // - op aliases: an op kept under an old name "for one release" (an alias is a second name for
 //   the same op; agents read the one name from search);
 // - test setters reached from production: a seam setter (an exported set*/use* function in api/)
 //   called by non-test code in api, scripts, src or mods outside its own module. Tests install
 //   fakes; production never swaps a port at runtime. api/local.ts is the PGlite boot (local dev,
 //   cloud sessions, tests), not deployed: it is the one place that installs the local adapters.
-// promote.yml's 'signed' poll is not counted here: it is the only retry of a promotion that failed
-// after its dispatch, and I-352 moves promotion onto the pipeline actor and retires it.
 // Each finding goes to stderr; prints the count. Must be 0.
 import { code, files, lineOf, report, text } from './lib';
 

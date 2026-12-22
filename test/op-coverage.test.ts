@@ -1,4 +1,4 @@
-// I-185 (rule 50 of I-175): every op is run by a test. These are the ops no test called before:
+// Every op is run by a test. These are the ops no test called before:
 // each is run on a fresh local environment and its answer checked, so a change that breaks one fails
 // here instead of on live.
 import { expect, test } from 'bun:test';

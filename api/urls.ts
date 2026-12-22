@@ -1,7 +1,7 @@
-// The fixed public addresses, free of runtime env so CI scripts can import them too (I-132).
+// The fixed public addresses, free of runtime env so CI scripts can import them too.
 // api/config.ts re-exports them.
 
-/** I-318: the repository, declared once; api and scripts import it. */
+/** The repository, declared once; api and scripts import it. */
 
 /** live only. */
 export const LIVE_ORIGIN = 'https://maia.city';

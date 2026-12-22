@@ -1,4 +1,4 @@
-// I-451: the profile's session list is one row per signed-in device. Before, it said only "Signed in
+// The profile's session list is one row per signed-in device. Before, it said only "Signed in
 // on 8 devices", which nobody could act on.
 import { expect, test } from 'bun:test';
 import {

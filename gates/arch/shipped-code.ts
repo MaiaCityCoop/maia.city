@@ -1,4 +1,4 @@
-// I-185 (rules 40, 41, 44 and 45 of I-175): what we ship is typed, finished and real. Counts, in
+// What we ship is typed, finished and real. Counts, in
 // api, scripts, mods and src (tests aside):
 // - the any type and double casts (x as unknown as T, x as any as T), which switch the checker off
 //   (rule 40), in api, scripts and src: give the value its type, or parse it with a zod schema. The
@@ -53,13 +53,13 @@ function typeEscapes(path: string, text: string) {
 			report(
 				path,
 				at(n),
-				'uses the any type: give the value its type, or parse it with a zod schema (rule 40, I-175).'
+				'uses the any type: give the value its type, or parse it with a zod schema (rule 40).'
 			);
 		else if ((ts.isAsExpression(n) || ts.isTypeAssertionExpression(n)) && doubleCast(n.expression))
 			report(
 				path,
 				at(n),
-				'casts through unknown: give the value its type, or parse it with a zod schema (rule 40, I-175).'
+				'casts through unknown: give the value its type, or parse it with a zod schema (rule 40).'
 			);
 		ts.forEachChild(n, visit);
 	};
@@ -80,7 +80,7 @@ for (const f of files('api', 'scripts', 'mods', 'src', 'gates', 'test', 'e2e', '
 			report(
 				path,
 				i + 1,
-				'switches the type checker off: fix the type, or write @ts-expect-error with its reason (rule 41, I-175).'
+				'switches the type checker off: fix the type, or write @ts-expect-error with its reason (rule 41).'
 			);
 	});
 	const shipped = /^(api|scripts|mods|src)\//.test(path) && !TEST.test(path);
@@ -93,13 +93,13 @@ for (const f of files('api', 'scripts', 'mods', 'src', 'gates', 'test', 'e2e', '
 			report(
 				path,
 				i + 1,
-				'holds a placeholder: finish it, or make it an intent and ship the code without the hole (rule 44, I-175).'
+				'holds a placeholder: finish it, or make it an intent and ship the code without the hole (rule 44).'
 			);
 	});
 	if (path.startsWith('scripts/')) continue; // tools that calibrate the test sets may read them
 	const base = path.slice(path.lastIndexOf('/') + 1).replace(SOURCE, '');
 	if (TEST_DATA_NAME.test(base))
-		report(path, 1, 'is test data in shipped code: move it under test/ (rule 45, I-175).');
+		report(path, 1, 'is test data in shipped code: move it under test/ (rule 45).');
 	for (const m of text.matchAll(IMPORT)) {
 		const target = normalize(join(dirname(path), m[1])).replaceAll('\\', '/');
 		if (!TEST_DIRS.test(target)) continue;
@@ -107,7 +107,7 @@ for (const f of files('api', 'scripts', 'mods', 'src', 'gates', 'test', 'e2e', '
 		report(
 			path,
 			line,
-			`imports ${m[1]} from the tests into shipped code: move what it needs into api or src (rule 45, I-175).`
+			`imports ${m[1]} from the tests into shipped code: move what it needs into api or src (rule 45).`
 		);
 	}
 }

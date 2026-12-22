@@ -1,4 +1,4 @@
-// I-147: the Hetzner DNS for the zone maia.city, as much as the Postmark sync needs: list and set
+// The Hetzner DNS for the zone maia.city, as much as the Postmark sync needs: list and set
 // TXT, CNAME and MX records. The Hetzner Cloud DNS API where the zone is there, else the legacy
 // dns.hetzner.com API (whichever answers, as scripts/hetzner-dns.sh does). Errors carry only the
 // status: a body could echo what we sent.

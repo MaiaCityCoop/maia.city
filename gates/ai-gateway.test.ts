@@ -1,4 +1,4 @@
-// I-182 (rules 53, 54, 55, 57 and 59 of I-175): every chat goes through ask() in api/ai.ts. A
+// Every chat goes through ask() in api/ai.ts. A
 // structured answer is checked by its schema; a loop's steps and tokens are bounded before each
 // call; avenMAIA cannot reach her own chat, so she cannot call herself; every prompt is a
 // versioned entry whose text is locked by hash; each call is kept with its tokens, cost and time.
@@ -99,7 +99,7 @@ test("rules 54, 55: avenMAIA's turn stops at its budget, whatever the model asks
 	const { config } = await import('../api/config');
 	expect(g.calls).toBe(config.ai.budgets.maiaTurn.steps);
 	expect(r.reply).toBe(STOPPED);
-	// She cannot call herself: her chat is not hers to run (capabilities, I-172).
+	// She cannot call herself: her chat is not hers to run (capabilities).
 	const asMaia = { ...admin, agent: true, client: 'avenMAIA', session: 'avenmaia-test' };
 	await expect(run('maia.chat', { message: 'hi' }, asMaia)).rejects.toThrow();
 });

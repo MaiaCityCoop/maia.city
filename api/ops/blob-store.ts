@@ -1,4 +1,4 @@
-// Bytes stored by their BLAKE3 hash, once (blob.put, gate sources, thumbnails: I-284).
+// Bytes stored by their BLAKE3 hash, once (blob.put, gate sources, thumbnails).
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { OpError, type OpContext } from './registry';

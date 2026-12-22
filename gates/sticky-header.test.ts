@@ -1,8 +1,8 @@
-// I-40: the dashboard's top bar stays at the top of the viewport while the page scrolls, above the
-// content but below the nav pill and the chat. I-154: it holds the brand only; the tabs are gone.
-// v2 (I-196): the top bar is the app shell's (src/lib/shell/Shell.svelte): the logo and the route's
+// The dashboard's top bar stays at the top of the viewport while the page scrolls, above the
+// content but below the nav pill and the chat. It holds the brand only; the tabs are gone.
+// v2: the top bar is the app shell's (src/lib/shell/Shell.svelte): the logo and the route's
 // title; the pill sits in the shell's bottom bar, which stays above it. Layers resolve through the
-// one --z-* scale in brand.css (I-184).
+// one --z-* scale in brand.css.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
@@ -11,7 +11,7 @@ const page = read('../src/routes/+page.svelte');
 const shell = read('../src/lib/shell/Shell.svelte');
 const bar = read('../src/lib/shell/BottomBar.svelte');
 const brand = read('../src/lib/brand/brand.css');
-/** A layer of the one z-index scale (I-184): var(--z-name) read from brand.css. */
+/** A layer of the one z-index scale: var(--z-name) read from brand.css. */
 const layer = (v: string | undefined) => {
 	const name = v?.match(/^var\((--z-[\w-]+)\)$/)?.[1];
 	return Number(name ? brand.match(new RegExp(`${name}:\\s*(-?\\d+);`))?.[1] : v);
@@ -26,11 +26,20 @@ const decl = (body: string, prop: string) =>
 	body.match(new RegExp(`(?:^|\\s)${prop}:\\s*([^;]+);`))?.[1].trim();
 
 test('the header is sticky at the top', () => {
-	// v3 (I-326): its title is the .text-xl step (G-353).
-	expect(shell).toMatch(/<header class="top">[\s\S]*<h1 class="text-xl">[\s\S]*<\/header>/);
+	// v3: its title is the .text-xl step.
+	expect(shell).toMatch(
+		/<header class="top" class:bare>[\s\S]*<h1 class="text-xl">[\s\S]*<\/header>/
+	);
 	const h = rule(shell, '.top');
 	expect(decl(h, 'position')).toBe('sticky');
 	expect(decl(h, 'top')).toBeDefined();
+});
+
+test('the Dashboard hides the top bar, and only from sight', () => {
+	expect(page).toContain("bare={isAdmin && !handoffTo && view === 'home'}");
+	const bare = rule(shell, '.top.bare');
+	expect(decl(bare, 'clip-path')).toBe('inset(50%)');
+	expect(bare).not.toContain('display: none');
 });
 
 test('it stacks above the content and below the bottom bar and the chat', () => {

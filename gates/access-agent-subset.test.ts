@@ -1,4 +1,4 @@
-// G (I-176) An agent never has more access than its human. The admin, 2026-12-09: "any kind of
+// An agent never has more access than its human. The admin, 2026-12-09: "any kind of
 // agent can never have any more ACC than its human owner. This is a hard gate rule." Checked
 // exhaustively, not by example: for every role in groups.json (and none), every agent client named
 // there plus Claude Code and an unknown one, and every declared capability, authorize lets the agent

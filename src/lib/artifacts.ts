@@ -18,12 +18,12 @@ export type Artifact = {
 	blob_hash: string | null;
 	blob_size?: number | null;
 	blob_type?: string | null;
-	/** I-169: set on links read by artifact.ingest. */
+	/** Set on links read by artifact.ingest. */
 	subtype?: string | null;
 	description?: string | null;
 	summary?: string | null;
 	source_hash?: string | null;
-	/** I-284: the picture's own blob, for a fresh link when thumbnail_url expired. */
+	/** The picture's own blob, for a fresh link when thumbnail_url expired. */
 	thumbnail_hash?: string | null;
 	thumbnail_url?: string | null;
 	status?: 'ready' | 'partial';
@@ -33,14 +33,14 @@ export type Artifact = {
 /** An artifact as the library lists it. */
 export type LibraryArtifact = Artifact & { created_at: string; refs: number };
 
-/** I-169: how an artifact's source is named in the browser. */
+/** How an artifact's source is named in the browser. */
 export const SUBTYPE_LABEL: Record<string, string> = {
 	youtube: 'YouTube',
 	web: 'Web'
 };
 export const subtypeLabel = (s: string) => SUBTYPE_LABEL[s] ?? s;
 
-/** Where an artifact opens: its link; a stored file opens through openBlob (I-192). */
+/** Where an artifact opens: its link; a stored file opens through openBlob. */
 export const artifactHref = (r: Artifact): string | null => r.url;
 
 /** One line saying where an artifact comes from: its site, or its hash and size. */
