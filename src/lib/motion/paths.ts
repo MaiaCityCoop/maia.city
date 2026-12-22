@@ -1,20 +1,8 @@
 // Neighbours visit each other over open ground. Every step wears it a little, worn ground is
 // easier to walk, so people drift onto each other's tracks. Nobody plans the streets.
+import { crowding, move, person } from './actor';
+import { clamp, ease, far, H, random, ring, scatter, STEP, W } from './engine';
 import type { Dot, Person, Rand, Sim } from './engine';
-import {
-	clamp,
-	crowding,
-	ease,
-	far,
-	H,
-	move,
-	person,
-	random,
-	ring,
-	scatter,
-	STEP,
-	W
-} from './engine';
 
 const CELL = 20;
 const COLS = Math.ceil(W / CELL) + 1;

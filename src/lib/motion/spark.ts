@@ -1,22 +1,8 @@
 // One person has an idea. Giving it away does not cost it: both have it now, and both look for
 // the next one who has not heard. When all have it, they hold it up, and it is a ring.
+import { look, person, stand, walk } from './actor';
+import { CENTRE, between, ease, far, H, mix, random, scatter, TAU, W } from './engine';
 import type { Person, Sim } from './engine';
-import {
-	CENTRE,
-	between,
-	ease,
-	far,
-	H,
-	look,
-	mix,
-	person,
-	random,
-	scatter,
-	stand,
-	TAU,
-	walk,
-	W
-} from './engine';
 
 type Carrier = Person & { to: Carrier | null; taken: boolean; busy: number; ring: number };
 const CROWD = 64;

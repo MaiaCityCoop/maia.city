@@ -1,21 +1,8 @@
 // Hundreds of small dots fly as one: each keeps its distance, flies as its neighbours fly and
 // stays near them. A person walks into it, afraid; the swarm parts, turns, and circles them.
+import { look, person, walk } from './actor';
+import { CENTRE, between, ease, far, H, mix, random, STEP, TAU, W } from './engine';
 import type { Dot, Rand, Sim } from './engine';
-import {
-	CENTRE,
-	between,
-	ease,
-	far,
-	H,
-	look,
-	mix,
-	person,
-	random,
-	STEP,
-	TAU,
-	walk,
-	W
-} from './engine';
 
 type Bird = { x: number; y: number; vx: number; vy: number; lane: number; slot: number };
 const LANES = [

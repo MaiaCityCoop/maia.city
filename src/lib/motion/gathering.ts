@@ -1,24 +1,9 @@
 // Strangers cross a square. One stops and calls; whoever is near hears it, turns, and calls on.
 // Each finds a free place, and the places are the star of the logo.
-import { DISC, STAR } from './star';
+import { look, move, person, walk } from './actor';
+import { CENTRE, between, doorstep, ease, far, H, mix, random, scatter, STEP, W } from './engine';
 import type { Person, Sim } from './engine';
-import {
-	CENTRE,
-	between,
-	doorstep,
-	ease,
-	far,
-	H,
-	look,
-	mix,
-	move,
-	person,
-	random,
-	scatter,
-	STEP,
-	walk,
-	W
-} from './engine';
+import { DISC, STAR } from './star';
 
 type Walker = Person & { heard: number; spot: number; goal: { x: number; y: number } };
 const CALL = 2.6;

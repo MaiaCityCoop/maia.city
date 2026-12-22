@@ -1,22 +1,8 @@
 // A table for one. Someone comes, the others move their chairs, and the table grows with every
 // guest. When all sit, the light goes round from hand to hand and stays on every plate.
+import { look, person, walk } from './actor';
+import { CENTRE, between, clamp, doorstep, ease, far, H, random, TAU, turn, W } from './engine';
 import type { Dot, Person, Sim } from './engine';
-import {
-	CENTRE,
-	between,
-	clamp,
-	doorstep,
-	ease,
-	far,
-	H,
-	look,
-	person,
-	random,
-	TAU,
-	turn,
-	walk,
-	W
-} from './engine';
 
 type Guest = Person & { comes: number; angle: number; seat: number; sits: boolean };
 const SERVED = 8.6;

@@ -1,22 +1,8 @@
 // A heap of dots on a square, and people who carry them away one by one. Nobody has the plan:
 // each takes the next free place at the house that needs a hand most. Houses are the brand's ring.
+import { look, person, stand, walk } from './actor';
+import { CENTRE, between, ease, far, H, random, ring, scatter, TAU, W } from './engine';
 import type { Dot, Person, Sim } from './engine';
-import {
-	CENTRE,
-	between,
-	ease,
-	far,
-	H,
-	look,
-	person,
-	random,
-	ring,
-	scatter,
-	stand,
-	TAU,
-	walk,
-	W
-} from './engine';
 
 type Place = { x: number; y: number; state: 'open' | 'claimed' | 'laid' };
 type House = { x: number; y: number; places: Place[]; done: number };
