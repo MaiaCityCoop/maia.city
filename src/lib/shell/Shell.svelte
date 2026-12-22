@@ -1,5 +1,5 @@
 <script lang="ts">
-	// I-196: the one app shell every view is drawn in. The top bar is the logo and the route's
+	// The one app shell every view is drawn in. The top bar is the logo and the route's
 	// title, nothing else (no eyebrow, no description, no environment: that is in the account menu).
 	// The left and right asides are the view's sub-nav, tabs, filters and metadata, handed over
 	// through useShell: columns beside the content on a wide screen, drawers that slide in from
@@ -11,7 +11,13 @@
 	import BottomBar from './BottomBar.svelte';
 	import { shell } from './slots.svelte';
 
-	let { title, center, children }: { title: string; center: Snippet; children: Snippet } = $props();
+	/** `bare` leaves the top bar to screen readers: the Dashboard starts with its cards. */
+	let {
+		title,
+		bare = false,
+		center,
+		children
+	}: { title: string; bare?: boolean; center: Snippet; children: Snippet } = $props();
 	const s = $derived(shell.slots);
 
 	function key(e: KeyboardEvent) {
@@ -21,7 +27,7 @@
 
 <svelte:window onkeydown={key} />
 
-<header class="top">
+<header class="top" class:bare>
 	<h1 class="text-xl"><Logo size="2rem" /> <span class="title">{s.title ?? title}</span></h1>
 </header>
 
@@ -51,7 +57,7 @@
 <BottomBar {center} />
 
 <style>
-	/* I-40: the top bar stays in view while the page scrolls, under the bottom bar and the chat. */
+	/* The top bar stays in view while the page scrolls, under the bottom bar and the chat. */
 	.top {
 		position: sticky;
 		top: 0;
@@ -61,6 +67,15 @@
 		margin-bottom: var(--space-5);
 		padding: var(--space-3) 0;
 		background: var(--ground);
+	}
+	.top.bare {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: 0;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 	h1 {
 		margin: 0;
@@ -128,7 +143,7 @@
 			/* a drawer meets the screen's edge: a square card */
 			border-radius: 0;
 			padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(var(--bar-room) + 1rem);
-			/* closed, a drawer has no box: nothing reaches past the screen's edge (G-148) */
+			/* closed, a drawer has no box: nothing reaches past the screen's edge */
 			display: none;
 		}
 		.side.l {

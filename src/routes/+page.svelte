@@ -38,7 +38,7 @@
 		for (const k of ['v', 'r', 'm', 'c', 'p']) url.searchParams.delete(k);
 		if (route.v !== 'home') url.searchParams.set('v', route.v);
 		for (const k of ['r', 'm', 'c', 'p'] as const) if (route[k]) url.searchParams.set(k, route[k]);
-		// I-72: a new release is out, so this navigation loads it instead of staying on old code.
+		// A new release is out, so this navigation loads it instead of staying on old code.
 		if (shouldReload({ updated: updated.current, hidden: false, navigating: true, busy: chatOpen }))
 			return location.assign(url);
 		history.pushState(null, '', url);
@@ -46,9 +46,9 @@
 	}
 	const isAdmin = $derived(me?.role === 'admin');
 	const view = $derived<View>(route.v);
-	/** I-30: the avenMAIA chat, opened from the nav pill's star. */
+	/** The avenMAIA chat, opened from the nav pill's star. */
 	let chatOpen = $state(false);
-	/** I-72: a tab in the background switches to a new release while nobody looks. */
+	/** A tab in the background switches to a new release while nobody looks. */
 	function reloadIfAway() {
 		if (
 			shouldReload({
@@ -66,7 +66,7 @@
 	/** Set on the live site when localhost asked to borrow a session. */
 	const handoffTo = new URLSearchParams(location.search).get('handoff');
 
-	/** One boot call (I-18); a remembered profile paints the page before it answers. */
+	/** One boot call; a remembered profile paints the page before it answers. */
 	async function loadMe() {
 		try {
 			me = await boot();
@@ -94,7 +94,7 @@
 		location.reload();
 	}
 
-	// I-329: going on to the other environment is an action (data.svelte.ts); its error is kept.
+	// Going on to the other environment is an action (data.svelte.ts); its error is kept.
 	const handoff = action(() => completeHandoff(handoffTo!));
 	const continueHandoff = () => handoff.run();
 
@@ -128,7 +128,7 @@
 	</dialog>
 {:else}
 	<main>
-		<Shell title={routeTitle(view)} {center}>
+		<Shell title={routeTitle(view)} bare={isAdmin && !handoffTo && view === 'home'} {center}>
 			{#if handoff.error}
 				<p class="error" role="alert">{handoff.error}</p>
 			{/if}
@@ -141,28 +141,28 @@
 					<Button onclick={continueHandoff}>Continue to {handoffTo}</Button>
 				</Card>
 			{:else if me && view === 'journey'}
-				<!-- I-146: the onboarding, for everyone signed in; its own chunk. -->
+				<!-- The onboarding, for everyone signed in; its own chunk. -->
 				{#await import('#lib/Journey.svelte') then { default: Journey }}
 					<Journey onGame={() => go({ v: 'game' })} />
 				{/await}
 			{:else if me && view === 'profile'}
-				<!-- I-236: your own account, for everyone signed in; its own chunk. -->
+				<!-- Your own account, for everyone signed in; its own chunk. -->
 				{#await import('#lib/Profile.svelte') then { default: Profile }}
 					<Profile role={me.role} onChanged={loadMe} onSignOut={signOut} />
 				{/await}
 			{:else if me && !isAdmin}
-				<!-- I-135: travelers see their membership here; I-159: the way to citizenship is the journey. -->
+				<!-- Travelers see their membership here; the way to citizenship is the journey. -->
 				{#if view === 'membership'}
 					{#await import('#lib/Membership.svelte') then { default: Membership }}
 						<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />
 					{/await}
 				{:else if view === 'game'}
-					<!-- I-159: "Become a citizen" leads to the journey, never straight to the checkout. -->
+					<!-- "Become a citizen" leads to the journey, never straight to the checkout. -->
 					{#await import('#lib/GameScreen.svelte') then { default: GameScreen }}
 						<GameScreen onMembership={() => go({ v: 'journey' })} />
 					{/await}
 				{:else}
-					<!-- I-159: a signed-in person lands on the journey at their level. -->
+					<!-- A signed-in person lands on the journey at their level. -->
 					<Waitlist>
 						{#await import('#lib/Journey.svelte') then { default: Journey }}
 							<Journey onGame={() => go({ v: 'game' })} />
@@ -173,7 +173,7 @@
 				{#if view === 'members'}
 					<Members {me} />
 				{:else if view === 'identities'}
-					<!-- I-189: every author, with its accounts; its own chunk, fetched when opened. -->
+					<!-- Every author, with its accounts; its own chunk, fetched when opened. -->
 					{#key route.p}
 						{#await import('#lib/Identities.svelte') then { default: Identities }}
 							<Identities
@@ -187,7 +187,7 @@
 				{:else if view === 'home'}
 					<Dashboard role={me.role} onGo={(v) => go({ v })} />
 				{:else if view === 'membership'}
-					<!-- I-159: admins go through the same onboarding as everyone. -->
+					<!-- Admins go through the same onboarding as everyone. -->
 					{#await import('#lib/Membership.svelte') then { default: Membership }}
 						<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />
 					{/await}
@@ -196,17 +196,17 @@
 						<GameScreen onMembership={() => go({ v: 'journey' })} />
 					{/await}
 				{:else if view === 'flows'}
-					<!-- I-263: every flow, admins only; its own chunk, fetched when opened. -->
+					<!-- Every flow, admins only; its own chunk, fetched when opened. -->
 					{#await import('#lib/Flows.svelte') then { default: Flows }}
 						<Flows />
 					{/await}
 				{:else if view === 'inbox'}
-					<!-- I-148: every mail, admins only; its own chunk, fetched when opened. -->
+					<!-- Every mail, admins only; its own chunk, fetched when opened. -->
 					{#await import('#lib/Inbox.svelte') then { default: Inbox }}
 						<Inbox mail={route.m} onMail={(m) => go({ v: 'inbox', m })} />
 					{/await}
 				{:else if view === 'stories'}
-					<!-- I-127: the Stories view is its own chunk, fetched when opened. -->
+					<!-- The Stories view is its own chunk, fetched when opened. -->
 					{#await import('#lib/StoriesView.svelte') then { default: StoriesView }}
 						<StoriesView story={route.c} onStory={(c) => go({ v: 'stories', c })} />
 					{/await}
@@ -221,7 +221,7 @@
 				{:else if view === 'artifacts'}
 					<ArtifactLibrary onOpen={(r) => go({ v: 'artifacts', r })} />
 				{:else}
-					<!-- I-154: a view that is gone (an old link) lands on the Dashboard. -->
+					<!-- A view that is gone (an old link) lands on the Dashboard. -->
 					<Dashboard role={me.role} onGo={(v) => go({ v })} />
 				{/if}
 			{:else}
@@ -236,9 +236,9 @@
 	</main>
 {/if}
 
-<!-- I-196: the bottom bar's centre: signed in, the nav pill on every view, so home is one tap away
-     and the account is its right wing (I-195, I-71); the star is everyone's, the chat the admins'
-     (G-47). Signed out, the landing keeps its own Sign in (Samuel, 2026-12-09). -->
+<!-- The bottom bar's centre: signed in, the nav pill on every view, so home is one tap away
+     and the account is its right wing; the star is everyone's, the chat the admins'.
+     Signed out, the landing keeps its own Sign in (Samuel, 2026-12-09). -->
 {#snippet center()}
 	{#if me && !loading && !handoffTo}
 		<NavPill
