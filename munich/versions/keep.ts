@@ -1,6 +1,6 @@
-// Keeps one version of one part for good: its code and everything that code imports, exactly as it
-// was, plus the map data it was made with. The app can then show it beside any other version, with
-// no git involved.
+// Keeps one version of one part for good: its code and everything that code imports, as it was, plus
+// the map data it was made with. The app can then show it beside any other version, with no git
+// involved. Only its white space may change, to the repository's formatting.
 //
 //   bun munich/versions/keep.ts <commit> <part>/<name> <entry> [<asset> ...]
 //   bun munich/versions/keep.ts 5cdfed4 blocks/plain engine/facades/blocks.ts buildings
@@ -47,7 +47,16 @@ const lockPath = `${HERE}lock.json`;
 const lock: Record<string, string> = existsSync(lockPath)
 	? JSON.parse(readFileSync(lockPath, 'utf8'))
 	: {};
-const save = (path: string, bytes: Buffer) => {
+/** The repository's own formatting, so a version caught mid-work passes the same lint as all code. */
+function tidy(path: string, bytes: Buffer): Buffer {
+	if (!path.endsWith('.ts')) return bytes;
+	const cmd = ['bunx', 'biome', 'format', `--stdin-file-path=${path}`];
+	const done = Bun.spawnSync(cmd, { cwd: join(HERE, '../..'), stdin: bytes });
+	if (!done.success) throw new Error(`${path} cannot be formatted`);
+	return done.stdout;
+}
+const save = (path: string, raw: Buffer) => {
+	const bytes = tidy(path, raw);
 	const mark = print(bytes);
 	if (lock[path] && lock[path] !== mark) throw new Error(`${path} is kept already and differs`);
 	mkdirSync(dirname(HERE + path), { recursive: true });
