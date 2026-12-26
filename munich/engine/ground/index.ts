@@ -1,9 +1,9 @@
 // The ground meshes: one per surface and part of the city, laid on the terrain.
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial } from 'three';
-import { SURFACES, type Surface } from '../city/layers';
-import type { HeightAt } from '../city/height';
-import type { Arrays } from '../city/pack';
-import { weathered } from './surface';
+import { SURFACES, type Surface } from '../../city/layers';
+import type { HeightAt } from '../../city/height';
+import type { Arrays } from '../../city/pack';
+import { weathered } from '../surface';
 
 const LOOK: Record<Surface, { colour: number; rough: number }> = {
 	tram: { colour: 0x6a6762, rough: 0.8 },

@@ -13,6 +13,6 @@ await Bun.write(`${out}/munich.js`, built.outputs[0]!);
 const css = ['ui/munich.css', 'film/subtitles.css'].map((f) => readFileSync(ROOT + f, 'utf8'));
 writeFileSync(`${out}/munich.css`, css.join('\n'));
 cpSync(`${ROOT}page/index.html`, `${out}/index.html`);
-for (const name of ['terrain', 'ground', 'buildings', 'props'])
+for (const name of ['terrain', 'ground', 'buildings', 'props', 'streets'])
 	cpSync(`${ROOT}assets/${name}.bin`, `${out}/assets/${name}.bin`);
 console.log(`the page is in ${out}`);

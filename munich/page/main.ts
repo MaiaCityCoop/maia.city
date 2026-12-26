@@ -5,7 +5,8 @@ const files = {
 	terrain: 'assets/terrain.bin',
 	ground: 'assets/ground.bin',
 	buildings: 'assets/buildings.bin',
-	props: 'assets/props.bin'
+	props: 'assets/props.bin',
+	streets: 'assets/streets.bin'
 };
 const tabs = [...document.querySelectorAll<HTMLAnchorElement>('nav a')];
 const wanted = (): ViewName => (location.hash === '#story' ? 'story' : 'explore');

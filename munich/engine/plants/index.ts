@@ -10,11 +10,11 @@ import {
 	Quaternion,
 	Vector3
 } from 'three';
-import { CORE, inBox } from '../city/geo';
-import { PROPS } from '../city/layers';
-import type { HeightAt } from '../city/height';
-import type { Arrays } from '../city/pack';
-import { weathered } from './surface';
+import { CORE, inBox } from '../../city/geo';
+import { PROPS } from '../../city/layers';
+import type { HeightAt } from '../../city/height';
+import type { Arrays } from '../../city/pack';
+import { weathered } from '../surface';
 
 const TREE = PROPS.indexOf('tree');
 const rand = (n: number) => {

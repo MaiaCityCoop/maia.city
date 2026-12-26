@@ -33,6 +33,7 @@
 		"munich:map": "bun munich/bake/fetch.ts && bun munich/bake/index.ts",
 		"munich:gates": "tsc -p munich && bun --no-env-file test --timeout 60000 munich/gates/",
 		"munich:shots": "bun munich/film/capture.ts",
+		"munich:look": "bun munich/film/look.ts",
 		"munich:page": "bun munich/page/build.ts"
 	},
 	"devDependencies": {

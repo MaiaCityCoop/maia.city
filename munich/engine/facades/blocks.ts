@@ -1,8 +1,8 @@
 // The buildings' plain bodies: walls from the baked outlines, roofs from the baked planes, merged
 // into one mesh per part of the city so the whole skyline costs a few dozen draw calls.
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
-import type { Arrays } from '../city/pack';
-import { weathered } from './surface';
+import type { Arrays } from '../../city/pack';
+import { weathered } from '../surface';
 
 const BLOCK = 512;
 const INFO = 6;
@@ -64,7 +64,8 @@ function roof(b: Bucket, c: City, i: number): void {
 	}
 }
 
-export function buildBlocks(arrays: Arrays): Group {
+/** `skip` leaves out a building that a landmark model stands in for. */
+export function buildBlocks(arrays: Arrays, skip: (building: number) => boolean): Group {
 	const c = arrays as unknown as City;
 	const buckets = new Map<string, Bucket>();
 	let at = 0;
@@ -78,8 +79,10 @@ export function buildBlocks(arrays: Arrays): Group {
 		const key = `${Math.floor(x / BLOCK)}:${Math.floor(z / BLOCK)}`;
 		let b = buckets.get(key);
 		if (!b) buckets.set(key, (b = { pos: [], colour: [], index: [] }));
-		walls(b, c, i, point, sizes);
-		roof(b, c, i);
+		if (!skip(i)) {
+			walls(b, c, i, point, sizes);
+			roof(b, c, i);
+		}
 		point += sizes.reduce((n, s) => n + s, 0);
 		at += 2 + count;
 	}

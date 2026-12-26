@@ -10,8 +10,8 @@ import {
 	type PerspectiveCamera
 } from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import type { Air } from './part';
-import { DAY, sunAt, type Sun } from './sun';
+import type { Air } from '../part';
+import { DAY, sunAt, type Sun } from '../sun';
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * Math.min(Math.max(t, 0), 1);
 const SHADOW = 4096;

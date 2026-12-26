@@ -18,15 +18,18 @@ import { load } from '../city/pack';
 import type { Layer, World } from '../film/types';
 import { airFor, easeAir } from './air';
 import type { Pose } from '../film/path';
-import { buildBlocks } from './blocks';
+import { buildBlocks } from './facades/blocks';
 import { buildGround } from './ground';
-import { Light } from './light';
+import { replaced } from './landmarks/replaced';
+import { Light } from './sky/light';
+import { type Baked, type Kit, PARTS } from './parts';
+import { Pipeline } from './render/pipeline';
 import type { Air, Frame, Part, Quality } from './part';
 import { DAY, sunAt } from './sun';
 import { share } from './surface';
-import { buildTrees } from './trees';
+import { buildTrees } from './plants';
 
-export type Files = Record<'terrain' | 'ground' | 'buildings' | 'props', string>;
+export type Files = Record<'terrain' | keyof Baked, string>;
 export type Stats = { calls: number; triangles: number; geometries: number; textures: number };
 
 export class City {
@@ -34,6 +37,7 @@ export class City {
 	readonly camera = new PerspectiveCamera(42, 16 / 9, 0.3, 9000);
 	readonly renderer: WebGLRenderer;
 	readonly light: Light;
+	readonly pipeline: Pipeline;
 	height: HeightAt = () => 0;
 	walls?: Walls;
 	quality: Quality = 'high';
@@ -54,6 +58,7 @@ export class City {
 		this.renderer.outputColorSpace = SRGBColorSpace;
 		this.scene.background = new Color(0x9fb4c8);
 		this.light = new Light(this.scene);
+		this.pipeline = new Pipeline(this.renderer, this.scene, this.camera);
 	}
 
 	async open(files: Files, progress: (part: string) => void = () => {}): Promise<void> {
@@ -61,17 +66,32 @@ export class City {
 		const terrain = await load<HeightMeta>(files.terrain);
 		this.height = heightField(terrain.meta, terrain.arrays.cm as Int16Array);
 		progress('streets and squares');
-		const [ground, buildings, props] = await Promise.all([
-			load(files.ground),
-			load(files.buildings),
-			load(files.props)
-		]);
-		this.add('map', buildGround(ground.arrays, this.height));
-		progress('buildings');
-		this.walls = new Walls(readOutlines(buildings.arrays));
-		this.add('blocks', buildBlocks(buildings.arrays));
+		const names = ['ground', 'buildings', 'props', 'streets'] as const;
+		const loaded = await Promise.all(names.map((n) => load(files[n])));
+		const baked = Object.fromEntries(names.map((n, i) => [n, loaded[i]])) as Baked;
+		const outlines = readOutlines(baked.buildings.arrays);
+		this.walls = new Walls(outlines);
+		this.add('map', buildGround(baked.ground.arrays, this.height));
+		progress('houses');
+		const gone = replaced(outlines);
+		this.add(
+			'blocks',
+			buildBlocks(baked.buildings.arrays, (i) => gone.has(i))
+		);
 		progress('trees');
-		this.add('trees', buildTrees(props.arrays, this.height));
+		this.add('trees', buildTrees(baked.props.arrays, this.height));
+		const kit: Kit = {
+			baked,
+			height: this.height,
+			walls: this.walls,
+			scene: this.scene,
+			renderer: this.renderer,
+			pass: (pass) => this.pipeline.join(pass)
+		};
+		for (const { name, build } of PARTS) {
+			progress(name);
+			this.join(build(kit));
+		}
 	}
 
 	private add(layer: Layer, object: Object3D, update: Part['update'] = () => {}): void {
@@ -89,8 +109,7 @@ export class City {
 	}
 
 	size(width: number, height: number, ratio = 1): void {
-		this.renderer.setPixelRatio(ratio);
-		this.renderer.setSize(width, height, false);
+		this.pipeline.size(width, height, ratio);
 		this.camera.aspect = width / height;
 		this.camera.updateProjectionMatrix();
 	}
@@ -134,7 +153,7 @@ export class City {
 		};
 		share(frame);
 		for (const part of this.parts) if (part.object.visible) part.update(frame);
-		this.renderer.render(this.scene, this.camera);
+		this.pipeline.render(frame);
 		const { render, memory } = this.renderer.info;
 		return {
 			calls: render.calls,
