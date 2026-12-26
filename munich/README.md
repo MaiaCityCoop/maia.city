@@ -39,6 +39,9 @@ path in metres from Marienplatz plus the hour, season, weather and the layers th
 was made. A cue is one line of narration. Its `voice` field is kept for a later voice-over; nothing plays it
 yet.
 
+`film/log.ts` lists every step and failure of the build, told or not. A new version that is not in it
+fails `gates/log.test.ts`, and so does an entry that claims an episode which does not show it.
+
 ## Kept versions
 
 `versions/keep.ts` copies one version of one part out of history for good: its code, everything that
