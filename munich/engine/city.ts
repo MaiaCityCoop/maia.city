@@ -1,0 +1,146 @@
+// Loads the baked city and draws it. The film, the free camera and the capture tool all drive this
+// one object, so what a clip shows is what a visitor sees.
+import {
+	ACESFilmicToneMapping,
+	Color,
+	Group,
+	PCFSoftShadowMap,
+	PerspectiveCamera,
+	Scene,
+	SRGBColorSpace,
+	Vector3,
+	WebGLRenderer,
+	type Object3D
+} from 'three';
+import { heightField, type HeightAt, type HeightMeta } from '../city/height';
+import { readOutlines, Walls } from '../city/outlines';
+import { load } from '../city/pack';
+import type { Layer, World } from '../film/types';
+import { airFor, easeAir } from './air';
+import type { Pose } from '../film/path';
+import { buildBlocks } from './blocks';
+import { buildGround } from './ground';
+import { Light } from './light';
+import type { Air, Frame, Part, Quality } from './part';
+import { DAY, sunAt } from './sun';
+import { share } from './surface';
+import { buildTrees } from './trees';
+
+export type Files = Record<'terrain' | 'ground' | 'buildings' | 'props', string>;
+export type Stats = { calls: number; triangles: number; geometries: number; textures: number };
+
+export class City {
+	readonly scene = new Scene();
+	readonly camera = new PerspectiveCamera(42, 16 / 9, 0.3, 9000);
+	readonly renderer: WebGLRenderer;
+	readonly light: Light;
+	height: HeightAt = () => 0;
+	walls?: Walls;
+	quality: Quality = 'high';
+	air: Air = airFor('summer', 'clear', 12, sunAt(DAY.summer, 12));
+	private parts: Part[] = [];
+	private look = new Vector3();
+
+	constructor(canvas: HTMLCanvasElement) {
+		this.renderer = new WebGLRenderer({
+			canvas,
+			antialias: true,
+			powerPreference: 'high-performance',
+			logarithmicDepthBuffer: false
+		});
+		this.renderer.shadowMap.enabled = true;
+		this.renderer.shadowMap.type = PCFSoftShadowMap;
+		this.renderer.toneMapping = ACESFilmicToneMapping;
+		this.renderer.outputColorSpace = SRGBColorSpace;
+		this.scene.background = new Color(0x9fb4c8);
+		this.light = new Light(this.scene);
+	}
+
+	async open(files: Files, progress: (part: string) => void = () => {}): Promise<void> {
+		progress('terrain');
+		const terrain = await load<HeightMeta>(files.terrain);
+		this.height = heightField(terrain.meta, terrain.arrays.cm as Int16Array);
+		progress('streets and squares');
+		const [ground, buildings, props] = await Promise.all([
+			load(files.ground),
+			load(files.buildings),
+			load(files.props)
+		]);
+		this.add('map', buildGround(ground.arrays, this.height));
+		progress('buildings');
+		this.walls = new Walls(readOutlines(buildings.arrays));
+		this.add('blocks', buildBlocks(buildings.arrays));
+		progress('trees');
+		this.add('trees', buildTrees(props.arrays, this.height));
+	}
+
+	private add(layer: Layer, object: Object3D, update: Part['update'] = () => {}): void {
+		this.join({ layer, object, update, dispose: () => {} });
+	}
+
+	/** Adds a part to the city; it is told about every frame from now on. */
+	join(part: Part): void {
+		this.parts.push(part);
+		this.scene.add(part.object);
+	}
+
+	show(layers: readonly Layer[]): void {
+		for (const part of this.parts) part.object.visible = layers.includes(part.layer);
+	}
+
+	size(width: number, height: number, ratio = 1): void {
+		this.renderer.setPixelRatio(ratio);
+		this.renderer.setSize(width, height, false);
+		this.camera.aspect = width / height;
+		this.camera.updateProjectionMatrix();
+	}
+
+	/** The film jumps to a world (`dt` 0); the free city eases towards it. */
+	set(world: World, hour: number, dt = 0): void {
+		const to = airFor(world.season, world.weather, hour, sunAt(DAY[world.season], hour));
+		this.air = dt ? easeAir(this.air, to, dt) : to;
+		this.light.set(this.air);
+		this.renderer.toneMappingExposure = this.light.exposure;
+	}
+
+	/** Heights in a pose are over the ground below, so a street shot stays at eye level on a hill. */
+	aim({ eye, look, fov }: Pose): void {
+		const over = ([x, y, z]: Pose['eye']): Pose['eye'] => [x, y + this.height(x, z), z];
+		this.stand({ eye: over(eye), look: over(look), fov });
+	}
+
+	/** Puts the camera at absolute positions. */
+	stand({ eye, look, fov }: Pose): void {
+		this.camera.position.set(...eye);
+		this.look.set(...look);
+		if (this.camera.fov !== fov) {
+			this.camera.fov = fov;
+			this.camera.updateProjectionMatrix();
+		}
+		this.camera.lookAt(this.look);
+		this.light.follow(this.camera, this.look);
+	}
+
+	draw(time = 0, dt = 0): Stats {
+		const frame: Frame = {
+			dt,
+			time,
+			camera: this.camera,
+			look: this.look,
+			above: this.camera.position.y - this.height(this.camera.position.x, this.camera.position.z),
+			sun: this.light.now,
+			air: this.air,
+			quality: this.quality
+		};
+		share(frame);
+		for (const part of this.parts) if (part.object.visible) part.update(frame);
+		this.renderer.render(this.scene, this.camera);
+		const { render, memory } = this.renderer.info;
+		return {
+			calls: render.calls,
+			triangles: render.triangles,
+			geometries: memory.geometries,
+			textures: memory.textures
+		};
+	}
+}
