@@ -8,6 +8,8 @@ Everything about it lives in this folder; the app has two thin routes on top of 
 | `/munich`       | The free city: one zoom from the skyline to the street, hour, season, weather |
 | `/munich-story` | The series: Maia tells how she builds it, filmed live by the same engine      |
 
+[PLANET.md](PLANET.md) says how one pattern carries this city now and a whole Earth later.
+
 ## Folders
 
 | Folder      | What is in it                                                                    |
