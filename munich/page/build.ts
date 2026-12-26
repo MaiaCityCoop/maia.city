@@ -2,6 +2,7 @@
 //
 //   bun munich/page/build.ts <outDir>
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { DATA } from '../versions';
 
 const ROOT = new URL('../', import.meta.url).pathname;
 const out = process.argv[2];
@@ -15,4 +16,6 @@ writeFileSync(`${out}/munich.css`, css.join('\n'));
 cpSync(`${ROOT}page/index.html`, `${out}/index.html`);
 for (const name of ['terrain', 'ground', 'buildings', 'props', 'streets'])
 	cpSync(`${ROOT}assets/${name}.bin`, `${out}/assets/${name}.bin`);
+for (const name of DATA)
+	cpSync(`${ROOT}versions/data/${name}.bin`, `${out}/assets/kept/${name}.bin`);
 console.log(`the page is in ${out}`);

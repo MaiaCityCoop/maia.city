@@ -15,12 +15,22 @@ export type Key = { eye: [number, number, number]; look: [number, number, number
  */
 export type Cue = { id: string; at: number; lasts: number; text: string; voice?: string };
 
+/**
+ * Which kept version of a part stands in the shot, by the names in versions/index.ts. A part that is
+ * not named is the newest one; `newest` says so outright.
+ */
+export type Mix = Partial<Record<Layer | 'light' | 'picture', string>>;
+/** From second `at` the shot shows other layers or versions, wiped in over `wipe` seconds. */
+export type Change = { at: number; wipe?: number; layers?: Layer[]; mix?: Mix };
+
 export type World = { hour: number; season: Season; weather: Weather; toHour?: number };
 export type Shot = {
 	id: string;
 	place: string;
 	lasts: number;
 	layers: Layer[];
+	mix?: Mix;
+	changes?: Change[];
 	world: World;
 	keys: Key[];
 	cues: Cue[];

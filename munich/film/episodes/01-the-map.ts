@@ -1,6 +1,10 @@
 // Episode 1: Maia lays the map. Only the ground, the plain bodies and the first trees exist. The
 // clue to the ending, two towers without their domes, is in the first picture.
-import type { Episode, Layer } from '../types';
+import type { Episode, Layer, Mix } from '../types';
+
+// The city as it was when this happened, so the episode stays true however far the city has come.
+const FIRST: Mix = { map: 'first', blocks: 'torn', trees: 'balls', light: 'simple' };
+const MENDED: Mix = { ...FIRST, map: 'whole', blocks: 'plain' };
 
 const BARE: Layer[] = ['map'];
 const HOUSES: Layer[] = ['map', 'blocks'];
@@ -50,6 +54,7 @@ export const theMap: Episode = {
 			place: 'Marienplatz',
 			lasts: 15,
 			layers: HOUSES,
+			mix: MENDED,
 			world: { hour: 18.4, season: 'summer', weather: 'clear' },
 			keys: [
 				{ eye: [44, 1.7, 34], look: [-120, 34, -50], fov: 50 },
@@ -71,6 +76,7 @@ export const theMap: Episode = {
 			place: 'Altstadt from the south',
 			lasts: 18,
 			layers: BARE,
+			mix: MENDED,
 			world: { hour: 9, season: 'summer', weather: 'clear' },
 			keys: [
 				{ eye: [-250, 1150, 1050], look: [0, 0, -40] },
@@ -102,6 +108,7 @@ export const theMap: Episode = {
 			place: 'Sendlinger Tor',
 			lasts: 20,
 			layers: BARE,
+			mix: FIRST,
 			world: { hour: 7.2, season: 'summer', weather: 'clear', toHour: 8 },
 			keys: [
 				{ eye: [-700, 90, 560], look: [-540, 0, 330] },
@@ -134,6 +141,7 @@ export const theMap: Episode = {
 			place: 'The Altstadtring',
 			lasts: 19,
 			layers: HOUSES,
+			mix: FIRST,
 			world: { hour: 8, season: 'summer', weather: 'clear', toHour: 9.5 },
 			keys: [
 				{ eye: [900, 420, 820], look: [60, 10, -40] },
@@ -161,6 +169,7 @@ export const theMap: Episode = {
 			place: 'Viktualienmarkt',
 			lasts: 17,
 			layers: GREEN,
+			mix: FIRST,
 			world: { hour: 10, season: 'summer', weather: 'clear' },
 			keys: [
 				{ eye: [210, 74, 420], look: [70, 8, 200] },
@@ -186,6 +195,7 @@ export const theMap: Episode = {
 			place: 'Over the roofs of the Altstadt',
 			lasts: 22,
 			layers: GREEN,
+			mix: FIRST,
 			world: { hour: 16.6, season: 'summer', weather: 'clear', toHour: 17.4 },
 			keys: [
 				{ eye: [330, 66, 60], look: [190, 14, -40] },
@@ -214,6 +224,9 @@ export const theMap: Episode = {
 			place: 'Between Tal and Viktualienmarkt',
 			lasts: 19,
 			layers: GREEN,
+			mix: FIRST,
+			// The scars close while she says so.
+			changes: [{ at: 12.4, wipe: 4, mix: MENDED }],
 			world: { hour: 17.4, season: 'summer', weather: 'clear', toHour: 17.8 },
 			keys: [
 				{ eye: [150, 44, 190], look: [110, 16, 130] },
@@ -245,6 +258,7 @@ export const theMap: Episode = {
 			place: 'Frauenkirche',
 			lasts: 26,
 			layers: GREEN,
+			mix: MENDED,
 			world: { hour: 18.4, season: 'summer', weather: 'clear', toHour: 19.6 },
 			keys: [
 				{ eye: [170, 96, 40], look: [-120, 48, -100] },

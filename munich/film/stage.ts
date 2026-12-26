@@ -1,10 +1,10 @@
 // The capture tool's page: the live engine with one door to put a shot at a second and draw it.
 import { City, type Files } from '../engine/city';
 import { place } from '../engine/zoom';
-import { hourAt, poseAt } from './path';
+import { film, mixesOf } from './screen';
 import { SERIES } from './series';
 import { Subtitles } from './subtitles';
-import type { Layer, World } from './types';
+import type { Layer, Shot, World } from './types';
 import type { View } from '../engine/zoom';
 
 const canvas = document.querySelector('canvas')!;
@@ -16,14 +16,14 @@ export const stage = {
 		city.size(width, height);
 		return city.open(files);
 	},
-	draw: (shotId: string, seconds: number) => {
-		const shot = SERIES.flatMap((e) => e.shots).find((s) => s.id === shotId);
-		if (!shot) throw new Error(`no shot named ${shotId}`);
-		city.show(shot.layers);
-		city.set(shot.world, hourAt(shot, seconds));
-		city.aim(poseAt(shot, seconds));
+	/** A shot of the series by its name, or any shot written out in full. */
+	draw: async (wanted: string | Shot, seconds: number) => {
+		const known = SERIES.flatMap((e) => e.shots).find((s) => s.id === wanted);
+		const shot = typeof wanted === 'string' ? known : wanted;
+		if (!shot) throw new Error(`no shot named ${wanted}`);
+		await city.prepare(mixesOf(shot));
 		subtitles.show(shot, seconds);
-		return city.draw(seconds);
+		return film(city, shot, seconds, seconds, 0);
 	},
 	/** A free look for whoever builds a part: a view, a world and the layers to show. */
 	look: (view: View, world: World, layers: Layer[], seconds: number) => {

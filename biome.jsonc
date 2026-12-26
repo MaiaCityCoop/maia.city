@@ -11,7 +11,9 @@
 			"!**/pnpm-lock.yaml",
 			"!**/yarn.lock",
 			"!gates/proofs/lean/lake-manifest.json",
-			"!.claude/approvals.yml"
+			"!.claude/approvals.yml",
+			// Kept versions of the 3D city stay as they were, to the byte (munich/versions/lock.json).
+			"!munich/versions/*/*/src"
 		]
 	},
 	"formatter": {

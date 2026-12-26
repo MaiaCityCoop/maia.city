@@ -1,7 +1,7 @@
 // Maia's series, played live: the engine films every shot anew and the subtitles tell it.
 import type { City } from '../engine/city';
 import { Governor } from '../engine/governor';
-import { hourAt, poseAt } from '../film/path';
+import { film, mixesOf } from '../film/screen';
 import { SERIES } from '../film/series';
 import { Subtitles } from '../film/subtitles';
 import type { Episode } from '../film/types';
@@ -27,6 +27,7 @@ function shotAt(e: Episode, seconds: number) {
 class Player {
 	private episode = 0;
 	private at = -CARD;
+	private ready = false;
 	private playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 	private layer = el('div', { className: 'munich-film' });
 	private title = el('div', { className: 'munich-title' });
@@ -67,6 +68,14 @@ class Player {
 		this.line.max = String(length(SERIES[episode]!));
 		this.list.forEach((b, k) => b.setAttribute('aria-pressed', String(k === episode)));
 		this.play(playing);
+		void this.prepare(episode);
+	}
+
+	private async prepare(episode: number): Promise<void> {
+		this.ready = false;
+		this.card(SERIES[episode]!);
+		await this.city.prepare(SERIES[episode]!.shots.flatMap(mixesOf));
+		if (this.episode === episode) this.ready = true;
 	}
 
 	private play(playing: boolean): void {
@@ -99,6 +108,8 @@ class Player {
 	}
 
 	frame(dt: number): void {
+		// The title stands until every version the episode shows is loaded.
+		if (!this.ready) return;
 		if (this.playing) this.at += dt;
 		if (this.at > length(SERIES[this.episode]!) + CARD) {
 			if (SERIES[this.episode + 1]) this.start(this.episode + 1, true);
@@ -110,10 +121,7 @@ class Player {
 		this.place.textContent = card ? '' : `${shot.place}, ${shot.world.season}`;
 		if (document.activeElement !== this.line) this.line.value = String(Math.max(this.at, 0));
 		this.subtitles.show(shot, card ? -1 : at);
-		this.city.show(shot.layers);
-		this.city.set(shot.world, hourAt(shot, at));
-		this.city.aim(poseAt(shot, at));
-		this.city.draw(Math.max(this.at, 0), this.playing ? dt : 0);
+		film(this.city, shot, at, Math.max(this.at, 0), this.playing ? dt : 0);
 	}
 
 	dispose(): void {

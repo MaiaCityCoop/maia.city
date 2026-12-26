@@ -3,7 +3,6 @@
 import {
 	ACESFilmicToneMapping,
 	Color,
-	Group,
 	PCFSoftShadowMap,
 	PerspectiveCamera,
 	Scene,
@@ -15,13 +14,15 @@ import {
 import { heightField, type HeightAt, type HeightMeta } from '../city/height';
 import { readOutlines, Walls } from '../city/outlines';
 import { load } from '../city/pack';
-import type { Layer, World } from '../film/types';
+import type { Layer, Mix, World } from '../film/types';
+import type { Lamp, Picture } from '../versions/version';
 import { airFor, easeAir } from './air';
 import type { Pose } from '../film/path';
 import { buildBlocks } from './facades/blocks';
 import { buildGround } from './ground';
 import { replaced } from './landmarks/replaced';
 import { Light } from './sky/light';
+import { Mixer, wanted } from './mixer';
 import { type Baked, type Kit, PARTS } from './parts';
 import { Pipeline } from './render/pipeline';
 import type { Air, Frame, Part, Quality } from './part';
@@ -29,7 +30,10 @@ import { DAY, sunAt } from './sun';
 import { share } from './surface';
 import { buildTrees } from './plants';
 
-export type Files = Record<'terrain' | keyof Baked, string>;
+export type Files = Record<'terrain' | keyof Baked, string> & {
+	/** Addresses of the kept versions' map data, by name. */
+	kept?: Record<string, string>;
+};
 export type Stats = { calls: number; triangles: number; geometries: number; textures: number };
 
 export class City {
@@ -43,6 +47,11 @@ export class City {
 	quality: Quality = 'high';
 	air: Air = airFor('summer', 'clear', 12, sunAt(DAY.summer, 12));
 	private parts: Part[] = [];
+	private mixer?: Mixer;
+	private own: Object3D[] = [];
+	private lamp: Lamp;
+	private picture: Picture;
+	private shape: [number, number, number] = [4, 4, 1];
 	private look = new Vector3();
 
 	constructor(canvas: HTMLCanvasElement) {
@@ -58,13 +67,19 @@ export class City {
 		this.renderer.outputColorSpace = SRGBColorSpace;
 		this.scene.background = new Color(0x9fb4c8);
 		this.light = new Light(this.scene);
+		this.own = [...this.scene.children];
 		this.pipeline = new Pipeline(this.renderer, this.scene, this.camera);
+		this.lamp = this.light;
+		this.picture = this.pipeline;
 	}
 
 	async open(files: Files, progress: (part: string) => void = () => {}): Promise<void> {
 		progress('terrain');
 		const terrain = await load<HeightMeta>(files.terrain);
 		this.height = heightField(terrain.meta, terrain.arrays.cm as Int16Array);
+		const { scene, camera, renderer } = this;
+		const stage = { scene, camera, renderer, height: () => this.height };
+		this.mixer = new Mixer(stage, files.kept ?? {}, this.own);
 		progress('streets and squares');
 		const names = ['ground', 'buildings', 'props', 'streets'] as const;
 		const loaded = await Promise.all(names.map((n) => load(files[n])));
@@ -104,12 +119,36 @@ export class City {
 		this.scene.add(part.object);
 	}
 
-	show(layers: readonly Layer[]): void {
-		for (const part of this.parts) part.object.visible = layers.includes(part.layer);
+	/** Loads the kept versions some mixes name, so that showing them later takes no time. */
+	prepare(mixes: Mix[]): Promise<void> {
+		if (!this.mixer) throw new Error('open the city first');
+		return this.mixer.prepare(mixes);
+	}
+
+	/** What stands in the city: layers, each in its newest version or the one the mix names. */
+	show(layers: readonly Layer[], mix: Mix = {}): void {
+		for (const part of this.parts)
+			part.object.visible = layers.includes(part.layer) && !wanted(mix, part.layer);
+		this.mixer?.show(layers, mix);
+		this.lamp = this.mixer?.lamp(mix) ?? this.light;
+		const picture = this.mixer?.picture(mix) ?? this.pipeline;
+		if (picture !== this.picture) {
+			this.picture = picture;
+			picture.size(...this.shape);
+		}
+	}
+
+	/** Draws only between two shares of the screen's width, for a wipe; without them, all of it. */
+	clip(from = 0, to = 1): void {
+		const [width, height] = this.shape;
+		const x = Math.round(width * from);
+		this.renderer.setScissorTest(from > 0 || to < 1);
+		this.renderer.setScissor(x, 0, Math.round(width * to) - x, height);
 	}
 
 	size(width: number, height: number, ratio = 1): void {
-		this.pipeline.size(width, height, ratio);
+		this.shape = [width, height, ratio];
+		this.picture.size(width, height, ratio);
 		this.camera.aspect = width / height;
 		this.camera.updateProjectionMatrix();
 	}
@@ -118,8 +157,8 @@ export class City {
 	set(world: World, hour: number, dt = 0): void {
 		const to = airFor(world.season, world.weather, hour, sunAt(DAY[world.season], hour));
 		this.air = dt ? easeAir(this.air, to, dt) : to;
-		this.light.set(this.air);
-		this.renderer.toneMappingExposure = this.light.exposure;
+		this.lamp.set(this.air);
+		this.renderer.toneMappingExposure = this.lamp.exposure;
 	}
 
 	/** Heights in a pose are over the ground below, so a street shot stays at eye level on a hill. */
@@ -137,7 +176,7 @@ export class City {
 			this.camera.updateProjectionMatrix();
 		}
 		this.camera.lookAt(this.look);
-		this.light.follow(this.camera, this.look);
+		this.lamp.follow(this.camera, this.look);
 	}
 
 	draw(time = 0, dt = 0): Stats {
@@ -147,13 +186,14 @@ export class City {
 			camera: this.camera,
 			look: this.look,
 			above: this.camera.position.y - this.height(this.camera.position.x, this.camera.position.z),
-			sun: this.light.now,
+			sun: this.lamp.now,
 			air: this.air,
 			quality: this.quality
 		};
 		share(frame);
 		for (const part of this.parts) if (part.object.visible) part.update(frame);
-		this.pipeline.render(frame);
+		this.mixer?.update(frame);
+		this.picture.render(frame);
 		const { render, memory } = this.renderer.info;
 		return {
 			calls: render.calls,

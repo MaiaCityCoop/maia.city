@@ -2,7 +2,9 @@
 // to draw. The capture tools share it.
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { DATA } from '../versions';
 import type { stage } from './stage';
+import type { Shot } from './types';
 
 type Stage = { stage: typeof stage };
 type Door = typeof stage;
@@ -20,7 +22,8 @@ async function serve(width: number, height: number) {
 			const path = new URL(req.url).pathname;
 			if (path === '/stage.js')
 				return new Response(script, { headers: { 'content-type': 'text/javascript' } });
-			if (path.startsWith('/assets/')) return new Response(Bun.file(ROOT + path.slice(1)));
+			if (/^\/(assets|versions\/data)\/[\w-]+\.bin$/.test(path))
+				return new Response(Bun.file(ROOT + path.slice(1)));
 			return new Response(page, { headers: { 'content-type': 'text/html' } });
 		}
 	});
@@ -38,21 +41,25 @@ export async function openStage(width: number) {
 	await tab.goto(server.url.href);
 	await tab.waitForFunction(() => 'stage' in globalThis);
 	const names = ['terrain', 'ground', 'buildings', 'props', 'streets'];
-	const files = Object.fromEntries(names.map((f) => [f, `/assets/${f}.bin`]));
+	const files = {
+		...Object.fromEntries(names.map((f) => [f, `/assets/${f}.bin`])),
+		kept: Object.fromEntries(DATA.map((d) => [d, `/versions/data/${d}.bin`]))
+	};
 	await tab.evaluate(([f, w, h]) => (globalThis as unknown as Stage).stage.open(f, w, h), [
-		files as Parameters<Door['open']>[0],
+		files as unknown as Parameters<Door['open']>[0],
 		width,
 		height
 	] as const);
 	return {
-		shot: (id: string, seconds: number) =>
-			tab.evaluate(([i, t]) => ({ ...(globalThis as unknown as Stage).stage.draw(i, t) }), [
-				id,
-				seconds
-			] as const),
+		shot: (shot: string | Shot, seconds: number) =>
+			tab.evaluate(
+				async ([s, t]) => ({ ...(await (globalThis as unknown as Stage).stage.draw(s, t)) }),
+				[shot, seconds] as const
+			),
 		look: (...args: Parameters<Door['look']>) =>
 			tab.evaluate((a) => ({ ...(globalThis as unknown as Stage).stage.look(...a) }), args),
-		save: (path: string) => tab.screenshot({ path, type: 'jpeg', quality: 92 }),
+		save: (path: string) =>
+			tab.screenshot(path.endsWith('.png') ? { path } : { path, type: 'jpeg', quality: 92 }),
 		close: async () => {
 			await browser.close();
 			server.stop(true);
