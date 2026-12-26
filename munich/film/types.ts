@@ -25,9 +25,17 @@ export type Shot = {
 	keys: Key[];
 	cues: Cue[];
 };
+/**
+ * A question the viewer is made to carry. It opens with one cue and closes with a later one, in this
+ * episode or the next. Only the newest episode may leave one without an answer.
+ */
+export type Loop = { id: string; question: string; opens: string; closes?: string };
 export type Episode = {
 	id: string;
 	title: string;
+	/** What Maia herself loses if this episode's work fails. */
+	stake: string;
+	loops: Loop[];
 	/** The question the first seconds raise. */
 	hook: string;
 	/** The open problem the episode ends on; the next one answers it. */

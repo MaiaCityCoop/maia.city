@@ -31,7 +31,9 @@ bun run munich:page out                            # the stand-alone page
 
 ## The film
 
-An episode opens on a question and ends on an open problem the next one answers. A shot is a camera
+An episode runs two to three minutes and says what Maia loses if it fails. Its questions are data
+(`loops`): one line opens a question, a later line closes it. `gates/story.test.ts` fails when a
+moment passes with none open, and the last one is carried into the next episode. A shot is a camera
 path in metres from Marienplatz plus the hour, season, weather and the layers that existed when it
 was made. A cue is one line of narration. Its `voice` field is kept for a later voice-over; nothing plays it
 yet.
