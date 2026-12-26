@@ -169,6 +169,28 @@ export type Config = { mix: Mix; places?: Record<TileId, Mix> };
 Ground and houses of today's map as tiles of three levels, a trial with four agents on four touching tiles, and the rules
 above. Plants, landmarks, traffic, people and sky stay whole for the town.
 
+## Nature
+
+Most land is not city, so most of a true Earth is nature. It needs no second pattern: a forest tile is a tile like any
+other. What differs is where its content comes from. The first of these that knows a thing wins, and every tile says
+which one it was, so a guess is never passed off as a fact.
+
+| Source              | What it knows                                                    | For the whole Earth                                        |
+| ------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------- |
+| Mapped by people    | Single trees, woods, streams, paths, cliffs                      | Overture, mostly OpenStreetMap; dense here, thin elsewhere |
+| Measured from above | Height of the land, 30 m; land cover, 10 m; height of trees, 1 m | Copernicus GLO-30, ESA WorldCover, Meta and WRI            |
+| Grown by rule       | Which plant, how old, what lies under it                         | From height, slope, water, climate and the tile's own seed |
+| Corrected by people | Whatever the others got wrong                                    | As in OpenStreetMap: whoever knows the place               |
+
+The map of tree heights, tried on Munich (Meta and World Resources Institute, version 2, CC BY 4.0, 0.8 m per pixel
+here): it sees trees on 92 % of the mapped woods, and within 4 m of 79 % of the trees that people mapped one by one, where
+chance alone gives 47 %. It also sees trees on 12 % of the houses' area, so houses are cut out first. That leaves 50,583
+tree tops of 4 m and more (all m), against 27,521 trees whose places we guess today. It is an AI's reading of satellite
+pictures and may be years old, so a tree that a person mapped always wins.
+
+Built now: only what lies inside the map, which is parks, avenues and the Isar. First use: guessed trees move to the places
+this map shows.
+
 ## After the base: raising a city
 
 The base is the city exactly as it is. Only when it is true do its citizens raise it, upgrade by upgrade, towards the
