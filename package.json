@@ -29,7 +29,12 @@
 		"checks": "bun scripts/checks.ts",
 		"model": "bun scripts/tlc.ts",
 		"proofs": "bun scripts/lean.ts",
-		"build:fn": "bun scripts/build-fn.ts"
+		"build:fn": "bun scripts/build-fn.ts",
+		"munich:map": "bun munich/bake/fetch.ts && bun munich/bake/index.ts",
+		"munich:gates": "tsc -p munich && bun --no-env-file test --timeout 60000 munich/gates/",
+		"munich:shots": "bun munich/film/capture.ts",
+		"munich:look": "bun munich/film/look.ts",
+		"munich:page": "bun munich/page/build.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.9",
@@ -43,11 +48,17 @@
 		"@sveltejs/kit": "^3.2.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@types/bun": "^1.4.5",
+		"@types/earcut": "^3.0.0",
 		"@types/node": "^26.6.11",
 		"@types/pg": "^8.23.1",
+		"@types/three": "^0.188.0",
+		"clipper-lib": "^6.4.2",
+		"earcut": "^3.3.0",
 		"esbuild": "^0.28.2",
+		"hyparquet": "^1.35.3",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
+		"three": "0.188.0",
 		"typescript": "^6.0.3",
 		"vite": "^8.3.8"
 	},

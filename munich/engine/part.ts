@@ -1,0 +1,55 @@
+// The contract between the city and everything in it. A part owns one Object3D, builds it once and
+// is told about every frame; it never reaches into another part. What they share is the frame.
+import type { Object3D, PerspectiveCamera, Texture, Vector3 } from 'three';
+import type { HeightAt } from '../city/height';
+import type { Layer, Season, Weather } from '../film/types';
+import type { Sun } from './sun';
+
+/** The sky's and the ground's state right now, eased: 0 is none, 1 is full. */
+export type Air = {
+	season: Season;
+	weather: Weather;
+	/** Local clock hour, 0..24. */
+	hour: number;
+	/** Share of the sky the clouds cover. */
+	cover: number;
+	rain: number;
+	snowfall: number;
+	/** Water on the ground, which stays for a while after the rain. */
+	wet: number;
+	/** Snow lying on whatever faces up. */
+	snow: number;
+	fog: number;
+	/** Metres per second, and where the wind blows to (x, z). */
+	wind: number;
+	windTo: [number, number];
+	/** 0 by day, 1 when street lamps and windows are lit. */
+	night: number;
+	/** One flash of lightning, decaying within a few tenths of a second. */
+	flash: number;
+};
+
+export type Quality = 'low' | 'medium' | 'high';
+
+export type Frame = {
+	/** Seconds since the last frame, and since the start. A film sets both, so it replays alike. */
+	dt: number;
+	time: number;
+	camera: PerspectiveCamera;
+	/** The point the camera looks at, on or near the ground. */
+	look: Vector3;
+	/** Camera height over the ground, in metres: the one zoom from street to skyline. */
+	above: number;
+	sun: Sun;
+	air: Air;
+	quality: Quality;
+};
+
+export type Part = {
+	layer: Layer;
+	object: Object3D;
+	update(frame: Frame): void;
+	dispose(): void;
+};
+
+export type Site = { height: HeightAt; cloudShadow: () => Texture | null };

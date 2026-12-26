@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Munich in 3D</title>
+<meta name="claude:search" content="A live 3D model of central Munich built from open map data. Fly over the Altstadtring, zoom in one move from the skyline to street level, walk between the houses, and change the hour, season and weather. A second tab plays a series in which the AI Maia tells how she builds the city.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="munich.css">
+<style>
+html, body { height: 100%; margin: 0; background: #b9c6cf; }
+main { height: 100%; }
+nav { position: fixed; z-index: 1; top: .75rem; right: .75rem; display: flex; gap: .35rem; font: 500 1rem/1 Figtree, system-ui, sans-serif; }
+nav a { display: grid; place-content: center; min-height: 2.75rem; padding: 0 1rem; border-radius: .7rem; background: rgb(16 22 28 / .72); color: white; text-decoration: none; }
+nav a[aria-current] { background: #f3c34a; color: #1c1a12; }
+nav a:focus-visible { outline: 2px solid #f3c34a; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main></main>
+<nav aria-label="View"><a href="#city">City</a><a href="#story">Story</a></nav>
+<script type="module" src="munich.js"></script>
+</body>
+</html>

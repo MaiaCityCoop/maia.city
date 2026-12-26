@@ -38,3 +38,6 @@ vite.config.ts.timestamp-*
 /dist
 # Marks a Claude session folder as a Maia City worker
 .maia-worker
+
+# Munich: downloaded map extracts, rebuilt by munich/bake/fetch.ts
+/munich/.cache

@@ -1,0 +1,68 @@
+// Opens the stage in a headless browser: the real engine on the baked map, ready to be told what
+// to draw. The capture tools share it.
+import { existsSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { DATA } from '../versions';
+import type { stage } from './stage';
+import type { Shot } from './types';
+
+type Stage = { stage: typeof stage };
+type Door = typeof stage;
+const ROOT = new URL('../', import.meta.url).pathname;
+
+async function serve(width: number, height: number) {
+	const built = await Bun.build({ entrypoints: [`${ROOT}film/stage.ts`], target: 'browser' });
+	if (!built.success) throw new AggregateError(built.logs, 'the stage did not build');
+	const script = await built.outputs[0]!.text();
+	const css = await Bun.file(`${ROOT}film/subtitles.css`).text();
+	const page = `<!doctype html><style>${css}</style><body style="margin:0;position:relative;overflow:hidden"><canvas width="${width}" height="${height}"></canvas><script type="module" src="/stage.js"></script>`;
+	return Bun.serve({
+		port: 0,
+		fetch(req) {
+			const path = new URL(req.url).pathname;
+			if (path === '/stage.js')
+				return new Response(script, { headers: { 'content-type': 'text/javascript' } });
+			if (/^\/(assets|versions\/data)\/[\w-]+\.bin$/.test(path))
+				return new Response(Bun.file(ROOT + path.slice(1)));
+			return new Response(page, { headers: { 'content-type': 'text/html' } });
+		}
+	});
+}
+
+export async function openStage(width: number) {
+	const height = Math.round((width * 9) / 16);
+	const server = await serve(width, height);
+	// A cloud session brings its own Chromium; anywhere else Playwright's is used.
+	const installed = '/opt/pw-browsers/chromium';
+	const browser = await chromium.launch(existsSync(installed) ? { executablePath: installed } : {});
+	const tab = await browser.newPage({ viewport: { width, height } });
+	tab.on('console', (m) => m.type() === 'error' && console.error('page:', m.text()));
+	tab.on('pageerror', (e) => console.error('page:', e.message));
+	await tab.goto(server.url.href);
+	await tab.waitForFunction(() => 'stage' in globalThis);
+	const names = ['terrain', 'ground', 'buildings', 'props', 'streets'];
+	const files = {
+		...Object.fromEntries(names.map((f) => [f, `/assets/${f}.bin`])),
+		kept: Object.fromEntries(DATA.map((d) => [d, `/versions/data/${d}.bin`]))
+	};
+	await tab.evaluate(([f, w, h]) => (globalThis as unknown as Stage).stage.open(f, w, h), [
+		files as unknown as Parameters<Door['open']>[0],
+		width,
+		height
+	] as const);
+	return {
+		shot: (shot: string | Shot, seconds: number) =>
+			tab.evaluate(
+				async ([s, t]) => ({ ...(await (globalThis as unknown as Stage).stage.draw(s, t)) }),
+				[shot, seconds] as const
+			),
+		look: (...args: Parameters<Door['look']>) =>
+			tab.evaluate((a) => ({ ...(globalThis as unknown as Stage).stage.look(...a) }), args),
+		save: (path: string) =>
+			tab.screenshot(path.endsWith('.png') ? { path } : { path, type: 'jpeg', quality: 92 }),
+		close: async () => {
+			await browser.close();
+			server.stop(true);
+		}
+	};
+}
