@@ -17,6 +17,7 @@ import {
 	WebGLRenderTarget
 } from 'three';
 import type { Frame } from '../part';
+import { carry } from './carry';
 import { type Cast, Caster, type Casting } from './casting';
 import { shown } from './heights';
 import { CASCADES } from './cascades';
@@ -67,9 +68,10 @@ export class SunShadows {
 	}
 
 	/** Chooses and draws this frame's maps. The scene's and the camera's matrices are up to date. */
-	update(frame: Frame, level: Level): void {
+	update(frame: Frame, asked: Level): void {
 		const light = this.light();
 		if (!light) return;
+		const level = asked.tile > carry.shade ? { ...asked, tile: carry.shade } : asked;
 		this.resize(level);
 		sunlight.uSunSearch.value = level.search;
 		sunlight.uSunTaps.value = level.taps;

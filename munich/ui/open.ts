@@ -17,6 +17,17 @@ const WAITS = 'You can move as soon as the whole city stands';
 
 export type Stage = { show: (view: ViewName) => void; close: () => void };
 
+/** A room with nothing in it but the card. */
+function empty(host: HTMLElement, stay: Stay, canvas: HTMLElement, status: HTMLElement): Stage {
+	canvas.hidden = true;
+	status.remove();
+	const close = () => {
+		stay.dispose();
+		host.replaceChildren();
+	};
+	return { show: () => {}, close };
+}
+
 export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 	host.classList.add('munich');
 	const canvas = el('canvas', { tabIndex: 0 });
@@ -40,7 +51,11 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 	const stay = new Stay(canvas, rest);
 	const greeting = stay.greeting();
 	if (greeting) status.append(el('small', { textContent: greeting }));
+	const past = stay.past();
+	if (past) status.append(el('small', { textContent: past }));
 	host.append(canvas, credit(), status, stay.notice.card);
+	// After even the smallest city was too much nothing is loaded; the card says what one can do.
+	if (stay.weight === 'none') return empty(host, stay, canvas, status);
 	const enter = () => {
 		if (!city || closed || stay.away) return;
 		leave?.();
@@ -56,6 +71,7 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 			built.size(host.clientWidth, host.clientHeight);
 			const tell = (name: string) => {
 				part.textContent = `Building ${name}`;
+				stay.builds(name);
 			};
 			await built.open(stay.files(files), tell, () => {
 				if (closed || stay.away) throw new Error('nobody looks on any more');
@@ -65,6 +81,8 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 			});
 			grows?.();
 			grows = undefined;
+			if (closed) return;
+			stay.stands();
 			if (!leave) enter();
 		} catch (error) {
 			rest();

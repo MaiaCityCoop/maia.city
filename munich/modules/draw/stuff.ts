@@ -17,7 +17,9 @@ export function stuffOf(uniforms: Record<'uThings' | 'uLibrary', IUniform>, p: P
 		uniforms: { ...uniforms, ...photos },
 		head: `${CHUNK_HEAD}\n${READ_LIBRARY}\n${p.head}`,
 		body: p.place + p.painted,
-		normal: p.bump
+		normal: p.bump,
+		// Balls and turned pieces: without this they throw dots of their own shade on themselves.
+		clear: 0.02
 	};
 	const lit = weathered(new MeshStandardMaterial(), {
 		...{ soak: 0.12, film: 0.2, snow: false, head: p.surface, colour: p.colour },

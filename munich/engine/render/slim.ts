@@ -44,6 +44,21 @@ function half(from: Uint8Array, w: number, h: number, channels: number, lit: boo
 	return out;
 }
 
+/** One layer halved so many `times`, as slim() does it. */
+export function halved(
+	from: Uint8Array,
+	width: number,
+	height: number,
+	times: number,
+	channels = 4,
+	lit = false
+): Uint8Array {
+	let layer = from;
+	for (let t = 0; t < times; t++)
+		layer = half(layer, Math.max(width >> t, 1), Math.max(height >> t, 1), channels, lit);
+	return layer;
+}
+
 /** Whether a texture is a picture, and not a table whose numbers a shader reads one by one. */
 function isPicture(texture: Texture): texture is DataTexture | DataArrayTexture {
 	const { isDataTexture, isDataArrayTexture } = texture as Partial<DataTexture & DataArrayTexture>;
@@ -89,10 +104,8 @@ export function* slim(texture: Texture, side: number): Generator<void, void> {
 	const [w, h] = [Math.max(width >> times, 1), Math.max(height >> times, 1)];
 	const out = new Uint8Array(w * h * channels * layers);
 	for (let k = 0; k < layers; k++) {
-		let layer = data!.subarray(k * each, (k + 1) * each);
-		for (let t = 0; t < times; t++)
-			layer = half(layer, Math.max(width >> t, 1), Math.max(height >> t, 1), channels, lit);
-		out.set(layer, k * w * h * channels);
+		const layer = data!.subarray(k * each, (k + 1) * each);
+		out.set(halved(layer, width, height, times, channels, lit), k * w * h * channels);
 		yield;
 	}
 	texture.image = { data: out, width: w, height: h, ...(depth && { depth }) } as never;

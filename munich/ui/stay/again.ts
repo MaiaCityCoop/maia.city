@@ -32,11 +32,19 @@ export function store(which: 'localStorage' | 'sessionStorage'): Storage | undef
 }
 
 let leaving = false;
+let before: () => void = () => {};
+/** For whoever begins to watch over the page: `then` is called when it is about to open itself
+ * anew, which is no fall. */
+export function onLeaving(then: () => void): void {
+	leaving = false;
+	before = then;
+}
 /** True once the page is on its way to opening again: what fails now needs no words. */
 export const isLeaving = () => leaving;
 
 export function reopen(address?: string): void {
 	leaving = true;
+	before();
 	if (address && address !== location.href) {
 		history.replaceState(history.state, '', address);
 	}

@@ -41,16 +41,20 @@ async function whole(seed: number, shoots: boolean) {
 	const match = await Match.open(seed);
 	expect(match.brings()).toBe(true);
 	const [wrong, goals] = [[] as string[], [match.score]];
-	let steps = 0;
+	let [steps, through] = [0, 0];
 	for (; steps < 6 * MINUTES && !match.ended; steps++) {
 		match.plays(shoots);
 		if (match.score.join() !== goals.at(-1)!.join()) goals.push(match.score);
 		if (steps % 6 === 0) wrong.push(...wrongPlaces(match));
 		const { x, y, z } = match.ball;
+		const inside = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z) < 0.16;
+		if (y > -1 && y < 1.6 && [...match.people.values()].some(inside)) through++;
 		const caged = y > CAGE.high || y < -1 || (Math.abs(x) < CAGE.x && Math.abs(z) < CAGE.z);
 		if (!caged && Math.abs(x) < CAGE.x + 0.1 && Math.abs(z) < CAGE.z + 0.1)
 			wrong.push('in the net');
 	}
+	// A led ball that rolls through somebody's legs is seen at once; a foot over it is not.
+	expect(through / 60).toBeLessThan(1);
 	return { match, wrong: [...new Set(wrong)], goals, seconds: steps / 60 };
 }
 

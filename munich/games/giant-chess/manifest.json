@@ -6,7 +6,7 @@
 	"says": "Chess with pieces as high as a hip, against the old man who has just set them up.",
 	"licence": "MIT",
 	"runs": "wasm",
-	"print": "233ff23d6cfbc14ac39d91aa1f108bb6cfba5440fa20089b809b77a20a0922d7",
+	"print": "5d4ddccc1ef3ad0a80f5b9d9b82b91db714ea1b199d5ceb5e6f4ed3881186842",
 	"steps": 30,
 	"place": { "at": [201.7, 1178.4], "turn": 0.822, "size": [16, 4, 16], "bare": 3.2 },
 	"stands": [

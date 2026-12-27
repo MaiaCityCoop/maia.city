@@ -280,6 +280,20 @@
 .munich-tip.there {
 	opacity: 1;
 }
+/* Near a place this small city was built without: ui/travel.ts. */
+.munich .munich-load {
+	position: absolute;
+	top: 7.4rem;
+	left: 50%;
+	min-height: 2.75rem;
+	max-width: calc(100% - 2rem);
+	padding: 0.4rem 1rem;
+	background: rgb(16 22 28 / 0.78);
+	transform: translateX(-50%);
+}
+.munich .munich-load[hidden] {
+	display: none;
+}
 .munich-stick {
 	position: absolute;
 	left: 1.1rem;
@@ -336,6 +350,15 @@
 }
 .munich-notice .munich-choices:empty {
 	display: none;
+}
+.munich-notice small {
+	font-size: 0.875rem;
+	opacity: 0.8;
+}
+.munich-choices small {
+	flex-basis: 100%;
+	font-size: 0.8125rem;
+	opacity: 0.8;
 }
 .munich .munich-notice button {
 	min-height: 2.75rem;

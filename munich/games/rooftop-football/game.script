@@ -161,20 +161,26 @@
       [b.vx, b.vz] = [b.vx * 0.9, b.vz * 0.9];
     lands(floor, 0.62, 0.5, 1.1, dt);
   }
-  function bodies() {
+  function bodies(by) {
+    let met = null;
     for (const o of all) {
-      if (o.cool > 0.15 || b.y > 1.7)
+      if (o === by || o === game.last && o.cool > 0.3 || b.y > 1.7)
+        continue;
+      if (b.vy > 4)
         continue;
       const [dx, dz] = [b.x - o.x, b.z - o.z];
       const d = Math.hypot(dx, dz);
-      const wide = R + (Math.abs(o.z + o.side * GOAL.z) < 1.6 ? 0.34 : 0.24);
+      const wide = R + (Math.abs(o.z + o.side * GOAL.z) < 2.4 ? 0.46 : 0.24);
       if (d > wide || d < 0.001)
         continue;
       const hard = hit(dx / d, 0, dz / d, wide - d, 0.32, 0.3);
       if (hard > 2)
         hear("thud", hard * 0.06);
-      game.last = o;
+      met = o;
+      if (!by)
+        game.last = o;
     }
+    return met;
   }
 
   var ahead = (o) => [Math.sin(o.yaw), -Math.cos(o.yaw)];
@@ -206,8 +212,13 @@
       street(dt, wasX, wasZ);
     else {
       court(dt, wasX, wasY);
-      if (!game.own)
-        bodies();
+      const { own } = game;
+      const met = bodies(own);
+      if (own && met)
+        [game.own, game.last, own.cool] = [null, met, 0.3];
+      const d = own ? far(own, b) : 1;
+      if (own && d < 0.3 && d > 0.001)
+        [b.x, b.z] = [0, 1].map((i) => (i ? own.z : own.x) + (i ? b.z - own.z : b.x - own.x) / d * 0.3);
     }
   }
   function kicks(o, dx, dz, speed, up, curl = 0) {
@@ -217,12 +228,26 @@
     const back = Math.min(up * 3, 12);
     [b.wx, b.wy, b.wz] = [-dz / long * back, curl, dx / long * back];
     [game.own, game.last, o.cool, o.plan] = [null, o, 0.45, null];
+    if (o.you)
+      fed = city.time;
     hear("kick", 0.25 + speed * 0.045, 1.1 - speed * 0.015);
   }
   function plans(o, plan) {
     const pace = 1.7;
     o.plan = { ...plan, at: city.time + city.when.kick / pace };
     o.p.act("kick", pace);
+  }
+  var jam = { x: 0, z: 0, since: 0 };
+  function frees(dt) {
+    jam.since += dt;
+    if (far(jam, b) > 0.6)
+      Object.assign(jam, { x: b.x, z: b.z, since: 0 });
+    if (jam.since < 4)
+      return;
+    jam.since = 0;
+    const by = nearest(friends, b);
+    if (by && far(by, b) < 1.5)
+      kicks(by, -b.x + dice(1), -b.z, 8.8, 6.4);
   }
   var mates = (o) => all.filter((m) => m !== o && m.side === o.side);
   var foes = (o) => all.filter((m) => m.side !== o.side);
@@ -249,6 +274,8 @@
       up: 0.4
     });
   }
+  var leading = (side) => game.mode === "play" ? (score[1] - score[0]) * side : 0;
+  var fed = 0;
   function leads(o) {
     o.held += 1;
     const gate = o.side * GOAL.z;
@@ -260,8 +287,11 @@
     if (game.call > 0 && o.side === OURS && game.you)
       return passes(o, game.you);
     const eager = (open > 0.45 ? 0.3 : 0.05) * clamp((7.5 - long) / 3.5, 0, 1.4);
-    const calm = game.mode === "play" && score[o.side === OURS ? 0 : 1] > score[o.side === OURS ? 1 : 0];
-    if (o.held > 2 && city.chance() < eager * (calm ? 0.55 : 1)) {
+    const calm = leading(o.side) > 0;
+    const tries = 2.6 + 0.4 * Math.max(-leading(o.side), 0);
+    const ours = city.time - fed < 12 ? 0.45 : 0.08;
+    const mood = !game.you ? 1 : o.side === OURS ? ours : tries;
+    if (o.held > 2 && city.chance() < eager * mood * (calm ? 0.55 : 1)) {
       const speed = 8.5 + city.chance() * 4;
       const aim = { dx: corner - o.x + dice(0.12 * long), dz: gate - o.z };
       return plans(o, { ...aim, speed, up: 0.6 + city.chance() * 2.6, curl: dice(18) });
@@ -281,11 +311,15 @@
     const soon = { x: b.x + b.vx * 0.3, z: clamp(b.z + b.vz * 0.3, -6, 6) };
     const team = [o, ...mates(o)].filter((m) => m !== own);
     const first = ours ? null : nearest(team, soon);
+    const rest = team.filter((m) => m !== first && !m.you);
+    const back = rest.reduce((a, c) => !a || c.z * o.side < a.z * o.side ? c : a, null);
     const danger = !ours && (home - b.z) * -o.side < 5.2 && far(o, soon) < 2.2;
-    if (first === o || first?.you && far(o, soon) < 1.6 || danger && own?.you) {
+    const press = leading(o.side) <= 1 && far(o, soon) < 4;
+    const second = !!own?.you && back !== o && (danger || press);
+    if (first === o || first?.you && far(o, soon) < 1.6 && back !== o || second) {
       o.to = { ...soon, fast: 1 };
-      const robs = own && own.side !== o.side && far(o, b) < 0.75 && o.cool <= 0;
-      if (robs && city.chance() < (own.you ? 0.3 : 0.2)) {
+      const robs = own && own.side !== o.side && far(o, b) < (own.you ? 1.15 : 0.75) && o.cool <= 0;
+      if (robs && city.chance() < (own.you ? 1 : 0.2)) {
         const [dx, dz] = [b.x - own.x + dice(0.6), b.z - own.z + dice(0.6)];
         own.cool = 0.7;
         o.p.act("kick", 1.9);
@@ -293,14 +327,14 @@
       }
       return;
     }
-    const rest = team.filter((m) => m !== first && !m.you);
-    const back = rest.reduce((a, c) => !a || c.z * o.side < a.z * o.side ? c : a, null);
     if (back === o) {
-      const out = 1.1 / Math.max(far(b, { x: 0, z: home }), 1.1);
+      const long = far(b, { x: 0, z: home });
+      const out = Math.min(own?.you && !ours ? 1.9 : 1.1, Math.max(long - 0.9, 0.6)) / Math.max(long, 1.1);
       const soon = (o.z - b.z) / (b.vz || 1);
       const comes = !own && b.vz * -o.side > 4 && soon > 0 && soon < 1;
       const x = comes ? clamp(b.x + b.vx * soon, -1.3, 1.3) : b.x * out;
-      o.to = { x, z: comes ? o.z : home + (b.z - home) * out, fast: comes ? 1.1 : 0.95 };
+      const leap = game.you && o.side !== OURS ? 1.7 : 1.1;
+      o.to = { x, z: comes ? o.z : home + (b.z - home) * out, fast: comes ? leap : 0.95 };
     } else {
       const wide = b.x > 0 ? -2.7 : 2.7;
       const deep = clamp(b.z + o.side * (ours ? 2.4 : -0.8), -4.2, 4.2);
@@ -312,7 +346,9 @@
     const { x, z, fast = 0.5, yaw } = o.to;
     const [dx, dz] = [x - o.x, z - o.z];
     const long = Math.hypot(dx, dz);
-    const pace = long < 0.18 ? 0 : Math.min(RUN * fast * (game.own === o ? 0.86 : 1), long * 3.2);
+    const keen = game.you && o.side !== OURS ? 1 + 0.07 * Math.max(-leading(o.side), 0) : 1;
+    const top = RUN * fast * keen * (game.own === o ? 0.86 : 1);
+    const pace = long < 0.18 ? 0 : Math.min(top, long * 3.2);
     let [gx, gz] = [dx / (long || 1) * pace, dz / (long || 1) * pace];
     for (const m of all) {
       const d = far(m, o);
@@ -353,7 +389,7 @@
       const [fx, fz] = ahead(o);
       const d = Math.hypot(b.x - o.x - fx * 0.3, b.z - o.z - fz * 0.3);
       const quick = Math.hypot(b.vx - o.vx, b.vz - o.vz);
-      if (o.cool > 0 || d > (o.you ? 0.8 : 0.5) || quick > (o.you ? 11 : 8.5))
+      if (o.cool > 0 || d > (o.you ? 0.62 : 0.5) || quick > (o.you ? 9.5 : 8.5))
         continue;
       [game.own, game.last, o.held] = [o, o, 0];
       return;
@@ -478,8 +514,10 @@
       }
       walks(o, dt);
     }
-    if (plays)
+    if (plays) {
       takes();
+      frees(dt);
+    }
     if (game.mode === "play") {
       game.clock += dt;
       if (city.step % 60 === 0)

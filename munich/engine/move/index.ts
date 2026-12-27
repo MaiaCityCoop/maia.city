@@ -2,14 +2,13 @@
 // that run, rooms that are open, stations), keeps the mover, and draws what they hold or sit in.
 import { Group, Matrix4 } from 'three';
 import type { City } from '../city';
-import type { HeightAt } from '../../city/height';
 import { Guests } from '../guest';
 import { Guest } from '../guest/body';
 import { Lines } from '../guest/lines';
 import type { Offers as Lifts } from '../guest/offer';
 import { SwimLook } from '../guest/swim/look';
 import type { Part } from '../part';
-import type { Baked } from '../parts';
+import type { Kit } from '../parts';
 import { bridged } from '../riverside/decks';
 import type { Rooms } from '../rooms';
 import type { Surfing } from '../play/surf/ride/surfing';
@@ -46,7 +45,7 @@ import { lampsOf, type Stand, type Yard, yardOf } from './yard';
 
 /** The city as far as it is open to us; what is missing is done without. */
 type Open = {
-	kit?: { baked: Baked; height: HeightAt };
+	kit?: Pick<Kit, 'baked' | 'height' | 'left'>;
 	rooms?: Rooms;
 	/** The stations: floors to walk on, and the trains that stop there. */
 	under?: { floors: Indoors; mouths: Indoors; rides: Rides };
@@ -125,7 +124,7 @@ export class Moving {
 		const height = bridged(city.height);
 		// What stands there comes from the map's own land, which knows the walk along the Isar.
 		const ground = { height: kit?.height ?? height, list, baked: kit?.baked };
-		const space = new Space(height, list, kit?.baked, bodiesOf(ground));
+		const space = new Space(height, list, kit?.baked, bodiesOf(ground, false, kit?.left));
 		space.rooms.push(riverOf(height));
 		if (rooms) space.rooms.push(roomsOf(rooms, height));
 		if (under) space.rooms.push(under.floors, under.mouths);

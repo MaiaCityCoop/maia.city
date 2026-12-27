@@ -17,6 +17,8 @@ const HUSH: f64 = 9.0;
 
 impl Play {
     pub fn joins(&mut self) {
+        // The city has let go of the invitation they took.
+        self.offered.clear();
         self.t.pen.score(self.won.0, self.won.1);
         self.goes(State::Setting);
         self.mind = None;
@@ -66,13 +68,30 @@ impl Play {
             self.says(6.0, talk::GREETS[i]);
             self.nods(0, clip::TALK);
         }
-        if self.men[0].waits > 2.0 && self.men[0].waits <= 2.0 + dt {
+        // It may as well be one of his own friends who is in his way.
+        let you = v.plays && far(self.you.at, self.men[0].aims()) < 0.9;
+        if you && self.men[0].waits > 2.0 && self.men[0].waits <= 2.0 + dt {
             self.says(4.0, talk::MAY);
         }
         // Whoever goes on standing there is taken a step aside.
-        if v.plays && self.men[0].waits > 5.0 && self.you.idle() && self.lifted.is_none() {
+        if you && self.men[0].waits > 5.0 && self.you.idle() && self.lifted.is_none() {
             self.you.list.push_back(Errand::Clear(self.men[0].aims()));
             self.men[0].waits = 0.0;
+        }
+    }
+
+    /** Whoever has nothing to do and stands where another has been waiting to go steps aside. */
+    pub fn yields(&mut self) {
+        for who in 0..self.men.len() {
+            if self.men[who].waits < 1.0 {
+                continue;
+            }
+            let to = self.men[who].aims();
+            for man in self.men.iter_mut().filter(|m| m.id != who as i32) {
+                if man.idle() && far(man.at, to) < 0.6 {
+                    man.list.push_back(Errand::Clear(to));
+                }
+            }
         }
     }
 

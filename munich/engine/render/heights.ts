@@ -24,7 +24,7 @@ import {
 } from 'three';
 import { WORLD } from '../../city/geo';
 import { Cascade, sunFrame } from './cascades';
-import { carry } from './carry';
+import { carry, FULL } from './carry';
 import { type Cast, Caster, type Casting } from './casting';
 import { paint, step } from './quad';
 
@@ -37,6 +37,10 @@ const GROUND = 10;
 const LEAST = 5;
 /** Parts that move or let the sky through. */
 const LOOSE = ['trees', 'traffic', 'people', 'weather'];
+
+/** Milliseconds between two such maps on a machine with little memory. While the city grows a part
+ * comes every second or two, and each time the map would ask the card for another five megabytes. */
+const RARELY = 8000;
 
 const ball = new Sphere();
 
@@ -74,6 +78,7 @@ export class Heights {
 	);
 	private readonly borrowed: Object3D[] = [];
 	private drawn = -1;
+	private last = Number.NEGATIVE_INFINITY;
 
 	constructor(
 		private readonly renderer: WebGLRenderer,
@@ -90,6 +95,9 @@ export class Heights {
 	update(camera: Camera): void {
 		const now = shown(this.scene);
 		if (now === this.drawn) return;
+		const time = performance.now();
+		if (carry.side < FULL.side && time - this.last < RARELY) return;
+		this.last = time;
 		this.drawn = now;
 		this.draw(camera);
 	}

@@ -1,11 +1,12 @@
 // The worker of one module: reads it, starts it, plays its steps and hands on what the porter lets
 // through. Shapes, movements and sounds are made here too, so that no picture waits for them. If
 // the module hangs, all of this is thrown away.
-import { meshData, shapeData } from '../draw/build';
+import { meshData, shapeData, TEXELS } from '../draw/build';
 import { PAINT, type Paint } from '../draw/paint';
 import { reelOf } from '../draw/poses';
 import type { Reel } from '../draw/reel';
 import { wavesOf } from '../draw/waves';
+import { CHUNK, CORNERS, LIBRARY_WIDTH, type Piece } from '../../engine/people/library';
 import { type Kind, MOST, OPS, RATE } from './contract';
 import { Porter } from './porter';
 import { printOf, wrongWith } from './reader';
@@ -31,8 +32,11 @@ export type Play = { from: number; inputs: Float64Array };
 export type Done = {
 	step: number;
 	out: Float64Array;
-	/** Shapes made in this step, as the graphics card wants them: engine/people/library.ts. */
-	shapes: { id: number; data: Float32Array }[];
+	/** Shapes made at the start: where in the table each of them lies. */
+	shapes: ({ id: number } & Piece)[];
+	/** All of them as the graphics card reads them, engine/people/library.ts. It is laid out here,
+	 * so that the page has nothing to build and nothing to copy. */
+	table?: Float32Array<ArrayBuffer>;
 	broken: number;
 	took: number;
 	told: string[];
@@ -46,6 +50,8 @@ export type Over = { over: string };
 
 type Send = (answer: Done | Over, give?: Transferable[]) => void;
 
+/** Numbers of one chunk of a shape, and of one row of the table. */
+const [CHUNKED, ROW] = [CORNERS * TEXELS * 4, LIBRARY_WIDTH * 4];
 /** Steps that are looked at to tell whether a module works too much. */
 const WATCHED = 90;
 
@@ -59,23 +65,31 @@ export async function wake(open: Open): Promise<Runner> {
 	return wasmRunner(bytes);
 }
 
-/** Takes the shapes out of an answer and builds them. */
-function built(out: Float64Array): { rest: Float64Array; shapes: Done['shapes'] } {
+/** Takes the shapes out of an answer, builds them and lays them side by side in one table. */
+function built(out: Float64Array): Pick<Done, 'out' | 'shapes' | 'table'> {
 	const shapes: Done['shapes'] = [];
+	const made: Float32Array[] = [];
 	const rest = new Float64Array(out.length);
-	let to = 0;
+	let [to, first] = [0, 0];
 	for (let at = 0; at < out.length; ) {
 		const long = out[at + 1]! + 2;
 		const row = out.subarray(at + 2, at + long);
-		if (out[at] === OPS.shape) shapes.push({ id: row[0]!, data: shapeData(row) });
-		else if (out[at] === OPS.mesh) shapes.push({ id: row[0]!, data: meshData(row) });
-		else {
+		if (out[at] === OPS.shape || out[at] === OPS.mesh) {
+			const data = out[at] === OPS.shape ? shapeData(row) : meshData(row);
+			const chunks = data.length / CHUNKED;
+			shapes.push({ id: row[0]!, first, chunks, triangles: chunks * CHUNK });
+			made.push(data);
+			first += chunks;
+		} else {
 			rest.set(out.subarray(at, at + long), to);
 			to += long;
 		}
 		at += long;
 	}
-	return { rest: rest.slice(0, to), shapes };
+	if (!made.length) return { out: rest.slice(0, to), shapes };
+	const table = new Float32Array(Math.ceil((first * CHUNKED) / ROW) * ROW);
+	made.forEach((data, i) => void table.set(data, shapes[i]!.first * CHUNKED));
+	return { out: rest.slice(0, to), shapes, table };
 }
 
 export class Player {
@@ -101,9 +115,9 @@ export class Player {
 		const took = performance.now() - began;
 		const { out, broken } = this.porter!.pass(raw, step < 0);
 		const told = broken ? this.porter!.told.splice(0) : [];
-		const { rest, shapes } = built(out);
-		const give = [rest.buffer, ...shapes.map(({ data }) => data.buffer)] as ArrayBuffer[];
-		const done: Done = { step, out: rest, shapes, broken, took, told };
+		const done: Done = { step, ...built(out), broken, took, told };
+		const give = [done.out.buffer] as ArrayBuffer[];
+		if (done.table) give.push(done.table.buffer);
 		if (step < 0) {
 			const [reel, waves] = [reelOf(), wavesOf(RATE)];
 			Object.assign(done, { reel, waves, paint: PAINT });

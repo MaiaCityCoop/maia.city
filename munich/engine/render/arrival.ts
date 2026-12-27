@@ -4,6 +4,7 @@
 import type { Object3D } from 'three';
 import type { Frame, Part } from '../part';
 import type { Ahead } from './ahead';
+import { carry, FULL } from './carry';
 import { Queue, type Work } from './queue';
 
 /** Milliseconds of a frame that may go into what is not seen yet. */
@@ -20,6 +21,13 @@ const LONGEST = 500;
  * time go into the city there, with a sign of life after `SILENT` at the latest. */
 const STILL = 1000;
 const SILENT = 10_000;
+/** A phone draws seldom while the city grows: two or three pictures a second are a sign of life, and
+ * the rest of its time goes into the city. */
+const SELDOM = 400;
+/** Milliseconds it gets after each part, so that the browser can clear away what building it has left
+ * behind. Without them the rubbish of one part still lies there when the next one makes its own. */
+const CLEARS = 100;
+const isSmall = () => carry.side < FULL.side;
 /** While the page lies behind another one it draws no frames; then the work goes on by the clock. */
 const BEHIND = { every: 100, ms: 60 };
 
@@ -39,6 +47,9 @@ const isWork = <T>(it: Making<T>): it is Generator<unknown, T> =>
 export class Arrival {
 	readonly queue: Queue;
 	private readonly unseen = new Set<Object3D>();
+	/** Built and not on their way to the card yet, and the ways there that are not over. */
+	private readonly idle = new Set<Object3D>();
+	private readonly going = new Set<Promise<void>>();
 	private frame?: Frame;
 	private behind?: ReturnType<typeof setInterval>;
 	/** When this frame began, when the last work was over, and until when there is time for more. */
@@ -73,7 +84,9 @@ export class Arrival {
 
 	/** Keeps a new part out of sight until `show` says that it is ready. */
 	hide(object: Object3D): void {
-		if (this.watched) this.unseen.add(object);
+		if (!this.watched) return;
+		this.unseen.add(object);
+		this.idle.add(object);
 	}
 
 	hides(object: Object3D): boolean {
@@ -87,20 +100,32 @@ export class Arrival {
 			const making = work();
 			made = isWork<T>(making) ? yield* making : making;
 		}
+		if (this.watched && isSmall()) await this.settled();
 		if (this.watched) await this.ask(pieces(), 1);
 		else for (const _ of pieces());
+		if (this.watched && isSmall()) await new Promise((done) => setTimeout(done, CLEARS));
 		return made as T;
+	}
+
+	/** On a phone nothing is built before the last part has gone to the card and its numbers have left
+	 * the page: whatever waits here lies there at its full size. */
+	private async settled(): Promise<void> {
+		for (const object of this.idle) void this.ready(object).catch(() => {}); // `show` tells of it.
+		while (this.going.size) await Promise.allSettled(this.going);
 	}
 
 	/** Gets parts ready and shows all of them in one and the same frame. */
 	async show(parts: readonly Part[]): Promise<void> {
 		if (!this.watched) return;
-		await Promise.all(
-			parts.map(async (part) => {
-				// What a part draws, and with which material, is often decided in its first frame.
-				await this.ask(once(() => this.frame && part.update(this.frame)));
-				await this.ready(part.object);
-			})
+		for (const { object } of parts) this.idle.delete(object);
+		await this.under(
+			Promise.all(
+				parts.map(async (part) => {
+					// What a part draws, and with which material, is often decided in its first frame.
+					await this.ask(once(() => this.frame && part.update(this.frame)));
+					await this.ready(part.object);
+				})
+			)
 		);
 		for (const { object } of parts) this.unseen.delete(object);
 	}
@@ -108,8 +133,19 @@ export class Arrival {
 	/** Compiles all that hangs on an object and sends it to the card. */
 	async ready(object: Object3D): Promise<void> {
 		if (!this.watched) return;
-		await this.ahead.compile(object);
-		await this.ask(this.ahead.send(object));
+		this.idle.delete(object);
+		await this.under(this.ahead.compile(object).then(() => this.ask(this.ahead.send(object))));
+	}
+
+	/** Remembers what is on its way until it is over. */
+	private async under(way: Promise<unknown>): Promise<void> {
+		const over = way.then(() => {});
+		this.going.add(over);
+		try {
+			await over;
+		} finally {
+			this.going.delete(over);
+		}
 	}
 
 	/** Asks for a job. Where the last frame has time left, because nothing was there to do, it does
@@ -149,6 +185,6 @@ export class Arrival {
 		// One late frame alone, for a shader or a large picture, is no slow machine.
 		const slow = Math.min(gap, this.before);
 		if (slow > SLOW) return Math.min(slow > STILL ? slow * 3 : slow, SILENT);
-		return Math.max(GROWING - own, SPARE);
+		return isSmall() ? SELDOM : Math.max(GROWING - own, SPARE);
 	}
 }

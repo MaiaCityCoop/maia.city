@@ -7,6 +7,7 @@ import type { Layer } from '../film/types';
 import { buildTables } from '../games/table-tennis/place';
 import { PLACE as TABLES } from '../games/table-tennis/place/plan';
 import { buildRoof } from '../games/rooftop-football/roof';
+import { GAMES } from '../modules/list';
 import { type Addresses, buildGames } from '../modules/play';
 import { eisbachPart } from './eisbach';
 import { WAVE } from './eisbach/plan';
@@ -17,16 +18,23 @@ import { buildHacker, HACKER } from './hacker';
 import { buildLandmarks } from './landmarks';
 import { buildStops } from './lines/stops';
 import { southWalk } from './isar';
+import { COURSE } from './isar/course';
 import { northFolk, northGround } from './isar/north';
-import { northStanding } from './isar/north/stand';
-import type { Part } from './part';
+import { HOME } from './isar/north/plan';
+import { northStanding, STANDING } from './isar/north/stand';
+import type { Part, Turn } from './part';
 import { buildPeople } from './people';
 import { buildPlaces } from './places';
+import { MIDDLE } from './places/site';
 import { buildPlants } from './plants';
 import { buildEast, OSTBAHNHOF } from './rail/east';
 import type { Pass } from './render/pipeline';
 import { buildRiverside } from './riverside';
+import { DECKS } from './riverside/decks';
+import { HILL } from './riverside/hill';
+import { HOUSES } from './riverside/houses';
 import { buildSky } from './sky';
+import type { Small } from './small';
 import type { PartName } from './solid/register';
 import { buildStadium, STADIUM } from './stadium';
 import { buildWiesn } from './wiesn';
@@ -49,8 +57,13 @@ export type Kit = {
 	renderer: WebGLRenderer;
 	/** Adds a full-screen step before tone mapping. */
 	pass: (pass: Pass) => void;
+	/** Long work in pieces, for a part that has to wait for something in between (part.ts). */
+	turn?: Turn;
 	/** Where the files of the games lie; without them nobody plays. */
 	modules?: Addresses;
+	/** Parts this city does without, and where a small one was opened (engine/pocket.ts). */
+	left?: ReadonlySet<PartName>;
+	small?: Small;
 };
 export type Build = (kit: Kit) => Part;
 
@@ -58,7 +71,8 @@ export type Build = (kit: Kit) => Part;
 type Slow = (kit: Kit) => Part | Promise<Part> | Generator<unknown, Part>;
 /**
  * The layer says which pictures need the part: a tool leaves out what none of its pictures shows.
- * `at` is the middle (x, z) of a part that stands in one place only.
+ * `at` is the middle (x, z) of a part that stands in one place only, `along` are points of one that
+ * stands in several or runs along a river: a phone builds it only near one of them (pocket.ts).
  */
 export type Listed = {
 	/** Known to solid/register.ts too, where it names the bodies of whatever stands. */
@@ -66,14 +80,31 @@ export type Listed = {
 	layer: Layer;
 	build: Slow;
 	at?: Place;
+	along?: readonly Place[];
 };
+/** Both banks of the walk north, from row to row. */
+const NORTH = HOME.flatMap(([z, west, east]): Place[] => [
+	[west, z],
+	[(west + east) / 2, z],
+	[east, z]
+]);
+const SOUTH = COURSE.filter((_, i) => i % 12 === 0).map(({ x, z }): Place => [x, z]);
+const WATERSIDE: Place[] = [
+	...HOUSES.map(({ at }) => at),
+	...DECKS.map(({ from, to }): Place => [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2])
+];
 export const PARTS: Listed[] = [
 	{ name: 'sky', layer: 'weather', build: buildSky },
 	{ name: 'faces of the houses', layer: 'facades', build: buildFacades },
 	{ name: 'gateways and yards', layer: 'facades', build: buildYards },
 	{ name: 'landmarks', layer: 'facades', build: buildLandmarks },
-	{ name: 'riverside', layer: 'facades', build: buildRiverside },
-	{ name: 'beer garden and temple hill', layer: 'facades', build: buildPlaces },
+	{ name: 'riverside', layer: 'facades', build: buildRiverside, along: WATERSIDE },
+	{
+		name: 'beer garden and temple hill',
+		layer: 'facades',
+		build: buildPlaces,
+		along: [MIDDLE, HILL.at]
+	},
 	{ name: 'Hackerbrücke', layer: 'facades', build: buildHacker, at: HACKER },
 	{ name: 'viaduct at Candidplatz', layer: 'facades', build: buildGiesing, at: CANDID },
 	{ name: 'Theresienwiese', layer: 'facades', build: buildWiesn, at: [-1917, 645] },
@@ -81,16 +112,21 @@ export const PARTS: Listed[] = [
 	{ name: 'park furniture by the Isar', layer: 'facades', build: buildTables, at: TABLES.at },
 	{ name: 'sports ground on a roof', layer: 'facades', build: buildRoof, at: [-90, 470] },
 	{ name: 'Eisbach wave', layer: 'map', build: eisbachPart, at: WAVE.at },
-	{ name: 'Isar walk, north', layer: 'map', build: northGround },
-	{ name: 'people on the Isar walk, north', layer: 'people', build: northFolk },
-	{ name: 'Isar walk, south', layer: 'map', build: southWalk },
-	{ name: 'Friedensengel and Muffatwerk', layer: 'facades', build: northStanding },
+	{ name: 'Isar walk, north', layer: 'map', build: northGround, along: NORTH },
+	{ name: 'people on the Isar walk, north', layer: 'people', build: northFolk, along: NORTH },
+	{ name: 'Isar walk, south', layer: 'map', build: southWalk, along: SOUTH },
+	{
+		name: 'Friedensengel and Muffatwerk',
+		layer: 'facades',
+		build: northStanding,
+		along: STANDING.map(({ at }) => at)
+	},
 	{ name: 'trees', layer: 'trees', build: buildPlants },
 	{ name: 'traffic', layer: 'traffic', build: layStreets },
 	{ name: 'S-Bahn at Ostbahnhof', layer: 'traffic', build: buildEast, at: OSTBAHNHOF },
 	{ name: 'stops', layer: 'people', build: buildStops },
 	{ name: 'people', layer: 'people', build: buildPeople },
-	{ name: 'games', layer: 'people', build: buildGames }
+	{ name: 'games', layer: 'people', build: buildGames, along: GAMES.map(({ place }) => place.at) }
 ];
 
 export type Place = readonly [number, number];

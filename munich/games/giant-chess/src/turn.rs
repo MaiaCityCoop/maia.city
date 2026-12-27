@@ -11,6 +11,8 @@ use crate::talk;
 /** How far beside a piece one may look, and point, and still mean it: radians. */
 const LOOKS: f64 = 0.3;
 const POINTS: f64 = 0.14;
+/** Metres from the middle of the board to where a player stands between two moves. */
+const HOME: f64 = RIM + 0.75;
 const BECOMES: [u8; 4] = [QUEEN, KNIGHT, ROOK, BISHOP];
 
 /** Which of these points lies nearest to a way to look, seen from an eye. */
@@ -122,7 +124,11 @@ impl Play {
         self.wants("");
         let list = of_move(self, m, true);
         self.you.list.extend(list);
-        self.you.list.push_back(Errand::Clear(middle(m.to)));
+        // Back to their own side, a little towards where they have just been: from between the
+        // pieces nobody sees how the game stands.
+        let side = if self.black { -HOME } else { HOME };
+        let at = (middle(m.to).0 * 0.3, side);
+        self.you.list.push_back(Errand::Go(at, towards(at, (0.0, 0.0))));
         self.starts(m);
     }
 

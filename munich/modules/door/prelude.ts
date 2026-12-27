@@ -190,7 +190,8 @@ function meetOf(w: Words, { ask, letters }: Pen) {
 			if (!who) players.set(id!, (who = player(id!)));
 			const joined = plays === 1 && !who.plays;
 			const left = plays !== 1 && !!who.plays;
-			if (left) who.anew();
+			// Whoever joins or leaves has no offer any more; what is said again is said anew.
+			if (joined || left) who.anew();
 			Object.assign(who, { x, y, z, yaw, pitch, ahead, side, fast, eye, joined, left });
 			who.points = points ? { yaw: toYaw, pitch: toPitch } : null;
 			here.push(Object.assign(who, { plays: plays === 1, key: key === 1, holds: key! > 0 }));

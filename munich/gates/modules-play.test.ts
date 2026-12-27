@@ -237,6 +237,59 @@ test(
 	LONG
 );
 
+test(
+	'a key with nothing to do does nothing: it throws nobody out of their game',
+	async () => {
+		const quiet = `let n = 0; play({ start() {}, step([one]) { if (!one) return;
+			if (!one.plays) { one.offer('Play a game'); return; }
+			if (one.joined) n = city.time;
+			const busy = city.time < n + 1; one.offer(busy ? '' : 'Play a game');
+			if (one.key) city.score(7, 0); } });`;
+		const print = await printOf(new TextEncoder().encode(quiet) as Uint8Array<ArrayBuffer>);
+		const { join: _, ...plain } = game('bell').manifest;
+		const it = await meets({ ...plain, print }, quiet, [0, 1]);
+		expect(await it.until(() => it.mover.hint.line === 'Play a game')).toBe(true);
+		await it.press();
+		const [room] = it.playing.rooms;
+		// The press has been taken: nothing is offered while the pieces are set up, and no way out.
+		expect([it.guests.game!.on, words({ ...it.mover.hint })]).toEqual([true, '']);
+		expect(it.mover.hint.kind as string).toBe('game');
+		for (let i = 0; i < 3; i++) await it.press();
+		expect([it.guests.game!.on, room!.board.score]).toEqual([true, null]);
+		// The same words as before are said again once they are true again.
+		expect(await it.until(() => it.mover.hint.line === 'Play a game', 600)).toBe(true);
+		await it.press();
+		expect(await it.until(() => room!.board.score?.[0] === 7, 600)).toBe(true);
+		room!.leave();
+		await it.step();
+		expect(it.guests.game!.on).toBe(false);
+		it.playing.dispose();
+	},
+	LONG
+);
+
+test('when rain begins whoever plays is told why everybody goes, and has time to read it', async () => {
+	const { script, manifest } = game('bell');
+	const it = await meets({ ...manifest, dry: true }, script, [0, 1]);
+	await it.until(() => it.mover.hint.line === 'Ring the bell');
+	await it.press();
+	const [room] = it.playing.rooms;
+	const rain = airFor('summer', 'rain', 12, sunAt(DAY.summer, 12));
+	const { camera } = it;
+	const after = (seconds: number) => {
+		for (let t = 0; t < seconds; t += DT)
+			it.playing.update({ dt: DT, camera, above: 2, air: rain });
+		return it.playing.rooms.length;
+	};
+	expect(after(1)).toBe(1);
+	expect(room!.board.text).toMatch(/rain/);
+	expect(after(3)).toBe(1);
+	expect(room!.board.text).toMatch(/rain/);
+	expect(after(2)).toBe(0);
+	// Whoever only looks on sees them gone; nothing is said to them.
+	it.playing.dispose();
+});
+
 test('a game that wants it dry is not there in rain and snow', () => {
 	const own = { ...game('bell').manifest, open: [9, 21] as const };
 	const at = (weather: Weather, season: Season = 'summer', hour = 12) =>

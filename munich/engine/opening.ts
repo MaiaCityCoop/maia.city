@@ -2,18 +2,22 @@
 // a place brings its own, the ground with its grass, and the plain houses. Built in pieces, so that
 // a picture which is running already need not stop for them (render/arrival.ts).
 import type { Object3D } from 'three';
+import { cleared } from '../city/clear';
 import type { HeightAt } from '../city/height';
 import type { Outline } from '../city/outlines';
-import { load } from '../city/pack';
-import { atWave, besideWave, clearOfWave, waveLand } from './eisbach/seam';
+import { type Arrays, load } from '../city/pack';
+import type { Layer } from '../film/types';
+import { apart, atWave, besideWave, clearOfWave, waveLand } from './eisbach/seam';
 import { buildBlocks } from './facades/blocks';
-import { buildGround } from './ground';
+import { layPieces } from './ground';
 import { southGreen } from './isar/green';
 import { southGround } from './isar/lawn/open';
-import { greenWith, landWith, sow, walked } from './isar/north/opened';
+import { stuffOf } from './isar/north/furniture';
+import { greenWith, landWith, openWalk, sow, walked, walkOf } from './isar/north/opened';
 import { standing } from './isar/north/stand/replaced';
 import { kioskOf } from './isar/stand';
 import { besidePaths } from './isar/trunks';
+import { lakeAt } from './lake/place';
 import { inLake, plantsElsewhere, seam, seamed } from './lake/seam';
 import { atLake, replaced } from './landmarks/replaced';
 import { played } from '../games/table-tennis/place/plan';
@@ -26,12 +30,18 @@ import { wideGreen } from './meadow/wide';
 import type { Baked, Kit } from './parts';
 import { bodiesHere } from './places/replaced';
 import { trodden } from './places/site';
+import { staying } from './pocket';
 import { pause } from './render/queue';
 import { bareOf, bridged } from './riverside/decks';
 import { hillAt } from './riverside/hill';
 import { replacedHere } from './riverside/replaced';
+import type { Addresses } from './rooms/shelf';
+import { flat, type Rung, type Small, tooFar, unseen, WET } from './small';
+import type { PartName } from './solid/register';
 import { atStadium, clearOfStadium, stadiumLand } from './stadium/seam';
 import { bareAt } from './wiesn/field/plan';
+import type { Guest } from './water';
+import { beyond, cutWater } from './water/near';
 import { atWiesn, clearOfWiesn, wiesnLand } from './wiesn/seam';
 
 const MAP = ['ground', 'buildings', 'props', 'streets'] as const;
@@ -42,26 +52,57 @@ export type MapFiles = Record<(typeof MAP)[number], string> & {
 	/** Where the games lie (munich/modules); without them nobody plays. */
 	modules?: Kit['modules'];
 };
+export type Files = MapFiles & {
+	terrain: string;
+	/** The Kleinhesseloher See; the city stands without it too, and without rivers and streams. */
+	lake?: string;
+	/** Addresses of the kept versions' map data, by name. */
+	kept?: Record<string, string>;
+	/** Addresses of the rooms' files; each is fetched when one comes near its door. */
+	rooms?: Addresses;
+	/** The stations under the ring and, by the name of each floor, the files of their light. */
+	under?: string;
+	stations?: Addresses;
+	/** Layers nobody will look at in this city; their parts are not even built. */
+	unseen?: readonly Layer[];
+	/** For a machine with little memory: the same city out of smaller pictures (render/carry.ts). */
+	light?: boolean;
+	/** And only what is near the place it opens at (pocket.ts); left out, the whole city. */
+	rung?: Rung;
+};
 
 /** The land everybody stands on: the baked heights, bent wherever a place brings ground of its own. */
 export const landOf = (plain: HeightAt, lake: boolean): HeightAt =>
 	bridged(walked(stadiumLand(wiesnLand(waveLand(lake ? seamed(plain) : plain)))));
 
 /**
- * Fetches the map, and takes out what the wave and the lake plant themselves. The body all people
- * are made from comes along, because the first of them is dressed as soon as the map is here.
+ * Fetches the map. The body all people are made from comes along, because the first of them is
+ * dressed as soon as the map is here; the smallest city has neither them nor trams.
  */
-export async function fetchMap(files: MapFiles, lake: boolean): Promise<Baked> {
-	const names = [...MAP, ...(['lines', 'water'] as const).filter((name) => files[name])];
-	const bodies = openPeople();
+export async function readMap(files: MapFiles, rung?: Rung): Promise<Baked> {
+	const small = rung === 'bare';
+	const more = (small ? ['water'] : ['lines', 'water']) as ('lines' | 'water')[];
+	const names = [...MAP, ...more.filter((name) => files[name])];
+	const bodies = small ? undefined : openPeople();
 	const loaded = await Promise.all(names.map((name) => load(files[name]!)));
 	await bodies;
-	const baked = Object.fromEntries(names.map((name, i) => [name, loaded[i]])) as Baked;
+	return Object.fromEntries(names.map((name, i) => [name, loaded[i]])) as Baked;
+}
+
+/** Who plants its own place, and what of the map's plants it leaves there. */
+const PLANTS: Partial<Record<PartName, (arrays: Arrays) => Arrays>> = {
+	'Eisbach wave': clearOfWave,
+	Theresienwiese: clearOfWiesn,
+	'Stadium on Grünwalder Straße': clearOfStadium
+};
+/** Takes out of the map what the places in this city plant themselves. */
+export function makeRoom(baked: Baked, lake: boolean, left?: ReadonlySet<PartName>): void {
 	baked.ground = southGround(baked.ground);
-	const cleared = clearOfStadium(clearOfWiesn(clearOfWave(baked.props.arrays)));
-	baked.props.arrays = besidePaths(cleared, baked.streets);
-	if (lake) baked.props.arrays = plantsElsewhere(baked.props.arrays);
-	return baked;
+	let { arrays } = baked.props;
+	for (const [name, clear] of Object.entries(PLANTS) as [PartName, typeof clearOfWave][])
+		if (!left?.has(name)) arrays = clear(arrays);
+	arrays = besidePaths(arrays, baked.streets);
+	baked.props.arrays = lake ? plantsElsewhere(arrays) : arrays;
 }
 
 /** Every tree of the map: where it stands, how high it is and how far its crown reaches. */
@@ -75,11 +116,48 @@ export function shadesOf({ props }: Baked): Shade[] {
 	}));
 }
 
+/** The map of the whole city, ready to be built on. */
+export async function fetchMap(files: MapFiles, lake: boolean): Promise<Baked> {
+	const baked = await readMap(files);
+	makeRoom(baked, lake);
+	return baked;
+}
+
+/** Lets go of what nobody asks the map for once the city stands. */
+export function forget({ baked, left }: Kit): void {
+	delete baked.ground.arrays.field; // It lies on the card, and every lawn has read it.
+	// These wait until somebody comes near, and then ask for the ground's own corners.
+	const waits = [
+		'Isar walk, south',
+		'viaduct at Candidplatz',
+		'gateways and yards'
+	] as const satisfies PartName[];
+	if (left && waits.every((name) => left.has(name))) baked.ground.arrays = {};
+}
+
+/** The walk along the Isar in the north: its land is there for everybody, and where the walk itself is
+ * built, what stands on it is solid before anybody comes near. */
+export function* openNorth(
+	{ height, baked, left, small }: Kit,
+	houses: readonly Outline[],
+	trees: Shade[]
+): Generator<void, void> {
+	yield* openWalk(height, baked, houses, trees);
+	yield;
+	const walk = walkOf(height);
+	if (walk && !left?.has('Isar walk, north')) yield* stuffOf(walk, baked);
+	if (!small) return;
+	// The land has asked the whole river and every trunk; a small city draws only what is near.
+	if (baked.water) cutWater(baked.water, small, WET[small.rung]);
+	baked.props.arrays = cleared(baked.props.arrays, tooFar(small));
+}
+
 /** The ground, and the grass on it wherever the map says so. */
 export function* layGround(
 	{ ground, streets }: Baked,
 	height: HeightAt,
-	shades: Shade[]
+	shades: Shade[],
+	small?: Small
 ): Generator<void, { map: Object3D; meadow: Meadow }> {
 	const wide = southGreen(wideGreen(ground.arrays, shades), streets);
 	yield;
@@ -100,22 +178,30 @@ export function* layGround(
 	yield;
 	sow(height, meadow.onGreen);
 	yield;
-	const { object, material } = yield* pause(buildGround(ground.arrays, land));
+	const { object, material } = yield* layPieces(ground.arrays, land, flat(small));
 	meadow.onGreen(material, 'IS_GREEN ? 1.0 : 0.0');
 	return { map: object, meadow };
 }
 
 /** The houses without their faces; a place that brings a house itself gets none here. */
 export function plainHouses(
-	{ buildings, ground }: Baked,
+	{ baked: { buildings, ground }, height, left, small }: Kit,
 	outlines: Outline[],
-	lake: boolean,
-	height: HeightAt
+	lake: boolean
 ): Object3D {
 	const gone = replaced(outlines);
 	// One list for all who draw houses: the faces of the houses ask replaced() again.
 	if (lake) for (const i of atLake(outlines)) gone.add(i);
 	for (const theirs of [standing, kioskOf, replacedHere, bodiesHere])
 		for (const i of theirs(outlines)) gone.add(i);
-	return buildBlocks(buildings.arrays, (i) => gone.has(i), height, ground.arrays);
+	if (left) for (const i of staying(outlines, left)) gone.delete(i);
+	const isGone = (i: number) => gone.has(i);
+	return buildBlocks(buildings.arrays, isGone, height, ground.arrays, unseen(small));
 }
+
+/** Who answers for water of their own, so that to swim or row nobody has to know whose it is. */
+export const guestsOf = (lake: boolean, { left, small }: Kit): Guest[] => [
+	...(small ? [beyond(small, WET[small.rung])] : []),
+	...(left?.has('Eisbach wave') ? [] : [apart]),
+	...(lake ? [{ holds: inLake, waterAt: lakeAt }] : [])
+];

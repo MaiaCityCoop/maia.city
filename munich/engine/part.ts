@@ -57,6 +57,19 @@ export type Part = {
 	dispose(): void;
 };
 
+/** Does long work in pieces: at every `yield` a picture may be drawn. How many pieces fit between two
+ * pictures is for the city to say (render/arrival.ts). Who waits by a clock of their own instead
+ * waits for a whole picture every time, and on a slow machine that takes a second. */
+export type Turn = <T>(work: () => Generator<unknown, T>) => Promise<T>;
+
+/** For whoever builds without a city: all of it now. */
+export const atOnce: Turn = async (work) => {
+	const all = work();
+	let step = all.next();
+	while (!step.done) step = all.next();
+	return step.value;
+};
+
 /** Tells every part about the frame. What nobody can see does not move, but may tidy up. */
 export function tell(parts: Iterable<Part>, frame: Frame): void {
 	for (const part of parts)

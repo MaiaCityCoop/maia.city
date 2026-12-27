@@ -3,7 +3,8 @@
 // next, unless it was put somewhere else.
 import { Group, Matrix4, type OrthographicCamera, Quaternion, Vector3 } from 'three';
 import { ChunkMesh } from '../../engine/people/chunks';
-import { Library, table } from '../../engine/people/library';
+import { Library, LIBRARY_WIDTH, type Piece, table } from '../../engine/people/library';
+import { once } from '../../engine/render/once';
 import { MOST } from '../door/contract';
 import { turned } from '../door/measure';
 import type { Done } from '../door/player';
@@ -22,7 +23,7 @@ export type Grip = { who: number; hand: 0 | 1; from: Spot; to: Spot };
 type Thing = {
 	id: number;
 	row: number;
-	piece: number;
+	piece: Piece;
 	colour: number;
 	from: Spot;
 	to: Spot;
@@ -52,7 +53,7 @@ export function wayOf(yaw: number, pitch: number, roll: number, out: Quaternion)
 export class Things {
 	readonly object = new Group();
 	private readonly library = new Library();
-	private readonly shapes = new Map<number, number>();
+	private readonly shapes = new Map<number, Piece>();
 	private readonly things = new Map<number, Thing>();
 	private readonly free: number[] = [];
 	private readonly data = new Float32Array(SIDE * Math.ceil((MOST.things * ROW) / SIDE) * 4);
@@ -90,9 +91,21 @@ export class Things {
 		return this.mesh.used * 32;
 	}
 
-	shape({ id, data }: Done['shapes'][number]): void {
-		this.shapes.set(id, this.library.add({ triangles: data.length / 24, data }));
+	/** One shape more, for whoever draws the city's own things with this. */
+	shape({ id, data }: { id: number; data: Float32Array }): void {
+		const at = this.library.add({ triangles: data.length / 24, data });
+		this.shapes.set(id, this.library.pieces[at]!);
 		this.grown = true;
+	}
+
+	/** All shapes of a game at once, in the table its worker has laid them in. */
+	shelf({ shapes, table: data }: Pick<Done, 'shapes' | 'table'>): void {
+		if (!data) return;
+		for (const shape of shapes) this.shapes.set(shape.id, shape);
+		const rows = data.length / LIBRARY_WIDTH / 4;
+		this.uniforms.uLibrary.value = once(table(data, LIBRARY_WIDTH, rows));
+		this.grown = false;
+		this.stale = true;
 	}
 
 	add([id, shape, colour]: Float64Array): void {
@@ -180,8 +193,7 @@ export class Things {
 		this.rows.needsUpdate = true;
 		if (this.stale || this.grown) {
 			this.mesh.begin();
-			for (const { row, piece } of this.things.values())
-				this.mesh.put(row, this.library.pieces[piece]!);
+			for (const { row, piece } of this.things.values()) this.mesh.put(row, piece);
 			this.mesh.end();
 		}
 		this.stale = this.grown = false;

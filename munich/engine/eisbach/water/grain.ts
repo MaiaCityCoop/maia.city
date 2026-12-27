@@ -10,6 +10,7 @@ import {
 	RGBAFormat,
 	UnsignedByteType
 } from 'three';
+import { atOnce, type Turn } from '../../part';
 
 export const SIDE = 512;
 /** Slopes are kept in a byte each: 255 stands for this much. */
@@ -282,12 +283,7 @@ function texture(data: Uint8Array): DataTexture {
 	return t;
 }
 
-export async function grainTextures(): Promise<{ matter: DataTexture; lean: DataTexture }> {
-	const work = growing();
-	let step = work.next();
-	while (!step.done) {
-		await new Promise((resolve) => setTimeout(resolve));
-		step = work.next();
-	}
-	return { matter: texture(step.value.matter), lean: texture(step.value.lean) };
+export async function grainTextures(turn: Turn = atOnce) {
+	const { matter, lean } = await turn(() => growing());
+	return { matter: texture(matter), lean: texture(lean) };
 }

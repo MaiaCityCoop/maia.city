@@ -56,7 +56,10 @@ function play(): void {
 	everyFrame(
 		(seconds) => {
 			const dt = Math.min(seconds, 0.05);
-			stage.step(input.update(dt, mover), dt);
+			const wish = input.update(dt, mover);
+			// What a drag has gathered is taken here, or the view would go on turning.
+			input.lead(mover, stage.town);
+			stage.step(wish, dt);
 			stage.draw(dt);
 			hint.show(mover.hint);
 			const { game } = stage.guests;

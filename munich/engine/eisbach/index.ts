@@ -4,7 +4,7 @@
 import { Group, type Scene, type WebGLRenderer } from 'three';
 import type { HeightAt } from '../../city/height';
 import { Moulds, type Stands } from '../mould';
-import type { Frame, Part } from '../part';
+import type { Frame, Part, Turn } from '../part';
 import type { Pass } from '../render/pipeline';
 import { waveMould } from './bodies';
 import { waveSeam } from './seam';
@@ -17,6 +17,8 @@ export type EisbachKit = {
 	height: HeightAt;
 	/** Adds a full-screen step before tone mapping. */
 	pass: (pass: Pass) => void;
+	/** Long work in pieces; without it all at once. */
+	turn?: Turn;
 };
 export type EisbachBuild = (kit: EisbachKit) => Part | Promise<Part>;
 export const EISBACH_PARTS = ['place', 'people', 'water'] as const;

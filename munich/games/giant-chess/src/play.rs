@@ -340,5 +340,6 @@ impl Play {
             self.you.step(&mut self.t, &others, dt);
         }
         self.men = men;
+        self.yields();
     }
 }

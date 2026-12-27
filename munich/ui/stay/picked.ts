@@ -3,6 +3,7 @@
 import type { Files } from '../../engine/city';
 import type { Asked } from '../../engine/governor';
 import type { Choice } from '../dom';
+import type { Machine, Weight } from './ladder';
 
 export const PICTURES: Choice<Asked>[] = [
 	{ value: 'auto', label: 'Auto' },
@@ -38,6 +39,31 @@ export function liteLink(address: string, lite: boolean): string {
 	return url.href;
 }
 
+/** The same address without any word that chooses a city. */
+export function plainLink(address: string): string {
+	const url = new URL(liteLink(address, false));
+	url.searchParams.delete('rung');
+	return url.href;
+}
+
+/** The same address with the word that chooses a small city, or without for the whole one. */
+export function rungLink(address: string, weight: Weight): string {
+	const url = new URL(address);
+	if (weight === 'pocket' || weight === 'bare') url.searchParams.set('rung', weight);
+	else url.searchParams.delete('rung');
+	return url.href;
+}
+
+/** A phone, a tablet, or whatever has a mouse. */
+export const machineOf = (
+	asks: (query: string) => { matches: boolean } = matchMedia,
+	wide = screen.width,
+	high = screen.height
+): Machine => {
+	if (isPhone(asks, wide, high)) return 'phone';
+	return asks('(pointer: coarse)').matches ? 'tablet' : 'computer';
+};
+
 export const isPhone = (
 	asks: (query: string) => { matches: boolean } = matchMedia,
 	wide = screen.width,
@@ -52,4 +78,10 @@ export const isSmall = (picked: Asked, phone: boolean): boolean =>
  * made of smaller pictures. */
 export function lighter(files: Files, picked: Asked, phone: boolean): Files {
 	return isSmall(picked, phone) ? { ...files, lake: undefined, light: true } : files;
+}
+
+/** What a city of this weight is built from. The two small ones are light on every machine. */
+export function carried(files: Files, weight: Weight, picked: Asked, phone: boolean): Files {
+	if (weight !== 'pocket' && weight !== 'bare') return lighter(files, picked, phone);
+	return { ...files, lake: undefined, light: true, rung: weight };
 }

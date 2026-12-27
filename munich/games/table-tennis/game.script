@@ -251,7 +251,7 @@
   var guest = null;
   var gazes = [];
   var swing = null;
-  var say = (text, seconds = 4) => guest && city.say(text, seconds);
+  var say = (text, seconds = 4, game = me.game) => guest && game === me.game && city.say(text, seconds);
   function counts({ all, points }) {
     if (!guest || !all.includes(me))
       return;
@@ -266,9 +266,9 @@
     if (!duel && !who.lives) {
       const last = game.to ? ": the last two play to three" : "";
       if (!you)
-        say(`${who.name} is out${last}`, last ? 5 : 3);
+        say(`${who.name} is out${last}`, last ? 5 : 3, game);
     } else if (!duel)
-      say(you ? "Missed: one more and you are out" : `${who.name} misses`, 3);
+      say(you ? "Missed: one more and you are out" : `${who.name} misses`, 3, game);
     const calls = you || city.chance() < 0.5 ? "laugh" : "sigh";
     city.sound(calls, { x: x > 0 ? 3 : -3, y: 1.6, z, loud: 0.5, pitch: 0.85 + city.chance() * 0.5 });
     if (who.p && city.time > who.busy)
@@ -324,7 +324,7 @@
     const power = clamp(max(flick, 0) + max(one.ahead, 0) * 0.6, 0, 1);
     const cut = clamp(max(-flick, 0) + max(-one.ahead, 0) * 0.6, 0, 1);
     const late = clamp(city.time - (plan?.at ?? city.time), -0.25, 0.25);
-    const off = sign(late) * max(abs(late) - 0.03, 0) * (1 + power);
+    const off = sign(late) * max(abs(late) - 0.08, 0) * (1 + power);
     const [deep, turn] = gaze(one, top);
     const far = abs(me.x) + deep;
     const s = me.side;
@@ -461,6 +461,8 @@
     plan = null;
     soon = [];
     wind = 0;
+    row = 0;
+    kind = 0;
     constructor(tz, crew) {
       this.tz = tz;
       this.crew = crew;
@@ -473,6 +475,7 @@
     }
     begin(all, to = 0) {
       Object.assign(this, { all, to, live: false, soon: [], points: [0, 0], busy: null, won: null });
+      [this.row, this.kind] = [0, 0];
       this.lines = { 1: all.filter((_, i) => i % 2), "-1": all.filter((_, i) => i % 2 === 0) };
       for (const m of all)
         m.lives = 2;
@@ -617,7 +620,8 @@
         const hot = min(this.rally / 24, 1);
         const wild = 1 + 0.9 * hot + 0.25 * clamp(abs(this.ball.vx) - 3.5, 0, 4);
         const long = 0.62 - keen - 0.08 * hot + 0.12 * city.chance();
-        this.hits(m, to, side, long, [0, s * 60], m.skill * wild * (this.to ? 0.7 : 1));
+        const sure = this.to ? 0.7 + this.kind : 1;
+        this.hits(m, to, side, long, [0, s * 60], m.skill * wild * sure);
       });
     }
     hears(m) {
@@ -642,6 +646,8 @@
       if (this.to) {
         const [mine, other] = this.all;
         this.points[who === mine ? 1 : 0] += 1;
+        this.row = who === me ? this.row + 1 : 0;
+        this.kind = min(max(this.row - 1, 0) * 0.35, 1.05);
         counts(this);
         if (max(...this.points) >= this.to) {
           this.ends(who === mine ? other : mine);
@@ -725,7 +731,7 @@
     ends(who) {
       this.won = who;
       city.sound("cheer", { x: who.x, y: 1.6, z: who.z, loud: 0.8 });
-      say(who === me ? "You have won" : `${who.name} wins`, 6);
+      say(who === me ? "You have won" : `${who.name} wins`, 6, this);
       for (const m of this.crew)
         acts(m, m === who || m.out ? "cheer" : "shake", 1.7);
       if (this.all.includes(me))

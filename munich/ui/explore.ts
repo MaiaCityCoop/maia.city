@@ -25,7 +25,8 @@ import { Tips } from './move/tips';
 import { Ways } from './move/ways';
 import { NONE, RIDES } from './move/words';
 import type { Stay } from './stay';
-import { store } from './stay/again';
+import { reopen, store } from './stay/again';
+import { type At, Travel } from './travel';
 
 export const ALL: Layer[] = [
 	...(['map', 'blocks', 'trees', 'facades', 'weather', 'traffic', 'people'] as const),
@@ -64,8 +65,9 @@ export const clock = (h: number) => {
 /**
  * Whoever has moved here before is still where they were, and the clock has gone on. It starts
  * after the seconds a film shows: what somebody does in the road must never get into a film.
+ * `home` is where the page opened: a small city is built around it.
  */
-type Visit = { moving: Moving; time: number; waits?: Spot | null };
+type Visit = { moving: Moving; time: number; waits?: Spot | null; home: At };
 /** A place or a ride has been chosen: the picture is wanted back, and a word if it was in vain. */
 type Done = (vain: string) => void;
 /** What one waits for at a stop. */
@@ -81,7 +83,7 @@ function visitTo(city: City, view: View): Visit {
 		const { mover, town } = moving;
 		const { x, z, yaw, tilt } = view;
 		if (view.zoom < WALK) stand(mover, x, town.space.height(x, z), z, yaw, tilt);
-		known.set(city, (visit = { moving, time: START }));
+		known.set(city, (visit = { moving, time: START, home: { x, z } }));
 	}
 	return visit;
 }
@@ -103,7 +105,7 @@ function look(city: City, moving: Moving): void {
 }
 
 /** The buttons that take one to something to ride, as far as this city has it. */
-function ridesOf(visit: Visit, done: Done, readies: () => void) {
+function ridesOf(visit: Visit, done: Done, readies: () => void, travel: Travel, wished: string) {
 	const { moving } = visit;
 	const has = sights(moving);
 	const there: Record<Wanted, unknown> = {
@@ -116,14 +118,17 @@ function ridesOf(visit: Visit, done: Done, readies: () => void) {
 	row.setAttribute('aria-label', 'Take me to');
 	row.append(el('span', { textContent: 'Take me to' }));
 	for (const { wish, label } of RIDES) {
-		if (!there[wish]) continue;
+		if (!travel.grants(wish, !!there[wish])) continue;
 		const b = el('button', { type: 'button', textContent: label });
 		b.onclick = () => {
 			if (wish === 'tent' || wish === 'fair') readies();
+			if (travel.for(wish)) return;
 			const spot = takeTo(moving, wish, visit.time);
 			visit.waits = spot && LINED.has(wish) ? spot : null;
 			done(spot ? '' : NONE[wish]);
 		};
+		// The page was opened anew for this one.
+		if (wish === wished && !travel.awaits(wish)) queueMicrotask(() => b.click());
 		row.append(b);
 	}
 	return row;
@@ -131,12 +136,15 @@ function ridesOf(visit: Visit, done: Done, readies: () => void) {
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** What watches over the page, for the buttons that ask it for another city or picture. */
+type Watched = { stay: Stay; travel: Travel; governor: Governor; size: () => void };
+
 /** The sliders and buttons under the picture. */
 function panelOf(
 	world: World,
 	visit: Visit,
 	done: Done,
-	pictures: HTMLElement,
+	{ stay, travel, governor, size }: Watched,
 	signal: AbortSignal
 ) {
 	const { mover, town } = visit.moving;
@@ -152,7 +160,10 @@ function panelOf(
 	const go = PLACES.map(({ label, lon, lat }) => {
 		const b = el('button', { type: 'button', textContent: label });
 		b.onclick = () => {
-			goTo(mover, ...toLocal(lon, lat), town);
+			const [x, z] = toLocal(lon, lat);
+			const { zoom, yaw } = mover.view;
+			if (travel.to({ x, z }, { zoom, yaw })) return;
+			goTo(mover, x, z, town);
 			done('');
 		};
 		return b;
@@ -173,7 +184,8 @@ function panelOf(
 	);
 	const panel = el('section', { className: 'munich-panel' });
 	const readies = () => opensFair(world, season, hour.set);
-	panel.append(ridesOf(visit, done, readies), hour.row, zoom.row, pictures, more);
+	const rides = ridesOf(visit, done, readies, travel, stay.wished());
+	panel.append(rides, hour.row, zoom.row, stay.pictures(governor, size), more);
 	return { panel, zoom };
 }
 
@@ -210,7 +222,7 @@ function waysOf({ mover, town }: Moving, host: HTMLElement): Ways {
 
 /** Another link opened in the same tab. */
 function relinks(signal: AbortSignal): void {
-	const again = () => readAddress(location.hash) && location.reload();
+	const again = () => readAddress(location.hash) && reopen();
 	addEventListener('hashchange', again, { signal });
 }
 
@@ -232,6 +244,13 @@ const hintOf = (input: Input, canvas: HTMLCanvasElement): HintButton =>
 		}
 	);
 
+/** Makes the picture as large as its page, and as fine as the governor lets it be. */
+const sizeOf = (city: City, host: HTMLElement, governor: Governor) => () => {
+	city.quality = governor.quality;
+	reflect(governor.mirrors);
+	city.size(host.clientWidth, host.clientHeight, governor.ratio);
+};
+
 /** Runs the free city in a host element until the returned function is called. */
 export function explore(
 	city: City,
@@ -246,11 +265,7 @@ export function explore(
 	const { mover, town, guests } = moving;
 	const input = new Input(canvas);
 	const governor = stay.governor();
-	const size = () => {
-		city.quality = governor.quality;
-		reflect(governor.mirrors);
-		city.size(host.clientWidth, host.clientHeight, governor.ratio);
-	};
+	const size = sizeOf(city, host, governor);
 	const meter = el('output', { className: 'munich-meter' });
 	const hint = hintOf(input, canvas);
 	const tips = new Tips();
@@ -261,15 +276,17 @@ export function explore(
 		canvas.focus({ preventScroll: true });
 		if (vain) tips.tell(vain);
 	};
-	const { panel, zoom } = panelOf(world, visit, done, stay.pictures(governor, size), input.signal);
+	const travel = new Travel(stay, world, visit.home, city);
+	const watched = { stay, travel, governor, size };
+	const { panel, zoom } = panelOf(world, visit, done, watched, input.signal);
 	mover.calm = still() ? 0 : 1;
 	moving.object.visible = true;
 	const ways = waysOf(moving, host);
 	const credit = host.querySelector<HTMLElement>('.munich-credit');
 	const menu = new Menu(host, panel, credit ? [credit, meter] : [meter], input.signal);
 	const tools = [input.stick.base, ways.box, hint.button, menu.button, board.box, panel];
-	const own = [meter, tips.line, ...tools];
-	host.append(tips.line, ...tools);
+	const own = [meter, tips.line, travel.button, ...tools];
+	host.append(tips.line, travel.button, ...tools);
 	holdStill(host, input.signal);
 	// Whoever goes on playing wants the picture back.
 	canvas.addEventListener('pointerdown', () => menu.fold(false), { signal: input.signal });
@@ -302,6 +319,7 @@ export function explore(
 			if (time - shown < 0.5) return;
 			shown = time;
 			awaits(visit, tips);
+			travel.show(mover.view);
 			zoom.set(mover.view.zoom);
 			address(mover.view, world);
 			meter.textContent = told(stats, governor);

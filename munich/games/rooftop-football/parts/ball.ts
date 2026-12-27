@@ -168,16 +168,22 @@ export function street(dt: number, wasX: number, wasZ: number) {
 }
 
 /** Whoever stands in its way. */
-export function bodies() {
+export function bodies(by?: Kicker | null): Kicker | null {
+	let met: Kicker | null = null;
 	for (const o of all) {
-		if (o.cool > 0.15 || b.y > 1.7) continue;
+		// Only the foot that has just kicked it lets it go; whoever leads it has it before them.
+		if (o === by || (o === game.last && o.cool > 0.3) || b.y > 1.7) continue;
+		// What is hooked straight up goes past everybody's knees.
+		if (b.vy > 4) continue;
 		const [dx, dz] = [b.x - o.x, b.z - o.z];
 		const d = Math.hypot(dx, dz);
 		// Before the own goal one makes oneself wide.
-		const wide = R + (Math.abs(o.z + o.side * GOAL.z) < 1.6 ? 0.34 : 0.24);
+		const wide = R + (Math.abs(o.z + o.side * GOAL.z) < 2.4 ? 0.46 : 0.24);
 		if (d > wide || d < 1e-3) continue;
 		const hard = hit(dx / d, 0, dz / d, wide - d, 0.32, 0.3);
 		if (hard > 2) hear('thud', hard * 0.06);
-		game.last = o;
+		met = o;
+		if (!by) game.last = o;
 	}
+	return met;
 }

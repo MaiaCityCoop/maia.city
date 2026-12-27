@@ -1,7 +1,9 @@
 // What grows by the southern Isar and where it meets the water: no strip of the map's own river
 // between lawn and bank, grass and scrub up to the trunks of the islands instead of bare litter,
 // willows by the water, and room for a walker under the arches of the Wittelsbacherbrücke.
+import { Waiting } from '../engine/isar/north';
 import { beforeAll, expect, test } from 'bun:test';
+import { Object3D, Vector3 } from 'three';
 import { BANKED, type HeightAt } from '../city/height';
 import type { Arrays } from '../city/pack';
 import { placeAt } from '../engine/isar/course';
@@ -143,4 +145,29 @@ test('no leaves come through the floor of a game on the bank, and beds run on be
 	};
 	expect(grown(0, Math.max(bare, 3))).toBe(0);
 	expect(grown(Math.max(bare, 3) + 0.4, 7)).toBeGreaterThan(0);
+});
+
+test('the northern walk is built for whoever comes, given back when they have gone, and built again', () => {
+	const [made, gone]: string[][] = [[], []];
+	const plan = (name: string) =>
+		function* () {
+			made!.push(name);
+			yield;
+			return { object: new Object3D(), update() {}, dispose: () => void gone!.push(name) };
+		};
+	const walk = new Waiting('map', [plan('ground'), plan('trees')]);
+	const [HERE, FAR] = [new Vector3(700, 2, 700), new Vector3(-2500, 2, 700)];
+	let time = 0;
+	const stay = (position: Vector3, seconds: number) => {
+		for (let t = 0; t < seconds; t += 0.5)
+			walk.update({ camera: { position }, above: 2, dt: 0.5, time: (time += 0.5) } as never);
+		return walk.object.children.length;
+	};
+	expect([stay(FAR, 60), made]).toEqual([0, []]);
+	expect([stay(HERE, 10), gone]).toEqual([2, []]);
+	// Whoever only turns the corner finds it still there.
+	expect(stay(FAR, 10)).toBe(2);
+	expect([stay(HERE, 5), made]).toEqual([2, ['ground', 'trees']]);
+	expect([stay(FAR, 30), gone]).toEqual([0, ['ground', 'trees']]);
+	expect([stay(HERE, 10), made!.length]).toEqual([2, 4]);
 });

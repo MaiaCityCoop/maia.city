@@ -20,12 +20,16 @@ export type Asked = 'auto' | 'high' | 'balanced' | 'lite';
 type Way = { from: Quality; best: Quality; worst: Quality; sharp: number; start?: number };
 const WAYS: Record<Asked | 'phone', Way> = {
 	auto: { from: 'high', best: 'high', worst: 'low', sharp: 1.5 },
-	// Cheap at first, so it is smooth from the first frame.
-	phone: { from: 'low', best: 'medium', worst: 'low', sharp: 1.5, start: 1 },
+	// Cheap at first, so it is smooth from the first frame. The next grade has twice the surfaces and
+	// four times the shadows on the card: a phone fast enough for it still has no room for it.
+	phone: { from: 'low', best: 'low', worst: 'low', sharp: 1.5, start: 1 },
 	high: { from: 'high', best: 'high', worst: 'high', sharp: 1.5 },
 	balanced: { from: 'medium', best: 'medium', worst: 'medium', sharp: 1.25 },
 	lite: { from: 'low', best: 'low', worst: 'low', sharp: 0.75 }
 };
+/** Pixels a machine with little memory is asked for at most, however large its screen is: a frame
+ * takes some forty bytes of its card for each of them. */
+const PIXELS = 1.3e6;
 const wayOf = (asked: Asked, phone: boolean) => WAYS[asked === 'auto' && phone ? 'phone' : asked];
 
 const RAYS = Object.fromEntries(GRADES.map((q) => [q, LEVELS[q].mirror])) as Record<
@@ -64,15 +68,18 @@ export class Governor {
 		this.mirrors = from !== 'low';
 	}
 
-	/** For what a visitor asked for, on a screen with so many pixels to one of the page. */
-	static as(asked: Asked, pixels: number, phone: boolean): Governor {
+	/** For what a visitor asked for, on a screen with so many pixels to one of the page; `points` is
+	 * how many of the page's there are. */
+	static as(asked: Asked, pixels: number, phone: boolean, points = 0): Governor {
 		const way = wayOf(asked, phone);
-		return new Governor(Math.min(pixels, way.sharp), way);
+		const room = phone && points ? Math.sqrt(PIXELS / points) : Number.POSITIVE_INFINITY;
+		return new Governor(Math.min(pixels, way.sharp, room), way);
 	}
 
 	/** For the screen it runs on. */
 	static here(asked: Asked = 'auto'): Governor {
-		return Governor.as(asked, devicePixelRatio, matchMedia('(pointer: coarse)').matches);
+		const phone = matchMedia('(pointer: coarse)').matches;
+		return Governor.as(asked, devicePixelRatio, phone, innerWidth * innerHeight);
 	}
 
 	/** Begins anew with another of them: the visitor chose while looking. */

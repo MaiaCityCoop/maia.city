@@ -94,8 +94,9 @@ test('whoever stands in the street is told of, and may be invited there', () => 
 	expect(reaches(ROOF.place, { x: 15, z: 0 })).toBe(true);
 	says(row('offer', 1, ...letters('Pick up the ball')));
 	expect([it.invite, it.offer]).toEqual(['Pick up the ball', '']);
+	// Taken is taken: the key does not go on offering what one has just done.
 	it.join();
-	expect([it.invite, it.offer]).toEqual(['', 'Pick up the ball']);
+	expect([it.invite, it.offer]).toEqual(['', '']);
 	it.leave();
 	expect([it.invite, it.offer]).toEqual(['', '']);
 });

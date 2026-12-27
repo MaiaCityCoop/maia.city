@@ -132,6 +132,8 @@ export const MOST = {
 	script: 200_000,
 	/** Memory: pages of 64 KB for a .wasm, bytes for a script's own things. */
 	pages: 512,
+	/** Places for functions in all tables of a .wasm together: they lie outside its memory. */
+	places: 10_000,
 	heap: 24_000_000,
 	stack: 256_000,
 	/** Numbers in the answer of the start and of one step. */
@@ -145,10 +147,15 @@ export const MOST = {
 	list: 128,
 	things: 400,
 	people: 24,
+	/** Things and people that may come in one step once the game runs: each of them is work for the
+	 * page, and whoever only sends them away again could go on for ever. */
+	...{ newThings: 60, newPeople: 4 },
 	sounds: 8,
 	letters: 80,
 	rows: 12,
 	triangles: 120_000,
+	/** Triangles of all shapes together, whether they are shown or not: 96 bytes each on the card. */
+	library: 120_000,
 	/** Metres around a place, and below it, that may belong to it as well. */
 	...{ around: 40, below: 40 },
 	/** Turns a script may take in a second of play and at the start; a turn is about 3,000 loops.
@@ -160,7 +167,10 @@ export const MOST = {
 	/** Milliseconds: to be ready at all, to answer a step, and the share of a step it may work. */
 	ready: 8000,
 	late: 1500,
-	share: 0.4
+	share: 0.4,
+	/** Milliseconds the page bears beyond that share of its own pictures before it stops a module
+	 * whose requests keep it busy. */
+	owed: 2000
 } as const;
 
 /** A place in the city that belongs to one module, in its own metres: x to the right, y up from its

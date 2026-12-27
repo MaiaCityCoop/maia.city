@@ -6,7 +6,7 @@
 	"says": "Table tennis in the park: round the table with six, or a match against one.",
 	"licence": "MIT",
 	"runs": "script",
-	"print": "367424ed1a717893e62bc20fc05008cb47a4e6be03643f8fcac5e6f8c62b8c9c",
+	"print": "426f768ce19e2161c30dff68763a0699c99f684afc800019e89566f87cf0e9b9",
 	"steps": 60,
 	"place": { "at": [-460.35, 1953.05], "turn": -0.245, "size": [22, 9, 24] },
 	"stands": [

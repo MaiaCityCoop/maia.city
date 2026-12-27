@@ -94,9 +94,11 @@ export class Sheet {
 	constructor(
 		readonly meta: WaterMeta,
 		readonly arrays: Arrays,
-		readonly height: HeightAt
+		readonly height: HeightAt,
+		/** Nobody else will read the file's steps after this. */
+		last = false
 	) {
-		this.fields = readFields(arrays);
+		this.fields = readFields(arrays, last);
 		this.known = Object.fromEntries(
 			NAMES.map((name) => [name, { steps: this.fields[name], by: 1 } as Short])
 		) as Known;
