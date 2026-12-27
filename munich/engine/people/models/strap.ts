@@ -11,7 +11,7 @@ export const PLAINLY: Wearer = { sex: 'man', under: 'light' };
 /** The widest of each kind: what clears a shirt clears a dress. */
 const CUTS: Record<Under, Cut> = { light: 'shirt', over: 'coat', padded: 'puffer' };
 /** Air under a strap, in metres. */
-const AIR = 0.005;
+const AIR = 0.006;
 
 type Face = [V3, V3, V3];
 /** Sorted into upright strips this wide, so that looking up one place does not go through all. */

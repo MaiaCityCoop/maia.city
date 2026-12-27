@@ -103,7 +103,9 @@ export function plain(c: Clay, w: number, gates: readonly Gate[] = []): void {
 		const a = Math.max(g.x - g.w / 2 - 0.5, 0);
 		piece(a);
 		from = Math.min(g.x + g.w / 2 + 0.5, w);
-		archway(c, [a, from], [bed, belt], g, FOOT);
+		// Two millimetres over its neighbours, or light shines through the joint as a hairline.
+		const ends = [a && a - 0.002, Math.min(from + 0.002, w)] as const;
+		archway(c, ends, [bed, belt], g, FOOT);
 	}
 	piece(w);
 	upper(c, w, x, false);

@@ -4,6 +4,9 @@ import type { Pt } from '../../city/geo';
 import type { Ring } from '../../city/outlines';
 import { onWay, placeIn, type WayIn } from './plan';
 
+/** Metres that a wall may reach into a way and still count as standing beside it. */
+const GRAZE = 0.3;
+
 /** Walls one after the other: x, z of both their ends. */
 export type Edges = number[];
 
@@ -63,6 +66,14 @@ export function breach(house: Edges, way: WayIn, over: number): { left: Edges; h
 		const at = (s: number) => placeIn(way, a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s);
 		if (l - k > 1e-6) list.push(...at(k), ...at(l));
 	};
+	// A wall that only grazes the way ends a slit or a niche next to it: it moves to the way's side.
+	const beside = (a: Pt, b: Pt, [k, l]: [number, number]) => {
+		const at = (s: number): Pt => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+		const [p, q] = [at(k), at(l)];
+		const side = Math.sign(p[1] + q[1]) * half;
+		if (Math.max(Math.abs(p[1] - side), Math.abs(q[1] - side)) > GRAZE) return;
+		for (const list of [left!, hung!]) put(list, [p[0], side], [q[0], side], 0, 1);
+	};
 	for (let i = 0; i < house.length; i += 4) {
 		const a = onWay(way, house[i]!, house[i + 1]!);
 		const b = onWay(way, house[i + 2]!, house[i + 3]!);
@@ -75,6 +86,7 @@ export function breach(house: Edges, way: WayIn, over: number): { left: Edges; h
 		put(left!, a, b, 0, inside[0]);
 		put(left!, a, b, inside[1], 1);
 		put(hung!, a, b, ...inside);
+		beside(a, b, inside);
 	}
 	const corners: Pt[] = [
 		[from, -half],

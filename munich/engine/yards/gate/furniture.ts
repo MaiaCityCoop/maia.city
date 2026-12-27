@@ -8,7 +8,7 @@ import { chance, type WayIn } from '../plan';
 import { Axes, block, type Range, type Rgb, skin } from './frame';
 import { IRON, overhead, ribsOf, type Spot } from './overhead';
 import { type Bike, bicycle, rod, type V3 } from './rods';
-import { washOf } from './shell';
+import { floorOf, washOf } from './shell';
 import { HINGE, wingHigh } from './wings';
 
 type Find = (i: number) => House | undefined;
@@ -192,22 +192,25 @@ function stairsAt(way: WayIn): number | null {
 	return clear(way, Math.max(wing + 0.1, way.length * 0.42 - 0.65), 1.3) + 0.65;
 }
 
-/** Bicycles lean where the way to the yard leaves them room: metres in to the end of each. */
-export function bikesIn(way: WayIn, from?: number): number[] {
+/** Bicycles lean where the way to the yard leaves them room: metres in to the end of each. The
+ * wall they lean on may end before the way does. */
+export function bikesIn(axes: Axes): number[] {
+	const { way } = axes;
 	const door = stairsAt(way);
-	const free = from ?? (door === null ? HINGE + way.wide / 2 + 0.12 : door + 0.85);
+	const free = door === null ? HINGE + way.wide / 2 + 0.12 : door + 0.85;
+	const end = Math.min(axes.end(1, way.wide / 2), way.length);
 	const most = Math.min(
 		Math.floor((way.length - free - 0.2) / 0.75),
 		Math.floor(chance(way, 59) * 4)
 	);
 	if (way.wide < 2.5) return [];
 	return Array.from({ length: Math.max(most, 0) }, (_, i) => free + 0.4 + i * 0.7).filter(
-		(at) => at + 1.2 <= way.length
+		(at) => at + 1.2 <= end
 	);
 }
 
 /** Everything on the walls, as far as they are long enough for it. */
-function walls(set: Spot): void {
+function walls(set: Spot, houses: Find): void {
 	const { soup, axes, way, half } = set;
 	const { length } = way;
 	const wing = HINGE + half + 0.12;
@@ -250,8 +253,8 @@ function walls(set: Spot): void {
 		});
 	const door = stairsAt(way);
 	if (door !== null) stairs(set, 1, door);
-	const free = door === null ? wing : door + 0.85;
-	for (const [i, at] of bikesIn(way, free).entries()) {
+	const floor = floorOf(axes, houses);
+	for (const [i, at] of bikesIn(axes).entries()) {
 		const rgb = [
 			[42, 60, 92],
 			[120, 34, 32],
@@ -267,7 +270,9 @@ function walls(set: Spot): void {
 			dark: skin(way, 'passIron', [28, 28, 29], { at: here }),
 			bright: skin(way, 'passIron', [176, 178, 180], { at: here })
 		};
-		bicycle(soup, axes, [at, half - 0.27 - i * 0.1], 1, 0.17, kit);
+		const side = half - 0.27 - i * 0.1;
+		const stand = [floor(at, side), floor(at + 1.04, side)] as const;
+		bicycle(soup, axes, [at, side], 1, 0.17, kit, stand);
 	}
 }
 
@@ -278,5 +283,5 @@ export function furnish(soup: Soup, way: WayIn, houses: Find): void {
 	outside(set);
 	overhead(set);
 	sills(set);
-	walls(set);
+	walls(set, houses);
 }

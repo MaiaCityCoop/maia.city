@@ -3,6 +3,7 @@
 import type { HeightAt } from '../../../city/height';
 import type { V3 } from '../../lake/seehaus/mould';
 import type { Seat } from '../life/guests';
+import { Clearway } from './clearway';
 import { Heap } from './heap';
 import { put } from './kit';
 import { Leaves } from './leaves';
@@ -20,7 +21,7 @@ export type Rect = {
 	/** Carried indoors for the winter. */
 	warm?: true;
 	/** What it is, where a gate wants to know. */
-	what?: 'carpet' | 'post';
+	what?: 'carpet' | 'post' | 'workshop';
 };
 /** A lamp of a yard: where it hangs, how high over the floor, and how strong. */
 export type LampAt = { x: number; y: number; z: number; over: number; power: number };
@@ -47,7 +48,7 @@ export const outOf = (
 };
 
 /** Metres left to walk before a thing at a wall, and round one that stands in the open. */
-const [WALK, OPEN] = [1.2, 0.7] as const;
+const [WALK, OPEN] = [1.5, 0.7] as const;
 const DRIVEN = /^(road|lane|gutter|paint|redlane|basin|pool|rim|river|pond|cycle|rail)$/;
 
 export class Site {
@@ -64,6 +65,7 @@ export class Site {
 	/** What is out from spring to autumn only, and what stands there in winter instead. */
 	readonly warm: { solid: Heap; leaves: Leaves };
 	readonly cold = { solid: new Heap(), rects: [] as Rect[], seats: [] as Seat[] };
+	private readonly way: Clearway;
 	private dice = 100;
 
 	constructor(
@@ -73,6 +75,7 @@ export class Site {
 		readonly height: HeightAt
 	) {
 		this.leaves = new Leaves(mix.seed);
+		this.way = new Clearway(r, this.rects, known.sheds);
 		this.warm = { solid: new Heap(), leaves: new Leaves(mix.seed + 0.37) };
 	}
 
@@ -85,10 +88,10 @@ export class Site {
 	}
 
 	/** Whether one can pass before a thing at a wall: nothing else within `far` metres of its front. */
-	passable(t: Rect, far = WALK): boolean {
+	passable(t: Rect, far: number = WALK): boolean {
 		const n = Math.ceil((t.hx * 2) / 0.4);
 		for (let i = 0; i <= n; i++)
-			for (const v of [0.3, 0.75, far]) {
+			for (const v of [0.3, 0.7, 1.1, far]) {
 				const [x, z] = outOf(t, (i / n - 0.5) * 2 * t.hx, t.hz + v);
 				if (!isOpen(this.r, x, z) || this.stands(x, z)) return false;
 			}
@@ -115,7 +118,7 @@ export class Site {
 					return false;
 				if (this.stands(x, z, room) || kept.some((o) => within(o, x, z))) return false;
 			}
-		return !rects.some((o) => within(t, o.x, o.z, room));
+		return !rects.some((o) => within(t, o.x, o.z, room)) && this.way.keeps(t);
 	}
 
 	/** Copies a shape to where a thing stands, and remembers it. */
@@ -137,7 +140,8 @@ export class Site {
 		if (!walls.length) return null;
 		for (let k = 0; k < tries; k++) {
 			const w = walls[Math.floor(this.next() * walls.length)]!;
-			if (w.s.length < long + 0.4) continue;
+			// Shops and doors to a street have to be reached.
+			if (w.s.length < long + 0.4 || w.f.grid.shops) continue;
 			const u = long / 2 + 0.2 + this.next() * (w.s.length - long - 0.4);
 			if (w.open.some(([a, b]) => u + long / 2 > a - 0.4 && u - long / 2 < b + 0.4)) continue;
 			const out = deep / 2 + gap;

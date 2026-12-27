@@ -66,7 +66,7 @@ function gear(h: Heap, [f, b]: readonly [number, number], neck: V3, seat: V3): v
 			6
 		);
 	h.box([0.09, 0.2, 0.06], [0.08, 0.02, 0.05]).box([-0.09, 0.4, 0.06], [0.08, 0.02, 0.05]);
-	h.of(SKIN.glass, 0xd9dcdc).turned(
+	h.of(SKIN.glaze, 0xd9dcdc).turned(
 		[0, top - 0.17, f + 0.1],
 		[
 			[0.001, 0],
@@ -130,8 +130,12 @@ export const bicycle = (n: number, rear = false): Heap =>
 		if (n % 3 || rear) return;
 		// A basket on the carrier.
 		h.of(SKIN.wood, 0x8a6a45);
-		for (let y = 0; y < 4; y++)
-			h.slab([0, 0.76 + y * 0.055, b], 0.32 + y * 0.02, 0.03, 0.36 + y * 0.02, 0.05);
+		h.box([0, 0.75, b], [0.3, 0.012, 0.34]);
+		for (let y = 0; y < 4; y++) {
+			const [wide, long, up] = [0.32 + y * 0.018, 0.36 + y * 0.018, 0.775 + y * 0.052];
+			for (const x of [-1, 1]) h.box([(x * wide) / 2, up, b], [0.012, 0.042, long]);
+			for (const z of [-1, 1]) h.box([0, up, b + (z * long) / 2], [wide, 0.042, 0.012]);
+		}
 	});
 
 /** A motor scooter along z. */
@@ -198,7 +202,7 @@ export const scooter = (n: number): Heap =>
 				8
 			);
 		}
-		h.of(SKIN.glass, 0xdfe3e2).tube(
+		h.of(SKIN.glaze, 0xdfe3e2).tube(
 			[
 				[0, 0.86, -0.5],
 				[0, 0.86, -0.42]

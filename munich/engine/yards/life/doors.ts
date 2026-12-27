@@ -91,26 +91,35 @@ export function backDoorAt(
 	return null;
 }
 
+/** All back doors of a house: the wall each is in, its middle on the wall's face, and out of it. */
+export function* backDoorsOf(
+	h: House,
+	by: ReadonlyMap<number, Opened[]>
+): Generator<{ s: Stretch; at: Pt; out: Pt }> {
+	const flat = h.rings.flat();
+	for (const f of frontsOf(h)) {
+		let from = 0;
+		for (const s of f.stretches) {
+			const open = (by.get(h.i) ?? [])
+				.filter(({ mouth }) => flat[mouth.stretch] === s)
+				.map(({ way, mouth }) => {
+					const half = way.wide / 2 + 0.35;
+					return [mouth.u - half, mouth.u + half] as const;
+				});
+			const u = backDoorAt(h, f, s, from, open);
+			const [nx, , nz] = outward(s);
+			if (u !== null) {
+				const k = (u - from) / s.length;
+				yield { s, at: [s.ax + (s.bx - s.ax) * k, s.az + (s.bz - s.az) * k], out: [nx, nz] };
+			}
+			from += s.length;
+		}
+	}
+}
 /** The place of a wall's door in the city. */
 function doorOn({ h, s }: Wall, by: ReadonlyMap<number, Opened[]>): Pt | null {
-	const f = frontsOf(h).find((it) => it.stretches.includes(s));
-	if (!f) return null;
-	let from = 0;
-	for (const o of f.stretches) {
-		if (o === s) break;
-		from += o.length;
-	}
-	const flat = h.rings.flat();
-	const open = (by.get(h.i) ?? [])
-		.filter(({ mouth }) => flat[mouth.stretch] === s)
-		.map(({ way, mouth }) => {
-			const half = way.wide / 2 + 0.35;
-			return [mouth.u - half, mouth.u + half] as const;
-		});
-	const u = backDoorAt(h, f, s, from, open);
-	if (u === null) return null;
-	const k = (u - from) / s.length;
-	return [s.ax + (s.bx - s.ax) * k, s.az + (s.bz - s.az) * k];
+	for (const door of backDoorsOf(h, by)) if (door.s === s) return door.at;
+	return null;
 }
 
 /** Whether one can walk straight from one place to the other. */

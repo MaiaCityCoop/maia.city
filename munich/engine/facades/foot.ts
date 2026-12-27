@@ -2,7 +2,7 @@
 // level of their own, so doors and shops lie where one walks and the plinth grows downhill; where a
 // way leads into a yard, a piece of bare wall holds its gateway. The floors above stay level.
 import type { HeightAt } from '../../city/height';
-import { edgeOf, type Opening, openingIn } from '../yards/gate/opening';
+import { edgeOf, type Opening, openingIn, rimOf } from '../yards/gate/opening';
 import { ceilingAt, type WayIn } from '../yards/plan';
 import { dice } from './dice';
 import type { House } from './houses';
@@ -10,7 +10,12 @@ import type { Front } from './layout';
 import { columnAt, floorAt } from './rhythm';
 
 /** What a house knows of the land around it and of the ways through it. */
-export type Land = { height: HeightAt; ways: readonly WayIn[] };
+export type Land = {
+	height: HeightAt;
+	ways: readonly WayIn[];
+	/** The ground as it is drawn under a way; without it the land itself. */
+	under?: (way: WayIn) => HeightAt;
+};
 export type Piece = {
 	/** Metres along the front. */
 	from: number;
@@ -23,6 +28,9 @@ export type Piece = {
 	n: number;
 	/** Whether the house's own door between its shops stands in it. */
 	door: boolean;
+	/** Of a gateway that reaches into the floor above: what it takes there, in metres along, and the
+	 * height that floor starts at. */
+	over?: { from: number; to: number; above: number };
 };
 export type Hole = Opening & { from: number; to: number };
 
@@ -37,8 +45,8 @@ const STEP = { shops: 0.45, plain: 1.1 } as const;
 const SHOP = 4.6;
 /** Wall between a gateway and the next window or shop. */
 const PIER = 0.42;
-/** What the frame round a gateway needs over its ceiling. */
-export const LINTEL = 0.34;
+/** What a window's sill and the frame round a gateway leave between each other. */
+const APART = 0.14;
 
 /** All openings for ways along a front, in metres from its start. */
 export function openingsOf(h: House, stretches: Front['stretches']): Hole[] {
@@ -95,11 +103,18 @@ function zoneOf(h: House, f: Bare, holes: Hole[]): Piece {
 	const floor = h.base + h.bottom;
 	let from = Math.min(...holes.map((o) => o.from)) - PIER;
 	let to = Math.max(...holes.map((o) => o.to)) + PIER;
-	const crown = Math.max(...holes.map(({ way }) => ceilingAt(way, 0))) - floor + LINTEL;
+	/** To the frame's upper edge, which is wide on the street and narrow in the yard. */
+	const crown =
+		Math.max(
+			...holes.map(
+				({ way, at }) => ceilingAt(way, 0) + rimOf(h.style, way, at > way.length / 2 ? 1 : 0)
+			)
+		) - floor;
+	const over = { from: from + PIER, to: to - PIER, above: grid.ground };
 	let top = grid.ground;
 	if (crown > top) {
 		let k = 1;
-		while (k <= grid.storeys && crown > floorAt(grid, k) + grid.sill - 0.22) k++;
+		while (k <= grid.storeys && crown > floorAt(grid, k) + grid.sill - APART) k++;
 		top = Math.min(k > 1 ? Math.max(floorAt(grid, k), crown) : crown, h.eaves - h.bottom);
 	}
 	if (!grid.shops || top > grid.ground)
@@ -107,14 +122,15 @@ function zoneOf(h: House, f: Bare, holes: Hole[]): Piece {
 			const { u, hx } = columnAt(grid, c);
 			const [a, b] = [grid.margin + c * grid.bay, grid.margin + (c + 1) * grid.bay];
 			if (u + hx + 0.2 > from + PIER && u - hx - 0.2 < to - PIER) {
-				from = Math.min(from, a);
-				to = Math.max(to, b);
+				[from, to] = [Math.min(from, a), Math.max(to, b)];
+				[over.from, over.to] = [Math.min(over.from, a), Math.max(over.to, b)];
 			}
 		}
 	const lift = Math.min(...holes.map(({ way }) => Math.min(way.low, way.far))) - floor;
 	return {
 		...{ from: Math.max(from, 0), to: Math.min(to, f.length), role: 'bare' as const },
-		...{ lift: Math.max(lift, 0), top, n: 0, door: false }
+		...{ lift: Math.max(lift, 0), top, n: 0, door: false },
+		over: top > grid.ground ? over : undefined
 	};
 }
 
@@ -164,6 +180,19 @@ function steps(h: House, f: Bare, from: number, to: number): Piece[] {
 	return out;
 }
 
+/** The bare wall round a gateway has neither door nor window: its plinth and its courses of stone
+ * run on from whichever piece beside it lies nearest to its own floor. */
+function level(row: Piece[]): void {
+	row.forEach((p, i) => {
+		if (p.role !== 'bare') return;
+		const beside = [row[i - 1], row[i + 1]].flatMap((it) =>
+			it && it.role !== 'bare' ? it.lift : []
+		);
+		beside.sort((a, b) => Math.abs(a - p.lift) - Math.abs(b - p.lift));
+		p.lift = beside[0] ?? p.lift;
+	});
+}
+
 /** The pieces of a front's ground floor, from its start to its end. */
 export function footOf(h: House, f: Bare): Piece[] {
 	if (!h.land || h.bottom > 0.5 || f.facing === 'joined') return [whole(f)];
@@ -180,6 +209,10 @@ export function footOf(h: House, f: Bare): Piece[] {
 			last.to = Math.max(last.to, own.to);
 			last.top = Math.max(last.top, own.top);
 			last.lift = Math.min(last.lift, own.lift);
+			if (last.over && own.over) {
+				last.over.from = Math.min(last.over.from, own.over.from);
+				last.over.to = Math.max(last.over.to, own.over.to);
+			} else last.over ??= own.over;
 		} else zones.push(own);
 	}
 	for (const zone of zones) {
@@ -192,6 +225,7 @@ export function footOf(h: House, f: Bare): Piece[] {
 	out[0]!.from = 0;
 	out.at(-1)!.to = f.length;
 	out.forEach((p, i) => (p.n = i));
+	level(out);
 	// Who lives above the shops comes in through the gateway, if there is one.
 	if (f.grid.shops && !zones.length) {
 		const first = dice(Math.floor(h.seed * 255), 1, 5)[1] < 0.5;
@@ -206,6 +240,10 @@ export const pieceAt = (foot: readonly Piece[], u: number): Piece =>
 
 /** Whether a gateway has taken the place of something between two places and over some height. */
 export const taken = (foot: readonly Piece[], from: number, to: number, low: number): boolean =>
-	foot.some((p) => p.role === 'bare' && from < p.to && to > p.from && low < p.top);
+	foot.some((p) => {
+		if (p.role !== 'bare' || low >= p.top) return false;
+		const own = p.over && low >= p.over.above ? p.over : p;
+		return from < own.to && to > own.from;
+	});
 
 export { edgeOf };

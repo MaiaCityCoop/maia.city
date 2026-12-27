@@ -49,20 +49,22 @@ export function rod(soup: Soup, axes: Axes, p: V3, q: V3, r: number, made: Skin)
 }
 
 export type Bike = { frame: Skin; dark: Skin; bright: Skin };
-/** A bicycle that leans: `at` is where its rear wheel stands, `way` 1 or -1 the way it faces, and
- * `lean` how far its saddle is from upright, towards the wall. */
+/** A bicycle that leans: `at` is where its rear wheel stands, `way` 1 or -1 the way it faces,
+ * `lean` how far its saddle is from upright, towards the wall, and `stand` how high the floor lies
+ * under its rear and its front wheel. */
 export function bicycle(
 	soup: Soup,
 	axes: Axes,
 	at: readonly [number, number],
 	way: number,
 	lean: number,
-	{ frame, dark, bright }: Bike
+	{ frame, dark, bright }: Bike,
+	[rear, front]: readonly [number, number]
 ): void {
 	const spot = (x: number, y: number, z = 0): V3 => [
 		at[0] + way * x,
 		at[1] + (lean * y) / 0.95 + z,
-		y
+		y + rear + ((front - rear) * x) / 1.04 + 0.012
 	];
 	const line = (made: Skin, r: number, ...p: V3[]) => {
 		for (let i = 1; i < p.length; i++) rod(soup, axes, p[i - 1]!, p[i]!, r, made);
