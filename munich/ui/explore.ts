@@ -151,10 +151,12 @@ function panelOf(
 		world.hour = v;
 	});
 	const readies = () => opensFair(world, season, hour.set);
-	const go = PLACES.filter(({ part }) => travel.offers(part)).map(({ label, at: [x, z], fair }) => {
+	const offered = PLACES.filter(({ part }) => travel.offers(part));
+	const go = offered.map(({ label, at: [x, z], look, fair }) => {
 		const b = el('button', { type: 'button', textContent: label });
 		b.onclick = () => {
 			if (fair) readies();
+			if (look !== undefined) mover.view.yaw = (look * Math.PI) / 180;
 			const { zoom, yaw } = mover.view;
 			if (travel.to({ x, z }, { zoom, yaw })) return;
 			goTo(mover, x, z, town);

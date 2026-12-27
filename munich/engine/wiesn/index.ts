@@ -20,12 +20,14 @@ import { fairLight, glowMap, skyFill } from './look/light';
 import { signs } from './look/signs';
 import { fairSkin, party } from './look/skin';
 import { Yard } from './look/yard';
+import type { Solids } from '../move/solids';
 import type { Indoors } from '../move/space';
 import { FairRides, roomsOf } from './ride';
 import type { CloseRiders } from './ride/look/close';
 import { Rides } from './rides';
 import { room, wiesnSeam } from './seam';
 import { CROSSING, offField, toField, TURN } from './site';
+import { shedsOn } from './stalls/closed';
 import { tentSeats } from './visit/benches';
 import { OwnMug } from './visit/mug';
 import { glow } from './visit/tab';
@@ -48,6 +50,8 @@ class Wiesn implements Part {
 	private field?: Field;
 	private hill?: Yard;
 	private fair?: Yard;
+	/** What stops people behind the tents. */
+	private sheds?: Solids;
 	private looks?: Rides;
 	/** What one can get on, told whether or not its picture is up yet. */
 	readonly rides: FairRides;
@@ -68,7 +72,10 @@ class Wiesn implements Part {
 		this.height = onField(kit.height);
 		const there = () => !!this.fair && isOpen(this.season ?? 'summer');
 		this.rides = new FairRides(this.height, there);
-		this.indoors = roomsOf([this.rides.indoors, tentRooms(kit.height, there)]);
+		this.indoors = {
+			...roomsOf([this.rides.indoors, tentRooms(kit.height, there)]),
+			solids: () => (there() ? (this.sheds ?? null) : null)
+		};
 		tentSeats.opens(kit.height, there);
 		this.halls = new Halls(kit.renderer, this.height, peopled);
 		this.object.name = 'Theresienwiese';
@@ -101,6 +108,8 @@ class Wiesn implements Part {
 		yield;
 		const fair = new Yard();
 		yield* fairThings(fair, this.height);
+		yield;
+		this.sheds ??= shedsOn(this.kit.height);
 		yield;
 		const rides = new Rides(fair);
 		yield* rides.raise(this.height);
