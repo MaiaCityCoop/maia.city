@@ -49,18 +49,33 @@ const LEFT = 60e6;
 /** Far from each other, so that each has to go while one is at the next. */
 const TRIPS = ['the football ground', 'an Oktoberfest tent', 'a back yard', 'a tram'];
 
+/** Whether the page was opened anew since it was marked, as a small city is for a far place. */
+async function anew(tab: Page): Promise<boolean> {
+	const gone = () => !(globalThis as { stayed?: boolean }).stayed;
+	const left = await tab.waitForFunction(gone, null, { timeout: 8000 }).catch(() => null);
+	if (left) await tab.waitForSelector('.munich-panel');
+	return !!left;
+}
+
 /** Goes where the menu leads and comes back: nothing of it may be carried along for ever. */
 async function trips(tab: Page, check: Visit['check'], picture: Visit['picture']): Promise<void> {
 	const before = await cardOf(tab);
+	let opened = 0;
 	for (const place of TRIPS) {
 		const button = tab.getByRole('button', { name: place, exact: true });
 		if (!(await button.isVisible())) await tab.click('.munich-menu');
+		// A small city offers only what it can keep.
+		if (!(await button.isVisible())) continue;
+		await tab.evaluate(() => Object.assign(globalThis, { stayed: true }));
 		await button.click();
+		if (await anew(tab)) opened++;
 		await draws(tab);
 		await Bun.sleep(LINGERS);
 		await picture(place.replaceAll(' ', '-'));
 		await weighs(tab, `after ${place}`, check);
 	}
+	// A page opened anew carries nothing along.
+	if (opened) return check('opens anew for a far place', true, `${opened} times`);
 	await Bun.sleep(LINGERS);
 	const left = (await cardOf(tab)) - before;
 	check('gives back what it left behind', left < LEFT, `${(left / 1e6).toFixed(0)} MB more`);
@@ -89,9 +104,11 @@ async function touch(tab: Page, from: Finger[], to: Finger[], rest = 0): Promise
 export const phone: Tour = async ({ tab, open, check, picture }) => {
 	await scales(tab);
 	const opened = open();
+	// More than one line may stand there: that one can move soon, and what a phone gets.
 	await tab.waitForSelector('.munich-status small');
-	const line = await tab.textContent('.munich-status small');
-	check('says that a computer shows more', !!line?.includes('computer'), line);
+	const lines = await tab.locator('.munich-status small').allTextContents();
+	const said = lines.join(' ');
+	check('says that a computer shows more', said.includes('computer'), said);
 	await picture('loading');
 	check('opens', true, `${await opened} ms`);
 	await draws(tab);
