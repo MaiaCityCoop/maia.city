@@ -72,7 +72,10 @@ export function breach(house: Edges, way: WayIn, over: number): { left: Edges; h
 		const [p, q] = [at(k), at(l)];
 		const side = Math.sign(p[1] + q[1]) * half;
 		if (Math.max(Math.abs(p[1] - side), Math.abs(q[1] - side)) > GRAZE) return;
-		for (const list of [left!, hung!]) put(list, [p[0], side], [q[0], side], 0, 1);
+		// There and back: who counts walls to know what lies in the house must not count one more.
+		for (const list of [left!, hung!])
+			for (const [from, to] of [[p[0], q[0]] as const, [q[0], p[0]] as const])
+				put(list, [from, side], [to, side], 0, 1);
 	};
 	for (let i = 0; i < house.length; i += 4) {
 		const a = onWay(way, house[i]!, house[i + 1]!);
