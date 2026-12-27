@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import type { Season, Weather } from '../film/types';
 import type { Manifest } from '../modules/door/contract';
+import { fileOf } from '../modules/keep';
 import { toCity } from '../modules/play/place';
 import { buildPage } from '../page/build';
 import { writeAddress } from '../ui/address';
@@ -42,8 +43,8 @@ async function pageWith(it: Manifest, out: string): Promise<void> {
 	if (!built.success) throw new AggregateError(built.logs, 'the page did not build');
 	const script = (await built.outputs[0]!.text()).replaceAll(/(\.\.\/)+assets\//g, 'assets/');
 	writeFileSync(`${out}/munich.js`, script);
-	const [from, to] = it.runs === 'wasm' ? ['game.wasm', 'wasm'] : ['game.js', 'js.txt'];
-	cpSync(`${ROOT}games/${it.name}/${from}`, `${out}/assets/modules/${it.name}.${to}`);
+	const to = it.runs === 'wasm' ? 'wasm' : 'js.txt';
+	cpSync(`${ROOT}games/${it.name}/${fileOf(it.name)}`, `${out}/assets/modules/${it.name}.${to}`);
 }
 
 /** What stands on the screen: the key's hint and the game's own board. */

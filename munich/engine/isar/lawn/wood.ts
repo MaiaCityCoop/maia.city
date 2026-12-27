@@ -2,6 +2,7 @@
 // steep left bank, a hedge of them behind the right lawns, tall herbs at the foot of the banks and
 // where the mower does not reach. The answer is for a place alone, so it is the same every time.
 import type { Arrays } from '../../../city/pack';
+import { worn } from '../../../modules/list';
 import { onDeck } from '../../riverside/decks';
 import { unrest } from '../../water/shore';
 import { onCourse, waterFrom } from '../course';
@@ -129,6 +130,7 @@ function brink({ floor }: Site, x: number, z: number): boolean {
 export function sowing(site: Site, trees: Arrays): { herb: Sow; bush: Sow } {
 	const wood = woodOf(trees);
 	const herb: Sow = (x, z, luck) => {
+		if (worn(x, z)) return null;
 		const reed = reeds(site, x, z, luck);
 		if (reed) return reed;
 		const a = ask(site, wood, x, z);
@@ -152,6 +154,7 @@ export function sowing(site: Site, trees: Arrays): { herb: Sow; bush: Sow } {
 		return { wide: 0.7 + 0.5 * luck(3), tall: tall * (1 - 0.55 * ivy), ivy };
 	};
 	const bush: Sow = (x, z, luck) => {
+		if (worn(x, z)) return null;
 		const scrub = willows(site, x, z, luck);
 		if (scrub) return scrub;
 		const a = ask(site, wood, x, z);

@@ -68,24 +68,22 @@ export class Wardrobe {
 	}
 }
 
-/** What a strap lies on, as a name's ending. */
-const under = (pieces: readonly string[]) =>
+/** What a strap lies on, as a name's ending. A pullover is as thick as an open jacket. */
+const under = ({ pieces, worn }: Look) =>
 	pieces.includes('puffer')
 		? '-padded'
-		: pieces.includes('jacket') || pieces.includes('coat')
+		: /jacket|coat/.test(pieces.join()) || worn === 'knit' || worn === 'hood'
 			? '-over'
 			: '';
 
 /** The name of the piece this one person wears. */
-function ownPiece(look: Look, name: string): string {
+export function ownPiece(look: Look, name: string): string {
 	if (name === 'head') return `head-${look.face ?? 0}`;
 	if (name.startsWith('hair-')) return `${name}-${look.style ?? 0}`;
 	const strapped = name === 'backpack' || name === 'satchel';
 	const over = name === 'jacket' || name === 'coat' ? look.over : '';
 	const cut = name === 'shirt' ? look.worn : name === 'trousers' ? look.fit : over;
-	return (
-		name + (cut ? `-${cut}` : '') + (strapped ? under(look.pieces) : '') + (look.woman ? '-w' : '')
-	);
+	return name + (cut ? `-${cut}` : '') + (strapped ? under(look) : '') + (look.woman ? '-w' : '');
 }
 
 export type Look = {

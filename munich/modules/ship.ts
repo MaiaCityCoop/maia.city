@@ -2,6 +2,7 @@
 // stage for one game. The worker is one script, QuickJS and the games are copied as they are.
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { fileOf } from './keep';
 import type { Addresses } from './play';
 
 const HERE = new URL('./', import.meta.url).pathname;
@@ -24,8 +25,5 @@ export async function buildModules(out: string, { player, quickjs, games }: File
 	writeFileSync(`${out}/${player}`, await playerText());
 	cpSync(quickjsFile(), `${out}/${quickjs}`);
 	for (const [name, file] of Object.entries(games))
-		cpSync(
-			`${HERE}../games/${name}/game.${file.endsWith('.wasm') ? 'wasm' : 'js'}`,
-			`${out}/${file}`
-		);
+		cpSync(`${HERE}../games/${name}/${fileOf(name)}`, `${out}/${file}`);
 }

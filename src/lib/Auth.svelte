@@ -1,16 +1,18 @@
 <script lang="ts">
 	import { action } from './data.svelte';
-	import { authClient, SIGNIN, startHandoff } from './api';
+	import { authClient, refreshToken, SIGNIN, startHandoff } from './api';
 	import Button from './brand/Button.svelte';
 
-	let { onSignedIn }: { onSignedIn: () => void } = $props();
+	let { onSignedIn }: { onSignedIn: () => void | Promise<void> } = $props();
 
 	let name = $state('');
 	// Signing in or up is one action (data.svelte.ts): busy while it runs, its error kept.
 	const auth = action(async (call: () => Promise<{ error: { message?: string } | null }>) => {
 		const res = await call();
 		if (res.error) throw new Error(res.error.message ?? 'That did not work. Try again.');
-		onSignedIn();
+		// The next token belongs to whoever signed in now; busy until they are inside.
+		refreshToken();
+		await onSignedIn();
 	});
 	const busy = $derived(auth.busy);
 

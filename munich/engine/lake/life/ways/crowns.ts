@@ -3,7 +3,7 @@ import type { Pt } from '../../../../city/geo';
 import { Aloft } from '../../../mould/aloft';
 import { newTouch } from '../../../move/solids';
 import { crownOf } from '../../../plants/crowns';
-import { groundAt } from '../../place';
+import { groundAt, LEVEL } from '../../place';
 import { treesHere } from '../../seam';
 import { PER_SAMPLE, SAMPLES } from './track';
 
@@ -16,6 +16,9 @@ const touch = newTouch();
 
 /** Metres over the ground it keeps under the branches. */
 const LOW = 0.9;
+/** And over the water, where a willow hangs far out; the bed under it is no ground to it. */
+const SKIM = 0.4;
+const lowest = (x: number, z: number): number => Math.max(groundAt(x, z) + LOW, LEVEL + SKIM);
 
 /** Leads a closed flight out of every crown it would cut, in wide bends; `at` holds a whole track,
  * and where there is no room under a tree it turns back to the middle of its hunting ground. */
@@ -27,7 +30,7 @@ export function clearOf(at: Float32Array, crowns: Aloft, [cx, cz]: Pt): void {
 			(at[a + n]! + away[i * 3 + n]!) * (1 - t) + (at[b + n]! + away[j * 3 + n]!) * t;
 		const [x, z, y] = [place(0), place(1), place(2)];
 		if (!crowns.holds(x, y, z, SPAN, touch)) return;
-		if (touch.ny < 0 && y + touch.ny * touch.depth < groundAt(x, z) + LOW) {
+		if (touch.ny < 0 && y + touch.ny * touch.depth < lowest(x, z)) {
 			const far = Math.hypot(cx - x, cz - z) || 1;
 			Object.assign(touch, { nx: (cx - x) / far, ny: 0, nz: (cz - z) / far, depth: 0.6 });
 		}
@@ -41,7 +44,7 @@ export function clearOf(at: Float32Array, crowns: Aloft, [cx, cz]: Pt): void {
 	const lift = (i: number) => {
 		const [k, n] = [i * PER_SAMPLE, i * 3];
 		if (!away[n] && !away[n + 1] && !away[n + 2]) return;
-		const low = groundAt(at[k]! + away[n]!, at[k + 1]! + away[n + 1]!) + LOW;
+		const low = lowest(at[k]! + away[n]!, at[k + 1]! + away[n + 1]!);
 		away[n + 2] = Math.max(away[n + 2]!, low - at[k + 2]!);
 	};
 	for (let pass = 0; pass < 24; pass++) {

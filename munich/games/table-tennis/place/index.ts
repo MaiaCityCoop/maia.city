@@ -1,5 +1,5 @@
 // Five stone tables by the Isar, as a part of the city: they stand there whether or not anybody
-// plays. The game on them is a module like any other (../game.js) and knows nothing of this. Until
+// plays. The game on them is a module like any other (../game.ts) and knows nothing of this. Until
 // somebody comes near it costs one distance a picture.
 import { Group } from 'three';
 import type { Frame, Part } from '../../../engine/part';

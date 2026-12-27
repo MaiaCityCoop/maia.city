@@ -1,22 +1,31 @@
-// Writes the fingerprint of a module's file into its manifest, which is the repository's list:
+// Builds the file of a game and writes its fingerprint into its manifest, which is the repository's
+// list:
 //
-//   bun munich/modules/keep.ts table-tennis          after every change of its game.js
+//   bun munich/modules/keep.ts table-tennis          after every change of its sources
 //   bun munich/modules/keep.ts                       all of them
 //
-// A script too long for one file is written in several, games/<name>/parts/1-....js and so on; they
-// are put together here, one after the other, into the game.js that is played. One written in Rust,
-// games/<name>/src/lib.rs, is compiled here into its game.wasm: rustc with wasm32-unknown-unknown.
+// games/<name>/game.ts, with whatever it imports, becomes the one script games/<name>/game.script.
+// A game written in Rust, games/<name>/src/lib.rs, is compiled into its game.wasm: rustc with
+// wasm32-unknown-unknown.
+import { existsSync } from 'node:fs';
 import { Glob } from 'bun';
 import { printOf } from './door/reader';
 
 const GAMES = new URL('../games/', import.meta.url).pathname;
 
-/** The script of a game out of its parts, in the order of their names; null if it has none. */
-export async function joined(name: string): Promise<string | null> {
-	const parts = [...new Glob(`${name}/parts/*.js`).scanSync(GAMES)].sort();
-	const texts = await Promise.all(parts.map((part) => Bun.file(GAMES + part).text()));
-	return parts.length ? texts.join('\n') : null;
+/** The script of a game out of its sources, null if it has none. The same sources give the same
+ * letters in any folder: the bundler's notes on where a part came from are left out. */
+export async function built(name: string): Promise<string | null> {
+	const entry = `${GAMES}${name}/game.ts`;
+	if (!existsSync(entry)) return null;
+	const done = await Bun.build({ entrypoints: [entry], target: 'browser', format: 'iife' });
+	if (!done.success) throw new AggregateError(done.logs, `${name} did not build`);
+	return (await done.outputs[0]!.text()).replaceAll(/^ *\/\/ \S+\.ts\n/gm, '');
 }
+
+/** The file that is played. */
+export const fileOf = (name: string): string =>
+	existsSync(`${GAMES}${name}/game.script`) ? 'game.script' : 'game.wasm';
 
 /** What rustc needs to know for a module: small, no more memory than the door allows. */
 const RUST = [
@@ -40,11 +49,10 @@ if (import.meta.main) {
 		const name = path.split('/')[0]!;
 		if (only && name !== only) continue;
 		const manifest = await Bun.file(GAMES + path).text();
-		const file = JSON.parse(manifest).runs === 'wasm' ? 'game.wasm' : 'game.js';
-		const whole = await joined(name);
-		if (whole) await Bun.write(`${GAMES}${name}/game.js`, whole);
+		const script = await built(name);
+		if (script) await Bun.write(`${GAMES}${name}/game.script`, script);
 		await compiled(name);
-		const print = await printOf(await Bun.file(`${GAMES}${name}/${file}`).bytes());
+		const print = await printOf(await Bun.file(`${GAMES}${name}/${fileOf(name)}`).bytes());
 		const kept = manifest.replace(/"print": "[^"]*"/, `"print": "${print}"`);
 		if (!kept.includes(print)) throw new Error(`${path} has no "print": "" to write it into`);
 		if (kept !== manifest) await Bun.write(GAMES + path, kept);

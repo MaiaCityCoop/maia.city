@@ -93,7 +93,7 @@ export class Room {
 		readonly manifest: Manifest,
 		readonly link: Link,
 		height: HeightAt,
-		private readonly season: Season,
+		readonly season: Season,
 		private readonly help: Helpers
 	) {
 		const { place } = manifest;

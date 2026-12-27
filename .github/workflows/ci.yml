@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [journey, app, munich, munich-whole]
+        suite: [journey, app, munich, munich-whole, munich-sendlinger, munich-marien]
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }

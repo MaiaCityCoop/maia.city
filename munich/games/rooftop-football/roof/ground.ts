@@ -59,9 +59,9 @@ const PAINT = /* glsl */ `{
 	white = min(white, max(abs(length(vec2(at.x, q.y - ${GOAL.z.toFixed(1)})) - 2.3), q.y - ${GOAL.z.toFixed(1)}));
 	white = min(white, max(length(at) - 0.07, 0.0));
 	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.69, 0.64), 0.86 * worn * pitchLine(white, 0.025, px));
-	float lies = smoothstep(0.1, 0.7, uSnow) * smoothstep(0.52, 0.78, edge * 0.75 + slow * 0.3 + mid * 0.22);
+	float lies = smoothstep(0.1, 0.7, uSnow) * smoothstep(0.5, 0.74, edge * 0.7 + slow * 0.34 + mid * 0.24);
 	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), 0.92 * lies);
-	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.64, 0.67), 0.2 * smoothstep(0.1, 0.8, uSnow) * (0.5 + fine));
+	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.64, 0.67), 0.3 * smoothstep(0.1, 0.8, uSnow) * (0.35 + fine) * (1.0 - 0.6 * feet));
 }`;
 
 export function pitch(): Mesh {

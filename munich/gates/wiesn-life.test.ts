@@ -323,5 +323,13 @@ describe('a full hall', () => {
 	test('has a shader of its own that says where everybody is', () => {
 		expect(HALL_PERSON).toContain('Person personAt(int id, float time)');
 		expect(HALL_PERSON).toContain('void bodyAt(');
+		// The shape comes from the city's people, the row from the hall: a word of theirs that nobody
+		// here has would leave every hall empty, as the program would not compile.
+		const [, has] = HALL_PERSON.match(/struct Person \{([^}]*)\}/)!;
+		const words = new Set(
+			'x y z xy xz'.split(' ').concat(has!.replace(/\/\*[^]*?\*\//g, '').match(/\w+(?=[,;])/g)!)
+		);
+		const read = [...HALL_PERSON.matchAll(/\bp\.(\w+)/g)].map(([, word]) => word!);
+		expect(read.filter((word) => !words.has(word))).toEqual([]);
 	});
 });

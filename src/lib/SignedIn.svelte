@@ -5,7 +5,8 @@
 	import { redeemHandoff } from './api';
 	import Auth from './Auth.svelte';
 	import Card from './brand/Card.svelte';
-	import { rememberedMe, whoIs } from './session';
+	import { arrive } from './arrive';
+	import { boot, rememberedMe, whoIs } from './session';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -16,6 +17,10 @@
 	async function ask() {
 		me = await whoIs(me);
 		asking = false;
+	}
+
+	async function signedIn() {
+		me = await arrive(boot);
 	}
 
 	onMount(async () => {
@@ -31,7 +36,7 @@
 		{#if asking}
 			<p role="status">Loading…</p>
 		{:else}
-			<Card><Auth onSignedIn={ask} /></Card>
+			<Card><Auth onSignedIn={signedIn} /></Card>
 		{/if}
 	</main>
 {/if}

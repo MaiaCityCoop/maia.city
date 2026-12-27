@@ -236,6 +236,8 @@ function ownPose(): string {
 	let own = ROWS + POSE.slice(to);
 	own = swap(own, 'place *= p.scale;', SETTLE);
 	own = swap(own, 'gaze(p.looks.x, p.phase, p.holds, p.umbrella)', 'glance(p)');
+	// Nobody has an umbrella up in a hall.
+	own = swap(own, ' && p.umbrella) {', ' && false) {');
 	own = swap(own, 'lean(build, p.holds, place, normal)', 'lean(build, 0, place, normal)');
 	own = swap(own, 'rest.z *= 1.0 - 0.38 * sits * smoothstep(0.785, 0.66, rest.y);', LAP);
 	own = swap(own, 'void sitOn(Person p, float share, inout vec3 rest, inout mat4 m) {', LAID);

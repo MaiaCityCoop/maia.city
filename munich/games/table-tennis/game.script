@@ -1,0 +1,819 @@
+(() => {
+  var { city, play } = globalThis;
+
+  var { sin, cos, hypot, abs, sign, min, max, PI, exp, round } = Math;
+  var [LONG, HALF, TOP, NET, R, DT] = [1.37, 0.7625, 0.76, 0.1525, 0.02, 1 / 60];
+  var [TABLES, RUN, TWO] = [[-6, -3, 0, 3, 6], 0, 6];
+  var [G, DRAG, LIFT] = [9.81, 0.112, 0.0056];
+  var WAIT = [2.4, 1.2, 2.75, 2.1, 3.4, 1.6, 3.5, 2.5, 2.7, 3];
+  var clamp = (v, a, b) => min(max(v, a), b);
+  var around = (a, b) => Math.atan2(sin(b - a), cos(b - a));
+  var luck = () => (city.chance() + city.chance() + city.chance() - 1.5) * 2;
+  var land = { y: 0, x: 0, z: 0 };
+  var floorAt = (x, z) => land.y + land.x * x + land.z * z;
+  var topAt = (tz) => floorAt(0, tz) + TOP;
+  function glide(b, wind) {
+    const [ux, uz] = [b.vx - wind, b.vz];
+    const slow = DRAG * hypot(ux, b.vy, uz);
+    const ax = LIFT * (b.wy * b.vz - b.wz * b.vy) - slow * ux;
+    const ay = LIFT * (b.wz * b.vx - b.wx * b.vz) - slow * b.vy - G;
+    const az = LIFT * (b.wx * b.vy - b.wy * b.vx) - slow * uz;
+    b.x += (b.vx + ax * DT / 2) * DT;
+    b.y += (b.vy + ay * DT / 2) * DT;
+    b.z += (b.vz + az * DT / 2) * DT;
+    b.vx += ax * DT;
+    b.vy += ay * DT;
+    b.vz += az * DT;
+  }
+  function bounce(b, keeps, grip) {
+    const [sx, sz, up] = [b.vx + b.wz * R, b.vz - b.wx * R, abs(b.vy)];
+    const slide = hypot(sx, sz);
+    const k = slide > 0.000001 ? min(grip * (1 + keeps) * up / slide, 0.4) : 0;
+    b.vx -= k * sx;
+    b.vz -= k * sz;
+    b.wx += 1.5 * k * sz / R;
+    b.wz -= 1.5 * k * sx / R;
+    b.vy = keeps * up;
+  }
+  function meets(b, tz, px, py, pz, met) {
+    const top = topAt(tz);
+    if (px * b.x < 0) {
+      const f = px / (px - b.x);
+      const y = py + (b.y - py) * f - top;
+      if (abs(pz + (b.z - pz) * f - tz) < HALF + R && y > -0.04 && y < NET + R) {
+        const cord = y > NET - 0.004;
+        met.push({ on: cord ? "cord" : "net", tz, hard: abs(b.vx) });
+        if (!cord)
+          b.x = px;
+        b.vx *= cord ? 0.72 : -0.12;
+        b.vy = cord ? max(b.vy, 0) * 0.5 + 0.55 : b.vy * 0.3;
+        b.vz *= 0.5;
+        b.wx = b.wz = 0;
+      }
+    }
+    if (py >= top + R && b.y < top + R) {
+      const f = (py - top - R) / (py - b.y);
+      const [x, z] = [px + (b.x - px) * f, pz + (b.z - pz) * f];
+      const [ox, oz] = [abs(x) - LONG, abs(z - tz) - HALF];
+      if (ox > 0.012 || oz > 0.012)
+        return;
+      met.push({ on: "table", tz, side: sign(x) || 1, hard: -b.vy });
+      bounce(b, 0.87, 0.24);
+      if (max(ox, oz) > -0.004) {
+        b.vx += ox > oz ? sign(x) * 0.9 : 0;
+        b.vz += ox > oz ? 0 : sign(z - tz) * 0.9;
+        b.vy *= 0.6;
+      }
+      b.x = x + b.vx * DT * (1 - f);
+      b.y = top + R + b.vy * DT * (1 - f);
+      b.z = z + b.vz * DT * (1 - f);
+    } else if (b.y < top + R && b.y > top - 0.12 && abs(b.x) < LONG && abs(b.z - tz) < HALF) {
+      if (abs(px) >= LONG)
+        [b.x, b.vx] = [px, b.vx * -0.5];
+      else if (abs(pz - tz) >= HALF)
+        [b.z, b.vz] = [pz, b.vz * -0.5];
+      else if (py < top)
+        [b.y, b.vy] = [py, -abs(b.vy) * 0.5];
+    }
+  }
+  function fly(b, wind = 0) {
+    const [px, py, pz] = [b.x, b.y, b.z];
+    const met = [];
+    glide(b, wind);
+    for (const tz of TABLES)
+      if (abs(pz - tz) < 1.5)
+        meets(b, tz, px, py, pz, met);
+    const low = floorAt(b.x, b.z) + R;
+    if (b.y < low) {
+      const hard = -b.vy;
+      b.y = low;
+      if (hard > 0.6) {
+        bounce(b, 0.5, 0.4);
+        met.push({ on: "ground", hard });
+      } else {
+        b.vy = b.wx = b.wz = 0;
+        b.vx *= 0.965;
+        b.vz *= 0.965;
+      }
+    }
+    const { wide, deep } = city.size;
+    const out = abs(b.x) > wide / 2 - 0.6 || abs(b.z) > deep / 2 - 0.6 || b.y > 8;
+    const free = abs(b.x) < 1.9 && abs(b.z) < 7.4;
+    if (out || !free && city.solid(b.x, b.z) > b.y - low) {
+      if (hypot(b.vx, b.vz) > 0.7)
+        met.push({ on: "bush", hard: 1 });
+      [b.x, b.z, b.vx, b.vz] = [px, pz, b.vx * -0.15, b.vz * -0.15];
+    }
+    return met;
+  }
+  function send(b, to, long, [wx, wz]) {
+    let v = [0, 0, 0];
+    for (let tries = 0;tries < 3; tries++, long += 0.07) {
+      const steps = max(round(long / DT), 9);
+      const t = steps * DT;
+      v = [(to.x - b.x) / t, (to.y - b.y) / t + G * t / 2, (to.z - b.z) / t];
+      let over = 9;
+      for (let n = 0;n < 3; n++) {
+        const c = { x: b.x, y: b.y, z: b.z, vx: v[0], vy: v[1], vz: v[2], wx, wy: 0, wz };
+        for (let i = 0;i < steps; i++) {
+          const [x, y] = [c.x, c.y];
+          glide(c, 0);
+          if (x * c.x < 0)
+            over = (y + c.y) / 2;
+        }
+        v = [v[0] + (to.x - c.x) / t, v[1] + (to.y - c.y) / t, v[2] + (to.z - c.z) / t];
+      }
+      if (over > to.y + NET + 0.05)
+        break;
+    }
+    return { vx: v[0], vy: v[1], vz: v[2], wx, wy: 0, wz };
+  }
+  var serves = [];
+  var HIGH = 0.3;
+  function findServes() {
+    for (let fast = 3;fast < 5.6; fast += 0.2)
+      for (let down = 0;down < 2.4; down += 0.3) {
+        const b = {
+          x: 1.6,
+          y: topAt(0) + HIGH,
+          z: 0,
+          vx: -fast,
+          vy: -down,
+          vz: 0,
+          wx: 0,
+          wy: 0,
+          wz: 0
+        };
+        let [touched, deep] = [0, 0];
+        for (let i = 0;i < 80 && !deep; i++) {
+          const y = b.y - topAt(0);
+          const x = b.x;
+          for (const { on, side = 0 } of fly(b)) {
+            if (on === "table" && side > 0 && !touched)
+              touched = 1;
+            else
+              deep = on === "table" && side < 0 && touched === 2 ? -b.x : 9;
+          }
+          if (x > 0 && b.x <= 0 && !deep)
+            touched = touched && y > NET + 0.04 ? 2 : 0;
+        }
+        if (deep > 0.4 && deep < 1.25)
+          serves.push([fast, down, deep]);
+      }
+  }
+
+  var mates = [];
+  function mate(name, i, x, z, skill, shirt, trousers) {
+    const own = {
+      ...{ name, skill, x, z, yaw: PI / 2, v: 0, way: [], goal: { x, z }, face: PI / 2 },
+      ...{ pace: 1.5, rest: "stand", clip: "", busy: 0, lives: 2, side: 0 },
+      bat: city.thing("bat", { x, y: 1, z })
+    };
+    if (i >= 0)
+      own.p = city.person({ looks: i, shirt, trousers, x, y: floorAt(x, z), z, yaw: own.yaw });
+    if (own.p)
+      own.bat.hold(own.p, { y: 0.02, z: -0.01 });
+    mates.push(own);
+    return own;
+  }
+  function acts(m, clip, seconds) {
+    if (!m.p)
+      return;
+    m.p.act(clip);
+    [m.busy, m.clip] = [city.time + seconds, ""];
+  }
+  function walks(m) {
+    const to = m.way[0] ?? m.goal;
+    const [dx, dz] = [to.x - m.x, to.z - m.z];
+    const far = hypot(dx, dz);
+    if (m.way.length && far < 0.35)
+      m.way.shift();
+    const want = m.way.length ? m.pace : min(far * 6, m.pace);
+    m.v += clamp(want - m.v, -14 * DT, 11 * DT);
+    const go = min(m.v * DT, far);
+    if (far > 0.01) {
+      m.x += dx / far * go;
+      m.z += dz / far * go;
+    }
+    for (const o of mates) {
+      const [ox, oz] = [m.x - o.x, m.z - o.z];
+      const near = hypot(ox, oz);
+      if (o === m || near > 0.52 || near < 0.001)
+        continue;
+      m.x += ox / near * (0.52 - near) * 0.2;
+      m.z += oz / near * (0.52 - near) * 0.2;
+    }
+    const runs = m.v > 2.1 && far > 0.3;
+    const ahead = (runs || far > 0.8 && m.v > 0.5) && city.time > m.busy && !m.keen;
+    const face = ahead ? Math.atan2(dx, -dz) : m.face;
+    m.yaw += clamp(around(m.yaw, face), -9 * DT, 9 * DT);
+    if (!m.p)
+      return;
+    m.p.stand({ x: m.x, y: floorAt(m.x, m.z), z: m.z, yaw: m.yaw });
+    const clip = far > 0.04 && m.v > 0.25 ? runs ? "run" : "walk" : m.rest;
+    if (clip === m.clip || city.time < m.busy)
+      return;
+    m.p.act(clip);
+    m.clip = clip;
+  }
+  var at = (m, { x, z }, near = 0.4) => hypot(m.x - x, m.z - z) < near;
+  function way(m, to) {
+    const end = (x) => (x < 0 ? -1 : 1) * 1.95;
+    const lane = clamp(round((to.z - 1.5) / 3), -3, 2) * 3 + 1.5;
+    const over = m.x * to.x < 0;
+    const mid = over ? [
+      { x: end(m.x), z: lane },
+      { x: end(to.x), z: lane }
+    ] : [];
+    m.way = [{ x: end(m.x), z: m.z }, ...mid, { x: end(to.x), z: to.z }].filter((_, i, all) => i || abs(m.x) < 1.95 || all.length > 2);
+    m.goal = to;
+  }
+  function beside({ x, z }) {
+    const { wide, deep } = city.size;
+    const to = {
+      x: clamp(x, 0.8 - wide / 2, wide / 2 - 0.8),
+      z: clamp(z, 0.8 - deep / 2, deep / 2 - 0.8)
+    };
+    for (const tz of TABLES)
+      if (abs(to.z - tz) < HALF + 0.35 && abs(to.x) < LONG + 0.4)
+        to.x = (to.x < 0 ? -1 : 1) * (LONG + 0.45);
+    return to;
+  }
+
+  var REST = { x: 0.02, y: 0.06, z: -0.08 };
+  var BENCH = { x: 4, z: 3.55, seat: 0.47 };
+  var me;
+  var round6;
+  var match;
+  function seats(you, round, two) {
+    [me, round6, match] = [you, round, two];
+  }
+  var guest = null;
+  var gazes = [];
+  var swing = null;
+  var say = (text, seconds = 4) => guest && city.say(text, seconds);
+  function counts({ all, points }) {
+    if (!guest || !all.includes(me))
+      return;
+    const [mine, other] = all[0] === me ? [0, 1] : [1, 0];
+    city.score(points[mine], points[other]);
+  }
+  function tells(game, who, duel) {
+    const { x, z } = who;
+    const you = who === me;
+    if (game.to && !duel)
+      counts(game);
+    if (!duel && !who.lives) {
+      const last = game.to ? ": the last two play to three" : "";
+      if (!you)
+        say(`${who.name} is out${last}`, last ? 5 : 3);
+    } else if (!duel)
+      say(you ? "Missed: one more and you are out" : `${who.name} misses`, 3);
+    const calls = you || city.chance() < 0.5 ? "laugh" : "sigh";
+    city.sound(calls, { x: x > 0 ? 3 : -3, y: 1.6, z, loud: 0.5, pitch: 0.85 + city.chance() * 0.5 });
+    if (who.p && city.time > who.busy)
+      acts(who, "shake", 1);
+    const glad = game.crew.find((m) => m !== who && m.rest === "stand" && !m.way.length && m.v < 0.2);
+    if (glad)
+      acts(glad, city.chance() < 0.4 ? "cheer" : "talk", 1.6);
+  }
+  function rests(m, k) {
+    if (m === me) {
+      leaves(null, 7 - k);
+      return;
+    }
+    const to = { x: BENCH.x, z: BENCH.z - 0.65 - 0.55 * (k - 1) };
+    way(m, k < 3 ? to : { x: 3.3, z: 5 + (k - 3) * 0.7 });
+    Object.assign(m, { pace: 1.4, face: -PI / 2, rest: k < 3 ? "sit" : "talk", out: true });
+  }
+  function leaves(won, place = 2) {
+    if (me.game === round6 && place > 2)
+      say(`You are out, number ${place} of six`, 8);
+    else if (won && won !== me)
+      say(`${won.name} wins, and shakes your hand`, 8);
+    me.game = null;
+    guest?.gift();
+    guest?.free();
+  }
+  function idles(game) {
+    if (game === round6)
+      game.begin(game.crew);
+    else
+      Object.assign(game, { all: [], soon: [], live: false, holder: null });
+  }
+  function seen({ x, y, z, eye, yaw, pitch }, b) {
+    const [dx, dy, dz] = [b.x - x, b.y - y - eye, b.z - z];
+    const ahead = dx * sin(yaw) - dz * cos(yaw);
+    const [s, c] = [sin(pitch), cos(pitch)];
+    return [dx * cos(yaw) + dz * sin(yaw), dy * c - ahead * s, -(ahead * c + dy * s)];
+  }
+  function gaze(one, top) {
+    const [pitch, yaw] = gazes[0] ?? [one.pitch, one.yaw];
+    const out = pitch < -0.03 ? (one.y + one.eye - top) / Math.tan(-pitch) : 9;
+    const deep = out > abs(me.x) + LONG ? 0.95 : clamp(out - abs(me.x), 0.5, 1.15);
+    return [deep, clamp(around(-me.side * PI / 2, yaw), -0.6, 0.6)];
+  }
+  function strokes(one, game) {
+    const { ball: b, top, plan, tz } = game;
+    const ripe = game.live && game.next === me && game.landed;
+    if (!ripe || hypot(b.x - me.x, b.z - me.z) > 1.6 || b.y < top - 0.35) {
+      city.sound("swish", { x: one.x, y: 1.1, z: one.z, loud: 0.3 });
+      return;
+    }
+    const flick = (one.pitch - (gazes[0]?.[0] ?? one.pitch)) * 5;
+    const power = clamp(max(flick, 0) + max(one.ahead, 0) * 0.6, 0, 1);
+    const cut = clamp(max(-flick, 0) + max(-one.ahead, 0) * 0.6, 0, 1);
+    const late = clamp(city.time - (plan?.at ?? city.time), -0.25, 0.25);
+    const off = sign(late) * max(abs(late) - 0.03, 0) * (1 + power);
+    const [deep, turn] = gaze(one, top);
+    const far = abs(me.x) + deep;
+    const s = me.side;
+    const aim = clamp(me.z - s * Math.tan(turn) * far - tz, -0.6, 0.6);
+    const z = tz + aim - s * (one.side * 0.3 + off * 3);
+    const spin = [0, s * (40 + 260 * power - 220 * cut)];
+    const long = 0.64 - 0.25 * power + 0.14 * cut;
+    game.hits(me, -s * (deep - off * 2), z, long, spin, 0.006 + abs(off));
+  }
+  function swings(one, game) {
+    const t = swing ? max(city.time - swing.from, 0) : 9;
+    if (swing && t < 0.05)
+      swing.at = seen(one, game.ball);
+    const near = swing && hypot(...swing.at) < 1.25 ? swing.at : [0.1, -0.4, -0.7];
+    const to = [near[0] - 0.21, near[1] + 0.27, near[2] + 0.46];
+    const ease = (u) => u * u * (3 - 2 * u);
+    const k = t < 0.05 ? t / 0.05 : t < 0.15 ? 1 : 1 - ease(clamp((t - 0.15) / 0.3, 0, 1));
+    const on = ease(clamp((t - 0.05) / 0.1, 0, 1)) * k;
+    const [x, y, z] = [to[0] * k - 0.2 * on, to[1] * k + 0.18 * on, to[2] * k - 0.1 * on];
+    const bent = { yaw: 0.5 * on, pitch: 0.3 * k, roll: 0.5 * k };
+    const arm = min(1, 1.2 / (hypot(x, y, z) + 0.01));
+    me.bat.hold(one, {
+      ...{ x: REST.x + x * arm, y: REST.y + y * arm, z: REST.z + z * arm },
+      ...bent
+    });
+    if (swing && !swing.done && t >= 0.05) {
+      swing.done = true;
+      strokes(one, game);
+    }
+    if (t > 0.5)
+      swing = null;
+  }
+  function plays(one, game) {
+    const serves = game.ready && game.server === me && game.holder === me;
+    const turn = game.live && game.next === me;
+    const waits = me.way.length ? "Run" : game.to ? "Get ready" : "Wait for your turn";
+    one.offer(serves ? "Serve" : turn ? "Strike" : waits);
+    me.keen = serves || turn;
+    me.pace = 2.7 + max(one.ahead, 0) * 1.4 + (one.fast ? 0.4 : 0);
+    one.bind(me.x, me.z, me.yaw);
+    if (one.key && !swing) {
+      const early = turn && game.plan ? game.plan.at - city.time : 0;
+      if (!serves)
+        swing = { from: city.time + (early < 0.6 ? max(early - 0.25, 0) : 0), at: [0, 0, 0] };
+      else {
+        game.ready = false;
+        game.later(0.35, () => {
+          swing = { from: city.time, at: [0, 0, 0], done: true };
+        });
+        game.throws(me, 0.4, () => gaze(one, game.top));
+      }
+    }
+    swings(one, game);
+    gazes.push([one.pitch, one.yaw]);
+    if (gazes.length > 9)
+      gazes.shift();
+  }
+  function chooses(one) {
+    [me.x, me.z, me.yaw, me.way] = [one.x, one.z, one.yaw, []];
+    const alone = one.z > 4.4;
+    one.offer(alone ? "Play a match, first to five" : "Join them, round the table");
+    swings(one, match);
+    if (!one.key)
+      return;
+    me.game = alone ? match : round6;
+    if (alone)
+      match.begin([match.crew[0], me], 5);
+    else
+      round6.begin([...round6.crew, me]);
+    say(alone ? "Look where it shall go, strike as it drops" : "Strike once, then run. Two misses and out", 7);
+  }
+  function visits(one) {
+    if (one.joined)
+      guest = one;
+    if (one.plays && me.game)
+      plays(one, me.game);
+    else if (one.plays)
+      chooses(one);
+    if (!one.left)
+      return;
+    const { game } = me;
+    Object.assign(me, { x: 99, z: 99, game: null });
+    guest = swing = null;
+    me.bat.move({ x: BENCH.x, y: floorAt(BENCH.x, BENCH.z) + BENCH.seat, z: BENCH.z, pitch: PI / 2 });
+    if (game)
+      idles(game);
+  }
+  function juggles({ all, crew: [m], thing, ball }) {
+    if (all.length)
+      return;
+    m.goal = { x: -2.35, z: match.tz + 0.1 };
+    [m.face, m.rest, m.side] = [PI / 2, "ready", -1];
+    const [u, long] = [city.time % 0.62, 0.62];
+    Object.assign(ball, {
+      x: m.x + 0.52,
+      z: m.z + 0.27,
+      y: floorAt(m.x, m.z) + 1.08 + 4.9 * u * (long - u)
+    });
+    thing.move({ x: ball.x, y: ball.y, z: ball.z });
+    if (u < DT)
+      city.sound("tock", { x: ball.x, y: 1.1, z: ball.z, loud: 0.55, pitch: 1.1 });
+  }
+
+  var SOUND = {
+    net: "net",
+    cord: "net",
+    ground: "thud",
+    bush: "swish",
+    table: "tick"
+  };
+
+  class Game {
+    tz;
+    crew;
+    top;
+    thing;
+    ball;
+    all = [];
+    lines = {};
+    points = [0, 0];
+    to = 0;
+    won = null;
+    server;
+    next;
+    last;
+    from = 0;
+    holder = null;
+    busy = null;
+    live = false;
+    serving = false;
+    landed = false;
+    ready = false;
+    rally = 0;
+    plan = null;
+    soon = [];
+    wind = 0;
+    constructor(tz, crew) {
+      this.tz = tz;
+      this.crew = crew;
+      this.top = topAt(tz);
+      this.thing = city.thing("ball", { y: this.top + 1, z: tz });
+      this.ball = { x: 0, y: this.top + 1, z: tz, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
+    }
+    later(seconds, act, ready) {
+      this.soon.push([city.time + seconds, act, ready]);
+    }
+    begin(all, to = 0) {
+      Object.assign(this, { all, to, live: false, soon: [], points: [0, 0], busy: null, won: null });
+      this.lines = { 1: all.filter((_, i) => i % 2), "-1": all.filter((_, i) => i % 2 === 0) };
+      for (const m of all)
+        m.lives = 2;
+      this.server = this.first();
+      this.stands(true);
+      this.holds(this.server);
+      this.later(2.6, () => this.serves());
+    }
+    first() {
+      const [e, w] = [this.lines[1], this.lines[-1]];
+      const turn = (this.points[0] + this.points[1]) % 4 < 2;
+      return (this.to ? !turn : e.length > w.length) ? e[0] : w[0];
+    }
+    stands(far = false) {
+      for (const s of [1, -1])
+        this.lines[s].forEach((m, i) => {
+          const k = min(i, 4) * 2;
+          Object.assign(m, { side: s, face: -s * PI / 2, rest: i ? "stand" : "ready" });
+          if (m === this.busy || m === this.next && this.plan)
+            return;
+          const to = this.to ? [2.4, 0] : [WAIT[k], WAIT[k + 1]];
+          m.goal = { x: s * to[0], z: this.tz + s * to[1] };
+          if (!far)
+            return;
+          [m.pace, m.out] = [2.6, false];
+          way(m, m.goal);
+        });
+    }
+    holds(m) {
+      this.holder = m;
+      this.thing.hold(m.p ?? guest, { hand: "left", y: -0.03, z: m.p ? -0.02 : 0 });
+    }
+    tosses(from, to, t) {
+      const [vx, vy, vz] = [0, 1, 2].map((i) => (to[i] - from[i]) / t + (i === 1 ? G * t / 2 : 0));
+      Object.assign(this.ball, {
+        x: from[0],
+        y: from[1],
+        z: from[2],
+        vx,
+        vy,
+        vz,
+        wx: 0,
+        wy: 0,
+        wz: 0
+      });
+      this.holder = null;
+    }
+    serves() {
+      const m = this.server;
+      m.goal = { x: m.side * 2.05, z: this.tz + m.side * 0.3 };
+      this.ready = !m.p;
+      if (!m.p)
+        return;
+      const deep = 0.7 + 0.4 * city.chance();
+      const go = () => {
+        acts(m, "serve", 0.95);
+        this.later(0.28, () => this.throws(m, 0.44, () => [deep, luck() * 0.09]));
+      };
+      this.later(4, go, () => at(m, m.goal, 0.12) && m.v < 0.2);
+    }
+    throws(m, t, aim) {
+      const [x, y, z] = [m.side * 1.6, this.top + HIGH, m.z - m.side * 0.12];
+      this.tosses([m.side * 1.72, y - 0.05, z], [x, y, z], t);
+      this.later(t, () => {
+        const [deep, turn] = aim();
+        const off = ([, , d]) => abs(d - deep);
+        const [fast, down] = serves.reduce((a, b) => off(b) < off(a) ? b : a);
+        const [vx, vz] = [-m.side * fast * cos(turn), -m.side * fast * sin(turn)];
+        Object.assign(this.ball, { x, y, z, vx, vy: -down, vz, wx: 0, wy: 0, wz: 0 });
+        this.struck(m, true);
+      });
+    }
+    hits(m, x, z, long, spin, wild) {
+      const v = send(this.ball, { x, y: this.top + R, z }, long, spin);
+      const off = () => 1 + luck() * wild;
+      Object.assign(this.ball, v, {
+        vx: v.vx * off(),
+        vy: v.vy * off(),
+        vz: v.vz + luck() * wild * 5
+      });
+      this.wind = 0.4 * sin(city.time * 0.31) + 0.3 * sin(city.time * 0.83 + 1);
+      this.struck(m, false);
+    }
+    struck(m, serving) {
+      const [s, { x, y, z }] = [m.side, this.ball];
+      Object.assign(this, { live: true, serving, landed: false, from: s, last: m, ready: false });
+      this.rally = serving ? 0 : this.rally + 1;
+      city.sound("tock", { x, y, z, loud: 1, pitch: 0.94 + city.chance() * 0.12 });
+      if (!this.to) {
+        this.lines[s].shift();
+        this.runs(m, s);
+      }
+      this.next = this.lines[-s][0];
+      this.plan = this.foresees(-s);
+      this.stands();
+      if (this.plan)
+        this.goes(this.next, this.plan);
+    }
+    runs(m, s) {
+      this.lines[-s].push(m);
+      m.way = [s, -s].map((e) => ({ x: e * 1.72, z: this.tz - s * 1.5 }));
+      m.pace = 3.9;
+    }
+    foresees(s) {
+      const c = { ...this.ball };
+      let [landed, first] = [false, this.serving];
+      for (let i = 1;i < 130; i++) {
+        for (const { on, tz, side } of fly(c, this.wind)) {
+          if (on === "cord")
+            continue;
+          if (on !== "table" || tz !== this.tz || landed || side === s === first)
+            return null;
+          landed = !first;
+          first = false;
+        }
+        const out = c.x * s;
+        if (landed && (out > 1.95 || out > 1.2 && c.vy < 0.5 || out > 0.8 && c.vy < -1.1))
+          return { at: city.time + i * DT, x: c.x, y: c.y, z: c.z };
+      }
+      return null;
+    }
+    goes(m, { x, z, at: when }) {
+      const { side: s, p } = m;
+      const spot = (back, right) => ({
+        x: s * max(abs(x) + back, 1.85),
+        z: z + s * right
+      });
+      const [fore, back] = p ? [spot(0.46, 0.52), spot(0.52, 0.14)] : [spot(0.75, 0.25), null];
+      const far = (to) => hypot(m.x - to.x, m.z - to.z);
+      const clip = back && far(back) + 0.35 < far(fore) ? "backhand" : "strike";
+      Object.assign(m, { goal: clip === "strike" ? fore : back, way: [], pace: p ? 4.6 : m.pace });
+      if (!p)
+        return;
+      const left = when - city.time;
+      this.later(left - city.when[clip], () => acts(m, clip, city.when[clip] + 0.16));
+      this.later(left, () => {
+        if (!at(m, m.goal, 0.5))
+          return;
+        const keen = this.to ? 0.12 : 0.02 * (6 - this.all.length);
+        const to = -s * (0.6 + 0.5 * city.chance());
+        const side = this.tz + (city.chance() - 0.5) * 1.05;
+        const hot = min(this.rally / 24, 1);
+        const wild = 1 + 0.9 * hot + 0.25 * clamp(abs(this.ball.vx) - 3.5, 0, 4);
+        const long = 0.62 - keen - 0.08 * hot + 0.12 * city.chance();
+        this.hits(m, to, side, long, [0, s * 60], m.skill * wild * (this.to ? 0.7 : 1));
+      });
+    }
+    hears(m) {
+      const { x, y, z } = this.ball;
+      const loud = clamp(m.hard * (m.on === "table" ? 0.3 : 0.12), 0.05, 1);
+      city.sound(SOUND[m.on], { x, y: max(y, 0), z, loud, pitch: m.on === "ground" ? 2 : 1 });
+      if (!this.live || m.on === "cord" || m.on === "net")
+        return;
+      const own = m.on === "table" && m.tz === this.tz;
+      const first = this.serving;
+      this.serving = false;
+      if (own && first && m.side === this.from)
+        return;
+      if (own && !first && !this.landed && m.side !== this.from)
+        this.landed = true;
+      else
+        this.fault(this.landed ? this.next : this.last);
+    }
+    fault(who) {
+      const duel = this.to;
+      Object.assign(this, { live: false, soon: [], plan: null, ready: false });
+      if (this.to) {
+        const [mine, other] = this.all;
+        this.points[who === mine ? 1 : 0] += 1;
+        counts(this);
+        if (max(...this.points) >= this.to) {
+          this.ends(who === mine ? other : mine);
+          return;
+        }
+      } else
+        this.loses(who);
+      tells(this, who, duel);
+      this.server = this.first();
+      const near = (m) => m.p ? hypot(m.x - this.ball.x, m.z - this.ball.z) : 99;
+      this.busy = who.p && this.all.includes(who) ? who : [...this.all].sort((a, b) => near(a) - near(b))[0];
+      this.stands();
+      this.later(1, () => this.busy && this.fetches(this.busy));
+    }
+    loses(who) {
+      who.lives -= 1;
+      if (who === this.next) {
+        this.lines[who.side].shift();
+        this.runs(who, who.side);
+      }
+      if (!who.lives) {
+        this.all = this.all.filter((m) => m !== who);
+        for (const s of [1, -1])
+          this.lines[s] = this.lines[s].filter((m) => m !== who);
+        rests(who, 6 - this.all.length);
+      }
+      if (this.all.length > 2) {
+        const [e, w] = [this.lines[1], this.lines[-1]];
+        if (abs(e.length - w.length) > 1)
+          (e.length > w.length ? w : e).push((e.length > w.length ? e : w).pop());
+        return;
+      }
+      if (this.all[1] === me)
+        this.all.reverse();
+      Object.assign(this, {
+        to: 3,
+        points: [0, 0],
+        lines: { 1: [this.all[1]], "-1": [this.all[0]] }
+      });
+      this.stands(true);
+    }
+    fetches(m) {
+      const { x, z } = this.ball;
+      way(m, beside(this.ball));
+      Object.assign(m, { pace: 3.4, rest: "stand", face: Math.atan2(x - m.goal.x, m.goal.z - z) });
+      const there = () => at(m, m.goal, 0.15);
+      if (abs(x) > 4.5)
+        city.sound("shout", { x: m.x, y: 1.6, z: m.z, loud: 0.35, pitch: 1.1 });
+      this.later(6, () => {
+        acts(m, "pick", 1.1);
+        this.later(0.5, () => this.holds(m));
+        this.later(1.1, () => this.passes(m, this.server));
+      }, there);
+    }
+    passes(m, to) {
+      this.busy = null;
+      this.stands();
+      if (m === to) {
+        way(m, m.goal);
+        this.later(6, () => this.serves(), () => !m.way.length);
+        return;
+      }
+      const [dx, dz] = [to.x - m.x, to.z - m.z];
+      const [far, goal] = [hypot(dx, dz), m.goal];
+      Object.assign(m, { goal: { x: m.x, z: m.z }, yaw: Math.atan2(dx, -dz) });
+      acts(m, "throw", 0.8);
+      const t = 0.55 + far * 0.06;
+      this.later(0.5, () => {
+        const from = [
+          m.x + dx / far * 0.45,
+          floorAt(m.x, m.z) + 1.75,
+          m.z + dz / far * 0.45
+        ];
+        this.tosses(from, [to.x - to.side * 0.35, floorAt(to.x, to.z) + 1.2, to.z], t);
+      });
+      this.later(0.8, () => way(m, goal));
+      this.later(0.3 + t, () => acts(to, "catch", 0.7));
+      this.later(0.5 + t, () => this.holds(to));
+      this.later(1.5 + t, () => this.serves());
+    }
+    ends(who) {
+      this.won = who;
+      city.sound("cheer", { x: who.x, y: 1.6, z: who.z, loud: 0.8 });
+      say(who === me ? "You have won" : `${who.name} wins`, 6);
+      for (const m of this.crew)
+        acts(m, m === who || m.out ? "cheer" : "shake", 1.7);
+      if (this.all.includes(me))
+        leaves(who);
+      this.later(6, () => idles(this));
+    }
+    step() {
+      const due = this.soon.filter(([t, , ready]) => city.time >= t || ready?.());
+      this.soon = this.soon.filter((s) => !due.includes(s));
+      for (const [, act] of due)
+        act();
+      if (this.holder)
+        return;
+      for (const m of fly(this.ball, this.wind))
+        this.hears(m);
+      const { x, y, z } = this.ball;
+      this.thing.move({ x, y, z });
+    }
+  }
+
+  var FRIENDS = [
+    ["Lena", 4, "#b8452f", "#2c3444", 0.11],
+    ["Toni", 11, "#e6e2d6", "#5b5a4c", 0.13],
+    ["Mira", 22, "#3f6d63", "#22252b", 0.09],
+    ["Jakob", 7, "#28324a", "#8a7a5f", 0.14],
+    ["Samira", 30, "#d9a441", "#39465c", 0.12]
+  ];
+  function shapes() {
+    const disc = (size, y, z, material, colour) => ({
+      ...{ kind: "cylinder", size: [size, y, size * 1.03], turn: [0, PI / 2, 0] },
+      ...{ at: [0, 0.135, z], material, colour }
+    });
+    city.shape("bat", [
+      disc(0.152, 0.006, 0, "oak", "#d9b98a"),
+      disc(0.149, 0.003, 0.0045, "rubber", "#b0281f"),
+      disc(0.149, 0.003, -0.0045, "rubber", "#1d1d1f"),
+      {
+        ...{ kind: "box", size: [0.027, 0.1, 0.022], at: [0, 0.015, 0], round: 0.007 },
+        ...{ material: "oak", colour: "#c79a63" }
+      }
+    ]);
+    city.shape("ball", [
+      { kind: "ball", size: [0.04, 0.04, 0.04], material: "plastic", colour: "#f6f4ea" }
+    ]);
+    city.shape("bag", [
+      { kind: "box", size: [0.34, 0.4, 0.2], at: [0, 0.2, 0], round: 0.08, material: "cloth" },
+      { kind: "box", size: [0.24, 0.2, 0.07], at: [0, 0.14, 0.11], round: 0.03, material: "cloth" },
+      {
+        ...{ kind: "tube", size: [0.025, 1, 1], material: "rope", colour: "#2a2d33" },
+        list: [-0.06, 0.38, -0.02, -0.05, 0.46, -0.02, 0.05, 0.46, -0.02, 0.06, 0.38, -0.02]
+      }
+    ]);
+    city.shape("bottle", [
+      {
+        ...{ kind: "lathe", material: "steel", colour: "#5f7f86" },
+        list: [0.001, 0, 0.035, 0.002, 0.036, 0.17, 0.02, 0.2, 0.02, 0.23, 0.001, 0.232]
+      }
+    ]);
+  }
+  play({
+    start() {
+      const f = city.floor;
+      land.x = (f(9, 0) - f(-9, 0)) / 18;
+      land.z = (f(0, 10) - f(0, -10)) / 20;
+      land.y = (f(9, 0) + f(-9, 0) + f(0, 10) + f(0, -10)) / 4;
+      shapes();
+      findServes();
+      const five = FRIENDS.map(([name, looks, shirt, legs, skill], i) => mate(name, looks, i % 2 ? 2.6 + i * 0.3 : -2.6 - i * 0.3, i - 2, skill, shirt, legs));
+      const one = mate("Vroni", 17, -2.35, TWO, 0.1, "#7d9a6a", "#3d3a36");
+      const you = mate("You", -1, BENCH.x, BENCH.z, 0);
+      [you.x, you.z] = [99, 99];
+      seats(you, new Game(RUN, five), new Game(TWO, [one]));
+      const y = floorAt(BENCH.x, BENCH.z);
+      me.bat.move({ x: BENCH.x, y: y + BENCH.seat, z: BENCH.z, pitch: PI / 2, yaw: 0.6 });
+      city.thing("bag", { x: 4.35, y, z: 5.2, yaw: 1.3, colour: "#7a3b2e" });
+      city.thing("bag", { x: 4.5, y, z: 1.7, yaw: 1.9, size: 0.9, colour: "#39424d" });
+      city.thing("bottle", { x: 4.1, y: y + BENCH.seat - 0.02, z: 2.3 });
+      round6.begin(five);
+    },
+    step(players) {
+      for (const one of players)
+        visits(one);
+      for (const game of [round6, match])
+        game.step();
+      juggles(match);
+      for (const m of mates)
+        if (m.p || m.game)
+          walks(m);
+    }
+  });
+})();

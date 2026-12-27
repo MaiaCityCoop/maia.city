@@ -79,10 +79,12 @@ export class Playing {
 		const { x, z } = camera.position;
 		for (const it of this.list) {
 			const far = Math.hypot(it.place.at[0] - x, it.place.at[1] - z);
-			const open = opens(it, air);
 			const room = this.rooms.find(({ manifest }) => manifest === it);
-			if (room && (far > SLEEPS || !stays(it, air, room.plays))) this.close(room);
-			else if (!room && open && far < WAKES && above < HIGH) void this.wake(it, air.season);
+			// When the season turns they go and come again, dressed for it; whoever plays ends first.
+			const turned = !!room && !room.plays && room.season !== air.season;
+			if (room && (far > SLEEPS || turned || !stays(it, air, room.plays))) this.close(room);
+			else if (!room && far < WAKES && above < HIGH && opens(it, air))
+				void this.wake(it, air.season);
 		}
 		for (let i = this.rooms.length - 1; i >= 0; i--) {
 			const room = this.rooms[i]!;

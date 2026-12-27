@@ -1,5 +1,5 @@
 // The sports ground on a roof at Müllerstraße, as a part of the city: it is there whether or not
-// anybody plays. The game in it is a module like any other (../game.js) and knows nothing of this.
+// anybody plays. The game in it is a module like any other (../game.ts) and knows nothing of this.
 // Until somebody comes near it costs one distance a picture.
 import { Group } from 'three';
 import type { Indoors } from '../../../engine/move/space';

@@ -1,12 +1,13 @@
 // Puts a module behind the real door for a gate: the same worker, the same watchdog, and a city
 // beside it that counts how late its pictures are.
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { type Manifest, PLAYER, START } from '../door/contract';
 import { Link, type Line } from '../door/link';
 import { wake } from '../door/player';
 import type { Open } from '../door/player';
 import { printOf } from '../door/reader';
 import type { Runner } from '../door/runner';
+import { fileOf } from '../keep';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 export const quickjs = new Uint8Array(
@@ -52,7 +53,8 @@ export const direct = async (file: File): Promise<Runner> => wake(await wordFor(
 /** What a game's builder has kept; one that is a .wasm by itself has no script. */
 export const game = (name: string) => {
 	const home = `${ROOT}games/${name}/`;
-	const script = existsSync(`${home}game.js`) ? readFileSync(`${home}game.js`, 'utf8') : '';
+	const file = home + fileOf(name);
+	const script = file.endsWith('.wasm') ? '' : readFileSync(file, 'utf8');
 	const manifest = JSON.parse(readFileSync(`${home}manifest.json`, 'utf8')) as Manifest;
 	return { script, manifest };
 };
