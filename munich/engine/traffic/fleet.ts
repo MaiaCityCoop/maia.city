@@ -1,7 +1,8 @@
 // Draws everything that drives or stands on the road with one call per picture: all models lie in
 // one batch, and each vehicle picks the degree of detail its distance needs.
-import { BatchedMesh, Matrix4, MeshDepthMaterial, RGBADepthPacking } from 'three';
+import { BatchedMesh, Matrix4, MeshDepthMaterial, RGBADepthPacking, Sphere } from 'three';
 import type { Frame } from '../part';
+import { settle } from '../render/once';
 import { Cards, LAMP, type Paint, vehicleDepth, vehiclePaint } from './look/material';
 import { buildModels, DEGREES, type Model, MODELS } from './models/library';
 import { STANDS } from './sim/kinds';
@@ -60,6 +61,10 @@ export class Fleet {
 			);
 		}
 		this.degree = new Int8Array(count).fill(-1);
+		// How far each shape reaches is asked while it is drawn, when its corners are gone.
+		for (const ids of this.shapes.values())
+			for (const id of ids) this.mesh.getBoundingSphereAt(id, new Sphere());
+		settle(this.mesh);
 	}
 
 	/** Takes up one more vehicle and gives back its number. */

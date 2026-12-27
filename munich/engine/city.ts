@@ -166,8 +166,7 @@ export class City {
 		this.kit = Object.assign(kit, { baked, walls: this.walls, modules: files.modules });
 		this.crowns = shadesOf(baked);
 		await arrival.turn(() => openWalk(height, baked, outlines, this.crowns));
-		// What stands along it is solid before anybody comes near and sees it (solid/walk.ts).
-		await arrival.turn(() => stuffOf(walkOf(height)!, baked));
+		await arrival.turn(() => stuffOf(walkOf(height)!, baked)); // Solid before anybody comes near.
 		const { map, meadow } = await arrival.turn(() => layGround(baked, height, this.crowns));
 		this.meadow = meadow;
 		const ground = [this.add('map', map), this.join(meadow)];
@@ -180,6 +179,7 @@ export class City {
 		await this.furnish(files, outlines);
 		if (files.under) await this.dig(files.under, files.stations ?? {}, height);
 		await Promise.all([steps, ...this.coming]);
+		delete baked.ground.arrays.field; // It lies on the card, and every lawn has read it.
 	}
 
 	/** Everything on the list. Faces, landmarks and bridges show together, or a tower whose plain

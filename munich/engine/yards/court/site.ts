@@ -85,7 +85,7 @@ export class Site {
 	}
 
 	/** Whether one can pass before a thing at a wall: nothing else within `far` metres of its front. */
-	passable(t: Rect, far: number = WALK): boolean {
+	passable(t: Rect, far = WALK): boolean {
 		const n = Math.ceil((t.hx * 2) / 0.4);
 		for (let i = 0; i <= n; i++)
 			for (const v of [0.3, 0.75, far]) {
@@ -137,8 +137,7 @@ export class Site {
 		if (!walls.length) return null;
 		for (let k = 0; k < tries; k++) {
 			const w = walls[Math.floor(this.next() * walls.length)]!;
-			// Shops and doors to a street have to be reached.
-			if (w.s.length < long + 0.4 || w.f.grid.shops) continue;
+			if (w.s.length < long + 0.4) continue;
 			const u = long / 2 + 0.2 + this.next() * (w.s.length - long - 0.4);
 			if (w.open.some(([a, b]) => u + long / 2 > a - 0.4 && u - long / 2 < b + 0.4)) continue;
 			const out = deep / 2 + gap;

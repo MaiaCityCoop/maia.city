@@ -70,6 +70,11 @@ export const VAULTS: Record<string, readonly [high: number, from: number, to: nu
 	Glyptothek: [[2.6, 0, 1]],
 	'Residenz Westfront': [[3.4, 0, 1]],
 	Ruffinihaus: [[3.2, 0, 1]],
+	'Rondell Nord': [
+		[4, 0, 1],
+		[3.7, 0, 1]
+	],
+	'Rondell Süd': [[2.9, 0, 1]],
 	Gärtnerplatztheater: [[2.9, 0, 1]]
 };
 

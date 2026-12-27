@@ -10,8 +10,7 @@ import {
 import { Mould, type V2, type V3 } from '../../lake/seehaus/mould';
 import { layerOf, type MaterialName } from '../../materials';
 
-/** Which surface of engine/materials, roughness, glow at night, metal. Below nothing it is none of
- * them: -1 plain paint, -2 snow, -3 a pane before a lift's shaft, -4 any other pane. */
+/** Which surface of engine/materials (or -1 for plain paint), roughness, glow at night, metal. */
 export type Skin = readonly [layer: number, rough: number, glow: number, metal: number];
 const of = (name: MaterialName, rough: number): Skin => [layerOf(name), rough, 0, 0];
 export const SKIN = {
@@ -19,9 +18,7 @@ export const SKIN = {
 	matt: [-1, 0.9, 0, 0],
 	rubber: [-1, 0.8, 0, 0],
 	steel: [-1, 0.38, 0, 0.75],
-	glaze: [-1, 0.06, 0, 0],
-	glass: [-4, 0.06, 0, 0],
-	snow: [-2, 0.95, 0, 0],
+	glass: [-1, 0.06, 0, 0],
 	lit: [-1, 0.4, 1, 0],
 	bulb: [-1, 0.4, 9, 0],
 	wood: of('oak', 0.75),

@@ -4,17 +4,7 @@ import { MeshStandardMaterial, type Texture } from 'three';
 import { weathered } from '../surface';
 import { COMMON } from './glsl/common';
 import { FRONT } from './glsl/front';
-import {
-	BOUNCE,
-	COLOUR,
-	GLOW,
-	LIGHT,
-	NORMAL,
-	ROUGH,
-	SHARE,
-	VERTEX,
-	VERTEX_HEAD
-} from './glsl/light';
+import { BOUNCE, COLOUR, GLOW, LIGHT, NORMAL, ROUGH, VERTEX, VERTEX_HEAD } from './glsl/light';
 import { PASSAGE } from './glsl/passage';
 import { RHYTHM } from './glsl/rhythm';
 import { ROOF } from './glsl/roof';
@@ -51,8 +41,7 @@ export function facesMaterial(uniforms: FaceUniforms): MeshStandardMaterial {
 		shader.fragmentShader = shader.fragmentShader
 			.replace(WETTED, `cityLying *= 1.0 - fCover;\n${WETTED.replace(';', ' * (1.0 - fCover);')}`)
 			.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${NORMAL}`)
-			.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LIGHT}`)
-			.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${SHARE}`);
+			.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LIGHT}`);
 	};
 	material.customProgramCacheKey = () => `faces ${key}`;
 	return material;

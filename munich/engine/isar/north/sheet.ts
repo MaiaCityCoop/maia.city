@@ -8,6 +8,7 @@ import {
 	Mesh,
 	type Vector3
 } from 'three';
+import { settle } from '../../render/once';
 import { FAR, NORTH, soft, SOUTH, STEP, TILE } from './grid';
 import { ASIDE, ease, type Land } from './land';
 import { atWalk } from './plan';
@@ -133,6 +134,8 @@ export class Sheet {
 		this.mesh.receiveShadow = true;
 		this.mesh.frustumCulled = false;
 		this.mesh.matrixAutoUpdate = false;
+		// Only the list of what is drawn changes; the points need not lie in the page as well.
+		settle(this.mesh);
 	}
 
 	/** Builds the sheet a tile at a time, for a picture that is running already. */

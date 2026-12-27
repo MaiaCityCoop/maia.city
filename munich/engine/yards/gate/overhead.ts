@@ -2,7 +2,7 @@
 import type { Soup } from '../../facades/soup';
 import { chance, SPRING, type WayIn } from '../plan';
 import { type Axes, block, flat, type Rgb, skin } from './frame';
-import { ceilingLine, jambOf } from './opening';
+import { ceilingLine } from './opening';
 import { rod, type V3 } from './rods';
 import { washOf } from './shell';
 import { HINGE, wingHigh } from './wings';
@@ -89,22 +89,11 @@ function beams({ soup, axes, way, half }: Spot): void {
 	}
 }
 
-/** Where the pipes on the left wall start behind the gate, and where they come down: before the
- * jamb of the yard's mouth, or they would hang in the opening of a wall that runs at a slant. */
-export function pipeRun(axes: Axes): readonly [from: number, to: number] {
-	const { way } = axes;
-	const half = way.wide / 2;
-	return [
-		Math.max(axes.end(0, -half), 0) + HINGE + half + 0.15,
-		Math.min(axes.end(1, -half), way.length) - jambOf(way) - 0.2
-	];
-}
-
 /** Water, gas and wires run along the left wall under the ceiling and down at its end. */
 function pipes({ soup, axes, way, half }: Spot): void {
 	const wash = washOf(way);
 	const spring = way.kind === 'vault' ? way.high - way.wide * SPRING - 0.12 : way.high - 0.22;
-	const [from, to] = pipeRun(axes);
+	const [from, to] = [HINGE + half + 0.15, way.length - 0.35];
 	if (to - from < 1.5) return;
 	const zinc = skin(way, 'passIron', chance(way, 41) < 0.5 ? ZINC : wash, {
 		at: [(from + to) / 2, -half + 0.1, spring]
@@ -126,19 +115,6 @@ function pipes({ soup, axes, way, half }: Spot): void {
 		);
 	}
 	rod(soup, axes, [to, side * (half - 0.09), 0], [to, side * (half - 0.09), spring], 0.045, zinc);
-	// Clips hold it to the wall, on its way down and along the ceiling.
-	const clip = (t: number, y: number) =>
-		block(
-			soup,
-			axes,
-			[t - 0.06, t + 0.06],
-			[-half, -half + 0.15],
-			[y - 0.018, y + 0.018],
-			skin(way, 'passIron', IRON, { at: [t, -half + 0.1, y] }),
-			'l'
-		);
-	for (const y of [0.45, spring * 0.62]) clip(to, y);
-	for (let t = from + 0.5; t < to - 0.4; t += 2.2) clip(t, spring);
 }
 const floorIn = (axes: Axes, t: number): number => axes.at(t, 0, 0)[1];
 

@@ -2,6 +2,7 @@
 // of the Eisbach. One mesh along the outline, from the ground down to the bed.
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { settle } from '../render/once';
 import { weathered } from '../surface';
 import { buttress, cap, face, foot, hem, rail, type Join, type Mark, type Shape } from './quay';
 import type { Sheet } from './sheet';
@@ -171,5 +172,6 @@ export function buildWalls(sheet: Sheet, drawn?: Drawn): Mesh {
 	for (const part of parts) part.dispose();
 	mesh.name = 'walls of the water';
 	mesh.receiveShadow = true;
+	settle(mesh);
 	return mesh;
 }

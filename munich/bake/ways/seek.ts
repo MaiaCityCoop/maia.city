@@ -7,8 +7,7 @@ import { type Mouth, RAMP } from '../../engine/yards/plan';
 import { CELL, type Picture, RIM, SOLID, STREET } from './picture';
 import { type Body, type Face, Town } from './town';
 
-/** Square metres, wall to wall, from which an open place is a yard; what is smaller stays a light
- * well. */
+/** Square metres from which an open place is a yard; anything smaller stays a light well. */
 export const YARD = 25;
 /** The narrowest and lowest way, its widest, and the longest passage anybody would build. */
 export const [NARROW, LOWEST, WIDEST, LONGEST] = [2.2, 2.6, 3.6, 48];

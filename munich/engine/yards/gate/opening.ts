@@ -2,7 +2,7 @@
 // Walls (facades/bodies.ts), the ground floor's pieces (facades/foot.ts) and the gateway itself all
 // ask here, so what one leaves open the other fills to the centimetre.
 import type { Pt } from '../../../city/geo';
-import { ceilingAt, chance, onWay, type WayIn } from '../plan';
+import { ceilingAt, onWay, type WayIn } from '../plan';
 
 type Wall = { ax: number; az: number; bx: number; bz: number; length: number };
 /** Part of a wall, in metres from its corner a; `across` is where its two ends lie in the way, in
@@ -47,18 +47,6 @@ export function openingIn(way: WayIn, wall: Wall): Opening | null {
 		at: a[0] + (b[0] - a[0]) * ((k0 + k1) / 2)
 	};
 }
-
-/** How wide the frame round a mouth is, by the make of its house; end 0 is the street's, 1 the
- * yard's. The wall over the gateway starts where it ends. */
-export function rimOf(style: string | undefined, way: Pick<WayIn, 'seed'>, end: 0 | 1): number {
-	if (style === 'rich' || style === 'plain' || style === 'brick')
-		return end ? 0.15 : chance(way, 15) < 0.55 ? 0.3 : 0.24;
-	if (style === 'stone' || style === 'glass') return 0.09;
-	return end ? 0.12 : 0.17;
-}
-
-/** How deep the frame's jamb reaches into the way, where it narrows the passage a little. */
-export const jambOf = ({ length }: Pick<WayIn, 'length'>): number => Math.min(0.46, length * 0.2);
 
 /** Into how many straight pieces a vault's line is broken. */
 export const ARC = 14;

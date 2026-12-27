@@ -35,7 +35,7 @@ import { HOUSES } from '../riverside/houses';
 import { railsOf } from '../riverside/solids';
 import { fair } from './fair';
 import { garden, lakeside } from './parks';
-import { modelled, unbuilt } from './plain';
+import { unbuilt } from './plain';
 import { blockOf, type Body, type Named, named } from '../body';
 import { furniture, stops, trunks } from './street';
 import { northWalk } from './walk';
@@ -60,10 +60,7 @@ export function housesOf(list: readonly Outline[]): Outline[] {
 	const gone = unbuilt(list);
 	return [...list.filter(({ i }) => !gone.has(i)), ...hungOver(list)];
 }
-const houses = ({ list }: Ground): Body[] => {
-	const own = modelled(list);
-	return housesOf(list).map((o) => ({ ...blockOf(o), what: 'house', until: own.get(o.i) }));
-};
+const houses = ({ list }: Ground): Body[] => named('house', housesOf(list).map(blockOf));
 
 export const REGISTER = {
 	// The city's own ground, houses and water; every other name is a part's in engine/parts.ts.

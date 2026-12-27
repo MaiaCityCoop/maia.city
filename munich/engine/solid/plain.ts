@@ -1,12 +1,9 @@
-// Houses of the map that are not drawn, and what stops somebody there. Some are not there at all: the
-// place that stands in for them has nothing on that spot, or bodies of its own. Others are a
-// landmark, whose model has its own shape: before it the map's outline would be an invisible wall.
+// Houses of the map that are not drawn, and what stops somebody there: the place that stands in for
+// them has nothing on that spot, or bodies of its own.
 // Whoever takes a house out of the picture has to name it here or bring what stands there instead;
 // munich/gates/solid-plain.test.ts looks.
 import type { Outline } from '../../city/outlines';
-import type { Body } from '../body';
-import { MODELS } from '../landmarks/models';
-import { bodiesOf, middleOf, replaced } from '../landmarks/replaced';
+import { middleOf, replaced } from '../landmarks/replaced';
 import { bodiesHere } from '../places/replaced';
 import { wiesnBodies } from '../wiesn/seam';
 import { HALL, toCity } from '../wiesn/site';
@@ -15,19 +12,6 @@ import { HALL, toCity } from '../wiesn/site';
 const STAGE = [-815, -958] as const;
 /** The hall behind the Bavaria is a house of the map still; the statue has a block of its own. */
 const BEHIND = toCity(HALL.a, 0);
-
-/** Landmarks whose shape has openings through which somebody could get into the hollow model, by arcades
- * and between columns: there the map's outline still stands, but so many metres within its walls. */
-const OPEN = new Set([
-	...['Neues Rathaus', 'Heiliggeistkirche', 'Rondell Nord', 'Rondell Süd', 'Haus am Karlstor'],
-	...['Oberpollinger', 'St. Paul', 'Residenz Westfront', 'Propyläen', 'Ludwigskirche'],
-	...['Universität', 'Glyptothek', 'Regierung von Oberbayern']
-]);
-const BEHIND_THEM = 1.2;
-/** Landmarks with a room one may enter: the room counts on the outline round it. */
-const ROOMS = new Set([
-	...['Frauenkirche', 'Asamkirche', 'Theatinerkirche', 'Alter Peter', 'Sankt Michael']
-]);
 
 const near = ([x, z]: readonly [number, number], o: Outline, r: number): boolean => {
 	const [a, b] = middleOf(o.ring);
@@ -46,15 +30,4 @@ export function unbuilt(list: readonly Outline[]): Set<number> {
 	const fair = wiesnBodies(some);
 	for (const o of some) if (fair.has(o.i) ? !near(BEHIND, o, 6) : near(STAGE, o, 3)) gone.add(o.i);
 	return gone;
-}
-
-/** The landmarks whose own shape takes the place of the map's outline, by the number of each house. */
-export function modelled(list: readonly Outline[]): Map<number, NonNullable<Body['until']>> {
-	const some = few(list);
-	return new Map(
-		MODELS.filter(({ name }) => !ROOMS.has(name)).flatMap(({ name }) => {
-			const until = { name, loose: OPEN.has(name) ? BEHIND_THEM : Infinity };
-			return bodiesOf(name, some).map(({ i }) => [i, until] as const);
-		})
-	);
 }

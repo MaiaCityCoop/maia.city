@@ -13,8 +13,6 @@ export type Place = {
 	id: number;
 	/** Square metres a person can stand on. */
 	area: number;
-	/** Square metres from wall to wall: what a map or an aerial photograph shows of it. */
-	whole: number;
 	/** One of its squares. */
 	at: Pt;
 };
@@ -76,22 +74,8 @@ export class Picture {
 				box.minX + ((p % cols) + 0.5) * CELL,
 				box.minZ + (Math.floor(p / cols) + 0.5) * CELL
 			];
-			places.push({ id, area, whole: area, at });
+			places.push({ id, area, at });
 		});
-		this.measure();
-	}
-
-	/** Adds to every place the squares between it and its walls. */
-	private measure(): void {
-		const { cells, cols, places } = this;
-		for (let p = cols; p < cells.length - cols; p++) {
-			if (cells[p] !== RIM) continue;
-			const id = [p - 1, p + 1, p - cols, p + cols]
-				.map((q) => cells[q]!)
-				.find((c) => c < TINY && c);
-			const place = id && places[id - STREET];
-			if (place) place.whole += CELL * CELL;
-		}
 	}
 
 	/** Marks the open squares that touch `from`. */

@@ -256,7 +256,8 @@ test('a single pinch leads from the eyes to the skyline, and one back to the str
 		if (i === 33) f.up(1);
 		if (i === 34) f.up(2);
 	});
-	const landed = frames(m, f.hands, 150);
+	// The way down leads over a roof, and the last hand's breadth of it is the softest.
+	const landed = frames(m, f.hands, 180);
 	expect(m.view.zoom).toBe(0);
 	expect(m.cam.y - m.walker.soft).toBeCloseTo(EYE, 1);
 	expect(Math.max(down, landed)).toBeLessThan(0.35);

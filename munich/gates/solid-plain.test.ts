@@ -1,15 +1,7 @@
-// Nothing invisible stops anybody: a house of the map that is not drawn is no wall either, and before
-// a landmark its own shape stops people, not the outline the map has of it.
+// Nothing invisible stops anybody: a house of the map that is not drawn is no wall either.
 import { expect, test } from 'bun:test';
-import { mouldsOf } from '../engine/landmarks/bodies';
-import { MODELS } from '../engine/landmarks/models';
-import { bodiesOf, middleOf } from '../engine/landmarks/replaced';
-import { newTouch, solidsOf } from '../engine/move/solids';
-import { bodiesOfMould } from '../engine/mould';
-import { modelled } from '../engine/solid/plain';
 import { housesOf } from '../engine/solid/register';
 import { wiesnBodies } from '../engine/wiesn/seam';
-import { round } from './solid/hollow';
 import { height, space, walls } from './solid/town';
 
 const [R, TALL] = [0.3, 1.75];
@@ -44,49 +36,4 @@ test('the open Theresienwiese and the lawn before the Propylaeen let everybody t
 	];
 	const stopped = ways.filter(([a, b, c, d]) => left([a!, b!], [c!, d!]) > 1);
 	expect(stopped).toEqual([]);
-}, 60000);
-
-/** Metres of outline that stop somebody who sees nothing within a metre, at the landmarks that keep
- * it; the goal is none. Square metres of a hollow model that may be reached: a niche of a door. */
-const [BARE, NICHE] = [0, 3];
-
-test('before a landmark its own shape stops people, and nobody gets into the hollow model', () => {
-	const until = new Map([...modelled(walls.list).values()].map((u) => [u.name, u.loose]));
-	const found = mouldsOf(MODELS, height).flatMap((mould) => {
-		const own = bodiesOf(mould.name, walls.list);
-		if (!own.length) return [];
-		const shell = solidsOf(bodiesOfMould(mould, height));
-		return [{ name: mould.name, ...round(shell, own, until.get(mould.name) ?? 0) }];
-	});
-	const say = (key: 'inside' | 'bare') =>
-		found
-			.filter((f) => f[key] > 0.5)
-			.sort((a, b) => b[key] - a[key])
-			.map((f) => `${f.name} ${f[key].toFixed(1)} at ${f.spots.join(' ')}`);
-	console.log(
-		[`${until.size} of ${found.length} landmarks stand by their own shape.`]
-			.concat('Metres of outline that stop somebody and are not seen:', say('bare'))
-			.concat('Square metres of hollow model that can be reached:', say('inside'))
-			.join('\n   ')
-	);
-	expect(found.filter((f) => f.inside > NICHE).map((f) => f.name)).toEqual([]);
-	expect(Math.round(found.reduce((sum, f) => sum + f.bare, 0))).toBeLessThanOrEqual(BARE);
-}, 200000);
-
-test('once a landmark is moulded its outline stops nobody who stands, but whoever flies', () => {
-	const town = space();
-	const [i, { name }] = [...modelled(walls.list)].find(([, { loose }]) => loose > 9)!;
-	const o = walls.list.find((all) => all.i === i)!;
-	const [x, z] = middleOf(o.ring);
-	const y = height(x, z);
-	const moulded: string[] = [];
-	town.rooms.push({ floor: () => null, free: () => null, moulded });
-	const flying = () => town.nearest({ x, y: y + 2, z }, 0.3, newTouch());
-	const was = [town.free(x, y, z, R, TALL), flying()];
-	moulded.push(name);
-	expect([was, [town.free(x, y, z, R, TALL), flying()]]).toEqual([
-		[false, true],
-		[true, true]
-	]);
-	town.rooms.pop();
 }, 60000);

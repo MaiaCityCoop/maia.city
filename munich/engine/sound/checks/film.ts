@@ -222,8 +222,8 @@ test(
 		const load = (quality: Quality) => {
 			const mix = newMix(RATE);
 			const block = [0, 1, 2].map(() => new Float32Array(RATE / 60));
-			// The calmest of four seconds: the others also bear what else the machine does.
-			const spent = [0, 0, 0, 0, 0];
+			// The calmest of ten seconds: the others also bear what else the machine does.
+			const spent = new Array<number>(11).fill(0);
 			for (let f = 0; f < 60 * spent.length; f++) {
 				const time = 20 + f / 60;
 				const word = town().ears.hear(frameAt(NOON, time, quality));

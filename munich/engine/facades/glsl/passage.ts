@@ -4,8 +4,6 @@
 export const PASSAGE = /* glsl */ `
 /** How much of a roof is over this: neither rain nor snow come here. */
 float fCover = 0.0;
-/** How much of the light here has come in through the mouths of a way, and from nowhere else. */
-float fInside = 0.0;
 /** One metre into the way, from the street. */
 vec3 passWay() {
 	vec2 d = vPane.xy / 1.5 - 1.0;
@@ -23,7 +21,7 @@ void sheltered(vec3 p, float seed) {
 	vec2 open = mouth / (mouth + 1.15 * far * far) * (0.62 + vec2(-0.4, 0.4) * n.x);
 	float nearest = min(far.x, far.y);
 	// Whitewash throws on what reaches it, so the middle is dim and never black.
-	fSky *= clamp((open.x + open.y) * 1.35, 0.0, 1.0) * 0.86 + 0.17;
+	fSky *= clamp((open.x + open.y) * 1.35, 0.0, 1.0) * 0.9 + 0.13;
 	// The sun shines in as far as the opening lets it.
 	vec3 sun = vec3(dot(uSun, way), dot(uSun, right), uSun.y);
 	float run = (sun.x < 0.0 ? p.x : len - p.x) / max(abs(sun.x), 1e-3);
@@ -31,7 +29,6 @@ void sheltered(vec3 p, float seed) {
 	float soft = 0.015 + 0.02 * run;
 	float top = high - (vKind.w > 1.5 ? 0.24 * wide * (1.0 - sqrt(max(1.0 - pow(at.x * 2.0 / wide, 2.0), 0.0))) : 0.0);
 	fSun *= smoothstep(-soft, soft, wide * 0.5 - 0.05 - abs(at.x)) * smoothstep(-soft, soft, top - 0.05 - at.y);
-	fInside = smoothstep(-0.2, 0.8, nearest);
 	fCover = smoothstep(0.1, 1.3 + 0.8 * cityNoise(vCity.xz * 1.7), nearest);
 	// One lamp in the middle, two in a long passage; an old bulb is warmer than a tube.
 	float many = len > 11.0 ? 2.0 : 1.0;
@@ -40,8 +37,8 @@ void sheltered(vec3 p, float seed) {
 	float r2 = dot(to, to);
 	float lit = max(dot(to, n) / sqrt(r2 + 0.01), 0.0) / (r2 + 1.9) + 0.05 / (1.0 + 0.05 * r2);
 	vec3 warm = fract(seed * 0.379) < 0.7 ? vec3(1.0, 0.76, 0.5) : vec3(0.88, 0.96, 1.0);
-	// By day it burns as well where the way is long, and only its glass shows it.
-	fGlow += fTone * warm * lit * 2.7 * max(smoothstep(0.15, 0.7, uNight), len > 9.0 ? 0.012 : 0.0);
+	// By day it burns as well where the way is long, and is hardly seen.
+	fGlow += fTone * warm * lit * 2.7 * max(smoothstep(0.15, 0.7, uNight), len > 9.0 ? 0.12 : 0.0);
 }
 
 /** Bends the floor's surface by a slope along the way and across it. */
@@ -136,7 +133,7 @@ void passSide(float seed) {
 		vec2 size = vec2(0.152, 0.152);
 		vec2 cell = floor(vec2(t, v) / size);
 		vec3 h = dice(cell.x, cell.y, 51.0);
-		vec3 glaze = d.z < 0.3 ? vec3(0.5, 0.47, 0.39) : d.z < 0.55 ? vec3(0.14, 0.26, 0.2) : d.z < 0.8 ? vec3(0.42, 0.4, 0.36) : vec3(0.26, 0.12, 0.07);
+		vec3 glaze = d.z < 0.3 ? vec3(0.5, 0.47, 0.39) : d.z < 0.55 ? vec3(0.1, 0.2, 0.15) : d.z < 0.8 ? vec3(0.42, 0.4, 0.36) : vec3(0.26, 0.12, 0.07);
 		// A band of darker tiles under the last row.
 		if (cell.y > belt / size.y - 2.6 && cell.y < belt / size.y - 1.6) glaze *= vec3(0.36, 0.42, 0.4);
 		float mortar = max(bars(t, size.x, 0.0022, fPx.x), bars(v, size.y, 0.0022, fPx.y));
@@ -145,7 +142,7 @@ void passSide(float seed) {
 		fRough = mix(fRough, mix(0.16, 0.8, mortar), low);
 		fLean = mix(fLean, (h.yz - 0.5) * 0.035, low);
 	} else {
-		vec3 oil = d.z < 0.24 ? vec3(0.33, 0.26, 0.13) : d.z < 0.42 ? vec3(0.18, 0.25, 0.19) : d.z < 0.62 ? vec3(0.27, 0.28, 0.27)
+		vec3 oil = d.z < 0.24 ? vec3(0.33, 0.26, 0.13) : d.z < 0.42 ? vec3(0.13, 0.19, 0.14) : d.z < 0.62 ? vec3(0.27, 0.28, 0.27)
 			: d.z < 0.76 ? vec3(0.23, 0.09, 0.06) : d.z < 0.9 ? vec3(0.4, 0.36, 0.27) : vec3(0.17, 0.2, 0.24);
 		oil *= 0.9 + 0.2 * far.g;
 		fTone = mix(fTone, oil, low);
