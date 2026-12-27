@@ -31,8 +31,13 @@ const EDGE = 150;
 const STAYS = 4;
 /** From over the roofs one sees where one has come to. */
 const OVER = 0.3;
-/** The zoom from which on one looks at all of the city and at no place in it. */
+/** The zoom from which on coming down is a landing. */
 const HIGH = 0.5;
+/** The zoom from which on one looks at all of the city and at no place in it: 500 metres up. */
+const WHOLE = 0.82;
+/** Metres between two looks up to which somebody up there has stopped, and the looks they have to:
+ * whoever flies over the city has not arrived. */
+const [STILL, HOVERS] = [12, 5];
 
 /** The part without which a wish leads to an empty field. */
 export const PART_OF: Partial<Record<Wanted, PartName>> = {
@@ -103,6 +108,8 @@ export class Travel {
 	private lands = false;
 	/** For how many looks somebody has been where something is missing. */
 	private stayed = 0;
+	/** Where one was at the last look. */
+	private last?: At;
 
 	constructor(
 		private readonly stay: Stay,
@@ -174,11 +181,11 @@ export class Travel {
 	}
 
 	/** Offers what one is beside; to be asked twice a second. From high above everything is near.
-	 * Whoever comes down from there on something that is missing, or stays there on foot, has asked
-	 * for it already; whoever is not `free`, in a tram, a boat or a game, is not taken out of it. */
+	 * Whoever comes down from there on something that is missing, or stays over it or in it, has
+	 * asked for it already; whoever is not `free`, in a tram, a boat or a game, stays there. */
 	show(eye: Eye, free = true): void {
 		const { rung } = this.stay;
-		const low = eye.zoom < HIGH;
+		const low = eye.zoom < WHOLE;
 		const found = rung && low ? nearby(this.left, eye, rung) : undefined;
 		const bare = low && isFar(this.home, eye, rung);
 		const fair = !found && !bare && low && far(eye, this.field) < NEAR && this.fair?.closed();
@@ -186,21 +193,27 @@ export class Travel {
 		this.bare = bare ? eye : undefined;
 		const lacks = bare || (!!found && far(eye, found.at) < THERE);
 		if (far(eye, this.field) >= NEAR) this.comes = true;
-		const stays = free && eye.zoom <= OVER && (lacks || this.isGuest(eye));
+		const down = eye.zoom <= OVER;
+		const stops = down || (!!this.last && far(eye, [this.last.x, this.last.z]) < STILL);
+		this.last = { x: eye.x, z: eye.z };
+		const stays = free && low && stops && (lacks || this.isGuest(eye));
 		this.stayed = stays ? this.stayed + 1 : 0;
 		const name = found ? (CALLED[found.name] ?? found.name) : bare ? AROUND : '';
 		const says = name ? `${stays ? LOADING : LOADS} ${name}` : fair ? FAIR_OPENS : '';
 		this.button.hidden = !says;
 		if (says && says !== this.button.textContent) this.button.textContent = says;
-		if (!low) this.lands = true;
-		else if (eye.zoom <= OVER) {
-			const { lands } = this;
-			this.lands = false;
-			if (lands && (found || bare)) this.follows({ ...eye, zoom: OVER });
-			else if (lands || this.stayed > STAYS) {
-				if (lacks) this.follows(eye);
-				else this.greets(eye);
-			}
+		this.moves(eye, { down, lacks, missing: !!found || bare });
+	}
+
+	/** The city comes along with whoever has landed or stayed. */
+	private moves(eye: Eye, on: { down: boolean; lacks: boolean; missing: boolean }): void {
+		const lands = this.lands && on.down;
+		if (eye.zoom >= HIGH) this.lands = true;
+		else if (on.down) this.lands = false;
+		if (lands && on.missing) this.follows({ ...eye, zoom: OVER });
+		else if (lands || this.stayed > (on.down ? STAYS : HOVERS)) {
+			if (on.lacks) this.follows(eye);
+			else this.greets(eye);
 		}
 	}
 

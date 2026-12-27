@@ -92,7 +92,7 @@ test('the menu leads to a missing place by opening the page anew, and to a near 
 			false,
 			'Load here: Stadium on Grünwalder Straße'
 		]);
-		phone.show({ x: x + 50, z, zoom: 0.8 });
+		phone.show({ x: x + 50, z, zoom: 0.9 });
 		expect(phone.button.hidden).toBe(true);
 		// The smallest city has no stadium anywhere, and a computer has everything.
 		expect(page('bare').grants('match', true)).toBe(false);
@@ -215,6 +215,24 @@ test('the smallest city moves along as well, and says so where nothing has a nam
 	expect(went).toHaveLength(1);
 });
 
+test('from the height at which one looks over a quarter the city comes along too', () => {
+	// An iPad hung over the English Garden and showed one tower on an empty lawn.
+	const garden = { x: 1235, z: -1640, yaw: 0, tilt: 0 };
+	for (const zoom of [0.4, 0.6, 0.78]) {
+		const { travel, went } = pageAt(HOME, 'pocket');
+		// Whoever flies on is not stopped, however long it takes.
+		for (let k = 0; k < 20; k++) travel.show({ ...garden, x: garden.x - k * 30, zoom }, true);
+		expect([zoom, went.length]).toEqual([zoom, 0]);
+		stays(travel, { ...garden, zoom });
+		expect([zoom, went.length]).toEqual([zoom, 1]);
+		expect(went[0]![0]).toContain(`&zoom=${zoom}&`);
+	}
+	// All of the city at once is no place to be brought to.
+	const { travel, went } = pageAt(HOME, 'pocket');
+	stays(travel, { ...garden, zoom: 0.95 });
+	expect([went.length, travel.button.hidden]).toEqual([0, true]);
+});
+
 test('nobody is taken out of a tram, a boat, the water or a game; there the button waits', () => {
 	const { travel, went } = pageAt(HOME, 'pocket');
 	stays(travel, { x: 0, z: 1100 }, false);
@@ -222,9 +240,9 @@ test('nobody is taken out of a tram, a boat, the water or a game; there the butt
 	expect(travel.button.textContent).toMatch(/^Load here: /);
 	travel.button.onclick!({} as never);
 	expect(went).toHaveLength(1);
-	// A glance from above on the way somewhere else is no wish to stop there.
+	// A glance on the way somewhere else is no wish to stop there.
 	const above = pageAt(HOME, 'pocket');
-	stays(above.travel, { x: 0, z: 1100, zoom: 0.4 });
+	stays(above.travel, { x: 0, z: 1100, zoom: 0.4 }, true, 3);
 	stays(above.travel, { x: 0, z: 1100 }, true, 1);
 	stays(above.travel, { x: 0, z: 100 }, true);
 	expect(above.went).toEqual([]);
@@ -272,8 +290,11 @@ test('whoever comes to the Theresienwiese finds the fair, and may close it again
 	expect(landed.went[0]![0]).toContain('season=autumn');
 	// On a computer it opens under one's feet, once: whoever wants winter there has winter.
 	const computer = guest(HOME);
-	stays(computer.travel, { x: x + 60, z, zoom: 0.4 });
+	stays(computer.travel, { x: x + 60, z, zoom: 0.4 }, true, 3);
 	expect(computer.season.season).toBe('summer');
+	const over = guest(HOME);
+	stays(over.travel, { x: x + 60, z, zoom: 0.78 });
+	expect([over.season.season, over.went.length]).toEqual(['autumn', 0]);
 	stays(computer.travel, { x: x + 60, z });
 	expect([computer.season.season, computer.went.length]).toEqual(['autumn', 0]);
 	computer.season.season = 'winter';
