@@ -78,7 +78,9 @@ export class GameSolo {
 	constructor(
 		canvas: HTMLCanvasElement,
 		readonly manifest: Manifest,
-		files: Addresses
+		files: Addresses,
+		/** What the city itself builds at the place, on a lawn instead of slabs. */
+		private readonly spot?: Part
 	) {
 		const { scene, camera } = this;
 		const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -91,14 +93,16 @@ export class GameSolo {
 		this.light = new Light(scene);
 		this.pipeline = new Pipeline(renderer, scene, camera);
 		const height = () => 0;
-		const pass = (p: Pass) => this.pipeline.join(p);
+		const { pass } = this;
 		this.sky = buildSky({ scene, renderer, height, pass } as unknown as Kit) as Part;
 		this.playing = new Playing({ height, renderer, scene, files }, [manifest]);
 		const { place, join } = manifest;
-		const ground = new Mesh(new PlaneGeometry(240, 240).rotateX(-Math.PI / 2), material('slabs'));
+		const floor = material(spot ? 'lawn' : 'slabs');
+		const ground = new Mesh(new PlaneGeometry(240, 240).rotateX(-Math.PI / 2), floor);
 		ground.receiveShadow = true;
 		ground.position.set(place.at[0], 0, place.at[1]);
 		scene.add(this.sky.object, ground, this.playing.object);
+		if (spot) scene.add(spot.object);
 		const space = new Space(height, [], undefined, bodiesOf([manifest], height));
 		space.rooms.push(this.playing.indoors);
 		this.town = { space, air: this.air, rides: [], yards: [] };
@@ -107,6 +111,8 @@ export class GameSolo {
 		stand(mover, at.x, floorOf(place, height), at.z, place.turn);
 		this.guests = new Guests(mover, this.town, { playing: this.playing });
 	}
+
+	readonly pass = (step: Pass): void => this.pipeline.join(step);
 
 	size(width: number, height: number, ratio = 1): void {
 		this.camera.aspect = width / height;
@@ -140,6 +146,7 @@ export class GameSolo {
 		const frame: Frame = { dt, time, camera, look, above, sun: light.now, air, quality: 'high' };
 		share(frame);
 		this.sky.update(frame);
+		this.spot?.update(frame);
 		this.pipeline.render(frame);
 	}
 
@@ -148,8 +155,11 @@ export class GameSolo {
 		this.world = world;
 		const wish = newWish();
 		const { playing, guests, camera, manifest } = this;
-		for (let n = 0; n < 1200 && !playing.rooms[0]?.link.done && !playing.broken.size; n++) {
-			if ((playing.rooms[0]?.link.done ?? -1) > 0) break;
+		// A busy computer takes its time to start a worker and to make the shaders.
+		const until = performance.now() + 90_000;
+		const there = () =>
+			(playing.rooms[0]?.link.done ?? -1) > 0 && !!playing.rooms[0]!.things?.object.visible;
+		while (!there() && !playing.broken.size && performance.now() < until) {
 			this.step(wish, STEP);
 			await new Promise((done) => setTimeout(done, 4));
 		}
@@ -185,6 +195,7 @@ export class GameSolo {
 			const { calls, triangles } = this.renderer.info.render;
 			return { calls, triangles };
 		};
+		this.draw(1 / 30);
 		await new Promise((done) => setTimeout(done, 400));
 		count(true);
 		const [without, all] = [count(false), count(true)];

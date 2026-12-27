@@ -202,7 +202,7 @@ function annexe(c: Clay): void {
 			moulding(c, RUN(w), top - 0.3, ledge(0.25, 0.6), wall, false);
 		});
 	});
-	cap(c, ring, top, skin('plain', 0x86888a));
+	cap(c, ring, top + 0.3, skin('plain', 0x86888a));
 	const lamp = rectangle(18, 20, 29, -124);
 	prism(c, lamp, top, top + 1.6, skin('plain', 0x9ea3a5), { top: skin('plain', 0xc6d0d2) });
 }

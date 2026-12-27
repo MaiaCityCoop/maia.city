@@ -36,7 +36,8 @@ export const WHEN = {
 export const RATE = 24000;
 export const SOUNDS = [
 	...['tick', 'tock', 'thud', 'bounce', 'kick', 'wood', 'stone', 'metal', 'net', 'whistle'],
-	...['step', 'cheer', 'sigh', 'clap', 'bell', 'click', 'splash', 'swish', 'shout']
+	...['step', 'cheer', 'sigh', 'clap', 'bell', 'click', 'splash', 'swish', 'shout'],
+	...['laugh']
 ] as const;
 
 export type Material = (typeof MATERIALS)[number];

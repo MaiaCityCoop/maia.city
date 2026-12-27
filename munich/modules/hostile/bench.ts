@@ -1,6 +1,6 @@
 // Puts a module behind the real door for a gate: the same worker, the same watchdog, and a city
 // beside it that counts how late its pictures are.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { type Manifest, PLAYER, START } from '../door/contract';
 import { Link, type Line } from '../door/link';
 import { wake } from '../door/player';
@@ -49,10 +49,13 @@ export async function wordFor(file: File, more: Partial<Open> = {}): Promise<Ope
 /** Without a worker, for what only the numbers show. */
 export const direct = async (file: File): Promise<Runner> => wake(await wordFor(file));
 
-export const game = (name: string) => ({
-	script: readFileSync(`${ROOT}games/${name}/game.js`, 'utf8'),
-	manifest: JSON.parse(readFileSync(`${ROOT}games/${name}/manifest.json`, 'utf8')) as Manifest
-});
+/** What a game's builder has kept; one that is a .wasm by itself has no script. */
+export const game = (name: string) => {
+	const home = `${ROOT}games/${name}/`;
+	const script = existsSync(`${home}game.js`) ? readFileSync(`${home}game.js`, 'utf8') : '';
+	const manifest = JSON.parse(readFileSync(`${home}manifest.json`, 'utf8')) as Manifest;
+	return { script, manifest };
+};
 
 const PICTURE = 1000 / 60;
 /** Milliseconds this thread has stood in the queue for a core, as Linux counts them: what other

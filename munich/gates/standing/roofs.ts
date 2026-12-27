@@ -21,6 +21,15 @@ export function* planes(h: Drawn): Generator<[Spot, Spot, Spot]> {
 	for (let t = h.at.from; t < h.at.to; t += 3) yield [spot(t), spot(t + 1), spot(t + 2)];
 }
 
+/** From this share of its size on a plane that faces down is more than an upright one that leans. */
+const UPRIGHT = 0.02;
+/** Square metres on the plan of a plane that faces down. A gable stands upright; that its top was
+ * stored a centimetre beside its foot does not turn it inside out, however long it is. */
+export function turnedOver(t: readonly [Spot, Spot, Spot]): number {
+	const n = cross(...t);
+	return n[1] < -0.02 && -n[1] > UPRIGHT * Math.hypot(...n) ? -n[1] / 2 : 0;
+}
+
 export type Roofs = { bare: Fault[]; down: Fault[]; far: Fault[]; slivers: Fault[] };
 
 /** Metres a point lies outside a house. */
@@ -47,7 +56,7 @@ function look(h: Drawn, out: Roofs): void {
 			...t.map((p, i) => Math.hypot(...p.map((v, k) => v - t[(i + 1) % 3]![k]!)))
 		);
 		if (Math.hypot(...n) < 0.002 * long) slivers = Math.max(slivers, long);
-		else if (n[1] < -0.02) down -= n[1] / 2;
+		else if (n[1] < 0) down += turnedOver(t);
 		else if (n[1] > 0.02) up.push(t);
 		for (const [px, , pz] of t)
 			if (

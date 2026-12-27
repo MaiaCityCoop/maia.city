@@ -10,7 +10,8 @@ static TEST: Once<Game> = once();
 /** Reads a position from letters that lie where messages do. */
 #[no_mangle]
 pub extern "C" fn chess_position(count: i32) {
-    let text: String = IN.with(Vec::new)[..count as usize].iter().map(|&c| c as u8 as char).collect();
+    let text: String =
+        IN.with(Vec::new)[..count as usize].iter().map(|&c| c as u8 as char).collect();
     let mut game = Game::new();
     game.board.read(&text);
     *TEST.with(Game::new) = Game::from(game.board);
@@ -49,4 +50,27 @@ pub extern "C" fn chess_think(level: i32, slice: i32) -> i32 {
     let Move { from, to, makes, .. } = mind.best;
     let flat = |s: u8| (s >> 4) as i32 * 8 + (s & 7) as i32;
     flat(from) * 1000 + flat(to) * 10 + makes as i32
+}
+
+/** How the game at the board stands, for the robot of the gate: 0 whose turn it is (0 setting up, 1
+ * alone, 2 yours, 3 his, 4 moving, 5 over), 1 half moves played, 2 the last of them, 3 whether the
+ * player has black, 4 pieces that do not stand where they belong, 5 the square in their hand. */
+#[no_mangle]
+pub extern "C" fn chess_now(what: i32) -> f64 {
+    let play = crate::now();
+    let flat = |s: u8| ((s >> 4) * 8 + (s & 7)) as f64;
+    match what {
+        0 => play.state as i32 as f64,
+        1 => play.game.moves.len() as f64,
+        2 => play
+            .game
+            .moves
+            .last()
+            .map_or(-1.0, |m| flat(m.from) * 1000.0 + flat(m.to) * 10.0 + m.makes as f64),
+        3 => f64::from(u8::from(play.black)),
+        4 => play.strays() as f64,
+        5 => play.lifted.map_or(-1.0, flat),
+        6 => play.level as f64,
+        _ => f64::from(u8::from(play.you.idle())),
+    }
 }

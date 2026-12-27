@@ -37,14 +37,14 @@ function wing(c: Clay, x0: number, x1: number): void {
 				if (!c.detail) return;
 				for (let k = 0; k <= bays; k++)
 					box(c, [(k * w) / bays, from, 0.1], [0.16, y1 - from, 0.2], STEEL, 'n up down');
-				for (let y = y0; y <= y1; y += 4.2)
+				for (let y = y0; y < y1 - 1; y += 4.2)
 					box(c, [w / 2, y - 0.18, 0.16], [w, 0.36, 0.32], STONE, 'n');
 			});
 		for (const i of [1, 3])
 			c.along(ring[i]!, ring[(i + 1) % 4]!, 0, (l) =>
 				wall(c, [0, y0 ? y0 : -1.5, l, y1], [], STONE)
 			);
-		cap(c, ring, y1, FLAT);
+		cap(c, ring, y1 + 0.1, FLAT);
 		moulding(c, ring, y1 - 0.3, ledge(0.35, 0.4), STONE);
 	}
 }
@@ -59,7 +59,7 @@ function pavilion(c: Clay, x0: number, x1: number): void {
 		})
 	);
 	moulding(c, ring, 14, cornice(0.5, 0.8), TRIM);
-	cap(c, ring, 14.7, FLAT);
+	cap(c, ring, 14.8, FLAT);
 }
 
 /** What is left of the Army Museum: a columned front, a square hall and the drum with its dome. */

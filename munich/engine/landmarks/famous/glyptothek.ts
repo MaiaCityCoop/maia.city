@@ -251,7 +251,7 @@ function back(c: Clay): void {
 				for (const x of [0.6, w - 0.6]) pilaster(c, x, 0, 1.1, 7.6, 0.2, TRIM);
 				beam(c, [0, w], 7.6, 1.8, TRIM, { out: 0.5 });
 			});
-		cap(c, [...ring].reverse(), 9.4, ROOF);
+		cap(c, ring, 9.4, ROOF);
 	});
 }
 
@@ -313,7 +313,7 @@ function court(c: Clay): void {
 /** Low copper roofs over the four wings, hipped at the corners. */
 function roofs(c: Clay): void {
 	const [x0, z0, x1, z1] = COURT;
-	const y = EAVES - 0.1;
+	const y = EAVES;
 	const rise = 2.5;
 	const out: V2[] = [
 		[0, 0],

@@ -4,6 +4,7 @@
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
 import type { Shape } from './models/shape';
 import { once } from '../render/once';
+import { Shelf } from '../render/shelf';
 
 /** Triangles of a chunk. Small, because the rest of a model's last chunk is drawn for nothing. */
 export const CHUNK = 32;
@@ -55,17 +56,22 @@ export class Library {
 	private count = 0;
 	readonly pieces: Piece[] = [];
 
+	/** With a shelf its models lie in one table with those of everybody else who puts theirs there. */
+	constructor(private readonly shelf?: Shelf) {}
+
 	/** Adds a model and says which piece it is. */
 	add(model: Shape | Packed): number {
 		const { triangles, data } = 'data' in model ? model : pack(model);
 		const chunks = data.length / (CORNERS * TEXELS * 4);
-		this.pieces.push({ first: this.count, chunks, triangles });
-		this.models.push(data);
+		const first = this.shelf ? this.shelf.put(data) / (CORNERS * TEXELS * 4) : this.count;
+		this.pieces.push({ first, chunks, triangles });
+		if (!this.shelf) this.models.push(data);
 		this.count += chunks;
 		return this.pieces.length - 1;
 	}
 
 	texture(): DataTexture {
+		if (this.shelf) return this.shelf.texture();
 		const rows = Math.max(Math.ceil((this.count * CORNERS * TEXELS) / LIBRARY_WIDTH), 1);
 		const data = new Float32Array(rows * LIBRARY_WIDTH * 4);
 		let at = 0;
@@ -91,6 +97,9 @@ export function table(data: Float32Array, width: number, height: number): DataTe
 	t.needsUpdate = true;
 	return t;
 }
+
+/** Where the chests of the city, the river and the fair keep their models together. */
+export const SHELF = new Shelf(LIBRARY_WIDTH, table);
 
 /** Reads one corner of the library. `corner` counts within the whole table. */
 export const READ_LIBRARY = /* glsl */ `

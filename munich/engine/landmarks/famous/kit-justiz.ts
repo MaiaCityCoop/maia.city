@@ -4,7 +4,7 @@ import { ShapeUtils, Vector2 } from 'three';
 import type { Clay, V2, V3 } from '../kit/clay';
 import { sheet } from '../kit/openings';
 import { figure, limb, lump } from '../kit/ornament';
-import { box, ledge, moulding, prism, rectangle } from '../kit/shapes';
+import { box, ledge, lidded, moulding, prism, rectangle } from '../kit/shapes';
 import { dim, type Skin } from '../kit/skins';
 
 /** A line of moulding along x from x0 to x1, `proud` metres before the wall, returned at its ends. */
@@ -27,7 +27,7 @@ export function run(
 				[x0, 0],
 				[x1, 0]
 			];
-	moulding(c, line, y, profile, skin, false);
+	moulding(c, line, y, lidded(profile, proud), skin, false);
 }
 
 /** The underside of something that stands `d` metres before a wall. */
@@ -88,7 +88,7 @@ export function bentGable(
 	y: number,
 	rise: number,
 	skin: Skin,
-	{ out = 0.5, field = skin, gap = 0 } = {}
+	{ out = 0.5, field = skin, gap = 0, back = false } = {}
 ): void {
 	const half = (x1 - x0) / 2;
 	const mid = (x0 + x1) / 2;
@@ -114,6 +114,16 @@ export function bentGable(
 		[],
 		field
 	);
+	// A gable that stands free over the eaves has a back as well.
+	if (back)
+		c.at(2 * mid, 0, -0.1, Math.PI, () =>
+			sheet(
+				c,
+				[[x0 - 0.1, y], [x1 + 0.1, y], ...[...angles].reverse().map((a) => at(a, t))],
+				[],
+				field
+			)
+		);
 	for (let i = 0; i < n; i++) {
 		const [a, b] = [angles[i]!, angles[i + 1]!];
 		if (gap && Math.abs(Math.sin((a + b) / 2) * r) < gap / 2) continue;

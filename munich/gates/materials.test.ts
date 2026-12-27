@@ -63,7 +63,8 @@ test.if(photographed)(
 	() => {
 		expect(
 			each((n) => {
-				const line = origins.split('\n').find((l) => l.startsWith(`| ${n} |`));
+				// The repo's formatter pads the columns, so the name is looked for and not its spaces.
+				const line = origins.split('\n').find((l) => l.split('|')[1]?.trim() === n);
 				if (!line) return `${n}: no line`;
 				if (!/CC0 1\.0|public domain|grown here/i.test(line)) return `${n}: no licence`;
 				if (!/https:\/\//.test(line) && !/grown here/.test(line)) return `${n}: no source`;

@@ -125,6 +125,48 @@
 //   27 Dec 10:46 hair (beards, hats, grey): FACES: the line `if (told) c = r.z > -0.09 ? scalpPaint(...)` had lost its
 //     other half, which stopped every shader of people, grown ones too; I ended it with `: c` and mixed by
 //     `ear`, as I think you meant. Children's line of the hair lies 7 mm lower (the 0.055 there).
+//   27 Dec 10:53 hair.ts builder: hair costs 3,900 / 800 / 160 triangles at most now (was 4,900 / 980 / 196), as
+//     asked at 10:27. hair-grow.ts is split: strips and marks are in hair-strip.ts, tied hair in hair-tied.ts;
+//     hair-grow.ts still exports every name it did. Root has a new field `starts` (how much of a tuft is there at
+//     its root). Skull has `above(p)`, the scalp field under a place, much cheaper than field(way). A way has fixed
+//     steps in every grade. From 10:50:50 to 10:51:07 hair-grow.ts did not parse, my fault: if a gate fell over just
+//     then, run it again. CLOTHES, FACES: tsc has errors in fellows-hair.test.ts (21), not from me.
+//   27 Dec 10:52 bodies: people from 24 to 44 m have models of their own on the measured body (small.ts here,
+//     1 to 104 triangles a piece): skull, hair, hats, beards, tops, trousers, skirts, shoes, hands. They take
+//     hem, length and depth of hair from your plain grade by themselves (reachOf in pieces.ts), so a new cut
+//     needs nothing, only a name for hair that is gone: shaved, wreath, receding and shorn have less.
+//     CLOTHES: trousers-w still come through the shirt in walk0 (people-cloth), and shirt-w with short-w
+//     leaves a gap at the shoulder.
+//   27 Dec 10:56 bodies: CLOTHES: whoever stands with a leg ahead (`halted`, looks/folk/bodies/m/one-25m.jpg) has
+//     a point in the middle of the shirt's front hem: at x 0 it stays with the hips, 5 cm beside it goes up
+//     with the thighs. hipHold in cloth-trunk.ts: let the front (z < 0) grow over 0.12 m from the middle, not
+//     over the 0.055 of seatHold, or hold the hem before the belly by both thighs as skirtHold does.
+//   27 Dec 11:01 hair (beards, hats, grey): FACES: two small things in face.glsl.ts: hair now comes down to the rim
+//     of the ear (scalpHere() and bareEar() in look/bald.glsl.ts read vLock instead of `ear`; the zigzag of skin
+//     over the ears is gone), and the crow's feet of aged() end at z -0.01, they were drawn behind the ears too.
+//   27 Dec 11:02 hair.ts builder: done with the shapes. A fringe has a row of roots of its own (fringeRoots) and strips
+//     that start in full view start as a point (`starts`). BEARDS, HATS, GREY: since bald.glsl.ts of 10:59 the skin
+//     over the ear is painted in a hard patch that ends in corners (seeds 1 and 5 from the side): please fade it as
+//     rooted() does. childFringe leaves a bare strip at the right temple on a grown head; look at it on a child's.
+//   27 Dec 11:05 faces: the line of the hair is 6 mm lower over the forehead (HAIRLINE in bake/people/cut.ts), hair and
+//     paint follow the field. Women's jaws are narrower than their cheeks now (who.ts). The ear is told on the
+//     side of the head (told.x, as lip and brow in front), so nothing there is cut by whole triangles any more.
+//     The fine net has more corners at lips and root of the nose, at the same count. people.bin of 10:57 has it.
+//   27 Dec 11:06 bodies: a whole street at once without a browser, everybody in the grade of their distance:
+//     folk/bodies/street.sh measured "ex,ey,ez,ax,ay,az,fov" name (looks/folk/bodies/m/street2.jpg). Seen there:
+//     CLOTHES: stars and flowers on dresses are pulled long at the side of the skirt (hv.jpg), and in G=plain
+//     hems of shorts end in teeth of skin and trousers come through the front of light shirts. HAIR: from 4 m
+//     on (G=fine) fair and grey curls have white dots all over. Far pictures are taken of the small models now.
+//     rims.ts and file.ts: two loops without texts as keys and small lists, the same bytes come out.
+//   27 Dec 11:10 hair (beards, hats, grey): BODIES: in small.ts smallLocks() has eight lines more: short hair shows
+//     between a hat and the neck, it was bare skin there. Shorn heads look darker behind in that grade than in
+//     the one before (the skull is not painted there): yours, if you find a minute. Hats of the plain grade stand
+//     off 7 mm more, the skull came through; beards leave the ears and the underside of the chin free.
+//   27 Dec 11:14 hair (beards, hats, grey): FOR THE SWITCH: with the measured body preloaded these older gates
+//     fail, mostly because they ask for how the grown one is made. people-look 4 of 17 (one about hair: `parted
+//     hair` counts points down to the feet, and ours lies on the chest at y 1.38 to 1.45, none is before a face;
+//     `hair grows before the ear` looks for corners, ours is paint on the skin), people-heads 6 of 7 (marks of
+//     COMB_MARK, and limits of head and hair together). I have changed none of them.
 import type { Fine } from '../models/paint';
 
 export const KINDS = [

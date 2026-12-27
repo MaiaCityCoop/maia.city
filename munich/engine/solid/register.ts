@@ -13,6 +13,7 @@
 //  4. Rooms, decks, water and gravel stay with Indoors on the part (space.ts): say so in `rule`.
 //  5. Something moves? Then it is no body; it goes into Space.boxes, or say so in `none`.
 //  6. Measure it: bun munich/film/solid.ts <x>,<z> shows what is drawn there beside what is solid.
+import { solids as roofSolids } from '../../games/rooftop-football/roof/plan';
 import { GAMES } from '../../modules/list';
 import { bodiesOf as gameBodies } from '../../modules/play/place';
 import type { Ground, Solids } from '../part';
@@ -102,6 +103,13 @@ export const REGISTER = {
 		owes: 'the vans and stores behind the tents'
 	},
 	'Stadium on Grünwalder Straße': { rule: 'stands, walls and gangways (stadium/build/solid.ts)' },
+	'stone tables by the Isar': {
+		rule: "tables and benches stand in the game's manifest (games/table-tennis), below"
+	},
+	'sports ground on a roof': {
+		solids: ({ height }) => roofSolids(height),
+		rule: 'the roof and its stairs (games/rooftop-football/roof/plan.ts)'
+	},
 	'Eisbach wave': {
 		solids: ({ height }) => (onWave(height) ? waveBoles(height) : []),
 		late: ({ height }) => (onWave(height) ? bodiesOfMoulds([waveMould(height)], height) : [])

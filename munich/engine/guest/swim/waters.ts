@@ -44,6 +44,7 @@ export type Way = {
 	yaw: number;
 };
 
+const found = new WeakMap<Sheet, { space: Space; ladders: readonly Ladder[] }>();
 const here = still();
 const beside = still();
 const touch = newTouch();
@@ -75,9 +76,19 @@ export class Waters {
 
 	/** Looked for when somebody first comes to the water, never at the start. */
 	get ladders(): readonly Ladder[] {
-		const { sheet } = this.bed;
-		this.hung ??= sheet ? laddersOf(this.bed, this.space, this.ropes) : [];
+		this.hung ??= this.search();
 		return this.hung;
+	}
+
+	/** The search goes along every bank of the city, so all who swim in one river share what it found. */
+	private search(): readonly Ladder[] {
+		const { sheet } = this.bed;
+		if (!sheet) return [];
+		const known = found.get(sheet);
+		if (known?.space === this.space) return known.ladders;
+		const ladders = laddersOf(this.bed, this.space, this.ropes);
+		found.set(sheet, { space: this.space, ladders });
+		return ladders;
 	}
 
 	/** Whether a place lies within `more` metres of a pier of a bridge. */

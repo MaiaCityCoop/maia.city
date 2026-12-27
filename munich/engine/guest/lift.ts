@@ -103,6 +103,11 @@ export class Lift implements Offer {
 		return last?.does === 'stand' ? last : null;
 	}
 
+	/** Seconds it has to be able to stand for somebody to get out. */
+	get lets(): number {
+		return (this.cabins[0]!.doors[0]!.takes ?? 2) + 4;
+	}
+
 	/** Brake lamps and indicators: to the right for the kerb, to the left away from it. */
 	lamps(time: number): number {
 		const { stand, next } = this;

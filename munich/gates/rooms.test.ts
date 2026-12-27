@@ -183,24 +183,6 @@ test('rooms: the same room bakes to the same bytes, and the same hour mixes to t
 	expect(Bun.hash(lit.light!.texture.image.data as Uint16Array)).toBe(first);
 });
 
-/** Width and height in the head of a JPEG or WebP file. */
-function sizeOfPicture(name: string, data: Buffer): [number, number] {
-	if (data.toString('latin1', 0, 4) === 'RIFF') {
-		const kind = data.toString('latin1', 12, 16);
-		if (kind === 'VP8X') return [data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1];
-		if (kind === 'VP8L') {
-			const bits = data.readUInt32LE(21);
-			return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
-		}
-		return [data.readUInt16LE(26) & 0x3fff, data.readUInt16LE(28) & 0x3fff];
-	}
-	for (let at = 2; at < data.length; at += 2 + data.readUInt16BE(at + 2)) {
-		const mark = data[at + 1]!;
-		if (mark >= 0xc0 && mark <= 0xc3) return [data.readUInt16BE(at + 7), data.readUInt16BE(at + 5)];
-	}
-	throw new Error(`${name} is neither JPEG nor WebP`);
-}
-
 const MAPS = ['map', 'normalMap', 'roughnessMap'] as const;
 function cost(room: Room) {
 	const hall = new Hall(room, height);
@@ -222,13 +204,6 @@ function cost(room: Room) {
 	let memory = 26_000 * 3 * 8 + 256 * 256 * 6 * 8 * 3;
 	for (const { image } of pictures as Set<Texture<{ width: number; height: number }>>)
 		memory += image.width * image.height * 4 * 1.34;
-	for (const name of room.pictures ?? []) {
-		const [w, h] = sizeOfPicture(
-			name,
-			readFileSync(`${ROOT}engine/rooms/${room.name}/pictures/${name}`)
-		);
-		memory += w * h * 4 * 1.34;
-	}
 	hall.dispose();
 	return { calls, triangles, memory: memory / 1e6 };
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Files } from '../../../munich/plugs';
 	import '../../../munich/library/library.css';
 	import { dev, version } from '$app/env';
 	import { resolve } from '$app/paths';
@@ -27,10 +28,7 @@
 	/** The bundler finds what is in the folders, so a new thing is on the wall without a list. */
 	const parts = {
 		slots: import.meta.glob('../../../munich/plugs/slots/*.ts'),
-		kept: import.meta.glob('../../../munich/plugs/kept/*/*.json') as Record<
-			string,
-			() => Promise<any>
-		>,
+		kept: import.meta.glob('../../../munich/plugs/kept/*/*.json') as Files,
 		...{ baked, night, sheet },
 		// While somebody works on the things, pictures of the last minute are already old.
 		print: dev ? String(performance.timeOrigin) : version

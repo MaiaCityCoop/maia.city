@@ -106,13 +106,13 @@ function crown(c: Clay, w: number): void {
 	const mid: V2 = [w / 2, -5];
 	const steps: V2[] = c.detail
 		? [
-				[1, 0],
+				[1, 0.2],
 				[0.9, 1.3],
 				[0.74, 2.3],
 				[0.5, 3]
 			]
 		: [
-				[1, 0],
+				[1, 0.2],
 				[0.55, 2.8]
 			];
 	const lift = ([q]: V2) =>

@@ -10,6 +10,7 @@ import {
 	Vector3
 } from 'three';
 import type { HeightAt } from '../../city/height';
+import type { Space } from '../../engine/move/space';
 import type { Season } from '../../film/types';
 import { type Manifest, OPS, PLAYER, type SoundName, SOUNDS, STEP } from '../door/contract';
 import type { Link } from '../door/link';
@@ -17,6 +18,7 @@ import type { Done, Waves } from '../door/player';
 import { Folk } from '../draw/folk';
 import type { Reel } from '../draw/reel';
 import { Things } from '../draw/things';
+import { Firm } from './firm';
 import { beside, floorOf, reaches, toCity, toPlace, within } from './place';
 
 /** Whoever is near the place: feet and eyes in the city's metres, and how their stick stands. */
@@ -65,6 +67,10 @@ export class Room {
 	offer = '';
 	/** What it offers to somebody who only looks on: the key joins it there and then. */
 	invite = '';
+	/** What nobody walks through. */
+	private readonly firm = new Firm();
+	/** The way to what they have pointed at since the last step, in the city's directions. */
+	pointed: { yaw: number; pitch: number } | null = null;
 	/** Whether the one key is down now. */
 	down = false;
 	/** Where the player's feet are kept, in the city's metres. */
@@ -119,7 +125,7 @@ export class Room {
 	leave(): void {
 		this.plays = this.pressed = false;
 		this.offer = this.invite = '';
-		this.bound = this.look = null;
+		this.bound = this.look = this.pointed = null;
 		this.board.score = null;
 	}
 
@@ -134,7 +140,9 @@ export class Room {
 		m[1] = Number(there);
 		if (!there) return m;
 		// Rounded, so that what one computer has sent another can play again from a short note.
-		const yaw = Math.atan2(Math.sin(who!.yaw - place.turn), Math.cos(who!.yaw - place.turn));
+		const own = (yaw: number) =>
+			fine(Math.atan2(Math.sin(yaw - place.turn), Math.cos(yaw - place.turn)), 1024);
+		const aim = plays ? this.pointed : null;
 		m.set(
 			[
 				...[
@@ -144,7 +152,7 @@ export class Room {
 					fine(who!.y - this.base, 256),
 					fine(here!.z, 256)
 				],
-				...[fine(yaw, 1024), fine(who!.pitch, 1024), fine(who!.ahead, 64), fine(who!.side, 64)],
+				...[own(who!.yaw), fine(who!.pitch, 1024), fine(who!.ahead, 64), fine(who!.side, 64)],
 				...[
 					Number(who!.fast > 0.5),
 					plays ? (this.pressed ? 1 : this.down ? 0.5 : 0) : 0,
@@ -153,6 +161,8 @@ export class Room {
 			],
 			STEP
 		);
+		if (aim) m.set([1, own(aim.yaw), fine(aim.pitch, 1024)], STEP + PLAYER - 3);
+		this.pointed = null;
 		this.pressed = false;
 		return m;
 	}
@@ -226,6 +236,7 @@ export class Room {
 		else if (op === OPS.person) this.people().add(row);
 		else if (op === OPS.act) this.folk?.act(row);
 		else if (op === OPS.leave) this.folk?.leave(row[0]!);
+		else if (op === OPS.solid) this.firm.set(row);
 		else if (op === OPS.sound) {
 			const [name, x, y, z, loud, pitch] = row;
 			at.set(x!, y!, z!).applyMatrix4(this.object.matrixWorld);
@@ -262,6 +273,12 @@ export class Room {
 			this.shows(this.folk.object);
 		}
 		return this.folk;
+	}
+
+	/** What of it stands near a walker, and is not to be walked through; whoever is led by the game
+	 * is taken round it by the game. */
+	crowd(space: Space, x: number, z: number, r: number): void {
+		if (!this.bound) this.firm.crowd(space, x, z, r, this.object.matrixWorld, this);
 	}
 
 	/** Whether somebody stands so near that what is said here is meant for them too. */

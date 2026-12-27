@@ -7,6 +7,8 @@ import type { Offers } from '../move';
 import { type Road, streetOf } from '../move/street';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';
+import { settling } from '../people/plan/kept';
+import { made, pause } from '../render/queue';
 import { bareOf, bridged } from '../riverside/decks';
 import { VANS } from '../stadium/plan/guard';
 import { Drive, LAMPS, paintFor } from '../traffic/drive';
@@ -18,7 +20,7 @@ import { readStreets } from '../traffic/network/streets';
 import { allTracks } from '../traffic/network/tracks';
 import { Parked } from '../traffic/parked';
 import { parkedIn, peopled } from '../traffic/folk/town';
-import { buildPlan } from '../traffic/network/plan';
+import { planning } from '../traffic/network/plan';
 import type { Bars } from '../traffic/sim/bars';
 import { SIZE } from '../traffic/sim/kinds';
 import { TRAMS, VEHICLES } from '../traffic/sim/state';
@@ -103,16 +105,21 @@ export class Strays {
 }
 
 /** The traffic part, with everything a mover and their guests need of it. */
-export function buildStreets({ baked, height: land, walls }: Kit): Part & Offers {
+export const buildStreets = (kit: Kit): Part & Offers => made(layStreets(kit));
+
+/** The same step by step. It is the longest work of all, and the picture goes on meanwhile. */
+export function* layStreets(kit: Kit): Generator<void, Part & Offers> {
+	const { baked, height: land, walls } = kit;
 	// Whoever drives over the river drives on the deck of its bridge.
 	const height = bridged(bareOf(land));
 	const asked = { baked, height: land, list: walls.list };
-	const plan = buildPlan(baked, height, (x, z, r) => walls.blocks(x, z, r));
-	const places = parkedIn(plan, height, walls, asked);
-	const world = opened(peopled(plan, asked));
+	const plan = yield* planning(baked, height, (x, z, r) => walls.blocks(x, z, r));
+	yield* settling(asked);
+	const places = yield* pause(parkedIn(plan, height, walls, asked));
+	const world = yield* pause(opened(peopled(plan, asked)));
 	const untrack = track(world);
 	const most = VEHICLES + TRAMS * 4 + places.length + VANS.length;
-	const fleet = new Fleet(most);
+	const fleet = yield* pause(new Fleet(most));
 	fleet.paint.paper.value = writePaper(plan.tramSigns);
 	const drive = new Drive(world, fleet);
 	const parked = new Parked(places, fleet);

@@ -42,6 +42,11 @@ export class Game {
 		playing.solid = (x, y, z) => space.tall(x, y, z);
 	}
 
+	/** What of the games moves about and lets nobody through. */
+	crowd(space: Space, x: number, z: number, r: number): void {
+		for (const room of this.playing.rooms) room.crowd(space, x, z, r);
+	}
+
 	get on(): boolean {
 		return this.room !== null;
 	}
@@ -133,6 +138,7 @@ export class Game {
 		}
 		this.fresh = false;
 		room.down = !!wish.down;
+		if (wish.points) room.pointed = wish.points;
 		const { bound } = room;
 		if (bound) quiet.ahead = quiet.side = quiet.up = quiet.fast = 0;
 		travel(t, quiet, dt, time, town);

@@ -3,12 +3,15 @@
 // at all; which is shown is decided anew when the viewer has moved a little.
 import {
 	BatchedMesh,
+	type BufferAttribute,
 	type BufferGeometry,
 	Color,
 	type Matrix4,
 	type MeshStandardMaterial,
 	Vector3
 } from 'three';
+import { carry, FULL } from '../../render/carry';
+import { shortNormal } from '../../render/slim';
 import type { Clay } from './clay';
 
 /** A shape and the metres up to which it is used. */
@@ -64,8 +67,22 @@ export class Yard {
 		return this.wishes.length;
 	}
 
+	/** On a phone directions take four bytes instead of twelve, as in render/once.ts; all or none,
+	 * for the shapes share one store. */
+	private shorten(): void {
+		if (carry.side >= FULL.side) return;
+		const short = this.shapes.map(({ geometry }) =>
+			shortNormal(geometry.getAttribute('normal') as BufferAttribute)
+		);
+		if (!short.every((normal) => normal)) return;
+		this.shapes.forEach(({ geometry }, i) => {
+			geometry.setAttribute('normal', short[i]!);
+		});
+	}
+
 	/** Makes the one mesh; nothing can be told or put up after that. */
 	build(material: MeshStandardMaterial, name: string): BatchedMesh {
+		this.shorten();
 		const sum = (of: (g: BufferGeometry) => number) =>
 			this.shapes.reduce((n, s) => n + of(s.geometry), 0);
 		const [corners, index] = [

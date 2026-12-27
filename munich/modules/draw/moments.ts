@@ -346,5 +346,25 @@ export const ONCE: Partial<Record<ClipName, Once>> = {
 			}
 		],
 		[1.05, STAND]
+	),
+	// To something as high as a hip: the back bends, both hands go to it and stay for a moment.
+	reach: once(
+		[0, STAND],
+		[
+			WHEN.reach,
+			STAND,
+			{
+				hips: [0, 0.75, 0.2],
+				lean: 0.92,
+				right: [0.12, 0.5, -0.46],
+				left: [-0.12, 0.5, -0.46],
+				knees: 0.4,
+				footL: [-0.13, 0.085, -0.05],
+				footR: [0.13, 0.085, 0.05],
+				tilt: 0.15
+			}
+		],
+		[0.6, null, {}],
+		[1.15, STAND]
 	)
 };

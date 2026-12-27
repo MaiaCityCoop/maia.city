@@ -36,6 +36,8 @@ export type House = {
 	rings: Stretch[][];
 	/** Where its roof lies in the baked arrays: first point, first and last index. */
 	at: { point: number; from: number; to: number };
+	/** Metres by which its walls end below the eaves at x, z, because the roof does. */
+	crest?: (x: number, z: number) => number;
 	/** The land around it and the ways through it; without them it stands on level ground. */
 	land?: Land;
 };

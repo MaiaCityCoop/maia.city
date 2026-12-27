@@ -4,15 +4,16 @@
 import { CORE, inBox, WORLD, type Pt } from '../city/geo';
 import type { HeightAt } from '../city/height';
 import type { Arrays } from '../city/pack';
-import { apart, modelled, onBank, restOf, settle } from './apart';
+import { apart, modelled, onBank, restOf, settle, storeysUnder } from './apart';
 import { area, boundsOf, toPath, type Paths } from './clip';
-import { flatRoof, linesOf, pitchedRoof, type Roof, type RoofPlan } from './roof';
+import { linesOf, type Roof, type RoofPlan } from './roof';
 import { countRoofs } from './roofcount';
 import { hash, polygonsOf, rows, type Row } from './source';
-import { FACING, Neighbours, party, Streets, type Run } from './neighbours';
+import { FACING, Neighbours, Streets, type Run } from './neighbours';
 import { solid } from './slivers';
 import { isHut, isModern, styleOf, wallColour } from './colours';
-import { kindOf, plain, planOf, roofColour, speedsOf, type RoofKind } from './roofing';
+import { roofColour, type RoofKind } from './roofing';
+import { roofFor } from './topping';
 import { waveLand } from '../engine/eisbach/seam';
 import { STYLES, type Style } from '../engine/facades/styles';
 import { seamed } from '../engine/lake/seam';
@@ -151,15 +152,11 @@ export function readShells(): Shell[] {
 	const byId = new Map(all.map((r) => [r.id, r]));
 	const pieces = parts.flatMap((r) => shellsOf(inherit(r, byId.get(String(r.building_id))), true));
 	const divided = all.filter((r) => !r.is_underground && split.has(r.id));
-	const drawn = [
-		...whole.flatMap((r) => shellsOf(r, false)),
-		...pieces,
-		...restOf(
-			divided.flatMap((r) => shellsOf(r, false)),
-			pieces
-		)
-	];
+	const outlines = divided.flatMap((r) => shellsOf(r, false));
+	const inParts = [...pieces, ...restOf(outlines, pieces)];
+	const drawn = [...whole.flatMap((r) => shellsOf(r, false)), ...inParts];
 	guess(drawn);
+	drawn.push(...storeysUnder(outlines, inParts));
 	lead(drawn);
 	const shells = apart(drawn, modelled(drawn));
 	const near = new Neighbours(shells);
@@ -172,7 +169,7 @@ export function readShells(): Shell[] {
 const touches = (s: Shell, near: Neighbours) =>
 	wallsOf(s, near).some((ring) => ring.some((w) => w.runs.some((r) => r.other)));
 
-type Wall = { nx: number; ny: number; runs: Run[] };
+export type Wall = { nx: number; ny: number; runs: Run[] };
 
 /** What touches each edge of each ring. */
 function wallsOf(s: Shell, near: Neighbours): Wall[][] {
@@ -187,39 +184,6 @@ function wallsOf(s: Shell, near: Neighbours): Wall[][] {
 			return { nx, ny, runs: near.along(s, a, ring[(i + 1) % ring.length]!, nx, ny) };
 		})
 	);
-}
-
-/** Metres of wall a house needs under its roof, or it looks sunk into the ground. */
-const DOOR = 2.6;
-/** A mapped height holds the roof as well: a low, wide house gets a low roof and keeps its doors. */
-function overDoors(plan: RoofPlan, s: Shell, reach: number): RoofPlan {
-	const room = Math.max(s.top - s.bottom - DOOR, 0.5);
-	if (s.part || num(s.row.height) !== s.top || plan.maxHeight <= room) return plan;
-	return { ...plan, maxHeight: room, slope: Math.min(plan.slope, room / reach), bends: [] };
-}
-
-export function roofFor(
-	s: Shell,
-	walls: Wall[][],
-	style: Style
-): { roof: Roof; kind: RoofKind; plan?: RoofPlan } {
-	const kind = kindOf(s);
-	const flat = () => ({
-		// A parapet is seen from the houses next door; outside the centre it would only cost.
-		roof: flatRoof(s.rings, s.core && s.size > 60 && !s.part ? 0.45 : 0),
-		kind: 'flat' as const
-	});
-	if (kind === 'flat' || s.top - s.bottom < 2.5) return flat();
-	const joined = walls.map((ring) => ring.map((w) => party(s, w.runs)));
-	const walks = speedsOf(s, joined, kind);
-	const small = kind === 'pointed' || s.size < 30;
-	const { rings, speeds } = small ? { rings: s.rings, speeds: walks } : plain(s.rings, walks);
-	const reach = pitchedRoof(rings, speeds, { slope: 1, maxHeight: 200 }).reach;
-	if (reach < 0.8) return flat();
-	const moving = linesOf(rings, speeds).filter((l) => l.speed);
-	const twoSided = moving.some((a) => moving.some((b) => a.nx * b.nx + a.ny * b.ny < -0.6));
-	const plan = overDoors(planOf(s, kind, style, reach, twoSided), s, reach);
-	return { roof: pitchedRoof(rings, speeds, plan), kind, plan };
 }
 
 type Out = {
@@ -250,14 +214,15 @@ export type House = {
 
 /** Everything about a building but what its neighbours hide of it. */
 export function houseOf(s: Shell, near: Neighbours, ground: HeightAt): House {
-	const style = styleOf(s);
+	const feet = s.rings[0]!.map((p) => ground(p.X / 1000, p.Y / 1000)).sort((a, b) => a - b);
+	const rise = s.part ? 0 : feet.at(-1)! - feet[0]!;
+	const style = styleOf(s, onBank(s.top - s.bottom, rise));
 	const walls = wallsOf(s, near);
 	const { roof, kind, plan } = roofFor(s, walls, style);
-	const feet = s.rings[0]!.map((p) => ground(p.X / 1000, p.Y / 1000)).sort((a, b) => a - b);
 	// A mapped height includes the roof; floors do not.
 	const withRoof = num(s.row.height) === s.top;
 	const mapped = Math.max(withRoof ? s.top - roof.top : s.top, s.bottom + 1);
-	const eaves = s.part ? mapped : onBank(mapped, feet.at(-1)! - feet[0]!);
+	const eaves = onBank(mapped, rise);
 	return { s, style, walls, roof, kind, plan, ground: feet[0]!, eaves };
 }
 

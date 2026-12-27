@@ -4,7 +4,7 @@ import { ShapeUtils, Vector2 } from 'three';
 import type { Clay, V2, V3 } from '../kit/clay';
 import { pilaster } from '../kit/classic';
 import { jamb, lamplit, type Opening, outline, sheet, surround } from '../kit/openings';
-import { box, moulding } from '../kit/shapes';
+import { box, lidded, moulding } from '../kit/shapes';
 import { dim, LEAD, PANES, type Skin, skin } from '../kit/skins';
 import { blind, irons } from './kit-neuhauser-fit';
 
@@ -120,7 +120,7 @@ export function run(
 		[x1, proud],
 		[x1, -0.02]
 	];
-	moulding(c, proud ? line : [line[1]!, line[2]!], y, profile, skin, false);
+	moulding(c, proud ? line : [line[1]!, line[2]!], y, lidded(profile, proud), skin, false);
 }
 
 /** A flat pier with its base and capital. The skyline sees a plain strip, and only if the pier is

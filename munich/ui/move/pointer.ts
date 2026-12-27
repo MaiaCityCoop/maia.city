@@ -4,6 +4,8 @@
 import type { Hands } from './hands';
 
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
+/** Pixels a mouse may move between down and up and still have clicked. */
+const STILL = 5;
 
 export class Pointer {
 	/** What has gathered since it was read last: radians, zoom, pixels. */
@@ -12,7 +14,10 @@ export class Pointer {
 	zoom = 0;
 	panX = 0;
 	panY = 0;
+	/** Where the mouse has clicked without dragging, in pixels of the picture. */
+	clicked: { x: number; y: number } | null = null;
 	private was: [x: number, y: number] | null = null;
+	private began = { x: 0, y: 0 };
 	/** Where the picture lies in the window, for fingers that are told in its own pixels. */
 	private corner = { left: 0, top: 0 };
 
@@ -41,10 +46,15 @@ export class Pointer {
 
 	private down(e: PointerEvent): void {
 		this.target.focus({ preventScroll: true });
-		if (document.pointerLockElement === this.target) return;
+		if (document.pointerLockElement === this.target) {
+			this.clicked = { x: this.target.clientWidth / 2, y: this.target.clientHeight / 2 };
+			return;
+		}
 		this.target.setPointerCapture(e.pointerId);
-		if (e.pointerType === 'mouse') this.was = [e.clientX, e.clientY];
-		else {
+		if (e.pointerType === 'mouse') {
+			this.was = [e.clientX, e.clientY];
+			this.began = { x: e.clientX, y: e.clientY };
+		} else {
 			this.corner = this.target.getBoundingClientRect();
 			this.hands.press(e.pointerId, ...this.within(e), e.timeStamp);
 		}
@@ -55,8 +65,13 @@ export class Pointer {
 	}
 
 	private up(e: PointerEvent): void {
-		if (e.pointerType === 'mouse') this.was = null;
-		else this.hands.release(e.pointerId, e.timeStamp);
+		if (e.pointerType === 'mouse') {
+			const { left, top } = this.target.getBoundingClientRect();
+			const [dx, dy] = [e.clientX - this.began.x, e.clientY - this.began.y];
+			if (this.was && e.button === 0 && Math.hypot(dx, dy) < STILL)
+				this.clicked = { x: e.clientX - left, y: e.clientY - top };
+			this.was = null;
+		} else this.hands.release(e.pointerId, e.timeStamp);
 	}
 
 	private cancel(e: PointerEvent): void {
@@ -99,5 +114,6 @@ export class Pointer {
 	/** Forgets what has been read. */
 	read(): void {
 		this.turn = this.tilt = this.zoom = this.panX = this.panY = 0;
+		this.clicked = null;
 	}
 }

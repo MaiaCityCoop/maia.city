@@ -54,6 +54,8 @@ type V3 = readonly [number, number, number];
 export async function serve(game: string, plays: boolean, port = 0) {
 	const home = `${ROOT}games/${game}/`;
 	const manifest = JSON.parse(readFileSync(`${home}manifest.json`, 'utf8')) as Manifest;
+	// The file that fits the manifest, whatever its builder writes while the pictures are taken.
+	const module = readFileSync(`${home}game.${manifest.runs === 'wasm' ? 'wasm' : 'js'}`);
 	const built = await Bun.build({ entrypoints: [`${ROOT}games/page.ts`], target: 'browser' });
 	if (!built.success) throw new AggregateError(built.logs, 'the stage did not build');
 	const [script, player] = [await built.outputs[0]!.text(), await playerText()];
@@ -75,8 +77,7 @@ export async function serve(game: string, plays: boolean, port = 0) {
 			if (path === '/stage.js') return new Response(script, js);
 			if (path === '/player.js') return new Response(player, js);
 			if (path === '/quickjs.wasm') return new Response(Bun.file(quickjsFile()));
-			if (path === '/game')
-				return new Response(Bun.file(`${home}game.${manifest.runs === 'wasm' ? 'wasm' : 'js'}`));
+			if (path === '/game') return new Response(module);
 			if (/^\/assets\/materials\/[\w-]+\.bin$/.test(path))
 				return new Response(Bun.file(ROOT + path.slice(1)));
 			return new Response(page, { headers: { 'content-type': 'text/html' } });

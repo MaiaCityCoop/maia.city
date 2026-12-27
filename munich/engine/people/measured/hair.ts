@@ -33,13 +33,22 @@ const FIELD = 0.12;
 /** What hangs is a curtain. */
 const CURTAIN = 1;
 
-type Grade = { most: number; steps: number; sides: number; rows: number };
+type Grade = {
+	most: number;
+	steps: number;
+	sides: number;
+	rows: number;
+	/** 0 to 1: how far the closed layer takes over the shape from the tufts on it. */
+	fills: number;
+};
 /** What a cut may cost in triangles, nearer than 3 m, to 10 m and to 25 m, and how it is spent. */
 const gradeFor = (cut: Cut, fine: Fine): Grade => {
-	if (fine === 'closest') return { most: 4900, steps: cut.steps, sides: 40, rows: 7 };
+	if (fine === 'closest') return { most: 3900, steps: cut.steps, sides: 40, rows: 7, fills: 0 };
 	const least = fine && !cut.rings ? 3 : 2;
 	const steps = Math.max(Math.round(cut.steps * (fine ? 0.6 : 0.4)), least);
-	return fine ? { most: 980, steps, sides: 18, rows: 5 } : { most: 196, steps, sides: 10, rows: 3 };
+	return fine
+		? { most: 800, steps, sides: 18, rows: 5, fills: 0.55 }
+		: { most: 160, steps, sides: 10, rows: 3, fills: 0.85 };
 };
 
 /** Where tufts grow: evenly strewn over the scalp, each with a depth and a breadth of its own. */
@@ -84,7 +93,7 @@ function edgeRoots(cut: Cut, skull: Skull): Root[] {
 		const wanted = 0.5 + (0.003 + 0.016 * r(2)) / FIELD;
 		if (cut.to && i % 2) {
 			// At the temples that line runs down, so there they are strewn by their height.
-			up = mix(0.02, 0.72, r(5));
+			up = mix(0.02, cut.fringe ? 0.4 : 0.72, r(5));
 			const side = i % 4 > 1 ? 1 : -1;
 			round = 0.3 * side;
 			while (Math.abs(round) < 1.6 && skull.field(toward(round, up)) < wanted)
@@ -119,10 +128,25 @@ function partRoots(cut: Cut): Root[] {
 		return {
 			way,
 			id: (i * 11 + 5) % IDS,
-			depth: 0.55 + 0.35 * r(3),
+			depth: (cut.to ? 0.35 : 0.55) + 0.35 * r(3),
 			inside: 0.03,
-			starts: i >= many ? 0 : cut.to ? 0.08 : 0.05,
-			wide: cut.wide * (0.5 + 0.3 * r(4))
+			starts: i >= many ? 0 : 0.05,
+			wide: cut.wide * ((cut.to ? 0.36 : 0.5) + 0.26 * r(4))
+		};
+	});
+}
+
+/** A fringe is a row of its own, side by side from temple to temple. */
+function fringeRoots(cut: Cut): Root[] {
+	if (!cut.fringe || !cut.to) return [];
+	return Array.from({ length: 34 }, (_, i) => {
+		const r = (salt: number) => chance(i + 1900, salt);
+		return {
+			way: toward((((i * 13) % 34) / 33 - 0.5) * 1.7 + 0.05 * (r(1) - 0.5), mix(0.78, 1.02, r(2))),
+			id: (i * 17 + 9) % IDS,
+			depth: 0.5 + 0.4 * r(3),
+			inside: 0.03,
+			wide: cut.wide * (0.7 + 0.35 * r(4))
 		};
 	});
 }
@@ -139,7 +163,7 @@ function burnRoots(cut: Cut): Root[] {
 }
 
 /** The under layer: closed, darker, from the line where hair begins up to the crown. */
-function under(s: Shape, cut: Cut, skull: Skull, { sides, rows }: Grade): void {
+function under(s: Shape, cut: Cut, skull: Skull, { sides, rows, fills }: Grade): void {
 	const flow = FLOWS[cut.flow];
 	// 3 is curled; from 4 on it is combed from a parting, on the left, in the middle or on the right.
 	const side = cut.rings ? 3 : cut.part === undefined ? 1 : Math.sign(cut.part) + 5;
@@ -164,14 +188,20 @@ function under(s: Shape, cut: Cut, skull: Skull, { sides, rows }: Grade): void {
 							cut.to ? 0.075 : 0.035,
 							Math.hypot(on[0] - cut.part, Math.max(on[2] - 0.06, 0)) + (1 - soft(0.2, 0.7, n[1]))
 						);
-			const much = (cut.to ? 0.55 : cut.rings ? 0.7 : 0.28) * layered(cut, on);
+			const much = mix(cut.to ? 0.55 : cut.rings ? 0.7 : 0.28, 0.95, fills) * layered(cut, on);
 			const high = much * height(cut, on, n) * part;
 			const p = plus(on, n, mix(0.0003, 0.0012, part) + high * soft(0.004, 0.045, inside));
 			const out = unit(plus(n, way, 0.6));
 			const comb = combed(cut, on, n, Math.sign(on[0] - (cut.part ?? 0)) || 1);
 			return {
 				...{ p, n: out, paint: s.paint, hold: hangs(p), mark },
-				...{ shade: mix(0.95, cut.to ? 0.68 : cut.rings ? 0.55 : 0.8, soft(0.004, 0.03, inside)) },
+				...{
+					shade: mix(
+						0.95,
+						mix(cut.to ? 0.68 : cut.rings ? 0.55 : 0.8, 0.95, fills),
+						soft(0.004, 0.03, inside)
+					)
+				},
 				told: told(comb, out, 0, Math.min(inside / 0.03, 1))
 			};
 		});
@@ -192,7 +222,7 @@ function curtain(
 	s: Shape,
 	cut: Cut,
 	skull: Skull,
-	{ sides, rows }: Grade,
+	{ sides, rows, fills }: Grade,
 	isFringe: boolean
 ): void {
 	const many = Math.round(sides * (isFringe ? 0.36 : 0.7));
@@ -204,12 +234,18 @@ function curtain(
 		const round = mix(from, to, t);
 		let up = isFringe ? 0.86 : 0.75;
 		if (!isFringe) while (up > 0 && skull.field(toward(round, up - 0.05)) > 0.62) up -= 0.05;
-		const root = { way: toward(round, up), id: 0, depth: 0.5, wide: 0, inside: 0.02 };
-		const edge = Math.min(t, 1 - t) * many * 0.55;
+		const root = {
+			way: toward(round, up),
+			id: 0,
+			depth: mix(0.5, 0.85, fills),
+			wide: 0,
+			inside: 0.02
+		};
+		const edge = Math.min(t, 1 - t) * many * mix(0.55, 1.3, fills);
 		return path(plain, skull, root, steps).map(({ p, n }, k) => {
 			const out = unit(plus(n, unit([p[0], 0, p[2]]), 0.5));
 			const full = Math.min(edge, (1 - k / steps) * steps * 0.5, 1);
-			return { p, n: out, full, paint: s.paint, hold: hangs(p), shade: 0.62 };
+			return { p, n: out, full, paint: s.paint, hold: hangs(p), shade: mix(0.62, 0.92, fills) };
 		});
 	});
 	for (let i = 0; i < many; i++)
@@ -251,12 +287,17 @@ export function measuredHairOf(file: PeopleFile, name: string, fine: Fine): Shap
 	if (cut.tie?.tail) tail(s, cut, skull, fine);
 	if (cut.tie?.knot) knot(s, cut, fine);
 	// Tufts get what is left; fewer of them are broader, so that the head stays as full.
-	const all = [
-		...roots(cut, skull),
-		...edgeRoots(cut, skull),
-		...partRoots(cut),
-		...burnRoots(cut)
-	];
+	const fringe = [...fringeRoots(cut), ...burnRoots(cut)];
+	const lines = [...edgeRoots(cut, skull), ...partRoots(cut)];
+	// From afar one does not see where single tufts begin.
+	const seen = lines.filter((_, i) => !grade.fills || (i % 4 === 0 && !cut.rings));
+	const all = [...roots(cut, skull), ...seen, ...fringe].map((root) => ({
+		...root,
+		// Curls stay sunk in it, or each would be a ring of its own.
+		depth: cut.rings
+			? root.depth * (1 - 0.6 * grade.fills)
+			: mix(root.depth, 0.95, grade.fills * 0.6)
+	}));
 	const left = Math.floor((grade.most - s.corners.length / 3) / (grade.steps * 2));
 	const kept = Math.min(left / all.length, 1);
 	const wider = Math.min(kept ** -0.5, 2.6) * (fine === 'closest' ? 1 : 0.95);

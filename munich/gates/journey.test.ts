@@ -132,12 +132,16 @@ describe('the traffic, open to whoever walks', () => {
 });
 
 describe('the rivers', () => {
+	/** The second the city has come to. One walks after the other: to put the clock back for each of
+	 * them would mean driving all the traffic of the first twenty minutes once more. */
+	let now = START;
+
 	test('take nobody in, and every bridge carries one across', () => {
 		const { town } = whole;
 		const { space } = town;
 		for (const { name, from, to } of DECKS) {
 			if (name === 'Wehrsteg') continue;
-			const go = new Crossing(whole, START, { x: from[0], y: 0, z: from[1], yaw: 0 }).go;
+			const go = new Crossing(whole, now, { x: from[0], y: 0, z: from[1], yaw: 0 }).go;
 			const w = go.t.m.walker;
 			w.y = w.soft = space.floor(from[0], space.height(...from), from[1]);
 			const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -152,6 +156,7 @@ describe('the rivers', () => {
 				long / 4 + 8,
 				{ ahead: 1, fast: 1 }
 			);
+			now = go.time;
 			expect([name, Math.hypot(w.x - to[0], w.z - to[1]) < 6, low < 0.6]).toEqual([
 				name,
 				true,
@@ -172,9 +177,10 @@ describe('the rivers', () => {
 				const y = space.height(x, z);
 				if (inRiver(x, z) || !space.free(x, y, z, 0.3, 1.8)) continue;
 				ran++;
-				const go = new Crossing(whole, START, { x, y, z, yaw: (k / 40) * 7 }).go;
+				const go = new Crossing(whole, now, { x, y, z, yaw: (k / 40) * 7 }).go;
 				const w = go.t.m.walker;
 				go.until(() => inRiver(w.x, w.z), 25, { ahead: 1, fast: 1, turn: 0.004 });
+				now = go.time;
 				expect([k, inRiver(w.x, w.z)]).toEqual([k, false]);
 			}
 			expect(ran).toBeGreaterThan(5);

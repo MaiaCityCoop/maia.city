@@ -263,7 +263,9 @@ function arms(body: Body, doing: Doing, scale: number, dt: number): void {
 		const held = hand.does !== 'hang' && hand.id === grasp.id;
 		const own = grasp.does === 'wave' || grasp.does === 'thumb' || grasp.does === 'hang';
 		const gap = ask.at.distanceTo(ask.shoulder);
-		const can = own || gap < (held ? FAR : NEAR);
+		// Whoever sits bows to what is a little too far, a rider to the bars.
+		const bow = sit > 0.5 ? BOWS - body.bows : 0;
+		const can = own || gap < (held ? FAR : NEAR) + bow;
 		if (can && !own && sit > 0.5) short = Math.max(short, gap - EASY);
 		const does = can ? grasp.does : 'hang';
 		if (does !== hand.does || (does !== 'hang' && grasp.id !== hand.id)) {

@@ -39,7 +39,7 @@ vec3 bagPrint(vec3 paper, vec3 r) {
 	return mix(paper, dye, 0.9 * ink);
 }
 /** What is sewn, woven or printed: only on shirts and dresses, not under a coat. */
-vec3 patterned(vec3 cloth, vec3 r) {
+vec3 patterned(vec3 cloth, vec3 r, vec3 dyed) {
 	float kind = fract(vSeed * 13.7);
 	bool arm = sleeveHere();
 	bool woman = vCode % 2 == 1, dress = (vCode / 2) % 2 == 1;
@@ -49,7 +49,8 @@ vec3 patterned(vec3 cloth, vec3 r) {
 	float large = dress ? mix(0.62, 1.15, fract(vSeed * 6.7)) : 1.25;
 	if (dress) kind = kind < 0.42 ? 0.2 : kind < 0.54 ? 0.05 : 0.99;
 	else if (!woman && kind > 0.19 && kind < 0.27) kind = 0.3;
-	float white = step(0.25, dot(cloth, vec3(0.33)));
+	// By its dye, not by the shade of a seam, or that would have dashes of the other colour.
+	float white = step(0.25, dot(dyed, vec3(0.33)));
 	vec3 other = mix(vec3(0.62, 0.61, 0.58), vec3(0.035, 0.045, 0.08), white);
 	if (kind < 0.07) {
 		// Rings: narrow dark on white, or the other way round.
@@ -227,9 +228,10 @@ vec3 topPaint(vec3 cloth, vec3 r, float px, bool open) {
 	bool arm = sleeveHere(), quilt = (vCode / 32) % 2 == 1;
 	bool gown = (vCode / 2) % 2 == 1, woman = vCode % 2 == 1;
 	float near = 1.0 - smoothstep(0.004, 0.012, px);
+	vec3 dyed = cloth;
 	cloth = quilt ? quilted(cloth, r, near) : sewn(cloth, r, near, arm);
 	if (vLimb.z > 0.5) {
-		cloth = patterned(cloth, r);
+		cloth = patterned(cloth, r, dyed);
 		if (arm) {
 			bool short_ = (vCode / 8) % 2 == 1;
 			cloth = short_ ? hemmed(cloth, r.y - (woman ? 1.29 : 1.235), r.z + r.x, near) : cuffed(cloth, r, near);

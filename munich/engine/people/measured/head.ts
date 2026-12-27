@@ -95,7 +95,7 @@ function plainly({ points, normals, fields }: Skin, coarsest: boolean): void {
 		if (coarsest && ear[i]! < 0.5) shade[i] = Math.max(seen, 0.82);
 		const isRim = lip[i]! > 0.2 && seen < 0.76;
 		if (isRim && !coarsest) shade[i] = Math.max(seen, 0.62);
-		if (isRim || (coarsest && lash[i]! > 0.5))
+		if (isRim || lash[i]! > 0.5)
 			normals.set(unit([Math.sign(points[i * 3]!) * 0.35, 0.05, -1]), i * 3);
 	}
 }

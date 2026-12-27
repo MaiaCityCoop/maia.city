@@ -101,7 +101,7 @@ function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spe
 		whole: wholeBody(kind),
 		rows: withPit(rowsOf(cut, fine, spec), fine),
 		broad: (y) => Math.min(0.13 * soft(1.3, 1.4, y), Math.max((1.56 - y) / 0.95, 0)),
-		sides: close ? (gown ? 34 : 32) : fine ? (gown ? 20 : 16) : 10,
+		sides: close ? (gown ? 32 : 30) : fine ? (gown ? 20 : 16) : 9,
 		axis: (y) => [0, 0.004 + 0.018 * soft(1.4, 1.5, y)],
 		tilt: (y, front) => -spec.drop * soft(1.36, spec.neck, y) * scoop(front, gown ? 0.45 : 0.8),
 		ease: (y) =>
@@ -113,8 +113,8 @@ function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spe
 			// Between few corners the blades and the skin of the nape would come through.
 			(close ? 0 : (fine ? 0.002 : 0.009) * soft(1.25, 1.36, y) * soft(1.5, 1.46, y)) +
 			// Over the hips it has room for what is worn under it.
-			(skirted ? 0 : 0.005 * soft(1.02, 0.9, y)) +
-			(close ? 0 : fine ? 0.006 : 0.018) * soft(1.02, 0.9, y) +
+			(skirted ? 0 : (cut === 'shirt' ? 0.005 : 0.013) * soft(1.02, 0.9, y)) +
+			(close ? 0 : fine ? 0.007 * soft(1.02, 0.9, y) : 0.028 * soft(1.07, 0.96, y)) +
 			(worn === 'tucked' ? 0.013 * bump((y - 1.045) / 0.04) - 0.006 * soft(1.01, 0.99, y) : 0),
 		taut: cut === 'puffer' ? 0 : 0.9,
 		hang: (y) => (y > 1.33 ? 9 : y < 0.97 ? (SWING[cut] ?? air.hang) : air.hang),
@@ -126,7 +126,7 @@ function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spe
 			y > 1.33
 				? 0.3
 				: 0.172 + air.waist + 0.25 * Math.abs(way[2]) ** 3 + (skirted || y < 1 ? 0.2 : 0),
-		hold: skirted ? skirtHold : hipHold(cut === 'shirt' ? 1 : 0.6),
+		hold: skirted ? skirtHold : hipHold(cut === 'shirt' ? 1 : 0.8),
 		melts: 1.33
 	};
 }
@@ -138,17 +138,21 @@ function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spe
 const hipHold =
 	(much: number) =>
 	(p: V3): Hold => {
-		if (p[1] > 0.97) return trunkHold(p);
+		if (p[1] > 1.005) return trunkHold(p);
 		const [hips, thigh, share] = seatHold(p);
 		const front = p[2] < 0 ? much : (1 + much) / 2;
-		return [hips, thigh, share * soft(0.975, 0.935, p[1]) * front];
+		// Before the belly the hem rises over a hand's breadth, or it has a point in the middle.
+		const x = Math.abs(p[0]);
+		const middle =
+			1 + (soft(0, 0.105, x) / Math.max(soft(0, 0.055, x), 0.01) - 1) * soft(0, -0.05, p[2]);
+		return [hips, thigh, share * soft(1.03, 0.98, p[1]) * front * middle];
 	};
 
-/** Rows at the armpit in place of those next to them, where a top is near enough to be cut there. */
+/** Rows at the armpit in place of those next to them, so that the holes for the arms end sharp. */
 function withPit(rows: readonly number[], fine: Fine): number[] {
-	if (!fine) return [...rows, 1.36].sort((a, b) => a - b);
 	const [low, high] = PIT_ROWS;
-	const others = rows.filter((y) => y < low - 0.012 || y > high + 0.012);
+	const free = fine ? 0.012 : 0.04;
+	const others = rows.filter((y) => y < low - free || y > high + free);
 	return [...others, low, high].sort((a, b) => a - b);
 }
 
@@ -162,11 +166,18 @@ export function measuredTrunk(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: 
 	const lay = layOf(kind, cut, fine, sex, worn, spec);
 	const rings = wrap(lay);
 	const [low, top] = [rings[0]!, rings[rings.length - 1]!];
-	const under = hem(low, cut === 'puffer' ? 0.02 : 0.005, 0.05, true, -(SWING[cut] ?? 0));
+	// What is turned in moves as the cloth before it does, or it comes out in a step.
+	const under = hem(
+		low,
+		cut === 'puffer' ? 0.02 : close ? 0.005 : 0.008,
+		close ? 0.035 : 0.03,
+		true,
+		-(SWING[cut] ?? 0)
+	).map((ring) => ({ ...ring, holds: ring.points.map((p) => lay.hold!(p)) }));
 	const neck = hem(top, 0.004, 0.02, false, spec.collar ? 0 : 0.35);
 	if (close) s.loft([under[1]!, under[0]!, ...rings, ...neck]);
 	else s.loft(fine ? [under[1]!, ...rings, neck[1]!] : [...(skirted ? [under[1]!] : []), ...rings]);
-	openArms(s, 0, sex, lay.field as ReturnType<typeof body>, skirted);
+	openArms(s, sex, lay.field as ReturnType<typeof body>);
 	const [around, high] = neckOf(cut, worn) ?? [null, 0];
 	const gap = open ? 0.07 : 0.035;
 	if (around === 'collar') collarOn(s, rings, high, fine, gap);

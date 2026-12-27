@@ -165,7 +165,8 @@ export class Pull {
 		return onOwn(way, [ahead.run(n, i), v], [u, 0], n * STEP);
 	}
 
-	private stands(
+	/** The stop at the end of a way, or null where it cannot stay or not go on. */
+	stands(
 		way: Own[],
 		i: number,
 		halt: Halt,

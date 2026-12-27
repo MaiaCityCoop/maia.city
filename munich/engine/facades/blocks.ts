@@ -7,6 +7,7 @@ import { weathered } from '../surface';
 import { shell } from '../yards/gate/shell';
 import { waysIn } from '../yards/plan';
 import { bodies, cellOf } from './bodies';
+import { crestOf } from './crest';
 import { type Baked, readHouses, type House } from './houses';
 import { roofs } from './roofs';
 import { roofscape } from './roofscape';
@@ -17,7 +18,10 @@ export const LINEAR = 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.2));';
 
 /** Walls and roofs of some houses, one pile per part of the city. */
 function piles(houses: House[], baked: Baked): Soup[] {
-	const walls = houses.map((h) => ({ ...h, at: { ...h.at, to: h.at.from } }));
+	const walls = houses.map((h) => ({
+		...{ ...h, at: { ...h.at, to: h.at.from } },
+		crest: crestOf(h, baked)
+	}));
 	const out = bodies(walls, baked);
 	for (const h of houses) roofs(out.get(cellOf(h))!, h, baked);
 	const by = new Map(houses.map((h) => [h.i, h]));

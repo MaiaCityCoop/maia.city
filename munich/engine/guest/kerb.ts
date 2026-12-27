@@ -18,8 +18,10 @@ const HALT = 14;
 /** Metres between the car and the kerb stone, and to a tram that passes. */
 const KERB = 0.2;
 const TRAIN = 0.55;
-/** Metres from which somebody at the kerb is seen to mean this lane. */
+/** Metres from which somebody is seen to mean this lane; where the kerb is further off than usual,
+ * whoever stands no more than this far behind its stone. */
 const REACH = 5.9;
+const EDGE = 1.4;
 /** Metres from which a parked car matters; the squares they are sorted into, and their numbers. */
 const FAR = 12;
 const CELL = 16;
@@ -39,7 +41,7 @@ const other = slab();
 
 export class Kerb {
 	private readonly rails = new Near();
-	private readonly lanes = new Near();
+	private readonly lanes = new Near(REACH + EDGE);
 	private readonly middles = new Map<number, Pt[]>();
 	private readonly widths = new Map<number, number>();
 	/** The parked cars that reach into each square of the city. */
@@ -85,12 +87,13 @@ export class Kerb {
 	/** The lane at the kerb beside somebody on the pavement, and how far along it they stand. */
 	beside(x: number, z: number, use: number): { path: number; s: number; far: number } | null {
 		let best: { path: number; s: number; far: number } | null = null;
-		for (const q of this.lanes.around(x, z, REACH)) {
+		for (const q of this.lanes.around(x, z, REACH + EDGE)) {
 			if (!outer(this.plan.net.lanes[q.path]!, use)) continue;
 			const [dx, dz] = [x - q.x, z - q.z];
 			const right = dx * -q.dz + dz * q.dx;
 			const ahead = dx * q.dx + dz * q.dz;
 			if (right < 0.8 || Math.abs(ahead) > 1.2 || (best && right >= best.far)) continue;
+			if (right > REACH && right > this.room(q.path, q.s) + EDGE) continue;
 			best = { path: q.path, s: q.s + ahead, far: right };
 		}
 		return best;

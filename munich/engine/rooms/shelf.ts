@@ -5,6 +5,9 @@ import type { Room } from './contract';
 import { READY } from './ready';
 import type { LightMeta, LightFile } from './store';
 
+/** Addresses of the files by the rooms' names: `asamkirche`. */
+export type Addresses = Record<string, string>;
+
 export class Shelf {
 	private readonly taken = new Map<string, Promise<LightFile | null>>();
 

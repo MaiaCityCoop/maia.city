@@ -19,6 +19,7 @@ import {
 	WebGLRenderTarget
 } from 'three';
 import { carry } from './carry';
+import { once } from './once';
 import type { Work } from './queue';
 import { slim } from './slim';
 
@@ -167,7 +168,10 @@ export class Ahead {
 			// Some lie on the card already, such as the leaves the far trees were painted from. Their
 			// place there has a size, which a smaller one would not fill, so they begin anew.
 			const { __webglInit: there } = this.renderer.properties.get(texture) as Loaded;
-			if (there && texture.image !== large) texture.dispose();
+			if (texture.image === large) continue;
+			if (there) texture.dispose();
+			// Nobody but the card asks for the smaller one: the page need not keep it as well.
+			if (!(texture as { isCanvasTexture?: boolean }).isCanvasTexture) once(texture);
 		}
 	}
 

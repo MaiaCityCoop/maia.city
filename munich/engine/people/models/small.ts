@@ -5,14 +5,7 @@ import { type Cut, type Legwear, PAINT, type Sleeves } from './body';
 import type { Sex } from './grow/anatomy';
 import type { Hair } from './head';
 import { isMeasured } from '../measured';
-import {
-	type Cropped,
-	smallLocks,
-	smallLower,
-	smallSkull,
-	smallSleeves,
-	smallTop
-} from '../measured/small';
+import { smallLocks, smallLower, smallSkull, smallSleeves, smallTop } from '../measured/small';
 import { type Hold, oval, type Ring, Shape } from './shape';
 
 type Band = readonly [y: number, wide: number, deep: number, up: number];
@@ -32,8 +25,8 @@ const TRUNKS: Record<Cut, Band[]> = {
 	puffer: TRUNK.map(([y, w, d, up]): Band => [y, w * 1.1, d * 1.22, up])
 };
 
-export function smallTrunk(cut: Cut, sex: Sex = 'man'): Shape {
-	if (isMeasured()) return smallTop(cut, sex);
+export function smallTrunk(cut: Cut, sex: Sex = 'man', hem?: number): Shape {
+	if (isMeasured()) return smallTop(cut, sex, hem);
 	return new Shape().with(PAINT.top).loft(
 		TRUNKS[cut].map(([y, wide, deep, up]) => ({
 			points: oval([0, y, 0.004], wide, deep, 5, 2.3),
@@ -112,8 +105,9 @@ export function smallHead(): Shape {
 }
 
 /** A cap of hair, open at the face; long hair hangs to the collar behind. */
-export function smallHair(kind: Hair, cropped: Cropped = ''): Shape {
-	if (isMeasured()) return smallLocks(kind, cropped);
+/** `style`, `lowest` and `back` are for the measured heads: its name, its lowest point, how far out. */
+export function smallHair(kind: Hair, style = '', lowest = 1.5, back = 0.11): Shape {
+	if (isMeasured()) return smallLocks(kind, style, lowest, back);
 	const hat = kind === 'beanie' || kind === 'cap' || kind === 'sunhat';
 	const s = new Shape().with(
 		hat ? PAINT.accent : kind === 'hood' ? PAINT.top : PAINT.hair,

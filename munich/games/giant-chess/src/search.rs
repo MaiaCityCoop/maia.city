@@ -271,7 +271,13 @@ impl Search {
             PAWN => self.pawn(s, file, rank, white, heavy),
             KNIGHT => middle * 9 - 30,
             BISHOP => middle * 4 - 8 - if rank == 0 { 10 } else { 0 },
-            ROOK => if rank == 6 { 22 } else { (3 - near(file)) * 3 },
+            ROOK => {
+                if rank == 6 {
+                    22
+                } else {
+                    (3 - near(file)) * 3
+                }
+            }
             QUEEN => middle * 2 - if rank > 1 && heavy > 5200 { 12 } else { 0 },
             _ if heavy < 2600 => middle * 9,
             _ => match (rank, file) {

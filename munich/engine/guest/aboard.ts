@@ -18,6 +18,8 @@ const ELBOW = 0.24;
 const SIDLE = 1.6;
 /** Metres from which a hand reaches a pole. */
 const GRIP = 0.7;
+/** The step somebody who has just got in makes to such a pole, metres. */
+const SHUFFLE = 0.4;
 /** A comfortable walk inside, m/s. */
 const PACE = 1.2;
 /** How far a body gives way to each m/s²: sitting, holding on, standing free. */
@@ -92,6 +94,20 @@ export function open(ride: Offer, body: number, door: number, time: number): boo
 
 const eyeOf = (place: Place | undefined): number => place?.eye ?? (place?.sit ? SITTING : EYE);
 
+/** Whoever stays standing behind a door stops where a hand reaches a pole beside it, if that is no
+ * more than a short step further. */
+function besidePole({ seats }: Room, left: number, ahead: number): number {
+	let by = SHUFFLE;
+	for (const { at, holds } of seats) {
+		if (!holds) continue;
+		const [aside, off] = [at[0] - left, at[2] - ahead];
+		const arm = Math.sqrt(Math.max((GRIP - 0.05) ** 2 - aside * aside, 0));
+		const more = Math.max(Math.abs(off) - arm, 0) * Math.sign(off);
+		if (Math.abs(more) < Math.abs(by)) by = more;
+	}
+	return by === SHUFFLE ? ahead : ahead + by;
+}
+
 /** Where the head of somebody is once they are inside. */
 function arrived(room: Room, door: Way, yaw: number, out: Head): Head {
 	const to = door.to === undefined ? undefined : room.seats[door.to];
@@ -99,7 +115,9 @@ function arrived(room: Room, door: Way, yaw: number, out: Head): Head {
 	out.left = to ? to.at[0] : clamp(door.at[0], -half, half);
 	// A door may lie beyond the end of the floor, beside the driver.
 	const { back, front } = room.floor;
-	out.ahead = to ? to.at[2] : clamp(door.at[2], back + MARGIN, front - MARGIN);
+	out.ahead = to
+		? to.at[2]
+		: clamp(besidePole(room, out.left, door.at[2]), back + MARGIN, front - MARGIN);
 	out.up = (to ? to.at[1] : room.floor.up) + eyeOf(to);
 	out.yaw = to ? -to.face : yaw;
 	out.pitch = to ? -0.05 : 0;

@@ -7,7 +7,7 @@ import { box, cornice, gable, ledge } from '../kit/shapes';
 import { dim, LEAD, type Skin, skin } from '../kit/skins';
 import type { Famous } from '.';
 import { head, ledges, longFront, PLASTER, STONE } from './akademie-front';
-import { type Gate, type Hole, mouthsOn, oblong, pierced, run } from './kit-neuhauser';
+import { type Gate, type Hole, lidAround, mouthsOn, oblong, pierced, run } from './kit-neuhauser';
 
 const FRONT: [V2, V2] = [
 	[-457.4, -153.7],
@@ -192,6 +192,24 @@ function bump(c: Clay, pitch: number, tiles: Skin): void {
 	);
 }
 
+/** The two ends a neighbour's house was meant to hide, and the ledge between walls and roofs. */
+function ends(c: Clay): void {
+	const [south, north, yard] = WALLS;
+	const open: [V2, V2][] = [
+		[[52.6, 0], south![0]!],
+		[south!.at(-1)!, north![0]!]
+	];
+	for (const [a, b] of open)
+		c.along(a, b, 0, (w) => pierced(c, oblong(0, -2, w, EAVES), [], PLASTER));
+	const street: V2[] = [
+		[-18.1, 24.4],
+		[0, 24.4],
+		[0, 0],
+		[52.6, 0]
+	];
+	lidAround(c, [...street, ...south!, ...north!], [yard!.slice(1)], EAVES, BROWN);
+}
+
 function roofs(c: Clay): void {
 	for (const { line, wide, tiles, hips = [0, 0] } of WINGS)
 		c.along(...line, 0, (l) => {
@@ -243,6 +261,7 @@ export const akademie: Famous = {
 						const a = line[i]!;
 						c.along(a, b, 0, (l) => plain(c, l, mouthsOn(GATES, a, b, y)));
 					});
+				ends(c);
 				roofs(c);
 			});
 		}

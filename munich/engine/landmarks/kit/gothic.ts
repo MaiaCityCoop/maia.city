@@ -25,6 +25,15 @@ export function arches(
 	}
 	foot.push([x1, y]);
 	sheet(c, [...foot, [x1, y + h], [x0, y + h]], [], skin, proud);
+	c.flat(
+		[
+			[x0, y + h, proud],
+			[x1, y + h, proud],
+			[x1, y + h, 0],
+			[x0, y + h, 0]
+		],
+		skin
+	);
 	// The undersides, which catch the shadow that makes the frieze readable.
 	for (let i = 0; i + 1 < foot.length; i++) {
 		const [a, b] = [foot[i]!, foot[i + 1]!];

@@ -102,7 +102,7 @@ export const trains: Family<Train> = {
 		grown: 'all',
 		from: 'length, half the cut, floor, ceiling, windows, doors, cab, slant of the face and ten stuffs (engine/under/trains/makes.ts); in the city line and goal come from the baked timetable',
 		lacks:
-			'a carriage is what its make says, and every seed gives the same; the board is written with the browser’s own typeface and names no line at the depot; shown in daylight, because the tunnels’ light is baked with a station; no train runs above ground yet',
+			'a carriage is what its make says, and every seed gives the same; the board is written with the browser’s own typeface and names no line at the depot; shown in daylight, because the tunnels’ light is baked with a station',
 		alike: true
 	},
 	says: 'In: metres from the rails up and from the middle outwards; ten stuffs as linear colour, roughness, metal. Out: one carriage, body and panes. A plug changes every carriage of its make.',

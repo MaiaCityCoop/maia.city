@@ -11,7 +11,7 @@ import { yardSounds } from '../yards/life/sound';
 import { crowdAt, SCENES } from './crowd';
 import { farPeople, footShadows, Shown } from './far';
 import { halos, LampLight } from './lamplight';
-import { Library, table } from './library';
+import { Library, SHELF, table } from './library';
 import { bakePoses, ROWS, WIDTH } from './motion/clips';
 import { Near, wear } from './near';
 import { pictureNumber, takePictures } from './pictures';
@@ -30,7 +30,7 @@ export const buildPeople: Build = (kit) => {
 	const seated = new Guests(people, kit.scene);
 	const courtesy = new Courtesy(people, town);
 	const standing = new Standing([...street, ...yards.people], kit.height);
-	const library = new Library();
+	const library = new Library(SHELF);
 	const wardrobe = new Wardrobe(library);
 	const dress = (season: Season) => {
 		const looks = list.map((p) => lookOf(p, season));
@@ -53,6 +53,7 @@ export const buildPeople: Build = (kit) => {
 		uEye: { value: new Vector3() }
 	};
 	const things = new Things([...placed, ...yards.things], library, floor, kit.height, uniforms);
+	floor.rest();
 	uniforms.uLibrary!.value = library.texture();
 	const pictures = takePictures(kit.renderer, library, wardrobe, uniforms);
 	const near = new Near(people, library, dress('summer'), uniforms, wardrobe.id('umbrella'));
@@ -96,6 +97,7 @@ export const buildPeople: Build = (kit) => {
 			pictures.dispose();
 			people.dispose();
 			poses.dispose();
+			uniforms.uLibrary!.value.dispose();
 		}
 	};
 	return part;

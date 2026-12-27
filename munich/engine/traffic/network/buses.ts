@@ -175,6 +175,21 @@ export function busReach(net: Net): (path: number) => number {
 	return (path) => ((net.lanes[path] ?? net.links[path - lanes])?.use === BIKE ? 1.85 : 2.36);
 }
 
+/** Metres that the nose of a bus swings out where it turns: whoever waits there keeps back. */
+const SWING = 2;
+
+/** Leaves the noses of turning buses their room on the ways across the junctions. */
+export function swung(met: Contact[], paths: Paths, busBase: number, lanes: number): Contact[] {
+	const [a, b]: Spot[] = [0, 0].map(() => ({ x: 0, y: 0, z: 0, dx: 0, dz: 0 }));
+	for (const c of met) {
+		if (c.same || c.path < lanes) continue;
+		paths.at(busBase + c.route, Math.max(c.t0 - 4, 0), a!);
+		paths.at(busBase + c.route, c.t1 + 4, b!);
+		if (a!.dx * b!.dx + a!.dz * b!.dz < 0.9) c.p0 = Math.max(c.p0 - SWING, 0);
+	}
+	return met;
+}
+
 /** The lights a bus meets: where it stops for them, and which turn of the junction is its own. */
 export function gatesFor({
 	net,

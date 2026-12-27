@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { buildFrom, HEAVIER, MEAN_WEIGHT, packed, PLAIN } from '../engine/people/build';
 import { type Figure, figureOf } from '../engine/people/figure';
-import { HEADS } from '../engine/people/measured';
+import { HEADS, isMeasured } from '../engine/people/measured';
 import { B, JOINT, moved, solve } from '../engine/people/motion/bones';
 import { clip, idleOf } from '../engine/people/motion/clips';
 import { IDLE } from '../engine/people/motion/idle';
@@ -11,6 +11,7 @@ import { STANCES } from '../engine/people/motion/stances';
 import { chance } from '../engine/people/random';
 import { someone } from '../engine/people/crowd';
 import { PICTURES } from '../engine/people/pictures';
+import { MODELS } from '../engine/people/pieces';
 import { type Look, lookOf } from '../engine/people/wardrobe';
 
 const crowd = (woman: boolean, child: boolean, age?: number): Figure[] =>
@@ -151,4 +152,32 @@ test('from far away men, women and children still look like themselves', () => {
 			}
 	for (const name of ['shirt', 'shirtMan', 'jacket', 'jacketWoman', 'shortsWoman', 'child'])
 		expect([...seen]).toContain(name);
+});
+
+/** The least and the most of x, y and z over all corners of a model. */
+function box(data: Float32Array): number[] {
+	const all = [2, 2, 2, -2, -2, -2];
+	for (let i = 0; i < data.length; i += 8)
+		if (data[i + 1])
+			for (let k = 0; k < 3; k++) {
+				all[k] = Math.min(all[k]!, data[i + k]!);
+				all[k + 3] = Math.max(all[k + 3]!, data[i + k]!);
+			}
+	return all;
+}
+
+test('nobody changes shape where the models of 24 metres and more take over', () => {
+	// The grown body was never this strict: its small shirts hang over the belt of tucked ones.
+	const most = isMeasured() ? 0.055 : 0.19;
+	for (const { name, make, small } of MODELS) {
+		if (!small) continue;
+		const [near, far] = [make(false), small()];
+		expect(far.triangles, name).toBeLessThanOrEqual(120);
+		if (!near.triangles || !/^(jacket|shirt|coat|dress|puffer|midi|long|thick|short)/.test(name))
+			continue;
+		const [a, b] = [box(near.data), box(far.data)];
+		// Not the top: the trunk ends in the collar, sleeves inside the shoulder.
+		for (const k of [0, 1, 2, 3, 5])
+			expect(Math.abs(a[k]! - b[k]!), `${name} ${k}`).toBeLessThan(most);
+	}
 });

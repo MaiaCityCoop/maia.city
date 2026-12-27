@@ -1,10 +1,12 @@
 // What stands on a roof as a plain box: chimneys in groups, lift houses, air plants, domes of glass,
 // rows of solar panels, wooden terraces. The old town models them into its crowns, the rest of the
 // city draws them as copies of one box (roofscape.ts).
+import football from '../../games/rooftop-football/manifest.json';
 import type { Spot } from './frame';
 import { pick, type House } from './houses';
 import type { Rooftop } from './rooftop';
 
+const PITCH = football.place.at as [number, number];
 export type Matter = 'brick' | 'plaster' | 'metal' | 'panel' | 'dome' | 'wood';
 export type Thing = {
 	matter: Matter;
@@ -220,7 +222,8 @@ export function topOf(h: House, roof: Rooftop, size: number): Thing[] {
 
 /** Everything on a flat roof of more than a hundred square metres. */
 export function decksOn(h: House, roof: Rooftop, size: number): Thing[] {
-	if (size < 110) return [];
+	// On one of them there is a pitch, and nothing else (games/rooftop-football/roof).
+	if (size < 110 || roof.at(...PITCH) !== null) return [];
 	const plot = plotOf(h);
 	const deck = new Deck(roof, h.base + h.eaves + Math.min(roof.low, 0), plot.along);
 	if (size > (h.core ? 110 : 240)) plants(deck, h, plot, size);

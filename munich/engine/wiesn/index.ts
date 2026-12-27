@@ -31,6 +31,8 @@ import { OwnMug } from './visit/mug';
 import { glow } from './visit/tab';
 
 export const REACH = 900;
+/** Seconds the fair still stands after its visitor has gone; then the page gets its memory back. */
+const LINGER = 20;
 /** Milliseconds a frame may spend on building. */
 const BUDGET = 5;
 
@@ -59,6 +61,8 @@ class Wiesn implements Part {
 	private readonly halls: Halls;
 	/** What the walker has before them there. */
 	private readonly mug = new OwnMug();
+	/** When somebody was last near enough to see the fair. */
+	private near = 0;
 
 	constructor(private readonly kit: Pick<Kit, 'height' | 'renderer' | 'scene'>) {
 		this.height = onField(kit.height);
@@ -93,7 +97,7 @@ class Wiesn implements Part {
 	}
 
 	private *raiseFair(): Generator<void> {
-		fairLight.uFair.value = glowMap(fairGlows());
+		fairLight.uFair.value ??= glowMap(fairGlows());
 		yield;
 		const fair = new Yard();
 		yield* fairThings(fair, this.height);
@@ -112,6 +116,22 @@ class Wiesn implements Part {
 		yield;
 		this.riders = yield* rides.dress(this.people.chest, this.turned.matrix);
 		this.object.add(this.riders.object);
+	}
+
+	/** Takes the fair down once its visitor is far away, or home from it after the last day: it is
+	 * seventy megabytes in the page and as many on the card. Coming back it is built once more. */
+	private leave(off: number, open: boolean, now: number): void {
+		if (!this.fair || this.work) return;
+		// A film's clock may leap back.
+		if (off < (open ? 2 * REACH : REACH) || now < this.near) this.near = now;
+		if (now - this.near < LINGER) return;
+		const { fair, people, riders } = this;
+		this.turned.remove(fair.mesh);
+		for (const gone of [people, riders]) if (gone) this.object.remove(gone.object);
+		for (const gone of [fair, riders, people]) gone?.dispose();
+		this.halls.dispose();
+		this.halls.doors(party.uInner.value);
+		this.fair = this.looks = this.people = this.riders = undefined;
 	}
 
 	/** Goes on building, a little per frame; whoever arrives in one leap gets all of it at once. */
@@ -137,7 +157,9 @@ class Wiesn implements Part {
 		// A film cuts, a walker does not: only a cut in place or season may cost a long frame.
 		const leap = Math.hypot(a - this.eye.x, b - this.eye.z) > 60 || air.season !== this.season;
 		this.season = air.season;
-		this.build(Math.hypot(Math.max(offField(a, b), 0), frame.above * 0.6), open, leap);
+		const off = Math.hypot(Math.max(offField(a, b), 0), frame.above * 0.6);
+		this.leave(off, open, frame.time);
+		this.build(off, open, leap);
 		this.eye.set(a, camera.position.y, b);
 		party.uParty.value = open ? 1 : 0;
 		party.uFull.value = open ? crowdAt(air.hour) : 0;

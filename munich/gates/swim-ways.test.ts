@@ -29,10 +29,13 @@ const DT = 1 / 30;
 let space: Space;
 let sheet: Sheet;
 let waters: Waters;
+/** Rooms of the city before anybody comes: everybody who swims brings the river as one more. */
+let rooms = 0;
 const here = still();
 
 beforeAll(() => {
 	({ space, sheet, waters } = riverside());
+	rooms = space.rooms.length;
 }, 60_000);
 
 /** Somebody on their feet at a place, with the water plugged in as in the city. */
@@ -40,6 +43,7 @@ function person(x: number, z: number, yaw: number) {
 	const t = newTraveller({ x, z, yaw, tilt: 0, zoom: 0 });
 	const air = airFor('summer', 'clear', 13, sunAt(DAY.summer, 13));
 	const town: Town = { space, offers: [], yards: [], air };
+	space.rooms.length = rooms;
 	const swims = new Swim(space, sheet);
 	stand(t.m, x, waters.bed.floor(x, 99, z), z, yaw);
 	glide(t.m, 0.01);

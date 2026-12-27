@@ -23,6 +23,17 @@ vec3 blooded(vec3 c, float much) {
 	vec3 red = mix(vec3(0.98, 0.86, 0.84), vec3(1.03, 0.77, 0.73), smoothstep(0.08, 0.4, c.g));
 	return c * mix(vec3(1.0), red, much);
 }
+/** Freckles: round spots of all sizes under two millimetres, thick in some places and rare in others. */
+float freckles(vec3 r, float own, float patchy) {
+	float most = 0.0;
+	for (int k = 0; k < 2; k++) {
+		vec3 q = r.yzx * (k == 0 ? 210.0 : 330.0) + r.zxy * 47.0 + own + float(k) * 7.3, cell = floor(q);
+		float a = cityHash(cell.xy + cell.z * 3.7), b = cityHash(cell.yz + cell.x * 1.9 + 5.1), d = cityHash(cell.zx + cell.y * 2.3 + 9.3);
+		float size = 0.12 + 0.24 * d * d;
+		most = max(most, step(fract(a * 7.0 + b), 0.95 * patchy) * smoothstep(size, size * 0.35, length(fract(q) - 0.3 - 0.4 * vec3(a, b, d))));
+	}
+	return most;
+}
 /** Bare skin is never one colour: blood under it in patches, moles, freckles, and pores near by. */
 vec3 bareSkin(vec3 skin, vec3 r, float px) {
 	float own = vSeed * 31.0;
@@ -41,7 +52,8 @@ vec3 bareSkin(vec3 skin, vec3 r, float px) {
 	float round_ = length((fract(r * 52.0 + own) - middle) / 52.0);
 	float mole = step(0.72, cityHash(cell.xz * 1.7 + cell.y * 0.31)) * smoothstep(0.0017, 0.001, round_) * (1.0 - smoothstep(0.002, 0.004, px));
 	float freckled = step(0.92, fract(vSeed * 13.31)) * smoothstep(0.2, 0.34, skin.g);
-	mole = max(0.55 * mole, 0.3 * freckled * smoothstep(0.6, 0.8, flesh3(r * 520.0 + own)) * (1.0 - smoothstep(0.0015, 0.003, px)));
+	if (freckled > 0.0) freckled *= px < 0.003 ? freckles(r, own, blood) * (1.0 - smoothstep(0.0015, 0.003, px)) : 0.0;
+	mole = max(0.55 * mole, 0.42 * freckled);
 	// The dyes are those of a warm photograph; by daylight there is less red in skin than one thinks.
 	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.1, 0.99, 0.9), 0.2);
 	return c * mix(vec3(1.0), vec3(0.66, 0.5, 0.42), mole);

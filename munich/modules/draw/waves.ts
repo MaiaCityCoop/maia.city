@@ -84,7 +84,16 @@ const RECIPES: Record<SoundName, Recipe> = {
 	click: { tones: [[2600, 0.4, 0.005]], noise: [4200, 0.4, 0.004] },
 	splash: { noise: [1300, 0.5, 0.25] },
 	swish: { noise: [1900, 0.22, 0.09] },
-	shout: { says: [392, 0.62, 0.95] }
+	shout: { says: [392, 0.62, 0.95] },
+	laugh: {
+		tones: [
+			[262, 0.3, 0.045],
+			[524, 0.22, 0.04],
+			[1048, 0.12, 0.03]
+		],
+		noise: [1500, 0.22, 0.05],
+		again: [0.14, 0.27, 0.41, 0.58]
+	}
 };
 const LONG = 1.6;
 

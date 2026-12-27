@@ -18,6 +18,7 @@ import {
 	WebGLRenderTarget
 } from 'three';
 import { carry } from '../render/carry';
+import { depthOf } from '../render/once';
 import { HEAVIER, MEAN_WEIGHT, ORDINARY, packed } from './build';
 import { CHUNK_HEAD, ChunkMesh } from './chunks';
 import { type Library, table } from './library';
@@ -244,17 +245,20 @@ export function takePictures(
 		for (let i = 0; i < EACH; i++)
 			for (const piece of KINDS[name]!.pieces) {
 				const id = KINDS[name]!.woman ? wardrobe.womans(piece) : wardrobe.id(piece);
-				mesh.put(k * EACH + i, library.pieces[id + 1]!);
+				// Taken of the models people have right before they become pictures.
+				mesh.put(k * EACH + i, library.pieces[id + (isMeasured() ? 2 : 1)]!);
 			}
 	});
 	mesh.end();
 	const scene = new Scene();
 	scene.add(mesh);
 	const before = renderer.getRenderTarget();
+	const painted = depthOf(out);
 	renderer.setRenderTarget(out);
 	renderer.setClearColor(0x000000, 0);
 	renderer.clear();
 	renderer.render(scene, new OrthographicCamera());
+	painted();
 	renderer.setRenderTarget(before);
 	mesh.geometry.dispose();
 	material.dispose();

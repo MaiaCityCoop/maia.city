@@ -49,6 +49,7 @@ export class Hands {
 	private alone = 0;
 	/** One tap in the street, and the place of a double one from above. */
 	tapped = false;
+	touched: Point | null = null;
 	place: Point | null = null;
 	/** The fingers have let go of a pinch in this frame, and whether it went on in at the end. */
 	parted = false;
@@ -134,7 +135,7 @@ export class Hands {
 		this.turn = this.tilt = 0;
 		this.apart = 1;
 		this.fresh = this.tapped = this.parted = false;
-		this.place = null;
+		this.place = this.touched = null;
 	}
 
 	/** The other finger rests, or has told nothing until the next picture: then one is the pair. */
@@ -285,6 +286,7 @@ export class Hands {
 	private tap({ x, y, t0 }: Finger, t: number): void {
 		if (!this.above) {
 			this.tapped = true;
+			this.touched = { x, y };
 			this.last = null;
 			return;
 		}

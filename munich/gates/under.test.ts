@@ -9,7 +9,6 @@ import { ROUTES } from '../bake/under/routes';
 import { carsOf, poseCar } from '../engine/under/cars';
 import { railOf, readWays, type UnderMeta } from '../engine/under/data';
 import { spot } from '../engine/under/line';
-import type { Pt } from '../city/geo';
 import { within } from '../city/outlines';
 import { EDGE, placeOf, PLACES, RISE } from '../engine/under/places';
 import { Floors } from '../engine/under/floors';
@@ -24,22 +23,16 @@ import { TrainRides } from '../engine/under/trains/rides';
 import { buildStretch, stretchesOf } from '../engine/under/tunnel';
 import { newPose, newTrip, outward, type Ride } from '../engine/move/ride';
 import type { Arrays } from '../city/pack';
-import mapped from './rails.truth.json';
-import { asset, ground } from './read';
+import { asset, ground, mappedRails } from './read';
 
 const ways = readWays(asset('under') as unknown as { meta: UnderMeta; arrays: Arrays });
 const height = ground();
 const track = (name: string) => ways.tracks.find((t) => t.name === name)!;
 const RUSH = 8;
-/** x and z one after another, as bake/under/truth.ts wrote them from the map. */
-const pairs = (lines: number[][]): Pt[][] =>
-	lines.map((line) =>
-		Array.from({ length: line.length / 2 }, (_, i): Pt => [line[2 * i]!, line[2 * i + 1]!])
-	);
 
 describe('tracks', () => {
 	test('stay within a few metres of the mapped rails and stop where the map stops', () => {
-		const rails = { u: new Rails(pairs(mapped.u)), s: new Rails(pairs(mapped.s)) };
+		const rails = { u: new Rails(mappedRails('u')), s: new Rails(mappedRails('s')) };
 		const at = spot();
 		for (const { line, system, name } of ways.tracks) {
 			let off = 0;

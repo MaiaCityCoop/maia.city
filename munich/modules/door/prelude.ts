@@ -184,15 +184,15 @@ function meetOf(w: Words, { ask, letters }: Pen) {
 	return (m: Float64Array): Bag[] => {
 		const here: Bag[] = [];
 		for (let i = 0; i < m[1]!; i++) {
-			const [id, plays, x, y, z, yaw, pitch, ahead, side, fast, key, eye] = m.subarray(
-				w.STEP + i * w.PLAYER
-			);
+			const [id, plays, x, y, z, yaw, pitch, ahead, side, fast, key, eye, points, toYaw, toPitch] =
+				m.subarray(w.STEP + i * w.PLAYER);
 			let who = players.get(id!);
 			if (!who) players.set(id!, (who = player(id!)));
 			const joined = plays === 1 && !who.plays;
 			const left = plays !== 1 && !!who.plays;
 			if (left) who.anew();
 			Object.assign(who, { x, y, z, yaw, pitch, ahead, side, fast, eye, joined, left });
+			who.points = points ? { yaw: toYaw, pitch: toPitch } : null;
 			here.push(Object.assign(who, { plays: plays === 1, key: key === 1, holds: key! > 0 }));
 		}
 		for (const [id, who] of players) if (!here.includes(who)) players.delete(id);

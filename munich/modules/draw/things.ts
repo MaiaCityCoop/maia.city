@@ -108,12 +108,13 @@ export class Things {
 	move([id, x, y, z, yaw, pitch, roll, size]: Float64Array): void {
 		const thing = this.things.get(id!);
 		if (!thing) return;
-		const { from, to } = thing;
+		// Out of a hand it goes on from there, and not from where it was picked up.
+		const { from, to, held } = thing;
 		thing.held = null;
 		to.at.set(x!, y!, z!);
 		wayOf(yaw!, pitch!, roll!, to.way);
 		to.size = size!;
-		if (thing.new || from.at.distanceTo(to.at) > LEAP) copy(to, from);
+		if (thing.new || held || from.at.distanceTo(to.at) > LEAP) copy(to, from);
 		thing.new = false;
 	}
 
@@ -127,6 +128,12 @@ export class Things {
 		wayOf(yaw!, pitch!, roll!, grip.to.way);
 		if (!same) copy(grip.to, grip.from);
 		thing.held = grip;
+	}
+
+	/** Where one stands, null while somebody holds it and undefined when it is gone. */
+	at(id: number): Vector3 | null | undefined {
+		const thing = this.things.get(id);
+		return thing && (thing.held || thing.new ? null : thing.to.at);
 	}
 
 	/** What is in somebody's hand, for whoever draws that hand. */

@@ -38,7 +38,7 @@ function manyAt(kind: Grown, [x, y, z]: V3): number {
 }
 
 /** Tufts strewn over the skin as densely as the beard grows there: the same ones every time. */
-function places(skin: Skin, kind: Grown, many: number): Place[] {
+function places(skin: Skin, kind: Grown, many: number, least: number): Place[] {
 	const { points: p, normals: n, triangles: t, fields } = skin;
 	const at = (from: Float32Array, k: number): V3 => [
 		from[k * 3]!,
@@ -52,9 +52,10 @@ function places(skin: Skin, kind: Grown, many: number): Place[] {
 		const [a, b, c] = three.map((i) => at(p, i)) as [V3, V3, V3];
 		if (a[1] > 1.66 || a[1] < 1.5 || a[2] > 0.01) continue;
 		const red = Math.max(...three.map((i) => fields.lip[i]!));
-		if (red > 0.45) continue;
+		// Nothing on the lips, and a finger's breadth free before the ear.
+		if (red > 0.45 || three.some((i) => fields.ear[i]! > 0.05)) continue;
 		const own = manyAt(kind, plus(plus(plus([0, 0, 0], a, 1 / 3), b, 1 / 3), c, 1 / 3));
-		if (own < 0.34) continue;
+		if (own < least) continue;
 		const side = cross(
 			[b[0] - a[0], b[1] - a[1], b[2] - a[2]],
 			[c[0] - a[0], c[1] - a[1], c[2] - a[2]]
@@ -77,7 +78,7 @@ function places(skin: Skin, kind: Grown, many: number): Place[] {
 		const { jaw, lip } = beardAt(...place);
 		const much = manyAt(kind, place);
 		// A triangle may reach further than the beard does.
-		if (much > 0.25) out.push({ p: place, n: unit(between(n)), much, onLip: lip > jaw });
+		if (much > least - 0.09) out.push({ p: place, n: unit(between(n)), much, onLip: lip > jaw });
 	}
 	return out;
 }
@@ -158,6 +159,11 @@ export function beardFrom(
 	const many = Math.round(own.tufts * (fine === 'closest' ? 1 : fine ? 0.36 : 0.07));
 	const wide = fine === 'closest' ? 0.0068 : fine ? 0.0135 : 0.024;
 	const steps = fine === 'closest' ? own.steps : 1;
-	places(skin, grown, many).forEach((place, i) => tuft(s, place, grown, i, wide, steps));
+	// On larger triangles they keep further inside, or some would hang under the chin on bare skin.
+	const least = fine === 'closest' ? 0.34 : 0.55;
+	places(skin, grown, many, least).forEach((place, i) => {
+		// Under the chin the wide ones would hang down one by one: there the ground is enough.
+		if (fine === 'closest' || place.n[1] > -0.45) tuft(s, place, grown, i, wide, steps);
+	});
 	return s;
 }

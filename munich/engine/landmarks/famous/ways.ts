@@ -49,7 +49,8 @@ export const FAMOUS_WAYS: Record<string, readonly Way[]> = {
 	Antikensammlungen: [
 		open([-757.35, -849.34], [-766.74, -853.26], 2.8),
 		// Behind the back wall a neighbour begins; the map leads on through him where it can.
-		open([-775.47, -847.3], [-777.06, -843.53], 2.79)
+		open([-775.47, -847.3], [-777.06, -843.53], 2.79),
+		open([-819.44, -874.81], [-808.25, -870.22], 2.8)
 	],
 	Staatsbibliothek: [
 		open(inLibrary(-32, -78.5), inLibrary(-32, -59.2), 2.9),

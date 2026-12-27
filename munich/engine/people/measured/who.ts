@@ -24,6 +24,11 @@ function head(kind: Kind, seed: number): Head {
 	// The source's necks are those of people who lift weights: 145 mm across a woman's, 165 a man's.
 	const slim = child ? 1.5 : /woman/.test(kind) ? 1.3 : 0.9;
 	shares.neck = (shares.neck ?? 0) * 0.7 - slim;
+	// Its women have the jaws of men: as wide as the bones of their cheeks.
+	if (/woman|girl-11/.test(kind)) {
+		shares.jaw = (shares.jaw ?? 0) * 0.6 - 0.35;
+		shares.heart = (shares.heart ?? 0) * 0.7 + 0.35;
+	}
 	// Its ears are large and stand off; most people's lie close to the head.
 	shares.earWing = (shares.earWing ?? 0) * 0.8 - 0.6;
 	shares.earSize = (shares.earSize ?? 0) * 0.7 - (child ? 0.2 : 0.55);

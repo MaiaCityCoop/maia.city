@@ -2,11 +2,12 @@
 // first, then the links across junctions, then the tram routes.
 import type { HeightAt } from '../../../city/height';
 import type { Baked } from '../../parts';
+import { made, pause } from '../../render/queue';
 import { buildGraph } from './graph';
 import { buildNet, BIKE, CAR, KMH, type Lane, type Net, quietNet } from './lanes';
 import { sink, unfit } from './around';
 import { readLines, readStands } from '../../lines';
-import { type BusLine, busesOf, busRoads, busReach, gatesFor, haltsOn } from './buses';
+import { type BusLine, busesOf, busRoads, busReach, gatesFor, haltsOn, swung } from './buses';
 import { type Contact, contactsOf, joinZones, nearOf, walk } from './contacts';
 import { lampsOf } from './lamps';
 import { Near } from './near';
@@ -182,19 +183,23 @@ function gatesOf(
 	});
 }
 
-export function buildPlan(
+/** The plan in one go, for whoever has no picture to keep moving. */
+export const buildPlan = (...given: Parameters<typeof planning>): Plan => made(planning(...given));
+
+/** The plan step by step: all of it is seconds of work. */
+export function* planning(
 	baked: Baked,
 	height: HeightAt,
 	blocked: (x: number, z: number, r: number) => boolean
-): Plan {
+): Generator<void, Plan> {
 	const streets = readStreets(baked);
 	const roads = busRoads(baked, streets);
-	const graph = buildGraph(streets, readProps(baked, 'signal'));
+	const graph = yield* pause(buildGraph(streets, readProps(baked, 'signal')));
 	const { routes, runs, signs } = buildRoutes(streets, baked.lines ? readLines(baked.lines) : []);
 	const fits = unfit(routes, blocked, baked.lines ? readStands(baked.lines) : []);
-	const net = buildNet(graph, fits);
-	const quiet = quietNet(buildGraph(streets, [], inGiesing), fits);
-	const buses = busesOf(roads, net, blocked);
+	const net = yield* pause(buildNet(graph, fits));
+	const quiet = yield* pause(quietNet(buildGraph(streets, [], inGiesing), fits));
+	const buses = yield* pause(busesOf(roads, net, blocked));
 	const paths = new Paths(
 		[
 			...net.lanes,
@@ -213,8 +218,8 @@ export function buildPlan(
 		const dark = b.gaps.filter((g) => g.tunnel).map((g): [number, number] => [g.from, g.to]);
 		dive(paths, rails + routes.length + i, dark);
 	});
-	const near = nearOf(paths, rails);
-	const contacts = contactsOf(paths, rails, routes.length, undefined, near);
+	const near = yield* pause(nearOf(paths, rails));
+	const contacts = yield* pause(contactsOf(paths, rails, routes.length, undefined, near));
 	joinZones(contacts, rails);
 	const byRoute = routes.map((_, r) =>
 		contacts.filter((c) => c.route === r).sort((a, b) => a.t0 - b.t0)
@@ -222,7 +227,7 @@ export function buildPlan(
 	const stop = stopsOf(net, paths);
 	const busBase = rails + routes.length;
 	const wide = { first: busBase, reach: busReach(net) };
-	const met = contactsOf(paths, rails, buses.length, wide, near);
+	const met = swung(contactsOf(paths, rails, buses.length, wide, near), paths, busBase, lanes);
 	const byBus = buses.map((_, r) => met.filter((c) => c.route === r).sort((a, b) => a.t0 - b.t0));
 	for (const c of [...contacts, ...met.filter((c) => !c.same)])
 		if (c.path < lanes && c.p0 > 6 && c.p1 > stop[c.path]! - 6.5 && c.p0 < stop[c.path]! + 0.5)
@@ -235,7 +240,7 @@ export function buildPlan(
 	});
 	const leaving: number[][] = net.lanes.map(() => []);
 	for (const l of net.links) leaving[l.a]!.push(l.id);
-	const conflicts = conflictsOf(net, paths);
+	const conflicts = yield* pause(conflictsOf(net, paths));
 	return {
 		...{ net, quiet, paths, signals },
 		routes,

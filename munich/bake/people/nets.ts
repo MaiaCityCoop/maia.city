@@ -6,13 +6,15 @@ import { thinned } from './thin';
 
 /** Triangles of half a head, of an arm with its hand, of a leg with its foot, at every grade. */
 export const COUNTS: Record<SkinName, readonly number[]> = {
-	head: [1310, 350, 92],
-	arm: [740, 180, 34],
+	head: [1310, 330, 86],
+	arm: [740, 160, 30],
 	leg: [900, 200, 36]
 };
 /** The middle of the mouth and the tip of the nose of the mean head. */
 const MOUTH = [0.008, 1.586, -0.098] as const;
 const NOSE = [0.006, 1.616, -0.108] as const;
+/** Between the eyes, where the nose begins. */
+const ROOT = [0.006, 1.655, -0.1] as const;
 
 type Whole = { mean: Float64Array; fields: Fields; triangles: number[][] };
 /** The three nets of a skin, each thinned from the one before by what counts from where it is seen. */
@@ -38,7 +40,7 @@ export function netsOf(
 	const nets = [
 		thin(whole.triangles, closest!, (i) => {
 			// Finger tips stay round; the palm needs fewer, the forearm hardly any.
-			if (name === 'arm') return fields.tip(i) > 0 ? 24 : [5, 2, 0.5][zone(i)]!;
+			if (name === 'arm') return fields.tip(i) > 0 ? 24 : [7, 4, 0.35][zone(i)]!;
 			if (!head) return 1;
 			const more = (near(i, eye, 0.024) ? 9 : 1) * (1 + 5 * fields.lip(i));
 			return more * (fields.scalp(i) > 0.62 ? 0.12 : 1);
@@ -49,9 +51,10 @@ export function netsOf(
 		thin(nets[0]!, fine!, (i) => {
 			if (name === 'arm') return fields.tip(i) > 0 ? 5 : [3, 2, 0.7][zone(i)]!;
 			if (!head) return 1;
-			if (fields.scalp(i) > 0.62) return 0.12;
-			if (mean[i * 3 + 1]! < 1.53) return 0.25;
-			return near(i, eye, 0.024) || near(i, MOUTH, 0.032) ? 12 : near(i, NOSE, 0.026) ? 6 : 1;
+			if (fields.scalp(i) > 0.62) return 0.08;
+			if (mean[i * 3 + 1]! < 1.53) return 0.2;
+			if (near(i, MOUTH, 0.032)) return 8 + 24 * fields.lip(i);
+			return near(i, eye, 0.024) ? 9 : near(i, NOSE, 0.026) || near(i, ROOT, 0.02) ? 7 : 1;
 		})
 	);
 	// From ten metres on eyes and lips are only paint, and what counts is the outline of a head.

@@ -122,7 +122,7 @@ export function pavilion(c: Clay, w: number): void {
 		}
 	const o = { x: [w / 2], y: y + 0.9, w: 1.5, h: 2, head: 'round', frame: TRIM } as const;
 	c.at(a, 0, 0, 0, () => storey(c, [0, y, b - a, y + 3.4], { ...o, x: [(b - a) / 2] }, STUCCO));
-	bentGable(c, [a, b], y + 3.4, 2.1, TRIM, { out: 0.5, field: STUCCO });
+	bentGable(c, [a, b], y + 3.4, 2.1, TRIM, { out: 0.5, field: STUCCO, back: true });
 	// Its sides, back to where the roof comes up.
 	const sides: [V2, V2][] = [
 		[

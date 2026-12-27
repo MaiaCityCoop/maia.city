@@ -21,11 +21,27 @@ import { type Guest, LAWN } from './cast';
 import { riverPoses } from './poses';
 import { Bicycles, RIDE, type Rider } from './ride';
 
+type Uniforms = Record<string, IUniform>;
+
 /** The people's table keeps everybody of one loop together, and those who stay by their place. */
 function sorted(all: readonly Guest[]): Guest[] {
 	const cell = ({ person: p }: Guest) => Math.floor(p.x / 48) * 1000 + Math.floor(p.z / 48);
 	const goes = all.filter((g) => g.person.loop);
 	return [...goes, ...all.filter((g) => !g.person.loop).sort((a, b) => cell(a) - cell(b))];
+}
+
+/** Far off somebody who lies must lie, so these pictures are taken in the river's own poses. They
+ * are the same on both walks, so whoever comes second gets the first one's. */
+let taken: { target: WebGLRenderTarget; users: number } | undefined;
+function openPictures(renderer: WebGLRenderer, { library, wardrobe }: Chest, uniforms: Uniforms) {
+	taken ??= { target: takePictures(renderer, library, wardrobe, uniforms), users: 0 };
+	taken.users++;
+	return taken.target;
+}
+function closePictures(): void {
+	if (!taken || --taken.users > 0) return;
+	taken.target.dispose();
+	taken = undefined;
 }
 
 export class Bathers {
@@ -34,7 +50,7 @@ export class Bathers {
 	private readonly shown: Shown;
 	private readonly people: People;
 	private readonly crowd = new Float32Array(SCENES.length);
-	private readonly uniforms: Record<string, IUniform>;
+	private readonly uniforms: Uniforms;
 	private readonly pictures: WebGLRenderTarget;
 	private readonly chest: Chest;
 	private readonly all: Guest[];
@@ -66,8 +82,7 @@ export class Bathers {
 			...{ uPoses: { value: table(riverPoses(), WIDTH, ROWS) } },
 			...{ uRain: { value: 0 }, uCrowd: { value: this.crowd }, uEye: { value: new Vector3() } }
 		};
-		// Far off somebody who lies must lie, so these pictures are taken in the river's own poses.
-		this.pictures = takePictures(renderer, library, wardrobe, {
+		this.pictures = openPictures(renderer, this.chest, {
 			uLibrary: this.uniforms.uLibrary!,
 			uPoses: this.uniforms.uPoses!
 		});
@@ -120,7 +135,7 @@ export class Bathers {
 		}
 		this.people.dispose();
 		this.uniforms.uPoses!.value.dispose();
-		this.pictures.dispose();
+		closePictures();
 		closeChest();
 	}
 }

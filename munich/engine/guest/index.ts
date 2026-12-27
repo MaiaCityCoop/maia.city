@@ -95,7 +95,10 @@ export class Guests {
 		}
 		if (surfing) this.wave = new Wave(surfing);
 		if (sheet) this.swim = new Swim(space, sheet);
-		if (playing) this.game = new Game(playing, space);
+		if (playing) {
+			this.game = new Game(playing, space);
+			town.yards = [...town.yards, standing(this.game)];
+		}
 		offers.push(stadiumSeats, tentSeats);
 		const throngs = [stadiumSeats.throng, tentSeats.throng] as unknown as Yard[];
 		town.yards = [...town.yards, ...throngs];
@@ -148,8 +151,8 @@ export class Guests {
 	}
 }
 
-/** Lifts as things one cannot walk through. Nobody else may drive them away. */
-const standing = (lifts: Lifts): Yard =>
+/** Lifts and games as things one cannot walk through. Nobody else may drive them away. */
+const standing = (lifts: Pick<Lifts | Game, 'crowd'>): Yard =>
 	({
 		crowd: (space, x, z, r) => lifts.crowd(space, x, z, r),
 		parked: () => -1

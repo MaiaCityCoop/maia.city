@@ -50,6 +50,32 @@ test('the book knows what a picture and a surface weigh, and forgets what is thr
 	expect([book.held().surfaces, book.held().textures]).toEqual([own.surfaces, own.textures]);
 });
 
+test('the paper card reads a shader and lets go of its text, as a real card does', () => {
+	const card = paperCanvas(64, 64).getContext('webgl2')!;
+	const outside = () => {
+		Bun.gc(true);
+		return process.memoryUsage().external;
+	};
+	const before = outside();
+	const said: string[] = [];
+	const programs: WebGLProgram[] = [];
+	const LONG = 100_000;
+	for (let i = 0; i < 100; i++) {
+		const program = card.createProgram();
+		const text = `uniform sampler2D tOne${i};\nin vec3 corner${i};\n${`float x${i};\n`.repeat(LONG / 10)}`;
+		const shader = card.createShader(card.VERTEX_SHADER)!;
+		card.shaderSource(shader, text);
+		card.attachShader(program, shader);
+		card.linkProgram(program);
+		programs.push(program);
+		said.push(card.getActiveUniform(program, 0)!.name, card.getActiveAttrib(program, 0)!.name);
+	}
+	expect(said.slice(-2)).toEqual(['tOne99', 'corner99']);
+	// Whoever holds one name must not hold the whole text it was cut from.
+	expect(outside() - before).toBeLessThan(LONG * 5);
+	expect(programs).toHaveLength(100);
+});
+
 test('a phone fetches less than a computer, and not more than a short film', async () => {
 	const phone = download(lighter(onDisk(), 'auto', true));
 	// The script counts too, packed as every host sends it.

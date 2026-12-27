@@ -16,6 +16,7 @@ import { kioskOf } from './isar/stand';
 import { besidePaths } from './isar/trunks';
 import { inLake, plantsElsewhere, seam, seamed } from './lake/seam';
 import { atLake, replaced } from './landmarks/replaced';
+import { played } from '../games/table-tennis/place/plan';
 import { buildMeadow, type Meadow } from './meadow';
 import { openPeople } from './people/measured';
 import type { Shade } from './meadow/city';
@@ -25,6 +26,7 @@ import { wideGreen } from './meadow/wide';
 import type { Baked, Kit } from './parts';
 import { bodiesHere } from './places/replaced';
 import { trodden } from './places/site';
+import { pause } from './render/queue';
 import { bareOf, bridged } from './riverside/decks';
 import { hillAt } from './riverside/hill';
 import { replacedHere } from './riverside/replaced';
@@ -86,17 +88,19 @@ export function* layGround(
 		atWave(x, z) ||
 		bareAt(x, z) ||
 		trodden(x, z) ||
+		played(x, z) ||
 		atStadium(x, z)
 			? bare(out)
 			: wide(x, z, out)
 	);
 	const land = besideWave(bareOf(height));
-	const lies = lying(ground.arrays, land);
+	const lies = yield* pause(lying(ground.arrays, land));
 	const onHill: HeightAt = (x, z) => (atWiesn(x, z) ? height(x, z) : lies(x, z) + hillAt(x, z));
 	const meadow = buildMeadow({ green, height: landWith(height, onHill) });
+	yield;
 	sow(height, meadow.onGreen);
 	yield;
-	const { object, material } = buildGround(ground.arrays, land);
+	const { object, material } = yield* pause(buildGround(ground.arrays, land));
 	meadow.onGreen(material, 'IS_GREEN ? 1.0 : 0.0');
 	return { map: object, meadow };
 }

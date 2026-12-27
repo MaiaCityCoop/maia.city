@@ -7,7 +7,11 @@ import type { Manifest } from '../modules/door/contract';
 import type { Addresses } from '../modules/play';
 import { GameBoard } from '../modules/play/board';
 import { Room } from '../modules/play/room';
+import type { Part } from '../engine/part';
+import type { Kit } from '../engine/parts';
+import { buildRoof } from './rooftop-football/roof';
 import { GameSolo } from './solo';
+import { buildTables } from './table-tennis/place';
 
 type Given = { manifest: Manifest; files: Omit<Addresses, 'room'>; plays: boolean };
 declare global {
@@ -15,10 +19,20 @@ declare global {
 	var solo: GameSolo;
 }
 
+/** What the city builds at the place of a game, if it has a part of its own there. */
+const SPOTS: Record<string, (kit: Kit) => Part> = {
+	'table-tennis': buildTables,
+	'rooftop-football': buildRoof
+};
+
 const canvas = document.querySelector('canvas')!;
 const host = canvas.parentElement!;
 const { manifest, files, plays } = globalThis.given;
-const stage = new GameSolo(canvas, manifest, { ...files, room: async () => ({ Room }) });
+const spot = SPOTS[manifest.name]?.({
+	height: () => 0,
+	pass: (step) => globalThis.solo.pass(step)
+} as Kit);
+const stage = new GameSolo(canvas, manifest, { ...files, room: async () => ({ Room }) }, spot);
 globalThis.solo = stage;
 
 function play(): void {

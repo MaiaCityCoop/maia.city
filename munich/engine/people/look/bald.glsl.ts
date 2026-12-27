@@ -11,6 +11,16 @@ const of = (what: (k: (typeof kinds)[number]) => number) =>
 
 /** Needs strands.glsl.ts (rooted) and flesh3() before it. */
 export const BALD = /* glsl */ `
+/** How much of an ear the skin is here; before the ears the same mark stands for lips and brows. */
+float earMark(vec2 lock, vec3 r) { return abs(r.x) > 0.058 && r.z > -0.05 ? lock.x : 0.0; }
+/** The ear alone, without the first triangles of the scalp. */
+float bareEar(vec2 lock, vec3 r) { return smoothstep(0.979, 0.997, earMark(lock, r)); }
+/** The field of the scalp without the ears: they have none of it, and pull it down round about. */
+float scalpHere(vec2 lock, vec3 r) {
+	float ear = earMark(lock, r);
+	// Over the ear and behind its upper half hair comes down to the rim of it.
+	return max(min(lock.y / max(1.0 - ear, 0.04), 1.0), smoothstep(0.6, 0.9, ear) * smoothstep(1.65, 1.659, r.y));
+}
 int thinKind() { return (vCode / ${SCALPED}) % 8; }
 /** Metres inside the line where hair begins. The same as left() in measured/hair-old.ts. */
 float leftOf(float scalp, vec3 r, int kind) {

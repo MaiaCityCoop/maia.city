@@ -1,4 +1,5 @@
 // The plain shapes everything is put together from: boxes, prisms, mouldings, turned bodies, roofs.
+import { ShapeUtils, Vector2 } from 'three';
 import type { Clay, V2, V3 } from './clay';
 import type { Skin } from './skins';
 
@@ -107,6 +108,15 @@ export function cap(c: Clay, ring: readonly V2[], y: number, skin: Skin, below =
 	c.flat(below ? points.reverse() : points, skin);
 }
 
+/** Closes a ring of any shape from above, notches and all. */
+export function lid(c: Clay, ring: readonly V2[], y: number, skin: Skin): void {
+	const flat = ring.map(([x, z]) => new Vector2(x, -z));
+	const turned = ShapeUtils.isClockWise(flat);
+	const points = (turned ? [...ring].reverse() : ring).map(([x, z]): V3 => [x, y, z]);
+	const cuts = ShapeUtils.triangulateShape(turned ? flat.reverse() : flat, []);
+	c.flat(points, skin, {}, cuts);
+}
+
 /**
  * A moulding drawn along a ring: `profile` runs from its foot to its top as [out, up] in metres,
  * and the corners are mitred.
@@ -154,6 +164,15 @@ export const cornice = (out: number, high: number): V2[] => [
 	[out, high * 0.96],
 	[0, high]
 ];
+
+/**
+ * A moulding on something that stands `proud` of its wall: its top runs back to the wall, or one
+ * looks down behind it from above.
+ */
+export function lidded(profile: readonly V2[], proud: number): V2[] {
+	const [out, up] = profile.at(-1)!;
+	return proud > 0 && !out ? [...profile.slice(0, -1), [-proud, up]] : [...profile];
+}
 
 export type Turning = {
 	sides?: number;

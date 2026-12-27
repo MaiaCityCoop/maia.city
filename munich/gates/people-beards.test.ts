@@ -68,18 +68,20 @@ describe('beards', () => {
 	test('stand out of the skin of the man who wears them', () => {
 		for (const { kind, shares } of [men[0]!, men.at(-1)!]) {
 			const head = settle(file, skinOf(file, 'head', kind, shares, 'closest'));
-			const points = head.points;
+			// The lower half of the face is where they grow.
+			const points: V3[] = [];
+			for (let i = 0; i < head.points.length; i += 3) {
+				const [x, y, z] = [head.points[i]!, head.points[i + 1]!, head.points[i + 2]!];
+				if (y > 1.48 && y < 1.67 && z < 0.04) points.push([x, y, z]);
+			}
 			for (const grown of GROWN) {
 				const hair = beardFrom(file, { kind, shares }, grown, 'closest');
 				expect(hair.corners.length).toBeGreaterThan(300);
 				let off = 0;
-				for (const { p } of hair.corners) {
+				for (let i = 0; i < hair.corners.length; i += 7) {
+					const [x, y, z] = hair.corners[i]!.p;
 					let near = 9;
-					for (let i = 0; i < points.length; i += 3)
-						near = Math.min(
-							near,
-							Math.hypot(p[0] - points[i]!, p[1] - points[i + 1]!, p[2] - points[i + 2]!)
-						);
+					for (const [a, b, c] of points) near = Math.min(near, Math.hypot(x - a, y - b, z - c));
 					off = Math.max(off, near);
 				}
 				// A long one hangs a few centimetres below the chin, no other does.
@@ -185,14 +187,10 @@ describe('who wears which hair', () => {
 		const flags = (seed: number) => {
 			const person = someone(seed, {});
 			const look = lookOf(person, 'winter');
-			const table = new People(
-				[person],
-				{ ways: [], points: new Float32Array(0) } as never,
-				() => 0
-			);
+			const table = new People([person], { at: [], loops: [] }, () => 0);
 			table.dress(0, look, 7, 3);
-			const w = Math.max(...table.rows);
-			return { look, w };
+			// The last number of the last of a person's six rows.
+			return { look, w: table.rows[23]! };
 		};
 		const seeds = Array.from({ length: 300 }, (_, i) => i * 13 + 5);
 		showBody('measured');

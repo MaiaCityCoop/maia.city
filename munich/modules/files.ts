@@ -3,9 +3,17 @@
 //
 //   import tennis from '../games/table-tennis/game.js?url&no-inline';
 import quickjs from '@jitl/quickjs-wasmfile-release-sync/wasm?url';
+import chess from '../games/giant-chess/game.wasm?url&no-inline';
+import football from '../games/rooftop-football/game.js?url&no-inline';
+import tennis from '../games/table-tennis/game.js?url&no-inline';
 import player from './door/worker.ts?worker&url';
 
 export const modules = {
-	...{ player, quickjs, games: {} as Record<string, string> },
+	...{ player, quickjs },
+	games: {
+		'rooftop-football': football,
+		'giant-chess': chess,
+		'table-tennis': tennis
+	} as Record<string, string>,
 	room: () => import('./play/room')
 };

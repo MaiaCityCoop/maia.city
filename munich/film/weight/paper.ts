@@ -41,6 +41,8 @@ type Shader = { vertex: boolean; source: string };
 type Named = { name: string; type: number; size: number };
 type Program = { shaders: Shader[]; samplers?: Named[]; corners?: Named[] };
 
+/** A name of its own: one cut out of a text keeps the whole text in memory. */
+const own = (name: string) => [...name].join('');
 const plain = (glsl: string) => glsl.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 /** All names a shader declares after a word such as `uniform`, each once. */
 function declared(sources: string[], what: RegExp, number: (type: string) => number): Named[] {
@@ -48,8 +50,9 @@ function declared(sources: string[], what: RegExp, number: (type: string) => num
 	for (const source of sources)
 		for (const [, type, list] of plain(source).matchAll(what))
 			for (const one of list!.split(',')) {
-				const [, name, size] = /(\w+)\s*(?:\[\s*(\d+)\s*\])?/.exec(one) ?? [];
-				if (!name) continue;
+				const [, cut, size] = /(\w+)\s*(?:\[\s*(\d+)\s*\])?/.exec(one) ?? [];
+				if (!cut) continue;
+				const name = own(cut);
 				const count = Number(size ?? 1);
 				all.set(name, { name: size ? `${name}[0]` : name, type: number(type!), size: count });
 			}
@@ -105,6 +108,13 @@ export function paperCard(canvas: object): WebGL2RenderingContext {
 		shaderSource: (shader: Shader, source: string) => void (shader.source = source),
 		createProgram: (): Program => ({ shaders: [] }),
 		attachShader: (program: Program, shader: Shader) => void program.shaders.push(shader),
+		// From here on a real card has the program, and the page no longer has its text. Hundreds of
+		// them would count as the page's own arrays.
+		linkProgram: (program: Program) => {
+			samplersOf(program);
+			cornersOf(program);
+			for (const shader of program.shaders) shader.source = '';
+		},
 		getShaderParameter: () => true,
 		getShaderInfoLog: () => '',
 		getProgramInfoLog: () => '',

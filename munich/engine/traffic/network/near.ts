@@ -10,13 +10,16 @@ export class Near {
 	private box = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
 	private key = (i: number, j: number) => (i + 4096) * 8192 + j + 4096;
 
+	/** `cell` is the furthest anybody will ask, metres. */
+	constructor(private readonly cell = CELL) {}
+
 	add(s: Sample): void {
-		const { box } = this;
+		const { box, cell: size } = this;
 		if (s.x < box[0]) box[0] = s.x;
 		if (s.z < box[1]) box[1] = s.z;
 		if (s.x > box[2]) box[2] = s.x;
 		if (s.z > box[3]) box[3] = s.z;
-		const k = this.key(Math.floor(s.x / CELL), Math.floor(s.z / CELL));
+		const k = this.key(Math.floor(s.x / size), Math.floor(s.z / size));
 		const cell = this.cells.get(k);
 		if (cell) cell.push(s);
 		else this.cells.set(k, [s]);
@@ -26,7 +29,7 @@ export class Near {
 	*around(x: number, z: number, r: number): Generator<Sample> {
 		const [west, north, east, south] = this.box;
 		if (x < west - r || x > east + r || z < north - r || z > south + r) return;
-		const [i, j] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+		const [i, j] = [Math.floor(x / this.cell), Math.floor(z / this.cell)];
 		for (let a = i - 1; a <= i + 1; a++)
 			for (let b = j - 1; b <= j + 1; b++)
 				for (const s of this.cells.get(this.key(a, b)) ?? [])

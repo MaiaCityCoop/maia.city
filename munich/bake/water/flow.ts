@@ -42,10 +42,9 @@ function blocked(cells: Cells, piers: readonly Pier[]): Uint8Array {
 }
 
 /** The pressure: fixed where a stream comes in and where it leaves, evened out between. */
-function pressure({ cells, edge, bed, level, runs, piers }: Ask): Float32Array {
+function pressure({ cells, edge, bed, level, runs }: Ask, shut: Uint8Array): Float32Array {
 	const value = level.slice();
 	const known = new Uint8Array(cells.count);
-	const shut = blocked(cells, piers);
 	runs.forEach((run, r) => {
 		const long = run.far.at(-1)!;
 		for (const [s, end] of [
@@ -94,17 +93,19 @@ function nearSide(a: Pt, b: Pt, p: Pt): number {
 
 export function flowOf(ask: Ask): Flow {
 	const { cells, edge, bed, lake, runs, places } = ask;
-	const push = pressure(ask);
+	const shut = blocked(cells, ask.piers);
+	const push = pressure(ask, shut);
 	const n = cells.count;
 	const [x, z] = [new Float32Array(n), new Float32Array(n)];
 	const slope = (i: number, ahead: number, behind: number) => {
 		const [a, b] = [cells.next[ahead]![i]!, cells.next[behind]![i]!];
-		const ok = (j: number) => j >= 0 && edge[j]! > 0 && wetDepth(bed[j]!) > 0;
+		// No water passes through a pier, so what is written there is no pressure.
+		const ok = (j: number) => j >= 0 && !shut[j] && edge[j]! > 0 && wetDepth(bed[j]!) > 0;
 		if (ok(a) && ok(b)) return (push[a]! - push[b]!) / 2;
 		return ok(a) ? push[a]! - push[i]! : ok(b) ? push[i]! - push[b]! : 0;
 	};
 	for (let i = 0; i < n; i++) {
-		if (edge[i]! <= 0 || lake[i]) continue;
+		if (edge[i]! <= 0 || lake[i] || shut[i]) continue;
 		const ease = wetDepth(bed[i]!) ** 0.6;
 		x[i] = -slope(i, 0, 1) * ease;
 		z[i] = -slope(i, 2, 3) * ease;

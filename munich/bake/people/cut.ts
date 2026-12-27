@@ -49,10 +49,10 @@ function moves(s: Source, paths: readonly string[]): (i: number) => number {
 /** Height of the line where hair begins, by the angle from the face round to the nape. */
 const HAIRLINE = [
 	...([
-		[0, 1.733],
-		[0.35, 1.7335],
-		[0.62, 1.729],
-		[0.85, 1.716],
+		[0, 1.727],
+		[0.35, 1.7275],
+		[0.62, 1.7235],
+		[0.85, 1.7125],
 		[1.02, 1.694],
 		[1.2, 1.675]
 	] as const),

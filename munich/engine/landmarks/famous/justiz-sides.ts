@@ -107,7 +107,7 @@ export const south: Piece = (c, w) => {
 	front(c, w, { ...middle(5, w, 'pilaster'), doors: [1, 2, 3], sill: 1, pavement: 0.66 });
 	const [a, b] = [w / 2 - 9.4, w / 2 + 9.4];
 	c.at(0, 0, 0.1, 0, () => {
-		bentGable(c, [a, b], LEVEL.eaves + 0.5, 4.4, TRIM, { out: 0.8, field: STONE });
+		bentGable(c, [a, b], LEVEL.eaves + 0.5, 4.4, TRIM, { out: 0.8, field: STONE, back: true });
 		box(c, [w / 2, LEVEL.eaves, -0.4], [b - a, 0.6, 1.2], TRIM, 'down');
 		shield(c, [w / 2, LEVEL.eaves + 0.9, 0.2], 3.2, TRIM);
 		trio(c, [w / 2, LEVEL.eaves + 4.9, -0.2], 4.6, TRIM);

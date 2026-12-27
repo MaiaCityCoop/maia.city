@@ -121,7 +121,7 @@ vec3 aged(vec3 c, vec3 r, vec2 side, float front, float near) {
 	// Crow's feet, lines under the eyes, and skin that has spots.
 	vec2 foot = side - vec2(0.05, 1.6525);
 	float fan = abs(fract(atan(foot.y, foot.x) * 2.6 + 0.5) - 0.5) * smoothstep(0.004, 0.008, foot.x) * step(length(foot), 0.018);
-	float line = 0.24 * smoothstep(0.1, 0.0, fan) * smoothstep(0.018, 0.008, length(foot)) * smoothstep(0.003, 0.008, foot.x);
+	float line = 0.24 * smoothstep(0.1, 0.0, fan) * smoothstep(0.018, 0.008, length(foot)) * smoothstep(0.003, 0.008, foot.x) * smoothstep(-0.01, -0.03, r.z);
 	standsOut -= 0.0004 * line * near;
 	// Three lines across the forehead, never quite straight, and the fold from nose to mouth.
 	float high = r.y - 0.0035 * (cityNoise(vec2(side.x * 60.0 + vSeed * 30.0, 1.0)) - 0.5) - 0.0012 * cos(side.x * 90.0);
@@ -254,8 +254,9 @@ vec3 facePaint(vec3 skin, vec3 r, float px) {
 		lips = vLock.x + 0.1 * (flesh3(vec3(vRest.x * 700.0, vRest.y * 260.0, 4.0)) - 0.5) * near;
 		lips = smoothstep(0.22, 0.85, lips) * front * step(r.y, 1.63);
 		// None of it runs up the groove under the nose, and it is thin at the corners of the mouth.
-		lips *= mix(1.0, 0.3, smoothstep(0.0165, 0.0245, side.x)) * smoothstep(1.5965, 1.5935, vRest.y - 0.12 * side.x);
-		line = 0.0;
+		lips *= mix(1.0, 0.4, smoothstep(0.018, 0.0255, side.x)) * smoothstep(1.5965, 1.5935, vRest.y - 0.12 * side.x);
+		// Near by the line between them is a real gap; from afar, where the nets are coarse, it is paint.
+		line = lips * smoothstep(0.86, 0.94, vLock.x) * smoothstep(0.0003, 0.0009, px);
 		high = 0.01;
 		float hole = smoothstep(0.1, 0.34, vLock.y) * smoothstep(1.5925, 1.5965, vRest.y) * front * step(r.y, 1.63);
 		c = mix(c, skin * vec3(0.16, 0.06, 0.05), 0.85 * hole);
@@ -277,7 +278,7 @@ vec3 facePaint(vec3 skin, vec3 r, float px) {
 	c *= 1.0 - 0.22 * inner * near;
 	gloss = mix(mix(gloss, 0.42 - 0.1 * lipstick, lips), 0.85, inner);
 	if (man && !told) c = bearded(c, r, side, hair, lips, px);
-	if (told) c = r.z > -0.09 ? mix(scalpPaint(c, vRest, hair, vLock.y + (child ? 0.055 : 0.0), man && !child, px), c, ear) : c;
+	if (told) c = r.z > -0.09 ? mix(scalpPaint(c, vRest, hair, scalpHere(vLock.xy, vRest) + (child ? 0.055 : 0.0), man && !child, px), c, bareEar(vLock.xy, vRest)) : c;
 	else if (ear < 0.5 && r.y > 1.62) c = templed(c, r, hair, man && !child, px);
 	if (!told) return openMouth(c, r, drawn);
 	// Down the throat it becomes the skin of the chest, with nothing of a face in it.

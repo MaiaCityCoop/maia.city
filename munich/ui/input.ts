@@ -3,6 +3,7 @@
 import { pan } from '../engine/move/grip';
 import { type Mover, scroll, type Town } from '../engine/move/mover';
 import { clamp, newWish, type Wish } from '../engine/move/wish';
+import { aimAt } from '../modules/play/aim';
 import { WALK } from '../engine/zoom';
 import { reaches } from './move/above';
 import { Hands } from './move/hands';
@@ -75,6 +76,8 @@ export class Input {
 		w.act = keys.took() || this.pressed || reached || !!pad?.act;
 		this.pressed = false;
 		w.down = !!keys.held('KeyF', 'Enter') || this.kept;
+		const spot = pointer.clicked ?? hands.touched;
+		w.points = spot && m.hint.kind === 'game' ? aimAt(m.cam, spot, this.canvas) : null;
 		const steps = keys.axis(['Minus'], ['Equal']) + (pad?.zoom ?? 0);
 		this.zoom = pointer.zoom + steps * dt * 0.35;
 		return w;

@@ -15,7 +15,8 @@ type HoldOf = (p: V3) => Hold;
 /** Six corners with one at either side, or four: both show their full width from ahead. */
 function ring([y, wide, front, back]: Row, hold: HoldOf, x = 0, sides = 6): Ring {
 	const [middle, deep] = [(back - front) / 2 + front, (back - front) / 2];
-	const [turn, full] = sides === 6 ? [Math.PI / 6, 1.08] : [0, 1];
+	// Five have one of their corners at the chin.
+	const [turn, full] = sides === 6 ? [Math.PI / 6, 1.08] : [sides === 5 ? Math.PI : 0, 1];
 	const points = oval([x, y, middle], wide, deep * full, sides, 2.3, turn);
 	return { points, holds: points.map(hold) };
 }
@@ -65,17 +66,27 @@ function rowsOf(cut: Cut, sex: Sex): Row[] {
 	return TOPS[sex];
 }
 
-export function smallTop(cut: Cut, sex: Sex): Shape {
+export function smallTop(cut: Cut, sex: Sex, hem?: number): Shape {
 	const long = cut === 'dress' || cut === 'midi' || cut === 'coat';
 	const hold = long ? skirtHold : trunkHold;
-	return new Shape().with(PAINT.top).loft(rowsOf(cut, sex).map((row) => ring(row, hold)));
+	const rows = rowsOf(cut, sex);
+	if (hem !== undefined) {
+		// Between the hem it is drawn with and the row above it lies any other.
+		const [low, over] = [rows[0]!, rows[1]!];
+		const t = Math.min((hem - low[0]) / (over[0] - low[0]), 0.9);
+		const at = (k: 1 | 2 | 3) => low[k] + (over[k] - low[k]) * t;
+		rows[0] = [Math.min(hem, over[0] - 0.02), at(1), at(2), at(3)];
+	}
+	return new Shape().with(PAINT.top).loft(rows.map((row) => ring(row, hold)));
 }
 
 /** One leg on the right side, as rows about its own middle; the left one is its mirror. */
 type Tube = readonly [y: number, x: number, wide: number, front: number, back: number];
 const mirror = (x: number, right: boolean) => (right ? x : -x);
-const tube = (rows: readonly Tube[], right: boolean, hold: HoldOf): Ring[] =>
-	rows.map(([y, x, wide, front, back]) => ring([y, wide, front, back], hold, mirror(x, right), 4));
+const tube = (rows: readonly Tube[], right: boolean, hold: HoldOf, sides = 4): Ring[] =>
+	rows.map(([y, x, wide, front, back]) =>
+		ring([y, wide, front, back], hold, mirror(x, right), sides)
+	);
 
 const SKIN_LEG: Tube[] = [
 	[0.07, 0.095, 0.036, -0.05, 0.052],
@@ -85,11 +96,11 @@ const SKIN_LEG: Tube[] = [
 const SEAT: Record<Sex, Tube[]> = {
 	man: [
 		[0.78, 0.085, 0.086, -0.12, 0.08],
-		[0.96, 0.079, 0.079, -0.145, 0.095]
+		[1, 0.075, 0.075, -0.13, 0.086]
 	],
 	woman: [
 		[0.78, 0.092, 0.093, -0.12, 0.094],
-		[0.96, 0.091, 0.091, -0.133, 0.12]
+		[1, 0.084, 0.084, -0.12, 0.108]
 	]
 };
 const TROUSERS: Tube[] = [
@@ -135,66 +146,61 @@ export function smallLower(wear: Legwear, sex: Sex): Shape {
 }
 
 const HAND: Tube[] = [
-	[0.725, 0.172, 0.012, -0.034, 0.012],
-	[0.8, 0.168, 0.03, -0.042, 0.03],
+	[0.757, 0.168, 0.014, -0.036, 0.012],
+	[0.83, 0.17, 0.03, -0.042, 0.03],
 	[0.895, 0.194, 0.022, -0.027, 0.027]
 ];
-/** The top lies in the slope of the shoulder; the trunk closes it. */
-const SHOULDER: Tube = [1.42, 0.186, 0.026, -0.05, 0.064];
+/** Where an arm ends: at the bone of the shoulder, in the slope of the trunk. */
+const BONE: V3 = [0.194, 1.441, 0.012];
 
+/** Both arms with their hands fit into two chunks of the library, a hundred corners each. */
 export function smallSleeves(cut: Sleeves): Shape {
 	const s = new Shape();
 	const by = cut === 'thick' ? 0.01 : 0;
-	const top: Tube = [SHOULDER[0], SHOULDER[1], 0.024 + by, -0.05 - by, 0.064 + by];
-	const long: Tube[] = [
-		[0.89, 0.194, 0.038 + by, -0.043 - by, 0.041 + by],
-		[1.13, 0.189, 0.05 + by, -0.056 - by, 0.059 + by],
-		[1.33, 0.186, 0.058 + by, -0.06 - by, 0.078 + by],
-		top
-	];
-	const short: Tube[] = [
-		[1.245, 0.187, 0.06, -0.062, 0.076],
-		[1.35, 0.186, 0.057, -0.06, 0.077],
-		top
-	];
-	const [elbow, deltoid] = [
-		[1.13, 0.19, 0.041, -0.044, 0.039],
-		[1.27, 0.188, 0.05, -0.048, 0.062]
-	] as const;
-	const bare = cut === 'none' ? [elbow, deltoid, top] : cut === 'short' ? [elbow, deltoid] : [];
-	// An arm ends in the slope from the neck to the outside of the shoulder.
-	const sloped = (rings: Ring[]): Ring[] =>
-		rings.map((one) => {
-			if (one.points[0]![1] !== top[0]) return one;
-			const points = one.points.map(([x, y, z]): V3 => [x, y - 1.25 * (Math.abs(x) - 0.18), z]);
-			return { points, holds: points.map(armHold) };
-		});
-	/** It closes to a point inside the chest, so that nobody looks into it from beside. */
-	const end = (right: boolean): Ring => {
-		const inside: V3 = [mirror(0.13, right), 1.4, 0.01];
-		return { points: Array(4).fill(inside), holds: Array(4).fill([B.chest, 0, 0]) };
+	const cuff: Tube = [0.89, 0.194, 0.038 + by, -0.043 - by, 0.041 + by];
+	const elbow: Tube = [1.13, 0.189, 0.05 + by, -0.056 - by, 0.059 + by];
+	const muscle: Tube = [1.352, 0.186, 0.058 + by, -0.06 - by, 0.078 + by];
+	const hem: Tube = [1.245, 0.187, 0.06, -0.062, 0.076];
+	const own: Tube = [1.13, 0.19, 0.043, -0.046, 0.041];
+	const [skin, cloth]: [Tube[], Tube[]] =
+		cut === 'none'
+			? [[...HAND.slice(0, 2), own, [1.34, 0.187, 0.053, -0.052, 0.07]], []]
+			: cut === 'short'
+				? [
+						[...HAND.slice(0, 2), own, [1.26, 0.187, 0.039, -0.04, 0.048]],
+						[hem, muscle]
+					]
+				: [HAND, [cuff, elbow, muscle]];
+	/** The muscle over the shoulder lies as its slope does, and all closes in the bone. */
+	const closed = (rings: Ring[], right: boolean): Ring[] => {
+		const slope = ([x, y, z]: V3): V3 => [x, y - 0.75 * (Math.abs(x) - 0.186), z];
+		const points = rings.at(-1)!.points.map(slope);
+		const bone: V3 = [mirror(BONE[0], right), BONE[1], BONE[2]];
+		const end: Ring = {
+			points: points.map(() => bone),
+			holds: points.map(() => armHold(bone)),
+			normals: points.map(() => [mirror(0.5, right), 0.85, 0])
+		};
+		return [...rings.slice(0, -1), { points, holds: points.map(armHold) }, end];
 	};
 	for (const right of [false, true]) {
-		s.with(PAINT.skin).loft(sloped(tube([...HAND, ...bare], right, armHold)));
-		if (cut !== 'none')
-			s.with(PAINT.top).loft([
-				...sloped(tube(cut === 'short' ? short : long, right, armHold)),
-				end(right)
-			]);
+		const arm = tube(skin, right, armHold, cut === 'none' ? 4 : 3);
+		s.with(PAINT.skin).loft(cut === 'none' ? closed(arm, right) : arm);
+		if (cloth.length) s.with(PAINT.top).loft(closed(tube(cloth, right, armHold), right));
 	}
 	return s;
 }
 
+const TEMPLES: Row = [1.66, 0.083, -0.1, 0.096];
+/** Open at the top, where hair or a hat lies over it; bald ones get a crown of skin (cropped). */
 export function smallSkull(): Shape {
 	const rows: Row[] = [
-		[1.455, 0.064, -0.045, 0.074],
-		[1.545, 0.055, -0.062, 0.056],
-		[1.57, 0.058, -0.092, 0.06],
-		[1.645, 0.077, -0.096, 0.094],
-		[1.72, 0.066, -0.08, 0.096],
-		[1.768, 0.024, -0.03, 0.045]
+		[1.46, 0.062, -0.05, 0.072],
+		[1.56, 0.056, -0.092, 0.058],
+		TEMPLES,
+		[1.758, 0.036, -0.046, 0.058]
 	];
-	return new Shape().with(PAINT.skin).loft(rows.map((row) => ring(row, headHold)));
+	return new Shape().with(PAINT.skin).loft(rows.map((row) => ring(row, headHold, 0, 5)));
 }
 
 const ON_HEAD: Hold = [B.head, 0, 0];
@@ -214,35 +220,61 @@ function round(
 	const at = (z: number) => (z < -0.03 ? high : z < 0.05 ? low + (high - low) * aside : low);
 	return { points: points.map(([x, , z]) => [x, at(z), z] as const) };
 }
-const CROWN = [round(0.074, -0.07, 0.09, 1.756, 1.762), round(0.03, -0.024, 0.045, 1.788, 1.786)];
+const CROWN: Ring[] = [
+	round(0.07, -0.066, 0.086, 1.764, 1.768),
+	{ points: Array(6).fill([0, 1.79, 0.012]) }
+];
 
-/** What is left of the hair of men who shave or crop it. */
-export type Cropped = 'shaved' | 'shorn' | '';
+const HAT_LOW: Partial<Record<Hair, number>> = { beanie: 1.63, cap: 1.66, sunhat: 1.69 };
 
-export function smallLocks(kind: Hair, cropped: Cropped = ''): Shape {
-	const hat = kind === 'beanie' || kind === 'cap' || kind === 'sunhat';
-	const s = new Shape().with(
-		hat ? PAINT.accent : kind === 'hood' ? PAINT.top : PAINT.hair,
-		ON_HEAD
-	);
-	// Nothing of it shows: it lies inside the skull.
-	if (cropped === 'shaved') return s.face([0, 1.68, 0], [0.01, 1.68, 0], [0, 1.69, 0.01]);
-	const low = { long: 1.455, fringe: 1.5, hood: 1.44, beanie: 1.63, cap: 1.66, sunhat: 1.69 };
-	const down = (low as Partial<Record<Hair, number>>)[kind] ?? 1.592;
-	const front = kind === 'fringe' ? 1.675 : hat ? 1.69 : 1.715;
-	const wide = kind === 'long' || kind === 'fringe' ? 0.1 : kind === 'hood' ? 0.112 : 0.085;
-	const full = wide > 0.09;
-	if (cropped)
-		return s.loft([
-			round(0.08, -0.082, 0.102, 1.63, 1.722, 0.5),
-			round(0.0715, -0.0905, 0.103, 1.712, 1.728, 0.3),
-			round(0.03, -0.034, 0.05, 1.772, 1.772)
-		]);
-	s.loft([
-		round(wide, -0.09, full ? 0.124 : 0.112, down, front, full ? 0.06 : hat ? 0.2 : 0.5),
-		round(0.089, -0.097, 0.113, 1.692, front + 0.02),
+/** Hair round the head from `low` up, open over the face; `back` is how far it stands out behind. */
+function mane(s: Shape, low: number, back: number, wide: number, front: number): Shape {
+	const loose = low < 1.57;
+	return s.loft([
+		round(wide, -0.09, back, low, front, loose ? 0.06 : 0.5),
+		round(0.089, -0.097, Math.min(back, 0.113), 1.692, front + 0.02),
 		...CROWN
 	]);
+}
+
+/** Men who shave or crop it, or have lost it, have less than the others, or the bare crown. */
+function cropped(s: Shape, style: string): Shape | undefined {
+	const gone = style === 'receding' ? 0.018 : 0;
+	if (style === 'shorn' || gone)
+		return s.loft([
+			round(0.08, -0.082 + gone, 0.102, 1.63, 1.722 + gone, 0.5),
+			round(0.0715, -0.0905 + gone, 0.103, 1.712, 1.728 + gone, 0.3),
+			round(0.03, -0.034 + gone, 0.05, 1.772, 1.772)
+		]);
+	if (style !== 'shaved' && style !== 'wreath') return undefined;
+	if (style === 'wreath')
+		s.loft([round(0.084, -0.05, 0.107, 1.625, 1.69, 0.55), round(0.08, -0.02, 0.105, 1.7, 1.7)]);
+	const rows: Row[] = [TEMPLES, [1.742, 0.064, -0.076, 0.087], [1.772, 0, 0, 0.02]];
+	return s.with(PAINT.skin).loft(rows.map((row) => ring(row, () => ON_HEAD, 0, 5)));
+}
+
+export function smallLocks(kind: Hair, style: string, low: number, back: number): Shape {
+	const s = new Shape().with(PAINT.hair, ON_HEAD);
+	const less = cropped(s, style);
+	if (less) return less;
+	const under = HAT_LOW[kind];
+	const depth = Math.min(Math.max(back - 0.01, 0.106), 0.135);
+	if (under) {
+		// Long hair comes out from under a hat.
+		if (low < 1.56)
+			s.loft([
+				round(0.094, -0.08, 0.112, low + 0.02, 1.7, 0.06),
+				round(0.084, -0.08, 0.108, 1.7, 1.705)
+			]);
+		// Short hair shows between the hat and the neck.
+		else
+			s.loft([round(0.08, -0.07, 0.103, 1.612, 1.69, 0.7), round(0.081, -0.07, 0.105, 1.69, 1.7)]);
+		s.with(PAINT.accent, ON_HEAD);
+		mane(s, under, 0.112, 0.085, 1.69);
+	} else if (kind === 'hood') mane(s.with(PAINT.top, ON_HEAD), low, 0.124, 0.112, 1.715);
+	else if (kind === 'long' || kind === 'fringe')
+		mane(s, Math.max(low + 0.02, 1.38), depth, 0.1, kind === 'fringe' ? 1.675 : 1.715);
+	else mane(s, 1.592, 0.112, 0.085, 1.715);
 	if (kind === 'bun')
 		s.tube(
 			[
@@ -267,8 +299,9 @@ export function smallLocks(kind: Hair, cropped: Cropped = ''): Shape {
 	return s;
 }
 
+const ROUND = [-0.034, 0, 0.034];
 /** From one ear round the chin to the other, below the mouth in the middle, with a moustache. */
-export function smallBeard(): Shape {
+export function smallBeard(kind: 'short' | 'long' | 'round' | 'lip'): Shape {
 	const row = (ear: number, cheek: number, chin: number, out: number): Ring => ({
 		points: [
 			[-0.08, ear, 0.01],
@@ -280,11 +313,39 @@ export function smallBeard(): Shape {
 		]
 	});
 	const s = new Shape().with(PAINT.hair, ON_HEAD);
-	s.loft([row(1.622, 1.578, 1.555, -0.006), row(1.66, 1.632, 1.601, 0.004)], false);
+	if (kind === 'round')
+		s.loft(
+			[
+				ROUND.map((x): V3 => [x, 1.56, -0.096 + Math.abs(x) * 0.5]),
+				ROUND.map((x): V3 => [x, 1.602, -0.104 + Math.abs(x) * 0.5])
+			].map((points) => ({ points })),
+			false
+		);
+	else if (kind !== 'lip')
+		s.loft([row(1.622, 1.578, 1.555, -0.006), row(1.66, 1.632, 1.601, 0.004)], false);
 	return s.quad(
 		[-0.03, 1.613, -0.101],
 		[0.03, 1.613, -0.101],
 		[0.02, 1.627, -0.104],
 		[-0.02, 1.627, -0.104]
 	);
+}
+
+/** Two dark glasses and the bars to the ears, or of clear ones the upper rim. */
+export function smallGlasses(dark: boolean): Shape {
+	const s = new Shape().with(PAINT.black, ON_HEAD);
+	const [low, high] = dark ? [1.638, 1.67] : [1.665, 1.67];
+	for (const side of [-1, 1]) {
+		const [x0, x1] = side < 0 ? [-0.057, -0.008] : [0.008, 0.057];
+		s.quad([x1, low, -0.103], [x0, low, -0.103], [x0, high, -0.103], [x1, high, -0.103]);
+		const bar: V3[] = [
+			[side * 0.058, 1.662, -0.102],
+			[side * 0.086, 1.662, -0.005],
+			[side * 0.086, 1.667, -0.005],
+			[side * 0.058, 1.667, -0.102]
+		];
+		if (side < 0) bar.reverse();
+		s.quad(bar[0]!, bar[1]!, bar[2]!, bar[3]!);
+	}
+	return s;
 }

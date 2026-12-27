@@ -113,7 +113,7 @@ function upper(c: Clay): void {
 		})
 	);
 	c.at(0, 0, -4, 0, () => {
-		pediment(c, [from, to], y1, 6.3, TRIM, { out: 0.9, field: MOSAIC });
+		pediment(c, [from, to], y1, 6.3, TRIM, { out: 0.9, field: MOSAIC, deep: 0.12 });
 		lump(c, [MID, y1 + 7.2, 0.2], [0.8, 1, 0.5], BRONZE, 6);
 	});
 	c.at(0, 0, 0, Math.PI / 2, () =>
@@ -149,7 +149,7 @@ function wings(c: Clay): void {
 	c.along(ring[1]!, ring[2]!, 0, (w) => face(w, 22));
 	c.along(ring[2]!, ring[3]!, 0, (w) => face(w, 11));
 	c.along(ring[3]!, ring[0]!, 0, (w) => face(w, 22));
-	const flat: V3[] = ring.map(([x, z]): V3 => [x, top, z]);
+	const flat: V3[] = ring.map(([x, z]): V3 => [x, top + 0.2, z]);
 	c.flat(flat, ROOF);
 	moulding(c, ring, top - 0.2, cornice(0.5, 0.4), TRIM);
 }

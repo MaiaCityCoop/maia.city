@@ -4,10 +4,12 @@ import {
 	type BufferAttribute,
 	type BufferGeometry,
 	type DataTexture,
+	DepthTexture,
 	type Mesh,
 	type Object3D,
 	StaticDrawUsage,
-	type Texture
+	type Texture,
+	type WebGLRenderTarget
 } from 'three';
 import { carry, FULL } from './carry';
 import { shortNormal } from './slim';
@@ -27,6 +29,15 @@ export function once<T extends Texture>(texture: T): T {
 		});
 	};
 	return texture;
+}
+
+/** A picture that is painted once needs its depth only meanwhile, and for good that would lie on the
+ * card at the size of the picture. Call this before it is painted, and what it returns when it is,
+ * before anything else is painted: what still hangs on a picture that is put away stays there. */
+export function depthOf(target: WebGLRenderTarget): () => void {
+	const depth = target.depthTexture ?? new DepthTexture(target.width, target.height);
+	target.depthTexture = depth;
+	return () => depth.dispose();
 }
 
 /** The same for the corners of a shape. */

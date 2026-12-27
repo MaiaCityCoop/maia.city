@@ -24,6 +24,8 @@ export function sealed(skin: Skin): void {
 				.filter((i) => isLow(i) === low)
 				.map((i) => [Math.abs(skin.points[i * 3]!), skin.points[i * 3 + k]!] as const)
 		);
+	// Only the line itself is told a full 1: from afar the shader draws it by that.
+	for (const [i, lip] of skin.fields.lip.entries()) skin.fields.lip[i] = Math.min(lip, 0.86);
 	const [upY, lowY, upZ, lowZ] = [line(false, 1), line(true, 1), line(false, 2), line(true, 2)];
 	for (const i of rim) {
 		const x = Math.abs(skin.points[i * 3]!);
@@ -32,10 +34,23 @@ export function sealed(skin: Skin): void {
 		skin.points[i * 3 + 2] = (upZ(x) + lowZ(x)) / 2;
 		// Its line is dark in the middle and runs out to the corners, where the skin is no lip any more.
 		const out = Math.min(Math.max((x - 0.017) / 0.009, 0), 1);
-		skin.fields.shade[i] = 0.3 + 0.24 * out;
-		skin.fields.lip[i] = 1 - 0.75 * out;
-		const way = [0, 1, 2].map((k) => skin.normals[i * 3 + k]! + [0, 0, -1.1 * out][k]!);
-		skin.normals.set(unit(way as unknown as V3), i * 3);
+		skin.fields.shade[i] = 0.3 + 0.14 * out;
+		skin.fields.lip[i] = 1 - 0.45 * out;
+	}
+	corners(skin, lowY);
+}
+
+/** At its ends the lower lip looks up into the sky, and would shine there as a pale wedge. */
+function corners({ points, normals, fields }: Skin, lineOf: (x: number) => number): void {
+	for (const [i, lip] of fields.lip.entries()) {
+		const x = Math.abs(points[i * 3]!);
+		const out = Math.min(Math.max((x - 0.0145) / 0.004, 0), 1);
+		if (lip < 0.2 || !out || normals[i * 3 + 1]! < 0) continue;
+		const under = lineOf(x) - points[i * 3 + 1]!;
+		if (under < -0.001 || under > 0.007) continue;
+		const [nx, ny, nz] = normals.subarray(i * 3, i * 3 + 3);
+		normals.set(unit([nx!, ny! * (1 - 1.2 * out), nz! - 0.3 * out]), i * 3);
+		fields.lip[i] = Math.max(lip, 0.66 * out);
 	}
 }
 
@@ -57,9 +72,11 @@ export function hollow(s: Shape, skin: Skin, code: number, close: boolean): void
 		const [x, y, z] = pointOf(skin, i);
 		const lower = jaw(i) > 0.45;
 		const t = Math.max(1 - Math.abs(x) / 0.028, 0);
+		// In the corners it is too narrow for the sun to get in.
+		const away = Math.min(Math.max((Math.abs(x) - 0.014) / 0.005, 0), 1);
 		return {
 			p: [x * 0.92, y + (lower ? -0.004 : 0.004) * t, z + 0.008],
-			n: unit([-x * 20, lower ? 0.6 : -0.6, -0.6]),
+			n: unit([-x * 20, lower ? 0.6 : -0.6, -0.6 + 1.8 * away]),
 			...{ shade: 0.45, told: [0, jaw(i) * JAW_SHARE] }
 		};
 	};

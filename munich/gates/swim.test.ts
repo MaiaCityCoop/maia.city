@@ -31,11 +31,14 @@ const INNER = { minX: -2700, minZ: -2250, maxX: 2700, maxZ: WORLD.maxZ - 54 };
 let space: Space;
 let sheet: Sheet;
 let waters: Waters;
+/** Rooms of the city before anybody comes: everybody who swims brings the river as one more. */
+let rooms = 0;
 const here = still();
 const wishing = (some: Partial<Wish>): Wish => ({ ...newWish(), ...some });
 
 beforeAll(() => {
 	({ space, sheet, waters } = riverside());
+	rooms = space.rooms.length;
 }, 60_000);
 
 /** Places every `every` metres in water in which a body floats. */
@@ -56,6 +59,8 @@ const townFor = (season: Season = 'summer'): Town => ({
 function person(x: number, z: number, yaw: number, season: Season = 'summer') {
 	const t = newTraveller({ x, z, yaw, tilt: 0, zoom: 0 });
 	const town = townFor(season);
+	// Whoever swam before has gone home, or each step would ask a hundred rivers.
+	space.rooms.length = rooms;
 	const swims = new Swim(space, sheet);
 	stand(t.m, x, waters.bed.floor(x, 99, z), z, yaw);
 	glide(t.m, 0.01);

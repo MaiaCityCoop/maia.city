@@ -214,6 +214,16 @@ export function arcades(c: Clay): void {
 			[x0, z - 6.3]
 		];
 		cap(c, lid, 8.05, SHEET);
-		cap(c, lid, 6.6, SHADE, true);
+		const [near, far] = [z, z - 6];
+		const ceiling: V2[] = [
+			[x0, near],
+			[x1, near],
+			[x1, far],
+			[x0, far]
+		];
+		cap(c, ceiling, 6.6, SHADE, true);
+		// The end away from the church, between ceiling and roof.
+		const end: [V2, V2] = x0 < 0 ? [ceiling[3]!, ceiling[0]!] : [ceiling[1]!, ceiling[2]!];
+		c.along(...end, 0, (w) => pierced(c, [0, 6.6, w, 8.05], [], STONE));
 	}
 }

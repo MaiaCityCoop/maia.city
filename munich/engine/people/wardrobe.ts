@@ -279,6 +279,10 @@ function cutsOf(clothes: Style, woman: boolean, child: boolean, r: (n: number) =
 	return { worn: clothes.cut === 'shirt' ? worn : ('' as Worn), fit };
 }
 
+/** Cut to measure, the sleeve of a coat is as wide as the hole it is sewn into. */
+const sleevesOf = ({ cut, arms }: Style): Sleeves =>
+	isMeasured() && (cut === 'jacket' || cut === 'coat') ? 'thick' : arms;
+
 const legDyes = (legs: Legwear, season: Season) =>
 	legs === 'tights' ? dye.TIGHTS : season === 'summer' ? dye.LIGHT_TROUSERS : dye.TROUSERS;
 
@@ -329,7 +333,7 @@ export function lookOf(p: Person, season: Season): Look {
 			dye.dyed(dye.EXTRAS, p.seed, 59)
 		],
 		...{ worn: cuts.worn, fit: cuts.fit, over: cuts.over },
-		pieces: [clothes.cut, clothes.legs, clothes.arms, 'head', `hair-${own.hair}`],
+		pieces: [clothes.cut, clothes.legs, sleevesOf(clothes), 'head', `hair-${own.hair}`],
 		umbrella: child || p.seated ? 9 : 0.08 + r(20) * (p.kind === 'adult' ? 0.75 : 1.4),
 		right: -1,
 		left: -1,

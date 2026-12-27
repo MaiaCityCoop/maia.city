@@ -8,6 +8,7 @@ import {
 	NoColorSpace,
 	type Texture
 } from 'three';
+import { carry, FULL } from '../../../render/carry';
 import { lengthOf, script } from '../../look/script';
 import { TENTS } from '../../site';
 import type { Loam, V3 } from './clay';
@@ -228,8 +229,11 @@ function runner(p: Pen, x: number, y: number): void {
 export function hallSigns(): Texture {
 	if (typeof document === 'undefined') return new DataTexture(new Uint8Array(4), 1, 1);
 	const canvas = document.createElement('canvas');
-	[canvas.width, canvas.height] = [W, H];
+	// As with the signs outside (look/signs.ts): a phone gets them half as large.
+	const share = carry.side < FULL.side ? 0.5 : 1;
+	[canvas.width, canvas.height] = [W * share, H * share];
 	const p = canvas.getContext('2d')!;
+	p.scale(share, share);
 	p.fillStyle = '#3a2413';
 	p.fillRect(0, 0, W, H);
 	const write = (text: string, x: number, y: number, wide: number, ground: string, ink: string) => {

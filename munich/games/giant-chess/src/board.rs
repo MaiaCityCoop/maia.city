@@ -65,7 +65,11 @@ pub const fn kind(p: u8) -> u8 {
 }
 fn step(from: u8, by: i16) -> Option<u8> {
     let to = from as i16 + by;
-    if to & !0x77 == 0 { Some(to as u8) } else { None }
+    if to & !0x77 == 0 {
+        Some(to as u8)
+    } else {
+        None
+    }
 }
 /** Which rights to castle end when something moves from or to a square. */
 fn rights(square: u8) -> u8 {
@@ -152,8 +156,13 @@ impl Board {
             return 0;
         }
         let back: i16 = if self.side == 0 { -16 } else { 16 };
-        let taker = |by| step(self.ep, back + by).is_some_and(|s| self.at[s as usize] == PAWN | self.side);
-        if taker(-1) || taker(1) { self.keys[16 * 128 + 20 + self.ep as usize] } else { 0 }
+        let taker =
+            |by| step(self.ep, back + by).is_some_and(|s| self.at[s as usize] == PAWN | self.side);
+        if taker(-1) || taker(1) {
+            self.keys[16 * 128 + 20 + self.ep as usize]
+        } else {
+            0
+        }
     }
     fn rest(&self) -> u64 {
         let turn = if self.side == 0 { 0 } else { self.keys[16 * 128 + 16] };
@@ -166,7 +175,8 @@ impl Board {
     }
 
     pub fn attacked(&self, square: u8, by: u8) -> bool {
-        let has = |d: i16, what: u8| step(square, d).is_some_and(|s| self.at[s as usize] == what | by);
+        let has =
+            |d: i16, what: u8| step(square, d).is_some_and(|s| self.at[s as usize] == what | by);
         let up: i16 = if by == 0 { -16 } else { 16 };
         if has(up - 1, PAWN) || has(up + 1, PAWN) {
             return true;
@@ -382,5 +392,9 @@ impl Board {
 
 /** Where the rook of a castling stands before and after it. */
 pub fn rook_of(m: Move) -> (u8, u8) {
-    if m.to > m.from { (m.from + 3, m.from + 1) } else { (m.from - 4, m.from - 1) }
+    if m.to > m.from {
+        (m.from + 3, m.from + 1)
+    } else {
+        (m.from - 4, m.from - 1)
+    }
 }

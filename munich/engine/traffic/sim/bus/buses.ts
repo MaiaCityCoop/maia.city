@@ -48,8 +48,9 @@ export class Buses {
 	readonly depot: Depot;
 	/** For each line, the lanes it meets. */
 	private readonly met: Ahead[];
-	/** The links that lead into each lane. */
+	/** The links that lead into each lane, and the lanes that begin where the drawn world ends. */
 	private readonly into = new Map<number, number[]>();
+	private readonly doors: Set<number>;
 	/** Pairs that had to squeeze past; the gate reads it. */
 	squeezed = 0;
 	private readonly boxes: Box[][];
@@ -73,6 +74,7 @@ export class Buses {
 		for (const l of plan.net.links)
 			this.into.set(l.b, [...(this.into.get(l.b) ?? []), l.id + plan.lanes]);
 		this.boxes = boxesOf(plan);
+		this.doors = new Set(plan.net.links.filter((l) => l.junction === -2).map((l) => l.b));
 		this.depot = new Depot(plan, now, this.room);
 	}
 
@@ -132,9 +134,7 @@ export class Buses {
 
 	/** Bars across the lanes that a bus is on or about to cross. */
 	private shut(line: number, s: number, v: number, far: number, bars: Bars): void {
-		const { plan } = this;
-		const tail = s - LENGTH;
-		const met = this.met[line]!;
+		const [tail, met] = [s - LENGTH, this.met[line]!];
 		for (let k = met.from(tail - 1); k < met.list.length; k++) {
 			const c = met.list[k]!;
 			if (c.t0 > s + far) break;
@@ -142,11 +142,11 @@ export class Buses {
 			// Whoever is clearing the tracks passes a bus that is still coming, but not one that is there.
 			if (!c.same) bars.put(c.path, c.p0, s > c.t0 ? 0 : SHUT);
 			else if (s < c.t0) {
-				// It comes in from the side: whoever is not there yet lets it.
-				if (c.p0 > SIDE) bars.put(c.path, c.p0, SHUT);
+				// It comes in from the side or the world's edge: whoever is not there yet lets it.
+				if (c.p0 > SIDE || this.doors.has(c.path)) bars.put(c.path, c.p0, SHUT);
 			} else {
 				bars.put(c.path, Math.max(pathAt(c, Math.max(tail, c.t0)), 0), v);
-				if (c.path < plan.lanes) bars.load[c.path]! += LENGTH + 2;
+				if (c.path < this.plan.lanes) bars.load[c.path]! += LENGTH + 2;
 			}
 		}
 	}

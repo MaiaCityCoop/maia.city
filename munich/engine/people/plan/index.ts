@@ -2,6 +2,7 @@
 // the ground, then tables and stalls, then the ways people walk, and last those who only stand.
 import { readLetters, readStands } from '../../lines';
 import type { Kit } from '../../parts';
+import { made, pause } from '../../render/queue';
 import type { Thing } from '../catalog';
 import { joinChains } from '../chains';
 import { fillLoops, idleArms, type Person, someone } from '../crowd';
@@ -61,9 +62,13 @@ const person = (s: Seat & { arms?: string }): Person => {
 };
 
 /** Everything about people and furniture that needs no graphics card, so a gate can look at it. */
-export function populate(kit: Pick<Kit, 'baked' | 'height' | 'walls'>): Town {
+export const populate = (kit: Laid): Town => made(peopling(kit));
+
+type Laid = Pick<Kit, 'baked' | 'height' | 'walls'>;
+/** The same step by step: all of it is seconds of work. */
+export function* peopling(kit: Laid): Generator<void, Town> {
 	const { baked, height, walls } = kit;
-	const floor = new Floor(baked.ground.arrays, walls);
+	const floor = yield* pause(new Floor(baked.ground.arrays, walls));
 	const streets = readStreets(baked);
 	const spots = readSpots(baked);
 	const signals = readSignals(streets, spots);
@@ -74,7 +79,7 @@ export function populate(kit: Pick<Kit, 'baked' | 'height' | 'walls'>): Town {
 	const stations = placeStations(baked.lines ? readLetters(baked.lines) : [], floor);
 	const poles = placeSignals(signals, floor);
 	const entry = entriesOf(baked.buildings?.arrays, 3, 0.2);
-	const lamps = placeLamps(spots, streets, floor, { walls, height, entry });
+	const lamps = yield* pause(placeLamps(spots, streets, floor, { walls, height, entry }));
 	const kerb = placeSpots(spots, floor);
 	const [market, cafes] = [placeMarket(walls.list, floor), placeCafes(walls.list, floor)].map(
 		({ things, seats }) => ({
@@ -92,18 +97,18 @@ export function populate(kit: Pick<Kit, 'baked' | 'height' | 'walls'>): Town {
 		...cafes.things,
 		...placeTubs(cafes, floor)
 	];
-	const chains = [...joinChains(streets, floor), ...pavements(streets, floor)];
-	const stopped = placeWindows(chains, floor, walls);
+	const chains = yield* pause([...joinChains(streets, floor), ...pavements(streets, floor)]);
+	const stopped = yield* pause(placeWindows(chains, floor, walls));
 	const still = [stops, kerb, market, cafes].flatMap((p) => p.seats.map(person));
 	const bodies = bodiesFor(things, spots, baked);
 	for (const { x, z, seated } of [...stopped.map(person), ...still])
 		if (!seated) bodies.post(x, z, STANDS);
-	const swept = sweptBy(streets, floor);
-	const ways = layLoops(chains, { floor, bodies, swept, signals, height });
+	const swept = yield* pause(sweptBy(streets, floor));
+	const ways = yield* pause(layLoops(chains, { floor, bodies, swept, signals, height }));
 	const places = new Places(ways);
-	const meetings = places.meetings();
+	const meetings = yield* pause(places.meetings());
 	keepTime(ways.loops, meetings);
-	const walking = apart(fillLoops(ways), ways, meetings);
+	const walking = yield* pause(apart(fillLoops(ways), ways, meetings));
 	// The plan of the ground knows a slanting wall by half metres only; the walls know it exactly.
 	const gathered = [...placeStanders(floor), ...placeCorners(signals, floor)].filter(
 		({ x, z }) =>

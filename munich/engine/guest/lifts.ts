@@ -25,7 +25,7 @@ import { Pull, RATHER, type Start, type Stop } from './pull';
 import { follow, hidden, routeOf } from './route';
 import type { Slot, Stand } from './script';
 import { Seeker, type Try } from './seek';
-import { tour } from './tour';
+import { sooner, tour } from './tour';
 import type { Hail } from './travel';
 
 /** How many stops are thought through in one step of the traffic. */
@@ -309,7 +309,10 @@ export class Lifts implements Offers, Hail, Cast {
 			if (!there || time >= slot.from) lift.acts.length = 0;
 			return;
 		}
-		if (slot.does !== 'slot' || time < slot.from) return;
+		if (slot.does !== 'slot' || time < slot.from) {
+			if (lift.asked >= 0) this.turnsIn(lift, step);
+			return;
+		}
 		if (lift.asked < 0 && this.ends(slot.who, step)) lift.asked = time;
 		// Never through the rim of the drawn world with somebody inside.
 		if (hidden(this.world.plan, this.world.now.path[slot.who]!)) lift.phase = 'gone';
@@ -334,7 +337,7 @@ export class Lifts implements Offers, Hail, Cast {
 	}
 
 	/** What somebody will see who has got out at a place: all round, as far as the houses. */
-	private from(path: number, s: number): (x: number, z: number) => boolean {
+	private from({ path, s }: Halt): (x: number, z: number) => boolean {
 		this.world.plan.paths.at(path, s, spot);
 		const { x, y, z } = spot;
 		return (u, v) => this.eyes.from(x, y + 1.7, z, u, v);
@@ -347,10 +350,8 @@ export class Lifts implements Offers, Hail, Cast {
 
 	/** Looks for the next kerb on its way at which it may stop. */
 	private pullsIn(lift: Lift, slot: Slot, step: number): void {
-		const { ahead, kerb, world } = this;
-		const { body, taker, make } = lift;
+		const { ahead, world } = this;
 		const time = step * STEP;
-		const least = (lift.cabins[0]!.doors[0]!.takes ?? 2) + 4;
 		const late = time - lift.asked > LATE;
 		const [every, thinks] = late ? [20, THINKS * 3] : [50, THINKS * 2];
 		// A different stretch in every step; what is too near to brake for costs nothing.
@@ -362,22 +363,33 @@ export class Lifts implements Offers, Hail, Cast {
 			if (n >= rim) return;
 			if (path >= world.plan.lanes || !ahead.v(n, slot.who)) continue;
 			const s = ahead.s(n, slot.who);
-			const at = [path, s, body, body.width, body.use] as const;
-			const off = kerb.allows(...at) ?? (late ? kerb.pauses(...at) : null);
-			if (off === null || !this.places.steps({ path, s, off }, taker, make, late)) continue;
+			const halt = this.places.lets(lift, path, s, late);
+			if (!halt) continue;
 			tried++;
 			const stop = this.pull.stop(
-				...([slot.who, { path, s, off }, body, step + 1, least, lift.lead] as const),
-				this.from(path, s)
+				...([slot.who, halt, lift.body, step + 1, lift.lets, lift.lead] as const),
+				this.from(halt)
 			);
 			if (!stop) continue;
 			slot.to = stop.way[0]!.from;
-			lift.acts.push(...stop.way, stop.stand);
-			lift.halt = stop.halt;
-			lift.next = stop.next ?? null;
-			lift.phase = 'comes';
+			this.stops(lift, stop);
 			return;
 		}
+	}
+
+	/** The same while it still drives alone. */
+	private turnsIn(lift: Lift, step: number): void {
+		const late = step * STEP - lift.asked > LATE;
+		const lands = (path: number, s: number) => this.places.lets(lift, path, s, late);
+		const stop = sooner(this.pull, lift, step, lands, (h) => this.from(h));
+		if (stop) this.stops(lift, stop);
+	}
+
+	private stops(lift: Lift, { way, stand, halt, next }: Stop): void {
+		lift.acts.push(...way, stand);
+		lift.halt = halt;
+		lift.next = next ?? null;
+		lift.phase = 'comes';
 	}
 }
 

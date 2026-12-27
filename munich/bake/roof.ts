@@ -80,9 +80,10 @@ class Wave {
 		this.open();
 	}
 
-	/** Every edge still as long as it should be, once the outline was pushed out by the eaves. */
+	/** Pushed out by the eaves every edge is as long as it should be, and no sharp corner is far out. */
 	get sound(): boolean {
-		return [...this.nodes].every((n) => lengthOf(n) > 0.05 && Math.hypot(n.vx, n.vy) < 3.2);
+		const far = Math.min(3.2, 1.4 / Math.abs(this.d));
+		return [...this.nodes].every((n) => lengthOf(n) > 0.05 && Math.hypot(n.vx, n.vy) < far);
 	}
 
 	/** Starts a new plane on every edge, here. */
@@ -299,8 +300,7 @@ function facingUp(out: Roof, base: number, [a, b, c]: number[]): void {
 
 /** The rise at a distance from the eaves, with every bend on the way. */
 export function heightAt(plan: RoofPlan, d: number): number {
-	let h = 0;
-	let from = 0;
+	let [h, from] = [0, 0];
 	let { slope } = plan;
 	for (const bend of plan.bends ?? []) {
 		if (d <= bend.at) break;

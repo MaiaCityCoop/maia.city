@@ -4,12 +4,15 @@ import type { HeightAt } from '../city/height';
 import type { Walls } from '../city/outlines';
 import type { Arrays } from '../city/pack';
 import type { Layer } from '../film/types';
+import { buildTables } from '../games/table-tennis/place';
+import { PLACE as TABLES } from '../games/table-tennis/place/plan';
+import { buildRoof } from '../games/rooftop-football/roof';
 import { type Addresses, buildGames } from '../modules/play';
 import { eisbachPart } from './eisbach';
 import { WAVE } from './eisbach/plan';
 import { buildFacades } from './facades';
 import { buildGiesing, CANDID } from './giesing';
-import { buildStreets } from './guest/streets';
+import { layStreets } from './guest/streets';
 import { buildHacker, HACKER } from './hacker';
 import { buildLandmarks } from './landmarks';
 import { buildStops } from './lines/stops';
@@ -75,13 +78,15 @@ export const PARTS: Listed[] = [
 	{ name: 'viaduct at Candidplatz', layer: 'facades', build: buildGiesing, at: CANDID },
 	{ name: 'Theresienwiese', layer: 'facades', build: buildWiesn, at: [-1917, 645] },
 	{ name: 'Stadium on Grünwalder Straße', layer: 'facades', build: buildStadium, at: STADIUM },
+	{ name: 'stone tables by the Isar', layer: 'facades', build: buildTables, at: TABLES.at },
+	{ name: 'sports ground on a roof', layer: 'facades', build: buildRoof, at: [-90, 470] },
 	{ name: 'Eisbach wave', layer: 'map', build: eisbachPart, at: WAVE.at },
 	{ name: 'Isar walk, north', layer: 'map', build: northGround },
 	{ name: 'people on the Isar walk, north', layer: 'people', build: northFolk },
 	{ name: 'Isar walk, south', layer: 'map', build: southWalk },
 	{ name: 'Friedensengel and Muffatwerk', layer: 'facades', build: northStanding },
 	{ name: 'trees', layer: 'trees', build: buildPlants },
-	{ name: 'traffic', layer: 'traffic', build: buildStreets },
+	{ name: 'traffic', layer: 'traffic', build: layStreets },
 	{ name: 'S-Bahn at Ostbahnhof', layer: 'traffic', build: buildEast, at: OSTBAHNHOF },
 	{ name: 'stops', layer: 'people', build: buildStops },
 	{ name: 'people', layer: 'people', build: buildPeople },

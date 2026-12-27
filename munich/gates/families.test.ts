@@ -141,16 +141,20 @@ for (const f of SHOWS)
 		expect([f.name, prints.get(first)!.size === 1]).toEqual([f.name, !!f.about.alike]);
 	}, 120_000);
 
+/** A table without the spaces and dashes with which the repo's formatter lines its columns up. */
+const words = (text: string) => text.replace(/ +(?=\|)/g, ' ').replace(/-{3,}/g, '---');
+
 test('GROWN.md says what the slots say, word for word', () => {
+	expect(words('| a    | b |\n| ---- | --- |')).toBe('| a | b |\n| --- | --- |');
 	const file = `${HERE}GROWN.md`;
 	const text = readFileSync(file, 'utf8');
-	// If this fails: WRITE=1 bun test munich/gates/families.test.ts
+	// If this fails: WRITE=1 bun test munich/gates/families.test.ts, then biome check --write
 	// A slot that does not load this minute must not vanish from the table.
 	if (process.env.WRITE && !missing().length) {
 		const [before, after] = [text.split(FROM)[0], text.split(TO)[1]];
 		writeFileSync(file, `${before}${FROM}\n\n${table(ALL)}\n\n${TO}${after}`);
 	}
-	expect(readFileSync(file, 'utf8')).toContain(table(ALL));
+	expect(words(readFileSync(file, 'utf8'))).toContain(words(table(ALL)));
 });
 
 /** Loaders of pictures and models, and files of either kind named in code. */

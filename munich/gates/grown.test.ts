@@ -113,6 +113,33 @@ test('the same row gives the same bytes, and another seed another surface', () =
 	).toEqual([]);
 });
 
+/** How alike two pictures of one size are in a channel, 1 when one tells all of the other. */
+function alike(a: Uint8Array, b: Uint8Array, channel: number): number {
+	let [n, x, y, xx, yy, xy] = [0, 0, 0, 0, 0, 0];
+	for (let i = channel; i < a.length; i += 4) {
+		const [u, v] = [a[i]!, b[i]!];
+		n++;
+		x += u;
+		y += v;
+		xx += u * u;
+		yy += v * v;
+		xy += u * v;
+	}
+	return (n * xy - x * y) / Math.sqrt((n * xx - x * x) * (n * yy - y * y));
+}
+
+test('what the city loads is what the rows grow, texel by texel, and no photograph', () => {
+	// Every eighth one, for each takes seconds to grow; its grain alone gives any other picture away.
+	const some = NAMES.filter((_, i) => i % 8 === 0);
+	const found = some.map((n) => {
+		const [has, fresh] = [baked.get(n)!, grow(n)];
+		const other = baked.get(NAMES[(NAMES.indexOf(n) + 1) % NAMES.length]!)!;
+		const [colour, depth] = [alike(has.photo, fresh.photo, 1), alike(has.lean, fresh.lean, 2)];
+		return [n, colour > 0.6 && depth > 0.6, alike(other.photo, fresh.photo, 1) < 0.3];
+	});
+	expect(found).toEqual(some.map((n) => [n, true, true]));
+});
+
 test('by its numbers each could be the photograph it replaces', () => {
 	expect(Object.keys(TARGETS).sort()).toEqual([...NAMES].sort());
 	expect(each((n) => faults(n, numbers.get(n)!))).toEqual([]);

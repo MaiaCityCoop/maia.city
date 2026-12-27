@@ -231,40 +231,78 @@ export function planOf(
 }
 
 /** Metres of a jog in the wall that disappears under the eaves of one straight roof. */
-const JOG = 1.05;
+export const JOG = 1.05;
 /** Metres by which a wall may leave the straight line before the roof above it does so too. */
 const BOW = 0.22;
+/** Metres a corner of the wall may end up beside the roof's line, after all that was left out. */
+const [AT_JOG, AT_BOW] = [0.6, 0.3];
 
-/** Corners that a roofer would not follow: small jogs of the wall and bends one cannot see. */
-export function plain(rings: Paths, speeds: number[][]): { rings: Paths; speeds: number[][] } {
+type Spot = { X: number; Y: number };
+/** A corner of the roof's outline with the corners of the wall it stands for, and those that were
+ * left out along the edge that begins here. */
+type Corner = Spot & { speed: number; own: Spot[]; gone: Spot[] };
+
+/** Millimetres from the farthest of these corners to a line. */
+function astray(spots: readonly Spot[], line: readonly Spot[]): number {
+	return spots.reduce((far, p) => {
+		let near = Infinity;
+		for (let k = 1; k < line.length; k++) {
+			const [a, b] = [line[k - 1]!, line[k]!];
+			const [dx, dy] = [b.X - a.X, b.Y - a.Y];
+			const t = ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / (dx * dx + dy * dy || 1);
+			const u = Math.min(Math.max(t, 0), 1);
+			near = Math.min(near, Math.hypot(a.X + dx * u - p.X, a.Y + dy * u - p.Y));
+		}
+		return Math.max(far, near);
+	}, 0);
+}
+
+/** Corners that a roofer would not follow: small jogs of the wall and bends one cannot see. Each is
+ * a hand's width, but many in a row turn a corner: so the wall itself is asked, not what is left. */
+export function plain(
+	rings: Paths,
+	speeds: number[][],
+	jog = JOG
+): { rings: Paths; speeds: number[][] } {
 	const out: { rings: Paths; speeds: number[][] } = { rings: [], speeds: [] };
 	rings.forEach((ring, r) => {
-		const p = ring.map((q, i) => ({ X: q.X, Y: q.Y, speed: speeds[r]![i]! }));
-		const long = (i: number) => {
-			const [a, b] = [p[i % p.length]!, p[(i + 1) % p.length]!];
-			return Math.hypot(b.X - a.X, b.Y - a.Y);
-		};
-		for (let i = 0; i < p.length && p.length > 4; i++) {
-			if (long(i) > JOG * MM) continue;
-			const b = p[(i + 1) % p.length]!;
-			Object.assign(b, { X: (p[i]!.X + b.X) / 2, Y: (p[i]!.Y + b.Y) / 2 });
-			p.splice(i--, 1);
-		}
-		for (let i = 0; i < p.length && p.length > 3; i++) {
-			const before = (i + p.length - 1) % p.length;
-			const [a, b, c] = [p[before]!, p[i]!, p[(i + 1) % p.length]!];
-			const chord = Math.hypot(c.X - a.X, c.Y - a.Y) || 1;
-			const off = Math.abs((b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X)) / chord;
-			if (off > BOW * MM) continue;
-			if (long(i) > long(before)) a.speed = b.speed;
-			p.splice(i, 1);
-			i = Math.max(i - 2, -1);
-		}
+		const p = ring.map(
+			({ X, Y }, i): Corner => ({ X, Y, speed: speeds[r]![i]!, own: [{ X, Y }], gone: [] })
+		);
+		unjogged(p, jog);
+		unbowed(p);
 		agree(p);
 		out.rings.push(p.map(({ X, Y }) => ({ X: Math.round(X), Y: Math.round(Y) })));
 		out.speeds.push(p.map((q) => q.speed));
 	});
 	return out;
+}
+
+function unjogged(p: Corner[], jog: number): void {
+	for (let i = 0; i < p.length && p.length > 4; i++) {
+		if (lengthOf(p, i) > jog * MM) continue;
+		const [z, a] = [p.at(i - 1)!, p[i]!];
+		const [b, c] = [p[(i + 1) % p.length]!, p[(i + 2) % p.length]!];
+		const middle = { X: (a.X + b.X) / 2, Y: (a.Y + b.Y) / 2 };
+		const own = [...a.own, ...a.gone, ...b.own];
+		if (astray([...z.gone, ...own, ...b.gone], [z, middle, c]) > AT_JOG * MM) continue;
+		Object.assign(b, middle, { own });
+		p.splice(i--, 1);
+	}
+}
+
+function unbowed(p: Corner[]): void {
+	for (let i = 0; i < p.length && p.length > 3; i++) {
+		const [a, b, c] = [p.at(i - 1)!, p[i]!, p[(i + 1) % p.length]!];
+		const chord = Math.hypot(c.X - a.X, c.Y - a.Y) || 1;
+		const off = Math.abs((b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X)) / chord;
+		const gone = [...a.gone, ...b.own, ...b.gone];
+		if (off > BOW * MM || astray(gone, [a, c]) > AT_BOW * MM) continue;
+		if (lengthOf(p, i) > Math.hypot(b.X - a.X, b.Y - a.Y)) a.speed = b.speed;
+		a.gone = gone;
+		p.splice(i, 1);
+		i = Math.max(i - 2, -1);
+	}
 }
 
 /** Edges that run on almost straight share a speed, the one of the longer edge. */

@@ -125,7 +125,8 @@ const isTank = (s: Shell) => s.row.class === 'storage_tank';
 /** A hut keeps its style only as long as it is as low as one: a stair tower is no market stall. */
 const HUT = 8;
 
-export function styleOf(s: Shell): Style {
+/** `wall` is how high it is built from its lowest corner: more than the map says on a bank. */
+export function styleOf(s: Shell, wall = s.top - s.bottom): Style {
 	const material = s.row.facade_material;
 	const chance = hash(s.dice, 21);
 	const body = s.top - s.bottom;
@@ -133,7 +134,8 @@ export function styleOf(s: Shell): Style {
 	const aloft = s.bottom > 3 && lead;
 	if (material === 'brick') return 'brick';
 	if (isTank(s)) return 'stone';
-	if (!aloft && (body < 4.5 || (body < HUT && (s.size < 45 || isHut(s))))) return 'shed';
+	if (!aloft && (body < 4.5 || (body < HUT && (s.size < 45 || isHut(s)))))
+		return wall < HUT ? 'shed' : 'plain';
 	if (HOLY.has(String(s.row.class)) || s.row.subtype === 'religious') return 'solemn';
 	if (material === 'glass') return 'glass';
 	const high = body > 29;

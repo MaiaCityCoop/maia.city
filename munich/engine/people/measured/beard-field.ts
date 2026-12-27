@@ -42,7 +42,7 @@ export function beardAt(x: number, y: number, z: number): { jaw: number; lip: nu
 	const top = mix(1.587, 1.648, back ** 1.25);
 	const low = 1.512 + 0.05 * soft(-0.075, -0.012, z);
 	// Below the corners of the mouth it is thin with most men.
-	const thin = 1 - 0.45 * Math.exp(-(((side - 0.021) / 0.006) ** 2) - ((y - 1.562) / 0.006) ** 2);
+	const thin = 1 - 0.26 * Math.exp(-(((side - 0.021) / 0.006) ** 2) - ((y - 1.562) / 0.006) ** 2);
 	const jaw =
 		soft(top + 0.003, top - 0.011, y) *
 		soft(low - 0.006, low + 0.012, y) *

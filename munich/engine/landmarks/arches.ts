@@ -60,7 +60,8 @@ export const VAULTS: Record<string, readonly [high: number, from: number, to: nu
 	Oberpollinger: [[3.8, 0, 1]],
 	Antikensammlungen: [
 		[3.2, 0, 1],
-		[2.9, 0, 1]
+		[2.9, 0, 1],
+		[3, 0, 1]
 	],
 	Staatsbibliothek: [
 		[3.5, 0, 1],

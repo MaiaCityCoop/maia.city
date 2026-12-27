@@ -3,6 +3,7 @@
 // another and walls stand in rooms. Here the higher house keeps its ground and the lower one gives
 // way: it ends at the higher one's wall, or goes when hardly anything of it is left.
 import type { Outline } from '../city/outlines';
+import { grow } from '../engine/ground/plan/shapes';
 import { atLake, replaced } from '../engine/landmarks/replaced';
 import { bodiesHere } from '../engine/places/replaced';
 import { replacedHere } from '../engine/riverside/replaced';
@@ -167,6 +168,56 @@ export function restOf(whole: readonly Shell[], parts: readonly Shell[]): Shell[
 		if (!mine.some((p) => models.has(p))) return over;
 		const covered = modelled(over);
 		return over.filter((o) => covered.has(o) && builtOn(toRing(o.rings[0]!)) > 0.8);
+	});
+}
+
+/** Whether a body is there for another one to stand on, or to hold on to at its side. */
+const carries = (o: Shell, s: Shell): boolean =>
+	o !== s &&
+	o.top > s.bottom - 0.7 &&
+	o.bottom < s.bottom + 0.3 &&
+	overlaps(boundsOf(o.rings), boundsOf(grow(s.rings, 0.35))) &&
+	sizeOf(combine('and', o.rings, grow(s.rings, 0.35))) > 0.05;
+
+/**
+ * Of some buildings the map draws the ground floor all round, but the storeys over it for one wing
+ * alone. What stands on the roofs of the other wings then hangs in the air, and so tells how high
+ * they are: the storeys under it are added, made like those that are drawn.
+ */
+export function storeysUnder(whole: readonly Shell[], parts: readonly Shell[]): Shell[] {
+	return whole.flatMap((s) => {
+		const id = String(s.row.id);
+		const mine = parts.filter((p) => p.dice === id);
+		const aloft = mine.filter((p) => p.bottom > 2.5 && !mine.some((o) => carries(o, p)));
+		const top = Math.min(...aloft.map((p) => p.bottom));
+		const floor = mine.filter(
+			(o) =>
+				o.top < top - 2.2 &&
+				aloft.some((p) => sizeOf(combine('and', o.rings, p.rings)) > p.size * 0.6)
+		);
+		if (!floor.length) return [];
+		const bottom = Math.max(...floor.map((o) => o.top));
+		const there = mine.filter((o) => o.top > bottom + 0.5 && o.bottom < top - 0.5);
+		const like = there.find((o) => Math.abs(o.top - top) < 1 && o.bottom > 0) ?? s;
+		const rest = combine(
+			'minus',
+			combine(
+				'and',
+				s.rings,
+				floor.flatMap((o) => o.rings)
+			),
+			there.flatMap((o) => o.rings)
+		);
+		const body = {
+			...like,
+			id: `${s.id}/up`,
+			dice: id,
+			part: true,
+			bottom,
+			top,
+			guessed: false
+		};
+		return left(body, rest, 20, 1.5);
 	});
 }
 

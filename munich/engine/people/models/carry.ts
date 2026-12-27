@@ -1,11 +1,13 @@
 // What people have with them: bags, phones, umbrellas, prams and wheelchairs, and their dogs.
 // Things in a hand hang on its bone; things that stand on the ground hang on the prop bone.
+import { isMeasured } from '../measured';
+import { satchelBehind } from '../measured/bags';
 import { B } from '../motion/bones';
 import { PAINT } from './body';
 import { trunkHold } from './grow/holds';
 import { type Fine, MARKS, PRINTED } from './paint';
 import { type Hold, oval, type Ring, Shape, type V3 } from './shape';
-import { PLAINLY, strap, type Wearer } from './strap';
+import { PLAINLY, standsAside, strap, type Wearer } from './strap';
 
 export { dog } from './dog';
 
@@ -66,6 +68,22 @@ export function camera(): Shape {
 	);
 }
 
+/** From the chest back to the foot of the bag, close along the clothes under the arm. */
+const aroundSide = (who: Wearer, way: number): { p: V3; out: V3 }[] => [
+	...(
+		[
+			[1.1, -0.06, -0.8],
+			[1.085, -0.02, -0.3],
+			[1.07, 0.02, 0],
+			[1.055, 0.06, 0.3]
+		] as const
+	).map(([y, z, turned]) => ({
+		p: [way * (standsAside(who, y, z, 0.012) + 0.004), y, z] as V3,
+		out: [way, 0, turned] as V3
+	})),
+	{ p: [way * 0.135, 1.04, 0.13], out: [way * 0.7, 0, 0.7] }
+];
+
 /** Lies on the back with its weight in the lower half: main bag, a pocket on it, a handle. */
 export function backpack(fine: Fine, who: Wearer = PLAINLY): Shape {
 	const s = new Shape().with(PAINT.bag, CHEST);
@@ -101,6 +119,7 @@ export function backpack(fine: Fine, who: Wearer = PLAINLY): Shape {
 	];
 	const under = (x: number) => {
 		const [way, out] = [Math.sign(x), side + broad[who.under]];
+		if (isMeasured()) return aroundSide(who, way);
 		return [
 			{ p: [way * out, 1.085, -0.02] as V3, out: [way, 0, -0.3] as V3 },
 			{ p: [way * (out - 0.005), 1.055, 0.06] as V3, out: [way, 0, 0.3] as V3 },
@@ -120,7 +139,11 @@ export function backpack(fine: Fine, who: Wearer = PLAINLY): Shape {
 			],
 			0.0165,
 			who,
-			{ steps: close ? 4 : 2, tail: under(x) }
+			{
+				steps: close ? 4 : 2,
+				tail: under(x),
+				...(isMeasured() && { holds: (p: V3) => (p[2] > 0.09 ? CHEST : trunkHold(p)) })
+			}
 		);
 	if (!close) return s;
 	return s.tube(
@@ -136,6 +159,7 @@ export function backpack(fine: Fine, who: Wearer = PLAINLY): Shape {
 
 /** A soft bag at the left hip on a strap over the right shoulder. */
 export function satchel(fine: Fine, who: Wearer = PLAINLY): Shape {
+	if (isMeasured()) return satchelBehind(fine, who);
 	const s = new Shape().with(PAINT.bag, [B.hips, B.chest, 0.4]);
 	const close = fine === 'closest';
 	const sides = close ? 14 : fine ? 9 : 6;

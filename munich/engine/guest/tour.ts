@@ -7,9 +7,11 @@ import { STEP } from './ahead';
 import { onOwn } from './alone';
 import type { Body } from './crowd';
 import { type Halt, slant } from './kerb';
+import type { Lift } from './lift';
 import type { Own, Pull, Sees, Start, Stop } from './pull';
-import { along, type Route, type Shift } from './route';
-import type { Stand } from './script';
+import { driven, speed } from './pace';
+import { along, aside, type Route, type Shift } from './route';
+import { actAt, type Stand } from './script';
 
 /** Metres before the kerb at which one looks whether anybody sees a place. */
 const COMES = [50, 75, 105, 140, 190, 250, 320, 400];
@@ -116,6 +118,46 @@ export function tour(
 			if (++tries === TRIES) return null;
 			break;
 		}
+	return null;
+}
+
+/**
+ * A guest says stop while their car still drives alone, on its way to its next place among the
+ * others. That can take a minute and a half, so it turns in at a kerb on that way.
+ */
+export function sooner(
+	pull: Pull,
+	{ acts, body, lead, slot, lets }: Lift,
+	step: number,
+	allows: (path: number, s: number) => Halt | null,
+	sees: (halt: Halt) => Sees
+): Stop | null {
+	const { plan } = pull;
+	const time = (step + 1) * STEP;
+	const act = actAt(acts, time);
+	if (act?.does !== 'drive') return null;
+	const { route, table, shift } = act;
+	const [at, v] = [driven(table, time - act.from), speed(table, time - act.from)];
+	// Not before it is all on the lane.
+	if (v < 1 || aside(shift, at - body.nose - body.base) > 0.01) return null;
+	let tries = 0;
+	for (let u = at + 12 + (step % 9); u < table.u.at(-1)!; u += 9) {
+		const k = route.from.findLastIndex((begin) => begin <= u);
+		const path = route.paths[k]!;
+		const halt = path < plan.lanes ? allows(path, u - route.from[k]!) : null;
+		const into = halt && shiftIn(halt, body, u);
+		if (!halt || (into && into.from < at - body.nose)) continue;
+		const part = { ...route, paths: route.paths.slice(0, k + 1), from: route.from.slice(0, k + 1) };
+		const way = onOwn({ plan, route: part, shift: into, top: body.top }, [at, v], [u, 0], time);
+		if (!way) continue;
+		const stop = pull.stands(way, lead, halt, body, lets, slot, sees(halt));
+		if (stop) {
+			acts.length = acts.indexOf(act) + 1;
+			act.to = time;
+			return stop;
+		}
+		if (++tries === TRIES) return null;
+	}
 	return null;
 }
 

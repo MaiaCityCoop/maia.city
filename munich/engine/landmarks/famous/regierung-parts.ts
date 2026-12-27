@@ -20,7 +20,7 @@ type Plan = { x0: number; x1: number; front: number; back: number };
 /** A flat or low roof behind the parapet, seen only from above. */
 function lid(c: Clay, { x0, x1, front, back }: Plan, y: number, rise: number): void {
 	const r = Math.min((x1 - x0) / 2, (front - back) / 2) * 0.8;
-	const [a, b, m] = [front - 0.3, back + 0.1, (front + back) / 2];
+	const [a, b, m] = [front - 0.1, back, (front + back) / 2];
 	c.flat(
 		[
 			[x0, y, a],
@@ -69,7 +69,7 @@ function backside(c: Clay, { x0, x1, back }: Plan, top: number, line?: [V2, V2])
 		for (let i = 0; i < n; i++)
 			for (let y = 1.2; y + 2.4 < top; y += 3.7)
 				holes.push({ x: ((i + 0.5) * w) / n, y, w: 1.5, h: 1.9, head: 'flat' });
-		wall(c, [0, -1.5, w, top + 0.4], c.detail ? holes : [], YARD, { glass: PANES, thin: true });
+		wall(c, [0, -1.5, w, top + 0.3], c.detail ? holes : [], YARD, { glass: PANES, thin: true });
 	});
 }
 

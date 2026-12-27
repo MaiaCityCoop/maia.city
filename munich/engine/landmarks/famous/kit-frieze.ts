@@ -2,7 +2,7 @@
 // cornice, coffered ceilings, broad steps, and a niche framed like a little temple.
 import type { Clay, V2, V3 } from '../kit/clay';
 import { pediment, pilaster } from '../kit/classic';
-import { cornice, moulding, box } from '../kit/shapes';
+import { box, cornice, lidded, moulding } from '../kit/shapes';
 import { dim, type Skin } from '../kit/skins';
 import { cutout } from './kit-far';
 import { statue, type Pose } from './kit-statue';
@@ -188,7 +188,8 @@ export function beam(
 		skin,
 		false
 	);
-	moulding(c, run, y + h * 0.64, cornice(out, h * 0.36), skin, false);
+	const back = Math.min(proud, (x1 - x0) / 2);
+	moulding(c, run, y + h * 0.64, lidded(cornice(out, h * 0.36), back), skin, false);
 	teeth(c, [x0, x1], y + h * 0.7, tooth, proud + 0.1, skin);
 }
 

@@ -3,7 +3,7 @@
 // graphics card and half a second of work, the pictures for the distance are as much again; three
 // groups with a chest each had all of it three times.
 import type { DataTexture, IUniform, WebGLRenderer, WebGLRenderTarget } from 'three';
-import { Library, table } from '../people/library';
+import { Library, SHELF, table } from '../people/library';
 import { armsOf } from '../people/models/body';
 import { ROWS, WIDTH } from '../people/motion/clips';
 import { takePictures } from '../people/pictures';
@@ -18,7 +18,7 @@ const SEXES = [
 ] as const;
 
 export class Chest {
-	readonly library = new Library();
+	readonly library = new Library(SHELF);
 	readonly wardrobe = new ShoreWardrobe(this.library);
 	/** Hands around an oar, and the sleeves that end where those begin. */
 	readonly fists = this.library.add(fists());

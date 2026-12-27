@@ -2,7 +2,7 @@
 // and what is worn or carried only in here. It is made once, whichever hall comes first, and given
 // back when nobody needs it any more.
 import type { DataTexture } from 'three';
-import { Library } from '../../../people/library';
+import { Library, SHELF } from '../../../people/library';
 import type { Look } from '../../../people/wardrobe';
 import { FairWardrobe, sewn } from '../../crowd/clothes';
 import { INSTRUMENTS, instrument } from './band/instruments';
@@ -37,11 +37,15 @@ export type Chest = {
 	readonly wardrobe: HallWardrobe;
 	readonly texture: DataTexture;
 };
+/** What lies on the shelf stays there, so whoever comes back takes the same clothes again. */
+let sorted: Omit<Chest, 'texture'> | undefined;
 function* packed(): Generator<void, Chest> {
-	const library = new Library();
-	const wardrobe = new HallWardrobe(library);
+	if (!sorted) {
+		const library = new Library(SHELF);
+		sorted = { library, wardrobe: new HallWardrobe(library) };
+	}
 	yield;
-	return { library, wardrobe, texture: library.texture() };
+	return { ...sorted, texture: sorted.library.texture() };
 }
 let kept: Chest | undefined;
 let users = 0;
@@ -51,7 +55,8 @@ export function* openChest(): Generator<void, Chest> {
 		yield* sewn();
 		const own = yield* packed();
 		// Another hall may have been quicker meanwhile.
-		kept ??= own;
+		if (kept) own.texture.dispose();
+		else kept = own;
 	}
 	return kept;
 }

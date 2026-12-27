@@ -36,13 +36,15 @@ const JUT = [20.45, 44.1] as const;
 const PORCH = { from: 21, to: 43.55, out: 4.35, floor: 3, order: 9.7, beam: 2.3, rise: 3.5 };
 const MID = (PORCH.from + PORCH.to) / 2;
 const EAVES = 13;
-/** Two courts, x0, z0, x1, z1, and the ways the map leads into them. */
+/** Two courts, x0, z0, x1, z1, and the ways the map leads into the first. The second gets the same
+ * gate in the other side, for the house is built alike on both. */
 const COURTS = [
 	[10.3, -22.35, 20.55, -11.9],
 	[44.25, -22.3, 55.1, -11.35]
 ] as const;
 const WAYS = {
 	east: { z: -13.6, wide: 2.8, high: 3.23 },
+	west: { z: -13.6, wide: 2.8, high: 3.23 },
 	back: { x: 16.13, wide: 2.79, high: 3 }
 };
 
@@ -206,7 +208,7 @@ function outside(c: Clay): void {
 	const [from, to] = JUT;
 	c.along([0, 0], [from, 0], 0, (w) => wing(c, w, 3));
 	c.along([to, 0], [WIDE, 0], 0, (w) => wing(c, w, 3));
-	c.along([WIDE, 0], [WIDE, -DEEP], 0, (w) => wing(c, w, 4));
+	c.along([WIDE, 0], [WIDE, -DEEP], 0, (w) => wing(c, w, 4, { ...WAYS.west, x: -WAYS.west.z }, 12));
 	c.along([0, -DEEP], [0, 0], 0, (w) => wing(c, w, 4, { ...WAYS.east, x: w + WAYS.east.z }, 10.2));
 	c.along([WIDE, -DEEP], [0, -DEEP], 0, (w) => {
 		const { x, wide, high } = WAYS.back;
@@ -222,7 +224,7 @@ function outside(c: Clay): void {
 }
 
 function courts(c: Clay): void {
-	const { east, back } = WAYS;
+	const { east, west, back } = WAYS;
 	COURTS.forEach(([x0, z0, x1, z1], k) => {
 		const ring: V2[] = [
 			[x0, z0],
@@ -234,6 +236,7 @@ function courts(c: Clay): void {
 			c.along(ring[(i + 1) % 4]!, a, 0, (w) => {
 				const ways: Hole[] = [];
 				if (!k && i === 0) ways.push(passage(z1 - east.z, east.wide, east.high, 0.2));
+				if (k && i === 2) ways.push(passage(west.z - z0, west.wide, west.high, 0.2));
 				if (!k && i === 3) ways.push(passage(back.x - x0, back.wide, back.high, 0.2));
 				const windows: Hole[] = [0.2, 0.5, 0.8].flatMap((t): Hole[] =>
 					[1.4, 6.4].map((y): Hole => ({ x: t * w, y, w: 1.7, h: 3.2, head: 'flat' }))
@@ -241,7 +244,7 @@ function courts(c: Clay): void {
 				const free = windows.filter((o) =>
 					ways.every((p) => o.y > 4 || Math.abs(o.x - p.x) > (o.w + p.w) / 2 + 0.2)
 				);
-				wall(c, [0, -1, w, EAVES - 0.6], [...free, ...ways], PLASTER, CASEMENT);
+				wall(c, [0, -1, w, EAVES], [...free, ...ways], PLASTER, CASEMENT);
 				clearPanes(c, free, 0.3);
 			})
 		);
@@ -250,15 +253,15 @@ function courts(c: Clay): void {
 
 /** The roofs: a low ridge along the whole house, the court's four sides sloping down to it. */
 function roofs(c: Clay): void {
-	const y = EAVES - 0.05;
+	const y = EAVES;
 	const [a, b] = COURTS;
 	const [z0, z1] = [-22.33, -11.6];
-	gable(c, [0.2, z1, WIDE - 0.2, -0.2], y, 2, ROOF, { hips: [5, 5], over: 0.1 });
-	gable(c, [0.2, -DEEP + 0.1, WIDE - 0.2, z0], y, 0.7, ROOF, { hips: [2, 2], over: 0 });
+	gable(c, [0, z1, WIDE, 0], y, 2, ROOF, { hips: [5, 5], over: 0.1 });
+	gable(c, [0, -DEEP, WIDE, z0], y, 0.7, ROOF, { hips: [2, 2], over: 0 });
 	for (const [x0, x1] of [
-		[0.2, a[0]],
+		[0, a[0]],
 		[a[2], b[0]],
-		[b[2], WIDE - 0.2]
+		[b[2], WIDE]
 	] as const)
 		cap(
 			c,
@@ -268,7 +271,7 @@ function roofs(c: Clay): void {
 				[x1, z0],
 				[x0, z0]
 			],
-			y + 0.02,
+			y,
 			ROOF
 		);
 }

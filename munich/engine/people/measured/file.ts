@@ -109,19 +109,25 @@ export function skinOf(
 			Float32Array
 		>
 	};
+	const put = (to: Float32Array, i: number, x: number, y: number, z: number) => {
+		to[i * 3] = x;
+		to[i * 3 + 1] = y;
+		to[i * 3 + 2] = z;
+	};
 	for (let i = 0; i < size; i++) {
 		const own = i % n;
 		const side = i < n ? 1 : -1;
 		const middle = isMiddle(own);
 		const [x, y, z] = [out[own * 3]!, out[own * 3 + 1]!, out[own * 3 + 2]!];
 		const long = Math.hypot(middle ? 0 : x, y, z) || 1;
-		skin.points.set(
-			[middle ? 0 : side * half[own * 3]!, half[own * 3 + 1]!, half[own * 3 + 2]!],
-			i * 3
-		);
-		skin.normals.set([middle ? 0 : (side * x) / long, y / long, z / long], i * 3);
-		skin.holds.set([holds[own * 3]!, holds[own * 3 + 1]!, holds[own * 3 + 2]! / 255], i * 3);
-		for (const [f, field] of FIELDS.entries()) skin.fields[field][i] = known[f * all + own]! / 255;
+		const at = own * 3;
+		put(skin.points, i, middle ? 0 : side * half[at]!, half[at + 1]!, half[at + 2]!);
+		put(skin.normals, i, middle ? 0 : (side * x) / long, y / long, z / long);
+		put(skin.holds, i, holds[at]!, holds[at + 1]!, holds[at + 2]! / 255);
+	}
+	for (const [f, field] of FIELDS.entries()) {
+		const to = skin.fields[field];
+		for (let i = 0; i < size; i++) to[i] = known[f * all + (i % n)]! / 255;
 	}
 	skin.triangles.set(net);
 	if (whole)

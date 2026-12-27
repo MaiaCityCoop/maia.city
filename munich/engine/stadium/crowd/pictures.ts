@@ -22,6 +22,7 @@ import { ORDINARY } from '../../people/build';
 import { CHUNK_HEAD, ChunkMesh } from '../../people/chunks';
 import type { Library } from '../../people/library';
 import type { Wardrobe } from '../../people/wardrobe';
+import { depthOf } from '../../render/once';
 import { CLIPS } from './clips';
 import { FAN_VERTEX, PAINTS } from './fan.glsl';
 
@@ -149,10 +150,12 @@ export class Pictures {
 			renderer.getClearColor(new Color()),
 			renderer.getClearAlpha()
 		];
+		const painted = depthOf(this.target);
 		renderer.setRenderTarget(this.target);
 		renderer.setClearColor(0x000000, 0);
 		renderer.clear();
 		renderer.render(scene, new OrthographicCamera());
+		painted();
 		renderer.setRenderTarget(before);
 		renderer.setClearColor(colour, alpha);
 		mesh.geometry.dispose();

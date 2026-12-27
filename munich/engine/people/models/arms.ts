@@ -9,7 +9,7 @@ import { Field, soft } from './grow/field';
 import { armHold } from './grow/holds';
 import { heights, hem, type Wrap, wrap } from './grow/wrap';
 import { isMeasured, measuredArm } from '../measured';
-import { CUTS, lined, sleeveRings } from '../measured/cloth';
+import { bareArm, CUTS, lined, sleeveRings } from '../measured/cloth';
 import { hand } from './hand';
 import { type Fine, MARKS, PAINT, SLEEVE_MARK } from './paint';
 import { type Hold, type Ring, Shape, type V3 } from './shape';
@@ -137,6 +137,16 @@ function sleeve(s: Shape, right: boolean, c: Sleeve, paint: number, fine: Fine, 
 		]);
 }
 
+/** The measured hand for the distance; its wrist is cut out of long triangles that reach the elbow. */
+function plainHand(s: Shape, right: boolean, sex: Sex): void {
+	const from = s.corners.length;
+	measuredArm(s, { kind: sex, right, fine: false });
+	for (let k = from; k < s.corners.length; k++) {
+		const corner = s.corners[k]!;
+		if (corner.p[1] > 0.9) s.corners[k] = { ...corner, hold: armHold(corner.p) };
+	}
+}
+
 export type Sleeves = 'long' | 'thick' | 'short' | 'none';
 export function armsOf(cut: Sleeves, fine: Fine, sex: Sex = 'man'): Shape {
 	const s = new Shape();
@@ -145,10 +155,14 @@ export function armsOf(cut: Sleeves, fine: Fine, sex: Sex = 'man'): Shape {
 		if (measured) {
 			// Bare arm and hand are one skin; it ends under the edge of the shoulder or the sleeve.
 			const hem = CUTS[cut][sex].from;
-			// From further away nobody looks into it, and the arm would come through its few corners.
-			const in_ = fine === 'closest' ? 0.045 : fine ? 0.02 : 0.004;
-			measuredArm(s, { kind: sex, right, fine }, hem + (cut === 'none' ? in_ * 0.6 : in_), hem);
-		} else hand(s, right, fine, sex === 'woman' ? HAND_OF_WOMAN : 1);
+			if (fine)
+				measuredArm(s, { kind: sex, right, fine }, hem + (cut === 'none' ? 0.022 : 0.045), hem);
+			else {
+				plainHand(s, right, sex);
+				s.with(PAINT.skin).loft(sleeveRings(sex, sex, right, bareArm(0.93, hem + 0.02), fine));
+			}
+		} else if (isMeasured() && !fine) plainHand(s, right, sex);
+		else hand(s, right, fine, sex === 'woman' ? HAND_OF_WOMAN : 1);
 		if (cut === 'none') {
 			if (measured) {
 				s.with(PAINT.top).loft(lined(sleeveRings(sex, sex, right, CUTS.none[sex], fine), fine));

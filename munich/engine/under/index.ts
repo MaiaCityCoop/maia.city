@@ -152,8 +152,7 @@ export class Under {
 		if (entry.asked) return;
 		entry.asked = true;
 		const hall = this.hallOf(entry);
-		const files = await this.shelf.take(hall.room);
-		hall.lit(files?.light ?? evenly(hall.room));
+		hall.lit((await this.shelf.take(hall.room)) ?? evenly(hall.room));
 	}
 
 	/** Decides what is drawn; the camera stands already. */

@@ -5,8 +5,10 @@ import {
 	DataTexture,
 	LinearFilter,
 	LinearMipmapLinearFilter,
+	RGFormat,
 	type Texture
 } from 'three';
+import { carry, FULL } from '../../render/carry';
 import { TENTS } from '../site';
 import type { V2 } from './clay';
 import { lengthOf, script } from './script';
@@ -70,8 +72,11 @@ export const SHAPE = { long: W / ROW, short: W / 2 / ROW } as const;
 export function signs(): Texture {
 	if (typeof document === 'undefined') return new DataTexture(new Uint8Array(4), 1, 1);
 	const canvas = document.createElement('canvas');
-	[canvas.width, canvas.height] = [W, H];
+	// The fair comes long after the city's own signs were made smaller for a phone (render/slim.ts).
+	const share = carry.side < FULL.side ? 0.5 : 1;
+	[canvas.width, canvas.height] = [W * share, H * share];
 	const pen = canvas.getContext('2d')!;
+	pen.scale(share, share);
 	pen.fillStyle = '#000';
 	pen.fillRect(0, 0, W, H);
 	pen.textAlign = 'center';
@@ -91,6 +96,8 @@ export function signs(): Texture {
 		)
 	);
 	const texture = new CanvasTexture(canvas);
+	// Two of the four colours say all there is.
+	texture.format = RGFormat;
 	texture.minFilter = LinearMipmapLinearFilter;
 	texture.magFilter = LinearFilter;
 	texture.anisotropy = 8;

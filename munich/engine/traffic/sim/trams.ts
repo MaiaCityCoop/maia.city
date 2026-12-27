@@ -27,6 +27,8 @@ const SLOW = 6;
 const PATIENT = 45;
 /** Seconds after which a tram behind another one at the terminus opens its doors there. */
 const SECOND = 12;
+/** Metres after its beginning from which on a tram comes into a way from the side. */
+const IN = 2.5;
 const NOBODY = -1;
 
 export class Trams {
@@ -138,25 +140,23 @@ export class Trams {
 		for (let t = 0; t < TRAMS; t++) {
 			const route = now.tramRoute[t]!;
 			if (route === NOBODY) continue;
-			const s = now.tramS[t]!;
-			const v = now.tramV[t]!;
+			const [s, v] = [now.tramS[t]!, now.tramV[t]!];
 			let ahead = v > 0.5 || now.tramA[t]! > 0 ? Math.max(12, v * 3.4 + 9) : 0;
 			if (now.tramHalt[t]! > 3) ahead = 0;
 			for (const g of plan.gates[route]!)
 				if (g.at > s && g.at < s + ahead && this.colourAt(g) !== GREEN) ahead = g.at - s;
-			const tail = s - this.length[t]!;
-			const road = this.roads[route]!;
-			const { list } = road;
-			for (let k = road.from(tail - 1); k < list.length; k++) {
-				const c = list[k]!;
+			const [tail, road] = [s - this.length[t]!, this.roads[route]!];
+			for (let k = road.from(tail - 1); k < road.list.length; k++) {
+				const c = road.list[k]!;
 				if (c.t0 > s + ahead) break;
 				if (c.t1 < tail - 1) continue;
 				if (!c.same) bars.put(c.path, c.p0, SHUT);
 				else if (s > c.t0) {
 					const back = Math.max(pathAt(c, Math.max(tail, c.t0)), 0);
-					bars.put(c.path, back, v);
-				} else if (c.p0 > 3) bars.put(c.path, c.p0, JOIN);
-				else if (this.doors.has(c.path)) bars.put(c.path, 0, JOIN);
+					// Until its tail has come in too, its flank stands where the shared stretch begins.
+					bars.put(c.path, back, tail < c.t0 && c.p0 > IN ? JOIN : v);
+				} else if (c.p0 > IN || this.doors.has(c.path))
+					bars.put(c.path, c.p0 > IN ? c.p0 : 0, JOIN);
 			}
 		}
 	}

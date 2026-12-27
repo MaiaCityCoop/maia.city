@@ -61,6 +61,13 @@ function patch(soup: Soup, h: House, s: Stretch, start: number, p: Patch, line?:
 	const floor = h.base + h.bottom;
 	const n = outward(s);
 	const lower = line ?? p.u.map((u): Pt => [u, p.y[0]]);
+	const last = p.y[1] > h.eaves - h.bottom - 1e-3;
+	const [da, db] = last && h.crest ? [h.crest(s.ax, s.az), h.crest(s.bx, s.bz)] : [0, 0];
+	/** The top over a spot of the lower edge: the eaves, or the roof where that runs lower. */
+	const over = ([u, y]: Pt): Pt => [
+		u,
+		Math.max(p.y[1] - da - ((db - da) * (u - start)) / s.length, Math.min(y, p.y[1]))
+	];
 	const corner = ([u, y]: Pt) => {
 		const k = (u - start) / s.length;
 		return [s.ax + (s.bx - s.ax) * k, floor + y, s.az + (s.bz - s.az) * k] as const;
@@ -68,7 +75,7 @@ function patch(soup: Soup, h: House, s: Stretch, start: number, p: Patch, line?:
 	for (let i = 1; i < lower.length; i++) {
 		const [a, b] = [lower[i - 1]!, lower[i]!];
 		if (b[0] - a[0] < 1e-4) continue;
-		const spots: [Pt, Pt, Pt, Pt] = [b, a, [a[0], p.y[1]], [b[0], p.y[1]]];
+		const spots: [Pt, Pt, Pt, Pt] = [b, a, over(a), over(b)];
 		const at = spots.flatMap(([u, y]) => [u - p.from, y - p.lift]);
 		soup.quad(spots.map(corner) as unknown as Parameters<Soup['quad']>[0], n, p.skin, at);
 	}

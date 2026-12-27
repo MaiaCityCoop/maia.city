@@ -13,6 +13,7 @@ import {
 } from 'three';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
+import { Folded } from '../folded';
 import {
 	CELLS,
 	type Fields,
@@ -58,8 +59,8 @@ export type Cell = {
 	rough: number;
 };
 
-/** Numbers told in steps of `by`, half as long as they were. */
-type Short = { steps: ArrayLike<number>; by: number };
+/** Numbers told in steps of `by`, half as long as they were, and folded where many are the same. */
+type Short = { steps: Folded | Float32Array; by: number };
 type Known = Record<LayerName, Short>;
 
 function short(from: Float32Array): Short {
@@ -68,7 +69,7 @@ function short(from: Float32Array): Short {
 	const by = most / 32767;
 	const steps = new Int16Array(from.length);
 	for (let i = 0; i < from.length; i++) steps[i] = Math.round(from[i]! / by);
-	return { steps, by };
+	return { steps: new Folded(steps), by };
 }
 
 export class Sheet {
@@ -114,13 +115,13 @@ export class Sheet {
 	}
 
 	/** The card has its pictures and everything along the banks stands: from now on the water is only
-	 * asked, and answers from half the memory, to a millimetre. */
+	 * asked, and answers from a quarter of the memory, to a millimetre. */
 	rest(): void {
 		for (const name of NAMES) {
 			if (name !== 'stony') this.known[name] = short(this.fields[name]);
 			this.fields[name] = new Float32Array(0);
 		}
-		this.known.stony = { steps: [], by: 1 };
+		this.known.stony = { steps: this.fields.stony, by: 1 };
 	}
 
 	/** West and north corner of a tile. */
@@ -153,16 +154,16 @@ export class Sheet {
 		let all = 0;
 		for (let k = 0; k < 4; k++) {
 			const i = this.index(c + (k & 1), r + (k >> 1));
-			if (i < 0 || edge.steps[i]! * edge.by <= -11) continue;
+			if (i < 0 || edge.steps.at(i)! * edge.by <= -11) continue;
 			const w = (k & 1 ? fu : 1 - fu) * (k >> 1 ? fv : 1 - fv);
 			all += w;
-			here.level += level.steps[i]! * w;
-			here.bed += bed.steps[i]! * w;
-			here.edge += edge.steps[i]! * w;
-			here.swing += swing.steps[i]! * w;
-			here.flowX += flowX.steps[i]! * w;
-			here.flowZ += flowZ.steps[i]! * w;
-			here.rough += rough.steps[i]! * w;
+			here.level += level.steps.at(i)! * w;
+			here.bed += bed.steps.at(i)! * w;
+			here.edge += edge.steps.at(i)! * w;
+			here.swing += swing.steps.at(i)! * w;
+			here.flowX += flowX.steps.at(i)! * w;
+			here.flowZ += flowZ.steps.at(i)! * w;
+			here.rough += rough.steps.at(i)! * w;
 		}
 		if (all < 0.02) return false;
 		here.level *= level.by / all;
@@ -179,7 +180,7 @@ export class Sheet {
 	bankOf(x: number, z: number): number {
 		const i = this.index(Math.floor(x - this.meta.minX), Math.floor(z - this.meta.minZ));
 		const { steps, by } = this.known.bank;
-		return i < 0 ? 1 : steps[i]! * by;
+		return i < 0 ? 1 : steps.at(i)! * by;
 	}
 
 	/** Land cells take what the nearest water cell of their tile knows, so slopes fade out sanely. */

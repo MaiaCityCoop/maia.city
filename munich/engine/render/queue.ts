@@ -3,6 +3,20 @@
 export type Work = Iterator<unknown>;
 type Job = { work: Work; rank: number; done: () => void; failed: (why: unknown) => void };
 
+/** Lets a frame end after a long step, and hands on what the step made. */
+export function* pause<T>(step: T): Generator<void, T> {
+	yield;
+	return step;
+}
+
+/** What a job makes, for whoever cannot do anything else meanwhile. */
+export function made<T>(work: Generator<unknown, T>): T {
+	for (;;) {
+		const { done, value } = work.next();
+		if (done) return value;
+	}
+}
+
 export class Queue {
 	private readonly jobs: Job[] = [];
 

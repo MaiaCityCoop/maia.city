@@ -68,9 +68,16 @@ export function within(ring: Ring, x: number, z: number): boolean {
 }
 
 const CELL = 32;
+/** A cell's number: the city is asked millions of times, and a name for each took longer than the
+ * search itself. */
+const cellOf = (i: number, j: number) => (i + 0x8000) * 0x10000 + j + 0x8000;
+const low = (o: Outline): boolean => o.bottom < 2;
+/** An outline and the box around it, which most questions about it miss. A way cut through a house
+ * later stays inside. */
+type Boxed = { o: Outline; west: number; east: number; north: number; south: number };
 
 export class Walls {
-	private cells = new Map<string, Outline[]>();
+	private cells = new Map<number, Boxed[]>();
 	/** What hangs over ways that were cut later than this was built joins at the next question. */
 	private readonly hung: readonly Outline[];
 	private known = 0;
@@ -82,30 +89,43 @@ export class Walls {
 
 	private put(some: readonly Outline[]): void {
 		for (const o of some) {
-			const xs = o.ring.map((p) => p[0]);
-			const zs = o.ring.map((p) => p[1]);
-			for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++)
-				for (
-					let j = Math.floor(Math.min(...zs) / CELL);
-					j <= Math.floor(Math.max(...zs) / CELL);
-					j++
-				) {
-					const key = `${i},${j}`;
+			let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
+			for (const [x, z] of o.ring) {
+				west = Math.min(west, x);
+				east = Math.max(east, x);
+				north = Math.min(north, z);
+				south = Math.max(south, z);
+			}
+			const boxed = { o, west, east, north, south };
+			for (let i = Math.floor(west / CELL); i <= Math.floor(east / CELL); i++)
+				for (let j = Math.floor(north / CELL); j <= Math.floor(south / CELL); j++) {
+					const key = cellOf(i, j);
 					const cell = this.cells.get(key);
-					if (cell) cell.push(o);
-					else this.cells.set(key, [o]);
+					if (cell) cell.push(boxed);
+					else this.cells.set(key, [boxed]);
 				}
 		}
 	}
 
 	/** The houses a place lies in. */
 	at(x: number, z: number): Outline[] {
+		const here: Outline[] = [];
+		this.each(x, z, (o) => void here.push(o));
+		return here;
+	}
+
+	/** Tells of the houses a place lies in, until somebody says true. */
+	private each(x: number, z: number, tell: (o: Outline) => unknown): boolean {
 		if (this.known < this.hung.length) {
 			this.put(this.hung.slice(this.known));
 			this.known = this.hung.length;
 		}
-		const cell = this.cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? [];
-		return cell.filter((o) => within(o.ring, x, z));
+		const cell = this.cells.get(cellOf(Math.floor(x / CELL), Math.floor(z / CELL)));
+		if (!cell) return false;
+		for (const { o, west, east, north, south } of cell)
+			if (x >= west && x <= east && z >= north && z <= south && within(o.ring, x, z) && tell(o))
+				return true;
+		return false;
 	}
 
 	/** The highest roof over a point, as an absolute height, or null in the open. */
@@ -116,12 +136,12 @@ export class Walls {
 
 	/** True when a walker of 1.8 m cannot stand here. An archway high enough lets them pass. */
 	blocks(x: number, z: number, reach = 0.35): boolean {
-		return [
-			[0, 0],
-			[reach, 0],
-			[-reach, 0],
-			[0, reach],
-			[0, -reach]
-		].some(([dx, dz]) => this.at(x + dx!, z + dz!).some((o) => o.bottom < 2));
+		return (
+			this.each(x, z, low) ||
+			this.each(x + reach, z, low) ||
+			this.each(x - reach, z, low) ||
+			this.each(x, z + reach, low) ||
+			this.each(x, z - reach, low)
+		);
 	}
 }

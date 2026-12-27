@@ -58,6 +58,22 @@ export function standsOff(who: Wearer, u: number, v: number, axis: 1 | 2, way: 1
 	return far;
 }
 
+/** How far the clothes reach to the right at a height and a depth, over the breadth of a strap. */
+export function standsAside(who: Wearer, y: number, z: number, wide: number): number {
+	let far = 0;
+	for (const [a, b, c] of cloth(who).slice(strip(0.08)).flat())
+		for (const v of [y - wide, y, y + wide]) {
+			const [by, bz, cy, cz] = [b[1] - a[1], b[2] - a[2], c[1] - a[1], c[2] - a[2]];
+			const area = by * cz - bz * cy;
+			if (Math.abs(area) < 1e-9) continue;
+			const s = ((v - a[1]) * cz - (z - a[2]) * cy) / area;
+			const t = ((z - a[2]) * by - (v - a[1]) * bz) / area;
+			if (s < 0 || t < 0 || s + t > 1) continue;
+			far = Math.max(far, a[0] + s * (b[0] - a[0]) + t * (c[0] - a[0]));
+		}
+	return far;
+}
+
 /** How far off the clothes stand over the whole breadth of a strap. */
 const over = (who: Wearer, x: number, v: number, wide: number, axis: 1 | 2, way: 1 | -1) =>
 	Math.max(...[-1, -0.3, 0.3, 1].map((k) => standsOff(who, x + k * wide, v, axis, way)));
@@ -106,7 +122,8 @@ function middle(at: Way, wide: number, who: Wearer, steps: number): { p: V3; out
 /**
  * A flat band along the way: nobody sees the side that lies on the cloth. `ends` are the two rings
  * of a bag it is sewn to; `holds` lets it move with the cloth under it instead of all of a piece;
- * `steps` are the pieces between two points of the way, `tail` is where it goes on after the last.
+ * `steps` are the pieces between two points of the way, `head` is where it comes from before the
+ * first and `tail` where it goes on after the last.
  */
 export function strap(
 	s: Shape,
@@ -115,17 +132,19 @@ export function strap(
 	who: Wearer,
 	{
 		ends,
-		tail,
+		head = [],
+		tail = [],
 		holds,
 		steps = 4
 	}: {
 		ends?: readonly [V3, V3];
+		head?: readonly Laid[];
 		tail?: readonly Laid[];
 		holds?: (p: V3) => Hold;
 		steps?: number;
 	} = {}
 ): void {
-	const path = [...middle(at, wide, who, steps), ...(tail ?? [])];
+	const path = [...head, ...middle(at, wide, who, steps), ...tail];
 	if (ends) {
 		path.unshift({ p: ends[0], out: [-0.8, 0, -0.6] });
 		path.push({ p: ends[1], out: [-0.8, 0, 0.6] });

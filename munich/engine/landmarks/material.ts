@@ -124,12 +124,30 @@ if (skin == ${at('plain')} && tint.g > tint.b * 4.0) {
 }
 #endif`;
 
+/** The stones' pictures lie on a card once, however many parts of the city are built of them. */
+const sheets = new WeakMap<WebGLRenderer, { texture: Texture; users: number }>();
+function openSheet(renderer: WebGLRenderer): { texture: Texture; dispose(): void } {
+	const own = sheets.get(renderer) ?? {
+		texture: pictures(Math.min(renderer.capabilities.getMaxAnisotropy(), 8)),
+		users: 0
+	};
+	sheets.set(renderer, own);
+	own.users++;
+	const dispose = () => {
+		if (--own.users > 0) return;
+		own.texture.dispose();
+		sheets.delete(renderer);
+	};
+	return { texture: own.texture, dispose };
+}
+
+/** `texture` is only there to be given back, once, when the part goes. */
 export function masonry(renderer: WebGLRenderer): {
 	material: MeshStandardMaterial;
 	lamps: Lamps;
-	texture: Texture;
+	texture: { dispose(): void };
 } {
-	const texture = pictures(Math.min(renderer.capabilities.getMaxAnisotropy(), 8));
+	const sheet = openSheet(renderer);
 	const lamps: Lamps = { uHour: { value: 12 }, uFlood: { value: 0 }, uBloom: { value: 1 } };
 	const material = weathered(new MeshStandardMaterial({ roughness: 0.9 }), {
 		soak: 0.3,
@@ -142,7 +160,7 @@ export function masonry(renderer: WebGLRenderer): {
 	material.onBeforeCompile = (shader, gl) => {
 		weather.call(material, shader, gl);
 		Object.assign(shader.uniforms, lamps, {
-			uSkins: { value: texture },
+			uSkins: { value: sheet.texture },
 			uSecond: { value: LAYERS.map((n) => new Vector3(...colour(FEEL[n][0]))) },
 			uFeel: { value: LAYERS.map((n) => new Vector4(FEEL[n][1], FEEL[n][2], FEEL[n][3], 0)) }
 		});
@@ -159,5 +177,5 @@ export function masonry(renderer: WebGLRenderer): {
 			.replace('#include <normal_fragment_maps>', RELIEF)
 			.replace('#include <metalnessmap_fragment>', GILT);
 	};
-	return { material, lamps, texture };
+	return { material, lamps, texture: sheet };
 }

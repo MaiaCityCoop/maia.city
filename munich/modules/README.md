@@ -24,14 +24,16 @@ Same inputs, same outputs, bit for bit. **It may not** bring shaders, pictures, 
    `p.act('strike')`, `p.leave()`. Feet follow how far you move them. `city.when.strike` is the second
    in which the paddle meets the ball. `paddle.hold(p, { hand: 'right', x, y, z, yaw, pitch, roll })`.
 6. `step(players)` runs with every step. Each player has `x y z yaw pitch eye`, `ahead side` (-1 to
-   1), `fast`, `key` (pressed in this step), `plays`, `joined`, `left`; who only looks on has `plays` false.
+   1), `fast`, `key` (pressed in this step), `holds` (for as long as the key or the button is kept
+   down), `plays`, `joined`, `left`; who only looks on has `plays` false.
 7. `player.offer('Kick')` says what the key does; without an offer the key ends the game.
    `player.bind(x, z, yaw)` keeps their feet (call it again to move them), `free()`,
    `look({ from: [x, y, z], to, lens })`, `unlook()`, `out()`. `paddle.hold(player, { x, y, z, roll })`
    moves the hand they see themselves, from where it rests.
 8. `city.sound('tock', { x, y, z, loud, pitch })`, `city.score(2, 1)`, `city.say('text', seconds)`,
    `city.line(row, 'text')`, `city.floor(x, z)`, `city.solid(x, z)`, `city.time`, `.dt`, `.chance()`.
-9. `bun munich/modules/keep.ts <name>` writes the fingerprint, after every change. Try it alone:
+9. `bun munich/modules/keep.ts <name>` writes the fingerprint, after every change. A long script may
+   lie in `games/<name>/parts/1-ball.js`, `2-...js`: this puts them together into `game.js`. Try it alone:
    `bun munich/games/look.ts <name>` serves a page to play on; for pictures with acts see the top of
    that file. Both say in `told` which requests were dropped, and in `over` why a game ended.
    `gift` in the manifest names one small thing, `player.gift()` gives it to whoever has played to
@@ -39,6 +41,26 @@ Same inputs, same outputs, bit for bit. **It may not** bring shaders, pictures, 
    game away in rain and snow. The third number of `bind` turns the feet, and the gaze with them.
 10. Add the manifest to `GAMES` in `modules/list.ts` and the file to `modules/files.ts`. The gate
     `munich/gates/modules.test.ts` plays every game twice in slices and compares every number.
+
+**A game that reaches farther than its place.** `around: 27` in `place` says how many metres of the
+land beside it belong to the game, `below: 24` how far down that lies (40 each at most): a ball may
+fly there, whoever walks there is among the players, and `city.floor(x, z)` and `city.solid(x, z)`
+answer for it in cells of a metre and a half. Such a game needs no `join`: `player.offer('Pick up the
+ball')` to somebody who does not play is an invitation, their key shows it, and with it they are in.
+Take it back with `offer('')` once they have gone on. `games/rooftop-football` does all of this.
+
+**A game for the hands.** `player.points` is there in the step in which somebody has clicked or tapped
+on the picture: `yaw` and `pitch` of the way from their eye to it; a tap presses the key as well.
+`p.act('reach')` bends down, with both hands half a metre ahead at the height of a hip after
+`city.when.reach`; a thing that is held from then on leaves the ground without a jump, and `move`
+puts it down where the hand has brought it. `thing.solid(r, tall)` and `person.solid()` let nobody
+walk through them, `solid(0)` does again; what is held is never in the way, nor is anything for
+somebody whose feet are bound. `games/giant-chess` does all of this.
+
+**A game without JavaScript.** With `"runs": "wasm"` the file is `game.wasm`. If there is a
+`src/lib.rs`, `keep.ts` compiles it with rustc (target `wasm32-unknown-unknown`, 1.99 here) without
+any crate or glue; other languages bring their file. It may export more than the door asks for, for
+its own gate: `games/giant-chess/src/proof.rs`.
 
 ```js
 let bell;

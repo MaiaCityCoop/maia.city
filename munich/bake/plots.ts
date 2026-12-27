@@ -22,7 +22,7 @@ import {
 	toRing,
 	widen
 } from './clip';
-import { hash, polygonsOf, type Row, rows } from './source';
+import { hash, linesOfRow, polygonsOf, type Row, rows } from './source';
 import type { Way } from './streets';
 
 /** Metres from the stadium up to which the ground is told, all round it. */
@@ -135,8 +135,21 @@ function* plotsOf(paths: Paths, seed: string): Generator<Cut> {
 	}
 }
 
+/** The hedges the map has there. They need earth, so nobody has paved the plot they stand on. */
+const hedgerows = (): Paths =>
+	rows('infrastructure')
+		.filter((r) => r.class === 'hedge')
+		.flatMap((r) => [
+			...all([r]),
+			...linesOfRow(r.geometry)
+				.filter((line) => near(line[0]!))
+				.flatMap((line) => widen(line, 1))
+		]);
+
 /** What the people there made of it: gardens at the houses, yards where the sheds stand. */
-function kindOfPlot({ paths, seed }: Cut, around: readonly House[], steep: boolean): Kind {
+function kindOfPlot(cut: Cut, around: readonly House[], hedges: Paths, steep: boolean): Kind {
+	const { paths, seed } = cut;
+	const paved = size(combine('and', hedges, paths)) > 0.5 ? 'gravel' : 'yard';
 	const luck = hash(seed, 7);
 	if (steep) return 'grass';
 	const box = boundsOf(paths);
@@ -146,9 +159,9 @@ function kindOfPlot({ paths, seed }: Cut, around: readonly House[], steep: boole
 			.filter((h) => h.low === low)
 			.reduce((sum, h) => sum + size(combine('and', h.paths, paths)), 0);
 	const [sheds, homes] = [built(true), built(false)];
-	if (sheds + homes > size(paths) * 0.8) return 'yard';
-	if (sheds > homes) return luck < 0.55 ? 'yard' : luck < 0.8 ? 'gravel' : 'grass';
-	return luck < 0.64 ? 'grass' : luck < 0.82 ? 'gravel' : 'yard';
+	if (sheds + homes > size(paths) * 0.8) return paved;
+	if (sheds > homes) return luck < 0.55 ? paved : luck < 0.8 ? 'gravel' : 'grass';
+	return luck < 0.64 ? 'grass' : luck < 0.82 ? 'gravel' : paved;
 }
 
 function slopeAt(height: HeightAt, x: number, z: number): number {
@@ -206,16 +219,18 @@ export function plotsRound(ways: readonly Way[]): Ground {
 	const hedges: Hedge[] = [];
 	const [trees, bushes]: Pt[][] = [[], []];
 	const free = combine('minus', field(), [...told(ways), ...viaduct()]);
+	const ponds = grow(all(rows('water')), 0.4);
+	const grown = hedgerows();
 	solids(free).forEach((block, i) => {
 		if (size(block) < 40) return;
 		for (const cut of plotsOf(block, `block ${i} `)) {
 			const verge = lying(cut.paths).wide < 6;
 			const steep = verge || steepIn(height, cut.paths);
-			const kind = kindOfPlot(cut, around, steep);
+			const kind = kindOfPlot(cut, around, grown, steep);
 			lots.push({ kind, paths: cut.paths });
 			if (kind !== 'grass' || verge) continue;
 			const walls = wallsAt(cut, around);
-			if (!steep) hedges.push(...hedgesOf(cut, walls));
+			if (!steep) hedges.push(...hedgesOf(cut, [...grow(walls, 0.7, 0.1), ...ponds]));
 			trees!.push(...planted(cut, walls, 9, 0.42));
 			bushes!.push(...planted(cut, walls, 4.5, 0.2));
 		}
@@ -233,8 +248,8 @@ function wallsAt({ paths }: Cut, around: readonly House[]): Paths {
 	);
 }
 
-/** A garden's hedge: all along its border but where a house stands, with gates left open. */
-function hedgesOf({ paths, seed }: Cut, walls: Paths): Hedge[] {
+/** A garden's hedge: all along its border but where a house or a pond is, with gates left open. */
+function hedgesOf({ paths, seed }: Cut, taken: Paths): Hedge[] {
 	if (hash(seed, 11) > 0.72 || size(paths) < 90) return [];
 	const wide = 0.55 + hash(seed, 12) * 0.3;
 	const line = combine('minus', grow(paths, -0.12, 0.1), grow(paths, -0.12 - wide, 0.1));
@@ -245,7 +260,7 @@ function hedgesOf({ paths, seed }: Cut, walls: Paths): Hedge[] {
 	for (const { at, dir } of along(closed, long / 3, (long / 3) * hash(seed, 13)))
 		gates.push(bar(at, dir, 2.6 + hash(seed, 14) * 2, 4));
 	const tall = 0.95 + hash(seed, 15) * 0.9;
-	return solids(combine('minus', line, [...gates, ...grow(walls, 0.7, 0.1)]))
+	return solids(combine('minus', line, [...gates, ...taken]))
 		.filter((part) => size(part) > 1.5)
 		.map((part) => ({ ring: toRing(part[0]!), tall }));
 }

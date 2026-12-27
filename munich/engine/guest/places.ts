@@ -6,6 +6,7 @@ import type { Halt, Kerb } from './kerb';
 import { TAKERS } from './kinds/road';
 import type { Taker } from './kinds/taker';
 import { type Foot, landing, type Outside } from './landing';
+import type { Lift } from './lift';
 import { bodyAt } from './route';
 
 /** Metres before and behind the walker at which a car may come to stand, best first. */
@@ -22,10 +23,11 @@ export class Places {
 		private readonly ground: Outside
 	) {}
 
-	/** Whether somebody could stop for a hand held out here. Asked again after every half metre. */
+	/** Whether somebody could stop for a hand held out here. Asked again after every hand's breadth:
+	 * whoever comes to rest at a kerb must not hear what was true some steps before it. */
 	beside(at: Foot): boolean {
 		const { stood } = this;
-		if (Math.hypot(at.x - stood.x, at.z - stood.z) < 0.5) return stood.may;
+		if (Math.hypot(at.x - stood.x, at.z - stood.z) < 0.1) return stood.may;
 		stood.x = at.x;
 		stood.z = at.z;
 		stood.may = TAKERS.some((taker) => this.halts(taker, taker.from[0]!, at).length > 0);
@@ -46,6 +48,14 @@ export class Places {
 			if (out.push({ path: by.path, s, off }) === 2) break;
 		}
 		return out;
+	}
+
+	/** A place to let somebody out with the front at `s`; in the lane for whoever has asked long. */
+	lets({ body, taker, make }: Lift, path: number, s: number, late: boolean): Halt | null {
+		const at = [path, s, body, body.width, body.use] as const;
+		const off = this.kerb.allows(...at) ?? (late ? this.kerb.pauses(...at) : null);
+		if (off === null || !this.steps({ path, s, off }, taker, make, late)) return null;
+		return { path, s, off };
 	}
 
 	/** Whether there is a pavement beside the door of a body that stands at a halt. */

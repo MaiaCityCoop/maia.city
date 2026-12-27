@@ -12,7 +12,7 @@ vec2 beardField(vec2 side, float z) {
 	float low = 1.512 + 0.05 * smoothstep(-0.075, -0.012, z);
 	vec2 bare = (side - vec2(0.021, 1.562)) / 0.006;
 	float jaw = smoothstep(top + 0.003, top - 0.011, side.y) * smoothstep(low - 0.006, low + 0.012, side.y)
-		* smoothstep(0.004, -0.012, z + 0.2 * (side.y - 1.6)) * (1.0 - 0.45 * exp(-dot(bare, bare)));
+		* smoothstep(0.004, -0.012, z + 0.2 * (side.y - 1.6)) * (1.0 - 0.26 * exp(-dot(bare, bare)));
 	float arch = 1.6065 - 0.32 * side.x;
 	float lip = smoothstep(arch + 0.0015, arch - 0.004, side.y) * smoothstep(1.581, 1.586, side.y)
 		* smoothstep(0.034, 0.025, side.x) * smoothstep(-0.05, -0.07, z) * mix(0.7, 1.0, smoothstep(0.0, 0.004, side.x));
@@ -39,7 +39,11 @@ vec3 beardPaint(vec3 c, vec3 r, vec3 hair, float lips, float px) {
 	vec2 side = vec2(abs(r.x), r.y);
 	vec2 field = beardField(side, r.z);
 	float at = max(field.x, field.y);
-	float bare_ = (1.0 - lips) * (1.0 - thinHere);
+	// Whiskers close in on the corners of the mouth, so that the lower lip ends in a curve.
+	float corner = 0.52 * smoothstep(0.005, 0.021, side.x);
+	if (lips > 0.0 && vLock.x > 0.0) lips *= smoothstep(0.3 + corner, 0.55 + corner, vLock.x);
+	// It ends where the red begins: no pale line of skin between the two.
+	float bare_ = (1.0 - smoothstep(0.4, 0.85, lips)) * (1.0 - thinHere);
 	if (at * bare_ <= 0.0) return c;
 	// Round the mouth alone, or on the lip alone: the rest is shaved.
 	if (kind >= ${from(5)}) {

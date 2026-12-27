@@ -13,7 +13,8 @@ export function shapeOf(model: Model, detail: 0 | 1, ground: HeightAt): BufferGe
 	return clay.geometry();
 }
 
-/** `drawn` hands over what is moulded already; what is not is moulded for its bodies alone. */
+/** `drawn` hands over what is moulded already; what is not, or has let go of its corners once they
+ * were on the graphics card (render/once.ts), is moulded for its bodies alone. */
 export const mouldsOf = (
 	models: readonly Model[],
 	ground: HeightAt,
@@ -21,5 +22,8 @@ export const mouldsOf = (
 ): Mould[] =>
 	models.map((model) => ({
 		...{ name: model.name, at: model.at, reach: model.reach, skip: wayIn },
-		shape: () => drawn(model) ?? shapeOf(model, 1, ground)
+		shape: () => {
+			const own = drawn(model);
+			return own?.attributes.position?.array.length ? own : shapeOf(model, 1, ground);
+		}
 	}));

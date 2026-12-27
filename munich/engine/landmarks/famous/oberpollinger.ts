@@ -187,8 +187,7 @@ function top(c: Clay, { from, to }: House): void {
 			[foot[0] - nx * d, foot[1] - ny * d, z],
 			[mid, UP.tip - (d * slope) / half, z]
 		];
-		const strip = ([a, b]: [V3, V3], [p, q]: [V3, V3], stone: Skin) =>
-			face([a, b, q, p].reverse(), stone);
+		const strip = ([a, b]: [V3, V3], [p, q]: [V3, V3], stone: Skin) => face([a, b, q, p], stone);
 		strip(line(-0.02, 0.32), line(0.16, 0.32), dim(COPPER, 0.35));
 		strip(line(0.16, 0.24), line(0.5, 0.24), SMOOTH);
 		if (c.detail) strip(line(0.5, 0.24), line(0.5, 0), dim(SMOOTH, 0.7));

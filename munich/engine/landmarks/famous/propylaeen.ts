@@ -263,6 +263,7 @@ function loggia(c: Clay): void {
 	);
 	moulding(c, ring, sill + 1.9, cornice(0.75, 0.9), TRIM);
 	// A low step of stone, and on it a roof so flat that only the air sees it.
+	cap(c, ring, sill + 2.8, TRIM);
 	const lid = rectangle(2 * half - 1.2, 2 * half - 1.2);
 	prism(c, lid, sill + 2.7, top - 0.85, STONE);
 	lid.forEach(([x0, z0], i) => {

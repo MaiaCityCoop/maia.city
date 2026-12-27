@@ -119,9 +119,7 @@ function arms(c: Clay): void {
 							[NAVE.half, z]
 						];
 			const turned = (v: V2): V2 => [v[0] * s, v[1]];
-			c.along(turned(s > 0 ? p : q), turned(s > 0 ? q : p), 0, (w) =>
-				pierced(c, [0, -1.5, w, NAVE.eaves], [], STONE)
-			);
+			c.along(turned(p), turned(q), 0, (w) => pierced(c, [0, -1.5, w, NAVE.eaves], [], STONE));
 		}
 	}
 }
@@ -145,6 +143,9 @@ export function gableEnd(c: Clay, w: number, rise = NAVE.ridge - NAVE.eaves): vo
 		face(at(foot, -t, out), at(foot, 0.3, out), at(0, tip + 0.3, out), at(0, tip - t, out));
 		face(at(foot, 0.3, out), at(foot, 0.3, -0.5), at(0, tip + 0.3, -0.5), at(0, tip + 0.3, out));
 		face(at(foot, -t, 0), at(foot, -t, out), at(0, tip - t, out), at(0, tip - t, 0));
+		// The edge stands over the roof, so it is also seen from behind.
+		if (c.detail)
+			face(at(foot, 0.3, -0.5), at(foot, -t, -0.5), at(0, tip - t, -0.5), at(0, tip + 0.3, -0.5));
 	}
 }
 

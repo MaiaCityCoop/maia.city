@@ -1,12 +1,13 @@
 // The Altes Rathaus, 1470-1480: a hall with stepped gables that closes the east side of
 // Marienplatz, and the old Talburg gate tower beside it. One walks through under both.
-import type { Clay, V2, V3 } from '../kit/clay';
+import type { Clay, V2 } from '../kit/clay';
 import { onMap, paving, type Way } from '../kit/fort';
 import { arches } from '../kit/gothic';
-import { type Opening, shaped, surround, wall } from '../kit/openings';
+import { type Opening, shaped, sheet, surround, wall } from '../kit/openings';
 import { clock, figure, finial, pinnacle } from '../kit/ornament';
 import {
 	box,
+	cap,
 	cornice,
 	gable,
 	lathe,
@@ -60,7 +61,8 @@ function front(c: Clay): void {
 		frame: STONE,
 		deep: 0.45
 	});
-	c.flat(ring.map(([x, y]): V3 => [x, y, -0.7]).reverse(), WHITE);
+	// Both halves of the gable are alike, so its back is the same outline turned round.
+	c.at(WIDE, 0, -0.7, Math.PI, () => sheet(c, ring, [], WHITE));
 	for (const o of tall) surround(c, o, 0.25, 0.12, STONE);
 	for (const o of PASSAGES) surround(c, o, 0.45, 0.18, STONE, false);
 	for (let i = 2; i < ring.length; i++) {
@@ -68,11 +70,11 @@ function front(c: Clay): void {
 		const flat = Math.abs(a[1] - b[1]) < 0.01;
 		c.flat(
 			[
-				[b[0], b[1], 0],
 				[a[0], a[1], 0],
 				[a[0], a[1], -0.7],
-				[b[0], b[1], -0.7]
-			].reverse() as V3[],
+				[b[0], b[1], -0.7],
+				[b[0], b[1], 0]
+			],
 			WHITE
 		);
 		if (!flat) continue;
@@ -172,6 +174,7 @@ function tower(c: Clay): void {
 	);
 	for (const y of [8.8, 20.6]) moulding(c, ring, y, ledge(0.25, 0.4), STONE);
 	moulding(c, ring, 31.6, cornice(0.5, 0.8), STONE);
+	cap(c, ring, 32.4, TILES);
 	for (const [x, z] of ring) turret(c, x, z);
 	spire(c);
 }

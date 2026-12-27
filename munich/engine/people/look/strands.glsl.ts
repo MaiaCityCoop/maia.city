@@ -95,11 +95,13 @@ vec3 lockPaint(vec3 hair, vec3 r, float px) {
 	float fine = strands(vec2(at * many * 2.7, v * 2.7 + id * 2.0), pu * many * 2.7 * 0.6);
 	float hairs = strands(vec2(at * many * 6.3 + id, v * 4.0), pu * many * 4.0);
 	float edge = 1.0 - abs(2.0 * u - 1.0), begins = kind > 1 ? 0.075 : 0.16;
-	float full = smoothstep(0.0, 0.6, edge + 0.45 * locks + 0.3 * mid) * smoothstep(1.02, 0.5 + 0.5 * locks + 0.35 * mid, v) * smoothstep(0.0, 1.0, v / begins + 0.5 * locks + 0.4 * mid);
+	// At its root it keeps together: a strand off its edge there is a line across the forehead.
+	float loose = smoothstep(0.05, 0.4, v);
+	float full = smoothstep(0.0, 0.6, edge + mix(0.12, 0.42, loose) * locks + mix(0.12, 0.3, loose) * mid) * smoothstep(1.02, 0.5 + 0.5 * locks + 0.35 * mid, v) * smoothstep(0.0, 1.0, v / begins + 0.5 * locks + 0.4 * mid);
 	// A flat strip seen from its edge would be a wire against the sky.
 	vec3 level_ = cross(dFdx(vViewPosition), dFdy(vViewPosition));
-	full *= smoothstep(0.03, 0.3, abs(dot(level_, normalize(vViewPosition))) / max(length(level_), 1e-12));
-	covered = clamp((full * 1.45 - 0.42 + 0.85 * locks + 0.8 * mid + 0.6 * fine + 0.5 * hairs) * 2.2, 0.0, 1.0);
+	full *= smoothstep(-0.06, 0.2, abs(dot(level_, normalize(vViewPosition))) / max(length(level_), 1e-12));
+	covered = clamp((full * 1.45 - 0.42 + (0.85 * locks + 0.8 * mid) * mix(0.55, 1.0, max(loose, full)) + 0.6 * fine + 0.5 * hairs) * 2.2, 0.0, 1.0);
 	if (covered < 0.12) discard;
 	standsOut = locks * 0.0012 + mid * 0.0004 + fine * 0.0002;
 	hairy = 1.0;

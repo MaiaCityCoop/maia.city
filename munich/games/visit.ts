@@ -5,7 +5,8 @@
 //
 // x and z are metres of the game's own place, look and up degrees (0 looks to its back). acts come
 // one after the other: f the key, w2 ahead for two seconds, also a s d q e, and 3 waits three
-// seconds. A picture is taken before the first and after the last. world: 11,summer,clear
+// seconds, p40/60 clicks at so many hundredths of the picture. A picture is taken before the first
+// and after the last. world: 11,summer,clear
 // A game that is not on the list yet is put on it for this page alone; at=x,z before the first item
 // sets it somewhere else in the city.
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -56,6 +57,14 @@ const told = (tab: Page) =>
 
 async function acts(tab: Page, list: string): Promise<void> {
 	for (const act of list.split(',').filter(Boolean)) {
+		const [, right, down] = /^p(\d+)\/(\d+)$/.exec(act) ?? [];
+		if (right) {
+			const { width, height } = tab.viewportSize()!;
+			await tab.mouse.click((Number(right) / 100) * width, (Number(down) / 100) * height);
+			await Bun.sleep(1500);
+			console.log(`  ${act}: ${await told(tab)}`);
+			continue;
+		}
 		const [, hand = '', long = '0'] = /^([a-z]?)([\d.]*)$/.exec(act) ?? [];
 		if (hand) await tab.keyboard.down(`Key${hand.toUpperCase()}`);
 		await Bun.sleep(Math.max(Number(long) * 1000, 300));
@@ -66,7 +75,15 @@ async function acts(tab: Page, list: string): Promise<void> {
 	}
 }
 
-async function visit(tab: Page, url: string, it: Manifest, item: string, out: string) {
+async function visit(
+	tab: Page,
+	url: string,
+	it: Manifest,
+	item: string,
+	out: string,
+	asked: string[]
+) {
+	const before = asked.length;
 	const [name = '', spot = '', list = '', world = ''] = item.split(':');
 	const [x = 0, z = 0, look = 0, up = 0] = spot.split(',').map(Number);
 	const [hour = 11, season = 'summer', weather = 'clear'] = world.split(',').filter(Boolean);
@@ -75,7 +92,13 @@ async function visit(tab: Page, url: string, it: Manifest, item: string, out: st
 	await tab.goto('about:blank');
 	await tab.goto(url + writeAddress({ ...view, yaw: it.place.turn + look * DEGREE }, light));
 	const says = it.join?.says ?? '';
-	for (let i = 0; i < 200 && !(await told(tab)).includes(says); i++) await Bun.sleep(1500);
+	// Without a word of its own a game is there some seconds after its file has been fetched.
+	const there = async () =>
+		says
+			? (await told(tab)).includes(says)
+			: asked.slice(before).some((path) => path.includes(it.name));
+	for (let i = 0; i < 200 && !(await there()); i++) await Bun.sleep(1500);
+	if (!says) await Bun.sleep(15_000);
 	console.log(`${name}: ${await told(tab)}`);
 	const picture = (end: string) =>
 		tab.screenshot({ path: `${out}/${name}${end}.jpg`, type: 'jpeg', quality: 92, timeout: 0 });
@@ -112,7 +135,7 @@ if (import.meta.main) {
 		tab.on('console', (m) => {
 			if (m.type() === 'error' || m.text().includes('the game')) console.error('page:', m.text());
 		});
-		for (const item of rest) await visit(tab, server.url.href, it, item, out);
+		for (const item of rest) await visit(tab, server.url.href, it, item, out, asked);
 		console.log('fetched for it:', [...new Set(asked)].join(' '));
 	} finally {
 		await browser.close();

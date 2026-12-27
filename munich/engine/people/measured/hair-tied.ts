@@ -22,10 +22,12 @@ export function tail(s: Shape, cut: Cut, skull: Skull, fine: Fine): void {
 	const { y, z, tail: long } = cut.tie!;
 	band(s, y, z + 0.012, fine);
 	const [many, steps] = fine === 'closest' ? [56, 9] : fine ? [14, 6] : [6, 4];
+	// Few broad strips keep closer together, or the tail would come apart from afar.
+	const spread = fine === 'closest' ? 1 : fine ? 0.6 : 0.35;
 	for (let i = 0; i < many; i++) {
 		const r = (salt: number) => chance(i + 700, salt) * 2 - 1;
 		const a = i * 2.399963;
-		const far = Math.sqrt((i + 0.5) / many);
+		const far = Math.sqrt((i + 0.5) / many) * spread;
 		let p: V3 = [Math.sin(a) * 0.012 * far, y + Math.cos(a) * 0.01 * far, z - 0.004];
 		let way: V3 = unit([Math.sin(a) * far * 1.2, 0.1 + 0.6 * Math.cos(a) * far, 0.8]);
 		const own = long! * (0.86 + 0.12 * r(1));

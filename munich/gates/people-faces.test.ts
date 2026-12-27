@@ -82,6 +82,22 @@ describe('measured faces', () => {
 		}
 	});
 
+	test('grow narrower from the cheeks to the jaw, women more so than men', () => {
+		const shares = heads.map((head, i) => {
+			const skin = skinOf(head).filter((c) => !has(c, FACE_MARK.ear) && c.p[2] < 0);
+			const wide = (y: number) =>
+				Math.max(...skin.filter(({ p }) => Math.abs(p[1] - y) < 0.005).map(({ p }) => p[0]));
+			const share = wide(1.58) / wide(1.63);
+			expect([i, share < 0.97]).toEqual([i, true]);
+			return share;
+		});
+		const mean = (kind: RegExp) => {
+			const own = shares.filter((_, i) => kind.test(HEADS[i]!.kind));
+			return own.reduce((sum, v) => sum + v, 0) / own.length;
+		};
+		expect(mean(/^woman/)).toBeLessThan(mean(/^man/) - 0.01);
+	});
+
 	test('have eyes, a mouth and nostrils also from three metres', () => {
 		for (const i of HEADS.keys()) {
 			const { corners } = measuredHead(true, i);

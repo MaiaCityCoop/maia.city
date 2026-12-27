@@ -5,6 +5,7 @@ import { BufferAttribute, BufferGeometry, type Matrix4, Vector3 } from 'three';
 import { armsOf, type Cut, legsOf, PAINT, trunkOf } from '../../people/models/body';
 import { type Hair, hairOf, headOf } from '../../people/models/head';
 import type { Shape as Person } from '../../people/models/shape';
+import { isMeasured } from '../../people/measured';
 import { B, moved, type Pose, solve } from '../../people/motion/bones';
 import { type P3, Shape, STUFF, type Stuff } from '../../traffic/models/shape';
 
@@ -85,6 +86,8 @@ function stuffOf(paint: number, f: Figure): Stuff {
 			return f.legs;
 		case PAINT.shirt:
 		case PAINT.white:
+		// The measured head has eyes of its own.
+		case PAINT.eye:
 			return 'white';
 		case PAINT.accent:
 			return 'box';
@@ -118,10 +121,20 @@ function face(head: Matrix4, f: Figure): Shape {
 	const s = new Shape();
 	const put = (stuff: Stuff, x: number, y: number, z: number, half: P3) =>
 		s.of(stuff).egg(turned(moved(head, [x, y, z])), half, 6, 4);
+	const brow = f.colour === 'grey' ? 'grey' : 'leather';
+	if (isMeasured()) {
+		// Its lids stand before the eyes, its brows and lips further out than those of the grown one.
+		for (const x of [-0.031, 0.031]) {
+			put('leather', x, 1.6535, -0.0795, [0.0056, 0.0056, 0.003]);
+			put(brow, x * 1.05, 1.678, -0.0915, [0.018, 0.003, 0.005]);
+		}
+		put('bellows', 0, 1.583, -0.1005, [0.022, 0.0018, 0.004]);
+		return s;
+	}
 	for (const x of [-0.031, 0.031]) {
 		put('white', x, 1.653, -0.082, [0.0125, 0.0058, 0.006]);
 		put('leather', x, 1.6535, -0.087, [0.0052, 0.0052, 0.003]);
-		put(f.colour === 'grey' ? 'grey' : 'leather', x, 1.677, -0.0878, [0.018, 0.003, 0.004]);
+		put(brow, x, 1.677, -0.0878, [0.018, 0.003, 0.004]);
 	}
 	put('bellows', 0, 1.5915, -0.0985, [0.021, 0.0016, 0.004]);
 	return s;

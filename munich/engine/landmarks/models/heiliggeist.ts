@@ -2,7 +2,7 @@
 // baroque dress, its west front of 1888, and a slim tower behind the choir.
 import type { Clay, V2, V3 } from '../kit/clay';
 import { entablature, pilaster, row, urn } from '../kit/classic';
-import { type Opening, shaped, surround, wall } from '../kit/openings';
+import { type Opening, shaped, sheet, surround, wall } from '../kit/openings';
 import { clock, figure, finial } from '../kit/ornament';
 import {
 	box,
@@ -66,7 +66,8 @@ function front(c: Clay): void {
 	];
 	wall(c, [0, -1.5, WIDE, 0], [], TRIM);
 	shaped(c, edge, holes, WALL, { lights: 2, bars: [0.5], frame: TRIM, deep: 0.5 });
-	c.flat(edge.map(([x, y]): V3 => [x, y, -1.2]).reverse(), WALL);
+	const behind = edge.map(([x, y]): V2 => [WIDE - x, y]).reverse();
+	c.at(WIDE, 0, -1.2, Math.PI, () => sheet(c, behind, [], WALL));
 	for (let i = 1; i + 1 < edge.length; i++) {
 		const [a, b] = [edge[i]!, edge[i + 1]!];
 		c.flat(

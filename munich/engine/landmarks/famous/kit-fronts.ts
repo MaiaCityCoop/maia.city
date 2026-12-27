@@ -3,7 +3,7 @@
 import type { Clay, V2, V3 } from '../kit/clay';
 import { type Glazing, type Opening, surround, wall } from '../kit/openings';
 import { dormer } from '../kit/ornament';
-import { box, cornice, ledge, moulding } from '../kit/shapes';
+import { box, cornice, ledge, lidded, moulding } from '../kit/shapes';
 import { dim, type Skin } from '../kit/skins';
 
 /** How far painted things lie off the wall, so that no distance makes them flicker. */
@@ -22,7 +22,7 @@ export function band(
 		[x0, proud],
 		[x1, proud]
 	];
-	moulding(c, run, y, profile, skin, false);
+	moulding(c, run, y, lidded(profile, proud), skin, false);
 }
 export const string = (c: Clay, x: readonly [number, number], y: number, h: number, skin: Skin) =>
 	band(c, x, y, ledge(h * 0.5, h), skin);

@@ -7,7 +7,7 @@
 	"plain bodies inside a model": 0,
 	"holes in walls": 0,
 	"roofs with holes": 0,
-	"roofs turned inside out": 1,
+	"roofs turned inside out": 0,
 	"roofs that reach over their house": 0,
 	"streets through houses": 3,
 	"trees in walls": 0,

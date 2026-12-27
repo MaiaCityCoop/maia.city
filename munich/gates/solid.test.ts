@@ -14,7 +14,7 @@ import { depth, meet, type Turned } from './solid/shape';
 import { bodies, height, space } from './solid/town';
 
 /** Parts that show something which stands there and has no body yet. The goal is that none does. */
-const OWING = 13;
+const OWING = 3;
 
 test('every part of the city names its bodies, or says who does or why it has none', () => {
 	const entries = Object.entries(REGISTER) as [string, Entry][];

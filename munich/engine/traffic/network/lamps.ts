@@ -9,7 +9,7 @@ import type { Pt } from '../../../city/geo';
 const REACH = 34;
 
 /** What the lamps of one junction say: seconds against the clock, and which way has turn 0. */
-export type Lamps = { shift: number; alone: boolean; main: Pt };
+export type Lamps = { shift: number; alone: boolean; main: Pt; mates: readonly Signal[] };
 
 export const lampsOf = (baked: Baked): Signal[] =>
 	readSignals(readStreets(baked), readSpots(baked));
@@ -39,7 +39,7 @@ export function groupAt(ends: { p: Pt; dir: Pt }[], lamps: readonly Signal[]): L
 	const { one } = most;
 	const mates = lamps.filter((s) => s.junction === one.junction);
 	const first = mates.find((s) => s.turn === 0) ?? one;
-	return { shift: one.shift, alone: one.alone, main: [first.dx, first.dz] };
+	return { shift: one.shift, alone: one.alone, main: [first.dx, first.dz], mates };
 }
 
 /** Metres between the end of a lane and the lamp that hangs over it. */

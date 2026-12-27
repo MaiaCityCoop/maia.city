@@ -222,6 +222,16 @@ function rests(city: City, moving: Moving): void {
 	city.camera.updateProjectionMatrix();
 }
 
+/** What one could do here, as a button that is the key as well. */
+const hintOf = (input: Input, canvas: HTMLCanvasElement): HintButton =>
+	new HintButton(
+		() => input.press(),
+		canvas,
+		(down) => {
+			input.kept = down;
+		}
+	);
+
 /** Runs the free city in a host element until the returned function is called. */
 export function explore(
 	city: City,
@@ -242,13 +252,7 @@ export function explore(
 		city.size(host.clientWidth, host.clientHeight, governor.ratio);
 	};
 	const meter = el('output', { className: 'munich-meter' });
-	const hint = new HintButton(
-		() => input.press(),
-		canvas,
-		(down) => {
-			input.kept = down;
-		}
-	);
+	const hint = hintOf(input, canvas);
 	const tips = new Tips();
 	const board = new GameBoard(canvas);
 	const address = addressBar();

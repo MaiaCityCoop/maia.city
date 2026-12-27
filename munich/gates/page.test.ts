@@ -1,89 +1,107 @@
-// The stand-alone page: a folder that holds everything the city asks for, wherever it is put.
-import { afterAll, expect, test } from 'bun:test';
-import { Glob } from 'bun';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { buildPage } from '../page/build';
-import { files } from '../page/files';
-import { WISHES } from '../engine/guest/spots';
-import { modeOf, TIPS } from '../ui/move/tips';
-import { idle, RIDES, type Told, words } from '../ui/move/words';
+// What a phone's page keeps in memory besides what lies on the graphics card: plans of millions of
+// squares are folded, and what is let go of is not asked for again.
+import { expect, test } from 'bun:test';
+import { BufferAttribute, BufferGeometry } from 'three';
+import { Folded } from '../engine/folded';
+import { mouldsOf } from '../engine/landmarks/bodies';
+import type { Skin } from '../engine/landmarks/kit/skins';
+import type { Model } from '../engine/landmarks/models/model';
+import { atWalk, HOME } from '../engine/isar/north/plan';
+import { River } from '../engine/isar/north/river';
+import { CELLS, NAMES, readFields, TILE, type WaterMeta } from '../engine/water/file';
+import { settling, townOf } from '../engine/people/plan/kept';
+import { planning } from '../engine/traffic/network/plan';
+import { asset } from './read';
+import * as streets from './solid/town';
 
-const out = mkdtempSync(join(tmpdir(), 'munich-page-'));
-afterAll(() => rmSync(out, { recursive: true }));
+const chance = (i: number) => (((Math.sin(i * 12.9898) * 43758.5453) % 1) + 1) % 1;
 
-test('the page brings river, lake and grown surfaces along, and names them beside itself', async () => {
-	await buildPage(out);
-	const { kept, stations, ...own } = files;
-	for (const file of [own, kept, stations].flatMap((list) => Object.values<string>(list))) {
-		expect(file.startsWith('assets/')).toBe(true);
-		expect(existsSync(join(out, file))).toBe(true);
+test('a folded plan answers every square as before, from a fraction of the memory', () => {
+	const plan = new Int16Array(1_000_003);
+	for (let i = 0; i < plan.length; i++) {
+		const street = Math.floor(i / 5000);
+		plan[i] = street % 5 === 4 ? Math.round((chance(i) - 0.5) * 60000) : (street % 3) - 1;
 	}
-	expect(Object.keys(own)).toEqual(expect.arrayContaining(['water', 'lake', 'buildings']));
-	// Whoever goes down the stairs finds every floor of the stations lit.
-	const lit = [...new Glob('under-*.bin').scanSync(`${import.meta.dir}/../assets`)];
-	const floors = Object.values(stations).map((file) => file.replace('assets/', ''));
-	expect(floors.sort()).toEqual(lit.sort());
-	for (const size of ['grown', 'grown-small'])
-		expect(existsSync(join(out, `assets/materials/${size}.bin`))).toBe(true);
-	// The photographs the surfaces were measured against stay at home.
-	expect(existsSync(join(out, 'assets/materials/photos.bin'))).toBe(false);
-	const script = readFileSync(join(out, 'munich.js'), 'utf8');
-	expect(script).not.toContain('../../assets/');
-	expect(script).toContain('"assets/materials/grown.bin"');
-	expect(script).toContain('"assets/materials/grown-small.bin"');
-}, 60_000);
-
-/** Everything that takes somebody along, as it comes to the screen. */
-const KINDS = [
-	...['tram', 'bus', 'ubahn', 'sbahn', 'car', 'taxi', 'van', 'motorcycle', 'rickshaw'],
-	...['bicycle', 'rowboat', 'pedalo', 'surfboard']
-];
-const tell = (does: string, kind = '', more: Partial<Told> = {}): Told => ({
-	...{ does, kind, line: '', to: '', stop: '' },
-	...more
+	const folded = new Folded(plan);
+	let wrong = 0;
+	for (let i = 0; i < plan.length; i++) if (folded.at(i) !== plan[i]) wrong++;
+	expect(wrong).toBe(0);
+	expect(folded.length).toBe(plan.length);
+	expect(folded.bytes).toBeLessThan(plan.byteLength * 0.35);
+	// Whatever its length, the last squares are there too.
+	for (const length of [1, 31, 32, 33, 95]) {
+		const short = Uint8Array.from({ length }, (_, i) => (i === length - 1 ? 9 : 3));
+		const small = new Folded(short);
+		expect(Array.from(short, (_, i) => small.at(i))).toEqual([...short]);
+	}
 });
 
-test('one plain line offers every ride, and says how to get off again', () => {
-	const said = new Map<string, string>();
-	for (const kind of KINDS) {
-		const bahn = kind.endsWith('bahn');
-		const line = kind === 'tram' ? { line: '19', to: 'Ostbahnhof' } : bahn ? { line: 'U3' } : {};
-		for (const does of ['board', 'leave', 'stop'])
-			if (kind !== 'surfboard' || does !== 'stop')
-				said.set(`${kind} ${does}`, words(tell(does, kind, line)));
-	}
-	for (const does of ['fly', 'land', 'sit', 'stand', 'drive', 'cycle', 'out', 'hail', 'wait'])
-		said.set(does, words(tell(does)));
-	for (const kind of ['bike', 'compact'])
-		for (const does of ['out', 'brake']) said.set(`${kind} ${does}`, words(tell(does, kind)));
-	for (const does of ['wait', 'jump', 'let go'])
-		said.set(`surfboard ${does}`, words(tell(does, 'surfboard')));
-	const odd = [...said].filter(([, text]) => !/^[A-Z][\w ,.]{4,44}$/.test(text));
-	expect(odd).toEqual([]);
-	expect(said.get('tram board')).toBe('Get on tram 19 to Ostbahnhof');
-	expect(words(tell('leave', 'tram', { stop: 'Sendlinger Tor' }))).toBe(
-		'Get off at Sendlinger Tor'
+test('a landmark whose corners went to the card still gets its bodies', () => {
+	const step: Model = {
+		...{ name: 'step', at: [0, 0], reach: 3 },
+		make: (clay) =>
+			clay.flat(
+				[
+					[-1, 0, 0],
+					[1, 0, 0],
+					[1, 2, 0],
+					[-1, 2, 0]
+				],
+				{ layer: 0, tint: [1, 1, 1] } as unknown as Skin
+			)
+	};
+	const gone = new BufferGeometry();
+	gone.setAttribute('position', new BufferAttribute(new Float32Array(0), 3));
+	const [mould] = mouldsOf(
+		[step],
+		() => 0,
+		() => gone
 	);
-	expect(words(tell('board', 'taxi'))).toBe('Get into the taxi');
-	// Nobody gets out of a bicycle.
-	expect(said.get('bike out')).toBe('Get off');
-	expect(said.get('compact out')).toBe('Get out');
-	expect(words(tell(''))).toBe('');
-	// No key is named where pressing it would do nothing.
-	expect(idle(tell('asked', 'car'))).toBe(true);
-	expect(idle(tell('board', 'car'))).toBe(false);
-	expect(idle(tell('brake', 'bike'))).toBe(true);
-	// Under the board there is nothing to lean, and everything can be asked for by a button.
-	const none = {} as Parameters<typeof modeOf>[0];
-	expect(modeOf(none, true, 'ride')).toBe('wave');
-	for (const phase of ['fall', 'under', 'swim'] as const)
-		expect(modeOf(none, true, phase)).toBe('fall');
-	expect(RIDES.map(({ wish }) => wish)).toEqual([...WISHES]);
-	// Whoever has only fingers never reads the name of a key.
-	for (const [keys, fingers] of Object.values(TIPS)) {
-		expect(Math.max(keys.length, fingers.length)).toBeLessThan(70);
-		expect(fingers).not.toMatch(/\b([WASDF]|Space|[Kk]eys?|[Ss]croll|mouse)\b/);
-	}
+	expect(mould!.shape!().attributes.position!.array.length).toBeGreaterThan(0);
 });
+
+test('the walk keeps only the river beside it, and knows as much of that as the whole', () => {
+	const file = asset<WaterMeta>('water');
+	const { minX, minZ, wide } = file.meta;
+	const whole = readFields(file.arrays);
+	const river = new River(file);
+	let [asked, worst] = [0, 0];
+	(file.arrays.tiles as Uint16Array).forEach((t, slot) => {
+		const [x, z] = [minX + (t % wide) * TILE, minZ + Math.floor(t / wide) * TILE];
+		// The middle of a cell well inside a tile: there one cell alone has the word.
+		for (let i = TILE * 5 + 5; i < CELLS; i += 211) {
+			const [u, v] = [x + (i % TILE) + 0.5, z + Math.floor(i / TILE) + 0.5];
+			if (!atWalk(u, v) || v < HOME.at(-1)![0]) continue;
+			worst = Math.max(worst, Math.abs(river.level(u, v) - whole.level[slot * CELLS + i]!));
+			asked++;
+		}
+	});
+	expect(asked).toBeGreaterThan(500);
+	expect(worst).toBeLessThan(0.001);
+	const { told } = river as unknown as { told: Record<string, Int16Array | Int32Array> };
+	const bytes = Object.values(told).reduce((sum, layer) => sum + layer.byteLength, 0);
+	const all = NAMES.length * whole.level.byteLength;
+	expect(bytes, 'bytes beside the walk').toBeLessThan(all / 8);
+});
+
+test('the streets and their people come in many steps, none of them most of the work', () => {
+	const { baked, height, walls } = streets;
+	const steps: number[] = [];
+	const go = <T>(work: Generator<void, T>): T => {
+		for (;;) {
+			const from = performance.now();
+			const { done, value } = work.next();
+			steps.push(performance.now() - from);
+			if (done) return value;
+		}
+	};
+	const plan = go(planning(baked, height, (x, z, r) => walls.blocks(x, z, r)));
+	const town = go(settling({ baked, height, list: walls.list }));
+	expect(plan.rails).toBeGreaterThan(0);
+	expect(town.people.length).toBeGreaterThan(1000);
+	// Whoever asks later gets the same town, and at once.
+	expect(townOf({ baked, height, list: walls.list })).toBe(town);
+	expect(steps.length).toBeGreaterThan(14);
+	const all = steps.reduce((sum, ms) => sum + ms, 0);
+	expect(Math.max(...steps) / all, 'share of the longest step').toBeLessThan(0.4);
+}, 240_000);

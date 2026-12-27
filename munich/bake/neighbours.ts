@@ -65,16 +65,44 @@ export class Neighbours {
 	along(s: Shell, a: P, b: P, nx: number, ny: number): Run[] {
 		const len = Math.hypot(b.X - a.X, b.Y - a.Y) / MM;
 		const n = Math.max(Math.ceil(len / 0.5), 1);
+		const found = (t: number) =>
+			this.at(a.X + (b.X - a.X) * t - nx * 350, a.Y + (b.Y - a.Y) * t - ny * 350, s);
 		const runs: Run[] = [];
 		for (let i = 0; i < n; i++) {
-			const t = (i + 0.5) / n;
-			const other = this.at(a.X + (b.X - a.X) * t - nx * 350, a.Y + (b.Y - a.Y) * t - ny * 350, s);
+			const other = found((i + 0.5) / n);
 			const last = runs.at(-1);
+			if (last && last.other !== other) {
+				const ends = reach(found, last.other, (i - 0.5) / n, (i + 0.5) / n);
+				const begins = reach(found, other, (i + 0.5) / n, (i - 0.5) / n);
+				const higher = (last.other?.top ?? 0) > (other?.top ?? 0);
+				const slit = (begins - ends) * len > 0.05;
+				last.end = slit || higher ? ends : begins;
+				if (slit) runs.push({ end: begins, other: found((ends + begins) / 2) });
+			}
 			if (last && last.other === other) last.end = (i + 1) / n;
 			else runs.push({ end: (i + 1) / n, other });
 		}
 		return whole(runs, len);
 	}
+}
+
+/**
+ * How far along an edge somebody stands, from a place where he does towards one where he does not.
+ * The wall behind him is left out, and half a metre too much of that is a hole in the house.
+ */
+function reach(
+	found: (t: number) => Shell | undefined,
+	who: Shell | undefined,
+	from: number,
+	to: number
+): number {
+	let [here, past] = [from, to];
+	for (let k = 0; k < 6; k++) {
+		const middle = (here + past) / 2;
+		if (found(middle) === who) here = middle;
+		else past = middle;
+	}
+	return here;
 }
 
 /**

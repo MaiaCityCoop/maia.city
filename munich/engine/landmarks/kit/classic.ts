@@ -1,7 +1,7 @@
 // The parts of baroque and classical fronts: pilasters, pediments, scrolls, urns, iron railings.
 import type { Clay, V2, V3 } from './clay';
 import { type Opening, shaped } from './openings';
-import { box, cornice, lathe, moulding } from './shapes';
+import { box, cornice, lathe, lidded, moulding } from './shapes';
 import type { Skin } from './skins';
 
 /** A flat pier on a wall with its base and capital, standing `proud` of it. */
@@ -52,7 +52,8 @@ export function entablature(
 		skin,
 		false
 	);
-	moulding(c, run, y + h * 0.58, cornice(out, h * 0.42), skin, false);
+	const back = Math.min(proud, (x1 - x0) / 2);
+	moulding(c, run, y + h * 0.58, lidded(cornice(out, h * 0.42), back), skin, false);
 	if (!c.detail) return;
 	const n = Math.round((x1 - x0) / (h * 0.42));
 	for (let i = 0; i < n; i++) {
@@ -102,6 +103,18 @@ export function pediment(
 			const top: V3[] = [at(a, t, 0), at(b, t, 0), at(b, t, -deep), at(a, t, -deep)];
 			c.flat(s < 0 ? top : top.reverse(), roof);
 		}
+	}
+	// Whoever stands behind the gable sees its back wall, up to the roof.
+	if (deep) {
+		const [foot, tip] = [y + t * Math.cos(Math.atan2(rise, mid - x0)), y + rise + t];
+		c.flat(
+			[
+				[x1, foot, -deep],
+				[x0, foot, -deep],
+				[mid, tip, -deep]
+			],
+			field
+		);
 	}
 	box(c, [mid, y - t * 0.7, out / 2], [x1 - x0 + 2 * out, t * 0.7, out], skin, 'n');
 }

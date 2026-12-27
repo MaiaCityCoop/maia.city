@@ -9,7 +9,7 @@
 import { Group, type IUniform, Vector2, Vector3, Vector4 } from 'three';
 import type { Season } from '../../../film/types';
 import type { Quality } from '../../part';
-import { Library, table } from '../../people/library';
+import { Library, SHELF, table } from '../../people/library';
 import type { Guest, Host, Look } from '../hooks';
 import { bakeClips, clip, ROWS, WIDTH } from './clips';
 import { Far } from './far';
@@ -35,7 +35,7 @@ const SHARP: Record<Quality, number> = { low: 32, medium: 48, high: 68 };
 class Crowd implements Guest {
 	readonly object = new Group();
 	private readonly table: Table;
-	private readonly library = new Library();
+	private readonly library = new Library(SHELF);
 	private readonly wardrobe = new FanWardrobe(this.library);
 	private readonly pictures: Pictures;
 	private readonly walkers: Walkers;

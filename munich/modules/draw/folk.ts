@@ -154,6 +154,11 @@ export class Folk {
 		this.free.push(one.row);
 	}
 
+	/** Where somebody stands, or undefined when they have left. */
+	at(id: number): Readonly<Spot> | undefined {
+		return this.folks.get(id)?.to;
+	}
+
 	stepped(): void {
 		for (const { at, to } of this.folks.values()) Object.assign(at, to);
 	}

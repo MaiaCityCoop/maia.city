@@ -214,11 +214,13 @@ function upAt(skull: Skull, round: number, y: number): number {
 
 function crown(s: Shape, model: Model, skull: Skull, fine: Fine): (round: number) => V3 {
 	const [sides, rows] = SIZE(fine);
+	// The middle of a flat side lies deeper than its corners: fewer sides stand further off.
+	const flat = fine === 'closest' ? 0 : fine ? 0.0015 : 0.007;
 	const place = (round: number, t: number, less = 0): V3 => {
 		const first = upAt(skull, round, heightOf(model.rim, round));
 		// Rows lie closer at the rim, where a brim is turned up.
 		const up = mix(first, Math.PI / 2, t * (0.75 + 0.25 * t));
-		return skull.over(toward(round, up), model.off(t, round) - less);
+		return skull.over(toward(round, up), model.off(t, round) - less + flat * soft(0, 0.15, t));
 	};
 	const rounds = Array.from({ length: sides }, (_, i) => Math.PI * (1 - (i / sides) * 2));
 	const rings: Ring[] = [
@@ -230,7 +232,7 @@ function crown(s: Shape, model: Model, skull: Skull, fine: Fine): (round: number
 		// The last ring closes in one point.
 		rings.push({
 			points: rounds.map((r) =>
-				k === rows ? skull.over([0, 1, 0], model.off(1, 0)) : place(r, k ? t : 0.012)
+				k === rows ? skull.over([0, 1, 0], model.off(1, 0) + flat / 2) : place(r, k ? t : 0.012)
 			)
 		});
 	}

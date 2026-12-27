@@ -63,7 +63,12 @@ export class Moulds implements Stands {
 	/** Told of every frame: cuts one thing at most, or all that are near for a film's cut (dt 0). */
 	near({ camera: { position }, above, dt }: Pick<Frame, 'camera' | 'above' | 'dt'>): void {
 		if (above > HIGH) return;
-		while (this.next(position.x, position.z) && !dt);
+		let grown = false;
+		while (this.next(position.x, position.z)) {
+			grown = true;
+			if (dt) break;
+		}
+		if (grown) this.own = solidsOf(this.bodies);
 	}
 
 	private next(x: number, z: number): boolean {
@@ -72,7 +77,6 @@ export class Moulds implements Stands {
 			if (Math.hypot(at[0] - x, at[1] - z) > reach + AHEAD) continue;
 			const [mould] = this.waiting.splice(i, 1);
 			this.bodies.push(...bodiesOfMould(mould!, this.land));
-			this.own = solidsOf(this.bodies);
 			return true;
 		}
 		return false;

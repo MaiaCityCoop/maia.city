@@ -5,7 +5,7 @@ import { B } from '../motion/bones';
 import { type FoldName, heightAt } from '../look/folds';
 import type { Sex } from '../models/grow/anatomy';
 import { soft } from '../models/grow/field';
-import { armHold, skirtHold, trunkHold } from '../models/grow/holds';
+import { armHold } from '../models/grow/holds';
 import { hem, rounds } from '../models/grow/wrap';
 import type { Fine } from '../models/paint';
 import { type Hold, type Ring, type Shape, unit, type V3 } from '../models/shape';
@@ -47,8 +47,8 @@ const shareOf = (sex: Sex, p: V3) =>
 	soft(-0.055, 0.055, -armhole(sex).inside(p)) * soft(PIT.y - 0.03, PIT.y + 0.03, p[1]);
 
 /** On the seam the arm's bone comes first, so that a broad build moves both sides of it alike. */
-function atSeam(sex: Sex, p: V3, below: (p: V3) => Hold, isEdge: boolean): Hold {
-	if (p[1] < 1.3) return below(p);
+function atSeam(sex: Sex, p: V3, own: Hold, isEdge: boolean): Hold {
+	if (p[1] < 1.3) return own;
 	const [chest, upper] = [B.chest, p[0] < 0 ? B.upperL : B.upperR];
 	const share = shareOf(sex, p);
 	return isEdge ? [upper, chest, 1 - share] : [chest, upper, share];
@@ -57,20 +57,36 @@ function atSeam(sex: Sex, p: V3, below: (p: V3) => Hold, isEdge: boolean): Hold 
 /** Heights a trunk needs a row at, so that its arms' holes end sharp at the armpit. */
 export const PIT_ROWS = [PIT.y - 0.004, PIT.y + 0.024] as const;
 
-/** Cuts the arms' holes into a trunk and tells the cloth along them which bones it follows. */
-export function openArms(s: Shape, from: number, sex: Sex, field: Hulled, skirted: boolean): void {
+/**
+ * Cuts the arms' holes into a trunk and tells the cloth along them which bones it follows. Sleeve and
+ * trunk never quite meet when an arm swings, so the holes are shut with a dark lid behind the seam.
+ */
+export function openArms(s: Shape, sex: Sex, field: Hulled): void {
 	const { inside } = armhole(sex);
-	const below = skirted ? skirtHold : trunkHold;
-	const all = s.corners.splice(from);
-	for (let i = 0; i < all.length; i += 3)
-		for (const c of clipped(all.slice(i, i + 3), inside) as Corner[]) {
+	const all = s.corners.splice(0);
+	const cuts: [Corner, Corner][] = [];
+	for (let i = 0; i < all.length; i += 3) {
+		const three = all.slice(i, i + 3) as Corner[];
+		const left = clipped(three, inside).map((c): Corner => {
 			const isEdge = c.p[1] > PIT.y - 0.01 && inside(c.p) < 0.004;
-			s.corners.push({
-				...c,
-				hold: atSeam(sex, c.p, below, isEdge),
-				n: isEdge ? field.out(c.p) : c.n
-			});
-		}
+			const hold = atSeam(sex, c.p, c.hold, isEdge);
+			return { ...c, hold, n: isEdge ? field.out(c.p) : c.n };
+		});
+		s.corners.push(...left);
+		if (!left.length || three.every((c) => inside(c.p) >= 0)) continue;
+		// What is left has three or four corners in a row; two neighbours of them lie on the cut.
+		const round = left.length > 3 ? [...left.slice(0, 3), left[5]!] : left;
+		const onCut = round.map((c) => Math.abs(inside(c.p)) < 1e-6);
+		const k = onCut.findIndex((v, j) => v && onCut[(j + 1) % round.length]);
+		if (k >= 0) cuts.push([round[k]!, round[(k + 1) % round.length]!]);
+	}
+	for (const side of [-1, 1]) {
+		const own = cuts.filter(([a]) => a.p[0] * side > 0);
+		const mean = (k: 0 | 1 | 2) => own.reduce((sum, [a]) => sum + a.p[k], 0) / own.length;
+		const p: V3 = [mean(0), mean(1), mean(2)];
+		const hold: Hold = [B.chest, side < 0 ? B.upperL : B.upperR, 0.5];
+		for (const [a, b] of own) s.corners.push(b, a, { ...a, p, hold, n: [side, 0, 0], shade: 0.5 });
+	}
 }
 
 export type SleeveCut = {
@@ -83,7 +99,13 @@ export type SleeveCut = {
 	hang: number;
 	/** Share of the fold map its points follow. */
 	folds: number;
+	/** Where it begins, when that is not the shoulder. */
+	to?: number;
 };
+/** A bare arm for the distance: the skin's own net has too few corners there to stay in a sleeve. */
+export const bareArm = (from: number, to: number): SleeveCut => ({
+	...{ from, to, top: -0.0075, ease: -0.0075, flare: 0, hang: 9, folds: 0 }
+});
 export const CUTS: Record<'long' | 'thick' | 'short' | 'none', Record<Sex, SleeveCut>> = {
 	long: {
 		man: { from: 0.888, top: 0.003, ease: 0.004, flare: 0, hang: 0.1, folds: 0.7 },
@@ -104,9 +126,9 @@ export const CUTS: Record<'long' | 'thick' | 'short' | 'none', Record<Sex, Sleev
 	}
 };
 /** Turns of the planes over the shoulder, as shares of the way from the armhole to level. */
-const TURNS = { closest: [0, 0.25, 0.5, 0.75, 1], fine: [0, 0.5, 1], plain: [0, 0.7] };
+const TURNS = { closest: [0, 0.32, 0.66, 1], fine: [0, 0.5, 1], plain: [0, 0.7] };
 const LOWER = {
-	closest: [1.29, 1.24, 1.195, 1.155, 1.115, 1.065, 1.005, 0.945],
+	closest: [1.285, 1.23, 1.18, 1.14, 1.1, 1.035, 0.965],
 	fine: [1.24, 1.14, 1.03],
 	plain: [1.12]
 };
@@ -134,8 +156,9 @@ export function sleeveRings(
 	const sides = { closest: 14, fine: 8, plain: 5 }[grade];
 	const map: FoldName = right ? 'sleeveA' : 'sleeveB';
 	const angles = rounds(sides);
+	const { to } = c;
 	const rows: { o: V3; up: V3; y: number; seam: number }[] = [
-		...TURNS[grade].map((t) => {
+		...(to ? [] : TURNS[grade]).map((t) => {
 			const a = lean * (1 - t);
 			const way: V3 = [Math.cos(a), Math.sin(a), 0];
 			const [mx, mz] = middle(PIT.y);
@@ -146,7 +169,7 @@ export function sleeveRings(
 				...{ y: PIT.y + 0.1 * (1 - t), seam: 1 - t }
 			};
 		}),
-		...[...LOWER[grade].filter((y) => y > c.from + 0.02), c.from].map((y) => {
+		...[...(to ? [to] : []), ...LOWER[grade].filter((y) => y > c.from + 0.02), c.from].map((y) => {
 			const [mx, mz] = middle(y);
 			return { o: [mx, y, mz] as V3, up: [1, 0, 0] as V3, y, seam: 0 };
 		})
@@ -184,7 +207,8 @@ export function sleeveRings(
 		});
 		return { points };
 	});
-	return tucked(finished(rings.reverse(), side, sex, field, whole), side, lean, grade === 'plain');
+	const done = finished(rings.reverse(), side, sex, field, whole);
+	return to ? done : tucked(done, side, lean, grade === 'plain');
 }
 
 /** The sleeve goes on a little under the cloth of the shoulder, so that nobody looks between them. */
@@ -206,7 +230,7 @@ function tucked(rings: Ring[], side: number, lean: number, isPlain: boolean): Ri
 	const shut: Ring = {
 		...top,
 		points: points.map((): V3 => into),
-		holds: points.map((): Hold => [B.chest, 0, 0])
+		holds: points.map((): Hold => [side > 0 ? B.upperR : B.upperL, B.chest, 0.5])
 	};
 	return [...rings, under, shut];
 }
@@ -251,10 +275,15 @@ function finished(rings: Ring[], side: number, sex: Sex, field: Hulled, whole: H
 	});
 }
 
-/** With a hem that is turned in; at the top of the arm a narrow one, for there cloth moves in itself. */
+/**
+ * With a hem that is turned in; at the top of the arm a narrow one, for there cloth moves in itself.
+ * Further off a short sleeve is shut around the arm, so that nobody looks into it from below.
+ */
 export const lined = (rings: Ring[], fine: Fine, thick = 0.003): Ring[] => {
-	if (!fine) return rings;
 	const low = rings[0]!.points[0]![1];
+	if (fine !== 'closest' && low > 1.2)
+		return [hem(rings[0]!, fine ? 0.021 : 0.034, 0.02, true)[0]!, ...rings];
+	if (!fine) return rings;
 	const deep = low > 1.32 ? 0.007 : low > 1.27 ? 0.011 : fine === true ? 0.022 : 0.03;
 	const [edge, inner] = hem(rings[0]!, fine === true ? 0.006 : thick, deep, true);
 	return [inner!, ...(fine === true ? [] : [edge!]), ...rings];

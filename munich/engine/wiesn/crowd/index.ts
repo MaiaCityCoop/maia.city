@@ -16,7 +16,7 @@ import { gardenPoses } from '../../lake/seehaus/poses';
 import type { Frame } from '../../part';
 import { type Person, SCENES } from '../../people/crowd';
 import { farPeople, footShadows, Shown } from '../../people/far';
-import { Library, table } from '../../people/library';
+import { Library, SHELF, table } from '../../people/library';
 import { bakePoses, CLIPS, ROWS, WIDTH } from '../../people/motion/clips';
 import { Near, wear } from '../../people/near';
 import { pictureNumber, takePictures } from '../../people/pictures';
@@ -43,7 +43,7 @@ export function fairPoses(): Float32Array {
 export class FairPeople {
 	readonly object = new Group();
 	readonly people: People;
-	private readonly library = new Library();
+	private readonly library = new Library(SHELF);
 	private readonly wardrobe = new FairWardrobe(this.library);
 	private readonly texture: DataTexture;
 	private readonly poses: DataTexture;

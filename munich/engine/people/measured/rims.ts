@@ -14,15 +14,17 @@ export const pointOf = ({ points }: Skin, i: number): V3 => [
  * which both halves of a head meet is none, though each half has points of its own there.
  */
 export function edges(skin: Skin, wanted: (i: number) => boolean): [number, number][] {
-	const seen = new Map<string, [number, number]>();
+	const seen = new Map<number, [number, number]>();
 	const { triangles, points } = skin;
+	const many = points.length;
+	const own = Uint8Array.from({ length: many / 3 }, (_, i) => +wanted(i));
 	for (let t = 0; t < triangles.length; t += 3)
 		for (let k = 0; k < 3; k++) {
-			const [i, j] = [triangles[t + k]!, triangles[t + ((k + 1) % 3)]!];
-			if (!wanted(i) || !wanted(j) || (!points[i * 3] && !points[j * 3])) continue;
-			const back = `${j},${i}`;
-			if (seen.has(back)) seen.delete(back);
-			else seen.set(`${i},${j}`, [i, j]);
+			const i = triangles[t + k]!;
+			if (!own[i]) continue;
+			const j = triangles[t + (k < 2 ? k + 1 : 0)]!;
+			if (!own[j] || (!points[i * 3] && !points[j * 3])) continue;
+			if (!seen.delete(j * many + i)) seen.set(i * many + j, [i, j]);
 		}
 	return [...seen.values()];
 }

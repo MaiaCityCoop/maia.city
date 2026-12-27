@@ -13,6 +13,7 @@ import {
 } from 'three';
 import { graft, type Graft, shadowOf } from '../../../people/graft';
 import { table } from '../../../people/library';
+import { settle } from '../../../render/once';
 import { weathered } from '../../../surface';
 import { type Grown, LODS } from '../body/grow';
 import { type Bones, COUNT, FLOATS } from '../body/skeleton';
@@ -64,8 +65,8 @@ export class Figures {
 	private readonly data: Float32Array;
 	private readonly want: Int8Array;
 	private readonly have: Int8Array;
-	/** Corners of every figure and model, counted from the store's first point. */
-	private readonly corners: Uint32Array[][];
+	/** Where in the store the points of each figure begin. */
+	private readonly starts: number[];
 
 	constructor(private readonly models: readonly Model[]) {
 		const n = models.length;
@@ -80,7 +81,7 @@ export class Figures {
 		const shares = new Uint8Array(total * 4);
 		const rest = new Int16Array(total * 4);
 		let from = 0;
-		this.corners = models.map(({ grown }, row) => {
+		this.starts = models.map(({ grown }, row) => {
 			place.set(grown.place, from * 4);
 			normal.set(grown.normal, from * 4);
 			bones.set(grown.bones, from * 4);
@@ -89,7 +90,7 @@ export class Figures {
 			for (let i = 0; i < grown.count; i++) place[(from + i) * 4 + 3] = row;
 			const start = from;
 			from += grown.count;
-			return grown.models.map((list) => list.map((k) => k + start));
+			return start;
 		});
 		const g: Graft = {
 			...{ name: 'surf', uniforms: { uPeople: { value: this.rows } }, head: HEAD, body: BODY }
@@ -102,13 +103,15 @@ export class Figures {
 			aRest: new BufferAttribute(rest, 4)
 		};
 		const room = (model: number) =>
-			this.corners.reduce((sum, c) => sum + c[Math.min(model, LODS - 1)]!.length, 0);
+			models.reduce((sum, m) => sum + m.grown.models[Math.min(model, LODS - 1)]!.length, 0);
 		this.bodies = this.mesh(store, room(0), dress(g));
 		this.bodies.receiveShadow = true;
 		this.bodies.name = 'surfers';
 		this.shades = this.mesh(store, room(1), this.bodies.material);
 		this.castOnly(shadowOf(g));
 		this.object.add(this.bodies, this.shades);
+		// The store never changes: once it is on the card the page need not keep it as well.
+		settle(this.object);
 	}
 
 	private mesh(store: Record<string, BufferAttribute>, room: number, material: Material) {
@@ -218,9 +221,9 @@ export class Figures {
 			if (model < 0) continue;
 			const which = as(model);
 			if (which < 0) continue;
-			const corners = this.corners[i]![which]!;
-			list.set(corners, at);
-			at += corners.length;
+			const corners = this.models[i]!.grown.models[which]!;
+			const start = this.starts[i]!;
+			for (let k = 0; k < corners.length; k++) list[at++] = corners[k]! + start;
 		}
 		index.clearUpdateRanges();
 		index.addUpdateRange(0, at);
