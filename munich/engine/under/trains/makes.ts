@@ -71,8 +71,8 @@ const U: Omit<Make, 'long' | 'cab'> = {
 	face: gloss(0x2a5488),
 	mask: gloss(0x0b0c0e, 0.08),
 	inner: inside(0xd8d6cf, 0.55),
-	seat: inside(0x1d3f7c, 0.85),
-	ground: inside(0x3d4146, 0.6, { grain: 3 }),
+	seat: inside(0x34588c, 0.92, { grain: 4 }),
+	ground: inside(0x5b6066, 0.6, { grain: 3 }),
 	pole: inside(0xc9ccce, 0.25, { metal: 1 })
 };
 
@@ -96,8 +96,8 @@ const S: Omit<Make, 'long' | 'cab' | 'doors'> = {
 	face: gloss(0xb3110f),
 	mask: gloss(0x0b0c0e, 0.08),
 	inner: inside(0xd5d7d6, 0.55),
-	seat: inside(0x27407a, 0.9),
-	ground: inside(0x4a4d50, 0.6, { grain: 3 }),
+	seat: inside(0x3a5384, 0.92, { grain: 4 }),
+	ground: inside(0x62666a, 0.6, { grain: 3 }),
 	pole: inside(0xc9ccce, 0.25, { metal: 1 })
 };
 

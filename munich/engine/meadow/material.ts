@@ -41,10 +41,9 @@ void RE_Direct_Blade(const in IncidentLight directLight, const in vec3 geometryP
 `;
 
 /** Varyings every plant has: the way it faces, the way across it, how much sun and sky reach it
- * (x, y), how far it stands (z, 0 to 1), and how far it rises out of the snow (w). */
+ * (x, y), and how far it stands (z, 0 to 1). */
 const VARYINGS = /* glsl */ `
-varying vec3 vBlade, vSide;
-varying vec4 vDeep;
+varying vec3 vBlade, vSide, vDeep;
 varying float vSun;
 `;
 
@@ -77,9 +76,7 @@ export function growthMaterial(field: Field, many: { value: Vector2 }, by: Growt
 		colour: /* glsl */ `
 			${by.colour}
 			// Under the sky a leaf gets light from both sides.
-			float bladeSnow = clamp(0.5 - vDeep.w, 0.0, 1.0);
-			diffuseColor.rgb = mix((bladeLeaf + bladeThrough) * 0.62 * vDeep.y, vec3(0.8, 0.84, 0.9), bladeSnow);`,
-		rough: 'roughnessFactor = mix(roughnessFactor, 0.85, bladeSnow);'
+			diffuseColor.rgb = (bladeLeaf + bladeThrough) * 0.62 * vDeep.y;`
 	});
 	const weather = material.onBeforeCompile;
 	material.onBeforeCompile = (shader, renderer) => {

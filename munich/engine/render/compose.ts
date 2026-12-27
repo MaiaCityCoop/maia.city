@@ -2,6 +2,7 @@
 // and wet ground gets its reflection. The picture's alpha says how much of a pixel's light came
 // straight from a lamp or the sun; of that only the closest corners take a little.
 import type { ShaderMaterial, Texture } from 'three';
+import { sky } from '../sky/uniforms';
 import { eye } from './ambient';
 import { READ, step } from './quad';
 
@@ -12,6 +13,7 @@ export const compose = () =>
 		uniform sampler2D tLit, tMirror;
 		uniform highp sampler2D tSeen, tDepth;
 		uniform float uMirror;
+		uniform vec3 uWalls;
 		void main() {
 			ivec2 p = ivec2(gl_FragCoord.xy);
 			vec4 lit = texelFetch(tLit, p, 0);
@@ -37,7 +39,9 @@ export const compose = () =>
 			seen /= all;
 			mirror /= all;
 			// In a joint, under a sill, at a wall's foot part of the wide sun is hidden as well.
-			vec3 light = lit.rgb * mix(seen.x, mix(1.0, seen.y, 0.33), lit.a);
+			// Hidden sky is not black: the walls that hide it send the sun's light on (sky/walls.ts).
+			vec3 around = mix(uWalls, vec3(1.0), seen.x) * seen.y;
+			vec3 light = lit.rgb * mix(around, vec3(mix(1.0, seen.y, 0.33)), lit.a);
 			gl_FragColor = vec4(light * (1.0 - mirror.a) + mirror.rgb, 1.0);
 		}`,
 		{
@@ -46,6 +50,7 @@ export const compose = () =>
 			tSeen: { value: null },
 			tMirror: { value: null },
 			uMirror: { value: 0 },
+			uWalls: sky.uWalls,
 			uRange: eye.uRange
 		}
 	);

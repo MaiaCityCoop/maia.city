@@ -152,7 +152,7 @@ export const marianne: Bridge = {
 	lamps: { at: [2.2, 32], off: 2.8, kind: 'globe' },
 	piers: [],
 	build(c, site) {
-		const arches = [arch(site, [1, 33.2], { thick: 0.7, rise: 2.9 })];
+		const arches = [arch(site, [1, 33.2], { thick: 0.65, rise: 2.95 })];
 		const body = bodyOf(site, { arches, stone: CONCRETE_OLD, ring: [0.42, 0.7], lip: 0.22 });
 		span(c, body);
 		edges(c, body, LEDGE(0.2, 0.26), CONCRETE_OLD);

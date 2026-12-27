@@ -116,6 +116,12 @@ export function waterMaterial(uniforms: WaterUniforms): MeshStandardMaterial {
 				material.specularColor = mix(material.specularColor, vec3(0.0204), waterFlat);
 				material.specularColorBlended = mix(material.specularColorBlended, vec3(0.0204), waterFlat);
 				material.specularF90 = mix(1.0, 1.0 - 1.5 * material.roughness, waterFlat);`
+			)
+			// The sun in one small wave is thousands of times brighter than the sky, and the glow of
+			// a weir full of them would swallow the river. Cut off here it still glitters.
+			.replace(
+				'#include <opaque_fragment>',
+				'outgoingLight = min(outgoingLight, vec3(9.0));\n#include <opaque_fragment>'
 			);
 	};
 	material.customProgramCacheKey = () => 'water';

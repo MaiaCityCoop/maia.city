@@ -14,6 +14,7 @@ import type { Air } from '../part';
 import { DAY, sunAt, type Sun } from '../sun';
 import { dayAt, newDay } from './daylight';
 import { sky, view } from './uniforms';
+import { wallsAgainstSky } from './walls';
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * Math.min(Math.max(t, 0), 1);
 const smooth = (a: number, b: number, v: number) => {
@@ -22,11 +23,13 @@ const smooth = (a: number, b: number, v: number) => {
 };
 const luma = (c: Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** An eye takes back some of a low sun's orange, as a camera's white balance does. */
-const EVENS = 0.22;
+export const EVENS = 0.22;
 function balanced(c: [number, number, number]): void {
 	const grey = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 	for (let i = 0; i < 3; i++) c[i]! += (grey - c[i]!) * EVENS;
 }
+/** How far the lamps have taken over from the day, 0 to 1. */
+export const lampsOut = (altitude: number) => Math.min(Math.max((3 - altitude) / 9, 0), 1);
 const SHADOW = 4096;
 /** Moonlight on a clear night, in the city's units: enough to see a roof by. */
 const MOON = 0.8;
@@ -57,6 +60,7 @@ export class Light {
 	readonly dir = new Vector3(0, 1, 0);
 	private day = newDay();
 	private above = new Color();
+	private direct = new Color();
 	private flashed = 0;
 	private air?: Air;
 
@@ -78,6 +82,7 @@ export class Light {
 		balanced(day.sun);
 		balanced(day.low);
 		balanced(day.high);
+		balanced(day.sky);
 		this.lid = this.clouded() ? smooth(0.6, 0.94, air.cover) : 0;
 		this.gain = day.skyGain;
 		const dark = smooth(-3, -10, high);
@@ -86,6 +91,8 @@ export class Light {
 		sky.uSunDir.value.set(...this.now.dir);
 		sky.uMoonDir.value.set(...this.moon.dir);
 		sky.uNightly.value = dark;
+		// As bright as ever by day too, but then it is the sky around it that outshines it.
+		sky.uMoonGlow.value = mix(0.7, 4, dark) * smooth(-1, 2, this.moon.altitude);
 		this.shine(air);
 		this.balance(air);
 		this.haze(air);
@@ -147,10 +154,13 @@ export class Light {
 		above.r += uGrey.value.r * Math.PI * lid;
 		above.g += uGrey.value.g * Math.PI * lid;
 		above.b += uGrey.value.b * Math.PI * lid;
-		uLand.value.copy(sky.uLow.value).multiplyScalar((up * (1 - lid)) / Math.PI);
+		uLand.value.copy(sky.uLow.value).multiplyScalar((up * (1 - lid) * day.hold) / Math.PI);
 		uLand.value.r += above.r / Math.PI;
 		uLand.value.g += above.g / Math.PI;
 		uLand.value.b += above.b / Math.PI;
+		const direct = this.direct.copy(this.sun.color).multiplyScalar(this.sun.intensity);
+		const night = lampsOut(this.now.altitude);
+		wallsAgainstSky(direct, above, up, air.snow, night, sky.uWalls.value);
 		uBounce.value.copy(uLand.value).multiplyScalar(mix(0.2, 0.5, air.snow));
 		uBounce.value.r += this.glow * 0.9;
 		uBounce.value.g += this.glow * 0.62;

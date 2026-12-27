@@ -263,6 +263,19 @@ test('the stars turn around the pole of this latitude, and the moon follows the 
 	}
 });
 
+test('the moon shines when it is up, and only then', () => {
+	const light = new Light(new Scene());
+	for (const season of ['spring', 'summer', 'autumn', 'winter'] as Season[])
+		for (let hour = 0; hour < 24; hour++) {
+			const air = airFor(season, 'clear', hour, sunAt(DAY[season], hour));
+			light.set({ ...air, season, hour });
+			const { value } = sky.uMoonGlow;
+			if (light.moon.altitude < -1.5) expect(value).toBe(0);
+			else if (light.moon.altitude > 3) expect(value).toBeGreaterThan(0.6);
+			if (light.now.altitude < -12 && light.moon.altitude > 3) expect(value).toBeGreaterThan(3);
+		}
+});
+
 test('what falls and flashes stays within the budget', () => {
 	const falling = new Falling();
 	const lightning = new Lightning();

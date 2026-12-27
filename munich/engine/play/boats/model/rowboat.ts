@@ -67,7 +67,7 @@ function lining(s: Shape, us: readonly number[], fine: boolean): void {
 		// The step where the next plank laps over it, or one looks out between them.
 		// Dust and dirt lie on it.
 		s.light = (p) => shade(p) * 0.4;
-		if (k) s.of('floor').skin([row(k - 1, 1), row(k, 0)], true);
+		if (k) s.of('dark').skin([row(k - 1, 1), row(k, 0)], true);
 		s.light = shade;
 	}
 }
@@ -142,7 +142,7 @@ function gunwale(s: Shape, us: readonly number[], fine: boolean): void {
 }
 
 function stem(s: Shape, fine: boolean): void {
-	const path = [0, 0.15, 0.35, 0.6, 0.85, 1, 1.24].map((t): V3 => {
+	const path = [0, 0.15, 0.35, 0.6, 0.85, 1, 1.16].map((t): V3 => {
 		const p = skinAt(1, Math.min(t, 1));
 		const more = Math.max(t - 1, 0);
 		return [0, p[1] + more * 0.72, p[2] + more * 0.1 - 0.01];

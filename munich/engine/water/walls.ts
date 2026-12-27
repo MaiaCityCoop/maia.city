@@ -63,7 +63,8 @@ function markAt(sheet: Sheet, x: number, z: number, nx: number, nz: number) {
 	const wet = here.level;
 	const foot = Math.min(wet + here.bed, wet) - 0.6;
 	const top = sheet.height(x - nx * 0.15 * side, z - nz * 0.15 * side);
-	return { x, z, top: Math.max(top, wet + 0.12), foot, wet, along: 0, side };
+	// The cap stands a little over the lawn, so that no gap opens under the turf.
+	return { x, z, top: Math.max(top + 0.05, wet + 0.12), foot, wet, along: 0, side };
 }
 
 /** Told to the shader: metres along the wall, metres over the water, height of the wall. */

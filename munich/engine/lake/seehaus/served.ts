@@ -23,6 +23,7 @@ import { drink, plate, pretzel, tray, vessel } from './glasses';
 import { type Item, Lot } from './lots';
 import { Mould } from './mould';
 import { half, place, SEATS, TABLE, TABLES } from './plan';
+import { setting } from './settings';
 import { beer, glass, painted } from './skins';
 
 type Kind = 'mug' | 'half';
@@ -55,7 +56,19 @@ function glasses(kind: Kind) {
 function food(): { what: Mould; items: Item[] }[] {
 	const [breads, trays]: [Item[], Item[]] = [[], []];
 	const plates: [Item[], Item[], Item[]] = [[], [], []];
+	const small: [Item[], Item[], Item[]] = [[], [], []];
 	TABLES.forEach((t, i) => {
+		const lying = (k: number, x: number, z: number, turn: number) =>
+			small[k as 0 | 1 | 2].push(on(i, x, z, { turn: t.turn + turn, rank: t.rank + 0.03 }));
+		// The pot with knives and forks stands in the middle, before the first guest comes.
+		if (chance(t.seed, 66) < 0.4) small[2].push(on(i, (chance(t.seed, 67) - 0.5) * 0.3, 0, {}));
+		for (let k = 0; k < 3; k++) {
+			const seed = t.seed * 8 + k;
+			if (chance(seed, 68) > 0.55) continue;
+			const x = (k - 1 + (chance(seed, 69) - 0.5) * 0.5) * 0.66 * half(t);
+			const side = chance(seed, 70) < 0.5 ? -1 : 1;
+			lying(chance(seed, 71) < 0.62 ? 0 : 1, x, side * 0.2, chance(seed, 72) * 6.28);
+		}
 		for (let k = 0; k < 4; k++) {
 			const seed = t.seed * 8 + k;
 			const luck = chance(seed, 61);
@@ -75,6 +88,7 @@ function food(): { what: Mould; items: Item[] }[] {
 		}
 	});
 	return [
+		...small.map((items, k) => ({ what: setting(k as 0 | 1 | 2), items })),
 		{ what: pretzel(true), items: breads },
 		{ what: tray(), items: trays },
 		...plates.map((items, k) => ({ what: plate(k as 0 | 1 | 2), items }))

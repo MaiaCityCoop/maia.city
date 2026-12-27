@@ -1,12 +1,15 @@
 // The lake's surface as a function of place and time. Between trees and houses there is no swell:
-// long, low waves of a centimetre or two, which boats ride and the water's shader draws alike.
+// long, low waves of a centimetre or two, which boats ride. The water's shader draws the same ones,
+// only bent and in groups; a boat may be a centimetre off, which nobody sees.
 type Wave = { x: number; z: number; long: number; high: number };
 
 /** Way, length and height in metres. They run roughly with the wind, west to east. */
 export const WAVES: readonly Wave[] = [
 	{ x: 0.86, z: 0.51, long: 3.1, high: 0.007 },
 	{ x: 0.62, z: 0.78, long: 1.9, high: 0.0045 },
-	{ x: 0.98, z: 0.2, long: 5.3, high: 0.009 }
+	{ x: 0.98, z: 0.2, long: 5.3, high: 0.009 },
+	{ x: 0.88, z: -0.47, long: 4.1, high: 0.005 },
+	{ x: 0.24, z: 0.97, long: 2.4, high: 0.0032 }
 ];
 
 /** Metres over the calm water; the surface's normal goes into `up`. */

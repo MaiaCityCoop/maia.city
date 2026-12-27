@@ -123,7 +123,7 @@ void bloomAt(vec2 p, Green g, Sward s, out vec4 wild, out vec4 others) {
 	wild *= open_;
 	others.x = 190.0 * s.clover * open_;
 	others.y = uSown * g.kind.y * (0.3 + 0.9 * a.r) * smoothstep(0.02, 0.2, g.edge);
-	others.z = uYear.w * 300.0 * (0.12 + 2.2 * g.shade + 0.5 * smoothstep(0.6, 1.0, b.r));
+	others.z = uYear.w * 300.0 * (0.03 + 2.3 * g.shade + 0.3 * smoothstep(0.6, 1.0, b.r));
 	others.w = 5.0 * g.damp * open_ * (1.0 - g.kind.z) * smoothstep(0.3, 0.8, a.r);
 }
 /** Snow lies as deep as this many metres; from a hand's breadth on, no lawn shows any more. */

@@ -13,6 +13,8 @@ export const sky = {
 	/** Mean radiance of the sky above and of the city below, for the clouds between them. */
 	uFill: { value: new Color() },
 	uBounce: { value: new Color() },
+	/** Light the walls of a street send back, against the light of the open sky (walls.ts). */
+	uWalls: { value: new Color(0.12, 0.12, 0.12) },
 	/** Light on level ground over pi: a white sheet's radiance. */
 	uLand: { value: new Color() },
 	/** What air looks like where no blue sky reaches it, and how much of the sky is shut. */

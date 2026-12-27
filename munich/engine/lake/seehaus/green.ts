@@ -68,11 +68,11 @@ function hedges({ leaves, dark }: Clay): void {
 		foliage(
 			leaves,
 			{ at, half: [long / 2, 0.5, 0.36], turn, round: false },
-			Math.round(long * 620),
-			0.055,
+			Math.round(long * 700),
+			0.088,
 			seed
 		);
-		dark.tint = [0.012, 0.022, 0.006];
+		dark.tint = [0.026, 0.04, 0.012];
 		dark.box(at, [long - 0.12, 0.88, 0.56], -turn);
 	};
 	const y = SLABS - 0.02;
@@ -96,7 +96,7 @@ function thicket({ leaves, dark }: Clay): void {
 		const at: V3 = [x, floorAt(x, z) + high * 0.75, z];
 		const half: V3 = [r, high * 0.85, r * 1.15];
 		foliage(leaves, { at, half, turn: 0, round: true }, 1500, 0.13, 70000 + i * 4000);
-		dark.tint = [0.012, 0.022, 0.006];
+		dark.tint = [0.026, 0.04, 0.012];
 		const y1 = high * 0.8;
 		dark.turned(
 			[x, at[1] - y1, z],

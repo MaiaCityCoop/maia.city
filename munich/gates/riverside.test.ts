@@ -17,7 +17,12 @@ import { tramsOf } from '../engine/riverside/index';
 import { BODIES, bodiesOf, replacedHere } from '../engine/riverside/replaced';
 import { solidsOf } from '../engine/riverside/solids';
 import { whenWet } from '../engine/riverside/wet';
+import { answers } from '../engine/water/answer';
+import type { WaterMeta } from '../engine/water/file';
+import { Sheet } from '../engine/water/sheet';
 import { answer, still } from '../engine/water/surface';
+import { calm } from '../engine/water/tide';
+import { Wakes } from '../engine/water/wakes';
 import { asset, ground, outlines } from './read';
 
 const land = ground();
@@ -25,6 +30,9 @@ const height = bridged(land);
 const { list } = outlines();
 const streets = asset<{ kinds: string[] }>('streets');
 const trams = tramsOf(streets);
+// Bridges ask the river how high it stands, so the real one answers here as it does in the city.
+const river = asset<WaterMeta>('water');
+answer(answers(new Sheet(river.meta, river.arrays, land), calm(), new Wakes()));
 const sites = BRIDGES.map((bridge) => ({ bridge, site: siteOf(bridge, land) }));
 const triangles = (g: BufferGeometry) => g.index!.count / 3;
 const houses = new Map(

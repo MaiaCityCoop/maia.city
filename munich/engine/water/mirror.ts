@@ -119,7 +119,7 @@ void main() {
 	vec2 slope = falls + skin.slope;
 	vec3 up = normalize(vec3(-slope.x, 1.0, -slope.y));
 	vec3 toEye = -normalize(way);
-	float rough = clamp(sqrt(0.0012 + skin.lost * 1.6), 0.045, 0.42);
+	float rough = clamp(sqrt(0.003 + skin.lost * 1.6), 0.055, 0.42);
 	float facing = clamp(dot(up, toEye), 0.0, 1.0);
 	float most = 1.0 - 1.5 * rough;
 	float shine = 0.0204 + (most - 0.0204) * pow(1.0 - facing, 5.0);
@@ -144,7 +144,7 @@ void main() {
 	for (int i = -3; i <= 3; i++) {
 		vec2 q = clamp(uv + vec2(0.0, (float(i) + (turned(gl_FragCoord.yx) - 0.5) * 0.4) * smear * 0.34), 0.001, 0.999);
 		float w = 1.0 - abs(float(i)) * 0.2;
-		light += w * min(textureLod(tColour, q, 0.0).rgb, vec3(40.0));
+		light += w * min(textureLod(tColour, q, 0.0).rgb, vec3(12.0));
 		all += w;
 	}
 	light /= all;

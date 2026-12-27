@@ -25,7 +25,7 @@ const LONG = 143.1;
 const BAYS = 12;
 /** Half a pier's thickness, the depth of the beam, and where the piers begin to slope. */
 const HALF = 0.95;
-const BEAM = 0.75;
+const BEAM = 0.7;
 const EDGE = 1.75;
 const GATE = 0.5;
 

@@ -16,16 +16,14 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { Air } from '../part';
-import type { Light } from './light';
+import { EVENS, type Light, lampsOut } from './light';
 import { MARCH_GLSL } from './march.glsl';
 import { FULL } from './skymap';
 import { cloud, sky } from './uniforms';
 
 const WIDE = 512;
-/** Light comes back from the houses across the street too, which no picture of the sky holds. */
-const ECHO = 1.6;
-/** How much more of it there is at night. */
-const LAMPS = 1.8;
+/** How much stronger lamplight between the houses is than this picture knows. */
+const LAMPS = 3.5;
 
 const DRAW = /* glsl */ `
 varying vec2 vUv;
@@ -45,6 +43,8 @@ void main() {
 		vec4 clouds = cloudsAlong(eye, dir, 60000.0, 0.5, 48, way);
 		light = light * clouds.a + clouds.rgb;
 	}
+	// The eye sets its white between sun and sky, for this light as for the sun's (light.ts).
+	light = mix(light, vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), ${EVENS});
 	light = mix(light, uGrey, uLid * smoothstep(0.1, 0.02, dir.y));
 	light = throughFog(light, eye, normalize(above), 60000.0);
 	// Low down a street sees walls, not horizon; below it the ground.
@@ -129,8 +129,8 @@ export class Environment {
 			this.draw(light.clouded());
 		}
 		// After sunset lamplight goes from wall to wall, which nothing else in the city works out.
-		const dusk = Math.min(Math.max((3 - light.now.altitude) / 9, 0), 1);
-		this.scene.environmentIntensity = (ECHO * (1 + LAMPS * dusk) * level) / this.bright;
+		const dusk = lampsOut(light.now.altitude);
+		this.scene.environmentIntensity = ((1 + LAMPS * dusk) * level) / this.bright;
 	}
 
 	private draw(clouded: boolean): void {

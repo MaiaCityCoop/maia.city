@@ -110,7 +110,7 @@ function moor(
 	if (far > ROPES) return;
 	b.ties.forEach((tie, k) => {
 		if (b.stern) onBoat(matrix, k ? -0.4 : 0.4, 0.44, STERN - 0.04, from);
-		else if (b.kind === 'row') onBoat(matrix, 0, 0.88, 2.34, from);
+		else if (b.kind === 'row') onBoat(matrix, 0, 0.94, 2.33, from);
 		else onBoat(matrix, 0, 0.45, 1.66, from);
 		to[0] = tie[0];
 		to[1] = LEVEL + tie[1];

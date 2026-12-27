@@ -20,8 +20,9 @@ export const PAD = TILE + 2;
 export const ACROSS = 60;
 /** The fastest water the texture can tell, metres a second. */
 export const FAST = 6;
-/** Metres a bank's turf ends below the ground beside it. */
-const LIP = 0.1;
+/** Metres a bank's turf stands over the ground beside it: lower, and one could look in under the
+ * lawn and see the sky. */
+const LIP = 0.05;
 
 const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
 
@@ -175,7 +176,7 @@ export class Sheet {
 				// Two neighbours' banks differ a little, as grown ones do.
 				const uneven = 0.12 * Math.sin((x0 + k) * 0.9 + z0) * Math.min(Math.max(edge[i]!, 0), 1);
 				// Beyond the outline it goes on under the turf, deep enough not to show through it.
-				const under = LIP + Math.max(-edge[i]!, 0) * 0.5;
+				const under = Math.max(-edge[i]!, 0) * 0.5 - LIP;
 				let up = land - under - level[i]! - (Math.max(edge[i]!, 0) + uneven) / bank[i]!;
 				if (up < 0) up *= 0.45;
 				if (up <= bed[i]!) continue;

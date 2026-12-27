@@ -54,7 +54,9 @@ export function arch(
 	const room = low - site.water - feet - rise;
 	const crown = low - Math.min(Math.max(thick, room), full);
 	const spring = Math.min(Math.max(crown - rise, site.water + feet), crown - (to - from) * 0.02);
-	return { from, to, spring, crown, round };
+	// Pressed flat, an arch loses its roundness too, or its shoulders would stand above the street.
+	const left = Math.min((crown - spring) / rise, 1);
+	return { from, to, spring, crown, round: round * left * left };
 }
 
 export const bodyOf = (site: Site, rest: Omit<Body, 'long' | 'wide' | 'level' | 'foot'>): Body => ({

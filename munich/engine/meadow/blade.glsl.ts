@@ -88,7 +88,9 @@ export const PLACE = /* glsl */ `
 		vec4 dice = dice4(rootAt * 37.0 + seed.zw * 19.0);
 		vec4 more = dice4(dice.zw * 91.0 + seed.wz * 53.0);
 		float grow = clamp((want * s.cover - joint.z) / (want * 0.12 + 1.0), 0.0, 1.0);
-		gone = grow <= 0.0;
+		// The ground's mesh is the top of the snow too, so grass sinks by as much as lies on it.
+		float lying = snowDeep(rootAt);
+		gone = grow <= 0.0 || lying > s.tall * 1.6;
 		// Culms: few, straight, half as high again, with a brown panicle.
 		float culm = step(more.w, s.stalks * (1.0 - s.clover)) * step(0.02, uYear.y - 0.6);
 		bool dead = more.x < s.dead;
@@ -123,17 +125,14 @@ export const PLACE = /* glsl */ `
 		wide *= mix(1.0, t > 0.7 ? 1.0 : 0.35, culm * (1.0 - far_));
 		float slim = joint.x == 0.0 ? 0.0 : 1.0 - 0.62 * t * t;
 		bladeAt += point * tall + side * (joint.x * slim * wide * 0.5);
-		bladeAt.y -= 0.006;
+		bladeAt.y -= 0.006 + lying;
 		bladeOut = normalize(cross(side, along));
 		// How deep in the sward this corner lies, and how much sky and sun come down to it.
 		float high = point.y * tall / max(s.tall, 0.004);
 		float deep = clamp(1.0 - high * 0.72, 0.0, 1.0);
-		// Metres over the snow, in units of its soft upper edge; without snow, far over it.
-		float lying = snowDeep(rootAt);
-		float over = lying > 0.0 ? (point.y * tall - lying) / 0.012 : 9.0;
 		float thick = 1.5 * s.cover * (1.0 - 0.5 * smoothstep(0.1, 0.5, g.wear));
-		vDeep = vec4(exp(-0.35 * thick * deep * deep / max(uLamp.y, 0.1)),
-			mix(1.0, 0.55, smoothstep(0.0, 0.9, deep)), far_, over);
+		vDeep = vec3(exp(-0.35 * thick * deep * deep / max(uLamp.y, 0.3)),
+			mix(1.0, 0.55, smoothstep(0.0, 0.9, deep)), far_);
 		vSun = sunOn(bladeAt + uBase + uLamp * 0.03, more.yz);
 		vec3 leaf = s.leaf * (0.72 + 0.8 * dice.x) * mix(vec3(0.94, 1.0, 1.05), vec3(1.22, 1.06, 0.8), more.z);
 		vec3 through = s.through * (0.85 + 0.6 * dice.x);

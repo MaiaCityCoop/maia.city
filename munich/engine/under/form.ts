@@ -14,8 +14,8 @@ export type Stuff = {
 	glow?: 0 | 1 | 2 | 3 | 4;
 	/** 1 inside a carriage, where its own lamps are and the tunnel's do not reach. */
 	inside?: 0 | 1;
-	/** Kind of grain the surface has: 0 none, 1 concrete, 2 ballast slab, 3 flecked rubber floor. */
-	grain?: 0 | 1 | 2 | 3;
+	/** Kind of grain the surface has: 0 none, 1 concrete, 2 ballast slab, 3 flecked rubber floor, 4 woven cloth. */
+	grain?: 0 | 1 | 2 | 3 | 4;
 };
 
 /** How a corner moves: which door leaf it belongs to, -1 the back one, 1 the front one, 0 none. */

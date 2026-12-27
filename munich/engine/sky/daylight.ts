@@ -16,7 +16,12 @@ const ROW = 13;
 const NOON = 10;
 const KEEPS = 0.36;
 /** A high sun's sky looks brighter to the eye than a camera set for the walls would show it. */
-const LIFT = 2;
+const LIFT = 2.8;
+/**
+ * And its sun is held back. In photographs of Munich's pedestrian street, sun and shade on the same
+ * paving lie 1.2 stops apart; the bare light with the film's curve would set them 2.7 apart.
+ */
+const HOLD = 0.48;
 /** Below this the sun no longer counts; the moon and the city's own glow take over. */
 const DARK = -13;
 
@@ -30,6 +35,8 @@ export type Day = {
 	/** City units per unit of sunlight above the air, for what the sun hits and for the sky. */
 	gain: number;
 	skyGain: Rgb;
+	/** The share of the sun's light that arrives on the ground once a camera has held it back. */
+	hold: number;
 };
 /**
  * Three colours cannot carry ozone's narrow bands, and a twilight summed in them comes out violet.
@@ -42,7 +49,8 @@ export const newDay = (): Day => ({
 	high: [0, 0, 0],
 	sky: [0, 0, 0],
 	gain: 0,
-	skyGain: [0, 0, 0]
+	skyGain: [0, 0, 0],
+	hold: 1
 });
 
 const luma = (c: ArrayLike<number>, at = 0) =>
@@ -102,11 +110,13 @@ export function dayAt(altitude: number, out: Day): Day {
 	const value = (n: number) => table![at + n]! * (1 - f) + table![at + ROW + n]! * f;
 	const gain = value(12);
 	const high = Math.min(Math.max(altitude / 25, 0), 1);
-	const lift = 1 + (LIFT - 1) * high * high * (3 - 2 * high);
+	const noon = high * high * (3 - 2 * high);
+	const lift = 1 + (LIFT - 1) * noon;
 	out.gain = gain;
+	out.hold = 1 - (1 - HOLD) * noon;
 	const late = Math.min(Math.max((1 - altitude) / 7, 0), 1);
 	for (let c = 0; c < 3; c++) {
-		out.sun[c] = value(c) * gain;
+		out.sun[c] = value(c) * gain * out.hold;
 		out.low[c] = value(3 + c) * gain;
 		out.high[c] = value(6 + c) * gain;
 		out.skyGain[c] = gain * lift * (1 + (TWILIGHT[c]! - 1) * late);

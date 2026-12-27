@@ -21,10 +21,12 @@ vec3 lakeClear(float deep, float facing) { return exp(-LAKE_LOSS * lakeWay(deep,
 /** The long, low waves boats ride on (ripple.ts), as slopes. */
 const LONG = WAVES.map(({ x, z, long, high }) => {
 	const k = (Math.PI * 2) / long;
-	const [kx, kz, ks, steep] = [k * x, k * z, Math.sqrt(9.81 * k), high * k].map((v) =>
-		v.toFixed(5)
-	);
-	return `sum += vec2(${x.toFixed(3)}, ${z.toFixed(3)}) * ${steep} * cos(dot(at, vec2(${kx}, ${kz})) - ${ks} * uTime);`;
+	const f = (v: number) => v.toFixed(5);
+	const steep = high * k;
+	return `seen = 1.0 - smoothstep(${f(long * 0.2)}, ${f(long * 0.5)}, pixel);
+	sum += vec2(${f(x)}, ${f(z)}) * ${f(steep)} * seen
+		* cos(dot(at, vec2(${f(k * x)}, ${f(k * z)})) - ${f(Math.sqrt(9.81 * k))} * uTime);
+	lost += ${(0.5 * steep * steep).toFixed(8)} * (1.0 - seen * seen);`;
 }).join('\n\t');
 
 /** The breeze: slope of the surface in xy, and in z the mean square of what is too fine to see. */
@@ -41,10 +43,14 @@ float lakeNoise(vec2 p) {
 	return mix(mix(lakeHash(i), lakeHash(i + vec2(1, 0)), f.x),
 		mix(lakeHash(i + vec2(0, 1)), lakeHash(i + vec2(1, 1)), f.x), f.y);
 }
-vec2 longWaves(vec2 at) {
+/** The long waves of ripple.ts, but as wind makes them: crooked fronts in groups that come and go.
+ * Slope in xy, and in z what is lost of them where a pixel is as wide as a wave. */
+vec3 longWaves(vec2 at, vec2 plain) {
+	float pixel = length(fwidth(plain));
 	vec2 sum = vec2(0.0);
+	float lost = 0.0, seen;
 	${LONG}
-	return sum;
+	return vec3(sum, lost);
 }
 vec3 ripples(vec2 at, float bank) {
 	float speed = length(uWind);
@@ -68,7 +74,10 @@ vec3 ripples(vec2 at, float bank) {
 	vec2 sc = vec2(0.93 * c.x - 0.37 * c.y, 0.37 * c.x + 0.93 * c.y);
 	vec2 lean = a.xy * w.x + sb * w.y + sc * w.z;
 	vec3 lost = max(vec3(a.z - dot(a.xy, a.xy), b.z - dot(b.xy, b.xy), c.z - dot(c.xy, c.xy)), 0.0);
-	return vec3(lean * turn + longWaves(at) * smoothstep(0.0, 6.0, bank), dot(lost, w * w));
+	vec2 bent = vec2(lakeNoise(at * 0.061), lakeNoise(at * 0.053 + 9.0)) - 0.5;
+	float group = smoothstep(0.32, 0.72, lakeNoise(at * 0.083 - vec2(uTime * 0.05, 0.0) + 4.0));
+	vec3 swell = longWaves(at + bent * 6.5, at) * smoothstep(0.0, 6.0, bank) * (0.2 + 0.8 * group);
+	return vec3(lean * turn + swell.xy, dot(lost, w * w) + swell.z);
 }
 `;
 

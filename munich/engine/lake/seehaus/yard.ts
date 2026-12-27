@@ -117,7 +117,9 @@ export class Yard {
 			[stones(), stone]
 		] as const) {
 			const mesh = new Mesh(what.geometry(), skin);
-			mesh.castShadow = mesh.receiveShadow = true;
+			// The bodies behind the leaves throw a shadow for all of them.
+			mesh.castShadow = what !== leaves;
+			mesh.receiveShadow = true;
 			mesh.matrixAutoUpdate = false;
 			this.object.add(mesh);
 		}

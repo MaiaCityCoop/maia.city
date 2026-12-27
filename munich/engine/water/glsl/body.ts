@@ -169,7 +169,7 @@ vec3 waterColour() {
 
 	float dull = max(foam, max(ice * 0.9, leaf.a));
 	waterFlat = isWater * (1.0 - dull);
-	waterRough = mix(waterRough, mix(clamp(sqrt(0.0012 + skin.lost * 1.6), 0.035, 0.42), mix(0.75, 0.3, ice), dull), isWater);
+	waterRough = mix(waterRough, mix(clamp(sqrt(0.003 + skin.lost * 1.6), 0.055, 0.42), mix(0.75, 0.3, ice), dull), isWater);
 	up = normalize(mix(up, vec3(0.0, 1.0, 0.0), ice * 0.93));
 	waterUp = normalize(mix(bankUp, up, isWater));
 	return mix(bank * (1.0 - 0.3 * damp), seen, isWater);

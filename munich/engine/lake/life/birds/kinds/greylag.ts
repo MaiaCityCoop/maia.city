@@ -4,7 +4,7 @@
 import { PATTERN, lay } from '../coats';
 import type { Kind } from '../kinds';
 
-const NECK = 0x77654f;
+const NECK = 0x6d5c48;
 const SEAM = 0xd8c7ab;
 
 export const greylag: Kind = {
@@ -53,7 +53,7 @@ export const greylag: Kind = {
 				[0.093, -0.0142, 0.0072, 0.0014, 0.0032]
 			]
 		},
-		eye: { at: [0.0212, 0.0178, -0.0145], size: 0.0064 },
+		eye: { at: [0.0212, 0.0178, -0.0145], size: 0.00531 },
 		tail: { at: [-0.245, 0.034], long: 0.13, wide: 0.115, count: 13 },
 		wing: {
 			shoulder: [0.052, 0.05, -0.125],
@@ -106,7 +106,7 @@ export const greylag: Kind = {
 			lay([0.42, 0.7, 0.4, 1, 0.0, 1], [0.03, 0.024, 0.0085], 0x968471, {
 				...{ into: 0x8e7b66, seam: 0xac9b86, rim: 0.3, vary: 0.05, lift: 0.14, loose: 0.6 }
 			}),
-			lay([0.64, 1, 0, 1, 0, 1], [0.06, 0.0082, 0.015], 0x8f7b64, {
+			lay([0.64, 1, 0, 1, 0, 1], [0.06, 0.0082, 0.015], 0x84715b, {
 				...{ into: NECK, pattern: PATTERN.furrow, vary: 0.04, lift: 0.24, slant: 8, loose: 0.8 }
 			}),
 			// The folded wing, from its long feathers up to the small ones at the shoulder: bricks of

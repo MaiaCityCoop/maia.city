@@ -44,10 +44,10 @@ const WORN = /* glsl */ `
 		+ cityNoise(vec2(photoAt.x * 390.0, photoAt.y * 7.0)) * 0.38;
 	float bare = lying * smoothstep(0.44, 0.72, mix(0.5, grain, close) * 0.55 + used * 0.62 - 0.02);
 	vec3 weatheredWood = vec3(0.125, 0.105, 0.088) * (0.6 + 0.9 * grain);
-	diffuseColor.rgb = mix(diffuseColor.rgb, weatheredWood, bare * 0.72);
+	diffuseColor.rgb = mix(diffuseColor.rgb, weatheredWood, bare * 0.5);
 	diffuseColor.rgb *= 0.84 + 0.3 * cityNoise(vCity.xz * 0.8 + 4.0);
 	// The varnish is worn pale right at the edges of the grain.
-	diffuseColor.rgb *= 1.0 + 0.25 * smoothstep(0.4, 0.5, grain) * (1.0 - bare) * lying * close;
+	diffuseColor.rgb *= 1.0 + 0.14 * smoothstep(0.3, 0.6, grain) * (1.0 - bare) * lying * close;
 	// Dirt keeps to the lee of the edges and to the underside.
 	diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(-0.4, 0.5, normalize(vUpward).y));
 	float ring = lying * glassRings(vCity.xz);
@@ -55,13 +55,13 @@ const WORN = /* glsl */ `
 `;
 
 /** Table tops and benches. */
-export function boards(colour = 0xc28a50): MeshStandardMaterial {
+export function boards(colour = 0xc9975c): MeshStandardMaterial {
 	const m = material('oak', {
 		...{ map: 'uv', colour, rough: 0.58, bumps: 0.7 },
 		weather: {
 			...{ soak: 0.42, film: 0.1, head: `varying float vTable;\n${RINGS}` },
 			colour: WORN.replaceAll('BOARD', '0.14'),
-			rough: 'roughnessFactor = clamp(roughnessFactor + bare * 0.2 - ring * 0.12, 0.08, 1.0);'
+			rough: 'roughnessFactor = clamp(roughnessFactor + bare * 0.1 - ring * 0.12, 0.08, 1.0);'
 		}
 	});
 	m.vertexColors = true;

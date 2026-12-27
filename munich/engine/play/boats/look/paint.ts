@@ -130,19 +130,20 @@ void inside() {
 	float dirt = low * (0.4 + 0.6 * wear(vBody.zy * 7.0));
 	skin.colour = mix(skin.colour * 0.95, vec3(0.055, 0.045, 0.032), dirt * 0.7);
 	skin.coat *= 0.6 * (1.0 - dirt);
-	skin.rough = mix(skin.rough, 0.8, dirt);
+	skin.coatRough += 0.1;
+	skin.rough = mix(max(skin.rough, 0.58), 0.8, dirt);
 }
 /** Sat on every day: varnish at the ends, pale and silky in the middle. */
 void seat() {
 	varnish(-0.2);
-	CityPhoto wood = grain(${OAK}, vGrain, 2.0);
+	CityPhoto wood = grain(${OAK}, vGrain, 1.0);
 	float sat = smoothstep(0.55, 0.15, abs(vBody.x) + 0.25 * (wear(vBody.xz * 6.0) - 0.5));
 	sat *= smoothstep(0.3, 0.9, normalize(vUpward).y);
-	vec3 pale = vec3(0.3, 0.17, 0.085) * wood.tone;
+	vec3 pale = vec3(0.27, 0.155, 0.08) * mix(vec3(1.0), wood.tone, 0.65);
 	skin.colour = mix(skin.colour, pale, sat * 0.8);
 	skin.rough = mix(skin.rough, 0.5, sat);
 	skin.coat *= 1.0 - 0.75 * sat;
-	skin.lean = mix(skin.lean, wood.lean * 0.5, sat);
+	skin.lean = mix(skin.lean, wood.lean * 0.25, sat);
 }
 void floorboards() {
 	CityPhoto wood = grain(${OAK}, vGrain, 2.0);
@@ -157,7 +158,7 @@ void floorboards() {
 void rail() {
 	varnish(-0.02);
 	// Knocks from the jetty: chips along the outer edge.
-	float chip = smoothstep(0.66, 0.74, wear(vBody.zy * vec2(14.0, 30.0) + vSecond.w * 17.0));
+	float chip = smoothstep(0.66, 0.74, wear(vGrain * vec2(11.0, 70.0) + vSecond.w * 17.0));
 	skin.colour = mix(skin.colour * 0.9, vec3(0.25, 0.16, 0.09), chip * 0.8);
 	skin.coat *= 0.55 * (1.0 - chip);
 	skin.rough = mix(skin.rough, 0.62, 0.6);
@@ -165,10 +166,10 @@ void rail() {
 /** Paint and dark wood as on the planks beside it, and on top a sleeve of sheet metal against knocks:
  * black on most boats, bare aluminium on every third. */
 void stem() {
-	float sleeve = step(0.585, vBody.y);
+	float sleeve = step(0.61, vBody.y);
 	if (vBody.y < 0.34) { bottomPaint(vBody.y); return; }
 	varnish(0.05);
-	skin.colour *= mix(0.4, 1.0, sleeve);
+	skin.colour *= mix(0.65, 1.0, sleeve);
 	float chip = smoothstep(0.68, 0.76, wear(vBody.xy * 60.0 + vBody.zz * 20.0));
 	float bare = step(0.66, fract(vSecond.w * 7.0 + 0.4));
 	vec3 metal = mix(vec3(0.012, 0.011, 0.011), vec3(0.5, 0.49, 0.47), bare);
@@ -191,7 +192,7 @@ void weatherwood(vec3 colour, float metres) {
 const REST = /* glsl */ `
 void iron() {
 	float rust = smoothstep(0.55, 0.75, wear(vBody.zy * 45.0 + vBody.xx * 31.0 + vSecond.w * 5.0));
-	skin.colour = mix(vec3(0.36, 0.37, 0.38), vec3(0.13, 0.05, 0.02), rust * 0.7);
+	skin.colour = mix(vec3(0.22, 0.215, 0.21), vec3(0.13, 0.05, 0.02), rust * 0.7);
 	skin.metal = 1.0 - rust;
 	skin.rough = mix(0.42, 0.85, rust);
 	skin.coat = 0.0;

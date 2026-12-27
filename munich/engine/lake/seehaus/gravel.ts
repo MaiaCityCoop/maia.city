@@ -44,7 +44,7 @@ float stones(vec2 at) {
 	float size = 0.014 * exp2(floor(level));
 	vec3 cells = mix(grain(at, size), grain(at, size * 2.0), fract(level));
 	float rest = 1.0 - few;
-	float calm = 1.0 / (1.0 + level * 0.12);
+	float calm = 1.0 / (1.0 + level * 0.22);
 	stoneLean += cells.xy * 0.6 * rest * calm;
 	// Between the stones it is dark, on a few of them bright.
 	float tone = 1.0 + (cells.z * 0.55 - 0.7 * smoothstep(0.25, 0.75, -cells.z)) * rest * calm;
@@ -70,13 +70,14 @@ float stones(vec2 at) {
 /** Gravel trodden for years: paler on the ways, dark with dust of leaves between the tables. */
 export function gravel(): MeshStandardMaterial {
 	const m = material('gravel', {
-		colour: 0x958a77,
+		colour: 0x938c80,
 		weather: {
 			head: `varying float vRim;\n${STONES}`,
 			colour: /* glsl */ `
 				float broad = cityNoise(vCity.xz * 0.23) * 0.6 + cityNoise(vCity.xz * 0.9) * 0.4;
 				float fine = cityNoise(vCity.xz * 5.0);
-				diffuseColor.rgb *= stones(vCity.xz);
+				// Counted from the garden's middle: thousands of metres in fine cells are more than a hash can tell apart.
+				diffuseColor.rgb *= stones(vCity.xz - vec2(1676.0, -2545.0));
 				// Trodden soil shows between the stones.
 				vec3 soil = vec3(0.17, 0.135, 0.1) * (0.8 + 0.4 * fine);
 				float bald = smoothstep(0.52, 0.8, broad + fine * 0.16);

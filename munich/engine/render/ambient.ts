@@ -174,14 +174,12 @@ const occlude = ({ slices, reaches }: Level) =>
 			float turn = turned(gl_FragCoord.xy);
 			vec3 at = (uEye * vec4(here, 1.0)).xyz;
 			float sky = skyOver(at, normalize(mat3(uEye) * normal), turn);
-			// Hidden sky is not black: the walls that hide it send some of its light on.
-			float seen = mix(0.12, 1.0, sky), close = 1.0;
+			float close = 1.0;
 			#if SLICES > 0
 			// Feet, wheels and door frames are finer than the half-sized picture; this makes up for it.
 			close = pow(nearby(p, here, normal, turn), 1.7);
-			seen *= close;
 			#endif
-			gl_FragColor = vec4(seen, -1.0 / here.z, close, 1.0);
+			gl_FragColor = vec4(sky, -1.0 / here.z, close, 1.0);
 		}`,
 		{
 			...eye,
@@ -230,8 +228,8 @@ export class Ambient {
 	/** Half-sized: metres from the camera. */
 	private readonly far: WebGLRenderTarget;
 	private readonly half = picture({ minFilter: NearestFilter });
-	/** The share of ambient light that arrives, one over the metres from the camera, and how open
-	 * the nearest few metres are, which the sun feels a little too. */
+	/** The share of the sky a place sees, one over the metres from the camera, and how open the
+	 * nearest few metres are, which the sun feels a little too. */
 	readonly seen = picture({ minFilter: NearestFilter });
 	private crowns: DataTexture | null = null;
 	private readonly shrink = shrink();

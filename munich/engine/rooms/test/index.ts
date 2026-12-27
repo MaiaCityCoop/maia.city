@@ -71,7 +71,7 @@ function shell(kit: RoomKit): void {
 		pierced([-HALF, 0], [-HALF, -LONG], [0, WALL], holes(-1), DEEP),
 		pierced([-HALF, -LONG], [HALF, -LONG], [0, TOP + 0.2], holes(0), DEEP),
 		pierced([HALF, -0.6], [-HALF, -0.6], [0, TOP + 0.2], room.doors, 0.6),
-		barrel([-HALF, HALF], [-LONG, 0], WALL, TOP - WALL)
+		barrel([-HALF - 0.02, HALF + 0.02], [-LONG - 0.02, 0], WALL - 0.03, TOP - WALL + 0.03)
 	];
 	kit.add(kitMesh(joined(walls), plaster));
 }

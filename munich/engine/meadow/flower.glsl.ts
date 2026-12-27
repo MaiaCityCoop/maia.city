@@ -91,9 +91,12 @@ export const FLOWER_PLACE = /* glsl */ `
 		vec3 one = normalize(cross(up, vec3(-to.y, 0.02, to.x)) + 1e-4);
 		vec3 two = cross(up, one);
 		vec2 blown = lies ? vec2(0.0) : windAt(rootAt, dice.w) * high * 0.8;
+		// Snow hides what stands lower than it lies deep; a few leaves came down after it.
+		float lying = snowDeep(rootAt);
+		if (lying > 0.0) high = lies && more.z > 0.6 ? 0.006 : high - lying;
 		vec3 middle = vec3(blown.x, high, blown.y);
-		// By winter every fallen leaf is brown.
-		vFlower = vec4(joint.xy, float(kind), kind == 6 && uYear.y < 0.6 ? 0.8 + 0.2 * more.x : more.x);
+		// Only autumn's leaves have colours; what lies about in other seasons is old and brown.
+		vFlower = vec4(joint.xy, float(kind), kind == 6 && uYear.w < 0.03 ? 0.7 + 0.3 * more.x : more.x);
 		if (joint.x < 2.0) {
 			float c = cos(turn), sn = sin(turn);
 			vec2 at = mat2(c, sn, -sn, c) * joint.xy;
@@ -111,9 +114,8 @@ export const FLOWER_PLACE = /* glsl */ `
 			vSide = side * (joint.x - 4.0);
 		}
 		bool ball = kind == 2 || kind == 3;
-		float lying = snowDeep(rootAt);
-		vDeep = vec4(joint.x < 2.0 ? (kind == 4 ? 0.7 : lies ? 0.85 : 1.0) : 0.6, joint.x < 2.0 ? (lies ? 0.7 : 1.1) : 0.5,
-			ball ? 0.8 : smoothstep(3.0, 9.0, d) * 0.6, lying > 0.0 ? (bladeAt.y + uBase.y - floorAt(rootAt) - lying) / 0.012 : 9.0);
+		vDeep = vec3(joint.x < 2.0 ? (kind == 4 ? 0.7 : lies ? 0.85 : 1.0) : 0.6, joint.x < 2.0 ? (lies ? 0.7 : 1.1) : 0.5,
+			ball ? 0.8 : smoothstep(3.0, 9.0, d) * 0.6);
 		vSun = sunOn(bladeAt + uBase + uLamp * 0.03, more.yz);
 		vGreen = s.leaf;
 	}

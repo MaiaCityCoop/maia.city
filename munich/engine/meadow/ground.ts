@@ -64,7 +64,9 @@ void growTurf(vec3 at, vec3 up) {
 	float moss = smoothstep(0.35, 0.8, g.shade + (PATCH(p / 5.7).g - 0.5) * 0.7) * (1.0 - 0.6 * g.wear);
 	vec3 earth = soil(p, px, g.damp);
 	turf.earth = mix(earth, vec3(0.052, 0.078, 0.014) * (0.6 + 0.8 * grain_), moss * 0.7);
-	turf.cover = s.cover;
+	// Where grass is thin it stands in single tufts; from far that is an even mixture again.
+	float bit = mix(PATCH(p / 0.83).g, grain_ * 0.6, 0.3);
+	turf.cover = mix(smoothstep(-0.16, 0.16, s.cover - 0.08 - 0.84 * bit), s.cover, smoothstep(0.004, 0.03, px));
 	turf.thick = 1.5 * s.cover * (1.0 - 0.5 * smoothstep(0.1, 0.5, g.wear));
 	// Thatch: what one sees between blades is mostly last year's.
 	float near_ = 1.0 - smoothstep(uMeadowReach * 0.07, uMeadowReach * 0.3, d);
@@ -111,7 +113,7 @@ vec3 turfLit(vec3 toLamp, vec3 toEye, vec3 up) {
 		* sun / (sun + eye);
 	// Many times scattered light comes out as evenly as it would from a sheet.
 	layer += turf.sky * ${MANY} * sun;
-	float reached = mix(1.0, exp(-0.35 * turf.thick / max(sun, 0.1)) * 0.55 + 0.45, turf.under);
+	float reached = mix(1.0, exp(-0.35 * turf.thick / max(sun, 0.3)) * 0.55 + 0.45, turf.under);
 	vec3 lit = mix(turf.earth * sun, layer, turf.cover) * reached;
 	return mix(lit, vec3(0.84, 0.87, 0.92) * sun, turf.snow);
 }

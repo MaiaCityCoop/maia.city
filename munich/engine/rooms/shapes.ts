@@ -1,5 +1,8 @@
 // A few shapes every room needs, in the room's own metres. The pictures lie on them in metres too:
 // uv is the way along and up, so a picture of 2 m needs repeat 0.5.
+//
+// Let pieces overlap by 2 cm where they meet, a vault behind its wall for instance: edges that only
+// touch let the sky through in fine bright dots.
 import {
 	BoxGeometry,
 	BufferAttribute,
