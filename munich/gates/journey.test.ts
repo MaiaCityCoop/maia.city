@@ -165,25 +165,47 @@ describe('the rivers', () => {
 		}
 	});
 
-	// Points on the left bank of the Isar from the Corneliusbrücke down to Lehel, in four parts: the
-	// whole traffic drives along, and forty runs in one go take minutes.
+	/** Where the left bank of the Isar is on a line from west to east, six metres from the water. */
+	function bank(z: number): { x: number; z: number } {
+		let x = 0;
+		while (!(inRiver(x, z) && inRiver(x + 10, z))) x++;
+		return { x: x - 6, z };
+	}
+
+	// Forty places on that bank from the Corneliusbrücke down to Lehel, in four parts: the whole
+	// traffic drives along, and forty runs in one go take minutes.
 	for (const part of [0, 1, 2, 3])
 		test(`stop whoever runs at them from any side, ${part + 1} of 4`, () => {
 			const { town } = whole;
 			const { space } = town;
-			let ran = 0;
+			let [ran, met] = [0, 0];
 			for (let k = part * 10; k < part * 10 + 10; k++) {
-				const [x, z] = [430 + k * 12, 640 - k * 3];
+				const { x, z } = bank(940 - k * 24);
 				const y = space.height(x, z);
-				if (inRiver(x, z) || !space.free(x, y, z, 0.3, 1.8)) continue;
+				// Whoever passed before is gone by now.
+				space.crowded = 0;
+				if (!space.free(x, y, z, 0.3, 1.8)) continue;
 				ran++;
-				const go = new Crossing(whole, now, { x, y, z, yaw: (k / 40) * 7 }).go;
+				// The water lies in the east: at it slantwise from the south, straight, and from the north.
+				const yaw = Math.PI / 2 + ((k % 10) - 4.5) * 0.25;
+				const go = new Crossing(whole, now, { x, y, z, yaw }).go;
 				const w = go.t.m.walker;
-				go.until(() => inRiver(w.x, w.z), 25, { ahead: 1, fast: 1, turn: 0.004 });
+				let came = false;
+				go.until(
+					() => {
+						came ||= inRiver(w.x + Math.sin(w.yaw), w.z - Math.cos(w.yaw));
+						return inRiver(w.x, w.z);
+					},
+					25,
+					{ ahead: 1, fast: 1, turn: 0.004 }
+				);
 				now = go.time;
 				expect([k, inRiver(w.x, w.z)]).toEqual([k, false]);
+				if (came) met++;
 			}
 			expect(ran).toBeGreaterThan(5);
+			// And most of them really came to the edge of the water.
+			expect(met).toBeGreaterThan(5);
 		});
 });
 

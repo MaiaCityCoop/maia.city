@@ -146,7 +146,7 @@ export class Lift implements Offer {
 	open(time: number): boolean {
 		const { stand, taker, phase, guest } = this;
 		const takes = this.cabins[0]!.doors[0]!.takes ?? 2;
-		if (phase === 'drives' && guest !== 'none') return time < this.pause - takes - 0.4;
+		if (phase !== 'stands' && guest !== 'none') return time < this.pause - takes - 0.4;
 		if (phase !== 'stands' || !stand || time < stand.from + taker.opens) return false;
 		if (this.done) return false;
 		// Nobody is asked in who would not be seated when it has to go.

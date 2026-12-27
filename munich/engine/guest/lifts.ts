@@ -23,7 +23,7 @@ import type { Offer, Offers } from './offer';
 import { Places } from './places';
 import { better, Pull, RATHER, type Start, type Stop } from './pull';
 import { follow, hidden, routeOf } from './route';
-import type { Slot, Stand } from './script';
+import { actAt, type Slot, type Stand } from './script';
 import { Seeker, type Try } from './seek';
 import { sooner, tour } from './tour';
 import type { Hail } from './travel';
@@ -204,7 +204,7 @@ export class Lifts implements Offers, Hail, Cast {
 			if (!this.hand && lift.guest === 'none' && free) this.passes(lift);
 			else if (time >= last.from) lift.phase = 'stands';
 			// On its way to a kerb far off when its guest says stop.
-			else if (lift.asked >= 0) this.turnsIn(lift, step);
+			else if (lift.asked >= 0 && !lift.done) this.turnsIn(lift, step);
 		} else if (lift.phase === 'stands') this.waits(lift, step);
 		else this.rides(lift, step);
 	}
@@ -319,18 +319,20 @@ export class Lifts implements Offers, Hail, Cast {
 		// Never through the rim of the drawn world with somebody inside.
 		if (hidden(this.world.plan, this.world.now.path[slot.who]!)) lift.phase = 'gone';
 		if (lift.phase === 'gone') lift.acts.length = 0;
-		else if (lift.asked >= 0 && !this.atRed(lift, slot, step)) this.pullsIn(lift, slot, step);
+		else if (lift.asked >= 0 && !this.atRed(lift, step, slot)) this.pullsIn(lift, slot, step);
 	}
 
-	/** Who has asked for long gets out where the car waits for green, if there is a pavement. */
-	private atRed(lift: Lift, slot: Slot, step: number): boolean {
+	/** Who has asked for long gets out where the car, alone too, waits for green by a pavement. */
+	private atRed(lift: Lift, step: number, slot?: Slot): boolean {
 		const { ahead } = this;
 		const time = step * STEP;
 		if (time < lift.pause) return true;
 		if (time - lift.asked < LONG) return false;
 		const last = Math.min(step + 300, ahead.last);
 		let n = step;
-		while (n < last && ahead.v(n, slot.who) < 0.02) n++;
+		const act = slot ? null : actAt(lift.acts, time);
+		if (act?.does === 'stand' && act !== lift.stand) n = act.to / STEP;
+		while (slot && n < last && ahead.v(n, slot.who) < 0.02) n++;
 		if ((n - step) * STEP < (lift.cabins[0]!.doors[0]!.takes ?? 2) + 2) return false;
 		if (!lift.pose(time, 0, pose) || !this.places.door(pose, lift.taker, lift.make, true))
 			return false;
@@ -381,6 +383,7 @@ export class Lifts implements Offers, Hail, Cast {
 
 	/** The same while it still drives alone. */
 	private turnsIn(lift: Lift, step: number): void {
+		if (this.atRed(lift, step)) return;
 		const late = step * STEP - lift.asked > LATE;
 		const lands = (path: number, s: number) => this.places.lets(lift, path, s, late);
 		const stop = sooner(this.pull, lift, step, lands, (h) => this.from(h));

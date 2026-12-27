@@ -19,6 +19,9 @@ const OVER = 0.36;
 /** A step this unlike the one before it is a cut: metres, and the share of the longer step. */
 const CUT = { least: 0.12, share: 0.4 };
 
+/** Metres within which nobody who walks gets round to a place beside them. */
+const BEND = 1.4;
+
 export class Crossing {
 	readonly go: Trial;
 	/** What was seen on the way that nobody should see. */
@@ -113,8 +116,16 @@ export class Crossing {
 
 	walk(to: At, close = 0.6, most = 60): boolean {
 		const { m } = this.go.t;
-		const near = () => Math.hypot(m.walker.x - to.x, m.walker.z - to.z) < close;
-		return this.until(near, most, () => ({ ...this.heads(to, 0), ahead: 0.8 }));
+		const far = () => Math.hypot(m.walker.x - to.x, m.walker.z - to.z);
+		return this.until(
+			() => far() < close,
+			most,
+			() => {
+				const wish = this.heads(to, 0);
+				// So near one turns on the spot: in a bend one would walk past it, and into a boat there.
+				return far() < BEND && !wish.ahead ? wish : { ...wish, ahead: 0.8 };
+			}
+		);
 	}
 
 	/** Along by a line: to a door, in, a seat, out at the next stop. */
