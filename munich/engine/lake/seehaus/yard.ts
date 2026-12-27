@@ -67,14 +67,14 @@ function stones(): Mould {
 	// The curb at the water: old stones of every size, sunk to different depths.
 	let z = FRONT.from - 14;
 	for (let i = 0; z < FRONT.to + 1; i++) {
-		const long = 0.34 + chance(i, 5) * 0.75;
+		const long = 0.16 + chance(i, 5) ** 2 * 0.62;
 		const [a, b] = bankLine(z, z + long, 0.1 + chance(i, 6) * 0.1, long);
 		z += long;
 		if (!a || !b) continue;
-		const g = 0.7 + chance(i, 7) * 0.45;
+		const g = 0.55 + chance(i, 7) * 0.6;
 		m.tint = [g, g * (0.96 + chance(i, 10) * 0.05), g * (0.88 + chance(i, 11) * 0.1)];
 		const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-		const y = Math.min(gravelAt(a[0] + 0.45, a[1]), LEVEL + 0.5) - 0.3 - chance(i, 8) * 0.1;
+		const y = Math.min(gravelAt(a[0] + 0.45, a[1]), LEVEL + 0.5) - 0.31 - chance(i, 8) * 0.14;
 		const size: V3 = [Math.hypot(dx, dz) - 0.03, 0.62, 0.24 + chance(i, 9) * 0.16];
 		const turn = -Math.atan2(dz, dx) + (chance(i, 12) - 0.5) * 0.14;
 		m.box([a[0] + dx / 2, y, a[1] + dz / 2], size, turn);
@@ -88,8 +88,9 @@ function skins() {
 		film: 0.35
 	});
 	green.vertexColors = true;
-	glowing(green, [1.2, 1.25, 0.5], { back: 0.9, against: 1.1, narrow: 4, clear: 0.12, own: true });
-	return { green, plain: painted(0xffffff, 0.85), stone: built('sandstone', 0x9d978b) };
+	// A hedge is a sieve: with the sun behind it even the leaves on this side glow.
+	glowing(green, [1.5, 1.35, 0.5], { back: 0.8, against: 1.4, narrow: 4, clear: 0.55, own: true });
+	return { green, plain: painted(0xffffff, 0.85), stone: built('sandstone', 0x857868) };
 }
 
 export class Yard {

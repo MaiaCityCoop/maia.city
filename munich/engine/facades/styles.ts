@@ -43,7 +43,7 @@ export const LOOKS: Record<Style, Look> = {
 	},
 	// The older burgher's house.
 	plain: {
-		bay: 2.6,
+		bay: 2.45,
 		window: [1.04, 1.72],
 		sill: 0.85,
 		storey: 3.35,
@@ -53,7 +53,7 @@ export const LOOKS: Record<Style, Look> = {
 	},
 	// Put up again after the war: the same rhythm, less of everything.
 	rebuilt: {
-		bay: 2.7,
+		bay: 2.45,
 		window: [1.2, 1.5],
 		sill: 0.9,
 		storey: 3.05,

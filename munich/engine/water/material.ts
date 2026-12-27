@@ -130,7 +130,7 @@ export function waterMaterial(uniforms: WaterUniforms): MeshStandardMaterial {
 			// a weir full of them would swallow the river. Cut off here it still glitters.
 			.replace(
 				'#include <opaque_fragment>',
-				'outgoingLight = min(outgoingLight, vec3(9.0));\n#include <opaque_fragment>'
+				'outgoingLight = sound(outgoingLight, 9.0);\n#include <opaque_fragment>'
 			);
 	};
 	material.customProgramCacheKey = () => 'water';

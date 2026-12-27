@@ -69,7 +69,8 @@ void main() {
 		high = max(high, near);
 		soft += near * (i == 0 || j == 0 ? 0.125 : 0.0625);
 	}
-	gl_FragColor = soft;
+	// A single picture keeps half its grain: smoothed fully, every rim turns to cotton wool.
+	gl_FragColor = mix(here, soft, 0.5);
 	if (uKeep <= 0.0) return;
 	vec3 dir = normalize((uRay * vec4(vUv * 2.0 - 1.0, 1.0, 1.0)).xyz);
 	float way = uEye.y < uSlab.x ? (uSlab.x + 250.0 - uEye.y) / max(dir.y, 0.03) : 1500.0;

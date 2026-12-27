@@ -1,7 +1,6 @@
-// Two pictures the faces need: a tile of noise for plaster, tiles and dirt, and the names over the
-// shops. Both are made here, from numbers and words.
+// Two pictures the faces need: a tile of noise for plaster, tiles and dirt, made here from numbers,
+// and the shops' names and goods, painted in goods/.
 import {
-	CanvasTexture,
 	DataTexture,
 	LinearFilter,
 	LinearMipmapLinearFilter,
@@ -9,6 +8,8 @@ import {
 	RGBAFormat,
 	type Texture
 } from 'three';
+
+export { signs } from './goods/atlas';
 
 const SIZE = 256;
 
@@ -48,48 +49,5 @@ export function grain(): Texture {
 	texture.generateMipmaps = true;
 	texture.anisotropy = 4;
 	texture.needsUpdate = true;
-	return texture;
-}
-
-/**
- * What a shop sells, not whose it is: no real firm hangs its name here. The order says what lies in
- * the window (glsl/shop.ts): eight sell clothes, twelve fill shelves, eight are dear, four serve.
- */
-const NAMES = `Trachten,Mode,Schuhe,Hutmacher,Sporthaus,Lederwaren,Stoffe,Loden,
-	Buchhandlung,Feinkost,Apotheke,Weinhandlung,Papeterie,Spielwaren,Bäckerei,Drogerie,Konditorei,
-	Blumen,Tabak,Schreibwaren,
-	Juwelier,Uhren,Optik,Goldschmied,Parfümerie,Antiquitäten,Musikhaus,Porzellan,
-	Café,Wirtshaus,Gasthof,Eisdiele`
-	.split(',')
-	.map((n) => n.trim());
-export const SIGNS = { columns: 2, rows: 16 } as const;
-const FONTS = [
-	'600 40px Georgia, serif',
-	'700 38px Arial, sans-serif',
-	'italic 600 42px Georgia, serif'
-];
-
-/** The names as white on black, two columns of sixteen. Without a canvas (a gate) there are none. */
-export function signs(): Texture {
-	const [w, h] = [512, 64];
-	if (typeof document === 'undefined') return new DataTexture(new Uint8Array(4), 1, 1);
-	const canvas = document.createElement('canvas');
-	canvas.width = w * SIGNS.columns;
-	canvas.height = h * SIGNS.rows;
-	const pen = canvas.getContext('2d')!;
-	pen.fillStyle = '#000';
-	pen.fillRect(0, 0, canvas.width, canvas.height);
-	pen.fillStyle = '#fff';
-	pen.textAlign = 'center';
-	pen.textBaseline = 'middle';
-	NAMES.forEach((name, i) => {
-		pen.font = FONTS[i % FONTS.length]!;
-		const capitals = i % 3 === 1;
-		const x = (i % SIGNS.columns) * w + w / 2;
-		const y = Math.floor(i / SIGNS.columns) * h + h / 2 + 2;
-		pen.fillText(capitals ? name.toUpperCase() : name, x, y, w - 40);
-	});
-	const texture = new CanvasTexture(canvas);
-	texture.anisotropy = 8;
 	return texture;
 }

@@ -40,7 +40,7 @@ export function buildBoats(_kit?: LakeKit): Boats {
 	const vessels = new Vessels(flotilla);
 	const ropes = new Ropes(64);
 	const wet = new Wet();
-	const people: Someone[] = [{ seed: 4711 }, { seed: 72 }, ...crews(fleet)];
+	const people: Someone[] = [{ seed: 95 }, { seed: 508 }, ...crews(fleet)];
 	const crew = new Crew(people);
 	const outing = new Outing(fleet, vessels, GUESTS);
 	const [own, hand] = [new Own(vessels), new Shorehand()];

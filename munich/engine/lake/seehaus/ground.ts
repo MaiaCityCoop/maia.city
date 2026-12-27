@@ -18,6 +18,7 @@ import { Mould } from './mould';
 import { inside, place, SETS, TABLE } from './plan';
 import { TERRACE } from './site';
 import { gravel } from './gravel';
+import { dappled, leafy } from './dapple';
 import { built, leaves } from './skins';
 import { GARDEN_TREES } from './trees';
 
@@ -152,7 +153,7 @@ export class Floor {
 	private readonly skins: MeshStandardMaterial[];
 
 	constructor() {
-		this.skins = [gravel(), built('slabs', 0xb1a898)];
+		this.skins = [gravel(), dappled(built('slabs', 0xb1a898))];
 		const [stones, slabs] = [new Mesh(sheet(), this.skins[0]), new Mesh(terrace(), this.skins[1])];
 		stones.receiveShadow = slabs.receiveShadow = true;
 		this.litter = new Lot(fallen(), [{ shape: leaflet(), until: 26 }], leaves(), { cast: false });
@@ -160,6 +161,7 @@ export class Floor {
 	}
 
 	update(frame: Frame): void {
+		leafy.value = { winter: 0, spring: 0.85, summer: 1, autumn: 0.9 }[frame.air.season];
 		this.litter.meshes[0]!.visible = frame.air.snow < 0.5;
 		this.litter.update(frame);
 	}

@@ -4,9 +4,20 @@ export type V3 = readonly [number, number, number];
 /** The two bones that hold a corner and the share of the second. */
 export type Hold = readonly [number, number, number];
 /** Corners of one ring, in order around it. */
-export type Ring = { points: V3[]; paint?: number; hold?: Hold; shade?: number };
+export type Ring = {
+	points: V3[];
+	paint?: number;
+	hold?: Hold;
+	shade?: number;
+	/** What each point brings of its own, if it does not share that of the ring. */
+	normals?: V3[];
+	holds?: Hold[];
+	shades?: number[];
+	marks?: number[];
+};
 
-type Corner = { p: V3; n: V3; paint: number; hold: Hold; shade: number };
+/** `mark` goes along with the paint, 0 to 0.48: what the shader should know of this one corner. */
+type Corner = { p: V3; n: V3; paint: number; hold: Hold; shade: number; mark?: number };
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -41,6 +52,7 @@ export function oval(
 export class Shape {
 	readonly corners: Corner[] = [];
 	paint = 0;
+	mark = 0;
 	hold: Hold = STILL;
 
 	get triangles(): number {
@@ -53,13 +65,20 @@ export class Shape {
 		return this;
 	}
 
-	private corner(p: V3, n: V3, ring?: Ring): Corner {
+	/** The mark every corner gets from here on. */
+	marked(mark: number): this {
+		this.mark = mark;
+		return this;
+	}
+
+	private corner(p: V3, n: V3, ring?: Ring, i = 0): Corner {
 		return {
 			p,
 			n,
 			paint: ring?.paint ?? this.paint,
-			hold: ring?.hold ?? this.hold,
-			shade: ring?.shade ?? 1
+			hold: ring?.holds?.[i] ?? ring?.hold ?? this.hold,
+			shade: ring?.shades?.[i] ?? ring?.shade ?? 1,
+			mark: ring?.marks?.[i] ?? this.mark
 		};
 	}
 
@@ -102,9 +121,11 @@ export class Shape {
 			if (Math.hypot(...around) < 1e-4) around = sub(at(r ? r - 1 : 1, q), at(r ? r - 1 : 1, p));
 			return unit(cross(around, sub(at(high, i), at(low, i))));
 		};
-		const normals = rings.map((_, r) => rings[0]!.points.map((_, i) => normal(r, i)));
-		const put = (r: number, i: number) =>
-			this.corners.push(this.corner(at(r, i), normals[r]![(i + across) % across]!, rings[r]!));
+		const normals = rings.map((ring, r) => ring.normals ?? ring.points.map((_, i) => normal(r, i)));
+		const put = (r: number, i: number) => {
+			const k = (i + across) % across;
+			this.corners.push(this.corner(at(r, i), normals[r]![k]!, rings[r]!, k));
+		};
 		for (let r = 0; r + 1 < rings.length; r++)
 			for (let i = 0; i < (closed ? across : across - 1); i++) {
 				const flat = (k: number) => Math.hypot(...sub(at(k, i), at(k, i + 1))) < 1e-4;

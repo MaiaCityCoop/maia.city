@@ -150,7 +150,7 @@ void main() {
 	for (int i = -3; i <= 3; i++) {
 		vec2 q = clamp(uv + vec2(0.0, (float(i) + (turned(gl_FragCoord.yx) - 0.5) * 0.4) * smear * 0.34), 0.001, 0.999);
 		float w = 1.0 - abs(float(i)) * 0.2;
-		light += w * min(textureLod(tColour, q, 0.0).rgb, vec3(12.0));
+		light += w * sound(textureLod(tColour, q, 0.0).rgb, 12.0);
 		all += w;
 	}
 	light /= all;

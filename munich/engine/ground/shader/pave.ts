@@ -1,6 +1,9 @@
 // What a point of the ground looks like: the stone, tar or lawn itself, then what traffic, dirt,
 // rain and snow have done to it. It fills in the numbers the lighting works with.
-import { SLAB_GLSL } from './tools';
+import { NEAR_EDGE } from '../kinds';
+import { SLAB, SLAB_GLSL } from './tools';
+
+const CHANNEL = SLAB.channel.toFixed(2);
 
 export const PAVE = /* glsl */ `
 struct Ground { vec3 colour; float rough; float metal; vec2 slope; float wet; float pool; float snow; };
@@ -55,16 +58,46 @@ void manhole(inout Ground g, vec2 at, float px) {
 	g.slope *= 1.0 - ring;
 }
 
-void stones(inout Ground g, int kind, vec2 uv, vec2 wide, vec4 worn, float px) {
+/** Metres to the next wall, in the middle of a strip that runs along the street. */
+float wallAt(vec2 at, vec2 way, float off, float ahead) {
+	return fieldAt(at + vec2(-way.y, way.x) * off + way * ahead).a * ${NEAR_EDGE.toFixed(1)};
+}
+/** 1 on the channel of small setts that leads the rain along the houses of a shopping street. */
+float channel(vec2 at, vec2 way, float across, float px) {
+	if (px > 0.25) return 0.0;
+	float strip = 0.55, middle = (floor(across / strip) + 0.5) * strip - across;
+	float here = wallAt(at, way, middle, 0.0);
+	if (here < ${CHANNEL} - strip * 1.6 || here > ${CHANNEL} + strip * 1.6) return 0.0;
+	float left = wallAt(at, way, middle - strip, 0.0), right = wallAt(at, way, middle + strip, 0.0);
+	// Only along a straight wall: round a corner it would climb in steps.
+	float bend = abs(wallAt(at, way, middle, 1.5) - wallAt(at, way, middle, -1.5));
+	bool last = here < ${CHANNEL} && max(left, right) >= ${CHANNEL};
+	return last && bend < 0.3 ? 1.0 : 0.0;
+}
+/** Setts a hand wide, darker than the slabs beside them. */
+void small(inout Ground g, vec2 uv, vec2 wide, float px) {
+	Slab s = slabs(uv, wide, vec3(0.1, 0.11, 0.1), 0.11, 0.014);
+	g.colour *= 0.62 * (1.0 + 0.45 * (s.own - 0.5)) * (1.0 - 0.6 * s.joint);
+	g.rough = mix(0.72, 0.95, s.joint);
+	g.slope += s.lean * 0.05;
+}
+
+void stones(inout Ground g, int kind, vec2 at, vec2 uv, vec2 way, vec2 wide, vec4 worn, float px) {
 	Slab s;
-	if (IS_SLAB) s = slabs(uv.yx, wide.yx, ${SLAB_GLSL.square}, 0.009);
+	if (IS_SLAB && channel(at, way, uv.y, px) > 0.5) {
+		small(g, uv, wide, px);
+		return;
+	}
+	if (IS_SLAB) s = slabs(uv.yx, wide.yx, ${SLAB_GLSL.square}, 0.012);
 	else if (IS_STONE) s = slabs(uv, wide, vec3(40.0), 1.05, 0.008);
 	else s = slabs(uv, wide, ${SLAB_GLSL.pavement}, 0.008);
-	float strong = mix(IS_SLAB ? 0.22 : 0.16, 0.1, smoothstep(0.01, 0.1, px));
+	float strong = mix(IS_SLAB ? 0.3 : 0.16, 0.1, smoothstep(0.01, 0.1, px));
 	g.colour *= 1.0 + strong * (s.own - 0.5);
+	// Every few metres one course of darker stone crosses the street.
+	if (IS_SLAB) g.colour *= mix(1.0 - 0.38 * step(mod(s.row, ${(SLAB.band * 3).toFixed(1)}), 0.5), 0.97, smoothstep(0.25, 0.8, px));
 	// Some slabs came from another quarry, some were changed last year.
 	g.colour *= mix(vec3(1.0), vec3(1.05, 1.0, 0.93), step(0.72, fract(s.own * 7.7)) * 0.5);
-	g.colour *= 1.0 - 0.62 * s.joint;
+	g.colour *= 1.0 - (IS_SLAB ? 0.74 : 0.62) * s.joint;
 	g.rough = mix(g.rough + 0.1 * (fract(s.own * 3.3) - 0.5), 0.95, s.joint);
 	g.slope += s.lean * 0.018;
 	// Chewing gum and drops: every pavement has them, most where people walk.

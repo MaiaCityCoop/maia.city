@@ -59,13 +59,15 @@ CityPhoto grain(int layer, vec2 at, float metres) {
 /** The boat's number in black paint, 12 cm high, on both sides of the bow. */
 float inkOf(vec3 at, vec2 corner, float side) {
 	vec2 p = vec2((corner.x - at.z) * side, at.y - corner.y) / 0.15;
+	// The picture jumps from digit to digit, its size on the wood does not.
+	vec2 dx = dFdx(p) * vec2(0.095, 0.25), dy = dFdy(p) * vec2(0.095, 0.25);
 	float n = floor(vPaint.w + 0.5);
 	float two = step(10.0, n);
 	float col = floor(p.x + 0.5 + two * 0.5) - two * 0.5;
 	if (abs(p.x) > 0.5 + two * 0.5 || p.y < 0.0 || p.y > 1.0) return 0.0;
 	float digit = two > 0.5 && col < 0.0 ? floor(n / 10.0) : mod(n, 10.0);
 	vec2 cell = vec2((p.x - col) * 0.95 + 0.5, p.y);
-	return texture2D(uPaper, vec2((digit + cell.x) / 10.0, 0.75 + 0.25 * cell.y)).r;
+	return textureGrad(uPaper, vec2((digit + cell.x) / 10.0, 0.75 + 0.25 * cell.y), dx, dy).r;
 }
 `;
 
@@ -269,11 +271,11 @@ void shingle() {
 	// A course lies a little darker or lighter than the next, a single shingle only a shade.
 	float course = cityHash(vec2(row, 3.0 + vWhose));
 	float tone = 0.4 + 0.14 * course + 0.4 * (id - 0.5) + 0.3 * (wear(vBody.xz * 0.9) - 0.5);
-	skin.colour = mix(vec3(0.036, 0.031, 0.022), vec3(0.105, 0.09, 0.066), tone) * mix(0.3, 1.0, gap);
+	skin.colour = mix(vec3(0.06, 0.051, 0.036), vec3(0.17, 0.146, 0.106), tone) * mix(0.3, 1.0, gap);
 	skin.colour *= 0.86 + 0.24 * smoothstep(0.0, 0.8, in1.y);
 	// From the lake the courses are finer than the picture; there only their mean is left.
 	float fine = clamp(fwidth(vGrain.y) / 0.15 * 1.6 - 0.2, 0.0, 1.0);
-	skin.colour = mix(skin.colour, vec3(0.056, 0.048, 0.034) * (0.75 + 0.5 * wear(vBody.xz * 2.5)), fine);
+	skin.colour = mix(skin.colour, vec3(0.092, 0.079, 0.057) * (0.75 + 0.5 * wear(vBody.xz * 2.5)), fine);
 	float moss = smoothstep(0.6, 0.8, wear(vBody.xz * 1.7 + 4.0));
 	skin.colour = mix(skin.colour, vec3(0.05, 0.065, 0.02), moss * 0.6);
 	skin.rough = 0.93;
@@ -308,9 +310,7 @@ else if (${is('second')}) mould(vSecond.rgb);
 else if (${is('under')}) { bottomPaint(vBody.y); waterside(); }
 else if (${is('arch')}) {
 	mould(vPaint.rgb);
-	vec3 low = vBody;
-	low.y -= 0.0;
-	float ink = inkOf(low, vec2(0.52, 0.32), sign(vBody.x)) * step(0.05, abs(vBody.x));
+	float ink = inkOf(vBody, vec2(0.52, 0.32), sign(vBody.x)) * step(0.05, abs(vBody.x));
 	skin.colour = mix(skin.colour, vec3(0.012), ink * (1.0 - 0.6 * smoothstep(0.62, 0.75, wear(vBody.zy * 50.0))));
 }
 else if (${is('rubber')}) { skin.colour = vec3(0.018) * (0.8 + 0.7 * wear(vBody.zy * 20.0)); skin.rough = 0.7; }

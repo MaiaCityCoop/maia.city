@@ -59,7 +59,8 @@ const COLOUR = /* glsl */ `
 			}
 			tar(g, kind, at, uv, worn, lane, px, pic.a);
 			if (kind == ${KINDS.findIndex((k) => k.name === 'road')} && !upright) manhole(g, at, max(px, 0.002));
-		} else if (IS_SLAB || IS_PLATE || IS_STONE || IS_RIBBED) stones(g, kind, uv, wide, worn, px);
+		} else if (IS_SLAB || IS_PLATE || IS_STONE || IS_RIBBED) 
+			stones(g, kind, at, uv, grainWay, wide, worn, px);
 		else if (IS_GREEN) lawn(g, at, worn, px, pic.a);
 		else g.colour *= 0.8 + 0.4 * worn.b;
 		if (IS_SETT && !upright) g.colour *= mix(vec3(1.0), vec3(0.93, 0.98, 0.86), smoothstep(0.5, 0.2, pic.a) * worn.g);

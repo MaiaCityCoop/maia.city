@@ -41,19 +41,21 @@ float churnNoise(vec2 p) {
 	return mix(mix(churnHash(i), churnHash(i + vec2(1.0, 0.0)), f.x),
 		mix(churnHash(i + vec2(0.0, 1.0)), churnHash(i + 1.0), f.x), f.y);
 }
-/** Films between bubbles: how far a place is from the wall between the two nearest ones. */
-float churnWall(vec2 p, float t) {
+/** How near a place is to the middle of a bubble, 0 in the middle; no two are of one size. */
+float churnCell(vec2 p, float t) {
 	vec2 i = floor(p), f = fract(p);
-	float one = 9.0, two = 9.0;
+	float near = 9.0;
 	for (int a = -1; a <= 1; a++)
 		for (int b = -1; b <= 1; b++) {
 			vec2 g = vec2(a, b), q = i + g;
-			vec2 at = 0.5 + 0.42 * sin(t + 6.283 * vec2(churnHash(q), churnHash(q + vec2(17.0, 5.0))));
-			float d = length(g + at - f);
-			two = d < one ? one : min(two, d);
-			one = min(one, d);
+			vec2 at = 0.5 + 0.36 * sin(t + 6.283 * vec2(churnHash(q), churnHash(q + vec2(17.0, 5.0))));
+			near = min(near, length(g + at - f) / (0.55 + 0.75 * churnHash(q + vec2(31.0, 11.0))));
 		}
-	return two - one;
+	return near;
+}
+const mat2 churnTurn = mat2(0.8, 0.6, -0.6, 0.8);
+vec2 churnBent(vec2 at, float size) {
+	return vec2(churnNoise(at * size + uTime), churnNoise(at * size - uTime + 7.0));
 }`;
 
 const ALPHA = /* glsl */ `
@@ -62,20 +64,24 @@ const ALPHA = /* glsl */ `
 	float foamBig = churnNoise(foamAt * 2.3 + vec2(uTime * 0.2, 0.0)) * 0.6 + churnNoise(foamAt * 5.1 - vec2(0.0, uTime * 0.3)) * 0.4;
 	float foamHalf = mix(0.3, 0.95, sqrt(foamAge));
 	float foamEdge = 1.0 - smoothstep(0.35, 1.05, abs(vStrip.x) / foamHalf + 0.7 * (foamBig - 0.5));
-	float foamThere = vWork * foamEdge * (1.0 - smoothstep(0.2, 1.0, foamAge + 0.35 * (foamBig - 0.5)));
+	float foamThere = vWork * foamEdge * (1.0 - smoothstep(0.15, 1.0, foamAge + 0.35 * (foamBig - 0.5)));
 	if (foamThere < 0.02) discard;
-	vec2 bent = foamAt
-		+ 0.09 * vec2(churnNoise(foamAt * 5.0 + uTime), churnNoise(foamAt * 5.0 - uTime + 7.0))
-		+ 0.03 * vec2(churnNoise(foamAt * 17.0 + uTime), churnNoise(foamAt * 17.0 - uTime + 7.0));
-	// Thick foam is nearly closed; as it thins out only the walls between large bubbles are left.
-	float much = foamThere * foamThere;
-	float torn = smoothstep(0.3, 0.62, churnNoise(foamAt * 3.7 + 5.0) * 0.55 + foamThere * 0.9);
-	float lace = (1.0 - smoothstep(0.0, 0.05 + 0.55 * much, churnWall(bent * 8.0, uTime * 0.8))) * torn;
-	float fine = (1.0 - smoothstep(0.0, 0.04 + 0.6 * much, churnWall(bent * 21.0, uTime * 1.3))) * smoothstep(0.1, 0.5, foamThere);
-	float white = max(lace * 0.8, fine * 0.75) * (0.55 + 0.6 * churnNoise(foamAt * 40.0));
+	vec2 bent = foamAt + 0.1 * churnBent(foamAt, 4.0) + 0.03 * churnBent(foamAt, 15.0);
+	vec2 turned = churnTurn * foamAt;
+	float field = churnNoise(foamAt * 3.1 + 5.0) * 0.5 + churnNoise(foamAt * 7.3 + 2.0 + uTime * 0.1) * 0.3 + churnNoise(foamAt * 17.0) * 0.2;
+	// Islands of foam, eaten by holes: thick foam is closed, old foam is a few rags and bubbles.
+	float body = smoothstep(0.0, 0.22, foamThere * 1.05 + field * 0.75 - 0.72);
+	float old = 1.0 - foamThere * foamThere;
+	float hole = 1.0 - smoothstep(0.5 - 0.2 * foamThere, 0.86 - 0.2 * foamThere, churnCell(bent * 6.5, uTime * 0.6) + 0.25 * (churnNoise(foamAt * 30.0) - 0.5));
+	float small = 1.0 - smoothstep(0.4, 0.8, churnCell(bent * 17.0, uTime * 0.9) + 0.2 * (churnNoise(foamAt * 50.0) - 0.5));
+	float white = body * (1.0 - hole * min(old * 1.15, 1.0)) * (1.0 - 0.55 * small * min(old + 0.1, 1.0));
+	white *= 0.45 + 0.45 * churnNoise(turned * 19.0) + 0.3 * churnNoise(foamAt * 47.0);
+	float bubble = (1.0 - smoothstep(0.16, 0.3, churnCell(turned * 34.0, uTime * 0.5))) * smoothstep(0.42, 0.62, field + foamThere * 0.3);
+	white = max(white, 0.55 * bubble * sqrt(foamThere));
 	float boil = exp(-foamAge * 6.0) * foamEdge * vWork;
-	white = max(white, boil * smoothstep(0.25, 0.7, churnNoise(foamAt * 13.0 + uTime) * 0.6 + churnNoise(foamAt * 31.0) * 0.4));
-	white = clamp(white, 0.0, 1.0) * mix(0.55, 0.9, foamThere);
+	float froth = churnNoise(turned * 11.0 + uTime) * 0.45 + churnNoise(foamAt * 27.0) * 0.35 + churnNoise(turned * 61.0) * 0.2;
+	white = max(white, boil * smoothstep(0.25, 0.7, froth));
+	white = clamp(white, 0.0, 1.0) * (0.45 + 0.45 * foamThere);
 	// Under the foam the water is milky with air.
 	float milk = 0.4 * foamEdge * exp(-foamAge * 2.6) * vWork;
 	float cover = white + milk * (1.0 - white);

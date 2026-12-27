@@ -82,8 +82,13 @@ void ornament(float u, float v, float seed, vec3 house, bool shop) {
 	}
 	if (kind < 1.5 && storeys > 0.5) {
 		ledge(v, ground - 0.14, 0.2, 0.13, gTrim, 1.0);
-		if (kind < 0.5 && storeys > 2.5 && house.y > 0.35)
-			ledge(v, ground + (storeys - 1.0) * storey - 0.08, 0.13, 0.08, gTrim, 1.0);
+		if (kind < 0.5) {
+			// Fine bands link the sills, or part the storeys, or both.
+			float sills = ground + floor((v - ground - vPane.z + 1.2) / storey) * storey + vPane.z - 0.13;
+			float floors = ground + floor((v - ground + 1.2) / storey) * storey - 0.08;
+			if (house.x > 0.45) ledge(v, sills, 0.11, 0.07, gTrim, step(ground, sills) * step(sills, ground + storeys * storey));
+			if (house.y > 0.5) ledge(v, floors, 0.11, 0.07, gTrim, step(ground + 0.5, floors) * step(floors, ground + (storeys - 0.5) * storey));
+		}
 	} else if (kind < 2.5 && storeys > 0.5 && house.y > 0.55)
 		ledge(v, ground - 0.1, 0.09, 0.05, mix(fTone, gTrim, 0.6), 1.0);
 	if (kind < 2.5 && !shop) {
@@ -102,6 +107,7 @@ void front() {
 	float kind = vKind.x, seed = vKind.y * 255.0;
 	int flags = int(vKind.w + 0.5);
 	bool shop = (flags & 1) != 0 && v < vRows.z;
+	vec4 number_ = vec4(0.0);
 	bool street = (flags & 2) != 0, work = (flags & 4) != 0 || (kind > 2.5 && kind < 4.5);
 	vec3 house = dice(seed, 1.0, 5.0);
 	vec3 plain = fTone;
@@ -124,6 +130,14 @@ void front() {
 		if (vRows.x > 0.5) windows(u, v, seed, house, street, shop, work);
 		if (vSize.x > 7.0 && kind < 2.5 && !shop) pipe(u, vSize.y, house);
 	}
+	if (street && k < 0.5 && kind < 5.5) {
+		// The number of the house in blue enamel, on the last pier or beside the door.
+		vec2 p = vec2(u - vSize.x + 0.3, v - 2.45);
+		float on = box(p, vec2(0.14, 0.11)) * step(4.0, vSize.x);
+		float which = floor(house.y * 15.99);
+		vec4 plate = paper(p + vec2(0.15 - 0.3 * mod(which, 2.0), 0.15 - 0.3 * mod(floor(which / 2.0), 2.0)), 12.0 + floor(which / 4.0), 0.6);
+		number_ = vec4(plate.rgb, on * plate.a);
+	}
 	if (k > 0.0) farFront(u, v, plain, k, work, vKind.z);
 	if (shop) {
 		if (k < 1.0) {
@@ -133,5 +147,7 @@ void front() {
 		}
 		if (k > 0.0) shopsFar(v, vRows.z, k);
 	}
+	fTone = mix(fTone, number_.rgb, number_.a);
+	fRough = mix(fRough, 0.25, number_.a);
 }
 `;

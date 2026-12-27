@@ -71,14 +71,22 @@ vec3 bankAt(vec2 at, float high, float stony, float steep, vec2 gx, vec2 gy, out
 	float bare = sand * smoothstep(0.75, 0.35, dot(stones, vec3(0.8)) + 0.2 * cityNoise(at * 9.0));
 	stones = mix(stones, vec3(0.345, 0.31, 0.245) * (0.86 + 0.28 * cityNoise(at * 31.0)), bare * 0.85);
 	lean *= 1.0 - 0.8 * bare;
-	vec3 turf = mix(vec3(0.075, 0.098, 0.03), vec3(0.13, 0.135, 0.052), patchy);
+	// From some steps away the pebbles melt into one grey. What the eye still sees of a gravel bank
+	// is its patches, from a hand to a room in size, and the dark line of twigs the last flood left.
+	float pixel = max(length(gx), length(gy));
+	float patches = 0.36 * cityNoise(at * 1.1 + 5.0) + 0.34 * cityNoise(at * 3.3)
+		+ 0.3 * mix(cityNoise(at * 9.7), 0.5, smoothstep(0.03, 0.12, pixel));
+	stones *= 1.0 + (smoothstep(0.3, 0.7, patches) - 0.5) * mix(0.1, 0.5, smoothstep(0.01, 0.05, pixel));
+	float twigs = smoothstep(0.045, 0.0, abs(high - 0.3 - (patchy - 0.5) * 0.22)) * smoothstep(0.42, 0.62, cityNoise(at * 5.3 + 60.0));
+	stones = mix(stones, vec3(0.105, 0.085, 0.06), twigs * 0.6);
+	vec3 turf = mix(vec3(0.09, 0.12, 0.036), vec3(0.155, 0.165, 0.062), patchy);
 	turf *= 0.72 + 0.56 * cityNoise(at * 23.0);
 	vec3 earth = vec3(0.13, 0.1, 0.066) * (0.75 + 0.5 * patchy);
 	turf = mix(earth, turf, smoothstep(0.05, 0.3, high + (patchy - 0.5) * 0.25));
 	vec3 cut = vec3(0.3, 0.285, 0.25) * (0.75 + 0.4 * patchy);
 	float gravel = smoothstep(0.18, 0.42, stony + (patchy - 0.5) * 0.24);
-	// A steep bank is earth and turf; its stones lie at the foot, where the river has washed it.
-	gravel *= 1.0 - steep * smoothstep(0.1, 0.4, high + (patchy - 0.5) * 0.3) * smoothstep(0.95, 0.8, stony);
+	// A steep bank is earth and turf, with a few stones at its foot, where the river washes it.
+	gravel *= 1.0 - steep * mix(0.75, 1.0, smoothstep(0.1, 0.4, high + (patchy - 0.5) * 0.16)) * smoothstep(0.95, 0.8, stony);
 	vec3 colour = mix(turf, stones, gravel);
 	// Pioneer weeds settle on the gravel the floods have not reached for a while.
 	float weeds = smoothstep(0.62, 0.8, cityNoise(at * 0.35 + 40.0) * 0.6 + patchy * 0.4) * smoothstep(0.35, 0.7, high);
@@ -94,6 +102,12 @@ vec3 waterColour() {
 	vec2 at = vCity.xz;
 	vec2 gx = dFdx(at), gy = dFdy(at);
 	float pixel = max(length(gx), length(gy));
+	// Water level with the eye: the next pixel lies behind the horizon, endlessly far or nowhere.
+	if (isnan(pixel) || pixel > 60.0) {
+		gx = vec2(60.0, 0.0);
+		gy = vec2(0.0, 60.0);
+		pixel = 60.0;
+	}
 	vec4 bed = bedAt(vTile.x, vLocal);
 	if (bed.z < -0.07) discard;
 	vec4 flow = flowAt(vTile.x, vLocal);
@@ -111,19 +125,14 @@ vec3 waterColour() {
 	float lap = 0.018 * sin(uTime * 1.4 + cityNoise(at * 1.7) * 9.0) * (0.4 + flow.z);
 	isWater = smoothstep(-0.006, 0.022 + pixel * 0.04, deep + lap);
 	vec2 stoneLean;
-	// Seen from above a steep bank is short: its height counts too, or the stones would smear down.
-	vec2 along = rises / max(length(rises), 1e-3);
-	float climbs = smoothstep(0.35, 1.1, length(rises));
-	vec2 onBank = at + along * vCity.y * 0.7 * climbs;
-	vec2 bx = dFdx(onBank), by = dFdy(onBank);
 	vec3 bank = vec3(0.0);
 	stoneLean = vec2(0.0);
 	// Open water never shows its bank, and most pixels are open water.
-	if (isWater < 1.0) bank = bankAt(onBank, -deep, flow.w, smoothstep(0.2, 0.5, length(rises)), bx, by, stoneLean);
+	if (isWater < 1.0) bank = bankAt(at, -deep, flow.w, smoothstep(0.2, 0.5, length(rises)), gx, gy, stoneLean);
 	float damp = smoothstep(0.17, 0.03, -deep + (cityNoise(at * 5.0) - 0.5) * 0.09);
 	wetHere = max(uWet, damp) * (1.0 - isWater);
 	snowHere = uSnow * smoothstep(0.1, 0.3, -deep) * (1.0 - isWater);
-	bank *= 1.0 - 0.18 * damp;
+	bank *= 1.0 - 0.36 * damp;
 	vec3 bankUp = normalize(vec3(-rises.x - stoneLean.x * 0.55, 1.0, -rises.y - stoneLean.y * 0.55));
 	waterRough = 0.92;
 	waterFlat = 0.0;

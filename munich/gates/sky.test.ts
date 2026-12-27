@@ -195,7 +195,7 @@ test('the clouds that are drawn and the clouds that are measured here are one fo
 	};
 	const drawn = numbers(FIELD_GLSL.slice(FIELD_GLSL.indexOf('float cloudAt(')));
 	// Only the picture reads blurred copies of the noise, and its two spans are named here.
-	const blur = [1.9, 3.5, 800, 3000, 12000];
+	const blur = [1.9, 4, 800, 3000, 12000];
 	// The third channel of the map is .b there and 2 here.
 	const plain = numbers(cloudAt.toString()).filter((n) => n !== 2);
 	expect(drawn.filter((n) => !plain.includes(n) && !blur.includes(n))).toEqual([]);

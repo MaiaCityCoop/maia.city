@@ -37,12 +37,12 @@ export function fieldOf(air: Pick<Air, 'cover' | 'rain'>, out = {} as Field): Fi
 	const storm = smooth(0.7, 1, air.rain);
 	out.broad = lid * (1 - 0.45 * storm);
 	out.base = mix(mix(1250, 900, lid), 720, storm);
-	out.top = mix(mix(mix(1950, 2650, smooth(0.15, 0.5, air.cover)), 1900, lid), 3300, storm);
+	out.top = mix(mix(mix(2350, 2800, smooth(0.15, 0.5, air.cover)), 1900, lid), 3300, storm);
 	out.soft = mix(0.62, 0.5, lid);
 	// Noise carves away the outer half of every rim, so a cover asked for has to be drawn larger.
 	out.cover = air.cover > 0 ? air.cover + 0.53 * out.soft + 0.12 * lid * (1 - storm) : 0;
 	out.dense = mix(mix(0.055, 0.035, lid), 0.065, storm);
-	out.bite = mix(0.55, 0.4, lid);
+	out.bite = mix(1.15, 0.5, lid);
 	return out;
 }
 
@@ -75,20 +75,22 @@ float cloudAt(vec3 p, float lod, bool curls, float part) {
 	vec3 map = textureLod(uCloudMap, at / ${SPAN.toFixed(1)}, max(lod - 0.5, 0.0)).rgb;
 	float rise = clamp((mix(map.r, map.g, uSlab.w) - 1.0 + uSlab.z * part) / uStuff.x, 0.0, 1.0);
 	if (rise <= 0.0) return 0.0;
-	// Heaps are domes on a flat floor, low at their rims; sheets are as thick as the place wants.
-	float tall = mix(0.08 + 0.92 * rise * (0.3 + 0.7 * map.b), 0.5 + 0.5 * map.b, uSlab.w);
-	float body = smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(tall * 0.2, tall, h));
+	// Heaps are towers on a flat floor, steep at their rims; sheets are as thick as the place wants.
+	float tall = mix(0.06 + 1.15 * sqrt(rise) * (0.25 + 0.75 * map.b), 0.5 + 0.5 * map.b, uSlab.w);
+	float body = smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(tall * 0.45, tall, h));
 	float full = body * smoothstep(0.0, 1.0, rise);
 	if (full <= 0.0) return 0.0;
 	float shape = textureLod(uCloudBlock, vec3(at.x, p.y, at.y) / ${BILLOW.toFixed(1)}, lod).r;
 	float d = clamp(shape - 1.0 + full * 1.25, 0.0, 1.0);
-	float firm = mix(3.2, 1.6, uSlab.w), low = 0.45 + 0.55 * smoothstep(0.0, 0.25, h);
+	float firm = mix(4.4, 1.6, uSlab.w), low = 0.45 + 0.55 * smoothstep(0.0, 0.25, h);
 	if (d <= 0.0 || !curls) return min(d * firm * 0.6, 1.0) * low;
 	vec3 fine = vec3(at.x, p.y, at.y) / ${CURL.toFixed(1)};
-	float curl = textureLod(uCloudBlock, fine, lod + 1.9).g * 0.62
-		+ textureLod(uCloudBlock, fine * 3.0, lod + 3.5).g * 0.38;
-	// Curls bite where a cloud is thin and leave its heart alone; firm keeps the rims crisp.
-	return clamp((d - (1.0 - curl) * uStuff.z * (1.0 - d)) * firm, 0.0, 1.0) * low;
+	float curl = textureLod(uCloudBlock, fine, lod + 1.9).g * 0.55
+		+ textureLod(uCloudBlock, fine * 4.3, lod + 4.0).g * 0.45;
+	// Curls bite where a cloud is thin and leave its heart alone; firm keeps the rims crisp. They
+	// round the tops into cauliflower; low down the same curls turned inside out fray it.
+	float eaten = mix(curl, 1.0 - curl, smoothstep(0.06, 0.3, h));
+	return clamp((d - eaten * uStuff.z * (1.0 - d) * (1.0 - d * 0.5)) * firm, 0.0, 1.0) * low;
 }
 `;
 
@@ -133,14 +135,16 @@ export function cloudAt(
 	const rise = clamp((where - 1 + f.cover) / f.soft);
 	if (rise <= 0) return 0;
 	const hill = mapAt(stuff, x, z, 2);
-	const tall = mix(0.08 + 0.92 * rise * (0.3 + 0.7 * hill), 0.5 + 0.5 * hill, f.broad);
-	const full = smooth(0, 0.05, h) * (1 - smooth(tall * 0.2, tall, h)) * smooth(0, 1, rise);
+	const tall = mix(0.06 + 1.15 * Math.sqrt(rise) * (0.25 + 0.75 * hill), 0.5 + 0.5 * hill, f.broad);
+	const full = smooth(0, 0.05, h) * (1 - smooth(tall * 0.45, tall, h)) * smooth(0, 1, rise);
 	if (full <= 0) return 0;
 	const d = clamp(blockAt(stuff, x, y, z, BILLOW, 0) - 1 + full * 1.25);
-	const firm = mix(3.2, 1.6, f.broad);
+	const firm = mix(4.4, 1.6, f.broad);
 	const low = 0.45 + 0.55 * smooth(0, 0.25, h);
 	if (d <= 0 || !curls) return Math.min(d * firm * 0.6, 1) * low;
 	const curl =
-		blockAt(stuff, x, y, z, CURL, 1) * 0.62 + blockAt(stuff, x * 3, y * 3, z * 3, CURL, 1) * 0.38;
-	return clamp((d - (1 - curl) * f.bite * (1 - d)) * firm) * low;
+		blockAt(stuff, x, y, z, CURL, 1) * 0.55 +
+		blockAt(stuff, x * 4.3, y * 4.3, z * 4.3, CURL, 1) * 0.45;
+	const eaten = mix(curl, 1 - curl, smooth(0.06, 0.3, h));
+	return clamp((d - eaten * f.bite * (1 - d) * (1 - d * 0.5)) * firm) * low;
 }

@@ -1,7 +1,7 @@
 // Holds the traffic to the city: vehicles of real size on real tracks, to the right, never two in
 // one place, never through a wall or a red light, and the same second always the same picture.
 // An empty street fails every one of these.
-import { beforeAll, expect, test } from 'bun:test';
+import { beforeAll, expect, setDefaultTimeout, test } from 'bun:test';
 import { Box3, DoubleSide, type Mesh, type ShaderMaterial, Vector3 } from 'three';
 import { Walls } from '../city/outlines';
 import type { Baked } from '../engine/parts';
@@ -22,6 +22,8 @@ import { density, World } from '../engine/traffic/sim/world';
 import { layWires } from '../engine/traffic/wires';
 import { asset, ground, outlines } from './read';
 
+// Minutes of traffic are driven here, which takes a while on a busy machine.
+setDefaultTimeout(120000);
 const height = ground();
 let plan: Plan;
 let world: World;
@@ -36,7 +38,7 @@ beforeAll(() => {
 	plan = buildPlan(baked, height, blocked);
 	world = new World(plan);
 	parked = placesToPark(plan, height, blocked);
-}, 60000);
+});
 
 type Body = { id: string; x: number; y: number; z: number; fx: number; fz: number } & {
 	l: number;
@@ -137,7 +139,7 @@ test('every model has the size of the real vehicle', () => {
 		expect(world.trams.length[t]).toBeGreaterThan(27);
 		expect(world.trams.length[t]).toBeLessThan(38);
 	}
-}, 60000);
+});
 
 test('trams run across the whole centre on mapped tracks', () => {
 	const tracks = readStreets(baked).filter((s) => s.kind === 'rail-tram');
@@ -240,7 +242,7 @@ test('no two vehicles touch, nobody runs a red light or speeds', () => {
 		expect(most * 3.6).toBeLessThanOrEqual(50.5);
 	}
 	expect(found).toEqual([]);
-}, 120000);
+});
 
 test('at a red light the first car stands behind its line', () => {
 	let waits = 0;
@@ -278,7 +280,7 @@ test('the same second shows the same traffic, whichever way one gets there', () 
 	expect(straight.length).toBeGreaterThan(800);
 	// Something moved in a second.
 	expect(shot(world, 91.35, 17)).not.toEqual(straight);
-}, 60000);
+});
 
 test('the streets are as full as the hour', () => {
 	const count = (hour: number) => {
@@ -312,7 +314,7 @@ test('parked cars fill the side streets and leave the lanes free', () => {
 		found.push(...touching([...still, ...bodies()]));
 	}
 	expect(found).toEqual([]);
-}, 60000);
+});
 
 test('the contact wire hangs over every track and its masts stand off the road', () => {
 	const { wires, masts } = layWires(plan, allTracks(readStreets(baked)), height, walls);

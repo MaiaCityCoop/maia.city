@@ -132,9 +132,9 @@ export function served(): { linen: Mould; legs: Mould } {
 	return { linen, legs };
 }
 
-const ORANGE = [0.93, 0.36, 0.05] as const;
+const ORANGE = [0.68, 0.2, 0.035] as const;
 const CREAM = [0.86, 0.79, 0.64] as const;
-const BLUE = [0.07, 0.11, 0.33] as const;
+const BLUE = [0.032, 0.045, 0.15] as const;
 
 /** Edge to edge over the whole terrace, orange by the walk, blue and cream towards the house. */
 function canopies(): Item[] {
@@ -146,7 +146,7 @@ function canopies(): Item[] {
 			const z = -2576.5 + j * 3.9 + (chance(seed, 8) - 0.5) * 0.4;
 			if (room(x, z) < 1.6 || !inside(TERRACE, x, z)) continue;
 			const luck = chance(seed, 5) + i * 0.12;
-			const tint = luck < 0.62 ? ORANGE : luck < 0.8 ? BLUE : CREAM;
+			const tint = luck < 0.62 ? ORANGE : luck < 0.88 ? BLUE : CREAM;
 			// Neighbours stand at different heights, or their cloths would touch.
 			const size = 0.93 + chance(seed, 9) * 0.12;
 			out.push({ x, y: SLABS, z, tint, size, turn: (chance(seed, 6) - 0.5) * 0.3 });
@@ -210,9 +210,9 @@ function flags(): { poles: Mould; banners: Mould } {
 	return { poles, banners };
 }
 export const FLAGS: readonly V2[] = [
-	[1670.6, -2562],
-	[1671.6, -2560.6],
-	[1675.8, -2558.2]
+	[1672, -2566.4],
+	[1672, -2564],
+	[1677.2, -2557.6]
 ].map(([x, z]) => free(x!, z!));
 
 /** The nearest spot to a wish that no table takes. */

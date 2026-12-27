@@ -110,10 +110,10 @@ vec3 turfLit(vec3 toLamp, vec3 toEye, vec3 up) {
 	// With the sun in one's back no leaf's shadow is seen.
 	float back = 1.0 + 0.55 * exp((between - 1.0) * 9.0);
 	vec3 layer = 2.0 * (leafScatter(turf.leaf, turf.through, between) * back + leafGloss(between) * (1.0 - 0.4 * turf.under))
-		* sun / (sun + eye);
+		* leafDepth(sun, eye);
 	// Many times scattered light comes out as evenly as it would from a sheet.
 	layer += turf.sky * ${MANY} * sun;
-	float reached = mix(1.0, exp(-0.35 * turf.thick / max(sun, 0.3)) * 0.55 + 0.45, turf.under);
+	float reached = mix(1.0, exp(-0.25 * turf.thick / max(sun, 0.3)) * 0.55 + 0.45, turf.under);
 	vec3 lit = mix(turf.earth * sun, layer, turf.cover) * reached;
 	return mix(lit, vec3(0.84, 0.87, 0.92) * sun, turf.snow);
 }

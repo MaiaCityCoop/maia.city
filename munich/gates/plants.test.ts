@@ -1,6 +1,6 @@
 // Trees and plants held against the real ones: how tall and wide each kind grows, where the map puts
 // them, what the seasons do to their leaves, and what a frame with them may cost.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test, setDefaultTimeout } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { PerspectiveCamera } from 'three';
 import type { Pt } from '../city/geo';
@@ -55,6 +55,9 @@ const list = Array.from({ length: trees!.length / 3 }, (_, i) => ({
 	at: [at[i * 3 + 1]! / 100, at[i * 3 + 2]! / 100] as Pt
 }));
 const far = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+// Growing every tree takes a second on a calm machine and far longer on a crowded one.
+setDefaultTimeout(120_000);
 
 describe('the trees of the map', () => {
 	test('there are as many as the map and its rows of trees say, of many kinds', () => {

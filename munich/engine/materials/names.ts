@@ -15,6 +15,8 @@ export type Look = {
 	 * as gravel fits anywhere; a course of bricks slides along its joint, a board along its own; one
 	 * slab takes the place of another. Without a number the picture only fits itself. */
 	jump?: readonly [number, number];
+	/** How far the corners of a round roof tile are cut back, in rows. */
+	round?: number;
 	/** How much water darkens it. */
 	soak?: number;
 	/** The smoothness of its wet film. */
@@ -39,7 +41,14 @@ export const LOOKS = {
 	granite: { metres: 0.6, colour: 0xb2aea5, rough: 0.6, jump: ANY, soak: 0.25 },
 	asphalt: { metres: 2, colour: 0x676664, rough: 0.9, jump: ANY },
 	asphaltPatched: { metres: 5, colour: 0x5f5e5c, rough: 0.9, jump: ANY },
-	tiles: { metres: 1.8, colour: 0x965f4a, rough: 0.85, deep: 0.014, jump: [0.1, 1 / 6] },
+	tiles: {
+		metres: 1.8,
+		colour: 0x965f4a,
+		rough: 0.85,
+		deep: 0.014,
+		jump: [0.1, 1 / 6],
+		round: 0.24
+	},
 	copper: { metres: 2, colour: 0x7f9a8a, rough: 0.72, jump: ANY, soak: 0.15 },
 	zinc: { metres: 2, colour: 0x9aa3a6, rough: 0.5, metal: 0.35, jump: ANY, soak: 0.1 },
 	oak: { metres: 1, colour: 0x4a3323, rough: 0.55, soak: 0.2 },

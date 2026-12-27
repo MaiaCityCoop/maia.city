@@ -9,7 +9,7 @@ type Band = readonly [y: number, wide: number, deep: number, up: number];
 const TRUNK: Band[] = [
 	[0.8, 0.175, 0.125, 0],
 	[1.1, 0.165, 0.115, 0.6],
-	[1.4, 0.198, 0.1, 1],
+	[1.4, 0.188, 0.098, 1],
 	[1.49, 0.07, 0.066, 1]
 ];
 const LONG = (hem: number, wide: number): Band[] => [[hem, wide, 0.16, 0], ...TRUNK.slice(1)];
@@ -66,7 +66,7 @@ export function smallArms(cut: 'long' | 'thick' | 'short'): Shape {
 		const x = right ? 0.194 : -0.194;
 		const [up, fore, hand] = right ? [B.upperR, B.foreR, B.handR] : [B.upperL, B.foreL, B.handL];
 		const elbow = ring(x, 1.13, 0.01, 0.05 * wide, fore);
-		s.with(PAINT.top).loft([elbow, ring(x, 1.45, 0.006, 0.062 * wide, up)]);
+		s.with(PAINT.top).loft([elbow, ring(x * 0.97, 1.432, 0.008, 0.054 * wide, up)]);
 		s.with(cut === 'short' ? PAINT.skin : PAINT.top);
 		s.loft([ring(x, 0.87, 0, 0.04 * wide, fore), elbow]);
 		s.with(PAINT.skin, [hand, 0, 0]);

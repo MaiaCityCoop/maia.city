@@ -169,7 +169,10 @@ export class Light {
 
 	private haze(air: Air): void {
 		const fog = 0.026 * air.fog ** 2.6 + air.snowfall * 0.0022 + air.rain * 0.0003;
-		sky.uThick.value.set(2.6 + air.rain * 2, fog, mix(160, 46, smooth(0.35, 1, air.fog)));
+		// Dust and damp in the air: little on a clear day, more under cloud and with a low sun.
+		const damp =
+			mix(1.1, 2.4, smooth(0.4, 0.9, air.cover)) + 0.8 * smooth(16, 3, this.now.altitude);
+		sky.uThick.value.set(damp + air.rain * 2, fog, mix(160, 46, smooth(0.35, 1, air.fog)));
 		sky.uLid.value = Math.max(this.lid, smooth(0.4, 1, air.fog));
 		sky.uShine.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.5);
 		sky.uWhite.value = air.snow;

@@ -1,8 +1,8 @@
 // The one piece of shader code that knows where a person is and how they stand at a second. The
 // near bodies, the far pictures and the shadows under everyone's feet all use it, so a person who
 // comes closer does not jump. `whereIs` in table.ts is the same sum in TypeScript.
+import { BUILD } from './build';
 import { READ_LIBRARY } from './library';
-import { JOINT } from './motion/bones';
 import { type Clip, CLIPS, HOLDS, WIDTH } from './motion/clips';
 
 export const PER_PERSON = 6;
@@ -68,8 +68,6 @@ Person personAt(int id, float time) {
 }
 `;
 
-const HEAD = JOINT.head.map((v) => v.toFixed(3)).join(', ');
-
 /** Turns a corner of a model into its place on the moving body, in the person's own frame. */
 export const POSE = /* glsl */ `
 uniform highp sampler2D uPoses;
@@ -97,17 +95,35 @@ mat4 boneOf(Person p, int bone) {
 	float beat = p.clip < 3 ? p.phase * clip.z / arms.z : p.phase * clip.z / arms.z;
 	return moving(clip, p.phase, 1) * moving(arms, beat, bone);
 }
+/** How far the joint a corner lies at is bent, for the folds of sleeves and knees. */
+float bodyBend = 0.0;
 void bodyAt(Person p, vec4 a, vec4 b, out vec3 place, out vec3 normal) {
 	int bones = int(b.y);
-	vec3 rest = a.xyz;
-	int first = bones % 32;
-	if (first == 2 || bones / 32 == 2) rest = mix(rest, vec3(${HEAD}) + (rest - vec3(${HEAD})) * p.looks.z,
-		smoothstep(1.46, 1.53, rest.y));
-	else if (first < 15) rest.xz *= p.looks.y;
+	int first = bones % 32, second = bones / 32;
+	vec3 rest = a.xyz, way = unpackNormal(a.w);
+	Build build = buildOf(p.looks.y);
+	// Bones 0 to 2 are hips, chest and head, then come the arms, from 9 the legs.
+	if (first < 3 && first != 2) fitTrunk(build, rest, way);
+	else if (first > 2 && first < 9) fitArm(build, rest);
+	else if (first < 15 && first != 2) rest.xz *= build.girth;
+	if (first == 2 || second == 2) {
+		rest = mix(rest, NECK + (rest - NECK) * p.looks.z, smoothstep(1.46, 1.53, rest.y));
+		vec2 to = gaze(p.looks.x, p.phase, p.holds, p.umbrella)
+			* (first == 2 ? 1.0 - b.z : b.z) * step(1.2, rest.y);
+		rest = NECK + turnHead(rest - NECK, to);
+		way = turnHead(way, to);
+	}
 	mat4 m = boneOf(p, first);
-	if (b.z > 0.004) m = m * (1.0 - b.z) + boneOf(p, bones / 32) * b.z;
-	place = (m * vec4(rest, 1.0)).xyz * p.scale;
-	normal = normalize(mat3(m) * unpackNormal(a.w));
+	bodyBend = 0.0;
+	if (b.z > 0.004) {
+		mat4 other = boneOf(p, second);
+		bodyBend = (1.0 - dot(m[1].xyz, other[1].xyz)) * 4.0 * b.z * (1.0 - b.z);
+		m = m * (1.0 - b.z) + other * b.z;
+	}
+	place = (m * vec4(rest, 1.0)).xyz;
+	normal = normalize(mat3(m) * way);
+	if (first < 9 || first > 14) lean(build, p.holds, place, normal);
+	place *= p.scale;
 }
 vec3 facing(vec3 v, float heading) {
 	float c = cos(heading), s = sin(heading);
@@ -115,5 +131,5 @@ vec3 facing(vec3 v, float heading) {
 }
 `;
 
-export const PERSON_VERTEX = `${READ_LIBRARY}${WHERE}${POSE}`;
+export const PERSON_VERTEX = `${READ_LIBRARY}${BUILD}${WHERE}${POSE}`;
 export { WIDTH };

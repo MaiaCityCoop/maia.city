@@ -15,10 +15,15 @@ export function scatter(leaf: number, through: number, between: number): number 
 	return ((leaf + through) * (s - b * c) + Math.PI * through * c) / (3 * Math.PI);
 }
 
-/** Light a deep layer returns, as a share of what a white sheet facing the sun would: `sun` and
- * `eye` are the sines of their heights over the ground. */
+/** How much sunlit leaf one sees; `sun` and `eye` are the sines of their heights over the ground.
+ * Half the leaves of a lawn stand, and one sees between them the deeper, the steeper one looks;
+ * the other half hang over and lie like a sheet. */
+export const depth = (sun: number, eye: number) =>
+	0.5 * (sun / (sun + eye)) + 0.5 * Math.min(1.25 * sun, 0.85);
+
+/** Light a deep layer returns, as a share of what a white sheet facing the sun would. */
 export const layer = (leaf: number, through: number, between: number, sun: number, eye: number) =>
-	(2 * scatter(leaf, through, between) * sun) / (sun + eye);
+	2 * scatter(leaf, through, between) * depth(sun, eye);
 
 /** The same layer under a sky that is equally bright everywhere. */
 export function underSky(leaf: number, through: number): number {
@@ -36,6 +41,9 @@ vec3 leafScatter(vec3 leaf, vec3 through, float cosine) {
 	float b = 3.14159265 - acos(clamp(cosine, -0.9999, 0.9999));
 	float s = sin(b), c = cos(b);
 	return ((leaf + through) * (s - b * c) + 3.14159265 * through * c) / 9.42477796;
+}
+float leafDepth(float sun, float eye) {
+	return 0.5 * sun / (sun + eye) + 0.5 * min(1.25 * sun, 0.85);
 }
 /** The gloss of their wax, spread over all the ways they stand. */
 float leafGloss(float cosine) {

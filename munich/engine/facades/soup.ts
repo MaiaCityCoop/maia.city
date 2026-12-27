@@ -10,6 +10,10 @@ export const STUFF = {
 	metal: 11,
 	cloth: 12,
 	skylight: 13,
+	/** Flowers and leaves in a box. */
+	bloom: 14,
+	/** A hanging sign: its seed is the number of its name. */
+	board: 15,
 	deck: 16,
 	tile: 17,
 	slate: 18,

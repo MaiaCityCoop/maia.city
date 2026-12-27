@@ -8,6 +8,7 @@ import { floorAt } from './floor';
 import { type Item, Lot } from './lots';
 import { Mould, type V3 } from './mould';
 import { SETS, TABLE } from './plan';
+import { dappled } from './dapple';
 import { boards, painted } from './skins';
 
 const { long, wide, high, bench, seat } = TABLE;
@@ -76,7 +77,7 @@ export class Furniture {
 			y: (floorAt(t.x - 0.7, t.z) + floorAt(t.x + 0.7, t.z)) / 2,
 			tint: hue(t.seed, t.zone === 'front')
 		}));
-		const [wood, steel] = [boards(), painted(0x24463a, 0.45)];
+		const [wood, steel] = [dappled(boards()), painted(0x24463a, 0.45)];
 		const lots = (list: Item[], shut: boolean) => [
 			new Lot(
 				list,

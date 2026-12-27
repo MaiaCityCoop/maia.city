@@ -11,6 +11,8 @@ export type Graft = {
 	body: string;
 	/** Fragment code after the normal is known; it may change `normal`. */
 	normal?: string;
+	/** Fragment code after everything has been lit; it may change `reflectedLight`. */
+	light?: string;
 	/** Fragment code of the shadow pass, to cut holes. */
 	cut?: { head: string; body: string };
 };
@@ -36,6 +38,11 @@ export function graft<M extends MeshStandardMaterial>(material: M, g: Graft): M 
 			shader.fragmentShader = shader.fragmentShader.replace(
 				'#include <normal_fragment_maps>',
 				`#include <normal_fragment_maps>\n${g.normal}`
+			);
+		if (g.light)
+			shader.fragmentShader = shader.fragmentShader.replace(
+				'#include <aomap_fragment>',
+				`#include <aomap_fragment>\n${g.light}`
 			);
 		// The geometry carries no normals, and three.js then shades every triangle flat. Ours come
 		// from the table, so both halves go back to the round way.

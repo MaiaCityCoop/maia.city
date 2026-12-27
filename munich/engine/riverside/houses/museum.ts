@@ -1,7 +1,7 @@
 // The Deutsches Museum on its island: the house of the collections with its two observatories and
 // the round Ehrensaal between them, the halls behind it, and the library across the court. The
-// tower is in tower.ts, the south end with the entrance in entrance.ts. x runs along the front of the collections,
-// z away from the court. Corners, storeys and the 65 metres of the tower are the map's.
+// tower is in tower.ts, the south end with the entrance in entrance.ts. x runs along the front of
+// the collections, z away from the court. Corners are the map's; heights come from a photograph.
 import type { Clay, V2 } from '../../landmarks/kit/clay';
 import { finial } from '../../landmarks/kit/ornament';
 import { box, cap, cornice, lathe, ledge, moulding } from '../../landmarks/kit/shapes';
@@ -31,16 +31,24 @@ const GREEN = skin('copper', 0x86b09b);
 const GLASS = { glass: PANES, lights: 2, bars: [0.55], thin: true };
 const FOOT = -3;
 
-const collections = (eaves: number): Face => ({
+/**
+ * Heights over the ground. The map gives the whole house 24 metres; they are measured instead in a
+ * photograph from the Corneliusbrücke, whose place follows from six corners the map knows.
+ */
+const [EAVES, OUTER, WALK, DOME] = [27.4, 21.8, 26.6, 31.6];
+
+const collections = (n: number, every = 4.6): Face => ({
 	stone: WALL,
 	trim: TRIM,
-	every: 4.3,
+	every,
 	fill: GLASS,
 	rows: [
-		{ y: 1.6, w: 2.2, h: 3, head: 'flat' },
-		{ y: 6.2, w: 2.2, h: 3.6, head: 'flat' },
-		{ y: 11.4, w: 2.2, h: eaves - 13, head: 'round' }
-	]
+		{ y: 1.6, w: 2.2, h: 3, head: 'flat' as const },
+		{ y: 6.9, w: 2.2, h: 3.6, head: 'flat' as const },
+		{ y: 12.4, w: 2.2, h: 3.6, head: 'flat' as const },
+		{ y: 17.6, w: 2.2, h: 2.8, head: 'flat' as const },
+		{ y: 22.6, w: 2.2, h: 2.6, head: 'flat' as const }
+	].slice(0, n)
 });
 const HALL: Face = {
 	stone: PALE,
@@ -52,24 +60,15 @@ const HALL: Face = {
 
 /** The body that everyone knows from the river: four ranges, courts, and low halls around them. */
 function sammlung(c: Clay): void {
-	const eaves = 16;
-	const face = collections(eaves);
-	const roof = { rise: 7.8, skin: ROOF, over: 0.7 };
-	house(c, [-45, -0.6, 46.6, 14], FOOT, eaves, face, { ...roof, rise: 7 });
+	const eaves = EAVES;
+	const face = collections(5);
+	const roof = { rise: 4.4, skin: ROOF, over: 0.7 };
+	house(c, [-45, -0.6, 46.6, 14], FOOT, eaves, face, roof);
 	house(c, [-45.6, 76, 47, 91.2], FOOT, eaves, face, roof);
 	house(c, [-45.6, 13, -28.4, 77], FOOT, eaves, { ...face, blind: [0, 2] }, roof);
 	house(c, [31, 13, 46.8, 77], FOOT, eaves, { ...face, blind: [0, 2] }, roof);
-	house(
-		c,
-		[-13.8, 13, 16.3, 77],
-		FOOT,
-		13.4,
-		{ ...face, rows: face.rows!.slice(0, 2), blind: [0, 2] },
-		{
-			...roof,
-			rise: 5.6
-		}
-	);
+	const middle = { ...collections(4, 5.4), blind: [0, 2] };
+	house(c, [-13.8, 13, 16.3, 77], FOOT, 23.5, middle, roof);
 	// The courts between them are roofed low, with skylights.
 	for (const rect of [
 		[-28.4, 14, -13.8, 76],
@@ -80,61 +79,60 @@ function sammlung(c: Clay): void {
 		for (let z = z0 + 6; z < z1 - 6; z += 9)
 			box(c, [(x0 + x1) / 2, 4.1, z], [x1 - x0 - 4, 1.1, 4], PANES, 'down', dim(PANES, 0.8));
 	}
-	const low: Face = {
-		stone: PALE,
-		trim: PALE,
-		every: 4.4,
-		fill: GLASS,
-		rows: storeys(2, 1.2, 5, 2.4, 3.4)
-	};
-	house(c, [-52.6, 15, -45.6, 85], FOOT, 11.6, low);
-	house(c, [46.8, 7, 52, 101.4], FOOT, 11.6, low);
+	// The ranges towards the water are a storey lower and keep their own roof edge.
+	const low = collections(4);
+	house(c, [-52.6, 15, -45.6, 85], FOOT, OUTER, { ...low, blind: [1] });
+	house(c, [46.8, 7, 52, 101.4], FOOT, OUTER, { ...low, blind: [3] });
 }
 
-/** The Ehrensaal: the front swells out round, and over it stands a drum with a cone of copper. */
+/**
+ * The Ehrensaal: the front swells out round, and over it rises a drum in two steps to a low hood of
+ * copper. Its hood and its width are seen in the photograph, the steps below it are assumed.
+ */
 function ehrensaal(c: Clay): void {
-	const [body, drum] = [round(-0.5, -2.9, 10.3, 24), round(0, 0, 8.3)];
-	walls(c, body, [FOOT, 18], {
+	const [body, broad, drum] = [round(-0.5, -2.9, 10.3, 24), round(0, 0, 8.6), round(0, 0, 6.2)];
+	walls(c, body, [FOOT, 29], {
 		stone: WALL,
 		every: 2.7,
 		fill: { glass: PANES, lights: 2, bars: [0.35, 0.7] },
 		trim: TRIM,
 		rows: [
 			{ y: 0.3, w: 1.35, h: 3.7, head: 'round' },
-			{ y: 6.6, w: 1.4, h: 8, head: 'round' }
+			{ y: 6.6, w: 1.4, h: 9.5, head: 'round' },
+			{ y: 20, w: 1.4, h: 3.6, head: 'flat' }
 		]
 	});
 	moulding(c, body, 5.2, ledge(0.3, 0.55), TRIM);
-	moulding(c, body, 17, cornice(0.7, 1.2), TRIM);
-	cap(c, body, 18.1, FLAT_ROOF);
-	moulding(c, body, 18, ledge(0.15, 0.9), TRIM);
-	for (const [x, z] of body) if (z < -4) box(c, [x, FOOT, z], [0.7, 16.9 - FOOT, 0.7], TRIM);
-	walls(c, drum, [18, 21.4], {
-		stone: WALL,
-		every: 2.6,
-		fill: { glass: PANES, lights: 2 },
-		rows: [{ y: 18.9, w: 1.3, h: 1.6, head: 'flat' }]
-	});
-	moulding(c, drum, 20.7, cornice(0.6, 0.8), TRIM);
+	moulding(c, body, 18, ledge(0.3, 0.55), TRIM);
+	moulding(c, body, 27.9, cornice(0.7, 1.2), TRIM);
+	cap(c, body, 29.1, FLAT_ROOF);
+	for (const [x, z] of body) if (z < -4) box(c, [x, FOOT, z], [0.7, 27.8 - FOOT, 0.7], TRIM);
+	const light = { glass: PANES, lights: 2 };
+	const rows = (y: number) => [{ y, w: 1.3, h: 2.4, head: 'flat' as const }];
+	walls(c, broad, [29, 39], { stone: WALL, every: 2.7, fill: light, rows: rows(33.5) });
+	moulding(c, broad, 38.2, cornice(0.5, 0.8), TRIM);
+	cap(c, broad, 39, FLAT_ROOF);
+	walls(c, drum, [39, 46.6], { stone: WALL, every: 1.95, fill: light, rows: rows(42.6) });
+	moulding(c, drum, 46, cornice(0.4, 0.6), TRIM);
 	const hood: V2[] = [
-		[9, 21.4],
-		[7.2, 22.7],
-		[4.4, 24.3],
-		[2.3, 25],
-		[2.2, 25.9],
-		[0, 26.7]
+		[6.7, 46.6],
+		[5.6, 47.8],
+		[3.4, 49.4],
+		[1.6, 50.3],
+		[1.5, 50.8],
+		[0, 51.4]
 	];
 	lathe(c, hood, GREEN, { sides: c.detail ? 20 : 10, faces: true });
-	finial(c, [0, 27, 0], 0.35, 2.4);
+	finial(c, [0, 51.3, 0], 0.3, 1.2);
 }
 
 /**
  * An observatory: a drum, a walk around it with a gallery of small windows under the roof, and a
  * dome with its slit, which turns after the stars.
  */
-function observatory(c: Clay, [x, z]: V2, r: number, eaves: number, turn: number): void {
+function observatory(c: Clay, [x, z]: V2, r: number, turn: number): void {
 	const ring = round(x, z, r);
-	const walk = eaves - 3.5;
+	const [walk, eaves] = [WALK, DOME];
 	const white = { glass: PANES, lights: 2, frame: PALE, thin: true };
 	walls(c, ring, [FOOT, walk], {
 		stone: WALL,
@@ -143,8 +141,9 @@ function observatory(c: Clay, [x, z]: V2, r: number, eaves: number, turn: number
 		fill: { ...white, bars: [0.3, 0.65] },
 		rows: [
 			{ y: 1.6, w: 1, h: 2.8, head: 'flat' },
-			{ y: 6.6, w: 1, h: 3, head: 'flat' },
-			{ y: 11.6, w: 1, h: 2.2, head: 'flat' }
+			{ y: 8.4, w: 1, h: 3.4, head: 'flat' },
+			{ y: 15.6, w: 1, h: 3.4, head: 'flat' },
+			{ y: 22.2, w: 1, h: 2.1, head: 'flat' }
 		]
 	});
 	moulding(c, ring, walk - 0.6, cornice(0.5, 0.6), TRIM);
@@ -161,9 +160,9 @@ function observatory(c: Clay, [x, z]: V2, r: number, eaves: number, turn: number
 		stone: WALL,
 		every: 1.2,
 		fill: white,
-		rows: [{ y: walk + 1.35, w: 1.05, h: 1.35, head: 'flat' }]
+		rows: [{ y: walk + 2, w: 1.05, h: 1.7, head: 'flat' }]
 	});
-	for (const [px, pz] of inner) box(c, [px, walk, pz], [0.34, 3.4, 0.34], TRIM);
+	for (const [px, pz] of inner) box(c, [px, walk, pz], [0.34, eaves - walk - 0.1, 0.34], TRIM);
 	moulding(c, inner, eaves - 0.5, cornice(0.45, 0.5), TRIM);
 	cap(c, round(x, z, r + 0.1), eaves, FLAT_ROOF);
 	const q = r * 0.98;
@@ -223,8 +222,8 @@ function library(c: Clay): void {
 		c,
 		[-49, -67, -34.8, -5],
 		FOOT,
-		13.8,
-		{ ...face, rows: storeys(3, 1.4, 4.1, 1.5, 2.5) },
+		20,
+		{ ...face, rows: storeys(4, 1.4, 4.6, 1.5, 2.6) },
 		{
 			...roof,
 			rise: 5
@@ -259,8 +258,8 @@ export const museum: Model = {
 		c.at(587, y, 834.7, Math.atan2(0.797, 0.604), () => {
 			sammlung(c);
 			ehrensaal(c);
-			observatory(c, [-51.4, 8.5], 5.5, 18.6, -0.6);
-			observatory(c, [54.3, 2.3], 4.3, 17.8, 2.4);
+			observatory(c, [-51.4, 8.5], 5.5, -0.6);
+			observatory(c, [54.3, 2.3], 4.3, 2.4);
 			halls(c);
 			library(c);
 			pillars(c);

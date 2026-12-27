@@ -234,6 +234,26 @@ test('the museum tower goes up square to its flat top, as broad as the map has i
 	expect(Math.abs(crown.wide - 16.8)).toBeLessThan(1);
 });
 
+/** Metres over the museum's ground, from a photograph whose place six corners of the map give. */
+const SEEN: [what: string, x: number, z: number, reach: number, top: number][] = [
+	['western observatory', -51.4, 8.5, 5.9, 38.5],
+	['hood over the Ehrensaal', 0, 0, 6.4, 53],
+	// A ridge has corners only where it ends.
+	['ridge of the southern range', 39.4, 83.6, 1, 31.5]
+];
+test('the museum rises over the river as high as a photograph shows it', () => {
+	const base = land(587, 834.7);
+	const turn = Math.atan2(0.797, 0.604);
+	for (const [what, x, z, reach, top] of SEEN) {
+		const at: Pt = [
+			587 + x * Math.cos(turn) - z * Math.sin(turn),
+			834.7 + x * Math.sin(turn) + z * Math.cos(turn)
+		];
+		const high = over('Deutsches Museum', at, reach, base + 5, base + 60).top - base;
+		expect(Math.abs(high - top), `${what} is ${high.toFixed(1)}`).toBeLessThan(2);
+	}
+});
+
 test('the glass entrance and the gatehouse stand where they were plain boxes', () => {
 	const base = land(587, 834.7);
 	const glass = over('Deutsches Museum', [407.5, 898.4], 8, base + 5, base + 30);
@@ -330,4 +350,27 @@ test('bridges raised before the river came are moulded again, once, when it does
 	late();
 	expect(made).toBe(1);
 	answer(null);
+});
+
+/** Square metres of a shape whose faces look one way and are lit as if they looked the other. */
+function insideOut(g: BufferGeometry): number {
+	const { position, normal } = g.attributes;
+	const [a, b, c, lit, one] = Array.from({ length: 5 }, () => new Vector3()) as Vector3[];
+	let area = 0;
+	for (let i = 0; i < g.index!.count; i += 3) {
+		const at = [0, 1, 2].map((k) => g.index!.getX(i + k));
+		[a!, b!, c!].forEach((v, k) => v.fromBufferAttribute(position!, at[k]!));
+		lit!.set(0, 0, 0);
+		for (const k of at) lit!.add(one!.fromBufferAttribute(normal!, k));
+		const face = b!.sub(a!).cross(c!.sub(a!));
+		if (face.dot(lit!) < 0) area += face.length() / 2;
+	}
+	return area;
+}
+
+test('no roof or wall is turned inside out', () => {
+	for (const [name, { near, far }] of houses)
+		for (const g of [near, far]) expect(insideOut(g), `${name}, square metres`).toBeLessThan(1);
+	for (const { bridge, site } of sites)
+		expect(insideOut(mould(bridge, site, 1)), `${bridge.name}, square metres`).toBeLessThan(1);
 });

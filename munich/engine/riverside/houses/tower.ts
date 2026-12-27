@@ -234,7 +234,7 @@ export function gatehouse(c: Clay): void {
 	for (let i = 0; i < n; i++) {
 		const points = [bow(i, x1), bow(i, x0 - 0.3), bow(i + 1, x0 - 0.3), bow(i + 1, x1)];
 		const normals = [normal(i), normal(i), normal(i + 1), normal(i + 1)];
-		c.flat(points.reverse(), GREEN, { normals: normals.reverse() });
+		c.flat(points, GREEN, { normals });
 	}
 	// The bow of the front is a window behind upright bars.
 	const front = Array.from({ length: n + 1 }, (_, i) => bow(i, x0));

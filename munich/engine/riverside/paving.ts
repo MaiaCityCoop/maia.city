@@ -69,7 +69,6 @@ Deck pave(int kind, vec2 run, vec3 tone, float rough, vec2 wide) {
 		float off = abs(vein - 0.5) / max(grow, 0.05);
 		float tar = under(0.012, 0.03, off) * step(0.7, cityNoise(run * 0.13 + 17.0)) * (kind == ${pavingOf('asphalt')} ? 1.0 : 0.0);
 		d.colour *= 1.0 - 0.45 * tar * seen(0.08, px);
-		d.rough -= 0.25 * tar;
 	} else if ${is('setts')} {
 		Stone s = stones(run.yx, vec2(0.19, 0.155), 0.007, wide.yx);
 		float gap = max(s.joints.x, s.joints.y);

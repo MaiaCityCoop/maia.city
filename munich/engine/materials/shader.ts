@@ -7,6 +7,7 @@ import { layerOf, lookOf, NAMES } from './names';
 const N = NAMES.length;
 const BLOTCHES = layerOf('asphaltPatched');
 const METRES = NAMES.map((n) => lookOf(n).metres.toFixed(2));
+const ROUND = NAMES.map((n) => (lookOf(n).round ?? 0).toFixed(2));
 
 /** Any shader of the city may use this: cityPhoto() needs the layer of a material (layerOf), the
  * place in repeats (metres divided by the material's metres, v up) and the material's jump. */
@@ -15,6 +16,7 @@ uniform sampler2DArray uPhoto, uRelief;
 uniform vec4 uMean[${N}];
 uniform float uShown[${N}];
 const float photoMetres[${N}] = float[${N}](${METRES});
+const float photoRound[${N}] = float[${N}](${ROUND});
 /** Tone multiplies the average colour, rough the average roughness; lean is right and up. */
 struct CityPhoto { vec3 tone; float rough; vec2 lean; };
 float photoHash(vec2 p) {
@@ -35,19 +37,24 @@ vec2 photoShift(vec2 seed, vec2 jump) {
 }
 /** Which stone of the photograph lies here: each course of bricks and each board slides on its own,
  * each slab and tile is taken from another place. Loose stuff and arches stay. */
-vec2 photoJump(vec2 to, vec2 jump) {
+vec2 photoJump(int layer, vec2 to, vec2 jump) {
 	if (max(jump.x, jump.y) < 0.01 || max(jump.x, jump.y) >= 1.0) return vec2(0.0);
 	if (jump.x < 0.01) return photoShift(vec2(floor(to.y / jump.y), 3.0), jump);
 	if (jump.y < 0.01) return photoShift(vec2(floor(to.x / jump.x), 3.0), jump);
-	vec2 cell = vec2(jump.x, jump.y * 0.5);
-	float row = floor(to.y / cell.y);
-	return photoShift(vec2(floor(to.x / cell.x + 0.5 - 0.5 * mod(row, 2.0)), row), jump);
+	vec2 p = to / vec2(jump.x, jump.y * 0.5);
+	float row = floor(p.y), col = p.x + 0.5 - 0.5 * mod(row, 2.0), corner = photoRound[layer];
+	// Beside the round end of a tile the one below shows, which belongs to the next row.
+	if (corner > 0.0 && fract(p.y) > 0.96 - corner * pow(abs(2.0 * fract(col) - 1.0), 2.4)) {
+		row += 1.0;
+		col = p.x + 0.5 - 0.5 * mod(row, 2.0);
+	}
+	return photoShift(vec2(floor(col), row), jump);
 }
 CityPhoto cityPhoto(int layer, vec2 at, vec2 jump) {
 	float l = float(layer);
 	vec4 mean = uMean[layer];
 	vec2 to = vec2(at.x, -at.y), dx = dFdx(to), dy = dFdy(to);
-	vec2 shift = photoJump(to, jump), other = vec2(0.0);
+	vec2 shift = photoJump(layer, to, jump), other = vec2(0.0);
 	float w = 0.0;
 	if (max(jump.x, jump.y) < 0.01) {
 		float patches = photoNoise(to * 0.9 + 31.7) * 7.0 + photoNoise(to * 4.0) * 0.35;
@@ -112,7 +119,7 @@ vec2 cityDeep(int layer, vec2 at, float metres, vec2 jump, vec3 normal, vec3 eye
 	vec2 p = at;
 	for (int i = 0; i < 12; i++) {
 		vec2 uv = vec2(p.x, -p.y) / metres;
-		uv += photoJump(uv, jump);
+		uv += photoJump(layer, uv, jump);
 		float ground = 1.0 - dot(uDepthIn, textureGrad(uDepth, vec3(uv, float(layer)),
 			vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)));
 		float gone = float(i) / 12.0;

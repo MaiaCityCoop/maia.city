@@ -5,7 +5,7 @@ import { Mould, type V2, type V3 } from './mould';
 export const MUG = { high: 0.19, r: 0.052, wall: 0.006 } as const;
 export const HALF = { high: 0.235, r: 0.037, wall: 0.003 } as const;
 
-const AMBER: V3 = [0.42, 0.4, 0.02];
+const AMBER: V3 = [0.5, 0.235, 0.02];
 const FOAM: V3 = [0.95, 0.91, 0.82];
 
 /** Beer and its foam, drawn for a full glass; an emptier one is the same, pressed flat. */

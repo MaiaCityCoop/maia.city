@@ -1,56 +1,36 @@
 // What everyone wears and carries: from a person's seed and the season to colours and pieces.
+import type { Build } from './build';
+import * as dye from './colours';
 import type { Person } from './crowd';
 import type { Library } from './library';
-import { armsOf, type Cut, type Legwear, legsOf, trunkOf } from './models/body';
-import * as carry from './models/carry';
-import { hairOf, headOf, type Hair } from './models/head';
-import { shade } from './models/shade';
-import { smallArms, smallHair, smallHead, smallLegs, smallTrunk } from './models/small';
-import type { Shape } from './models/shape';
+import type { Cut, Legwear } from './models/body';
+import { FACES_OF, type Hair } from './models/head';
+import { SHORT_OF } from './models/styles';
 import { hold } from './motion/clips';
+import { MODELS, type Model } from './pieces';
 import { between, chance, pick, weigh } from './random';
 
 type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
-/** Every model three times in a row: for a few steps away, for a street's width, and beyond. */
+/**
+ * Every model three times in a row: for a few steps away, for a street's width, and beyond. Those
+ * one may stand right before have a fourth, which `closest` finds.
+ */
 export class Wardrobe {
 	private ids = new Map<string, number>();
+	private near = new Map<number, number>();
 	constructor(private library: Library) {
-		const all = (name: string, make: (fine: boolean) => Shape, small?: () => Shape) => {
-			this.ids.set(name, library.add(make(true)));
-			const plain = library.add(make(false));
-			// What has no model of its own for the distance keeps the plain one.
-			if (small) library.add(small());
-			else library.pieces.push(library.pieces[plain]!);
-		};
-		for (const cut of ['jacket', 'shirt', 'coat', 'dress', 'puffer'] as Cut[])
-			all(
-				cut,
-				(f) => trunkOf(cut, f),
-				() => smallTrunk(cut)
-			);
-		for (const wear of ['trousers', 'shorts', 'tights', 'bare'] as Legwear[])
-			all(
-				wear,
-				(f) => legsOf(wear, f),
-				() => smallLegs(wear)
-			);
-		for (const cut of ['long', 'thick', 'short'] as const)
-			all(
-				cut,
-				(f) => armsOf(cut, f),
-				() => smallArms(cut)
-			);
-		all('head', headOf, smallHead);
-		for (const h of ['short', 'long', 'bun', 'fringe', 'beanie', 'cap', 'hood', 'sunhat'] as Hair[])
-			all(
-				`hair-${h}`,
-				(f) => hairOf(h, f),
-				() => smallHair(h)
-			);
-		for (const [name, make] of Object.entries(carry)) all(name, make);
-		for (const name of ['shade', 'shade-skirt'])
-			this.ids.set(name, library.add(shade(name !== 'shade')));
+		for (const model of MODELS) this.add(model);
+	}
+	private add({ name, make, small, closest }: Model): void {
+		const { library } = this;
+		const fine = library.add(make(true));
+		this.ids.set(name, fine);
+		const plain = library.add(make(false));
+		// What has no model of its own for the distance keeps the plain one.
+		if (small) library.add(small());
+		else library.pieces.push(library.pieces[plain]!);
+		if (closest) this.near.set(fine, library.add(make('closest')));
 	}
 	/** The fine model's piece; the plain and the small one are the next two. */
 	id(name: string): number {
@@ -58,10 +38,29 @@ export class Wardrobe {
 		if (id === undefined) throw new Error(`nobody made a ${name}`);
 		return id;
 	}
+	/** The piece as this one person wears it: their own face, their hair, a woman's cut. */
+	worn(look: Look, name: string): number {
+		const own =
+			name === 'head'
+				? `head-${look.face ?? 0}`
+				: name.startsWith('hair-')
+					? `${name}-${look.style ?? 0}`
+					: look.woman
+						? `${name}-w`
+						: name;
+		return this.ids.get(own) ?? this.id(name);
+	}
+	/** Per piece the one for whoever stands within arm's reach, or 0. */
+	closest(): Uint16Array {
+		const out = new Uint16Array(this.library.pieces.length);
+		for (const [fine, near] of this.near) out[fine] = near;
+		return out;
+	}
 	/** Pieces that throw no shadow of their own: a plain body does it for all of them. */
 	small(): Uint8Array {
 		const out = new Uint8Array(this.library.pieces.length);
-		const whole = /^(dog|backpack|shopping|suitcase|pram|wheelchair|umbrella|hair-sunhat)$/;
+		const whole =
+			/^(dog|backpack|backpack-w|shopping|suitcase|pram|wheelchair|umbrella|hair-sunhat.*)$/;
 		for (const [name, id] of this.ids) out[id] = whole.test(name) ? 0 : 1;
 		return out;
 	}
@@ -69,33 +68,6 @@ export class Wardrobe {
 		return this.library.pieces.length;
 	}
 }
-
-const SKIN = [0xf0cdb4, 0xe8bfa3, 0xe3b594, 0xd9a681, 0xc68e68, 0xa8714c, 0x7d5136, 0x553624];
-const HAIR = [0x2a211b, 0x3b2a1e, 0x54392a, 0x6d4c33, 0x8a6843, 0xa98556, 0x18161a, 0x6e3820];
-const GREY = [0x6f6c68, 0x8a8782, 0xa8a49d];
-const DARK = [0x1d1f24, 0x22252d, 0x2a3040, 0x35373b, 0x26332c, 0x3d2b28, 0x1a1a1c];
-const COATS = [...DARK, 0x8a6a45, 0xa08e72, 0x4a5340, 0x5b2630, 0x6f7278, 0x31465e, 0xb8ab95];
-const PUFFERS = [...DARK, 0x6b2a2a, 0x3c5a49, 0x9aa1a8, 0x2f4d7a, 0xb0793a, 0xd0ccc4];
-const TOPS = [
-	0xe9e7e1, 0xdfe5ea, 0x9fb4c9, 0x22252d, 0x4b5158, 0xc9b49a, 0x7d8f7a, 0xa34a42, 0x355073,
-	0xd9c26a, 0xc98f86, 0xf2f0ea, 0x6d7f93, 0x50614c
-];
-const SHIRTS = [0xe9e7e1, 0xdfe5ea, 0xf2f0ea, 0x9fb4c9, 0x22252d, 0x4b5158, 0x355073, 0x7d8f7a];
-/** What shows where a jacket is open once it is cold: scarves and rollnecks. */
-const WARM = [
-	0xe6e1d6, 0x22252d, 0x5b2630, 0x4b5158, 0x31465e, 0x8b8a88, 0x7a5636, 0x1b1c20, 0xb0322b
-];
-const DRESSES = [
-	0x2c3350, 0xa8433f, 0xe3dccd, 0x5d7a68, 0xc58a6a, 0x22252d, 0x8aa3bd, 0xd8a3a0, 0xb9a04e
-];
-const TROUSERS = [
-	0x2b3546, 0x3a4a63, 0x566b88, 0x1f2126, 0x26282d, 0x8c7a5f, 0xb5a588, 0x4a4b4d, 0x7b8894, 0x39362f
-];
-const SHOES = [0x1b1a1a, 0x2c2420, 0x6b4a30, 0xd9d7d2, 0xe8e6e1, 0x3b3d42, 0x8b8a88];
-const BAGS = [0x1c1c1f, 0x3a2a20, 0x7a5636, 0x2c3a4d, 0x4c5a45, 0x6b6e73, 0x8a2f2f, 0xb7a78a];
-const BRIGHT = [
-	0xb0322b, 0x1f3f73, 0x1b1c20, 0x1b1c20, 0x2c5c48, 0xc99a2e, 0x6e7378, 0xd8d3c8, 0x7a3f64, 0x23262e
-];
 
 export type Look = {
 	/** Height as a share of 1.76 m, breadth, and the head's own share. */
@@ -113,6 +85,11 @@ export type Look = {
 	shade: 'shade' | 'shade-skirt' | null;
 	/** Which far picture stands for them. */
 	picture: string;
+	/** Shoulders, belly and stoop; which face, which way of doing their hair, a woman's cuts. */
+	build?: Build;
+	face?: number;
+	style?: number;
+	woman?: boolean;
 };
 
 type Style = { cut: Cut; arms: string; legs: Legwear; hair: Hair };
@@ -156,10 +133,11 @@ function styleOf(season: Season, woman: boolean, r: (n: number) => number): Styl
 		return { cut, arms: 'thick', legs: 'trousers', hair: warm };
 	}
 	if (season === 'summer') {
-		const shade = r(12) < 0.1 ? (woman ? 'sunhat' : 'cap') : hair;
-		if (woman && r(11) < 0.36) return { cut: 'dress', arms: 'short', legs: 'bare', hair: shade };
-		const legs = r(13) < (woman ? 0.3 : 0.42) ? 'shorts' : 'trousers';
-		const long = r(14) < 0.16;
+		const shade = r(12) < 0.08 ? (woman ? 'sunhat' : 'cap') : hair;
+		if (r(11) > 0.93) return { cut: 'jacket', arms: 'long', legs: 'trousers', hair: shade };
+		if (woman && r(11) < 0.27) return { cut: 'dress', arms: 'short', legs: 'bare', hair: shade };
+		const legs = r(13) < (woman ? 0.2 : 0.36) ? 'shorts' : 'trousers';
+		const long = r(14) < 0.2;
 		return { cut: 'shirt', arms: long ? 'long' : 'short', legs, hair: shade };
 	}
 	if (woman && r(11) < 0.12) return { cut: 'dress', arms: 'long', legs: 'tights', hair };
@@ -175,12 +153,12 @@ function styleOf(season: Season, woman: boolean, r: (n: number) => number): Styl
 	return { cut, arms: cut === 'puffer' ? 'thick' : 'long', legs: 'trousers', hair };
 }
 
-const HEAVY: Record<Cut, readonly number[]> = {
-	jacket: COATS,
-	coat: COATS,
-	puffer: PUFFERS,
-	shirt: TOPS,
-	dress: DRESSES
+const HEAVY = {
+	jacket: dye.COATS,
+	coat: dye.COATS,
+	puffer: dye.PUFFERS,
+	shirt: dye.TOPS,
+	dress: dye.DRESSES
 };
 
 /** What goes along: bags, a phone, a case, a camera. */
@@ -228,42 +206,72 @@ function dogLook(r: (n: number) => number): Look {
 	};
 }
 
+/** Height, breadth and what the years do to a body. */
+function bodyOf(r: (n: number) => number, woman: boolean, child: boolean, age: number) {
+	const old = age > 0.84 && !child;
+	const middle = age > 0.45 && !child;
+	const height = child
+		? between(1.02, 1.5, r(4))
+		: (woman ? 1.665 : 1.795) + (r(4) + r(5) - 1) * 0.125 - (old ? 0.03 : 0);
+	const heavy = r(6) ** (middle ? 1.1 : 2.2);
+	const build: Build = child
+		? { shoulders: -2, belly: 1, stoop: 0 }
+		: {
+				shoulders: woman ? between(-3, 0, r(21)) : between(-1, 2.4, r(21)),
+				belly: heavy * (woman ? 3.4 : 6.5) * (middle ? 1 : 0.6),
+				stoop: old ? between(1.5, 5, r(22)) : between(0, 1.6, r(22))
+			};
+	const girth = child ? 0.98 : woman ? between(0.93, 1.17, heavy) : between(0.94, 1.16, heavy);
+	const head = child ? between(1.32, 1.12, (height - 1.02) / 0.48) : between(0.98, 1.04, r(23));
+	return { height, build, girth, head, old };
+}
+
 export function lookOf(p: Person, season: Season): Look {
 	const r = (n: number) => chance(p.seed, 40 + n);
 	if (p.kind === 'dog') return dogLook(r);
 	const woman = r(1) < 0.52;
 	const child = p.kind === 'child';
-	const style = styleOf(season, woman, r);
-	if (child && style.cut === 'coat') style.cut = 'jacket';
-	const age = r(2);
-	const hair = pick(age > 0.87 && !child ? GREY : HAIR, r(3));
-	const height = child
-		? between(1.05, 1.5, r(4))
-		: (woman ? 1.66 : 1.79) + (r(4) + r(5) - 1) * 0.13;
+	const clothes = styleOf(season, woman, r);
+	if (child && clothes.cut === 'coat') clothes.cut = 'jacket';
+	if (child && clothes.cut === 'dress' && r(24) < 0.5) clothes.cut = 'shirt';
+	const { height, build, girth, head, old } = bodyOf(r, woman, child, r(2));
+	const skin = dye.skinOf(p.seed, 47);
+	const dark = (skin >> 8) % 256 < 120;
+	const [short, faces] = child
+		? [SHORT_OF.child, FACES_OF.child]
+		: woman
+			? [SHORT_OF.woman, old ? FACES_OF.oldWoman : FACES_OF.woman]
+			: old
+				? [SHORT_OF.oldMan, FACES_OF.oldMan]
+				: [SHORT_OF.man, FACES_OF.man];
+	const top = dye.dyed(HEAVY[clothes.cut], p.seed, 48);
 	const look: Look = {
-		scale: height / 1.77,
-		girth: (woman ? 0.92 : 1) * between(0.94, 1.14, r(6) ** 1.6) * (child ? 0.96 : 1),
-		head: child ? between(1.3, 1.12, (height - 1.05) / 0.45) : woman ? 1.03 : 1,
+		...{ scale: height / 1.77, girth, head, build, woman: woman && !child },
+		face: pick<number>(faces, r(25)),
+		style: clothes.hair === 'short' ? pick<number>(short, r(26)) : Math.floor(r(26) * 4),
 		colours: [
-			pick(SKIN, r(7) ** 1.7),
-			hair,
-			pick(HEAVY[style.cut], r(8)),
-			style.legs === 'tights' ? pick(DARK, r(9)) : pick(TROUSERS, r(9)),
-			pick(SHOES, r(16)),
-			pick(season === 'winter' ? WARM : SHIRTS, r(17)),
-			pick(BAGS, r(18)),
-			pick(BRIGHT, r(19))
+			skin,
+			dye.hairColour(p.seed, 43, old || (!child && r(2) > 0.72 && r(27) < 0.4), dark),
+			top,
+			dye.dyed(clothes.legs === 'tights' ? dye.PUFFERS : dye.TROUSERS, p.seed, 49),
+			dye.dyed(dye.SHOES, p.seed, 56),
+			dye.dyed(season === 'winter' ? dye.WARM : dye.SHIRTS, p.seed, 57),
+			dye.dyed(dye.BAGS, p.seed, 58),
+			dye.dyed(dye.EXTRAS, p.seed, 59)
 		],
-		pieces: [style.cut, style.legs, style.arms, 'head', `hair-${style.hair}`],
+		pieces: [clothes.cut, clothes.legs, clothes.arms, 'head', `hair-${clothes.hair}`],
 		umbrella: child || p.seated ? 9 : 0.08 + r(20) * (p.kind === 'adult' ? 0.75 : 1.4),
 		right: -1,
 		left: -1,
-		shade: style.cut === 'dress' || style.cut === 'coat' ? 'shade-skirt' : 'shade',
+		shade: clothes.cut === 'dress' || clothes.cut === 'coat' ? 'shade-skirt' : 'shade',
 		picture: ''
 	};
+	const sees = r(28);
+	if (!child && sees < (season === 'summer' ? 0.2 : 0.06)) look.pieces.push('sunglasses');
+	else if (!child && sees > (old ? 0.45 : 0.78)) look.pieces.push('glasses');
 	if (p.kind === 'pram' || p.kind === 'wheelchair') look.pieces.push(p.kind);
 	belongings(p, r, look);
-	look.picture = pictureOf(p, style);
+	look.picture = pictureOf(p, clothes);
 	return look;
 }
 

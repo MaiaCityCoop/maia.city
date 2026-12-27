@@ -55,13 +55,14 @@ void main() {
 		across = normalize(cross(vec3(0.0, 1.0, 0.0), off));
 		along = normalize(cross(off, across));
 	} else {
-		float size = 0.0011 + 0.0015 * own;
+		// Half a drop's width, and half of how far it falls while a shutter is open for a sixtieth.
+		float size = 0.0006 + 0.0008 * own;
 		wide = max(size, pixel * 0.6);
-		tall = 0.07 + 0.15 * own;
-		vShow = min(size / wide * 1.5, 1.0) * 0.5;
+		tall = 0.045 + 0.05 * own;
+		vShow = min(size / wide * 1.9, 1.0) * 0.42;
 	}
 	off += across * position.x * wide + along * position.y * tall;
-	vShow *= smoothstep(0.35, 1.4, away) * (1.0 - smoothstep(box * 0.36, box * 0.5, away));
+	vShow *= smoothstep(uSnowing > 0.5 ? 0.35 : 0.7, uSnowing > 0.5 ? 1.4 : 2.6, away) * (1.0 - smoothstep(box * 0.36, box * 0.5, away));
 	vSide = position.xy;
 	vAway = away;
 	gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * off, 1.0);

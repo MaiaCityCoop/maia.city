@@ -2,17 +2,22 @@
 // it, and the black terrace that hangs over the river. Outlines are the map's, everything else is
 // read from a photograph of May 2025. The banners of that year are left out.
 import type { Clay, V2, V3 } from '../../landmarks/kit/clay';
-import { wall } from '../../landmarks/kit/openings';
+import { lamplit, type Opening, wall } from '../../landmarks/kit/openings';
 import { box, cap, moulding, outward } from '../../landmarks/kit/shapes';
 import { DARK, dim, PANES, skin } from '../../landmarks/kit/skins';
-import { type Face, house, type Rect, walls, ringOf } from './kit';
+import { type Face, house, lid, type Rect, ringOf, walls } from './kit';
 
 const STONE = skin('plaster', 0xcbc5b6);
 const SMOOTH = skin('plain', 0xcfc9ba);
 const SLATE = skin('tiles', 0x3a3b3e);
 const IRON = skin('plain', 0x2b2d30);
-const GLASS = skin('plain', 0xb4c6c6);
+/** The bands around the glass, brushed steel. */
+const BAND = skin('plain', 0x80868a);
+const GLASS = skin('plain', 0xc6d0cb);
 const FOOT = -3;
+
+/** Panes so tall and so far back that by day they are only dark. */
+const SHADE = dim(DARK, 2.2);
 
 /** The street here lies this much below the museum's own floor, by the terrain. */
 const GROUND = -1.25;
@@ -26,7 +31,7 @@ export function pillared(c: Clay): void {
 		stone: STONE,
 		trim: SMOOTH,
 		every: 4.25,
-		fill: { glass: dim(PANES, 0.55), lights: 2, bars: [0.34, 0.67], deep: 0.9 },
+		fill: { glass: SHADE, lights: 2, bars: [0.34, 0.67], frame: IRON, deep: 0.9 },
 		rows: [{ y: -0.9, w: 2.6, h: 12, head: 'flat' }],
 		leave: [0]
 	};
@@ -39,7 +44,27 @@ export function pillared(c: Clay): void {
 			...{ w: 2.6, h: 12, head: 'flat' as const }
 		}));
 		wall(c, [0, FOOT, long, eaves], holes, STONE, tall.fill);
+		if (c.detail) for (const o of holes) for (let k = 0; k < 3; k++) sheetOfGlass(c, o, k);
 	});
+}
+
+/** One tier of plate glass: one clear corner of the picture of a window, without its bars. */
+function sheetOfGlass(c: Clay, o: Opening, tier: number): void {
+	const [y0, y1] = [o.y + (o.h * tier) / 3, o.y + (o.h * (tier + 1)) / 3];
+	const [l, r, z] = [o.x - o.w / 2, o.x + o.w / 2, -0.87];
+	const at: V3[] = [
+		[l, y0, z],
+		[r, y0, z],
+		[r, y1, z],
+		[l, y1, z]
+	];
+	const uv: V2[] = [
+		[0.22, 0.4],
+		[0.44, 0.4],
+		[0.44, 0.66],
+		[0.22, 0.66]
+	];
+	c.flat(at, lamplit(c, dim(PANES, 0.7), { ...o, y: y0 }), { uv });
 }
 
 /** The entrance's outline, corner by corner as the map has it, with its two round ends. */
@@ -116,12 +141,12 @@ export function pavilion(c: Clay): void {
 			[
 				[0, 0],
 				[0.14, 0.02],
-				[0.14, 0.34],
-				[0, 0.36]
+				[0.14, 0.26],
+				[0, 0.28]
 			],
-			IRON
+			BAND
 		);
-	cap(c, RING, BANDS[3] + 0.2, skin('plain', 0x55585a));
+	lid(c, RING, BANDS[3] + 0.2, skin('plain', 0x55585a));
 	// The way in: a dark recess in the lowest band of the south side.
 	c.along([-57.2, 197.9], [-54.6, 197.3], 0, (w) =>
 		box(c, [w / 2, GROUND, 0.1], [w, 3.1, 0.3], dim(PANES, 0.35), 'n down')

@@ -2,9 +2,9 @@
 // kept and brought back with a single copy.
 
 /** Moving cars and bicycles at the busiest hour, buses among them, and trams. */
-export const CARS = 520;
+export const CARS = 640;
 export const BUSES = 14;
-export const BIKES = 96;
+export const BIKES = 160;
 export const VEHICLES = CARS + BUSES + BIKES;
 export const TRAMS = 16;
 

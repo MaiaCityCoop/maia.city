@@ -20,7 +20,9 @@ const sees = (look: string): boolean => {
 	const [x = 0, z = 0, zoom = 0.5] = (look.split(':')[1] ?? '').split(',').map(Number);
 	return zoom > 0.4 || Math.hypot(x - LAKE[0], z - LAKE[1]) < 1600;
 };
-const stage = await openStage(Number(wide), { lake: looks.some(sees) });
+const wanted = new Set(looks.flatMap((l) => (l.split(':')[5] || ALL).split(',')));
+const unseen = (ALL.split(',') as Layer[]).filter((layer) => !wanted.has(layer));
+const stage = await openStage(Number(wide), { lake: looks.some(sees), unseen });
 for (const item of looks) {
 	const [name, at, hour, season, weather, layers, second] = item.split(':');
 	const [x = 0, z = 0, zoom = 0.5, yaw = 0, tilt = 0] = (at ?? '').split(',').map(Number);

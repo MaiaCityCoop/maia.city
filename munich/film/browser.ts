@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { DATA } from '../versions';
 import type { stage } from './stage';
-import type { Shot } from './types';
+import type { Layer, Shot } from './types';
 
 type Stage = { stage: typeof stage };
 type Door = typeof stage;
@@ -34,8 +34,13 @@ async function serve(width: number, height: number) {
 	});
 }
 
-/** `lake` false leaves the lake and all that lives on it unbuilt: a quarter of the wait. */
-export async function openStage(width: number, { lake = true } = {}) {
+type Needs = { lake?: boolean; unseen?: readonly Layer[] };
+
+/**
+ * `lake` false leaves the lake and all that lives on it unbuilt: a quarter of the wait. `unseen`
+ * names the layers no picture will show; they are not built either.
+ */
+export async function openStage(width: number, { lake = true, unseen = [] }: Needs = {}) {
 	const height = Math.round((width * 9) / 16);
 	const server = await serve(width, height);
 	// A cloud session brings its own Chromium; anywhere else Playwright's is used.
@@ -55,7 +60,8 @@ export async function openStage(width: number, { lake = true } = {}) {
 	if (lake) names.push('lake');
 	const files = {
 		...Object.fromEntries(names.map((f) => [f, `/assets/${f}.bin`])),
-		kept: Object.fromEntries(DATA.map((d) => [d, `/versions/data/${d}.bin`]))
+		kept: Object.fromEntries(DATA.map((d) => [d, `/versions/data/${d}.bin`])),
+		unseen
 	};
 	await tab.evaluate(([f, w, h]) => (globalThis as unknown as Stage).stage.open(f, w, h), [
 		files as unknown as Parameters<Door['open']>[0],

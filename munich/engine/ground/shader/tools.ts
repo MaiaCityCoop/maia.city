@@ -3,8 +3,18 @@ import { CORE } from '../../../city/geo';
 import { FIELD, type Kind, kindOf, LANE_STEPS, LAYERS } from '../kinds';
 import { WEAR_TILE } from '../pictures';
 
-/** The slabs' courses and their middle length on squares, and both sides of a pavement's slab. */
-export const SLAB = { courses: [0.6, 0.4, 0.5], long: 0.95, pavement: [0.4, 0.6] } as const;
+/**
+ * The slabs of the shopping streets: their courses and middle length, after how many turns of the
+ * three courses one is dark, how far from the walls the channel of small setts runs; and both
+ * sides of a pavement's slab.
+ */
+export const SLAB = {
+	courses: [0.42, 0.4, 0.4],
+	long: 0.58,
+	band: 4,
+	channel: 3.5,
+	pavement: [0.4, 0.6]
+} as const;
 export const SLAB_GLSL = {
 	square: `vec3(${SLAB.courses.join(', ')}), ${SLAB.long}`,
 	pavement: `vec3(${SLAB.pavement[0]}), ${SLAB.pavement[1]}`
@@ -62,7 +72,7 @@ vec3 wave(vec2 p) {
 float joint(float off, float wide, float px) {
 	return clamp((wide * 0.5 - abs(off)) / max(px, 1e-4) + 0.5, 0.0, 1.0) * min(1.0, wide / max(px, 1e-4));
 }
-struct Slab { float joint; float own; vec2 lean; };
+struct Slab { float joint; float own; float row; vec2 lean; };
 /** Slabs in courses of three widths, each slab with its own length; uv in metres. */
 Slab slabs(vec2 uv, vec2 px, vec3 courses, float size, float gap) {
 	float all = courses.x + courses.y + courses.z;
@@ -82,6 +92,7 @@ Slab slabs(vec2 uv, vec2 px, vec3 courses, float size, float gap) {
 	float dv = min(v, tall - v);
 	Slab s;
 	s.own = grain(vec2(col * 1.7, row * 3.1));
+	s.row = row;
 	float calm = smoothstep(0.7, 0.2, max(px.x / size, px.y / tall));
 	s.joint = mix(gap / size + gap / tall, max(joint(du, gap, px.x), joint(dv, gap, px.y)), calm);
 	s.own = mix(0.5, s.own, calm);

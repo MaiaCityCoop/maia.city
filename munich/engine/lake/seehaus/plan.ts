@@ -187,7 +187,7 @@ export type Seat = {
 /** Parties, not single guests: two to seven who came together and sit facing each other. */
 function party(t: TableSet, table: number): Seat[] {
 	const small = t.zone === 'terrace';
-	const size = 2 + Math.floor(chance(t.seed, 11) ** 1.35 * (small ? 3 : 6));
+	const size = 2 + Math.floor(chance(t.seed, 11) ** 1.5 * (small ? 3 : 6));
 	const [slots, step] = small ? [2, 0.62] : [4, 0.54];
 	const from = chance(t.seed, 12) < 0.5 ? 0 : slots - 1;
 	const out: Seat[] = [];

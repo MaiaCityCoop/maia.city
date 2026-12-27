@@ -29,6 +29,8 @@ export type Sitting = {
 	scale: number;
 	girth: number;
 	head: number;
+	/** Shoulders broader than ordinary ones, as a share. */
+	shoulders: number;
 };
 const grip = (): Grip => ({ x: 0, y: 0, z: 0, ux: 1, uy: 0, uz: 0 });
 export const newSitting = (): Sitting => ({
@@ -44,7 +46,7 @@ export const newSitting = (): Sitting => ({
 		turn: 0,
 		tilt: 0
 	},
-	...{ scale: 1, girth: 1, head: 1 }
+	...{ scale: 1, girth: 1, head: 1, shoulders: 0 }
 });
 
 /** Numbers of one body: fifteen bones, each three rows of four. */
@@ -77,16 +79,8 @@ function turned(out: M, p: M, x: number, y: number, z: number): void {
 			out[c * 3 + r] = p[r]! * l[c * 3]! + p[3 + r]! * l[c * 3 + 1]! + p[6 + r]! * l[c * 3 + 2]!;
 }
 /** out = from + m * (a - b) * scale. */
-function carried(
-	out: M,
-	from: M,
-	m: M,
-	a: readonly number[],
-	b: readonly number[],
-	s: number,
-	g = 1
-) {
-	const [x, y, z] = [(a[0]! - b[0]!) * s * g, (a[1]! - b[1]!) * s, (a[2]! - b[2]!) * s * g];
+function carried(out: M, from: M, m: M, a: readonly number[], b: readonly number[], s: number) {
+	const [x, y, z] = [(a[0]! - b[0]!) * s, (a[1]! - b[1]!) * s, (a[2]! - b[2]!) * s];
 	for (let r = 0; r < 3; r++) out[r] = from[r]! + m[r]! * x + m[3 + r]! * y + m[6 + r]! * z;
 }
 const unit = (v: M): number => {
@@ -105,12 +99,11 @@ function write(
 	m: M,
 	p: M,
 	j: readonly number[],
-	s: number,
-	g = 1
+	s: number
 ) {
 	const o = at + bone * 12;
 	for (let r = 0; r < 3; r++) {
-		const [a, b, c] = [m[r]! * s * g, m[3 + r]! * s, m[6 + r]! * s * g];
+		const [a, b, c] = [m[r]! * s, m[3 + r]! * s, m[6 + r]! * s];
 		out[o + r * 4] = a;
 		out[o + r * 4 + 1] = b;
 		out[o + r * 4 + 2] = c;
@@ -171,20 +164,36 @@ function bend(
 }
 
 const ARMS = [
-	[B.upperL, B.foreL, B.handL, JOINT.upperL, JOINT.foreL, JOINT.handL],
-	[B.upperR, B.foreR, B.handR, JOINT.upperR, JOINT.foreR, JOINT.handR]
+	[B.upperL, B.foreL, B.handL, [JOINT.upperL, JOINT.foreL, JOINT.handL]],
+	[B.upperR, B.foreR, B.handR, [JOINT.upperR, JOINT.foreR, JOINT.handR]]
 ] as const;
 const LEGS = [
-	[B.thighL, B.shinL, B.footL, JOINT.thighL, JOINT.shinL, JOINT.footL],
-	[B.thighR, B.shinR, B.footR, JOINT.thighR, JOINT.shinR, JOINT.footR]
+	[B.thighL, B.shinL, B.footL, [JOINT.thighL, JOINT.shinL, JOINT.footL]],
+	[B.thighR, B.shinR, B.footR, [JOINT.thighR, JOINT.shinR, JOINT.footR]]
 ] as const;
+
+/** How far the arms of broad people hang further out; the shader moves the sleeves as much. */
+export const broader = ({ girth, shoulders }: { girth: number; shoulders: number }): number =>
+	JOINT.upperR[0]! * (girth * (1 + shoulders) - 1);
+
+const own = [v3(), v3(), v3()] as unknown as [number[], number[], number[]];
+/** The three joints of a limb as this body has them. */
+function joints(limb: readonly (readonly number[])[], out: number, wide: number) {
+	for (let k = 0; k < 3; k++) {
+		own[k]![0] = limb[k]![0]! * wide + out;
+		own[k]![1] = limb[k]![1]!;
+		own[k]![2] = limb[k]![2]! * wide;
+	}
+	return own;
+}
 
 /** An arm: the fist closes around its bar, the elbow hangs down and outwards. */
 function arm(out: Float32Array, at: number, p: Sitting, i: 0 | 1, root: M): void {
-	const [upper, fore, hand, j0, j1, j2] = ARMS[i];
+	const [upper, fore, hand, rest] = ARMS[i];
 	const g = p.hands[i];
 	const side = i ? 1 : -1;
-	carried(pRoot, pChest, chest, j0, JOINT.chest, p.scale, p.girth);
+	const [j0, j1, j2] = joints(rest, side * broader(p), 1);
+	carried(pRoot, pChest, chest, j0, JOINT.chest, p.scale);
 	const l = Math.hypot(g.ux, g.uy, g.uz) || 1;
 	const [ux, uy, uz] = [g.ux / l, g.uy / l, g.uz / l];
 	// The back of the hand looks to the elbow, hardly raised at the wrist.
@@ -215,9 +224,10 @@ function arm(out: Float32Array, at: number, p: Sitting, i: 0 | 1, root: M): void
 }
 
 function leg(out: Float32Array, at: number, p: Sitting, i: 0 | 1, root: M): void {
-	const [thigh, shin, foot, j0, j1, j2] = LEGS[i];
+	const [thigh, shin, foot, rest] = LEGS[i];
 	const side = i ? 1 : -1;
-	carried(pRoot, pHips, hips, j0, JOINT.hips, p.scale, p.girth);
+	const [j0, j1, j2] = joints(rest, 0, p.girth);
+	carried(pRoot, pHips, hips, j0, JOINT.hips, p.scale);
 	for (let r = 0; r < 3; r++) {
 		aim[r] = p.feet[i][r]!;
 		pole[r] = root[r]! * side * p.knees + (r === 1 ? 1 : 0) - root[6 + r]! * 0.7;
@@ -227,25 +237,26 @@ function leg(out: Float32Array, at: number, p: Sitting, i: 0 | 1, root: M): void
 	write(out, at, foot, neck, pEnd, j2, p.scale);
 }
 
+const EYES = [0, 1.655, -0.075];
 const root = m9();
 /** Writes all bones of a body into `out` from `at` on; the eyes' place comes back in `eyes`. */
 export function settle(p: Sitting, out: Float32Array, at: number, eyes?: M): void {
 	const [c, s] = [Math.cos(p.face), Math.sin(p.face)];
 	root.set([c, 0, -s, 0, 1, 0, s, 0, c]);
-	const { scale, girth } = p;
+	const { scale } = p;
 	pHips[0] = p.x;
 	pHips[1] = p.y;
 	pHips[2] = p.z;
 	turned(hips, root, -p.lean * 0.4, 0, -p.aside * 0.4);
-	write(out, at, B.hips, hips, pHips, JOINT.hips, scale, girth);
-	carried(pChest, pHips, hips, JOINT.chest, JOINT.hips, scale, girth);
+	write(out, at, B.hips, hips, pHips, JOINT.hips, scale);
+	carried(pChest, pHips, hips, JOINT.chest, JOINT.hips, scale);
 	turned(chest, hips, -p.lean * 0.6, -p.twist, -p.aside * 0.6);
-	write(out, at, B.chest, chest, pChest, JOINT.chest, scale, girth);
-	carried(pHead, pChest, chest, JOINT.head, JOINT.chest, scale, girth);
+	write(out, at, B.chest, chest, pChest, JOINT.chest, scale);
+	carried(pHead, pChest, chest, JOINT.head, JOINT.chest, scale);
 	// The head stays nearly level while the back swings.
 	turned(neck, chest, p.lean * 0.72 + p.tilt, -p.turn, p.aside * 0.6);
-	write(out, at, B.head, neck, pHead, JOINT.head, scale * p.head);
-	if (eyes) carried(eyes, pHead, neck, [0, 1.655, -0.075], JOINT.head, scale * p.head);
+	write(out, at, B.head, neck, pHead, JOINT.head, scale);
+	if (eyes) carried(eyes, pHead, neck, EYES, JOINT.head, scale * p.head);
 	for (const i of [0, 1] as const) arm(out, at, p, i, root);
 	for (const i of [0, 1] as const) leg(out, at, p, i, root);
 }

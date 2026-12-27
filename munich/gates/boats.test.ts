@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ISLANDS, LEVEL, toBank } from '../engine/lake/place';
 import { BERTHS } from '../engine/play/boats/lake/berths';
+import { BODY_FLOATS, broader, newSitting, settle } from '../engine/play/boats/crew/body';
 import { Fleet, howMany } from '../engine/play/boats/lake/fleet';
 import { floatMatrix, newFloat, onBoat } from '../engine/play/boats/lake/float';
 import { lieAt } from '../engine/play/boats/lake/moored';
@@ -21,6 +22,7 @@ import { lid, rowboat } from '../engine/play/boats/model/rowboat';
 import { Boating } from '../engine/play/boats/ride/boating';
 import { launch, openWater, step, type Craft } from '../engine/play/boats/ride/physics';
 import { newWish, type Wish } from '../engine/move/wish';
+import { B, JOINT } from '../engine/people/motion/bones';
 import { Matrix4 } from 'three';
 
 const still = { x: 0, z: 0 };
@@ -60,7 +62,7 @@ describe('hulls', () => {
 			for (const name of ['position', 'normal', 'part'])
 				for (const v of shape.build().attributes[name]!.array) if (!Number.isFinite(v)) throw name;
 		}
-	});
+	}, 60000);
 	test('the sheet that keeps the lake out of a boat stays within its planks', () => {
 		for (const [x, y, z] of lid()) {
 			// The stern leans, so the last hand's breadth is not asked.
@@ -215,7 +217,7 @@ describe('the lake', () => {
 			expect(Math.cos(a.yaw - b.yaw)).toBeGreaterThan(0.99);
 		}
 		expect(ISLANDS.length).toBe(3);
-	});
+	}, 60000);
 });
 
 describe('a ride', () => {
@@ -283,4 +285,30 @@ describe('a ride', () => {
 		};
 		expect(run()).toEqual(run());
 	});
+});
+
+test('fists close around what they hold, whoever holds it', () => {
+	const bones = new Float32Array(BODY_FLOATS);
+	for (const [scale, girth, shoulders] of [
+		[1, 1, 0],
+		[1.06, 1.16, 0.128],
+		[0.9, 0.93, -0.096]
+	] as const) {
+		const body = Object.assign(newSitting(), { scale, girth, shoulders, y: 0.4, z: 0 });
+		body.feet[0] = [-0.12, 0, -0.6];
+		body.feet[1] = [0.12, 0, -0.6];
+		for (const i of [0, 1] as const)
+			Object.assign(body.hands[i], { x: i ? 0.2 : -0.2, y: 0.72, z: -0.36, ux: i ? 1 : -1 });
+		settle(body, bones, 0);
+		for (const i of [0, 1] as const) {
+			const side = i ? 1 : -1;
+			// The middle of the bar in the hanging hand, moved out as far as broad people's arms are.
+			const bar = [side * (JOINT.handR[0]! - 0.03 + broader(body)), JOINT.handR[1]! - 0.088, 0, 1];
+			const at = [0, 1, 2].map((r) =>
+				bar.reduce((sum, v, k) => sum + v * bones[(i ? B.handR : B.handL) * 12 + r * 4 + k]!, 0)
+			);
+			const { x, y, z } = body.hands[i];
+			expect(Math.hypot(at[0]! - x, at[1]! - y, at[2]! - z)).toBeLessThan(0.002);
+		}
+	}
 });

@@ -239,6 +239,11 @@ test('setts are 9 cm and slabs 40 cm to 1 m, as laid in Munich', () => {
 		expect(side).toBeGreaterThanOrEqual(0.4);
 		expect(side).toBeLessThanOrEqual(1);
 	}
+	// In photographs of the shopping streets a slab is about as long as one and a half feet are.
+	expect(SLAB.long).toBeLessThanOrEqual(0.65);
+	const turn = SLAB.courses.reduce((sum, c) => sum + c, 0);
+	expect(turn * SLAB.band).toBeWithin(4, 6);
+	expect(SLAB.channel).toBeWithin(3, 4);
 });
 
 test('the ground keeps to its share of the frame', () => {

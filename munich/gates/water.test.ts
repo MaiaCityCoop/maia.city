@@ -184,11 +184,11 @@ test('ten thousand questions leave nothing behind', () => {
 	expect(ask(20_000)).toBeGreaterThan(1000);
 	Bun.gc(true);
 	const before = process.memoryUsage().heapUsed;
-	const start = performance.now();
+	const start = process.cpuUsage();
 	ask(10_000);
-	const took = performance.now() - start;
+	const took = process.cpuUsage(start).user / 1000;
 	const grown = process.memoryUsage().heapUsed - before;
-	// One small object a call would be over 300 KB.
+	// One small object a call would be over 300 KB; processor time, as others share the machine.
 	expect(grown).toBeLessThan(60_000);
 	expect(took).toBeLessThan(400);
 	expect(waterAt(911, -690, 1, out)).toBe(out);

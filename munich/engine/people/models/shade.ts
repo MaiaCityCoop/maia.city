@@ -18,16 +18,16 @@ export function shade(skirt: boolean): Shape {
 	const s = new Shape();
 	const trunk = skirt
 		? ([
-				[0.5, 0.2, 0.16, 0],
-				[1.05, 0.15, 0.11, 0],
-				[1.4, 0.185, 0.095, 1],
-				[1.49, 0.08, 0.07, 1]
+				[0.54, 0.16, 0.13, 0],
+				[1.05, 0.105, 0.085, 0],
+				[1.36, 0.15, 0.08, 1],
+				[1.46, 0.07, 0.045, 1]
 			] as const)
 		: ([
-				[0.8, 0.17, 0.12, 0],
-				[1.08, 0.16, 0.11, 0],
-				[1.4, 0.2, 0.1, 1],
-				[1.49, 0.085, 0.075, 1]
+				[0.82, 0.135, 0.085, 0],
+				[1.08, 0.115, 0.085, 0],
+				[1.36, 0.16, 0.085, 1],
+				[1.46, 0.075, 0.045, 1]
 			] as const);
 	s.loft(
 		trunk.map(([y, rx, rz, up]) => ({
@@ -39,20 +39,20 @@ export function shade(skirt: boolean): Shape {
 		const x = right ? 1 : -1;
 		const of = (l: number, r: number) => (right ? r : l);
 		limb(s, [
-			[x * 0.09, 0.88, 0, 0.085, of(B.thighL, B.thighR)],
-			[x * 0.092, 0.48, 0, 0.062, of(B.shinL, B.shinR)],
-			[x * 0.095, 0.03, -0.04, 0.05, of(B.footL, B.footR)]
+			[x * 0.09, 0.88, 0, 0.068, of(B.thighL, B.thighR)],
+			[x * 0.092, 0.48, 0, 0.046, of(B.shinL, B.shinR)],
+			[x * 0.095, 0.03, -0.04, 0.04, of(B.footL, B.footR)]
 		]);
 		limb(s, [
-			[x * 0.19, 1.43, 0.005, 0.06, of(B.upperL, B.upperR)],
-			[x * 0.19, 1.13, 0.01, 0.048, of(B.foreL, B.foreR)],
-			[x * 0.185, 0.76, -0.02, 0.035, of(B.handL, B.handR)]
+			[x * 0.19, 1.405, 0.01, 0.042, of(B.upperL, B.upperR)],
+			[x * 0.19, 1.13, 0.012, 0.034, of(B.foreL, B.foreR)],
+			[x * 0.185, 0.76, -0.02, 0.026, of(B.handL, B.handR)]
 		]);
 	}
 	const head: Hold = [B.head, 0, 0];
 	return s.loft([
-		{ points: oval([0, 1.5, 0], 0.06, 0.07, 4), hold: head },
-		{ points: oval([0, 1.63, -0.005], 0.085, 0.105, 4), hold: head },
-		{ points: oval([0, 1.77, 0], 0.03, 0.04, 4), hold: head }
+		{ points: oval([0, 1.46, 0.012], 0.042, 0.042, 4), hold: head },
+		{ points: oval([0, 1.64, 0.004], 0.07, 0.088, 4), hold: head },
+		{ points: oval([0, 1.755, 0.006], 0.03, 0.04, 4), hold: head }
 	]);
 }

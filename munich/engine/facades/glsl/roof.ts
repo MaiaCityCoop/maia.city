@@ -68,6 +68,43 @@ void stuff(float kind, float seed) {
 	else if (kind < 11.5) {
 		fTone *= 0.9 + 0.2 * g.a;
 		fRough = 0.48;
+	} else if (kind > 14.5) {
+		// A hanging sign: the shop's name as large as it goes, upright boards read from the top down.
+		vec2 p = (vAt - vSize.xy * 0.5) * vec2(-1.0, 1.0);
+		vec2 h = vSize.xy * 0.5;
+		bool tall = h.y > h.x * 1.5;
+		if (tall) p = vec2(p.y, -p.x);
+		float sells = floor(seed + 0.5);
+		float high = min(0.5, (tall ? h.y : h.x) * 1.84 / max(nameWide(sells) * 8.0, 0.5));
+		bool light = dot(fTone, vec3(0.33)) > 0.3;
+		float edge = 1.0 - box(vAt - vSize.xy * 0.5, h - 0.03);
+		vec3 ink = light ? vec3(0.03, 0.03, 0.04) : vec3(0.8, 0.77, 0.68);
+		float letter = letters(p, sells, high);
+		vec4 ware = vec4(0.0);
+		if (h.y > h.x * 0.8 && !tall) {
+			// A square one shows a piece of what is sold in a ring over the name.
+			letter = letters(p + vec2(0.0, h.y * 0.68), sells, high);
+			vec3 strip = stripOf(min(showOf(sells), 5.0));
+			vec2 at = p - vec2(0.0, h.y * 0.22);
+			float r = h.y * 0.62;
+			ware = cutOut((at / r * 0.5 + vec2(sells * 1.37, 0.5)) * strip.z * vec2(0.9, 0.9), strip);
+			ware.a *= 1.0 - smoothstep(r * 0.88, r * 0.9 + fPx.y, length(at));
+			letter = max(letter, band(length(at), r * 0.92, r, fPx.y));
+			ware.a *= step(0.5, showOf(sells));
+		}
+		fTone = mix(fTone, ware.rgb, ware.a);
+		fTone = mix(fTone, ink, max(letter, edge * 0.7));
+		fRough = 0.45;
+		fGlow = (fTone * (light ? 0.5 : 0.1) + letter * ink * 0.6) * uNight;
+	} else if (kind > 13.5) {
+		// Leaves, and between them the heads of geraniums.
+		vec4 a = texture2D(uGrain, vAt * 0.9 + seed * 0.013);
+		vec4 b = texture2D(uGrain, vAt * 2.1 + seed * 0.029);
+		fTone = mix(vec3(0.02, 0.045, 0.012), vec3(0.09, 0.17, 0.04), b.r);
+		vec3 bloom = fract(seed * 0.13) < 0.7 ? vec3(0.5, 0.025, 0.02) : vec3(0.55, 0.16, 0.24);
+		fTone = mix(fTone, bloom * (0.55 + 0.7 * b.a), smoothstep(0.5, 0.56, a.a * 0.55 + b.g * 0.2 + a.r * 0.28));
+		fLean = (b.ra - 0.5) * 1.6;
+		fRough = 0.8;
 	} else if (kind > 12.5) {
 		vec2 p = vAt - vec2(0.42, 0.65);
 		float pane = box(p, vec2(0.34, 0.56));

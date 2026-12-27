@@ -300,6 +300,8 @@ export const WATER_LIGHT = /* glsl */ `
 		float stood = clamp(1.0 / max(over, 0.0005) - distance(uMirrorEye, vCity), 0.4, 2000.0);
 		float spread = sqrt(lakeLean.z);
 		float noise = interleavedGradientNoise(gl_FragCoord.xy);
+		// The dither hides the steps between six leans close by; far off it would show as a weave.
+		float calmer = 1.0 - 0.8 * smoothstep(25.0, 90.0, distance(uMirrorEye.xz, vCity.xz));
 		vec3 sum = vec3(0.0);
 		vec2 along = normalize(toEye.xz + 1e-4), across = vec2(-along.y, along.x);
 		for (int i = 0; i < 6; i++) {
@@ -307,9 +309,9 @@ export const WATER_LIGHT = /* glsl */ `
 			// waves draws everything out to and from the viewer and hardly sideways.
 			float at_ = float(i) - 2.5, side = at_ < 0.0 ? -1.0 : 1.0;
 			float q = side * (0.21 + 0.46 * (abs(at_) - 0.5) + 0.125 * (abs(at_) - 0.5) * (abs(at_) - 1.5));
-			q += (noise - 0.5) * 0.3;
+			q += (noise - 0.5) * 0.3 * calmer;
 			vec2 lean = -lakeUp.xz / lakeUp.y;
-			lean += (along * q + across * 0.6 * sin(float(i) * 2.4 + noise * 2.0)) * spread * 0.707;
+			lean += (along * q + across * 0.6 * sin(float(i) * 2.4 + noise * 2.0 * calmer)) * spread * 0.707;
 			vec3 up = normalize(vec3(-lean.x, 1.0, -lean.y));
 			vec3 way = reflect(-toEye, up);
 			way.y = abs(way.y) + 0.002;

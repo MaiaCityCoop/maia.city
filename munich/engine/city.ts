@@ -48,6 +48,8 @@ export type Files = Record<'terrain' | keyof Baked, string> & {
 	kept?: Record<string, string>;
 	/** Addresses of the rooms' files; each is fetched when one comes near its door. */
 	rooms?: Addresses;
+	/** Layers nobody will look at in this city; their parts are not even built. */
+	unseen?: readonly Layer[];
 };
 export type Stats = { calls: number; triangles: number; geometries: number; textures: number };
 
@@ -125,7 +127,8 @@ export class City {
 			renderer: this.renderer,
 			pass: (pass) => this.pipeline.join(pass)
 		};
-		for (const { name, build } of PARTS) {
+		for (const { name, layer, build } of PARTS) {
+			if (files.unseen?.includes(layer)) continue;
 			progress(name);
 			this.join(build(kit));
 		}
@@ -183,7 +186,7 @@ export class City {
 		this.height = (x, z, over) => rooms.floor(x, z, over) ?? ground(x, z);
 		this.walls = new OpenWalls(outlines, rooms);
 		// A tool that takes stills cannot wait for a file later, so it gets all of them now.
-		if (!files.rooms) await rooms.ready();
+		if (!files.rooms && !files.unseen?.includes('rooms')) await rooms.ready();
 	}
 
 	private add(layer: Layer, object: Object3D, update: Part['update'] = () => {}): void {

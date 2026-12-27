@@ -12,6 +12,10 @@ uniform float uHour;
 /** Share of glass, of direct and of sky light here; how far the surface leans; light it gives off. */
 float fGlass = 0.0, fSun = 1.0, fSky = 1.0, fRough = 0.9;
 vec2 fLean = vec2(0.0);
+/** How far a pane hangs out of plumb, along the wall and up: it mirrors another piece of street. */
+vec2 gTip = vec2(0.0);
+/** How much a pane is wavy: old glass more than new. */
+float gWave = 0.014;
 vec3 fGlow = vec3(0.0), fTone = vec3(0.5);
 /** A frame of the wall: from the eye, the way inwards per metre of depth, and the sun. */
 vec3 fEye, fSunAt;

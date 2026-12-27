@@ -67,7 +67,17 @@ const MIX: Record<Place, Mix> = {
 		spruce: 6,
 		poplar: 3
 	},
-	river: { poplar: 20, maple: 24, hornbeam: 16, lime: 14, robinia: 12, birch: 10, plane: 4 }
+	// Broad crowns line the quays in photographs; a column is one tree in thirty.
+	river: {
+		maple: 32,
+		lime: 22,
+		hornbeam: 16,
+		chestnut: 10,
+		robinia: 9,
+		birch: 5,
+		poplar: 3,
+		plane: 3
+	}
 };
 
 function draw(mix: Mix, dice: number): Species {
@@ -98,11 +108,13 @@ export function choose(seat: Seat, friend: Species | null): Species {
 	const known = KNOWN.find(([a, b, r]) => Math.hypot(x - a, z - b) < r);
 	if (known) return known[3];
 	const mix = MIX[seat.place];
-	if (seat.row !== null) return draw(mix, chance(seat.row, 3));
+	// A column stands alone among broad crowns; it never makes a whole avenue or a whole patch.
+	const { poplar: _, ...broad } = mix;
+	if (seat.row !== null) return draw(broad, chance(seat.row, 3));
 	const dice = chance(x, z);
-	if (friend && dice < 0.7) return friend;
+	if (friend && friend !== 'poplar' && dice < 0.7) return friend;
 	return dice < 0.8 && seat.place !== 'wood' && seat.place !== 'yard'
-		? leading(seat.at, mix)
+		? leading(seat.at, broad)
 		: draw(mix, chance(z, x));
 }
 

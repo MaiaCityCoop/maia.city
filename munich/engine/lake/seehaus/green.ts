@@ -22,10 +22,10 @@ function leaf(m: Mould, at: V3, out: Vector3, size: number, seed: number): void 
 
 type Bush = { at: V3; half: V3; turn: number; round: boolean };
 const TINTS: V3[] = [
-	[0.045, 0.1, 0.018],
-	[0.06, 0.125, 0.024],
-	[0.075, 0.14, 0.03],
-	[0.035, 0.08, 0.016]
+	[0.06, 0.115, 0.02],
+	[0.085, 0.14, 0.026],
+	[0.12, 0.16, 0.032],
+	[0.045, 0.09, 0.018]
 ];
 
 /** Leaves over the faces of a clipped box or a ball, dark ones behind them. */
@@ -33,24 +33,29 @@ function foliage(m: Mould, bush: Bush, leaves: number, size: number, seed: numbe
 	const { at, half, turn, round } = bush;
 	const [c, s] = [Math.cos(turn), Math.sin(turn)];
 	const n = new Vector3();
+	const [endFace, topFace, longFace] = [half[1] * half[2], half[0] * half[2], half[0] * half[1]];
 	for (let i = 0; i < leaves; i++) {
 		const k = seed + i;
 		n.set(chance(k, 11) * 2 - 1, chance(k, 12) * 2 - 1, chance(k, 13) * 2 - 1);
 		if (round) n.normalize();
 		else {
-			// Pushed out to the nearest face, so a clipped hedge keeps its edges.
-			const face = Math.abs(n.x) * half[0] * 0.35 > Math.abs(n.z) ? 'y' : 'z';
-			if (face === 'z') n.z = Math.sign(n.z);
-			else n.y = 1;
+			// Pushed out to one of the faces, by their size, so a clipped hedge keeps its edges.
+			const luck = chance(k, 17) * (endFace + topFace + longFace);
+			if (luck < endFace) n.x = Math.sign(n.x);
+			else if (luck < endFace + topFace) n.y = 1;
+			else n.z = Math.sign(n.z);
 		}
-		const depth = 1 - 0.16 * chance(k, 14) ** 2;
-		const [lx, ly, lz] = [n.x * half[0] * depth, n.y * half[1] * depth, n.z * half[2] * depth];
-		const p: V3 = [at[0] + lx * c - lz * s, at[1] + ly, at[2] + lx * s + lz * c];
+		// New shoots stand out of the cut a finger long.
+		const shoot = round ? 0 : 0.11 * chance(k, 18) ** 6;
+		const inset = 0.3 * chance(k, 14) ** 2;
+		const thin = Math.min(...half) * inset;
+		const [lx, ly, lz] = [n.x * (half[0] - thin), n.y * (half[1] - thin), n.z * (half[2] - thin)];
+		const p: V3 = [at[0] + lx * c - lz * s, at[1] + ly + shoot, at[2] + lx * s + lz * c];
 		const out = new Vector3(lx / half[0] ** 2, ly / half[1] ** 2, lz / half[2] ** 2).normalize();
 		out.set(out.x * c - out.z * s, out.y + 0.25, out.x * s + out.z * c).normalize();
 		const [r, g, b] = TINTS[k % 4]!;
 		const shade =
-			(0.55 + 0.45 * (n.y * 0.5 + 0.5)) * (1 - (1 - depth) * 3) * (0.8 + 0.5 * chance(k, 15));
+			(0.55 + 0.45 * (n.y * 0.5 + 0.5)) * (1 - inset * 1.6) * (0.8 + 0.5 * chance(k, 15));
 		m.tint = [r * shade, g * shade, b * shade];
 		leaf(m, p, out, size * (0.7 + 0.6 * chance(k, 16)), k);
 	}
@@ -68,11 +73,11 @@ function hedges({ leaves, dark }: Clay): void {
 		foliage(
 			leaves,
 			{ at, half: [long / 2, 0.5, 0.36], turn, round: false },
-			Math.round(long * 700),
-			0.088,
+			Math.round((long + 0.6) * 1150),
+			0.086,
 			seed
 		);
-		dark.tint = [0.026, 0.04, 0.012];
+		dark.tint = [0.05, 0.078, 0.022];
 		dark.box(at, [long - 0.12, 0.88, 0.56], -turn);
 	};
 	const y = SLABS - 0.02;
@@ -96,7 +101,7 @@ function thicket({ leaves, dark }: Clay): void {
 		const at: V3 = [x, floorAt(x, z) + high * 0.75, z];
 		const half: V3 = [r, high * 0.85, r * 1.15];
 		foliage(leaves, { at, half, turn: 0, round: true }, 1500, 0.13, 70000 + i * 4000);
-		dark.tint = [0.026, 0.04, 0.012];
+		dark.tint = [0.045, 0.07, 0.02];
 		const y1 = high * 0.8;
 		dark.turned(
 			[x, at[1] - y1, z],

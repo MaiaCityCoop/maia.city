@@ -1,6 +1,6 @@
 // The guests: the city's own people, in a table of their own because they sit differently here.
 // Who sits where comes from plan.ts; who has come at this hour, too.
-import { Group, type IUniform, Vector3 } from 'three';
+import { Group, type IUniform, type MeshStandardMaterial, Vector3 } from 'three';
 import type { Season } from '../../../film/types';
 import { type Person, SCENES, someone } from '../../people/crowd';
 import { farPeople, footShadows, Shown } from '../../people/far';
@@ -13,6 +13,7 @@ import { inBlocks, People } from '../../people/table';
 import { type Look, lookOf, Wardrobe } from '../../people/wardrobe';
 import type { Frame } from '../../part';
 import type { LakeKit } from '../parts';
+import { dappled } from './dapple';
 import { floorAt } from './floor';
 import { SEATS, type Seat } from './plan';
 import { gardenPoses } from './poses';
@@ -76,6 +77,8 @@ export class Crowd {
 			...([this.people, library, this.dress('summer')] as const),
 			...([uniforms, this.wardrobe.id('umbrella')] as const)
 		);
+		// The light through the leaves moves over the guests as it does over their tables.
+		dappled(this.near.bodies.material as MeshStandardMaterial);
 		this.shown = new Shown(this.people);
 		this.object.add(
 			this.near.object,
@@ -119,8 +122,9 @@ export class Crowd {
 
 /** Tops as an evening photograph has them: white, grey, navy, wine, now and then a colour. */
 const TOPS = [
-	0xe8e4da, 0xdedcd6, 0xc9ccce, 0x5a5d60, 0x33363b, 0x1f242d, 0x26324a, 0x4b2529, 0x6b7378,
-	0x8d9aa3, 0x59634c, 0x7c3a34, 0xb7a68c, 0x93a7b6
+	0xe8e4da, 0xf0eee8, 0xe9e6e0, 0xdedcd6, 0xc9ccce, 0xb8382f, 0x7fa864, 0xd9b23c, 0xc98a94,
+	0x5a5d60, 0x33363b, 0x1f242d, 0x26324a, 0x4b2529, 0x6b7378, 0x8d9aa3, 0x59634c, 0x7c3a34,
+	0xb7a68c, 0x93a7b6
 ];
 const HATS: Record<string, string> = { 'hair-cap': 'hair-short', 'hair-sunhat': 'hair-long' };
 

@@ -28,7 +28,7 @@ const STRAIGHT = 0.5;
  * would shade everything between them and an evening would never see a ray of sun.
  */
 const LEAN = 1.43;
-const STEPS = 18;
+const STEPS = 28;
 const SIZE = 768;
 
 const DRAW = /* glsl */ `

@@ -16,14 +16,27 @@ const [X0, Z0, W, H] = [1645, -2582, 304, 320];
 /** Metres a way must keep from a table's middle line and end, benches and sitters included. */
 const [LONG, WIDE] = [1.36, 1.02];
 
+/** Metres to whatever ends a way at a point: trunks, walls, huts, water. */
+const spare = (x: number, z: number): number => Math.min(room(x, z) - 0.25, toBank(x, z) - 1);
+/** Cells along the side of a block that is judged at once. */
+const BLOCK = 8;
+
 /** 1 where one can walk with a tray. */
 export function open(): Uint8Array {
 	const free = new Uint8Array(W * H);
-	for (let j = 0; j < H; j++)
-		for (let i = 0; i < W; i++) {
-			const [x, z] = [X0 + i * CELL, Z0 + j * CELL];
-			// Huts keep their own queue at arm's length, so ways may come close to them.
-			free[j * W + i] = Number(room(x, z) > 0.25 && toBank(x, z) > 1 && !inside(TERRACE, x, z));
+	const half = (BLOCK - 1) / 2;
+	const reach = half * CELL * Math.SQRT2;
+	for (let v = 0; v < H; v += BLOCK)
+		for (let u = 0; u < W; u += BLOCK) {
+			// A distance changes no faster than one walks: with room enough in its middle the whole
+			// block is free, deep in the water none of it.
+			const middle = spare(X0 + (u + half) * CELL, Z0 + (v + half) * CELL);
+			if (middle < -1 - reach) continue;
+			for (let j = v; j < v + BLOCK; j++)
+				for (let i = u; i < u + BLOCK; i++) {
+					const [x, z] = [X0 + i * CELL, Z0 + j * CELL];
+					if ((middle > reach || spare(x, z) > 0) && !inside(TERRACE, x, z)) free[j * W + i] = 1;
+				}
 		}
 	for (const t of TABLES)
 		for (let a = -LONG; a <= LONG; a += CELL / 2)

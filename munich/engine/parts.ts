@@ -3,6 +3,7 @@ import type { Scene, WebGLRenderer } from 'three';
 import type { HeightAt } from '../city/height';
 import type { Walls } from '../city/outlines';
 import type { Arrays } from '../city/pack';
+import type { Layer } from '../film/types';
 import { buildFacades } from './facades';
 import { buildLandmarks } from './landmarks';
 import type { Part } from './part';
@@ -30,12 +31,13 @@ export type Kit = {
 };
 export type Build = (kit: Kit) => Part;
 
-export const PARTS: { name: string; build: Build }[] = [
-	{ name: 'sky', build: buildSky },
-	{ name: 'faces of the houses', build: buildFacades },
-	{ name: 'landmarks', build: buildLandmarks },
-	{ name: 'riverside', build: buildRiverside },
-	{ name: 'trees', build: buildPlants },
-	{ name: 'traffic', build: buildTraffic },
-	{ name: 'people', build: buildPeople }
+/** The layer says which pictures need the part: a tool leaves out what none of its pictures shows. */
+export const PARTS: { name: string; layer: Layer; build: Build }[] = [
+	{ name: 'sky', layer: 'weather', build: buildSky },
+	{ name: 'faces of the houses', layer: 'facades', build: buildFacades },
+	{ name: 'landmarks', layer: 'facades', build: buildLandmarks },
+	{ name: 'riverside', layer: 'facades', build: buildRiverside },
+	{ name: 'trees', layer: 'trees', build: buildPlants },
+	{ name: 'traffic', layer: 'traffic', build: buildTraffic },
+	{ name: 'people', layer: 'people', build: buildPeople }
 ];

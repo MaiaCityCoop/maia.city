@@ -43,17 +43,39 @@ void bricks(float u, float v) {
 	fTone = mix(fTone, vec3(0.42, 0.39, 0.35), mortar * 0.8);
 }
 
-/** Wind and rain at work: blotches, streaks under what sticks out, splashes at the foot. */
+/**
+ * Wind and rain at work on plaster: very little, and never the same twice. The two scales of the
+ * clouds do not fit into each other, so no blotch comes back along a street.
+ */
 void weather(float u, float v, float high, vec3 house) {
-	vec4 far = texture2D(uGrain, vec2(u, v) * 0.043 + house.xy);
-	vec4 near = texture2D(uGrain, vec2(u, v) * 0.37 + house.yz);
-	vec4 run = texture2D(uGrain, vec2(u * 0.09 + house.z + 0.02 * far.a, v * 0.07));
-	fTone *= 1.0 + (far.g - 0.5) * 0.24 + (near.a - 0.5) * 0.1 + (near.r - 0.5) * 0.07;
-	fTone *= 1.0 - 0.13 * smoothstep(0.42, 0.95, run.b * 0.75 + far.a * 0.35) * smoothstep(high - 5.0, high, v) * smoothstep(6.0, 12.0, high);
-	float foot = 1.0 - smoothstep(0.1, 0.5 + 1.1 * far.a, v);
-	fTone = mix(fTone, fTone * vec3(0.6, 0.57, 0.53), foot * 0.75);
+	vec4 far = texture2D(uGrain, vec2(u, v) * 0.031 + house.xy);
+	vec4 near = texture2D(uGrain, vec2(u * 0.83 + v * 0.31, v * 0.83 - u * 0.31) * 0.47 + house.yz);
+	vec4 run = texture2D(uGrain, vec2(u * 0.13 + house.z + 0.03 * near.g, v * 0.021 + house.x));
+	float soft = 1.0 - smoothstep(0.03, 0.12, max(fPx.x, fPx.y));
+	fTone *= 1.0 + (far.g - 0.5) * 0.1 + (near.a - 0.5) * 0.045 * soft;
+	// Where a pipe was mended or a scrawl painted over, the new coat is a shade off.
+	vec2 at = vec2(u, v) / vec2(5.3, 2.7) + house.zy * 7.0;
+	vec3 coat = dice(floor(at.x), floor(at.y), house.x * 900.0);
+	vec2 in_ = abs(fract(at) - 0.5 + (coat.yz - 0.5) * 0.3) - 0.16 - 0.16 * coat.zy;
+	float patch_ = clamp(0.5 - max(in_.x * 5.3, in_.y * 2.7) / max(fPx.x + fPx.y, 0.02), 0.0, 1.0);
+	fTone *= 1.0 + patch_ * step(coat.x, 0.16) * (coat.y - 0.55) * 0.13;
+	// Rain washes soot down from the eaves in thin runs; right under them the wall stays clean.
+	float fall = smoothstep(high - 7.0, high - 1.2, v) * (1.0 - 0.8 * smoothstep(high - 1.0, high - 0.5, v)) * smoothstep(6.0, 12.0, high);
+	fTone *= 1.0 - vec3(0.15, 0.16, 0.17) * smoothstep(0.5, 0.86, run.b) * fall;
+	// The foot is grey with splashes and dust, higher in some places than in others.
+	float foot = 1.0 - smoothstep(0.05, 0.35 + 1.5 * far.a * near.a, v);
+	fTone *= mix(vec3(1.0), vec3(0.62, 0.59, 0.55), foot * 0.8);
+	fTone *= 1.0 - 0.07 * (1.0 - smoothstep(0.4, 3.4, v));
 	fSky *= 0.72 + 0.28 * smoothstep(-0.1, 1.6, v);
-	fLean += (near.ra - 0.5) * 0.1 * (1.0 - smoothstep(0.01, 0.04, fPx.x));
+	// Grains of sand, two to five millimetres: only near the eye, and best seen when the sun is low.
+	float close = 1.0 - smoothstep(0.0025, 0.009, max(fPx.x, fPx.y));
+	fLean += (near.ga - 0.5) * 0.05 * soft;
+	if (close > 0.0) {
+		vec4 sand = texture2D(uGrain, vec2(u, v) * 1.37 + house.zx);
+		vec4 fine = texture2D(uGrain, vec2(v, -u) * 3.1);
+		fLean += (vec2(sand.r, fine.r) - 0.5) * 0.42 * close;
+		fTone *= 1.0 + (sand.r + fine.r - 1.0) * 0.16 * close;
+	}
 }
 
 /** What a builder of 1890 put around a window; later ones kept only the outline. */
@@ -69,11 +91,12 @@ void surround(vec2 p, vec2 h, float kind, float storey, float column, vec3 house
 		float step_ = band(d, 0.135, 0.175, 0.01) - band(d, 0.05, 0.08, 0.01);
 		fLean += way * step_ * 0.9 * fine * on;
 	}
-	// Soot runs down from both ends of the sill.
+	// Soot runs down from the sill, most of it at both its ends.
 	float down = -h.y - p.y;
-	float run = texture2D(uGrain, vec2(p.x * 0.23 + column * 0.37, p.y * 0.05 + storey * 0.21)).b;
-	float stain = exp(-max(down, 0.0) * 1.3) * step(0.0, down) * smoothstep(h.x + 0.25, h.x - 0.1, abs(p.x));
-	fTone *= 1.0 - 0.3 * stain * run;
+	vec4 soot = texture2D(uGrain, vec2(p.x * 0.31 + column * 0.37, p.y * 0.04 + storey * 0.21));
+	float ends = exp(-pow((abs(p.x) - h.x - 0.1) / 0.1, 2.0));
+	float stain = exp(-max(down, 0.0) * (0.9 + 1.6 * soot.g)) * step(0.0, down) * smoothstep(h.x + 0.3, h.x + 0.05, abs(p.x));
+	fTone *= 1.0 - stain * (0.2 * smoothstep(0.35, 0.8, soot.b) + 0.16 * ends);
 	float sill = band(abs(p.x), -1.0, h.x + (kind < 1.5 ? 0.2 : 0.08), fPx.x);
 	ledge(p.y, -h.y - 0.1, 0.1, 0.12, gTrim * 0.94, sill * step(p.y, 0.0));
 	if (kind > 0.5) return;

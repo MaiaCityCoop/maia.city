@@ -5,6 +5,7 @@ import { Blocks, solid } from './blocks';
 import { crown } from './dormers';
 import type { Baked, House } from './houses';
 import { facesMaterial } from './material';
+import { Near } from './near';
 import { Rooftop } from './rooftop';
 import { Soup } from './soup';
 import { grain, signs } from './textures';
@@ -65,12 +66,15 @@ export const buildFacades: Build = ({ baked, scene }) => {
 	for (const geometry of blocks.geometries) object.add(solid(geometry, material));
 	const details = detail(blocks.houses, baked.buildings.arrays as unknown as Baked, material);
 	for (const { mesh } of details) object.add(mesh);
+	const near = new Near(blocks.houses, material);
+	object.add(near.mesh);
 	return {
 		layer: 'facades',
 		object,
 		update({ air, camera, above }) {
 			uniforms.uHour.value = air.hour;
 			const { x, y, z } = camera.position;
+			near.update(x, z, above);
 			const sight = LOW + (REACH.crown - LOW) * MathUtils.smoothstep(above, 25, 90);
 			for (const { mesh, x: mx, z: mz, reach, shade } of details) {
 				const far = Math.hypot(mx - x, mz - z, y * 0.6);

@@ -2,6 +2,7 @@
 // whoever decides which bodies are near enough to be drawn as bodies.
 import type { DataTexture } from 'three';
 import type { HeightAt } from '../../city/height';
+import { packed, PLAIN } from './build';
 import type { Person } from './crowd';
 import { SCENES } from './crowd';
 import { table } from './library';
@@ -111,7 +112,12 @@ export class People {
 		this.rows[this.row(i, 2) + 3] = look.umbrella;
 		this.rows.set(look.colours, this.row(i, 3));
 		this.rows.set(
-			[chance(this.list[i]!.seed, 30), look.girth, look.head, picture + wet * 64],
+			[
+				chance(this.list[i]!.seed, 30),
+				packed(look.girth, look.build ?? PLAIN),
+				look.head,
+				picture + wet * 64
+			],
 			this.row(i, 5)
 		);
 	}

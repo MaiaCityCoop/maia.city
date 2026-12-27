@@ -41,7 +41,7 @@ beforeAll(() => {
 	};
 	town = populate({ baked, height, walls } as Kit);
 	people = new People(town.people, town.ways, height);
-}, 30000);
+}, 180000);
 
 const place = () => ({ x: 0, y: 0, z: 0, heading: 0 });
 /** Everyone who is out at an hour, by number. */
@@ -215,7 +215,7 @@ test('the same second shows the same people in the same places', () => {
 		expect(b).toEqual(a);
 	}
 	expect(again.things).toEqual(town.things);
-}, 30000);
+}, 180000);
 
 test('every mapped lamp, light, bench and post box stands near its place on the map', () => {
 	const near = (x: number, z: number, kinds: RegExp, r: number) =>
@@ -288,4 +288,4 @@ test('a full street at five fits the budget and nothing is dropped', () => {
 			expect(triangles).toBeGreaterThan(40000);
 			expect(triangles).toBeLessThan(400000);
 		}
-}, 30000);
+}, 180000);

@@ -1,9 +1,10 @@
 // What sticks out of a wall far enough to change its outline: the cornice under the eaves with its
-// gutter, awnings over the shops, and here and there an oriel.
-import { dice } from './dice';
+// gutter, what hangs over the shops, and here and there an oriel.
+import { balconies } from './balcony';
 import { Axes, face, type Spot } from './frame';
 import { pick, type House, type Stretch } from './houses';
-import { type Front, frontsOf } from './layout';
+import { hangings } from './hang';
+import { frontsOf } from './layout';
 import { oriel } from './oriel';
 import type { Rooftop } from './rooftop';
 import { bare, type Skin, type Soup, STUFF } from './soup';
@@ -78,57 +79,6 @@ function cornice(soup: Soup, h: House, eaves: Eave[]): void {
 	});
 }
 
-const CLOTH: Skin['rgb'][] = [
-	[142, 44, 40],
-	[38, 78, 58],
-	[222, 210, 184],
-	[44, 58, 88],
-	[178, 132, 60]
-];
-
-/** Awnings over some of the shops, unit by unit as the shader lays them out. */
-function awnings(soup: Soup, h: House, f: Front): void {
-	const { grid } = f;
-	if (!grid.shops || h.style === 'glass' || f.length < 3) return;
-	const seed = Math.floor(h.seed * 255);
-	const house = dice(seed, 1, 5);
-	const units = Math.max(Math.floor((f.length - 0.6) / (3.7 + house[0] * 1.3) + 0.5), 1);
-	const wide = (f.length - 0.6) / units;
-	const s: Stretch = { ...f.stretches[0]!, length: f.stretches[0]!.length };
-	if (f.stretches.length > 1) return;
-	const axes = new Axes(s, h.base + h.bottom);
-	for (let c = 0; c < units; c++) {
-		const shop = Math.floor((c + Math.floor(house[1] * 3)) / 3);
-		if (dice(seed, shop, 53)[0] > 0.3) continue;
-		const tone = CLOTH[Math.floor(dice(seed, shop, 53)[1] * CLOTH.length)]!;
-		const skin = bare(STUFF.cloth, dice(seed, shop, 53)[2], tone);
-		const [u0, u1] = [0.3 + c * wide + 0.12, 0.3 + (c + 1) * wide - 0.12];
-		const [high, low, out] = [grid.ground - 0.95, grid.ground - 1.45, 1.25];
-		const at = [
-			[u0, 0],
-			[u1, 0],
-			[u1, 1],
-			[u0, 1]
-		] as const;
-		const sheet = [
-			axes.at(u0, high, 0.03),
-			axes.at(u1, high, 0.03),
-			axes.at(u1, low, out),
-			axes.at(u0, low, out)
-		];
-		face(soup, sheet, [0, 1, 0], skin, at);
-		face(soup, sheet, [0, -1, 0], skin, at);
-		const flap = [
-			axes.at(u0, low, out),
-			axes.at(u1, low, out),
-			axes.at(u1, low - 0.22, out),
-			axes.at(u0, low - 0.22, out)
-		];
-		face(soup, flap, axes.n, skin, at);
-		face(soup, flap, axes.way(0, 0, -1), skin, at);
-	}
-}
-
 export function trim(soup: Soup, h: House, roof: Rooftop): void {
 	if (h.cover !== 'deck' && h.style !== 'glass')
 		for (const ring of h.rings)
@@ -141,7 +91,8 @@ export function trim(soup: Soup, h: House, roof: Rooftop): void {
 				})
 			);
 	for (const f of frontsOf(h)) {
-		awnings(soup, h, f);
+		hangings(soup, h, f);
 		oriel(soup, h, f);
+		balconies(soup, h, f);
 	}
 }

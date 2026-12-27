@@ -14,6 +14,11 @@ export const SKIN_GLSL = /* glsl */ `
 uniform sampler2D tRipple;
 ${WAVE_GLSL}
 ${WAKES_GLSL}
+/** Light of a sound size. A pixel without a number would come out of min() as the brightest light. */
+vec3 sound(vec3 light, float most) {
+	float sum = light.r + light.g + light.b;
+	return isnan(sum) || isinf(sum) ? vec3(0.0) : clamp(light, vec3(0.0), vec3(most));
+}
 struct Skin {
 	/** Rise per metre east and south. */
 	vec2 slope;

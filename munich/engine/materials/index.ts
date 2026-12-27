@@ -54,7 +54,16 @@ const PLACES = {
 
 type Shader = Parameters<MeshStandardMaterial['onBeforeCompile']>[0];
 
-function patch(shader: Shader, use: Use, glass: boolean): void {
+/** Dust lets the pane through, and the pile of velvet catches light where one looks along it. */
+const EXTRA: Partial<Record<MaterialName, { colour?: string; light?: string }>> = {
+	glassDirt: { colour: 'diffuseColor.a *= smoothstep(0.75, 1.9, photo.rough) * 0.35;' },
+	velvet: {
+		light: `float photoPile = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+		diffuseColor.rgb *= 0.7 + 2.2 * photoPile * photoPile * photoPile;`
+	}
+};
+
+function patch(shader: Shader, use: Use, name: MaterialName): void {
 	const place = PLACES[use.map ?? 'box'];
 	const after = (part: 'vertexShader' | 'fragmentShader', chunk: string, code: string) => {
 		shader[part] = shader[part].replace(`#include <${chunk}>`, `#include <${chunk}>\n${code}`);
@@ -80,7 +89,7 @@ function patch(shader: Shader, use: Use, glass: boolean): void {
 		${use.deep ? 'photoAt = cityDeep(uLayer, photoAt, uLie.x, uJump, normalize(vNormal), -vViewPosition);' : ''}
 		CityPhoto photo = cityPhoto(uLayer, photoAt / uLie.x, uJump);
 		diffuseColor.rgb *= photo.tone;
-		${glass ? 'diffuseColor.a *= smoothstep(0.55, 1.5, photo.rough) * 0.6;' : ''}`
+		${EXTRA[name]?.colour ?? ''}`
 	);
 	after(
 		'fragmentShader',
@@ -90,7 +99,8 @@ function patch(shader: Shader, use: Use, glass: boolean): void {
 	after(
 		'fragmentShader',
 		'normal_fragment_maps',
-		'normal = cityLean(normal, photo.lean * uLie.z, photoFlat, -vViewPosition);'
+		`normal = cityLean(normal, photo.lean * uLie.z, photoFlat, -vViewPosition);
+		${EXTRA[name]?.light ?? ''}`
 	);
 }
 
@@ -116,10 +126,10 @@ export function material(name: MaterialName, use: Use = {}): MeshStandardMateria
 	made.onBeforeCompile = (shader, renderer: WebGLRenderer | undefined) => {
 		before.call(made, shader, renderer as WebGLRenderer);
 		Object.assign(shader.uniforms, photos, own);
-		patch(shader, use, glass);
+		patch(shader, use, name);
 		if (renderer) void loadPhotos(renderer);
 	};
 	made.customProgramCacheKey = () =>
-		[key, 'photo', use.map ?? 'box', use.deep ?? false, glass].join();
+		[key, 'photo', use.map ?? 'box', use.deep ?? false, EXTRA[name] ? name : ''].join();
 	return made;
 }

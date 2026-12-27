@@ -20,31 +20,49 @@ export function packNormal([x, y, z]: readonly [number, number, number]): number
 	return Math.round((u * 0.5 + 0.5) * 2047) + Math.round((v * 0.5 + 0.5) * 2047) * 2048;
 }
 
+/** A model as the table holds it: whole chunks, eight numbers a corner. */
+export type Packed = { triangles: number; data: Float32Array };
+
+export function pack({ corners }: Shape): Packed {
+	const room = Math.ceil(corners.length / CORNERS) * CORNERS;
+	const data = new Float32Array(room * TEXELS * 4);
+	for (let i = 0; i < room; i++) {
+		// Spare corners sit on the last one, where a triangle has no area.
+		const { p, n, hold, paint, mark = 0, shade } = corners[Math.min(i, corners.length - 1)]!;
+		const o = i * TEXELS * 4;
+		data.set(p, o);
+		data[o + 3] = packNormal(n);
+		data[o + 4] = paint + mark;
+		data[o + 5] = hold[0] + hold[1] * 32;
+		data[o + 6] = hold[2];
+		data[o + 7] = shade;
+	}
+	return { triangles: corners.length / 3, data };
+}
+
 export class Library {
-	private data: number[] = [];
+	private readonly models: Float32Array[] = [];
 	private count = 0;
 	readonly pieces: Piece[] = [];
 
 	/** Adds a model and says which piece it is. */
-	add(shape: Shape): number {
-		const { corners } = shape;
-		const chunks = Math.ceil(corners.length / CORNERS);
-		this.pieces.push({ first: this.count, chunks, triangles: corners.length / 3 });
-		for (let i = 0; i < chunks * CORNERS; i++) {
-			// Spare corners sit on the last one, where a triangle has no area.
-			const c = corners[Math.min(i, corners.length - 1)]!;
-			const [a, b, share] = c.hold;
-			this.data.push(c.p[0], c.p[1], c.p[2], packNormal(c.n), c.paint, a + b * 32, share, c.shade);
-		}
+	add(model: Shape | Packed): number {
+		const { triangles, data } = 'data' in model ? model : pack(model);
+		const chunks = data.length / (CORNERS * TEXELS * 4);
+		this.pieces.push({ first: this.count, chunks, triangles });
+		this.models.push(data);
 		this.count += chunks;
 		return this.pieces.length - 1;
 	}
 
 	texture(): DataTexture {
-		const texels = this.data.length / 4;
-		const rows = Math.max(Math.ceil(texels / LIBRARY_WIDTH), 1);
+		const rows = Math.max(Math.ceil((this.count * CORNERS * TEXELS) / LIBRARY_WIDTH), 1);
 		const data = new Float32Array(rows * LIBRARY_WIDTH * 4);
-		data.set(this.data);
+		let at = 0;
+		for (const model of this.models) {
+			data.set(model, at);
+			at += model.length;
+		}
 		return table(data, LIBRARY_WIDTH, rows);
 	}
 }

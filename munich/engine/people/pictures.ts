@@ -17,6 +17,7 @@ import {
 	type WebGLRenderer,
 	WebGLRenderTarget
 } from 'three';
+import { ORDINARY } from './build';
 import { CHUNK_HEAD, ChunkMesh } from './chunks';
 import { type Library, table } from './library';
 import { clip, hold } from './motion/clips';
@@ -170,7 +171,7 @@ function sitters(): Float32Array {
 		const arms = (right ? hold(right) + 1 : 0) + (left ? hold(left) + 1 : 0) * 16;
 		rows.set([0, 0, clip(doing), arms], at + 4);
 		rows.set([1, 0, 0, 9], at + 8);
-		rows.set([phase, 1, 1, umbrella ? 1 : 0], at + 20);
+		rows.set([phase, ORDINARY, 1, umbrella ? 1 : 0], at + 20);
 	}
 	return rows;
 }
