@@ -17,7 +17,7 @@ export const PLACES: readonly Goal[] = [
 	{ label: 'Chinese Tower', at: [1206, -1700], look: 116, part: 'beer garden and temple hill' },
 	{ label: 'Kleinhesseloher See', at: [1659, -2552], look: 345, part: 'lake and Seehaus' },
 	{ label: 'Isar bridges', at: [100, 1111], part: 'Isar walk, south' },
-	{ label: 'Hackerbrücke', at: [-1998, -500], part: 'Hackerbrücke' },
+	{ label: 'Hackerbrücke', at: [-2006, -469], look: 335, part: 'Hackerbrücke' },
 	{ label: 'Oktoberfest', at: [-2002, 751], look: 7, part: 'Theresienwiese', fair: true },
 	{ label: 'Football ground', at: [-77, 2936], part: 'Stadium on Grünwalder Straße' }
 ];

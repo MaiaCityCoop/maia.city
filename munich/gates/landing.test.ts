@@ -3,6 +3,7 @@
 // Chinese Tower, in the current of the Eisbach and in a lorry behind the beer tents.
 import { expect, test } from 'bun:test';
 import { surfaceAt } from '../engine/eisbach/plan';
+import { frame, isBridge, onStreet } from '../engine/hacker/plan';
 import { lakeAt } from '../engine/lake/place';
 import { toCity } from '../engine/wiesn/site';
 import { closed, shedsOn } from '../engine/wiesn/stalls/closed';
@@ -40,6 +41,14 @@ test('whoever comes down on a place of the menu stands on dry ground and can wal
 	});
 	expect(shut).toEqual([]);
 }, 100_000);
+
+test('whoever goes to the Hackerbrücke comes down on it, on the pavement, and not on the rails below', () => {
+	const [x, z] = PLACES.find(({ part }) => part === 'Hackerbrücke')!.at;
+	expect(onStreet(x, z)).not.toBeNull();
+	expect(isBridge(frame(x, z)[0])).toBe(true);
+	expect(height(x, z)).toBeGreaterThan(3);
+	expect(height(x, z)).toBeGreaterThan(height(x + 12, z) + 5);
+});
 
 test('nobody stands in a lorry or a container behind the tents, or walks through one', () => {
 	there = true;
