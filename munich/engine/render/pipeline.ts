@@ -1,20 +1,30 @@
-// Draws a frame: the scene into a high-range picture with depth, then the full-screen steps, then
-// tone mapping onto the screen. Shadows, ambient occlusion, reflections, bloom and grading come in
-// here, and nowhere else.
+// Draws a frame: first the maps of the sun's shadows, then the scene into a picture with more
+// range than a screen, then the full-screen steps: hidden sky, reflections, the parts' own steps
+// (clouds, fog), glow, and at last the development into what a screen can show.
 import {
 	DepthTexture,
-	HalfFloatType,
-	LinearFilter,
 	type PerspectiveCamera,
 	type Scene,
-	ShaderMaterial,
 	type Texture,
 	UnsignedIntType,
 	type WebGLRenderer,
-	WebGLRenderTarget
+	type WebGLRenderTarget
 } from 'three';
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { Frame } from '../part';
+import type { HeightAt } from '../../city/height';
+import { Ambient } from './ambient';
+import { Casting } from './casting';
+import type { Crown } from './crowns';
+import { compose, feed } from './compose';
+import { Develop } from './develop';
+import { Glow } from './glow';
+import { Heights } from './heights';
+import { Mirror } from './mirror';
+import { paint, picture } from './quad';
+import { LEVELS } from './quality';
+import { SunShadows } from './shadows';
+import { installSunlight } from './sunlight';
+import { GpuTimer } from './timer';
 
 /** A full-screen step on the lit picture, before tone mapping: clouds and fog are such steps. */
 export type Pass = {
@@ -28,43 +38,36 @@ export type Pass = {
 	dispose(): void;
 };
 
-const picture = (samples: number) =>
-	new WebGLRenderTarget(4, 4, {
-		type: HalfFloatType,
-		minFilter: LinearFilter,
-		magFilter: LinearFilter,
-		samples
-	});
-
-const develop = () =>
-	new ShaderMaterial({
-		uniforms: { tPicture: { value: null } },
-		vertexShader:
-			'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-		fragmentShader: /* glsl */ `
-			uniform sampler2D tPicture;
-			varying vec2 vUv;
-			void main() {
-				gl_FragColor = vec4(texture2D(tPicture, vUv).rgb, 1.0);
-				#include <tonemapping_fragment>
-				#include <colorspace_fragment>
-			}`,
-		depthTest: false,
-		depthWrite: false
-	});
-
 export class Pipeline {
 	readonly passes: Pass[] = [];
-	private lit = picture(4);
-	private spare = [picture(0), picture(0)] as const;
-	private screen = new FullScreenQuad(develop());
+	/** Real milliseconds on the graphics card, per step. */
+	readonly timer: GpuTimer;
+	private readonly lit = picture({ samples: 4, depthBuffer: true });
+	private readonly spare = [picture(), picture()] as const;
+	private readonly compose = compose();
+	private readonly casting: Casting;
+	private readonly shadows: SunShadows;
+	private readonly heights: Heights;
+	private readonly ambient: Ambient;
+	private readonly mirror: Mirror;
+	private readonly glow: Glow;
+	private readonly develop: Develop;
 
 	constructor(
 		private renderer: WebGLRenderer,
 		private scene: Scene,
 		private camera: PerspectiveCamera
 	) {
+		installSunlight();
 		this.lit.depthTexture = new DepthTexture(4, 4, UnsignedIntType);
+		this.timer = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
+		this.casting = new Casting(renderer);
+		this.shadows = new SunShadows(renderer, scene, this.casting);
+		this.heights = new Heights(renderer, scene, this.casting);
+		this.ambient = new Ambient(renderer, this.heights);
+		this.mirror = new Mirror(renderer);
+		this.glow = new Glow(renderer);
+		this.develop = new Develop(renderer);
 	}
 
 	size(width: number, height: number, ratio: number): void {
@@ -73,6 +76,7 @@ export class Pipeline {
 		const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
 		this.lit.setSize(w, h);
 		for (const target of this.spare) target.setSize(w, h);
+		for (const part of [this.ambient, this.mirror, this.glow, this.develop]) part.size(w, h);
 		for (const pass of this.passes) pass.size(w, h);
 	}
 
@@ -81,28 +85,67 @@ export class Pipeline {
 		this.passes.push(pass);
 	}
 
+	/** Where trees stand, so the ground under them is as dark as it is in a wood. */
+	shade(trees: readonly Crown[], height: HeightAt): void {
+		this.ambient.shade(trees, height);
+	}
+
 	render(frame: Frame): void {
-		const { renderer } = this;
+		const { renderer, scene, camera, lit, timer } = this;
+		const level = LEVELS[frame.quality];
+		if (lit.samples !== level.samples) {
+			lit.samples = level.samples;
+			lit.dispose();
+		}
 		// One count for the whole frame: the scene, its shadows and every step after it.
 		renderer.info.autoReset = false;
 		renderer.info.reset();
-		renderer.setRenderTarget(this.lit);
-		renderer.render(this.scene, this.camera);
-		let colour: Texture = this.lit.texture;
+		timer.collect();
+		// The shadows need every place in the city before the scene is drawn; once is enough.
+		scene.updateMatrixWorld();
+		camera.updateMatrixWorld();
+		scene.matrixWorldAutoUpdate = false;
+		timer.step('shadows');
+		this.shadows.update(frame, level);
+		this.heights.update(camera);
+		timer.step('scene');
+		renderer.setRenderTarget(lit);
+		renderer.render(scene, camera);
+		scene.matrixWorldAutoUpdate = true;
+		this.finish(frame);
+	}
+
+	private finish(frame: Frame): void {
+		const { renderer, lit, timer } = this;
+		const level = LEVELS[frame.quality];
+		const depth = lit.depthTexture!;
+		timer.step('ambient');
+		this.ambient.render(frame, level, depth);
+		timer.step('reflections');
+		const mirror = this.mirror.render(frame, level, lit.texture);
+		feed(this.compose, lit.texture, depth, this.ambient.seen.texture, mirror);
+		paint(renderer, this.compose, this.spare[0]);
+		let colour: Texture = this.spare[0].texture;
+		timer.step('sky');
 		this.passes.forEach((pass, i) => {
-			const to = this.spare[i % 2]!;
-			pass.render(renderer, { colour, depth: this.lit.depthTexture! }, to, frame);
+			const to = this.spare[(i + 1) % 2]!;
+			pass.render(renderer, { colour, depth }, to, frame);
 			colour = to.texture;
 		});
-		renderer.setRenderTarget(null);
-		(this.screen.material as ShaderMaterial).uniforms.tPicture!.value = colour;
-		this.screen.render(renderer);
+		timer.step('glow');
+		const { width, height } = lit;
+		const glow = this.glow.render(colour, width, height, level.glow, renderer.toneMappingExposure);
+		timer.step('film');
+		this.develop.render(frame, colour, glow, this.glow.tiny);
+		timer.stop();
 	}
 
 	dispose(): void {
 		for (const pass of this.passes) pass.dispose();
 		for (const target of [this.lit, ...this.spare]) target.dispose();
-		this.screen.material.dispose();
-		this.screen.dispose();
+		this.compose.dispose();
+		this.timer.dispose();
+		const own = [this.shadows, this.heights, this.ambient, this.mirror, this.glow, this.develop];
+		for (const part of [...own, this.casting]) part.dispose();
 	}
 }

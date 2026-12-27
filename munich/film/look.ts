@@ -5,12 +5,12 @@
 // A look is name:x,z,zoom,yaw[,tilt]:hour:season:weather[:layers][:second]
 //   x, z    metres east and south of Marienplatz       zoom   0 street, 0.45 rooftops, 1 whole city
 //   yaw     degrees, 0 north, 90 east                  tilt   degrees up from the zoom's own angle
-//   layers  comma list of map,blocks,trees,facades,weather,traffic,people (default: all)
+//   layers  comma list of map,blocks,trees,facades,weather,traffic,people,rooms (default: all)
 import { mkdirSync } from 'node:fs';
 import { openStage } from './browser';
 import type { Layer, Season, Weather } from './types';
 
-const ALL = 'map,blocks,trees,facades,weather,traffic,people';
+const ALL = 'map,blocks,trees,facades,weather,traffic,people,rooms';
 const [out = '.', wide = '1280', ...looks] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const stage = await openStage(Number(wide));

@@ -1,0 +1,42 @@
+// The one material of all houses with faces: three's own lighting and the city's weather around
+// the drawing in glsl/.
+import { MeshStandardMaterial, type Texture } from 'three';
+import { weathered } from '../surface';
+import { COMMON } from './glsl/common';
+import { FRONT } from './glsl/front';
+import { COLOUR, GLOW, LIGHT, NORMAL, ROUGH, VERTEX, VERTEX_HEAD } from './glsl/light';
+import { ROOF } from './glsl/roof';
+import { SHOP } from './glsl/shop';
+import { WALL } from './glsl/wall';
+import { WINDOW } from './glsl/window';
+
+export type FaceUniforms = {
+	uGrain: { value: Texture };
+	uSigns: { value: Texture };
+	uHour: { value: number };
+};
+
+export function facesMaterial(uniforms: FaceUniforms): MeshStandardMaterial {
+	const material = weathered(new MeshStandardMaterial({ vertexColors: true }), {
+		soak: 0.3,
+		film: 0.22,
+		head: [COMMON, WINDOW, WALL, SHOP, FRONT, ROOF].join('\n'),
+		colour: COLOUR,
+		rough: ROUGH,
+		glow: GLOW
+	});
+	const weather = material.onBeforeCompile;
+	const key = material.customProgramCacheKey();
+	material.onBeforeCompile = (shader, renderer) => {
+		weather.call(material, shader, renderer);
+		Object.assign(shader.uniforms, uniforms);
+		shader.vertexShader = shader.vertexShader
+			.replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
+			.replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX}`);
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${NORMAL}`)
+			.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LIGHT}`);
+	};
+	material.customProgramCacheKey = () => `faces ${key}`;
+	return material;
+}

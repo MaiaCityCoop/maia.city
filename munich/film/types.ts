@@ -2,7 +2,15 @@
 // the player drives the live engine with it, so nothing here is ever pre-rendered.
 
 /** Which parts of the city existed when a chapter was made; the player hides the rest. */
-export type Layer = 'map' | 'blocks' | 'trees' | 'facades' | 'weather' | 'traffic' | 'people';
+export type Layer =
+	| 'map'
+	| 'blocks'
+	| 'trees'
+	| 'facades'
+	| 'weather'
+	| 'traffic'
+	| 'people'
+	| 'rooms';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type Weather = 'clear' | 'cloudy' | 'overcast' | 'rain' | 'storm' | 'snow' | 'fog';
 

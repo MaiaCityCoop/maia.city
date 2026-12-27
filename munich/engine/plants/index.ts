@@ -1,73 +1,99 @@
-// First trees: one simple crown and trunk per mapped tree, drawn as instances.
-import {
-	Color,
-	CylinderGeometry,
-	Group,
-	IcosahedronGeometry,
-	InstancedMesh,
-	Matrix4,
-	MeshStandardMaterial,
-	Quaternion,
-	Vector3
-} from 'three';
-import { CORE, inBox } from '../../city/geo';
-import { PROPS } from '../../city/layers';
+// Trees, hedges, flowers and fallen leaves of the city through the four seasons.
+import { Group } from 'three';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
-import { weathered } from '../surface';
+import type { Season } from '../../film/types';
+import type { Frame, Part } from '../part';
+import type { Build } from '../parts';
+import { Bedding } from './bedding';
+import { grow } from './grow';
+import { drawLeaves } from './leaves';
+import { Litter } from './litter';
+import { buildModel, dress, type Model } from './model';
+import { Pictures } from './pictures';
+import { plants } from './shade';
+import { chance, HABIT, SPECIES } from './species';
+import { attributesOf, Stand, type Standing } from './stand';
 
-const TREE = PROPS.indexOf('tree');
-const rand = (n: number) => {
-	const v = Math.sin(n * 127.1) * 43758.5453;
-	return v - Math.floor(v);
-};
-
-type Spot = [number, number];
-
-/** The centre's trees have round crowns and cast shadows; far ones are cheap shapes. */
-export function buildTrees(arrays: Arrays, height: HeightAt): Group {
-	const at = arrays.at as Int32Array;
-	const near: Spot[] = [];
-	const far: Spot[] = [];
-	for (let i = 0; i < at.length; i += 3) {
-		if (at[i] !== TREE) continue;
-		const spot: Spot = [at[i + 1]! / 100, at[i + 2]! / 100];
-		(inBox(spot[0], spot[1], CORE) ? near : far).push(spot);
+/** Every model of every species; `first` is where a species' models begin. */
+export function growAll(): { models: Model[]; first: number[] } {
+	const first: number[] = [];
+	const models: Model[] = [];
+	for (const [i, species] of SPECIES.entries()) {
+		first.push(models.length);
+		for (let k = 0; k < HABIT[species].models; k++)
+			models.push(buildModel(species, grow(HABIT[species], i * 7 + k + 1)));
 	}
-	const group = new Group();
-	group.name = 'trees';
-	group.add(...stand(near, height, 1, true), ...stand(far, height, 0, false));
-	return group;
+	return { models, first };
 }
 
-function stand(spots: Spot[], height: HeightAt, detail: number, near: boolean): InstancedMesh[] {
-	const leaves = weathered(new MeshStandardMaterial({ roughness: 1, flatShading: true }), {
-		soak: 0.2,
-		film: 0.5
-	});
-	const bark = new MeshStandardMaterial({ color: 0x4d4034, roughness: 1 });
-	const crown = new InstancedMesh(new IcosahedronGeometry(1, detail), leaves, spots.length);
-	const trunk = new InstancedMesh(new CylinderGeometry(0.12, 0.2, 1, 5), bark, spots.length);
-	const m = new Matrix4();
-	const q = new Quaternion();
-	const up = new Vector3(0, 1, 0);
-	const colour = new Color();
-	spots.forEach(([x, z], i) => {
-		const tall = 8 + rand(i + 1) * 9;
-		const wide = tall * (0.26 + rand(i + 2) * 0.1);
-		const y = height(x, z);
-		q.setFromAxisAngle(up, rand(i + 3) * 6.28);
-		m.compose(new Vector3(x, y + tall * 0.62, z), q, new Vector3(wide, tall * 0.38, wide));
-		crown.setMatrixAt(i, m);
-		crown.setColorAt(i, colour.setHSL(0.22 + rand(i + 4) * 0.05, 0.36, 0.16 + rand(i + 5) * 0.07));
-		m.compose(new Vector3(x, y + tall * 0.18, z), q, new Vector3(1, tall * 0.4, 1));
-		trunk.setMatrixAt(i, m);
-	});
-	const meshes = near ? [crown, trunk] : [crown];
-	for (const mesh of meshes) {
-		mesh.castShadow = near;
-		mesh.receiveShadow = near;
-		mesh.computeBoundingSphere();
-	}
-	return meshes;
+/** The mapped trees and shrubs, standing on the ground, each with a model of its kind. */
+export function standing(arrays: Arrays, height: HeightAt, first: number[]): Standing[] {
+	const out: Standing[] = [];
+	const put = (x: number, z: number, sizes: ArrayLike<number>, i: number) => {
+		const s = sizes[i * 3]!;
+		const n = HABIT[SPECIES[s]!].models;
+		out.push({
+			x,
+			// A trunk stands a hand deep in the ground, so no gap opens on a slope.
+			y: height(x, z) - 0.12,
+			z,
+			turn: chance(x, z + 1) * Math.PI * 2,
+			model: first[s]! + Math.floor(chance(z, x) * n),
+			tall: sizes[i * 3 + 1]! / 10,
+			wide: sizes[i * 3 + 2]! / 10
+		});
+	};
+	const { at, trees, bushAt, bushes } = arrays as Record<string, ArrayLike<number>>;
+	for (let i = 0; i < trees!.length / 3; i++)
+		put(at![i * 3 + 1]! / 100, at![i * 3 + 2]! / 100, trees!, i);
+	for (let i = 0; i < bushes!.length / 3; i++)
+		put(bushAt![i * 2]! / 100, bushAt![i * 2 + 1]! / 100, bushes!, i);
+	return out;
+}
+
+export const buildPlants: Build = ({ baked, height, renderer }): Part => {
+	plants.uLeaves.value = drawLeaves(Math.min(renderer.capabilities.getMaxAnisotropy(), 4));
+	const { models, first } = growAll();
+	const attributes = models.map(attributesOf);
+	const trees = standing(baked.props.arrays, height, first);
+	const stand = new Stand(trees, models, attributes);
+	const litter = new Litter(trees, models, stand.cells, height);
+	const bedding = new Bedding(baked.props.arrays, height);
+	const pictures = new Pictures(renderer, models, attributes);
+	const object = new Group();
+	object.name = 'trees';
+	object.add(stand.group, bedding.group, litter.group);
+	const growing = [stand, litter, bedding];
+	let worn: Season | null = null;
+	const wear = (season: Season) => {
+		worn = season;
+		models.forEach((m, i) => {
+			dress(m, season);
+			// Colours and pictures of the cards are all a season changes.
+			attributes[i]![3]!.needsUpdate = true;
+			attributes[i]![4]!.needsUpdate = true;
+		});
+		plants.uLeafy.value = season === 'winter' ? 0.15 : 1;
+		for (const part of growing) part.season(season);
+		pictures.take();
+	};
+	return {
+		layer: 'trees',
+		object,
+		update(frame: Frame) {
+			if (worn !== frame.air.season) wear(frame.air.season);
+			for (const part of growing) part.update(frame);
+		},
+		dispose() {
+			for (const part of growing) part.dispose();
+			pictures.dispose();
+			plants.uLeaves.value?.dispose();
+		}
+	};
+};
+
+/** The place the city still asks for trees without a renderer. buildPlants draws them all. */
+export function buildTrees(_arrays: Arrays, _height: HeightAt): Group {
+	return new Group();
 }

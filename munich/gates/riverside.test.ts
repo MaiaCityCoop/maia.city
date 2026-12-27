@@ -1,0 +1,273 @@
+// What stands along the water against the world outside it: every bridge meets its street, no pier
+// stands in somebody's way, a boat fits below, houses keep to their outlines, and all of it costs
+// no more than its share of a frame.
+import { expect, test } from 'bun:test';
+import { type BufferGeometry, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import type { Pt } from '../city/geo';
+import { type Outline, within } from '../city/outlines';
+import { KERB } from '../engine/ground/kinds';
+import { Clay } from '../engine/landmarks/kit/clay';
+import { BRIDGES } from '../engine/riverside/bridges';
+import { mould, siteOf, streetOf } from '../engine/riverside/bridges/raise';
+import { bareOf, bridged, DECKS, deckOf, onMapAt } from '../engine/riverside/decks';
+import { HILL } from '../engine/riverside/hill';
+import { HOUSES } from '../engine/riverside/houses';
+import { OUTLINE } from '../engine/riverside/houses/volksbad';
+import { tramsOf } from '../engine/riverside/index';
+import { BODIES, bodiesOf, replacedHere } from '../engine/riverside/replaced';
+import { solidsOf } from '../engine/riverside/solids';
+import { asset, ground, outlines } from './read';
+
+const land = ground();
+const height = bridged(land);
+const { list } = outlines();
+const streets = asset<{ kinds: string[] }>('streets');
+const trams = tramsOf(streets);
+const sites = BRIDGES.map((bridge) => ({ bridge, site: siteOf(bridge, land) }));
+const triangles = (g: BufferGeometry) => g.index!.count / 3;
+const houses = new Map(
+	HOUSES.map((house) => {
+		const shape = (detail: 0 | 1) => {
+			const clay = new Clay(detail);
+			house.make(clay, land);
+			return clay.geometry();
+		};
+		return [house.name, { near: shape(1), far: shape(0) }];
+	})
+);
+
+/** Metres from a point to the nearest of some outlines; nothing when it lies in one. */
+function off(bodies: readonly Pick<Outline, 'ring'>[], x: number, z: number): number {
+	let best = Infinity;
+	for (const { ring } of bodies) {
+		if (within(ring, x, z)) return 0;
+		ring.forEach(([ax, az], i) => {
+			const [bx, bz] = ring[(i + 1) % ring.length]!;
+			const l = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+			const t = Math.min(Math.max(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l, 0), 1);
+			best = Math.min(best, Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z));
+		});
+	}
+	return best;
+}
+
+test('every deck of the map has its bridge', () => {
+	expect(BRIDGES.map((b) => b.name).sort()).toEqual(DECKS.map((d) => d.name).sort());
+});
+
+test('every bridge meets its street within 5 cm at both ends', () => {
+	for (const { bridge, site } of sites) {
+		const deck = deckOf(bridge.name);
+		for (const [end, way] of [
+			[0, -1],
+			[site.long, 1]
+		] as const)
+			for (const v of [-0.48, -0.25, 0, 0.25, 0.48]) {
+				const [on, before] = [
+					height(...onMapAt(deck, end - way * 0.01, v * deck.wide)),
+					height(...onMapAt(deck, end + way * 0.01, v * deck.wide))
+				];
+				expect(Math.abs(on - before), `${bridge.name} at ${end.toFixed(0)}`).toBeLessThan(0.05);
+			}
+	}
+});
+
+test('the street drawn on a bridge lies where cars, trams and people are', () => {
+	for (const { bridge, site } of sites) {
+		const g = streetOf(bridge, site, trams);
+		const at = g.attributes.position!;
+		for (let i = 0; i < at.count; i += 7) {
+			const over = at.getY(i) - height(at.getX(i), at.getZ(i));
+			expect(over, bridge.name).toBeGreaterThan(-KERB - 0.02);
+			expect(over, bridge.name).toBeLessThan(0.04);
+		}
+	}
+});
+
+test('trams have rails on every bridge the map sends them over', () => {
+	const rails = (name: string) => {
+		const { bridge, site } = sites.find((s) => s.bridge.name === name)!;
+		return triangles(streetOf(bridge, site, trams)) - triangles(streetOf(bridge, site, []));
+	};
+	for (const name of ['Innere Ludwigsbrücke', 'Äußere Ludwigsbrücke', 'Maximiliansbrücke'])
+		expect(rails(name), name).toBeGreaterThan(0);
+	expect(rails('Kabelsteg')).toBe(0);
+});
+
+/** Every mapped street, path and track as pieces from point to point. */
+function* pieces(): Generator<[Pt, Pt]> {
+	const { info, points } = streets.arrays as { info: Uint16Array; points: Int32Array };
+	for (let i = 0, at = 0; i < info.length; i += 5) {
+		const n = info[i + 4]!;
+		const p = (k: number): Pt => [points[(at + k) * 2]! / 100, points[(at + k) * 2 + 1]! / 100];
+		for (let k = 1; k < n; k++) yield [p(k - 1), p(k)];
+		at += n;
+	}
+}
+
+test('no pier stands in a street', () => {
+	const all = [...pieces()];
+	const hits: string[] = [];
+	for (const { bridge, site } of sites) {
+		const { laid } = site;
+		const [mx, mz] = onMapAt(laid.deck, site.long / 2, 0);
+		for (const [a, b] of all) {
+			const reach = site.long / 2 + 20 + Math.hypot(b[0] - a[0], b[1] - a[1]);
+			if (Math.abs(a[0] - mx) > reach || Math.abs(a[1] - mz) > reach) continue;
+			const [s0, v0, s1, v1] = [
+				laid.along(...a),
+				laid.across(...a),
+				laid.along(...b),
+				laid.across(...b)
+			];
+			// What runs along the bridge runs on top of it.
+			if (Math.abs(v1 - v0) < Math.abs(s1 - s0) * 1.2) continue;
+			for (const { from, to } of bridge.piers)
+				for (let k = 0; k <= 8; k++) {
+					const [s, v] = [s0 + ((s1 - s0) * k) / 8, v0 + ((v1 - v0) * k) / 8];
+					if (s > from && s < to && Math.abs(v) < site.wide / 2 + 1)
+						hits.push(`${bridge.name}, pier at ${from}`);
+				}
+		}
+	}
+	expect(hits).toEqual([]);
+});
+
+test('every arch clears the water, and none cuts through the street above', () => {
+	const through: string[] = [];
+	for (const { bridge, site } of sites) {
+		const g = mould(bridge, site, 1);
+		const [at, nor] = [g.attributes.position!, g.attributes.normal!];
+		const middle = site.laid.level(site.long / 2, 0);
+		expect(middle - site.water, bridge.name).toBeGreaterThan(1.5);
+		let highest = -Infinity;
+		for (let i = 0; i < at.count; i++) {
+			const [s, v] = [
+				site.laid.along(at.getX(i), at.getZ(i)),
+				site.laid.across(at.getX(i), at.getZ(i))
+			];
+			// Lamps and figures stand further out than this.
+			const inside = s > 1 && s < site.long - 1 && Math.abs(v) < site.wide * 0.3;
+			if (!inside || nor.getY(i) > -0.7) continue;
+			const top = site.laid.level(s, v);
+			if (at.getY(i) > top - 0.08)
+				through.push(`${bridge.name} at ${s.toFixed(0)}, ${v.toFixed(0)}`);
+			highest = Math.max(highest, at.getY(i));
+		}
+		// Under its highest place there is room for whoever drifts by.
+		if (highest > -Infinity) expect(highest - site.water, bridge.name).toBeGreaterThan(0.9);
+	}
+	expect(through).toEqual([]);
+});
+
+test('no roof stands out over its outline by more than a metre', () => {
+	for (const [name, { near }] of houses) {
+		const bodies: Pick<Outline, 'ring' | 'base'>[] = bodiesOf(name, list);
+		// The plain bodies of the Volksbad leave out its lower ranges; its whole outline does not.
+		if (name === 'Müllersches Volksbad') bodies.push({ ring: OUTLINE, base: bodies[0]!.base });
+		const at = near.attributes.position!;
+		const base = Math.min(...bodies.map((b) => b.base));
+		let worst = 0;
+		let where = '';
+		const seen = new Set<number>();
+		for (let i = 0; i < at.count; i++) {
+			if (at.getY(i) < base + 3) continue;
+			// Many corners share a place to within 20 cm; one of them is enough.
+			const place = Math.round(at.getX(i) * 5) * 1e6 + Math.round(at.getZ(i) * 5);
+			if (seen.has(place)) continue;
+			seen.add(place);
+			const far = off(bodies, at.getX(i), at.getZ(i));
+			if (far <= worst) continue;
+			worst = far;
+			where = `${name} ${at.getX(i).toFixed(1)}, ${at.getY(i).toFixed(1)}, ${at.getZ(i).toFixed(1)}`;
+		}
+		expect(worst, where).toBeLessThan(1);
+	}
+});
+
+/** Heights above the ground at the door: the map's, or published. */
+const TIPS: [name: string, metres: number, within: number][] = [
+	['Deutsches Museum', 65, 8],
+	['Müllersches Volksbad', 50, 4],
+	['Maximilianeum', 30, 3],
+	['Chinesischer Turm', 25, 0.6]
+];
+test('towers are as high as they are', () => {
+	for (const [name, metres, slack] of TIPS) {
+		const { near } = houses.get(name)!;
+		const house = HOUSES.find((h) => h.name === name)!;
+		near.computeBoundingBox();
+		const high = near.boundingBox!.max.y - land(...(house.at as Pt));
+		expect(Math.abs(high - metres), `${name} is ${high.toFixed(1)}`).toBeLessThan(slack);
+	}
+});
+
+test('the houses find the plain bodies they stand in for', () => {
+	for (const [name, bodies] of Object.entries(BODIES))
+		expect(bodiesOf(name, list).length, name).toBe(bodies.length);
+	expect(replacedHere(list).size).toBe(Object.values(BODIES).flat().length);
+});
+
+test('the Monopteros stands on its hill, and one can walk up to it', () => {
+	const [x, z] = HILL.at;
+	expect(height(x, z) - land(x, z)).toBeCloseTo(HILL.high, 1);
+	expect(bareOf(height)).toBe(land);
+	for (let r = 0; r < 60; r += 1)
+		for (let a = 0; a < 6.28; a += 0.4) {
+			const at = (q: number) => height(x + Math.cos(a) * q, z + Math.sin(a) * q);
+			expect(Math.abs(at(r + 1) - at(r))).toBeLessThan(0.75);
+		}
+});
+
+test('the riverside keeps to its share of the frame', () => {
+	let [near, far] = [0, 0];
+	for (const { bridge, site } of sites) {
+		near = Math.max(near, triangles(mould(bridge, site, 1)));
+		far += triangles(mould(bridge, site, 0));
+	}
+	for (const one of houses.values()) {
+		near = Math.max(near, triangles(one.near));
+		far += triangles(one.far);
+	}
+	expect(near, 'the heaviest thing seen from close by').toBeLessThan(160_000);
+	expect(far, 'everything seen from far away').toBeLessThan(90_000);
+});
+
+test('nobody walks through a parapet, and the way over the bridge is free', () => {
+	const blocks = solidsOf(land);
+	for (const { bridge, site } of sites) {
+		const { laid } = site;
+		const inside = (across: number) => {
+			const [x, z] = onMapAt(laid.deck, site.long / 2 + 0.3, across);
+			const y = laid.level(site.long / 2, across) + 0.5;
+			return blocks.some((b) => y > b.low && y < b.high && within(b.rings[0]!, x, z));
+		};
+		expect(inside(site.wide / 2 - 0.2), bridge.name).toBe(true);
+		expect(inside(0.2 - site.wide / 2), bridge.name).toBe(true);
+		for (const v of [-0.3, 0, 0.3]) expect(inside(v * site.wide), bridge.name).toBe(false);
+	}
+});
+
+test('the arches of the Maximilianeum are open, with glass deep behind them', () => {
+	const mesh = new Mesh(houses.get('Maximilianeum')!.near, new MeshBasicMaterial());
+	const [cos, sin] = [-0.281, 0.96];
+	const y = land(1378, 109);
+	// Metres along the front from its middle, and how far out the wall stands there.
+	for (const [x, front] of [
+		[-60, 12.3],
+		[-0.65, 9.9],
+		[54, 11.7]
+	] as const) {
+		let deepest = 0;
+		for (let s = -2.4; s <= 2.4; s += 0.4) {
+			const from = new Vector3(
+				1391 + (x + s) * cos - 40 * sin,
+				y + 3,
+				113 + (x + s) * sin + 40 * cos
+			);
+			const ray = new Raycaster(from, new Vector3(sin, 0, -cos).normalize());
+			deepest = Math.max(deepest, (ray.intersectObject(mesh)[0]?.distance ?? 0) - (40 - front));
+		}
+		expect(deepest, `${x} m from the middle`).toBeGreaterThan(0.6);
+	}
+});

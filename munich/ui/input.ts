@@ -1,110 +1,66 @@
-// Mouse, touch and keys for the one camera: drag turns, a second button or two fingers pan, the
-// wheel or a pinch zooms, WASD walks or glides.
-import { move, reach, settle, WALK, type View } from '../engine/zoom';
-import type { Walls } from '../city/outlines';
+// Everything a person can press, drag or push, turned into one wish per frame. What the wish does
+// depends on where they are: the same keys walk, drive and fly.
+import type { Mover } from '../engine/move/mover';
+import { newWish, type Wish } from '../engine/move/wish';
+import { Keys } from './move/keys';
+import { Pads } from './move/pad';
+import { Pointer } from './move/pointer';
 
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
 
 export class Input {
-	private keys = new Set<string>();
-	private touches = new Map<number, [number, number]>();
-	private stop = new AbortController();
-	private aim: number;
+	readonly wish: Wish = newWish();
+	/** How far the zoom was asked to go in this frame, and the pull of the ground in pixels. */
+	zoom = 0;
+	panX = 0;
+	panY = 0;
+	private readonly stop = new AbortController();
+	private readonly keys: Keys;
+	private readonly pointer: Pointer;
+	private readonly pads = new Pads();
+	private pressed = false;
 
-	constructor(
-		private canvas: HTMLElement,
-		public view: View,
-		private walls: () => Walls | undefined
-	) {
-		this.aim = view.zoom;
-		const on = { signal: this.stop.signal };
-		canvas.addEventListener('pointerdown', (e) => this.down(e), on);
-		canvas.addEventListener('pointermove', (e) => this.drag(e), on);
-		for (const end of ['pointerup', 'pointercancel'] as const)
-			canvas.addEventListener(end, (e) => this.touches.delete(e.pointerId), on);
-		canvas.addEventListener('contextmenu', (e) => e.preventDefault(), on);
-		canvas.addEventListener('wheel', (e) => this.wheel(e), { ...on, passive: false });
-		canvas.addEventListener('keydown', (e) => this.key(e, true), on);
-		canvas.addEventListener('keyup', (e) => this.key(e, false), on);
-		canvas.addEventListener('blur', () => this.keys.clear(), on);
+	constructor(private readonly canvas: HTMLElement) {
+		this.keys = new Keys(canvas, this.stop.signal);
+		this.pointer = new Pointer(canvas, this.stop.signal);
 	}
 
 	dispose(): void {
+		if (document.pointerLockElement === this.canvas) document.exitPointerLock();
 		this.stop.abort();
 	}
 
-	zoomTo(zoom: number): void {
-		this.aim = clamp(zoom, 0, 1);
-	}
-
-	private down(e: PointerEvent): void {
+	/** The hint was tapped: the same as its key. */
+	press(): void {
+		this.pressed = true;
 		this.canvas.focus();
-		this.canvas.setPointerCapture(e.pointerId);
-		this.touches.set(e.pointerId, [e.clientX, e.clientY]);
 	}
 
-	private drag(e: PointerEvent): void {
-		const was = this.touches.get(e.pointerId);
-		if (!was) return;
-		const [dx, dy] = [e.clientX - was[0], e.clientY - was[1]];
-		if (this.touches.size === 2) {
-			const other = [...this.touches].find(([id]) => id !== e.pointerId)![1];
-			const before = Math.hypot(was[0] - other[0], was[1] - other[1]);
-			const after = Math.hypot(e.clientX - other[0], e.clientY - other[1]);
-			this.zoomTo(this.aim - (after - before) / 700);
-			this.pan(dx / 2, dy / 2);
-		} else if (e.buttons & 6 || e.shiftKey) this.pan(dx, dy);
-		else this.turn(dx, dy);
-		this.touches.set(e.pointerId, [e.clientX, e.clientY]);
-	}
-
-	private turn(dx: number, dy: number): void {
-		const v = this.view;
-		this.view = { ...v, yaw: v.yaw - dx * 0.0042, tilt: clamp(v.tilt + dy * 0.0036, -0.8, 0.9) };
-	}
-
-	private pan(dx: number, dy: number): void {
-		const v = this.view;
-		const scale = (reach(v.zoom) + 3) * 0.0011;
-		const [sin, cos] = [Math.sin(v.yaw), Math.cos(v.yaw)];
-		// Dragging pulls the ground along: right is (cos, sin), ahead is (sin, -cos).
-		const x = v.x - (cos * dx - sin * dy) * scale;
-		const z = v.z - (sin * dx + cos * dy) * scale;
-		if (v.zoom >= WALK || !this.walls()?.blocks(x, z)) this.view = { ...v, x, z };
-	}
-
-	private wheel(e: WheelEvent): void {
-		e.preventDefault();
-		const notch = e.deltaMode ? e.deltaY * 30 : e.deltaY;
-		this.zoomTo(this.aim + clamp(notch, -120, 120) * 0.0006);
-	}
-
-	private key(e: KeyboardEvent, pressed: boolean): void {
-		const known = /^(Key[WASDQE]|Arrow\w+|Shift\w+|Equal|Minus)$/.test(e.code);
-		if (!known || e.ctrlKey || e.metaKey) return;
-		e.preventDefault();
-		if (pressed) this.keys.add(e.code);
-		else this.keys.delete(e.code);
-	}
-
-	update(dt: number): View {
-		const down = (...codes: string[]) => Number(codes.some((c) => this.keys.has(c)));
-		const ahead = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown');
-		const side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft');
-		const spin = down('KeyE') - down('KeyQ');
-		this.zoomTo(this.aim + (down('Minus') - down('Equal')) * dt * 0.35);
-		let v = this.view;
-		if (spin) v = { ...v, yaw: v.yaw + spin * dt * 1.4 };
-		if (ahead || side)
-			v = move(v, ahead, side, dt, down('ShiftLeft', 'ShiftRight') > 0, this.walls());
-		const zoom = v.zoom + (this.aim - v.zoom) * (1 - Math.exp(-dt * 6));
-		// The planner's tilt eases out on the way down, so you arrive looking along the street.
-		v = {
-			...v,
-			zoom,
-			tilt: this.aim < WALK && v.zoom > WALK ? v.tilt * Math.exp(-dt * 3) : v.tilt
-		};
-		this.view = zoom < WALK ? settle(v, this.walls()) : v;
-		return this.view;
+	update(dt: number, m: Mover): Wish {
+		const { keys, pointer, wish: w } = this;
+		const pad = this.pads.read();
+		const [flying, driving] = [m.way === 'drone', m.way === 'wheel'];
+		const above = m.way === 'foot' && m.view.zoom >= 0.12;
+		const stickY = above ? 0 : -pointer.stickY;
+		const gas = driving ? (pad?.pull ?? 0) : 0;
+		const ahead = keys.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']);
+		const side = keys.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']);
+		w.ahead = clamp(ahead + stickY + (gas || (pad?.y ?? 0)), -1, 1);
+		w.side = clamp(side + (above ? 0 : pointer.stickX) + (pad?.x ?? 0), -1, 1);
+		w.up = flying ? clamp(keys.axis(['Space'], ['KeyC']) + (pad?.pull ?? 0), -1, 1) : 0;
+		w.spin = keys.axis(['KeyE'], ['KeyQ']);
+		w.turn = pointer.turn + (pad?.lookX ?? 0) * dt * 2.2;
+		w.tilt = pointer.tilt + (pad?.lookY ?? 0) * dt * 1.5;
+		w.fast = Number(keys.held('ShiftLeft', 'ShiftRight') || pad?.fast || false);
+		w.hold = driving && !!(keys.held('Space') || pad?.hold);
+		w.act = keys.took() || this.pressed || !!pad?.act;
+		this.pressed = false;
+		const steps = keys.axis(['Minus'], ['Equal']) + (pad?.zoom ?? 0);
+		this.zoom = pointer.zoom + steps * dt * 0.35;
+		// From above two fingers or the second button pull the ground along.
+		this.panX = above ? pointer.panX : 0;
+		this.panY = above ? pointer.panY : 0;
+		pointer.read();
+		return w;
 	}
 }

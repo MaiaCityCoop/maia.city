@@ -1,0 +1,165 @@
+// Every boat, oar and board of the hire in one draw call. A thing is a number: it gets a model, a
+// near and a plain one, its colours once, and a matrix every frame.
+//
+// A rowing boat's floor lies under the level of the lake, and the lake is one flat sheet. So the
+// boats are drawn first, then an unseen lid over each open hull that only marks how near it is,
+// and the water after it stays outside.
+import {
+	BatchedMesh,
+	BufferAttribute,
+	BufferGeometry,
+	DoubleSide,
+	DynamicDrawUsage,
+	InstancedMesh,
+	type Matrix4,
+	MeshBasicMaterial,
+	Object3D
+} from 'three';
+import { cranks, pedalboat, tiller } from '../model/pedalboat';
+import { hire } from '../model/hire';
+import { oar } from '../model/oar';
+import { lid, rowboat, waterline } from '../model/rowboat';
+import type { Shape } from '../model/shape';
+import { boatPaint, Cards } from './material';
+
+/** What can be put on the lake. A plain model is drawn from afar. */
+const MODELS = {
+	row: () => [rowboat(true), rowboat(false)],
+	pedal: () => [pedalboat(true), pedalboat(false)],
+	oar: () => [oar(true), oar(false)],
+	cranks: () => [cranks()],
+	tiller: () => [tiller()],
+	hire: () => [hire()]
+} satisfies Record<string, () => Shape[]>;
+export type ModelName = keyof typeof MODELS;
+/** Metres from the eye up to which a thing is drawn in full; small things vanish at the second. */
+const NEAR: Record<ModelName, [number, number]> = {
+	row: [26, 900],
+	pedal: [26, 900],
+	oar: [22, 260],
+	cranks: [30, 30],
+	tiller: [30, 30],
+	hire: [900, 900]
+};
+
+export class Flotilla {
+	readonly object = new Object3D();
+	readonly cards: Cards;
+	private readonly mesh: BatchedMesh;
+	private readonly lids: InstancedMesh<BufferGeometry, MeshBasicMaterial>;
+	private readonly bellies: InstancedMesh<BufferGeometry, MeshBasicMaterial>;
+	private readonly ids = new Map<ModelName, number[]>();
+	private readonly kinds: ModelName[] = [];
+	private open = 0;
+
+	constructor(count: number, rowers: number) {
+		const shapes = Object.entries(MODELS).map(([name, make]) => ({
+			name: name as ModelName,
+			geometries: make().map((s) => s.build())
+		}));
+		const all = shapes.flatMap((s) => s.geometries);
+		const points = all.reduce((sum, g) => sum + g.attributes.position!.count, 0);
+		const corners = all.reduce((sum, g) => sum + g.index!.count, 0);
+		this.cards = new Cards(count);
+		this.mesh = new BatchedMesh(count, points, corners, boatPaint(this.cards));
+		for (const { name, geometries } of shapes) {
+			this.ids.set(
+				name,
+				geometries.map((g) => this.mesh.addGeometry(g))
+			);
+			for (const g of geometries) g.dispose();
+		}
+		const { mesh } = this;
+		mesh.name = 'boats';
+		mesh.sortObjects = false;
+		mesh.castShadow = mesh.receiveShadow = true;
+		mesh.frustumCulled = false;
+		mesh.renderOrder = -2;
+		this.lids = new InstancedMesh(
+			sheet(lid()),
+			new MeshBasicMaterial({ side: DoubleSide }),
+			rowers
+		);
+		this.lids.material.colorWrite = false;
+		this.lids.instanceMatrix.setUsage(DynamicDrawUsage);
+		this.lids.frustumCulled = false;
+		this.lids.renderOrder = -1;
+		this.lids.name = 'lids';
+		// The lake cuts a hull at its surface and mirrors what is above. Without a bottom one would
+		// see the benches from below in it; from above this dark sheet turns its back and is gone.
+		const dark = new MeshBasicMaterial({ color: 0x120a07 });
+		this.bellies = new InstancedMesh(sheet(waterline()), dark, rowers);
+		this.bellies.instanceMatrix = this.lids.instanceMatrix;
+		this.bellies.frustumCulled = false;
+		this.bellies.renderOrder = -2;
+		this.bellies.name = 'bellies';
+		this.object.add(mesh, this.lids, this.bellies);
+	}
+
+	/** A new thing; its number is where its matrix and its card go. */
+	add(
+		name: ModelName,
+		colour: readonly number[] = [0, 0, 0],
+		no = 0,
+		second: readonly number[] = [0, 0, 0],
+		own = 0
+	): number {
+		const id = this.mesh.addInstance(this.ids.get(name)![0]!);
+		this.kinds[id] = name;
+		this.cards.put(id, colour, no, second, own);
+		return id;
+	}
+
+	/** Puts a thing into the city, `far` metres from the eye. */
+	put(id: number, matrix: Matrix4, far: number): void {
+		const name = this.kinds[id]!;
+		const [near, seen] = NEAR[name];
+		const show = far < seen;
+		this.mesh.setVisibleAt(id, show);
+		if (!show) return;
+		const models = this.ids.get(name)!;
+		this.mesh.setGeometryIdAt(id, models[far < near ? 0 : models.length - 1]!);
+		this.mesh.setMatrixAt(id, matrix);
+	}
+
+	hide(id: number): void {
+		this.mesh.setVisibleAt(id, false);
+	}
+
+	/** Keeps the lake out of an open hull this frame. */
+	cover(matrix: Matrix4): void {
+		if (this.open < this.lids.instanceMatrix.count) this.lids.setMatrixAt(this.open++, matrix);
+	}
+
+	/** All things are in their place: hands the lids over and starts anew. */
+	done(): void {
+		this.lids.count = this.bellies.count = this.open;
+		this.lids.instanceMatrix.needsUpdate = true;
+		this.open = 0;
+	}
+
+	dispose(): void {
+		this.mesh.material.dispose();
+		this.mesh.dispose();
+		this.cards.texture.dispose();
+		for (const it of [this.lids, this.bellies]) {
+			it.geometry.dispose();
+			it.material.dispose();
+			it.dispose();
+		}
+	}
+}
+
+/** A level sheet inside an outline that runs up the left side and back down the right. */
+function sheet(ring: readonly (readonly number[])[]): BufferGeometry {
+	const n = ring.length / 2;
+	const g = new BufferGeometry();
+	g.setAttribute('position', new BufferAttribute(new Float32Array(ring.flat()), 3));
+	const index: number[] = [];
+	for (let i = 0; i + 1 < n; i++) {
+		const [a, b] = [ring.length - 1 - i, ring.length - 2 - i];
+		index.push(i, i + 1, a, i + 1, b, a);
+	}
+	g.setIndex(index);
+	return g;
+}

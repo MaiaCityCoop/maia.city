@@ -7,7 +7,9 @@ import { buildFacades } from './facades';
 import { buildLandmarks } from './landmarks';
 import type { Part } from './part';
 import { buildPeople } from './people';
+import { buildPlants } from './plants';
 import type { Pass } from './render/pipeline';
+import { buildRiverside } from './riverside';
 import { buildSky } from './sky';
 import { buildTraffic } from './traffic';
 
@@ -32,6 +34,8 @@ export const PARTS: { name: string; build: Build }[] = [
 	{ name: 'sky', build: buildSky },
 	{ name: 'faces of the houses', build: buildFacades },
 	{ name: 'landmarks', build: buildLandmarks },
+	{ name: 'riverside', build: buildRiverside },
+	{ name: 'trees', build: buildPlants },
 	{ name: 'traffic', build: buildTraffic },
 	{ name: 'people', build: buildPeople }
 ];

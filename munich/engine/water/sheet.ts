@@ -1,0 +1,250 @@
+// The baked water unpacked: what any place of it knows, read between four cells, for boats and
+// swimmers; and the same numbers as two textures for the card. The slopes of the banks are added
+// here and not in the bake, because they start at the ground's height, which others may improve.
+import {
+	ClampToEdgeWrapping,
+	DataTexture,
+	DataUtils,
+	HalfFloatType,
+	LinearFilter,
+	NearestFilter,
+	RGBAFormat,
+	FloatType
+} from 'three';
+import type { HeightAt } from '../../city/height';
+import type { Arrays } from '../../city/pack';
+import { CELLS, type Fields, readFields, TILE, type WaterMeta } from './file';
+
+/** A tile on the card has one cell of its neighbours all around, so blending never shows a seam. */
+export const PAD = TILE + 2;
+export const ACROSS = 60;
+/** The fastest water the texture can tell, metres a second. */
+export const FAST = 6;
+/** Metres a bank's turf ends below the ground beside it. */
+const LIP = 0.1;
+
+const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
+
+/** What the last read() found. */
+export type Cell = {
+	level: number;
+	bed: number;
+	edge: number;
+	swing: number;
+	flowX: number;
+	flowZ: number;
+	rough: number;
+};
+
+export class Sheet {
+	readonly fields: Fields;
+	readonly tiles: Uint16Array;
+	/** Which tile lies at a place of the frame, or -1. */
+	readonly slots: Int16Array;
+	/** The level each tile's own numbers are told from. */
+	readonly bases: Float32Array;
+	readonly here: Cell = {
+		level: 0,
+		bed: 0,
+		edge: 0,
+		swing: 0,
+		flowX: 0,
+		flowZ: 0,
+		rough: 0
+	};
+
+	constructor(
+		readonly meta: WaterMeta,
+		readonly arrays: Arrays,
+		readonly height: HeightAt
+	) {
+		this.fields = readFields(arrays);
+		this.tiles = arrays.tiles as Uint16Array;
+		this.slots = new Int16Array(meta.wide * meta.high).fill(-1);
+		this.tiles.forEach((t, i) => (this.slots[t] = i));
+		this.fillLand();
+		this.raiseBanks();
+		this.bases = Float32Array.from(
+			this.tiles,
+			(_, slot) => this.fields.level[slot * CELLS + CELLS / 2 + TILE / 2]!
+		);
+	}
+
+	/** West and north corner of a tile. */
+	corner(slot: number): [number, number] {
+		const { wide, minX, minZ } = this.meta;
+		const t = this.tiles[slot]!;
+		return [minX + (t % wide) * TILE, minZ + Math.floor(t / wide) * TILE];
+	}
+
+	/** The list's place of a cell given by column and row of the whole frame, or -1. */
+	index(c: number, r: number): number {
+		const { wide, high } = this.meta;
+		const [tc, tr] = [c >> 5, r >> 5];
+		if (c < 0 || r < 0 || tc >= wide || tr >= high) return -1;
+		const slot = this.slots[tr * wide + tc]!;
+		return slot < 0 ? -1 : slot * CELLS + (r & 31) * TILE + (c & 31);
+	}
+
+	/** Reads a place between its four nearest cells into `here`; false where no water is near. */
+	read(x: number, z: number): boolean {
+		const u = x - this.meta.minX - 0.5;
+		const v = z - this.meta.minZ - 0.5;
+		const c = Math.floor(u);
+		const r = Math.floor(v);
+		const fu = u - c;
+		const fv = v - r;
+		const { here, fields } = this;
+		here.level = here.bed = here.edge = here.swing = here.flowX = here.flowZ = here.rough = 0;
+		let all = 0;
+		for (let k = 0; k < 4; k++) {
+			const i = this.index(c + (k & 1), r + (k >> 1));
+			if (i < 0 || fields.edge[i]! <= -11) continue;
+			const w = (k & 1 ? fu : 1 - fu) * (k >> 1 ? fv : 1 - fv);
+			all += w;
+			here.level += fields.level[i]! * w;
+			here.bed += fields.bed[i]! * w;
+			here.edge += fields.edge[i]! * w;
+			here.swing += fields.swing[i]! * w;
+			here.flowX += fields.flowX[i]! * w;
+			here.flowZ += fields.flowZ[i]! * w;
+			here.rough += fields.rough[i]! * w;
+		}
+		if (all < 0.02) return false;
+		here.level /= all;
+		here.bed /= all;
+		here.edge /= all;
+		here.swing /= all;
+		here.flowX /= all;
+		here.flowZ /= all;
+		here.rough /= all;
+		return true;
+	}
+
+	/** Metres inland for each metre of rise at the nearest cell; 0 is a wall. */
+	bankOf(x: number, z: number): number {
+		const i = this.index(Math.floor(x - this.meta.minX), Math.floor(z - this.meta.minZ));
+		return i < 0 ? 1 : this.fields.bank[i]!;
+	}
+
+	/** Land cells take what the nearest water cell of their tile knows, so slopes fade out sanely. */
+	private fillLand(): void {
+		const { fields } = this;
+		const names = ['level', 'bed', 'bank', 'stony', 'swing'] as const;
+		for (let slot = 0; slot < this.tiles.length; slot++) {
+			const at = slot * CELLS;
+			const from = new Int32Array(CELLS).fill(-1);
+			let left = 0;
+			for (let i = 0; i < CELLS; i++)
+				if (fields.edge[at + i]! > -11) from[i] = i;
+				else left++;
+			while (left > 0) {
+				const before = left;
+				const old = from.slice();
+				for (let i = 0; i < CELLS; i++) {
+					if (old[i]! >= 0) continue;
+					const c = i % TILE;
+					const n =
+						c > 0 && old[i - 1]! >= 0
+							? old[i - 1]!
+							: c < TILE - 1 && old[i + 1]! >= 0
+								? old[i + 1]!
+								: i >= TILE && old[i - TILE]! >= 0
+									? old[i - TILE]!
+									: (old[i + TILE] ?? -1);
+					if (n < 0) continue;
+					from[i] = n;
+					left--;
+				}
+				if (left === before) break;
+			}
+			for (const name of names)
+				for (let i = 0; i < CELLS; i++)
+					if (from[i]! >= 0) fields[name][at + i] = fields[name][at + from[i]!]!;
+		}
+	}
+
+	private raiseBanks(): void {
+		const { bed, bank, edge, level, stony } = this.fields;
+		for (let slot = 0; slot < this.tiles.length; slot++) {
+			const [x0, z0] = this.corner(slot);
+			for (let k = 0; k < CELLS; k++) {
+				const i = slot * CELLS + k;
+				if (bank[i]! < 0.08 || edge[i]! > 11 || edge[i]! < -11) continue;
+				const land = this.height(x0 + (k % TILE) + 0.5, z0 + Math.floor(k / TILE) + 0.5);
+				// Two neighbours' banks differ a little, as grown ones do.
+				const uneven = 0.12 * Math.sin((x0 + k) * 0.9 + z0) * Math.min(Math.max(edge[i]!, 0), 1);
+				// Beyond the outline it goes on under the turf, deep enough not to show through it.
+				const under = LIP + Math.max(-edge[i]!, 0) * 0.5;
+				let up = land - under - level[i]! - (Math.max(edge[i]!, 0) + uneven) / bank[i]!;
+				if (up < 0) up *= 0.45;
+				if (up <= bed[i]!) continue;
+				bed[i] = up;
+				stony[i] = Math.min(stony[i]!, 0.5 - 0.5 * clamp((up - 0.12) / 0.4, 0, 1));
+			}
+		}
+	}
+
+	/**
+	 * Two pictures of all tiles: flow, roughness, stone; and level, bed, edge, swing. Places that
+	 * `drawn` says no to are land to the card, while read() goes on knowing them.
+	 */
+	textures(drawn?: (x: number, z: number) => boolean): {
+		flow: DataTexture;
+		bed: DataTexture;
+		index: DataTexture;
+	} {
+		const count = this.tiles.length;
+		const [w, h] = [ACROSS * PAD, Math.ceil(count / ACROSS) * PAD];
+		const flow = new Uint8Array(w * h * 4);
+		const bed = new Uint16Array(w * h * 4);
+		const { bases } = this;
+		const f = this.fields;
+		const half = DataUtils.toHalfFloat;
+		for (let slot = 0; slot < count; slot++) {
+			const t = this.tiles[slot]!;
+			const [c0, r0] = [(t % this.meta.wide) * TILE, Math.floor(t / this.meta.wide) * TILE];
+			const base = bases[slot]!;
+			const [x0, z0] = this.corner(slot);
+			const [u0, v0] = [(slot % ACROSS) * PAD, Math.floor(slot / ACROSS) * PAD];
+			for (let r = -1; r <= TILE; r++)
+				for (let c = -1; c <= TILE; c++) {
+					const own = r >= 0 && c >= 0 && r < TILE && c < TILE;
+					let i = own ? slot * CELLS + r * TILE + c : this.index(c0 + c, r0 + r);
+					// Beyond the last tile the edge cell goes on.
+					if (i < 0) i = slot * CELLS + clamp(r, 0, TILE - 1) * TILE + clamp(c, 0, TILE - 1);
+					const o = ((v0 + r + 1) * w + u0 + c + 1) * 4;
+					flow[o] = clamp(Math.round((f.flowX[i]! / FAST) * 127 + 128), 0, 255);
+					flow[o + 1] = clamp(Math.round((f.flowZ[i]! / FAST) * 127 + 128), 0, 255);
+					flow[o + 2] = clamp(Math.round(f.rough[i]! * 255), 0, 255);
+					flow[o + 3] = clamp(Math.round(f.stony[i]! * 255), 0, 255);
+					bed[o] = half(f.level[i]! - base);
+					bed[o + 1] = half(f.bed[i]!);
+					const shown = !drawn || drawn(x0 + c + 0.5, z0 + r + 0.5);
+					bed[o + 2] = half(shown ? f.edge[i]! : -12);
+					bed[o + 3] = half(f.swing[i]!);
+				}
+		}
+		const index = new Float32Array(this.slots.length * 4);
+		this.slots.forEach((s, i) => index.set([s, s < 0 ? 0 : bases[s]!, 0, 0], i * 4));
+		const { wide, high } = this.meta;
+		return {
+			flow: smooth(new DataTexture(flow, w, h, RGBAFormat)),
+			bed: smooth(new DataTexture(bed, w, h, RGBAFormat, HalfFloatType)),
+			index: exact(new DataTexture(index, wide, high, RGBAFormat, FloatType))
+		};
+	}
+}
+
+function smooth(t: DataTexture): DataTexture {
+	t.minFilter = t.magFilter = LinearFilter;
+	t.wrapS = t.wrapT = ClampToEdgeWrapping;
+	t.generateMipmaps = false;
+	t.needsUpdate = true;
+	return t;
+}
+function exact(t: DataTexture): DataTexture {
+	t.minFilter = t.magFilter = NearestFilter;
+	t.needsUpdate = true;
+	return t;
+}
