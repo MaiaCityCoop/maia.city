@@ -1,0 +1,14 @@
+{
+	"name": "bell",
+	"abi": 1,
+	"kind": "play",
+	"by": "Maia City",
+	"says": "A bell on a post, the example of the module interface.",
+	"licence": "MIT",
+	"runs": "script",
+	"print": "ee4a64c1ea540675f92f02cbea4aca5e6cf6cd60b5a693b7d01075c36affd911",
+	"steps": 60,
+	"place": { "at": [0, 0], "turn": 0, "size": [4, 3, 4] },
+	"join": { "at": [0, 1], "near": 1.6, "says": "Ring the bell" },
+	"stands": [{ "what": "post", "at": [0, 0], "size": [0.12, 2.2, 0.12] }]
+}

@@ -1,13 +1,13 @@
 // The stone arches: Ludwigsbrücke, Maximiliansbrücke, Corneliusbrücke, Luitpoldbrücke and
 // Max-Joseph-Brücke. Spans are the published clear widths, laid between the map's own ends.
 import type { Clay, V3 } from '../../landmarks/kit/clay';
-import { wheel } from '../../landmarks/kit/classic';
-import { figure, limb } from '../../landmarks/kit/ornament';
+import { figure } from '../../landmarks/kit/ornament';
 import { box, cornice, moulding, rectangle } from '../../landmarks/kit/shapes';
 import { BRONZE, dim, skin } from '../../landmarks/kit/skins';
 import type { Section, Strip } from '../tops';
 import { edges, LEDGE, soaked, WALL } from './rail';
 import { bothSides, cutwater, span } from './span';
+import { seated } from './tribe';
 import { arch, bodyOf, type Bridge, every, SHELL, SHELL_CUT, type Site } from './types';
 
 const PLINTH = skin('plain', 0xaca087);
@@ -187,7 +187,9 @@ function reliefs(c: Clay, site: Site, long: number): void {
 			const v = Math.sin(i * 78.233 + side * 3.1) * 43758.5453;
 			// Rain has run down some of them for a century and left others pale.
 			const stone = dim(SHELL_CUT, 0.62 + 0.36 * (v - Math.floor(v)));
-			box(c, [along(s), y - 0.05, 0.02], [0.78, 1.26, 0.28], stone, 'n');
+			// The pillar ends under the wall's cap, which steps out over it.
+			box(c, [along(s), y - 0.05, 0.02], [0.78, 0.95, 0.28], stone, 'n');
+			box(c, [along(s), y + 0.88, 0.02], [0.88, 0.17, 0.36], SHELL_CUT, 'n');
 			box(c, [along(s), y - 0.62, 0.02], [0.62, 0.56, 0.62], dim(stone, 0.9), 'n');
 			box(c, [along(s), y - 0.78, 0.02], [0.44, 0.16, 0.36], dim(stone, 0.8), 'n');
 			const mid = along(s + 1.52);
@@ -257,17 +259,6 @@ export const corneliusOuter: Bridge = {
 		])
 };
 
-/** What makes a standing figure a seated one: thighs, shins, the cloth between them, a shield. */
-function lap(c: Clay): void {
-	for (const s of [-1, 1]) {
-		limb(c, [s * 0.3, 1.35, 0.1], [s * 0.42, 1.4, 1.15], 0.3, FIGURE, 0.85, 8);
-		limb(c, [s * 0.42, 1.4, 1.15], [s * 0.4, 0.05, 1.05], 0.24, FIGURE, 0.75, 8);
-	}
-	box(c, [0, 0.1, 0.6], [0.7, 1.15, 0.9], dim(FIGURE, 0.9), 'down n');
-	box(c, [0, 1.1, -0.62], [1.7, 1.6, 0.3], dim(FIGURE, 0.92));
-	c.at(1.05, 0.95, 0.55, 0.5, () => wheel(c, [0, 0, 0], 0.72, 0.16, dim(FIGURE, 1.05), 18));
-}
-
 /** Four seated figures, the tribes of Bavaria, guard the corners of the Luitpoldbrücke. */
 function tribes(c: Clay, site: Site): void {
 	for (const x of [-1.6, site.long + 1.6])
@@ -276,9 +267,7 @@ function tribes(c: Clay, site: Site): void {
 			const y = site.laid.level(Math.min(Math.max(x, 0), site.long), (side * site.wide) / 2);
 			box(c, [x, site.water - 4, z], [4, y - site.water + 4, 3.6], SHELL);
 			const top = pedestal(c, [x, y, z], 2.7, 2.3, SHELL_CUT);
-			box(c, [x, top, z], [2, 1.2, 1.5], FIGURE);
-			figure(c, [x, top + 0.7, z], 3.1, FIGURE, side > 0 ? 0 : Math.PI);
-			if (c.detail) c.at(x, top, z, side > 0 ? 0 : Math.PI, () => lap(c));
+			c.at(x, top, z, side > 0 ? 0 : Math.PI, () => seated(c, FIGURE));
 		}
 }
 export const luitpold: Bridge = {

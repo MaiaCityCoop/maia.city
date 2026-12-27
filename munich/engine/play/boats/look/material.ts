@@ -79,7 +79,7 @@ export function boatPaint(cards: Cards): MeshPhysicalMaterial {
 			// The lake throws the sky's light up at the flanks.
 			vec3 boatOut = inverseTransformDirection(normal, viewMatrix);
 			float boatLow = smoothstep(0.9, 0.1, vCity.y + 20.5) * step(0.999, vShade);
-			reflectedLight.indirectDiffuse *= 1.0 + 0.9 * boatLow * smoothstep(0.35, -0.35, boatOut.y);
+			reflectedLight.indirectDiffuse *= 1.0 + 1.9 * boatLow * smoothstep(0.45, -0.25, boatOut.y);
 			// All around stand trees and paths: only what looks well up mirrors the blue sky.
 			vec3 boatBack = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
 			vec3 boatSky = vShade * vShade * mix(vec3(0.62, 0.5, 0.34), vec3(1.0), smoothstep(0.1, 0.55, boatBack.y));

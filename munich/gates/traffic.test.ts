@@ -3,10 +3,12 @@
 // An empty street fails every one of these.
 import { beforeAll, expect, setDefaultTimeout, test } from 'bun:test';
 import { Box3, DoubleSide, type Mesh, type ShaderMaterial, Vector3 } from 'three';
+import { inBox, WORLD } from '../city/geo';
 import { Walls } from '../city/outlines';
 import type { Baked } from '../engine/parts';
 import { Shine } from '../engine/traffic/look/shine';
 import { buildModels, MODELS } from '../engine/traffic/models/library';
+import { MORE, type More } from '../engine/traffic/models/more';
 import { CAR } from '../engine/traffic/network/lanes';
 import { lengthOf } from '../engine/traffic/network/line';
 import { buildPlan, type Plan } from '../engine/traffic/network/plan';
@@ -19,6 +21,7 @@ import { SIZE, TRAM } from '../engine/traffic/sim/kinds';
 import { carPose, newPose, tramPose } from '../engine/traffic/sim/pose';
 import { TRAMS, VEHICLES } from '../engine/traffic/sim/state';
 import { density, World } from '../engine/traffic/sim/world';
+import { standsBeside } from '../engine/traffic/stand';
 import { layWires } from '../engine/traffic/wires';
 import { asset, ground, outlines } from './read';
 
@@ -33,7 +36,7 @@ let parked: Place[];
 
 beforeAll(() => {
 	walls = new Walls(outlines().list);
-	baked = { streets: asset('streets'), props: asset('props') } as Baked;
+	baked = { streets: asset('streets'), props: asset('props'), lines: asset('lines') } as Baked;
 	const blocked = (x: number, z: number, r: number) => walls.blocks(x, z, r);
 	plan = buildPlan(baked, height, blocked);
 	world = new World(plan);
@@ -55,6 +58,13 @@ function hidden(i: number): boolean {
 	return (link(now.past[i]!)?.junction ?? 0) < 0 && now.s[i]! < 8;
 }
 
+/** Metres a bus may be below the streets: 6 in an underpass such as Paul-Heyse, else none. */
+function deep(id: string): number {
+	const i = id.startsWith('bus ') ? Number.parseInt(id.slice(4), 10) : -1;
+	const [line, s] = [world.buses.lineOf(i), world.now.s[i]!];
+	return line?.gaps.some((g) => g.tunnel && s > g.from && s < g.to + SIZE.bus.length) ? 6 : 0;
+}
+
 /** Everything that drives right now, as boxes on the ground. */
 function bodies(): Body[] {
 	const out: Body[] = [];
@@ -63,10 +73,14 @@ function bodies(): Body[] {
 		const kind = world.kinds[i]!;
 		const { x, y, z, fx, fz } = carPose(world, i, kind, pose);
 		const { length: l, width: w } = SIZE[kind];
-		out.push({ id: `${kind} ${i}`, x, y, z, fx, fz, l, w, hidden: hidden(i) });
+		// A bus tells its line and the street corner, so that a fault can be found on the map.
+		const bus = world.buses.lineOf(i);
+		const on = bus ? ` ${bus.line} to ${bus.sign} at ${Math.round(x)},${Math.round(z)}` : '';
+		out.push({ id: `${kind} ${i}${on}`, x, y, z, fx, fz, l, w, hidden: hidden(i) });
 	}
 	for (let t = 0; t < TRAMS; t++) {
 		const [s, r] = [world.now.tramS[t]!, world.now.tramRoute[t]!];
+		if (r === -1) continue;
 		for (let k = 0; k < world.trams.sections[t]!; k++) {
 			const at = s - k * TRAM.section;
 			const gone = at < 0 || at > plan.paths.length[plan.rails + r]!;
@@ -97,7 +111,8 @@ function touching(list: Body[]): string[] {
 	const found: string[] = [];
 	const cell = (v: number) => Math.floor(v / 16);
 	for (const b of list) {
-		if (b.hidden) continue;
+		// Beyond the edge of the city no house and no street is drawn, only lines run on.
+		if (b.hidden || !inBox(b.x, b.z, WORLD)) continue;
 		for (let i = -1; i <= 1; i++)
 			for (let j = -1; j <= 1; j++)
 				for (const a of cells.get(key(cell(b.x) + i, cell(b.z) + j)) ?? []) {
@@ -111,16 +126,23 @@ function touching(list: Body[]): string[] {
 	return found;
 }
 
+/** What is left at the kerb: a bicycle, a rented electric scooter, a motor scooter. */
+const LEFT = {
+	'bike left': SIZE.bike,
+	kick: { length: 1.14, width: 0.48, height: 1.18 },
+	scooter: { length: 1.83, width: 0.7, height: 1.32 }
+};
+
 test('every model has the size of the real vehicle', () => {
 	const box = new Box3();
 	const size = new Vector3();
 	const models = buildModels();
 	expect(models.size).toBe(MODELS.length);
 	for (const [model, list] of models) {
-		const tram = !(model in SIZE);
-		const real = tram
-			? { length: TRAM.section, width: TRAM.width, height: TRAM.height }
-			: SIZE[model as keyof typeof SIZE];
+		const kind = model in MORE ? MORE[model as More].kind : model;
+		const real =
+			{ ...SIZE, ...LEFT }[kind as keyof typeof SIZE | keyof typeof LEFT] ??
+			({ length: TRAM.section, width: TRAM.width, height: TRAM.height } as const);
 		const g = list[0]!;
 		expect(g.index!.count / 3).toBeGreaterThan(1000);
 		g.computeBoundingBox();
@@ -138,6 +160,21 @@ test('every model has the size of the real vehicle', () => {
 	for (let t = 0; t < TRAMS; t++) {
 		expect(world.trams.length[t]).toBeGreaterThan(27);
 		expect(world.trams.length[t]).toBeLessThan(38);
+	}
+});
+
+test('bicycles and scooters stand on the pavement, off the road and out of the houses', () => {
+	const stands = standsBeside(parked, walls);
+	expect(stands.length).toBeGreaterThan(200);
+	for (const s of stands) {
+		expect(walls.blocks(s.x, s.z, 0.1)).toBe(false);
+		for (const p of parked) {
+			const [dx, dz] = [s.x - p.x, s.z - p.z];
+			if (Math.abs(dx) + Math.abs(dz) > 6) continue;
+			const [ahead, across] = [dx * p.fx + dz * p.fz, dx * p.fz - dz * p.fx];
+			const { length, width } = SIZE[p.kind];
+			expect(Math.abs(ahead) < length / 2 && Math.abs(across) < width / 2 + 0.2).toBe(false);
+		}
 	}
 });
 
@@ -165,14 +202,19 @@ test('trams run across the whole centre on mapped tracks', () => {
 			)
 		);
 	expect(plan.routes.length).toBeGreaterThanOrEqual(8);
-	for (const { line, number } of plan.routes) {
-		expect(lengthOf(line)).toBeGreaterThan(1500);
-		let off = 0;
+	expect(plan.routes.filter((r) => lengthOf(r.line) > 5500).length).toBeGreaterThanOrEqual(8);
+	for (const { number, route } of plan.runs) {
+		const { line, dark } = plan.routes[route]!;
+		// The 12 only cuts a corner of the drawn world; most others cross all of it.
+		expect(lengthOf(line)).toBeGreaterThan(1100);
+		let [off, s] = [0, 0];
 		for (const [i, p] of line.entries()) {
 			const a = line[i - 1];
 			// No jump from one track to another.
 			if (a) expect(Math.hypot(p[0] - a[0], p[1] - a[1])).toBeLessThan(60);
-			if (!near(p[0], p[1])) off++;
+			if (a) s += Math.hypot(p[0] - a[0], p[1] - a[1]);
+			// The tunnel under the Ostbahnhof is missing in the map of the ground.
+			if (!near(p[0], p[1]) && !dark.some(([from, to]) => s > from - 5 && s < to + 5)) off++;
 		}
 		expect(`${number}: ${off / line.length < 0.03}`).toBe(`${number}: true`);
 	}
@@ -219,30 +261,31 @@ test('everybody keeps to the right of the middle of the street', () => {
 	expect(bad).toEqual([]);
 });
 
-test('no two vehicles touch, nobody runs a red light or speeds', () => {
-	const found: string[] = [];
-	for (const hour of [3, 6, 8, 12, 22]) {
+test.each([3, 6, 8, 12, 22])(
+	'at %i o clock no two vehicles touch, nobody runs a red light or speeds',
+	(hour) => {
+		const found: string[] = [];
 		world.to(0, hour);
 		const before = world.cars.ran;
 		let most = 0;
 		for (let t = 0; t < 240; t++) {
 			world.to(t, hour);
 			const { now } = world;
-			for (const pair of touching(bodies())) found.push(`${hour} h, second ${t}: ${pair}`);
+			for (const pair of touching(bodies())) found.push(`second ${t}: ${pair}`);
 			for (let i = 0; i < VEHICLES; i++) {
 				const path = now.path[i]!;
 				if (path === -1) continue;
 				const limit = path < plan.lanes ? plan.net.lanes[path]!.limit : 50 / 3.6;
 				most = Math.max(most, now.v[i]!);
-				if (now.s[i]! > 40 && now.v[i]! > limit + 0.6) found.push(`${hour} h: ${i} too fast`);
+				if (now.s[i]! > 40 && now.v[i]! > limit + 0.6) found.push(`${i} too fast`);
 			}
 		}
-		if (world.cars.ran > before) found.push(`${hour} h: somebody crossed a line without leave`);
+		if (world.cars.ran > before) found.push('somebody crossed a line without leave');
 		expect(most * 3.6).toBeGreaterThan(35);
 		expect(most * 3.6).toBeLessThanOrEqual(50.5);
+		expect(found).toEqual([]);
 	}
-	expect(found).toEqual([]);
-});
+);
 
 test('at a red light the first car stands behind its line', () => {
 	let waits = 0;
@@ -297,7 +340,11 @@ test('wheels stand on the ground', () => {
 	world.to(47, 12);
 	const all = bodies().filter((b) => !b.hidden);
 	expect(all.length).toBeGreaterThan(300);
-	for (const b of all) expect(Math.abs(b.y - (height(b.x, b.z) - 0.1))).toBeLessThan(0.45);
+	for (const b of all) {
+		const up = b.y - (height(b.x, b.z) - 0.1);
+		expect(up).toBeLessThan(0.45);
+		expect(-up).toBeLessThan(0.45 + deep(b.id));
+	}
 	for (const p of parked) expect(Math.abs(p.y - (height(p.x, p.z) - 0.1))).toBeLessThan(0.45);
 });
 
@@ -321,7 +368,17 @@ test('the contact wire hangs over every track and its masts stand off the road',
 	const total = wires.reduce((n, w) => n + lengthOf(w.map(([x, , z]) => [x, z])), 0);
 	expect(total).toBeGreaterThan(10000);
 	expect(masts.length).toBeGreaterThan(50);
-	for (const [x, , z] of masts) expect(walls.blocks(x, z, 0.2)).toBe(false);
+	for (const [x, , z] of masts) {
+		expect(walls.blocks(x, z, 0.2)).toBe(false);
+		// Nor through the roof of a parked car.
+		for (const p of parked) {
+			const [dx, dz] = [x - p.x, z - p.z];
+			const { length, width } = SIZE[p.kind];
+			const inside =
+				Math.abs(dx * p.fx + dz * p.fz) < length / 2 && Math.abs(dx * p.fz - dz * p.fx) < width / 2;
+			if (inside) throw new Error(`a mast stands in a car at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+		}
+	}
 	for (const line of wires)
 		for (const [x, y, z] of line) expect(y - height(x, z)).toBeGreaterThan(4.7);
 });

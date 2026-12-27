@@ -17,10 +17,13 @@ import {
 } from 'three';
 import type { Frame } from '../part';
 import { shared, weathered } from '../surface';
+import { HEAVIER, MEAN_WEIGHT, MEASURED } from './build';
 import { graft, shadowOf } from './graft';
+import { clip } from './motion/clips';
 import { BODIES, SHADOWS } from './near';
 import { WHERE } from './people-glsl';
 import { PICTURE_GLSL } from './pictures';
+import { SHEEN } from './skin';
 import type { People } from './table';
 
 const COLOUR_OF = /* glsl */ `
@@ -48,7 +51,7 @@ const BODY = (eye: string, near: string) => /* glsl */ `
 	float yaw = atan(view.x, -view.z);
 	bool above = down > LOOKDOWN;
 	int kinds = int(p.looks.w);
-	int kind = p.umbrella ? kinds / 64 : kinds % 64;
+	int kind = p.umbrella ? (kinds / 64) % 64 : kinds % 64;
 	bool mirrored;
 	vec2 cell = cellOf(kind, p.heading - yaw, p.phase, above, mirrored);
 	vec2 corner = vec2(float(gl_VertexID % 2), float(gl_VertexID / 2));
@@ -58,7 +61,10 @@ const BODY = (eye: string, near: string) => /* glsl */ `
 	vec3 middle = p.at + vec3(sin(p.heading), 0.0, -cos(p.heading)) * aheadOf(kind) * p.scale;
 	middle.y += MIDDLE * p.scale;
 	float size = p.here && !(${near}) ? p.scale : 0.0;
-	placeNow = middle + (vRightward * (corner.x - 0.5) * PICTURE.x + vUpright * (corner.y - 0.5) * PICTURE.y) * size;
+	// Pictures are of people of mean weight.
+	float whole = floor(p.looks.y / 2.0), weight = (p.looks.y - 2.0 * whole - 1.0) / ${HEAVIER};
+	float broad = whole >= ${MEASURED}.0 ? 1.0 + 0.045 * (weight - ${MEAN_WEIGHT}) : 1.0;
+	placeNow = middle + (vRightward * (corner.x - 0.5) * PICTURE.x * broad + vUpright * (corner.y - 0.5) * PICTURE.y) * size;
 	normalNow = vToward;
 	vPicture = (cell + vec2(mirrored ? 1.0 - corner.x : corner.x, corner.y)) / PICTURES;
 	if (mirrored) vRightward = -vRightward;
@@ -78,6 +84,8 @@ varying vec2 vPicture;
 
 /** Metres around the camera in which people behind it count too, because their shadows show. */
 const AROUND = 125;
+/** From the street nobody sees who walks this far off: houses stand between, and they are dots. */
+const BEYOND = 750;
 /** The spread of a stride and an umbrella, on top of where a block's people can be. */
 const EDGE = 2;
 
@@ -107,13 +115,15 @@ export class Shown {
 		this.lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 		this.view.setFromProjectionMatrix(this.lens);
 		const near = above < AROUND ? AROUND : 0;
+		const most = above < 30 ? BEYOND : Number.POSITIVE_INFINITY;
 		this.count = 0;
 		for (const b of people.blocks) {
 			box.min.set(b.minX - EDGE, y - above - 60, b.minZ - EDGE);
 			box.max.set(b.maxX + EDGE, y - above + 60, b.maxZ + EDGE);
 			const dx = Math.max(box.min.x - x, x - box.max.x, 0);
 			const dz = Math.max(box.min.z - z, z - box.max.z, 0);
-			if (dx * dx + dz * dz > near * near && !this.view.intersectsBox(box)) continue;
+			const far = Math.hypot(dx, dz);
+			if (far > most || (far > near && !this.view.intersectsBox(box))) continue;
 			for (let i = b.from; i < b.to; i++)
 				if (people.rank(i) < crowd[people.scene[i]!]!) this.numbers[this.count++] = i;
 		}
@@ -154,6 +164,8 @@ float gAccent;`,
 				gAccent = clamp(way.a / cloth.a, 0.0, 1.0);
 				float rest = clamp(1.0 - part.r - part.g - part.b - gAccent, 0.0, 1.0);
 				diffuseColor.rgb = vTop * part.r + vBottom * part.g + vSkin * part.b + vAccentColour * gAccent + vHair * rest;
+				// As near by: no cloth is so black that it sends back nothing.
+				diffuseColor.rgb = diffuseColor.rgb * 0.95 + 0.03;
 				diffuseColor.a = smoothstep(0.12, 0.7, cloth.a);`
 			}
 		),
@@ -165,7 +177,9 @@ float gAccent;`,
 			normal: /* glsl */ `
 			vec3 turned = way.xyz / cloth.a * 2.0 - 1.0;
 			vec3 inCity = normalize(vRightward * turned.x + vUpright * turned.y + vToward * (turned.z + 0.25));
-			normal = normalize((viewMatrix * vec4(inCity, 0.0)).xyz);`
+			normal = normalize((viewMatrix * vec4(inCity, 0.0)).xyz);`,
+			// As near by, the paving throws light back up.
+			light: `reflectedLight.indirectDiffuse *= 1.24;${SHEEN}`
 		}
 	);
 	const mesh = new Mesh(shown.geometry, material);
@@ -214,8 +228,8 @@ export function footShadows(shown: Shown, uniforms: Record<string, IUniform>): M
 				Person p = personAt(int(aNumber), uTime);
 				vec2 corner = vec2(float(gl_VertexID % 2), float(gl_VertexID / 2)) * 2.0 - 1.0;
 				float far = distance(p.at, cameraPosition);
-				bool dog = p.clip > 7;
-				vec2 size = (dog ? vec2(0.22, 0.42) : p.clip > 4 ? vec2(0.42, 0.55) : vec2(0.36, 0.42)) * p.scale;
+				bool dog = p.clip == ${clip('dogWalk')} || p.clip == ${clip('dogStand')};
+				vec2 size = (dog ? vec2(0.22, 0.42) : p.clip > 4 && p.clip < 8 ? vec2(0.42, 0.55) : vec2(0.36, 0.42)) * p.scale;
 				if (!p.here || far > 420.0) size = vec2(0.0);
 				vec2 flatAt = corner * size;
 				float c = cos(p.heading), s = sin(p.heading);

@@ -150,7 +150,7 @@ function vault(c: Clay, body: Body, arch: Arch): void {
 /** The wedge stones around an opening, each a little proud and with a joint one can see. */
 function wedges(c: Clay, body: Body, arch: Arch, along: (x: number) => number): void {
 	const [top, side] = body.ring!;
-	const each = 0.95;
+	const each = c.detail ? 0.95 : 2.2;
 	const line = curve(arch, 48);
 	const n = Math.round((arch.to - arch.from) / each / 2) * 2 + 1;
 	const at = (t: number): { p: V2; out: V2; high: number } => {

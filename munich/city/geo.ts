@@ -20,13 +20,13 @@ export const toLonLat = (x: number, z: number): Pt => [
 ];
 
 /** What is downloaded and drawn: the centre and enough city around it for a skyline. */
-export const EXTENT = { west: 11.535, south: 48.115, east: 11.615, north: 48.162 } as const;
+export const EXTENT = { west: 11.535, south: 48.1055, east: 11.615, north: 48.162 } as const;
 
 /** The Altstadtring with the blocks on both sides of it: full detail. */
 export const CORE: Box = { minX: -960, minZ: -1024, maxX: 960, maxZ: 896 };
 
 /** The whole map, a little inside the extent so no edge is half downloaded. */
-export const WORLD: Box = { minX: -2816, minZ: -2560, maxX: 2816, maxZ: 2304 };
+export const WORLD: Box = { minX: -2816, minZ: -2560, maxX: 2816, maxZ: 3328 };
 
 export const inBox = (x: number, z: number, b: Box) =>
 	x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;

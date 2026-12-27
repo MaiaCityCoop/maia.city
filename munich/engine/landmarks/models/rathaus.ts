@@ -1,13 +1,15 @@
 // The Neues Rathaus, 1867-1909, in two models: the front on Marienplatz with the tower, and the
 // wings round the six courtyards, so that whoever stands in a side street does not pay for both.
+import { ShapeUtils, Vector2 } from 'three';
 import type { Clay, V2, V3 } from '../kit/clay';
-import { shaped, type Opening, wall } from '../kit/openings';
+import { shaped, type Opening, surround, wall } from '../kit/openings';
 import { figure, pinnacle } from '../kit/ornament';
 import { box, gable, lathe, ledge, moulding, polygon } from '../kit/shapes';
 import { COPPER, LEAD, PANES, type Skin } from '../kit/skins';
 import type { Model } from './model';
 import { bay, FLOORS, LIME, RED, ROOF, SMOOTH, TRACERY } from './rathaus-bays';
 import { rathausTower } from './rathaus-tower';
+import { gatesOn, passages } from './rathaus-ways';
 
 /** The front runs from Weinstrasse (x 0) to Dienerstrasse (x 97); all along it, the map's line. */
 const WEST: V2 = [-27.4, -15.6];
@@ -140,6 +142,7 @@ export const rathaus: Model = {
 			corner(c, 80.4, 0.4, 1.35, 6.6, 29);
 			box(c, [48.5, FLOORS.ridge + 0.1, -9.3], [97, 0.3, 0.3], COPPER);
 		});
+		passages(c, ground, y);
 	}
 };
 
@@ -209,12 +212,30 @@ const COURTS: V2[][] = [
 		[58, -67.9]
 	],
 	[
-		[2.5, -73.3],
 		[22.8, -67.5],
 		[26.2, -66.6],
 		[35.3, -64.6],
 		[38.5, -74.7],
-		[5.7, -84.3]
+		[25.7, -78.5]
+	],
+	// Two narrow ones between the front on Marienplatz and the wing behind it.
+	[
+		[26.9, -23.2],
+		[25, -17.8],
+		[29.1, -16.4],
+		[43.7, -11.3],
+		[45.6, -17],
+		[39.9, -18.9],
+		[38.7, -15.3],
+		[35, -16.6],
+		[36.2, -20.1],
+		[31.1, -21.9]
+	],
+	[
+		[52.5, -15.4],
+		[50.4, -9.2],
+		[61.6, -5.4],
+		[63.7, -11.5]
 	]
 ];
 
@@ -228,6 +249,30 @@ const RIDGES: [V2, V2, number][] = [
 	[[31, -40], [49, -80], 11.5],
 	[[46, -55], [86, -48], 9]
 ];
+
+/** A flat roof under the gables: it closes what no slope covers between the wings and the courts. */
+function lid(c: Clay): void {
+	const rim: V2[] = [
+		WEST,
+		EAST,
+		[79.9, -26.8],
+		[100.6, -65.5],
+		[40.7, -86],
+		[-6, -101.2],
+		[-28.7, -20]
+	];
+	const all = [rim, ...COURTS].flat();
+	const at = (ring: V2[]) => ring.map(([x, z]) => new Vector2(x, z));
+	for (const cut of ShapeUtils.triangulateShape(at(rim), COURTS.map(at))) {
+		const spots = cut.map((i): V3 => [all[i]![0], FLOORS.top + 0.05, all[i]![1]]);
+		const [p, q, o] = spots as [V3, V3, V3];
+		const turn = (q[0] - p[0]) * (o[2] - p[2]) - (q[2] - p[2]) * (o[0] - p[0]);
+		c.flat(turn > 0 ? [p, o, q] : spots, ROOF);
+	}
+}
+
+/** The courts' walls begin this much under the square. */
+const SUNK = 0.4;
 
 function court(c: Clay, ring: V2[]): void {
 	ring.forEach((a, i) =>
@@ -245,7 +290,14 @@ function court(c: Clay, ring: V2[]): void {
 					})
 				)
 			);
-			wall(c, [0, -2, w, FLOORS.top], w > 2.4 ? holes : [], LIME, {
+			// Where a passage opens the wall, no window of that floor stands in its arch.
+			const gates = gatesOn(ring[(i + 1) % ring.length]!, a, SUNK);
+			const free = holes.filter(({ x, y, w: wide }) =>
+				gates.every((o) => y > o.h || Math.abs(x - o.x) > (o.w + wide) / 2 + 0.35)
+			);
+			const open = gates.map((o) => ({ ...o, fill: { through: true, deep: 0.04 } }));
+			for (const o of gates) surround(c, o, 0.4, 0.14, SMOOTH, false);
+			wall(c, [0, -2, w, FLOORS.top], w > 2.4 ? [...free, ...open] : [], LIME, {
 				lights: 2,
 				bars: [0.7],
 				thin: true,
@@ -276,7 +328,7 @@ export const rathausWings: Model = {
 	// From Marienplatz the front hides all of this.
 	near: 32,
 	make(c, ground) {
-		const y = ground(0, 0) - 0.4;
+		const y = ground(0, 0) - SUNK;
 		c.flood = { ground: y, reach: 25, level: 0.28 };
 		c.at(0, y, 0, 0, () => {
 			STREETS.forEach(({ from, to, brick }, s) =>
@@ -289,7 +341,7 @@ export const rathausWings: Model = {
 				})
 			);
 			for (const [a, b] of JOGS) c.along(a, b, 0, (w) => wall(c, [0, -2, w, FLOORS.top], [], LIME));
-			for (const ring of COURTS) court(c, ring);
+			lid(c);
 			for (const [a, b, w] of RIDGES)
 				c.along(a, b, FLOORS.top, (l) =>
 					gable(c, [0, -w / 2, l, w / 2], 0, w > 15 ? 9.6 : 8, ROOF, { over: 0.2, gables: LIME })
@@ -298,6 +350,21 @@ export const rathausWings: Model = {
 				const at: V2 = [-6 + (106.6 * x) / 112, -101.2 + (35.7 * x) / 112];
 				c.along(at, [at[0] - 0.948, at[1] - 0.318], 0, () => crest(c, 0, 8, 10.5, LIME));
 			}
+		});
+	}
+};
+
+/** The walls of the six courts: in full only for whoever has come as far as the gate. */
+export const rathausYards: Model = {
+	name: 'Neues Rathaus, yards',
+	at: [36, -42],
+	reach: 45,
+	near: 8,
+	make(c, ground) {
+		const y = ground(0, 0) - SUNK;
+		c.flood = { ground: y, reach: 25, level: 0.28 };
+		c.at(0, y, 0, 0, () => {
+			for (const ring of COURTS) court(c, ring);
 		});
 	}
 };

@@ -2,9 +2,11 @@
 import type { Build } from './build';
 import * as dye from './colours';
 import type { Person } from './crowd';
+import { figureOf } from './figure';
 import type { Library } from './library';
-import type { Cut, Legwear } from './models/body';
-import { FACES_OF, type Hair } from './models/head';
+import type { Cut, Fit, Legwear, Sleeves, Worn } from './models/body';
+import type { Hair } from './models/head';
+import { beardPiece, fairer, hairFor, isMeasured } from './measured';
 import { SHORT_OF } from './models/styles';
 import { hold } from './motion/clips';
 import { MODELS, type Model } from './pieces';
@@ -40,15 +42,12 @@ export class Wardrobe {
 	}
 	/** The piece as this one person wears it: their own face, their hair, a woman's cut. */
 	worn(look: Look, name: string): number {
-		const own =
-			name === 'head'
-				? `head-${look.face ?? 0}`
-				: name.startsWith('hair-')
-					? `${name}-${look.style ?? 0}`
-					: look.woman
-						? `${name}-w`
-						: name;
+		const own = ownPiece(look, name);
 		return this.ids.get(own) ?? this.id(name);
+	}
+	/** The piece in a woman's cut, where there is one. */
+	womans(name: string): number {
+		return this.ids.get(`${name}-w`) ?? this.id(name);
 	}
 	/** Per piece the one for whoever stands within arm's reach, or 0. */
 	closest(): Uint16Array {
@@ -59,14 +58,32 @@ export class Wardrobe {
 	/** Pieces that throw no shadow of their own: a plain body does it for all of them. */
 	small(): Uint8Array {
 		const out = new Uint8Array(this.library.pieces.length);
-		const whole =
-			/^(dog|backpack|backpack-w|shopping|suitcase|pram|wheelchair|umbrella|hair-sunhat.*)$/;
+		const whole = /^(dog|backpack.*|shopping|suitcase|pram|wheelchair|umbrella)$/;
 		for (const [name, id] of this.ids) out[id] = whole.test(name) ? 0 : 1;
 		return out;
 	}
 	get size(): number {
 		return this.library.pieces.length;
 	}
+}
+
+/** What a strap lies on, as a name's ending. */
+const under = (pieces: readonly string[]) =>
+	pieces.includes('puffer')
+		? '-padded'
+		: pieces.includes('jacket') || pieces.includes('coat')
+			? '-over'
+			: '';
+
+/** The name of the piece this one person wears. */
+function ownPiece(look: Look, name: string): string {
+	if (name === 'head') return `head-${look.face ?? 0}`;
+	if (name.startsWith('hair-')) return `${name}-${look.style ?? 0}`;
+	const strapped = name === 'backpack' || name === 'satchel';
+	const cut = name === 'shirt' ? look.worn : name === 'trousers' ? look.fit : '';
+	return (
+		name + (cut ? `-${cut}` : '') + (strapped ? under(look.pieces) : '') + (look.woman ? '-w' : '')
+	);
 }
 
 export type Look = {
@@ -90,9 +107,18 @@ export type Look = {
 	face?: number;
 	style?: number;
 	woman?: boolean;
+	/** A collar or a shirt in the trousers; trousers cut close or wide. */
+	worn?: Worn;
+	fit?: Fit;
+	/** Said only in winter: whether they wear gloves. */
+	gloves?: boolean;
+	/** Thin, gone or clipped hair, by the numbers of measured/hair-more.ts; 0 or nothing: none of it. */
+	thin?: number;
 };
 
-type Style = { cut: Cut; arms: string; legs: Legwear; hair: Hair };
+/** What hangs over both legs and throws one shadow. */
+const SKIRTED = new Set<Cut>(['dress', 'midi', 'coat']);
+type Style = { cut: Cut; arms: Sleeves; legs: Legwear; hair: Hair };
 
 function styleOf(season: Season, woman: boolean, r: (n: number) => number): Style {
 	const hair = woman
@@ -135,10 +161,13 @@ function styleOf(season: Season, woman: boolean, r: (n: number) => number): Styl
 	if (season === 'summer') {
 		const shade = r(12) < 0.08 ? (woman ? 'sunhat' : 'cap') : hair;
 		if (r(11) > 0.93) return { cut: 'jacket', arms: 'long', legs: 'trousers', hair: shade };
-		if (woman && r(11) < 0.27) return { cut: 'dress', arms: 'short', legs: 'bare', hair: shade };
-		const legs = r(13) < (woman ? 0.2 : 0.36) ? 'shorts' : 'trousers';
-		const long = r(14) < 0.2;
-		return { cut: 'shirt', arms: long ? 'long' : 'short', legs, hair: shade };
+		const sleeves = r(14) < 0.2 ? 'long' : woman && r(14) > 0.62 ? 'none' : 'short';
+		const cut = !woman || r(11) > 0.3 ? 'shirt' : r(11) < 0.11 ? 'midi' : 'dress';
+		if (cut !== 'shirt') return { cut, arms: sleeves, legs: 'bare', hair: shade };
+		const at = r(13);
+		const lower = at < 0.17 ? 'shorts' : at < 0.33 ? 'skirt' : at < 0.62 ? 'cropped' : 'trousers';
+		const legs = woman ? lower : at < 0.36 ? 'shorts' : 'trousers';
+		return { cut, arms: sleeves, legs, hair: shade };
 	}
 	if (woman && r(11) < 0.12) return { cut: 'dress', arms: 'long', legs: 'tights', hair };
 	const cut = weigh(
@@ -158,15 +187,21 @@ const HEAVY = {
 	coat: dye.COATS,
 	puffer: dye.PUFFERS,
 	shirt: dye.TOPS,
-	dress: dye.DRESSES
+	dress: dye.DRESSES,
+	midi: dye.DRESSES
 };
+
+/** Holds that take both arms. */
+const BOTH = new Set(['push', 'wheels', 'photo', 'pockets', 'folded', 'behind']);
 
 /** What goes along: bags, a phone, a case, a camera. */
 function belongings(p: Person, r: (n: number) => number, look: Look): void {
 	const add = (piece: string) => look.pieces.push(piece);
-	if (p.arms) {
+	if (p.arms === 'handRight') look.right = hold('hand');
+	else if (p.arms === 'handLeft') look.left = hold('hand');
+	else if (p.arms) {
 		const at = hold(p.arms);
-		if (['push', 'wheels', 'photo', 'pockets'].includes(p.arms)) look.right = look.left = at;
+		if (BOTH.has(p.arms)) look.right = look.left = at;
 		else if (p.arms === 'phone') look.right = at;
 		else look.left = at;
 	}
@@ -176,10 +211,14 @@ function belongings(p: Person, r: (n: number) => number, look: Look): void {
 	const bag = r(31);
 	if (bag < 0.17) add('backpack');
 	else if (bag < 0.42) add('satchel');
+	// In the cold whoever stands about has their hands in their pockets.
+	if (p.doing === 'stand' && !p.loop && !p.arms && look.gloves !== undefined && r(32) < 0.45)
+		look.right = look.left = hold('pockets');
 	if (p.arms || !p.loop) return;
 	const what = r(32);
-	if (what < (p.place === 'shop' ? 0.2 : 0.05)) {
+	if (what < (p.place === 'shop' ? 0.26 : 0.07)) {
 		add('shopping');
+		look.colours[7] = dye.dyed(dye.PAPER, p.seed, 59);
 		look.left = hold('carry');
 	} else if (what > 0.965) {
 		add('suitcase');
@@ -187,7 +226,16 @@ function belongings(p: Person, r: (n: number) => number, look: Look): void {
 	} else if (what > 0.87) {
 		add('phone');
 		look.right = hold('phone');
-	} else if (what > 0.74) look.right = look.left = hold('pockets');
+	} else if (bag < 0.42 && r(33) < 0.36) {
+		// A hand at the strap of the bag, or both at those of a backpack.
+		look.right = hold('strap');
+		if (bag < 0.17 && r(33) < 0.2) look.left = look.right;
+	} else if (what > 0.87 - (look.gloves === undefined ? 0.2 : 0.46))
+		look.right = look.left = hold('pockets');
+	// Not everybody swings their arms, and few swing both alike.
+	const calm = r(34);
+	if (look.left < 0 && calm < 0.62) look.left = hold('calm');
+	if (look.right < 0 && (calm < 0.42 || calm > 0.85)) look.right = hold('calm');
 }
 
 function dogLook(r: (n: number) => number): Look {
@@ -206,25 +254,29 @@ function dogLook(r: (n: number) => number): Look {
 	};
 }
 
-/** Height, breadth and what the years do to a body. */
-function bodyOf(r: (n: number) => number, woman: boolean, child: boolean, age: number) {
-	const old = age > 0.84 && !child;
-	const middle = age > 0.45 && !child;
-	const height = child
-		? between(1.02, 1.5, r(4))
-		: (woman ? 1.665 : 1.795) + (r(4) + r(5) - 1) * 0.125 - (old ? 0.03 : 0);
-	const heavy = r(6) ** (middle ? 1.1 : 2.2);
-	const build: Build = child
-		? { shoulders: -2, belly: 1, stoop: 0 }
-		: {
-				shoulders: woman ? between(-3, 0, r(21)) : between(-1, 2.4, r(21)),
-				belly: heavy * (woman ? 3.4 : 6.5) * (middle ? 1 : 0.6),
-				stoop: old ? between(1.5, 5, r(22)) : between(0, 1.6, r(22))
-			};
-	const girth = child ? 0.98 : woman ? between(0.93, 1.17, heavy) : between(0.94, 1.16, heavy);
-	const head = child ? between(1.32, 1.12, (height - 1.02) / 0.48) : between(0.98, 1.04, r(23));
-	return { height, build, girth, head, old };
+/** Children wear the plainer ones of these. */
+function grownDown(clothes: Style, chance: number): void {
+	if (clothes.cut === 'midi' || (clothes.cut === 'dress' && chance < 0.5)) clothes.cut = 'shirt';
+	if (clothes.legs === 'skirt' || (clothes.legs === 'bare' && clothes.cut === 'shirt'))
+		clothes.legs = 'shorts';
+	if (clothes.legs === 'cropped') clothes.legs = 'trousers';
+	if (clothes.arms === 'none') clothes.arms = 'short';
 }
+
+/** Which shirt and which trousers: collars, shirts in the belt, slim jeans, wide linen. */
+function cutsOf(clothes: Style, woman: boolean, child: boolean, r: (n: number) => number) {
+	const [a, b] = [r(41), r(42)];
+	const bare = clothes.arms === 'none';
+	const collar = child ? 0.1 : bare ? 0 : woman ? 0.16 : clothes.arms === 'long' ? 0.5 : 0.34;
+	const inBelt = child || clothes.legs === 'shorts' ? 0 : woman ? 0.24 : 0.13;
+	const worn: Worn = a < collar ? 'collar' : a > 1 - inBelt ? 'tucked' : '';
+	const slim = child ? 0.25 : woman ? 0.52 : 0.42;
+	const fit: Fit = b < slim ? 'slim' : b > (woman ? 0.8 : 0.9) ? 'wide' : '';
+	return { worn: clothes.cut === 'shirt' ? worn : ('' as Worn), fit };
+}
+
+const legDyes = (legs: Legwear, season: Season) =>
+	legs === 'tights' ? dye.TIGHTS : season === 'summer' ? dye.LIGHT_TROUSERS : dye.TROUSERS;
 
 export function lookOf(p: Person, season: Season): Look {
 	const r = (n: number) => chance(p.seed, 40 + n);
@@ -233,55 +285,76 @@ export function lookOf(p: Person, season: Season): Look {
 	const child = p.kind === 'child';
 	const clothes = styleOf(season, woman, r);
 	if (child && clothes.cut === 'coat') clothes.cut = 'jacket';
-	if (child && clothes.cut === 'dress' && r(24) < 0.5) clothes.cut = 'shirt';
-	const { height, build, girth, head, old } = bodyOf(r, woman, child, r(2));
-	const skin = dye.skinOf(p.seed, 47);
-	const dark = (skin >> 8) % 256 < 120;
-	const [short, faces] = child
-		? [SHORT_OF.child, FACES_OF.child]
-		: woman
-			? [SHORT_OF.woman, old ? FACES_OF.oldWoman : FACES_OF.woman]
-			: old
-				? [SHORT_OF.oldMan, FACES_OF.oldMan]
-				: [SHORT_OF.man, FACES_OF.man];
-	const top = dye.dyed(HEAVY[clothes.cut], p.seed, 48);
+	if (child) grownDown(clothes, r(24));
+	// On an open bench the back of a skirt would hang through the seat; at a table nobody sees it.
+	if (p.seated && p.doing !== 'dine') {
+		if (clothes.cut === 'dress' || clothes.cut === 'midi') clothes.cut = 'shirt';
+		if (clothes.legs === 'bare' || clothes.legs === 'skirt')
+			clothes.legs = child ? 'shorts' : 'cropped';
+	}
+	const { height, build, girth, head, old, faces } = figureOf(r, woman, child, r(2));
+	const skin = dye.skinOf(p.seed, 47, season === 'summer' ? 0.6 * r(67) : 0);
+	const dark = (dye.skinOf(p.seed, 47) >> 8) % 256 < 126;
+	const short = SHORT_OF[child ? 'child' : woman ? 'woman' : old ? 'oldMan' : 'man'];
+	const tops =
+		season === 'summer' && clothes.cut === 'shirt' ? dye.SUMMER_TOPS : HEAVY[clothes.cut];
+	const top = dye.dyed(tops, p.seed, 48);
+	const hue = dye.hairColour(p.seed, 43, old || (!child && r(2) > 0.72 && r(27) < 0.4), dark);
+	const own = isMeasured()
+		? hairFor(clothes.hair, { woman, child, age: r(2), dark }, r(26), r(29))
+		: {
+				hair: clothes.hair,
+				style: clothes.hair === 'short' ? pick<number>(short, r(26)) : Math.floor(r(26) * 4)
+			};
 	const look: Look = {
 		...{ scale: height / 1.77, girth, head, build, woman: woman && !child },
 		face: pick<number>(faces, r(25)),
-		style: clothes.hair === 'short' ? pick<number>(short, r(26)) : Math.floor(r(26) * 4),
+		style: own.style,
+		...('thin' in own && own.thin ? { thin: own.thin } : {}),
 		colours: [
 			skin,
-			dye.hairColour(p.seed, 43, old || (!child && r(2) > 0.72 && r(27) < 0.4), dark),
+			isMeasured() && child && !dark ? fairer(hue, 0.55 * r(27)) : hue,
 			top,
-			dye.dyed(clothes.legs === 'tights' ? dye.PUFFERS : dye.TROUSERS, p.seed, 49),
+			dye.dyed(legDyes(clothes.legs, season), p.seed, 49),
 			dye.dyed(dye.SHOES, p.seed, 56),
 			dye.dyed(season === 'winter' ? dye.WARM : dye.SHIRTS, p.seed, 57),
 			dye.dyed(dye.BAGS, p.seed, 58),
 			dye.dyed(dye.EXTRAS, p.seed, 59)
 		],
-		pieces: [clothes.cut, clothes.legs, clothes.arms, 'head', `hair-${clothes.hair}`],
+		...cutsOf(clothes, woman, child, r),
+		pieces: [clothes.cut, clothes.legs, clothes.arms, 'head', `hair-${own.hair}`],
 		umbrella: child || p.seated ? 9 : 0.08 + r(20) * (p.kind === 'adult' ? 0.75 : 1.4),
 		right: -1,
 		left: -1,
-		shade: clothes.cut === 'dress' || clothes.cut === 'coat' ? 'shade-skirt' : 'shade',
-		picture: ''
+		shade: SKIRTED.has(clothes.cut) || clothes.legs === 'skirt' ? 'shade-skirt' : 'shade',
+		picture: '',
+		...(season === 'winter' && { gloves: r(36) < 0.7 })
 	};
+	// A beard is a piece of its own; its place in the numbers is that of the shader's vSeed.
+	const beard = isMeasured() && !woman && !child && beardPiece(look.face!, chance(p.seed, 30));
+	if (beard) look.pieces.push(beard);
 	const sees = r(28);
 	if (!child && sees < (season === 'summer' ? 0.2 : 0.06)) look.pieces.push('sunglasses');
-	else if (!child && sees > (old ? 0.45 : 0.78)) look.pieces.push('glasses');
+	else if (!child && sees > (old ? 0.45 : 0.83)) look.pieces.push('glasses');
 	if (p.kind === 'pram' || p.kind === 'wheelchair') look.pieces.push(p.kind);
 	belongings(p, r, look);
-	look.picture = pictureOf(p, clothes);
+	look.picture = pictureOf(p, clothes, woman, child);
 	return look;
 }
 
-function pictureOf(p: Person, style: Style): string {
+/** Hair to the shoulders or short, trousers or bare legs: what one still sees of somebody at 50 m. */
+function pictureOf(p: Person, style: Style, woman: boolean, child: boolean): string {
 	if (p.kind !== 'adult' && p.kind !== 'child') return p.kind;
-	const light = style.cut === 'shirt' || style.cut === 'dress';
+	const gown = style.cut === 'dress' || style.cut === 'midi';
+	const light = style.cut === 'shirt' || gown;
+	const long = woman && style.hair !== 'bun';
 	if (p.seated) return light ? 'sitLight' : 'sitWarm';
-	if (!p.loop) return light ? 'talkLight' : 'talkWarm';
-	if (style.cut === 'dress') return 'dress';
-	if (light) return style.legs === 'shorts' ? 'shorts' : 'shirt';
+	if (!p.loop) return light ? (long ? 'talkLight' : 'talkLightMan') : 'talkWarm';
+	if (gown) return 'dress';
+	const knees = style.legs === 'shorts' || style.legs === 'skirt';
+	if (light && knees) return long ? 'shortsWoman' : 'shorts';
+	if (child) return 'child';
+	if (light) return long ? 'shirt' : 'shirtMan';
 	if (style.cut === 'coat') return 'coat';
-	return style.cut === 'puffer' ? 'puffer' : 'jacket';
+	return style.cut === 'puffer' ? 'puffer' : long ? 'jacketWoman' : 'jacket';
 }

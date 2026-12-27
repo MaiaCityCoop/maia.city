@@ -24,6 +24,9 @@ export const SIZE: Record<Kind, Size> = {
 	cargo: { length: 2.55, width: 0.7, height: 1.78, nose: 0.27, base: 1.95, wheel: 0.33 }
 };
 
+/** The most bicycles and scooters that stand on the pavements; whoever draws keeps room for them. */
+export const STANDS = 900;
+
 /** One section of the tram: the short ones run in fours, 36.9 m in all, some lines in threes. */
 export const TRAM = { width: 2.3, height: 3.45, section: 9.2, gauge: 1.435, bogie: 1.85 } as const;
 export const tramLength = (sections: number) => sections * TRAM.section;

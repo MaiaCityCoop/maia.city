@@ -19,6 +19,8 @@ import {
 	WebGLRenderTarget
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { carry } from '../render/carry';
+import { HELD, TONE } from './light';
 import type { Model } from './model';
 import { DITHER, plants } from './shade';
 
@@ -50,7 +52,11 @@ const photo = () =>
 		glslVersion: GLSL3,
 		side: DoubleSide,
 		blending: NoBlending,
-		uniforms: { uLeaves: plants.uLeaves, uBox: { value: new Vector2(1, 1) } },
+		uniforms: {
+			uLeaves: plants.uLeaves,
+			uLeafy: plants.uLeafy,
+			uBox: { value: new Vector2(1, 1) }
+		},
 		vertexShader: /* glsl */ `
 			in vec3 leaf;
 			in vec4 tint;
@@ -59,6 +65,8 @@ const photo = () =>
 			out vec4 vTint;
 			out vec2 vFace;
 			uniform vec2 uBox;
+			uniform float uLeafy;
+			${HELD}
 			void main() {
 				float side = float(gl_InstanceID % ${SIDES}), row = float(gl_InstanceID / ${SIDES});
 				float turn = side / ${SIDES}.0 * 6.2831853;
@@ -70,7 +78,7 @@ const photo = () =>
 				vec2 spot = vec2(dot(at, right) / uBox.y,
 					dot(at, top) / (uBox.x * cos(high) + uBox.y * sin(high)));
 				vLeaf = leaf;
-				vTint = vec4(tint.rgb * sqrt(mix(0.3, 1.0, sway.w)), tint.a);
+				vTint = vec4(tint.rgb * sqrt(plantHeld(tint.a > 0.4 ? sway.w : mix(0.85, sway.w, uLeafy))), tint.a);
 				vFace = vec2(dot(normal, right), dot(normal, top));
 				vec2 frame = (vec2(side, row) + spot * 0.5 + 0.5) / vec2(${SIDES}.0, ${HEIGHTS.length}.0);
 				gl_Position = vec4(frame * 2.0 - 1.0, -dot(at, back) / 60.0, 1.0);
@@ -84,12 +92,14 @@ const photo = () =>
 			layout(location = 0) out vec4 colour;
 			layout(location = 1) out vec4 face;
 			${DITHER}
+			${TONE}
 			void main() {
-				vec2 texel = texture(uLeaves, vLeaf).rg;
+				// Sharper than it should be: a far crown is a grain of leaves and gaps, never smooth.
+				vec2 texel = texture(uLeaves, vLeaf, vTint.a > 0.4 ? -1.75 : 0.0).rg;
 				// A leaf has an edge; of a fine twig only a share of the dots is drawn.
 				float mask = vTint.a > 0.4 ? step(0.32, texel.g) : step(plantDither(gl_FragCoord.xy), texel.g);
 				if (mask < 0.5) discard;
-				colour = vec4(vTint.rgb * sqrt(0.35 + 1.05 * texel.r), 1.0);
+				colour = vec4(vTint.rgb * sqrt(plantTone(texel.r)), 1.0);
 				face = vec4(vFace / max(length(vFace), 1.0) * 0.5 + 0.5, 0.0, 1.0);
 			}`
 	});
@@ -122,10 +132,16 @@ const develop = () =>
 					side += texture(tFace, at).rga;
 				}
 				vec3 near = sum.a > 0.01 ? sum.rgb / sum.a : uMean;
+				// Inside the crown every leaf keeps its own tone; the blur is for the edge alone.
+				near = mix(near, here.rgb / max(here.a, 0.01), smoothstep(0.3, 0.8, here.a) * 0.8);
 				colour = vec4(near, here.a);
 				face = vec4(side.z > 0.01 ? side.xy / side.z : vec2(0.5, 0.6), 0.0, 1.0);
 			}`
 	});
+
+/** The sheet all far trees are drawn from. The lake's is the city's with willows at its end. */
+type InUse = { target: WebGLRenderTarget; across: number; frame: readonly [number, number] };
+let inUse: InUse | null = null;
 
 export class Pictures {
 	readonly target: WebGLRenderTarget;
@@ -135,7 +151,9 @@ export class Pictures {
 	private raw: WebGLRenderTarget;
 	private geometries: InstancedBufferGeometry[];
 	private camera = new OrthographicCamera();
-	private across: number;
+	readonly across: number;
+	/** Pixels of one model's part of the sheet. */
+	readonly frame: readonly [number, number];
 	private down: number;
 
 	constructor(
@@ -151,7 +169,9 @@ export class Pictures {
 			return g.setIndex(list[6]!);
 		});
 		[this.across, this.down] = sheetOf(models.length);
-		this.target = new WebGLRenderTarget(WIDE * this.across, TALL * this.down, {
+		// Half as wide on a phone: each dot is then the middle of four, as in its own smaller copies.
+		this.frame = [WIDE * carry.painted, TALL * carry.painted];
+		this.target = new WebGLRenderTarget(this.frame[0] * this.across, this.frame[1] * this.down, {
 			count: 2,
 			depthBuffer: false,
 			minFilter: LinearMipmapLinearFilter,
@@ -163,17 +183,21 @@ export class Pictures {
 		this.raw = new WebGLRenderTarget(WIDE, TALL, {
 			count: 2,
 			samples: 4,
-			minFilter: NearestFilter,
-			magFilter: NearestFilter
+			minFilter: carry.painted < 1 ? LinearFilter : NearestFilter,
+			magFilter: carry.painted < 1 ? LinearFilter : NearestFilter
 		});
+		inUse = this;
 		plants.uFar.value = this.target.textures[0]!;
 		plants.uFarFace.value = this.target.textures[1]!;
 		plants.uSheet.value = new Vector2(this.across, this.down);
 	}
 
-	/** Takes all pictures again; the models already wear the new season. */
+	/** Takes all pictures again; the models already wear the new season. They go into the sheet that is
+	 * in use, also when another stand has brought it: that one may be out of sight and not awake. */
 	take(): void {
-		const { renderer, target } = this;
+		const { renderer } = this;
+		const { target, across, frame } = inUse ?? this;
+		const [wide, tall] = frame;
 		const before = renderer.getRenderTarget();
 		const clear = renderer.getClearColor(new Color());
 		const alpha = renderer.getClearAlpha();
@@ -184,7 +208,7 @@ export class Pictures {
 		renderer.setClearColor(0x000000, 0);
 		this.models.forEach((model, i) => {
 			this.shoot(model, this.geometries[i]!);
-			target.viewport.set((i % this.across) * WIDE, Math.floor(i / this.across) * TALL, WIDE, TALL);
+			target.viewport.set((i % across) * wide, Math.floor(i / across) * tall, wide, tall);
 			target.scissor.copy(target.viewport);
 			target.scissorTest = true;
 			for (const t of target.textures) t.mipmapsAutoUpdate = i === this.models.length - 1;
@@ -215,6 +239,7 @@ export class Pictures {
 	}
 
 	dispose(): void {
+		if (inUse === this) inUse = null;
 		this.target.dispose();
 		this.raw.dispose();
 		this.photo.dispose();

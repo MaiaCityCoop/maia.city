@@ -1,10 +1,10 @@
-// How everyone but the trams drives: keep the gap to whoever is in front, slow for curves, stop at
+// How everyone but trams and buses drives: keep the gap to whoever is in front, slow for curves, stop at
 // a red light or a line, and enter a junction only when its ground is free and there is room behind.
 import { BIKE, CAR } from '../network/lanes';
 import type { Plan } from '../network/plan';
 import { EASE } from '../network/paths';
 import { GREEN, RED, YELLOW } from '../network/signals';
-import type { Bars } from './bars';
+import { type Bars, SHUT } from './bars';
 import { chance, CYCLING, type Kind, MANNER, SIZE } from './kinds';
 import { SIGHT, Sight } from './sight';
 import { type State, VEHICLES } from './state';
@@ -20,10 +20,14 @@ const HARD = 7;
 const PATIENCE = 18;
 /** Seconds in front of a full street until a driver takes another. */
 const TIRED = 30;
+/** Seconds of green that somebody waits at most for a column that is driving already. */
+const COLUMN = 40;
+/** Seconds at a line after which the next place in a full street is kept for whoever stands there:
+ * a whole round of the lights and a little. */
+const TURN = 100;
 
 export class Cars extends Sight {
 	readonly use = new Uint8Array(VEHICLES);
-	private readonly bus = new Uint8Array(VEHICLES);
 	private readonly pull = new Float32Array(VEHICLES);
 	private readonly brake = new Float32Array(VEHICLES);
 	private readonly gap = new Float32Array(VEHICLES);
@@ -31,6 +35,8 @@ export class Cars extends Sight {
 	private readonly top = new Float32Array(VEHICLES);
 	/** Priority of each link: the bigger street first, then straight on, right, left. */
 	private readonly weight: Float32Array;
+	/** The lanes from which one gets onto each lane. */
+	private readonly from: readonly (readonly number[])[];
 	/** How often somebody crossed a line without leave; the gate holds this at none. */
 	ran = 0;
 
@@ -41,7 +47,6 @@ export class Cars extends Sight {
 			const own = chance(i, 5);
 			this.length[i] = SIZE[kind].length;
 			this.use[i] = kind === 'bike' || kind === 'cargo' ? BIKE : CAR;
-			this.bus[i] = kind === 'bus' ? 1 : 0;
 			this.pull[i] = m.pull * (0.85 + 0.3 * own);
 			this.brake[i] = m.brake;
 			this.gap[i] = m.gap * (0.85 + 0.4 * chance(i, 6));
@@ -52,6 +57,9 @@ export class Cars extends Sight {
 			const way = Math.abs(l.bend) < 0.6 ? 2 : l.bend > 0 ? 1 : 0;
 			return l.rank * 4 + way;
 		});
+		const from = plan.net.lanes.map(() => new Set<number>());
+		for (const { a, b } of plan.net.links) from[b]!.add(a);
+		this.from = from.map((lanes) => [...lanes]);
 	}
 
 	/** Chooses the link at the end of a lane; main roads draw more traffic than side streets. */
@@ -62,9 +70,8 @@ export class Cars extends Sight {
 			const l = net.links[id]!;
 			if (!(l.use & this.use[i]!)) return 0;
 			const busy = this.plan.draw[l.b]!;
-			const big = this.bus[i] ? (this.plan.busRoom[id] ? 1 : 0.0001) : busy;
 			// Nobody turns into a street that is full if there is another way.
-			return big * (Math.abs(l.bend) < 0.6 ? 2.4 : 1) * (this.room(i, l.b) ? 1 : 0.15);
+			return busy * (Math.abs(l.bend) < 0.6 ? 2.4 : 1) * (this.room(i, l.b) ? 1 : 0.15);
 		};
 		let sum = 0;
 		for (let k = from; k < to; k++) sum += weigh(leaving.items[k]!);
@@ -89,6 +96,7 @@ export class Cars extends Sight {
 		now.turns[i]!++;
 		now.granted[i] = 0;
 		now.wait[i] = 0;
+		now.since[i] = 0;
 	}
 
 	/** Puts a vehicle on the road that was not there before. */
@@ -125,35 +133,72 @@ export class Cars extends Sight {
 		const early = colour === YELLOW && plan.signals.ofLane(l.a, before) === GREEN;
 		const late = early && now.wait[i]! > 2 && now.v[i]! < 1;
 		if (colour !== GREEN && !late) return false;
-		if (!this.room(i, l.b) || this.bars.head[link] !== -1) return false;
+		if (!this.room(i, l.b, this.kept(i, l.a, l.b))) return false;
+		if (this.bars.head[link] !== -1 || this.barred(i, l.b)) return false;
 		const { conflicts } = plan;
 		const [from, to] = [conflicts.from[id]!, conflicts.from[id + 1]!];
 		for (let k = from; k < to; k++) if (now.busy[conflicts.items[k]! + plan.lanes]!) return false;
 		const mine = this.claim(i, id);
+		// At a light whoever follows the one in front goes with them, or each side would send one car
+		// at a time and the ground between them would mostly be empty.
+		const follows = now.busy[link]! > 0 && plan.signals.turnOf[l.a]! >= 0 ? this.weight[id]! : -1;
 		for (let k = from; k < to; k++)
-			if (this.yields(mine, l.b, conflicts.items[k]!, late)) return false;
+			if (this.yields(mine, l.b, conflicts.items[k]!, late, follows)) return false;
 		return true;
 	}
 
 	/** Whether a lane has space for one more even if all of it stands, so junctions stay clear. */
-	private room(i: number, lane: number): boolean {
-		const need = this.now.stored[lane]!;
-		return need < 0.5 || need + this.length[i]! + SPACE <= this.plan.stop[lane]! + 1;
+	private room(i: number, lane: number, kept = 0): boolean {
+		const need = this.now.stored[lane]! + this.bars.load[lane]!;
+		return need < 0.5 || need + kept + this.length[i]! + SPACE <= this.plan.stop[lane]! + 1;
 	}
 
-	/** The right to go first: that of the link, and more for whoever has waited for long. */
+	/** Metres of a street that wait for somebody from another side: where two streets fill one, the
+	 * lights would else give every free place to the same side. */
+	private kept(i: number, from: number, into: number): number {
+		const { now } = this;
+		const mine = now.since[i] || now.clock[0]!;
+		for (const a of this.from[into]!) {
+			const f = now.first[a]!;
+			if (a === from || f === -1 || !now.since[f] || now.granted[f]) continue;
+			const stands = (now.clock[0]! - now.since[f]!) * STEP;
+			if (stands > TURN && now.since[f]! < mine) return this.length[f]! + SPACE;
+		}
+		return 0;
+	}
+
+	/** Whether a tram or bus crosses a lane where it begins, or comes the other way in a narrow
+	 * street: whoever turned in now would stand in the junction, and the two in each other's way. */
+	private barred(i: number, lane: number): boolean {
+		const { bars } = this;
+		for (let k = bars.head[lane]!; k !== -1; k = bars.next[k]!)
+			if (bars.v[k] === SHUT && bars.at[k]! < this.length[i]! + SPACE) return true;
+		return false;
+	}
+
+	/** The right to go first: that of the link, and more for whoever has waited for long or keeps
+	 * a tram or a bus behind them waiting. */
 	private claim(i: number, id: number): number {
 		const wait = this.now.wait[i]!;
-		return this.weight[id]! + (wait > PATIENCE ? 50 + wait : 0);
+		const long = this.bars.head[this.plan.net.links[id]!.a] !== -1 ? 150 : 0;
+		return this.weight[id]! + long + (wait > PATIENCE ? 50 + wait : 0);
 	}
 
 	/** Whether somebody with more right is about to use a link in the way. */
-	private yields(mine: number, into: number, other: number, late: boolean): boolean {
+	private yields(
+		mine: number,
+		into: number,
+		other: number,
+		late: boolean,
+		follows: number
+	): boolean {
 		const { now, plan } = this;
 		const l = plan.net.links[other]!;
 		const f = now.first[l.a]!;
 		if (f === -1 || now.next[f] !== other + plan.lanes) return false;
 		if (this.claim(f, other) <= mine) return false;
+		if (follows >= this.weight[other]! && now.wait[f]! < COLUMN && this.bars.head[l.a] === -1)
+			return false;
 		if (late || plan.signals.ofLane(l.a, now.clock[0]! * STEP) !== GREEN) return false;
 		const left = plan.stop[l.a]! - now.s[f]!;
 		// Somebody without room to go, or behind a tram, waits for something else; but the next
@@ -185,6 +230,7 @@ export class Cars extends Sight {
 			this.grant(i, link, colour === GREEN ? 1 : 2);
 			return;
 		}
+		if (front === -1 && v < 0.5) now.since[i] ||= now.clock[0]!;
 		// Red does not count, but whoever waited before it is still next.
 		if (colour !== RED && v < 0.5) now.wait[i]! += STEP;
 		if (now.wait[i]! > TIRED && link !== -1 && !this.room(i, plan.net.links[link - plan.lanes]!.b))
@@ -222,27 +268,6 @@ export class Cars extends Sight {
 		now.stored[plan.net.links[link - plan.lanes]!.b]! -= this.length[i]! + SPACE;
 	}
 
-	/** A bus waits at its stop while people get on. */
-	private stopHere(i: number): void {
-		const { now, plan } = this;
-		if (!this.bus[i]) return;
-		const lane = now.path[i]!;
-		if (now.halt[i]! > 0) {
-			now.halt[i]! -= STEP;
-			this.see(REST - 1, 0);
-			return;
-		}
-		const at = plan.busStop[lane]!;
-		if (at < 0 || now.served[i] === lane) return;
-		const left = at - now.s[i]!;
-		if (left < -1) return;
-		this.see(left + REST - 0.4, 0);
-		if (left < 1.2 && now.v[i]! < 0.4) {
-			now.halt[i] = 12 + 10 * chance(i, now.turns[i]!, 9);
-			now.served[i] = lane;
-		}
-	}
-
 	/** The speed the road allows here, with the next curve in mind. */
 	private wish(i: number): number {
 		const { now, plan } = this;
@@ -264,18 +289,18 @@ export class Cars extends Sight {
 	decide(i: number): void {
 		const { now, plan } = this;
 		const path = now.path[i]!;
-		if (path === -1) return;
+		if (path === -1 || path >= plan.rails) return;
 		this.lead = SIGHT;
 		this.leadV = 60;
 		this.look(i);
-		this.keepClear(i);
-		if (path < plan.lanes) {
-			this.stopHere(i);
-			this.line(i);
-		}
+		// A tram in front counts before one asks for room behind the tracks: whoever follows it over
+		// a crossing would else stop on the rails of the next.
 		this.rails(i);
+		this.keepClear(i);
+		if (path < plan.lanes) this.line(i);
 		const v = now.v[i]!;
 		const want = Math.max(this.wish(i), 1);
+		this.people(i, want);
 		const pull = this.pull[i]!;
 		const gap = Math.max(this.lead, 0.05);
 		const near =
@@ -292,7 +317,7 @@ export class Cars extends Sight {
 	/** Moves one vehicle on by a step and hands it over to its next path. */
 	move(i: number): void {
 		const { now, plan } = this;
-		if (now.path[i] === -1) return;
+		if (now.path[i] === -1 || now.path[i]! >= plan.rails) return;
 		const v = now.v[i]!;
 		const way = Math.max(v * STEP + 0.5 * now.a[i]! * STEP * STEP, 0);
 		now.s[i]! += way;

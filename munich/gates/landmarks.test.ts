@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { Walls, within, type Outline } from '../city/outlines';
 import { nearby } from '../engine/landmarks/detail';
+import { FAMOUS } from '../engine/landmarks/famous';
 import { Clay } from '../engine/landmarks/kit/clay';
 import type { Way } from '../engine/landmarks/kit/fort';
 import { MODELS } from '../engine/landmarks/models';
@@ -89,7 +90,16 @@ const TIPS: [name: string, metres: number, x: number, z: number, r: number][] = 
 	['Altes Rathaus', 56, 101.7, 80.5, 6],
 	['Mariensäule', 11.6, 3.4, 22.6, 2],
 	['Isartor', 38, 457.6, 240, 6],
-	['Staatskanzlei', 52, 536.5, -548, 9]
+	['Staatskanzlei', 52, 536.5, -548, 9],
+	...FAMOUS.flatMap(({ patch, tips = [] }) =>
+		tips.map((t): [string, number, number, number, number] => [
+			patch.name,
+			t.metres,
+			t.x,
+			t.z,
+			t.within
+		])
+	)
 ];
 
 /** What stops a walker on a way through a gate: a wall on the map, or stone in the model. */

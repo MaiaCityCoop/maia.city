@@ -1,11 +1,14 @@
 // The beer garden as numbers: tables that stand where a table can stand, guests who sit at them, a
 // garden that fills and empties with the hour, and models whose faces look outward.
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { Vector3 } from 'three';
+import { unpack } from '../city/pack';
 import { groundAt, isWater, pathNear, toBank } from '../engine/lake/place';
 import { chair, folded, served, umbrella } from '../engine/lake/seehaus/cover';
 import { drink, plate, pretzel, tray, vessel } from '../engine/lake/seehaus/glasses';
-import { floorAt } from '../engine/lake/seehaus/floor';
+import { floorAt, gravelAt } from '../engine/lake/seehaus/floor';
 import { setSteel, setWood } from '../engine/lake/seehaus/furniture';
 import { greenery } from '../engine/lake/seehaus/green';
 import { LANTERNS, lantern, STRINGS } from '../engine/lake/seehaus/lights';
@@ -26,10 +29,16 @@ import { drink as drinking, mugAt } from '../engine/lake/seehaus/poses';
 import { roofOver } from '../engine/lake/seehaus/roof';
 import { setting } from '../engine/lake/seehaus/settings';
 import { BLOCKS, FLOOR, TERRACE } from '../engine/lake/seehaus/site';
+import { settle, toEdge } from '../engine/lake/seehaus/trodden';
 import { onTheirFeet } from '../engine/lake/seehaus/walks';
+import { groundPieces } from '../engine/lake/shore/mesh';
+import { heightsOf, planOf } from '../engine/lake/shore/plan';
 import { SEEHAUS_TREES } from '../engine/lake/seehaus/trees';
 import { B, moved, solve } from '../engine/people/motion/bones';
 
+const baked = gunzipSync(readFileSync(new URL('../assets/lake.bin', import.meta.url)));
+const { arrays } = unpack(new Uint8Array(baked).buffer as ArrayBuffer);
+const plan = planOf(arrays.plan as Uint8Array, heightsOf(arrays.high as Int16Array));
 const day = { hour: 19, season: 'summer', rain: 0, snowfall: 0, wet: 0 };
 
 describe('the plan of the beer garden', () => {
@@ -99,6 +108,30 @@ describe('the plan of the beer garden', () => {
 				expect(t.x > b.x0 && t.x < b.x1 && t.z > b.z0 && t.z < b.z1).toBe(false);
 		}
 		expect(FLOOR).toBeGreaterThan(groundAt(1671, -2570));
+	});
+});
+
+describe('the gravel', () => {
+	test('hides the ground under it everywhere', () => {
+		let checked = 0;
+		for (const { position, index } of groundPieces(plan, groundAt)) {
+			settle(position);
+			for (let i = 0; i < index.length; i += 3) {
+				const corners = [0, 1, 2].map((k) => {
+					const v = index[i + k]! * 3;
+					return [position[v]!, position[v + 1]!, position[v + 2]!] as const;
+				});
+				const [x, y, z] = [0, 1, 2].map((k) => corners.reduce((sum, c) => sum + c[k]!, 0) / 3) as [
+					number,
+					number,
+					number
+				];
+				if (toEdge(x, z) < 1.6 || toBank(x, z) < 0.8 || inside(TERRACE, x, z)) continue;
+				checked++;
+				expect(y).toBeLessThan(gravelAt(x, z) - 0.004);
+			}
+		}
+		expect(checked).toBeGreaterThan(1000);
 	});
 });
 

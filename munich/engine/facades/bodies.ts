@@ -1,6 +1,7 @@
 // Walls and roofs of all houses, merged by part of the city. The plain bodies and the houses with
 // faces share this geometry, so showing one instead of the other costs no memory.
-import { CORE } from '../../city/geo';
+import { CORE, type Pt } from '../../city/geo';
+import { edgeOf, openingsOf, type Piece } from './foot';
 import { type Front, frontsOf } from './layout';
 import type { Baked, House, Stretch } from './houses';
 import { bare, type Skin, Soup, STUFF } from './soup';
@@ -34,10 +35,81 @@ export function skinOf(h: House, f: Front): Skin {
 	};
 }
 
-function walls(soup: Soup, h: House): void {
+/** The same for a piece of its ground floor, which counts from a floor of its own. */
+export function footSkin(h: House, f: Front, p: Piece): Skin {
+	const skin = skinOf(h, f);
+	const ground = Math.max(f.grid.ground - p.lift, 0.5);
+	const [, high, margin, bay] = skin.size;
+	const shops = p.role === 'shops';
+	const doorless = shops ? !p.door : p.to < f.length - 0.1;
+	return {
+		...skin,
+		size: [shops ? p.to - p.from : f.length, high - p.lift, margin, bay],
+		rows: [p.role === 'bare' ? 0 : f.grid.columns, f.grid.storeys, ground, f.grid.storey],
+		// 16: no door of the house's own among these shops; the row's number stands above that.
+		flags:
+			p.role === 'bare'
+				? skin.flags & 4
+				: (shops ? skin.flags : skin.flags & 6) | (doorless ? 16 : 0) | (shops ? (p.n % 8) * 32 : 0)
+	};
+}
+
+type Patch = { u: [number, number]; y: [number, number]; skin: Skin; from: number; lift: number };
+
+/** Lays a stretch of wall down in upright patches; `line` is a sloping or bent lower edge. */
+function patch(soup: Soup, h: House, s: Stretch, start: number, p: Patch, line?: Pt[]): void {
 	const floor = h.base + h.bottom;
-	for (const f of frontsOf(h)) {
-		const skin = skinOf(h, f);
+	const n = outward(s);
+	const lower = line ?? p.u.map((u): Pt => [u, p.y[0]]);
+	const corner = ([u, y]: Pt) => {
+		const k = (u - start) / s.length;
+		return [s.ax + (s.bx - s.ax) * k, floor + y, s.az + (s.bz - s.az) * k] as const;
+	};
+	for (let i = 1; i < lower.length; i++) {
+		const [a, b] = [lower[i - 1]!, lower[i]!];
+		if (b[0] - a[0] < 1e-4) continue;
+		const spots: [Pt, Pt, Pt, Pt] = [b, a, [a[0], p.y[1]], [b[0], p.y[1]]];
+		const at = spots.flatMap(([u, y]) => [u - p.from, y - p.lift]);
+		soup.quad(spots.map(corner) as unknown as Parameters<Soup['quad']>[0], n, p.skin, at);
+	}
+}
+
+/** The ground floor of one stretch: its pieces, each open where a way leads through. */
+function footWall(soup: Soup, h: House, f: Front, s: Stretch, start: number, low: number): void {
+	const end = start + s.length;
+	const holes = f.foot.some((p) => p.role === 'bare') ? openingsOf(h, f.stretches) : [];
+	const floor = h.base + h.bottom;
+	for (const p of f.foot) {
+		const [a, b] = [Math.max(p.from, start), Math.min(p.to, end)];
+		if (b - a < 1e-4) continue;
+		const skin = footSkin(h, f, p);
+		const own = { skin, from: p.role === 'shops' ? p.from : 0, lift: p.lift };
+		let u = a;
+		for (const o of p.role === 'bare' ? holes : []) {
+			if (o.to <= a + 1e-4 || o.from >= b - 1e-4 || o.to <= u) continue;
+			if (o.from > u) patch(soup, h, s, start, { ...own, u: [u, o.from], y: [low, p.top] });
+			const line = edgeOf(o).map(([x, y]): Pt => [x, Math.max(Math.min(y - floor, p.top), low)]);
+			patch(soup, h, s, start, { ...own, u: [o.from, o.to], y: [low, p.top] }, line);
+			u = o.to;
+		}
+		if (u < b - 1e-4) patch(soup, h, s, start, { ...own, u: [u, b], y: [low, p.top] });
+		const above = { skin: skinOf(h, f), from: 0, lift: 0 };
+		const high = h.eaves - h.bottom;
+		if (p.top < high) patch(soup, h, s, start, { ...above, u: [a, b], y: [p.top, high] });
+	}
+}
+
+/** A wall between two houses that a way leads through is bare, and open where the way is. */
+function opened(h: House, f: Front): Front {
+	if (f.facing !== 'joined' || !openingsOf(h, f.stretches).length) return f;
+	const top = h.eaves - h.bottom;
+	return { ...f, foot: f.foot.map((p) => ({ ...p, role: 'bare', top })) };
+}
+
+function walls(soup: Soup, h: House): void {
+	for (const front of frontsOf(h)) {
+		const f = opened(h, front);
+		const level = f.foot.length < 2 && !f.foot[0]!.lift && f.foot[0]!.role !== 'bare';
 		let u = 0;
 		for (const s of f.stretches) {
 			const from = u;
@@ -46,19 +118,15 @@ function walls(soup: Soup, h: House): void {
 			if (s.cover > h.eaves - 0.05) continue;
 			const low = h.bottom ? 0 : s.cover > 1 ? s.cover - 0.6 : -1.5;
 			const high = h.eaves - h.bottom;
-			const [y0, y1] = [floor + low, floor + high];
-			const n = outward(s);
-			soup.quad(
-				[
-					[s.bx, y0, s.bz],
-					[s.ax, y0, s.az],
-					[s.ax, y1, s.az],
-					[s.bx, y1, s.bz]
-				],
-				n,
-				skin,
-				[u, low, from, low, from, high, u, high]
-			);
+			if (level || (low > 0 && f.facing !== 'joined'))
+				patch(soup, h, s, from, {
+					u: [from, u],
+					y: [low, high],
+					skin: skinOf(h, f),
+					from: 0,
+					lift: 0
+				});
+			else footWall(soup, h, f, s, from, low);
 		}
 	}
 }

@@ -2,6 +2,7 @@
 // the Alps as they are seen from Munich, the stars over its latitude, and clouds that cover as much
 // of the sky as the weather says and darken exactly the ground that lies behind them.
 import { beforeAll, expect, test } from 'bun:test';
+import { dayAt, newDay } from '../engine/sky/daylight';
 import { readFileSync } from 'node:fs';
 import { Matrix3, Scene, Vector3 } from 'three';
 import { airFor } from '../engine/air';
@@ -12,6 +13,7 @@ import { cloudAt, FIELD_GLSL, fieldOf, SPAN, type Stuff } from '../engine/sky/cl
 import { readsAt, shadeOf } from '../engine/sky/cloudshadow';
 import { Falling } from '../engine/sky/falling';
 import { Light, moonAt } from '../engine/sky/light';
+import { LAMPS } from '../engine/sky/walls';
 import { Lightning, noStroke, strokeAt } from '../engine/sky/lightning';
 import { cloudBlock, cloudMap } from '../engine/sky/noise';
 import { Stars, starPlace, turnOfStars } from '../engine/sky/stars';
@@ -76,6 +78,33 @@ test('the zenith is blue at noon and the horizon red where the sun sets', () => 
 	// Away from the horizon the same sky is still blue, and near it brighter than overhead.
 	expect(seen(60, 180, 5)[2]).toBeGreaterThan(seen(60, 180, 5)[0] * 1.5);
 	expect(luma(seen(2, 90, 45))).toBeGreaterThan(luma(seen(80, 90, 45)) * 2);
+});
+
+test('a lamp takes a coat for no paler at dusk than at midnight', () => {
+	// The lamps read the colour of what they fall on off the picture, against a white wall there.
+	const light = new Light(new Scene());
+	const white = (hour: number) => {
+		light.set(airOf('winter', 'clear', hour));
+		return sky.uWhiteWall.value;
+	};
+	const night = white(23);
+	expect(night).toBeWithin(0.08, 0.25);
+	expect(white(17) / night).toBeWithin(1.6, 4);
+	expect(white(12)).toBeGreaterThan(white(17));
+});
+
+test('in the lit city the moon draws no shadows one can walk by', () => {
+	const light = new Light(new Scene());
+	for (const season of SEASONS) {
+		light.set(airOf(season, 'clear', 23));
+		const moon = Math.max(...light.sun.color.toArray()) * light.sun.intensity;
+		const around = light.open.g * (1 + LAMPS);
+		// A street has some hundred times more light from its lamps than from the full moon; what is
+		// left for the picture is a hint of it on the roofs.
+		expect(moon).toBeLessThan(around * 1.6);
+		// And no place between the lamps is black.
+		expect(around).toBeGreaterThan(0.5);
+	}
 });
 
 test('every season, weather and hour gives light a screen can show', () => {
@@ -284,4 +313,37 @@ test('what falls and flashes stays within the budget', () => {
 	expect(falling.drops * 2 + bolt).toBeWithin(20_000, 60_000);
 	expect(stars.points.geometry.getAttribute('position').count).toBeWithin(300, 1_000);
 	for (const it of [falling, lightning, stars]) it.dispose();
+});
+
+test('the light of the sky is never violet, not even around sunrise', () => {
+	// Measured skylight follows the row of daylight colours: the bluer it is, the less red it has.
+	const day = newDay();
+	for (let altitude = -7; altitude <= 60; altitude += 0.5) {
+		const [r, g, b] = dayAt(altitude, day).sky;
+		expect([altitude, (r / g) * (b / g) ** 0.62 < 1.13]).toEqual([altitude, true]);
+	}
+	// The blue hour stays blue.
+	const [r, , b] = dayAt(-6, day).sky;
+	expect(b / r).toBeGreaterThan(4);
+});
+
+test('the light walls send back is weighed against the sky as the city gets it, clouds and all', () => {
+	// What the picture of the sky (environment.ts) sheds on level ground, added up pixel by pixel.
+	const shed: [Season, Weather, number, Rgb][] = [
+		['autumn', 'clear', 9.2, [1.16, 1.33, 1.94]],
+		['summer', 'clear', 13, [1.85, 2.39, 3.77]],
+		['autumn', 'cloudy', 9.2, [1.75, 1.76, 2.09]],
+		['summer', 'cloudy', 13, [2.48, 2.81, 3.75]],
+		['winter', 'clear', 15.8, [0.97, 0.99, 1.3]]
+	];
+	const light = new Light(new Scene());
+	light.clouded = () => true;
+	for (const [season, weather, hour, real] of shed) {
+		light.set(airFor(season, weather, hour, sunAt(DAY[season], hour)));
+		const { r, g, b } = light.open;
+		[r, g, b].forEach((v, i) => expect(Math.abs(v / real[i]! - 1)).toBeLessThan(0.12));
+		// In deep shade the walls' light is warm, not brown.
+		const back = sky.uWalls.value;
+		expect((back.b * real[2]) / (back.r * real[0])).toBeGreaterThan(0.5);
+	}
 });

@@ -1,5 +1,6 @@
 // Clipper's polygon offsets, which the shared clip tools do not have: growing, shrinking, and
 // closing narrow gaps and sharp inner corners the way a kerb is laid.
+/// <reference path="../../../bake/clipper-lib.d.ts" />
 import ClipperLib from 'clipper-lib';
 import type { Box, Pt } from '../../../city/geo';
 import { combine, MM, type Path, type Paths } from '../../../bake/clip';

@@ -19,27 +19,27 @@ const LOOKS: Record<Stuff, Look> = {
 	chrome: { colour: 0xc4c8cc, rough: 0.12, metal: 1 },
 	headlight: { colour: 0xb9c0c6, rough: 0.1, metal: 0.55, coat: 1 },
 	taillight: { colour: 0x5a0508, rough: 0.12, coat: 1 },
-	left: { colour: 0x9c5a12, rough: 0.15, coat: 1 },
-	right: { colour: 0x9c5a12, rough: 0.15, coat: 1 },
+	left: { colour: 0x6b2208, rough: 0.15, coat: 1 },
+	right: { colour: 0x6b2208, rough: 0.15, coat: 1 },
 	plate: { colour: 0xffffff, rough: 0.45 },
 	inside: { colour: 0x060606, rough: 0.8 },
 	display: { colour: 0x080808, rough: 0.2, coat: 1 },
 	white: { colour: 0xe6e8e8, rough: 0.35, coat: 1 },
 	// The blue of the city's own trams and buses.
-	blue: { colour: 0x0b4a94, rough: 0.35, coat: 1 },
+	blue: { colour: 0x2070b0, rough: 0.35, coat: 1 },
 	grey: { colour: 0x6a6f74, rough: 0.5, metal: 0.2 },
 	skin: { colour: 0xc89272, rough: 0.6 },
 	shirt: { colour: 0xffffff, rough: 0.9 },
-	trousers: { colour: 0x23283a, rough: 0.9 },
+	trousers: { colour: 0x353d55, rough: 0.9 },
 	helmet: { colour: 0x2a2320, rough: 0.6 },
-	leather: { colour: 0x15110f, rough: 0.6 },
+	leather: { colour: 0x241e1a, rough: 0.6 },
 	box: { colour: 0x33383c, rough: 0.6 },
 	sign: { colour: 0xe8b400, rough: 0.4 },
 	pane: { colour: 0x0a0d0f, rough: 0.05, coat: 1 },
 	bellows: { colour: 0x1a1b1d, rough: 0.85 },
 	steel: { colour: 0x4b4e52, rough: 0.45, metal: 0.7 },
 	number: { colour: 0x080808, rough: 0.2, coat: 1 },
-	reverse: { colour: 0xb0b2b2, rough: 0.2, coat: 1 }
+	reverse: { colour: 0x6e7072, rough: 0.2, coat: 1 }
 };
 export const KINDS_OF_STUFF = Object.keys(STUFF).length;
 
@@ -59,20 +59,20 @@ export function stuffTable(): { looks: Vector4[]; shines: Vector4[] } {
 
 /** What Germans drive: mostly white, grey and black, a little blue and red. Shares of a hundred. */
 const PAINTS: [number, number][] = [
-	[0xdadcdc, 20],
+	[0xc6c8c7, 18],
 	[0x8d9296, 14],
-	[0x53585d, 17],
-	[0x0c0d0f, 22],
-	[0x17315c, 8],
+	[0x565b60, 17],
+	[0x25282c, 23],
+	[0x1d3a6c, 9],
 	[0x3d6284, 4],
 	[0x7a1014, 5],
 	[0x3f4a42, 3],
 	[0xa8a296, 3],
-	[0x2b2320, 2],
-	[0xb7bcc0, 2]
+	[0x352b27, 2],
+	[0xaab0b4, 2]
 ];
 /** Light ivory, the colour German taxis have to have. */
-export const IVORY = 0xd9cfa8;
+export const IVORY = 0xd6c4a2;
 export function paintOf(share: number): number {
 	let left = share * 100;
 	for (const [colour, part] of PAINTS) if ((left -= part) < 0) return colour;

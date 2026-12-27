@@ -106,7 +106,21 @@ export class Clay {
 		return i;
 	}
 
+	/** Whether three corners lie on one line: such a triangle shows nothing but specks. */
+	private thin(a: number, b: number, c: number): boolean {
+		const side = (from: number, to: number) =>
+			[0, 1, 2].map((k) => this.pos[to * 3 + k]! - this.pos[from * 3 + k]!) as V3;
+		const [u, v, w] = [side(a, b), side(a, c), side(b, c)];
+		const across = Math.hypot(
+			u[1] * v[2] - u[2] * v[1],
+			u[2] * v[0] - u[0] * v[2],
+			u[0] * v[1] - u[1] * v[0]
+		);
+		return across < 0.001 * Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(...w));
+	}
+
 	private join(a: number, b: number, c: number): void {
+		if (this.thin(a, b, c)) return;
 		this.index = room(this.index, this.used + 3);
 		this.index.set(this.flips ? [a, c, b] : [a, b, c], this.used);
 		this.used += 3;

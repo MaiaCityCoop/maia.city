@@ -29,7 +29,9 @@ export function withMap(green: GreenAt, plan: Pick<Plan, 'at'>): GreenAt {
 		green(x, z, out);
 		if (out.edge < -1) return out;
 		for (const ring of closed) out.edge = Math.min(out.edge, off(ring, x, z, REACH) - 0.15);
-		const strip = sown.reduce((most, r) => Math.max(most, smooth(0.3, -0.3, off(r, x, z, 1))), 0);
+		if (out.edge < -REACH) return out;
+		let strip = 0;
+		for (const ring of sown) strip = Math.max(strip, smooth(0.3, -0.3, off(ring, x, z, 1)));
 		out.wear = Math.max(
 			out.wear,
 			benches.most(x, z, byBench),

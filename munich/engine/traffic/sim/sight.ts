@@ -2,19 +2,32 @@
 // crossings that must stay clear.
 import type { Spot } from '../network/paths';
 import type { Plan } from '../network/plan';
+import { CAR_BRAKES, type Yield } from '../folk/yield';
 import { type Bars, SHUT } from './bars';
 import { type State, VEHICLES } from './state';
 
 /** How far a driver looks ahead. */
 export const SIGHT = 70;
+/** Seconds of one step, and metres kept behind whatever stands, as in cars.ts. */
+const STEP = 0.2;
+const REST = 1.8;
 
 const spot = (): Spot => ({ x: 0, y: 0, z: 0, dx: 0, dz: 0 });
 const [me, other] = [spot(), spot()];
+
+/** Who has already entered a crossing drives on and clears it: metres in which bars do not count. */
+export function clearing({ zones: { from, items } }: Plan, path: number, s: number): number {
+	for (let k = from[path]!; k < from[path + 1]!; k += 2)
+		if (s > items[k]! - 0.2 && s < items[k + 1]! + 1) return items[k + 1]! - s + 7;
+	return -1;
+}
 
 export class Sight {
 	readonly length = new Float32Array(VEHICLES);
 	protected lead = 0;
 	protected leadV = 0;
+	/** People on foot; the world sets it. */
+	folk!: Yield;
 
 	constructor(
 		protected plan: Plan,
@@ -95,21 +108,13 @@ export class Sight {
 		}
 	}
 
-	/** Who has already entered a crossing drives on and clears it: metres in which bars do not count. */
-	protected inside(path: number, s: number): number {
-		const { from, items } = this.plan.zones;
-		for (let k = from[path]!; k < from[path + 1]!; k += 2)
-			if (s > items[k]! - 0.2 && s < items[k + 1]! + 1) return items[k + 1]! - s + 7;
-		return -1;
-	}
-
 	/** A tram on or near the way counts as somebody in front. */
 	protected rails(i: number): void {
 		const { now, bars, plan } = this;
 		const s = now.s[i]!;
 		let path = now.path[i]!;
 		let left = -s;
-		const leaving = this.inside(path, s);
+		const leaving = clearing(plan, path, s);
 		for (let hop = 0; hop < 3 && left < SIGHT; hop++) {
 			for (let k = bars.head[path]!; k !== -1; k = bars.next[k]!) {
 				const gap = left + bars.at[k]!;
@@ -122,6 +127,24 @@ export class Sight {
 			else if (hop === 0 && now.granted[i]) path = now.next[i]!;
 			else return;
 		}
+	}
+
+	/** Lets people cross in front: on this path, over the junction and on the street behind it. */
+	protected people(i: number, want: number): void {
+		const { folk, now, plan } = this;
+		const { length } = this;
+		folk.begin(now.clock[0]! * STEP, CAR_BRAKES, now.v[i]!, want, length[i]!, now.shy[i]!);
+		folk.behind(this.lead, this.leadV);
+		let path = now.path[i]!;
+		let left = -now.s[i]!;
+		for (let hop = 0; hop < 3 && folk.pass(path, left); hop++) {
+			left += plan.paths.length[path]!;
+			if (path >= plan.lanes) path = plan.net.links[path - plan.lanes]!.b;
+			else if (hop === 0 && now.granted[i]) path = now.next[i]!;
+			else break;
+		}
+		now.shy[i] = folk.shy(STEP);
+		this.see(folk.stop + REST, 0);
 	}
 
 	/** Nobody drives onto the tracks unless there is room to leave them again. */

@@ -21,6 +21,7 @@ const hash = (n: number) => {
 /** Slopes to x and z of waves that repeat after one picture; their mean square is 1 in sum. */
 export function slopes(side = SIDE): Float32Array {
 	const out = new Float32Array(side * side * 2);
+	const across = new Float64Array(side * 2);
 	for (let n = 0; n < 64; n++) {
 		// Whole waves per picture, long ones and short ones alike often on each scale.
 		const length = 3 * 2 ** (hash(n) * 3.7);
@@ -32,12 +33,21 @@ export function slopes(side = SIDE): Float32Array {
 		const phase = hash(n + 137) * Math.PI * 2;
 		const k = Math.hypot(kx, kz);
 		const steep = k ** -0.12 * (0.6 + 0.8 * hash(n + 211));
-		for (let j = 0; j < side; j++)
-			for (let i = 0; i < side; i++) {
-				const s = steep * Math.cos(((kx * i + kz * j) / side) * Math.PI * 2 + phase);
-				out[(j * side + i) * 2]! += (s * kx) / k;
-				out[(j * side + i) * 2 + 1]! += (s * kz) / k;
+		// The cosine of a sum, from two short tables: a million cosines take a quarter of a second.
+		for (let i = 0; i < side; i++) {
+			const a = ((kx * i) / side) * Math.PI * 2 + phase;
+			across[i * 2] = steep * Math.cos(a);
+			across[i * 2 + 1] = steep * Math.sin(a);
+		}
+		for (let j = 0; j < side; j++) {
+			const b = ((kz * j) / side) * Math.PI * 2;
+			const [c, d] = [Math.cos(b), Math.sin(b)];
+			for (let i = 0, o = j * side * 2; i < side; i++, o += 2) {
+				const s = across[i * 2]! * c - across[i * 2 + 1]! * d;
+				out[o]! += (s * kx) / k;
+				out[o + 1]! += (s * kz) / k;
 			}
+		}
 	}
 	const even = Math.sqrt((side * side) / out.reduce((sum, v) => sum + v * v, 0));
 	return out.map((v) => v * even);
@@ -57,8 +67,9 @@ export function slopeLevels(side = SIDE): Float32Array[] {
 		for (let j = 0; j < s; j++)
 			for (let i = 0; i < s; i++)
 				for (let c = 0; c < 4; c++) {
-					const at = (a: number, b: number) => now[((j * 2 + b) * s * 2 + i * 2 + a) * 4 + c]!;
-					next[(j * s + i) * 4 + c] = (at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4;
+					const at = (j * s * 4 + i * 2) * 4 + c;
+					const below = at + s * 8;
+					next[(j * s + i) * 4 + c] = (now[at]! + now[at + 4]! + now[below]! + now[below + 4]!) / 4;
 				}
 		levels.push(next);
 		now = next;
@@ -66,7 +77,15 @@ export function slopeLevels(side = SIDE): Float32Array[] {
 	return levels;
 }
 
+let kept: DataTexture | undefined;
+
+/** One picture for the water and for the light it throws on its bed; it stays for the next lake. */
 export function slopeTexture(): DataTexture {
+	kept ??= drawn();
+	return kept;
+}
+
+function drawn(): DataTexture {
 	const levels = slopeLevels().map((level, i) => ({
 		data: Uint16Array.from(level, DataUtils.toHalfFloat),
 		width: SIDE >> i,

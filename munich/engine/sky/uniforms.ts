@@ -15,6 +15,8 @@ export const sky = {
 	uBounce: { value: new Color() },
 	/** Light the walls of a street send back, against the light of the open sky (walls.ts). */
 	uWalls: { value: new Color(0.12, 0.12, 0.12) },
+	/** How bright a white wall is that sees the whole sky and neither sun nor lamp. */
+	uWhiteWall: { value: 1 },
 	/** Light on level ground over pi: a white sheet's radiance. */
 	uLand: { value: new Color() },
 	/** What air looks like where no blue sky reaches it, and how much of the sky is shut. */
@@ -31,6 +33,8 @@ export const sky = {
 	uMoonDir: { value: new Vector3(0, -1, 0) },
 	uMoonGlow: { value: 0 },
 	uNightly: { value: 0 },
+	/** How clearly a cloud stands out, 1 by day: at night the lamps outshine it and its rim is gone. */
+	uPale: { value: 1 },
 	uClock: { value: 0 },
 	/** The clouds as seen from the camera, light and what they let through. */
 	uCloudView: { value: null as Texture | null },
@@ -42,7 +46,20 @@ export const cloud = {
 	uCloudBlock: { value: null as Texture | null },
 	uSlab: { value: new Vector4(1000, 2000, 0, 0) },
 	uStuff: { value: new Vector4(0.3, 0.05, 0.3, 0.001) },
+	/** Loss towards the light and straight up, everywhere among the clouds (cloudlight.ts). */
+	uCloudLight: { value: null as Texture | null },
 	uDrift: { value: new Vector2() },
+	uRise: { value: 0 },
+	/** The share of the sun's light on a cloud that a picture shows. */
+	uHeld: { value: 0.46 },
+	/** How much rain falls from them, seen from afar. */
+	uRain: { value: 0 },
+	uCell: { value: 0 },
+	uSkin: { value: 22 },
+	/** The veils of ice far above: their picture, how much there is of them, and how far they came. */
+	uVeil: { value: null as Texture | null },
+	uVeils: { value: new Vector4(0, 0, 0, 0) },
+	uVeilLight: { value: new Color() },
 	uLane: { value: new Vector4() },
 	uLaneHigh: { value: 0 }
 };

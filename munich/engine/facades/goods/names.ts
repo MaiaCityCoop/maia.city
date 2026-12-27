@@ -15,14 +15,14 @@ export const SHOWS = [
 ] as const;
 export type Show = (typeof SHOWS)[number];
 const TRADES: Record<Show, string> = {
-	clothes:
-		'Damenmode,Herrenmode,Trachten,Loden,Strickwaren,Hemden,Brautmoden,Kindermode,Wäsche,Schneiderei,Stoffe,Sportmode,Mäntel,Mode',
+	clothes: 'Damenmode,Herrenmode,Trachten,Loden,Strickwaren,Brautmoden,Kindermode,Schneiderei,Mode',
 	leather: 'Schuhe,Taschen,Lederwaren,Hüte & Mützen,Koffer',
-	bread: 'Bäckerei,Konditorei,Brot & Semmeln,Pralinen',
-	bottles: 'Weinhandlung,Drogerie,Apotheke,Parfümerie,Teehaus,Feinkost,Naturkost',
+	bread: 'Bäckerei,Konditorei,Brot & Semmeln,Pralinen,Käse',
+	bottles:
+		'Weinhandlung,Teehaus,Feinkost,Naturkost,Honig,Gewürze,Säfte,Drogerie,Apotheke,Parfümerie',
 	books: 'Buchhandlung,Papeterie,Antiquariat,Spielwaren,Musikalien',
 	jewels: 'Juwelier,Uhren,Goldschmied,Optik,Silberwaren,Porzellan',
-	flowers: 'Blumen,Gärtnerei',
+	flowers: 'Blumen,Obst & Gemüse,Gärtnerei',
 	room: 'Café,Wirtshaus,Weinstube,Friseur,Eisdiele'
 };
 export const NAMES = SHOWS.flatMap((show) =>
@@ -30,6 +30,19 @@ export const NAMES = SHOWS.flatMap((show) =>
 );
 /** Where the names of each kind of window end, counted on. */
 export const ENDS = SHOWS.map((show) => NAMES.findLastIndex((n) => n.show === show) + 1);
+
+/** What the stalls of a market sell: food and drink, and flowers and fruit. Two rows of the list. */
+const row = (from: string, to: string) => {
+	const at = (name: string) => NAMES.findIndex((n) => n.name === name);
+	return { from: at(from), count: at(to) - at(from) + 1 };
+};
+export const STALLS = [row('Brot & Semmeln', 'Säfte'), row('Blumen', 'Obst & Gemüse')] as const;
+/** The trade of stall number `id` of a row; five on, so that no two side by side sell the same. */
+export function stallOf(first: number, id: number): number {
+	const [food, green] = STALLS;
+	const k = (first + id * 5) % (food.count + green.count);
+	return k < food.count ? food.from + k : green.from + k - food.count;
+}
 
 type Hand = { font: string; size: number; space?: number; capitals?: boolean; wide?: number };
 /** Every hand is a face, a weight and a way of setting it; no two read alike from across a street. */
@@ -74,9 +87,12 @@ const HANDS: Hand[] = [
 	}
 ];
 
+/** Trades that hide in the yards; their letters stand behind all others. */
+export const YARDS = ['Schlosserei', 'Atelier', 'Druckerei', 'Zahnarzt im Hof'] as const;
+
 /** Writes name after name, white on black, into cells of `w` by `h`; returns how wide each came out. */
 export function letter(pen: Pen, columns: number, w: number, h: number): number[] {
-	return NAMES.map(({ name }, i) => {
+	return [...NAMES, ...YARDS.map((name) => ({ name }))].map(({ name }, i) => {
 		const hand = HANDS[(i * 7 + Math.floor(i / 5)) % HANDS.length]!;
 		const text = hand.capitals ? name.toUpperCase() : name;
 		pen.save();

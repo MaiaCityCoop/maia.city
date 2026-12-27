@@ -14,20 +14,21 @@ function limb(s: Shape, joints: readonly Joint[]): void {
 	);
 }
 
+/** It lies two fingers inside the body, or the body would throw specks of shade on itself. */
 export function shade(skirt: boolean): Shape {
 	const s = new Shape();
 	const trunk = skirt
 		? ([
-				[0.54, 0.16, 0.13, 0],
-				[1.05, 0.105, 0.085, 0],
-				[1.36, 0.15, 0.08, 1],
-				[1.46, 0.07, 0.045, 1]
+				[0.54, 0.135, 0.105, 0],
+				[1.05, 0.085, 0.062, 0],
+				[1.36, 0.125, 0.058, 1],
+				[1.46, 0.055, 0.035, 1]
 			] as const)
 		: ([
-				[0.82, 0.135, 0.085, 0],
-				[1.08, 0.115, 0.085, 0],
-				[1.36, 0.16, 0.085, 1],
-				[1.46, 0.075, 0.045, 1]
+				[0.86, 0.12, 0.066, 0],
+				[1.08, 0.095, 0.062, 0],
+				[1.36, 0.135, 0.062, 1],
+				[1.46, 0.058, 0.035, 1]
 			] as const);
 	s.loft(
 		trunk.map(([y, rx, rz, up]) => ({
@@ -39,14 +40,14 @@ export function shade(skirt: boolean): Shape {
 		const x = right ? 1 : -1;
 		const of = (l: number, r: number) => (right ? r : l);
 		limb(s, [
-			[x * 0.09, 0.88, 0, 0.068, of(B.thighL, B.thighR)],
-			[x * 0.092, 0.48, 0, 0.046, of(B.shinL, B.shinR)],
-			[x * 0.095, 0.03, -0.04, 0.04, of(B.footL, B.footR)]
+			[x * 0.09, 0.88, 0, 0.052, of(B.thighL, B.thighR)],
+			[x * 0.092, 0.48, 0, 0.032, of(B.shinL, B.shinR)],
+			[x * 0.095, 0.03, -0.04, 0.032, of(B.footL, B.footR)]
 		]);
 		limb(s, [
-			[x * 0.19, 1.405, 0.01, 0.042, of(B.upperL, B.upperR)],
-			[x * 0.19, 1.13, 0.012, 0.034, of(B.foreL, B.foreR)],
-			[x * 0.185, 0.76, -0.02, 0.026, of(B.handL, B.handR)]
+			[x * 0.19, 1.405, 0.01, 0.03, of(B.upperL, B.upperR)],
+			[x * 0.19, 1.13, 0.012, 0.023, of(B.foreL, B.foreR)],
+			[x * 0.185, 0.76, -0.02, 0.017, of(B.handL, B.handR)]
 		]);
 	}
 	const head: Hold = [B.head, 0, 0];

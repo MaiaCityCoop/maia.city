@@ -3,3 +3,15 @@ declare module '*.bin?url' {
 	const url: string;
 	export default url;
 }
+declare module '@jitl/quickjs-wasmfile-release-sync/wasm?url' {
+	const url: string;
+	export default url;
+}
+declare module '*?worker&url' {
+	const url: string;
+	export default url;
+}
+declare module '*.js?url&no-inline' {
+	const url: string;
+	export default url;
+}

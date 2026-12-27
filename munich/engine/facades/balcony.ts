@@ -4,6 +4,7 @@ import { Axes, face } from './frame';
 import { pick, type House } from './houses';
 import type { Front } from './layout';
 import { slab } from './moulding';
+import { columnAt, floorAt } from './rhythm';
 import { bare, type Skin, type Soup, STUFF } from './soup';
 
 export type Balcony = { u: [number, number]; y: number; out: number; bars: boolean };
@@ -26,9 +27,10 @@ export function balconiesOf(h: House, f: Front): Balcony[] {
 	const columns = grid.columns > 6 ? [first, grid.columns - 1 - first] : [first];
 	const [half, out] = [Math.min(grid.bay * 0.46, 1.25), 0.85 + pick(h.seed, 97) * 0.3];
 	return [...new Set(columns)].flatMap((c) => {
-		const u = grid.margin + (c + 0.5) * grid.bay;
+		if (c === grid.rhythm.stairs) return [];
+		const { u } = columnAt(grid, c);
 		return Array.from({ length: grid.storeys - 1 }, (_, i): Balcony => {
-			const y = grid.ground + (i + 1) * grid.storey;
+			const y = floorAt(grid, i + 2);
 			return { u: [u - half, u + half], y, out, bars: pick(h.seed, 98) < 0.55 };
 		});
 	});

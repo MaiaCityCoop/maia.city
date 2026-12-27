@@ -1,0 +1,241 @@
+@import './view/opened.css';
+
+.library {
+	--wall: #e2dfd8;
+	--far: #e9e6e0;
+	--floor: #d2cec5;
+	--ink: #24221e;
+	--quiet: #635e54;
+	--mark: #b0670a;
+	--card: #fbfaf7;
+	position: relative;
+	min-height: 100dvh;
+	background: var(--wall);
+	color: var(--ink);
+	font:
+		400 1rem / 1.45 'Figtree Variable',
+		Figtree,
+		system-ui,
+		sans-serif;
+	-webkit-tap-highlight-color: transparent;
+}
+@media (prefers-color-scheme: dark) {
+	.library {
+		--wall: #1a1b1c;
+		--far: #3d4044;
+		--floor: #26282a;
+		--ink: #eeece6;
+		--quiet: #a5a198;
+		--mark: #f3c34a;
+		--card: #43464a;
+	}
+}
+.library button {
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.library :focus-visible {
+	outline: 2px solid var(--mark);
+	outline-offset: 3px;
+	border-radius: 0.4rem;
+}
+.library [hidden] {
+	display: none;
+}
+
+/* The wall: a field to type in, the families as words, and one long shelf after another. */
+.library-front > header {
+	position: sticky;
+	z-index: 2;
+	top: 0;
+	padding: clamp(1rem, 3vw, 2.2rem) clamp(1rem, 4vw, 3.5rem) 0.7rem;
+	background: linear-gradient(var(--wall) 82%, transparent);
+}
+.library-find {
+	display: block;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	outline: 0;
+	appearance: none;
+	background: none;
+	color: inherit;
+	font:
+		500 clamp(1.7rem, 4.4vw, 3rem) / 1.2 'Figtree Variable',
+		Figtree,
+		system-ui,
+		sans-serif;
+	letter-spacing: -0.02em;
+	caret-color: var(--mark);
+}
+.library .library-find:focus-visible {
+	outline: 0;
+}
+.library-find::placeholder {
+	color: var(--quiet);
+	opacity: 0.75;
+}
+.library-find::-webkit-search-cancel-button {
+	appearance: none;
+}
+.library-families {
+	display: flex;
+	gap: 0 1.35rem;
+	margin: 0.6rem 0 0;
+	padding-right: 3rem;
+	overflow-x: auto;
+	scrollbar-width: none;
+	white-space: nowrap;
+	/* The row goes on where it fades. */
+	mask: linear-gradient(to left, transparent, black 4rem);
+}
+.library-families button {
+	min-height: 2.75rem;
+	padding: 0;
+	color: var(--quiet);
+}
+.library-families button:hover,
+.library-families button[aria-pressed='true'] {
+	color: var(--ink);
+}
+.library-families button[aria-pressed='true'] {
+	text-decoration: underline;
+	text-decoration-color: var(--mark);
+	text-decoration-thickness: 2px;
+	text-underline-offset: 0.45em;
+}
+.library-count,
+.library-empty {
+	margin: 0;
+	padding: 0 clamp(1rem, 4vw, 3.5rem);
+	color: var(--quiet);
+	font-size: 0.9375rem;
+}
+.library-count:empty {
+	display: none;
+}
+.library-empty {
+	padding-top: 14vh;
+	text-align: center;
+	font-size: 1.25rem;
+}
+.library-wall {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(46vw, 13.5rem), 1fr));
+	margin: 0;
+	padding: 0.5rem 0 5rem;
+	list-style: none;
+}
+.library-wall li {
+	/* One pixel over the next: without it a hair of the page shows between two tiles. */
+	margin-right: -1px;
+	content-visibility: auto;
+	contain-intrinsic-size: auto 17rem;
+}
+.library-wall a {
+	display: block;
+	position: relative;
+	padding: 0 0 1.1rem;
+	/* Every tile paints the same piece of paper, so a row is one long bench without a seam. */
+	--bench: linear-gradient(
+		var(--wall),
+		var(--far) 54%,
+		var(--far) 60%,
+		var(--floor) 78%,
+		var(--wall)
+	);
+	background: var(--bench);
+	color: inherit;
+	text-align: center;
+	text-decoration: none;
+}
+/* The bench does not end where the last thing stands. */
+.library-wall {
+	overflow-x: clip;
+}
+.library-wall li:last-child {
+	content-visibility: visible;
+}
+.library-wall li:last-child a::after {
+	content: '';
+	position: absolute;
+	inset: 0 -100vw 0 100%;
+	background: var(--bench);
+}
+.library-wall a:focus-visible {
+	z-index: 1;
+	outline-offset: -4px;
+}
+.library-stand {
+	display: block;
+	position: relative;
+	aspect-ratio: 1;
+}
+.library-stand img,
+.library-stand canvas {
+	display: block;
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+.library-wall img {
+	opacity: 0;
+}
+.library-wall .there img {
+	opacity: 1;
+	transition: opacity 0.5s;
+}
+.library-wall .alive img {
+	opacity: 0;
+	transition: none;
+}
+.library-card {
+	display: -webkit-box;
+	position: absolute;
+	inset: auto 17% 20%;
+	max-height: 58%;
+	padding: 0.8rem 0.9rem;
+	overflow: hidden;
+	background: var(--card);
+	color: var(--ink);
+	font-size: 0.8125rem;
+	line-height: 1.4;
+	text-align: left;
+	box-shadow: 0 0.5rem 0.9rem -0.5rem rgb(0 0 0 / 0.35);
+}
+.library-name {
+	display: block;
+	padding: 0 0.6rem;
+	line-height: 1.3;
+}
+.library-wall .missing .library-name {
+	color: var(--quiet);
+}
+
+.library-toast {
+	position: fixed;
+	z-index: 6;
+	inset: auto 0 1.4rem;
+	width: fit-content;
+	max-width: min(30rem, 90vw);
+	margin: 0 auto;
+	padding: 0.6rem 1.1rem;
+	border-radius: 0.8rem;
+	background: #24221e;
+	color: white;
+}
+.library-toast button {
+	min-height: 1.6rem;
+	margin-left: 0.6rem;
+	padding: 0;
+	color: #f3c34a;
+}
+@media (prefers-reduced-motion: reduce) {
+	.library * {
+		transition: none !important;
+	}
+}

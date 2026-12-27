@@ -1,0 +1,10 @@
+// The repository's own list of modules: only what stands here, with the fingerprint that stands in
+// its manifest, is ever started. A new game is one line here and one in files.ts.
+import bell from '../games/bell/manifest.json';
+import kit from '../games/kit/manifest.json';
+import type { Manifest } from './door/contract';
+
+/** The examples: they load in tools and gates, and stand nowhere in the city. */
+export const EXAMPLES = [bell, kit] as unknown as Manifest[];
+/** The games of the city. */
+export const GAMES = [] as unknown as Manifest[];

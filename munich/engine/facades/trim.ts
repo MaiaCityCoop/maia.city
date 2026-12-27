@@ -6,6 +6,7 @@ import { pick, type House, type Stretch } from './houses';
 import { hangings } from './hang';
 import { frontsOf } from './layout';
 import { oriel } from './oriel';
+import { trimOf } from './paint';
 import type { Rooftop } from './rooftop';
 import { bare, type Skin, type Soup, STUFF } from './soup';
 
@@ -45,8 +46,8 @@ function mitre(n: Spot, other: Spot | undefined): Spot {
 type Eave = { s: Stretch; n: Spot; edge: number | null };
 
 function cornice(soup: Soup, h: House, eaves: Eave[]): void {
-	const lighter = h.wall.map((v) => v + (226 - v) * 0.4) as unknown as Skin['rgb'];
-	const stone = bare(STUFF.trim, h.seed, lighter);
+	const stone = bare(STUFF.trim, h.seed, trimOf(h));
+	const teeth = h.style === 'rich' && pick(h.seed, 42) < 0.6 ? { ...stone, flags: 8 } : stone;
 	const copper = pick(h.seed, 41) < 0.55;
 	const zinc = bare(STUFF.metal, h.seed, copper ? [104, 82, 66] : [128, 132, 134]);
 	const shape =
@@ -73,7 +74,8 @@ function cornice(soup: Soup, h: House, eaves: Eave[]): void {
 				[0, q[1] - p[1]]
 			]);
 		};
-		for (let k = 1; k < shape.length; k++) strip(shape[k - 1]!, shape[k]!, stone);
+		for (let k = 1; k < shape.length; k++)
+			strip(shape[k - 1]!, shape[k]!, k === 2 && shape === MOULDED ? teeth : stone);
 		strip([0.4, -0.1], [0.56, -0.12], zinc);
 		strip([0.56, -0.12], [0.6, 0.03], zinc);
 	});

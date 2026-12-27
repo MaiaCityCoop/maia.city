@@ -7,6 +7,8 @@ export type Level = {
 	samples: number;
 	/** Pixels along one side of one of the four shadow maps. */
 	tile: number;
+	/** How many of the four are drawn, from the nearest on; what lies further has no shadow. */
+	maps: number;
 	/** Look-ups per pixel: for what blocks the sun, and for the shadow's edge. */
 	search: number;
 	taps: number;
@@ -23,6 +25,7 @@ export const LEVELS: Record<Quality, Level> = {
 	high: {
 		samples: 4,
 		tile: 2048,
+		maps: 4,
 		search: 8,
 		taps: 14,
 		slices: 2,
@@ -33,6 +36,7 @@ export const LEVELS: Record<Quality, Level> = {
 	medium: {
 		samples: 4,
 		tile: 1536,
+		maps: 4,
 		search: 6,
 		taps: 8,
 		slices: 1,
@@ -40,5 +44,15 @@ export const LEVELS: Record<Quality, Level> = {
 		mirror: 14,
 		glow: 5
 	},
-	low: { samples: 2, tile: 1024, search: 0, taps: 5, slices: 0, reaches: 0, mirror: 0, glow: 4 }
+	low: {
+		samples: 2,
+		tile: 1024,
+		maps: 3,
+		search: 0,
+		taps: 5,
+		slices: 0,
+		reaches: 0,
+		mirror: 0,
+		glow: 4
+	}
 };

@@ -8,50 +8,19 @@ import {
 	Mesh,
 	type MeshStandardMaterial
 } from 'three';
-import type { Pt } from '../../../city/geo';
 import { chance } from '../../people/random';
 import type { Frame } from '../../part';
 import { toBank } from '../place';
 import { floorAt, gravelAt, SLABS } from './floor';
 import { type Item, Lot } from './lots';
 import { Mould } from './mould';
-import { inside, place, SETS, TABLE } from './plan';
+import { place, SETS, TABLE } from './plan';
 import { TERRACE } from './site';
 import { gravel } from './gravel';
 import { dappled, leafy } from './dapple';
 import { built, leaves } from './skins';
 import { GARDEN_TREES } from './trees';
-
-/** What feet have kept free of grass: the garden, the ways around the house, the bank. */
-const TRODDEN: readonly Pt[] = [
-	[1650, -2596],
-	[1668.5, -2597],
-	[1669.2, -2579],
-	[1671, -2578.5],
-	[1690, -2578.5],
-	[1690, -2536],
-	[1713, -2542],
-	[1723, -2540],
-	[1722, -2505],
-	[1708, -2503],
-	[1690, -2504.5],
-	[1676, -2503.5],
-	[1655, -2502],
-	[1636, -2503],
-	[1636, -2520],
-	[1650, -2545]
-];
-function toEdge(x: number, z: number): number {
-	let least = 99;
-	TRODDEN.forEach((a, i) => {
-		const b = TRODDEN[(i + 1) % TRODDEN.length]!;
-		const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-		const t = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz);
-		const k = Math.min(Math.max(t, 0), 1);
-		least = Math.min(least, Math.hypot(x - a[0] - dx * k, z - a[1] - dz * k));
-	});
-	return inside(TRODDEN, x, z) ? least : -least;
-}
+import { toEdge } from './trodden';
 
 /** A sheet of points half a metre apart; `rim` runs from 0 at its ragged edge to 1 inside. */
 function sheet(): BufferGeometry {

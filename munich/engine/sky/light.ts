@@ -14,7 +14,7 @@ import type { Air } from '../part';
 import { DAY, sunAt, type Sun } from '../sun';
 import { dayAt, newDay } from './daylight';
 import { sky, view } from './uniforms';
-import { wallsAgainstSky } from './walls';
+import { LAMPS, wallsAgainstSky, whitened } from './walls';
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * Math.min(Math.max(t, 0), 1);
 const smooth = (a: number, b: number, v: number) => {
@@ -33,6 +33,9 @@ export const lampsOut = (altitude: number) => Math.min(Math.max((3 - altitude) /
 const SHADOW = 4096;
 /** Moonlight on a clear night, in the city's units: enough to see a roof by. */
 const MOON = 0.8;
+/** What is left of it on the ground of a city: beside lamps and shop windows an eye takes no moonlight
+ * for light, only the sky and the roofs keep a hint of it. */
+const BESIDE_LAMPS = 0.35;
 
 /** A waxing moon, nine hours behind the sun and so four and a half months along its path. */
 export const moonAt = (day: number, hour: number): Sun => sunAt(((day + 136) % 365) + 1, hour - 9);
@@ -61,6 +64,8 @@ export class Light {
 	private day = newDay();
 	private above = new Color();
 	private direct = new Color();
+	/** The open sky's light with the white of its clouds in it, as the city gets it. */
+	readonly open = new Color();
 	private flashed = 0;
 	private air?: Air;
 
@@ -91,6 +96,7 @@ export class Light {
 		sky.uSunDir.value.set(...this.now.dir);
 		sky.uMoonDir.value.set(...this.moon.dir);
 		sky.uNightly.value = dark;
+		sky.uPale.value = mix(1, 0.42, dark);
 		// As bright as ever by day too, but then it is the sky around it that outshines it.
 		sky.uMoonGlow.value = mix(0.7, 4, dark) * smooth(-1, 2, this.moon.altitude);
 		this.shine(air);
@@ -118,7 +124,7 @@ export class Light {
 			sky.uLow.value.setRGB(...day.low);
 			sky.uHigh.value.setRGB(...day.high);
 		} else {
-			sun.color.setRGB(0.66, 0.79, 1).multiplyScalar(this.moonlight);
+			sun.color.setRGB(0.66, 0.79, 1).multiplyScalar(this.moonlight * BESIDE_LAMPS);
 			sky.uLow.value.copy(sun.color);
 			sky.uHigh.value.copy(sun.color);
 		}
@@ -133,9 +139,9 @@ export class Light {
 		const { day, level, above, lid } = this;
 		const up = Math.max(this.dir.y, 0);
 		above.setRGB(...day.sky);
-		above.r += this.moonlight * 0.1 + this.glow * 1.5;
-		above.g += this.moonlight * 0.13 + this.glow * 1.35;
-		above.b += this.moonlight * 0.2 + this.glow * 1.3;
+		above.r += this.moonlight * 0.1 + this.glow * 2.4;
+		above.g += this.moonlight * 0.13 + this.glow * 2.2;
+		above.b += this.moonlight * 0.2 + this.glow * 2;
 		sky.uFill.value.copy(above).multiplyScalar(1 / Math.PI);
 		level.copy(sky.uLow.value).multiplyScalar(up).add(above);
 		// Grey is what a closed cover lets down: half of the light, more over snow, a fifth in a storm.
@@ -160,7 +166,9 @@ export class Light {
 		uLand.value.b += above.b / Math.PI;
 		const direct = this.direct.copy(this.sun.color).multiplyScalar(this.sun.intensity);
 		const night = lampsOut(this.now.altitude);
-		wallsAgainstSky(direct, above, up, air.snow, night, sky.uWalls.value);
+		whitened(above, sky.uLow.value, air.cover * (1 - lid), this.open);
+		wallsAgainstSky(direct, this.open, up, air.snow, night, sky.uWalls.value);
+		sky.uWhiteWall.value = (luma(this.open) / Math.PI) * (1 + LAMPS * night);
 		uBounce.value.copy(uLand.value).multiplyScalar(mix(0.2, 0.5, air.snow));
 		uBounce.value.r += this.glow * 0.9;
 		uBounce.value.g += this.glow * 0.62;

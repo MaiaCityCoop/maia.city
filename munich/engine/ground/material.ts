@@ -10,9 +10,12 @@ import {
 	type WebGLProgramParametersWithUniforms
 } from 'three';
 import { CORE } from '../../city/geo';
+import { WALK_GLSL, walkSeam } from '../isar/north/plan';
 import { SEAM_GLSL, seam } from '../lake/seam';
+import { STADIUM_SEAM_GLSL, stadiumSeam } from '../stadium/floor.glsl';
 import { weathered } from '../surface';
 import { HOLES_GLSL, holes } from '../water/holes';
+import { WIESN_SEAM_GLSL, wiesnSeam } from '../wiesn/seam';
 import { FIELD, KINDS } from './kinds';
 import { PAVE } from './shader/pave';
 import { TOOLS } from './shader/tools';
@@ -36,7 +39,7 @@ const COLOUR = /* glsl */ `
 	float px = max(wide.x, wide.y);
 	vec4 near = fieldAt(at);
 	vec4 worn = wearAt(at);
-	float lane = laneAt(near.r);
+	float lane = laneAt(near.r, px);
 	bool mixed = !(IS_SETT || upright) && px < 0.6;
 	vec4 pic = picture(uv / vPicture.y, vPicture.x, mixed);
 	Ground g;
@@ -127,16 +130,17 @@ export function groundMaterial(paving: DataArrayTexture, field: DataTexture): Me
 		soak: 0,
 		film: 0.5,
 		snow: false,
-		head: `${HOLES_GLSL}${SEAM_GLSL}${PLACE}${TOOLS}${PAVE}${WATER}`,
+		head: `${HOLES_GLSL}${SEAM_GLSL}${WIESN_SEAM_GLSL}${STADIUM_SEAM_GLSL}${WALK_GLSL}${PLACE}${TOOLS}${PAVE}${WATER}`,
 		// River and lake bring their own bed and banks; the city's ground makes room for them.
-		colour: `if (inWater(vCity.xz) || (uLakeThere > 0.5 && atLake(vCity.xz))) discard;\n${COLOUR}`,
+		colour: `if (inWater(vCity.xz) || atWiesn(vCity.xz, 0.3) || atStadium(vCity.xz) || (uLakeThere > 0.5 && atLake(vCity.xz))
+			|| (vPaved.w < 0.5 && walkBrings(int(vPaved.x + 0.5), vCity.xz))) discard;\n${COLOUR}`,
 		glow: GLOW
 	});
 	const weather = material.onBeforeCompile;
 	const uniforms = { ...tables(), uPaving: { value: paving }, uField: { value: field } };
 	material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
 		weather.call(material, shader, renderer);
-		Object.assign(shader.uniforms, uniforms, holes, seam);
+		Object.assign(shader.uniforms, wiesnSeam, stadiumSeam, uniforms, holes, seam, walkSeam);
 		shader.vertexShader = shader.vertexShader
 			.replace(
 				'#include <common>',

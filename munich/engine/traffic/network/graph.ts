@@ -2,7 +2,7 @@
 // such places, because a crossing of two wide streets is mapped as four nodes and driven as one.
 import type { Pt } from '../../../city/geo';
 import { cut, dist, lengthOf, nearest, reversed, smooth } from './line';
-import { clip, keyOf, RANK, type Street } from './streets';
+import { clip, type Inside, keyOf, RANK, type Street } from './streets';
 
 export type Edge = {
 	id: number;
@@ -10,6 +10,7 @@ export type Edge = {
 	name: string;
 	width: number;
 	oneway: boolean;
+	contra?: boolean;
 	rank: number;
 	line: Pt[];
 	/** Nodes at the start and the end of the line. */
@@ -20,16 +21,22 @@ export type Edge = {
 	signals: Pt[];
 };
 export type Junction = { id: number; nodes: Set<string>; signalled: boolean; centre: Pt };
-export type Graph = { edges: Edge[]; junctions: Junction[]; at: Map<string, Junction> };
+export type Graph = {
+	edges: Edge[];
+	/** The stretches that lie inside a junction. */
+	inner: Edge[];
+	junctions: Junction[];
+	at: Map<string, Junction>;
+};
 
 const drivable = (s: Street) => s.kind in RANK;
 
 /** Cuts streets at every shared point, and at traffic lights in the middle of a block. */
-function pieces(streets: Street[], signals: Pt[]): Edge[] {
+function pieces(streets: Street[], signals: Pt[], inside?: Inside): Edge[] {
 	const uses = new Map<string, number>();
 	const parts = streets
 		.filter(drivable)
-		.flatMap((s) => clip(s.line).map((line) => ({ ...s, line })));
+		.flatMap((s) => clip(s.line, inside).map((line) => ({ ...s, line })));
 	for (const { line } of parts)
 		line.forEach((p, i) => {
 			const end = i === 0 || i === line.length - 1;
@@ -51,6 +58,7 @@ function pieces(streets: Street[], signals: Pt[]): Edge[] {
 					name: s.name,
 					width: s.width,
 					oneway: s.oneway,
+					contra: s.contra,
 					rank: RANK[s.kind]!,
 					line: now,
 					from: keyOf(now[0]!),
@@ -71,7 +79,10 @@ function ends(edges: Edge[]): Map<string, Edge[]> {
 }
 
 const alike = (a: Edge, b: Edge) =>
-	a.oneway === b.oneway && Math.abs(a.width - b.width) < 1.2 && a.kind === b.kind;
+	a.oneway === b.oneway &&
+	a.contra === b.contra &&
+	Math.abs(a.width - b.width) < 1.2 &&
+	a.kind === b.kind;
 
 /** Joins two stretches into one where nothing else meets them. */
 function chain(edges: Edge[]): Edge[] {
@@ -207,8 +218,8 @@ function cluster(edges: Edge[]): Map<string, Junction> {
 	return group(edges, join);
 }
 
-export function buildGraph(streets: Street[], signals: Pt[]): Graph {
-	const cutUp = splitAtLights(chain(pieces(streets, signals))).map((e) => ({
+export function buildGraph(streets: Street[], signals: Pt[], inside?: Inside): Graph {
+	const cutUp = splitAtLights(chain(pieces(streets, signals, inside))).map((e) => ({
 		...e,
 		trim: [0, 0] as [number, number]
 	}));
@@ -225,5 +236,6 @@ export function buildGraph(streets: Street[], signals: Pt[]): Graph {
 			(s) => [...j.nodes].some((n) => n === keyOf(s)) || points.some((p) => dist(p, s) < 24)
 		);
 	}
-	return { edges, junctions, at };
+	const inner = cutUp.filter((e) => at.get(e.from) === at.get(e.to));
+	return { edges, inner, junctions, at };
 }

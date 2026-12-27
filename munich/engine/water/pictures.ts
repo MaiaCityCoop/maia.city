@@ -9,9 +9,10 @@ import {
 	SRGBColorSpace
 } from 'three';
 import { lace } from './froth';
+import { once } from '../render/once';
 
 /** A steady chance generator: the same stones on every visit. */
-function dice(seed: number): () => number {
+export function dice(seed: number): () => number {
 	let a = seed;
 	return () => {
 		a = (a + 0x6d2b79f5) | 0;
@@ -21,7 +22,7 @@ function dice(seed: number): () => number {
 	};
 }
 
-function tiled(data: Uint8Array, side: number): DataTexture {
+export function tiled(data: Uint8Array, side: number): DataTexture {
 	const t = new DataTexture(data, side, side, RGBAFormat);
 	t.wrapS = t.wrapT = RepeatWrapping;
 	t.magFilter = LinearFilter;
@@ -29,7 +30,7 @@ function tiled(data: Uint8Array, side: number): DataTexture {
 	t.generateMipmaps = true;
 	t.anisotropy = 8;
 	t.needsUpdate = true;
-	return t;
+	return once(t);
 }
 
 /** Slopes are told as a byte around 128; this many of its steps are a slope of one. */

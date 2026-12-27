@@ -18,7 +18,7 @@ import type { Frame } from '../part';
 import { type Crown, CROWNS_GLSL, crownPicture, crownTexture, LEAFY } from './crowns';
 import type { Heights } from './heights';
 import { exact, paint, picture, READ, step } from './quad';
-import type { Level } from './quality';
+import { type Level, LEVELS } from './quality';
 
 /** What every step at half size needs to know about the camera. */
 export const eye = {
@@ -121,7 +121,7 @@ float skyOver(vec3 at, vec3 up, float turn) {
 const NEARBY = /* glsl */ `
 /** The share of the half-dome over a point that nothing within a few metres hides. */
 float nearby(ivec2 p, vec3 here, vec3 normal, float turn) {
-	const float REACH = 2.4;
+	const float REACH = 0.7;
 	float far = -here.z;
 	float pixels = min(REACH * uLens.z / far, uLens.w);
 	if (pixels < 1.5) return 1.0;
@@ -146,6 +146,8 @@ float nearby(ivec2 p, vec3 here, vec3 normal, float turn) {
 				vec3 to = placeAt(p + ivec2(round(off))) - here;
 				float away = length(to);
 				float weight = clamp(1.0 - pow(away / REACH, 2.0), 0.0, 1.0);
+				// One's own arm is thin: it hides little of the sky from what lies a hand behind it.
+				weight *= mix(1.0, smoothstep(0.3, 1.1, -here.z - to.z), smoothstep(0.03, 0.12, away));
 				highest = max(highest, mix(low, dot(to / max(away, 1e-4), eyeward), weight));
 			}
 			float h = float(side) * acos(clamp(highest, -1.0, 1.0));
@@ -234,8 +236,8 @@ export class Ambient {
 	private crowns: DataTexture | null = null;
 	private readonly shrink = shrink();
 	private readonly smooth = smooth();
-	private occlude?: ReturnType<typeof occlude>;
-	private level?: Level;
+	/** One for each grade: a grade may come at any moment, and must not stop the picture then. */
+	private readonly occlude = new Map(Object.values(LEVELS).map((l) => [l, occlude(l)] as const));
 
 	constructor(
 		private readonly renderer: WebGLRenderer,
@@ -263,11 +265,7 @@ export class Ambient {
 
 	render({ camera, air }: Frame, level: Level, depth: Texture): void {
 		const { renderer, far } = this;
-		if (this.level !== level) {
-			this.occlude?.dispose();
-			this.occlude = occlude(level);
-			this.level = level;
-		}
+		const judge = this.occlude.get(level)!;
 		const e = camera.projectionMatrixInverse.elements;
 		eye.uRange.value.set(camera.near, camera.far);
 		eye.uLens.value.set(e[0]!, e[5]!, far.height / (2 * e[5]!), far.height * 0.22);
@@ -275,13 +273,13 @@ export class Ambient {
 		eye.tFar.value = far.texture;
 		this.shrink.uniforms.tDepth!.value = depth;
 		paint(renderer, this.shrink, far);
-		const { uniforms } = this.occlude!;
+		const { uniforms } = judge;
 		uniforms.tHeights!.value = this.heights.map.texture;
 		uniforms.uAbove!.value = this.heights.view.matrix;
 		uniforms.uMetre!.value = 1 / this.heights.view.texel;
 		uniforms.tCrowns!.value = this.crowns;
 		uniforms.uLeafy!.value = this.crowns ? LEAFY[air.season] : 0;
-		paint(renderer, this.occlude!, this.seen);
+		paint(renderer, judge, this.seen);
 		// Twice, once towards each corner: the second round evens out what edges left of the noise.
 		this.even(this.seen, this.half, -2);
 		this.even(this.half, this.seen, -1);
@@ -296,6 +294,6 @@ export class Ambient {
 	dispose(): void {
 		this.crowns?.dispose();
 		for (const target of [this.far, this.half, this.seen]) target.dispose();
-		for (const material of [this.shrink, this.smooth, this.occlude]) material?.dispose();
+		for (const own of [this.shrink, this.smooth, ...this.occlude.values()]) own.dispose();
 	}
 }

@@ -17,6 +17,9 @@ export type Loop = {
 	pace: number;
 	place: Place;
 	name: string;
+	/** How many times the usual number of people walk here, and whether two fit side by side. */
+	busy?: number;
+	pairs?: boolean;
 	/** Crossings with a light, in metres along the loop. */
 	gates: { from: number; to: number; signal: Signal }[];
 	minX: number;
@@ -152,22 +155,29 @@ export function meetsGreen(loop: Loop, start: number): boolean {
 
 const open = (floor: Floor) => (x: number, z: number) => !floor.wall(x, z);
 
-/** Rounding a corner may cut it; whoever would brush the wall is moved half a step away from it. */
-function aside(p: Raw, floor: Floor): void {
+/** Rounding a corner may cut it; whoever would brush the wall is moved half a step away from it.
+ * Tells whether somebody was. */
+function aside(p: Raw, floor: Floor): boolean {
 	const free = open(floor);
-	if (floor.room(p.x, p.z, 0.5, free)) return;
+	if (floor.room(p.x, p.z, 0.5, free)) return false;
 	const out = floor.toward(p.x, p.z, 2.5, (x, z) => floor.room(x, z, 0.8, free));
-	if (!out) return;
+	if (!out) return false;
 	p.x += out.x * out.far;
 	p.z += out.z * out.far;
+	return true;
 }
 
-function add(ways: Ways, c: Corridor, raw: Raw[], floor: Floor, height: HeightAt): void {
+type Ground = { floor: Floor; height: HeightAt };
+function add(ways: Ways, c: Corridor, raw: Raw[], pairs: boolean, ground: Ground): void {
+	const { floor, height } = ground;
 	if (raw.length < 12) return;
 	const reverse = chance(ways.loops.length, 5) < 0.5;
 	let pts = even(reverse ? raw.reverse() : raw);
-	for (let pass = 0; pass < 3; pass++) {
-		for (const p of pts) aside(p, floor);
+	for (let pass = 0, moved = true; pass < 3; pass++) {
+		if (moved) {
+			moved = false;
+			for (const p of pts) if (aside(p, floor)) moved = true;
+		}
 		pts = even(pts);
 	}
 	// A lane that still cuts through a corner has no room there; the next one has.
@@ -183,6 +193,8 @@ function add(ways: Ways, c: Corridor, raw: Raw[], floor: Floor, height: HeightAt
 		pace,
 		place: c.place,
 		name: c.name,
+		// Two abreast need more room than one, everywhere on the lap.
+		...{ busy: c.busy, pairs: pairs && pts.every((p) => floor.room(p.x, p.z, 0.85, open(floor))) },
 		gates,
 		minX: Math.min(...pts.map((p) => p.x)),
 		minZ: Math.min(...pts.map((p) => p.z)),
@@ -205,7 +217,8 @@ const RANK: Record<Place, number> = { shop: 0, old: 1, walk: 2, park: 3, yard: 4
 export function layLoops(chains: Chain[], floor: Floor, signals: Signal[], height: HeightAt): Ways {
 	const ways: Ways = { at: [], loops: [] };
 	const long = (c: Chain) => c.line.length;
-	const order = [...chains].sort((a, b) => RANK[a.place] - RANK[b.place] || long(b) - long(a));
+	const rank = (c: Chain) => RANK[c.place] + (c.late ? 9 : 0);
+	const order = [...chains].sort((a, b) => rank(a) - rank(b) || long(b) - long(a));
 	for (const chain of order)
 		for (const c of corridors(chain, floor, signals)) {
 			const room = c.left.map((l, i) => l + c.right[i]!).sort((a, b) => a - b);
@@ -215,7 +228,8 @@ export function layLoops(chains: Chain[], floor: Floor, signals: Signal[], heigh
 			const traced = Array.from({ length: lanes }, (_, k) =>
 				trace(c, (k + 0.55) / lanes, floor, chance(ways.loops.length + k, 9))
 			);
-			for (const raw of traced) add(ways, c, raw, floor, height);
+			const pairs = c.place === 'shop' || c.place === 'old' || usual / lanes > 2.7;
+			for (const raw of traced) add(ways, c, raw, pairs, { floor, height });
 		}
 	return ways;
 }

@@ -27,10 +27,26 @@ Everything about it lives in this folder; the app has two thin routes on top of 
 
 ```bash
 bun run munich:map                                 # download the map and bake it
-bun run munich:gates                               # types and gates
+bun munich/bake/people/index.ts                    # bake the measured body of the people
+bun munich/bake/lines/index.ts                     # bake the timetables in .cache/lines
+bun run munich:types && bun run munich:gates       # types and gates
 bun run munich:shots shots 1280 marienplatz-low@8  # a still at a second of a shot
 bun run munich:page out                            # the stand-alone page
+bun munich/film/thumbs.ts out                      # a phone's controls, tried with real touches
+bun munich/film/visit.ts out phone                 # a whole visit with a phone, weighed on the way
+bun munich/film/weight/count.ts light parts        # what a phone's graphics card has to hold
+bun munich/bake/materials/grown/small.ts           # the phone's surfaces, after grown.bin changed
 ```
+
+On a phone the left thumb walks with the stick and farther out it runs; every other finger looks
+around, and a tap does what the button on the right says. Two fingers pinch from the eyes to the
+skyline and back; from above one finger moves the city, two turn and tip it, two taps land.
+`ui/move/hands.ts` reads the fingers, `engine/move/grip.ts` and `flight.ts` move the eye,
+`gates/thumbs.test.ts` holds both.
+
+A phone opens a lighter city by itself: `engine/render/carry.ts` says how large its pictures may be,
+`gates/weight.test.ts` how much all of it may weigh. No browser and no graphics card is needed to
+count; how fast a real phone draws it, only a real phone can tell.
 
 ## The film
 
@@ -63,5 +79,26 @@ A kept file is never edited again; `versions/lock.json` holds its fingerprint an
   is mostly © OpenStreetMap contributors, under the [ODbL](https://opendatacommons.org/licenses/odbl/).
   Both views must name OpenStreetMap.
 - Terrain: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS.
+- Timetables: U-Bahn, trams and city buses © Münchner Verkehrsgesellschaft (MVG), regional buses
+  © Münchner Verkehrs- und Tarifverbund (MVV), S-Bahn from [gtfs.de](https://gtfs.de) out of DELFI
+  data; all three under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed: laid on
+  the mapped tracks and streets. `bake/lines/sources.ts` tells the day read from each,
+  `bake/lines/december.ts` what changed on 13 December 2026. When a new file arrives:
+  `bun munich/bake/lines/index.ts`, then `bun munich/bake/under/index.ts times`.
+
+- People: the shape of head, hands, arms and legs comes from the measured body of
+  [MakeHuman](http://www.makehumancommunity.org) (base mesh hm08 and its targets), [CC0
+1.0](https://creativecommons.org/publicdomain/zero/1.0/), as packed in the Python wheel
+  `anny-0.6.2` (sha256 `bad70bdc…7b8d2`, whole in `bake/people/wheel.ts`). Taken: the net of the
+  body, the shape files of face and body that `bake/people/recipes.ts` names, the list of mirrored
+  points and of groups, the skin weights of the standard rig, and some movements of the face.
+  Nothing else of that wheel is read, and nothing in it is run. Changed: brought to 1.76 m with
+  hanging arms and half bent fingers, thinned to three nets, 48 ways to differ made of many files, and all
+  that clothes cover left out; of the covered body the file holds only a smooth hull for cutting
+  cloth. It is the one shape in the city that code did not grow, allowed by its owner;
+  `gates/families.test.ts` refuses every other. `bun munich/bake/people/index.ts` makes
+  `assets/people.bin` anew, always with the same bytes. Skin, hair, clothes and movement stay
+  grown. `?people=measured` or `?people=grown` in the address says which body is shown;
+  `engine/people/measured/switch.ts` says what is shown without it.
 
 9,157 of the 22,364 buildings have no mapped height; they take the middle height of their neighbours.

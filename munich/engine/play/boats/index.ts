@@ -4,6 +4,7 @@
 //   const boats = buildBoats(kit);       // a Part like any other
 //   boats.boating.board(...)             // the ride: see ride/boating.ts
 import { Matrix4, Object3D } from 'three';
+import { nearby } from '../../lake/nearby';
 import type { LakeKit } from '../../lake/parts';
 import { HIRE, LEVEL } from '../../lake/place';
 import type { Frame, Part } from '../../part';
@@ -31,11 +32,22 @@ const ROPES = 60;
 /** With every boat out, this share of the berths is empty. */
 const EMPTY = 0.42;
 
+/** Metres from the lake at which a white hull is a point of light, and no more is missed. */
+const REACH = 1500;
+
 export function buildBoats(_kit?: LakeKit): Boats {
-	const object = new Object3D();
-	object.name = 'boats';
 	const fleet = new Fleet();
 	const boating = new Boating(fleet);
+	const seen = nearby('traffic', REACH, () => afloat(fleet, boating));
+	seen.object.name = 'boats';
+	seen.object.userData.boating = boating;
+	return { ...seen, boating };
+}
+
+/** Everything one sees of them. */
+function afloat(fleet: Fleet, boating: Boating): Part {
+	const object = new Object3D();
+	object.name = 'afloat';
 	const flotilla = new Flotilla(300, BERTHS.length + fleet.count);
 	const vessels = new Vessels(flotilla);
 	const ropes = new Ropes(64);
@@ -45,7 +57,6 @@ export function buildBoats(_kit?: LakeKit): Boats {
 	const outing = new Outing(fleet, vessels, GUESTS);
 	const [own, hand] = [new Own(vessels), new Shorehand()];
 	object.add(flotilla.object, ropes.mesh, crew.object, ...wet.meshes);
-	object.userData.boating = boating;
 	const [house, home] = [
 		flotilla.add('hire'),
 		new Matrix4().makeTranslation(HOME.x, LEVEL, HOME.z)
@@ -56,7 +67,6 @@ export function buildBoats(_kit?: LakeKit): Boats {
 	return {
 		layer: 'traffic',
 		object,
-		boating,
 		update({ time, dt, camera, air }: Frame) {
 			const eye = camera.position;
 			const out = howMany(air.season, air.weather, air.hour);

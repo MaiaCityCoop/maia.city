@@ -1,0 +1,221 @@
+/* The city in two hands: what a thumb reaches lies below, what one reads lies above, and the middle
+   of the picture belongs to the city. ui/menu.ts puts .thumbs on the host for fingers and for
+   windows as narrow as a phone. */
+.munich {
+	/* Clear of a notch, round corners and the bar at the lower edge, upright and lying down. */
+	--top: max(0.75rem, env(safe-area-inset-top));
+	--right: max(0.75rem, env(safe-area-inset-right));
+	--bottom: max(0.75rem, env(safe-area-inset-bottom));
+	--left: max(0.75rem, env(safe-area-inset-left));
+	touch-action: none;
+	overscroll-behavior: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+/* ui/move/still.ts: nothing of the page moves while the city does. */
+html.munich-plays,
+html.munich-plays body {
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+.munich-menu,
+.munich-ways button {
+	display: none;
+}
+.munich-panel[inert] {
+	pointer-events: none;
+}
+
+/* The upper edge: the menu, and beside or under it one line that tells how. */
+.munich.thumbs .munich-menu {
+	position: absolute;
+	top: var(--top);
+	left: var(--left);
+	z-index: 1;
+	display: block;
+	min-width: 5rem;
+	min-height: 3rem;
+	border-radius: 0.7rem;
+	background: rgb(16 22 28 / 0.72);
+	font-weight: 500;
+}
+.thumbs .munich-tip {
+	top: calc(var(--top) + 3.75rem);
+	box-sizing: border-box;
+	max-width: min(19rem, calc(100% - var(--left) - var(--right)));
+}
+.menu-open .munich-tip {
+	opacity: 0;
+}
+
+/* The left thumb. Its circle takes a touch a little beside it, too. */
+.thumbs .munich-stick {
+	left: calc(var(--left) + 0.5rem);
+	bottom: calc(var(--bottom) + var(--rest));
+	box-sizing: content-box;
+}
+.munich-stick::before {
+	position: absolute;
+	inset: -16px;
+	border-radius: 50%;
+	content: '';
+}
+.munich-stick.fast div {
+	background: #f3c34a;
+}
+
+/* The right thumb: what one can do here, and above it the two ways of the zoom. */
+.munich.thumbs {
+	--rest: clamp(0.5rem, 7dvh, 4.5rem);
+}
+.munich.thumbs .munich-hint {
+	right: var(--right);
+	bottom: calc(var(--bottom) + var(--rest));
+	left: auto;
+	justify-content: center;
+	box-sizing: border-box;
+	min-width: 7rem;
+	min-height: 3.75rem;
+	max-width: min(15rem, calc(100% - var(--left) - var(--right) - 8.75rem));
+	padding: 0.5rem 1.1rem;
+	background: #f3c34a;
+	color: #1c1a12;
+	font-size: 1.0625rem;
+	font-weight: 500;
+	line-height: 1.25;
+	text-align: center;
+	text-wrap: balance;
+	transform: none;
+}
+.thumbs .munich-hint kbd {
+	display: none;
+}
+/* Something is going on, and there is nothing to press. */
+.munich.thumbs .munich-hint.idle {
+	background: rgb(16 22 28 / 0.78);
+	color: white;
+	pointer-events: none;
+}
+.thumbs .munich-ways {
+	position: absolute;
+	right: var(--right);
+	/* Over the tallest line the button below can hold. */
+	bottom: calc(var(--bottom) + var(--rest) + 5.5rem);
+	display: grid;
+	gap: 0.5rem;
+	pointer-events: none;
+}
+.munich.thumbs .munich-ways button {
+	display: flex;
+	gap: 0.6rem;
+	align-items: center;
+	justify-content: flex-end;
+	min-width: 7rem;
+	min-height: 3rem;
+	padding: 0.25rem 0.9rem;
+	border-radius: 0.8rem;
+	background: rgb(16 22 28 / 0.66);
+	font-weight: 500;
+	opacity: 0;
+	transition: opacity 0.25s;
+}
+.munich.thumbs .munich-ways button.there {
+	opacity: 1;
+	pointer-events: auto;
+}
+.munich-ways button::after {
+	width: 0.6rem;
+	height: 0.6rem;
+	border: solid currentcolor;
+	border-width: 2px 0 0 2px;
+	content: '';
+}
+.munich-ways .up::after {
+	transform: translateY(0.15rem) rotate(45deg);
+}
+.munich-ways .down::after {
+	transform: translateY(-0.15rem) rotate(225deg);
+}
+
+/* The panel comes down from the menu button and ends above the middle of the picture. */
+.munich.thumbs > .munich-panel {
+	inset: calc(var(--top) + 3.5rem) var(--right) auto var(--left);
+	z-index: 1;
+	gap: 0.5rem 1rem;
+	box-sizing: border-box;
+	max-width: 34rem;
+	max-height: calc(47% - var(--top) - 3.5rem);
+	margin: 0;
+	padding: 0.7rem 0.8rem;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	touch-action: pan-y;
+	background: rgb(16 22 28 / 0.86);
+	transition:
+		opacity 0.18s,
+		transform 0.18s;
+}
+.munich.thumbs > .munich-panel[inert] {
+	opacity: 0;
+	transform: translateY(-0.5rem);
+}
+.munich.thumbs .munich-panel button {
+	min-height: 3rem;
+	padding: 0.25rem 0.7rem;
+}
+.thumbs .munich-more > :not(summary) {
+	margin-bottom: 0.6rem;
+}
+.thumbs .munich-more summary {
+	display: flex;
+	align-items: center;
+	min-height: 3rem;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+.munich.thumbs input[type='range'] {
+	height: 3rem;
+	touch-action: pan-y;
+}
+.thumbs .munich-panel .munich-credit,
+.thumbs .munich-panel .munich-meter {
+	position: static;
+	max-width: none;
+	font-size: 0.8125rem;
+	line-height: 1.5;
+}
+
+/* Three names, each as high as a thumb is wide. */
+.thumbs .munich-panel .munich-credit {
+	line-height: 3rem;
+}
+.thumbs .munich-panel .munich-credit a {
+	display: inline-block;
+	min-height: 3rem;
+}
+/* A row that has a name carries it above, as a heading. */
+.thumbs .munich-choices > span {
+	flex-basis: 100%;
+}
+
+/* A phone lying on its side: little height, so the line that tells how stands beside the menu, and
+   the panel takes the right side, where the thumb has nothing to do meanwhile. */
+@media (max-height: 30rem) and (orientation: landscape) {
+	.munich.thumbs {
+		--rest: 0.25rem;
+	}
+	.thumbs .munich-tip {
+		top: var(--top);
+		max-width: min(19rem, calc(100% - var(--left) - var(--right) - 24rem));
+	}
+	.munich.thumbs > .munich-panel {
+		inset: calc(var(--top) + 3.5rem) var(--right) var(--bottom) auto;
+		width: calc(48% - var(--right));
+		max-height: none;
+	}
+	.menu-open :is(.munich-ways, .munich-hint) {
+		visibility: hidden;
+	}
+}

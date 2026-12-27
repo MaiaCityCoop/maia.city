@@ -1,21 +1,50 @@
 // Reads what the bake found under the streets: the tracks, the platforms and the five stations.
 import type { Arrays } from '../../city/pack';
 import { Line } from './line';
-import type { Floor, Hall, Plan } from './plan';
+import { type RailTimes, readTimes, type Timetable } from './lines';
+import type { Floor, Hall, Mouth, Plan } from './plan';
 
 export type TrackMeta = {
 	name: string;
 	system: 'u' | 's';
-	/** The lines that use it, by their numbers. */
+	/** The lines that use it, as in the timetable. */
 	lines: string;
 	/** Samples in the file. */
 	count: number;
 	stops: { station: string; at: number }[];
+	/** The track whose rails and platforms it shares, until the two part. */
+	along?: string;
 };
-export type UnderMeta = { tracks: TrackMeta[]; halls: Hall[]; plans: Plan[]; floors: Floor[] };
+export type UnderMeta = {
+	tracks: TrackMeta[];
+	halls: Hall[];
+	plans: Plan[];
+	floors: Floor[];
+	/** Ways in to the stations that are not built below. */
+	mouths: Mouth[];
+	times: RailTimes;
+};
+
+/** Where a track runs at a station; one that shares another's rails there has that one's edges. */
+export function railOf(
+	ways: Pick<Ways, 'halls'>,
+	{ name, along, stops }: TrackMeta,
+	place: string
+) {
+	const rails = ways.halls.find((h) => h.place === place)?.rails;
+	const own = rails?.find((r) => r.track === name);
+	const lent = own ? undefined : rails?.find((r) => r.track === along);
+	if (!lent) return own;
+	const by = stops.find((s) => s.station === place)!.at - lent.at;
+	return { ...lent, track: name, at: lent.at + by, from: lent.from + by, to: lent.to + by };
+}
 
 export type Track = TrackMeta & { line: Line };
-export type Ways = { tracks: Track[]; halls: Hall[]; plans: Plan[]; floors: Floor[] };
+export type Ways = Omit<UnderMeta, 'tracks'> & {
+	tracks: Track[];
+	/** The trains of the day, a list for every track. */
+	timetables: Timetable[];
+};
 
 /** Lengths are kept in millimetres, the lean in hundred-thousandths, each as steps from the last. */
 const UNITS = [1000, 1000, 1000, 100_000] as const;
@@ -48,5 +77,5 @@ export function readWays({ meta, arrays }: { meta: UnderMeta; arrays: Arrays }):
 		const own = steps.subarray(from, (from += t.count * 4));
 		return { ...t, line: new Line(unpackTrack(own)) };
 	});
-	return { ...meta, tracks };
+	return { ...meta, tracks, timetables: readTimes(meta.times, arrays.calls as Uint16Array) };
 }

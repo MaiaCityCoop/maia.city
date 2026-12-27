@@ -262,7 +262,7 @@ function tourists(x: number, z: number, sight: [number, number], seed: number): 
 }
 
 /** One alone with a phone, or two to four who talk and look at each other. */
-function circle(x: number, z: number, seed: number): Stander[] {
+export function circle(x: number, z: number, seed: number): Stander[] {
 	const count = 1 + Math.floor(chance(seed, 64) ** 0.8 * 3.4);
 	if (count === 1) {
 		const reads = chance(seed, 66) < 0.6;

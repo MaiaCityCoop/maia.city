@@ -15,6 +15,8 @@ type Figure = {
 	/** Both arms at the phone in the lap, folded, or one hand on the pole. */
 	pose: Pose;
 	legs: Stuff;
+	/** Without legs: those on pedals move, and belong to the bicycle. */
+	bust?: boolean;
 };
 
 const SEATED: Pose = {
@@ -117,9 +119,9 @@ function face(head: Matrix4, f: Figure): Shape {
 	const put = (stuff: Stuff, x: number, y: number, z: number, half: P3) =>
 		s.of(stuff).egg(turned(moved(head, [x, y, z])), half, 6, 4);
 	for (const x of [-0.031, 0.031]) {
-		put('white', x, 1.653, -0.0905, [0.0125, 0.0058, 0.006]);
-		put('leather', x, 1.6535, -0.0955, [0.0052, 0.0052, 0.003]);
-		put(f.colour === 'grey' ? 'grey' : 'leather', x, 1.677, -0.0935, [0.018, 0.003, 0.004]);
+		put('white', x, 1.653, -0.082, [0.0125, 0.0058, 0.006]);
+		put('leather', x, 1.6535, -0.087, [0.0052, 0.0052, 0.003]);
+		put(f.colour === 'grey' ? 'grey' : 'leather', x, 1.677, -0.0878, [0.018, 0.003, 0.004]);
 	}
 	put('bellows', 0, 1.5915, -0.0985, [0.021, 0.0016, 0.004]);
 	return s;
@@ -131,7 +133,7 @@ export function fellow(f: Figure): BufferGeometry {
 	const bones = solve(f.pose);
 	const long = f.cut === 'puffer' || f.cut === 'coat' ? 'thick' : 'long';
 	for (const part of [
-		legsOf('trousers', false),
+		...(f.bust ? [] : [legsOf('trousers', false)]),
 		trunkOf(f.cut, true),
 		armsOf(long, true),
 		headOf(true),

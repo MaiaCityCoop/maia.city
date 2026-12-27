@@ -1,6 +1,8 @@
 // How a thing's row in the table becomes a place in the city and a surface that is lit, wet,
 // painted with posters or switched on at night.
+import { BURNS, ROUND } from '../yards/life/light';
 import { CHUNK_HEAD } from './chunks';
+import { SCENES } from './crowd';
 import { READ_LIBRARY } from './library';
 import { CODE } from './models/stuff';
 import { ALONE, AMBER, CLEAR, CROSS, CYCLE, MAIN, SIDE } from './signals';
@@ -30,6 +32,15 @@ float lensLit(int code, float plan, float time) {
 	return (code == ${CODE.walk}) == walk ? 1.0 : 0.0;
 }`;
 
+/** The same sum as `burnsAt` in yards/life/light.ts; dark while its people are at home for long. */
+const STAIR = /* glsl */ `
+uniform float uCrowd[${SCENES.length}];
+float stairLit(float plan, float rank, float time) {
+	if (plan < 1.0 || rank >= uCrowd[${SCENES.indexOf('yard')}]) return 0.0;
+	float every = floor(plan / ${ROUND}.0);
+	return step(mod(time - mod(plan, ${ROUND}.0), every), ${BURNS}.0);
+}`;
+
 const SHARED = /* glsl */ `
 varying vec3 vOwn;
 varying vec3 vTint;
@@ -52,6 +63,7 @@ vec3 unpackColour(float packedColour) {
 	return pow(vec3(float(c / 65536), float((c / 256) % 256), float(c % 256)) / 255.0, vec3(2.2));
 }
 ${LENS}
+${STAIR}
 ${SHARED}`;
 
 export const THING_BODY = /* glsl */ `
@@ -67,6 +79,7 @@ export const THING_BODY = /* glsl */ `
 	int codes = int(b.y);
 	vCode = codes % 32;
 	float lit = vCode >= ${CODE.red} && vCode <= ${CODE.walk} ? lensLit(vCode, more.w, uTime) : more.w;
+	if (vCode == ${CODE.stair}) lit = stairLit(more.z, more.w, uTime);
 	vStuff = vec4(float(codes / 32) / 31.0, b.z, lit, b.w);
 	vTint = unpackColour(more.y);
 	vTrim = unpackColour(more.z);
@@ -133,7 +146,8 @@ export const THING_COLOUR = /* glsl */ `
 	} else if (vCode == ${CODE.lamp}) {
 		// They do not all come on at the same moment.
 		thingGlow = smoothstep(0.15 + vStuff.z * 0.4, 0.3 + vStuff.z * 0.4, uNight);
-	} else if (vCode == ${CODE.sign}) thingGlow = uNight;
+	} else if (vCode == ${CODE.stair}) thingGlow = vStuff.z * smoothstep(0.02, 0.2, uNight);
+	else if (vCode == ${CODE.sign}) thingGlow = uNight;
 	diffuseColor.rgb = own * vStuff.w;
 	diffuseColor.a = vCode == ${CODE.glass} ? 0.3 : 1.0;
 `;
@@ -141,6 +155,7 @@ export const THING_ROUGH = 'roughnessFactor = 1.0 - vStuff.x * 0.92;';
 export const THING_GLOW = /* glsl */ `
 	metalnessFactor = vStuff.y;
 	if (vCode == ${CODE.lamp}) totalEmissiveRadiance += ${LAMP_COLOUR} * thingGlow * 5.0;
+	else if (vCode == ${CODE.stair}) totalEmissiveRadiance += vec3(1.0, 0.74, 0.44) * thingGlow * 0.9;
 	else if (vCode == ${CODE.sign}) totalEmissiveRadiance += diffuseColor.rgb * thingGlow * 0.55;
 	else if (vCode >= ${CODE.red} && vCode <= ${CODE.walk})
 		totalEmissiveRadiance += vOwn * thingGlow * mix(2.6, 1.1, uNight);

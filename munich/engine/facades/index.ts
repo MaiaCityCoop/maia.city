@@ -50,7 +50,7 @@ function detail(houses: House[], c: Baked, material: MeshStandardMaterial): Deta
 		}));
 }
 
-export const buildFacades: Build = ({ baked, scene }) => {
+export const buildFacades: Build = ({ baked, scene, height }) => {
 	const object = new Group();
 	object.name = 'faces';
 	const uniforms = {
@@ -61,8 +61,10 @@ export const buildFacades: Build = ({ baked, scene }) => {
 	const material = facesMaterial(uniforms);
 	// The plain bodies are already there; the faces draw the same geometry in their place.
 	const found = scene.getObjectByName('blocks');
-	const blocks = found instanceof Blocks ? found : new Blocks(baked.buildings.arrays, () => false);
+	const blocks =
+		found instanceof Blocks ? found : new Blocks(baked.buildings.arrays, () => false, height);
 	blocks.faces = object;
+	blocks.skin = material;
 	for (const geometry of blocks.geometries) object.add(solid(geometry, material));
 	const details = detail(blocks.houses, baked.buildings.arrays as unknown as Baked, material);
 	for (const { mesh } of details) object.add(mesh);

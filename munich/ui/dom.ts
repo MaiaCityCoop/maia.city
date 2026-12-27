@@ -10,6 +10,34 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 	return node;
 }
 
+/**
+ * A button that also works while another finger is down: a browser sends no click for a second
+ * finger. Mouse, keys and screen readers click as ever.
+ */
+export function onPress(b: HTMLButtonElement, done: () => void): void {
+	let finger = -1;
+	let last = -1e9;
+	b.addEventListener('pointerdown', (e) => {
+		if (e.pointerType === 'touch') finger = e.pointerId;
+	});
+	b.addEventListener('pointercancel', () => {
+		finger = -1;
+	});
+	b.addEventListener('pointerup', (e) => {
+		if (e.pointerId !== finger) return;
+		finger = -1;
+		const { left, right, top, bottom } = b.getBoundingClientRect();
+		const { clientX: x, clientY: y } = e;
+		if (b.disabled || x < left || x > right || y < top || y > bottom) return;
+		last = e.timeStamp;
+		done();
+	});
+	// The same touch may still end in a click a moment later.
+	b.addEventListener('click', (e) => {
+		if (e.timeStamp - last > 700) done();
+	});
+}
+
 export type Choice<T extends string> = { value: T; label: string };
 
 /** A row of exclusive buttons, marked with aria-pressed. */
@@ -49,12 +77,36 @@ export function slider(
 		input.value = String(v);
 		shown.textContent = show(v);
 	};
-	input.oninput = () => {
+	const changed = () => {
 		shown.textContent = show(Number(input.value));
 		move(Number(input.value));
 	};
+	const passes = passing(input, changed);
+	input.oninput = () => passes() || changed();
 	const label = el('label', { htmlFor: input.id }, name, shown);
 	return { row: el('div', { className: 'munich-slider' }, label, input), set };
+}
+
+/** A finger that scrolls a menu often begins on a slider and must not move it. So its touch counts
+ * only once it goes sideways or leaves where it came down. True while that is open. */
+function passing(input: HTMLInputElement, changed: () => void): () => boolean {
+	let [open, from, was] = [false, 0, ''];
+	const counts = () => {
+		if (!open) return;
+		open = false;
+		changed();
+	};
+	input.addEventListener('pointerdown', (e) => {
+		if (e.pointerType === 'touch') [open, from, was] = [true, e.clientX, input.value];
+	});
+	input.addEventListener('pointermove', (e) => Math.abs(e.clientX - from) > 8 && counts());
+	input.addEventListener('pointerup', counts);
+	// The browser has taken the finger away to scroll with it.
+	input.addEventListener('pointercancel', () => {
+		if (open) input.value = was;
+		open = false;
+	});
+	return () => open;
 }
 
 /** Calls tick on every visible frame with the seconds since the last one, until stopped. */

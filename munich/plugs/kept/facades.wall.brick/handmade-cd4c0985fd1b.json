@@ -1,0 +1,17 @@
+{
+	"fits": 1,
+	"at": "2026-12-26T21:49Z",
+	"by": "maia",
+	"says": "A trial: large handmade bricks with thick pale joints, each a little different. Never seen on a graphics card yet.",
+	"licence": "CC0-1.0",
+	"rests": ["Sizes assumed, after the large bricks of old Bavarian churches"],
+	"thing": {
+		"long": 0.355,
+		"high": 0.09,
+		"lap": 0.5,
+		"joints": [0.018, 0.015],
+		"mortar": [0.5, 0.46, 0.4],
+		"tint": [1, 1, 1],
+		"spread": 0.75
+	}
+}

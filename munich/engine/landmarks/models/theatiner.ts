@@ -173,9 +173,11 @@ function tower(c: Clay): void {
 						pediment(c, [w / 2 - 1.7, w / 2 + 1.7], o.y + h + 0.4, 0.9, TRIM, { out: 0.35 })
 					);
 				const high = Math.max(y0, 0);
-				for (const x of [0.75, 2, w - 2, w - 0.75])
+				// The skyline needs the corners and one ledge for every storey.
+				for (const x of c.detail ? [0.75, 2, w - 2, w - 0.75] : [0.75, w - 0.75])
 					pilaster(c, x, high, 0.95, y1 - high - 1.9, 0.32, TRIM);
-				entablature(c, [0, w], y1 - 1.9, 1.9, 0.75, TRIM, 0.32);
+				if (c.detail) entablature(c, [0, w], y1 - 1.9, 1.9, 0.75, TRIM, 0.32);
+				else box(c, [w / 2, y1 - 1.5, 0.3], [w + 1.2, 1.5, 0.6], TRIM, 'n');
 			}
 			clock(c, [w / 2, 35, 0.42], 1.15);
 		})
@@ -362,6 +364,7 @@ export const theatiner: Model = {
 	name: 'Theatinerkirche',
 	at: [83, -518],
 	reach: 50,
+	near: 100,
 	make(c, ground) {
 		const y = ground(118, -512);
 		c.flood = { ground: y, reach: 60, level: 0.8 };

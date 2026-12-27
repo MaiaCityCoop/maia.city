@@ -36,6 +36,10 @@ export type Seat = {
 	face: number;
 	/** False for a place to stand by a window. */
 	sit: boolean;
+	/** True where one sits with the back to the driver: the seat is turned round. */
+	back?: boolean;
+	/** True for a single seat; every other one has a second beside it, towards the aisle. */
+	single?: boolean;
 };
 
 /** The inside of one rigid body. A body without a floor (a car, a bicycle) is only for its driver. */
@@ -45,11 +49,23 @@ export type Cabin = {
 	width: number;
 	height: number;
 	/** What can be walked on: half its width, from the back to the front, the height of the floor. */
-	floor: { half: number; back: number; front: number; up: number; ceiling: number };
+	/** `bench` is how far a row of seats from wall to wall reaches in from its back end. */
+	floor: {
+		half: number;
+		back: number;
+		front: number;
+		up: number;
+		ceiling: number;
+		bench?: number;
+	};
 	doors: readonly Door[];
 	seats: readonly Seat[];
 	/** Whether one can walk on into the body in front and the one behind. */
 	open: { front: boolean; back: boolean };
+	/** Upright poles a hand can hold, where they meet the floor. */
+	poles?: readonly Local[];
+	/** The floor under whoever drives, looking ahead. */
+	driver?: Local;
 };
 
 /** What passengers want to know at a second. It is written into an object the asker keeps. */
@@ -63,6 +79,11 @@ export type Trip = {
 	/** 0 shut, 1 open, and which side opens: 1 left, -1 right, 0 both. */
 	doors: number;
 	side: 1 | -1 | 0;
+	/** Stops it has behind it on this way, and metres to the next one: who gets off gets up. */
+	leg?: number;
+	goal?: number;
+	/** All stops of its run in order, where that is known; `leg` counts along them. */
+	halts?: readonly { name: string }[];
 };
 
 export type Kind = 'tram' | 'bus' | 'ubahn' | 'sbahn' | 'train' | 'lift';
@@ -76,6 +97,11 @@ export type Ride = {
 	/** Where one of them is. False while it is out of sight, in a depot or at the end of the line. */
 	pose(time: number, body: number, out: Pose): boolean;
 	trip(time: number, out: Trip): void;
+	/**
+	 * Seconds until it shuts its doors at the last stop there is and leaves this city; Infinity while
+	 * that is not the next one. Left out by whatever never leaves.
+	 */
+	ends?(time: number): number;
 };
 
 /** Whoever runs vehicles: the streets, the U-Bahn, the S-Bahn. */

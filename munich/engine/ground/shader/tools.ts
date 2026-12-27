@@ -129,8 +129,11 @@ vec4 fieldAt(vec2 at) {
 	return texture2D(uField, (at - vec2(${CORE.minX.toFixed(1)}, ${CORE.minZ.toFixed(1)})) / ${span});
 }
 /** Where on its lane a point lies: 0 is the lane's middle, 0.5 the line between two lanes. */
-float laneAt(float told) {
+float laneAt(float told, float px) {
 	float lane = (told * 255.0 - 128.0) / ${LANE_STEPS}.0;
-	return abs(fract(lane + 0.5) - 0.5);
+	// Where the lanes of two streets meet, the map runs through many lanes within a few metres.
+	// No wheel ever drove there: that is a line between lanes, not a fan of ruts.
+	float hurry = length(vec2(dFdx(lane), dFdy(lane))) / max(px, 0.001);
+	return mix(abs(fract(lane + 0.5) - 0.5), 0.5, smoothstep(0.42, 0.62, hurry));
 }
 `;

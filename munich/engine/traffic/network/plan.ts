@@ -1,17 +1,21 @@
 // The network as the simulation reads it: flat arrays, worked out once. Paths are numbered lanes
 // first, then the links across junctions, then the tram routes.
-import type { Pt } from '../../../city/geo';
 import type { HeightAt } from '../../../city/height';
 import type { Baked } from '../../parts';
 import { buildGraph } from './graph';
-import { buildNet, BIKE, CAR, KMH, type Lane, type Net } from './lanes';
-import { busRoom, sink, stopsAlong, unfit } from './around';
-import { type Contact, contactsOf, joinZones, walk } from './contacts';
-import { along, Near } from './near';
+import { buildNet, BIKE, CAR, KMH, type Lane, type Net, quietNet } from './lanes';
+import { sink, unfit } from './around';
+import { readLines } from '../../lines';
+import { type BusLine, busesOf, busRoads, busReach, gatesFor, haltsOn } from './buses';
+import { type Contact, contactsOf, joinZones, nearOf, walk } from './contacts';
+import { lampsOf } from './lamps';
+import { Near } from './near';
 import { Paths, type Spot } from './paths';
 import { Signals } from './signals';
-import { readProps, readStreets } from './streets';
-import { buildRoutes, type Route } from './tracks';
+import { inGiesing, readProps, readStreets } from './streets';
+import { dive, Rails } from './lines/rails';
+import { buildRoutes, PAST, type Route, type Run, type Sign } from './lines/routes';
+import { Service } from './lines/service';
 
 /** Lists of numbers of different lengths, packed end to end. */
 export class Lists {
@@ -28,9 +32,16 @@ export type Gate = { at: number; junction: number; turn: number };
 
 export type Plan = {
 	net: Net;
+	/** Streets with parked cars only. */
+	quiet: Net;
 	paths: Paths;
 	signals: Signals;
+	/** The ways of the trams over the tracks, and the lines of the timetable that use them. */
 	routes: Route[];
+	runs: Run[];
+	tramSigns: Sign[];
+	service: Service;
+	tramRails: Rails;
 	lanes: number;
 	links: number;
 	/** First path number of the tram routes. */
@@ -51,9 +62,13 @@ export type Plan = {
 	/** Track crossings on each path, as pairs of metres: where it begins and ends. */
 	zones: Lists;
 	gates: Gate[][];
+	/** For every run, where the nose of a tram stands at each stop: metres of its route. */
 	tramStops: number[][];
-	/** Links wide enough for a bus. */
-	busRoom: Uint8Array;
+	/** The bus lines, the first path number of theirs, and what they share with lanes and links. */
+	buses: BusLine[];
+	busBase: number;
+	byBus: Contact[][];
+	busGates: Gate[][];
 	/** A bus stop on a lane, metres from its start, or -1. */
 	busStop: Float32Array;
 };
@@ -173,28 +188,42 @@ export function buildPlan(
 	blocked: (x: number, z: number, r: number) => boolean
 ): Plan {
 	const streets = readStreets(baked);
+	const roads = busRoads(baked, streets);
 	const graph = buildGraph(streets, readProps(baked, 'signal'));
-	const routes = buildRoutes(streets);
+	const { routes, runs, signs } = buildRoutes(streets, baked.lines ? readLines(baked.lines) : []);
 	const net = buildNet(graph, unfit(routes, blocked));
+	const quiet = quietNet(buildGraph(streets, [], inGiesing), unfit(routes, blocked));
+	const buses = busesOf(roads, net, blocked);
 	const paths = new Paths(
 		[
 			...net.lanes,
 			...net.links,
-			...routes.map((r) => ({ line: r.line, limit: 45 * KMH, pull: 0.8 }))
+			...routes.map((r) => ({ line: r.line, limit: 45 * KMH, pull: 0.8 })),
+			...buses.map((b) => ({ line: b.path, limit: 50 * KMH, pull: 1.5, step: 2 }))
 		],
 		height
 	);
 	sink(net, paths);
-	const signals = new Signals(net);
+	const signals = new Signals(net, lampsOf(baked));
 	const [lanes, links] = [net.lanes.length, net.links.length];
 	const rails = lanes + links;
-	const contacts = contactsOf(paths, rails, routes.length);
+	routes.forEach((r, i) => dive(paths, rails + i, r.dark));
+	buses.forEach((b, i) => {
+		const dark = b.gaps.filter((g) => g.tunnel).map((g): [number, number] => [g.from, g.to]);
+		dive(paths, rails + routes.length + i, dark);
+	});
+	const near = nearOf(paths, rails);
+	const contacts = contactsOf(paths, rails, routes.length, undefined, near);
 	joinZones(contacts, rails);
 	const byRoute = routes.map((_, r) =>
 		contacts.filter((c) => c.route === r).sort((a, b) => a.t0 - b.t0)
 	);
 	const stop = stopsOf(net, paths);
-	for (const c of contacts)
+	const busBase = rails + routes.length;
+	const wide = { first: busBase, reach: busReach(net) };
+	const met = contactsOf(paths, rails, buses.length, wide, near);
+	const byBus = buses.map((_, r) => met.filter((c) => c.route === r).sort((a, b) => a.t0 - b.t0));
+	for (const c of [...contacts, ...met.filter((c) => !c.same)])
 		if (c.path < lanes && c.p0 > 6 && c.p1 > stop[c.path]! - 6.5 && c.p0 < stop[c.path]! + 0.5)
 			if (!c.same || c.p1 - c.p0 < 14) stop[c.path] = Math.min(stop[c.path]!, c.p0 - 0.8);
 	const byPath: Contact[][] = Array.from({ length: rails + routes.length }, () => []);
@@ -205,20 +234,14 @@ export function buildPlan(
 	});
 	const leaving: number[][] = net.lanes.map(() => []);
 	for (const l of net.links) leaving[l.a]!.push(l.id);
-	const halts = readProps(baked, 'stop');
-	const tramStops = routes.map((r) => stopsAlong(r.line, halts, 1.4, 60));
-	const rail = new Near();
-	routes.forEach((r, i) => {
-		for (const q of along(r.line, i)) rail.add(q);
-	});
-	const onRails = ([x, z]: Pt) => [...rail.around(x, z, 1.2)].length > 0;
-	const busHalts = halts.filter((p) => !onRails(p));
 	const conflicts = conflictsOf(net, paths);
 	return {
-		net,
-		paths,
-		signals,
+		...{ net, quiet, paths, signals },
 		routes,
+		runs,
+		tramSigns: signs,
+		service: new Service(runs, paths, rails),
+		tramRails: new Rails(paths, rails, routes.length),
 		lanes,
 		links,
 		rails,
@@ -232,12 +255,11 @@ export function buildPlan(
 		byPath,
 		zones: new Lists(zones),
 		gates: gatesOf({ net, paths, signals, byRoute, lanes, rails }),
-		tramStops,
-		busRoom: busRoom({ net, paths, conflicts, stop }),
-		busStop: Float32Array.from(net.lanes, (l) =>
-			l.use & CAR && l.slot === 0 && l.rank >= 3
-				? (stopsAlong(l.line, busHalts, 5, 60).find((s) => s > 14) ?? -1)
-				: -1
-		)
+		tramStops: runs.map((r) => r.halts.map((h) => h.at + PAST)),
+		buses,
+		busBase,
+		byBus,
+		busGates: gatesFor({ net, paths, signals, byBus, busBase, lanes, stop }),
+		busStop: haltsOn(net, buses, byBus)
 	};
 }

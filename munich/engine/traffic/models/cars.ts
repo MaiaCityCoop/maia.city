@@ -1,9 +1,13 @@
 // Cars put together from a body, its panels and four wheels, in five degrees of detail.
-import { BODY, type CarKind, FACE } from './bodies';
-import { ALL_LINES, FEW_LINES, LEAST_LINES, MOST_LINES, Skin, stationsOf } from './body';
-import { details, lights } from './panels';
+import type { CarKind } from './bodies';
+import { FEW_LINES, LEAST_LINES, MOST_LINES, NEAR_LINES, Skin, stationsOf } from './body';
+import { made, type More } from './more';
+import { cladding, details, lights } from './panels';
 import { type P3, Shape } from './shape';
 import { wheel } from './wheel';
+
+/** Bodies with a chrome line under their windows. */
+const BRIGHT = new Set<CarKind | More>(['estate', 'limousine']);
 
 /** Seen from a tower a car is two boxes: the body, and the dark band of its windows. */
 function toy(skin: Skin): Shape {
@@ -38,20 +42,28 @@ function toy(skin: Skin): Shape {
 }
 
 /** A model at one of five degrees of detail, 0 the finest. */
-export function car(kind: CarKind, fine: 0 | 1 | 2 | 3 | 4): Shape {
-	const skin = new Skin(BODY[kind]);
+export function car(kind: CarKind | More, fine: 0 | 1 | 2 | 3 | 4): Shape {
+	const { body, face } = made(kind);
+	const skin = new Skin(body);
 	if (fine === 4) return toy(skin);
 	const { b } = skin;
+	// Only a near car has real gaps; further off thin lines do.
+	if (!fine) skin.seams = face.doors;
+	skin.plain = !BRIGHT.has(kind);
 	const shape = new Shape();
-	const lines = [ALL_LINES, MOST_LINES, FEW_LINES, LEAST_LINES][fine]!;
-	skin.half(shape, stationsOf(skin, fine), lines, [10, 3, 2, 1][fine]!);
-	if (fine === 0) details(shape, skin, FACE[kind]);
-	else lights(shape, skin, FACE[kind], fine);
+	const most = MOST_LINES.map((j) => (j === 2.5 && b.brow ? b.brow : j)).sort((x, y) => x - y);
+	const lines = [NEAR_LINES, most, FEW_LINES, LEAST_LINES][fine]!;
+	const steps = [12, 5, 3, 1][fine]!;
+	skin.drawn = { lines, steps };
+	skin.half(shape, stationsOf(skin, fine), lines, steps);
+	if (fine === 0) details(shape, skin, face);
+	else lights(shape, skin, face, fine);
+	if (b.clad && fine < 2) cladding(shape, skin, fine ? 6 : 16);
 	const x = b.width / 2 - 0.02;
 	for (const [i, axle] of b.axles.entries()) {
 		const at = { x, y: b.wheel, z: b.length / 2 - axle, r: b.wheel, width: 0.2 };
 		const motion = i ? ('wheel' as const) : ('front' as const);
-		if (fine < 3) wheel(shape, { ...at, motion, spokes: FACE[kind].spokes }, fine as 0 | 1 | 2);
+		if (fine < 3) wheel(shape, { ...at, motion, spokes: face.spokes }, fine as 0 | 1 | 2);
 	}
 	shape.mirror({ left: 'right' });
 	if (kind === 'estate') taxiSign(shape, skin, fine);

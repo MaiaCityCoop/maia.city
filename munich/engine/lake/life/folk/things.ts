@@ -5,6 +5,7 @@ import { PAINT } from '../../../people/models/body';
 import { Shape, type V3 } from '../../../people/models/shape';
 import { B, moved, type Pose, solve } from '../../../people/motion/bones';
 import { Wardrobe } from '../../../people/wardrobe';
+import { lapBag } from '../../../move/crew/bag';
 import { read } from './moves';
 
 /** Where a hand is on the standing body. */
@@ -63,7 +64,7 @@ export class ShoreWardrobe extends Wardrobe {
 
 	constructor(library: Library) {
 		super(library);
-		for (const [name, make] of Object.entries({ book, bread, stick })) {
+		for (const [name, make] of Object.entries({ book, bread, stick, lap: lapBag })) {
 			const id = library.add(make());
 			// The same for all three distances.
 			library.pieces.push(library.pieces[id]!, library.pieces[id]!);

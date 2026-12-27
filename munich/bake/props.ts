@@ -7,9 +7,12 @@ import { CORE, inBox, WORLD, type Pt } from '../city/geo';
 import { PROPS, type Prop } from '../city/layers';
 import { readOutlines, Walls, within } from '../city/outlines';
 import { unpack, type Arrays } from '../city/pack';
+import { covered } from '../engine/giesing/plan';
 import { choose, grown, named, type Place, type Seat, type Tree } from '../engine/plants/census';
 import { SPECIES } from '../engine/plants/species';
 import { boundsOf, solids, toPath, toRing, widen, type Path } from './clip';
+import { drownedOf, rooted, type SurfaceAt, surfacesAt } from './lies';
+import { plotsRound } from './plots';
 import { hash, linesOfRow, pointOf, polygonsOf, rows, type Row } from './source';
 import { bakeStreets, slice } from './streets';
 
@@ -137,6 +140,8 @@ function besideRoad(at: Pt, roads: Near<Edge>): Pt | null {
 	return null;
 }
 
+const garden = () => plotsRound(bakeStreets().areas.ways);
+
 function treesOfMap(): { found: Found[]; mapped: number } {
 	const land = rows('land');
 	const mapped = land
@@ -156,15 +161,22 @@ function treesOfMap(): { found: Found[]; mapped: number } {
 		.filter((r) => r.subtype === 'forest' && r.geometry.type.includes('Polygon'))
 		.flatMap((r) => polygonsOf(r.geometry).flatMap((p) => filled(p.map(toPath), r.id, 8.5)))
 		.map((at) => ({ at, tags: null, row: null }));
-	const found = spaced([...mapped, ...lined, ...woods], 2.5);
-	return { found: found.filter(({ at }) => inBox(at[0], at[1], WORLD)), mapped: mapped.length };
+	// In the gardens of Giesing, which the map leaves empty.
+	const own = garden().trees.map((at) => ({ at, tags: null, row: null }));
+	const found = spaced([...mapped, ...lined, ...woods, ...own], 2.5);
+	const free = found.filter(({ at }) => inBox(at[0], at[1], WORLD) && !covered(at[0], at[1], 3));
+	return { found: free, mapped: mapped.length };
+}
+
+/** What was baked before: trees must know the houses, the streets and the water. */
+function before(name: 'buildings' | 'ground'): Arrays {
+	const file = new URL(`../assets/${name}.bin`, import.meta.url);
+	if (!existsSync(file)) throw new Error(`bake the ${name} first`);
+	return unpack(new Uint8Array(gunzipSync(readFileSync(file))).buffer).arrays;
 }
 
 function walls(): { walls: Walls; edges: Near<Edge> } {
-	const file = new URL('../assets/buildings.bin', import.meta.url);
-	if (!existsSync(file)) throw new Error('bake the buildings first: trees must know the houses');
-	const { arrays } = unpack(new Uint8Array(gunzipSync(readFileSync(file))).buffer);
-	const list = readOutlines(arrays);
+	const list = readOutlines(before('buildings'));
 	const edges = new Near<Edge>(12);
 	for (const { ring } of list)
 		ring.forEach((p, i) => lay(edges, p, ring[(i + 1) % ring.length]!, 0));
@@ -199,7 +211,7 @@ function places(): (at: Pt) => Place {
 	};
 }
 
-function bakeTrees(): { trees: Tree[]; mapped: number } {
+function bakeTrees(lies: SurfaceAt): { trees: Tree[]; mapped: number } {
 	const { found, mapped } = treesOfMap();
 	const { walls: houses, edges } = walls();
 	const roads = new Near<Edge>(12);
@@ -208,7 +220,8 @@ function bakeTrees(): { trees: Tree[]; mapped: number } {
 			s.line.forEach((p, i) => i && lay(roads, s.line[i - 1]!, p, s.width / 2));
 	const placeOf = places();
 	const free = found.flatMap((f): Found[] => {
-		const at = besideRoad(f.at, roads);
+		const beside = besideRoad(f.at, roads);
+		const at = beside && rooted(lies, beside);
 		return at && houses.roof(...at) === null ? [{ ...f, at }] : [];
 	});
 	const trunks = new Near<Pt>(14);
@@ -253,11 +266,13 @@ function inHofgarten(): (at: Pt) => boolean {
 
 const RISE: Record<Plot['kind'], number> = { hedge: 1.3, flowers: 0.3, parterre: 0.3 };
 
-function bakePlots(trees: Tree[]): Plot[] {
+function bakePlots(trees: Tree[], lies: SurfaceAt): Plot[] {
 	const plots: Plot[] = [];
 	const put = (kind: Plot['kind'], rings: Pt[][], tall = RISE[kind]) => {
-		if (inBox(rings[0]![0]![0], rings[0]![0]![1], WORLD)) plots.push({ kind, tall, rings });
+		const here = inBox(rings[0]![0]![0], rings[0]![0]![1], WORLD);
+		if (here && !drownedOf(lies, rings[0]!)) plots.push({ kind, tall, rings });
 	};
+	for (const { ring, tall } of garden().hedges) put('hedge', [ring], tall);
 	for (const r of rows('infrastructure')) {
 		if (r.class !== 'hedge') continue;
 		const tags = tagsOf(r);
@@ -282,7 +297,7 @@ function bakePlots(trees: Tree[]): Plot[] {
 	return plots;
 }
 
-function shrubs(): Tree[] {
+function shrubs(lies: SurfaceAt): Tree[] {
 	const land = rows('land');
 	const points = land
 		.filter((r) => r.class === 'shrub')
@@ -291,7 +306,11 @@ function shrubs(): Tree[] {
 		.filter((r) => r.class === 'scrub' || r.class === 'shrubbery')
 		.flatMap((r) => polygonsOf(r.geometry).flatMap((p) => filled(p.map(toPath), r.id, 2.6)));
 	const { walls: houses } = walls();
-	return [...points, ...areas]
+	return [...points, ...areas, ...garden().bushes]
+		.flatMap((p) => {
+			const at = rooted(lies, p, 0.5);
+			return at ? [at] : [];
+		})
 		.filter((p) => inBox(p[0], p[1], WORLD) && houses.roof(...p) === null)
 		.map((at) =>
 			grown(
@@ -322,9 +341,10 @@ const sizes = (list: Tree[]) =>
 	);
 
 export function bakeProps(): { arrays: Arrays; meta: object } {
-	const { trees, mapped } = bakeTrees();
-	const bushes = shrubs();
-	const plots = bakePlots(trees);
+	const lies = surfacesAt(before('ground'));
+	const { trees, mapped } = bakeTrees(lies);
+	const bushes = shrubs(lies);
+	const plots = bakePlots(trees, lies);
 	const out: number[] = [];
 	const push = (kind: Prop, [x, z]: Pt) => out.push(PROPS.indexOf(kind), cm(x), cm(z));
 	for (const t of trees) push('tree', t.at);

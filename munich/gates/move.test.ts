@@ -15,11 +15,13 @@ import { Space } from '../engine/move/space';
 import { flyThrough, wrongArches } from '../engine/move/trial/arches';
 import { DRY, SNOW, STOPS, stop } from '../engine/move/trial/brakes';
 import { company } from '../engine/move/trial/company';
-import { climbOut, journey, rideAlong, steady } from '../engine/move/trial/journey';
+import { mirrors } from '../engine/move/trial/mirrors';
+import { climbOut, journey, PLATFORMS, rideAlong, steady } from '../engine/move/trial/journey';
 import { type At, dice, Judge, trial, wild } from '../engine/move/trial/judge';
 import { EYE, GIRTH, standing, walk } from '../engine/move/walk';
 import { newCam, newWish, type Wish } from '../engine/move/wish';
 import { block, lanesOf, type Street, streetOf } from '../engine/move/street';
+import { yardOf } from '../engine/move/yard';
 import type { Baked } from '../engine/parts';
 import type { Fleet } from '../engine/traffic/fleet';
 import { buildPlan } from '../engine/traffic/network/plan';
@@ -41,7 +43,8 @@ const air = (
 	season: 'summer' | 'winter' = 'summer'
 ) => airFor(season, weather, 12, sunAt(DAY[season], 12));
 const flat = new Space(() => 0, []);
-const baked = { props: asset('props'), streets: asset('streets') } as unknown as Baked;
+const names = ['props', 'streets', 'lines'] as const;
+const baked = Object.fromEntries(names.map((n) => [n, asset(n)])) as unknown as Baked;
 let list: Outline[];
 let walls: Walls;
 let space: Space;
@@ -53,7 +56,7 @@ beforeAll(() => {
 	list = walls.list;
 	space = new Space(height, list, baked);
 	judge = new Judge(list);
-}, 30_000);
+}, 90_000);
 
 /** Marienplatz, the arches of the old town hall, a lane, Odeonsplatz and the Viktualienmarkt. */
 const STARTS: [number, number][] = [
@@ -146,13 +149,14 @@ test('two wheels lean into the curve, four are tipped out of it, and snow makes 
 	for (const side of [-1, 1]) {
 		for (const make of ['bike', 'motorcycle'] as const) {
 			const w = curve(make, side, make === 'bike' ? 5 : 12);
-			expect(Math.sign(w.lean)).toBe(side);
-			expect(Math.sign(w.spin)).toBe(side);
+			expect([Math.sign(w.lean), Math.sign(w.spin)]).toEqual([side, side]);
 			// Balance: the lean is that of the push in the curve, within a degree and a half.
 			expect(Math.abs(Math.tan(w.lean) - (w.v * w.spin) / 9.81)).toBeLessThan(0.027);
-			// And the eye tips with it: head to the right in a right-hand curve.
+			// The eye tips with it, and so does the machine as it is drawn, not only its rider.
 			expect(Math.sign(driverCam(w, newCam()).roll)).toBe(side);
-			expect(Math.sign(poseOf(w, newPose()).lean!)).toBe(-side);
+			const drawn = { ...newPose(), kind: make };
+			yardOf([drawn], () => {}).put(0, w, false);
+			expect(drawn.lean).toBe(poseOf(w, newPose()).lean!);
 		}
 		const car = curve('compact', side, 12);
 		expect(Math.sign(car.lean)).toBe(-side);
@@ -305,17 +309,14 @@ test('a place inside a body and the same place in the city are one and the same'
 	expect(MAKES.compact.eye[0]).toBeGreaterThan(0);
 });
 
-/** Platforms of the five stations on the ring: Marienplatz, Odeonsplatz, Karlsplatz (Stachus),
- * Sendlinger Tor and Isartor, by U-Bahn and by S-Bahn. */
-const PLATFORMS = [
-	[-21, -21.9, -60],
-	[-67, -10.8, 11],
-	[181, -15.8, -664],
-	[-646, -24.9, -306],
-	[-749, -14.4, -236],
-	[-644, -10.5, 432],
-	[571, -18.9, 365]
-] as const;
+test('a mirror shows the road behind, between houses as far away as the real ones', () => {
+	// A house's side is found where the space ends, to the left as well as to the right.
+	for (const { side, found, before, behind, back } of mirrors(space)) {
+		expect([side, back < -0.98]).toEqual([side, true]);
+		expect(found).toBeWithin(4, 40);
+		expect([before, behind]).toEqual([true, false]);
+	}
+});
 
 /** From the street or a platform onto a seat, on to the next stop, and out again. */
 const rides = (here: Town, own: Rides, [x, y, z]: readonly number[], reach: number) => {

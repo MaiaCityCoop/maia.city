@@ -2,27 +2,37 @@
 // that run, rooms that are open, stations), keeps the mover, and draws what they hold or sit in.
 import { Group, Matrix4 } from 'three';
 import type { City } from '../city';
+import type { HeightAt } from '../../city/height';
+import { Guests, type Road } from '../guest';
+import { Guest } from '../guest/body';
+import { Lines } from '../guest/lines';
+import type { Offers as Lifts } from '../guest/offer';
+import { SwimLook } from '../guest/swim/look';
 import type { Part } from '../part';
 import type { Baked } from '../parts';
+import { bridged } from '../riverside/decks';
 import type { Rooms } from '../rooms';
+import type { Surfing } from '../play/surf/ride/surfing';
+import type { WaterPart } from '../water';
 import { chance } from '../traffic/sim/kinds';
 import { BUS_LINES, PLATE_COUNT } from '../traffic/look/paper';
 import { clothOf, paintOf } from '../traffic/look/stuff';
 import { WALK, type View } from '../zoom';
-import type { Wheels } from './drive';
-import { poseOf } from './drive';
+import { poseOf, type Wheels } from './drive';
 import type { Drone } from './drone';
 import { frameOf, Garage } from './garage';
 import { Inside, PLACES } from './inside';
 import { INKS, INSIDE } from './paint';
 import { Panes } from './panes';
 import { MAKES } from './makes';
-import { type Mover, newMover, step, type Town } from './mover';
+import { type Mover, newMover, type Town } from './mover';
 import { Record } from './record';
 import { newPose, type Rides } from './ride';
+import { riverOf } from './river';
 import { roomsOf } from './rooms';
 import { Shade } from './shade';
 import { type Indoors, Space } from './space';
+import { bodiesOf } from '../solid/register';
 import { standsOf } from './stands';
 import type { Street } from './street';
 import { newTouch } from './solids';
@@ -31,16 +41,16 @@ import { clocksOf, DIAL } from './things/cockpit';
 import { handAt } from './things/dial';
 import { CLOCK, HEAD } from './things/motorcycle';
 import type { Cam, Wish } from './wish';
-import { lampsOf, type Stand, yardOf } from './yard';
+import { lampsOf, type Stand, type Yard, yardOf } from './yard';
 
 /** What a part of the city may bring for whoever moves. */
-export type Offers = { street?: Street; rides?: Rides; indoors?: Indoors };
+export type Offers = { street?: Street; rides?: Rides; indoors?: Indoors; road?: Road };
 /** The city as far as it is open to us; what is missing is done without. */
 type Open = {
-	kit?: { baked: Baked };
+	kit?: { baked: Baked; height: HeightAt };
 	rooms?: Rooms;
 	/** The stations: floors to walk on, and the trains that stop there. */
-	under?: { floors: Indoors; rides: Rides };
+	under?: { floors: Indoors; mouths: Indoors; rides: Rides };
 	parts?: readonly (Part & Offers)[];
 };
 
@@ -49,7 +59,6 @@ const HELD = {
 	drone: 0,
 	seat: 1,
 	wheel: 2,
-	hands: 3,
 	rider: 4,
 	needle: 5,
 	palm: 6,
@@ -63,14 +72,23 @@ const FULL = 24;
 
 /** The share that makes a dashboard charcoal and trousers dark, in the traffic's own table. */
 const DARK = 0.44;
+/** What one sits under a roof in: no rain falls there. */
+const ROOFED = new Set(['tram', 'bus', 'ubahn', 'sbahn', 'car', 'van', 'taxi']);
+/** Looking down this far one sees one's own legs. */
+const DOWN = -0.35;
 /** Seconds after which the hand of a drone's pilot is out of the picture. */
 const LETS_GO = 1.5;
 
 const pose = newPose();
-const at = new Matrix4();
-const turned = new Matrix4();
-const shifted = new Matrix4();
+const [at, turned, shifted] = [new Matrix4(), new Matrix4(), new Matrix4()];
 const near = newTouch();
+
+/** The board at the wave, if the wave stands in this city. */
+function wave({ scene }: City): Surfing | undefined {
+	const all: Surfing[] = [];
+	scene.traverse(({ userData: { surfing } }) => surfing && all.push(surfing));
+	return all[0];
+}
 
 export class Moving {
 	readonly mover: Mover;
@@ -78,6 +96,13 @@ export class Moving {
 	readonly record = new Record();
 	/** It hangs in the scene itself: what one holds stays in sight where the city rests. */
 	readonly object = new Group();
+	/** Whoever takes one along: lines, lifts and boats; and one's own hands and legs. */
+	readonly guests: Guests;
+	/** Bicycles and what else waits at the racks, and the trains: for guest/spots.ts. */
+	readonly racks: { yard: Yard; count: number };
+	readonly trains?: Lifts;
+	readonly body: Guest;
+	readonly swim?: SwimLook;
 	private readonly garage: Garage;
 	private readonly cars: Inside;
 	private readonly panes = new Panes();
@@ -86,6 +111,9 @@ export class Moving {
 	/** Where the last drone left the hand. */
 	private readonly hand = { of: null as Drone | null, at: newPose() };
 	private now = 0;
+	private dt = 0;
+	/** How far one had sat down in the boat, while its own picture of a rower is kept out. */
+	private sat = -1;
 
 	constructor(
 		private readonly city: City,
@@ -93,16 +121,21 @@ export class Moving {
 	) {
 		const { kit, rooms, under, parts = [] } = city as unknown as Open;
 		const list = city.walls?.list ?? [];
-		const space = new Space(city.height, list, kit?.baked);
-		if (rooms) space.rooms.push(roomsOf(rooms, city.height));
-		if (under) space.rooms.push(under.floors);
+		// Bridges and rivers are part of the ground one walks on; the map's land knows neither.
+		const height = bridged(city.height);
+		// What stands there comes from the map's own land, which knows the walk along the Isar.
+		const ground = { height: kit?.height ?? height, list, baked: kit?.baked };
+		const space = new Space(height, list, kit?.baked, bodiesOf(ground));
+		space.rooms.push(riverOf(height));
+		if (rooms) space.rooms.push(roomsOf(rooms, height));
+		if (under) space.rooms.push(under.floors, under.mouths);
 		for (const { indoors } of parts) if (indoors) space.rooms.push(indoors);
 		this.stands = standsOf(space, kit?.baked);
 		this.garage = new Garage(FIRST + this.stands.length);
-		this.cars = new Inside(this.garage, HELD.inside);
+		this.cars = new Inside(rooms);
 		this.stands.forEach((s, i) => this.shelve(s, i));
 		for (const id of [HELD.palm, HELD.self]) this.garage.dress(id, clothOf(0.05), DARK);
-		for (const id of [HELD.seat, HELD.wheel, HELD.hands, HELD.needle]) {
+		for (const id of [HELD.seat, HELD.wheel, HELD.needle]) {
 			this.garage.turn(id, INSIDE, 0, 0, 0);
 			this.garage.write(id, INKS);
 			this.garage.dress(id, clothOf(0.05), DARK);
@@ -110,6 +143,8 @@ export class Moving {
 		this.garage.write(HELD.rider, INKS);
 		this.garage.dress(HELD.rider, clothOf(0.05), DARK);
 		const yard = yardOf(this.stands, (i, w, lit) => this.driven(i, w, lit));
+		this.racks = { yard, count: this.stands.length };
+		if (under) this.trains = new Lines(under.rides);
 		const street = parts.find((p) => p.street)?.street;
 		const rides = [...parts.flatMap((p) => p.rides ?? []), ...(under ? [under.rides] : [])];
 		this.town = {
@@ -119,7 +154,17 @@ export class Moving {
 			yards: street ? [yard, street] : [yard]
 		};
 		this.mover = newMover(view);
-		this.object.add(this.garage.mesh, this.panes.object, this.shade.mesh);
+		const road = parts.find((p) => p.road)?.road;
+		const dataOf = (name: string) => city.scene.getObjectByName(name)?.userData;
+		const water = parts.find((p) => 'sheet' in p) as WaterPart | undefined;
+		const found = { road, ...dataOf('boats'), ...dataOf('games'), sheet: water?.sheet };
+		this.guests = new Guests(this.mover, this.town, { ...found, surfing: wave(city) });
+		this.body = new Guest(city.renderer);
+		const { swim } = this.guests;
+		if (swim) this.swim = new SwimLook(city, swim, this.body, this.mover, water!);
+		this.object.add(this.garage.mesh, this.panes.object, this.shade.mesh, this.cars.object);
+		this.object.add(this.guests.object, this.body.object);
+		if (this.swim) this.object.add(this.swim.object);
 		city.scene.add(this.object);
 	}
 
@@ -142,11 +187,17 @@ export class Moving {
 
 	/** Brings the mover on by one step, and the camera with them. */
 	step(wish: Wish, dt: number, time: number): Cam {
-		const { city, town, mover } = this;
+		const { city, town, guests } = this;
 		town.air = city.air;
+		town.space.season(city.air.season);
 		town.walls = city.walls;
 		this.now = time;
-		const cam = step(mover, wish, dt, time, town);
+		this.dt = dt;
+		this.rower(false);
+		const cam = guests.step(wish, dt, time);
+		// On the board one's own arms belong to play/surf, which draws them.
+		if (guests.wave?.on || guests.game?.armed) this.body.object.visible = false;
+		else if (!this.swim?.follow(time)) this.body.follow(guests.traveller, time, dt, guests.town);
 		this.record.note(cam, dt);
 		return cam;
 	}
@@ -155,7 +206,11 @@ export class Moving {
 	get lens(): number {
 		const { mover: m, town } = this;
 		if (m.way !== 'foot') return 0.1;
+		// The water is a hand's breadth under the eye: any farther, and one looks through it.
+		if (this.guests.swim?.low(m) || this.guests.wave?.on || this.guests.game?.armed) return 0.06;
 		if (m.view.zoom >= WALK) return 0.3;
+		const { hands } = this.body.doing;
+		if (m.cam.pitch < DOWN || hands.some(({ does }) => does !== 'hang')) return 0.12;
 		return town.space.nearest(m.cam, 0.9, near) || town.space.under(m.cam.x, m.cam.y - 1.7, m.cam.z)
 			? 0.12
 			: 0.3;
@@ -175,23 +230,55 @@ export class Moving {
 		this.held(time);
 		this.seated();
 		this.panes.update(m, this.inside, this.now, city.air, this.town.space);
+		garage.rear.update(m.way === 'wheel' ? m.wheels : null, this.now, this.town.space);
 		this.shade.update(m.way === 'foot' && this.inside ? m.walker : null);
 		city.camera.userData.dry = this.dry;
 		garage.send(2.2 + 1.8 * (1 - city.air.night));
+		const { camera, air } = city;
+		this.guests.update({ time, camera, air });
+		this.swim?.update(time, this.dt);
+		this.body.update({ dt: this.dt, camera, air });
+		this.rower(this.body.object.visible);
+	}
+
+	/** The lake draws somebody at the oars; as long as one's own body sits there, nobody does. */
+	private rower(out: boolean): void {
+		const boating = this.guests.hire?.boating;
+		if (!boating) return;
+		if (out && boating.craft) {
+			this.sat = boating.seated;
+			boating.seated = Math.min(this.sat, 0.79);
+		} else if (this.sat >= 0) {
+			boating.seated = this.sat;
+			this.sat = -1;
+		}
 	}
 
 	/** Metres around the eye where no rain falls and no snow: in a car, under a roof. */
 	private get dry(): number {
 		const { mover: m, town } = this;
 		const { x, y, z } = m.cam;
+		// The far corner of a car is nearly two metres from its driver.
+		const make = m.wheels?.make;
 		if (m.way !== 'foot' && m.way !== 'drone' && this.inside)
-			return m.way === 'ride' ? 4 : MAKES[m.wheels!.make].wheels === 4 ? 1.7 : 0;
-		return m.view.zoom < WALK && town.space.under(x, y - 1.6, z) ? 9 : 0;
+			return m.way === 'ride'
+				? ROOFED.has(m.rider!.ride.kind)
+					? 4
+					: /^(seat|bench)$/.test(m.rider!.ride.kind) && town.space.roofed(x, y - 1.2, z)
+						? 9
+						: 0
+				: make === 'bus'
+					? 3.4
+					: MAKES[make!].wheels === 4
+						? 2.4
+						: 0;
+		return m.view.zoom < WALK && town.space.roofed(x, y - 1.6, z) ? 9 : 0;
 	}
 
-	/** One's own arms from the saddle, the whole rider once the eye is behind; a bus without glass. */
+	/** A bus without glass, a bicycle as it is parked: body/ puts one's own hands on its bars. */
 	private own(s: Stand): string {
-		if (s.kind === 'motorcycle' || (s.kind === 'bus' && !this.inside)) return s.kind;
+		const cycle = s.kind === 'bike' || s.kind === 'cargo';
+		if (s.kind === 'motorcycle' || (this.inside ? cycle : s.kind === 'bus')) return s.kind;
 		return this.inside ? `${s.kind} own` : `${s.kind} ridden`;
 	}
 
@@ -262,9 +349,8 @@ export class Moving {
 		const car = w && make!.wheels === 4 && this.inside;
 		garage.show(HELD.seat, car ? `cockpit ${w.make}` : '');
 		garage.show(HELD.wheel, car ? (w.make === 'bus' ? 'wheel big' : 'wheel') : '');
-		garage.show(HELD.hands, car ? (w.make === 'bus' ? 'hands big' : 'hands') : '');
 		const rides = w?.make === 'motorcycle';
-		garage.show(HELD.rider, rides ? (this.inside ? 'rider own' : 'rider') : '');
+		garage.show(HELD.rider, rides && !this.inside ? 'rider' : '');
 		garage.show(HELD.needle, w && this.inside && (car || rides) ? 'needle' : '');
 		if (w) {
 			frameOf(poseOf(w, pose), -w.dip, at);
@@ -273,7 +359,10 @@ export class Moving {
 			garage.put(HELD.seat, at);
 			garage.put(HELD.needle, this.reading(w).premultiply(at));
 		}
-		this.cars.update(m.way === 'ride' && this.inside ? m.rider : null, this.now);
+		const rider = m.way === 'ride' && this.inside ? m.rider : null;
+		const { town, city } = this;
+		const seen = { camera: city.camera, air: city.air, kerb: town.space, rides: town.rides };
+		this.cars.update(rider, this.now, seen);
 	}
 
 	/** The hand of the speedometer in the frame of what one drives. */
@@ -292,7 +381,7 @@ export class Moving {
 		return hand.premultiply(shifted.makeTranslation(0, 0, HEAD[2]));
 	}
 
-	/** The wheel turns 14 times as far as the road wheels do, and hands follow only a little. */
+	/** The wheel turns 14 times as far as the road wheels do. */
 	private steering(w: Wheels): void {
 		const { garage } = this;
 		const [left, up, ahead] = MAKES[w.make].eye;
@@ -305,7 +394,5 @@ export class Moving {
 			.premultiply(at);
 		const angle = -w.steer * 14;
 		garage.put(HELD.wheel, shifted.makeRotationZ(-angle).premultiply(turned));
-		const held = Math.max(-1.1, Math.min(1.1, angle));
-		garage.put(HELD.hands, shifted.makeRotationZ(-held).premultiply(turned));
 	}
 }

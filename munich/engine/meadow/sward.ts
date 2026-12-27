@@ -2,6 +2,7 @@
 // asked by every blade at its root and by every point of the ground, so near and far agree.
 import { Vector3, Vector4 } from 'three';
 import type { Air } from '../part';
+import { APART_GLSL } from './apart';
 import { KINDS } from './contract';
 import { frostOf, YEAR } from './seasons';
 
@@ -50,6 +51,7 @@ struct Sward {
 #ifndef PATCH
 	#define PATCH(at) texture2D(uPatches, at)
 #endif
+${APART_GLSL}
 Sward swardAt(vec2 p, Green g) {
 	Sward s;
 	vec4 broad = PATCH(p / 173.0);
@@ -68,7 +70,7 @@ Sward swardAt(vec2 p, Green g) {
 	s.tuft = small.a * mix(0.55, 1.0, max(g.kind.z, g.kind.x)) * (1.0 - g.wear);
 	float lumps = mid.g * 0.6 + small.r * 0.4;
 	// Grass grows in bunches a hand wide, each a little higher or lower than the next.
-	vec4 hand = PATCH(mat2(0.96, 0.28, -0.28, 0.96) * p / 1.9);
+	vec4 hand = patchApart(mat2(0.96, 0.28, -0.28, 0.96) * p, 1.9);
 	s.tall *= uYear.y * (1.0 + uneven * (lumps - 0.5) * 1.5 + uneven * s.tuft * 1.4) * (1.0 + 0.35 * g.damp)
 		* (0.62 + 0.76 * hand.g);
 	s.tall *= mix(1.0, 0.3, smoothstep(0.08, 0.55, g.wear));
@@ -105,7 +107,7 @@ Sward swardAt(vec2 p, Green g) {
 	// Grass gives way in tufts, not evenly: first where it stood thin.
 	float hold = hand.g * 0.4 + small.b * 0.2 + small.r * 0.25 + mid.b * 0.15;
 	s.cover = 1.0 - smoothstep(-0.13, 0.13, g.wear - 0.32 - 0.5 * hold);
-	s.cover *= 1.0 - 0.75 * smoothstep(0.35, 0.95, g.shade + 0.35 * (hold - 0.5));
+	s.cover *= 1.0 - 0.55 * smoothstep(0.35, 0.95, g.shade + 0.35 * (hold - 0.5));
 	// The border is no line: it frays by a hand's breadth.
 	s.cover *= smoothstep(-0.03, 0.16, g.edge + (hold - 0.5) * 0.22);
 	return s;
@@ -127,8 +129,11 @@ void bloomAt(vec2 p, Green g, Sward s, out vec4 wild, out vec4 others) {
 	others.z = uYear.w * 300.0 * (0.03 + 2.3 * g.shade + 0.08 * smoothstep(0.6, 1.0, b.r));
 	others.w = 5.0 * g.damp * open_ * (1.0 - g.kind.z) * smoothstep(0.3, 0.8, a.r);
 }
-/** Snow lies as deep as this many metres; from a hand's breadth on, no lawn shows any more. */
+/** Snow lies as deep as this many metres; from a hand's breadth on, no lawn shows any more. Thin snow
+ * stays in broad places and frays into single blades, and has no size of patch that comes back. */
 float snowDeep(vec2 p) {
-	return max(uSnow * 0.17 - 0.012 - 0.055 * PATCH(p / 13.0).g * (1.0 - uSnow), 0.0);
+	float gone = PATCH(p / 47.0).g * 0.32 + PATCH(mat2(0.8, 0.6, -0.6, 0.8) * p / 11.0).g * 0.3
+		+ PATCH(mat2(0.6, -0.8, 0.8, 0.6) * p / 2.7).g * 0.22 + PATCH(p / 0.61).b * 0.16;
+	return max(uSnow * 0.17 - 0.012 - 0.055 * gone * (1.0 - uSnow), 0.0);
 }
 `;

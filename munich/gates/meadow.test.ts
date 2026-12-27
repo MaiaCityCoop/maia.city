@@ -2,13 +2,14 @@
 // meadow reflects by measurement, how many blades a frame may cost, and that the question about
 // the ground is answered the same however one has walked there.
 import { expect, test } from 'bun:test';
-import { PerspectiveCamera } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { CORE, type Pt } from '../city/geo';
 import { BENCHES, BUILDINGS, GARDEN, MEADOWS } from '../engine/lake/place';
 import { FIELD } from '../engine/ground/kinds';
 import { joints } from '../engine/meadow/blades';
 import { groundGreen } from '../engine/meadow/city';
 import { bare, type Green, type GreenAt, KINDS, REACH } from '../engine/meadow/contract';
+import { Field } from '../engine/meadow/field';
 import { withMap } from '../engine/meadow/lake';
 import { layer, scatter, underSky } from '../engine/meadow/light';
 import { patches, SIDE } from '../engine/meadow/noise';
@@ -161,6 +162,20 @@ test('the window on the ground tells the same after any walk', () => {
 	const told = straight.at(x + 5, z - 4);
 	const truth = hills(x + 5, z - 4, {} as Green);
 	expect(told).toBeCloseTo(Math.max(-REACH, Math.min(REACH, truth.edge)), 0);
+});
+
+test('a film that cuts to the next meadow finds its grass there in the first picture', () => {
+	const cut = new Field(hills, () => 1);
+	cut.update(new Vector3(0, 2, 0), 0);
+	cut.update(new Vector3(99, 2, 40), 0);
+	const straight = new Field(hills, () => 1);
+	straight.update(new Vector3(99, 2, 40), 0);
+	for (const [x, z] of [
+		[99, 40],
+		[150, 80],
+		[60, -10]
+	] as const)
+		expect(cut.edge(x, z)).toBe(straight.edge(x, z));
 });
 
 test('the patches of a lawn are spread evenly and fit themselves at the border', () => {

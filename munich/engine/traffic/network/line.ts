@@ -1,7 +1,7 @@
 // Small sums on polylines in the ground plane, shared by the road graph and the tram tracks.
 import type { Pt } from '../../../city/geo';
 
-export const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const dist = (a: Pt, b: Pt) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2);
 
 export function lengthOf(line: readonly Pt[]): number {
 	let sum = 0;
@@ -92,20 +92,24 @@ export const turn = (a: Pt, b: Pt) =>
 
 /** Distance from a point to a line, and how far along the line that is. */
 export function nearest(line: readonly Pt[], p: Pt): { d: number; at: number } {
-	let best = { d: Infinity, at: 0 };
-	let start = 0;
+	let [best, at, start] = [Infinity, 0, 0];
 	for (let i = 1; i < line.length; i++) {
-		const a = line[i - 1]!;
-		const b = line[i]!;
-		const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+		const [ax, az] = line[i - 1]!;
+		const [bx, bz] = line[i]!;
+		const dx = bx - ax;
+		const dz = bz - az;
 		const l2 = dx * dx + dz * dz || 1e-9;
-		const t = Math.min(Math.max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2, 0), 1);
-		const d = Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t);
+		const t = Math.min(Math.max(((p[0] - ax) * dx + (p[1] - az) * dz) / l2, 0), 1);
+		const x = p[0] - ax - dx * t;
+		const z = p[1] - az - dz * t;
 		const l = Math.sqrt(l2);
-		if (d < best.d) best = { d, at: start + l * t };
+		if (x * x + z * z < best) {
+			best = x * x + z * z;
+			at = start + l * t;
+		}
 		start += l;
 	}
-	return best;
+	return { d: Math.sqrt(best), at };
 }
 
 /** A curve from one place and direction to another, as a car swings through a junction. */

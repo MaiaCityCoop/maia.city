@@ -42,7 +42,8 @@ export const compose = () =>
 			// Hidden sky is not black: the walls that hide it send the sun's light on (sky/walls.ts).
 			vec3 around = mix(uWalls, vec3(1.0), seen.x) * seen.y;
 			vec3 light = lit.rgb * mix(around, vec3(mix(1.0, seen.y, 0.33)), lit.a);
-			gl_FragColor = vec4(light * (1.0 - mirror.a) + mirror.rgb, 1.0);
+			// The share goes along: the lamps' light step asks what the shade has dimmed (people/lamplight.ts).
+			gl_FragColor = vec4(light * (1.0 - mirror.a) + mirror.rgb, lit.a);
 		}`,
 		{
 			tLit: { value: null },

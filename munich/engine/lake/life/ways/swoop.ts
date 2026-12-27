@@ -1,7 +1,9 @@
 // Swallows over the water: a closed curve woven from a few waves, each with a whole number of
 // turns in the loop, low over the lake with a dip to drink now and then. Every bird has its own.
+import type { Aloft } from '../../../mould/aloft';
 import { chance } from '../../../people/random';
 import { actNumber } from '../birds/acts';
+import { clearOf } from './crowns';
 import { LOOP, PER_SAMPLE, SAMPLES, type Track } from './track';
 
 /** Metres a second it flies on the whole; bends are a little slower. */
@@ -20,7 +22,8 @@ export type Swoop = {
 export function swoop(
 	{ at: [cx, cz], wide, deep, seed }: Swoop,
 	level: number,
-	toBank: (x: number, z: number) => number
+	toBank: (x: number, z: number) => number,
+	crowns?: Aloft
 ): Track {
 	const r = (n: number) => chance(seed, n);
 	// Slow waves carry it about, quick ones make it hunt.
@@ -64,6 +67,7 @@ export function swoop(
 			i * PER_SAMPLE
 		);
 	}
+	if (crowns) clearOf(at, crowns, [cx, cz]);
 	for (let i = 0; i < SAMPLES; i++) {
 		const k = i * PER_SAMPLE;
 		const [a, b] = [((i + SAMPLES - 1) % SAMPLES) * PER_SAMPLE, ((i + 1) % SAMPLES) * PER_SAMPLE];

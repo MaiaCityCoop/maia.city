@@ -1,5 +1,5 @@
 // Small pictures of people for everyone who is too far away to be a body. They are taken at the
-// start with the same models and poses: sixteen kinds of people, from eight sides and two heights,
+// start with the same models and poses: twenty kinds of people, from eight sides and two heights,
 // in four moments of their stride. A picture holds no colours but which cloth is where, and the
 // direction it faces, so each person still wears their own clothes and stands in the city's light.
 import {
@@ -17,11 +17,13 @@ import {
 	type WebGLRenderer,
 	WebGLRenderTarget
 } from 'three';
-import { ORDINARY } from './build';
+import { carry } from '../render/carry';
+import { HEAVIER, MEAN_WEIGHT, ORDINARY, packed } from './build';
 import { CHUNK_HEAD, ChunkMesh } from './chunks';
 import { type Library, table } from './library';
 import { clip, hold } from './motion/clips';
 import { PEOPLE_ROW, PER_PERSON, PERSON_VERTEX } from './people-glsl';
+import { isMeasured } from './measured';
 import type { Wardrobe } from './wardrobe';
 
 type Sitter = {
@@ -30,6 +32,9 @@ type Sitter = {
 	right?: string;
 	left?: string;
 	umbrella?: boolean;
+	/** Cut for a woman, where the wardrobe has such a cut. */
+	woman?: boolean;
+	child?: boolean;
 };
 const body = (cut: string, legs: string, arms: string, hair: string) => [
 	cut,
@@ -40,11 +45,11 @@ const body = (cut: string, legs: string, arms: string, hair: string) => [
 ];
 const KINDS: Record<string, Sitter> = {
 	jacket: { doing: 'walk1', pieces: body('jacket', 'trousers', 'long', 'short') },
-	coat: { doing: 'walk1', pieces: body('coat', 'trousers', 'long', 'long') },
+	coat: { doing: 'walk1', pieces: body('coat', 'trousers', 'long', 'long'), woman: true },
 	puffer: { doing: 'walk1', pieces: body('puffer', 'trousers', 'thick', 'short') },
-	shirt: { doing: 'walk1', pieces: body('shirt', 'trousers', 'short', 'long') },
+	shirt: { doing: 'walk1', pieces: body('shirt', 'trousers', 'short', 'long'), woman: true },
 	shorts: { doing: 'walk1', pieces: body('shirt', 'shorts', 'short', 'short') },
-	dress: { doing: 'walk1', pieces: body('dress', 'bare', 'short', 'long') },
+	dress: { doing: 'walk1', pieces: body('dress', 'bare', 'short', 'long'), woman: true },
 	rainy: {
 		doing: 'walk1',
 		pieces: [...body('jacket', 'trousers', 'long', 'short'), 'umbrella'],
@@ -53,17 +58,19 @@ const KINDS: Record<string, Sitter> = {
 	rainyStill: {
 		doing: 'stand',
 		pieces: [...body('coat', 'trousers', 'long', 'long'), 'umbrella'],
-		umbrella: true
+		umbrella: true,
+		woman: true
 	},
 	talkWarm: { doing: 'talk', pieces: body('jacket', 'trousers', 'long', 'short') },
-	talkLight: { doing: 'talk', pieces: body('shirt', 'trousers', 'short', 'long') },
+	talkLight: { doing: 'talk', pieces: body('shirt', 'trousers', 'short', 'long'), woman: true },
 	sitWarm: { doing: 'dine', pieces: body('jacket', 'trousers', 'long', 'short') },
-	sitLight: { doing: 'dine', pieces: body('shirt', 'trousers', 'short', 'long') },
+	sitLight: { doing: 'dine', pieces: body('shirt', 'trousers', 'short', 'long'), woman: true },
 	pram: {
 		doing: 'walk1',
 		pieces: [...body('jacket', 'trousers', 'long', 'long'), 'pram'],
 		right: 'push',
-		left: 'push'
+		left: 'push',
+		woman: true
 	},
 	wheelchair: {
 		doing: 'sit',
@@ -71,7 +78,17 @@ const KINDS: Record<string, Sitter> = {
 		right: 'wheels',
 		left: 'wheels'
 	},
-	dog: { doing: 'dogWalk', pieces: ['dog'] }
+	dog: { doing: 'dogWalk', pieces: ['dog'] },
+	// Added later, so that nobody's number changed: the other sex in the commonest clothes, and children.
+	shirtMan: { doing: 'walk1', pieces: body('shirt', 'trousers', 'short', 'short') },
+	jacketWoman: {
+		doing: 'walk1',
+		pieces: body('jacket', 'trousers', 'long', 'long'),
+		woman: true
+	},
+	shortsWoman: { doing: 'walk1', pieces: body('shirt', 'shorts', 'short', 'long'), woman: true },
+	child: { doing: 'walk1', pieces: body('shirt', 'trousers', 'long', 'short'), child: true },
+	talkLightMan: { doing: 'talk', pieces: body('shirt', 'trousers', 'short', 'short') }
 };
 export const PICTURES = Object.keys(KINDS);
 export const pictureNumber = (name: string) => Math.max(PICTURES.indexOf(name), 0);
@@ -79,7 +96,9 @@ export const pictureNumber = (name: string) => Math.max(PICTURES.indexOf(name), 
 const [SIDES, MOMENTS, HEIGHTS] = [8, 4, 2];
 const EACH = SIDES * MOMENTS * HEIGHTS;
 const COLS = 32;
-const ROWS = 32;
+const ROWS = 40;
+/** Those that walk: their second half stride is the first one mirrored. */
+const WALKS = PICTURES.flatMap((name, i) => (KINDS[name]!.doing.startsWith('walk') ? [i] : []));
 /** A picture is this many metres, centred this high over the feet and this far ahead. */
 const WIDE = 1.5;
 const TALL = 2.25;
@@ -95,12 +114,13 @@ const float MIDDLE = ${MIDDLE};
 const float LOOKDOWN = ${((LOW + HIGH) / 2).toFixed(3)};
 /** The pram's picture is taken further ahead, or it would be cut off. */
 float aheadOf(int kind) { return kind == ${PICTURES.indexOf('pram')} ? 0.42 : 0.0; }
+bool walks(int kind) { return ${WALKS.map((i) => `kind == ${i}`).join(' || ')}; }
 /** Column and row of a picture; the second half of a stride is the first one mirrored. */
 vec2 cellOf(int kind, float around, float phase, bool above, out bool mirrored) {
 	float turn = around / 6.28318531 * ${SIDES}.0;
-	mirrored = kind < 7 && fract(phase) >= 0.5;
+	mirrored = walks(kind) && fract(phase) >= 0.5;
 	int side = int(mod(floor((mirrored ? -turn : turn) + 0.5), ${SIDES}.0));
-	int moment = kind < 7 ? int(fract(phase * 2.0) * ${MOMENTS}.0) : int(fract(phase) * ${MOMENTS}.0);
+	int moment = walks(kind) ? int(fract(phase * 2.0) * ${MOMENTS}.0) : int(fract(phase) * ${MOMENTS}.0);
 	int n = kind * ${EACH} + (above ? ${SIDES * MOMENTS} : 0) + moment * ${SIDES} + side;
 	return vec2(float(n % ${COLS}), float(n / ${COLS}));
 }`;
@@ -154,13 +174,19 @@ void main() {
 	facing = vec4(n * 0.5 + 0.5, vAccent);
 }`;
 
+/** Who sits for them weighs what most people do; far.ts makes each one broader or slimmer. */
+const MEAN = () =>
+	isMeasured()
+		? packed(1 + HEAVIER * MEAN_WEIGHT, { shoulders: -1, belly: 1, stoop: 1, clear: 1 })
+		: ORDINARY;
+
 /** One row per picture in a table shaped like the people's. */
 function sitters(): Float32Array {
 	const count = PICTURES.length * EACH;
 	const width = PEOPLE_ROW * PER_PERSON;
 	const rows = new Float32Array(width * Math.ceil(count / PEOPLE_ROW) * 4);
 	for (let i = 0; i < count; i++) {
-		const { doing, right, left, umbrella } = KINDS[PICTURES[Math.floor(i / EACH)]!]!;
+		const { doing, right, left, umbrella, child } = KINDS[PICTURES[Math.floor(i / EACH)]!]!;
 		const side = i % SIDES;
 		const moment = Math.floor(i / SIDES) % MOMENTS;
 		const above = Math.floor(i / (SIDES * MOMENTS)) % HEIGHTS;
@@ -171,7 +197,7 @@ function sitters(): Float32Array {
 		const arms = (right ? hold(right) + 1 : 0) + (left ? hold(left) + 1 : 0) * 16;
 		rows.set([0, 0, clip(doing), arms], at + 4);
 		rows.set([1, 0, 0, 9], at + 8);
-		rows.set([phase, ORDINARY, 1, umbrella ? 1 : 0], at + 20);
+		rows.set([phase, MEAN(), child ? 1.24 : 1, umbrella ? 1 : 0], at + 20);
 	}
 	return rows;
 }
@@ -194,7 +220,7 @@ export function takePictures(
 	library: Library,
 	wardrobe: Wardrobe,
 	uniforms: Record<string, IUniform>,
-	size = 32
+	size = carry.person
 ): WebGLRenderTarget {
 	const out = target(COLS * size, ROWS * size * (TALL / WIDE));
 	const people = table(
@@ -214,8 +240,10 @@ export function takePictures(
 	mesh.begin();
 	PICTURES.forEach((name, k) => {
 		for (let i = 0; i < EACH; i++)
-			for (const piece of KINDS[name]!.pieces)
-				mesh.put(k * EACH + i, library.pieces[wardrobe.id(piece) + 1]!);
+			for (const piece of KINDS[name]!.pieces) {
+				const id = KINDS[name]!.woman ? wardrobe.womans(piece) : wardrobe.id(piece);
+				mesh.put(k * EACH + i, library.pieces[id + 1]!);
+			}
 	});
 	mesh.end();
 	const scene = new Scene();

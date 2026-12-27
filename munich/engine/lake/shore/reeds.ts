@@ -47,16 +47,19 @@ function ribbon(
 	}
 }
 
-export function reed(seed: number): BufferGeometry {
+/** One clump. From twenty metres on half the ribbons, twice as wide, are the same clump. */
+export function reed(seed: number, fine = true): BufferGeometry {
 	const out = { at: [], normal: [], kind: [], index: [] } as Parameters<typeof ribbon>[0];
 	let n = 0;
 	const dice = () => chance(seed + 11, ++n);
+	const more = fine ? 1 : 1.7;
 	for (let i = 0; i < 15; i++) {
 		const [turn, off] = [dice() * 6.283, 0.34 * Math.sqrt(dice())];
 		const foot: Pt = [Math.cos(turn) * off, Math.sin(turn) * off];
 		const tall = 1.25 + dice() * 0.75;
 		const lean = dice() * 0.12;
-		ribbon(out, foot, { turn, lean, bend: 0.12, long: tall, wide: 0.0035, base: -0.5 }, 0, 3);
+		const stem = { turn, lean, bend: 0.12, long: tall, wide: 0.0035 * more, base: -0.5 };
+		ribbon(out, foot, stem, 0, fine ? 3 : 1);
 		const leaves = 4 + Math.floor(dice() * 3);
 		for (let k = 0; k < leaves; k++) {
 			const up = 0.16 + (0.78 * (k + dice() * 0.5)) / leaves;
@@ -66,12 +69,10 @@ export function reed(seed: number): BufferGeometry {
 			];
 			const side = turn + k * 2.6 + dice();
 			const way = { turn: side, lean: 0.3 + dice() * 0.35, bend: 0.9 + dice() * 1.1 };
-			ribbon(
-				out,
-				at,
-				{ ...way, long: 0.36 + dice() * 0.32, wide: 0.007 + dice() * 0.004, base: tall * up - 0.5 },
-				1
-			);
+			const long = 0.36 + dice() * 0.32;
+			const wide = (0.007 + dice() * 0.004) * more;
+			if (fine || (i + k) % 2)
+				ribbon(out, at, { ...way, long, wide, base: tall * up - 0.5 }, 1, fine ? 5 : 2);
 		}
 		if (dice() < 0.3) {
 			const tip: Pt = [
@@ -79,7 +80,7 @@ export function reed(seed: number): BufferGeometry {
 				foot[1] + Math.sin(turn) * tall * 0.13
 			];
 			const way = { turn, lean: 0.15 + dice() * 0.2, bend: 0.9, long: 0.2, wide: 0.012 };
-			ribbon(out, tip, { ...way, base: tall - 0.52 }, 2, 3);
+			ribbon(out, tip, { ...way, base: tall - 0.52 }, 2, fine ? 3 : 1);
 		}
 	}
 	const geometry = new BufferGeometry();

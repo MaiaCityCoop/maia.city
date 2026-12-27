@@ -1,9 +1,11 @@
 // The one full-screen triangle every step draws with, and the short way to write such a step.
 import {
+	type BufferGeometry,
 	FloatType,
 	HalfFloatType,
 	type IUniform,
 	LinearFilter,
+	type Mesh,
 	type RenderTargetOptions,
 	ShaderMaterial,
 	type WebGLRenderer,
@@ -25,13 +27,16 @@ export const picture = (options: RenderTargetOptions = {}) =>
 export const exact = (renderer: WebGLRenderer) =>
 	renderer.extensions.has('EXT_color_buffer_float') ? FloatType : HalfFloatType;
 
-export const step = (
+/** Steps nobody has compiled yet: whoever has time before they are seen does it (ahead.ts). */
+export const written = new Set<ShaderMaterial>();
+
+export function step(
 	fragmentShader: string,
 	uniforms: Record<string, IUniform>,
 	defines: Record<string, number> = {},
 	vertexShader = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
-) =>
-	new ShaderMaterial({
+): ShaderMaterial {
+	const material = new ShaderMaterial({
 		uniforms,
 		defines,
 		vertexShader,
@@ -40,8 +45,13 @@ export const step = (
 		depthWrite: false,
 		toneMapped: false
 	});
+	written.add(material);
+	return material;
+}
 
 const quad = new FullScreenQuad();
+/** The mesh every step is painted with. */
+export const sheet = (quad as unknown as { _mesh: Mesh<BufferGeometry, ShaderMaterial> })._mesh;
 
 export function paint(
 	renderer: WebGLRenderer,

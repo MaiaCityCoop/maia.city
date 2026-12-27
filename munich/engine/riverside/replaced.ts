@@ -29,7 +29,10 @@ export const BODIES: Record<string, readonly Body[]> = {
 		[587, 835, 116],
 		[539, 845, 791],
 		[479, 843, 140],
-		[408, 898, 358]
+		[408, 898, 358],
+		// Two sheds on the quay that are gone: in May 2025 steps and a lawn lie in their place.
+		[360, 935, 271],
+		[388, 939, 299]
 	],
 	'Müllersches Volksbad': [
 		[962, 590, 6],

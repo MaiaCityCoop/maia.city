@@ -25,8 +25,8 @@ export const LANES: string[][] = [
 	['test:bundle'],
 	// The repo's metric checks (scripts/checks.ts), each against its rule.
 	['checks'],
-	// The 3D city's own gates: true map, true sun, whole roofs, a film that can be read.
-	['munich:gates']
+	// The 3D city's types; its gates have runners of their own (job `city` in ci.yml).
+	['munich:types']
 ];
 
 // Only the bundle smoke test invokes Node. Check its runtime on PATH, not Bun's.

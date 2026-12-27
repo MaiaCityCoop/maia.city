@@ -15,6 +15,7 @@ import {
 	PlaneGeometry,
 	Sphere,
 	Vector3,
+	Vector4,
 	type Material
 } from 'three';
 import type { Season } from '../../film/types';
@@ -22,7 +23,7 @@ import type { Frame, Quality } from '../part';
 import { Cells } from './cells';
 import { farDepth, farMaterial } from './far';
 import type { Model } from './model';
-import { plants, treeDepth, treeMaterial } from './shade';
+import { plants, type Reach, treeDepth, treeMaterial } from './shade';
 import { chance } from './species';
 
 /** One tree as the drawing needs it. */
@@ -68,6 +69,7 @@ function levelOf(
 	geometry.setAttribute('iPlace', new InterleavedBufferAttribute(buffer, 4, 0));
 	geometry.setAttribute('iShape', new InterleavedBufferAttribute(buffer, 4, 4));
 	geometry.setAttribute('iHue', new InterleavedBufferAttribute(buffer, 3, 8));
+	geometry.setAttribute('iTall', new InterleavedBufferAttribute(buffer, 1, 11));
 	const range = near ? model.near : model.far;
 	geometry.setDrawRange(range.start, range.count);
 	geometry.instanceCount = 0;
@@ -80,14 +82,15 @@ function levelOf(
 	return { mesh, buffer, seen: 0, all: 0 };
 }
 
-/** The attributes both levels of a model share. */
+/** The attributes both levels of a model share. Every season dresses leaves and tints again, so those
+ * two say that they change: what stands still lets go of its numbers (render/once.ts). */
 export function attributesOf({ arrays: a, index }: Model): BufferAttribute[] {
 	return [
 		new BufferAttribute(a.position, 3),
 		new BufferAttribute(a.hub, 3),
 		new BufferAttribute(a.normal, 4, true),
-		new BufferAttribute(a.leaf, 3),
-		new BufferAttribute(a.tint, 4, true),
+		new BufferAttribute(a.leaf, 3).setUsage(DynamicDrawUsage),
+		new BufferAttribute(a.tint, 4, true).setUsage(DynamicDrawUsage),
 		new BufferAttribute(a.sway, 4, true),
 		new BufferAttribute(index, 1)
 	];
@@ -95,14 +98,17 @@ export function attributesOf({ arrays: a, index }: Model): BufferAttribute[] {
 
 export class Stand {
 	readonly group = new Group();
+	/** How far its living trees go. Another stand with fewer trees around the viewer goes farther. */
+	readonly reach = new Vector4(20, 45, 110, 130);
+	private own: Reach = { uOwn: { value: this.reach } };
 	private near: Level[];
 	private far: Level[];
-	private material = treeMaterial();
-	private depth = treeDepth();
+	private material = treeMaterial(this.own);
+	private depth = treeDepth(this.own);
 	readonly cells: Cells;
 	/** The cards' own copies of the hues, with the trees they belong to. */
 	private hues: { list: number[]; hue: InstancedBufferAttribute }[] = [];
-	/** x, y, z, turn, sx, sy, luck, radius, hue: what an instance needs, ready to copy. */
+	/** x, y, z, turn, sx, sy, luck, radius, hue, tall: what an instance needs, ready to copy. */
 	private words: Float32Array;
 	private hits = new Uint32Array(12_000);
 	private range = new Float32Array(12_000);
@@ -125,7 +131,7 @@ export class Stand {
 		this.words = new Float32Array(trees.length * WORDS);
 		this.cells = new Cells(trees, CELL);
 		this.season('summer');
-		if (cards) this.group.add(...quarters(trees, this.words, this.hues));
+		if (cards) this.group.add(...quarters(trees, this.words, this.hues, this.own));
 	}
 
 	/** In the shadow pass a near tree is its far model, and trees behind the viewer count too. */
@@ -156,7 +162,8 @@ export class Stand {
 				[
 					bright * (1 + (a - 0.5) * wide * 2),
 					bright * (1 + (b - 0.5) * wide),
-					bright * (1 - a * wide)
+					bright * (1 - a * wide),
+					t.tall
 				],
 				i * WORDS + 8
 			);
@@ -196,7 +203,7 @@ export class Stand {
 		const most = MOST[frame.quality];
 		const near = Math.min(this.radiusFor(most.near), NEAR);
 		const far = Math.max(this.radiusFor(most.far), near * 1.35);
-		plants.uReach.value.set(near * 0.45, near, far * 0.84, far).divideScalar(lens);
+		this.reach.set(near * 0.45, near, far * 0.9, far).divideScalar(lens);
 		for (const level of this.near) level.all = level.seen = 0;
 		for (const level of this.far) level.all = level.seen = 0;
 		for (let k = 0; k < n; k++) if (this.range[k]! < far) this.place(k, near, true);
@@ -252,7 +259,8 @@ const QUARTER = 1408;
 function quarters(
 	trees: Standing[],
 	words: Float32Array,
-	hues: { list: number[]; hue: InstancedBufferAttribute }[]
+	hues: { list: number[]; hue: InstancedBufferAttribute }[],
+	own: Reach
 ): Mesh[] {
 	const squares = new Map<string, number[]>();
 	trees.forEach((t, i) => {
@@ -261,8 +269,8 @@ function quarters(
 		if (square) square.push(i);
 		else squares.set(key, [i]);
 	});
-	const material = farMaterial();
-	const depth = farDepth();
+	const material = farMaterial(own);
+	const depth = farDepth(own);
 	const plane = new PlaneGeometry(2, 2);
 	return [...squares.values()].map((list) => {
 		const geometry = new InstancedBufferGeometry();
@@ -275,7 +283,7 @@ function quarters(
 		list.forEach((i, k) => {
 			const t = trees[i]!;
 			place!.set(words.subarray(i * WORDS, i * WORDS + 4), k * 4);
-			box!.set([t.tall / 2, t.wide / 2, t.model, 0], k * 4);
+			box!.set([t.tall / 2, t.wide / 2, t.model, words[i * WORDS + 6]!], k * 4);
 			own!.set(words.subarray(i * WORDS + 8, i * WORDS + 11), k * 3);
 			spots.push(new Vector3(t.x, t.y + t.tall / 2, t.z));
 		});

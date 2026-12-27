@@ -64,6 +64,11 @@ if (skin == ${at('flowers')}) {
 	second *= mix(0.35, 1.0, uBloom);
 }
 diffuseColor.rgb = mix(first, uSecond[skin], second) * texel.r * 2.0;
+// A roof sees only the sky; a camera set to daylight takes its blue out (facades/glsl/roofing.ts).
+if (normalize(vUpward).y > 0.2) {
+	if (skin == ${at('tiles')}) diffuseColor.rgb *= vec3(1.0, 1.04, 0.74);
+	if (skin == ${at('copper')}) diffuseColor.rgb *= vec3(1.22, 1.02, 0.78);
+}
 // Rain and soot run down a wall in long streaks and gather at large in patches.
 if (!glazed && skin != ${at('clock')}) {
 	float along = vCity.x + vCity.z;

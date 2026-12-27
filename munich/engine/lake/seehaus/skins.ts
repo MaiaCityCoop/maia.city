@@ -59,7 +59,7 @@ const WORN = /* glsl */ `
 `;
 
 /** Table tops and benches. */
-export function boards(colour = 0xcb9058): MeshStandardMaterial {
+export function boards(colour = 0xc79463): MeshStandardMaterial {
 	const m = material('oak', {
 		...{ map: 'uv', colour, rough: 0.58, bumps: 0.7 },
 		weather: {
@@ -195,9 +195,11 @@ export function beer(): MeshStandardMaterial {
 					vec3 far = (vec4(out3, 0.0) * viewMatrix).xyz;
 					vec3 seen = textureCubeUV(envMap, envMapRotation * far, 0.35).rgb * envMapIntensity;
 					float chord = 0.094 * cos(inner);
-					vec3 kept = exp(-vec3(1.6, 10.0, 46.0) * chord);
+					vec3 kept = exp(-vec3(1.9, 9.4, 46.0) * chord);
 					// Bubbles and the foam above keep it from ever being quite clear.
-					totalEmissiveRadiance += seen * kept * 0.46 * vColor.r / 0.5;
+					// Towards its rim a round glass shows what stands beside it: dark.
+					float rim = 1.0 - 0.6 * smoothstep(0.55, 1.0, abs(s));
+					totalEmissiveRadiance += seen * kept * rim * 0.46 * vColor.r / 0.5;
 				}
 				#endif`
 		);
@@ -248,14 +250,16 @@ export function sheets(): MeshStandardMaterial {
 	return m;
 }
 
-/** Windows: the sky by day, warm rooms by night. */
+/** Windows: the sky by day, warm rooms by night; as bright and as warm as a corner's tint says. A
+ * tint with more blue than red is the light of tubes, and those burn all day. */
 export function panes(): MeshStandardMaterial {
 	const m = weathered(new MeshStandardMaterial({ color: 0x15171a, roughness: 0.07 }), {
 		...{ snow: false, soak: 0, film: 0.05 },
 		glow: /* glsl */ `
 			float lamp = 0.35 + 0.65 * cityNoise(vCity.xz * 0.7 + vCity.y);
 			float curtain = 0.55 + 0.45 * smoothstep(0.3, 0.7, cityNoise(vec2((vCity.x + vCity.z) * 4.0, 2.0)));
-			totalEmissiveRadiance += vec3(1.0, 0.6, 0.27) * lamp * curtain * (0.025 + 1.1 * uNight);`
+			totalEmissiveRadiance += vColor.rgb * vec3(1.0, 0.6, 0.27) * lamp * curtain
+				* (0.025 + 0.5 * step(vColor.r * 1.5, vColor.b) + 1.1 * uNight);`
 	});
 	m.vertexColors = true;
 	return m;

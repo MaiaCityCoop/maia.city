@@ -101,6 +101,24 @@ export function openParts(row: Row): [number, number][] {
 	return open;
 }
 
+/** The same without the ring road's viaduct at Candidplatz, the one trunk road two storeys up in
+ * the city: engine/giesing builds it, and on the ground below it run other streets. */
+function grounded(row: Row): [number, number][] {
+	const up = ((row.level_rules as Level[] | null) ?? []).filter((l) => l.value >= 2);
+	if (row.class !== 'trunk' || !up.length) return openParts(row);
+	const [from, to] = up[0]!.between ?? [0, 1];
+	return openParts(row).flatMap(([a, b]): [number, number][] =>
+		b <= from || a >= to
+			? [[a, b]]
+			: (
+					[
+						[a, from],
+						[to, b]
+					] as [number, number][]
+				).filter(([p, q]) => q - p > 0.03)
+	);
+}
+
 type Rule = { access_type: string; when: { heading: string | null } | null };
 const isOneway = (row: Row) =>
 	((row.access_restrictions as Rule[] | null) ?? []).some(
@@ -191,7 +209,7 @@ export function bakeStreets(): { areas: Plan; streets: Street[] } {
 			const paved = pavingOf(row, line, green);
 			if (!paved) continue;
 			const total = lengthOf(line);
-			for (const [from, to] of openParts(row)) {
+			for (const [from, to] of grounded(row)) {
 				const part = from === 0 && to === 1 ? line : slice(line, from, to);
 				const joints = ((row.connectors as Joint[] | null) ?? [])
 					.filter((j) => j.at >= from && j.at <= to)

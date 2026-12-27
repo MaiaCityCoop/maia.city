@@ -1,11 +1,13 @@
 // The street lamps. The map knows some hundreds of them; where it has none for a stretch, the
 // city still has light, so the gaps are filled the way each street is lit in Munich.
+import { CORE } from '../../../city/geo';
 import type { HeightAt } from '../../../city/height';
 import { type Walls, within } from '../../../city/outlines';
 import { type Thing, type ThingKind, thing } from '../catalog';
 import type { Floor } from '../floor';
 import { chanceAt } from '../random';
 import { drives, isBig, type Spot, type Street } from '../streets';
+import type { Entry } from '../../yards/entry';
 import { footing, headingOf, outlook, rightOf } from './kerbside';
 
 /** Inside the lost city wall: between Stachus, Odeonsplatz, Isartor and Sendlinger Tor. */
@@ -28,10 +30,11 @@ const oldTown = (x: number, z: number) => within(OLD_TOWN, x, z);
 const SHOPS = /^(Kaufinger|Neuhauser|Wein|Diener|Sendlinger Str|Rosen|Karlsplatz|Theatiner)/;
 
 /** Lamps closer than this to another light nothing more. */
-const GAP = { big: 27, small: 24 } as const;
+const GAP = { big: 27, small: 24, square: 17 } as const;
 const WIRE_HEIGHT = 6.7;
 
-type Near = { street: Street; far: number; dx: number; dz: number };
+/** The nearest point of a street, how far it is, and which way the street runs there. */
+type Near = { street: Street; x: number; z: number; far: number; dx: number; dz: number };
 
 /** Streets by the squares they pass, so that each lamp finds its own quickly. */
 class Nearby {
@@ -66,8 +69,10 @@ class Nearby {
 					const [ex, ez] = [bx - ax, bz - az];
 					const size = Math.hypot(ex, ez) || 1;
 					const t = Math.min(Math.max(((x - ax) * ex + (z - az) * ez) / (size * size), 0), 1);
-					const far = Math.hypot(ax + ex * t - x, az + ez * t - z);
-					if (!best || far < best.far) best = { street, far, dx: ex / size, dz: ez / size };
+					const [px, pz] = [ax + ex * t, az + ez * t];
+					const far = Math.hypot(px - x, pz - z);
+					if (!best || far < best.far)
+						best = { street, x: px, z: pz, far, dx: ex / size, dz: ez / size };
 				}
 		return best;
 	}
@@ -79,14 +84,15 @@ export function placeLamps(
 	spots: Spot[],
 	streets: Street[],
 	floor: Floor,
-	{ walls, height }: { walls: Walls; height: HeightAt }
+	{ walls, height, entry }: { walls: Walls; height: HeightAt; entry?: Entry }
 ): Lamps {
 	const near = new Nearby(streets.filter((s) => s.kind !== 'steps' && !s.kind.startsWith('rail')));
-	const work = new Work(floor, walls, height, near);
+	const work = new Work(floor, walls, height, near, entry);
 	for (const s of spots) if (s.kind === 'lamp') work.put(s.x, s.z, true);
 	const mapped = work.lamps.length;
 	const order = [...streets].sort((a, b) => Number(isBig(b)) - Number(isBig(a)));
 	for (const s of order) if (drives(s) || s.kind === 'pedestrian') work.fill(s);
+	work.squares();
 	return { things: work.things, mapped };
 }
 
@@ -99,7 +105,9 @@ class Work {
 		private floor: Floor,
 		private walls: Walls,
 		private height: HeightAt,
-		private near: Nearby
+		private near: Nearby,
+		/** Before a gateway no lamp is guessed. */
+		private entry: Entry = () => false
 	) {}
 
 	private lonely(x: number, z: number, gap: number): boolean {
@@ -128,7 +136,7 @@ class Work {
 		if (near && !isBig(near.street) && near.street.width < 9 && this.hang(x, z, near, extra))
 			return true;
 		const at = footing(this.floor, x, z, 0.3) ?? (mapped ? this.squeeze(x, z) : null);
-		if (!at && !mapped) return false;
+		if (!mapped && (!at || this.entry(...at))) return false;
 		const [px, pz] = at ?? [x, z];
 		const kind = this.kindFor(px, pz, near);
 		this.floor.take(px, pz, 0.5);
@@ -176,6 +184,24 @@ class Work {
 		this.add(thing('hung', mx, mz, { y: WIRE_HEIGHT, heading, extra }));
 		this.things.push(thing('wire', mx, mz, { y: WIRE_HEIGHT, heading, long: a + b + 0.3 }));
 		return true;
+	}
+
+	/** A street's own lamps stop short of the middle of a wide square, so what is still dark there
+	 * gets rows of its own. A yard behind the houses stays dark. */
+	squares(): void {
+		for (let x = CORE.minX + 6; x < CORE.maxX; x += 6)
+			for (let z = CORE.minZ + 6; z < CORE.maxZ; z += 6)
+				if (this.lonely(x, z, GAP.square) && this.floor.room(x, z, 1.5) && this.open(x, z))
+					this.put(x, z, false);
+	}
+
+	/** Whether nothing stands between this place and the street it belongs to. */
+	private open(x: number, z: number): boolean {
+		const near = this.near.find(x, z);
+		if (!near || !oldTown(x, z)) return false;
+		const [dx, dz] = [(near.x - x) / (near.far || 1), (near.z - z) / (near.far || 1)];
+		const clear = (px: number, pz: number) => !this.floor.wall(px, pz);
+		return this.floor.march(x, z, dx, dz, near.far, clear) >= near.far;
 	}
 
 	/** Goes along a street and lights every stretch that is still dark. */

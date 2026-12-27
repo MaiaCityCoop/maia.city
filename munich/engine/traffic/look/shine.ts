@@ -1,7 +1,9 @@
 // What a vehicle does to the light around it: the soft dark patch underneath, the beam on the road
 // ahead, and the lamps themselves, which must still be seen from a tower. One call each.
 import {
-	AdditiveBlending,
+	CustomBlending,
+	OneFactor,
+	ZeroFactor,
 	BufferAttribute,
 	DoubleSide,
 	DynamicDrawUsage,
@@ -14,6 +16,7 @@ import {
 	ShaderMaterial
 } from 'three';
 import { shared } from '../../surface';
+import { STANDS } from '../sim/kinds';
 import { LAMP } from './material';
 
 /** Numbers per vehicle: place and lamps; direction and length; width, lamp heights and spread. */
@@ -37,21 +40,29 @@ const shade = () =>
 	new ShaderMaterial({
 		uniforms: { uGain: { value: 1 }, uHaze: { value: 0 } },
 		vertexShader: /* glsl */ `${HEAD}
+		varying vec2 vHalf;
 		void main() {
 			vec3 f = normalize(way.xyz), l = normalize(vec3(f.z, 0.0, -f.x));
-			vec2 half2 = vec2(frame.x, way.w) * 0.5 + 0.35;
-			vAt = position.xy;
-			vec3 p = place.xyz + l * position.x * half2.x + f * position.y * half2.y + vec3(0.0, 0.035, 0.0);
+			vHalf = vec2(frame.x, way.w) * 0.5;
+			vAt = position.xy * (vHalf + 0.45);
+			vec3 p = place.xyz + l * vAt.x + f * vAt.y + vec3(0.0, 0.035, 0.0);
 			vFar = distance(p, cameraPosition);
 			p.y += vFar * 0.0006;
 			gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 			if (on(${LAMP.parked}.0) && vFar > 500.0) gl_Position = vec4(2.0);
 		}`,
 		fragmentShader: /* glsl */ `${FOG}
+		varying vec2 vHalf;
 		void main() {
-			vec2 e = smoothstep(1.0, 0.62, abs(vAt));
-			float dark = e.x * e.y * 0.62 * uGain;
-			gl_FragColor = vec4(vec3(1.0 - dark), 1.0);
+			vec2 m = abs(vAt);
+			// No sky gets under the body, and least of all where rubber meets the road.
+			float d = length(max(m - vHalf + 0.16, 0.0));
+			float under = 1.0 - smoothstep(0.0, 0.5, d);
+			bool car = vHalf.x > 0.6;
+			vec2 tyre = m - vec2(car ? vHalf.x - 0.13 : 0.0, vHalf.y * (car ? 0.605 : 0.6));
+			float press = exp(-dot(tyre * tyre, car ? vec2(38.0, 14.0) : vec2(260.0, 30.0)));
+			float dark = car ? max(under * under * 0.72, press * 0.84) : max(under * 0.16, press * 0.6);
+			gl_FragColor = vec4(vec3(1.0 - dark * uGain), 1.0);
 		}`,
 		// The quad is spread out on the road by the shader, which turns its face down.
 		side: DoubleSide,
@@ -60,6 +71,16 @@ const shade = () =>
 		blending: MultiplyBlending,
 		premultipliedAlpha: true
 	});
+
+/** Light is added to the picture. Its alpha stays as it is: the render steps after this one read
+ * from it how dark a corner may become, and a lamp must not cut a square out of that. */
+const LIGHT = {
+	blending: CustomBlending,
+	blendSrc: OneFactor,
+	blendDst: OneFactor,
+	blendSrcAlpha: ZeroFactor,
+	blendDstAlpha: OneFactor
+} as const;
 
 const beam = () =>
 	new ShaderMaterial({
@@ -94,7 +115,7 @@ const beam = () =>
 		side: DoubleSide,
 		transparent: true,
 		depthWrite: false,
-		blending: AdditiveBlending
+		...LIGHT
 	});
 
 const lamps = () =>
@@ -147,12 +168,13 @@ const lamps = () =>
 		varying vec3 vTint;
 		void main() {
 			float r = length(vAt);
-			float core = smoothstep(1.0, 0.0, r);
-			gl_FragColor = vec4(vTint * core * core, 1.0);
+			// Hot in the middle and gone soon after, or it looks like a ball of cotton wool.
+			float core = max(1.0 - r, 0.0);
+			gl_FragColor = vec4(vTint * core * core * core * (0.35 + 0.9 * core), 1.0);
 		}`,
 		transparent: true,
 		depthWrite: false,
-		blending: AdditiveBlending
+		...LIGHT
 	});
 
 const quad = (which: number[]) => {
@@ -176,7 +198,7 @@ export class Shine {
 	private count = 0;
 
 	constructor(most: number) {
-		this.data = new Float32Array(most * SIZE);
+		this.data = new Float32Array((most + STANDS) * SIZE);
 		this.buffer = new InstancedInterleavedBuffer(this.data, SIZE);
 		this.buffer.setUsage(DynamicDrawUsage);
 		const make = (material: ShaderMaterial, which: number[], order: number) => {
@@ -233,7 +255,7 @@ export class Shine {
 		this.buffer.clearUpdateRanges();
 		this.buffer.addUpdateRange(0, this.count * SIZE);
 		this.buffer.needsUpdate = true;
-		shade.material.uniforms.uGain!.value = 1 - 0.55 * lit - 0.2 * dull;
+		shade.material.uniforms.uGain!.value = 0.9 + 0.1 * dull - 0.4 * lit;
 		beam.visible = lit > 0.03 && this.count > 0;
 		// Lit asphalt comes out just under middle grey; twice this burns a queue at the lights white.
 		beam.material.uniforms.uGain!.value = lit * 0.2;

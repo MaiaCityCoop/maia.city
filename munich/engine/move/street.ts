@@ -2,7 +2,6 @@
 // to ride in, parked cars to drive away with, and a word to everybody else that one is in the way.
 import type { Bars } from '../traffic/sim/bars';
 import type { Fleet } from '../traffic/fleet';
-import { BUS_LINES } from '../traffic/look/paper';
 import { Near } from '../traffic/network/near';
 import type { Spot } from '../traffic/network/paths';
 import type { Place } from '../traffic/parked';
@@ -15,7 +14,6 @@ import type { Wheels } from './drive';
 import { MAKES } from './makes';
 import { newPose, type Pose, type Ride, type Rides, type Trip } from './ride';
 import type { Space } from './space';
-import { stopAt } from './stops';
 import { boxIn, lampsOf, type Yard, yardOf } from './yard';
 
 /** The traffic, with everything a mover needs of it. It gives one of these to the city. */
@@ -46,7 +44,6 @@ const LEAVES = 1.6;
 function tramRide(world: World, t: number): Ride {
 	const { head, power, middle, tail } = TRAM_CABINS;
 	const cabins = world.trams.sections[t]! > 3 ? [head, power, middle, tail] : [head, power, tail];
-	const spot: Spot = { x: 0, y: 0, z: 0, dx: 0, dz: 0 };
 	return {
 		id: `tram-${t}`,
 		kind: 'tram',
@@ -58,44 +55,51 @@ function tramRide(world: World, t: number): Ride {
 		},
 		trip(_time, out) {
 			const { now, plan } = world;
-			const r = now.tramRoute[t]!;
-			const route = plan.routes[r];
-			out.line = route?.number ?? '';
-			out.to = route?.to ?? '';
+			const run = plan.runs[now.tramRun[t]!];
+			const sign = run && plan.tramSigns[plan.service.sign(now.tramRun[t]!, now.tramS[t]!)];
+			out.line = sign?.line ?? '';
+			out.to = sign?.to ?? '';
 			out.speed = now.tramV[t]!;
 			out.side = -1;
 			out.doors = Math.min(Math.max(now.tramHalt[t]! / LEAVES, 0), 1);
-			const at = plan.tramStops[r]?.[now.tramStop[t]!];
-			if (at === undefined) out.stop = '';
-			else {
-				plan.paths.at(plan.rails + r, at, spot);
-				out.stop = stopAt(spot.x, spot.z);
-			}
+			out.leg = now.tramStop[t]!;
+			out.halts = run?.halts;
+			out.stop = run?.halts[out.leg]?.name ?? '';
+			const stops = plan.tramStops[now.tramRun[t]!];
+			out.goal = (stops?.[out.leg] ?? Infinity) - now.tramS[t]!;
 		}
 	};
 }
 
+/** Whether a car is nowhere: gone, or on its way round behind the edge of the drawn world. */
+function beyond({ plan, now }: World, i: number): boolean {
+	const path = now.path[i]!;
+	if (path < plan.lanes || path >= plan.rails) return path === -1;
+	return plan.net.links[path - plan.lanes]!.hidden;
+}
+
 function busRide(world: World, i: number): Ride {
-	const [line, to] = BUS_LINES[i % BUS_LINES.length]!;
 	return {
 		id: `bus-${i}`,
 		kind: 'bus',
 		cabins: [BUS_CABIN],
 		pose(_time, _k, out) {
-			if (world.now.path[i] === -1) return false;
+			if (beyond(world, i)) return false;
 			carPose(world, i, 'bus', body);
 			return copy(out);
 		},
 		trip(_time, out: Trip) {
 			const { now } = world;
-			out.line = line;
-			out.to = to;
+			const runs = world.buses.lineOf(i);
+			out.line = runs?.line ?? '';
+			out.to = runs?.sign ?? '';
 			out.speed = now.v[i]!;
 			out.side = -1;
 			out.doors = Math.min(Math.max(now.halt[i]! / LEAVES, 0), 1);
-			if (now.path[i] === -1) return;
-			carPose(world, i, 'bus', body);
-			out.stop = out.doors ? stopAt(body.x, body.z) : '';
+			out.leg = now.served[i]!;
+			out.halts = runs?.halts;
+			out.stop = runs?.halts[out.leg]?.name ?? '';
+			out.goal = (runs?.halts[out.leg]?.at ?? Infinity) - now.s[i]!;
 		}
 	};
 }
@@ -149,12 +153,16 @@ function crowd(world: World, space: Space, x: number, z: number, r: number): voi
 		if (world.now.path[i] === -1) continue;
 		const kind = world.kinds[i]!;
 		carPose(world, i, kind, body);
-		if (close()) boxIn(space, body, SIZE[kind]);
+		if (!close()) continue;
+		boxIn(space, body, SIZE[kind]);
+		space.boxes[space.crowded - 1]!.drives = world.now.v[i]! > 0.3;
 	}
 	for (let t = 0; t < TRAMS; t++)
 		for (let k = 0; k < world.trams.sections[t]! && world.now.tramRoute[t] !== -1; k++) {
 			tramPose(world, t, k, TRAM.section, body);
-			if (close()) boxIn(space, body, SECTION);
+			if (!close()) continue;
+			boxIn(space, body, SECTION);
+			space.boxes[space.crowded - 1]!.drives = world.now.tramV[t]! > 0.3;
 		}
 }
 const SECTION = { length: TRAM.section, width: TRAM.width, height: TRAM.height };
@@ -200,6 +208,8 @@ export function streetOf(
 		},
 		warn(who) {
 			lanes ??= who ? lanesOf(world) : undefined;
+			// Trams and buses look for themselves; the bars are for the cars.
+			world.people.walker = who;
 			world.guest = who ? (bars) => block(lanes!, who, bars, world.plan.rails) : null;
 		}
 	};

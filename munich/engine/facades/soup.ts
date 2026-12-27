@@ -17,7 +17,16 @@ export const STUFF = {
 	deck: 16,
 	tile: 17,
 	slate: 18,
-	copper: 19
+	copper: 19,
+	/** From here on: what a gateway into a yard is made of (glsl/passage.ts). */
+	passFloor: 24,
+	passSide: 25,
+	passOver: 26,
+	passIron: 27,
+	passWood: 28,
+	passPlate: 29,
+	passLamp: 30,
+	passStone: 31
 } as const;
 
 /** Per surface: all four corners of a wall share it. */

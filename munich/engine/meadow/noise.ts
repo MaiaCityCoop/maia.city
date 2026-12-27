@@ -79,7 +79,15 @@ export function patches(): Uint8Array {
 	return out;
 }
 
+let kept: DataTexture | undefined;
+
+/** One picture for every meadow there is. */
 export function patchTexture(): DataTexture {
+	kept ??= drawn();
+	return kept;
+}
+
+function drawn(): DataTexture {
 	const texture = new DataTexture(patches(), SIDE, SIDE, RGBAFormat);
 	texture.wrapS = texture.wrapT = RepeatWrapping;
 	texture.minFilter = LinearMipmapLinearFilter;

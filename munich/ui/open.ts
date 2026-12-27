@@ -1,26 +1,19 @@
 // Opens one of the two views on a host element: a canvas, a loading line, then the city.
 import { City, type Files } from '../engine/city';
+import { credit } from './credit';
 import { el } from './dom';
 import { explore } from './explore';
+import { growing } from './growing';
+import { Stay } from './stay';
 import { story } from './story';
 
-const VIEWS = { explore, story };
+export type ViewName = 'explore' | 'story';
+/** Runs until the returned function is called. */
+type View = (city: City, canvas: HTMLCanvasElement, host: HTMLElement, stay: Stay) => () => void;
+const VIEWS: Record<ViewName, View> = { explore, story };
 
-/** The map's licence (ODbL) asks for this on every view of it. */
-const credit = () =>
-	el(
-		'p',
-		{ className: 'munich-credit' },
-		'Map: ',
-		el('a', {
-			href: 'https://www.openstreetmap.org/copyright',
-			textContent: 'OpenStreetMap contributors'
-		}),
-		', ',
-		el('a', { href: 'https://docs.overturemaps.org/attribution/', textContent: 'Overture Maps' })
-	);
-
-export type ViewName = keyof typeof VIEWS;
+/** Fingers and keys do nothing until everything stands; so nobody has to find that out. */
+const WAITS = 'You can move as soon as the whole city stands';
 
 export type Stage = { show: (view: ViewName) => void; close: () => void };
 
@@ -28,32 +21,56 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 	host.classList.add('munich');
 	const canvas = el('canvas', { tabIndex: 0 });
 	canvas.setAttribute('aria-label', 'Munich in 3D');
-	const status = el('p', { className: 'munich-status', textContent: 'Unfolding the map' });
+	const part = el('span', { textContent: 'Unfolding the map' });
+	const status = el('p', { className: 'munich-status' }, part);
 	status.setAttribute('role', 'status');
-	host.append(canvas, credit(), status);
+	if (first === 'explore') status.append(el('small', { textContent: WAITS }));
 	let wanted = first;
 	let leave: (() => void) | undefined;
 	let closed = false;
 	let city: City | undefined;
-	const enter = () => {
-		if (!city || closed) return;
+	/** Draws the city while it is being built; until then nobody can move through it. */
+	let grows: (() => void) | undefined;
+	const rest = () => {
+		grows?.();
 		leave?.();
-		leave = VIEWS[wanted](city, canvas, host);
+		grows = leave = undefined;
+		status.remove();
+	};
+	const stay = new Stay(canvas, rest);
+	const greeting = stay.greeting();
+	if (greeting) status.append(el('small', { textContent: greeting }));
+	host.append(canvas, credit(), status, stay.notice.card);
+	const enter = () => {
+		if (!city || closed || stay.away) return;
+		leave?.();
+		leave = undefined;
+		// An episode begins with its title, and that stands until the whole city does.
+		status.style.opacity = wanted === 'story' ? '0' : '1';
+		if (grows && wanted === 'explore') return;
+		leave = VIEWS[wanted](city, canvas, host, stay);
 	};
 	const start = async () => {
 		try {
 			const built = new City(canvas);
 			built.size(host.clientWidth, host.clientHeight);
-			await built.open(files, (part) => {
-				status.textContent = `Building ${part}`;
+			const tell = (name: string) => {
+				part.textContent = `Building ${name}`;
+			};
+			await built.open(stay.files(files), tell, () => {
+				if (closed || stay.away) throw new Error('nobody looks on any more');
+				city = built;
+				grows = growing(built, host, stay);
+				enter();
 			});
-			city = built;
-			status.remove();
-			enter();
+			grows?.();
+			grows = undefined;
+			if (!leave) enter();
 		} catch (error) {
-			const why = error instanceof Error ? error.message : String(error);
-			status.textContent = `The city could not be opened: ${why}`;
+			rest();
+			if (!closed && !stay.away) stay.fail(error);
 		}
+		status.remove();
 	};
 	void start();
 	return {
@@ -63,7 +80,9 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 		},
 		close() {
 			closed = true;
-			leave?.();
+			rest();
+			stay.dispose();
+			city?.arrival.end();
 			city?.renderer.dispose();
 			host.replaceChildren();
 		}

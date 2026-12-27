@@ -37,3 +37,24 @@ picture, shadows included, in every view from the street to the skyline:
 - Everything is made by code or comes from the open map. No image, model or font from elsewhere
   without its licence and origin in `README.md`.
 - Every part brings a gate in `gates/` that measures it against something outside itself.
+- Everything that stands names its body: `engine/solid/register.ts` says how, `engine/body.ts` has the
+  shapes. A part that is missing there does not compile, and `gates/solid*.test.ts` hold every body
+  against every other and against the ways of whoever moves.
+
+## Opening the city, step by step
+
+Later anybody may add to the city: looks, shapes, games, vehicles, shaders. There is no day on which
+everything changes over. Whoever works on an area anyway leaves its border cleaner than it was:
+
+1. **One front door.** Others import from the area's `index.ts` or its plan, never from deep inside.
+2. **Nobody needs each other.** `gates/borders.test.ts` lists the areas that still do. The list only
+   gets shorter. What both need moves to a contract beside `engine/part.ts`, or comes in through the kit.
+3. **Data before code.** What can be a number, a colour or a word within limits becomes a slot in
+   `plugs/` (`PLUGS.md`).
+4. **Requests before access.** A part that others may write one day asks for what it wants and gets
+   checked answers. It does not reach into the scene.
+5. **Things name their bodies, costs and sounds** themselves, so that the city can refuse them.
+
+The order in which doors open, from what can do the least harm to what can do the most: looks as
+data, shapes from generators, small games, vehicles, shaders. Code from strangers runs in a sandbox
+only (`modules/`). Drawing, collisions, the camera and accounts stay with the city.

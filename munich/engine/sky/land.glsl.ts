@@ -13,11 +13,20 @@ const smooth = (a: number, b: number, v: number) => {
 	return t * t * (3 - 2 * t);
 };
 
+/** Metres over which each side of the map gives way: the last fifth of them is the rim. Narrow in
+ * the south, where the stadium of Giesing stands not far from the edge. */
+const SIDE = { west: 2816, east: 2816, north: 2432, south: 1000 } as const;
+
 /** rimOf() of the shader without its ragged edge: 0 inside the map, 1 at its rim. */
 export function rimAt(x: number, z: number): number {
-	const off = ({ minX, maxX }: Pick<Box, 'minX' | 'maxX'>, v: number) =>
-		Math.abs(v - (minX + maxX) / 2) / ((maxX - minX) / 2);
-	const far = Math.max(off(WORLD, x), off({ minX: WORLD.minZ, maxX: WORLD.maxZ }, z));
+	const far =
+		1 -
+		Math.min(
+			(x - WORLD.minX) / SIDE.west,
+			(WORLD.maxX - x) / SIDE.east,
+			(z - WORLD.minZ) / SIDE.north,
+			(WORLD.maxZ - z) / SIDE.south
+		);
 	const beside = Math.hypot(
 		Math.max(LAKE.minX - x, x - LAKE.maxX, 0),
 		Math.max(LAKE.minZ - z, z - LAKE.maxZ, 0)
@@ -55,13 +64,14 @@ vec3 landAt(vec2 p, float pixel) {
 }
 /** 0 inside the map and at the lake, 1 at the map's rim. */
 float rimOf(vec2 p) {
-	vec2 middle = vec2(${((WORLD.minX + WORLD.maxX) / 2).toFixed(1)}, ${((WORLD.minZ + WORLD.maxZ) / 2).toFixed(1)});
-	vec2 half_ = vec2(${((WORLD.maxX - WORLD.minX) / 2).toFixed(1)}, ${((WORLD.maxZ - WORLD.minZ) / 2).toFixed(1)});
-	vec2 far = abs(p - middle) / half_;
+	vec2 before = (p - vec2(${f(WORLD.minX)}, ${f(WORLD.minZ)})) / vec2(${f(SIDE.west)}, ${f(SIDE.north)});
+	vec2 behind = (vec2(${f(WORLD.maxX)}, ${f(WORLD.maxZ)}) - p) / vec2(${f(SIDE.east)}, ${f(SIDE.south)});
+	vec2 least = min(before, behind);
+	float far = 1.0 - min(least.x, least.y);
 	float ragged = landNoise(p / 130.0) * 0.12;
 	vec2 low = vec2(${f(LAKE.minX)}, ${f(LAKE.minZ)}), high = vec2(${f(LAKE.maxX)}, ${f(LAKE.maxZ)});
 	float beside = length(max(max(low - p, p - high), 0.0));
-	return smoothstep(0.8, 0.98, max(far.x, far.y) + ragged - 0.04) * smoothstep(0.0, ${f(SOFT)}, beside);
+	return smoothstep(0.8, 0.98, far + ragged - 0.04) * smoothstep(0.0, ${f(SOFT)}, beside);
 }
 /** The ground as it is seen: itself, the open country, or between the two at the rim. */
 vec3 pastRim(vec3 ground, vec2 p, float pixel) {

@@ -23,7 +23,8 @@ const dicer = (seed: number) => {
 	return () => chance(seed, ++n);
 };
 
-/** A twig that forks from the foot of the quarter upwards; gives the places leaves grow from. */
+/** A twig that forks from the foot of the quarter upwards; gives the places leaves grow from. Side
+ * shoots leave it one at a time, now left and now right, as far apart as chance will have it. */
 function twigs(pen: Pen, dice: () => number, tone: number, fine: number, bare = false): Twig[] {
 	const seats: Twig[] = [];
 	const branch = (
@@ -34,21 +35,34 @@ function twigs(pen: Pen, dice: () => number, tone: number, fine: number, bare = 
 		wide: number,
 		depth: number
 	) => {
-		const steps = 7;
+		const steps = bare ? 10 : 7;
+		const thin = bare ? 0.9 : 1.5;
+		let hand = dice() < 0.5 ? 1 : -1;
+		const bow = bare ? (dice() - 0.5) * 0.14 : 0;
 		let [px, py, a] = [x, y, turn];
 		for (let i = 1; i <= steps; i++) {
-			a += (dice() - 0.5) * 0.24 - Math.sin(a) * 0.03;
+			a += (dice() - 0.5) * (bare ? 0.4 : 0.24) - Math.sin(a) * 0.03 + bow;
 			const [qx, qy] = [px + (Math.sin(a) * long) / steps, py - (Math.cos(a) * long) / steps];
 			const t = tone * (0.8 + dice() * 0.3);
 			pen.strokeStyle = `rgb(${t * 255},${t * 255},${t * 255})`;
-			pen.lineWidth = Math.max(wide * (1 - (0.75 * i) / steps), 0.7);
+			pen.lineWidth = Math.max(wide * (1 - (0.75 * i) / steps), thin);
 			pen.beginPath();
 			pen.moveTo(px, py);
 			pen.lineTo(qx, qy);
 			pen.stroke();
 			[px, py] = [qx, qy];
-			if (depth > 0 && i < steps)
-				for (const side of bare || i < 3 ? [-1, 1] : [i % 2 ? 1 : -1])
+			hand = dice() < 0.8 ? -hand : hand;
+			if (bare && depth > 0 && i < steps && dice() < 0.86)
+				branch(
+					px,
+					py,
+					a + hand * (0.45 + 0.75 * dice()),
+					long * (0.66 - 0.044 * i) * (0.5 + 0.8 * dice()),
+					wide * 0.55,
+					depth - 1
+				);
+			if (!bare && depth > 0 && i < steps)
+				for (const side of i < 3 ? [-1, 1] : [i % 2 ? 1 : -1])
 					branch(
 						px,
 						py,
@@ -72,42 +86,72 @@ function spray(pen: Pen, sheet: Sheet, seed: number, young: boolean): void {
 	const all = twigs(pen, dice, 0.45, 0.8);
 	// Leaves sit in bunches with air between them; an even fill looks like a cabbage leaf.
 	const bunches = Array.from(
-		{ length: young ? 13 : 17 },
+		{ length: young ? 13 : 19 },
 		() => all[Math.floor(dice() * all.length)]!
 	);
-	const seats = all.filter((s) => bunches.some((b) => Math.hypot(b.x - s.x, b.y - s.y) < 30));
+	const seats = all.filter((s) => bunches.some((b) => Math.hypot(b.x - s.x, b.y - s.y) < 24));
 	const n = Math.round(sheet.count * (young ? 0.62 : 1));
 	const long = sheet.long * (young ? 0.72 : 1);
 	const reach = sheet.compound === 'pairs' ? long * 5.6 : long * 1.05;
 	for (let i = 0; i < n; i++) {
 		const seat = seats[Math.floor(dice() * seats.length)]!;
-		const turn = seat.turn + (dice() < 0.5 ? -1 : 1) * (0.35 + dice() * 1.1);
-		// The first leaves lie deep in the spray and are dark; the last ones catch the light.
-		const tone = 0.26 + 0.42 * (i / n) + dice() * 0.32;
+		const turn = seat.turn + (dice() < 0.5 ? -1 : 1) * (0.2 + dice() * 1.75);
+		// The first leaves lie deep in the spray and are dark; of the last ones each lies its own way
+		// to the light: many are dull, a few shine.
+		const tone = 0.12 + 0.22 * (i / n) + 0.62 * dice() ** 1.9;
 		const x = inside(seat.x + (dice() - 0.5) * 9, reach * 0.8);
 		const y = inside(seat.y + (dice() - 0.5) * 9, reach * 0.8);
 		if (sheet.compound) drawCompound(pen, sheet, x, y, turn, long, tone, dice);
-		else drawLeaf(pen, sheet.leaf, x, y, turn, long * (0.75 + dice() * 0.4), tone);
+		// Some hang on their edge and show hardly any of their blade.
+		else
+			drawLeaf(
+				pen,
+				sheet.leaf,
+				x,
+				y,
+				turn,
+				long * (0.75 + dice() * 0.4),
+				tone,
+				true,
+				0.4 + 0.6 * dice() ** 0.6
+			);
 	}
 }
 
+/** A spruce's twig: a straight stem with side twigs that get shorter towards the tip, all of them
+ * combed with short needles, so its outline is a feather and not a cloud. */
 function needles(pen: Pen, seed: number, thin: number): void {
 	const dice = dicer(seed);
-	const seats = twigs(pen, dice, 0.4, 1);
-	for (const [k, seat] of seats.entries())
-		for (let i = 0; i < 16 * thin; i++) {
-			const turn = seat.turn + (dice() - 0.5) * 2.7;
-			const long = 9 + dice() * 9;
-			const x = inside(seat.x + (dice() - 0.5) * 9, 20);
-			const y = inside(seat.y + (dice() - 0.5) * 9, 20);
-			const t = 0.38 + 0.42 * (k / seats.length) + dice() * 0.2;
-			pen.strokeStyle = `rgb(${t * 255},${t * 255},${t * 255})`;
-			pen.lineWidth = 1.5;
-			pen.beginPath();
-			pen.moveTo(x, y);
-			pen.lineTo(x + Math.sin(turn) * long, y - Math.cos(turn) * long);
-			pen.stroke();
+	const line = (x: number, y: number, turn: number, long: number, wide: number, tone: number) => {
+		const v = Math.round(Math.min(tone, 1) * 255);
+		pen.strokeStyle = `rgb(${v},${v},${v})`;
+		pen.lineWidth = wide;
+		pen.beginPath();
+		pen.moveTo(x, y);
+		pen.lineTo(x + Math.sin(turn) * long, y - Math.cos(turn) * long);
+		pen.stroke();
+	};
+	const comb = (x: number, y: number, turn: number, long: number, tone: number) => {
+		line(x, y, turn, long, 2.2, 0.3);
+		for (let far = 3; far < long; far += 2.3 / thin) {
+			const [px, py] = [x + Math.sin(turn) * far, y - Math.cos(turn) * far];
+			for (const side of [-1, 1]) {
+				const lean = turn + side * (0.75 + dice() * 0.35);
+				line(px, py, lean, 4.5 + dice() * 3.5, 1.4, tone * (0.55 + 0.75 * dice()));
+			}
 		}
+	};
+	const foot = HALF - 4;
+	const reach = HALF * 0.9;
+	// Wide enough apart that the sky still shows between them from across a street.
+	for (let far = 12; far < reach - 12; far += 17 + dice() * 9) {
+		const rest = 1 - far / reach;
+		for (const side of [-1, 1]) {
+			const long = (18 + 84 * rest ** 0.8) * (0.55 + dice() * 0.6);
+			comb(HALF / 2, foot - far, side * (0.72 + dice() * 0.25), long, 0.42 + 0.4 * dice());
+		}
+	}
+	comb(HALF / 2, foot, 0, reach, 0.75);
 }
 
 function quarter(pen: Pen, cell: number, draw: () => void): void {
@@ -131,7 +175,7 @@ function drawSpecies(pen: Pen, species: Species): void {
 	quarter(pen, CELLS.grown, () => spray(pen, sheet, seed, false));
 	quarter(pen, CELLS.young, () => spray(pen, sheet, seed + 1, true));
 	quarter(pen, CELLS.twig, () => {
-		twigs(pen, dicer(seed + 2), 0.8, 1.05, true);
+		twigs(pen, dicer(seed + 2), 0.8, 1.15, true);
 	});
 	quarter(pen, CELLS.bloom, () => {
 		if (!sheet.flower) return spray(pen, sheet, seed + 3, false);

@@ -1,6 +1,7 @@
 // The Seehaus and its beer garden on the east shore of the Kleinhesseloher See, as one part.
 import { Group, type Object3D } from 'three';
 import type { Frame, Part } from '../../part';
+import { nearby } from '../nearby';
 import type { LakeKit } from '../parts';
 import { Barn } from './barn';
 import { Belongings } from './belongings';
@@ -51,9 +52,34 @@ export const SEEHAUS_PARTS: { name: string; build: (kit: Kit) => Thing }[] = [
 
 /** `without` leaves out parts by name, for whoever wants to look at one thing alone. */
 export function buildSeehaus(kit: Kit, without: readonly string[] = []): Part {
+	const wanted = SEEHAUS_PARTS.filter((p) => !without.includes(p.name));
+	const houses = together(kit, (name) => WALLS.includes(name));
+	const garden = nearby('map', REACH, () => together(kit, (name) => !WALLS.includes(name)));
+	houses.object.name = 'seehaus';
+	houses.object.add(garden.object);
+	function together(kit: Kit, which: (name: string) => boolean): Part {
+		return joined(wanted.filter((p) => which(p.name)).map((p) => p.build(kit)));
+	}
+	return {
+		...houses,
+		update(frame) {
+			houses.update(frame);
+			garden.update(frame);
+		},
+		dispose() {
+			houses.dispose();
+			garden.dispose();
+		}
+	};
+}
+
+/** Walls and roofs belong to the city's outline and are always there. */
+const WALLS = ['house', 'barn'];
+/** Metres from the lake at which a full garden is no more than its trees. */
+const REACH = 2200;
+
+function joined(parts: readonly Thing[]): Part {
 	const object = new Group();
-	object.name = 'seehaus';
-	const parts = SEEHAUS_PARTS.filter((p) => !without.includes(p.name)).map((p) => p.build(kit));
 	object.add(...parts.map((p) => p.object));
 	return {
 		layer: 'map',

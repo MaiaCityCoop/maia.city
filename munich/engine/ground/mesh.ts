@@ -5,6 +5,7 @@ import { BufferAttribute, BufferGeometry, Group, LOD, type Material, Mesh } from
 import { CORE, inBox, WORLD } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
+import { bends, bent, type Corner } from './bend';
 import { kindOf } from './kinds';
 
 const NEAR_BLOCK = 320;
@@ -80,11 +81,32 @@ function pieces(arrays: Arrays, height: HeightAt, near: Blocks, plain: Blocks, f
 	const lift = arrays.lift as Uint8Array;
 	const turn = arrays.turn as Uint8Array;
 	const made = new Map<number, number>();
+	const bending = new Map<string, boolean>();
+	const isBent = (x: number, z: number, size: number): boolean => {
+		const key = `${x},${z},${size}`;
+		if (!bending.has(key)) bending.set(key, bends(x, z, size, height));
+		return bending.get(key)!;
+	};
 	for (let p = 0; p < all.length; p += WORDS) {
 		const [, zone, x0, z0, size, v0, , i0, n] = all.subarray(p, p + WORDS) as unknown as number[];
 		const [mx, mz] = [x0! + size! / 2, z0! + size! / 2];
-		const b = (zone === 1 ? near : inBox(mx, mz, CORE) ? plain : far).at(mx, mz);
+		const outside = zone !== 1 && !inBox(mx, mz, CORE);
+		const b = (zone === 1 ? near : outside ? far : plain).at(mx, mz);
 		const kind = kinds[p / WORDS]!;
+		const place = (v: number): Corner => ({
+			x: x0! + (xz[(v0! + v) * 2]! / 65535) * size!,
+			z: z0! + (xz[(v0! + v) * 2 + 1]! / 65535) * size!,
+			lift: lifted(lift[v0! + v]!)
+		});
+		if (outside && isBent(x0!, z0!, size!)) {
+			// Out here all paving runs one way, so every corner is shared.
+			const own = index.subarray(i0!, i0! + n!);
+			const corners = Array.from({ length: Math.max(...own) + 1 }, (_, v) => place(v));
+			const [first, list] = [b.pos.length / 3, bent(corners, [...own], height)];
+			for (const c of corners) corner(b, height, c.x, c.z, c.lift, [kind, turn[i0! / 3]!, 0]);
+			for (const v of list) b.index.push(first + v);
+			continue;
+		}
 		made.clear();
 		for (let i = i0!; i < i0! + n!; i++) {
 			// A corner is shared only by triangles whose paving runs the same way.
@@ -94,9 +116,8 @@ function pieces(arrays: Arrays, height: HeightAt, near: Blocks, plain: Blocks, f
 			if (at === undefined) {
 				at = b.pos.length / 3;
 				made.set(v * 256 + way, at);
-				const x = x0! + (xz[(v0! + v) * 2]! / 65535) * size!;
-				const z = z0! + (xz[(v0! + v) * 2 + 1]! / 65535) * size!;
-				corner(b, height, x, z, lifted(lift[v0! + v]!), [kind, way, 0]);
+				const c = place(v);
+				corner(b, height, c.x, c.z, c.lift, [kind, way, 0]);
 			}
 			b.index.push(at);
 		}

@@ -17,11 +17,20 @@ export type Ring = {
 };
 
 /** `mark` goes along with the paint, 0 to 0.48: what the shader should know of this one corner. */
-type Corner = { p: V3; n: V3; paint: number; hold: Hold; shade: number; mark?: number };
+type Corner = {
+	p: V3;
+	n: V3;
+	paint: number;
+	hold: Hold;
+	shade: number;
+	mark?: number;
+	/** Of measured skin (measured/skin.ts): two fields from 0 to 1, as vLock.xy in the shader. */
+	told?: readonly [number, number];
+};
 
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const cross = (a: V3, b: V3): V3 => [
+export const cross = (a: V3, b: V3): V3 => [
 	a[1] * b[2] - a[2] * b[1],
 	a[2] * b[0] - a[0] * b[2],
 	a[0] * b[1] - a[1] * b[0]
@@ -110,7 +119,8 @@ export class Shape {
 	 * A skin over rings of equally many points, from the lowest up. Rings run counter-clockwise seen
 	 * from where the skin goes. `closed` false leaves the seam open, for a visor or a collar.
 	 */
-	loft(rings: Ring[], closed = true): this {
+	/** `isShort` cuts every square along its shorter way: for rings that lie askew. */
+	loft(rings: Ring[], closed = true, isShort = false): this {
 		const across = rings[0]!.points.length;
 		const at = (r: number, i: number): V3 => rings[r]!.points[(i + across) % across]!;
 		const normal = (r: number, i: number): V3 => {
@@ -129,6 +139,16 @@ export class Shape {
 		for (let r = 0; r + 1 < rings.length; r++)
 			for (let i = 0; i < (closed ? across : across - 1); i++) {
 				const flat = (k: number) => Math.hypot(...sub(at(k, i), at(k, i + 1))) < 1e-4;
+				const long = (k: number) => Math.hypot(...sub(at(r, i + k), at(r + 1, i + 1 - k)));
+				if (isShort && !flat(r) && !flat(r + 1) && long(1) < long(0)) {
+					put(r, i);
+					put(r, i + 1);
+					put(r + 1, i);
+					put(r, i + 1);
+					put(r + 1, i + 1);
+					put(r + 1, i);
+					continue;
+				}
 				if (!flat(r)) {
 					put(r, i);
 					put(r, i + 1);

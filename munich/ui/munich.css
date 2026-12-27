@@ -5,6 +5,7 @@
 	color: white;
 	font:
 		400 1rem / 1.45 Figtree,
+		'Figtree Variable',
 		system-ui,
 		sans-serif;
 }
@@ -14,6 +15,9 @@
 	height: 100%;
 	touch-action: none;
 	outline: none;
+}
+.munich canvas[hidden] {
+	visibility: hidden;
 }
 .munich-status,
 .munich-title {
@@ -26,6 +30,16 @@
 	text-align: center;
 	text-shadow: 0 1px 14px rgb(0 0 0 / 0.6);
 	pointer-events: none;
+}
+/* Under the words a shade: behind them the sky is already bright. */
+.munich-status {
+	background: radial-gradient(24rem 9rem at center, rgb(12 18 24 / 0.72), transparent);
+}
+.munich-status small {
+	max-width: 34ch;
+	margin: 0.8rem auto 0;
+	font-size: 0.9375rem;
+	text-wrap: balance;
 }
 .munich-title {
 	transition: opacity 0.6s;
@@ -125,6 +139,9 @@
 	flex-wrap: wrap;
 	gap: 0.35rem;
 }
+.munich-choices > span {
+	align-self: center;
+}
 .munich button {
 	min-height: 2.2rem;
 	padding: 0.25rem 0.7rem;
@@ -152,12 +169,190 @@
 	gap: 0.9rem;
 	align-items: center;
 }
+.munich-rides {
+	grid-column: 1 / -1;
+	align-items: center;
+}
+/* Nobody swims with a dashboard before their arms: in the water the panel is one line, until
+   somebody opens it. A phone has it in its menu. */
+.munich:not(.thumbs):has(.munich-tip.swims) .munich-panel:not(:has(details[open])) > :not(details) {
+	display: none;
+}
+/* The one line: what the key does now. It floats over the panel, whatever that holds. */
+.munich .munich-hint {
+	position: absolute;
+	left: 50%;
+	/* Never on the panel, however many lines that has: explore.ts tells how high it is. */
+	bottom: max(26%, calc(var(--panel, 10rem) + 1.9rem));
+	display: flex;
+	gap: 0.6rem;
+	align-items: center;
+	min-height: 2.9rem;
+	max-width: calc(100% - 2rem);
+	padding: 0.4rem 1.1rem 0.4rem 0.6rem;
+	border-radius: 0.8rem;
+	background: rgb(16 22 28 / 0.78);
+	backdrop-filter: blur(10px);
+	font-size: 1.125rem;
+	text-align: left;
+	opacity: 0;
+	pointer-events: none;
+	transform: translateX(-50%);
+	transition: opacity 0.25s;
+}
+.munich .munich-hint.there {
+	opacity: 1;
+	pointer-events: auto;
+}
+.munich-hint kbd {
+	display: grid;
+	flex: none;
+	place-content: center;
+	min-width: 1.9rem;
+	height: 1.9rem;
+	border-radius: 0.45rem;
+	background: #f3c34a;
+	color: #1c1a12;
+	font:
+		700 1rem / 1 Figtree,
+		'Figtree Variable',
+		system-ui,
+		sans-serif;
+}
+.munich-hint kbd[hidden] {
+	display: none;
+}
+/* What a game says while somebody plays it: munich/modules/play/board.ts. */
+.munich .munich-game {
+	position: absolute;
+	top: 4.6rem;
+	left: 50%;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.9rem;
+	align-items: center;
+	justify-content: center;
+	width: max-content;
+	max-width: min(34rem, calc(100% - 2rem));
+	padding: 0.4rem 0.5rem 0.4rem 1rem;
+	border-radius: 0.8rem;
+	background: rgb(16 22 28 / 0.78);
+	backdrop-filter: blur(10px);
+	transform: translateX(-50%);
+}
+.munich .munich-game[hidden],
+.munich-game :empty {
+	display: none;
+}
+.munich-game strong {
+	font-size: 1.5rem;
+	font-variant-numeric: tabular-nums;
+}
+.munich-game :is(p, pre) {
+	margin: 0;
+	font: inherit;
+}
+.munich-game button {
+	min-height: 2.75rem;
+}
+/* How to do what one has not done yet. */
+.munich-tip {
+	position: absolute;
+	top: 4.6rem;
+	left: 50%;
+	width: max-content;
+	max-width: calc(100% - 2rem);
+	margin: 0;
+	padding: 0.45rem 1rem;
+	border-radius: 0.7rem;
+	background: rgb(16 22 28 / 0.6);
+	text-align: center;
+	text-wrap: balance;
+	opacity: 0;
+	pointer-events: none;
+	transform: translateX(-50%);
+	transition: opacity 0.4s;
+}
+.munich-tip.there {
+	opacity: 1;
+}
+.munich-stick {
+	position: absolute;
+	left: 1.1rem;
+	/* Never on the panel, however many lines that has: explore.ts tells how high it is. */
+	bottom: max(26%, calc(var(--panel, 10rem) + 1.9rem));
+	width: 104px;
+	height: 104px;
+	border: 2px solid rgb(255 255 255 / 0.55);
+	border-radius: 50%;
+	background: rgb(16 22 28 / 0.28);
+	touch-action: none;
+}
+.munich-stick[hidden] {
+	display: none;
+}
+/* Nobody walks over the roofs. */
+.munich-stick.far {
+	visibility: hidden;
+}
+.munich-stick div {
+	width: 48px;
+	height: 48px;
+	margin: 28px;
+	border-radius: 50%;
+	background: rgb(255 255 255 / 0.8);
+	pointer-events: none;
+}
+/* When something went wrong: one sentence, and a way on. */
+.munich-notice {
+	position: absolute;
+	inset: 50% auto auto 50%;
+	z-index: 2;
+	display: grid;
+	gap: 0.9rem;
+	justify-items: center;
+	box-sizing: border-box;
+	width: min(30rem, 100% - 2rem);
+	padding: 1.3rem 1.4rem;
+	border-radius: 0.9rem;
+	background: rgb(16 22 28 / 0.86);
+	font-size: 1.125rem;
+	text-align: center;
+	text-wrap: balance;
+	transform: translate(-50%, -50%);
+}
+.munich-notice[hidden] {
+	display: none;
+}
+.munich-notice p {
+	margin: 0;
+}
+.munich-notice .munich-choices {
+	justify-content: center;
+}
+.munich-notice .munich-choices:empty {
+	display: none;
+}
+.munich .munich-notice button {
+	min-height: 2.75rem;
+	padding: 0.4rem 1.1rem;
+}
+.munich .munich-notice button:first-child {
+	background: #f3c34a;
+	color: #1c1a12;
+}
 @media (max-width: 40rem) {
 	.munich-panel {
-		inset: auto 0.5rem 0.5rem;
+		inset: auto 0.5rem max(0.5rem, env(safe-area-inset-bottom));
 		gap: 0.4rem 1rem;
 		padding: 0.6rem 0.75rem;
 		max-height: 46%;
 		overflow-y: auto;
+	}
+	/* The map's makers stand below the two buttons, not under them. */
+	.munich-credit {
+		top: max(0.9rem, env(safe-area-inset-top));
+		max-width: calc(100% - 12.5rem);
+		font-size: 0.75rem;
 	}
 }

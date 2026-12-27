@@ -1,7 +1,6 @@
 // What stands around the tables: clipped hedges, tubs of oleander, bicycles at the fence, prams,
 // the low wall of the terrace and the stone edge at the water.
 import { DoubleSide, Group, Mesh, MeshStandardMaterial } from 'three';
-import { thing, type Thing } from '../../people/catalog';
 import type { Floor as Paving } from '../../people/floor';
 import { Library } from '../../people/library';
 import { chance } from '../../people/random';
@@ -9,38 +8,12 @@ import { Things } from '../../people/things';
 import type { Frame } from '../../part';
 import { weathered } from '../../surface';
 import { LEVEL } from '../place';
+import { bicycles } from './bikes';
 import { floorAt, gravelAt, SLABS } from './floor';
 import { greenery } from './green';
 import { Mould, type V3 } from './mould';
-import { SETS } from './plan';
 import { bankLine, FRONT, TERRACE } from './site';
 import { built, glowing, painted } from './skins';
-
-/** Rows of bicycles: at the mapped stands behind the house, and leaning before the pavilion. */
-function parked(): Thing[] {
-	const out: Thing[] = [];
-	const paint = [0x22252a, 0x2e4a6a, 0x7d2b2a, 0x8b8f92, 0x2d5a44, 0xc9c5ba, 0x5b3f6b, 0xb06a2c];
-	const row = (
-		a: [number, number],
-		b: [number, number],
-		turn: number,
-		gap: number,
-		seed: number
-	) => {
-		const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-		for (let i = 0; i * gap < long; i++) {
-			if (chance(seed + i, 1) < 0.16) continue;
-			const t = (i * gap) / long;
-			const [x, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-			const tint = paint[Math.floor(chance(seed + i, 2) * paint.length)]!;
-			out.push(thing('bike', x, z, { heading: turn + (chance(seed + i, 3) - 0.5) * 0.24, tint }));
-		}
-	};
-	row([1714.4, -2565], [1716.4, -2551], 1.4, 0.62, 100);
-	row([1717, -2549], [1722.4, -2538], 1.2, 0.62, 200);
-	row([1667.3, -2591], [1667.5, -2581.5], 1.5, 0.7, 300);
-	return out;
-}
 
 /** Rough blocks along the terrace, and the curb that holds the gravel over the water. */
 function stones(): Mould {
@@ -64,19 +37,19 @@ function stones(): Mould {
 			);
 		}
 	});
-	// The curb at the water: old stones of every size, sunk to different depths.
+	// The curb at the water: old stones of every length, their tops level with the gravel they hold.
 	let z = FRONT.from - 14;
 	for (let i = 0; z < FRONT.to + 1; i++) {
-		const long = 0.16 + chance(i, 5) ** 2 * 0.62;
+		const long = 0.3 + chance(i, 5) ** 2 * 0.8;
 		const [a, b] = bankLine(z, z + long, 0.1 + chance(i, 6) * 0.1, long);
 		z += long;
 		if (!a || !b) continue;
-		const g = 0.55 + chance(i, 7) * 0.6;
+		const g = 0.85 + chance(i, 7) * 0.5;
 		m.tint = [g, g * (0.96 + chance(i, 10) * 0.05), g * (0.88 + chance(i, 11) * 0.1)];
 		const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-		const y = Math.min(gravelAt(a[0] + 0.45, a[1]), LEVEL + 0.5) - 0.31 - chance(i, 8) * 0.14;
-		const size: V3 = [Math.hypot(dx, dz) - 0.03, 0.62, 0.24 + chance(i, 9) * 0.16];
-		const turn = -Math.atan2(dz, dx) + (chance(i, 12) - 0.5) * 0.14;
+		const y = Math.min(gravelAt(a[0] + 0.45, a[1]), LEVEL + 0.5) - 0.29 - chance(i, 8) * 0.05;
+		const size: V3 = [Math.hypot(dx, dz) - 0.025, 0.62, 0.36 + chance(i, 9) * 0.14];
+		const turn = -Math.atan2(dz, dx) + (chance(i, 12) - 0.5) * 0.07;
 		m.box([a[0] + dx / 2, y, a[1] + dz / 2], size, turn);
 	}
 	return m;
@@ -101,8 +74,7 @@ export class Yard {
 		const library = new Library();
 		const uniforms = { uLibrary: { value: null as unknown } };
 		const level = { lift: () => 0 } as unknown as Paving;
-		const near = parked().filter((t) => SETS.every((s) => Math.hypot(s.x - t.x, s.z - t.z) > 1.7));
-		this.things = new Things(near, library, level, floorAt, uniforms);
+		this.things = new Things(bicycles(), library, level, floorAt, uniforms);
 		uniforms.uLibrary.value = library.texture();
 		const { leaves, dark, pots } = greenery();
 		const { green, plain, stone } = skins();

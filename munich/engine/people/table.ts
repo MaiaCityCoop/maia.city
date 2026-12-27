@@ -7,7 +7,7 @@ import type { Person } from './crowd';
 import { SCENES } from './crowd';
 import { table } from './library';
 import type { Ways } from './loops';
-import { clip, CLIPS } from './motion/clips';
+import { clip, CLIPS, idleOf } from './motion/clips';
 import { strideFor } from './motion/gait';
 import { PEOPLE_ROW, PER_PERSON, WAYS_WIDTH } from './people-glsl';
 import { chance } from './random';
@@ -61,6 +61,15 @@ function blocksOf(list: readonly Person[]): Block[] {
 	return blocks;
 }
 
+/** Added to the numbers of the far pictures: this person wears gloves. */
+export const GLOVES = 4096;
+/** Likewise: a dress, so that its sleeves have its pattern, and a woman's cut. */
+export const DRESSED = 8192;
+export const WOMANS = 16384;
+/** Sleeves of a down jacket are sewn in tubes like the rest of it. */
+export const PUFFED = 32768;
+/** Times 1 to 4: thin, gone or clipped hair, which the skin of the head shows. */
+export const THINNED = 65536;
 const width = PEOPLE_ROW * PER_PERSON;
 
 export class People {
@@ -99,7 +108,7 @@ export class People {
 		if (loop) this.rows.set([loop.start, loop.count, loop.step, p.start], this.row(i, 0));
 		else this.rows.set([p.x, this.height(p.x, p.z) + p.y, p.z, p.heading], this.row(i, 0));
 		const walk = p.kind === 'dog' ? clip('dogWalk') : strideFor(loop?.pace ?? 0);
-		const move = p.kind === 'wheelchair' ? clip('sit') : loop ? walk : clip(p.doing);
+		const move = p.kind === 'wheelchair' ? clip('sit') : loop ? walk : idleOf(p.doing, p.seed);
 		this.rows.set([loop?.pace ?? 0, p.side, move, 0], this.row(i, 1));
 		this.rows.set([1, p.rank, SCENES.indexOf(p.place), 9], this.row(i, 2));
 	}
@@ -116,12 +125,49 @@ export class People {
 				chance(this.list[i]!.seed, 30),
 				packed(look.girth, look.build ?? PLAIN),
 				look.head,
-				picture + wet * 64
+				picture +
+					wet * 64 +
+					(look.gloves ? GLOVES : 0) +
+					(look.pieces.some((n) => n === 'dress' || n === 'midi') ? DRESSED : 0) +
+					(look.woman ? WOMANS : 0) +
+					(look.pieces.includes('puffer') ? PUFFED : 0) +
+					(look.thin ?? 0) * THINNED
 			],
 			this.row(i, 5)
 		);
 	}
 
+	/** Puts somebody who stays elsewhere; `around` has to be told when all have their place. */
+	seat(i: number, x: number, z: number, heading: number, rank: number): void {
+		this.rows.set([x, this.height(x, z), z, heading], this.row(i, 0));
+		this.rows[this.row(i, 2) + 1] = rank;
+	}
+	/** Finds out anew where the block of these people lies. */
+	around(from: number, many: number): void {
+		const block = this.blocks.find((b) => b.from <= from && from < b.to);
+		if (!block) return;
+		const spot = { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity };
+		for (let i = from; i < from + many; i++) {
+			if (this.rank(i) >= 1) continue;
+			const [x, , z] = this.rows.subarray(this.row(i, 0)) as unknown as [number, number, number];
+			spot.minX = Math.min(spot.minX, x - 1);
+			spot.maxX = Math.max(spot.maxX, x + 1);
+			spot.minZ = Math.min(spot.minZ, z - 1);
+			spot.maxZ = Math.max(spot.maxZ, z + 1);
+		}
+		Object.assign(block, spot);
+		this.texture.needsUpdate = true;
+	}
+
+	/** Metres to the right of their lane somebody walks, and whether they walk at all. */
+	side = (i: number) => this.rows[this.row(i, 1) + 1]!;
+	walks = (i: number) => this.rows[this.row(i, 1)]! > 0;
+	/** Lets somebody walk elsewhere beside their lane; see plan/courtesy.ts. */
+	shift(i: number, side: number): void {
+		const at = this.row(i, 1);
+		this.rows[at + 1] = side;
+		this.texture.addUpdateRange(at, 4);
+	}
 	rank = (i: number) => this.rows[this.row(i, 2) + 1]!;
 	umbrellaAt = (i: number) => this.rows[this.row(i, 2) + 3]!;
 	/** Metres somebody moves per round of their walk. */

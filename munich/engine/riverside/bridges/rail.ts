@@ -20,7 +20,8 @@ export function sweep(
 	skin: Skin,
 	ends = true
 ): void {
-	const n = Math.max(Math.round(Math.abs(to - from) / 5), 1);
+	// On the skyline a bridge bends in longer pieces.
+	const n = Math.max(Math.round(Math.abs(to - from) / (c.detail ? 5 : 16)), 1);
 	const at = (i: number) => from + ((to - from) * i) / n;
 	for (let i = 0; i < n; i++) {
 		const [a, b] = [at(i), at(i + 1)];

@@ -24,10 +24,10 @@ import {
 } from 'three';
 import { WORLD } from '../../city/geo';
 import { Cascade, sunFrame } from './cascades';
+import { carry } from './carry';
 import { type Cast, Caster, type Casting } from './casting';
 import { paint, step } from './quad';
 
-const PIXELS = 2048;
 /** Metres from the middle of the map to its edge, and the span of heights it holds. */
 const REACH = Math.max(WORLD.maxX - WORLD.minX, WORLD.maxZ - WORLD.minZ) / 2;
 const LOWEST = -40;
@@ -40,9 +40,19 @@ const LOOSE = ['trees', 'traffic', 'people', 'weather'];
 
 const ball = new Sphere();
 
+/** Whether a part stands in the city, even if it is not drawn because it is far away. */
+const stands = ({ visible, userData }: Object3D) => visible || !!userData.far;
+
+/** A number that changes when a part of the city is shown or hidden, but not when one walks away. */
+export function shown({ children }: Scene): number {
+	let bits = 1;
+	for (const child of children) bits = (bits * 2 + (stands(child) ? 1 : 0)) % 1_048_573;
+	return bits;
+}
+
 export class Heights {
 	/** Metres in the city's own heights, with smaller copies for wide looks. */
-	readonly map = new WebGLRenderTarget(PIXELS, PIXELS, {
+	readonly map = new WebGLRenderTarget(4, 4, {
 		format: RedFormat,
 		type: HalfFloatType,
 		minFilter: LinearMipmapLinearFilter,
@@ -78,23 +88,17 @@ export class Heights {
 	}
 
 	update(camera: Camera): void {
-		const now = this.shown();
+		const now = shown(this.scene);
 		if (now === this.drawn) return;
 		this.drawn = now;
 		this.draw(camera);
 	}
 
-	/** A number that changes when a part of the city is shown or hidden. */
-	private shown(): number {
-		let bits = 1;
-		for (const child of this.scene.children)
-			bits = (bits * 2 + (child.visible ? 1 : 0)) % 1_048_573;
-		return bits;
-	}
-
 	private houses(list: Object3D[]): void {
 		for (const part of this.scene.children) {
-			if (LOOSE.includes(part.name)) continue;
+			if (LOOSE.includes(part.name) || !stands(part)) continue;
+			const { visible } = part;
+			part.visible = true;
 			part.traverseVisible((o) => {
 				if (!(o instanceof Mesh) || o instanceof InstancedMesh) return;
 				if (o.geometry instanceof InstancedBufferGeometry) return;
@@ -110,24 +114,27 @@ export class Heights {
 				ball.copy(o.geometry.boundingSphere!).applyMatrix4(o.matrixWorld);
 				if (ball.radius > LEAST) list.push(o);
 			});
+			part.visible = visible;
 		}
 	}
 
 	private draw(camera: Camera): void {
 		const { renderer, view, map } = this;
+		const side = carry.heights;
+		map.setSize(side, side);
 		const middle = new Vector3(
 			(WORLD.minX + WORLD.maxX) / 2,
 			LOWEST,
 			(WORLD.minZ + WORLD.maxZ) / 2
 		);
 		const down = { left: new Vector3(), up: new Vector3(), dir: new Vector3() };
-		view.aim(sunFrame(new Vector3(0, 1, 0), down), middle, REACH, PIXELS, GROUND);
+		view.aim(sunFrame(new Vector3(0, 1, 0), down), middle, REACH, side, GROUND);
 		const { shadow } = this.caster.light;
-		shadow.mapSize.set(PIXELS, PIXELS);
-		const depth = new DepthTexture(PIXELS, PIXELS, UnsignedIntType);
+		shadow.mapSize.set(side, side);
+		const depth = new DepthTexture(side, side, UnsignedIntType);
 		depth.format = DepthFormat;
 		depth.minFilter = depth.magFilter = NearestFilter;
-		shadow.map = new WebGLRenderTarget(PIXELS, PIXELS, {
+		shadow.map = new WebGLRenderTarget(side, side, {
 			format: RedFormat,
 			type: UnsignedByteType,
 			depthTexture: depth

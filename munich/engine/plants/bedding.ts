@@ -64,7 +64,7 @@ const COLOUR = /* glsl */ `
 	plantLight = vBed.y;
 	plantLying = plantLies(plantUpward.y);
 	float bedAway = distance(cameraPosition, vCity);
-	vec3 bedGreen = vec3(0.045, 0.085, 0.022);
+	vec3 bedGreen = vec3(0.054, 0.08, 0.025);
 	#ifdef BED_TUFT
 		vec2 bedTexel = texture(uLeaves, vLeaf, -0.8).rg;
 		float bedMask = clamp((bedTexel.g - 0.42) / max(fwidth(bedTexel.g), 0.02) + 0.5, 0.0, 1.0);
@@ -79,13 +79,19 @@ const COLOUR = /* glsl */ `
 		// Tones over a half are petals, the others leaves.
 		float bedPetal = vBed.z > 0.5 ? smoothstep(0.46, 0.56, bedTexel.r) : 0.0;
 		vec3 bedLeaves = vBed.z > 0.5 ? bedGreen * (0.5 + 2.6 * min(bedTexel.r, 0.7))
-			: vec3(0.05, 0.085, 0.018) * (0.25 + 1.9 * bedTexel.r);
+			: vec3(0.058, 0.082, 0.023) * (0.25 + 1.9 * bedTexel.r);
 		diffuseColor = vec4(mix(bedLeaves, petalOf(vBed.x) * (0.55 + 0.6 * bedTexel.r), bedPetal), bedMask);
 	#else
 		if (vBed.z < 0.5) {
 			vec2 bedTexel = texture(uLeaves, vLeaf).rg;
 			plantLeaf = 0.5;
-			diffuseColor.rgb = bedGreen * (0.25 + 1.75 * bedTexel.r) * (0.8 + 0.4 * cityNoise(vCity.xz * 1.7));
+			// Leaves at the shears' edge lie every way; between them one looks into the dark.
+			float bedOwn = bedTexel.r * 61.0;
+			plantUpward = normalize(plantUpward + 0.7 * vec3(cos(bedOwn), 0.6 * sin(bedOwn * 1.7), sin(bedOwn)));
+			// A hedge is thin in places, and new shoots are lighter than old leaves.
+			float bedThick = cityNoise(vec2(vCity.x + vCity.z, vCity.y * 1.6) * 1.3);
+			diffuseColor.rgb = mix(bedGreen, bedGreen * vec3(1.35, 1.2, 0.9), smoothstep(0.5, 0.9, bedThick))
+				* (0.1 + 0.5 * bedTexel.r + 2.1 * bedTexel.r * bedTexel.r) * (0.65 + 0.7 * bedThick);
 		} else {
 			float bedBase = vBed.x + (vBed.z > 1.5 ? 0.0 : floor(vCity.x / 4.0) + floor(vCity.z / 3.0));
 			float bedFine = cityNoise(vCity.xz * 9.0) * 0.6 + cityNoise(vCity.xz * 23.0) * 0.4;

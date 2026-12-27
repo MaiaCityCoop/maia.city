@@ -1,153 +1,174 @@
 // Sleeves, bare arms and hands. A sleeve grows out of the same field as the shoulder of what it
 // belongs to, so there is no seam to be seen but the one the shader sews.
+import { type FoldName, heightAt } from '../look/folds';
 import { B } from '../motion/bones';
-import { type Fine, PAINT } from './paint';
-import { type Hold, oval, Shape, type V3 } from './shape';
+import { between } from '../random';
+import { HAND_OF_WOMAN } from './border';
 import { apart, armOf, type Sex, trunkOf } from './grow/anatomy';
 import { Field, soft } from './grow/field';
 import { armHold } from './grow/holds';
-import { between } from '../random';
-import { heights, hem, noise, ridge, wrap } from './grow/wrap';
+import { heights, hem, type Wrap, wrap } from './grow/wrap';
+import { isMeasured, measuredArm } from '../measured';
+import { CUTS, lined, sleeveRings } from '../measured/cloth';
+import { hand } from './hand';
+import { type Fine, MARKS, PAINT, SLEEVE_MARK } from './paint';
+import { type Hold, type Ring, Shape, type V3 } from './shape';
 import { joined, wholeField } from './trunk';
 
-type Sleeve = {
+export type Sleeve = {
 	/** Metres off the shoulder. */
 	top: number;
 	from: number;
 	ease: number;
 	hang: number;
+	/** Share of the fold map its points follow. */
 	folds: number;
 	to?: number;
+	/** Metres the hem of a short sleeve stands off the arm. */
+	flare?: number;
+	/** Height above which a bare arm is hidden in a sleeve, and thinner than it is. */
+	under?: number;
 };
-const SLEEVES: Record<'long' | 'thick' | 'short', Record<Sex, Sleeve>> = {
+/** The middle of a hanging right arm: x and z by height. */
+export const ARM_AXIS = (y: number): readonly [number, number] => [
+	y > 1.15 ? 0.183 + (1.43 - y) * 0.028 : 0.191 + (1.15 - y) * 0.012,
+	0.013 - 0.05 * Math.max(1.12 - y, 0)
+];
+export const SLEEVES: Record<'long' | 'thick' | 'short', Record<Sex, Sleeve>> = {
 	long: {
-		man: { top: 0.011, from: 0.895, ease: 0.013, hang: 0.055, folds: 0.009 },
-		woman: { top: 0.011, from: 0.9, ease: 0.009, hang: 0.075, folds: 0.007 }
+		man: { top: 0.004, from: 0.89, ease: 0.0105, hang: 0.075, folds: 0.7 },
+		woman: { top: 0.004, from: 0.895, ease: 0.0075, hang: 0.09, folds: 0.6 }
 	},
 	thick: {
-		man: { top: 0.019, from: 0.885, ease: 0.027, hang: 0.045, folds: 0.01 },
-		woman: { top: 0.019, from: 0.89, ease: 0.022, hang: 0.06, folds: 0.009 }
+		man: { top: 0.009, from: 0.88, ease: 0.021, hang: 0.055, folds: 0.6 },
+		woman: { top: 0.009, from: 0.885, ease: 0.018, hang: 0.065, folds: 0.6 }
 	},
 	short: {
-		man: { top: 0.005, from: 1.205, ease: 0.01, hang: 0.0, folds: 0.006 },
-		woman: { top: 0.005, from: 1.275, ease: 0.007, hang: 0.02, folds: 0.005 }
+		man: { top: 0.003, from: 1.235, ease: 0.011, hang: 0.03, folds: 0.4, flare: 0.003 },
+		woman: { top: 0.003, from: 1.29, ease: 0.007, hang: 0.04, folds: 0.3, flare: 0.002 }
 	}
 };
-const ROWS = [
-	...[0.92, 0.945, 0.97, 1.0, 1.03, 1.06, 1.085, 1.11, 1.135, 1.16, 1.19, 1.22, 1.25, 1.285],
-	...[1.32, 1.35, 1.375, 1.395, 1.412, 1.427, 1.44]
-];
+const ROWS = [0.92, 0.965, 1.015, 1.07, 1.115, 1.15, 1.19, 1.255, 1.32, 1.355, 1.385, 1.408, 1.42];
+const FEWER = [1.0, 1.125, 1.2, 1.3, 1.402];
+const FEWEST = [1.11];
 const armField = (sex: Sex) =>
 	new Field([
 		...trunkOf(sex).map((l) => ({ ...l, away: (y: number) => (l.away?.(y) ?? 0) + apart(y) })),
 		...armOf(sex)
 	]);
 
-function folds(most: number, right: boolean) {
-	const seed = right ? 5.3 : 23.9;
-	return (round: number, y: number): number => {
-		const bend = 1 - soft(0.03, 0.15, Math.abs(y - 1.15));
-		const cuff = 1 - soft(0.9, 1.0, y);
-		const free = soft(1.4, 1.3, y);
-		const lean = 1.4 * noise(round * 0.8 + seed, y * 5);
-		const across = ridge(round * 0.6 + lean, y * 24 + round * 0.8 + seed) - 0.35;
-		const along = ridge(round * 0.9 + seed, y * 2.6) - 0.4;
-		return most * free * (across * (0.35 + 0.75 * bend + 0.5 * cuff) + 0.4 * along);
-	};
-}
-
-function sleeve(s: Shape, right: boolean, c: Sleeve, paint: number, fine: Fine, sex: Sex): void {
+/** How a sleeve, or without ease the skin itself, lies around an arm. */
+export function sleeveWrap(right: boolean, c: Sleeve, fine: Fine, sex: Sex): Wrap {
 	const close = fine === 'closest';
 	const side = right ? 1 : -1;
-	const rings = wrap({
+	const map: FoldName = right ? 'sleeveA' : 'sleeveB';
+	return {
 		field: armField(sex),
 		whole: wholeField(sex),
-		rows: heights(ROWS, c.from, c.to ?? 1.452, close ? 1 : fine ? 2 : 4),
-		sides: close ? 16 : fine ? 10 : 6,
-		axis: (y) => [
-			side * (y > 1.15 ? 0.183 + (1.43 - y) * 0.028 : 0.191 + (1.15 - y) * 0.012),
-			0.013 - 0.05 * Math.max(1.12 - y, 0)
-		],
-		ease: (y) => between(c.ease, c.top + 0.005, soft(1.28, 1.39, y)) - 0.018 * soft(1.415, 1.45, y),
-		...(c.hang < 1 && { hang: (y) => (y > 1.36 ? 9 : c.hang) }),
-		...(fine && c.folds && { fold: folds(c.folds, right) }),
+		rows: heights(
+			close ? ROWS : fine ? FEWER : FEWEST,
+			c.from,
+			c.to ?? (close ? 1.429 : fine ? 1.424 : 1.405)
+		),
+		sides: close ? 13 : fine ? 7 : 5,
+		axis: (y) => {
+			const [x, z] = ARM_AXIS(y);
+			return [side * x, z];
+		},
+		ease: (y, _, way) =>
+			between(c.ease, c.top + 0.002, soft(1.26, 1.39, y)) -
+			// Towards the chest it goes under the cloth there, so the seam runs down over the shoulder.
+			// With few points around it that would leave holes.
+			(close ? 0.016 : 0) * soft(0.15, 0.6, -way[0] * side) * soft(1.33, 1.375, y) -
+			0.03 * soft(1.418, 1.436, y) +
+			(c.flare ?? 0) * soft(c.from + 0.05, c.from, y) -
+			(c.under ? 0.012 * soft(c.under, c.under + 0.03, y) : 0) -
+			// A bare shoulder lies well under the edge of the shirt.
+			(c.top ? 0 : 0.013 * soft(1.36, 1.405, y)),
+		// It comes in towards the cuff, or it would end in a trumpet.
+		...(c.hang < 1 && { hang: (y) => (y > 1.36 ? 9 : c.hang + 0.3 * soft(1.12, 0.96, y)) }),
+		...(close &&
+			c.folds && {
+				mapped: true,
+				fold: (round, y) => c.folds * heightAt(map, round * side, y) * soft(1.4, 1.34, y)
+			}),
 		most: (y, way) => (way[0] * side < 0.2 ? 0.062 : 0.09) + c.ease * (y > 1.4 ? 0.3 : 1),
 		hold: armHold,
 		skin: joined(sex),
 		melts: 1.33
-	});
-	s.with(paint);
-	if (!c.ease) s.loft(rings);
-	else s.loft([...hem(rings[0]!, 0.004, 0.035, true).reverse(), ...rings]);
+	};
 }
 
-export function armsOf(cut: 'long' | 'thick' | 'short', fine: Fine, sex: Sex = 'man'): Shape {
+/**
+ * With few points around it a sleeve and the shoulder of a shirt never quite meet: its upper end is
+ * drawn in under the cloth of the shoulder, so that nobody looks into it from above.
+ */
+function drawnIn(ring: Ring, right: boolean, much: number): Ring {
+	const to: V3 = [right ? 0.15 : -0.15, 1.436, 0.015];
+	const points = ring.points.map((p) => p.map((v, k) => v + (to[k]! - v) * much) as unknown as V3);
+	// What lies under the shoulder of the shirt stays there when the arm swings.
+	return {
+		...ring,
+		points,
+		holds: points.map((): Hold => [right ? B.upperR : B.upperL, B.chest, 1])
+	};
+}
+
+function sleeve(s: Shape, right: boolean, c: Sleeve, paint: number, fine: Fine, sex: Sex): void {
+	if (isMeasured()) {
+		const cut = c.from > 1.2 ? 'short' : c.top > 0.006 ? 'thick' : 'long';
+		s.with(paint).loft(lined(sleeveRings(sex, sex, right, CUTS[cut][sex], fine), fine));
+		return;
+	}
+	const rings = wrap(sleeveWrap(right, c, fine, sex));
+	const last = rings.length - 1;
+	if (fine === true && !c.under) rings[last] = drawnIn(rings[last]!, right, 0.35);
+	if (!fine && !c.under) rings.push(drawnIn(rings[last]!, right, 1));
+	s.with(paint);
+	// Across a street nobody looks into a sleeve.
+	if (!c.ease || !fine) s.loft(rings);
+	else
+		s.loft([
+			// Between few rows the outside runs straight, so the lining keeps further off it.
+			...hem(rings[0]!, fine === true ? 0.008 : 0.004, fine === true ? 0.022 : 0.035, true)
+				.slice(fine === true ? 1 : 0)
+				.reverse(),
+			...rings
+		]);
+}
+
+export type Sleeves = 'long' | 'thick' | 'short' | 'none';
+export function armsOf(cut: Sleeves, fine: Fine, sex: Sex = 'man'): Shape {
 	const s = new Shape();
-	const spec = SLEEVES[cut][sex];
 	for (const right of [false, true]) {
-		if (cut === 'short') {
-			const bare = { top: 0, from: 0.89, ease: 0, hang: 9, folds: 0, to: spec.from + 0.06 };
+		const measured = isMeasured() && (cut === 'none' || cut === 'short');
+		if (measured) {
+			// Bare arm and hand are one skin; it ends under the edge of the shoulder or the sleeve.
+			const hem = cut === 'none' ? undefined : SLEEVES.short[sex].from;
+			measuredArm(s, { kind: sex, right, fine }, hem ? hem + 0.055 : 1.42, hem);
+		} else hand(s, right, fine, sex === 'woman' ? HAND_OF_WOMAN : 1);
+		if (cut === 'none') {
+			if (measured) continue;
+			const whole = { top: 0, from: 0.89, ease: 0, hang: 9, folds: 0 };
+			sleeve(s, right, whole, PAINT.skin, fine, sex);
+			continue;
+		}
+		const spec = SLEEVES[cut][sex];
+		if (cut === 'short' && !measured) {
+			const bare = {
+				top: 0,
+				from: 0.89,
+				ease: 0,
+				hang: 9,
+				folds: 0,
+				to: spec.from + 0.06,
+				under: spec.from
+			};
 			sleeve(s, right, bare, PAINT.skin, fine, sex);
 		}
+		s.marked(cut === 'long' ? 0 : SLEEVE_MARK[cut] / MARKS);
 		sleeve(s, right, spec, PAINT.top, fine, sex);
-		hand(s, right, fine, sex === 'woman' ? 0.9 : 1);
+		s.marked(0);
 	}
 	return s;
-}
-
-/** y, half thickness, half width, middle in z: from the finger tips to the wrist. */
-const HAND = [
-	[0.735, 0.004, 0.012, -0.008],
-	[0.748, 0.011, 0.028, -0.007],
-	[0.775, 0.0135, 0.037, -0.006],
-	[0.81, 0.0155, 0.041, -0.005],
-	[0.84, 0.0175, 0.039, -0.004],
-	[0.868, 0.0185, 0.031, -0.002],
-	[0.895, 0.0195, 0.0265, 0],
-	[0.93, 0.021, 0.028, 0.002]
-] as const;
-
-/** A hand at rest: the palm to the thigh, fingers half closed, the thumb in front. */
-function hand(s: Shape, right: boolean, fine: Fine, k: number): void {
-	const side = right ? 1 : -1;
-	const own: Hold = [right ? B.handR : B.handL, 0, 0];
-	const wrist: Hold = [right ? B.foreR : B.foreL, right ? B.handR : B.handL, 0.45];
-	const close = fine === 'closest';
-	const list = close ? HAND.slice(2) : fine ? HAND : [HAND[1], HAND[3], HAND[6]];
-	const at = (y: number) => side * (0.194 - (0.89 - y) * 0.07);
-	s.with(PAINT.skin, own);
-	s.loft(
-		list.map(([y, rx, rz, z]) => ({
-			points: oval([at(y), y, z], rx * k, rz * k, close ? 10 : fine ? 8 : 5, 2.3),
-			hold: y > 0.89 ? wrist : own,
-			shade: y < 0.76 ? 0.7 : 0.9
-		}))
-	);
-	if (!fine) return;
-	const thumb: V3[] = [
-		[at(0.86), 0.856, -0.026 * k],
-		[at(0.83) - side * 0.008, 0.822, -0.05 * k],
-		[at(0.8) - side * 0.014, 0.792, -0.058 * k],
-		[at(0.77) - side * 0.018, 0.768, -0.056 * k]
-	];
-	s.tube(thumb, [0.0125 * k, 0.0115 * k, 0.0105 * k, 0.0065 * k], close ? 6 : 5);
-	if (!close) return;
-	// Four fingers, each a little more bent than the one before it.
-	for (const [i, z, long] of [
-		[0, -0.0305, 0.068],
-		[1, -0.0115, 0.076],
-		[2, 0.0075, 0.071],
-		[3, 0.0255, 0.056]
-	] as const) {
-		const bend = 0.32 + 0.09 * i;
-		const path: V3[] = [];
-		let [x, y, a] = [at(0.79), 0.79, 0.1];
-		for (let j = 0; j < 5; j++) {
-			path.push([x, y, (z - 0.004) * k]);
-			x -= side * Math.sin(a) * long * 0.3;
-			y -= Math.cos(a) * long * 0.3;
-			a += bend;
-		}
-		s.tube(path, [0.0095 * k, 0.0092 * k, 0.0086 * k, 0.0078 * k, 0.005 * k], 5);
-	}
 }

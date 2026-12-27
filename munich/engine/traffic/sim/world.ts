@@ -1,8 +1,11 @@
 // The traffic as a function of the second and the hour. It runs in even steps from a start that is
 // always the same, and keeps a copy every few seconds, so a film may jump to any moment.
 import { BIKE, CAR } from '../network/lanes';
+import type { Folk } from '../folk';
+import { Yield } from '../folk/yield';
 import type { Plan } from '../network/plan';
 import { Bars } from './bars';
+import { Buses } from './bus/buses';
 import { Cars, STEP } from './cars';
 import { carKind, chance, type Kind } from './kinds';
 import { BIKES, BUSES, CARS, State, TRAMS, VEHICLES } from './state';
@@ -41,30 +44,42 @@ export class World {
 	readonly kinds = kinds();
 	readonly cars: Cars;
 	readonly trams: Trams;
+	readonly buses: Buses;
 	/** Seconds into the current step. */
 	into = 0;
 	private readonly bars: Bars;
 	/** Kept moments by share of traffic: the step they show and the copy. */
 	private readonly kept = new Map<number, { step: number; block: ArrayBuffer }[]>();
 	private share = -1;
+	/** The step in which the hour last changed. */
+	private since = 0;
+	/** The hour of the timetable that is driven. */
+	hour = -1;
 	private readonly doors: number[];
-	/** Lanes a bus can leave again without touching anybody. */
-	private readonly forBus: Set<number>;
+	/** People on foot as those who drive see them, and the walker among them. */
+	readonly people: Yield;
 
-	constructor(readonly plan: Plan) {
+	/** `folk` are the people of the city (folk/index.ts); without them only the walker is on foot. */
+	constructor(
+		readonly plan: Plan,
+		folk: Folk | null = null
+	) {
 		const paths = plan.rails + plan.routes.length;
 		this.now = new State(paths);
 		this.bars = new Bars(paths);
 		this.cars = new Cars(plan, this.now, this.bars, this.kinds);
 		this.trams = new Trams(plan, this.now, this.bars, this.cars.length);
-		this.forBus = new Set(plan.net.links.filter((l) => plan.busRoom[l.id]).map((l) => l.a));
+		this.buses = new Buses(plan, this.now, this.bars, this.cars.length, this.trams.length);
+		this.trams.buses = this.buses.room;
+		this.people = new Yield(folk, plan.paths);
+		this.cars.folk = this.trams.folk = this.buses.folk = this.people;
 		this.doors = plan.net.links.filter((l) => l.junction === -2).map((l) => l.b);
 	}
 
-	/** Whether a vehicle takes part at this share of traffic. Buses run all day, fewer at night. */
+	/** Whether a vehicle takes part at this share of traffic; buses go by their timetable. */
 	private drives(i: number, share: number): boolean {
 		if (i < CARS) return i < CARS * share;
-		if (i < CARS + BUSES) return i - CARS < BUSES * Math.min(share * 1.4, 1);
+		if (i < CARS + BUSES) return false;
 		return i - CARS - BUSES < BIKES * Math.min(share * share * 1.1, 1);
 	}
 
@@ -72,7 +87,10 @@ export class World {
 	private start(share: number): void {
 		const { now, plan } = this;
 		now.load(new State(plan.rails + plan.routes.length).block);
+		// What the last step barred is over: a start must not depend on what was driven before.
+		this.bars.clear();
 		now.clock[0] = -WARM;
+		now.hour[0] = this.hour;
 		const weights = plan.net.lanes.map(
 			(l) => plan.paths.length[l.id]! * plan.draw[l.id]! * (l.use & CAR ? 1 : 0.7)
 		);
@@ -92,21 +110,25 @@ export class World {
 				const room =
 					last === -1 ? plan.stop[lane]! - 1 : now.s[last]! - this.cars.length[last]! - 3;
 				if (room < this.cars.length[i]! + 1) continue;
-				if (i >= CARS && i < CARS + BUSES && !this.forBus.has(lane)) continue;
 				this.cars.appear(i, lane, room);
 				break;
 			}
 		}
 		this.trams.place();
+		this.buses.place(this.hour);
 	}
 
 	private step(): void {
-		const { now, cars, trams } = this;
+		const { now, cars, trams, buses } = this;
 		trams.announce();
+		buses.announce();
 		for (let i = 0; i < VEHICLES; i++) cars.decide(i);
 		for (let t = 0; t < TRAMS; t++) trams.decide(t);
+		for (let i = CARS; i < CARS + BUSES; i++) buses.decide(i);
 		for (let i = 0; i < VEHICLES; i++) cars.move(i);
 		for (let t = 0; t < TRAMS; t++) trams.move(t);
+		for (let i = CARS; i < CARS + BUSES; i++) buses.move(i);
+		buses.depart(this.hour);
 		now.clock[0]!++;
 	}
 
@@ -117,8 +139,18 @@ export class World {
 		this.into = time - step * STEP;
 		const at = this.now.clock[0]!;
 		const film = time < FILM;
-		if (this.share < 0 || step < at || step > at + 60 || (film && want !== this.share))
-			this.jump(step, want);
+		const shift = Math.floor(((hour % 24) + 24) % 24);
+		const other = want !== this.share || shift !== this.hour;
+		// An hour of the clock that passes by itself changes nothing on the street at once.
+		const leap = shift !== this.hour && (shift !== (this.hour + 1) % 24 || at < this.since + 3000);
+		if (shift !== this.hour) this.since = at;
+		this.hour = this.now.hour[0] = shift;
+		this.people.at(shift);
+		if (this.share < 0 || step < at || step > at + 60 || (film && other)) this.jump(step, want);
+		else if (leap) {
+			this.trams.place();
+			this.buses.place(shift);
+		}
 		while (this.now.clock[0]! < step) {
 			this.step();
 			this.remember();
@@ -129,22 +161,28 @@ export class World {
 	/** Goes back to the nearest kept moment before a step, or to the start. */
 	private jump(step: number, share: number): void {
 		this.share = share;
-		let list = this.kept.get(share);
+		const key = share * 1000 + this.hour;
+		let list = this.kept.get(key);
 		if (!list) {
 			this.start(share);
 			while (this.now.clock[0]! < 0) this.step();
-			this.kept.set(share, (list = [{ step: 0, block: this.now.keep() }]));
+			this.kept.set(key, (list = [{ step: 0, block: this.now.keep() }]));
+			// Six hours are enough to go back to; a day of them would fill the memory.
+			if (this.kept.size > 6) this.kept.delete(this.kept.keys().next().value!);
 		}
 		let best = list[0]!;
 		for (const k of list) if (k.step <= step && k.step > best.step) best = k;
 		this.now.load(best.block);
 		// Nobody can tell ten minutes later from ten minutes and an hour: skip what is not seen.
-		if (step - best.step > 6000) this.now.clock[0] = step - ((step - best.step) % 400) - 400;
+		if (step - best.step <= 6000) return;
+		this.now.clock[0] = step - ((step - best.step) % 400) - 400;
+		this.trams.place();
+		this.buses.place(this.hour);
 	}
 
 	private remember(): void {
 		const step = this.now.clock[0]!;
-		const list = this.kept.get(this.share);
+		const list = this.kept.get(this.share * 1000 + this.hour);
 		if (!list || step % KEEP || step > FILM / STEP || list.length >= MOST) return;
 		if (list.at(-1)!.step < step) list.push({ step, block: this.now.keep() });
 	}
@@ -154,6 +192,7 @@ export class World {
 		const { now, plan } = this;
 		let open = false;
 		for (let i = 0; i < VEHICLES; i++) {
+			if (i === CARS) i += BUSES;
 			const [on, should] = [now.path[i] !== -1, this.drives(i, share)];
 			if (on === should) continue;
 			open = true;

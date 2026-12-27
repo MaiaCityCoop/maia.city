@@ -2,7 +2,7 @@
 // needs out of it, so a shop costs no picture of its own.
 import { CanvasTexture, DataTexture, RepeatWrapping, type Texture } from 'three';
 import { bottles, bread, flowers } from './food';
-import { ENDS, letter, NAMES, SHOWS } from './names';
+import { ENDS, letter, NAMES, SHOWS, STALLS, YARDS } from './names';
 import type { Pen } from './pen';
 import { books, jewels, papers } from './things';
 import { clothes, leather } from './wear';
@@ -29,7 +29,7 @@ export function signs(): Texture {
 	const pen = canvas.getContext('2d') as Pen;
 	pen.fillStyle = '#000';
 	const { columns, wide, high } = CELL;
-	pen.fillRect(0, 0, SIZE, Math.ceil(NAMES.length / columns) * high);
+	pen.fillRect(0, 0, SIZE, Math.ceil((NAMES.length + YARDS.length) / columns) * high);
 	letter(pen, columns, wide, high).forEach((share, i) => {
 		const grey = Math.round(share * 255);
 		pen.fillStyle = `rgb(${grey},${grey},${grey})`;
@@ -67,6 +67,11 @@ float showOf(float trade) {
 	return ${ENDS.slice(0, -1)
 		.map((end, i) => `trade < ${f(end)} ? ${f(i)} : `)
 		.join('')}${f(SHOWS.length - 1)};
+}
+/** The trade of a market stall, as stallOf in names.ts. */
+float stallOf(float first, float id) {
+	float k = mod(first + id * 5.0, ${f(STALLS[0].count + STALLS[1].count)});
+	return k < ${f(STALLS[0].count)} ? k + ${f(STALLS[0].from)} : k + ${f(STALLS[1].from - STALLS[0].count)};
 }
 /** Where a show's strip lies: its foot in the picture, its height there, and that height in metres. */
 vec3 stripOf(float show) {

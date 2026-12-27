@@ -125,3 +125,16 @@ export type Plan = {
 	wells: Well[];
 	entrances: Entrance[];
 };
+
+/** A way in to a station that is not built below: stairs one sees, and may not walk down. */
+export type Mouth = {
+	/** Its place in RailTimes.stations. */
+	station: number;
+	/** The middle of the top step, the unit way down, metres to the foot, and the width. */
+	top: Pt;
+	down: Pt;
+	run: number;
+	wide: number;
+	/** Height of the pavement there. */
+	y: number;
+};

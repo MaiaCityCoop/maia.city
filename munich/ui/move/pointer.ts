@@ -1,11 +1,9 @@
-// Mouse and fingers. Dragging turns the head; a second button or two fingers pull the city along
-// from above and walk or steer below; the wheel and a pinch are the one zoom. A double click hands
-// the mouse to the drone or the driver until Escape, so one can look without holding a button.
-const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
+// The mouse, and the way of the fingers to hands.ts. Dragging turns the head; a second button pulls
+// the city along from above; the wheel is the one zoom. A double click hands the mouse to the drone
+// or the driver until Escape, so one can look without holding a button.
+import type { Hands } from './hands';
 
-/** Pixels a pair of fingers has to move before it means something, and for full speed. */
-const REST = 14;
-const FULL = 90;
+const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
 
 export class Pointer {
 	/** What has gathered since it was read last: radians, zoom, pixels. */
@@ -14,43 +12,56 @@ export class Pointer {
 	zoom = 0;
 	panX = 0;
 	panY = 0;
-	/** Two fingers held away from where they came down: a stick, -1 to 1. */
-	stickX = 0;
-	stickY = 0;
-	private readonly fingers = new Map<number, [number, number]>();
-	private readonly start = { x: 0, y: 0, wide: 0, pinched: false };
+	private was: [x: number, y: number] | null = null;
+	/** Where the picture lies in the window, for fingers that are told in its own pixels. */
+	private corner = { left: 0, top: 0 };
 
 	constructor(
 		private readonly target: HTMLElement,
+		private readonly hands: Hands,
 		signal: AbortSignal
 	) {
 		const on = { signal };
 		target.addEventListener('pointerdown', (e) => this.down(e), on);
 		target.addEventListener('pointermove', (e) => this.move(e), on);
-		for (const end of ['pointerup', 'pointercancel'] as const)
-			target.addEventListener(end, (e) => this.up(e), on);
+		target.addEventListener('pointerup', (e) => this.up(e), on);
+		target.addEventListener('pointercancel', (e) => this.cancel(e), on);
 		target.addEventListener('contextmenu', (e) => e.preventDefault(), on);
 		target.addEventListener('wheel', (e) => this.wheel(e), { ...on, passive: false });
-		target.addEventListener('dblclick', () => this.lock(), on);
+		target.addEventListener('dblclick', (e) => this.lock(e), on);
 	}
 
-	private lock(): void {
+	private lock(e: MouseEvent): void {
+		// Two taps mean a place, and no phone has a mouse to hand over.
+		if ((e as PointerEvent).pointerType === 'touch') return;
 		// Some browsers refuse; then dragging still works.
 		const asked = this.target.requestPointerLock?.() as Promise<void> | undefined;
 		asked?.catch(() => {});
 	}
 
 	private down(e: PointerEvent): void {
-		this.target.focus();
+		this.target.focus({ preventScroll: true });
 		if (document.pointerLockElement === this.target) return;
 		this.target.setPointerCapture(e.pointerId);
-		this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
-		if (this.fingers.size === 2) this.pair(true);
+		if (e.pointerType === 'mouse') this.was = [e.clientX, e.clientY];
+		else {
+			this.corner = this.target.getBoundingClientRect();
+			this.hands.press(e.pointerId, ...this.within(e), e.timeStamp);
+		}
+	}
+
+	private within(e: PointerEvent): [number, number] {
+		return [e.clientX - this.corner.left, e.clientY - this.corner.top];
 	}
 
 	private up(e: PointerEvent): void {
-		this.fingers.delete(e.pointerId);
-		this.stickX = this.stickY = 0;
+		if (e.pointerType === 'mouse') this.was = null;
+		else this.hands.release(e.pointerId, e.timeStamp);
+	}
+
+	private cancel(e: PointerEvent): void {
+		if (e.pointerType === 'mouse') this.was = null;
+		else this.hands.cancel();
 	}
 
 	private move(e: PointerEvent): void {
@@ -59,42 +70,24 @@ export class Pointer {
 			this.tilt -= e.movementY * 0.0022;
 			return;
 		}
-		const was = this.fingers.get(e.pointerId);
+		if (e.pointerType !== 'mouse') {
+			// A slow phone gathers a whole flick into one call; its speed is in what was gathered.
+			const all = this.hands.down === 1 ? e.getCoalescedEvents?.() : [];
+			for (const one of all?.length ? all : [e])
+				this.hands.move(e.pointerId, ...this.within(one), one.timeStamp);
+			return;
+		}
+		const { was } = this;
 		if (!was) return;
 		const [dx, dy] = [e.clientX - was[0], e.clientY - was[1]];
-		this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
-		if (this.fingers.size === 2) {
-			this.panX += dx / 2;
-			this.panY += dy / 2;
-			this.pair(false);
-		} else if (e.buttons & 6 || e.shiftKey) {
+		this.was = [e.clientX, e.clientY];
+		if (e.buttons & 6 || e.shiftKey) {
 			this.panX += dx;
 			this.panY += dy;
 		} else {
 			this.turn -= dx * 0.0042;
 			this.tilt += dy * 0.0036;
 		}
-	}
-
-	/** Reads two fingers as a pinch and as a stick, from where they came down. */
-	private pair(first: boolean): void {
-		const [a, b] = [...this.fingers.values()] as [[number, number], [number, number]];
-		const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-		const wide = Math.hypot(a[0] - b[0], a[1] - b[1]);
-		const { start } = this;
-		if (first) Object.assign(start, { x, y, wide, pinched: false });
-		// Fingers that only walk also drift apart a little; that is not a pinch yet.
-		if (Math.abs(wide - start.wide) > 2 * REST) start.pinched = true;
-		if (start.pinched) {
-			this.zoom -= (wide - start.wide) / 700;
-			start.wide = wide;
-		}
-		const stick = (v: number) => {
-			const past = Math.max(Math.abs(v) - REST, 0) / (FULL - REST);
-			return Math.sign(v) * Math.min(past, 1);
-		};
-		this.stickX = stick(x - start.x);
-		this.stickY = stick(y - start.y);
 	}
 
 	private wheel(e: WheelEvent): void {

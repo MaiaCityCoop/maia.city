@@ -51,7 +51,8 @@ export type Cast = { caster: Caster; ready(list: Object3D[]): void };
 
 export class Casting {
 	private readonly own: WebGLRenderer['shadowMap']['render'];
-	private readonly empty = new Scene();
+	/** What three draws while the maps are drawn: a scene with nothing in it, not even a light. */
+	readonly empty = new Scene();
 	private readonly casters = new Scene();
 	private readonly lights: Light[] = [];
 	private casts: readonly Cast[] | null = null;

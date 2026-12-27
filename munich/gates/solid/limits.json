@@ -1,0 +1,19 @@
+{
+	"houses in houses": 314,
+	"fixed in fixed": 108,
+	"fixed in lanes": 59,
+	"fixed in cycle lanes": 13,
+	"fixed in tracks": 4,
+	"fixed in bus ways": 17,
+	"fixed in gateways": 7,
+	"fixed in the way of people": 1386,
+	"parked cars": 5,
+	"meetings with something fixed": 7870,
+	"vehicles in each other": 0,
+	"vehicles in people": 296,
+	"people in each other": 1789,
+	"boats": 0,
+	"birds": 64,
+	"crowds in something fixed": 0,
+	"crowds in each other": 0
+}

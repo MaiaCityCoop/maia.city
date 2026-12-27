@@ -4,11 +4,13 @@
 // z south of Marienplatz, y up, zero at Marienplatz' ground.
 //
 // From the map: SHORE, ISLANDS, PATHS, PIERS, BENCHES, LAMPS, BINS, BUILDINGS, MEADOWS and the
-// trees with `known`. Measured from space: the land's height. Chosen: how deep the water is, the
-// bank's last metres, the trees in the woods, GARDEN's exact edge and where boats are moored.
+// trees with `known`. Measured from space: the land's height, the trees at the Seehaus. Chosen:
+// how deep the water is, the bank's last metres, the trees in the woods, GARDEN's exact edge and
+// where boats are moored.
 import type { Pt } from '../../city/geo';
 import { SPECIES, type Species } from '../plants/species';
 import { still, type Water } from '../water/surface';
+import { SEEHAUS_TREES } from './seehaus/trees';
 import { Edge, FAR } from './shore/edge';
 import { bankAt, depthAt, type Land, landAt, smooth } from './shore/land';
 import map from './shore/map.json';
@@ -84,7 +86,6 @@ export type Path = {
 };
 export const PATHS: readonly Path[] = map.paths.map((p) => ({ ...p, line: points(p.line) }));
 export const PIERS: readonly (readonly Pt[])[] = map.piers.map(points);
-export const BINS: readonly Pt[] = points(map.bins);
 export const LAMPS: readonly Pt[] = points(map.lamps);
 
 /** The nearest point of any path, and the way the path runs there. */
@@ -120,6 +121,16 @@ export const BENCHES: readonly Bench[] = points(map.benches).map(([x, z]) => {
 	return { x, z, turn: Math.atan2(lookX, -lookZ) };
 });
 
+/** The map puts some bins into the very middle of a bench: they stand at its nearest free end. */
+export const BINS: readonly Pt[] = points(map.bins).map(([x, z]) => {
+	const inBench = (p: Pt) => BENCHES.some((b) => Math.hypot(b.x - p[0], b.z - p[1]) < 1.2);
+	if (!inBench([x, z])) return [x, z];
+	const ends = BENCHES.filter((b) => Math.hypot(b.x - x, b.z - z) < 1.2).flatMap((b) =>
+		[1.35, -1.35].map((d): Pt => [b.x + Math.cos(b.turn) * d, b.z + Math.sin(b.turn) * d])
+	);
+	return ends.find((p) => !inBench(p)) ?? [x, z];
+});
+
 export type LakeTree = {
 	x: number;
 	z: number;
@@ -129,7 +140,7 @@ export type LakeTree = {
 	/** The map knows this very tree. */
 	known: boolean;
 };
-export const TREES: readonly LakeTree[] = Array.from({ length: map.trees.length / 6 }, (_, i) => {
+const mapped = Array.from({ length: map.trees.length / 6 }, (_, i): LakeTree => {
 	const [x, z, kind, tall, wide, known] = map.trees.slice(i * 6, i * 6 + 6) as number[];
 	return {
 		x: x! / 100,
@@ -140,6 +151,51 @@ export const TREES: readonly LakeTree[] = Array.from({ length: map.trees.length 
 		known: known === 1
 	};
 });
+/** Metres of a trunk from its middle to the bark. */
+export const trunkOf = (tall: number): number => 0.06 + tall * 0.012;
+/** Woods are filled patch by patch, so a tree or a shrub can end up in a trunk or in a bench. What
+ * the map knows stays; what was only guessed steps aside, off the paths and the water, and is left
+ * out where there is no room. */
+function apart(all: readonly LakeTree[]): LakeTree[] {
+	// What stands, in squares of 3 m: nothing here reaches farther than half of that.
+	const cells = new Map<number, { x: number; z: number; r: number }[]>();
+	const square = (x: number, z: number) => Math.floor(x / 3) * 65536 + Math.floor(z / 3);
+	const put = (x: number, z: number, r: number) => {
+		const cell = cells.get(square(x, z));
+		if (cell) cell.push({ x, z, r });
+		else cells.set(square(x, z), [{ x, z, r }]);
+	};
+	const hit = (x: number, z: number, r: number) => {
+		for (let i = -1.5; i < 2; i += 3)
+			for (let j = -1.5; j < 2; j += 3)
+				for (const o of cells.get(square(x + i, z + j)) ?? [])
+					if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) return true;
+		return false;
+	};
+	for (const { x, z } of BENCHES) put(x, z, 1);
+	const free = (t: LakeTree) => !hit(t.x, t.z, trunkOf(t.tall) + 0.1);
+	const aside = (t: LakeTree): LakeTree | undefined => {
+		for (const r of [0.6, 0.9, 1.2, 1.6])
+			for (let k = 0; k < 8; k++) {
+				const a = (k * Math.PI) / 4;
+				const p = { ...t, x: t.x + r * Math.cos(a), z: t.z + r * Math.sin(a) };
+				if (!free(p) || water.inside(p.x, p.z)) continue;
+				const { off, path } = pathNear(p.x, p.z);
+				if (off > path.width / 2 + 0.6) return p;
+			}
+		return undefined;
+	};
+	const placed = new Map<LakeTree, LakeTree>();
+	for (const t of [...all.filter((t) => t.known), ...all.filter((t) => !t.known)]) {
+		const p = t.known || free(t) ? t : aside(t);
+		if (!p) continue;
+		placed.set(t, p);
+		put(p.x, p.z, trunkOf(p.tall));
+	}
+	return all.flatMap((t) => placed.get(t) ?? []);
+}
+/** The mapped trees, and those over the beer garden and around the house, which no map knows. */
+export const TREES: readonly LakeTree[] = apart([...mapped, ...SEEHAUS_TREES]);
 
 export type Building = { name: string; kind: string; height: number | null; ring: readonly Pt[] };
 /** Footprints: the Seehaus, the Seestadl, the small houses of the beer garden, the boat house. */

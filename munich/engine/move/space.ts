@@ -1,15 +1,14 @@
 // Where one can be: floors under the feet, walls, arches, trunks, rooms one may enter and vehicles
 // one may not walk through. Every way of moving asks this one object, so what stops a walker also
 // stops a bicycle and a drone.
-import { PROPS } from '../../city/layers';
 import type { HeightAt } from '../../city/height';
 import type { Outline } from '../../city/outlines';
+import type { Season } from '../../film/types';
 import type { Baked } from '../parts';
-import { RANK, readStreets } from '../traffic/network/streets';
-import { lintels } from './arches';
-import { Grid } from './grid';
-import { blockOf, newTouch, type Post, Solids, type Touch } from './solids';
-import { clamp } from './wish';
+import { bodiesOf } from '../solid/register';
+import { type Body, isPost } from '../body';
+import { Roads } from './roads';
+import { newTouch, Solids, type Touch } from './solids';
 
 /** Asphalt lies this much lower than the pavement beside it. */
 const KERB = 0.1;
@@ -29,8 +28,14 @@ export type Indoors = {
 	free(x: number, y: number, z: number): boolean | null;
 	/** The ceiling over a place, for whoever flies. */
 	ceiling?(x: number, y: number, z: number): number | null;
+	/** The ground where it is dug into that of the city: the gravel and the bed of a river. */
+	dug?(x: number, z: number): number | null;
 	/** Metres a second at which the floor itself moves: an escalator, a moving walkway. */
 	carry?(x: number, y: number, z: number, out: { x: number; z: number }): void;
+	/** Bodies it brings when it is built, later than the city's own; null while there are none. */
+	solids?(): Solids | null;
+	/** Crowns and cables, which stop only whoever flies. */
+	aloft?(): Pick<Solids, 'holds'> | null;
 };
 
 /** A vehicle as others meet it: a box on the ground, `half` as long and `wide` half as wide. */
@@ -43,70 +48,14 @@ export type Box = {
 	half: number;
 	wide: number;
 	tall: number;
+	/** Whether it is on its way: then it puts whoever is before it aside, and not only onward. */
+	drives?: boolean;
 };
 
 export type Spot = { x: number; y: number; z: number };
 
-/** The carriageways as bands around their middle lines. */
-class Roads {
-	private readonly grid: Grid;
-	private readonly bands: Float32Array;
-
-	constructor(baked: Baked) {
-		const bands: number[] = [];
-		for (const { kind, width, line } of readStreets(baked)) {
-			if (!(RANK[kind]! > 1)) continue;
-			for (let i = 1; i < line.length; i++) bands.push(...line[i - 1]!, ...line[i]!, width / 2);
-		}
-		this.bands = new Float32Array(bands);
-		const boxes = new Float32Array((bands.length / 5) * 4);
-		for (let i = 0; i < bands.length / 5; i++) {
-			const [ax, az, bx, bz, r] = this.bands.subarray(i * 5, i * 5 + 5);
-			boxes.set([Math.min(ax!, bx!) - r!, Math.min(az!, bz!) - r!], i * 4);
-			boxes.set([Math.max(ax!, bx!) + r!, Math.max(az!, bz!) + r!], i * 4 + 2);
-		}
-		this.grid = new Grid(boxes);
-	}
-
-	/** 1 on a carriageway, 0 beside it, and in between over the width of a kerb stone. */
-	on(x: number, z: number): number {
-		const { grid, bands } = this;
-		let deep = 0;
-		const n = grid.near(x, z, 0.2);
-		for (let k = 0; k < n; k++) {
-			const i = grid.found[k]! * 5;
-			const [ax, az] = [bands[i]!, bands[i + 1]!];
-			const [ex, ez] = [bands[i + 2]! - ax, bands[i + 3]! - az];
-			const t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1);
-			const d = Math.hypot(x - ax - ex * t, z - az - ez * t);
-			deep = Math.max(deep, (bands[i + 4]! - d) / 0.24 + 0.5);
-		}
-		return Math.min(deep, 1);
-	}
-}
-
-/** Trunks and posts from the map: what stands on the pavement and is too thick to walk through. */
-export function postsOf(baked: Baked, height: HeightAt): Post[] {
-	const { at, trees } = baked.props.arrays as Record<string, ArrayLike<number>>;
-	const out: Post[] = [];
-	const count = trees!.length / 3;
-	for (let i = 0; i < at!.length / 3; i++) {
-		const [x, z] = [at![i * 3 + 1]! / 100, at![i * 3 + 2]! / 100];
-		if (i < count) {
-			const tall = trees![i * 3 + 1]! / 10;
-			// A lime of 20 m has a trunk of about 60 cm and carries its lowest branches at 4 m.
-			out.push({ x, y: height(x, z), z, r: 0.06 + tall * 0.012, tall: Math.max(tall * 0.22, 1.5) });
-			continue;
-		}
-		const kind = PROPS[at![i * 3]!];
-		if (kind === 'lamp') out.push({ x, y: height(x, z), z, r: 0.09, tall: 5 });
-		if (kind === 'signal') out.push({ x, y: height(x, z), z, r: 0.07, tall: 3.4 });
-		if (kind === 'bollard') out.push({ x, y: height(x, z), z, r: 0.08, tall: 0.9 });
-	}
-	return out;
-}
-
 const touch = newTouch();
+const other = newTouch();
 const carried = { x: 0, z: 0 };
 
 export class Space {
@@ -118,16 +67,32 @@ export class Space {
 	/** What the last question touched, and how hard. */
 	readonly touched: Touch = newTouch();
 	private readonly solids: Solids;
+	/** What is there for a part of the year, by its number among the solids. */
+	private readonly passing: { i: number; seasons: readonly Season[] }[];
+	private now?: Season;
 	private readonly roads?: Roads;
 
+	/** `bodies` are all the city has by itself (solid/register.ts); nobody has to pass any. */
 	constructor(
 		readonly height: HeightAt,
 		list: readonly Outline[],
-		baked?: Baked
+		baked?: Baked,
+		bodies: readonly Body[] = bodiesOf({ height, list, baked })
 	) {
-		const blocks = [...list.map(blockOf), ...lintels(list, height)];
-		this.solids = new Solids(blocks, baked ? postsOf(baked, height) : []);
+		const [blocks, posts] = [bodies.filter((b) => !isPost(b)), bodies.filter(isPost)];
+		this.solids = new Solids(blocks as Exclude<Body, { r: number }>[], posts);
+		this.passing = [...blocks, ...posts].flatMap(({ seasons }, i) =>
+			seasons ? { i, seasons } : []
+		);
+		this.season('summer');
 		if (baked) this.roads = new Roads(baked);
+	}
+
+	/** Tables are taken in for the winter and the fair is there in autumn only. */
+	season(now: Season): void {
+		if (now === this.now) return;
+		this.now = now;
+		for (const { i, seasons } of this.passing) this.solids.gone[i] = seasons.includes(now) ? 0 : 1;
 	}
 
 	/** The floor of an inside at this height of the feet, or null under the open sky. */
@@ -198,8 +163,42 @@ export class Space {
 			const free = this.rooms[i]!.free(x, y, z);
 			if (free !== null) return free;
 		}
-		// Solid earth, wherever no station has been dug.
-		return this.height(x, z) > y + DEEP ? false : null;
+		if (this.height(x, z) <= y + DEEP) return null;
+		// Solid earth, wherever neither a station nor a river has been dug.
+		for (let i = 0; i < this.rooms.length; i++) {
+			const ground = this.rooms[i]!.dug?.(x, z) ?? null;
+			if (ground !== null && ground <= y + DEEP) return null;
+		}
+		return false;
+	}
+
+	/** How high something solid of the city stands here, in half metres up to six; whoever drives by
+	 * does not count. For the games (munich/modules), which are told once what is around them. */
+	tall(x: number, y: number, z: number): number {
+		const solid = (low: number, high: number) => this.stands(x, z, 0.05, y + low + 0.05, y + high);
+		let top = solid(0, 6) ? 6 : 0;
+		while (top > 0 && !solid(top - 0.5, top)) top -= 0.5;
+		return top;
+	}
+
+	/** The deepest a standing body is in: of the city's own, and of what parts brought later. */
+	private stands(x: number, z: number, r: number, low: number, high: number): boolean {
+		this.solids.stands(x, z, r, low, high, touch);
+		for (let i = 0; i < this.rooms.length; i++) {
+			const more = this.rooms[i]!.solids?.();
+			if (more?.stands(x, z, r, low, high, other) && other.depth > touch.depth) keep(touch, other);
+		}
+		return touch.depth > 0;
+	}
+
+	/** The same for something that flies. */
+	private holds(x: number, y: number, z: number, r: number, out: Touch): boolean {
+		this.solids.holds(x, y, z, r, out);
+		for (let i = 0; i < this.rooms.length; i++) {
+			const more = this.rooms[i]!.solids?.();
+			if (more?.holds(x, y, z, r, other) && other.depth > out.depth) keep(out, other);
+		}
+		return out.depth > 0;
 	}
 
 	/** Whether a standing body of this width and height fits here. */
@@ -208,7 +207,7 @@ export class Space {
 			if (boxed(this.boxes[i]!, x, y, z, r, tall, touch)) return false;
 		const room = this.room(x, y, z);
 		if (room !== null) return room;
-		return !this.solids.stands(x, z, r, y + STEP, y + tall, touch);
+		return !this.stands(x, z, r, y + STEP, y + tall);
 	}
 
 	/**
@@ -225,7 +224,7 @@ export class Space {
 			if (!hit) {
 				const room = this.room(at.x, at.y, at.z);
 				if (room !== null) return room;
-				hit = this.solids.stands(at.x, at.z, r, at.y + STEP, at.y + tall, touch);
+				hit = this.stands(at.x, at.z, r, at.y + STEP, at.y + tall);
 			}
 			if (!hit) return true;
 			at.x += touch.nx * (touch.depth + 1e-3);
@@ -235,10 +234,20 @@ export class Space {
 		return false;
 	}
 
-	/** Pushes a ball out of houses, arches, trunks, vehicles and the ground. */
-	pushBall(at: Spot, r: number): boolean {
+	/**
+	 * Pushes a ball out of houses, arches, trunks, vehicles and the ground. Crowns and cables give
+	 * way: they push it back by `brush` metres at most, so nobody is thrown out of a tree.
+	 */
+	pushBall(at: Spot, r: number, brush = 0): boolean {
 		const { touched } = this;
 		touched.depth = 0;
+		if (brush > 0 && this.hangs(at.x, at.y, at.z, r, touched)) {
+			const by = Math.min(touched.depth, brush);
+			at.x += touched.nx * by;
+			at.y += touched.ny * by;
+			at.z += touched.nz * by;
+			touched.depth = by;
+		}
 		for (let turn = 0; turn < 8; turn++) {
 			if (this.room(at.x, at.y, at.z) === false) return false;
 			if (!this.ball(at.x, at.y, at.z, r)) return true;
@@ -253,7 +262,7 @@ export class Space {
 	/** The deepest thing a ball is in, left in `touch`. */
 	private ball(x: number, y: number, z: number, r: number): boolean {
 		const room = this.room(x, y, z);
-		if (room === null) this.solids.holds(x, y, z, r, touch);
+		if (room === null) this.holds(x, y, z, r, touch);
 		else {
 			touch.depth = 0;
 			for (let i = 0; i < this.rooms.length; i++) {
@@ -266,14 +275,32 @@ export class Space {
 		return touch.depth > 0;
 	}
 
-	/** The nearest house, arch or trunk within `r` of a flying body, the ground left out. */
-	nearest(at: Spot, r: number, out: Touch): boolean {
-		return this.solids.holds(at.x, at.y, at.z, r, out);
+	/** The deepest crown or cable a ball is in. */
+	private hangs(x: number, y: number, z: number, r: number, out: Touch): boolean {
+		for (let i = 0; i < this.rooms.length; i++) {
+			const more = this.rooms[i]!.aloft?.();
+			if (more?.holds(x, y, z, r, other) && other.depth > out.depth) keep(out, other);
+		}
+		return out.depth > 0;
+	}
+
+	/** The nearest house, arch or trunk within `r` of a flying body, the ground left out; with
+	 * `flying` also the nearest crown or cable. */
+	nearest(at: Spot, r: number, out: Touch, flying = false): boolean {
+		const near = this.holds(at.x, at.y, at.z, r, out);
+		return flying ? this.hangs(at.x, at.y, at.z, r, out) : near;
 	}
 
 	roof(x: number, z: number, most?: number): number | null {
 		return this.solids.roof(x, z, most);
 	}
+}
+
+function keep(to: Touch, from: Touch): void {
+	to.nx = from.nx;
+	to.ny = from.ny;
+	to.nz = from.nz;
+	to.depth = from.depth;
 }
 
 /** A standing body against a vehicle's box. */
@@ -298,5 +325,14 @@ function boxed(
 	out.ny = 0;
 	out.nx = u < v ? s * b.fx : s * b.fz;
 	out.nz = u < v ? s * b.fz : -s * b.fx;
+	if (b.drives && u < v && along > 0) {
+		const by = (aside < 0 ? -1 : 1) * ASIDE;
+		const long = Math.hypot(1, by);
+		out.depth = u * long;
+		out.nx = (b.fx + by * b.fz) / long;
+		out.nz = (b.fz - by * b.fx) / long;
+	}
 	return true;
 }
+/** Metres to the side for every metre onward that a moving bumper pushes somebody. */
+const ASIDE = 0.8;

@@ -60,8 +60,9 @@ function food(): { what: Mould; items: Item[] }[] {
 	TABLES.forEach((t, i) => {
 		const lying = (k: number, x: number, z: number, turn: number) =>
 			small[k as 0 | 1 | 2].push(on(i, x, z, { turn: t.turn + turn, rank: t.rank + 0.03 }));
-		// The pot with knives and forks stands in the middle, before the first guest comes.
-		if (chance(t.seed, 66) < 0.4) small[2].push(on(i, (chance(t.seed, 67) - 0.5) * 0.3, 0, {}));
+		// The pot with knives and forks comes before the first guest and is taken in from the rain.
+		if (chance(t.seed, 66) < 0.4)
+			small[2].push(on(i, (chance(t.seed, 67) - 0.5) * 0.3, 0, { rank: 0.02 }));
 		for (let k = 0; k < 3; k++) {
 			const seed = t.seed * 8 + k;
 			if (chance(seed, 68) > 0.55) continue;

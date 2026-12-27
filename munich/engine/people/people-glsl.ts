@@ -1,9 +1,12 @@
 // The one piece of shader code that knows where a person is and how they stand at a second. The
 // near bodies, the far pictures and the shadows under everyone's feet all use it, so a person who
 // comes closer does not jump. `whereIs` in table.ts is the same sum in TypeScript.
+import { B, JOINT } from './motion/bones';
 import { BUILD } from './build';
+import { SCENES } from './crowd';
 import { READ_LIBRARY } from './library';
-import { type Clip, CLIPS, HOLDS, WIDTH } from './motion/clips';
+import { PALM } from './motion/stances';
+import { type Clip, clip, CLIPS, hold, HOLDS, WIDTH } from './motion/clips';
 
 export const PER_PERSON = 6;
 export const PEOPLE_ROW = 256;
@@ -19,7 +22,7 @@ export const WHERE = /* glsl */ `
 uniform highp sampler2D uPeople;
 uniform highp sampler2D uWays;
 uniform float uRain;
-uniform float uCrowd[8];
+uniform float uCrowd[${SCENES.length}];
 ${list('CLIPS', CLIPS)}
 ${list('HOLDS', HOLDS)}
 struct Person {
@@ -90,11 +93,44 @@ mat4 boneOf(Person p, int bone) {
 	if (bone >= 3 && bone <= 5) own = p.holds / 16;
 	else if (bone >= 6 && bone <= 8) own = p.umbrella ? 1 : p.holds % 16;
 	else if (bone == 16) own = 1;
-	if (own == 0) return moving(clip, p.phase, bone);
+	if (own == 0) {
+		mat4 m = moving(clip, p.phase, bone);
+		if (p.clip > 2 || bone < 3 || bone > 8) return m;
+		// Everybody swings their arms by their own measure, and seldom both alike: from hardly at
+		// all to a little wider than the walk itself has it.
+		float calm = 1.05 * fract(p.looks.x * 57.0) - 0.25 + (bone < 6 ? 0.18 : -0.18) * (fract(p.looks.x * 23.0) - 0.5);
+		return m + (moving(clip, p.phase, 1) * moving(HOLDS[${hold('calm')}], p.phase, bone) - m) * calm;
+	}
 	vec3 arms = HOLDS[own - 1];
-	float beat = p.clip < 3 ? p.phase * clip.z / arms.z : p.phase * clip.z / arms.z;
+	// Calm arms keep step with the legs; what else hands do has a time of its own.
+	float beat = own == ${hold('calm') + 1} ? p.phase : p.phase * clip.z / arms.z;
 	return moving(clip, p.phase, 1) * moving(arms, beat, bone);
 }
+/** How far the lids are down, and how far the mouth is open: of whoever talks, and some walk so. */
+float lidsOf(Person p) { return blinkOf(p.looks.x, uTime); }
+float mouthOf(Person p) {
+	bool speaks = p.clip == ${clip('talk')} || p.clip == ${clip('dine')};
+	speaks = speaks || (p.clip < 3 && fract(p.looks.x * 57.3) < 0.14);
+	return speaks ? speechOf(p.looks.x, uTime) : 0.0;
+}
+/**
+ * A skirt hangs from the thighs. Of whoever sits it lies on them and falls from the knees, no
+ * stiff tube, and a calf that swings back takes the cloth behind it along.
+ */
+void sitOn(Person p, float share, inout vec3 rest, inout mat4 m) {
+	float sits = smoothstep(0.75, 0.25, m[1].y);
+	rest.z *= 1.0 - 0.38 * sits * smoothstep(0.785, 0.66, rest.y);
+	float falls = max(sits * smoothstep(0.55, 0.42, rest.y),
+		0.85 * smoothstep(0.52, 0.34, rest.y) * smoothstep(-0.02, 0.07, rest.z));
+	if (falls <= 0.0) return;
+	mat4 shins = boneOf(p, ${B.shinL}) * (1.0 - share) + boneOf(p, ${B.shinR}) * share;
+	m += (shins - m) * falls;
+}
+vec3 facing(vec3 v, float heading) {
+	float c = cos(heading), s = sin(heading);
+	return vec3(c * v.x - s * v.z, v.y, s * v.x + c * v.z);
+}
+const vec3 PALM = vec3(${PALM.join(', ')});
 /** How far the joint a corner lies at is bent, for the folds of sleeves and knees. */
 float bodyBend = 0.0;
 void bodyAt(Person p, vec4 a, vec4 b, out vec3 place, out vec3 normal) {
@@ -104,9 +140,25 @@ void bodyAt(Person p, vec4 a, vec4 b, out vec3 place, out vec3 normal) {
 	Build build = buildOf(p.looks.y);
 	// Bones 0 to 2 are hips, chest and head, then come the arms, from 9 the legs.
 	if (first < 3 && first != 2) fitTrunk(build, rest, way);
-	else if (first > 2 && first < 9) fitArm(build, rest);
-	else if (first < 15 && first != 2) rest.xz *= build.girth;
+	else if (first > 2 && first < 9) {
+		fitArm(build, rest);
+		if (build.clear > 0.0)
+			hangClear(build, smoothstep(0.75, 0.95, boneOf(p, first < ${B.upperR} ? ${B.foreL} : ${B.foreR})[1].y), rest);
+	} else if (first < 15 && first != 2) fitLeg(build, rest);
+	if (first == ${B.footL} || first == ${B.footR}) {
+		// Toes point ahead or outwards, by everybody's own habit.
+		float side = first == ${B.footL} ? 1.0 : -1.0, out_ = 0.24 * fract(p.looks.x * 31.0) - 0.07;
+		vec3 ankle = vec3(-side * ${JOINT.footR[0]}, 0.0, 0.0);
+		fitLeg(build, ankle);
+		rest = ankle + facing(rest - ankle, -side * out_);
+		way = facing(way, -side * out_);
+	}
 	if (first == 2 || second == 2) {
+		// Not a dog's: those are low.
+		if (rest.y > 1.3) {
+			ownFace(p.looks.x, b.x, lidsOf(p), mouthOf(p), rest, way);
+			carriedHead(build.girth, p.looks.x, rest);
+		}
 		rest = mix(rest, NECK + (rest - NECK) * p.looks.z, smoothstep(1.46, 1.53, rest.y));
 		vec2 to = gaze(p.looks.x, p.phase, p.holds, p.umbrella)
 			* (first == 2 ? 1.0 - b.z : b.z) * step(1.2, rest.y);
@@ -120,14 +172,23 @@ void bodyAt(Person p, vec4 a, vec4 b, out vec3 place, out vec3 normal) {
 		bodyBend = (1.0 - dot(m[1].xyz, other[1].xyz)) * 4.0 * b.z * (1.0 - b.z);
 		m = m * (1.0 - b.z) + other * b.z;
 	}
+	if (first == ${B.thighL} && second == ${B.thighR}) sitOn(p, b.z, rest, m);
 	place = (m * vec4(rest, 1.0)).xyz;
+	if (first == ${B.held} && p.umbrella) {
+		// Its stick goes along with the hand of whoever has broader shoulders.
+		vec3 hand = PALM;
+		fitArm(build, hand);
+		place += mat3(boneOf(p, ${B.handR})) * (hand - PALM);
+	}
 	normal = normalize(mat3(m) * way);
 	if (first < 9 || first > 14) lean(build, p.holds, place, normal);
 	place *= p.scale;
 }
-vec3 facing(vec3 v, float heading) {
-	float c = cos(heading), s = sin(heading);
-	return vec3(c * v.x - s * v.z, v.y, s * v.x + c * v.z);
+/** How far elbow, knee or waist are bent, 0 straight to 1 at a right angle: folds of a whole limb. */
+float limbBend(Person p, int bone) {
+	int upper = bone > ${B.head} && bone < ${B.thighL} ? (bone < ${B.upperR} ? ${B.upperL} : ${B.upperR})
+		: bone > ${B.handR} && bone < ${B.prop} ? (bone < ${B.thighR} ? ${B.thighL} : ${B.thighR}) : ${B.hips};
+	return 1.0 - dot(boneOf(p, upper)[1].xyz, boneOf(p, upper + 1)[1].xyz);
 }
 `;
 

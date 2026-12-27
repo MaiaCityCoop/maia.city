@@ -24,11 +24,11 @@ const DEEPEST = 0.94;
 /** Light that is only bent a little inside a cloud still arrives, so shadows are softer. */
 const STRAIGHT = 0.5;
 /**
- * Within the clouds the ray leans no further than under a sun 35 degrees high. Lower down, towers
+ * Within the clouds the ray leans no further than under a sun 33 degrees high. Lower down, towers
  * would shade everything between them and an evening would never see a ray of sun.
  */
-const LEAN = 1.43;
-const STEPS = 28;
+const LEAN = 1.55;
+const STEPS = 36;
 const SIZE = 768;
 
 const DRAW = /* glsl */ `

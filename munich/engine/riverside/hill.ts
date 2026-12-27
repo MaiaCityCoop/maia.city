@@ -3,6 +3,7 @@
 // hillAt(), and this file draws the grass on it.
 import { BufferAttribute, BufferGeometry, MeshStandardMaterial } from 'three';
 import type { Pt } from '../../city/geo';
+import { dug, toCut } from '../places/hill/ways';
 import { weathered } from '../surface';
 
 export const HILL = {
@@ -15,8 +16,8 @@ export const HILL = {
 };
 export const HILL_REACH = 56;
 
-/** Metres the hill adds to the land at a place. */
-export function hillAt(x: number, z: number): number {
+/** The heap as it was made, without its ways. */
+function heap(x: number, z: number): number {
 	const [u, v] = [x - HILL.at[0], z - HILL.at[1]];
 	const far = Math.hypot(u, v);
 	if (far > HILL_REACH) return 0;
@@ -24,12 +25,59 @@ export function hillAt(x: number, z: number): number {
 	const t = Math.min(Math.max((far - HILL.top) / (foot - HILL.top), 0), 1);
 	return HILL.high * (1 - t * t * (3 - 2 * t));
 }
+/** Metres the hill adds to the land at a place. */
+export function hillAt(x: number, z: number): number {
+	if (Math.abs(x - HILL.at[0]) > HILL_REACH || Math.abs(z - HILL.at[1]) > HILL_REACH) return 0;
+	return dug(x, z, heap);
+}
+
+/** The longest side a triangle may have where a way is dug in. */
+const FINE = 0.7;
+/**
+ * Cuts the triangles beside the ways smaller and leaves the rest of the lawn as it is. Every edge
+ * is cut or not by its own two ends alone, so neighbours agree and no gap opens between them.
+ */
+function finer(at: Pt[], index: number[]): number[] {
+	let now = index;
+	for (let pass = 0; pass < 3; pass++) {
+		const cut = new Map<number, number>();
+		const middle = (a: number, b: number): number => {
+			const key = Math.min(a, b) * 65536 + Math.max(a, b);
+			const known = cut.get(key);
+			if (known !== undefined) return known;
+			const [p, q] = [at[a]!, at[b]!];
+			const [x, z] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+			const long = Math.hypot(p[0] - q[0], p[1] - q[1]);
+			const made = long > FINE && toCut(x, z) < long / 2 ? at.push([x, z]) - 1 : -1;
+			cut.set(key, made);
+			return made;
+		};
+		const next: number[] = [];
+		for (let i = 0; i < now.length; i += 3) {
+			const p = [now[i]!, now[i + 1]!, now[i + 2]!];
+			const m = [middle(p[0]!, p[1]!), middle(p[1]!, p[2]!), middle(p[2]!, p[0]!)];
+			// Round the triangle by its corners and the cuts between them, from one cut to the next.
+			const ring = p.flatMap((corner, k) => (m[k]! < 0 ? [corner] : [corner, m[k]!]));
+			if (ring.length === 6) next.push(m[0]!, m[1]!, m[2]!);
+			const from = ring.length === 6 ? -1 : Math.max(ring.indexOf(Math.max(...m)), 0);
+			if (from < 0) next.push(p[0]!, m[0]!, m[2]!, m[0]!, p[1]!, m[1]!, m[2]!, m[1]!, p[2]!);
+			else
+				for (let k = 1; k + 1 < ring.length; k++)
+					next.push(
+						ring[from]!,
+						ring[(from + k) % ring.length]!,
+						ring[(from + k + 1) % ring.length]!
+					);
+		}
+		now = next;
+	}
+	return now;
+}
 
 /** Its slope as one sheet that ends flush with the meadow. */
 export function hillShape(land: (x: number, z: number) => number): BufferGeometry {
 	const [rings, sides] = [30, 72];
-	const pos: number[] = [];
-	const nor: number[] = [];
+	const at: Pt[] = [];
 	const index: number[] = [];
 	const [cx, cz] = HILL.at;
 	const high = (x: number, z: number) => {
@@ -38,22 +86,29 @@ export function hillShape(land: (x: number, z: number) => number): BufferGeometr
 		return land(x, z) + hillAt(x, z) - 0.25 * Math.max(far / HILL_REACH - 0.86, 0) * 8;
 	};
 	for (let i = 0; i <= rings; i++)
-		for (let k = 0; k <= sides; k++) {
+		for (let k = 0; k < sides; k++) {
 			const a = (k / sides) * Math.PI * 2;
 			const r = (i / rings) * HILL_REACH;
-			const [x, z] = [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
-			pos.push(x, high(x, z), z);
-			const [dx, dz] = [high(x + 0.5, z) - high(x - 0.5, z), high(x, z + 0.5) - high(x, z - 0.5)];
-			const l = Math.hypot(dx, 1, dz);
-			nor.push(-dx / l, 1 / l, -dz / l);
-			if (i === rings || k === sides) continue;
-			const p = i * (sides + 1) + k;
-			index.push(p, p + 1, p + sides + 1, p + 1, p + sides + 2, p + sides + 1);
+			at.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+			if (i === rings) continue;
+			// All corners of the innermost ring are one and the same place.
+			const [p, q] = [i * sides + k, i ? i * sides + ((k + 1) % sides) : 0];
+			if (i) index.push(p, q, p + sides);
+			index.push(q, i * sides + sides + ((k + 1) % sides), p + sides);
 		}
+	const fine = finer(at, index);
+	const pos = new Float32Array(at.length * 3);
+	const nor = new Float32Array(at.length * 3);
+	at.forEach(([x, z], i) => {
+		pos.set([x, high(x, z), z], i * 3);
+		const [dx, dz] = [high(x + 0.25, z) - high(x - 0.25, z), high(x, z + 0.25) - high(x, z - 0.25)];
+		const l = Math.hypot(dx, 0.5, dz);
+		nor.set([-dx / l, 0.5 / l, -dz / l], i * 3);
+	});
 	const g = new BufferGeometry();
-	g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-	g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
-	g.setIndex(index);
+	g.setAttribute('position', new BufferAttribute(pos, 3));
+	g.setAttribute('normal', new BufferAttribute(nor, 3));
+	g.setIndex(fine);
 	return g;
 }
 

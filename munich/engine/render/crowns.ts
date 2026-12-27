@@ -12,6 +12,7 @@ import {
 import { WORLD } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import type { Season } from '../../film/types';
+import { once } from './once';
 
 /** Where a tree stands, how high it is and how far its crown spans, in metres. */
 export type Crown = { x: number; z: number; tall: number; wide: number };
@@ -36,9 +37,14 @@ export type CrownMap = { cover: Float32Array; top: Float32Array };
 /** Share of a texel that a round crown covers. */
 function share(cx: number, cz: number, r: number, i: number, j: number): number {
 	let on = 0;
-	for (let b = 0; b < FINE; b++)
-		for (let a = 0; a < FINE; a++)
-			if (Math.hypot(i + (a + 0.5) / FINE - cx, j + (b + 0.5) / FINE - cz) < r) on++;
+	// Ten million points for all trees: squares are compared, no root is drawn.
+	for (let b = 0; b < FINE; b++) {
+		const v = j + (b + 0.5) / FINE - cz;
+		for (let a = 0; a < FINE; a++) {
+			const u = i + (a + 0.5) / FINE - cx;
+			if (u * u + v * v < r * r) on++;
+		}
+	}
 	return on / (FINE * FINE);
 }
 
@@ -82,7 +88,7 @@ export function crownTexture({ cover, top }: CrownMap): DataTexture {
 	texture.magFilter = LinearFilter;
 	texture.generateMipmaps = true;
 	texture.needsUpdate = true;
-	return texture;
+	return once(texture);
 }
 
 export const CROWNS_GLSL = /* glsl */ `

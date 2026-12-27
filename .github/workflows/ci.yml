@@ -119,16 +119,35 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  # The 3D city's own gates: true map, true sun, whole roofs, nobody walks through a wall. They
+  # walk the whole city, so they are dealt out over four runners, each on all of its cores.
+  city:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4, no-cache: true }
+      - run: bun install --frozen-lockfile
+      - name: Gates of the 3D city
+        run: bun run munich:gates --parallel=3 --shard=${{ matrix.part }}/4
+
   ci:
-    needs: [lanes, model, proofs, e2e]
+    needs: [lanes, model, proofs, e2e, city]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: All passed
-        run: test "$LANES" = success && test "$MODEL" = success && test "$PROOFS" = success && test "$E2E" = success
+        run: test "$LANES" = success && test "$MODEL" = success && test "$PROOFS" = success && test "$E2E" = success && test "$CITY" = success
         env:
           LANES: ${{ needs.lanes.result }}
           MODEL: ${{ needs.model.result }}
           PROOFS: ${{ needs.proofs.result }}
           E2E: ${{ needs.e2e.result }}
+          CITY: ${{ needs.city.result }}

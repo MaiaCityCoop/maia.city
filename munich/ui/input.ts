@@ -1,19 +1,24 @@
 // Everything a person can press, drag or push, turned into one wish per frame. What the wish does
 // depends on where they are: the same keys walk, drive and fly.
-import type { Mover } from '../engine/move/mover';
-import { newWish, type Wish } from '../engine/move/wish';
+import { pan } from '../engine/move/grip';
+import { type Mover, scroll, type Town } from '../engine/move/mover';
+import { clamp, newWish, type Wish } from '../engine/move/wish';
+import { WALK } from '../engine/zoom';
+import { reaches } from './move/above';
+import { Hands } from './move/hands';
 import { Keys } from './move/keys';
 import { Pads } from './move/pad';
 import { Pointer } from './move/pointer';
-
-const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
+import { Stick } from './move/stick';
+import { taps } from './move/words';
 
 export class Input {
 	readonly wish: Wish = newWish();
-	/** How far the zoom was asked to go in this frame, and the pull of the ground in pixels. */
-	zoom = 0;
-	panX = 0;
-	panY = 0;
+	/** For thumbs; whoever builds the screen puts it there. */
+	readonly stick: Stick;
+	readonly hands = new Hands();
+	/** How far the zoom was asked to go in this frame. */
+	private zoom = 0;
 	private readonly stop = new AbortController();
 	private readonly keys: Keys;
 	private readonly pointer: Pointer;
@@ -21,8 +26,19 @@ export class Input {
 	private pressed = false;
 
 	constructor(private readonly canvas: HTMLElement) {
-		this.keys = new Keys(canvas, this.stop.signal);
-		this.pointer = new Pointer(canvas, this.stop.signal);
+		const { signal } = this.stop;
+		this.keys = new Keys(canvas, signal);
+		this.pointer = new Pointer(canvas, this.hands, signal);
+		this.stick = new Stick(signal);
+		// Another tab, a call, a turned phone: what the fingers held is no longer under them.
+		const gone = () => this.hands.cancel();
+		document.addEventListener('visibilitychange', gone, { signal });
+		addEventListener('orientationchange', gone, { signal });
+	}
+
+	/** Ends with this input: whoever listens for as long as somebody plays asks for it. */
+	get signal(): AbortSignal {
+		return this.stop.signal;
 	}
 
 	dispose(): void {
@@ -33,34 +49,41 @@ export class Input {
 	/** The hint was tapped: the same as its key. */
 	press(): void {
 		this.pressed = true;
-		this.canvas.focus();
+		this.canvas.focus({ preventScroll: true });
 	}
 
 	update(dt: number, m: Mover): Wish {
-		const { keys, pointer, wish: w } = this;
+		const { keys, pointer, stick, hands, wish: w } = this;
 		const pad = this.pads.read();
 		const [flying, driving] = [m.way === 'drone', m.way === 'wheel'];
-		const above = m.way === 'foot' && m.view.zoom >= 0.12;
-		const stickY = above ? 0 : -pointer.stickY;
+		hands.above = m.way === 'foot' && m.view.zoom >= WALK;
+		hands.step(dt);
 		const gas = driving ? (pad?.pull ?? 0) : 0;
 		const ahead = keys.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']);
 		const side = keys.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']);
-		w.ahead = clamp(ahead + stickY + (gas || (pad?.y ?? 0)), -1, 1);
-		w.side = clamp(side + (above ? 0 : pointer.stickX) + (pad?.x ?? 0), -1, 1);
+		w.ahead = clamp(ahead + stick.y + (gas || (pad?.y ?? 0)), -1, 1);
+		w.side = clamp(side + stick.x + (pad?.x ?? 0), -1, 1);
 		w.up = flying ? clamp(keys.axis(['Space'], ['KeyC']) + (pad?.pull ?? 0), -1, 1) : 0;
 		w.spin = keys.axis(['KeyE'], ['KeyQ']);
-		w.turn = pointer.turn + (pad?.lookX ?? 0) * dt * 2.2;
-		w.tilt = pointer.tilt + (pad?.lookY ?? 0) * dt * 1.5;
-		w.fast = Number(keys.held('ShiftLeft', 'ShiftRight') || pad?.fast || false);
+		w.turn = pointer.turn + hands.turn + (pad?.lookX ?? 0) * dt * 2.2;
+		w.tilt = pointer.tilt + hands.tilt + (pad?.lookY ?? 0) * dt * 1.5;
+		w.fast = Number(keys.held('ShiftLeft', 'ShiftRight') || pad?.fast || stick.fast);
 		w.hold = driving && !!(keys.held('Space') || pad?.hold);
-		w.act = keys.took() || this.pressed || !!pad?.act;
+		const reached = hands.tapped && taps(m.hint);
+		w.act = keys.took() || this.pressed || reached || !!pad?.act;
 		this.pressed = false;
 		const steps = keys.axis(['Minus'], ['Equal']) + (pad?.zoom ?? 0);
 		this.zoom = pointer.zoom + steps * dt * 0.35;
-		// From above two fingers or the second button pull the ground along.
-		this.panX = above ? pointer.panX : 0;
-		this.panY = above ? pointer.panY : 0;
-		pointer.read();
 		return w;
+	}
+
+	/** Moves the zoom and the city under it, after `update` and before the step. */
+	lead(m: Mover, town: Town): void {
+		const { pointer, hands, canvas } = this;
+		scroll(m, this.zoom, town);
+		pan(m, pointer.panX, pointer.panY);
+		reaches(m, hands, town, canvas);
+		pointer.read();
+		hands.read();
 	}
 }

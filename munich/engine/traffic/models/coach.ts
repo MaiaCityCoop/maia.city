@@ -32,6 +32,8 @@ export type Coach = {
 	nose: Body['nose'];
 	tail: Body['tail'];
 	round: [number, number];
+	/** Panels hang down over the wheels, as on a tram: no arches. */
+	closed?: boolean;
 	/** What the bands are made of: skirt, wall, windows, over the windows, roof. */
 	bands: [Stuff, Stuff, Stuff, Stuff, Stuff];
 };
@@ -92,8 +94,22 @@ export class CoachSkin extends Skin {
 		return line;
 	}
 
+	/** Upright walls are flat between their lines. */
+	override at(u: number, j: number): P3 {
+		const line = this.section(u);
+		const [i, t] = [Math.floor(j), j % 1];
+		const p = line[i]!;
+		return t ? (p.map((v, k) => v + (line[i + 1]![k]! - v) * t) as P3) : p;
+	}
+
+	protected override flank(_: number, y: number): number {
+		const [low, high] = this.c.pane;
+		return this.c.width / 2 - this.c.lean * Math.max((y - low) / (high - low), 0) * 0.8;
+	}
+
 	override arch(u: number): number {
-		const { wheel, axles } = this.c;
+		const { wheel, axles, closed } = this.c;
+		if (closed) return 0;
 		const r = wheel + 0.05;
 		const d = Math.min(Math.abs(u - axles[0]), Math.abs(u - axles[1]));
 		return d < r ? wheel + Math.sqrt(r * r - d * d) : 0;
@@ -118,6 +134,11 @@ export class CoachSkin extends Skin {
 	stations(fine: 0 | 1 | 2): number[] {
 		const [from, to] = this.ends;
 		const out = [from, to];
+		if (this.c.closed) {
+			const n = [8, 4, 1][fine]!;
+			for (let i = 1; i < n; i++) out.push(from + ((to - from) * i) / n);
+			return out.sort((a, b) => a - b);
+		}
 		const n = [12, 6, 2][fine]!;
 		for (const a of this.c.axles)
 			for (let i = 0; i <= n; i++)

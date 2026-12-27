@@ -2,7 +2,8 @@
 // else in seconds, and all of them end where they begin.
 import { B, BONES, type Pose, solve } from './bones';
 import { STRIDES, walkPose } from './gait';
-import { ARMS, STANCES } from './stances';
+import { IDLE } from './idle';
+import { ARMS, STANCES, WAITING } from './stances';
 import { dogStand, dogWalk } from './dog';
 
 export type Clip = {
@@ -25,7 +26,9 @@ const SOURCES: Source[] = [
 	})),
 	...STANCES,
 	{ name: 'dogWalk', poses: 12, round: 0.8, at: dogWalk },
-	{ name: 'dogStand', poses: 16, round: 4, at: dogStand }
+	{ name: 'dogStand', poses: 16, round: 4, at: dogStand },
+	...WAITING,
+	...IDLE
 ];
 
 export const CLIPS: Clip[] = [];
@@ -42,6 +45,19 @@ export const HOLDS: Clip[] = ARMS.map(({ name, poses, round }) => {
 });
 export const ROWS = row;
 export const clip = (name: string) => CLIPS.findIndex((c) => c.name === name);
+/** Who stands does so on one leg or the other, or on both, each in their own way. */
+export const stanceOf = (doing: string, seed: number) =>
+	clip(
+		doing === 'stand'
+			? ['stand', 'lounge', 'wait'][Math.floor(((Math.abs(seed) * 7.31) % 1) * 3)]!
+			: doing
+	);
+/** Whoever stands about in the street does so in more ways yet, each side as often as the other. */
+const STANDING = ['stand', 'lounge', 'wait', ...IDLE.map((s) => s.name)].map(clip);
+export const idleOf = (doing: string, seed: number) =>
+	doing === 'stand'
+		? STANDING[Math.floor(((Math.abs(seed) * 0.7548) % 1) * STANDING.length)]!
+		: stanceOf(doing, seed);
 export const hold = (name: string) => HOLDS.findIndex((c) => c.name === name);
 
 /** Texels a pose takes: the upper three rows of every bone's matrix. */

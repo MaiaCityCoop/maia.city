@@ -6,9 +6,16 @@ export type Sample = { path: number; s: number; x: number; z: number; dx: number
 
 export class Near {
 	private cells = new Map<number, Sample[]>();
+	/** What all samples lie in: least x and z, greatest x and z. */
+	private box = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
 	private key = (i: number, j: number) => (i + 4096) * 8192 + j + 4096;
 
 	add(s: Sample): void {
+		const { box } = this;
+		if (s.x < box[0]) box[0] = s.x;
+		if (s.z < box[1]) box[1] = s.z;
+		if (s.x > box[2]) box[2] = s.x;
+		if (s.z > box[3]) box[3] = s.z;
 		const k = this.key(Math.floor(s.x / CELL), Math.floor(s.z / CELL));
 		const cell = this.cells.get(k);
 		if (cell) cell.push(s);
@@ -17,6 +24,8 @@ export class Near {
 
 	/** Every sample closer than `r`, which may be at most the size of a cell. */
 	*around(x: number, z: number, r: number): Generator<Sample> {
+		const [west, north, east, south] = this.box;
+		if (x < west - r || x > east + r || z < north - r || z > south + r) return;
 		const [i, j] = [Math.floor(x / CELL), Math.floor(z / CELL)];
 		for (let a = i - 1; a <= i + 1; a++)
 			for (let b = j - 1; b <= j + 1; b++)

@@ -28,10 +28,12 @@ uniform bool uFront, uOurs;
 ${AIR_GLSL}
 ${LAND_GLSL}
 void main() {
-	vec3 colour = texture2D(uPicture, vUv).rgb;
+	// Its alpha belongs to the lamps (render/compose.ts) and goes through as it is.
+	vec4 before = texture2D(uPicture, vUv);
+	vec3 colour = before.rgb;
 	// A kept version's light brings its own haze.
 	if (!uOurs) {
-		gl_FragColor = vec4(colour, 1.0);
+		gl_FragColor = before;
 		return;
 	}
 	float deep = texture2D(uDepth, vUv).r;
@@ -42,15 +44,29 @@ void main() {
 		vec3 way = there.xyz / there.w;
 		vec3 spot = uEye + way;
 		float far = length(way);
-		colour = throughAir(pastRim(colour, spot.xz, far * 0.001), uEye, dir, far);
+		// Whoever walks at the rim, as on the Isar in the south, sees what is built there.
+		vec3 open_ = mix(colour, pastRim(colour, spot.xz, far * 0.001), smoothstep(350.0, 900.0, far));
+		colour = throughAir(open_, uEye, dir, far);
 	} else if (dir.y < 0.0) {
-		colour = throughAir(colour, uEye, dir, min((uEye.y - LAND_Y) / max(-dir.y, 1e-4), 60000.0));
-	} else colour = throughFog(colour, uEye, dir, 60000.0);
+		// The river's valley lies lower than the open country: from down there no ray ever meets it,
+		// and a way of less than nothing would make light brighter instead of paler.
+		float way = uEye.y > LAND_Y ? (uEye.y - LAND_Y) / max(-dir.y, 1e-4) : 60000.0;
+		colour = throughAir(colour, uEye, dir, min(way, 60000.0));
+		// Far away land and sky melt into one: no line is left between them.
+		vec3 level = normalize(vec3(dir.x, 0.0, dir.z));
+		colour = mix(colour, mix(behindClouds(level), uGrey, uLid * uLid), smoothstep(12000.0, 60000.0, way));
+	} else {
+		// Mist of rain lies in the streets; overhead a storm stands out against it. Real fog hides all.
+		float seen = uLid * (1.0 - smoothstep(0.0015, 0.006, uThick.y)) * smoothstep(0.0, 0.15, dir.y);
+		colour = mix(throughFog(colour, uEye, dir, 60000.0), colour, 0.65 * seen);
+	}
 	if (uFront) {
 		vec4 clouds = texture2D(uCloudView, vUv);
 		colour = colour * clouds.a + clouds.rgb;
 	}
-	gl_FragColor = vec4(colour, 1.0);
+	// Less than one step of a screen's 256 greys, so that no rings show where fog slowly brightens.
+	float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+	gl_FragColor = vec4(colour * (0.993 + 0.014 * grain), before.a);
 }`;
 
 export class Haze implements Pass {

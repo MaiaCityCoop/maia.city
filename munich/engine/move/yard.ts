@@ -14,9 +14,13 @@ export type Yard = {
 	/** The vehicle whose side is nearest to somebody in the street, or -1. */
 	parked(x: number, z: number, reach: number): number;
 	place(i: number): Stand;
-	/** Draws one where its driver has brought it. */
-	put(i: number, w: Wheels, lit: boolean): void;
+	/** Draws one where its driver has brought it. `propped` is how far it rests on its stand. */
+	put(i: number, w: Wheels, lit: boolean, propped?: number): void;
 };
+
+/** How far two wheels tip to the left on their stand, in radians. */
+export const propOf = (kind: MakeName): number =>
+	MAKES[kind].wheels === 4 ? 0 : kind === 'motorcycle' ? 0.17 : 0.09;
 
 /** Adds the box of a body to what one cannot walk through. */
 export function boxIn(
@@ -37,6 +41,7 @@ export function boxIn(
 	b.half = size.length / 2;
 	b.wide = size.width / 2;
 	b.tall = size.height;
+	b.drives = false;
 }
 
 /** The low beam is 1 and the brake light 2, as in traffic/look/material.ts. */
@@ -72,7 +77,7 @@ export function yardOf(
 			return best;
 		},
 		place: (i) => places[i]!,
-		put(i, w, lit) {
+		put(i, w, lit, propped = 0) {
 			const p = places[i]!;
 			poseOf(w, drawn);
 			p.x = drawn.x;
@@ -81,6 +86,7 @@ export function yardOf(
 			p.fx = drawn.fx;
 			p.fy = drawn.fy;
 			p.fz = drawn.fz;
+			p.lean = drawn.lean! + propOf(w.make) * propped;
 			draw(i, w, lit);
 		}
 	};

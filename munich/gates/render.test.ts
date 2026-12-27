@@ -265,6 +265,11 @@ test('the film has a black and a white: no grey veil lies over the picture', () 
 	const photographs = [38, 89, 155, 213, 244, 254];
 	for (const [i, code] of photographs.entries())
 		expect(Math.abs(seen[i]! - code)).toBeLessThanOrEqual(3);
+	// At night the same film holds what no lamp reaches: the darkest tenth of a street by night is 17
+	// to 22 in photographs of it, never black, while a lit wall stays as it was.
+	expect(255 * greyOf(0.02, 1)).toBeWithin(8, 24);
+	expect(255 * greyOf(0.012, 1)).toBeGreaterThan(4);
+	expect(255 * Math.abs(greyOf(0.18, 1) - greyOf(0.18))).toBeLessThan(6);
 	expect(255 * greyOf(0)).toBeLessThan(1);
 	expect(255 * greyOf(1e6)).toBeLessThanOrEqual(255.5);
 });

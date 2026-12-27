@@ -11,8 +11,7 @@ import {
 } from '../../move/ride';
 import { type Car, carsOf, poseCar } from '../cars';
 import type { Ways } from '../data';
-import { placeOf } from '../places';
-import type { Train, Trains } from '../trains';
+import { SHUTS, type Train, type Trains } from '../trains';
 import { zones } from './body';
 import { MAKES } from './makes';
 
@@ -64,6 +63,10 @@ function cabinsOf(long: number): readonly Cabin[] {
 	return list;
 }
 
+/** A station's name as on its walls. */
+const titleOf = ({ halls }: Ways, station: string): string =>
+	halls.find((h) => h.place === station)?.title ?? '';
+
 /** One train for as long as it is under the city. */
 class Underground implements Ride {
 	readonly id: string;
@@ -71,25 +74,25 @@ class Underground implements Ride {
 	readonly cabins: readonly Cabin[];
 	private readonly own: Train;
 	private readonly cars: readonly Car[];
-	private readonly start: number;
+	private readonly life: readonly [number, number];
 
 	constructor(
 		private readonly trains: Trains,
 		private readonly ways: Ways,
 		train: Train
 	) {
-		const { track, timetable, anchor } = trains.runs[train.track]!;
+		const { track } = trains.runs[train.track]!;
 		this.own = { ...train };
 		this.id = `${track.name} ${train.slot} ${train.turn}`;
 		this.kind = track.system === 'u' ? ('ubahn' as const) : ('sbahn' as const);
 		this.cars = carsOf(train.long);
 		this.cabins = cabinsOf(train.long);
-		this.start = timetable.slots[train.slot]!.at - anchor + train.turn * timetable.round;
+		this.life = [...trains.life(train.track, train.first, train.last)];
 	}
 
 	private at(time: number): Train | null {
-		const age = time - this.start;
-		if (age < 0 || age > this.trains.runs[this.own.track]!.motion.lasts) return null;
+		const age = time - this.own.start;
+		if (age < this.life[0] || age > this.life[1]) return null;
 		return this.trains.move(this.own, age);
 	}
 
@@ -100,13 +103,20 @@ class Underground implements Ride {
 		return true;
 	}
 
+	ends(time: number): number {
+		const train = this.at(time);
+		if (train?.halt !== this.own.last) return Infinity;
+		const { halts } = this.trains.runs[train.track]!.motion;
+		return halts[train.halt]!.leaves - SHUTS - train.age;
+	}
+
 	trip(time: number, out: Trip): void {
 		const train = this.at(time) ?? this.own;
 		const { motion } = this.trains.runs[train.track]!;
 		const halt = motion.halts[train.halt];
 		out.line = train.line;
 		out.to = train.to;
-		out.stop = halt ? placeOf(halt.station).title : '';
+		out.stop = halt ? titleOf(this.ways, halt.station) : '';
 		out.speed = train.speed;
 		out.doors = Math.max(train.left, train.right);
 		out.side = train.left > 0.6 === train.right > 0.6 ? 0 : train.left > train.right ? 1 : -1;
@@ -132,8 +142,8 @@ export class TrainRides implements Rides {
 		const { trains, ways, known } = this;
 		for (let i = 0; i < trains.count; i++) {
 			const train = trains.list[i]!;
-			// Track, slot and round in one number, so that asking allocates nothing.
-			const key = (train.turn * 16 + train.slot) * 16 + train.track;
+			// Its number in the day and the round in one, so that asking allocates nothing.
+			const key = train.turn * 8192 + train.slot;
 			let ride = known.get(key);
 			if (!ride) {
 				const { line } = ways.tracks[train.track]!;

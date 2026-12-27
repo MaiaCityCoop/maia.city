@@ -6,7 +6,15 @@ import { lengthOf, type Street } from './streets';
 
 export const PLACES = ['shop', 'old', 'walk', 'park', 'yard'] as const;
 export type Place = (typeof PLACES)[number];
-export type Chain = { line: Pt[]; place: Place; name: string };
+export type Chain = {
+	line: Pt[];
+	place: Place;
+	name: string;
+	/** Found on the ground plan, not on the map: what is mapped gets the room first. */
+	late?: boolean;
+	/** How many times the usual number of people walk here. */
+	busy?: number;
+};
 
 const ON_FOOT = new Set(['pedestrian', 'living_street', 'footway', 'path']);
 /** The streets everybody comes for. */

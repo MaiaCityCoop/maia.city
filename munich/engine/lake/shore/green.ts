@@ -2,9 +2,8 @@
 // park meadow up to the ways, thin and yellow where people walk, trodden bare where they feed the
 // ducks, moss and earth under old crowns, and high grass at the water where no mower gets to.
 import { bare, type Green, type GreenAt } from '../../meadow';
-import { BOX, groundAt, LEVEL } from '../place';
 import { beach, lumps, smooth } from './land';
-import { type Here, PLAN, type Plan } from './plan';
+import type { Here, Plan } from './plan';
 
 const here: Here = { bank: 0, way: 0, crowns: 0, hard: 0 };
 
@@ -46,21 +45,5 @@ export function greenOf(plan: Plan): GreenAt {
 			(1 - out.bank) * 0.55 * smooth(0.74, 0.86, lumps(x / 13 + 90, z / 13)) * smooth(9, 4, bank);
 		out.meadow = Math.max(1 - out.bank - out.flowers, 0) * (0.55 + 0.45 * smooth(1, 4, way));
 		return out;
-	};
-}
-
-/** Height for grass and everything small: from the baked metres, worked out anew only at the bank. */
-export function quickHeight(plan: Plan): (x: number, z: number) => number {
-	const wide = PLAN.cols + 1;
-	return (x, z) => {
-		const [u, v] = [x - BOX.minX, z - BOX.minZ];
-		if (u < 0 || v < 0 || u >= PLAN.cols || v >= PLAN.rows) return groundAt(x, z);
-		if (Math.abs(plan.at(x, z, here).bank) < 1.4) return groundAt(x, z);
-		const [i, j] = [Math.floor(u), Math.floor(v)];
-		const [f, g] = [u - i, v - j];
-		const h = (a: number, b: number) => plan.high[(j + b) * wide + i + a]!;
-		return (
-			LEVEL + (h(0, 0) * (1 - f) + h(1, 0) * f) * (1 - g) + (h(0, 1) * (1 - f) + h(1, 1) * f) * g
-		);
 	};
 }

@@ -3,7 +3,30 @@
 import type { Arrays } from './pack';
 
 export type Ring = [number, number][];
-export type Outline = { i: number; base: number; bottom: number; top: number; ring: Ring };
+export type Outline = {
+	i: number;
+	base: number;
+	bottom: number;
+	top: number;
+	ring: Ring;
+	/** Its inner courtyards. */
+	holes?: Ring[];
+	/** Its walls, x and z of both ends of each, once a way was broken through them: from then on the
+	 * ring also runs along lines where no wall is. */
+	walls?: number[];
+};
+
+/** The baked houses a list was read from. */
+const sources = new WeakMap<readonly Outline[], Arrays>();
+export const bakedIn = (list: readonly Outline[]): Arrays | undefined => sources.get(list);
+
+/** What hangs over the ways that were cut through a list of houses: a body for each. */
+const hangs = new WeakMap<readonly Outline[], Outline[]>();
+export function hungOver(list: readonly Outline[]): Outline[] {
+	let hung = hangs.get(list);
+	if (!hung) hangs.set(list, (hung = []));
+	return hung;
+}
 
 export function readOutlines(arrays: Arrays): Outline[] {
 	const { info, rings, points } = arrays as unknown as {
@@ -16,15 +39,21 @@ export function readOutlines(arrays: Arrays): Outline[] {
 	for (let at = 0; at < rings.length; ) {
 		const i = rings[at]!;
 		const sizes = [...rings.subarray(at + 2, at + 2 + rings[at + 1]!)];
-		const ring = Array.from({ length: sizes[0]! }, (_, k): [number, number] => [
-			points[(point + k) * 2]! / 100,
-			points[(point + k) * 2 + 1]! / 100
-		]);
+		const [ring, ...holes] = sizes.map((size): Ring => {
+			const from = point;
+			point += size;
+			return Array.from({ length: size }, (_, k) => [
+				points[(from + k) * 2]! / 100,
+				points[(from + k) * 2 + 1]! / 100
+			]);
+		});
 		const [base, bottom, , top] = info.subarray(i * 6, i * 6 + 4);
-		list.push({ i, base: base!, bottom: bottom!, top: top!, ring });
-		point += sizes.reduce((n, s) => n + s, 0);
+		const o: Outline = { i, base: base!, bottom: bottom!, top: top!, ring: ring! };
+		if (holes.length) o.holes = holes;
+		list.push(o);
 		at += 2 + sizes.length;
 	}
+	sources.set(list, arrays);
 	return list;
 }
 
@@ -42,9 +71,17 @@ const CELL = 32;
 
 export class Walls {
 	private cells = new Map<string, Outline[]>();
+	/** What hangs over ways that were cut later than this was built joins at the next question. */
+	private readonly hung: readonly Outline[];
+	private known = 0;
 
 	constructor(readonly list: Outline[]) {
-		for (const o of list) {
+		this.hung = hungOver(list);
+		this.put(list);
+	}
+
+	private put(some: readonly Outline[]): void {
+		for (const o of some) {
 			const xs = o.ring.map((p) => p[0]);
 			const zs = o.ring.map((p) => p[1]);
 			for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++)
@@ -62,6 +99,10 @@ export class Walls {
 	}
 
 	private at(x: number, z: number): Outline[] {
+		if (this.known < this.hung.length) {
+			this.put(this.hung.slice(this.known));
+			this.known = this.hung.length;
+		}
 		const cell = this.cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? [];
 		return cell.filter((o) => within(o.ring, x, z));
 	}

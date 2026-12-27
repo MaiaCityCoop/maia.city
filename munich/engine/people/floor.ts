@@ -16,8 +16,15 @@ const ROWS = (CORE.maxZ - CORE.minZ) / CELL;
 const WORDS = 9;
 
 const number = (s: Surface) => SURFACES.indexOf(s);
-const DRIVEN = new Set([number('asphalt'), number('tram'), number('rail'), number('cycle')]);
-const SOFT = new Set([number('grass'), number('wood'), number('water')]);
+const DRIVEN = [number('asphalt'), number('tram'), number('rail'), number('cycle')];
+const SOFT = [number('grass'), number('wood'), number('water')];
+/** What a square is good for, by its number: asked for millions of times, so looked up. */
+const [DRIVES, WALKS] = [0, 1].map((walks) =>
+	Uint8Array.from({ length: GROUND + 1 }, (_, s) =>
+		walks ? +(s !== WALL && !DRIVEN.includes(s) && !SOFT.includes(s)) : +DRIVEN.includes(s)
+	)
+) as [Uint8Array, Uint8Array];
+const { minX: LEFT, minZ: TOP } = CORE;
 
 export class Floor {
 	private cells = new Uint8Array(COLS * ROWS).fill(number('pavement'));
@@ -86,8 +93,8 @@ export class Floor {
 	}
 
 	private index(x: number, z: number): number {
-		const i = Math.floor((x - CORE.minX) / CELL);
-		const j = Math.floor((z - CORE.minZ) / CELL);
+		const i = Math.floor((x - LEFT) / CELL);
+		const j = Math.floor((z - TOP) / CELL);
 		return i < 0 || j < 0 || i >= COLS || j >= ROWS ? -1 : j * COLS + i;
 	}
 
@@ -108,12 +115,9 @@ export class Floor {
 	}
 
 	wall = (x: number, z: number) => this.at(x, z) === WALL;
-	driven = (x: number, z: number) => DRIVEN.has(this.at(x, z));
+	driven = (x: number, z: number) => DRIVES[this.at(x, z)] === 1;
 	/** Paving that nobody drives on, whether or not something stands there. */
-	walkable = (x: number, z: number) => {
-		const s = this.at(x, z);
-		return s !== WALL && !DRIVEN.has(s) && !SOFT.has(s);
-	};
+	walkable = (x: number, z: number) => WALKS[this.at(x, z)] === 1;
 	taken = (x: number, z: number) => {
 		const i = this.index(x, z);
 		return i < 0 || (this.cells[i]! & TAKEN) !== 0;
@@ -122,9 +126,15 @@ export class Floor {
 		const i = this.index(x, z);
 		return i < 0 || (this.cells[i]! & WALKED) !== 0;
 	};
-	free = (x: number, z: number) => this.walkable(x, z) && !this.taken(x, z);
+	free = (x: number, z: number) => {
+		const i = this.index(x, z);
+		return i >= 0 && this.cells[i]! < TAKEN && WALKS[this.cells[i]! & GROUND] === 1;
+	};
 	/** Neither a thing nor a way: here people can stop without being run into. */
-	calm = (x: number, z: number) => this.free(x, z) && !this.walked(x, z);
+	calm = (x: number, z: number) => {
+		const i = this.index(x, z);
+		return i >= 0 && this.cells[i]! < WALKED && WALKS[this.cells[i]!] === 1;
+	};
 
 	/** Room for a round thing of this radius. */
 	room(x: number, z: number, r: number, test = this.free): boolean {

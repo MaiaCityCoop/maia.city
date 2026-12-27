@@ -3,6 +3,8 @@ import { skinOf } from './bodies';
 import { Axes, face, type Spot } from './frame';
 import { type House, pick } from './houses';
 import type { Front } from './layout';
+import { trimOf } from './paint';
+import { BEAT, floorAt } from './rhythm';
 import { bare, type Skin, type Soup, STUFF } from './soup';
 
 /** How far the slanted foot reaches down, how far the lid sticks out, how thick it is, how steep. */
@@ -20,10 +22,13 @@ function placeOf(h: House, { grid, facing, stretches }: Front): Place | null {
 	if (!suits || !seen || stretches.length > 1) return null;
 	if (grid.columns < 3 || grid.storeys < 3 || grid.bay < 2.3) return null;
 	if (pick(h.seed, 35) > 0.3) return null;
-	const c = pick(h.seed, 36) < 0.6 ? grid.columns >> 1 : 1;
+	// Where windows stand in pairs, the oriel takes in a whole pair.
+	const two = grid.rhythm.beat === BEAT.pairs;
+	if (two && grid.bay > 2.8) return null;
+	const c = two ? 0 : pick(h.seed, 36) < 0.6 ? grid.columns >> 1 : 1;
 	return {
-		u: [grid.margin + (c + 0.06) * grid.bay, grid.margin + (c + 0.94) * grid.bay],
-		y: [grid.ground + FOOT + 0.16, grid.ground + (grid.storeys - 1) * grid.storey + 0.1],
+		u: [grid.margin + (c + 0.06) * grid.bay, grid.margin + (c + (two ? 1.94 : 0.94)) * grid.bay],
+		y: [grid.ground + FOOT + 0.16, floorAt(grid, grid.storeys) + 0.1],
 		out: 0.55 + pick(h.seed, 37) * 0.3
 	};
 }
@@ -66,8 +71,7 @@ export function oriel(soup: Soup, h: House, f: Front): void {
 	const { across, side } = pieces(soup, axes, u);
 	const skin = skinOf(h, f);
 	const plaster: Skin = { ...bare(STUFF.blind, h.seed, h.wall), size: skin.size };
-	const [r, g, b] = h.wall.map((v) => v + (226 - v) * 0.4) as [number, number, number];
-	const stone = bare(STUFF.trim, h.seed, [r, g, b]);
+	const stone = bare(STUFF.trim, h.seed, trimOf(h));
 	const copper = bare(STUFF.metal, h.seed, [104, 84, 70]);
 
 	// The same place on the front, so the shader draws the very windows it would draw on the wall.

@@ -159,8 +159,8 @@ export const MAKES: Record<MakeName, Make> = {
 		pace: 50 / 3.6,
 		back: 0.8
 	},
-	bike: cycle(bike, 93, -0.12),
-	cargo: cycle(cargo, 125, -0.5)
+	bike: cycle(bike, 93, -0.13),
+	cargo: cycle(cargo, 125, -0.51)
 };
 
 /** What the tyres hold now: water first, then snow lies on it. */

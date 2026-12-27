@@ -1,7 +1,7 @@
 // The same bodies for people more than a street's width away: five pieces of at most thirty-two
 // triangles each, so a full square costs a third of what it did and nobody sees the difference.
 import { B } from '../motion/bones';
-import { type Cut, type Legwear, PAINT } from './body';
+import { type Cut, type Legwear, PAINT, type Sleeves } from './body';
 import type { Hair } from './head';
 import { type Hold, oval, type Ring, Shape } from './shape';
 
@@ -17,7 +17,8 @@ const TRUNKS: Record<Cut, Band[]> = {
 	jacket: TRUNK,
 	shirt: TRUNK,
 	coat: LONG(0.52, 0.2),
-	dress: LONG(0.56, 0.2),
+	dress: LONG(0.56, 0.24),
+	midi: LONG(0.32, 0.26),
 	puffer: TRUNK.map(([y, w, d, up]): Band => [y, w * 1.1, d * 1.22, up])
 };
 
@@ -39,7 +40,9 @@ export function smallLegs(wear: Legwear): Shape {
 	const s = new Shape();
 	const [upper, lower] = {
 		trousers: [PAINT.bottom, PAINT.bottom],
+		cropped: [PAINT.bottom, PAINT.bottom],
 		shorts: [PAINT.bottom, PAINT.skin],
+		skirt: [PAINT.bottom, PAINT.skin],
 		tights: [PAINT.bottom, PAINT.bottom],
 		bare: [PAINT.skin, PAINT.skin]
 	}[wear];
@@ -59,15 +62,18 @@ export function smallLegs(wear: Legwear): Shape {
 	return s;
 }
 
-export function smallArms(cut: 'long' | 'thick' | 'short'): Shape {
+export function smallArms(cut: Sleeves): Shape {
 	const s = new Shape();
 	const wide = cut === 'thick' ? 1.3 : 1;
 	for (const right of [false, true]) {
 		const x = right ? 0.194 : -0.194;
 		const [up, fore, hand] = right ? [B.upperR, B.foreR, B.handR] : [B.upperL, B.foreL, B.handL];
 		const elbow = ring(x, 1.13, 0.01, 0.05 * wide, fore);
-		s.with(PAINT.top).loft([elbow, ring(x * 0.97, 1.432, 0.008, 0.054 * wide, up)]);
-		s.with(cut === 'short' ? PAINT.skin : PAINT.top);
+		s.with(cut === 'none' ? PAINT.skin : PAINT.top).loft([
+			elbow,
+			ring(x * 0.97, 1.432, 0.008, 0.054 * wide, up)
+		]);
+		s.with(cut === 'short' || cut === 'none' ? PAINT.skin : PAINT.top);
 		s.loft([ring(x, 0.87, 0, 0.04 * wide, fore), elbow]);
 		s.with(PAINT.skin, [hand, 0, 0]);
 		s.loft([

@@ -7,16 +7,17 @@ import type { Pt } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
 import { nearby } from '../landmarks/detail';
-import { Clay } from '../landmarks/kit/clay';
+import { mouldsOf, shapeOf } from '../landmarks/bodies';
 import { masonry } from '../landmarks/material';
 import type { Model } from '../landmarks/models/model';
+import { Moulds, type Stands } from '../mould';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';
 import { BRIDGES } from './bridges';
+import { bridgeMoulds } from './bridges/bodies';
 import { mould, siteOf, streetOf } from './bridges/raise';
 import { falling, veil, wehrsteg } from './bridges/weir';
 import { bareOf, deckOf } from './decks';
-import { MOUTH, mouth } from './eisbach';
 import { hillGrass, hillShape } from './hill';
 import { HOUSES } from './houses';
 import { paving } from './paving';
@@ -56,7 +57,7 @@ const meshOf = (name: string, geometry: BufferGeometry, material: Material): Mes
 const flood = (hour: number, night: number) => night * (hour > 0.5 && hour < 5 ? 0.35 : 1);
 
 /** The part, and the lawn of its hill, for whoever makes grass grow: `meadow.onGreen(turf, '1.0')`. */
-export type Riverside = Part & { turf: MeshStandardMaterial };
+export type Riverside = Part & Stands & { turf: MeshStandardMaterial };
 
 type Shape = (detail: 0 | 1) => BufferGeometry;
 /** Every model with its two details; those that ask the river can be moulded a second time. */
@@ -79,6 +80,8 @@ class Models {
 			far.geometry = shape(0);
 		}
 	}
+	/** The shape a thing is drawn with close by. */
+	drawn = (name: string) => this.pairs.find(({ place }) => place.name === name)?.near.geometry;
 	look({ camera, quality }: Frame): void {
 		for (const { place, near, far } of this.pairs) {
 			near.visible = nearby(camera.position, place as Model, quality);
@@ -101,14 +104,7 @@ function raise(models: Models, height: HeightAt): void {
 		const shape: Shape = (detail) => mould(bridge, siteOf(bridge, height), detail);
 		models.add({ name: bridge.name, at, reach }, shape, true);
 	}
-	const by = { name: 'Eisbach mouth', at: MOUTH[0] as Pt, reach: 14 };
-	models.add(by, (detail) => mouth(height, detail).geometry(), true);
-	for (const house of HOUSES)
-		models.add(house, (detail) => {
-			const clay = new Clay(detail);
-			house.make(clay, height);
-			return clay.geometry();
-		});
+	for (const house of HOUSES) models.add(house, (detail) => shapeOf(house, detail, height));
 }
 
 function streetsOn(height: HeightAt, trams: readonly Pt[][]): BufferGeometry {
@@ -123,6 +119,11 @@ export const buildRiverside = ({ baked, height: stood, renderer }: Kit): Riversi
 	const { material, lamps, texture } = masonry(renderer);
 	const models = new Models(material);
 	raise(models, height);
+	const own = [
+		...mouldsOf(HOUSES, height, ({ name }) => models.drawn(name)),
+		...bridgeMoulds(height, models.drawn)
+	];
+	const bodies = new Moulds(own, stood);
 	const [deck, water, turf] = [paving(), falling(), hillGrass()];
 	const street = meshOf('streets on bridges', streetsOn(height, tramsOf(baked.streets)), deck);
 	const weir = meshOf('water on the weir', veil(siteOf(wehrsteg, height)), water);
@@ -140,11 +141,13 @@ export const buildRiverside = ({ baked, height: stood, renderer }: Kit): Riversi
 		layer: 'facades',
 		object,
 		turf,
+		indoors: bodies.indoors,
 		update(frame: Frame) {
 			settle();
 			lamps.uHour.value = frame.air.hour;
 			lamps.uFlood.value = flood(frame.air.hour, frame.air.night);
 			models.look(frame);
+			bodies.near(frame);
 		},
 		dispose() {
 			models.dispose();

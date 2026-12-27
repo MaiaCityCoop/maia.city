@@ -5,7 +5,6 @@ import { Group } from 'three';
 import { DAY } from '../sun';
 import type { Build } from '../parts';
 import { Clouds } from './clouds';
-import { fieldOf } from './cloudfield';
 import { Dome } from './dome';
 import { Environment } from './environment';
 import { Falling } from './falling';
@@ -14,7 +13,7 @@ import type { Light } from './light';
 import { Lightning } from './lightning';
 import { SkyMap } from './skymap';
 import { Stars } from './stars';
-import { cloud, sky } from './uniforms';
+import { sky } from './uniforms';
 
 export const buildSky: Build = ({ scene, renderer, pass }) => {
 	const light = scene.userData.light as Light;
@@ -36,9 +35,7 @@ export const buildSky: Build = ({ scene, renderer, pass }) => {
 		}
 		map.update(renderer, light.gain, light.moonlight, light.glow);
 		// The reflections need the clouds' make before the clouds themselves are drawn.
-		const f = fieldOf(air, clouds.field);
-		cloud.uSlab.value.set(f.base, f.top, f.cover, f.broad);
-		cloud.uStuff.value.set(f.soft, f.dense, f.bite, 0.012);
+		clouds.make(renderer, air, light.now.altitude);
 		environment.update(air, light);
 		const day = DAY[air.season];
 		stars.update(day, air.hour - (day > 87 && day < 300 ? 2 : 1));

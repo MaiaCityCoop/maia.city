@@ -3,8 +3,11 @@
 // but the place and the birds' own numbers; ways/track.ts then only reads what came out.
 import { chance } from '../../../people/random';
 import { type Act, actNumber } from '../birds/acts';
+import type { Aloft } from '../../../mould/aloft';
+import { BODY, type Company, type Near, round } from './company';
 import { aloft, type Flight, type Leap } from './flight';
 import { type Habit, LAND, type Mood, WATER } from './habits';
+import { type Leg, legAt, timetable, wrap } from './legs';
 import { LOOP, PER_SAMPLE, SAMPLES, STEP, type Track } from './track';
 
 export type Pt = readonly [number, number];
@@ -53,49 +56,19 @@ export type Ground = {
 	toBank: (x: number, z: number) => number;
 	height: (x: number, z: number) => number;
 	level: number;
+	/** What stands on the shore, and the flocks that have found their ways already. */
+	company?: Company;
+	/** For those who fly over the shore. */
+	crowns?: Aloft;
 };
+const ALONE: Near = { fixed: [], others: [] };
 
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
+const FREE = [0, 0] as const;
 const smooth = (a: number, b: number, v: number) => {
 	const t = clamp((v - a) / (b - a), 0, 1);
 	return t * t * (3 - 2 * t);
 };
-
-type Leg = {
-	from: number;
-	to: number;
-	a: Pt;
-	b: Pt;
-	stop: Stop | null;
-	mood: Mood;
-	fly?: Flight;
-	face?: number;
-};
-
-/** The leader's timetable. The stays are stretched or cut so that the loop closes. */
-export function timetable(stops: readonly Stop[], pace: number): Leg[] {
-	const legs: Leg[] = [];
-	const way = stops.map((s, i) => {
-		const next = stops[(i + 1) % stops.length]!;
-		if (s.fly) return s.fly.lasts;
-		return Math.hypot(next.at[0] - s.at[0], next.at[1] - s.at[1]) / (s.pace ?? pace);
-	});
-	const going = way.reduce((a, b) => a + b, 0);
-	const staying = stops.reduce((a, s) => a + s.stay, 0);
-	if (going > LOOP * 0.95) throw new Error(`a flock needs ${going.toFixed(0)} s to go round`);
-	const k = (LOOP - going) / staying;
-	let t = 0;
-	stops.forEach((s, i) => {
-		const next = stops[(i + 1) % stops.length]!;
-		const { at: a, mood, face, fly } = s;
-		legs.push({ from: t, to: (t += s.stay * k), a, b: a, stop: s, mood, face });
-		legs.push({ from: t, to: (t += way[i]!), a, b: next.at, stop: null, mood, fly });
-	});
-	return legs;
-}
-
-const wrap = (t: number) => t - Math.floor(t / LOOP) * LOOP;
-const legAt = (legs: Leg[], t: number) => legs.find((l) => t < l.to) ?? legs[legs.length - 1]!;
 
 export type Body = {
 	x: number;
@@ -116,6 +89,7 @@ class Walker {
 	private spot: [number, number] = [0, 0];
 	private turn = 0;
 	private leap: Leap | null = null;
+	private readonly wish = [0, 0];
 
 	constructor(
 		readonly member: Member,
@@ -182,10 +156,11 @@ class Walker {
 		t: number,
 		others: Walker[],
 		ground: Ground,
+		near: Near,
 		dt: number,
 		record: boolean
 	): void {
-		const { body: b, member } = this;
+		const { body: b, member, wish } = this;
 		if (this.flies(legs, t, dt, record)) return;
 		const leg = legAt(legs, t);
 		const wet = ground.toBank(b.x, b.z) < -0.35;
@@ -202,16 +177,19 @@ class Walker {
 		}
 		for (const o of others) {
 			if (o === this) continue;
-			const [dx, dz] = [b.x - o.body.x, b.z - o.body.z];
-			const d = Math.hypot(dx, dz) || 0.01;
+			const dx = b.x - o.body.x;
+			const dz = b.z - o.body.z;
 			const room = (member.room + o.member.room) / 2;
-			if (d > room) continue;
+			if (dx * dx + dz * dz > room * room) continue;
+			const d = Math.hypot(dx, dz) || 0.01;
 			const push = ((room - d) / room) * pace * 0.9;
 			wx += (dx / d) * push;
 			wz += (dz / d) * push;
 		}
-		if (this.plan.only) this.keep(ground, b, (x, z) => ((wx += x), (wz += z)));
-		this.move(wx, wz, pace, wet, dt);
+		const [kx, kz] = this.plan.only ? this.keep(ground, b) : FREE;
+		[wish[0], wish[1]] = [wx + kx, wz + kz];
+		round(near.fixed, b, member.room, wish);
+		this.move(wish[0]!, wish[1]!, pace, wet, dt);
 		if (leg.stop && leg.face !== undefined && far < 0.4) b.heading += (leg.face - b.heading) * dt;
 	}
 
@@ -230,16 +208,16 @@ class Walker {
 		return true;
 	}
 
-	private keep(ground: Ground, b: Body, push: (x: number, z: number) => void): void {
+	private keep(ground: Ground, b: Body): readonly [number, number] {
 		const sign = this.plan.only === 'water' ? 1 : -1;
 		const off = ground.toBank(b.x, b.z) * sign;
-		if (off < -0.7) return;
+		if (off < -0.7) return FREE;
 		const e = 0.4;
 		const gx = (ground.toBank(b.x + e, b.z) - ground.toBank(b.x - e, b.z)) * sign;
 		const gz = (ground.toBank(b.x, b.z + e) - ground.toBank(b.x, b.z - e)) * sign;
 		const l = Math.hypot(gx, gz) || 1;
 		const k = clamp((off + 0.7) * 1.2, 0, 1.5);
-		push((-gx / l) * k, (-gz / l) * k);
+		return [(-gx / l) * k, (-gz / l) * k];
 	}
 
 	/** It turns towards where it wants to go and only ever goes the way it looks. */
@@ -271,19 +249,29 @@ class Walker {
 }
 
 const FINE = 2;
-/** The share of its room that is the bird itself: there nobody else can be. */
-const BODY = 0.62;
+/** Metres a second a bird gives way at most, and how far from its places it may come. */
+const [YIELDS, ROAMS] = [0.8, 6] as const;
+
+/** All the places of a flock with room to spare. */
+function boxOf({ stops }: FlockPlan): readonly [number, number, number, number] {
+	const far = Math.max(...stops.map((s) => s.wide)) + ROAMS;
+	const [x, z] = [stops.map((s) => s.at[0]), stops.map((s) => s.at[1])];
+	return [Math.min(...x) - far, Math.min(...z) - far, Math.max(...x) + far, Math.max(...z) + far];
+}
 
 /** Wishes to keep apart can lose against other wishes; two bodies in one place cannot be. */
 function apart(birds: readonly Walker[], dt: number): void {
 	for (let i = 1; i < birds.length; i++)
 		for (let k = 0; k < i; k++) {
-			const [a, b] = [birds[i]!, birds[k]!];
+			const a = birds[i]!;
+			const b = birds[k]!;
 			if (a.body.up > 0 || b.body.up > 0) continue;
-			const [dx, dz] = [a.body.x - b.body.x, a.body.z - b.body.z];
+			const dx = a.body.x - b.body.x;
+			const dz = a.body.z - b.body.z;
+			const least = ((a.member.room + b.member.room) / 2) * BODY;
+			if (dx * dx + dz * dz >= least * least) continue;
 			const d = Math.hypot(dx, dz) || 0.01;
-			const over = ((a.member.room + b.member.room) / 2) * BODY - d;
-			if (over <= 0) continue;
+			const over = least - d;
 			const go = Math.min(over / 2, 0.9 * dt) / d;
 			a.body.x += dx * go;
 			a.body.z += dz * go;
@@ -303,6 +291,9 @@ export function trace(plan: FlockPlan, ground: Ground): Track[] {
 	const birds = plan.members.map((m, i) => new Walker(m, i, plan, plan.stops[0]!.at));
 	const tables = birds.map(() => new Float32Array(SAMPLES * PER_SAMPLE));
 	const dt = STEP / FINE;
+	const { company } = ground;
+	const box = boxOf(plan);
+	const near = company?.near(plan.name, box) ?? ALONE;
 	birds.forEach((b, i) => {
 		const start = legAt(legs, wrap(plan.shift - BEFORE));
 		b.body.x = start.a[0] + Math.cos(i * 2.4) * 0.6 * Math.sqrt(i);
@@ -315,12 +306,26 @@ export function trace(plan: FlockPlan, ground: Ground): Track[] {
 				tables[i]!.set([b.x, b.z, b.up, b.heading, b.gone, 0], (n / FINE) * PER_SAMPLE);
 			});
 		const t = wrap(time + plan.shift);
-		for (const b of birds) b.step(legs, t, birds, ground, dt, n >= 0);
+		for (const b of birds) b.step(legs, t, birds, ground, near, dt, n >= 0);
 		apart(birds, dt);
+		for (const { body, member } of birds)
+			if (body.up <= 0) company?.part(near, body, member, wrap(time + dt), YIELDS * dt);
 	}
 	birds.forEach((b, i) => bend(b.body, tables[i]!));
-	for (let i = Math.floor((LOOP - HOME) / STEP); i < SAMPLES; i++) untangle(birds, tables, i);
-	return birds.map((b, i) => close(b, tables[i]!, ground, plan));
+	const spot = { x: 0, z: 0 };
+	for (let i = Math.floor((LOOP - HOME) / STEP); i < SAMPLES; i++) {
+		untangle(birds, tables, i);
+		const k = i * PER_SAMPLE;
+		tables.forEach((at, n) => {
+			if (!company || at[k + 2]! > 0) return;
+			[spot.x, spot.z] = [at[k]!, at[k + 1]!];
+			company.part(near, spot, birds[n]!.member, i * STEP, 1);
+			[at[k], at[k + 1]] = [spot.x, spot.z];
+		});
+	}
+	const tracks = birds.map((b, i) => close(b, tables[i]!, ground, plan));
+	company?.note(plan.name, box, plan.members, tracks);
+	return tracks;
 }
 
 /** Bends the last seconds so that the loop ends where it began. */

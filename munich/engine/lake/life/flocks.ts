@@ -73,7 +73,9 @@ export class Flocks {
 		plans: readonly FlockPlan[],
 		private readonly ground: Ground,
 		private readonly surface: (x: number, z: number, time: number) => number,
-		swallows: readonly Swoop[] = []
+		swallows: readonly Swoop[] = [],
+		/** Ways that are worked out already, by the name of their flock. */
+		made?: ReadonlyMap<string, Track[]>
 	) {
 		this.aviary = new Aviary(kinds, plumage);
 		this.long = Float32Array.from(kinds, ({ shape }) => {
@@ -81,7 +83,7 @@ export class Flocks {
 			return trunk[trunk.length - 1]![0] - trunk[0]![0] + shape.neck.long * 0.5;
 		});
 		for (const plan of plans) {
-			const tracks = trace(plan, ground);
+			const tracks = made?.get(plan.name) ?? trace(plan, ground);
 			plan.members.forEach((m, i) =>
 				this.birds.push({
 					kind: m.kind,
@@ -102,7 +104,7 @@ export class Flocks {
 			this.birds.push({
 				...{ kind, size: 1, long: this.long[kind]!, own: chance(s.seed, 9) },
 				...{ guard: false, leads: false, young: 0 },
-				...{ track: swoop(s, ground.level, ground.toBank), shove: newShove() }
+				...{ track: swoop(s, ground.level, ground.toBank, ground.crowns), shove: newShove() }
 			});
 	}
 

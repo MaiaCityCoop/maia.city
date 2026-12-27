@@ -54,6 +54,13 @@ export class Neighbours {
 		return best;
 	}
 
+	/** Whether a neighbour hides the wall there: no slit between them, no gateway under it. */
+	hides(s: Shell, other: Shell, a: P, b: P, t: number, nx: number, ny: number): boolean {
+		if (other.bottom > s.bottom + 0.5) return false;
+		const at = [a.X + (b.X - a.X) * t - nx * 120, a.Y + (b.Y - a.Y) * t - ny * 120] as const;
+		return this.at(...at, s) === other;
+	}
+
 	/** The stretches of an edge by what touches them, looked up every half metre. */
 	along(s: Shell, a: P, b: P, nx: number, ny: number): Run[] {
 		const len = Math.hypot(b.X - a.X, b.Y - a.Y) / MM;
@@ -66,15 +73,27 @@ export class Neighbours {
 			if (last && last.other === other) last.end = (i + 1) / n;
 			else runs.push({ end: (i + 1) / n, other });
 		}
-		// A stretch of less than a metre is a crack in the map, not a gap between houses.
-		for (let i = 0; i < runs.length && runs.length > 1; i++) {
-			const from = runs[i - 1]?.end ?? 0;
-			if ((runs[i]!.end - from) * len > 1) continue;
-			if (i) runs[i - 1]!.end = runs[i]!.end;
-			runs.splice(i--, 1);
-		}
-		return runs;
+		return whole(runs, len);
 	}
+}
+
+/**
+ * A stretch of less than a metre is mostly a crack in the map, so it goes with the one beside it;
+ * but never with one whose house is higher than its own, or a slit stays open in the wall there.
+ */
+function whole(runs: Run[], len: number): Run[] {
+	const high = (r: Run | undefined) => (r ? (r.other?.top ?? 0) : Infinity);
+	for (let i = 0; i < runs.length && runs.length > 1; i++) {
+		if ((runs[i]!.end - (runs[i - 1]?.end ?? 0)) * len > 1) continue;
+		const own = high(runs[i]);
+		const [last, next] = [high(runs[i - 1]), high(runs[i + 1])];
+		if (last > own && next > own) continue;
+		// The higher of those that fit is the one more like it.
+		if (next > own || (last <= own && last >= next)) runs[i - 1]!.end = runs[i]!.end;
+		runs.splice(i--, 1);
+	}
+	// What a crack kept apart is one wall again.
+	return runs.filter((r, i) => i === runs.length - 1 || runs[i + 1]!.other !== r.other);
 }
 
 /** True when most of an edge touches neighbours at least two thirds as high. */

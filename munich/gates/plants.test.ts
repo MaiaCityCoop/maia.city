@@ -12,7 +12,6 @@ import { SIDE } from '../engine/plants/leaves';
 import { dropped } from '../engine/plants/litter';
 import { BARKS, dress, leafArea } from '../engine/plants/model';
 import { sheetBytes } from '../engine/plants/pictures';
-import { plants } from '../engine/plants/shade';
 import { SPECIES, type Species } from '../engine/plants/species';
 import { attributesOf, Stand } from '../engine/plants/stand';
 import { TILES } from '../engine/plants/tiles';
@@ -274,23 +273,23 @@ describe('what a frame costs', () => {
 	});
 
 	test('nothing pops: the reach of the models glides while you walk', () => {
-		const from = plants.uReach.value.clone();
+		const from = stand.reach.clone();
 		for (const [x, z] of [
 			[-394, -438],
 			[840, -960]
 		] as Pt[]) {
 			costAt(stand, [x, z], 0);
-			from.copy(plants.uReach.value);
+			from.copy(stand.reach);
 			// Twenty steps of ten centimetres are two seconds on foot.
 			for (let i = 1; i <= 20; i++) {
 				costAt(stand, [x + i * 0.1, z], 0);
-				const { x: a, y: b, z: c, w: d } = plants.uReach.value;
+				const { x: a, y: b, z: c, w: d } = stand.reach;
 				expect(Math.abs(b - from.y)).toBeLessThan(0.6);
 				expect(Math.abs(d - from.w)).toBeLessThan(1.2);
 				expect(a).toBeLessThan(b);
 				expect(b).toBeLessThan(c);
 				expect(c).toBeLessThan(d);
-				from.copy(plants.uReach.value);
+				from.copy(stand.reach);
 			}
 		}
 	});

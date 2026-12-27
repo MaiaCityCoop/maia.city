@@ -1,16 +1,9 @@
 // Between two ways of moving the eye glides: no cut, no jolt. And the bridge between a camera
 // anywhere in the air and the one zoom, which has to find itself in it.
 import type { HeightAt } from '../../city/height';
-import { EYE, place, reach, type View } from '../zoom';
+import { downAt, EYE, place, reach, type View } from '../zoom';
 import type { Walls } from '../../city/outlines';
 import { type Cam, clamp, ease, newCam, share, swing } from './wish';
-
-const smooth = (a: number, b: number, v: number) => {
-	const t = clamp((v - a) / (b - a), 0, 1);
-	return t * t * (3 - 2 * t);
-};
-/** How far the one zoom looks down at a height; the same curve as in engine/zoom.ts. */
-const downAt = (zoom: number) => 0.96 * smooth(0, 0.8, zoom);
 
 /** A camera on the way from `a` to `b`; `t` runs evenly from 0 to 1. */
 export function between(a: Cam, b: Cam, t: number, out: Cam): Cam {
@@ -27,7 +20,11 @@ export function between(a: Cam, b: Cam, t: number, out: Cam): Cam {
 }
 
 /** How the eye moves by itself, kept so that a glide can go on from there. */
-export type Drift = { was: Cam; v: { x: number; y: number; z: number }; on: Drift['v'] };
+export type Drift = {
+	was: Cam;
+	v: { x: number; y: number; z: number };
+	on: Drift['v'];
+};
 export const newDrift = (): Drift => ({
 	was: newCam(),
 	v: { x: 0, y: 0, z: 0 },
@@ -47,8 +44,10 @@ export function coast(d: Drift, from: Cam, dt: number): void {
 export function noted(d: Drift, cam: Cam, dt: number): void {
 	const { was, v } = d;
 	const far = Math.hypot(cam.x - was.x, cam.y - was.y, cam.z - was.z);
+	// On a slow phone a frame is long, and the same movement goes farther in it.
+	const leap = Math.max(8, 480 * dt);
 	for (const axis of AXES) {
-		v[axis] = dt && far < 8 ? (cam[axis] - was[axis]) / dt : 0;
+		v[axis] = dt && far < leap ? (cam[axis] - was[axis]) / dt : 0;
 		was[axis] = cam[axis];
 	}
 }

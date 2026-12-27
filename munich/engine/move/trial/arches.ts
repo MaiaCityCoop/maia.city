@@ -5,7 +5,7 @@ import type { HeightAt } from '../../../city/height';
 import { Clay } from '../../landmarks/kit/clay';
 import { MODELS } from '../../landmarks/models';
 import { WAYS } from '../../landmarks/passages';
-import { VAULTS } from '../arches';
+import { VAULTS } from '../../landmarks/arches';
 import { flyDrone, launch } from '../drone';
 import type { Space } from '../space';
 import { newWish } from '../wish';

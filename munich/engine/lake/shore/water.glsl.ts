@@ -174,15 +174,17 @@ vec4 adrift(vec2 at, float bank, float pixel) {
 	if (much < 0.002) return sum;
 	float leaf = 0.0, luck = 0.0;
 	for (int i = 0; i < 2; i++) {
-		vec2 p = drift * (i == 0 ? 5.5 : 9.0) + float(i) * 17.0;
+		vec2 p = drift * (i == 0 ? 7.0 : 11.0) + float(i) * 17.0;
 		vec2 cell = floor(p);
 		float dice = lakeHash(cell + 3.1);
 		if (dice > much) continue;
 		float a = lakeHash(cell + 7.7) * 6.2831853;
 		vec2 q = fract(p) - 0.5 - 0.2 * (vec2(lakeHash(cell), lakeHash(cell + 1.7)) - 0.5);
 		q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
-		float shape = abs(q.y) * (2.3 + 2.0 * abs(q.x)) + abs(q.x) * 1.15;
-		float one = smoothstep(0.36 + pixel * 3.0, 0.36 - pixel * 3.0, shape);
+		// A lens with a stalk, one leaf broad and the next one narrow.
+		float along = q.x / 0.32, broad = 0.07 + 0.1 * lakeHash(cell + 5.3);
+		float rim = max(broad * (1.0 - along * along), 0.012 * step(abs(q.x - 0.36), 0.09)) - abs(q.y);
+		float one = smoothstep(-pixel * 4.0, pixel * 4.0, rim);
 		if (one > leaf) { leaf = one; luck = lakeHash(cell + 11.3); }
 	}
 	vec3 tone = uAdriftTone * mix(vec3(0.62, 0.55, 0.5), vec3(1.25, 1.1, 0.8), luck);

@@ -1,41 +1,69 @@
 // The buildings' plain bodies: one mesh per part of the city, in their wall and roof colours. The
 // houses with faces draw the same geometry with another material, and then the plain ones rest.
 import { type BufferGeometry, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
 import { weathered } from '../surface';
-import { bodies } from './bodies';
+import { shell } from '../yards/gate/shell';
+import { waysIn } from '../yards/plan';
+import { bodies, cellOf } from './bodies';
 import { type Baked, readHouses, type House } from './houses';
+import { roofs } from './roofs';
+import { roofscape } from './roofscape';
+import type { Soup } from './soup';
 
 /** Colours are kept as they are painted; light needs them linear. */
 export const LINEAR = 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.2));';
+
+/** Walls and roofs of some houses, one pile per part of the city. */
+function piles(houses: House[], baked: Baked): Soup[] {
+	const walls = houses.map((h) => ({ ...h, at: { ...h.at, to: h.at.from } }));
+	const out = bodies(walls, baked);
+	for (const h of houses) roofs(out.get(cellOf(h))!, h, baked);
+	const by = new Map(houses.map((h) => [h.i, h]));
+	for (const h of houses)
+		for (const way of h.land?.ways ?? [])
+			if (way.outer.house === h.i) shell(out.get(cellOf(h))!, way, (i) => by.get(i));
+	return [...out.values()];
+}
+
+/** Tells the houses where the pavement lies before them and which ways lead through them. */
+export function settled(houses: House[], arrays: Arrays, height: HeightAt): House[] {
+	const by = new Map<number, ReturnType<typeof waysIn>>();
+	for (const way of waysIn(arrays, height))
+		for (const i of way.houses) by.set(i, [...(by.get(i) ?? []), way]);
+	for (const h of houses) h.land = { height, ways: by.get(h.i) ?? [] };
+	return houses;
+}
 
 export class Blocks extends Group {
 	override name = 'blocks';
 	/** The houses with faces; while they show, the plain bodies would only be drawn twice. */
 	faces?: Object3D;
+	/** The faces' own material, for whoever adds to a house what looks like a part of it. */
+	skin?: MeshStandardMaterial;
 	readonly houses: House[];
 	readonly geometries: BufferGeometry[];
 	private bodies = new Group();
 
-	constructor(arrays: Arrays, skip: (building: number) => boolean) {
+	constructor(arrays: Arrays, skip: (building: number) => boolean, height?: HeightAt) {
 		super();
 		const all = readHouses(arrays);
+		if (height) settled(all, arrays, height);
 		this.houses = all.filter((h) => !skip(h.i));
 		const material = weathered(new MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), {
 			colour: LINEAR
 		});
 		const baked = arrays as unknown as Baked;
-		this.geometries = [...bodies(this.houses, baked).values()].map((s) => s.geometry());
+		this.geometries = piles(this.houses, baked).map((s) => s.geometry());
 		// A landmark's plain body stands in for it until the faces, and with them the model, show.
-		const plain = [
-			...bodies(
-				all.filter((h) => skip(h.i)),
-				baked
-			).values()
-		];
+		const plain = piles(
+			all.filter((h) => skip(h.i)),
+			baked
+		);
 		for (const geometry of [...this.geometries, ...plain.map((s) => s.geometry())])
 			this.bodies.add(solid(geometry, material));
-		this.add(this.bodies);
+		this.add(this.bodies, roofscape(this.houses, baked, arrays.sheds));
 	}
 
 	/** Runs once before every draw, whether the group shows or not. */
@@ -54,5 +82,8 @@ export function solid(geometry: BufferGeometry, material: MeshStandardMaterial):
 }
 
 /** `skip` leaves out a building that a landmark model stands in for. */
-export const buildBlocks = (arrays: Arrays, skip: (building: number) => boolean): Group =>
-	new Blocks(arrays, skip);
+export const buildBlocks = (
+	arrays: Arrays,
+	skip: (building: number) => boolean,
+	height?: HeightAt
+): Group => new Blocks(arrays, skip, height);

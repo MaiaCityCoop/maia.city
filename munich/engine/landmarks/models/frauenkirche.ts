@@ -308,6 +308,8 @@ export const frauenkirche: Model = {
 	name: 'Frauenkirche',
 	at: [-142, -130],
 	reach: 65,
+	// From Marienplatz the houses hide its foot; the small parts of its towers are a dot there.
+	near: 90,
 	make(c, ground) {
 		const y = ground(-196.7, -129.5);
 		c.flood = { ground: y, reach: 70, level: 0.7 };

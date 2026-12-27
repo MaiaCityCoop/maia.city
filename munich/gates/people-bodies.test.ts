@@ -1,0 +1,115 @@
+// The whole figure of the measured body: how weight, height and years spread over a crowd, what one
+// number carries to the shader, and the many ways to stand.
+import { expect, test } from 'bun:test';
+import { buildFrom, HEAVIER, MEAN_WEIGHT, packed, PLAIN } from '../engine/people/build';
+import { type Figure, figureOf } from '../engine/people/figure';
+import { HEADS } from '../engine/people/measured';
+import { B, JOINT, moved, solve } from '../engine/people/motion/bones';
+import { clip, idleOf } from '../engine/people/motion/clips';
+import { IDLE } from '../engine/people/motion/idle';
+import { chance } from '../engine/people/random';
+
+const crowd = (woman: boolean, child: boolean, age?: number): Figure[] =>
+	Array.from({ length: 600 }, (_, i) => {
+		const r = (n: number) => chance(i * 7 + 3, n);
+		return figureOf(r, woman, child, age ?? r(2), true);
+	});
+const mean = (list: readonly number[]) => list.reduce((s, v) => s + v, 0) / list.length;
+const spread = (list: readonly number[]) => Math.sqrt(mean(list.map((v) => (v - mean(list)) ** 2)));
+const weight = (f: Figure) => (f.girth - 1) / HEAVIER;
+
+test('a street has slim and heavy, short and tall people, and years show in the middle', () => {
+	for (const woman of [false, true]) {
+		const all = crowd(woman, false);
+		const weights = all.map(weight);
+		expect(Math.abs(mean(weights) - MEAN_WEIGHT)).toBeLessThan(0.35);
+		expect(spread(weights)).toBeGreaterThan(0.7);
+		expect(Math.min(...weights)).toBeLessThan(0);
+		expect(Math.max(...weights)).toBeGreaterThan(3.2);
+		const heights = all.map((f) => f.height);
+		expect(Math.abs(mean(heights) - (woman ? 1.65 : 1.79))).toBeLessThan(0.025);
+		expect(spread(heights)).toBeGreaterThan(0.045);
+		const [young, late] = [0.1, 0.8].map((age) => mean(crowd(woman, false, age).map(weight)));
+		expect(late! - young!).toBeGreaterThan(0.6);
+	}
+});
+
+test('heads are of the age and the sex of the body they sit on', () => {
+	const kinds = (list: Figure[]) =>
+		new Set(list.flatMap((f) => f.faces.map((i) => HEADS[i]!.kind)));
+	expect([...kinds(crowd(true, false, 0.2))]).toEqual(['woman']);
+	expect([...kinds(crowd(false, false, 0.6))]).toEqual(['man-middle']);
+	expect([...kinds(crowd(false, false, 0.95))]).toEqual(['man-old']);
+	for (const f of crowd(false, true)) {
+		expect(f.faces.length).toBeGreaterThan(0);
+		for (const i of f.faces) expect(HEADS[i]!.kind).toBe(f.height < 1.29 ? 'boy-6' : 'boy-11');
+	}
+});
+
+test('children are small people with a large head, the smaller the larger', () => {
+	const all = crowd(false, true);
+	for (const { height, head } of all) {
+		expect(height).toBeGreaterThan(1);
+		expect(height).toBeLessThan(1.52);
+		// Metres from chin to crown: a head hardly grows while the body does.
+		const tall = head * 0.225 * (height / 1.77);
+		expect(tall).toBeGreaterThan(0.165);
+		expect(tall).toBeLessThan(0.225);
+	}
+});
+
+test('one number brings girth and build to the shader, as exactly as a float can say it', () => {
+	expect(packed(1.08, { shoulders: 1, belly: 3, stoop: 2 }, false)).toBe(
+		1.08 + 2 * (4 + 3 * 8 + 2 * 64)
+	);
+	expect(buildFrom(packed(1, PLAIN, false)).measured).toBe(false);
+	for (const woman of [false, true])
+		for (const { girth, build } of crowd(woman, false)) {
+			const back = buildFrom(Math.fround(packed(girth, build, true)));
+			expect(back.measured).toBe(true);
+			expect(Math.abs(back.girth - girth)).toBeLessThan(0.004);
+			expect(Math.abs(back.shoulders - Math.min(Math.max(build.shoulders, -3), 4))).toBeLessThan(
+				0.51
+			);
+			expect(Math.abs(back.hips - Math.min(Math.max(build.hips!, -3), 4))).toBeLessThan(0.51);
+			expect(Math.abs(back.belly - Math.min(build.belly, 7))).toBeLessThan(0.51);
+			expect(Math.abs(back.clear - Math.min(build.clear!, 7))).toBeLessThan(0.51);
+		}
+});
+
+test('whoever waits has both feet flat on one spot, whichever way they stand', () => {
+	expect(IDLE.length).toBe(6);
+	for (const s of IDLE)
+		for (const side of ['L', 'R'] as const)
+			for (const z of [0.06, -0.15]) {
+				const at = Array.from({ length: s.poses }, (_, k) =>
+					moved(solve(s.at(k / s.poses))[B[`foot${side}`]]!, [JOINT[`foot${side}`][0], 0, z])
+				);
+				for (const p of at) {
+					expect(Math.abs(p.y), `${s.name} ${side} ${z}`).toBeLessThan(0.002);
+					expect(p.distanceTo(at[0]!), `${s.name} ${side} ${z}`).toBeLessThan(0.003);
+				}
+			}
+});
+
+test('they stand in nine ways, hands beside the thighs, elbows a little bent', () => {
+	const ways = Array.from({ length: 900 }, (_, i) => idleOf('stand', i * 13 + 5));
+	expect(new Set(ways).size).toBe(9);
+	for (const way of new Set(ways)) expect(ways.filter((w) => w === way).length).toBeGreaterThan(50);
+	expect(idleOf('talk', 3)).toBe(clip('talk'));
+	for (const s of IDLE)
+		for (const phase of [0, 0.3, 0.7]) {
+			const bones = solve(s.at(phase));
+			for (const side of ['L', 'R'] as const) {
+				const hip = moved(bones[B.hips]!, [JOINT[`foot${side}`][0], 0.9, 0]);
+				const wrist = moved(bones[B[`hand${side}`]]!, JOINT[`hand${side}`]);
+				expect(Math.abs(wrist.x - hip.x), `${s.name} ${side}`).toBeLessThan(0.2);
+				const [upper, fore] = [B[`upper${side}`], B[`fore${side}`]].map(
+					(b) => bones[b]!.elements.slice(4, 7) as [number, number, number]
+				) as [[number, number, number], [number, number, number]];
+				const bend = Math.acos(upper[0] * fore[0] + upper[1] * fore[1] + upper[2] * fore[2]);
+				expect(bend, `${s.name} ${side}`).toBeGreaterThan(0.12);
+				expect(bend, `${s.name} ${side}`).toBeLessThan(0.5);
+			}
+		}
+});

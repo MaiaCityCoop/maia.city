@@ -1,5 +1,6 @@
 // The capture tool's page: the live engine with one door to put a shot at a second and draw it.
 import { City, type Files } from '../engine/city';
+import { loadPhotos } from '../engine/materials';
 import { place } from '../engine/zoom';
 import { film, mixesOf } from './screen';
 import { SERIES } from './series';
@@ -12,9 +13,11 @@ const city = new City(canvas);
 const subtitles = new Subtitles(document.body);
 
 export const stage = {
-	open: (files: Files, width: number, height: number) => {
+	open: async (files: Files, width: number, height: number) => {
 		city.size(width, height);
-		return city.open(files);
+		await city.open(files);
+		// The page shows plain colours until the stones have arrived; a picture waits for them.
+		await loadPhotos(city.renderer);
 	},
 	/** A shot of the series by its name, or any shot written out in full. */
 	draw: async (wanted: string | Shot, seconds: number) => {

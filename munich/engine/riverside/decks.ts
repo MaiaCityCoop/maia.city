@@ -9,6 +9,7 @@
 // itself. Carriageways lie a kerb lower than the pavement, as everywhere in the city.
 import type { Pt } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
+import { hackerLand } from '../hacker/seam';
 import { hillAt } from './hill';
 
 export type Deck = {
@@ -21,9 +22,10 @@ export type Deck = {
 	hump: number;
 	/**
 	 * Real street height at both ends, measured in the open terrain tiles, metres from Marienplatz.
-	 * Nobody has to use it; it is there for whoever corrects the land beside the river.
+	 * Nobody has to use it; it is there for whoever corrects the land beside the river. Null where it
+	 * has not been measured.
 	 */
-	street: [number, number];
+	street: [number, number] | null;
 };
 
 const deck = (
@@ -32,7 +34,7 @@ const deck = (
 	to: Pt,
 	wide: number,
 	hump: number,
-	street: [number, number]
+	street: [number, number] | null = null
 ): Deck => ({ name, from, to, wide, hump, street });
 
 export const DECKS = [
@@ -41,6 +43,11 @@ export const DECKS = [
 	deck('Maximiliansbrücke', [1073.06, 20.96], [1298.84, 86.15], 22.4, 0.3, [-4.6, -2.6]),
 	deck('Innere Corneliusbrücke', [297.5, 921.81], [324.74, 956.74], 18.3, 0.35, [-2.2, -1.9]),
 	deck('Corneliusbrücke', [339.35, 976.01], [389.73, 1040.38], 18.3, 0.35, [-1.9, -0.7]),
+	deck('Reichenbachbrücke', [70.01, 1077.91], [130.51, 1144.55], 21.4, 1.5),
+	deck('Wittelsbacherbrücke', [-587.01, 1602.66], [-534.48, 1668.91], 19, 1.5),
+	deck('Braunauer Eisenbahnbrücke', [-1079.58, 2086.37], [-1022.58, 2127.02], 10.4, 0.2),
+	deck('Braunauer Brücke am Stadtbach', [-1178.07, 2016.04], [-1152.05, 2034.68], 10.4, 0),
+	deck('Brudermühlbrücke', [-1211.3, 2769], [-1073.5, 2742.2], 34.6, 2.4),
 	deck('Boschbrücke', [528.64, 735.25], [557.98, 773.75], 9, 0.25, [-1.2, -1]),
 	deck('Zenneckbrücke', [664.07, 838.3], [717.34, 878.33], 8.8, 0.3, [0.6, 0.6]),
 	deck('Luitpoldbrücke', [1438.35, -487.8], [1500.5, -468.58], 17.5, 0.45, [-7.4, -7]),
@@ -137,7 +144,7 @@ export const deckAt = (laid: readonly Laid[], x: number, z: number): Laid | null
 /** The land with its bridges and the hill of the Monopteros: what everybody stands on. */
 export function bridged(land: HeightAt): HeightAt {
 	const laid = lay(land);
-	const all: HeightAt = (x, z) => deckAt(laid, x, z)?.at(x, z) ?? land(x, z) + hillAt(x, z);
+	const all = hackerLand((x, z) => deckAt(laid, x, z)?.at(x, z) ?? land(x, z) + hillAt(x, z));
 	below.set(all, land);
 	return all;
 }

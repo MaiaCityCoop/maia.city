@@ -1,18 +1,20 @@
 // The paint of the garage: the vehicles' own material, taught what it is like to be inside one.
-// No snow lies on the seats and no rain wets them, the sky reaches in through the windows alone,
-// and by night the lamps along the ceiling light everybody on board. What shines by itself in a
-// cockpit takes its colour from a row of inks on the vehicles' own sheet of writing.
+// No snow lies on the seats and no rain wets them, and the sky reaches in through the windows
+// alone. What shines by itself in a cockpit takes its colour from a row of inks on the vehicles'
+// own sheet of writing. The rooms of trams and buses have a paint of their own (room/look.ts).
 import { MeshDepthMaterial, RGBADepthPacking, DoubleSide, type Texture } from 'three';
 import { type Cards, type Paint, vehicleDepth, vehiclePaint } from '../traffic/look/material';
-import { writePaper } from '../traffic/look/paper';
+import { LINES, PLATES, writePaper } from '../traffic/look/paper';
+import { carry } from '../render/carry';
+import { slim } from '../render/slim';
+import { REAR_HEAD, REAR_LOOK, type Rear } from './rear';
 import { type Motion, type P3, type Shape, STUFF } from '../traffic/models/shape';
 
-/** Two more bits beside the lamps of traffic/look/material.ts: under a roof, and lit from it. */
+/** One more bit beside the lamps of traffic/look/material.ts: under a roof. */
 export const INSIDE = 128;
-export const LIT = 256;
 
 /** The writing a thing carries that has inks instead of a destination: line 12 of the sheet. */
-export const INKS = 24;
+export const INKS = (PLATES - 1) * 2;
 const COLOURS = [
 	'#fff4e2',
 	'#f2f6ff',
@@ -42,25 +44,31 @@ export function glowing(
 }
 
 /** The traffic's sheet with the inks added, and its taxi sign painted over: rails are plain yellow. */
-function sheet(): Texture | null {
+function written(): Texture | null {
 	const paper = writePaper([]);
 	if (!paper) return null;
 	const canvas = paper.image as HTMLCanvasElement;
 	const g = canvas.getContext('2d')!;
-	const [cell, line] = [canvas.width / 4, canvas.height / 32];
+	const [cell, line] = [canvas.width / 4, canvas.height / LINES];
 	const wide = (cell * 2) / COLOURS.length;
 	COLOURS.forEach((colour, i) => {
 		g.fillStyle = colour;
 		g.fillRect(i * wide, (INKS / 2) * line, wide, line);
 	});
 	g.fillStyle = '#f2b400';
-	g.fillRect(0, 31 * line, cell, line);
+	g.fillRect(0, (LINES - 1) * line, cell, line);
 	paper.needsUpdate = true;
+	// Nobody writes on it again, so a phone gets it small from the start.
+	for (const _ of slim(paper, carry.side));
 	return paper;
 }
 
+let paper: Texture | null | undefined;
+/** One sheet for every garage of the city: each used to bring its own, 16 MB on the card. */
+const sheet = (): Texture | null => (paper ??= written());
+
 /** The share of the open sky's light that goes on from wall to wall in a car full of windows. */
-const BOUNCE = 0.14;
+const BOUNCE = 0.2;
 /** Skin as measured on light hands, a little less orange than out in the street. */
 const SKIN = [0.56, 0.335, 0.24] as const;
 
@@ -80,8 +88,19 @@ if (lamp(${INSIDE}.0)) {
 	day += getIBLIrradiance(normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
 #endif
 	reflectedLight.indirectDiffuse += diffuseColor.rgb * RECIPROCAL_PI * day * ${BOUNCE};
-	if (lamp(${LIT}.0)) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.92, 0.8)
-		* (0.05 + 0.5 * uNight) * (0.7 + 0.3 * vUpward.y);
+}
+`;
+
+/**
+ * Black things in a car are not black: grained plastic and leather send back four to six hundredths
+ * of the light and hardly shine, or a wheel in front of a dashboard could not be seen at all.
+ */
+const GRAIN = /* glsl */ `
+roughnessFactor = look.a;
+if (lamp(${INSIDE}.0) && (stuff == ${STUFF.plastic} || stuff == ${STUFF.leather})) {
+	bool hide = stuff == ${STUFF.leather};
+	diffuseColor.rgb = max(diffuseColor.rgb, hide ? vec3(0.062, 0.058, 0.055) : vec3(0.038, 0.039, 0.042));
+	roughnessFactor = hide ? 0.58 : 0.86;
 }
 `;
 
@@ -90,7 +109,7 @@ const swap = (code: string, from: string, to: string): string => {
 	return code.replace(from, to);
 };
 
-export function garagePaint(cards: Cards): Paint {
+export function garagePaint(cards: Cards, rear: Rear): Paint {
 	const paint = vehiclePaint(cards);
 	const { material } = paint;
 	// One looks at walls and seats from both sides here.
@@ -109,6 +128,10 @@ export function garagePaint(cards: Cards): Paint {
 		);
 		code = swap(code, 'citySoaked = uWet', `citySoaked = (lamp(${INSIDE}.0) ? 0.0 : 1.0) * uWet`);
 		code = swap(code, '* step(1.0, vPaint.w)', '* 0.0');
+		code = swap(code, 'roughnessFactor = look.a;', GRAIN);
+		Object.assign(shader.uniforms, rear.uniforms);
+		code = swap(code, 'void main() {', `${REAR_HEAD}\nvoid main() {`);
+		code = swap(code, '#include <opaque_fragment>', REAR_LOOK);
 		shader.fragmentShader = swap(code, '#include <aomap_fragment>', ROOF);
 	};
 	const key = material.customProgramCacheKey();

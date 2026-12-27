@@ -11,8 +11,12 @@ import {
 	Vector4
 } from 'three';
 import { shared, weathered, type Weathering } from '../surface';
+import { BARK, CROWN, CROWN_LIGHT, CROWN_SHADE, LEAF_TILT, TONE } from './light';
 import { KEEP } from './model';
 import { SPECIES } from './species';
+
+/** From here on a layer of the pictures is no bark any more. */
+const BARKS_END = 3.5;
 
 /** What the plants' shaders share; stand.ts sets them once per frame. */
 export const plants = {
@@ -24,8 +28,9 @@ export const plants = {
 	uEye: { value: new Vector3() },
 	/** Towards the light that throws the shadows: the sun, or the moon at night. */
 	uLamp: { value: new Vector3(0, 1, 0) },
-	/** Metres: sprays start to be left out, only the far tree is left, pictures begin, no tree is left. */
-	uReach: { value: new Vector4(20, 45, 110, 130) },
+	/** No stand goes farther than this, whatever its own reach (stand.ts) is. The lake's mirror sets it
+	 * to nothing for a moment and so sees nothing but pictures of trees. */
+	uReach: { value: new Vector4(1e6, 1e6, 1e6, 1e6) },
 	/** Pictures of the far trees: colour with mask, and the direction the crown faces. */
 	uFar: { value: null as Texture | null },
 	uFarFace: { value: null as Texture | null },
@@ -34,16 +39,27 @@ export const plants = {
 	uLeafy: { value: 1 }
 };
 
+/** Metres from which a stand leaves out sprays, draws the far tree only, starts with pictures, and
+ * has no living tree any more. Every stand has its own: a crowded one stops earlier. */
+export type Reach = { uOwn: { value: Vector4 } };
+export const REACH = /* glsl */ `
+uniform vec4 uReach, uOwn;
+#define plantReach min(uOwn, uReach)
+`;
+
 export const DITHER = /* glsl */ `
 /** A direction that faces up as much as given; it tells the weather how much snow may lie. */
 vec3 plantLies(float up) { return vec3(sqrt(max(1.0 - up * up, 0.0)), up, 0.0); }
 float plantDither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+/** Which of the two shows at a pixel while a living tree gives way to its picture: a grain without a
+ * pattern, because an even grid of dots is seen against the sky. */
+float plantSplit(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }
 `;
 
 /** Puts a model's vertex in the city: plantAt and plantUp are in world space. */
 const PLACE = /* glsl */ `
 	float plantFar = distance(uEye, iPlace.xyz);
-	float plantLoss = smoothstep(uReach.x, uReach.y, plantFar);
+	float plantLoss = smoothstep(plantReach.x, plantReach.y, plantFar);
 	#ifdef PLANT_COARSE
 		plantLoss = 1.0;
 	#endif
@@ -52,12 +68,19 @@ const PLACE = /* glsl */ `
 	// Sprays shrink away one after the other; the ones that stay grow to cover the crown.
 	float plantSize = clamp((plantShare - plantRank) / 0.1 + step(plantRank, ${KEEP.toFixed(2)}), 0.0, 1.0)
 		* mix(1.0, 1.38, plantLoss);
-	vec3 plantScale = vec3(iShape.x, iShape.y, iShape.x);
+	// Half of the trees are the mirror image of the others.
+	vec3 plantScale = vec3(iShape.x * plantHand(iShape.z), iShape.y, iShape.x);
 	vec3 plantAt = (hub + (position - hub) * plantSize) * plantScale;
 	float plantTurnS = sin(iPlace.w), plantTurnC = cos(iPlace.w);
 	mat3 plantTurn = mat3(plantTurnC, 0.0, -plantTurnS, 0.0, 1.0, 0.0, plantTurnS, 0.0, plantTurnC);
 	plantAt = plantTurn * plantAt;
 	vec3 plantUp = normalize(plantTurn * (normal / plantScale));
+	// The thinnest wood is finer than a pixel and would break into dashes: it keeps half of one.
+	plantAt += plantUp * min(plantFar, 60.0) * 0.0003
+		* step(${(SPECIES.length - 0.5).toFixed(1)}, leaf.z) * step(leaf.z, ${(SPECIES.length + BARKS_END).toFixed(1)});
+	float plantFoot = plantAt.y;
+	vec3 plantEgg = plantAt - vec3(0.0, iTall * 0.58, 0.0);
+	plantAt.xz += plantLean(iShape.z) * plantAt.y;
 	{
 		float speed = length(uWind);
 		vec2 to = uWind / max(speed, 0.01);
@@ -87,10 +110,12 @@ attribute vec4 sway;
 attribute vec4 iPlace;
 attribute vec4 iShape;
 attribute vec3 iHue;
+attribute float iTall;
 uniform vec3 uEye;
-uniform vec4 uReach;
+${REACH}
 uniform float uTime;
 uniform vec2 uWind;
+${CROWN}
 `;
 
 /** Tone and mask of a leaf picture. Far away the mask would thin out, so it is raised again. */
@@ -121,6 +146,12 @@ void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPo
 #define RE_Direct RE_Direct_Leaf
 `;
 
+const LEAF_SHADE = /* glsl */ `
+reflectedLight.indirectDiffuse *= 0.3 + 0.7 * plantLight;
+reflectedLight.indirectSpecular *= plantLight * plantLight;
+reflectedLight.directDiffuse *= 0.4 + 0.6 * plantLight;
+reflectedLight.directSpecular *= plantLight;`;
+
 type Shader = Parameters<MeshStandardMaterial['onBeforeCompile']>[0];
 
 /** weathered(), then the plants' own changes on top of it. */
@@ -128,13 +159,15 @@ export function planted(
 	material: MeshStandardMaterial,
 	weather: Weathering,
 	key: string,
-	vertex: { head: string; place: string; end?: string }
+	/** `crown`: lit as a whole tree, with a depth of its own (light.ts). */
+	vertex: { head: string; place: string; end?: string; crown?: boolean },
+	own?: Reach
 ): MeshStandardMaterial {
 	weathered(material, weather);
 	const inner = material.onBeforeCompile;
 	material.onBeforeCompile = (shader: Shader, renderer) => {
 		inner.call(material, shader, renderer);
-		Object.assign(shader.uniforms, plants);
+		Object.assign(shader.uniforms, plants, own);
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', `#include <common>\nuniform vec3 uLamp;\n${vertex.head}`)
 			.replace('#include <beginnormal_vertex>', `${vertex.place}\n vec3 objectNormal = plantUp;`)
@@ -151,7 +184,7 @@ export function planted(
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
 				'#include <lights_physical_pars_fragment>',
-				`#include <lights_physical_pars_fragment>\n${LEAF_LIGHT}`
+				`#include <lights_physical_pars_fragment>\n${vertex.crown ? CROWN_LIGHT : LEAF_LIGHT}`
 			)
 			.replace(
 				'#include <normal_fragment_begin>',
@@ -159,19 +192,13 @@ export function planted(
 				normal = normalize((viewMatrix * vec4(plantUpward, 0.0)).xyz);
 				nonPerturbedNormal = normal;`
 			)
-			.replace(
-				'#include <aomap_fragment>',
-				`reflectedLight.indirectDiffuse *= 0.3 + 0.7 * plantLight;
-				reflectedLight.indirectSpecular *= plantLight * plantLight;
-				reflectedLight.directDiffuse *= 0.4 + 0.6 * plantLight;
-				reflectedLight.directSpecular *= plantLight;`
-			);
+			.replace('#include <aomap_fragment>', vertex.crown ? CROWN_SHADE : LEAF_SHADE);
 	};
 	material.customProgramCacheKey = () => key;
 	return material;
 }
 
-export function treeMaterial(): MeshStandardMaterial {
+export function treeMaterial(own: Reach): MeshStandardMaterial {
 	const material = new MeshStandardMaterial({ roughness: 0.78, side: DoubleSide });
 	material.alphaToCoverage = true;
 	return planted(
@@ -181,60 +208,80 @@ export function treeMaterial(): MeshStandardMaterial {
 			film: 0.58,
 			head: /* glsl */ `
 				uniform mediump sampler2DArray uLeaves;
-				uniform vec4 uReach;
+				uniform float uLeafy;
 				varying vec3 vLeaf;
-				varying vec4 vTint;
-				varying vec2 vPlant;
+				varying vec4 vTint, vPlant;
 				varying vec3 vFacing;
 				vec3 plantUpward = vec3(0.0, 1.0, 0.0);
 				vec3 plantLying = vec3(0.0, 1.0, 0.0);
 				float plantLeaf = 0.0;
 				float plantLight = 1.0;
+				float plantSunny = 1.0;
 				${DITHER}
+				${TONE}
+				const float plantFirstBark = ${SPECIES.length.toFixed(1)};
 				#define vUpward plantLying`,
+			rough: 'roughnessFactor = mix(roughnessFactor, 0.52, plantLeaf);',
 			colour: /* glsl */ `
 				${MASK}
 				plantUpward = normalize(vFacing);
 				plantLeaf = vTint.a;
 				plantLight = vPlant.x;
-				// Little snow stays on thin twigs; a snowfall covers them too.
-				plantLying = plantLies(plantLeaf < 0.4 && vLeaf.z < ${SPECIES.length - 0.5}
-					? plantUpward.y * (0.3 + 0.25 * uSnow) + 0.3 * uSnow
-					: min(plantUpward.y + 0.12 * uSnow, 1.0));
+				plantSunny = vPlant.w;
+				bool plantCard = vLeaf.z < ${SPECIES.length - 0.5} || vLeaf.z > ${SPECIES.length + BARKS_END};
+				// Little snow stays on thin twigs; a snowfall covers them too, and it bends a spruce down.
+				float plantCrest = smoothstep(0.0, 0.2, -dFdy(plantTexel.g));
+				bool plantNeedle = abs(vLeaf.z - ${SPECIES.indexOf('spruce').toFixed(1)}) < 0.5;
+				plantLying = plantLies(plantLeaf < 0.4 && plantCard
+					? 0.2 + 0.2 * plantUpward.y + (0.12 + 0.6 * plantCrest) * uSnow
+					: min(plantUpward.y + (plantNeedle ? 0.5 * plantTexel.r : 0.12) * uSnow, 1.0));
 				// A card seen from its edge would be a green blade.
 				vec3 plantFlat = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-				if (vLeaf.z < ${SPECIES.length - 0.5})
+				if (plantCard)
 					plantMask *= smoothstep(0.1, 0.32, abs(dot(plantFlat, normalize(vViewPosition))));
-				// Leaves have an edge; bare twigs are finer than a pixel and stay a haze.
+				// Leaves have an edge. Bare twigs are lines as long as a pixel can show one, and thin out
+				// into a haze where many share it.
 				plantMask = plantLeaf > 0.4
 					? clamp((plantMask - 0.42) / max(fwidth(plantMask), 0.02) + 0.5, 0.0, 1.0)
-					: min(plantTexel.g * 1.6, 1.0);
-				if (plantMask < 0.05 || plantDither(gl_FragCoord.xy) < vPlant.y) discard;
-				diffuseColor = vec4(vTint.rgb * vTint.rgb * (0.35 + 1.05 * plantTexel.r), plantMask);`
+					: clamp((plantTexel.g * (1.0 + 0.12 * plantMip) - 0.07) * 1.25, 0.0, 1.0);
+				if (plantMask < 0.05 || plantSplit(gl_FragCoord.xy) < vPlant.y) discard;
+				diffuseColor = vec4(vTint.rgb * vTint.rgb * plantTone(plantCard ? plantGrain(plantTexel.r, plantMip) : plantTexel.r), plantMask);
+				if (plantCard) { ${LEAF_TILT} } else { ${BARK} }`
 		},
 		'plants-tree',
 		{
+			crown: true,
 			head: `${ATTRIBUTES}
+				uniform float uLeafy;
 				varying vec3 vLeaf;
-				varying vec4 vTint;
-				varying vec2 vPlant;
+				varying vec4 vTint, vPlant;
 				varying vec3 vFacing;`,
 			place: `${PLACE}
 				vLeaf = leaf;
 				vFacing = plantUp;
 				vTint = vec4(tint.rgb * mix(vec3(1.0), iHue, tint.a), tint.a);
-				vPlant = vec2(sway.w, smoothstep(uReach.z, uReach.w, plantFar));
-				float plantClear = plantLoss * iShape.w;`
-		}
+				vec2 plantSize2 = vec2(iShape.w, iTall * 0.44);
+				// Near by the shadow map knows every spray; from afar the crown counts as one egg.
+				float plantSunny = mix(1.0, plantLit(plantEgg, plantSize2, uLamp, uLeafy), 0.3 + 0.7 * plantLoss);
+				// Wood has no light of its own in the model: inside a crown in leaf it is dark.
+				// Without its leaves a crown lets the sky in down to the trunk.
+				float plantOpen = tint.a > 0.4 ? sway.w
+					: leaf.z < ${SPECIES.length - 0.5} ? mix(0.85, sway.w, uLeafy)
+					: sway.w * (0.5 + 0.5 * plantLit(plantEgg, plantSize2, vec3(0.0, 1.0, 0.0), uLeafy));
+				vPlant = vec4(plantOpen, smoothstep(plantReach.z, plantReach.w, plantFar), plantFoot, plantSunny);
+				// The outer leaves are in the sun although the coarse shadow of the crown lies on them.
+				float plantClear = mix(min(1.5, iShape.w * 0.32), iShape.w, plantLoss) * step(0.4, tint.a);`
+		},
+		own
 	);
 }
 
 /** The same trees as seen from the sun. */
-export function treeDepth(): MeshDepthMaterial {
+export function treeDepth(own: Reach): MeshDepthMaterial {
 	const material = new MeshDepthMaterial({ side: DoubleSide });
 	material.defines = { PLANT_COARSE: 1 };
 	material.onBeforeCompile = (shader) => {
-		Object.assign(shader.uniforms, plants);
+		Object.assign(shader.uniforms, plants, own);
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', `#include <common>\n${ATTRIBUTES}\nvarying vec3 vLeaf;`)
 			.replace('#include <begin_vertex>', `${PLACE}\n vLeaf = leaf;\n vec3 transformed = plantAt;`);

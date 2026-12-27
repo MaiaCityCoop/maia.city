@@ -17,9 +17,11 @@ import type { Frame, Part } from '../../part';
 import { weathered } from '../../surface';
 import type { LakeKit } from '../parts';
 import { BOX, LEVEL } from '../place';
-import { greenOf, quickHeight } from './green';
+import { lakeOnly } from '../seam';
+import { settle } from '../seehaus/trodden';
+import { greenOf } from './green';
 import { GROUND_COLOUR, GROUND_HEAD, GROUND_NORMAL, GROUND_ROUGH } from './ground.glsl';
-import { groundPieces, type Piece } from './mesh';
+import { groundPieces, meshHeight, type Piece } from './mesh';
 import { slopeTexture } from './slopes';
 import { SOUND } from './water.glsl';
 
@@ -122,15 +124,20 @@ export function buildGround({ height, plan, renderer, inCity }: LakeKit): Part {
 	const object = new Group();
 	object.name = 'map';
 	const slopes = slopeTexture();
+	const green = withMap(greenOf(plan), plan);
 	const meadow = buildMeadow({
-		green: withMap(greenOf(plan), plan),
-		height: quickHeight(plan)
+		// Alone, the lake lies in an endless meadow; in the city other ground begins at its rim.
+		green: inCity ? lakeOnly(green) : green,
+		height: meshHeight(plan, height)
 	});
 	// A mirror of water never shows single blades.
 	meadow.object.userData.unmirrored = true;
 	const own = groundMaterial({ ...plan.uniforms, tSlopes: { value: slopes } });
 	const material = once(meadow.onGreen(own, 'lakeGreen'));
-	const pieces = groundPieces(plan, height).map(geometryOf);
+	const pieces = groundPieces(plan, height).map((piece) => {
+		settle(piece.position);
+		return geometryOf(piece);
+	});
 	if (!inCity) pieces.push(beyond(height));
 	for (const geometry of pieces) {
 		const mesh = new Mesh(geometry, material);

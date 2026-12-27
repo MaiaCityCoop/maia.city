@@ -1,0 +1,134 @@
+// Everything that stands on the field in one draw call: tents, booths, tables, rides and their
+// moving parts. Each thing has a fine shape for near by and plainer ones for further off, or none
+// at all; which is shown is decided anew when the viewer has moved a little.
+import {
+	BatchedMesh,
+	type BufferGeometry,
+	Color,
+	type Matrix4,
+	type MeshStandardMaterial,
+	Vector3
+} from 'three';
+import type { Clay } from './clay';
+
+/** A shape and the metres up to which it is used. */
+export type Level = { shape: Clay; until: number };
+type Kind = { levels: { geometry: number; until: number; triangles: number }[] };
+type Item = { kind: Kind; id: number; at: Vector3; now: number };
+
+const spot = new Vector3();
+
+export class Yard {
+	private readonly shapes: { geometry: BufferGeometry }[] = [];
+	private readonly kinds: { levels: { shape: number; until: number }[] }[] = [];
+	private readonly wishes: { kind: number; matrix: Matrix4; tint?: Color; hung: boolean }[] = [];
+	private readonly items: Item[] = [];
+	private readonly lows: number[] = [];
+	private readonly eye = new Vector3(1e9, 0, 0);
+	private reach = 1;
+	mesh!: BatchedMesh;
+
+	/** Tells of a kind of thing; the answer is its number. */
+	kind(...levels: Level[]): number {
+		const { p } = levels[0]!.shape;
+		let low = Number.POSITIVE_INFINITY;
+		for (let i = 1; i < p.length; i += 3) low = Math.min(low, p[i]!);
+		this.lows.push(low);
+		const kept = levels.map(({ shape, until }) => {
+			this.shapes.push({ geometry: shape.geometry() });
+			return { shape: this.shapes.length - 1, until };
+		});
+		return this.kinds.push({ levels: kept }) - 1;
+	}
+
+	/** Puts one up; the answer is its number, for whoever wants to move it later. */
+	put(kind: number, matrix: Matrix4, tint?: Color, hung = false): number {
+		return this.wishes.push({ kind, matrix: matrix.clone(), tint, hung }) - 1;
+	}
+
+	/** Where everything that is not hung up stands and how low it reaches, for the gate. */
+	feet(): { x: number; z: number; low: number }[] {
+		return this.wishes
+			.filter((w) => !w.hung)
+			.map(({ kind, matrix: { elements: e } }) => ({
+				...{ x: e[12]!, z: e[14]! },
+				low: e[13]! + this.lows[kind]!
+			}));
+	}
+	/** Triangles of all that is shown now. */
+	shown(): number {
+		return this.items.reduce((n, { kind, now }) => n + (kind.levels[now]?.triangles ?? 0), 0);
+	}
+
+	get count(): number {
+		return this.wishes.length;
+	}
+
+	/** Makes the one mesh; nothing can be told or put up after that. */
+	build(material: MeshStandardMaterial, name: string): BatchedMesh {
+		const sum = (of: (g: BufferGeometry) => number) =>
+			this.shapes.reduce((n, s) => n + of(s.geometry), 0);
+		const [corners, index] = [
+			sum((g) => g.getAttribute('position').count),
+			sum((g) => g.index!.count)
+		];
+		const mesh = new BatchedMesh(this.wishes.length, corners, index, material);
+		const made = this.shapes.map(({ geometry }) => {
+			const triangles = geometry.index!.count / 3;
+			const id = mesh.addGeometry(geometry);
+			geometry.dispose();
+			return { geometry: id, triangles };
+		});
+		const kinds = this.kinds.map(
+			({ levels }): Kind => ({
+				levels: levels.map(({ shape, until }) => ({ ...made[shape]!, until }))
+			})
+		);
+		const white = new Color(1, 1, 1);
+		for (const { kind, matrix, tint } of this.wishes) {
+			const own = kinds[kind]!;
+			const id = mesh.addInstance(own.levels[0]!.geometry);
+			mesh.setMatrixAt(id, matrix);
+			mesh.setColorAt(id, tint ?? white);
+			this.items.push({ kind: own, id, at: spot.setFromMatrixPosition(matrix).clone(), now: 0 });
+		}
+		this.shapes.length = 0;
+		mesh.name = name;
+		mesh.castShadow = mesh.receiveShadow = true;
+		mesh.frustumCulled = false;
+		// Thousands of small things: putting them in order every frame costs more than it saves.
+		mesh.sortObjects = false;
+		mesh.matrixAutoUpdate = false;
+		return (this.mesh = mesh);
+	}
+
+	/** Its shape for near and far is chosen by where it is now, not by where it was put up. */
+	move(item: number, matrix: Matrix4): void {
+		const it = this.items[item]!;
+		it.at.setFromMatrixPosition(matrix);
+		this.mesh.setMatrixAt(it.id, matrix);
+		this.fit(it);
+	}
+
+	/** `eye` in the field's own metres; `reach` stretches all distances on a strong machine. */
+	see(eye: Vector3, reach = 1): void {
+		if (eye.distanceToSquared(this.eye) < 1) return;
+		this.eye.copy(eye);
+		this.reach = reach;
+		for (const item of this.items) this.fit(item);
+	}
+	private fit(item: Item): void {
+		const far = item.at.distanceTo(this.eye) / this.reach;
+		const { levels } = item.kind;
+		let level = 0;
+		while (level < levels.length && far > levels[level]!.until) level++;
+		if (level === item.now) return;
+		item.now = level;
+		this.mesh.setVisibleAt(item.id, level < levels.length);
+		if (level < levels.length) this.mesh.setGeometryIdAt(item.id, levels[level]!.geometry);
+	}
+
+	dispose(): void {
+		this.mesh?.dispose();
+	}
+}

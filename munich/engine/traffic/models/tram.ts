@@ -52,6 +52,7 @@ const skinOf = (kind: Section) =>
 		nose: kind === 'head' || kind === 'tail' ? face : flat,
 		tail: flat,
 		round: [2.5, 9],
+		closed: true,
 		bands: ['grey', 'blue', 'pane', 'white', 'grey']
 	});
 
@@ -86,10 +87,12 @@ export function tramSection(kind: Section, fine: 0 | 1 | 2): Shape {
 				1
 			);
 		posts(shape, skin, kind);
-		shape.of('steel').box([0.3, 0.2, -1.4], [0.98, 0.42, 1.4]);
+		// Under the floor of the room, which lies at 0.35 (move/cabins.ts).
+		shape.of('steel').box([0.3, 0.2, -1.4], [0.98, 0.33, 1.4]);
 	}
 	shape.mirror({ left: 'right' });
 	if (fine < 2) doors(shape, skin, DOORS[kind], kind === 'tail');
+	if (!fine) screens(shape, skin, kind);
 	bellows(shape, -H, fine);
 	if (kind === 'middle' || kind === 'power') bellows(shape, H, fine);
 	roof(shape, kind, fine);
@@ -145,7 +148,8 @@ function lamps(shape: Shape, skin: CoachSkin, tail: boolean, fine: number): void
 			[0.48, 0.72]
 		],
 		cells,
-		0.02
+		0.02,
+		'own'
 	);
 	onEnd(
 		shape.of('left'),
@@ -174,10 +178,25 @@ function lamps(shape: Shape, skin: CoachSkin, tail: boolean, fine: number): void
 		[6, 1],
 		0.02
 	);
-	// The mirror's little camera arm.
+	// The mirror's little camera arm, and the big wipers, upright at rest.
 	const [x, y, z] = skin.onSide(1.4, 2.5, 0);
 	shape.of('plastic').bar([x - 0.03, y, z], [x + 0.2, y + 0.02, z + 0.06], 0.025, 0.02, 5);
+	const on = (across: number, high: number) => skin.onEnd(0, across, high, 0.03);
+	shape.bar(on(0.1, 1.04), on(0.44, 1.62), 0.02, 0.014, 5);
+	shape.bar(on(0.46, 1.2), on(0.42, 2.02), 0.012, 0.012, 4);
+	// The lid over the coupling, a line all around it.
+	const lid = (x0: number, y0: number, x1: number, y1: number) =>
+		onEnd(shape.of('inside'), skin, 0, edges(x0, y0, x1, y1), [3, 1], 0.008);
+	lid(0, 0.8, 0.36, 0.808);
+	lid(0.352, 0.48, 0.36, 0.8);
 }
+
+const edges = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [
+	[x0, y0],
+	[x1, y0],
+	[x1, y1],
+	[x0, y1]
+];
 
 /** Dark posts between the panes. */
 function posts(shape: Shape, skin: CoachSkin, kind: Section): void {
@@ -188,11 +207,39 @@ function posts(shape: Shape, skin: CoachSkin, kind: Section): void {
 		shape.quad(p(0, 1), p(0.06, 1), p(0.06, 1.72), p(0, 1.72));
 		shape.quad(p(0, 1.72), p(0.06, 1.72), p(0.06, 2.43), p(0, 2.43));
 	}
+	// The skirt hangs in panels one can take off, and every other window opens at the top.
+	for (let u = from + 0.03, i = 0; u < section - 0.4; u += 1.36, i++) {
+		const p = (du: number, y: number) => skin.onSide(u + du, y, 0.003);
+		shape.quad(p(0, 0.33), p(0.009, 0.33), p(0.009, 0.86), p(0, 0.86));
+		if (i % 2 || u + 1.3 > section) continue;
+		const q = (du: number, y: number) => skin.onSide(u + du, y, 0.007);
+		shape.quad(q(0.03, 2.06), q(1.32, 2.06), q(1.32, 2.085), q(0.03, 2.085));
+	}
+	const low = (u: number, y: number) => skin.onSide(u, y, 0.003);
+	shape.quad(low(from, 0.6), low(section - 0.3, 0.6), low(section - 0.3, 0.608), low(from, 0.608));
 	// A thin white line under the windows.
 	shape.of('white');
 	const q = (u: number, y: number) => skin.onSide(u, y, 0.004);
 	const start = kind === 'head' || kind === 'tail' ? 1.4 : 0.3;
 	shape.quad(q(start, 0.86), q(section - 0.3, 0.86), q(section - 0.3, 0.93), q(start, 0.93));
+}
+
+/** Line and destination behind the top of a window, readable from both pavements. */
+function screens(shape: Shape, skin: CoachSkin, kind: Section): void {
+	const u = kind === 'head' || kind === 'tail' ? 3.95 : 2.55;
+	shape.of('display');
+	for (const s of [1, -1]) {
+		const p = (share: number, y: number): P3 => {
+			const [x, , z] = skin.onSide(u + (s > 0 ? share : 1 - share) * 1.2, y, 0.005);
+			return [s * x, y, z];
+		};
+		shape.quad(p(0, 2.2), p(1, 2.2), p(1, 2.4), p(0, 2.4), [
+			[0, 0],
+			[1, 0],
+			[1, 1],
+			[0, 1]
+		]);
+	}
 }
 
 function doors(shape: Shape, skin: CoachSkin, list: [number, number][], left: boolean): void {
@@ -206,22 +253,29 @@ function doors(shape: Shape, skin: CoachSkin, list: [number, number][], left: bo
 			if (left) shape.quad(q, p, s, r);
 			else shape.quad(p, q, r, s);
 		};
-		shape.of('white');
-		leaf(a, b, 0.32, 0.98, 0.008);
-		leaf(a, b, 0.98, 2.5, 0.008);
-		shape.of('pane');
+		// Black rubber all around, two leaves of glass in thin frames, a green button on the right one.
+		shape.of('inside');
+		leaf(a, b, 0.3, 0.98, 0.006);
+		leaf(a, b, 0.98, 2.52, 0.006);
 		const mid = (a + b) / 2;
-		const leaves =
+		const leaves: [number, number][] =
 			b - a > 1
 				? [
-						[a + 0.07, mid - 0.03],
-						[mid + 0.03, b - 0.07]
+						[a + 0.025, mid - 0.008],
+						[mid + 0.008, b - 0.025]
 					]
-				: [[a + 0.07, b - 0.07]];
+				: [[a + 0.025, b - 0.025]];
 		for (const [u0, u1] of leaves) {
-			leaf(u0!, u1!, 0.5, 0.98, 0.014);
-			leaf(u0!, u1!, 0.98, 2.42, 0.014);
+			shape.of('blue');
+			leaf(u0, u1, 0.33, 0.98, 0.014);
+			shape.of('plastic');
+			leaf(u0, u1, 0.98, 2.49, 0.014);
+			shape.of('pane');
+			leaf(u0 + 0.06, u1 - 0.06, 0.62, 0.98, 0.019);
+			leaf(u0 + 0.06, u1 - 0.06, 0.98, 2.42, 0.019);
 		}
+		shape.of('sign');
+		leaf(mid + 0.02, mid + 0.055, 1.24, 1.3, 0.026);
 	}
 }
 
@@ -256,12 +310,25 @@ function bellows(shape: Shape, end: number, fine: number): void {
 	}
 }
 
-/** Low boxes with the drive's electronics and the cooling. */
+/** Low boxes with the drive's electronics and the cooling, louvres in their sides, and between
+ * them the pipes and the walkway. */
 function roof(shape: Shape, kind: Section, fine: number): void {
-	const cover = (z0: number, z1: number, w: number, h: number) =>
-		shape
-			.of('grey')
-			.egg([0, 3.2, (z0 + z1) / 2], [w, h, (z1 - z0) / 2], fine ? 8 : 12, fine ? 2 : 4, 3.4);
+	const cover = (z0: number, z1: number, w: number, h: number) => {
+		const [y, n] = [3.17, fine ? 8 : 16];
+		shape.of('grey').egg([0, y, (z0 + z1) / 2], [w, h, (z1 - z0) / 2], n, fine ? 3 : 6, 7);
+		if (fine) return;
+		for (const s of [-1, 1])
+			for (let z = z0 + 0.25; z + 0.5 < z1 - 0.1; z += 0.72)
+				for (let k = 0; k < 4; k++) {
+					const [low, high] = [y + 0.05 + k * 0.036, y + 0.07 + k * 0.036];
+					const p = (yy: number, zz: number): P3 => [s * (w + 0.003), yy, zz];
+					shape.of('inside');
+					if (s > 0) shape.quad(p(low, z + 0.5), p(low, z), p(high, z), p(high, z + 0.5));
+					else shape.quad(p(low, z), p(low, z + 0.5), p(high, z + 0.5), p(high, z));
+				}
+	};
+	const pipe = (x: number, z0: number, z1: number) =>
+		shape.of('steel').bar([x, 3.27, z0], [x, 3.27, z1], 0.03, 0.03, fine ? 4 : 6);
 	if (kind === 'head' || kind === 'tail') {
 		cover(-3.9, -0.6, 0.85, 0.25);
 		cover(-0.3, 2.2, 0.8, 0.22);
@@ -271,7 +338,10 @@ function roof(shape: Shape, kind: Section, fine: number): void {
 	} else {
 		cover(-3.9, -1.3, 0.85, 0.25);
 		cover(2.6, 3.9, 0.85, 0.22);
+		pipe(0.7, -1.4, 2.7);
+		pipe(-0.7, -1.4, 2.7);
 	}
+	for (const x of [-0.95, 0.95]) pipe(x, -4.2, kind === 'head' || kind === 'tail' ? 2.4 : 4.2);
 }
 
 /** Height of the contact wire over the rails, which the shoe touches. */

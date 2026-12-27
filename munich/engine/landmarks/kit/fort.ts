@@ -11,7 +11,13 @@ const TILES = skin('tiles', 0x965f4a);
 const FLAG = skin('ashlar', 0x8d877c);
 
 /** A passage through a building, open to people: its two ends and how wide it is. */
-export type Way = { from: V2; to: V2; wide: number };
+export type Way = {
+	from: V2;
+	to: V2;
+	wide: number;
+	/** Metres its house is cut open beyond both ends, so that no sliver of wall is left. */
+	over?: number;
+};
 
 /** Battlements along a ring: merlons with gaps as wide as themselves. */
 export function merlons(c: Clay, ring: V2[], y: number, skin: Skin, open = false): void {

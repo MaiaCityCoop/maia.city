@@ -17,6 +17,8 @@ export type Corridor = {
 	left: number[];
 	right: number[];
 	gates: Gate[];
+	/** How many times the usual number of people walk here. */
+	busy: number;
 };
 
 /** People keep this far from a wall or a kerb. */
@@ -153,6 +155,7 @@ export function corridors(chain: Chain, floor: Floor, signals: Signal[]): Corrid
 		return {
 			place: chain.place,
 			name: chain.name,
+			busy: chain.busy ?? 1,
 			x: part.map((p) => p[0]),
 			z: part.map((p) => p[1]),
 			nx,

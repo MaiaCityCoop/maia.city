@@ -7,7 +7,7 @@ import type { Frame, Part } from '../../part';
 import { chance } from '../../plants/species';
 import { weathered } from '../../surface';
 import type { LakeKit } from '../parts';
-import { BENCHES, BINS, groundAt, HIRE, isWater, LAMPS, LEVEL, PATHS, toBank } from '../place';
+import { BENCHES, BINS, groundAt, HIRE, isWater, LAMPS, PATHS, toBank } from '../place';
 import type { Plan } from './plan';
 import { Scatter, type Spot } from './scatter';
 import { bar, box, joined, rod } from './solid';
@@ -159,53 +159,8 @@ function railing(rails: [Pt, Pt][]): BufferGeometry {
 	);
 }
 
-/** The piers: planks across, a beam under each edge, round posts that stand in the water. */
-function piers(): BufferGeometry {
-	const parts: BufferGeometry[] = [];
-	const deck = LEVEL + HIRE.deck;
-	for (const line of HIRE.piers) {
-		const [a, b] = [line[0]!, line.at(-1)!];
-		const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-		const [ux, uz] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
-		const turn = Math.atan2(ux, uz);
-		const at = (s: number, off: number, y: number): [number, number, number] => [
-			a[0] + ux * s + uz * off,
-			y,
-			a[1] + uz * s - ux * off
-		];
-		const half = HIRE.width / 2;
-		for (let s = 0.07; s < long; s += 0.148) {
-			const luck = chance(s, a[0]);
-			const size = [HIRE.width + luck * 0.05, 0.04, 0.138] as const;
-			parts.push(
-				box('wood', size, at(s, (luck - 0.5) * 0.04, deck - 0.02 + luck * 0.004), 0, turn)
-			);
-		}
-		for (const off of [-half + 0.14, 0, half - 0.14])
-			parts.push(box('wood', [0.12, 0.18, long], at(long / 2, off, deck - 0.13), 0, turn));
-		for (let s = 0.5; s < long; s += 2.6)
-			for (const off of [-half - 0.02, half + 0.02]) {
-				const top = 0.34 + 0.1 * chance(s, off);
-				const outline = [
-					[0.085, -2.4],
-					[0.085, top - 0.03],
-					[0.07, top],
-					[0, top + 0.005]
-				] as const;
-				parts.push(rod('wood', outline, at(s, off, deck), 9));
-			}
-	}
-	return joined(parts);
-}
-
-const PAINT = {
-	bench: [0.055, 0.075, 0.05],
-	plank: [0.3, 0.25, 0.19]
-} as const;
-
-function material(tone: readonly [number, number, number], key: string): MeshStandardMaterial {
+function material(): MeshStandardMaterial {
 	const it = new MeshStandardMaterial({ roughness: 0.6 });
-	const vec = (c: readonly number[]) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 	weathered(it, {
 		soak: 0.3,
 		head: 'varying float vStuff;\nvarying vec3 vOwn;',
@@ -213,15 +168,10 @@ function material(tone: readonly [number, number, number], key: string): MeshSta
 			int stuff = int(vStuff + 0.5);
 			float grain = cityNoise(vOwn.xz * vec2(9.0, 90.0) + vOwn.y * 40.0) * 0.6 + cityNoise(vOwn.xy * vec2(3.0, 60.0)) * 0.4;
 			float wear = cityNoise(vCity.xz * 3.1 + vOwn.y * 5.0);
-			if (stuff == 0) diffuseColor.rgb = ${vec(tone)} * (0.62 + 0.7 * grain) * (0.8 + 0.4 * wear);
+			if (stuff == 0) diffuseColor.rgb = vec3(0.055, 0.075, 0.05) * (0.62 + 0.7 * grain) * (0.8 + 0.4 * wear);
 			else if (stuff == 1) diffuseColor.rgb = mix(vec3(0.032, 0.034, 0.033), vec3(0.09, 0.05, 0.03), smoothstep(0.72, 0.9, wear * 0.6 + grain * 0.4) * 0.6);
 			else if (stuff == 2) diffuseColor.rgb = vec3(0.62, 0.62, 0.58);
-			else diffuseColor.rgb = vec3(0.075, 0.095, 0.07) * (0.8 + 0.4 * wear);
-			#ifdef LAKE_PIER
-			// Old wood goes silver in the sun and green where the water reaches it.
-			float over = vCity.y - ${LEVEL.toFixed(3)};
-			diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.06, 0.028), smoothstep(0.22, 0.02, over + (wear - 0.5) * 0.1) * 0.85);
-			#endif`,
+			else diffuseColor.rgb = vec3(0.075, 0.095, 0.07) * (0.8 + 0.4 * wear);`,
 		rough: 'roughnessFactor = stuff == 1 ? 0.45 : stuff == 2 ? 0.5 : 0.5 + 0.35 * grain;',
 		glow: 'if (stuff == 2) totalEmissiveRadiance += vec3(1.0, 0.72, 0.4) * uNight * 14.0;'
 	});
@@ -238,16 +188,14 @@ function material(tone: readonly [number, number, number], key: string): MeshSta
 				'#include <begin_vertex>\nvStuff = stuff;\nvOwn = position;'
 			);
 	};
-	it.customProgramCacheKey = () => `lake-furniture-${key}`;
+	it.customProgramCacheKey = () => 'lake-furniture';
 	return it;
 }
 
 export function buildFurniture({ plan }: LakeKit): Part {
 	const object = new Group();
 	object.name = 'furniture';
-	const things = material(PAINT.bench, 'things');
-	const wood = material(PAINT.plank, 'pier');
-	wood.defines = { ...wood.defines, LAKE_PIER: 1 };
+	const things = material();
 	const at = (x: number, z: number, turn: number): Spot => ({
 		...{ x, y: groundAt(x, z) - 0.01, z, turn, size: 1, shape: 0 }
 	});
@@ -276,8 +224,7 @@ export function buildFurniture({ plan }: LakeKit): Part {
 		),
 		new Scatter(spots, [post()], things, 90, { most: 260, name: 'posts' })
 	];
-	const still = [new Mesh(piers(), wood)];
-	if (rails.length) still.push(new Mesh(railing(rails), things));
+	const still = rails.length ? [new Mesh(railing(rails), things)] : [];
 	for (const mesh of still) {
 		mesh.castShadow = mesh.receiveShadow = true;
 		mesh.matrixAutoUpdate = false;
@@ -293,7 +240,6 @@ export function buildFurniture({ plan }: LakeKit): Part {
 			for (const set of sets) set.dispose();
 			for (const mesh of still) mesh.geometry.dispose();
 			things.dispose();
-			wood.dispose();
 		}
 	};
 }

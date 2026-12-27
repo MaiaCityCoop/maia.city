@@ -8,6 +8,7 @@ import { SIDE } from '../../plants/leaves';
 import { buildModel, CELLS, type Model, stored } from '../../plants/model';
 import type { Pen } from '../../plants/shapes';
 import { chance } from '../../plants/species';
+import { type LakeTree, toBank } from '../place';
 
 type V3 = [number, number, number];
 const TALL = 13;
@@ -42,6 +43,19 @@ const branchOf = (
 	radius: at.map((_, i) => thick + (thin - thick) * (i / (at.length - 1)) ** 0.8)
 });
 
+/** Half as thick as the trunk is at a height, in a tree of the height it is grown at. */
+const foot = (y: number) => 0.4 * (1 - y * 0.07) + 0.2 * Math.exp(-y * 2.6);
+
+/** Not in the map: in photographs every fourth tree or so at the water is a weeping willow. */
+export const weeps = ({ x, z, kind, tall }: LakeTree): boolean => {
+	const off = kind === 'bush' || tall < 9 ? 99 : toBank(x, z);
+	return off < 7 && chance(x * 1.7, z * 1.3) < 0.3;
+};
+
+/** Half as thick as a tree of the lake is at the knee of whoever walks against it. */
+export const boleOf = (tree: LakeTree): number =>
+	weeps(tree) ? (foot(0.6) * Math.min(tree.tall, TALL)) / TALL : 0.06 + tree.tall * 0.012;
+
 export function growWillow(seed: number): Skeleton {
 	let n = 0;
 	const dice = () => chance(seed + 40, ++n);
@@ -49,7 +63,6 @@ export function growWillow(seed: number): Skeleton {
 		const y = 4.4 * (i / 6) ** 1.3;
 		return [Math.sin(y * 0.5 + seed) * 0.05 * y, y, Math.sin(y * 0.4) * 0.07 * y];
 	});
-	const foot = (y: number) => 0.4 * (1 - y * 0.07) + 0.2 * Math.exp(-y * 2.6);
 	const branches: Branch[] = [
 		{ level: 0, at: trunk, phase: 0, radius: trunk.map((p) => foot(p[1])) }
 	];
@@ -138,7 +151,8 @@ export function willow(seed: number, layer: number): Model {
  * spring and hold their leaves longest; in winter the yellow twigs hang bare. */
 const YEAR: Record<Season, { leaves: number; tones: [number, number, number] }> = {
 	spring: { leaves: 0.95, tones: [0x7c8f38, 0x9cad48, 0xb7c25c] },
-	summer: { leaves: 1, tones: [0x3c5628, 0x647c3c, 0x909f56] },
+	// Every tree at the lake is drawn greener and less red than its tones (trees.ts), this one too.
+	summer: { leaves: 1, tones: [0x394c23, 0x5f6e35, 0x898e4d] },
 	autumn: { leaves: 0.8, tones: [0x7d8234, 0xa89c38, 0xc7ae3e] },
 	winter: { leaves: 0.02, tones: [0x7a6a32, 0x8a783a, 0x9b8744] }
 };
@@ -242,6 +256,8 @@ export function willowPicture(texture: DataArrayTexture): number {
 		all[before.length + i * 2 + 1] = alpha;
 	}
 	const layer = image.depth;
+	// Should it be on the graphics card already, that copy has no room for one more layer.
+	texture.dispose();
 	texture.image = { ...image, data: all, depth: layer + 1 };
 	texture.needsUpdate = true;
 	return layer;
