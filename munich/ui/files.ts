@@ -63,7 +63,7 @@ const stations = {
 };
 
 /** The houses in tiles: a small city fetches those it comes near. */
-const cut = import.meta.glob('../assets/tiles/*.bin', {
+const cut = import.meta.glob<string>('../assets/tiles/*.bin', {
 	query: '?url&no-inline',
 	import: 'default',
 	eager: true

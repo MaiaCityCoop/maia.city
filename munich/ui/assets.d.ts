@@ -22,8 +22,5 @@ declare module '*.wasm?url&no-inline' {
 
 /** All files of a folder at once, by their path; each `?url` answers with its address. */
 interface ImportMeta {
-	glob(
-		files: string,
-		how: { query: string; import: 'default'; eager: true }
-	): Record<string, string>;
+	glob<T>(files: string, how: { query: string; import: 'default'; eager: true }): Record<string, T>;
 }
