@@ -1,0 +1,39 @@
+name: Munich on next
+
+# The 3D city is tried out on next before it is merged. Each push to its branch: CI, then the site
+# alone goes to next (staging). It runs no migration, deploys no API and never touches live; the
+# next deploy of main (deploy.yml) puts main's own site back on next. Remove this file together
+# with the merge of the branch.
+on:
+  push:
+    branches: [aven/eloquent-wozniak-vci4ni]
+
+# A queue of its own: a waiting run here must never push a waiting deploy of main out of its queue.
+concurrency: { group: munich-next, cancel-in-progress: false }
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  next:
+    needs: ci
+    environment: { name: next, url: 'https://next.maia.city/munich/' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4, no-cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: bun install --frozen-lockfile
+      - name: Build the site
+        run: bun --no-env-file scripts/deploy.ts build next
+      - name: Publish the site
+        run: bun --no-env-file scripts/deploy.ts site next
+        env:
+          NEXT_PAGES_DEPLOY_KEY: ${{ secrets.NEXT_PAGES_DEPLOY_KEY }}

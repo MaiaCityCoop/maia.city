@@ -1,6 +1,7 @@
 // The deploy of one environment, run by .github/workflows/deploy.yml after CI passed on main:
 //   bun --no-env-file scripts/deploy.ts build <next|live>   the API bundle and the static site
 //   bun --no-env-file scripts/deploy.ts ship <next|live>    migrations, API, health, site
+//   bun --no-env-file scripts/deploy.ts site next           the site alone (munich-next.yml)
 // Secrets come in as env from the GitHub environment and are never printed. Values pulled from
 // Neon (the database URL, the Realtime secret) are masked in the log before anything runs.
 import { createHash } from 'node:crypto';
@@ -351,14 +352,22 @@ export async function ship(env: Env, commit: string) {
 	publishSite(env, commit);
 }
 
+/** A site to try out before its branch is merged. It talks to the API that is there already. */
+function siteAlone(env: Env, commit: string) {
+	if (env !== 'next') throw Error('Only next takes a site alone');
+	publishSite(env, commit);
+}
+
 if (import.meta.main) {
 	const [step, env] = process.argv.slice(2);
 	const commit = process.env.GITHUB_SHA ?? '';
 	try {
-		if (env !== 'next' && env !== 'live') throw Error('Usage: deploy.ts <build|ship> <next|live>');
+		if (env !== 'next' && env !== 'live')
+			throw Error('Usage: deploy.ts <build|ship|site> <next|live>');
 		if (!/^[0-9a-f]{40}$/.test(commit)) throw Error('GITHUB_SHA must name the commit');
 		if (step === 'build') build(commit);
 		else if (step === 'ship') await ship(env, commit);
+		else if (step === 'site') siteAlone(env, commit);
 		else throw Error('Unknown step ' + step);
 	} catch (e) {
 		console.error(`::error::deploy ${step} ${env}: ${(e as Error).message}`);

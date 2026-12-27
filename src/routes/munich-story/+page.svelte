@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SignedIn from '#lib/SignedIn.svelte';
 	import Munich from '../../../munich/ui/Munich.svelte';
 </script>
 
@@ -6,4 +7,6 @@
 	<title>Maia builds Munich</title>
 </svelte:head>
 
-<Munich view="story" />
+<SignedIn>
+	<Munich view="story" />
+</SignedIn>

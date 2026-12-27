@@ -33,6 +33,11 @@ database from Neon and checks its host, runs the migrations, deploys the API, wa
 `gh-pages`, `next` → `MaiaCityCoop/next.maia.city`). Live also registers the Zernio webhook.
 Deploys of one environment queue; none is cancelled while it runs.
 
+The 3D city (`munich/`, page `/munich/`, open to everyone with an account) is tried out on `next`
+before it is merged: **Munich on next** (`.github/workflows/munich-next.yml`) runs CI on each push
+to its branch and then publishes the site alone to `next`. It runs no migration, deploys no API and
+never touches `live`; the next deploy of `main` puts `main`'s own site back on `next`.
+
 `next` keeps its data between deploys; run the **Reset next** workflow to start it over.
 
 ## One account system, one role everywhere
