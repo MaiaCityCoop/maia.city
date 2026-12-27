@@ -37,7 +37,7 @@ const TOUR: Stop[] = [
 	{ name: 'on Marienplatz', view: { x: 0, z: 40, zoom: 0, yaw: -0.35, tilt: 0 } },
 	{ name: 'over its roofs', view: { x: 0, z: 40, zoom: 0.35, yaw: 1, tilt: 0 } },
 	{ name: 'by the Isar', view: { x: 700, z: 700, zoom: 0, yaw: 2, tilt: 0 } },
-	{ name: 'highest up', view: { x: 0, z: 40, zoom: 1, yaw: 0, tilt: 0 } },
+	{ name: 'highest up', view: { x: 0, z: 40, zoom: 1, yaw: 0, tilt: 0 }, stays: 30 },
 	{
 		name: 'in the rain at night',
 		view: { x: 0, z: 40, zoom: 0, yaw: 1.5, tilt: 0 },
@@ -153,7 +153,9 @@ export async function count(
 		const steps: Step[] = [];
 		for (const stop of tour) {
 			for (let i = 0; i < LOOKS; i++) {
-				draw(stop, (stop.stays ?? 1) / LOOKS);
+				// The first picture is a film's cut: parts that build a little in every frame, by the
+				// clock, build all of it then. Else a fast machine would weigh more than a slow one.
+				draw(stop, i ? (stop.stays ?? 1) / LOOKS : 0);
 				await breath();
 			}
 			const held = book.held();

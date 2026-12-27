@@ -19,6 +19,8 @@ type Seen = Pick<Kit, 'baked' | 'renderer' | 'height'>;
 
 /** Metres from the walk at which it is built and shown. */
 const NEAR = 900;
+/** Seconds it still stands after its visitor has gone; then the card gets its memory back. */
+const LINGER = 20;
 /** Milliseconds a running picture gives to the building of it in each frame. */
 const SPARE = 5;
 
@@ -84,11 +86,15 @@ function* people(walk: Walk, { baked, renderer, height }: Seen): Making {
 	return yield* folk(renderer, walk, baked.streets, laid, height);
 }
 
-/** A part that waits for somebody to come near before it builds its pieces one after the other. */
-class Waiting implements Part {
+/** A part that waits for somebody to come near before it builds its pieces one after the other, and
+ * gives them back once they have gone: else a city weighs more with every place one has seen. */
+export class Waiting implements Part {
 	readonly object = new Group();
 	private readonly pieces: Piece[] = [];
 	private work?: Making;
+	/** What is still to be built, and when somebody was near for the last time. */
+	private left: (() => Making)[];
+	private near = 0;
 
 	constructor(
 		readonly layer: Part['layer'],
@@ -96,13 +102,25 @@ class Waiting implements Part {
 		private readonly shown: (there: boolean) => void = () => {}
 	) {
 		this.object.name = `Isar walk, ${layer}`;
+		this.left = [...plans];
+	}
+
+	private leave(now: number): void {
+		// A film's clock may leap back.
+		this.near = Math.min(this.near, now);
+		if (now - this.near < LINGER || this.left.length === this.plans.length) return;
+		this.dispose();
+		this.object.clear();
+		this.pieces.length = 0;
+		this.work = undefined;
+		this.left = [...this.plans];
 	}
 
 	/** Goes on building; a film's cut (`dt` 0) waits for all of it. */
 	private build(dt: number): void {
 		const start = performance.now();
-		while (this.plans.length || this.work) {
-			this.work ??= this.plans.shift()!();
+		while (this.left.length || this.work) {
+			this.work ??= this.left.shift()!();
 			const { done, value } = this.work.next();
 			if (done) {
 				this.work = undefined;
@@ -116,7 +134,10 @@ class Waiting implements Part {
 	update(frame: Frame): void {
 		const { x, z } = frame.camera.position;
 		const near = away(x, frame.above, z) < NEAR;
-		if (near) this.build(frame.dt);
+		if (near) {
+			this.near = frame.time;
+			this.build(frame.dt);
+		} else this.leave(frame.time);
 		for (const { object } of this.pieces) object.visible = near;
 		this.shown(near && this.pieces.length > 0);
 		if (near) for (const piece of this.pieces) piece.update(frame);
