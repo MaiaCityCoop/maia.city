@@ -23,6 +23,8 @@ export const FAST = 6;
 /** Metres a bank's turf stands over the ground beside it: lower, and one could look in under the
  * lawn and see the sky. */
 const LIP = 0.05;
+/** Metres a bank's slope is carried on beyond the outline. */
+const REACH = 1.8;
 
 const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
 
@@ -175,9 +177,10 @@ export class Sheet {
 				const land = this.height(x0 + (k % TILE) + 0.5, z0 + Math.floor(k / TILE) + 0.5);
 				// Two neighbours' banks differ a little, as grown ones do.
 				const uneven = 0.12 * Math.sin((x0 + k) * 0.9 + z0) * Math.min(Math.max(edge[i]!, 0), 1);
-				// Beyond the outline it goes on under the turf, deep enough not to show through it.
-				const under = Math.max(-edge[i]!, 0) * 0.5 - LIP;
-				let up = land - under - level[i]! - (Math.max(edge[i]!, 0) + uneven) / bank[i]!;
+				// Its line runs on past the outline, or the grid would cut the corner there and leave
+				// a slit under the turf. The shader stops drawing it where the lawn begins.
+				const out = Math.max(edge[i]!, -REACH);
+				let up = land + LIP - level[i]! - (out + uneven) / bank[i]!;
 				if (up < 0) up *= 0.45;
 				if (up <= bed[i]!) continue;
 				bed[i] = up;

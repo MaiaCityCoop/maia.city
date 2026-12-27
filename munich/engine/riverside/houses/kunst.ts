@@ -9,8 +9,8 @@ import { wall } from '../../landmarks/kit/openings';
 import type { Model } from '../../landmarks/models/model';
 import { FLAT_ROOF, house, ringOf, steps, walls } from './kit';
 
-const LIME = skin('ashlar', 0xcdbd97);
-const SMOOTH = skin('plain', 0xd2c4a2);
+const LIME = skin('ashlar', 0xc4beb0);
+const SMOOTH = skin('plain', 0xcbc5b5);
 const FOOT = -2.5;
 /** Pavement of the hall of columns, and the columns' height above it. */
 const [FLOOR, COLUMN] = [0.7, 11.8];

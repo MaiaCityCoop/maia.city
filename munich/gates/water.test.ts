@@ -26,18 +26,26 @@ const baked = asset<WaterMeta>('water');
 const sheet = new Sheet(baked.meta, baked.arrays, height);
 const tide = calm();
 const wakes = new Wakes();
-const air = (season: Season, weather: Weather) =>
-	airFor(season, weather, 14, sunAt(DAY[season], 14));
 const at = (time: number, season: Season = 'summer', weather: Weather = 'clear') =>
-	tideAt(tide, air(season, weather), time);
+	tideAt(tide, airFor(season, weather, 14, sunAt(DAY[season], 14)), time);
 answer(answers(sheet, tide, wakes));
 at(0);
 
 /** The level the bake gave a place, without waves. */
-const level = (x: number, z: number): number | null => {
-	if (!sheet.read(x, z) || sheet.here.edge <= 0.3) return null;
-	return sheet.here.level;
-};
+const level = (x: number, z: number): number | null =>
+	sheet.read(x, z) && sheet.here.edge > 0.3 ? sheet.here.level : null;
+
+/** Tells whether a place lies within a few metres of any of these. */
+function around(count: number, at: (i: number) => Pt): (x: number, z: number) => boolean {
+	const near = new Set<string>();
+	const cell = (v: number) => Math.floor(v / 3);
+	for (let i = 0; i < count; i++) {
+		const [x, z] = at(i);
+		for (let k = 0; k < 9; k++)
+			near.add(`${cell(x) + (k % 3) - 1},${cell(z) + Math.floor(k / 3) - 1}`);
+	}
+	return (x, z) => near.has(`${cell(x)},${cell(z)}`);
+}
 
 test('floating things drift down, never up: every current runs to lower or equal water', () => {
 	let [worst, moved] = [0, 0];
@@ -95,17 +103,12 @@ test('no street stands in the water unless a bridge carries it', () => {
 	const points = arrays.points as Int32Array;
 	const count = info.length / 5;
 	const over = baked.arrays.over as Int32Array;
-	const near = new Set<string>();
-	for (let i = 0; i < over.length; i += 2)
-		for (const dx of [-3, 0, 3])
-			for (const dz of [-3, 0, 3])
-				near.add(
-					`${Math.floor(over[i]! / 300) + dx / 3},${Math.floor(over[i + 1]! / 300) + dz / 3}`
-				);
-	const lengths = lengthsOf(info, count);
+	const near = around(over.length / 2, (i) => [over[i * 2]! / 100, over[i * 2 + 1]! / 100]);
 	const wrong: string[] = [];
 	let [first, looked] = [0, 0];
-	for (const n of lengths) {
+	for (let street = 0; street < count; street++) {
+		// bake/index.ts writes five numbers a street; the last is how many points it has.
+		const n = info[street * 5 + 4]!;
 		for (let i = 1; i < n; i++) {
 			const [ax, az] = [points[(first + i - 1) * 2]! / 100, points[(first + i - 1) * 2 + 1]! / 100];
 			const [bx, bz] = [points[(first + i) * 2]! / 100, points[(first + i) * 2 + 1]! / 100];
@@ -113,7 +116,7 @@ test('no street stands in the water unless a bridge carries it', () => {
 			for (let k = 0; k <= steps; k++) {
 				const [x, z] = [ax + ((bx - ax) * k) / steps, az + ((bz - az) * k) / steps];
 				looked++;
-				if (near.has(`${Math.floor(x / 3)},${Math.floor(z / 3)}`)) continue;
+				if (near(x, z)) continue;
 				if (waterAt(x, z, 0)) wrong.push(`${x.toFixed(0)},${z.toFixed(0)}`);
 			}
 		}
@@ -122,16 +125,6 @@ test('no street stands in the water unless a bridge carries it', () => {
 	expect(looked).toBeGreaterThan(200_000);
 	expect(wrong).toEqual([]);
 });
-
-/** How many points each street has; the file tells it in the one column that adds up. */
-function lengthsOf(info: Uint16Array, count: number): number[] {
-	const total = asset('streets').arrays.points!.length / 2;
-	for (let c = 0; c < 5; c++) {
-		const column = Array.from({ length: count }, (_, i) => info[i * 5 + c]!);
-		if (column.reduce((s, v) => s + v, 0) === total) return column;
-	}
-	throw new Error('the street file is laid out differently now');
-}
 
 test('Marienplatz is dry and the places everybody knows are wet', () => {
 	expect(waterAt(0, 0, 3)).toBeNull();
@@ -256,6 +249,39 @@ test('the land is drawn to a brook and left alone elsewhere', () => {
 	expect(out[440]).toBe(cm[440]!);
 });
 
+test('no slit opens between the banks and the land', () => {
+	const walls = wallsOf(sheet).getAttribute('position');
+	const walled = around(walls.count, (i) => [walls.getX(i), walls.getZ(i)]);
+	// The surface as its mesh draws it: known at whole metres, straight in between.
+	const corner = (x: number, z: number) =>
+		sheet.read(x, z) ? sheet.here.level + sheet.here.bed : Number.NaN;
+	const mesh = (x: number, z: number) => {
+		const [c, r, u, v] = [Math.floor(x), Math.floor(z), x - Math.floor(x), z - Math.floor(z)];
+		const north = corner(c, r) * (1 - u) + corner(c + 1, r) * u;
+		return north * (1 - v) + (corner(c, r + 1) * (1 - u) + corner(c + 1, r + 1) * u) * v;
+	};
+	const points = baked.arrays.ringPoints as Int32Array;
+	let [open, all, first] = [0, 0, 0];
+	for (const size of baked.arrays.ringSizes as Uint16Array) {
+		for (let i = 0; i < size; i++) {
+			const [a, b] = [(first + i) * 2, (first + ((i + 1) % size)) * 2];
+			const [ax, az] = [points[a]! / 100, points[a + 1]! / 100];
+			const [dx, dz] = [points[b]! / 100 - ax, points[b + 1]! / 100 - az];
+			const long = Math.hypot(dx, dz);
+			for (let d = 0; d < long; d += 2) {
+				const [x, z] = [ax + (dx * d) / long, az + (dz * d) / long];
+				const top = mesh(x, z);
+				if (Number.isNaN(top) || walled(x, z)) continue;
+				all++;
+				if (height(x, z) - top > 0.12) open++;
+			}
+		}
+		first += size;
+	}
+	expect(all).toBeGreaterThan(10_000);
+	expect(open / all).toBeLessThan(0.02);
+});
+
 /** The shader's wave as a function here: its text uses little that differs from our own. */
 function drawnWave(): (x: number, z: number, time: number) => [number, number, number] {
 	const body = WAVE_GLSL.replace(/\/\/\/?.*|\/\*\*.*?\*\//g, '')
@@ -271,8 +297,7 @@ function drawnWave(): (x: number, z: number, time: number) => [number, number, n
 		.replace(/float (\w+) =/g, 'const $1 =')
 		.replace(/\.x/g, '[0]')
 		.replace(/\.y/g, '[1]');
-	const words = `const { sin, exp, abs, min, max } = Math;
-		const clamp = (v, a, b) => min(max(v, a), b);
+	const words = `const { sin, exp, abs, min, max } = Math; const clamp = (v, a, b) => min(max(v, a), b);
 		const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
 		const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };`;
 	return new Function('x', 'z', 'uTime', `${words}\n${body}\nreturn eisbachWave([x, z]);`) as never;
@@ -318,6 +343,18 @@ test('a lake of its own answers for its own places and for no other', () => {
 	expect(both(1480, -2470, 0, still())?.level).toBe(-7);
 	expect(both(WAVE.at[0], WAVE.at[1], 0, still())!.level).toBeLessThan(-9);
 	expect(both(0, 0, 0, still())).toBeNull();
+	// The Eisbach's walls step aside for a guest as well; the ones around it stay.
+	const free = (_: number, z: number) => z > -671 || z < -729;
+	const walls = wallsOf(sheet, free).getAttribute('position');
+	expect(walls.count).toBeGreaterThan(5000);
+	for (let i = 0; i < walls.count; i++)
+		expect(Math.abs(walls.getX(i) - 911) < 12 && Math.abs(walls.getZ(i) + 700) < 27).toBe(false);
+});
+
+test('the river meets the water of the wave at its own height, above it and below', () => {
+	// engine/eisbach/plan.ts, from photographs: -11.91 where it begins, -12.27 where it ends.
+	expect(Math.abs(waterAt(911, -669, 0, still())!.level + 11.91)).toBeLessThan(0.1);
+	expect(Math.abs(waterAt(911, -731, 0, still())!.level + 12.27)).toBeLessThan(0.1);
 });
 
 test('the piers of the Praterwehr stand in the river as walls, and the water runs between', () => {

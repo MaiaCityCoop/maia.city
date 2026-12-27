@@ -352,7 +352,27 @@ function draw(out: Roof, face: Face, plan: RoofPlan): void {
 	}
 }
 
+/**
+ * The corner of two walls that are almost parallel, one with a gable and one without, can run off
+ * for kilometres before anything stops it. Such a house gets a roof that slopes on every side.
+ */
 export function pitchedRoof(rings: Paths, speeds: number[][], plan: RoofPlan): Roof {
+	const roof = raise(rings, speeds, plan);
+	if (stays(roof, rings)) return roof;
+	const all = rings.map((ring) => ring.map(() => 1));
+	const hipped = raise(rings, all, plan);
+	return stays(hipped, rings) ? hipped : flatRoof(rings);
+}
+
+/** Whether every point of a roof lies in the box around its house, or at most two metres outside. */
+function stays({ xz }: Roof, rings: Paths): boolean {
+	const { minX, maxX, minZ, maxZ } = boundsOf(rings);
+	const low = [minX - 2, minZ - 2];
+	const high = [maxX + 2, maxZ + 2];
+	return xz.every((v, i) => v > low[i % 2]! && v < high[i % 2]!);
+}
+
+function raise(rings: Paths, speeds: number[][], plan: RoofPlan): Roof {
 	const out: Roof = { xz: [], h: [], index: [], top: 0, reach: 0 };
 	let wave = new Wave(rings, speeds, -(plan.eaves ?? 0));
 	if (!wave.sound) wave = new Wave(rings, speeds, 0);

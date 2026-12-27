@@ -1,6 +1,6 @@
-// The photographs on the graphics card: every material is one layer of the same few pictures, so
-// a part binds two of them and has all. They load in the background once the first photographed
-// surface is drawn; a worker unpacks and squeezes them, one material after the other.
+// The surfaces on the graphics card: every material is one layer of the same few pictures, so
+// a part binds two of them and has all. They load in the background once the first such surface
+// is drawn; a worker unpacks and squeezes them, one material after the other.
 import {
 	CompressedArrayTexture,
 	Color,
@@ -32,7 +32,7 @@ const empty = () => {
 };
 type Pictures = DataArrayTexture | CompressedArrayTexture;
 
-/** One set of uniforms for all photographed materials. */
+/** One set of uniforms for all these materials. */
 export const photos = {
 	uPhoto: { value: empty() as Pictures },
 	uRelief: { value: empty() as Pictures },
@@ -138,6 +138,9 @@ function release(t: Pictures): void {
 async function fetched(url: string): Promise<Order['files']> {
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+	// Many servers answer a wrong address with their start page and call it a success.
+	if (res.headers.get('content-type')?.includes('text/html'))
+		throw new Error(`${url} is not there`);
 	const { arrays } = unpack(await res.arrayBuffer());
 	return NAMES.map((n) => PICTURES.map((p) => arrays[`${n}.${p}`] as Uint8Array));
 }
@@ -164,7 +167,11 @@ export function loadPhotos(
 		renderer.domElement.addEventListener('webglcontextrestored', () => again(renderer, url), {
 			once: true
 		});
-	})().catch((error) => console.warn('the photographed materials stay plain:', error));
+	})().catch((error) => {
+		console.warn('the materials stay plain:', error);
+		// Whoever asks next may try again: a train's tunnel must not cost the city its stones.
+		loading = undefined;
+	});
 	return loading;
 }
 

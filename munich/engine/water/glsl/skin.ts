@@ -36,12 +36,20 @@ float cloudy(vec2 p) {
 	return mix(mix(chance(i), chance(i + vec2(1, 0)), f.x),
 		mix(chance(i + vec2(0, 1)), chance(i + vec2(1, 1)), f.x), f.y);
 }
-vec4 ripple(vec2 at, float span, vec2 gx, vec2 gy) {
+/** span: metres the picture covers along the run of the water, and across it. */
+vec4 ripple(vec2 at, vec2 span, vec2 gx, vec2 gy) {
 	vec4 v = textureGrad(tRipple, at * RUNS / span, gx * RUNS / span, gy * RUNS / span);
 	return (v * 255.0 - 128.0) / ${MEAN.toFixed(1)};
 }
+/** Leans a wave's top so that it never mirrors what is below the horizon: there lies more water,
+ * and that mirrors the sky in its turn. Without it every crest wears a black line. */
+vec3 upright(vec3 up, vec3 toEye) {
+	vec3 ray = reflect(-toEye, up);
+	if (ray.y >= 0.03) return up;
+	return normalize(normalize(vec3(ray.x, 0.03, ray.z)) + toEye);
+}
 /** Ripples carried by the current: two looks that take turns, so the picture never stretches. */
-vec4 carried(vec2 at, vec2 flow, float span, float beat, vec2 gx, vec2 gy) {
+vec4 carried(vec2 at, vec2 flow, vec2 span, float beat, vec2 gx, vec2 gy) {
 	float turn = uTime / beat + cloudy(at * 0.21) * 0.9;
 	float a = fract(turn), b = fract(turn + 0.5);
 	float w = abs(a * 2.0 - 1.0);
@@ -50,6 +58,10 @@ vec4 carried(vec2 at, vec2 flow, float span, float beat, vec2 gx, vec2 gy) {
 	vec4 v = one * (1.0 - w) + two * w;
 	v /= sqrt(w * w + (1.0 - w) * (1.0 - w));
 	return vec4(v.xy * transpose(RUNS), v.zw);
+}
+vec4 ripple(vec2 at, float span, vec2 gx, vec2 gy) { return ripple(at, vec2(span), gx, gy); }
+vec4 carried(vec2 at, vec2 flow, float span, float beat, vec2 gx, vec2 gy) {
+	return carried(at, flow, vec2(span), beat, gx, gy);
 }
 /** Rings that drops leave. */
 vec2 pattering(vec2 at) {
@@ -107,8 +119,10 @@ Skin skinAt(vec2 at, vec2 gx, vec2 gy, vec2 flow, float rough, float white, floa
 		float crests = smoothstep(0.32, 0.7, rough) * smoothstep(0.7, 2.3, 0.55 * a.z + 0.7 * c.z);
 		float many = max(max(smoothstep(0.55, 1.0, rough) * 0.82, crests * 0.55), white);
 		if (many > 0.01) {
-			vec4 d = carried(at + 5.0, flow * 0.8, 2.3, 1.1, gx, gy);
-			vec4 e = carried(at + 17.0, flow * 0.65, 0.71, 0.6, gx, gy);
+			// Fast water pulls the foam out long; coarse lumps push the fine lace about, so that
+			// no two holes in it are alike.
+			vec4 d = carried(at + 5.0, flow * 0.8, vec2(5.3, 2.1), 1.1, gx, gy);
+			vec4 e = carried(at + 17.0 + 0.09 * d.xy, flow * 0.65, vec2(1.37, 0.73), 0.6, gx, gy);
 			vec2 froth = frothOf(d, e, many, pixel);
 			s.foam = froth.x;
 			s.bubbles = froth.y;

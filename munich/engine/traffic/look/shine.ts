@@ -235,8 +235,8 @@ export class Shine {
 		this.buffer.needsUpdate = true;
 		shade.material.uniforms.uGain!.value = 1 - 0.55 * lit - 0.2 * dull;
 		beam.visible = lit > 0.03 && this.count > 0;
-		// Dark asphalt gives back a tenth of what falls on it.
-		beam.material.uniforms.uGain!.value = lit * 0.11;
+		// Lit asphalt comes out just under middle grey; twice this burns a queue at the lights white.
+		beam.material.uniforms.uGain!.value = lit * 0.2;
 		lamps.visible = gain > 0.01 && this.count > 0;
 		lamps.material.uniforms.uGain!.value = gain;
 		lamps.material.uniforms.uPixel!.value = pixel;

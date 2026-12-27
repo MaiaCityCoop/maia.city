@@ -7,11 +7,13 @@ import { chair, folded, served, umbrella } from '../engine/lake/seehaus/cover';
 import { drink, plate, pretzel, tray, vessel } from '../engine/lake/seehaus/glasses';
 import { floorAt } from '../engine/lake/seehaus/floor';
 import { setSteel, setWood } from '../engine/lake/seehaus/furniture';
+import { greenery } from '../engine/lake/seehaus/green';
 import { LANTERNS, lantern, STRINGS } from '../engine/lake/seehaus/lights';
 import { Mould } from '../engine/lake/seehaus/mould';
 import {
 	crowdNow,
 	inside,
+	OPEN,
 	place,
 	room,
 	SEATS,
@@ -22,6 +24,7 @@ import {
 } from '../engine/lake/seehaus/plan';
 import { drink as drinking, mugAt } from '../engine/lake/seehaus/poses';
 import { roofOver } from '../engine/lake/seehaus/roof';
+import { setting } from '../engine/lake/seehaus/settings';
 import { BLOCKS, FLOOR, TERRACE } from '../engine/lake/seehaus/site';
 import { onTheirFeet } from '../engine/lake/seehaus/walks';
 import { SEEHAUS_TREES } from '../engine/lake/seehaus/trees';
@@ -47,6 +50,10 @@ describe('the plan of the beer garden', () => {
 					expect(room(x, z)).toBeGreaterThan(0);
 					expect(pathNear(x, z).off).toBeGreaterThan(1);
 				}
+	});
+
+	test('leaves the place before the terrace open, but for the row at the water', () => {
+		for (const t of SETS) if (inside(OPEN, t.x, t.z)) expect(t.zone).toBe('front');
 	});
 
 	test('lets no two sets overlap', () => {
@@ -181,7 +188,8 @@ function agreed(m: Mould): number {
 describe('the models', () => {
 	test('look outward', () => {
 		expect(volume(new Mould().box([0, 0, 0], [1, 2, 3], 0.4))).toBeCloseTo(6, 5);
-		expect(volume(new Mould().board([0, 0, 0], 2, 0.1, 0.3, 0.004))).toBeCloseTo(0.06, 3);
+		// Round corners take less than a hundredth of a table's top away.
+		expect(volume(new Mould().slab([0, 0, 0], 2.2, 0.03, 0.7, 0.055))).toBeCloseTo(0.0459, 3);
 		const all = {
 			wood: setWood(true),
 			steel: setSteel(true),
@@ -197,9 +205,14 @@ describe('the models', () => {
 			chair: chair().wood,
 			frame: chair().frame,
 			linen: served().linen,
-			iron: lantern().iron
+			iron: lantern().iron,
+			mats: setting(0),
+			phone: setting(1),
+			cutlery: setting(2)
 		};
 		const wrong = Object.entries(all).filter(([, m]) => agreed(m) < 0.97 || volume(m) < 0);
+		// Tubs stand open below, far from the origin: for them the winding alone tells.
+		expect(agreed(greenery().pots)).toBe(1);
 		expect(wrong.map(([name, m]) => `${name} ${agreed(m).toFixed(2)} ${volume(m)}`)).toEqual([]);
 	});
 

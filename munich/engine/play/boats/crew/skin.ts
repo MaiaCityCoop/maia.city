@@ -114,7 +114,7 @@ vec3 clothOf(vec3 cloth, vec3 r) {
 export const COLOUR = /* glsl */ `
 	vec3 cloth = vTint;
 	if (vPaint < 0.5) cloth = vRest.y > 1.5 ? face(vTint, vRest) : limbSkin(vTint, vRest);
-	else if (vPaint < 1.5) cloth *= 0.8 + 0.3 * cityNoise(vec2(atan(vRest.x, vRest.z) * 46.0, vRest.y * 6.0))
+	else if (vPaint < 1.5) cloth *= 0.62 + 0.55 * cityNoise(vec2(atan(vRest.x, vRest.z) * 46.0, vRest.y * 6.0))
 		+ 0.14 * cityNoise(vec2(atan(vRest.x, vRest.z) * 130.0, vRest.y * 9.0));
 	else if (vPaint < 3.5 || vPaint > 11.5) cloth = clothOf(vTint, vRest);
 	diffuseColor.rgb = cloth;
@@ -122,9 +122,22 @@ export const COLOUR = /* glsl */ `
 export const ROUGH = /* glsl */ `
 	roughnessFactor = vPaint < 0.5 ? 0.5 : vPaint < 1.5 ? 0.5 : vPaint > 8.5 && vPaint < 11.5 ? 0.35 : vPaint > 3.5 && vPaint < 4.5 ? 0.5 : 0.9;
 `;
-/** Folds as bumps, only where the cloth is near enough to show them. */
+/** Folds as bumps, only where the cloth is near enough to show them; hair lies in strands, and
+ * against the light it has no smooth outline. */
 export const NORMAL = /* glsl */ `
-	if ((vPaint > 1.5 && vPaint < 3.5) || vPaint > 11.5) {
+	if (vPaint > 0.5 && vPaint < 1.5) {
+		float way = atan(vRest.x, vRest.z - 0.01);
+		float strand = cityNoise(vec2(way * 52.0 + vRest.y * 14.0, vRest.y * 9.0));
+		float lock = cityNoise(vec2(way * 11.0 + vRest.y * 6.0, vRest.y * 5.0));
+		float rim = abs(dot(normal, normalize(vViewPosition)));
+		if (rim < 0.62 * strand * (0.35 + lock)) discard;
+		float high = lock * 0.75 + strand * 0.25;
+		vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+		vec3 r1 = cross(q1, normal), r2 = cross(normal, q0);
+		float det = dot(q0, r1);
+		vec3 lean = sign(det) * (dFdx(high) * r1 + dFdy(high) * r2);
+		normal = normalize(abs(det) * normal - 0.016 * lean);
+	} else if ((vPaint > 1.5 && vPaint < 3.5) || vPaint > 11.5) {
 		float high = folds(vRest);
 		vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
 		vec3 r1 = cross(q1, normal), r2 = cross(normal, q0);

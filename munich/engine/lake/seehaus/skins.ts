@@ -2,7 +2,7 @@
 // painted steel, gravel under a hundred thousand feet. Photographs from engine/materials give the
 // grain; the wear on top is worked out from where a thing stands, so no two tables look alike.
 import { CustomBlending, DoubleSide, MeshStandardMaterial, OneFactor, ZeroFactor } from 'three';
-import { material } from '../../materials';
+import { material, type MaterialName } from '../../materials';
 import { shared, weathered } from '../../surface';
 
 /** Rings that wet glasses leave: in every third of a metre there may be one, half of it wiped. */
@@ -77,9 +77,12 @@ export function boards(colour = 0xc9975c): MeshStandardMaterial {
 	});
 }
 
-/** Any wood that carries no glasses: stalls, rails, beams. */
-export function timber(colour: number, rough = 0.62): MeshStandardMaterial {
-	const m = material('oak', { map: 'uv', colour, rough, weather: { soak: 0.4, film: 0.2 } });
+/**
+ * Whatever is built once and only stands: timber, slabs, plaster, stones, tiles. All of them share
+ * one program, because a browser needs a good part of a second for each new one.
+ */
+export function built(name: MaterialName, colour: number, rough?: number): MeshStandardMaterial {
+	const m = material(name, { map: 'uv', colour, rough, weather: { soak: 0.36, film: 0.2 } });
 	m.vertexColors = true;
 	return m;
 }
@@ -240,13 +243,6 @@ export function sheets(): MeshStandardMaterial {
 	return m;
 }
 
-/** Painted plaster, a little darker where rain splashes and under the eaves. */
-export function plastered(colour: number): MeshStandardMaterial {
-	const m = material('plaster', { map: 'box', colour, weather: { soak: 0.35 } });
-	m.vertexColors = true;
-	return m;
-}
-
 /** Windows: the sky by day, warm rooms by night. */
 export function panes(): MeshStandardMaterial {
 	const m = weathered(new MeshStandardMaterial({ color: 0x15171a, roughness: 0.07 }), {
@@ -297,13 +293,12 @@ export function lozenges(): MeshStandardMaterial {
 	});
 }
 
-/** Milky lantern glass and light bulbs: dull by day, bright once it gets dark. */
+/** Milky lantern glass and light bulbs: dull by day, `strength` times bright once it gets dark. */
 export function lamplit(strength: number): MeshStandardMaterial {
-	const m = weathered(new MeshStandardMaterial({ color: 0xd9d6cb, roughness: 0.35 }), {
-		...{ snow: false, soak: 0 },
-		glow: `totalEmissiveRadiance += vec3(1.0, 0.64, 0.33) * ${strength.toFixed(2)}
-			* smoothstep(0.15, 0.4, uNight) * vColor.r;`
-	});
+	const m = new MeshStandardMaterial({ color: 0xd9d6cb, roughness: 0.35 });
+	m.emissive.setRGB(1, 0.64, 0.33);
+	m.emissiveIntensity = strength;
 	m.vertexColors = true;
-	return m;
+	const glow = 'totalEmissiveRadiance *= smoothstep(0.15, 0.4, uNight) * vColor.r;';
+	return weathered(m, { snow: false, soak: 0, glow });
 }

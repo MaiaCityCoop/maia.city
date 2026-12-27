@@ -62,8 +62,9 @@ Sward swardAt(vec2 p, Green g) {
 	float uneven = ${of('uneven')};
 	s.tall = ${of('tall')};
 	// Dark, high tufts stand where a dog or a goose has been, tussocks where nobody mows.
-	// By the water geese dig for roots: round bare hollows with a clean edge, one here, one there.
-	g.wear = max(g.wear, 0.95 * lawn * smoothstep(0.2, 0.6, g.damp) * smoothstep(0.6, 0.68, PATCH(p / 43.0).a));
+	// By the water geese dig for roots: small bare hollows, ragged, one here, one there.
+	float dug = PATCH(p / 43.0).a + 0.5 * (PATCH(p / 2.9).r - 0.5);
+	g.wear = max(g.wear, 0.8 * lawn * smoothstep(0.2, 0.6, g.damp) * smoothstep(0.62, 0.9, dug));
 	s.tuft = small.a * mix(0.55, 1.0, max(g.kind.z, g.kind.x)) * (1.0 - g.wear);
 	float lumps = mid.g * 0.6 + small.r * 0.4;
 	// Grass grows in bunches a hand wide, each a little higher or lower than the next.
@@ -123,7 +124,7 @@ void bloomAt(vec2 p, Green g, Sward s, out vec4 wild, out vec4 others) {
 	wild *= open_;
 	others.x = 190.0 * s.clover * open_;
 	others.y = uSown * g.kind.y * (0.3 + 0.9 * a.r) * smoothstep(0.02, 0.2, g.edge);
-	others.z = uYear.w * 300.0 * (0.03 + 2.3 * g.shade + 0.3 * smoothstep(0.6, 1.0, b.r));
+	others.z = uYear.w * 300.0 * (0.03 + 2.3 * g.shade + 0.08 * smoothstep(0.6, 1.0, b.r));
 	others.w = 5.0 * g.damp * open_ * (1.0 - g.kind.z) * smoothstep(0.3, 0.8, a.r);
 }
 /** Snow lies as deep as this many metres; from a hand's breadth on, no lawn shows any more. */

@@ -56,11 +56,12 @@ export function buildWater({ scene, height, pass, baked, guests = [] }: WaterKit
 	const { meta, arrays } = baked.water;
 	const sheet = new Sheet(meta as WaterMeta, arrays, height);
 	const tide = calm();
-	const uniforms = uniformsOf(sheet, (x, z) => !guests.some((g) => g.holds(x, z)));
+	const drawn = (x: number, z: number) => !guests.some((g) => g.holds(x, z));
+	const uniforms = uniformsOf(sheet, drawn);
 	const material = waterMaterial(uniforms);
 	const patches = new Patches(sheet, sheet.bases, material);
-	const walls: Mesh = buildWalls(sheet);
-	const stones = new Stones(propsOn(sheet).filter((p) => !guests.some((g) => g.holds(p.x, p.z))));
+	const walls: Mesh = buildWalls(sheet, drawn);
+	const stones = new Stones(propsOn(sheet).filter((p) => drawn(p.x, p.z)));
 	const mirror = new WaterMirror(scene, uniforms);
 	const object = new Group();
 	object.name = 'water';

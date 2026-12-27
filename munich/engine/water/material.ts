@@ -67,6 +67,8 @@ export function feed(u: WaterUniforms, tide: Tide, wakes: Wakes, air: Air): void
 
 const VERTEX = /* glsl */ `
 attribute vec4 aTile;
+/** Metres between the points of this mesh. */
+attribute float aStep;
 flat varying vec2 vTile;
 varying vec2 vLocal;
 uniform float uTime;
@@ -76,6 +78,13 @@ const PLACE = /* glsl */ `
 vec2 local = position.xz;
 vec2 at = aTile.xy + local;
 vec4 bed = bedAt(aTile.z, local);
+if (aStep > 1.5 && bed.z < 0.0) {
+	// A coarse mesh would stretch the bank's line up into the air: it ends at the outline.
+	vec2 inward = vec2(bedAt(aTile.z, local + vec2(1.0, 0.0)).z - bedAt(aTile.z, local - vec2(1.0, 0.0)).z,
+		bedAt(aTile.z, local + vec2(0.0, 1.0)).z - bedAt(aTile.z, local - vec2(0.0, 1.0)).z);
+	vec2 edge = clamp(local - inward / max(length(inward), 0.1) * bed.z, vec2(-0.5), vec2(32.5));
+	bed.xy = bedAt(aTile.z, edge).xy;
+}
 float still = stillness(bed.w);
 float deep = bed.w * uRise - bed.y;
 float free = clamp(deep / 0.5, 0.0, 1.0);

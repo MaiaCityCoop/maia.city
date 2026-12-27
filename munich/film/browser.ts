@@ -34,7 +34,8 @@ async function serve(width: number, height: number) {
 	});
 }
 
-export async function openStage(width: number) {
+/** `lake` false leaves the lake and all that lives on it unbuilt: a quarter of the wait. */
+export async function openStage(width: number, { lake = true } = {}) {
 	const height = Math.round((width * 9) / 16);
 	const server = await serve(width, height);
 	// A cloud session brings its own Chromium; anywhere else Playwright's is used.
@@ -50,7 +51,8 @@ export async function openStage(width: number) {
 	tab.on('pageerror', (e) => console.error('page:', e.message));
 	await tab.goto(server.url.href);
 	await tab.waitForFunction(() => 'stage' in globalThis);
-	const names = ['terrain', 'ground', 'buildings', 'props', 'streets', 'water', 'lake'];
+	const names = ['terrain', 'ground', 'buildings', 'props', 'streets', 'water'];
+	if (lake) names.push('lake');
 	const files = {
 		...Object.fromEntries(names.map((f) => [f, `/assets/${f}.bin`])),
 		kept: Object.fromEntries(DATA.map((d) => [d, `/versions/data/${d}.bin`]))

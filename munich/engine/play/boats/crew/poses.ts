@@ -24,6 +24,8 @@ export type Doing = {
 	rudder: number;
 	/** 0 nobody rows or pedals, 1 they do. */
 	effort: number;
+	/** The side on which a child sits in the stern: 1 left, -1 right, 0 there is none. */
+	child?: number;
 };
 /** The one who helps at the pier: how far the hand is held out, and metres gone on foot. */
 export type Helping = { reach: number; walked: number; walking: number };
@@ -91,11 +93,11 @@ function rower(p: Sitting, d: Doing): void {
 }
 
 /** On the wide seat at the stern, looking ahead at whoever rows. */
-function guest(p: Sitting, seed: number, time: number, child: boolean): void {
-	const beside = chance(seed, 51) < 0.5 ? 1 : -1;
-	p.x = child ? beside * 0.34 : -beside * 0.1;
+function guest(p: Sitting, seed: number, time: number, child: boolean, there: number): void {
+	const beside = there || (chance(seed, 51) < 0.5 ? 1 : -1);
+	p.x = child ? beside * 0.35 : -beside * (there ? 0.17 : 0.1);
 	p.y = STERN_SEAT.top + HIP * p.scale;
-	p.z = -1.6;
+	p.z = child ? -1.5 : -1.6;
 	p.face = Math.PI;
 	p.lean = child ? 0.12 : -0.14 + 0.05 * slow(time, seed, 52, 23);
 	p.aside = 0.05 * slow(time, seed, 53, 14);
@@ -103,8 +105,14 @@ function guest(p: Sitting, seed: number, time: number, child: boolean): void {
 	for (const i of [0, 1] as const)
 		foot(p.feet[i], p.x + (i ? -1 : 1) * 0.1, FLOOR + ANKLE, p.z + 0.52 * p.scale);
 	restHands(p, 1);
+	if (child) return;
+	// An arm around the child's shoulders.
+	if (there) {
+		p.aside = -beside * 0.05;
+		hold(p.hands[beside > 0 ? 0 : 1], beside * 0.46, 0.55, -1.63, beside * 0.25, -0.35, 1);
+	}
 	const habit = chance(seed, 54);
-	if (child || habit > 0.75) return;
+	if (habit > 0.75) return;
 	// An arm on the gunwale; or a hand in the water, leaning over; or one that talks.
 	const outer = beside > 0 ? 1 : 0;
 	const side = outer ? -1 : 1;
@@ -260,7 +268,8 @@ export function pose(p: Sitting, role: Role, d: Doing, seed: number, time: numbe
 	p.elbows = 0.45;
 	gaze(p, seed, time, role === 'child' || role.startsWith('back') ? 1 : 0.55);
 	if (role === 'row') rower(p, d);
-	else if (role === 'stern' || role === 'child') guest(p, seed, time, role === 'child');
+	else if (role === 'stern' || role === 'child')
+		guest(p, seed, time, role === 'child', d.child ?? 0);
 	else if (role === 'bow') bow(p, seed, time);
 	else if (role === 'left' || role === 'right') pedaller(p, d, seed, time, role === 'right');
 	else if (role === 'asleep') sleeper(p, time);

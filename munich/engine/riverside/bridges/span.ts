@@ -14,6 +14,8 @@ export type Arch = {
 	crown: number;
 	/** 0 is a piece of a circle, 1 a half ellipse, whose feet stand upright. */
 	round?: number;
+	/** Straight haunches instead: how much of the opening each of them takes, the rest is level. */
+	bend?: number;
 };
 
 export type Body = {
@@ -34,9 +36,18 @@ export type Body = {
 };
 
 /** The underside of an arch from one foot to the other, as [along, height]. */
-export function curve({ from, to, spring, crown, round = 0 }: Arch, parts: number): V2[] {
+export function curve({ from, to, spring, crown, round = 0, bend }: Arch, parts: number): V2[] {
 	const [half, rise] = [(to - from) / 2, crown - spring];
 	const mid = from + half;
+	if (bend) {
+		const slope = 2 * half * bend;
+		return [
+			[from, spring],
+			[from + slope, crown],
+			[to - slope, crown],
+			[to, spring]
+		];
+	}
 	const r = (half * half + rise * rise) / (2 * rise);
 	return Array.from({ length: parts + 1 }, (_, i): V2 => {
 		// Even steps of the angle, so the haunches get as many corners as the crown.

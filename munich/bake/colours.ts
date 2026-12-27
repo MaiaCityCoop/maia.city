@@ -10,26 +10,32 @@ const num = (v: unknown) => (typeof v === 'number' && v > 0 ? v : null);
 
 type Rgb = [number, number, number];
 
-// Ochre and cream lead, pale green, rose and grey follow; white is rare in the old town.
+/**
+ * Read off 22 photographs of streets inside the ring, brought back from what a camera makes of
+ * them: cream, sand and warm grey lead, ochre follows, one house in ten is a strong brick red or
+ * yellow. Green and blue plaster is something only the map may ask for.
+ */
 const PLASTER: Rgb[] = [
-	[232, 214, 172],
-	[222, 194, 138],
-	[238, 229, 206],
-	[214, 184, 130],
-	[226, 206, 168],
-	[208, 198, 176],
-	[230, 206, 188],
-	[214, 206, 190],
-	[196, 192, 160],
-	[236, 222, 190],
-	[222, 176, 128],
-	[186, 196, 174],
-	[222, 184, 164],
-	[240, 234, 220],
-	[206, 170, 112],
-	[202, 208, 200],
-	[228, 210, 150],
-	[204, 160, 134]
+	[226, 216, 196],
+	[232, 225, 209],
+	[218, 206, 182],
+	[236, 231, 220],
+	[214, 202, 180],
+	[222, 211, 187],
+	[202, 195, 184],
+	[190, 183, 172],
+	[208, 203, 196],
+	[182, 177, 169],
+	[238, 235, 229],
+	[226, 223, 216],
+	[212, 193, 158],
+	[204, 184, 150],
+	[218, 201, 172],
+	[219, 203, 191],
+	[207, 189, 176],
+	[190, 193, 182],
+	[216, 194, 144],
+	[180, 128, 107]
 ];
 const STONE: Rgb[] = [
 	[204, 192, 168],
@@ -109,10 +115,10 @@ export function hsl([r, g, b]: Rgb): [number, number, number] {
 function plasterOf(c: Rgb): Rgb {
 	const [h, s, l] = hsl(c);
 	if (s < 0.12 || l > 0.93) return blend(c, [226, 220, 208], 0.5);
-	if (h < 20 || h > 330) return blend([186, 116, 96], c, 0.12);
-	if (h < 45) return blend([214, 172, 124], c, 0.15);
-	if (h < 75) return blend([222, 188, 112], c, 0.12);
-	if (h < 170) return blend([170, 184, 158], c, 0.12);
+	if (h < 20 || h > 330) return blend([178, 122, 102], c, 0.1);
+	if (h < 45) return blend([210, 180, 142], c, 0.1);
+	if (h < 75) return blend([216, 192, 140], c, 0.1);
+	if (h < 170) return blend([180, 186, 168], c, 0.08);
 	return blend([176, 177, 174], c, 0.08);
 }
 

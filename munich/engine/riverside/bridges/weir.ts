@@ -8,7 +8,7 @@ import { dim, skin } from '../../landmarks/kit/skins';
 import { weathered } from '../../surface';
 import { still, waterAt } from '../../water/surface';
 import { onMapAt } from '../decks';
-import { railings, STEEL } from './rail';
+import { railings, STEEL, ZINC } from './rail';
 import { beam } from './slim';
 import {
 	bodyOf,
@@ -115,7 +115,7 @@ export const wehrsteg: Bridge = {
 		}
 		railings(c, bodyOf(site, { arches: [], stone: STEEL }), {
 			...{ high: 1.1, posts: 2, bars: 0.13 },
-			...{ skin: STEEL, inset: 0.1 }
+			...{ skin: ZINC, inset: 0.1 }
 		});
 	}
 };

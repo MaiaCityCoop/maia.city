@@ -5,7 +5,7 @@ import type { Color } from 'three';
 
 type Three = readonly [number, number, number];
 /** The painted houses of the inner city on average, less a quarter for their windows. */
-const WALL: Three = [0.48, 0.41, 0.31];
+const WALL: Three = [0.47, 0.41, 0.34];
 const PAVING: Three = [0.18, 0.17, 0.155];
 const SNOW: Three = [0.75, 0.77, 0.8];
 /** How much of the open sky the middle of a wall sees over the houses across the street. */

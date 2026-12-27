@@ -44,7 +44,7 @@ const standing = (first: number[], willows: number): Standing[] =>
 const OLD: Record<Season, [number, number, number]> = {
 	spring: [0.72, 0.76, 1.1],
 	summer: [0.7, 0.53, 1.35],
-	autumn: [0.82, 0.78, 0.9],
+	autumn: [0.66, 0.68, 1.4],
 	winter: [0.9, 0.9, 0.95]
 };
 

@@ -77,51 +77,6 @@ export class Mould {
 	}
 
 	/**
-	 * A board along x with broken edges, which is what makes wood catch the light: `edge` metres
-	 * are taken off all four long corners. The grain (v) runs along it.
-	 */
-	board(at: V3, long: number, high: number, wide: number, edge = 0.005): this {
-		const [h, w, x] = [high / 2, wide / 2, long / 2];
-		const ring: V2[] = [
-			[-w + edge, -h],
-			[-w, -h + edge],
-			[-w, h - edge],
-			[-w + edge, h],
-			[w - edge, h],
-			[w, h - edge],
-			[w, -h + edge],
-			[w - edge, -h]
-		];
-		let around = 0;
-		for (let i = 0; i < 8; i++) {
-			const [a, b] = [ring[i]!, ring[(i + 1) % 8]!];
-			const size = Math.hypot(b[0] - a[0], b[1] - a[1]);
-			// Outward of the ring, which runs from under the back edge up and over to the front.
-			const n: V3 = [0, (b[0] - a[0]) / size, -(b[1] - a[1]) / size];
-			const k = this.corners;
-			for (const [end, p, u] of [
-				[-x, a, around],
-				[x, a, around],
-				[x, b, around + size],
-				[-x, b, around + size]
-			] as const)
-				this.corner([at[0] + end, at[1] + p[1], at[2] + p[0]], n, [u, end]);
-			this.index.push(k, k + 2, k + 1, k, k + 3, k + 2);
-			around += size;
-		}
-		for (const s of [-1, 1]) {
-			const k = this.corners;
-			// End grain drinks more and is darker.
-			for (const [z, y] of ring)
-				this.corner([at[0] + s * x, at[1] + y, at[2] + z], [s, 0, 0], [z, y], 0.72);
-			for (let i = 1; i < 7; i++)
-				if (s < 0) this.index.push(k, k + i + 1, k + i);
-				else this.index.push(k, k + i, k + i + 1);
-		}
-		return this;
-	}
-
-	/**
 	 * A table's top: one slab with round corners and broken edges, its long side along x. The uv
 	 * runs across it first, so the grain lies lengthwise.
 	 */

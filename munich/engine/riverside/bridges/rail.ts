@@ -6,6 +6,8 @@ import { bothSides, type Body } from './span';
 
 export const IRON = skin('plain', 0x2f3a36);
 export const STEEL = skin('plain', 0x6f777a);
+/** Zinc, pale as new. */
+export const ZINC = skin('plain', 0xa8aeae);
 /** A lamp's glass: milky by day, and at night the warmest thing on the river. */
 const GLOBE = { ...PANES, tint: [1, 0.74, 0.42] as const };
 

@@ -128,23 +128,45 @@ function ehrensaal(c: Clay): void {
 	finial(c, [0, 27, 0], 0.35, 2.4);
 }
 
-/** An observatory: a drum with a gallery and a dome with its slit, which turns after the stars. */
+/**
+ * An observatory: a drum, a walk around it with a gallery of small windows under the roof, and a
+ * dome with its slit, which turns after the stars.
+ */
 function observatory(c: Clay, [x, z]: V2, r: number, eaves: number, turn: number): void {
 	const ring = round(x, z, r);
-	walls(c, ring, [FOOT, eaves], {
+	const walk = eaves - 3.5;
+	const white = { glass: PANES, lights: 2, frame: PALE, thin: true };
+	walls(c, ring, [FOOT, walk], {
 		stone: WALL,
 		trim: TRIM,
 		every: 2,
-		fill: { glass: PANES, lights: 2 },
+		fill: { ...white, bars: [0.3, 0.65] },
 		rows: [
-			{ y: 2, w: 0.9, h: 2.2, head: 'flat' },
-			{ y: 7, w: 0.9, h: 2.4, head: 'flat' },
-			{ y: 12, w: 0.9, h: 2.2, head: 'round' }
+			{ y: 1.6, w: 1, h: 2.8, head: 'flat' },
+			{ y: 6.6, w: 1, h: 3, head: 'flat' },
+			{ y: 11.6, w: 1, h: 2.2, head: 'flat' }
 		]
 	});
-	moulding(c, ring, eaves - 0.9, cornice(0.7, 0.9), TRIM);
+	moulding(c, ring, walk - 0.6, cornice(0.5, 0.6), TRIM);
+	cap(c, round(x, z, r + 0.4), walk, FLAT_ROOF);
+	const rim: V2[] = [
+		[0, 0],
+		[0, 0.85],
+		[-0.18, 0.85],
+		[-0.18, 0]
+	];
+	moulding(c, round(x, z, r + 0.42), walk, rim, TRIM);
+	const inner = round(x, z, r * 0.9, 16);
+	walls(c, inner, [walk, eaves], {
+		stone: WALL,
+		every: 1.2,
+		fill: white,
+		rows: [{ y: walk + 1.35, w: 1.05, h: 1.35, head: 'flat' }]
+	});
+	for (const [px, pz] of inner) box(c, [px, walk, pz], [0.34, 3.4, 0.34], TRIM);
+	moulding(c, inner, eaves - 0.5, cornice(0.45, 0.5), TRIM);
 	cap(c, round(x, z, r + 0.1), eaves, FLAT_ROOF);
-	const q = r * 0.88;
+	const q = r * 0.98;
 	c.at(x, eaves, z, turn, () => {
 		const dome = Array.from({ length: 9 }, (_, i): V2 => {
 			const a = (i / 8) * (Math.PI / 2);

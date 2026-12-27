@@ -1,6 +1,6 @@
-// The city's photographed surfaces by name: how big one picture is, its true average colour, how
-// shiny it is and how it takes water. The bake brings every photograph to these numbers, the gate
-// holds it to them, and until the pictures have arrived a surface simply shows its average.
+// The city's true surfaces by name: how big one picture is, its true average colour, how shiny it is
+// and how it takes water. Every picture, photographed or grown by code, is brought to these numbers
+// and held to them by a gate; until it has arrived a surface simply shows its average.
 export type Look = {
 	/** Metres one repeat spans. */
 	metres: number;
@@ -68,7 +68,6 @@ export const lookOf = (name: MaterialName): Look => LOOKS[name];
 export const SIDE = 1024;
 export const DEPTH_SIDE = 512;
 
-/** The file in assets/materials/, and the pictures it holds of every material. */
-export const FILE = 'photos.bin';
+/** The pictures a file in assets/materials/ holds of every material. */
 export const PICTURES = ['colour', 'right', 'up', 'rough', 'depth'] as const;
 export type PictureName = (typeof PICTURES)[number];

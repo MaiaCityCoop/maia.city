@@ -85,8 +85,15 @@ vec3 ripples(vec2 at, float bank) {
 const WAKES = /* glsl */ `
 uniform vec4 uWake[${MOST}];
 uniform float uWakeWide[${MOST}];
+/** What is left of waves of a length where a pixel is as wide; the rest makes the water rough. */
+float wakeRough = 0.0;
+float wakeSeen(float long_, float pixel, float steep) {
+	float seen = smoothstep(0.42, 0.14, pixel / long_);
+	wakeRough += 0.5 * steep * steep * (1.0 - seen * seen);
+	return seen;
+}
 /** Slope in xy, foam in z, and in w how much of the breeze's ripples the wake has pressed flat. */
-vec4 wakesAt(vec2 at) {
+vec4 wakesAt(vec2 at, float pixel) {
 	vec4 sum = vec4(0.0);
 	for (int i = 0; i < ${MOST}; i++) {
 		float wide = uWakeWide[i];
@@ -98,7 +105,9 @@ vec4 wakesAt(vec2 at) {
 		// A hull never lies quite still.
 		float ring = exp(-max(r - wide * 0.5, 0.0) / (0.35 + wide * 0.8)) * smoothstep(0.0, wide * 0.6, r);
 		float rk = 14.0 / sqrt(wide + 0.15);
-		sum.xy += d / max(r, 0.01) * cos(r * rk - uTime * sqrt(9.81 * rk)) * ring * 0.028;
+		float rise = ring * 0.028;
+		sum.xy += d / max(r, 0.01) * cos(r * rk - uTime * sqrt(9.81 * rk)) * rise
+			* wakeSeen(6.2831853 / rk, pixel, rise);
 		if (speed < 0.04) continue;
 		vec2 way = uWake[i].zw / speed;
 		float back = -dot(d, way), off = dot(d, vec2(-way.y, way.x)), far = abs(off);
@@ -113,10 +122,13 @@ vec4 wakesAt(vec2 at) {
 		float high = exp(-arm * arm / (thick * thick)) * fade;
 		vec2 crest = way * -0.62 + vec2(-way.y, way.x) * sign(off) * 0.78;
 		float steep = 0.13 * min(speed, 1.6) * min(wide + 0.25, 1.4);
-		sum.xy += crest * cos(k * dot(vec2(s, far), vec2(0.62, 0.78)) * 1.0) * high * steep;
+		sum.xy += crest * cos(k * dot(vec2(s, far), vec2(0.62, 0.78))) * high * steep
+			* wakeSeen(6.2831853 / k, pixel, high * steep);
 		// Behind the stern the waves run across, and the water is stirred smooth.
 		float inside = exp(-pow(far / (wide * 0.45 + s * 0.12), 2.0)) * fade;
-		sum.xy -= way * cos(back * 6.2831853 / max(long_, 0.12)) * inside * steep * 0.45;
+		long_ = max(long_, 0.12);
+		sum.xy -= way * cos(back * 6.2831853 / long_) * inside * steep * 0.45
+			* wakeSeen(long_, pixel, inside * steep * 0.45);
 		float churn = exp(-pow(far / (wide * 0.32 + s * 0.02), 2.0)) * exp(-s / (0.8 + speed * 2.4));
 		float froth = lakeNoise(at * 9.0 + way * uTime) * lakeNoise(at * 23.0);
 		sum.z += churn * smoothstep(0.3, 1.2, speed * wide) * smoothstep(0.16, 0.5, froth);
@@ -140,7 +152,7 @@ vec2 rainRings(vec2 at) {
 		if (lakeHash(cell + turn * 3.7) > uRain) continue;
 		vec2 d = fract(p) - 0.5 - 0.3 * (vec2(lakeHash(cell + turn), lakeHash(cell - turn)) - 0.5);
 		float r = length(d), front = r - t * 0.34;
-		sum += d / max(r, 0.01) * sin(front * 60.0) * exp(-front * front * 700.0) * (1.0 - t) * 0.32;
+		sum += d / max(r, 0.01) * sin(front * 46.0) * exp(-front * front * 420.0) * (1.0 - t) * 0.32;
 	}
 	return sum;
 }
@@ -244,10 +256,11 @@ export const WATER_COLOUR = /* glsl */ `
 	vec3 toEye = normalize(cameraPosition - vCity);
 	float pixel = length(fwidth(vCity.xz)) * 0.5;
 	lakeLean = ripples(vCity.xz, bank);
-	vec4 wake = wakesAt(vCity.xz);
-	lakeLean.xy = lakeLean.xy * (1.0 - 0.7 * wake.w) + wake.xy * smoothstep(0.35, 0.06, pixel);
-	lakeLean.z = lakeLean.z * (1.0 - wake.w) + dot(wake.xy, wake.xy) * 0.5 * smoothstep(0.06, 0.35, pixel);
-	float near_ = smoothstep(0.06, 0.012, pixel);
+	vec4 wake = wakesAt(vCity.xz, pixel);
+	lakeLean.xy = lakeLean.xy * (1.0 - 0.7 * wake.w) + wake.xy;
+	lakeLean.z = lakeLean.z * (1.0 - wake.w) + wakeRough;
+	// Rings are three or four centimetres from crest to crest; farther off they are only roughness.
+	float near_ = smoothstep(0.03, 0.008, pixel);
 	lakeLean.xy += rainRings(vCity.xz) * near_;
 	lakeLean.z += uRain * 0.004 * (1.0 - near_);
 	lakeIce = iceAt(vCity.xz, bank);

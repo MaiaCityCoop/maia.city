@@ -33,7 +33,7 @@ export const newDoing = (): Doing => ({
 		{ sweep: 0, dip: 0, flat: 0 },
 		{ sweep: 0, dip: 0, flat: 0 }
 	],
-	...{ crank: 0, rudder: 0, effort: 0 }
+	...{ crank: 0, rudder: 0, effort: 0, child: 0 }
 });
 
 /** Everyone aboard, in the order they are drawn: `first` of a boat counts into this list. */
@@ -121,6 +121,7 @@ export class Outing {
 		const { doing, fleet } = this;
 		const { speed } = fleet;
 		doing.rudder = clamp(fleet.turning * 3, -0.7, 0.7);
+		doing.child = kind === 'family' ? (boat.own < 0.5 ? 1 : -1) : 0;
 		if (boat.vessel.kind === 'pedal') {
 			doing.effort = clamp((speed - 0.08) / 0.15, 0, 1);
 			doing.crank = fleet.gone / 0.27;

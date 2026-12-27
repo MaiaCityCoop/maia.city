@@ -72,8 +72,9 @@ export const COURSES: Record<string, Course> = {
 		depth: 0.95,
 		carries: 17,
 		marks: [
-			[911, -661, -11.2],
-			[911, -670, -11.3],
+			// At the bridge it meets the water of engine/eisbach, whose height is from photographs.
+			[911, -661, -11.88],
+			[911, -670, -11.91],
 			[911, -676, -12.0],
 			[911, -700, -12.15],
 			[912, -872, -12.9],

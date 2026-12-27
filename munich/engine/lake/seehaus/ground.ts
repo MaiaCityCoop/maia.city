@@ -9,7 +9,6 @@ import {
 	type MeshStandardMaterial
 } from 'three';
 import type { Pt } from '../../../city/geo';
-import { material } from '../../materials';
 import { chance } from '../../people/random';
 import type { Frame } from '../../part';
 import { toBank } from '../place';
@@ -19,7 +18,7 @@ import { Mould } from './mould';
 import { inside, place, SETS, TABLE } from './plan';
 import { TERRACE } from './site';
 import { gravel } from './gravel';
-import { leaves } from './skins';
+import { built, leaves } from './skins';
 import { GARDEN_TREES } from './trees';
 
 /** What feet have kept free of grass: the garden, the ways around the house, the bank. */
@@ -153,7 +152,7 @@ export class Floor {
 	private readonly skins: MeshStandardMaterial[];
 
 	constructor() {
-		this.skins = [gravel(), material('slabs', { map: 'uv', colour: 0xb1a898 })];
+		this.skins = [gravel(), built('slabs', 0xb1a898)];
 		const [stones, slabs] = [new Mesh(sheet(), this.skins[0]), new Mesh(terrace(), this.skins[1])];
 		stones.receiveShadow = slabs.receiveShadow = true;
 		this.litter = new Lot(fallen(), [{ shape: leaflet(), until: 26 }], leaves(), { cast: false });

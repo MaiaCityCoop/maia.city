@@ -57,6 +57,7 @@ function grid(step: number, most: number): InstancedBufferGeometry {
 	const g = new InstancedBufferGeometry();
 	g.setAttribute('position', new BufferAttribute(Float32Array.from(points), 3));
 	g.setIndex(faces);
+	g.setAttribute('aStep', new BufferAttribute(new Float32Array(points.length / 3).fill(step), 1));
 	const tiles = new InstancedBufferAttribute(new Float32Array(most * 4), 4);
 	tiles.setUsage(DynamicDrawUsage);
 	g.setAttribute('aTile', tiles);

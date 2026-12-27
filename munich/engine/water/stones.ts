@@ -1,9 +1,9 @@
 // Boulders and driftwood on the gravel and in the shallows. The bake knows their places; only
 // those near the eye are drawn, as two draw calls.
 import {
-	type BufferGeometry,
-	CylinderGeometry,
+	BufferGeometry,
 	DynamicDrawUsage,
+	Float32BufferAttribute,
 	Group,
 	IcosahedronGeometry,
 	InstancedMesh,
@@ -53,24 +53,55 @@ function boulder(): BufferGeometry {
 	return g;
 }
 
-/** A trunk the last flood has left: bare, bent, with two stumps of branches. */
-function trunk(): BufferGeometry {
-	const bend = (g: CylinderGeometry, by: number) => {
-		const at = g.getAttribute('position');
-		for (let i = 0; i < at.count; i++) {
-			const y = at.getY(i);
-			at.setX(i, at.getX(i) * (1 + 0.16 * Math.sin(y * 9)) + by * Math.sin(y * 2.4));
-			at.setZ(i, at.getZ(i) * (1 + 0.13 * Math.sin(y * 7 + 1)) + by * 0.5 * Math.cos(y * 3.1));
+type Spot = readonly [number, number, number];
+/** A piece of grown wood from one place to another: it bows, thins out and is nowhere quite round. */
+function limb(from: Spot, to: Spot, thick: number, thin: number, bow: number, sides = 7) {
+	const STEPS = 9;
+	const [at, faces]: [number[], number[]] = [[], []];
+	const way = new Vector3(...to).sub(new Vector3(...from));
+	const side = new Vector3(0, 1, 0).cross(way).normalize();
+	const up = way.clone().cross(side).normalize();
+	for (let i = 0; i <= STEPS; i++) {
+		const t = i / STEPS;
+		const off = bow * (Math.sin(t * Math.PI) + 0.3 * Math.sin(t * 8.3 + thick * 90));
+		// Wood keeps its girth for a while and runs out quickly at the end.
+		const round = thin + (thick - thin) * (1 - t ** 1.4);
+		for (let k = 0; k < sides; k++) {
+			const a = (k / sides) * Math.PI * 2;
+			const r = round * (1 + 0.16 * Math.sin(a * 2 + t * 5) + 0.09 * Math.sin(a * 3 - t * 11));
+			const [c, d] = [Math.cos(a) * r + off, Math.sin(a) * r + off * 0.3];
+			at.push(
+				from[0] + way.x * t + side.x * c + up.x * d,
+				from[1] + way.y * t + side.y * c + up.y * d,
+				from[2] + way.z * t + side.z * c + up.z * d
+			);
+			if (i === STEPS) continue;
+			const [n, m] = [i * sides + k, i * sides + ((k + 1) % sides)];
+			faces.push(n, m, n + sides, m, m + sides, n + sides);
 		}
-		return g;
-	};
-	const stem = bend(new CylinderGeometry(0.035, 0.07, 1, 9, 12), 0.05);
-	const one = bend(new CylinderGeometry(0.012, 0.026, 0.42, 6, 5), 0.03);
-	one.rotateZ(0.9).translate(0.17, 0.16, 0);
-	const two = bend(new CylinderGeometry(0.01, 0.022, 0.3, 6, 4), 0.02);
-	two.rotateX(-1).translate(0, 0.3, -0.13);
-	const g = mergeGeometries([stem, one, two]);
-	g.rotateZ(Math.PI / 2);
+	}
+	const g = new BufferGeometry();
+	g.setAttribute('position', new Float32BufferAttribute(at, 3));
+	g.setIndex(faces);
+	return g;
+}
+
+/** A tree the last flood has left: bare, bent, its roots still on, its branches broken short. */
+export function driftwood(): BufferGeometry {
+	const roots: Spot[] = [
+		[-0.6, 0.13, 0.05],
+		[-0.58, 0.05, -0.13],
+		[-0.61, -0.04, 0.12],
+		[-0.55, 0.09, 0.14],
+		[-0.59, -0.05, -0.07]
+	];
+	const g = mergeGeometries([
+		limb([-0.5, 0, 0], [0.5, 0.015, 0.03], 0.036, 0.008, 0.055, 9),
+		...roots.map((to, i) => limb([-0.47, 0, 0], to, 0.021, 0.004, 0.012 * (i - 2), 5)),
+		limb([0.02, 0.01, 0.05], [0.3, 0.13, 0.19], 0.014, 0.004, 0.02, 5),
+		limb([0.2, 0.01, 0.04], [0.42, 0.06, -0.09], 0.01, 0.003, -0.015, 5),
+		limb([-0.18, 0.01, 0.04], [-0.06, 0.1, -0.05], 0.011, 0.006, 0.004, 5)
+	]);
 	g.computeVertexNormals();
 	return g;
 }
@@ -82,7 +113,7 @@ const STONE = /* glsl */ `
 	diffuseColor.rgb *= 0.65 + 0.35 * smoothstep(-0.5, 0.4, normalize(vUpward).y);`;
 const WOOD = /* glsl */ `
 	float fibre = cityNoise(vec2(dot(vCity.xz, vec2(3.0, 5.0)), vCity.y * 30.0)) * 0.5 + cityNoise(vCity.xz * 21.0) * 0.5;
-	diffuseColor.rgb = mix(vec3(0.2, 0.175, 0.145), vec3(0.45, 0.42, 0.37), fibre);`;
+	diffuseColor.rgb = mix(vec3(0.17, 0.145, 0.115), vec3(0.42, 0.38, 0.32), fibre);`;
 
 export class Stones {
 	readonly object = new Group();
@@ -107,7 +138,7 @@ export class Stones {
 			this.object.add(mesh);
 			return { kind, mesh, props: props.filter((p) => p.kind === kind) };
 		};
-		this.kinds = [make('stone', boulder(), STONE, 500), make('drift', trunk(), WOOD, 60)];
+		this.kinds = [make('stone', boulder(), STONE, 500), make('drift', driftwood(), WOOD, 60)];
 	}
 
 	update(eye: Vector3): void {

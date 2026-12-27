@@ -1,11 +1,10 @@
 // The Seestadl, the barn next door: a long house of dark boards on a stone foot under a tiled
 // roof. Its outline and height are the map's; boards, doors and windows are chosen.
 import { DoubleSide, Group, Mesh, type MeshStandardMaterial } from 'three';
-import { material } from '../../materials';
 import { groundAt } from '../place';
 import { Mould, type V3 } from './mould';
 import { sideOf, WAYS } from './side';
-import { panes } from './skins';
+import { built, panes } from './skins';
 
 const BOX = { x0: 1702.4, z0: -2396.2, x1: 1738.6, z1: -2381.6 };
 const [EAVES, RIDGE, OUT] = [3.3, 6.44, 1.1];
@@ -76,9 +75,9 @@ export class Barn {
 		walls(wood, stone, pane);
 		roof(tiles);
 		this.skins = [
-			material('floorboards', { map: 'uv', colour: 0x5b4430, rough: 0.85 }),
-			material('sandstone', { map: 'uv', colour: 0x99917f }),
-			material('tiles', { map: 'uv', colour: 0x9c5038 }),
+			built('floorboards', 0x5b4430, 0.85),
+			built('sandstone', 0x99917f),
+			built('tiles', 0x9c5038),
 			panes()
 		];
 		[wood, stone, tiles, pane].forEach((clay, i) => {

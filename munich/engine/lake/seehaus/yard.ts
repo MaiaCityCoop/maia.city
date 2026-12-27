@@ -14,8 +14,7 @@ import { greenery } from './green';
 import { Mould, type V3 } from './mould';
 import { SETS } from './plan';
 import { bankLine, FRONT, TERRACE } from './site';
-import { glowing } from './skins';
-import { material } from '../../materials';
+import { built, glowing, painted } from './skins';
 
 /** Rows of bicycles: at the mapped stands behind the house, and leaning before the pavilion. */
 function parked(): Thing[] {
@@ -90,11 +89,7 @@ function skins() {
 	});
 	green.vertexColors = true;
 	glowing(green, [1.2, 1.25, 0.5], { back: 0.9, against: 1.1, narrow: 4, clear: 0.12, own: true });
-	const plain = weathered(new MeshStandardMaterial({ roughness: 0.85 }), { soak: 0.35 });
-	plain.vertexColors = true;
-	const stone = material('sandstone', { map: 'box', colour: 0x9d978b });
-	stone.vertexColors = true;
-	return { green, plain, stone };
+	return { green, plain: painted(0xffffff, 0.85), stone: built('sandstone', 0x9d978b) };
 }
 
 export class Yard {

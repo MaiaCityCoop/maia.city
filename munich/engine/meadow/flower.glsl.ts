@@ -96,7 +96,7 @@ export const FLOWER_PLACE = /* glsl */ `
 		if (lying > 0.0) high = lies && more.z > 0.6 ? 0.006 : high - lying;
 		vec3 middle = vec3(blown.x, high, blown.y);
 		// Only autumn's leaves have colours; what lies about in other seasons is old and brown.
-		vFlower = vec4(joint.xy, float(kind), kind == 6 && uYear.w < 0.03 ? 0.7 + 0.3 * more.x : more.x);
+		vFlower = vec4(joint.xy, float(kind), kind == 6 && uYear.w < 0.1 ? 0.7 + 0.3 * more.x : more.x);
 		if (joint.x < 2.0) {
 			float c = cos(turn), sn = sin(turn);
 			vec2 at = mat2(c, sn, -sn, c) * joint.xy;

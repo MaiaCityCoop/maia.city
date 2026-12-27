@@ -178,13 +178,22 @@ void stem() {
 	skin.rough = mix(skin.rough, 0.42, sleeve);
 	skin.coat *= 1.0 - sleeve;
 }
+/** Silver from sun and rain: the photograph gives the grain, long cracks run along the board. */
 void weatherwood(vec3 colour, float metres) {
 	CityPhoto wood = grain(${OAK}, vGrain, metres);
-	float tone = photoLight(wood.tone);
-	skin.colour = colour * mix(0.75, 1.25, vWhose) * mix(1.0, tone, 1.3);
-	skin.rough = 0.88;
+	float tone = clamp(photoLight(wood.tone), 0.45, 1.5);
+	float near = 1.0 - smoothstep(0.004, 0.02, fwidth(vGrain.y));
+	vec2 at = vGrain + vWhose * vec2(17.0, 5.0);
+	float crack = smoothstep(0.78, 0.9, cityNoise(at * vec2(1.7, 95.0)))
+		* smoothstep(0.45, 0.7, cityNoise(at * vec2(2.3, 11.0) + 4.0));
+	float fibre = cityNoise(at * vec2(5.0, 260.0)) - 0.5;
+	skin.colour = colour * mix(0.78, 1.2, vWhose) * mix(1.0, tone, 0.6) * (1.0 + 0.3 * fibre * near);
+	skin.colour *= 1.0 - 0.7 * crack * mix(0.35, 1.0, near);
+	// Feet wear the middle pale and brown, moss and dirt keep to the ends.
+	skin.colour *= mix(vec3(0.82, 0.85, 0.8), vec3(1.1, 1.06, 1.0), wear(vBody.xz * 1.3));
+	skin.rough = 0.9;
 	skin.coat = 0.0;
-	skin.lean = wood.lean * 1.4;
+	skin.lean = wood.lean * 0.5 + vec2(0.0, fibre * 0.12 * near);
 }
 `;
 
@@ -305,9 +314,9 @@ else if (${is('arch')}) {
 	skin.colour = mix(skin.colour, vec3(0.012), ink * (1.0 - 0.6 * smoothstep(0.62, 0.75, wear(vBody.zy * 50.0))));
 }
 else if (${is('rubber')}) { skin.colour = vec3(0.018) * (0.8 + 0.7 * wear(vBody.zy * 20.0)); skin.rough = 0.7; }
-else if (${is('jetty')}) weatherwood(vec3(0.17, 0.15, 0.125), 2.0);
+else if (${is('jetty')}) weatherwood(vec3(0.165, 0.145, 0.12), 1.0);
 else if (${is('post')}) {
-	weatherwood(vec3(0.26, 0.24, 0.205), 1.3);
+	weatherwood(vec3(0.2, 0.18, 0.15), 1.0);
 	float wet = smoothstep(0.16, 0.02, vCity.y + 20.5 + 0.06 * wear(vBody.xz * 20.0));
 	skin.colour = mix(skin.colour, vec3(0.018, 0.024, 0.009), wet * 0.85);
 	skin.rough = mix(skin.rough, 0.25, wet);

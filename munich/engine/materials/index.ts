@@ -1,7 +1,7 @@
-// The one way to a photographed surface: material('brick') hands out a finished material in the
+// The one way to a true surface: material('brick') hands out a finished material in the
 // real size and colour of the Munich surface, which takes part in the weather like all others.
 //
-//   material('plaster', { colour: 0xd9b264 })     the same photograph in a house's own colour
+//   material('plaster', { colour: 0xd9b264 })     the same plaster in a house's own colour
 //   material('oak', { indoors: true, turn: true }) dry, with the grain lying level
 //   material('setts', { deep: true })             joints you can look into, for close views
 //
@@ -94,7 +94,7 @@ function patch(shader: Shader, use: Use, glass: boolean): void {
 	);
 }
 
-/** A photographed material by name. Every call makes a new one; keep it and share it. */
+/** A material by name. Every call makes a new one; keep it and share it. */
 export function material(name: MaterialName, use: Use = {}): MeshStandardMaterial {
 	const look = lookOf(name);
 	const glass = name === 'glassDirt';

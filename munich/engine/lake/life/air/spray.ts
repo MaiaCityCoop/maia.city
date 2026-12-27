@@ -20,9 +20,17 @@ import { firstSince, LIFE, PER_SPLASH, type Splashes } from './splashes';
 
 const RINGS = 96;
 const THROWS = 40;
-const DROPS = 42;
+const DROPS = 56;
 /** Metres up to which a ring and a throw are worth drawing. */
 const FAR = 130;
+
+const GRAIN = /* glsl */ `
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float grain(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y);
+}`;
 
 const RING_VERTEX = /* glsl */ `
 attribute vec4 aRing;
@@ -30,12 +38,12 @@ attribute vec2 aMore;
 uniform float uLevel;
 varying vec2 vOff;
 varying vec3 vAt;
-varying vec2 vRing;
+varying vec3 vRing;
 void main() {
 	float age = aRing.w;
 	float reach = 0.25 + aMore.x * 0.5 + age * 0.62;
 	vOff = position.xz * reach;
-	vRing = vec2(age, aMore.x);
+	vRing = vec3(age, aMore);
 	vAt = vec3(aRing.x + vOff.x, uLevel + 0.012, aRing.y + vOff.y);
 	gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
 	// A hair nearer than the water, whatever the distance.
@@ -43,13 +51,22 @@ void main() {
 }`;
 
 const RING_FRAGMENT = /* glsl */ `
-uniform vec3 uLand;
+uniform vec3 uLand, uFill;
 ${SKY_GLSL}
 varying vec2 vOff;
 varying vec3 vAt;
-varying vec2 vRing;
+varying vec3 vRing;
+${GRAIN}
+/** White water where something hit hard: it spreads, tears into lace and is gone in two seconds. */
+float froth(float r, float age, float size, float thrown) {
+	float wide = 0.12 + size * 0.24 + age * 0.22;
+	float lace = 0.6 * grain(vAt.xz * 17.0) + 0.4 * grain(vAt.xz * 43.0);
+	float left = thrown * exp(-age * 1.5);
+	return smoothstep(wide, wide * 0.25, r) * smoothstep(0.85 - 0.75 * min(left, 1.0), 1.0 - 0.45 * min(left, 1.0), lace);
+}
 void main() {
 	float r = length(vOff), age = vRing.x, size = vRing.y;
+	float white = froth(r, age, size, vRing.z);
 	// A train of waves that spreads and runs out: long ones ahead, short ones behind.
 	float front = 0.08 + size * 0.22 + age * 0.4;
 	float back = front * 0.32 * smoothstep(0.0, 1.6, age);
@@ -60,7 +77,7 @@ void main() {
 	high *= 1.0 / (1.0 + r * 1.4);
 	float pixel = fwidth(r);
 	high *= smoothstep(0.09, 0.03, pixel);
-	if (high < 0.002) discard;
+	if (max(high, white) < 0.002) discard;
 	vec3 normal = normalize(vec3(-vOff.x / max(r, 0.02) * wave * high * 2.4, 1.0, -vOff.y / max(r, 0.02) * wave * high * 2.4));
 	vec3 way = normalize(vAt - cameraPosition);
 	vec3 seen = reflect(way, normal);
@@ -70,7 +87,8 @@ void main() {
 	// A slope towards the viewer shows higher sky, one away from him the dark of the bank.
 	light *= mix(0.12, 1.0, smoothstep(-0.03, 0.05, lift));
 	float show = smoothstep(0.004, 0.1, abs(lift)) * (0.12 + 0.88 * glance);
-	gl_FragColor = vec4(light, clamp(show, 0.0, 0.85));
+	show = clamp(show, 0.0, 0.85) * step(0.002, high);
+	gl_FragColor = vec4(mix(light, uLand * 0.62 + uFill * 0.35, white), max(show, white * 0.92));
 }`;
 
 const DROP_VERTEX = /* glsl */ `
@@ -80,24 +98,30 @@ attribute vec4 aDrop;
 uniform float uLevel, uHigh;
 varying vec2 vSide;
 varying float vShow;
+varying vec2 vTorn;
 void main() {
 	float age = aRing.w - aDrop.w * 0.09, spray = aMore.x;
 	float turn = aDrop.x * 6.2831853 + aMore.y;
 	// Most of it goes the way the bird went, some to every side.
 	vec2 out_ = vec2(cos(turn), sin(turn)) * (0.3 + 0.9 * aDrop.y) + vec2(sin(aMore.y), -cos(aMore.y)) * 0.7 * aDrop.z;
-	vec3 speed = vec3(out_.x, 1.0 + 1.5 * aDrop.z, out_.y) * (0.5 + 1.25 * sqrt(spray));
+	// Of a hard hit a part goes up as torn veils that fall apart; the rest flies as drops.
+	float mist = step(0.62, fract(aDrop.x * 7.3)) * smoothstep(0.25, 0.7, spray);
+	vec3 speed = vec3(out_.x, (1.0 + 1.5 * aDrop.z) * mix(1.0, 0.62, mist), out_.y) * (0.5 + 1.25 * sqrt(spray));
 	vec3 at = vec3(aRing.x, uLevel, aRing.y) + vec3(out_.x, 0.0, out_.y) * 0.1;
 	at += speed * age - vec3(0.0, 4.905 * age * age, 0.0);
 	vec3 now = speed - vec3(0.0, 9.81 * age, 0.0);
 	float away = distance(at, cameraPosition);
 	float pixel = away * 2.0 / (projectionMatrix[1][1] * uHigh);
 	float size = (0.0022 + 0.007 * aDrop.y * aDrop.y * aDrop.z) * (0.6 + 0.5 * spray);
+	size = mix(size, 0.016 + 0.03 * aDrop.y + 0.06 * age, mist);
 	float wide = max(size, pixel * 0.55);
 	vShow = min(size * size / (wide * wide) * 1.4, 1.0) * step(0.0, age) * step(uLevel - 0.01, at.y) * step(aDrop.z * 0.98, spray * 1.6 + 0.12);
+	vShow *= mix(1.0, 0.34 * smoothstep(0.55, 0.08, age), mist);
+	vTorn = vec2(mist, aDrop.x * 57.0 + aDrop.y * 31.0);
 	vec3 along = normalize(now + vec3(0.0, 0.001, 0.0));
 	vec3 across = normalize(cross(along, at - cameraPosition));
 	// Drawn out by its speed, as an eye or a shutter sees it.
-	at += across * position.x * wide + along * position.z * (wide + length(now) * 0.006);
+	at += across * position.x * wide + along * position.z * (wide + length(now) * mix(0.007, 0.035, mist));
 	vSide = position.xz;
 	gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
 	if (vShow <= 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -107,10 +131,15 @@ const DROP_FRAGMENT = /* glsl */ `
 uniform vec3 uLand, uFill;
 varying vec2 vSide;
 varying float vShow;
+varying vec2 vTorn;
+${GRAIN}
 void main() {
 	float show = vShow * smoothstep(1.0, 0.3, length(vSide));
+	// Threads along the way it flies, never a round ball.
+	float threads = grain(vec2(vSide.x * 5.0 + vTorn.y, vSide.y * 1.6 + vTorn.y * 0.37));
+	show *= mix(1.0, smoothstep(0.35, 0.8, threads), vTorn.x);
 	if (show < 0.004) discard;
-	gl_FragColor = vec4(uLand * 0.75 + uFill * 0.5, show * 0.8);
+	gl_FragColor = vec4(uLand * 0.85 + uFill * 0.12, show * 0.8);
 }`;
 
 const quad = () =>
@@ -195,8 +224,8 @@ export class Spray {
 			if (age > LIFE) break;
 			const [x, z] = [at[k + 1]!, at[k + 2]!];
 			if (Math.hypot(x - ex, z - ez) > FAR) continue;
-			this.put(rings, RINGS, x, z, age, at[k + 3]!, 0);
 			const spray = at[k + 4]!;
+			this.put(rings, RINGS, x, z, age, at[k + 3]!, spray);
 			if (spray <= 0.03 || age > 1.3 || drops.n + DROPS > THROWS * DROPS) continue;
 			for (let d = 0; d < DROPS; d++) this.put(drops, THROWS * DROPS, x, z, age, spray, at[k + 5]!);
 		}

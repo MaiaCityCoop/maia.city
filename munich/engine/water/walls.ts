@@ -9,9 +9,11 @@ const PACE = 1.5;
 /** Below this many metres of inland run per metre of rise a bank is a wall. */
 const UPRIGHT = 0.08;
 
+/** Says no where somebody else draws the water and its banks. */
+type Drawn = (x: number, z: number) => boolean;
 type Mark = { x: number; z: number; top: number; foot: number; wet: number; along: number };
 
-export function wallsOf(sheet: Sheet): BufferGeometry {
+export function wallsOf(sheet: Sheet, drawn?: Drawn): BufferGeometry {
 	const at: number[] = [];
 	const stone: number[] = [];
 	const faces: number[] = [];
@@ -31,7 +33,7 @@ export function wallsOf(sheet: Sheet): BufferGeometry {
 			const steps = Math.max(Math.ceil(long / PACE), 1);
 			for (let s = 0; s <= steps; s++) {
 				const t = s / steps;
-				const mark = markAt(sheet, ax + dx * t, az + dz * t, -dz / long, dx / long);
+				const mark = markAt(sheet, ax + dx * t, az + dz * t, -dz / long, dx / long, drawn);
 				if (!mark) {
 					last = null;
 					continue;
@@ -52,7 +54,7 @@ export function wallsOf(sheet: Sheet): BufferGeometry {
 	return g;
 }
 
-function markAt(sheet: Sheet, x: number, z: number, nx: number, nz: number) {
+function markAt(sheet: Sheet, x: number, z: number, nx: number, nz: number, drawn?: Drawn) {
 	const { here } = sheet;
 	// The water lies on one side of the outline only.
 	const left = sheet.read(x + nx * 0.8, z + nz * 0.8) ? here.edge : -12;
@@ -60,6 +62,7 @@ function markAt(sheet: Sheet, x: number, z: number, nx: number, nz: number) {
 	const side = left > right ? 1 : -1;
 	const [ix, iz] = [x + nx * 0.8 * side, z + nz * 0.8 * side];
 	if (!sheet.read(ix, iz) || here.edge < 0.2 || sheet.bankOf(ix, iz) > UPRIGHT) return null;
+	if (drawn && !drawn(ix, iz)) return null;
 	const wet = here.level;
 	const foot = Math.min(wet + here.bed, wet) - 0.6;
 	const top = sheet.height(x - nx * 0.15 * side, z - nz * 0.15 * side);
@@ -86,7 +89,7 @@ const COLOUR = /* glsl */ `
 	float tone = cityHash(vec2(part, 3.0));
 	float grain = cityNoise(wall * 9.0) * 0.5 + cityNoise(wall * 31.0) * 0.5;
 	float blotch = cityNoise(wall * vec2(0.45, 0.8) + tone * 9.0) * 0.6 + cityNoise(wall * 1.9) * 0.4;
-	diffuseColor.rgb = mix(vec3(0.225, 0.215, 0.185), vec3(0.33, 0.315, 0.275), tone * 0.5 + blotch * 0.5);
+	diffuseColor.rgb = mix(vec3(0.37, 0.345, 0.285), vec3(0.52, 0.49, 0.415), tone * 0.5 + blotch * 0.5);
 	diffuseColor.rgb *= 0.84 + 0.3 * grain;
 	float close = smoothstep(0.045, 0.012, wallPixel);
 	float board = abs(fract(wall.y / 0.19 + 0.02 * cityNoise(vec2(wall.x * 0.8, 1.0))) - 0.5);
@@ -94,18 +97,18 @@ const COLOUR = /* glsl */ `
 	diffuseColor.rgb *= 1.0 - 0.6 * close * smoothstep(0.4972, 0.4988, abs(fract(length_) - 0.5));
 	float under = vStone.z - wall.y;
 	float cap = smoothstep(0.24, 0.225, under);
-	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.37, 0.355, 0.315) * (0.8 + 0.35 * grain), cap);
+	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.53, 0.46) * (0.8 + 0.35 * grain), cap);
 	diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.03, 0.0, abs(under - 0.245)) * smoothstep(0.06, 0.01, wallPixel);
 	// Rain draws dark streaks from the top; the river leaves a green and black line at its height.
 	float streak = cityNoise(vec2(wall.x * 2.3, wall.y * 0.18)) * cityNoise(vec2(wall.x * 0.31, 7.0));
 	diffuseColor.rgb *= 1.0 - 0.5 * streak * smoothstep(0.0, 1.6, wall.y);
 	float line = wall.y + (cityNoise(vec2(wall.x * 1.7, 3.0)) - 0.5) * 0.3 + (grain - 0.5) * 0.12;
-	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.088, 0.052) * (0.7 + 0.6 * grain), smoothstep(0.55, 0.12, line) * 0.8);
+	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.125, 0.07) * (0.7 + 0.6 * grain), smoothstep(0.5, 0.08, line) * 0.66);
 	float moss = smoothstep(0.62, 0.78, cityNoise(wall * vec2(0.7, 1.1) + 20.0) * 0.7 + grain * 0.3);
 	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.125, 0.045), moss * 0.55);
 	float wallWet = smoothstep(0.22, 0.05, line);`;
 
-export function buildWalls(sheet: Sheet): Mesh {
+export function buildWalls(sheet: Sheet, drawn?: Drawn): Mesh {
 	const material = weathered(new MeshStandardMaterial({ roughness: 0.9 }), {
 		soak: 0.3,
 		head: 'varying vec3 vStone;',
@@ -122,7 +125,7 @@ export function buildWalls(sheet: Sheet): Mesh {
 			)
 			.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = aStone;');
 	};
-	const mesh = new Mesh(wallsOf(sheet), material);
+	const mesh = new Mesh(wallsOf(sheet, drawn), material);
 	mesh.name = 'walls of the water';
 	mesh.receiveShadow = true;
 	return mesh;

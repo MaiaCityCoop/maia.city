@@ -10,10 +10,17 @@ import { mkdirSync } from 'node:fs';
 import { openStage } from './browser';
 import type { Layer, Season, Weather } from './types';
 
+/** The middle of the Kleinhesseloher See, metres east and south. */
+const LAKE = [1537, -2448] as const;
 const ALL = 'map,blocks,trees,facades,weather,traffic,people,rooms';
 const [out = '.', wide = '1280', ...looks] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
-const stage = await openStage(Number(wide));
+/** The lake is worth building only for whoever stands near it or looks from high above. */
+const sees = (look: string): boolean => {
+	const [x = 0, z = 0, zoom = 0.5] = (look.split(':')[1] ?? '').split(',').map(Number);
+	return zoom > 0.4 || Math.hypot(x - LAKE[0], z - LAKE[1]) < 1600;
+};
+const stage = await openStage(Number(wide), { lake: looks.some(sees) });
 for (const item of looks) {
 	const [name, at, hour, season, weather, layers, second] = item.split(':');
 	const [x = 0, z = 0, zoom = 0.5, yaw = 0, tilt = 0] = (at ?? '').split(',').map(Number);

@@ -7,7 +7,7 @@ import { type Arch, OVER, roofAt, roofOver } from './roof';
 import { type Side, sideOf, type Way, WAYS } from './side';
 import { type Block, BLOCKS, FLOOR, LINKS } from './site';
 import { stalls } from './stalls';
-import { panes, plastered, sheets, painted } from './skins';
+import { panes, built, sheets, painted } from './skins';
 
 type Clays = { metal: Mould; wall: Mould; white: Mould; pane: Mould };
 
@@ -244,7 +244,7 @@ export class House {
 		links(c);
 		balustrade(c.white, BLOCKS[0]!);
 		stalls(c);
-		this.skins = [sheets(), plastered(0xe8d09a), painted(0xe9e6dd, 0.55), panes()];
+		this.skins = [sheets(), built('plaster', 0xe8d09a), painted(0xe9e6dd, 0.55), panes()];
 		[c.metal, c.wall, c.white, c.pane].forEach((clay, i) => {
 			const mesh = new Mesh(clay.geometry(), this.skins[i]);
 			mesh.castShadow = i < 2;

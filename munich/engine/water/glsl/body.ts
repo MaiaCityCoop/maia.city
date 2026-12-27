@@ -64,8 +64,13 @@ void waterKind(float still, float stony, out vec3 swallow, out vec3 own, out flo
 
 /** The bank above the water: turf, gravel or cut stone, dark where the water licks it. */
 vec3 bankAt(vec2 at, float high, float stony, float steep, vec2 gx, vec2 gy, out vec2 lean) {
-	vec3 stones = stonesAt(at, gx, gy, lean) * 1.08;
+	vec3 stones = stonesAt(at, gx, gy, lean) * vec3(1.1, 1.06, 0.98);
 	float patchy = cityNoise(at * 0.8) * 0.6 + cityNoise(at * 3.7) * 0.4;
+	// A flood sorts what it carries: sand and silt settle in long tongues between the stones.
+	float sand = smoothstep(0.56, 0.7, cityNoise(at * RUNS * vec2(0.05, 0.19) + 11.0) * 0.72 + patchy * 0.28);
+	float bare = sand * smoothstep(0.75, 0.35, dot(stones, vec3(0.8)) + 0.2 * cityNoise(at * 9.0));
+	stones = mix(stones, vec3(0.345, 0.31, 0.245) * (0.86 + 0.28 * cityNoise(at * 31.0)), bare * 0.85);
+	lean *= 1.0 - 0.8 * bare;
 	vec3 turf = mix(vec3(0.075, 0.098, 0.03), vec3(0.13, 0.135, 0.052), patchy);
 	turf *= 0.72 + 0.56 * cityNoise(at * 23.0);
 	vec3 earth = vec3(0.13, 0.1, 0.066) * (0.75 + 0.5 * patchy);
@@ -90,7 +95,7 @@ vec3 waterColour() {
 	vec2 gx = dFdx(at), gy = dFdy(at);
 	float pixel = max(length(gx), length(gy));
 	vec4 bed = bedAt(vTile.x, vLocal);
-	if (bed.z < -1.0) discard;
+	if (bed.z < -0.07) discard;
 	vec4 flow = flowAt(vTile.x, vLocal);
 	float still = stillness(bed.w);
 	// The mean slope of whatever is on top, water or bank, from its neighbours half a metre away.
@@ -171,7 +176,7 @@ vec3 waterColour() {
 	waterFlat = isWater * (1.0 - dull);
 	waterRough = mix(waterRough, mix(clamp(sqrt(0.003 + skin.lost * 1.6), 0.055, 0.42), mix(0.75, 0.3, ice), dull), isWater);
 	up = normalize(mix(up, vec3(0.0, 1.0, 0.0), ice * 0.93));
-	waterUp = normalize(mix(bankUp, up, isWater));
+	waterUp = normalize(mix(bankUp, upright(up, toEye), isWater));
 	return mix(bank * (1.0 - 0.3 * damp), seen, isWater);
 }
 `;

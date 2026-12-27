@@ -9,7 +9,7 @@ import { type Item, Lot } from './lots';
 import { Mould, type V2, type V3 } from './mould';
 import { half, inside, place, room, SERVED, SETS, TABLE } from './plan';
 import { TERRACE } from './site';
-import { cloth, lozenges, painted, timber } from './skins';
+import { built, cloth, lozenges, painted } from './skins';
 
 /** Four metres square on a mast of 3.1 m; every panel sags a little between its ribs. */
 export function umbrella(): { roof: Mould; mast: Mould } {
@@ -235,7 +235,7 @@ export class Cover {
 	constructor() {
 		const [sun, fold, seat, set] = [umbrella(), folded(), chair(), served()];
 		const [woven, frame] = [cloth(), painted(0xffffff, 0.5)];
-		const [wood, linen] = [timber(0x9a6a3c, 0.5), painted(0xe8e2d3, 0.9)];
+		const [wood, linen] = [built('oak', 0x9a6a3c, 0.5), painted(0xe8e2d3, 0.9)];
 		const places = canopies();
 		const plain = places.map(({ tint: _, ...rest }) => rest);
 		const { out, stacked } = chairs();

@@ -32,7 +32,7 @@ bool meets(vec3 from, vec3 way, float turn, out vec2 uv, out float away) {
 	float cut = 1.0;
 	if (d.x > 1e-6) cut = min(cut, (1.0 - a.x) / d.x); else if (d.x < -1e-6) cut = min(cut, -a.x / d.x);
 	if (d.y > 1e-6) cut = min(cut, (1.0 - a.y) / d.y); else if (d.y < -1e-6) cut = min(cut, -a.y / d.y);
-	float last = 0.0, hit = -1.0;
+	float last = 0.0, hit = -1.0, maybe = -1.0, least = 0.35;
 	bool before = true;
 	for (int i = 1; i <= STEPS; i++) {
 		float t = (float(i) - 1.0 + turn) / float(STEPS);
@@ -48,12 +48,17 @@ bool meets(vec3 from, vec3 way, float turn, out vec2 uv, out float away) {
 			}
 			// It meets what it reaches; behind a nearer leaf it only passes, and goes on.
 			float there = 1.0 / mix(nearA, nearB, to_);
-			if (there - farAt(mix(a, b, to_)) < 0.4 + there * 0.03) { hit = to_; break; }
+			float past = there - farAt(mix(a, b, to_));
+			if (past < 0.4 + there * 0.03) { hit = to_; break; }
+			// Between trunks it slips through, and what stands behind them is hidden from the eye.
+			// More of the same wood is a far better guess than the bright sky.
+			if (past < least * there) { least = past / there; maybe = to_; }
 		}
 		before = !behind;
 		last = t;
 	}
 	away = reach;
+	if (hit < 0.0) hit = maybe;
 	if (hit < 0.0) {
 		// Nothing in the way: the ray ends in the sky, if the picture shows it there.
 		uv = onScreen(way * 4000.0);
@@ -119,6 +124,7 @@ void main() {
 	vec2 slope = falls + skin.slope;
 	vec3 up = normalize(vec3(-slope.x, 1.0, -slope.y));
 	vec3 toEye = -normalize(way);
+	up = upright(up, toEye);
 	float rough = clamp(sqrt(0.003 + skin.lost * 1.6), 0.055, 0.42);
 	float facing = clamp(dot(up, toEye), 0.0, 1.0);
 	float most = 1.0 - 1.5 * rough;
@@ -126,7 +132,7 @@ void main() {
 	shine *= smoothstep(0.0, 0.03, deep) * (1.0 - skin.foam * (0.62 + 0.38 * skin.bubbles)) * (1.0 - 0.9 * uWet) * (1.0 - uIce);
 	if (shine < 0.004) return;
 	// The picture knows one ray a pixel; waves that turn it too far would tear it into dots.
-	vec3 mirrored = reflect(-toEye, normalize(vec3(-slope.x * 0.65, 1.0, -slope.y * 0.65)));
+	vec3 mirrored = reflect(-toEye, upright(normalize(vec3(-slope.x * 0.65, 1.0, -slope.y * 0.65)), toEye));
 	// A ray thrown down meets the next wave and goes up from there.
 	vec3 sent = normalize(vec3(mirrored.x, max(mirrored.y, 0.015), mirrored.z));
 	vec3 out_ = transpose(mat3(uEye)) * sent;

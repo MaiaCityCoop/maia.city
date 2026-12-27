@@ -30,9 +30,8 @@ export const stage = {
 		city.show(layers);
 		city.set(world, world.hour);
 		city.stand(place(view, city.height, city.walls));
-		// A few frames, so what builds up over time has settled.
-		for (let i = 6; i > 0; i--) city.draw(seconds - i / 30, 1 / 30);
-		return city.draw(seconds, 1 / 30);
+		// One frame, a clean cut as in a film: nothing in the picture leans on the frame before it.
+		return city.draw(seconds, 0);
 	}
 };
 (globalThis as unknown as { stage: typeof stage }).stage = stage;

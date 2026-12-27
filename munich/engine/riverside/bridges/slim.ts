@@ -1,11 +1,12 @@
 // The slender ones: the Kabelsteg's two shallow concrete arches, the footbridge along the weir,
 // the Mariannenbrücke, and the beams that lead onto the museum's island and over the Praterwehr.
-// How many supports the beams have is assumed; their ends and widths are the map's.
+// The Boschbrücke's spans are counted in a photograph, the supports of the other beams are assumed;
+// ends and widths are the map's.
 import type { Clay, V2, V3 } from '../../landmarks/kit/clay';
 import { box, cornice, lathe, moulding, rectangle } from '../../landmarks/kit/shapes';
 import { dim, type Skin, skin } from '../../landmarks/kit/skins';
 import type { Section, Strip } from '../tops';
-import { edges, IRON, LEDGE, lamp, railings, soaked, STEEL } from './rail';
+import { edges, IRON, LEDGE, lamp, railings, soaked, STEEL, ZINC } from './rail';
 import { type Arch, bothSides, cutwater, span } from './span';
 import {
 	arch,
@@ -165,9 +166,9 @@ function haunched(
 	c: Clay,
 	site: Site,
 	spans: readonly (readonly [number, number])[],
-	{ thick, rise, stone }: { thick: number; rise: number; stone: Skin }
+	{ thick, rise, stone, bend }: { thick: number; rise: number; stone: Skin; bend?: number }
 ): Arch[] {
-	const arches = spans.map((s) => arch(site, s, { thick, rise, feet: 0.8 }));
+	const arches = spans.map((s) => ({ ...arch(site, s, { thick, rise, feet: 0.8 }), bend }));
 	const body = bodyOf(site, { arches, stone, vault: CONCRETE, lip: 0.24 });
 	span(c, body);
 	edges(c, body, LEDGE(0.3, 0.3), stone);
@@ -186,19 +187,24 @@ function haunched(
 const between = (spans: readonly (readonly [number, number])[]): Pier[] =>
 	spans.slice(1).map(([to], i) => ({ from: spans[i]![1], to }));
 
+/** Three spans on two slim piers, counted in a photograph of the museum's river front. */
 const BOSCH = [
-	[0.9, 23.2],
-	[25.2, 47.5]
+	[0.4, 15.7],
+	[16.6, 31.8],
+	[32.7, 48]
 ] as const;
 export const bosch: Bridge = {
 	name: 'Boschbrücke',
 	over: 7,
 	section: street(4.25, 2.9),
-	lamps: { at: every(48.4, 2), off: 4.1, kind: 'globe' },
+	lamps: { at: [0.8, 16.15, 32.25, 47.6], off: 4.1, kind: 'globe', sides: [-1] },
 	piers: between(BOSCH),
 	build(c, site) {
-		haunched(c, site, BOSCH, { thick: 0.95, rise: 1.5, stone: CONCRETE });
-		railings(c, bodyOf(site, { arches: [], stone: IRON }), { high: 1.05, posts: 2, bars: 0.12 });
+		haunched(c, site, BOSCH, { thick: 0.6, rise: 0.9, stone: CONCRETE, bend: 0.22 });
+		railings(c, bodyOf(site, { arches: [], stone: STEEL }), {
+			...{ high: 1.05, posts: 2, bars: 0.14 },
+			skin: ZINC
+		});
 	}
 };
 const ZENNECK = [
