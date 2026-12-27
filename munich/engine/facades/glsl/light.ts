@@ -56,10 +56,26 @@ if (dot(fLean, fLean) > 0.0) {
 }
 `;
 
+/** The picture puts the warm light of sunny walls where the sky is hidden (render/compose.ts). In a
+ * way through a house all sky is, and its light is worked out here: alpha says to leave it alone. */
+export const SHARE = 'gl_FragColor.a = mix(gl_FragColor.a, 1.0, fInside);';
+
 /** Runs once the light is known: shade under ledges, and the street and sky in the panes. */
 export const LIGHT = /* glsl */ `
 reflectedLight.directDiffuse *= fSun;
 reflectedLight.directSpecular *= fSun;
+if (fInside > 0.0) {
+	// Under a house there is neither blue above nor brown below: the day that falls in at both ends
+	// goes from wall to wall, and floor, foot and vault get alike of it.
+	const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+	#ifdef USE_ENVMAP
+		float day = dot(getIBLIrradiance(normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), LUMA);
+	#else
+		float day = dot(irradiance, LUMA);
+	#endif
+	vec3 even = BRDF_Lambert(material.diffuseColor) * day * 0.72;
+	reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, even, fInside);
+}
 reflectedLight.indirectDiffuse *= fSky;
 reflectedLight.indirectSpecular *= fSky;
 if (fGlass > 0.001) {

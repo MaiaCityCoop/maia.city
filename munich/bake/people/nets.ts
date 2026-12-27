@@ -6,8 +6,8 @@ import { thinned } from './thin';
 
 /** Triangles of half a head, of an arm with its hand, of a leg with its foot, at every grade. */
 export const COUNTS: Record<SkinName, readonly number[]> = {
-	head: [1310, 330, 86],
-	arm: [740, 160, 30],
+	head: [1310, 330, 92],
+	arm: [690, 150, 30],
 	leg: [900, 200, 36]
 };
 /** The middle of the mouth and the tip of the nose of the mean head. */

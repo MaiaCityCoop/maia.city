@@ -73,7 +73,8 @@ export function backDoorAt(
 	from: number,
 	open: readonly (readonly [number, number])[]
 ): number | null {
-	if (!HOMES.has(h.style) || f.facing === 'joined' || f.cover >= 1) return null;
+	// A front with shops, or one that looks to a street as well, has its house's own door already.
+	if (!HOMES.has(h.style) || f.facing !== 'yard' || f.cover >= 1) return null;
 	if (f.grid.columns < 2 || s.length <= 4) return null;
 	// A yard's ground floor has a window in every column.
 	const windows = f.grid.first > 0 ? 0 : f.grid.columns;

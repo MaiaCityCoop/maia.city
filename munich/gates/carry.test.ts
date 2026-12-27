@@ -14,6 +14,7 @@ import {
 } from 'three';
 import { carry, FULL, LIGHT, lighten } from '../engine/render/carry';
 import { settle } from '../engine/render/once';
+import { signs } from '../engine/facades/goods/atlas';
 import { slim } from '../engine/render/slim';
 import { lighter } from '../ui/stay/picked';
 import { onTrial, tried } from '../ui/stay/trial';
@@ -97,6 +98,61 @@ test('a sheet of signs is halved once; live boards and shop windows stay as they
 	expect(signs.version).toBe(2);
 	expect([board.image.width, shops.image.width]).toEqual([1024, 2048]);
 	expect([board.version, shops.version]).toEqual([1, 1]);
+});
+
+test('the shop windows are drawn half as large on a phone, and a name is as wide as before', () => {
+	const page = globalThis as { document?: unknown };
+	const before = page.document;
+	const nothing = () => new Proxy({}, { get: () => () => ({ width: 100, addColorStop() {} }) });
+	const greys: number[][] = [];
+	const pen = () => {
+		// How much larger or smaller the pen draws, and what it goes back to.
+		const by = [1];
+		const does: Record<string, (...how: number[]) => void> = {
+			save: () => void by.push(by.at(-1)!),
+			restore: () => void by.pop(),
+			scale: (times) => void by.push(by.pop()! * times!),
+			fillRect: (...box) => {
+				if (box[2] === 4 && box[3] === 4) greys.push(box.map((v) => v * by.at(-1)!));
+			}
+		};
+		return new Proxy({} as Record<string, unknown>, {
+			get: (kept, name: string) =>
+				does[name] ?? kept[name] ?? (nothing() as Record<string, unknown>)[name],
+			set: (kept, name: string, value) => {
+				kept[name] = value;
+				return true;
+			}
+		});
+	};
+	const sizes: number[] = [];
+	page.document = {
+		createElement: () => {
+			const own = pen();
+			return { width: 0, height: 0, getContext: () => own };
+		}
+	};
+	try {
+		for (const light of [false, true]) {
+			lighten(light);
+			greys.length = 0;
+			const { width } = signs().image as HTMLCanvasElement;
+			sizes.push(width);
+			// The pixel the shader reads for each name, as nameWide in goods/atlas.ts counts it.
+			for (const [i, [x, y, wide, high]] of greys.entries()) {
+				const [column, row] = [i % 4, Math.floor(i / 4)];
+				const at = [column * 512 + 1, 2046 - row * 64].map((v) => Math.floor((v * width) / 2048));
+				const down = width - 1 - at[1]!;
+				expect([i, at[0]! >= x!, at[0]! < x! + wide!]).toEqual([i, true, true]);
+				expect([i, down >= y!, down < y! + high!]).toEqual([i, true, true]);
+			}
+			expect(greys.length).toBeGreaterThan(20);
+		}
+	} finally {
+		lighten(false);
+		page.document = before;
+	}
+	expect(sizes).toEqual([2048, 1024]);
 });
 
 test('on a phone a shape that stands still tells its directions in four bytes', () => {

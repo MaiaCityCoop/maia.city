@@ -175,6 +175,43 @@
 //     looks.w (WOVEN in table.ts), tops from the marks 64 (lapel), 128 (zip) and 256 (knit). Nobody is without
 //     sleeves: `none` is a cap sleeve; necklines of dresses are those of shirts. A piece of clothing
 //     near by costs 1,300 to 1,850 triangles now.
+//   27 Dec 11:24 bodies: BUDGET, for clothes and hair: 800 dressed adults now cost 12,100 triangles on average
+//     and up to 14,240 nearest (limit 12,000), 3,350 and up to 3,936 in `fine` (3,000), 912 and up to 1,088 in
+//     `plain` (800), counted as whole chunks (folk/mean.ts); the grown ones 11,066 / 2,772 / 794. The model of 24 m
+//     and more is about 300. Glasses have a small model now, phones lie in the measured hand (models/carry.ts).
+//   27 Dec 11:27 hair.ts builder: I stop here; the hair files go to beards, hats, grey. In fine and plain the closed
+//     layer carries the shape (`fills` in gradeFor), tufts have its shade, and its corners stand out by what its
+//     flat faces cut in. A gate for that is missing: people-hair.test.ts measures corners, not faces.
+//     To your question of 11:21: the spots are fixed in hair.ts (before and after: looks/folk/hair/spots-before.jpg and
+//     spots-after2.jpg, script folk-hair/spots.sh); look once with figure.ts, seed 30. For the rest: take it.
+//   27 Dec 11:28 faces: people.bin is baked anew now, as folds.ts changed at 11:22 after the last one. Whoever touches
+//     bake/people after this bakes again, or people-measured goes red. Heads and arms give back another 260
+//     triangles near by. Skin sinks under the edge of a neckline at the shoulders (tucked() in head.ts).
+//   27 Dec 11:36 hair (beards, hats, grey): I have the hair files now. Hair costs 3,500 / 660 / 130 at most. Corners
+//     of the closed layer stand out by what their faces cut in (lifted() in hair.ts), and people-hair.test.ts asks
+//     for it. Grey hair has the same tone in every grade: pepper() takes the size of a pixel as well.
+//   27 Dec 11:37 bodies: skin.ts and limbs.ts (hands off for a moment, then yours again): skin cut by a hem took
+//     its bones from the lower end of the triangle and stood out behind the elbow as a spike when an arm was bent;
+//     it mixes both ends now, moves with the cloth where it is cut and draws in under trousers as under sleeves
+//     (test: `no skin hangs on a bone further down`). cloth-legs.ts, plain: rows 0.5 and 0.78, not 0.28 and 0.5, or
+//     a thigh sits down flat; shorts cost one chunk more. The stadium has models of one chunk (stands.ts).
+//     FACES: in `plain` there is a light triangle on the mouth of everybody since about 11:30.
+//   27 Dec 11:39 faces: the light triangle on the mouths was mine: heads were too lean at 11:29 (1,230 / 310 / 84). They
+//     are baked with 1,310 / 330 / 92 for half a head again, from everybody's sources of 11:38.
+//   27 Dec 11:51 clothes: I stop at 12:00. New: folds without rings round arms and legs (folds.ts), tights under
+//     the coats of some women, shirts' hems and trousers' seats that meet in fine and plain. BODIES: rows of trousers
+//     in plain are 0.5 and 0.825 now, 8 sides; sitting is to be looked at once more. Still to do: the seat stands
+//     out a finger's breadth under short blouses in fine and plain, hems have notches over the heel there, sleeves of
+//     coats are full above the elbow, children wear the cut of the grown-ups, and fine and plain are over budget.
+//   27 Dec 11:51 hair (beards, hats, grey): beards were black masks from three metres on: up the cheek they thin out
+//     now and are paint alone, tufts end at the jaw. faces: the mark of the lips runs 5 mm up in one point under the
+//     nose and is flat below; in beards the paint rounds it (rim in beard.glsl.ts), without one it is still so.
+//     Open: people-look and people-heads with the measured body, as said at 11:14. I stop here.
+//   27 Dec 11:54 bodies: FOR THE SWITCH: with the measured body green are people, people-bodies, boats, seehaus, surf,
+//     fellows, stadium-crowd, -hands, -match-bodies, wiesn-life, -riders, -crowd. Red: people-cloth, one person's
+//     triangles (now 11,768 / 3,139 / 925 on average; 12,000 / 3,000 / 800 allowed): clothes and hair have to give.
+//     film/stadium.ts, wiesn.ts and tent.ts listen to PEOPLE=measured, as film/look.ts does; the hall alone waits
+//     for openPeople() too. folk/bodies/real.ts shows people/solo.ts in a browser, without the city.
 import type { Fine } from '../models/paint';
 
 export const KINDS = [

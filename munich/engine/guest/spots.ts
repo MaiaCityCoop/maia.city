@@ -80,7 +80,7 @@ function lift(city: City, from: At, time: number): Spot | null {
 	let [first, asked]: [Spot | null, number] = [null, 0];
 	for (const { place, yaw } of list) {
 		const stands = free(city, place.x, place.z, yaw);
-		if (!stands || !lifts.places.halts(car, 'saloon', stands).length) continue;
+		if (!stands || !lifts.places.atHand(car, 'saloon', stands)) continue;
 		// Beside a parked car the key would take that one.
 		if (city.town.yards.some((yard) => yard.parked(place.x, place.z, 2) >= 0)) continue;
 		if (lifts.comes(stands, time)) return stands;

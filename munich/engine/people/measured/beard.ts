@@ -34,7 +34,10 @@ type Place = { p: V3; n: V3; much: number; onLip: boolean };
 /** How densely that kind of beard grows at a place. */
 function manyAt(kind: Grown, [x, y, z]: V3): number {
 	const { jaw, lip } = beardAt(x, y, z);
-	return kind === 'lip' ? lip : Math.max(jaw * (kind === 'round' ? roundAt(x, y) : 1), lip);
+	// Tufts end where the jaw does: up the cheek single whiskers are paint, or they lie there like flakes.
+	const up = Math.min(Math.max((y - (kind === 'long' ? 1.575 : 1.562)) / 0.026, 0), 1);
+	const full = jaw * (Math.abs(x) > 0.03 ? 1 - up : 1);
+	return kind === 'lip' ? lip : Math.max(full * (kind === 'round' ? roundAt(x, y) : 1), lip);
 }
 
 /** Tufts strewn over the skin as densely as the beard grows there: the same ones every time. */

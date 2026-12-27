@@ -101,7 +101,7 @@ function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spe
 		whole: wholeBody(kind),
 		rows: withPit(rowsOf(cut, fine, spec), fine),
 		broad: (y) => Math.min(0.13 * soft(1.3, 1.4, y), Math.max((1.56 - y) / 0.95, 0)),
-		sides: close ? (gown ? 32 : 30) : fine ? (gown ? 20 : 16) : 9,
+		sides: close ? (gown ? 32 : 30) : fine ? (gown ? 18 : 14) : 8,
 		axis: (y) => [0, 0.004 + 0.018 * soft(1.4, 1.5, y)],
 		tilt: (y, front) => -spec.drop * soft(1.36, spec.neck, y) * scoop(front, gown ? 0.45 : 0.8),
 		ease: (y) =>

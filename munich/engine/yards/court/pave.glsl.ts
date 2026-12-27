@@ -120,11 +120,44 @@ YardFloor yardFloor(vec2 at, vec4 pave, vec4 own) {
 	return f;
 }
 
-/** Snow is trodden grey where one walks from the gateway to the doors, and stays white elsewhere. */
-void yardTrod(inout vec3 colour, inout float rough, float lying, float trodden) {
-	float steps = cityNoise(vCity.xz * 3.1) * 0.5 + cityNoise(vCity.xz * 9.0) * 0.5;
-	float trod = trodden * smoothstep(0.28, 0.55, steps + 0.25 * trodden);
-	colour = mix(colour, vec3(0.33, 0.32, 0.31) * (0.6 + 0.7 * steps), lying * trod * 0.8);
-	rough = mix(rough, 0.7, lying * trod);
+/** Soles in the snow, three crossing lots of them: how deep, and which way their rims lean. */
+vec3 yardSoles(vec2 at, float much, float px) {
+	vec3 found = vec3(0.0);
+	for (int k = 0; k < 3; k++) {
+		vec2 p = at * 2.7 + float(k) * 5.37, id = floor(p);
+		if (cityHash(id + float(k) * 19.0) > much) continue;
+		vec2 to = (fract(p) - 0.5 - 0.3 * (vec2(cityHash(id + 1.0), cityHash(id + 2.0)) - 0.5)) / 2.7;
+		float a = cityHash(id + 4.0 + float(k)) * 6.28;
+		mat2 turn = mat2(cos(a), -sin(a), sin(a), cos(a));
+		vec2 q = turn * to;
+		// Broad at the ball of the foot, narrow before the heel.
+		float wide = 0.05 - 0.014 * smoothstep(0.045, 0.0, abs(q.y + 0.035));
+		vec2 d = abs(q) / vec2(wide, 0.142);
+		float r = pow(d.x * d.x * d.x + d.y * d.y * d.y, 0.3333), soft = 0.16 + px * 14.0;
+		float in_ = smoothstep(1.0 + soft, 1.0 - soft, r);
+		float rim = smoothstep(0.55, 1.0, r) * smoothstep(1.5, 1.0, r);
+		found = vec3(max(found.x, in_), found.yz + normalize(to + 1e-5) * rim);
+	}
+	return found;
+}
+/** Snow is trodden where one walks from the gateway to the doors: packed grey, full of soles, down
+ * to the stones in places. Elsewhere it lies white, in soft waves, with a few steps across it. */
+void yardTrod(inout YardFloor f, inout vec3 colour, inout float rough, vec2 at, float lying, float trodden) {
+	if (lying < 0.02) return;
+	float px = max(length(fwidth(at)) * 0.7, 0.0005);
+	float broad = cityNoise(at * 1.3 + 4.0), fine = cityNoise(at * 8.0) * 0.6 + cityNoise(at * 23.0) * 0.4;
+	float much = smoothstep(0.12, 0.8, trodden + 0.55 * (broad - 0.5) * step(0.01, trodden));
+	vec3 sole = yardSoles(at, 0.05 + 0.85 * much, px) * smoothstep(0.05, 0.012, px);
+	vec3 packed_ = vec3(0.47, 0.47, 0.485) * (0.75 + 0.5 * fine);
+	vec3 snow = mix(colour, packed_, 0.85 * much * (0.6 + 0.4 * fine));
+	snow *= 1.0 - (0.16 + 0.2 * much) * sole.x;
+	float bare = smoothstep(0.7, 0.95, much * (0.55 + 0.35 * broad + 0.35 * fine) + 0.12 * sole.x * much);
+	snow = mix(snow, f.colour * 0.6, 0.8 * bare);
+	colour = mix(colour, snow, lying);
+	rough = mix(rough, mix(0.8, 0.45, bare), lying * much);
+	vec2 wave = vec2(cityNoise(at * 1.7 + 0.2) - cityNoise(at * 1.7 - vec2(0.2, 0.0)), cityNoise(at * 1.7 + 9.0) - cityNoise(at * 1.7 + vec2(9.0, 9.3)));
+	vec2 lumps = vec2(cityNoise(at * 13.0) - 0.5, cityNoise(at * 13.0 + 31.0) - 0.5) * smoothstep(0.03, 0.008, px);
+	f.lean = mix(f.lean, 0.25 * wave + (0.12 + 0.4 * much) * lumps + 0.42 * sole.yz, lying);
+	f.metal *= 1.0 - lying;
 }
 `;

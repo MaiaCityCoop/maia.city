@@ -40,6 +40,8 @@ export class Solids {
 	private readonly low: Float32Array;
 	private readonly high: Float32Array;
 	private readonly posts: Float32Array;
+	/** Metres within a block's walls from which on it stops whoever stands there. */
+	readonly loose: Float32Array;
 	/** 1 for what is not there now: a cafe's tables in winter. Blocks first, then posts. */
 	readonly gone: Uint8Array;
 
@@ -49,6 +51,7 @@ export class Solids {
 		this.gone = new Uint8Array(n + posts.length);
 		const edges: number[] = [];
 		this.blocks = n;
+		this.loose = new Float32Array(n);
 		this.from = new Int32Array(n + 1);
 		this.low = Float32Array.from(blocks, (b) => b.low);
 		this.high = Float32Array.from(blocks, (b) => b.high);
@@ -119,7 +122,7 @@ export class Solids {
 				continue;
 			}
 			if (this.low[i]! >= high || this.high[i]! <= low) continue;
-			if (this.wallOf(i, x, z, r)) take(out, r - wall.d, wall.nx, 0, wall.nz);
+			if (this.wallOf(i, x, z, r)) take(out, r - wall.d - this.loose[i]!, wall.nx, 0, wall.nz);
 		}
 		return out.depth > 0;
 	}

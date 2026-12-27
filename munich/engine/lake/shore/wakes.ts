@@ -35,6 +35,11 @@ export const wakes = {
 	uWakeWide: { value: new Float32Array(MOST) }
 };
 
+/** Tells of every boat and bird that moves on the water, however far from the viewer. */
+export function everyWake(tell: (wake: Wake) => void): void {
+	for (const wake of all) if (!wake.off) tell(wake);
+}
+
 const far = new Float32Array(MOST);
 
 /** Writes the nearest wakes into the uniforms. */

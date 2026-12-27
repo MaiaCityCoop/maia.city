@@ -13,7 +13,7 @@ type Row = readonly [y: number, wide: number, front: number, back: number];
 type HoldOf = (p: V3) => Hold;
 
 /** Six corners with one at either side, or four: both show their full width from ahead. */
-function ring([y, wide, front, back]: Row, hold: HoldOf, x = 0, sides = 6): Ring {
+export function ring([y, wide, front, back]: Row, hold: HoldOf, x = 0, sides = 6): Ring {
 	const [middle, deep] = [(back - front) / 2 + front, (back - front) / 2];
 	// Five have one of their corners at the chin.
 	const [turn, full] = sides === 6 ? [Math.PI / 6, 1.08] : [sides === 5 ? Math.PI : 0, 1];
@@ -55,7 +55,7 @@ const wider = (rows: Row[], by: number, hem?: Row): Row[] => {
 	return hem ? [hem, ...all.slice(1)] : all;
 };
 
-function rowsOf(cut: Cut, sex: Sex): Row[] {
+export function rowsOf(cut: Cut, sex: Sex): Row[] {
 	if (cut === 'dress')
 		return skirt([0.56, 0.278, -0.245, 0.232], [0.95, 0.197, -0.168, 0.16], 0.152);
 	if (cut === 'midi') return skirt([0.32, 0.29, -0.25, 0.24], [0.95, 0.2, -0.163, 0.156], 0.155);
@@ -81,9 +81,9 @@ export function smallTop(cut: Cut, sex: Sex, hem?: number): Shape {
 }
 
 /** One leg on the right side, as rows about its own middle; the left one is its mirror. */
-type Tube = readonly [y: number, x: number, wide: number, front: number, back: number];
-const mirror = (x: number, right: boolean) => (right ? x : -x);
-const tube = (rows: readonly Tube[], right: boolean, hold: HoldOf, sides = 4): Ring[] =>
+export type Tube = readonly [y: number, x: number, wide: number, front: number, back: number];
+export const mirror = (x: number, right: boolean) => (right ? x : -x);
+export const tube = (rows: readonly Tube[], right: boolean, hold: HoldOf, sides = 4): Ring[] =>
 	rows.map(([y, x, wide, front, back]) =>
 		ring([y, wide, front, back], hold, mirror(x, right), sides)
 	);
@@ -228,7 +228,7 @@ const CROWN: Ring[] = [
 const HAT_LOW: Partial<Record<Hair, number>> = { beanie: 1.63, cap: 1.66, sunhat: 1.69 };
 
 /** Hair round the head from `low` up, open over the face; `back` is how far it stands out behind. */
-function mane(s: Shape, low: number, back: number, wide: number, front: number): Shape {
+export function mane(s: Shape, low: number, back: number, wide: number, front: number): Shape {
 	const loose = low < 1.57;
 	return s.loft([
 		round(wide, -0.09, back, low, front, loose ? 0.06 : 0.5),

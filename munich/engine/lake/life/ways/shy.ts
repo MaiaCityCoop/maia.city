@@ -11,8 +11,8 @@ export type Comer = {
 	speed: number;
 };
 export const COMERS = 24;
-export const newComers = (): Comer[] =>
-	Array.from({ length: COMERS }, () => ({ x: 0, z: 0, reach: 0, speed: 0 }));
+export const newComers = (many = COMERS): Comer[] =>
+	Array.from({ length: many }, () => ({ x: 0, z: 0, reach: 0, speed: 0 }));
 
 /** What a bird remembers of having been disturbed. */
 export type Shove = {
@@ -38,9 +38,10 @@ function pushAt(x: number, z: number, comers: readonly Comer[], own: number): ty
 		if (c.reach <= 0) continue;
 		const dx = x - c.x;
 		const dz = z - c.z;
-		const far = Math.hypot(dx, dz);
 		const reach = c.reach + Math.min(c.speed, 4) * 0.9;
-		if (far > reach) continue;
+		const far2 = dx * dx + dz * dz;
+		if (far2 > reach * reach) continue;
+		const far = Math.sqrt(far2);
 		// Straight ahead of a boat each bird has its own side to go to.
 		const a = far > 0.05 ? Math.atan2(dz, dx) : own * 6.28;
 		const k = 1 - far / reach;

@@ -78,7 +78,7 @@ export const PARTS: Listed[] = [
 	{ name: 'viaduct at Candidplatz', layer: 'facades', build: buildGiesing, at: CANDID },
 	{ name: 'Theresienwiese', layer: 'facades', build: buildWiesn, at: [-1917, 645] },
 	{ name: 'Stadium on Grünwalder Straße', layer: 'facades', build: buildStadium, at: STADIUM },
-	{ name: 'stone tables by the Isar', layer: 'facades', build: buildTables, at: TABLES.at },
+	{ name: 'park furniture by the Isar', layer: 'facades', build: buildTables, at: TABLES.at },
 	{ name: 'sports ground on a roof', layer: 'facades', build: buildRoof, at: [-90, 470] },
 	{ name: 'Eisbach wave', layer: 'map', build: eisbachPart, at: WAVE.at },
 	{ name: 'Isar walk, north', layer: 'map', build: northGround },

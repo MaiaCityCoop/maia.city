@@ -70,7 +70,9 @@ try {
 		(m) => /GPU stall|404/.test(m.text()) || console.error('page:', m.text().slice(0, 1500))
 	);
 	tab.on('pageerror', (e) => console.error('page:', e.message));
-	await tab.goto(server.url.href);
+	// PEOPLE=measured or grown: which body they have, as in film/browser.ts.
+	const { PEOPLE } = process.env;
+	await tab.goto(server.url.href + (PEOPLE ? `?people=${PEOPLE}` : ''));
 	await tab.waitForFunction(() => 'solo' in globalThis);
 	const began = performance.now();
 	const took = () => `${((performance.now() - began) / 1000).toFixed(1)} s`;

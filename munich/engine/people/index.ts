@@ -94,10 +94,7 @@ export const buildPeople: Build = (kit) => {
 				mesh.geometry.dispose();
 				mesh.customDepthMaterial?.dispose();
 			}
-			pictures.dispose();
-			people.dispose();
-			poses.dispose();
-			uniforms.uLibrary!.value.dispose();
+			for (const kept of [pictures, people, poses, uniforms.uLibrary!.value]) kept.dispose();
 		}
 	};
 	return part;

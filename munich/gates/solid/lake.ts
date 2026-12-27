@@ -74,7 +74,9 @@ export function birds(): { faults: Fault[]; count: number } {
 		trace(plan, ground).map((track, i) => {
 			const member = plan.members[i]!;
 			// Half as long as its kind, half as wide as a third of that: bodies, not wings or tails.
-			const long = BIRDS[KINDS[member.kind as number]?.name ?? '']?.[0] ?? member.room;
+			// A cygnet is drawn at the size it has, half a swan (life/flocks.ts).
+			const long =
+				(BIRDS[KINDS[member.kind as number]?.name ?? '']?.[0] ?? member.room) * member.size;
 			return { track, name: `${plan.name} ${i + 1}`, half: long * 0.3, wide: long * 0.12 };
 		})
 	);

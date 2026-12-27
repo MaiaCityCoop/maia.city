@@ -67,7 +67,7 @@ export class River {
 				name,
 				keep(arrays[name]!, kept, most)
 			])
-		) as Told;
+		) as unknown as Told;
 	}
 
 	private index(c: number, r: number): number {

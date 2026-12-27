@@ -1,6 +1,6 @@
 // Where buses and trams lie on the ground, and where the next one still has room. Cars are not on
 // it: a bus meets them on the lanes it shares with them.
-import { trackAt } from '../../network/contacts';
+import { pathAt, trackAt } from '../../network/contacts';
 import type { Spot } from '../../network/paths';
 import type { Plan } from '../../network/plan';
 import { SIZE } from '../kinds';
@@ -20,6 +20,8 @@ export const MEET_RAILS = 2.46;
 const SIGHT = 80;
 /** Metres behind a bus at a stop in which others may wait for it. */
 const QUEUE = 60;
+/** So many cars behind it, this near, are a queue that a bus does not keep waiting for its clock. */
+const [MANY, CLOSE] = [3, 26];
 
 /** Metres in which a bus cannot stop any more, and the right to them: that beats any other. */
 export const firmOf = (v: number) => (v * v) / 8;
@@ -104,8 +106,26 @@ export class Room {
 		return false;
 	}
 
-	/** Whether another bus stands behind and waits for this one: close, or before the last junction. */
+	/** Whether a queue of cars stands behind a bus on a lane that it fills. */
+	private queued(i: number): boolean {
+		const { now, plan } = this;
+		const tail = now.s[i]! - LENGTH;
+		for (const c of plan.byBus[now.path[i]! - plan.busBase]!) {
+			if (c.t0 > now.s[i]!) break;
+			if (!c.same || c.path >= plan.rails || c.t1 < tail) continue;
+			const at = pathAt(c, Math.max(tail, c.t0));
+			let many = 0;
+			for (let k = now.last[c.path]!; k !== -1; k = now.ahead[k]!)
+				if (now.v[k]! < 0.4 && now.s[k]! > at - CLOSE && now.s[k]! < at + 0.5) many++;
+			if (many >= MANY) return true;
+		}
+		return false;
+	}
+
+	/** Whether others wait behind for this one: a queue of cars, or another bus, close or before the
+	 * last junction. */
 	pressed(i: number): boolean {
+		if (this.queued(i)) return true;
 		const { now, plan, ground } = this;
 		const path = now.path[i]!;
 		for (let back = 3; back < QUEUE; back += 4) {

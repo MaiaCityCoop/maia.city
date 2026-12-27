@@ -64,7 +64,7 @@ export const COLOUR = /* glsl */ `
 		diffuseColor.a = covered;
 	} else if (vPaint < 1.9985) {
 		skyHere = 1.0;
-		vec3 own = isBeard() ? beardHair(vTint, vRest) : pepper(vTint, vRest);
+		vec3 own = isBeard() ? beardHair(vTint, vRest) : pepper(vTint, vRest, personPx);
 		cloth = isTuft() ? lockPaint(own, vRest, personPx) : capPaint(vTint, vRest, personPx);
 		diffuseColor.a = covered;
 		known = gl_FrontFacing ? 0.5 : 0.85;

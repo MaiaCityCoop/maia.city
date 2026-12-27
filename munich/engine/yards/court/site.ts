@@ -19,6 +19,8 @@ export type Rect = {
 	tall: number;
 	/** Carried indoors for the winter. */
 	warm?: true;
+	/** What it is, where a gate wants to know. */
+	what?: 'carpet' | 'post';
 };
 /** A lamp of a yard: where it hangs, how high over the floor, and how strong. */
 export type LampAt = { x: number; y: number; z: number; over: number; power: number };
@@ -44,12 +46,16 @@ export const outOf = (
 	return [r.x + u * c + v * s, r.z - u * s + v * c];
 };
 
+/** Metres left to walk before a thing at a wall, and round one that stands in the open. */
+const [WALK, OPEN] = [1.2, 0.7] as const;
 const DRIVEN = /^(road|lane|gutter|paint|redlane|basin|pool|rim|river|pond|cycle|rail)$/;
 
 export class Site {
 	readonly solid = new Heap();
 	readonly leaves: Leaves;
 	readonly rects: Rect[] = [];
+	/** Places before doors that stay free, though one may walk there. */
+	readonly kept: Rect[] = [];
 	readonly lamps: LampAt[] = [];
 	/** Chairs at tables, for whoever sits down there (yards/life/guests.ts). */
 	readonly seats: Seat[] = [];
@@ -78,18 +84,36 @@ export class Site {
 		return a + Math.floor(this.next() * (b - a + 1));
 	}
 
+	/** Whether one can pass before a thing at a wall: nothing else within `far` metres of its front. */
+	passable(t: Rect, far: number = WALK): boolean {
+		const n = Math.ceil((t.hx * 2) / 0.4);
+		for (let i = 0; i <= n; i++)
+			for (const v of [0.3, 0.75, far]) {
+				const [x, z] = outOf(t, (i / n - 0.5) * 2 * t.hx, t.hz + v);
+				if (!isOpen(this.r, x, z) || this.stands(x, z)) return false;
+			}
+		return true;
+	}
+	/** Whether something stands at a place already. */
+	stands(x: number, z: number, room = 0): boolean {
+		const { rects, known } = this;
+		return (
+			rects.some((o) => within(o, x, z, room)) ||
+			known.sheds.some((o) => within(o, x, z, room)) ||
+			known.trees.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + room)
+		);
+	}
+
 	/** Whether a thing may stand there with `room` metres of air round it. */
 	free(t: Rect, room = 0.12): boolean {
-		const { r, known, rects } = this;
+		const { r, kept, rects } = this;
 		const [nu, nv] = [Math.ceil((t.hx * 2) / 0.35), Math.ceil((t.hz * 2) / 0.35)];
 		for (let i = 0; i <= nu; i++)
 			for (let j = 0; j <= nv; j++) {
 				const [x, z] = outOf(t, (i / nu - 0.5) * 2 * t.hx, (j / nv - 0.5) * 2 * t.hz);
 				if (!isOpen(r, x, z) || r.path[cellAt(r, x, z)] || DRIVEN.test(kindOf(r, x, z)))
 					return false;
-				if (rects.some((o) => within(o, x, z, room))) return false;
-				if (known.sheds.some((o) => within(o, x, z, room))) return false;
-				if (known.trees.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + room)) return false;
+				if (this.stands(x, z, room) || kept.some((o) => within(o, x, z))) return false;
 			}
 		return !rects.some((o) => within(t, o.x, o.z, room));
 	}
@@ -113,7 +137,8 @@ export class Site {
 		if (!walls.length) return null;
 		for (let k = 0; k < tries; k++) {
 			const w = walls[Math.floor(this.next() * walls.length)]!;
-			if (w.s.length < long + 0.4) continue;
+			// Shops and doors to a street have to be reached.
+			if (w.s.length < long + 0.4 || w.f.grid.shops) continue;
 			const u = long / 2 + 0.2 + this.next() * (w.s.length - long - 0.4);
 			if (w.open.some(([a, b]) => u + long / 2 > a - 0.4 && u - long / 2 < b + 0.4)) continue;
 			const out = deep / 2 + gap;
@@ -125,7 +150,7 @@ export class Site {
 			};
 			// The half-metre map is too coarse for the last hand's breadth at the wall itself.
 			const test = { ...t, x: t.x + w.n[0] * 0.3, z: t.z + w.n[1] * 0.3 };
-			if (this.free(test)) return { ...t, w };
+			if (this.free(test) && this.passable(t)) return { ...t, w };
 		}
 		return null;
 	}
@@ -140,7 +165,7 @@ export class Site {
 			if ((r.far[cellAt(r, x, z)] ?? 0) < clear) continue;
 			const turn = -this.mix.turn + (this.next() < 0.5 ? 0 : Math.PI / 2);
 			const t = { x, z, turn, hx: long / 2, hz: deep / 2, tall };
-			if (this.free(t, 0.35)) return t;
+			if (this.free(t, OPEN)) return t;
 		}
 		return null;
 	}

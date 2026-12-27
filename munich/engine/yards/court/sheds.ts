@@ -1,16 +1,20 @@
 // The larger things along the walls: the sheds the map already has, dressed for whoever stands
 // before them, a shelter for bicycles, and a workshop with its door open.
+import type { V3 } from '../../lake/seehaus/mould';
 import { SKIN } from './heap';
 import { put } from './kit';
-import { bicycle } from './wheels';
 import type { Rect, Site } from './site';
+import { drift } from './snow';
+import { bicycle } from './wheels';
 
-/** A baked shed is a plain box; this lays boards, a door and a roof over it. */
-export function dress(s: Site, t: Rect): void {
+/** Points of a shed in its own measure; its front looks to +v, away from the wall. */
+type At = (u: number, y: number, v: number) => V3;
+const PAINTS = [0x4d4335, 0x3f5a48, 0x6b2f26, 0x54606a] as const;
+
+/** The four walls: boards with their dark joints, or plaster that has seen some winters. */
+function walls(s: Site, t: Rect, p: At, garage: boolean): void {
 	const h = s.solid;
 	const [l, d, high] = [t.hx + 0.03, t.hz + 0.03, t.tall];
-	const p = (u: number, y: number, v: number) => s.over(t, u, y, v);
-	const garage = high > 2.5;
 	const boards = garage ? 0xb4ae9f : [0xa28b6e, 0x7e866c, 0xb49c78][s.some(0, 2)]!;
 	const corners = [
 		[-l, d],
@@ -20,55 +24,117 @@ export function dress(s: Site, t: Rect): void {
 	] as const;
 	corners.forEach(([u0, v0], i) => {
 		const [u1, v1] = corners[(i + 1) % 4]!;
-		const long = Math.hypot(u1 - u0, v1 - v0);
-		const n = garage ? 1 : Math.round(long / 0.14);
-		for (let k = 0; k < n; k++) {
+		const n = garage ? 1 : Math.round(Math.hypot(u1 - u0, v1 - v0) / 0.14);
+		const strip = (a: number, b: number, low: number, top: number, shades?: number[]) => {
 			const at = (q: number, y: number) => p(u0 + (u1 - u0) * q, y, v0 + (v1 - v0) * q);
+			h.quad(at(a / n, low), at(b / n, low), at(b / n, top), at(a / n, top), shades);
+		};
+		for (let k = 0; k < n; k++) {
 			h.of(garage ? SKIN.plaster : SKIN.wood, boards, garage ? 1 : 0.78 + 0.4 * s.next());
 			h.shift = [k * 0.31, k * 1.7];
-			h.quad(
-				at(k / n, -0.3),
-				at((k + 1) / n, -0.3),
-				at((k + 1) / n, high),
-				at(k / n, high),
-				[0.6, 0.6, 1, 1]
-			);
+			// Rain splashes the foot dark.
+			strip(k, k + 1, -0.3, 0.35, [0.45, 0.45, 0.85, 0.85]);
+			strip(k, k + 1, 0.35, high, [0.85, 0.85, 1, 1]);
 			if (garage) continue;
 			h.of(SKIN.matt, 0x15120e);
-			h.quad(
-				at((k + 0.95) / n, -0.3),
-				at((k + 1) / n, -0.3),
-				at((k + 1) / n, high),
-				at((k + 0.95) / n, high)
-			);
+			strip(k + 0.95, k + 1, -0.3, high);
 		}
 	});
 	h.shift = [0, 0];
-	h.of(garage ? SKIN.zinc : SKIN.zinc, 0x71777a).box(
-		p(0, high + 0.05, 0.08),
-		[l * 2 + 0.3, 0.07, d * 2 + 0.36],
+}
+
+/** One up-and-over door in its frame: ribbed sheet, a handle, a dark gap under it. */
+function garageDoor(s: Site, t: Rect, p: At, u: number, half: number, paint: number): void {
+	const h = s.solid;
+	const [d, high] = [t.hz + 0.03, 2.08];
+	h.of(SKIN.matt, 0x121212).box(p(u, high / 2, d + 0.005), [half * 2 + 0.06, high, 0.02], t.turn);
+	h.of(SKIN.paint, paint).box(
+		p(u, high / 2 + 0.02, d + 0.02),
+		[half * 2, high - 0.06, 0.05],
 		t.turn
 	);
-	// The side farther from the wall is the front.
-	const door = garage ? Math.min(l * 0.82, 1.25) : 0.45;
-	h.of(SKIN.paint, garage ? 0x6f7d78 : 0x4d4335);
-	h.box(p(0, high * 0.42, d + 0.02), [door * 2, high * 0.84, 0.05], t.turn);
-	h.of(SKIN.matt, 0x2a2622);
-	for (let k = 1; k < (garage ? 9 : 4); k++) {
-		const n = garage ? 9 : 4;
-		if (garage) h.box(p(0, (high * 0.84 * k) / n, d + 0.047), [door * 2, 0.012, 0.006], t.turn);
-		else
-			h.box(
-				p(-door + (2 * door * k) / n, high * 0.42, d + 0.047),
-				[0.01, high * 0.84, 0.006],
-				t.turn
-			);
+	const ribs = Math.round((half * 2) / 0.21);
+	for (let k = 0; k < ribs; k++)
+		h.box(
+			p(u - half + ((k + 0.5) * half * 2) / ribs, high / 2 + 0.02, d + 0.05),
+			[0.13, high - 0.16, 0.022],
+			t.turn
+		);
+	h.of(SKIN.steel, 0x9b9d9c).box(p(u, 0.92, d + 0.075), [0.16, 0.04, 0.04], t.turn);
+	h.of(SKIN.stone, 0x8b867c).box(p(u, 0.015, d + 0.14), [half * 2 + 0.2, 0.07, 0.3], t.turn);
+}
+
+/** A door of upright boards with its two hinges, latch and padlock, and a pane beside it. */
+function shedDoor(s: Site, t: Rect, p: At, paint: number): void {
+	const h = s.solid;
+	const [d, high] = [t.hz + 0.03, Math.min(t.tall - 0.14, 1.96)];
+	const side = s.next() < 0.5 ? -1 : 1;
+	const u = side * Math.max(t.hx * 0.42, 0.05);
+	h.of(SKIN.wood, 0x6d5a45);
+	for (const x of [-0.49, 0.49])
+		h.box(p(u + x, high / 2, d + 0.02), [0.08, high + 0.06, 0.06], t.turn);
+	h.box(p(u, high + 0.02, d + 0.02), [1.06, 0.09, 0.06], t.turn);
+	for (let k = 0; k < 6; k++)
+		h.of(SKIN.paint, paint, 0.85 + 0.3 * s.next()).box(
+			p(u - 0.375 + k * 0.15, high / 2, d + 0.015),
+			[0.142, high - 0.06, 0.04],
+			t.turn
+		);
+	h.of(SKIN.steel, 0x5b5852);
+	for (const y of [0.34, high - 0.36])
+		h.box(p(u + side * 0.13, y, d + 0.045), [0.6, 0.05, 0.012], t.turn);
+	h.box(p(u - side * 0.36, 1.02, d + 0.05), [0.16, 0.05, 0.025], t.turn);
+	h.of(SKIN.steel, 0xb99a4a).box(p(u - side * 0.33, 0.95, d + 0.06), [0.055, 0.07, 0.03], t.turn);
+	if (t.hx < 1.4) return;
+	const w = -side * t.hx * 0.45;
+	h.of(SKIN.paint, 0xd4d1c6).box(p(w, 1.42, d + 0.012), [0.78, 0.6, 0.05], t.turn);
+	h.of(SKIN.glass, 0x1a1e20);
+	for (const x of [-0.18, 0.18]) h.box(p(w + x, 1.42, d + 0.02), [0.31, 0.48, 0.05], t.turn);
+}
+
+/** The bins' own hut: a row of low doors under two lids. */
+function binDoors(s: Site, t: Rect, p: At, paint: number): void {
+	const h = s.solid;
+	const n = Math.max(Math.round((t.hx * 2) / 0.72), 2);
+	const wide = (t.hx * 2) / n;
+	for (let k = 0; k < n; k++) {
+		const u = -t.hx + (k + 0.5) * wide;
+		h.of(SKIN.paint, paint, 0.9 + 0.2 * s.next()).box(
+			p(u, t.tall * 0.47, t.hz + 0.045),
+			[wide - 0.05, t.tall * 0.84, 0.035],
+			t.turn
+		);
+		h.of(SKIN.steel, 0x9b9d9c).box(
+			p(u + wide * 0.3, t.tall * 0.72, t.hz + 0.07),
+			[0.03, 0.14, 0.03],
+			t.turn
+		);
 	}
-	h.of(SKIN.steel, 0x9b9d9c).box(
-		p(garage ? 0 : door - 0.1, garage ? 0.9 : 1, d + 0.06),
-		[0.12, 0.03, 0.05],
-		t.turn
-	);
+}
+
+/** A baked shed is a plain box at a wall; this lays boards, doors and a roof over it. */
+export function dress(s: Site, t: Rect): void {
+	const h = s.solid;
+	const [l, d, high] = [t.hx + 0.03, t.hz + 0.03, t.tall];
+	const p: At = (u, y, v) => s.over(t, u, y, v);
+	const garage = high > 2.5;
+	const paint = garage
+		? [0x8d918c, 0x6f7d78, 0xb9b4a4, 0x5f4a3c][s.some(0, 3)]!
+		: PAINTS[s.some(0, 3)]!;
+	walls(s, t, p, garage);
+	if (garage) {
+		const n = Math.max(Math.floor((l * 2 - 0.3) / 2.6), 1);
+		const each = (l * 2 - 0.3) / n;
+		for (let k = 0; k < n; k++)
+			garageDoor(s, t, p, -l + 0.15 + (k + 0.5) * each, Math.min(each / 2 - 0.13, 1.25), paint);
+	} else if (high < 1.6) binDoors(s, t, p, paint);
+	else shedDoor(s, t, p, paint);
+	// A board along the eaves, sheet metal over it, and a gutter at the front.
+	h.of(SKIN.wood, 0x6a5c4a).box(p(0, high - 0.02, d + 0.14), [l * 2 + 0.26, 0.15, 0.03], t.turn);
+	h.of(SKIN.zinc, 0x71777a).box(p(0, high + 0.05, 0.08), [l * 2 + 0.3, 0.07, d * 2 + 0.36], t.turn);
+	if (high > 1.6)
+		h.of(SKIN.zinc, 0x8a9092).tube([p(-l - 0.1, high, d + 0.3), p(l + 0.1, high, d + 0.3)], 0.045);
+	drift(s.cold.solid, p, [0, high + 0.085, 0.08], [l + 0.15, d + 0.18]);
 }
 
 /** Posts, a roof of corrugated sheet, bicycles under it. */
@@ -108,6 +174,7 @@ export function bikeShed(s: Site): void {
 			p(b, 2.15 + yb, -d)
 		);
 	}
+	drift(s.cold.solid, p, [0, 2.24, 0.05], [l + 0.1, d + 0.1], 0.15, -0.055);
 	for (let i = 0; i < n; i++) {
 		if (s.next() < 0.2) continue;
 		const at = p((i - (n - 1) / 2) * 0.6, 0, -0.05 + (s.next() - 0.5) * 0.2);

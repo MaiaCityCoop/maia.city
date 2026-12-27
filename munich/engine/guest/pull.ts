@@ -50,6 +50,11 @@ export type Start = {
 };
 export type Own = Drive | Stand;
 
+const cost = (a: Start) => a.from + (a.short ? RATHER : 0);
+/** Whether one way to go on is to be liked more than the one known so far. */
+export const better = (a: Start, b: Start | null, after: number): boolean =>
+	!b || b.from < after || cost(a) < cost(b);
+
 type Chance = {
 	who: number;
 	to: Reach;

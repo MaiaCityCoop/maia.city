@@ -107,17 +107,29 @@ export class Places {
 	}
 }
 
-/** Laps of loops that touch others last a whole number of beats; those with lights do already. */
+/** How much a lap may leave the wished pace for having more seconds in common with those it meets. */
+const SHARED = 0.15;
+
+/** Laps of loops that touch others last a whole number of beats; those with lights do already. The
+ * more of its lap two loops have in common, the more people find a second of their own there. */
 export function keepTime(loops: readonly Loop[], meetings: readonly Meeting[][]): void {
+	const set = loops.map((loop) => loop.gates.length > 0);
 	loops.forEach((loop, l) => {
 		if (!meetings[l]!.length || loop.gates.length) return;
 		const long = loop.count * loop.step;
-		const off = (n: number) => Math.abs(Math.log(long / (n * BEAT) / loop.pace));
+		const others = meetings[l]!.flatMap(({ b }) => (b !== l && set[b] ? [lapOf(loops[b]!)] : []));
+		const cost = (n: number) => {
+			const lap = n * BEAT;
+			const alone = others.map((other) => 1 - gcd(lap, other) / Math.min(lap, other));
+			const crowd = alone.reduce((sum, v) => sum + v, 0) / (others.length || 1);
+			return Math.abs(Math.log(long / lap / loop.pace)) + SHARED * crowd;
+		};
 		const fits = LAPS.filter((n) => {
 			const pace = long / (n * BEAT);
 			return pace >= PACE.least && pace <= PACE.most;
-		}).sort((a, b) => off(a) - off(b));
+		}).sort((a, b) => cost(a) - cost(b));
 		if (fits.length) loop.pace = long / (fits[0]! * BEAT);
+		set[l] = true;
 	});
 	meetings.forEach((list, l) => {
 		for (const m of list) m.every = gcd(lapOf(loops[l]!), lapOf(loops[m.b]!));

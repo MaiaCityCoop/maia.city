@@ -21,7 +21,7 @@ import type { Foot, Outside } from './landing';
 import { Lift } from './lift';
 import type { Offer, Offers } from './offer';
 import { Places } from './places';
-import { Pull, RATHER, type Start, type Stop } from './pull';
+import { better, Pull, RATHER, type Start, type Stop } from './pull';
 import { follow, hidden, routeOf } from './route';
 import type { Slot, Stand } from './script';
 import { Seeker, type Try } from './seek';
@@ -203,6 +203,8 @@ export class Lifts implements Offers, Hail, Cast {
 			const free = first!.does === 'slot' && time < brakes!.from - STEP;
 			if (!this.hand && lift.guest === 'none' && free) this.passes(lift);
 			else if (time >= last.from) lift.phase = 'stands';
+			// On its way to a kerb far off when its guest says stop.
+			else if (lift.asked >= 0) this.turnsIn(lift, step);
 		} else if (lift.phase === 'stands') this.waits(lift, step);
 		else this.rides(lift, step);
 	}
@@ -392,7 +394,3 @@ export class Lifts implements Offers, Hail, Cast {
 		lift.phase = 'comes';
 	}
 }
-
-const cost = (a: Start) => a.from + (a.short ? RATHER : 0);
-const better = (a: Start, b: Start | null, after: number): boolean =>
-	!b || b.from < after || cost(a) < cost(b);

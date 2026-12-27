@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
 import { settled } from '../engine/facades/blocks';
 import { bodies } from '../engine/facades/bodies';
-import { openingsOf, pavementAt, pieceAt } from '../engine/facades/foot';
+import { openingsOf, pavementAt, pieceAt, taken } from '../engine/facades/foot';
 import { CELL } from '../engine/facades/goods/atlas';
 import { NAMES, YARDS } from '../engine/facades/goods/names';
 import { type Baked, readHouses } from '../engine/facades/houses';
@@ -13,7 +13,11 @@ import { facesMaterial } from '../engine/facades/material';
 import { holesOf } from '../engine/facades/rhythm';
 import { shopsOf } from '../engine/facades/shops';
 import { Soup } from '../engine/facades/soup';
+import { LIFT } from '../engine/yards/court/floor';
+import { Axes } from '../engine/yards/gate/frame';
 import { furnish } from '../engine/yards/gate/furniture';
+import { rimOf } from '../engine/yards/gate/opening';
+import { pipeRun } from '../engine/yards/gate/overhead';
 import { shell } from '../engine/yards/gate/shell';
 import { wings } from '../engine/yards/gate/wings';
 import { ceilingAt, floorAt, onWay, placeIn, type WayIn, waysIn } from '../engine/yards/plan';
@@ -168,4 +172,75 @@ test('all gateways of the city are light enough to be drawn at once', () => {
 	const near = new Soup();
 	for (const way of some) furnish(near, way, (i) => by.get(i));
 	expect(near.triangles / some.length).toBeLessThan(1500);
+});
+
+/** The highest face of one gateway under a point a man's height over its floor. */
+function under(mesh: Mesh, way: WayIn, t: number, s: number): number {
+	const [x, z] = placeIn(way, t, s);
+	const from = new Vector3(x, floorAt(way, t) + 1.5, z);
+	const [hit] = new Raycaster(from, new Vector3(0, -1, 0), 0, 3).intersectObject(mesh);
+	return hit ? hit.point.y - height(x, z) : -Infinity;
+}
+
+test(
+	'the floor of a gateway covers the ground, and a stone across the mouth ends it before the yard',
+	() => {
+		const torn: string[] = [];
+		for (const way of some) {
+			const soup = new Soup();
+			shell(soup, way, (i) => by.get(i));
+			const mesh = new Mesh(soup.geometry(), new MeshBasicMaterial({ side: DoubleSide }));
+			const [near, far] = [0, 1].map((end) => new Axes(way, (i) => by.get(i)).end(end as 0 | 1, 0));
+			// The yard's own floor lies 2.5 cm high and reaches half a metre into the mouth.
+			const least = LIFT + 0.004;
+			for (let t = near! + 0.1; t < far! + 0.26; t += 0.45)
+				for (const s of [-0.42, 0, 0.42]) {
+					const up = under(mesh, way, t, s * way.wide);
+					if (up < least || up > 0.3) torn.push(`${name(way)}: ${up.toFixed(3)} m, ${t} m in`);
+				}
+			mesh.geometry.dispose();
+		}
+		expect(torn).toEqual([]);
+	},
+	MINUTES
+);
+
+test('the pipe comes down on the wall of the passage, not in its opening', () => {
+	const free: string[] = [];
+	for (const way of ways) {
+		const axes = new Axes(way, (i) => by.get(i));
+		const [from, to] = pipeRun(axes);
+		if (to - from < 1.5) continue;
+		if (to > axes.end(1, -way.wide / 2) - 0.3) free.push(name(way));
+	}
+	expect(free).toEqual([]);
+});
+
+test('plinth and courses run on past a gateway, and no window goes that has room over it', () => {
+	const wrong: string[] = [];
+	for (const i of new Set(ways.flatMap((w) => w.houses))) {
+		const h = by.get(i)!;
+		for (const f of frontsOf(h)) {
+			if (f.facing === 'joined') continue;
+			const holes = openingsOf(h, f.stretches);
+			f.foot.forEach((p, k) => {
+				if (p.role !== 'bare') return;
+				const beside = [f.foot[k - 1], f.foot[k + 1]].filter((it) => it && it.role !== 'bare');
+				if (beside.length && !beside.some((it) => it!.lift === p.lift))
+					wrong.push(`house ${i}: a step in the plinth`);
+				const crowns = holes
+					.filter((o) => o.from < p.to && o.to > p.from)
+					.map(({ way, at }) => {
+						const end = at > way.length / 2 ? 1 : 0;
+						return ceilingAt(way, 0) + rimOf(h.style, way, end) - h.base - h.bottom;
+					});
+				for (const w of holesOf(f.grid)) {
+					const sill = w.y - w.hy;
+					if (w.k !== 1 || !taken(f.foot, w.u - w.hx, w.u + w.hx, sill)) continue;
+					if (Math.max(...crowns) < sill - 0.15) wrong.push(`house ${i}: a window without need`);
+				}
+			});
+		}
+	}
+	expect([...new Set(wrong)]).toEqual([]);
 });

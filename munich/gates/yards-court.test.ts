@@ -6,7 +6,11 @@ import type { Court } from '../engine/yards/court/court';
 import { makerOf } from '../engine/yards/court';
 import { CELL, cellAt } from '../engine/yards/court/region';
 import { outOf, within } from '../engine/yards/court/site';
-import { lies } from '../engine/yards/court/skins';
+import { SKIN } from '../engine/yards/court/heap';
+import { onWall } from '../engine/yards/court/onwall';
+import { LEAF, lies } from '../engine/yards/court/skins';
+import { backDoorAt } from '../engine/yards/life/doors';
+import { holesOf } from '../engine/facades/rhythm';
 import { sees } from '../engine/yards/court/sight';
 import { yardTrees } from '../engine/yards/court/trees';
 import { SPECIES } from '../engine/plants/species';
@@ -19,7 +23,7 @@ import { asset, ground, outlines } from './read';
 /** Half a walker's width. */
 const BODY = 0.3;
 /** Every so many yards one is furnished here; all of them take minutes. */
-const EVERY = 11;
+const EVERY = 7;
 const names = ['buildings', 'ground', 'props'] as const;
 const baked = Object.fromEntries(names.map((n) => [n, asset(n)])) as unknown as Baked;
 const height = ground();
@@ -115,6 +119,96 @@ test('nothing stands before a gateway', () => {
 		})
 	);
 	expect(wrong).toEqual([]);
+});
+
+test('nothing cuts a corner of a yard off', () => {
+	const wrong = courts.flatMap((c) => {
+		const [all, free] = [reached({ ...c, rects: [] }), reached(c)];
+		const { x0, z0, wide } = c.region;
+		const lost = new Set(
+			[...all].filter((k) => {
+				const [x, z] = [x0 + ((k % wide) + 0.5) * CELL, z0 + (Math.floor(k / wide) + 0.5) * CELL];
+				return !free.has(k) && !c.rects.some((t) => within(t, x, z, BODY));
+			})
+		);
+		const pockets: string[] = [];
+		for (const first of lost) {
+			const queue = [first];
+			lost.delete(first);
+			for (const k of queue)
+				for (const next of [k + 1, k - 1, k + wide, k - wide])
+					if (lost.delete(next)) queue.push(next);
+			const area = queue.length * CELL * CELL;
+			if (area > 8) pockets.push(`yard ${c.region.yard.id}: ${area} m2`);
+		}
+		return pockets;
+	});
+	expect(wrong).toEqual([]);
+});
+
+test('nothing stands before a back door', () => {
+	const wrong = courts.flatMap(({ rects, region }) =>
+		region.walls.flatMap((w) => {
+			const u = backDoorAt(w.h, w.f, w.s, w.from, w.open);
+			if (u === null) return [];
+			const at = [0.6, 1.1].map(
+				(d) => [0, 1].map((k) => onWall(w)(u, 0, d)[k * 2]!) as [number, number]
+			);
+			return rects.some((t) => at.some((p) => within(t, ...p, 0.2)))
+				? [`yard ${region.yard.id}`]
+				: [];
+		})
+	);
+	expect(wrong).toEqual([]);
+});
+
+test('one yard in five has a frame for carpets, away from trees and from the ways', () => {
+	const trees = baked.buildings.arrays.yardTrees as Int32Array;
+	const bars = courts.flatMap(({ rects, region }) =>
+		rects.filter((t) => t.what === 'carpet').map((t) => ({ t, region }))
+	);
+	expect(bars.length).toBeGreaterThan(0);
+	expect(bars.length / courts.length).toBeLessThan(0.3);
+	const wrong = bars.filter(({ t, region }) => {
+		if (region.path[cellAt(region, ...outOf(t, 0, 1))]) return true;
+		for (let i = 0; i < trees.length; i += 2)
+			if (Math.hypot(trees[i]! / 100 - t.x, trees[i + 1]! / 100 - t.z) < 1.5) return true;
+		return false;
+	});
+	expect(wrong.map(({ region }) => region.yard.id)).toEqual([]);
+});
+
+test('ivy and wine grow round the windows', () => {
+	const climbs: readonly number[] = [LEAF.ivy, LEAF.wine, LEAF.ground, LEAF.wineGround];
+	let [cards, over] = [0, 0];
+	for (const { leaves, region } of courts) {
+		const [p, kinds] = [leaves.at.position!.data, leaves.at.aLeaf!.data];
+		const holes = region.walls.flatMap((w) => {
+			const at = onWall(w);
+			return [...holesOf(w.f.grid)].map(({ u, y, hx, hy }) => ({ at: at(u, y, 0), hx, hy, w }));
+		});
+		for (let k = 0; k < p.length; k += 12) {
+			if (!climbs.includes(kinds[k / 4]!)) continue;
+			cards++;
+			const c = [0, 1, 2].map((i) => (p[k + i]! + p[k + 6 + i]!) / 2) as [number, number, number];
+			over += +holes.some(({ at, hx, hy, w }) => {
+				const [dx, dy, dz] = [c[0] - at[0], c[1] - at[1], c[2] - at[2]];
+				const [u, out] = [dx * w.t[0] + dz * w.t[1], dx * w.n[0] + dz * w.n[1]];
+				return Math.abs(u) < hx && Math.abs(dy) < hy && out > -0.1 && out < 0.6;
+			});
+		}
+	}
+	expect(cards).toBeGreaterThan(1000);
+	expect(over).toBe(0);
+});
+
+test('snow lies on roofs and lids, and is carried off with the winter', () => {
+	const snowy = (pile: Court['solid']) => {
+		const { data } = pile.at.aSkin!;
+		return data.some((v, i) => i % 4 === 0 && v === SKIN.snow[0]);
+	};
+	expect(courts.some((c) => snowy(c.solid) || snowy(c.warm.solid))).toBe(false);
+	expect(courts.filter((c) => snowy(c.cold.solid)).length / courts.length).toBeGreaterThan(0.8);
 });
 
 test('things stand in the open, not in a house', () => {

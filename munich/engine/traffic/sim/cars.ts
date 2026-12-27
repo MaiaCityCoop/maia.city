@@ -4,7 +4,7 @@ import { BIKE, CAR } from '../network/lanes';
 import type { Plan } from '../network/plan';
 import { EASE } from '../network/paths';
 import { GREEN, RED, YELLOW } from '../network/signals';
-import { type Bars, SHUT } from './bars';
+import { type Bars, KEEP, SHUT } from './bars';
 import { chance, CYCLING, type Kind, MANNER, SIZE } from './kinds';
 import { SIGHT, Sight } from './sight';
 import { type State, VEHICLES } from './state';
@@ -172,7 +172,8 @@ export class Cars extends Sight {
 	private barred(i: number, lane: number): boolean {
 		const { bars } = this;
 		for (let k = bars.head[lane]!; k !== -1; k = bars.next[k]!)
-			if (bars.v[k] === SHUT && bars.at[k]! < this.length[i]! + SPACE) return true;
+			if ((bars.v[k] === SHUT || bars.v[k] === KEEP) && bars.at[k]! < this.length[i]! + SPACE)
+				return true;
 		return false;
 	}
 

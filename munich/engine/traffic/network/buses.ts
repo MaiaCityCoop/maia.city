@@ -11,7 +11,7 @@ import { BusStreets } from '../sim/bus/streets';
 import { type Contact, pathAt, trackAt } from './contacts';
 import { BIKE, type Net } from './lanes';
 import { cut, lengthOf, nearest, pointAt } from './line';
-import type { Spot } from './paths';
+import type { Paths, Spot } from './paths';
 import type { Gate, Plan } from './plan';
 import type { Street } from './streets';
 

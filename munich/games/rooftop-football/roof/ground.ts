@@ -67,7 +67,7 @@ const PAINT = /* glsl */ `{
 export function pitch(): Mesh {
 	const { x, z } = CAGE;
 	const red = material('asphalt', {
-		...{ colour: 0x8e4a3b, map: 'uv', rough: 0.86, bumps: 0.6 },
+		...{ colour: 0x7f5044, map: 'uv', rough: 0.86, bumps: 0.6 },
 		weather: { soak: 0.35, film: 0.3, snow: false, head: LINES, colour: PAINT }
 	});
 	const mesh = new Mesh(flat(-x, -z, x, z, 0.004), red);

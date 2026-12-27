@@ -25,11 +25,15 @@ export type Addresses = {
 /** Metres at which a game wakes up and goes to sleep, and how high above it nobody counts. */
 const [WAKES, SLEEPS, HIGH] = [120, 150, 70];
 
+const wet = (air: Frame['air']): boolean =>
+	air.rain > 0.08 || air.snowfall > 0.08 || air.snow > 0.12;
 /** Whether a game is there now: at its hours, and some only while it is dry. */
 export function opens({ open: [from, to] = [0, 24], dry }: Manifest, air: Frame['air']): boolean {
-	const wet = air.rain > 0.08 || air.snowfall > 0.08 || air.snow > 0.12;
-	return air.hour >= from && air.hour < to && !(dry && wet);
+	return air.hour >= from && air.hour < to && !(dry && wet(air));
 }
+/** Whether it goes on: whoever plays may finish after its hours, but nobody plays on in the rain. */
+export const stays = (it: Manifest, air: Frame['air'], plays: boolean): boolean =>
+	opens(it, air) || (plays && !(it.dry && wet(air)));
 
 export type Site = {
 	height: HeightAt;
@@ -77,7 +81,7 @@ export class Playing {
 			const far = Math.hypot(it.place.at[0] - x, it.place.at[1] - z);
 			const open = opens(it, air);
 			const room = this.rooms.find(({ manifest }) => manifest === it);
-			if (room && (far > SLEEPS || !(open || room.plays))) this.close(room);
+			if (room && (far > SLEEPS || !stays(it, air, room.plays))) this.close(room);
 			else if (!room && open && far < WAKES && above < HIGH) void this.wake(it, air.season);
 		}
 		for (let i = this.rooms.length - 1; i >= 0; i--) {

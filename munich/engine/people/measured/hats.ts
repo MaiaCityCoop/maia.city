@@ -216,8 +216,15 @@ function crown(s: Shape, model: Model, skull: Skull, fine: Fine): (round: number
 	const [sides, rows] = SIZE(fine);
 	// The middle of a flat side lies deeper than its corners: fewer sides stand further off.
 	const flat = fine === 'closest' ? 0 : fine ? 0.0015 : 0.007;
+	// The rim is looked for once for each direction, not once for each ring.
+	const found = new Map<number, number>();
+	const rimAt = (round: number): number => {
+		const had = found.get(round) ?? upAt(skull, round, heightOf(model.rim, round));
+		found.set(round, had);
+		return had;
+	};
 	const place = (round: number, t: number, less = 0): V3 => {
-		const first = upAt(skull, round, heightOf(model.rim, round));
+		const first = rimAt(round);
 		// Rows lie closer at the rim, where a brim is turned up.
 		const up = mix(first, Math.PI / 2, t * (0.75 + 0.25 * t));
 		return skull.over(toward(round, up), model.off(t, round) - less + flat * soft(0, 0.15, t));

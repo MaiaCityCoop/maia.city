@@ -95,7 +95,9 @@ try {
 	const quiet = /GPU stall|404/;
 	tab.on('console', (m) => quiet.test(m.text()) || console.error('page:', m.text().slice(0, 1500)));
 	tab.on('pageerror', (e) => console.error('page:', e.message));
-	await tab.goto(server.url.href);
+	// PEOPLE=measured or grown: which body they have, as in film/browser.ts.
+	const { PEOPLE } = process.env;
+	await tab.goto(server.url.href + (PEOPLE ? `?people=${PEOPLE}` : ''));
 	await tab.waitForFunction(() => 'solo' in globalThis);
 	const quality = (process.env.QUALITY ?? 'high') as 'low' | 'medium' | 'high';
 	const lap = await tab.evaluate((a) => (globalThis as unknown as Page).solo.open(...a), [

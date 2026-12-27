@@ -28,6 +28,10 @@ export type Body = (Block | Post) & {
 	what: string;
 	/** When it stands there, if not all year: tables are taken in for the winter. */
 	seasons?: readonly Season[];
+	/** The thing that is drawn in its place. Once that is moulded (engine/mould) its own shape stops
+	 * whoever stands there, and this body only from `loose` metres within its walls on; whoever flies
+	 * is stopped at the wall as before, for a shape is cut up to the height of a tree. */
+	until?: { name: string; loose: number };
 };
 /** The same with the part it belongs to, as the register hands it out. */
 export type Named = Body & { of: string };

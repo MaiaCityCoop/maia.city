@@ -3,7 +3,7 @@
 import { Group, Matrix4 } from 'three';
 import type { City } from '../city';
 import type { HeightAt } from '../../city/height';
-import { Guests, type Road } from '../guest';
+import { Guests } from '../guest';
 import { Guest } from '../guest/body';
 import { Lines } from '../guest/lines';
 import type { Offers as Lifts } from '../guest/offer';
@@ -24,8 +24,10 @@ import { frameOf, Garage } from './garage';
 import { Inside, PLACES } from './inside';
 import { INKS, INSIDE } from './paint';
 import { Panes } from './panes';
+import { Passers } from './passers';
 import { MAKES } from './makes';
 import { type Mover, newMover, type Town } from './mover';
+import type { Offers } from './offers';
 import { Record } from './record';
 import { newPose, type Rides } from './ride';
 import { riverOf } from './river';
@@ -34,7 +36,6 @@ import { Shade } from './shade';
 import { type Indoors, Space } from './space';
 import { bodiesOf } from '../solid/register';
 import { standsOf } from './stands';
-import type { Street } from './street';
 import { newTouch } from './solids';
 import { EYE } from './walk';
 import { clocksOf, DIAL } from './things/cockpit';
@@ -43,8 +44,6 @@ import { CLOCK, HEAD } from './things/motorcycle';
 import type { Cam, Wish } from './wish';
 import { lampsOf, type Stand, type Yard, yardOf } from './yard';
 
-/** What a part of the city may bring for whoever moves. */
-export type Offers = { street?: Street; rides?: Rides; indoors?: Indoors; road?: Road };
 /** The city as far as it is open to us; what is missing is done without. */
 type Open = {
 	kit?: { baked: Baked; height: HeightAt };
@@ -108,6 +107,7 @@ export class Moving {
 	private readonly panes = new Panes();
 	private readonly shade = new Shade();
 	private readonly stands: Stand[];
+	private readonly passers: Passers[];
 	/** Where the last drone left the hand. */
 	private readonly hand = { of: null as Drone | null, at: newPose() };
 	private now = 0;
@@ -147,11 +147,12 @@ export class Moving {
 		if (under) this.trains = new Lines(under.rides);
 		const street = parts.find((p) => p.street)?.street;
 		const rides = [...parts.flatMap((p) => p.rides ?? []), ...(under ? [under.rides] : [])];
+		this.passers = parts.flatMap(({ walkers }) => (walkers ? [new Passers(walkers)] : []));
 		this.town = {
 			space,
 			...{ walls: city.walls, air: city.air, street },
 			rides: street ? [street, ...rides] : rides,
-			yards: street ? [yard, street] : [yard]
+			yards: [yard, ...(street ? [street] : []), ...(this.passers as unknown as Yard[])]
 		};
 		this.mover = newMover(view);
 		const road = parts.find((p) => p.road)?.road;
@@ -191,9 +192,9 @@ export class Moving {
 		town.air = city.air;
 		town.space.season(city.air.season);
 		town.walls = city.walls;
-		this.now = time;
-		this.dt = dt;
+		[this.now, this.dt] = [time, dt];
 		this.rower(false);
+		for (const all of this.passers) all.to(time);
 		const cam = guests.step(wish, dt, time);
 		// On the board one's own arms belong to play/surf, which draws them.
 		if (guests.wave?.on || guests.game?.armed) this.body.object.visible = false;

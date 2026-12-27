@@ -3,6 +3,8 @@
 export const SHUT = -1;
 /** Speed of a bar where a tram is about to join: it holds even for those who leave a crossing. */
 export const JOIN = -2;
+/** Speed of a bar that only keeps others from turning in: a bus waits to come the other way. */
+export const KEEP = -3;
 
 export class Bars {
 	readonly head: Int32Array;

@@ -89,6 +89,23 @@ describe('hair on the measured head', () => {
 			}
 	});
 
+	test('no flat side of the under layer cuts into the head further off', () => {
+		for (const name of NAMES)
+			for (const fine of [true, false] as const) {
+				const cap = cornersOf(name, fine).filter(isCap);
+				let deepest = 1;
+				for (let i = 0; i < cap.length; i += 3) {
+					const [a, b, c] = [cap[i]!.p, cap[i + 1]!.p, cap[i + 2]!.p];
+					const middle = [0, 1, 2].map((k) => (a[k]! + b[k]! + c[k]!) / 3) as unknown as V3;
+					if (skull.field(wayTo(middle)) > 0.55) deepest = Math.min(deepest, clear(middle));
+				}
+				// Skin that comes through would be a bald spot which nobody has from nearer by.
+				expect([name, fine, deepest > 0 ? 'outside' : deepest]).toEqual([name, fine, 'outside']);
+			}
+	});
+});
+
+describe('hair on the measured head, from its line on', () => {
 	test('it begins with single hairs, over about a centimetre', () => {
 		expect(EDGE.to - EDGE.from).toBeGreaterThanOrEqual(0.008);
 		expect(EDGE.to - EDGE.from).toBeLessThanOrEqual(0.0165);
@@ -104,7 +121,9 @@ describe('hair on the measured head', () => {
 			expect([name, low < 0.1, high]).toEqual([name, true, 1]);
 		}
 	});
+});
 
+describe('tufts on the measured head', () => {
 	test('no tuft floats: each begins on the scalp or at its band, and curls lie in the hair', () => {
 		for (const name of NAMES) {
 			// A strip is six corners a step; where one does not go on from the last, a tuft begins.
@@ -130,13 +149,15 @@ describe('hair on the measured head', () => {
 			]);
 		}
 	});
+});
 
+describe('hair on the measured head, counted', () => {
 	test('costs what its distance allows', () => {
 		for (const name of NAMES)
 			for (const [fine, most] of [
-				['closest', 5000],
-				[true, 1000],
-				[false, 200]
+				['closest', 3600],
+				[true, 700],
+				[false, 150]
 			] as const)
 				expect([name, fine, cornersOf(name, fine).length / 3 <= most]).toEqual([name, fine, true]);
 	});

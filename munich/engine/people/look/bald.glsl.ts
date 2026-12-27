@@ -1,5 +1,6 @@
 // The scalp of those whose hair has gone, or who shave or clip it: the skin itself draws the line
 // where hair begins, further back than the head has it, and single short hairs instead of locks.
+import { STRAND } from '../measured/hair-grow';
 import { BARE, THIN } from '../measured/hair-more';
 import { SCALPED } from '../models/paint';
 
@@ -47,11 +48,15 @@ vec3 clipped(vec3 c, vec3 r, vec3 hair, float inside, float much, bool man, floa
 	return mix(c, hair * (0.8 + 0.4 * dots) + 0.003, full);
 }
 /** Grey is a mixture: dark locks and white ones, whitest over the ears. */
-vec3 pepper(vec3 hair, vec3 r) {
+vec3 pepper(vec3 hair, vec3 r, float px) {
 	float light = dot(hair, vec3(0.3333)), most = max(max(hair.r, hair.g), hair.b);
 	float grey = smoothstep(0.42, 0.2, (most - min(min(hair.r, hair.g), hair.b)) / max(most, 1e-4)) * smoothstep(0.05, 0.09, light);
 	if (grey <= 0.0) return hair;
-	float own = fract(float(vCode / 16) * 0.61803 + vSeed * 9.1);
+	// The closed layer under the tufts has the middle of them all, or grey heads would darken further off.
+	bool layer = (vCode / ${STRAND.under}) % 2 == 1 && vCode / ${STRAND.id} < 32;
+	// From some metres on the locks are few and broad: there each has the middle as well.
+	float single = layer ? 0.0 : 1.0 - 0.85 * smoothstep(0.0011, 0.0024, px);
+	float own = mix(0.55, fract(float(vCode / 16) * 0.61803 + vSeed * 9.1), single);
 	float sides = smoothstep(0.045, 0.068, abs(r.x)) * smoothstep(0.05, 0.0, r.z);
 	float white = smoothstep(0.15, 0.75, own + 0.45 * sides + 1.2 * (light - 0.3));
 	return hair * mix(1.0, mix(0.45, 1.18, white), grey);

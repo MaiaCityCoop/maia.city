@@ -18,7 +18,7 @@ function shaderOf(people: { first: () => { traverse: Mesh['traverse'] } }): stri
 	let material: Material | undefined;
 	people.first().traverse((o) => {
 		material ??= (o as Mesh).material as Material | undefined;
-	}, 30_000);
+	});
 	return fragmentOf(material!);
 }
 const none = new Proxy({}, { get: () => ({ value: 0 }) }) as DarkUniforms;

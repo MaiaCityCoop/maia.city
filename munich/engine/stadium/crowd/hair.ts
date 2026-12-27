@@ -52,6 +52,7 @@ export function* calmHair(): Generator<[name: string, near: Packed, fine: Packed
 		if (!name.startsWith('hair-')) continue;
 		const two = kept.get(name) ?? [calm(make('closest')), calm(make(true))];
 		kept.set(name, two);
-		yield [name, ...two];
+		// Shorn and bald heads of the measured body have theirs painted on the skin.
+		if (two[0].triangles) yield [name, ...two];
 	}
 }

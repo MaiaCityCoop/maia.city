@@ -31,7 +31,7 @@ export class Roof {
 		own.rotation.y = -PLACE.turn;
 		[bits(base - yard), lenses()].forEach((list, id) => {
 			this.things.shape({ id, data: shapeData(rowOf(list)) });
-			this.things.add(Float64Array.of(id, id, 0xffffff));
+			this.things.add(Float64Array.of(id, id, -1));
 			this.things.move(Float64Array.of(id, 0, 0, 0, 0, 0, 0, 1));
 		});
 		for (const floor of this.floors) floor.receiveShadow = true;

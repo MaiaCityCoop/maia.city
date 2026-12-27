@@ -8,6 +8,7 @@ import type { Arrays } from '../../city/pack';
 import { onWay, packWays, type Stored, type WayKind, type Yard } from '../../engine/yards/plan';
 import { Picture, STREET } from './picture';
 import { type Guess, Seeker, type Sound, YARD } from './seek';
+import { settled } from './sheds';
 import { Bins, type Files, Town } from './town';
 
 /** How many guesses between two places are looked at, and how many sound ones are kept. */
@@ -21,14 +22,13 @@ export type Found = {
 	shut: { at: Pt; area: number; why: string }[];
 };
 
-export function findWays(files: Files, box: Box = WORLD): Found {
-	const town = new Town(files);
+export function findWays(files: Files, box: Box = WORLD, town = new Town(files)): Found {
 	const picture = new Picture(box);
 	for (const { rings, open } of town.bodies) picture.house(open ?? rings);
 	picture.flood();
 	const { places } = picture;
 	const counts = new Uint8Array(65536);
-	for (const { id, area } of places) if (area >= YARD) counts[id] = 1;
+	for (const { id, whole } of places) if (whole >= YARD) counts[id] = 1;
 	const seeker = new Seeker(town, picture, counts);
 	const pairs = pairsOf(seeker, town);
 	const chosen = grow(pairs, seeker);
@@ -47,7 +47,7 @@ export function findWays(files: Files, box: Box = WORLD): Found {
 		return { ...made, low: height(...made.from), far: height(...made.to) };
 	});
 	const open = new Set(yards.map((y) => y.id));
-	const shut = places.filter(({ id, area }) => id !== STREET && area >= YARD && !open.has(id));
+	const shut = places.filter(({ id, whole }) => id !== STREET && whole >= YARD && !open.has(id));
 	return { ways, yards, shut: shut.map((y) => ({ ...y, why: whyShut(y.id, pairs, seeker) })) };
 }
 
@@ -212,16 +212,18 @@ function middleOf(picture: Picture, id: number, start: Pt): { at: Pt; room: numb
 	return best;
 }
 
-/** The same houses with their ways, and without the trees and sheds that would stand before a gate. */
+/** The same houses with their ways, without the trees that would stand before a gate, and with every
+ * shed at its wall. */
 export function withWays(files: Files): { arrays: Arrays; found: Found } {
-	const found = findWays(files);
+	const town = new Town(files);
+	const found = findWays(files, WORLD, town);
 	const arrays = { ...files.buildings, ...packWays(found.ways, found.yards) };
-	return { arrays: cleared(arrays, found.ways), found };
+	return { arrays: cleared(arrays, found.ways, town), found };
 }
 
 /** Metres kept free before both mouths. */
 const BEFORE = 3.5;
-function cleared(arrays: Arrays, ways: readonly Stored[]): Arrays {
+function cleared(arrays: Arrays, ways: readonly Stored[], town: Town): Arrays {
 	const bins = new Bins<{ from: Pt; dir: Pt; long: number; wide: number }>();
 	for (const { from, to, wide } of ways) {
 		const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -233,17 +235,11 @@ function cleared(arrays: Arrays, ways: readonly Stored[]): Arrays {
 			const [t, s] = onWay(w, x, z);
 			return t > -BEFORE - r && t < w.long + BEFORE + r && Math.abs(s) < w.wide / 2 + r;
 		});
-	const keep = (list: Int32Array, words: number, r: (at: number) => number) => {
-		const out: number[] = [];
-		for (let at = 0; at < list.length; at += words)
-			if (!blocked(list[at]! / 100, list[at + 1]! / 100, r(at)))
-				out.push(...list.subarray(at, at + words));
-		return new Int32Array(out);
-	};
-	const { yardTrees, sheds } = arrays as Record<string, Int32Array>;
-	return {
-		...arrays,
-		yardTrees: keep(yardTrees!, 2, () => 0.6),
-		sheds: keep(sheds!, 8, (at) => Math.hypot(sheds![at + 4]!, sheds![at + 5]!) / 200)
-	};
+	const list = arrays.yardTrees as Int32Array;
+	const kept: number[] = [];
+	for (let at = 0; at < list.length; at += 2)
+		if (!blocked(list[at]! / 100, list[at + 1]! / 100, 0.6)) kept.push(list[at]!, list[at + 1]!);
+	const yardTrees = new Int32Array(kept);
+	const sheds = settled(arrays.sheds as Int32Array, yardTrees, town, town.height, blocked);
+	return { ...arrays, yardTrees, sheds };
 }

@@ -64,12 +64,16 @@ function postsOf(a: V2, b: V2, on: boolean) {
 	}).filter(({ k }) => !on || k > 0);
 }
 
-/** The posts of both piers as whoever walks over the planks meets them. */
+/** Metres the posts of a pier reach down into the lake. */
+const PILE = 1.6;
+/** The posts of both piers as whoever walks over the planks, or wades beside them, meets them. */
 export const pierPosts = (): Body[] =>
 	HIRE.piers.flatMap((line) =>
 		line.slice(1).flatMap((b, i) => {
 			const posts = postsOf(line[i] as V2, b as V2, i > 0);
-			return posts.map(({ x, z }) => body('pier post', x, LEVEL, z, THICK, HIRE.deck + 0.55));
+			return posts.map(({ x, z }) =>
+				body('pier post', x, LEVEL - PILE, z, THICK, HIRE.deck + 0.55 + PILE)
+			);
 		})
 	);
 
@@ -77,8 +81,8 @@ export const pierPosts = (): Body[] =>
 function post(s: Shape, foot: V3, seed: number): void {
 	const top = HIRE.deck + 0.55 + (chance(seed, 31) - 0.5) * 0.08;
 	const lean = (chance(seed, 32) - 0.5) * 0.02;
-	const middle: V3 = [foot[0], (top - 1.6) / 2, foot[2]];
-	s.of('post').board(middle, [lean, (top + 1.6) / 2, lean], [THICK, 0, 0], [0, 0, THICK], 0.008);
+	const middle: V3 = [foot[0], (top - PILE) / 2, foot[2]];
+	s.of('post').board(middle, [lean, (top + PILE) / 2, lean], [THICK, 0, 0], [0, 0, THICK], 0.008);
 	s.of('iron').tube(
 		[add(middle, [-0.066, top / 2 + 0.52, 0]), add(middle, [0.066, top / 2 + 0.52, 0])],
 		0.006,

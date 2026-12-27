@@ -27,15 +27,15 @@ function shut({ p, told }: Corner, [, cy, cz]: readonly number[]): number[] {
 	return [p[0], cy! + y * Math.cos(a) - z * Math.sin(a), cz! + y * Math.sin(a) + z * Math.cos(a)];
 }
 
-describe('measured faces', () => {
-	const heads: Shape[] = [];
-	beforeAll(() => {
-		showBody('measured');
-		givePeople(bytes as ArrayBuffer);
-		for (const i of HEADS.keys()) heads.push(measuredHead('closest', i));
-	});
-	afterAll(() => showBody('grown'));
+const heads: Shape[] = [];
+beforeAll(() => {
+	showBody('measured');
+	givePeople(bytes as ArrayBuffer);
+	for (const i of HEADS.keys()) heads.push(measuredHead('closest', i));
+});
+afterAll(() => showBody('grown'));
 
+describe('measured faces', () => {
 	test('look out of open eyes, and a blink shuts them', () => {
 		for (const [i, head] of heads.entries()) {
 			const { at, r } = eyesOf(file, HEADS[i]!.kind);
@@ -97,7 +97,9 @@ describe('measured faces', () => {
 		};
 		expect(mean(/^woman/)).toBeLessThan(mean(/^man/) - 0.01);
 	});
+});
 
+describe('measured faces from further off, and hands', () => {
 	test('have eyes, a mouth and nostrils also from three metres', () => {
 		for (const i of HEADS.keys()) {
 			const { corners } = measuredHead(true, i);
@@ -109,6 +111,21 @@ describe('measured faces', () => {
 			expect(corners.some(({ paint }) => paint === PAINT.eye)).toBe(true);
 			const dark = right(corners).filter(({ p, told }) => p[1] < 1.62 && told?.[1] === NOSTRIL);
 			expect([i, dark.length > 2]).toEqual([i, true]);
+			// A corner under the lower lip that is red and looks down would run to the chin as a dark drip.
+			const under = lips.filter(({ told }) => told![1] > 0.45 * JAW_SHARE);
+			expect([i, under.filter(({ n }) => n[1] < -0.45).length]).toEqual([i, 0]);
+		}
+	});
+
+	test('keep a whole mouth in the coarsest net', () => {
+		for (const i of HEADS.keys()) {
+			const { corners } = measuredHead(false, i);
+			const middle = corners.filter(
+				(c) => has(c, FACE_MARK.inside) && c.shade === 0.8 && Math.abs(c.p[0]) < 0.001
+			);
+			const high = middle.map(({ p }) => p[1]);
+			expect([i, middle.length > 1]).toEqual([i, true]);
+			expect([i, Math.max(...high) - Math.min(...high) < 0.0015]).toEqual([i, true]);
 		}
 	});
 

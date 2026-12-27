@@ -20,6 +20,7 @@ the builder says about their own work.
 | work on glass, light, water, materials, shadows, speed   | `references/picture.md`        |
 | put it online, or handle phones, old tabs, weak machines | `references/ship.md`           |
 | check, compare, judge or test a scene                    | `references/judge.md`          |
+| add something that stands or moves, or check collisions  | `references/bodies.md`         |
 | write a task for a builder agent                         | `references/brief.md`          |
 | plan something new, or wonder how others solved it       | `references/others.md`         |
 | work under `munich/` in this repository                  | `references/munich.md` as well |

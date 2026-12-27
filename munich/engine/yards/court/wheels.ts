@@ -66,7 +66,7 @@ function gear(h: Heap, [f, b]: readonly [number, number], neck: V3, seat: V3): v
 			6
 		);
 	h.box([0.09, 0.2, 0.06], [0.08, 0.02, 0.05]).box([-0.09, 0.4, 0.06], [0.08, 0.02, 0.05]);
-	h.of(SKIN.glass, 0xd9dcdc).turned(
+	h.of(SKIN.glaze, 0xd9dcdc).turned(
 		[0, top - 0.17, f + 0.1],
 		[
 			[0.001, 0],
@@ -198,7 +198,7 @@ export const scooter = (n: number): Heap =>
 				8
 			);
 		}
-		h.of(SKIN.glass, 0xdfe3e2).tube(
+		h.of(SKIN.glaze, 0xdfe3e2).tube(
 			[
 				[0, 0.86, -0.5],
 				[0, 0.86, -0.42]

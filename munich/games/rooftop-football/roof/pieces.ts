@@ -118,7 +118,7 @@ function lamps(): Bit[] {
 		return [
 			box([0.07, y - CAGE.high, 0.07], [x, (y + CAGE.high) / 2, z], 'paint', IRON),
 			box([0.34, 0.05, 0.42], [x - s * 0.12, y, z], 'paint', 0x24282a, { turn: tip, round: 0.01 }),
-			box([0.28, 0.01, 0.36], [x - s * 0.135, y - 0.03, z], 'glass', 0xdfe4e4, { turn: tip })
+			box([0.28, 0.01, 0.36], [x - s * 0.135, y - 0.03, z], 'paint', 0xdfe4e4, { turn: tip })
 		];
 	});
 }

@@ -307,6 +307,7 @@ export function lookOf(p: Person, season: Season): Look {
 	const cuts: Partial<Dressed> = isMeasured()
 		? dressed(clothes, { woman, child, old }, r(41), r(42))
 		: cutsOf(clothes, woman, child, r);
+	if (cuts.legs) clothes.legs = cuts.legs;
 	const tops =
 		season === 'summer' && clothes.cut === 'shirt' ? dye.SUMMER_TOPS : HEAVY[clothes.cut];
 	const top = dye.dyed(cuts.dyes ?? tops, p.seed, 48);

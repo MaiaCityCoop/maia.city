@@ -13,6 +13,10 @@ const PASS = 2.6;
  * way itself leads through a house. */
 const TRY = 0.2;
 const MOST = 4.2;
+const BOTH: readonly number[] = [1, -1];
+/** How far it has to go on one side; a side that is shut at one place is no way round. */
+const farthest = (moves: readonly number[]) =>
+	Math.max(...moves.map((by) => Math.abs(by) || MOST * 2));
 
 /** Metres to the right at every place of a finished way that keep everybody apart. */
 export function clearOf(
@@ -30,18 +34,25 @@ export function clearOf(
 		const meets = streets.track(at, [-d[0], -d[1]]);
 		return (meets !== null && Math.abs(meets) < PASS) || blocked(at[0], at[1], room);
 	};
-	const move = (i: number): number => {
+	const move = (i: number, sides = BOTH): number => {
 		for (const room of ROOM)
-			for (let by = 0; by <= MOST; by += TRY) {
-				if (!shut(i, by, room)) return by;
-				if (!shut(i, -by, room)) return -by;
-			}
+			for (let by = 0; by <= MOST; by += TRY)
+				for (const side of sides) if (!shut(i, by * side, room)) return by * side;
 		return 0;
 	};
 	for (let i = 0; i < n; i++) {
-		const by = move(i);
-		right[i] = Math.max(by, 0);
-		left[i] = Math.max(-by, 0);
+		const moves: number[] = [];
+		for (let by = move(i); by; by = i + moves.length < n ? move(i + moves.length) : 0)
+			moves.push(by);
+		const [one, other] = [1, -1].map((side) => moves.map((_, k) => move(i + k, [side])));
+		const mixed = moves.some((by) => by > 0) && moves.some((by) => by < 0);
+		// Half round a thing on the left and half on the right would lead through its middle.
+		const taken = mixed ? (farthest(one!) <= farthest(other!) ? one! : other!) : moves;
+		taken.forEach((by, k) => {
+			right[i + k] = Math.max(by, 0);
+			left[i + k] = Math.max(-by, 0);
+		});
+		i += moves.length;
 	}
 	// It moves over before the place and back once it has passed.
 	for (const one of [right, left]) {

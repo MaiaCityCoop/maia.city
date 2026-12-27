@@ -40,12 +40,13 @@ function fitting(file: PeopleFile, kind: Kind): (p: V3) => V3 {
 	};
 }
 
-/** Under a collar the skin keeps clear of the cloth. */
+/** Under a collar the skin keeps clear of the cloth, and on the shoulders it sinks under its edge. */
 function tucked([x, y, z]: V3): V3 {
 	const t = Math.min(Math.max((1.475 - y) / 0.045, 0), 1) + Math.max((1.45 - y) / 0.03, 0);
 	const far = Math.hypot(x, z - 0.012) || 1;
 	const k = 1 - (0.008 * t) / far;
-	return [x * k, y, 0.012 + (z - 0.012) * k];
+	const out = Math.min(Math.max((Math.abs(x) - 0.062) / 0.026, 0), 1);
+	return [x * k, y < 1.53 ? y - 0.016 * out * out : y, 0.012 + (z - 0.012) * k];
 }
 
 /** Down to the ring in which a neck goes into a collar, lower in front than at the nape. */
@@ -90,12 +91,15 @@ function toldOf(skin: Skin, shut: Float32Array) {
  * lid or a lip, and looks inward, would smear its shade over half a cheek: there it looks ahead.
  */
 function plainly({ points, normals, fields }: Skin, coarsest: boolean): void {
-	const { shade, ear, lash, lip } = fields;
+	const { shade, ear, lash, lip, jaw } = fields;
 	for (const [i, seen] of shade.entries()) {
 		if (coarsest && ear[i]! < 0.5) shade[i] = Math.max(seen, 0.82);
 		const isRim = lip[i]! > 0.2 && seen < 0.76;
 		if (isRim && !coarsest) shade[i] = Math.max(seen, 0.62);
-		if (isRim || lash[i]! > 0.5)
+		// Nor may the lower edge of a lip, which looks down, run on to the chin.
+		const hangs = lip[i]! > 0.2 && jaw[i]! > 0.45 && normals[i * 3 + 1]! < -0.4;
+		if (hangs) lip[i] = 0.2;
+		if (isRim || hangs || lash[i]! > 0.5)
 			normals.set(unit([Math.sign(points[i * 3]!) * 0.35, 0.05, -1]), i * 3);
 	}
 }
@@ -105,10 +109,10 @@ export function headFrom(file: PeopleFile, head: Head, fine: Fine): Shape {
 	const shares = { ...head.shares, blink: awake(file, head) };
 	// Under the hair every head is the same skull, or no cut would fit it.
 	const skin = settle(file, skinOf(file, 'head', kind, shares, gradeOf(fine)));
-	sealed(skin);
-	const { fields } = skin;
-	if (fine !== 'closest') plainly(skin, !fine);
 	const close = fine === 'closest';
+	sealed(skin, close);
+	const { fields } = skin;
+	if (!close) plainly(skin, !fine);
 	const code =
 		FACE_MARK.measured +
 		(kind.startsWith('man') || kind.startsWith('boy') ? FACE_MARK.man : 0) +

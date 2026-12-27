@@ -30,8 +30,8 @@ const host = canvas.parentElement!;
 const { manifest, files, plays } = globalThis.given;
 const spot = SPOTS[manifest.name]?.({
 	height: () => 0,
-	pass: (step) => globalThis.solo.pass(step)
-} as Kit);
+	pass: (step: Parameters<Kit['pass']>[0]) => globalThis.solo.pass(step)
+} as unknown as Kit);
 const stage = new GameSolo(canvas, manifest, { ...files, room: async () => ({ Room }) }, spot);
 globalThis.solo = stage;
 

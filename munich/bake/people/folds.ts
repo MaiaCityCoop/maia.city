@@ -164,11 +164,11 @@ const arm = (bend: number, turn: number, seed: number): Garment => {
 			fan([0.97, 1.142], 0.085 + 0.03 * bend, 1.0 + 0.8 * bend),
 			rolls(1.15, 0.08, 0.4 + 0.4 * bend, 0, 0.6),
 			// From the armpit outwards over the upper arm.
-			fan([0.75, 1.36], 0.14, 1.25),
+			fan([0.75, 1.36], 0.115, 1.0),
 			pull([0.72, 1.35], [0.22, 1.2], 0.05, 0.9, 0.01),
 			// Above the cuff the sleeve is too long.
 			rolls(0.97, 0.05, 1.15),
-			slack(0.72, turn, 0.9, 1.4)
+			slack(0.66, turn, 0.9, 1.4)
 		]
 	};
 };
@@ -182,13 +182,13 @@ const leg = (bend: number, turn: number, seed: number): Garment => {
 			pull([0.47, 0.47], [0.12, 0.58], 0.04, 0.8 + 0.5 * bend, 0.01),
 			pull([0.55, 0.5], [0.86, 0.6], 0.04, 0.75 + 0.5 * bend, 0.01),
 			// From the crotch over the thigh to the hip.
-			fan([0.82, 0.82], 0.15, 1.25 + 0.4 * bend),
-			pull([0.78, 0.8], [0.2, 0.87], 0.035, 0.8 + 0.6 * bend, 0.012),
+			fan([0.82, 0.82], 0.115, 1.05 + 0.4 * bend),
+			pull([0.78, 0.8], [0.2, 0.87], 0.035, 0.6 + 0.6 * bend, 0.012),
 			pull([0.72, 0.78], [0.45, 0.6], 0.04, 0.6 + 0.3 * bend, 0.01),
 			// On the shoe it breaks.
 			rolls(0.1, 0.075, 1.7, 0, 0.3),
 			rolls(0.22, 0.08, 0.55, 0.5, 0.5),
-			slack(0.66, turn, 0.1, 0.84)
+			slack(0.56, turn, 0.1, 0.84)
 		]
 	};
 };
@@ -229,14 +229,14 @@ const GARMENTS: Record<FoldName, Garment> = {
 	shirtBent: top({ ...COTTON, waist: 1.1 }, 29),
 	jacketA: top(WOOL, 41),
 	jacketBent: top({ ...WOOL, waist: 0.95 }, 53),
-	sleeveA: arm(0, 0.95, 61),
-	sleeveB: arm(0.15, 2.2, 74),
-	sleeveBentA: arm(0.75, 1.0, 87),
-	sleeveBentB: arm(1, 2.15, 92),
-	legA: leg(0, 1.05, 101),
-	legB: leg(0.1, 2.05, 114),
-	legBentA: leg(0.75, 1.1, 127),
-	legBentB: leg(1, 2.0, 140)
+	sleeveA: arm(0, 0.5, 61),
+	sleeveB: arm(0.15, 2.65, 74),
+	sleeveBentA: arm(0.75, 0.65, 87),
+	sleeveBentB: arm(1, 2.5, 92),
+	legA: leg(0, 0.42, 101),
+	legB: leg(0.1, 2.72, 114),
+	legBentA: leg(0.75, 0.6, 127),
+	legBentB: leg(1, 2.55, 140)
 };
 
 /** Points of a stored map, and the metres its largest byte stands for on either side of smooth. */

@@ -1,12 +1,17 @@
 // The ground of the junctions on the way of each bus: nobody drives onto it who has no room behind
 // it, for a bus that stands across a junction shuts it for everybody, itself in the end.
+import type { Contact } from '../../network/contacts';
+import type { Ahead } from '../../network/lines/ahead';
 import type { Plan } from '../../network/plan';
+import { type Bars, KEEP } from '../bars';
 import { LENGTH } from './room';
 
 export type Box = { from: number; to: number };
 
 /** Two junctions so close that no bus fits between them are one, up to this length. */
 const LONG = 40;
+/** Metres from which on a lane met head on is a narrow street, not a crossing. */
+const NARROW = 14;
 
 export function boxesOf(plan: Plan): Box[][] {
 	return plan.byBus.map((list, n) => {
@@ -48,4 +53,21 @@ export function nextBox(list: Box[], s: number): Box | undefined {
 		else high = mid;
 	}
 	return list[low];
+}
+
+/** Whether a lane comes the other way where two cannot pass, from its beginning on. */
+export function headOn(plan: Plan, { same, path, p0, t0, t1, ps }: Contact): boolean {
+	// Only places further and further along the lane are kept, so against it there is one.
+	return !same && path < plan.lanes && p0 < 3 && t1 - t0 > NARROW && ps.length < 3;
+}
+
+/** Lets nobody else turn into the next lane that comes the other way behind the junction in front. */
+export function oncoming(plan: Plan, met: Ahead, s: number, bars: Bars): void {
+	for (let k = met.from(s); k < met.list.length; k++) {
+		const c = met.list[k]!;
+		if (c.t0 > s + LONG) break;
+		if (c.t0 <= s || !headOn(plan, c)) continue;
+		bars.put(c.path, 0, KEEP);
+		return;
+	}
 }

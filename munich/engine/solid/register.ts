@@ -28,7 +28,6 @@ import { lintels } from '../landmarks/arches';
 import { mouldsOf } from '../landmarks/bodies';
 import { MODELS } from '../landmarks/models';
 import { viaductSolids } from '../giesing/solids';
-import { bodiesHere } from '../places/replaced';
 import { hedgeMoulds } from '../plants/hedges';
 import { bridgeMoulds } from '../riverside/bridges/bodies';
 import { bareOf } from '../riverside/decks';
@@ -36,6 +35,7 @@ import { HOUSES } from '../riverside/houses';
 import { railsOf } from '../riverside/solids';
 import { fair } from './fair';
 import { garden, lakeside } from './parks';
+import { modelled, unbuilt } from './plain';
 import { blockOf, type Body, type Named, named } from '../body';
 import { furniture, stops, trunks } from './street';
 import { northWalk } from './walk';
@@ -54,13 +54,16 @@ export type Entry = {
 	owes?: string;
 };
 
-/** The houses of the map as they stand: not those the beer garden's huts and carousel took the place
- * of, which have bodies of their own (parks.ts), and what hangs over the ways as pieces at the end. */
+/** The houses of the map as they stand: not those that are not drawn and have nothing or bodies of
+ * their own in their place (plain.ts), and what hangs over the ways as pieces at the end. */
 export function housesOf(list: readonly Outline[]): Outline[] {
-	const gone = bodiesHere(list);
+	const gone = unbuilt(list);
 	return [...list.filter(({ i }) => !gone.has(i)), ...hungOver(list)];
 }
-const houses = ({ list }: Ground): Body[] => named('house', housesOf(list).map(blockOf));
+const houses = ({ list }: Ground): Body[] => {
+	const own = modelled(list);
+	return housesOf(list).map((o) => ({ ...blockOf(o), what: 'house', until: own.get(o.i) }));
+};
 
 export const REGISTER = {
 	// The city's own ground, houses and water; every other name is a part's in engine/parts.ts.
@@ -103,7 +106,7 @@ export const REGISTER = {
 		owes: 'the vans and stores behind the tents'
 	},
 	'Stadium on Grünwalder Straße': { rule: 'stands, walls and gangways (stadium/build/solid.ts)' },
-	'stone tables by the Isar': {
+	'park furniture by the Isar': {
 		rule: "tables and benches stand in the game's manifest (games/table-tennis), below"
 	},
 	'sports ground on a roof': {

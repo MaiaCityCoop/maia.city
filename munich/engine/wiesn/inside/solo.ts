@@ -19,6 +19,7 @@ import type { World } from '../../../film/types';
 import { airFor } from '../../air';
 import type { Frame, Part, Quality } from '../../part';
 import type { Kit } from '../../parts';
+import { openPeople } from '../../people/measured';
 import { Pipeline } from '../../render/pipeline';
 import { buildSky } from '../../sky';
 import { Light } from '../../sky/light';
@@ -174,5 +175,7 @@ export class HallSolo {
 	}
 }
 
+// Every model of a person is made once: the body has to be here before the first guest.
+await openPeople();
 const solo = new HallSolo(document.querySelector('canvas')!);
 (globalThis as unknown as { solo: HallSolo }).solo = solo;

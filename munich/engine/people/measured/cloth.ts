@@ -113,8 +113,8 @@ export const CUTS: Record<'long' | 'thick' | 'short' | 'none', Record<Sex, Sleev
 		woman: { from: 0.893, top: 0.002, ease: 0.002, flare: 0, hang: 0.12, folds: 0.6 }
 	},
 	thick: {
-		man: { from: 0.88, top: 0.012, ease: 0.014, flare: 0.002, hang: 0.08, folds: 0.6 },
-		woman: { from: 0.885, top: 0.011, ease: 0.011, flare: 0.002, hang: 0.09, folds: 0.6 }
+		man: { from: 0.88, top: 0.01, ease: 0.011, flare: 0.002, hang: 0.12, folds: 0.5 },
+		woman: { from: 0.885, top: 0.009, ease: 0.008, flare: 0.002, hang: 0.13, folds: 0.5 }
 	},
 	short: {
 		man: { from: 1.235, top: 0.003, ease: 0.006, flare: 0.004, hang: 0.05, folds: 0.4 },
@@ -127,7 +127,7 @@ export const CUTS: Record<'long' | 'thick' | 'short' | 'none', Record<Sex, Sleev
 	}
 };
 /** Turns of the planes over the shoulder, as shares of the way from the armhole to level. */
-const TURNS = { closest: [0, 0.32, 0.66, 1], fine: [0, 0.5, 1], plain: [0, 0.7] };
+const TURNS = { closest: [0, 0.32, 0.66, 1], fine: [0, 0.62], plain: [0, 0.7] };
 const LOWER = {
 	closest: [1.285, 1.23, 1.18, 1.14, 1.1, 1.035, 0.965],
 	fine: [1.24, 1.14, 1.03],

@@ -3,6 +3,8 @@
 import { WORLD } from '../../city/geo';
 
 const CELL = 16;
+/** Cells the raster may reach beyond the frame of the map: the lake and the Seehaus lie there. */
+const BEYOND = 25;
 const clamp = (v: number, most: number) => (v < 0 ? 0 : Math.min(v, most));
 
 export class Grid {
@@ -70,15 +72,15 @@ export class Grid {
 }
 
 /** From where, and over how many cells, some boxes lie along one axis (0 x, 1 z); on the lines of
- * one raster for the whole world, and never beyond it. */
+ * one raster for the whole world, and never far beyond it. */
 function span(boxes: Float32Array, axis: 0 | 1, from: number, to: number): [number, number] {
 	let [least, most] = [Infinity, -Infinity];
 	for (let i = axis; i < boxes.length; i += 4) {
 		if (boxes[i]! < least) least = boxes[i]!;
 		if (boxes[i + 2]! > most) most = boxes[i + 2]!;
 	}
-	const cells = Math.ceil((to - from) / CELL);
-	const first = clamp(Math.floor((least - from) / CELL), cells - 1);
-	const last = clamp(Math.floor((most - from) / CELL), cells - 1);
+	const end = Math.ceil((to - from) / CELL) - 1 + BEYOND;
+	const cell = (v: number) => clamp(Math.floor((v - from) / CELL) + BEYOND, end + BEYOND) - BEYOND;
+	const [first, last] = [cell(least), cell(most)];
 	return least > most ? [from, 2] : [from + first * CELL, last - first + 3];
 }

@@ -1,5 +1,6 @@
 // The baked buildings, read back into houses: outlines whose edges know what touches them.
 import type { Arrays } from '../../city/pack';
+import type { Crest } from './crest';
 import type { Land } from './foot';
 import { COVERS, STYLES, type Cover, type Style } from './styles';
 
@@ -36,8 +37,8 @@ export type House = {
 	rings: Stretch[][];
 	/** Where its roof lies in the baked arrays: first point, first and last index. */
 	at: { point: number; from: number; to: number };
-	/** Metres by which its walls end below the eaves at x, z, because the roof does. */
-	crest?: (x: number, z: number) => number;
+	/** Where the top of a wall meets the roof, which may begin lower than the eaves. */
+	crest?: Crest;
 	/** The land around it and the ways through it; without them it stands on level ground. */
 	land?: Land;
 };

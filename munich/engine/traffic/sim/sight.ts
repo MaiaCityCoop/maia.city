@@ -3,7 +3,7 @@
 import type { Spot } from '../network/paths';
 import type { Plan } from '../network/plan';
 import { CAR_BRAKES, type Yield } from '../folk/yield';
-import { type Bars, SHUT } from './bars';
+import { type Bars, KEEP, SHUT } from './bars';
 import { type State, VEHICLES } from './state';
 
 /** How far a driver looks ahead. */
@@ -119,7 +119,7 @@ export class Sight {
 			for (let k = bars.head[path]!; k !== -1; k = bars.next[k]!) {
 				const gap = left + bars.at[k]!;
 				const v = bars.v[k]!;
-				if (gap < -0.3 || (v === SHUT && gap < leaving)) continue;
+				if (gap < -0.3 || v === KEEP || (v === SHUT && gap < leaving)) continue;
 				if (hop || bars.at[k]! > 0.5) this.see(gap - 0.6, Math.max(v, 0));
 			}
 			left += plan.paths.length[path]!;

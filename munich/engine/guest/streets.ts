@@ -3,7 +3,7 @@
 // lends its parked cars, and draws a car that has left its place in the simulation to give a lift.
 import { Group } from 'three';
 import { track } from '../lines/tracked';
-import type { Offers } from '../move';
+import type { Offers } from '../move/offers';
 import { type Road, streetOf } from '../move/street';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';

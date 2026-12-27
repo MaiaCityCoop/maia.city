@@ -71,6 +71,8 @@ export class Yard {
 	 * for the shapes share one store. */
 	private shorten(): void {
 		if (carry.side >= FULL.side) return;
+		// Four stretched shapes have longer ones, which would keep all the others long as well.
+		for (const { geometry } of this.shapes) geometry.normalizeNormals();
 		const short = this.shapes.map(({ geometry }) =>
 			shortNormal(geometry.getAttribute('normal') as BufferAttribute)
 		);

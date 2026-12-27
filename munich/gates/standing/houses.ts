@@ -51,9 +51,13 @@ export function hanging(): Fault[] {
 		const carries = (o: Drawn) =>
 			o !== h && o.base + o.top > foot - 0.7 && o.base + o.bottom < foot + 0.3;
 		const [x0, z0, x1, z1] = h.box;
-		const near = [...houseGrid().near((x0 + x1) / 2, (z0 + z1) / 2, 24)].filter(carries);
+		const far = Math.max(24, Math.hypot(x1 - x0, z1 - z0) / 2);
+		const near = [...houseGrid().near((x0 + x1) / 2, (z0 + z1) / 2, far)].filter(carries);
 		const step = Math.max(Math.min(x1 - x0, z1 - z0) / 8, 0.25);
-		let held = h.rings[0]!.some((s) => near.some((o) => holds(o, ...along(s, 0.5, 0.35))));
+		// A post is thinner than the steps below: it carries if its middle is under the part.
+		const middle = ({ box: [a, b, c, d] }: Drawn) => [(a + c) / 2, (b + d) / 2] as const;
+		let held = near.some((o) => holds(h, ...middle(o)));
+		held ||= h.rings[0]!.some((s) => near.some((o) => holds(o, ...along(s, 0.5, 0.35))));
 		for (let x = x0 + step / 2; x < x1 && !held; x += step)
 			for (let z = z0 + step / 2; z < z1 && !held; z += step)
 				held = holds(h, x, z) && near.some((o) => holds(o, x, z));

@@ -15,7 +15,7 @@ const TEETH = { half: 0.0215, below: 0.0032, above: 0.0045 };
 type Put = { p: V3; n: V3; shade: number; told: readonly [number, number] };
 
 /** Lips at rest touch: the two rims of the skin come together on one line, corners and all. */
-export function sealed(skin: Skin): void {
+export function sealed(skin: Skin, close: boolean): void {
 	const rim = [...new Set(edges(skin, (i) => skin.fields.lip[i]! > 0.3).flat())];
 	const isLow = (i: number) => skin.fields.jaw[i]! > 0.45;
 	const line = (low: boolean, k: number) =>
@@ -37,10 +37,13 @@ export function sealed(skin: Skin): void {
 		skin.fields.shade[i] = 0.3 + 0.14 * out;
 		skin.fields.lip[i] = 1 - 0.45 * out;
 	}
-	corners(skin, lowY);
+	if (close) corners(skin, lowY);
 }
 
-/** At its ends the lower lip looks up into the sky, and would shine there as a pale wedge. */
+/**
+ * At its ends the lower lip looks up into the sky, and would shine there as a pale wedge. In the
+ * coarser nets the same red would run down a long triangle to the chin.
+ */
 function corners({ points, normals, fields }: Skin, lineOf: (x: number) => number): void {
 	for (const [i, lip] of fields.lip.entries()) {
 		const x = Math.abs(points[i * 3]!);

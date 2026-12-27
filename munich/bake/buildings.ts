@@ -4,19 +4,22 @@
 import { CORE, inBox, WORLD, type Pt } from '../city/geo';
 import type { HeightAt } from '../city/height';
 import type { Arrays } from '../city/pack';
+import { lanesOfMap, onPosts, passable } from './aloft';
 import { apart, modelled, onBank, restOf, settle, storeysUnder } from './apart';
-import { area, boundsOf, toPath, type Paths } from './clip';
+import { area, boundsOf, MM, toPath, type Paths } from './clip';
 import { linesOf, type Roof, type RoofPlan } from './roof';
 import { countRoofs } from './roofcount';
 import { hash, polygonsOf, rows, type Row } from './source';
 import { FACING, Neighbours, Streets, type Run } from './neighbours';
 import { solid } from './slivers';
-import { isHut, isModern, styleOf, wallColour } from './colours';
+import { hollowed, propped, seated } from './stacked';
+import { isHut, isModern, isPost, styleOf, wallColour } from './colours';
 import { roofColour, type RoofKind } from './roofing';
 import { roofFor } from './topping';
 import { waveLand } from '../engine/eisbach/seam';
 import { STYLES, type Style } from '../engine/facades/styles';
 import { seamed } from '../engine/lake/seam';
+import { places } from './named';
 import { bakeYards } from './yards';
 
 type Source = { property: string; dataset: string };
@@ -153,17 +156,21 @@ export function readShells(): Shell[] {
 	const pieces = parts.flatMap((r) => shellsOf(inherit(r, byId.get(String(r.building_id))), true));
 	const divided = all.filter((r) => !r.is_underground && split.has(r.id));
 	const outlines = divided.flatMap((r) => shellsOf(r, false));
-	const inParts = [...pieces, ...restOf(outlines, pieces)];
+	const lanes = lanesOfMap();
+	const inParts = [...pieces, ...passable(restOf(outlines, pieces), pieces, lanes)];
 	const drawn = [...whole.flatMap((r) => shellsOf(r, false)), ...inParts];
 	guess(drawn);
 	drawn.push(...storeysUnder(outlines, inParts));
 	lead(drawn);
-	const shells = apart(drawn, modelled(drawn));
+	const kept = modelled(drawn);
+	const shells = hollowed(apart(drawn, kept), kept);
 	const near = new Neighbours(shells);
 	// A small house that stands alone and that nobody measured is a market stall or a pavilion.
 	const alone = (s: Shell) => s.guessed && !s.part && s.size < 170 && !touches(s, near);
 	for (const s of shells) if (alone(s)) s.top = s.bottom + 3.7 + hash(s.id, 8) * 0.7;
-	return shells;
+	return shells.flatMap((s) =>
+		kept.has(s) ? [s] : onPosts(s, lanes, (x, z) => near.at(x * MM, z * MM, s) !== undefined)
+	);
 }
 
 const touches = (s: Shell, near: Neighbours) =>
@@ -221,7 +228,8 @@ export function houseOf(s: Shell, near: Neighbours, ground: HeightAt): House {
 	const { roof, kind, plan } = roofFor(s, walls, style);
 	// A mapped height includes the roof; floors do not.
 	const withRoof = num(s.row.height) === s.top;
-	const mapped = Math.max(withRoof ? s.top - roof.top : s.top, s.bottom + 1);
+	const least = isPost(s) ? 0.3 : 1;
+	const mapped = Math.max(withRoof ? s.top - roof.top : s.top, s.bottom + least);
 	const eaves = onBank(mapped, rise);
 	return { s, style, walls, roof, kind, plan, ground: feet[0]!, eaves };
 }
@@ -282,20 +290,6 @@ function add(out: Out, h: House): void {
 	if (name && s.core) out.names.push({ i, name });
 }
 
-/** Every named building of the centre at the middle of its outline, split into parts or not. */
-function places(): { name: string; x: number; z: number }[] {
-	return rows('building').flatMap((row) => {
-		const name = row.names?.primary;
-		const outer = polygonsOf(row.geometry)[0]?.[0];
-		if (!name || !outer) return [];
-		const b = boundsOf([toPath(outer)]);
-		const [x, z] = [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2];
-		return inBox(x, z, CORE)
-			? [{ name, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }]
-			: [];
-	});
-}
-
 const empty = (): Out => ({
 	info: [],
 	tint: [],
@@ -320,6 +314,8 @@ export function bakeBuildings(bare: HeightAt): { arrays: Arrays; meta: object } 
 	const streets = new Streets();
 	const houses = new Map(shells.map((s) => [s, houseOf(s, near, ground)]));
 	settle(houses.values());
+	seated(houses.values(), modelled(shells));
+	propped(houses.values());
 	const out = empty();
 	for (const h of houses.values()) {
 		add(out, h);

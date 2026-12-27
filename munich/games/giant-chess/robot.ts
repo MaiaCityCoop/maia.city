@@ -69,6 +69,8 @@ export class Table {
 	points: [yaw: number, pitch: number] | null = null;
 	/** Milliseconds of each step. */
 	readonly took: number[] = [];
+	/** Of those in which he has thought. */
+	readonly thought: number[] = [];
 
 	private constructor(
 		private readonly door: Rules,
@@ -141,6 +143,7 @@ export class Table {
 		const began = performance.now();
 		const out = this.asks(m, (count) => this.door.city_step(count));
 		this.took.push(performance.now() - began);
+		if (this.state === NOW.his && this.moves) this.thought.push(this.took.at(-1)!);
 		this.takes(out);
 	}
 

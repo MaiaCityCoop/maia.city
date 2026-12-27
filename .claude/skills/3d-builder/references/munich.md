@@ -14,6 +14,7 @@ Read `munich/README.md` (what is there), `munich/BUILDING.md` (budget and rules 
 | Light for every hour   | `munich/engine/sky`, `munich/engine/people/lamplight.ts` for the lamps                       |
 | Quality in steps       | `munich/engine/governor.ts`                                                                  |
 | Giving memory back     | `munich/engine/render/once.ts`, only for what never changes (walls, not trees)               |
+| What stops somebody    | `munich/engine/solid/register.ts`, all bodies by part; `references/bodies.md` says how       |
 | Checks                 | `munich/gates/*.test.ts`, run with `bun --no-env-file test <file>`                           |
 | Looking                | `bun munich/film/look.ts <out> <width> "name:x,z,zoom,yaw,tilt:hour:season:weather"`         |
 | A link to a view       | `munich/ui/address.ts`: `#at=48.1372,11.5754&zoom=0&look=90&time=17:30&season=autumn`        |

@@ -96,6 +96,7 @@ export function rooted(at: SurfaceAt, [x, z]: Pt, room = 0.35, far = 3): Pt | nu
 	return null;
 }
 
-/** Whether a bed or a hedge lies mostly on a road, on rails or in water: a fault of the map. */
-export const drownedOf = (at: SurfaceAt, ring: readonly Pt[]): boolean =>
-	ring.filter(([x, z]) => NOT.includes(at(x, z))).length > ring.length / 2;
+/** Whether a bed lies mostly on a road, on rails or in water: a fault of the map. A hedge is a wall
+ * for whoever drives there, so a third of it is enough. */
+export const drownedOf = (at: SurfaceAt, ring: readonly Pt[], hedge = false): boolean =>
+	ring.filter(([x, z]) => NOT.includes(at(x, z))).length > ring.length / (hedge ? 3 : 2);

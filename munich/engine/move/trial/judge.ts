@@ -39,7 +39,21 @@ export class Judge {
 	private readonly kept = new Map<number, number[]>();
 	private readonly tiles = new Map<string, Outline[]>();
 
-	constructor(private readonly list: readonly Outline[]) {}
+	/** West, north, east and south of every house, measured once and not again for every tile. */
+	private readonly boxes: readonly (readonly [number, number, number, number])[];
+
+	constructor(private readonly list: readonly Outline[]) {
+		this.boxes = list.map(({ ring }) => {
+			const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+			for (const [x, z] of ring) {
+				box[0] = Math.min(box[0], x);
+				box[1] = Math.min(box[1], z);
+				box[2] = Math.max(box[2], x);
+				box[3] = Math.max(box[3], z);
+			}
+			return box;
+		});
+	}
 
 	/** The houses that reach into a tile. */
 	private around(x: number, z: number): Outline[] {
@@ -47,10 +61,10 @@ export class Judge {
 		let found = this.tiles.get(`${i},${j}`);
 		if (!found) {
 			const [x0, z0] = [i * TILE - 2, j * TILE - 2];
-			found = this.list.filter(({ ring }) => {
-				const [xs, zs] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
-				const wide = Math.max(...xs) > x0 && Math.min(...xs) < x0 + TILE + 4;
-				return wide && Math.max(...zs) > z0 && Math.min(...zs) < z0 + TILE + 4;
+			found = this.list.filter((_, k) => {
+				const [west, north, east, south] = this.boxes[k]!;
+				const wide = east > x0 && west < x0 + TILE + 4;
+				return wide && south > z0 && north < z0 + TILE + 4;
 			});
 			this.tiles.set(`${i},${j}`, found);
 		}

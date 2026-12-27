@@ -14,6 +14,8 @@ import { appears } from './tour';
 
 /** Seconds a guest sits in it before it goes on; longer, and another one is asked. */
 const SOON = 20;
+/** Seconds it may take to come: one that stands at two red lights on the way is no help. */
+const THERE = 30;
 
 /** The first taxi that can come to a hand at the kerb from step `from` on, or null. */
 export function taxiFor(lifts: Lifts, hand: Foot, from: number, sees: Sees): [Try, Stop] | null {
@@ -30,7 +32,7 @@ export function taxiFor(lifts: Lifts, hand: Foot, from: number, sees: Sees): [Tr
 		const least = taker.opens + (taker.room(make).doors[0]!.takes ?? 2) + taker.settles + 3;
 		const may = (h: Halt) => places.steps(h, taker, make);
 		for (const halt of places.halts(taker, make, hand)) {
-			const stop = appears(pull, halt, body, from, least, sees, may);
+			const stop = appears(pull, halt, body, from, least, sees, may, THERE);
 			if (stop && stop.waits < SOON) return [{ who, taker, make, halt, called: true }, stop];
 		}
 	}

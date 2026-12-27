@@ -87,7 +87,7 @@ function hall(c: Clay): void {
 	);
 	c.along([x1, z0 - 0.02], [x0, z0 - 0.02], 0, (w) => {
 		const m = w / 2;
-		const n = 10;
+		const n = c.detail ? 10 : 4;
 		const swell = Array.from({ length: n + 1 }, (_, i): V2 => {
 			const t = i / n;
 			// The gable swings up in two curves, the way the baroque did it.

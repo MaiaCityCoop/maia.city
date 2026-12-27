@@ -43,12 +43,12 @@ type Grade = {
 };
 /** What a cut may cost in triangles, nearer than 3 m, to 10 m and to 25 m, and how it is spent. */
 const gradeFor = (cut: Cut, fine: Fine): Grade => {
-	if (fine === 'closest') return { most: 3900, steps: cut.steps, sides: 40, rows: 7, fills: 0 };
+	if (fine === 'closest') return { most: 3500, steps: cut.steps, sides: 40, rows: 7, fills: 0 };
 	const least = fine && !cut.rings ? 3 : 2;
 	const steps = Math.max(Math.round(cut.steps * (fine ? 0.6 : 0.4)), least);
 	return fine
-		? { most: 800, steps, sides: 18, rows: 5, fills: 0.55 }
-		: { most: 160, steps, sides: 10, rows: 3, fills: 0.85 };
+		? { most: 660, steps, sides: 18, rows: 5, fills: 0.55 }
+		: { most: 130, steps, sides: 10, rows: 3, fills: 0.85 };
 };
 
 /** Where tufts grow: evenly strewn over the scalp, each with a depth and a breadth of its own. */
@@ -162,6 +162,39 @@ function burnRoots(cut: Cut): Root[] {
 	});
 }
 
+/**
+ * Flat faces cut into a round skull between their corners. Each corner is lifted by what the faces
+ * it belongs to sink in, so that the outline stays the same in every grade.
+ */
+function lifted(grid: { p: V3; n: V3 }[][], skull: Skull): void {
+	const [sides, rows] = [grid.length, grid[0]!.length - 1];
+	const sinks = (three: readonly { p: V3 }[]): number => {
+		const from = [0, 1, 2].map((k) => three.reduce((sum, c) => sum + c.p[k]! / 3, -HEART[k]!));
+		const way = unit(from as unknown as V3);
+		if (skull.field(way) < 0.53) return 0;
+		const skin = Math.hypot(...skull.over(way).map((v, k) => v - HEART[k]!));
+		return Math.max(skin + 0.001 - Math.hypot(...from), 0);
+	};
+	for (let pass = 0; pass < 2; pass++) {
+		const up = grid.map((column) => column.map(() => 0));
+		for (let i = 0; i < sides; i++)
+			for (let k = 0; k < rows; k++) {
+				const j = (i + 1) % sides;
+				for (const three of [
+					[i, k, j, k, j, k + 1],
+					[i, k, j, k + 1, i, k + 1]
+				]) {
+					const at = [0, 2, 4].map((o) => [three[o]!, three[o + 1]!] as const);
+					const much = sinks(at.map(([a, b]) => grid[a]![b]!));
+					for (const [a, b] of at) up[a]![b] = Math.max(up[a]![b]!, much);
+				}
+			}
+		const top = Math.max(...up.map((column) => column[rows]!));
+		for (const [i, column] of grid.entries())
+			for (const [k, c] of column.entries()) c.p = plus(c.p, c.n, k === rows ? top : up[i]![k]!);
+	}
+}
+
 /** The under layer: closed, darker, from the line where hair begins up to the crown. */
 function under(s: Shape, cut: Cut, skull: Skull, { sides, rows, fills }: Grade): void {
 	const flow = FLOWS[cut.flow];
@@ -190,7 +223,13 @@ function under(s: Shape, cut: Cut, skull: Skull, { sides, rows, fills }: Grade):
 						);
 			const much = mix(cut.to ? 0.55 : cut.rings ? 0.7 : 0.28, 0.95, fills) * layered(cut, on);
 			const high = much * height(cut, on, n) * part;
-			const p = plus(on, n, mix(0.0003, 0.0012, part) + high * soft(0.004, 0.045, inside));
+			// Few flat faces cut into a round skull: their corners stand out by as much.
+			const cuts = 0.09 * (2 - Math.cos(Math.PI / sides) - Math.cos(Math.PI / 4 / rows));
+			const p = plus(
+				on,
+				n,
+				mix(0.0003, 0.0012, part) + (high + (fills ? cuts : 0)) * soft(0.004, 0.045, inside)
+			);
 			const out = unit(plus(n, way, 0.6));
 			const comb = combed(cut, on, n, Math.sign(on[0] - (cut.part ?? 0)) || 1);
 			return {
@@ -198,7 +237,7 @@ function under(s: Shape, cut: Cut, skull: Skull, { sides, rows, fills }: Grade):
 				...{
 					shade: mix(
 						0.95,
-						mix(cut.to ? 0.68 : cut.rings ? 0.55 : 0.8, 0.95, fills),
+						mix(cut.to ? 0.68 : cut.rings ? 0.55 : 0.8, 1, Math.min(fills * 1.5, 1)),
 						soft(0.004, 0.03, inside)
 					)
 				},
@@ -206,6 +245,7 @@ function under(s: Shape, cut: Cut, skull: Skull, { sides, rows, fills }: Grade):
 			};
 		});
 	});
+	if (fills) lifted(grid, skull);
 	for (let i = 0; i < sides; i++)
 		for (let k = 0; k < rows; k++) {
 			const [a, b] = [grid[i]!, grid[(i + 1) % sides]!];
@@ -309,7 +349,9 @@ export function measuredHairOf(file: PeopleFile, name: string, fine: Fine): Shap
 			continue;
 		}
 		const steps = path(cut, skull, root, grade.steps);
-		const light = mix(0.66, 1, soft(0.45, 0.95, root.depth));
+		// Few broad tufts on the closed layer would be spots, so from afar they are as light as it is.
+		const far = Math.min(grade.fills * 1.5, 1);
+		const light = mix(mix(0.66, 1, soft(0.45, 0.95, root.depth)), 0.7, far);
 		// Short hair lies in fine tufts: a broad one would be a scale.
 		const most = 0.0035 + lengthOf(steps) * 0.28;
 		const wide = Math.min(root.wide, most) * wider;
@@ -319,7 +361,7 @@ export function measuredHairOf(file: PeopleFile, name: string, fine: Fine): Shap
 			steps,
 			{ ...root, wide, starts },
 			twist,
-			(v) => light * (0.72 + 0.28 * soft(0, 0.25, v))
+			(v) => light * mix(mix(0.72, 1, far), 1, soft(0, 0.25, v))
 		);
 	}
 	return s;

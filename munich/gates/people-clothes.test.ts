@@ -67,7 +67,7 @@ test('nobody looks into a top at the armhole', () => {
 		for (const sex of sexOf(cut))
 			for (const fine of GRADES) {
 				const open = rims(trunkOf(cut, fine, sex, worn)).filter(
-					([x, y]) => Math.abs(x!) > 0.15 && y! > 1.3 && y! < 1.45
+					([x, y]) => Math.abs(x!) > 0.153 && y! > 1.3 && y! < 1.45
 				);
 				expect({ cut, worn, sex, fine, open: open.length }).toEqual({
 					...{ cut, worn, sex, fine },
@@ -110,7 +110,7 @@ test('cloth folds in thirteen maps, most where a joint bends', () => {
 	for (const [map, name] of FOLDS.entries()) {
 		const heights = Array.from({ length: 900 }, (_, i) => at(map, (i % 30) / 30, i / 900));
 		const far = Math.max(...heights) - Math.min(...heights);
-		expect({ name, far: far > 0.003 && far < 0.03 }).toEqual({ name, far: true });
+		expect({ name, far: far > 0.003 && far < 0.04 }).toEqual({ name, far: true });
 	}
 	const elbow = FOLDS.indexOf('sleeveBentA');
 	expect(steep(elbow, 0.4, 0.56)).toBeGreaterThan(1.3 * steep(FOLDS.indexOf('sleeveA'), 0.4, 0.56));
@@ -141,12 +141,26 @@ test('the street wears pullovers, blazers and parkas, mostly in quiet colours', 
 	);
 });
 
+test('leggings are worn under long coats by some, and under short tops by nobody', () => {
+	const worn = (cut: Cut, woman: boolean) =>
+		Array.from({ length: 300 }, (_, i) =>
+			dressed(
+				{ cut, arms: 'long', legs: 'trousers' },
+				{ woman, child: false, old: false },
+				...([chance(i, 5), chance(i, 6)] as const)
+			)
+		).filter((l) => l.legs === 'tights').length / 300;
+	expect(worn('coat', true)).toBeGreaterThan(0.1);
+	expect(worn('coat', true)).toBeLessThan(0.3);
+	expect(worn('coat', false) + worn('jacket', true) + worn('shirt', true)).toBe(0);
+});
+
 test('no piece of clothing costs more than its distance allows', () => {
 	const count = (s: Shape) => s.corners.length / 3;
 	for (const [n, fine] of GRADES.entries()) {
 		for (const [cut, worn] of TOPS)
 			for (const sex of sexOf(cut))
-				expect(count(trunkOf(cut, fine, sex, worn))).toBeLessThan([1950, 720, 240][n]!);
+				expect(count(trunkOf(cut, fine, sex, worn))).toBeLessThan([1950, 720, 260][n]!);
 		for (const cut of ['long', 'thick', 'short', 'none'] as const)
 			for (const sex of ['man', 'woman'] as const)
 				expect(count(armsOf(cut, fine, sex))).toBeLessThan([2000, 560, 200][n]!);

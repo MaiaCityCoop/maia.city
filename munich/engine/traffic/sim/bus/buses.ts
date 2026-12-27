@@ -11,7 +11,7 @@ import { type Bars, SHUT } from '../bars';
 import { chance } from '../kinds';
 import { clearing } from '../sight';
 import { BUSES, CARS, type State, TRAMS } from '../state';
-import { type Box, boxesOf, nextBox } from './boxes';
+import { type Box, boxesOf, headOn, nextBox, oncoming } from './boxes';
 import { Depot } from './depot';
 import { MARK } from './ground';
 import { AROUND, BESIDE, FIRM, firmOf, LENGTH, MEET, MEET_RAILS, RAILS, Room } from './room';
@@ -32,8 +32,6 @@ const STUCK = 25;
 const PAST = 9;
 /** Who drives slower than this belongs to a queue. */
 const SLOW = 1.5;
-/** Metres from which on a lane met head on is a narrow street, not a crossing. */
-const NARROW = 14;
 /** Metres after a bus has come into a lane in which its tail is still coming over. */
 const OVER = 4;
 /** Metres before somebody else's way at which a bus waits for it. */
@@ -57,8 +55,9 @@ export class Buses {
 	folk!: Yield;
 	private lead = 0;
 	private leadV = 0;
-	/** Metres to the end of the queue in front, if one stands there. */
+	/** Metres to the end of the queue in front, and to a narrow street somebody comes out of. */
 	private queue = 0;
+	private narrow = 0;
 	/** Metres in front of each bus that others keep free. */
 	private readonly sweep = new Float32Array(BUSES);
 
@@ -124,6 +123,7 @@ export class Buses {
 			if (now.halt[i]! > 2) far = 0;
 			// Who stops before a junction because it is full behind it asks for no way across.
 			if (!now.granted[i]) far = v < 0.4 ? 0 : Math.min(far, (v * v) / 2.4 + 1);
+			if (!now.granted[i]) oncoming(plan, this.met[line]!, s, bars);
 			for (const g of plan.busGates[line]!)
 				if (g.at > s && g.at < s + far && this.colour(g) !== GREEN) far = g.at - s;
 			if (far > 0) far = room.claim(k, plan.busBase + line, s, far, this.right(i), v);
@@ -168,25 +168,24 @@ export class Buses {
 		}
 	}
 
-	/** Whether a lane comes the other way where two cannot pass, from its beginning on. */
-	private headOn({ same, path, p0, t0, t1, ps }: Contact): boolean {
-		// Only places further and further along the lane are kept, so against it there is one.
-		return !same && path < this.plan.lanes && p0 < 3 && t1 - t0 > NARROW && ps.length < 3;
+	/** Somebody comes out of a street too narrow for both: in the junction it would bar their way. */
+	private meets(gap: number): void {
+		this.see(gap, 0);
+		this.queue = this.narrow = Math.min(this.queue, gap);
 	}
 
 	/** Cars, bicycles on the lanes in front, as a tram sees them. */
 	private cars(s: number, c: Contact): void {
 		const { now, plan } = this;
-		const length = plan.paths.length[c.path]!;
 		// Where two cannot pass, whoever is turning in already comes through first.
-		if (this.headOn(c) && s < c.t0)
+		if (headOn(plan, c) && s < c.t0)
 			for (const link of this.into.get(c.path) ?? [])
-				if (now.last[link] !== -1) this.see(c.t0 - BEFORE - s, 0);
+				if (now.last[link] !== -1) this.meets(c.t0 - BEFORE - s);
 		for (let i = now.last[c.path]!; i !== -1; i = now.ahead[i]!)
 			this.car(s, c, now.s[i]!, now.s[i]! - this.carLength[i]!, now.v[i]!);
 		const gone = now.gone[c.path]!;
 		if (gone === -1) return;
-		const front = now.past[gone] === c.path ? length + now.s[gone]! : -1;
+		const front = now.past[gone] === c.path ? plan.paths.length[c.path]! + now.s[gone]! : -1;
 		if (front > 0 && now.path[gone] !== c.path)
 			this.car(s, c, front, front - this.carLength[gone]!, now.v[gone]!);
 	}
@@ -200,7 +199,8 @@ export class Buses {
 			return;
 		}
 		if (!c.same || (back < c.p0 && s < c.t0)) {
-			this.see(c.t0 - BEFORE - s, 0);
+			if (s < c.t0 && headOn(this.plan, c)) this.meets(c.t0 - BEFORE - s);
+			else this.see(c.t0 - BEFORE - s, 0);
 			return;
 		}
 		// Whoever stands before the bar behind my tail waits for me: not both for each other.
@@ -266,7 +266,7 @@ export class Buses {
 		const [s, v] = [now.s[i]!, now.v[i]!];
 		this.lead = SIGHT;
 		this.leadV = 40;
-		this.queue = SIGHT;
+		this.queue = this.narrow = SIGHT;
 		const met = this.met[path - plan.busBase]!;
 		for (let k = met.from(s); k < met.list.length; k++) {
 			const c = met.list[k]!;
@@ -280,7 +280,7 @@ export class Buses {
 		// Not onto a junction before there is room for all of it on the other side.
 		const start = box ? box.from - s : 0;
 		const full =
-			now.wait[i]! >= 0 &&
+			(this.narrow < SIGHT || now.wait[i]! >= 0) &&
 			this.queue < Math.min(room, SIGHT) &&
 			this.queue > start - 1 &&
 			start > (v * v) / 5 - 0.4;

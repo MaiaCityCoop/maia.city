@@ -1,6 +1,7 @@
 // The plain signs people need to find their way: the station's name along the tracks, the way out
 // over every stair with the lines one reaches there. Drawn by code; no poster and no logo of a
 // company, only the letters U and S as they stand over every entrance.
+import { carry, FULL } from '../../render/carry';
 import { CanvasTexture, LinearMipmapLinearFilter, Mesh, SRGBColorSpace, type Texture } from 'three';
 import type { RoomKit, V2 } from '../../rooms/contract';
 import { block, joined, Sheet } from '../../rooms/shapes';
@@ -19,9 +20,13 @@ type Draw = (c: CanvasRenderingContext2D, width: number, height: number) => void
 export function lettered(width: number, height: number, draw: Draw): Texture | null {
 	if (typeof document === 'undefined') return null;
 	const canvas = document.createElement('canvas');
-	canvas.width = width;
-	canvas.height = height;
-	draw(canvas.getContext('2d')!, width, height);
+	// A whole sheet of signs is six megabytes on the card; on a phone's small screen half as fine
+	// a one reads just as well.
+	const share = carry.side < FULL.side && Math.min(width, height) > 512 ? 0.5 : 1;
+	[canvas.width, canvas.height] = [width * share, height * share];
+	const pen = canvas.getContext('2d')!;
+	pen.scale(share, share);
+	draw(pen, width, height);
 	const picture = new CanvasTexture(canvas);
 	picture.colorSpace = SRGBColorSpace;
 	picture.minFilter = LinearMipmapLinearFilter;

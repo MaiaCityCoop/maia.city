@@ -6,7 +6,7 @@ import type { Cut, Fit, Legwear, Sleeves, Worn } from '../models/body';
 type Dyes = Parameters<typeof dye.dyed>[0];
 type Clothes = { cut: Cut; arms: Sleeves; legs: Legwear };
 type Who = { woman: boolean; child: boolean; old: boolean };
-export type Dressed = { worn: Worn; over: Worn; fit: Fit; dyes?: Dyes };
+export type Dressed = { worn: Worn; over: Worn; fit: Fit; dyes?: Dyes; legs?: Legwear };
 
 /** Sweatshirts and pullovers: grey melange, navy and black, wool in the colours of earth. */
 const KNITS: Dyes = [
@@ -91,6 +91,8 @@ export function dressed(clothes: Clothes, who: Who, a: number, b: number): Dress
 	} else if (clothes.cut === 'coat') {
 		out.over = drawn([['hood', old ? 0.22 : 0.42]] as const, a);
 		if (out.over === 'hood') out.dyes = PARKAS;
+		// Leggings go under what hangs to the knee.
+		if (woman && !old && (a * 7) % 1 < 0.2) out.legs = 'tights';
 	}
 	return out;
 }

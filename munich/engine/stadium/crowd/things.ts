@@ -1,10 +1,13 @@
 // What spectators have with them, sewn and turned by code: a scarf round the neck and one drawn
 // between two hands, a cup of beer, a phone, a yellow vest, a drum, a big flag on its pole.
+import { isMeasured } from '../../people/measured';
+import { beanieOfStands, legsOfStands, pufferOfStands } from '../../people/measured/stands';
 import { type Library, type Packed, pack } from '../../people/library';
 import { type Fine, PAINT, trunkOf } from '../../people/models/body';
 import { oval, type Ring, Shape, type V3 } from '../../people/models/shape';
 import { smallTrunk } from '../../people/models/small';
 import { B } from '../../people/motion/bones';
+import { MODELS } from '../../people/pieces';
 import { type Look, Wardrobe } from '../../people/wardrobe';
 import { PAINTS } from './fan.glsl';
 import { calmHair } from './hair';
@@ -125,12 +128,14 @@ function cup(fine: boolean): Shape {
 	]);
 }
 function phone(): Shape {
+	// As far into the fingers as the phones of the street (people/models/carry.ts).
+	const [x, y, z] = isMeasured() ? [0.166, 0.757, -0.041] : [0.186, 0.745, -0.052];
 	return new Shape()
 		.with(PAINTS.phone, [B.handR, 0, 0])
 		.marked(0.1)
-		.box([0.186, 0.745, -0.052], [0.074, 0.15, 0.009])
+		.box([x, y, z], [0.074, 0.15, 0.009])
 		.marked(0.4)
-		.box([0.186, 0.745, -0.0585], [0.066, 0.14, 0.006]);
+		.box([x, y, z - 0.0065], [0.066, 0.14, 0.006]);
 }
 /** A drum of 45 cm that hangs before the belly on a strap. */
 function drum(fine: boolean): Shape {
@@ -204,6 +209,7 @@ export class FanWardrobe extends Wardrobe {
 			library.add(far!);
 		}
 		for (const name of SLEEVES) this.hands(library, name);
+		if (isMeasured()) this.packed(library);
 		const closest = this.closest();
 		for (const [name, near, fine] of calmHair()) {
 			const id = super.id(name);
@@ -222,6 +228,20 @@ export class FanWardrobe extends Wardrobe {
 		three.forEach((made, k) => {
 			library.pieces[id + k] = library.pieces[library.add(made)]!;
 		});
+	}
+	/** Far off, whoever stands packed together wears one chunk a thing. */
+	private packed(library: Library): void {
+		const swap = (name: string, make: () => Shape) => {
+			const made = pack(make());
+			library.pieces[super.id(name) + 2] = library.pieces[library.add(made)]!;
+		};
+		for (const { name } of MODELS) {
+			const wear = /^(trousers|tights)(-|$)/.exec(name)?.[1] as 'trousers' | 'tights' | undefined;
+			if (wear) swap(name, () => legsOfStands(wear));
+			else if (/^hair-beanie/.test(name)) swap(name, beanieOfStands);
+			else if (/^puffer/.test(name))
+				swap(name, () => pufferOfStands(name.endsWith('-w') ? 'woman' : 'man'));
+		}
 	}
 	override id(name: string): number {
 		return this.own?.get(name) ?? super.id(name);

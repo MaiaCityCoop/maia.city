@@ -23,8 +23,27 @@ export type Put = {
 const twin = (bone: number) =>
 	(bone >= 6 && bone <= 8) || (bone >= 12 && bone <= 14) ? bone - 3 : bone;
 
+/** The two bones of a point and the share of the second, on its own side. */
+export const heldBy = ([a, b, second]: Float32Array, left: boolean): Hold =>
+	left ? [twin(a!), twin(b!), second!] : [a!, b!, second!];
+
 export type Corner = Shape['corners'][number];
 const mix = (a: V3, b: V3, t: number) => a.map((v, k) => v + (b[k]! - v) * t) as unknown as V3;
+
+/** The bones of a place between two others: of all of theirs the two that hold it most. */
+function held(a: Hold, b: Hold, t: number): Hold {
+	if (a[0] === b[0] && a[1] === b[1]) return mix(a, b, t) as Hold;
+	const shares = new Map<number, number>();
+	for (const [bone, share] of [
+		[a[0], (1 - t) * (1 - a[2])],
+		[a[1], (1 - t) * a[2]],
+		[b[0], t * (1 - b[2])],
+		[b[1], t * b[2]]
+	] as const)
+		shares.set(bone, (shares.get(bone) ?? 0) + share);
+	const [first, second] = [...shares].sort((x, y) => y[1] - x[1]);
+	return [first![0], second![0], second![1] / (first![1] + second![1])];
+}
 
 /** A corner between two; what cannot be mixed comes from the first. */
 const mid = (a: Corner, b: Corner, t: number): Corner => ({
@@ -32,8 +51,7 @@ const mid = (a: Corner, b: Corner, t: number): Corner => ({
 	p: mix(a.p, b.p, t),
 	n: mix(a.n, b.n, t),
 	shade: a.shade + (b.shade - a.shade) * t,
-	...(a.hold[0] === b.hold[0] &&
-		a.hold[1] === b.hold[1] && { hold: mix(a.hold, b.hold, t) as Hold })
+	hold: held(a.hold, b.hold, t)
 });
 
 /** What is left of a triangle on the wanted side of a line. */
@@ -56,12 +74,11 @@ export function put(s: Shape, skin: Skin, how: Put = {}): Shape {
 	const corners = Array.from({ length: points.length / 3 }, (_, i) => {
 		const [x, y, z] = [points[i * 3]! * k, points[i * 3 + 1]!, points[i * 3 + 2]!];
 		const p: V3 = bent ? bent([x, y, z], i) : [x, y, z];
-		const own: Hold = [holds[i * 3]!, holds[i * 3 + 1]!, holds[i * 3 + 2]!];
 		return {
 			...{ p, paint, shade: fields.shade[i]!, mark: (mark?.(i) ?? 0) / MARKS },
 			...(told && { told: told(i) }),
 			n: [normals[i * 3]! * k, normals[i * 3 + 1]!, normals[i * 3 + 2]!] as V3,
-			hold: hold?.(p, i) ?? (left ? ([twin(own[0]), twin(own[1]), own[2]] as const) : own)
+			hold: hold?.(p, i) ?? heldBy(holds.subarray(i * 3, i * 3 + 3), !!left)
 		};
 	});
 	for (let t = 0; t < triangles.length; t += 3) {

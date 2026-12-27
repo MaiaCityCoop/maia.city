@@ -10,9 +10,13 @@ import { type Foot, landing, type Outside } from './landing';
 import type { Lift } from './lift';
 import { bodyAt } from './route';
 import { slab, under } from './slab';
+import { towards } from './ways';
 
 /** Metres before and behind the walker at which a car may come to stand, best first. */
 const BESIDE = [0, 1.6, -1.6, 3.4, 5.4, -3.2, 7.6, 10];
+
+/** Metres one has to have driven before one can turn in at a kerb for somebody. */
+const COMES = 50;
 
 const pose = newPose();
 const foot: Foot = { x: 0, y: 0, z: 0 };
@@ -20,6 +24,7 @@ const box = slab();
 
 export class Places {
 	private readonly stood = { x: 1e9, z: 1e9, may: false };
+	private readonly before = new Map<number, number>();
 
 	constructor(
 		private readonly kerb: Kerb,
@@ -54,6 +59,16 @@ export class Places {
 		return out;
 	}
 
+	/** Whether the door of whoever stops there opens right before somebody, with no way to walk. */
+	atHand(taker: Taker, make: Kind, at: Foot): boolean {
+		const body = taker.body(make);
+		const by = this.kerb.beside(at.x, at.z, body.use);
+		const halt = this.halts(taker, make, at)[0];
+		if (!by || !halt) return false;
+		const door = halt.s - body.length / 2 + taker.room(make).doors[0]!.at[2];
+		return Math.abs(door - by.s) < 1.7;
+	}
+
 	/** A place to let somebody out with the front at `s`; in the lane for whoever has asked long. */
 	lets({ body, taker, make }: Lift, path: number, s: number, late: boolean): Halt | null {
 		const at = [path, s, body, body.width, body.use] as const;
@@ -65,6 +80,7 @@ export class Places {
 	/** Whether one gets there from the lane and out again past the cars that are parked before and
 	 * behind it. Whoever holds out a hand elsewhere waits for ever. */
 	private reached({ path, s, off }: Halt, body: Body): boolean {
+		if (this.leads(path, body.use) + s < COMES) return false;
 		const long = slant(off);
 		if (!long) return true;
 		const { kerb } = this;
@@ -82,6 +98,18 @@ export class Places {
 			}
 		}
 		return true;
+	}
+
+	/** Metres of street that lead to the beginning of a lane, as far as they matter: some lanes begin
+	 * at a yard or a dead end, and nobody ever comes along there. */
+	private leads(path: number, use: number): number {
+		const key = path * 4 + use;
+		let far = this.before.get(key);
+		if (far === undefined) {
+			far = Math.max(...towards(this.kerb.plan, path, use, COMES).map(({ at }) => at));
+			this.before.set(key, far);
+		}
+		return far;
 	}
 
 	/** Whether there is a pavement beside the door of a body that stands at a halt. */

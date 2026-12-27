@@ -96,6 +96,17 @@ export function cushion(): Bit[] {
 	return [...half(-1), ...half(1)];
 }
 
+/** The same on a bench: on its seat and along the upper rims of its back. */
+export function cushioned(): Bit[] {
+	const { long, seat } = BENCH;
+	const pad = (size: V3, at: V3, round: number) => box(size, at, 'chalk', 0xf1f4f8, { round });
+	return [
+		pad([0.4, 0.07, long - 0.03], [-0.07, seat + 0.012, 0], 0.032),
+		pad([0.07, 0.045, long - 0.04], [0.262, seat + 0.405, 0], 0.02),
+		pad([0.05, 0.03, long - 0.04], [0.215, seat + 0.26, 0], 0.013)
+	];
+}
+
 /** Planks of old plastic bottles on feet of concrete; it looks to -x. */
 export function bench(): Bit[] {
 	const { long, seat } = BENCH;

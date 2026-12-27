@@ -94,8 +94,8 @@ export function fences(rise: number): { what: string; line: Line; low: number; h
 	const { left, right, back, rail } = TERRACE;
 	const s = STAIRS;
 	const [a, c, mid] = [s.x, s.x + s.long, s.z + HALF];
-	const net = { what: 'net', low: -0.3, high };
-	const bar = { what: 'railing', low: -0.3, high: rail };
+	const net = { what: 'net', low: -0.15, high };
+	const bar = { what: 'railing', low: -0.15, high: rail };
 	const stair = { what: 'stairs', low: -rise - 0.2, high: rail };
 	return [
 		{ ...net, line: [-x, -z, -x, z] },

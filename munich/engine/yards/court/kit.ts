@@ -170,7 +170,7 @@ export const table = (n: number, bare = false): Heap =>
 			10
 		);
 		if (bare) return;
-		h.of(SKIN.glass, 0xe9e7df);
+		h.of(SKIN.glaze, 0xe9e7df);
 		h.turned(
 			[0.17, 0.744, 0.09],
 			[
@@ -184,7 +184,7 @@ export const table = (n: number, bare = false): Heap =>
 			],
 			9
 		);
-		h.of(SKIN.glass, 0x9fb0a6).turned(
+		h.of(SKIN.glaze, 0x9fb0a6).turned(
 			[-0.08, 0.744, -0.1],
 			[
 				[0.03, 0],

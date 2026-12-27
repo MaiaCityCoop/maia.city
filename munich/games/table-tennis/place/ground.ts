@@ -11,15 +11,36 @@ import { BENCH, BENCHES, PLACE, planeOf, TABLE, TABLES, toBare } from './plan';
 const [OVER, STEP] = [0.02, 0.75];
 const [WIDE, DEEP] = [6, 9.75];
 
-const LOOK = /* glsl */ `
-	vec2 own = vBare.xy;
+/** A corner of a slab carries this and its number instead of the way to the meadow. */
+const SLAB = 100;
+/** Years on a slab of concrete: grime along the rims and under the net, green where water stands,
+ * pale where most balls come down, and the grit of the stone. */
+const WORN = /* glsl */ `
+	float seed = vBare.z * 7.3, px = length(fwidth(own));
+	float big = cityNoise(own * 2.1 + seed), mid_ = cityNoise(own * 7.0 + seed), fine_ = cityNoise(own * 33.0 + seed);
+	float near_ = smoothstep(0.004, 0.0012, px);
+	float grit = (cityHash(floor(own * 260.0) + seed) - 0.5) * near_;
+	vec2 rim = vec2(1.36, 0.755) - abs(own);
+	float edge = smoothstep(0.2, 0.0, min(rim.x, rim.y) + 0.12 * (mid_ - 0.5));
+	float foot = smoothstep(0.13, 0.0, abs(own.x) + 0.07 * (fine_ - 0.5));
+	float grime = 0.5 * edge + 0.55 * foot + 0.5 * smoothstep(0.5, 0.78, 0.55 * big + 0.45 * mid_);
+	float rubbed = exp(-pow((abs(own.x) - 0.95) / 0.42, 2.0) - pow(own.y / 0.5, 2.0)) * (0.5 + mid_);
+	float chip = step(min(rim.x, rim.y), 0.035 * smoothstep(0.7, 0.86, cityNoise(own * 9.0 + seed * 3.0)));
+	vec3 dirt = mix(vec3(0.085, 0.078, 0.06), vec3(0.12, 0.135, 0.065), smoothstep(0.35, 0.8, big));
+	diffuseColor.rgb = mix(dirt, vec3(0.5, 0.49, 0.45), clamp(rubbed * 0.8 - grime + 0.25 * step(0.0, grit), 0.0, 1.0));
+	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.4, 0.36), chip);
+	diffuseColor.a = clamp(0.62 * grime * (0.7 + 0.6 * fine_) + 0.16 * rubbed + 0.5 * abs(grit), 0.0, 0.8);
+	diffuseColor.a = max(diffuseColor.a, chip);
+	puddle = uWet * smoothstep(0.45, 0.6, big);
+	diffuseColor.a = max(diffuseColor.a, 0.4 * puddle);`;
+const EARTH = /* glsl */ `
 	float big = cityNoise(vCity.xz * 0.5), mid_ = cityNoise(vCity.xz * 1.9 + 7.0), fine_ = cityNoise(vCity.xz * 11.0);
 	float px = length(fwidth(vCity.xz));
 	vec2 bent = mat2(0.79, 0.61, -0.61, 0.79) * vCity.xz + vec2(0.014 * fine_, 0.02 * mid_);
 	float coarse = cityNoise(bent * 29.0);
 	vec2 again = mat2(0.42, 0.91, -0.91, 0.42) * bent + 0.005 * coarse;
-	float dust = mix(cityNoise(again * 71.0), 0.5, smoothstep(0.003, 0.011, px));
-	float grain = mix(0.5 * coarse + 0.5 * dust, 0.5, smoothstep(0.008, 0.028, px));
+	float dust = mix(0.55 * cityNoise(again * 71.0) + 0.45 * cityNoise(bent * 163.0), 0.5, smoothstep(0.003, 0.011, px));
+	float grain = mix(0.3 * coarse + 0.7 * dust, 0.5, smoothstep(0.006, 0.02, px));
 	vec2 spot = floor(bent * 30.0);
 	vec2 lies = 0.3 + 0.4 * vec2(cityHash(spot + vec2(17.0, 0.0)), cityHash(spot + vec2(41.0, 0.0)));
 	float wide_ = 0.08 + 0.2 * cityHash(spot);
@@ -38,13 +59,20 @@ const LOOK = /* glsl */ `
 	// Dry dust is pale where shoes have ground it, darker crumbs lie under the tables.
 	soil = mix(soil, vec3(0.45, 0.385, 0.285), 0.45 * hollow + 0.18 * smoothstep(0.3, -0.8, vBare.z));
 	float under = smoothstep(1.35, 1.0, abs(own.x)) * smoothstep(0.75, 0.5, row) * step(abs(own.y), 7.0);
-	soil *= (1.0 - 0.2 * under) * (0.78 + 0.5 * (grain - 0.5) + 0.34 * pebble + 0.1 * fine_ + 0.2 * scuff);
+	soil *= (1.0 - 0.2 * under) * (0.8 + 0.8 * (grain - 0.5) + 0.8 * pebble + 0.12 * fine_ + 0.16 * scuff);
 	soil = mix(soil, vec3(0.36, 0.33, 0.28) * (0.5 + 0.6 * cityHash(heap + vec2(11.0, 4.0))), 0.7 * stone);
 	diffuseColor.rgb = soil;
-	float puddle = uWet * smoothstep(0.62, 0.8, hollow * 0.9 + 0.3 * mid_);
+	puddle = uWet * smoothstep(0.62, 0.8, hollow * 0.9 + 0.3 * mid_);
 	diffuseColor.rgb *= 1.0 - 0.45 * puddle;
 	float frayed = vBare.z + 0.75 * (0.5 * mid_ + 0.34 * fine_ + 0.16 * coarse - 0.5);
 	diffuseColor.a = 1.0 - smoothstep(-0.12, 0.34, frayed);
+`;
+const LOOK = /* glsl */ `
+	vec2 own = vBare.xy;
+	float puddle = 0.0;
+	if (vBare.z > 50.0) {${WORN}
+	} else {${EARTH}
+	}
 	if (diffuseColor.a < 0.02) discard;`;
 
 function skin(): MeshStandardMaterial {
@@ -65,10 +93,30 @@ function skin(): MeshStandardMaterial {
 	return own;
 }
 
+type Corners = { at: number[]; bare: number[]; index: number[] };
+/** What years have left on each slab lies on it as a skin of its own. */
+function slabs({ at, bare, index }: Corners, plane: (x: number, z: number) => number): void {
+	const [long, wide] = [TABLE.long / 2 - 0.012, TABLE.wide / 2 - 0.012];
+	TABLES.forEach((tz, i) => {
+		const k = at.length / 3;
+		for (const [x, z] of [
+			[-long, -wide],
+			[-long, wide],
+			[long, wide],
+			[long, -wide]
+		] as const) {
+			at.push(x, plane(0, tz) + TABLE.high + 0.0025, tz + z);
+			bare.push(x, z, SLAB + i);
+		}
+		index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+	});
+}
+
 /** The skin over the meadow, in the metres of the place, `zero` being its own height. */
 export function bareGround(height: HeightAt, zero: number): Mesh {
 	const [nx, nz] = [Math.round((WIDE * 2) / STEP), Math.round((DEEP * 2) / STEP)];
-	const [at, bare, index]: [number[], number[], number[]] = [[], [], []];
+	const corners: Corners = { at: [], bare: [], index: [] };
+	const { at, bare, index } = corners;
 	for (let j = 0; j <= nz; j++)
 		for (let i = 0; i <= nx; i++) {
 			const [x, z] = [-WIDE + 0.6 + i * STEP, -DEEP + j * STEP];
@@ -81,6 +129,7 @@ export function bareGround(height: HeightAt, zero: number): Mesh {
 			if (four.every((n) => bare[n * 3 + 2]! > 0.9)) continue;
 			index.push(four[0]!, four[2]!, four[1]!, four[1]!, four[2]!, four[3]!);
 		}
+	slabs(corners, planeOf(height));
 	const g = new BufferGeometry();
 	g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
 	g.setAttribute('aBare', new BufferAttribute(new Float32Array(bare), 3));

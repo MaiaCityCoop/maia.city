@@ -35,6 +35,17 @@ const inResidenz = (x: number, z: number): V2 =>
 		z
 	);
 
+/** Walls of the two houses on Karlsplatz: the gateways stand where rondell.ts leaves them open. */
+const inNorth = (x: number, z: number): V2 =>
+	onMap(
+		[
+			[-648.52, -298.82],
+			[-684.19, -257.33]
+		],
+		x,
+		z
+	);
+
 export const FAMOUS_WAYS: Record<string, readonly Way[]> = {
 	Justizpalast: [
 		open(inJustiz(30.7, -30.3), inJustiz(30.8, -15.3), 2.84),
@@ -59,5 +70,10 @@ export const FAMOUS_WAYS: Record<string, readonly Way[]> = {
 	Glyptothek: [open([-743.28, -1047.51], [-730.58, -1042.12], 3.42)],
 	'Residenz Westfront': [open(inResidenz(81.4, 0), inResidenz(81.4, -12.5), 3.4)],
 	Ruffinihaus: [open([-178.53, 120.01], [-171.51, 130.02], 2.66)],
+	'Rondell Nord': [
+		open(inNorth(9.54, 0), inNorth(9.54, -15.6), 3),
+		open(inNorth(41.36, 0), inNorth(41.36, -14.96), 2.9)
+	],
+	'Rondell Süd': [open([-700.39, -162.31], [-697.61, -155.09], 2.66)],
 	Gärtnerplatztheater: [open([2.12, 759.51], [2.72, 751.86], 3.03)]
 };

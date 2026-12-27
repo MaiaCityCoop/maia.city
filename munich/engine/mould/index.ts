@@ -51,6 +51,7 @@ export function standing(bodies: readonly Body[]): Indoors {
 export class Moulds implements Stands {
 	private readonly waiting: Mould[];
 	private readonly bodies: Body[] = [];
+	private readonly done: string[] = [];
 	private own: Solids | null = null;
 
 	constructor(
@@ -77,6 +78,7 @@ export class Moulds implements Stands {
 			if (Math.hypot(at[0] - x, at[1] - z) > reach + AHEAD) continue;
 			const [mould] = this.waiting.splice(i, 1);
 			this.bodies.push(...bodiesOfMould(mould!, this.land));
+			this.done.push(mould!.name);
 			return true;
 		}
 		return false;
@@ -86,6 +88,7 @@ export class Moulds implements Stands {
 	readonly indoors: Indoors = {
 		floor: () => null,
 		free: () => null,
-		solids: () => this.own
+		solids: () => this.own,
+		moulded: this.done
 	};
 }

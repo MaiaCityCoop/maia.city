@@ -34,6 +34,8 @@ export type Indoors = {
 	carry?(x: number, y: number, z: number, out: { x: number; z: number }): void;
 	/** Bodies it brings when it is built, later than the city's own; null while there are none. */
 	solids?(): Solids | null;
+	/** Names of what is among them by now: outlines of the map that stood for it give way. */
+	readonly moulded?: readonly string[];
 	/** Crowns and cables, which stop only whoever flies. */
 	aloft?(): Pick<Solids, 'holds'> | null;
 };
@@ -69,6 +71,9 @@ export class Space {
 	private readonly solids: Solids;
 	/** What is there for a part of the year, by its number among the solids. */
 	private readonly passing: { i: number; seasons: readonly Season[] }[];
+	/** Outlines that stand until something is moulded, and how many things have been so far. */
+	private readonly until: { i: number; name: string; loose: number }[];
+	private given = 0;
 	private now?: Season;
 	private readonly roads?: Roads;
 
@@ -84,6 +89,7 @@ export class Space {
 		this.passing = [...blocks, ...posts].flatMap(({ seasons }, i) =>
 			seasons ? { i, seasons } : []
 		);
+		this.until = blocks.flatMap(({ until }, i) => (until ? { i, ...until } : []));
 		this.season('summer');
 		if (baked) this.roads = new Roads(baked);
 	}
@@ -181,8 +187,19 @@ export class Space {
 		return top;
 	}
 
+	/** Lets the outlines go whose things are there in their own shape by now. */
+	private gives(): void {
+		let many = 0;
+		for (let i = 0; i < this.rooms.length; i++) many += this.rooms[i]!.moulded?.length ?? 0;
+		if (many === this.given) return;
+		this.given = many;
+		const names = new Set(this.rooms.flatMap(({ moulded }) => moulded ?? []));
+		for (const { i, name, loose } of this.until) if (names.has(name)) this.solids.loose[i] = loose;
+	}
+
 	/** The deepest a standing body is in: of the city's own, and of what parts brought later. */
 	private stands(x: number, z: number, r: number, low: number, high: number): boolean {
+		this.gives();
 		this.solids.stands(x, z, r, low, high, touch);
 		for (let i = 0; i < this.rooms.length; i++) {
 			const more = this.rooms[i]!.solids?.();

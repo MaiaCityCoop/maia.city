@@ -194,7 +194,9 @@ const LIGHT = {
 	void main() {
 		float on = ${ON};
 		float far = distance(at.xyz, uEye);
-		vLamp = at;
+		// Counted from the eye: a kilometre from the city's middle a number holds no tenth of a
+		// millimetre any more, and the slopes taken from it laid a weave over every wall.
+		vLamp = vec4(at.xyz - uEye, at.w);
 		vFoot = how.z;
 		vSpread = ${SPREAD} * 0.5 * uLens[1][1];
 		vPower = how.x * on * smoothstep(1500.0, 900.0, far);
@@ -206,11 +208,11 @@ const LIGHT = {
 	uniform highp sampler2D tDepth, tSeen;
 	uniform mat4 uBack;
 	uniform vec2 uPixel;
-	uniform vec3 uEye;
 	uniform vec3 uWalls;
 	uniform float uWet, uWhiteWall;
 	flat varying vec4 vLamp;
 	flat varying float vPower, vFoot, vSpread;
+	/** What a pixel shows, in metres from the eye. */
 	vec3 cityAt(vec2 uv, float depth) {
 		vec4 p = uBack * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
 		return p.xyz / p.w;
@@ -226,9 +228,9 @@ const LIGHT = {
 		float far = length(way);
 		if (far > vLamp.w) discard;
 		way /= far;
-		vec4 turned = facesAt(uv, p, vSpread / distance(uEye, p));
+		vec4 turned = facesAt(uv, p, vSpread / length(p));
 		vec3 n = turned.xyz;
-		vec3 eye = normalize(uEye - p);
+		vec3 eye = normalize(-p);
 		float facing = max((dot(n, way) + turned.w) / (1.0 + turned.w), 0.0);
 		float edge = 1.0 - pow(far / vLamp.w, 4.0);
 		float power = thrown(way.y) * edge * edge / (far * far + 1.5);
@@ -314,7 +316,10 @@ export class LampLight implements Pass {
 		u.tSeen!.value = seen;
 		(u.uView!.value as Matrix4).copy(camera.matrixWorldInverse);
 		(u.uLens!.value as Matrix4).copy(camera.projectionMatrix);
-		(u.uBack!.value as Matrix4).copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+		(u.uBack!.value as Matrix4)
+			.copy(camera.matrixWorld)
+			.setPosition(0, 0, 0)
+			.multiply(camera.projectionMatrixInverse);
 		(u.uEye!.value as Vector3).copy(camera.position);
 		const clear = renderer.autoClear;
 		renderer.autoClear = false;

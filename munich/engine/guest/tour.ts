@@ -49,7 +49,9 @@ export function appears(
 	from: number,
 	least: number,
 	sees: Sees,
-	may: (halt: Halt) => boolean
+	may: (halt: Halt) => boolean,
+	/** Seconds after which it has to be there. */
+	soon = Infinity
 ): Stop | null {
 	const { plan, crowd } = pull;
 	let tries = 0;
@@ -64,7 +66,8 @@ export function appears(
 			const way = { plan, route, shift: shiftIn(halt, body, u), top: body.top };
 			const v = first(plan, route, begin, body.top)[0];
 			const acts = v && onOwn(way, [begin, v], [u, 0], from * STEP);
-			if (!acts || !crowd.free(acts, body, -1, -1)) continue;
+			if (!acts || acts.at(-1)!.to > from * STEP + soon) continue;
+			if (!crowd.free(acts, body, -1, -1)) continue;
 			const stop = stays(pull, acts, halt, body, u, least);
 			if (!stop) continue;
 			const { stand } = stop;
@@ -121,13 +124,16 @@ export function tour(
 	return null;
 }
 
+/** Seconds before a kerb from which on nobody looks for a nearer one. */
+const NEARLY = 8;
+
 /**
- * A guest says stop while their car still drives alone, on its way to its next place among the
- * others. That can take a minute and a half, so it turns in at a kerb on that way.
+ * A guest says stop while their car still drives alone, to its next place among the others or to
+ * another kerb. That can take a minute and a half, so it turns in at a nearer kerb on that way.
  */
 export function sooner(
 	pull: Pull,
-	{ acts, body, lead, slot, lets }: Lift,
+	{ acts, body, lead, slot, lets, stand }: Lift,
 	step: number,
 	allows: (path: number, s: number) => Halt | null,
 	sees: (halt: Halt) => Sees
@@ -135,7 +141,7 @@ export function sooner(
 	const { plan } = pull;
 	const time = (step + 1) * STEP;
 	const act = actAt(acts, time);
-	if (act?.does !== 'drive') return null;
+	if (act?.does !== 'drive' || (stand && stand.from < time + NEARLY)) return null;
 	const { route, table, shift } = act;
 	const [at, v] = [driven(table, time - act.from), speed(table, time - act.from)];
 	// Not before it is all on the lane.

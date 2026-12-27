@@ -153,6 +153,15 @@ test('trunks step out of water and off roads, or are given up', () => {
 	expect(rooted(at, [-9, 0])).toBeNull();
 	expect(drownedOf(at, square(-5, 0, 1, 2))).toBe(false);
 	expect(drownedOf(at, square(-5, 0, -1, 2))).toBe(true);
+	// A hedge is a wall: with two of its five corners on the road it is in the way.
+	const two: Pt[] = [
+		[-5, 0],
+		[-5, 2],
+		[1, 2],
+		[2, 1],
+		[1, 0]
+	];
+	expect([drownedOf(at, two), drownedOf(at, two, true)]).toEqual([false, true]);
 });
 
 test('a way ends at the wall of a house and goes on behind it, a tram keeps its rails', () => {

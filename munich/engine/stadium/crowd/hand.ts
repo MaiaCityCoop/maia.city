@@ -1,6 +1,8 @@
 // Hands for people who stand with both arms in the air: fingers one can count from three metres, a
 // blunt hand with a thumb from ten, never a point. Whoever sings or cheers closes them to a fist in
 // the shader (fan.glsl.ts), so all fingers hang straight here and are parted from each other.
+import { isMeasured } from '../../people/measured';
+import { sleevesOfStands } from '../../people/measured/stands';
 import { armsOf, type Fine } from '../../people/models/body';
 import { PAINT } from '../../people/models/paint';
 import { type Hold, oval, type Ring, Shape, type V3 } from '../../people/models/shape';
@@ -105,7 +107,8 @@ function thumb(s: Shape, side: number, k: number, sides: number): void {
 
 /** Sleeves as the city sews them, with these hands instead of its own. */
 export function armsWithHands(cut: Sleeves, sex: 'man' | 'woman', grade: Grade): Shape {
-	const from = grade === 'small' ? smallArms(cut) : armsOf(cut, (grade === 'fine') as Fine, sex);
+	const small = () => (isMeasured() ? sleevesOfStands(cut) : smallArms(cut));
+	const from = grade === 'small' ? small() : armsOf(cut, (grade === 'fine') as Fine, sex);
 	const s = new Shape();
 	const { corners } = from;
 	for (let i = 0; i < corners.length; i += 3) {

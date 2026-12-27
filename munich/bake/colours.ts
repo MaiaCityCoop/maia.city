@@ -125,8 +125,12 @@ const isTank = (s: Shell) => s.row.class === 'storage_tank';
 /** A hut keeps its style only as long as it is as low as one: a stair tower is no market stall. */
 const HUT = 8;
 
+/** A post or the edge of a roof on posts (aloft.ts): bare, whatever stands beside it. */
+export const isPost = (s: Shell) => s.row.class === 'post';
+
 /** `wall` is how high it is built from its lowest corner: more than the map says on a bank. */
 export function styleOf(s: Shell, wall = s.top - s.bottom): Style {
+	if (isPost(s)) return 'solemn';
 	const material = s.row.facade_material;
 	const chance = hash(s.dice, 21);
 	const body = s.top - s.bottom;
@@ -162,6 +166,7 @@ function calm(s: Shell, rgb: Rgb): Rgb {
 export function wallColour(s: Shell, style: Style): Rgb {
 	const mapped = hex(s.row.facade_color ?? s.lead?.row.facade_color);
 	if (isTank(s)) return pick(STEEL, s.dice, 2);
+	if (isPost(s)) return pick(STEEL, s.dice, 2);
 	if (style === 'brick') return pick(BRICK, s.dice, 2);
 	if (style === 'glass') return pick(METAL, s.dice, 2);
 	if (mapped) return calm(s, plasterOf(mapped));

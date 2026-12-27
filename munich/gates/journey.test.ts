@@ -314,12 +314,13 @@ describe('from every part of the city', () => {
 /** To the next stop, with a seat at the window. */
 function byTram(trip: Crossing, from: { x: number; z: number }): void {
 	const { t } = trip.go;
-	const { walker: w } = t.m;
 	expect(trip.does('board', 150)).toBe(true);
 	expect(trip.does('sit', 8)).toBe(true);
 	expect(trip.until(() => !t.on!.fresh, 90)).toBe(true);
 	expect(trip.does('leave', 300)).toBe(true);
 	expect(trip.until(() => !t.on, 8)).toBe(true);
+	// Whoever gets out stands there as a new walker; the one from before has stayed at the stop.
+	const { walker: w } = t.m;
 	expect(Math.hypot(w.x - from.x, w.z - from.z)).toBeGreaterThan(150);
 	expect(whole.town.space.free(w.x, w.y, w.z, 0.25, 1.8)).toBe(true);
 }

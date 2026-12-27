@@ -9,7 +9,7 @@ import type { Kerb } from './kerb';
 import { driven } from './pace';
 import { bodyAt, type Route, type Shift, type Wheelbase } from './route';
 import type { Drive, Stand } from './script';
-import { hitting, slab } from './slab';
+import { hitting, slab, under } from './slab';
 
 /** The body that drives: its wheels, its width, whose lanes it uses and the most it can do. */
 export type Body = Wheelbase & { width: number; use: number; top: number };
@@ -46,15 +46,8 @@ export class Crowd {
 
 	/** Puts our box where a body with its front at `u` stands. */
 	put(route: Route, u: number, body: Body, shift: Shift | null): void {
-		const { mine } = this;
 		bodyAt(this.plan, route, u, body, shift, pose);
-		const k = 1 / Math.max(Math.hypot(pose.fx, pose.fz), 1e-6);
-		mine.x = pose.x;
-		mine.z = pose.z;
-		mine.fx = pose.fx * k;
-		mine.fz = pose.fz * k;
-		mine.half = body.length / 2;
-		mine.wide = body.width / 2;
+		under(pose, body, this.mine);
 	}
 
 	private begin(): void {

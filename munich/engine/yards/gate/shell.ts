@@ -2,14 +2,20 @@
 // of stone or plaster round both. It lies in the same pile as the walls of the houses, so all
 // gateways of the city together cost no draw call.
 import type { Pt } from '../../../city/geo';
+import type { HeightAt } from '../../../city/height';
 import type { House } from '../../facades/houses';
 import { trimOf } from '../../facades/paint';
-import type { Soup } from '../../facades/soup';
+import type { Skin, Soup } from '../../facades/soup';
 import { chance, type WayIn } from '../plan';
 import { Axes, flat, type Rgb, skin } from './frame';
-import { ceilingLine } from './opening';
+import { ceilingLine, jambOf, rimOf } from './opening';
 
 type Find = (i: number) => House | undefined;
+const GRANITE: Rgb[] = [
+	[158, 152, 140],
+	[142, 138, 130],
+	[170, 160, 142]
+];
 
 /** The colours of a whitewash that nobody has renewed for a while. */
 const WASH: Rgb[] = [
@@ -37,7 +43,62 @@ function outline(axes: Axes, end: 0 | 1, by: number): Pt[] {
 	return [[-half + by, 0], ...top, [half - by, 0]];
 }
 
-function tunnel(soup: Soup, axes: Axes): void {
+/** Metres the floor lies over the ground, and what it climbs on the last two metres: the yard's own
+ * floor reaches into the mouth in squares of half a metre and has to end under it. */
+const [BED, CLIMB] = [0.02, 0.025] as const;
+/** The stones across the mouths: how far they reach in and out of the wall's face, and their height
+ * over the floor. The yard's covers all that its floor leaves open before the wall. */
+const SILL = { street: [0.1, 0.16], yard: [0.12, 0.36], high: 0.012 } as const;
+
+/** A plain picture on a piece so wide and so high. */
+const sheet = (wide: number, high: number): Pt[] => [
+	[0, 0],
+	[wide, 0],
+	[wide, high],
+	[0, high]
+];
+
+/** How far the ground stands over the way's own even slope; the floor must not lie under it. */
+function bedAt(axes: Axes, height: HeightAt | undefined, t: number, s: number): number {
+	const [x, y, z] = axes.at(t, s, 0);
+	const climb = Math.min(Math.max(1 - (axes.end(1, s) - t) / 2, 0), 1) * CLIMB;
+	return Math.max(height ? height(x, z) - y : 0, 0) + BED + climb;
+}
+
+/** The floor, bent as the ground under it is, and a stone across each mouth, where it ends in one
+ * straight line before the pavement and before the yard. */
+function paved(soup: Soup, axes: Axes, height: HeightAt | undefined, floor: Skin): void {
+	const { way } = axes;
+	const half = way.wide / 2;
+	const n = Math.max(Math.ceil(way.length / 2), 1);
+	const spot = (i: number, s: number) => {
+		const [a, b] = [axes.end(0, s), axes.end(1, s)];
+		const t = a + ((b - a) * i) / n;
+		return [t, s, bedAt(axes, height, t, s)] as const;
+	};
+	for (let i = 0; i < n; i++) {
+		const board = [spot(i, -half), spot(i + 1, -half), spot(i + 1, half), spot(i, half)];
+		const uv = board.map(([t, s]): Pt => [Math.max(t, 0), s + 10]);
+		flat(soup, axes, board, [0, 0, 1], floor, uv);
+	}
+	for (const end of [0, 1] as const) {
+		const [inside, before] = end ? SILL.yard : SILL.street;
+		const out = end ? 1 : -1;
+		const made = skin(way, 'passStone', GRANITE[Math.floor(chance(way, 14) * 3)]!);
+		const at = (s: number, by: number, y?: number) => {
+			const t = axes.end(end, s) + out * by;
+			return [t, s, y ?? bedAt(axes, height, t, s) + SILL.high] as const;
+		};
+		// In the yard it runs on under the feet of the frame.
+		const w = half + (end ? 0.2 : 0);
+		const top = [at(-w, -inside), at(w, -inside), at(w, before), at(-w, before)];
+		flat(soup, axes, top, [0, 0, 1], made, sheet(w * 2, inside + before));
+		const face = [at(-w, before), at(w, before), at(w, before, -0.2), at(-w, before, -0.2)];
+		flat(soup, axes, face, [out, 0, 0], made, sheet(w * 2, 0.2));
+	}
+}
+
+function tunnel(soup: Soup, axes: Axes, height?: HeightAt): void {
 	const { way } = axes;
 	const half = way.wide / 2;
 	const wash = washOf(way);
@@ -47,16 +108,7 @@ function tunnel(soup: Soup, axes: Axes): void {
 		first: way.kind === 'drive' ? 2 : old || way.kind === 'grille' ? 0 : 1
 	});
 	const [l, r] = [ends(-half), ends(half)];
-	// The floor reaches a hand's breadth out, over the edge of the pavement and of the yard.
-	const over = 0.14;
-	const board: [number, number, number][] = [
-		[l[0] - over, -half, 0.012],
-		[l[1] + over, -half, 0.012],
-		[r[1] + over, half, 0.012],
-		[r[0] - over, half, 0.012]
-	];
-	const uv = board.map(([t, s]): Pt => [Math.max(t, 0), s + 10]);
-	flat(soup, axes, board, [0, 0, 1], floor, uv);
+	paved(soup, axes, height, floor);
 	const line = ceilingLine(way);
 	const wall = skin(way, 'passSide', wash, { first: chance(way, 13) < 0.42 ? 1 : 0 });
 	for (const [s, [t0, t1], y] of [
@@ -64,8 +116,8 @@ function tunnel(soup: Soup, axes: Axes): void {
 		[half, r, line.at(-1)![1]]
 	] as const) {
 		const spots = [
-			[t0, s, 0],
-			[t1, s, 0],
+			[t0, s, -0.1],
+			[t1, s, -0.1],
 			[t1, s, y - way.far],
 			[t0, s, y - way.low]
 		] as const;
@@ -95,12 +147,7 @@ function tunnel(soup: Soup, axes: Axes): void {
 	}
 }
 
-type Frame = { wide: number; out: number; inset: number; rgb: Rgb; cut: boolean };
-const GRANITE: Rgb[] = [
-	[158, 152, 140],
-	[142, 138, 130],
-	[170, 160, 142]
-];
+type Frame = { out: number; inset: number; rgb: Rgb; cut: boolean };
 /** The frame that fits the house: dressed stone, painted plaster, or an edge of steel. */
 function frameOf(h: House | undefined, way: WayIn, end: 0 | 1): Frame {
 	const trim = h ? trimOf(h) : GRANITE[0]!;
@@ -108,19 +155,19 @@ function frameOf(h: House | undefined, way: WayIn, end: 0 | 1): Frame {
 	const rich = h?.style === 'rich' || h?.style === 'plain' || h?.style === 'brick';
 	if (rich && !end)
 		return chance(way, 15) < 0.55
-			? { wide: 0.3, out: 0.075, inset: 0.06, rgb: stone, cut: true }
-			: { wide: 0.24, out: 0.06, inset: 0.05, rgb: trim, cut: false };
-	if (rich) return { wide: 0.15, out: 0.03, inset: 0.04, rgb: trim, cut: false };
+			? { out: 0.075, inset: 0.06, rgb: stone, cut: true }
+			: { out: 0.06, inset: 0.05, rgb: trim, cut: false };
+	if (rich) return { out: 0.03, inset: 0.04, rgb: trim, cut: false };
 	if (h?.style === 'stone' || h?.style === 'glass')
-		return { wide: 0.09, out: 0.03, inset: 0.04, rgb: [74, 76, 78], cut: false };
-	return { wide: end ? 0.12 : 0.17, out: 0.035, inset: 0.05, rgb: end ? trim : stone, cut: false };
+		return { out: 0.03, inset: 0.04, rgb: [74, 76, 78], cut: false };
+	return { out: 0.035, inset: 0.05, rgb: end ? trim : stone, cut: false };
 }
 
 /** The frame round one mouth: its face, both its edges and the jambs that go half a metre in. */
 function portal(soup: Soup, axes: Axes, h: House | undefined, end: 0 | 1): void {
 	const { way } = axes;
-	const f = frameOf(h, way, end);
-	const deep = Math.min(0.46, way.length * 0.2);
+	const f = { ...frameOf(h, way, end), wide: rimOf(h?.style, way, end) };
+	const deep = jambOf(way);
 	const [inner, outer] = [outline(axes, end, f.inset), outline(axes, end, -f.wide)];
 	const out = end ? 1 : -1;
 	const wall = skin(way, 'passStone', f.rgb, { first: f.cut ? 1 : 0 });
@@ -137,7 +184,10 @@ function portal(soup: Soup, axes: Axes, h: House | undefined, end: 0 | 1): void 
 	for (let i = 1; i < inner.length; i++) {
 		const [a, b, c, d] = [inner[i - 1]!, inner[i]!, outer[i]!, outer[i - 1]!];
 		const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-
+		// Joints run straight across each stone: at a square corner the outer edge is the longer one.
+		const square = way.kind !== 'vault' && long > 1e-3;
+		const past = (p: Pt, from: Pt) =>
+			square ? ((p[0] - from[0]) * (b[0] - a[0]) + (p[1] - from[1]) * (b[1] - a[1])) / long : 0;
 		// Down into the ground at both feet, for no pavement is quite flat.
 		const low = (p: Pt): Pt => (p[1] === 0 ? [p[0], -0.25] : p);
 		const [p, q, r, u] = [low(a), low(b), low(c), low(d)];
@@ -147,15 +197,18 @@ function portal(soup: Soup, axes: Axes, h: House | undefined, end: 0 | 1): void 
 			n: readonly [number, number, number],
 			from: number,
 			to: number,
-			made = wall
+			made = wall,
+			[before, after]: Pt = [0, 0]
 		) =>
 			flat(soup, axes, spots, n, made, [
 				[along, from],
 				[along + long, from],
-				[along + long, to],
-				[along, to]
+				[along + long + after, to],
+				[along + before, to]
 			]);
-		strip([spot(p, f.out), spot(q, f.out), spot(r, f.out), spot(u, f.out)], [out, 0, 0], 0, f.wide);
+		const ends: Pt = [past(d, a), past(c, b)];
+		const front = [p, q, r, u].map((it) => spot(it, f.out));
+		strip(front, [out, 0, 0], 0, f.wide, wall, ends);
 		// The edge towards the house, and the one that looks into the opening.
 		const away: readonly [number, number, number] = [0, -turn[0], -turn[1]];
 		strip([spot(u, 0), spot(r, 0), spot(r, f.out), spot(u, f.out)], away, 0, f.out);
@@ -180,7 +233,8 @@ function portal(soup: Soup, axes: Axes, h: House | undefined, end: 0 | 1): void 
 /** One whole gateway, without what one could carry away. */
 export function shell(soup: Soup, way: WayIn, houses: Find): void {
 	const axes = new Axes(way, houses);
-	tunnel(soup, axes);
-	portal(soup, axes, houses(way.outer.house), 0);
+	const h = houses(way.outer.house);
+	tunnel(soup, axes, h?.land?.height);
+	portal(soup, axes, h, 0);
 	portal(soup, axes, houses(way.inner.house), 1);
 }

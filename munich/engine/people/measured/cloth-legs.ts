@@ -38,8 +38,9 @@ const AIR: Record<Fit | 'cropped' | 'shorts', Record<Sex, Air>> = {
 const TIGHT: Air = { thigh: -0.0025, hem: -0.0025, hang: 9 };
 const ROWS = {
 	closest: [...[0.07, 0.1, 0.135, 0.175, 0.25, 0.33, 0.41, 0.46, 0.51, 0.58, 0.66, 0.74, 0.825]],
-	fine: [0.11, 0.33, 0.48, 0.56, 0.7, 0.81],
-	plain: [0.28, 0.5]
+	fine: [0.11, 0.33, 0.49, 0.64, 0.82],
+	// The bend of the hip needs a row more than the calf does, or a thigh sits down flat.
+	plain: [0.5, 0.825]
 };
 const SEAT = { seat: true, legs: true } as const;
 /** Below 0.78 a leg is one alone, above it the seat takes over and both are one skin. */
@@ -86,7 +87,7 @@ export function measuredTrouser(
 			// Behind it falls over the heel of the shoe.
 			(isTight ? 0 : 0.012 * soft(0.13, 0.05, y) * soft(0.6, 0.2, front)) +
 			// Few corners round a leg cut into it, and the seat has to cover its upper end.
-			(close || isTight ? 0 : (fine ? 0.003 : 0.008) - (fine ? 0.01 : 0.03) * soft(0.8, 0.88, y)),
+			(close || isTight ? 0 : (fine ? 0.003 : 0.008) - (fine ? 0.01 : 0.03) * soft(0.82, 0.885, y)),
 		...(!isTight && { hang: () => air.hang, taut: 0.5 }),
 		...(close &&
 			c.folds && {
@@ -112,13 +113,13 @@ export function measuredSeat(s: Shape, fine: Fine, sex: Sex): void {
 		field: body(sex, SEAT),
 		whole: wholeBody(sex),
 		rows: heights(close ? [0.845, 0.88, 0.93, 0.98] : fine ? [0.87, 0.94] : [0.9], 0.815, 1.02),
-		sides: close ? 24 : fine ? 14 : 10,
+		sides: close ? 24 : fine ? 14 : 8,
 		axis: () => [0, 0.008],
 		ease: (y) =>
 			0.0015 -
 			0.002 * soft(0.9, 0.99, y) -
-			(close ? 0.012 : 0) * soft(0.845, 0.815, y) +
-			(close ? 0 : fine ? 0.003 : 0.009),
+			(close ? 0.012 : fine ? 0.004 : 0.008) * soft(0.865, 0.815, y) +
+			(close ? 0 : fine ? 0.002 : 0.003) * soft(1.0, 0.9, y),
 		most: () => 0.26,
 		taut: 0.35,
 		hold: seatHold,

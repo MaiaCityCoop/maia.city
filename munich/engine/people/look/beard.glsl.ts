@@ -41,7 +41,12 @@ vec3 beardPaint(vec3 c, vec3 r, vec3 hair, float lips, float px) {
 	float at = max(field.x, field.y);
 	// Whiskers close in on the corners of the mouth, so that the lower lip ends in a curve.
 	float corner = 0.52 * smoothstep(0.005, 0.021, side.x);
+	// The mark of the lips runs up in one point under the nose: whiskers cover that.
+	corner += 0.42 * smoothstep(0.006, 0.002, side.x) * smoothstep(1.5795, 1.5835, side.y);
 	if (lips > 0.0 && vLock.x > 0.0) lips *= smoothstep(0.3 + corner, 0.55 + corner, vLock.x);
+	// Its lower edge is flat: the beard rounds it off.
+	float rim = 1.562 + 0.011 * pow(side.x / 0.016, 2.0);
+	if (vLock.x > 0.0) lips *= smoothstep(rim - 0.0008, rim + 0.0008, side.y + 0.0012 * (cityNoise(r.xy * 900.0) - 0.5));
 	// It ends where the red begins: no pale line of skin between the two.
 	float bare_ = (1.0 - smoothstep(0.4, 0.85, lips)) * (1.0 - thinHere);
 	if (at * bare_ <= 0.0) return c;
@@ -78,11 +83,15 @@ vec3 beardPaint(vec3 c, vec3 r, vec3 hair, float lips, float px) {
 		return mix(mix(c, min(under, c), 0.5 * edge), hair * 0.85 + 0.006, full);
 	}
 	// The ground of a beard: dense, with single hairs at its edge.
-	float full = smoothstep(0.08, 0.6, at + 0.3 * patch_ + (1.1 * single + 0.7 * loose + 0.6 * tufts) * (1.25 - at)) * smoothstep(0.0, 0.16, at);
+	// Up the cheek and before the ear it gets thinner, and from some metres on skin shines through.
+	float away = smoothstep(0.0008, 0.0024, px);
+	float cheek = smoothstep(1.572, 1.634, side.y) * smoothstep(0.03, 0.052, side.x);
+	float close = mix(0.997, 0.9, away) * (1.0 - (kind < ${from(4)} ? 0.62 : 0.4) * cheek);
+	float full = smoothstep(0.08, mix(0.6, 1.05, max(away, cheek)), at + 0.3 * patch_ + (1.1 * single + 0.7 * loose + 0.6 * tufts) * (1.25 - at)) * smoothstep(0.0, mix(0.16, 0.5, away), at);
 	standsOut += full * (0.0014 * tufts + 0.0007 * loose + 0.0004 * single);
 	gloss = mix(gloss, 0.97, full);
 	fleshy *= 1.0 - full;
-	return mix(c, hair * (0.82 + 0.16 * smoothstep(0.1, 0.4, hair.g) + 0.5 * single + 0.6 * loose + 0.7 * tufts) + 0.003, 0.997 * full);
+	return mix(c, hair * (0.82 + 0.16 * smoothstep(0.1, 0.4, hair.g) + 0.5 * single + 0.6 * loose + 0.7 * tufts) + 0.003, close * full);
 }
 `;
 /** Whiskers lie among others that shade them: they catch less of the sun than locks of the head do. */

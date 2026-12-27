@@ -1,8 +1,21 @@
 // Boxes on the ground, and whether two of them touch.
+import type { Pose } from '../move/ride';
 
 /** The middle, the way it faces (unit length), and half its length and width. */
 export type Slab = { x: number; z: number; fx: number; fz: number; half: number; wide: number };
 export const slab = (): Slab => ({ x: 0, z: 0, fx: 0, fz: 1, half: 0, wide: 0 });
+
+/** The box a body covers where it is posed. */
+export function under(pose: Pose, body: { length: number; width: number }, out: Slab): Slab {
+	const k = 1 / Math.max(Math.hypot(pose.fx, pose.fz), 1e-6);
+	out.x = pose.x;
+	out.z = pose.z;
+	out.fx = pose.fx * k;
+	out.fz = pose.fz * k;
+	out.half = body.length / 2;
+	out.wide = body.width / 2;
+	return out;
+}
 
 /** Whether two boxes touch when the first one is `long` longer at each end and `side` wider. */
 export function hitting(a: Slab, b: Slab, long = 0, side = 0): boolean {

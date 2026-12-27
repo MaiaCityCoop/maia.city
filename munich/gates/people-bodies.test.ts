@@ -4,6 +4,8 @@ import { expect, test } from 'bun:test';
 import { buildFrom, HEAVIER, MEAN_WEIGHT, packed, PLAIN } from '../engine/people/build';
 import { type Figure, figureOf } from '../engine/people/figure';
 import { HEADS, isMeasured } from '../engine/people/measured';
+import { armsOf } from '../engine/people/models/arms';
+import { legsOf } from '../engine/people/models/legs';
 import { B, JOINT, moved, solve } from '../engine/people/motion/bones';
 import { clip, idleOf } from '../engine/people/motion/clips';
 import { IDLE } from '../engine/people/motion/idle';
@@ -180,4 +182,25 @@ test('nobody changes shape where the models of 24 metres and more take over', ()
 		for (const k of [0, 1, 2, 3, 5])
 			expect(Math.abs(a[k]! - b[k]!), `${name} ${k}`).toBeLessThan(most);
 	}
+});
+
+test('no skin hangs on a bone further down than where it lies', () => {
+	const joints = [
+		[B.foreR, B.foreL, 1.14],
+		[B.shinR, B.shinL, 0.5]
+	] as const;
+	const share = ([a, b, second]: readonly [number, number, number], bone: number) =>
+		(a === bone ? 1 - second : 0) + (b === bone ? second : 0);
+	for (const sex of ['man', 'woman'] as const)
+		for (const fine of ['closest', true, false] as const)
+			for (const [name, shape] of [
+				...(['none', 'short', 'long'] as const).map((c) => [c, armsOf(c, fine, sex)] as const),
+				...(['trousers', 'bare', 'shorts'] as const).map((c) => [c, legsOf(c, fine, sex)] as const)
+			])
+				for (const { p, hold } of shape.corners)
+					for (const [right, left, joint] of joints) {
+						const lower = share(hold, right) + share(hold, left);
+						const off = lower * Math.max(p[1] - joint, 0);
+						expect(off, `${name} ${sex} ${fine} at ${p}`).toBeLessThan(0.045);
+					}
 });
