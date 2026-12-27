@@ -108,9 +108,10 @@ export class Pipeline {
 		await this.ahead.steps(steps, sheet);
 	}
 
-	/** After a frame, on a machine with little memory: what nobody looks at leaves the card. Not
-	 * from inside a room: whoever comes out wants the whole city back at once. */
+	/** After a frame of a city that stands. With little memory, what nobody looks at leaves the card;
+	 * not from inside a room: whoever comes out wants the whole city back at once. */
 	tidy(now: number): void {
+		this.heights.stands();
 		if (carry.side < FULL.side) this.attic.step(now);
 	}
 
