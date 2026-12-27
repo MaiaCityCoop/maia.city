@@ -23,12 +23,19 @@ export class Firm {
 		else this.all.delete(key);
 	}
 
+	get size(): number {
+		return this.all.size;
+	}
+	/** It is no longer there, so nobody walks into it. */
+	gone(who: 0 | 1, id: number): void {
+		this.all.delete(id * 2 + who);
+	}
+
 	/** Puts what stands within `reach` of a place of the city into what one cannot walk through. */
 	crowd(space: Space, x: number, z: number, reach: number, where: Matrix4, all: Pieces): void {
 		const e = where.elements;
-		for (const [key, { person, id, r, tall }] of this.all) {
+		for (const { person, id, r, tall } of this.all.values()) {
 			const spot = person ? all.folk?.at(id) : all.things?.at(id);
-			if (spot === undefined) this.all.delete(key);
 			if (!spot) continue;
 			at.set(spot.x, spot.y, spot.z).applyMatrix4(where);
 			if (Math.hypot(at.x - x, at.z - z) > reach + r) continue;

@@ -35,7 +35,8 @@ pub fn tall(what: u8) -> f64 {
 /** Metres round the middle of a piece that belong to it. */
 pub fn wide(what: u8) -> f64 {
     if what == PAWN {
-        0.12
+        // Below 0.12 it is turned with 18 sides instead of 28, and there are sixteen of them.
+        0.119
     } else {
         0.14
     }
@@ -49,7 +50,7 @@ const COAT: [[i32; 2]; 2] = [[0xd8ccb0, 0xa3957a], [0x4a443d, 0x7a6f61]];
 
 fn turned(ink: i32, line: &[(f64, f64)]) -> Part {
     let list = line.iter().flat_map(|&(r, y)| [r, y]).collect();
-    // The size only says how many sides it gets: 18 are round enough for something this thin.
+    // Its widest place says how many sides it gets: 18 below 0.12 m, 28 above.
     Part { list, ..Part::new(kind::LATHE, stuff::PAINT, ink, [0.23, 1.0, 0.23], [0.0; 3]) }
 }
 
@@ -62,9 +63,9 @@ fn foot(r: f64) -> Vec<(f64, f64)> {
 fn collar(line: &mut Vec<(f64, f64)>, r: f64, y: f64) {
     line.extend([(r * 0.72, y - 0.02), (r, y - 0.004), (r * 0.94, y + 0.012)]);
 }
-fn globe(line: &mut Vec<(f64, f64)>, r: f64, y: f64, from: f64) {
-    for i in 0..=4 {
-        let a = from + (std::f64::consts::FRAC_PI_2 - from) * i as f64 / 4.0;
+fn globe(line: &mut Vec<(f64, f64)>, r: f64, y: f64, from: f64, rings: usize) {
+    for i in 0..=rings {
+        let a = from + (std::f64::consts::FRAC_PI_2 - from) * i as f64 / rings as f64;
         line.push(((r * a.cos()).max(0.0), y + r * a.sin()));
     }
 }
@@ -74,9 +75,11 @@ fn profile(what: u8) -> Vec<(f64, f64)> {
     let mut l = foot(r);
     match what {
         PAWN => {
+            // There are sixteen of them, and nobody counts the steps of so small a foot.
+            l.drain(2..4);
             l.extend([(0.05, 0.22), (0.038, 0.33)]);
             collar(&mut l, 0.075, 0.375);
-            globe(&mut l, 0.068, 0.452, -0.95);
+            globe(&mut l, 0.068, 0.452, -0.95, 4);
         }
         ROOK => {
             l.extend([(0.074, 0.22), (0.066, 0.32), (0.066, 0.4)]);
@@ -89,14 +92,14 @@ fn profile(what: u8) -> Vec<(f64, f64)> {
             collar(&mut l, 0.085, 0.47);
             l.extend([(0.05, 0.492), (0.066, 0.52), (0.071, 0.55), (0.066, 0.585), (0.05, 0.622)]);
             l.extend([(0.03, 0.65), (0.014, 0.666)]);
-            globe(&mut l, 0.022, 0.688, -0.9);
+            globe(&mut l, 0.022, 0.688, -0.9, 2);
         }
         QUEEN => {
             l.extend([(0.064, 0.24), (0.046, 0.38), (0.042, 0.52)]);
             collar(&mut l, 0.092, 0.56);
             l.extend([(0.052, 0.585), (0.06, 0.64), (0.078, 0.7), (0.094, 0.74), (0.086, 0.742)]);
             l.extend([(0.07, 0.725), (0.056, 0.752), (0.034, 0.772)]);
-            globe(&mut l, 0.026, 0.794, -0.9);
+            globe(&mut l, 0.026, 0.794, -0.9, 2);
         }
         KING => {
             l.extend([(0.066, 0.24), (0.05, 0.4), (0.046, 0.56)]);

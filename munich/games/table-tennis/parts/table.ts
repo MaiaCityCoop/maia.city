@@ -62,6 +62,9 @@ export class Game {
 	plan: Plan | null = null;
 	soon: Later[] = [];
 	wind = 0;
+	/** Points the visitor has lost in a row, and how much more often the other errs for it. */
+	row = 0;
+	kind = 0;
 
 	constructor(
 		readonly tz: number,
@@ -78,6 +81,7 @@ export class Game {
 	/** Everybody lines up at both ends; two alone play a duel to so many points. */
 	begin(all: Mate[], to = 0) {
 		Object.assign(this, { all, to, live: false, soon: [], points: [0, 0], busy: null, won: null });
+		[this.row, this.kind] = [0, 0];
 		this.lines = { 1: all.filter((_, i) => i % 2), '-1': all.filter((_, i) => i % 2 === 0) };
 		for (const m of all) m.lives = 2;
 		this.server = this.first();
@@ -221,7 +225,8 @@ export class Game {
 			const hot = min(this.rally / 24, 1);
 			const wild = 1 + 0.9 * hot + 0.25 * clamp(abs(this.ball.vx) - 3.5, 0, 4);
 			const long = 0.62 - keen - 0.08 * hot + 0.12 * city.chance();
-			this.hits(m, to, side, long, [0, s * 60], m.skill * wild * (this.to ? 0.7 : 1));
+			const sure = this.to ? 0.7 + this.kind : 1;
+			this.hits(m, to, side, long, [0, s * 60], m.skill * wild * sure);
 		});
 	}
 	hears(m: Met) {
@@ -242,6 +247,9 @@ export class Game {
 		if (this.to) {
 			const [mine, other] = this.all;
 			this.points[who === mine ? 1 : 0] += 1;
+			// Among friends one plays softer to somebody who has just lost two points in a row.
+			this.row = who === me ? this.row + 1 : 0;
+			this.kind = min(max(this.row - 1, 0) * 0.35, 1.05);
 			counts(this);
 			if (max(...this.points) >= this.to) {
 				this.ends(who === mine ? other : mine);
@@ -333,7 +341,7 @@ export class Game {
 	ends(who: Mate) {
 		this.won = who;
 		city.sound('cheer', { x: who.x, y: 1.6, z: who.z, loud: 0.8 });
-		say(who === me ? 'You have won' : `${who.name} wins`, 6);
+		say(who === me ? 'You have won' : `${who.name} wins`, 6, this);
 		for (const m of this.crew) acts(m, m === who || m.out ? 'cheer' : 'shake', 1.7);
 		if (this.all.includes(me)) leaves(who);
 		this.later(6, () => idles(this));

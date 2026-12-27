@@ -1,6 +1,7 @@
 // A game somebody comes across: the key joins it where it is played, and from then on does what the
-// game says; without that it ends it. Whoever plays walks and looks as ever, unless the game keeps
-// their feet at a table. The games themselves are modules: munich/modules.
+// game says and nothing else: it is ended by the button on its board or by walking away. Whoever
+// plays walks and looks as ever, unless the game keeps their feet at a table. The games themselves
+// are modules: munich/modules.
 import type { Manifest } from '../../../modules/door/contract';
 import type { Playing } from '../../../modules/play';
 import { floorOf, reaches, toCity, toPlace } from '../../../modules/play/place';
@@ -132,10 +133,7 @@ export class Game {
 		Object.assign(quiet, wish);
 		quiet.act = false;
 		// The press that has joined the game is not yet one in it.
-		if (wish.act && !this.fresh) {
-			if (room.offer) room.press();
-			else room.leave();
-		}
+		if (wish.act && !this.fresh && room.offer) room.press();
 		this.fresh = false;
 		room.down = !!wish.down;
 		if (wish.points) room.pointed = wish.points;
@@ -148,9 +146,11 @@ export class Game {
 		const { x, z } = m.walker;
 		const away = m.view.zoom > 0 || m.aim > 0 || !reaches(place, toPlace(place, x, z), EDGE);
 		if (away || !this.playing.rooms.includes(room)) room.leave();
-		if (room.plays)
-			m.hint = tell(say, room.offer ? 'play' : 'end', room.offer || 'Stop playing') as never;
-		else this.ends(m, say);
+		if (room.plays) {
+			m.hint = tell(say, room.offer && 'play', room.offer) as never;
+			// Even with nothing on the key they may point at things: ui/input.ts asks for this word.
+			say.kind = 'game';
+		} else this.ends(m, say);
 		return m.cam;
 	}
 

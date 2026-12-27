@@ -3,7 +3,8 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { EVERY, middle, type Move, moveOf, NOW, rulesOf, Table } from '../games/giant-chess/robot';
-import { type Manifest, MOST } from '../modules/door/contract';
+import { type Manifest, MOST, OPS } from '../modules/door/contract';
+import { type Done, Player } from '../modules/door/player';
 import { wrongWith } from '../modules/door/reader';
 import { GAMES } from '../modules/list';
 import { bodiesOf, toCity } from '../modules/play/place';
@@ -184,6 +185,23 @@ test('alone he plays his old game, sets up again, and turns to whoever comes by'
 	expect(table.offer).toBe('Play a game of chess');
 }, 60_000);
 
+test('after a move one stands on one’s own side again, where the whole board is to be seen', async () => {
+	const table = await Table.open(file, 8);
+	expect(table.until(() => table.state === NOW.yours, 120)).toBe(true);
+	// Their king's bishop's way is open after this, then it goes far out among the pieces.
+	for (const [from, to] of [
+		['e2', 'e4'],
+		['f1', 'c4']
+	] as const) {
+		expect(table.until(() => table.state === NOW.yours && table.idle, 60)).toBe(true);
+		expect(table.makes({ from: at(from), to: at(to), makes: 0 })).toBe(true);
+		expect(table.until(() => table.idle, 12)).toBe(true);
+		const { x, z } = table.you;
+		expect([z > 2.4 && z < 3.4, Math.abs(x) < 1]).toEqual([true, true]);
+	}
+	expect(table.broken).toBe(0);
+}, 60_000);
+
 test('whoever leaves in the middle leaves nothing behind in their hands', async () => {
 	const table = await Table.open(file, 8);
 	expect(table.until(() => table.state === NOW.yours, 120)).toBe(true);
@@ -248,3 +266,22 @@ test('one gets to the board on foot from the street, and nothing of the city sta
 	}
 	expect(arrived).toBe(true);
 }, 200_000);
+
+test('a full board stays under the triangles a game may cost, shadows and people included', async () => {
+	const start = new Float64Array(8 + 32 * 32 * 2);
+	start.set([1, 11, 30, 16, 4, 16, 32, 32]);
+	const said: Done[] = [];
+	const player = new Player((word) => void said.push(word as Done));
+	const { print } = JSON.parse(readFileSync(`${HOME}manifest.json`, 'utf8')) as Manifest;
+	const open = { kind: 'play', size: [16, 4, 16], bytes: file, runs: 'wasm', print } as const;
+	await player.open({ ...open, steps: 30, start } as unknown as Parameters<Player['open']>[0]);
+	const { out, shapes } = said[0]!;
+	const cost = new Map(shapes.map(({ id, triangles }) => [id, triangles]));
+	let sum = 0;
+	for (let at = 0; at < out.length; at += out[at + 1]! + 2)
+		if (out[at] === OPS.thing) sum += cost.get(out[at + 3]!)!;
+	// Seen from close by all of it is drawn once, and once more in each of two shadow maps. The three
+	// people take some 12,000.
+	expect(sum).toBeGreaterThan(20_000);
+	expect(sum * 3 + 12_000).toBeLessThan(120_000);
+});

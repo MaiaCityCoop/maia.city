@@ -82,7 +82,8 @@ export class Playing {
 			const room = this.rooms.find(({ manifest }) => manifest === it);
 			// When the season turns they go and come again, dressed for it; whoever plays ends first.
 			const turned = !!room && !room.plays && room.season !== air.season;
-			if (room && (far > SLEEPS || turned || !stays(it, air, room.plays))) this.close(room);
+			const shut = !!room && !stays(it, air, room.plays) && room.packs(dt, air.snowfall > air.rain);
+			if (room && (far > SLEEPS || turned || shut)) this.close(room);
 			else if (!room && far < WAKES && above < HIGH && opens(it, air))
 				void this.wake(it, air.season);
 		}

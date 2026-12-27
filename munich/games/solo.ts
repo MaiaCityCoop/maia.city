@@ -69,7 +69,7 @@ export class GameSolo {
 	private readonly light: Light;
 	private readonly pipeline: Pipeline;
 	private readonly sky: Part;
-	private readonly town: Town;
+	readonly town: Town;
 	private readonly look = new Vector3();
 	private air: Air = airFor('summer', 'clear', 12, sunAt(DAY.summer, 12));
 	world: World = { hour: 11, season: 'summer', weather: 'clear' };

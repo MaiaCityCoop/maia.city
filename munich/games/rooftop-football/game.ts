@@ -18,7 +18,7 @@ import {
 	round,
 	score
 } from './parts/ball';
-import { ahead, kicks, mates, nearest, rolls, takes, thinks, walks } from './parts/friends';
+import { ahead, frees, kicks, mates, nearest, rolls, takes, thinks, walks } from './parts/friends';
 import { city, type Piece, play, type Player, type V3 } from '../../modules/door/script';
 import { game, type Kicker, type You } from './parts/state';
 
@@ -153,7 +153,10 @@ function rules(dt: number) {
 		}
 		walks(o, dt);
 	}
-	if (plays) takes();
+	if (plays) {
+		takes();
+		frees(dt);
+	}
 	if (game.mode === 'play') {
 		game.clock += dt;
 		if (city.step % 60 === 0)

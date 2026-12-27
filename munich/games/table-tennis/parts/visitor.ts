@@ -21,8 +21,10 @@ export let guest: Player | null = null;
 /** The gaze of the last steps, and the stroke that is going on. */
 const gazes: Two[] = [];
 let swing: { from: number; at: Three; done?: boolean } | null = null;
-/** Only whoever plays reads anything: who just passes by sees people play, no more. */
-export const say = (text: string, seconds = 4) => guest && city.say(text, seconds);
+/** Only whoever plays reads anything: who just passes by sees people play, no more. And what they
+ * read is their own game, not that of the other table: with `game` it is only said to its players. */
+export const say = (text: string, seconds = 4, game = me.game) =>
+	guest && game === me.game && city.say(text, seconds);
 
 /** The score of a duel, the visitor's own points first. */
 export function counts({ all, points }: Game) {
@@ -36,8 +38,8 @@ export function tells(game: Game, who: Mate, duel: number) {
 	if (game.to && !duel) counts(game);
 	if (!duel && !who.lives) {
 		const last = game.to ? ': the last two play to three' : '';
-		if (!you) say(`${who.name} is out${last}`, last ? 5 : 3);
-	} else if (!duel) say(you ? 'Missed: one more and you are out' : `${who.name} misses`, 3);
+		if (!you) say(`${who.name} is out${last}`, last ? 5 : 3, game);
+	} else if (!duel) say(you ? 'Missed: one more and you are out' : `${who.name} misses`, 3, game);
 	const calls = you || city.chance() < 0.5 ? 'laugh' : 'sigh';
 	city.sound(calls, { x: x > 0 ? 3 : -3, y: 1.6, z, loud: 0.5, pitch: 0.85 + city.chance() * 0.5 });
 	if (who.p && city.time > who.busy) acts(who, 'shake', 1);
@@ -94,7 +96,8 @@ function strokes(one: Player, game: Game) {
 	const power = clamp(max(flick, 0) + max(one.ahead, 0) * 0.6, 0, 1);
 	const cut = clamp(max(-flick, 0) + max(-one.ahead, 0) * 0.6, 0, 1);
 	const late = clamp(city.time - (plan?.at ?? city.time), -0.25, 0.25);
-	const off = sign(late) * max(abs(late) - 0.03, 0) * (1 + power);
+	// A hand's breadth of time is nothing; who strikes with all their might needs a better eye.
+	const off = sign(late) * max(abs(late) - 0.08, 0) * (1 + power);
 	const [deep, turn] = gaze(one, top);
 	const far = abs(me.x) + deep;
 	const s = me.side;

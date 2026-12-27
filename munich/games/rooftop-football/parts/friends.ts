@@ -15,6 +15,7 @@ import {
 	ease,
 	far,
 	fly,
+	friends,
 	hear,
 	round,
 	score,
@@ -53,7 +54,16 @@ export function rolls(dt: number) {
 	if (b.out) street(dt, wasX, wasZ);
 	else {
 		court(dt, wasX, wasY);
-		if (!game.own) bodies();
+		const { own } = game;
+		// Nobody leads it through somebody else's legs: there it is loose for whoever is quicker.
+		const met = bodies(own);
+		if (own && met) [game.own, game.last, own.cool] = [null, met, 0.3];
+		// Nor through their own, when they turn round with it.
+		const d = own ? far(own, b) : 1;
+		if (own && d < 0.3 && d > 1e-3)
+			[b.x, b.z] = [0, 1].map(
+				(i) => (i ? own.z : own.x) + ((i ? b.z - own.z : b.x - own.x) / d) * 0.3
+			);
 	}
 }
 
@@ -66,6 +76,7 @@ export function kicks(o: Kicker, dx: number, dz: number, speed: number, up: numb
 	const back = Math.min(up * 3, 12);
 	[b.wx, b.wy, b.wz] = [(-dz / long) * back, curl, (dx / long) * back];
 	[game.own, game.last, o.cool, o.plan] = [null, o, 0.45, null];
+	if (o.you) fed = city.time;
 	hear('kick', 0.25 + speed * 0.045, 1.1 - speed * 0.015);
 }
 /** A friend swings the leg first; the foot meets the ball a moment later. */
@@ -73,6 +84,17 @@ function plans(o: Friend, plan: Omit<Plan, 'at'>) {
 	const pace = 1.7;
 	o.plan = { ...plan, at: city.time + city.when.kick / pace };
 	o.p.act('kick', pace);
+}
+
+/** A ball that is jammed between a post and feet: after some seconds somebody hooks it out. */
+const jam = { x: 0, z: 0, since: 0 };
+export function frees(dt: number) {
+	jam.since += dt;
+	if (far(jam, b) > 0.6) Object.assign(jam, { x: b.x, z: b.z, since: 0 });
+	if (jam.since < 4) return;
+	jam.since = 0;
+	const by = nearest(friends, b);
+	if (by && far(by, b) < 1.5) kicks(by, -b.x + dice(1), -b.z, 8.8, 6.4);
 }
 
 export const mates = (o: Kicker) => all.filter((m) => m !== o && m.side === o.side);
@@ -103,6 +125,12 @@ function passes(o: Friend, m: Kicker) {
 	});
 }
 
+/** Goals by which a side leads in a match. */
+const leading = (side: number) => (game.mode === 'play' ? (score[1] - score[0]) * side : 0);
+
+/** When you last had the ball. */
+let fed = 0;
+
 /** The one with the ball: shoot, pass or go on. */
 function leads(o: Friend) {
 	o.held += 1;
@@ -115,9 +143,13 @@ function leads(o: Friend) {
 	if (game.call > 0 && o.side === OURS && game.you) return passes(o, game.you);
 	const eager = (open > 0.45 ? 0.3 : 0.05) * clamp((7.5 - long) / 3.5, 0, 1.4);
 	// Whoever is two goals ahead takes it easier: it is a game among friends.
-	const calm =
-		game.mode === 'play' && score[o.side === OURS ? 0 : 1] > score[o.side === OURS ? 1 : 0];
-	if (o.held > 2 && city.chance() < eager * (calm ? 0.55 : 1)) {
+	const calm = leading(o.side) > 0;
+	// Your own side leaves the goals to you, the more so when you only stand about: it is your match.
+	// The others try harder when you are ahead.
+	const tries = 2.6 + 0.4 * Math.max(-leading(o.side), 0);
+	const ours = city.time - fed < 12 ? 0.45 : 0.08;
+	const mood = !game.you ? 1 : o.side === OURS ? ours : tries;
+	if (o.held > 2 && city.chance() < eager * mood * (calm ? 0.55 : 1)) {
 		const speed = 8.5 + city.chance() * 4;
 		const aim = { dx: corner - o.x + dice(0.12 * long), dz: gate - o.z };
 		return plans(o, { ...aim, speed, up: 0.6 + city.chance() * 2.6, curl: dice(18) });
@@ -140,12 +172,21 @@ export function thinks(o: Friend) {
 	const soon = { x: b.x + b.vx * 0.3, z: clamp(b.z + b.vz * 0.3, -6, 6) };
 	const team = [o, ...mates(o)].filter((m) => m !== own);
 	const first = ours ? null : nearest(team, soon);
-	// Near one's own goal a second one goes at it too.
+	const rest = team.filter((m) => m !== first && !m.you);
+	const back = rest.reduce<Kicker | null>(
+		(a, c) => (!a || c.z * o.side < a.z * o.side ? c : a),
+		null
+	);
+	// Near one's own goal a second one goes at it too; and unless they lead by two, a second one
+	// comes at you wherever you have it. Whoever stands in the goal stays there.
 	const danger = !ours && (home - b.z) * -o.side < 5.2 && far(o, soon) < 2.2;
-	if (first === o || (first?.you && far(o, soon) < 1.6) || (danger && own?.you)) {
+	const press = leading(o.side) <= 1 && far(o, soon) < 4;
+	const second = !!own?.you && back !== o && (danger || press);
+	if (first === o || (first?.you && far(o, soon) < 1.6 && back !== o) || second) {
 		o.to = { ...soon, fast: 1 };
-		const robs = own && own.side !== o.side && far(o, b) < 0.75 && o.cool <= 0;
-		if (robs && city.chance() < (own.you ? 0.3 : 0.2)) {
+		// You push it farther ahead than they do, and so they get at it more easily.
+		const robs = own && own.side !== o.side && far(o, b) < (own.you ? 1.15 : 0.75) && o.cool <= 0;
+		if (robs && city.chance() < (own.you ? 1 : 0.2)) {
 			const [dx, dz] = [b.x - own.x + dice(0.6), b.z - own.z + dice(0.6)];
 			own.cool = 0.7;
 			o.p.act('kick', 1.9);
@@ -153,19 +194,19 @@ export function thinks(o: Friend) {
 		}
 		return;
 	}
-	const rest = team.filter((m) => m !== first && !m.you);
-	const back = rest.reduce<Kicker | null>(
-		(a, c) => (!a || c.z * o.side < a.z * o.side ? c : a),
-		null
-	);
 	if (back === o) {
 		// In the line from the ball to the middle of the goal, a step or two before it; and where a
 		// ball that is already on its way will pass, as far as legs carry one there.
-		const out = 1.1 / Math.max(far(b, { x: 0, z: home }), 1.1);
+		// When you come with it they step out farther, and the goal behind them gets smaller.
+		const long = far(b, { x: 0, z: home });
+		const out =
+			Math.min(own?.you && !ours ? 1.9 : 1.1, Math.max(long - 0.9, 0.6)) / Math.max(long, 1.1);
 		const soon = (o.z - b.z) / (b.vz || 1);
 		const comes = !own && b.vz * -o.side > 4 && soon > 0 && soon < 1;
 		const x = comes ? clamp(b.x + b.vx * soon, -1.3, 1.3) : b.x * out;
-		o.to = { x, z: comes ? o.z : home + (b.z - home) * out, fast: comes ? 1.1 : 0.95 };
+		// Against you they throw themselves at it.
+		const leap = game.you && o.side !== OURS ? 1.7 : 1.1;
+		o.to = { x, z: comes ? o.z : home + (b.z - home) * out, fast: comes ? leap : 0.95 };
 	} else {
 		const wide = b.x > 0 ? -2.7 : 2.7;
 		const deep = clamp(b.z + o.side * (ours ? 2.4 : -0.8), -4.2, 4.2);
@@ -179,7 +220,10 @@ export function walks(o: Friend, dt: number) {
 	const { x, z, fast = 0.5, yaw } = o.to;
 	const [dx, dz] = [x - o.x, z - o.z];
 	const long = Math.hypot(dx, dz);
-	const pace = long < 0.18 ? 0 : Math.min(RUN * fast * (game.own === o ? 0.86 : 1), long * 3.2);
+	// Whoever is behind in a match with you runs a little faster for it.
+	const keen = game.you && o.side !== OURS ? 1 + 0.07 * Math.max(-leading(o.side), 0) : 1;
+	const top = RUN * fast * keen * (game.own === o ? 0.86 : 1);
+	const pace = long < 0.18 ? 0 : Math.min(top, long * 3.2);
 	let [gx, gz] = [(dx / (long || 1)) * pace, (dz / (long || 1)) * pace];
 	for (const m of all) {
 		const d = far(m, o);
@@ -218,7 +262,8 @@ export function takes() {
 		const [fx, fz] = ahead(o);
 		const d = Math.hypot(b.x - o.x - fx * 0.3, b.z - o.z - fz * 0.3);
 		const quick = Math.hypot(b.vx - o.vx, b.vz - o.vz);
-		if (o.cool > 0 || d > (o.you ? 0.8 : 0.5) || quick > (o.you ? 11 : 8.5)) continue;
+		// You see less of your own feet than they do of theirs, so yours reach a little farther.
+		if (o.cool > 0 || d > (o.you ? 0.62 : 0.5) || quick > (o.you ? 9.5 : 8.5)) continue;
 		[game.own, game.last, o.held] = [o, o, 0];
 		return;
 	}

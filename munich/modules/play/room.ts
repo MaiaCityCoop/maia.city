@@ -19,6 +19,7 @@ import { Folk } from '../draw/folk';
 import type { Reel } from '../draw/reel';
 import { Things } from '../draw/things';
 import { Firm } from './firm';
+import { Patience } from './patience';
 import { beside, floorOf, reaches, toCity, toPlace, within } from './place';
 
 /** Whoever is near the place: feet and eyes in the city's metres, and how their stick stands. */
@@ -54,6 +55,8 @@ const [seen, ball, at] = [new Frustum(), new Sphere(), new Vector3()];
 const HANDS = [new Vector3(0.21, -0.27, -0.46), new Vector3(-0.21, -0.27, -0.46)] as const;
 /** Steps the picture may lag behind the module before it catches up. */
 const LAG = 3;
+/** Seconds to read why a game ends. */
+const FAREWELL = 5;
 /** Milliseconds of one picture that the beginning of a game may take. */
 const SHARE = 0.7;
 
@@ -63,7 +66,7 @@ export class Room {
 	things?: Things;
 	folk?: Folk;
 	readonly board: Board = { score: null, text: '', left: 0, rows: [] };
-	/** What the one key does for whoever plays; without it the key ends the game for them. */
+	/** What the one key does for whoever plays; without it the key does nothing. */
 	offer = '';
 	/** What it offers to somebody who only looks on: the key joins it there and then. */
 	invite = '';
@@ -81,6 +84,10 @@ export class Room {
 	who: Who | null = null;
 	/** Milliseconds the last picture cost the page. */
 	cost = 0;
+	private readonly patience = new Patience();
+	private drawn = 0;
+	/** Seconds since the others have begun to pack up. */
+	private packed = 0;
 	private reel?: Reel;
 	/** The answer that is being taken in, and how far. */
 	private now: { answer: Done; at: number } | null = null;
@@ -118,8 +125,8 @@ export class Room {
 	}
 	join(): void {
 		this.plays = true;
-		this.offer = this.invite;
-		this.invite = '';
+		// Whatever was offered is done with this; the module hears of it and says what comes next.
+		this.offer = this.invite = '';
 	}
 	/** The game is over for the player; the module hears it with its next step. */
 	leave(): void {
@@ -127,6 +134,17 @@ export class Room {
 		this.offer = this.invite = '';
 		this.bound = this.look = this.pointed = null;
 		this.board.score = null;
+	}
+
+	/** It has begun to rain on a game that wants it dry: whoever plays is told so before all of it
+	 * goes. True once it may; at once when nobody plays. */
+	packs(dt: number, snows: boolean): boolean {
+		if (!this.plays) return true;
+		if (!this.packed)
+			this.board.text = `It begins to ${snows ? 'snow' : 'rain'}. The others pack up`;
+		this.packed += dt;
+		this.board.left = FAREWELL;
+		return this.packed > FAREWELL;
 	}
 
 	/** What the module is told of one step. */
@@ -180,7 +198,11 @@ export class Room {
 		} catch (error) {
 			link.end(String(error));
 		}
-		this.cost = performance.now() - began;
+		const now = performance.now();
+		this.cost = now - began;
+		const long = Math.max(dt * 1000, this.drawn && now - this.drawn);
+		this.drawn = now;
+		if (!this.patience.bears(this.cost, long)) link.end('it keeps the page itself busy');
 		return !link.over;
 	}
 
@@ -205,22 +227,19 @@ export class Room {
 	 * picture, for the city must not stand still while the players come in. */
 	private take(): void {
 		const { answer, at } = this.now!;
-		const { out, shapes } = answer;
-		const until = answer.step < 0 ? performance.now() + SHARE : Number.POSITIVE_INFINITY;
-		let i = at;
-		for (; i < shapes.length && performance.now() < until; i++) this.things!.shape(shapes[i]!);
-		let o = Math.max(i - shapes.length, 0);
-		if (i >= shapes.length)
-			for (; o < out.length && performance.now() < until; o += 2 + out[o + 1]!)
-				this.does(out[o]!, out.subarray(o + 2, o + 2 + out[o + 1]!));
-		const done = i >= shapes.length && o >= out.length;
-		this.now = done ? null : { answer, at: i < shapes.length ? i : shapes.length + o };
+		const { out, step } = answer;
+		const until = step < 0 ? performance.now() + SHARE : Number.POSITIVE_INFINITY;
+		let o = at;
+		for (; o < out.length && performance.now() < until; o += 2 + out[o + 1]!)
+			this.does(out[o]!, out.subarray(o + 2, o + 2 + out[o + 1]!));
+		this.now = o < out.length ? { answer, at: o } : null;
 	}
 
-	private brings({ reel, waves, paint }: Done): void {
+	private brings({ reel, waves, paint, shapes, table }: Done): void {
 		this.reel ??= reel;
 		if (paint) {
 			this.things = new Things(paint);
+			this.things.shelf({ shapes, table });
 			this.shows(this.things.object);
 		}
 		if (waves) this.help.heard(waves);
@@ -231,17 +250,22 @@ export class Room {
 		if (op === OPS.move) things.move(row);
 		else if (op === OPS.stand) this.folk?.stand(row);
 		else if (op === OPS.thing) things.add(row);
-		else if (op === OPS.gone) things.gone(row[0]!);
-		else if (op === OPS.hold) things.hold(row);
+		else if (op === OPS.gone) {
+			things?.gone(row[0]!);
+			this.firm.gone(0, row[0]!);
+		} else if (op === OPS.hold) things.hold(row);
 		else if (op === OPS.person) this.people().add(row);
 		else if (op === OPS.act) this.folk?.act(row);
-		else if (op === OPS.leave) this.folk?.leave(row[0]!);
-		else if (op === OPS.solid) this.firm.set(row);
+		else if (op === OPS.leave) {
+			this.folk?.leave(row[0]!);
+			this.firm.gone(1, row[0]!);
+		} else if (op === OPS.solid) this.firm.set(row);
 		else if (op === OPS.sound) {
 			const [name, x, y, z, loud, pitch] = row;
 			at.set(x!, y!, z!).applyMatrix4(this.object.matrixWorld);
 			this.help.voice(SOUNDS[name!]!, at, loud!, pitch!);
 		} else if (op === OPS.say) {
+			if (this.packed) return;
 			board.text = texts(row.subarray(1));
 			board.left = row[0]!;
 		} else if (op === OPS.line) board.rows[row[0]!] = texts(row.subarray(1));

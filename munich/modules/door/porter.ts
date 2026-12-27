@@ -61,7 +61,12 @@ export class Porter {
 	private readonly things = new Map<number, number>();
 	private readonly people = new Set<number>();
 	private triangles = 0;
+	/** Triangles of all shapes, shown or not, and whether shapes may still be made. */
+	private library = 0;
+	private begins = false;
 	private sounds = 0;
+	/** Things and people that have come in this step. */
+	private readonly came = { things: 0, people: 0 };
 	/** The first reasons, for whoever builds the game. */
 	readonly told: string[] = [];
 
@@ -76,7 +81,8 @@ export class Porter {
 	pass(answer: Float64Array, first = false): { out: Float64Array; broken: number } {
 		const out = new Float64Array(answer.length);
 		let [at, to, broken, asked] = [0, 0, 0, 0];
-		this.sounds = 0;
+		this.sounds = this.came.things = this.came.people = 0;
+		this.begins = first;
 		while (at < answer.length) {
 			const op = NAMES.get(answer[at]!);
 			const count = answer[at + 1]!;
@@ -170,8 +176,11 @@ export class Porter {
 	}
 
 	private keep(id: number, shape: Shape): string {
+		// One table holds all of them. It goes to the card once, before anybody plays.
+		if (!this.begins) return 'shapes are made at the start';
 		if (this.shapes.has(id)) return 'it is made already';
-		if (shape.triangles > MOST.triangles) return 'too many triangles';
+		if (this.library + shape.triangles > MOST.library) return 'too many triangles';
+		this.library += shape.triangles;
 		this.shapes.set(id, shape);
 		return '';
 	}
@@ -182,6 +191,7 @@ export class Porter {
 		if (!whole(id!, HUGE) || !made || !inked(colour!)) return 'an unknown word';
 		if (this.things.has(id!)) return 'it is there already';
 		if (this.things.size >= MOST.things) return 'too many';
+		if (!this.begins && ++this.came.things > MOST.newThings) return 'too many at once';
 		if (this.triangles + made.triangles > MOST.triangles) return 'too many triangles';
 		this.triangles += made.triangles;
 		this.things.set(id!, shape!);
@@ -221,6 +231,7 @@ export class Porter {
 			return 'an unknown word';
 		if (this.people.has(id!)) return 'they are there already';
 		if (this.people.size >= MOST.people) return 'too many';
+		if (!this.begins && ++this.came.people > MOST.newPeople) return 'too many at once';
 		this.people.add(id!);
 		return '';
 	}

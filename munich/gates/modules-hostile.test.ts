@@ -76,7 +76,8 @@ test(
 );
 
 /** What the porter says about one request after a thing and a person have been made. */
-function asked(...numbers: number[]): string {
+const asked = (...numbers: number[]): string => said(numbers);
+function said(numbers: number[], first = false): string {
 	const porter = new Porter('play', SIZE);
 	const box = [0, 24, -1, 0, 1, 1, 1, 0, 0.5, 0, 0, 0, 0, 0];
 	const made = [
@@ -99,7 +100,7 @@ function asked(...numbers: number[]): string {
 		-1
 	];
 	expect(porter.pass(Float64Array.from(made), true).broken).toBe(0);
-	const { out, broken } = porter.pass(Float64Array.from(numbers));
+	const { out, broken } = porter.pass(Float64Array.from(numbers), first);
 	expect(out.length === numbers.length).toBe(broken === 0);
 	return porter.told.join();
 }
@@ -115,12 +116,12 @@ test('numbers that are none, endless or huge are dropped', () => {
 		expect(asked(OPS.score, 2, bad === 99 ? 1000 : bad, 0)).not.toBe('');
 	}
 	expect(asked(OPS.sound, 6, 0, 0, 0, 0, 9, 1)).not.toBe('');
-	const piece = (...p: number[]) => asked(OPS.shape, 16, 1, 1, ...p);
+	const piece = (...p: number[]) => said([OPS.shape, 16, 1, 1, ...p], true);
 	expect(piece(0, 0, -1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0)).toBe('');
 	expect(piece(0, 0, -1, 0, Number.NaN, 1, 1, 0, 0, 0, 0, 0, 0, 0)).not.toBe('');
 	expect(piece(99, 0, -1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0)).not.toBe('');
 	expect(piece(0, 0, -1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1e9)).not.toBe('');
-	expect(asked(OPS.mesh, 9, 1, 0, -1, 1, 1, 0, 0, 0, 7)).not.toBe('');
+	expect(said([OPS.mesh, 9, 1, 0, -1, 1, 1, 0, 0, 0, 7], true)).toMatch(/corner|length/);
 });
 
 test('nothing stands, sounds or looks from outside its own place', () => {

@@ -72,6 +72,9 @@ test('a match at the last table goes to five, and one can play again', async () 
 	const [mine, hers] = visit.scores.at(-1)!;
 	expect(Math.max(mine, hers)).toBe(5);
 	expect(visit.told.at(-1)![1]).toMatch(mine > hers ? /^You have won$/ : /^Vroni wins/);
+	// Not a word of the five who run round the other table all the while.
+	const news = visit.told.filter(([, text]) => /Lena|Toni|Mira|Jakob|Samira/.test(text));
+	expect(news).toEqual([]);
 	// The points came one by one.
 	let was = 0;
 	for (const [a, b] of visit.scores) {
@@ -85,6 +88,20 @@ test('a match at the last table goes to five, and one can play again', async () 
 	for (let i = 0; i < 600; i++) visit.next();
 	expect(visit.most.broken).toBe(0);
 }, 120_000);
+
+test('hands like most people have win a match now and then, and very good ones mostly', async () => {
+	const won = async (late: number, off: number, seeds: number[]) => {
+		let sum = 0;
+		for (const seed of seeds) {
+			const visit = await Visit.open(seed, { late, off });
+			visit.takes(true);
+			for (let i = 0; i < 400 * 60 && !visit.gifts; i++) visit.plays();
+			sum += Number(visit.told.some(([, text]) => text === 'You have won'));
+		}
+		return sum;
+	};
+	expect(await won(0.09, 0.14, [1, 2, 3, 4])).toBeWithin(1, 4);
+}, 240_000);
 
 test('whoever never strikes is out after two misses', async () => {
 	const visit = await Visit.open(8, { late: 0, off: 0 });

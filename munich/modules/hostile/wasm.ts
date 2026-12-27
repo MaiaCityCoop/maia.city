@@ -53,13 +53,23 @@ export type Hostile = {
 	abi?: number;
 	/** Where it says its messages lie. */
 	out?: number;
+	/** Raw entries of the parts that hold something besides its memory. */
+	types?: number[][];
+	tables?: number[][];
+	tags?: number[][];
 	leaves?: string;
 };
 
 const I32 = 0x7f;
+/** So many places for functions, all of them there from the start; `most` as its own limit. */
+export const places = (least: number, most?: number): number[] => [
+	...[0x70, most === undefined ? 0 : 1, ...leb(least)],
+	...(most === undefined ? [] : leb(most))
+];
 /** A module with all it needs to give, and whatever `start` and `step` do. */
 export function wasm(h: Hostile): Uint8Array<ArrayBuffer> {
 	const { imports = [], pages = [4, 64], start = int(0), step = int(0), abi = 1 } = h;
+	const { types = [], tables = [], tags = [] } = h;
 	const gives: [string, number[], number][] = [
 		['city_abi', int(abi), 0],
 		['city_in', int(8), 1],
@@ -76,18 +86,14 @@ export function wasm(h: Hostile): Uint8Array<ArrayBuffer> {
 	};
 	return Uint8Array.from([
 		...[0, 0x61, 0x73, 0x6d, 1, 0, 0, 0],
-		...section(
-			1,
-			list([
-				[0x60, 0, 1, I32],
-				[0x60, 1, I32, 1, I32]
-			])
-		),
+		...section(1, list([[0x60, 0, 1, I32], [0x60, 1, I32, 1, I32], ...types])),
 		...(imports.length
 			? section(2, list(imports.map(([m, n]) => [...text(m), ...text(n), 0, 0])))
 			: []),
 		...section(3, list(kept.map(([, , type]) => [type]))),
+		...(tables.length ? section(4, list(tables)) : []),
 		...section(5, [1, flags, ...leb(least), ...(most === undefined ? [] : leb(most))]),
+		...(tags.length ? section(13, list(tags)) : []),
 		...section(
 			7,
 			list([
