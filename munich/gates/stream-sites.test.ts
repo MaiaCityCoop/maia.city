@@ -46,13 +46,15 @@ const arrays = () => {
 	Bun.gc(true);
 	return process.memoryUsage().external;
 };
-/** The same once everything has had its turn that throws something away a moment later. */
+/** What is really held: the least of several counts, each after everything has had its turn that throws
+ * something away a moment later. Rubbish that still lies about only ever adds to a count. */
 const calm = async () => {
-	for (let k = 0; k < 3; k++) {
-		arrays();
+	let least = Infinity;
+	for (let k = 0; k < 4; k++) {
+		least = Math.min(least, arrays());
 		await Bun.sleep(3);
 	}
-	return arrays();
+	return Math.min(least, arrays());
 };
 const [NOON, EVENING]: World[] = [
 	{ hour: 14, season: 'summer', weather: 'clear' },
@@ -166,7 +168,7 @@ for (const name of Object.keys(SITES) as SiteName[])
 		await city.looks(AWAY);
 		const objects = (): Object3D[] => [...city.scene.children];
 		const state = () => [held(), objects().length, city.space.rooms.length, city.passes.size];
-		const before = { card: held(), page: arrays(), state: state() };
+		const before = { card: held(), page: await calm(), state: state() };
 		const [after, pages, programs]: [number[][], number[], number[]] = [[], [], []];
 		for (let round = 0; round < 3; round++) {
 			let most = 0;
@@ -174,7 +176,7 @@ for (const name of Object.keys(SITES) as SiteName[])
 				await city.looks(spotOf(listed), { world, seconds: 3 });
 				most = Math.max(most, held());
 			}
-			const page = arrays() - before.page;
+			const page = (await calm()) - before.page;
 			console.log(
 				`${name}: ${((most - before.card) / 1e6).toFixed(1)} MB on the card, ` +
 					`${(page / 1e6).toFixed(1)} MB of arrays, longest piece ${city.worst.step.toFixed(1)} ms`
