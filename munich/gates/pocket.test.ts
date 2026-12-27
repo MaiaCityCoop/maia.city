@@ -3,16 +3,18 @@
 // gets all of Munich.
 import { expect, test } from 'bun:test';
 import { LOD, type Mesh, MeshBasicMaterial, type Object3D } from 'three';
+import { clearedBeds } from '../city/clear';
 import { heightField, type HeightMeta } from '../city/height';
 import { readOutlines } from '../city/outlines';
 import { load } from '../city/pack';
 import { meshes } from '../engine/ground/mesh';
 import { type Person, someone } from '../engine/people/crowd';
 import { outIn, THIRD } from '../engine/people/few';
-import { readMap, landOf, makeRoom, plainHouses } from '../engine/opening';
+import { forget, landOf, makeRoom, plainHouses, readMap } from '../engine/opening';
 import { type Kit, PARTS } from '../engine/parts';
+import { readPlots } from '../engine/plants/beds';
 import { EVERY, leftOut, needed, reachOf, split, staying } from '../engine/pocket';
-import { flat } from '../engine/small';
+import { flat, tooFar } from '../engine/small';
 import { bodiesOf, type PartName } from '../engine/solid/register';
 import { STADIUM } from '../engine/stadium';
 import { readFields, type WaterMeta } from '../engine/water/file';
@@ -45,6 +47,23 @@ test('a phone gets what can be walked to from where it opens', () => {
 	expect(south).toContain('Stadium on Grünwalder Straße');
 	expect(south).not.toContain('Eisbach wave');
 	expect(south).not.toContain('Isar walk, north');
+});
+
+test('a phone never carries the lake and the walk by the river at once, but the nearer of the two', () => {
+	const [lake, walk] = ['lake and Seehaus', 'Isar walk, north'];
+	const at = (x: number, z: number) => names(needed(EVERY, { x, z }, 'pocket'));
+	for (let x = 600; x <= 2600; x += 100)
+		for (let z = -2560; z <= 0; z += 100) {
+			const here = at(x, z);
+			expect([x, z, here.includes(lake!) && here.includes(walk!)]).toEqual([x, z, false]);
+			expect(here.includes('people on the Isar walk, north')).toBe(here.includes(walk!));
+		}
+	// In the middle of the English Garden, and on the lake itself.
+	expect([at(1149, -1388).includes(lake!), at(1149, -1388).includes(walk!)]).toEqual([false, true]);
+	expect([at(1537, -2448).includes(lake!), at(1537, -2448).includes(walk!)]).toEqual([true, false]);
+	// Whoever goes to the one that is missing gets it there.
+	for (const { name, at: spot } of leftOut({ x: 1149, z: -1388 }, 'pocket'))
+		expect([name, at(...spot).includes(name)]).toEqual([name, true]);
 });
 
 test('every place that is left out says where it is, farther away than its own reach', () => {
@@ -157,4 +176,28 @@ test('a small city has only the people one can meet there, and a computer has th
 	];
 	expect(outIn(people)).toEqual(people);
 	expect(outIn(people, { rung: 'pocket', ...MIDDLE }).map(({ seed }) => seed)).toEqual([1, 4]);
+});
+
+test('a small city keeps the beds and hedges that grow in it, whole and unchanged, and no others', async () => {
+	const { arrays } = await load(onDisk().props);
+	const gone = tooFar({ rung: 'pocket', ...MIDDLE });
+	const all = readPlots(arrays);
+	const few = readPlots(clearedBeds(arrays, gone));
+	expect(few).toEqual(all.filter(({ rings }) => !gone(...rings[0]![0]!)));
+	expect(few.length).toBeGreaterThan(50);
+	expect(few.length).toBeLessThan(all.length / 2);
+	expect(readPlots(clearedBeds(arrays, () => false))).toEqual(all);
+});
+
+test('once a small city stands the roofs of the map are let go, and a computer keeps them', async () => {
+	const { arrays } = await load(onDisk().buildings);
+	const roofs = (small?: object) => {
+		const kit = { baked: { buildings: { arrays: { ...arrays } }, ground: { arrays: {} } }, small };
+		forget(kit as unknown as Kit);
+		return Object.keys(kit.baked.buildings.arrays);
+	};
+	const all = Object.keys(arrays);
+	expect(roofs()).toEqual(all);
+	expect(roofs({ rung: 'pocket', ...MIDDLE })).toEqual(all.filter((key) => !/^roof/.test(key)));
+	expect(all.filter((key) => /^roof/.test(key))).toHaveLength(4);
 });
