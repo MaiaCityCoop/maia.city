@@ -32,6 +32,20 @@ export async function boot(): Promise<Me> {
 	return res.me;
 }
 
+/**
+ * Who is signed in, or null. Signed out (401/403) forgets everything; when the server cannot be
+ * reached, whoever is known stays.
+ */
+export async function whoIs(known: Me | null): Promise<Me | null> {
+	try {
+		return await boot();
+	} catch (e) {
+		if (!/→ 40[13]$/.test(e instanceof Error ? e.message : '')) return known;
+		await forget();
+		return null;
+	}
+}
+
 /** Sign-out: forget the profile and every stored row. */
 export async function forget() {
 	try {

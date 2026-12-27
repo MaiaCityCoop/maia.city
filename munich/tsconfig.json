@@ -1,0 +1,5 @@
+{
+	"extends": "../api/tsconfig.json",
+	"compilerOptions": { "lib": ["esnext", "dom", "dom.iterable"], "types": ["bun"] },
+	"include": ["**/*.ts"]
+}

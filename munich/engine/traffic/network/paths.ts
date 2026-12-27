@@ -1,0 +1,97 @@
+// Every line a vehicle can follow, sampled evenly into flat arrays, so that a place on it costs two
+// reads and the simulation makes no garbage.
+import type { Pt } from '../../../city/geo';
+import type { HeightAt } from '../../../city/height';
+import { even, lengthOf } from './line';
+
+/** Asphalt lies this much lower than the pavements. */
+export const KERB = 0.1;
+/** Sideways pull a driver accepts, in m/s². */
+const PULL = 1.9;
+/** Braking that nobody in the car minds. */
+export const EASE = 1.6;
+
+export type Spot = { x: number; y: number; z: number; dx: number; dz: number };
+
+export class Paths {
+	readonly first: Int32Array;
+	readonly samples: Int32Array;
+	readonly length: Float32Array;
+	readonly x: Float32Array;
+	readonly y: Float32Array;
+	readonly z: Float32Array;
+	/** The highest speed at each sample: the limit, less in curves and before them. */
+	readonly cap: Float32Array;
+
+	constructor(
+		lines: { line: Pt[]; limit: number; pull?: number }[],
+		height: HeightAt,
+		drop = KERB
+	) {
+		const all = lines.map(({ line }) => even(line, 1));
+		const total = all.reduce((n, l) => n + l.length, 0);
+		this.first = new Int32Array(lines.length);
+		this.samples = new Int32Array(lines.length);
+		this.length = new Float32Array(lines.length);
+		this.x = new Float32Array(total);
+		this.y = new Float32Array(total);
+		this.z = new Float32Array(total);
+		this.cap = new Float32Array(total);
+		let at = 0;
+		all.forEach((line, i) => {
+			this.first[i] = at;
+			this.samples[i] = line.length;
+			this.length[i] = Math.max(lengthOf(line), 0.01);
+			line.forEach((p, k) => {
+				this.x[at + k] = p[0];
+				this.z[at + k] = p[1];
+				this.y[at + k] = height(p[0], p[1]) - drop;
+				this.cap[at + k] = Math.min(lines[i]!.limit, bendSpeed(line, k, lines[i]!.pull ?? PULL));
+			});
+			const gap = this.length[i]! / Math.max(line.length - 1, 1);
+			for (let k = at + line.length - 2; k >= at; k--)
+				this.cap[k] = Math.min(this.cap[k]!, Math.sqrt(this.cap[k + 1]! ** 2 + 2 * EASE * gap));
+			at += line.length;
+		});
+	}
+
+	/** Writes the place and the direction at `s` metres along a path; past its ends it runs straight on. */
+	at(path: number, s: number, out: Spot): Spot {
+		const n = this.samples[path]! - 1;
+		const base = this.first[path]!;
+		const u = (s / this.length[path]!) * n;
+		const i = Math.min(Math.max(Math.floor(u), 0), n - 1);
+		const f = u - i;
+		const a = base + i;
+		const ax = this.x[a]!;
+		const az = this.z[a]!;
+		const dx = this.x[a + 1]! - ax;
+		const dz = this.z[a + 1]! - az;
+		const d = Math.sqrt(dx * dx + dz * dz) || 1;
+		out.x = ax + dx * f;
+		out.z = az + dz * f;
+		out.y = this.y[a]! + (this.y[a + 1]! - this.y[a]!) * Math.min(Math.max(f, 0), 1);
+		out.dx = dx / d;
+		out.dz = dz / d;
+		return out;
+	}
+
+	speedAt(path: number, s: number): number {
+		const n = this.samples[path]! - 1;
+		const i = Math.min(Math.max(Math.round((s / this.length[path]!) * n), 0), n);
+		return this.cap[this.first[path]! + i]!;
+	}
+}
+
+/** The speed for the circle through three points about 4 m apart. */
+function bendSpeed(line: Pt[], k: number, pull: number): number {
+	const a = line[Math.max(k - 4, 0)]!;
+	const b = line[k]!;
+	const c = line[Math.min(k + 4, line.length - 1)]!;
+	const ab = Math.hypot(b[0] - a[0], b[1] - a[1]);
+	const bc = Math.hypot(c[0] - b[0], c[1] - b[1]);
+	const ca = Math.hypot(a[0] - c[0], a[1] - c[1]);
+	const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+	if (area < 1e-6 || ab < 0.5 || bc < 0.5) return Infinity;
+	return Math.max(Math.sqrt((pull * (ab * bc * ca)) / (2 * area)), 2.2);
+}

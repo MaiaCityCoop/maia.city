@@ -1,0 +1,172 @@
+// Draws everything that drives or stands on the road with one call per picture: all models lie in
+// one batch, and each vehicle picks the degree of detail its distance needs.
+import { BatchedMesh, Matrix4, MeshDepthMaterial, RGBADepthPacking } from 'three';
+import type { Frame } from '../part';
+import { Cards, LAMP, type Paint, vehicleDepth, vehiclePaint } from './look/material';
+import { buildModels, DEGREES, type Model, MODELS } from './models/library';
+import type { Pose } from './sim/pose';
+
+/** Metres at a normal lens up to which each degree of detail is used. */
+const REACH = [22, 70, 210, 480];
+/** What stands behind the viewer still throws its shadow into the picture up to here. */
+const BEHIND = 45;
+
+export class Fleet {
+	readonly mesh: BatchedMesh;
+	readonly cards: Cards;
+	readonly paint: Paint;
+	private readonly shapes = new Map<Model, number[]>();
+	private readonly degree: Int8Array;
+	private readonly model: Model[] = [];
+	private readonly matrix = new Matrix4();
+	private near = 1;
+	private ahead = [0, 0, 0];
+	private eye = [0, 0, 0];
+
+	constructor(count: number) {
+		const models = buildModels();
+		let [points, corners] = [0, 0];
+		for (const list of models.values())
+			for (const g of list) {
+				points += g.attributes.position!.count;
+				corners += g.index!.count;
+			}
+		this.cards = new Cards(count);
+		this.paint = vehiclePaint(this.cards);
+		this.mesh = new BatchedMesh(count, points, corners, this.paint.material);
+		this.mesh.customDepthMaterial = vehicleDepth(
+			this.cards,
+			new MeshDepthMaterial({ depthPacking: RGBADepthPacking })
+		);
+		this.mesh.name = 'vehicles';
+		this.mesh.castShadow = this.mesh.receiveShadow = true;
+		this.mesh.frustumCulled = false;
+		this.mesh.sortObjects = false;
+		for (const m of MODELS) {
+			this.shapes.set(
+				m,
+				models.get(m)!.map((g) => {
+					const id = this.mesh.addGeometry(g);
+					g.dispose();
+					return id;
+				})
+			);
+		}
+		this.degree = new Int8Array(count).fill(-1);
+	}
+
+	/** Takes up one more vehicle and gives back its number. */
+	add(model: Model): number {
+		const id = this.mesh.addInstance(this.shapes.get(model)![0]!);
+		this.model[id] = model;
+		this.mesh.setVisibleAt(id, false);
+		return id;
+	}
+
+	/** Remembers where this frame looks from. */
+	look({ camera, quality }: Frame): void {
+		const e = camera.matrixWorld.elements;
+		this.ahead[0] = -e[8]!;
+		this.ahead[1] = -e[9]!;
+		this.ahead[2] = -e[10]!;
+		this.eye[0] = e[12]!;
+		this.eye[1] = e[13]!;
+		this.eye[2] = e[14]!;
+		const lens = Math.tan((camera.fov * Math.PI) / 360) / Math.tan((42 * Math.PI) / 360);
+		this.near = lens * (quality === 'high' ? 1 : quality === 'medium' ? 1.3 : 1.8);
+	}
+
+	hide(id: number): void {
+		if (this.degree[id] === -1) return;
+		this.degree[id] = -1;
+		this.mesh.setVisibleAt(id, false);
+	}
+
+	/** Chooses the detail for a place; false if nobody could see it. */
+	show(id: number, x: number, y: number, z: number): boolean {
+		const [dx, dy, dz] = [x - this.eye[0]!, y - this.eye[1]!, z - this.eye[2]!];
+		const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+		const deep = dx * this.ahead[0]! + dy * this.ahead[1]! + dz * this.ahead[2]!;
+		if (deep < -8 && d > BEHIND) {
+			this.hide(id);
+			return false;
+		}
+		const far = d * this.near;
+		const last = DEGREES[this.model[id]!] - 1;
+		let k = 0;
+		while (k < last && far > REACH[k]!) k++;
+		if (this.degree[id] === k) return true;
+		if (this.degree[id] === -1) this.mesh.setVisibleAt(id, true);
+		this.degree[id] = k;
+		this.mesh.setGeometryIdAt(id, this.shapes.get(this.model[id]!)![k]!);
+		return true;
+	}
+
+	/** Puts a vehicle at its place. `lean` tips it to the left, `dive` its nose up. */
+	place(id: number, p: Pose, lean = 0, dive = 0): void {
+		const e = this.matrix.elements;
+		let [fx, fy, fz] = [p.fx, p.fy + dive, p.fz];
+		const l = 1 / Math.sqrt(fx * fx + fy * fy + fz * fz);
+		fx *= l;
+		fy *= l;
+		fz *= l;
+		// The left side: level, and square to the way forward.
+		const k = 1 / Math.sqrt(fx * fx + fz * fz);
+		const [lx, lz] = [fz * k, -fx * k];
+		const [ux, uy, uz] = [fy * lz, fz * lx - fx * lz, -fy * lx];
+		const [c, s] = [Math.cos(lean), Math.sin(lean)];
+		e[0] = lx * c - ux * s;
+		e[1] = -uy * s;
+		e[2] = lz * c - uz * s;
+		e[4] = ux * c + lx * s;
+		e[5] = uy * c;
+		e[6] = uz * c + lz * s;
+		e[8] = fx;
+		e[9] = fy;
+		e[10] = fz;
+		e[12] = p.x;
+		e[13] = p.y;
+		e[14] = p.z;
+		this.mesh.setMatrixAt(id, this.matrix);
+	}
+
+	/** The colour of the paint, as light; the lamps that are on; the writing; the seats. */
+	dress(id: number, colour: [number, number, number], board: number, plate: number): void {
+		const { data } = this.cards;
+		const at = this.cards.at(id);
+		data.set(colour, at);
+		data[at + 8] = board;
+		data[at + 9] = plate;
+		data[at + 7] = (id * 0.618034) % 1;
+	}
+
+	seats(id: number, high: number, along: number): void {
+		const at = this.cards.at(id);
+		this.cards.data[at + 10] = high;
+		this.cards.data[at + 11] = along;
+	}
+
+	/** Which lamps are on, and how far the wheels have turned. */
+	drive(id: number, lamps: number, roll: number, steer: number, crank = 0): void {
+		const { data } = this.cards;
+		const at = this.cards.at(id);
+		data[at + 3] = lamps;
+		data[at + 4] = roll;
+		data[at + 5] = steer;
+		data[at + 6] = crank;
+	}
+
+	/** Sends the numbers to the graphics card. */
+	send(): void {
+		this.cards.texture.needsUpdate = true;
+	}
+
+	dispose(): void {
+		this.mesh.dispose();
+		this.cards.texture.dispose();
+		this.paint.material.dispose();
+		this.paint.paper.value?.dispose();
+	}
+}
+
+export { LAMP };

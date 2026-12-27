@@ -217,7 +217,7 @@ test('the secret is never printed, not even on failure', async () => {
 });
 
 test('the live deploy runs it once the API is deployed, with the secrets as env only', () => {
-	const wf = readFileSync('.github/workflows/deploy.yml', 'utf8');
+	const wf = readFileSync('.github/workflows/promote.yml', 'utf8');
 	const step = wf.indexOf('run: bun --no-env-file scripts/zernio-webhook.ts');
 	expect(step).toBeGreaterThan(wf.indexOf('scripts/deploy.ts ship live'));
 	expect(wf.match(/scripts\/zernio-webhook\.ts/g)).toHaveLength(1);

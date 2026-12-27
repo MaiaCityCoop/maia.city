@@ -1,4 +1,4 @@
-// The deploy of one environment, run by .github/workflows/deploy.yml after CI passed on main:
+// The deploy of one environment, run by .github/workflows/deploy.yml (next) and promote.yml (live):
 //   bun --no-env-file scripts/deploy.ts build <next|live>   the API bundle and the static site
 //   bun --no-env-file scripts/deploy.ts ship <next|live>    migrations, API, health, site
 // Secrets come in as env from the GitHub environment and are never printed. Values pulled from

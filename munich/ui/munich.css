@@ -1,0 +1,163 @@
+.munich {
+	position: relative;
+	overflow: hidden;
+	background: #b9c6cf;
+	color: white;
+	font:
+		400 1rem / 1.45 Figtree,
+		system-ui,
+		sans-serif;
+}
+.munich canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+	touch-action: none;
+	outline: none;
+}
+.munich-status,
+.munich-title {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	margin: 0;
+	padding: 1.5rem;
+	text-align: center;
+	text-shadow: 0 1px 14px rgb(0 0 0 / 0.6);
+	pointer-events: none;
+}
+.munich-title {
+	transition: opacity 0.6s;
+	background: rgb(12 18 24 / 0.42);
+}
+.munich-title h2 {
+	margin: 0;
+	font-size: clamp(1.8rem, 5vw, 3.4rem);
+	line-height: 1.05;
+	text-wrap: balance;
+}
+.munich-title p {
+	margin: 0.8rem auto 0;
+	max-width: 34ch;
+	font-size: clamp(1.05rem, 2.2vw, 1.5rem);
+}
+.munich-film {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+.munich-film .munich-subtitle {
+	bottom: 11.5rem;
+}
+.munich-place {
+	position: absolute;
+	top: 1rem;
+	left: 1rem;
+	margin: 0;
+	text-shadow: 0 1px 8px rgb(0 0 0 / 0.7);
+}
+.munich-credit {
+	position: absolute;
+	top: 2.4rem;
+	left: 1rem;
+	margin: 0;
+	font-size: 0.8125rem;
+	text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
+}
+.munich-credit a {
+	color: inherit;
+}
+.munich-panel {
+	position: absolute;
+	inset: auto 1rem 1rem;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+	gap: 0.6rem 1.4rem;
+	max-width: 72rem;
+	margin: 0 auto;
+	padding: 0.6rem 1.1rem;
+	border-radius: 0.9rem;
+	background: rgb(16 22 28 / 0.72);
+	backdrop-filter: blur(14px);
+}
+.munich-player {
+	grid-template-columns: 1fr;
+}
+.munich-panel p {
+	margin: 0;
+	font-size: 0.875rem;
+	opacity: 0.85;
+}
+.munich-meter {
+	position: absolute;
+	top: 1rem;
+	left: 1rem;
+	font-size: 0.875rem;
+	font-variant-numeric: tabular-nums;
+	text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
+}
+.munich-more {
+	grid-column: 1 / -1;
+}
+.munich-more[open] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.2rem;
+	align-items: center;
+}
+.munich-more summary {
+	min-height: 1.8rem;
+	cursor: pointer;
+}
+.munich-slider label {
+	display: flex;
+	justify-content: space-between;
+}
+.munich input[type='range'] {
+	width: 100%;
+	height: 1.6rem;
+	margin: 0;
+	accent-color: #f3c34a;
+}
+.munich-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
+.munich button {
+	min-height: 2.2rem;
+	padding: 0.25rem 0.7rem;
+	border: 0;
+	border-radius: 0.55rem;
+	background: rgb(255 255 255 / 0.14);
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.munich button:hover {
+	background: rgb(255 255 255 / 0.26);
+}
+.munich button[aria-pressed='true'] {
+	background: #f3c34a;
+	color: #1c1a12;
+}
+.munich :focus-visible {
+	outline: 2px solid #f3c34a;
+	outline-offset: 2px;
+}
+.munich-transport {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.9rem;
+	align-items: center;
+}
+@media (max-width: 40rem) {
+	.munich-panel {
+		inset: auto 0.5rem 0.5rem;
+		gap: 0.4rem 1rem;
+		padding: 0.6rem 0.75rem;
+		max-height: 46%;
+		overflow-y: auto;
+	}
+}

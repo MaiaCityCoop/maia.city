@@ -1,0 +1,151 @@
+// Draws a frame: first the maps of the sun's shadows, then the scene into a picture with more
+// range than a screen, then the full-screen steps: hidden sky, reflections, the parts' own steps
+// (clouds, fog), glow, and at last the development into what a screen can show.
+import {
+	DepthTexture,
+	type PerspectiveCamera,
+	type Scene,
+	type Texture,
+	UnsignedIntType,
+	type WebGLRenderer,
+	type WebGLRenderTarget
+} from 'three';
+import type { Frame } from '../part';
+import type { HeightAt } from '../../city/height';
+import { Ambient } from './ambient';
+import { Casting } from './casting';
+import type { Crown } from './crowns';
+import { compose, feed } from './compose';
+import { Develop } from './develop';
+import { Glow } from './glow';
+import { Heights } from './heights';
+import { Mirror } from './mirror';
+import { paint, picture } from './quad';
+import { LEVELS } from './quality';
+import { SunShadows } from './shadows';
+import { installSunlight } from './sunlight';
+import { GpuTimer } from './timer';
+
+/** A full-screen step on the lit picture, before tone mapping: clouds and fog are such steps. */
+export type Pass = {
+	render(
+		renderer: WebGLRenderer,
+		from: { colour: Texture; depth: Texture },
+		to: WebGLRenderTarget,
+		frame: Frame
+	): void;
+	size(width: number, height: number): void;
+	dispose(): void;
+};
+
+export class Pipeline {
+	readonly passes: Pass[] = [];
+	/** Real milliseconds on the graphics card, per step. */
+	readonly timer: GpuTimer;
+	private readonly lit = picture({ samples: 4, depthBuffer: true });
+	private readonly spare = [picture(), picture()] as const;
+	private readonly compose = compose();
+	private readonly casting: Casting;
+	private readonly shadows: SunShadows;
+	private readonly heights: Heights;
+	private readonly ambient: Ambient;
+	private readonly mirror: Mirror;
+	private readonly glow: Glow;
+	private readonly develop: Develop;
+
+	constructor(
+		private renderer: WebGLRenderer,
+		private scene: Scene,
+		private camera: PerspectiveCamera
+	) {
+		installSunlight();
+		this.lit.depthTexture = new DepthTexture(4, 4, UnsignedIntType);
+		this.timer = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
+		this.casting = new Casting(renderer);
+		this.shadows = new SunShadows(renderer, scene, this.casting);
+		this.heights = new Heights(renderer, scene, this.casting);
+		this.ambient = new Ambient(renderer, this.heights);
+		this.mirror = new Mirror(renderer);
+		this.glow = new Glow(renderer);
+		this.develop = new Develop(renderer);
+	}
+
+	size(width: number, height: number, ratio: number): void {
+		this.renderer.setPixelRatio(ratio);
+		this.renderer.setSize(width, height, false);
+		const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
+		this.lit.setSize(w, h);
+		for (const target of this.spare) target.setSize(w, h);
+		for (const part of [this.ambient, this.mirror, this.glow, this.develop]) part.size(w, h);
+		for (const pass of this.passes) pass.size(w, h);
+	}
+
+	join(pass: Pass): void {
+		pass.size(this.lit.width, this.lit.height);
+		this.passes.push(pass);
+	}
+
+	/** Where trees stand, so the ground under them is as dark as it is in a wood. */
+	shade(trees: readonly Crown[], height: HeightAt): void {
+		this.ambient.shade(trees, height);
+	}
+
+	render(frame: Frame): void {
+		const { renderer, scene, camera, lit, timer } = this;
+		const level = LEVELS[frame.quality];
+		if (lit.samples !== level.samples) {
+			lit.samples = level.samples;
+			lit.dispose();
+		}
+		// One count for the whole frame: the scene, its shadows and every step after it.
+		renderer.info.autoReset = false;
+		renderer.info.reset();
+		timer.collect();
+		// The shadows need every place in the city before the scene is drawn; once is enough.
+		scene.updateMatrixWorld();
+		camera.updateMatrixWorld();
+		scene.matrixWorldAutoUpdate = false;
+		timer.step('shadows');
+		this.shadows.update(frame, level);
+		this.heights.update(camera);
+		timer.step('scene');
+		renderer.setRenderTarget(lit);
+		renderer.render(scene, camera);
+		scene.matrixWorldAutoUpdate = true;
+		this.finish(frame);
+	}
+
+	private finish(frame: Frame): void {
+		const { renderer, lit, timer } = this;
+		const level = LEVELS[frame.quality];
+		const depth = lit.depthTexture!;
+		timer.step('ambient');
+		this.ambient.render(frame, level, depth);
+		timer.step('reflections');
+		const mirror = this.mirror.render(frame, level, lit.texture);
+		feed(this.compose, lit.texture, depth, this.ambient.seen.texture, mirror);
+		paint(renderer, this.compose, this.spare[0]);
+		let colour: Texture = this.spare[0].texture;
+		timer.step('sky');
+		this.passes.forEach((pass, i) => {
+			const to = this.spare[(i + 1) % 2]!;
+			pass.render(renderer, { colour, depth }, to, frame);
+			colour = to.texture;
+		});
+		timer.step('glow');
+		const { width, height } = lit;
+		const glow = this.glow.render(colour, width, height, level.glow, renderer.toneMappingExposure);
+		timer.step('film');
+		this.develop.render(frame, colour, glow, this.glow.tiny);
+		timer.stop();
+	}
+
+	dispose(): void {
+		for (const pass of this.passes) pass.dispose();
+		for (const target of [this.lit, ...this.spare]) target.dispose();
+		this.compose.dispose();
+		this.timer.dispose();
+		const own = [this.shadows, this.heights, this.ambient, this.mirror, this.glow, this.develop];
+		for (const part of [...own, this.casting]) part.dispose();
+	}
+}

@@ -7,7 +7,7 @@
 	import { updated } from '$app/state';
 	import { authClient, clearSession, completeHandoff, redeemHandoff, type Me } from '#lib/api.ts';
 	import Auth from '#lib/Auth.svelte';
-	import { boot, forget, rememberedMe } from '#lib/session.ts';
+	import { forget, rememberedMe, whoIs } from '#lib/session.ts';
 	import Dashboard from '#lib/Dashboard.svelte';
 	import Landing from '#lib/Landing.svelte';
 	import MaiaChat from '#lib/MaiaChat.svelte';
@@ -68,17 +68,8 @@
 
 	/** One boot call; a remembered profile paints the page before it answers. */
 	async function loadMe() {
-		try {
-			me = await boot();
-		} catch (e) {
-			// Signed out (401/403): forget everything. Unreachable: keep the remembered page.
-			if (/→ 40[13]$/.test(e instanceof Error ? e.message : '')) {
-				me = null;
-				await forget();
-			} else if (!me) me = null;
-		} finally {
-			loading = false;
-		}
+		me = await whoIs(me);
+		loading = false;
 	}
 
 	async function signedIn() {

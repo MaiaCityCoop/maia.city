@@ -1,0 +1,167 @@
+// What stands around a house: which stretches of its walls touch another one (no window, no eaves
+// there), and which look out on a street rather than a yard.
+import { boundsOf, MM, type Path } from './clip';
+import type { Shell } from './buildings';
+import { linesOfRow, rows } from './source';
+import type { Pt } from '../city/geo';
+import { openParts } from './streets';
+
+const CELL = 24;
+
+function inside(ring: Path, x: number, y: number): boolean {
+	let hit = false;
+	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+		const a = ring[i]!;
+		const b = ring[j]!;
+		if (a.Y > y !== b.Y > y && x < ((b.X - a.X) * (y - a.Y)) / (b.Y - a.Y) + a.X) hit = !hit;
+	}
+	return hit;
+}
+
+/** A stretch of an edge, up to `end` (0..1 of it), and the neighbour that stands against it. */
+export type Run = { end: number; other: Shell | undefined };
+type P = Path[number];
+
+export class Neighbours {
+	private cells = new Map<string, Shell[]>();
+
+	constructor(shells: Shell[]) {
+		for (const s of shells) {
+			const b = boundsOf(s.rings);
+			for (let i = Math.floor(b.minX / CELL); i <= Math.floor(b.maxX / CELL); i++)
+				for (let j = Math.floor(b.minZ / CELL); j <= Math.floor(b.maxZ / CELL); j++) {
+					const key = `${i},${j}`;
+					const cell = this.cells.get(key);
+					if (cell) cell.push(s);
+					else this.cells.set(key, [s]);
+				}
+		}
+	}
+
+	/** The highest building at a point given in millimetres, other than `but`. */
+	at(X: number, Y: number, but?: Shell): Shell | undefined {
+		const key = `${Math.floor(X / MM / CELL)},${Math.floor(Y / MM / CELL)}`;
+		let best: Shell | undefined;
+		for (const s of this.cells.get(key) ?? [])
+			if (
+				s !== but &&
+				s.bottom < 2.5 &&
+				s.top > (best?.top ?? 0) &&
+				inside(s.rings[0]!, X, Y) &&
+				!s.rings.slice(1).some((hole) => inside(hole, X, Y))
+			)
+				best = s;
+		return best;
+	}
+
+	/** The stretches of an edge by what touches them, looked up every half metre. */
+	along(s: Shell, a: P, b: P, nx: number, ny: number): Run[] {
+		const len = Math.hypot(b.X - a.X, b.Y - a.Y) / MM;
+		const n = Math.max(Math.ceil(len / 0.5), 1);
+		const runs: Run[] = [];
+		for (let i = 0; i < n; i++) {
+			const t = (i + 0.5) / n;
+			const other = this.at(a.X + (b.X - a.X) * t - nx * 350, a.Y + (b.Y - a.Y) * t - ny * 350, s);
+			const last = runs.at(-1);
+			if (last && last.other === other) last.end = (i + 1) / n;
+			else runs.push({ end: (i + 1) / n, other });
+		}
+		// A stretch of less than a metre is a crack in the map, not a gap between houses.
+		for (let i = 0; i < runs.length && runs.length > 1; i++) {
+			const from = runs[i - 1]?.end ?? 0;
+			if ((runs[i]!.end - from) * len > 1) continue;
+			if (i) runs[i - 1]!.end = runs[i]!.end;
+			runs.splice(i--, 1);
+		}
+		return runs;
+	}
+}
+
+/** True when most of an edge touches neighbours at least two thirds as high. */
+export function party(s: Shell, runs: Run[]): boolean {
+	let share = 0;
+	runs.forEach((r, i) => {
+		if (r.other && r.other.top > s.top * 0.66) share += r.end - (runs[i - 1]?.end ?? 0);
+	});
+	return share > 0.5;
+}
+
+/** Where people stroll and shop: a ground floor here is a shop window. */
+const SHOPPING = new Set(
+	`Marienplatz,Kaufingerstraße,Neuhauser Straße,Sendlinger Straße,Theatinerstraße,Weinstraße,
+	Rosenstraße,Rindermarkt,Tal,Maximilianstraße,Residenzstraße,Perusastraße,Maffeistraße,
+	Dienerstraße,Schäfflerstraße,Viktualienmarkt,Karlsplatz (Stachus),Karlsplatz,Sonnenstraße,
+	Brienner Straße,Färbergraben,Altheimer Eck,Fürstenfelder Straße,Hackenstraße,Oberanger,
+	Frauenplatz,Frauenstraße,Burgstraße,Sparkassenstraße,Orlandostraße,Platzl,Pfisterstraße,
+	Petersplatz,Reichenbachstraße,Reichenbachplatz,Gärtnerplatz,Müllerstraße,Fraunhoferstraße,
+	Türkenstraße,Schellingstraße,Amalienstraße,Odeonsplatz,Promenadeplatz,Pacellistraße,
+	Westenriederstraße,Zweibrückenstraße,Isartorplatz,Sendlinger-Tor-Platz,Lindwurmstraße,
+	Bayerstraße,Schillerstraße,Goethestraße,Schwanthalerstraße,Augustenstraße,Theresienstraße,
+	Schützenstraße,Hofstatt,Maximiliansplatz,Rosental,Eisenmannstraße,Damenstiftstraße,
+	Kreuzstraße,Herzogspitalstraße,Falkenturmstraße,Am Kosttor,Wittelsbacherplatz,Lenbachplatz`
+		.split(',')
+		.map((name) => name.trim())
+);
+const ROADS = new Set(
+	'pedestrian,living_street,residential,unclassified,tertiary,secondary,primary,trunk'.split(',')
+);
+export const FACING = ['yard', 'street', 'shops', 'joined'] as const;
+export type Facing = (typeof FACING)[number];
+
+type Piece = { a: Pt; b: Pt; shops: boolean };
+const REACH = 32;
+
+export class Streets {
+	private cells = new Map<string, Piece[]>();
+
+	constructor() {
+		for (const row of rows('segment')) {
+			if (row.subtype !== 'road' || !openParts(row).length) continue;
+			const shops = SHOPPING.has(row.names?.primary ?? '');
+			if (!ROADS.has(String(row.class)) && !shops) continue;
+			for (const line of linesOfRow(row.geometry))
+				for (let i = 1; i < line.length; i++) this.put({ a: line[i - 1]!, b: line[i]!, shops });
+		}
+	}
+
+	private put(piece: Piece): void {
+		const { a, b } = piece;
+		const span = (k: 0 | 1) => [
+			Math.floor((Math.min(a[k], b[k]) - REACH) / REACH),
+			Math.floor((Math.max(a[k], b[k]) + REACH) / REACH)
+		];
+		const [i0, i1] = span(0) as [number, number];
+		const [j0, j1] = span(1) as [number, number];
+		for (let i = i0; i <= i1; i++)
+			for (let j = j0; j <= j1; j++) {
+				const key = `${i},${j}`;
+				const cell = this.cells.get(key);
+				if (cell) cell.push(piece);
+				else this.cells.set(key, [piece]);
+			}
+	}
+
+	/** What a wall looks out on: the nearest street it faces with no house in between. */
+	facing(s: Shell, x: number, z: number, nx: number, nz: number, near: Neighbours): Facing {
+		const key = `${Math.floor(x / REACH)},${Math.floor(z / REACH)}`;
+		let best: Facing = 'yard';
+		let least = REACH;
+		for (const { a, b, shops } of this.cells.get(key) ?? []) {
+			const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+			const t = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1);
+			const u = Math.min(Math.max(t, 0), 1);
+			const [wx, wz] = [a[0] + dx * u - x, a[1] + dz * u - z];
+			const far = Math.hypot(wx, wz);
+			// A shopping street a few steps further away still makes the wall a shop front.
+			const cost = shops ? far * 0.6 : far;
+			if (cost >= least || (wx * nx + wz * nz) / (far || 1) < 0.35) continue;
+			let free = true;
+			for (let r = 1.5; r < far && free; r += 1.5)
+				free = !near.at((x + (wx / far) * r) * MM, (z + (wz / far) * r) * MM, s);
+			if (!free) continue;
+			least = cost;
+			best = shops ? 'shops' : 'street';
+		}
+		return best;
+	}
+}

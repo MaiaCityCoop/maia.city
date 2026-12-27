@@ -1,0 +1,151 @@
+// The city as a map of heights, drawn once from straight above. With it every point can tell how
+// much of the sky the houses around it hide, near or far, on screen or not: that is what makes
+// streets and courtyards deep. Drawn anew only when parts of the city appear or go.
+import {
+	type Camera,
+	DepthFormat,
+	DepthTexture,
+	InstancedBufferGeometry,
+	HalfFloatType,
+	InstancedMesh,
+	LinearFilter,
+	LinearMipmapLinearFilter,
+	Mesh,
+	NearestFilter,
+	type Object3D,
+	RedFormat,
+	type Scene,
+	Sphere,
+	UnsignedByteType,
+	UnsignedIntType,
+	Vector3,
+	type WebGLRenderer,
+	WebGLRenderTarget
+} from 'three';
+import { WORLD } from '../../city/geo';
+import { Cascade, sunFrame } from './cascades';
+import { type Cast, Caster, type Casting } from './casting';
+import { paint, step } from './quad';
+
+const PIXELS = 2048;
+/** Metres from the middle of the map to its edge, and the span of heights it holds. */
+const REACH = Math.max(WORLD.maxX - WORLD.minX, WORLD.maxZ - WORLD.minZ) / 2;
+const LOWEST = -40;
+/** The highest ground a tower stands on, near enough. */
+const GROUND = 10;
+/** Smaller things (a lantern, a car) hide no sky worth counting. */
+const LEAST = 5;
+/** Parts that move or let the sky through. */
+const LOOSE = ['trees', 'traffic', 'people', 'weather'];
+
+const ball = new Sphere();
+
+export class Heights {
+	/** Metres in the city's own heights, with smaller copies for wide looks. */
+	readonly map = new WebGLRenderTarget(PIXELS, PIXELS, {
+		format: RedFormat,
+		type: HalfFloatType,
+		minFilter: LinearMipmapLinearFilter,
+		magFilter: LinearFilter,
+		generateMipmaps: true,
+		depthBuffer: false
+	});
+	readonly view = new Cascade();
+	private readonly caster = new Caster();
+	private readonly casts: Cast[];
+	private readonly read = step(
+		/* glsl */ `
+		uniform highp sampler2D tDepth;
+		uniform vec2 uTop;
+		void main() {
+			gl_FragColor = vec4(uTop.x - texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r * uTop.y);
+		}`,
+		{ tDepth: { value: null }, uTop: { value: null } }
+	);
+	private readonly borrowed: Object3D[] = [];
+	private drawn = -1;
+
+	constructor(
+		private readonly renderer: WebGLRenderer,
+		private readonly scene: Scene,
+		private readonly casting: Casting
+	) {
+		const ready = (list: Object3D[]) => {
+			this.caster.select(this.view);
+			this.houses(list);
+		};
+		this.casts = [{ caster: this.caster, ready }];
+	}
+
+	update(camera: Camera): void {
+		const now = this.shown();
+		if (now === this.drawn) return;
+		this.drawn = now;
+		this.draw(camera);
+	}
+
+	/** A number that changes when a part of the city is shown or hidden. */
+	private shown(): number {
+		let bits = 1;
+		for (const child of this.scene.children)
+			bits = (bits * 2 + (child.visible ? 1 : 0)) % 1_048_573;
+		return bits;
+	}
+
+	private houses(list: Object3D[]): void {
+		for (const part of this.scene.children) {
+			if (LOOSE.includes(part.name)) continue;
+			part.traverseVisible((o) => {
+				if (!(o instanceof Mesh) || o instanceof InstancedMesh) return;
+				if (o.geometry instanceof InstancedBufferGeometry) return;
+				if (part.name === 'map' && !o.castShadow) {
+					// The ground throws no shadow, but here it is the floor all heights stand on.
+					o.castShadow = true;
+					this.borrowed.push(o);
+					list.push(o);
+					return;
+				}
+				if (!o.castShadow) return;
+				if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+				ball.copy(o.geometry.boundingSphere!).applyMatrix4(o.matrixWorld);
+				if (ball.radius > LEAST) list.push(o);
+			});
+		}
+	}
+
+	private draw(camera: Camera): void {
+		const { renderer, view, map } = this;
+		const middle = new Vector3(
+			(WORLD.minX + WORLD.maxX) / 2,
+			LOWEST,
+			(WORLD.minZ + WORLD.maxZ) / 2
+		);
+		const down = { left: new Vector3(), up: new Vector3(), dir: new Vector3() };
+		view.aim(sunFrame(new Vector3(0, 1, 0), down), middle, REACH, PIXELS, GROUND);
+		const { shadow } = this.caster.light;
+		shadow.mapSize.set(PIXELS, PIXELS);
+		const depth = new DepthTexture(PIXELS, PIXELS, UnsignedIntType);
+		depth.format = DepthFormat;
+		depth.minFilter = depth.magFilter = NearestFilter;
+		shadow.map = new WebGLRenderTarget(PIXELS, PIXELS, {
+			format: RedFormat,
+			type: UnsignedByteType,
+			depthTexture: depth
+		});
+		renderer.setRenderTarget(map);
+		this.casting.draw(this.casts, camera);
+		for (const ground of this.borrowed) ground.castShadow = false;
+		this.borrowed.length = 0;
+		this.read.uniforms.tDepth!.value = depth;
+		this.read.uniforms.uTop!.value = [view.camera.matrixWorld.elements[13]!, view.deep];
+		paint(renderer, this.read, map);
+		// Only its heights are kept.
+		shadow.map.dispose();
+		shadow.map = null;
+	}
+
+	dispose(): void {
+		this.map.dispose();
+		this.read.dispose();
+	}
+}
