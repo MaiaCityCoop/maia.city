@@ -23,9 +23,8 @@ type Eye = { x: number; z: number };
 export const REACH = 1200;
 
 /** Less for what weighs much and is only something when one stands there: people lying by the river
- * are a chest of bodies and clothes of their own. The walk in the north ends just short of the lake,
- * the heaviest place there is: a phone does not carry both. The one in the south ends just short of
- * Isartor, which has the one in the north already, and trams. */
+ * are a chest of bodies and clothes of their own. The walk in the south ends just short of Isartor,
+ * which has the one in the north already, and trams. */
 const CLOSE: Partial<Record<PartName, number>> = {
 	'Eisbach wave': 600,
 	'Isar walk, north': 560,
@@ -45,6 +44,10 @@ const HEAVY: ReadonlySet<PartName> = new Set(['gateways and yards', 'games']);
  * phone can bear by itself. No car comes to the lake anyway; at the wave the street is missed, and
  * whoever wants a tram is taken to the middle of the city. */
 const ROADS: ReadonlySet<PartName> = new Set(['traffic', 'stops']);
+
+/** The lake with its boats, and the walk along the river with everybody who lies there: together they
+ * are 800 MB in the English Garden, more than anywhere else, so a phone has the nearer of the two. */
+const WALK: ReadonlySet<PartName> = new Set(['Isar walk, north', 'people on the Isar walk, north']);
 
 /** What stands in one place or a few, or everywhere: a line of parts.ts, or the lake. */
 export type Stood = Pick<Listed, 'name' | 'at' | 'along'>;
@@ -69,9 +72,13 @@ export function needed<S extends Stood>(list: readonly S[], eye: Eye, rung?: Run
 	if (!rung) return [...list];
 	const wave = PARTS.find(({ name }) => name === 'Eisbach wave')!;
 	const park = [LAKE, wave].some(({ name, at }) => far(at!, eye) < reachOf(name));
+	const walk = nearest(PARTS.find(({ name }) => WALK.has(name))!, eye)!;
+	const byLake = far(LAKE.at, eye) < far(walk, eye);
+	const both = far(LAKE.at, eye) < REACH && far(walk, eye) < reachOf('Isar walk, north');
 	return list.filter((it) => {
 		if (HEAVY.has(it.name) || (rung === 'bare' && !BARE.has(it.name))) return false;
 		if (park && ROADS.has(it.name)) return false;
+		if (both && (byLake ? WALK.has(it.name) : it.name === LAKE.name)) return false;
 		const at = nearest(it, eye);
 		return !at || far(at, eye) < reachOf(it.name);
 	});

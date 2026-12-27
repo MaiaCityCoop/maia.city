@@ -2,7 +2,7 @@
 // a place brings its own, the ground with its grass, and the plain houses. Built in pieces, so that
 // a picture which is running already need not stop for them (render/arrival.ts).
 import type { Object3D } from 'three';
-import { cleared } from '../city/clear';
+import { cleared, clearedBeds } from '../city/clear';
 import type { HeightAt } from '../city/height';
 import type { Outline } from '../city/outlines';
 import { type Arrays, load } from '../city/pack';
@@ -123,9 +123,14 @@ export async function fetchMap(files: MapFiles, lake: boolean): Promise<Baked> {
 	return baked;
 }
 
+/** The roofs of all houses, corner by corner: two thirds of what the map knows of a house. */
+const ROOFS = ['roofXZ', 'roofIndex', 'roofY', 'roofAt'] as const;
+
 /** Lets go of what nobody asks the map for once the city stands. */
-export function forget({ baked, left }: Kit): void {
+export function forget({ baked, left, small }: Kit): void {
 	delete baked.ground.arrays.field; // It lies on the card, and every lawn has read it.
+	// Every roof is built by now. A computer reads them once more when somebody enters a yard.
+	if (small) for (const key of ROOFS) delete baked.buildings.arrays[key];
 	// These wait until somebody comes near, and then ask for the ground's own corners.
 	const waits = [
 		'Isar walk, south',
@@ -149,7 +154,7 @@ export function* openNorth(
 	if (!small) return;
 	// The land has asked the whole river and every trunk; a small city draws only what is near.
 	if (baked.water) cutWater(baked.water, small, WET[small.rung]);
-	baked.props.arrays = cleared(baked.props.arrays, tooFar(small));
+	baked.props.arrays = clearedBeds(cleared(baked.props.arrays, tooFar(small)), tooFar(small));
 }
 
 /** The ground, and the grass on it wherever the map says so. */
