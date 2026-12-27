@@ -256,7 +256,7 @@ function around(w: Wall, o: Hole, near: boolean): void {
 
 /** The runs a band over the ground floor is made of: a gateway higher than that breaks it. */
 function runsOf({ grid, foot }: Front, from: number, length: number): [number, number][] {
-	const high = foot.filter((p) => p.role === 'bare' && p.top > grid.ground + 0.14);
+	const high = foot.flatMap((p) => (p.over && p.top > grid.ground + 0.14 ? p.over : []));
 	const cuts = high.flatMap((p) => [p.from - from, p.to - from]);
 	const ends = [0, ...cuts.map((u) => Math.min(Math.max(u, 0), length)), length];
 	return ends.flatMap((u, i): [number, number][] =>

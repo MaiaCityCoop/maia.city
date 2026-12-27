@@ -5,6 +5,7 @@ import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
 import { weathered } from '../surface';
 import { shell } from '../yards/gate/shell';
+import { groundUnder } from '../yards/gate/under';
 import { waysIn } from '../yards/plan';
 import { bodies, cellOf } from './bodies';
 import { crestOf } from './crest';
@@ -31,12 +32,19 @@ function piles(houses: House[], baked: Baked): Soup[] {
 	return [...out.values()];
 }
 
-/** Tells the houses where the pavement lies before them and which ways lead through them. */
-export function settled(houses: House[], arrays: Arrays, height: HeightAt): House[] {
+/** Tells the houses where the pavement lies before them and which ways lead through them; `ground`
+ * is the map's own, which the floors of the gateways must cover as it is drawn. */
+export function settled(
+	houses: House[],
+	arrays: Arrays,
+	height: HeightAt,
+	ground?: Arrays
+): House[] {
 	const by = new Map<number, ReturnType<typeof waysIn>>();
-	for (const way of waysIn(arrays, height))
-		for (const i of way.houses) by.set(i, [...(by.get(i) ?? []), way]);
-	for (const h of houses) h.land = { height, ways: by.get(h.i) ?? [] };
+	const all = waysIn(arrays, height);
+	for (const way of all) for (const i of way.houses) by.set(i, [...(by.get(i) ?? []), way]);
+	const under = ground && groundUnder(ground, all, height);
+	for (const h of houses) h.land = { height, ways: by.get(h.i) ?? [], under };
 	return houses;
 }
 
@@ -50,10 +58,15 @@ export class Blocks extends Group {
 	readonly geometries: BufferGeometry[];
 	private bodies = new Group();
 
-	constructor(arrays: Arrays, skip: (building: number) => boolean, height?: HeightAt) {
+	constructor(
+		arrays: Arrays,
+		skip: (building: number) => boolean,
+		height?: HeightAt,
+		ground?: Arrays
+	) {
 		super();
 		const all = readHouses(arrays);
-		if (height) settled(all, arrays, height);
+		if (height) settled(all, arrays, height, ground);
 		this.houses = all.filter((h) => !skip(h.i));
 		const material = weathered(new MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), {
 			colour: LINEAR
@@ -89,5 +102,6 @@ export function solid(geometry: BufferGeometry, material: MeshStandardMaterial):
 export const buildBlocks = (
 	arrays: Arrays,
 	skip: (building: number) => boolean,
-	height?: HeightAt
-): Group => new Blocks(arrays, skip, height);
+	height?: HeightAt,
+	ground?: Arrays
+): Group => new Blocks(arrays, skip, height, ground);

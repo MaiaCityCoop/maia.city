@@ -2,6 +2,7 @@
 // oleanders, fallen leaves, washing on a line. All are cards of one pile and one draw.
 import type { V3 } from '../../lake/seehaus/mould';
 import { chance } from '../../people/random';
+import type { Layer } from './climb';
 import type { Pile } from './heap';
 import { tone } from './heap';
 import { LEAF } from './skins';
@@ -50,31 +51,51 @@ export class Leaves {
 		this.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
 	}
 
-	/** A patch of climbing leaves on a wall; `grown` tells for a place whether it reaches there. */
+	/** One layer of climbing leaves on a wall. The plant tells how thick it is at a place, and how
+	 * large a card may be there. */
 	climb(
 		place: (u: number, y: number, out: number) => V3,
 		n: V3,
 		kind: 'ivy' | 'wine',
 		[u0, u1, y0, y1]: readonly [number, number, number, number],
-		grown: (u: number, y: number) => number
+		{ step, size: [least, more], out: [near, far], tone: light, share, from }: Layer,
+		plant: {
+			thick: (u: number, y: number) => number;
+			fits: (u: number, y: number, size: number) => number;
+		}
 	): void {
-		const step = 0.2;
-		const greens = kind === 'ivy' ? [0x33502a, 0x476a38, 0x294224] : [0x4e7634, 0x688c3b, 0x3d642c];
+		const greens = kind === 'ivy' ? [0x476e3c, 0x5f874d, 0x3a5933] : [0x4e7634, 0x688c3b, 0x3d642c];
+		const side = unit(cross([0, 1, 0], n));
+		const seen = kind === 'ivy' ? 'ivy' : 'wine';
+		const lump = (u: number, y: number) =>
+			0.5 + 0.3 * Math.sin(u * 2.9 + y * 1.3 + this.seed * 9) + 0.2 * Math.sin(y * 3.7 - u * 1.9);
 		for (let y = y0; y < y1; y += step)
 			for (let u = u0; u < u1; u += step) {
-				const there = grown(u, y);
-				if (this.next() > there) continue;
-				const thick = 0.05 + 0.2 * this.next() * Math.min(there, 1);
-				const at = place(u + (this.next() - 0.5) * step, y + (this.next() - 0.5) * step, thick);
-				const size = 0.15 + 0.07 * this.next();
-				const side = unit(cross([0, 1, 0], n));
-				const tip = (this.next() - 0.5) * 0.9;
-				const right = unit(add(side, n, tip));
-				const up = unit(add([0, 1, 0], n, -0.45 + this.next() * 0.5));
+				const wish = least + more * this.next();
+				const [a, b] = [u + (this.next() - 0.5) * step, y + (this.next() - 0.5) * step];
+				const [luck, own] = [this.next(), this.next()];
+				const there = plant.thick(a, b);
+				if (there <= from || luck > share * Math.min(there * 1.6, 1)) continue;
+				const size = plant.fits(a, b, wish);
+				if (!size) continue;
+				// In a corner it keeps close to its own wall: the other one may have a window there.
+				const most = 0.02 + 0.4 * Math.min(a - u0, u1 - a);
+				const grew = near + far * lump(a, b) * Math.min(there * 1.4, 1) * (0.4 + 0.6 * own);
+				const out = Math.min(grew, most);
+				// The ground lies flat on the wall; shoots lean out and nod.
+				const loose = Math.min(near * 9, 1);
+				const tip = (this.next() - 0.5) * 1.1 * loose;
+				// Every card is turned a little, or its leaves would stand in rows.
+				const roll = (this.next() - 0.5) * 1.3;
+				const [c, d] = [Math.cos(roll), Math.sin(roll)];
+				const flat = add(by(side, c), [0, 1, 0], d);
+				const right = unit(add(flat, n, tip));
+				const nod = (this.next() * 0.6 - 0.45) * loose;
+				const up = unit(add(add(by(side, -d), [0, 1, 0], c), n, nod));
 				const lit = unit(add(add(n, side, tip * 0.8), [0, 1, 0], 0.35 + this.next() * 0.3));
-				const deep = 0.55 + 1.9 * thick;
-				const hue = tone(greens[Math.floor(this.next() * 3)]!, deep);
-				this.card(at, by(right, size), by(up, size), lit, kind, hue, 0.35);
+				const hue = tone(greens[Math.floor(this.next() * 3)]!, light * (0.7 + 0.45 * lump(a, b)));
+				const card = near < 0.04 ? (kind === 'ivy' ? 'ground' : 'wineGround') : seen;
+				this.card(place(a, b, out), by(right, size), by(up, size), lit, card, hue, 0.35 * loose);
 			}
 	}
 

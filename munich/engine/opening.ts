@@ -107,7 +107,7 @@ export function* layGround(
 
 /** The houses without their faces; a place that brings a house itself gets none here. */
 export function plainHouses(
-	{ buildings }: Baked,
+	{ buildings, ground }: Baked,
 	outlines: Outline[],
 	lake: boolean,
 	height: HeightAt
@@ -117,5 +117,5 @@ export function plainHouses(
 	if (lake) for (const i of atLake(outlines)) gone.add(i);
 	for (const theirs of [standing, kioskOf, replacedHere, bodiesHere])
 		for (const i of theirs(outlines)) gone.add(i);
-	return buildBlocks(buildings.arrays, (i) => gone.has(i), height);
+	return buildBlocks(buildings.arrays, (i) => gone.has(i), height, ground.arrays);
 }

@@ -1,13 +1,18 @@
 // Puts the things into a yard, each sort of yard its own: what a caretaker, forty households and a
 // workshop have left there in a hundred years.
+import type { Matrix4 } from 'three';
 import type { Seat } from '../life/guests';
 import { SKIN } from './heap';
 import * as kit from './kit';
 import { once, put } from './kit';
 import { bicycle, cargo, scooter } from './wheels';
-import type { Rect, Site } from './site';
+import { cellAt } from './region';
 import { bikeShed, dress, workshop } from './sheds';
+import { outOf, type Rect, type Site } from './site';
+import { drift, spotOf } from './snow';
 
+/** Metres a carpet frame keeps from a tree. */
+const TRUNK = 1.5;
 const LEAF = { box: 0x496b3a, dark: 0x3b5b30, silver: 0x74875f, oleander: 0x557a3e } as const;
 
 function bins(s: Site): void {
@@ -15,10 +20,14 @@ function bins(s: Site): void {
 	const row = s.atWall(count * 0.68, 0.85, 1.1);
 	if (!row) return;
 	const housed = s.next() < 0.4;
+	const on = (u: number, y: number, v: number) => s.over(row, u, y, v);
 	for (let i = 0; i < count; i++) {
 		const kind = i < count / 2 ? 0 : i < count - 1 ? 1 : 2;
 		const at = s.over(row, (i - (count - 1) / 2) * 0.68, 0, (s.next() - 0.5) * 0.12);
 		s.solid.join(kit.bin(kind), put(...at, row.turn + (s.next() - 0.5) * 0.16));
+		const [high, wide, deep] = kind === 1 ? [1.05, 0.3, 0.37] : [0.94, 0.25, 0.28];
+		const lid = [(i - (count - 1) / 2) * 0.68, high, 0] as const;
+		if (!housed) drift(s.cold.solid, on, lid, [wide, deep], 0.11);
 	}
 	s.rects.push(row);
 	if (!housed) return;
@@ -29,7 +38,19 @@ function bins(s: Site): void {
 	for (const side of [-1, 1])
 		for (let k = 0; k < 7; k++)
 			h.box(s.over(row, side * long, 0.72, -0.4 + k * 0.135), [0.03, 1.36, 0.1], row.turn);
-	h.of(SKIN.zinc, 0x7f8688).box(s.over(row, 0, 1.46, 0), [long * 2 + 0.2, 0.05, 1.05], row.turn);
+	h.of(SKIN.zinc, 0x7f8688).box(on(0, 1.46, 0), [long * 2 + 0.2, 0.05, 1.05], row.turn);
+	drift(s.cold.solid, on, [0, 1.485, 0], [long + 0.1, 0.52]);
+}
+
+/** A bicycle out in the open: in winter with a cap of snow on its saddle and its carrier. */
+function parked(s: Site, m: Matrix4): void {
+	const n = s.some(0, 7);
+	s.solid.join(bicycle(n), m);
+	const [seat, carrier] = n === 5 ? [0.72, 0.38] : [0.92, 0.5];
+	drift(s.cold.solid, spotOf(m), [0, seat, 0.28], [0.085, 0.14], 0.075);
+	// The basket is full of it.
+	if (n % 3 === 0) drift(s.cold.solid, spotOf(m), [0, 0.93, carrier], [0.18, 0.2], 0.1);
+	else drift(s.cold.solid, spotOf(m), [0, 0.725, carrier], [0.07, 0.17], 0.06);
 }
 
 function bikes(s: Site, groups: number): void {
@@ -42,8 +63,7 @@ function bikes(s: Site, groups: number): void {
 			for (let i = 0; i < n; i++) {
 				const at = s.over(row, (s.next() - 0.5) * 0.4, 0, -row.hz + 0.28 + i * 0.27);
 				const way = s.next() < 0.5 ? 1 : -1;
-				const m = put(...at, row.turn + (way * Math.PI) / 2, way * 0.19);
-				s.solid.join(bicycle(s.some(0, 7)), m);
+				parked(s, put(...at, row.turn + (way * Math.PI) / 2, way * 0.19));
 			}
 			s.rects.push(row);
 			continue;
@@ -58,7 +78,7 @@ function bikes(s: Site, groups: number): void {
 			if (s.next() < 0.24) continue;
 			const turn = row.turn + (s.next() < 0.3 ? Math.PI : 0) + (s.next() - 0.5) * 0.12;
 			const at = s.over(row, u, 0, (s.next() - 0.5) * 0.2);
-			s.solid.join(bicycle(s.some(0, 7)), put(...at, turn, (s.next() - 0.4) * 0.12));
+			parked(s, put(...at, turn, (s.next() - 0.4) * 0.12));
 		}
 		s.rects.push(row);
 	}
@@ -75,15 +95,16 @@ export function potted(s: Site, t: Rect, large = false): void {
 	const [x, y, z] = s.over(t, 0, (large ? 0.72 : 0.36) + n * 0.02, 0);
 	const pink = [0xd86a8e, 0xe9d9dc, 0xc9455e][s.some(0, 2)]!;
 	if (large) s.warm.leaves.bush([x, y, z], 1.15, 1.55, LEAF.oleander, pink);
-	else if (s.next() < 0.6)
-		s.leaves.bush(
-			[x, y - 0.03, z],
-			0.55,
-			0.55,
-			s.next() < 0.5 ? LEAF.box : LEAF.silver,
-			s.next() < 0.5 ? pink : undefined
-		);
-	else s.leaves.fern([x, y, z], 0.6);
+	else if (s.next() < 0.6) {
+		// What flowers has gone into the cellar by winter, a small box tree stays.
+		const blooms = s.next() < 0.5;
+		const hex = s.next() < 0.5 ? LEAF.box : LEAF.silver;
+		const { leaves } = blooms ? s.warm : s;
+		leaves.bush([x, y - 0.03, z], 0.55, 0.55, hex, blooms ? pink : undefined);
+	} else s.leaves.fern([x, y, z], 0.6);
+	const soil = (large ? 0.72 : 0.34) + n * 0.03;
+	const own = (u: number, up: number, v: number) => s.over(t, u, up, v);
+	if (!large) drift(s.cold.solid, own, [0, soil, 0], [0.2, 0.2], 0.08);
 }
 
 function pots(s: Site, count: number, large = false): void {
@@ -129,7 +150,9 @@ function beds(s: Site, count: number): void {
 function seats(s: Site, count: number): void {
 	for (let i = 0; i < count; i++) {
 		const t = s.atWall(1.8, 0.65, 0.9, 0.15);
-		if (t) s.stand(kit.bench(), t);
+		if (!t) continue;
+		s.stand(kit.bench(), t);
+		drift(s.cold.solid, (u, y, v) => s.over(t, u, y, v), [0, 0.47, 0.03], [0.85, 0.19], 0.12);
 	}
 }
 
@@ -165,7 +188,10 @@ function tableSet(s: Site, t: Rect, kind: number, chairs: number): void {
 /** Children's things, carpets and washing: the green yard behind a house of flats. */
 function family(s: Site): void {
 	const pit = s.inOpen(2.6, 2.6, 0.3, 2);
-	if (pit) s.stand(kit.sandpit(), pit);
+	if (pit) {
+		s.stand(kit.sandpit(), pit);
+		drift(s.cold.solid, (u, y, v) => s.over(pit, u, y, v), [0, 0.14, 0], [1.22, 1.22], 0.24);
+	}
 	const slide = s.r.yard.room > 5 ? s.inOpen(0.9, 3, 1.9, 2) : null;
 	if (slide) s.stand(kit.slide(), slide);
 	const lines = s.inOpen(4.6, 1.3, 2, 1.6);
@@ -188,6 +214,22 @@ function washingPoles(s: Site, t: Rect): void {
 		if (s.next() < 0.75) s.warm.leaves.washing(a, b);
 	}
 	s.rects.push(t);
+}
+
+/** One yard in five still has the frame for beating carpets: beside a wall, where it is in nobody's
+ * way, and clear of the trees. */
+function carpetBar(s: Site): void {
+	if (s.next() > 0.2) return;
+	const t = s.atWall(2.1, 0.4, 1.7, 0.85);
+	if (!t) return;
+	const near = (x: number, z: number) =>
+		s.known.trees.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + TRUNK) ||
+		s.r.path[cellAt(s.r, x, z)] === 1;
+	const spots = [-1, 0, 1].flatMap((u) => [0, 0.7, 1.4].map((v) => outOf(t, u * t.hx, v)));
+	if (spots.some(([x, z]) => near(x, z))) return;
+	s.stand(kit.carpetBar(), { ...t, what: 'carpet' });
+	// Whoever beats a carpet needs both sides of it.
+	s.kept.push({ ...t, hz: 1.05 });
 }
 
 /** Tables under strings of bulbs, tubs of oleander between them. */
@@ -272,10 +314,14 @@ const cell = (s: Site, x: number, z: number) => {
 function engines(s: Site): void {
 	for (let i = s.some(0, 2); i > 0; i--) {
 		const t = s.atWall(0.85, 1.95, 1.2, 0.25);
-		if (t) s.stand(scooter(s.some(0, 2)), t);
+		if (!t) continue;
+		s.stand(scooter(s.some(0, 2)), t);
+		drift(s.cold.solid, (u, y, v) => s.over(t, u, y, v), [0, 0.84, 0.4], [0.14, 0.33], 0.11);
 	}
 	const t = s.next() < 0.5 ? s.atWall(0.8, 2.7, 1.1, 0.2) : null;
-	if (t) s.stand(cargo(), t);
+	if (!t) return;
+	s.stand(cargo(), t);
+	drift(s.cold.solid, (u, y, v) => s.over(t, u, y, v), [0, 0.7, -0.75], [0.31, 0.45], 0.14);
 }
 
 function corners(s: Site): void {
@@ -305,10 +351,7 @@ export function* furnish(s: Site): Generator<void, void> {
 	if (area > 900 && sort !== 'cafe') bins(s);
 	bikes(s, Math.max(Math.round((sort === 'office' ? 4 : 2.4) * size), 1));
 	yield;
-	if (sort !== 'office' && sort !== 'cafe' && s.next() < 0.6 && room > 3) {
-		const t = s.inOpen(2, 0.4, 1.7, 1.2);
-		if (t) s.stand(kit.carpetBar(), t);
-	}
+	if (sort !== 'office' && sort !== 'cafe') carpetBar(s);
 	if (sort !== 'cafe' && sort !== 'office') engines(s);
 	if (sort !== 'green') beds(s, Math.round(1.2 * size * (0.5 + s.next())));
 	seats(s, Math.round(size * (sort === 'office' ? 2 : 1)));

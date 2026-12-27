@@ -92,7 +92,9 @@ export const buildGates: Stage = ({ ways, blocks }) => {
 		indoors: {
 			floor: () => null,
 			free: (x, y, z) =>
-				things.near.some((way) => y < Math.max(way.low, way.far) + 1 && standsIn(way, x, z))
+				things.near.some(
+					(way) => y < Math.max(way.low, way.far) + 1 && standsIn(way, x, z, (i) => houses.get(i))
+				)
 					? false
 					: null
 		},

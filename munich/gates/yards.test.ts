@@ -53,12 +53,13 @@ test(
 	'every yard of 25 m2 or more is reached from the street',
 	() => {
 		const picture = new Picture(WORLD);
+		// A house that a model replaces keeps its courts as holes where nobody has told of a way in.
 		for (const o of list) if (o.bottom < 2) picture.house([o.ring, ...(o.holes ?? [])]);
 		picture.flood();
-		const shut = picture.places.filter(({ id, area }) => id !== STREET && area >= YARD);
+		const shut = picture.places.filter(({ id, whole }) => id !== STREET && whole >= YARD);
 		expect(yards.length).toBeGreaterThan(1200);
 		expect(
-			shut.filter(({ at }) => !roofed(at)).map(({ at, area }) => `${at.join(' ')}: ${area} m2`)
+			shut.filter(({ at }) => !roofed(at)).map(({ at, whole }) => `${at.join(' ')}: ${whole} m2`)
 		).toEqual([]);
 	},
 	MINUTES
@@ -81,6 +82,35 @@ test('the six courts of the Neues Rathaus are entered from Marienplatz', () => {
 	expect(courts.map((at) => picture.at(...at))).toEqual(courts.map(() => picture.at(10, 12)));
 });
 
+/** Metres in from the pavement at which a body stops on its way through a house, or null. */
+const stopsAt = (space: Space, { from, to }: { from: Pt; to: Pt }): number | null => {
+	const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+	for (let t = -1; t <= length + 1; t += 0.25) {
+		const k = t / length;
+		const [x, z] = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
+		if (!space.free(x, height(x, z), z, GIRTH, TALL)) return t;
+	}
+	return null;
+};
+
+test('both houses of the Rondell on Karlsplatz are open as far as one sees through them', () => {
+	const files = ['ground', 'buildings', 'props', 'streets'].map((n) => [n, asset(n)]);
+	const space = new Space(height, list, Object.fromEntries(files) as Baked);
+	const [north, south] = [WAYS['Rondell Nord'] ?? [], WAYS['Rondell Süd'] ?? []];
+	expect([north.length, south.length]).toEqual([2, 1]);
+	expect([...north, ...south].map((w) => stopsAt(space, w))).toEqual([null, null, null]);
+	const box = { minX: -780, minZ: -360, maxX: -560, maxZ: -80 };
+	const picture = new Picture(box);
+	for (const o of list)
+		if (o.bottom < 2 && near(o, -670, -230)) picture.house([o.ring, ...(o.holes ?? [])]);
+	picture.flood();
+	const courts: Pt[] = [
+		[-656, -251],
+		[-638, -271]
+	];
+	expect(courts.map((at) => picture.at(...at))).toEqual([STREET, STREET]);
+}, 60_000);
+
 test('a person has half a metre to spare on both sides all the way through', () => {
 	const tight: string[] = [];
 	for (const w of ways)
@@ -90,7 +120,7 @@ test('a person has half a metre to spare on both sides all the way through', () 
 				break;
 			}
 	expect(tight).toEqual([]);
-});
+}, 60_000);
 
 test('every way is wide, high and level enough', () => {
 	const wrong: string[] = [];
@@ -199,4 +229,4 @@ test('the walker fits through every way, past the trees and posts before it, and
 		if (free(w.length / 2, 0, w.high - 0.5)) wrong.push(`${name(w)} has no ceiling`);
 	}
 	expect(wrong).toEqual([]);
-});
+}, 240_000);

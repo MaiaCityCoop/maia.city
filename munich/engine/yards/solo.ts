@@ -77,7 +77,7 @@ export class YardSolo {
 				)
 				.map((h) => h.i)
 		);
-		scene.add(new Blocks(arrays, (i) => !near.has(i), this.height));
+		scene.add(new Blocks(arrays, (i) => !near.has(i), this.height, baked.ground.arrays));
 		this.pipeline.shade([], this.height);
 		this.join(buildFacades(kit));
 		this.join(buildYards(kit));

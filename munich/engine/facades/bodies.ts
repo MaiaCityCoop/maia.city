@@ -53,7 +53,7 @@ export function footSkin(h: House, f: Front, p: Piece): Skin {
 		// 16: no door of the house's own among these shops; the row's number stands above that.
 		flags:
 			p.role === 'bare'
-				? skin.flags & 4
+				? (skin.flags & 6) | 16
 				: (shops ? skin.flags : skin.flags & 6) | (doorless ? 16 : 0) | (shops ? (p.n % 8) * 32 : 0)
 	};
 }
@@ -76,12 +76,26 @@ function patch(soup: Soup, h: House, s: Stretch, start: number, p: Patch, line?:
 		const k = (u - start) / s.length;
 		return [s.ax + (s.bx - s.ax) * k, floor + y, s.az + (s.bz - s.az) * k] as const;
 	};
+	const lay = (spots: [Pt, Pt, Pt, Pt]) => {
+		const at = spots.flatMap(([u, y]) => [u - p.from, y - p.lift]);
+		soup.quad(spots.map(corner) as unknown as Parameters<Soup['quad']>[0], n, p.skin, at);
+	};
+	// Over an arch the wall spreads out from the two upper corners: its upper edge stays in one
+	// piece, as the edge of the wall above it is.
+	const [left, right] = [over(lower[0]!), over(lower.at(-1)!)];
+	const fan = line && !last;
+	const middle = (left[0] + right[0]) / 2;
+	let turned = false;
 	for (let i = 1; i < lower.length; i++) {
 		const [a, b] = [lower[i - 1]!, lower[i]!];
 		if (b[0] - a[0] < 1e-4) continue;
-		const spots: [Pt, Pt, Pt, Pt] = [b, a, over(a), over(b)];
-		const at = spots.flatMap(([u, y]) => [u - p.from, y - p.lift]);
-		soup.quad(spots.map(corner) as unknown as Parameters<Soup['quad']>[0], n, p.skin, at);
+		if (!fan) lay([b, a, over(a), over(b)]);
+		else {
+			const past = (a[0] + b[0]) / 2 > middle - 1e-4;
+			if (past && !turned) lay([b, a, left, right]);
+			else lay(past ? [b, a, right, right] : [b, a, left, left]);
+			turned ||= past;
+		}
 	}
 }
 
@@ -89,24 +103,53 @@ function patch(soup: Soup, h: House, s: Stretch, start: number, p: Patch, line?:
 function footWall(soup: Soup, h: House, f: Front, s: Stretch, start: number, low: number): void {
 	const end = start + s.length;
 	const holes = f.foot.some((p) => p.role === 'bare') ? openingsOf(h, f.stretches) : [];
-	const floor = h.base + h.bottom;
+	const [floor, high] = [h.base + h.bottom, h.eaves - h.bottom];
+	const levels = [...new Set(f.foot.flatMap((p) => [p.top, p.over?.above ?? p.top]))];
+	levels.sort((a, b) => a - b);
+	/** A patch, parted at every height where one beside it ends: walls share the corners at which
+	 * they meet, or light shines through the seam. */
+	const lay = (p: Omit<Patch, 'y'>, from: number, to: number, line?: Pt[]) => {
+		if (p.u[1] - p.u[0] < 1e-4) return;
+		const least = line ? Math.max(...line.map(([, y]) => y)) : from;
+		const cuts = [from, ...levels.filter((y) => y > least + 1e-3 && y < to - 1e-3), to];
+		for (let i = 1; i < cuts.length; i++)
+			patch(soup, h, s, start, { ...p, y: [cuts[i - 1]!, cuts[i]!] }, i > 1 ? undefined : line);
+	};
+	const above = { skin: skinOf(h, f), from: 0, lift: 0 };
 	for (const p of f.foot) {
 		const [a, b] = [Math.max(p.from, start), Math.min(p.to, end)];
 		if (b - a < 1e-4) continue;
-		const skin = footSkin(h, f, p);
-		const own = { skin, from: p.role === 'shops' ? p.from : 0, lift: p.lift };
+		const own = { skin: footSkin(h, f, p), from: p.role === 'shops' ? p.from : 0, lift: p.lift };
+		const marks = [a, b];
+		/** Wall from u to v: bare only where a window of the floor above had to go. */
+		const wall = (u: number, v: number) => {
+			const { from, to, above: over } = p.over ?? { from: u, to: v, above: p.top };
+			const [k, l] = [from, to].map((x) => Math.min(Math.max(x, u), v)) as Pt;
+			marks.push(u, k, l, v);
+			for (const [c, d] of [
+				[u, k],
+				[k, l],
+				[l, v]
+			] as Pt[]) {
+				lay({ ...own, u: [c, d] }, low, over);
+				if (over < p.top) lay({ ...(c === k && d === l ? own : above), u: [c, d] }, over, p.top);
+			}
+		};
 		let u = a;
 		for (const o of p.role === 'bare' ? holes : []) {
 			if (o.to <= a + 1e-4 || o.from >= b - 1e-4 || o.to <= u) continue;
-			if (o.from > u) patch(soup, h, s, start, { ...own, u: [u, o.from], y: [low, p.top] });
+			if (o.from > u) wall(u, o.from);
 			const line = edgeOf(o).map(([x, y]): Pt => [x, Math.max(Math.min(y - floor, p.top), low)]);
-			patch(soup, h, s, start, { ...own, u: [o.from, o.to], y: [low, p.top] }, line);
+			lay({ ...own, u: [o.from, o.to] }, low, p.top, line);
+			marks.push(o.from, o.to);
 			u = o.to;
 		}
-		if (u < b - 1e-4) patch(soup, h, s, start, { ...own, u: [u, b], y: [low, p.top] });
-		const above = { skin: skinOf(h, f), from: 0, lift: 0 };
-		const high = h.eaves - h.bottom;
-		if (p.top < high) patch(soup, h, s, start, { ...above, u: [a, b], y: [p.top, high] });
+		if (u < b - 1e-4) wall(u, b);
+		if (p.top >= high) continue;
+		// The wall above is parted where the wall below it is.
+		const parts = marks.filter((x) => x >= a && x <= b).sort((x, y) => x - y);
+		for (let i = 1; i < parts.length; i++)
+			lay({ ...above, u: [parts[i - 1]!, parts[i]!] }, p.top, high);
 	}
 }
 
