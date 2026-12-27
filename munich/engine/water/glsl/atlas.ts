@@ -27,6 +27,27 @@ vec4 flowAt(float slot, vec2 local) {
 	return vec4((v.xy * 255.0 - 128.0) / 127.0 * ${f(FAST)}, v.zw);
 }
 
+float lumpy(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 v = fract(sin(vec4(0.0, 127.1, 311.7, 438.8) + dot(i, vec2(127.1, 311.7))) * 43758.5453);
+	return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y) - 0.5;
+}
+/** Metres a stream has washed out of the foot of its bank, or left there: too fine for the bake. */
+float gnawed(vec2 at, float bed, float edge, float swing) {
+	float where = smoothstep(0.75, 0.15, abs(bed + 0.05)) * smoothstep(0.0, 0.5, edge) * smoothstep(0.05, 0.15, swing);
+	if (where <= 0.0) return 0.0;
+	return where * mix(0.62, 0.16, smoothstep(0.3, 0.8, swing)) * (0.6 * lumpy(at * 0.83) + 0.4 * lumpy(at * 2.3));
+}
+
+/** Where the river breaks white. The bake knows it by the metre and across the whole river at once;
+ * no fall of water is that straight. */
+float brokenAt(float slot, vec2 local, vec2 at, float swing) {
+	vec2 off = 2.6 * vec2(lumpy(at * 0.31), lumpy(at * 0.31 + 17.0)) + 1.1 * vec2(lumpy(at * 1.3 + 5.0), lumpy(at * 1.3 + 31.0));
+	off *= smoothstep(0.4, 0.8, swing);
+	return textureLod(tFlow, atlasAt(slot, clamp(local + off, vec2(-0.9), vec2(32.9))), 0.0).z;
+}
+
 /** 1 on a lake, 0 on whatever runs. */
 float stillness(float swing) { return clamp((0.12 - swing) / 0.1, 0.0, 1.0); }
 

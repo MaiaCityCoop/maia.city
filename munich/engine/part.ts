@@ -2,7 +2,10 @@
 // is told about every frame; it never reaches into another part. What they share is the frame.
 import type { Object3D, PerspectiveCamera, Texture, Vector3 } from 'three';
 import type { HeightAt } from '../city/height';
+import type { Outline } from '../city/outlines';
 import type { Layer, Season, Weather } from '../film/types';
+import type { Baked } from './parts';
+import type { Body } from './body';
 import type { Sun } from './sun';
 
 /** The sky's and the ground's state right now, eased: 0 is none, 1 is full. */
@@ -49,7 +52,27 @@ export type Part = {
 	layer: Layer;
 	object: Object3D;
 	update(frame: Frame): void;
+	/** Told instead of `update` while the part is hidden: the time to give back what is heavy. */
+	away?(frame: Frame): void;
 	dispose(): void;
 };
+
+/** Tells every part about the frame. What nobody can see does not move, but may tidy up. */
+export function tell(parts: Iterable<Part>, frame: Frame): void {
+	for (const part of parts)
+		if (part.object.visible) part.update(frame);
+		else part.away?.(frame);
+}
+
+/** What bodies are named from: the map and nothing drawn, so a gate gets the same without a browser. */
+export type Ground = {
+	/** What one stands on, bridges included. */
+	height: HeightAt;
+	/** The houses, as the walls know them. */
+	list: readonly Outline[];
+	baked?: Partial<Baked>;
+};
+/** Names every body of what a part shows that stands; solid/register.ts has them all by part. */
+export type Solids = (ground: Ground) => Body[];
 
 export type Site = { height: HeightAt; cloudShadow: () => Texture | null };

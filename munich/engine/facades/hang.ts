@@ -19,6 +19,8 @@ const CLOTH: Skin['rgb'][] = [
 type Rgb = Skin['rgb'];
 const DARK: Rgb = [44, 45, 48];
 
+/** Nothing hangs over the piers between two shops. */
+const inset = (s: Shop) => Math.max(s.stand, 0.14);
 const caseOf = (s: Shop): Rgb => (s.f[2] < 0.5 ? [206, 204, 198] : [64, 66, 70]);
 
 /** Rolled in, an awning is a case under the sign; that is only seen from near by. */
@@ -31,9 +33,9 @@ export function cases(
 	length: number
 ): void {
 	for (const s of shopsOf(h, f)) {
-		const [u0, u1] = [s.from - from + 0.14, s.to - from - 0.14];
+		const [u0, u1] = [s.from - from + inset(s), s.to - from - inset(s)];
 		if (hangs(s) !== 'case' || u0 < 0 || u1 > length) continue;
-		const y = f.grid.ground - 0.99;
+		const y = f.grid.ground - 1.1;
 		slab(soup, axes, [u0, u1], [y, y + 0.18], [0, 0.17], bare(STUFF.metal, 0.3, caseOf(s)));
 	}
 }
@@ -50,7 +52,7 @@ const hangs = (s: Shop): Over =>
 				: 'nothing';
 
 function awning(soup: Soup, axes: Axes, ground: number, s: Shop): void {
-	const [u0, u1] = [s.from + 0.14, s.to - 0.14];
+	const [u0, u1] = [s.from + inset(s), s.to - inset(s)];
 	const high = ground - 0.93;
 	const box = bare(STUFF.metal, 0.3, caseOf(s));
 	const skin = bare(STUFF.cloth, s.f[2], CLOTH[Math.floor(s.f[1] * CLOTH.length)]!);
@@ -99,7 +101,7 @@ function canopy(soup: Soup, axes: Axes, ground: number, s: Shop): void {
 	rail(
 		soup,
 		axes,
-		[s.from + 0.1, s.to - 0.1],
+		[s.from + inset(s), s.to - inset(s)],
 		y,
 		[
 			[0, 0],

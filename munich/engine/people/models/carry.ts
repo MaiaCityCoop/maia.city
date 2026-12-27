@@ -1,17 +1,18 @@
 // What people have with them: bags, phones, umbrellas, prams and wheelchairs, and their dogs.
 // Things in a hand hang on its bone; things that stand on the ground hang on the prop bone.
+import { isMeasured } from '../measured';
+import { satchelBehind } from '../measured/bags';
 import { B } from '../motion/bones';
-import { between } from '../random';
 import { PAINT } from './body';
+import { trunkHold } from './grow/holds';
+import { type Fine, MARKS, PRINTED } from './paint';
 import { type Hold, oval, type Ring, Shape, type V3 } from './shape';
-import type { Sex } from './grow/anatomy';
-import { trunkField } from './trunk';
+import { PLAINLY, standsAside, strap, type Wearer } from './strap';
 
 export { dog } from './dog';
 
 const CHEST: Hold = [B.chest, 0, 0];
 const PROP: Hold = [B.prop, 0, 0];
-const CLOTHED = { man: trunkField('man'), woman: trunkField('woman') };
 
 /** The umbrella's own zero is the hand; the stick goes up from there. */
 export function umbrella(fine: boolean): Shape {
@@ -47,11 +48,13 @@ export function umbrella(fine: boolean): Shape {
 }
 
 export function phone(): Shape {
+	// The measured hand is slimmer: there it lies closer to the thumb and further into the fingers.
+	const [x, y, z] = isMeasured() ? [0.166, 0.757, -0.041] : [0.186, 0.745, -0.052];
 	return new Shape()
 		.with(PAINT.black, [B.handR, 0, 0])
-		.box([0.186, 0.745, -0.052], [0.074, 0.15, 0.009])
+		.box([x, y, z], [0.074, 0.15, 0.009])
 		.with(PAINT.glass, [B.handR, 0, 0])
-		.box([0.186, 0.745, -0.0585], [0.066, 0.14, 0.006]);
+		.box([x, y, z - 0.0065], [0.066, 0.14, 0.006]);
 }
 
 export function camera(): Shape {
@@ -67,73 +70,84 @@ export function camera(): Shape {
 	);
 }
 
-/** A point on the clothes, seen straight from the front or the back at a height. */
-function onBody(x: number, y: number, front: boolean, off: number, sex: Sex): V3 {
-	const way: V3 = [0, 0, front ? -1 : 1];
-	return [x, y, 0.012 + way[2] * (CLOTHED[sex].reach([x, y, 0.012], way, 0.2) + off)];
-}
-
-/** A strap from one point over the shoulder to another, lying on the clothes all the way. */
-function strap(
-	s: Shape,
-	at: readonly (readonly [number, number, boolean])[],
-	wide: number,
-	sex: Sex
-): void {
-	const path: V3[] = [];
-	at.forEach(([x, y, front], i) => {
-		const [u, v, same] = at[i + 1] ?? [x, y, front];
-		// Between two points it follows every swelling, but over the shoulder it goes straight.
-		const steps = i + 1 < at.length && same === front ? 3 : 1;
-		for (let k = 0; k < steps; k++) {
-			const t = k / steps;
-			path.push(onBody(between(x, u, t), between(y, v, t), front, 0.0175, sex));
-		}
-	});
-	s.tube(path, wide, 4);
-}
+/** From the chest back to the foot of the bag, close along the clothes under the arm. */
+const aroundSide = (who: Wearer, way: number): { p: V3; out: V3 }[] => [
+	...(
+		[
+			[1.1, -0.06, -0.8],
+			[1.085, -0.02, -0.3],
+			[1.07, 0.02, 0],
+			[1.055, 0.06, 0.3]
+		] as const
+	).map(([y, z, turned]) => ({
+		p: [way * (standsAside(who, y, z, 0.012) + 0.004), y, z] as V3,
+		out: [way, 0, turned] as V3
+	})),
+	{ p: [way * 0.135, 1.04, 0.13], out: [way * 0.7, 0, 0.7] }
+];
 
 /** Lies on the back with its weight in the lower half: main bag, a pocket on it, a handle. */
-export function backpack(fine: boolean, sex: Sex = 'man'): Shape {
+export function backpack(fine: Fine, who: Wearer = PLAINLY): Shape {
 	const s = new Shape().with(PAINT.bag, CHEST);
-	const sides = fine ? 14 : 7;
+	const close = fine === 'closest';
+	const sides = close ? 14 : fine ? 8 : 6;
 	const band = (y: number, rx: number, rz: number, z: number, shade = 1): Ring => ({
 		points: oval([0, y, z], rx, rz, sides, 3.2),
 		shade
 	});
 	s.loft([
-		band(0.985, 0.08, 0.04, 0.165, 0.4),
+		...(close ? [band(0.985, 0.08, 0.04, 0.165, 0.4)] : []),
 		band(0.99, 0.13, 0.08, 0.178, 0.6),
 		band(1.03, 0.148, 0.098, 0.19, 0.85),
 		band(1.14, 0.15, 0.1, 0.19),
 		band(1.28, 0.144, 0.086, 0.176),
 		band(1.38, 0.128, 0.066, 0.158),
-		band(1.435, 0.09, 0.044, 0.142),
+		...(close ? [band(1.435, 0.09, 0.044, 0.142)] : []),
 		band(1.45, 0.03, 0.015, 0.135)
 	]);
 	s.loft([
-		band(1.015, 0.08, 0.03, 0.262, 0.5),
+		...(close ? [band(1.015, 0.08, 0.03, 0.262, 0.5)] : []),
 		band(1.03, 0.112, 0.04, 0.268, 0.8),
-		band(1.13, 0.114, 0.04, 0.268),
+		...(close ? [band(1.13, 0.114, 0.04, 0.268)] : []),
 		band(1.2, 0.1, 0.03, 0.254),
 		band(1.215, 0.05, 0.01, 0.25)
 	]);
 	if (!fine) return s;
 	s.with(PAINT.black, CHEST);
+	// From the chest it runs back under the arm to the foot of the bag.
+	const [side, broad] = [
+		who.sex === 'woman' ? 0.158 : 0.172,
+		{ light: 0, over: 0.02, padded: 0.035 }
+	];
+	const under = (x: number) => {
+		const [way, out] = [Math.sign(x), side + broad[who.under]];
+		if (isMeasured()) return aroundSide(who, way);
+		return [
+			{ p: [way * out, 1.085, -0.02] as V3, out: [way, 0, -0.3] as V3 },
+			{ p: [way * (out - 0.005), 1.055, 0.06] as V3, out: [way, 0, 0.3] as V3 },
+			{ p: [way * 0.135, 1.04, 0.13] as V3, out: [way * 0.7, 0, 0.7] as V3 }
+		];
+	};
 	for (const x of [0.105, -0.105])
 		strap(
 			s,
 			[
 				[x, 1.42, false],
-				[x * 1.05, 1.478, false],
-				[x * 1.05, 1.478, true],
+				[x * 1.05, 1.484, false],
+				[x * 1.05, 1.484, true],
 				[x * 1.08, 1.4, true],
 				[x * 1.2, 1.28, true],
 				[x * 1.42, 1.14, true]
 			],
-			0.0125,
-			sex
+			0.0165,
+			who,
+			{
+				steps: close ? 4 : 2,
+				tail: under(x),
+				...(isMeasured() && { holds: (p: V3) => (p[2] > 0.09 ? CHEST : trunkHold(p)) })
+			}
 		);
+	if (!close) return s;
 	return s.tube(
 		[
 			[-0.03, 1.44, 0.13],
@@ -146,9 +160,11 @@ export function backpack(fine: boolean, sex: Sex = 'man'): Shape {
 }
 
 /** A soft bag at the left hip on a strap over the right shoulder. */
-export function satchel(fine: boolean, sex: Sex = 'man'): Shape {
+export function satchel(fine: Fine, who: Wearer = PLAINLY): Shape {
+	if (isMeasured()) return satchelBehind(fine, who);
 	const s = new Shape().with(PAINT.bag, [B.hips, B.chest, 0.4]);
-	const sides = fine ? 12 : 6;
+	const close = fine === 'closest';
+	const sides = close ? 14 : fine ? 9 : 6;
 	const band = (y: number, rx: number, rz: number, shade = 1): Ring => ({
 		points: oval([-0.232 - (1.06 - y) * 0.06, y, 0.02], rx, rz, sides, 3),
 		shade
@@ -163,8 +179,8 @@ export function satchel(fine: boolean, sex: Sex = 'man'): Shape {
 	]);
 	if (!fine) return s;
 	// The flap, and what closes it.
-	s.box([-0.285, 0.965, 0.02], [0.006, 0.12, 0.23]);
-	s.with(PAINT.steel).box([-0.29, 0.912, 0.02], [0.005, 0.016, 0.022]);
+	s.box([-0.283, 0.93, 0.02], [0.006, 0.085, 0.23]);
+	s.with(PAINT.steel).box([-0.288, 0.898, 0.02], [0.005, 0.016, 0.022]);
 	s.with(PAINT.bag, [B.chest, B.hips, 0.4]);
 	strap(
 		s,
@@ -173,15 +189,23 @@ export function satchel(fine: boolean, sex: Sex = 'man'): Shape {
 			[-0.11, 1.13, true],
 			[-0.04, 1.25, true],
 			[0.04, 1.37, true],
-			[0.1, 1.476, true],
-			[0.1, 1.48, false],
+			[0.116, 1.466, true],
+			[0.116, 1.47, false],
 			[0.04, 1.39, false],
 			[-0.05, 1.24, false],
 			[-0.12, 1.12, false],
 			[-0.165, 1.02, false]
 		],
-		0.009,
-		sex
+		0.011,
+		who,
+		{
+			ends: [
+				[-0.236, 1.0, -0.075],
+				[-0.236, 1.0, 0.115]
+			],
+			steps: close ? 4 : 2,
+			holds: (p) => (p[0] < -0.2 ? [B.hips, B.chest, 0.4] : trunkHold(p))
+		}
 	);
 	return s;
 }
@@ -189,7 +213,7 @@ export function satchel(fine: boolean, sex: Sex = 'man'): Shape {
 /** A paper bag from one of the shops, in the left hand. */
 export function shopping(): Shape {
 	const hand: Hold = [B.foreL, B.handL, 0.5];
-	const s = new Shape().with(PAINT.accent, hand);
+	const s = new Shape().with(PAINT.accent, hand).marked(PRINTED / MARKS);
 	const [x, top] = [-0.205, 0.665];
 	const ring = (y: number, w: number, d: number, shade: number): Ring => ({
 		points: (

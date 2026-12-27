@@ -24,11 +24,11 @@ export class Paths {
 	readonly cap: Float32Array;
 
 	constructor(
-		lines: { line: Pt[]; limit: number; pull?: number }[],
+		lines: { line: Pt[]; limit: number; pull?: number; step?: number }[],
 		height: HeightAt,
 		drop = KERB
 	) {
-		const all = lines.map(({ line }) => even(line, 1));
+		const all = lines.map(({ line, step }) => even(line, step ?? 1));
 		const total = all.reduce((n, l) => n + l.length, 0);
 		this.first = new Int32Array(lines.length);
 		this.samples = new Int32Array(lines.length);
@@ -46,7 +46,8 @@ export class Paths {
 				this.x[at + k] = p[0];
 				this.z[at + k] = p[1];
 				this.y[at + k] = height(p[0], p[1]) - drop;
-				this.cap[at + k] = Math.min(lines[i]!.limit, bendSpeed(line, k, lines[i]!.pull ?? PULL));
+				const { limit, pull = PULL, step = 1 } = lines[i]!;
+				this.cap[at + k] = Math.min(limit, bendSpeed(line, k, pull, Math.round(4 / step)));
 			});
 			const gap = this.length[i]! / Math.max(line.length - 1, 1);
 			for (let k = at + line.length - 2; k >= at; k--)
@@ -84,10 +85,10 @@ export class Paths {
 }
 
 /** The speed for the circle through three points about 4 m apart. */
-function bendSpeed(line: Pt[], k: number, pull: number): number {
-	const a = line[Math.max(k - 4, 0)]!;
+function bendSpeed(line: Pt[], k: number, pull: number, by: number): number {
+	const a = line[Math.max(k - by, 0)]!;
 	const b = line[k]!;
-	const c = line[Math.min(k + 4, line.length - 1)]!;
+	const c = line[Math.min(k + by, line.length - 1)]!;
 	const ab = Math.hypot(b[0] - a[0], b[1] - a[1]);
 	const bc = Math.hypot(c[0] - b[0], c[1] - b[1]);
 	const ca = Math.hypot(a[0] - c[0], a[1] - c[1]);

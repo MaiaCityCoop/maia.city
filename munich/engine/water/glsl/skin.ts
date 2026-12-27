@@ -107,22 +107,34 @@ Skin skinAt(vec2 at, vec2 gx, vec2 gy, vec2 flow, float rough, float white, floa
 	s.milk = 0.0;
 	if (still < 1.0) {
 		float run = (1.0 - still) * min(0.35 + free, 1.0);
-		float fine = run * (0.012 + 0.017 * min(speed, 3.0) + 0.085 * rough + 0.004 * min(wind, 10.0));
+		// The bed below decides where the skin is smooth and where it boils: patches that stay.
+		float boils = smoothstep(0.3, 0.7, cloudy(at * RUNS * vec2(0.075, 0.17) + 3.0) * 0.6 + cloudy(at * 0.42) * 0.4);
+		float fine = run * mix(0.6, 1.5, boils) * (0.014 + 0.021 * min(speed, 3.0) + 0.17 * rough + 0.004 * min(wind, 10.0));
 		vec4 a = carried(at, flow, 7.3, 1.9, gx, gy);
 		vec4 b = carried(at + 31.0, flow * 0.85, 2.9, 1.3, gx, gy);
 		// Over stones the water stands in the same folds all day, only trembling a little.
-		vec4 c = ripple(at + 0.05 * a.xy, 5.1, gx, gy);
+		// The stones lie as they fell, so the picture is pushed about until it never repeats.
+		vec2 strewn = vec2(cloudy(at * 0.19 + 41.0), cloudy(at * 0.19 + 67.0)) * 5.0 + 0.9 * vec2(cloudy(at * 0.83), cloudy(at * 0.83 + 23.0));
+		vec4 c = ripple(at + strewn + 0.05 * a.xy, vec2(3.3, 5.9), gx, gy);
 		c.xy = c.xy * transpose(RUNS);
-		s.slope += fine * (0.75 * a.xy + 0.65 * b.xy) + run * 0.13 * rough * c.xy;
+		s.slope += fine * (0.75 * a.xy + 0.65 * b.xy) + run * 0.24 * rough * c.xy;
 		s.lost += fine * fine * (gone(7.3, pixel) + gone(2.9, pixel)) * 0.8
-			+ run * rough * rough * 0.022 * gone(5.1, pixel);
+			+ run * rough * rough * 0.045 * gone(4.0, pixel);
 		// Fast water is never glass: a grain of short ripples runs on it, and glints.
 		float grain = smoothstep(0.6, 2.2, speed) * (1.0 - gone(0.95, pixel));
 		if (grain > 0.01) s.slope += run * grain * 0.075 * carried(at + 47.0, flow * 0.9, 0.95, 0.7, gx, gy).xy;
 		s.lost += run * smoothstep(0.6, 2.2, speed) * 0.004 * gone(0.95, pixel);
+		// Water that hurries over stones is broken finer than any picture: it mirrors little sky and
+		// shows its own green instead.
+		s.lost += run * mix(0.5, 1.3, boils) * (0.011 * smoothstep(0.3, 1.2, speed) + 0.13 * rough * smoothstep(0.08, 0.36, rough));
 		// Single crests break over the stones of a riffle; a weir and the wave are white all over.
-		float crests = smoothstep(0.32, 0.7, rough) * smoothstep(0.7, 2.3, 0.55 * a.z + 0.7 * c.z);
-		float many = max(max(smoothstep(0.55, 1.0, rough) * 0.82, crests * 0.55), white);
+		// Of a riffle seen from afar a share of white is left, no longer its single crests.
+		float broken = smoothstep(0.1, 0.36, rough) * mix(0.25, 1.0, boils);
+		// They stand in flocks where the bed is high, and between the flocks there is hardly one.
+		float flock = smoothstep(0.36, 0.68, cloudy(at * RUNS * vec2(0.11, 0.26) + 71.0) * 0.7 + cloudy(at * 0.57 + 13.0) * 0.3);
+		float low = mix(1.7, 0.3, flock);
+		float crests = broken * mix(smoothstep(low, low + 0.95, 0.42 * a.z + 0.85 * c.z), 0.3 * flock, gone(4.0, pixel));
+		float many = max(max(smoothstep(0.55, 1.0, rough) * 0.82, crests * 0.94), white);
 		if (many > 0.01) {
 			// Fast water pulls the foam out long; coarse lumps push the fine lace about, so that
 			// no two holes in it are alike.

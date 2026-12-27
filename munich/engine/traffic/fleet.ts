@@ -1,13 +1,19 @@
 // Draws everything that drives or stands on the road with one call per picture: all models lie in
 // one batch, and each vehicle picks the degree of detail its distance needs.
-import { BatchedMesh, Matrix4, MeshDepthMaterial, RGBADepthPacking } from 'three';
+import { BatchedMesh, Matrix4, MeshDepthMaterial, RGBADepthPacking, Sphere } from 'three';
 import type { Frame } from '../part';
+import { settle } from '../render/once';
 import { Cards, LAMP, type Paint, vehicleDepth, vehiclePaint } from './look/material';
 import { buildModels, DEGREES, type Model, MODELS } from './models/library';
+import { STANDS } from './sim/kinds';
 import type { Pose } from './sim/pose';
 
 /** Metres at a normal lens up to which each degree of detail is used. */
 const REACH = [22, 70, 210, 480];
+/** What is large stays large for longer, and a tram has few triangles for its size. */
+const LARGE = { head: 0.45, middle: 0.45, power: 0.45, tail: 0.45, bus: 0.5 } as Partial<
+	Record<Model, number>
+>;
 /** What stands behind the viewer still throws its shadow into the picture up to here. */
 const BEHIND = 45;
 
@@ -23,7 +29,9 @@ export class Fleet {
 	private ahead = [0, 0, 0];
 	private eye = [0, 0, 0];
 
-	constructor(count: number) {
+	/** Room for `vehicles`, and for what stands on the pavements beside them. */
+	constructor(vehicles: number) {
+		const count = vehicles + STANDS;
 		const models = buildModels();
 		let [points, corners] = [0, 0];
 		for (const list of models.values())
@@ -53,6 +61,10 @@ export class Fleet {
 			);
 		}
 		this.degree = new Int8Array(count).fill(-1);
+		// How far each shape reaches is asked while it is drawn, when its corners are gone.
+		for (const ids of this.shapes.values())
+			for (const id of ids) this.mesh.getBoundingSphereAt(id, new Sphere());
+		settle(this.mesh);
 	}
 
 	/** Takes up one more vehicle and gives back its number. */
@@ -61,6 +73,12 @@ export class Fleet {
 		this.model[id] = model;
 		this.mesh.setVisibleAt(id, false);
 		return id;
+	}
+
+	/** Whether a place is so near that its reflections can be told apart. */
+	close(p: Pose, metres: number): boolean {
+		const [dx, dz] = [p.x - this.eye[0]!, p.z - this.eye[2]!];
+		return dx * dx + dz * dz < metres * metres;
 	}
 
 	/** Remembers where this frame looks from. */
@@ -91,14 +109,15 @@ export class Fleet {
 			this.hide(id);
 			return false;
 		}
-		const far = d * this.near;
-		const last = DEGREES[this.model[id]!] - 1;
+		const model = this.model[id]!;
+		const far = d * this.near * (LARGE[model] ?? 1);
+		const last = DEGREES[model] - 1;
 		let k = 0;
 		while (k < last && far > REACH[k]!) k++;
 		if (this.degree[id] === k) return true;
 		if (this.degree[id] === -1) this.mesh.setVisibleAt(id, true);
 		this.degree[id] = k;
-		this.mesh.setGeometryIdAt(id, this.shapes.get(this.model[id]!)![k]!);
+		this.mesh.setGeometryIdAt(id, this.shapes.get(model)![k]!);
 		return true;
 	}
 
@@ -144,6 +163,12 @@ export class Fleet {
 		const at = this.cards.at(id);
 		this.cards.data[at + 10] = high;
 		this.cards.data[at + 11] = along;
+	}
+
+	/** The houses on both sides, which its lacquer mirrors. */
+	beside(id: number, sides: ArrayLike<number>): void {
+		const at = this.cards.at(id) + 12;
+		for (let i = 0; i < 4; i++) this.cards.data[at + i] = sides[i]!;
 	}
 
 	/** Which lamps are on, and how far the wheels have turned. */

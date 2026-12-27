@@ -34,7 +34,12 @@ export function unpack<M>(bytes: ArrayBuffer): { meta: M; arrays: Arrays } {
 	const head = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, size))) as Head;
 	const start = align(4 + size);
 	const arrays: Arrays = {};
-	for (const e of head.arrays) arrays[e.name] = new KINDS[e.kind](bytes, start + e.at, e.length);
+	for (const { name, kind, at, length } of head.arrays) {
+		const Kind = KINDS[kind];
+		const from = start + at;
+		// Each its own memory: one small list that is kept would else keep the whole file.
+		arrays[name] = new Kind(bytes.slice(from, from + length * Kind.BYTES_PER_ELEMENT));
+	}
 	return { meta: head.meta as M, arrays };
 }
 

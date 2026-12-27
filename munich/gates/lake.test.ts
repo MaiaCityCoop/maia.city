@@ -6,8 +6,9 @@ import { gunzipSync } from 'node:zlib';
 import type { Pt } from '../city/geo';
 import { unpack } from '../city/pack';
 import * as place from '../engine/lake/place';
+import { SEEHAUS_TREES } from '../engine/lake/seehaus/trees';
 import { greenOf } from '../engine/lake/shore/green';
-import { groundPieces } from '../engine/lake/shore/mesh';
+import { groundPieces, meshHeight } from '../engine/lake/shore/mesh';
 import { heightsOf, PLAN, type Plan, planOf } from '../engine/lake/shore/plan';
 import { reedSpots } from '../engine/lake/shore/reeds';
 import { ripple } from '../engine/lake/shore/ripple';
@@ -111,11 +112,55 @@ describe('ground and water', () => {
 	});
 });
 
+test('grass grows on the ground one sees, not under it', () => {
+	const floor = meshHeight(plan, groundAt);
+	let worst = 0;
+	for (const { position, index } of groundPieces(plan, groundAt))
+		for (let k = 0; k < index.length; k += 21) {
+			const [x, y, z] = [0, 1, 2].map(
+				(c) => [0, 1, 2].reduce((sum, q) => sum + position[index[k - (k % 3) + q]! * 3 + c]!, 0) / 3
+			) as [number, number, number];
+			if (toBank(x, z) > 0.2) worst = Math.max(worst, Math.abs(floor(x, z) - y));
+		}
+	expect(worst).toBeLessThan(0.004);
+});
+
 describe('what stands there', () => {
 	test('stands on land', () => {
 		for (const b of place.BENCHES) expect(isWater(b.x, b.z)).toBe(false);
 		for (const p of [...place.LAMPS, ...place.BINS]) expect(isWater(p[0], p[1])).toBe(false);
 		for (const t of place.TREES) expect(isWater(t.x, t.z)).toBe(false);
+	});
+
+	test("the chestnuts of the beer garden stand among the lake's trees, each once", () => {
+		for (const t of SEEHAUS_TREES) {
+			expect(place.TREES.filter((o) => o.x === t.x && o.z === t.z).length).toBe(1);
+			// Their crowns lie over the ground in the shaders' picture of it, and no trunk grows in theirs.
+			expect(plan.at(t.x, t.z).crowns).toBeGreaterThan(0.6);
+			for (const o of place.TREES)
+				if (o !== t && o.kind !== 'bush')
+					expect(Math.hypot(o.x - t.x, o.z - t.z)).toBeGreaterThan(3);
+		}
+	});
+
+	test('no trunk stands in another or in a bench, and no bin in the seat of one', () => {
+		const thick = (tall: number) => 0.06 + tall * 0.012;
+		const trunks = [...place.TREES].sort((a, b) => a.x - b.x);
+		const inEachOther = trunks.flatMap((t, i) => {
+			const hits: string[] = [];
+			for (let k = i + 1; k < trunks.length && trunks[k]!.x - t.x < 2; k++) {
+				const o = trunks[k]!;
+				if (Math.hypot(o.x - t.x, o.z - t.z) < thick(o.tall) + thick(t.tall))
+					hits.push(`${t.x} ${t.z}`);
+			}
+			return hits;
+		});
+		expect(inEachOther).toEqual([]);
+		const inBench = (x: number, z: number, room: number) =>
+			place.BENCHES.some((b) => Math.hypot(b.x - x, b.z - z) < room);
+		// What the map itself has beside a bench stays; only what was guessed gives way.
+		expect(trunks.filter((t) => !t.known && inBench(t.x, t.z, 1))).toEqual([]);
+		expect(place.BINS.filter(([x, z]) => inBench(x, z, 0.9))).toEqual([]);
 	});
 
 	test('boats lie on deep enough water, off the piers', () => {

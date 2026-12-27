@@ -51,8 +51,11 @@ export type Wheels = {
 };
 
 /** Where the eyes rest: a little down the road, with the wheel or the bars at their edge. */
-const restOf = (make: MakeName) =>
-	MAKES[make].wheels === 2 ? -0.17 : make === 'bus' ? -0.13 : -0.075;
+const restOf = (make: MakeName) => {
+	// The bars of a bicycle are close under the chin; without them in the picture one floats.
+	if (make === 'bike' || make === 'cargo') return -0.38;
+	return make === 'motorcycle' ? -0.2 : make === 'bus' ? -0.13 : -0.075;
+};
 
 export function parked(
 	make: MakeName,
@@ -323,6 +326,7 @@ export function driverCam(w: Wheels, out: Cam, calm = 1): Cam {
 	const roll = w.lean * (m.wheels === 2 ? 0.55 : 0.4) * calm;
 	out.pitch = w.pitch + nose * c - roll * s;
 	out.roll = roll * c + nose * s;
-	out.fov = 62;
+	// Bars and hands lie low in the picture, so a rider gets the wider view of a helmet's camera.
+	out.fov = m.wheels === 2 ? (m.mass > 200 ? 70 : 76) : 62;
 	return out;
 }

@@ -1,0 +1,48 @@
+{
+	"fits": 1,
+	"at": "2026-12-26T21:49Z",
+	"by": "maia",
+	"says": "A trial: a lime with more and smaller leaves, a taller egg of a crown and lopsided hearts for leaves. Never seen on a graphics card yet.",
+	"licence": "CC0-1.0",
+	"rests": ["Numbers by eye, from how a small-leaved lime grows; measured nowhere"],
+	"thing": {
+		"tall": [7, 22],
+		"wide": [0.5, 0.66],
+		"model": { "tall": 15, "wide": 8.8, "trunk": 0.27 },
+		"clear": 0.2,
+		"outline": [0.52, 0.86, 1, 0.97, 0.84, 0.6, 0.24],
+		"limbs": 22,
+		"angle": [78, 24],
+		"leader": 0.72,
+		"droop": 0.42,
+		"cards": 2900,
+		"card": 0.74,
+		"bark": "furrowed",
+		"models": 2,
+		"dress": {
+			"spring": { "grown": 0, "young": 0.78, "bloom": 0 },
+			"summer": { "grown": 1, "young": 0, "bloom": 0 },
+			"autumn": { "grown": 0.434, "young": 0.186, "bloom": 0 },
+			"winter": { "grown": 0, "young": 0, "bloom": 0 }
+		},
+		"barkColour": "#6d6257",
+		"young": "#9ab54c",
+		"summer": ["#3f5a27", "#6f8a3c"],
+		"autumn": ["#7f8a35", "#b79a30", "#cfa62f", "#a77a2a"],
+		"bloom": "#d8d38a",
+		"sheet": {
+			"leaf": [
+				[0, 0],
+				[-0.12, -0.16, -0.5, -0.06, -0.5, 0.34],
+				[-0.5, 0.62, -0.2, 0.76, -0.05, 0.88],
+				[0, 1],
+				[0.05, 0.88, 0.2, 0.74, 0.43, 0.6],
+				[0.52, 0.4, 0.42, 0.02, 0, 0]
+			],
+			"long": 21,
+			"count": 165,
+			"compound": "none",
+			"flower": "none"
+		}
+	}
+}

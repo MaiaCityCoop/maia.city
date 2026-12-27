@@ -4,6 +4,7 @@ import { CORE, type Pt } from '../../city/geo';
 import { SURFACES, type Surface } from '../../city/layers';
 import type { Walls } from '../../city/outlines';
 import type { Arrays } from '../../city/pack';
+import { Folded } from '../folded';
 
 export const CELL = 0.5;
 export const WALL = 20;
@@ -16,17 +17,33 @@ const ROWS = (CORE.maxZ - CORE.minZ) / CELL;
 const WORDS = 9;
 
 const number = (s: Surface) => SURFACES.indexOf(s);
-const DRIVEN = new Set([number('asphalt'), number('tram'), number('rail'), number('cycle')]);
-const SOFT = new Set([number('grass'), number('wood'), number('water')]);
+const DRIVEN = [number('asphalt'), number('tram'), number('rail'), number('cycle')];
+const SOFT = [number('grass'), number('wood'), number('water')];
+/** What a square is good for, by its number: asked for millions of times, so looked up. */
+const [DRIVES, WALKS] = [0, 1].map((walks) =>
+	Uint8Array.from({ length: GROUND + 1 }, (_, s) =>
+		walks ? +(s !== WALL && !DRIVEN.includes(s) && !SOFT.includes(s)) : +DRIVEN.includes(s)
+	)
+) as [Uint8Array, Uint8Array];
+const { minX: LEFT, minZ: TOP } = CORE;
 
 export class Floor {
 	private cells = new Uint8Array(COLS * ROWS).fill(number('pavement'));
 	/** Centimetres the paving lies above the terrain; a carriageway is a kerb lower. */
 	private lifts = new Int8Array(COLS * ROWS);
+	private kept?: { cells: Folded; lifts: Folded };
 
 	constructor(ground: Arrays, walls: Walls) {
 		this.lay(ground);
 		for (const o of walls.list) if (o.bottom < 2) this.fill(o.ring, WALL);
+	}
+
+	/** Everything is put up: from now on the plan is only asked, and from a quarter of the memory. */
+	rest(): void {
+		if (this.kept) return;
+		this.kept = { cells: new Folded(this.cells), lifts: new Folded(this.lifts) };
+		this.cells = new Uint8Array(0);
+		this.lifts = new Int8Array(0);
 	}
 
 	private lay(ground: Arrays): void {
@@ -86,21 +103,25 @@ export class Floor {
 	}
 
 	private index(x: number, z: number): number {
-		const i = Math.floor((x - CORE.minX) / CELL);
-		const j = Math.floor((z - CORE.minZ) / CELL);
+		const i = Math.floor((x - LEFT) / CELL);
+		const j = Math.floor((z - TOP) / CELL);
 		return i < 0 || j < 0 || i >= COLS || j >= ROWS ? -1 : j * COLS + i;
+	}
+
+	private cell(i: number): number {
+		return this.kept ? this.kept.cells.at(i) : this.cells[i]!;
 	}
 
 	/** The surface here, or WALL. Outside the centre everything is wall. */
 	at(x: number, z: number): number {
 		const i = this.index(x, z);
-		return i < 0 ? WALL : this.cells[i]! & GROUND;
+		return i < 0 ? WALL : this.cell(i) & GROUND;
 	}
 
 	/** Metres the paving lies above the terrain here. */
 	lift(x: number, z: number): number {
 		const i = this.index(x, z);
-		return i < 0 ? 0 : this.lifts[i]! / 100;
+		return i < 0 ? 0 : (this.kept ? this.kept.lifts.at(i) : this.lifts[i]!) / 100;
 	}
 
 	is(x: number, z: number, surface: Surface): boolean {
@@ -108,23 +129,26 @@ export class Floor {
 	}
 
 	wall = (x: number, z: number) => this.at(x, z) === WALL;
-	driven = (x: number, z: number) => DRIVEN.has(this.at(x, z));
+	driven = (x: number, z: number) => DRIVES[this.at(x, z)] === 1;
 	/** Paving that nobody drives on, whether or not something stands there. */
-	walkable = (x: number, z: number) => {
-		const s = this.at(x, z);
-		return s !== WALL && !DRIVEN.has(s) && !SOFT.has(s);
-	};
+	walkable = (x: number, z: number) => WALKS[this.at(x, z)] === 1;
 	taken = (x: number, z: number) => {
 		const i = this.index(x, z);
-		return i < 0 || (this.cells[i]! & TAKEN) !== 0;
+		return i < 0 || (this.cell(i) & TAKEN) !== 0;
 	};
 	walked = (x: number, z: number) => {
 		const i = this.index(x, z);
-		return i < 0 || (this.cells[i]! & WALKED) !== 0;
+		return i < 0 || (this.cell(i) & WALKED) !== 0;
 	};
-	free = (x: number, z: number) => this.walkable(x, z) && !this.taken(x, z);
+	free = (x: number, z: number) => {
+		const i = this.index(x, z);
+		return i >= 0 && this.cell(i) < TAKEN && WALKS[this.cell(i) & GROUND] === 1;
+	};
 	/** Neither a thing nor a way: here people can stop without being run into. */
-	calm = (x: number, z: number) => this.free(x, z) && !this.walked(x, z);
+	calm = (x: number, z: number) => {
+		const i = this.index(x, z);
+		return i >= 0 && this.cell(i) < WALKED && WALKS[this.cell(i)] === 1;
+	};
 
 	/** Room for a round thing of this radius. */
 	room(x: number, z: number, r: number, test = this.free): boolean {
@@ -143,6 +167,8 @@ export class Floor {
 	}
 
 	private mark(x: number, z: number, r: number, flag: number): void {
+		if (this.kept)
+			throw new Error('the plan of the streets is folded: nothing more finds room on it');
 		for (let dx = -r; dx <= r; dx += CELL)
 			for (let dz = -r; dz <= r; dz += CELL) {
 				const i = this.index(x + dx, z + dz);

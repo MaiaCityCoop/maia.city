@@ -3,6 +3,8 @@
 import type { Pt } from '../../../city/geo';
 import { lengthOf, pointAt } from './line';
 import type { Net } from './lanes';
+import { groupAt, lampAt } from './lamps';
+import type { Signal } from '../../people/signals';
 import { chance } from '../sim/kinds';
 
 export const GREEN = 0;
@@ -38,7 +40,11 @@ export class Signals {
 	private alone: Uint8Array;
 	readonly lights: Light[] = [];
 
-	constructor(private net: Net) {
+	/** `lamps` are those the city shows; where a map has none a junction gets a round of its own. */
+	constructor(
+		private net: Net,
+		lamps: readonly Signal[] = []
+	) {
 		const { graph, lanes } = net;
 		this.turnOf = new Int8Array(lanes.length).fill(-1);
 		this.offset = new Float32Array(graph.junctions.length);
@@ -51,9 +57,20 @@ export class Signals {
 			const coming = lanes.filter((l) => l.to === j.id);
 			if (!coming.length) continue;
 			const dirs = coming.map((l) => pointAt(l.line, lengthOf(l.line) - 1).dir);
-			const main = dirs[coming.reduce((b, l, i) => (l.rank > coming[b]!.rank ? i : b), 0)]!;
-			const turns = dirs.map((d) => (Math.abs(d[0] * main[0] + d[1] * main[1]) > 0.7 ? 0 : 1));
-			this.alone[j.id] = turns.every((t) => t === 0) ? 1 : 0;
+			const shown = groupAt(
+				coming.map((l, i) => ({ p: l.line.at(-1)! as Pt, dir: dirs[i]! })),
+				lamps
+			);
+			if (shown) this.offset[j.id] = shown.shift;
+			const main =
+				shown?.main ?? dirs[coming.reduce((b, l, i) => (l.rank > coming[b]!.rank ? i : b), 0)]!;
+			const turns = dirs.map((d, i) => {
+				// Trams and buses ask the junction, so a lamp of another round may not speak for a lane.
+				const own = shown && lampAt(shown.mates, coming[i]!.line.at(-1)!, d);
+				return own?.turn ?? (Math.abs(d[0] * main[0] + d[1] * main[1]) > 0.7 ? 0 : 1);
+			});
+			// Where the lamps leave time for a side street, nobody has green for longer than they show.
+			this.alone[j.id] = turns.every((t) => t === 0) && shown?.alone !== false ? 1 : 0;
 			coming.forEach((l, i) => {
 				const turn = turns[i] as 0 | 1;
 				this.turnOf[l.id] = turn;

@@ -14,6 +14,7 @@ import type { Frame } from '../part';
 import type { Pass } from '../render/pipeline';
 import { paint, READ, step } from '../render/quad';
 import { LEVELS } from '../render/quality';
+import { sky as heaven } from '../sky/uniforms';
 import { shared } from '../surface';
 import { ATLAS_GLSL, FIND_GLSL } from './glsl/atlas';
 import { SKIN_GLSL } from './glsl/skin';
@@ -78,6 +79,7 @@ uniform samplerCube tEnv;
 uniform float uSkySteps;
 uniform highp sampler2D tDepth;
 uniform float uTime, uWet, uEnv;
+uniform vec3 uThick;
 uniform vec2 uLens;
 uniform mat4 uEye;
 uniform vec3 uFrom;
@@ -90,6 +92,19 @@ float farAt(vec2 uv) { return metres(textureLod(tDepth, uv, 0.0).r); }
 vec2 onScreen(vec3 p) { return p.xy / (-p.z * uLens) * 0.5 + 0.5; }
 vec3 wayAt(vec2 uv) { return mat3(uEye) * vec3((uv * 2.0 - 1.0) * uLens, -1.0); }
 ${TRACE}
+/** Light without the sky in it. All colours give way by one share, or blue would go first and leave
+ * a rusty shore; the share least of the light always stays. */
+vec3 without(vec3 lit, vec3 sky, float least) {
+	vec3 spare = lit * (1.0 - least) / max(sky, vec3(1e-6));
+	return lit - sky * clamp(min(spare.r, min(spare.g, spare.b)), 0.0, 1.0);
+}
+/** Share of the water's light that comes through the fog between it and the eye: the picture this is
+ * laid over has its fog already, so a mirrored tree far off must be as pale as the water is. */
+float through(float rise, float way) {
+	float here = exp(-max(uFrom.y, 0.0) / uThick.z), k = rise / uThick.z;
+	float thick = abs(k * way) < 1e-3 ? here * way : here * (1.0 - exp(-clamp(k * way, -60.0, 60.0))) / k;
+	return exp(-uThick.y * thick);
+}
 void main() {
 	vec4 lit = texelFetch(tColour, ivec2(gl_FragCoord.xy), 0);
 	gl_FragColor = lit;
@@ -103,12 +118,16 @@ void main() {
 	vec2 local = inTile(at);
 	vec4 bed = bedAt(tile.x, local);
 	if (bed.z < -0.3) return;
+	bed.y += gnawed(at, bed.y, bed.z, bed.w);
 	vec4 flow = flowAt(tile.x, local);
+	// The mesh heaves by what the bake says, not by the ragged line of it.
+	float swell = flow.z;
+	flow.z = brokenAt(tile.x, local, at, bed.w);
 	vec3 wave = eisbachWave(at);
 	float still = stillness(bed.w);
 	float deep = bed.w * uRise - bed.y;
 	float free = clamp(deep / 0.5, 0.0, 1.0);
-	float top = tile.y + bed.x + bed.w * uRise + heave(at, still, flow.z).z * free + wave.x;
+	float top = tile.y + bed.x + bed.w * uRise + heave(at, still, swell).z * free + wave.x;
 	deep += max(wave.x, 0.0);
 	// Whatever stands clear of the water's height is a boat, a bridge or a bather.
 	if (deep < 0.0 || abs(here.y - top) > 0.07 + far * 0.003) return;
@@ -139,16 +158,23 @@ void main() {
 	vec3 from = transpose(mat3(uEye)) * (here - uFrom) + transpose(mat3(uEye)) * vec3(0.0, 0.03 + far * 0.002, 0.0);
 	vec2 uv;
 	float away;
-	// Steps start a little differently from pixel to pixel; much of that would show as a grid.
-	if (!meets(from, out_, 0.3 + 0.4 * turned(gl_FragCoord.xy), uv, away)) return;
+	// Steps start a little differently from pixel to pixel; much of that would show as a grid, and
+	// from far above as specks.
+	float unlike = 0.3 * smoothstep(900.0, 250.0, far);
+	if (!meets(from, out_, 0.5 + unlike * (turned(gl_FragCoord.xy) - 0.5), uv, away)) return;
 	vec2 rim = smoothstep(vec2(0.0), vec2(0.06, 0.05), 0.5 - abs(uv - 0.5));
-	float trust = rim.x * rim.y;
+	float long_ = length(way) * far;
+	float trust = rim.x * rim.y * through(way.y / length(way), long_);
 	// Waves finer than a pixel draw the mirrored thing out into an upright streak.
 	float smear = (rough + 0.35 * length(skin.slope)) * min(away / (far + away), 1.0) * 0.5 / uLens.y;
+	// Seven looks cannot blur half the sky, they would only dot it; its own blurred picture can.
+	if (away > 3000.0) trust *= smoothstep(0.2, 0.07, smear);
+	if (trust < 0.01) return;
+	smear = min(smear, 0.2);
 	vec3 light = vec3(0.0);
 	float all = 0.0;
 	for (int i = -3; i <= 3; i++) {
-		vec2 q = clamp(uv + vec2(0.0, (float(i) + (turned(gl_FragCoord.yx) - 0.5) * 0.4) * smear * 0.34), 0.001, 0.999);
+		vec2 q = clamp(uv + vec2(0.0, (float(i) + (turned(gl_FragCoord.yx) - 0.5) * 0.3) * smear * 0.34), 0.001, 0.999);
 		float w = 1.0 - abs(float(i)) * 0.2;
 		light += w * sound(textureLod(tColour, q, 0.0).rgb, 12.0);
 		all += w;
@@ -158,7 +184,8 @@ void main() {
 	vec3 sky = textureLod(tEnv, soft, skyStep(rough)).rgb * uEnv;
 	// Seen from above little of the light is mirrored, so little of it can be taken away.
 	float least = mix(0.75, 0.2, smoothstep(0.03, 0.4, shine));
-	gl_FragColor.rgb = max(lit.rgb + shine * trust * (light - sky), lit.rgb * least);
+	// At the foot of a wall the sky was dimmed before it came here, and less of it is there to take.
+	gl_FragColor.rgb = without(lit.rgb, shine * trust * sky, least) + shine * trust * light;
 }`;
 
 export class WaterMirror implements Pass {
@@ -192,7 +219,16 @@ export class WaterMirror implements Pass {
 		if (this.material && steps === this.steps) return this.material;
 		this.material?.dispose();
 		this.steps = steps;
-		this.material = step(MIRROR, { ...this.water, ...shared, ...this.own }, { STEPS: steps });
+		this.material = step(
+			MIRROR,
+			{
+				...this.water,
+				...shared,
+				uThick: heaven.uThick,
+				...this.own
+			},
+			{ STEPS: steps }
+		);
 		return this.material;
 	}
 

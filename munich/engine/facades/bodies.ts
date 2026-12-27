@@ -1,10 +1,15 @@
 // Walls and roofs of all houses, merged by part of the city. The plain bodies and the houses with
 // faces share this geometry, so showing one instead of the other costs no memory.
-import { CORE } from '../../city/geo';
+import { ShapeUtils, Vector2 } from 'three';
+import { CORE, type Pt } from '../../city/geo';
+import { closed } from './crest';
+import { edgeOf, openingsOf, type Piece } from './foot';
 import { type Front, frontsOf } from './layout';
 import type { Baked, House, Stretch } from './houses';
 import { bare, type Skin, Soup, STUFF } from './soup';
 import { STYLES } from './styles';
+
+type Three = [number, number, number];
 
 /** Squares of the city that are drawn, or left out, as one. */
 const NEAR = 480;
@@ -34,31 +39,106 @@ export function skinOf(h: House, f: Front): Skin {
 	};
 }
 
-function walls(soup: Soup, h: House): void {
+/** The same for a piece of its ground floor, which counts from a floor of its own. */
+export function footSkin(h: House, f: Front, p: Piece): Skin {
+	const skin = skinOf(h, f);
+	const ground = Math.max(f.grid.ground - p.lift, 0.5);
+	const [, high, margin, bay] = skin.size;
+	const shops = p.role === 'shops';
+	const doorless = shops ? !p.door : p.to < f.length - 0.1;
+	return {
+		...skin,
+		size: [shops ? p.to - p.from : f.length, high - p.lift, margin, bay],
+		rows: [p.role === 'bare' ? 0 : f.grid.columns, f.grid.storeys, ground, f.grid.storey],
+		// 16: no door of the house's own among these shops; the row's number stands above that.
+		flags:
+			p.role === 'bare'
+				? skin.flags & 4
+				: (shops ? skin.flags : skin.flags & 6) | (doorless ? 16 : 0) | (shops ? (p.n % 8) * 32 : 0)
+	};
+}
+
+type Patch = { u: [number, number]; y: [number, number]; skin: Skin; from: number; lift: number };
+
+/** Lays a stretch of wall down in upright patches; `line` is a sloping or bent lower edge. */
+function patch(soup: Soup, h: House, s: Stretch, start: number, p: Patch, line?: Pt[]): void {
 	const floor = h.base + h.bottom;
-	for (const f of frontsOf(h)) {
-		const skin = skinOf(h, f);
+	const n = outward(s);
+	const lower = line ?? p.u.map((u): Pt => [u, p.y[0]]);
+	const last = p.y[1] > h.eaves - h.bottom - 1e-3;
+	const [da, db] = (last && h.crest?.(s).map((end) => end.low)) || [0, 0];
+	/** The top over a spot of the lower edge: the eaves, or the roof where that runs lower. */
+	const over = ([u, y]: Pt): Pt => [
+		u,
+		Math.max(p.y[1] - da! - ((db! - da!) * (u - start)) / s.length, Math.min(y, p.y[1]))
+	];
+	const corner = ([u, y]: Pt) => {
+		const k = (u - start) / s.length;
+		return [s.ax + (s.bx - s.ax) * k, floor + y, s.az + (s.bz - s.az) * k] as const;
+	};
+	for (let i = 1; i < lower.length; i++) {
+		const [a, b] = [lower[i - 1]!, lower[i]!];
+		if (b[0] - a[0] < 1e-4) continue;
+		const spots: [Pt, Pt, Pt, Pt] = [b, a, over(a), over(b)];
+		const at = spots.flatMap(([u, y]) => [u - p.from, y - p.lift]);
+		soup.quad(spots.map(corner) as unknown as Parameters<Soup['quad']>[0], n, p.skin, at);
+	}
+}
+
+/** The ground floor of one stretch: its pieces, each open where a way leads through. */
+function footWall(soup: Soup, h: House, f: Front, s: Stretch, start: number, low: number): void {
+	const end = start + s.length;
+	const holes = f.foot.some((p) => p.role === 'bare') ? openingsOf(h, f.stretches) : [];
+	const floor = h.base + h.bottom;
+	for (const p of f.foot) {
+		const [a, b] = [Math.max(p.from, start), Math.min(p.to, end)];
+		if (b - a < 1e-4) continue;
+		const skin = footSkin(h, f, p);
+		const own = { skin, from: p.role === 'shops' ? p.from : 0, lift: p.lift };
+		let u = a;
+		for (const o of p.role === 'bare' ? holes : []) {
+			if (o.to <= a + 1e-4 || o.from >= b - 1e-4 || o.to <= u) continue;
+			if (o.from > u) patch(soup, h, s, start, { ...own, u: [u, o.from], y: [low, p.top] });
+			const line = edgeOf(o).map(([x, y]): Pt => [x, Math.max(Math.min(y - floor, p.top), low)]);
+			patch(soup, h, s, start, { ...own, u: [o.from, o.to], y: [low, p.top] }, line);
+			u = o.to;
+		}
+		if (u < b - 1e-4) patch(soup, h, s, start, { ...own, u: [u, b], y: [low, p.top] });
+		const above = { skin: skinOf(h, f), from: 0, lift: 0 };
+		const high = h.eaves - h.bottom;
+		if (p.top < high) patch(soup, h, s, start, { ...above, u: [a, b], y: [p.top, high] });
+	}
+}
+
+/** A wall between two houses that a way leads through is bare, and open where the way is. */
+function opened(h: House, f: Front): Front {
+	if (f.facing !== 'joined' || !openingsOf(h, f.stretches).length) return f;
+	const top = h.eaves - h.bottom;
+	return { ...f, foot: f.foot.map((p) => ({ ...p, role: 'bare', top })) };
+}
+
+function walls(soup: Soup, h: House): void {
+	for (const front of frontsOf(h)) {
+		const f = opened(h, front);
+		const level = f.foot.length < 2 && !f.foot[0]!.lift && f.foot[0]!.role !== 'bare';
 		let u = 0;
 		for (const s of f.stretches) {
 			const from = u;
 			u += s.length;
+			closed(soup, h, s, bare(STUFF[h.cover], h.seed, h.roof));
 			// Hidden behind the neighbour from the ground to the eaves: nobody can ever see it.
 			if (s.cover > h.eaves - 0.05) continue;
 			const low = h.bottom ? 0 : s.cover > 1 ? s.cover - 0.6 : -1.5;
 			const high = h.eaves - h.bottom;
-			const [y0, y1] = [floor + low, floor + high];
-			const n = outward(s);
-			soup.quad(
-				[
-					[s.bx, y0, s.bz],
-					[s.ax, y0, s.az],
-					[s.ax, y1, s.az],
-					[s.bx, y1, s.bz]
-				],
-				n,
-				skin,
-				[u, low, from, low, from, high, u, high]
-			);
+			if (level || (low > 0 && f.facing !== 'joined'))
+				patch(soup, h, s, from, {
+					u: [from, u],
+					y: [low, high],
+					skin: skinOf(h, f),
+					from: 0,
+					lift: 0
+				});
+			else footWall(soup, h, f, s, from, low);
 		}
 	}
 }
@@ -107,6 +187,20 @@ function roof(soup: Soup, h: House, c: Baked): void {
 	}
 }
 
+/** What hangs over a way is seen from below as well. */
+function underside(soup: Soup, h: House): void {
+	const plan = h.rings.map((ring) => ring.map(({ ax, az }) => new Vector2(ax, az)));
+	const spots = plan.flat();
+	const y = h.base + h.bottom;
+	const skin = bare(STUFF.blind, h.seed, h.wall);
+	const at = spots.map(({ x, y: z }) => soup.corner([x, y, z], [0, -1, 0], 0, 0, skin));
+	for (const [a, b, c] of ShapeUtils.triangulateShape(plan[0]!, plan.slice(1)) as number[][]) {
+		const [p, q, r] = [spots[a!]!, spots[b!]!, spots[c!]!];
+		const turn = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+		soup.triangle(...((turn > 0 ? [at[a!], at[b!], at[c!]] : [at[a!], at[c!], at[b!]]) as Three));
+	}
+}
+
 /** One pile per part of the city. */
 export function bodies(houses: Iterable<House>, c: Baked): Map<string, Soup> {
 	const out = new Map<string, Soup>();
@@ -116,6 +210,7 @@ export function bodies(houses: Iterable<House>, c: Baked): Map<string, Soup> {
 		if (!soup) out.set(key, (soup = new Soup()));
 		walls(soup, h);
 		roof(soup, h, c);
+		if (h.bottom > 2) underside(soup, h);
 	}
 	return out;
 }

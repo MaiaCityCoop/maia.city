@@ -34,7 +34,7 @@ export function ring(
 export function wheel(shape: Shape, w: Wheel, fine: 0 | 1 | 2): void {
 	const { x, y, z, r, width } = w;
 	const motion = w.motion ?? 'wheel';
-	const sides = [26, 11, 7][fine]!;
+	const sides = [r > 0.28 ? 32 : r > 0.15 ? 24 : 16, 13, 7][fine]!;
 	const at: P3 = [x, y, z];
 	const rim = r * (w.rim ?? 0.68);
 	shape.of('tyre', motion, at);
@@ -59,17 +59,28 @@ export function wheel(shape: Shape, w: Wheel, fine: 0 | 1 | 2): void {
 				y + Math.sin(t) * k + Math.cos(t) * side,
 				z + Math.cos(t) * k - Math.sin(t) * side
 			];
-			shape.quad(p(0, -0.04), p(rim * 0.85, -0.028), p(rim * 0.85, 0.028), p(0, 0.04));
+			shape.quad(p(0, 0.04), p(rim * 0.85, 0.034), p(rim * 0.85, -0.034), p(0, -0.04));
 		}
 		return;
 	}
-	ring(shape, at, [-0.02, r], [0, r * 0.94], sides);
-	ring(shape, at, [0, r * 0.94], [-0.004, rim], sides);
+	ring(shape, at, [-0.02, r], [-0.004, r * 0.965], sides);
+	ring(shape, at, [-0.004, r * 0.965], [0.003, r * 0.86], sides);
+	ring(shape, at, [0.003, r * 0.86], [-0.006, rim], sides);
 	shape.of('rim', motion, at);
-	ring(shape, at, [-0.004, rim], [-0.014, rim * 0.95], sides);
-	ring(shape, at, [-0.014, rim * 0.95], [-0.06, rim * 0.9], sides);
+	ring(shape, at, [-0.006, rim], [-0.012, rim * 0.965], sides);
+	// The well behind the spokes goes in as deep as the tyre is wide.
+	const deep = Math.min(width * 0.75, 0.16);
+	ring(shape, at, [-0.012, rim * 0.965], [-0.04, rim * 0.93], sides);
 	shape.of('inside', motion, at);
-	ring(shape, at, [-0.06, rim * 0.92], [-0.08, 0], sides);
+	ring(shape, at, [-0.04, rim * 0.93], [-deep, rim * 0.9], sides);
+	ring(shape, at, [-deep, rim * 0.9], [-deep, 0], sides);
+	// The brake: a bright disc with its hub, half hidden in there.
+	if (width > 0.12) {
+		shape.of('steel', motion, at);
+		ring(shape, at, [-deep * 0.72, rim * 0.68], [-deep * 0.72, rim * 0.36], 22);
+		shape.of('inside', motion, at);
+		ring(shape, at, [-deep * 0.7, rim * 0.36], [-0.05, rim * 0.2], 12);
+	}
 	spokes(shape, w, rim, motion);
 }
 
@@ -85,14 +96,24 @@ function spokes(shape: Shape, w: Wheel, rim: number, motion: Motion): void {
 		// Two thin arms per spoke, as on most rims.
 		for (const lean of n < 7 ? [-0.13, 0.13] : [0]) {
 			const [t0, t1] = [(i / n) * Math.PI * 2, (i / n) * Math.PI * 2 + lean * 1.4];
-			const [a, b] = [rim * 0.085, rim * 0.065];
+			const [a, b] = n < 7 ? [rim * 0.095, rim * 0.1] : [rim * 0.085, rim * 0.075];
 			const [r0, r1] = [rim * 0.16, rim * 0.97];
 			const front = [p(t0, r0, -a, -0.008), p(t1, r1, -b, -0.016), p(t1, r1, b, -0.016)];
-			shape.quad(front[0]!, front[1]!, front[2]!, p(t0, r0, a, -0.008));
-			shape.quad(p(t0, r0, -a, -0.06), p(t1, r1, -b, -0.06), front[1]!, front[0]!);
-			shape.quad(p(t0, r0, a, -0.008), front[2]!, p(t1, r1, b, -0.06), p(t0, r0, a, -0.06));
+			shape.quad(p(t0, r0, a, -0.008), front[2]!, front[1]!, front[0]!);
+			shape.quad(front[0]!, front[1]!, p(t1, r1, -b, -0.06), p(t0, r0, -a, -0.06));
+			shape.quad(p(t0, r0, a, -0.06), p(t1, r1, b, -0.06), front[2]!, p(t0, r0, a, -0.008));
 		}
 	}
-	ring(shape, [x, y, z], [-0.012, rim * 0.22], [-0.002, rim * 0.18], 10);
-	ring(shape, [x, y, z], [-0.002, rim * 0.18], [-0.002, 0], 10);
+	ring(shape, [x, y, z], [-0.03, rim * 0.25], [-0.008, rim * 0.2], 14);
+	ring(shape, [x, y, z], [-0.008, rim * 0.2], [-0.012, rim * 0.13], 14);
+	// The bolts sit in dark holes around the cap.
+	shape.of('inside', motion, [x, y, z]);
+	for (let i = 0; i < 5; i++) {
+		const t = ((i + 0.5) / 5) * Math.PI * 2;
+		const c: P3 = [x, y + Math.sin(t) * rim * 0.175, z + Math.cos(t) * rim * 0.175];
+		ring(shape, c, [-0.0065, rim * 0.028], [-0.0065, 0], 6);
+	}
+	shape.of('rim', motion, [x, y, z]);
+	ring(shape, [x, y, z], [-0.012, rim * 0.13], [-0.004, rim * 0.11], 14);
+	ring(shape, [x, y, z], [-0.004, rim * 0.11], [-0.002, 0], 14);
 }

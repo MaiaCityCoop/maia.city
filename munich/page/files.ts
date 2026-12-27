@@ -1,5 +1,8 @@
 // The baked map as the stand-alone page finds it: beside itself, in assets/.
 import { DATA } from '../versions';
+import { GAMES } from '../modules/list';
+import { Room } from '../modules/play/room';
+import { floors } from './floors' with { type: 'macro' };
 
 export const NAMES = [
 	'terrain',
@@ -7,12 +10,32 @@ export const NAMES = [
 	'buildings',
 	'props',
 	'streets',
+	'lines',
 	'water',
-	'lake'
+	'lake',
+	'under'
 ] as const;
 type Name = (typeof NAMES)[number];
 
+/** Floors of the stations whose light is baked; each lies in a file of its own. */
+export const STATIONS: string[] = floors();
+
 export const files = {
 	...(Object.fromEntries(NAMES.map((n) => [n, `assets/${n}.bin`])) as Record<Name, string>),
+	stations: Object.fromEntries(STATIONS.map((s) => [s, `assets/under-${s}.bin`])),
 	kept: Object.fromEntries(DATA.map((d) => [d, `assets/kept/${d}.bin`]))
+};
+
+/** What is fetched when somebody comes near a game: its worker, QuickJS and the game itself. */
+export const modules = {
+	player: 'assets/modules/player.js',
+	quickjs: 'assets/modules/quickjs.wasm',
+	// This page is one script, so what draws a game is in it already.
+	room: async () => ({ Room }),
+	games: Object.fromEntries(
+		GAMES.map(({ name, runs }) => [
+			name,
+			`assets/modules/${name}.${runs === 'wasm' ? 'wasm' : 'js.txt'}`
+		])
+	)
 };

@@ -4,14 +4,15 @@ import { Group, type IUniform, type MeshStandardMaterial, Vector3 } from 'three'
 import type { Season } from '../../../film/types';
 import { type Person, SCENES, someone } from '../../people/crowd';
 import { farPeople, footShadows, Shown } from '../../people/far';
-import { Library, table } from '../../people/library';
+import { table } from '../../people/library';
 import { ROWS, WIDTH } from '../../people/motion/clips';
 import { Near, wear } from '../../people/near';
-import { pictureNumber, takePictures } from '../../people/pictures';
+import { pictureNumber } from '../../people/pictures';
 import { chance } from '../../people/random';
 import { inBlocks, People } from '../../people/table';
-import { type Look, lookOf, Wardrobe } from '../../people/wardrobe';
+import { type Look, lookOf } from '../../people/wardrobe';
 import type { Frame } from '../../part';
+import { closeChest, openChest } from '../chest';
 import type { LakeKit } from '../parts';
 import { dappled } from './dapple';
 import { floorAt } from './floor';
@@ -52,18 +53,16 @@ export class Crowd {
 	readonly people: People;
 	private readonly near: Near;
 	private readonly shown: Shown;
-	private readonly pictures: ReturnType<typeof takePictures>;
-	private readonly wardrobe: Wardrobe;
+	private readonly chest = openChest();
 	private readonly share = new Float32Array(SCENES.length);
 	private season: Season = 'summer';
 
 	constructor({ renderer }: Pick<LakeKit, 'renderer'>) {
 		const { ways, people: walkers } = onTheirFeet();
 		this.people = new People(inBlocks([...walkers, ...guests()]), ways, floorAt);
-		const library = new Library();
-		this.wardrobe = new Wardrobe(library);
+		const { library, wardrobe, texture } = this.chest;
 		this.uniforms = {
-			uLibrary: { value: library.texture() },
+			uLibrary: { value: texture },
 			uPeople: { value: this.people.texture },
 			uWays: { value: this.people.ways },
 			uPoses: { value: table(gardenPoses(), WIDTH, ROWS) },
@@ -72,17 +71,16 @@ export class Crowd {
 			uEye: { value: new Vector3() }
 		};
 		const { uniforms } = this;
-		this.pictures = takePictures(renderer, library, this.wardrobe, uniforms);
 		this.near = new Near(
 			...([this.people, library, this.dress('summer')] as const),
-			...([uniforms, this.wardrobe.id('umbrella')] as const)
+			...([uniforms, wardrobe.id('umbrella')] as const)
 		);
 		// The light through the leaves moves over the guests as it does over their tables.
 		dappled(this.near.bodies.material as MeshStandardMaterial);
 		this.shown = new Shown(this.people);
 		this.object.add(
 			this.near.object,
-			farPeople(this.shown, this.pictures, uniforms),
+			farPeople(this.shown, this.chest.pictures(renderer), uniforms),
 			footShadows(this.shown, uniforms)
 		);
 	}
@@ -95,7 +93,7 @@ export class Crowd {
 			this.people.dress(i, look, pictureNumber(look.picture), pictureNumber(wet));
 		});
 		this.people.texture.needsUpdate = true;
-		return wear(looks, list.length, this.wardrobe);
+		return wear(looks, list.length, this.chest.wardrobe);
 	}
 
 	/** `share` is how full the garden is, 0 to 1. */
@@ -114,7 +112,7 @@ export class Crowd {
 
 	dispose(): void {
 		this.near.dispose();
-		this.pictures.dispose();
+		closeChest();
 		this.people.dispose();
 		(this.uniforms.uPoses!.value as { dispose(): void }).dispose();
 	}
@@ -122,7 +120,7 @@ export class Crowd {
 
 /** Tops as an evening photograph has them: white, grey, navy, wine, now and then a colour. */
 const TOPS = [
-	0xe8e4da, 0xf0eee8, 0xe9e6e0, 0xdedcd6, 0xc9ccce, 0xb8382f, 0x7fa864, 0xd9b23c, 0xc98a94,
+	0xe8e4da, 0xf0eee8, 0xe9e6e0, 0xdedcd6, 0xc9ccce, 0xb8382f, 0x7fa864, 0xc8ac62, 0xc79aa0,
 	0x5a5d60, 0x33363b, 0x1f242d, 0x26324a, 0x4b2529, 0x6b7378, 0x8d9aa3, 0x59634c, 0x7c3a34,
 	0xb7a68c, 0x93a7b6
 ];

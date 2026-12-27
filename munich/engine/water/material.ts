@@ -1,12 +1,15 @@
 // One material for all water and its banks. It stands on three's own standard material, so sun,
 // shadows, sky and weather fall on it as on everything else; what a pixel is made of comes from
 // glsl/body.ts and glsl/skin.ts.
-import { type IUniform, MeshStandardMaterial, Vector2, Vector4 } from 'three';
+import { type IUniform, MeshStandardMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { weathered } from '../surface';
 import { ATLAS_GLSL } from './glsl/atlas';
 import { BODY_GLSL } from './glsl/body';
 import { SKIN_GLSL } from './glsl/skin';
 import type { Air } from '../part';
+import { YEAR } from '../meadow/seasons';
+import { underSky } from '../meadow/light';
+import { blocks } from './blocks';
 import { pebbles, ripples } from './pictures';
 import type { Sheet } from './sheet';
 import { type Swell, SWELLS, type Tide } from './tide';
@@ -30,6 +33,10 @@ export function uniformsOf(sheet: Sheet, drawn?: (x: number, z: number) => boole
 		tRipple: one(ripples()),
 		tPebble: one(stones.colour),
 		tPebbleShape: one(stones.shape),
+		tBlocks: one(blocks()),
+		uTurf: one(new Vector3()),
+		uStraw: one(new Vector3()),
+		uFallen: one(0),
 		uFrame: one(new Vector4(minX, minZ, wide, high)),
 		uAtlas: one(new Vector2(size.width, size.height)),
 		uRise: one(0),
@@ -58,6 +65,12 @@ export function feed(u: WaterUniforms, tide: Tide, wakes: Wakes, air: Air): void
 	u.uIce.value = tide.ice;
 	u.uLeaves.value = tide.leaves;
 	u.uRain.value = air.rain;
+	const { leaf, through, straw, fallen } = YEAR[air.season];
+	// A bank's grass is the lawn's, only longer: what a deep sward sends back, and some of it twice.
+	const [r, g, b] = [0, 1, 2].map((i) => 1.35 * underSky(leaf[i]!, through[i]!));
+	u.uTurf.value.set(r!, g!, b!);
+	u.uStraw.value.set(...straw);
+	u.uFallen.value = fallen;
 	u.uBreeze.value.set(tide.windX, tide.windZ);
 	copy(u.uLake.value, tide.lake);
 	copy(u.uRiver.value, tide.river);
@@ -70,7 +83,7 @@ attribute vec4 aTile;
 /** Metres between the points of this mesh. */
 attribute float aStep;
 flat varying vec2 vTile;
-varying vec2 vLocal;
+centroid varying vec2 vLocal;
 uniform float uTime;
 `;
 /** The higher of the two shows: the moving water, or the bank and the gravel. */
@@ -85,6 +98,7 @@ if (aStep > 1.5 && bed.z < 0.0) {
 	vec2 edge = clamp(local - inward / max(length(inward), 0.1) * bed.z, vec2(-0.5), vec2(32.5));
 	bed.xy = bedAt(aTile.z, edge).xy;
 }
+if (aStep < 1.5) bed.y += gnawed(at, bed.y, bed.z, bed.w);
 float still = stillness(bed.w);
 float deep = bed.w * uRise - bed.y;
 float free = clamp(deep / 0.5, 0.0, 1.0);
@@ -93,6 +107,14 @@ vec3 transformed = vec3(at.x, aTile.w + bed.x + max(bed.w * uRise + high, bed.y)
 vTile = aTile.zw;
 vLocal = local;
 `;
+
+/**
+ * Smoothed edges are painted for the middle of a pixel even if that lies beside the triangle. Where
+ * the surface is level with the eye, "beside" is kilometres off, and such a pixel flares up like a
+ * lamp. With this word the card asks for a place inside the triangle.
+ */
+export const inside = (shader: string): string =>
+	shader.replace(/\bvarying vec3 (vCity|vUpward|vViewPosition);/g, 'centroid varying vec3 $1;');
 
 export function waterMaterial(uniforms: WaterUniforms): MeshStandardMaterial {
 	const material = weathered(new MeshStandardMaterial({ roughness: 1 }), {
@@ -132,6 +154,8 @@ export function waterMaterial(uniforms: WaterUniforms): MeshStandardMaterial {
 				'#include <opaque_fragment>',
 				'outgoingLight = sound(outgoingLight, 9.0);\n#include <opaque_fragment>'
 			);
+		shader.vertexShader = inside(shader.vertexShader);
+		shader.fragmentShader = inside(shader.fragmentShader);
 	};
 	material.customProgramCacheKey = () => 'water';
 	return material;

@@ -1,12 +1,11 @@
-// Pictures for a room's surfaces: photographs from its own file, and what code draws.
+// Pictures for a room's surfaces, drawn by code. There is no way in for a photograph.
 import {
 	DataTexture,
 	LinearFilter,
 	LinearMipmapLinearFilter,
-	NoColorSpace,
 	RepeatWrapping,
 	SRGBColorSpace,
-	Texture
+	type Texture
 } from 'three';
 import type { V3 } from './contract';
 
@@ -36,28 +35,6 @@ export function drawn(width: number, height: number, at: (u: number, v: number) 
 		}
 	const t = wrapped(new DataTexture(data, width, height));
 	t.colorSpace = SRGBColorSpace;
-	t.needsUpdate = true;
-	return t;
-}
-
-export type Photographs = Map<string, ImageBitmap>;
-
-/** Unpacks the photographs of a room; they are ordinary JPEG or WebP files inside its own one. */
-export async function develop(files: Record<string, Uint8Array>): Promise<Photographs> {
-	const list = Object.entries(files).map(async ([name, bytes]) => {
-		const blob = new Blob([bytes.slice()]);
-		return [name, await createImageBitmap(blob, { colorSpaceConversion: 'none' })] as const;
-	});
-	return new Map(await Promise.all(list));
-}
-
-export function photograph(all: Photographs | null, file: string, colour: boolean): Texture {
-	const image = all?.get(file);
-	// In the bake, and while a photograph is missing, a grey square stands in for it.
-	const grey = () => new DataTexture(new Uint8Array([188, 188, 188, 255]), 1, 1);
-	const flat = () => new DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
-	const t = wrapped(image ? new Texture(image) : colour ? grey() : flat());
-	t.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
 	t.needsUpdate = true;
 	return t;
 }

@@ -5,7 +5,7 @@ import { boxPath, combine, overlaps, triangulate, type Paths, type Tri } from '.
 import { GUTTER, KERB, KERB_STONE, type Kind, kindOf, KINDS, LOWER, UPPER } from '../kinds';
 import { borders, dip, type Edge, folds, type Ramp, ribs, split, sunken } from './carriage';
 import type { Shapes } from './paving';
-import { grow, pad } from './shapes';
+import { clean, close, grow, pad } from './shapes';
 
 /** The terrain's own grid: within one square of it the ground is as good as flat. */
 export const CORE_CELL = 32;
@@ -125,13 +125,32 @@ export function cutCell({ box, core }: Cell, shapes: Shapes, ramps: readonly Ram
 
 const PLAIN: { name: Kind }[] = [
 	...(['rail', 'trambed', 'road', 'lane', 'cycle', 'gravel', 'setts', 'slabs', 'plates'] as const),
-	...(['pool', 'rim', 'basin', 'river', 'pond', 'sand', 'grass', 'wood', 'pavement'] as const)
+	...(['pool', 'rim', 'basin', 'river', 'pond', 'sand', 'grass', 'wood'] as const),
+	...(['trail', 'yard', 'pavement'] as const)
 ].map((name) => ({ name }));
+
+/** Metres by which an outline may be off out there: round corners need no point every few
+ * centimetres where nobody sees a kerb, and the wide city has to fit into one frame. */
+const ROUGH = 0.1;
+/** Half the width of the strips between two roadways that are roadway too: the map draws each
+ * carriageway by itself, and what is left between them is no pavement anybody could stand on. */
+const SEAM = 0.85;
+
+/** The shape of one kind out there, before those of more weight take their share of it. */
+function outline(kind: Kind, box: Box, shapes: Shapes): Paths {
+	const at = (k: Kind, where: Box) => shapes.of.get(k)?.at(where) ?? [];
+	if (kind !== 'road') return clean(at(kind, box), ROUGH);
+	const wide = pad(box, 3);
+	const all = [...at('road', wide), ...at('trambed', wide)];
+	if (!all.length) return [];
+	const near = combine('and', combine('union', all), [boxPath(wide)]);
+	return clean(close(near, SEAM), ROUGH);
+}
 
 /** Outside the centre and from afar there is no kerb: streets are cut from the level ground. */
 function plain(box: Box, frame: Paths, shapes: Shapes): Cut {
 	const pieces: Piece[] = [];
-	const { own } = share(frame, PLAIN, (k) => shapes.of.get(k)?.at(box) ?? []);
+	const { own } = share(frame, PLAIN, (k) => outline(k, box, shapes));
 	for (const [kind, paths] of own) {
 		const level = SET.includes(kind) ? levelOf(kind) : 0;
 		put(pieces, kind, paths, () => level);

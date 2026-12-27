@@ -1,5 +1,6 @@
 // The colours of a crowd, counted on photographs of the Kaufingerstrasse: mostly navy, black, grey,
-// white, denim and beige, and one in eight who wears something loud. Every list is weighed, and
+// white, denim and beige, and one in eight who wears something loud. Navy and denim are written
+// greyer than they look, because the sky dyes them blue again. Every list is weighed, and
 // everybody's own shade of it is a little lighter, darker or more washed out than their neighbour's.
 import { between, chance, weigh } from './random';
 
@@ -10,13 +11,13 @@ export const TOPS: Dyes = [
 	[0xd9d5ca, 7],
 	[0x1c1d20, 9],
 	[0x2b2d31, 5],
-	[0x232b3b, 8],
-	[0x3a4659, 4],
+	[0x262b35, 8],
+	[0x3d4653, 4],
 	[0x55585c, 6],
 	[0x8d9093, 7],
 	[0xb4b5b4, 5],
-	[0x9db1c6, 9],
-	[0x5f7fa3, 5],
+	[0x9db1c5, 9],
+	[0x687d94, 5],
 	[0xb9a88c, 4],
 	[0x55593f, 3],
 	[0x8f9b8a, 2],
@@ -30,65 +31,89 @@ export const TOPS: Dyes = [
 	[0xc39a45, 0.8],
 	[0x6b2e44, 1.4]
 ];
+/** In summer one in four wears a colour one sees from afar. */
+export const SUMMER_TOPS: Dyes = [
+	...TOPS,
+	[0xe9e7e2, 6],
+	[0xd06a5c, 2.2],
+	[0xd98a3f, 1.1],
+	[0xc23b36, 1.8],
+	[0x3f8f63, 1.3],
+	[0x4a8fd0, 2.2],
+	[0xd9b84a, 1.2],
+	[0xb5658a, 1.3],
+	[0x9fb6a0, 1.5]
+];
 export const DRESSES: Dyes = [
-	[0x232c42, 6],
+	[0x272c39, 6],
 	[0x1c1d20, 5],
 	[0xd8cfbf, 3],
-	[0x7f93a8, 3],
+	[0x8193a5, 3],
 	[0x9a8f7c, 2],
 	[0x5f6b52, 2],
 	[0x9c3f3a, 1.4],
 	[0xb98379, 1.6],
-	[0x3f5f6c, 1.5]
+	[0x475c65, 1.5],
+	[0xc2604f, 1.4],
+	[0x3d8061, 1],
+	[0xc9a24f, 0.7],
+	[0xddd9d0, 1.6]
 ];
 export const COATS: Dyes = [
-	[0x1a1b1e, 12],
-	[0x22283a, 11],
-	[0x33363b, 8],
-	[0x55585c, 5],
-	[0x9d8a6c, 5],
-	[0xb5a78f, 3],
-	[0x4b4f3e, 4],
-	[0x6a5442, 3],
-	[0x40566e, 4],
-	[0x5b2630, 1.5],
-	[0x8f2d2b, 0.8]
+	[0x202125, 8],
+	[0x2b3040, 9],
+	[0x3c4046, 8],
+	[0x60646a, 6],
+	[0x8a8d90, 3],
+	[0xa08d6e, 6],
+	[0xbcae95, 4],
+	[0xd0cbc0, 2],
+	[0x565b47, 5],
+	[0x735c48, 4],
+	[0x506074, 5],
+	[0x6b2f3a, 2],
+	[0x9c3430, 1.6]
 ];
 export const PUFFERS: Dyes = [
-	[0x17181b, 14],
-	[0x20273a, 9],
-	[0x3a3d42, 5],
-	[0x4a4f3f, 4],
-	[0x8f9296, 2],
-	[0xb7ac97, 2.5],
-	[0x5b2a2c, 1.6],
-	[0x2e5580, 1.4],
-	[0xa87032, 0.6]
+	[0x1d1e22, 9],
+	[0x292e3d, 9],
+	[0x42464c, 6],
+	[0x565c48, 5],
+	[0x8f9296, 3],
+	[0xb7ac97, 4],
+	[0xd3d0c8, 2],
+	[0x6b2f33, 2],
+	[0x2f5f8c, 2.4],
+	[0x2f5f66, 1.8],
+	[0x9e332f, 1.6],
+	[0xb47a34, 1.2]
 ];
 export const SHIRTS: Dyes = [
-	[0xe6e4df, 8],
+	[0xe6e4df, 4],
 	[0xa9bccf, 3],
 	[0x1d1e21, 4],
-	[0x55585c, 3],
-	[0x2a3346, 3],
-	[0xb9ab94, 1]
+	[0x55585c, 4],
+	[0x8d9093, 3],
+	[0x2d333f, 4],
+	[0x7a3230, 0.8],
+	[0xb9ab94, 2]
 ];
 /** What shows where a jacket is open once it is cold: scarves and rollnecks. */
 export const WARM: Dyes = [
 	[0xd8d2c5, 4],
 	[0x1e1f23, 5],
 	[0x4b5158, 4],
-	[0x2f3c52, 3],
+	[0x333b49, 3],
 	[0x8b8a88, 3],
 	[0x7a5b3e, 2],
 	[0x5b2630, 1.5],
 	[0xa03a30, 0.8]
 ];
 export const TROUSERS: Dyes = [
-	[0x27303f, 11],
-	[0x35435a, 10],
-	[0x5a6f8c, 7],
-	[0x8497ad, 3],
+	[0x2a303a, 11],
+	[0x394251, 10],
+	[0x5f6e83, 7],
+	[0x8697aa, 3],
 	[0x1a1b1e, 13],
 	[0x2f3135, 6],
 	[0x55575a, 3],
@@ -97,18 +122,41 @@ export const TROUSERS: Dyes = [
 	[0xdcd8cf, 4],
 	[0x4d5140, 2]
 ];
+/** Legs are lighter in the warm half of the year: washed denim, beige, white. */
+export const LIGHT_TROUSERS: Dyes = [
+	[0x2a303a, 7],
+	[0x3d4757, 9],
+	[0x58667d, 9],
+	[0x7a8aa3, 6],
+	[0x97a5b5, 3],
+	[0x1f2023, 9],
+	[0x44464a, 4],
+	[0xa3926f, 7],
+	[0xbfb196, 7],
+	[0xdcd8cf, 7],
+	[0x5c5f4a, 3],
+	[0x8d3f38, 0.7]
+];
+/** Tights are black, now and then grey, navy or wine red. */
+export const TIGHTS: Dyes = [
+	[0x17171a, 12],
+	[0x35363a, 4],
+	[0x262a35, 3],
+	[0x4c2a30, 1]
+];
 export const SHOES: Dyes = [
 	[0x1a1919, 7],
-	[0xd8d6d1, 7],
+	[0xd8d6d1, 11],
+	[0xb7b2a9, 3],
 	[0x2c2622, 3],
 	[0x6b4a30, 4],
 	[0x55585c, 3],
-	[0x2f3a4e, 2],
+	[0x323a47, 2],
 	[0xa89a86, 1.5]
 ];
 export const BAGS: Dyes = [
 	[0x1b1b1e, 9],
-	[0x2a2f3a, 4],
+	[0x2b2f38, 4],
 	[0x3a2a20, 3],
 	[0x7a5636, 3],
 	[0x5b5e62, 3],
@@ -116,28 +164,41 @@ export const BAGS: Dyes = [
 	[0xb7a78a, 2],
 	[0x7a2c2c, 0.8]
 ];
-/** Hats, umbrellas, paper bags, the hood of a pram. */
+/** Bags from shops: white and brown paper, plastic in one loud colour. */
+export const PAPER: Dyes = [
+	[0xe4e2dc, 9],
+	[0xa98a62, 5],
+	[0x1c1d20, 3],
+	[0xd9b23a, 2],
+	[0xb8322e, 2],
+	[0xc24f7c, 1.4],
+	[0x3a7a4c, 1.2],
+	[0x4b5d7a, 1.4]
+];
+/** Hats, umbrellas, the hood of a pram. */
 export const EXTRAS: Dyes = [
 	[0x1a1b1e, 8],
-	[0x20283b, 5],
+	[0x232833, 5],
 	[0xd9d5cb, 5],
 	[0x6e7378, 3],
 	[0xb39b76, 3],
 	[0x9c2f2a, 1.4],
 	[0x2c5a48, 0.8],
-	[0x4a5b78, 2]
+	[0x4f5a6e, 2]
 ];
 
-const SKINS = [0xe8cbb8, 0xe0bda6, 0xd4ab91, 0xc5987d, 0xad7f65, 0x8f654d, 0x6b4939, 0x4a342a];
+/** From the fairest to the darkest, as a camera sees them in even light: nobody is white. */
+/** The film deepens dark colours, so dark skins stand here paler in colour than they come out. */
+const SKINS = [0xd3ab94, 0xc89c84, 0xbb9079, 0xab826a, 0x92705b, 0x775b4b, 0x5b463b, 0x42342d];
 const HAIRS: Dyes = [
 	[0x1c1613, 5],
 	[0x2b2019, 8],
 	[0x3f2c20, 8],
 	[0x574030, 7],
-	[0x755a41, 6],
-	[0x98784f, 4],
-	[0xb7975f, 3],
-	[0x6a3a22, 1.2]
+	[0x6f5742, 6],
+	[0x8c7355, 4],
+	[0xa8906c, 3],
+	[0x643b27, 1.2]
 ];
 const GREYS: Dyes = [
 	[0x5c5854, 3],
@@ -159,9 +220,12 @@ export function dyed(list: Dyes, seed: number, salt: number): number {
 	return joined(rgb.map((v) => (v + (grey - v) * pale) * light));
 }
 
-/** Skin from fair to dark, most of it fair, as in Munich. */
-export function skinOf(seed: number, salt: number): number {
-	const at = chance(seed, salt) ** 3 * (SKINS.length - 1.01);
+/**
+ * Skin from fair to dark, most of it fair, as in Munich; `sun` is how brown somebody has got, in
+ * steps of the list.
+ */
+export function skinOf(seed: number, salt: number, sun = 0): number {
+	const at = Math.min(chance(seed, salt) ** 3 * (SKINS.length - 1.01) + sun, SKINS.length - 1.01);
 	const [a, b] = [parts(SKINS[Math.floor(at)]!), parts(SKINS[Math.floor(at) + 1]!)];
 	return joined(a.map((v, i) => between(v, b[i]!, at % 1)));
 }

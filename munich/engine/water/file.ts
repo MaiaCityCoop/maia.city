@@ -71,3 +71,9 @@ export const readFields = (arrays: Arrays): Fields =>
 	Object.fromEntries(
 		NAMES.map((n) => [n, unsqueeze(arrays[n] as Int16Array, LAYERS[n])])
 	) as Fields;
+
+/** Lets go of the steps once all who need the water have read them: they are 37 MB. The outlines and
+ * the things on the gravel stay. */
+export function forgetSteps(arrays: Arrays): void {
+	for (const name of NAMES) delete arrays[name];
+}

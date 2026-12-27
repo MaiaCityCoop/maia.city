@@ -41,9 +41,10 @@ const ADAPT = /* glsl */ `
 /**
  * The film's curve, measured against 24 photographs of these places: how many stops under and over
  * middle grey it can hold (AgX's own 16.5 laid a grey veil over everything), AgX's bend as a
- * polynomial from the highest power down, and how deep the paper is.
+ * polynomial from the highest power down, and how deep the paper is. At night a photographer leaves
+ * the lens open so that the unlit side of a street still shows: up to `soft` the paper gets shallow.
  */
-const FILM = { black: 7.928, stops: 9, paper: 1.5 };
+const FILM = { black: 7.928, stops: 9, paper: 1.5, soft: 0.42 };
 const BEND = [15.5, -40.14, 31.96, -6.868, 0.4298, 0.1191, -0.00232];
 const bend = BEND.slice(1).reduce(
 	(sum, k) => `(${sum}) * c + ${glsl(k)}`,
@@ -52,23 +53,28 @@ const bend = BEND.slice(1).reduce(
 function glsl(n: number): string {
 	return n < 0 ? `(${n})` : Number.isInteger(n) ? n.toFixed(1) : String(n);
 }
-/** What a grey light becomes on the screen, 0 to 1, as the shader below has it by day. */
-export function greyOf(light: number): number {
+const between = (a: number, b: number, v: number) => {
+	const t = Math.min(Math.max((v - a) / (b - a), 0), 1);
+	return t * t * (3 - 2 * t);
+};
+
+/** What a grey light becomes on the screen, 0 to 1, as the shader below has it. */
+export function greyOf(light: number, night = 0): number {
 	const at = (Math.log2(Math.max(light, 1e-10)) + FILM.black) / FILM.stops;
 	const c = Math.min(Math.max(at, 0), 1);
-	return (
-		Math.max(
-			BEND.reduce((sum, k) => sum * c + k, 0),
-			0
-		) ** FILM.paper
+	const bent = Math.max(
+		BEND.reduce((sum, k) => sum * c + k, 0),
+		0
 	);
+	const paper = FILM.paper + (1 - FILM.paper) * night * (1 - between(0, FILM.soft, bent));
+	return bent ** paper;
 }
 
 const develop = () =>
 	step(
 		/* glsl */ `
 		uniform sampler2D tLit, tGlow;
-		uniform float uGlow, uColourful;
+		uniform float uGlow, uColourful, uNightly;
 		varying float vExposure;
 		uniform vec3 uLights, uShades;
 		/** AgX (Troy Sobotka): bright colours pale towards white instead of clipping to neon. */
@@ -82,7 +88,8 @@ const develop = () =>
 			c = clamp((log2(max(INTO * c, 1e-10)) + ${glsl(FILM.black)}) / ${glsl(FILM.stops)}, 0.0, 1.0);
 			c = ${bend};
 			float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
-			c = pow(max(c, 0.0), mix(uShades, uLights, smoothstep(0.1, 0.8, grey)) * ${glsl(FILM.paper)});
+			float paper = mix(${glsl(FILM.paper)}, 1.0, uNightly * (1.0 - smoothstep(0.0, ${glsl(FILM.soft)}, grey)));
+			c = pow(max(c, 0.0), mix(uShades, uLights, smoothstep(0.1, 0.8, grey)) * paper);
 			grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
 			// What lies in the dark has lost most of its colour, on film as in the eye.
 			return OUT * (grey + (c - grey) * uColourful * mix(0.45, 1.0, smoothstep(0.0, 0.45, grey)));
@@ -100,6 +107,7 @@ const develop = () =>
 			uAdapt: { value: 0 },
 			uGlow: { value: 0 },
 			uColourful: { value: 1 },
+			uNightly: { value: 0 },
 			/** Exponents, so above 1 is less of a colour. */
 			uLights: { value: new Vector3(1, 1, 1) },
 			uShades: { value: new Vector3(1, 1, 1) }
@@ -169,11 +177,6 @@ const finish = () =>
 		{ tFlat: { value: null }, uPixel: { value: new Vector2() }, uSharp: { value: 0.11 } }
 	);
 
-const between = (a: number, b: number, v: number) => {
-	const t = Math.min(Math.max((v - a) / (b - a), 0), 1);
-	return t * t * (3 - 2 * t);
-};
-
 export class Develop {
 	private readonly flat = picture({ type: UnsignedByteType, magFilter: LinearFilter });
 	private readonly film = develop();
@@ -197,6 +200,7 @@ export class Develop {
 		u.tTiny!.value = tiny;
 		u.uAdapt!.value = 0.6 - 0.45 * air.night;
 		u.uGlow!.value = 0.016 + 0.05 * air.night + 0.05 * air.fog;
+		u.uNightly!.value = air.night;
 		u.uColourful!.value = 1.02 - 0.06 * air.cover ** 3 - 0.06 * air.night + 0.06 * warm;
 		(u.uLights!.value as Vector3).set(1 - 0.02 * warm, 1, 1 + 0.05 * warm);
 		(u.uShades!.value as Vector3).set(

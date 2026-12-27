@@ -17,6 +17,7 @@ import { Blocks } from '../engine/facades/blocks';
 import { dice } from '../engine/facades/dice';
 import { type House, readHouses } from '../engine/facades/houses';
 import { type Front, frontsOf } from '../engine/facades/layout';
+import { floorAt, holesOf } from '../engine/facades/rhythm';
 import { STYLES } from '../engine/facades/styles';
 import type { Frame } from '../engine/part';
 import type { Kit } from '../engine/parts';
@@ -35,18 +36,14 @@ const windowed = (list: House[]) =>
 
 /** The middle of each window of a front, a little way out from the wall. */
 function* windowsOf(h: House, f: Front, out: number) {
-	const { grid } = f;
-	for (let c = 0; c < grid.columns; c++) {
-		const u = grid.margin + (c + 0.5) * grid.bay;
+	for (const { u, y, hy } of holesOf(f.grid)) {
 		let from = 0;
 		const s = f.stretches.find((p) => (from += p.length) >= u) ?? f.stretches.at(-1)!;
 		const t = (u - (from - s.length)) / s.length;
 		const x = s.ax + (s.bx - s.ax) * t + ((s.bz - s.az) / s.length) * out;
 		const z = s.az + (s.bz - s.az) * t - ((s.bx - s.ax) / s.length) * out;
-		for (let k = Math.max(grid.first, 1); k <= grid.storeys; k++) {
-			const floor = h.base + h.bottom + grid.ground + (k - 1) * grid.storey;
-			yield { x, z, low: floor + grid.sill, high: floor + grid.sill + 2 * grid.window[1] };
-		}
+		const middle = h.base + h.bottom + y;
+		yield { x, z, low: middle - hy, high: middle + hy };
 	}
 }
 
@@ -91,6 +88,60 @@ test('no window is cut by a corner of its house', () => {
 		})
 	);
 	expect(bent.length).toBe(0);
+});
+
+test('every window keeps to its storey and leaves wall to the next one', () => {
+	const old = core.filter((h) => ['rich', 'plain', 'rebuilt'].includes(h.style));
+	let windows = 0;
+	for (const [h, { grid, length }] of windowed(old)) {
+		if (!grid.storeys) continue;
+		const rows = new Map<number, { u: number; hx: number }[]>();
+		for (const { u, y, hx, hy, c, k } of holesOf(grid)) {
+			windows++;
+			const stairs = c === grid.rhythm.stairs;
+			const lift = stairs ? grid.rhythm.rise[1] / 2 : 0;
+			const [floor, ceiling] = [floorAt(grid, k) + lift, floorAt(grid, k + 1) + lift];
+			if (hx < 0.3 || hx > 1.2 || hy < 0.4 || y - hy < floor + 0.3 || y + hy > ceiling - 0.2)
+				throw new Error(`house ${h.i}: window ${c}/${k} of ${hx} x ${hy} at ${y - floor}`);
+			if (u - hx < 0.2 || u + hx > length - 0.2) throw new Error(`house ${h.i}: ${c} is cut`);
+			if (!stairs) rows.set(k, [...(rows.get(k) ?? []), { u, hx }]);
+		}
+		for (const row of rows.values())
+			row.forEach((w, i) => {
+				const next = row[i + 1];
+				if (next && next.u - next.hx - w.u - w.hx < 0.28)
+					throw new Error(`house ${h.i}: ${next.u - next.hx - w.u - w.hx} m between windows`);
+			});
+		const { rise } = grid.rhythm;
+		if (Math.min(...rise) < 2.5) throw new Error(`house ${h.i}: rooms of ${Math.min(...rise)} m`);
+	}
+	expect(windows).toBeGreaterThan(60_000);
+});
+
+test('houses side by side do not wear the same rows of windows', () => {
+	const old = core.filter((h) => ['rich', 'plain', 'rebuilt'].includes(h.style));
+	const fronts = windowed(old).filter(([, f]) => f.facing !== 'yard' && f.grid.storeys > 1);
+	let pairs = 0;
+	let alike = 0;
+	for (const [h, f] of fronts) {
+		const end = f.stretches.at(-1)!;
+		const next = fronts.find(
+			([o, g]) =>
+				o !== h && Math.hypot(g.stretches[0]!.ax - end.bx, g.stretches[0]!.az - end.bz) < 0.5
+		);
+		if (!next) continue;
+		pairs++;
+		const look = ({ grid }: Front) => {
+			const row = [...holesOf(grid)].filter(({ k }) => k === 2);
+			return [row[0]?.y ?? 0, row[0]?.hy ?? 0, row[0]?.hx ?? 0, row[1]?.hx ?? 0, grid.bay];
+		};
+		const [mine, other] = [look(f), look(next[1])];
+		// Heights a hand apart, widths two fingers: that is seen from across the street.
+		const far = mine.map((v, i) => Math.abs(v - other[i]!) / [0.12, 0.05, 0.04, 0.04, 0.12][i]!);
+		if (far.filter((d) => d > 1).length < 2) alike++;
+	}
+	expect(pairs).toBeGreaterThan(300);
+	expect(alike / pairs).toBeLessThan(0.12);
 });
 
 test('no window looks into the wall of the next house', () => {
@@ -166,7 +217,9 @@ test('the houses fit their share of the frame and are never drawn twice', () => 
 	const meshes = part.object.children as (Mesh | InstancedMesh)[];
 	const triangles = meshes.reduce((n, m) => n + m.geometry.index!.count / 3, 0);
 	expect(triangles).toBeGreaterThan(600_000);
-	expect(triangles).toBeLessThan(1_000_000);
+	// Per house, for the city grows: Giesing alone brought 4,600. What of it a frame draws, the next
+	// test holds down.
+	expect(triangles / (buildings.arrays.info!.length / 6)).toBeLessThan(44);
 	expect(meshes.length).toBeLessThan(170);
 	const plain = blocks.children.find((c) => c instanceof Group)!;
 	scene.updateMatrixWorld();

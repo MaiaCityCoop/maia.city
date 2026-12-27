@@ -160,8 +160,11 @@ void floorboards() {
 void rail() {
 	varnish(-0.02);
 	// Knocks from the jetty: chips along the outer edge.
-	float chip = smoothstep(0.66, 0.74, wear(vGrain * vec2(11.0, 70.0) + vSecond.w * 17.0));
-	skin.colour = mix(skin.colour * 0.9, vec3(0.25, 0.16, 0.09), chip * 0.8);
+	// Varnish breaks off along the fibres, so no chip has a round edge.
+	float fibres = cityNoise(vGrain * vec2(26.0, 460.0) + vSecond.w * 5.0);
+	float chip = smoothstep(0.6, 0.7, wear(vGrain * vec2(9.0, 110.0) + vSecond.w * 17.0) * 0.72 + fibres * 0.3);
+	float tone = 0.7 + 0.6 * cityNoise(vGrain * vec2(9.0, 200.0));
+	skin.colour = mix(skin.colour * 0.9, vec3(0.2, 0.122, 0.066) * tone, chip * 0.62);
 	skin.coat *= 0.55 * (1.0 - chip);
 	skin.rough = mix(skin.rough, 0.62, 0.6);
 }
@@ -190,7 +193,9 @@ void weatherwood(vec3 colour, float metres) {
 		* smoothstep(0.45, 0.7, cityNoise(at * vec2(2.3, 11.0) + 4.0));
 	float fibre = cityNoise(at * vec2(5.0, 260.0)) - 0.5;
 	skin.colour = colour * mix(0.78, 1.2, vWhose) * mix(1.0, tone, 0.6) * (1.0 + 0.3 * fibre * near);
-	skin.colour *= 1.0 - 0.7 * crack * mix(0.35, 1.0, near);
+	// Far off, cracks finer than a pixel are only a darker board.
+	float fine = 1.0 - smoothstep(0.003, 0.009, fwidth(vGrain.y));
+	skin.colour *= 1.0 - mix(0.05, 0.7 * crack, fine);
 	// Feet wear the middle pale and brown, moss and dirt keep to the ends.
 	skin.colour *= mix(vec3(0.82, 0.85, 0.8), vec3(1.1, 1.06, 1.0), wear(vBody.xz * 1.3));
 	skin.rough = 0.9;
@@ -314,7 +319,7 @@ else if (${is('arch')}) {
 	skin.colour = mix(skin.colour, vec3(0.012), ink * (1.0 - 0.6 * smoothstep(0.62, 0.75, wear(vBody.zy * 50.0))));
 }
 else if (${is('rubber')}) { skin.colour = vec3(0.018) * (0.8 + 0.7 * wear(vBody.zy * 20.0)); skin.rough = 0.7; }
-else if (${is('jetty')}) weatherwood(vec3(0.165, 0.145, 0.12), 1.0);
+else if (${is('jetty')}) weatherwood(vec3(0.235, 0.2, 0.158), 1.0);
 else if (${is('post')}) {
 	weatherwood(vec3(0.2, 0.18, 0.15), 1.0);
 	float wet = smoothstep(0.16, 0.02, vCity.y + 20.5 + 0.06 * wear(vBody.xz * 20.0));

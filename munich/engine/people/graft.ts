@@ -1,7 +1,8 @@
 // Puts our own places and normals into three's materials, for the picture and for the shadow maps,
 // so models read from a table are lit, shadowed, rained on and fogged like everything else.
-import { type IUniform, MeshDepthMaterial, type MeshStandardMaterial } from 'three';
+import { type IUniform, MeshDepthMaterial, type MeshStandardMaterial, ShaderChunk } from 'three';
 import { shared } from '../surface';
+import { foldMaps } from './look/folds';
 
 export type Graft = {
 	name: string;
@@ -13,12 +14,21 @@ export type Graft = {
 	normal?: string;
 	/** Fragment code after everything has been lit; it may change `reflectedLight`. */
 	light?: string;
+	/** Metres off the surface at which the sun is looked for. A round body would otherwise throw
+	 * specks of its own shade on itself where the light just grazes it. */
+	clear?: number;
 	/** Fragment code of the shadow pass, to cut holes. */
 	cut?: { head: string; body: string };
 };
 
 const PLACE = 'vec3 placeNow; vec3 normalNow;';
 const ROUND = '#undef FLAT_SHADED\n';
+/**
+ * The search for the sun takes a surface for a plane and looks along it. Where light grazes a round
+ * body that plane runs into the body itself; ours steps off it instead and needs no plane.
+ */
+const ROUND_SHADE = () =>
+	ShaderChunk.shadowmap_pars_fragment.replace('vec2 slope = clamp(', 'vec2 slope = 0.0 * clamp(');
 
 /** Changes a lit material. Call it after weathered(), which it wraps. */
 export function graft<M extends MeshStandardMaterial>(material: M, g: Graft): M {
@@ -27,6 +37,8 @@ export function graft<M extends MeshStandardMaterial>(material: M, g: Graft): M 
 	material.onBeforeCompile = (shader, renderer) => {
 		before.call(material, shader, renderer);
 		Object.assign(shader.uniforms, g.uniforms);
+		// Everybody's cloth lies in the same folds, wherever they are.
+		if (shader.fragmentShader.includes('uFolds')) shader.uniforms.uFolds = { value: foldMaps() };
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', `#include <common>\nuniform float uTime;\n${g.head}`)
 			.replace(
@@ -34,6 +46,19 @@ export function graft<M extends MeshStandardMaterial>(material: M, g: Graft): M 
 				`${PLACE}\n{ ${g.body} }\nvec3 objectNormal = normalNow;`
 			)
 			.replace('#include <begin_vertex>', 'vec3 transformed = placeNow;');
+		if (g.clear) {
+			shader.fragmentShader = shader.fragmentShader.replace(
+				'#include <shadowmap_pars_fragment>',
+				ROUND_SHADE()
+			);
+			shader.vertexShader = shader.vertexShader.replace(
+				'#include <shadowmap_vertex>',
+				`#include <shadowmap_vertex>
+				#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+					vDirectionalShadowCoord[ 0 ].xyz += normalNow * ${g.clear.toFixed(3)};
+				#endif`
+			);
+		}
 		if (g.normal)
 			shader.fragmentShader = shader.fragmentShader.replace(
 				'#include <normal_fragment_maps>',

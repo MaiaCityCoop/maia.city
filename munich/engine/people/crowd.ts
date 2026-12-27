@@ -21,7 +21,7 @@ export type Person = {
 	doing: string;
 	/** Arms of their own, or ''. */
 	arms: string;
-	place: Place | 'square' | 'table' | 'market';
+	place: Scene;
 	/** 0 comes out first, 1 only when it is fullest. */
 	rank: number;
 	seed: number;
@@ -29,14 +29,19 @@ export type Person = {
 	seated: boolean;
 };
 
-export const SCENES = [...PLACES, 'square', 'table', 'market'] as const;
+/** The last three are in the yards: on balconies and at back doors, children, craftsmen. */
+export const SCENES = [
+	...PLACES,
+	...(['square', 'table', 'market'] as const),
+	...(['home', 'play', 'work'] as const)
+] as const;
 export type Scene = (typeof SCENES)[number];
 
 /** People per metre of lane when it is fullest. */
 const DENSITY: Record<Place, number> = {
 	shop: 0.1,
 	old: 0.06,
-	walk: 0.034,
+	walk: 0.05,
 	park: 0.026,
 	yard: 0.004
 };
@@ -61,28 +66,51 @@ export const someone = (seed: number, more: Partial<Person>): Person => ({
 	...more
 });
 
+/** What those who stand about do with their hands; whoever talks needs the right one. */
+export function idleArms(seed: number, doing: string): string {
+	const what = chance(seed, 35);
+	if (doing === 'talk') return what < 0.22 ? 'hip' : '';
+	if (doing !== 'stand') return '';
+	const ways = [0.15, 'folded', 0.32, 'pockets', 0.38, 'behind', 0.48, 'hip', 0.56, 'phone'];
+	const at = ways.findIndex((w) => typeof w === 'number' && what < w);
+	return at < 0 ? '' : (ways[at + 1] as string);
+}
+
 /** One, two or three who walk together, or one with a dog, a pram or a wheelchair. */
 function party(loop: Loop, start: number, seed: number): Person[] {
 	const kind = chance(seed, 1);
 	const base = { loop, start, place: loop.place, rank: chance(seed, 2) };
-	const wide = loop.place === 'shop' || loop.place === 'old';
 	const one = (more: Partial<Person>, n = 0) => someone(seed * 8 + n, { ...base, ...more });
-	if (kind < 0.26 && wide)
+	if (kind < 0.1 && loop.pairs)
+		return [
+			one({ side: -0.29, arms: 'handRight' }),
+			one({ side: 0.29, arms: 'handLeft', start: start + (chance(seed, 3) - 0.5) * 0.06 }, 1)
+		];
+	if (kind < 0.26 && loop.pairs)
 		return [
 			one({ side: -0.3 }),
 			one({ side: 0.3, start: start + (chance(seed, 3) - 0.5) * 0.3 }, 1)
 		];
-	if (kind < 0.31 && wide)
+	if (kind < 0.31 && loop.pairs)
 		return [
 			one({ side: -0.31 }),
 			one({ side: 0.29, start: start + 0.1 }, 1),
-			one({ kind: 'child', side: 0.05, start: start + 0.85 }, 2)
+			one({ kind: 'child', side: 0.05, start: start + 1 }, 2)
 		];
+	// Where it is narrow a child walks ahead of one.
+	if (kind > 0.26 && kind < 0.31) return [one({}), one({ kind: 'child', start: start + 1 }, 1)];
 	if (kind > 0.31 && kind < 0.35) return [one({ kind: 'pram', arms: 'push' })];
 	if (kind > 0.35 && kind < (loop.place === 'park' || loop.place === 'walk' ? 0.41 : 0.375))
 		return [
-			one({ side: -0.22, arms: 'carry' }),
-			one({ kind: 'dog', side: 0.34, start: start + 0.35 }, 1)
+			one({ side: -0.1, arms: 'carry' }),
+			// Where it is narrow the dog walks ahead.
+			one(
+				{
+					kind: 'dog',
+					...(loop.pairs ? { side: 0.36, start: start + 0.35 } : { side: 0.08, start: start + 0.8 })
+				},
+				1
+			)
 		];
 	if (kind > 0.41 && kind < 0.418) return [one({ kind: 'wheelchair', arms: 'wheels' })];
 	return [one({ side: (chance(seed, 4) - 0.5) * 0.16 })];
@@ -92,7 +120,7 @@ export function fillLoops(ways: Ways): Person[] {
 	const people: Person[] = [];
 	ways.loops.forEach((loop, l) => {
 		const long = loop.count * loop.step;
-		const gap = 1 / DENSITY[loop.place];
+		const gap = 1 / (DENSITY[loop.place] * (loop.busy ?? 1));
 		// Most of a loop with lights is lost to red, so its slots are packed closer to begin with.
 		const scale = loop.gates.length ? 0.5 : 1;
 		let at = chance(l, 20) * gap * scale;
@@ -211,6 +239,41 @@ const DAY: Record<Scene, readonly (readonly [number, number])[]> = {
 		[19.5, 0.6],
 		[21, 0.05],
 		[24, 0]
+	],
+	home: [
+		[0, 0.05],
+		[1, 0],
+		[7, 0],
+		[9, 0.35],
+		[13, 0.5],
+		[16, 0.6],
+		[18.5, 1],
+		[21, 0.75],
+		[24, 0.05]
+	],
+	play: [
+		[0, 0],
+		[10, 0],
+		[12, 0.2],
+		[14, 0.7],
+		[15.5, 1],
+		[17.8, 1],
+		[19.5, 0.25],
+		[20.5, 0],
+		[24, 0]
+	],
+	work: [
+		[0, 0],
+		[7, 0],
+		[8, 0.7],
+		[10, 1],
+		[12, 1],
+		[13, 0.4],
+		[14, 1],
+		[16.5, 0.9],
+		[18, 0.25],
+		[19, 0],
+		[24, 0]
 	]
 };
 
@@ -236,11 +299,12 @@ export function crowdAt(
 		const outside =
 			scene === 'table' || scene === 'market'
 				? 1
-				: scene === 'square' || scene === 'park'
+				: ['square', 'park', 'home', 'play'].includes(scene)
 					? 0.6
 					: 0.25;
-		out[i] =
-			onDay(scene, sky.hour) * (1 - outside * 0.8 * cold) * (1 - (0.3 + 0.68 * outside) * foul);
+		// In winter the tables and chairs of the cafes are put away.
+		const chill = scene === 'table' && cold === 1 ? 0 : 1 - outside * 0.8 * cold;
+		out[i] = onDay(scene, sky.hour) * chill * (1 - (0.3 + 0.68 * outside) * foul);
 	}
 	return out;
 }

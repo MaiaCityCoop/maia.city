@@ -1,6 +1,11 @@
 // The shore's own questions cost a walk along the whole bank each. Flocks ask them hundreds of
 // thousands of times in the same few places, so every answer is kept on a fine grid and read
 // between its corners.
+import { BENCHES, BINS, LAMPS } from '../../place';
+import { treesHere } from '../../seam';
+import { boleOf } from '../../shore/willow';
+import { Company, type Fixed } from './company';
+import { lakeCrowns } from './crowns';
 import type { Ground } from './flock';
 
 type Ask = (x: number, z: number) => number;
@@ -33,9 +38,23 @@ export function remember(ask: Ask, { minX, minZ, maxX, maxZ }: Box, step = STEP)
 	};
 }
 
-/** The same ground, answered from what was asked before. */
-export const known = (g: Ground, box: Box): Ground => ({
-	level: g.level,
-	toBank: remember(g.toBank, box),
-	height: remember(g.height, box)
-});
+/** What a bird walks round on the shore. A bench is a row of three. */
+const standing = (): Fixed[] => [
+	...treesHere().map((tree) => ({ x: tree.x, z: tree.z, r: boleOf(tree) })),
+	...[...BINS, ...LAMPS].map(([x, z]) => ({ x, z, r: 0.2 })),
+	...BENCHES.flatMap(({ x, z, turn }) =>
+		[-0.65, 0, 0.65].map((o) => ({ x: x + Math.cos(turn) * o, z: z + Math.sin(turn) * o, r: 0.34 }))
+	)
+];
+
+/** The same ground, answered from what was asked before, with everything that stands there. */
+export const known = (g: Ground, box: Box): Ground => {
+	const height = remember(g.height, box);
+	return {
+		level: g.level,
+		toBank: remember(g.toBank, box),
+		height,
+		company: new Company(standing(), height, g.level),
+		crowns: lakeCrowns()
+	};
+};

@@ -146,7 +146,8 @@ void rain(inout Ground g, int kind, vec2 at, vec4 worn, float lane, float kerb, 
 /** Snow stays white on lawns, is trodden grey where people walk and ground to slush by wheels. */
 void snow(inout Ground g, int kind, vec2 at, float lane, float kerb, float wall, float high, float px) {
 	if (uSnow <= 0.0 || IS_STEEL) return;
-	float fall = smoothstep(0.0, 0.55, uSnow * 1.5 - swell(at * 0.7) * 0.5);
+	// How it lies is one rule for the whole city: engine/snow.ts, brought along by surface.ts.
+	float fall = snowLies(at, px, uSnow);
 	float steps = swell(at * 2.3) * 0.55 + swell(at * 7.0) * 0.45;
 	vec3 white = vec3(0.84, 0.87, 0.92);
 	vec3 slush = vec3(0.36, 0.35, 0.34);

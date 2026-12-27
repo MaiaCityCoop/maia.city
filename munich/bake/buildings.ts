@@ -4,28 +4,33 @@
 import { CORE, inBox, WORLD, type Pt } from '../city/geo';
 import type { HeightAt } from '../city/height';
 import type { Arrays } from '../city/pack';
-import { area, boundsOf, toPath, type Paths } from './clip';
-import { flatRoof, linesOf, pitchedRoof, type Roof, type RoofPlan } from './roof';
+import { lanesOfMap, onPosts, passable } from './aloft';
+import { apart, modelled, onBank, restOf, settle, storeysUnder } from './apart';
+import { area, boundsOf, MM, toPath, type Paths } from './clip';
+import { linesOf, type Roof, type RoofPlan } from './roof';
 import { countRoofs } from './roofcount';
 import { hash, polygonsOf, rows, type Row } from './source';
-import { FACING, Neighbours, party, Streets, type Run } from './neighbours';
-import {
-	isModern,
-	kindOf,
-	plain,
-	planOf,
-	roofColour,
-	speedsOf,
-	styleOf,
-	wallColour,
-	type RoofKind
-} from './colours';
+import { FACING, Neighbours, Streets, type Run } from './neighbours';
+import { solid } from './slivers';
+import { hollowed, propped, seated } from './stacked';
+import { isHut, isModern, isPost, styleOf, wallColour } from './colours';
+import { roofColour, type RoofKind } from './roofing';
+import { roofFor } from './topping';
+import { waveLand } from '../engine/eisbach/seam';
 import { STYLES, type Style } from '../engine/facades/styles';
+import { seamed } from '../engine/lake/seam';
+import { places } from './named';
+import { bakeYards } from './yards';
 
 type Source = { property: string; dataset: string };
 export type Shell = {
 	id: string;
+	/** What chances about its look hang on: all parts of one building draw the same ones. */
+	dice: string;
+	/** What the map says about it; a part answers with its building where it says nothing itself. */
 	row: Row;
+	/** The largest part of the building this one is a part of. */
+	lead?: Shell;
 	rings: Paths;
 	centre: Pt;
 	size: number;
@@ -60,6 +65,22 @@ const oriented = (polygon: Pt[][]): Paths =>
 		.filter((p) => p.length > 2 && Math.abs(area(p)) > 0.5)
 		.map((p, i) => (area(p) > 0 === (i === 0) ? p : [...p].reverse()));
 
+/** What a mapper wrote on the building and not again on each of its parts. */
+const INHERITED = ['class', 'subtype', 'facade_material', 'facade_color', 'roof_color'];
+
+function inherit(part: Row, whole: Row | undefined): Row {
+	const row = { ...part };
+	for (const key of INHERITED) row[key] ??= whole?.[key];
+	return row;
+}
+
+/** A part over a passage says from which floor on it exists, not how high that is. */
+const bottomOf = (row: Row, top: number | null) => {
+	const floor = num(row.min_floor);
+	const low = num(row.min_height) ?? (floor ? GROUND_FLOOR + (floor - 1) * FLOOR : 0);
+	return top !== null && low > top - 2 ? (num(row.min_height) ?? 0) : low;
+};
+
 function shellsOf(row: Row, part: boolean): Shell[] {
 	return polygonsOf(row.geometry).flatMap((polygon, i) => {
 		const rings = oriented(polygon);
@@ -71,13 +92,14 @@ function shellsOf(row: Row, part: boolean): Shell[] {
 		return [
 			{
 				id: `${row.id}.${i}`,
+				dice: part ? String(row.building_id) : `${row.id}.${i}`,
 				row,
 				rings,
 				centre,
 				size: rings.reduce((n, r) => n + area(r), 0),
 				core: inBox(centre[0], centre[1], CORE),
 				part,
-				bottom: num(row.min_height) ?? 0,
+				bottom: bottomOf(row, top),
 				top: top ?? 0,
 				guessed: top === null
 			}
@@ -111,30 +133,50 @@ function guess(shells: Shell[]): void {
 		let near = around(s, 1);
 		if (near.length < 4) near = around(s, 3);
 		const usual = near[near.length >> 1] ?? 16;
-		s.top = s.bottom + (s.size < 45 ? 3.2 : Math.max(usual * (s.size < 120 ? 0.6 : 1), 3));
+		const hut = s.size < 45 || isHut(s);
+		s.top = s.bottom + (hut ? 3.2 : Math.max(usual * (s.size < 120 ? 0.6 : 1), 3));
 	}
+}
+
+/** Parts of one building know the largest of them, whose style and paint they share. */
+function lead(shells: Shell[]): void {
+	const leads = new Map<string, Shell>();
+	const bulk = (s: Shell) => s.size * (s.top - s.bottom);
+	for (const s of shells)
+		if (s.part && bulk(s) > bulk(leads.get(s.dice) ?? { ...s, size: 0 })) leads.set(s.dice, s);
+	for (const s of shells) if (s.part) s.lead = leads.get(s.dice);
 }
 
 export function readShells(): Shell[] {
 	const parts = rows('building_part').filter((r) => !r.is_underground);
 	const split = new Set(parts.map((p) => p.building_id));
-	const whole = rows('building').filter((r) => !r.is_underground && !split.has(r.id));
-	const shells = [
-		...whole.flatMap((r) => shellsOf(r, false)),
-		...parts.flatMap((r) => shellsOf(r, true))
-	];
-	guess(shells);
+	const all = rows('building');
+	const whole = all.filter((r) => !r.is_underground && !split.has(r.id));
+	const byId = new Map(all.map((r) => [r.id, r]));
+	const pieces = parts.flatMap((r) => shellsOf(inherit(r, byId.get(String(r.building_id))), true));
+	const divided = all.filter((r) => !r.is_underground && split.has(r.id));
+	const outlines = divided.flatMap((r) => shellsOf(r, false));
+	const lanes = lanesOfMap();
+	const inParts = [...pieces, ...passable(restOf(outlines, pieces), pieces, lanes)];
+	const drawn = [...whole.flatMap((r) => shellsOf(r, false)), ...inParts];
+	guess(drawn);
+	drawn.push(...storeysUnder(outlines, inParts));
+	lead(drawn);
+	const kept = modelled(drawn);
+	const shells = hollowed(apart(drawn, kept), kept);
 	const near = new Neighbours(shells);
 	// A small house that stands alone and that nobody measured is a market stall or a pavilion.
 	const alone = (s: Shell) => s.guessed && !s.part && s.size < 170 && !touches(s, near);
 	for (const s of shells) if (alone(s)) s.top = s.bottom + 3.7 + hash(s.id, 8) * 0.7;
-	return shells;
+	return shells.flatMap((s) =>
+		kept.has(s) ? [s] : onPosts(s, lanes, (x, z) => near.at(x * MM, z * MM, s) !== undefined)
+	);
 }
 
 const touches = (s: Shell, near: Neighbours) =>
 	wallsOf(s, near).some((ring) => ring.some((w) => w.runs.some((r) => r.other)));
 
-type Wall = { nx: number; ny: number; runs: Run[] };
+export type Wall = { nx: number; ny: number; runs: Run[] };
 
 /** What touches each edge of each ring. */
 function wallsOf(s: Shell, near: Neighbours): Wall[][] {
@@ -149,30 +191,6 @@ function wallsOf(s: Shell, near: Neighbours): Wall[][] {
 			return { nx, ny, runs: near.along(s, a, ring[(i + 1) % ring.length]!, nx, ny) };
 		})
 	);
-}
-
-export function roofFor(
-	s: Shell,
-	walls: Wall[][],
-	style: Style
-): { roof: Roof; kind: RoofKind; plan?: RoofPlan } {
-	const kind = kindOf(s);
-	const flat = () => ({
-		// A parapet is seen from the houses next door; outside the centre it would only cost.
-		roof: flatRoof(s.rings, s.core && s.size > 60 && !s.part ? 0.45 : 0),
-		kind: 'flat' as const
-	});
-	if (kind === 'flat' || s.top - s.bottom < 2.5) return flat();
-	const joined = walls.map((ring) => ring.map((w) => party(s, w.runs)));
-	const walks = speedsOf(s, joined, kind);
-	const small = kind === 'pointed' || s.size < 30;
-	const { rings, speeds } = small ? { rings: s.rings, speeds: walks } : plain(s.rings, walks);
-	const reach = pitchedRoof(rings, speeds, { slope: 1, maxHeight: 200 }).reach;
-	if (reach < 0.8) return flat();
-	const moving = linesOf(rings, speeds).filter((l) => l.speed);
-	const twoSided = moving.some((a) => moving.some((b) => a.nx * b.nx + a.ny * b.ny < -0.6));
-	const plan = planOf(s, kind, style, reach, twoSided);
-	return { roof: pitchedRoof(rings, speeds, plan), kind, plan };
 }
 
 type Out = {
@@ -203,14 +221,17 @@ export type House = {
 
 /** Everything about a building but what its neighbours hide of it. */
 export function houseOf(s: Shell, near: Neighbours, ground: HeightAt): House {
-	const style = styleOf(s);
+	const feet = s.rings[0]!.map((p) => ground(p.X / 1000, p.Y / 1000)).sort((a, b) => a - b);
+	const rise = s.part ? 0 : feet.at(-1)! - feet[0]!;
+	const style = styleOf(s, onBank(s.top - s.bottom, rise));
 	const walls = wallsOf(s, near);
 	const { roof, kind, plan } = roofFor(s, walls, style);
-	const lowest = Math.min(...s.rings[0]!.map((p) => ground(p.X / 1000, p.Y / 1000)));
 	// A mapped height includes the roof; floors do not.
 	const withRoof = num(s.row.height) === s.top;
-	const eaves = Math.max(withRoof ? s.top - roof.top : s.top, s.bottom + 1);
-	return { s, style, walls, roof, kind, plan, ground: lowest, eaves };
+	const least = isPost(s) ? 0.3 : 1;
+	const mapped = Math.max(withRoof ? s.top - roof.top : s.top, s.bottom + least);
+	const eaves = onBank(mapped, rise);
+	return { s, style, walls, roof, kind, plan, ground: feet[0]!, eaves };
 }
 
 /** Per edge: how many stretches it has, and for each its end, what covers it and what it faces. */
@@ -229,8 +250,9 @@ function addRuns(
 			let from = 0;
 			for (const { end, other } of runs) {
 				const o = other && houses.get(other);
-				const cover = o ? Math.max(o.ground + o.eaves - h.ground, 0) : 0;
 				const t = (from + end) / 2;
+				const hidden = o && near.hides(h.s, o.s, a, b, t, nx, ny);
+				const cover = hidden ? Math.max(o.ground + o.eaves - h.ground, 0) : 0;
 				const [x, z] = [(a.X + (b.X - a.X) * t) / 1000, (a.Y + (b.Y - a.Y) * t) / 1000];
 				const facing = o ? 'joined' : streets.facing(h.s, x, z, -nx, -ny, near);
 				out.run.push(
@@ -248,7 +270,7 @@ function add(out: Out, h: House): void {
 	const { s, roof, kind, style, ground, eaves } = h;
 	const i = out.info.length / 6;
 	const { cover, rgb } = roofColour(s, kind);
-	out.info.push(ground, s.bottom, eaves, eaves + roof.top, s.core ? 1 : 0, hash(s.id, 3));
+	out.info.push(ground, s.bottom, eaves, eaves + roof.top, s.core ? 1 : 0, hash(s.dice, 3));
 	out.tint.push(...wallColour(s, style), ...rgb);
 	out.style.push(STYLES.indexOf(style), num(s.row.num_floors) ?? 0, cover, isModern(s) ? 1 : 0);
 	out.rings.push(i, s.rings.length);
@@ -260,26 +282,12 @@ function add(out: Out, h: House): void {
 	out.roofAt.push(base, out.roofIndex.length);
 	for (const v of roof.xz) out.roofXZ.push(Math.round(v * 100));
 	for (const v of roof.h) out.roofY.push(Math.round(v * 100));
-	for (const t of roof.index) out.roofIndex.push(t);
+	for (const t of solid(roof)) out.roofIndex.push(t);
 	out.counts.roofs[kind]++;
 	if (s.guessed) out.counts.guessed++;
 	else out.counts.surveyed++;
 	const name = s.row.names?.primary;
 	if (name && s.core) out.names.push({ i, name });
-}
-
-/** Every named building of the centre at the middle of its outline, split into parts or not. */
-function places(): { name: string; x: number; z: number }[] {
-	return rows('building').flatMap((row) => {
-		const name = row.names?.primary;
-		const outer = polygonsOf(row.geometry)[0]?.[0];
-		if (!name || !outer) return [];
-		const b = boundsOf([toPath(outer)]);
-		const [x, z] = [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2];
-		return inBox(x, z, CORE)
-			? [{ name, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }]
-			: [];
-	});
 }
 
 const empty = (): Out => ({
@@ -298,17 +306,23 @@ const empty = (): Out => ({
 	counts: { surveyed: 0, guessed: 0, roofs: { flat: 0, pitched: 0, pointed: 0 } }
 });
 
-export function bakeBuildings(ground: HeightAt): { arrays: Arrays; meta: object } {
+export function bakeBuildings(bare: HeightAt): { arrays: Arrays; meta: object } {
+	// The city bends its land where the lake and the wave begin; houses stand on what is bent.
+	const ground = waveLand(seamed(bare));
 	const shells = readShells();
 	const near = new Neighbours(shells);
 	const streets = new Streets();
 	const houses = new Map(shells.map((s) => [s, houseOf(s, near, ground)]));
+	settle(houses.values());
+	seated(houses.values(), modelled(shells));
+	propped(houses.values());
 	const out = empty();
 	for (const h of houses.values()) {
 		add(out, h);
 		addRuns(out, h, houses, near, streets);
 	}
 	out.roofAt.push(out.roofY.length, out.roofIndex.length);
+	const yards = bakeYards(shells.filter((s) => s.bottom < 2.5));
 	return {
 		meta: {
 			count: shells.length,
@@ -329,7 +343,18 @@ export function bakeBuildings(ground: HeightAt): { arrays: Arrays; meta: object 
 			roofAt: new Uint32Array(out.roofAt),
 			roofXZ: new Int32Array(out.roofXZ),
 			roofY: new Int16Array(out.roofY),
-			roofIndex: new Uint16Array(out.roofIndex)
+			roofIndex: new Uint16Array(out.roofIndex),
+			// Centimetres; a shed is where it stands and how high the ground is there, its turn in
+			// milliradians, its three sizes and its kind.
+			yardTrees: new Int32Array(yards.trees.flatMap((p) => p.map((v) => Math.round(v * 100)))),
+			sheds: new Int32Array(
+				yards.sheds.flatMap(({ at, turn, size, kind }) => [
+					...[...at, ground(...at)].map((v) => Math.round(v * 100)),
+					Math.round(turn * 1000),
+					...size.map((v) => Math.round(v * 100)),
+					kind
+				])
+			)
 		}
 	};
 }

@@ -4,9 +4,10 @@
 import type { Clay, V2, V3 } from '../kit/clay';
 import { arches } from '../kit/gothic';
 import { type Opening, sheet, surround, wall } from '../kit/openings';
-import { clock, dormer, finial, limb } from '../kit/ornament';
-import { box, cornice, lathe, ledge, moulding, polygon, prism, rectangle } from '../kit/shapes';
-import { COPPER, DARK, dim, GOLD, OAK, skin } from '../kit/skins';
+import { clock, dormer } from '../kit/ornament';
+import { box, cap, cornice, ledge, moulding, polygon, prism, rectangle } from '../kit/shapes';
+import { COPPER, DARK, dim, OAK, skin } from '../kit/skins';
+import { hood } from './frauenkirche-hood';
 import type { Model } from './model';
 
 const BRICK = skin('brick', 0x98644e);
@@ -214,8 +215,9 @@ function shaft(c: Clay): void {
 	// Corner strips run the whole height and give the towers their upright lines.
 	for (const [x, z] of ring)
 		box(c, [x * 0.955, -1, z * 0.955], [1.9, TOWER.square + 1, 1.9], BRICK);
-	for (const y of STOREYS.slice(1))
-		moulding(c, rectangle(deep + 0.6, wide + 0.6), y - 0.5, ledge(0.35, 0.7), STONE);
+	for (const y of STOREYS.slice(1)) moulding(c, ring, y - 0.5, ledge(0.65, 0.7), STONE);
+	// The eight sides above are narrower than the shaft, so its top shows beside them.
+	cap(c, ring, TOWER.square + 0.2, COPPER);
 }
 
 function octagon(c: Clay): void {
@@ -257,57 +259,15 @@ function octagon(c: Clay): void {
 		c.flat(flip ? [s!, p, top] : [p, s!, top], COPPER);
 	}
 	for (const y of [71.6, eight]) moulding(c, ring, y - 0.5, cornice(0.5, 0.9), STONE);
-}
-
-const HOOD: V2[] = [
-	[8.1, 82.3],
-	[7.75, 82.9],
-	[7.95, 84.4],
-	[7.8, 86.2],
-	[7.2, 87.9],
-	[6.1, 89.4],
-	[4.6, 90.5],
-	[3.1, 91.2],
-	[2.35, 91.9],
-	[2.5, 92.2]
-];
-
-function hood(c: Clay, top: number): void {
-	const sides = c.detail ? 32 : 12;
-	lathe(c, HOOD, COPPER, { sides });
-	if (c.detail)
-		for (let i = 0; i < 8; i++) {
-			const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-			for (let k = 1; k + 2 < HOOD.length; k++) {
-				const at = ([r, y]: V2): V3 => [Math.cos(a) * r, y, Math.sin(a) * r];
-				limb(c, at(HOOD[k]!), at(HOOD[k + 1]!), 0.16, COPPER, 1);
-			}
-		}
-	const lamp = polygon(8, 1.95, Math.PI / 8);
-	lamp.forEach((a, i) =>
-		c.along(a, lamp[(i + 1) % 8]!, 92.2, (w) =>
-			wall(c, [0, 0, w, 2.7], [{ x: w / 2, y: 0.4, w: w * 0.55, h: 1.9, head: 'round' }], COPPER, {
-				glass: DARK,
-				deep: 0.25
-			})
-		)
-	);
-	const cap: V2[] = [
-		[2.45, 94.8],
-		[2.4, 95.2],
-		[2.1, 95.9],
-		[1.3, 96.6],
-		[0.5, 97.1],
-		[0.16, 97.5]
-	];
-	lathe(c, cap, COPPER, { sides: c.detail ? 16 : 8 });
-	finial(c, [0, 97.3, 0], 0.36, top - 97.95, GOLD);
+	cap(c, ring, eight + 0.4, COPPER);
 }
 
 export const frauenkirche: Model = {
 	name: 'Frauenkirche',
 	at: [-142, -130],
 	reach: 65,
+	// From Marienplatz the houses hide its foot; the small parts of its towers are a dot there.
+	near: 90,
 	make(c, ground) {
 		const y = ground(-196.7, -129.5);
 		c.flood = { ground: y, reach: 70, level: 0.7 };
@@ -366,6 +326,17 @@ function sacristy(c: Clay, y: number): void {
 	c.at(0, y, 0, 0, () => {
 		prism(c, ring, -1, 9, BRICK);
 		moulding(c, ring, 8.6, cornice(0.4, 0.6), STONE);
+		for (const piece of [
+			[0, 1, 2, 7],
+			[2, 3, 6, 7],
+			[3, 4, 5, 6]
+		])
+			cap(
+				c,
+				piece.map((i) => ring[i]!),
+				9.2,
+				TILES
+			);
 		const high: V3[] = ring.map(([x, z], i) => [x, i > 4 || i === 0 ? 13.5 : 9.2, z]);
 		for (const [a, b] of [
 			[1, 2],

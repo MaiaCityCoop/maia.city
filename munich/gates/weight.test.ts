@@ -1,0 +1,103 @@
+// A phone closes a page that asks for more memory than it has, and says nothing. So every byte the
+// city keeps on the graphics card is counted here, on a card of paper, and has to stay under what a
+// phone can carry, whoever adds something to the city.
+import { expect, test } from 'bun:test';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, WebGLRenderer } from 'three';
+import { WebGLRenderTarget } from 'three';
+import { keepBook } from '../film/weight/card';
+import { type Counted, download, onDisk, printed } from '../film/weight/count';
+import { paperCanvas } from '../film/weight/paper';
+import { pageScript } from '../page/build';
+import { lighter } from '../ui/stay/picked';
+
+const COUNT = new URL('../film/weight/count.ts', import.meta.url).pathname;
+/** Bytes on the card, whichever way one goes. The aim is 350 MB, as film/visitor/phone.ts asks for;
+ * this is what has been reached, so that it only ever gets less. Next: the houses' corners (106 MB),
+ * the tables of people (45 MB), the water's bed (19 MB) and the signs of the shops (22 MB). */
+const CARD = 660e6;
+/** What the page may keep in arrays besides. */
+const PAGE = 450e6;
+/** What may be left on the card of the football ground and the Oktoberfest, back in the middle. */
+const LEFT = 25e6;
+/** Bytes over the air before the whole city stands. */
+const FETCH = 20e6;
+/** Of these the page's own script, packed. */
+const SCRIPT = 2.1e6;
+
+test('the book knows what a picture and a surface weigh, and forgets what is thrown away', () => {
+	const canvas = paperCanvas(64, 64);
+	const book = keepBook(canvas.getContext('webgl2')!);
+	const renderer = new WebGLRenderer({ canvas });
+	const own = book.held();
+	const t = new DataTexture(new Uint8Array(512 * 512 * 4), 512, 512);
+	t.minFilter = LinearMipmapLinearFilter;
+	t.magFilter = LinearFilter;
+	t.generateMipmaps = true;
+	t.needsUpdate = true;
+	renderer.initTexture(t);
+	const smaller = [512, 256, 128, 64, 32, 16, 8, 4, 2, 1].reduce((sum, s) => sum + s * s * 4, 0);
+	expect(book.held().textures - own.textures).toBe(smaller);
+	t.dispose();
+	expect(book.held().textures).toBe(own.textures);
+	const target = new WebGLRenderTarget(100, 50, { samples: 4 });
+	renderer.setRenderTarget(target);
+	renderer.initRenderTarget(target);
+	// Four colours and four depths in each pixel, and the picture they become.
+	expect(book.held().surfaces - own.surfaces).toBeGreaterThanOrEqual(100 * 50 * 4 * 4);
+	expect(book.held().textures - own.textures).toBe(100 * 50 * 4);
+	renderer.setRenderTarget(null);
+	target.dispose();
+	expect([book.held().surfaces, book.held().textures]).toEqual([own.surfaces, own.textures]);
+});
+
+test('the paper card reads a shader and lets go of its text, as a real card does', () => {
+	const card = paperCanvas(64, 64).getContext('webgl2')!;
+	const outside = () => {
+		Bun.gc(true);
+		return process.memoryUsage().external;
+	};
+	const before = outside();
+	const said: string[] = [];
+	const programs: WebGLProgram[] = [];
+	const LONG = 100_000;
+	for (let i = 0; i < 100; i++) {
+		const program = card.createProgram();
+		const text = `uniform sampler2D tOne${i};\nin vec3 corner${i};\n${`float x${i};\n`.repeat(LONG / 10)}`;
+		const shader = card.createShader(card.VERTEX_SHADER)!;
+		card.shaderSource(shader, text);
+		card.attachShader(program, shader);
+		card.linkProgram(program);
+		programs.push(program);
+		said.push(card.getActiveUniform(program, 0)!.name, card.getActiveAttrib(program, 0)!.name);
+	}
+	expect(said.slice(-2)).toEqual(['tOne99', 'corner99']);
+	// Whoever holds one name must not hold the whole text it was cut from.
+	expect(outside() - before).toBeLessThan(LONG * 5);
+	expect(programs).toHaveLength(100);
+});
+
+test('a phone fetches less than a computer, and not more than a short film', async () => {
+	const phone = download(lighter(onDisk(), 'auto', true));
+	// The script counts too, packed as every host sends it.
+	const script = Bun.gzipSync(await pageScript()).length;
+	expect(script).toBeLessThan(SCRIPT);
+	expect(phone + script).toBeLessThan(FETCH);
+	expect(phone).toBeLessThan(download(onDisk()) * 0.75);
+}, 60_000);
+
+test('a phone can carry the city it is given, over the roofs and in the street', async () => {
+	const command = ['bun', '--no-env-file', COUNT, 'light', 'json'];
+	const said = await new Response(Bun.spawn(command, { stderr: 'ignore' }).stdout).text();
+	const line = said.split('\n').findLast((text) => text.startsWith('{"steps"'));
+	const counted = JSON.parse(line ?? '{}') as Counted;
+	console.log(printed(counted));
+	for (const { name, most, arrays } of counted.steps) {
+		expect([name, most <= CARD, most]).toEqual([name, true, most]);
+		expect([name, arrays <= PAGE, arrays]).toEqual([name, true, arrays]);
+	}
+	// What one has seen on the way does not come along: the stadium and the fair stay behind.
+	const at = (name: string) => counted.steps.find((step) => step.name.includes(name))!.all;
+	expect(at('back on') - at('in the rain')).toBeLessThan(LEFT);
+	for (const { name, arrays } of counted.built)
+		expect([name, arrays <= PAGE, arrays]).toEqual([name, true, arrays]);
+}, 900_000);

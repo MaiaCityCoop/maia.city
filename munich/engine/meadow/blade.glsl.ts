@@ -131,8 +131,8 @@ export const PLACE = /* glsl */ `
 		float high = point.y * tall / max(s.tall, 0.004);
 		float deep = clamp(1.0 - high * 0.72, 0.0, 1.0);
 		float thick = 1.5 * s.cover * (1.0 - 0.5 * smoothstep(0.1, 0.5, g.wear));
-		vDeep = vec3(exp(-0.25 * thick * deep * deep / max(uLamp.y, 0.3)),
-			mix(1.0, 0.65, smoothstep(0.0, 0.9, deep)), far_);
+		vDeep = vec3(exp(-0.15 * thick * deep * deep / max(uLamp.y, 0.3)),
+			mix(1.08, 0.8, smoothstep(0.0, 0.9, deep)), far_);
 		vSun = sunOn(bladeAt + uBase + uLamp * 0.03, more.yz);
 		vec3 leaf = s.leaf * (0.72 + 0.8 * dice.x) * mix(vec3(0.94, 1.0, 1.05), vec3(1.22, 1.06, 0.8), more.z);
 		vec3 through = s.through * (0.85 + 0.6 * dice.x);

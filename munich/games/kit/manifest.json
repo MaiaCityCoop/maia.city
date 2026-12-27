@@ -1,0 +1,14 @@
+{
+	"name": "kit",
+	"abi": 1,
+	"kind": "play",
+	"by": "Maia City",
+	"says": "Every piece and every movement of the kit side by side, for whoever builds a game.",
+	"licence": "MIT",
+	"runs": "script",
+	"print": "d7260f6ae4dfd6f185b32d5f085afb1962868dd169ffeea58a766d5d132f0b97",
+	"steps": 60,
+	"place": { "at": [0, 0], "turn": 0, "size": [18, 5, 12] },
+	"join": { "at": [0, 5], "near": 1.6, "says": "Take the paddle" },
+	"stands": []
+}

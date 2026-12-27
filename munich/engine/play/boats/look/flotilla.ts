@@ -32,14 +32,15 @@ const MODELS = {
 	hire: () => [hire()]
 } satisfies Record<string, () => Shape[]>;
 export type ModelName = keyof typeof MODELS;
-/** Metres from the eye up to which a thing is drawn in full; small things vanish at the second. */
-const NEAR: Record<ModelName, [number, number]> = {
-	row: [26, 900],
-	pedal: [26, 900],
-	oar: [22, 260],
-	cranks: [30, 30],
-	tiller: [30, 30],
-	hire: [900, 900]
+/** Metres from the eye up to which a thing is drawn in full; small things vanish at the second, and
+ * beyond the third nobody can tell whether it casts a shadow. */
+const NEAR: Record<ModelName, [number, number, number]> = {
+	row: [26, 900, 60],
+	pedal: [26, 900, 60],
+	oar: [22, 260, 26],
+	cranks: [30, 30, 0],
+	tiller: [30, 30, 0],
+	hire: [900, 900, 260]
 };
 
 export class Flotilla {
@@ -50,6 +51,8 @@ export class Flotilla {
 	private readonly bellies: InstancedMesh<BufferGeometry, MeshBasicMaterial>;
 	private readonly ids = new Map<ModelName, number[]>();
 	private readonly kinds: ModelName[] = [];
+	/** Things that are drawn in this picture, but cast no shadow. */
+	private readonly unshaded = new Set<number>();
 	private open = 0;
 
 	constructor(count: number, rowers: number) {
@@ -75,6 +78,7 @@ export class Flotilla {
 		mesh.castShadow = mesh.receiveShadow = true;
 		mesh.frustumCulled = false;
 		mesh.renderOrder = -2;
+		this.shade();
 		this.lids = new InstancedMesh(
 			sheet(lid()),
 			new MeshBasicMaterial({ side: DoubleSide }),
@@ -96,6 +100,23 @@ export class Flotilla {
 		this.object.add(mesh, this.lids, this.bellies);
 	}
 
+	/** Leaves the far things out while the shadows are drawn. */
+	private shade(): void {
+		const { mesh, unshaded } = this;
+		const own = mesh.onBeforeShadow;
+		mesh.onBeforeShadow = (...args) => {
+			for (const id of unshaded) mesh.setVisibleAt(id, false);
+			own.apply(mesh, args);
+			for (const id of unshaded) mesh.setVisibleAt(id, true);
+		};
+	}
+
+	/** How many things are drawn, and how many of them cast a shadow. */
+	seen(): { drawn: number; shaded: number } {
+		const drawn = this.kinds.filter((_, id) => this.mesh.getVisibleAt(id)).length;
+		return { drawn, shaded: drawn - this.unshaded.size };
+	}
+
 	/** A new thing; its number is where its matrix and its card go. */
 	add(
 		name: ModelName,
@@ -113,10 +134,14 @@ export class Flotilla {
 	/** Puts a thing into the city, `far` metres from the eye. */
 	put(id: number, matrix: Matrix4, far: number): void {
 		const name = this.kinds[id]!;
-		const [near, seen] = NEAR[name];
-		const show = far < seen;
-		this.mesh.setVisibleAt(id, show);
-		if (!show) return;
+		const [near, seen, shaded] = NEAR[name];
+		if (far >= seen) {
+			this.hide(id);
+			return;
+		}
+		this.mesh.setVisibleAt(id, true);
+		if (far < shaded) this.unshaded.delete(id);
+		else this.unshaded.add(id);
 		const models = this.ids.get(name)!;
 		this.mesh.setGeometryIdAt(id, models[far < near ? 0 : models.length - 1]!);
 		this.mesh.setMatrixAt(id, matrix);
@@ -124,6 +149,7 @@ export class Flotilla {
 
 	hide(id: number): void {
 		this.mesh.setVisibleAt(id, false);
+		this.unshaded.delete(id);
 	}
 
 	/** Keeps the lake out of an open hull this frame. */

@@ -46,7 +46,7 @@ export function buildMeadow({ green, height }: { green: GreenAt; height: HeightA
 			const { camera } = frame;
 			camera.updateMatrixWorld();
 			const eye = camera.position;
-			field.update(eye);
+			field.update(eye, frame.dt);
 			turn(frame.air);
 			followLamp(object, frame);
 			// Blades are placed from a point near the eye, or their corners would tremble: a number

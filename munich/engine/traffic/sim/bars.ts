@@ -3,16 +3,21 @@
 export const SHUT = -1;
 /** Speed of a bar where a tram is about to join: it holds even for those who leave a crossing. */
 export const JOIN = -2;
+/** Speed of a bar that only keeps others from turning in: a bus waits to come the other way. */
+export const KEEP = -3;
 
 export class Bars {
 	readonly head: Int32Array;
 	readonly next: Int32Array;
 	readonly at: Float32Array;
 	readonly v: Float32Array;
+	/** Metres of each lane that buses fill, or will fill soon. */
+	readonly load: Float32Array;
 	private readonly touched: Int32Array;
 	private count = 0;
 
-	constructor(paths: number, room = 1024) {
+	constructor(paths: number, room = 4096) {
+		this.load = new Float32Array(paths);
 		this.head = new Int32Array(paths).fill(-1);
 		this.next = new Int32Array(room);
 		this.at = new Float32Array(room);
@@ -23,6 +28,7 @@ export class Bars {
 	clear(): void {
 		for (let k = 0; k < this.count; k++) this.head[this.touched[k]!] = -1;
 		this.count = 0;
+		this.load.fill(0);
 	}
 
 	put(path: number, at: number, v: number): void {

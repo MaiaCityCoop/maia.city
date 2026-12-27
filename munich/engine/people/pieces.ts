@@ -4,7 +4,16 @@ import { armsOf, type Cut, type Fine, type Legwear, legsOf, trunkOf } from './mo
 import { type Packed, pack } from './library';
 import * as carry from './models/carry';
 import { glasses } from './models/glasses';
-import { FACES, type Hair, hairOf, headOf } from './models/head';
+import { FACE_COUNT, FACES, type Hair, hairOf, headOf } from './models/head';
+import {
+	BEARD_PIECES,
+	bodyShown,
+	EXTRA,
+	HAT_STYLES,
+	measuredBeard,
+	measuredHair
+} from './measured';
+import { smallBeard, smallGlasses } from './measured/small';
 import { shade } from './models/shade';
 import type { Shape } from './models/shape';
 import { smallArms, smallHair, smallHead, smallLegs, smallTrunk } from './models/small';
@@ -35,6 +44,23 @@ const add = (name: string, make: (fine: Fine) => Shape, small?: () => Shape, clo
 		closest
 	});
 
+const stylesFor = (h: Hair): readonly string[] =>
+	h === 'short' || h === 'long' || h === 'bun' ? stylesOf(h) : [];
+/** The lowest point of a model as the plain grade has it, and how far it stands out behind. */
+function reachOf(name: string): [low: number, back: number] {
+	const { data } = list.find((model) => model.name === name)!.make(false);
+	let [low, back] = [2, 0];
+	for (let i = 0; i < data.length; i += 8)
+		if (data[i + 1]) {
+			low = Math.min(low, data[i + 1]!);
+			back = Math.max(back, data[i + 2]!);
+		}
+	return [low, back];
+}
+/** From far away hair and tops end as low as those of the grade before. */
+const addHair = (name: string, kind: Hair, make: (fine: Fine) => Shape, style = '') =>
+	add(name, make, () => smallHair(kind, style, ...reachOf(name)));
+
 for (const [end, sex] of [
 	['', 'man'],
 	['-w', 'woman']
@@ -43,13 +69,13 @@ for (const [end, sex] of [
 		add(
 			cut + end,
 			(f) => trunkOf(cut, f, sex),
-			() => smallTrunk(cut)
+			() => smallTrunk(cut, sex, reachOf(cut + end)[0])
 		);
 	for (const wear of ['trousers', 'shorts', 'tights', 'bare'] as Legwear[])
 		add(
 			wear + end,
 			(f) => legsOf(wear, f, sex),
-			() => smallLegs(wear)
+			() => smallLegs(wear, sex)
 		);
 	for (const cut of ['long', 'thick', 'short'] as const)
 		add(
@@ -58,30 +84,111 @@ for (const [end, sex] of [
 			() => smallArms(cut)
 		);
 }
-add('head', headOf, smallHead);
-FACES.forEach((_, i) => i && add(`head-${i}`, (f) => headOf(f, i), smallHead));
-for (const h of ['short', 'long', 'bun', 'fringe', 'beanie', 'cap', 'hood', 'sunhat'] as Hair[]) {
+// What only women wear here.
+add(
+	'midi',
+	(f) => trunkOf('midi', f, 'woman'),
+	() => smallTrunk('midi', 'woman', reachOf('midi')[0])
+);
+for (const wear of ['skirt', 'cropped'] as const)
 	add(
-		`hair-${h}`,
-		(f) => hairOf(h, f),
-		() => smallHair(h)
+		wear,
+		(f) => legsOf(wear, f, 'woman'),
+		() => smallLegs(wear, 'woman')
 	);
-	const more = h === 'short' || h === 'long' || h === 'bun' ? stylesOf(h).length : 0;
+add(
+	'none',
+	(f) => armsOf('none', f, 'woman'),
+	() => smallArms('none')
+);
+add('head', headOf, smallHead);
+for (let i = 1; i < (bodyShown() === 'measured' ? FACE_COUNT : FACES.length); i++)
+	add(`head-${i}`, (f) => headOf(f, i), smallHead);
+for (const h of ['short', 'long', 'bun', 'fringe', 'beanie', 'cap', 'hood', 'sunhat'] as Hair[]) {
+	addHair(`hair-${h}`, h, (f) => hairOf(h, f), stylesFor(h)[0]);
+	const hats = bodyShown() === 'measured' ? (HAT_STYLES as Record<string, number>)[h] : 0;
+	const more = h === 'short' || h === 'long' || h === 'bun' ? stylesOf(h).length : (hats ?? 0);
 	for (let i = 1; i < more; i++)
-		add(
-			`hair-${h}-${i}`,
-			(f) => hairOf(h, f, i),
-			() => smallHair(h)
-		);
+		addHair(`hair-${h}-${i}`, h, (f) => hairOf(h, f, i), stylesFor(h)[i]);
 }
-add('glasses', (f) => glasses(false, f), undefined);
-add('sunglasses', (f) => glasses(true, f), undefined);
+// Cuts only the measured heads wear come after those of models/styles.ts.
+if (bodyShown() === 'measured')
+	for (const [kind, names] of Object.entries(EXTRA))
+		names.forEach((name, i) => {
+			const h = kind as 'short' | 'long';
+			addHair(`hair-${h}-${stylesOf(h).length + i}`, h, (f) => measuredHair(name, f), name);
+		});
+if (bodyShown() === 'measured')
+	for (const { name, face, kind } of BEARD_PIECES)
+		add(
+			name,
+			(f) => measuredBeard(face, kind, f),
+			() => smallBeard(kind)
+		);
+for (const [name, dark] of [
+	['glasses', false],
+	['sunglasses', true]
+] as const)
+	add(
+		name,
+		(f) => glasses(dark, f),
+		bodyShown() === 'measured' ? () => smallGlasses(dark) : undefined
+	);
 for (const [name, make] of Object.entries(carry))
-	add(name, (f) => make(f !== false), undefined, false);
+	if (name === 'backpack') add(name, carry.backpack);
+	else if (name === 'satchel') add(name, carry.satchel);
+	else add(name, (f) => make(f !== false), undefined, false);
 // Straps lie on what is under them.
-for (const name of ['backpack', 'satchel'] as const)
-	add(`${name}-w`, (f) => carry[name](f !== false, 'woman'), undefined, false);
+for (const [sex, end] of [
+	['man', ''],
+	['woman', '-w']
+] as const)
+	for (const under of ['light', 'over', 'padded'] as const) {
+		const own = (under === 'light' ? '' : `-${under}`) + end;
+		if (!own) continue;
+		add(`backpack${own}`, (f) => carry.backpack(f, { sex, under }));
+		add(`satchel${own}`, (f) => carry.satchel(f, { sex, under }));
+	}
 for (const name of ['shade', 'shade-skirt'])
 	add(name, () => shade(name !== 'shade'), undefined, false);
+
+// Shirts with a collar or worn in the trousers, and trousers that are cut close or wide: who wears
+// which is decided in wardrobe.ts, so nobody else needs to know of them.
+for (const [end, sex] of [
+	['', 'man'],
+	['-w', 'woman']
+] as const) {
+	for (const worn of ['collar', 'tucked'] as const)
+		add(
+			`shirt-${worn}${end}`,
+			(f) => trunkOf('shirt', f, sex, worn),
+			() => smallTrunk('shirt', sex, reachOf(`shirt-${worn}${end}`)[0])
+		);
+	for (const fit of ['slim', 'wide'] as const)
+		add(
+			`trousers-${fit}${end}`,
+			(f) => legsOf('trousers', f, sex, fit),
+			() => smallLegs('trousers', sex)
+		);
+}
+
+// Only the measured body wears these; on the grown one everybody has the plain cut instead.
+if (bodyShown() === 'measured')
+	for (const [end, sex] of [
+		['', 'man'],
+		['-w', 'woman']
+	] as const)
+		for (const [cut, worn] of [
+			['shirt', 'knit'],
+			['shirt', 'hood'],
+			['jacket', 'lapel'],
+			['jacket', 'hood'],
+			['coat', 'hood']
+		] as const)
+			add(
+				`${cut}-${worn}${end}`,
+				(f) => trunkOf(cut, f, sex, worn),
+				() => smallTrunk(cut, sex, reachOf(`${cut}-${worn}${end}`)[0])
+			);
 
 export const MODELS: readonly Model[] = list;

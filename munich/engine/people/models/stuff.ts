@@ -23,7 +23,9 @@ export const CODE = {
 	wood: 12,
 	striped: 13,
 	/** Fruit, flowers, bread: small bright lumps. */
-	goods: 14
+	goods: 14,
+	/** The pane of a back door, bright while the light on the stairs burns (yards/life/light.ts). */
+	stair: 15
 } as const;
 
 export type Stuff = { colour: number; code?: number; gloss?: number; metal?: number };

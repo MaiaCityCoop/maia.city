@@ -93,6 +93,8 @@ export class Cascade {
 	deep = 0;
 	/** Frames since it was drawn; -1 before the first time. */
 	age = -1;
+	/** Something in it has changed since. */
+	stale = false;
 
 	constructor() {
 		this.camera.matrixAutoUpdate = false;

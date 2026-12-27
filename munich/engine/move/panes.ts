@@ -11,7 +11,7 @@ import type { Mover } from './mover';
 import { type Cabin, newPose } from './ride';
 import type { Space } from './space';
 import { screenOf } from './things/cockpit';
-import { SILL, TOP } from './things/saloon';
+import { SILL, TOP } from './room/shell';
 
 /** How far ahead of the eye houses are looked for that stand in the sun, in steps that grow. */
 const [STEPS, FIRST, GROW] = [15, 2.4, 1.32];
@@ -71,7 +71,8 @@ export class Panes {
 		room.ceiling = ceiling - up - SILL;
 		room.half = (front - back) / 2;
 		room.lamps = wide - 0.45;
-		room.lit = true;
+		// What the glass mirrors of the lit car is room/look.ts.
+		room.lit = false;
 		room.wipes = false;
 		frameOf(pose, 0, body);
 		for (const [i, side] of [1, -1].entries()) {

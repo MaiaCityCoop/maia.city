@@ -2,7 +2,7 @@
 // that carries the clock and hides the water tank, and a round dome over the steam bath. Plan and
 // heights of the roofs are the map's.
 import type { Clay, V2 } from '../../landmarks/kit/clay';
-import { shaped as shapedWall, surround, wall } from '../../landmarks/kit/openings';
+import { shaped as shapedWall, sheet, surround, wall } from '../../landmarks/kit/openings';
 import { clock, finial } from '../../landmarks/kit/ornament';
 import { box, cap, cornice, lathe, ledge, moulding } from '../../landmarks/kit/shapes';
 import { dim, PANES, skin } from '../../landmarks/kit/skins';
@@ -87,7 +87,7 @@ function hall(c: Clay): void {
 	);
 	c.along([x1, z0 - 0.02], [x0, z0 - 0.02], 0, (w) => {
 		const m = w / 2;
-		const n = 10;
+		const n = c.detail ? 10 : 4;
 		const swell = Array.from({ length: n + 1 }, (_, i): V2 => {
 			const t = i / n;
 			// The gable swings up in two curves, the way the baroque did it.
@@ -118,6 +118,21 @@ function front(
 	}));
 	const fill = { glass: PANES, lights: 5, bars: [0.4], frame: STONE };
 	shapedWall(c, edge, [great, ...doors], WHITE, fill);
+	// The gable swings up free over the roof: it has a back, and an edge half a metre thick.
+	const thick = 0.7;
+	c.at(w, 0, -thick, Math.PI, () => sheet(c, edge, [], WHITE));
+	for (let i = 1; i < edge.length; i++) {
+		const [a, b] = [edge[i]!, edge[(i + 1) % edge.length]!];
+		c.flat(
+			[
+				[...a, 0],
+				[...a, -thick],
+				[...b, -thick],
+				[...b, 0]
+			],
+			STONE
+		);
+	}
 	surround(c, great, 0.5, 0.16, STONE);
 	for (const o of doors) surround(c, o, 0.3, 0.12, STONE);
 	box(c, [w / 2, 4.7, 0.2], [w, 0.4, 0.4], STONE, 'n');
@@ -142,6 +157,7 @@ function dome(c: Clay): void {
 		rows: [{ y: 9.6, w: 2.4, h: 4.6, head: 'round' }]
 	});
 	moulding(c, ring, 16.2, cornice(0.6, 0.9), STONE);
+	cap(c, ring, 17.1, TILES);
 	const r = 8.7;
 	const tent: V2[] = [
 		[r + 0.5, 17],

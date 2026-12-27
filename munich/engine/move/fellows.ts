@@ -1,72 +1,132 @@
-// Who else is on board of a tram or a bus. People take the window seats first and the seats beside
-// them later, and a few stand by the big window. A ride keeps its people for as long as it runs,
-// so a film finds the same faces again, and one window seat in every car stays free.
-import { chance } from '../traffic/sim/kinds';
-import type { Cabin, Ride } from './ride';
+// Who else is on board of a tram or a bus. Every seat, every pole and every spot by a window has
+// its own row of people: one gets on, stays for some stops and gets off again, and which one it is
+// follows from the vehicle, the place and the number of the stop. So the same faces ride along for
+// as long as they do, a film finds them again, and one window seat in every car stays free.
+import { chance } from '../people/random';
+import { along, type Fellow, fill, holding, type Spot } from './crew/who';
+import type { Cabin, Ride, Seat } from './ride';
 
-export type Fellow = {
-	/** The seat of the cabin's list they took, or -1 beside it. */
-	seat: number;
-	/** Metres to the left and ahead of the body's middle, and where they look: clockwise. */
-	left: number;
-	ahead: number;
-	turn: number;
-	stands: boolean;
-	/** Which of the figures, 0 to 1, and a share for the colour of their clothes. */
-	figure: number;
-	cloth: number;
-};
-
-/** The most people drawn in one body. */
-export const MOST = 10;
-/** Metres from the window seat to the one beside it, as in things/saloon.ts. */
+/** Metres from the window seat to the one beside it, as in room/seats.ts. */
 export const BESIDE = 0.45;
 
-const NOBODY: readonly Fellow[] = [];
-const known = new WeakMap<Ride, readonly (readonly Fellow[])[]>();
+const places = new WeakMap<Cabin['seats'], readonly Spot[]>();
+const bodies = new WeakMap<Cabin['floor'], readonly Spot[]>();
+/** The poles beside the doors, as room/doors.ts sets them up. */
+export function polesOf(cabin: Cabin): { left: number; ahead: number }[] {
+	const own = cabin.poles;
+	if (own) return own.map(([left, , ahead]) => ({ left, ahead }));
+	const { half } = cabin.floor;
+	return cabin.doors.flatMap(({ at, wide, side }) =>
+		[-1, 1].map((d) => ({ left: side * (half - 0.72), ahead: at[2] + d * (wide / 2 + 0.05) }))
+	);
+}
 
-const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 65521, 7);
+/** Metres from the hips of whoever sits to their shins. */
+const LEGS = 0.42;
+/** Whoever stands keeps this far from the end of the room. */
+const WALL = 0.3;
 
-function fill(cabin: Cabin, seed: number, full: number): Fellow[] {
-	const out: Fellow[] = [];
-	const windows = cabin.seats.map((s, i) => (s.sit ? i : -1)).filter((i) => i >= 0);
-	const free = windows[Math.floor(chance(seed, 1) * windows.length)];
-	cabin.seats.forEach(({ at, sit }, i) => {
-		if (i === free || out.length + 2 > MOST) return;
-		const side = Math.sign(at[0]);
-		const some = (k: number) => chance(seed, i * 8 + k);
-		if (some(2) > (sit ? full : full * 0.6)) return;
-		const one = (seat: number, left: number, k: number): Fellow => ({
-			seat,
-			left,
-			ahead: at[2],
-			// Whoever sits looks ahead, whoever stands looks out.
-			turn: sit ? (some(k) - 0.5) * 0.12 : -side * (0.9 + some(k) * 0.9),
-			stands: !sit,
-			figure: some(k + 1),
-			cloth: some(k + 2)
-		});
-		out.push(one(i, at[0], 3));
-		const beside = at[0] - side * BESIDE;
-		if (sit && side * beside > 0.12 && some(6) < full * 0.7) out.push(one(-1, beside, 6.5));
+/** Where nobody can stand by the doors: panes against the wind, a machine, the way out. */
+function things({ doors, floor }: Cabin): Spot[] {
+	const at = (left: number, ahead: number, room: number): Spot => ({
+		...{ how: 'thing', seat: -1, turn: 0, left, ahead, room }
 	});
+	const out = doors.flatMap(({ at: [, , z], wide, side }) =>
+		[-1, 1].map((end) => at(side * (floor.half - 0.2), z + end * (wide / 2 + 0.2), 0.36))
+	);
+	// The way out is free.
+	for (const { at: here, side } of doors) out.push(at(side * (floor.half - 0.3), here[2], 0.64));
+	if (doors.length === 1) {
+		const { at: here, wide, side } = doors[0]!;
+		const way = here[2] > 0 ? -1 : 1;
+		out.push(at(side * (floor.half - 0.12), here[2] + way * (wide / 2 + 0.52), 0.48));
+	}
 	return out;
 }
 
-/** The people in one body of a ride. Trains bring their own. */
-export function fellowsOf(ride: Ride, body: number): readonly Fellow[] {
-	if (ride.kind !== 'tram' && ride.kind !== 'bus') return NOBODY;
-	let list = known.get(ride);
+/** Every place of a cabin that somebody may have, the same list for every vehicle of its kind. */
+export function placesIn(cabin: Cabin): readonly Spot[] {
+	const known = places.get(cabin.seats) ?? bodies.get(cabin.floor);
+	if (known) return known;
+	const list: Spot[] = [];
+	if (cabin.driver) {
+		const [left, up, ahead] = cabin.driver;
+		list.push({ how: 'driver', seat: -1, left, up, ahead, turn: 0 });
+	}
+	const seated = cabin.seats.filter((s) => !(s as { holds?: boolean }).holds);
+	seated.forEach(({ at, sit, back, single }: Seat, seat) => {
+		const side = Math.sign(at[0]);
+		const [left, ahead] = [at[0], at[2]];
+		if (!sit) {
+			// The one beside the first door of a bus is the driver's, and legs need their room.
+			const legs = seated.some(
+				(s) =>
+					s.sit &&
+					Math.sign(s.at[0]) === side &&
+					Math.abs(s.at[2] + (s.back ? -LEGS : LEGS) - ahead) < 0.42
+			);
+			if (ahead < cabin.floor.front - WALL && !legs)
+				list.push({ how: 'stands', seat, left, ahead, turn: -side * 1.25 });
+			return;
+		}
+		const turn = back ? Math.PI : 0;
+		const of = list.length;
+		list.push({ how: 'window', seat, left, ahead, turn });
+		const beside = left - side * BESIDE;
+		if (!single && side * beside > 0.12)
+			list.push({ how: 'beside', seat: -1, left: beside, ahead, turn, of });
+	});
+	list.push(
+		...holding(cabin.floor, polesOf(cabin), [
+			...list.filter((s) => s.how !== 'driver'),
+			...things(cabin)
+		]),
+		...along(list)
+	);
+	places.set(cabin.seats, list);
+	bodies.set(cabin.floor, list);
+	return list;
+}
+
+/** A ride as far as its passengers go; whoever offers it calls its kind by any name. */
+type Whose = Pick<Ride, 'id' | 'cabins'> & { kind: string };
+type Known = Map<number, readonly (readonly (Fellow | null)[])[]>;
+const known = new Map<string, Known>();
+const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 65521, 7);
+const NOBODY: readonly (Fellow | null)[] = [];
+export const peopled = (kind: string): boolean => kind === 'tram' || kind === 'bus';
+
+/**
+ * Who has which place of one body between stop `leg` - 1 and stop `leg` of its way; null where
+ * nobody is. Trains bring their own people.
+ */
+export function placed(ride: Whose, body: number, leg = 0): readonly (Fellow | null)[] {
+	if (!peopled(ride.kind)) return NOBODY;
+	let legs = known.get(ride.id);
+	if (!legs) {
+		if (known.size > 64) known.clear();
+		known.set(ride.id, (legs = new Map()));
+	}
+	let list = legs.get(leg);
 	if (!list) {
+		if (legs.size > 6) legs.clear();
 		const seed = seedOf(ride.id);
-		const full = 0.45 + 0.45 * chance(seed, 99);
-		list = ride.cabins.map((cabin, k) => fill(cabin, seed * 8 + k, full));
-		known.set(ride, list);
+		const full = 0.5 + 0.32 * chance(seed, 99);
+		list = ride.cabins.map((cabin, k) => fill(placesIn(cabin), seed * 8 + k, full, leg));
+		legs.set(leg, list);
 	}
 	return list[body] ?? NOBODY;
 }
 
-export const taken = (ride: Ride, body: number, seat: number): boolean =>
+/** The leg of a ride that is under way, as whoever draws its people says. */
+const now = new Map<string, number>();
+export const onLeg = (id: string, leg: number): void => void now.set(id, leg);
+
+/** The people in one body of a ride as it goes now. */
+export const fellowsOf = (ride: Whose, body: number): readonly Fellow[] =>
+	placed(ride, body, now.get(ride.id) ?? 0).filter((f) => f !== null && !f.drives) as Fellow[];
+
+export const taken = (ride: Whose, body: number, seat: number): boolean =>
 	fellowsOf(ride, body).some((f) => f.seat === seat);
 
 /** Keeps somebody who walks through the car at arm's length from those who stand. */

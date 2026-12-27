@@ -54,9 +54,11 @@ export async function openStage(width: number, { lake = true, unseen = [] }: Nee
 			console.error('page:', m.text())
 	);
 	tab.on('pageerror', (e) => console.error('page:', e.message));
-	await tab.goto(server.url.href);
+	// PEOPLE=measured or grown: which body the people of this film have (people/measured/switch.ts).
+	const { PEOPLE } = process.env;
+	await tab.goto(server.url.href + (PEOPLE ? `?people=${PEOPLE}` : ''));
 	await tab.waitForFunction(() => 'stage' in globalThis);
-	const names = ['terrain', 'ground', 'buildings', 'props', 'streets', 'water'];
+	const names = ['terrain', 'ground', 'buildings', 'props', 'streets', 'lines', 'water'];
 	if (lake) names.push('lake');
 	const files = {
 		...Object.fromEntries(names.map((f) => [f, `/assets/${f}.bin`])),

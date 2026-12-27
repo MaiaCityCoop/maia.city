@@ -24,6 +24,8 @@ const rear: Spot = { x: 0, y: 0, z: 0, dx: 0, dz: 0 };
 /** A place `s` metres along a vehicle's path; behind its start the paths driven before go on. */
 function trail(plan: Plan, now: State, i: number, s: number, out: Spot): Spot {
 	const path = now.path[i]!;
+	// A bus has its whole way in one piece.
+	if (path >= plan.rails) return plan.paths.at(path, s, out);
 	if (s > plan.paths.length[path]!) {
 		const then = path < plan.lanes ? now.next[i]! : plan.net.links[path - plan.lanes]!.b;
 		if (then !== -1 && (path >= plan.lanes || now.granted[i]))

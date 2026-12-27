@@ -1,10 +1,10 @@
 // The Asamkirche, 1733-1746: the house church of two brothers, ten metres of street front in
 // Sendlinger Strasse. Its doorway grows out of rough rock, with St. John Nepomuk above.
-import type { Clay, V2, V3 } from '../kit/clay';
+import type { Clay, V2 } from '../kit/clay';
 import { entablature, pilaster, urn } from '../kit/classic';
-import { type Opening, shaped, surround, wall } from '../kit/openings';
+import { type Opening, shaped, sheet, surround, wall } from '../kit/openings';
 import { column, figure, finial, lump } from '../kit/ornament';
-import { cornice, gable, moulding, outward, polygon, prism } from '../kit/shapes';
+import { cornice, gable, lid, moulding, outward, polygon, prism } from '../kit/shapes';
 import { LEAD, OAK, skin } from '../kit/skins';
 import type { Model } from './model';
 
@@ -57,7 +57,8 @@ function front(c: Clay, w: number): void {
 		frame: TRIM,
 		deep: 0.5
 	});
-	c.flat(edge.map(([x, y]): V3 => [x, y, -0.9]).reverse(), WALL);
+	const behind = edge.map(([x, y]): V2 => [w - x, y]).reverse();
+	c.at(w, 0, -0.9, Math.PI, () => sheet(c, behind, [], WALL));
 	for (let i = 1; i + 1 < edge.length; i++) {
 		const [a, b] = [edge[i]!, edge[i + 1]!];
 		c.flat(
@@ -123,6 +124,7 @@ export const asamkirche: Model = {
 				c.along(p, q, 0, (w) => wall(c, [0, -1.5, w, 15.6], [], WALL));
 			});
 			moulding(c, ring, 15.1, cornice(0.3, 0.5), TRIM);
+			lid(c, ring, 15.6, TILES);
 		});
 		c.along([-438.9, 257.9], [-430.5, 252.7], y, (w) => {
 			front(c, w);

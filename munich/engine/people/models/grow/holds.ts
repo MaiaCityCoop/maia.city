@@ -8,7 +8,7 @@ import { soft } from './field';
 const shoulder = ([x, y]: V3): number =>
 	soft(-0.075, 0.045, (Math.abs(x) - 0.165) * 0.8 + (1.42 - y) * 0.45);
 
-/** Chest above the waist, hips below it, and over the lap whatever the leg does. */
+/** Chest above the waist, hips below it, and over the lap what the trousers under it do. */
 export function trunkHold(p: V3): Hold {
 	const [x, y] = p;
 	if (y > 1.3) {
@@ -16,13 +16,35 @@ export function trunkHold(p: V3): Hold {
 		return [B.chest, x < 0 ? B.upperL : B.upperR, share];
 	}
 	if (y > 0.97) return [B.hips, B.chest, soft(0.98, 1.2, y)];
-	const side = x < 0 ? B.thighL : B.thighR;
-	return [B.hips, side, 0.94 * soft(0.95, 0.72, y) * soft(0.0, 0.07, Math.abs(x))];
+	const [hips, thigh, share] = seatHold(p);
+	// Over the hips a shirt goes along with the trousers, or they come through it in a step; before
+	// the belly it hangs, and its hem swings in one line instead of splitting in the middle.
+	const side = 0.55 + 0.45 * soft(0.07, 0.13, Math.abs(x));
+	return [hips, thigh, share * soft(0.985, 0.92, y) * side * soft(0, 0.1, Math.abs(x))];
+}
+
+/**
+ * A skirt spans both legs: every point goes along with the nearer thigh and a little with the
+ * other, the more the lower it hangs, so that no cleft opens between them.
+ */
+export function skirtHold(p: V3): Hold {
+	const [x, y] = p;
+	if (y > 0.97) return trunkHold(p);
+	if (y > 0.78) {
+		// From the hips down it goes along more and more, or the knee would come through in a step.
+		const [hips, thigh, share] = seatHold(p);
+		const own = share * soft(0.985, 0.92, y) * (1 - 0.38 * soft(0.79, 0.93, y));
+		// The middle comes along too, or the front edge would jump where both thighs take over.
+		return [hips, thigh, Math.max(own, 0.7 * soft(0.95, 0.79, y))];
+	}
+	const wide = 0.075 + 0.11 * soft(0.78, 0.35, y);
+	return [B.thighL, B.thighR, soft(-wide, wide, x)];
 }
 
 /** The seat of trousers goes along with the legs as far as the trouser legs do. */
 export function seatHold([x, y]: V3): Hold {
-	const share = (1 - 0.5 * soft(0.8, 0.95, y)) * soft(1.04, 0.95, y) * soft(0.0, 0.05, Math.abs(x));
+	const share =
+		(1 - 0.72 * soft(0.78, 0.95, y)) * soft(1.04, 0.95, y) * soft(0.0, 0.055, Math.abs(x));
 	return [B.hips, x < 0 ? B.thighL : B.thighR, share];
 }
 
@@ -42,8 +64,17 @@ export function legHold([x, y]: V3): Hold {
 	return [shin, foot, 0.55 * soft(0.12, 0.03, y)];
 }
 
+/** The hem of a trouser leg hangs from the shin; the shoe under it only nudges it. */
+export function trouserHold(p: V3): Hold {
+	const [bone, other, share] = legHold(p);
+	return p[1] > 0.3 ? [bone, other, share] : [bone, other, share * 0.4];
+}
+
 /** Neck and head: the nape bends over a few centimetres. */
 export function headHold(p: V3): Hold {
-	if (p[1] < 1.44) return trunkHold(p);
-	return [B.chest, B.head, soft(1.45, 1.535, p[1])];
+	const [x, y, z] = p;
+	if (y < 1.44) return trunkHold(p);
+	// What slopes down to the shoulders stays with them when the head turns.
+	const slope = soft(0.06, 0.084, Math.hypot(x, z - 0.014)) * soft(1.565, 1.525, y);
+	return [B.chest, B.head, soft(1.465, 1.56, y) * (1 - slope)];
 }

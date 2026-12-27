@@ -1,14 +1,17 @@
-// Unpacks and squeezes the photographs beside the main thread. The worker is written from the text
+// Unpacks and squeezes the grown surfaces beside the main thread. The worker is written from the text
 // of the functions, because the city also ships as one single script that has no second file to
 // load one from. Where no worker may run, the same work is done here, in small bites.
+import { eac, etc } from './etc';
 import { block1, block4, halve, squeeze, type Level, type Squeezed } from './squeeze';
 
 export type Order = {
 	/** Colour, lean to the right, lean up, roughness and depth of every material, as files. */
 	files: Uint8Array[][];
 	side: number;
-	blocks: boolean;
+	kind: Kind;
 };
+/** The blocks of desktop cards, those of phones, or plain pixels at half the size for the rest. */
+export type Kind = 'blocks' | 'small' | 'plain';
 type Send = (layer: number, done: Squeezed) => void;
 
 /** Reads one material's picture files into two times four bytes per pixel. */
@@ -34,13 +37,15 @@ async function decode(files: Uint8Array[], side: number): Promise<Level> {
 	return { side, photo, lean };
 }
 
-const tools = { halve, block1, block4, squeeze, decode };
+const tools = { halve, block1, block4, etc, eac, squeeze, decode };
 type Tools = typeof tools;
 
 async function work(order: Order, tools: Tools, send: Send): Promise<void> {
+	// Both kinds of blocks hold the same things in the same places.
+	const own = order.kind === 'small' ? { ...tools, block1: tools.etc, block4: tools.eac } : tools;
 	for (let i = 0; i < order.files.length; i++) {
 		const full = await tools.decode(order.files[i]!, order.side);
-		if (order.blocks) send(i, tools.squeeze(full, tools));
+		if (order.kind !== 'plain') send(i, tools.squeeze(full, own));
 		else {
 			const half = tools.halve(full);
 			send(i, { photo: [half.photo], relief: [half.lean], depth: [] });

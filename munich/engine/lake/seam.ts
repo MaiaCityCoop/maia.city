@@ -1,9 +1,11 @@
 // Where the lake's own land meets the city's. Inside the lake's box its ground is the truth; for a
 // few dozen metres around it the city's land bends to meet it, so nobody can see or trip over a
 // step. Everything that stands in the city asks the bent height, houses and trees included.
+import { cleared } from '../../city/clear';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
-import { BOX, groundAt } from './place';
+import { bare, type GreenAt } from '../meadow/contract';
+import { BOX, groundAt, type LakeTree, TREES } from './place';
 
 /** Metres over which the city's land gives in. */
 const BEND = 90;
@@ -39,26 +41,16 @@ bool atLake(vec2 at) {
 }
 `;
 
+/** The lake's trees that the city shows. Beyond the box the city has its own, and the lake's would
+ * hang metres over its ground, for there the lake only guesses the land. */
+export const treesHere = (): LakeTree[] => TREES.filter(({ x, z }) => inLake(x, z));
+
 /** The city's mapped plants without those at the lake, which brings its own. */
-export function plantsElsewhere(arrays: Arrays): Arrays {
-	const { at, trees, bushAt, bushes } = arrays as Record<string, Int32Array | Uint8Array>;
-	const keep = (from: ArrayLike<number>, wide: number, first: number) =>
-		Array.from({ length: from.length / wide }, (_, i) => i).filter(
-			(i) => !inLake(from[i * wide + first]! / 100, from[i * wide + first + 1]! / 100)
-		);
-	const pick = <T extends Int32Array | Uint8Array>(from: T, wide: number, rows: number[]): T => {
-		const out = new (from.constructor as new (n: number) => T)(rows.length * wide);
-		rows.forEach((row, i) => {
-			for (let k = 0; k < wide; k++) out[i * wide + k] = from[row * wide + k]!;
-		});
-		return out;
-	};
-	const [standing, low] = [keep(at!, 3, 1), keep(bushAt!, 2, 0)];
-	return {
-		...arrays,
-		at: pick(at!, 3, standing),
-		trees: pick(trees!, 3, standing),
-		bushAt: pick(bushAt!, 2, low),
-		bushes: pick(bushes!, 3, low)
-	} as Arrays;
-}
+export const plantsElsewhere = (arrays: Arrays): Arrays => cleared(arrays, inLake);
+
+/** The lake's map ends at its box and repeats its rim for ever: whoever asks beyond it would hear
+ * of a meadow under every street of the city. */
+export const lakeOnly =
+	(green: GreenAt): GreenAt =>
+	(x, z, out) =>
+		inLake(x, z) ? green(x, z, out) : bare(out);

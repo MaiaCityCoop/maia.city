@@ -1,24 +1,15 @@
 // Everything that stands still and lets nobody through: houses as upright prisms, the masonry over
 // an archway, tree trunks and lamp posts. Two questions only: push a standing body out, push a
 // ball out. Both are asked many times a frame and make no garbage.
-import type { Outline, Ring } from '../../city/outlines';
+import type { Ring } from '../../city/outlines';
+import { type Block, type Body, isPost, type Post } from '../body';
 import { Grid } from './grid';
+
+export type { Block, Post };
 
 /** The way out of whatever is touched: a direction, and how deep the body is in it. */
 export type Touch = { nx: number; ny: number; nz: number; depth: number };
 export const newTouch = (): Touch => ({ nx: 0, ny: 0, nz: 0, depth: 0 });
-
-/** Something round that stands upright, from the ground at `y` to `y + tall`. */
-export type Post = { x: number; y: number; z: number; r: number; tall: number };
-/** A house or a part of one, between two absolute heights. Courtyards are holes in it. */
-export type Block = { rings: Ring[]; low: number; high: number };
-
-export const blockOf = (o: Outline & { holes?: Ring[] }): Block => ({
-	rings: [o.ring, ...(o.holes ?? [])],
-	// A house that stands on the ground also closes what is under it, as cellars do.
-	low: o.bottom > 0 ? o.base + o.bottom : o.base - 3,
-	high: o.base + o.top
-});
 
 /**
  * The edges of a ring that are walls. Where a passage cuts a house in two, its outline stays one
@@ -49,24 +40,31 @@ export class Solids {
 	private readonly low: Float32Array;
 	private readonly high: Float32Array;
 	private readonly posts: Float32Array;
+	/** Metres within a block's walls from which on it stops whoever stands there. */
+	readonly loose: Float32Array;
+	/** 1 for what is not there now: a cafe's tables in winter. Blocks first, then posts. */
+	readonly gone: Uint8Array;
 
 	constructor(blocks: readonly Block[], posts: readonly Post[] = []) {
 		const n = blocks.length;
 		const boxes = new Float32Array((n + posts.length) * 4);
+		this.gone = new Uint8Array(n + posts.length);
 		const edges: number[] = [];
 		this.blocks = n;
+		this.loose = new Float32Array(n);
 		this.from = new Int32Array(n + 1);
 		this.low = Float32Array.from(blocks, (b) => b.low);
 		this.high = Float32Array.from(blocks, (b) => b.high);
-		blocks.forEach(({ rings }, i) => {
+		blocks.forEach(({ rings, walls }, i) => {
 			let [minX, minZ, maxX, maxZ] = [Infinity, Infinity, -Infinity, -Infinity];
 			for (const ring of rings) {
 				for (const [x, z] of ring) {
 					[minX, minZ] = [Math.min(minX, x), Math.min(minZ, z)];
 					[maxX, maxZ] = [Math.max(maxX, x), Math.max(maxZ, z)];
 				}
-				edges.push(...wallsOf(ring));
+				if (!walls) edges.push(...wallsOf(ring));
 			}
+			if (walls) edges.push(...walls);
 			boxes.set([minX, minZ, maxX, maxZ], i * 4);
 			this.from[i + 1] = edges.length / 4;
 		});
@@ -110,10 +108,11 @@ export class Solids {
 	/** The deepest thing a standing round body between two heights is in; false when it is free. */
 	stands(x: number, z: number, r: number, low: number, high: number, out: Touch): boolean {
 		out.depth = 0;
-		const { grid, posts, blocks } = this;
+		const { grid, posts, blocks, gone } = this;
 		const n = grid.near(x, z, r);
 		for (let k = 0; k < n; k++) {
 			const i = grid.found[k]!;
+			if (gone[i]) continue;
 			if (i >= blocks) {
 				const p = (i - blocks) * 5;
 				if (posts[p + 3]! >= high || posts[p + 4]! <= low) continue;
@@ -123,7 +122,7 @@ export class Solids {
 				continue;
 			}
 			if (this.low[i]! >= high || this.high[i]! <= low) continue;
-			if (this.wallOf(i, x, z, r)) take(out, r - wall.d, wall.nx, 0, wall.nz);
+			if (this.wallOf(i, x, z, r)) take(out, r - wall.d - this.loose[i]!, wall.nx, 0, wall.nz);
 		}
 		return out.depth > 0;
 	}
@@ -131,10 +130,11 @@ export class Solids {
 	/** The deepest thing a ball is in, roofs and the undersides of arches included. */
 	holds(x: number, y: number, z: number, r: number, out: Touch): boolean {
 		out.depth = 0;
-		const { grid, posts, blocks } = this;
+		const { grid, posts, blocks, gone } = this;
 		const n = grid.near(x, z, r);
 		for (let k = 0; k < n; k++) {
 			const i = grid.found[k]!;
+			if (gone[i]) continue;
 			if (i >= blocks) {
 				const p = (i - blocks) * 5;
 				const [dx, dz] = [x - posts[p]!, z - posts[p + 1]!];
@@ -192,3 +192,7 @@ function cap(
 	} else if (h > v) take(out, r - h, nx, 0, nz);
 	else take(out, r - v, 0, end, 0);
 }
+
+/** Bodies of any shape as one lot, blocks before posts as `gone` counts them. */
+export const solidsOf = (all: readonly Body[]): Solids =>
+	new Solids(all.filter((b) => !isPost(b)) as Block[], all.filter(isPost) as Post[]);

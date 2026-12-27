@@ -9,13 +9,13 @@ import type { Arrays } from '../../city/pack';
 import type { Part } from '../part';
 import type { Pass } from '../render/pipeline';
 import { answers } from './answer';
-import type { WaterMeta } from './file';
+import { forgetSteps, type WaterMeta } from './file';
 import { holes } from './holes';
 import { feed, uniformsOf, type WaterUniforms, waterMaterial } from './material';
 import { WaterMirror } from './mirror';
 import { Patches } from './patches';
 import { Sheet } from './sheet';
-import { propsOn, Stones } from './stones';
+import { Stones } from './stones';
 import { answer, type WaterAt } from './surface';
 import { calm, tideAt } from './tide';
 import { wakes } from './wakes';
@@ -61,7 +61,9 @@ export function buildWater({ scene, height, pass, baked, guests = [] }: WaterKit
 	const material = waterMaterial(uniforms);
 	const patches = new Patches(sheet, sheet.bases, material);
 	const walls: Mesh = buildWalls(sheet, drawn);
-	const stones = new Stones(propsOn(sheet).filter((p) => drawn(p.x, p.z)));
+	const stones = new Stones(sheet, drawn);
+	forgetSteps(arrays);
+	sheet.rest();
 	const mirror = new WaterMirror(scene, uniforms);
 	const object = new Group();
 	object.name = 'water';
@@ -78,12 +80,12 @@ export function buildWater({ scene, height, pass, baked, guests = [] }: WaterKit
 		object,
 		sheet,
 		uniforms,
-		update({ air, time, camera, look }) {
+		update({ air, time, camera, look, quality }) {
 			tideAt(tide, air, time);
 			wakes.update(time, look.x, look.z);
 			feed(uniforms, tide, wakes, air);
 			patches.update(camera);
-			stones.update(camera.position);
+			stones.update({ camera, air, quality });
 			mirror.asleep = !object.visible || patches.seen === 0;
 		},
 		dispose() {

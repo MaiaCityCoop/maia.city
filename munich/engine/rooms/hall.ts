@@ -16,7 +16,7 @@ import type { GROUPS, Room, RoomKit, V3 } from './contract';
 import { glow, panes, surface } from './material';
 import { RoomLight } from './mix';
 import { sheets } from './openings';
-import { drawn, type Photographs, photograph } from './pictures';
+import { drawn } from './pictures';
 import { Stand } from './stand';
 import type { LightFile } from './store';
 import { SUNS, sunShares } from './suns';
@@ -42,7 +42,6 @@ export class Hall {
 	readonly outside = newOutside();
 	readonly stand: Stand;
 	light?: RoomLight;
-	photographs: Photographs | null = null;
 	/** Where its reflections were taken from. */
 	readonly mirror: V3;
 	/** The open doors, shown while the city behind them is not drawn. */
@@ -115,7 +114,6 @@ export class Hall {
 				object.add(mesh);
 				return mesh;
 			},
-			picture: (file, { colour = true } = {}) => keep(photograph(this.photographs, file, colour)),
 			draw: (width, height, at) =>
 				keep(this.baking ? new DataTexture(new Uint8Array(4), 1, 1) : drawn(width, height, at))
 		};

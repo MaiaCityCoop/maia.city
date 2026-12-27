@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { Walls, within, type Outline } from '../city/outlines';
 import { nearby } from '../engine/landmarks/detail';
+import { FAMOUS } from '../engine/landmarks/famous';
 import { Clay } from '../engine/landmarks/kit/clay';
 import type { Way } from '../engine/landmarks/kit/fort';
 import { MODELS } from '../engine/landmarks/models';
@@ -89,7 +90,16 @@ const TIPS: [name: string, metres: number, x: number, z: number, r: number][] = 
 	['Altes Rathaus', 56, 101.7, 80.5, 6],
 	['Mariensäule', 11.6, 3.4, 22.6, 2],
 	['Isartor', 38, 457.6, 240, 6],
-	['Staatskanzlei', 52, 536.5, -548, 9]
+	['Staatskanzlei', 52, 536.5, -548, 9],
+	...FAMOUS.flatMap(({ patch, tips = [] }) =>
+		tips.map((t): [string, number, number, number, number] => [
+			patch.name,
+			t.metres,
+			t.x,
+			t.z,
+			t.within
+		])
+	)
 ];
 
 /** What stops a walker on a way through a gate: a wall on the map, or stone in the model. */
@@ -147,6 +157,19 @@ test('landmarks: every model stands on its outline on the map, within four metre
 	}
 	expect(wrong).toEqual([]);
 }, 30_000);
+
+test('landmarks: whoever comes to any part of one meets its walls, for they are cut from its middle', () => {
+	// Bodies are cut within a landmark's reach and 24 metres more (engine/mould). A part that lies
+	// further out is a house one walks through, as the one beside the university was.
+	const out = MODELS.flatMap(({ name, at: [x, z], reach }) => {
+		const { array } = near.get(name)!.attributes.position!;
+		let far = 0;
+		for (let i = 0; i < array.length; i += 3)
+			far = Math.max(far, Math.hypot(array[i]! - x, array[i + 2]! - z));
+		return far < reach + 20 ? [] : [`${name}: ${far.toFixed(0)} m from its middle, not ${reach}`];
+	});
+	expect(out).toEqual([]);
+});
 
 test('landmarks: one can walk through the gates: nothing hangs in the way and no wall stops one', () => {
 	const wrong: string[] = [];

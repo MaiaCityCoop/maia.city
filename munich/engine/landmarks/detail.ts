@@ -6,9 +6,9 @@ import type { Model } from './models/model';
 /** Metres from a building's edge within which its small parts are drawn. */
 const NEAR: Record<Quality, number> = { low: 60, medium: 110, high: 170 };
 
-/** How high one stands counts for less, because towers reach up to meet the eye. */
-export const nearby = (
-	at: Vector3,
-	{ at: [x, z], reach, near = Infinity }: Model,
-	quality: Quality
-): boolean => Math.hypot(at.x - x, at.y * 0.6, at.z - z) - reach < Math.min(NEAR[quality], near);
+/** Metres to its edge. How high one stands counts for less: towers reach up to meet the eye. */
+export const toEdge = (eye: Vector3, { at: [x, z], reach }: Model): number =>
+	Math.hypot(eye.x - x, eye.y * 0.6, eye.z - z) - reach;
+
+export const nearby = (eye: Vector3, model: Model, quality: Quality): boolean =>
+	toEdge(eye, model) < Math.min(NEAR[quality], model.near ?? Infinity);

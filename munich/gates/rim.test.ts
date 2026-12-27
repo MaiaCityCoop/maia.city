@@ -2,6 +2,7 @@
 // that has been built in full, even where such a place lies on the map's rim or beyond it.
 import { expect, test } from 'bun:test';
 import { BOX } from '../engine/lake/place';
+import { WORLD } from '../city/geo';
 import { LAND_GLSL, rimAt } from '../engine/sky/land.glsl';
 
 test('no open country is painted over the lake and its beer garden', () => {
@@ -16,10 +17,15 @@ test('no open country is painted over the lake and its beer garden', () => {
 		expect(rimAt(x, z)).toBe(0);
 });
 
+test('nor over the stadium of Giesing and the streets around it', () => {
+	for (const x of [-420, -240, -82, 20, 160, 300])
+		for (const z of [2700, 2860, 2947, 3020, 3090]) expect([x, z, rimAt(x, z)]).toEqual([x, z, 0]);
+});
+
 test('the map still fades out everywhere else', () => {
 	expect(rimAt(0, 0)).toBe(0);
 	expect(rimAt(-2800, 0)).toBe(1);
-	expect(rimAt(0, 2300)).toBe(1);
+	expect(rimAt(0, WORLD.maxZ - 10)).toBe(1);
 	expect(rimAt(-1500, -2550)).toBe(1);
 	// The country comes back softly behind the lake, without an edge one could see.
 	const out = [0, 60, 120, 180, 400].map((d) => rimAt(BOX.maxX + d, BOX.minZ - 200));

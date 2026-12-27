@@ -8,10 +8,12 @@ import { PER_THING } from '../../people/thing-glsl';
 import type { Things } from '../../people/things';
 import type { Frame } from '../../part';
 import type { LakeKit } from '../parts';
+import { canopies } from './cover';
 import { floorAt } from './floor';
 import { type Item, Lot } from './lots';
 import { Mould, type V3 } from './mould';
 import { place, SETS } from './plan';
+import { HUTS } from './site';
 import { lamplit, painted } from './skins';
 import { GARDEN_TREES } from './trees';
 
@@ -177,10 +179,25 @@ function bulb(): Mould {
 	);
 }
 
+type Lamp = { kind: string; x: number; y: number; z: number; heading: number; extra: number };
+
+/** Tubes behind the lintels of the stalls, one for every three metres of counter: they light who
+ * waits there. And a small lamp under every second umbrella. Neither is seen itself. */
+function hidden(): Lamp[] {
+	const out: Lamp[] = [];
+	const add = (x: number, z: number, high: number, extra: number) =>
+		out.push({ kind: 'hung', x, y: floorAt(x, z) + high + 0.7, z, heading: 0, extra });
+	for (const { x, z, wide, deep } of HUTS) {
+		for (let u = -wide / 2 + 1.5; u < wide / 2; u += 3) add(x + u, z + deep / 2 + 0.5, 2, 0.05);
+		for (let u = -deep / 2 + 1.5; u < deep / 2; u += 3) add(x - wide / 2 - 0.5, z + u, 2, 0.05);
+	}
+	canopies().forEach(({ x, z }, i) => i % 2 || add(x, z, 2.1, 0.15));
+	return out;
+}
+
 /** Lamps in the shape the city's light step reads: a kind, a place, and the hour they come on. */
-function asThings(): Things {
-	const list: { kind: string; x: number; y: number; z: number; heading: number; extra: number }[] =
-		[];
+function asThings(more: readonly Lamp[] = []): Things {
+	const list: Lamp[] = [];
 	for (const { x, y, z } of LANTERNS)
 		list.push({
 			kind: 'candelabra',
@@ -194,9 +211,23 @@ function asThings(): Things {
 		const [x, y, z] = hang(line, 0.5);
 		list.push({ kind: 'hung', x, y: y + 0.6, z, heading: 0, extra: 0.2 });
 	}
+	list.push(...more);
 	const rows = new Float32Array(list.length * PER_THING * 4);
 	list.forEach((l, i) => rows.set([l.x, l.y, l.z, l.heading], i * PER_THING * 4));
 	return { list, rows } as unknown as Things;
+}
+
+/** The city's lamps stand ten metres up; these hang low over the tables and need far less. */
+function dimmed(light: LampLight): LampLight {
+	const { geometry } = (light as unknown as { mesh: Mesh }).mesh;
+	const [at, how] = [geometry.getAttribute('at'), geometry.getAttribute('how')];
+	for (let i = 0; i < how.count; i++) {
+		const [strong, far] =
+			i < LANTERNS.length ? [19, 13] : i < LANTERNS.length + STRINGS.length ? [11, 10] : [7, 6.5];
+		how.setX(i, strong);
+		at.setW(i, far);
+	}
+	return light;
 }
 
 export class Lights {
@@ -214,9 +245,9 @@ export class Lights {
 			new Lot(items, [{ shape: bulb().geometry(), until: 140 }], lamplit(16), { cast: false })
 		];
 		const lines = new Mesh(cable.geometry(), metal);
-		const things = asThings();
-		this.halo = halos(things);
-		kit.pass(new LampLight(things, () => this.object.visible && this.object.parent !== null));
+		this.halo = halos(asThings());
+		const on = () => this.object.visible && this.object.parent !== null;
+		kit.pass(dimmed(new LampLight(asThings(hidden()), on)));
 		for (const lot of this.lots) this.object.add(...lot.meshes);
 		this.object.add(lines, this.halo);
 	}

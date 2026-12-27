@@ -18,40 +18,56 @@ import type { Layer, Mix, World } from '../film/types';
 import type { Lamp, Picture } from '../versions/version';
 import { airFor, easeAir } from './air';
 import type { Pose } from '../film/path';
-import { buildBlocks } from './facades/blocks';
-import { buildGround } from './ground';
+import { apart } from './eisbach/seam';
+import { dugOut } from './guest/swim/bed';
+import { hackerLand } from './hacker/seam';
+import { stuffOf } from './isar/north/furniture';
+import { openWalk, walkOf } from './isar/north/opened';
 import { lakePart } from './lake';
-import { lakeAt, TREES } from './lake/place';
-import { inLake, plantsElsewhere, seam, seamed } from './lake/seam';
-import { atLake, replaced } from './landmarks/replaced';
+import { BOX, lakeAt } from './lake/place';
+import { inLake, seam, treesHere } from './lake/seam';
 import { Light } from './sky/light';
-import { buildMeadow } from './meadow';
-import { bare, type GreenAt } from './meadow/contract';
+import type { Meadow } from './meadow';
 import type { Shade } from './meadow/city';
-import { wideGreen } from './meadow/wide';
 import { Mixer, wanted } from './mixer';
-import { type Baked, type Kit, PARTS } from './parts';
+import { fetchMap, landOf, layGround, type MapFiles, plainHouses, shadesOf } from './opening';
+import { inTurn, type Kit, type Listed, outOfSight, PARTS, type Place } from './parts';
+import { Arrival } from './render/arrival';
+import { lighten } from './render/carry';
+import { settle } from './render/once';
 import { Pipeline } from './render/pipeline';
+import { Still } from './render/still';
 import { Rooms } from './rooms';
 import { type Addresses, beside, Shelf } from './rooms/shelf';
 import { OpenWalls } from './rooms/walls';
-import type { Air, Frame, Part, Quality } from './part';
+import { type Air, type Frame, type Part, type Quality, tell } from './part';
 import { DAY, sunAt } from './sun';
 import { share } from './surface';
+import { Under } from './under';
+import { readWays } from './under/data';
 import { buildWater } from './water';
 
-export type Files = Record<'terrain' | keyof Baked, string> & {
-	/** Rivers and streams, and the Kleinhesseloher See; the city stands without them too. */
-	water?: string;
+export type Files = MapFiles & {
+	terrain: string;
+	/** The Kleinhesseloher See; the city stands without it too, and without rivers and streams. */
 	lake?: string;
 	/** Addresses of the kept versions' map data, by name. */
 	kept?: Record<string, string>;
 	/** Addresses of the rooms' files; each is fetched when one comes near its door. */
 	rooms?: Addresses;
+	/** The stations under the ring and, by the name of each floor, the files of their light. */
+	under?: string;
+	stations?: Addresses;
 	/** Layers nobody will look at in this city; their parts are not even built. */
 	unseen?: readonly Layer[];
+	/** For a machine with little memory: the same city out of smaller pictures (render/carry.ts). */
+	light?: boolean;
 };
 export type Stats = { calls: number; triangles: number; geometries: number; textures: number };
+type Tell = (part: string) => void;
+
+/** Lets the browser draw once, so that a line saying what is being built can be read. */
+const breath = () => new Promise<void>((done) => setTimeout(done));
 
 export class City {
 	readonly scene = new Scene();
@@ -59,14 +75,19 @@ export class City {
 	readonly renderer: WebGLRenderer;
 	readonly light: Light;
 	readonly pipeline: Pipeline;
+	/** Shows new parts to somebody who is looking on already, each when it is ready. */
+	readonly arrival: Arrival;
 	/** The ground, or the floor of an open room for whoever is no higher than `over` its vault. */
 	height: (x: number, z: number, over?: number) => number = () => 0;
 	walls?: Walls;
 	quality: Quality = 'high';
+	/** What the parts were built from: whoever moves through the city finds its map here. */
+	kit?: Kit;
 	air: Air = airFor('summer', 'clear', 12, sunAt(DAY.summer, 12));
 	private parts: Part[] = [];
 	private mixer?: Mixer;
 	private rooms?: Rooms;
+	private under?: Under;
 	private layers: readonly Layer[] = [];
 	private mix: Mix = {};
 	private own: Object3D[] = [];
@@ -75,13 +96,18 @@ export class City {
 	private shape: [number, number, number] = [4, 4, 1];
 	private look = new Vector3();
 	private crowns: Shade[] = [];
+	private meadow?: Meadow;
+	/** Kept when the whole city stands, and parts that are built but not to be seen yet. */
+	private whole?: Promise<void>;
+	private coming: Promise<void>[] = [];
+	/** Parts that stand in one place, and whether the eye is too far away for them right now. */
+	private homes = new Map<Object3D, { at: Place; far: boolean }>();
 
 	constructor(canvas: HTMLCanvasElement) {
 		this.renderer = new WebGLRenderer({
 			canvas,
 			antialias: false,
-			powerPreference: 'high-performance',
-			logarithmicDepthBuffer: false
+			powerPreference: 'high-performance'
 		});
 		this.renderer.shadowMap.enabled = true;
 		this.renderer.shadowMap.type = PCFShadowMap;
@@ -90,89 +116,119 @@ export class City {
 		this.scene.background = new Color(0x9fb4c8);
 		this.light = new Light(this.scene);
 		this.own = [...this.scene.children];
+		new Still(this.scene);
 		this.pipeline = new Pipeline(this.renderer, this.scene, this.camera);
+		this.arrival = new Arrival(this.pipeline.ahead);
 		this.lamp = this.light;
 		this.picture = this.pipeline;
 	}
 
-	async open(files: Files, progress: (part: string) => void = () => {}): Promise<void> {
+	/**
+	 * Builds the city; it stands when the promise is kept. Whoever wants to see it grow gives `seen`:
+	 * it is called as soon as there is a sky, draws a frame and goes on drawing. Ground and skyline
+	 * come into that picture first, then what is near the eye, then the rest.
+	 */
+	open(files: Files, progress: Tell = () => {}, seen?: () => void): Promise<void> {
+		lighten(!!files.light);
+		this.whole = this.build(files, progress, seen).finally(() => this.arrival.end());
+		return this.whole;
+	}
+
+	private async build(files: Files, progress: Tell, seen?: () => void): Promise<void> {
+		const { scene, camera, renderer, arrival } = this;
+		const asked = fetchMap(files, !!files.lake);
+		// Whoever waits for the map below hears of a failure; until then nobody has to.
+		asked.catch(() => {});
 		progress('terrain');
 		const terrain = await load<HeightMeta>(files.terrain);
 		const plain = heightField(terrain.meta, terrain.arrays.cm as Int16Array);
-		this.height = files.lake ? seamed(plain) : plain;
-		const { scene, camera, renderer } = this;
+		const height = landOf(plain, !!files.lake);
+		this.height = hackerLand(height);
 		const stage = { scene, camera, renderer, height: () => this.height };
 		this.mixer = new Mixer(stage, files.kept ?? {}, this.own);
+		// The sky asks for nothing of the map; everybody else is built when the map is here.
+		const kit = { height, scene, renderer, pass: (p) => this.pipeline.join(p) } as Kit;
+		const parts = PARTS.filter(({ layer }) => !files.unseen?.includes(layer));
+		const skies: Part[] = [];
+		for (const it of parts)
+			if (it.layer === 'weather') skies.push(await this.make(it, kit, progress));
+		if (seen) {
+			arrival.begin();
+			seen();
+		}
+		// Rain and snow hang in the sky already, unseen until the weather turns.
+		for (const { object } of skies) this.coming.push(arrival.ready(object));
+		const steps = seen && this.pipeline.ready();
 		progress('streets and squares');
-		const names = ['ground', 'buildings', 'props', 'streets'] as const;
-		const loaded = await Promise.all(names.map((n) => load(files[n])));
-		const baked = Object.fromEntries(names.map((n, i) => [n, loaded[i]])) as Baked;
-		if (files.lake) baked.props.arrays = plantsElsewhere(baked.props.arrays);
+		const baked = await asked;
 		const outlines = readOutlines(baked.buildings.arrays);
 		this.walls = new Walls(outlines);
-		this.grow(baked);
+		this.kit = Object.assign(kit, { baked, walls: this.walls, modules: files.modules });
+		this.crowns = shadesOf(baked);
+		await arrival.turn(() => openWalk(height, baked, outlines, this.crowns));
+		await arrival.turn(() => stuffOf(walkOf(height)!, baked)); // Solid before anybody comes near.
+		const { map, meadow } = await arrival.turn(() => layGround(baked, height, this.crowns));
+		this.meadow = meadow;
+		const ground = [this.add('map', map), this.join(meadow)];
 		progress('houses');
-		const gone = replaced(outlines);
-		// One list for all who draw houses: the faces of the houses ask replaced() again.
-		if (files.lake) for (const i of atLake(outlines)) gone.add(i);
-		this.add(
-			'blocks',
-			buildBlocks(baked.buildings.arrays, (i) => gone.has(i))
-		);
-		const kit: Kit = {
-			baked,
-			height: this.height,
-			walls: this.walls,
-			scene: this.scene,
-			renderer: this.renderer,
-			pass: (pass) => this.pipeline.join(pass)
-		};
-		for (const { name, layer, build } of PARTS) {
-			if (files.unseen?.includes(layer)) continue;
-			progress(name);
-			this.join(build(kit));
-		}
+		const houses = await arrival.turn(() => plainHouses(baked, outlines, !!files.lake, height));
+		await arrival.show([...ground, this.add('blocks', houses)]);
+		const next = parts.filter((it) => it.layer !== 'weather');
+		await this.raise(seen ? inTurn(next, camera.position) : next, kit, progress);
 		await this.flood(files, kit, progress);
-		this.pipeline.shade([...this.crowns, ...(files.lake ? TREES : [])], this.height);
-		this.crowns = [];
 		await this.furnish(files, outlines);
+		if (files.under) await this.dig(files.under, files.stations ?? {}, height);
+		await Promise.all([steps, ...this.coming]);
+		delete baked.ground.arrays.field; // It lies on the card, and every lawn has read it.
 	}
 
-	/** The ground, and the grass on it wherever the map says so. */
-	private grow({ ground, props }: Baked): void {
-		const { at, trees } = props.arrays as { at: Int32Array; trees: Uint8Array };
-		const shades = Array.from({ length: trees.length / 3 }, (_, i) => ({
-			x: at[i * 3 + 1]! / 100,
-			z: at[i * 3 + 2]! / 100,
-			tall: trees[i * 3 + 1]! / 10,
-			wide: trees[i * 3 + 2]! / 10
-		}));
-		this.crowns = shades;
-		const wide = wideGreen(ground.arrays, shades);
-		const green: GreenAt = (x, z, out) =>
-			seam.uLakeThere.value && inLake(x, z) ? bare(out) : wide(x, z, out);
-		const meadow = buildMeadow({ green, height: this.height });
-		const { object, material } = buildGround(ground.arrays, this.height);
-		meadow.onGreen(material, 'IS_GREEN ? 1.0 : 0.0');
-		this.add('map', object);
-		this.join(meadow);
+	/** Everything on the list. Faces, landmarks and bridges show together, or a tower whose plain
+	 * body rests already would be missing until its model comes. */
+	private async raise(list: readonly Listed[], kit: Kit, progress: Tell): Promise<void> {
+		const { arrival, coming } = this;
+		const stone: Part[] = [];
+		let left = list.filter(({ layer }) => layer === 'facades').length;
+		for (const it of list) {
+			const part = await this.make(it, kit, progress);
+			if (it.layer !== 'facades') coming.push(arrival.show([part]));
+			else if (stone.push(part) && !--left) coming.push(arrival.show(stone));
+		}
+	}
+
+	private async make({ name, layer, build, at }: Listed, kit: Kit, progress: Tell): Promise<Part> {
+		progress(name);
+		await breath();
+		const part = await this.arrival.turn(() => build(kit));
+		// A part with a lawn of its own gets the meadow's blades on it.
+		if ('turf' in part) this.meadow?.onGreen(part.turf as never, '1.0');
+		// Stone stays as it is; trees change their dress and people walk.
+		if (layer === 'facades') settle(part.object);
+		if (at) this.homes.set(part.object, { at, far: false });
+		return this.join(part);
 	}
 
 	/** Lets the water in: rivers and streams, and the lake with everything that lives on it. */
-	private async flood(files: Files, kit: Kit, progress: (part: string) => void): Promise<void> {
-		const { scene, renderer, height } = this;
-		const { pass } = kit;
-		if (files.water) {
+	private async flood(files: Files, kit: Kit, progress: Tell): Promise<void> {
+		const { scene, renderer, arrival, coming } = this;
+		const { height, pass, baked } = kit;
+		if (baked.water) {
 			progress('rivers');
-			const water = await load(files.water);
 			// The lake answers for its own water; to swim or row nobody has to know whose it is.
-			const guests = files.lake ? [{ holds: inLake, waterAt: lakeAt }] : [];
-			this.join(buildWater({ scene, height, pass, baked: { water }, guests }));
+			const guests = [apart, ...(files.lake ? [{ holds: inLake, waterAt: lakeAt }] : [])];
+			const site = { scene, height, pass, baked: { water: baked.water }, guests };
+			coming.push(arrival.show([this.join(await arrival.turn(() => buildWater(site)))]));
 		}
-		if (!files.lake) return;
-		progress('the lake');
-		this.join(await lakePart({ scene, renderer, height, pass, inCity: true }, files.lake));
-		seam.uLakeThere.value = 1;
+		if (files.lake) {
+			progress('the lake');
+			const lake = await lakePart({ scene, renderer, height, pass, inCity: true }, files.lake);
+			// The city's own ground makes room for the lake in the frame that shows it.
+			coming.push(arrival.show([this.join(lake)]).then(() => void (seam.uLakeThere.value = 1)));
+			const at = [(BOX.minX + BOX.maxX) / 2, (BOX.minZ + BOX.maxZ) / 2] as const;
+			this.homes.set(lake.object, { at, far: false });
+		}
+		const trees = [...this.crowns, ...(files.lake ? treesHere() : [])];
+		await arrival.turn(() => this.pipeline.shade(trees, height));
+		this.crowns = [];
 	}
 
 	/** Opens the rooms one can walk into: from now on floors and walls know them too. */
@@ -180,30 +236,55 @@ export class City {
 		const near = beside(files.terrain);
 		const shelf = new Shelf((name) => files.rooms?.[name] ?? near(name));
 		const ground = this.height;
-		const rooms = new Rooms(this.renderer, this.scene, ground, shelf);
-		this.rooms = rooms;
-		this.scene.add(rooms.object);
+		const rooms = (this.rooms = new Rooms(this.renderer, this.scene, ground, shelf));
+		rooms.ahead = async (hall) => {
+			await this.pipeline.ahead.compile(hall);
+			await this.arrival.queue.add(this.pipeline.ahead.send(hall));
+		};
+		await this.place(rooms.object);
 		this.height = (x, z, over) => rooms.floor(x, z, over) ?? ground(x, z);
 		this.walls = new OpenWalls(outlines, rooms);
 		// A tool that takes stills cannot wait for a file later, so it gets all of them now.
 		if (!files.rooms && !files.unseen?.includes('rooms')) await rooms.ready();
 	}
 
-	private add(layer: Layer, object: Object3D, update: Part['update'] = () => {}): void {
-		this.join({ layer, object, update, dispose: () => {} });
+	/** Opens the stations; the light of a floor is fetched when somebody comes near it. */
+	private async dig(under: string, light: Addresses, ground: City['height']): Promise<void> {
+		const ways = readWays((await load(under)) as never);
+		const shelf = new Shelf((name) => light[name]);
+		const dug = dugOut(ground, this.parts);
+		const stations = () => new Under(this.renderer, this.scene, ways, ground, shelf, dug);
+		this.under = await this.arrival.turn(stations);
+		this.under.ahead = this.rooms?.ahead;
+		await this.place(this.under.object);
+	}
+
+	/** Puts something into the scene that decides by itself what is seen of it. */
+	private async place(object: Object3D): Promise<void> {
+		await this.arrival.ready(object);
+		object.visible = !this.layers.length || this.layers.includes('rooms');
+		this.scene.add(object);
+	}
+
+	private add(layer: Layer, object: Object3D): Part {
+		settle(object);
+		return this.join({ layer, object, update: () => {}, dispose: () => {} });
 	}
 
 	/** Adds a part to the city; it is told about every frame from now on. */
-	join(part: Part): void {
+	join<P extends Part>(part: P): P {
 		this.parts.push(part);
+		this.arrival.hide(part.object);
 		this.scene.add(part.object);
+		return part;
 	}
 
 	/** Loads the kept versions some mixes name, and the rooms near some eyes, for a film to cut to. */
 	async prepare(mixes: Mix[], eyes: readonly Pose['eye'][] = []): Promise<void> {
-		if (!this.mixer) throw new Error('open the city first');
+		if (!this.whole) throw new Error('open the city first');
+		await this.whole;
 		await Promise.all([
-			this.mixer.prepare(mixes),
+			this.mixer!.prepare(mixes),
 			eyes.length ? this.rooms?.ready(eyes.map(([x, , z]) => [x, z] as const)) : undefined
 		]);
 	}
@@ -212,7 +293,8 @@ export class City {
 	show(layers: readonly Layer[], mix: Mix = {}): void {
 		this.layers = layers;
 		this.mix = mix;
-		if (this.rooms) this.rooms.object.visible = layers.includes('rooms');
+		for (const inside of [this.rooms, this.under])
+			if (inside) inside.object.visible = layers.includes('rooms');
 		this.rest(false);
 		this.mixer?.show(layers, mix);
 		this.lamp = this.mixer?.lamp(mix) ?? this.light;
@@ -223,12 +305,17 @@ export class City {
 		}
 	}
 
-	/** Inside a room the city rests, all but the sky: its light still falls through the windows. */
-	private rest(quiet: boolean): void {
-		const { layers, mix } = this;
-		for (const { layer, object } of this.parts)
-			object.visible =
-				layers.includes(layer) && !wanted(mix, layer) && (!quiet || layer === 'weather');
+	/** Inside a room the city rests, all but the sky: its light still falls through the windows.
+	 * A cut shows whatever stands, ready or not. */
+	private rest(quiet: boolean, cut = false): void {
+		const { layers, mix, arrival } = this;
+		for (const { layer, object } of this.parts) {
+			const asked = layers.includes(layer) && !wanted(mix, layer);
+			const stands = asked && (!quiet || layer === 'weather') && (cut || !arrival.hides(object));
+			// The map of heights still counts what is only far away (render/heights.ts).
+			object.userData.far = stands && !!this.homes.get(object)?.far;
+			object.visible = stands && !object.userData.far;
+		}
 	}
 
 	/** Draws only between two shares of the screen's width, for a wipe; without them, all of it. */
@@ -273,6 +360,7 @@ export class City {
 	}
 
 	draw(time = 0, dt = 0): Stats {
+		this.arrival.start();
 		const frame: Frame = {
 			dt,
 			time,
@@ -283,23 +371,29 @@ export class City {
 			air: this.air,
 			quality: this.quality
 		};
+		for (const home of this.homes.values())
+			home.far = outOfSight(home.at, this.camera.position, frame.above, home.far && !!dt);
 		const { rooms } = this;
 		rooms?.look(this.camera, dt);
-		this.rest(!!rooms?.quiet);
+		const under = this.under?.object.visible ? this.under : undefined;
+		under?.look(this.camera, dt, time, this.air.hour);
+		const quiet = !!rooms?.quiet || !!under?.quiet;
+		this.rest(quiet, !dt);
 		share(frame);
-		for (const part of this.parts) if (part.object.visible) part.update(frame);
+		tell(this.parts, frame);
 		this.mixer?.update(frame);
 		if (rooms) {
 			rooms.update(frame, this.light);
 			this.renderer.toneMappingExposure = rooms.exposure(this.lamp.exposure, this.air.night);
 		}
-		this.picture.render(rooms?.calm(frame) ?? frame);
-		const { render, memory } = this.renderer.info;
-		return {
-			calls: render.calls,
-			triangles: render.triangles,
-			geometries: memory.geometries,
-			textures: memory.textures
-		};
+		under?.update(frame, this.light);
+		if (under?.below) this.renderer.toneMappingExposure = under.exposure(this.lamp.exposure);
+		const inside = under?.below ? under : rooms;
+		this.picture.render(inside?.calm(frame) ?? frame);
+		const { memory, render } = this.renderer.info;
+		const drawn = { calls: render.calls, triangles: render.triangles, ...memory };
+		this.arrival.step(frame);
+		if (!quiet && !this.arrival.watched) this.pipeline.tidy(time);
+		return drawn;
 	}
 }

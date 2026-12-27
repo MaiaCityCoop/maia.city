@@ -1,11 +1,12 @@
 // Maia's series, played live: the engine films every shot anew and the subtitles tell it.
 import type { City } from '../engine/city';
-import { Governor } from '../engine/governor';
+import { reflect } from '../engine/governor';
 import { film, mixesOf } from '../film/screen';
 import { SERIES } from '../film/series';
 import { Subtitles } from '../film/subtitles';
 import type { Episode } from '../film/types';
 import { el, everyFrame } from './dom';
+import type { Stay } from './stay';
 
 /** Seconds the title stands before an episode, and the open question after it. */
 const CARD = 3.5;
@@ -131,21 +132,31 @@ class Player {
 }
 
 /** Plays the series in a host element until the returned function is called. */
-export function story(city: City, _canvas: HTMLCanvasElement, host: HTMLElement): () => void {
+export function story(
+	city: City,
+	_canvas: HTMLCanvasElement,
+	host: HTMLElement,
+	stay: Stay
+): () => void {
 	const player = new Player(city, host);
-	const governor = new Governor(Math.min(devicePixelRatio, 1.5));
-	const size = () => city.size(host.clientWidth, host.clientHeight, governor.ratio);
+	const governor = stay.governor();
+	const size = () => {
+		city.quality = governor.quality;
+		reflect(governor.mirrors);
+		city.size(host.clientWidth, host.clientHeight, governor.ratio);
+	};
 	const watch = new ResizeObserver(size);
 	watch.observe(host);
 	const stop = everyFrame(
-		(dt, ms) => {
+		stay.steady((dt, ms) => {
 			if (governor.frame(ms)) size();
 			player.frame(dt);
-		},
+		}),
 		() => governor.pause()
 	);
 	return () => {
 		stop();
+		reflect(true);
 		watch.disconnect();
 		player.dispose();
 	};

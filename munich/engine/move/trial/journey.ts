@@ -147,3 +147,15 @@ export function rideAlong(town: Town, rides: Rides, place: Place, from: number, 
 	go(1, true);
 	return { mover: m, first, on, sits: taken.sit, off, far, last };
 }
+
+/** Platforms of the five stations on the ring: Marienplatz, Odeonsplatz, Karlsplatz (Stachus),
+ * Sendlinger Tor and Isartor, by U-Bahn and by S-Bahn. */
+export const PLATFORMS = [
+	[-21, -21.9, -60],
+	[-67, -10.8, 11],
+	[181, -15.8, -664],
+	[-646, -24.9, -306],
+	[-749, -14.4, -236],
+	[-644, -10.5, 432],
+	[571, -18.9, 365]
+] as const;

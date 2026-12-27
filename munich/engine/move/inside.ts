@@ -1,75 +1,67 @@
 // What a passenger sees of a tram or a bus from within: the car they are in, the ones before and
-// behind it, and the people in the seats, who all lean the same way when the driver brakes.
-import { Matrix4, Vector3 } from 'three';
-import { clothOf } from '../traffic/look/stuff';
-import { GIVE, type Rider } from './aboard';
-import { fellowsOf, MOST } from './fellows';
-import { frameOf, type Garage, insideOf } from './garage';
-import { INKS, INSIDE, LIT } from './paint';
-import { newPose } from './ride';
-import { FIGURES, SITTING } from './things/fellow';
+// behind it, and everybody aboard (crew/). And what one sees of the two nearest from the street or
+// from a car beside them: the same rooms and the same people, through the panes and open doors.
+import { Group } from 'three';
+import { noRoofs } from '../sky/roofs';
+import type { Ahead } from '../under/soon';
+import type { Rider } from './aboard';
+import { lookAround, newSlots, ownGlass, tellGlass } from './crew/beside';
+import { Saloon, type Sight as Seen } from './crew/saloon';
+import { peopled } from './fellows';
+import type { Rides } from './ride';
+import { openBefore, tellTraffic } from './room/kerb';
 
-/** The longest thing of the street has four bodies. */
-const BODIES = 4;
-/** How many places of the garage all this takes. */
-export const PLACES = BODIES * (1 + MOST);
+/** How many places of the garage all this takes: the rooms bring their own meshes. */
+export const PLACES = 0;
 
-const pose = newPose();
-const car = new Matrix4();
-const one = new Matrix4();
-const turn = new Matrix4();
-const UP = new Vector3(0, 1, 0);
+/** Everything that is asked of the city in a frame. */
+export type Sight = Seen & { rides?: readonly Rides[] };
 
-export const figureOf = (stands: boolean, share: number): string => {
-	const i = stands
-		? SITTING + Math.floor(share * (FIGURES.length - SITTING))
-		: Math.floor(share * SITTING);
-	return `fellow ${i}`;
-};
+/** Whether one sees into body `k` from where one rides. */
+const near = (r: Rider, k: number): boolean => Math.abs(k - r.body) < 3;
 
 export class Inside {
-	constructor(
-		private readonly garage: Garage,
-		private readonly first: number
-	) {
-		for (let i = 0; i < PLACES; i++) {
-			garage.turn(first + i, INSIDE + LIT, 0, 0, 0);
-			garage.write(first + i, INKS);
-		}
+	readonly object = new Group();
+	private readonly saloons = [new Saloon(), new Saloon()];
+	private readonly slots = newSlots();
+	private warm = false;
+
+	/** `city` knows how to have shaders compiled beside the running picture. */
+	constructor(private readonly city?: { ahead?: Ahead | undefined }) {
+		this.object.name = 'fellows';
+		this.object.add(...this.saloons.map((s) => s.object));
 	}
 
-	/** Nobody inside means that nothing is drawn. */
-	update(r: Rider | null, now: number): void {
-		// Trams and buses of the street have nothing inside; trains bring their own seats.
-		const bare = r && (r.ride.kind === 'tram' || r.ride.kind === 'bus') ? r : null;
-		for (let k = 0; k < BODIES; k++) {
-			const cabin = bare?.ride.cabins[k];
-			const there = !!cabin && Math.abs(k - bare!.body) < 3 && bare!.ride.pose(now, k, pose);
-			this.garage.show(this.first + k, there ? insideOf(cabin!) : '');
-			if (there) this.garage.put(this.first + k, frameOf(pose, 0, car));
-			this.people(there ? bare : null, k, now);
+	/** Nobody inside and nothing close by means that nothing is drawn. */
+	update(r: Rider | null, now: number, sight: Sight): void {
+		const { slots, saloons, city } = this;
+		noRoofs();
+		// The people's shaders are read before anybody comes near a tram, so that nothing waits then.
+		if (!this.warm && city?.ahead) {
+			this.warm = true;
+			for (const saloon of saloons) void city.ahead(saloon.first());
 		}
+		// Trams and buses of the street have nothing inside; trains bring their own seats. The one
+		// ridden in counts as close by, or its painted end walls would stand across the way through.
+		if (r) ownGlass(slots, peopled(r.ride.kind) ? r.ride : null, (k) => near(r, k));
+		else lookAround(slots, sight.rides, now, sight.camera.position);
+		tellGlass(slots);
+		const door = r ? null : openBefore(sight.rides, now, sight.camera.position);
+		let [hole, open] = [0, 0];
+		for (const [i, saloon] of saloons.entries()) {
+			if (r) {
+				const own = i === 0 && peopled(r.ride.kind) ? r : null;
+				saloon.show(own?.ride ?? null, (k) => near(r, k), now, sight, own);
+				continue;
+			}
+			const { ride, shares } = slots[i]!;
+			const shown = saloon.show(ride, (k) => shares[k]! > 0, now, sight, null);
+			if (ride && ride.id === door?.ride.id) [hole, open] = [shown, saloon.open];
+		}
+		tellTraffic(door?.ride.id ?? '', hole, open);
 	}
 
-	private people(r: Rider | null, body: number, now: number): void {
-		const { garage } = this;
-		const list = r ? fellowsOf(r.ride, body) : [];
-		const up = r ? r.ride.cabins[body]!.floor.up : 0;
-		// The push of the ride, back from how far it moves the one who looks.
-		const push = r ? 0.02 / (r.seat >= 0 ? GIVE.seated : GIVE.standing) : 0;
-		for (let i = 0; i < MOST; i++) {
-			const id = this.first + BODIES + body * MOST + i;
-			const f = list[i];
-			garage.show(id, f ? figureOf(f.stands, f.figure) : '');
-			if (!f) continue;
-			const idle = 0.03 * Math.sin(now * 0.4 + f.cloth * 40);
-			one.makeTranslation(f.left, up + (f.stands ? 0 : 0.045), f.ahead - (f.stands ? 0 : 0.05));
-			// They tip over their feet or their seat: ahead when it brakes, outward in a curve.
-			one.multiply(turn.makeRotationX(r!.swayAhead * push));
-			one.multiply(turn.makeRotationZ(-r!.swayLeft * push));
-			one.multiply(turn.makeRotationAxis(UP, -f.turn + idle));
-			garage.dress(id, clothOf(f.cloth), 0.5);
-			garage.put(id, one.premultiply(car));
-		}
+	dispose(): void {
+		for (const saloon of this.saloons) saloon.dispose();
 	}
 }

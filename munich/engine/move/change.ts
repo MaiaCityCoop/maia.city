@@ -13,19 +13,22 @@ import {
 } from './aboard';
 import { parked } from './drive';
 import { bringDown, launch } from './drone';
-import { MAKES } from './makes';
+import { type MakeName, MAKES } from './makes';
 import { freeSpot, glide, type Mover, stand, type Town } from './mover';
 import { type Kind, newPose, outward, type Ride } from './ride';
 import type { Space } from './space';
+import { freed } from './turn';
 import type { Stand, Yard } from './yard';
 import { EYE, GIRTH, TALL } from './walk';
 import { WALK } from '../zoom';
 
 /** What the key would do. The interface puts it into words. */
 export type Hint = {
-	does: '' | 'fly' | 'land' | 'board' | 'leave' | 'sit' | 'stand' | 'drive' | 'cycle' | 'out';
+	does:
+		| ('' | 'fly' | 'land' | 'board' | 'leave' | 'sit' | 'stand')
+		| ('drive' | 'cycle' | 'out' | 'brake');
 	/** The vehicle, its line and its end; the stop where one gets off. */
-	kind: Kind | '';
+	kind: Kind | MakeName | '';
 	line: string;
 	to: string;
 	stop: string;
@@ -90,8 +93,11 @@ function say(h: Hint, does: Hint['does'], ride?: Ride | null, stop = ''): void {
 export function suggest(m: Mover, time: number, town: Town, list: Ride[]): void {
 	const { hint: h } = m;
 	if (m.way === 'drone') say(h, m.drone!.age > 1.5 && !m.drone!.landing ? 'land' : '');
-	else if (m.way === 'wheel') say(h, Math.abs(m.wheels!.v) < 1 ? 'out' : '');
-	else if (m.way === 'ride') {
+	else if (m.way === 'wheel') {
+		// Nobody gets off while it rolls, and whoever wants to has to know why not.
+		say(h, Math.abs(m.wheels!.v) < 1 ? 'out' : 'brake');
+		h.kind = m.wheels!.make;
+	} else if (m.way === 'ride') {
 		const r = m.rider!;
 		// Whoever has just got on wants a seat, not the street.
 		const out = !r.fresh && wayOut(r, time) !== -1;
@@ -122,6 +128,12 @@ function takeWheel(m: Mover, town: Town): void {
 	const { yard, i } = found;
 	const p = yard!.place(i);
 	const w = parked(p.kind, p.x, p.z, Math.atan2(p.fx, -p.fz), town.space, p.y);
+	// A bicycle is lifted out of its rack and turned to where one can ride.
+	if (MAKES[p.kind].wheels === 2) {
+		town.space.crowded = 0;
+		for (const other of town.yards) other.crowd(town.space, p.x, p.z, 20, other === yard ? i : -1);
+		freed(w, town.space);
+	}
 	m.wheels = w;
 	m.yard = yard;
 	m.mine = i;
@@ -129,7 +141,7 @@ function takeWheel(m: Mover, town: Town): void {
 	m.rolling = false;
 	m.chase = w.yaw;
 	m.view.zoom = m.aim = 0;
-	yard!.put(i, w, false);
+	yard!.put(i, w, false, 1);
 	glide(m, 1.2);
 }
 

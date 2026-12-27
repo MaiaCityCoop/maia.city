@@ -11,7 +11,7 @@ function mat(m: Mould, x: number, z: number, y: number, turn: number, ink: V3): 
 	const flat = (r: number, up: number, round: number, tint: V3) => {
 		m.tint = tint;
 		const first = m.corners;
-		const n = 20;
+		const n = 24;
 		for (let i = 0; i < n; i++) {
 			const a = (i / n) * Math.PI * 2;
 			const [c, s] = [Math.cos(a), Math.sin(a)];
@@ -37,10 +37,10 @@ function mat(m: Mould, x: number, z: number, y: number, turn: number, ink: V3): 
 /** A paper napkin somebody has wiped his mouth with. */
 function napkin(m: Mould, x: number, z: number): void {
 	m.tint = [0.86, 0.85, 0.82];
-	const n = 5;
+	const n = 8;
 	const at = (i: number, j: number): V3 => {
 		const [a, b] = [i / n - 0.5, j / n - 0.5];
-		const up = 0.012 + 0.016 * Math.sin(i * 2.3 + j * 1.1) * Math.cos(j * 2.9 - i);
+		const up = 0.009 + 0.008 * Math.sin(i * 1.3 + j * 0.7) * Math.cos(j * 1.7 - i * 0.6);
 		return [x + a * 0.13 + 0.012 * Math.sin(j * 3.1), up, z + b * 0.11 + 0.01 * Math.sin(i * 2.7)];
 	};
 	for (let i = 0; i < n; i++)

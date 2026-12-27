@@ -6,29 +6,19 @@ import type { Season } from '../../../../film/types';
 import type { Frame } from '../../../part';
 import { crowdAt, SCENES } from '../../../people/crowd';
 import { farPeople, footShadows, Shown } from '../../../people/far';
-import { Library, table } from '../../../people/library';
-import { bakePoses, ROWS, WIDTH } from '../../../people/motion/clips';
+import { table } from '../../../people/library';
+import { ROWS, WIDTH } from '../../../people/motion/clips';
 import { Near, wear } from '../../../people/near';
-import { pictureNumber, takePictures } from '../../../people/pictures';
+import { pictureNumber } from '../../../people/pictures';
 import { People, type Place } from '../../../people/table';
 import { lookOf } from '../../../people/wardrobe';
-import { BENCHES, groundAt, PATHS, toBank } from '../../place';
+import { closeChest, openChest } from '../../chest';
+import { BENCHES, groundAt, toBank } from '../../place';
 import type { Comer } from '../ways/shy';
+import { roundTheLake } from './around';
 import { type Guest, guests, LANES } from './cast';
 import { shorePoses } from './moves';
-import { roundOf, smoothRound, waysOf } from './round';
-import { ShoreWardrobe } from './things';
-
-/** Corners of the way round the lake; between them the shortest mapped way counts. */
-const CORNERS = [
-	[1391, -2473],
-	[1516, -2142],
-	[1563, -2093],
-	[1683, -2446],
-	[1686, -2609],
-	[1654, -2728],
-	[1554, -2714]
-] as const;
+import { waysOf } from './round';
 
 /** The people's table keeps everybody of one loop together, and those who stay by their place. */
 function sorted(all: readonly Guest[]): Guest[] {
@@ -50,13 +40,12 @@ export class Folk {
 	private readonly dress: (season: Season) => ReturnType<typeof wear>;
 
 	constructor(renderer: WebGLRenderer) {
-		const round = smoothRound(roundOf(PATHS, CORNERS), 0.8);
-		const ways = waysOf(round, LANES, groundAt);
+		const ways = waysOf(roundTheLake(), LANES, groundAt);
 		const all = sorted(guests({ toBank, benches: BENCHES }, ways.loops));
 		const list = all.map((g) => g.person);
 		const people = new People(list, ways, groundAt);
-		const library = new Library();
-		const wardrobe = new ShoreWardrobe(library);
+		const chest = openChest();
+		const { library, wardrobe } = chest;
 		this.dress = (season) => {
 			const looks = all.map(({ person, wears }) => {
 				const look = lookOf(person, season);
@@ -71,21 +60,13 @@ export class Folk {
 			return wear(looks, list.length, wardrobe);
 		};
 		const uniforms: Record<string, IUniform> = {
-			...{ uLibrary: { value: null }, uPeople: { value: people.texture } },
-			...{ uWays: { value: people.ways }, uPoses: { value: null } },
+			...{ uLibrary: { value: chest.texture }, uPeople: { value: people.texture } },
+			...{ uWays: { value: people.ways }, uPoses: { value: table(shorePoses(), WIDTH, ROWS) } },
 			...{ uRain: { value: 0 }, uCrowd: { value: this.crowd }, uEye: { value: new Vector3() } }
 		};
-		uniforms.uLibrary!.value = library.texture();
-		// The pictures for the distance show the city's own moves; only then the shore's take over.
-		const street = table(bakePoses(), WIDTH, ROWS);
-		uniforms.uPoses!.value = street;
-		const pictures = takePictures(renderer, library, wardrobe, uniforms);
-		street.dispose();
-		const poses = table(shorePoses(), WIDTH, ROWS);
-		uniforms.uPoses!.value = poses;
 		this.near = new Near(people, library, this.dress('summer'), uniforms, wardrobe.id('umbrella'));
 		this.shown = new Shown(people);
-		const far = farPeople(this.shown, pictures, uniforms);
+		const far = farPeople(this.shown, chest.pictures(renderer), uniforms);
 		const feet = footShadows(this.shown, uniforms);
 		this.object.add(this.near.object, far, feet);
 		this.people = people;
@@ -96,7 +77,9 @@ export class Folk {
 				mesh.geometry.dispose();
 				mesh.customDepthMaterial?.dispose();
 			}),
-			...[pictures, people, poses].map((it) => () => it.dispose())
+			() => people.dispose(),
+			() => uniforms.uPoses!.value.dispose(),
+			closeChest
 		];
 	}
 

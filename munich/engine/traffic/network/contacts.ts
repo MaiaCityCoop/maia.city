@@ -66,23 +66,38 @@ function settle(c: Open, paths: Paths, rails: number): Contact {
 	return rest;
 }
 
-export function contactsOf(paths: Paths, rails: number, routes: number): Contact[] {
+/** Buses share the streets with cars, not their rails: their lines come later in the list of paths. */
+export type Street = { first: number; reach: (path: number) => number };
+
+/** The paths of the cars in places two metres apart. */
+export function nearOf(paths: Paths, rails: number): Near {
 	const near = new Near();
+	for (let p = 0; p < rails; p++) for (const s of walk(paths, p, 2)) near.add(s);
+	return near;
+}
+
+export function contactsOf(
+	paths: Paths,
+	rails: number,
+	routes: number,
+	{ first, reach }: Street = { first: rails, reach: () => 2.55 },
+	near = nearOf(paths, rails)
+): Contact[] {
 	const step = 2;
-	for (let p = 0; p < rails + routes; p++) for (const s of walk(paths, p, step)) near.add(s);
 	const out: Contact[] = [];
 	for (let r = 0; r < routes; r++) {
 		const open = new Map<number, Open>();
 		const close = (c: Open) => out.push(settle(c, paths, rails));
-		const track = [...walk(paths, rails + r, step)];
+		const track = [...walk(paths, first + r, step)];
 		for (const [i, t] of track.entries()) {
 			// A section is straight, so in a curve its middle leans inwards.
 			const a = track[Math.max(i - 2, 0)]!;
 			const b = track[Math.min(i + 2, track.length - 1)]!;
 			const bend = Math.abs(a.dx * b.dz - a.dz * b.dx) / Math.max(b.s - a.s, 1);
-			for (const q of near.around(t.x, t.z, 2.55 + Math.min(bend * 11, 0.6))) {
+			const lean = Math.min(bend * 11, 0.6);
+			for (const q of near.around(t.x, t.z, 2.55 + lean)) {
 				const d = (q.x - t.x) ** 2 + (q.z - t.z) ** 2;
-				if (q.path === rails + r) continue;
+				if (q.path === first + r || d > (reach(q.path) + lean) ** 2) continue;
 				// Two tracks side by side lie closer than a car would: trams are built to pass.
 				if (q.path >= rails && d > 2.45 ** 2) continue;
 				const dot = q.dx * t.dx + q.dz * t.dz;

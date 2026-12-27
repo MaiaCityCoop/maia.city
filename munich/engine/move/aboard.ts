@@ -215,7 +215,9 @@ export function rideOn(r: Rider, wish: Wish, dt: number, time: number): boolean 
 		const { front, back } = now.floor;
 		r.ahead = clamp(
 			r.ahead,
-			now.open.back && r.body < r.ride.cabins.length - 1 ? back - 1 : back + MARGIN,
+			now.open.back && r.body < r.ride.cabins.length - 1
+				? back - 1
+				: back + (now.floor.bench ?? MARGIN),
 			now.open.front && r.body > 0 ? front + 1 : front - MARGIN
 		);
 	}

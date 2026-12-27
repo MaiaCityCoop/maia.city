@@ -18,12 +18,14 @@ import type { HeightAt } from '../../city/height';
 import type { Walls } from '../../city/outlines';
 import type { Frame } from '../part';
 import { weathered } from '../surface';
+import { town } from './look/beside';
 import { WIRE } from './models/tram';
+import { parking } from './network/lanes';
 import { even, lengthOf } from './network/line';
 import { along, Near } from './network/near';
 import { KERB } from './network/paths';
 import type { Plan } from './network/plan';
-import { inRegion } from './network/streets';
+import { inGiesing, inRegion } from './network/streets';
 
 type P3 = [number, number, number];
 export type Line = { wires: P3[][]; masts: P3[] };
@@ -34,13 +36,28 @@ const FAR = 24;
 /** Heights over the ground: hooks in the walls and the tops of masts, and masts themselves. */
 const HOOK = 7.6;
 const MAST = 8.2;
+/** A mast for whoever walks into it: its radius and height. */
+export const POLE = [0.11, MAST] as const;
 
 export function layWires(plan: Plan, tracks: Pt[][], height: HeightAt, walls: Walls): Line {
+	town.walls = walls;
 	const wires: P3[][] = [];
 	const masts: P3[] = [];
 	const near = new Near();
-	for (const l of [...plan.net.lanes, ...plan.net.links, ...plan.routes])
-		for (const s of along(l.line, 0)) near.add(s);
+	const nets = [plan.net, plan.quiet];
+	const lanes = nets.flatMap((net) => [...net.lanes, ...net.links]);
+	for (const l of [...lanes, ...plan.routes]) for (const s of along(l.line, 0)) near.add(s);
+	// Nor in the middle of the cars parked at the kerb.
+	const lots = new Near();
+	for (const e of nets.flatMap((net) => net.graph.edges))
+		for (const off of parking(e))
+			for (const s of along(even(e.line, 0.8), 0))
+				lots.add({ ...s, x: s.x - s.dz * off, z: s.z + s.dx * off });
+	// Where few cars drive the lanes say little of how wide the roadway is.
+	for (const { line, width } of plan.quiet.graph.edges)
+		for (let off = -width / 2; off <= width / 2; off += width / Math.ceil(width / 1.6))
+			for (const s of along(even(line, 1.6), 0))
+				lots.add({ ...s, x: s.x - s.dz * off, z: s.z + s.dx * off });
 	const held = new Near();
 	const inside = (x: number, z: number) => (walls.roof(x, z) ?? -1) > 8;
 	/** Looks sideways for a wall, or for a free place to put up a mast. */
@@ -49,7 +66,8 @@ export function layWires(plan: Plan, tracks: Pt[][], height: HeightAt, walls: Wa
 		for (let d = 1.6; d < FAR; d += 0.4) {
 			const p: Pt = [x + dx * d, z + dz * d];
 			if (inside(...p)) return [p[0], height(...p) + HOOK, p[1]];
-			const free = near.around(p[0], p[1], 1.9).next().done && !walls.blocks(p[0], p[1], 0.4);
+			const open = near.around(...p, 1.9).next().done && lots.around(...p, 1.35).next().done;
+			const free = open && !walls.blocks(p[0], p[1], 0.4);
 			if (!post && free) post = p;
 			if (post && d > 13) break;
 		}
@@ -60,9 +78,9 @@ export function layWires(plan: Plan, tracks: Pt[][], height: HeightAt, walls: Wa
 		masts.push(foot);
 		return [foot[0], foot[1] + HOOK, foot[2]];
 	};
-	for (const track of tracks) {
-		if (lengthOf(track) < 4) continue;
-		const line = even(track, 5).filter(inRegion);
+	const long = tracks.filter((track) => lengthOf(track) >= 4).map((track) => even(track, 5));
+	// Two places apart: the centre, and the streets round the stadium.
+	for (const line of [inRegion, inGiesing].flatMap((here) => long.map((t) => t.filter(here)))) {
 		if (line.length < 2) continue;
 		const over = ([x, z]: Pt): P3 => [x, height(x, z) - KERB + WIRE, z];
 		wires.push(line.map(over));
@@ -155,8 +173,8 @@ export class Wires {
 		this.wires = new Mesh(g, material());
 		this.wires.frustumCulled = false;
 		this.wires.renderOrder = 4;
-		const pole = new CylinderGeometry(0.07, 0.11, MAST, 10).translate(0, MAST / 2, 0);
-		const paint = new MeshStandardMaterial({ color: 0x3c4642, roughness: 0.55, metalness: 0.3 });
+		const pole = new CylinderGeometry(0.07, POLE[0], MAST, 10).translate(0, MAST / 2, 0);
+		const paint = new MeshStandardMaterial({ color: 0x5c6462, roughness: 0.6, metalness: 0.1 });
 		this.masts = new InstancedMesh(
 			pole,
 			weathered(paint, { soak: 0.1 }),
@@ -167,6 +185,7 @@ export class Wires {
 		masts.forEach((p, i) => this.masts.setMatrixAt(i, m.makeTranslation(...p)));
 		this.masts.castShadow = this.masts.receiveShadow = true;
 		this.masts.computeBoundingSphere();
+		this.object.name = 'overhead';
 		this.object.add(this.wires, this.masts);
 	}
 

@@ -5,7 +5,8 @@ import type { HeightAt } from '../../city/height';
 import type { Part } from '../part';
 import { buildBoats } from '../play/boats';
 import type { Pass } from '../render/pipeline';
-import { buildLife } from './life';
+import { buildLife, lifeJobs } from './life';
+import { nearby } from './nearby';
 import { buildSeehaus } from './seehaus';
 import { buildBank } from './shore/bank';
 import { buildFurniture } from './shore/furniture';
@@ -36,6 +37,6 @@ export const LAKE_PARTS: { name: string; build: LakeBuild }[] = [
 	{ name: 'furniture', build: buildFurniture },
 	{ name: 'boats', build: buildBoats },
 	{ name: 'seehaus', build: buildSeehaus },
-	{ name: 'life', build: buildLife },
+	{ name: 'life', build: (kit) => nearby('people', 900, () => buildLife(kit), lifeJobs) },
 	{ name: 'water', build: buildWater }
 ];

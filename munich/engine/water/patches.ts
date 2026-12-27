@@ -15,13 +15,13 @@ import {
 	Sphere,
 	Vector3
 } from 'three';
-import { TILE } from './file';
+import { CELLS, TILE } from './file';
 import type { Sheet } from './sheet';
 import { WAVE } from './wave';
 
 /** Metres between two points of a mesh, up to which distance it is used, and most tiles of it. */
 const FINE = [
-	{ step: 0.25, near: 90, most: 4 },
+	{ step: 0.25, near: 90, most: 6 },
 	{ step: 1, near: 95, most: 80 },
 	{ step: 4, near: 420, most: 420 },
 	{ step: 16, near: Infinity, most: 1776 }
@@ -72,6 +72,8 @@ export class Patches {
 	private readonly frustum = new Frustum();
 	private readonly view = new Matrix4();
 	private readonly ball = new Sphere(new Vector3(), 25);
+	/** Tiles where a stream has gnawed at a steep bank: the finest mesh shows it close by. */
+	private readonly gnawed: Uint8Array;
 	/** Tiles in sight during the last frame. */
 	seen = 0;
 
@@ -92,6 +94,13 @@ export class Patches {
 		this.object.add(...this.meshes);
 		this.corners = new Float32Array(bases.length * 2);
 		bases.forEach((_, i) => this.corners.set(sheet.corner(i), i * 2));
+		const { bank, bed, swing } = sheet.fields;
+		this.gnawed = Uint8Array.from(bases, (_, i) => {
+			for (let k = i * CELLS; k < (i + 1) * CELLS; k++)
+				if (bank[k]! > 0.08 && bank[k]! < 1 && swing[k]! > 0.05 && Math.abs(bed[k]!) < 0.5)
+					return 1;
+			return 0;
+		});
 	}
 
 	update(camera: PerspectiveCamera): void {
@@ -114,7 +123,8 @@ export class Patches {
 			const far = Math.max(eye.distanceTo(ball.center) - 23, 0) * lens;
 			const atWave =
 				Math.abs(ball.center.x - WAVE.at[0]) < 20 && Math.abs(ball.center.z + 685) < 24;
-			for (let k = atWave ? 0 : 1; k < FINE.length; k++) {
+			const close = atWave || (this.gnawed[i] === 1 && far === 0);
+			for (let k = close ? 0 : 1; k < FINE.length; k++) {
 				const g = meshes[k]!.geometry;
 				if (far > FINE[k]!.near || g.instanceCount >= FINE[k]!.most) continue;
 				const tiles = g.getAttribute('aTile') as InstancedBufferAttribute;

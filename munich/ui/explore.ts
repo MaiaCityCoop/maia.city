@@ -1,14 +1,31 @@
 // The free city: one zoom from the skyline to the street, and sliders for hour, season and weather.
 import { toLocal } from '../city/geo';
-import type { City } from '../engine/city';
-import { Governor } from '../engine/governor';
+import type { City, Stats } from '../engine/city';
+import { type Governor, reflect } from '../engine/governor';
+import type { Spot, Wanted } from '../engine/guest/spots';
+import { coming } from '../engine/guest/coming';
+import { sights, takeTo } from '../engine/guest/taken';
 import { Moving } from '../engine/move';
 import { placedAt } from '../engine/move/camera';
-import { goTo, pan, scroll, zoomTo } from '../engine/move/mover';
+import { dive, goTo, rise } from '../engine/move/flight';
+import { stand, zoomTo } from '../engine/move/mover';
+import { stadiumRooms } from '../engine/stadium/seam';
+import { fovOn, type View, WALK } from '../engine/zoom';
 import type { Layer, Season, Weather, World } from '../film/types';
+import { GameBoard } from '../modules/play/board';
+import { addressBar, readAddress } from './address';
 import { choices, el, everyFrame, slider } from './dom';
+import { foundRow } from './found';
 import { Input } from './input';
+import { Menu } from './menu';
+import { opensFair, softener, swayRow } from './move/beer';
 import { HintButton } from './move/hint';
+import { holdStill } from './move/still';
+import { Tips } from './move/tips';
+import { Ways } from './move/ways';
+import { NONE, RIDES } from './move/words';
+import type { Stay } from './stay';
+import { store } from './stay/again';
 
 export const ALL: Layer[] = [
 	...(['map', 'blocks', 'trees', 'facades', 'weather', 'traffic', 'people'] as const),
@@ -44,22 +61,40 @@ export const clock = (h: number) => {
 	return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 };
 
-/** Whoever has moved here before is still where they were. */
-const known = new WeakMap<City, Moving>();
+/**
+ * Whoever has moved here before is still where they were, and the clock has gone on. It starts
+ * after the seconds a film shows: what somebody does in the road must never get into a film.
+ */
+type Visit = { moving: Moving; time: number; waits?: Spot | null };
+/** A place or a ride has been chosen: the picture is wanted back, and a word if it was in vain. */
+type Done = (vain: string) => void;
+/** What one waits for at a stop. */
+const LINED = new Set<Wanted>(['tram', 'bus', 'train']);
+const known = new WeakMap<City, Visit>();
+const START = 1200;
 
-function movingIn(city: City): Moving {
-	let moving = known.get(city);
-	if (!moving) {
-		moving = new Moving(city, { x: 0, z: 40, zoom: 0.78, yaw: -0.35, tilt: 0 });
-		known.set(city, moving);
+function visitTo(city: City, view: View): Visit {
+	let visit = known.get(city);
+	if (!visit) {
+		const moving = new Moving(city, view);
+		// Whoever a link sends straight into the street stands on it, however high it lies there.
+		const { mover, town } = moving;
+		const { x, z, yaw, tilt } = view;
+		if (view.zoom < WALK) stand(mover, x, town.space.height(x, z), z, yaw, tilt);
+		known.set(city, (visit = { moving, time: START }));
 	}
-	return moving;
+	return visit;
 }
+
+/** What one sees first without a link that says otherwise. */
+const OVER: View = { x: 0, z: 40, zoom: 0.78, yaw: -0.35, tilt: 0 };
 
 /** Brings the camera to where the mover's eyes are. */
 function look(city: City, moving: Moving): void {
 	const { cam } = moving.mover;
-	city.stand(placedAt(cam));
+	const seen = placedAt(cam);
+	seen.fov = fovOn(seen.fov, city.camera.aspect);
+	city.stand(seen);
 	if (cam.roll) city.camera.rotateZ(-cam.roll);
 	const near = moving.lens;
 	if (city.camera.near === near) return;
@@ -67,9 +102,44 @@ function look(city: City, moving: Moving): void {
 	city.camera.updateProjectionMatrix();
 }
 
+/** The buttons that take one to something to ride, as far as this city has it. */
+function ridesOf(visit: Visit, done: Done, readies: () => void) {
+	const { moving } = visit;
+	const has = sights(moving);
+	const there: Record<Wanted, unknown> = {
+		...{ tram: has.world, bus: has.world, train: has.trains, lift: has.lifts, bicycle: has.racks },
+		...{ boat: has.hire, wave: has.surfing, swim: has.waters, yard: has.town.walls },
+		...{ match: has.town.space.rooms.includes(stadiumRooms), tent: has.fair, fair: has.fair }
+	};
+	const row = el('div', { className: 'munich-choices munich-rides' });
+	row.setAttribute('role', 'group');
+	row.setAttribute('aria-label', 'Take me to');
+	row.append(el('span', { textContent: 'Take me to' }));
+	for (const { wish, label } of RIDES) {
+		if (!there[wish]) continue;
+		const b = el('button', { type: 'button', textContent: label });
+		b.onclick = () => {
+			if (wish === 'tent' || wish === 'fair') readies();
+			const spot = takeTo(moving, wish, visit.time);
+			visit.waits = spot && LINED.has(wish) ? spot : null;
+			done(spot ? '' : NONE[wish]);
+		};
+		row.append(b);
+	}
+	return row;
+}
+
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** The sliders and buttons under the picture. */
-function panelOf(world: World, moving: Moving) {
-	const { mover, town } = moving;
+function panelOf(
+	world: World,
+	visit: Visit,
+	done: Done,
+	pictures: HTMLElement,
+	signal: AbortSignal
+) {
+	const { mover, town } = visit.moving;
 	const zoom = slider(
 		'Zoom',
 		{ min: 0, max: 1, step: 0.001, value: mover.view.zoom },
@@ -81,73 +151,169 @@ function panelOf(world: World, moving: Moving) {
 	});
 	const go = PLACES.map(({ label, lon, lat }) => {
 		const b = el('button', { type: 'button', textContent: label });
-		b.onclick = () => goTo(mover, ...toLocal(lon, lat), town);
+		b.onclick = () => {
+			goTo(mover, ...toLocal(lon, lat), town);
+			done('');
+		};
 		return b;
 	});
 	const more = el('details', { className: 'munich-more' });
+	const season = choices('Season', SEASONS, world.season, (v) => {
+		world.season = v;
+	});
 	more.append(
 		el('summary', { textContent: 'Season, weather and places' }),
-		choices('Season', SEASONS, world.season, (v) => {
-			world.season = v;
-		}),
+		season,
 		choices('Weather', WEATHERS, world.weather, (v) => {
 			world.weather = v;
 		}),
 		el('div', { className: 'munich-choices' }, ...go),
-		el('p', {
-			textContent:
-				'Scroll from the skyline into the street. Drag to look, WASD to go, Shift to hurry. Look up at the sky and let the drone go.'
-		})
+		swayRow(store('localStorage'), still()),
+		foundRow(signal)
 	);
-	return { panel: el('section', { className: 'munich-panel' }, hour.row, zoom.row, more), zoom };
+	const panel = el('section', { className: 'munich-panel' });
+	const readies = () => opensFair(world, season, hour.set);
+	panel.append(ridesOf(visit, done, readies), hour.row, zoom.row, pictures, more);
+	return { panel, zoom };
 }
 
+/** Tells whoever has been taken to a stop what comes, for as long as they stand there. */
+function awaits(visit: Visit, tips: Tips): void {
+	const { waits, time, moving } = visit;
+	if (!waits) return;
+	const { mover: m, guests } = moving;
+	const far = Math.hypot(m.walker.x - waits.x, m.walker.z - waits.z);
+	if (guests.traveller.on || m.way !== 'foot' || far > 12) visit.waits = null;
+	else tips.tell(coming(guests.town, waits, time) || 'The next one is on its way', 1);
+}
+
+/** What the picture costs, twice a second. */
+const told = (stats: Stats, { fps, ratio, quality }: Governor): string =>
+	`${fps?.toFixed(fps < 10 ? 1 : 0) ?? '…'} fps, ${stats.calls} draws, ${(stats.triangles / 1e6).toFixed(1)} M triangles, ${Math.round(ratio * 100)} % resolution, ${quality}`;
+
+/** What lies over the panel keeps clear of it, however high it is. */
+function tellsHeight(host: HTMLElement, panel: HTMLElement): ResizeObserver {
+	const high = () => host.style.setProperty('--panel', `${panel.offsetHeight}px`);
+	const grows = new ResizeObserver(high);
+	grows.observe(panel);
+	return grows;
+}
+
+/** The two buttons up over the roofs and down again. */
+function waysOf({ mover, town }: Moving, host: HTMLElement): Ways {
+	const shape = () => host.clientWidth / host.clientHeight;
+	return new Ways(
+		() => rise(mover, shape(), town),
+		() => dive(mover, 0, 0, shape(), town) || zoomTo(mover, 0, town)
+	);
+}
+
+/** Another link opened in the same tab. */
+function relinks(signal: AbortSignal): void {
+	const again = () => readAddress(location.hash) && location.reload();
+	addEventListener('hashchange', again, { signal });
+}
+
+/** Leaves the city as a film wants it: with all its mirrors, and nobody walking in it. */
+function rests(city: City, moving: Moving): void {
+	reflect(true);
+	moving.object.visible = false;
+	city.camera.near = 0.3;
+	city.camera.updateProjectionMatrix();
+}
+
+/** What one could do here, as a button that is the key as well. */
+const hintOf = (input: Input, canvas: HTMLCanvasElement): HintButton =>
+	new HintButton(
+		() => input.press(),
+		canvas,
+		(down) => {
+			input.kept = down;
+		}
+	);
+
 /** Runs the free city in a host element until the returned function is called. */
-export function explore(city: City, canvas: HTMLCanvasElement, host: HTMLElement): () => void {
-	const world: World = { hour: 10, season: 'summer', weather: 'clear' };
-	const moving = movingIn(city);
-	const { mover, town } = moving;
+export function explore(
+	city: City,
+	canvas: HTMLCanvasElement,
+	host: HTMLElement,
+	stay: Stay
+): () => void {
+	const linked = readAddress(location.hash);
+	const world: World = linked?.world ?? { hour: 10, season: 'summer', weather: 'clear' };
+	const visit = visitTo(city, linked?.view ?? { ...OVER });
+	const { moving } = visit;
+	const { mover, town, guests } = moving;
 	const input = new Input(canvas);
-	const governor = new Governor(Math.min(devicePixelRatio, 1.5));
+	const governor = stay.governor();
+	const size = () => {
+		city.quality = governor.quality;
+		reflect(governor.mirrors);
+		city.size(host.clientWidth, host.clientHeight, governor.ratio);
+	};
 	const meter = el('output', { className: 'munich-meter' });
-	const hint = new HintButton(() => input.press(), canvas);
-	const { panel, zoom } = panelOf(world, moving);
-	mover.calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
+	const hint = hintOf(input, canvas);
+	const tips = new Tips();
+	const board = new GameBoard(canvas);
+	const address = addressBar();
+	const done = (vain: string) => {
+		menu.fold(false);
+		canvas.focus({ preventScroll: true });
+		if (vain) tips.tell(vain);
+	};
+	const { panel, zoom } = panelOf(world, visit, done, stay.pictures(governor, size), input.signal);
+	mover.calm = still() ? 0 : 1;
 	moving.object.visible = true;
-	host.append(panel, meter, hint.button);
-	const size = () => city.size(host.clientWidth, host.clientHeight, governor.ratio);
+	const ways = waysOf(moving, host);
+	const credit = host.querySelector<HTMLElement>('.munich-credit');
+	const menu = new Menu(host, panel, credit ? [credit, meter] : [meter], input.signal);
+	const tools = [input.stick.base, ways.box, hint.button, menu.button, board.box, panel];
+	const own = [meter, tips.line, ...tools];
+	host.append(tips.line, ...tools);
+	holdStill(host, input.signal);
+	// Whoever goes on playing wants the picture back.
+	canvas.addEventListener('pointerdown', () => menu.fold(false), { signal: input.signal });
 	const watch = new ResizeObserver(size);
 	watch.observe(host);
+	const grows = tellsHeight(host, panel);
+	relinks(input.signal);
 	city.show(ALL);
-	let time = 0;
+	canvas.focus({ preventScroll: true });
+	const softens = softener(canvas);
+	const began = visit.time;
 	let shown = 0;
 	const stop = everyFrame(
-		(dt, ms) => {
-			time += dt;
+		stay.steady((dt, ms) => {
+			const time = (visit.time += dt);
 			const wish = input.update(dt, mover);
-			scroll(mover, input.zoom, town);
-			pan(mover, input.panX, input.panY);
+			input.lead(mover, town);
 			if (governor.frame(ms)) size();
-			city.set(world, world.hour, time < 0.2 ? 0 : dt);
+			city.set(world, world.hour, time - began < 0.2 ? 0 : dt);
 			moving.step(wish, dt, time);
 			look(city, moving);
+			input.stick.base.classList.toggle('far', mover.view.zoom > 0.1 && mover.way === 'foot');
 			moving.update(time);
+			softens(time);
+			ways.show(mover);
 			hint.show(mover.hint);
+			board.show(guests.game?.room ?? null, guests.game?.playing.rooms);
+			tips.show(guests.traveller, dt, input.stick.touch, guests.swim, guests.wave?.surfing.phase);
 			const stats = city.draw(time, dt);
 			if (time - shown < 0.5) return;
 			shown = time;
+			awaits(visit, tips);
 			zoom.set(mover.view.zoom);
-			meter.textContent = `${governor.fps?.toFixed(governor.fps < 10 ? 1 : 0) ?? '…'} fps, ${stats.calls} draws, ${(stats.triangles / 1e6).toFixed(1)} M triangles, ${Math.round(governor.ratio * 100)} % resolution`;
-		},
+			address(mover.view, world);
+			meter.textContent = told(stats, governor);
+		}),
 		() => governor.pause()
 	);
 	return () => {
 		stop();
+		rests(city, moving);
 		watch.disconnect();
+		grows.disconnect();
 		input.dispose();
-		moving.object.visible = false;
-		city.camera.near = 0.3;
-		city.camera.updateProjectionMatrix();
-		for (const node of [panel, meter, hint.button]) node.remove();
+		for (const node of own) node.remove();
 	};
 }

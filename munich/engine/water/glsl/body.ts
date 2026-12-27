@@ -1,31 +1,17 @@
 // What lies under the skin: the bed seen through moving water, the colour deep water takes, light
 // that the waves gather into nets on the stones, foam, ice and leaves; and above the waterline the
 // bank with its wet edge. Runs inside the material, where vCity and the weather are known.
-import { PEBBLES } from '../pictures';
+import { SHORE_GLSL } from './shore';
 
 export const BODY_GLSL = /* glsl */ `
-uniform sampler2D tPebble, tPebbleShape;
 flat varying vec2 vTile;
-varying vec2 vLocal;
+centroid varying vec2 vLocal;
 
 /** Told once per pixel in the colour step and used by the later steps. */
 vec3 waterUp;
 float isWater, waterRough, waterFlat, snowHere, wetHere;
+${SHORE_GLSL}
 
-/** Stones at a place: colour, and their slopes. Far away they are only their mean. */
-vec3 stonesAt(vec2 at, vec2 gx, vec2 gy, out vec2 lean) {
-	const float span = ${PEBBLES.toFixed(2)};
-	vec3 small = textureGrad(tPebble, at / span, gx / span, gy / span).rgb;
-	// The same picture lies there once more, turned and three times the size, as cobbles.
-	const mat2 turned_ = mat2(0.8, 0.6, -0.6, 0.8);
-	vec2 big = at * turned_ / (span * 2.7);
-	vec3 large = textureGrad(tPebble, big, gx * turned_ / (span * 2.7), gy * turned_ / (span * 2.7)).rgb;
-	float which = smoothstep(0.38, 0.68, cityNoise(at * 0.23) * 0.6 + cityNoise(at * 0.9) * 0.4);
-	vec2 a = textureGrad(tPebbleShape, at / span, gx / span, gy / span).rg;
-	vec2 b = textureGrad(tPebbleShape, big, gx / span, gy / span).rg;
-	lean = (mix(a, transpose(turned_) * b, which) * 255.0 - 128.0) / 100.0;
-	return mix(small, large, which);
-}
 /** Bright nets of light, where two sets of ripples agree. */
 float nets(vec2 at, vec2 flow, vec2 gx, vec2 gy) {
 	float a = ripple(at - flow * 0.12 * sin(uTime * 0.9) + uTime * vec2(0.11, 0.07), 1.7, gx, gy).z;
@@ -52,49 +38,14 @@ vec4 leavesOn(vec2 at, float edge, float pixel) {
 
 /** Light swallowed by a metre of water, what it gives back, and how fast it hides the bed. */
 void waterKind(float still, float stony, out vec3 swallow, out vec3 own, out float murk) {
-	// The Isar is green rather than turquoise: olive where it is dammed, grey-green in the riffles.
-	swallow = mix(vec3(0.62, 0.42, 0.56), vec3(0.72, 0.46, 0.95), still);
-	own = mix(vec3(0.05, 0.066, 0.042), vec3(0.036, 0.044, 0.021), still);
-	murk = 0.85;
+	// The Isar is green with a breath of turquoise: fine limestone hangs in it and gives light back.
+	swallow = mix(vec3(0.66, 0.4, 0.5), vec3(0.72, 0.46, 0.95), still);
+	own = mix(vec3(0.118, 0.146, 0.118), vec3(0.036, 0.044, 0.021), still);
+	murk = 0.95;
 	// After a storm it carries ground limestone: a pale grey beige, not the brown of a lowland river.
 	swallow = mix(swallow, vec3(1.6, 1.9, 2.6), uBrown * (1.0 - still));
 	own = mix(own, vec3(0.25, 0.243, 0.196), uBrown * (1.0 - still));
 	murk = mix(murk, 6.0, uBrown * (1.0 - still));
-}
-
-/** The bank above the water: turf, gravel or cut stone, dark where the water licks it. */
-vec3 bankAt(vec2 at, float high, float stony, float steep, vec2 gx, vec2 gy, out vec2 lean) {
-	vec3 stones = stonesAt(at, gx, gy, lean) * vec3(1.1, 1.06, 0.98);
-	float patchy = cityNoise(at * 0.8) * 0.6 + cityNoise(at * 3.7) * 0.4;
-	// A flood sorts what it carries: sand and silt settle in long tongues between the stones.
-	float sand = smoothstep(0.56, 0.7, cityNoise(at * RUNS * vec2(0.05, 0.19) + 11.0) * 0.72 + patchy * 0.28);
-	float bare = sand * smoothstep(0.75, 0.35, dot(stones, vec3(0.8)) + 0.2 * cityNoise(at * 9.0));
-	stones = mix(stones, vec3(0.345, 0.31, 0.245) * (0.86 + 0.28 * cityNoise(at * 31.0)), bare * 0.85);
-	lean *= 1.0 - 0.8 * bare;
-	// From some steps away the pebbles melt into one grey. What the eye still sees of a gravel bank
-	// is its patches, from a hand to a room in size, and the dark line of twigs the last flood left.
-	float pixel = max(length(gx), length(gy));
-	float patches = 0.36 * cityNoise(at * 1.1 + 5.0) + 0.34 * cityNoise(at * 3.3)
-		+ 0.3 * mix(cityNoise(at * 9.7), 0.5, smoothstep(0.03, 0.12, pixel));
-	stones *= 1.0 + (smoothstep(0.3, 0.7, patches) - 0.5) * mix(0.1, 0.5, smoothstep(0.01, 0.05, pixel));
-	float twigs = smoothstep(0.045, 0.0, abs(high - 0.3 - (patchy - 0.5) * 0.22)) * smoothstep(0.42, 0.62, cityNoise(at * 5.3 + 60.0));
-	stones = mix(stones, vec3(0.105, 0.085, 0.06), twigs * 0.6);
-	vec3 turf = mix(vec3(0.09, 0.12, 0.036), vec3(0.155, 0.165, 0.062), patchy);
-	turf *= 0.72 + 0.56 * cityNoise(at * 23.0);
-	vec3 earth = vec3(0.13, 0.1, 0.066) * (0.75 + 0.5 * patchy);
-	turf = mix(earth, turf, smoothstep(0.05, 0.3, high + (patchy - 0.5) * 0.25));
-	vec3 cut = vec3(0.3, 0.285, 0.25) * (0.75 + 0.4 * patchy);
-	float gravel = smoothstep(0.18, 0.42, stony + (patchy - 0.5) * 0.24);
-	// A steep bank is earth and turf, with a few stones at its foot, where the river washes it.
-	gravel *= 1.0 - steep * mix(0.75, 1.0, smoothstep(0.1, 0.4, high + (patchy - 0.5) * 0.16)) * smoothstep(0.95, 0.8, stony);
-	vec3 colour = mix(turf, stones, gravel);
-	// Pioneer weeds settle on the gravel the floods have not reached for a while.
-	float weeds = smoothstep(0.62, 0.8, cityNoise(at * 0.35 + 40.0) * 0.6 + patchy * 0.4) * smoothstep(0.35, 0.7, high);
-	colour = mix(colour, turf * 1.1, weeds * gravel * 0.75);
-	lean *= gravel * (1.0 - 0.7 * weeds);
-	float dressed = smoothstep(0.75, 0.95, stony);
-	lean *= 1.0 - dressed;
-	return mix(colour, cut, dressed);
 }
 
 /** Works out one pixel of water or bank. gx, gy: how far the place moves per pixel. */
@@ -110,7 +61,9 @@ vec3 waterColour() {
 	}
 	vec4 bed = bedAt(vTile.x, vLocal);
 	if (bed.z < -0.07) discard;
+	bed.y += gnawed(at, bed.y, bed.z, bed.w);
 	vec4 flow = flowAt(vTile.x, vLocal);
+	flow.z = brokenAt(vTile.x, vLocal, at, bed.w);
 	float still = stillness(bed.w);
 	// The mean slope of whatever is on top, water or bank, from its neighbours half a metre away.
 	vec4 e = bedAt(vTile.x, vLocal + vec2(0.5, 0.0)), w = bedAt(vTile.x, vLocal - vec2(0.5, 0.0));
@@ -123,17 +76,29 @@ vec3 waterColour() {
 	skin = withWave(skin, at, wave);
 	// Water laps a little up the stones, never twice at the same height.
 	float lap = 0.018 * sin(uTime * 1.4 + cityNoise(at * 1.7) * 9.0) * (0.4 + flow.z);
-	isWater = smoothstep(-0.006, 0.022 + pixel * 0.04, deep + lap);
+	// Single stones stand out of the shallows, and the bank's own unrest bends the line.
+	float dry = -deep;
+	if (abs(deep) < 0.45) dry += knobs(at, flow.w, gx, gy) * smoothstep(0.45, 0.2, abs(deep)) * (1.0 - still);
+	isWater = smoothstep(-0.006, 0.022 + pixel * 0.04, lap - dry);
+	// Along a steep bank the mesh leaves the water before the outline does. What stands clear of the
+	// water there is wet bank, or it would mirror bare sky as a row of white teeth.
+	float ashore = smoothstep(0.2, 0.45, length(vec2(e.y - w.y, s.y - n.y)));
+	isWater *= 1.0 - ashore * smoothstep(0.05, 0.16, vCity.y - vTile.y - bed.x - bed.w * uRise - wave.x);
 	vec2 stoneLean;
 	vec3 bank = vec3(0.0);
 	stoneLean = vec2(0.0);
 	// Open water never shows its bank, and most pixels are open water.
-	if (isWater < 1.0) bank = bankAt(at, -deep, flow.w, smoothstep(0.2, 0.5, length(rises)), gx, gy, stoneLean);
-	float damp = smoothstep(0.17, 0.03, -deep + (cityNoise(at * 5.0) - 0.5) * 0.09);
-	wetHere = max(uWet, damp) * (1.0 - isWater);
-	snowHere = uSnow * smoothstep(0.1, 0.3, -deep) * (1.0 - isWater);
-	bank *= 1.0 - 0.36 * damp;
-	vec3 bankUp = normalize(vec3(-rises.x - stoneLean.x * 0.55, 1.0, -rises.y - stoneLean.y * 0.55));
+	if (isWater < 1.0) bank = bankAt(at, dry, flow.w, rises, gx, gy, stoneLean);
+	// Stone soaks the river up a good way; on gravel and earth the line lies lower.
+	float soaks = dressedAt(flow.w);
+	float damp = smoothstep(mix(0.2, 0.42, soaks), mix(0.02, 0.16, soaks), dry + (cityNoise(at * 5.0) - 0.5) * 0.12 + (cityNoise(at * 0.7) - 0.5) * 0.1);
+	// Wet stone shines, wet earth only darkens.
+	wetHere = max(uWet, damp * mix(0.2, 0.5, soaks)) * (1.0 - isWater);
+	snowHere = uSnow * smoothstep(0.1, 0.3, dry) * (1.0 - isWater);
+	bank *= 1.0 - mix(0.3, 0.5, soaks) * damp * vec3(0.94, 1.0, 1.1);
+	// What grows and lies on a steep bank does not lean with it as far as the ground does.
+	vec2 lie = rises * min(1.0, 0.75 / max(length(rises), 1e-3));
+	vec3 bankUp = normalize(vec3(-lie.x - stoneLean.x * 0.55, 1.0, -lie.y - stoneLean.y * 0.55));
 	waterRough = 0.92;
 	waterFlat = 0.0;
 	waterUp = bankUp;
@@ -186,6 +151,6 @@ vec3 waterColour() {
 	waterRough = mix(waterRough, mix(clamp(sqrt(0.003 + skin.lost * 1.6), 0.055, 0.42), mix(0.75, 0.3, ice), dull), isWater);
 	up = normalize(mix(up, vec3(0.0, 1.0, 0.0), ice * 0.93));
 	waterUp = normalize(mix(bankUp, upright(up, toEye), isWater));
-	return mix(bank * (1.0 - 0.3 * damp), seen, isWater);
+	return mix(bank, seen, isWater);
 }
 `;

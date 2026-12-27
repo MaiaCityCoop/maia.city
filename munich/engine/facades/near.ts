@@ -14,7 +14,7 @@ const ABOVE = 45;
 /** Milliseconds a frame may spend on it. */
 const SPARE = 1.5;
 type Placed = { h: House; x: number; z: number; r: number };
-type Job = { soup: Soup; left: House[]; x: number; z: number };
+type Job = { soup: Soup; left: House[]; all: House[]; x: number; z: number };
 
 function placed(h: House): Placed {
 	const [xs, zs] = [h.rings[0]!.map((s) => s.ax), h.rings[0]!.map((s) => s.az)];
@@ -41,12 +41,17 @@ export class Near {
 		this.mesh.visible = above < ABOVE;
 		if (!this.mesh.visible) return;
 		const moved = this.at ? Math.hypot(this.at.x - x, this.at.z - z) : Infinity;
-		if (moved > STEP && !this.job) this.job = { soup: new Soup(), left: this.list(x, z), x, z };
+		if (moved > STEP && !this.job) this.job = this.begin(x, z);
 		// A cut in a film or a jump on the map: the first picture there has to be whole.
 		if (moved > STEP * 4) {
-			this.job = { soup: new Soup(), left: this.list(x, z), x, z };
+			this.job = this.begin(x, z);
 			this.work(Infinity);
 		} else if (this.job) this.work(SPARE);
+	}
+
+	private begin(x: number, z: number): Job {
+		const left = this.list(x, z);
+		return { soup: new Soup(), left, all: [...left], x, z };
 	}
 
 	private list(x: number, z: number): House[] {
@@ -61,7 +66,8 @@ export class Near {
 		const { job } = this;
 		if (!job) return;
 		const until = performance.now() + spare;
-		while (job.left.length && performance.now() < until) relief(job.soup, job.left.pop()!, job);
+		while (job.left.length && performance.now() < until)
+			relief(job.soup, job.left.pop()!, job, job.all);
 		if (job.left.length) return;
 		this.mesh.geometry.dispose();
 		this.mesh.geometry = job.soup.geometry();

@@ -3,6 +3,9 @@
 import { AIR } from './atmosphere';
 import { SKY_GLSL } from './skymap';
 
+/** The share of the clear sky's light that a picture shows by day. */
+export const BEHIND = 0.6;
+
 export const AIR_GLSL = /* glsl */ `
 ${SKY_GLSL}
 uniform vec3 uThick, uGrey, uShine, uLightDir;
@@ -20,6 +23,15 @@ vec4 lossOf(vec3 eye, vec3 dir, float way) {
 	// Distance reads as air only if there is more of it than there is; straight down there is not.
 	float much = mix(uThick.x, 0.75, smoothstep(0.1, 0.7, -dir.y));
 	return vec4(clear * much, uThick.y * layer(eye.y, dir.y, way, uThick.z));
+}
+/** The clear sky as the eye sees it behind clouds: by day darker than its map, whose light also has
+ * to fill the streets, for in photographs every cloud is brighter than the blue beside it. Nor does
+ * the blue go white over the roofs: air that is clear enough for heaps holds little haze. */
+vec3 behindClouds(vec3 dir) {
+	float day = smoothstep(-0.1, 0.15, uSunDir.y), noon = smoothstep(0.1, 0.45, uSunDir.y);
+	float low = noon * (1.0 - smoothstep(0.0, 0.4, dir.y));
+	vec3 at = normalize(vec3(dir.x, dir.y + 0.08 * low, dir.z));
+	return skyAt(at, 0.78) * mix(1.0, ${BEHIND} - 0.1 * low, day);
 }
 /** What clear air adds on the way, and what fog adds. */
 vec3 airLight(vec3 dir) {

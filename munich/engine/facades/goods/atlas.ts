@@ -1,8 +1,9 @@
 // One picture for all shops: the names, and under them strips of goods. The shader cuts what it
 // needs out of it, so a shop costs no picture of its own.
 import { CanvasTexture, DataTexture, RepeatWrapping, type Texture } from 'three';
+import { carry, FULL } from '../../render/carry';
 import { bottles, bread, flowers } from './food';
-import { ENDS, letter, NAMES, SHOWS } from './names';
+import { ENDS, letter, NAMES, SHOWS, STALLS, YARDS } from './names';
 import type { Pen } from './pen';
 import { books, jewels, papers } from './things';
 import { clothes, leather } from './wear';
@@ -25,11 +26,14 @@ const STRIPS = [
 export function signs(): Texture {
 	if (typeof document === 'undefined') return new DataTexture(new Uint8Array(4), 1, 1);
 	const canvas = document.createElement('canvas');
-	canvas.width = canvas.height = SIZE;
+	// Half as fine on a phone, where this one sheet would take 22 megabytes of the card.
+	const share = carry.side < FULL.side ? 0.5 : 1;
+	canvas.width = canvas.height = SIZE * share;
 	const pen = canvas.getContext('2d') as Pen;
+	pen.scale(share, share);
 	pen.fillStyle = '#000';
 	const { columns, wide, high } = CELL;
-	pen.fillRect(0, 0, SIZE, Math.ceil(NAMES.length / columns) * high);
+	pen.fillRect(0, 0, SIZE, Math.ceil((NAMES.length + YARDS.length) / columns) * high);
 	letter(pen, columns, wide, high).forEach((share, i) => {
 		const grey = Math.round(share * 255);
 		pen.fillStyle = `rgb(${grey},${grey},${grey})`;
@@ -68,6 +72,11 @@ float showOf(float trade) {
 		.map((end, i) => `trade < ${f(end)} ? ${f(i)} : `)
 		.join('')}${f(SHOWS.length - 1)};
 }
+/** The trade of a market stall, as stallOf in names.ts. */
+float stallOf(float first, float id) {
+	float k = mod(first + id * 5.0, ${f(STALLS[0].count + STALLS[1].count)});
+	return k < ${f(STALLS[0].count)} ? k + ${f(STALLS[0].from)} : k + ${f(STALLS[1].from - STALLS[0].count)};
+}
 /** Where a show's strip lies: its foot in the picture, its height there, and that height in metres. */
 vec3 stripOf(float show) {
 	return show < 0.5 ? ${strip('clothes')} : show < 1.5 ? ${strip('leather')}
@@ -93,7 +102,9 @@ vec4 paper(vec2 g, float which, float size) {
 /** The share of its cell that a name fills from side to side. */
 float nameWide(float trade) {
 	vec2 cell = vec2(mod(trade, ${f(CELL.columns)}), floor(trade / ${f(CELL.columns)}));
-	return texelFetch(uSigns, ivec2(cell.x * ${f(CELL.wide)} + 1.0, ${f(SIZE - 2)} - cell.y * ${f(CELL.high)}), 0).r;
+	// Counted in the pixels of the whole sheet, which a phone has at half its size.
+	vec2 at = vec2(cell.x * ${f(CELL.wide)} + 1.0, ${f(SIZE - 2)} - cell.y * ${f(CELL.high)});
+	return texelFetch(uSigns, ivec2(at * float(textureSize(uSigns, 0).x) / ${f(SIZE)}), 0).r;
 }
 /** The letters of a name around p = 0, in cells of so many metres high: 1 on a letter. */
 float letters(vec2 p, float trade, float high) {

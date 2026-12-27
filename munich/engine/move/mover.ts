@@ -3,7 +3,7 @@
 // the eye never jumps, and leads every way back to the one zoom.
 import type { Walls } from '../../city/outlines';
 import type { Air } from '../part';
-import { move, reach, settle, type View, WALK } from '../zoom';
+import { move, settle, type View, WALK } from '../zoom';
 import { type Rider, rideOn, riderCam } from './aboard';
 import { between, coast, type Drift, newDrift, noted, viewFrom } from './camera';
 import { act, arrive, type Hint, newHint, suggest, walkIn, walkOff } from './change';
@@ -11,9 +11,12 @@ import { Crumbs } from './crumbs';
 import { type Drone, droneCam, flyDrone } from './drone';
 import { drive, driverCam, type Wheels } from './drive';
 import { footCam, seat, sink, tied, gaze } from './eye';
+import { type Flight, fly } from './flight';
+import { gently, type Grip, hold, pin } from './grip';
 import type { Ride, Rides } from './ride';
 import type { Space } from './space';
 import { type Guest, guestOf, type Street } from './street';
+import { walked } from './turn';
 import type { Yard } from './yard';
 import { EYE, GIRTH, standing, TALL, walk, type Walker } from './walk';
 import { WayOut } from './wayout';
@@ -68,9 +71,15 @@ export type Mover = {
 	/** How much the roofs around push the zoom up now, and how fast that changes. */
 	lift: number;
 	rise: number;
+	/** What share of its way back a wall behind takes from the eye, and how fast that changes. */
+	pull: number;
+	tug: number;
 	/** The turn of the camera behind a vehicle. */
 	chase: number;
 	hint: Hint;
+	/** A finger on the city from above, and the way to a place somebody pointed at. */
+	grip: Grip | null;
+	flight: Flight | null;
 	/** 1 lets the head nod and sway, 0 keeps it still. */
 	calm: number;
 };
@@ -97,10 +106,9 @@ export function newMover(view: View): Mover {
 		glide: 1,
 		lasts: 1,
 		drift: newDrift(),
-		lift: 0,
-		rise: 0,
+		...{ lift: 0, rise: 0, pull: 0, tug: 0 },
 		chase: 0,
-		hint: newHint(),
+		...{ hint: newHint(), grip: null, flight: null },
 		calm: 1
 	};
 }
@@ -129,7 +137,7 @@ export function release(m: Mover, town: Town): void {
 	const { cam } = m;
 	const ground = town.space.height;
 	m.view = viewFrom(cam, ground);
-	m.lift = m.rise = 0;
+	m.lift = m.rise = m.pull = m.tug = 0;
 	m.drone = null;
 	m.rider = null;
 	m.rolling = m.wheels !== null;
@@ -162,6 +170,7 @@ export function scroll(m: Mover, by: number, town: Town): void {
 		release(m, town);
 		m.aim = m.view.zoom;
 	}
+	m.flight = null;
 	m.aim = clamp(m.aim + by, 0, 1);
 }
 
@@ -175,11 +184,16 @@ function hover(m: Mover, wish: Wish, dt: number, town: Town): void {
 		tilt: clamp(v.tilt + wish.tilt, -0.8, 1.2)
 	};
 	if (wish.ahead || wish.side) v = move(v, wish.ahead, wish.side, dt, wish.fast > 0.5, walls);
-	const zoom = sink(m, m.aim, dt);
+	const zoom = sink(m, m.aim, dt, gently(m));
 	// The planner's tilt eases out on the way down, so one arrives looking along the street.
-	const tilt = m.aim < WALK && v.zoom > WALK ? v.tilt * Math.exp(-dt * 3) : v.tilt;
+	const eases = m.aim < WALK && v.zoom > WALK && !m.grip && !m.flight;
+	const tilt = eases ? v.tilt * Math.exp(-dt * 3) : v.tilt;
+	const was = v.zoom;
 	m.view = { ...v, zoom, tilt };
+	if (m.flight) fly(m, was, dt, town);
+	else hold(m, was, dt, town);
 	if (zoom >= WALK || wasIn) return;
+	m.flight = null;
 	const over = m.view;
 	m.view = settle(m.view, walls);
 	const { x, z, yaw } = m.view;
@@ -273,24 +287,16 @@ function onFoot(m: Mover, wish: Wish, dt: number, town: Town): void {
 }
 
 const guest: Guest = { x: 0, z: 0, fx: 0, fz: 1, v: 0, half: 0, wide: 0 };
-const brake: Wish = {
-	ahead: 0,
-	side: 0,
-	up: 0,
-	spin: 0,
-	turn: 0,
-	tilt: 0,
-	fast: 0,
-	hold: true,
-	act: false
-};
+const still = { ahead: 0, side: 0, up: 0, spin: 0, turn: 0, tilt: 0, fast: 0 };
+const brake: Wish = { ...still, hold: true, act: false };
 
-/** A vehicle left while it rolls comes to rest by itself. */
+/** A vehicle left while it rolls comes to rest by itself, and two wheels tip onto their stand. */
 function rollOut(m: Mover, dt: number, town: Town): void {
 	const w = m.wheels!;
 	drive(w, brake, dt, town.space, town.air);
-	m.yard?.put(m.mine, w, false);
-	if (w.v !== 0) return;
+	const propped = w.v === 0 ? clamp(m.glide, 0, 1) : 0;
+	m.yard?.put(m.mine, w, false, propped);
+	if (propped < 1) return;
 	m.wheels = null;
 	m.rolling = false;
 	m.yard = null;
@@ -313,30 +319,8 @@ function warn(m: Mover, street: Street): void {
 /** Sets where the zoom goes, for a slider. */
 export function zoomTo(m: Mover, zoom: number, town: Town): void {
 	if (m.way === 'drone') release(m, town);
+	m.flight = null;
 	m.aim = clamp(zoom, 0, 1);
-}
-
-/** Pulls the ground along under a hovering eye, by pixels of the picture. */
-export function pan(m: Mover, dx: number, dy: number): void {
-	const v = m.view;
-	if ((!dx && !dy) || m.way !== 'foot' || v.zoom < WALK) return;
-	const scale = (reach(v.zoom) + 3) * 0.0011;
-	const [sin, cos] = [Math.sin(v.yaw), Math.cos(v.yaw)];
-	// Right is (cos, sin), ahead is (sin, -cos).
-	v.x -= (cos * dx - sin * dy) * scale;
-	v.z -= (sin * dx + cos * dy) * scale;
-}
-
-/** To a place on the map, from wherever one is, at the same zoom. */
-export function goTo(m: Mover, x: number, z: number, town: Town): void {
-	if (m.way !== 'foot') release(m, town);
-	const at = { x, y: town.space.height(x, z), z };
-	const { zoom, yaw } = m.view;
-	if (zoom >= WALK) m.view = { ...m.view, x, z };
-	else {
-		freeSpot(at, town.space);
-		stand(m, at.x, at.y, at.z, yaw);
-	}
 }
 
 const list: Ride[] = [];
@@ -367,7 +351,9 @@ export function step(m: Mover, wish: Wish, dt: number, time: number, town: Town)
 	} else if (m.way === 'wheel' && m.wheels) {
 		const w = m.wheels;
 		drive(w, wish, dt, space, air);
-		m.yard?.put(m.mine, w, air.night > 0.08 || air.rain > 0.25 || air.fog > 0.4);
+		walked(w, clamp(wish.side, -1, 1), dt, space);
+		const dim = air.night > 0.08 || air.rain > 0.25 || air.fog > 0.4;
+		m.yard?.put(m.mine, w, dim, 1 - clamp(m.glide, 0, 1));
 		driverCam(w, seat, m.calm);
 		tied(m, w.x, w.y, w.z, w.yaw + w.look, dt, town);
 		if (m.view.zoom > TIED) release(m, town);
@@ -379,10 +365,12 @@ export function step(m: Mover, wish: Wish, dt: number, time: number, town: Town)
 			else tied(m, m.rider.x, seat.y - EYE, m.rider.z, seat.yaw, dt, town);
 			if (m.view.zoom > TIED) release(m, town);
 			else if (m.way === 'ride' && (wish.ahead || wish.side)) walkOff(m, time, town);
-		} else release(m, town);
+		} else if (m.cam.y < space.height(m.cam.x, m.cam.z) - EYE) surface(m, town);
+		else release(m, town);
 	} else {
 		onFoot(m, wish, dt, town);
 		footCam(m, dt, town, m.cam);
+		pin(m);
 		if (m.hint.does === 'board' && (wish.ahead || wish.side)) walkIn(m, time, town, list);
 	}
 	if (street) warn(m, street);

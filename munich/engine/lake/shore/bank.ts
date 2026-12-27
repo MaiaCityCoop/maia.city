@@ -50,16 +50,19 @@ export function buildBank({ height }: LakeKit): Part {
 	object.name = 'bank';
 	const [rock, green] = [stoneMaterial(), reedMaterial()];
 	const wood = photographed('bark', { size: 0.8, colour: 0x5d5144, bumps: 1.2 });
-	const shapes = Array.from({ length: SHAPES }, (_, i) => stone(i + 1, 2));
+	const stones = (detail: number) => Array.from({ length: SHAPES }, (_, i) => stone(i + 1, detail));
+	const reeds = (fine: boolean) => Array.from({ length: REEDS }, (_, i) => reed(i, fine));
 	const sets = [
-		new Scatter(stoneSpots(), shapes, rock, 85, { most: 700, name: 'stones' }),
-		new Scatter(
-			reedSpots(),
-			Array.from({ length: REEDS }, (_, i) => reed(i)),
-			green,
-			110,
-			{ most: 420, name: 'reeds' }
-		),
+		new Scatter(stoneSpots(), stones(2), rock, 85, {
+			most: 700,
+			name: 'stones',
+			plain: { from: 16, shapes: stones(1) }
+		}),
+		new Scatter(reedSpots(), reeds(true), green, 110, {
+			most: 420,
+			name: 'reeds',
+			plain: { from: 20, shapes: reeds(false) }
+		}),
 		new Scatter(rootSpots(), [roots(1), roots(2)], wood, 32, {
 			most: 40,
 			casts: false,

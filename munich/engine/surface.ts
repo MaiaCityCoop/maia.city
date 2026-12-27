@@ -3,6 +3,7 @@
 // throw their shadow on everything alike.
 import { Vector2, Vector3, type MeshStandardMaterial, type Texture } from 'three';
 import type { Frame } from './part';
+import { snowGlsl } from './snow';
 
 export const shared = {
 	uTime: { value: 0 },
@@ -27,6 +28,9 @@ export function share(frame: Frame): void {
 	shared.uSun.value.set(...frame.sun.dir);
 }
 
+/** The brightest a surface gets: many times a white wall in the sun. */
+const GLINT = '90.0';
+
 const DECLARE = /* glsl */ `
 varying vec3 vCity;
 varying vec3 vUpward;
@@ -47,7 +51,7 @@ float cloudLight(vec3 at) {
 	vec2 ground = at.xz + uSun.xz / max(uSun.y, 0.12) * (1200.0 - at.y);
 	return 1.0 - uCloudDark * texture2D(uClouds, (ground + uCloudAt) / uCloudSpan).r;
 }
-`;
+${snowGlsl('cityNoise')}`;
 
 export type Weathering = {
 	/** How much water darkens it: plaster drinks, metal does not. */
@@ -87,8 +91,10 @@ export function weathered<M extends MeshStandardMaterial>(material: M, w: Weathe
 				'#include <color_fragment>',
 				`#include <color_fragment>
 				${w.colour ?? ''}
+				// The noon sun takes thin snow off slopes that look south; a real snowfall covers them all.
+				float southern = uSnow * 0.45 * max(normalize(vUpward).z, 0.0) * smoothstep(0.8, 0.3, uSnow);
 				float cityLying = ${snow ? 'smoothstep(0.35, 0.8, normalize(vUpward).y)' : '0.0'}
-					* smoothstep(0.0, 0.55, uSnow * 1.5 - cityNoise(vCity.xz * 0.7) * 0.5);
+					* snowLies(vCity.xz, length(fwidth(vCity.xz)), uSnow - southern);
 				float citySoaked = uWet * (1.0 - cityLying);
 				diffuseColor.rgb *= 1.0 - ${soak.toFixed(3)} * citySoaked;
 				diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.93), cityLying);`
@@ -100,6 +106,14 @@ export function weathered<M extends MeshStandardMaterial>(material: M, w: Weathe
 				roughnessFactor = mix(roughnessFactor, ${film.toFixed(3)},
 					citySoaked * smoothstep(0.2, 0.95, normalize(vUpward).y));
 				roughnessFactor = mix(roughnessFactor, 0.95, cityLying);`
+			)
+			.replace(
+				'#include <opaque_fragment>',
+				`// A glint too bright for the picture's numbers shines through any fog and leaves black
+				// blocks around it: light stays a number, and one that can be mixed.
+				float citySum = outgoingLight.r + outgoingLight.g + outgoingLight.b;
+				outgoingLight = isnan(citySum) || isinf(citySum) ? vec3(0.0) : min(outgoingLight, vec3(${GLINT}));
+				#include <opaque_fragment>`
 			)
 			.replace(
 				'#include <emissivemap_fragment>',

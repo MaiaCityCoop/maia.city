@@ -66,16 +66,17 @@ export function walkPose(phase: number, stride: number): Pose {
 	const turn = phase * Math.PI * 2;
 	const [c, s] = [Math.cos(turn), Math.sin(turn)];
 	const brisk = stride / 1.4;
-	const low = 0.026 + 0.05 * Math.max(stride - 1.1, 0);
+	// The hips swing over the straight leg like a pendulum: lowest when both feet are down.
+	const [low, rise] = [0.0225 + 0.0444 * (stride - 1.24), 0.0185 + 0.0415 * (stride - 1.24)];
 	const pose: Pose = {
-		shift: [-0.017 * s, -low - 0.016 * brisk * Math.cos((phase - 0.06) * Math.PI * 4), 0],
+		shift: [-0.017 * s, -low - rise * Math.cos((phase - 0.01) * Math.PI * 4), 0],
 		hips: [-0.03, -0.085 * brisk * c, -0.045 * s],
 		chest: [-0.03 * brisk, 0.17 * brisk * c, 0.055 * s],
 		head: [0.035, -0.08 * c, 0],
-		upperL: [-0.36 * brisk * c - 0.04, 0, -0.045],
-		upperR: [0.36 * brisk * c - 0.04, 0, 0.045],
-		foreL: [0.3 - 0.17 * brisk * c, 0, 0.03],
-		foreR: [0.3 + 0.17 * brisk * c, 0, -0.03],
+		upperL: [-0.36 * brisk * c - 0.04, 0, -0.05],
+		upperR: [0.36 * brisk * c - 0.04, 0, 0.05],
+		foreL: [0.3 - 0.17 * brisk * c, 0, 0.055],
+		foreR: [0.3 + 0.17 * brisk * c, 0, -0.055],
 		handL: [0.05, 0, 0],
 		handR: [0.05, 0, 0]
 	};

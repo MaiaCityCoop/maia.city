@@ -2,8 +2,11 @@
 // it, takes the breeze, the wakes and the leaves, and lets the bed shine through where it is
 // shallow. It is laid over the finished bed, so whatever stands in the water shows through too.
 import {
+	Box3,
 	CustomBlending,
+	Frustum,
 	type Material,
+	Matrix4,
 	Mesh,
 	MeshStandardMaterial,
 	OneFactor,
@@ -17,6 +20,7 @@ import type { Season } from '../../../film/types';
 import type { Air, Frame, Part } from '../../part';
 import type { Light } from '../../sky/light';
 import { weathered } from '../../surface';
+import { awayFrom } from '../nearby';
 import type { LakeKit } from '../parts';
 import { BOX, LEVEL } from '../place';
 import { LakeMirror } from './mirror';
@@ -28,7 +32,7 @@ import { gatherWakes, wakes } from './wakes';
 /** What lies on the water: leaves, pollen; and the leaves' colour. */
 const ADRIFT: Record<Season, [leaves: number, pollen: number, tone: [number, number, number]]> = {
 	spring: [0.015, 0.5, [0.3, 0.27, 0.16]],
-	summer: [0.05, 0.16, [0.24, 0.22, 0.08]],
+	summer: [0.012, 0.12, [0.26, 0.25, 0.09]],
 	autumn: [0.42, 0.05, [0.42, 0.24, 0.06]],
 	winter: [0.1, 0, [0.14, 0.09, 0.05]]
 };
@@ -81,6 +85,30 @@ function waterMaterial(uniforms: Record<string, { value: unknown }>): MeshStanda
 	return material;
 }
 
+/** Metres from the lake at which its mirror need not be drawn anew for every picture. */
+const WIDE_OFF = 900;
+/** Behind houses and woods nobody sees it who is farther off than this and lower than that. */
+const HIDDEN = { far: 650, low: 45 };
+
+/** Whether the lake can be in the picture at all. Its mirror is the whole scene once more. */
+class Sight {
+	private readonly box = new Box3(
+		new Vector3(BOX.minX, LEVEL - 0.5, BOX.minZ),
+		new Vector3(BOX.maxX, LEVEL + 0.5, BOX.maxZ)
+	);
+	private readonly view = new Frustum();
+	private readonly lens = new Matrix4();
+
+	/** Metres to the lake, or Infinity while nobody can see it. */
+	of({ camera, above }: Frame): number {
+		const far = awayFrom(camera.position);
+		if (far > HIDDEN.far && above < HIDDEN.low) return Infinity;
+		camera.updateMatrixWorld();
+		this.lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+		return this.view.setFromProjectionMatrix(this.lens).intersectsBox(this.box) ? far : Infinity;
+	}
+}
+
 export function buildWater({ plan, renderer, scene }: LakeKit): Part {
 	const slopes = slopeTexture();
 	const round = new SkyRound();
@@ -99,11 +127,16 @@ export function buildWater({ plan, renderer, scene }: LakeKit): Part {
 	const lit = new Vector4();
 	const heaven = () => scene.children.filter((o) => o.name === 'weather' || o === light.heaven);
 	let hide: ReturnType<typeof heaven> | null = null;
+	const sight = new Sight();
+	let late = 0;
 	return {
 		layer: 'map',
 		object: mesh,
 		update(frame: Frame) {
 			const { camera, air, sun, dt } = frame;
+			const far = sight.of(frame);
+			mesh.visible = far < Infinity;
+			if (!mesh.visible) return;
 			gatherWakes(camera.position.x, camera.position.z);
 			const [leaves, pollen, tone] = ADRIFT[air.season];
 			water.uAdrift.value.set(leaves, pollen, 0, 0);
@@ -114,6 +147,8 @@ export function buildWater({ plan, renderer, scene }: LakeKit): Part {
 			if (!same) lit.set(sun.altitude, air.cover, 0, 0);
 			round.update(renderer, dt === 0 || !same);
 			hide ??= [...heaven(), mesh];
+			// From a tower's height a mirror two pictures old is still true.
+			if (far > WIDE_OFF && dt > 0 && ++late % 3) return;
 			mirror.render(frame, hide);
 		},
 		dispose() {

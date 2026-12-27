@@ -100,6 +100,25 @@ function build(): Float64Array {
 	return rows;
 }
 
+/** Skylight on level ground lies on the row of daylight colours: the bluer, the less red, by this
+ * power. Around sunrise the sum in three colours has too little green for that, which is violet. */
+const ROW_OF_DAYLIGHT = 0.62;
+const TRUE = 0.85;
+function unviolet(sky: Rgb, gain: Rgb): void {
+	if (!sky[1]) return;
+	const [r, b] = [sky[0] / sky[1], sky[2] / sky[1]];
+	const off = Math.max(r * b ** ROW_OF_DAYLIGHT, 1) ** (TRUE / (2 + ROW_OF_DAYLIGHT));
+	const before = luma(sky);
+	const turned: Rgb = [sky[0] / off, sky[1] * off, sky[2]];
+	// Only the colour turns; the light stays as strong as it was.
+	const as = before / luma(turned);
+	const by: Rgb = [as / off, as * off, as];
+	for (let c = 0; c < 3; c++) {
+		sky[c]! *= by[c]!;
+		gain[c]! *= by[c]!;
+	}
+}
+
 /** Reads the light for a sun height in degrees, already in the city's units. */
 export function dayAt(altitude: number, out: Day): Day {
 	table ??= build();
@@ -107,7 +126,12 @@ export function dayAt(altitude: number, out: Day): Day {
 	const i = Math.floor(x);
 	const f = x - i;
 	const at = i * ROW;
-	const value = (n: number) => table![at + n]! * (1 - f) + table![at + ROW + n]! * f;
+	// Around sunrise light doubles with every degree: between two rows it runs along a curve, and a
+	// straight line there would make the morning brighten in bumps.
+	const value = (n: number): number => {
+		const [low, high] = [table![at + n]!, table![at + ROW + n]!];
+		return low > 0 && high > 0 ? low ** (1 - f) * high ** f : low * (1 - f) + high * f;
+	};
 	const gain = value(12);
 	const high = Math.min(Math.max(altitude / 25, 0), 1);
 	const noon = high * high * (3 - 2 * high);
@@ -122,5 +146,6 @@ export function dayAt(altitude: number, out: Day): Day {
 		out.skyGain[c] = gain * lift * (1 + (TWILIGHT[c]! - 1) * late);
 		out.sky[c] = value(9 + c) * out.skyGain[c]!;
 	}
+	unviolet(out.sky, out.skyGain);
 	return out;
 }

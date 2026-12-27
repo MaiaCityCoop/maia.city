@@ -1,4 +1,5 @@
 // Polygon arithmetic in whole millimetres (Clipper), and triangles from the result (earcut).
+/// <reference path="./clipper-lib.d.ts" />
 import ClipperLib from 'clipper-lib';
 import earcut from 'earcut';
 import type { Box, Pt } from '../city/geo';

@@ -14,14 +14,16 @@ import {
 	WebGLRenderTarget
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import type { Frame } from '../part';
+import type { Air, Frame } from '../part';
 import { shared } from '../surface';
-import { type Field, fieldOf, SPAN } from './cloudfield';
+import { CURL, type Field, fieldOf, SPAN } from './cloudfield';
+import { CloudLight } from './cloudlight';
 import { CloudShadow } from './cloudshadow';
 import { MARCH_GLSL } from './march.glsl';
 import { blockTexture, mapTexture } from './noise';
 import { FULL } from './skymap';
 import { cloud, sky, view } from './uniforms';
+import { Veil } from './veil';
 
 const LOOK = /* glsl */ `
 varying vec2 vUv;
@@ -102,11 +104,19 @@ const step = (fragmentShader: string, uniforms: ShaderMaterial['uniforms']) =>
 /** Metres a second the clouds move: the wind blows harder up there than in the street. */
 const speed = (wind: number) => 5 + wind * 1.2;
 
+/** How many pictures one still is made of. */
+const STILL = 4;
+
+/** And how fast the small billows climb in them. */
+const CLIMB = 1.3;
+
 export class Clouds {
 	/** Whether the camera is so high that clouds stand between it and the city. */
 	front = false;
 	readonly field = {} as Field;
 	private shadow = new CloudShadow();
+	private light = new CloudLight();
+	readonly veil = new Veil();
 	private raw = buffer();
 	private kept = [buffer(), buffer()] as [WebGLRenderTarget, WebGLRenderTarget];
 	private own = {
@@ -152,8 +162,7 @@ export class Clouds {
 			this.share = share;
 			this.size(this.full.x, this.full.y);
 		}
-		const f = fieldOf(air, this.field);
-		cloud.uSlab.value.set(f.base, f.top, f.cover, f.broad);
+		const f = this.make(renderer, air, sun.altitude);
 		// How many metres a pixel of this picture covers per metre of distance.
 		const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / this.raw.height;
 		cloud.uStuff.value.set(f.soft, f.dense, f.bite, pixel);
@@ -165,6 +174,21 @@ export class Clouds {
 		this.own.uFront.value = this.front ? 1 : 0;
 		this.lane(frame);
 		if (!this.front) this.draw(renderer, frame, null);
+	}
+
+	/** What the weather makes of the clouds, and where they let light through. */
+	make(renderer: WebGLRenderer, air: Air, altitude: number): Field {
+		const f = fieldOf(air, this.field);
+		cloud.uSlab.value.set(f.base, f.top, f.cover, f.broad);
+		cloud.uStuff.value.set(f.soft, f.dense, f.bite, 0.012);
+		cloud.uCell.value = f.cell;
+		// Once the sun is gone no edge is lit any more, and one sees how thin it is.
+		f.skin += 130 * Math.min(Math.max((-1 - altitude) / 4, 0), 1);
+		cloud.uSkin.value = f.skin;
+		cloud.uRain.value = Math.min(Math.max((air.rain - 0.2) / 0.8, 0), 1);
+		this.light.update(renderer, f);
+		this.veil.set(air, altitude);
+		return f;
 	}
 
 	/** Leaves the way open from a high camera to the place it looks at. */
@@ -188,6 +212,8 @@ export class Clouds {
 		value.y %= SPAN;
 		if (!next) this.moved.set(0, 0);
 		this.own.uKeep.value = next ? 0.86 : 0;
+		cloud.uRise.value = (CLIMB * time) % (CURL * 5);
+		this.veil.drift(time);
 		this.last = time;
 	}
 
@@ -196,20 +222,27 @@ export class Clouds {
 		const { camera } = frame;
 		const live = own.uKeep.value > 0;
 		own.uDepth.value = depth;
-		own.uRound.value = live ? Math.floor(frame.time * 60) % 64 : 0;
-		own.uSteps.value = live ? 64 : 128;
 		own.uShift.value.set(this.moved.x, 0, this.moved.y);
 		own.uWas.value.copy(this.was);
-		own.uOld.value = kept[0].texture;
 		const before = renderer.getRenderTarget();
-		renderer.setRenderTarget(this.raw);
-		this.look.render(renderer);
-		renderer.setRenderTarget(kept[1]);
-		this.smooth.render(renderer);
-		renderer.setRenderTarget(before);
-		kept.reverse();
-		sky.uCloudView.value = kept[0].texture;
+		// A single picture has none before it to be smoothed with, so it is made of four.
 		this.was.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+		for (let round = 0; round < (live ? 1 : STILL); round++) {
+			own.uRound.value = live ? Math.floor(frame.time * 60) % 64 : round;
+			if (!live) {
+				own.uKeep.value = round / (round + 1);
+				own.uShift.value.set(0, 0, 0);
+				own.uWas.value.copy(this.was);
+			}
+			own.uOld.value = kept[0].texture;
+			renderer.setRenderTarget(this.raw);
+			this.look.render(renderer);
+			renderer.setRenderTarget(kept[1]);
+			this.smooth.render(renderer);
+			kept.reverse();
+		}
+		renderer.setRenderTarget(before);
+		sky.uCloudView.value = kept[0].texture;
 	}
 
 	/** The weather is switched off: no clouds and no shadow of them. */
@@ -221,7 +254,7 @@ export class Clouds {
 	}
 
 	dispose(): void {
-		this.shadow.dispose();
+		for (const it of [this.shadow, this.light, this.veil]) it.dispose();
 		for (const target of [this.raw, ...this.kept]) target.dispose();
 		cloud.uCloudBlock.value?.dispose();
 		cloud.uCloudMap.value?.dispose();

@@ -1,7 +1,9 @@
 // Every train under the city at any second, both ways, from nothing but that second and the hour:
-// the same second gives the same trains. Nothing is allocated once the class stands.
-import type { Track, Ways } from './data';
-import { type LineName, runs, type Slot, TIMETABLE, type Timetable } from './lines';
+// the same second gives the same trains. Each is one of the day's timetable: it leaves its track's
+// anchor station at that second of the hour. The city's clock may stand still while its trains
+// run, so the trains of an hour come round again every hour. Nothing is allocated once it stands.
+import { railOf, type Track, type Ways } from './data';
+import { hourOf, type LineName, ROUND, type Slot, type Timetable } from './lines';
 import { type Halt, Motion } from './motion';
 import type { Rail } from './plan';
 
@@ -9,11 +11,18 @@ export type Side = 'left' | 'right';
 export type Train = {
 	/** Place of its track in Ways.tracks. */
 	track: number;
-	/** Its slot in the timetable and the round it belongs to: together its name. */
+	/** Its number in the day's timetable and the round it belongs to: together its name. */
 	slot: number;
 	turn: number;
 	line: LineName;
 	to: string;
+	/** The row of its sign on the picture of all signs. */
+	goal: number;
+	/** The first and the last of the track's halts it stops at. */
+	first: number;
+	last: number;
+	/** The second at which it came onto its track. */
+	start: number;
 	/** Seconds since it came onto its track, metres along it to the train's middle, and speed. */
 	age: number;
 	at: number;
@@ -28,8 +37,8 @@ export type Train = {
 };
 
 const blank = (): Train => ({
-	...{ track: 0, slot: 0, turn: 0, line: 'U1' as LineName, to: '', age: 0, at: 0, speed: 0 },
-	...{ long: 0, halt: -1, left: 0, right: 0 }
+	...{ track: 0, slot: 0, turn: 0, line: '', to: '', goal: 0, first: 0, last: 0 },
+	...{ start: 0, age: 0, at: 0, speed: 0, long: 0, halt: -1, left: 0, right: 0 }
 });
 
 /** Lengths: six cars of the U-Bahn; an S-Bahn of three units in the rush, of two at other hours. */
@@ -42,7 +51,7 @@ const TAKES = 2.2;
 const LATER = 4;
 /** The warning sounds, then the doors shut, all before the train leaves. */
 export const WARNS = 6.5;
-const SHUTS = 4.6;
+export const SHUTS = 4.6;
 const CLOSING = 2.8;
 
 const ease = (t: number) => {
@@ -56,11 +65,17 @@ export function doorsAt({ arrives, leaves }: Halt, t: number, later = false): nu
 	return Math.min(open, 1 - ease((t - leaves + SHUTS) / CLOSING));
 }
 
+/**
+ * A train that begins or ends at a station of the track comes out of the dark this many seconds
+ * before it, or goes on into it: where the sidings lie the map does not say.
+ */
+const [COMES, GOES] = [30, 28];
+
 type Run = {
 	track: Track;
 	motion: Motion;
 	timetable: Timetable;
-	/** Seconds from its start until a train reaches the anchor station. */
+	/** Seconds from its start until a train leaves the anchor station. */
 	anchor: number;
 	rails: (Rail | undefined)[];
 };
@@ -72,51 +87,58 @@ export class Trains {
 	count = 0;
 
 	constructor(readonly ways: Ways) {
-		this.runs = ways.tracks.map((track): Run => {
+		this.runs = ways.tracks.map((track, i): Run => {
 			const motion = new Motion(track.system, track.stops, track.line.length);
-			const timetable = TIMETABLE[track.name]!;
-			const anchor = motion.halts.find((h) => h.station === timetable.anchor)!.arrives;
-			const rails = track.stops.map(({ station }) =>
-				ways.halls.find((h) => h.place === station)?.rails.find((r) => r.track === track.name)
-			);
+			const timetable = ways.timetables[i]!;
+			const anchor = motion.halts.find((h) => h.station === timetable.anchor)!.leaves;
+			const rails = track.stops.map(({ station }) => railOf(ways, track, station));
 			return { track, motion, timetable, anchor, rails };
 		});
+	}
+
+	/** Seconds of its run between which a train is on the track. */
+	life(track: number, first: number, last: number): readonly [number, number] {
+		const { halts, lasts } = this.runs[track]!.motion;
+		LIFE[0] = first ? halts[first]!.arrives - COMES : 0;
+		LIFE[1] = last < halts.length - 1 ? halts[last]!.leaves + GOES : lasts;
+		return LIFE;
 	}
 
 	/** Works out where every train is. */
 	to(time: number, hour: number): this {
 		this.count = 0;
-		this.runs.forEach(({ timetable, anchor, motion }, track) => {
-			for (let s = 0; s < timetable.slots.length; s++) {
-				const slot = timetable.slots[s]!;
-				// The first round whose train has not yet left the track.
+		const h = hourOf(hour);
+		for (let track = 0; track < this.runs.length; track++) {
+			const { timetable, anchor } = this.runs[track]!;
+			for (const slot of timetable.hours[h]!) {
+				const [from, until] = this.life(track, slot.first, slot.last);
 				const start = slot.at - anchor;
-				let turn = Math.ceil((time - start - motion.lasts) / timetable.round);
-				for (; start + turn * timetable.round <= time; turn++) {
-					const age = time - start - turn * timetable.round;
-					if (!runs(slot, hour + (anchor - age) / 3600)) continue;
+				// The first round whose train has not yet left the track.
+				let turn = Math.ceil((time - start - until) / ROUND);
+				for (; start + turn * ROUND + from <= time; turn++) {
 					const train = this.list[this.count];
-					if (!train) return;
-					this.set(train, track, s, turn, age, hour);
+					if (!train) return this;
 					this.count++;
+					this.set(train, track, slot, h);
+					train.turn = turn;
+					train.start = start + turn * ROUND;
+					this.move(train, time - train.start);
 				}
 			}
-		});
+		}
 		return this;
 	}
 
-	private set(out: Train, track: number, s: number, turn: number, age: number, hour: number): void {
-		const { timetable, anchor, track: own } = this.runs[track]!;
-		const slot: Slot = timetable.slots[s]!;
+	private set(out: Train, track: number, slot: Slot, hour: number): void {
 		out.track = track;
-		out.slot = s;
-		out.turn = turn;
+		out.slot = slot.id;
 		out.line = slot.line;
 		out.to = slot.to;
-		// In the rush the S-Bahn runs with all it has.
-		const full = own.system === 's' && rush(hour + (anchor - age) / 3600);
-		out.long = own.system === 'u' ? LONG.u : full ? LONG.s3 : LONG.s2;
-		this.move(out, age);
+		out.goal = slot.goal;
+		out.first = slot.first;
+		out.last = slot.last;
+		const { system } = this.runs[track]!.track;
+		out.long = system === 'u' ? LONG.u : inRush(hour) ? LONG.s3 : LONG.s2;
 	}
 
 	/** Moves one train to a second of its own run; for whoever sits in it. */
@@ -128,7 +150,7 @@ export class Trains {
 		out.left = out.right = 0;
 		out.halt = -1;
 		const { halts } = motion;
-		for (let i = 0; i < halts.length; i++) {
+		for (let i = 0; i <= out.last; i++) {
 			const halt = halts[i]!;
 			if (age > halt.leaves) continue;
 			out.halt = i;
@@ -145,42 +167,55 @@ export class Trains {
 	/** The second at or after `from` when the next train comes to a stand at a station. */
 	next(track: string, station: string, from: number, hour: number, line?: LineName): number {
 		const run = this.runs.find((r) => r.track.name === track);
-		const halt = run?.motion.halts.find((h) => h.station === station);
-		if (!run || !halt) throw new Error(`no track ${track} at ${station}`);
+		const k = run?.motion.halts.findIndex((h) => h.station === station) ?? -1;
+		if (!run || k < 0) throw new Error(`no track ${track} at ${station}`);
 		let best = Infinity;
-		for (const slot of run.timetable.slots) {
-			if ((line && slot.line !== line) || !runs(slot, hour)) continue;
-			const { round } = run.timetable;
-			const first = slot.at - run.anchor + halt.arrives;
-			best = Math.min(best, first + Math.ceil((from - first) / round) * round);
+		for (const slot of run.timetable.hours[hourOf(hour)]!) {
+			if ((line && slot.line !== line) || k < slot.first || k > slot.last) continue;
+			const first = slot.at - run.anchor + run.motion.halts[k]!.arrives;
+			best = Math.min(best, first + Math.ceil((from - first) / ROUND) * ROUND);
 		}
 		return best;
 	}
 }
+const LIFE: [number, number] = [0, 0];
 
-const rush = (hour: number) => runs({ line: 'S1', to: '', at: 0, when: 'rush' }, hour);
+/**
+ * In the rush the S-Bahn runs with all it has: three units, two at other hours. No file tells the
+ * length of a train, so this is assumed.
+ */
+export const inRush = (h: number) => (h >= 6 && h < 9) || (h >= 15 && h < 19);
 
 /** One line of a departure board. */
 export type Departure = { line: LineName; to: string; seconds: number };
 
-/** The next trains to leave a station on one track, soonest first; allocates, so not every frame. */
+/**
+ * The next trains to leave a station from one platform's edge, soonest first: of one track, or of
+ * several that share its rails. Trains that end here are not told. Allocates, so not every frame.
+ */
 export function departures(
 	trains: Trains,
-	track: string,
+	tracks: string | readonly string[],
 	station: string,
 	time: number,
 	hour: number,
 	most = 4
 ): Departure[] {
-	const { motion, timetable, anchor } = trains.runs.find((r) => r.track.name === track)!;
-	const { leaves } = motion.halts.find((h) => h.station === station)!;
 	const list: Departure[] = [];
-	for (const slot of timetable.slots) {
-		if (!runs(slot, hour)) continue;
-		const goes = slot.at - anchor + (leaves - SHUTS);
-		const wait = (((goes - time) % timetable.round) + timetable.round) % timetable.round;
-		for (let k = 0; k < 2; k++)
-			list.push({ line: slot.line, to: slot.to, seconds: wait + k * timetable.round });
+	for (const { track, motion, timetable, anchor } of trains.runs) {
+		const asked = (name = '') =>
+			tracks === name || (typeof tracks !== 'string' && tracks.includes(name));
+		if (!asked(track.name) && !asked(track.along)) continue;
+		const k = motion.halts.findIndex((h) => h.station === station);
+		if (k < 0) continue;
+		const { leaves } = motion.halts[k]!;
+		for (const slot of timetable.hours[hourOf(hour)]!) {
+			const goesOn = slot.parts || slot.last === motion.halts.length - 1;
+			if (k < slot.first || k >= slot.last + (goesOn ? 1 : 0)) continue;
+			const goes = slot.at - anchor + (leaves - SHUTS);
+			const wait = (((goes - time) % ROUND) + ROUND) % ROUND;
+			list.push({ line: slot.line, to: slot.to, seconds: wait });
+		}
 	}
 	return list.sort((a, b) => a.seconds - b.seconds).slice(0, most);
 }

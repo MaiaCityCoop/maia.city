@@ -10,7 +10,7 @@ float hole(vec2 p, vec2 h, float arch) {
 }
 
 vec3 lampOf(float d) {
-	return d < 0.6 ? vec3(1.0, 0.56, 0.24) : d < 0.88 ? vec3(1.0, 0.72, 0.42) : vec3(0.82, 0.9, 1.0);
+	return d < 0.25 ? vec3(1.0, 0.47, 0.17) : d < 0.62 ? vec3(1.0, 0.58, 0.27) : d < 0.9 ? vec3(1.0, 0.74, 0.46) : vec3(0.82, 0.9, 1.0);
 }
 
 /** How many rooms are lit at this hour: homes in the evening, offices until they close. */
@@ -18,9 +18,12 @@ float litShare(bool work) {
 	float h = uHour < 12.0 ? uHour + 24.0 : uHour;
 	float home = 0.5 * (1.0 - smoothstep(21.5, 25.5, h)) + 0.03
 		+ 0.3 * smoothstep(29.0, 30.5, h);
-	float desk = 0.55 * (1.0 - smoothstep(18.0, 21.0, h)) + 0.06 + 0.4 * smoothstep(30.0, 32.0, h);
+	float desk = 0.45 * (1.0 - smoothstep(18.0, 22.5, h)) + 0.12 + 0.4 * smoothstep(30.0, 32.0, h);
 	return work ? desk : home;
 }
+
+/** Where the room's lamp stands or hangs, and how bright it is: read for the cloth before it. */
+vec3 gLamp;
 
 /** Looks through the pane at q into a room; size is its width, floor, ceiling and depth. */
 vec3 room(vec2 q, vec4 size, vec3 d, float lit, out vec3 glow) {
@@ -37,21 +40,27 @@ vec3 room(vec2 q, vec4 size, vec3 d, float lit, out vec3 glow) {
 		tone = mix(tone, vec3(0.28, 0.17, 0.1), step(at.y, high) * step(abs(at.x - d.z + 0.5), 0.7));
 		tone = mix(tone, d.zxy * 0.6, step(abs(at.y - size.y - 1.75), 0.28) * step(abs(at.x + d.x - 0.2), 0.36));
 	} else if (abs(t.y) < abs(t.x)) tone = fRay.y > 0.0 ? vec3(0.8) : vec3(0.3, 0.2, 0.12);
-	vec3 lamp = vec3((d.y - 0.5) * size.x, size.z - 0.6, size.w * 0.45);
+	// It hangs from the ceiling, or stands low beside a chair and leaves the ceiling dim.
+	vec3 lamp = d.y < 0.55 ? vec3((d.y - 0.3) * size.x, size.z - 0.6, size.w * 0.45)
+		: vec3((d.y < 0.78 ? -0.55 : 0.55) * size.x, size.y + 1.35, size.w * 0.6);
+	gLamp = vec3(lamp.xy, 0.35 + 0.95 * fract(d.y * 7.31 + d.x * 3.7));
 	// The lamp itself hangs there as a small bright shade.
 	vec2 off = q + fRay * lamp.z - lamp.xy;
 	bulb = (1.0 - smoothstep(0.13, 0.17 + 2.0 * fPx.x, length(off * vec2(1.0, 1.5)))) * step(lamp.z, z);
 	float far = length(at - lamp);
-	glow = (tone * (0.25 + 1.6 / (1.0 + far * far * 0.8)) + bulb * 3.0) * lampOf(d.z) * lit;
+	glow = (tone * (0.12 + 1.7 / (1.0 + far * far * 0.8)) + bulb * 2.2) * lampOf(d.z) * lit * gLamp.z;
 	return tone * 0.32 * exp(-z * 0.55);
 }
 
 /** Cloth behind the pane: how much of the room it hides, and how it folds. */
 float curtain(vec2 q, vec2 h, vec3 d, out float fold) {
-	fold = 0.82 + 0.18 * sin(q.x * 58.0 + d.x * 9.0) * (1.0 - smoothstep(0.02, 0.06, fPx.x));
+	float wavy = sin(q.x * 58.0 + d.y * 9.0 + 1.6 * sin(13.0 * q.x + d.z * 20.0));
+	fold = 0.84 + 0.16 * wavy * (1.0 - smoothstep(0.01, 0.035, fPx.x));
 	if (d.x < 0.36) return 0.93 * smoothstep(-0.015, 0.015, abs(q.x) - h.x * (0.42 + 0.5 * d.y));
-	if (d.x < 0.66) return 0.72;
+	if (d.x < 0.66) return 0.6;
 	if (d.x < 0.8) return 0.96 * step(h.y * (1.0 - 1.7 * d.y), q.y);
+	// A short net before the lower half, against looks from across the street.
+	if (d.x < 0.93) return 0.78 * step(q.y, h.y * (0.1 * d.z - 0.12));
 	return 0.0;
 }
 
@@ -69,7 +78,7 @@ float blind(vec2 p, vec2 h, float arch, vec3 d, float kind, float seed, out vec3
 	float edge = h.y - 2.0 * h.y * down;
 	float on = band(r.y, edge, h.y, fPx.y) * band(abs(r.x), -1.0, h.x - 0.02, fPx.x) * step(0.01, down);
 	float every = kind < 1.5 ? 0.045 : 0.075;
-	float fine = 1.0 - smoothstep(every * 0.3, every * 0.8, fPx.y);
+	float fine = 1.0 - smoothstep(every * 0.18, every * 0.42, fPx.y);
 	float t = fract((r.y - edge) / every);
 	tone *= 1.0 - fine * 0.55 * smoothstep(0.3, 0.0, t) - 0.12 * (1.0 - fine);
 	tone *= 0.93 + 0.1 * d.y;
@@ -99,28 +108,41 @@ void window(vec2 p, vec2 h, float depth, float arch, float style, vec3 frame, ve
 	vec2 s = q + fSunAt.xy / max(fSunAt.z, 0.05) * depth;
 	float sun = fSunAt.z > 0.0 ? hole(s, h, arch) : 0.0;
 	vec3 e = dice(d.x * 4096.0, d.y * 4096.0, 7.0);
+	// One tenant's windows wear the same cloth, and nearly half of all wear none.
+	e.xz = d.x < 0.75 ? gFlat.xy : e.xz;
+	e.x = e.x < 0.4 ? 0.95 : (e.x - 0.4) * 1.55;
 	vec3 tip = dice(d.y * 4096.0, d.z * 4096.0, style < 1.5 ? (q.x > 0.0 ? 12.0 : 11.0) : 10.0) - 0.5;
 	// Wood: a frame, the middle post, a transom above two thirds, thin bars in the old ones.
 	float post = style < 1.5 ? band(abs(q.x), -1.0, 0.05, fPx.x) : 0.0;
+	if (style < 1.5 && h.x > 0.74) post = band(abs(abs(q.x) - h.x * 0.36), -1.0, 0.05, fPx.x);
+	else if (style > 0.5 && style < 1.5 && gJoin.z > 0.6) post = band(abs(q.x - h.x * 0.36), -1.0, 0.045, fPx.x);
 	float beam = style < 0.5 ? band(abs(q.y - h.y * 0.36), -1.0, 0.045, fPx.y) : 0.0;
-	float wood = max(max(1.0 - hole(q, h - 0.065, arch), post), beam);
-	if (style < 0.5 && d.y > 0.55)
-		wood = max(wood, 0.8 * bars(q.y + h.y, h.y * 0.45, 0.014, fPx.y) * step(q.y, h.y * 0.36));
+	float wood = max(max(1.0 - hole(q, h - 0.075, arch), post), beam);
+	{
+		// A joiner makes a whole house alike; here and there a window was replaced since.
+		vec3 d = e.y > 0.93 ? d : gJoin;
+		if (style < 0.5 && d.y > 0.55)
+			wood = max(wood, 0.8 * bars(q.y + h.y, h.y * 0.45, 0.014, fPx.y) * step(q.y, h.y * 0.36));
+	}
 	float groove = band(abs(abs(q.x) - 0.05), -1.0, 0.008, fPx.x) * step(style, 1.5);
 	// The casement sits in its frame with a step that throws a line of shade.
 	vec2 rim = abs(vec2(style < 1.5 ? abs(q.x) - h.x * 0.5 - 0.02 : q.x, q.y));
 	vec2 in_ = vec2(style < 1.5 ? h.x * 0.5 - 0.07 : h.x - 0.065, h.y - 0.065);
 	float shade = max(band(rim.x, in_.x - 0.02, in_.x + 0.002, fPx.x), band(rim.y, in_.y - 0.02, in_.y + 0.002, fPx.y));
-	gTip = tip.xy * vec2(0.05, 0.03) + q / h * vec2(tip.z, tip.x) * 0.02;
-	gWave = style < 0.5 ? 0.045 : 0.014;
+	gTip = tip.xy * vec2(0.09, 0.06) + q / h * vec2(tip.z, tip.x) * 0.03;
+	gWave = style < 0.5 ? 0.012 : 0.007;
 	vec3 inside = vec3(0.022, 0.024, 0.026);
 	vec3 light = vec3(0.0);
 	float lit = step(d.z, litShare(work)) * uNight + step(d.z, 0.035) * 0.35 * (1.0 - uNight);
 	inside = room(q, size, e, lit, light);
 	float fold;
 	float cloth = curtain(q, h, e, fold);
-	inside = mix(inside, vec3(0.62, 0.61, 0.57) * fold * (0.48 + 0.52 * sun), cloth);
-	light = mix(light, vec3(0.8, 0.78, 0.7) * fold * lampOf(e.z) * lit * 0.62, cloth * 0.85);
+	vec3 linen = e.z < 0.6 ? vec3(0.5, 0.49, 0.46) : e.z < 0.8 ? vec3(0.47, 0.41, 0.31) : vec3(0.27, 0.29, 0.3);
+	inside = mix(inside, linen * fold * (0.4 + 0.6 * sun), cloth);
+	// Cloth glows most where the lamp is behind it.
+	vec2 off = (q - gLamp.xy) * vec2(0.85, 0.75);
+	float hot = 0.16 + 0.62 * exp(-dot(off, off)) * gLamp.z;
+	light = mix(light, linen * 1.5 * fold * lampOf(e.z) * lit * hot, cloth * 0.85);
 	if (e.y > 0.955 && style < 1.5 && q.x * (e.z - 0.5) > 0.0) {
 		// One leaf stands open: a dark gap, and its pane seen from the edge.
 		float leaf = band(abs(q.x), h.x * 0.72, h.x * 0.8, fPx.x);

@@ -7,6 +7,7 @@ import * as market from './models/market';
 import type { Shape } from './models/shape';
 import * as speck from './models/speck';
 import * as street from './models/street';
+import { cat, stairPane } from '../yards/life/things';
 
 type Entry = {
 	make: (fine: boolean) => Shape;
@@ -63,7 +64,9 @@ export const CATALOG = {
 	parasol: entry(market.parasol, 30, 900, 0.2, 3, speck.parasol),
 	beerset: entry(market.beerset, 18, 400, 1.2, 1.4, speck.beerset),
 	counter: entry(market.counter, 26, 420, 1.2, 3, speck.counter),
-	tub: entry(market.tub, 20, 300, 0.4, 1.4)
+	tub: entry(market.tub, 20, 300, 0.4, 1.4),
+	stair: entry(stairPane, 1, 170, 0, 2.2),
+	cat: entry(cat, 9, 60, 0, 0.4)
 } as const satisfies Record<string, Entry>;
 export type ThingKind = keyof typeof CATALOG;
 export const KINDS = Object.keys(CATALOG) as ThingKind[];

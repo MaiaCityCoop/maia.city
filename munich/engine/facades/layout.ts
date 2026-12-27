@@ -1,7 +1,9 @@
 // Where the windows go. Stretches of wall that run on straight are one front, and a front gets a
 // whole number of windows with wall left at both ends, so none is ever cut by a corner. The shader
 // draws exactly these numbers.
+import { footOf, liftOf, type Piece } from './foot';
 import { pick, type Facing, type House, type Stretch } from './houses';
+import { type Rhythm, rhythmOf } from './rhythm';
 import { LOOKS, type Look } from './styles';
 
 export type Front = {
@@ -11,6 +13,8 @@ export type Front = {
 	/** What a lower neighbour hides, from the ground up; no window below or, on a fire wall, above. */
 	cover: number;
 	grid: Grid;
+	/** Its ground floor, piece by piece as the pavement rises and gateways open it. */
+	foot: Piece[];
 };
 
 /** Metres. Heights count from the floor the house stands on. */
@@ -28,6 +32,8 @@ export type Grid = {
 	/** The lowest storey with windows; 0 is the ground floor. */
 	first: number;
 	shops: boolean;
+	/** What sets its rows and columns apart from the neighbours'. */
+	rhythm: Rhythm;
 };
 
 /** Wall over the last window, where the cornice sits. */
@@ -66,19 +72,21 @@ function storeysOf(height: number, look: Look): Pick<Grid, 'ground' | 'storey' |
 /** A house's own look: no two builders used the same measure. */
 function lookOf(h: House): Look {
 	const look = LOOKS[h.style];
-	const wide = 0.93 + pick(h.seed, 1) * 0.16;
-	const high = 0.95 + pick(h.seed, 2) * 0.09;
+	const wide = 0.88 + pick(h.seed, 1) * 0.26;
+	const high = (h.style === 'rich' ? 0.93 : 0.96) + pick(h.seed, 2) * 0.11;
 	return {
 		...look,
-		bay: look.bay * wide * (0.98 + pick(h.seed, 3) * 0.1),
+		bay: look.bay * wide * (0.97 + pick(h.seed, 3) * 0.2),
 		window: [look.window[0] * wide, look.window[1] * high],
 		storey: look.storey * high
 	};
 }
 
-export function gridOf(h: House, length: number, facing: Facing, cover: number): Grid {
+/** `lift` is how much of the wall's height a slope before it takes; the ground floor covers it. */
+export function gridOf(h: House, length: number, facing: Facing, cover: number, lift = 0): Grid {
 	const look = lookOf(h);
-	const rooms = storeysOf(h.eaves - h.bottom, look);
+	const level = storeysOf(h.eaves - h.bottom - lift, look);
+	const rooms = { ...level, ground: level.ground + lift };
 	const free = length - 2 * look.end;
 	const need = look.window[0] + 0.35;
 	let columns = free < need ? 0 : Math.max(Math.round(free / look.bay), 1);
@@ -92,16 +100,18 @@ export function gridOf(h: House, length: number, facing: Facing, cover: number):
 	// Most huts in the old town are market stalls, whatever they stand next to.
 	const sells = facing === 'shops' || (facing === 'street' && h.core && h.style === 'shed');
 	const blind = facing === 'joined' && (cover > 5.5 || pick(h.seed, 4) < 0.4);
+	const n = blind || high < 0.5 || over > rooms.storeys ? 0 : columns;
 	return {
 		margin: (length - columns * bay) / 2,
 		bay,
-		columns: blind || high < 0.5 || over > rooms.storeys ? 0 : columns,
+		columns: n,
 		...rooms,
+		rhythm: rhythmOf(h.style, h.seed, n, rooms.storeys, rooms.storey),
 		window: [look.window[0] / 2, Math.max(high, 0.5) / 2],
 		sill: look.sill,
 		depth: look.depth,
 		first: Math.max(over, 0),
-		shops: sells && rooms.ground > 2.9 && h.style !== 'solemn' && h.bottom < 1
+		shops: sells && level.ground > 2.9 && h.style !== 'solemn' && h.bottom < 1
 	};
 }
 
@@ -112,7 +122,10 @@ export function frontsOf(h: House): Front[] {
 			const best = stretches.reduce((a, b) => (b.length > a.length ? b : a));
 			const facing = stretches.some((s) => s.facing === 'shops') ? 'shops' : best.facing;
 			const { cover } = best;
-			return { stretches, length, facing, cover, grid: gridOf(h, length, facing, cover) };
+			const lift = facing === 'joined' ? 0 : liftOf(h, stretches, length);
+			const grid = gridOf(h, length, facing, cover, lift);
+			const front = { stretches, length, facing, cover, grid };
+			return { ...front, foot: footOf(h, front) };
 		})
 	);
 }

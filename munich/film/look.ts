@@ -5,8 +5,12 @@
 // A look is name:x,z,zoom,yaw[,tilt]:hour:season:weather[:layers][:second]
 //   x, z    metres east and south of Marienplatz       zoom   0 street, 0.45 rooftops, 1 whole city
 //   yaw     degrees, 0 north, 90 east                  tilt   degrees up from the zoom's own angle
+//           at 0 a place inside a house gives way to the nearest one out of doors
 //   layers  comma list of map,blocks,trees,facades,weather,traffic,people,rooms (default: all)
 import { mkdirSync } from 'node:fs';
+import { Walls } from '../city/outlines';
+import { outlines } from '../gates/read';
+import { afoot } from './afoot';
 import { openStage } from './browser';
 import type { Layer, Season, Weather } from './types';
 
@@ -23,9 +27,13 @@ const sees = (look: string): boolean => {
 const wanted = new Set(looks.flatMap((l) => (l.split(':')[5] || ALL).split(',')));
 const unseen = (ALL.split(',') as Layer[]).filter((layer) => !wanted.has(layer));
 const stage = await openStage(Number(wide), { lake: looks.some(sees), unseen });
+const walls = new Walls(outlines().list);
 for (const item of looks) {
 	const [name, at, hour, season, weather, layers, second] = item.split(':');
-	const [x = 0, z = 0, zoom = 0.5, yaw = 0, tilt = 0] = (at ?? '').split(',').map(Number);
+	const [atX = 0, atZ = 0, zoom = 0.5, yaw = 0, tilt = 0] = (at ?? '').split(',').map(Number);
+	const [x, z] = zoom > 0 ? [atX, atZ] : afoot(walls, atX, atZ);
+	if (x !== atX || z !== atZ)
+		console.log(`${name}: inside a house, so taken from ${x.toFixed(1)},${z.toFixed(1)}`);
 	const start = performance.now();
 	const stats = await stage.look(
 		{ x, z, zoom, yaw: (yaw * Math.PI) / 180, tilt: (tilt * Math.PI) / 180 },

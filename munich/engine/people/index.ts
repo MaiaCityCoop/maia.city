@@ -1,23 +1,36 @@
 // People, and the street's furniture they use.
 import { Group, type IUniform, Vector3 } from 'three';
 import type { Season } from '../../film/types';
+import type { Stands } from '../mould';
+import type { Part } from '../part';
 import type { Build } from '../parts';
+import type { Ask } from '../sound/asks/ask';
+import { yardLife } from '../yards/life';
+import { Guests, guests } from '../yards/life/guests';
+import { yardSounds } from '../yards/life/sound';
 import { crowdAt, SCENES } from './crowd';
 import { farPeople, footShadows, Shown } from './far';
 import { halos, LampLight } from './lamplight';
-import { Library, table } from './library';
+import { Library, SHELF, table } from './library';
 import { bakePoses, ROWS, WIDTH } from './motion/clips';
 import { Near, wear } from './near';
 import { pictureNumber, takePictures } from './pictures';
-import { populate } from './plan';
-import { People } from './table';
+import { Courtesy, Standing } from './plan/courtesy';
+import { townOf } from './plan/kept';
+import { inBlocks, People } from './table';
 import { Things } from './things';
 import { lookOf, Wardrobe } from './wardrobe';
 
 export const buildPeople: Build = (kit) => {
-	const { ways, people: list, things: placed, floor } = populate(kit);
+	const town = townOf({ ...kit, list: kit.walls.list });
+	const { ways, people: street, things: placed, floor } = town;
+	const yards = yardLife(kit, ways, floor);
+	const list = inBlocks([...street, ...yards.people, ...guests()]);
 	const people = new People(list, ways, kit.height);
-	const library = new Library();
+	const seated = new Guests(people, kit.scene);
+	const courtesy = new Courtesy(people, town);
+	const standing = new Standing([...street, ...yards.people], kit.height);
+	const library = new Library(SHELF);
 	const wardrobe = new Wardrobe(library);
 	const dress = (season: Season) => {
 		const looks = list.map((p) => lookOf(p, season));
@@ -39,7 +52,8 @@ export const buildPeople: Build = (kit) => {
 		uCrowd: { value: crowd },
 		uEye: { value: new Vector3() }
 	};
-	const things = new Things(placed, library, floor, kit.height, uniforms);
+	const things = new Things([...placed, ...yards.things], library, floor, kit.height, uniforms);
+	floor.rest();
 	uniforms.uLibrary!.value = library.texture();
 	const pictures = takePictures(kit.renderer, library, wardrobe, uniforms);
 	const near = new Near(people, library, dress('summer'), uniforms, wardrobe.id('umbrella'));
@@ -52,7 +66,9 @@ export const buildPeople: Build = (kit) => {
 	object.add(near.object, far, feet, things.object, shine);
 	kit.pass(new LampLight(things, () => object.visible));
 	let season: Season = 'summer';
-	return {
+	const part: Part & Stands & { asks: readonly Ask[] } = {
+		indoors: standing.indoors,
+		asks: [yardSounds(yards.doors)],
 		layer: 'people',
 		object,
 		update(frame) {
@@ -61,6 +77,11 @@ export const buildPeople: Build = (kit) => {
 			uniforms.uRain!.value = rain;
 			(uniforms.uEye!.value as Vector3).copy(frame.camera.position);
 			crowdAt(frame.air, crowd);
+			// A weak card gets a third of them; whoever is out stays the same person.
+			if (frame.quality === 'low') for (let i = 0; i < crowd.length; i++) crowd[i]! *= 0.35;
+			seated.update();
+			standing.update(crowd);
+			courtesy.update(frame);
 			near.update(frame, crowd, rain);
 			shown.update(frame, crowd);
 			things.update(frame);
@@ -73,9 +94,8 @@ export const buildPeople: Build = (kit) => {
 				mesh.geometry.dispose();
 				mesh.customDepthMaterial?.dispose();
 			}
-			pictures.dispose();
-			people.dispose();
-			poses.dispose();
+			for (const kept of [pictures, people, poses, uniforms.uLibrary!.value]) kept.dispose();
 		}
 	};
+	return part;
 };

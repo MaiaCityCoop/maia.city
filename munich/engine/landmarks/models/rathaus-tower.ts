@@ -15,41 +15,43 @@ import {
 	prism,
 	rectangle
 } from '../kit/shapes';
-import { BRONZE, COPPER, DARK, dim, GOLD, LEAD, OAK, skin } from '../kit/skins';
+import { BRONZE, COPPER, DARK, dim, GOLD, LEAD, skin } from '../kit/skins';
 import { FLOORS, LIME, SMOOTH, TRACERY } from './rathaus-bays';
 
 const [WIDE, DEEP] = [12.3, 11.3];
 const HOLLOW = { glass: DARK, deep: 0.7 };
 
 /** The four sides of a square stage; `front` is true for the one over Marienplatz. */
-function sides(c: Clay, w: number, d: number, make: (w: number, front: boolean) => void): void {
+function sides(
+	c: Clay,
+	w: number,
+	d: number,
+	make: (w: number, front: boolean, back: boolean) => void
+): void {
 	const ring = rectangle(w, d);
-	ring.forEach((a, i) => c.along(a, ring[(i + 1) % 4]!, 0, (l) => make(l, i === 0)));
+	ring.forEach((a, i) => c.along(a, ring[(i + 1) % 4]!, 0, (l) => make(l, i === 0, i === 2)));
 }
 
 /** The gate to the courtyard, and two floors of tall windows over it. */
 function lower(c: Clay): void {
-	sides(c, WIDE, DEEP, (w, front) => {
+	sides(c, WIDE, DEEP, (w, front, back) => {
 		const gate: Opening = { x: w / 2, y: 0, w: 4.6, h: 7.4, head: 'point' };
+		// Behind the porch the passage to the Prunkhof begins (rathaus-ways.ts) and leaves at the back.
+		const inner: Opening = { x: w / 2, y: 0, w: 3.8, h: 5.8, head: 'point' };
+		const out = { ...inner, w: 4, h: 5.95, fill: { through: true, deep: 0.02 } };
 		wall(
 			c,
 			[0, -1.5, w, 9.4],
-			front ? [{ ...gate, fill: { through: true, deep: 2.6 } }] : [],
+			front ? [{ ...gate, fill: { through: true, deep: 2.6 } }] : back ? [out] : [],
 			LIME
 		);
 		if (front) {
 			surround(c, gate, 0.55, 0.3, SMOOTH, false);
-			c.at(0, 0, -2.5, 0, () =>
-				c.flat(
-					[
-						[2.5, -1.5, 0],
-						[w - 2.5, -1.5, 0],
-						[w - 2.5, 7.6, 0],
-						[2.5, 7.6, 0]
-					],
-					OAK
-				)
-			);
+			c.at(0, 0, -2.45, 0, () => {
+				const through = { ...inner, fill: { through: true, deep: 0.3 } };
+				wall(c, [w / 2 - 2.4, -1.5, w / 2 + 2.4, 7.6], [through], LIME);
+				surround(c, inner, 0.28, 0.1, SMOOTH, false);
+			});
 		}
 		const tall = [0.2, 0.5, 0.8].map(
 			(x): Opening => ({ x: w * x, y: 10.6, w: 1.9, h: 5.4, head: 'point' })

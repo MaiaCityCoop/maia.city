@@ -226,7 +226,7 @@ function mind(d: Drone, space: Space): void {
 	if (careful < 0.05) return;
 	const v = Math.hypot(d.vx, d.vy, d.vz);
 	const see = 0.9 + (v * v) / 7;
-	if (!space.nearest(d, Math.min(see, 9), near)) return;
+	if (!space.nearest(d, Math.min(see, 9), near, !d.landing)) return;
 	const gap = Math.max(Math.min(see, 9) - near.depth - REACH - 0.25, 0);
 	const into = -(want.x * near.nx + want.y * near.ny + want.z * near.nz);
 	const over = (into - Math.sqrt(5 * gap)) * careful;
@@ -251,14 +251,20 @@ function lean(d: Drone, h: number): void {
 	d.leanZ += d.tipZ * h;
 }
 
+/** Metres a second at which a crown lets go of whoever is inside. */
+const TWIGS = 1.5;
+
 /** Moves by a small way at a time and glances off whatever is there. */
 function fly(d: Drone, h: number, space: Space): void {
-	const parts = Math.max(1, Math.ceil((Math.hypot(d.vx, d.vy, d.vz) * h) / (REACH * 0.5)));
+	const way = Math.hypot(d.vx, d.vy, d.vz) * h;
+	const parts = Math.max(1, Math.ceil(way / (REACH * 0.5)));
+	// Twigs push it back as far as it comes and a little more. Called home it comes down through them.
+	const brush = d.landing ? 0 : way / parts + TWIGS * h;
 	for (let i = 0; i < parts; i++) {
 		at.x = d.x + (d.vx * h) / parts;
 		at.y = d.y + (d.vy * h) / parts;
 		at.z = d.z + (d.vz * h) / parts;
-		if (!space.pushBall(at, REACH)) {
+		if (!space.pushBall(at, REACH, brush)) {
 			d.vx *= -0.2;
 			d.vy *= -0.2;
 			d.vz *= -0.2;

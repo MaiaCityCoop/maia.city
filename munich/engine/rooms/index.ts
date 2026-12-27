@@ -49,6 +49,8 @@ export class Rooms {
 	past = 0;
 	/** True when nothing of the city outside can be seen. */
 	quiet = false;
+	/** Gets a new room ready for the picture it will stand in, where there is a city to do so. */
+	ahead?: (hall: Group) => Promise<void>;
 	private readonly entries: Entry[];
 	private readonly holes = new Group();
 	private readonly reflections: Reflections;
@@ -135,10 +137,9 @@ export class Rooms {
 	private async fetch(entry: Entry): Promise<void> {
 		if (entry.hall.light) return;
 		entry.asked = true;
-		const files = await this.shelf.take(entry.hall.room);
-		if (!files || entry.hall.light) return;
-		entry.hall.photographs = files.photographs;
-		entry.hall.lit(files.light);
+		const light = await this.shelf.take(entry.hall.room);
+		if (!light || entry.hall.light) return;
+		entry.hall.lit(light);
 	}
 
 	/** Decides what is drawn. The camera stands already; the city asks `quiet` after this. */
@@ -211,7 +212,7 @@ export class Rooms {
 	/** One piece a frame while one walks towards it. */
 	private prepare(hall: Hall, camera: PerspectiveCamera, dt: number): void {
 		if (hall.built || !dt || !hall.build(false)) return;
-		void this.renderer.compileAsync(hall.object, camera, this.scene);
+		void (this.ahead?.(hall.object) ?? this.renderer.compileAsync(hall.object, camera, this.scene));
 	}
 
 	/** Whether an open door is on the screen: seen from its front when the eye is in the street. */

@@ -1,8 +1,10 @@
 // A naked road motorcycle with a flat twin engine, drawn from the proportions such machines share
 // and no maker's marks: wheelbase 1.51 m, seat at 82 cm. Seen from the saddle: bars, clocks, tank.
 import { type P3, Shape } from '../../traffic/models/shape';
+import { MAKES } from '../makes';
 import { scale } from './dial';
 import { gripping } from './hands';
+import { type Glazed, mirror } from './mirror';
 
 const FRONT: P3 = [0, 0.31, 0.755];
 const REAR: P3 = [0, 0.31, -0.755];
@@ -115,6 +117,12 @@ function body(s: Shape, n: number): void {
 /** Where the speed is read: the left clock's middle, and it leans back by 45 degrees. */
 export const CLOCK = { left: 0.062, up: 1.0345, ahead: 0.4655 } as const;
 
+/** The mirrors, set for the rider's eye. */
+const GLASS: Omit<Glazed, 'at'> = {
+	...{ eye: MAKES.motorcycle.eye, half: [0.062, 0.043], square: 1.8, deep: 0.03, bend: 0.06 },
+	...{ motion: 'fork', pivot: HEAD }
+};
+
 /** All that turns with the bars. */
 function front(s: Shape, n: number, fine: 0 | 1): void {
 	const of = (stuff: Parameters<Shape['of']>[0]) => s.of(stuff, 'fork', HEAD);
@@ -146,8 +154,7 @@ function front(s: Shape, n: number, fine: 0 | 1): void {
 		of('plastic').bar([x * 0.27, 1.07, 0.35], [x * 0.41, 1.065, 0.29], 0.0165, 0.0175, 10, true);
 		of('steel').bar([x * 0.27, 1.065, 0.38], [x * 0.41, 1.06, 0.35], 0.006, 0.005, 5, true);
 		of('chrome').bar([x * 0.25, 1.07, 0.36], [x * 0.32, 1.24, 0.35], 0.006, 0.006, 6);
-		of('plastic').egg([x * 0.34, 1.27, 0.35], [0.06, 0.042, 0.014], n, 6, 1.5);
-		of('chrome').egg([x * 0.34, 1.27, 0.341], [0.052, 0.035, 0.008], n, 5, 1.5);
+		mirror(s, { ...GLASS, at: [x * 0.34, 1.27, 0.34] }, n * 2);
 		if (!fine)
 			of(x > 0 ? 'left' : 'right').egg([x * 0.19, 0.84, 0.52], [0.026, 0.018, 0.022], 8, 5);
 	}
@@ -159,7 +166,7 @@ export function riderShape(own: boolean): Shape {
 	for (const x of [-1, 1]) {
 		const shoulder: P3 = [x * 0.2, 1.4, -0.16];
 		const elbow: P3 = [x * 0.38, 1.17, 0.06];
-		if (!own) s.of('shirt').bar(shoulder, elbow, 0.062, 0.05, 10, true);
+		if (!own) s.of('shirt').bar(shoulder, elbow, 0.062, 0.05, 18, true);
 		// Gloves round the grips: up is the back of the hand, inward the thumb, ahead the fingers.
 		const grip = { at: [x * 0.34, 1.0675, 0.32] as P3, out: [0, 0.94, -0.34] as P3 };
 		gripping(
@@ -171,13 +178,16 @@ export function riderShape(own: boolean): Shape {
 		);
 		const knee: P3 = [x * 0.24, 0.8, 0.14];
 		s.of('trousers')
-			.bar([x * 0.1, 0.88, -0.28], knee, 0.09, 0.068, 10, true)
-			.bar(knee, [x * 0.24, 0.4, -0.14], 0.066, 0.046, 10, true);
+			.bar([x * 0.1, 0.88, -0.28], knee, 0.09, 0.068, 16, true)
+			.bar(knee, [x * 0.24, 0.4, -0.14], 0.066, 0.046, 16, true);
 		s.of('leather').egg([x * 0.25, 0.33, -0.1], [0.045, 0.05, 0.13], 9, 6, 1.5);
 	}
 	if (own) return s;
-	s.of('shirt').egg([0, 1.17, -0.24], [0.2, 0.32, 0.14], 14, 9, 1.4);
-	s.of('leather').egg([0, 1.62, -0.1], [0.125, 0.145, 0.15], 14, 9, 1.15);
-	s.of('glass').egg([0, 1.62, -0.03], [0.1, 0.055, 0.095], 12, 6, 1.3);
+	s.of('shirt').egg([0, 1.17, -0.24], [0.2, 0.32, 0.14], 32, 20, 1.4);
+	// Whoever sits behind has the helmet half a metre before the eye: it has to be round.
+	s.of('leather').egg([0, 1.62, -0.1], [0.125, 0.145, 0.15], 44, 30, 1.1);
+	s.of('steel').bar([-0.06, 1.505, -0.15], [0.06, 1.505, -0.15], 0.012, 0.012, 10, true);
+	s.of('glass').egg([0, 1.62, -0.03], [0.1, 0.055, 0.095], 28, 14, 1.3);
+	s.of('shirt').bar([0, 1.4, -0.17], [0, 1.52, -0.12], 0.075, 0.062, 18, true);
 	return s;
 }

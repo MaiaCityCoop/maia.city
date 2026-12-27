@@ -221,7 +221,7 @@ function hull(m: Make, body: Form): void {
 
 /** The face of the cab: painted foot, dark mask with the windscreen, lamps and the line's name. */
 function face(m: Make, body: Form): void {
-	const ys = [...new Set([...heights(m), 1.12, 1.32, 1.7, 2.96, 3.02, 3.24])].sort((a, b) => a - b);
+	const ys = [...new Set([...heights(m), 1.12, 1.38, 1.7, 2.96, 3.02, 3.24])].sort((a, b) => a - b);
 	const us = [-1, -0.92, -0.78, -0.56, -0.44, -0.22, 0, 0.22, 0.44, 0.56, 0.78, 0.92, 1];
 	const at = (u: number, y: number, out = 0): P3 => [
 		u * wideAt(m.profile, y),
@@ -252,9 +252,35 @@ function face(m: Make, body: Form): void {
 			body.of(dark ? m.mask : a > 3.3 ? m.high : m.face);
 			body.quad(at(v, a), at(u, a), at(u, b), at(v, b));
 		}
+	/** A round thing on the face: a lamp, or the dark dish it lies in. */
+	const disc = (stuff: Stuff, u: number, y: number, r: number, out: number) => {
+		const w = wideAt(m.profile, y);
+		body.of(stuff);
+		const rim = (i: number): P3 => {
+			const t = (i / 12) * Math.PI * 2;
+			return at(u + (Math.cos(t) * r) / w, y + Math.sin(t) * r, out);
+		};
+		for (let i = 0; i < 12; i++) body.tri(at(u, y, out), rim(i), rim(i + 1));
+	};
 	for (const s of [-1, 1]) {
-		lit({ colour: [0.8, 0.8, 0.78], rough: 0.1, glow: 2 }, s * 0.6, s * 0.76, 1.16, 1.3);
-		lit({ colour: [0.25, 0.02, 0.02], rough: 0.15, glow: 3 }, s * 0.79, s * 0.9, 1.16, 1.3);
+		lit(m.mask, s * 0.52, s * 0.93, 1.13, 1.36);
+		disc({ colour: [0.8, 0.8, 0.78], rough: 0.1, glow: 2 }, s * 0.6, 1.245, 0.07, 0.02);
+		disc({ colour: [0.8, 0.8, 0.78], rough: 0.1, glow: 2 }, s * 0.725, 1.245, 0.07, 0.02);
+		disc({ colour: [0.25, 0.02, 0.02], rough: 0.15, glow: 3 }, s * 0.85, 1.245, 0.065, 0.02);
+		// A wiper at rest, and the bar a driver holds on to when he climbs up from the track.
+		body.of(RUBBER).bar([at(s * 0.08, 1.76, 0.03), at(s * 0.5, 1.84, 0.035)], 0.012, 4);
+		body
+			.of(m.pole)
+			.bar(
+				[
+					at(s * 0.7, 1.46, 0.0),
+					at(s * 0.7, 1.46, 0.05),
+					at(s * 0.88, 1.46, 0.05),
+					at(s * 0.88, 1.46, 0.0)
+				],
+				0.012,
+				4
+			);
 	}
 	lit(SCREEN, -0.5, 0.5, 3.02, 3.23, true);
 	body.of(IRON).box([-0.2, 0.62, m.long / 2 - 0.5], [0.2, 0.92, m.long / 2 + 0.28]);
@@ -266,7 +292,14 @@ function signs(m: Make, body: Form): void {
 	const middle = (m.doors[0]! + m.doors[1]!) / 2;
 	const [y0, y1] = [m.glass[1] - 0.24, m.glass[1] - 0.02];
 	const x = (y: number) => wideAt(m.profile, y) + 0.003;
-	const [a, b] = [middle - 0.72, middle + 0.72];
+	// Inside one pane, or a post would cut the name in two.
+	const pane = zones(m)
+		.filter((z) => z.kind === 'window')
+		.sort(
+			(p, q) => Math.abs(p.from + p.to - 2 * middle) - Math.abs(q.from + q.to - 2 * middle)
+		)[0]!;
+	const half = Math.min(0.72, (pane.to - pane.from) / 2 - 0.05);
+	const [a, b] = [(pane.from + pane.to) / 2 - half, (pane.from + pane.to) / 2 + half];
 	const uv: [number, number][] = [
 		[0, 0],
 		[1, 0],

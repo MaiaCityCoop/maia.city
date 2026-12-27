@@ -6,7 +6,7 @@ import type { Frame } from '../part';
 import { shared } from '../surface';
 import { eye, PLACES } from './ambient';
 import { paint, picture, READ, step } from './quad';
-import type { Level } from './quality';
+import { type Level, LEVELS } from './quality';
 
 /** Hollows that hold water, and the rings that drops leave on it. */
 const WATER = /* glsl */ `
@@ -159,8 +159,12 @@ export class Mirror {
 	private readonly rough = picture({ minFilter: NearestFilter });
 	private readonly smooth = picture();
 	private readonly soften = soften();
-	private trace?: ReturnType<typeof trace>;
-	private level?: Level;
+	/** One for each grade that reflects, there before the first rain. */
+	private readonly trace = new Map(
+		Object.values(LEVELS)
+			.filter((l) => l.mirror)
+			.map((l) => [l, trace(l.mirror)] as const)
+	);
 	private wide = 4;
 	private high = 4;
 
@@ -174,18 +178,14 @@ export class Mirror {
 	/** The reflected light with its share in alpha, or nothing on a dry day. */
 	render({ air }: Frame, level: Level, lit: Texture): Texture | null {
 		if (air.wet < 0.02 || !level.mirror) return null;
-		if (this.level !== level) {
-			this.trace?.dispose();
-			this.trace = trace(level.mirror);
-			this.level = level;
-		}
+		const walk = this.trace.get(level)!;
 		// Its pictures take up memory only once it has rained.
 		this.rough.setSize(this.wide, this.high);
 		this.smooth.setSize(this.wide, this.high);
-		const { uniforms } = this.trace!;
+		const { uniforms } = walk;
 		uniforms.tLit!.value = lit;
 		uniforms.uRain!.value = air.rain;
-		paint(this.renderer, this.trace!, this.rough);
+		paint(this.renderer, walk, this.rough);
 		this.soften.uniforms.tRough!.value = this.rough.texture;
 		paint(this.renderer, this.soften, this.smooth);
 		return this.smooth.texture;
@@ -195,6 +195,6 @@ export class Mirror {
 		this.rough.dispose();
 		this.smooth.dispose();
 		this.soften.dispose();
-		this.trace?.dispose();
+		for (const walk of this.trace.values()) walk.dispose();
 	}
 }

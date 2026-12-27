@@ -4,7 +4,14 @@ import { type Habit, chance } from './species';
 
 type V3 = [number, number, number];
 /** A branch as a line of points with a radius at each; `phase` lets every limb sway on its own. */
-export type Branch = { level: 0 | 1 | 2; at: V3[]; radius: number[]; phase: number };
+export type Branch = {
+	level: 0 | 1 | 2;
+	at: V3[];
+	radius: number[];
+	phase: number;
+	/** How well its limb thrives, 0 to 1; its side branches share it. */
+	luck?: number;
+};
 /** A twig with its leaves, drawn as one card. */
 export type Spray = {
 	at: V3;
@@ -22,6 +29,16 @@ export type Spray = {
 	rank: number;
 };
 export type Skeleton = { branches: Branch[]; sprays: Spray[] };
+/** How far a crown is from an even ball. Without it every limb reaches the outline and is as leafy
+ * as the next; an old tree has strong limbs and starved ones, and sky between them. */
+export type Shape = {
+	/** Share of its way to the outline by which the weakest limb falls short. */
+	uneven: number;
+	/** How unequally the limbs and their side branches are leafed: 0 alike, 1 some are bare. */
+	masses: number;
+	/** Share of a branch, from its joint, that has lost its leaves to the shade. */
+	bare: number;
+};
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -78,14 +95,14 @@ class Dice {
 const TURN = 2.39996;
 const RAD = Math.PI / 180;
 
-function trunkOf(h: Habit, dice: Dice): Branch {
+function trunkOf(h: Habit, dice: Dice, crooked: boolean): Branch {
 	const { tall, trunk } = h.model;
 	const top = h.leader >= 0.9 ? tall * 0.97 : tall * h.leader;
 	const n = 8;
 	const at: V3[] = [];
 	const radius: number[] = [];
 	const [px, pz] = [dice.next() * 6, dice.next() * 6];
-	const bend = h.leader >= 0.9 ? 0.006 : 0.016;
+	const bend = h.leader >= 0.9 ? 0.006 : crooked ? 0.038 : 0.016;
 	for (let i = 0; i <= n; i++) {
 		// Dense at the foot, where the roots flare out.
 		const y = top * (i / n) ** 1.35;
@@ -144,7 +161,7 @@ function run(h: Habit, r: Run, level: 1 | 2, dice: Dice): Branch {
 	return { level, at: at.filter(keep), radius: radius.filter(keep), phase: dice.next() };
 }
 
-function limbsOf(h: Habit, trunk: Branch, dice: Dice): Branch[] {
+function limbsOf(h: Habit, trunk: Branch, dice: Dice, shape?: Shape): Branch[] {
 	const { tall } = h.model;
 	const low = (tall * h.clear) / trunk.at.at(-1)![1];
 	const conifer = h.angle[0] > 90;
@@ -157,7 +174,8 @@ function limbsOf(h: Habit, trunk: Branch, dice: Dice): Branch[] {
 		const [a, b] = [trunk.at[Math.max(n - 1, 0)]!, trunk.at[Math.max(n, 1)]!];
 		const t = Math.max(n - 1, 0) + (y - a[1]) / (b[1] - a[1] || 1);
 		const joint = pointOn(trunk, t / (trunk.at.length - 1));
-		const angle = (h.angle[0] + (h.angle[1] - h.angle[0]) * u + dice.swing() * 9) * RAD;
+		const angle =
+			(h.angle[0] + (h.angle[1] - h.angle[0]) * u + dice.swing() * (shape ? 16 : 9)) * RAD;
 		const turn = start + i * TURN + dice.swing() * 0.35;
 		const dir: V3 = [
 			Math.sin(angle) * Math.cos(turn),
@@ -169,11 +187,15 @@ function limbsOf(h: Habit, trunk: Branch, dice: Dice): Branch[] {
 			{
 				from: joint.at,
 				dir,
-				radius: Math.min(joint.radius * (conifer ? 0.3 : 0.62), 0.16),
+				// No two limbs are alike in strength.
+				radius: Math.min(
+					joint.radius * (conifer ? 0.3 : shape ? 0.44 + 0.34 * chance(i, start) : 0.62),
+					0.17
+				),
 				most: tall * 0.7,
-				edge: 0.84 + dice.next() * 0.2,
+				edge: shape ? 1.06 - shape.uneven * dice.next() ** 1.4 : 0.84 + dice.next() * 0.2,
 				lift: conifer ? 0.03 : 0.07 - h.droop * 0.05,
-				wild: conifer ? 0.03 : 0.12
+				wild: conifer ? 0.03 : shape ? 0.2 + 0.12 * dice.next() : 0.12
 			},
 			1,
 			dice
@@ -184,7 +206,7 @@ function limbsOf(h: Habit, trunk: Branch, dice: Dice): Branch[] {
 const lengthOf = (b: Branch) =>
 	b.at.slice(1).reduce((n, p, i) => n + Math.hypot(...add(p, b.at[i]!, -1)), 0);
 
-function sideBranches(h: Habit, limb: Branch, dice: Dice): Branch[] {
+function sideBranches(h: Habit, limb: Branch, dice: Dice, crooked: boolean): Branch[] {
 	const long = lengthOf(limb);
 	const n = Math.max(2, Math.round(long / 0.62));
 	const turn = dice.next() * 6;
@@ -202,7 +224,7 @@ function sideBranches(h: Habit, limb: Branch, dice: Dice): Branch[] {
 				most: Math.min(long * (0.5 - 0.26 * t) + 0.5, 3),
 				edge: 0.9 + dice.next() * 0.16,
 				lift: 0.12 - h.droop * 0.42,
-				wild: 0.14
+				wild: crooked && h.angle[0] <= 90 ? 0.24 : 0.14
 			},
 			2,
 			dice
@@ -211,20 +233,28 @@ function sideBranches(h: Habit, limb: Branch, dice: Dice): Branch[] {
 }
 
 /** Candidates for sprays: along the outer part of every branch. */
-function perches(h: Habit, branches: Branch[], dice: Dice): Spray[] {
+function perches(h: Habit, branches: Branch[], dice: Dice, shape?: Shape): Spray[] {
 	const conifer = h.angle[0] > 90;
 	const carry = branches.filter(
 		(b) => b.level === (conifer ? 1 : 2) || (b.level === 1 && !conifer)
 	);
-	const total = carry.reduce((n, b) => n + lengthOf(b) * (b.level === 1 && !conifer ? 0.4 : 1), 0);
+	const vigour = carry.map((b, i) => {
+		const own = lengthOf(b) * (b.level === 1 && !conifer ? 0.4 : 1);
+		if (!shape) return own;
+		// A limb's side branches share its luck, so whole masses are thick and others thin.
+		const luck = 0.6 * (b.luck ?? 0.5) + 0.4 * chance(i, 11);
+		return own * Math.max(1 + shape.masses * 3.6 * (luck - 0.5), 0.04);
+	});
+	const total = vigour.reduce((n, own) => n + own, 0);
 	const out: Spray[] = [];
-	for (const b of carry) {
-		const inner = conifer ? 0.12 : b.level === 1 ? 0.6 : 0.12;
-		const n = (h.cards * lengthOf(b) * (b.level === 1 && !conifer ? 0.4 : 1)) / total;
+	for (const [k, b] of carry.entries()) {
+		const inner = conifer ? 0.12 : b.level === 1 ? 0.6 : (shape?.bare ?? 0.12);
+		const n = (h.cards * vigour[k]!) / total;
 		for (let i = 0; i < Math.floor(n) + (dice.next() < n % 1 ? 1 : 0); i++) {
-			const t = inner + (1 - inner) * dice.next() ** 0.75;
+			const t = inner + (1 - inner) * dice.next() ** (shape && !conifer ? 0.62 : 0.75);
 			const on = pointOn(b, t);
-			const spread = conifer ? 0.16 : 0.2 * h.card + 0.12;
+			// No leaf floats beside its branch.
+			const spread = conifer ? 0.16 : shape ? 0.34 * h.card + 0.04 : 0.2 * h.card + 0.12;
 			const at = add(on.at, dice.ball(), spread);
 			const out2: V3 = unit([at[0], 0.001, at[2]]);
 			// Twigs run with the branch, outwards, and hang as the species does.
@@ -235,7 +265,7 @@ function perches(h: Habit, branches: Branch[], dice: Dice): Spray[] {
 			const lie: V3 = hang
 				? cross(out2, [0, 1, 0])
 				: add([0, conifer ? 1 : 0.55, 0], out2, conifer ? 0 : 0.5);
-			const face = add(lie, dice.ball(), conifer ? 0.5 : 0.85);
+			const face = add(lie, dice.ball(), conifer ? 0.5 : shape ? 1.5 : 0.85);
 			out.push({
 				at,
 				along,
@@ -266,7 +296,7 @@ const LOOKS: V3[] = Array.from({ length: 18 }, (_, i) => {
  * How much sky each spray sees, looked up in a coarse grid of all the others. This gives a crown its
  * depth: dark within, bright on every lump that stands out.
  */
-function daylight(h: Habit, sprays: Spray[]): void {
+function daylight(h: Habit, sprays: Spray[], dense: number): void {
 	const n = Math.ceil((h.model.wide * 1.3) / CELL) + 2;
 	const m = Math.ceil((h.model.tall * 1.1) / CELL) + 2;
 	const grid = new Float32Array(n * n * m);
@@ -292,7 +322,7 @@ function daylight(h: Habit, sprays: Spray[]): void {
 				const i = index(add(s.at, d, far));
 				if (i >= 0) thick += grid[i]!;
 			}
-			const pass = Math.exp(-thick * 0.42);
+			const pass = Math.exp(-thick * dense);
 			const sky = Math.max(d[1] * 0.6 + 0.55, 0.08);
 			open = add(open, d, pass);
 			light += pass * sky;
@@ -303,15 +333,19 @@ function daylight(h: Habit, sprays: Spray[]): void {
 	}
 }
 
-export function grow(h: Habit, seed: number): Skeleton {
+export function grow(h: Habit, seed: number, shape?: Shape): Skeleton {
 	const dice = new Dice(seed);
-	const trunk = trunkOf(h, dice);
-	const limbs = limbsOf(h, trunk, dice);
+	const trunk = trunkOf(h, dice, !!shape);
+	const limbs = limbsOf(h, trunk, dice, shape);
+	if (shape) for (const [i, limb] of limbs.entries()) limb.luck = chance(seed, i + 40);
 	const branches = [trunk, ...limbs];
-	if (h.angle[0] <= 90) for (const limb of limbs) branches.push(...sideBranches(h, limb, dice));
-	const sprays = perches(h, branches, dice);
+	if (h.angle[0] <= 90)
+		for (const limb of limbs)
+			for (const side of sideBranches(h, limb, dice, !!shape))
+				branches.push({ ...side, luck: limb.luck });
+	const sprays = perches(h, branches, dice, shape);
 	sprays.sort((a, b) => a.rank - b.rank);
 	sprays.forEach((s, i) => (s.rank = i / sprays.length));
-	daylight(h, sprays);
+	daylight(h, sprays, shape ? 0.9 : 0.42);
 	return { branches, sprays };
 }

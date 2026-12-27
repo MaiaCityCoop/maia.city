@@ -14,11 +14,12 @@ import { CHUNK_HEAD, ChunkMesh } from './chunks';
 import { SCENES } from './crowd';
 import { graft, shadowOf } from './graft';
 import type { Library } from './library';
-import { MARKS } from './models/paint';
+import { GLOVED, MARKS, SCALPED, TRUNK_MARK } from './models/paint';
+import { B } from './motion/bones';
 import { PERSON_VERTEX } from './people-glsl';
 import { pictureNumber } from './pictures';
 import { COLOUR, LIGHT, RELIEF, ROUGH, SKIN } from './skin';
-import type { People, Place } from './table';
+import { DRESSED, GLOVES, type People, type Place, PUFFED, THINNED, WOVEN, WOMANS } from './table';
 import type { Look, Wardrobe } from './wardrobe';
 
 /** Metres: bodies one could touch, fine ones, plain ones, all, and those with a shadow of their own. */
@@ -68,23 +69,37 @@ const BODY = /* glsl */ `
 	normalNow = facing(turned, p.heading);
 `;
 /** The far pictures of those who wear a shirt or a dress and nothing over it. */
-const LIGHT_ONES = ['shirt', 'shorts', 'dress', 'talkLight', 'sitLight'].map(pictureNumber);
+const LIGHT_ONES = [
+	...['shirt', 'shorts', 'dress', 'talkLight', 'sitLight'],
+	...['shirtMan', 'shortsWoman', 'child', 'talkLightMan']
+].map(pictureNumber);
 const PAINTED = /* glsl */ `
 	vPaint = b.x;
 	vTint = paintOf(id, int(b.x));
 	vRest = a.xyz;
 	vShade = b.w;
 	vSeed = p.looks.x;
-	// Hair needs to know the scalp under it, skin the hair of brows and beard, cloth the shirt.
-	vUnder = paintOf(id, vPaint < 1.0 ? 1 : vPaint < 2.0 ? 0 : 5);
-	// A ribbon of hair says where on it a corner lies: across, along, and which one it is.
-	int code = int(fract(b.x) * ${MARKS}.0 + 0.5);
-	vCode = code;
-	vLock = vec4(float((code / 2) % 2), float((code / 4) % 16) / 15.0, float((code / 64) % 64), float(code % 2));
-	int bone = int(b.y) % 32;
 	int kind = int(p.looks.w) % 64;
 	bool light = ${LIGHT_ONES.map((n) => `kind == ${n}`).join(' || ')};
-	vLimb = vec3(bone > 2 && bone < 9 ? 1.0 : bone > 8 && bone < 15 ? 2.0 : 0.0, bodyBend, light ? 1.0 : 0.0);
+	// Hair needs to know the scalp under it, skin the hair of brows and beard, a coat the shirt and
+	// a shirt the skin.
+	bool overSkin = vPaint < 2.0 || vPaint > 12.5 || light;
+	vUnder = paintOf(id, vPaint < 1.0 ? 1 : overSkin ? 0 : 5);
+	// A ribbon of hair says where on it a corner lies: across, along, and which one it is.
+	int code = int(fract(b.x) * ${MARKS}.0 + 0.5);
+	int more = int(p.looks.w);
+	vCode = code + (vPaint < 1.0 && (more / ${GLOVES}) % 2 == 1 ? ${GLOVED} : 0)
+		+ (vPaint < 1.0 && a.y > 1.5 ? (more / ${THINNED}) % 8 * ${SCALPED} : 0);
+	// A sleeve has the pattern of what it is sewn to.
+	if (vPaint > 1.9 && vPaint < 2.9 && (code / ${TRUNK_MARK.trunk}) % 2 == 0)
+		vCode += (more / ${WOMANS}) % 2 * ${TRUNK_MARK.woman} + (more / ${DRESSED}) % 2 * ${TRUNK_MARK.gown}
+			+ (more / ${PUFFED}) % 2 * ${TRUNK_MARK.down} + (more / ${WOVEN}) % 8 * ${TRUNK_MARK.lapel};
+	vLock = lockOf(vPaint, code);
+	int bone = int(b.y) % 32;
+	// The seat of trousers creases with the leg on its side.
+	if (vPaint > 2.5 && vPaint < 3.9 && vCode < 4 && bone < 2) bone = a.x < 0.0 ? ${B.thighL} : ${B.thighR};
+	vLimb = vec3(bone > 2 && bone < 9 ? 1.0 : bone > 8 && bone < 15 ? 2.0 : 0.0,
+		distance(p.at, cameraPosition) < ${FINE}.0 ? limbBend(p, bone) : bodyBend, light ? 1.0 : 0.0);
 `;
 
 /** What each person is made of: the fine pieces, as numbers in the library. */
@@ -143,17 +158,21 @@ export class Near {
 	) {
 		const g = {
 			...{ name: 'people', uniforms, head: HEAD, body: BODY + PAINTED },
-			...{ normal: RELIEF, light: LIGHT }
+			...{ normal: RELIEF, light: LIGHT, clear: 0.06 }
 		};
 		const cloth = graft(
-			weathered(new MeshStandardMaterial({ roughness: 0.9, side: DoubleSide }), {
-				soak: 0.3,
-				film: 0.6,
-				snow: false,
-				head: SKIN,
-				colour: COLOUR,
-				rough: ROUGH
-			}),
+			// Edges of hair are finer than a pixel: they cover some of its samples.
+			weathered(
+				new MeshStandardMaterial({ roughness: 0.9, side: DoubleSide, alphaToCoverage: true }),
+				{
+					soak: 0.3,
+					film: 0.6,
+					snow: false,
+					head: SKIN,
+					colour: COLOUR,
+					rough: ROUGH
+				}
+			),
 			g
 		);
 		this.bodies = new ChunkMesh(cloth, 12000);

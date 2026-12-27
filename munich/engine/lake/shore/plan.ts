@@ -38,6 +38,10 @@ vec4 lakePlan(vec2 at) {
 }
 `;
 
+/** Between four points of the picture: `k` is the first one's place, a row further is `down`. */
+const between = (p: Uint8Array, k: number, down: number, f: number, g: number): number =>
+	(p[k]! * (1 - f) + p[k + 4]! * f) * (1 - g) + (p[k + down]! * (1 - f) + p[k + down + 4]! * f) * g;
+
 const answer: Here = { bank: 0, way: 0, crowns: 0, hard: 0 };
 
 export function planOf(pixels: Uint8Array, high: Float32Array): Plan {
@@ -54,16 +58,13 @@ export function planOf(pixels: Uint8Array, high: Float32Array): Plan {
 		at(x, z, out = answer) {
 			const u = Math.min(Math.max(x - BOX.minX - 0.5, 0), cols - 1.001);
 			const v = Math.min(Math.max(z - BOX.minZ - 0.5, 0), rows - 1.001);
-			const [i, j] = [Math.floor(u), Math.floor(v)];
-			const [f, g] = [u - i, v - j];
-			const of = (k: number) => {
-				const p = (a: number, b: number) => pixels[((j + b) * cols + i + a) * 4 + k]!;
-				return (p(0, 0) * (1 - f) + p(1, 0) * f) * (1 - g) + (p(0, 1) * (1 - f) + p(1, 1) * f) * g;
-			};
-			out.bank = (of(0) - 128) / BANK;
-			out.way = (of(1) - 128) / WAY;
-			out.crowns = of(2) / 255;
-			out.hard = of(3) / 255;
+			const i = Math.floor(u);
+			const j = Math.floor(v);
+			const k = (j * cols + i) * 4;
+			out.bank = (between(pixels, k, cols * 4, u - i, v - j) - 128) / BANK;
+			out.way = (between(pixels, k + 1, cols * 4, u - i, v - j) - 128) / WAY;
+			out.crowns = between(pixels, k + 2, cols * 4, u - i, v - j) / 255;
+			out.hard = between(pixels, k + 3, cols * 4, u - i, v - j) / 255;
 			return out;
 		}
 	};

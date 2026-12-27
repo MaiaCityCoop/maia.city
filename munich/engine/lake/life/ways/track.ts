@@ -67,7 +67,7 @@ export function whereIs(track: Track, time: number, out: Here): Here {
 	out.swing = turn / STEP;
 	const lap = (k: number, i: number) =>
 		at[k + 4]! + (i < i1 ? round : 0) - (i > i1 && k === a ? round : 0);
-	const [g0, g1, g2, g3] = [lap(a, i0 > i1 ? i0 : i1), at[b + 4]!, lap(c, i2), lap(d, i3)];
+	const [g0, g1, g2, g3] = [lap(a, Math.max(i0, i1)), at[b + 4]!, lap(c, i2), lap(d, i3)];
 	out.gone = curve(g0, g1, g2, g3, t);
 	out.speed = Math.max(slope(g0, g1, g2, g3, t) / STEP, 0);
 	out.afloat = at[b + 5]! + (at[c + 5]! - at[b + 5]!) * t;

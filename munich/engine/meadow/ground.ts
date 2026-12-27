@@ -57,13 +57,19 @@ void growTurf(vec3 at, vec3 up) {
 		+ vec3(0.6, 0.5, 0.52) * wild.w * 0.0004 + vec3(0.32, 0.17, 0.045) * min(others.z * 0.0028, 0.5);
 	turf.leaf += petals * far_;
 	turf.leaf = mix(turf.leaf, vec3(0.3, 0.17, 0.14), min(others.y * 0.0035, 0.4) * far_);
-	vec3 tone = mix(vec3(1.0), photo.tone, 0.9);
+	// Turf is no carpet: it stands in bunches two fingers wide, with dark gaps that hold old straw.
+	// From a few metres on the picture's own smaller sizes even that out.
+	vec4 bunch = patchApart(mat2(0.36, -0.93, 0.93, 0.36) * p, 0.46);
+	float lit = 1.0 + (0.95 * (bunch.g - 0.5) + 1.3 * (bunch.b - 0.5)) * smoothstep(0.0, 0.5, s.cover);
+	vec3 tone = mix(vec3(1.0), photo.tone, 0.9) * vec3(lit * 1.02, lit, lit * 0.95);
 	turf.leaf *= tone * (1.0 - 0.28 * uWet);
 	turf.through *= tone * (1.0 - 0.2 * uWet);
 	// In the shade of a crown moss takes over where grass gives up.
 	float moss = smoothstep(0.35, 0.8, g.shade + (PATCH(p / 5.7).g - 0.5) * 0.7) * (1.0 - 0.6 * g.wear);
 	vec3 earth = soil(p, px, g.damp);
-	turf.earth = mix(earth, vec3(0.052, 0.078, 0.014) * (0.6 + 0.8 * grain_), moss * 0.7);
+	// It lies in cushions between bare spots and old leaves, never as an even coat of green.
+	float cushion = smoothstep(0.32, 0.62, PATCH(p / 1.7).g * 0.5 + PATCH(p / 0.37).r * 0.3 + grain_ * 0.25);
+	turf.earth = mix(earth, vec3(0.068, 0.076, 0.025) * (0.35 + 1.2 * grain_), moss * (0.2 + 0.6 * cushion));
 	// Where grass is thin it stands in single tufts; from far that is an even mixture again.
 	float bit = mix(PATCH(p / 0.83).g, grain_ * 0.6, 0.3);
 	turf.cover = mix(smoothstep(-0.16, 0.16, s.cover - 0.08 - 0.84 * bit), s.cover, smoothstep(0.004, 0.03, px));
@@ -74,7 +80,7 @@ void growTurf(vec3 at, vec3 up) {
 	turf.under = near_ * s.cover;
 	turf.earth = mix(turf.earth, mix(earth * 0.7, s.straw * 0.6, 0.55), turf.under);
 	turf.leaf = mix(turf.leaf, mix(turf.leaf, s.straw * 0.8, 0.4 * s.litter), turf.under);
-	turf.dim = mix(1.0, 0.8, turf.under);
+	turf.dim = mix(1.0, 0.9, turf.under);
 	turf.sky = underSky(turf.leaf, turf.through);
 	// Tufts and hollows lean the whole layer; their own size is that of the grass.
 	const float STEP_ = 0.06;
@@ -96,12 +102,12 @@ void growTurf(vec3 at, vec3 up) {
 		turf.sky *= 1.0 + 0.16 * laid;
 	}
 	float lying = snowDeep(p);
-	turf.snow = smoothstep(0.0, mix(0.6, 0.12, turf.under), lying / (s.tall * s.cover + 0.012));
+	turf.snow = smoothstep(0.0, mix(0.34, 0.12, turf.under), lying / (s.tall * s.cover + 0.012));
 	float frost = uFrost * (1.0 - 0.8 * g.shade) * 0.5;
 	turf.leaf = mix(turf.leaf, vec3(0.55, 0.61, 0.67), frost * 0.7);
 	turf.sky = mix(turf.sky, vec3(0.42, 0.47, 0.53), frost * 0.7);
 	turf.earth = mix(turf.earth, vec3(0.45, 0.48, 0.52), frost * 0.4);
-	turf.rough = mix(0.96, 0.6, uWet * (1.0 - s.cover));
+	turf.rough = mix(0.96, 0.72, uWet * (1.0 - s.cover));
 }
 /** The layer's answer to a lamp, over pi and the lamp's own colour. */
 vec3 turfLit(vec3 toLamp, vec3 toEye, vec3 up) {
@@ -113,7 +119,7 @@ vec3 turfLit(vec3 toLamp, vec3 toEye, vec3 up) {
 		* leafDepth(sun, eye);
 	// Many times scattered light comes out as evenly as it would from a sheet.
 	layer += turf.sky * ${MANY} * sun;
-	float reached = mix(1.0, exp(-0.25 * turf.thick / max(sun, 0.3)) * 0.55 + 0.45, turf.under);
+	float reached = mix(1.0, exp(-0.25 * turf.thick / max(sun, 0.3)) * 0.4 + 0.6, turf.under);
 	vec3 lit = mix(turf.earth * sun, layer, turf.cover) * reached;
 	return mix(lit, vec3(0.84, 0.87, 0.92) * sun, turf.snow);
 }

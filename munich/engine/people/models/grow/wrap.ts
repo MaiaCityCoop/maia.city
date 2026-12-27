@@ -19,11 +19,17 @@ export type Wrap = {
 	dense?: number;
 	/** Metres a point lies lower or higher than its ring, by how far in front it is, 0 to 1. */
 	tilt?: (y: number, front: number) => number;
-	ease?: (y: number, front: number) => number;
-	/** Metres cloth may pull in per metre it hangs down; left out, it follows the skin. */
+	ease?: (y: number, front: number, way: V3) => number;
+	/** Metres cloth may pull in per metre it hangs down, below 0 it swings out; left out, it follows the skin. */
 	hang?: (y: number) => number;
+	/** Metres it may widen per metre downwards: from the chest it spans the waist to the hip. */
+	spans?: number;
+	/** Cloth spans the hollows of a body: how far it does, 0 to 1. */
+	taut?: number;
 	/** Metres folds stand out; `round` is the angle from the front, right is positive. */
 	fold?: (round: number, y: number) => number;
+	/** Folds move the points but not their directions, because the shader leans the light itself. */
+	mapped?: boolean;
 	most: (y: number, way: V3) => number;
 	hold: (p: V3) => Hold;
 	/** The field that says so, if it is not the one the rays look for. */
@@ -47,33 +53,80 @@ const cross = (a: V3, b: V3): V3 => [
 ];
 const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
+/** A point `i` of a ring and two others a string may run between, with the sines it takes. */
+type Pull = { i: number; p: number; q: number; a: number; b: number; whole: number };
+function pullsOf(angles: readonly number[]): Pull[] {
+	const n = angles.length;
+	const all: Pull[] = [];
+	for (let gap = 1; gap <= n / 3; gap++)
+		for (let i = 0; i < n; i++)
+			for (let k = 1; k <= gap; k++) {
+				const [p, q] = [(i + n - k) % n, (i + gap + 1 - k) % n];
+				const a = Math.abs(wound(angles[i]! - angles[p]!));
+				const b = Math.abs(wound(angles[q]! - angles[i]!));
+				if (a + b < Math.PI * 0.8)
+					all.push({ i, p, q, a: Math.sin(a), b: Math.sin(b), whole: Math.sin(a + b) });
+			}
+	return all;
+}
+/** Pulls a ring over its hollows, as a string would lie around it. */
+function stretch(far: number[], pulls: readonly Pull[], much: number): void {
+	const tight = [...far];
+	for (const { i, p, q, a, b, whole } of pulls) {
+		const [u, v] = [tight[p]!, tight[q]!];
+		const wide = a * u + b * v;
+		if (wide > 1e-6) tight[i] = Math.max(tight[i]!, (u * v * whole) / wide);
+	}
+	for (let i = 0; i < far.length; i++) far[i] = far[i]! + (tight[i]! - far[i]!) * much;
+}
+/** Cloth that lies on something wide lower down stands off what is narrow above it. */
+function spanned(fars: number[][], rows: readonly number[], most: number): void {
+	for (let r = 1; r < rows.length && rows[r]! < 1.3; r++)
+		fars[r] = fars[r]!.map((far, i) =>
+			Math.max(far, fars[r - 1]![i]! - most * (rows[r]! - rows[r - 1]!))
+		);
+}
+const wound = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+
 export function wrap(w: Wrap): Ring[] {
 	const { field, rows, sides, axis, tilt, ease, hang, fold, melts = 9 } = w;
 	const angles = rounds(sides, w.dense);
-	const grid: V3[][] = [];
+	const pulls = w.taut ? pullsOf(angles) : [];
+	const fars: number[][] = [];
 	let above: number[] = [];
 	// From the top down, because cloth hangs from what is above it.
 	for (let r = rows.length - 1; r >= 0; r--) {
 		const y = rows[r]!;
 		const [mx, cz] = axis(y);
 		const wide = w.broad?.(y) ?? 0;
-		const out: number[] = [];
-		grid[r] = angles.map((a, i): V3 => {
+		const out = angles.map((a, i): number => {
 			const front = (1 + Math.cos(a)) / 2;
 			const way: V3 = [Math.sin(a), 0, -Math.cos(a)];
 			const cx = mx + way[0] * wide;
 			const at = y + (tilt?.(y, front) ?? 0);
 			const most = w.most(y, way);
-			let far = Math.min(field.reach([cx, at, cz], way, most) + (ease?.(y, front) ?? 0), most);
+			let far = Math.min(field.reach([cx, at, cz], way, most) + (ease?.(y, front, way) ?? 0), most);
 			if (hang && above.length) far = Math.max(far, above[i]! - hang(y) * (rows[r + 1]! - y));
-			far = Math.min(far, most);
-			out.push(far);
-			far += fold?.(a, y) ?? 0;
-			return [cx + way[0] * far, at, cz + way[2] * far];
+			return Math.min(far, most);
 		});
-		above = out;
+		if (w.taut && !wide) stretch(out, pulls, w.taut);
+		fars[r] = above = out;
 	}
-	const at = (r: number, i: number) => grid[r]![(i + sides) % sides]!;
+	if (w.spans !== undefined) spanned(fars, rows, w.spans);
+	const laid = (folded: boolean) =>
+		rows.map((y, r) => {
+			const [mx, cz] = axis(y);
+			const wide = w.broad?.(y) ?? 0;
+			return angles.map((a, i): V3 => {
+				const way: V3 = [Math.sin(a), 0, -Math.cos(a)];
+				const far = fars[r]![i]! + (folded ? (fold?.(a, y) ?? 0) : 0);
+				const at = y + (tilt?.(y, (1 + Math.cos(a)) / 2) ?? 0);
+				return [mx + way[0] * (wide + far), at, cz + way[2] * far];
+			});
+		});
+	const grid = laid(true);
+	const flat = w.mapped && fold ? laid(false) : grid;
+	const at = (r: number, i: number) => flat[r]![(i + sides) % sides]!;
 	const whole = w.whole ?? field;
 	return grid.map((points, r): Ring => {
 		const [low, high] = [Math.max(r - 1, 0), Math.min(r + 1, rows.length - 1)];
@@ -96,8 +149,11 @@ export function wrap(w: Wrap): Ring[] {
 	});
 }
 
-/** The edge of a cloth: it turns in over its own thickness and is dark inside. */
-export function hem(edge: Ring, thick: number, deep: number, up: boolean): Ring[] {
+/**
+ * The edge of a cloth: it turns in over its own thickness and is dark inside. `swing` is how much
+ * wider a skirt gets per metre, so that the lining stays within it.
+ */
+export function hem(edge: Ring, thick: number, deep: number, up: boolean, swing = 0): Ring[] {
 	const { points, holds, normals } = edge;
 	const [mx, mz] = [0, 2].map((k) => points.reduce((s, p) => s + p[k]!, 0) / points.length);
 	const inner = (wide: number, high: number, shade: number, turn: number): Ring => ({
@@ -111,7 +167,10 @@ export function hem(edge: Ring, thick: number, deep: number, up: boolean): Ring[
 		holds,
 		shades: points.map(() => shade)
 	});
-	return [inner(thick, thick * 0.4, 0.5, 0.3), inner(thick * 1.3, deep, 0.16, -1)];
+	return [
+		inner(thick, thick * 0.4, 0.5, 0.3),
+		inner(thick * 1.3 + deep * swing * 1.6, deep, 0.16, -1)
+	];
 }
 
 /** Heights from `from` to `to`: all of `list` between them, thinned out for plainer models. */

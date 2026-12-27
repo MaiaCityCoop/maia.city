@@ -1,0 +1,4454 @@
+{
+	"posts": [
+		["Mailingerstraße", -2228, -1396],
+		["Stiglmaierplatz", -1381, -1162],
+		["Hauptbahnhof", -1088, -294],
+		["Sendlinger Tor", -657, 446],
+		["Fraunhoferstraße", -93, 908],
+		["Kolumbusplatz", 78, 1960],
+		["Candidplatz", -293, 2714],
+		["Wettersteinplatz", 9, 3243],
+		["Josephsplatz", -632, -2032],
+		["Theresienstraße", -830, -1560],
+		["Königsplatz", -918, -845],
+		["Hauptbahnhof", -1078, -293],
+		["Silberhornstraße", 411, 2523],
+		["Untersbergstraße", 906, 2771],
+		["Giesing Bahnhof", 1506, 2939],
+		["Karl-Preis-Platz", 2453, 2167],
+		["Giselastraße", 629, -2127],
+		["Universität", 405, -1409],
+		["Odeonsplatz", 181, -669],
+		["Marienplatz", -26, -57],
+		["Sendlinger Tor", -668, 440],
+		["Goetheplatz", -1332, 910],
+		["Poccistraße", -1874, 1318],
+		["Implerstraße", -2026, 1917],
+		["Brudermühlstraße", -1996, 2758],
+		["Schwanthalerhöhe", -2567, 408],
+		["Theresienwiese", -1725, 192],
+		["Hauptbahnhof", -1155, -207],
+		["Karlsplatz (Stachus)", -642, -307],
+		["Odeonsplatz", 61, -591],
+		["Lehel", 915, -246],
+		["Max-Weber-Platz", 1741, 204],
+		["Prinzregentenplatz", 2346, -199],
+		["Ostbahnhof", 2089, 1039],
+		["Harras", -2798, 2276],
+		["Sendlinger Tor", -606, 422],
+		["Hauptbahnhof", -1061, -292],
+		["Stiglmaierplatz", -1378, -1171],
+		["Mailingerstraße", -2226, -1403],
+		["Wettersteinplatz", 14, 3236],
+		["Candidplatz", -287, 2716],
+		["Kolumbusplatz", 86, 1957],
+		["Fraunhoferstraße", -85, 902],
+		["Prinzregentenplatz", 2340, -204],
+		["Max-Weber-Platz", 1741, 194],
+		["Lehel", 923, -260],
+		["Odeonsplatz", 67, -614],
+		["Karlsplatz (Stachus)", -622, -337],
+		["Hauptbahnhof", -1156, -217],
+		["Theresienwiese", -1734, 183],
+		["Schwanthalerhöhe", -2567, 400],
+		["Brudermühlstraße", -1988, 2758],
+		["Implerstraße", -2016, 1919],
+		["Poccistraße", -1867, 1325],
+		["Goetheplatz", -1326, 916],
+		["Sendlinger Tor", -665, 452],
+		["Marienplatz", 64, -35],
+		["Odeonsplatz", 194, -665],
+		["Universität", 413, -1407],
+		["Giselastraße", 636, -2125],
+		["Ostbahnhof", 2099, 1039],
+		["Max-Weber-Platz", 1741, 186],
+		["Karl-Preis-Platz", 2449, 2161],
+		["Giesing Bahnhof", 1504, 2930],
+		["Untersbergstraße", 911, 2764],
+		["Silberhornstraße", 414, 2517],
+		["Kolumbusplatz", 93, 1957],
+		["Hauptbahnhof", -1070, -292],
+		["Königsplatz", -908, -841],
+		["Theresienstraße", -822, -1557],
+		["Josephsplatz", -624, -2030],
+		["Harras", -2798, 2284],
+		["Implerstraße", -2012, 1919],
+		["Marsstraße", -2508, -847],
+		["Deroystraße", -2262, -768],
+		["Hackerbrücke", -2016, -689],
+		["Hopfenstraße", -1572, -547],
+		["Hauptbahnhof Nord", -1155, -433],
+		["Hauptbahnhof", -1082, -264],
+		["Karlsplatz (Stachus)", -767, -107],
+		["Sendlinger Tor", -692, 419],
+		["Müllerstraße", -243, 640],
+		["Reichenbachplatz", 92, 460],
+		["Isartor", 597, 372],
+		["Mariannenplatz", 849, 241],
+		["Maxmonument", 966, 16],
+		["Lehel", 984, -240],
+		["Nationalmuseum/Haus d.Kunst", 973, -595],
+		["Paradiesstraße", 1307, -996],
+		["Tivolistraße", 1547, -1381],
+		["Mauerkircherstraße", 1916, -1265],
+		["Herkomerplatz", 2497, -1496],
+		["Max-Weber-Platz", 1676, 138],
+		["Friedensengel/Villa Stuck", 1827, -341],
+		["Holbeinstraße", 1928, -624],
+		["Sternwartstraße", 2060, -956],
+		["Bundesfinanzhof", 2233, -1196],
+		["Schrenkstraße", -2541, -242],
+		["Holzapfelstraße", -2074, -193],
+		["Hermann-Lingg-Straße", -1795, -175],
+		["Holzkirchner Bahnhof", -1484, -189],
+		["Hauptbahnhof Süd", -1187, -204],
+		["Müllerstraße", -310, 692],
+		["Fraunhoferstraße", -23, 986],
+		["Eduard-Schmid-Straße", 221, 1253],
+		["Mariahilfplatz", 431, 1490],
+		["Ostfriedhof", 643, 2065],
+		["St.-Martins-Platz", 960, 2248],
+		["Werinherstraße", 1264, 2527],
+		["Giesing Bahnhof", 1432, 2994],
+		["Max-Weber-Platz", 1818, 200],
+		["Flurstraße", 2189, 200],
+		["Grillparzerstraße", 2582, 104],
+		["Leonrodplatz", -2119, -2482],
+		["Hochschule M. (Lothstr.)", -1639, -1899],
+		["Sandstraße", -1295, -1458],
+		["Stiglmaierplatz", -1253, -1071],
+		["Karlstraße", -1181, -808],
+		["Hauptbahnhof Nord", -1100, -437],
+		["Karlsplatz (Stachus)", -786, -259],
+		["Lenbachplatz", -513, -385],
+		["Marienplatz (Theatinerstr.)", -7, -222],
+		["Nationaltheater", 219, -217],
+		["Kammerspiele", 564, -118],
+		["Maxmonument", 948, -6],
+		["Maximilianeum", 1528, 155],
+		["Max-Weber-Platz (Johannispl.)", 1676, 328],
+		["Wörthstraße", 1692, 628],
+		["Ostbahnhof", 2093, 966],
+		["Haidenauplatz", 2552, 586],
+		["Max-Weber-Platz", 1717, 191],
+		["Wörthstraße", 1634, 616],
+		["Rosenheimer Platz", 1376, 952],
+		["Regerplatz", 936, 1445],
+		["Carl-Amery-Platz", 721, 1821],
+		["Ostfriedhof", 574, 2076],
+		["Silberhornstraße", 312, 2437],
+		["Tegernseer Landstraße", 57, 2818],
+		["Wettersteinplatz", -63, 3140],
+		["Kurfürstenplatz", -49, -2503],
+		["Elisabethplatz", -48, -2277],
+		["Nordendstraße", -11, -1938],
+		["Schellingstraße", -161, -1539],
+		["Pinakotheken", -261, -1311],
+		["Karolinenplatz", -444, -889],
+		["Ottostraße", -581, -539],
+		["Karlsplatz (Stachus)", -780, -109],
+		["Sendlinger Tor", -720, 460],
+		["Isartor", 574, 455],
+		["Deutsches Museum", 788, 620],
+		["Am Gasteig", 1193, 514],
+		["Wiener Platz", 1513, 373],
+		["Hauptbahnhof", -1066, -313],
+		["Max-Weber-Platz (Johannispl.)", 1692, 333],
+		["Sendlinger Tor", -702, 401],
+		["Karlsplatz (Stachus)", -767, -139],
+		["Ottostraße", -568, -558],
+		["Karolinenplatz", -432, -893],
+		["Pinakotheken", -270, -1257],
+		["Schellingstraße", -170, -1491],
+		["Nordendstraße", -1, -1946],
+		["Elisabethplatz", -31, -2229],
+		["Kurfürstenplatz", -37, -2513],
+		["Leonrodplatz", -2059, -2485],
+		["Fasaneriestraße", -2362, -2237],
+		["Albrechtstraße", -2627, -2024],
+		["Isartor", 572, 365],
+		["Reichenbachplatz", 75, 454],
+		["Müllerstraße", -330, 689],
+		["Sendlinger Tor", -690, 400],
+		["Karlsplatz (Stachus)", -755, -137],
+		["Hauptbahnhof Nord", -1165, -444],
+		["Hopfenstraße", -1570, -555],
+		["Hackerbrücke", -2027, -701],
+		["Deroystraße", -2211, -763],
+		["Marsstraße", -2508, -855],
+		["Effnerplatz", 2787, -1636],
+		["Herkomerplatz", 2463, -1501],
+		["Mauerkircherstraße", 1839, -1278],
+		["Tivolistraße", 1535, -1381],
+		["Paradiesstraße", 1298, -992],
+		["Nationalmuseum/Haus d.Kunst", 973, -658],
+		["Lehel", 974, -241],
+		["Maxmonument", 906, -51],
+		["Mariannenplatz", 831, 240],
+		["Hauptbahnhof", -1061, -289],
+		["Hauptbahnhof Nord", -1121, -529],
+		["Karlstraße", -1175, -831],
+		["Stiglmaierplatz", -1240, -1083],
+		["Sandstraße", -1292, -1476],
+		["Hochschule M. (Lothstr.)", -1590, -1856],
+		["Leonrodplatz", -2123, -2502],
+		["Karlsplatz (Stachus)", -811, -210],
+		["Haidenauplatz", 2532, 594],
+		["Ostbahnhof", 2076, 961],
+		["Wörthstraße", 1684, 601],
+		["Maximilianeum", 1516, 140],
+		["Maxmonument", 933, -30],
+		["Kammerspiele", 562, -132],
+		["Nationaltheater", 270, -218],
+		["Marienplatz (Theatinerstr.)", -21, -238],
+		["Lenbachplatz", -528, -388],
+		["Karlsplatz (Stachus)", -812, -283],
+		["Effnerplatz", 2806, -1626],
+		["Bundesfinanzhof", 2240, -1226],
+		["Sternwartstraße", 2091, -1000],
+		["Holbeinstraße", 1915, -660],
+		["Friedensengel/Villa Stuck", 1834, -393],
+		["Max-Weber-Platz", 1663, 154],
+		["Wiener Platz", 1502, 363],
+		["Am Gasteig", 1188, 504],
+		["Deutsches Museum", 792, 614],
+		["Isartor", 566, 425],
+		["Hauptbahnhof Süd", -1219, -211],
+		["Holzkirchner Bahnhof", -1551, -201],
+		["Hermann-Lingg-Straße", -1751, -192],
+		["Holzapfelstraße", -2142, -213],
+		["Schrenkstraße", -2555, -251],
+		["Giesing Bahnhof", 1441, 2992],
+		["Werinherstraße", 1255, 2463],
+		["St.-Martins-Platz", 961, 2239],
+		["Ostfriedhof", 549, 1994],
+		["Mariahilfplatz", 430, 1472],
+		["Eduard-Schmid-Straße", 215, 1228],
+		["Fraunhoferstraße", 31, 1029],
+		["Grillparzerstraße", 2466, 130],
+		["Flurstraße", 2179, 193],
+		["Wettersteinplatz", -39, 3112],
+		["Tegernseer Landstraße", 74, 2774],
+		["Silberhornstraße", 334, 2426],
+		["Ostfriedhof", 632, 2001],
+		["Carl-Amery-Platz", 762, 1771],
+		["Regerplatz", 944, 1454],
+		["Rosenheimer Platz", 1386, 950],
+		["Wörthstraße", 1646, 619],
+		["Albrechtstraße", -2601, -2031],
+		["Fasaneriestraße", -2397, -2201],
+		["Leonrodplatz", -2123, -2422],
+		["Hauptbahnhof Nord", -1212, -442],
+		["Elisenstraße", -1020, -553],
+		["Königsplatz", -881, -896],
+		["Technische Universität", -699, -1190],
+		["Pinakotheken", -389, -1057],
+		["Brienner Straße", -253, -711],
+		["Odeonsplatz", 185, -633],
+		["Von-der-Tann-Straße", 247, -837],
+		["Königinstraße", 720, -682],
+		["Nationalmuseum/Haus d.Kunst", 1020, -605],
+		["Reitmorstr./Sammlung Schack", 1349, -505],
+		["Friedensengel/Villa Stuck", 1873, -349],
+		["Prinzregentenplatz", 2346, -194],
+		["Grillparzerstraße", 2523, 178],
+		["Ostbahnhof", 2117, 1052],
+		["Am Harras", -2639, 2360],
+		["Theresienhöhe", -2197, 538],
+		["Alter Messeplatz", -2177, 307],
+		["Schwanthalerhöhe", -2668, 418],
+		["Ridlerstraße", -2709, 760],
+		["Ganghoferbrücke", -2714, 1054],
+		["Herzog-Ernst-Platz", -2620, 1270],
+		["Sylvensteinstraße", -2694, 2709],
+		["Heckenstallerstraße", -2688, 2900],
+		["Giesing Bahnhof", 1494, 2983],
+		["Balanstraße", 2116, 3246],
+		["Ostbahnhof", 2095, 1075],
+		["Orleansstraße", 1805, 1319],
+		["Kustermannpark", 1920, 1470],
+		["Anzinger Straße", 2241, 1807],
+		["Karl-Preis-Platz", 2502, 2119],
+		["Thomasiusplatz", 2083, 2342],
+		["Klagenfurter Straße", 2045, 2786],
+		["Giesing Bahnhof", 1502, 2973],
+		["Ostbahnhof (Post)", 2180, 965],
+		["Kirchenstraße", 2208, 573],
+		["Herzogpark", 2354, -2060],
+		["Ostbahnhof (Post)", 2162, 954],
+		["Ostbahnhof (Bildungsz.)", 2014, 1102],
+		["Karl-Preis-Platz", 2568, 2141],
+		["Herkomerplatz", 2481, -1456],
+		["Isarring", 2669, -1826],
+		["Ostbahnhof Friedenstr.", 2360, 1134],
+		["August-Everding-Straße", 2586, 1343],
+		["Sankt Pius", 2738, 1414],
+		["Sendlinger Kirche", -2565, 1704],
+		["Margaretenplatz", -2600, 1937],
+		["Am Harras", -2697, 2277],
+		["Ramersdorf", 2800, 2519],
+		["Silberhornstraße", 231, 2454],
+		["Silberhorn-/Ichostraße", 310, 2383],
+		["Kolumbusplatz", 78, 2034],
+		["Humboldtstraße", -52, 1959],
+		["Claude-Lorrain-Straße", -326, 1798],
+		["Baldeplatz", -627, 1554],
+		["Kapuzinerstraße", -1039, 1344],
+		["Kapuzinerpl./Arbeitsagentur", -1264, 1184],
+		["Goetheplatz", -1260, 815],
+		["Beethovenplatz", -1297, 465],
+		["Georg-Hirth-Platz", -1445, 302],
+		["Holzkirchner Bahnhof", -1446, -163],
+		["Herzog-Ernst-Platz", -2552, 1351],
+		["Hans-Fischer-Straße", -2275, 1110],
+		["Poccistraße", -1985, 1319],
+		["Tumblingerstraße", -1596, 1591],
+		["Lagerhausstraße", -1512, 1885],
+		["Ehrengutstraße", -1340, 1782],
+		["Zenettistraße", -1214, 1659],
+		["Kapuzinerstraße", -992, 1340],
+		["Waltherstraße", -860, 1100],
+		["Stephansplatz", -715, 736],
+		["Sendlinger Tor", -577, 418],
+		["St.-Jakobs-Platz", -272, 250],
+		["Viktualienmarkt", -48, 257],
+		["Blumenstraße", -122, 476],
+		["Gärtnerplatztheater", -31, 567],
+		["Baaderstraße", 215, 832],
+		["Schweigerstraße", 560, 1200],
+		["Regerplatz", 1020, 1425],
+		["Schwester-Eubulina-Platz", 1325, 1560],
+		["Auerfeldstraße", 1529, 1545],
+		["Orleansstraße", 1838, 1309],
+		["Ostbahnhof", 2146, 1012],
+		["Hauptbahnhof Nord", -1072, -462],
+		["Hauptbahnhof Süd", -1346, -209],
+		["Holzkirchner Bahnhof", -1465, -165],
+		["Georg-Hirth-Platz", -1449, 319],
+		["Beethovenplatz", -1305, 474],
+		["Goetheplatz", -1274, 812],
+		["Kapuzinerpl./Arbeitsagentur", -1276, 1184],
+		["Kapuzinerstraße", -1043, 1355],
+		["Baldeplatz", -631, 1575],
+		["Claude-Lorrain-Straße", -334, 1811],
+		["Kolumbuspl. / Humboldtstr.", 24, 2020],
+		["Silberhorn-/Ichostraße", 383, 2361],
+		["Aurbacherstraße", 1141, 1666],
+		["Ostbahnhof", 2111, 1046],
+		["Grillparzerstraße", 2558, 234],
+		["Prinzregentenplatz", 2339, -238],
+		["Galileiplatz", 2324, -746],
+		["Wehrlestraße", 2431, -1200],
+		["Tivolistraße", 1555, -1432],
+		["Hirschauer Straße", 1449, -1514],
+		["Chinesischer Turm", 1338, -1727],
+		["Thiemestraße", 984, -2148],
+		["Giselastraße", 692, -2205],
+		["Georgenstraße", 572, -1958],
+		["Siegestor", 455, -1565],
+		["Universität", 357, -1270],
+		["Amalienstraße", 71, -1151],
+		["Maxvorstadt/Samml. Brandhorst", -91, -1217],
+		["Pinakotheken", -303, -1307],
+		["Technische Universität", -676, -1398],
+		["Königsplatz", -822, -1063],
+		["Karlstraße", -1132, -865],
+		["Landshuter Allee", -2770, -1558],
+		["Maillingerstraße", -2270, -1498],
+		["Gaiglstraße", -1862, -1668],
+		["Hochschule München (Lothstr.)", -1563, -1908],
+		["Infanteriestraße Süd", -1225, -2114],
+		["Görresstraße", -989, -2061],
+		["Josephsplatz", -702, -1934],
+		["Augustenstraße", -711, -1740],
+		["Luisenstraße", -561, -1679],
+		["Arcisstraße", -371, -1598],
+		["Schellingstraße", -191, -1520],
+		["Türkenstraße", 14, -1435],
+		["Universität", 348, -1294],
+		["Von-der-Tann-Straße", 223, -837],
+		["Sendlinger Tor", -627, 470],
+		["Mariahilfplatz", 385, 1466],
+		["Taubenstraße", 262, 1699],
+		["Kolumbusplatz (Nord)", 78, 1857],
+		["Humboldtstraße", -37, 2027],
+		["Winterstraße", -192, 2390],
+		["Jakob-Gelb-Platz", -266, 2621],
+		["Candidplatz", -368, 2853],
+		["Ludmillastraße", -640, 3037],
+		["Lebscheestraße", -794, 3284],
+		["Hohenzollernstraße", 709, -2446],
+		["Friedrichstraße", 376, -2510],
+		["Hohenzollernstraße", 721, -2423],
+		["Giselastraße", 714, -2188],
+		["Thiemestraße", 1032, -2129],
+		["Chinesischer Turm", 1333, -1686],
+		["Tivolistraße", 1545, -1417],
+		["Wehrlestraße", 2418, -1208],
+		["Galileiplatz", 2311, -774],
+		["Orleansstraße", 1749, 1368],
+		["St.-Cajetan-Straße", 1739, 1785],
+		["St.-Martin-Straße Ost", 1837, 2019],
+		["Thomasiusplatz", 1946, 2419],
+		["Ungsteiner Straße", 1584, 2475],
+		["Werinherstraße", 1254, 2538],
+		["Giesing Bahnhof", 1376, 2958],
+		["Fockensteinstraße", 1008, 3066],
+		["Valeppstraße", 669, 2944],
+		["Spixstraße", 274, 2954],
+		["Tegernseer Landstraße", -12, 2830],
+		["Candidplatz", -421, 2850],
+		["Gerhardstraße", -690, 2704],
+		["Schäftlarnstraße / Gasteig HP8", -1689, 2785],
+		["Brudermühlstraße", -2032, 2808],
+		["Sylvensteinstraße", -2625, 2731],
+		["Auerfeldstraße", 1561, 1509],
+		["Aurbacherstraße", 1077, 1669],
+		["Am Harras", -2628, 2246],
+		["Margaretenplatz", -2577, 1925],
+		["Sendlinger Kirche", -2551, 1724],
+		["Herzog-Ernst-Platz", -2594, 1299],
+		["Ganghoferbrücke", -2704, 1050],
+		["Ridlerstraße", -2688, 708],
+		["Schwanthalerhöhe", -2655, 454],
+		["Heckenstallerstraße", -2652, 2918],
+		["Alter Messeplatz", -2169, 325],
+		["Herkomerplatz", 2544, -1483],
+		["Kufsteiner Platz", 1972, -1407],
+		["Poschingerstraße", 2265, -1687],
+		["Redwitzstraße", 2475, -2019],
+		["Gustav-Freytag-Straße", 2705, -2369],
+		["Isarring", 2727, -1887],
+		["Kurfürstenplatz", -106, -2557],
+		["Mühldorfstraße", 2819, 1172],
+		["Sankt Pius", 2791, 1435],
+		["Aschheimer Straße", 2762, 1891],
+		["Langbürgener Straße", 2713, 3010],
+		["Balanstraße", 2070, 3209],
+		["Marienplatz", 170, 109],
+		["Schrannenhalle", -60, 369],
+		["Isartor/Zweibrückenstr.", 615, 518],
+		["Boschbrücke", 524, 699],
+		["Corneliusbrücke", 292, 879],
+		["Fraunhoferstraße", 88, 1023],
+		["Klenzestraße", -354, 1297],
+		["Baldeplatz", -631, 1515],
+		["Roecklplatz", -1051, 1870],
+		["Lagerhausstraße", -1484, 1887],
+		["Großmarkthalle", -1728, 1959],
+		["Implerstraße", -1983, 2003],
+		["Senserstraße", -1994, 1607],
+		["Aberlestraße", -2380, 1682],
+		["Winzererstraße", -1155, -2259],
+		["Siegestor", 474, -1559],
+		["Georgenstraße", 611, -1994],
+		["Herkomerplatz", 2497, -1486],
+		["Effnerplatz", 2798, -1606],
+		["Pinakotheken", -347, -1038],
+		["Oskar-von-Miller-Ring", 2, -886],
+		["Von-der-Tann-Straße", 273, -919],
+		["Universität", 406, -1335],
+		["Max-Weber-Platz", 1817, 212],
+		["Flurstraße", 2188, 212],
+		["Kirchenstraße", 2192, 453],
+		["Sankt Pius", 2668, 1405],
+		["August-Everding-Straße", 2550, 1290],
+		["Ostbahnhof Friedenstr.", 2281, 1191],
+		["St.-Cajetan-Straße", 1763, 1799],
+		["Dom-Pedro-Straße", -2814, -2443],
+		["Gustav-Freytag-Straße", 2711, -2404],
+		["Redwitzstraße", 2448, -2003],
+		["Poschingerstraße", 2255, -1694],
+		["Kufsteiner Platz", 2002, -1436],
+		["Herzogpark", 2366, -2083],
+		["Universität", 344, -1308],
+		["Türkenstraße", 50, -1430],
+		["Schellingstraße", -140, -1512],
+		["Arcisstraße", -340, -1594],
+		["Luisenstraße", -573, -1697],
+		["Augustenstraße", -717, -1758],
+		["Josephsplatz", -684, -1941],
+		["Görresstraße", -993, -2073],
+		["Infanteriestraße Süd", -1218, -2126],
+		["Hochschule München (Lothstr.)", -1567, -1922],
+		["Gaiglstraße", -1873, -1671],
+		["Maillingerstraße", -2331, -1450],
+		["Brudermühlstraße", -1951, 2802],
+		["Schäftlarnstraße / Gasteig HP8", -1568, 2814],
+		["Gerhardstraße", -709, 2738],
+		["Candidplatz", -404, 2920],
+		["Tegernseer Landstraße", 91, 2769],
+		["Spixstraße", 328, 2912],
+		["Valeppstraße", 631, 2943],
+		["Fockensteinstraße", 1026, 3080],
+		["Giesing Bahnhof", 1475, 2955],
+		["Karl-Preis-Platz", 2513, 2077],
+		["Anzinger Straße", 2243, 1793],
+		["Orleansstraße", 1821, 1359],
+		["Ostbahnhof", 2009, 1138],
+		["Balanstraße", 2132, 3150],
+		["Klagenfurter Straße", 2055, 2750],
+		["Thomasiusplatz", 2035, 2386],
+		["Effnerplatz", 2777, -1646],
+		["Winzererstraße", -1126, -2261],
+		["Giesing Bahnhof", 1484, 2945],
+		["Friedensengel/Villa Stuck", 1878, -362],
+		["Reitmorstr./Sammlung Schack", 1359, -523],
+		["Nationalmuseum/Haus d.Kunst", 922, -658],
+		["Königinstraße", 694, -732],
+		["Odeonsplatz", 161, -625],
+		["Brienner Straße", -317, -752],
+		["Stiglmaierplatz", -1273, -1027],
+		["Am Harras", -2627, 2217],
+		["Aberlestraße", -2241, 1650],
+		["Senserstraße", -2012, 1603],
+		["Implerstraße", -2032, 2071],
+		["Gotzinger Platz", -1871, 2199],
+		["Großmarkthalle", -1721, 1968],
+		["Roecklplatz", -1012, 1843],
+		["Baldeplatz", -636, 1622],
+		["Klenzestraße", -314, 1364],
+		["Fraunhoferstraße", 87, 1046],
+		["Corneliusbrücke", 266, 924],
+		["Boschbrücke", 486, 750],
+		["Ludwigsbrücke", 731, 541],
+		["Lebscheestraße", -766, 3293],
+		["Ludmillastraße", -618, 3040],
+		["Candidplatz", -385, 2875],
+		["Jakob-Gelb-Platz", -271, 2671],
+		["Winterstraße", -202, 2456],
+		["Humboldtstraße", 21, 1944],
+		["Kolumbusplatz (Nord)", 88, 1871],
+		["Taubenstraße", 244, 1755],
+		["Mariahilfplatz", 462, 1405],
+		["Schweigerstraße", 560, 1174],
+		["Baaderstraße", 219, 815],
+		["Gärtnerplatztheater", -3, 582],
+		["Blumenstraße", -112, 458],
+		["Balanstraße", 2182, 3210],
+		["Langbürgener Straße", 2768, 3000],
+		["Karl-Preis-Platz", 2594, 2092],
+		["Aschheimer Straße", 2800, 1769],
+		["Sankt Pius", 2814, 1439],
+		["Sendlinger Tor", -731, 470],
+		["Maistraße", -995, 890],
+		["Waltherstraße", -874, 1093],
+		["Kapuzinerstraße", -1037, 1388],
+		["Zenettistraße", -1234, 1663],
+		["Ehrengutstraße", -1360, 1783],
+		["Tumblingerstraße", -1621, 1561],
+		["Poccistraße", -1989, 1293],
+		["Hans-Fischer-Straße", -2303, 1105],
+		["Herzog-Ernst-Platz", -2565, 1324],
+		["Schwester-Eubulina-Platz", 1313, 1543],
+		["Regerplatz", 1033, 1423],
+		["Flurstraße", 2189, 182],
+		["Max-Weber-Platz", 1870, 182],
+		["Giesing Bahnhof", 1398, 2882],
+		["Werinherstraße", 1288, 2549],
+		["Ungsteiner Straße", 1591, 2495],
+		["Thomasiusplatz", 1978, 2367],
+		["St.-Martin-Straße Ost", 1863, 2027],
+		["Hohenzollernstraße", 736, -2383],
+		["Tal", 304, 152],
+		["Karlsplatz (Stachus)", -767, -110],
+		["Karlsplatz (Stachus)", -755, -141],
+		["Maximiliansplatz", -239, -599],
+		["Lenbachplatz", -548, -399],
+		["Karlsplatz (Stachus)", -789, -173],
+		["Goetheplatz", -1220, 823],
+		["Poccistraße", -1947, 1382],
+		["Poccistraße", -1834, 1275],
+		["Herzog-Ernst-Platz", -2632, 1335],
+		["Herzog-Ernst-Platz", -2585, 1378],
+		["Aberlestraße", -2262, 1634],
+		["Poccistraße", -1772, 1256],
+		["Goetheplatz", -1215, 846],
+		["Sendlinger Tor", -724, 495],
+		["Karlsplatz (Stachus)", -733, -155],
+		["Lenbachplatz", -418, -417],
+		["Maximiliansplatz", -205, -513],
+		["Karlsplatz (Stachus)", -737, -127],
+		["Kolumbusplatz", 23, 2001],
+		["München, Grillparzerstraße", 2460, 134],
+		["Max-Weber-Platz", 1822, 185],
+		["Max-Weber-Platz", 1816, 207],
+		["München, Grillparzerstraße", 2572, 106],
+		["Giesing", 1476, 2974],
+		["Giesing", 1471, 2955],
+		["Ostbahnhof", 2126, 1048],
+		["Karl-Preis-Platz", 2551, 2133],
+		["Karl-Preis-Platz", 2511, 2078],
+		["Tegernseer Landstraße", -9, 2831],
+		["Schäftlarnstraße / Gasteig HP8", -1685, 2786],
+		["Brudermühlstraße", -2037, 2811],
+		["St. Achaz", -2638, 2955],
+		["St. Achaz", -2716, 2986],
+		["Brudermühlstraße", -1974, 2806],
+		["Schäftlarnstraße / Gasteig HP8", -1570, 2812],
+		["Candidplatz", -406, 2924],
+		["Tegernseer Landstraße", 104, 2919],
+		["München Ost", 2193, 1107],
+		["München Rosenheimer Platz", 1306, 915],
+		["München Isartor", 576, 356],
+		["München Marienplatz", -9, 39],
+		["München Karlsplatz", -735, -228],
+		["München Hbf (tief)", -1117, -419],
+		["München Hackerbrücke", -2004, -508],
+		["München-Giesing", 1551, 2958],
+		["München St.Martin-Str.", 1510, 2097],
+		["München Hbf Gl.27-36", -1399, -459]
+	],
+	"ways": [
+		[
+			"bus",
+			"100",
+			"Hauptbahnhof Nord",
+			"Ostbahnhof",
+			17,
+			[238, 239, 240, 241, 242, 144, 243, 244, 245, 246, 247, 248, 249, 250, 251, 193, 252],
+			[3, 1, 0, 0, 0, 2, 3, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 4, 3, 3]
+		],
+		[
+			"bus",
+			"100",
+			"Ostbahnhof",
+			"Hauptbahnhof Nord",
+			17,
+			[334, 129, 335, 336, 492, 493, 494, 495, 366, 496, 497, 157, 349, 350, 351, 498, 238],
+			[3, 0, 0, 0, 0, 2, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 3, 3, 3]
+		],
+		[
+			"bus",
+			"130",
+			"Pasing Bf.",
+			"Am Harras",
+			21,
+			[253],
+			[2, 0, 0, 0, 0, 2, 6, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 3, 3]
+		],
+		[
+			"bus",
+			"130",
+			"Am Harras",
+			"Pasing Bf.",
+			20,
+			[285],
+			[0, 0, 0, 0, 0, 3, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"132",
+			"Forstenrieder Park",
+			"Marienplatz",
+			35,
+			[499, 405, 500, 501, 502, 503, 504, 303, 505, 506, 507, 508, 509, 510, 511, 166, 550, 425],
+			[3, 1, 0, 0, 0, 0, 0, 0, 3, 5, 3, 3, 3, 3, 3, 4, 6, 6, 6, 5, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"132",
+			"Marienplatz",
+			"Forstenrieder Park",
+			34,
+			[425, 311, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 284, 285],
+			[3, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 5, 6, 6, 6, 6, 3, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"132",
+			"Marienplatz",
+			"Implerstraße",
+			13,
+			[425, 311, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 1, 0, 0, 0, 0, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"132",
+			"Implerstraße",
+			"Marienplatz",
+			14,
+			[502, 503, 504, 303, 505, 506, 507, 508, 509, 510, 511, 166, 550, 425],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 2, 0, 0, 0, 1, 1, 0, 0, 0]
+		],
+		[
+			"bus",
+			"132",
+			"Isartor/Zweibrückenstr.",
+			"Forstenrieder Park",
+			31,
+			[427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 284, 285],
+			[0, 0, 0, 0, 0, 1, 6, 6, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"132",
+			"Forstenrieder Park",
+			"Isartor",
+			33,
+			[499, 405, 500, 501, 502, 503, 504, 303, 505, 506, 507, 508, 509, 510, 511, 166],
+			[0, 0, 0, 0, 0, 2, 3, 6, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"132",
+			"Implerstraße",
+			"Isartor",
+			12,
+			[502, 503, 504, 303, 505, 506, 507, 508, 509, 510, 511, 166],
+			[0, 0, 0, 0, 0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"132",
+			"Isartor/Zweibrückenstr.",
+			"Implerstraße",
+			10,
+			[427, 428, 429, 430, 431, 432, 433, 434, 435, 436],
+			[0, 0, 0, 0, 0, 1, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"134",
+			"Fürstenried West",
+			"Theresienhöhe",
+			36,
+			[411, 285, 407, 408, 409, 410, 412, 254],
+			[3, 2, 0, 0, 0, 2, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 3, 3, 3]
+		],
+		[
+			"bus",
+			"134",
+			"Theresienhöhe",
+			"Fürstenried West",
+			37,
+			[254, 255, 256, 257, 258, 259, 253, 260, 261],
+			[1, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"134",
+			"Theresienhöhe",
+			"Fürstenried West",
+			37,
+			[254, 255, 256, 257, 258, 259, 253, 260, 261],
+			[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 3]
+		],
+		[
+			"bus",
+			"134",
+			"Fürstenried West",
+			"Harras",
+			27,
+			[411, 285],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Messestadt West",
+			"Klinikum Harlaching",
+			42,
+			[424, 491],
+			[3, 1, 0, 0, 0, 1, 3, 4, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 3, 3, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"139",
+			"Klinikum Harlaching",
+			"Messestadt West",
+			42,
+			[262, 263],
+			[1, 0, 0, 0, 0, 2, 5, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"139",
+			"Trudering Bf.",
+			"Giesing Bahnhof",
+			22,
+			[424, 491],
+			[0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 3, 3, 3, 3, 1, 2, 0, 0, 0, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Giesing Bahnhof",
+			"Trudering Bf.",
+			22,
+			[262, 263],
+			[0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 3, 3, 3, 2, 3, 2, 1, 0, 0, 2, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Trudering Bf.",
+			"Klinikum Harlaching",
+			34,
+			[424, 491],
+			[0, 0, 0, 0, 0, 0, 2, 2, 3, 0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Klinikum Harlaching",
+			"Trudering Bf.",
+			34,
+			[262, 263],
+			[1, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 1, 3, 3, 1, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Giesing Bahnhof",
+			"Messestadt West",
+			30,
+			[262, 263],
+			[0, 0, 0, 0, 1, 0, 1, 2, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Klinikum Harlaching",
+			"Neuperlach Zentrum",
+			25,
+			[262, 263],
+			[1, 0, 0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Messestadt West",
+			"Giesing Bahnhof",
+			30,
+			[424, 491],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Neuperlach Zentrum",
+			"Klinikum Harlaching",
+			25,
+			[424, 491],
+			[0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Giesing Bahnhof",
+			"Neuperlach Zentrum",
+			13,
+			[262, 263],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+		],
+		[
+			"bus",
+			"139",
+			"Klinikum Harlaching",
+			"Giesing Bahnhof",
+			13,
+			[262],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"144",
+			"Rotkreuzplatz",
+			"Scheidplatz",
+			14,
+			[455],
+			[0, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0]
+		],
+		[
+			"bus",
+			"145",
+			"Fasangarten Bf.",
+			"Ostbahnhof",
+			18,
+			[486, 487, 488, 482, 483, 484, 485],
+			[3, 0, 0, 0, 1, 3, 5, 9, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 3, 3]
+		],
+		[
+			"bus",
+			"145",
+			"Ostbahnhof",
+			"Fasangarten Bf.",
+			19,
+			[264, 265, 266, 267, 268, 269, 270, 263],
+			[3, 1, 0, 0, 0, 3, 5, 6, 6, 6, 6, 4, 4, 1, 5, 4, 6, 6, 6, 6, 5, 3, 3, 3]
+		],
+		[
+			"bus",
+			"145",
+			"Ostbahnhof",
+			"Fasangarten Bf.",
+			20,
+			[264, 265, 266, 267, 268, 269, 270, 263],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 5, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"145",
+			"Ostbahnhof",
+			"Ständlerstraße",
+			9,
+			[264, 265, 266, 267, 268, 269, 270, 263],
+			[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"145",
+			"Hochäckerstraße",
+			"Ostbahnhof",
+			9,
+			[486, 487, 488, 482, 483, 484, 485],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"149",
+			"Ostbahnhof (Post)",
+			"Zamilapark",
+			11,
+			[272, 273, 112],
+			[0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"149",
+			"Zamilapark",
+			"Ostbahnhof (Post)",
+			12,
+			[225, 450, 275],
+			[0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"150",
+			"Bremer Straße",
+			"Arabellapark",
+			14,
+			[274],
+			[0, 0, 0, 0, 0, 0, 3, 4, 3, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3, 6, 4, 3, 1, 0]
+		],
+		[
+			"bus",
+			"150",
+			"Arabellapark Nord",
+			"Bremer Straße",
+			15,
+			[460],
+			[0, 0, 0, 0, 0, 0, 3, 3, 5, 5, 3, 3, 3, 3, 3, 3, 1, 0, 2, 2, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"150",
+			"Arabellapark",
+			"Bremer Straße",
+			16,
+			[460],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0]
+		],
+		[
+			"bus",
+			"150",
+			"Frankfurter Ring",
+			"Arabellapark",
+			13,
+			[274],
+			[0, 0, 0, 0, 0, 0, 2, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"150",
+			"Arabellapark Nord",
+			"Frankfurter Ring",
+			14,
+			[460],
+			[0, 0, 0, 0, 0, 0, 1, 3, 1, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1, 1, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"150",
+			"Arabellapark",
+			"Frankfurter Ring",
+			15,
+			[460],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Odeonsplatz",
+			"Trappentreustraße",
+			19,
+			[244, 446, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472],
+			[0, 0, 0, 0, 0, 0, 2, 0, 1, 6, 6, 6, 6, 6, 6, 1, 0, 0, 2, 5, 3, 1, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Trappentreustraße",
+			"Odeonsplatz",
+			19,
+			[353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 244],
+			[0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 6, 6, 6, 6, 6, 6, 0, 0, 0, 2, 5, 3, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Giesing Bahnhof",
+			"Odeonsplatz",
+			39,
+			[
+				392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 404, 405, 406, 407, 408, 409, 410, 353,
+				354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 244
+			],
+			[0, 0, 0, 0, 0, 0, 0, 5, 6, 0, 0, 0, 0, 0, 0, 1, 6, 6, 6, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Odeonsplatz",
+			"Hochschule München (Lothstr.)",
+			12,
+			[244, 446, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470],
+			[0, 0, 0, 0, 0, 0, 0, 3, 6, 1, 0, 0, 0, 0, 0, 0, 6, 6, 6, 1, 1, 0, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Hochschule München (Lothstr.)",
+			"Odeonsplatz",
+			12,
+			[356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 244],
+			[0, 0, 0, 0, 0, 0, 0, 2, 6, 1, 0, 0, 0, 0, 0, 0, 6, 6, 6, 1, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Odeonsplatz",
+			"Giesing Bahnhof",
+			40,
+			[
+				244, 446, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 256, 257, 258, 259,
+				283, 284, 253, 260, 261, 473, 474, 475, 476, 477, 478, 479, 480, 481
+			],
+			[0, 0, 0, 0, 0, 0, 4, 6, 1, 0, 0, 0, 0, 0, 0, 5, 6, 6, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Odeonsplatz",
+			"Donnersbergerbrücke",
+			18,
+			[244, 446, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472],
+			[0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 2, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Donnersbergerbrücke",
+			"Odeonsplatz",
+			18,
+			[353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 244],
+			[0, 0, 0, 0, 0, 0, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Am Harras",
+			"Odeonsplatz",
+			29,
+			[
+				404, 405, 406, 407, 408, 409, 410, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363,
+				364, 365, 366, 244
+			],
+			[0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Odeonsplatz",
+			"Am Harras",
+			29,
+			[
+				244, 446, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 256, 257, 258, 259,
+				283, 284, 253
+			],
+			[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"153",
+			"Am Harras",
+			"Giesing Bahnhof",
+			12,
+			[253, 260, 261, 473, 474, 475, 476, 477, 478, 479, 480, 481],
+			[0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"154",
+			"Nordbad",
+			"Westerlandanger",
+			34,
+			[
+				439, 357, 358, 359, 360, 361, 362, 363, 364, 365, 440, 441, 380, 381, 382, 383, 90, 442, 443
+			],
+			[2, 1, 0, 0, 1, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 3, 3]
+		],
+		[
+			"bus",
+			"154",
+			"Westerlandanger",
+			"Nordbad",
+			35,
+			[
+				489, 177, 178, 339, 340, 341, 342, 343, 344, 345, 461, 462, 463, 464, 465, 466, 467, 468,
+				469, 490
+			],
+			[2, 0, 0, 0, 0, 3, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 3, 3]
+		],
+		[
+			"bus",
+			"154",
+			"Johanneskirchner Straße",
+			"Tivolistraße",
+			14,
+			[489, 177, 178, 339],
+			[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"155",
+			"Max-Weber-Platz",
+			"Emdenstraße",
+			15,
+			[448, 449, 450, 275, 276, 265, 266, 267, 277],
+			[2, 0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"155",
+			"Emdenstraße",
+			"Max-Weber-Platz",
+			13,
+			[482, 483, 484, 272, 273, 542, 543],
+			[2, 0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"155",
+			"Ostbahnhof (Post)",
+			"Emdenstraße",
+			12,
+			[275, 276, 265, 266, 267, 277],
+			[0, 0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"155",
+			"Emdenstraße",
+			"Ostbahnhof (Post)",
+			10,
+			[482, 483, 484, 272],
+			[1, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"157",
+			"Germering, Neue Gautinger Straße",
+			"Am Harras",
+			62,
+			[253],
+			[0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 2, 2, 2, 3, 3, 3, 3, 3, 3, 2, 0, 0]
+		],
+		[
+			"bus",
+			"157",
+			"Am Harras",
+			"Germering, Neue Gautinger Straße",
+			59,
+			[285],
+			[0, 0, 0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0, 0, 0]
+		],
+		[
+			"bus",
+			"157",
+			"Germering, Neue Gautinger Straße",
+			"Am Harras",
+			65,
+			[253],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"157",
+			"Am Harras",
+			"Germering, Neue Gautinger Straße",
+			62,
+			[285],
+			[0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"187",
+			"Michaelibad",
+			"Arabellapark",
+			32,
+			[413, 177, 178, 414, 415, 416, 417],
+			[0, 0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"187",
+			"Arabellapark",
+			"Michaelibad",
+			30,
+			[456, 457, 458, 459, 90, 278],
+			[0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 1, 0, 0]
+		],
+		[
+			"bus",
+			"187",
+			"Rümelinstraße",
+			"Berg am Laim Bf.",
+			16,
+			[456, 457, 458, 459, 90, 278],
+			[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 3]
+		],
+		[
+			"bus",
+			"187",
+			"Berg am Laim Bf.",
+			"Rümelinstraße",
+			18,
+			[413, 177, 178, 414, 415, 416, 417],
+			[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3]
+		],
+		[
+			"bus",
+			"187",
+			"Michaelibad",
+			"Rümelinstraße",
+			24,
+			[413, 177, 178, 414, 415, 416, 417],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 0, 0]
+		],
+		[
+			"bus",
+			"187",
+			"Rümelinstraße",
+			"Michaelibad",
+			22,
+			[456, 457, 458, 459, 90, 278],
+			[0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+		],
+		[
+			"bus",
+			"187",
+			"Herkomerplatz",
+			"Michaelibad",
+			15,
+			[278],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"187",
+			"Berg am Laim Bf.",
+			"Herkomerplatz",
+			10,
+			[413],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"187",
+			"Berg am Laim Bf.",
+			"Arabellapark",
+			26,
+			[413, 177, 178, 414, 415, 416, 417],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"188",
+			"Unterföhring, Fichtenstraße",
+			"Daglfing Bf West",
+			27,
+			[279, 278],
+			[0, 0, 0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0]
+		],
+		[
+			"bus",
+			"188",
+			"Daglfing Bf West",
+			"Unterföhring, Fichtenstraße",
+			27,
+			[413, 418],
+			[0, 0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0]
+		],
+		[
+			"bus",
+			"188",
+			"Daglfing Bf West",
+			"St. Emmeram",
+			20,
+			[413, 418],
+			[2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3]
+		],
+		[
+			"bus",
+			"188",
+			"St. Emmeram",
+			"Daglfing Bf West",
+			20,
+			[279, 278],
+			[1, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3]
+		],
+		[
+			"bus",
+			"189",
+			"Unterföhring Bf.",
+			"Daglfing Bf West",
+			28,
+			[279, 278],
+			[0, 0, 0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0, 0]
+		],
+		[
+			"bus",
+			"189",
+			"Daglfing Bf West",
+			"Unterföhring Bf.",
+			27,
+			[413, 418],
+			[0, 0, 0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0, 0, 0]
+		],
+		[
+			"bus",
+			"189",
+			"Richard-Strauss-Straße",
+			"Unterföhring Bf.",
+			19,
+			[413, 418],
+			[0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"189",
+			"Herkomerplatz",
+			"Unterföhring, Beta-Straße",
+			15,
+			[413, 418],
+			[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"190",
+			"Ostbahnhof Friedenstr.",
+			"Messestadt Ost",
+			30,
+			[280, 281, 282],
+			[3, 1, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"190",
+			"Messestadt Ost",
+			"Ostbahnhof Friedenstr.",
+			31,
+			[451, 452, 453, 454, 280],
+			[3, 2, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 3, 3, 3]
+		],
+		[
+			"bus",
+			"190",
+			"Ostbahnhof Friedenstr.",
+			"Messestadt West",
+			25,
+			[280, 281, 282],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"190",
+			"Messestadt West",
+			"Ostbahnhof Friedenstr.",
+			26,
+			[451, 452, 453, 454, 280],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"190",
+			"Messestadt Ost",
+			"Ostbahnhof Friedenstr.",
+			29,
+			[451, 452, 453],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+		],
+		[
+			"bus",
+			"191",
+			"Ostbahnhof Friedenstr.",
+			"Zamilapark",
+			14,
+			[280],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0]
+		],
+		[
+			"bus",
+			"191",
+			"Zamilapark",
+			"Ostbahnhof Friedenstr.",
+			17,
+			[451, 452, 453, 454, 280],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0, 0, 0]
+		],
+		[
+			"bus",
+			"191",
+			"Zamilapark",
+			"Ostbahnhof Friedenstr.",
+			17,
+			[451, 452, 453, 454, 280],
+			[0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"191",
+			"Ostbahnhof Friedenstr.",
+			"Zamilapark",
+			13,
+			[280],
+			[0, 0, 0, 0, 0, 0, 2, 3, 3, 3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"220",
+			"Winning, Riegerweg/Altersheim",
+			"Giesing",
+			29,
+			[574],
+			[0, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 3, 1, 0]
+		],
+		[
+			"bus",
+			"220",
+			"Brunnthal, Zusestraße",
+			"Giesing",
+			29,
+			[574],
+			[0, 0, 0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0]
+		],
+		[
+			"bus",
+			"220",
+			"Giesing",
+			"Brunnthal, Zusestraße",
+			29,
+			[575],
+			[0, 0, 0, 0, 0, 2, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0, 0]
+		],
+		[
+			"bus",
+			"220",
+			"Giesing",
+			"Winning, Riegerweg/Altersheim",
+			29,
+			[575],
+			[0, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 1]
+		],
+		[
+			"bus",
+			"220",
+			"Giesing",
+			"Fasanenpark",
+			14,
+			[575],
+			[2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 2]
+		],
+		[
+			"bus",
+			"220",
+			"Fasanenpark",
+			"Giesing",
+			14,
+			[574],
+			[1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+		],
+		[
+			"bus",
+			"220",
+			"Brunnthal, Zusestraße",
+			"Giesing",
+			31,
+			[574],
+			[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]
+		],
+		[
+			"bus",
+			"220",
+			"Unterhaching, Mühlweg",
+			"Giesing",
+			27,
+			[574],
+			[0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"220",
+			"Giesing",
+			"Brunnthal, Zusestraße",
+			31,
+			[575],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Max-Weber-Platz",
+			"Haag, Bräuhausplatz",
+			36,
+			[572, 573],
+			[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 2, 0, 1, 1, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Haag, Bräuhausplatz",
+			"Max-Weber-Platz",
+			36,
+			[570, 571],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Gars Bahnhof",
+			"Max-Weber-Platz",
+			23,
+			[570, 571],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Gars Bahnhof",
+			"Max-Weber-Platz",
+			34,
+			[570, 571],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Kirchdorf (b Haag), Ortsmitte",
+			"Max-Weber-Platz",
+			38,
+			[570, 571],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Gars Bahnhof",
+			"Max-Weber-Platz",
+			47,
+			[570, 571],
+			[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Gars, Bosostraße",
+			"Max-Weber-Platz",
+			45,
+			[570, 571],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Max-Weber-Platz",
+			"Haag, Bräuhausplatz",
+			27,
+			[572, 573],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Max-Weber-Platz",
+			"Haag, Bräuhausplatz",
+			17,
+			[572, 573],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Max-Weber-Platz",
+			"Maitenbeth, Abzw. B12",
+			25,
+			[572, 573],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"470",
+			"Max-Weber-Platz",
+			"Gars Bahnhof",
+			42,
+			[572, 573],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"52",
+			"Sendlinger Tor",
+			"Tierpark (Alemannenstr.)",
+			18,
+			[367, 310, 311, 312, 313, 314, 315, 368, 369, 370, 371, 372, 373, 374, 375, 376],
+			[3, 1, 0, 0, 1, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 3, 3, 3]
+		],
+		[
+			"bus",
+			"52",
+			"Tierpark (Alemannenstr.)",
+			"Sendlinger Tor",
+			16,
+			[512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 367],
+			[3, 0, 0, 0, 1, 3, 5, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"53",
+			"Münchner Freiheit",
+			"Aidenbachstraße",
+			36,
+			[377, 378, 163, 164, 165, 256, 257, 258, 259, 283, 284, 285],
+			[3, 0, 0, 0, 1, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"53",
+			"Aidenbachstraße",
+			"Münchner Freiheit",
+			36,
+			[404, 405, 406, 407, 408, 409, 410, 235, 236, 237, 419],
+			[3, 1, 0, 0, 0, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 3, 3, 3]
+		],
+		[
+			"bus",
+			"53",
+			"Münchner Freiheit",
+			"Harras",
+			28,
+			[377, 378, 163, 164, 165, 256, 257, 258, 259, 283, 284, 285],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"53",
+			"Donnersbergerbrücke",
+			"Münchner Freiheit",
+			16,
+			[235, 236, 237, 419],
+			[0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"53",
+			"Harras",
+			"Münchner Freiheit",
+			28,
+			[404, 405, 406, 407, 408, 409, 410, 235, 236, 237, 419],
+			[0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"53",
+			"Rotkreuzplatz",
+			"Aidenbachstraße",
+			25,
+			[256, 257, 258, 259, 283, 284, 285],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"53",
+			"Aidenbachstraße",
+			"Rotkreuzplatz",
+			25,
+			[404, 405, 406, 407, 408, 409, 410],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"53",
+			"Schwanthalerhöhe",
+			"Aidenbachstraße",
+			16,
+			[256, 257, 258, 259, 283, 284, 285],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"54",
+			"Münchner Freiheit",
+			"Lorettoplatz",
+			42,
+			[
+				379, 380, 381, 382, 383, 90, 278, 384, 385, 250, 251, 193, 252, 386, 387, 388, 389, 390,
+				391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 285
+			],
+			[3, 0, 0, 0, 0, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"54",
+			"Lorettoplatz",
+			"Münchner Freiheit",
+			44,
+			[
+				253, 260, 261, 473, 474, 475, 476, 477, 478, 479, 480, 544, 545, 546, 547, 548, 454, 319,
+				334, 129, 335, 336, 337, 338, 177, 178, 339, 340, 341, 342, 343, 549
+			],
+			[3, 0, 0, 0, 0, 3, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"54",
+			"Giesing Bahnhof",
+			"Münchner Freiheit",
+			22,
+			[
+				544, 545, 546, 547, 548, 454, 319, 334, 129, 335, 336, 337, 338, 177, 178, 339, 340, 341,
+				342, 343, 549
+			],
+			[0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"54",
+			"Lorettoplatz",
+			"Ostbahnhof",
+			30,
+			[
+				253, 260, 261, 473, 474, 475, 476, 477, 478, 479, 480, 544, 545, 546, 547, 548, 454, 319,
+				334
+			],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"54",
+			"Ostbahnhof",
+			"Lorettoplatz",
+			29,
+			[252, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 285],
+			[0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"54",
+			"Münchner Freiheit",
+			"Harras",
+			32,
+			[
+				379, 380, 381, 382, 383, 90, 278, 384, 385, 250, 251, 193, 252, 386, 387, 388, 389, 390,
+				391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 285
+			],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0]
+		],
+		[
+			"bus",
+			"54",
+			"Münchner Freiheit",
+			"Ostbahnhof",
+			14,
+			[379, 380, 381, 382, 383, 90, 278, 384, 385, 250, 251, 193, 252],
+			[0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"54",
+			"Ostbahnhof",
+			"Münchner Freiheit",
+			15,
+			[334, 129, 335, 336, 337, 338, 177, 178, 339, 340, 341, 342, 343, 549],
+			[0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"54",
+			"Harras",
+			"Münchner Freiheit",
+			34,
+			[
+				253, 260, 261, 473, 474, 475, 476, 477, 478, 479, 480, 544, 545, 546, 547, 548, 454, 319,
+				334, 129, 335, 336, 337, 338, 177, 178, 339, 340, 341, 342, 343, 549
+			],
+			[0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"54",
+			"Giesing Bahnhof",
+			"Lorettoplatz",
+			22,
+			[392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 285],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"55",
+			"Ostbahnhof",
+			"Waldperlach (Süd)",
+			23,
+			[264, 265, 266, 267, 277, 286],
+			[3, 0, 0, 0, 0, 3, 4, 6, 6, 3, 3, 3, 3, 6, 6, 6, 6, 6, 6, 3, 2, 2, 2, 2]
+		],
+		[
+			"bus",
+			"55",
+			"Waldperlach (Süd)",
+			"Ostbahnhof",
+			23,
+			[482, 483, 484, 485],
+			[2, 2, 0, 0, 0, 3, 4, 6, 6, 3, 3, 3, 3, 4, 6, 6, 6, 6, 6, 3, 3, 2, 2, 2]
+		],
+		[
+			"bus",
+			"55",
+			"Ostbahnhof",
+			"Putzbrunn, M.-Haslbeck-Straße",
+			29,
+			[264, 265, 266, 267, 277, 286],
+			[0, 0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"55",
+			"Putzbrunn, M.-Haslbeck-Straße",
+			"Ostbahnhof",
+			28,
+			[482, 483, 484, 485],
+			[0, 0, 0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0]
+		],
+		[
+			"bus",
+			"55",
+			"Putzbrunn, M.-Haslbeck-Straße",
+			"Ostbahnhof",
+			30,
+			[482, 483, 484, 485],
+			[1, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]
+		],
+		[
+			"bus",
+			"55",
+			"Ostbahnhof",
+			"Putzbrunn, M.-Haslbeck-Straße",
+			31,
+			[264, 265, 266, 267, 277, 286],
+			[0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]
+		],
+		[
+			"bus",
+			"55",
+			"Neuperlach Zentrum",
+			"Ostbahnhof",
+			14,
+			[482, 483, 484, 485],
+			[0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"58",
+			"Hauptbahnhof Nord",
+			"Hauptbahnhof Nord",
+			39,
+			[
+				238, 239, 240, 241, 444, 445, 446, 447, 440, 441, 380, 381, 382, 383, 90, 278, 384, 385,
+				250, 251, 193, 252, 386, 402, 403, 134, 135, 288, 289, 290, 291, 292, 293, 294, 295, 296,
+				297, 298, 238
+			],
+			[3, 0, 0, 0, 0, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"58",
+			"Silberhornstraße",
+			"Hauptbahnhof Nord",
+			13,
+			[287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 238],
+			[0, 0, 0, 0, 0, 1, 1, 6, 6, 0, 0, 0, 0, 0, 1, 6, 6, 6, 6, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"58",
+			"Ostbahnhof",
+			"Hauptbahnhof Nord",
+			18,
+			[252, 386, 402, 403, 134, 135, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 238],
+			[0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"58",
+			"Hauptbahnhof Nord",
+			"Ostbahnhof",
+			22,
+			[
+				238, 239, 240, 241, 444, 445, 446, 447, 440, 441, 380, 381, 382, 383, 90, 278, 384, 385,
+				250, 251, 193, 252
+			],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"59",
+			"Ackermannbogen",
+			"Giesing Bahnhof",
+			28,
+			[419, 274, 420, 421, 422, 277, 286, 423, 424, 271],
+			[3, 0, 0, 0, 1, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"59",
+			"Giesing Bahnhof",
+			"Ackermannbogen",
+			28,
+			[271, 525, 526, 527, 528, 529, 460, 377, 378],
+			[2, 0, 0, 0, 1, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 3, 3, 3]
+		],
+		[
+			"bus",
+			"59",
+			"Münchner Freiheit",
+			"Giesing Bahnhof",
+			20,
+			[274, 420, 421, 422, 277, 286, 423, 424, 271],
+			[0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"59",
+			"Giesing Bahnhof",
+			"Einsteinstraße",
+			11,
+			[271, 525, 526, 527, 528, 529],
+			[0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"59",
+			"Ackermannbogen",
+			"Einsteinstraße",
+			18,
+			[419, 274],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+		],
+		[
+			"bus",
+			"59",
+			"Ackermannbogen",
+			"Münchner Freiheit",
+			9,
+			[419],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"59",
+			"Giesing Bahnhof",
+			"Münchner Freiheit",
+			20,
+			[271, 525, 526, 527, 528, 529, 460],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"62",
+			"Rotkreuzplatz",
+			"Ostbahnhof",
+			37,
+			[
+				299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316,
+				317, 318, 319, 320
+			],
+			[3, 0, 0, 0, 0, 2, 5, 9, 9, 7, 6, 6, 6, 6, 6, 8, 9, 9, 9, 7, 5, 3, 3, 3]
+		],
+		[
+			"bus",
+			"62",
+			"Ostbahnhof",
+			"Rotkreuzplatz",
+			34,
+			[
+				320, 386, 402, 540, 541, 521, 522, 523, 524, 530, 531, 532, 533, 534, 535, 434, 536, 537,
+				538, 539
+			],
+			[2, 0, 0, 0, 0, 3, 7, 9, 9, 6, 6, 6, 6, 6, 6, 9, 9, 9, 9, 6, 3, 4, 3, 3]
+		],
+		[
+			"bus",
+			"62",
+			"Sendlinger Tor",
+			"Rotkreuzplatz",
+			25,
+			[530, 531, 532, 533, 534, 535, 434, 536, 537, 538, 539],
+			[0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"62",
+			"Rotkreuzplatz",
+			"Sendlinger Tor",
+			26,
+			[299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"62",
+			"Rotkreuzplatz",
+			"Poccistraße",
+			18,
+			[299, 300, 301],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"62",
+			"Poccistraße",
+			"Ostbahnhof",
+			20,
+			[
+				301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318,
+				319, 320
+			],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"62",
+			"Ostbahnhof",
+			"Sendlinger Tor",
+			10,
+			[320, 386, 402, 540, 541, 521, 522, 523, 524, 530],
+			[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"62",
+			"Ostbahnhof",
+			"Heimeranplatz",
+			24,
+			[
+				320, 386, 402, 540, 541, 521, 522, 523, 524, 530, 531, 532, 533, 534, 535, 434, 536, 537,
+				538, 539
+			],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"62",
+			"Sendlinger Tor",
+			"Ostbahnhof",
+			12,
+			[309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"68",
+			"Hauptbahnhof Nord",
+			"Hauptbahnhof Nord",
+			40,
+			[
+				321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 230, 231, 333, 318, 319, 334,
+				129, 335, 336, 337, 338, 177, 178, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349,
+				350, 351, 352, 321
+			],
+			[3, 0, 0, 0, 1, 4, 5, 0, 0, 6, 6, 6, 6, 6, 6, 0, 0, 0, 0, 5, 3, 3, 3, 3]
+		],
+		[
+			"bus",
+			"68",
+			"Hauptbahnhof Nord",
+			"Silberhornstraße",
+			12,
+			[321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 287],
+			[0, 2, 0, 0, 0, 0, 1, 6, 6, 0, 0, 0, 0, 0, 0, 6, 6, 6, 6, 1, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"68",
+			"Hauptbahnhof Süd",
+			"Hauptbahnhof Nord",
+			39,
+			[
+				322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 230, 231, 333, 318, 319, 334, 129,
+				335, 336, 337, 338, 177, 178, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350,
+				351, 352, 321
+			],
+			[0, 0, 0, 0, 0, 0, 1, 6, 6, 0, 0, 0, 0, 0, 0, 6, 6, 6, 6, 1, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"68",
+			"Ostbahnhof",
+			"Hauptbahnhof Nord",
+			23,
+			[
+				334, 129, 335, 336, 337, 338, 177, 178, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348,
+				349, 350, 351, 352, 321
+			],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"E220",
+			"Kiefernstraße",
+			"Giesing Bahnhof",
+			12,
+			[271],
+			[0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N40",
+			"Kieferngarten",
+			"Klinikum Großhadern",
+			50,
+			[379, 344, 345, 346, 366, 496, 553, 554, 555, 530, 556, 557, 438, 284, 285],
+			[0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N40",
+			"Klinikum Großhadern",
+			"Kieferngarten",
+			51,
+			[404, 405, 561, 562, 563, 564, 565, 566, 567, 244, 446, 447, 440, 441, 549],
+			[0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N40",
+			"Harras",
+			"Kieferngarten",
+			35,
+			[404, 405, 561, 562, 563, 564, 565, 566, 567, 244, 446, 447, 440, 441, 549],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N41",
+			"Feldmoching Bf.",
+			"Fürstenried West",
+			67,
+			[379, 344, 345, 346, 366, 496, 553, 554, 555, 530, 556, 558, 438, 284, 285],
+			[0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N41",
+			"Fürstenried West",
+			"Feldmoching Bf.",
+			66,
+			[499, 405, 561, 562, 563, 564, 568, 566, 567, 244, 446, 447, 440, 441, 549],
+			[0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N41",
+			"Karlsplatz (Stachus)",
+			"Fürstenried West",
+			34,
+			[555, 530, 556, 558, 438, 284, 285],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N41",
+			"Karlsplatz (Stachus)",
+			"Feldmoching Bf.",
+			33,
+			[568, 566, 567, 244, 446, 447, 440, 441, 549],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N43",
+			"Ostbahnhof",
+			"Ostbahnhof",
+			59,
+			[
+				252, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 404,
+				405, 406, 559, 235, 236, 237, 419, 379, 380, 381, 382, 383, 90, 278, 384, 385, 250, 251,
+				193, 252
+			],
+			[0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N43",
+			"Ostbahnhof",
+			"Rotkreuzplatz",
+			35,
+			[
+				252, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 404,
+				405, 406, 559
+			],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N44",
+			"Ostbahnhof",
+			"Ostbahnhof",
+			61,
+			[
+				334, 129, 335, 336, 337, 338, 177, 178, 339, 340, 341, 342, 343, 549, 377, 378, 163, 164,
+				165, 560, 283, 284, 253, 260, 261, 473, 474, 475, 476, 477, 478, 479, 480, 544, 545, 546,
+				547, 548, 454, 319, 334
+			],
+			[0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N44",
+			"Rotkreuzplatz",
+			"Ostbahnhof",
+			36,
+			[
+				560, 283, 284, 253, 260, 261, 473, 474, 475, 476, 477, 478, 479, 480, 544, 545, 546, 547,
+				548, 454, 319, 334
+			],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N45",
+			"Münchner Freiheit",
+			"Waldperlach (Süd)",
+			54,
+			[
+				379, 344, 345, 346, 366, 496, 553, 554, 555, 530, 556, 327, 328, 329, 330, 331, 287, 230,
+				231, 232, 316, 317, 318, 319, 320, 264, 265, 266, 267, 277, 286
+			],
+			[0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N45",
+			"Waldperlach (Süd)",
+			"Münchner Freiheit",
+			56,
+			[
+				482, 483, 484, 320, 252, 386, 402, 540, 541, 133, 134, 135, 288, 569, 290, 291, 292, 293,
+				294, 563, 564, 565, 566, 567, 244, 446, 447, 440, 441, 549
+			],
+			[0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N45",
+			"Münchner Freiheit",
+			"Ostbahnhof",
+			26,
+			[
+				379, 344, 345, 346, 366, 496, 553, 554, 555, 530, 556, 327, 328, 329, 330, 331, 287, 230,
+				231, 232, 316, 317, 318, 319, 320
+			],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N45",
+			"Ostbahnhof",
+			"Münchner Freiheit",
+			27,
+			[
+				252, 386, 402, 540, 541, 133, 134, 135, 288, 569, 290, 291, 292, 293, 294, 563, 564, 565,
+				566, 567, 244, 446, 447, 440, 441, 549
+			],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N45",
+			"Waldperlach (Süd)",
+			"Silberhorn-/Ichostraße",
+			38,
+			[482, 483, 484, 320, 252, 386, 402, 540, 541, 133, 134, 135, 288],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N72",
+			"Herkomerplatz",
+			"St. Emmeram",
+			15,
+			[413, 443],
+			[0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N72",
+			"St. Emmeram",
+			"Herkomerplatz",
+			12,
+			[413],
+			[0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N74",
+			"Ostbahnhof",
+			"Messestadt Ost",
+			21,
+			[320, 129, 335, 112],
+			[0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N74",
+			"Messestadt Ost",
+			"Ostbahnhof",
+			20,
+			[251, 193, 252],
+			[0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"N74",
+			"Vogelweideplatz",
+			"Ostbahnhof",
+			5,
+			[251, 193, 252],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"X200",
+			"Ostbahnhof",
+			"Taufkirchen, Lilienthalstr.",
+			3,
+			[576, 577],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 3, 3, 9, 12, 12, 12, 7, 3, 3, 3, 1]
+		],
+		[
+			"bus",
+			"X200",
+			"Taufkirchen, Lilienthalstr.",
+			"Ostbahnhof",
+			5,
+			[578, 576],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 3, 11, 12, 12, 12, 6, 3, 3, 3, 0]
+		],
+		[
+			"bus",
+			"X200",
+			"Ostbahnhof",
+			"Taufkirchen, Lilienthalstr.",
+			5,
+			[576, 577],
+			[0, 0, 0, 0, 0, 0, 6, 12, 12, 5, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"X200",
+			"Taufkirchen, Lilienthalstr.",
+			"Ostbahnhof",
+			3,
+			[578, 576],
+			[0, 0, 0, 0, 0, 0, 3, 11, 12, 3, 3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"bus",
+			"X204",
+			"Putzbrunn, Brennerei",
+			"St. Achaz",
+			14,
+			[579, 397, 580, 581, 582, 583],
+			[0, 0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0]
+		],
+		[
+			"bus",
+			"X204",
+			"St. Achaz",
+			"Putzbrunn, Brennerei",
+			13,
+			[583, 584, 585, 586, 587],
+			[0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0]
+		],
+		[
+			"bus",
+			"X30",
+			"Harras",
+			"Arabellapark",
+			18,
+			[253, 473, 474, 476, 477, 229, 230, 320, 129, 335, 112],
+			[0, 0, 0, 0, 0, 3, 7, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 6, 6, 0, 0]
+		],
+		[
+			"bus",
+			"X30",
+			"Arabellapark",
+			"Harras",
+			16,
+			[251, 193, 252, 135, 136, 396, 397, 399, 400],
+			[0, 0, 0, 0, 0, 1, 6, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 6, 6, 2, 0]
+		],
+		[
+			"bus",
+			"X30",
+			"Harras",
+			"Ostbahnhof",
+			9,
+			[253, 473, 474, 476, 477, 229, 230, 320],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 1]
+		],
+		[
+			"bus",
+			"X30",
+			"Ostbahnhof",
+			"Harras",
+			8,
+			[252, 135, 136, 396, 397, 399, 400],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 2]
+		],
+		[
+			"s",
+			"S1",
+			"München Leuchtenbergring",
+			"Freising",
+			21,
+			[588, 589, 590, 591, 592, 593, 594],
+			[2, 1, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0]
+		],
+		[
+			"s",
+			"S1",
+			"Freising",
+			"München Leuchtenbergring",
+			21,
+			[594, 593, 592, 591, 590, 589, 588],
+			[1, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1]
+		],
+		[
+			"s",
+			"S1",
+			"München Leuchtenbergring",
+			"München Flughafen Terminal",
+			21,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0]
+		],
+		[
+			"s",
+			"S1",
+			"München Flughafen Terminal",
+			"München Leuchtenbergring",
+			21,
+			[594, 593, 592, 591, 590, 589, 588],
+			[1, 0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1]
+		],
+		[
+			"s",
+			"S1",
+			"München Leuchtenbergring",
+			"München-Feldmoching",
+			14,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2]
+		],
+		[
+			"s",
+			"S1",
+			"München-Feldmoching",
+			"München Leuchtenbergring",
+			14,
+			[594, 593, 592, 591, 590, 589, 588],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+		],
+		[
+			"s",
+			"S2",
+			"Petershausen(Obb)",
+			"Erding",
+			30,
+			[594, 593, 592, 591, 590, 589, 588],
+			[2, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1]
+		],
+		[
+			"s",
+			"S2",
+			"Erding",
+			"Petershausen(Obb)",
+			30,
+			[588, 589, 590, 591, 592, 593, 594],
+			[1, 1, 0, 0, 0, 3, 2, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2]
+		],
+		[
+			"s",
+			"S2",
+			"Altomünster",
+			"München Ost",
+			24,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1]
+		],
+		[
+			"s",
+			"S2",
+			"München Ost",
+			"Altomünster",
+			24,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0]
+		],
+		[
+			"s",
+			"S2",
+			"Dachau Bahnhof",
+			"München Ost",
+			15,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S2",
+			"München Ost",
+			"Dachau Bahnhof",
+			15,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0, 0, 0, 0, 1]
+		],
+		[
+			"s",
+			"S2",
+			"Markt Schwaben",
+			"Petershausen(Obb)",
+			27,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S2",
+			"Erding",
+			"Dachau Bahnhof",
+			21,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S2",
+			"Erding",
+			"Altomünster",
+			35,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]
+		],
+		[
+			"s",
+			"S2",
+			"München Ost",
+			"Petershausen(Obb)",
+			19,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S2",
+			"Dachau Bahnhof",
+			"Erding",
+			26,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S2",
+			"Petershausen(Obb)",
+			"Markt Schwaben",
+			27,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+		],
+		[
+			"s",
+			"S2",
+			"Erding",
+			"Altomünster",
+			30,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"Mammendorf",
+			"Holzkirchen",
+			31,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[1, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2]
+		],
+		[
+			"s",
+			"S3",
+			"Holzkirchen",
+			"Mammendorf",
+			31,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[2, 1, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 0]
+		],
+		[
+			"s",
+			"S3",
+			"Maisach",
+			"Deisenhofen",
+			26,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[0, 0, 0, 0, 0, 0, 1, 3, 1, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"Deisenhofen",
+			"Maisach",
+			26,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 2, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"München Ost",
+			"Maisach",
+			18,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"Holzkirchen",
+			"München Ost",
+			12,
+			[595, 596, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2]
+		],
+		[
+			"s",
+			"S3",
+			"Maisach",
+			"München Ost",
+			18,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"Deisenhofen",
+			"München-Pasing",
+			19,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"München-Pasing",
+			"Deisenhofen",
+			19,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"Deisenhofen",
+			"Mammendorf",
+			28,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"Deisenhofen",
+			"München Ost",
+			9,
+			[595, 596, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"München Ost",
+			"Mammendorf",
+			20,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+		],
+		[
+			"s",
+			"S3",
+			"München Ost",
+			"Deisenhofen",
+			9,
+			[588, 596, 595],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+		],
+		[
+			"s",
+			"S3",
+			"München Ost",
+			"Holzkirchen",
+			12,
+			[588, 596, 595],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S3",
+			"Mammendorf",
+			"München Ost",
+			20,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Geltendorf",
+			"Zorneding",
+			29,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 1, 2, 2, 2, 1, 0, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Zorneding",
+			"Geltendorf",
+			29,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Haar",
+			"Geltendorf",
+			26,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Geltendorf",
+			"Haar",
+			26,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"München-Trudering",
+			"Geltendorf",
+			24,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2]
+		],
+		[
+			"s",
+			"S4",
+			"Geltendorf",
+			"München-Trudering",
+			24,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Zorneding",
+			"Buchenau(Oberbay)",
+			25,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Geltendorf",
+			"München Ost",
+			21,
+			[594, 593, 592, 591, 590, 589, 588],
+			[2, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+		],
+		[
+			"s",
+			"S4",
+			"Buchenau(Oberbay)",
+			"Zorneding",
+			25,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Buchenau(Oberbay)",
+			"Haar",
+			22,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"München Ost",
+			"Geltendorf",
+			21,
+			[588, 589, 590, 591, 592, 593, 594],
+			[2, 1, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Haar",
+			"Buchenau(Oberbay)",
+			22,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Buchenau(Oberbay)",
+			"München-Trudering",
+			20,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0]
+		],
+		[
+			"s",
+			"S4",
+			"München-Trudering",
+			"Buchenau(Oberbay)",
+			20,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0]
+		],
+		[
+			"s",
+			"S4",
+			"München Ost",
+			"Buchenau(Oberbay)",
+			17,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S4",
+			"Buchenau(Oberbay)",
+			"München Ost",
+			17,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+		],
+		[
+			"s",
+			"S5",
+			"Kreuzstraße",
+			"München-Pasing",
+			25,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 1, 0, 0, 0, 0, 0, 1, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1]
+		],
+		[
+			"s",
+			"S5",
+			"München-Pasing",
+			"Kreuzstraße",
+			25,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0]
+		],
+		[
+			"s",
+			"S5",
+			"München-Pasing",
+			"Kreuzstraße",
+			23,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0]
+		],
+		[
+			"s",
+			"S5",
+			"München-Pasing",
+			"Aying",
+			22,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1]
+		],
+		[
+			"s",
+			"S5",
+			"Kreuzstraße",
+			"München-Pasing",
+			23,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1]
+		],
+		[
+			"s",
+			"S5",
+			"Aying",
+			"München-Pasing",
+			22,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Aying",
+			"Germering-Unterpfaffenhofen",
+			27,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Germering-Unterpfaffenhofen",
+			"Aying",
+			27,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Germering-Unterpfaffenhofen",
+			"Kreuzstraße",
+			28,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Kreuzstraße",
+			"Germering-Unterpfaffenhofen",
+			30,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Germering-Unterpfaffenhofen",
+			"Kreuzstraße",
+			30,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Kreuzstraße",
+			"Germering-Unterpfaffenhofen",
+			28,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Höhenkirchen-Siegertsbrunn",
+			"München-Pasing",
+			20,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Weßling(Oberbay)",
+			"Kreuzstraße",
+			34,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Kreuzstraße",
+			"Weßling(Oberbay)",
+			34,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Kreuzstraße",
+			"München Ost",
+			15,
+			[595, 596, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]
+		],
+		[
+			"s",
+			"S5",
+			"Kreuzstraße",
+			"Germering-Unterpfaffenhofen",
+			29,
+			[595, 596, 588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"München-Pasing",
+			"Höhenkirchen-Siegertsbrunn",
+			20,
+			[594, 593, 592, 591, 590, 589, 588, 596, 595],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+		],
+		[
+			"s",
+			"S5",
+			"München Ost",
+			"Kreuzstraße",
+			15,
+			[588, 596, 595],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"München Ost",
+			"Aying",
+			12,
+			[588, 596, 595],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S5",
+			"München-Pasing",
+			"München Ost",
+			11,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S6",
+			"Ebersberg(Oberbay)",
+			"Tutzing",
+			35,
+			[588, 589, 590, 591, 592, 593, 594],
+			[1, 2, 0, 0, 0, 3, 2, 1, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 1, 1]
+		],
+		[
+			"s",
+			"S6",
+			"Tutzing",
+			"Ebersberg(Oberbay)",
+			35,
+			[594, 593, 592, 591, 590, 589, 588],
+			[1, 1, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1]
+		],
+		[
+			"s",
+			"S6",
+			"Tutzing",
+			"Grafing Bahnhof",
+			33,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 2, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0]
+		],
+		[
+			"s",
+			"S6",
+			"Grafing Bahnhof",
+			"Tutzing",
+			33,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 1, 2, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0]
+		],
+		[
+			"s",
+			"S6",
+			"Tutzing",
+			"München Ost",
+			22,
+			[594, 593, 592, 591, 590, 589, 588],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1]
+		],
+		[
+			"s",
+			"S6",
+			"München Ost",
+			"Tutzing",
+			22,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]
+		],
+		[
+			"s",
+			"S6",
+			"Starnberg",
+			"München Ost",
+			19,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+		],
+		[
+			"s",
+			"S6",
+			"Grafing Bahnhof",
+			"Starnberg",
+			30,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+		],
+		[
+			"s",
+			"S7",
+			"Wolfratshausen",
+			"München Hbf Gl.27-36",
+			16,
+			[597],
+			[0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0]
+		],
+		[
+			"s",
+			"S7",
+			"München Hbf Gl.27-36",
+			"Wolfratshausen",
+			16,
+			[597],
+			[0, 0, 0, 0, 1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S7",
+			"München Hbf Gl.27-36",
+			"Höllriegelskreuth",
+			10,
+			[597],
+			[1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 3, 2]
+		],
+		[
+			"s",
+			"S7",
+			"Höllriegelskreuth",
+			"München Hbf Gl.27-36",
+			10,
+			[597],
+			[2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3]
+		],
+		[
+			"s",
+			"S8",
+			"München Flughafen Terminal",
+			"Herrsching",
+			32,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 0, 0]
+		],
+		[
+			"s",
+			"S8",
+			"Herrsching",
+			"München Flughafen Terminal",
+			32,
+			[594, 593, 592, 591, 590, 589, 588],
+			[1, 1, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 1, 1, 0]
+		],
+		[
+			"s",
+			"S8",
+			"München-Pasing",
+			"München Flughafen Terminal",
+			20,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 1, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S8",
+			"München-Johanneskirchen",
+			"Gilching-Argelsried",
+			22,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2]
+		],
+		[
+			"s",
+			"S8",
+			"München Flughafen Terminal",
+			"Gilching-Argelsried",
+			27,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1]
+		],
+		[
+			"s",
+			"S8",
+			"Herrsching",
+			"München-Johanneskirchen",
+			27,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0]
+		],
+		[
+			"s",
+			"S8",
+			"Gilching-Argelsried",
+			"München Flughafen Terminal",
+			27,
+			[594, 593, 592, 591, 590, 589, 588],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]
+		],
+		[
+			"s",
+			"S8",
+			"Gilching-Argelsried",
+			"München-Johanneskirchen",
+			22,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+		],
+		[
+			"s",
+			"S8",
+			"München-Johanneskirchen",
+			"Herrsching",
+			27,
+			[588, 589, 590, 591, 592, 593, 594],
+			[1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S8",
+			"München Ost",
+			"München-Pasing",
+			11,
+			[588, 589, 590, 591, 592, 593, 594],
+			[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S8",
+			"München Flughafen Terminal",
+			"München Ost",
+			10,
+			[588],
+			[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S8",
+			"München Flughafen Terminal",
+			"München-Pasing",
+			20,
+			[588, 589, 590, 591, 592, 593, 594],
+			[0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"s",
+			"S8",
+			"Herrsching",
+			"München Ost",
+			23,
+			[594, 593, 592, 591, 590, 589, 588],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+		],
+		[
+			"s",
+			"S8",
+			"München-Pasing",
+			"München-Johanneskirchen",
+			15,
+			[594, 593, 592, 591, 590, 589, 588],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"12",
+			"Leonrodplatz",
+			"Romanplatz",
+			9,
+			[163, 164, 165],
+			[3, 1, 0, 0, 1, 3, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3]
+		],
+		[
+			"tram",
+			"12",
+			"Romanplatz",
+			"Leonrodplatz",
+			9,
+			[235, 236, 237],
+			[3, 2, 0, 0, 0, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3]
+		],
+		[
+			"tram",
+			"16",
+			"Romanplatz",
+			"Effnerplatz",
+			26,
+			[73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91],
+			[3, 0, 0, 0, 0, 3, 0, 0, 4, 6, 6, 6, 6, 6, 6, 0, 0, 0, 3, 6, 6, 5, 3, 3]
+		],
+		[
+			"tram",
+			"16",
+			"Effnerplatz",
+			"Romanplatz",
+			26,
+			[
+				176, 177, 178, 179, 180, 181, 182, 183, 184, 166, 167, 168, 169, 170, 152, 171, 172, 173,
+				174, 175
+			],
+			[2, 0, 0, 0, 1, 3, 3, 0, 0, 4, 6, 6, 6, 6, 6, 6, 0, 0, 0, 4, 6, 6, 3, 3]
+		],
+		[
+			"tram",
+			"16",
+			"St. Emmeram",
+			"Romanplatz",
+			35,
+			[
+				203, 177, 178, 179, 180, 181, 182, 183, 184, 166, 167, 168, 169, 170, 152, 171, 172, 173,
+				174, 175
+			],
+			[0, 0, 0, 0, 0, 0, 2, 6, 6, 2, 0, 0, 0, 0, 0, 0, 6, 6, 6, 2, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"16",
+			"Romanplatz",
+			"St. Emmeram",
+			35,
+			[73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91],
+			[0, 0, 0, 0, 0, 0, 6, 6, 2, 0, 0, 0, 0, 0, 0, 6, 6, 6, 3, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"16",
+			"Sendlinger Tor",
+			"Romanplatz",
+			14,
+			[169, 170, 152, 171, 172, 173, 174, 175],
+			[0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"16",
+			"Romanplatz",
+			"Sendlinger Tor",
+			14,
+			[73, 74, 75, 76, 77, 78, 79, 80],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+		],
+		[
+			"tram",
+			"16",
+			"Isartor",
+			"Romanplatz",
+			17,
+			[166, 167, 168, 169, 170, 152, 171, 172, 173, 174, 175],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"16",
+			"Karlsplatz (Stachus)",
+			"St. Emmeram",
+			23,
+			[79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"17",
+			"Amalienburgstraße",
+			"St. Emmeram",
+			41,
+			[73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 148, 149, 150, 151, 92, 93, 94, 95, 96, 91],
+			[2, 1, 0, 0, 1, 3, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3]
+		],
+		[
+			"tram",
+			"17",
+			"St. Emmeram",
+			"Amalienburgstraße",
+			41,
+			[
+				203, 177, 204, 205, 206, 207, 208, 209, 210, 211, 212, 167, 168, 169, 170, 152, 171, 172,
+				173, 174, 175
+			],
+			[3, 0, 0, 0, 1, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 3, 3]
+		],
+		[
+			"tram",
+			"17",
+			"Max-Weber-Platz",
+			"St. Emmeram",
+			16,
+			[92, 93, 94, 95, 96, 91],
+			[0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"17",
+			"Max-Weber-Platz",
+			"Amalienburgstraße",
+			26,
+			[130, 209, 210, 211, 212, 167, 168, 169, 170, 152, 171, 172, 173, 174, 175],
+			[0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"17",
+			"St. Emmeram",
+			"Karlsplatz (Stachus)",
+			24,
+			[203, 177, 204, 205, 206, 207, 208, 209, 210, 211, 212, 167, 168, 169, 155],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0]
+		],
+		[
+			"tram",
+			"17",
+			"St. Emmeram",
+			"Max-Weber-Platz",
+			16,
+			[203, 177, 204, 205, 206, 207, 208],
+			[0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"17",
+			"Amalienburgstraße",
+			"Max-Weber-Platz",
+			26,
+			[73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 148, 149, 150, 151, 110],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]
+		],
+		[
+			"tram",
+			"17",
+			"St. Emmeram",
+			"Effnerplatz",
+			10,
+			[203],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"18",
+			"Gondrellplatz",
+			"Schwanseestraße",
+			30,
+			[97, 98, 99, 100, 101, 79, 80, 102, 103, 104, 105, 106, 107, 108, 109],
+			[3, 1, 0, 0, 0, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3]
+		],
+		[
+			"tram",
+			"18",
+			"Schwanseestraße",
+			"Gondrellplatz",
+			30,
+			[218, 219, 220, 221, 222, 223, 224, 168, 169, 170, 213, 214, 215, 216, 217],
+			[0, 0, 0, 0, 0, 0, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 0, 0]
+		],
+		[
+			"tram",
+			"18",
+			"Schwanseestraße",
+			"Gondrellplatz",
+			30,
+			[218, 219, 220, 221, 222, 223, 224, 168, 169, 170, 213, 214, 215, 216, 217],
+			[2, 1, 0, 0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3]
+		],
+		[
+			"tram",
+			"18",
+			"Gondrellplatz",
+			"Sendlinger Tor",
+			20,
+			[97, 98, 99, 100, 101, 79, 80],
+			[0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]
+		],
+		[
+			"tram",
+			"18",
+			"Sendlinger Tor",
+			"Gondrellplatz",
+			20,
+			[169, 170, 213, 214, 215, 216, 217],
+			[0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"18",
+			"Schwanseestraße",
+			"Ostfriedhof",
+			6,
+			[218, 219, 220, 230],
+			[0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"18",
+			"Hauptbahnhof Süd",
+			"Gondrellplatz",
+			18,
+			[213, 214, 215, 216, 217],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"18",
+			"Sendlinger Tor",
+			"Gondrellplatz",
+			20,
+			[169, 170, 213, 214, 215, 216, 217],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"18",
+			"Karlsplatz (Stachus)",
+			"Schwanseestraße",
+			12,
+			[146, 80, 102, 103, 104, 105, 106, 107, 108, 109],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"18",
+			"Schwanseestraße",
+			"Karlsplatz (Stachus)",
+			12,
+			[218, 219, 220, 221, 222, 223, 224, 168, 169, 155],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+		],
+		[
+			"tram",
+			"19",
+			"Berg am Laim Bf.",
+			"Pasing Bf.",
+			34,
+			[225, 226, 130, 196, 197, 198, 199, 200, 201, 202, 78, 213, 214, 215, 216, 217],
+			[3, 0, 0, 0, 1, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 3]
+		],
+		[
+			"tram",
+			"19",
+			"Pasing Bf.",
+			"Berg am Laim Bf.",
+			34,
+			[97, 98, 99, 100, 101, 152, 119, 120, 121, 122, 123, 124, 125, 110, 111, 112],
+			[3, 0, 0, 0, 0, 3, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3]
+		],
+		[
+			"tram",
+			"19",
+			"Max-Weber-Platz",
+			"Berg am Laim Bf.",
+			7,
+			[110, 111, 112],
+			[0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"19",
+			"Pasing Bf.",
+			"Hauptbahnhof Süd",
+			19,
+			[97, 98, 99, 100, 101],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0]
+		],
+		[
+			"tram",
+			"19",
+			"Hauptbahnhof Süd",
+			"Pasing Bf.",
+			19,
+			[213, 214, 215, 216, 217],
+			[0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"19",
+			"Berg am Laim Bf.",
+			"Max-Weber-Platz",
+			7,
+			[225, 226, 130],
+			[0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"19",
+			"Berg am Laim Bf.",
+			"Karlsplatz (Stachus)",
+			14,
+			[225, 226, 130, 196, 197, 198, 199, 200, 201, 202],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+		],
+		[
+			"tram",
+			"19",
+			"Karlsplatz (Stachus)",
+			"Berg am Laim Bf.",
+			14,
+			[119, 120, 121, 122, 123, 124, 125, 110, 111, 112],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"20",
+			"Moosach Bahnhof",
+			"Karlsplatz (Stachus)",
+			16,
+			[113, 114, 115, 116, 117, 118, 119],
+			[3, 0, 0, 0, 0, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 3]
+		],
+		[
+			"tram",
+			"20",
+			"Karlsplatz (Stachus)",
+			"Moosach Bahnhof",
+			17,
+			[192, 185, 186, 187, 188, 189, 190, 191],
+			[3, 1, 0, 0, 0, 2, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4, 3]
+		],
+		[
+			"tram",
+			"20",
+			"Hauptbahnhof",
+			"Moosach Bahnhof",
+			16,
+			[185, 186, 187, 188, 189, 190, 191],
+			[0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"21",
+			"St.-Veit-Straße",
+			"Westfriedhof",
+			28,
+			[193, 194, 195, 130, 196, 197, 198, 199, 200, 201, 202, 186, 187, 188, 189, 190, 191],
+			[2, 0, 0, 0, 1, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3]
+		],
+		[
+			"tram",
+			"21",
+			"Westfriedhof",
+			"St.-Veit-Straße",
+			28,
+			[113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129],
+			[3, 1, 0, 0, 0, 2, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3]
+		],
+		[
+			"tram",
+			"21",
+			"Karlsplatz (Stachus)",
+			"St.-Veit-Straße",
+			17,
+			[119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129],
+			[0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"21",
+			"Karlsplatz (Stachus)",
+			"Westfriedhof",
+			12,
+			[202, 186, 187, 188, 189, 190, 191],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"21",
+			"St.-Veit-Straße",
+			"Karlsplatz (Stachus)",
+			17,
+			[193, 194, 195, 130, 196, 197, 198, 199, 200, 201, 202],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]
+		],
+		[
+			"tram",
+			"21",
+			"St.-Veit-Straße",
+			"Max-Weber-Platz",
+			10,
+			[193, 194, 195, 110],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"21",
+			"Max-Weber-Platz (Johannispl.)",
+			"St.-Veit-Straße",
+			10,
+			[126, 127, 128, 129],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"25",
+			"Grünwald, Derbolfinger Platz",
+			"Max-Weber-Platz (Johannispl.)",
+			23,
+			[227, 228, 229, 230, 231, 232, 233, 234, 153],
+			[2, 0, 0, 0, 0, 2, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 3, 3]
+		],
+		[
+			"tram",
+			"25",
+			"Max-Weber-Platz (Johannispl.)",
+			"Großhesseloher Brücke",
+			19,
+			[153, 130, 126, 131, 132, 133, 134, 135, 136, 137, 138],
+			[3, 1, 0, 0, 0, 0, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3, 3, 4]
+		],
+		[
+			"tram",
+			"25",
+			"Max-Weber-Platz (Johannispl.)",
+			"Grünwald, Derbolfinger Platz",
+			25,
+			[153, 130, 126, 131, 132, 133, 134, 135, 136, 137, 138],
+			[0, 0, 0, 0, 0, 2, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 3, 3, 2]
+		],
+		[
+			"tram",
+			"25",
+			"Großhesseloher Brücke",
+			"Max-Weber-Platz (Johannispl.)",
+			18,
+			[227, 228, 229, 230, 231, 232, 233, 234, 153],
+			[1, 0, 0, 0, 0, 1, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 1, 3, 3, 2]
+		],
+		[
+			"tram",
+			"25",
+			"Großhesseloher Brücke",
+			"Max-Weber-Platz",
+			18,
+			[227, 228, 229, 230, 231, 232, 233, 234, 110],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 1]
+		],
+		[
+			"tram",
+			"25",
+			"Max-Weber-Platz",
+			"Grünwald, Derbolfinger Platz",
+			24,
+			[130, 126, 131, 132, 133, 134, 135, 136, 137, 138],
+			[0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"25",
+			"Max-Weber-Platz",
+			"Großhesseloher Brücke",
+			18,
+			[130, 126, 131, 132, 133, 134, 135, 136, 137, 138],
+			[0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"27",
+			"Sendlinger Tor",
+			"Petuelring",
+			15,
+			[154, 155, 156, 157, 158, 159, 160, 161, 162],
+			[3, 1, 0, 0, 0, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3]
+		],
+		[
+			"tram",
+			"27",
+			"Petuelring",
+			"Sendlinger Tor",
+			15,
+			[139, 140, 141, 142, 143, 144, 145, 146, 147],
+			[3, 0, 0, 0, 0, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 3]
+		],
+		[
+			"tram",
+			"27",
+			"Petuelring",
+			"Sendlinger Tor",
+			15,
+			[139, 140, 141, 142, 143, 144, 145, 146, 80],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+		],
+		[
+			"tram",
+			"28",
+			"Sendlinger Tor",
+			"Scheidplatz",
+			12,
+			[154, 155, 156, 157, 158, 159, 160, 161, 162],
+			[0, 0, 0, 0, 0, 0, 1, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 2, 0, 0, 0]
+		],
+		[
+			"tram",
+			"28",
+			"Scheidplatz",
+			"Sendlinger Tor",
+			12,
+			[139, 140, 141, 142, 143, 144, 145, 146, 147],
+			[0, 0, 0, 0, 0, 0, 0, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"28",
+			"Scheidplatz",
+			"Sendlinger Tor",
+			12,
+			[139, 140, 141, 142, 143, 144, 145, 146, 80],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0]
+		],
+		[
+			"tram",
+			"N17",
+			"Amalienburgstraße",
+			"Effnerplatz",
+			32,
+			[73, 74, 75, 76, 77, 78, 551, 80, 81, 82, 148, 149, 150, 151, 92, 93, 94, 95, 96, 91],
+			[0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"N17",
+			"Effnerplatz",
+			"Amalienburgstraße",
+			32,
+			[
+				176, 177, 204, 205, 206, 207, 208, 209, 210, 211, 212, 167, 168, 169, 552, 152, 171, 172,
+				173, 174, 175
+			],
+			[0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"N17",
+			"Effnerplatz",
+			"Amalienburgstraße",
+			32,
+			[
+				203, 177, 204, 205, 206, 207, 208, 209, 210, 211, 212, 167, 168, 169, 552, 152, 171, 172,
+				173, 174, 175
+			],
+			[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"N19",
+			"Pasing Bf.",
+			"St.-Veit-Straße",
+			37,
+			[97, 98, 99, 100, 101, 152, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129],
+			[0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"N19",
+			"St.-Veit-Straße",
+			"Pasing Bf.",
+			37,
+			[193, 194, 195, 130, 196, 197, 198, 199, 200, 201, 202, 78, 213, 214, 215, 216, 217],
+			[0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"N20",
+			"Moosach Bahnhof",
+			"Karlsplatz (Stachus)",
+			16,
+			[113, 114, 115, 116, 117, 118, 119],
+			[0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"N20",
+			"Karlsplatz (Stachus)",
+			"Moosach Bahnhof",
+			17,
+			[192, 185, 186, 187, 188, 189, 190, 191],
+			[0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"N27",
+			"Petuelring",
+			"Großhesseloher Brücke",
+			31,
+			[139, 140, 141, 142, 143, 144, 145, 146, 80, 102, 103, 104, 105, 135, 136, 137, 138],
+			[0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"tram",
+			"N27",
+			"Großhesseloher Brücke",
+			"Petuelring",
+			32,
+			[227, 228, 229, 221, 222, 223, 224, 168, 169, 155, 156, 157, 158, 159, 160, 161, 162],
+			[0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U1",
+			"Olympia-Einkaufszentrum",
+			"Mangfallplatz",
+			15,
+			[0, 1, 2, 3, 4, 5, 6, 7],
+			[4, 0, 0, 0, 1, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6]
+		],
+		[
+			"u",
+			"U1",
+			"Mangfallplatz",
+			"Olympia-Einkaufszentrum",
+			15,
+			[39, 40, 41, 42, 35, 36, 37, 38],
+			[1, 0, 0, 0, 2, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5]
+		],
+		[
+			"u",
+			"U1",
+			"Mangfallplatz",
+			"Olympia-Einkaufszentrum",
+			15,
+			[39, 40, 41, 42, 35, 36, 37, 38],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+		],
+		[
+			"u",
+			"U1",
+			"Westfriedhof",
+			"Mangfallplatz",
+			13,
+			[0, 1, 2, 3, 4, 5, 6, 7],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U2",
+			"Feldmoching",
+			"Messestadt Ost",
+			27,
+			[8, 9, 10, 11, 3, 4, 5, 12, 13, 14, 15],
+			[2, 0, 0, 0, 2, 4, 6, 11, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 10, 6, 6, 6, 6]
+		],
+		[
+			"u",
+			"U2",
+			"Messestadt Ost",
+			"Feldmoching",
+			27,
+			[62, 63, 64, 65, 66, 42, 35, 67, 68, 69, 70],
+			[1, 0, 0, 0, 1, 5, 7, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 11, 6, 6, 6, 4]
+		],
+		[
+			"u",
+			"U2",
+			"Harthof",
+			"Messestadt Ost",
+			24,
+			[8, 9, 10, 11, 3, 4, 5, 12, 13, 14, 15],
+			[0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U2",
+			"Messestadt Ost",
+			"Feldmoching",
+			27,
+			[62, 63, 64, 65, 66, 42, 35, 67, 68, 69, 70],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+		],
+		[
+			"u",
+			"U2",
+			"Kolumbusplatz",
+			"Feldmoching",
+			16,
+			[41, 42, 35, 67, 68, 69, 70],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U2",
+			"Milbertshofen",
+			"Messestadt Ost",
+			21,
+			[8, 9, 10, 11, 3, 4, 5, 12, 13, 14, 15],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U3",
+			"Fürstenried West",
+			"Moosach",
+			25,
+			[51, 52, 53, 54, 55, 56, 57, 58, 59],
+			[2, 0, 0, 0, 1, 6, 10, 12, 12, 10, 6, 6, 6, 6, 6, 8, 12, 12, 12, 6, 6, 6, 6, 6]
+		],
+		[
+			"u",
+			"U3",
+			"Moosach",
+			"Fürstenried West",
+			25,
+			[16, 17, 18, 19, 20, 21, 22, 23, 24],
+			[3, 0, 0, 0, 1, 4, 6, 12, 12, 9, 0, 0, 0, 0, 0, 7, 10, 12, 12, 9, 6, 6, 6, 4]
+		],
+		[
+			"u",
+			"U3",
+			"Moosach",
+			"Fürstenried West",
+			25,
+			[16, 17, 18, 19, 20, 21, 22, 23, 24],
+			[1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 6, 6, 6, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+		],
+		[
+			"u",
+			"U3",
+			"Fürstenried West",
+			"Moosach",
+			25,
+			[51, 52, 53, 54, 55, 56, 57, 58, 59],
+			[1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U3",
+			"Fürstenried West",
+			"Münchner Freiheit",
+			17,
+			[51, 52, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U3",
+			"Münchner Freiheit",
+			"Fürstenried West",
+			17,
+			[16, 17, 18, 19, 20, 21, 22, 23, 24],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U3",
+			"Olympiazentrum",
+			"Fürstenried West",
+			21,
+			[16, 17, 18, 19, 20, 21, 22, 23, 24],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U3",
+			"Fürstenried West",
+			"Olympiazentrum",
+			21,
+			[51, 52, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U3",
+			"Moosach",
+			"Fürstenried West",
+			25,
+			[16, 17, 18, 19, 20, 21, 22, 23, 24],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U3",
+			"Moosach",
+			"Sendlinger Tor",
+			14,
+			[16, 17, 18, 19, 20],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U4",
+			"Theresienwiese",
+			"Arabellapark",
+			10,
+			[26, 27, 28, 29, 30, 31, 32],
+			[2, 0, 0, 0, 0, 0, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6]
+		],
+		[
+			"u",
+			"U4",
+			"Arabellapark",
+			"Theresienwiese",
+			10,
+			[43, 44, 45, 46, 47, 48, 49],
+			[0, 0, 0, 0, 0, 1, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6]
+		],
+		[
+			"u",
+			"U4",
+			"Arabellapark",
+			"Westendstraße",
+			13,
+			[43, 44, 45, 46, 47, 48, 49, 50],
+			[3, 1, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U4",
+			"Westendstraße",
+			"Arabellapark",
+			13,
+			[25, 26, 27, 28, 29, 30, 31, 32],
+			[2, 0, 0, 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U4",
+			"Westendstraße",
+			"Arabellapark",
+			13,
+			[25, 26, 27, 28, 29, 30, 31, 32],
+			[0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U5",
+			"Laimer Platz",
+			"Neuperlach Süd",
+			18,
+			[25, 26, 27, 28, 29, 30, 31, 33],
+			[4, 1, 0, 0, 1, 4, 10, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 10, 6, 6, 6, 6]
+		],
+		[
+			"u",
+			"U5",
+			"Neuperlach Süd",
+			"Laimer Platz",
+			18,
+			[60, 61, 45, 46, 47, 48, 49, 50],
+			[3, 0, 0, 0, 0, 4, 11, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 10, 6, 6, 6, 6]
+		],
+		[
+			"u",
+			"U5",
+			"Neuperlach Süd",
+			"Laimer Platz",
+			18,
+			[60, 61, 45, 46, 47, 48, 49, 50],
+			[0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Klinikum Großhadern",
+			"Garch.,Forschungsz.",
+			26,
+			[71, 72, 53, 54, 55, 56, 57, 58, 59],
+			[1, 0, 0, 0, 0, 4, 3, 6, 5, 4, 6, 6, 6, 6, 6, 6, 5, 6, 7, 5, 3, 3, 3, 3]
+		],
+		[
+			"u",
+			"U6",
+			"Garch.,Forschungsz.",
+			"Klinikum Großhadern",
+			26,
+			[16, 17, 18, 19, 20, 21, 22, 23, 34],
+			[0, 0, 0, 0, 0, 2, 4, 4, 6, 3, 4, 6, 6, 6, 6, 6, 6, 5, 6, 6, 5, 3, 3, 3]
+		],
+		[
+			"u",
+			"U6",
+			"Klinikum Großhadern",
+			"Garch.,Forschungsz.",
+			26,
+			[71, 72, 53, 54, 55, 56, 57, 58, 59],
+			[1, 0, 0, 0, 0, 0, 6, 6, 6, 2, 0, 0, 0, 0, 0, 0, 5, 6, 3, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Garch.,Forschungsz.",
+			"Klinikum Großhadern",
+			26,
+			[16, 17, 18, 19, 20, 21, 22, 23, 34],
+			[0, 0, 0, 0, 0, 0, 0, 6, 6, 6, 2, 0, 0, 0, 0, 0, 0, 5, 6, 3, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Münchner Freiheit",
+			"Brudermühlstraße",
+			10,
+			[16, 17, 18, 19, 20, 21, 22, 23, 24],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 6, 6, 6, 6, 6, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Brudermühlstraße",
+			"Münchner Freiheit",
+			10,
+			[51, 52, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 6, 6, 6, 6, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Fröttmaning",
+			"Klinikum Großhadern",
+			23,
+			[16, 17, 18, 19, 20, 21, 22, 23, 34],
+			[2, 0, 0, 0, 0, 3, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 6, 2, 0, 1, 1, 3, 3, 3]
+		],
+		[
+			"u",
+			"U6",
+			"Klinikum Großhadern",
+			"Fröttmaning",
+			23,
+			[71, 72, 53, 54, 55, 56, 57, 58, 59],
+			[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 2, 3, 2, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Klinikum Großhadern",
+			"Fröttmaning",
+			23,
+			[71, 72, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 3]
+		],
+		[
+			"u",
+			"U6",
+			"Klinikum Großhadern",
+			"Kieferngarten",
+			22,
+			[71, 72, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Kieferngarten",
+			"Klinikum Großhadern",
+			22,
+			[16, 17, 18, 19, 20, 21, 22, 23, 34],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Fröttmaning",
+			"Brudermühlstraße",
+			17,
+			[16, 17, 18, 19, 20, 21, 22, 23, 24],
+			[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Klinikum Großhadern",
+			"Münchner Freiheit",
+			16,
+			[71, 72, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Brudermühlstraße",
+			"Fröttmaning",
+			17,
+			[51, 52, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Münchner Freiheit",
+			"Klinikum Großhadern",
+			16,
+			[16, 17, 18, 19, 20, 21, 22, 23, 34],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Garch.,Forschungsz.",
+			"Klinikum Großhadern",
+			26,
+			[16, 17, 18, 19, 20, 21, 22, 23, 34],
+			[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Implerstraße",
+			"Klinikum Großhadern",
+			8,
+			[23, 34],
+			[0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Klinikum Großhadern",
+			"Implerstraße",
+			8,
+			[71, 72],
+			[0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Klinikum Großhadern",
+			"Kieferngarten",
+			22,
+			[71, 72, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Garch.,Forschungsz.",
+			"Brudermühlstraße",
+			20,
+			[16, 17, 18, 19, 20, 21, 22, 23, 24],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Brudermühlstraße",
+			"Garch.,Forschungsz.",
+			20,
+			[51, 52, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Klinikum Großhadern",
+			"Fröttmaning",
+			23,
+			[71, 72, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Brudermühlstraße",
+			"Kieferngarten",
+			16,
+			[51, 52, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+		],
+		[
+			"u",
+			"U6",
+			"Brudermühlstraße",
+			"Fröttmaning",
+			17,
+			[51, 52, 53, 54, 55, 56, 57, 58, 59],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+		],
+		[
+			"u",
+			"U7",
+			"Olympia-Einkaufszentrum",
+			"Sendlinger Tor",
+			9,
+			[0, 1, 2, 3],
+			[0, 0, 0, 0, 0, 0, 2, 6, 6, 4, 0, 0, 1, 6, 6, 6, 6, 6, 6, 4, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U7",
+			"Sendlinger Tor",
+			"Olympia-Einkaufszentrum",
+			9,
+			[35, 36, 37, 38],
+			[0, 0, 0, 0, 0, 0, 4, 6, 6, 2, 0, 0, 3, 6, 6, 6, 6, 6, 6, 2, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U7",
+			"Westfriedhof",
+			"Sendlinger Tor",
+			7,
+			[0, 1, 2, 3],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U7",
+			"Sendlinger Tor",
+			"Westfriedhof",
+			7,
+			[35, 36, 37, 38],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U7",
+			"Sendlinger Tor",
+			"Rotkreuzplatz",
+			5,
+			[35, 36, 37, 38],
+			[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]
+		],
+		[
+			"u",
+			"U7",
+			"Rotkreuzplatz",
+			"Sendlinger Tor",
+			5,
+			[0, 1, 2, 3],
+			[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		]
+	]
+}

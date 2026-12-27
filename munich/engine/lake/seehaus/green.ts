@@ -3,7 +3,7 @@
 import { Vector3 } from 'three';
 import { chance } from '../../people/random';
 import { floorAt, SLABS } from './floor';
-import { Mould, type V3 } from './mould';
+import { Mould, type V2, type V3 } from './mould';
 
 /** One leaf of a hedge: a kite bent along its middle, a finger long. */
 function leaf(m: Mould, at: V3, out: Vector3, size: number, seed: number): void {
@@ -63,9 +63,20 @@ function foliage(m: Mould, bush: Bush, leaves: number, size: number, seed: numbe
 
 type Clay = { leaves: Mould; dark: Mould; pots: Mould };
 
-/** Clipped hedges between the walk and the terrace. */
+/** Clipped hedges between the walk and the terrace: both ends, and a seed. */
+export const HEDGES: readonly (readonly [V2, V2, number])[] = [
+	[[1671.1, -2578.4], [1671.1, -2571.2], 1000],
+	[[1671.1, -2568.6], [1671.1, -2562.4], 9000],
+	[[1672.4, -2561.1], [1677.6, -2558.2], 20000],
+	[[1680, -2556.9], [1681.9, -2555.8], 30000]
+];
 function hedges({ leaves, dark }: Clay): void {
-	const hedge = (a: V3, b: V3, seed: number) => {
+	const y = SLABS - 0.02;
+	for (const [from, to, seed] of HEDGES) {
+		const [a, b]: V3[] = [
+			[from[0], y, from[1]],
+			[to[0], y, to[1]]
+		];
 		const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
 		const long = Math.hypot(dx, dz);
 		const at: V3 = [(a[0] + b[0]) / 2, a[1] + 0.52, (a[2] + b[2]) / 2];
@@ -73,31 +84,26 @@ function hedges({ leaves, dark }: Clay): void {
 		foliage(
 			leaves,
 			{ at, half: [long / 2, 0.5, 0.36], turn, round: false },
-			Math.round((long + 0.6) * 1150),
-			0.086,
+			Math.round((long + 0.6) * 1400),
+			0.072,
 			seed
 		);
 		dark.tint = [0.05, 0.078, 0.022];
 		dark.box(at, [long - 0.12, 0.88, 0.56], -turn);
-	};
-	const y = SLABS - 0.02;
-	hedge([1671.1, y, -2578.4], [1671.1, y, -2571.2], 1000);
-	hedge([1671.1, y, -2568.6], [1671.1, y, -2562.4], 9000);
-	hedge([1672.4, y, -2561.1], [1677.6, y, -2558.2], 20000);
-	hedge([1680, y, -2556.9], [1681.9, y, -2555.8], 30000);
+	}
 }
 
-/** Bushes that have grown up between the windows of the lake pavilion. */
+/** Bushes that have grown up between the windows of the lake pavilion: place, radius, height. */
+export const BUSHES: readonly (readonly [number, number, number, number])[] = [
+	[1667.9, -2591.9, 1.05, 1.5],
+	[1667.7, -2586.3, 0.95, 1.9],
+	[1668, -2580.6, 1.3, 1.7],
+	[1670.4, -2577.9, 0.8, 1.2],
+	[1681.3, -2543.9, 0.7, 1.3],
+	[1681.2, -2538.1, 0.8, 1.5]
+];
 function thicket({ leaves, dark }: Clay): void {
-	const bushes: [number, number, number, number][] = [
-		[1667.9, -2591.9, 1.05, 1.5],
-		[1667.7, -2586.3, 0.95, 1.9],
-		[1668, -2580.6, 1.3, 1.7],
-		[1670.4, -2577.9, 0.8, 1.2],
-		[1681.3, -2543.9, 0.7, 1.3],
-		[1681.2, -2538.1, 0.8, 1.5]
-	];
-	bushes.forEach(([x, z, r, high], i) => {
+	BUSHES.forEach(([x, z, r, high], i) => {
 		const at: V3 = [x, floorAt(x, z) + high * 0.75, z];
 		const half: V3 = [r, high * 0.85, r * 1.15];
 		foliage(leaves, { at, half, turn: 0, round: true }, 1500, 0.13, 70000 + i * 4000);
@@ -118,18 +124,18 @@ function thicket({ leaves, dark }: Clay): void {
 }
 
 /** Tubs with oleander on the slabs, white and red. */
+export const TUBS: readonly V2[] = [
+	[1671.4, -2569.4],
+	[1671.4, -2570.4],
+	[1678.3, -2557.4],
+	[1679.4, -2556.8],
+	[1682.7, -2551.5],
+	[1688.8, -2551.6],
+	[1688.7, -2578.2],
+	[1681.4, -2536.4]
+];
 function oleanders({ leaves, pots }: Clay): void {
-	const tubs: [number, number][] = [
-		[1671.4, -2569.4],
-		[1671.4, -2570.4],
-		[1678.3, -2557.4],
-		[1679.4, -2556.8],
-		[1682.7, -2551.5],
-		[1688.8, -2551.6],
-		[1688.7, -2578.2],
-		[1681.4, -2536.4]
-	];
-	tubs.forEach(([x, z], i) => {
+	TUBS.forEach(([x, z], i) => {
 		const base = floorAt(x, z);
 		pots.tint = [0.42, 0.2, 0.12];
 		pots.turned(

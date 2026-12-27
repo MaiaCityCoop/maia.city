@@ -5,10 +5,10 @@ import { BatchedMesh, type BufferGeometry, Matrix4 } from 'three';
 import { light } from '../traffic/drive';
 import { Cards } from '../traffic/look/material';
 import { bus } from '../traffic/models/bus';
-import { BUS_CABIN, TRAM_CABINS } from './cabins';
 import { MAKES } from './makes';
 import { garageDepth, garagePaint } from './paint';
-import type { Cabin, Pose } from './ride';
+import { Rear } from './rear';
+import type { Pose } from './ride';
 import { alone, fromSaddle, ridden } from './things/bicycle';
 import { cockpitShape, wheelShape } from './things/cockpit';
 import { needleShape } from './things/dial';
@@ -17,7 +17,6 @@ import { fellow, FIGURES } from './things/fellow';
 import { handsShape, palmShape } from './things/hands';
 import { motorcycleShape, riderShape } from './things/motorcycle';
 import { unglazed } from './things/only';
-import { saloonShape } from './things/saloon';
 
 const CARS = ['compact', 'estate', 'suv', 'saloon', 'van'] as const;
 
@@ -38,8 +37,7 @@ function models(): Map<string, BufferGeometry> {
 		['needle', needleShape().build()],
 		['hands', handsShape(false).build(70)],
 		['hands big', handsShape(true).build(70)],
-		['cockpit bus', cockpitShape(MAKES.bus, 'bus').build()],
-		['inside bus', saloonShape(BUS_CABIN).build()]
+		['cockpit bus', cockpitShape(MAKES.bus, 'bus').build()]
 	];
 	for (const kind of ['bike', 'cargo'] as const)
 		list.push(
@@ -49,24 +47,16 @@ function models(): Map<string, BufferGeometry> {
 			[`${kind} ridden`, ridden(kind, 0)]
 		);
 	for (const kind of CARS) list.push([`cockpit ${kind}`, cockpitShape(MAKES[kind], kind).build()]);
-	for (const [name, cabin] of Object.entries(TRAM_CABINS))
-		list.push([`inside ${name}`, saloonShape(cabin).build()]);
 	FIGURES.forEach((f, i) => list.push([`fellow ${i}`, fellow(f)]));
 	return new Map(list);
-}
-
-/** The model of the inside of a cabin, for the vehicles of the street. */
-export function insideOf(cabin: Cabin): string {
-	if (cabin === BUS_CABIN) return 'inside bus';
-	for (const [name, known] of Object.entries(TRAM_CABINS))
-		if (known === cabin) return `inside ${name}`;
-	return '';
 }
 
 const matrix = new Matrix4();
 
 export class Garage {
 	readonly mesh: BatchedMesh;
+	/** What its mirrors show. */
+	readonly rear = new Rear();
 	private readonly cards: Cards;
 	private readonly paint;
 	private readonly shapes = new Map<string, number>();
@@ -80,7 +70,7 @@ export class Garage {
 			corners += g.index!.count;
 		}
 		this.cards = new Cards(count);
-		this.paint = garagePaint(this.cards);
+		this.paint = garagePaint(this.cards, this.rear);
 		this.mesh = new BatchedMesh(count, points, corners, this.paint.material);
 		this.mesh.customDepthMaterial = garageDepth(this.cards);
 		this.mesh.name = 'garage';

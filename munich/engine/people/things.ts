@@ -80,6 +80,8 @@ export class Things {
 		this.drawn = new ChunkMesh(lit.surface, 9000);
 		this.drawn.receiveShadow = true;
 		this.shadows = new ChunkMesh(lit.surface, 3500).castOnly(lit.shadow, 170);
+		// film/solid.ts looks at what stands, and finds it by this name.
+		this.object.name = 'furniture of the streets';
 		this.object.add(this.drawn, this.shadows);
 	}
 

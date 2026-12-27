@@ -10,6 +10,7 @@ import type { Baked, Kit } from '../engine/parts';
 import { CATALOG } from '../engine/people/catalog';
 import { crowdAt, SCENES } from '../engine/people/crowd';
 import { Shown } from '../engine/people/far';
+import { thrown } from '../engine/people/lamplight';
 import { Library } from '../engine/people/library';
 import { PACE } from '../engine/people/loops';
 import { B, moved, solve } from '../engine/people/motion/bones';
@@ -37,7 +38,8 @@ beforeAll(() => {
 		ground: asset('ground'),
 		buildings: asset('buildings'),
 		props: asset('props'),
-		streets: asset('streets')
+		streets: asset('streets'),
+		lines: asset('lines')
 	};
 	town = populate({ baked, height, walls } as Kit);
 	people = new People(town.people, town.ways, height);
@@ -217,6 +219,55 @@ test('the same second shows the same people in the same places', () => {
 	expect(again.things).toEqual(town.things);
 }, 180000);
 
+test('in winter the cafe chairs are put away, and nobody sits where they stood', () => {
+	const table = SCENES.indexOf('table');
+	const guests = (season: string) => outAt(13, season).filter((i) => people.scene[i] === table);
+	expect(guests('summer').length).toBeGreaterThan(200);
+	expect(guests('winter')).toEqual([]);
+});
+
+test('a street lamp lights the paving evenly and not only its own foot', () => {
+	const HEIGHT = 4.2;
+	const ground = (d: number) => {
+		const way = Math.hypot(d, HEIGHT);
+		return (thrown(HEIGHT / way) * (HEIGHT / way)) / way ** 2;
+	};
+	// Between two lamps of a street, eleven metres from each, a street is planned to have a fifth of
+	// the light under the lamp; a bare bulb would leave it a twenty-fifth.
+	expect((2 * ground(11)) / ground(0)).toBeGreaterThan(0.2);
+	for (let d = 1; d < 14; d++) expect(ground(d) / ground(d - 1)).toBeWithin(0.6, 1.35);
+	// It throws nothing over the roofs.
+	expect(thrown(-0.6)).toBeLessThan(0.45);
+});
+
+test('nobody crosses a square of the old town in the dark', () => {
+	const lamps = town.things.filter((t) => /^(mast|candelabra|cluster|hung)$/.test(t.kind));
+	// Neuhauser Strasse, Marienplatz, Stachus, Viktualienmarkt, Odeonsplatz, Max-Joseph-Platz.
+	const squares = [
+		[-280, -55],
+		[0, 0],
+		[-690, -190],
+		[62, 246],
+		[130, -560],
+		[130, -240]
+	] as const;
+	for (const [x, z] of squares) {
+		const dark: number[] = [];
+		let seen = 0;
+		for (let dx = -28; dx <= 28; dx += 4)
+			for (let dz = -28; dz <= 28; dz += 4) {
+				if (!town.floor.free(x + dx, z + dz)) continue;
+				seen++;
+				const far = Math.min(...lamps.map((l) => Math.hypot(l.x - x - dx, l.z - z - dz)));
+				if (far > 17) dark.push(far);
+			}
+		expect(seen).toBeGreaterThan(30);
+		// A few of these places are yards behind the houses, which do stay dark.
+		expect(dark.length / seen).toBeLessThan(0.08);
+	}
+	expect(lamps.length).toBeLessThan(2700);
+});
+
 test('every mapped lamp, light, bench and post box stands near its place on the map', () => {
 	const near = (x: number, z: number, kinds: RegExp, r: number) =>
 		town.things.some((t) => kinds.test(t.kind) && Math.hypot(t.x - x, t.z - z) <= r);
@@ -289,3 +340,32 @@ test('a full street at five fits the budget and nothing is dropped', () => {
 			expect(triangles).toBeLessThan(400000);
 		}
 }, 180000);
+
+test('at noon people walk on the pavements of every street, not only where no car drives', () => {
+	const noon = outAt(12);
+	// Maximilianstrasse and the ring at its corner, seen from the tram stop.
+	expect(around(noon, 676, -88, 60)).toBeGreaterThan(35);
+	const streets = town.streets.filter(
+		({ kind, line }) =>
+			/^(secondary|tertiary|residential)$/.test(kind) &&
+			line.length > 1 &&
+			Math.hypot(line[0]![0], line[0]![1]) < 1000
+	);
+	expect(streets.length).toBeGreaterThan(200);
+	const empty = streets.filter(({ line }) => {
+		const [x, z] = line[Math.floor(line.length / 2)]!;
+		return around(noon, x, z, 50) < 3;
+	});
+	expect(empty.length / streets.length).toBeLessThan(0.12);
+});
+
+test('some have stopped before a shop window or with their back to a wall', () => {
+	const still = town.people.filter((p) => !p.loop && !p.seated && p.place === 'square');
+	const wall = (p: (typeof still)[number], way: 1 | -1, far: number) =>
+		walls.blocks(p.x + Math.sin(p.heading) * way * far, p.z - Math.cos(p.heading) * way * far, 0.1);
+	const looking = still.filter((p) => wall(p, 1, 1.5) && !walls.blocks(p.x, p.z, 0.2));
+	const leaning = still.filter((p) => wall(p, -1, 0.7) && !walls.blocks(p.x, p.z, 0.1));
+	expect(looking.length).toBeGreaterThan(400);
+	expect(leaning.length).toBeGreaterThan(200);
+	expect(leaning.filter((p) => p.arms === 'phone').length).toBeGreaterThan(100);
+});

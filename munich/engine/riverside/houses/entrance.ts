@@ -31,7 +31,13 @@ export function pillared(c: Clay): void {
 		stone: STONE,
 		trim: SMOOTH,
 		every: 4.25,
-		fill: { glass: SHADE, lights: 2, bars: [0.34, 0.67], frame: IRON, deep: 0.9 },
+		fill: {
+			glass: SHADE,
+			lights: 2,
+			bars: [0.34, 0.67],
+			frame: skin('plain', 0x6a7074),
+			deep: 0.9
+		},
 		rows: [{ y: -0.9, w: 2.6, h: 12, head: 'flat' }],
 		leave: [0]
 	};
@@ -92,30 +98,55 @@ const RING: readonly V2[] = outward([
 /** Where the three bands of glass meet, over the pavement: from the photograph. */
 const BANDS = [GROUND, 2.1, 6.4, 11.1] as const;
 
+/** Light behind and before the glass at a place along the front: broad clouds of it, a staircase
+ * that shows through as a dim slant, and panes that were made on another day. */
+function shine(along: number, rib: number, seed: number): number {
+	const pick = (v: number) => {
+		const w = Math.sin(v * 12.9898 + seed * 78.233) * 43758.5453;
+		return w - Math.floor(w);
+	};
+	const broad =
+		Math.sin(along * 0.31 + seed * 1.7) * 0.5 + Math.sin(along * 0.83 + seed * 4.1) * 0.3;
+	const pane = pick(Math.floor(rib / 5) + 90);
+	return (
+		(0.94 + 0.06 * broad + 0.07 * (pick(rib) - 0.5)) * (pane > 0.88 ? 0.92 : 0.97 + 0.05 * pane)
+	);
+}
+
 /** One stripe of ribbed glass after the other; no two hold quite the same light. */
 function ribbed(c: Clay, long: number, y0: number, y1: number, seed: number): void {
-	const n = c.detail ? Math.max(Math.round(long / 0.42), 1) : 1;
-	for (let i = 0; i < n; i++) {
-		const v = Math.sin((i + seed * 31) * 12.9898) * 43758.5453;
-		const tone = dim(GLASS, 0.9 + 0.2 * (v - Math.floor(v)));
-		const [a, b] = [(i * long) / n, ((i + 1) * long) / n];
-		const bulge = c.detail ? 0.045 : 0;
-		const mid = (a + b) / 2;
-		const face = (p: number, zp: number, q: number, zq: number) =>
+	const n = c.detail ? Math.max(Math.round(long / 0.42), 1) : Math.max(Math.round(long / 7), 1);
+	const bulge = c.detail ? 0.045 : 0;
+	// Floors and what stands on them darken the foot of each band; its head takes the sky.
+	const levels = [0, 0.16, 0.5, 1];
+	const tones = [0.72, 0.92, 1, 1.08];
+	const face = (p: number, zp: number, q: number, zq: number, light: number) => {
+		for (let k = 1; k < levels.length; k++) {
+			const [a, b] = [levels[k - 1]!, levels[k]!].map((t) => y0 + (y1 - y0) * t) as V2;
+			const [low, high] = [tones[k - 1]! * light, tones[k]! * light];
 			c.flat(
 				[
-					[p, y0, zp],
-					[q, y0, zq],
-					[q, y1, zq],
-					[p, y1, zp]
+					[p, a, zp],
+					[q, a, zq],
+					[q, b, zq],
+					[p, b, zp]
 				],
-				tone
+				GLASS,
+				{ shade: [low, low, high, high] }
 			);
-		if (!bulge) face(a, 0, b, 0);
-		else {
-			face(a, 0, mid, bulge);
-			face(mid, bulge, b, 0);
 		}
+	};
+	for (let i = 0; i < n; i++) {
+		const [a, b] = [(i * long) / n, ((i + 1) * long) / n];
+		const [mid, light] = [(a + b) / 2, shine(a, i, seed)];
+		if (!bulge) face(a, 0, b, 0, light);
+		else {
+			// The hollow between two ribs holds less light than their backs.
+			face(a, 0, mid, bulge, light * 1.03);
+			face(mid, bulge, b, 0, light * 0.94);
+		}
+		if (c.detail && i % 10 === 0 && i > 0)
+			box(c, [a, y0, 0.01], [0.035, y1 - y0, 0.05], BAND, 'n down');
 	}
 }
 

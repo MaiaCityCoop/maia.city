@@ -63,6 +63,31 @@ class Builder {
 	}
 }
 
+/** The trunk with two more rings at its foot, where it spreads into the roots. */
+function rooted(b: Branch): Branch {
+	const [p, q] = [b.at[0]!, b.at[1]!];
+	const [r, s] = [b.radius[0]!, b.radius[1]!];
+	const more = [0.16, 0.46];
+	const at = more.map((t) => [0, 1, 2].map((k) => p[k]! + (q[k]! - p[k]!) * t) as V3);
+	const radius = more.map((t) => s + (r - s) * (1 - t) ** 2.2);
+	return { ...b, at: [p, ...at, ...b.at.slice(1)], radius: [r, ...radius, ...b.radius.slice(1)] };
+}
+
+/** How far the roots swell out of the trunk at an angle: a few narrow ridges, one stronger than the
+ * next, each leaving the trunk at its own height and running into the ground. */
+function root(a: number, y: number, thick: number): [swell: number, slope: number] {
+	if (thick <= 0.1) return [0, 0];
+	const at = (turn: number) => {
+		const [one, two] = [Math.cos(1.5 * turn + 0.7), Math.cos(2.5 * turn + 2.1)];
+		const high = 2.7 + 1.2 * Math.cos(2 * turn + 1.3);
+		return (0.08 + 0.6 * one ** 4 + 0.42 * two ** 4) * Math.exp(-Math.max(y, 0) * high);
+	};
+	// The trunk closes after a whole turn, and so must its roots.
+	const round = (turn: number) => at(((turn % TURN) + TURN) % TURN);
+	return [round(a), (round(a + 0.05) - round(a - 0.05)) / 0.1];
+}
+const TURN = Math.PI * 2;
+
 /** A tube around a branch with a given number of sides, using every `skip`th point. */
 function tube(b: Builder, branch: Branch, sides: number, skip: number, layer: number): number[] {
 	const index: number[] = [];
@@ -86,8 +111,14 @@ function tube(b: Builder, branch: Branch, sides: number, skip: number, layer: nu
 			branch.level === 0 ? 0 : (branch.level === 2 ? 0.45 : 0) + (0.55 * n) / rings.length;
 		for (let s = 0; s <= sides; s++) {
 			const a = (s / sides) * Math.PI * 2;
-			const n3: V3 = [0, 1, 2].map((k) => side[k]! * Math.cos(a) + other[k]! * Math.sin(a)) as V3;
-			const at: V3 = [p[0] + n3[0] * radius, p[1] + n3[1] * radius, p[2] + n3[2] * radius];
+			const [swell, slope] = branch.level ? [0, 0] : root(a, p[1], branch.radius[0]!);
+			const ring = (x: number, y: number) =>
+				[0, 1, 2].map((k) => side[k]! * x + other[k]! * y) as V3;
+			const [c0, s0] = [Math.cos(a), Math.sin(a)];
+			const n3 = unit(ring(c0 + slope * s0, s0 - slope * c0));
+			const out = ring(c0, s0);
+			const wide = radius * (1 + swell);
+			const at: V3 = [p[0] + out[0] * wide, p[1] + out[1] * wide, p[2] + out[2] * wide];
 			// The picture of the bark is a metre and a quarter wide; thin wood shows a strip of it.
 			const u = (s / sides) * Math.max(Math.round((branch.radius[0]! * 6.28) / 1.25), 0.25);
 			const light = branch.level === 0 ? 0.8 : 0.6;
@@ -144,7 +175,9 @@ function cards(b: Builder, species: Species, { sprays }: Skeleton): number[] {
 						(side[k]! * (u - 0.5) + s.along[k]! * (v - 0.5)) * 0.6
 				) as V3
 			);
-			b.put(at, s.at, normal, [u, v, layer], [s.phase, 0.45 + 0.55 * s.out, s.rank, s.light]);
+			// The foot of a spray lies deeper in the crown than its tip, so every spray has its own shade.
+			const light = s.light * (v ? 1.12 : 0.62);
+			b.put(at, s.at, normal, [u, v, layer], [s.phase, 0.45 + 0.55 * s.out, s.rank, light]);
 		}
 		index.push(first, first + 1, first + 2, first, first + 2, first + 3);
 	}
@@ -161,7 +194,7 @@ export function buildModel(species: Species, skeleton: Skeleton): Model {
 	for (const branch of skeleton.branches) {
 		if (branch.level === 0) {
 			coarse.push(...tube(b, branch, 5, 3, bark));
-			fine.push(...tube(b, branch, slim ? 5 : 9, 1, bark));
+			fine.push(...tube(b, slim ? branch : rooted(branch), slim ? 5 : 14, 1, bark));
 		} else if (branch.level === 1) {
 			coarse.push(...tube(b, branch, 3, 3, bark));
 			fine.push(...tube(b, branch, h.limbs > 40 ? 3 : 5, 1, bark));
@@ -237,10 +270,10 @@ function wearing(species: Species, season: Season): (dice: ArrayLike<number>, at
 		if (season === 'autumn' && h.autumn.length > 2)
 			return {
 				cell,
-				colour: along(autumn, limb * 0.5 + open * 0.4 + shade * 0.18 - 0.05),
+				colour: along(autumn, limb * 0.56 + open * 0.44 + shade * 0.34 - 0.16),
 				leaf: 1
 			};
-		const colour = along(summer, shade * 0.22 + limb * 0.2 + open * 0.55);
+		const colour = along(summer, shade * 0.3 + limb * 0.3 + open * 0.4);
 		return season === 'spring' && h.autumn.length > 2
 			? { cell, colour: between(light, colour, small ? shade * 0.2 : 0.45), leaf: 1 }
 			: { cell, colour, leaf: 1 };

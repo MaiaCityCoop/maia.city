@@ -4,6 +4,7 @@
 // photograph from across the lake (its walls and roof are read off it, its height is judged).
 //
 // Metres from HOME, x east, z south, y over the calm water.
+import { type Body, post as body } from '../../../body';
 import { chance } from '../../../people/random';
 import { groundAt, HIRE, LEVEL } from '../../../lake/place';
 import { quay } from '../lake/berths';
@@ -12,6 +13,8 @@ import { ring } from './fitout';
 
 export const HOME = { x: 1668, z: -2650 } as const;
 const BOARD = 0.157;
+/** How far from a pier's middle its posts stand, and half as thick as one. */
+const [EDGE, THICK] = [1.42, 0.058];
 
 const at = (x: number, y: number, z: number): V3 => [x - HOME.x, y, z - HOME.z];
 
@@ -43,22 +46,43 @@ function pier(s: Shape, line: readonly (readonly [number, number])[], seed: numb
 				[-uz * 0.06, 0, ux * 0.06],
 				[0, 0.085, 0]
 			);
-		const n = Math.max(Math.round(long / 1.95), 1);
-		for (let k = 0; k <= n; k++)
-			for (const side of [-1, 1]) {
-				const l = Math.min(Math.max((k / n) * long, 0.12), long - 0.12);
-				if (i && !k) continue;
-				post(s, spot(l, side * 1.42, 0), count + k * 2 + side);
-			}
+		for (const { x, z, k, side } of postsOf(a, b, i > 0))
+			post(s, at(x, 0, z), count + k * 2 + side);
 	}
 }
+
+/** Where the posts of one stretch of a pier stand; a stretch goes on from the last one's end. */
+function postsOf(a: V2, b: V2, on: boolean) {
+	const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+	const [ux, uz] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+	const n = Math.max(Math.round(long / 1.95), 1);
+	return Array.from({ length: (n + 1) * 2 }, (_, j) => {
+		const [k, side] = [j >> 1, j % 2 ? 1 : -1];
+		const l = Math.min(Math.max((k / n) * long, 0.12), long - 0.12);
+		const off = side * EDGE;
+		return { x: a[0] + ux * l - uz * off, z: a[1] + uz * l + ux * off, k, side };
+	}).filter(({ k }) => !on || k > 0);
+}
+
+/** Metres the posts of a pier reach down into the lake. */
+const PILE = 1.6;
+/** The posts of both piers as whoever walks over the planks, or wades beside them, meets them. */
+export const pierPosts = (): Body[] =>
+	HIRE.piers.flatMap((line) =>
+		line.slice(1).flatMap((b, i) => {
+			const posts = postsOf(line[i] as V2, b as V2, i > 0);
+			return posts.map(({ x, z }) =>
+				body('pier post', x, LEVEL - PILE, z, THICK, HIRE.deck + 0.55 + PILE)
+			);
+		})
+	);
 
 /** A square post out of the lake, 60 cm over the planks, with a ring for the ropes. */
 function post(s: Shape, foot: V3, seed: number): void {
 	const top = HIRE.deck + 0.55 + (chance(seed, 31) - 0.5) * 0.08;
 	const lean = (chance(seed, 32) - 0.5) * 0.02;
-	const middle: V3 = [foot[0], (top - 1.6) / 2, foot[2]];
-	s.of('post').board(middle, [lean, (top + 1.6) / 2, lean], [0.058, 0, 0], [0, 0, 0.058], 0.008);
+	const middle: V3 = [foot[0], (top - PILE) / 2, foot[2]];
+	s.of('post').board(middle, [lean, (top + PILE) / 2, lean], [THICK, 0, 0], [0, 0, THICK], 0.008);
 	s.of('iron').tube(
 		[add(middle, [-0.066, top / 2 + 0.52, 0]), add(middle, [0.066, top / 2 + 0.52, 0])],
 		0.006,

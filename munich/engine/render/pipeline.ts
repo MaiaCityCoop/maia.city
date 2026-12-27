@@ -12,7 +12,10 @@ import {
 } from 'three';
 import type { Frame } from '../part';
 import type { HeightAt } from '../../city/height';
+import { Ahead } from './ahead';
 import { Ambient } from './ambient';
+import { Attic } from './attic';
+import { carry, FULL } from './carry';
 import { Casting } from './casting';
 import type { Crown } from './crowns';
 import { compose, feed } from './compose';
@@ -20,7 +23,7 @@ import { Develop } from './develop';
 import { Glow } from './glow';
 import { Heights } from './heights';
 import { Mirror } from './mirror';
-import { paint, picture } from './quad';
+import { paint, picture, sheet, written } from './quad';
 import { LEVELS } from './quality';
 import { SunShadows } from './shadows';
 import { installSunlight } from './sunlight';
@@ -30,7 +33,8 @@ import { GpuTimer } from './timer';
 export type Pass = {
 	render(
 		renderer: WebGLRenderer,
-		from: { colour: Texture; depth: Texture },
+		/** `seen`: how much sky each place sees, and how open its nearest metres are (ambient.ts). */
+		from: { colour: Texture; depth: Texture; seen: Texture },
 		to: WebGLRenderTarget,
 		frame: Frame
 	): void;
@@ -42,6 +46,9 @@ export class Pipeline {
 	readonly passes: Pass[] = [];
 	/** Real milliseconds on the graphics card, per step. */
 	readonly timer: GpuTimer;
+	/** Gets parts ready for this picture before anyone sees them. */
+	readonly ahead: Ahead;
+	private readonly attic: Attic;
 	private readonly lit = picture({ samples: 4, depthBuffer: true });
 	private readonly spare = [picture(), picture()] as const;
 	private readonly compose = compose();
@@ -62,6 +69,8 @@ export class Pipeline {
 		this.lit.depthTexture = new DepthTexture(4, 4, UnsignedIntType);
 		this.timer = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
 		this.casting = new Casting(renderer);
+		this.ahead = new Ahead(renderer, scene, camera, this.casting.empty);
+		this.attic = new Attic(renderer, scene);
 		this.shadows = new SunShadows(renderer, scene, this.casting);
 		this.heights = new Heights(renderer, scene, this.casting);
 		this.ambient = new Ambient(renderer, this.heights);
@@ -88,6 +97,19 @@ export class Pipeline {
 	/** Where trees stand, so the ground under them is as dark as it is in a wood. */
 	shade(trees: readonly Crown[], height: HeightAt): void {
 		this.ambient.shade(trees, height);
+	}
+
+	/** Compiles every full-screen step written so far, those of other weather and grades too. */
+	async ready(): Promise<void> {
+		const steps = [...written];
+		written.clear();
+		await this.ahead.steps(steps, sheet);
+	}
+
+	/** After a frame, on a machine with little memory: what nobody looks at leaves the card. Not
+	 * from inside a room: whoever comes out wants the whole city back at once. */
+	tidy(now: number): void {
+		if (carry.side < FULL.side) this.attic.step(now);
 	}
 
 	render(frame: Frame): void {
@@ -129,7 +151,7 @@ export class Pipeline {
 		timer.step('sky');
 		this.passes.forEach((pass, i) => {
 			const to = this.spare[(i + 1) % 2]!;
-			pass.render(renderer, { colour, depth }, to, frame);
+			pass.render(renderer, { colour, depth, seen: this.ambient.seen.texture }, to, frame);
 			colour = to.texture;
 		});
 		timer.step('glow');
@@ -146,6 +168,6 @@ export class Pipeline {
 		this.compose.dispose();
 		this.timer.dispose();
 		const own = [this.shadows, this.heights, this.ambient, this.mirror, this.glow, this.develop];
-		for (const part of [...own, this.casting]) part.dispose();
+		for (const part of [...own, this.casting, this.ahead]) part.dispose();
 	}
 }

@@ -57,7 +57,17 @@ export const MOTION = {
 export type Motion = keyof typeof MOTION;
 
 type Corner = { p: P3; uv: [number, number] };
-type Face = { c: [Corner, Corner, Corner]; stuff: number; motion: number; pivot: P3; n: P3 };
+type Face = {
+	c: [Corner, Corner, Corner];
+	stuff: number;
+	motion: number;
+	pivot: P3;
+	/** Square to the face: as long as twice its area, and one metre long. */
+	n: P3;
+	own: P3;
+};
+type Point = { stuff: number; n: P3; uv: [number, number]; pivot: P3; id: number };
+type Spot = { faces: Face[]; points: Point[] };
 
 const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: P3, b: P3): P3 => [
@@ -71,8 +81,16 @@ const unit = (a: P3): P3 => {
 	return [a[0] / l, a[1] / l, a[2] / l];
 };
 
+/** One number for a place, to half a millimetre, and how it moves. */
+const spotOf = (p: P3, motion: number): number =>
+	(((Math.round(p[0] * 2000) + 16384) * 32768 + Math.round(p[1] * 2000) + 8192) * 65536 +
+		Math.round(p[2] * 2000) +
+		32768) *
+		16 +
+	motion;
+
 export class Shape {
-	private faces: Face[] = [];
+	readonly faces: Face[] = [];
 	private stuff = 0;
 	private motion = 0;
 	private pivot: P3 = [0, 0, 0];
@@ -96,7 +114,8 @@ export class Shape {
 			stuff,
 			motion,
 			pivot,
-			n
+			n,
+			own: unit(n)
 		});
 		return this;
 	}
@@ -134,7 +153,7 @@ export class Shape {
 	bar(a: P3, b: P3, ra: number, rb = ra, sides = 6, closed = false): this {
 		const d = unit(sub(b, a));
 		const side = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
-		const up = cross(side, d);
+		const up = cross(d, side);
 		const ring = (m: P3, r: number) =>
 			Array.from({ length: sides + 1 }, (_, i): P3 => {
 				const t = ((i % sides) / sides) * Math.PI * 2;
@@ -179,7 +198,7 @@ export class Shape {
 		for (const f of other.faces) {
 			const c = f.c.map(({ p, uv }) => ({ p: move(p), uv })) as Face['c'];
 			const n = cross(sub(c[1].p, c[0].p), sub(c[2].p, c[0].p));
-			this.faces.push({ ...f, c, n, pivot: move(f.pivot) });
+			this.faces.push({ ...f, c, n, own: unit(n), pivot: move(f.pivot) });
 		}
 		return this;
 	}
@@ -201,7 +220,8 @@ export class Shape {
 				c,
 				stuff: to ? STUFF[to] : f.stuff,
 				pivot: other(f.pivot),
-				n: [-f.n[0], f.n[1], f.n[2]]
+				n: [-f.n[0], f.n[1], f.n[2]],
+				own: [-f.own[0], f.own[1], f.own[2]]
 			});
 		}
 		return this;
@@ -214,35 +234,39 @@ export class Shape {
 	/** The geometry: edges sharper than `crease` degrees stay sharp, all others are rounded. */
 	build(crease = 38): BufferGeometry {
 		const limit = Math.cos((crease * Math.PI) / 180);
-		const at = ({ p }: Corner, m: number) => `${p.map((v) => Math.round(v * 2000)).join()},${m}`;
-		const around = new Map<string, Face[]>();
-		for (const f of this.faces)
-			for (const c of f.c) {
-				const key = at(c, f.motion);
-				const list = around.get(key);
-				if (list) list.push(f);
-				else around.set(key, [f]);
-			}
-		const seen = new Map<string, number>();
+		const spots = this.spots();
 		const [position, normal, uv, part, pivot, index]: number[][] = [[], [], [], [], [], []];
+		let count = 0;
 		for (const f of this.faces) {
-			const own = unit(f.n);
 			for (const c of f.c) {
-				const sum: P3 = [0, 0, 0];
-				for (const g of around.get(at(c, f.motion))!)
-					if (dot(unit(g.n), own) > limit) for (let k = 0; k < 3; k++) sum[k]! += g.n[k]!;
-				const n = unit(sum);
-				const key = `${at(c, f.motion)},${f.stuff},${n.map((v) => Math.round(v * 50)).join()},${c.uv.join()},${f.pivot.join()}`;
-				let id = seen.get(key);
-				if (id === undefined) {
-					seen.set(key, (id = seen.size));
+				const spot = spots.get(spotOf(c.p, f.motion))!;
+				let [x, y, z] = [0, 0, 0];
+				for (const g of spot.faces)
+					if (dot(g.own, f.own) > limit) {
+						x += g.n[0];
+						y += g.n[1];
+						z += g.n[2];
+					}
+				const n = unit([x, y, z]);
+				let point = spot.points.find(
+					(p) =>
+						p.stuff === f.stuff &&
+						dot(p.n, n) > 0.9998 &&
+						Math.abs(p.uv[0] - c.uv[0]) + Math.abs(p.uv[1] - c.uv[1]) < 1e-6 &&
+						p.pivot[0] === f.pivot[0] &&
+						p.pivot[1] === f.pivot[1] &&
+						p.pivot[2] === f.pivot[2]
+				);
+				if (!point) {
+					point = { stuff: f.stuff, n, uv: c.uv, pivot: f.pivot, id: count++ };
+					spot.points.push(point);
 					position!.push(...c.p);
 					normal!.push(...n);
 					uv!.push(...c.uv);
 					part!.push(f.stuff, f.motion);
 					pivot!.push(...f.pivot);
 				}
-				index!.push(id);
+				index!.push(point.id);
 			}
 		}
 		const g = new BufferGeometry();
@@ -255,5 +279,18 @@ export class Shape {
 		put('pivot', pivot!, 3);
 		g.setIndex(new BufferAttribute(new Uint32Array(index!), 1));
 		return g;
+	}
+
+	/** All faces that meet in each place. */
+	private spots(): Map<number, Spot> {
+		const spots = new Map<number, Spot>();
+		for (const f of this.faces)
+			for (const c of f.c) {
+				const key = spotOf(c.p, f.motion);
+				const spot = spots.get(key);
+				if (spot) spot.faces.push(f);
+				else spots.set(key, { faces: [f], points: [] });
+			}
+		return spots;
 	}
 }

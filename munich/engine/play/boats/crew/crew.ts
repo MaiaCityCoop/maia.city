@@ -5,16 +5,15 @@ import type { Season } from '../../../../film/types';
 import { CHUNK_HEAD, ChunkMesh } from '../../../people/chunks';
 import { someone } from '../../../people/crowd';
 import { graft, type Graft, shadowOf } from '../../../people/graft';
-import { Library, READ_LIBRARY, table } from '../../../people/library';
+import { READ_LIBRARY, table } from '../../../people/library';
 import { packed, PLAIN as PLAIN_BUILD } from '../../../people/build';
-import { armsOf } from '../../../people/models/body';
 import { chance } from '../../../people/random';
 import { COLOUR, LIGHT, RELIEF, ROUGH, SKIN } from '../../../people/skin';
-import { type Look, lookOf, Wardrobe } from '../../../people/wardrobe';
+import { type Look, lookOf } from '../../../people/wardrobe';
 import { weathered } from '../../../surface';
+import { closeChest, openChest } from '../../../lake/chest';
 import { newSitting, settle, type Sitting } from './body';
-import { fists, sleevesOf } from './fists';
-import { AT, HEAD, PAINTED, PLACE, WIDTH } from './skin';
+import { ARMS, AT, HEAD, PAINTED, PLACE, WIDTH } from './skin';
 
 export type Someone = {
 	seed: number;
@@ -23,11 +22,6 @@ export type Someone = {
 };
 type Worn = { close: number[]; near: number[]; far: number[]; head: boolean[]; shade: number[] };
 
-const CUTS = ['long', 'thick', 'short'] as const;
-const SEXES = [
-	['', 'man'],
-	['-w', 'woman']
-] as const;
 /** Metres: whoever is nearer is made of the finest pieces, then of fine and plain ones. */
 const [CLOSE, NEAR, PLAIN, SHADED] = [4.5, 11, 26, 45];
 
@@ -36,10 +30,7 @@ const isDark = (c: number): boolean => ((c >> 16) & 255) + ((c >> 8) & 255) + (c
 export class Crew {
 	readonly object = new Object3D();
 	readonly sitting: Sitting = newSitting();
-	private readonly library = new Library();
-	private readonly wardrobe = new Wardrobe(this.library);
-	private readonly fists: number;
-	private readonly bare = new Map<string, number>();
+	private readonly chest = openChest();
 	private readonly closest: Uint16Array;
 	private readonly bodies: ChunkMesh;
 	private readonly shades: ChunkMesh;
@@ -50,23 +41,19 @@ export class Crew {
 	private season?: Season;
 
 	constructor(private readonly people: readonly Someone[]) {
-		this.fists = this.library.add(fists());
-		for (const cut of CUTS)
-			for (const [end, sex] of SEXES)
-				this.bare.set(cut + end, this.library.add(sleevesOf(armsOf(cut, 'closest', sex))));
-		this.closest = this.wardrobe.closest();
+		this.closest = this.chest.wardrobe.closest();
 		this.data = new Float32Array(WIDTH * people.length * 4);
 		this.rows = table(this.data, WIDTH, people.length);
 		const g: Graft = {
 			name: 'crew',
-			uniforms: { uCrew: { value: this.rows }, uLibrary: { value: this.library.texture() } },
+			uniforms: { uCrew: { value: this.rows }, uLibrary: { value: this.chest.texture } },
 			head: `${CHUNK_HEAD}\n${READ_LIBRARY}\n${HEAD}`,
 			body: PLACE + PAINTED,
 			...{ normal: RELIEF, light: LIGHT }
 		};
 		const material = graft(
 			weathered(new MeshStandardMaterial({ side: DoubleSide }), {
-				...{ soak: 0.3, film: 0.6, snow: false, head: SKIN, colour: COLOUR, rough: ROUGH }
+				...{ soak: 0.3, film: 0.6, snow: false, head: SKIN, colour: COLOUR + ARMS, rough: ROUGH }
 			}),
 			g
 		);
@@ -121,17 +108,18 @@ export class Crew {
 
 	private outfit(look: Look): Worn {
 		const names = look.pieces;
-		const own = names.map((n) => this.wardrobe.worn(look, n));
+		const { wardrobe, bare, fists } = this.chest;
+		const own = names.map((n) => wardrobe.worn(look, n));
 		// Arms that hold an oar come without the hands that hang down at rest.
-		const arms = names.map((n) => this.bare.get(look.woman ? `${n}-w` : n));
-		const near = [...own.map((id, k) => arms[k] ?? id), this.fists];
+		const arms = names.map((n) => bare.get(look.woman ? `${n}-w` : n));
+		const near = [...own.map((id, k) => arms[k] ?? id), fists];
 		return {
 			near,
 			close: near.map((id) => this.closest[id] || id),
 			far: own,
 			head: [...names.map((n) => /^(head|hair-|glasses|sunglasses)/.test(n)), false],
 			// Near by the arms on the oars throw the shadow, not the plain arms of the far model.
-			shade: [...own.map((id, k) => arms[k] ?? id + 1), this.fists]
+			shade: [...own.map((id, k) => arms[k] ?? id + 1), fists]
 		};
 	}
 
@@ -161,7 +149,7 @@ export class Crew {
 		for (let r = 0; r < 3; r++)
 			for (let c = 0; c < 4; c++) this.data[row + (AT.boat + r) * 4 + c] = e[c * 4 + r]!;
 		const { close, near, far: plain, head, shade } = this.worn[i]!;
-		const { pieces } = this.library;
+		const { pieces } = this.chest.library;
 		if (far < NEAR) {
 			const all = far < CLOSE ? close : near;
 			for (let k = 0; k < all.length; k++)
@@ -188,5 +176,6 @@ export class Crew {
 			mesh.customDepthMaterial?.dispose();
 		}
 		this.rows.dispose();
+		closeChest();
 	}
 }

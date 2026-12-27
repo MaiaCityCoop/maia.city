@@ -10,6 +10,7 @@ import {
 	UnsignedByteType
 } from 'three';
 import { LAYERS, type LayerName } from './skins';
+import { once } from '../../render/once';
 
 export const SIZE = 512;
 /** Lightness 0..1 with 0.5 untouched, share of the second colour, height in texels. */
@@ -119,7 +120,8 @@ const stones = ({ broad, fine, at, both, course }: Tools) =>
 				3
 			);
 			const gap = step(0, 1.6, 16 - Math.abs(fx));
-			out[0] = 0.5 + (id - 0.5) * 0.3 + both(x, y) * 0.3 - (under ? 0.2 : 0) - (1 - gap) * 0.14;
+			// One roof is one colour: the depth comes from the shade under each row, not from the tiles.
+			out[0] = 0.5 + (id - 0.5) * 0.09 + both(x, y) * 0.2 - (under ? 0.24 : 0) - (1 - gap) * 0.14;
 			out[1] = clamp((at(broad, x, y) - 0.6) * 1.4);
 			out[2] = under ? 0 : 3.4 - fy * 0.08 + gap;
 		}
@@ -318,5 +320,5 @@ export function pictures(anisotropy: number): DataArrayTexture {
 	texture.generateMipmaps = true;
 	texture.anisotropy = anisotropy;
 	texture.needsUpdate = true;
-	return texture;
+	return once(texture);
 }

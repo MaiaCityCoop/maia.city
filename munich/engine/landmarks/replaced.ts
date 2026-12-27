@@ -1,24 +1,12 @@
 // Which plain bodies a landmark model stands in for. They are found by where they stand and how
 // big they are, never by their number, because a new bake may number them differently.
 import type { Outline, Ring } from '../../city/outlines';
+import { bodiesAtHacker } from '../hacker/seam';
+import { bodiesAtStadium } from '../stadium/seam';
+import { wiesnBodies } from '../wiesn/seam';
+import { FAMOUS } from './famous';
 import type { V2 } from './kit/clay';
-
-/** A patch of the city a model fills, and which bodies in it stay as they are. */
-type Patch = {
-	name: string;
-	/** Corners in metres from Marienplatz; every body whose middle lies inside belongs to it. */
-	ring: V2[];
-	/** Square metres a body must have at least, or at most, to be meant. */
-	least?: number;
-	most?: number;
-};
-
-const square = (x: number, z: number, r: number): V2[] => [
-	[x - r, z - r],
-	[x + r, z - r],
-	[x + r, z + r],
-	[x - r, z + r]
-];
+import { type Patch, square } from './patch';
 
 export const PATCHES: readonly Patch[] = [
 	{
@@ -121,7 +109,8 @@ export const PATCHES: readonly Patch[] = [
 	{ name: 'Asamkirche', ring: square(-445.1, 243.4, 1.5), least: 280 },
 	{ name: 'Dianatempel', ring: square(335.6, -616.5, 4) },
 	{ name: 'Siegestor', ring: square(494.2, -1662.4, 5) },
-	{ name: 'Staatskanzlei', ring: square(539.9, -550.1, 5), least: 4000 }
+	{ name: 'Staatskanzlei', ring: square(539.9, -550.1, 5), least: 4000 },
+	...FAMOUS.map(({ patch }) => patch)
 ];
 
 export const middleOf = (ring: Ring): V2 => {
@@ -175,6 +164,9 @@ export function replaced(list: readonly Outline[]): Set<number> {
 	if (!gone) {
 		const names = [...new Set(PATCHES.map((p) => p.name))];
 		gone = new Set(names.flatMap((name) => bodiesOf(name, list).map((o) => o.i)));
+		for (const i of wiesnBodies(list)) gone.add(i);
+		for (const i of bodiesAtHacker(list)) gone.add(i);
+		for (const i of bodiesAtStadium(list)) gone.add(i);
 		known.set(list, gone);
 	}
 	return gone;

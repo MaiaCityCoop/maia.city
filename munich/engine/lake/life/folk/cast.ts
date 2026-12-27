@@ -6,6 +6,7 @@ import type { Loop } from '../../../people/loops';
 import { chance } from '../../../people/random';
 import type { Look } from '../../../people/wardrobe';
 import { JOG, MOVE } from './moves';
+import { passing } from './passing';
 import type { Lane } from './round';
 
 export type Shore = {
@@ -17,14 +18,15 @@ export type Guest = { person: Person; wears?: (look: Look) => void };
 
 const HOLD = { phone: 'phone', photo: 'photo', carry: 'carry', pockets: 'pockets' } as const;
 
-/** Lanes round the lake; even ones go with the sun, odd ones against it. */
+/** Lanes round the lake; even ones go with the sun, odd ones against it. All on foot in one
+ * direction go at one pace, so nobody walks through who is before them. */
 export const LANES: readonly Lane[] = [
 	{ name: 'joggers', pace: JOG.pace },
 	{ name: 'joggers back', pace: 2.08 },
 	{ name: 'walkers', pace: 1.3 },
 	{ name: 'walkers back', pace: 1.26 },
-	{ name: 'strollers', pace: 1.25 },
-	{ name: 'strollers back', pace: 1.32 }
+	{ name: 'strollers', pace: 1.3 },
+	{ name: 'strollers back', pace: 1.26 }
 ];
 
 /** Where bread is thrown, whatever the sign says; the ducks know these places too. */
@@ -213,7 +215,7 @@ function atTheEdge(shore: Shore): Guest[] {
 	for (const [n, x, z, turn] of [
 		[0, 1400, -2505, 0.4],
 		[1, 1618, -2378, -0.5],
-		[2, 1655, -2540, 0.2]
+		[2, 1657, -2552, 0.2]
 	] as const)
 		add(90300 + n * 20, x, z, 1.1, { arms: HOLD.photo }, turn);
 	// Two who came to talk and look at the water while they do.
@@ -229,7 +231,7 @@ function atTheEdge(shore: Shore): Guest[] {
 }
 
 export const guests = (shore: Shore, loops: readonly Loop[]): Guest[] => [
-	...onTheWay(loops),
+	...passing(onTheWay(loops)),
 	...onBenches(shore),
 	...atTheEdge(shore)
 ];

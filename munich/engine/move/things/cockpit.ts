@@ -6,6 +6,7 @@ import { type P3, Shape, type Stuff } from '../../traffic/models/shape';
 import type { Make } from '../makes';
 import { glowing, type Ink } from '../paint';
 import { scale } from './dial';
+import { mirror } from './mirror';
 
 /** The steering wheel, round the origin and facing back along z; it is turned as a thing of its own. */
 export function wheelShape(big: boolean): Shape {
@@ -166,7 +167,7 @@ export function cockpitShape(make: Make, kind: CarKind | 'bus'): Shape {
 	dash(s, half, up, ahead, screen, big);
 	pillars(s, half, screen, roof, ahead, big);
 	doors(s, half, up, ahead, screen, big);
-	mirrors(s, mirrorOf(make, kind), big);
+	mirrors(s, mirrorOf(make, kind), make.eye, big);
 	// The lining over the head, and the visors.
 	s.of('grey').quad(
 		[half - 0.08, roof, ahead - 1.6],
@@ -177,14 +178,10 @@ export function cockpitShape(make: Make, kind: CarKind | 'bus'): Shape {
 	const edge = screen.top[1];
 	for (const x of [half * 0.46, -half * 0.46]) visor(s, x, roof - 0.012, edge - 0.02, big);
 	if (!big) {
-		s.box([-0.09, up + 0.115, ahead + 0.5], [0.09, up + 0.168, ahead + 0.52]);
-		s.of('chrome').quad(
-			[0.08, up + 0.12, ahead + 0.499],
-			[0.08, up + 0.163, ahead + 0.499],
-			[-0.08, up + 0.163, ahead + 0.499],
-			[-0.08, up + 0.12, ahead + 0.499]
-		);
-		s.of('plastic').bar([0, up + 0.15, ahead + 0.52], [0, roof, ahead + 0.44], 0.008, 0.012, 6);
+		const at: P3 = [0, up + 0.142, ahead + 0.5];
+		mirror(s, { at, eye: make.eye, half: [0.115, 0.031], square: 3, deep: 0.03, bend: 0 });
+		// Its arm goes up from behind it to the edge of the roof.
+		s.of('plastic').bar([0, up + 0.16, ahead + 0.525], [0, roof, ahead + 0.51], 0.008, 0.012, 6);
 	}
 	// The hood over the clocks, right in front of the driver.
 	const clocks = clocksOf(make, big);
@@ -294,11 +291,12 @@ function doors(s: Shape, half: number, up: number, ahead: number, screen: Screen
 	}
 }
 
-function mirrors(s: Shape, [x, y, z]: P3, big: boolean): void {
+function mirrors(s: Shape, [x, y, z]: P3, eye: Make['eye'], big: boolean): void {
 	for (const side of [-1, 1]) {
 		const size: P3 = big ? [0.12, 0.2, 0.06] : [0.118, 0.082, 0.072];
 		s.of('plastic').egg([side * x, y, z], size, 16, 9, 1.7);
-		const face: P3 = big ? [0.104, 0.18, 0.012] : [0.1, 0.066, 0.012];
-		s.of('chrome').egg([side * x, y, z - size[2] * 0.98], face, 18, 6, 2.6);
+		const half = big ? ([0.108, 0.185] as const) : ([0.104, 0.07] as const);
+		const at: P3 = [side * x, y, z - size[2] * 1.5];
+		mirror(s, { at, eye, half, square: 2.6, deep: 0.1, bend: 0.075 });
 	}
 }

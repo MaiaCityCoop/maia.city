@@ -1,4 +1,5 @@
 // Every landmark, in the order a resident would miss them.
+import { FAMOUS } from '../famous';
 import { altesRathaus } from './altes-rathaus';
 import { asamkirche } from './asamkirche';
 import { feldherrnhalle } from './feldherrnhalle';
@@ -13,7 +14,7 @@ import { maxJoseph } from './max-joseph';
 import type { Model } from './model';
 import { nationaltheater } from './nationaltheater';
 import { peter } from './peter';
-import { rathaus, rathausWings } from './rathaus';
+import { rathaus, rathausWings, rathausYards } from './rathaus';
 import { sendlingerTor } from './sendlinger';
 import { siegestor } from './siegestor';
 import { staatskanzlei } from './staatskanzlei';
@@ -23,6 +24,7 @@ export const MODELS: readonly Model[] = [
 	frauenkirche,
 	rathaus,
 	rathausWings,
+	rathausYards,
 	peter,
 	theatiner,
 	altesRathaus,
@@ -39,5 +41,6 @@ export const MODELS: readonly Model[] = [
 	maibaum,
 	dianatempel,
 	siegestor,
-	staatskanzlei
+	staatskanzlei,
+	...FAMOUS.flatMap(({ model, beside = [] }) => [model, beside].flat())
 ];

@@ -7,9 +7,12 @@ import {
 	DataArrayTexture,
 	LinearFilter,
 	LinearMipmapLinearFilter,
+	R11_EAC_Format,
 	RED_GREEN_RGTC2_Format,
 	RED_RGTC1_Format,
 	RepeatWrapping,
+	RG11_EAC_Format,
+	RGBA_ETC2_EAC_Format,
 	RGBA_S3TC_DXT5_Format,
 	RGBAFormat,
 	SRGBColorSpace,
@@ -18,12 +21,10 @@ import {
 	type WebGLRenderer
 } from 'three';
 import { unpack } from '../../city/pack';
+import { carry } from '../render/carry';
 import { DEPTH_SIDE, lookOf, NAMES, PICTURES, SIDE } from './names';
 import type { Squeezed } from './squeeze';
-import { hire, type Order } from './worker';
-
-/** Blocks are what every desktop card reads; the rest gets plain pixels at half the size. */
-export type Kind = 'blocks' | 'plain';
+import { hire, type Kind, type Order } from './worker';
 
 const empty = () => {
 	const t = new DataArrayTexture(new Uint8Array(4).fill(128), 1, 1, 1);
@@ -54,12 +55,13 @@ const sizes = (side: number) => Array.from({ length: Math.log2(side) + 1 }, (_, 
 const blocks = (side: number) => Math.max(1, side >> 2) ** 2;
 
 /** What all of them take on the card, in bytes. */
-export function cardBytes(kind: Kind): number {
-	const sum = (side: number, bytes: number, count: (s: number) => number) =>
-		sizes(side).reduce((all, s) => all + count(s) * bytes, 0) * NAMES.length;
-	if (kind === 'plain') return sum(SIDE / 2, 4, (s) => s * s) * 2;
-	return sum(SIDE, 32, blocks) + sum(DEPTH_SIDE, 8, blocks);
+export function cardBytes(kind: Kind, side: number = SIDE): number {
+	const sum = (wide: number, bytes: number, count: (s: number) => number) =>
+		sizes(wide).reduce((all, s) => all + count(s) * bytes, 0) * NAMES.length;
+	if (kind === 'plain') return sum(side / 2, 4, (s) => s * s) * 2;
+	return sum(side, 32, blocks) + sum(depthOf(side), 8, blocks);
 }
+const depthOf = (side: number) => (side * DEPTH_SIDE) / SIDE;
 
 function dress<T extends Pictures>(t: T, anisotropy: number): T {
 	t.wrapS = t.wrapT = RepeatWrapping;
@@ -79,16 +81,29 @@ function room(side: number, bytes: number, format: CompressedPixelFormat): Compr
 	return new CompressedArrayTexture(levels as never, side, side, NAMES.length, format);
 }
 
-function rooms(kind: Kind, anisotropy: number): [Pictures, Pictures, Pictures] {
-	if (kind === 'blocks') {
-		const photo = room(SIDE, 16, RGBA_S3TC_DXT5_Format);
+/** What the blocks of each kind are called: colour and roughness, the two leans, the depth. */
+const BLOCKS = {
+	blocks: [RGBA_S3TC_DXT5_Format, RED_GREEN_RGTC2_Format, RED_RGTC1_Format],
+	small: [RGBA_ETC2_EAC_Format, RG11_EAC_Format, R11_EAC_Format]
+} as const;
+
+/** Desktop cards read one kind of blocks and phones another; three asks for the same extensions. */
+export function kindFor(has: (name: string) => boolean): Kind {
+	if (has('WEBGL_compressed_texture_s3tc_srgb') && has('EXT_texture_compression_rgtc'))
+		return 'blocks';
+	return has('WEBGL_compressed_texture_etc') ? 'small' : 'plain';
+}
+
+function rooms(kind: Kind, full: number, anisotropy: number): [Pictures, Pictures, Pictures] {
+	if (kind !== 'plain') {
+		const photo = room(full, 16, BLOCKS[kind][0]);
 		photo.colorSpace = SRGBColorSpace;
-		const relief = room(SIDE, 16, RED_GREEN_RGTC2_Format);
-		const depth = room(DEPTH_SIDE, 8, RED_RGTC1_Format);
+		const relief = room(full, 16, BLOCKS[kind][1]);
+		const depth = room(depthOf(full), 8, BLOCKS[kind][2]);
 		return [dress(photo, anisotropy), dress(relief, anisotropy), dress(depth, 1)];
 	}
 	const [photo, relief] = [0, 1].map(() => {
-		const side = SIDE / 2;
+		const side = full / 2;
 		const t = new DataArrayTexture(
 			new Uint8Array(side * side * 4 * NAMES.length),
 			side,
@@ -145,23 +160,24 @@ async function fetched(url: string): Promise<Order['files']> {
 	return NAMES.map((n) => PICTURES.map((p) => arrays[`${n}.${p}`] as Uint8Array));
 }
 
+/** The pictures at the size this page is built to; both are named in full for the bundler. */
+const fileOf = () =>
+	carry.stone < SIDE
+		? new URL('../../assets/materials/grown-small.bin', import.meta.url).href
+		: new URL('../../assets/materials/grown.bin', import.meta.url).href;
+
 let loading: Promise<void> | undefined;
 /** Starts the loading once; whoever wants to wait for the pictures may await it. Without the file
  * the city keeps its average colours. */
-export function loadPhotos(
-	renderer: WebGLRenderer,
-	url = new URL('../../assets/materials/grown.bin', import.meta.url).href
-): Promise<void> {
+export function loadPhotos(renderer: WebGLRenderer, url = fileOf()): Promise<void> {
 	loading ??= (async () => {
-		const has = (name: string) => renderer.extensions.has(name);
-		const kind: Kind =
-			has('WEBGL_compressed_texture_s3tc_srgb') && has('EXT_texture_compression_rgtc')
-				? 'blocks'
-				: 'plain';
+		const kind = kindFor((name) => renderer.extensions.has(name));
 		const files = await fetched(url);
 		const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-		[photos.uPhoto.value, photos.uRelief.value, photos.uDepth.value] = rooms(kind, anisotropy);
-		await hire({ files, side: SIDE, blocks: kind === 'blocks' }, arrive);
+		const side = Math.min(SIDE, carry.stone);
+		const { uPhoto, uRelief, uDepth } = photos;
+		[uPhoto.value, uRelief.value, uDepth.value] = rooms(kind, side, anisotropy);
+		await hire({ files, side, kind }, arrive);
 		for (const t of new Set([photos.uPhoto, photos.uRelief, photos.uDepth].map((u) => u.value)))
 			release(t);
 		renderer.domElement.addEventListener('webglcontextrestored', () => again(renderer, url), {

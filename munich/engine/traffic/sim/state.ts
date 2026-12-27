@@ -3,10 +3,13 @@
 
 /** Moving cars and bicycles at the busiest hour, buses among them, and trams. */
 export const CARS = 640;
-export const BUSES = 14;
+export const BUSES = 180;
+/** The most lines and directions of buses. */
+export const BUS_WAYS = 160;
 export const BIKES = 160;
 export const VEHICLES = CARS + BUSES + BIKES;
-export const TRAMS = 16;
+/** At most: the busiest hour of the timetable needs 46, and the last ones of the hour before. */
+export const TRAMS = 56;
 
 const NONE = -1;
 
@@ -14,6 +17,8 @@ export class State {
 	readonly block: ArrayBuffer;
 	/** Seconds since the start, in steps. */
 	readonly clock: Int32Array;
+	/** The hour of the timetable that trams follow. */
+	readonly hour: Int32Array;
 	// One entry per vehicle.
 	readonly s: Float32Array;
 	readonly v: Float32Array;
@@ -23,6 +28,8 @@ export class State {
 	/** Seconds of standing at a line, and seconds left at a bus stop. */
 	readonly wait: Float32Array;
 	readonly halt: Float32Array;
+	/** Seconds it has stood because of people on foot. */
+	readonly shy: Float32Array;
 	readonly path: Int32Array;
 	/** The link chosen at the end of this lane, and whether it is granted. */
 	readonly next: Int32Array;
@@ -35,6 +42,8 @@ export class State {
 	readonly past2: Int32Array;
 	/** Who drives in front on the same path. */
 	readonly ahead: Int32Array;
+	/** The step in which it came to a stand at the line as the first of its lane, or 0. */
+	readonly since: Int32Array;
 	/** Who left the last lane just before this one, perhaps for another way. */
 	readonly foe: Int32Array;
 	/** Turns taken so far; the next choice depends on it. */
@@ -52,12 +61,25 @@ export class State {
 	readonly tramV: Float32Array;
 	readonly tramA: Float32Array;
 	readonly tramHalt: Float32Array;
+	/** Seconds it has stood where there is no stop. */
+	readonly tramWait: Float32Array;
+	readonly tramShy: Float32Array;
 	readonly tramStop: Int32Array;
 	readonly tramRoute: Int32Array;
+	/** Its line and direction, -1 for none, and the step at which it is due to leave the first stop. */
+	readonly tramRun: Int32Array;
+	readonly tramZero: Int32Array;
+	/** What it goes on as at its end, and when that leaves. */
+	readonly tramThen: Int32Array;
+	readonly tramThenZero: Int32Array;
+	/** The last knot of its way that it may drive into. */
+	readonly tramGrant: Int32Array;
+	/** Buses that should have set out on each line and have not come to its start yet. */
+	readonly busOwed: Int32Array;
 
 	constructor(paths: number) {
-		const f = [VEHICLES * 6, paths, TRAMS * 4].reduce((n, k) => n + k, 0);
-		const i = [1, VEHICLES * 11, paths * 4, TRAMS * 2].reduce((n, k) => n + k, 0);
+		const f = [VEHICLES * 7, paths, TRAMS * 6].reduce((n, k) => n + k, 0);
+		const i = [2, VEHICLES * 12, paths * 4, TRAMS * 7, BUS_WAYS].reduce((n, k) => n + k, 0);
 		this.block = new ArrayBuffer((f + i) * 4);
 		let at = 0;
 		const floats = (n: number) => {
@@ -76,15 +98,20 @@ export class State {
 		this.run = floats(VEHICLES);
 		this.wait = floats(VEHICLES);
 		this.halt = floats(VEHICLES);
+		this.shy = floats(VEHICLES);
 		this.stored = floats(paths);
 		this.tramS = floats(TRAMS);
 		this.tramV = floats(TRAMS);
 		this.tramA = floats(TRAMS);
 		this.tramHalt = floats(TRAMS);
+		this.tramWait = floats(TRAMS);
+		this.tramShy = floats(TRAMS);
 		this.clock = ints(1);
+		this.hour = ints(1);
 		this.path = ints(VEHICLES, NONE);
 		this.next = ints(VEHICLES, NONE);
 		this.granted = ints(VEHICLES);
+		this.since = ints(VEHICLES);
 		this.held = ints(VEHICLES, NONE);
 		this.older = ints(VEHICLES, NONE);
 		this.past = ints(VEHICLES, NONE);
@@ -99,6 +126,12 @@ export class State {
 		this.busy = ints(paths);
 		this.tramStop = ints(TRAMS);
 		this.tramRoute = ints(TRAMS, NONE);
+		this.tramRun = ints(TRAMS, NONE);
+		this.tramZero = ints(TRAMS);
+		this.tramThen = ints(TRAMS, NONE);
+		this.tramThenZero = ints(TRAMS);
+		this.tramGrant = ints(TRAMS, NONE);
+		this.busOwed = ints(BUS_WAYS);
 	}
 
 	keep(): ArrayBuffer {

@@ -1,18 +1,18 @@
 // Who disturbs whom on the water. Boats and walkers are gathered here for the birds to keep clear
 // of; the nearest swimming birds take wakes in return, so the lake shows where they went.
 import type { Frame } from '../../part';
-import { takeWake, type Wake, wakes } from '../shore/wakes';
+import { everyWake, takeWake, type Wake } from '../shore/wakes';
 import type { Bird } from './flocks';
 import { COMERS, type Comer, newComers } from './ways/shy';
 import type { Here } from './ways/track';
 
 /** Wakes birds take at once. The water draws twelve, and boats need theirs. */
 const OURS = 6;
-/** A wake this wide is a boat's. */
-const BOAT = 0.6;
+/** A wake this wide is a boat's, and so many may be out: the hire's, the guests' and one's own. */
+const [BOAT, BOATS] = [0.6, 40];
 
 export class Stir {
-	readonly comers: Comer[] = newComers();
+	readonly comers: Comer[] = newComers(BOATS + COMERS);
 	/** Others may put themselves here: whoever walks, rows or runs at the lake. */
 	readonly guests: Comer[] = newComers();
 	/** The nearest people of the shore. */
@@ -20,27 +20,26 @@ export class Stir {
 	private readonly wakes: Wake[] = Array.from({ length: OURS }, () => takeWake(0.18));
 	private readonly far = new Float32Array(OURS);
 
-	/** Boats by their wakes, guests by what they wrote, and the viewer on foot. */
+	/** All boats by their wakes, for a bird far from the viewer gives way too; guests by what they
+	 * wrote, and the viewer on foot. */
 	gather({ camera, above, dt }: Frame): void {
 		let n = 0;
 		const add = (x: number, z: number, reach: number, speed: number) => {
-			if (n >= COMERS || reach <= 0) return;
+			if (n >= this.comers.length || reach <= 0) return;
 			const c = this.comers[n++]!;
 			c.x = x;
 			c.z = z;
 			c.reach = reach;
 			c.speed = speed;
 		};
-		const wide = wakes.uWakeWide.value;
-		for (let i = 0; i < wide.length; i++) {
-			const w = wakes.uWake.value[i]!;
-			if (wide[i]! > BOAT) add(w.x, w.y, 1.6 + wide[i]!, Math.hypot(w.z, w.w));
-		}
+		everyWake(({ x, z, wide, speed }) => {
+			if (wide > BOAT) add(x, z, 1.6 + wide, speed);
+		});
 		for (const g of this.guests) add(g.x, g.z, g.reach, g.speed);
 		for (const g of this.folk) add(g.x, g.z, g.reach, g.speed);
 		// Whoever looks from eye level stands there; a film's camera that only visits does not.
 		if (above < 2.6 && dt > 0) add(camera.position.x, camera.position.z, 2.1, 0.6);
-		for (; n < COMERS; n++) this.comers[n]!.reach = 0;
+		for (; n < this.comers.length; n++) this.comers[n]!.reach = 0;
 		this.far.fill(Infinity);
 		for (const w of this.wakes) w.off = true;
 	}

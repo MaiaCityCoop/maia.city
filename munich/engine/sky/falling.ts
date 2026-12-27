@@ -14,6 +14,8 @@ import {
 	type WebGLRenderer
 } from 'three';
 import type { Frame } from '../part';
+import { DRY, dry } from '../yards/gate/dry';
+import { ROOFED, roofs } from './roofs';
 import { sky, view } from './uniforms';
 
 const DROPS = 15000;
@@ -32,6 +34,8 @@ uniform float uSnowing, uClock;
 uniform vec2 uScreen;
 varying vec2 vSide;
 varying float vShow, vAway;
+${DRY}
+${ROOFED}
 void main() {
 	bool near = seed.w < 0.3, half_ = seed.w < 0.64;
 	float box = near ? ${NEAR}.0 : half_ ? ${HALF}.0 : ${WIDE}.0;
@@ -63,6 +67,10 @@ void main() {
 	}
 	off += across * position.x * wide + along * position.y * tall;
 	vShow *= smoothstep(uSnowing > 0.5 ? 0.35 : 0.7, uSnowing > 0.5 ? 1.4 : 2.6, away) * (1.0 - smoothstep(box * 0.36, box * 0.5, away));
+	// None in a gateway, where a house stands over the eye.
+	vShow *= outOfDoors(uEye + off);
+	// None in a tram or a bus whose room is drawn.
+	if (vShow > 0.0) vShow *= outOfCars(uEye + off);
 	vSide = position.xy;
 	vAway = away;
 	gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * off, 1.0);
@@ -96,6 +104,8 @@ export class Falling {
 		uniforms: {
 			...sky,
 			...view,
+			...dry,
+			...roofs,
 			uDepth: { value: null as Texture | null },
 			uFall: { value: new Vector3(0, -1, 0) },
 			uNearAt: { value: new Vector3() },

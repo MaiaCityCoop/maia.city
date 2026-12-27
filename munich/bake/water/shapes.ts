@@ -8,7 +8,7 @@ import { PIPED } from './profile';
 
 /** What is baked: whole 64 m tiles, a little more than the city's own map in the north, where the
  * Kleinhesseloher See runs over its edge. */
-export const FRAME = { minX: -1472, minZ: -2944, cols: 4224, rows: 5376 } as const;
+export const FRAME = { minX: -1472, minZ: -2944, cols: 4224, rows: 6336 } as const;
 export const inFrame = ([x, z]: Pt, pad = 0): boolean =>
 	x >= FRAME.minX - pad &&
 	z >= FRAME.minZ - pad &&

@@ -1,7 +1,6 @@
 // Walls with their rows of windows and the roofs over them, for houses told as rectangles. The
 // corners come from the map; heights are the map's too where it has them, windows are by eye.
-import { ShapeUtils, Vector2 } from 'three';
-import type { Clay, V2, V3 } from '../../landmarks/kit/clay';
+import type { Clay, V2 } from '../../landmarks/kit/clay';
 import { row } from '../../landmarks/kit/classic';
 import { type Glazing, type Opening, surround, wall } from '../../landmarks/kit/openings';
 import {
@@ -16,6 +15,8 @@ import {
 	rectangle
 } from '../../landmarks/kit/shapes';
 import { dim, type Skin, skin } from '../../landmarks/kit/skins';
+
+export { lid } from '../../landmarks/kit/shapes';
 
 /** Left, back, right, front: x0 < x1 and z0 < z1 in the house's own frame. */
 export type Rect = readonly [x0: number, z0: number, x1: number, z1: number];
@@ -84,8 +85,14 @@ export function house(c: Clay, rect: Rect, foot: number, top: number, face: Face
 	moulding(c, ring, top - 0.7, cornice(0.45, 0.7), trim);
 	if (roof) pitched(c, rect, top, roof, face.stone);
 	else {
-		cap(c, ring, top - 0.05, FLAT_ROOF);
-		moulding(c, ring, top - 0.05, ledge(0.12, 0.35), trim);
+		// The low wall has a crown and an inner side too; the skyline sees the roof at its crown.
+		const inside: V2[] = [
+			[-0.25, 0.35],
+			[-0.25, 0]
+		];
+		const low = [...ledge(0.12, 0.35), ...(c.detail ? inside : [])];
+		cap(c, ring, top + (c.detail ? -0.05 : 0.3), FLAT_ROOF);
+		moulding(c, ring, top - 0.05, low, trim);
 	}
 }
 
@@ -114,13 +121,4 @@ export function steps(c: Clay, ring: readonly V2[], top: number, n: number, ston
 			],
 			dim(stone, 1 - (i % 2) * 0.04)
 		);
-}
-
-/** Closes a ring of any shape from above, notches and all. */
-export function lid(c: Clay, ring: readonly V2[], y: number, skin: Skin): void {
-	const flat = ring.map(([x, z]) => new Vector2(x, -z));
-	const turned = ShapeUtils.isClockWise(flat);
-	const points = (turned ? [...ring].reverse() : ring).map(([x, z]): V3 => [x, y, z]);
-	const cuts = ShapeUtils.triangulateShape(turned ? flat.reverse() : flat, []);
-	c.flat(points, skin, {}, cuts);
 }

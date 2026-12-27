@@ -3,16 +3,21 @@ import { Group } from 'three';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
 import type { Season } from '../../film/types';
+import { Moulds } from '../mould';
 import type { Frame, Part } from '../part';
+import type { Indoors } from '../move/space';
 import type { Build } from '../parts';
+import { yardTrees } from '../yards/court/trees';
 import { Bedding } from './bedding';
+import { crownsOf, overhead } from './crowns';
 import { grow } from './grow';
+import { hedgeMoulds } from './hedges';
 import { drawLeaves } from './leaves';
 import { Litter } from './litter';
 import { buildModel, dress, type Model } from './model';
 import { Pictures } from './pictures';
 import { plants } from './shade';
-import { chance, HABIT, SPECIES } from './species';
+import { chance, HABIT, SHAPE, SPECIES } from './species';
 import { attributesOf, Stand, type Standing } from './stand';
 
 /** Every model of every species; `first` is where a species' models begin. */
@@ -22,7 +27,7 @@ export function growAll(): { models: Model[]; first: number[] } {
 	for (const [i, species] of SPECIES.entries()) {
 		first.push(models.length);
 		for (let k = 0; k < HABIT[species].models; k++)
-			models.push(buildModel(species, grow(HABIT[species], i * 7 + k + 1)));
+			models.push(buildModel(species, grow(HABIT[species], i * 7 + k + 1, SHAPE[species])));
 	}
 	return { models, first };
 }
@@ -52,14 +57,22 @@ export function standing(arrays: Arrays, height: HeightAt, first: number[]): Sta
 	return out;
 }
 
-export const buildPlants: Build = ({ baked, height, renderer }): Part => {
+export const buildPlants: Build = ({
+	baked,
+	height,
+	renderer,
+	walls
+}): Part & { indoors: Indoors } => {
 	plants.uLeaves.value = drawLeaves(Math.min(renderer.capabilities.getMaxAnisotropy(), 4));
 	const { models, first } = growAll();
 	const attributes = models.map(attributesOf);
-	const trees = standing(baked.props.arrays, height, first);
+	const trees = standing(baked.props.arrays, height, first).concat(
+		yardTrees(baked.buildings.arrays, height, first)
+	);
 	const stand = new Stand(trees, models, attributes);
 	const litter = new Litter(trees, models, stand.cells, height);
 	const bedding = new Bedding(baked.props.arrays, height);
+	const hedges = new Moulds(hedgeMoulds(baked.props.arrays, height, walls), height);
 	const pictures = new Pictures(renderer, models, attributes);
 	const object = new Group();
 	object.name = 'trees';
@@ -81,9 +94,14 @@ export const buildPlants: Build = ({ baked, height, renderer }): Part => {
 	return {
 		layer: 'trees',
 		object,
+		indoors: {
+			...overhead(() => crownsOf(trees, (i) => models[i]?.species)),
+			solids: hedges.indoors.solids
+		},
 		update(frame: Frame) {
 			if (worn !== frame.air.season) wear(frame.air.season);
 			for (const part of growing) part.update(frame);
+			hedges.near(frame);
 		},
 		dispose() {
 			for (const part of growing) part.dispose();

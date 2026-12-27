@@ -11,7 +11,7 @@ export const LIME = skin('ashlar', 0xaba18d);
 export const SMOOTH = skin('plain', 0xb0a691);
 export const TRACERY = skin('carved', 0xb0a691);
 export const RED = skin('brick', 0x9b5a47);
-export const ROOF = skin('tiles', 0x87533f);
+export const ROOF = skin('tiles', 0x7f5642);
 const FLOWERS = skin('flowers', 0xa8272b);
 const SHOP = { ...PANES, tint: [0.95, 0.72, 0.42] as const };
 

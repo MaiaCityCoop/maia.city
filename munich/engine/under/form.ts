@@ -10,8 +10,9 @@ export type Stuff = {
 	colour: P3;
 	rough: number;
 	metal?: number;
-	/** What shines: 1 lamp, 2 headlight, 3 tail light, 4 a display with a picture from the sheet. */
-	glow?: 0 | 1 | 2 | 3 | 4;
+	/** What shines: 1 lamp, 2 headlight, 3 tail light, 4 a display with a picture from the sheet,
+	 * 6 does not shine but is a printed plan of the train's line; 5 is the hacker trains' own. */
+	glow?: 0 | 1 | 2 | 3 | 4 | 6;
 	/** 1 inside a carriage, where its own lamps are and the tunnel's do not reach. */
 	inside?: 0 | 1;
 	/** Kind of grain the surface has: 0 none, 1 concrete, 2 ballast slab, 3 flecked rubber floor, 4 woven cloth. */
@@ -97,9 +98,20 @@ export class Form {
 
 	/** A round bar along some points. */
 	bar(points: P3[], r: number, sides = 6): this {
+		const ways = points.map((_, i) =>
+			unit(sub(points[Math.min(i + 1, points.length - 1)]!, points[Math.max(i - 1, 0)]!))
+		);
+		// One direction for the whole bar that it never follows, or it would twist where that changes.
+		const axes: P3[] = [
+			[0, 1, 0],
+			[1, 0, 0],
+			[0, 0, 1]
+		];
+		const along = axes.map((_, k) => Math.max(...ways.map((d) => Math.abs(d[[1, 0, 2][k]!]!))));
+		const away = axes[along.indexOf(Math.min(...along))]!;
 		const rows = points.map((m, i) => {
-			const d = unit(sub(points[Math.min(i + 1, points.length - 1)]!, points[Math.max(i - 1, 0)]!));
-			const side = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
+			const d = ways[i]!;
+			const side = unit(cross(d, away));
 			const up = cross(side, d);
 			return Array.from({ length: sides + 1 }, (_, k): P3 => {
 				const t = (k / sides) * Math.PI * 2;

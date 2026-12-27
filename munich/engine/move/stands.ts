@@ -5,7 +5,7 @@ import type { Baked } from '../parts';
 import { outward, type Pose } from './ride';
 import type { Space } from './space';
 import { MAKES, type MakeName } from './makes';
-import type { Stand } from './yard';
+import { propOf, type Stand } from './yard';
 import { chance } from '../traffic/sim/kinds';
 
 /** Metres between two bicycles in a rack, and beyond the last one to a motorcycle. */
@@ -28,9 +28,8 @@ function fits(kind: MakeName, p: Pose, space: Space): boolean {
 
 function stand(kind: MakeName, x: number, z: number, turn: number, space: Space): Stand {
 	const [fx, fz] = [Math.sin(turn), -Math.cos(turn)];
-	const leans = kind === 'motorcycle' ? 0.17 : kind === 'bus' ? 0 : 0.09;
 	const y = space.height(x, z);
-	return { kind, x, y, z, fx, fy: 0, fz, steer: kind === 'bus' ? 0 : 0.35, lean: leans };
+	return { kind, x, y, z, fx, fy: 0, fz, steer: kind === 'bus' ? 0 : 0.35, lean: propOf(kind) };
 }
 
 /** Squares where buses turn round and wait; the exact spot is found beside the carriageway. */

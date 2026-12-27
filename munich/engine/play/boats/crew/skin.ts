@@ -53,9 +53,16 @@ export const PLACE = /* glsl */ `
 		// Hands stay as they are, or they no longer close around the oar.
 		rest.x += sign(rest.x) * ${JOINT.upperR[0]} * (build.girth * (1.0 + build.shoulders) - 1.0);
 	else if (first > 2 && first < 9) fitArm(build, rest);
-	else if (first > 8) rest.xz *= build.girth;
+	else if (first > 8) fitLeg(build, rest);
 	if (first == 2 || second == 2)
+	{
+		// Everybody aboard has a face of their own, as on the street.
+		if (rest.y > 1.3) {
+			ownFace(more.x, b.x, blinkOf(more.x, uTime), 0.0, rest, way);
+			carriedHead(build.girth, more.x, rest);
+		}
 		rest = mix(rest, NECK + (rest - NECK) * more.w, smoothstep(1.46, 1.53, rest.y));
+	}
 	mat3x4 held = boneOf(id, first);
 	float bent = 0.0;
 	if (b.z > 0.004) {
@@ -80,9 +87,25 @@ export const PAINTED = /* glsl */ `
 	// of hair says how near its hem is, so that stays.
 	bool hairy = vPaint > 0.9 && vPaint < 1.9;
 	if (!hairy) vShade *= mix(1.0, smoothstep(-0.25, 0.45, inBoat.y) * 0.65 + 0.35, more.y);
-	vUnder = colourOf(id, vPaint < 1.0 ? 1 : vPaint < 2.0 ? 0 : 5);
+	vUnder = colourOf(id, vPaint < 1.0 ? 1 : vPaint < 2.0 || (vPaint > 12.5 && vPaint < 13.5) ? 0 : 5);
 	int code = int(fract(b.x) * ${MARKS}.0 + 0.5);
 	vCode = code;
-	vLock = vec4(float((code / 2) % 2), float((code / 4) % 16) / 15.0, float((code / 64) % 64), float(code % 2));
+	vLock = lockOf(vPaint, code);
 	vLimb = vec3(first > 2 && first < 9 ? 1.0 : first > 8 && first < 15 ? 2.0 : 0.0, bent, more.z > 0.0 ? 1.0 : 0.0);
+`;
+/** Added to the paint of engine/people, because the rower's own arms are half a metre from the eye:
+ * brown from days on the water, creases over the fingers, veins, fine hair on the forearm. */
+export const ARMS = /* glsl */ `
+	if (vPaint < 0.9 && vLimb.x > 0.5 && vLimb.x < 1.5) {
+		float armNear = 1.0 - smoothstep(0.001, 0.004, personPx);
+		float hand = smoothstep(0.9, 0.85, vRest.y);
+		diffuseColor.rgb *= mix(vec3(0.84, 0.74, 0.66), vec3(0.86, 0.7, 0.63), hand);
+		float crease = smoothstep(0.7, 0.95, cityNoise(vec2(vRest.z * 31.0, vRest.y * 350.0 + vRest.x * 190.0)));
+		float vein = 1.0 - smoothstep(0.02, 0.1, abs(cityNoise(vec2(vRest.z * 44.0 + vRest.y * 7.0, vRest.y * 11.0)) - 0.5));
+		float down = cityNoise(vec2(vRest.z * 620.0 + vRest.y * 90.0, vRest.y * 70.0 + vRest.x * 300.0));
+		float blotch = cityNoise(vRest.yz * 47.0 + vRest.xx * 31.0) - 0.5;
+		diffuseColor.rgb *= 1.0 - armNear * (0.22 * hand * crease + 0.07 * vein + 0.16 * (1.0 - hand) * smoothstep(0.62, 0.9, down));
+		diffuseColor.rgb *= vec3(1.0) + blotch * vec3(0.08, 0.2, 0.2);
+		standsOut += armNear * (0.0005 * vein - 0.0006 * hand * crease);
+	}
 `;

@@ -48,7 +48,7 @@ float leafDepth(float sun, float eye) {
 /** The gloss of their wax, spread over all the ways they stand. */
 float leafGloss(float cosine) {
 	float half_ = sqrt(max(0.5 + 0.5 * cosine, 0.0));
-	return (0.034 + 0.966 * pow(1.0 - half_, 5.0)) / 8.0;
+	return (0.034 + 0.966 * pow(max(1.0 - half_, 0.0), 5.0)) / 8.0;
 }
 vec3 underSky(vec3 leaf, vec3 through) {
 	vec3 root = sqrt(1.0 - min(leaf + through, vec3(0.99)));

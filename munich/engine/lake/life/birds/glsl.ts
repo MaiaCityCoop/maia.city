@@ -1,25 +1,16 @@
 // The shaders of a bird: its corners follow the bones, its feathers are read from a picture that
 // also knows how high each one lies, so the light catches their edges.
-import { CORNERS } from '../../../people/library';
-import { STUFF, TEXELS } from './maker';
+import { STUFF } from './maker';
 import { BONES } from './skeleton';
-
-const WIDTH = CORNERS * TEXELS * 7;
+import { READ_BIRD } from './table';
 
 export const BIRD_HEAD = /* glsl */ `
-uniform highp sampler2D uBirds;
+${READ_BIRD}
 uniform highp sampler2D uBones;
 varying vec3 vPlume;
 varying vec4 vStuff;
 varying float vShade;
 varying vec2 vOwn;
-vec3 unpackNormal(float packedNormal) {
-	int n = int(packedNormal);
-	vec2 f = vec2(float(n % 2048), float(n / 2048)) / 2047.0 * 2.0 - 1.0;
-	vec3 v = vec3(f.x, 1.0 - abs(f.x) - abs(f.y), f.y);
-	if (v.y < 0.0) v.xz = (1.0 - abs(v.zx)) * vec2(v.x < 0.0 ? -1.0 : 1.0, v.z < 0.0 ? -1.0 : 1.0);
-	return normalize(v);
-}
 mat4 birdBone(int bird, int bone) {
 	int x = bone * 3;
 	return transpose(mat4(texelFetch(uBones, ivec2(x, bird), 0), texelFetch(uBones, ivec2(x + 1, bird), 0),
@@ -28,21 +19,15 @@ mat4 birdBone(int bird, int bone) {
 `;
 
 export const BIRD_BODY = /* glsl */ `
-	int texel = cornerNow() * ${TEXELS};
-	ivec2 birdAt = ivec2(texel % ${WIDTH}, texel / ${WIDTH});
-	vec4 a = texelFetch(uBirds, birdAt, 0);
-	vec4 b = texelFetch(uBirds, birdAt + ivec2(1, 0), 0);
-	vec4 c = texelFetch(uBirds, birdAt + ivec2(2, 0), 0);
+	Corner c = birdCorner(cornerNow());
 	int bird = int(aWhat.x);
-	int bones = int(c.x);
-	mat4 m = birdBone(bird, bones % 32);
-	if (c.y > 0.004) m = m * (1.0 - c.y) + birdBone(bird, bones / 32) * c.y;
-	placeNow = (m * vec4(a.xyz, 1.0)).xyz;
-	normalNow = normalize(mat3(m) * unpackNormal(a.w));
-	vPlume = b.xyz;
-	int tint = int(c.z);
-	vStuff = vec4(pow(vec3(float(tint / 65536), float((tint / 256) % 256), float(tint % 256)) / 255.0, vec3(2.2)), b.w);
-	vShade = c.w;
+	mat4 m = birdBone(bird, c.bone);
+	if (c.share > 0.004) m = m * (1.0 - c.share) + birdBone(bird, c.other) * c.share;
+	placeNow = (m * vec4(c.place, 1.0)).xyz;
+	normalNow = normalize(mat3(m) * c.normal);
+	vPlume = c.plume;
+	vStuff = vec4(c.tint, c.stuff);
+	vShade = c.shade;
 	// How far its lids are shut, and whether it is still a chick.
 	vOwn = texelFetch(uBones, ivec2(${BONES * 3}, bird), 0).xy;
 `;
@@ -72,7 +57,7 @@ export const FEATHER_COLOUR = /* glsl */ `
 		plume *= read.rgb * read.rgb;
 		gHigh = read.a;
 		// Down at the edge of a body scatters the light behind it: a bird has no hard outline.
-		float rim = pow(1.0 - facingEye, 3.0);
+		float rim = pow(max(1.0 - facingEye, 0.0), 3.0);
 		plume *= 1.0 + 0.5 * rim;
 		if (gStuff == ${STUFF.sheen}) {
 			// Head of a drake: green, violet where one looks along it, and shining only in the sun.
@@ -127,7 +112,9 @@ export const BIRD_NORMAL = /* glsl */ `
 		float area = dot(sx, r1);
 		vec3 bend = sign(area) * (d.x * r1 + d.y * r2);
 		vec3 bent = abs(area) * normal + bend;
-		// Where a pixel covers many feathers their edges cancel out.
-		normal = normalize(mix(normal, normalize(bent), smoothstep(0.006, 0.0015, length(sx) + length(sy))));
+		// Where a pixel covers many feathers their edges cancel out. A corner seen edge-on has no
+		// slope at all: asked for its direction it would answer with a spark or a black dot.
+		float close = smoothstep(0.006, 0.0015, length(sx) + length(sy));
+		if (close > 0.0 && dot(bent, bent) > 1e-20) normal = normalize(mix(normal, normalize(bent), close));
 	}
 `;

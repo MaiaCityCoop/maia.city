@@ -18,6 +18,8 @@ import {
 } from 'three';
 import type { Frame } from '../part';
 import { type Cast, Caster, type Casting } from './casting';
+import { shown } from './heights';
+import { CASCADES } from './cascades';
 import { Plan } from './plan';
 import { exact, paint, picture, step } from './quad';
 import type { Level } from './quality';
@@ -25,6 +27,7 @@ import { COARSE, sunlight } from './sunlight';
 
 /** Parts too small to throw a shadow a far map could hold. */
 const SMALL: readonly string[][] = [[], [], ['people'], ['people', 'traffic']];
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const nearestOf = () =>
 	step(
 		/* glsl */ `
@@ -77,7 +80,12 @@ export class SunShadows {
 		if (light.intensity <= 0) return;
 		// A sun just under the horizon still reaches the highest walls, and nothing else.
 		towards.y = Math.max(towards.y, 0.012);
-		plan.update(frame.camera, frame.above, frame.dt, towards, level.tile);
+		// A part that comes or goes, and trees in the dress of another season, change every map.
+		const change = shown(this.scene) * 4 + SEASONS.indexOf(frame.air.season);
+		plan.maps = level.maps;
+		// A map that is not drawn holds no place at all.
+		for (let i = level.maps; i < CASCADES; i++) sunlight.uCascade.value[i]!.multiplyScalar(0);
+		plan.update(frame.camera, frame.above, frame.dt, towards, level.tile, change);
 		const { left, up, dir } = plan.sun;
 		sunlight.uSunFrame.value.set(
 			...[left.x, left.y, left.z],

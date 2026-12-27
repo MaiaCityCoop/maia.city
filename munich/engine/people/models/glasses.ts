@@ -5,7 +5,7 @@ import { Shape, unit, type V3 } from './shape';
 
 export function glasses(dark: boolean, fine: Fine): Shape {
 	const s = new Shape();
-	const rim = fine === 'closest' ? 14 : fine ? 9 : 6;
+	const rim = fine === 'closest' ? 12 : fine ? 8 : 6;
 	const [wide, high] = dark ? [0.0265, 0.0205] : [0.0225, 0.0165];
 	for (const side of [1, -1]) {
 		const lens = Array.from({ length: rim }, (_, i): V3 => {
@@ -26,12 +26,14 @@ export function glasses(dark: boolean, fine: Fine): Shape {
 			for (const c of s.corners) c.n = unit([c.p[0] * 4, (c.p[1] - 1.65) * 3, -1]);
 		}
 		s.with(PAINT.black, [B.head, 0, 0]);
-		if (fine) s.tube([...lens, lens[0]!], dark ? 0.0016 : 0.0011, 4, false);
+		// Further off a rim must be thicker than it is, or it is finer than the picture.
+		const thick = fine === 'closest' ? 0.0011 : 0.0019;
+		if (fine) s.tube([...lens, lens[0]!], dark ? 0.0016 : thick, fine === 'closest' ? 4 : 3, false);
 		s.tube(
 			[
 				[side * 0.056, 1.66, -0.0925],
-				[side * 0.0735, 1.661, -0.06],
-				[side * 0.0795, 1.656, 0.004]
+				[side * 0.0695, 1.661, -0.083],
+				[side * 0.0755, 1.657, 0.004]
 			],
 			0.0014,
 			3,

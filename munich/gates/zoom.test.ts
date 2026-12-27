@@ -1,7 +1,7 @@
 // The one zoom: from the skyline to the street without a jump, without a wall in the face.
 import { expect, test } from 'bun:test';
 import { Walls } from '../city/outlines';
-import { EYE, move, place, settle, WALK, type View } from '../engine/zoom';
+import { EYE, move, pinched, place, settle, WALK, type View } from '../engine/zoom';
 import { ground, outlines } from './read';
 
 const height = ground();
@@ -24,6 +24,14 @@ test('the zoom never jumps: a small turn of the wheel is a small move', () => {
 		const away = Math.hypot(a.eye[0], a.eye[1] - height(0, 0), a.eye[2]);
 		expect(step).toBeLessThan(0.05 + away * 0.03);
 	}
+});
+
+test('the zoom goes back the way it came', () => {
+	let zoom = 0.2;
+	for (let i = 0; i < 100; i++) zoom = pinched(zoom, 0.985);
+	expect(zoom).toBeGreaterThan(0.6);
+	for (let i = 0; i < 100; i++) zoom = pinched(zoom, 1 / 0.985);
+	expect(zoom).toBeCloseTo(0.2, 1);
 });
 
 test('over a hundred places the camera is never inside a building', () => {

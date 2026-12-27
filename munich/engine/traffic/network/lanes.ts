@@ -2,6 +2,7 @@
 // a bicycle keeps to the edge of a wide street and shares the lane of a narrow one.
 import type { Pt } from '../../../city/geo';
 import { aside, cut, dist, lengthOf, pointAt, reversed, swing, turn } from './line';
+import { Bends, curls, tightest } from './bends';
 import type { Edge, Graph, Junction } from './graph';
 import { along, Near } from './near';
 import { inRegion } from './streets';
@@ -29,10 +30,13 @@ export type Link = Lane & { a: number; b: number; bend: number; junction: number
 
 type Slot = { off: number; use: number; slot: number };
 
-type Road = Pick<Edge, 'width' | 'oneway' | 'rank'>;
+type Road = Pick<Edge, 'width' | 'oneway' | 'rank' | 'contra'>;
+/** Metres of a one-way street that belong to buses that come the other way. */
+const CONTRA = 3.1;
 
 /** Where cars are parked in side streets: metres from the middle, right of the way it is drawn. */
-export function parking({ width, oneway, rank }: Road): number[] {
+export function parking({ width, oneway, rank, contra }: Road): number[] {
+	if (contra) return [];
 	const side = width / 2 - 1.02;
 	if (rank > 2) return oneway && width >= 5.8 && width < 8 ? [side] : [];
 	if (oneway) return width >= 5.8 && width < 8 ? [side] : [];
@@ -44,11 +48,14 @@ function layout(road: Road, back = false): Slot[] {
 	const { width, oneway } = road;
 	const half = width / 2;
 	if (oneway) {
+		if (road.contra && width < 9.6)
+			return [{ off: Math.max(half - 1.5, 0.2), use: CAR | BIKE, slot: 0 }];
 		if (width < 8) return [{ off: width >= 5.8 ? -(half - 2.25) : 0, use: CAR | BIKE, slot: 0 }];
-		const room = width - 1.9;
-		const n = Math.min(Math.round(room / 3.3), 3);
+		const free = road.contra ? CONTRA : 0;
+		const room = width - 1.9 - free;
+		const n = Math.max(Math.min(Math.round(room / 3.3), 3), 1);
 		const cars = Array.from({ length: n }, (_, i) => ({
-			off: -half + 0.2 + (room / n) * (n - i - 0.5),
+			off: -half + 0.2 + free + (room / n) * (n - i - 0.5),
 			use: CAR,
 			slot: i
 		}));
@@ -168,8 +175,14 @@ const sensible = (a: Lane, b: Lane, bend: number) => {
 	return d > 1.5 && d < 75 && !(Math.abs(bend) > 1.9 && d < 7);
 };
 
+/** Radians that a turn may lead astray: once round a small square is still one. */
+const CURL = 1.4;
+
 function linksOf(graph: Graph, lanes: Lane[], unfit: Unfit): Link[] {
 	const links: Link[] = [];
+	const bends = new Bends(graph);
+	// Where the direct way is shut, nobody turns by driving a loop the other way round first.
+	const wrong: Unfit = (line) => unfit(line) || curls(line) > CURL;
 	const at = <K extends 'from' | 'to'>(j: Junction, k: K) => lanes.filter((l) => l[k] === j.id);
 	const push = (a: Lane, b: Lane, bend: number, junction: number, line: Pt[], hidden = false) =>
 		links.push({
@@ -188,8 +201,8 @@ function linksOf(graph: Graph, lanes: Lane[], unfit: Unfit): Link[] {
 		for (const [a, b, bend] of pairs(at(j, 'to'), at(j, 'from')))
 			if (sensible(a, b, bend)) {
 				const [p, q] = [end(a), start(b)];
-				const line = swing(p.p, p.dir, q.p, q.dir);
-				if (!unfit(line)) push(a, b, bend, j.id, line);
+				const line = bends.across(a, b, swing(p.p, p.dir, q.p, q.dir), wrong);
+				if (!wrong(line)) push(a, b, bend, j.id, line);
 			}
 	const loose = links.filter((l) => {
 		if (!(l.use & CAR) || tightest(l.line) > 3.6) return true;
@@ -201,17 +214,6 @@ function linksOf(graph: Graph, lanes: Lane[], unfit: Unfit): Link[] {
 	links.splice(0, links.length, ...loose);
 	tunnels(lanes, links, push);
 	return links;
-}
-
-/** The smallest circle on a way, in metres: no car can turn on less than about four. */
-function tightest(line: Pt[]): number {
-	const total = lengthOf(line);
-	let least = 99;
-	for (let s = 0; s + 2 < total; s++) {
-		const by = Math.abs(turn(pointAt(line, s).dir, pointAt(line, s + 2).dir));
-		least = Math.min(least, 2 / Math.max(by, 0.01));
-	}
-	return least;
 }
 
 /** The Altstadtring runs under the Hofgarten: where a wide street stops, it goes on out of sight. */
@@ -243,6 +245,12 @@ function tunnels(
 }
 
 export type Net = { lanes: Lane[]; links: Link[]; graph: Graph };
+
+/** A net in which nobody drives: parked cars only have to know where the lanes would be. */
+export function quietNet(graph: Graph, unfit: Unfit): Net {
+	const lanes = lanesOf(graph, unfit);
+	return { lanes, links: linksOf(graph, lanes, unfit), graph };
+}
 
 /**
  * Lanes and links with every dead end taken out, so a vehicle always has somewhere to go. Where the

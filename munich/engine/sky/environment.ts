@@ -10,6 +10,7 @@ import {
 	ShaderMaterial,
 	Vector2,
 	Vector3,
+	Vector4,
 	EquirectangularReflectionMapping,
 	type WebGLRenderer,
 	WebGLRenderTarget
@@ -19,16 +20,15 @@ import type { Air } from '../part';
 import { EVENS, type Light, lampsOut } from './light';
 import { MARCH_GLSL } from './march.glsl';
 import { FULL } from './skymap';
+import { LAMPS } from './walls';
 import { cloud, sky } from './uniforms';
 
 const WIDE = 512;
-/** How much stronger lamplight between the houses is than this picture knows. */
-const LAMPS = 3.5;
 
 const DRAW = /* glsl */ `
 varying vec2 vUv;
 uniform vec3 uLand;
-uniform float uWhite, uNightly;
+uniform float uWhite;
 uniform bool uCloudy;
 ${MARCH_GLSL}
 void main() {
@@ -41,7 +41,10 @@ void main() {
 	if (uCloudy && dir.y > 0.0) {
 		float way;
 		vec4 clouds = cloudsAlong(eye, dir, 60000.0, 0.5, 48, way);
-		light = light * clouds.a + clouds.rgb;
+		// A closed cover sheds the light that light.ts gives it, more from above than from the side.
+		vec3 cover = uGrey * (1.0 - clouds.a) * (0.72 + 0.6 * dir.y);
+		// In fair weather clouds are drawn a little brighter than what they send into the streets.
+		light = light * clouds.a + mix(clouds.rgb * 0.8, cover, 0.85 * uLid);
 	}
 	// The eye sets its white between sun and sky, for this light as for the sun's (light.ts).
 	light = mix(light, vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), ${EVENS});
@@ -73,6 +76,9 @@ export class Environment {
 			uDrift: { value: new Vector2() },
 			uFlash: { value: sky.uFlash.value.clone() },
 			uLaneHigh: { value: 0 },
+			uHeld: { value: 0.4 },
+			// The glow of the veils round the sun is part of the sun's own light.
+			uVeils: { value: new Vector4() },
 			uEye: { value: new Vector3() },
 			uCloudy: { value: false }
 		},

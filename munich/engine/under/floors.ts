@@ -5,6 +5,7 @@ import type { Pt } from '../../city/geo';
 import type { Indoors } from '../move/space';
 import type { Ways } from './data';
 import type { Area, Flight, Plan } from './plan';
+import { solidsOf } from './rims';
 
 /** From the eye to a hand's breadth over the floor, and how far a body stays from a wall. */
 const CLEAR = 2.35;
@@ -48,8 +49,12 @@ export class Floors implements Indoors {
 	private readonly levels: Level[];
 	private readonly stairs: Stair[] = [];
 	private readonly boxes: Box[] = [];
+	private readonly rims;
 
 	constructor(private readonly ways: Ways) {
+		// In a house the map draws, its owner decides how the stairs look.
+		const open = ways.plans.flatMap((p) => p.entrances.filter((e) => !e.indoors));
+		this.rims = solidsOf(open);
 		this.levels = ways.floors.map(
 			({ y, cells }): Level => ({
 				y,
@@ -73,6 +78,9 @@ export class Floors implements Indoors {
 			)
 		);
 	}
+
+	/** The walls round the stairs on the street, and the posts with the letters. */
+	solids = () => this.rims;
 
 	private climb(plan: Plan): void {
 		const number = (name: string) => this.ways.floors.findIndex((f) => f.name === name);
@@ -115,6 +123,19 @@ export class Floors implements Indoors {
 			if (Math.hypot(x - lx - s.ux * t, z - lz - s.uz * t) < r) return true;
 		}
 		return false;
+	}
+
+	/** The platform a train in the tunnel comes to within `reach`, but not at the station it `left`; or -1. */
+	coming(x: number, y: number, z: number, reach: number, left?: string | null): number {
+		let [best, far] = [-1, reach];
+		this.levels.forEach((level, i) => {
+			const { name, folder = name, halls } = this.ways.floors[i]!;
+			if (!halls.length || folder === left || Math.abs(y - level.y) > 8) return;
+			const [a, b, c, d] = level.box;
+			const off = Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - d));
+			if (off < far) [best, far] = [i, off];
+		});
+		return best;
 	}
 
 	/** Height of a stair's steps under a point, or null beside it. */

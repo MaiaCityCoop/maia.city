@@ -15,6 +15,7 @@ import { FIELD, LAYERS } from './kinds';
 import { groundMaterial } from './material';
 import { meshes } from './mesh';
 import { pictures, SIDE } from './pictures';
+import { once } from '../render/once';
 
 function paving(): DataArrayTexture {
 	const texture = new DataArrayTexture(pictures(), SIDE, SIDE, LAYERS.length);
@@ -25,7 +26,7 @@ function paving(): DataArrayTexture {
 	texture.generateMipmaps = true;
 	texture.anisotropy = 8;
 	texture.needsUpdate = true;
-	return texture;
+	return once(texture);
 }
 
 /** The field's four maps lie one after the other in the file; the card wants them side by side. */
@@ -38,7 +39,7 @@ function fieldTexture(packed: Uint8Array): DataTexture {
 	const texture = new DataTexture(out, FIELD.size, FIELD.size, RGBAFormat);
 	texture.minFilter = texture.magFilter = LinearFilter;
 	texture.needsUpdate = true;
-	return texture;
+	return once(texture);
 }
 
 /** The ground and its material, which whoever grows the grass on it may take further. */

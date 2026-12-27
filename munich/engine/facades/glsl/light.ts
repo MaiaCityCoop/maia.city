@@ -13,6 +13,20 @@ vPane = aPane * vec4(0.0125, 0.0125, 0.0125, 0.005);
 vKind = aKind * vec4(1.0, 1.0 / 255.0, 1.0, 1.0);
 `;
 
+/** After dark the lit paving and the shop windows shine back up the walls, strongest low down. */
+export const BOUNCE = /* glsl */ `
+vec3 bounced() {
+	int flags = int(vKind.w + 0.5);
+	bool wall = vKind.x < 7.5;
+	float busy = !wall ? 0.7 : (flags & 1) != 0 ? 1.0 : (flags & 2) != 0 ? 0.6 : 0.12;
+	float high = max(vAt.y, 0.0);
+	// The lamps stand well apart: it is brighter here and dimmer there.
+	float pools = 0.65 + 0.7 * cityNoise(vCity.xz * 0.055);
+	float from = (0.25 + 0.75 * exp(-high / 9.0)) * (1.0 - 0.3 * clamp(fLean.y, -1.2, 1.2));
+	return fTone * vec3(1.0, 0.63, 0.35) * uNight * busy * pools * from * fSky * (1.0 - fGlass) * 0.26;
+}
+`;
+
 export const COLOUR = /* glsl */ `
 vec3 fOut = normalize(vUpward);
 vec3 fAlong = normalize(vec3(-fOut.z, 0.0, fOut.x) + vec3(1e-5, 0.0, 0.0));
@@ -25,8 +39,10 @@ vec3 fAlong = normalize(vec3(-fOut.z, 0.0, fOut.x) + vec3(1e-5, 0.0, 0.0));
 	fPx = max(vec2(length(vec2(dFdx(vAt.x), dFdy(vAt.x))), length(vec2(dFdx(vAt.y), dFdy(vAt.y)))), 1e-4);
 	fTone = pow(diffuseColor.rgb, vec3(2.2));
 	if (vKind.x < 7.5) front();
+	else if (vKind.x > 23.5) passage(vKind.x, floor(vKind.y * 255.0 + 0.5));
 	else if (vKind.x < 15.5) stuff(vKind.x, vKind.y * 255.0);
 	else roofing(vKind.x, vKind.y * 255.0);
+	if (uNight > 0.0 && vKind.x < 15.5) fGlow += bounced();
 	diffuseColor.rgb = fTone;
 }
 `;
@@ -60,8 +76,9 @@ if (fGlass > 0.001) {
 		vec3 street = above * 0.4;
 	#endif
 	vec3 sky = mix(above * 1.25, above * vec3(0.55, 0.68, 0.9), smoothstep(0.05, 0.7, back.y));
-	#ifdef ENVMAP_TYPE_CUBE_UV
-		sky = getIBLRadiance(way, -way, 0.08);
+	#ifdef USE_ENVMAP
+		vec3 seenWay = normalize((viewMatrix * vec4(way, 0.0)).xyz);
+		sky = getIBLRadiance(seenWay, seenWay, 0.1);
 	#endif
 	// The houses across the street, as they would stand there.
 	float gap = 15.0;
@@ -69,20 +86,27 @@ if (fGlass > 0.001) {
 	float plot = floor(hit.x / 13.0);
 	vec3 other = dice(plot, vKind.y * 255.0, 77.0);
 	float roof = max(vSize.y, 9.0) * (0.72 + 0.36 * other.x);
-	float blur = max(max(fPx.x, fPx.y) * 3.0, 0.12);
+	// Paint is no mirror: it only gives back a soft brightness.
+	float blur = max(max(fPx.x, fPx.y) * 3.0, fGlass < 0.3 ? 2.5 : 0.12);
 	float tall = clamp((roof - hit.y) / blur + 0.5, 0.0, 1.0);
 	vec3 face = mix(vec3(0.64, 0.55, 0.4), vec3(0.62, 0.61, 0.57), other.y);
 	vec3 shine = irradiance / PI * 0.8;
 	#if NUM_DIR_LIGHTS > 0
-		shine += directionalLights[0].color * max(-fSunAt.z, 0.0) / PI * 0.8;
+		// Houses in the shade still get back what the sunny side of the street throws at them.
+		shine += directionalLights[0].color * (max(-fSunAt.z, 0.0) * 0.8 + max(fSunAt.z, 0.0) * 0.45) / PI;
 		// The pavement in between, some of it in the sun.
-		street = vec3(0.3, 0.29, 0.28) * (irradiance + directionalLights[0].color * uSun.y * (fSunAt.z > 0.0 ? 0.75 : 0.3)) / PI;
+		street = vec3(0.3, 0.29, 0.28) * (irradiance + directionalLights[0].color * uSun.y * (fSunAt.z > 0.0 ? 0.75 : 0.55)) / PI;
 	#endif
-	float panes = bars(hit.x, 2.8, 0.55, blur) * bars(hit.y - 1.9, 3.5, 0.95, blur);
-	vec3 across = face * shine * (1.0 - 0.7 * panes);
+	// Its rows are as unlike ours as any neighbour's, over a ground floor of dark shops and piers.
+	float x = hit.x - plot * 13.0, low = 3.7 + 0.8 * other.z, bay = 2.3 + 1.1 * other.y;
+	float panes = bars(x, bay, 0.42 + 0.2 * other.x, blur) * bars(hit.y - low - 1.8, 3.1 + 0.6 * other.x, 0.85, blur);
+	panes *= clamp((hit.y - low) / blur + 0.5, 0.0, 1.0);
+	float shops_ = 1.0 - clamp((hit.y - low + 0.7) / blur + 0.5, 0.0, 1.0);
+	shops_ *= 1.0 - bars(x, 4.33, 0.3, blur);
+	vec3 across = face * shine * (1.0 - 0.55 * panes - 0.55 * shops_ + 0.2 * bars(hit.y - low, 60.0, 0.12, blur));
 	across = mix(across, street, clamp(-hit.y / blur + 0.5, 0.0, 1.0));
 	// Two panes with four sides throw back twice what one does.
-	float bend = 0.14 + 0.86 * pow(1.0 - clamp(fEye.z, 0.0, 1.0), 3.0);
+	float bend = 0.19 + 0.81 * pow(1.0 - clamp(fEye.z, 0.0, 1.0), 3.0);
 	vec3 seen = mix(sky, across, tall) * bend;
 	reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, seen, fGlass);
 }

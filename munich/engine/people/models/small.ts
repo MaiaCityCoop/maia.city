@@ -1,8 +1,11 @@
 // The same bodies for people more than a street's width away: five pieces of at most thirty-two
 // triangles each, so a full square costs a third of what it did and nobody sees the difference.
 import { B } from '../motion/bones';
-import { type Cut, type Legwear, PAINT } from './body';
+import { type Cut, type Legwear, PAINT, type Sleeves } from './body';
+import type { Sex } from './grow/anatomy';
 import type { Hair } from './head';
+import { isMeasured } from '../measured';
+import { smallLocks, smallLower, smallSkull, smallSleeves, smallTop } from '../measured/small';
 import { type Hold, oval, type Ring, Shape } from './shape';
 
 type Band = readonly [y: number, wide: number, deep: number, up: number];
@@ -17,11 +20,13 @@ const TRUNKS: Record<Cut, Band[]> = {
 	jacket: TRUNK,
 	shirt: TRUNK,
 	coat: LONG(0.52, 0.2),
-	dress: LONG(0.56, 0.2),
+	dress: LONG(0.56, 0.24),
+	midi: LONG(0.32, 0.26),
 	puffer: TRUNK.map(([y, w, d, up]): Band => [y, w * 1.1, d * 1.22, up])
 };
 
-export function smallTrunk(cut: Cut): Shape {
+export function smallTrunk(cut: Cut, sex: Sex = 'man', hem?: number): Shape {
+	if (isMeasured()) return smallTop(cut, sex, hem);
 	return new Shape().with(PAINT.top).loft(
 		TRUNKS[cut].map(([y, wide, deep, up]) => ({
 			points: oval([0, y, 0.004], wide, deep, 5, 2.3),
@@ -35,11 +40,14 @@ const ring = (x: number, y: number, z: number, r: number, bone: number): Ring =>
 	hold: [bone, 0, 0]
 });
 
-export function smallLegs(wear: Legwear): Shape {
+export function smallLegs(wear: Legwear, sex: Sex = 'man'): Shape {
+	if (isMeasured()) return smallLower(wear, sex);
 	const s = new Shape();
 	const [upper, lower] = {
 		trousers: [PAINT.bottom, PAINT.bottom],
+		cropped: [PAINT.bottom, PAINT.bottom],
 		shorts: [PAINT.bottom, PAINT.skin],
+		skirt: [PAINT.bottom, PAINT.skin],
 		tights: [PAINT.bottom, PAINT.bottom],
 		bare: [PAINT.skin, PAINT.skin]
 	}[wear];
@@ -59,15 +67,19 @@ export function smallLegs(wear: Legwear): Shape {
 	return s;
 }
 
-export function smallArms(cut: 'long' | 'thick' | 'short'): Shape {
+export function smallArms(cut: Sleeves): Shape {
+	if (isMeasured()) return smallSleeves(cut);
 	const s = new Shape();
 	const wide = cut === 'thick' ? 1.3 : 1;
 	for (const right of [false, true]) {
 		const x = right ? 0.194 : -0.194;
 		const [up, fore, hand] = right ? [B.upperR, B.foreR, B.handR] : [B.upperL, B.foreL, B.handL];
 		const elbow = ring(x, 1.13, 0.01, 0.05 * wide, fore);
-		s.with(PAINT.top).loft([elbow, ring(x * 0.97, 1.432, 0.008, 0.054 * wide, up)]);
-		s.with(cut === 'short' ? PAINT.skin : PAINT.top);
+		s.with(cut === 'none' ? PAINT.skin : PAINT.top).loft([
+			elbow,
+			ring(x * 0.97, 1.432, 0.008, 0.054 * wide, up)
+		]);
+		s.with(cut === 'short' || cut === 'none' ? PAINT.skin : PAINT.top);
 		s.loft([ring(x, 0.87, 0, 0.04 * wide, fore), elbow]);
 		s.with(PAINT.skin, [hand, 0, 0]);
 		s.loft([
@@ -81,6 +93,7 @@ export function smallArms(cut: 'long' | 'thick' | 'short'): Shape {
 const ON_HEAD: Hold = [B.head, 0, 0];
 
 export function smallHead(): Shape {
+	if (isMeasured()) return smallSkull();
 	return new Shape()
 		.with(PAINT.skin, ON_HEAD)
 		.loft([
@@ -92,7 +105,9 @@ export function smallHead(): Shape {
 }
 
 /** A cap of hair, open at the face; long hair hangs to the collar behind. */
-export function smallHair(kind: Hair): Shape {
+/** `style`, `lowest` and `back` are for the measured heads: its name, its lowest point, how far out. */
+export function smallHair(kind: Hair, style = '', lowest = 1.5, back = 0.11): Shape {
+	if (isMeasured()) return smallLocks(kind, style, lowest, back);
 	const hat = kind === 'beanie' || kind === 'cap' || kind === 'sunhat';
 	const s = new Shape().with(
 		hat ? PAINT.accent : kind === 'hood' ? PAINT.top : PAINT.hair,

@@ -1,6 +1,7 @@
 // What lies where, before anything is cut: every surface of the map as shapes of one kind.
 import type { Pt } from '../../../city/geo';
 import { area, combine, MM, toPath, widen, type Paths } from '../../../bake/clip';
+import { plotsRound } from '../../../bake/plots';
 import { linesOfRow, polygonsOf, rows, type Row } from '../../../bake/source';
 import { inCore, TRAM_BED, type Plan, type Way } from '../../../bake/streets';
 import { GAUGE, GROOVE, type Kind, RAIL_HEAD } from '../kinds';
@@ -228,6 +229,9 @@ export function shapesOf({ ways }: Plan): Shapes {
 		if (!core && SMALL.includes(way.paved)) continue;
 		heap.put(way.paved, core ? strip(way, ends) : widen(way.line, way.spread, 0.4));
 	}
+	const round = plotsRound(ways);
+	for (const { kind, paths } of round.lots) heap.put(kind, paths);
+	heap.put('trail', round.slopes);
 	const joints = new Joints(ways);
 	const corners = joints.corners().map(shapeOf);
 	const beds = tracks(heap, ways, squares);

@@ -1,10 +1,11 @@
 // Puts the mapped furniture where it stands and turns it the way somebody would have bolted it
 // down: benches with their back to the wall, post boxes to the passer-by, racks along the kerb.
+import type { Letter, Stand } from '../../lines';
 import { type Thing, type ThingKind, thing } from '../catalog';
 import type { Floor } from '../floor';
 import { chance, chanceAt, pick } from '../random';
 import type { Signal } from '../signals';
-import type { Spot, Street } from '../streets';
+import type { Spot } from '../streets';
 import { PILLARS } from '../survey';
 
 export type Seat = {
@@ -197,43 +198,38 @@ export function placeSignals(signals: Signal[], floor: Floor): Thing[] {
 	});
 }
 
-/** Shelters and signs beside the mapped stops: on the pavement next to where the doors open. */
-export function placeStops(spots: Spot[], floor: Floor): Plan {
+/** Keeps the ground free on which the stops of the timetable stand (engine/lines/stops draws them),
+ * and brings the people who wait there. */
+export function placeStops(stands: readonly Stand[], floor: Floor): Plan {
 	const plan: Plan = { things: [], seats: [] };
-	const done: [number, number][] = [];
-	for (const s of spots) {
-		if (s.kind !== 'stop' || done.some(([x, z]) => Math.hypot(x - s.x, z - s.z) < 16)) continue;
-		const kerb = floor.toward(s.x, s.z, 12, floor.walkable);
-		if (!kerb) continue;
-		const [x, z] = [s.x + kerb.x * (kerb.far + 0.9), s.z + kerb.z * (kerb.far + 0.9)];
-		done.push([s.x, s.z]);
-		const heading = headingOf(-kerb.x, -kerb.z);
-		const post = footing(floor, x, z, 0.3);
-		if (!post) continue;
-		floor.take(...post, 0.5);
-		plan.things.push(thing('signH', ...post, { heading: heading + Math.PI / 2 }));
-		const [rx, rz] = rightOf(heading);
-		for (const [side, back] of [
-			[5, 1.2],
-			[-5, 1.2],
-			[8, 1.2],
-			[5, 2.2],
-			[-5, 2.2]
-		] as const) {
-			const [cx, cz] = [x + rx * side + kerb.x * back, z + rz * side + kerb.z * back];
-			const fits = [-1.9, 0, 1.9].every((o) => floor.room(cx + rx * o, cz + rz * o, 0.8));
-			if (!fits) continue;
-			plan.things.push(thing('shelter', cx, cz, { heading, extra: chanceAt(cx, cz) }));
-			for (const o of [-1.7, 0, 1.7]) floor.take(cx + rx * o, cz + rz * o, 0.9);
-			waiting(plan, floor, cx, cz, heading);
-			break;
-		}
+	// The floor covers the centre only; the ground is taken for all before anybody comes to wait.
+	const near = stands.filter((s) => floor.walkable(s.x, s.z));
+	for (const { x, z, heading, shelter, board } of near) {
+		floor.take(x, z, 0.6);
+		if (board) floor.take(...board, 0.5);
+		const [dx, dz] = along(heading);
+		if (shelter)
+			for (const o of [-1.7, 0, 1.7]) floor.take(shelter[0] + dx * o, shelter[1] + dz * o, 0.9);
+	}
+	for (const { x, z, heading, left, shelter } of near) {
+		// They look at the road they wait beside.
+		const road = heading + (left ? Math.PI / 2 : -Math.PI / 2);
+		const [ox, oz] = along(road);
+		const at = shelter ?? ([x - ox * 2, z - oz * 2] as const);
+		waiting(plan, floor, ...at, road, shelter !== null);
 	}
 	return plan;
 }
 
 /** A few people who wait, looking for the tram. */
-function waiting(plan: Plan, floor: Floor, x: number, z: number, heading: number): void {
+function waiting(
+	plan: Plan,
+	floor: Floor,
+	x: number,
+	z: number,
+	heading: number,
+	bench: boolean
+): void {
 	const [rx, rz] = rightOf(heading);
 	const [fx, fz] = along(heading);
 	const seed = Math.round(chanceAt(x, z) * 1e6);
@@ -246,6 +242,7 @@ function waiting(plan: Plan, floor: Floor, x: number, z: number, heading: number
 		const turn = heading + (chance(seed, i + 40) < 0.7 ? -1.1 : 0.3) + (chance(seed, i + 50) - 0.5);
 		plan.seats.push({ x: px, z: pz, y: 0, heading: turn, doing: 'stand', scene: 'square' });
 	}
+	if (!bench) return;
 	for (const across of [-1.1, -0.5, 0.2])
 		if (chance(seed, 60 + across * 10) < 0.6)
 			plan.seats.push({
@@ -258,45 +255,11 @@ function waiting(plan: Plan, floor: Floor, x: number, z: number, heading: number
 			});
 }
 
-/** Names of the stations under the centre, S for the suburban line, U for the underground. */
-const STATIONS: readonly (readonly [number, number, 'U' | 'S' | 'US'])[] = [
-	[-8, 29, 'US'],
-	[51, -107, 'U'],
-	[-735, -232, 'US'],
-	[-631, -326, 'U'],
-	[568, 354, 'S'],
-	[-630, 435, 'U'],
-	[61, -597, 'U'],
-	[189, -661, 'U'],
-	[-104, 886, 'U'],
-	[-915, -846, 'U'],
-	[924, -251, 'U']
-];
-
-/** The signs stand at the top of the stairs nearest to each station. */
-export function placeStations(streets: Street[], floor: Floor): Thing[] {
-	const stairs = streets.filter((s) => s.kind === 'steps').map((s) => s.line[0]!);
-	return STATIONS.flatMap(([x, z, what]) => {
-		const near = stairs
-			.map((p) => ({ p, far: Math.hypot(p[0] - x, p[1] - z) }))
-			.filter((s) => s.far < 110)
-			.sort((a, b) => a.far - b.far);
-		const chosen: [number, number][] = [];
-		for (const { p } of near)
-			if (chosen.length < 4 && chosen.every((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) > 25))
-				chosen.push(p);
-		if (!chosen.length) chosen.push([x, z]);
-		return chosen.flatMap((p) => {
-			const at = footing(floor, p[0], p[1], 0.4);
-			if (!at) return [];
-			const heading = outlook(floor, ...at);
-			floor.take(...at, 0.6);
-			const [rx, rz] = rightOf(heading);
-			return [...what].flatMap((letter, i) => {
-				const [x, z] = [at[0] + rx * i * 0.95, at[1] + rz * i * 0.95];
-				if (!floor.walkable(x, z)) return [];
-				return [thing(letter === 'U' ? 'signU' : 'signS', x, z, { heading })];
-			});
-		});
+/** The U and the S at the stairs of every station of the timetable; those with drawn ways in have
+ * their own (engine/under/entrances.ts). */
+export function placeStations(letters: readonly Letter[], floor: Floor): Thing[] {
+	return letters.map(({ of, x, z, heading }) => {
+		floor.take(x, z, 0.6);
+		return thing(of === 'u' ? 'signU' : 'signS', x, z, { heading });
 	});
 }

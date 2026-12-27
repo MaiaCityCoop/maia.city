@@ -33,17 +33,52 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const reach = (zoom: number) =>
 	zoom <= 0 ? 0 : (NEAR * (FAR / NEAR) ** zoom - NEAR) * (FAR / (FAR - NEAR));
 
+/** How far one pinch goes near the street, over the roofs, and where the city is a map. Fingers
+ * that close fivefold lead from the eyes to above the towers; up there they are finer. */
+const LOW = 4;
+const HIGH = 2;
+const MAP = 0.9;
+
+/** The zoom after two fingers moved apart by this factor; below 1 they came closer. */
+export function pinched(zoom: number, apart: number): number {
+	// In small shares, so that a slow phone with few pictures a second goes just as far.
+	const n = Math.max(1, Math.ceil(Math.abs(Math.log(apart)) / 0.05));
+	const share = Math.log(apart) / n / Math.log(FAR / NEAR);
+	for (let i = 0; i < n; i++) {
+		const gain = mix(mix(LOW, HIGH, smooth(0.4, 0.66, zoom)), MAP, smooth(0.66, 0.8, zoom));
+		zoom = Math.min(Math.max(zoom - share * gain, 0), 1);
+	}
+	return zoom;
+}
+
+/** Degrees from the lower to the upper edge on a picture of this shape. Upright, a phone would see
+ * the city through a slit; so it sees more sky and ground, and with them more to both sides. */
+export function fovOn(fov: number, aspect: number): number {
+	if (!(aspect < 0.75)) return fov;
+	return (Math.atan(Math.tan((fov * Math.PI) / 360) * (0.75 / aspect) ** 0.6) * 360) / Math.PI;
+}
+
+/** How far the zoom looks down by itself. */
+export const downAt = (zoom: number): number => mix(0, 0.96, smooth(0, 0.8, zoom));
+
+/** Radians an eye has to look further up, so that nothing but sky is in its picture. */
+export const raised = (pitch: number, fov: number): number => (fov * Math.PI) / 360 + 0.04 - pitch;
+
 /** Absolute positions (heights included) for a view. */
 export function place(view: View, ground: HeightAt, walls?: Walls): Placed {
 	const zoom = Math.min(Math.max(view.zoom, 0), 1);
 	const back = reach(zoom);
-	const down = mix(0, 0.96, smooth(0, 0.8, zoom));
+	const down = downAt(zoom);
 	const pitch = Math.min(Math.max(down - view.tilt, -1.35), 1.45);
 	const [sin, cos] = [Math.sin(view.yaw), Math.cos(view.yaw)];
 	const x = view.x - sin * back * Math.cos(down);
 	const z = view.z + cos * back * Math.cos(down);
 	const y = ground(view.x, view.z) + EYE + back * Math.sin(down);
-	const eye: V3 = [x, Math.max(y, clear(x, z, ground, walls, back)), z];
+	const eye: V3 = [
+		x,
+		Math.max(y, clear([x, z, sin, -cos], ground, walls, back, Math.tan(pitch))),
+		z
+	];
 	const ahead = Math.max(back, 12);
 	return {
 		eye,
@@ -58,11 +93,11 @@ export function place(view: View, ground: HeightAt, walls?: Walls): Placed {
 
 /** The lowest the eye may be here: over the ground, and over the roofs around it once it hovers. */
 function clear(
-	x: number,
-	z: number,
+	[x, z, dx, dz]: readonly [number, number, number, number],
 	ground: HeightAt,
 	walls: Walls | undefined,
-	back: number
+	back: number,
+	fall: number
 ): number {
 	const floor = ground(x, z) + EYE;
 	if (!walls || back < 0.5) return floor;
@@ -73,6 +108,11 @@ function clear(
 		const r = i ? near : 0;
 		const roof = walls.roof(x + Math.cos(angle) * r, z + Math.sin(angle) * r);
 		if (roof !== null) low = Math.max(low, roof + 2.5 - (r / 14) * 1.5);
+	}
+	// No wall may stand right before the lens: the first metres of the look pass over the roofs.
+	for (let r = 3; r <= Math.min(back * 0.6, 15); r += 3) {
+		const roof = walls.roof(x + dx * r, z + dz * r);
+		if (roof !== null) low = Math.max(low, roof + 1 + r * Math.max(fall, 0));
 	}
 	return low;
 }

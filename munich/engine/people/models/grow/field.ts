@@ -26,6 +26,8 @@ export const soft = (a: number, b: number, v: number): number => {
 /** Numbers of a lump in a row: where it is, its size, how it melts, and a ball around it. */
 const SIZE = 17;
 const [ROD, CUT] = [1, 2];
+/** Metres from which on nobody asks how far it is, so that far lumps need not be looked at. */
+const FAR = 0.2;
 
 function row(l: Lump): number[] {
 	const { a, b, r, k, wide = 1, deep = 1 } = l;
@@ -55,7 +57,7 @@ export class Field {
 	at(x: number, y: number, z: number): number {
 		const { rows, kinds, away } = this;
 		const side = Math.abs(x);
-		let d = 1;
+		let d = FAR;
 		for (let i = 0; i < kinds.length; i++) {
 			const o = i * SIZE;
 			const k = rows[o + 10]!;
@@ -94,9 +96,14 @@ export class Field {
 		return [n[0]! / long, n[1]! / long, n[2]! / long];
 	}
 
-	/** Metres from an inner point to the skin along a direction, `most` at the farthest. */
-	reach(from: V3, way: V3, most: number): number {
-		let r = 0;
+	/**
+	 * Metres from an inner point to the skin along a direction, `most` at the farthest. Whoever
+	 * knows about how far it is says so in `near`; where that is outside it starts from within.
+	 */
+	reach(from: V3, way: V3, most: number, near = 0): number {
+		let r = near;
+		if (near && this.at(from[0] + way[0] * r, from[1] + way[1] * r, from[2] + way[2] * r) > -1e-3)
+			r = 0;
 		for (let i = 0; i < 40; i++) {
 			const d = this.at(from[0] + way[0] * r, from[1] + way[1] * r, from[2] + way[2] * r);
 			if (d > -2e-4) return r;

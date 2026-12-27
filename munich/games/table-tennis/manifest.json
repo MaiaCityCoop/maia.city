@@ -1,0 +1,25 @@
+{
+	"name": "table-tennis",
+	"abi": 1,
+	"kind": "play",
+	"by": "Maia City",
+	"says": "Table tennis in the park: round the table with six, or a match against one.",
+	"licence": "MIT",
+	"runs": "script",
+	"print": "adb1c78a75290858190d5b03c0d9dfc2251f1400a869de2864d5156c4666fd9a",
+	"steps": 60,
+	"place": { "at": [-460.35, 1953.05], "turn": -0.245, "size": [22, 9, 24] },
+	"stands": [
+		{ "what": "table", "at": [0, -6], "size": [2.74, 0.9, 1.525] },
+		{ "what": "table", "at": [0, -3], "size": [2.74, 0.9, 1.525] },
+		{ "what": "table", "at": [0, 0], "size": [2.74, 0.9, 1.525] },
+		{ "what": "table", "at": [0, 3], "size": [2.74, 0.9, 1.525] },
+		{ "what": "table", "at": [0, 6], "size": [2.74, 0.9, 1.525] },
+		{ "what": "bench", "at": [4.07, 3.08], "size": [0.5, 0.85, 1.8] },
+		{ "what": "bench", "at": [3.9, 7.06], "size": [0.5, 0.85, 1.8] }
+	],
+	"join": { "at": [3.45, 3.6], "near": 1.5, "says": "Take the free bat" },
+	"open": [9.5, 21.5],
+	"dry": true,
+	"gift": "a white ball with a dent"
+}

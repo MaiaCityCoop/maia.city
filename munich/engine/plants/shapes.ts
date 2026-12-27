@@ -58,17 +58,17 @@ export type Sheet = {
 };
 
 export const SHEET: Record<Species, Sheet> = {
-	lime: { leaf: heart, long: 25, count: 125 },
-	maple: { leaf: lobed(0.34), long: 31, count: 96, flower: 'dots' },
-	plane: { leaf: lobed(0.42), long: 33, count: 88 },
+	lime: { leaf: heart, long: 21, count: 180 },
+	maple: { leaf: lobed(0.34), long: 26, count: 135, flower: 'dots' },
+	plane: { leaf: lobed(0.42), long: 27, count: 130 },
 	chestnut: { leaf: oval(0.24, -0.12), long: 34, count: 27, compound: 'fingers', flower: 'candle' },
 	robinia: { leaf: oval(0.3, 0.05), long: 11, count: 38, compound: 'pairs' },
-	hornbeam: { leaf: oval(0.36), long: 25, count: 130 },
+	hornbeam: { leaf: oval(0.36), long: 20, count: 190 },
 	poplar: { leaf: triangle, long: 20, count: 150 },
 	spruce: { leaf: oval(0.05), long: 17, count: 0 },
 	birch: { leaf: triangle, long: 16, count: 160 },
-	cherry: { leaf: oval(0.28), long: 33, count: 74, flower: 'ball' },
-	clipped: { leaf: heart, long: 28, count: 125 },
+	cherry: { leaf: oval(0.28), long: 28, count: 100, flower: 'ball' },
+	clipped: { leaf: heart, long: 24, count: 165 },
 	bush: { leaf: oval(0.34), long: 22, count: 140, flower: 'dots' }
 };
 
@@ -77,7 +77,9 @@ const grey = (tone: number) => {
 	return `rgb(${v},${v},${v})`;
 };
 
-/** One leaf at a place, with a lighter rib and one half in its own shade. */
+/** One leaf at a place, with a lighter rib and one half in its own shade. `over`: it lies on others
+ * and throws a soft shade on them, never on the sky between them. `slim`: how much of its blade it
+ * shows, 1 the whole. */
 export function drawLeaf(
 	pen: Pen,
 	leaf: Leaf,
@@ -85,12 +87,26 @@ export function drawLeaf(
 	y: number,
 	turn: number,
 	long: number,
-	tone: number
+	tone: number,
+	over = false,
+	slim = 1
 ): void {
+	if (over) {
+		pen.save();
+		pen.globalCompositeOperation = 'source-atop';
+		pen.translate(x + long * 0.07, y + long * 0.13);
+		pen.rotate(turn);
+		pen.scale(long * 1.1 * slim, -long * 1.1);
+		pen.beginPath();
+		leaf(pen);
+		pen.fillStyle = 'rgba(12,12,12,0.55)';
+		pen.fill();
+		pen.restore();
+	}
 	pen.save();
 	pen.translate(x, y);
 	pen.rotate(turn);
-	pen.scale(long, -long);
+	pen.scale(long * slim, -long);
 	pen.beginPath();
 	leaf(pen);
 	pen.fillStyle = grey(tone);
@@ -128,7 +144,8 @@ export function drawCompound(
 				y,
 				turn + a,
 				long * (0.62 + 0.065 * i),
-				tone * (0.86 + dice() * 0.24)
+				tone * (0.8 + dice() * 0.36),
+				i === 0 || i === 6
 			);
 		return;
 	}

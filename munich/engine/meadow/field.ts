@@ -62,12 +62,13 @@ export class Field {
 		this.uniforms.uFloor.value = floor;
 	}
 
-	/** Follows the eye. A jump, as between two shots of a film, asks about everything at once. */
-	update(eye: Vector3): void {
+	/** Follows the eye, a few rows with every picture. A jump, or a film's cut (`dt` 0) however
+	 * short it is, asks about everything at once. */
+	update(eye: Vector3, dt = 0): void {
 		const { uGreen, uFloor, uGreenAt, uMeadowEye } = this.uniforms;
 		uMeadowEye.value.copy(eye);
 		this.windows.forEach((window, i) => {
-			window.move(eye.x, eye.z, MOST);
+			window.move(eye.x, eye.z, dt > 0 ? MOST : Infinity);
 			window.middle(uGreenAt.value[i]!);
 			if (this.sent[i] === window.version) return;
 			this.sent[i] = window.version;

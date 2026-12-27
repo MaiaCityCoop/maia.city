@@ -72,6 +72,8 @@ function upper(c: Clay, w: number, mid: number): void {
 		frame: TRIM,
 		deep: 0.7
 	});
+	// It stands free over the aisles, so it has a back; flanks() makes its sides.
+	box(c, [w / 2, FIRST, -0.75], [w - 8.4, SECOND - FIRST, 1.5], OCHRE, 's down e w');
 	surround(c, window, 0.45, 0.28, TRIM);
 	for (const x of [5.2, 8.1, 11.2, w - 11.2, w - 8.1, w - 5.2])
 		pilaster(c, x, FIRST + 0.2, 1.2, 9.6, 0.4, TRIM);
@@ -173,9 +175,11 @@ function tower(c: Clay): void {
 						pediment(c, [w / 2 - 1.7, w / 2 + 1.7], o.y + h + 0.4, 0.9, TRIM, { out: 0.35 })
 					);
 				const high = Math.max(y0, 0);
-				for (const x of [0.75, 2, w - 2, w - 0.75])
+				// The skyline needs the corners and one ledge for every storey.
+				for (const x of c.detail ? [0.75, 2, w - 2, w - 0.75] : [0.75, w - 0.75])
 					pilaster(c, x, high, 0.95, y1 - high - 1.9, 0.32, TRIM);
-				entablature(c, [0, w], y1 - 1.9, 1.9, 0.75, TRIM, 0.32);
+				if (c.detail) entablature(c, [0, w], y1 - 1.9, 1.9, 0.75, TRIM, 0.32);
+				else box(c, [w / 2, y1 - 1.5, 0.3], [w + 1.2, 1.5, 0.6], TRIM, 'n');
 			}
 			clock(c, [w / 2, 35, 0.42], 1.15);
 		})
@@ -308,6 +312,7 @@ function vessel(
 		})
 	);
 	moulding(c, ring, y1 - 0.8, cornice(0.7, 1), TRIM);
+	cap(c, ring, y1 + 0.2, ROOFS);
 }
 
 function body(c: Clay): void {
@@ -362,6 +367,7 @@ export const theatiner: Model = {
 	name: 'Theatinerkirche',
 	at: [83, -518],
 	reach: 50,
+	near: 100,
 	make(c, ground) {
 		const y = ground(118, -512);
 		c.flood = { ground: y, reach: 60, level: 0.8 };

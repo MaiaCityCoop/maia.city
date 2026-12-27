@@ -137,7 +137,7 @@ const CREAM = [0.86, 0.79, 0.64] as const;
 const BLUE = [0.032, 0.045, 0.15] as const;
 
 /** Edge to edge over the whole terrace, orange by the walk, blue and cream towards the house. */
-function canopies(): Item[] {
+export function canopies(): Item[] {
 	const out: Item[] = [];
 	for (let i = 0; i < 5; i++)
 		for (let j = 0; j < 8; j++) {
