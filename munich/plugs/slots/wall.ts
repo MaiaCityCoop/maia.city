@@ -85,7 +85,8 @@ export async function faces(from: From) {
 	const uniforms = {
 		uGrain: { value: plaster },
 		uSigns: { value: shops },
-		uHour: { value: 12 }
+		uHour: { value: 12 },
+		uBloom: { value: 1 }
 	};
 	const bricks = `uniform vec4 ${Object.keys(laid).join(', ')};\n${BRICKS}`;
 	const change: Parameters<typeof graft>[1] = (shader) => {

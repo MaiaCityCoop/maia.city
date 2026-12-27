@@ -11,7 +11,7 @@ import { type Person, someone } from '../engine/people/crowd';
 import { outIn, THIRD } from '../engine/people/few';
 import { readMap, landOf, makeRoom, plainHouses } from '../engine/opening';
 import { type Kit, PARTS } from '../engine/parts';
-import { leftOut, needed, reachOf, split, staying } from '../engine/pocket';
+import { EVERY, leftOut, needed, reachOf, split, staying } from '../engine/pocket';
 import { flat } from '../engine/small';
 import { bodiesOf, type PartName } from '../engine/solid/register';
 import { STADIUM } from '../engine/stadium';
@@ -53,7 +53,7 @@ test('every place that is left out says where it is, farther away than its own r
 	for (const { name, at } of out)
 		expect(Math.hypot(at[0] - MIDDLE.x, at[1] - MIDDLE.z)).toBeGreaterThanOrEqual(reachOf(name));
 	for (const { name, at } of out) {
-		const there = names(needed(PARTS, { x: at[0], z: at[1] }, 'pocket'));
+		const there = names(needed(EVERY, { x: at[0], z: at[1] }, 'pocket'));
 		expect([name, there.includes(name)]).toEqual([name, true]);
 	}
 });

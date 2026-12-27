@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Pt } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
-import { nearby, toEdge } from '../landmarks/detail';
+import { left, nearby, soon } from '../landmarks/detail';
 import { mouldsOf, shapeOf } from '../landmarks/bodies';
 import { masonry } from '../landmarks/material';
 import type { Model } from '../landmarks/models/model';
@@ -26,10 +26,6 @@ import { paving } from './paving';
 import { whenWet } from './wet';
 
 type Pair = { place: Pick<Model, 'name' | 'at' | 'reach' | 'near'>; near: Mesh | null; far: Mesh };
-
-/** As for the landmarks: metres before the small parts show at which they are moulded, and at which
- * they are let go. */
-const [AHEAD, GONE] = [90, 700];
 
 /** The mapped tracks of the trams, in metres from Marienplatz. */
 export function tramsOf({ meta, arrays }: { meta: unknown; arrays: Arrays }): Pt[][] {
@@ -97,19 +93,16 @@ class Models {
 		let free = true;
 		for (const pair of this.pairs) {
 			const place = pair.place as Model;
-			const off = toEdge(camera.position, place);
-			if (pair.near && off > GONE) {
+			if (pair.near && left(camera.position, place, quality)) {
 				this.group.remove(pair.near);
 				this.drop(pair.near);
 				pair.near = null;
 			}
-			const seen = nearby(camera.position, place, quality);
-			const wanted = seen || off < AHEAD + Math.min(place.near ?? 170, 170);
-			if (!pair.near && wanted && (free || !dt)) {
+			if (!pair.near && (free || !dt) && soon(camera.position, place, quality)) {
 				pair.near = this.show(place, pair.shape, 1);
 				free = false;
 			}
-			if (pair.near) pair.near.visible = seen;
+			if (pair.near) pair.near.visible = nearby(camera.position, place, quality);
 			pair.far.visible = !pair.near?.visible;
 		}
 	}

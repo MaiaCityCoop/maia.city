@@ -1,5 +1,6 @@
 // Faces for the plain bodies: windows, plaster, shops, cornices, tiles and dormers.
 import { Group, MathUtils, type Mesh, type MeshStandardMaterial } from 'three';
+import { BLOOM } from '../air';
 import type { Build, Kit } from '../parts';
 import { Blocks, solid } from './blocks';
 import { crown } from './dormers';
@@ -67,7 +68,8 @@ export const buildFacades: Build = ({ baked, scene, height, small }) => {
 	const uniforms = {
 		uGrain: { value: grain() },
 		uSigns: { value: signs() },
-		uHour: { value: 12 }
+		uHour: { value: 12 },
+		uBloom: { value: 1 }
 	};
 	const material = facesMaterial(uniforms);
 	// The plain bodies are already there; the faces draw the same geometry in their place.
@@ -87,6 +89,7 @@ export const buildFacades: Build = ({ baked, scene, height, small }) => {
 		object,
 		update({ air, camera, above }) {
 			uniforms.uHour.value = air.hour;
+			uniforms.uBloom.value = BLOOM[air.season];
 			const { x, y, z } = camera.position;
 			near.update(x, z, above);
 			const sight = LOW + (REACH.crown - LOW) * MathUtils.smoothstep(above, 25, 90);

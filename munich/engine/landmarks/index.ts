@@ -2,20 +2,18 @@
 // the city opens, and for the street when somebody comes near. Only one of the two is ever drawn.
 import { Group, Mesh } from 'three';
 import type { HeightAt } from '../../city/height';
+import { BLOOM } from '../air';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';
 import { Moulds, type Stands } from '../mould';
 import { mouldsOf, shapeOf } from './bodies';
-import { nearby, toEdge } from './detail';
+import { left, nearby, soon } from './detail';
 import { masonry } from './material';
 import { MODELS } from './models';
 import type { Model } from './models/model';
 import { openPassages } from './passages';
 
 type Pair = { model: Model; near: Mesh | null; far: Mesh };
-
-/** Metres before the small parts show at which they are moulded, and at which they are let go. */
-const [AHEAD, GONE] = [90, 700];
 
 function mould(model: Model, detail: 0 | 1, ground: HeightAt): Mesh {
 	const mesh = new Mesh(shapeOf(model, detail, ground));
@@ -28,9 +26,6 @@ function mould(model: Model, detail: 0 | 1, ground: HeightAt): Mesh {
 
 /** Lamps come on at dusk; after midnight the city turns most of them off. */
 const flood = (hour: number, night: number) => night * (hour > 0.5 && hour < 5 ? 0.35 : 1);
-
-/** How much of the window boxes is in flower. */
-const BLOOM = { spring: 0.7, summer: 1, autumn: 0.75, winter: 0 };
 
 /** `models`: which of them; the city takes them all. */
 export const buildLandmarks = (
@@ -51,17 +46,15 @@ export const buildLandmarks = (
 	const drawn = (model: Model) => pairs.find((p) => p.model === model)?.near?.geometry;
 	const bodies = new Moulds(mouldsOf(models, height, drawn), height);
 	/** Moulds what will soon be near: one in a frame, or all at once for a still picture. */
-	const prepare = ({ camera, dt }: Frame, seen: (m: Model) => boolean) => {
+	const prepare = ({ camera, quality, dt }: Frame) => {
 		let free = true;
 		for (const pair of pairs) {
-			const off = toEdge(camera.position, pair.model);
-			if (pair.near && off > GONE) {
+			if (pair.near && left(camera.position, pair.model, quality)) {
 				object.remove(pair.near);
 				pair.near.geometry.dispose();
 				pair.near = null;
 			}
-			const wanted = seen(pair.model) || off < AHEAD + Math.min(pair.model.near ?? 170, 170);
-			if (pair.near || !wanted || !(free || !dt)) continue;
+			if (pair.near || !(free || !dt) || !soon(camera.position, pair.model, quality)) continue;
 			pair.near = show(pair.model, 1);
 			free = false;
 		}
@@ -73,7 +66,7 @@ export const buildLandmarks = (
 		update(frame: Frame) {
 			const { camera, air, quality } = frame;
 			const seen = (model: Model) => nearby(camera.position, model, quality);
-			prepare(frame, seen);
+			prepare(frame);
 			bodies.near(frame);
 			lamps.uHour.value = air.hour;
 			lamps.uBloom.value = BLOOM[air.season];

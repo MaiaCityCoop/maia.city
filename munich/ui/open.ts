@@ -3,7 +3,7 @@ import { City, type Files } from '../engine/city';
 import { credit } from './credit';
 import { el } from './dom';
 import { explore } from './explore';
-import { growing } from './growing';
+import { growing, opensAt } from './growing';
 import { Stay } from './stay';
 import { story } from './story';
 
@@ -68,6 +68,7 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 	const start = async () => {
 		try {
 			const built = new City(canvas);
+			built.begins = opensAt();
 			built.size(host.clientWidth, host.clientHeight);
 			const tell = (name: string) => {
 				part.textContent = `Building ${name}`;

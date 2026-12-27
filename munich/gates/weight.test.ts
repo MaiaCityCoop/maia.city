@@ -6,7 +6,7 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, WebGLRenderer } fr
 import { WebGLRenderTarget } from 'three';
 import type { Rung } from '../engine/pocket';
 import { keepBook } from '../film/weight/card';
-import { type Counted, download, onDisk, printed } from '../film/weight/count';
+import { type Counted, type Home, download, onDisk, printed } from '../film/weight/count';
 import { paperCanvas } from '../film/weight/paper';
 import { pageScript } from '../page/build';
 import { lighter } from '../ui/stay/picked';
@@ -97,8 +97,13 @@ test('a phone fetches less than a computer, and not more than a short film', asy
 }, 60_000);
 
 /** Opens a city in a process of its own, and lets nothing in it weigh more than it may. */
-async function carries(which: 'light' | Rung, card: number, page: number): Promise<Counted> {
-	const command = ['bun', '--no-env-file', COUNT, which, 'json'];
+async function carries(
+	which: 'light' | Rung,
+	card: number,
+	page: number,
+	home: Home | '' = ''
+): Promise<Counted> {
+	const command = ['bun', '--no-env-file', COUNT, which, 'json', home];
 	const said = await new Response(Bun.spawn(command, { stderr: 'ignore' }).stdout).text();
 	const line = said.split('\n').findLast((text) => text.startsWith('{"steps"'));
 	const counted = JSON.parse(line ?? '{}') as Counted;
@@ -117,6 +122,13 @@ test('a small machine can carry the whole city, over the roofs and in the street
 	// What one has seen on the way does not come along: the stadium and the fair stay behind.
 	const at = (name: string) => counted.steps.find((step) => step.name.includes(name))!.all;
 	expect(at('back on') - at('in the rain')).toBeLessThan(LEFT);
+}, 900_000);
+
+/** The heaviest place a phone can open: twenty megabytes more of people, boats and a mirror. */
+const AT_LAKE: Weighs = { card: 300e6, page: 275e6 };
+test('a phone can also open at the lake, with its boats and its beer garden', async () => {
+	const { steps } = await carries('pocket', AT_LAKE.card, AT_LAKE.page, 'lake');
+	expect(steps.some(({ name }) => name === 'in it')).toBe(true);
 }, 900_000);
 
 for (const [rung, { card, page }] of Object.entries(SMALL) as [Rung, Weighs][])

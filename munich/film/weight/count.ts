@@ -1,13 +1,14 @@
 // Builds the whole city on a card of paper, looks at it from the places a visitor goes to, and says
 // what each of them has put on the card by then.
 //
-//   bun munich/film/weight/count.ts [light|full|pocket|bare] [parts|json]
+//   bun munich/film/weight/count.ts [light|full|pocket|bare] [lake|fair|goal] [parts|json]
 import { place, type View } from '../../engine/zoom';
 import type { Quality } from '../../engine/part';
 import { statSync } from 'node:fs';
 import { City, type Files } from '../../engine/city';
 import { loadPhotos } from '../../engine/materials';
 import { reflect } from '../../engine/governor';
+import { LAKE } from '../../engine/pocket';
 import { STADIUM } from '../../engine/stadium';
 import { CROSSING } from '../../engine/wiesn/site';
 import { NAMES, STATIONS } from '../../page/files';
@@ -68,6 +69,19 @@ const NEARBY: Stop[] = [
 	...TOUR.slice(3, 6),
 	{ ...TOUR.at(-1)!, stays: 20 }
 ];
+/** Where else a small city may open: at the lake, at the fair, at the football ground. */
+export const HOMES = {
+	lake: LAKE.at,
+	fair: FEST,
+	goal: GOAL
+} as const;
+export type Home = keyof typeof HOMES;
+const tourOf = ([x, z]: readonly [number, number]): Stop[] => [
+	{ name: 'over it', view: { x, z, zoom: 0.3, yaw: 0, tilt: 0 } },
+	{ name: 'in it', view: { x: x + 40, z: z - 290, zoom: 0, yaw: 3, tilt: 0 }, stays: 8 },
+	{ name: 'high above', view: { x, z, zoom: 0.8, yaw: 0, tilt: 0 } },
+	{ name: 'on an autumn evening', view: { x, z, zoom: 0, yaw: 0, tilt: 0 }, world: FAIR, stays: 20 }
+];
 /** Pictures drawn at each place. */
 const LOOKS = 30;
 const ALL = [
@@ -109,7 +123,8 @@ const arraysNow = () => {
 export async function count(
 	files: Files,
 	screen: Screen,
-	told: (line: string) => void = () => {}
+	told: (line: string) => void = () => {},
+	home?: Home
 ): Promise<Counted> {
 	const back = paperPage();
 	const before = arraysNow();
@@ -118,7 +133,8 @@ export async function count(
 		const book = keepBook(canvas.getContext('webgl2')!);
 		const city = new City(canvas);
 		let time = 1200;
-		const tour = files.rung ? NEARBY : TOUR;
+		const tour = home ? tourOf(HOMES[home]) : files.rung ? NEARBY : TOUR;
+		city.begins = tour[0]!.view;
 		const draw = ({ view, world = NOON }: Stop, dt = 1 / 30) => {
 			city.quality = screen.quality;
 			reflect(screen.quality !== 'low');
@@ -201,10 +217,11 @@ if (import.meta.main) {
 	const full = process.argv.includes('full');
 	const files = onDisk();
 	const rung = (['pocket', 'bare'] as const).find((name) => process.argv.includes(name));
-	const light = { ...files, lake: undefined, light: true, rung };
+	const home = (Object.keys(HOMES) as Home[]).find((name) => process.argv.includes(name));
+	const light = { ...files, lake: rung && files.lake, light: true, rung };
 	const given = full ? files : light;
 	console.log(`${(download(given) / 1e6).toFixed(1)} MB to fetch`);
-	const counted = await count(given, full ? COMPUTER : PHONE, console.error);
+	const counted = await count(given, full ? COMPUTER : PHONE, console.error, home);
 	// For the gate, which counts in a process of its own: a city leaves its marks on every module.
 	if (process.argv.includes('json')) console.log(JSON.stringify(counted));
 	else console.log(printed(counted, process.argv.includes('parts')));

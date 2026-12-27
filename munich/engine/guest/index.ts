@@ -107,6 +107,13 @@ export class Guests {
 		this.object.name = 'guests';
 	}
 
+	/** Whether one is in the middle of something: a ride, a swim, a wave or a game. */
+	get busy(): boolean {
+		const { swim, wave, game } = this;
+		const { m } = this.traveller;
+		return m.way !== 'foot' || !!(swim?.low(m) || wave?.on || game?.on);
+	}
+
 	/** One step of whoever moves, on foot or in whatever has taken them along. */
 	step(wish: Wish, dt: number, time: number): Cam {
 		const { town, streets, traveller, wave, swim, game } = this;

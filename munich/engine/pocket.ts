@@ -6,6 +6,7 @@ import type { Outline } from '../city/outlines';
 import { bodiesAtHacker } from './hacker/seam';
 import { standing } from './isar/north/stand/replaced';
 import { kioskOf } from './isar/stand';
+import { BOX } from './lake/place';
 import { atLandmarks } from './landmarks/replaced';
 import { type Listed, PARTS, type Place } from './parts';
 import { bodiesHere } from './places/replaced';
@@ -22,11 +23,12 @@ type Eye = { x: number; z: number };
 export const REACH = 1200;
 
 /** Less for what weighs much and is only something when one stands there: people lying by the river
- * are a chest of bodies and clothes of their own. */
+ * are a chest of bodies and clothes of their own. The walk in the north ends just short of the lake,
+ * the heaviest place there is: a phone does not carry both. */
 const CLOSE: Partial<Record<PartName, number>> = {
 	'Eisbach wave': 600,
-	'Isar walk, north': 600,
-	'people on the Isar walk, north': 600,
+	'Isar walk, north': 560,
+	'people on the Isar walk, north': 560,
 	'Isar walk, south': 600
 };
 /** Metres from the place the page opens at up to which a part is built. */
@@ -38,15 +40,26 @@ const BARE: ReadonlySet<PartName> = new Set(['sky', 'faces of the houses', 'rive
 /** What is spread over the whole city and weighs most: a phone does without, wherever it opens. */
 const HEAVY: ReadonlySet<PartName> = new Set(['gateways and yards', 'traffic', 'stops', 'games']);
 
+/** What stands in one place or a few, or everywhere: a line of parts.ts, or the lake. */
+export type Stood = Pick<Listed, 'name' | 'at' | 'along'>;
+/** The Kleinhesseloher See is no line of that list, for it has a file of its own (city.ts); but it
+ * is left out and offered like all the others. */
+export const LAKE = {
+	name: 'lake and Seehaus',
+	at: [(BOX.minX + BOX.maxX) / 2, (BOX.minZ + BOX.maxZ) / 2] as Place
+} satisfies Stood;
+/** All that a city can be asked for. */
+export const EVERY: readonly Stood[] = [...PARTS, LAKE];
+
 const far = ([x, z]: Place, eye: Eye): number => Math.hypot(x - eye.x, z - eye.z);
 /** The point of a part that is nearest to the eye; none if it stands all over the city. */
-function nearest({ at, along }: Listed, eye: Eye): Place | undefined {
+function nearest({ at, along }: Stood, eye: Eye): Place | undefined {
 	const all = at ? [at] : (along ?? []);
 	return all.length ? all.reduce((a, b) => (far(b, eye) < far(a, eye) ? b : a)) : undefined;
 }
 
 /** What has to be built for somebody who opens the page here; without a rung, all of it. */
-export function needed(list: readonly Listed[], eye: Eye, rung?: Rung): Listed[] {
+export function needed<S extends Stood>(list: readonly S[], eye: Eye, rung?: Rung): S[] {
 	if (!rung) return [...list];
 	return list.filter((it) => {
 		if (HEAVY.has(it.name) || (rung === 'bare' && !BARE.has(it.name))) return false;
@@ -59,14 +72,21 @@ export function needed(list: readonly Listed[], eye: Eye, rung?: Rung): Listed[]
 export function split(list: readonly Listed[], eye: Eye, rung?: Rung) {
 	const here = needed(list, eye, rung);
 	const left = new Set(list.filter((it) => !here.includes(it)).map(({ name }) => name));
+	if (!needed([LAKE], eye, rung).length) left.add(LAKE.name);
 	return { here, left, small: rung && { rung, x: eye.x, z: eye.z } };
 }
+
+/** The files of a city that opens here: a small one fetches the lake only if it is near. */
+export const withLake = <F extends { lake?: string; rung?: Rung }>(files: F, eye?: Eye): F =>
+	files.rung && !(eye && needed([LAKE], eye, files.rung).length)
+		? { ...files, lake: undefined }
+		: files;
 
 /** The places that are not built but would be on a page opened there, each with its point nearest to
  * the eye. */
 export function leftOut(eye: Eye, rung?: Rung): { name: PartName; at: Place }[] {
-	const here = new Set(needed(PARTS, eye, rung));
-	return PARTS.filter((it) => !here.has(it)).flatMap((it) => {
+	const here = new Set(needed(EVERY, eye, rung));
+	return EVERY.filter((it) => !here.has(it)).flatMap((it) => {
 		const at = nearest(it, eye);
 		if (!at || !needed([it], { x: at[0], z: at[1] }, rung).length) return [];
 		return [{ name: it.name, at }];

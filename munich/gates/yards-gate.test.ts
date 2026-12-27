@@ -185,7 +185,8 @@ test('a shut gate fills its opening from side to side', () => {
 
 test('neither rain nor snow reaches the middle of a gateway', () => {
 	const value = new Texture();
-	const material = facesMaterial({ uGrain: { value }, uSigns: { value }, uHour: { value: 12 } });
+	const [uHour, uBloom] = [{ value: 12 }, { value: 1 }];
+	const material = facesMaterial({ uGrain: { value }, uSigns: { value }, uHour, uBloom });
 	const { vertexShader, fragmentShader } = ShaderLib.standard!;
 	const shader = { vertexShader, fragmentShader, uniforms: {} };
 	material.onBeforeCompile(shader as never, null as never);

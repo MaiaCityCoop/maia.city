@@ -79,6 +79,7 @@ export class Heights {
 	private readonly borrowed: Object3D[] = [];
 	private drawn = -1;
 	private last = Number.NEGATIVE_INFINITY;
+	private grown = false;
 
 	constructor(
 		private readonly renderer: WebGLRenderer,
@@ -100,6 +101,13 @@ export class Heights {
 		this.last = time;
 		this.drawn = now;
 		this.draw(camera);
+	}
+
+	/** To be told in every frame once the city stands: what came last is missing on the map, and waits
+	 * in the page with all its corners until it is drawn. */
+	stands(): void {
+		if (!this.grown) this.last = Number.NEGATIVE_INFINITY;
+		this.grown = true;
 	}
 
 	private houses(list: Object3D[]): void {

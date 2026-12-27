@@ -27,6 +27,8 @@ export type FaceUniforms = {
 	uGrain: { value: Texture };
 	uSigns: { value: Texture };
 	uHour: { value: number };
+	/** How much of the window boxes is in flower (air.ts). */
+	uBloom: { value: number };
 };
 
 /** Where surface.ts works out how wet a place is: under a roof it stays dry and free of snow. */

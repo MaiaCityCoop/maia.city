@@ -218,7 +218,12 @@ const pictures = once(() => ({ plaster: grain(), shops: signs() }));
 export function faces(change: (m: MeshStandardMaterial) => MeshStandardMaterial = (m) => m) {
 	const { plaster, shops } = pictures();
 	const uHour = { value: 12 };
-	const uniforms = { uGrain: { value: plaster }, uSigns: { value: shops }, uHour };
+	const uniforms = {
+		uGrain: { value: plaster },
+		uSigns: { value: shops },
+		uHour,
+		uBloom: { value: 1 }
+	};
 	return { material: change(facesMaterial(uniforms)), uHour };
 }
 
