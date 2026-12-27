@@ -19,6 +19,7 @@ import { PASSAGE } from './glsl/passage';
 import { RHYTHM } from './glsl/rhythm';
 import { ROOF } from './glsl/roof';
 import { SHOP } from './glsl/shop';
+import { STREET } from './glsl/street';
 import { WALL } from './glsl/wall';
 import { WINDOW } from './glsl/window';
 
@@ -35,7 +36,7 @@ export function facesMaterial(uniforms: FaceUniforms): MeshStandardMaterial {
 	const material = weathered(new MeshStandardMaterial({ vertexColors: true }), {
 		soak: 0.3,
 		film: 0.22,
-		head: [COMMON, RHYTHM, WINDOW, WALL, SHOP, FRONT, ROOF, PASSAGE, BOUNCE].join('\n'),
+		head: [COMMON, STREET, RHYTHM, WINDOW, WALL, SHOP, FRONT, ROOF, PASSAGE, BOUNCE].join('\n'),
 		colour: COLOUR,
 		rough: ROUGH,
 		glow: GLOW

@@ -6,8 +6,8 @@ export const ROOF = /* glsl */ `${ROOFING}
 void stuff(float kind, float seed) {
 	vec4 g = texture2D(uGrain, vAt * 0.31 + seed * 0.013);
 	// A fire wall over its neighbour's roof: the map of heights is too coarse to see that it stands
-	// free, and takes most of the sky from it. This gives it back.
-	if (kind < 9.5 && vKind.w > 63.5) fSky *= 1.9;
+	// free, and takes most of the sky from it. The picture must not (light.ts, SHARE).
+	if (kind < 9.5 && vKind.w > 63.5) fFree = 1.0;
 	if (kind < 8.5) weather(vAt.x, vAt.y, vAt.y + 3.0, dice(seed, 1.0, 5.0));
 	else if (kind < 9.5) bricks(vAt.x, vAt.y);
 	else if (kind < 10.5) {
@@ -63,7 +63,9 @@ void stuff(float kind, float seed) {
 		fTone = mix(fTone, vec3(0.03), pane);
 		fGlass = pane;
 		fRough = mix(0.5, 0.04, pane);
-		fGlow = lampOf(fract(seed * 0.13)) * pane * uNight * 0.8 * step(fract(seed * 0.71), litShare(false));
+		// From above one looks past the lamp at a floor and a slope of ceiling, bright on one side.
+		float room = 0.45 + 0.75 * smoothstep(-0.6, 0.5, p.y + p.x * (fract(seed * 0.29) - 0.5));
+		fGlow = lampOf(fract(seed * 0.13)) * pane * room * uNight * 0.3 * step(fract(seed * 0.71), litShare(false));
 	} else {
 		float stripe = bars(vAt.x, 0.56, 0.14, fPx.x);
 		fTone = mix(fTone, vec3(0.74, 0.7, 0.62), stripe * step(0.5, fract(seed * 0.37)));

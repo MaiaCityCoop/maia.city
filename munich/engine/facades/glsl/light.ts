@@ -57,8 +57,9 @@ if (dot(fLean, fLean) > 0.0) {
 `;
 
 /** The picture puts the warm light of sunny walls where the sky is hidden (render/compose.ts). In a
- * way through a house all sky is, and its light is worked out here: alpha says to leave it alone. */
-export const SHARE = 'gl_FragColor.a = mix(gl_FragColor.a, 1.0, fInside);';
+ * way through a house all sky is, and its light is worked out here: alpha says to leave it alone.
+ * So it does for a wall that stands free (roof.ts). */
+export const SHARE = 'gl_FragColor.a = mix(gl_FragColor.a, 1.0, max(fInside, fFree));';
 
 /** Runs once the light is known: shade under ledges, and the street and sky in the panes. */
 export const LIGHT = /* glsl */ `
@@ -112,10 +113,14 @@ if (fGlass > 0.001) {
 	vec3 face = mix(vec3(0.64, 0.55, 0.4), vec3(0.62, 0.61, 0.57), other.y);
 	vec3 shine = irradiance / PI * 0.8;
 	#if NUM_DIR_LIGHTS > 0
-		// Houses in the shade still get back what the sunny side of the street throws at them.
-		shine += directionalLights[0].color * (max(-fSunAt.z, 0.0) * 0.8 + max(fSunAt.z, 0.0) * 0.45) / PI;
+		// The sun gets no further down a wall than the roofs before it let it. Houses in the shade
+		// still get back what the sunny side of the street throws at them.
+		float own = max(vSize.y, 9.0);
+		float lit = clamp((hit.y - shadeUp(own, gap, fSunAt)) / max(blur, 0.4) + 0.5, 0.0, 1.0);
+		float ours = clamp(1.0 - shadeUp(roof, gap, fSunAt) / own, 0.0, 1.0);
+		shine += directionalLights[0].color * (max(-fSunAt.z, 0.0) * 0.8 * lit + max(fSunAt.z, 0.0) * 0.45 * ours) / PI;
 		// The pavement in between, some of it in the sun.
-		street = vec3(0.3, 0.29, 0.28) * (irradiance + directionalLights[0].color * uSun.y * (fSunAt.z > 0.0 ? 0.75 : 0.55)) / PI;
+		street = vec3(0.3, 0.29, 0.28) * (irradiance + directionalLights[0].color * uSun.y * paved(own, gap, fSunAt)) / PI;
 	#endif
 	// Its rows are as unlike ours as any neighbour's, over a ground floor of dark shops and piers.
 	float x = hit.x - plot * 13.0, low = 3.7 + 0.8 * other.z, bay = 2.3 + 1.1 * other.y;
