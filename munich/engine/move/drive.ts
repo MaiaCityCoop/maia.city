@@ -2,6 +2,7 @@
 // much, and that has to be shared between braking and turning. Four wheels are tipped out of the
 // curve; two wheels must first fall into it, and then it turns them.
 import type { Air } from '../part';
+import { byThumb, handFour, handTwo, led } from './lead';
 import { gripOf, type Make, type MakeName, MAKES } from './makes';
 import { outward, type Pose } from './ride';
 import type { Space } from './space';
@@ -127,6 +128,10 @@ function along(w: Wheels, m: Make, wish: Wish, hold: number, h: number): void {
 	else w.v = next - G * w.slope * h * (v > 0.05 || w.foot > 0.02 ? 1 : 0);
 }
 
+/** What a key or a stick asks for to the side. */
+export const sideOf = (wish: Wish): number =>
+	wish.leads ? byThumb(wish.side) : clamp(wish.side, -1, 1);
+
 /** Four wheels: the front ones point into the curve, and the body leans out of it. */
 function turnFour(w: Wheels, m: Make, wish: Wish, left: number, hold: number, h: number): void {
 	const v = Math.abs(w.v);
@@ -135,7 +140,8 @@ function turnFour(w: Wheels, m: Make, wish: Wish, left: number, hold: number, h:
 		m.lock,
 		Math.atan((m.base * 7.2 * (m.mass > 9e3 ? 0.4 : 1)) / Math.max(v * v, 1))
 	);
-	w.steer += (clamp(wish.side, -1, 1) * most - w.steer) * share(h, m.hand * (1 + v / 40));
+	const side = led(wish) ? handFour(w.look, w.spin, w.v, m, most) : sideOf(wish);
+	w.steer += (side * most - w.steer) * share(h, m.hand * (1 + v / 40));
 	const wanted = (w.v * Math.tan(w.steer)) / m.base / (1 + 0.002 * v * v);
 	// Asked for more than the tyres hold, the car goes wide.
 	const can = left / Math.max(v, 0.5);
@@ -159,7 +165,8 @@ function turnTwo(w: Wheels, m: Make, wish: Wish, left: number, hold: number, h: 
 	const w0 = heavy ? 4 : 5.2;
 	const tight = Math.tan(m.lock) / m.base;
 	// So slow that nobody could lean: the bars do it alone.
-	w.hands += (clamp(wish.side, -1, 1) - w.hands) * share(h, m.hand);
+	const side = led(wish) ? handTwo(w.look, w.spin, w.v, m, most, fast) : sideOf(wish);
+	w.hands += (side - w.hands) * share(h, m.hand);
 	const slow = w.hands * tight * w.v * 0.8;
 	const aim = w.hands * most * fast + Math.atan((slow * w.v) / G) * (1 - fast);
 	const pull = w0 * w0 * (aim - w.lean) - 2 * w0 * w.fall;
@@ -271,6 +278,8 @@ export function drive(
 				w.v = w.slip = w.spin = 0;
 			}
 		}
+		// Whoever leads with the eye keeps it on the same house while the bonnet comes round.
+		if (led(wish)) w.look -= w.yaw - yaw;
 		sit(w, m, space, h);
 		const k = m.spring * Math.PI * 2;
 		w.dipping += (k * k * (-force.ahead * m.dive - w.dip) - 0.8 * k * w.dipping) * h;
@@ -291,7 +300,7 @@ function glance(w: Wheels, m: Make, wish: Wish, dt: number): void {
 	if (w.still < 1.2 || Math.abs(w.v) < 1) return;
 	// Eyes go to where the road goes, a little ahead of the bonnet.
 	const into = clamp(w.spin * (m.wheels === 2 ? 0.5 : 0.35), -0.3, 0.3);
-	w.look += (into - w.look) * share(dt, 0.6);
+	if (!led(wish)) w.look += (into - w.look) * share(dt, 0.6);
 	w.pitch += (restOf(w.make) - w.pitch) * share(dt, 0.8);
 }
 

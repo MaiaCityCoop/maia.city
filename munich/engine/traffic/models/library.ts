@@ -63,13 +63,16 @@ export const DEGREES: Record<Model, 3 | 4 | 5> = {
 /** Made of tubes and people: rounded over sharper edges than sheet metal is. */
 const ROUND = new Set<Model>(['bike', 'cargo', 'bike left', 'kick']);
 
-export function buildModels(): Map<Model, BufferGeometry[]> {
+/** All degrees of every model. Of a car those finer than `finest` are that one again: a car is what
+ * weighs, and what a small machine draws a little plainer from close by. */
+export function buildModels(finest = 0): Map<Model, BufferGeometry[]> {
 	return new Map(
-		MODELS.map((m) => [
-			m,
-			Array.from({ length: DEGREES[m] }, (_, i) =>
-				shape(m, i as Fine).build(ROUND.has(m) ? 70 : 38)
-			)
-		])
+		MODELS.map((m) => {
+			const from = m in BODY || m in MORE ? finest : 0;
+			const made = Array.from({ length: DEGREES[m] - from }, (_, i) =>
+				shape(m, (i + from) as Fine).build(ROUND.has(m) ? 70 : 38)
+			);
+			return [m, [...Array.from({ length: from }, () => made[0]!), ...made]];
+		})
 	);
 }

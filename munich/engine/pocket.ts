@@ -24,12 +24,13 @@ export const REACH = 1200;
 
 /** Less for what weighs much and is only something when one stands there: people lying by the river
  * are a chest of bodies and clothes of their own. The walk in the north ends just short of the lake,
- * the heaviest place there is: a phone does not carry both. */
+ * the heaviest place there is: a phone does not carry both. The one in the south ends just short of
+ * Isartor, which has the one in the north already, and trams. */
 const CLOSE: Partial<Record<PartName, number>> = {
 	'Eisbach wave': 600,
 	'Isar walk, north': 560,
 	'people on the Isar walk, north': 560,
-	'Isar walk, south': 600
+	'Isar walk, south': 520
 };
 /** Metres from the place the page opens at up to which a part is built. */
 export const reachOf = (name: PartName): number => CLOSE[name] ?? REACH;
@@ -38,7 +39,12 @@ export const reachOf = (name: PartName): number => CLOSE[name] ?? REACH;
 const BARE: ReadonlySet<PartName> = new Set(['sky', 'faces of the houses', 'riverside', 'trees']);
 
 /** What is spread over the whole city and weighs most: a phone does without, wherever it opens. */
-const HEAVY: ReadonlySet<PartName> = new Set(['gateways and yards', 'traffic', 'stops', 'games']);
+const HEAVY: ReadonlySet<PartName> = new Set(['gateways and yards', 'games']);
+/** Whatever drives, and the stops: a phone has them wherever it opens, but not at the lake or the
+ * Eisbach wave. Boats and beer garden here, a moulded brook and its surfers there are as much as a
+ * phone can bear by itself. No car comes to the lake anyway; at the wave the street is missed, and
+ * whoever wants a tram is taken to the middle of the city. */
+const ROADS: ReadonlySet<PartName> = new Set(['traffic', 'stops']);
 
 /** What stands in one place or a few, or everywhere: a line of parts.ts, or the lake. */
 export type Stood = Pick<Listed, 'name' | 'at' | 'along'>;
@@ -61,8 +67,11 @@ function nearest({ at, along }: Stood, eye: Eye): Place | undefined {
 /** What has to be built for somebody who opens the page here; without a rung, all of it. */
 export function needed<S extends Stood>(list: readonly S[], eye: Eye, rung?: Rung): S[] {
 	if (!rung) return [...list];
+	const wave = PARTS.find(({ name }) => name === 'Eisbach wave')!;
+	const park = [LAKE, wave].some(({ name, at }) => far(at!, eye) < reachOf(name));
 	return list.filter((it) => {
 		if (HEAVY.has(it.name) || (rung === 'bare' && !BARE.has(it.name))) return false;
+		if (park && ROADS.has(it.name)) return false;
 		const at = nearest(it, eye);
 		return !at || far(at, eye) < reachOf(it.name);
 	});

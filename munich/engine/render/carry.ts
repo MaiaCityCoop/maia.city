@@ -38,16 +38,34 @@ export const LIGHT: Readonly<Carry> = {
 	shade: 1536
 };
 
-/** What suits the city around one place (engine/pocket.ts), and the smallest one. */
+/** What suits the city around one place (engine/pocket.ts), and the smallest one. Shadows and the map
+ * of heights an eighth coarser than a phone could draw them make room for the trams at Isartor. */
 const RUNGS: Record<Rung, Readonly<Carry>> = {
-	pocket: { ...LIGHT, stone: 256, person: 16, shade: 1024 },
+	pocket: { ...LIGHT, heights: 896, stone: 256, person: 16, shade: 896 },
 	bare: { side: 128, heights: 512, stone: 128, painted: 0.25, person: 16, shade: 512 }
 };
 
+/** What drives, and where it stops. Whoever has the whole city has all of this too, light or not. */
+export type Roads = {
+	/** Share of the usual width and height for what is written: where trams go, times at a stop. */
+	written: number;
+	/** The stops nearest to the eye whose sheets can be read; each has a picture of its own. */
+	sheets: number;
+	/** The finest degree of detail a car is built in. The first one, 0, is for whoever stands beside
+	 * it before a large screen, and weighs four times as much as all others together. Whoever has it
+	 * also has the insides of cars on the card before one of them stops. */
+	finest: 0 | 1;
+};
+const WHOLE: Readonly<Roads> = { written: 1, sheets: 4, finest: 0 };
+/** A small city had no streets with anything on them until they weighed as little as this. */
+const SMALL: Readonly<Roads> = { written: 0.5, sheets: 2, finest: 1 };
+
 /** What the city on this page is built to. */
 export const carry: Carry = { ...FULL };
+export const roads: Roads = { ...WHOLE };
 
 /** To be called before the city is built. */
 export function lighten(light: boolean, rung?: Rung): void {
 	Object.assign(carry, rung ? RUNGS[rung] : light ? LIGHT : FULL);
+	Object.assign(roads, rung ? SMALL : WHOLE);
 }

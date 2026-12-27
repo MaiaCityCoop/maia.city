@@ -1,7 +1,7 @@
 // Builds the whole city on a card of paper, looks at it from the places a visitor goes to, and says
 // what each of them has put on the card by then.
 //
-//   bun munich/film/weight/count.ts [light|full|pocket|bare] [lake|fair|goal] [parts|json]
+//   bun munich/film/weight/count.ts [light|full|pocket|bare] [lake|fair|goal|gate] [parts|json]
 import { place, type View } from '../../engine/zoom';
 import type { Quality } from '../../engine/part';
 import { statSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { LAKE } from '../../engine/pocket';
 import { STADIUM } from '../../engine/stadium';
 import { CROSSING } from '../../engine/wiesn/site';
 import { NAMES, STATIONS } from '../../page/files';
+import { PLACES } from '../../ui/places';
 import type { World } from '../types';
 import { type Held, keepBook } from './card';
 import { paperCanvas, paperPage } from './paper';
@@ -69,11 +70,12 @@ const NEARBY: Stop[] = [
 	...TOUR.slice(3, 6),
 	{ ...TOUR.at(-1)!, stays: 20 }
 ];
-/** Where else a small city may open: at the lake, at the fair, at the football ground. */
+/** Where else a small city may open: at the lake, at the fair, at the football ground, at Isartor. */
 export const HOMES = {
 	lake: LAKE.at,
 	fair: FEST,
-	goal: GOAL
+	goal: GOAL,
+	gate: PLACES.find(({ label }) => label === 'Isartor')!.at
 } as const;
 export type Home = keyof typeof HOMES;
 const tourOf = ([x, z]: readonly [number, number]): Stop[] => [

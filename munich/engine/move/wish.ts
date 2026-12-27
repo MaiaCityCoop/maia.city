@@ -12,6 +12,8 @@ export type Wish = {
 	tilt: number;
 	/** 0 to 1: running, racing, full power. */
 	fast: number;
+	/** The turn comes from a finger: then a vehicle goes where one looks (lead.ts). */
+	leads?: boolean;
 	/** The handbrake; on foot nothing. */
 	hold: boolean;
 	/** The one key was pressed in this step. */

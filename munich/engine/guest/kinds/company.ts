@@ -6,6 +6,7 @@ import { frameOf, Garage } from '../../move/garage';
 import { MAKES } from '../../move/makes';
 import { INKS, INSIDE } from '../../move/paint';
 import { newPose, type Pose } from '../../move/ride';
+import { roads } from '../../render/carry';
 import { fellow } from '../../move/things/fellow';
 import type { Cam } from '../../move/wish';
 import type { Pose as Bent } from '../../people/motion/bones';
@@ -68,6 +69,7 @@ export class Company {
 
 	constructor() {
 		const { mesh } = this.garage;
+		mesh.visible = false;
 		const more = [
 			...DRIVERS.map((d, i) => [`driver ${i}`, fellow(d)] as const),
 			...CYCLISTS.map((d, i) => [`cyclist ${i}`, fellow(d)] as const),
@@ -87,6 +89,7 @@ export class Company {
 			g.dispose();
 		}
 		mesh.name = 'company';
+		this.garage.full(this.own.values());
 	}
 
 	/** Shows one of the garage's things or of ours at a place of the list. */
@@ -100,6 +103,8 @@ export class Company {
 	}
 
 	update(lifts: readonly Lift[], time: number, eye: Cam, night: number): void {
+		// What is out of sight is not sent to the card, and a phone may never need it.
+		if (lifts.length || roads.finest === 0) this.garage.mesh.visible = true;
 		for (let k = 0; k < LIFTS; k++) {
 			const lift = lifts[k];
 			const there = !!lift?.pose(time, 0, pose);

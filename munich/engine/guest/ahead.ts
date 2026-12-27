@@ -37,11 +37,12 @@ export class Ahead {
 	private readonly trams: Trams;
 	private readonly buses: Buses;
 	private readonly view: World;
-	private readonly places = new Float32Array(KEPT * BODIES * PLACE);
-	private readonly paths = new Int16Array(KEPT * VEHICLES);
-	private readonly along = new Float32Array(KEPT * VEHICLES);
-	private readonly speeds = new Float32Array(KEPT * VEHICLES);
-	private readonly driven = new Float32Array(KEPT * VEHICLES);
+	/** What is known of every step. They are large, and most who walk never hold out a hand. */
+	private places = new Float32Array(0);
+	private paths = new Int16Array(0);
+	private along = new Float32Array(0);
+	private speeds = new Float32Array(0);
+	private driven = new Float32Array(0);
 	private readonly pose = newPose();
 	private since = 0;
 
@@ -87,10 +88,19 @@ export class Ahead {
 
 	/** Takes the city as it is now. */
 	private begin(step: number): void {
+		if (!this.places.length) this.room();
 		if (this.last >= step && step >= this.first) this.missed++;
 		this.now.load(this.world.now.block);
 		this.first = this.last = this.since = step;
 		this.keep();
+	}
+
+	private room(): void {
+		this.places = new Float32Array(KEPT * BODIES * PLACE);
+		this.paths = new Int16Array(KEPT * VEHICLES);
+		this.along = new Float32Array(KEPT * VEHICLES);
+		this.speeds = new Float32Array(KEPT * VEHICLES);
+		this.driven = new Float32Array(KEPT * VEHICLES);
 	}
 
 	/** Whether what was foreseen for this step has come true. */

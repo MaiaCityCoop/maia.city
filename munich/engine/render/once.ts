@@ -20,7 +20,9 @@ export function once<T extends Texture>(texture: T): T {
 	texture.onUpdate = () => {
 		texture.onUpdate = null;
 		const image = texture.image as { width: number; height: number; depth?: number };
-		texture.image = { ...image, data: null } as unknown as DataTexture['image'];
+		// A canvas keeps its pixels for as long as it has a size.
+		if ('isCanvasTexture' in texture) image.width = image.height = 0;
+		else texture.image = { ...image, data: null } as unknown as DataTexture['image'];
 		texture.mipmaps = [];
 		Object.defineProperty(texture, 'needsUpdate', {
 			set() {
