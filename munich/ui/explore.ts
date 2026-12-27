@@ -300,7 +300,7 @@ export function explore(
 			const time = (visit.time += dt);
 			const wish = input.update(dt, mover);
 			input.lead(mover, town);
-			if (governor.frame(ms)) size();
+			if (governor.frame(ms, city.arrival.watched)) size();
 			city.set(world, world.hour, time - began < 0.2 ? 0 : dt);
 			moving.step(wish, dt, time);
 			look(city, moving);

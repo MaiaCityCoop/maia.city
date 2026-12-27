@@ -138,7 +138,8 @@ test('it goes up again only after a calm while, and waits longer after a miss', 
 	let calm = 0;
 	while (!g.frame(16)) calm++;
 	expect(calm).toBeGreaterThan(60 * 2);
-	run(g, () => 40, 40);
+	// The miss counts from when it is noticed: the first frames after a step are passed over.
+	while (!g.frame(40));
 	let longer = 0;
 	while (!g.frame(16)) longer++;
 	expect(longer).toBeGreaterThan(calm * 1.5);
@@ -166,7 +167,9 @@ test('what a visitor chose is held: only its sharpness moves', () => {
 		run(g, () => 10, 60 * 600);
 		expect(`${asked}: ${g.quality}`).toBe(`${asked}: ${grade}`);
 	}
-	expect(Governor.as('lite', 3, true).ratio).toBeLessThan(Governor.as('auto', 3, true).ratio);
+	// With a mouse `lite` is a coarser picture; in the hand it is a smaller city, as sharp as any.
+	expect(Governor.as('lite', 3, false).ratio).toBeLessThan(Governor.as('auto', 3, false).ratio);
+	expect(Governor.as('lite', 3, true).ratio).toBe(Governor.as('auto', 3, true).ratio);
 	const phone = Governor.as('auto', 3, true);
 	expect(phone.quality).toBe('low');
 	// However fast it is: the next grade has four times the shadows on the card, and a phone that has
