@@ -43,8 +43,11 @@ test('in the street a drag looks around, and a tap reaches for what is in front'
 	const f = fingers(false);
 	f.down(1, 200, 400);
 	f.wait(16);
+	// The eye goes where the thumb goes, as in every game on a phone: left is left, up is up.
 	f.to(1, 150, 380);
-	expect([f.hands.turn > 0.1, f.hands.tilt < -0.02, f.hands.grip]).toEqual([true, true, null]);
+	expect([f.hands.turn < -0.1, f.hands.tilt > 0.02, f.hands.grip]).toEqual([true, true, null]);
+	f.to(1, 280, 480);
+	expect([f.hands.turn > 0.1, f.hands.tilt < -0.02]).toEqual([true, true]);
 	f.up(1);
 	expect(f.hands.tapped).toBe(false);
 	f.hands.read();
