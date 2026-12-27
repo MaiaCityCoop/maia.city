@@ -1,7 +1,7 @@
 // What a phone's page keeps in memory besides what lies on the graphics card: plans of millions of
 // squares are folded, and what is let go of is not asked for again.
 import { expect, test } from 'bun:test';
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Group } from 'three';
 import { Folded } from '../engine/folded';
 import { mouldsOf } from '../engine/landmarks/bodies';
 import type { Skin } from '../engine/landmarks/kit/skins';
@@ -9,6 +9,7 @@ import type { Model } from '../engine/landmarks/models/model';
 import { atWalk, HOME } from '../engine/isar/north/plan';
 import { River } from '../engine/isar/north/river';
 import { CELLS, NAMES, readFields, TILE, type WaterMeta } from '../engine/water/file';
+import { type Frame, type Part, tell } from '../engine/part';
 import { settling, townOf } from '../engine/people/plan/kept';
 import { planning } from '../engine/traffic/network/plan';
 import { asset } from './read';
@@ -105,3 +106,17 @@ test('the streets and their people come in many steps, none of them most of the 
 	const all = steps.reduce((sum, ms) => sum + ms, 0);
 	expect(Math.max(...steps) / all, 'share of the longest step').toBeLessThan(0.4);
 }, 240_000);
+
+test('a part that is hidden is told so, and can give back what is heavy', () => {
+	const told: string[] = [];
+	const part = (name: string, visible: boolean): Part => ({
+		layer: 'facades',
+		object: Object.assign(new Group(), { visible }),
+		update: () => void told.push(`${name} moves`),
+		away: () => void told.push(`${name} rests`),
+		dispose: () => {}
+	});
+	const plain = { ...part('plain', false), away: undefined };
+	tell([part('near', true), part('far', false), plain], {} as Frame);
+	expect(told).toEqual(['near moves', 'far rests']);
+});

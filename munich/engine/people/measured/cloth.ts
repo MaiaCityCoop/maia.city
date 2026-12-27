@@ -67,7 +67,8 @@ export function openArms(s: Shape, sex: Sex, field: Hulled): void {
 	const cuts: [Corner, Corner][] = [];
 	for (let i = 0; i < all.length; i += 3) {
 		const three = all.slice(i, i + 3) as Corner[];
-		const left = clipped(three, inside).map((c): Corner => {
+		const kept = clipped(three, inside);
+		const left = kept.map((c): Corner => {
 			const isEdge = c.p[1] > PIT.y - 0.01 && inside(c.p) < 0.004;
 			const hold = atSeam(sex, c.p, c.hold, isEdge);
 			return { ...c, hold, n: isEdge ? field.out(c.p) : c.n };
@@ -75,8 +76,8 @@ export function openArms(s: Shape, sex: Sex, field: Hulled): void {
 		s.corners.push(...left);
 		if (!left.length || three.every((c) => inside(c.p) >= 0)) continue;
 		// What is left has three or four corners in a row; two neighbours of them lie on the cut.
-		const round = left.length > 3 ? [...left.slice(0, 3), left[5]!] : left;
-		const onCut = round.map((c) => Math.abs(inside(c.p)) < 1e-6);
+		const ring = left.length > 3 ? [0, 1, 2, 5] : [0, 1, 2];
+		const [round, onCut] = [ring.map((j) => left[j]!), ring.map((j) => !three.includes(kept[j]!))];
 		const k = onCut.findIndex((v, j) => v && onCut[(j + 1) % round.length]);
 		if (k >= 0) cuts.push([round[k]!, round[(k + 1) % round.length]!]);
 	}

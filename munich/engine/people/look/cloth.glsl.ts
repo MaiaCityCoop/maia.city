@@ -65,7 +65,9 @@ vec3 patterned(vec3 cloth, vec3 r, vec3 dyed) {
 	}
 	if (kind > 0.19 && kind < 0.27) {
 		// Small flowers.
-		vec2 q = vec2(r.x + (arm ? r.z : 0.0), r.y) * 30.0 * large;
+		// The flanks are panels of their own, or the flowers would run out long over the hips.
+		bool panel = !arm && abs(r.x) > 1.3 * abs(r.z - 0.01) + 0.03;
+		vec2 q = vec2(arm ? r.x + r.z : panel ? r.z + 0.7 * sign(r.x) : r.x, r.y) * 30.0 * large;
 		q.y += 0.37 * floor(q.x);
 		vec2 cell = floor(q);
 		vec2 at = fract(q) - 0.36 - 0.28 * vec2(cityHash(cell), cityHash(cell + 7.0));

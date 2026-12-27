@@ -40,7 +40,7 @@ import { Still } from './render/still';
 import { Rooms } from './rooms';
 import { type Addresses, beside, Shelf } from './rooms/shelf';
 import { OpenWalls } from './rooms/walls';
-import type { Air, Frame, Part, Quality } from './part';
+import { type Air, type Frame, type Part, type Quality, tell } from './part';
 import { DAY, sunAt } from './sun';
 import { share } from './surface';
 import { Under } from './under';
@@ -380,7 +380,7 @@ export class City {
 		const quiet = !!rooms?.quiet || !!under?.quiet;
 		this.rest(quiet, !dt);
 		share(frame);
-		for (const part of this.parts) if (part.object.visible) part.update(frame);
+		tell(this.parts, frame);
 		this.mixer?.update(frame);
 		if (rooms) {
 			rooms.update(frame, this.light);

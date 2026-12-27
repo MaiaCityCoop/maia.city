@@ -111,7 +111,7 @@ function box(pen: Pen, w: number, h: number, d: number, round: number): void {
 			for (const c of signs) {
 				const [p, q] = [sign(-1, b, c), sign(1, b, c)];
 				const ring = [at(p, u), at(q, u), at(q, v), at(p, v)];
-				if (b * c < 0) ring.reverse();
+				if (b * c > 0) ring.reverse();
 				pen.flat(...ring);
 			}
 	}

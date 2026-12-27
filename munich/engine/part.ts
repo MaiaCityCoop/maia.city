@@ -52,8 +52,17 @@ export type Part = {
 	layer: Layer;
 	object: Object3D;
 	update(frame: Frame): void;
+	/** Told instead of `update` while the part is hidden: the time to give back what is heavy. */
+	away?(frame: Frame): void;
 	dispose(): void;
 };
+
+/** Tells every part about the frame. What nobody can see does not move, but may tidy up. */
+export function tell(parts: Iterable<Part>, frame: Frame): void {
+	for (const part of parts)
+		if (part.object.visible) part.update(frame);
+		else part.away?.(frame);
+}
 
 /** What bodies are named from: the map and nothing drawn, so a gate gets the same without a browser. */
 export type Ground = {

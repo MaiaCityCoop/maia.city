@@ -2,18 +2,21 @@
 // door.
 import { newPose } from '../move/ride';
 import type { Kind } from '../traffic/sim/kinds';
-import type { Halt, Kerb } from './kerb';
+import type { Body } from './crowd';
+import { type Halt, type Kerb, slant } from './kerb';
 import { TAKERS } from './kinds/road';
 import type { Taker } from './kinds/taker';
 import { type Foot, landing, type Outside } from './landing';
 import type { Lift } from './lift';
 import { bodyAt } from './route';
+import { slab, under } from './slab';
 
 /** Metres before and behind the walker at which a car may come to stand, best first. */
 const BESIDE = [0, 1.6, -1.6, 3.4, 5.4, -3.2, 7.6, 10];
 
 const pose = newPose();
 const foot: Foot = { x: 0, y: 0, z: 0 };
+const box = slab();
 
 export class Places {
 	private readonly stood = { x: 1e9, z: 1e9, may: false };
@@ -44,8 +47,9 @@ export class Places {
 		for (const more of BESIDE) {
 			const s = by.s + body.length / 2 - door.at[2] + more;
 			const off = this.kerb.allows(by.path, s, body, body.width, body.use);
-			if (off === null || !this.steps({ path: by.path, s, off }, taker, make)) continue;
-			if (out.push({ path: by.path, s, off }) === 2) break;
+			const halt = off === null ? null : { path: by.path, s, off };
+			if (!halt || !this.steps(halt, taker, make) || !this.reached(halt, body)) continue;
+			if (out.push(halt) === 2) break;
 		}
 		return out;
 	}
@@ -56,6 +60,28 @@ export class Places {
 		const off = this.kerb.allows(...at) ?? (late ? this.kerb.pauses(...at) : null);
 		if (off === null || !this.steps({ path, s, off }, taker, make, late)) return null;
 		return { path, s, off };
+	}
+
+	/** Whether one gets there from the lane and out again past the cars that are parked before and
+	 * behind it. Whoever holds out a hand elsewhere waits for ever. */
+	private reached({ path, s, off }: Halt, body: Body): boolean {
+		const long = slant(off);
+		if (!long) return true;
+		const { kerb } = this;
+		const [axles, route] = [body.nose + body.base, { paths: [path], from: [0], upto: 0 }];
+		const last = kerb.plan.paths.length[path]!;
+		for (const back of [false, true]) {
+			const from = back ? s - body.nose : s - axles - long;
+			const shift = { from, long, wide: off, back };
+			for (let by = 1; by < axles + long; by += 1) {
+				const u = back ? s + by : s - by;
+				// Round the next corner it is on a lane of its own again.
+				if (u > last) break;
+				bodyAt(kerb.plan, route, u, body, shift, pose);
+				if (kerb.touches(under(pose, body, box))) return false;
+			}
+		}
+		return true;
 	}
 
 	/** Whether there is a pavement beside the door of a body that stands at a halt. */

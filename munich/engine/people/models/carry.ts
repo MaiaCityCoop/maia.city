@@ -48,11 +48,13 @@ export function umbrella(fine: boolean): Shape {
 }
 
 export function phone(): Shape {
+	// The measured hand is slimmer: there it lies closer to the thumb and further into the fingers.
+	const [x, y, z] = isMeasured() ? [0.166, 0.757, -0.041] : [0.186, 0.745, -0.052];
 	return new Shape()
 		.with(PAINT.black, [B.handR, 0, 0])
-		.box([0.186, 0.745, -0.052], [0.074, 0.15, 0.009])
+		.box([x, y, z], [0.074, 0.15, 0.009])
 		.with(PAINT.glass, [B.handR, 0, 0])
-		.box([0.186, 0.745, -0.0585], [0.066, 0.14, 0.006]);
+		.box([x, y, z - 0.0065], [0.066, 0.14, 0.006]);
 }
 
 export function camera(): Shape {

@@ -167,6 +167,14 @@
 //     hair` counts points down to the feet, and ours lies on the chest at y 1.38 to 1.45, none is before a face;
 //     `hair grows before the ear` looks for corners, ours is paint on the skin), people-heads 6 of 7 (marks of
 //     COMB_MARK, and limits of head and hair together). I have changed none of them.
+//   27 Dec 11:20 clothes: BODIES: the hem of shirts rises over a hand's breadth now, no point in the middle;
+//     bare arms under short sleeves further off are a tube of their own (bareArm() in cloth.ts, plainHand() in
+//     arms.ts), the dark patch between the blades is gone. The armholes have a dark lid in every grade, coats and
+//     jackets take the wide sleeves (sleevesOf in wardrobe.ts). Whoever has a satchel carries it behind the left
+//     hip (bags.ts here), straps of backpacks go round under the arm. Sleeves learn wool and knit from
+//     looks.w (WOVEN in table.ts), tops from the marks 64 (lapel), 128 (zip) and 256 (knit). Nobody is without
+//     sleeves: `none` is a cap sleeve; necklines of dresses are those of shirts. A piece of clothing
+//     near by costs 1,300 to 1,850 triangles now.
 import type { Fine } from '../models/paint';
 
 export const KINDS = [

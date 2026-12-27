@@ -129,6 +129,19 @@ export class Bends {
 	}
 }
 
+/** How far a line turns beyond the way it comes from and the way it goes, in radians: a curl. */
+export function curls(line: readonly Pt[]): number {
+	const all = lengthOf(line);
+	let [now, low, high] = [0, 0, 0];
+	let last = pointAt(line, 0).dir;
+	for (let s = 1; s <= all; s++) {
+		const { dir } = pointAt(line, s);
+		now += Math.atan2(last[0] * dir[1] - last[1] * dir[0], last[0] * dir[0] + last[1] * dir[1]);
+		[low, high, last] = [Math.min(low, now), Math.max(high, now), dir];
+	}
+	return Math.max(Math.min(now, 0) - low, high - Math.max(now, 0));
+}
+
 /** Takes the corners out of a line; both ends and the way they point stay. */
 function rounded(line: readonly Pt[], rounds: number): Pt[] {
 	let now = even(line, STEP);

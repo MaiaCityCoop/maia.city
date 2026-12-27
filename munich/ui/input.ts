@@ -77,7 +77,7 @@ export class Input {
 		this.pressed = false;
 		w.down = !!keys.held('KeyF', 'Enter') || this.kept;
 		const spot = pointer.clicked ?? hands.touched;
-		w.points = spot && m.hint.kind === 'game' ? aimAt(m.cam, spot, this.canvas) : null;
+		w.points = spot && (m.hint.kind as string) === 'game' ? aimAt(m.cam, spot, this.canvas) : null;
 		const steps = keys.axis(['Minus'], ['Equal']) + (pad?.zoom ?? 0);
 		this.zoom = pointer.zoom + steps * dt * 0.35;
 		return w;

@@ -120,10 +120,10 @@ class Wiesn implements Part {
 
 	/** Takes the fair down once its visitor is far away, or home from it after the last day: it is
 	 * seventy megabytes in the page and as many on the card. Coming back it is built once more. */
-	private leave(off: number, open: boolean, now: number): void {
+	private leave(off: number, reach: number, now: number): void {
 		if (!this.fair || this.work) return;
 		// A film's clock may leap back.
-		if (off < (open ? 2 * REACH : REACH) || now < this.near) this.near = now;
+		if (off < reach || now < this.near) this.near = now;
 		if (now - this.near < LINGER) return;
 		const { fair, people, riders } = this;
 		this.turned.remove(fair.mesh);
@@ -158,7 +158,7 @@ class Wiesn implements Part {
 		const leap = Math.hypot(a - this.eye.x, b - this.eye.z) > 60 || air.season !== this.season;
 		this.season = air.season;
 		const off = Math.hypot(Math.max(offField(a, b), 0), frame.above * 0.6);
-		this.leave(off, open, frame.time);
+		this.leave(off, open ? 2 * REACH : REACH, frame.time);
 		this.build(off, open, leap);
 		this.eye.set(a, camera.position.y, b);
 		party.uParty.value = open ? 1 : 0;
@@ -185,6 +185,11 @@ class Wiesn implements Part {
 		this.mug.update(frame.time, frame.quality, this.halls.light);
 		const tent = tentAt(a, b);
 		glow.now = tent ? 0.8 * (this.halls.light(tent)?.uniforms.uHallGain.value ?? 0) : 0;
+	}
+
+	/** From the far streets it is hidden, and then `update` is not called. */
+	away({ camera, time }: Frame): void {
+		this.leave(offField(...toField(camera.position.x, camera.position.z)), REACH, time);
 	}
 
 	dispose(): void {

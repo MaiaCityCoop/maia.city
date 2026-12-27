@@ -2,7 +2,7 @@
 // a bicycle keeps to the edge of a wide street and shares the lane of a narrow one.
 import type { Pt } from '../../../city/geo';
 import { aside, cut, dist, lengthOf, pointAt, reversed, swing, turn } from './line';
-import { Bends, tightest } from './bends';
+import { Bends, curls, tightest } from './bends';
 import type { Edge, Graph, Junction } from './graph';
 import { along, Near } from './near';
 import { inRegion } from './streets';
@@ -175,9 +175,14 @@ const sensible = (a: Lane, b: Lane, bend: number) => {
 	return d > 1.5 && d < 75 && !(Math.abs(bend) > 1.9 && d < 7);
 };
 
+/** Radians that a turn may lead astray: once round a small square is still one. */
+const CURL = 1.4;
+
 function linksOf(graph: Graph, lanes: Lane[], unfit: Unfit): Link[] {
 	const links: Link[] = [];
 	const bends = new Bends(graph);
+	// Where the direct way is shut, nobody turns by driving a loop the other way round first.
+	const wrong: Unfit = (line) => unfit(line) || curls(line) > CURL;
 	const at = <K extends 'from' | 'to'>(j: Junction, k: K) => lanes.filter((l) => l[k] === j.id);
 	const push = (a: Lane, b: Lane, bend: number, junction: number, line: Pt[], hidden = false) =>
 		links.push({
@@ -196,8 +201,8 @@ function linksOf(graph: Graph, lanes: Lane[], unfit: Unfit): Link[] {
 		for (const [a, b, bend] of pairs(at(j, 'to'), at(j, 'from')))
 			if (sensible(a, b, bend)) {
 				const [p, q] = [end(a), start(b)];
-				const line = bends.across(a, b, swing(p.p, p.dir, q.p, q.dir), unfit);
-				if (!unfit(line)) push(a, b, bend, j.id, line);
+				const line = bends.across(a, b, swing(p.p, p.dir, q.p, q.dir), wrong);
+				if (!wrong(line)) push(a, b, bend, j.id, line);
 			}
 	const loose = links.filter((l) => {
 		if (!(l.use & CAR) || tightest(l.line) > 3.6) return true;
