@@ -106,8 +106,11 @@ const FEWER = [0.42, 0.62, 0.8, 0.94, 1.08, 1.2, 1.31, 1.39, 1.438, 1.47, 1.497]
 const FEWEST = [0.62, 0.92, 1.07, 1.3, 1.42, 1.48];
 
 /** A shirt with a collar and buttons, or one that is worn in the trousers. */
-export type Worn = '' | 'collar' | 'tucked';
-export const WORN: Record<Worn, Record<Sex, Partial<Spec>>> = {
+export type Tucked = '' | 'collar' | 'tucked';
+/** Only the measured body has these: a pullover, a hooded one, a jacket with lapels or a hood. */
+export type Worn = Tucked | 'knit' | 'hood' | 'lapel';
+const plainly = (worn: Worn): Tucked => (worn === 'collar' || worn === 'tucked' ? worn : '');
+export const WORN: Record<Tucked, Record<Sex, Partial<Spec>>> = {
 	'': { man: {}, woman: {} },
 	collar: {
 		man: { neck: 1.522, drop: 0.045, collar: 0.032, ease: 0.011, hem: 0.85 },
@@ -236,7 +239,7 @@ const bones = (y: number) => Math.min(0.155 * soft(1.3, 1.4, y), Math.max((1.543
 
 /** How a cut lies around the trunk. */
 export function trunkWrap(cut: Cut, fine: Fine, sex: Sex, worn: Worn = ''): Wrap {
-	const spec = { ...SPECS[cut][sex], ...WORN[worn][sex] };
+	const spec = { ...SPECS[cut][sex], ...WORN[plainly(worn)][sex] };
 	const close = fine === 'closest';
 	const tilt = (y: number, front: number) =>
 		-spec.drop * soft(1.36, spec.neck, y) * scoop(front, GOWNS.has(cut) ? 0.45 : 0.8) -
@@ -285,7 +288,7 @@ export function trunkWrap(cut: Cut, fine: Fine, sex: Sex, worn: Worn = ''): Wrap
 
 export function trunkOf(cut: Cut, fine: Fine, sex: Sex = 'man', worn: Worn = ''): Shape {
 	if (isMeasured()) return measuredTrunk(sex, cut, fine, sex, worn);
-	const spec = { ...SPECS[cut][sex], ...WORN[worn][sex] };
+	const spec = { ...SPECS[cut][sex], ...WORN[plainly(worn)][sex] };
 	const open = cut === 'jacket' || cut === 'coat';
 	const close = fine === 'closest';
 	const code =

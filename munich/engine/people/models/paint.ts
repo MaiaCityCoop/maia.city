@@ -27,7 +27,11 @@ export type Fine = boolean | 'closest';
 /** What a corner's mark tells the shader, as whole numbers over MARKS. */
 export const MARKS = 8800;
 /** Of clothes on the trunk. */
-export const TRUNK_MARK = { woman: 1, gown: 2, trunk: 4, collar: 8, tucked: 16, down: 32 } as const;
+export const TRUNK_MARK = {
+	...({ woman: 1, gown: 2, trunk: 4, collar: 8, tucked: 16, down: 32 } as const),
+	/** Of measured tops only: a front with lapels, one with a zip, and a knitted one with ribs. */
+	...({ lapel: 64, zip: 128, knit: 256 } as const)
+} as const;
 /** Of sleeves; whose they are and what they belong to is known from their wearer. */
 export const SLEEVE_MARK = { short: 8, thick: 16 } as const;
 /** Of trouser legs, and of tights, which have neither folds nor seams. */

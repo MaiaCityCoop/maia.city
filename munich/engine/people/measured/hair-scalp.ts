@@ -54,7 +54,7 @@ export function settle(file: PeopleFile, skin: Skin): Skin {
 export const HEART: V3 = [0, 1.668, 0.006];
 /** The upright axis from which neck and shoulders are measured. */
 const AXIS = 0.012;
-const [COLS, ROWS] = [48, 48];
+const [COLS, ROWS] = [36, 40];
 const [LOW, HIGH] = [1.34, 1.72];
 
 type Net = { reach: Float32Array; field: Float32Array };
@@ -174,6 +174,8 @@ export type Skull = {
 	over: (way: V3, off?: number) => V3;
 	/** The scalp field in a direction: 0.5 where hair begins, and 0.12 m of way to 1 of it. */
 	field: (way: V3) => number;
+	/** The same field under a place, whatever its height over the scalp. */
+	above: (p: V3) => number;
 	/** Metres outside skin and clothes, and which way is out; `ears` counts the ears as well. */
 	outside: (p: V3, ears: boolean) => { d: number; n: V3 };
 };
@@ -209,6 +211,64 @@ function nets(file: PeopleFile) {
 	return { skull, eared, low };
 }
 
+/** Points eight millimetres apart round head and shoulders, the right half only. */
+const CELL = 0.008;
+const [LX, LY, LZ] = [36, 72, 60];
+const [Y0, Z0] = [1.3, -0.21];
+type Room = { at: Float32Array; ask: (x: number, y: number, z: number) => number };
+const roomFor = (ask: Room['ask']): Room => ({
+	at: new Float32Array(LX * LY * LZ).fill(Number.NaN),
+	ask
+});
+/** The eight points round a place, and where it lies among them. */
+const eight = new Float64Array(8);
+const within = { a: 0, b: 0, c: 0 };
+/** Each point is worked out when somebody first asks: hair only goes where hair can lie. */
+function look(p: V3, { at, ask }: Room): void {
+	const u = Math.min(Math.abs(p[0]) / CELL, LX - 1.001);
+	const v = Math.min(Math.max((p[1] - Y0) / CELL, 0), LY - 1.001);
+	const w = Math.min(Math.max((p[2] - Z0) / CELL, 0), LZ - 1.001);
+	const [i, j, k] = [Math.floor(u), Math.floor(v), Math.floor(w)];
+	within.a = u - i;
+	within.b = v - j;
+	within.c = w - k;
+	for (let e = 0; e < 8; e++) {
+		const [x, y, z] = [i + (e & 1), j + ((e >> 1) & 1), k + (e >> 2)];
+		const q = (z * LY + y) * LX + x;
+		// Not quite in the middle: there the way out would be neither right nor left.
+		if (Number.isNaN(at[q]!)) at[q] = ask(Math.max(x * CELL, 1e-5), Y0 + y * CELL, Z0 + z * CELL);
+		eight[e] = at[q]!;
+	}
+}
+/** What a room holds at a place. */
+function valueAt(p: V3, room: Room): number {
+	look(p, room);
+	const { a, b, c } = within;
+	const row = (e: number) => eight[e]! + (eight[e + 1]! - eight[e]!) * a;
+	const low = row(0) + (row(2) - row(0)) * b;
+	return low + (row(4) + (row(6) - row(4)) * b - low) * c;
+}
+/** How far out a place is and which way out is. */
+function lattice(p: V3, room: Room): { d: number; n: V3 } {
+	look(p, room);
+	const { a, b, c } = within;
+	const side = p[0] < 0 ? -1 : 1;
+	const [d000, d100, d010, d110] = [eight[0]!, eight[1]!, eight[2]!, eight[3]!];
+	const [d001, d101, d011, d111] = [eight[4]!, eight[5]!, eight[6]!, eight[7]!];
+	const x00 = d000 + (d100 - d000) * a;
+	const x10 = d010 + (d110 - d010) * a;
+	const x01 = d001 + (d101 - d001) * a;
+	const x11 = d011 + (d111 - d011) * a;
+	const y0 = x00 + (x10 - x00) * b;
+	const y1 = x01 + (x11 - x01) * b;
+	const gx = mix(mix(d100 - d000, d110 - d010, b), mix(d101 - d001, d111 - d011, b), c);
+	const gy = mix(x10 - x00, x11 - x01, c);
+	const gz = y1 - y0;
+	const long = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
+	const d = (y0 + (y1 - y0) * c) / Math.max(long / CELL, 1);
+	return { d, n: [(side * gx) / long, gy / long, gz / long] };
+}
+
 const skulls = new WeakMap<PeopleFile, Skull>();
 export function skullOf(file: PeopleFile): Skull {
 	const kept = skulls.get(file);
@@ -221,7 +281,7 @@ export function skullOf(file: PeopleFile): Skull {
 		] as const;
 	const depth = (x: number, y: number, z: number, ears: boolean): number => {
 		const [dx, dy, dz] = [x - HEART[0], y - HEART[1], z - HEART[2]];
-		const far = Math.hypot(dx, dy, dz) || 1e-6;
+		const far = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
 		const [u, v] = at([dx / far, dy / far, dz / far]);
 		const ball = far - looked((ears ? eared : skull).reach, u, v);
 		if (y > HIGH - 0.01) return ball;
@@ -231,23 +291,21 @@ export function skullOf(file: PeopleFile): Skull {
 		// The nape and all below it is a post, the skull a ball.
 		return mix(post, ball, soft(1.575, 1.64, y));
 	};
+	const bare = roomFor((x, y, z) => depth(x, y, z, false));
+	const wide = roomFor((x, y, z) => depth(x, y, z, true));
+	const fields = roomFor((x, y, z) => {
+		const [dx, dy, dz] = [x - HEART[0], y - HEART[1], z - HEART[2]];
+		const far = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+		return looked(skull.field, ...at([dx / far, dy / far, dz / far]));
+	});
 	const own: Skull = {
 		over: (way, off = 0) => {
 			const r = looked(skull.reach, ...at(way)) + off;
 			return [HEART[0] + way[0] * r, HEART[1] + way[1] * r, HEART[2] + way[2] * r];
 		},
 		field: (way) => looked(skull.field, ...at(way)),
-		outside: ([x, y, z], ears) => {
-			const e = 0.004;
-			const d = depth(x, y, z, ears);
-			const g: V3 = [
-				(depth(x + e, y, z, ears) - depth(x - e, y, z, ears)) / (2 * e),
-				(depth(x, y + e, z, ears) - depth(x, y - e, z, ears)) / (2 * e),
-				(depth(x, y, z + e, ears) - depth(x, y, z - e, ears)) / (2 * e)
-			];
-			const long = Math.hypot(...g) || 1;
-			return { d: d / Math.max(long, 1), n: [g[0] / long, g[1] / long, g[2] / long] };
-		}
+		above: (p) => valueAt(p, fields),
+		outside: (p, ears) => lattice(p, ears ? wide : bare)
 	};
 	skulls.set(file, own);
 	return own;

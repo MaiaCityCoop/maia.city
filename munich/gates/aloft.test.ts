@@ -51,7 +51,7 @@ const street = [
 	[30, 5.5, 40]
 ] as const;
 const hung = new Aloft([lime], [street]);
-const flat = () => new Space(() => 0, []);
+const flat = () => new Space(() => 0, [], undefined, []);
 const wooded = flat();
 wooded.rooms.push(overhead(() => hung));
 

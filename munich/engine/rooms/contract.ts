@@ -113,8 +113,6 @@ export type Room = {
 	 * can still be told apart. The mean over the window has to be 1: the tint is multiplied in.
 	 */
 	glass?: string;
-	/** Photographs in engine/rooms/<name>/pictures/, by file name; origins stand in pictures.md. */
-	pictures?: string[];
 	/**
 	 * Builds what is seen. It also runs in Bun for the light, so: no document, no canvas, no clock.
 	 * As a generator it may yield between two pieces; then it is built while one walks up to it.
@@ -158,8 +156,6 @@ export type RoomKit = {
 	/** What shines by itself: flames, bulbs. `strong` in candela per m²: a flame has 10,000. */
 	glow(group: LampGroup, colour: V3, strong: number): Material;
 	add<T extends Mesh | InstancedMesh>(mesh: T, how?: Adding): T;
-	/** A photograph from the room's folder; in the bake a grey square. */
-	picture(file: string, how?: { colour?: boolean }): Texture;
 	/** A picture drawn by code: `at` gets u and v in 0..1 and returns linear colour. */
 	draw(width: number, height: number, at: (u: number, v: number) => V3): Texture;
 	/** True while the light is baked. */

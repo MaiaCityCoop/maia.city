@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [journey, app, munich]
+        suite: [journey, app, munich, munich-whole]
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -109,7 +109,7 @@ jobs:
         timeout-minutes: 5
         run: bunx playwright install chromium
       - name: End-to-end (PGlite, two environments, passkeys, MCP)
-        timeout-minutes: 12
+        timeout-minutes: 25
         run: bun run test:e2e e2e/${{ matrix.suite }}.spec.ts
       - name: Upload e2e evidence
         if: failure()
@@ -117,6 +117,13 @@ jobs:
         with:
           name: e2e-trace-${{ matrix.suite }}
           path: test-results/
+          retention-days: 7
+      - name: The city as a visitor saw it
+        if: matrix.suite == 'munich-whole'
+        uses: actions/upload-artifact@v4
+        with:
+          name: munich-city
+          path: test-results/**/city.jpg
           retention-days: 7
 
   # The 3D city's own gates: true map, true sun, whole roofs, nobody walks through a wall. They
@@ -134,8 +141,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.4, no-cache: true }
       - run: bun install --frozen-lockfile
+      # timings.json only deals the files out evenly: a file it does not know runs all the same.
       - name: Gates of the 3D city
-        run: bun run munich:gates --parallel=3 --shard=${{ matrix.part }}/4
+        run: bun run munich:gates --parallel=3 --timings=munich/gates/timings.json --shard=${{ matrix.part }}/4
 
   ci:
     needs: [lanes, model, proofs, e2e, city]

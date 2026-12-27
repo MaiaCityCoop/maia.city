@@ -1,7 +1,6 @@
 // Beards on measured skin: the shade of a shaved chin, stubble, and the dense ground under the
 // tufts of measured/beard.ts. The lines are those of measured/beard-field.ts.
-import { BEARD_FROM } from '../measured/beard-field';
-import { IDS, STRAND } from '../measured/hair-grow';
+import { BEARD_CODE, BEARD_FROM } from '../measured/beard-field';
 
 const from = (k: number) => BEARD_FROM[k]!.toFixed(4);
 
@@ -20,7 +19,7 @@ vec2 beardField(vec2 side, float z) {
 	return vec2(jaw, lip);
 }
 /** Whether a tuft belongs to a beard (measured/beard.ts). */
-bool isBeard() { return isTuft() && vCode >= ${IDS * STRAND.id}; }
+bool isBeard() { return isTuft() && vCode >= ${BEARD_CODE}; }
 /** Beards are a little redder than the hair of the head, and grey first on the chin. */
 vec3 beardHair(vec3 hair, vec3 r) {
 	float own = fract(vSeed * 53.7);
@@ -32,8 +31,8 @@ vec3 beardHair(vec3 hair, vec3 r) {
 /** Shaved this morning or yesterday: the roots show through as a cool shade. */
 vec3 shaved(vec3 c, vec3 hair, float at, float much) {
 	// White stubble hardly shows, dark does; and it never makes a face paler than it is.
-	much *= 1.0 - 0.75 * smoothstep(0.12, 0.4, dot(hair, vec3(0.33)));
-	return mix(c, mix(c * vec3(0.8, 0.83, 0.88), min(hair, c), 0.16), at * much);
+	much *= 1.0 - 0.85 * smoothstep(0.1, 0.3, dot(hair, vec3(0.33)));
+	return mix(c, mix(c * vec3(0.84, 0.86, 0.9), min(hair, c), 0.16), at * at * much);
 }
 vec3 beardPaint(vec3 c, vec3 r, vec3 hair, float lips, float px) {
 	float kind = fract(vSeed * 7.31);
@@ -77,8 +76,15 @@ vec3 beardPaint(vec3 c, vec3 r, vec3 hair, float lips, float px) {
 	// The ground of a beard: dense, with single hairs at its edge.
 	float full = smoothstep(0.08, 0.6, at + 0.3 * patch_ + (1.1 * single + 0.7 * loose + 0.6 * tufts) * (1.25 - at)) * smoothstep(0.0, 0.16, at);
 	standsOut += full * (0.0014 * tufts + 0.0007 * loose + 0.0004 * single);
-	gloss = mix(gloss, 0.8, full);
+	gloss = mix(gloss, 0.97, full);
 	fleshy *= 1.0 - full;
-	return mix(c, hair * (0.82 + 0.16 * smoothstep(0.1, 0.4, hair.g) + 0.5 * single + 0.6 * loose + 0.7 * tufts) + 0.004, 0.985 * full);
+	return mix(c, hair * (0.82 + 0.16 * smoothstep(0.1, 0.4, hair.g) + 0.5 * single + 0.6 * loose + 0.7 * tufts) + 0.003, 0.997 * full);
 }
+`;
+/** Whiskers lie among others that shade them: they catch less of the sun than locks of the head do. */
+export const BEARD_LIGHT = /* glsl */ `
+	if (isBeard()) {
+		reflectedLight.directDiffuse *= 0.68;
+		reflectedLight.directSpecular *= 0.3;
+	}
 `;

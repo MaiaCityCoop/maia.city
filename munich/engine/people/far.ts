@@ -24,7 +24,7 @@ import { BODIES, SHADOWS } from './near';
 import { WHERE } from './people-glsl';
 import { PICTURE_GLSL } from './pictures';
 import { SHEEN } from './skin';
-import type { People } from './table';
+import { type People, THINNED } from './table';
 
 const COLOUR_OF = /* glsl */ `
 vec3 colourOf(float packedColour) {
@@ -71,6 +71,9 @@ const BODY = (eye: string, near: string) => /* glsl */ `
 	vec4 first = row(id, 3), second = row(id, 4);
 	vSkin = colourOf(first.x);
 	vHair = colourOf(first.y);
+	// The pictures all have hair: where it is gone or thin, it has the colour of skin or nearly so.
+	int thin = (kinds / ${THINNED}) % 8;
+	vHair = mix(vHair, vSkin, thin == 3 ? 0.88 : thin == 1 ? 0.6 : thin == 2 ? 0.3 : thin == 4 ? 0.2 : 0.0);
 	vTop = colourOf(first.z);
 	vBottom = colourOf(first.w);
 	vAccentColour = colourOf(second.w);

@@ -5,6 +5,7 @@ import { type Opening, outline, sheet, surround } from '../kit/openings';
 import { lump } from '../kit/ornament';
 import { cornice, lathe, ledge, moulding, polygon } from '../kit/shapes';
 import { dim, GOLD, skin } from '../kit/skins';
+import { cloth } from './kit-cloth';
 import { sash, type Sash } from './kit-panes';
 import { statue } from './kit-statue';
 
@@ -20,7 +21,7 @@ export const WINDOW: Sash = {
 	up: 3,
 	bar: 0.03,
 	transom: 0.68,
-	lived: 0.6
+	lived: 0
 };
 
 export const hole = (x: number, y: number, w = 1.05, h = 1.85): Opening => ({
@@ -109,6 +110,8 @@ export function oriel(c: Clay): void {
 				);
 				for (const o of holes) {
 					sash(c, o, STUCCO, { ...WINDOW, deep: 0.14, across: 1, up: 1, transom: 0.7 });
+
+					if (c.detail) cloth(c, o, 0.015 - 0.14, 0.5);
 					if (!c.detail) continue;
 					surround(c, o, 0.09, 0.03, TRIM, false);
 					const low = o.y - 1.15;

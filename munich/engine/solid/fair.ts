@@ -1,12 +1,11 @@
-// The bodies of the Theresienwiese that no ride and no tent answers for: the hall and the block under
-// the Bavaria all year, and in autumn the booths between the tents, the tables and fences before
-// them, the masts of the lanes and the gate.
+// The bodies of the Theresienwiese that no ride and no tent answers for: the block under the Bavaria
+// and the yews all year (the hall behind them is a house of the map), and in autumn the booths
+// between the tents, the tables and fences before them, the masts of the lanes and the gate.
 import type { Ground } from '../part';
 import { type Body, box, post } from '../body';
-import { footOf } from '../wiesn/hill/hall';
 import { boles } from '../wiesn/hill/yew';
 import { gardens } from '../wiesn/layout';
-import { BAVARIA, BOOTHS, GATE, HALL, MASTS, toCity, TURN, YEWS } from '../wiesn/site';
+import { BAVARIA, BOOTHS, GATE, MASTS, toCity, TURN, YEWS } from '../wiesn/site';
 import { deepOf, HIGH } from '../wiesn/stalls/booth';
 
 const FAIR = ['autumn'] as const;
@@ -32,10 +31,7 @@ export function fair({ height }: Ground): Body[] {
 	const gate = [-1, 1].map((side) =>
 		box('gate', at((side * GATE.wide) / 2, GATE.b), [1.25, 0.95, 7.2], TURN)
 	);
-	const court = at(HALL.a + 4, 0)[1];
-	const hall = footOf().map(([a, b]) => toCity(a, b));
 	return [
-		{ what: 'hall', rings: [hall], low: court - 3, high: court + HALL.top },
 		...YEWS.filter((y) => y[2] > 5).map(([a, b, , wide]) =>
 			post('trunk', ...at(a, b), boles(wide), 4)
 		),
@@ -43,7 +39,7 @@ export function fair({ height }: Ground): Body[] {
 		box('statue', at(BAVARIA.a, BAVARIA.b), [4.3, 3.65, BAVARIA.foot], TURN + Math.PI / 2),
 		...[
 			...booths,
-			...tables.map((t) => box('table', at(t.a, t.b), TABLE, along(t.turn))),
+			...tables.map((t) => box('beer table', at(t.a, t.b), TABLE, along(t.turn))),
 			...fences.map((f) => box('fence', at(f.a, f.b), FENCE, along(f.turn))),
 			...masts,
 			...gate

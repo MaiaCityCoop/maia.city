@@ -9,7 +9,9 @@ float seamAt(float off, float wide, float px) {
 	return smoothstep(most, 0.3 * most, abs(off)) * wide / most;
 }
 vec3 knitPaint(vec3 c, vec3 r, float px) {
-	float round_ = atan(r.x, 0.006 - r.z), near = 1.0 - smoothstep(0.0009, 0.0032, px);
+	float round_ = atan(r.x, 0.006 - r.z), near = 1.0 - smoothstep(0.0008, 0.0022, px);
+	// Loops are finer than ribs and go first.
+	float loops = 1.0 - smoothstep(0.0005, 0.0013, px);
 	// The turned-up brim is ribbed, above it lies plain knitting, loop over loop.
 	float line = 1.7 + 0.044 * cos(round_) + 0.012 * step(0.5, fract(vSeed * 13.7));
 	float ribbed = smoothstep(0.003, -0.003, r.y - line);
@@ -17,8 +19,8 @@ vec3 knitPaint(vec3 c, vec3 r, float px) {
 	vec2 loop_ = vec2(round_ * 34.0, r.y * 330.0);
 	loop_.y += abs(fract(loop_.x) - 0.5) * 1.5;
 	float stitch = (0.5 + 0.5 * cos(6.28318 * loop_.y)) * (0.35 + 0.65 * smoothstep(0.02, 0.2, 0.5 - abs(fract(loop_.x) - 0.5)));
-	float wool = cityNoise(vec2(round_ * 220.0, r.y * 1900.0)) - 0.5;
-	float up = mix(stitch, rib, ribbed);
+	float wool = (cityNoise(vec2(round_ * 220.0, r.y * 1900.0)) - 0.5) * loops;
+	float up = mix(mix(0.45, stitch, loops), rib, ribbed);
 	standsOut = near * (mix(0.00045, 0.0011, ribbed) * up + 0.0003 * wool);
 	// Some have a stripe or two of another shade.
 	float kind = fract(vSeed * 29.3);
@@ -33,10 +35,10 @@ vec3 knitPaint(vec3 c, vec3 r, float px) {
 	return c;
 }
 vec3 capCloth(vec3 c, vec3 r, float px, bool peak) {
-	float near = 1.0 - smoothstep(0.0004, 0.0014, px);
+	float near = 1.0 - smoothstep(0.0004, 0.0014, px), fine = 1.0 - smoothstep(0.00015, 0.0005, px);
 	float twill = abs(fract((r.x + r.y * 1.1 - r.z) * 900.0) - 0.5) - 0.25;
-	standsOut = 0.00012 * twill * near;
-	c *= (1.0 + 0.25 * twill * near) * (0.94 + 0.12 * cityNoise(r.xz * 55.0 + r.y * 40.0));
+	standsOut = 0.00012 * twill * fine;
+	c *= (1.0 + 0.25 * twill * fine) * (0.94 + 0.12 * cityNoise(r.xz * 55.0 + r.y * 40.0));
 	// Worn caps are paler along their edges.
 	float worn = 0.35 * fract(vSeed * 19.1);
 	if (peak) {
@@ -61,15 +63,15 @@ vec3 capCloth(vec3 c, vec3 r, float px, bool peak) {
 	return c;
 }
 vec3 tweedPaint(vec3 c, vec3 r, float px) {
-	float near = 1.0 - smoothstep(0.0006, 0.002, px);
+	float near = 1.0 - smoothstep(0.0004, 0.0012, px);
 	// Herringbone in brown, grey or a dark green, never loud.
 	float kind = fract(vSeed * 41.7);
 	vec3 wool = kind < 0.4 ? vec3(0.11, 0.092, 0.07) : kind < 0.75 ? vec3(0.09, 0.092, 0.095) : vec3(0.05, 0.062, 0.048);
 	vec2 at = vec2(atan(r.x, 0.006 - r.z) * 0.085, length(r.xz) + r.y);
 	float turn = abs(fract(at.x * 60.0) - 0.5) * 2.0;
-	float bone = step(0.5, fract(at.y * 330.0 + turn * 2.6));
-	float fleck = cityNoise(at * 900.0);
-	c = mix(wool, c, 0.15) * mix(1.0, 0.7 + 0.55 * bone + 0.3 * (fleck - 0.5), near);
+	float bone = 0.5 + 0.5 * sin(6.28318 * (at.y * 250.0 + turn * 2.6));
+	float fleck = mix(0.5, cityNoise(at * 900.0), near), cloud = cityNoise(at * 70.0) - 0.5;
+	c = mix(wool, c, 0.15) * mix(1.0, 0.7 + 0.55 * bone + 0.3 * (fleck - 0.5), near) * (1.0 + 0.25 * cloud);
 	standsOut = near * 0.0002 * (bone + fleck);
 	clothy = 1.0;
 	gloss = 0.95;

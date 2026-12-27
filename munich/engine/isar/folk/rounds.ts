@@ -2,10 +2,15 @@
 // pavements of its bridges.
 import type { Pt } from '../../../city/geo';
 import type { HeightAt } from '../../../city/height';
+import type { Arrays } from '../../../city/pack';
+import { type Around, clearOf, Posts } from '../../lake/life/folk/clear';
 import { roundOf, smoothRound, waysOf } from '../../lake/life/folk/round';
 import type { Ways } from '../../people/loops';
+import { trunkOf } from '../../people/plan/sizes';
 import type { Site } from '../lawn/plan';
-import { LANES } from './cast';
+import type { Thing } from '../things';
+import { bodyOf } from '../things/bodies';
+import { lanesOn } from './passing';
 
 /** Corners of the rounds; between them the shortest mapped way counts. The first goes down the
  * lawns and back under the trees, over both road bridges, the second up to the railway, the
@@ -101,8 +106,22 @@ export function joined(a: Ways, b: Ways): Ways {
 	return { at, loops: [...a.loops, ...b.loops.map((l) => ({ ...l, start: l.start + before }))] };
 }
 
-/** The rounds in one table, as the people's shader reads them. */
-export function roundsOf(site: Site, ground: HeightAt): Ways {
+/** Every trunk of the map in the south, and what stands on the walk itself. */
+export function standsBy(things: readonly Thing[], { at, trees }: Arrays): Around {
+	const posts = new Posts();
+	for (let i = 0; i < trees!.length; i += 3) {
+		const [x, z] = [at![i + 1]! / 100, at![i + 2]! / 100];
+		if (z > 640 && x < 900) posts.add(x, z, trunkOf(trees![i + 1]! / 10) + 0.08);
+	}
+	for (const thing of things) {
+		const body = bodyOf(thing);
+		if (body) posts.body(body);
+	}
+	return posts.near;
+}
+
+/** The rounds in one table, as the people's shader reads them, led past what `near` tells of. */
+export function roundsOf(site: Site, ground: HeightAt, near?: Around): Ways {
 	type Path = { line: readonly Pt[]; kind: string; levels: [] };
 	const paths = site.ways.map(
 		({ line, cycle }): Path => ({
@@ -125,6 +144,9 @@ export function roundsOf(site: Site, ground: HeightAt): Ways {
 	for (const line of over) paths.push({ line, kind: 'path', levels: [] });
 	return ROUNDS.map((corners) => roundOf(paths, corners))
 		.filter((line) => line.length > 7)
-		.map((line) => waysOf(smoothRound(line, 0.8), LANES, ground))
+		.map((line) => {
+			const even = smoothRound(line, 0.8);
+			return waysOf(near ? clearOf(even, near) : even, lanesOn(even), ground);
+		})
 		.reduce(joined, { at: [], loops: [] });
 }

@@ -156,7 +156,8 @@ export class GameSolo {
 		for (let t = 0; t < seconds; t += STEP) {
 			Object.assign(wish, newWish());
 			for (const { at, long, wish: own } of acts)
-				if (own.act ? Math.abs(t - at) < STEP / 2 : t >= at && t < at + long)
+				if (own.act && t >= at && t < at + long) wish.down = true;
+				else if (own.act ? Math.abs(t - at) < STEP / 2 : t >= at && t < at + long)
 					Object.assign(wish, own);
 			this.step(wish, STEP);
 			const link = playing.rooms[0]?.link;

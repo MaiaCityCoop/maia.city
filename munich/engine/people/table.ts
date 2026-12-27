@@ -70,6 +70,13 @@ export const WOMANS = 16384;
 export const PUFFED = 32768;
 /** Times 1 to 4: thin, gone or clipped hair, which the skin of the head shows. */
 export const THINNED = 65536;
+/** Sleeves are pieces of their own and learn from here which cloth the trunk is of. */
+const wovenOf = ({ worn, over, pieces }: Look): number => {
+	if (worn === 'knit' || worn === 'hood') return 4;
+	return over === 'lapel' || (over === '' && pieces[0] === 'coat') ? 1 : 0;
+};
+/** Times 1 for wool with lapels, 4 for knitted: what the sleeves are made of (look/cloth.glsl.ts). */
+export const WOVEN = 524288;
 const width = PEOPLE_ROW * PER_PERSON;
 
 export class People {
@@ -131,7 +138,8 @@ export class People {
 					(look.pieces.some((n) => n === 'dress' || n === 'midi') ? DRESSED : 0) +
 					(look.woman ? WOMANS : 0) +
 					(look.pieces.includes('puffer') ? PUFFED : 0) +
-					(look.thin ?? 0) * THINNED
+					(look.thin ?? 0) * THINNED +
+					wovenOf(look) * WOVEN
 			],
 			this.row(i, 5)
 		);

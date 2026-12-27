@@ -7,7 +7,11 @@ import { HEADS } from '../engine/people/measured';
 import { B, JOINT, moved, solve } from '../engine/people/motion/bones';
 import { clip, idleOf } from '../engine/people/motion/clips';
 import { IDLE } from '../engine/people/motion/idle';
+import { STANCES } from '../engine/people/motion/stances';
 import { chance } from '../engine/people/random';
+import { someone } from '../engine/people/crowd';
+import { PICTURES } from '../engine/people/pictures';
+import { type Look, lookOf } from '../engine/people/wardrobe';
 
 const crowd = (woman: boolean, child: boolean, age?: number): Figure[] =>
 	Array.from({ length: 600 }, (_, i) => {
@@ -112,4 +116,39 @@ test('they stand in nine ways, hands beside the thighs, elbows a little bent', (
 				expect(bend, `${s.name} ${side}`).toBeLessThan(0.5);
 			}
 		}
+});
+
+test('hands of whoever sits lie on their thighs and do not hang in the air', () => {
+	for (const name of ['sit', 'rest']) {
+		const { at, poses } = STANCES.find((s) => s.name === name)!;
+		for (let k = 0; k < poses; k++) {
+			const bones = solve(at(k / poses));
+			for (const side of ['L', 'R'] as const) {
+				const palm = moved(bones[B[`hand${side}`]]!, [JOINT[`hand${side}`][0], 0.77, 0]);
+				// As the thigh sees it: the leg is 9 to 10 cm thick there, a hand 3.
+				palm.applyMatrix4(bones[B[`thigh${side}`]]!.clone().invert());
+				expect(-palm.z, `${name} ${side} ${k}`).toBeGreaterThan(0.095);
+				expect(-palm.z, `${name} ${side} ${k}`).toBeLessThan(0.14);
+				expect(palm.y).toBeGreaterThan(JOINT[`shin${side}`][1] - 0.03);
+			}
+		}
+	}
+});
+
+test('from far away men, women and children still look like themselves', () => {
+	const loop = {} as never;
+	const seen = new Set<string>();
+	const long = (l: Look) => l.pieces.some((p) => /^hair-(long|fringe)/.test(p));
+	for (const season of ['summer', 'winter'] as const)
+		for (let i = 0; i < 500; i++)
+			for (const kind of ['adult', 'child'] as const) {
+				const look = lookOf(someone(i * 11 + 2, { kind, loop }), season);
+				expect(PICTURES).toContain(look.picture);
+				seen.add(look.picture);
+				if (kind === 'child') expect(look.picture).toMatch(/^(child|shorts|shortsWoman|dress)$/);
+				if (look.picture === 'shirtMan') expect(long(look)).toBe(false);
+				if (look.picture === 'jacketWoman') expect(long(look)).toBe(true);
+			}
+	for (const name of ['shirt', 'shirtMan', 'jacket', 'jacketWoman', 'shortsWoman', 'child'])
+		expect([...seen]).toContain(name);
 });

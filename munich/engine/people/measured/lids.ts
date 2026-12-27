@@ -80,7 +80,7 @@ export function wetRims(s: Shape, skin: Skin, eyes: Eyes, code: number, shut: Fl
 	for (const [i, j] of edges(skin, isLash(skin))) {
 		const [a, b] = [pointOf(skin, i), pointOf(skin, j)];
 		const c = middle(eyes, Math.sign(a[0] + b[0]));
-		const isUp = skin.fields.lid[i]! + skin.fields.lid[j]! > 1.4;
+		const isUp = shut[i]! > 0 || shut[j]! > 0;
 		const mark = (code + FACE_MARK.edge + (isUp ? FACE_MARK.lid : 0)) / MARKS;
 		const out = (p: V3) => unit([p[0] - c[0], p[1] - c[1], p[2] - c[2]]);
 		const inn = (p: V3): V3 => {

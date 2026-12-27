@@ -3,6 +3,7 @@
 // never quite the other. Hair, hats and glasses go through the same sum, so they still sit on it.
 // The same place shuts the lids for a blink and drops the jaw of whoever speaks.
 import { BALL, EYE, MOUTH } from './models/grow/face';
+import { BEARD_CODE } from './measured/beard-field';
 import { JAW_SHARE } from './measured/mouth';
 import { FACE_MARK, MARKS } from './models/paint';
 
@@ -108,6 +109,12 @@ void turnLid(float by, inout vec3 r) {
 	float co = cos(by), si = sin(by);
 	r.yz = c.yz + mat2(co, -si, si, co) * (r.yz - c.yz);
 }
+/** How far a place of the lower face goes along with the jaw, read off the measured heads. */
+float onJaw(vec3 r) {
+	float front = smoothstep(-0.06, -0.1, r.z);
+	float down = 1.0 - smoothstep(mix(1.54, 1.566, front), mix(1.615, 1.586, front), r.y);
+	return down * (1.0 - smoothstep(-0.085, 0.0, r.z)) * smoothstep(1.5, 1.54, r.y - 0.7 * (r.z + 0.08));
+}
 /**
  * What moves in a measured face. Its corners say themselves how far they go along: a lid by the
  * first number they were told, the jaw by the second. The corners of the mouth lift a little, with
@@ -136,7 +143,9 @@ void ownFace(float seed, float mark, float shut, float open, inout vec3 r, inout
 		if (open > 0.0 && ${has(FACE_MARK.jaw)}) openJaw(open, r);
 	}
 	// Nobody's hair is as thick as the next one's.
-	else if (mark < 2.0) r += way * 0.003 * o.nose.x * smoothstep(1.55, 1.68, r.y);
+	else if (mark < 2.0 && code < ${BEARD_CODE}) r += way * 0.003 * o.nose.x * smoothstep(1.55, 1.68, r.y);
+	// A beard goes along with the jaw it grows on.
+	else if (mark < 2.0) r.yz += open * onJaw(r) * vec2(-0.0098, 0.0034);
 	vec3 at = pulled(o, r);
 	// The way out turns as the skin around it is pulled.
 	vec3 a = normalize(abs(way.y) < 0.9 ? cross(vec3(0.0, 1.0, 0.0), way) : cross(vec3(1.0, 0.0, 0.0), way));

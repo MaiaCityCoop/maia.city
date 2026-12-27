@@ -16,6 +16,8 @@ export type Wish = {
 	hold: boolean;
 	/** The one key was pressed in this step. */
 	act: boolean;
+	/** The one key, or its button, is down now. */
+	down?: boolean;
 };
 
 export const newWish = (): Wish => ({

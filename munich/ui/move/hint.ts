@@ -9,13 +9,20 @@ export class HintButton {
 	private readonly key = el('kbd', { textContent: 'F' });
 	private said = '';
 
-	/** `behind` is the picture: turning the wheel over the hint zooms as everywhere else. */
-	constructor(press: () => void, behind: HTMLElement) {
+	/** `keeps` hears whether the button is held down. `behind` is the picture: turning the wheel over the hint zooms as everywhere else. */
+	constructor(press: () => void, behind: HTMLElement, keeps: (down: boolean) => void = () => {}) {
 		const { button } = this;
 		button.append(this.key, this.text);
 		button.setAttribute('aria-live', 'polite');
 		button.tabIndex = -1;
 		onPress(button, press);
+		button.addEventListener('pointerdown', (e) => {
+			keeps(true);
+			// What began on the button ends with it, wherever the finger goes.
+			button.setPointerCapture?.(e.pointerId);
+		});
+		for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+			button.addEventListener(end, () => keeps(false));
 		const wheel = (e: WheelEvent) => {
 			e.preventDefault();
 			behind.dispatchEvent(new WheelEvent('wheel', e));

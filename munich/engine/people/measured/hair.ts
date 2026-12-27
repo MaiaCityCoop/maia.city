@@ -3,7 +3,7 @@
 // under the hair all of them are the same skull (hair-scalp.ts).
 import type { Fine } from '../models/paint';
 import { MARKS, PAINT } from '../models/paint';
-import { cross, Shape, unit, type V3 } from '../models/shape';
+import { Shape, unit, type V3 } from '../models/shape';
 import { chance } from '../random';
 import type { PeopleFile } from './file';
 import { type Cut, CUTS } from './hair-cuts';
@@ -13,6 +13,7 @@ import {
 	hangs,
 	IDS,
 	height,
+	layered,
 	mix,
 	path,
 	plus,
@@ -25,18 +26,12 @@ import {
 	told
 } from './hair-grow';
 import { HEART, type Skull, skullOf } from './hair-scalp';
+import { FLOWS, knot, tail, toward } from './hair-tied';
 
 /** Metres of way on the scalp that the whole of its field stands for. */
 const FIELD = 0.12;
-/** Of the under layer: ahead or aside, back, tied; what hangs is a curtain. */
-const FLOWS = { ahead: 0, aside: 0, parted: 2, back: 2, tied: 3 } as const;
+/** What hangs is a curtain. */
 const CURTAIN = 1;
-
-const toward = (round: number, up: number): V3 => [
-	Math.sin(round) * Math.cos(up),
-	Math.sin(up),
-	-Math.cos(round) * Math.cos(up)
-];
 
 type Grade = { most: number; steps: number; sides: number; rows: number };
 /** What a cut may cost in triangles, nearer than 3 m, to 10 m and to 25 m, and how it is spent. */
@@ -64,7 +59,7 @@ function roots(cut: Cut, skull: Skull): Root[] {
 		const inside = (skull.field(way) - 0.5) * FIELD;
 		if (inside < 0.003) continue;
 		const at = chance(i + 1, 14);
-		const depth = at < 0.42 ? 0.5 + 0.22 * chance(i, 15) : 0.72 + 0.24 * chance(i, 15);
+		const depth = at < 0.42 ? 0.5 + 0.22 * chance(i, 15) : 0.72 + 0.17 * chance(i, 15);
 		// The outermost are few and thin, those at the edge short and fine.
 		const own = (1.6 - 0.9 * depth) * (0.75 + 0.5 * chance(i + 1, 16));
 		out.push({
@@ -81,13 +76,20 @@ function roots(cut: Cut, skull: Skull): Root[] {
 /** Along the forehead and the temples hair grows close, in fine tufts. */
 function edgeRoots(cut: Cut, skull: Skull): Root[] {
 	const out: Root[] = [];
-	const many = Math.round(cut.tufts * 0.2 + 8);
+	const many = Math.round(cut.tufts * (cut.to ? 0.5 : 0.2) + 8);
 	for (let i = 0; i < many; i++) {
 		const r = (salt: number) => chance(i + 1200, salt);
-		const round = ((i + r(1)) / many - 0.5) * 2.7;
+		let round = ((i + r(1)) / many - 0.5) * 2.7;
 		let up = 1.2;
 		const wanted = 0.5 + (0.003 + 0.016 * r(2)) / FIELD;
-		while (up > -0.2 && skull.field(toward(round, up)) > wanted) up -= 0.012;
+		if (cut.to && i % 2) {
+			// At the temples that line runs down, so there they are strewn by their height.
+			up = mix(0.02, 0.72, r(5));
+			const side = i % 4 > 1 ? 1 : -1;
+			round = 0.3 * side;
+			while (Math.abs(round) < 1.6 && skull.field(toward(round, up)) < wanted)
+				round += 0.012 * side;
+		} else while (up > -0.2 && skull.field(toward(round, up)) > wanted) up -= 0.012;
 		const inside = (skull.field(toward(round, up)) - 0.5) * FIELD;
 		out.push({
 			way: toward(round, up),
@@ -103,17 +105,24 @@ function edgeRoots(cut: Cut, skull: Skull): Root[] {
 /** Both sides of a parting, so that it is a line of skin and not a bare strip. */
 function partRoots(cut: Cut): Root[] {
 	if (cut.part === undefined) return [];
-	return Array.from({ length: 24 }, (_, i) => {
+	const many = cut.to ? 56 : 32;
+	const down = cut.to ? 18 : 0;
+	return Array.from({ length: many + down }, (_, i) => {
 		const r = (salt: number) => chance(i + 1500, salt);
-		const x = cut.part! + (i % 2 ? 1 : -1) * (0.002 + 0.003 * r(1));
-		const z = mix(-0.072, 0.052, (i + r(2)) / 24);
-		const way = unit([x, 0.1 - 1.6 * z * z, z - HEART[2]]);
+		const x = cut.part! + (i % 2 ? 1 : -1) * (0.0012 + 0.003 * r(1) + (i % 6 > 3 ? 0.008 : 0));
+		const z = mix(-0.074, 0.086, (i + r(2)) / many);
+		// Below the crown, where both halves part at the back, it goes on down the middle.
+		const way =
+			i < many
+				? unit([x, 0.1 - 1.6 * z * z, z - HEART[2]])
+				: toward(Math.PI + 0.75 * (r(1) - 0.5), mix(0.95, 0.35, r(2)));
 		return {
 			way,
 			id: (i * 11 + 5) % IDS,
 			depth: 0.55 + 0.35 * r(3),
 			inside: 0.03,
-			wide: cut.wide * (0.55 + 0.3 * r(4))
+			starts: i >= many ? 0 : cut.to ? 0.08 : 0.05,
+			wide: cut.wide * (0.5 + 0.3 * r(4))
 		};
 	});
 }
@@ -150,14 +159,19 @@ function under(s: Shape, cut: Cut, skull: Skull, { sides, rows }: Grade): void {
 			const part =
 				cut.part === undefined
 					? 1
-					: soft(0, 0.035, Math.abs(on[0] - cut.part) + (1 - soft(0.4, 0.8, n[1])));
-			const high = (cut.to ? 0.46 : cut.rings ? 0.7 : 0.28) * height(cut, on, n) * part;
-			const p = plus(on, n, 0.0012 + high * soft(0.004, 0.045, inside));
+					: soft(
+							cut.to ? 0.01 : 0,
+							cut.to ? 0.075 : 0.035,
+							Math.hypot(on[0] - cut.part, Math.max(on[2] - 0.06, 0)) + (1 - soft(0.2, 0.7, n[1]))
+						);
+			const much = (cut.to ? 0.55 : cut.rings ? 0.7 : 0.28) * layered(cut, on);
+			const high = much * height(cut, on, n) * part;
+			const p = plus(on, n, mix(0.0003, 0.0012, part) + high * soft(0.004, 0.045, inside));
 			const out = unit(plus(n, way, 0.6));
 			const comb = combed(cut, on, n, Math.sign(on[0] - (cut.part ?? 0)) || 1);
 			return {
 				...{ p, n: out, paint: s.paint, hold: hangs(p), mark },
-				...{ shade: mix(0.95, cut.to || cut.rings ? 0.55 : 0.8, soft(0.004, 0.03, inside)) },
+				...{ shade: mix(0.95, cut.to ? 0.68 : cut.rings ? 0.55 : 0.8, soft(0.004, 0.03, inside)) },
 				told: told(comb, out, 0, Math.min(inside / 0.03, 1))
 			};
 		});
@@ -190,7 +204,7 @@ function curtain(
 		const round = mix(from, to, t);
 		let up = isFringe ? 0.86 : 0.75;
 		if (!isFringe) while (up > 0 && skull.field(toward(round, up - 0.05)) > 0.62) up -= 0.05;
-		const root = { way: toward(round, up), id: 0, depth: 0.4, wide: 0, inside: 0.02 };
+		const root = { way: toward(round, up), id: 0, depth: 0.5, wide: 0, inside: 0.02 };
 		const edge = Math.min(t, 1 - t) * many * 0.55;
 		return path(plain, skull, root, steps).map(({ p, n }, k) => {
 			const out = unit(plus(n, unit([p[0], 0, p[2]]), 0.5));
@@ -211,124 +225,6 @@ function curtain(
 			if (!isFringe && Math.hypot(c.p[0] - d.p[0], c.p[2] - d.p[2]) > 0.75 / many + 0.02) continue;
 			s.corners.push(a, b, c, a, c, d);
 		}
-}
-
-/** Hair that is tied hangs from its band as a tail. */
-function tail(s: Shape, cut: Cut, skull: Skull, fine: Fine): void {
-	const { y, z, tail: long } = cut.tie!;
-	band(s, y, z + 0.012, fine);
-	const [many, steps] = fine === 'closest' ? [56, 9] : fine ? [14, 6] : [6, 4];
-	for (let i = 0; i < many; i++) {
-		const r = (salt: number) => chance(i + 700, salt) * 2 - 1;
-		const a = i * 2.399963;
-		const far = Math.sqrt((i + 0.5) / many);
-		let p: V3 = [Math.sin(a) * 0.012 * far, y + Math.cos(a) * 0.01 * far, z - 0.004];
-		let way: V3 = unit([Math.sin(a) * far * 1.2, 0.1 + 0.6 * Math.cos(a) * far, 0.8]);
-		const own = long! * (0.86 + 0.12 * r(1));
-		const out = [{ p, n: unit([p[0], 0.3, 0.6]) as V3 }];
-		for (let k = 1; k <= steps * 4; k++) {
-			way = unit(plus(way, [-p[0] * 4, -1, 0.02 * r(2)], 0.3));
-			p = plus(p, way, own / (steps * 4));
-			const at = skull.outside(p, false);
-			const want = 0.004 + 0.011 * (1 + Math.cos(a) * far);
-			if (at.d < want) p = plus(p, at.n, want - at.d);
-			if (k % 4 === 0)
-				out.push({ p, n: unit([Math.sin(a) * far + 0.02 * r(3), 0.1, 0.35 + Math.cos(a) * 0.6]) });
-		}
-		const wide = (fine === 'closest' ? 0.014 : fine ? 0.026 : 0.04) * (1 + 0.3 * r(4));
-		strip(
-			s,
-			out,
-			{ way: [0, 0, 1], id: 400 + (i % 10), depth: far, wide, inside: 1 },
-			0.6 * r(5),
-			(v) => (0.55 + 0.45 * far) * (0.7 + 0.3 * soft(0, 0.2, v))
-		);
-	}
-}
-
-/** What one sees between the strands of a knot: more hair, and darker. */
-function core(s: Shape, middle: V3, size: number, fine: Fine): void {
-	const [sides, rows] = fine === 'closest' ? [10, 6] : fine ? [7, 4] : [5, 3];
-	const mark = (STRAND.own + STRAND.under + STRAND.width * FLOWS.tied + STRAND.id) / MARKS;
-	const corner = (i: number, k: number) => {
-		const up = Math.PI * (k / rows - 0.5);
-		const n =
-			k === 0 || k === rows ? ([0, k ? 1 : -1, 0] as V3) : toward((i / sides) * Math.PI * 2, up);
-		const p = plus(middle, n, size);
-		return {
-			p,
-			n,
-			paint: s.paint,
-			hold: hangs(p),
-			mark,
-			shade: 0.45,
-			told: told([1, 0, 0], n, 0, 1)
-		};
-	};
-	for (let i = 0; i < sides; i++)
-		for (let k = 0; k < rows; k++) {
-			const [a, b, c, d] = [corner(i, k), corner(i + 1, k), corner(i + 1, k + 1), corner(i, k + 1)];
-			if (k > 0) s.corners.push(a, b, c);
-			if (k < rows - 1) s.corners.push(a, c, d);
-		}
-}
-
-/** The band round a tail: hair wound about it, or what looks like it. */
-function band(s: Shape, y: number, z: number, fine: Fine): void {
-	if (!fine) return;
-	const steps = fine === 'closest' ? 10 : 6;
-	const out = Array.from({ length: steps + 1 }, (_, k) => {
-		const a = (k / steps) * Math.PI * 2.1;
-		const n = unit([Math.sin(a), Math.cos(a), 0.1]);
-		return { p: plus([0, y, z], n, 0.016), n };
-	});
-	const root = { way: [0, 0, 1] as V3, id: 399, depth: 0.5, wide: 0.013, inside: 1 };
-	strip(s, out, root, 0, () => 0.3);
-}
-
-/** Or it is wound into a knot, with some ends that stand out. */
-function knot(s: Shape, cut: Cut, fine: Fine): void {
-	const { y, z, knot: size } = cut.tie!;
-	const middle: V3 = [0, y + size! * 0.25, z + size! * 0.55];
-	core(s, middle, size! * 0.72, fine);
-	const [many, steps] = fine === 'closest' ? [56, 8] : fine ? [16, 5] : [7, 3];
-	for (let i = 0; i < many; i++) {
-		const r = (salt: number) => chance(i + 900, salt) * 2 - 1;
-		const axis = unit([0.35 * r(1), 0.5 * r(2) + 0.2, 1]);
-		const from = unit(cross(axis, [r(3), r(4), 0.2]));
-		const other = cross(axis, from);
-		const depth = i / many;
-		const off = 0.95 * r(5);
-		const out = Array.from({ length: steps + 1 }, (_, k) => {
-			const a = (k / steps) * 2.6;
-			const ring = Math.sqrt(Math.max(1 - off * off, 0));
-			const way = unit(
-				plus(
-					plus(
-						[
-							from[0] * Math.cos(a) * ring,
-							from[1] * Math.cos(a) * ring,
-							from[2] * Math.cos(a) * ring
-						],
-						other,
-						Math.sin(a) * ring
-					),
-					axis,
-					off
-				)
-			);
-			const far = size! * (0.72 + 0.3 * depth + 0.06 * Math.sin(a * 2 + i));
-			return { p: plus(middle, way, far), n: way };
-		});
-		const wide = (fine === 'closest' ? 0.016 : fine ? 0.026 : 0.034) * (1 + 0.25 * r(6));
-		strip(
-			s,
-			out,
-			{ way: [0, 0, 1], id: 410 + (i % 60), depth, wide, inside: 1 },
-			0.3 * r(7),
-			() => 0.45 + 0.55 * depth
-		);
-	}
 }
 
 /** One curl among a thousand: more light on the outer ones. */
@@ -366,7 +262,7 @@ export function measuredHairOf(file: PeopleFile, name: string, fine: Fine): Shap
 	const wider = Math.min(kept ** -0.5, 2.6) * (fine === 'closest' ? 1 : 0.95);
 	for (const [k, root] of all.entries()) {
 		if (Math.floor((k + 1) * kept) === Math.floor(k * kept)) continue;
-		const twist = (chance(root.id, 17) - 0.5) * (cut.to ? 0.9 : 0.7);
+		const twist = (chance(root.id, 17) - 0.5) * (cut.to ? 0.6 : 0.7);
 		if (cut.rings) {
 			curl(s, cut, skull, root, Math.min(wider, 1.7), k);
 			continue;
@@ -376,7 +272,14 @@ export function measuredHairOf(file: PeopleFile, name: string, fine: Fine): Shap
 		// Short hair lies in fine tufts: a broad one would be a scale.
 		const most = 0.0035 + lengthOf(steps) * 0.28;
 		const wide = Math.min(root.wide, most) * wider;
-		strip(s, steps, { ...root, wide }, twist, (v) => light * (0.72 + 0.28 * soft(0, 0.25, v)));
+		const starts = root.starts ?? (cut.to ? 0.1 * soft(0.004, 0.02, root.inside) : 0);
+		strip(
+			s,
+			steps,
+			{ ...root, wide, starts },
+			twist,
+			(v) => light * (0.72 + 0.28 * soft(0, 0.25, v))
+		);
 	}
 	return s;
 }

@@ -34,6 +34,9 @@ Same inputs, same outputs, bit for bit. **It may not** bring shaders, pictures, 
 9. `bun munich/modules/keep.ts <name>` writes the fingerprint, after every change. Try it alone:
    `bun munich/games/look.ts <name>` serves a page to play on; for pictures with acts see the top of
    that file. Both say in `told` which requests were dropped, and in `over` why a game ended.
+   `gift` in the manifest names one small thing, `player.gift()` gives it to whoever has played to
+   the end: it stands in the panel of the city from then on, on this device only. `dry: true` keeps a
+   game away in rain and snow. The third number of `bind` turns the feet, and the gaze with them.
 10. Add the manifest to `GAMES` in `modules/list.ts` and the file to `modules/files.ts`. The gate
     `munich/gates/modules.test.ts` plays every game twice in slices and compares every number.
 

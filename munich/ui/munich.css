@@ -139,6 +139,10 @@
 	flex-wrap: wrap;
 	gap: 0.35rem;
 }
+.munich-found {
+	margin: 0;
+	opacity: 0.85;
+}
 .munich-choices > span {
 	align-self: center;
 }

@@ -19,8 +19,8 @@ vec3 rimPaint(vec3 skin, vec3 r) {
 	c = mix(c, vec3(0.3, 0.2, 0.17), smoothstep(0.0075, 0.0105, x) * smoothstep(0.15, 0.6, in_));
 	// Under the upper lid lies its shade, along the lower one a line of water that shines.
 	c *= upper ? mix(0.62, 0.3, in_) : mix(1.0, 0.72, smoothstep(0.55, 1.0, in_));
-	gloss = mix(0.5, 0.16, smoothstep(0.35, 0.8, in_));
-	skyHere = upper ? 0.55 : 0.88;
+	gloss = mix(0.55, 0.24, smoothstep(0.35, 0.8, in_));
+	skyHere = upper ? 0.5 : 0.7;
 	fleshy = 1.0;
 	return c;
 }

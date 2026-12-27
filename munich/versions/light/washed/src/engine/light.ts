@@ -5,7 +5,7 @@ import {
 	DirectionalLight,
 	FogExp2,
 	HemisphereLight,
-	Scene,
+	type Scene,
 	Vector3,
 	type PerspectiveCamera
 } from 'three';

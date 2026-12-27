@@ -6,7 +6,7 @@ import { box, cap, cornice, lathe, ledge, polygon, prism, rectangle } from '../k
 import { DARK, dim, GOLD } from '../kit/skins';
 import { circle, roundArches, trim } from './kit-churches';
 import { frame } from './kit-gothic';
-import { bandFar, churchWall, eyeFar, soundFar } from './kit-yonder';
+import { bandFar, churchWall, eyeFar, slitFar, soundFar } from './kit-yonder';
 import { sheets } from './lukas-copper';
 import { ASHLAR, BRICK, BROWN, GREEN, LIGHTS, RIM, STONE } from './lukas-parts';
 
@@ -120,6 +120,7 @@ function drum(c: Clay, foot: number, top: number): void {
 			{},
 			RIM
 		);
+		if (!c.detail) for (const q of narrow) slitFar(c, q, DARK);
 		for (const q of all) frame(c, q, 0.17, 0.14, STONE);
 		for (const x of c.detail ? [-1.42, 1.42] : [])
 			limb(c, [w / 2 + x, sill, 0.16], [w / 2 + x, sill + 2.9, 0.16], 0.12, STONE, 1);

@@ -363,14 +363,14 @@ export class Buses {
 				if (!this.depot.early(n)) now.path[i] = -1;
 				return;
 			}
+			const open = now.halt[i]! >= OPEN;
 			now.halt[i]! -= STEP;
-			if (now.halt[i]! > 0) return;
+			// Whoever is early waits with open doors, and shuts them once, when it is time. Nobody waits
+			// for the clock while others wait behind it.
 			const early = halt ? now.turns[i]! * STEP + halt.after - this.clock : 0;
-			// Nobody waits for the clock while others wait behind it.
-			if (early > 0 && !this.last(line, k) && !this.room.pressed(i)) {
-				now.halt[i] = Math.min(early, OPEN);
-				return;
-			}
+			const waits = open && now.halt[i]! < OPEN && early > OPEN;
+			if (waits && !this.last(line, k) && !this.room.pressed(i)) now.halt[i] = OPEN;
+			if (now.halt[i]! > 0) return;
 			now.halt[i] = 0;
 			now.served[i] = k + 1;
 			if (!this.last(line, k)) return;

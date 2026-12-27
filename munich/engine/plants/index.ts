@@ -3,6 +3,7 @@ import { Group } from 'three';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
 import type { Season } from '../../film/types';
+import { Moulds } from '../mould';
 import type { Frame, Part } from '../part';
 import type { Indoors } from '../move/space';
 import type { Build } from '../parts';
@@ -10,6 +11,7 @@ import { yardTrees } from '../yards/court/trees';
 import { Bedding } from './bedding';
 import { crownsOf, overhead } from './crowns';
 import { grow } from './grow';
+import { hedgeMoulds } from './hedges';
 import { drawLeaves } from './leaves';
 import { Litter } from './litter';
 import { buildModel, dress, type Model } from './model';
@@ -55,7 +57,12 @@ export function standing(arrays: Arrays, height: HeightAt, first: number[]): Sta
 	return out;
 }
 
-export const buildPlants: Build = ({ baked, height, renderer }): Part & { indoors: Indoors } => {
+export const buildPlants: Build = ({
+	baked,
+	height,
+	renderer,
+	walls
+}): Part & { indoors: Indoors } => {
 	plants.uLeaves.value = drawLeaves(Math.min(renderer.capabilities.getMaxAnisotropy(), 4));
 	const { models, first } = growAll();
 	const attributes = models.map(attributesOf);
@@ -65,6 +72,7 @@ export const buildPlants: Build = ({ baked, height, renderer }): Part & { indoor
 	const stand = new Stand(trees, models, attributes);
 	const litter = new Litter(trees, models, stand.cells, height);
 	const bedding = new Bedding(baked.props.arrays, height);
+	const hedges = new Moulds(hedgeMoulds(baked.props.arrays, height, walls), height);
 	const pictures = new Pictures(renderer, models, attributes);
 	const object = new Group();
 	object.name = 'trees';
@@ -86,10 +94,14 @@ export const buildPlants: Build = ({ baked, height, renderer }): Part & { indoor
 	return {
 		layer: 'trees',
 		object,
-		indoors: overhead(() => crownsOf(trees, (i) => models[i]?.species)),
+		indoors: {
+			...overhead(() => crownsOf(trees, (i) => models[i]?.species)),
+			solids: hedges.indoors.solids
+		},
 		update(frame: Frame) {
 			if (worn !== frame.air.season) wear(frame.air.season);
 			for (const part of growing) part.update(frame);
+			hedges.near(frame);
 		},
 		dispose() {
 			for (const part of growing) part.dispose();

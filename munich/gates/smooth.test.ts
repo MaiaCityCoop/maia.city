@@ -184,8 +184,9 @@ test('a part is moved, compiled and sent before it is seen, and parts of one hou
 	for (let i = 0; i < 4; i++) await frame();
 	await coming;
 	expect([arrival.hides(faces.object), arrival.hides(towers.object)]).toEqual([false, false]);
-	// No frame does more than two pieces of three milliseconds.
-	for (const run of log.join(' ').split('frame')) expect(run.split('send').length).toBeLessThan(4);
+	// Three milliseconds each: no picture stands longer for them than thirty a second allow.
+	for (const run of log.join(' ').split('frame'))
+		expect((run.split('send').length - 1) * 3).toBeLessThan(1000 / 30);
 	arrival.end();
 });
 
@@ -246,6 +247,46 @@ test('a slow machine gives half of its time to what is still to come, a fast one
 	expect(share(30)).toBe(4);
 	expect(share(400)).toBe(200);
 	expect(share(9000)).toBe(500);
+});
+
+/** Opens a city of `jobs`, each asked for when the one before is done, on a screen of sixty pictures
+ * a second, where each takes `own` ms to draw: how long one waits, and for the slowest of them. */
+async function opening(jobs: number, pieces: number, own: number) {
+	let now = 0;
+	const arrival = new Arrival({ compile: async () => {}, send: function* () {} }, () => now);
+	arrival.begin();
+	function* job() {
+		for (let k = 0; k < pieces; k++) yield void (now += 2);
+	}
+	let left = jobs;
+	void (async () => {
+		for (; left; left--) await arrival.turn(job);
+	})();
+	let slowest = 0;
+	while (left) {
+		const from = now;
+		arrival.start();
+		now += own;
+		arrival.step({} as Frame);
+		for (let i = 0; i < 20 * jobs; i++) await Promise.resolve();
+		now = (Math.ceil((now * 60) / 1000 - 1e-6) * 1000) / 60;
+		slowest = Math.max(slowest, now - from);
+	}
+	arrival.end();
+	return { wait: now, slowest };
+}
+
+test('until the city stands it gets what thirty pictures a second leave over', async () => {
+	for (const own of [3, 8]) {
+		const { wait, slowest } = await opening(20, 250, own);
+		expect(slowest).toBeLessThanOrEqual(1000 / 30 + 0.01);
+		// Ten seconds of work: at four milliseconds a frame one waited for forty.
+		expect(wait).toBeLessThan(20_000);
+	}
+	// Where a picture takes seconds nobody waits for it: most of the time goes into the city, and
+	// a job that is asked for late does not wait for the next picture.
+	expect((await opening(20, 1000, 1500)).wait).toBeLessThan(40_000 * 1.5);
+	expect((await opening(40, 5, 3000)).wait).toBeLessThan(5 * 3000);
 });
 
 test('walking away from a part does not draw the map of heights anew', () => {

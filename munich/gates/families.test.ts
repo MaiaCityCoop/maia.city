@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { Glob } from 'bun';
 import { Box3, type Material, Mesh, type Object3D, Texture, Vector3 } from 'three';
 import { WHEEL } from '../bake/people/wheel';
+import { unpack } from '../city/pack';
 import { byFamily, families, type Family, type Shown, table } from '../plugs/families';
 import { slots } from '../plugs/find';
 import { outside } from '../plugs/limits';
@@ -160,11 +161,22 @@ const PICTURE =
 /** Small pictures of the night's states, rendered by the city itself for the library's history. */
 const OWN = 'bake/library/night.webp';
 /**
- * What may name a picture: tools that film the city, tests, tools that hold a grown surface against a
- * photograph, and the heights of the land, which the public map hands out as pictures.
+ * What may name a picture, for none of it ships: tools that film the city or a game, tests, the
+ * ruler of photographs that grown surfaces are held against (it stays in the bake's cache), and the
+ * heights of the land, which the public map hands out as pictures.
  */
-const TOOLS =
-	/^(film|gates)\/|\.test\.ts$|^bake\/materials\/(grown|show)\/|^bake\/(lake\/)?terrain\.ts$/;
+const TOOLS = new RegExp(
+	[
+		...['^(film|gates)/', '\\.test\\.ts$', '^games/(look|visit)\\.ts$'],
+		...['^bake/materials/(grown|show)/', '^bake/materials/(origins|recipes|sources)\\.ts$'],
+		'^bake/(lake/)?terrain\\.ts$'
+	].join('|')
+);
+/** The one line of the city that unpacks pictures, and the only packs that may hold any: surfaces
+ * grown from rows of numbers, which gates/grown.test.ts grows again and compares. */
+const UNPACKS =
+	/^engine\/materials\/worker\.ts:\d+ const image = await createImageBitmap\(new Blob\(\[file/;
+const GROWN = ['assets/materials/grown-small.bin', 'assets/materials/grown.bin'];
 
 /**
  * The one exception the owner made: the measured human body of MakeHuman (CC0 1.0) is the shape
@@ -182,6 +194,25 @@ test('no file in munich/ is a photograph or a foreign model', () => {
 	expect(files.filter((path) => PICTURE.test(path) || path.endsWith('photos.bin'))).toEqual([]);
 });
 
+/** Whether some bytes begin as the file of a picture does: JPEG, PNG, GIF, WebP, AVIF. */
+const isPicture = (bytes: ArrayBufferView): boolean =>
+	/^(\xff\xd8\xff|\x89PNG|GIF8|RIFF[^]{4}WEBP|[^]{4}ftyp)/.test(
+		Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 16)).toString('latin1')
+	);
+
+test('no pack of the city hides a picture, but for the surfaces it grows itself', () => {
+	expect(isPicture(Buffer.from('\xff\xd8\xff\xe0 a photograph', 'latin1'))).toBe(true);
+	expect(isPicture(Buffer.from('RIFF\x10\x20\x30\x00WEBPVP8 ', 'latin1'))).toBe(true);
+	expect(isPicture(new Float32Array([1, 2, 3, 4]))).toBe(false);
+	const packs = [...new Glob('**/*.bin').scanSync(HERE)].sort();
+	const holding = packs.filter((path) => {
+		const raw = readFileSync(HERE + path);
+		const plain = raw[0] === 0x1f && raw[1] === 0x8b ? Bun.gunzipSync(raw) : raw;
+		return Object.values(unpack(new Uint8Array(plain).buffer).arrays).some(isPicture);
+	});
+	expect(holding).toEqual(GROWN);
+}, 60_000);
+
 test('nothing in munich/ loads a photograph or a foreign model', () => {
 	const files = [...new Glob('**/*.ts').scanSync(HERE)].sort();
 	const loading = files.flatMap((path) => {
@@ -193,8 +224,9 @@ test('nothing in munich/ loads a photograph or a foreign model', () => {
 				: []
 		);
 	});
-	const [own, foreign] = [0, 1].map((k) => loading.filter((l) => +!MEASURED.line.test(l) === k));
+	const foreign = loading.filter((line) => !MEASURED.line.test(line) && !UNPACKS.test(line));
 	expect(foreign).toEqual([]);
-	expect(own!.length).toBe(1);
+	expect(loading.filter((line) => MEASURED.line.test(line))).toHaveLength(1);
+	expect(loading.filter((line) => UNPACKS.test(line))).toHaveLength(1);
 	expect<string>(WHEEL.sha256).toBe(MEASURED.sha256);
 });

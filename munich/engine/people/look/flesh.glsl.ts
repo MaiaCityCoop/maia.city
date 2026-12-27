@@ -114,8 +114,9 @@ export const FLESH_LIGHT = /* glsl */ `
 				* mix(1.0, skyHere, 0.35) * BRDF_Lambert(diffuseColor.rgb);
 			reflectedLight.directDiffuse = max(reflectedLight.directDiffuse, vec3(0.0));
 		#endif
-		reflectedLight.directSpecular *= 0.72;
 		// Down hides the sheen that a smooth body has along its outline.
-		reflectedLight.indirectSpecular *= mix(0.6, 0.2, smoothstep(0.55, 0.15, abs(dot(normal, normalize(vViewPosition)))));
+		float edgeOn = smoothstep(0.6, 0.15, abs(dot(normal, normalize(vViewPosition))));
+		reflectedLight.directSpecular *= mix(0.72, 0.2, edgeOn);
+		reflectedLight.indirectSpecular *= mix(0.6, 0.15, edgeOn);
 	}
 `;

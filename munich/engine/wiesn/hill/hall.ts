@@ -24,10 +24,6 @@ const plan = (more: number): V2[] => [
 	[-HALF - more, FRONT + more]
 ];
 
-/** The high foot of the hall as whoever stands before it meets it, in the field's own metres: it
- * looks east there (layout.ts turns it a quarter). */
-export const footOf = (): V2[] => plan(0).map(([x, z]) => [HALL.a + z, -x]);
-
 /** A slab of the hall's plan between two heights. */
 function slab(c: Clay, more: number, from: number, to: number): void {
 	const ring = plan(more);

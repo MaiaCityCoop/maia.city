@@ -158,6 +158,19 @@ test('landmarks: every model stands on its outline on the map, within four metre
 	expect(wrong).toEqual([]);
 }, 30_000);
 
+test('landmarks: whoever comes to any part of one meets its walls, for they are cut from its middle', () => {
+	// Bodies are cut within a landmark's reach and 24 metres more (engine/mould). A part that lies
+	// further out is a house one walks through, as the one beside the university was.
+	const out = MODELS.flatMap(({ name, at: [x, z], reach }) => {
+		const { array } = near.get(name)!.attributes.position!;
+		let far = 0;
+		for (let i = 0; i < array.length; i += 3)
+			far = Math.max(far, Math.hypot(array[i]! - x, array[i + 2]! - z));
+		return far < reach + 20 ? [] : [`${name}: ${far.toFixed(0)} m from its middle, not ${reach}`];
+	});
+	expect(out).toEqual([]);
+});
+
 test('landmarks: one can walk through the gates: nothing hangs in the way and no wall stops one', () => {
 	const wrong: string[] = [];
 	const own = outlines().list;

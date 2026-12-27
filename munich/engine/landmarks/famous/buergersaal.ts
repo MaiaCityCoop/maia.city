@@ -13,11 +13,11 @@ import { frame, type Hole, oblong, pier, pierced, run } from './kit-neuhauser';
 import { leaves } from './kit-neuhauser-fit';
 import { statue } from './kit-statue';
 
-const ROSE = skin('plaster', 0xb78674);
+const ROSE = skin('plaster', 0xb48e7a);
 const WHITE = skin('plaster', 0xcdc3b0);
 const TRIM = skin('plain', 0xc7bca6);
 /** The great mouldings have weathered more than the piers. */
-const BEAM = skin('plain', 0xb5a993);
+const BEAM = skin('plain', 0xada089);
 const SOCKLE = skin('ashlar', 0xa79c8a);
 const IRON = skin('plain', 0x23252a);
 const NEEDLE = skin('copper', 0x3f4844);

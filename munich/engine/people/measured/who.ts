@@ -24,6 +24,9 @@ function head(kind: Kind, seed: number): Head {
 	// The source's necks are those of people who lift weights: 145 mm across a woman's, 165 a man's.
 	const slim = child ? 1.5 : /woman/.test(kind) ? 1.3 : 0.9;
 	shares.neck = (shares.neck ?? 0) * 0.7 - slim;
+	// Its ears are large and stand off; most people's lie close to the head.
+	shares.earWing = (shares.earWing ?? 0) * 0.8 - 0.6;
+	shares.earSize = (shares.earSize ?? 0) * 0.7 - (child ? 0.2 : 0.55);
 	// Most look ahead with an easy mouth, one in four with the beginning of a smile.
 	shares.smile = 0.16 + 0.18 * chance(seed, 64) + (chance(seed, 65) > 0.74 ? 0.25 : 0);
 	return { kind, shares };

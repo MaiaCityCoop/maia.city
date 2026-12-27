@@ -16,7 +16,7 @@ import { Bathers } from './folk';
 import { guests } from './folk/cast';
 import { passing } from './folk/passing';
 import { drifters, drifts } from './folk/drift';
-import { joined, roundsOf } from './folk/rounds';
+import { joined, roundsOf, standsBy } from './folk/rounds';
 import { layPaths, skinsOf } from './ribbon';
 import { Growth } from './lawn/growth';
 import { campsOf, type Site, thingsOn } from './lawn/plan';
@@ -81,7 +81,7 @@ export function* pieces({ baked, height, renderer }: Kit, shore: Shore): Generat
 	yield new Ducks(ducksOf(site, camps));
 	const over = bridged(height);
 	const ground = (x: number, z: number) => (onDeck(x, z) ? over(x, z) : floor.at(x, z));
-	const lanes = joined(roundsOf(site, ground), drifts(site));
+	const lanes = joined(roundsOf(site, ground, standsBy(things, baked.props.arrays)), drifts(site));
 	yield null;
 	const all = [...passing(lanes.loops), ...guests(site, camps, []), ...drifters(lanes.loops)];
 	// The chest of bodies and clothes is the longest single piece of work: it gets a frame alone.

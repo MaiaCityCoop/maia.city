@@ -43,6 +43,8 @@ vec3 patterned(vec3 cloth, vec3 r) {
 	float kind = fract(vSeed * 13.7);
 	bool arm = sleeveHere();
 	bool woman = vCode % 2 == 1, dress = (vCode / 2) % 2 == 1;
+	// Nobody prints on wool; one pullover in fourteen has rings.
+	if (vCode / 256 == 1 && kind > 0.07) return cloth;
 	// Every second summer dress is printed; hardly any man wears flowers.
 	float large = dress ? mix(0.62, 1.15, fract(vSeed * 6.7)) : 1.25;
 	if (dress) kind = kind < 0.42 ? 0.2 : kind < 0.54 ? 0.05 : 0.99;
@@ -121,6 +123,22 @@ vec3 neckOf(vec3 cloth, vec3 r, float near) {
 	standsOut += 0.0014 * band + 0.0004 * band * rib * near;
 	return cloth * (1.0 - 0.38 * seam(edge + 0.0195, 0.0028) + band * near * (0.05 - 0.12 * rib));
 }
+/** Knitted: ribs at the hem and columns of stitches; a hooded one has cords and a pocket for both hands. */
+vec3 knitted(vec3 cloth, vec3 r, float px, float near) {
+	float round = sleeveHere() ? atan(abs(r.x) - 0.19, -r.z) * 0.05 : atan(r.x, -r.z) * 0.15;
+	float low = sleeveHere() ? 0.0 : smoothstep(0.925, 0.922, r.y);
+	float rib = 0.5 + 0.5 * sin(round * 900.0);
+	standsOut += near * low * (0.0009 * rib - 0.0014 * smoothstep(0.918, 0.923, r.y));
+	cloth *= 1.0 - near * low * 0.16 * (1.0 - rib);
+	cloth *= 1.0 + 0.16 * strands(vec2(round * 260.0, r.y * 420.0), px * 420.0) * (1.0 - low);
+	// Melange: pale and dark fibres are spun into one thread.
+	cloth *= 0.93 + 0.16 * cityNoise(vec2(round * 210.0, r.y * 90.0));
+	if (sleeveHere() || r.z > 0.0 || fract(vSeed * 29.3) < 0.4) return cloth;
+	vec2 q = vec2(abs(r.x), r.y - 0.94);
+	float slant = 0.145 - 0.55 * max(q.y - 0.05, 0.0), in_ = step(q.x, slant) * step(q.y, 0.165) * step(0.0, q.y);
+	standsOut += 0.0022 * in_;
+	return cloth * (1.0 - 0.4 * near * max(seam(q.x - slant, 0.003) * step(q.y, 0.165) * step(0.0, q.y), seam(q.y - 0.165, 0.003) * step(q.x, slant)));
+}
 /** Where the pieces of a top are sewn together: over the shoulder and down the side. The armhole
  * needs no paint, there the sleeve really goes into the trunk. */
 vec3 sewn(vec3 cloth, vec3 r, float near, bool arm) {
@@ -154,7 +172,8 @@ vec3 cuffed(vec3 cloth, vec3 r, float near) {
 }
 /** The front of a jacket or a coat: a zip up to the collar, or lapels that open over a shirt. */
 vec3 frontPaint(vec3 cloth, vec3 r, float near) {
-	bool shut = fract(vSeed * 29.3) < 0.55;
+	int front = vCode / 64;
+	bool shut = front % 4 == 0 ? fract(vSeed * 29.3) < 0.55 : front % 2 == 0;
 	float low = shut ? 1.405 : 1.19, within = step(low, r.y);
 	float gap = (r.y - low) * (shut ? 0.42 : 0.235) - abs(r.x);
 	float line = seam(gap + 0.001, 0.006) * within;
@@ -214,11 +233,13 @@ vec3 topPaint(vec3 cloth, vec3 r, float px, bool open) {
 		if (arm) {
 			bool short_ = (vCode / 8) % 2 == 1;
 			cloth = short_ ? hemmed(cloth, r.y - (woman ? 1.29 : 1.235), r.z + r.x, near) : cuffed(cloth, r, near);
+			if (vCode / 256 == 1) cloth = knitted(cloth, r, px, near);
 		} else {
 			bool collar_ = (vCode / 8) % 2 == 1;
 			if (collar_) cloth = buttoned(cloth, r, near);
 			else if (r.y > 1.3) cloth = neckOf(cloth, r, near);
-			if (!gown && (vCode / 16) % 2 == 0)
+			if (vCode / 256 == 1) cloth = knitted(cloth, r, px, near);
+			else if (!gown && (vCode / 16) % 2 == 0)
 				cloth = hemmed(cloth, r.y - (collar_ ? (woman ? 0.86 : 0.85) : woman ? 0.87 : 0.86), r.x + r.z, near);
 			// One in three shirts has a pocket on the heart.
 			if (collar_ && !woman && fract(vSeed * 61.3) < 0.4 && r.z < 0.0) {
@@ -327,6 +348,9 @@ vec3 clothPaint(vec3 cloth, vec3 r, float px) {
 		return (cloth * 0.95 + ${DYE}) * (0.94 + 0.12 * thin + 0.1 * strands(r.xy * vec2(900.0, 300.0), px * 900.0));
 	}
 	float hollow, fold = foldsAt(r, hollow);
+	// What it is made of: knitted, woven of thick wool with a nap, twilled, or fine cotton.
+	bool knit = !trousers && vCode / 256 == 1, wool = !trousers && (vCode / 64) % 8 == 1;
+	float round_ = atan(r.x, -r.z) * 0.14 + r.x * 0.3;
 	float weave = strands(r.xy * 480.0 + r.z * 390.0, px * 480.0);
 	float worn = cityNoise(r.xy * 8.0 + r.z * 6.0 + vSeed * 7.0) - 0.5;
 	// Between the folds cloth is never flat: small dents a finger wide, soft and shallow.
@@ -338,6 +362,13 @@ vec3 clothPaint(vec3 cloth, vec3 r, float px) {
 	cloth = cloth * 0.95 + (vPaint > 11.5 ? 0.034 : ${DYE});
 	cloth = !trousers ? topPaint(cloth, r, px, vPaint > 11.5)
 		: vCode > 3 ? skirtPaint(cloth, r, px) : legPaint(cloth, r, px);
+	if (wool || knit) {
+		// Hairs of wool lie in all directions and catch the light one by one.
+		float nap = cityNoise(vec2(round_ * 700.0, r.y * 260.0)) + cityNoise(vec2(round_ * 240.0 + r.y * 300.0, r.y * 620.0)) - 1.0;
+		float near_ = 1.0 - smoothstep(0.0007, 0.0022, px);
+		cloth *= 1.0 + near_ * nap * (wool ? 0.34 : 0.22);
+		standsOut += near_ * nap * 0.00022;
+	}
 	float light_ = 1.0 + 0.12 * weave + 0.05 * worn;
 	// Valleys see less sky than ridges, and dye rubs off where cloth stands out.
 	skyHere *= 1.0 - 0.26 * smoothstep(0.0, -1.0, hollow) + 0.08 * smoothstep(0.0, 0.8, hollow);

@@ -101,8 +101,8 @@ const ROWS = 40;
 const WALKS = PICTURES.flatMap((name, i) => (KINDS[name]!.doing.startsWith('walk') ? [i] : []));
 /** A picture is this many metres, centred this high over the feet and this far ahead. */
 const WIDE = 1.5;
-const TALL = 2.25;
-const MIDDLE = 0.98;
+const TALL = 2.4;
+const MIDDLE = 1.1;
 /** Radians the two sets are taken from above: a walker's view, and one from the roofs. */
 const LOW = 0.1;
 const HIGH = 0.85;
@@ -154,6 +154,8 @@ void main() {
 	vec2 cell = vec2(float(id % ${COLS}), float(id / ${COLS}));
 	gl_Position = vec4((cell + at * 0.5 + 0.5) / PICTURES * 2.0 - 1.0, -dot(from, toward) * 0.2, 1.0);
 	int paint = int(b.x) == 12 ? 2 : int(b.x);
+	// What shows of the head between two locks is dark as they are, no bright spot.
+	if (paint == 0 && a.y > 1.55 && (a.z > 0.03 || a.y > 1.735)) paint = 1;
 	vCloth = vec4(paint == 2 ? 1.0 : 0.0, paint == 3 ? 1.0 : 0.0, paint == 0 ? 1.0 : 0.0, 1.0);
 	vAccent = paint == 7 || paint == 6 ? 1.0 : 0.0;
 	vFacing = vec3(turned.x, dot(turned, up), dot(turned, toward));

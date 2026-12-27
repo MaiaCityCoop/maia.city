@@ -9,9 +9,10 @@ import {
 	PerspectiveCamera
 } from 'three';
 import type { Arrays } from '../city/pack';
+import { overlaps } from '../bake/clip';
 import { place, TABLE } from '../engine/lake/seehaus/plan';
 import { heightField, type HeightMeta } from '../city/height';
-import { lying } from '../engine/meadow/lying';
+import { drawn } from '../engine/ground/facets';
 import type { Frame } from '../engine/part';
 import { openFloors } from '../engine/places/floors';
 import { Brass } from '../engine/places/garden/brass';
@@ -282,11 +283,12 @@ test('one walks up into the temple and through under the tower', () => {
 test('the ground of the city never comes through the gravel', () => {
 	const { meta, arrays } = asset<HeightMeta>('terrain');
 	const land = heightField(meta, arrays.cm as Int16Array);
-	const drawn = lying(asset('ground').arrays as Arrays, land);
+	const garden = { minX: 1200, minZ: -1782, maxX: 1332, maxZ: -1625 };
+	const seen = drawn(asset('ground').arrays as Arrays, land, (cell) => overlaps(cell, garden));
 	let most = 0;
-	for (let x = 1200; x < 1332; x += 3)
-		for (let z = -1776; z < -1625; z += 3)
-			if (onGravel(x, z) > 1) most = Math.max(most, drawn(x, z) - land(x, z));
+	for (let x = garden.minX; x < garden.maxX; x += 3)
+		for (let z = garden.minZ; z < garden.maxZ; z += 3)
+			if (onGravel(x, z) > 1) most = Math.max(most, seen(x, z) - land(x, z));
 	expect(most).toBeLessThan(LIFT);
 });
 

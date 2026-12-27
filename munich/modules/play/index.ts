@@ -9,6 +9,7 @@ import type { Manifest } from '../door/contract';
 import { type Line, Link } from '../door/link';
 import type { Open } from '../door/player';
 import { GAMES } from '../list';
+import { keeps } from './found';
 import { floorsOf, groundOf } from './place';
 import type { Room } from './room';
 import { Voices } from './voice';
@@ -23,6 +24,12 @@ export type Addresses = {
 };
 /** Metres at which a game wakes up and goes to sleep, and how high above it nobody counts. */
 const [WAKES, SLEEPS, HIGH] = [120, 150, 70];
+
+/** Whether a game is there now: at its hours, and some only while it is dry. */
+export function opens({ open: [from, to] = [0, 24], dry }: Manifest, air: Frame['air']): boolean {
+	const wet = air.rain > 0.08 || air.snowfall > 0.08 || air.snow > 0.12;
+	return air.hour >= from && air.hour < to && !(dry && wet);
+}
 
 export type Site = {
 	height: HeightAt;
@@ -68,8 +75,7 @@ export class Playing {
 		const { x, z } = camera.position;
 		for (const it of this.list) {
 			const far = Math.hypot(it.place.at[0] - x, it.place.at[1] - z);
-			const [from, to] = it.open ?? [0, 24];
-			const open = air.hour >= from && air.hour < to;
+			const open = opens(it, air);
 			const room = this.rooms.find(({ manifest }) => manifest === it);
 			if (room && (far > SLEEPS || !(open || room.plays))) this.close(room);
 			else if (!room && open && far < WAKES && above < HIGH) void this.wake(it, air.season);
@@ -113,7 +119,7 @@ export class Playing {
 				bytes: file,
 				print,
 				quickjs,
-				size: place.size,
+				...{ size: place.size, around: place.around, below: place.below },
 				steps,
 				start
 			};
@@ -123,7 +129,8 @@ export class Playing {
 				ready: (object) => this.ready(object),
 				heard: (waves) => {
 					this.voices.made ??= waves;
-				}
+				},
+				gives: ({ name, gift }) => keeps(name, gift)
 			});
 			this.rooms.push(room);
 			this.object.add(room.object);

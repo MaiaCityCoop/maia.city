@@ -65,7 +65,8 @@ export class Judge {
 			if (from.y <= low || from.y >= high) continue;
 			let edges = this.kept.get(o.i);
 			if (!edges) {
-				edges = wallsOf(o.ring);
+				// A house with a gateway names its walls: its ring also runs where the way was cut through.
+				edges = o.walls ?? wallsOf(o.ring);
 				this.kept.set(o.i, edges);
 			}
 			for (let k = 0; k < edges.length; k += 4) {

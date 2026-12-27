@@ -13,6 +13,7 @@ import {
 	measuredBeard,
 	measuredHair
 } from './measured';
+import { smallBeard } from './measured/small';
 import { shade } from './models/shade';
 import type { Shape } from './models/shape';
 import { smallArms, smallHair, smallHead, smallLegs, smallTrunk } from './models/small';
@@ -51,13 +52,13 @@ for (const [end, sex] of [
 		add(
 			cut + end,
 			(f) => trunkOf(cut, f, sex),
-			() => smallTrunk(cut)
+			() => smallTrunk(cut, sex)
 		);
 	for (const wear of ['trousers', 'shorts', 'tights', 'bare'] as Legwear[])
 		add(
 			wear + end,
 			(f) => legsOf(wear, f, sex),
-			() => smallLegs(wear)
+			() => smallLegs(wear, sex)
 		);
 	for (const cut of ['long', 'thick', 'short'] as const)
 		add(
@@ -70,13 +71,13 @@ for (const [end, sex] of [
 add(
 	'midi',
 	(f) => trunkOf('midi', f, 'woman'),
-	() => smallTrunk('midi')
+	() => smallTrunk('midi', 'woman')
 );
 for (const wear of ['skirt', 'cropped'] as const)
 	add(
 		wear,
 		(f) => legsOf(wear, f, 'woman'),
-		() => smallLegs(wear)
+		() => smallLegs(wear, 'woman')
 	);
 add(
 	'none',
@@ -109,11 +110,12 @@ if (bodyShown() === 'measured')
 			add(
 				`hair-${h}-${stylesOf(h).length + i}`,
 				(f) => measuredHair(name, f),
-				() => smallHair(h)
+				() => smallHair(h, name === 'shaved' || name === 'shorn' ? name : '')
 			);
 		});
 if (bodyShown() === 'measured')
-	for (const { name, face, kind } of BEARD_PIECES) add(name, (f) => measuredBeard(face, kind, f));
+	for (const { name, face, kind } of BEARD_PIECES)
+		add(name, (f) => measuredBeard(face, kind, f), smallBeard);
 add('glasses', (f) => glasses(false, f), undefined);
 add('sunglasses', (f) => glasses(true, f), undefined);
 for (const [name, make] of Object.entries(carry))
@@ -144,14 +146,33 @@ for (const [end, sex] of [
 		add(
 			`shirt-${worn}${end}`,
 			(f) => trunkOf('shirt', f, sex, worn),
-			() => smallTrunk('shirt')
+			() => smallTrunk('shirt', sex)
 		);
 	for (const fit of ['slim', 'wide'] as const)
 		add(
 			`trousers-${fit}${end}`,
 			(f) => legsOf('trousers', f, sex, fit),
-			() => smallLegs('trousers')
+			() => smallLegs('trousers', sex)
 		);
 }
+
+// Only the measured body wears these; on the grown one everybody has the plain cut instead.
+if (bodyShown() === 'measured')
+	for (const [end, sex] of [
+		['', 'man'],
+		['-w', 'woman']
+	] as const)
+		for (const [cut, worn] of [
+			['shirt', 'knit'],
+			['shirt', 'hood'],
+			['jacket', 'lapel'],
+			['jacket', 'hood'],
+			['coat', 'hood']
+		] as const)
+			add(
+				`${cut}-${worn}${end}`,
+				(f) => trunkOf(cut, f, sex, worn),
+				() => smallTrunk(cut, sex)
+			);
 
 export const MODELS: readonly Model[] = list;

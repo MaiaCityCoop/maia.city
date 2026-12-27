@@ -10,7 +10,7 @@ import { passage } from './kit-panes';
 const LIME = skin('plaster', 0xf3f1ec);
 /** The same plaster further in: a little cold, because what reaches it there is a warm glow. */
 const DEEP = skin('plaster', 0xdce4f2);
-const RIB = skin('plain', 0xe2e6ec);
+const RIB = skin('plain', 0xe6e4de);
 const FOOT = skin('plain', 0xa7a49d);
 
 /** How thick the walls are at both ends, and how high the vault rises over the gate. */

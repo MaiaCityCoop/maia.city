@@ -64,7 +64,6 @@ export type Files = MapFiles & {
 	light?: boolean;
 };
 export type Stats = { calls: number; triangles: number; geometries: number; textures: number };
-
 type Tell = (part: string) => void;
 
 /** Lets the browser draw once, so that a line saying what is being built can be read. */
@@ -361,6 +360,7 @@ export class City {
 	}
 
 	draw(time = 0, dt = 0): Stats {
+		this.arrival.start();
 		const frame: Frame = {
 			dt,
 			time,

@@ -91,7 +91,7 @@ export class VoyageStage {
 		const go = new Trial(town, 0, { ...at, yaw }, DT);
 		const step = (wish: Partial<Wish>) => {
 			go.step(wish);
-			guest.follow(go.t, go.time, DT, town, air.night);
+			guest.follow(go.t, go.time, DT, town);
 		};
 		step({});
 		acts.forEach(([seconds, wish], k) => {

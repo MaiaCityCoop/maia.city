@@ -62,7 +62,7 @@ vec3 curlPaint(vec3 hair, float id, float px) {
 	float fine = strands(vec2(far * 2300.0, turn * 1.3 + id), pr * 2300.0);
 	// It is open on one side, where it goes on under the next.
 	float gap = smoothstep(-1.0, -0.6, cos(turn - own * 6.283) + 0.8 * locks);
-	float full = smoothstep(1.02, 0.7, rho + 0.3 * locks) * mix(0.35, 1.0, smoothstep(0.12, 0.4, rho + 0.2 * mid)) * mix(0.4, 1.0, gap);
+	float full = smoothstep(0.98, 0.62, rho + 0.3 * locks) * mix(0.35, 1.0, smoothstep(0.12, 0.4, rho + 0.2 * mid)) * mix(0.4, 1.0, gap);
 	covered = clamp((full * 1.6 - 0.5 + 0.9 * locks + 0.8 * mid + 0.6 * fine) * 2.2, 0.0, 1.0);
 	if (covered < 0.12) discard;
 	vec2 across = vec2(vLock.w, -vLock.z);
@@ -94,8 +94,11 @@ vec3 lockPaint(vec3 hair, vec3 r, float px) {
 	float mid = strands(vec2(at * many + id * 9.1, v * 1.8 + id), pu * many * 0.6);
 	float fine = strands(vec2(at * many * 2.7, v * 2.7 + id * 2.0), pu * many * 2.7 * 0.6);
 	float hairs = strands(vec2(at * many * 6.3 + id, v * 4.0), pu * many * 4.0);
-	float edge = 1.0 - abs(2.0 * u - 1.0), begins = kind > 1 ? 0.03 : 0.16;
-	float full = smoothstep(0.0, 0.6, edge + 0.45 * locks + 0.3 * mid) * smoothstep(1.02, 0.5 + 0.5 * locks + 0.35 * mid, v) * smoothstep(-0.25, 1.0, (v + 0.12 * mid * begins) / begins);
+	float edge = 1.0 - abs(2.0 * u - 1.0), begins = kind > 1 ? 0.075 : 0.16;
+	float full = smoothstep(0.0, 0.6, edge + 0.45 * locks + 0.3 * mid) * smoothstep(1.02, 0.5 + 0.5 * locks + 0.35 * mid, v) * smoothstep(0.0, 1.0, v / begins + 0.5 * locks + 0.4 * mid);
+	// A flat strip seen from its edge would be a wire against the sky.
+	vec3 level_ = cross(dFdx(vViewPosition), dFdy(vViewPosition));
+	full *= smoothstep(0.03, 0.3, abs(dot(level_, normalize(vViewPosition))) / max(length(level_), 1e-12));
 	covered = clamp((full * 1.45 - 0.42 + 0.85 * locks + 0.8 * mid + 0.6 * fine + 0.5 * hairs) * 2.2, 0.0, 1.0);
 	if (covered < 0.12) discard;
 	standsOut = locks * 0.0012 + mid * 0.0004 + fine * 0.0002;

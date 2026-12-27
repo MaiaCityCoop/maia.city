@@ -10,7 +10,7 @@ import { hem, rounds } from '../models/grow/wrap';
 import type { Fine } from '../models/paint';
 import { type Hold, type Ring, type Shape, unit, type V3 } from '../models/shape';
 import type { Kind } from './contract';
-import { form } from '.';
+import { form, yoke } from '.';
 import { type Around, Hulled } from './cloth-field';
 import { clipped, type Corner } from './skin';
 
@@ -18,8 +18,8 @@ const kept = new Map<string, Hulled>();
 /** The body under a garment; asked for by every cut, made once. */
 export function body(kind: Kind, around: Around, alone: 'arm' | 'trunk' | '' = ''): Hulled {
 	const key = `${kind} ${Object.keys(around)} ${alone}`;
-	if (!kept.has(key))
-		kept.set(key, new Hulled(form(kind), around, alone, kind.startsWith('woman') ? 0.057 : 0.066));
+	const neck = kind.startsWith('woman') ? 0.057 : 0.066;
+	if (!kept.has(key)) kept.set(key, new Hulled(form(kind), yoke(kind), around, alone, neck));
 	return kept.get(key)!;
 }
 const ALL: Around = { trunk: true, arms: true, legs: true, head: true };
@@ -27,7 +27,7 @@ const ALL: Around = { trunk: true, arms: true, legs: true, head: true };
 export const wholeBody = (kind: Kind) => body(kind, ALL);
 
 /** The armhole: a plane that leans out from the armpit to the bone of the shoulder. */
-const PIT = { x: 0.15, y: 1.338 } as const;
+const PIT = { x: 0.162, y: 1.335 } as const;
 const TIP: Record<Sex, number> = { man: 0.189, woman: 0.18 };
 const TOP = 1.458;
 /** The way along the armhole upwards, and how far a point is on the trunk's side of it. */
@@ -38,7 +38,7 @@ function armhole(sex: Sex) {
 	return {
 		lean: Math.atan2(uy, ux),
 		inside: ([x, y]: V3) =>
-			-(Math.abs(x) - PIT.x) * uy + (y - PIT.y) * ux + 6 * Math.max(PIT.y + 0.004 - y, 0)
+			-(Math.abs(x) - PIT.x) * uy + (y - PIT.y) * ux + 3 * Math.max(PIT.y - y, 0)
 	};
 }
 
@@ -53,6 +53,9 @@ function atSeam(sex: Sex, p: V3, below: (p: V3) => Hold, isEdge: boolean): Hold 
 	const share = shareOf(sex, p);
 	return isEdge ? [upper, chest, 1 - share] : [chest, upper, share];
 }
+
+/** Heights a trunk needs a row at, so that its arms' holes end sharp at the armpit. */
+export const PIT_ROWS = [PIT.y - 0.004, PIT.y + 0.024] as const;
 
 /** Cuts the arms' holes into a trunk and tells the cloth along them which bones it follows. */
 export function openArms(s: Shape, from: number, sex: Sex, field: Hulled, skirted: boolean): void {
@@ -81,7 +84,7 @@ export type SleeveCut = {
 	/** Share of the fold map its points follow. */
 	folds: number;
 };
-export const CUTS: Record<'long' | 'thick' | 'short', Record<Sex, SleeveCut>> = {
+export const CUTS: Record<'long' | 'thick' | 'short' | 'none', Record<Sex, SleeveCut>> = {
 	long: {
 		man: { from: 0.888, top: 0.003, ease: 0.004, flare: 0, hang: 0.1, folds: 0.7 },
 		woman: { from: 0.893, top: 0.002, ease: 0.002, flare: 0, hang: 0.12, folds: 0.6 }
@@ -93,12 +96,17 @@ export const CUTS: Record<'long' | 'thick' | 'short', Record<Sex, SleeveCut>> = 
 	short: {
 		man: { from: 1.235, top: 0.003, ease: 0.006, flare: 0.004, hang: 0.05, folds: 0.4 },
 		woman: { from: 1.29, top: 0.002, ease: 0.003, flare: 0.003, hang: 0.05, folds: 0.3 }
+	},
+	// What has no sleeves is cut a hand over the shoulder, as many tops for women are.
+	none: {
+		man: { from: 1.338, top: 0.002, ease: 0.004, flare: 0.004, hang: 0.05, folds: 0 },
+		woman: { from: 1.343, top: 0.002, ease: 0.003, flare: 0.004, hang: 0.05, folds: 0 }
 	}
 };
 /** Turns of the planes over the shoulder, as shares of the way from the armhole to level. */
-const TURNS = { closest: [0, 0.22, 0.45, 0.68, 0.88, 1], fine: [0, 0.5, 1], plain: [0, 0.7] };
+const TURNS = { closest: [0, 0.25, 0.5, 0.75, 1], fine: [0, 0.5, 1], plain: [0, 0.7] };
 const LOWER = {
-	closest: [1.29, 1.245, 1.2, 1.165, 1.13, 1.095, 1.05, 1.0, 0.95, 0.92],
+	closest: [1.29, 1.24, 1.195, 1.155, 1.115, 1.065, 1.005, 0.945],
 	fine: [1.24, 1.14, 1.03],
 	plain: [1.12]
 };
@@ -123,7 +131,7 @@ export function sleeveRings(
 	const grade = gradeName(fine);
 	const side = right ? 1 : -1;
 	const { lean } = armhole(sex);
-	const sides = { closest: 16, fine: 8, plain: 5 }[grade];
+	const sides = { closest: 14, fine: 8, plain: 5 }[grade];
 	const map: FoldName = right ? 'sleeveA' : 'sleeveB';
 	const angles = rounds(sides);
 	const rows: { o: V3; up: V3; y: number; seam: number }[] = [
@@ -155,7 +163,10 @@ export function sleeveRings(
 			const inner = Math.max(-Math.sin(angles[i]!), 0);
 			const most = seam ? 0.056 + 0.05 * (1 - inner) : 0.085;
 			const ease =
-				c.top + (c.ease - c.top) * soft(1.42, 1.27, y) + c.flare * soft(c.from + 0.07, c.from, y);
+				c.top +
+				(c.ease - c.top) * soft(1.42, 1.27, y) +
+				c.flare * soft(c.from + 0.07, c.from, y) +
+				(fine === 'closest' ? 0 : (fine ? 0.002 : 0.008) * soft(1.42, 1.34, y));
 			let far = Math.min(field.reach(o, way, most) + ease * (1 - 0.7 * inner * seam), most + ease);
 			// It hangs from what is above it, on the outside more than where it touches the trunk.
 			if (above && !seam) far = Math.max(far, above[i]! - c.hang * (high - y));
@@ -180,6 +191,7 @@ export function sleeveRings(
 function tucked(rings: Ring[], side: number, lean: number, isPlain: boolean): Ring[] {
 	const top = rings[rings.length - 1]!;
 	const [far, deep] = isPlain ? [0.016, 0.007] : [0.007, 0.0025];
+	const into: V3 = [side * 0.13, 1.4, 0.012];
 	const points = top.points.map(([x, y, z], i): V3 => {
 		const [nx, ny, nz] = top.normals![i]!;
 		return [
@@ -188,7 +200,15 @@ function tucked(rings: Ring[], side: number, lean: number, isPlain: boolean): Ri
 			z - nz * deep
 		];
 	});
-	return [...rings, { ...top, points }];
+	const under = { ...top, points };
+	if (!isPlain) return [...rings, under];
+	// Few corners never quite meet, so further off a sleeve is shut inside the shoulder.
+	const shut: Ring = {
+		...top,
+		points: points.map((): V3 => into),
+		holds: points.map((): Hold => [B.chest, 0, 0])
+	};
+	return [...rings, under, shut];
 }
 
 /** Normals, shade and bones for rings made on the right side; the left ones are their mirror. */
@@ -231,12 +251,11 @@ function finished(rings: Ring[], side: number, sex: Sex, field: Hulled, whole: H
 	});
 }
 
-export const lined = (rings: Ring[], fine: Fine, thick = 0.003): Ring[] =>
-	fine
-		? [
-				...hem(rings[0]!, fine === true ? 0.008 : thick, fine === true ? 0.022 : 0.03, true)
-					.slice(fine === true ? 1 : 0)
-					.reverse(),
-				...rings
-			]
-		: rings;
+/** With a hem that is turned in; at the top of the arm a narrow one, for there cloth moves in itself. */
+export const lined = (rings: Ring[], fine: Fine, thick = 0.003): Ring[] => {
+	if (!fine) return rings;
+	const low = rings[0]!.points[0]![1];
+	const deep = low > 1.32 ? 0.007 : low > 1.27 ? 0.011 : fine === true ? 0.022 : 0.03;
+	const [edge, inner] = hem(rings[0]!, fine === true ? 0.006 : thick, deep, true);
+	return [inner!, ...(fine === true ? [] : [edge!]), ...rings];
+};

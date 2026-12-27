@@ -9,7 +9,7 @@ import type { Near } from './town';
 
 const DT = 1 / 30;
 /** Seconds one walks at a thing, and metres to its edge at which one sets out. */
-const [LASTS, OUT] = [2.6, 1.1];
+const [LASTS, OUT] = [2, 0.8];
 const wish = newWish();
 
 /** Whether a point lies in a body, seen from above. */
@@ -46,8 +46,10 @@ export function meets(space: Space, { body, x, z, r }: Near, side: number, slant
 	const [hx, hz] = [w.x, w.z];
 	for (const turn of [Math.PI, Math.PI / 2, -Math.PI / 2, 0]) {
 		const back = standing(hx, w.y, hz, side + slant + turn);
-		for (let t = 0; t < 1.2; t += DT) walk(back, wish, DT, space);
-		if (Math.hypot(back.x - hx, back.z - hz) > 0.6) return 'fine';
+		for (let t = 0; t < 1.2; t += DT) {
+			walk(back, wish, DT, space);
+			if (Math.hypot(back.x - hx, back.z - hz) > 0.6) return 'fine';
+		}
 	}
 	return 'stuck';
 }

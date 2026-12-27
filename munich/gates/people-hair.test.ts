@@ -107,19 +107,27 @@ describe('hair on the measured head', () => {
 
 	test('no tuft floats: each begins on the scalp or at its band, and curls lie in the hair', () => {
 		for (const name of NAMES) {
-			const loose = cornersOf(name).filter(
-				(c) =>
-					!isUnder(c) &&
-					c.told![1] === 0 &&
-					Math.floor(codeOf(c) / STRAND.id) < 400 &&
-					Math.abs(clear(c.p)) > 0.004
+			// A strip is six corners a step; where one does not go on from the last, a tuft begins.
+			const tufts = cornersOf(name).filter((c) => !isUnder(c));
+			const begins = tufts.filter((_, i) => {
+				const last = tufts[i - (i % 6) - 1];
+				const first = tufts[i - (i % 6)]!;
+				return [0, 1, 3].includes(i % 6) && String(last?.p) !== String(first.p);
+			});
+			const loose = begins.filter(
+				(c) => Math.floor(codeOf(c) / STRAND.id) < 400 && Math.abs(clear(c.p)) > 0.004
 			);
-			expect([name, loose.length]).toEqual([name, 0]);
+			expect([name, begins.length > 90 || !!CUTS[name]!.rings, loose.length]).toEqual([
+				...[name, true, 0]
+			]);
 			const curls = cornersOf(name).filter(isCurl);
 			const cut = CUTS[name]!;
 			const most = 1.3 * Math.max(cut.high, cut.beside) + cut.wide;
 			const off = curls.filter((c) => clear(c.p) > most || clear(c.p) < -0.0015);
-			expect([name, off.length]).toEqual([name, 0]);
+			expect([name, off.map((c) => [...c.p, clear(c.p)].map((v) => v.toFixed(4)))]).toEqual([
+				name,
+				[]
+			]);
 		}
 	});
 

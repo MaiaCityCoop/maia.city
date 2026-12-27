@@ -13,11 +13,13 @@ import { Space } from '../engine/move/space';
 import { newWish, type Wish } from '../engine/move/wish';
 import { REGISTER } from '../engine/solid/register';
 import { DAY, sunAt } from '../engine/sun';
+import type { Season, Weather } from '../film/types';
 import type { Manifest } from '../modules/door/contract';
 import { printOf } from '../modules/door/reader';
 import { game } from '../modules/hostile/bench';
 import { EXAMPLES, GAMES } from '../modules/list';
-import { Playing } from '../modules/play';
+import { opens, Playing } from '../modules/play';
+import { found } from '../modules/play/found';
 import { bodiesOf } from '../modules/play/place';
 import { buildModules } from '../modules/ship';
 import { files as page, modules } from '../page/files';
@@ -191,6 +193,58 @@ test('a city that closes while a game is on its way starts no worker for it', as
 	expect(it.playing.rooms).toEqual([]);
 	expect(it.playing.object.children).toEqual([]);
 	expect(it.playing.broken.size).toBe(0);
+});
+
+test(
+	'whoever plays to the end keeps one thing on this device, and only once',
+	async () => {
+		const gift = `play({ start() { city.thing(city.shape('a', [{ kind: 'ball', size: [1, 1, 1] }])) },
+			step([one]) { if (!one?.plays) return; one.gift(); one.gift(); one.out(); } });`;
+		const print = await printOf(new TextEncoder().encode(gift) as Uint8Array<ArrayBuffer>);
+		const plain = game('bell').manifest;
+		const it = await meets({ ...plain, name: 'giving', print, gift: 'A small bell' }, gift, [0, 1]);
+		await it.until(() => it.mover.hint.line === 'Ring the bell');
+		await it.press();
+		expect(await it.until(() => found().length > 0, 600)).toBe(true);
+		expect(found()).toEqual([{ name: 'giving', gift: 'A small bell' }]);
+		expect([...it.playing.rooms[0]!.link.told]).toEqual([]);
+		it.playing.dispose();
+	},
+	LONG
+);
+
+test(
+	'feet that a game keeps can be turned by it, and the gaze turns with them',
+	async () => {
+		const turning = `play({ start() { city.thing(city.shape('a', [{ kind: 'ball', size: [1, 1, 1] }])) },
+			step([one]) { if (one?.joined) this.at = city.time; if (!one?.plays) return;
+			one.offer('Go on'); one.bind(0, 1, city.time > this.at + 1 ? 2 : 0.5); } });`;
+		const print = await printOf(new TextEncoder().encode(turning) as Uint8Array<ArrayBuffer>);
+		const it = await meets({ ...game('bell').manifest, print }, turning, [0, 1]);
+		await it.until(() => it.mover.hint.line === 'Ring the bell');
+		await it.press();
+		await it.until(() => !!it.playing.rooms[0]!.bound, 300);
+		for (let i = 0; i < 45; i++) await it.step();
+		expect(it.mover.cam.yaw).toBeCloseTo(0.5, 1);
+		// They look a little to the right; that stays theirs when the feet turn.
+		await it.step({ turn: 0.3 });
+		for (let i = 0; i < 120; i++) await it.step();
+		expect(it.mover.cam.yaw).toBeCloseTo(2.3, 1);
+		it.playing.dispose();
+	},
+	LONG
+);
+
+test('a game that wants it dry is not there in rain and snow', () => {
+	const own = { ...game('bell').manifest, open: [9, 21] as const };
+	const at = (weather: Weather, season: Season = 'summer', hour = 12) =>
+		airFor(season, weather, hour, sunAt(DAY[season], hour));
+	expect(opens({ ...own, dry: true }, at('clear'))).toBe(true);
+	expect(opens({ ...own, dry: true }, at('rain'))).toBe(false);
+	expect(opens({ ...own, dry: true }, at('snow', 'winter'))).toBe(false);
+	expect(opens({ ...own, dry: true }, at('clear', 'winter'))).toBe(false);
+	expect(opens(own, at('rain'))).toBe(true);
+	expect(opens(own, at('clear', 'summer', 22))).toBe(false);
 });
 
 test('a module is told how high the city itself stands around it', () => {

@@ -113,7 +113,12 @@ export function inTram(full = false) {
 		out[0] = ride;
 		return 1;
 	};
-	const town = { space: new Space(() => 0, []), air, offers: [{ to() {}, near }], yards: [] };
+	const town = {
+		space: new Space(() => 0, [], undefined, []),
+		air,
+		offers: [{ to() {}, near }],
+		yards: []
+	};
 	const at = { x: 2.4, y: 0, z: -cabin.doors[0]!.at[2], yaw: -Math.PI / 2 };
 	const watch = new Watch(town, 0, at);
 	watch.for(0.3).for(2, { act: true });
@@ -146,7 +151,7 @@ export function onSeats(each: (kind: string, own: Follow, bones: Bones) => void)
 /** At the wheel or in the saddle of something that stood in a street, two seconds down the road. */
 export function onWheels(kind: Stand['kind']): Watch {
 	const yard = yardOf([{ ...newPose(), fz: -1, kind }], () => {});
-	const town = { space: new Space(() => 0, []), air, offers: [], yards: [yard] };
+	const town = { space: new Space(() => 0, [], undefined, []), air, offers: [], yards: [yard] };
 	const watch = new Watch(town, 0, { x: 1, y: 0, z: 0.3, yaw: -1.2 });
 	return watch.for(0.5).for(1, { act: true }).for(2, { ahead: 1 });
 }

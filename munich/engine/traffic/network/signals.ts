@@ -3,7 +3,7 @@
 import type { Pt } from '../../../city/geo';
 import { lengthOf, pointAt } from './line';
 import type { Net } from './lanes';
-import { groupAt } from './lamps';
+import { groupAt, lampAt } from './lamps';
 import type { Signal } from '../../people/signals';
 import { chance } from '../sim/kinds';
 
@@ -38,6 +38,8 @@ export class Signals {
 	private offset: Float32Array;
 	/** 1 where only one street has a light, so its other turn belongs to people on foot. */
 	private alone: Uint8Array;
+	/** The lamps that drivers look at, by lane: a wide junction may have several groups of them. */
+	private readonly own = new Map<number, Signal>();
 	readonly lights: Light[] = [];
 
 	/** `lamps` are those the city shows; where a map has none a junction gets a round of its own. */
@@ -64,8 +66,13 @@ export class Signals {
 			if (shown) this.offset[j.id] = shown.shift;
 			const main =
 				shown?.main ?? dirs[coming.reduce((b, l, i) => (l.rank > coming[b]!.rank ? i : b), 0)]!;
-			const turns = dirs.map((d) => (Math.abs(d[0] * main[0] + d[1] * main[1]) > 0.7 ? 0 : 1));
-			this.alone[j.id] = turns.every((t) => t === 0) ? 1 : 0;
+			const turns = dirs.map((d, i) => {
+				const own = lampAt(lamps, coming[i]!.line.at(-1)!, d);
+				if (own) this.own.set(coming[i]!.id, own);
+				return own?.turn ?? (Math.abs(d[0] * main[0] + d[1] * main[1]) > 0.7 ? 0 : 1);
+			});
+			// Where the lamps leave time for a side street, nobody has green for longer than they show.
+			this.alone[j.id] = turns.every((t) => t === 0) && shown?.alone !== false ? 1 : 0;
 			coming.forEach((l, i) => {
 				const turn = turns[i] as 0 | 1;
 				this.turnOf[l.id] = turn;
@@ -77,9 +84,13 @@ export class Signals {
 	}
 
 	colour(junction: number, turn: number, time: number): Colour {
-		const at = (((time + this.offset[junction]!) % CYCLE) + CYCLE) % CYCLE;
+		return this.shows(this.offset[junction]!, this.alone[junction] === 1, turn, time);
+	}
+
+	private shows(offset: number, alone: boolean, turn: number, time: number): Colour {
+		const at = (((time + offset) % CYCLE) + CYCLE) % CYCLE;
 		if (turn === 0) {
-			const green = this.alone[junction] ? MAIN + 12 : MAIN;
+			const green = alone ? MAIN + 12 : MAIN;
 			return at < green ? GREEN : at < green + AMBER ? YELLOW : RED;
 		}
 		const start = MAIN + AMBER + CLEAR;
@@ -90,7 +101,10 @@ export class Signals {
 	/** The colour a lane's driver sees; a lane without a light is always free. */
 	ofLane(lane: number, time: number): Colour {
 		const turn = this.turnOf[lane]!;
-		return turn < 0 ? GREEN : this.colour(this.net.lanes[lane]!.to, turn, time);
+		if (turn < 0) return GREEN;
+		const own = this.own.get(lane);
+		if (own) return this.shows(own.shift, own.alone, turn, time);
+		return this.colour(this.net.lanes[lane]!.to, turn, time);
 	}
 
 	/** The turn a tram takes at a junction: that of the street it runs along. */

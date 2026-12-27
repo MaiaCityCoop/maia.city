@@ -38,9 +38,9 @@ export type Recipe = {
 const even = (n: number, first: number) => Array.from({ length: n }, (_, i) => first + i / n);
 const seen = (what: string) => `counted in the photo: ${what}`;
 
-/** The file in assets/materials/. The city never asks for it: it is the pattern the surfaces grown
- * by code are held to. */
-export const FILE = 'photos.bin';
+/** The pattern the surfaces grown by code are held to. It lies with what the bake has downloaded and
+ * not among the assets, so that no photograph can ever ship with the city. */
+export const FILE = new URL('../../.cache/materials/photos.bin', import.meta.url).pathname;
 
 export const RECIPES: Record<MaterialName, Recipe> = {
 	brick: {

@@ -202,6 +202,33 @@ test.each([[8], [13]])('at %d o clock buses leave every end and none blocks a st
 	expect([...stuck]).toEqual([]);
 });
 
+test('at a stop the doors shut once, however early a bus is for its time', () => {
+	const world = new World(plan);
+	const { now, buses } = world;
+	const was = Array.from({ length: CARS + BUSES }, () => ({ path: -1, served: 0, halt: 0 }));
+	const again = new Set<string>();
+	let shut = 0;
+	world.to(0, 12);
+	for (let t = 0.2; t <= 600; t += 0.2) {
+		world.to(t, 12);
+		for (let i = CARS; i < CARS + BUSES; i++) {
+			const [l, old, path, served, halt] = [
+				buses.lineOf(i),
+				was[i]!,
+				now.path[i]!,
+				now.served[i]!,
+				now.halt[i]!
+			];
+			const same = old.path === path && old.served === served && old.halt > 0;
+			if (l && same && halt > old.halt) again.add(`${nameOf(l)}: ${l.halts[served]?.name}`);
+			if (old.halt > 0 && halt <= 0) shut++;
+			Object.assign(old, { path, served, halt });
+		}
+	}
+	expect(shut).toBeGreaterThan(200);
+	expect([...again]).toEqual([]);
+});
+
 test('trips of one line from one stop share the buses that wait there', () => {
 	const { pools } = new World(plan).buses.depot;
 	const apart: string[] = [];

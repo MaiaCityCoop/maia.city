@@ -149,10 +149,14 @@ function behind(c: Clay): void {
 		stone: skin('plaster', 0xcdb48a),
 		trim: TRIM,
 		every: 4.2,
-		fill: GLASS,
-		rows: storeys(4, 1.4, 4.9, 1.5, 2.7)
+		fill: GLASS
 	};
-	const flat = (r: Rect, top: number) => house(c, r, FOOT, top, face);
+	// As many storeys as fit: a window that reached over the roof would tear the wall open.
+	const flat = (r: Rect, top: number) => {
+		const n = top < 17 ? 3 : 4;
+		const high = Math.min((top - 5.2) / (n - 1), 4.9);
+		house(c, r, FOOT, top, { ...face, rows: storeys(n, 1.4, high, 1.5, 2.7) });
+	};
 	flat([-41.6, -11.4, 40.4, 5.4], 20.6);
 	flat([-21.8, -41.4, 20, -11], 20.2);
 	flat([-48, -71.6, -34, -29.8], 18.4);

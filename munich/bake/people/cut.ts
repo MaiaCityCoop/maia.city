@@ -138,6 +138,9 @@ export function headFields(s: Source, { points: p, triangles, shade }: Ask): Fie
 	]);
 	const unit = (n: string) => `faceunits01/targets/faceunits/${n}.target`;
 	const shut = moves(s, [unit('eyeBlinkRight')]);
+	// The upper lid falls and the lower one rises, also in the corner to the nose, where both are low.
+	const blink = s.target(unit('eyeBlinkRight'));
+	const falls = (i: number) => blink[i * 3 + 1]! < 0 && shut(i) > 0.12;
 	const brows = moves(s, ['mpfb2/targets/eyebrows/eyebrows-trans-up.target.gz']);
 	const ears = moves(s, ['mpfb2/targets/ears/r-ear-trans-up.target.gz']);
 	const jaws = moves(s, [unit('jawOpen')]);
@@ -149,7 +152,7 @@ export function headFields(s: Source, { points: p, triangles, shade }: Ask): Fie
 	// The line in which the lips meet is the only other opening in the front of a face.
 	const between = (i: number) =>
 		edge.has(i) &&
-		(s.mirror[i] !== i || lips(i) > 0.1) &&
+		(s.mirror[i] !== i || lips(i) > 0.1 || shade.get(i)! < 0.1) &&
 		p[i * 3 + 2]! < -0.05 &&
 		fromEye(i) > 0.03 &&
 		Math.abs(p[i * 3 + 1]! - lipsAt) < 0.05;
@@ -161,7 +164,9 @@ export function headFields(s: Source, { points: p, triangles, shade }: Ask): Fie
 		lip: (i) => (between(i) ? 1 : soft(0.06, 0.8, lips(i))),
 		lash: lashes,
 		lid: (i) =>
-			p[i * 3 + 1]! > eye[1] ? soft(0.05, 0.6, shut(i)) : 0.5 * soft(0.021, 0.015, fromEye(i)),
+			p[i * 3 + 1]! > eye[1] || (edge.has(i) && falls(i))
+				? Math.max(soft(0.05, 0.6, shut(i)), falls(i) && edge.has(i) ? 0.8 : 0)
+				: 0.5 * soft(0.021, 0.015, fromEye(i)),
 		brow: (i) => soft(0.35, 0.85, brows(i)),
 		ear: isEar,
 		scalp: (i) => Math.min(Math.max(0.5 + (isEar(i) > 0.5 ? -0.06 : hair(i)) / 0.12, 0), 1),

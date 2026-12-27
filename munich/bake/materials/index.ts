@@ -1,5 +1,5 @@
-// Makes the city's photographed materials: reads the originals, takes out their light, brings them
-// to size and colour, and packs them into one file.
+// Makes the ruler for the city's grown surfaces out of photographs: reads the originals, takes out
+// their light, brings them to size and colour, and packs them into one file in the bake's cache.
 //
 //   bun munich/bake/materials/index.ts [name…]   names only: bakes these again, keeps the rest
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -58,9 +58,7 @@ async function pictures(name: MaterialName, s: Skin): Promise<[string, Uint8Arra
 
 const wanted = process.argv.slice(2) as MaterialName[];
 const old: Arrays =
-	wanted.length && existsSync(HOME + FILE)
-		? unpack(new Uint8Array(readFileSync(HOME + FILE)).buffer).arrays
-		: {};
+	wanted.length && existsSync(FILE) ? unpack(new Uint8Array(readFileSync(FILE)).buffer).arrays : {};
 const arrays: Arrays = {};
 let sum = 0;
 for (const name of NAMES) {
@@ -74,6 +72,6 @@ for (const name of NAMES) {
 	if (!kept)
 		console.log(name.padEnd(15), sizes.map((s) => `${s >> 10}`.padStart(4)).join(' '), 'kB');
 }
-writeFileSync(HOME + FILE, pack(arrays, { names: NAMES, side: SIDE }));
+writeFileSync(FILE, pack(arrays, { names: NAMES, side: SIDE }));
 writeFileSync(`${HOME}ORIGINS.md`, origins());
 console.log(`${NAMES.length} materials, ${(sum / 1e6).toFixed(2)} MB`);

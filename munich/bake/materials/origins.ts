@@ -21,7 +21,7 @@ export function origins(): string {
 Made by \`munich/bake/materials/\`; do not edit by hand, run \`bun munich/bake/materials/index.ts\`.
 
 The city does not load these photographs. It draws surfaces grown by code from \`grown.bin\`; the
-photographs in \`photos.bin\` are the pattern those were measured against.
+photographs are the pattern those were measured against, and stay in \`munich/.cache/\`.
 
 Every photograph is CC0 1.0, free for any use without naming anyone. The libraries' own servers
 were not reachable here, so the files were read from public copies on GitHub. The licence was read

@@ -12,8 +12,8 @@ import { trunkOf } from '../../people/plan/sizes';
 import { chance } from '../../people/random';
 import { bridged, DECKS, frameOf, onDeck } from '../../riverside/decks';
 import { Bathers } from '../folk';
-import { type Guest, group, LANES } from '../folk/cast';
-import { passing } from '../folk/passing';
+import { type Guest, group } from '../folk/cast';
+import { passing, THERE } from '../folk/passing';
 import type { Thing } from '../things';
 import { bodyOf } from '../things/bodies';
 import type { Stuff } from './furniture';
@@ -89,7 +89,7 @@ function wades(land: Land, a: Readonly<Pt>, b: Readonly<Pt>): boolean {
 }
 
 /** The same line, moved aside where it would come closer to the river than one likes to walk. */
-const ashore = (land: Land, line: readonly Pt[]): Pt[] =>
+const ashore = (land: Land, line: readonly Readonly<Pt>[]): Pt[] =>
 	line.map(([x, z]) => {
 		for (let k = 0; k < 3; k++) {
 			const near = inRiver(land, x, z) + DRY;
@@ -148,7 +148,7 @@ export function* roundsOf(
 		if (line.length < 4) return;
 		const even = smoothRound(line, 1).map(([x, z]): Pt => [x, z]);
 		const round = midway(ashore(land, clearOf(even, near)));
-		const { at, loops } = waysOf(round, LANES, ground);
+		const { at, loops } = waysOf(round, THERE, ground);
 		const before = all.at.length / 4;
 		for (const v of at) all.at.push(v);
 		all.loops.push(...loops.map((loop) => ({ ...loop, start: loop.start + before })));

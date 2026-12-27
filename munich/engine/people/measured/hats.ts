@@ -72,8 +72,8 @@ const HATS: Record<HatKind, readonly Model[]> = {
 		{
 			rim: [1.718, 1.676, 1.622] as const,
 			off: (t, round) =>
-				0.0035 +
-				0.0125 * soft(0, 0.6, t) +
+				0.005 +
+				0.011 * soft(0, 0.6, t) +
 				0.024 * soft(0.2, 0.55, t) * soft(1, 0.7, t) * soft(0.9, 2.6, Math.abs(round)) +
 				slack(t, round, 0.0035),
 			mark: HAT.knit,
@@ -171,7 +171,7 @@ function visor(
 		const out = long * v * Math.max(1 - Math.abs(side) ** 2.4, 0) ** 0.72;
 		// Bent like a roof tile over the brow, a little steeper the further out.
 		const bow = 0.022 * side * side * v;
-		return [x * (1 - 0.03 * v), y + 0.002 - 0.2 * out - 1.4 * out * out - bow, z + 0.004 - out];
+		return [x * (1 - 0.03 * v), y + 0.002 - 0.36 * out - 1.2 * out * out - bow, z + 0.004 - out];
 	};
 	const own = s.mark;
 	s.marked(mark / MARKS);
@@ -298,7 +298,7 @@ export function measuredHatOf(file: PeopleFile, kind: HatKind, fine: Fine, style
 	const models = HATS[kind];
 	const model = models[style % models.length]!;
 	const ends = (round: number) => upAt(skull, round, heightOf(model.rim, round));
-	if (fine) hairUnder(s, skull, ends, model.hair, fine);
+	hairUnder(s, skull, ends, model.hair, fine);
 	s.with(PAINT.accent, [2, 0, 0]).marked(model.mark / MARKS);
 	const rim = crown(s, model, skull, fine);
 	model.extra?.(s, rim, fine);

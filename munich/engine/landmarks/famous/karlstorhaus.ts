@@ -8,6 +8,7 @@ import { box, cornice, gable, lathe, ledge, moulding } from '../kit/shapes';
 import { dim, type Skin, skin } from '../kit/skins';
 import type { Famous } from '.';
 import { EDGE, hole, madonna, oriel, STUCCO, TIN, TRIM, WINDOW } from './karlstorhaus-oriel';
+import { cloth } from './kit-cloth';
 import { sash } from './kit-panes';
 
 const FOOT = skin('ashlar', 0xb4a88f);
@@ -34,6 +35,7 @@ function walled(c: Clay, edge: readonly V2[], holes: readonly Opening[]): void {
 	);
 	for (const o of holes) {
 		sash(c, o, STUCCO, WINDOW);
+		if (c.detail) cloth(c, o, 0.015 - WINDOW.deep, 0.62);
 		if (!c.detail) continue;
 		surround(c, o, 0.17, 0.045, TRIM, false);
 		box(c, [o.x, o.y - 0.13, 0.07], [o.w + 0.4, 0.13, 0.18], EDGE, 'n');

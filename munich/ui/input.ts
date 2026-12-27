@@ -24,6 +24,8 @@ export class Input {
 	private readonly pointer: Pointer;
 	private readonly pads = new Pads();
 	private pressed = false;
+	/** A finger or the mouse stays on the hint. */
+	kept = false;
 
 	constructor(private readonly canvas: HTMLElement) {
 		const { signal } = this.stop;
@@ -72,6 +74,7 @@ export class Input {
 		const reached = hands.tapped && taps(m.hint);
 		w.act = keys.took() || this.pressed || reached || !!pad?.act;
 		this.pressed = false;
+		w.down = !!keys.held('KeyF', 'Enter') || this.kept;
 		const steps = keys.axis(['Minus'], ['Equal']) + (pad?.zoom ?? 0);
 		this.zoom = pointer.zoom + steps * dt * 0.35;
 		return w;

@@ -5,7 +5,7 @@ import type { Pt } from '../../city/geo';
 import { STEP } from '../../engine/under/line';
 import { placeOf, RISE, TRAIN } from '../../engine/under/places';
 import { smoothest } from './band';
-import { Rails } from './graph';
+import { mapped, Rails } from './graph';
 import { BEYOND, ROUTES, type Route } from './routes';
 
 export type Stop = {
@@ -177,7 +177,7 @@ function leans(line: Pt[], stops: number[], system: 'u' | 's'): Float64Array {
 
 export function bakeTracks(ground: HeightAt): Track[] {
 	levels.clear();
-	const rails = { u: new Rails(['subway']), s: new Rails(['standard_gauge']) };
+	const rails = { u: new Rails(mapped(['subway'])), s: new Rails(mapped(['standard_gauge'])) };
 	const out: Track[] = [];
 	for (const route of ROUTES) {
 		const line = rounded(route, rails[route.system]);

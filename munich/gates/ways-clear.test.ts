@@ -2,6 +2,9 @@
 // a post, a bench and a wall of tables in it, and two walks that cross. The whole city is counted
 // by gates/solid.test.ts and gates/solid-moving.test.ts.
 import { expect, test } from 'bun:test';
+import { guests as shoreGuests, LANES } from '../engine/lake/life/folk/cast';
+import { clearOf, Posts } from '../engine/lake/life/folk/clear';
+import { smoothRound, waysOf } from '../engine/lake/life/folk/round';
 import { type Outline, Walls } from '../city/outlines';
 import type { Arrays } from '../city/pack';
 import type { Chain } from '../engine/people/chains';
@@ -173,4 +176,41 @@ test('people step aside for the one who walks among them, and go back to their l
 	for (let k = 0; k < 60; k++)
 		courtesy.update({ camera, above: 1.7, time: 300 + k / 30, dt: 1 / 30 });
 	expect(list.map((_, i) => people.side(i))).toEqual(planned);
+}, 30000);
+
+test('a round by the water is led past trunks and benches, and nobody on it walks through anybody', () => {
+	const posts = new Posts();
+	const oval = Array.from({ length: 90 }, (_, i) => {
+		const a = (i / 90) * Math.PI * 2;
+		return [Math.cos(a) * 70, Math.sin(a) * 40] as const;
+	});
+	const round = smoothRound(oval, 1);
+	const stands = [round[20]!, round[60]!, [round[61]![0], round[61]![1] + 2.1] as const];
+	for (const [x, z] of stands) posts.add(x, z, 0.3);
+	const nearest = (line: readonly (readonly [number, number])[]) =>
+		Math.min(...line.flatMap(([x, z]) => stands.map(([a, b]) => Math.hypot(a - x, b - z) - 0.3)));
+	expect(nearest(round)).toBeLessThan(0);
+	const line = clearOf(round, posts.near);
+	expect(nearest(line)).toBeGreaterThan(1.05);
+	// It bends, but nobody turns on the spot there.
+	line.forEach((p, i) => {
+		const [a, b] = [line.at(i - 1)!, line[(i + 1) % line.length]!];
+		const turn = [p[0] - a[0], p[1] - a[1], b[0] - p[0], b[1] - p[1]] as const;
+		const cos = turn[0] * turn[2] + turn[1] * turn[3];
+		expect(cos, `${i}`).toBeGreaterThan(0);
+	});
+	const { loops } = waysOf(line, LANES, () => 0);
+	const all = shoreGuests({ toBank: () => 9, benches: [{ x: 0, z: 0, turn: 0 }] }, loops)
+		.map((g) => g.person)
+		.filter((p) => p.loop);
+	expect(all.length).toBeGreaterThan(40);
+	for (const a of all)
+		for (const b of all) {
+			if (a === b || a.loop!.start !== b.loop!.start || Math.abs(a.side! - b.side!) > 0.35)
+				continue;
+			const long = a.loop!.count * a.loop!.step;
+			const off = Math.abs(a.start! - b.start!) % long;
+			expect(a.loop!.pace, 'one lane goes at one pace').toBe(b.loop!.pace);
+			expect(Math.min(off, long - off)).toBeGreaterThan(0.5);
+		}
 }, 30000);

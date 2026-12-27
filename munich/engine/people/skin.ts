@@ -1,7 +1,7 @@
 // What people are made of, close up: skin, hair and cloth, painted and shaped by formulas from
 // where a point lies on the standing body, so seams and lips stay sharp however near one comes.
 import { BALD } from './look/bald.glsl';
-import { BEARD } from './look/beard.glsl';
+import { BEARD, BEARD_LIGHT } from './look/beard.glsl';
 import { CLOTH } from './look/cloth.glsl';
 import { FACE } from './look/face.glsl';
 import { FLESH, FLESH_LIGHT } from './look/flesh.glsl';
@@ -64,7 +64,7 @@ export const COLOUR = /* glsl */ `
 		diffuseColor.a = covered;
 	} else if (vPaint < 1.9985) {
 		skyHere = 1.0;
-		vec3 own = isBeard() ? beardHair(vTint, vRest) : greyed(vTint, vRest);
+		vec3 own = isBeard() ? beardHair(vTint, vRest) : pepper(vTint, vRest);
 		cloth = isTuft() ? lockPaint(own, vRest, personPx) : capPaint(vTint, vRest, personPx);
 		diffuseColor.a = covered;
 		known = gl_FrontFacing ? 0.5 : 0.85;
@@ -115,6 +115,7 @@ export const LIGHT = /* glsl */ `
 	reflectedLight.directDiffuse *= mix(1.0, skyHere, 0.35);
 ${FLESH_LIGHT}
 ${HAIR_LIGHT}
+${BEARD_LIGHT}
 	known = max(known, max(0.45 * fleshy, 0.4 * clothy));
 	reflectedLight.directDiffuse += known * reflectedLight.indirectDiffuse;
 	reflectedLight.indirectDiffuse *= 1.0 - known;

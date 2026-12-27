@@ -33,7 +33,7 @@ async function pixels(file: Uint8Array): Promise<Uint8Array> {
 }
 
 export type Shelf = (name: MaterialName) => Promise<Level>;
-/** Opens photos.bin, grown.bin or a path; each material is unpacked when it is asked for. */
+/** Opens grown.bin, grown-small.bin or a path; each material is unpacked when it is asked for. */
 export function open(file: string): Shelf {
 	const path = file.includes('/') ? file : HOME + file;
 	const { arrays } = unpack(new Uint8Array(readFileSync(path)).buffer);

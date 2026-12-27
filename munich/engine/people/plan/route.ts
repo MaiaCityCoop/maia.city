@@ -6,7 +6,7 @@ import { type Floor, WALL } from '../floor';
 import type { Bodies } from './bodies';
 
 /** Places looked at to either side of where one would like to walk, and metres between them. */
-const [SPAN, FINE] = [9, 0.25] as const;
+const [SPAN, FINE] = [8, 0.28] as const;
 const SLOTS = 2 * SPAN + 1;
 /** Metres before and behind something in the way on which one may leave one's own line. */
 const CALM = 7;
@@ -46,7 +46,7 @@ export class Beside {
 
 /** Metres kept from what sweeps over a square on rails or wheels, and from the kerb of a road. */
 export const SWEPT = 0.5;
-const KERB = 0.7;
+const KERB = 0.45;
 
 /** `swept` holds the middle of every track and lane that is no road of its own to the floor. */
 export type Ground = { floor: Floor; bodies: Bodies; swept?: Bodies };
@@ -60,6 +60,8 @@ export class Router {
 	private cost = new Float64Array(0);
 	private back = new Int8Array(0);
 	private calm = new Uint8Array(0);
+	/** What one's own line costs at each row: asked once, for most rows need nothing else. */
+	private plain = new Float32Array(0);
 	/** Set while a line is looked for that has room for two abreast where there is any. */
 	private abreast = false;
 
@@ -70,21 +72,22 @@ export class Router {
 		const x = c.x[row]! + c.nx[row]! * across;
 		const z = c.z[row]! + c.nz[row]! * across;
 		const { floor, bodies, swept } = this.ground;
-		if (!OPEN[floor.at(x, z)]) return Infinity;
+		// Metres to the edge of the walk on the nearer side; up to there the walk is paved.
+		const edge = Math.min(c.right[row]! - across, c.left[row]! + across);
+		if (edge < 0 && !OPEN[floor.at(x, z)]) return Infinity;
 		const gap = bodies.gap(x, z);
 		if (gap < CLEAR) return Infinity;
 		let sum = gap < EASY ? (EASY - gap) * 4 : 0;
 		if (this.abreast) {
-			const [ax, az] = [c.nx[row]! * 0.85, c.nz[row]! * 0.85];
 			if (gap < ABREAST + 0.06) sum += 3;
-			if (floor.wall(x + ax, z + az) || floor.wall(x - ax, z - az)) sum += 3;
+			if (edge < 0.5) sum += 3;
 		}
-		if (floor.taken(x, z)) sum += 0.6;
 		if (swept && swept.gap(x, z) < SWEPT) sum += 2.5;
-		// A mirror or a bumper reaches over the kerb.
-		const [kx, kz] = [c.nx[row]! * KERB, c.nz[row]! * KERB];
-		if (!floor.driven(x, z) && (floor.driven(x + kx, z + kz) || floor.driven(x - kx, z - kz)))
-			sum += 1.5;
+		if (edge < KERB && !floor.driven(x, z)) {
+			// A mirror or a bumper reaches over the kerb.
+			const [kx, kz] = [c.nx[row]! * KERB, c.nz[row]! * KERB];
+			if (floor.driven(x + kx, z + kz) || floor.driven(x - kx, z - kz)) sum += 1.5;
+		}
 		return sum + beside.crowd(row, across) * 4;
 	}
 
@@ -98,16 +101,19 @@ export class Router {
 		}
 		const { cost, back } = this;
 		const calm = this.calmOf(c, wish, from, to, beside);
+		// The places that can be reached in the row before.
+		let [low, high] = [0, SLOTS - 1];
 		for (let row = from; row <= to; row++) {
 			const [at, last] = [(row - from) * SLOTS, (row - from - 1) * SLOTS];
 			// Where the walk bends or widens, the same place across has another number.
 			const slid = row > from ? Math.round((wish[row]! - wish[row - 1]!) / FINE) : 0;
-			let open = false;
+			cost.fill(Infinity, at, at + SLOTS);
+			// Where nothing is about, people walk where they like to.
 			const quiet = calm[row - from]! >= CALM;
-			for (let s = 0; s < SLOTS; s++) {
-				cost[at + s] = Infinity;
-				// Where nothing is about, people walk where they like to.
-				if (quiet && s !== SPAN) continue;
+			const first = Math.max(low - slid - SWING, quiet ? SPAN : 0);
+			const end = Math.min(high - slid + SWING, quiet ? SPAN : SLOTS - 1);
+			[low, high] = [SLOTS, -1];
+			for (let s = first; s <= end; s++) {
 				let best = row > from ? Infinity : 0;
 				let step = 0;
 				if (row > from)
@@ -121,13 +127,15 @@ export class Router {
 					}
 				if (best === Infinity) continue;
 				const off = (s - SPAN) * FINE;
-				const own = this.price(c, row, wish[row]! + off, beside);
+				const own =
+					s === SPAN ? this.plain[row - from]! : this.price(c, row, wish[row]! + off, beside);
 				if (own === Infinity) continue;
 				cost[at + s] = best + own + off * off * 0.5;
 				back[at + s] = step;
-				open = true;
+				low = Math.min(low, s);
+				high = s;
 			}
-			if (!open) return row - 1 >= from ? row - 1 : -1;
+			if (high < 0) return row - 1 >= from ? row - 1 : -1;
 		}
 		return to;
 	}
@@ -135,12 +143,16 @@ export class Router {
 	/** For each row, how far it is to the nearest one where something is in the way, up to CALM. */
 	private calmOf(c: Corridor, wish: Float32Array, from: number, to: number, beside: Beside) {
 		const many = to - from + 1;
-		if (this.calm.length < many) this.calm = new Uint8Array(many * 2);
-		const { calm } = this;
+		if (this.calm.length < many) {
+			this.calm = new Uint8Array(many * 2);
+			this.plain = new Float32Array(many * 2);
+		}
+		const { calm, plain } = this;
 		for (let k = 0, run = CALM; k < many; k++) {
 			const at = wish[from + k]!;
 			const even = !k || Math.abs(at - wish[from + k - 1]!) < 0.35;
-			run = even && this.price(c, from + k, at, beside) < 0.5 ? Math.min(run + 1, CALM) : 0;
+			plain[k] = this.price(c, from + k, at, beside);
+			run = even && plain[k]! < 0.5 ? Math.min(run + 1, CALM) : 0;
 			calm[k] = run;
 		}
 		for (let k = many - 2; k >= 0; k--) calm[k] = Math.min(calm[k]!, calm[k + 1]! + 1);

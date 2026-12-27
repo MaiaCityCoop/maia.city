@@ -1,15 +1,16 @@
 // Tops of the measured crowd: shirts, jackets, coats, dresses and down, cut over the hull. They
 // have the marks, hems and necklines of models/trunk.ts, because the shader paints by them.
 import { type Fine, MARKS, PAINT, TRUNK_MARK } from '../models/paint';
-import { Shape } from '../models/shape';
+import { type Hold, Shape, type V3 } from '../models/shape';
 import type { Sex } from '../models/grow/anatomy';
 import { soft } from '../models/grow/field';
-import { skirtHold, trunkHold } from '../models/grow/holds';
+import { seatHold, skirtHold, trunkHold } from '../models/grow/holds';
 import { hem, type Wrap, wrap } from '../models/grow/wrap';
-import { collar, type Cut, foldOf, GOWNS, rowsOf, scoop, SKIRTED } from '../models/trunk';
-import { type Spec, SPECS, SWING, WORN, type Worn } from '../models/trunk';
+import { type Cut, foldOf, GOWNS, rowsOf, scoop, SKIRTED, type Spec } from '../models/trunk';
+import { SPECS, SWING, WORN, type Worn } from '../models/trunk';
 import type { Kind } from './contract';
-import { body, openArms, wholeBody } from './cloth';
+import { body, openArms, PIT_ROWS, wholeBody } from './cloth';
+import { collarOn, hoodOn, type Neck, standOn } from './cloth-neck';
 
 /**
  * Metres of air on the shoulder, at the chest and at the waist, and how much cloth may come in per
@@ -42,20 +43,65 @@ const AIR: Record<Cut, Record<Sex, Air>> = {
 		woman: { top: 0.016, chest: 0.023, waist: 0.02, hang: 0.2 }
 	}
 };
-/** More rows over the shoulders, where a top lies on the body and is seen most. */
 const bump = (t: number) => Math.exp(-t * t);
+/** What a pullover has more of than a shirt. */
+const KNIT = { top: 0.004, chest: 0.006, waist: 0.007, hang: 0.03 } as const;
+
+/** What lies around the neck, and how high it is. */
+function neckOf(cut: Cut, worn: Worn): readonly [Neck, number] | null {
+	if (worn === 'hood') return ['hood', 0];
+	if (cut === 'shirt') return worn === 'collar' || worn === 'tucked' ? ['collar', 0.036] : null;
+	if (cut === 'jacket') return worn === 'lapel' ? ['collar', 0.042] : ['stand', 0.042];
+	return cut === 'coat' ? ['collar', 0.052] : null;
+}
+
+/** The lines the shader paints by, but collars sit where a neck begins, not under the ears. */
+function specOf(cut: Cut, sex: Sex, worn: Worn): Spec {
+	const more = worn === 'collar' || worn === 'tucked' ? WORN[worn][sex] : {};
+	const spec = { ...SPECS[cut][sex], ...more };
+	// Skin is kept down to the collarbones only, so no neckline of cloth is lower than those of shirts.
+	if (GOWNS.has(cut)) Object.assign(spec, { neck: SPECS.shirt[sex].neck, drop: 0.052 });
+	const neck = neckOf(cut, worn);
+	if (!neck) return spec;
+	const [kind, high] = neck;
+	const low = kind === 'stand' ? 0.012 : 0.02;
+	return { ...spec, collar: high || 0.01, neck: spec.neck - low, drop: spec.drop + 0.008 };
+}
+
+function marksOf(cut: Cut, sex: Sex, worn: Worn): number {
+	const open = cut === 'jacket' || cut === 'coat';
+	const has = {
+		trunk: true,
+		woman: sex === 'woman',
+		gown: GOWNS.has(cut),
+		collar: cut === 'shirt' && (worn === 'collar' || worn === 'tucked'),
+		tucked: worn === 'tucked',
+		down: cut === 'puffer',
+		lapel: open && (worn === 'lapel' || (cut === 'coat' && worn !== 'hood')),
+		zip: open && worn !== 'lapel' && (cut === 'jacket' || worn === 'hood'),
+		knit: cut === 'shirt' && (worn === 'knit' || worn === 'hood')
+	};
+	return Object.entries(has).reduce(
+		(sum, [name, on]) => sum + (on ? TRUNK_MARK[name as keyof typeof TRUNK_MARK] : 0),
+		0
+	);
+}
 
 function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spec): Wrap {
-	const air = AIR[cut][sex];
+	const own = AIR[cut][sex];
+	const isKnit = cut === 'shirt' && (worn === 'knit' || worn === 'hood');
+	const air = isKnit
+		? { ...own, top: KNIT.top, chest: own.chest + KNIT.chest, waist: own.waist + KNIT.waist }
+		: own;
 	const close = fine === 'closest';
 	const gown = GOWNS.has(cut);
 	const skirted = SKIRTED.has(cut);
 	return {
 		field: body(kind, { trunk: true, arms: true }, 'trunk'),
 		whole: wholeBody(kind),
-		rows: rowsOf(cut, fine, spec),
+		rows: withPit(rowsOf(cut, fine, spec), fine),
 		broad: (y) => Math.min(0.13 * soft(1.3, 1.4, y), Math.max((1.56 - y) / 0.95, 0)),
-		sides: close ? (gown ? 38 : 34) : fine ? (gown ? 20 : 16) : 9,
+		sides: close ? (gown ? 34 : 32) : fine ? (gown ? 20 : 16) : 10,
 		axis: (y) => [0, 0.004 + 0.018 * soft(1.4, 1.5, y)],
 		tilt: (y, front) => -spec.drop * soft(1.36, spec.neck, y) * scoop(front, gown ? 0.45 : 0.8),
 		ease: (y) =>
@@ -64,6 +110,8 @@ function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spe
 				: air.waist + (air.chest - air.waist) * soft(1.02, 1.25, y)) +
 			(spec.collar ? 0.003 : 0.0045) * soft(spec.neck - 0.05, spec.neck - 0.01, y) +
 			(gown ? 0.012 * soft(1.0, 0.9, y) : cut === 'coat' ? 0.05 * Math.max(0.95 - y, 0) : 0) +
+			// Between few corners the blades and the skin of the nape would come through.
+			(close ? 0 : (fine ? 0.002 : 0.009) * soft(1.25, 1.36, y) * soft(1.5, 1.46, y)) +
 			// Over the hips it has room for what is worn under it.
 			(skirted ? 0 : 0.005 * soft(1.02, 0.9, y)) +
 			(close ? 0 : fine ? 0.006 : 0.018) * soft(1.02, 0.9, y) +
@@ -78,24 +126,39 @@ function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spe
 			y > 1.33
 				? 0.3
 				: 0.172 + air.waist + 0.25 * Math.abs(way[2]) ** 3 + (skirted || y < 1 ? 0.2 : 0),
-		hold: skirted ? skirtHold : trunkHold,
+		hold: skirted ? skirtHold : hipHold(cut === 'shirt' ? 1 : 0.6),
 		melts: 1.33
 	};
 }
 
+/**
+ * Over the hips a top goes along with the trousers under it, or they come through it in teeth; a
+ * jacket has more room and is stiffer, so a step lifts its hem less.
+ */
+const hipHold =
+	(much: number) =>
+	(p: V3): Hold => {
+		if (p[1] > 0.97) return trunkHold(p);
+		const [hips, thigh, share] = seatHold(p);
+		const front = p[2] < 0 ? much : (1 + much) / 2;
+		return [hips, thigh, share * soft(0.975, 0.935, p[1]) * front];
+	};
+
+/** Rows at the armpit in place of those next to them, where a top is near enough to be cut there. */
+function withPit(rows: readonly number[], fine: Fine): number[] {
+	if (!fine) return [...rows, 1.36].sort((a, b) => a - b);
+	const [low, high] = PIT_ROWS;
+	const others = rows.filter((y) => y < low - 0.012 || y > high + 0.012);
+	return [...others, low, high].sort((a, b) => a - b);
+}
+
 export function measuredTrunk(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn): Shape {
-	const spec = { ...SPECS[cut][sex], ...WORN[worn][sex] };
+	const spec = specOf(cut, sex, worn);
 	const open = cut === 'jacket' || cut === 'coat';
 	const close = fine === 'closest';
 	const skirted = SKIRTED.has(cut);
-	const code =
-		TRUNK_MARK.trunk +
-		(sex === 'woman' ? TRUNK_MARK.woman : 0) +
-		(GOWNS.has(cut) ? TRUNK_MARK.gown : 0) +
-		(worn && spec.collar ? TRUNK_MARK.collar : 0) +
-		(worn === 'tucked' ? TRUNK_MARK.tucked : 0) +
-		(cut === 'puffer' ? TRUNK_MARK.down : 0);
-	const s = new Shape().with(open ? PAINT.open : PAINT.top).marked(code / MARKS);
+	const s = new Shape().with(open ? PAINT.open : PAINT.top);
+	s.marked(marksOf(cut, sex, worn) / MARKS);
 	const lay = layOf(kind, cut, fine, sex, worn, spec);
 	const rings = wrap(lay);
 	const [low, top] = [rings[0]!, rings[rings.length - 1]!];
@@ -104,6 +167,10 @@ export function measuredTrunk(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: 
 	if (close) s.loft([under[1]!, under[0]!, ...rings, ...neck]);
 	else s.loft(fine ? [under[1]!, ...rings, neck[1]!] : [...(skirted ? [under[1]!] : []), ...rings]);
 	openArms(s, 0, sex, lay.field as ReturnType<typeof body>, skirted);
-	if (spec.collar) collar(s, rings, spec.collar, fine, open ? 0.06 : 0.03);
+	const [around, high] = neckOf(cut, worn) ?? [null, 0];
+	const gap = open ? 0.07 : 0.035;
+	if (around === 'collar') collarOn(s, rings, high, fine, gap);
+	else if (around === 'stand') standOn(s, rings, high, fine, gap);
+	else if (around === 'hood') hoodOn(s, rings, fine, 0.1);
 	return s;
 }

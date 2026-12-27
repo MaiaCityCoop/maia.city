@@ -3,7 +3,7 @@
 // their feet at a table. The games themselves are modules: munich/modules.
 import type { Manifest } from '../../../modules/door/contract';
 import type { Playing } from '../../../modules/play';
-import { floorOf, toCity, toPlace, within } from '../../../modules/play/place';
+import { floorOf, reaches, toCity, toPlace } from '../../../modules/play/place';
 import type { Look, Room, Who } from '../../../modules/play/room';
 import { glide, type Mover, stand } from '../../move/mover';
 import type { Space } from '../../move/space';
@@ -28,6 +28,8 @@ export class Game {
 	/** Where the feet stood before the game took them. */
 	private stood: { x: number; y: number; z: number } | null = null;
 	private kept = false;
+	/** The way the feet stand that the game keeps; the gaze turns with them. */
+	private faces = 0;
 	private fresh = false;
 	/** How far the eye has gone to where the game wants it, and where that was. */
 	private gone = 0;
@@ -75,6 +77,8 @@ export class Game {
 
 	private nearest({ x, y, z }: { x: number; y: number; z: number }): Offered | null {
 		const { list, rooms, height } = this.playing;
+		const asks = rooms.find(({ invite, who }) => invite && who);
+		if (asks) return { it: asks.manifest, does: 'play', line: asks.invite };
 		for (const it of list) {
 			const { place, join, way } = it;
 			const here = toPlace(place, x, z);
@@ -128,6 +132,7 @@ export class Game {
 			else room.leave();
 		}
 		this.fresh = false;
+		room.down = !!wish.down;
 		const { bound } = room;
 		if (bound) quiet.ahead = quiet.side = quiet.up = quiet.fast = 0;
 		travel(t, quiet, dt, time, town);
@@ -135,7 +140,7 @@ export class Game {
 		this.eye(m.cam, room.look, dt);
 		const { place } = room.manifest;
 		const { x, z } = m.walker;
-		const away = m.view.zoom > 0 || m.aim > 0 || !within(place, toPlace(place, x, z), EDGE);
+		const away = m.view.zoom > 0 || m.aim > 0 || !reaches(place, toPlace(place, x, z), EDGE);
 		if (away || !this.playing.rooms.includes(room)) room.leave();
 		if (room.plays)
 			m.hint = tell(say, room.offer ? 'play' : 'end', room.offer || 'Stop playing') as never;
@@ -152,11 +157,16 @@ export class Game {
 		if (!this.kept) {
 			glide(m, TURNS);
 			stand(m, bound.x, bound.y, bound.z, bound.yaw, m.view.tilt);
+			this.faces = bound.yaw;
 		}
 		this.kept = true;
 		const [w, near] = [m.walker, share(dt, 0.05)];
 		w.x += (bound.x - w.x) * near;
 		w.z += (bound.z - w.z) * near;
+		const by = swing(this.faces, bound.yaw) * near;
+		this.faces += by;
+		w.yaw += by;
+		m.view.yaw += by;
 		m.view.x = w.x;
 		m.view.z = w.z;
 	}

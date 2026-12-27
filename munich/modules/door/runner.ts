@@ -28,6 +28,20 @@ type Door = {
 	city_step(count: number): number;
 };
 
+/** The same for the land around it, if any was sent. */
+function landOf(m: Float64Array, at: number) {
+	const [around = 0, , nx = 0, nz = 0] = m.subarray(at, at + 4);
+	const [wide, deep] = [m[3]! + around * 2, m[5]! + around * 2];
+	const cell = (x: number, z: number) => {
+		const [i, k] = [Math.floor((x / wide + 0.5) * nx), Math.floor((z / deep + 0.5) * nz)];
+		return i >= 0 && k >= 0 && i < nx && k < nz ? at + 4 + k * nx + i : Number.NaN;
+	};
+	return {
+		floor: (x: number, z: number) => m[cell(x, z)] ?? 0,
+		solid: (x: number, z: number) => m[nx * nz + cell(x, z)] ?? 0
+	};
+}
+
 /** What the module's place looks like, for whoever asks from inside WASM. */
 export function groundOf(m: Float64Array) {
 	const [, , , wide, , deep, nx, nz] = m as unknown as number[];
@@ -35,9 +49,10 @@ export function groundOf(m: Float64Array) {
 		const [i, k] = [Math.floor((x / wide! + 0.5) * nx!), Math.floor((z / deep! + 0.5) * nz!)];
 		return i >= 0 && k >= 0 && i < nx! && k < nz! ? k * nx! + i : Number.NaN;
 	};
+	const land = landOf(m, START + nx! * nz! * 2);
 	return {
-		floor: (x: number, z: number) => m[START + cell(x, z)] ?? 0,
-		solid: (x: number, z: number) => m[START + nx! * nz! + cell(x, z)] ?? 0
+		floor: (x: number, z: number) => m[START + cell(x, z)] ?? land.floor(x, z),
+		solid: (x: number, z: number) => m[START + nx! * nz! + cell(x, z)] ?? land.solid(x, z)
 	};
 }
 

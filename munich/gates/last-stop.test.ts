@@ -38,7 +38,7 @@ function coming(offers: Lines): { ride: Offer; time: number } | null {
 }
 
 describe('the last stop of a train', () => {
-	const space = new Space(() => 0, []);
+	const space = new Space(() => 0, [], undefined, []);
 	space.rooms.push(floors);
 	const lines = new Lines(new TrainRides(new Trains(ways), ways));
 	const { ride, time } = coming(lines)!;

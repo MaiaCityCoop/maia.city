@@ -16,7 +16,7 @@
 import { GAMES } from '../../modules/list';
 import { bodiesOf as gameBodies } from '../../modules/play/place';
 import type { Ground, Solids } from '../part';
-import { hungOver, type Outline } from '../../city/outlines';
+import { hungOver, type Outline, Walls } from '../../city/outlines';
 import { hackerMoulds } from '../hacker/bodies';
 import { hackerSolids } from '../hacker/seam';
 import { STANDING } from '../isar/north/stand';
@@ -28,6 +28,7 @@ import { mouldsOf } from '../landmarks/bodies';
 import { MODELS } from '../landmarks/models';
 import { viaductSolids } from '../giesing/solids';
 import { bodiesHere } from '../places/replaced';
+import { hedgeMoulds } from '../plants/hedges';
 import { bridgeMoulds } from '../riverside/bridges/bodies';
 import { bareOf } from '../riverside/decks';
 import { HOUSES } from '../riverside/houses';
@@ -35,7 +36,7 @@ import { railsOf } from '../riverside/solids';
 import { fair } from './fair';
 import { garden, lakeside } from './parks';
 import { blockOf, type Body, type Named, named } from '../body';
-import { furniture, hedges, stops, trunks } from './street';
+import { furniture, stops, trunks } from './street';
 import { northWalk } from './walk';
 
 /** What a part says about its bodies: at least one of the first three. */
@@ -118,7 +119,13 @@ export const REGISTER = {
 		late: ({ height }) => bodiesOfMoulds(mouldsOf(STANDING, height), height)
 	},
 	trees: {
-		solids: (ground) => [...trunks(ground), ...hedges(ground)],
+		solids: trunks,
+		late: ({ baked, height, list }) =>
+			bodiesOfMoulds(
+				baked?.props ? hedgeMoulds(baked.props.arrays, height, new Walls([...list])) : [],
+				height
+			),
+		rule: 'hedges, as somebody comes near (plants/hedges.ts)',
 		owes: 'shrubs higher than a knee'
 	},
 	traffic: {

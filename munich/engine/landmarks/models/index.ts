@@ -42,5 +42,5 @@ export const MODELS: readonly Model[] = [
 	dianatempel,
 	siegestor,
 	staatskanzlei,
-	...FAMOUS.map(({ model }) => model)
+	...FAMOUS.flatMap(({ model, beside = [] }) => [model, beside].flat())
 ];

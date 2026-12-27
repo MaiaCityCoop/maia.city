@@ -11,7 +11,7 @@ export type Around = (x: number, z: number) => Iterable<Round>;
 /** Metres of free ground wanted on both sides of the line; where that is too much, less. */
 const HALF = [1.3, 1.1, 0.9] as const;
 /** Metres a line is led aside at most, and how many samples apart two bends become one. */
-const [MOST, JOIN] = [1.8, 8] as const;
+const [MOST, JOIN] = [2.6, 8] as const;
 /** How often the bend is smoothed: about six samples before and after it. */
 const PASSES = 80;
 
@@ -32,7 +32,8 @@ export class Posts {
 			this.add(b.x, b.z, b.r);
 			return;
 		}
-		const [a, c, d] = b.rings[0]! as [Pt, Pt, Pt];
+		const ring = b.rings[0]!;
+		const [a, c, d] = [ring[0]!, ring[1]!, ring[2]!];
 		const [long, wide] = [
 			Math.hypot(c[0] - a[0], c[1] - a[1]),
 			Math.hypot(d[0] - c[0], d[1] - c[1])

@@ -31,16 +31,16 @@ export function sealed(skin: Skin): void {
 		skin.points[i * 3 + 1] = (upY(x) + lowY(x)) / 2 + (isLow(i) ? 0.0002 : -0.0002);
 		skin.points[i * 3 + 2] = (upZ(x) + lowZ(x)) / 2;
 		// Its line is dark in the middle and runs out to the corners, where the skin is no lip any more.
-		const out = Math.min(Math.max((x - 0.014) / 0.01, 0), 1);
-		skin.fields.shade[i] = 0.3 + 0.45 * out;
+		const out = Math.min(Math.max((x - 0.017) / 0.009, 0), 1);
+		skin.fields.shade[i] = 0.3 + 0.24 * out;
 		skin.fields.lip[i] = 1 - 0.75 * out;
-		const way = [0, 1, 2].map((k) => skin.normals[i * 3 + k]! + [0, 0, -2.5 * out][k]!);
+		const way = [0, 1, 2].map((k) => skin.normals[i * 3 + k]! + [0, 0, -1.1 * out][k]!);
 		skin.normals.set(unit(way as unknown as V3), i * 3);
 	}
 }
 
 export function hollow(s: Shape, skin: Skin, code: number, close: boolean): void {
-	const inside = edges(skin, (i) => skin.fields.lip[i]! > 0.3);
+	const inside = edges(skin, (i) => skin.fields.lip[i]! > 0.2);
 	if (!inside.length) return;
 	const mark = (code + FACE_MARK.inside) / MARKS;
 	const put = (c: Put) => s.corners.push({ ...c, paint: PAINT.skin, hold: OWN, mark });

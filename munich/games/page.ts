@@ -23,7 +23,13 @@ globalThis.solo = stage;
 
 function play(): void {
 	const input = new Input(canvas);
-	const hint = new HintButton(() => input.press(), canvas);
+	const hint = new HintButton(
+		() => input.press(),
+		canvas,
+		(down) => {
+			input.kept = down;
+		}
+	);
 	const board = new GameBoard(canvas);
 	const cost = el('output', { className: 'munich-meter' });
 	host.append(input.stick.base, hint.button, board.box, cost);

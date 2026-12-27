@@ -21,8 +21,10 @@
 // large as grown people here, with the proportions of a child; the look's scale makes them small.
 //
 // TOLD: a corner of measured skin carries two fields to every shader as vLock.xy (models/shape.ts
-// `told`, library.ts): x is lip below y 1.63 and brow above it, y is `scalp`. FACE_MARK.measured in the
-// mark says that they are there. On hands and legs both are free (bodies: nails, knuckles).
+// `told`, library.ts): x is lip, brow or ear, whichever is near, y is `scalp`. FACE_MARK.measured in the
+// mark says that they are there. On the rims of the lids x is how far a corner turns when they shut,
+// and y is the share of the jaw where no hair is near, or 0.36 in a nostril (head.ts). On the last
+// joint of a finger x lies across the nail and y along it; on legs both are free.
 //
 // THE FILE has to be here before the first wardrobe opens: `await openPeople()`. The city does it
 // with its map (opening.ts), solo pages at the top of `open`; tests and tools call showBody and
@@ -34,7 +36,7 @@
 //   the corners of the mouth end in a dark line (faces); today's hair stands on the grown skull, so
 //   inHair in head.ts draws the measured one in by 8 % under it: take it out with the new hair (hair).
 //   The neck ends in a ring that low necklines cut in zigzag (clothes: cut them over form().trunk).
-//   How many triangles a piece has is COUNTS in bake/people/index.ts; ask base, or bake again yourself.
+//   How many triangles a piece has is COUNTS in bake/people/nets.ts; ask base, or bake again yourself.
 //   27 Dec 09:50 coordinator: the owner has seen the first eight heads. The faces are good as they
 //     are and stay so: faces builder, only mend what is broken (tips of the fingers, everybody's
 //     tired lids, one and the same brow) and then help where hair meets skin. Hair comes first.
@@ -86,6 +88,43 @@
 //     (alphaToCoverage), skin.ts (covered, isTuft), look/face.glsl.ts (rooted() paints the hairline on the skin)
 //     and move/crew/combed.glsl.ts (strips are not thinned by vShade). Ids run to IDS (490) as before; strip() takes a sixth, a mark of
 //     its own, only needed by curls.
+//   27 Dec 10:27 hair (beards, hats, grey): bald, receding, shaved and shorn heads need no shell: Look.thin goes into
+//     looks.w (THINNED in table.ts), near.ts adds SCALPED to the marks of a head, and look/bald.glsl.ts
+//     draws the line of the hair anew. Who wears what: measured/who-hair.ts (called in lookOf). More cuts:
+//     hair-more.ts (perm, chin, bowl, mop, childFringe). Grey hair is dark and white locks (greyed()).
+//     COST, for all of us: whole people are at 13,900 / 3,450 / 860 triangles (limit 12,000 / 3,000 / 800),
+//     all models at 42.3 MB (grown 17.1, limit +25), and making them takes four times as long as the grown
+//     ones, half of it hair. hair.ts: could each cut do with 3,500, 800 and 150? I bring beards down now.
+//     faces: men with white hair have a jaw paler than their forehead, from the cool tint in facePaint.
+//   27 Dec 10:40 clothes: tops, sleeves, trousers and skirts are cut over the hull now (cloth.ts, cloth-field.ts,
+//     cloth-trunk.ts, cloth-legs.ts, cloth-neck.ts; behind isMeasured, so the grown body stays as it is).
+//     Trunk and sleeve meet on one plane, from the armpit x 0.162 y 1.335 to the bone of the shoulder.
+//     people.bin has two more parts: `yokes` (a sheet over the shoulders, yoke() in index.ts) and `folds`
+//     (13 maps of folds, solved as a thin plate pushed at armpit, elbow, waist, crotch, knee and shoe;
+//     bake/people/folds.ts, measuredFolds()). look/folds.ts takes them. New cuts: shirt-knit, shirt-hood,
+//     jacket-lapel, jacket-hood, coat-hood; who wears them: who-wears.ts (called in lookOf). bodies: trousers
+//     through the hem are mended, tops hang on the thighs like the trousers. Clothes come down to
+//     about 5,000 triangles near next.
+//   27 Dec 10:31 bodies: far pictures are taken in 20 kinds now (pictures.ts: men and women apart, children), and
+//     folk/bodies/pics.ts shows them without a browser. CLOTHES: G=plain (11 to 24 m, and what the far pictures
+//     are taken of) has a dark dirty patch with skin in it between the shoulder blades of every shirt and dress,
+//     and bare arms come through short sleeves behind: folk/bodies/figure.ts with G=plain, heading 160 to 200.
+//     HAIR: G=plain short cuts have holes at the back of the head; in the far pictures I paint the scalp behind
+//     and on top as hair, so there it is mended.
+//   27 Dec 10:42 hair (beards, hats, grey): FACES: your fade into the skin of the chest (y 1.503 to 1.55) took the
+//     beard off the chin, so beardPaint() is the last line of facePaint now; please leave it last. Beards go
+//     along with the jaw (onJaw() in heads.glsl.ts). BODIES: far.ts mixes the hair's colour with the skin's
+//     where Look.thin says the hair is gone, two lines after vHair. hair.ts: curls in G=plain have bits that
+//     fly beside the head; thin hair, hats and beards stay under 660, 1,100 and 2,750 triangles near by.
+//   27 Dec 10:41 faces: beardPaint() stays last; ears redden smoothly now, white hair leaves the jaw as pale as
+//     the brow. Necks are 20 to 30 mm narrower (who.ts), so collars may close a little; chest and shoulders of
+//     children and old people go back under the cut of man and woman (fitting() in head.ts). How the skins are
+//     thinned is in bake/people/nets.ts: heads 3,000 near by instead of 3,580, arms 740 instead of 860. The
+//     scratch tool view.ts draws soft edges as the city does when COVER=1 is set. whoever bakes: one at a time,
+//     it takes two to four minutes now; mine of 10:44 has everybody's sources up to then.
+//   27 Dec 10:46 hair (beards, hats, grey): FACES: the line `if (told) c = r.z > -0.09 ? scalpPaint(...)` had lost its
+//     other half, which stopped every shader of people, grown ones too; I ended it with `: c` and mixed by
+//     `ear`, as I think you meant. Children's line of the hair lies 7 mm lower (the 0.055 there).
 import type { Fine } from '../models/paint';
 
 export const KINDS = [
@@ -180,6 +219,6 @@ export type Form = {
 	trunk: Hull;
 	arm: Hull;
 	leg: Hull;
-	/** How high the shoulders are at a place seen from above, 7 mm over the skin; 1.2 is none. */
-	yoke: (x: number, z: number) => number;
 };
+/** How high the shoulders are at a place seen from above, 7 mm over the skin; 1.2 is none. */
+export type Yoke = (x: number, z: number) => number;

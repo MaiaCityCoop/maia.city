@@ -42,7 +42,7 @@ const air = (
 	weather: 'clear' | 'rain' | 'snow' | 'storm',
 	season: 'summer' | 'winter' = 'summer'
 ) => airFor(season, weather, 12, sunAt(DAY[season], 12));
-const flat = new Space(() => 0, []);
+const flat = new Space(() => 0, [], undefined, []);
 const names = ['props', 'streets', 'lines'] as const;
 const baked = Object.fromEntries(names.map((n) => [n, asset(n)])) as unknown as Baked;
 let list: Outline[];

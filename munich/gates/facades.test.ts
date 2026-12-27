@@ -217,7 +217,9 @@ test('the houses fit their share of the frame and are never drawn twice', () => 
 	const meshes = part.object.children as (Mesh | InstancedMesh)[];
 	const triangles = meshes.reduce((n, m) => n + m.geometry.index!.count / 3, 0);
 	expect(triangles).toBeGreaterThan(600_000);
-	expect(triangles).toBeLessThan(1_000_000);
+	// Per house, for the city grows: Giesing alone brought 4,600. What of it a frame draws, the next
+	// test holds down.
+	expect(triangles / (buildings.arrays.info!.length / 6)).toBeLessThan(44);
 	expect(meshes.length).toBeLessThan(170);
 	const plain = blocks.children.find((c) => c instanceof Group)!;
 	scene.updateMatrixWorld();

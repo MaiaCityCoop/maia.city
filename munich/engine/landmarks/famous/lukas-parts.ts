@@ -11,7 +11,7 @@ export const BRICK = skin('brick', 0xb48c6b);
 export const STONE = skin('plain', 0xd6c09c);
 export const ASHLAR = skin('ashlar', 0xbfa988);
 /** Copper as the river sees it: a grey green, and nearly black on the hoods of the two towers. */
-export const GREEN = skin('copper', 0x95a896);
+export const GREEN = skin('copper', 0x91a89d);
 export const BROWN = skin('copper', 0x55504a);
 /** Stone around the bigger windows, wide enough to show from across the river. */
 export const RIM = { skin: STONE, wide: 0.3 };

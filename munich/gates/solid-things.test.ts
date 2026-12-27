@@ -18,6 +18,8 @@ import { asset } from './read';
 import { once } from './standing/town';
 import { holds, meets, reached } from './solid/afoot';
 import { cut } from '../engine/mould/cut';
+import { around as near } from './solid/fixed';
+import { depth } from './solid/shape';
 import { baked, height, type Near, town, walls } from './solid/town';
 
 const MANY = 2000;
@@ -126,6 +128,20 @@ test('two thousand things of every kind stop whoever walks at them, and let go a
 	expect(met.fine).toBeGreaterThan(MANY * 2);
 	expect(wrong).toEqual([]);
 }, 200000);
+
+test('a hedge ends at the wall it is drawn into', () => {
+	const hedges = all().filter((b) => b.what === 'hedge' && b.of === 'trees');
+	expect(hedges.length).toBeGreaterThan(1000);
+	const inside = hedges.flatMap((body) => {
+		const own = { body, ...around(body) };
+		const houses = near(own.x, own.z, own.r).filter((b) => b.body.of === 'houses');
+		return houses.flatMap((b) => {
+			const much = depth(own, b);
+			return much > 0.05 ? [`${own.x.toFixed(1)},${own.z.toFixed(1)}: ${much.toFixed(2)}`] : [];
+		});
+	});
+	expect(inside).toEqual([]);
+}, 100000);
 
 test('nobody has lost the way to a door, a stop, a stair, a gateway or a bench', () => {
 	const roll = dice(7);

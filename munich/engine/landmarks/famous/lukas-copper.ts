@@ -30,7 +30,8 @@ export function sheets(c: Clay, hood: readonly V2[], green: Skin): void {
 			const run = (n > 1 && (k === 0 || k === n - 1) ? 0.55 : 0.1) + wet * 0.5;
 			for (let j = 0; j + 1 < hood.length; j++) {
 				const up = ((hood[j]![1] + hood[j + 1]![1]) / 2 - low) / (high - low);
-				const brown = Math.min(run * (0.25 + up * 0.9), 0.95);
+				// From afar a side is one strip, and a step of colour across it would show.
+				const brown = c.detail ? Math.min(run * (0.25 + up * 0.9), 0.95) : 0.2 + wet * 0.15;
 				const tint = blend(blend(green.tint, PALE, pale * 0.6), RUN, brown);
 				c.flat(
 					[

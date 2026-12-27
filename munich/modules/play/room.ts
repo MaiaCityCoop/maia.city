@@ -17,7 +17,7 @@ import type { Done, Waves } from '../door/player';
 import { Folk } from '../draw/folk';
 import type { Reel } from '../draw/reel';
 import { Things } from '../draw/things';
-import { floorOf, toCity, toPlace, within } from './place';
+import { beside, floorOf, reaches, toCity, toPlace, within } from './place';
 
 /** Whoever is near the place: feet and eyes in the city's metres, and how their stick stands. */
 export type Who = {
@@ -38,6 +38,8 @@ export type Helpers = {
 	ready(object: Object3D): Promise<void>;
 	/** The waves of all sounds, made by the game's worker. */
 	heard(waves: Waves): void;
+	/** Somebody has played to the end. */
+	gives(manifest: Manifest): void;
 };
 /** What the module wants on the screen, as numbers and plain text. */
 export type Board = { score: [number, number] | null; text: string; left: number; rows: string[] };
@@ -61,6 +63,10 @@ export class Room {
 	readonly board: Board = { score: null, text: '', left: 0, rows: [] };
 	/** What the one key does for whoever plays; without it the key ends the game for them. */
 	offer = '';
+	/** What it offers to somebody who only looks on: the key joins it there and then. */
+	invite = '';
+	/** Whether the one key is down now. */
+	down = false;
 	/** Where the player's feet are kept, in the city's metres. */
 	bound: { x: number; y: number; z: number; yaw: number } | null = null;
 	look: Look | null = null;
@@ -106,11 +112,13 @@ export class Room {
 	}
 	join(): void {
 		this.plays = true;
+		this.offer = this.invite;
+		this.invite = '';
 	}
 	/** The game is over for the player; the module hears it with its next step. */
 	leave(): void {
 		this.plays = this.pressed = false;
-		this.offer = '';
+		this.offer = this.invite = '';
 		this.bound = this.look = null;
 		this.board.score = null;
 	}
@@ -120,7 +128,7 @@ export class Room {
 		const { who, plays } = this;
 		const { place } = this.manifest;
 		const here = who && toPlace(place, who.x, who.z);
-		const there = !!here && (plays || within(place, here)) && Math.abs(who!.y - this.base) < 6;
+		const there = !!here && (plays || reaches(place, here)) && beside(place, who!.y - this.base);
 		const m = new Float64Array(STEP + (there ? PLAYER : 0));
 		m[0] = step;
 		m[1] = Number(there);
@@ -137,7 +145,11 @@ export class Room {
 					fine(here!.z, 256)
 				],
 				...[fine(yaw, 1024), fine(who!.pitch, 1024), fine(who!.ahead, 64), fine(who!.side, 64)],
-				...[Number(who!.fast > 0.5), Number(this.pressed && plays), fine(who!.eye, 256)]
+				...[
+					Number(who!.fast > 0.5),
+					plays ? (this.pressed ? 1 : this.down ? 0.5 : 0) : 0,
+					fine(who!.eye, 256)
+				]
 			],
 			STEP
 		);
@@ -223,6 +235,7 @@ export class Room {
 			board.left = row[0]!;
 		} else if (op === OPS.line) board.rows[row[0]!] = texts(row.subarray(1));
 		else if (this.plays) this.forPlayer(op, row);
+		else if (op === OPS.offer) this.invite = texts(row.subarray(1));
 	}
 
 	/** Wishes that mean the player; whoever has left hears none of them any more. */
@@ -239,6 +252,7 @@ export class Room {
 				new Vector3(row[i]!, row[i + 1]!, row[i + 2]!).applyMatrix4(this.object.matrixWorld);
 			this.look = { from: point(1), to: point(4), lens: row[7]! };
 		} else if (op === OPS.unlook) this.look = null;
+		else if (op === OPS.gift) this.help.gives(this.manifest);
 		else if (op === OPS.out) this.leave();
 	}
 
@@ -274,9 +288,9 @@ export class Room {
 
 	private draw(dt: number, camera: PerspectiveCamera): void {
 		const { object, things, folk } = this;
-		const { size } = this.manifest.place;
+		const { size, around = 0, below = 0 } = this.manifest.place;
 		ball.center.copy(object.position);
-		ball.radius = Math.hypot(...size) / 2 + 2;
+		ball.radius = Math.hypot(...size) / 2 + 2 + Math.hypot(around, below);
 		view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 		object.visible = seen.setFromProjectionMatrix(view).intersectsSphere(ball);
 		const share = 1 - Math.min(Math.max(this.at - this.head, 0), 1);

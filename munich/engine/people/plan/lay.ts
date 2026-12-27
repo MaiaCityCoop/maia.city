@@ -16,6 +16,10 @@ const LANE = 0.92;
 const STEP = 0.8;
 /** Metres a walk keeps free at both ends to turn round, and the shortest stretch worth walking. */
 const [TURN, SHORT] = [4, 12] as const;
+/** Whoever would walk into somebody stays at home (meet.ts), so more people are asked out. */
+const MORE = 1.3;
+/** Half the breadth of the narrowest turn, in metres. */
+const TIGHT = 0.34;
 /** Nobody's shoulder may come closer than this to a body. */
 const BRUSH = 0.24;
 const paceFor = (place: Place, n: number) =>
@@ -23,7 +27,8 @@ const paceFor = (place: Place, n: number) =>
 		? between(1.12, 1.42, chance(n, 1))
 		: between(1.2, 1.62, chance(n, 1));
 
-type Raw = { x: number; z: number; s: number };
+/** `g` is the room round a point, once it is known. */
+type Raw = { x: number; z: number; s: number; g?: number };
 /** One side of a loop: the row it begins at and its metres across from there on. */
 type Side = { from: number; line: Float32Array };
 /** Its share of the room on each side, how many lanes lie outside of it, and whether two fit. */
@@ -121,6 +126,8 @@ export class Layer {
 		for (let i = row, tries = 0; i !== stop && tries < 14; i += inward, tries++) {
 			const [ro, lo] = [r.line[i - r.from]!, l.line[i - l.from]!];
 			const [mid, half] = [(ro + lo) / 2, Math.abs(ro - lo) / 2];
+			// Whoever comes back must not brush whoever still goes there.
+			if (half < TIGHT) continue;
 			const [tx, tz] = [c.nz[i]!, -c.nx[i]!];
 			const full = Math.min(half, 1 + half * 0.25, TURN - 0.4);
 			const steps = Math.max(Math.round(half * 3), 4);
@@ -144,7 +151,11 @@ export class Layer {
 
 	/** Rounding a corner may cut it; whoever would brush a wall or a post is moved aside. */
 	private aside(p: Raw): boolean {
-		if (this.floor.room(p.x, p.z, 0.5, this.open)) return this.bodies.push(p, CLEAR);
+		if (this.floor.room(p.x, p.z, 0.5, this.open)) {
+			p.g = this.bodies.gap(p.x, p.z);
+			return p.g < CLEAR && this.bodies.push(p, CLEAR);
+		}
+		p.g = 0;
 		const out = this.floor.toward(p.x, p.z, 2.5, (x, z) => this.floor.room(x, z, 0.8, this.open));
 		if (!out) return false;
 		p.x += out.x * out.far;
@@ -157,6 +168,8 @@ export class Layer {
 		let moved = false;
 		const p: Raw = { x: 0, z: 0, s: 0 };
 		pts.forEach((a, i) => {
+			// So much room at one end is enough for the way to the other.
+			if ((a.g ?? 0) > CLEAR + STEP * 0.7) return;
 			const b = pts[(i + 1) % pts.length]!;
 			for (const t of [0.3, 0.7]) {
 				[p.x, p.z] = [between(a.x, b.x, t), between(a.z, b.z, t)];
@@ -179,10 +192,15 @@ export class Layer {
 			if (this.between(pts)) moved = true;
 			if (moved) pts = even(pts, pass < 3 ? 1 : 0);
 		}
+		this.between(pts);
 		for (const p of pts) bodies.push(p, CLEAR - 0.04);
 		// A lane that still cuts through a corner has no room there; the next one has.
 		const cuts = (p: Raw) => !floor.room(p.x, p.z, 0.5, this.open) || bodies.gap(p.x, p.z) < BRUSH;
-		if (pts.some(cuts)) return;
+		const halfway = (p: Raw, i: number) => {
+			const q = pts[(i + 1) % pts.length]!;
+			return bodies.gap((p.x + q.x) / 2, (p.z + q.z) / 2) < BRUSH - 0.04;
+		};
+		if (pts.some(cuts) || pts.some(halfway)) return;
 		const step = lengthOf(pts) / pts.length;
 		const gates = gatesOf(pts, c.gates, step);
 		const pace = paceWith(pts.length * step, gates.length > 0, paceFor(c.place, ways.loops.length));
@@ -197,7 +215,7 @@ export class Layer {
 			place: c.place,
 			name: c.name,
 			// Two abreast need more room than one, everywhere on the lap.
-			...{ busy: c.busy, pairs: wide && pts.every(roomy) && bendsWide(pts, step) },
+			...{ busy: c.busy * MORE, pairs: wide && pts.every(roomy) && bendsWide(pts, step) },
 			gates,
 			minX: Math.min(...pts.map((p) => p.x)),
 			minZ: Math.min(...pts.map((p) => p.z)),

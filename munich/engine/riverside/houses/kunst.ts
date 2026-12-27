@@ -68,6 +68,11 @@ function hall(c: Clay, x0: number, x1: number, back: number, front: number, n: n
 			],
 			dim(SMOOTH, 0.55)
 		);
+		// Between ceiling and roof the hall is solid at both its ends.
+		for (const x of [w, 0]) {
+			const [p, q] = x ? [depth - 2.7, 0] : [0, depth - 2.7];
+			c.along([x, p], [x, q], top, (l) => wall(c, [0, 0.9, l, 3], [], LIME));
+		}
 		c.at(0, FLOOR, depth, 0, () => {
 			for (let i = 0; i < 3; i++)
 				box(
@@ -104,7 +109,7 @@ export const kunst: Model = {
 			const upper = ringOf([-26, -20, 21, 9]);
 			walls(c, upper, [ROOF - 1, ROOF + 3.6], { stone: LIME });
 			moulding(c, upper, ROOF + 3, cornice(0.4, 0.6), SMOOTH);
-			cap(c, ringOf([-25.6, -19.6, 20.6, 8.6]), ROOF + 3.5, dim(PANES, 0.5));
+			cap(c, upper, ROOF + 3.6, dim(PANES, 0.5));
 			moulding(c, ringOf([-66, -33.8, 61, 22]), 0.2, ledge(0.2, 0.6), SMOOTH);
 			steps(c, ringOf([-80, -23.8, -66, 12.4]), 0, 1, SMOOTH);
 		});

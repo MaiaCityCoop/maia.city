@@ -16,6 +16,7 @@ import {
 	rectangle
 } from '../kit/shapes';
 import { PANES, skin } from '../kit/skins';
+import type { HeightAt } from '../../../city/height';
 import type { Famous } from '.';
 import { type Bow, type Fill, pierced, rank } from './kit-ludwig';
 import { court, end, side } from './universitaet-front';
@@ -132,23 +133,32 @@ function lichthof(c: Clay): void {
 	});
 }
 
+/** Moulds in the frame of the square: both houses stand on its ground and in its light. */
+function onStreet(c: Clay, ground: HeightAt, make: () => void): void {
+	const y = ground(372, -1487);
+	c.flood = { ground: y, reach: 30, level: 0.6 };
+	c.along(...STREET, y, () => c.at(MID, 0, 0, 0, make));
+}
+
 export const universitaet: Famous = {
 	model: {
 		name: 'Universität',
-		at: [340, -1500],
-		reach: 98,
+		at: [366, -1488],
+		reach: 96,
 		near: 90,
-		make(c, ground) {
-			const y = ground(372, -1487);
-			c.flood = { ground: y, reach: 30, level: 0.6 };
-			c.along(...STREET, y, () =>
-				c.at(MID, 0, 0, 0, () => {
-					wings(c);
-					behind(c);
-					saltOffice(c, -141, SOUTH - DEEP);
-				})
-			);
-		}
+		make: (c, ground) =>
+			onStreet(c, ground, () => {
+				wings(c);
+				behind(c);
+			})
+	},
+	// A house of its own down the street, though the map draws it as one with the university.
+	beside: {
+		name: 'Universität, salt office',
+		at: [374, -1376],
+		reach: 31,
+		near: 90,
+		make: (c, ground) => onStreet(c, ground, () => saltOffice(c, -141, SOUTH - DEEP))
 	},
 	patch: {
 		name: 'Universität',

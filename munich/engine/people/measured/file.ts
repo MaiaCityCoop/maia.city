@@ -13,7 +13,8 @@ import {
 	type Kind,
 	type Shares,
 	type Skin,
-	type SkinName
+	type SkinName,
+	type Yoke
 } from './contract';
 
 type HullName = 'trunk' | 'arm' | 'leg';
@@ -167,7 +168,7 @@ function hullOf(file: PeopleFile, name: HullName, kind: Kind, shares: Shares): H
 }
 
 /** Heights of the shoulders' sheet, the same on both sides. */
-function yokeOf(file: PeopleFile, kind: Kind): Form['yoke'] {
+export function yokeOf(file: PeopleFile, kind: Kind): Yoke {
 	const { wide, deep, front, step } = file.meta.yoke;
 	const size = wide * deep;
 	const own = file.arrays.yokes!.subarray(KINDS.indexOf(kind) * size) as Uint16Array;
@@ -183,9 +184,8 @@ function yokeOf(file: PeopleFile, kind: Kind): Form['yoke'] {
 	};
 }
 
-/** The hull of the trunk, of the right arm and of the right leg, and the sheet over the shoulders. */
+/** The hull of the trunk, of the right arm and of the right leg. */
 export const formOf = (file: PeopleFile, kind: Kind, shares: Shares): Form => ({
-	yoke: yokeOf(file, kind),
 	trunk: hullOf(file, 'trunk', kind, shares),
 	arm: hullOf(file, 'arm', kind, shares),
 	leg: hullOf(file, 'leg', kind, shares)

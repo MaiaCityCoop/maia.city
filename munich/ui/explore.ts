@@ -15,6 +15,7 @@ import type { Layer, Season, Weather, World } from '../film/types';
 import { GameBoard } from '../modules/play/board';
 import { addressBar, readAddress } from './address';
 import { choices, el, everyFrame, slider } from './dom';
+import { foundRow } from './found';
 import { Input } from './input';
 import { Menu } from './menu';
 import { opensFair, softener, swayRow } from './move/beer';
@@ -131,7 +132,13 @@ function ridesOf(visit: Visit, done: Done, readies: () => void) {
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The sliders and buttons under the picture. */
-function panelOf(world: World, visit: Visit, done: Done, pictures: HTMLElement) {
+function panelOf(
+	world: World,
+	visit: Visit,
+	done: Done,
+	pictures: HTMLElement,
+	signal: AbortSignal
+) {
 	const { mover, town } = visit.moving;
 	const zoom = slider(
 		'Zoom',
@@ -161,7 +168,8 @@ function panelOf(world: World, visit: Visit, done: Done, pictures: HTMLElement) 
 			world.weather = v;
 		}),
 		el('div', { className: 'munich-choices' }, ...go),
-		swayRow(store('localStorage'), still())
+		swayRow(store('localStorage'), still()),
+		foundRow(signal)
 	);
 	const panel = el('section', { className: 'munich-panel' });
 	const readies = () => opensFair(world, season, hour.set);
@@ -234,7 +242,13 @@ export function explore(
 		city.size(host.clientWidth, host.clientHeight, governor.ratio);
 	};
 	const meter = el('output', { className: 'munich-meter' });
-	const hint = new HintButton(() => input.press(), canvas);
+	const hint = new HintButton(
+		() => input.press(),
+		canvas,
+		(down) => {
+			input.kept = down;
+		}
+	);
 	const tips = new Tips();
 	const board = new GameBoard(canvas);
 	const address = addressBar();
@@ -243,7 +257,7 @@ export function explore(
 		canvas.focus({ preventScroll: true });
 		if (vain) tips.tell(vain);
 	};
-	const { panel, zoom } = panelOf(world, visit, done, stay.pictures(governor, size));
+	const { panel, zoom } = panelOf(world, visit, done, stay.pictures(governor, size), input.signal);
 	mover.calm = still() ? 0 : 1;
 	moving.object.visible = true;
 	const ways = waysOf(moving, host);

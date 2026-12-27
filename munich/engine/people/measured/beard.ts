@@ -23,13 +23,19 @@ const KINDS: Record<
 	Grown,
 	{ cheek: number; chin: number; lip: number; rise: number; tufts: number; steps: number }
 > = {
-	short: { cheek: 0.008, chin: 0.013, lip: 0.009, rise: 0.4, tufts: 300, steps: 2 },
-	long: { cheek: 0.014, chin: 0.036, lip: 0.014, rise: 0.45, tufts: 270, steps: 3 },
+	short: { cheek: 0.008, chin: 0.013, lip: 0.009, rise: 0.4, tufts: 330, steps: 1 },
+	long: { cheek: 0.014, chin: 0.036, lip: 0.014, rise: 0.45, tufts: 270, steps: 2 },
 	round: { cheek: 0.008, chin: 0.018, lip: 0.011, rise: 0.4, tufts: 130, steps: 2 },
 	lip: { cheek: 0.004, chin: 0.004, lip: 0.014, rise: 0.35, tufts: 60, steps: 2 }
 };
 
 type Place = { p: V3; n: V3; much: number; onLip: boolean };
+
+/** How densely that kind of beard grows at a place. */
+function manyAt(kind: Grown, [x, y, z]: V3): number {
+	const { jaw, lip } = beardAt(x, y, z);
+	return kind === 'lip' ? lip : Math.max(jaw * (kind === 'round' ? roundAt(x, y) : 1), lip);
+}
 
 /** Tufts strewn over the skin as densely as the beard grows there: the same ones every time. */
 function places(skin: Skin, kind: Grown, many: number): Place[] {
@@ -45,12 +51,10 @@ function places(skin: Skin, kind: Grown, many: number): Place[] {
 		const three: [number, number, number] = [t[k]!, t[k + 1]!, t[k + 2]!];
 		const [a, b, c] = three.map((i) => at(p, i)) as [V3, V3, V3];
 		if (a[1] > 1.66 || a[1] < 1.5 || a[2] > 0.01) continue;
-		const { jaw, lip } = beardAt(...plus(plus(plus([0, 0, 0], a, 1 / 3), b, 1 / 3), c, 1 / 3));
 		const red = Math.max(...three.map((i) => fields.lip[i]!));
 		if (red > 0.45) continue;
-		const own =
-			kind === 'lip' ? lip : Math.max(jaw * (kind === 'round' ? roundAt(a[0], a[1]) : 1), lip);
-		if (own < 0.2) continue;
+		const own = manyAt(kind, plus(plus(plus([0, 0, 0], a, 1 / 3), b, 1 / 3), c, 1 / 3));
+		if (own < 0.34) continue;
 		const side = cross(
 			[b[0] - a[0], b[1] - a[1], b[2] - a[2]],
 			[c[0] - a[0], c[1] - a[1], c[2] - a[2]]
@@ -71,7 +75,9 @@ function places(skin: Skin, kind: Grown, many: number): Place[] {
 		};
 		const place = between(p);
 		const { jaw, lip } = beardAt(...place);
-		out.push({ p: place, n: unit(between(n)), much: Math.max(jaw, lip), onLip: lip > jaw });
+		const much = manyAt(kind, place);
+		// A triangle may reach further than the beard does.
+		if (much > 0.25) out.push({ p: place, n: unit(between(n)), much, onLip: lip > jaw });
 	}
 	return out;
 }
@@ -104,7 +110,7 @@ function tuft(s: Shape, place: Place, kind: Grown, i: number, wide: number, step
 	};
 	const mark =
 		(STRAND.own + STRAND.width * (wide > 0.011 ? 1 : 0) + STRAND.id * (BEARD_ID + (i % 5))) / MARKS;
-	const light = 0.6 + 0.22 * r(4);
+	const light = 0.82 + 0.18 * r(4);
 	const rows = Array.from({ length: steps + 1 }, (_, k) => {
 		const v = k / steps;
 		const here = at(v);
@@ -114,7 +120,7 @@ function tuft(s: Shape, place: Place, kind: Grown, i: number, wide: number, step
 		const out = unit(plus(n, [0, 0.35, 0], 1));
 		return [-1, 1].map((q) => {
 			const m = unit(plus(out, across, 0.4 * q));
-			const c = { paint: PAINT.hair, hold: HEAD, mark, shade: light * mix(0.6, 1, v) };
+			const c = { paint: PAINT.hair, hold: HEAD, mark, shade: light * mix(0.8, 1, v) };
 			return {
 				p: plus(here, across, half * q),
 				n: m,
@@ -129,6 +135,17 @@ function tuft(s: Shape, place: Place, kind: Grown, i: number, wide: number, step
 	}
 }
 
+/** The skin of the head asked for last, in each grade: four beards are made on every one. */
+let last: { of: Head['shares'] | null; skins: Map<Fine, Skin> } = { of: null, skins: new Map() };
+function skinNow(file: PeopleFile, { kind, shares }: Head, fine: Fine): Skin {
+	if (last.of !== shares) last = { of: shares, skins: new Map() };
+	const had = last.skins.get(fine);
+	if (had) return had;
+	const skin = settle(file, skinOf(file, 'head', kind, shares, gradeOf(fine)));
+	last.skins.set(fine, skin);
+	return skin;
+}
+
 export function beardFrom(
 	file: PeopleFile,
 	{ kind, shares }: Head,
@@ -136,7 +153,7 @@ export function beardFrom(
 	fine: Fine
 ): Shape {
 	const s = new Shape().with(PAINT.hair, HEAD);
-	const skin = settle(file, skinOf(file, 'head', kind, shares, gradeOf(fine)));
+	const skin = skinNow(file, { kind, shares }, fine);
 	const own = KINDS[grown];
 	const many = Math.round(own.tufts * (fine === 'closest' ? 1 : fine ? 0.36 : 0.07));
 	const wide = fine === 'closest' ? 0.0068 : fine ? 0.0135 : 0.024;

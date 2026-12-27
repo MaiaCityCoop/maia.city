@@ -242,8 +242,12 @@ void bodyAt(Fan p, vec2 gaze, vec4 a, vec4 b, out vec3 place, out vec3 normal) {
 	if (paint == 0 && (first == ${B.handL} || first == ${B.handR}) && clenched(p))
 		fist(first == ${B.handR} ? 1.0 : -1.0, second == ${BLOCK}, rest, way);
 	if (first < 3 && first != 2) fitTrunk(build, rest, way);
-	else if (first > 2 && first < 9) fitArm(build, rest);
-	else if (first < 15 && first != 2) fitLeg(build, rest);
+	else if (first > 2 && first < 9) {
+		fitArm(build, rest);
+		// As in the street, an arm that hangs keeps off broad hips.
+		if (build.clear > 0.0)
+			hangClear(build, smoothstep(0.75, 0.95, boneOf(p, first < ${B.upperR} ? ${B.foreL} : ${B.foreR})[1].y), rest);
+	} else if (first < 15 && first != 2) fitLeg(build, rest);
 	if (first == 2 || second == 2) {
 		// A face of their own, that blinks; two in three have something to say about the game.
 		if (rest.y > 1.3 && paint != ${PAINTS.flag}) {

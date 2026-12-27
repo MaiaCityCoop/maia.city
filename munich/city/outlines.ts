@@ -98,7 +98,8 @@ export class Walls {
 		}
 	}
 
-	private at(x: number, z: number): Outline[] {
+	/** The houses a place lies in. */
+	at(x: number, z: number): Outline[] {
 		if (this.known < this.hung.length) {
 			this.put(this.hung.slice(this.known));
 			this.known = this.hung.length;

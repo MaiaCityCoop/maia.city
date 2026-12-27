@@ -19,6 +19,9 @@ export type Open = {
 	print: string;
 	quickjs?: Uint8Array<ArrayBuffer>;
 	size: readonly [number, number, number];
+	/** Metres around and below it that belong to its place too. */
+	around?: number;
+	below?: number;
 	steps: number;
 	start: Float64Array;
 };
@@ -85,7 +88,7 @@ export class Player {
 	constructor(private readonly send: Send) {}
 
 	async open(open: Open): Promise<void> {
-		this.porter = new Porter(open.kind, open.size);
+		this.porter = new Porter(open.kind, open.size, open.around, open.below);
 		this.limit = (MOST.share * 1000) / open.steps;
 		const runner = await wake(open);
 		this.answer(-1, () => runner.start(open.start));

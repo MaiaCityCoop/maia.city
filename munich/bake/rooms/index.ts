@@ -1,11 +1,7 @@
 // Bakes the light of rooms into munich/assets/room-<name>.bin.
 //
 //   bun munich/bake/rooms/index.ts [--quick] <room> [...]
-//
-// A room's photographs, if it has any, are packed beside it as room-<name>-pictures.bin.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
-import { pack } from '../../city/pack';
+import { existsSync, writeFileSync } from 'node:fs';
 import { ROOMS, type RoomName } from '../../engine/rooms/contract';
 import { ground } from '../../gates/read';
 import { roomNamed } from '../../engine/rooms/named';
@@ -30,7 +26,6 @@ for (const name of names) {
 			`${((meta.rays ?? 0) / 1e6).toFixed(1)} M rays, ${meta.took} s`
 	);
 	console.log(meta.sets.map((s) => `${s.name} ${s.key.toPrecision(2)}`).join('  '));
-	pictures(name, room.pictures ?? []);
 }
 ready();
 
@@ -43,17 +38,4 @@ function ready(): void {
 		`// Written by bake/rooms/index.ts: the rooms whose light is baked. Their doors stand open.\n` +
 			`export const READY: readonly string[] = [${list}];\n`
 	);
-}
-
-function pictures(name: string, files: string[]): void {
-	if (!files.length) return;
-	const folder = `${ROOT}engine/rooms/${name}/pictures/`;
-	if (!existsSync(`${folder}pictures.md`))
-		throw new Error(`${folder}pictures.md has to say where each picture comes from`);
-	const arrays = Object.fromEntries(
-		files.map((f) => [f, new Uint8Array(readFileSync(folder + f))] as const)
-	);
-	const bytes = gzipSync(pack(arrays, { room: name }));
-	writeFileSync(`${ROOT}assets/room-${name}-pictures.bin`, bytes);
-	console.log(`room-${name}-pictures.bin ${(bytes.length / 1024).toFixed(0)} kB`);
 }

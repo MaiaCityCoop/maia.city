@@ -144,11 +144,16 @@ export function armsOf(cut: Sleeves, fine: Fine, sex: Sex = 'man'): Shape {
 		const measured = isMeasured() && (cut === 'none' || cut === 'short');
 		if (measured) {
 			// Bare arm and hand are one skin; it ends under the edge of the shoulder or the sleeve.
-			const hem = cut === 'none' ? undefined : SLEEVES.short[sex].from;
-			measuredArm(s, { kind: sex, right, fine }, hem ? hem + 0.055 : 1.42, hem);
+			const hem = CUTS[cut][sex].from;
+			// From further away nobody looks into it, and the arm would come through its few corners.
+			const in_ = fine === 'closest' ? 0.045 : fine ? 0.02 : 0.004;
+			measuredArm(s, { kind: sex, right, fine }, hem + (cut === 'none' ? in_ * 0.6 : in_), hem);
 		} else hand(s, right, fine, sex === 'woman' ? HAND_OF_WOMAN : 1);
 		if (cut === 'none') {
-			if (measured) continue;
+			if (measured) {
+				s.with(PAINT.top).loft(lined(sleeveRings(sex, sex, right, CUTS.none[sex], fine), fine));
+				continue;
+			}
 			const whole = { top: 0, from: 0.89, ease: 0, hang: 9, folds: 0 };
 			sleeve(s, right, whole, PAINT.skin, fine, sex);
 			continue;

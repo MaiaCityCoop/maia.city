@@ -19,7 +19,7 @@ import { B } from './motion/bones';
 import { PERSON_VERTEX } from './people-glsl';
 import { pictureNumber } from './pictures';
 import { COLOUR, LIGHT, RELIEF, ROUGH, SKIN } from './skin';
-import { DRESSED, GLOVES, type People, type Place, PUFFED, THINNED, WOMANS } from './table';
+import { DRESSED, GLOVES, type People, type Place, PUFFED, THINNED, WOVEN, WOMANS } from './table';
 import type { Look, Wardrobe } from './wardrobe';
 
 /** Metres: bodies one could touch, fine ones, plain ones, all, and those with a shadow of their own. */
@@ -93,7 +93,7 @@ const PAINTED = /* glsl */ `
 	// A sleeve has the pattern of what it is sewn to.
 	if (vPaint > 1.9 && vPaint < 2.9 && (code / ${TRUNK_MARK.trunk}) % 2 == 0)
 		vCode += (more / ${WOMANS}) % 2 * ${TRUNK_MARK.woman} + (more / ${DRESSED}) % 2 * ${TRUNK_MARK.gown}
-			+ (more / ${PUFFED}) % 2 * ${TRUNK_MARK.down};
+			+ (more / ${PUFFED}) % 2 * ${TRUNK_MARK.down} + (more / ${WOVEN}) % 8 * ${TRUNK_MARK.lapel};
 	vLock = lockOf(vPaint, code);
 	int bone = int(b.y) % 32;
 	// The seat of trousers creases with the leg on its side.

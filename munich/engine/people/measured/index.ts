@@ -6,7 +6,7 @@ import type { Shape } from '../models/shape';
 import type { Form, Kind, Shares } from './contract';
 import { beardFrom } from './beard';
 import { beardName, GROWN } from './beard-field';
-import { foldsIn, formOf, type PeopleFile, read } from './file';
+import { foldsIn, formOf, type PeopleFile, read, yokeOf } from './file';
 import { measuredHairOf } from './hair';
 import { OF_CHILDREN, THIN } from './hair-more';
 import { clearOf, thinHairOf } from './hair-old';
@@ -79,5 +79,7 @@ export const measuredLeg = (s: Shape, who: Limb, from: number, to: number): void
 	legInto(s, here(), who, from, to);
 /** The smooth hull, at least 6 mm outside the body, over which cloth is cut. */
 export const form = (kind: Kind, build: Shares = {}): Form => formOf(here(), kind, build);
+/** The sheet that lies over the shoulders. */
+export const yoke = (kind: Kind) => yokeOf(here(), kind);
 /** How clothes fold: the maps of look/folds.ts, by their number there. */
 export const measuredFolds = () => foldsIn(here());

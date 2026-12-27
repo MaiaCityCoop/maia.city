@@ -26,6 +26,8 @@ import { pinakothek } from './pinakothek';
 
 export type Famous = {
 	model: Model;
+	/** A house next door on the same patch, near and far by itself; its name begins like the model's. */
+	beside?: Model;
 	/** Its name is how the model's name begins. */
 	patch: Patch;
 	/** Published heights over the ground, and where the tip is: gates/landmarks.test.ts measures. */

@@ -105,6 +105,18 @@ function roofs(v: View, zoom: number, pull: number, town: Town, sinks: boolean):
 	return over ? y - high.y : Math.min(y - high.y, rises(reach(near.zoom)));
 }
 
+/** What the roofs ask for on the way the zoom takes in the next moments, not only at its end: there
+ * a sinking eye may be down in the street already, behind the house it had to pass over. */
+function roofsAhead(m: Mover, pull: number, town: Town): number {
+	const { view, pace, aim } = m;
+	let most = 0;
+	for (let t = SINKS / 4; t < SINKS + 0.01; t += SINKS / 4) {
+		const zoom = Math.max(view.zoom + pace * t - (HASTE * t * t) / 2, aim, 0);
+		most = Math.max(most, roofs(view, zoom, reach(zoom) * pull, town, true));
+	}
+	return most;
+}
+
 /** What the roofs ask for that lie where the eye is going, whatever draws it there. */
 function onItsWay({ drift: { was, v } }: Mover, y: number, walls?: Walls): number {
 	let most = 0;
@@ -153,9 +165,11 @@ export function footCam(m: Mover, dt: number, town: Town, out: Cam): void {
 	const on = back * (1 - m.pull);
 	const climbs = Math.sqrt(Math.max(back * back + up * up - on * on, 0)) - up;
 	const now = roofs(view, view.zoom, back - on, town, sinks);
-	const then = roofs(view, zoom, far * m.pull, town, sinks);
+	const then = sinks ? roofsAhead(m, m.pull, town) : roofs(view, zoom, far * m.pull, town, sinks);
 	const drawnOn = m.grip?.at || sinks ? onItsWay(m, Math.min(out.y, high.y), walls) : 0;
 	const to = Math.max(now, then, climbs, drawnOn);
+	// A glide that only begins shows nothing yet of where it leads: that may be high at once.
+	if (m.glide <= 0 && to > m.lift) [m.lift, m.rise] = [to, 0];
 	[m.lift, m.rise] = drawn(m.lift, m.rise, to, { w: to > m.lift ? 8 : 6, most, dt });
 	out.x += Math.sin(view.yaw) * (back - on);
 	out.z -= Math.cos(view.yaw) * (back - on);

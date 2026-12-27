@@ -6,11 +6,13 @@
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { NAMES, type MaterialName } from '../../../engine/materials/names';
+import { FILE } from '../recipes';
 import type { Door, View } from './stage';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const [folder, ...sheets] = process.argv.slice(2);
-const pack = `/assets/materials/${process.env.PACK === 'grown' ? 'grown' : 'photos'}.bin`;
+const pack = '/pack.bin';
+const file = process.env.PACK === 'grown' ? `${ROOT}assets/materials/grown.bin` : FILE;
 if (!folder || !sheets.length) throw new Error('say where the pictures go and what to draw');
 
 function ask(sheet: string): [string, Parameters<Door['show']>[0]] {
@@ -41,7 +43,7 @@ const server = Bun.serve({
 		const path = new URL(req.url).pathname;
 		if (path === '/stage.js')
 			return new Response(script, { headers: { 'content-type': 'text/javascript' } });
-		if (path === pack) return new Response(Bun.file(ROOT + path.slice(1)));
+		if (path === pack) return new Response(Bun.file(file));
 		if (path !== '/') return new Response('not here', { status: 404 });
 		const page = '<!doctype html><body><script type="module" src="/stage.js"></script>';
 		return new Response(page, { headers: { 'content-type': 'text/html' } });

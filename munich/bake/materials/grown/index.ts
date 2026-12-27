@@ -1,5 +1,5 @@
-// Bakes the grown surfaces into one file of the same make as photos.bin, so that the city can load
-// either: the same names, sizes and pictures, read by the same worker. Nothing goes in but the rows
+// Bakes the grown surfaces into one file of the same make as that of the photographs they are held
+// to: the same names, sizes and pictures, read by the same worker. Nothing goes in but the rows
 // of numbers in engine/materials/grown/rows.
 //
 //   bun munich/bake/materials/grown/index.ts [name…]   names only: bakes these again, keeps the rest

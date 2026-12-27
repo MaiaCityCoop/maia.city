@@ -73,7 +73,7 @@ describe('a thing the walker has never heard of', () => {
 			to() {},
 			near: (_t, _x, _y, _z, _r, out) => out.splice(0, 1, ride).length || 1
 		};
-		const go = new Trial(townOf(new Space(() => 0, []), [offers]), 1, {
+		const go = new Trial(townOf(new Space(() => 0, [], undefined, []), [offers]), 1, {
 			x: 10.4,
 			y: 0,
 			z: 0,

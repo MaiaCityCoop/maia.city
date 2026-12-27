@@ -8,6 +8,7 @@ import type { Folk } from '../engine/traffic/folk';
 import type { Paths, Spot } from '../engine/traffic/network/paths';
 import { BUSES, CARS, TRAMS } from '../engine/traffic/sim/state';
 import { World } from '../engine/traffic/sim/world';
+import { unfit } from '../engine/traffic/network/around';
 import { GREEN } from '../engine/traffic/network/signals';
 import { Space } from '../engine/move/space';
 import { aspect } from '../engine/people/signals';
@@ -47,6 +48,17 @@ test('a car stops before a crossing somebody is on, and drives over one that is 
 	expect(y.stop).toBe(Infinity);
 });
 
+test('no lane leads over the island where people wait for the tram', () => {
+	const bad = unfit([], () => false, [{ x: 50, z: 0 }]);
+	const lane = (z: number) => bad(Array.from({ length: 101 }, (_, x) => [x, z]));
+	// Eastwards the right hand is south: a post on the left stands between the lane and the track.
+	expect(lane(1.8)).toBe(true);
+	expect(lane(3)).toBe(false);
+	// One at the kerb on the right is passed closely, but never run over.
+	expect(lane(-1.8)).toBe(false);
+	expect(lane(-0.8)).toBe(true);
+});
+
 test('nobody drives onto a crossing they cannot leave because of a queue', () => {
 	const y = new Yield(crossing(6, 8, 12, 15), straight);
 	y.begin(0, CAR_BRAKES, 3, 10, 4.5, 0).behind(9, 0);
@@ -74,7 +86,7 @@ test('a tram and a bus brake for the walker on their way, but not for one at the
 });
 
 test('whoever stands before a moving bumper is put aside and never run through', () => {
-	const space = new Space(() => 0, []);
+	const space = new Space(() => 0, [], undefined, []);
 	const car = { x: 0, y: 0, z: 0, fx: 0, fz: 1, half: 2.2, wide: 0.9, tall: 1.5, drives: true };
 	space.boxes[0] = car;
 	for (const x of [0, 0.3, -0.7]) {

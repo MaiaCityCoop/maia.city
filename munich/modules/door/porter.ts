@@ -29,7 +29,7 @@ const NAMES = new Map<number, Op>(Object.entries(OPS).map(([name, n]) => [n, nam
 const LONG: Record<Op, number> = {
 	...{ shape: 2, mesh: 5, thing: 3, move: 8, gone: 1, person: 5, stand: 5, act: 3, leave: 1 },
 	...{ hold: 9, sound: 6, score: 2, say: 1, offer: 1, bind: 4, free: 1, look: 8, unlook: 1 },
-	...{ out: 1, line: 1 }
+	...{ out: 1, line: 1, gift: 1, solid: 4 }
 };
 const LISTS = new Set<Op>(['shape', 'mesh', 'say', 'offer', 'line']);
 
@@ -67,7 +67,9 @@ export class Porter {
 
 	constructor(
 		private readonly kind: Kind,
-		private readonly size: readonly [wide: number, high: number, deep: number]
+		private readonly size: readonly [wide: number, high: number, deep: number],
+		private readonly around = 0,
+		private readonly below = 0
 	) {}
 
 	/** What may pass of an answer, and how many requests did not. */
@@ -116,10 +118,11 @@ export class Porter {
 
 	private inside(x: number, y: number, z: number, edge = 0): boolean {
 		const [wide, high, deep] = this.size;
+		const far = edge + Math.min(this.around, MOST.around);
 		return (
-			Math.abs(x) <= wide / 2 + edge &&
-			Math.abs(z) <= deep / 2 + edge &&
-			within(y, -0.5 - edge, high + edge)
+			Math.abs(x) <= wide / 2 + far &&
+			Math.abs(z) <= deep / 2 + far &&
+			within(y, -0.5 - edge - Math.min(this.below, MOST.below), high + edge)
 		);
 	}
 
@@ -267,6 +270,14 @@ export class Porter {
 	}
 	out(): string {
 		return '';
+	}
+	gift(): string {
+		return '';
+	}
+	solid(row: Row): string {
+		const [who, id, r, tall] = row as unknown as number[];
+		if (!whole(who!, 2) || !(who ? this.people : this.things).has(id!)) return 'no such thing';
+		return within(r!, 0, 3) && within(tall!, 0, 9) ? '' : 'its size';
 	}
 }
 const RULES = Porter.prototype as unknown as Record<Op, (this: Porter, row: Row) => string>;

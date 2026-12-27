@@ -22,7 +22,7 @@ const SHORT: Cut = {
 /** Or long: it falls out of the hat on to shoulders and back. */
 const LONG: Cut = {
 	...{ flow: 'parted', part: 0, top: 0.4, side: 0.4, nape: 0.4, to: 1.43, high: 0.008 },
-	...{ beside: 0.013, wild: 0.15, curl: 0.002, wave: 0.15, tufts: 126, wide: 0.0145, steps: 7 }
+	...{ beside: 0.013, wild: 0.15, curl: 0.002, wave: 0.15, tufts: 118, wide: 0.015, steps: 5 }
 };
 export type Under = 'short' | 'long';
 
@@ -35,13 +35,13 @@ function edgeAt(skull: Skull, round: number, from: number): number {
 
 /** Behind the tufts a closed curtain, so that nobody looks through at the coat's collar. */
 function curtain(s: Shape, skull: Skull, rim: (round: number) => number, fine: Fine): void {
-	const [many, steps] = fine === 'closest' ? [22, 6] : [12, 4];
+	const [many, steps] = fine === 'closest' ? [22, 6] : fine ? [12, 4] : [9, 2];
 	const mark = (STRAND.own + STRAND.under + STRAND.width + STRAND.id) / MARKS;
 	const plain: Cut = { ...LONG, wild: 0, curl: 0, to: 1.5 };
 	const grid = Array.from({ length: many + 1 }, (_, i) => {
 		const round = mix(1.12, Math.PI * 2 - 1.12, i / many);
 		const way = toward(round, rim(round > Math.PI ? round - Math.PI * 2 : round) + 0.05);
-		const side = Math.min(i, many - i) * 0.6;
+		const side = Math.min(i, many - i) * (fine ? 0.6 : 1);
 		return path(plain, skull, { way, id: 0, depth: 0.35, wide: 0, inside: 0.02 }, steps).map(
 			({ p, n }, k) => {
 				const out = unit(plus(n, unit([p[0], 0, p[2]]), 0.5));
@@ -71,6 +71,8 @@ export function hairUnder(
 	const many = Math.round(cut.tufts * (fine === 'closest' ? 1 : 0.3));
 	const wider = fine === 'closest' ? 1 : 1.95;
 	if (kind === 'long') curtain(s, skull, rim, fine);
+	// From far off the curtain and the painted scalp are hair enough.
+	if (!fine) return;
 	for (let i = 0; i < many; i++) {
 		const r = (salt: number) => chance(i + 2300, salt);
 		// From temple to temple round the back.

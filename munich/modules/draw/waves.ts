@@ -7,6 +7,8 @@ type Recipe = {
 	tones?: [number, number, number][];
 	noise?: [number, number, number];
 	again?: number[];
+	/** A voice that calls: its pitch in hertz, how loud, seconds. */
+	says?: [number, number, number];
 };
 const RECIPES: Record<SoundName, Recipe> = {
 	tick: {
@@ -81,13 +83,51 @@ const RECIPES: Record<SoundName, Recipe> = {
 	},
 	click: { tones: [[2600, 0.4, 0.005]], noise: [4200, 0.4, 0.004] },
 	splash: { noise: [1300, 0.5, 0.25] },
-	swish: { noise: [1900, 0.22, 0.09] }
+	swish: { noise: [1900, 0.22, 0.09] },
+	shout: { says: [392, 0.62, 0.95] }
 };
 const LONG = 1.6;
 
+/** Throat and mouth: what a hoarse young voice lets through while "hey" turns into "o". */
+const MOUTH = [
+	[540, 620, 90],
+	[1900, 960, 130],
+	[2700, 2500, 200]
+] as const;
+/** Two calls, the second one longer and falling, as somebody shouts from a roof. */
+function called([hertz, loud, long]: readonly [number, number, number], rate: number) {
+	const out = new Float32Array(Math.ceil(long * rate));
+	const ring = MOUTH.map((): [number, number] => [0, 0]);
+	let [turn, seed] = [0, 11];
+	for (let i = 0; i < out.length; i++) {
+		const t = i / rate;
+		const second = t > 0.34;
+		const u = second ? (t - 0.34) / (long - 0.34) : t / 0.26;
+		const open = u > 1 ? 0 : Math.min(u * 9, 1) * Math.min((1 - u) * 4, 1);
+		const high = hertz * (second ? 1.12 - 0.3 * u * u : 0.94 + 0.12 * u);
+		turn = (turn + (high * (1 + 0.012 * Math.sin(t * 38))) / rate) % 1;
+		seed = (seed * 16807) % 2147483647;
+		const breath = (seed / 1073741824 - 1) * 0.16;
+		const voice = (turn < 0.36 ? Math.sin((turn / 0.36) * Math.PI) ** 2 : 0) - 0.18 + breath;
+		const o = Math.min(second ? 0.35 + u * 1.3 : u * 0.5, 1);
+		let sum = 0;
+		MOUTH.forEach(([a, b, wide], k) => {
+			const w = (2 * Math.PI * (a + (b - a) * o)) / rate;
+			const r = Math.exp((-Math.PI * wide) / rate);
+			const [one, two] = ring[k]!;
+			const now = voice * open * (1 - r) + 2 * r * Math.cos(w) * one - r * r * two;
+			ring[k] = [now, one];
+			sum += now * [1, 0.7, 0.35][k]!;
+		});
+		out[i] = Math.tanh(sum * 2.4) * loud;
+	}
+	return out;
+}
+
 /** One sound as a wave, one metre away. */
 export function waveOf(name: SoundName, rate: number): Float32Array<ArrayBuffer> {
-	const { tones = [], noise, again = [] } = RECIPES[name];
+	const { tones = [], noise, again = [], says } = RECIPES[name];
+	if (says) return called(says, rate);
 	const longest = Math.max(...tones.map(([, , t]) => t), noise?.[2] ?? 0) * 5;
 	const one = new Float32Array(Math.ceil(Math.min(longest, LONG) * rate));
 	let [low, band, seed] = [0, 0, 7];

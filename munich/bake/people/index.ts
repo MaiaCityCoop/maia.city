@@ -19,28 +19,21 @@ import {
 	SKINS
 } from '../../engine/people/measured/contract';
 import type { Meta } from '../../engine/people/measured/file';
-import { bareAt, headFields, HEM_CHILD, limbFields, quadsOf, rim } from './cut';
+import { bareAt, headFields, HEM_CHILD, limbFields, quadsOf } from './cut';
 import { FOLD_GRID, foldBytes } from './folds';
 import { hull, type HullName, HULLS } from './forms';
+import { netsOf } from './nets';
 import { BODIES, FACES, macro, type Mix, WHO } from './recipes';
 import { normals, openness, triangles } from './shade';
 import { ballOf, openSource, PARTS, POINTS, type Source } from './source';
 import { EYE } from '../../engine/people/models/grow/face';
 import { DEEP, type Frame, stand } from './stand';
-import { thinned } from './thin';
 import { WHEEL } from './wheel';
 import { yoke, YOKE } from './yoke';
 
 const OUT = new URL('../../assets/people.bin', import.meta.url).pathname;
 /** Points lie on a grid of a sixteenth of a millimetre. */
 const UNIT = 16000;
-/** Triangles of half a head, of an arm with its hand, of a leg with its foot, at every grade. */
-export const COUNTS: Record<SkinName, readonly number[]> = {
-	head: [1560, 370, 92],
-	arm: [860, 180, 34],
-	leg: [900, 200, 36]
-};
-
 const mixed = (s: Source, from: Float64Array, mix: Mix): Float64Array => {
 	const out = from.slice();
 	for (const [path, much] of mix) {
@@ -125,36 +118,12 @@ function skin(
 		shade
 	};
 	const fields = name === 'head' ? headFields(s, about) : limbFields(s, name, about);
-	const eye = ballOf(s, mean).at;
-	const edge = rim(tris);
-	const shapes = (['man', 'woman', 'man-old', 'boy-6'] as const).map((kind) => all[kind].out);
-	const [closest, fine, coarse] = COUNTS[name];
-	const nets = thinned(
-		{
-			...{ shapes, triangles: tris },
-			loop: (i) =>
-				name !== 'head' ? 0 : fields.lash(i) ? 2 : s.mirror[i] === i ? 1 : edge.has(i) ? 3 : 0,
-			matters(i) {
-				// Finger tips stay round; the forearm needs few.
-				if (name === 'arm') return fields.tip(i) > 0 ? 9 : mean[i * 3 + 1]! < 0.87 ? 4 : 1;
-				if (name !== 'head') return 1;
-				const eyes = Math.hypot(...eye.map((c, k) => mean[i * 3 + k]! - c)) < 0.024 ? 9 : 1;
-				return eyes * (1 + 5 * fields.lip(i)) * (fields.scalp(i) > 0.62 ? 0.12 : 1);
-			}
-		},
-		[closest!, fine!]
-	);
-	// From ten metres on eyes and lips are only paint, and what counts is the outline of a head.
-	nets.push(
-		...thinned(
-			{
-				...{ shapes, triangles: nets[1]! },
-				loop: (i) => (name === 'head' && s.mirror[i] === i ? 1 : 0),
-				matters: (i) => (name === 'head' && fields.scalp(i) > 0.7 ? 0.3 : 1)
-			},
-			[coarse!]
-		)
-	);
+	const nets = netsOf(name, s, { mean, fields, triangles: tris }, [
+		all.man.out,
+		all.woman.out,
+		all['man-old'].out,
+		all['boy-6'].out
+	]);
 	// The coarse net first, so that each grade reads only the points it needs.
 	const ids = [...nets].reverse().reduce<number[]>((list, net) => {
 		const known = new Set(list);

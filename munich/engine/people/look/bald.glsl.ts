@@ -37,7 +37,7 @@ vec3 clipped(vec3 c, vec3 r, vec3 hair, float inside, float much, bool man, floa
 	return mix(c, hair * (0.8 + 0.4 * dots) + 0.003, full);
 }
 /** Grey is a mixture: dark locks and white ones, whitest over the ears. */
-vec3 greyed(vec3 hair, vec3 r) {
+vec3 pepper(vec3 hair, vec3 r) {
 	float light = dot(hair, vec3(0.3333)), most = max(max(hair.r, hair.g), hair.b);
 	float grey = smoothstep(0.42, 0.2, (most - min(min(hair.r, hair.g), hair.b)) / max(most, 1e-4)) * smoothstep(0.05, 0.09, light);
 	if (grey <= 0.0) return hair;
@@ -54,6 +54,7 @@ vec3 scalpPaint(vec3 c, vec3 r, vec3 hair, float scalp, bool man, float px) {
 	// Thin hair shows the skin between; over the wreath no sideburn goes on.
 	// Between hairs it is dark, as light hardly comes back out.
 	c = mix(c, min(c, c * clamp(hair * 3.0 + 0.12, 0.0, 1.0)), smoothstep(0.003, 0.016, inside));
+	hair *= 1.0 + 0.4 * smoothstep(0.08, 0.35, hair.g);
 	vec3 at = kind == 1 ? vec3(r.x * mix(1.0, 0.5, smoothstep(1.685, 1.7, r.y)), r.yz) : r;
 	return mix(c, rooted(c, at, hair, inside / ${n(BARE.field)} + 0.5, man, px), kind == 1 ? 0.95 : mix(0.95, 0.75, smoothstep(1.71, 1.75, r.y)));
 }

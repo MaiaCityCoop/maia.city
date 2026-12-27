@@ -4,7 +4,7 @@ import type { MakeName } from '../makes';
 import { Space } from '../space';
 import { newWish } from '../wish';
 
-const flat = new Space(() => 0, []);
+const flat = new Space(() => 0, [], undefined, []);
 
 /** Metres from a speed to standing with the whole weight on the brake. */
 export function stop(make: MakeName, kmh: number, sky: Parameters<typeof drive>[4]): number {

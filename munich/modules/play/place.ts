@@ -25,6 +25,13 @@ export const floorOf = ({ at, up = 0 }: Place, height: HeightAt): number =>
 export const within = ({ size: [w, , d] }: Place, { x, z }: Flat, edge = 0): boolean =>
 	Math.abs(x) <= w / 2 + edge && Math.abs(z) <= d / 2 + edge;
 
+/** Whether a point still belongs to a place and to the land around it. */
+export const reaches = (place: Place, here: Flat, edge = 0): boolean =>
+	within(place, here, edge + (place.around ?? 0));
+/** Whether feet at `y` metres over its floor may be meant by it: up to a storey over it, and down
+ * into the street under it if that belongs to it. */
+export const beside = ({ below = 0 }: Place, y: number): boolean => y < 6 && y > -6 - below;
+
 /** Everything solid of a game, for engine/solid/register.ts. */
 export function bodiesOf(list: readonly Manifest[], height: HeightAt): Body[] {
 	return list.flatMap(({ place, stands = [] }) =>
@@ -102,6 +109,40 @@ export async function groundOf(
 	const m = new Float64Array(START + nx * nz * 2);
 	m.set([ABI, seed, steps, wide, high, deep, nx, nz]);
 	const base = floorOf(place, height);
+	await looks(m, START, [wide, deep, nx, nz], place, (x, z, here) => {
+		const y = place.floor ? base : height(x, z);
+		const edge = Math.max(wide / nx, deep / nz) / 2;
+		return [y - base, Math.max(blocked(manifest, here, edge), solid(x, y, z))];
+	});
+	const { around = 0, below = 0 } = place;
+	if (!around) return m;
+	// The land around it, in larger cells: how it lies, and where a house or a trunk stands.
+	const [far, down] = [wide + around * 2, deep + around * 2];
+	const [mx, mz] = [far, down].map((long) => Math.min(Math.ceil(long / COARSE), CELLS)) as [
+		number,
+		number
+	];
+	const land = new Float64Array(m.length + 4 + mx * mz * 2);
+	land.set(m);
+	land.set([around, below, mx, mz], m.length);
+	await looks(land, m.length + 4, [far, down, mx, mz], place, (x, z) => {
+		const y = height(x, z);
+		return [y - base, solid(x, y, z)];
+	});
+	return land;
+}
+/** Metres of a cell of the land around a place. */
+const COARSE = 1.5;
+
+type Seen = (x: number, z: number, here: Flat) => readonly [floor: number, tall: number];
+/** Looks at every cell of a grid around the middle of a place, a few rows in every picture. */
+async function looks(
+	m: Float64Array,
+	first: number,
+	[wide, deep, nx, nz]: readonly [number, number, number, number],
+	place: Place,
+	at: Seen
+): Promise<void> {
 	let until = performance.now() + SHARE;
 	for (let k = 0; k < nz; k++) {
 		if (performance.now() > until) {
@@ -111,15 +152,10 @@ export async function groundOf(
 		for (let i = 0; i < nx; i++) {
 			const here = { x: ((i + 0.5) / nx - 0.5) * wide, z: ((k + 0.5) / nz - 0.5) * deep };
 			const { x, z } = toCity(place, here.x, here.z);
-			const y = place.floor ? base : height(x, z);
-			const tall = Math.max(
-				blocked(manifest, here, Math.max(wide / nx, deep / nz) / 2),
-				solid(x, y, z)
-			);
+			const [floor, tall] = at(x, z, here);
 			// To the millimetre, so that two computers tell a module the same.
-			m[START + k * nx + i] = Math.round((y - base) * 1000) / 1000;
-			m[START + nx * nz + k * nx + i] = Math.round(tall * 1000) / 1000;
+			m[first + k * nx + i] = Math.round(floor * 1000) / 1000;
+			m[first + (nz + k) * nx + i] = Math.round(tall * 1000) / 1000;
 		}
 	}
-	return m;
 }

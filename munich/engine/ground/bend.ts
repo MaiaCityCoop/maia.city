@@ -2,6 +2,7 @@
 // level town and wrong on the high bank of the Isar: a triangle from its foot to its top is a
 // plank, metres over the land or under it. Here such triangles are divided until they lie on it.
 // An edge is divided for what is under that edge alone, so both its triangles agree about it.
+import type { Box } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 
 /** Metres a plank may leave the land by, and the length below which it is never divided. */
@@ -9,7 +10,20 @@ const [OFF, LEAST] = [0.16, 5];
 /** Edges made here are allowed a little more, or a flat side would be cut into ever finer slivers;
  * and square metres below which a triangle stays whole whatever lies under it. */
 const [MADE, SMALL] = [1.6, 2];
+/** Places on which another part lays something as thin as a hand, and how far the ground may leave the
+ * land there: the gravel of the beer garden at the Chinese Tower lies seven centimetres high. */
+const THIN: Box = { minX: 1208, minZ: -1782, maxX: 1332, maxZ: -1626 };
+const UNDER = 0.03;
 export type Corner = { x: number; z: number; lift: number };
+
+/** What an edge may leave the land by; asked of the edge alone, or its two triangles would part. */
+const most = (a: Corner, b: Corner): number =>
+	Math.max(a.x, b.x) > THIN.minX &&
+	Math.min(a.x, b.x) < THIN.maxX &&
+	Math.max(a.z, b.z) > THIN.minZ &&
+	Math.min(a.z, b.z) < THIN.maxZ
+		? UNDER
+		: OFF;
 
 /** Whether the land under a straight edge is more than `off` metres away from it. */
 function leaves(a: Corner, b: Corner, height: HeightAt, off: number): boolean {
@@ -51,8 +65,8 @@ class Edges {
 		const k = this.key(a, b);
 		let is = this.known.get(k);
 		if (is === undefined) {
-			const off = this.made.has(k) ? OFF * MADE : OFF;
-			is = leaves(this.corners[a]!, this.corners[b]!, this.height, off);
+			const [p, q] = [this.corners[a]!, this.corners[b]!];
+			is = leaves(p, q, this.height, most(p, q) * (this.made.has(k) ? MADE : 1));
 			this.known.set(k, is);
 		}
 		return is;

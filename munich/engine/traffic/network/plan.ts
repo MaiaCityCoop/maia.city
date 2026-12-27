@@ -5,7 +5,7 @@ import type { Baked } from '../../parts';
 import { buildGraph } from './graph';
 import { buildNet, BIKE, CAR, KMH, type Lane, type Net, quietNet } from './lanes';
 import { sink, unfit } from './around';
-import { readLines } from '../../lines';
+import { readLines, readStands } from '../../lines';
 import { type BusLine, busesOf, busRoads, busReach, gatesFor, haltsOn } from './buses';
 import { type Contact, contactsOf, joinZones, nearOf, walk } from './contacts';
 import { lampsOf } from './lamps';
@@ -191,8 +191,9 @@ export function buildPlan(
 	const roads = busRoads(baked, streets);
 	const graph = buildGraph(streets, readProps(baked, 'signal'));
 	const { routes, runs, signs } = buildRoutes(streets, baked.lines ? readLines(baked.lines) : []);
-	const net = buildNet(graph, unfit(routes, blocked));
-	const quiet = quietNet(buildGraph(streets, [], inGiesing), unfit(routes, blocked));
+	const fits = unfit(routes, blocked, baked.lines ? readStands(baked.lines) : []);
+	const net = buildNet(graph, fits);
+	const quiet = quietNet(buildGraph(streets, [], inGiesing), fits);
 	const buses = busesOf(roads, net, blocked);
 	const paths = new Paths(
 		[

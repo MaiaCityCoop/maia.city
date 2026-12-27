@@ -9,8 +9,7 @@ import type { Ground } from '../part';
 import type { Kit } from '../parts';
 import type { Thing, ThingKind } from '../people/catalog';
 import { townOf } from '../people/plan/kept';
-import { KNEE, SIZE, trunkOf, YARD_TRUNK } from '../people/plan/sizes';
-import { readPlots } from '../plants/beds';
+import { SIZE, trunkOf, YARD_TRUNK } from '../people/plan/sizes';
 import { stemsIn } from '../yards/court/trees';
 import { type Body, box, post } from '../body';
 
@@ -91,15 +90,3 @@ export const stops = ({ baked, height }: Ground): Body[] =>
 	(baked?.lines ? uprights(readStands(baked.lines)) : []).map(({ x, z, r, tall }) =>
 		post('stop', x, height(x, z), z, r, tall)
 	);
-
-/** The hedges of the parks and gardens, each with the outline and the height it is drawn with. */
-export function hedges({ baked, height }: Ground): Body[] {
-	if (!baked?.props?.arrays.plots) return [];
-	return readPlots(baked.props.arrays).flatMap(({ kind, tall, rings }): Body[] => {
-		if (kind !== 'hedge' || tall < KNEE) return [];
-		const ground = rings[0]!.map(([x, z]) => height(x, z));
-		return [
-			{ what: 'hedge', rings, low: Math.min(...ground) - 0.5, high: Math.max(...ground) + tall }
-		];
-	});
-}

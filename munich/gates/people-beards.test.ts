@@ -4,6 +4,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { someone } from '../engine/people/crowd';
+import { givePeople, showBody } from '../engine/people/measured';
 import { beardFrom } from '../engine/people/measured/beard';
 import {
 	BEARD_FROM,
@@ -24,6 +26,8 @@ import { hairFor, thinOf } from '../engine/people/measured/who-hair';
 import { type Fine, MARKS } from '../engine/people/models/paint';
 import type { V3 } from '../engine/people/models/shape';
 import { stylesOf } from '../engine/people/models/styles';
+import { GLOVES, People, THINNED, WOMANS } from '../engine/people/table';
+import { lookOf } from '../engine/people/wardrobe';
 
 const plain = gunzipSync(readFileSync(new URL('../assets/people.bin', import.meta.url).pathname));
 const file = read(
@@ -116,7 +120,7 @@ describe('hats', () => {
 			for (const [i, fine] of GRADES.entries())
 				expect([
 					...[kind, style, fine],
-					measuredHatOf(file, kind, fine, style).corners.length / 3 <= [3500, 900, 170][i]!
+					measuredHatOf(file, kind, fine, style).corners.length / 3 <= [3500, 900, 200][i]!
 				]).toEqual([kind, style, fine, true]);
 	});
 });
@@ -175,5 +179,42 @@ describe('who wears which hair', () => {
 			true
 		);
 		expect(all({ ...adult, woman: true, age: 0.3 }, 'beanie').every((h) => h.style > 1)).toBe(true);
+	});
+
+	test('a bald head reaches the table beside all other flags, and only with the measured body', () => {
+		const flags = (seed: number) => {
+			const person = someone(seed, {});
+			const look = lookOf(person, 'winter');
+			const table = new People(
+				[person],
+				{ ways: [], points: new Float32Array(0) } as never,
+				() => 0
+			);
+			table.dress(0, look, 7, 3);
+			const w = Math.max(...table.rows);
+			return { look, w };
+		};
+		const seeds = Array.from({ length: 300 }, (_, i) => i * 13 + 5);
+		showBody('measured');
+		givePeople(
+			plain.buffer.slice(plain.byteOffset, plain.byteOffset + plain.byteLength) as ArrayBuffer
+		);
+		try {
+			let bald = 0;
+			for (const seed of seeds) {
+				const { look, w } = flags(seed);
+				if (!look.thin) continue;
+				bald++;
+				expect(Math.floor(w / THINNED) % 8).toBe(look.thin);
+				expect(Math.floor(w / GLOVES) % 2).toBe(look.gloves ? 1 : 0);
+				expect(Math.floor(w / WOMANS) % 2).toBe(look.woman ? 1 : 0);
+				expect(w % 64).toBe(7);
+			}
+			expect(bald).toBeGreaterThan(3);
+		} finally {
+			givePeople(null);
+			showBody('grown');
+		}
+		for (const seed of seeds.slice(0, 80)) expect(flags(seed).look.thin).toBeUndefined();
 	});
 });

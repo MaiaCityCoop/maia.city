@@ -29,14 +29,14 @@ export function left(thin: Thin, field: number, [x, y, z]: V3): number {
 export function thinHairOf(file: PeopleFile, thin: Thin, fine: Fine): Shape {
 	const s = new Shape().with(PAINT.hair, HEAD);
 	const skull = skullOf(file);
-	if (!thin.tufts) return s;
+	// From far off the painted scalp is hair enough.
+	if (!thin.tufts || !fine) return s;
 	const cut: Cut = {
 		...{ flow: 'back', top: thin.top, side: thin.side, nape: Math.min(thin.side, 0.012) },
-		...{ high: 0.013, beside: 0.0065, rise: 0.45 },
+		...{ high: 0.0095, beside: 0.006, rise: 0.25 },
 		...{ wild: 0.35, tufts: thin.tufts, wide: 0.0085, steps: 4 }
 	};
-	const [share, steps] =
-		fine === 'closest' ? [1, cut.steps] : fine ? [0.42, Math.min(cut.steps, 2)] : [0.1, 1];
+	const [share, steps] = fine === 'closest' ? [1, cut.steps] : [0.42, 2];
 	const many = Math.round((thin.tufts * share) / 0.43);
 	for (let i = 0; i < many; i++) {
 		// Evenly strewn, as in hair.ts.

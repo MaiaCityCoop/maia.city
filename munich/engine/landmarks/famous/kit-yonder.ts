@@ -65,7 +65,7 @@ function light(c: Clay, o: Opening, g: Glazing, rim?: Rim): void {
 		lit,
 		ring.map(() => 0.8)
 	);
-	const n = rim ? (g.lights ?? 1) : 1;
+	const n = rim && o.w > 1.6 ? (g.lights ?? 1) : 1;
 	const bar = Math.max(o.w * 0.035, 0.07);
 	for (let k = 1; k < n; k++) {
 		const x = o.x + (k / n - 0.5) * o.w;
@@ -121,6 +121,10 @@ export function roseFar(c: Clay, [x, y]: V2, r: number, stone: Skin, petals = 8)
 		flat(c, [at(b - 0.1, 0.84), at(b, 0.76), at(b + 0.1, 0.84), at(b, 0.93)], STEP * 2, dark);
 	}
 }
+
+/** A narrow dark arch beside a window. */
+export const slitFar = (c: Clay, { x, y, w, h }: Opening, dark: Skin): void =>
+	flat(c, quad(x - w / 2, y, x + w / 2, y + h), STEP, dark);
 
 /** The dark eye in a gable. */
 export const eyeFar = (c: Clay, x: number, y: number, r: number, dark: Skin): void =>

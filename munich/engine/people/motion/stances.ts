@@ -89,10 +89,13 @@ function sit(phase: number): Pose {
 		thighR: [HIP[0], -0.1, 0],
 		shinR: [-1.42, 0, 0],
 		footR: [-0.1, 0, 0],
-		upperL: [0.42, 0, -0.1],
-		foreL: [0.95, -0.3, 0.1],
-		upperR: [0.42, 0, 0.1],
-		foreR: [0.95 + 0.1 * Math.max(wave(phase, 2), 0), 0.3, -0.1]
+		// Hands lie on the thighs.
+		upperL: [0.34, 0, -0.09],
+		foreL: [0.86, -0.3, 0.1],
+		handL: [-0.12, 0, 0],
+		upperR: [0.3, 0, 0.07],
+		foreR: [0.9 + 0.03 * Math.max(wave(phase, 2), 0), 0.38, -0.1],
+		handR: [-0.12, 0, 0]
 	};
 }
 
@@ -105,6 +108,8 @@ function dine(phase: number): Pose {
 		chest: [-0.14 + 0.08 * lift, 0.08 * wave(phase, 1, 0.4), 0],
 		upperL: [0.62, 0, -0.18],
 		foreL: [1.0, -0.5, 0.1],
+		handL: [0, 0, 0],
+		handR: [0, 0, 0],
 		upperR: [0.62 + 0.25 * lift, 0, 0.18 + 0.1 * lift],
 		foreR: [1.0 + 1.0 * lift, 0.5 - 0.1 * lift, -0.1]
 	};
@@ -118,7 +123,9 @@ function rest(phase: number): Pose {
 		chest: [0.08 + 0.015 * wave(phase, 2), 0, 0],
 		thighR: [1.62, 0.16, 0.1],
 		shinR: [-1.1, 0, 0.1],
-		footR: [-0.35, 0, 0]
+		footR: [-0.35, 0, 0],
+		foreL: [0.68, -0.3, 0.1],
+		foreR: [0.92, 0.42, -0.1]
 	};
 }
 

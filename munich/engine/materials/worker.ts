@@ -1,4 +1,4 @@
-// Unpacks and squeezes the photographs beside the main thread. The worker is written from the text
+// Unpacks and squeezes the grown surfaces beside the main thread. The worker is written from the text
 // of the functions, because the city also ships as one single script that has no second file to
 // load one from. Where no worker may run, the same work is done here, in small bites.
 import { eac, etc } from './etc';

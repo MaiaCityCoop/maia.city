@@ -7,6 +7,7 @@ import type { Library } from './library';
 import type { Cut, Fit, Legwear, Sleeves, Worn } from './models/body';
 import type { Hair } from './models/head';
 import { beardPiece, fairer, hairFor, isMeasured } from './measured';
+import { type Dressed, dressed } from './measured/who-wears';
 import { SHORT_OF } from './models/styles';
 import { hold } from './motion/clips';
 import { MODELS, type Model } from './pieces';
@@ -80,7 +81,8 @@ function ownPiece(look: Look, name: string): string {
 	if (name === 'head') return `head-${look.face ?? 0}`;
 	if (name.startsWith('hair-')) return `${name}-${look.style ?? 0}`;
 	const strapped = name === 'backpack' || name === 'satchel';
-	const cut = name === 'shirt' ? look.worn : name === 'trousers' ? look.fit : '';
+	const over = name === 'jacket' || name === 'coat' ? look.over : '';
+	const cut = name === 'shirt' ? look.worn : name === 'trousers' ? look.fit : over;
 	return (
 		name + (cut ? `-${cut}` : '') + (strapped ? under(look.pieces) : '') + (look.woman ? '-w' : '')
 	);
@@ -110,6 +112,8 @@ export type Look = {
 	/** A collar or a shirt in the trousers; trousers cut close or wide. */
 	worn?: Worn;
 	fit?: Fit;
+	/** Only on the measured body: a jacket with lapels, or one or a coat with a hood. */
+	over?: Worn;
 	/** Said only in winter: whether they wear gloves. */
 	gloves?: boolean;
 	/** Thin, gone or clipped hair, by the numbers of measured/hair-more.ts; 0 or nothing: none of it. */
@@ -296,9 +300,12 @@ export function lookOf(p: Person, season: Season): Look {
 	const skin = dye.skinOf(p.seed, 47, season === 'summer' ? 0.6 * r(67) : 0);
 	const dark = (dye.skinOf(p.seed, 47) >> 8) % 256 < 126;
 	const short = SHORT_OF[child ? 'child' : woman ? 'woman' : old ? 'oldMan' : 'man'];
+	const cuts: Partial<Dressed> = isMeasured()
+		? dressed(clothes, { woman, child, old }, r(41), r(42))
+		: cutsOf(clothes, woman, child, r);
 	const tops =
 		season === 'summer' && clothes.cut === 'shirt' ? dye.SUMMER_TOPS : HEAVY[clothes.cut];
-	const top = dye.dyed(tops, p.seed, 48);
+	const top = dye.dyed(cuts.dyes ?? tops, p.seed, 48);
 	const hue = dye.hairColour(p.seed, 43, old || (!child && r(2) > 0.72 && r(27) < 0.4), dark);
 	const own = isMeasured()
 		? hairFor(clothes.hair, { woman, child, age: r(2), dark }, r(26), r(29))
@@ -321,7 +328,7 @@ export function lookOf(p: Person, season: Season): Look {
 			dye.dyed(dye.BAGS, p.seed, 58),
 			dye.dyed(dye.EXTRAS, p.seed, 59)
 		],
-		...cutsOf(clothes, woman, child, r),
+		...{ worn: cuts.worn, fit: cuts.fit, over: cuts.over },
 		pieces: [clothes.cut, clothes.legs, clothes.arms, 'head', `hair-${own.hair}`],
 		umbrella: child || p.seated ? 9 : 0.08 + r(20) * (p.kind === 'adult' ? 0.75 : 1.4),
 		right: -1,
@@ -338,16 +345,16 @@ export function lookOf(p: Person, season: Season): Look {
 	else if (!child && sees > (old ? 0.45 : 0.83)) look.pieces.push('glasses');
 	if (p.kind === 'pram' || p.kind === 'wheelchair') look.pieces.push(p.kind);
 	belongings(p, r, look);
-	look.picture = pictureOf(p, clothes, woman, child);
+	look.picture = pictureOf(p, clothes, own.hair, child);
 	return look;
 }
 
 /** Hair to the shoulders or short, trousers or bare legs: what one still sees of somebody at 50 m. */
-function pictureOf(p: Person, style: Style, woman: boolean, child: boolean): string {
+function pictureOf(p: Person, style: Style, hair: Hair, child: boolean): string {
 	if (p.kind !== 'adult' && p.kind !== 'child') return p.kind;
 	const gown = style.cut === 'dress' || style.cut === 'midi';
 	const light = style.cut === 'shirt' || gown;
-	const long = woman && style.hair !== 'bun';
+	const long = hair === 'long' || hair === 'fringe';
 	if (p.seated) return light ? 'sitLight' : 'sitWarm';
 	if (!p.loop) return light ? (long ? 'talkLight' : 'talkLightMan') : 'talkWarm';
 	if (gown) return 'dress';

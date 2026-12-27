@@ -1,5 +1,5 @@
 // The crowds that gates/solid/moving.ts leaves out: whoever sits or is a dog in the streets, those
-// who live in the yards, the people of the lake and of both sides of the northern Isar walk. Each
+// who live in the yards, the people of the lake and of both Isar walks, north and south. Each
 // is asked for by the very functions its part is drawn from, so nobody is counted who is not there.
 import { BENCHES, groundAt, toBank } from '../../engine/lake/place';
 import { guests as shoreGuests, LANES as SHORE_LANES } from '../../engine/lake/life/folk/cast';
@@ -21,6 +21,7 @@ import { BEHIND } from '../../engine/yards/life/errands';
 import { once } from '../standing/town';
 import { around, nameOf } from './fixed';
 import type { Fault } from './lists';
+import { south } from './south';
 import { hits, meet, type Turned } from './shape';
 import { baked, height, town, walls } from './town';
 
@@ -88,7 +89,7 @@ const streets = (): Crowd => {
 	return { name: 'the streets', people, ways, on: height };
 };
 
-export const CROWDS = once(() => [streets(), yards(), lake(), north()]);
+export const CROWDS = once(() => [streets(), yards(), lake(), north(), south()]);
 
 /** Everybody of a crowd who is out, as bodies; in the streets only those nobody else looks at. */
 function out(crowd: Crowd, table: People, hour: number, time: number): Body[] {

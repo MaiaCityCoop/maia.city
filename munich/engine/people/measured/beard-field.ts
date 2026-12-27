@@ -1,5 +1,6 @@
 // Where beards grow on a measured head, and which kind a man wears. The paint of the skin
 // (look/beard.glsl.ts) and the tufts over it (beard.ts) follow the same lines, so both live here.
+import { IDS, STRAND } from './hair-grow';
 
 const soft = (from: number, to: number, v: number) => {
 	const t = Math.min(Math.max((v - from) / (to - from), 0), 1);
@@ -12,6 +13,8 @@ export const BEARDS = ['none', 'shadow', 'stubble', 'short', 'long', 'round', 'l
 export type BeardKind = (typeof BEARDS)[number];
 /** Which share of men wears at least that: a man's own number from 0 to 1 is looked up here. */
 export const BEARD_FROM = [0, 0.26, 0.45, 0.68, 0.875, 0.925, 0.965] as const;
+/** Marks from here on are tufts of beards: hair of the head has all below. */
+export const BEARD_CODE = IDS * STRAND.id;
 /** What there are tufts for; the first three are paint alone. */
 export const GROWN = ['short', 'long', 'round', 'lip'] as const;
 

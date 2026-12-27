@@ -84,8 +84,14 @@ export function house(c: Clay, rect: Rect, foot: number, top: number, face: Face
 	moulding(c, ring, top - 0.7, cornice(0.45, 0.7), trim);
 	if (roof) pitched(c, rect, top, roof, face.stone);
 	else {
-		cap(c, ring, top - 0.05, FLAT_ROOF);
-		moulding(c, ring, top - 0.05, ledge(0.12, 0.35), trim);
+		// The low wall has a crown and an inner side too; the skyline sees the roof at its crown.
+		const inside: V2[] = [
+			[-0.25, 0.35],
+			[-0.25, 0]
+		];
+		const low = [...ledge(0.12, 0.35), ...(c.detail ? inside : [])];
+		cap(c, ring, top + (c.detail ? -0.05 : 0.3), FLAT_ROOF);
+		moulding(c, ring, top - 0.05, low, trim);
 	}
 }
 

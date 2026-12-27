@@ -23,7 +23,7 @@ import type { Sheet } from '../engine/water/sheet';
 import { still, waterAt } from '../engine/water/surface';
 import type { Season } from '../film/types';
 import { riverside } from './riverbed';
-import { Exits } from './swim-exits';
+import { Exits, type Heading } from './swim-exits';
 
 const DT = 1 / 30;
 /** Where a bank of the map is still a bank and not its edge. */
@@ -235,13 +235,14 @@ test('from everywhere in the water a way out lies within reach of the drift', ()
 		const s = newSwimmer(x, z, 0);
 		let out = false;
 		let [round, turned, bumps] = [0, 1, 0];
+		let to: Heading | null = null;
 		for (let time = 0; time < 240 && !out; time += 0.1) {
 			// Whoever swims into a pier goes round it: the other way the next time, and further.
 			if (s.held && round <= 0) [round, turned] = [4 + 3 * bumps++, -turned];
 			round -= 0.1;
 			// Every half second towards the nearest way out down the river, as somebody would.
 			if (Math.round(time * 10) % 5 === 0) {
-				const to = exits.wayOut(s.x, s.z);
+				to = exits.wayOut(s.x, s.z, to);
 				if (to) s.yaw = Math.atan2(to.x - s.x, -(to.z - s.z)) + (round > 0 ? turned * 1.4 : 0);
 			}
 			swim(s, wishing({ ahead: 1, fast: 1 }), 0.1, time, waters);

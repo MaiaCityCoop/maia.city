@@ -41,3 +41,17 @@ export function groupAt(ends: { p: Pt; dir: Pt }[], lamps: readonly Signal[]): L
 	const first = mates.find((s) => s.turn === 0) ?? one;
 	return { shift: one.shift, alone: one.alone, main: [first.dx, first.dz] };
 }
+
+/** Metres between the end of a lane and the lamp that hangs over it. */
+const OWN = 14;
+
+/** The lamp at the end of a lane that faces its drivers, or null where there is none. */
+export function lampAt(lamps: readonly Signal[], [x, z]: Pt, [dx, dz]: Pt): Signal | null {
+	let own: Signal | null = null;
+	let near = OWN;
+	for (const s of lamps) {
+		const far = Math.hypot(s.x - x, s.z - z);
+		if (far < near && s.dx * dx + s.dz * dz > 0.9) [own, near] = [s, far];
+	}
+	return own;
+}

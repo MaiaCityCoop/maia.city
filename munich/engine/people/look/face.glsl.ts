@@ -113,7 +113,8 @@ vec3 zoned(vec3 c, vec2 side, float front, bool man, bool old) {
 	c *= mix(vec3(1.0), vec3(1.01, 1.0, 0.92), 0.8 * brow * front);
 	c *= mix(vec3(1.0), vec3(0.94, 0.985, 1.0), front * max(chin, 0.6 * inOval(side, vec2(0.03, 1.594), vec2(0.014, 0.018))));
 	c *= mix(vec3(1.0), vec3(0.96, 0.99, 1.03), inOval(side, vec2(0.062, 1.665), vec2(0.018, 0.024)));
-	if (man) c *= mix(vec3(1.0), vec3(0.9, 0.95, 0.98), 0.7 * beardAt(side, vRest.z));
+	// White hair throws no shadow through the skin.
+	if (man) c *= mix(vec3(1.0), vec3(0.9, 0.95, 0.98), 0.7 * beardAt(side, vRest.z) * smoothstep(0.3, 0.08, vUnder.g));
 	return old ? mix(c, vec3(dot(c, vec3(0.33))) * vec3(1.08, 0.99, 0.9), 0.12) : c;
 }
 vec3 aged(vec3 c, vec3 r, vec2 side, float front, float near) {
@@ -129,6 +130,12 @@ vec3 aged(vec3 c, vec3 r, vec2 side, float front, float near) {
 	vec2 from = side - vec2(0.0185, 1.6165), along = vec2(0.0125, -0.031);
 	float t = clamp(dot(from, along) / dot(along, along), 0.0, 1.0);
 	float fold = smoothstep(0.0026, 0.0004, length(from - along * t - vec2(0.003, 0.0) * sin(t * 3.14159))) * smoothstep(1.0, 0.6, t);
+	// A measured old face has its folds as form; these only break up here and there.
+	if (${has(FACE_MARK.measured)}) {
+		brow *= 0.75 * smoothstep(0.25, 0.75, flesh3(vec3(r.x * 85.0, row, floor((high - 1.6865) / 0.0092) * 7.0 + vSeed * 40.0)));
+		fold *= 0.4;
+		standsOut -= 0.0003 * brow * near;
+	}
 	line = max(line, front * max(0.13 * brow, 0.2 * fold));
 	float spots = smoothstep(0.76, 0.9, flesh3(r * 190.0 + vSeed * 50.0));
 	// Old skin is thinner: finer creases, and more of the blood shows.
@@ -208,8 +215,10 @@ vec3 facePaint(vec3 skin, vec3 r, float px) {
 	// The size of a pixel here, and 1 where the relief is finer than the picture.
 	float dot_ = px * 0.7, far = smoothstep(0.0022, 0.006, dot_), near = 1.0 - far;
 	float ear = ${has(FACE_MARK.ear)} ? 1.0 : 0.0;
+	// The mark holds for whole triangles; a measured ear tells how much of one it is.
+	if (told) ear = side.x > 0.058 && r.z > -0.05 ? smoothstep(0.55, 1.0, vLock.x) : 0.0;
 	thinHere = max(ear, 0.5 * front * inOval(side, vec2(0.013, 1.6205), vec2(0.007, 0.007)));
-	vec3 c = bareSkin(skin, r, px);
+	vec3 c = bareSkin(skin, told ? vRest : r, px), throat = c;
 	// Forehead a little yellow, the middle of the face red, the jaw of a man cool.
 	c *= mix(vec3(1.0), vec3(1.0, 1.0, 0.95), smoothstep(1.67, 1.7, r.y));
 	float flush = 0.55 + 0.5 * fract(vSeed * 3.19) + 1.1 * moodOf().z;
@@ -248,6 +257,9 @@ vec3 facePaint(vec3 skin, vec3 r, float px) {
 		lips *= mix(1.0, 0.3, smoothstep(0.0165, 0.0245, side.x)) * smoothstep(1.5965, 1.5935, vRest.y - 0.12 * side.x);
 		line = 0.0;
 		high = 0.01;
+		float hole = smoothstep(0.1, 0.34, vLock.y) * smoothstep(1.5925, 1.5965, vRest.y) * front * step(r.y, 1.63);
+		c = mix(c, skin * vec3(0.16, 0.06, 0.05), 0.85 * hole);
+		skyHere *= 1.0 - 0.6 * hole;
 	}
 	else if (told) lips *= 0.6;
 	float lipstick = man || child ? 0.0 : 0.75 * smoothstep(0.76, 0.8, fract(vSeed * 5.3));
@@ -264,11 +276,16 @@ vec3 facePaint(vec3 skin, vec3 r, float px) {
 	float inner = lips * max(smoothstep(0.0036, 0.0012, abs(high)), told ? 0.0 : smoothstep(0.014, 0.021, side.x));
 	c *= 1.0 - 0.22 * inner * near;
 	gloss = mix(mix(gloss, 0.42 - 0.1 * lipstick, lips), 0.85, inner);
-	if (told && man && !child) c = beardPaint(c, vRest, hair, lips, px);
-	else if (man && !told) c = bearded(c, r, side, hair, lips, px);
-	if (told && ear < 0.5 && r.z > -0.09) c = scalpPaint(c, vRest, hair, vLock.y, man && !child, px);
+	if (man && !told) c = bearded(c, r, side, hair, lips, px);
+	if (told) c = r.z > -0.09 ? mix(scalpPaint(c, vRest, hair, vLock.y + (child ? 0.055 : 0.0), man && !child, px), c, ear) : c;
 	else if (ear < 0.5 && r.y > 1.62) c = templed(c, r, hair, man && !child, px);
-	return told ? c : openMouth(c, r, drawn);
+	if (!told) return openMouth(c, r, drawn);
+	// Down the throat it becomes the skin of the chest, with nothing of a face in it.
+	float face = smoothstep(1.503, 1.55, vRest.y);
+	gloss = mix(0.66, gloss, face);
+	c = mix(throat, c, face);
+	// Last of all, as it grows down over the throat.
+	return man && !child ? beardPaint(c, vRest, hair, lips, px) : c;
 }
 /** An eyeball seen from the front: white that is not white, iris, pupil, the shade of the lid. */
 vec3 eyePaint(vec3 r) {

@@ -13,7 +13,7 @@ const STONE = skin('plaster', 0xddd6c6);
 const FOOT = skin('ashlar', 0xe2dbcc);
 const TRIM = skin('plain', 0xe0dacb);
 const FRIEZE = skin('carved', 0xd9d1c0);
-const SPIRE = skin('plaster', 0xb9ad99);
+const SPIRE = skin('plaster', 0xaba192);
 const RIB = skin('plain', 0xd3cab8);
 const TIP = skin('copper', 0x4c5a52);
 /** The square foot, the shaft over the roofs and the storey of the bells: width and cut corner. */

@@ -19,8 +19,8 @@ const AIR: Record<Fit | 'cropped' | 'shorts', Record<Sex, Air>> = {
 		woman: { thigh: 0.002, hem: 0.003, hang: 0.12 }
 	},
 	slim: {
-		man: { thigh: 0.001, hem: 0.002, hang: 0.17 },
-		woman: { thigh: -0.001, hem: -0.001, hang: 0.4 }
+		man: { thigh: 0.001, hem: 0.0045, hang: 0.17 },
+		woman: { thigh: -0.001, hem: 0.0035, hang: 0.4 }
 	},
 	wide: {
 		man: { thigh: 0.009, hem: 0.012, hang: 0.03 },
@@ -48,6 +48,13 @@ const SEAT = { seat: true, legs: true } as const;
 /** Below 0.78 a leg is one alone, above it the seat takes over and both are one skin. */
 const legsOnly = { legs: true } as const;
 
+/** The upper end of a leg moves as the seat over it does, or it would come out in a step. */
+function underSeat(p: V3): Hold {
+	if (p[1] < 0.77) return trouserHold(p);
+	const [hips, thigh, share] = seatHold(p);
+	return [thigh, hips, (1 - share) * soft(0.77, 0.84, p[1])];
+}
+
 export function measuredTrouser(
 	s: Shape,
 	right: boolean,
@@ -62,7 +69,7 @@ export function measuredTrouser(
 	const close = fine === 'closest';
 	const side = right ? 1 : -1;
 	const map: FoldName = right ? 'legA' : 'legB';
-	const rests = c.from < 0.05 ? 0.044 : 0;
+	const rests = c.from < 0.05 ? 0.036 : 0;
 	const rings = wrap({
 		field: body(sex, isTight ? legsOnly : SEAT),
 		whole: wholeBody(sex),
@@ -78,7 +85,11 @@ export function measuredTrouser(
 			// The seat lies over its upper end, a skirt over a leg in tights.
 			(isTight ? 0 : 0.012 * soft(0.855, 0.9, y)) -
 			(c.under ? 0.02 * soft(0.55, 0.66, y) : 0) +
-			(rests ? 0.012 * soft(0.16, 0.06, y) * soft(0.4, 0.9, front) : 0),
+			(rests ? 0.012 * soft(0.16, 0.06, y) * soft(0.4, 0.9, front) : 0) +
+			// Behind it falls over the heel of the shoe.
+			(isTight ? 0 : 0.012 * soft(0.13, 0.05, y) * soft(0.6, 0.2, front)) +
+			// Few corners round a leg cut into it, and the seat has to cover its upper end.
+			(close || isTight ? 0 : (fine ? 0.003 : 0.008) - (fine ? 0.01 : 0.03) * soft(0.8, 0.88, y)),
 		...(!isTight && { hang: () => air.hang, taut: 0.5 }),
 		...(close &&
 			c.folds && {
@@ -91,7 +102,7 @@ export function measuredTrouser(
 			way[0] * side < -0.05
 				? Math.min((0.0885 - 0.009 * soft(0.78, 0.6, y)) / -(way[0] * side), 0.14)
 				: 0.17,
-		hold: isTight ? legHold : trouserHold,
+		hold: isTight ? legHold : underSeat,
 		melts: 0.775
 	});
 	s.with(c.paint).loft(isTight ? rings : lined(rings, fine, 0.004));
@@ -103,10 +114,14 @@ export function measuredSeat(s: Shape, fine: Fine, sex: Sex): void {
 	const rings = wrap({
 		field: body(sex, SEAT),
 		whole: wholeBody(sex),
-		rows: heights(close ? [0.845, 0.88, 0.93, 0.98] : fine ? [0.9] : [], 0.815, 1.02),
-		sides: close ? 26 : fine ? 12 : 7,
+		rows: heights(close ? [0.845, 0.88, 0.93, 0.98] : fine ? [0.87, 0.94] : [0.9], 0.815, 1.02),
+		sides: close ? 24 : fine ? 14 : 10,
 		axis: () => [0, 0.008],
-		ease: (y) => 0.0015 - 0.002 * soft(0.9, 0.99, y) - 0.012 * soft(0.845, 0.815, y),
+		ease: (y) =>
+			0.0015 -
+			0.002 * soft(0.9, 0.99, y) -
+			(close ? 0.012 : 0) * soft(0.845, 0.815, y) +
+			(close ? 0 : fine ? 0.003 : 0.009),
 		most: () => 0.26,
 		taut: 0.35,
 		hold: seatHold,

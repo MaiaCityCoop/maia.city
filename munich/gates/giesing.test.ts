@@ -214,7 +214,7 @@ test('the vans of the police stand at the kerb during the derby only, clear of t
 });
 
 test('the city itself draws those vans, in the streets it is built with', () => {
-	const names = ['streets', 'props', 'lines', 'buildings'] as const;
+	const names = ['ground', 'streets', 'props', 'lines', 'buildings'] as const;
 	const baked = Object.fromEntries(names.map((n) => [n, asset(n)])) as unknown as Baked;
 	const streets = buildStreets({ baked, height: land, walls: houses } as unknown as Kit);
 	const fleet = streets.object.children[0] as Mesh & {

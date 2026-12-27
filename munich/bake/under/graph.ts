@@ -8,17 +8,21 @@ type Node = { at: Pt; edges: Edge[] };
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const key = (p: Pt) => `${Math.round(p[0] * 20)},${Math.round(p[1] * 20)}`;
 
+/** The rails of these classes as they are in the map; needs the downloaded map. */
+export function* mapped(classes: readonly string[]): Generator<Pt[]> {
+	for (const row of rows('segment'))
+		if (row.subtype === 'rail' && classes.includes(row.class ?? ''))
+			yield* linesOfRow(row.geometry);
+}
+
 export class Rails {
 	private nodes: Node[] = [];
 	private ids = new Map<string, number>();
 
 	/** Every mapped point is a node: tracks join wherever they share a point. */
-	constructor(classes: readonly string[]) {
-		for (const row of rows('segment')) {
-			if (row.subtype !== 'rail' || !classes.includes(row.class ?? '')) continue;
-			for (const line of linesOfRow(row.geometry))
-				for (let i = 1; i < line.length; i++) this.join(line[i - 1]!, line[i]!);
-		}
+	constructor(lines: Iterable<readonly Pt[]>) {
+		for (const line of lines)
+			for (let i = 1; i < line.length; i++) this.join(line[i - 1]!, line[i]!);
 	}
 
 	private node(p: Pt): number {

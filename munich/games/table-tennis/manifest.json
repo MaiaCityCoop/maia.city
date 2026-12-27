@@ -1,0 +1,16 @@
+{
+	"name": "table-tennis",
+	"abi": 1,
+	"kind": "play",
+	"by": "Maia City",
+	"says": "Table tennis in the park: round the table with six, or a match against one.",
+	"licence": "MIT",
+	"runs": "script",
+	"print": "",
+	"steps": 60,
+	"place": { "at": [-460.35, 1953.05], "turn": -0.245, "size": [22, 9, 24] },
+	"join": { "at": [3.45, 3.6], "near": 1.5, "says": "Take the free bat" },
+	"open": [9.5, 21.5],
+	"dry": true,
+	"gift": "a white ball with a dent"
+}

@@ -160,23 +160,25 @@ describe('the rivers', () => {
 		}
 	});
 
-	test('stop whoever runs at them from any side', () => {
-		const { town } = whole;
-		const { space } = town;
-		let ran = 0;
-		for (let k = 0; k < 40; k++) {
-			// Points on the left bank of the Isar from the Corneliusbrücke down to Lehel.
-			const [x, z] = [430 + k * 12, 640 - k * 3];
-			const y = space.height(x, z);
-			if (inRiver(x, z) || !space.free(x, y, z, 0.3, 1.8)) continue;
-			ran++;
-			const go = new Crossing(whole, START, { x, y, z, yaw: (k / 40) * 7 }).go;
-			const w = go.t.m.walker;
-			go.until(() => inRiver(w.x, w.z), 25, { ahead: 1, fast: 1, turn: 0.004 });
-			expect([k, inRiver(w.x, w.z)]).toEqual([k, false]);
-		}
-		expect(ran).toBeGreaterThan(20);
-	});
+	// Points on the left bank of the Isar from the Corneliusbrücke down to Lehel, in four parts: the
+	// whole traffic drives along, and forty runs in one go take minutes.
+	for (const part of [0, 1, 2, 3])
+		test(`stop whoever runs at them from any side, ${part + 1} of 4`, () => {
+			const { town } = whole;
+			const { space } = town;
+			let ran = 0;
+			for (let k = part * 10; k < part * 10 + 10; k++) {
+				const [x, z] = [430 + k * 12, 640 - k * 3];
+				const y = space.height(x, z);
+				if (inRiver(x, z) || !space.free(x, y, z, 0.3, 1.8)) continue;
+				ran++;
+				const go = new Crossing(whole, START, { x, y, z, yaw: (k / 40) * 7 }).go;
+				const w = go.t.m.walker;
+				go.until(() => inRiver(w.x, w.z), 25, { ahead: 1, fast: 1, turn: 0.004 });
+				expect([k, inRiver(w.x, w.z)]).toEqual([k, false]);
+			}
+			expect(ran).toBeGreaterThan(5);
+		});
 });
 
 test('both hands are on the bars or the wheel of whatever one drives oneself', () => {

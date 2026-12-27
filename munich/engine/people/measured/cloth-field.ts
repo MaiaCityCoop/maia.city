@@ -1,7 +1,7 @@
 // The body as cloth meets it: how far a point is from the smooth hulls of contract.ts, all melted
 // into one skin without a seam. It has no detail and is never drawn; clothes are cut over it.
 import { Field, soft } from '../models/grow/field';
-import type { Form, Hull } from './contract';
+import type { Form, Hull, Yoke } from './contract';
 
 /** Which part of the body a garment lies on; what a garment does not lie on is not in its way. */
 export type Around = {
@@ -92,8 +92,8 @@ const [CELL, WIDE, DEEP, FRONT] = [0.01, 34, 36, -0.17];
 class Sheet {
 	private readonly high = new Float32Array(WIDE * DEEP);
 	private readonly lean = new Float32Array(WIDE * DEEP);
-	constructor(form: Form) {
-		const top = (x: number, z: number) => form.yoke(x, z) - fall(Math.abs(x));
+	constructor(yoke: Yoke) {
+		const top = (x: number, z: number) => yoke(x, z) - fall(Math.abs(x));
 		for (let k = 0; k < this.high.length; k++) {
 			const [x, z] = [(k % WIDE) * CELL, FRONT + Math.floor(k / WIDE) * CELL];
 			this.high[k] = top(x, z);
@@ -119,8 +119,8 @@ class Sheet {
 }
 
 /** Above the armpit arm and trunk are one, below it each goes on alone. */
-const ARMPIT = 1.345;
-const parted = (y: number) => 0.25 * (1 - soft(ARMPIT - 0.045, ARMPIT, y));
+const ARMPIT = 1.352;
+const parted = (y: number) => 0.25 * (1 - soft(ARMPIT - 0.018, ARMPIT, y));
 
 export class Hulled extends Field {
 	private readonly trunk?: Column;
@@ -130,6 +130,7 @@ export class Hulled extends Field {
 	/** `alone`: arm and trunk part below the armpit, for whoever cuts one of them. */
 	constructor(
 		form: Form,
+		yoke: Yoke,
 		private readonly around: Around,
 		private readonly alone: 'arm' | 'trunk' | '' = '',
 		private readonly neck = 0.066
@@ -138,7 +139,7 @@ export class Hulled extends Field {
 		if (around.trunk || around.seat) this.trunk = new Column(form.trunk);
 		if (around.arms) this.arm = new Column(form.arm, 48);
 		if (around.legs) this.leg = new Column(form.leg, 48);
-		this.sheet = new Sheet(form);
+		this.sheet = new Sheet(yoke);
 	}
 
 	override at(x: number, y: number, z: number): number {
@@ -156,10 +157,11 @@ export class Hulled extends Field {
 			d = near(d, own, 0.035);
 		}
 		if (lid > -1) d = both(d, lid, 0.018);
-		if (y > 1.42 && (trunk || around.head)) {
-			// The neck leans ahead a little and is an oval.
+		if (y > 1.34 && (trunk || around.head)) {
+			// The neck leans ahead a little, is an oval, and thins out downwards into the back.
 			const deep = (z - 0.03 + 0.13 * (y - 1.45)) * 0.93;
-			d = near(d, Math.hypot(side, deep) - this.neck, 0.03);
+			const ends = 0.12 * (1 - soft(1.34, 1.43, y));
+			d = near(d, Math.hypot(side, deep) - this.neck + ends, 0.03);
 		}
 		if (around.head && y > 1.5) d = near(d, Math.hypot(side, (y - 1.66) * 0.72, z) - 0.085, 0.02);
 		if (leg && y < 1.02) d = near(d, leg.at(side, y, z) + 0.1 * soft(0.88, 1.0, y), 0.03);

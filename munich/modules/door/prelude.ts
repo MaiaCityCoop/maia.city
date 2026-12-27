@@ -111,6 +111,11 @@ function thingsOf(w: Words, { ask, ink, place }: Pen) {
 				return own;
 			},
 			gone: () => ask('gone', id),
+			/** Nobody walks through it. */
+			solid(r = 0.2, tall = 2) {
+				ask('solid', 0, id, r, tall);
+				return own;
+			},
 			/** In somebody's hand; for a player it is the hand they see themselves. */
 			hold(who: Bag, { hand = 'right', x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0 } = {}) {
 				const side = hand === 'left' ? 1 : 0;
@@ -143,6 +148,10 @@ function folkOf(w: Words, { ask, ink, place }: Pen) {
 				ask('act', id, place(w.CLIPS, clip, 'clip'), speed);
 				return own;
 			},
+			solid(r = 0.25, tall = 1.8) {
+				ask('solid', 1, id, r, tall);
+				return own;
+			},
 			leave: () => ask('leave', id)
 		};
 		ask('person', id, looks, ink(shirt), ink(trousers), ink(shoes));
@@ -157,6 +166,10 @@ function meetOf(w: Words, { ask, letters }: Pen) {
 		let said = '';
 		return {
 			id,
+			/** Who joins or leaves has heard nothing yet. */
+			anew: () => {
+				said = '';
+			},
 			offer(text = '') {
 				if (text !== said) ask('offer', id, ...letters((said = text)));
 			},
@@ -164,7 +177,8 @@ function meetOf(w: Words, { ask, letters }: Pen) {
 			free: () => ask('free', id),
 			look: ({ from, to, lens = 55 }: Bag) => ask('look', id, ...from, ...to, lens),
 			unlook: () => ask('unlook', id),
-			out: () => ask('out', id)
+			out: () => ask('out', id),
+			gift: () => ask('gift', id)
 		};
 	};
 	return (m: Float64Array): Bag[] => {
@@ -177,8 +191,9 @@ function meetOf(w: Words, { ask, letters }: Pen) {
 			if (!who) players.set(id!, (who = player(id!)));
 			const joined = plays === 1 && !who.plays;
 			const left = plays !== 1 && !!who.plays;
+			if (left) who.anew();
 			Object.assign(who, { x, y, z, yaw, pitch, ahead, side, fast, eye, joined, left });
-			here.push(Object.assign(who, { plays: plays === 1, key: key === 1 }));
+			here.push(Object.assign(who, { plays: plays === 1, key: key === 1, holds: key! > 0 }));
 		}
 		for (const [id, who] of players) if (!here.includes(who)) players.delete(id);
 		return here;
@@ -188,14 +203,25 @@ function meetOf(w: Words, { ask, letters }: Pen) {
 /** The floor of the place, and how high something solid stands there. */
 function groundOf(w: Words, m: Float64Array) {
 	const [, , , wide, , deep, nx, nz] = m as unknown as number[];
-	const cell = (x: number, z: number) => {
-		const i = Math.floor((x / wide! + 0.5) * nx!);
-		const k = Math.floor((z / deep! + 0.5) * nz!);
-		return i < 0 || k < 0 || i >= nx! || k >= nz! ? -1 : w.START + k * nx! + i;
+	const land = w.START + nx! * nz! * 2;
+	const [around = 0, , mx = 0, mz = 0] = m.subarray(land, land + 4);
+	// Its own cells, then those of the land around it: where they begin, how long, how many.
+	const grids = [
+		[w.START, wide!, deep!, nx!, nz!],
+		[land + 4, wide! + around * 2, deep! + around * 2, mx, mz]
+	] as const;
+	const read = (x: number, z: number, solid: 0 | 1) => {
+		for (const [first, long, far, across, down] of grids) {
+			const i = Math.floor((x / long + 0.5) * across);
+			const k = Math.floor((z / far + 0.5) * down);
+			if (i < 0 || k < 0 || i >= across || k >= down) continue;
+			return m[first + (k + solid * down) * across + i] ?? 0;
+		}
+		return 0;
 	};
 	return {
-		floor: (x: number, z: number) => m[cell(x, z)] ?? 0,
-		solid: (x: number, z: number) => (cell(x, z) < 0 ? 0 : m[nx! * nz! + cell(x, z)]) ?? 0
+		floor: (x: number, z: number) => read(x, z, 0),
+		solid: (x: number, z: number) => read(x, z, 1)
 	};
 }
 

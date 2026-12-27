@@ -101,7 +101,7 @@ export function smoothRound(line: readonly Pt[], step: number): Pt[] {
 }
 
 export type Lane = { name: string; pace: number };
-/** One round as ways the people's shader reads: every lane its own pace, half of them the other way. */
+/** One round as ways the people's shader reads: every lane its own pace, those 'back' the other way. */
 export function waysOf(
 	round: readonly Pt[],
 	lanes: readonly Lane[],
@@ -129,8 +129,8 @@ export function waysOf(
 			at.push(a[0], heights[k]!, a[1], Math.atan2(b[0] - a[0], -(b[1] - a[1])));
 		}
 	}
-	lanes.forEach(({ name, pace }, i) => {
-		const start = i % 2 ? n : 0;
+	lanes.forEach(({ name, pace }) => {
+		const start = name.endsWith('back') ? n : 0;
 		loops.push({ start, count: n, step: long / n, pace, place: 'park', name, gates: [], ...box });
 	});
 	return { at, loops };

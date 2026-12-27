@@ -137,10 +137,9 @@ export class Rooms {
 	private async fetch(entry: Entry): Promise<void> {
 		if (entry.hall.light) return;
 		entry.asked = true;
-		const files = await this.shelf.take(entry.hall.room);
-		if (!files || entry.hall.light) return;
-		entry.hall.photographs = files.photographs;
-		entry.hall.lit(files.light);
+		const light = await this.shelf.take(entry.hall.room);
+		if (!light || entry.hall.light) return;
+		entry.hall.lit(light);
 	}
 
 	/** Decides what is drawn. The camera stands already; the city asks `quiet` after this. */

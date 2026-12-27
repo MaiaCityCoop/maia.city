@@ -24,8 +24,8 @@ import { workerText } from '../engine/materials/worker';
 // The photographs are the pattern the grown surfaces are held to. Where they are not kept, the grown
 // ones have to pass the same tests; only the licence lines fall away, for they need none.
 const at = (file: string) => new URL(`../assets/materials/${file}`, import.meta.url).pathname;
-const photographed = process.env.PACK !== 'grown' && existsSync(at(FILE));
-const path = photographed ? at(FILE) : at('grown.bin');
+const photographed = process.env.PACK !== 'grown' && existsSync(FILE);
+const path = photographed ? FILE : at('grown.bin');
 const origins = photographed ? readFileSync(at('ORIGINS.md'), 'utf8') : '';
 const { arrays } = unpack(new Uint8Array(readFileSync(path)).buffer);
 
