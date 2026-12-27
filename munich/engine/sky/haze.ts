@@ -41,9 +41,8 @@ void main() {
 	if (deep < 1.0) {
 		vec3 way = there.xyz / there.w;
 		vec3 spot = uEye + way;
-		float far = length(way), rim = rimOf(spot.xz);
-		if (rim > 0.0) colour = mix(colour, landAt(spot.xz, far * 0.001), rim);
-		colour = throughAir(colour, uEye, dir, far);
+		float far = length(way);
+		colour = throughAir(pastRim(colour, spot.xz, far * 0.001), uEye, dir, far);
 	} else if (dir.y < 0.0) {
 		colour = throughAir(colour, uEye, dir, min((uEye.y - LAND_Y) / max(-dir.y, 1e-4), 60000.0));
 	} else colour = throughFog(colour, uEye, dir, 60000.0);

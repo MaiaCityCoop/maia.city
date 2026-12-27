@@ -169,6 +169,10 @@ export class LakeMirror {
 		reach.copy(plants.uReach.value);
 		plants.uReach.value.set(0, 0, 0, 0.01);
 		plants.uEye.value.copy(this.eye);
+		// Bare crowns are a haze of half clear pixels; this picture knows only all or nothing, and
+		// the haze would become a solid ball. With an edge only the denser twigs are drawn.
+		const leafy = plants.uLeafy.value;
+		plants.uLeafy.value = Math.max(leafy, 0.5);
 		const before = renderer.getRenderTarget();
 		const shadows = renderer.shadowMap.autoUpdate;
 		renderer.shadowMap.autoUpdate = false;
@@ -177,6 +181,7 @@ export class LakeMirror {
 		renderer.render(scene, this.camera);
 		renderer.shadowMap.autoUpdate = shadows;
 		plants.uReach.value.copy(reach);
+		plants.uLeafy.value = leafy;
 		plants.uEye.value.setFromMatrixPosition(camera.matrixWorld);
 		for (const o of hidden) o.visible = true;
 		uniforms.uMirrorEye.value.copy(this.eye);

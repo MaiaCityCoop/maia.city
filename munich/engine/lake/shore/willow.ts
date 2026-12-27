@@ -142,7 +142,7 @@ const YEAR: Record<Season, { leaves: number; tones: [number, number, number] }> 
 	autumn: { leaves: 0.8, tones: [0x7d8234, 0xa89c38, 0xc7ae3e] },
 	winter: { leaves: 0.02, tones: [0x7a6a32, 0x8a783a, 0x9b8744] }
 };
-const TWIG = 0x8c7636;
+const TWIG = 0x6f6440;
 
 export function dressWillow(model: Model, season: Season): void {
 	const { tint, leaf } = model.arrays;

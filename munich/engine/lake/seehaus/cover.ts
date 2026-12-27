@@ -210,9 +210,9 @@ function flags(): { poles: Mould; banners: Mould } {
 	return { poles, banners };
 }
 export const FLAGS: readonly V2[] = [
-	[1670.4, -2574.6],
-	[1670.4, -2567.4],
-	[1672.2, -2561.8]
+	[1670.6, -2562],
+	[1671.6, -2560.6],
+	[1675.8, -2558.2]
 ].map(([x, z]) => free(x!, z!));
 
 /** The nearest spot to a wish that no table takes. */

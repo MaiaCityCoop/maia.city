@@ -2,7 +2,7 @@
 // the Mariannenbrücke, and the beams that lead onto the museum's island and over the Praterwehr.
 // How many supports the beams have is assumed; their ends and widths are the map's.
 import type { Clay, V2, V3 } from '../../landmarks/kit/clay';
-import { box, cornice, lathe, moulding, prism, rectangle } from '../../landmarks/kit/shapes';
+import { box, cornice, lathe, moulding, rectangle } from '../../landmarks/kit/shapes';
 import { dim, type Skin, skin } from '../../landmarks/kit/skins';
 import type { Section, Strip } from '../tops';
 import { edges, IRON, LEDGE, lamp, railings, soaked, STEEL } from './rail';
@@ -14,7 +14,6 @@ import {
 	CONCRETE,
 	CONCRETE_OLD,
 	every,
-	GRANITE,
 	level,
 	type Pier,
 	type Site
@@ -98,63 +97,6 @@ export const kabelsteg: Bridge = {
 		bothSides(c, site, (along, side) =>
 			stele(c, [along(40.65), level(site)(40.65, (side * site.wide) / 2), 0.35])
 		);
-	}
-};
-
-/** Openings of the weir under the Wehrsteg, all alike. */
-const WEIR = 9;
-const weirPiers = (long: number): Pier[] =>
-	Array.from({ length: WEIR - 1 }, (_, i) => {
-		const at = ((i + 1) * long) / WEIR;
-		return { from: at - 0.55, to: at + 0.55 };
-	});
-export const wehrsteg: Bridge = {
-	name: 'Wehrsteg',
-	over: 5,
-	section: walk(1.45),
-	lamps: { at: every(143.1, 5), off: 1.62, kind: 'globe', sides: [1] },
-	piers: weirPiers(143.1),
-	build(c, site) {
-		const { long, wide } = site;
-		for (const { from, to } of weirPiers(long)) {
-			const mid = (from + to) / 2;
-			const top = level(site)(mid, 0) - 0.62;
-			// Piers of the old weir: broad below, pointed against the river, and a slim head.
-			const nose: V2[] = [
-				[mid - 0.55, -3],
-				[mid + 0.55, -3],
-				[mid + 0.55, 2.6],
-				[mid, 3.7],
-				[mid - 0.55, 2.6]
-			];
-			prism(
-				c,
-				[...nose].reverse(),
-				site.water - 4,
-				Math.min(site.water + 1.5, top - 0.3),
-				soaked(GRANITE),
-				{
-					top: GRANITE
-				}
-			);
-			box(c, [mid, site.water, 0], [0.7, top - site.water, wide - 0.5], CONCRETE_OLD);
-		}
-		// Two steel beams carry the slab from pier to pier.
-		const n = Math.round(long / 6);
-		for (let i = 0; i < n; i++) {
-			const [a, b] = [(i * long) / n, ((i + 1) * long) / n];
-			const [ya, yb] = [level(site)(a, 0), level(site)(b, 0)];
-			for (const z of [-wide / 2 + 0.35, wide / 2 - 0.35])
-				beam(c, [a, ya - 0.12, z], [b, yb - 0.12, z], 0.24, 0.5, PAINTED);
-			beam(c, [a, ya, 0], [b, yb, 0], wide, 0.14, CONCRETE);
-		}
-		railings(c, bodyOf(site, { arches: [], stone: PAINTED }), {
-			high: 1.1,
-			posts: 2.4,
-			bars: 0.12,
-			skin: PAINTED,
-			inset: 0.1
-		});
 	}
 };
 

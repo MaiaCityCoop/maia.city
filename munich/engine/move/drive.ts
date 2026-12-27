@@ -50,6 +50,10 @@ export type Wheels = {
 	hit: number;
 };
 
+/** Where the eyes rest: a little down the road, with the wheel or the bars at their edge. */
+const restOf = (make: MakeName) =>
+	MAKES[make].wheels === 2 ? -0.17 : make === 'bus' ? -0.13 : -0.075;
+
 export function parked(
 	make: MakeName,
 	x: number,
@@ -82,7 +86,7 @@ export function parked(
 		pushAhead: 0,
 		pushSide: 0,
 		look: 0,
-		pitch: 0,
+		pitch: restOf(make),
 		still: 9,
 		hit: 0
 	};
@@ -285,7 +289,7 @@ function glance(w: Wheels, m: Make, wish: Wish, dt: number): void {
 	// Eyes go to where the road goes, a little ahead of the bonnet.
 	const into = clamp(w.spin * (m.wheels === 2 ? 0.5 : 0.35), -0.3, 0.3);
 	w.look += (into - w.look) * share(dt, 0.6);
-	w.pitch += (-0.05 - w.pitch) * share(dt, 0.8);
+	w.pitch += (restOf(w.make) - w.pitch) * share(dt, 0.8);
 }
 
 /** The pose for whoever draws it. */

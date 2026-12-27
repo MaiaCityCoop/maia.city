@@ -114,11 +114,11 @@ function athene(c: Clay, site: Site): void {
 }
 
 const MAX_ARCHES = [
-	{ at: [14, 22], thick: 1.1, rise: 2.6 },
-	{ at: [24.1, 38], thick: 1.05, rise: 3 },
-	{ at: [40.1, 54], thick: 1.05, rise: 3 },
-	{ at: [135, 180.8], thick: 1.15, rise: 5.6 },
-	{ at: [185.2, 231], thick: 1.15, rise: 5.6 }
+	{ at: [12.1, 20.3], thick: 1.1, full: 1.75, rise: 2.2 },
+	{ at: [24.1, 38], thick: 1.05, full: 1.75, rise: 2.3 },
+	{ at: [40.1, 54], thick: 1.05, full: 1.75, rise: 2.3 },
+	{ at: [135, 180.8], thick: 1.15, full: 1.3, rise: 5.6 },
+	{ at: [185.2, 231], thick: 1.15, full: 1.3, rise: 5.6 }
 ] as const;
 export const maximilian: Bridge = {
 	name: 'Maximiliansbrücke',
@@ -135,13 +135,13 @@ export const maximilian: Bridge = {
 	},
 	lamps: { at: [8, 31, 57, 81, 129, 158, 208], off: 10.95, kind: 'twin' },
 	piers: [
-		{ from: 22, to: 24.1 },
+		{ from: 20.3, to: 24.1 },
 		{ from: 38, to: 40.1 },
 		{ from: 180.8, to: 185.2 }
 	],
 	build(c, site) {
-		const arches = MAX_ARCHES.map(({ at, thick, rise }) => arch(site, at, { thick, rise }));
-		const body = bodyOf(site, { arches, stone: SHELL, ring: [0.9, 1.5], lip: 0.5 });
+		const arches = MAX_ARCHES.map(({ at, ...how }) => arch(site, at, how));
+		const body = bodyOf(site, { arches, stone: SHELL, ring: [0.95, 1.2], lip: 0.5 });
 		span(c, body);
 		edges(c, body, LEDGE(0.3, 0.55), SHELL_CUT);
 		edges(c, body, WALL(1.08, 0.5, 0.07), SHELL);
@@ -174,12 +174,33 @@ function pulpits(c: Clay, site: Site, at: number, wide: number): void {
 	});
 }
 
-/** Shallow framed fields in the wall one leans on, as Thiersch gave them. */
+/**
+ * The wall one leans on, as Thiersch gave it and as a photograph of the inner bridge shows it: a
+ * pillar every three metres on a carved head under the ledge, and a framed field between two.
+ */
 function reliefs(c: Clay, site: Site, long: number): void {
 	bothSides(c, site, (along, side) => {
-		for (let s = 4; s < long - 3; s += 5.2) {
+		for (let s = 2.4, i = 0; s < long - 2; s += 3.05, i++) {
+			if (Math.abs(s - 183) < 3) continue;
 			const y = site.laid.level(s, (side * site.wide) / 2);
-			box(c, [along(s), y + 0.2, 0.02], [3.4, 0.52, 0.05], dim(SHELL_CUT, 1.04), 'n');
+			const v = Math.sin(i * 78.233 + side * 3.1) * 43758.5453;
+			// Rain has run down some of them for a century and left others pale.
+			const stone = dim(SHELL_CUT, 0.62 + 0.36 * (v - Math.floor(v)));
+			box(c, [along(s), y - 0.05, 0.02], [0.78, 1.26, 0.28], stone, 'n');
+			box(c, [along(s), y - 0.62, 0.02], [0.62, 0.56, 0.62], dim(stone, 0.9), 'n');
+			box(c, [along(s), y - 0.78, 0.02], [0.44, 0.16, 0.36], dim(stone, 0.8), 'n');
+			const mid = along(s + 1.52);
+			if (s + 3 > long - 2) continue;
+			box(c, [mid, y + 0.17, 0.01], [1.85, 0.66, 0.05], dim(SHELL_CUT, 0.9), 'n');
+			// The carved garland in the field, no more than its relief.
+			for (let k = -3; k <= 3; k++)
+				box(
+					c,
+					[mid + k * 0.24, y + 0.36 + 0.1 * Math.cos(k * 1.9), 0.04],
+					[0.16, 0.2, 0.06],
+					dim(SHELL_CUT, 1.04),
+					'n'
+				);
 		}
 	});
 }
@@ -218,7 +239,7 @@ export const corneliusInner: Bridge = {
 	name: 'Innere Corneliusbrücke',
 	over: 7,
 	section: CORNELIUS,
-	lamps: { at: every(44.3, 2), off: 8.3, kind: 'lantern' },
+	lamps: { at: every(44.3, 2), off: 8.3, kind: 'mast' },
 	piers: [],
 	build: (c, site) => cornelius(c, site, [[2.9, 41.4]])
 };
@@ -226,7 +247,7 @@ export const corneliusOuter: Bridge = {
 	name: 'Corneliusbrücke',
 	over: 8,
 	section: CORNELIUS,
-	lamps: { at: every(81.7, 3), off: 8.3, kind: 'lantern' },
+	lamps: { at: every(81.7, 3), off: 8.3, kind: 'mast' },
 	piers: [{ from: 39.7, to: 42 }],
 	build: (c, site) =>
 		cornelius(c, site, [

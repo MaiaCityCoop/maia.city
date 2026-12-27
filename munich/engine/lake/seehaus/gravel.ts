@@ -31,19 +31,23 @@ vec2 dents(vec2 at, float size) {
 float stones(vec2 at) {
 	vec2 dx = dFdx(at), dy = dFdy(at);
 	float foot = max(length(dx), length(dy));
+	// What lies flat before the eye keeps its grain across, as short dashes.
+	float least = min(length(dx), length(dy));
+	float point = sqrt(foot * max(least, foot * 0.12));
 	vec2 turned = at * mat2(0.6, 0.8, -0.8, 0.6);
 	stoneLean = dents(at, 0.41) * 0.05 * (1.0 - smoothstep(0.1, 0.4, foot))
 		+ dents(turned, 0.19) * 0.06 * (1.0 - smoothstep(0.05, 0.2, foot))
 		+ dents(at + 7.3, 0.08) * 0.07 * (1.0 - smoothstep(0.02, 0.08, foot));
-	float few = 1.0 - smoothstep(0.006, 0.016, foot);
+	float few = 1.0 - smoothstep(0.007, 0.02, point);
 	// Two sizes of cells, a doubling apart, fade into each other as the viewer walks.
-	float level = max(log2(max(foot, 0.0001) * 0.8 / 0.016), 0.0);
-	float size = 0.016 * exp2(floor(level));
+	float level = max(log2(max(point, 0.0001) / 0.014), 0.0);
+	float size = 0.014 * exp2(floor(level));
 	vec3 cells = mix(grain(at, size), grain(at, size * 2.0), fract(level));
 	float rest = 1.0 - few;
-	float calm = 1.0 / (1.0 + level * 0.16);
-	stoneLean += cells.xy * 0.42 * rest * calm;
-	float tone = 1.0 + cells.z * 0.42 * rest * calm;
+	float calm = 1.0 / (1.0 + level * 0.12);
+	stoneLean += cells.xy * 0.6 * rest * calm;
+	// Between the stones it is dark, on a few of them bright.
+	float tone = 1.0 + (cells.z * 0.55 - 0.7 * smoothstep(0.25, 0.75, -cells.z)) * rest * calm;
 	if (few <= 0.0) return tone;
 	vec2 q = at / 0.021, cell = floor(q), nearest = vec2(0.0);
 	float best = 9.0, luck = 0.0;
@@ -66,7 +70,7 @@ float stones(vec2 at) {
 /** Gravel trodden for years: paler on the ways, dark with dust of leaves between the tables. */
 export function gravel(): MeshStandardMaterial {
 	const m = material('gravel', {
-		colour: 0xa2978a,
+		colour: 0x958a77,
 		weather: {
 			head: `varying float vRim;\n${STONES}`,
 			colour: /* glsl */ `

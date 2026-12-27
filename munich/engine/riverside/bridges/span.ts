@@ -275,7 +275,12 @@ export function span(c: Clay, body: Body): void {
 	}
 }
 
-export type Water = { foot: number; top: number };
+/** The cap of a pier's nose from its rim to its top: how much of its size is left, and how high. */
+const DOME: readonly V2[] = [
+	[1, 0],
+	[0.84, 0.42],
+	[0.48, 0.8]
+];
 
 /**
  * The nose of a pier that splits the current: half round or pointed, with a sloping cap, on both
@@ -314,14 +319,14 @@ export function cutwater(
 				skin,
 				point ? {} : { normals: [round(a), round(b), round(b), round(a)] }
 			);
-			c.flat(
-				[
-					[a[0], top, a[1]],
-					[b[0], top, b[1]],
-					[mid, top + cap, 0]
-				],
-				skin
-			);
+			// The cap is a flat dome that ends against the face.
+			DOME.forEach(([q, h], k) => {
+				const [q1, h1] = DOME[k + 1] ?? [0, 1];
+				const at = (p: V2, r: number, y: number): V3 => [mid + (p[0] - mid) * r, y, p[1] * r];
+				const [y0, y1] = [top + cap * h, top + cap * h1];
+				const quad = [at(a, q, y0), at(b, q, y0), at(b, q1, y1), at(a, q1, y1)];
+				c.flat(q1 ? quad : quad.slice(0, 3), skin);
+			});
 		}
 	});
 }

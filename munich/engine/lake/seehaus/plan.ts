@@ -96,8 +96,8 @@ const LAID: readonly Pt[] = [
 /** A place without tables before the terrace, where the ways meet; an evening photograph shows it. */
 export const OPEN: readonly Pt[] = [
 	[1677.4, -2546],
-	[1677.4, -2553.2],
-	[1674, -2553.6],
+	[1677.4, -2556.6],
+	[1672.4, -2557.4],
 	[1669.6, -2560.8],
 	[1664.6, -2570.5],
 	[1659.4, -2570.5],

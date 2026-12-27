@@ -152,6 +152,7 @@ export type Room = {
 export class Glass {
 	readonly object = new Group();
 	private readonly panes: Mesh[] = [];
+	private early = 6;
 	private readonly own = {
 		uNight: { value: 0 },
 		uRain: { value: 0 },
@@ -190,9 +191,13 @@ export class Glass {
 	/** Puts pane number `i` in its place, or takes it away. */
 	put(i: number, at: Matrix4 | null): void {
 		const mesh = this.panes[i]!;
-		mesh.visible = !!at;
-		if (!at) return;
-		mesh.matrix.copy(at);
+		// In the first pictures it is there without any size: so the graphics card has read its
+		// recipe long before somebody sits down, and nobody waits at the door.
+		mesh.visible = !!at || this.early > 0;
+		if (!at) this.early--;
+		if (!mesh.visible) return;
+		if (at) mesh.matrix.copy(at);
+		else mesh.matrix.makeScale(0, 0, 0);
 		mesh.matrixWorldNeedsUpdate = true;
 	}
 

@@ -104,7 +104,7 @@ void main() {
 		c = mix(c, vCore.rgb, 0.8 * smoothstep(0.3, 0.1, ax) * smoothstep(0.98, 0.8, y));
 	} else if (pattern == 4) {
 		// A goose's neck lies in folds, dark between them.
-		c *= mix(0.76, 1.06, smoothstep(0.0, 0.5, edge));
+		c *= mix(0.6, 1.08, smoothstep(0.0, 0.5, edge));
 	} else if (pattern == 5) {
 		c = mix(c, vCore.rgb, 0.85 * smoothstep(0.4, 0.6, abs(fract(y * metresLong / 0.012) - 0.5) * 2.0));
 	}

@@ -40,6 +40,97 @@ function ionic(c: Clay): void {
 	}
 }
 
+/** The steps, the floor and the ten columns on it. */
+function floorAndColumns(c: Clay): void {
+	const floor = round(0, 0, 5.6, 36);
+	cap(c, floor, FLOOR, LIME);
+	moulding(
+		c,
+		floor,
+		FLOOR - 0.45,
+		[
+			[0.12, -1.6],
+			[0.12, 0.3],
+			[0, 0.45]
+		],
+		LIME
+	);
+	steps(c, round(0, 0, 5.72, 36), FLOOR - 0.45, 3, LIME);
+	for (let k = 0; k < 10; k++) {
+		const a = ((14 + k * 36) * Math.PI) / 180;
+		c.at(Math.cos(a) * RING, FLOOR, Math.sin(a) * RING, a - Math.PI / 2, () => ionic(c));
+	}
+}
+
+/** The ring of stone the columns carry, with its painted band. */
+function beamRing(c: Clay, top: number, sides: number): void {
+	const beam: V2[] = [
+		[4.45, top],
+		[5.4, top],
+		[5.4, top + 0.62],
+		[5.46, top + 0.66],
+		[5.36, top + 0.72],
+		[5.36, top + 1.3],
+		[5.95, top + 1.55],
+		[6.05, top + 1.8],
+		[5.8, top + 1.95]
+	];
+	lathe(c, beam, LIME, { sides });
+	// Painted band, as Klenze wanted his Greeks: red ground behind the ornament.
+	lathe(
+		c,
+		[
+			[5.375, top + 0.8],
+			[5.375, top + 1.2]
+		],
+		RED,
+		{ sides }
+	);
+	lathe(
+		c,
+		[
+			[4.45, top + 1.4],
+			[4.45, top]
+		],
+		dim(LIME, 0.75),
+		{ sides }
+	);
+}
+
+/** The copper dome with its cone, and the shell one sees from below. */
+function domeOver(c: Clay, top: number, sides: number): void {
+	const dome: V2[] = [
+		[5.8, top + 1.95],
+		[5.3, top + 2.05],
+		[4.9, top + 2.7],
+		[4, top + 3.5],
+		[2.6, top + 4.15],
+		[1.1, top + 4.5],
+		[0, top + 4.55]
+	];
+	lathe(c, dome, COPPER, { sides });
+	// From below one sees a coffered shell and not the sky.
+	lathe(
+		c,
+		[
+			[0, top + 3.6],
+			[2.6, top + 3.1],
+			[4, top + 2.3],
+			[4.45, top + 1.4]
+		],
+		skin('plain', 0xf2ead6),
+		{ sides }
+	);
+	const cone: V2[] = [
+		[0.5, top + 4.5],
+		[0.34, top + 4.75],
+		[0.42, top + 5],
+		[0.3, top + 5.5],
+		[0, top + 5.8]
+	];
+	lathe(c, cone, COPPER, { sides: 8 });
+}
+
 export const monopteros: Model = {
 	name: 'Monopteros',
 	at: HILL.at as V2,
@@ -49,87 +140,10 @@ export const monopteros: Model = {
 		const y = ground(...HILL.at) + HILL.high;
 		c.flood = { ground: y, reach: 26, level: 0.95 };
 		c.at(HILL.at[0], y, HILL.at[1], 0, () => {
-			const floor = round(0, 0, 5.6, 36);
-			cap(c, floor, FLOOR, LIME);
-			moulding(
-				c,
-				floor,
-				FLOOR - 0.45,
-				[
-					[0.12, -1.6],
-					[0.12, 0.3],
-					[0, 0.45]
-				],
-				LIME
-			);
-			steps(c, round(0, 0, 5.72, 36), FLOOR - 0.45, 3, LIME);
-			for (let k = 0; k < 10; k++) {
-				const a = ((14 + k * 36) * Math.PI) / 180;
-				c.at(Math.cos(a) * RING, FLOOR, Math.sin(a) * RING, a - Math.PI / 2, () => ionic(c));
-			}
-			const top = FLOOR + HIGH;
-			const beam: V2[] = [
-				[4.45, top],
-				[5.4, top],
-				[5.4, top + 0.62],
-				[5.46, top + 0.66],
-				[5.36, top + 0.72],
-				[5.36, top + 1.3],
-				[5.95, top + 1.55],
-				[6.05, top + 1.8],
-				[5.8, top + 1.95]
-			];
+			floorAndColumns(c);
 			const sides = c.detail ? 48 : 20;
-			lathe(c, beam, LIME, { sides });
-			// Painted band, as Klenze wanted his Greeks: red ground behind the ornament.
-			lathe(
-				c,
-				[
-					[5.375, top + 0.8],
-					[5.375, top + 1.2]
-				],
-				RED,
-				{ sides }
-			);
-			lathe(
-				c,
-				[
-					[4.45, top + 1.4],
-					[4.45, top]
-				],
-				dim(LIME, 0.75),
-				{ sides }
-			);
-			const dome: V2[] = [
-				[5.8, top + 1.95],
-				[5.3, top + 2.05],
-				[4.9, top + 2.7],
-				[4, top + 3.5],
-				[2.6, top + 4.15],
-				[1.1, top + 4.5],
-				[0, top + 4.55]
-			];
-			lathe(c, dome, COPPER, { sides });
-			// From below one sees a coffered shell and not the sky.
-			lathe(
-				c,
-				[
-					[0, top + 3.6],
-					[2.6, top + 3.1],
-					[4, top + 2.3],
-					[4.45, top + 1.4]
-				],
-				dim(LIME, 0.6),
-				{ sides }
-			);
-			const cone: V2[] = [
-				[0.5, top + 4.5],
-				[0.34, top + 4.75],
-				[0.42, top + 5],
-				[0.3, top + 5.5],
-				[0, top + 5.8]
-			];
-			lathe(c, cone, COPPER, { sides: 8 });
+			beamRing(c, FLOOR + HIGH, sides);
+			domeOver(c, FLOOR + HIGH, sides);
 			moulding(c, round(0, 0, 0.9, 16), FLOOR, cornice(0.05, 0.9), LIME);
 			cap(c, round(0, 0, 0.95, 16), FLOOR + 0.9, LIME);
 		});

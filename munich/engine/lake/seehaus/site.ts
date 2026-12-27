@@ -39,7 +39,8 @@ export const BLOCKS: readonly Block[] = [
 	{
 		name: 'hall',
 		...{ x0: 1689.5, z0: -2590.5, x1: 1707.3, z1: -2562.5 },
-		...{ eaves: 3.4, climb: 7.4, top: [0.06, 0.52] }
+		// Its ridge is some fourteen metres up, measured in a photograph against people at the bank.
+		...{ eaves: 3.4, climb: 10.4, top: [0.06, 0.52] }
 	},
 	{
 		name: 'garden pavilion',

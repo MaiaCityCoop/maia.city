@@ -122,6 +122,8 @@ export function garageDepth(cards: Cards): MeshDepthMaterial {
 	const base = depth.onBeforeCompile.bind(depth);
 	depth.onBeforeCompile = (shader, renderer) => {
 		base(shader, renderer);
+		// The traffic's own shadow may know this already.
+		if (shader.fragmentShader.includes('vStuff')) return;
 		const code = swap(
 			shader.fragmentShader,
 			'#include <common>',

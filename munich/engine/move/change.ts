@@ -122,8 +122,6 @@ function takeWheel(m: Mover, town: Town): void {
 	const { yard, i } = found;
 	const p = yard!.place(i);
 	const w = parked(p.kind, p.x, p.z, Math.atan2(p.fx, -p.fz), town.space, p.y);
-	// One looks a little down the road, with the wheel or the bars at the edge of the eye.
-	w.pitch = p.kind === 'bus' ? -0.13 : -0.075;
 	m.wheels = w;
 	m.yard = yard;
 	m.mine = i;

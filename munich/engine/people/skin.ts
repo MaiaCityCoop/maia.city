@@ -54,7 +54,7 @@ float strands(float around, float down, float many, float px) {
 	return (cityNoise(vec2(around * many, down * 7.0 + many)) - 0.5) * (1.0 - smoothstep(0.25, 0.9, px * many));
 }
 /** Hair falls from the crown in locks that part and wander, each strand with its own tone. */
-vec3 hairPaint(vec3 hair, vec3 r, float px) {
+vec3 hairPaint(vec3 hair, vec3 r, float px, float edge) {
 	float around = atan(r.x, r.z);
 	// Locks: strands lean towards each other, more the longer they hang.
 	around += (cityNoise(vec2(around * 7.0, r.y * 16.0 + vSeed * 40.0)) - 0.5) * 0.16;
@@ -65,7 +65,6 @@ vec3 hairPaint(vec3 hair, vec3 r, float px) {
 	float hem = clamp((1.0 - vShade) / ${(1 - HEM).toFixed(2)}, 0.0, 1.0);
 	float longer = 0.5 + locks * 0.55 + fine * 0.6 + single * 0.3;
 	if (hem > 0.3 + 0.75 * longer) discard;
-	float edge = abs(dot(normalize(vNormal), normalize(vViewPosition)));
 	if (edge < 0.3 * (0.5 - fine - single)) discard;
 	return hair * (0.92 + 0.5 * locks + 0.55 * fine + 0.6 * single) * mix(1.0, 0.78, hem);
 }
@@ -101,7 +100,8 @@ export const COLOUR = /* glsl */ `
 		cloth *= 1.0 + vec3(0.05, 0.13, 0.12) * blotch + 0.12 * pores;
 		standsOut = pores * 0.00025;
 	} else if (vPaint < 1.5) {
-		cloth = hairPaint(vTint, vRest, personPx / max(length(vRest.xz), 0.03));
+		cloth = hairPaint(vTint, vRest, personPx / max(length(vRest.xz), 0.03),
+			abs(dot(normalize(vNormal), normalize(vViewPosition))));
 		shadeHere = 1.0;
 	} else if (vPaint < 7.5 || vPaint > 11.5) {
 		cloth = clothPaint(vTint, vRest, vPaint, vSeed);

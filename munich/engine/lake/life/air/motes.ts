@@ -66,8 +66,9 @@ void main() {
 	vec3 way = at - cameraPosition;
 	float away = length(way);
 	float pixel = away * 2.0 / (projectionMatrix[1][1] * uHigh);
-	float wide = max(size, pixel * 0.6);
-	vShow = min(size * size / (wide * wide) * 2.2, 1.0) * fade * smoothstep(0.35, 1.1, away)
+	// Down is soft: spread over more than one pixel, or it shows as a little square.
+	float wide = max(size, pixel * (midge ? 0.6 : 1.3));
+	vShow = min(size * size / (wide * wide) * (midge ? 2.2 : 1.5), 1.0) * fade * smoothstep(0.35, 1.1, away)
 		* (1.0 - smoothstep(midge ? ${FAR - 14}.0 : ${BOX / 2 - 4}.0, midge ? ${FAR}.0 : ${BOX / 2}.0, away));
 	// Wings and down light up with the sun behind them.
 	float toSun = max(dot(way / away, uSunDir), 0.0);
@@ -89,7 +90,7 @@ void main() {
 	float show = vShow * smoothstep(1.0, mix(0.5, 0.0, vSoft), r) * mix(0.9, 0.55, vSoft);
 	if (show < 0.004) discard;
 	// Dark specks by themselves; the down is white.
-	vec3 light = uLow * vGlow * 0.32 + mix(uFill * 0.06, uLand * 0.55 + uFill * 0.3, vSoft);
+	vec3 light = uLow * vGlow * mix(0.32, 0.16, vSoft) + mix(uFill * 0.06, uLand * 0.4 + uFill * 0.2, vSoft);
 	gl_FragColor = vec4(light, show);
 }`;
 

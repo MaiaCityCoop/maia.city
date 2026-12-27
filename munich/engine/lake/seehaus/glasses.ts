@@ -6,17 +6,17 @@ export const MUG = { high: 0.19, r: 0.052, wall: 0.006 } as const;
 export const HALF = { high: 0.235, r: 0.037, wall: 0.003 } as const;
 
 const AMBER: V3 = [0.42, 0.4, 0.02];
-const FOAM: V3 = [0.93, 0.9, 0.8];
+const FOAM: V3 = [0.95, 0.91, 0.82];
 
 /** Beer and its foam, drawn for a full glass; an emptier one is the same, pressed flat. */
-export function drink(kind: 'mug' | 'half', sides: number): Mould {
+export function drink(kind: 'mug' | 'half', sides: number, tint = AMBER): Mould {
 	const m = new Mould();
 	const { high, r, wall } = kind === 'mug' ? MUG : HALF;
 	const inner = r - wall;
 	const [foot, top] = [0.014, high * 0.78];
 	const wide = (y: number) =>
 		kind === 'mug' ? inner : inner * (0.66 + 0.36 * Math.sin((y / high) * 2.1));
-	m.tint = AMBER;
+	m.tint = tint;
 	const body: V2[] = [
 		[0.004, foot],
 		[wide(foot) * 0.94, foot + 0.002]

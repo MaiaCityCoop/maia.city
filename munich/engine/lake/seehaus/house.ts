@@ -244,7 +244,7 @@ export class House {
 		links(c);
 		balustrade(c.white, BLOCKS[0]!);
 		stalls(c);
-		this.skins = [sheets(), plastered(0xe0bb68), painted(0xe9e6dd, 0.55), panes()];
+		this.skins = [sheets(), plastered(0xe8d09a), painted(0xe9e6dd, 0.55), panes()];
 		[c.metal, c.wall, c.white, c.pane].forEach((clay, i) => {
 			const mesh = new Mesh(clay.geometry(), this.skins[i]);
 			mesh.castShadow = i < 2;

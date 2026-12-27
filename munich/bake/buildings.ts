@@ -6,6 +6,7 @@ import type { HeightAt } from '../city/height';
 import type { Arrays } from '../city/pack';
 import { area, boundsOf, toPath, type Paths } from './clip';
 import { flatRoof, linesOf, pitchedRoof, type Roof, type RoofPlan } from './roof';
+import { countRoofs } from './roofcount';
 import { hash, polygonsOf, rows, type Row } from './source';
 import { FACING, Neighbours, party, Streets, type Run } from './neighbours';
 import {
@@ -314,6 +315,7 @@ export function bakeBuildings(ground: HeightAt): { arrays: Arrays; meta: object 
 			core: shells.filter((s) => s.core).length,
 			names: out.names,
 			places: places(),
+			pitches: countRoofs(houses),
 			...out.counts
 		},
 		arrays: {

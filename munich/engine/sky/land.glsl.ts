@@ -63,4 +63,11 @@ float rimOf(vec2 p) {
 	float beside = length(max(max(low - p, p - high), 0.0));
 	return smoothstep(0.8, 0.98, max(far.x, far.y) + ragged - 0.04) * smoothstep(0.0, ${f(SOFT)}, beside);
 }
+/** The ground as it is seen: itself, the open country, or between the two at the rim. */
+vec3 pastRim(vec3 ground, vec2 p, float pixel) {
+	float rim = rimOf(p);
+	if (rim <= 0.0) return ground;
+	vec3 land = landAt(p, pixel);
+	return rim < 1.0 ? mix(ground, land, rim) : land;
+}
 `;

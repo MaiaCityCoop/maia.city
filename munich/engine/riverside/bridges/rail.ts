@@ -190,14 +190,21 @@ export function railings(
 	});
 }
 
-export type LampKind = 'globe' | 'lantern' | 'twin';
+export type LampKind = 'globe' | 'lantern' | 'twin' | 'mast';
 /** Metres from the foot to the light, by kind. */
-export const LAMP_HIGH: Record<LampKind, number> = { globe: 4.1, lantern: 4.4, twin: 6 };
+export const LAMP_HIGH: Record<LampKind, number> = {
+	...{ globe: 4.1, lantern: 4.4 },
+	...{ twin: 6, mast: 8.6 }
+};
 
 /** A lamp on a cast-iron post. */
 export function lamp(c: Clay, [x, y, z]: V3, kind: LampKind, turn = 0): void {
 	const high = LAMP_HIGH[kind];
 	const sides = c.detail ? 10 : 4;
+	if (kind === 'mast') {
+		c.at(x, y, z, turn, () => mastLamp(c, high, sides));
+		return;
+	}
 	c.at(x, y, z, turn, () => {
 		lathe(
 			c,
@@ -223,6 +230,19 @@ export function lamp(c: Clay, [x, y, z]: V3, kind: LampKind, turn = 0): void {
 		}
 		for (const s of heads) c.at(s, high, 0, 0, () => head(c, kind, sides));
 	});
+}
+
+/** The tall grey mast of a street of today, its flat light on a short arm over the road. */
+function mastLamp(c: Clay, high: number, sides: number): void {
+	const pole: V2[] = [
+		[0.1, 0],
+		[0.1, 1.1],
+		[0.075, 1.2],
+		[0.045, high]
+	];
+	lathe(c, pole, STEEL, { sides });
+	box(c, [0, high - 0.02, 0], [0.16, 0.1, 0.62], STEEL, 'none');
+	box(c, [0, high - 0.08, 0], [0.13, 0.07, 0.52], GLOBE, 'up');
 }
 
 function head(c: Clay, kind: LampKind, sides: number): void {

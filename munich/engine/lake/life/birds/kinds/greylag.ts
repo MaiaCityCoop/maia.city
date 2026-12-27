@@ -4,7 +4,7 @@
 import { PATTERN, lay } from '../coats';
 import type { Kind } from '../kinds';
 
-const NECK = 0x927c63;
+const NECK = 0x77654f;
 const SEAM = 0xd8c7ab;
 
 export const greylag: Kind = {
@@ -103,10 +103,10 @@ export const greylag: Kind = {
 				...{ seam: 0xb9b1a4, rim: 0.12, lift: 0.4 }
 			}),
 			// Breast and shoulders, soft and small.
-			lay([0.42, 0.7, 0.4, 1, 0.0, 1], [0.03, 0.024, 0.0085], 0xa28d76, {
-				...{ into: 0x97836c, seam: 0xb8a58d, rim: 0.3, vary: 0.05, lift: 0.14, loose: 0.6 }
+			lay([0.42, 0.7, 0.4, 1, 0.0, 1], [0.03, 0.024, 0.0085], 0x968471, {
+				...{ into: 0x8e7b66, seam: 0xac9b86, rim: 0.3, vary: 0.05, lift: 0.14, loose: 0.6 }
 			}),
-			lay([0.64, 1, 0, 1, 0, 1], [0.06, 0.0082, 0.015], 0x9c866d, {
+			lay([0.64, 1, 0, 1, 0, 1], [0.06, 0.0082, 0.015], 0x8f7b64, {
 				...{ into: NECK, pattern: PATTERN.furrow, vary: 0.04, lift: 0.24, slant: 8, loose: 0.8 }
 			}),
 			// The folded wing, from its long feathers up to the small ones at the shoulder: bricks of
@@ -135,10 +135,10 @@ export const greylag: Kind = {
 		],
 		head: {
 			rect: { layer: 0, x: 0, y: 0.8, w: 0.3, h: 0.2 },
-			base: 0x97816a,
+			base: 0x8d7963,
 			patches: [
-				lay([0, 1, 0, 1, 0, 1], [0.011, 0.0036, 0.0028], 0x957e65, {
-					into: 0xa28b70,
+				lay([0, 1, 0, 1, 0, 1], [0.011, 0.0036, 0.0028], 0x89755e, {
+					into: 0x9b866d,
 					vary: 0.07,
 					lift: 0.2,
 					loose: 0.8

@@ -16,6 +16,8 @@ import { OUTLINE } from '../engine/riverside/houses/volksbad';
 import { tramsOf } from '../engine/riverside/index';
 import { BODIES, bodiesOf, replacedHere } from '../engine/riverside/replaced';
 import { solidsOf } from '../engine/riverside/solids';
+import { whenWet } from '../engine/riverside/wet';
+import { answer, still } from '../engine/water/surface';
 import { asset, ground, outlines } from './read';
 
 const land = ground();
@@ -187,7 +189,8 @@ test('no roof stands out over its outline by more than a metre', () => {
 
 /** Heights above the ground at the door: the map's, or published. */
 const TIPS: [name: string, metres: number, within: number][] = [
-	['Deutsches Museum', 65, 8],
+	// The map's 65 metres of concrete, and a mast measured against them in a photograph.
+	['Deutsches Museum', 79.5, 1.5],
 	['Müllersches Volksbad', 50, 4],
 	['Maximilianeum', 30, 3],
 	['Chinesischer Turm', 25, 0.6]
@@ -200,6 +203,38 @@ test('towers are as high as they are', () => {
 		const high = near.boundingBox!.max.y - land(...(house.at as Pt));
 		expect(Math.abs(high - metres), `${name} is ${high.toFixed(1)}`).toBeLessThan(slack);
 	}
+});
+
+/** The highest corner of a model over one plain body, and how far apart its corners are there. */
+function over(name: string, [x, z]: Pt, reach: number, from: number, to: number) {
+	const at = houses.get(name)!.near.attributes.position!;
+	const all = { n: 0, top: -Infinity, wide: 0 };
+	for (let i = 0; i < at.count; i++) {
+		const [dx, y, dz] = [at.getX(i) - x, at.getY(i), at.getZ(i) - z];
+		if (Math.hypot(dx, dz) > reach || y < from || y > to) continue;
+		all.n++;
+		all.top = Math.max(all.top, y);
+		all.wide = Math.max(all.wide, Math.hypot(dx, dz) * 2);
+	}
+	return all;
+}
+
+test('the museum tower goes up square to its flat top, as broad as the map has it', () => {
+	const base = land(587, 834.7);
+	// From corner to corner the map's 11.5 by 12.3 metres.
+	const crown = over('Deutsches Museum', [484.6, 850.8], 12, base + 64, base + 65.4);
+	expect(Math.abs(crown.wide - 16.8)).toBeLessThan(1);
+});
+
+test('the glass entrance and the gatehouse stand where they were plain boxes', () => {
+	const base = land(587, 834.7);
+	const glass = over('Deutsches Museum', [407.5, 898.4], 8, base + 5, base + 30);
+	// Its river side only, for the tower's corner is a step away from its middle.
+	const gate = over('Deutsches Museum', [476.6, 840.6], 5, base + 5, base + 30);
+	expect(Math.abs(glass.top - base - 12)).toBeLessThan(1.6);
+	// The map's 15.4 metres are its barrel roof with half of the rider on it.
+	expect(gate.top - base).toBeGreaterThan(13.4);
+	expect(gate.top - base).toBeLessThan(18.2);
 });
 
 test('the houses find the plain bodies they stand in for', () => {
@@ -270,4 +305,21 @@ test('the arches of the Maximilianeum are open, with glass deep behind them', ()
 		}
 		expect(deepest, `${x} m from the middle`).toBeGreaterThan(0.6);
 	}
+});
+
+test('bridges raised before the river came are moulded again, once, when it does', () => {
+	let made = 0;
+	answer(null);
+	const look = whenWet(() => made++);
+	look();
+	expect(made).toBe(0);
+	answer((_x, _z, _time, out = still()) => out);
+	look();
+	look();
+	expect(made).toBe(1);
+	// Raised after the river, nothing has to be made twice.
+	const late = whenWet(() => made++);
+	late();
+	expect(made).toBe(1);
+	answer(null);
 });

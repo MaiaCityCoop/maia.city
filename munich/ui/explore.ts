@@ -110,7 +110,7 @@ export function explore(city: City, canvas: HTMLCanvasElement, host: HTMLElement
 	const input = new Input(canvas);
 	const governor = new Governor(Math.min(devicePixelRatio, 1.5));
 	const meter = el('output', { className: 'munich-meter' });
-	const hint = new HintButton(() => input.press());
+	const hint = new HintButton(() => input.press(), canvas);
 	const { panel, zoom } = panelOf(world, moving);
 	mover.calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
 	moving.object.visible = true;

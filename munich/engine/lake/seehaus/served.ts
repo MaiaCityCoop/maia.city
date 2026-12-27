@@ -113,8 +113,9 @@ function loaded(): Mould {
 	const m = new Mould();
 	const at = (x: number, z: number, y = 0) => new Matrix4().makeTranslation(x, 1.02 + y, -0.42 + z);
 	m.join(tray(), at(0, 0));
-	m.join(drink('mug', 8), at(-0.14, 0.05, 0.008));
-	m.join(drink('mug', 8), at(-0.12, -0.08, 0.008));
+	const gold = [0.72, 0.36, 0.03] as const;
+	m.join(drink('mug', 8, gold), at(-0.14, 0.05, 0.008));
+	m.join(drink('mug', 8, gold), at(-0.12, -0.08, 0.008));
 	m.join(plate(0), at(0.1, 0.02, 0.008));
 	return m.join(pretzel(false), at(0.09, -0.02, 0.03));
 }

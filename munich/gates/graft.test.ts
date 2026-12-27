@@ -45,3 +45,12 @@ test('strands and folds turn the light, not only the colour', () => {
 	expect(SKIN).toContain('float standsOut');
 	expect(RELIEF).toContain('normal = shaped(normal)');
 });
+
+test('the paint reads only what three.js has declared above it', () => {
+	const { fragmentShader } = ShaderLib.standard;
+	const above = fragmentShader.slice(0, fragmentShader.indexOf('#include <common>'));
+	expect(above).toContain('varying vec3 vViewPosition');
+	// The normal comes later, so the paint must be handed what it wants to know of it.
+	expect(above).not.toContain('normal_pars_fragment');
+	expect(SKIN).not.toContain('vNormal');
+});

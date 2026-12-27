@@ -42,7 +42,7 @@ const WORN = /* glsl */ `
 	float close = 1.0 - smoothstep(0.0015, 0.006, wide);
 	float grain = cityNoise(vec2(photoAt.x * 150.0, photoAt.y * 2.6)) * 0.62
 		+ cityNoise(vec2(photoAt.x * 390.0, photoAt.y * 7.0)) * 0.38;
-	float bare = lying * smoothstep(0.5, 0.62, mix(0.5, grain, close) * 0.55 + used * 0.62 - 0.02);
+	float bare = lying * smoothstep(0.44, 0.72, mix(0.5, grain, close) * 0.55 + used * 0.62 - 0.02);
 	vec3 weatheredWood = vec3(0.125, 0.105, 0.088) * (0.6 + 0.9 * grain);
 	diffuseColor.rgb = mix(diffuseColor.rgb, weatheredWood, bare * 0.72);
 	diffuseColor.rgb *= 0.84 + 0.3 * cityNoise(vCity.xz * 0.8 + 4.0);
@@ -57,11 +57,11 @@ const WORN = /* glsl */ `
 /** Table tops and benches. */
 export function boards(colour = 0xc28a50): MeshStandardMaterial {
 	const m = material('oak', {
-		...{ map: 'uv', colour, rough: 0.46, bumps: 0.7 },
+		...{ map: 'uv', colour, rough: 0.58, bumps: 0.7 },
 		weather: {
 			...{ soak: 0.42, film: 0.1, head: `varying float vTable;\n${RINGS}` },
 			colour: WORN.replaceAll('BOARD', '0.14'),
-			rough: 'roughnessFactor = clamp(roughnessFactor + bare * 0.3 - ring * 0.12, 0.08, 1.0);'
+			rough: 'roughnessFactor = clamp(roughnessFactor + bare * 0.2 - ring * 0.12, 0.08, 1.0);'
 		}
 	});
 	m.vertexColors = true;
@@ -165,13 +165,13 @@ void RE_Direct_Through(const in IncidentLight directLight, const in vec3 geometr
 export function beer(): MeshStandardMaterial {
 	const m = weathered(new MeshStandardMaterial({ roughness: 0.12 }), { snow: false, soak: 0 });
 	m.vertexColors = true;
-	glowing(m, [0.95, 0.4, 0.03], { back: 0.4, against: 1.9, narrow: 7, clear: 0.14 });
+	glowing(m, [0.95, 0.38, 0.02], { back: 0.3, against: 0.85, narrow: 7, clear: 0.14 });
 	return also(m, 'beer', (shader) => {
 		shader.fragmentShader = shader.fragmentShader.replace(
 			'#include <emissivemap_fragment>',
 			`#include <emissivemap_fragment>
 				float foam = step(0.3, vColor.b);
-				throughShare = mix(1.0, 0.12, foam);
+				throughShare = mix(1.0, 0.4, foam);
 				roughnessFactor = mix(roughnessFactor, 0.85, foam);
 				#ifdef ENVMAP_TYPE_CUBE_UV
 				if (foam < 0.5) {
@@ -189,7 +189,7 @@ export function beer(): MeshStandardMaterial {
 					float chord = 0.094 * cos(inner);
 					vec3 kept = exp(-vec3(2.6, 10.5, 46.0) * chord);
 					// Bubbles and the foam above keep it from ever being quite clear.
-					totalEmissiveRadiance += seen * kept * 0.85 * vColor.g / 0.4;
+					totalEmissiveRadiance += seen * kept * 0.46 * vColor.g / 0.4;
 				}
 				#endif`
 		);
@@ -218,7 +218,7 @@ export function onlyShine(m: MeshStandardMaterial): MeshStandardMaterial {
 /** Roof metal in bays half a metre wide with standing seams, streaked where water runs down. */
 export function sheets(): MeshStandardMaterial {
 	const m = material('zinc', {
-		...{ map: 'uv', colour: 0x747a76, rough: 0.6 },
+		...{ map: 'uv', colour: 0x5e5850, rough: 0.6 },
 		weather: {
 			...{ soak: 0.16, film: 0.2 },
 			colour: /* glsl */ `
@@ -230,7 +230,7 @@ export function sheets(): MeshStandardMaterial {
 				float runs = cityNoise(vec2(photoAt.x * 5.0, photoAt.y * 0.35));
 				float stain = cityNoise(vec2(photoAt.x * 0.9, photoAt.y * 0.22) + 7.0);
 				diffuseColor.rgb *= 0.84 + 0.2 * own;
-				diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.37, 0.32), 0.45 * runs * stain);
+				diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.18, 0.155), 0.5 * runs * stain);
 				diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.085, 0.07), 0.5 * smoothstep(0.45, 0.8, stain) * (1.0 - runs));
 				diffuseColor.rgb *= 1.0 - 0.42 * line;`
 		}

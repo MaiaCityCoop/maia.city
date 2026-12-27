@@ -69,6 +69,7 @@ export class Shade {
 	readonly mesh: Mesh;
 	private readonly moments = bake();
 	private readonly now = new Float32Array(SIZE);
+	private early = 3;
 
 	constructor() {
 		// The picture gets nothing of it, not even its depth.
@@ -94,7 +95,9 @@ export class Shade {
 	/** Null for whoever has no feet on the ground. */
 	update(w: Walker | null): void {
 		const { mesh, moments, now } = this;
-		mesh.visible = !!w;
+		// In the first pictures it is there without any size, so its recipe is ready for the street.
+		mesh.visible = !!w || this.early-- > 0;
+		mesh.scale.setScalar(w ? 1 : 0);
 		if (!w) return;
 		mesh.position.set(w.x, w.soft, w.z);
 		mesh.rotation.y = -w.yaw;

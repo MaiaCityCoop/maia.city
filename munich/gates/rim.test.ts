@@ -29,3 +29,9 @@ test('the map still fades out everywhere else', () => {
 test('the shader asks the same question', () => {
 	expect(LAND_GLSL).toContain(`${BOX.minX.toFixed(1)}, ${BOX.minZ.toFixed(1)}`);
 });
+
+test('past the rim the open country replaces the ground, it is not mixed with it', () => {
+	// mix(broken, land, 1.0) is still broken: one lost number far out drew a black band along the
+	// whole horizon. Only a real choice gets rid of it.
+	expect(LAND_GLSL).toContain('rim < 1.0 ? mix(ground, land, rim) : land');
+});

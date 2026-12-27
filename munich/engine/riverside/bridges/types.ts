@@ -35,21 +35,24 @@ export const level =
 
 /**
  * An arch over an opening: as high as the street allows, `thick` metres under it at the crown, and
- * rising by `rise` from its feet, but never with its feet in the water.
+ * rising by `rise` from its feet, but never with its feet in the water. Where the street is high
+ * enough over the river the crown takes its `full` thickness.
  */
 export function arch(
 	site: Site,
 	[from, to]: readonly [number, number],
 	{
 		thick,
+		full = thick,
 		rise,
 		round = 0,
 		feet = 0.35
-	}: { thick: number; rise: number; round?: number; feet?: number }
+	}: { thick: number; full?: number; rise: number; round?: number; feet?: number }
 ): Arch {
 	const mid = (from + to) / 2;
 	const low = Math.min(site.laid.level(mid, -site.wide / 2), site.laid.level(mid, site.wide / 2));
-	const crown = low - thick;
+	const room = low - site.water - feet - rise;
+	const crown = low - Math.min(Math.max(thick, room), full);
 	const spring = Math.min(Math.max(crown - rise, site.water + feet), crown - (to - from) * 0.02);
 	return { from, to, spring, crown, round };
 }

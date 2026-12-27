@@ -41,7 +41,8 @@ export class HintButton {
 	private readonly text = el('span');
 	private said = '';
 
-	constructor(press: () => void) {
+	/** `behind` is the picture: turning the wheel over the hint zooms as everywhere else. */
+	constructor(press: () => void, behind: HTMLElement) {
 		this.button.style.cssText = `${LOOK};opacity:0;pointer-events:none`;
 		const key = el('kbd', { textContent: 'F' });
 		key.style.cssText = KEY;
@@ -49,6 +50,11 @@ export class HintButton {
 		this.button.setAttribute('aria-live', 'polite');
 		this.button.tabIndex = -1;
 		this.button.onclick = press;
+		const wheel = (e: WheelEvent) => {
+			e.preventDefault();
+			behind.dispatchEvent(new WheelEvent('wheel', e));
+		};
+		this.button.addEventListener('wheel', wheel, { passive: false });
 	}
 
 	show(hint: Hint): void {

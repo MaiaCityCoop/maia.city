@@ -64,8 +64,12 @@ export const hillGrass = (): MeshStandardMaterial =>
 		colour: /* glsl */ `
 			vec2 hill = vCity.xz - vec2(${HILL.at[0]}, ${HILL.at[1]});
 			float clump = cityNoise(vCity.xz * 5.3), wide = cityNoise(vCity.xz * 0.21);
-			float blade = cityNoise(vCity.xz * vec2(47.0, 31.0));
-			diffuseColor.rgb *= 0.62 + 0.4 * wide + 0.3 * clump + 0.25 * (blade - 0.5);
+			// Tufts at three sizes, each turned against the last, so no weave can be seen in them.
+			vec2 a = mat2(0.8, 0.6, -0.6, 0.8) * vCity.xz, b = mat2(0.28, 0.96, -0.96, 0.28) * vCity.xz;
+			float px = length(fwidth(vCity.xz));
+			float tuft = cityNoise(a * 13.0) + 0.6 * cityNoise(b * 29.0) + 0.4 * cityNoise(a * 71.0);
+			float blade = mix(0.5, tuft * 0.5, 1.0 - smoothstep(0.012, 0.06, px));
+			diffuseColor.rgb *= 0.62 + 0.4 * wide + 0.22 * clump + 0.7 * (blade - 0.5);
 			diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.2, 0.09), 0.45 * smoothstep(0.55, 0.85, wide));
 			float worn = abs(hill.y - hill.x * 0.35 + 1.2 * sin(hill.x * 0.21));
 			float bare = (1.0 - smoothstep(0.4, 1.3, worn + 0.8 * clump)) * step(hill.x, -7.0);

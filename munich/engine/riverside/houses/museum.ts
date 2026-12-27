@@ -1,13 +1,13 @@
 // The Deutsches Museum on its island: the house of the collections with its two observatories and
-// the round Ehrensaal between them, the tower that shows the weather instead of the hour, the
-// halls behind it, and the library across the court. x runs along the front of the collections,
+// the round Ehrensaal between them, the halls behind it, and the library across the court. The
+// tower is in tower.ts, the south end with the entrance in entrance.ts. x runs along the front of the collections,
 // z away from the court. Corners, storeys and the 65 metres of the tower are the map's.
 import type { Clay, V2 } from '../../landmarks/kit/clay';
 import { finial } from '../../landmarks/kit/ornament';
 import { box, cap, cornice, lathe, ledge, moulding } from '../../landmarks/kit/shapes';
-import { BRONZE, dim, GOLD, PANES, skin } from '../../landmarks/kit/skins';
-import { wheel } from '../../landmarks/kit/classic';
+import { dim, PANES, skin } from '../../landmarks/kit/skins';
 import type { Model } from '../../landmarks/models/model';
+import { pavilion, pillared, range, terrace } from './entrance';
 import {
 	type Face,
 	FLAT_ROOF,
@@ -19,14 +19,15 @@ import {
 	storeys,
 	walls
 } from './kit';
+import { gatehouse, tower } from './tower';
 
 /** Rammed concrete, one of the first great houses of it, rough and the colour of river gravel. */
 const WALL = skin('plaster', 0xc3bba6);
 const TRIM = skin('plain', 0xb5ac96);
 const PALE = skin('plaster', 0xcfc9b8);
-/** Copper that has gone brown on the long roofs and green on the domes. */
-const ROOF = skin('copper', 0x59645b);
-const GREEN = skin('copper', 0x6d9080);
+/** Dark slates on the long roofs, green copper on the round ones, as in photographs. */
+const ROOF = skin('tiles', 0x3a3b3e);
+const GREEN = skin('copper', 0x86b09b);
 const GLASS = { glass: PANES, lights: 2, bars: [0.55], thin: true };
 const FOOT = -3;
 
@@ -167,112 +168,13 @@ function observatory(c: Clay, [x, z]: V2, r: number, eaves: number, turn: number
 	});
 }
 
-/** What the tower tells: a round face with ticks and one hand, no numbers. */
-function dial(c: Clay, y: number, z: number, r: number, turn: number): void {
-	c.at(0, y, z, 0, () => {
-		wheel(c, [0, 0, 0.08], r, 0.16, skin('plain', 0x23303a), 28);
-		wheel(c, [0, 0, 0.02], r * 1.1, 0.1, GOLD, 28);
-		if (!c.detail) return;
-		for (let k = 0; k < 24; k++) {
-			const a = (k / 24) * Math.PI * 2;
-			const long = k % 6 ? 0.1 : 0.2;
-			const [x, u] = [Math.cos(a) * r * (0.95 - long / 2), Math.sin(a) * r * (0.95 - long / 2)];
-			box(c, [x, u - 0.05, 0.18], [0.1, 0.1, 0.03], GOLD, 'n');
-		}
-		const [dx, du] = [Math.cos(turn) * r * 0.7, Math.sin(turn) * r * 0.7];
-		c.flat(
-			[
-				[-du * 0.05, dx * 0.05, 0.22],
-				[du * 0.05, -dx * 0.05, 0.22],
-				[dx, du, 0.22]
-			],
-			GOLD
-		);
-	});
-}
-
-/** The tower of 65 metres: barometer, hygrometer, thermometer and wind, readable from the bridges. */
-function tower(c: Clay): void {
-	const [w, shaft] = [10.4, 49];
-	const rect = (half: number): Rect => [-half, -half, half, half];
-	c.at(-49, 0, 91.4, 0, () => {
-		walls(c, ringOf(rect(w / 2)), [FOOT, shaft], {
-			stone: PALE,
-			trim: TRIM,
-			every: 5.2,
-			fill: { glass: PANES, lights: 1 },
-			rows: [4, 9, 14, 19, 24, 29].map((y) => ({ y, w: 0.8, h: 2.1, head: 'flat' as const }))
-		});
-		for (let k = 0; k < 4; k++)
-			c.at(0, 0, 0, (k * Math.PI) / 2, () => {
-				dial(c, 40.6, w / 2, 3.1, 0.9 + k * 1.3);
-				for (const s of [-1, 1])
-					box(
-						c,
-						[s * (w / 2 - 0.65), FOOT, w / 2],
-						[1.3, shaft - FOOT - 1, 0.24],
-						PALE,
-						'down up n'
-					);
-			});
-		const ring = ringOf(rect(w / 2));
-		moulding(c, ring, 34.6, ledge(0.25, 0.5), TRIM);
-		moulding(c, ring, shaft - 1.5, cornice(1.15, 1.7), TRIM);
-		cap(c, ringOf(rect(w / 2 + 1.1)), shaft + 0.15, FLAT_ROOF);
-		moulding(c, ringOf(rect(w / 2 + 0.8)), shaft + 0.15, ledge(0.18, 1.1), TRIM);
-		// The lookout: a smaller storey with open arches on every side.
-		const top = 57.4;
-		walls(c, ringOf(rect(3.7)), [shaft, top], {
-			stone: PALE,
-			trim: TRIM,
-			every: 2.4,
-			fill: { glass: dim(PANES, 0.8), deep: 0.7 },
-			rows: [{ y: shaft + 1.1, w: 1.5, h: 5.2, head: 'round' }]
-		});
-		moulding(c, ringOf(rect(3.7)), top - 0.9, cornice(0.7, 0.9), TRIM);
-		const hood: V2[] = [
-			[6.2, top],
-			[5.2, top + 1.6],
-			[3.3, top + 3.2],
-			[2.1, top + 4],
-			[1.9, top + 5.6],
-			[0, top + 7.4]
-		];
-		lathe(c, hood, GREEN, { sides: 4, faces: true, phase: Math.PI / 4 });
-		box(c, [0, top + 7, 0], [0.12, 6, 0.12], BRONZE);
-	});
-}
-
-/** Air and space travel, the ships' yard and what came in the nineties: long low halls. */
+/** Ships, engines and aeroplanes under rows of skylights. */
 function halls(c: Clay): void {
-	house(
-		c,
-		[-51.6, 98, -36.6, 131.8],
-		FOOT,
-		8.2,
-		{ ...HALL, rows: [{ y: 1.2, w: 3.6, h: 5.4, head: 'flat' }] },
-		{
-			rise: 4,
-			skin: ROOF,
-			hips: 0
-		}
-	);
 	house(c, [-36, 92.6, 34.4, 140.2], FOOT, 12, HALL);
 	for (let k = 0; k < 6; k++)
 		c.at(-29 + k * 11.6, 0, 116, 0, () =>
 			pitched(c, [-3.4, -19, 3.4, 19], 12, { rise: 2, skin: PANES }, PALE)
 		);
-	house(
-		c,
-		[-52.2, 141.4, -21.6, 194],
-		FOOT,
-		8.6,
-		{ ...HALL, rows: [{ y: 1.4, w: 3.7, h: 5.6, head: 'flat' }] },
-		{
-			rise: 3.8,
-			skin: ROOF
-		}
-	);
 }
 
 /** The library of 1932: four quiet storeys around a court, and tall pillars where one goes in. */
@@ -342,6 +244,12 @@ export const museum: Model = {
 			pillars(c);
 			c.flood = { ground: y, reach: 66, level: 0.75 };
 			tower(c);
+			gatehouse(c);
+			c.flood = { ground: y, reach: 26, level: 0.35 };
+			range(c);
+			pillared(c);
+			pavilion(c);
+			terrace(c);
 		});
 	}
 };
