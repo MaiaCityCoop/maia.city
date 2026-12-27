@@ -49,7 +49,7 @@ import { Still } from './render/still';
 import { Rooms } from './rooms';
 import { type Addresses, beside, Shelf } from './rooms/shelf';
 import { OpenWalls } from './rooms/walls';
-import { type Air, type Frame, type Part, type Quality, tell } from './part';
+import { type Air, type Frame, type Part, type Quality, tell, type Turn } from './part';
 import { DAY, sunAt } from './sun';
 import { share } from './surface';
 import { Under } from './under';
@@ -143,7 +143,8 @@ export class City {
 		const stage = { scene, camera, renderer, height: () => this.height };
 		this.mixer = new Mixer(stage, files.kept ?? {}, this.own);
 		// The sky asks for nothing of the map; everybody else is built when the map is here.
-		const kit = { height, scene, renderer, pass: (p) => this.pipeline.join(p) } as Kit;
+		const turn: Turn = (work) => arrival.turn(work);
+		const kit = { height, scene, renderer, turn, pass: (p) => this.pipeline.join(p) } as Kit;
 		const parts = PARTS.filter(({ layer }) => !files.unseen?.includes(layer));
 		const skies: Part[] = [];
 		for (const it of parts)

@@ -1,5 +1,8 @@
 // The Eisbach wave against what was measured in photographs and on the map: a closed outline, water
 // that falls, a crest of the right height and width, and one shape for the card and the surfer.
+import { grainTextures } from '../engine/eisbach/water/grain';
+import type { Turn } from '../engine/part';
+import { buildPeople } from '../engine/play/surf';
 import { expect, test } from 'bun:test';
 import type { Pt } from '../city/geo';
 import {
@@ -178,5 +181,30 @@ test('the same second is the same water, and nobody stands in it', () => {
 		expect(Math.abs(v)).toBeLessThan(5);
 		expect(Math.abs(u)).toBeLessThan(4);
 		expect(surfaceAt(x, z, time, a)!.glass).toBeGreaterThan(0.25);
+	}
+});
+
+test('at the wave everybody grows in their turn, and no picture is drawn between two of them', async () => {
+	const sleep = globalThis.setTimeout;
+	let [naps, pieces] = [0, 0];
+	globalThis.setTimeout = ((...a: Parameters<typeof sleep>) => {
+		naps++;
+		return sleep(...a);
+	}) as typeof sleep;
+	// The city's queue takes as many pieces between two pictures as there is time for.
+	const turn: Turn = async (work) => {
+		const all = work();
+		let step = all.next();
+		for (; !step.done; step = all.next()) pieces++;
+		return step.value;
+	};
+	try {
+		(await buildPeople({ turn })).dispose();
+		const people = pieces;
+		await grainTextures(turn);
+		// Whoever is small and quick to grow would not need any of this: there are dozens of them.
+		expect([naps, people > 20, pieces > people]).toEqual([0, true, true]);
+	} finally {
+		globalThis.setTimeout = sleep;
 	}
 });

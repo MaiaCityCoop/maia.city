@@ -13,8 +13,8 @@ import { Spray } from './spray';
 /** Drops are too small to be seen from further off. */
 const SPRAY = 80;
 
-export const build: EisbachBuild = async ({ renderer }) => {
-	const { matter, lean } = await grainTextures();
+export const build: EisbachBuild = async ({ renderer, turn }) => {
+	const { matter, lean } = await grainTextures(turn);
 	const uniforms = waterUniforms(matter, lean);
 	const material = waterMaterial(uniforms);
 	// Each sheet is made when it is first looked at: a phone never needs the finest.

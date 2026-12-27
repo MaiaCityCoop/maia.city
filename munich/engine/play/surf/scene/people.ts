@@ -1,7 +1,7 @@
 // Everybody at the wave as one part: grows the bodies once, then every frame tells the round, the
 // watchers and the spray what second it is.
 import { Group, type WebGLRenderer } from 'three';
-import type { Frame, Part } from '../../../part';
+import { atOnce, type Frame, type Part, type Turn } from '../../../part';
 import { surfaceAt, ZERO } from '../../../eisbach/plan';
 import { CUTS } from '../body/board';
 import { Dog, growDog } from './dog';
@@ -229,12 +229,18 @@ export class People implements Part {
 	}
 }
 
-/** Grows everybody a body at a time, so that whoever is already walking about does not freeze. */
-export async function buildPeople(kit?: { renderer?: WebGLRenderer }): Promise<People> {
+function* growing(): Generator<void, Model[]> {
 	const models: Model[] = [];
 	for (const model of bodies()) {
 		models.push(model);
-		await new Promise((done) => setTimeout(done));
+		yield;
 	}
-	return new People(models, kit?.renderer);
+	return models;
+}
+
+/** Grows everybody a body at a time, so that whoever is already walking about does not freeze. */
+export async function buildPeople(
+	kit: { renderer?: WebGLRenderer; turn?: Turn } = {}
+): Promise<People> {
+	return new People(await (kit.turn ?? atOnce)(growing), kit.renderer);
 }

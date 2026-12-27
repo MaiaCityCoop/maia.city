@@ -22,7 +22,7 @@ import { COURSE } from './isar/course';
 import { northFolk, northGround } from './isar/north';
 import { HOME } from './isar/north/plan';
 import { northStanding, STANDING } from './isar/north/stand';
-import type { Part } from './part';
+import type { Part, Turn } from './part';
 import { buildPeople } from './people';
 import { buildPlaces } from './places';
 import { MIDDLE } from './places/site';
@@ -57,6 +57,8 @@ export type Kit = {
 	renderer: WebGLRenderer;
 	/** Adds a full-screen step before tone mapping. */
 	pass: (pass: Pass) => void;
+	/** Long work in pieces, for a part that has to wait for something in between (part.ts). */
+	turn?: Turn;
 	/** Where the files of the games lie; without them nobody plays. */
 	modules?: Addresses;
 	/** Parts this city does without, and where a small one was opened (engine/pocket.ts). */
