@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 type Step = { run?: string; env?: Record<string, string> };
 type Job = {
 	uses?: string;
-	needs?: string;
+	needs?: string | string[];
 	if?: string;
 	environment?: { name: string };
 	permissions?: Record<string, string>;
@@ -23,8 +23,8 @@ const deploy = read('deploy');
 const promote = read('promote');
 
 test('a push to main ends on next', () => {
-	expect(Object.keys(deploy.jobs)).toEqual(['ci', 'next']);
-	expect(deploy.jobs.next!.needs).toBe('ci');
+	expect(Object.keys(deploy.jobs)).toEqual(['tested', 'ci', 'next']);
+	expect(deploy.jobs.next!.needs).toEqual(['tested', 'ci']);
 	expect(runs(deploy.jobs.next!)).toContain('scripts/deploy.ts ship next');
 	expect(readFileSync('.github/workflows/deploy.yml', 'utf8')).not.toContain('ship live');
 });

@@ -1,6 +1,7 @@
 name: Deploy
 
-# Every push to main: CI, then next (staging). It stops there: live changes only when somebody runs
+# Every push to main goes to next (staging), once CI has passed on exactly this code: before the
+# merge, or else here. It stops there: live changes only when somebody runs
 # "Promote to live" (promote.yml). The job runs in its GitHub environment, which holds its secrets;
 # scripts/deploy.ts does the work and never prints them.
 # One queue for the whole run: a deploy never cancels one that runs (a newer pending run replaces
@@ -16,12 +17,36 @@ permissions:
   contents: read
 
 jobs:
+  # Did the pull request's checks pass on the very files that this merge holds? (scripts/ci-plan.ts)
+  tested:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: read, actions: read }
+    outputs:
+      same: ${{ steps.look.outputs.same }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4, no-cache: true }
+      - name: Is this what CI has passed?
+        id: look
+        run: bun --no-env-file scripts/ci-plan.ts tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   ci:
+    needs: tested
+    if: needs.tested.outputs.same != 'true'
+    # As much as the jobs in there ask for; a caller that grants less cannot start them.
+    permissions: { contents: read, actions: read }
     uses: ./.github/workflows/ci.yml
 
   next:
-    needs: ci
-    if: github.ref == 'refs/heads/main'
+    needs: [tested, ci]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && (needs.ci.result == 'success' ||
+      (needs.ci.result == 'skipped' && needs.tested.outputs.same == 'true'))
     environment: { name: next, url: 'https://next.maia.city' }
     runs-on: ubuntu-24.04
     timeout-minutes: 30
