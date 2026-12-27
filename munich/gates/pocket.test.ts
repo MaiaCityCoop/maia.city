@@ -39,7 +39,7 @@ test('a phone gets what can be walked to from where it opens', () => {
 		expect(middle).not.toContain(name);
 	// What is spread over the whole city and weighs most is on no phone, wherever it opens.
 	for (const eye of [MIDDLE, { x: STADIUM[0], z: STADIUM[1] }])
-		for (const name of ['traffic', 'stops', 'games', 'gateways and yards'])
+		for (const name of ['games', 'gateways and yards'])
 			expect(names(needed(PARTS, eye, 'pocket'))).not.toContain(name);
 	const south = names(needed(PARTS, { x: STADIUM[0], z: STADIUM[1] }, 'pocket'));
 	expect(south).toContain('Stadium on Grünwalder Straße');

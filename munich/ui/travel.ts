@@ -46,8 +46,13 @@ export const PART_OF: Partial<Record<Wanted, PartName>> = {
 	match: 'Stadium on Grünwalder Straße',
 	tent: 'Theresienwiese',
 	fair: 'Theresienwiese',
-	yard: 'gateways and yards'
+	yard: 'gateways and yards',
+	tram: 'traffic',
+	bus: 'traffic',
+	lift: 'traffic'
 };
+/** Where one is taken from a small city without traffic: all over the centre it drives. */
+const CENTRE: Stood = { name: 'traffic', at: [0, 20] };
 
 const FAIR: PartName = 'Theresienwiese';
 /** What the button calls a part, if not by its name in the register. */
@@ -140,12 +145,13 @@ export class Travel {
 		return !lost || !!this.gives(lost);
 	}
 
-	/** To one of the places in the menu. False if it lies in this city: then one simply goes. */
-	to(place: At, view: Partial<View>): boolean {
+	/** To one of the places in the menu, or to where a wish comes true. False if it lies in this city:
+	 * then one simply goes. */
+	to(place: At, view: Partial<View>, wish = ''): boolean {
 		const { rung } = this.stay;
 		if (!rung) return false;
 		if (!isFar(this.home, place, rung) && !nearby(this.left, place, rung, THERE)) return false;
-		this.stay.travels(arrival(place, this.world, view));
+		this.stay.travels(arrival(place, this.world, view), wish);
 		return true;
 	}
 
@@ -169,8 +175,10 @@ export class Travel {
 
 	/** The missing part a wish needs, if this small city would have it there. */
 	private missed(wish: Wanted): Stood | undefined {
-		const part = this.left.find(({ name }) => name === PART_OF[wish]);
-		return part && this.gives(part);
+		const name = PART_OF[wish];
+		const part = this.left.find((it) => it.name === name);
+		if (part) return this.gives(part);
+		return name === CENTRE.name && this.without.has(name) ? this.gives(CENTRE) : undefined;
 	}
 
 	/** A missing part, if a page opened beside it would have it. */

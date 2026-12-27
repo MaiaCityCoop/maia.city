@@ -131,6 +131,7 @@ export class Moving {
 		for (const { indoors } of parts) if (indoors) space.rooms.push(indoors);
 		this.stands = standsOf(space, kit?.baked);
 		this.garage = new Garage(FIRST + this.stands.length);
+		this.garage.full();
 		this.cars = new Inside(rooms);
 		this.stands.forEach((s, i) => this.shelve(s, i));
 		for (const id of [HELD.palm, HELD.self]) this.garage.dress(id, clothOf(0.05), DARK);

@@ -1,8 +1,17 @@
 // Draws everything that drives or stands on the road with one call per picture: all models lie in
 // one batch, and each vehicle picks the degree of detail its distance needs.
-import { BatchedMesh, Matrix4, MeshDepthMaterial, RGBADepthPacking, Sphere } from 'three';
+import {
+	BatchedMesh,
+	type BufferGeometry,
+	Matrix4,
+	MeshDepthMaterial,
+	RGBADepthPacking,
+	Sphere
+} from 'three';
 import type { Frame } from '../part';
+import { roads } from '../render/carry';
 import { settle } from '../render/once';
+import { type Small, tooFar } from '../small';
 import { Cards, LAMP, type Paint, vehicleDepth, vehiclePaint } from './look/material';
 import { buildModels, DEGREES, type Model, MODELS } from './models/library';
 import { STANDS } from './sim/kinds';
@@ -16,6 +25,9 @@ const LARGE = { head: 0.45, middle: 0.45, power: 0.45, tail: 0.45, bus: 0.5 } as
 >;
 /** What stands behind the viewer still throws its shadow into the picture up to here. */
 const BEHIND = 45;
+/** Metres around the eye in which vehicles are drawn even where a small city has nothing else: the
+ * tram one sits in, and what comes towards it. */
+const BESIDE = 120;
 
 export class Fleet {
 	readonly mesh: BatchedMesh;
@@ -29,16 +41,19 @@ export class Fleet {
 	private ahead = [0, 0, 0];
 	private eye = [0, 0, 0];
 
+	/** Whether a small city has no street of its own at a place. */
+	private readonly bare: (x: number, z: number) => boolean;
+
 	/** Room for `vehicles`, and for what stands on the pavements beside them. */
-	constructor(vehicles: number) {
+	constructor(vehicles: number, small?: Small) {
+		this.bare = tooFar(small);
 		const count = vehicles + STANDS;
-		const models = buildModels();
+		const models = buildModels(roads.finest);
 		let [points, corners] = [0, 0];
-		for (const list of models.values())
-			for (const g of list) {
-				points += g.attributes.position!.count;
-				corners += g.index!.count;
-			}
+		for (const g of new Set([...models.values()].flat())) {
+			points += g.attributes.position!.count;
+			corners += g.index!.count;
+		}
 		this.cards = new Cards(count);
 		this.paint = vehiclePaint(this.cards);
 		this.mesh = new BatchedMesh(count, points, corners, this.paint.material);
@@ -50,16 +65,14 @@ export class Fleet {
 		this.mesh.castShadow = this.mesh.receiveShadow = true;
 		this.mesh.frustumCulled = false;
 		this.mesh.sortObjects = false;
-		for (const m of MODELS) {
-			this.shapes.set(
-				m,
-				models.get(m)!.map((g) => {
-					const id = this.mesh.addGeometry(g);
-					g.dispose();
-					return id;
-				})
-			);
-		}
+		const known = new Map<BufferGeometry, number>();
+		const idOf = (g: BufferGeometry): number => {
+			const id = known.get(g) ?? this.mesh.addGeometry(g);
+			known.set(g, id);
+			g.dispose();
+			return id;
+		};
+		for (const m of MODELS) this.shapes.set(m, models.get(m)!.map(idOf));
 		this.degree = new Int8Array(count).fill(-1);
 		// How far each shape reaches is asked while it is drawn, when its corners are gone.
 		for (const ids of this.shapes.values())
@@ -105,7 +118,7 @@ export class Fleet {
 		const [dx, dy, dz] = [x - this.eye[0]!, y - this.eye[1]!, z - this.eye[2]!];
 		const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
 		const deep = dx * this.ahead[0]! + dy * this.ahead[1]! + dz * this.ahead[2]!;
-		if (deep < -8 && d > BEHIND) {
+		if ((deep < -8 && d > BEHIND) || (d > BESIDE && this.bare(x, z))) {
 			this.hide(id);
 			return false;
 		}

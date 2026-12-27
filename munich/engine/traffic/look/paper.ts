@@ -1,5 +1,7 @@
 // Everything written on vehicles: where trams and buses go, number plates, the sign of a taxi.
 import { CanvasTexture, LinearMipmapLinearFilter, SRGBColorSpace, type Texture } from 'three';
+import { roads } from '../../render/carry';
+import { once } from '../../render/once';
 import { chance } from '../sim/kinds';
 
 const [CELL, HIGH, COLUMNS] = [256, 64, 4];
@@ -30,10 +32,11 @@ export const boardOf = (line: string, to: string): number =>
 export function writePaper(trams: { line: string; to: string }[]): Texture | null {
 	if (typeof document === 'undefined') return null;
 	const canvas = document.createElement('canvas');
-	canvas.width = CELL * COLUMNS * SHARP;
-	canvas.height = HIGH * LINES * SHARP;
+	const sharp = SHARP * roads.written;
+	canvas.width = CELL * COLUMNS * sharp;
+	canvas.height = HIGH * LINES * sharp;
 	const g = canvas.getContext('2d')!;
-	g.scale(SHARP, SHARP);
+	g.scale(sharp, sharp);
 	g.fillStyle = '#000';
 	g.fillRect(0, 0, CELL * COLUMNS, HIGH * LINES);
 	g.textBaseline = 'middle';
@@ -63,7 +66,10 @@ export function writePaper(trams: { line: string; to: string }[]): Texture | nul
 	texture.colorSpace = SRGBColorSpace;
 	texture.minFilter = LinearMipmapLinearFilter;
 	texture.anisotropy = 8;
-	return texture;
+	if (roads.written === 1) return texture;
+	// It was drawn small, so nobody has to halve it, and nobody writes on it once it is on the card.
+	texture.userData.exact = true;
+	return once(texture);
 }
 
 /** The boards are made of small lamps with dark between them. */

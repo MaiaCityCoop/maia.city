@@ -12,6 +12,7 @@ import {
 import { readStands } from '..';
 import type { Frame, Part } from '../../part';
 import type { Kit } from '../../parts';
+import { roads } from '../../render/carry';
 import { bareOf, bridged } from '../../riverside/decks';
 import { weathered } from '../../surface';
 import { live } from '../live';
@@ -23,8 +24,8 @@ const SEEN = 420;
 const FINE = 60;
 const READ = 38;
 const LAMPS = 90;
-/** How many can be near at once: stops, sheets and boards. */
-const [MOST, NEAR, SHEETS, SIGNS] = [160, 14, 4, 4];
+/** How many can be near at once: stops far and near, and boards. */
+const [MOST, NEAR, SIGNS] = [160, 14, 4];
 /** Metres the eye moves before the choice is made again. */
 const STEP = 2;
 
@@ -118,7 +119,7 @@ export class Stops implements Part {
 	private readonly boards;
 	private readonly farPosts;
 	private readonly farShelters;
-	private readonly prints = Array.from({ length: SHEETS }, () => new Print());
+	private readonly prints = Array.from({ length: roads.sheets }, () => new Print());
 	private readonly lamps = new Boards(SIGNS);
 	private readonly eye = new Vector3(Infinity, 0, 0);
 	private zoom = 1;
@@ -159,7 +160,7 @@ export class Stops implements Part {
 		this.boards.set(boards(all));
 		this.farPosts.set(posts(rest));
 		this.farShelters.set(shelters(rest));
-		const read = near.filter((n) => n.far < READ).slice(0, SHEETS);
+		const read = near.filter((n) => n.far < READ).slice(0, this.prints.length);
 		for (const p of this.prints) if (!read.some(({ s }) => s === p.stand)) p.hide();
 		this.waiting = read.map(({ s }) => s).filter((s) => !this.prints.some((p) => p.stand === s));
 		const lit = all.filter((n) => n.s.board && n.far < LAMPS).slice(0, SIGNS);

@@ -10,9 +10,11 @@ import type { Kit } from '../parts';
 import { settling } from '../people/plan/kept';
 import { made, pause } from '../render/queue';
 import { bareOf, bridged } from '../riverside/decks';
+import { tooFar } from '../small';
 import { VANS } from '../stadium/plan/guard';
 import { Drive, LAMPS, paintFor } from '../traffic/drive';
 import { Fleet, LAMP } from '../traffic/fleet';
+import { cut } from '../traffic/network/line';
 import { Guard } from '../traffic/guard';
 import { writePaper } from '../traffic/look/paper';
 import { Shine } from '../traffic/look/shine';
@@ -109,17 +111,24 @@ export const buildStreets = (kit: Kit): Part & Offers => made(layStreets(kit));
 
 /** The same step by step. It is the longest work of all, and the picture goes on meanwhile. */
 export function* layStreets(kit: Kit): Generator<void, Part & Offers> {
-	const { baked, height: land, walls } = kit;
+	const { baked, height: land, walls, small } = kit;
 	// Whoever drives over the river drives on the deck of its bridge.
 	const height = bridged(bareOf(land));
 	const asked = { baked, height: land, list: walls.list };
 	const plan = yield* planning(baked, height, (x, z, r) => walls.blocks(x, z, r));
 	yield* settling(asked);
-	const places = yield* pause(parkedIn(plan, height, walls, asked));
+	// In a small city cars stand only as far as it has trees and kerbs.
+	const bare = tooFar(small);
+	const all = yield* pause(parkedIn(plan, height, walls, asked));
+	const places = all.filter(({ x, z }) => !bare(x, z));
+	// The ways the buses were planned along are a third of what the streets hold in memory. They drive
+	// by `paths`, and by now no parked car stands in them; whoever sends buses out asks where a way
+	// begins, and that is what a phone keeps.
+	if (small) for (const bus of plan.buses) bus.path = cut(bus.path, 0, bus.begins + 1);
 	const world = yield* pause(opened(peopled(plan, asked)));
 	const untrack = track(world);
 	const most = VEHICLES + TRAMS * 4 + places.length + VANS.length;
-	const fleet = yield* pause(new Fleet(most));
+	const fleet = yield* pause(new Fleet(most, small));
 	fleet.paint.paper.value = writePaper(plan.tramSigns);
 	const drive = new Drive(world, fleet);
 	const parked = new Parked(places, fleet);

@@ -18,6 +18,7 @@ import {
 	Sphere,
 	UnsignedByteType,
 	UnsignedIntType,
+	UnsignedShortType,
 	Vector3,
 	type WebGLRenderer,
 	WebGLRenderTarget
@@ -147,7 +148,10 @@ export class Heights {
 		view.aim(sunFrame(new Vector3(0, 1, 0), down), middle, REACH, side, GROUND);
 		const { shadow } = this.caster.light;
 		shadow.mapSize.set(side, side);
-		const depth = new DepthTexture(side, side, UnsignedIntType);
+		// The finer kind would be thrown away a moment later, and a phone has no room even for that
+		// moment. Half of it still tells every height to five centimetres.
+		const deep = carry.side < FULL.side ? UnsignedShortType : UnsignedIntType;
+		const depth = new DepthTexture(side, side, deep);
 		depth.format = DepthFormat;
 		depth.minFilter = depth.magFilter = NearestFilter;
 		shadow.map = new WebGLRenderTarget(side, side, {

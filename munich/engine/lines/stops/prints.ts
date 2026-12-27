@@ -10,6 +10,7 @@ import {
 	SRGBColorSpace
 } from 'three';
 import type { Stand } from '..';
+import { roads } from '../../render/carry';
 import { weathered } from '../../surface';
 import { type Box, drawBoard, drawFlag, drawName, drawTimes, wordsOn } from './draw';
 import { BOARD, FLAG, NAME, PROUD, SHEET } from './model';
@@ -70,15 +71,19 @@ class Quads {
 	}
 }
 
+/** A picture `wide` and `high` for whoever draws on it; a phone keeps it at half that size. */
 function canvas(wide: number, high: number) {
 	if (typeof document === 'undefined') return null;
 	const c = document.createElement('canvas');
-	[c.width, c.height] = [wide, high];
+	const share = roads.written;
+	[c.width, c.height] = [wide * share, high * share];
 	const texture = new CanvasTexture(c);
 	texture.colorSpace = SRGBColorSpace;
 	texture.minFilter = LinearMipmapLinearFilter;
 	texture.anisotropy = 8;
-	return { g: c.getContext('2d')!, texture };
+	const g = c.getContext('2d')!;
+	g.scale(share, share);
+	return { g, texture };
 }
 
 /** Front and back of a plate at (x, y) beside a post, looking along the road both ways. */

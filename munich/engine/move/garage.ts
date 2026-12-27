@@ -1,7 +1,8 @@
 // Draws what belongs to whoever moves: the drone, bicycles at the racks, motorcycles, a bus that
 // waits for a driver, and the insides one sees from a seat. All of it lies in one batch with the
 // vehicles' own material, so it costs a single draw call.
-import { BatchedMesh, type BufferGeometry, Matrix4 } from 'three';
+import { BatchedMesh, type BufferGeometry, Matrix4, Sphere } from 'three';
+import { settle } from '../render/once';
 import { light } from '../traffic/drive';
 import { Cards } from '../traffic/look/material';
 import { bus } from '../traffic/models/bus';
@@ -87,6 +88,15 @@ export class Garage {
 			this.mesh.setVisibleAt(i, false);
 			this.shown.push('');
 		}
+	}
+
+	/** To be called when every thing is in it, with the numbers of `more` that somebody else has put
+	 * there: the page lets go of its copy of them as soon as they are on the card. How far each
+	 * reaches is asked later, when its corners are gone. */
+	full(more: Iterable<number> = []): void {
+		for (const id of [...this.shapes.values(), ...more])
+			this.mesh.getBoundingSphereAt(id, new Sphere());
+		settle(this.mesh);
 	}
 
 	/** Shows thing number `i` as a model, or hides it. */

@@ -117,6 +117,8 @@ function ridesOf(visit: Visit, done: Done, readies: () => void, travel: Travel, 
 			if (wish === 'tent' || wish === 'fair') readies();
 			if (travel.for(wish)) return;
 			const spot = takeTo(moving, wish, visit.time);
+			// Some things drive only beyond the last street of a small city: it opens anew over there.
+			if (spot && travel.to(spot, {}, wish)) return;
 			visit.waits = spot && LINED.has(wish) ? spot : null;
 			done(spot ? '' : NONE[wish]);
 		};

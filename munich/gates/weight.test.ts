@@ -21,8 +21,9 @@ const CARD = 680e6;
 /** What the page may keep in arrays besides. */
 const PAGE = 470e6;
 /** The same for what a phone opens by itself, and for the least that is still Munich. No phone has
- * told us its limit yet: these hold what is reached (269 and 224, 149 and 136 MB), so that it can
- * only get lighter. Wanted are 220 and 180 for the pocket, 120 and 100 for the bare city. */
+ * told us its limit yet: these hold what is reached (282 and 236 with trams, cars and stops, 149
+ * and 136 MB without them), so that it can only get lighter. Wanted are 220 and 180 for the pocket,
+ * 120 and 100 for the bare city. */
 type Weighs = { card: number; page: number };
 const SMALL: Record<Rung, Weighs> = {
 	pocket: { card: 290e6, page: 240e6 },
@@ -129,6 +130,12 @@ const AT_LAKE: Weighs = { card: 300e6, page: 275e6 };
 test('a phone can also open at the lake, with its boats and its beer garden', async () => {
 	const { steps } = await carries('pocket', AT_LAKE.card, AT_LAKE.page, 'lake');
 	expect(steps.some(({ name }) => name === 'in it')).toBe(true);
+}, 900_000);
+
+// Trams, a walk along the river with its people, and the museum: no other place with traffic has more.
+test('a phone can open at Isartor, with its trams and the walk along the Isar', async () => {
+	const { built } = await carries('pocket', SMALL.pocket.card, SMALL.pocket.page, 'gate');
+	expect(built.map(({ name }) => name)).toContain('traffic');
 }, 900_000);
 
 for (const [rung, { card, page }] of Object.entries(SMALL) as [Rung, Weighs][])

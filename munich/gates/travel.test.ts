@@ -17,7 +17,7 @@ const LIST = [
 	part('Theresienwiese', { at: [-1917, 645] }),
 	part('Isar walk, south', {
 		along: [
-			[300, 500],
+			[300, 400],
 			[900, 2500],
 			[900, 3500]
 		]
