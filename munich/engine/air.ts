@@ -16,6 +16,9 @@ const LOOKS: Record<Weather, Look> = {
 	fog: { cover: 0.75, rain: 0, snowfall: 0, fog: 1, wind: 0.8 }
 };
 
+/** How much of the window boxes is in flower. In winter they hold fir twigs. */
+export const BLOOM: Record<Season, number> = { spring: 0.7, summer: 1, autumn: 0.75, winter: 0 };
+
 /** Seconds until water dries and snow melts or settles, in the free city's quickened weather. */
 const DRY = 40;
 const SETTLE = 25;

@@ -7,7 +7,7 @@ flat varying vec4 vPane;
 flat varying vec4 vKind;
 varying vec2 vAt;
 uniform sampler2D uGrain, uSigns;
-uniform float uHour;
+uniform float uHour, uBloom;
 
 /** Share of glass, of direct and of sky light here; how far the surface leans; light it gives off. */
 float fGlass = 0.0, fSun = 1.0, fSky = 1.0, fRough = 0.9;

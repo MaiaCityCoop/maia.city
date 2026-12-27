@@ -52,10 +52,18 @@ void stuff(float kind, float seed) {
 		// Leaves, and between them the heads of geraniums.
 		vec4 a = texture2D(uGrain, vAt * 0.9 + seed * 0.013);
 		vec4 b = texture2D(uGrain, vAt * 2.1 + seed * 0.029);
-		fTone = mix(vec3(0.035, 0.075, 0.018), vec3(0.17, 0.29, 0.07), b.r * 0.6 + a.r * 0.5);
+		// A single leaf or petal brings its own colour; the mass behind them is drawn here.
+		bool one = vKind.w > 0.5;
+		if (!one) fTone = mix(vec3(0.035, 0.075, 0.018), vec3(0.17, 0.29, 0.07), b.r * 0.6 + a.r * 0.5);
 		vec3 bloom = fract(seed * 0.13) < 0.7 ? vec3(0.5, 0.025, 0.02) : vec3(0.55, 0.16, 0.24);
-		fTone = mix(fTone, bloom * (0.55 + 0.7 * b.a), smoothstep(0.49, 0.57, a.a * 0.45 + b.a * 0.22 + a.r * 0.33));
-		fLean = (b.ra - 0.5) * 1.6;
+		if (!one) {
+			// In spring and autumn fewer heads are out.
+			float heads = a.a * 0.45 + b.a * 0.22 + a.r * 0.33 - 0.12 * (1.0 - uBloom);
+			fTone = mix(fTone, bloom * (0.55 + 0.7 * b.a), smoothstep(0.49, 0.57, heads));
+			fLean = (b.ra - 0.5) * 1.6;
+		}
+		// Over the winter the boxes hold fir twigs.
+		fTone = mix(vec3(0.012, 0.03, 0.016) * (0.6 + 1.1 * b.r), fTone, step(0.01, uBloom));
 		fRough = 0.8;
 	} else if (kind > 12.5) {
 		vec2 p = vAt - vec2(0.42, 0.65);

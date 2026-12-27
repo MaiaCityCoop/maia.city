@@ -16,6 +16,12 @@ const REDS: Skin['rgb'][] = [
 	[222, 120, 142]
 ];
 
+/** A single leaf or petal: it brings its own colour, and gives way to fir in winter. */
+const grown = (seed: number, rgb: Skin['rgb']): Skin => ({
+	...bare(STUFF.bloom, seed, rgb),
+	flags: 1
+});
+
 /** A steady run of chances for one box. */
 function* chances(seed: number): Generator<number, never> {
 	for (let i = 0; ; i++) yield pick(seed, 700 + i);
@@ -81,7 +87,7 @@ function sprigs(
 	for (let i = 0; i < LEAVES; i++) {
 		const { x, y, out } = place();
 		const tone = any(0.6, 1.25);
-		const skin = bare(STUFF.trim, seed, [84 * tone, 122 * tone, 54 * tone]);
+		const skin = grown(seed, [84 * tone, 122 * tone, 54 * tone]);
 		const r = any(0.03, 0.06);
 		const [turn, lift] = [any(-1, 1), any(-0.3, 0.9)];
 		const at = (a: number, b: number): Spot =>
@@ -92,7 +98,7 @@ function sprigs(
 	for (let i = 0; i < HEADS; i++) {
 		const { x, y, out } = place();
 		const [r, tone] = [any(0.028, 0.05), any(0.75, 1.1)];
-		const skin = bare(STUFF.trim, seed, red.map((v) => v * tone) as unknown as Skin['rgb']);
+		const skin = grown(seed, red.map((v) => v * tone) as unknown as Skin['rgb']);
 		// A ball of petals, seen as the front half of an eight-sided stone.
 		const top = axes.at(x, y + 0.03, out + 0.05 + r);
 		const rim = [0, 1, 2, 3, 4].map((j) => {
