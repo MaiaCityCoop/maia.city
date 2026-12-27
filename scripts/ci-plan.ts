@@ -5,7 +5,8 @@
 import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-type Answer = {
+/** What GitHub says, as far as anybody here reads it. */
+export type Answer = {
 	tree?: { sha: string };
 	parents?: { sha: string }[];
 	behind_by?: number;

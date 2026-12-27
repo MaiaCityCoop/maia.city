@@ -4,7 +4,16 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
-import { type Api, loaded, reach, reachesCity, SUITES, tested, VISITS } from '../scripts/ci-plan';
+import {
+	type Answer,
+	type Api,
+	loaded,
+	reach,
+	reachesCity,
+	SUITES,
+	tested,
+	VISITS
+} from '../scripts/ci-plan';
 
 type Job = {
 	needs?: string | string[];
@@ -24,8 +33,8 @@ const [ci, deploy] = [read('ci'), read('deploy')];
 
 const [MAIN, HEAD, MERGE] = ['a'.repeat(40), 'b'.repeat(40), 'c'.repeat(40)];
 /** GitHub as it answers after an ordinary merge; `odd` changes single answers. */
-const github = (odd: Record<string, unknown> = {}): Api => {
-	const says: Record<string, unknown> = {
+const github = (odd: Record<string, Answer> = {}): Api => {
+	const says: Record<string, Answer> = {
 		[`git/commits/${MERGE}`]: { tree: { sha: 't1' }, parents: [{ sha: MAIN }, { sha: HEAD }] },
 		[`git/commits/${HEAD}`]: { tree: { sha: 't1' }, parents: [{ sha: MAIN }] },
 		[`compare/${MAIN}...${HEAD}?per_page=1`]: { behind_by: 0 },
@@ -65,7 +74,7 @@ test.each([
 		}
 	]
 ])('%s is tested after the merge', (_, odd) => {
-	expect(tested(github(odd as Record<string, unknown>), MERGE).same).toBe(false);
+	expect(tested(github(odd as Record<string, Answer>), MERGE).same).toBe(false);
 });
 
 test('when GitHub does not answer, everything is tested', () => {
