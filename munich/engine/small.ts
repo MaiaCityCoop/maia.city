@@ -9,7 +9,7 @@ export type Small = { rung: Rung; x: number; z: number };
 /** Metres up to which the rivers are water one can wade in; farther off they are painted. */
 export const WET: Record<Rung, number> = { pocket: 1300, bare: 700 };
 /** Metres up to which trees, lamps and benches stand; a wood farther off is green ground. */
-const GROWN: Record<Rung, number> = { pocket: 1000, bare: 600 };
+export const GROWN: Record<Rung, number> = { pocket: 1000, bare: 600 };
 /** Metres up to which houses stand; from the street the first row hides the others anyway. */
 const BUILT: Record<Rung, number> = { pocket: 1300, bare: 900 };
 /** Metres up to which the pavements have kerbs; farther off the ground is as a computer shows it

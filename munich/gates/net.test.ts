@@ -251,7 +251,8 @@ test('an iPhone that closes the page twice ends at a card and not in a circle', 
 		let { stay, card, press } = load(HERE);
 		expect([stay.weight, stay.past(), card.hidden]).toEqual(['pocket', '', true]);
 		const small = stay.files(FILES);
-		expect([small.rung, small.light, small.lake]).toEqual(['pocket', true, undefined]);
+		// Whether it fetches the lake is the city's own question: that depends on where it opens.
+		expect([small.rung, small.light, small.lake]).toEqual(['pocket', true, 'b']);
 		stay.builds('streets and squares');
 		({ stay, card, press } = load(HERE));
 		expect([stay.weight, stay.picked, stay.greeting()]).toEqual(['bare', 'lite', FELL.pocket]);

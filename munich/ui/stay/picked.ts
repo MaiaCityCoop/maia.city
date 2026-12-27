@@ -80,8 +80,9 @@ export function lighter(files: Files, picked: Asked, phone: boolean): Files {
 	return isSmall(picked, phone) ? { ...files, lake: undefined, light: true } : files;
 }
 
-/** What a city of this weight is built from. The two small ones are light on every machine. */
+/** What a city of this weight is built from. The two small ones are light on every machine; whether
+ * they bring the lake depends on where they open (engine/pocket.ts). */
 export function carried(files: Files, weight: Weight, picked: Asked, phone: boolean): Files {
 	if (weight !== 'pocket' && weight !== 'bare') return lighter(files, picked, phone);
-	return { ...files, lake: undefined, light: true, rung: weight };
+	return { ...files, light: true, rung: weight };
 }

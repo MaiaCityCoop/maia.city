@@ -22,11 +22,17 @@ const grounded = (city: City): boolean =>
 		({ layer, object }) => layer === 'blocks' && object.visible
 	);
 
+/** Where the page opens: at the place its address names, or over the middle of the city. */
+export const opensAt = (): View => readAddress(location.hash)?.view ?? { ...SKYLINE };
+
 /** Draws it in the light and from the place the link asks for, until it is stopped. */
 export function growing(city: City, host: HTMLElement, stay: Stay): () => void {
-	const linked = readAddress(location.hash);
-	const view = linked?.view ?? SKYLINE;
-	const world: World = linked?.world ?? { hour: 10, season: 'summer', weather: 'clear' };
+	const view = opensAt();
+	const world: World = readAddress(location.hash)?.world ?? {
+		hour: 10,
+		season: 'summer',
+		weather: 'clear'
+	};
 	const governor = stay.governor();
 	const size = () => city.size(host.clientWidth, host.clientHeight, governor.ratio);
 	const watch = new ResizeObserver(size);
@@ -45,7 +51,6 @@ export function growing(city: City, host: HTMLElement, stay: Stay): () => void {
 		city.stand(seen);
 		city.draw(START, dt);
 	};
-	city.begins = view;
 	city.show(ALL);
 	size();
 	draw(0);

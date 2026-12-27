@@ -46,11 +46,17 @@ export const PHONE =
 
 /** To whoever comes back after a phone has closed the city, by what it could not hold. */
 export const FELL = {
-	full: 'The finer picture was too much for this phone, so the city opens in its light version again.',
-	pocket: 'The city was too much for this phone, so a smaller one opens now.'
+	full: 'The whole city was too much for this device, so it opens in parts: wherever you go, it is built around you.',
+	pocket: 'The city was too much for this device, so a smaller one opens now.'
 };
-/** Beside the button that opens the page anew at a place this small city was built without. */
+/** Beside the button that opens the page anew at a place this small city was built without; and what
+ * it says while the page is about to do so by itself. */
 export const LOADS = 'Load here:';
+export const LOADING = 'Loading:';
+/** What is missing where only trees and houses are. */
+export const AROUND = 'the city around you';
+/** On the empty Theresienwiese: brings the autumn, and with it the fair. */
+export const FAIR_OPENS = 'Open the Oktoberfest';
 
 /** Files of an old version are gone from the server once a new one is out. */
 const GONE = /answered (404|410)|dynamically imported module|importing a module script/i;

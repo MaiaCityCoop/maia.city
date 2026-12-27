@@ -1,5 +1,4 @@
 // The free city: one zoom from the skyline to the street, and sliders for hour, season and weather.
-import { toLocal } from '../city/geo';
 import type { City, Stats } from '../engine/city';
 import { type Governor, reflect } from '../engine/governor';
 import type { Spot, Wanted } from '../engine/guest/spots';
@@ -10,6 +9,7 @@ import { placedAt } from '../engine/move/camera';
 import { dive, goTo, rise } from '../engine/move/flight';
 import { stand, zoomTo } from '../engine/move/mover';
 import { stadiumRooms } from '../engine/stadium/seam';
+import { isOpen } from '../engine/wiesn/fest';
 import { fovOn, type View, WALK } from '../engine/zoom';
 import type { Layer, Season, Weather, World } from '../film/types';
 import { GameBoard } from '../modules/play/board';
@@ -24,6 +24,7 @@ import { holdStill } from './move/still';
 import { Tips } from './move/tips';
 import { Ways } from './move/ways';
 import { NONE, RIDES } from './move/words';
+import { PLACES } from './places';
 import type { Stay } from './stay';
 import { reopen, store } from './stay/again';
 import { type At, Travel } from './travel';
@@ -47,14 +48,6 @@ const WEATHERS: { value: Weather; label: string }[] = [
 	{ value: 'storm', label: 'Storm' },
 	{ value: 'snow', label: 'Snow' },
 	{ value: 'fog', label: 'Fog' }
-];
-const PLACES = [
-	{ label: 'Marienplatz', lon: 11.57545, lat: 48.13722 },
-	{ label: 'Odeonsplatz', lon: 11.5776, lat: 48.1424 },
-	{ label: 'Karlsplatz', lon: 11.5659, lat: 48.139 },
-	{ label: 'Sendlinger Tor', lon: 11.5677, lat: 48.1341 },
-	{ label: 'Isartor', lon: 11.5822, lat: 48.1351 },
-	{ label: 'Viktualienmarkt', lon: 11.5763, lat: 48.1352 }
 ];
 
 export const clock = (h: number) => {
@@ -157,10 +150,11 @@ function panelOf(
 	const hour = slider('Time', { min: 0, max: 24, step: 0.05, value: world.hour }, clock, (v) => {
 		world.hour = v;
 	});
-	const go = PLACES.map(({ label, lon, lat }) => {
+	const readies = () => opensFair(world, season, hour.set);
+	const go = PLACES.filter(({ part }) => travel.offers(part)).map(({ label, at: [x, z], fair }) => {
 		const b = el('button', { type: 'button', textContent: label });
 		b.onclick = () => {
-			const [x, z] = toLocal(lon, lat);
+			if (fair) readies();
 			const { zoom, yaw } = mover.view;
 			if (travel.to({ x, z }, { zoom, yaw })) return;
 			goTo(mover, x, z, town);
@@ -183,7 +177,7 @@ function panelOf(
 		foundRow(signal)
 	);
 	const panel = el('section', { className: 'munich-panel' });
-	const readies = () => opensFair(world, season, hour.set);
+	travel.fair = { closed: () => !isOpen(world.season), opens: readies };
 	const rides = ridesOf(visit, done, readies, travel, stay.wished());
 	panel.append(rides, hour.row, zoom.row, stay.pictures(governor, size), more);
 	return { panel, zoom };
@@ -319,7 +313,7 @@ export function explore(
 			if (time - shown < 0.5) return;
 			shown = time;
 			awaits(visit, tips);
-			travel.show(mover.view);
+			travel.show(mover.view, !guests.busy);
 			zoom.set(mover.view.zoom);
 			address(mover.view, world);
 			meter.textContent = told(stats, governor);

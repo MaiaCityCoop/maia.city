@@ -40,7 +40,7 @@ import {
 	shadesOf
 } from './opening';
 import { inTurn, type Kit, type Listed, outOfSight, PARTS, type Place } from './parts';
-import { split } from './pocket';
+import { split, withLake } from './pocket';
 import { Arrival } from './render/arrival';
 import { lighten } from './render/carry';
 import { settle } from './render/once';
@@ -126,8 +126,8 @@ export class City {
 	 */
 	open(files: Files, progress: Tell = () => {}, seen?: () => void): Promise<void> {
 		lighten(!!files.light, files.rung);
-		this.whole = this.build(files, progress, seen).finally(() => this.arrival.end());
-		return this.whole;
+		const whole = this.build(withLake(files, this.begins), progress, seen);
+		return (this.whole = whole.finally(() => this.arrival.end()));
 	}
 
 	private async build(files: Files, progress: Tell, seen?: () => void): Promise<void> {

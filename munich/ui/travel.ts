@@ -1,22 +1,34 @@
 // Going far with a small city. A phone is given only the surroundings of the place where the page
 // opened (engine/pocket.ts); at another place the page opens anew, so that its memory is empty again.
+// It does so by itself wherever somebody stands on ground that is bare.
 import type { City } from '../engine/city';
 import type { Wanted } from '../engine/guest/spots';
-import { type Listed, PARTS, type Place } from '../engine/parts';
-import { needed, REACH, type Rung } from '../engine/pocket';
+import type { Place } from '../engine/parts';
+import { EVERY, LAKE, needed, type Rung, type Stood } from '../engine/pocket';
+import { GROWN } from '../engine/small';
 import type { PartName } from '../engine/solid/register';
 import type { View } from '../engine/zoom';
 import type { World } from '../film/types';
 import { writeAddress } from './address';
 import { el } from './dom';
 import type { Stay } from './stay';
-import { LOADS } from './stay/words';
+import { AROUND, FAIR_OPENS, LOADING, LOADS } from './stay/words';
 
 export type At = { x: number; z: number };
 export type Found = { name: PartName; at: Place };
+type Eye = Pick<View, 'x' | 'z' | 'zoom'> & Partial<View>;
 
 /** Metres from a missing place at which it is offered. */
 const NEAR = 500;
+/** Metres from a place of the menu within which something missing is what one wants to see there. */
+const THERE = 250;
+/** Metres from the middle of the Theresienwiese within which one has come to see the fair. */
+const MEADOW = 350;
+/** Metres before the last tree from which on the bare ground behind it is what one looks at. */
+const EDGE = 150;
+/** Looks (two a second) somebody has to stay before the city comes along: long enough to read what
+ * is about to happen, and to walk past. */
+const STAYS = 4;
 /** From over the roofs one sees where one has come to. */
 const OVER = 0.3;
 /** The zoom from which on one looks at all of the city and at no place in it. */
@@ -24,6 +36,7 @@ const HIGH = 0.5;
 
 /** The part without which a wish leads to an empty field. */
 export const PART_OF: Partial<Record<Wanted, PartName>> = {
+	boat: LAKE.name,
 	wave: 'Eisbach wave',
 	match: 'Stadium on Grünwalder Straße',
 	tent: 'Theresienwiese',
@@ -31,25 +44,38 @@ export const PART_OF: Partial<Record<Wanted, PartName>> = {
 	yard: 'gateways and yards'
 };
 
+const FAIR: PartName = 'Theresienwiese';
+/** What the button calls a part, if not by its name in the register. */
+const CALLED: Partial<Record<PartName, string>> = { [LAKE.name]: 'Kleinhesseloher See' };
+/** The fair stands in autumn only: whether it is closed now, and what opens it. */
+export type Fair = { closed: () => boolean; opens: () => void };
+
 const far = (a: At, [x, z]: Place) => Math.hypot(a.x - x, a.z - z);
-export const isFar = (home: At, { x, z }: At): boolean => far(home, [x, z]) >= REACH;
+/** Whether a small city that opened at `home` has no trees and houses of its own there. */
+export const isFar = (home: At, { x, z }: At, rung?: Rung): boolean =>
+	!!rung && far(home, [x, z]) >= GROWN[rung] - EDGE;
 
 /** The parts of a list that somebody who opened the page at `home` has to do without. */
-export function missing(list: readonly Listed[], home: At, rung?: Rung): Listed[] {
+export function missing<S extends Stood>(list: readonly S[], home: At, rung?: Rung): S[] {
 	const here = new Set(needed(list, home, rung));
 	return list.filter((it) => !here.has(it) && (it.at || it.along));
 }
 
-const nearest = ({ at, along }: Listed, eye: At): Place =>
+const nearest = ({ at, along }: Stood, eye: At): Place =>
 	(at ? [at] : along!).reduce((a, b) => (far(eye, b) < far(eye, a) ? b : a));
 
 /** The missing place beside which somebody is, if a page opened there would have it. */
-export function nearby(left: readonly Listed[], eye: At, rung: Rung): Found | undefined {
+export function nearby(
+	left: readonly Stood[],
+	eye: At,
+	rung: Rung,
+	within = NEAR
+): Found | undefined {
 	const found = left
 		.map((it) => ({ it, name: it.name, at: nearest(it, eye) }))
 		.filter(({ it, at: [x, z] }) => needed([it], { x, z }, rung).length)
 		.sort((a, b) => far(eye, a.at) - far(eye, b.at))[0];
-	return found && far(eye, found.at) < NEAR ? { name: found.name, at: found.at } : undefined;
+	return found && far(eye, found.at) < within ? { name: found.name, at: found.at } : undefined;
 }
 
 /** The address of a place as one arrives there. */
@@ -59,10 +85,24 @@ export const arrival = ({ x, z }: At, world: World, view: Partial<View> = {}): s
 export class Travel {
 	/** What offers to load the place one has come to. */
 	readonly button = el('button', { type: 'button', className: 'munich-load', hidden: true });
-	private readonly left: readonly Listed[];
+	fair?: Fair;
+	private readonly left: readonly Stood[];
 	/** The names of all that is missing, also of what stands in no one place. */
 	private readonly without: ReadonlySet<PartName | undefined>;
 	private offered?: Found;
+	/** Where one stands, if there is nothing but ground. */
+	private bare?: Eye;
+	/** The page is about to open anew. */
+	private leaves = false;
+	/** Where the fair stands, for whoever is beside it while it is closed. */
+	private readonly field = EVERY.find(({ name }) => name === FAIR)!.at!;
+	/** One comes from somewhere else, so the fair opens for one. Whoever is there already has the
+	 * season they chose, or the one their link asked for. */
+	private comes: boolean;
+	/** One has been high above and has not come down yet. */
+	private lands = false;
+	/** For how many looks somebody has been where something is missing. */
+	private stayed = 0;
 
 	constructor(
 		private readonly stay: Stay,
@@ -70,19 +110,34 @@ export class Travel {
 		private readonly home: At,
 		city: City
 	) {
+		this.comes = far(home, this.field) >= NEAR;
 		// Whoever built the city knows best what it lacks.
 		const left = city.kit?.left;
 		this.left = left
-			? PARTS.filter((it) => left.has(it.name) && (it.at || it.along))
-			: missing(PARTS, home, stay.rung);
-		const here = new Set(needed(PARTS, home, stay.rung).map(({ name }) => name));
-		this.without = left ?? new Set(PARTS.map(({ name }) => name).filter((name) => !here.has(name)));
-		this.button.onclick = () => this.offered && this.opens(this.offered.at);
+			? EVERY.filter((it) => left.has(it.name) && (it.at || it.along))
+			: missing(EVERY, home, stay.rung);
+		const here = new Set(needed(EVERY, home, stay.rung).map(({ name }) => name));
+		this.without = left ?? new Set(EVERY.map(({ name }) => name).filter((name) => !here.has(name)));
+		this.button.onclick = () => {
+			if (this.offered) this.opens(this.offered.at);
+			else if (this.bare) {
+				this.leaves = false;
+				this.follows(this.bare);
+			} else this.fair?.opens();
+		};
+	}
+
+	/** Whether a place in the menu has what it is known for: here, or on a page opened there. */
+	offers(part?: PartName): boolean {
+		const lost = this.left.find(({ name }) => name === part);
+		return !lost || !!this.gives(lost);
 	}
 
 	/** To one of the places in the menu. False if it lies in this city: then one simply goes. */
 	to(place: At, view: Partial<View>): boolean {
-		if (!this.stay.rung || !isFar(this.home, place)) return false;
+		const { rung } = this.stay;
+		if (!rung) return false;
+		if (!isFar(this.home, place, rung) && !nearby(this.left, place, rung, THERE)) return false;
 		this.stay.travels(arrival(place, this.world, view));
 		return true;
 	}
@@ -105,30 +160,72 @@ export class Travel {
 		return !!this.missed(wish);
 	}
 
-	private lacks(wish: Wanted): Listed | undefined {
-		return this.left.find(({ name }) => name === PART_OF[wish]);
-	}
-
 	/** The missing part a wish needs, if this small city would have it there. */
-	private missed(wish: Wanted): Listed | undefined {
-		const { rung } = this.stay;
-		const part = this.lacks(wish);
-		if (!rung || !part) return undefined;
-		const [x, z] = nearest(part, this.home);
-		return needed([part], { x, z }, rung)[0];
+	private missed(wish: Wanted): Stood | undefined {
+		const part = this.left.find(({ name }) => name === PART_OF[wish]);
+		return part && this.gives(part);
 	}
 
-	/** Offers what one is beside; to be asked now and then. From high above everything is near. */
-	show(eye: Pick<View, 'x' | 'z' | 'zoom'>): void {
+	/** A missing part, if a page opened beside it would have it. */
+	private gives(part: Stood): Stood | undefined {
 		const { rung } = this.stay;
-		const found = rung && eye.zoom < HIGH ? nearby(this.left, eye, rung) : undefined;
-		this.button.hidden = !found;
-		if (found && found.name !== this.offered?.name)
-			this.button.textContent = `${LOADS} ${found.name}`;
+		const [x, z] = nearest(part, this.home);
+		return rung && needed([part], { x, z }, rung)[0];
+	}
+
+	/** Offers what one is beside; to be asked twice a second. From high above everything is near.
+	 * Whoever comes down from there on something that is missing, or stays there on foot, has asked
+	 * for it already; whoever is not `free`, in a tram, a boat or a game, is not taken out of it. */
+	show(eye: Eye, free = true): void {
+		const { rung } = this.stay;
+		const low = eye.zoom < HIGH;
+		const found = rung && low ? nearby(this.left, eye, rung) : undefined;
+		const bare = low && isFar(this.home, eye, rung);
+		const fair = !found && !bare && low && far(eye, this.field) < NEAR && this.fair?.closed();
 		this.offered = found;
+		this.bare = bare ? eye : undefined;
+		const lacks = bare || (!!found && far(eye, found.at) < THERE);
+		if (far(eye, this.field) >= NEAR) this.comes = true;
+		const stays = free && eye.zoom <= OVER && (lacks || this.isGuest(eye));
+		this.stayed = stays ? this.stayed + 1 : 0;
+		const name = found ? (CALLED[found.name] ?? found.name) : bare ? AROUND : '';
+		const says = name ? `${stays ? LOADING : LOADS} ${name}` : fair ? FAIR_OPENS : '';
+		this.button.hidden = !says;
+		if (says && says !== this.button.textContent) this.button.textContent = says;
+		if (!low) this.lands = true;
+		else if (eye.zoom <= OVER) {
+			const { lands } = this;
+			this.lands = false;
+			if (lands && (found || bare)) this.follows({ ...eye, zoom: OVER });
+			else if (lands || this.stayed > STAYS) {
+				if (lacks) this.follows(eye);
+				else this.greets(eye);
+			}
+		}
+	}
+
+	/** Whether somebody has come to a meadow on which the fair is closed. */
+	private isGuest(eye: At): boolean {
+		return this.comes && far(eye, this.field) < MEADOW && !!this.fair?.closed();
+	}
+
+	/** Opens the fair for whoever comes to it, once: after that the season is theirs again. */
+	private greets(eye: At): void {
+		if (!this.isGuest(eye)) return;
+		this.comes = false;
+		this.fair!.opens();
+	}
+
+	/** The page opens anew around where one is, and one sees what one saw. Once: it takes a moment. */
+	private follows({ x, z, zoom, yaw = 0, tilt = 0 }: Eye): void {
+		if (this.leaves) return;
+		this.leaves = true;
+		this.greets({ x, z });
+		this.stay.travels(arrival({ x, z }, this.world, { yaw, tilt, zoom }));
 	}
 
 	private opens([x, z]: Place, wish = ''): void {
+		this.greets({ x, z });
 		this.stay.travels(arrival({ x, z }, this.world), wish);
 	}
 }
