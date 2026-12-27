@@ -29,6 +29,9 @@ const out = mkdtempSync(join(tmpdir(), 'munich-modules-'));
 afterAll(() => rmSync(out, { recursive: true }));
 const LONG = 60_000;
 const DT = 1 / 60;
+/** Milliseconds a worker gets for one answer. The pictures of this file pass some fifteen times faster
+ * than on a screen, but a worker lives by the real clock: on a busy machine it would seem silent. */
+const PATIENT = 5000;
 const air = airFor('summer', 'clear', 12, sunAt(DAY.summer, 12));
 
 /** Somebody with the city's own legs beside one game, and the pages that serve its files. */
@@ -52,12 +55,27 @@ async function meets(manifest: Manifest, script: string, from: [number, number])
 	const guests = new Guests(mover, town, { playing });
 	const camera = new PerspectiveCamera();
 	let time = 0;
+	let patience = PATIENT;
+	const answers = async () => {
+		for (const { link } of playing.rooms) {
+			const late = () => link.state === 'opening' || link.done < link.next - 1;
+			const owes = () => !link.over && !link.rests && late();
+			if (!owes()) continue;
+			while (owes() && patience > 0) {
+				const from = performance.now();
+				await Bun.sleep(1);
+				patience -= performance.now() - from;
+			}
+			if (!owes()) patience = PATIENT;
+		}
+	};
 	const step = async (wish: Partial<Wish> = {}) => {
 		const cam = guests.step(Object.assign(newWish(), wish), DT, (time += DT));
 		camera.position.set(cam.x, cam.y, cam.z);
 		camera.updateMatrixWorld();
 		playing.update({ dt: DT, camera, above: cam.y, air });
 		await Bun.sleep(1);
+		await answers();
 	};
 	const until = async (ready: () => boolean, most = 4000) => {
 		for (let i = 0; i < most && !ready(); i++) await step();
@@ -67,7 +85,7 @@ async function meets(manifest: Manifest, script: string, from: [number, number])
 		await step({ act: true });
 		for (let i = 0; i < 12; i++) await step();
 	};
-	return { playing, guests, mover, camera, step, until, press };
+	return { playing, guests, mover, camera, step, until, press, answers };
 }
 
 test(
@@ -276,16 +294,18 @@ test('when rain begins whoever plays is told why everybody goes, and has time to
 	const [room] = it.playing.rooms;
 	const rain = airFor('summer', 'rain', 12, sunAt(DAY.summer, 12));
 	const { camera } = it;
-	const after = (seconds: number) => {
-		for (let t = 0; t < seconds; t += DT)
+	const after = async (seconds: number) => {
+		for (let t = 0; t < seconds; t += DT) {
 			it.playing.update({ dt: DT, camera, above: 2, air: rain });
+			await it.answers();
+		}
 		return it.playing.rooms.length;
 	};
-	expect(after(1)).toBe(1);
+	expect(await after(1)).toBe(1);
 	expect(room!.board.text).toMatch(/rain/);
-	expect(after(3)).toBe(1);
+	expect(await after(3)).toBe(1);
 	expect(room!.board.text).toMatch(/rain/);
-	expect(after(2)).toBe(0);
+	expect(await after(2)).toBe(0);
 	// Whoever only looks on sees them gone; nothing is said to them.
 	it.playing.dispose();
 });
