@@ -67,9 +67,15 @@ export function unsqueeze(steps: Int16Array, scale: number): Float32Array {
 /** All layers, tile after tile, row after row. */
 export type Fields = Record<LayerName, Float32Array>;
 
-export const readFields = (arrays: Arrays): Fields =>
+/** `last` for whoever is the last to need the steps: each layer's go as soon as it is unpacked, or
+ * all of them would lie beside the 75 MB they become. */
+export const readFields = (arrays: Arrays, last = false): Fields =>
 	Object.fromEntries(
-		NAMES.map((n) => [n, unsqueeze(arrays[n] as Int16Array, LAYERS[n])])
+		NAMES.map((n) => {
+			const field = unsqueeze(arrays[n] as Int16Array, LAYERS[n]);
+			if (last) delete arrays[n];
+			return [n, field];
+		})
 	) as Fields;
 
 /** Lets go of the steps once all who need the water have read them: they are 37 MB. The outlines and

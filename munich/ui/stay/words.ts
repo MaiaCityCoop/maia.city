@@ -1,7 +1,8 @@
 // What the page says when something goes wrong, in one place: friendly, short, and what to do now.
 
-/** A sentence, and the ways on it offers: the smallest version, or the same page once more. */
-export type Said = { line: string; ways?: readonly ('lite' | 'again')[] };
+/** A sentence, and the ways on it offers: the smallest version, or the same page once more; and for
+ * a phone that closed even the smallest city, that one again or a fuller one. */
+export type Said = { line: string; ways?: readonly ('lite' | 'again' | 'bare' | 'anew')[] };
 
 export const said = {
 	lost: { line: 'The graphics card is taking a short break. The city will be back in a moment.' },
@@ -31,6 +32,10 @@ export const said = {
 	broken: {
 		line: 'Something in the city got stuck. Opening it again usually helps.',
 		ways: ['again', 'lite']
+	},
+	closed: {
+		line: 'The city was too much for this phone, so the browser closed it. Nothing more opens until you choose.',
+		ways: ['bare', 'anew']
 	}
 } satisfies Record<string, Said>;
 export type Ending = keyof typeof said;
@@ -39,9 +44,13 @@ export type Ending = keyof typeof said;
 export const PHONE =
 	'A computer shows more of the city. On a phone it starts light, and your thumbs walk.';
 
-/** To whoever asked a phone for a finer picture than it could hold. */
-export const FELL =
-	'The finer picture was too much for this phone, so the city opens in its light version again.';
+/** To whoever comes back after a phone has closed the city, by what it could not hold. */
+export const FELL = {
+	full: 'The finer picture was too much for this phone, so the city opens in its light version again.',
+	pocket: 'The city was too much for this phone, so a smaller one opens now.'
+};
+/** Beside the button that opens the page anew at a place this small city was built without. */
+export const LOADS = 'Load here:';
 
 /** Files of an old version are gone from the server once a new one is out. */
 const GONE = /answered (404|410)|dynamically imported module|importing a module script/i;

@@ -159,11 +159,16 @@ export const atLake = (list: readonly Outline[]): Set<number> =>
 /** Opening an archway changes an outline, so the answer is kept from the first time it is asked. */
 const known = new WeakMap<readonly Outline[], Set<number>>();
 
+/** The plain bodies this folder's own models take the place of. */
+export const atLandmarks = (list: readonly Outline[]): Set<number> =>
+	new Set(
+		[...new Set(PATCHES.map((p) => p.name))].flatMap((name) => bodiesOf(name, list).map((o) => o.i))
+	);
+
 export function replaced(list: readonly Outline[]): Set<number> {
 	let gone = known.get(list);
 	if (!gone) {
-		const names = [...new Set(PATCHES.map((p) => p.name))];
-		gone = new Set(names.flatMap((name) => bodiesOf(name, list).map((o) => o.i)));
+		gone = atLandmarks(list);
 		for (const i of wiesnBodies(list)) gone.add(i);
 		for (const i of bodiesAtHacker(list)) gone.add(i);
 		for (const i of bodiesAtStadium(list)) gone.add(i);

@@ -7,6 +7,7 @@ import { Moulds } from '../mould';
 import type { Frame, Part } from '../part';
 import type { Indoors } from '../move/space';
 import type { Build } from '../parts';
+import { tooFar } from '../small';
 import { yardTrees } from '../yards/court/trees';
 import { Bedding } from './bedding';
 import { crownsOf, overhead } from './crowns';
@@ -61,13 +62,15 @@ export const buildPlants: Build = ({
 	baked,
 	height,
 	renderer,
-	walls
+	walls,
+	small
 }): Part & { indoors: Indoors } => {
 	plants.uLeaves.value = drawLeaves(Math.min(renderer.capabilities.getMaxAnisotropy(), 4));
 	const { models, first } = growAll();
 	const attributes = models.map(attributesOf);
+	const gone = tooFar(small);
 	const trees = standing(baked.props.arrays, height, first).concat(
-		yardTrees(baked.buildings.arrays, height, first)
+		yardTrees(baked.buildings.arrays, height, first).filter(({ x, z }) => !gone(x, z))
 	);
 	const stand = new Stand(trees, models, attributes);
 	const litter = new Litter(trees, models, stand.cells, height);

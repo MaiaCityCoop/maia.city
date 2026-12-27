@@ -41,7 +41,10 @@ export function shares(book: Book, scene: Scene, renderer: WebGLRenderer): Share
 			const from = (it as { data?: BufferAttribute } | null)?.data ?? it;
 			if (!from?.array || !isNew(from)) return;
 			const bytes = from.array.byteLength ?? 0;
-			const sent = book.filled.get(from.array) ?? 0;
+			// What let go of its numbers did so when the card had them (render/once.ts).
+			const { count = 0, itemSize = 0 } = it as BufferAttribute;
+			const gone = bytes ? 0 : count * itemSize * from.array.BYTES_PER_ELEMENT;
+			const sent = gone || (book.filled.get(from.array) ?? 0);
 			share.arrays += bytes;
 			share.buffers += sent;
 			big.push([Math.max(sent, bytes), `${what}${sent ? '' : ' (not sent)'}`]);

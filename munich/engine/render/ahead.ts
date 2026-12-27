@@ -101,6 +101,8 @@ export class Ahead {
 	/** A picture nobody sees: a program for the screen is another one than for a picture. */
 	private readonly aside = new WebGLRenderTarget(4, 4, { type: HalfFloatType });
 	private readonly shades = new Map<string, MeshDepthMaterial>();
+	/** Pictures looked at for each object: who is made ready twice shall not get its signs halved twice. */
+	private readonly slimmed = new WeakMap<Object3D, WeakSet<Texture>>();
 
 	/** `dark` is the scene without lights in which the shadow maps are drawn. */
 	constructor(
@@ -162,7 +164,11 @@ export class Ahead {
 	private *slim(root: Object3D): Generator<void, void> {
 		const materials = new Set(drawnIn(root).flatMap((mesh) => several(mesh.material)));
 		const textures = new Set([...materials].flatMap((m) => this.texturesOf(m)));
+		const known = this.slimmed.get(root) ?? new WeakSet();
+		this.slimmed.set(root, known);
 		for (const texture of textures) {
+			if (known.has(texture)) continue;
+			known.add(texture);
 			const large = texture.image as unknown;
 			yield* slim(texture, carry.side);
 			// Some lie on the card already, such as the leaves the far trees were painted from. Their

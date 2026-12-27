@@ -3,13 +3,14 @@ import { Group, type IUniform, Vector3 } from 'three';
 import type { Season } from '../../film/types';
 import type { Stands } from '../mould';
 import type { Part } from '../part';
-import type { Build } from '../parts';
+import type { Build, Kit } from '../parts';
 import type { Ask } from '../sound/asks/ask';
 import { yardLife } from '../yards/life';
 import { Guests, guests } from '../yards/life/guests';
 import { yardSounds } from '../yards/life/sound';
 import { crowdAt, SCENES } from './crowd';
 import { farPeople, footShadows, Shown } from './far';
+import { outIn, THIRD } from './few';
 import { halos, LampLight } from './lamplight';
 import { Library, SHELF, table } from './library';
 import { bakePoses, ROWS, WIDTH } from './motion/clips';
@@ -24,15 +25,24 @@ import { lookOf, Wardrobe } from './wardrobe';
 /** Everybody on their way, and how much of the crowd is out at this hour. */
 type Walkers = { people: People; out: Float32Array };
 
+/** Without its gateways nobody gets into a yard. */
+const SHUT: ReturnType<typeof yardLife> = { people: [], things: [], doors: [] };
+
+/** Who lives behind the gateways, and all who are about in this city, those among them. */
+function everybody(kit: Kit, { ways, people, floor }: ReturnType<typeof townOf>) {
+	const yards = kit.left?.has('gateways and yards') ? SHUT : yardLife(kit, ways, floor);
+	return { yards, about: outIn([...people, ...yards.people], kit.small) };
+}
+
 export const buildPeople: Build = (kit) => {
 	const town = townOf({ ...kit, list: kit.walls.list });
-	const { ways, people: street, things: placed, floor } = town;
-	const yards = yardLife(kit, ways, floor);
-	const list = inBlocks([...street, ...yards.people, ...guests()]);
+	const { ways, things: placed, floor } = town;
+	const { yards, about } = everybody(kit, town);
+	const list = inBlocks([...about, ...guests()]);
 	const people = new People(list, ways, kit.height);
 	const seated = new Guests(people, kit.scene);
 	const courtesy = new Courtesy(people, town);
-	const standing = new Standing([...street, ...yards.people], kit.height);
+	const standing = new Standing(about, kit.height);
 	const library = new Library(SHELF);
 	const wardrobe = new Wardrobe(library);
 	const dress = (season: Season) => {
@@ -82,7 +92,7 @@ export const buildPeople: Build = (kit) => {
 			(uniforms.uEye!.value as Vector3).copy(frame.camera.position);
 			crowdAt(frame.air, crowd);
 			// A weak card gets a third of them; whoever is out stays the same person.
-			if (frame.quality === 'low') for (let i = 0; i < crowd.length; i++) crowd[i]! *= 0.35;
+			if (frame.quality === 'low') for (let i = 0; i < crowd.length; i++) crowd[i]! *= THIRD;
 			seated.update();
 			standing.update(crowd);
 			courtesy.update(frame);

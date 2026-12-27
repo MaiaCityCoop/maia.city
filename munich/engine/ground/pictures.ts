@@ -1,6 +1,8 @@
 // The pictures the paving is made of, worked out stone by stone and blade by blade at the start.
 // Each repeats without a seam. Red and green hold the slope, blue how light a spot is (half is the
 // kind's own colour), alpha how high it lies.
+import { made } from '../render/queue';
+import { halved } from '../render/slim';
 import { LAYERS } from './kinds';
 
 export const SIDE = 1024;
@@ -18,16 +20,25 @@ export function dice(seed: number): () => number {
 	};
 }
 
+/** Four megabytes each. All pictures are worked out on the same few, one picture after the other:
+ * fresh ones for each would be a hundred megabytes before the browser clears any away. */
+let papers: Float32Array[] = [];
+let used = 0;
+function paper(value = 0): Float32Array {
+	papers[used] ??= new Float32Array(ALL);
+	return papers[used++]!.fill(value);
+}
+
 type Sheet = { light: Float32Array; high: Float32Array; steep: number };
 const sheet = (light: number, steep: number): Sheet => ({
-	light: new Float32Array(ALL).fill(light),
-	high: new Float32Array(ALL),
+	light: paper(light),
+	high: paper(),
 	steep
 });
 
 /** Smooth noise that repeats: `cells` bumps a side, then finer and fainter ones on top. */
 function clouds(cells: number, octaves: number, seed: number): Float32Array {
-	const out = new Float32Array(ALL);
+	const out = paper();
 	let [size, weight, total] = [cells, 1, 0];
 	const roll = dice(seed);
 	for (let o = 0; o < octaves; o++, size *= 2, weight *= 0.5) {
@@ -266,7 +277,7 @@ function wear(out: Uint8Array): void {
 	const tone = clouds(5, 5, 62);
 	const hollow = clouds(9, 3, 63);
 	const roll = dice(64);
-	const crack = new Float32Array(ALL);
+	const crack = paper();
 	for (let n = 0; n < 34; n++) {
 		let [x, y, angle] = [roll() * SIDE, roll() * SIDE, roll() * 6.3];
 		const straight = roll() < 0.4;
@@ -287,14 +298,24 @@ function wear(out: Uint8Array): void {
 	}
 }
 
-/** All pictures, one after the other, as the texture array wants them. */
-export function pictures(): Uint8Array {
-	const out = new Uint8Array(ALL * 4 * LAYERS.length);
+/** All pictures, one after the other, as the texture array wants them; with fewer pixels for whoever
+ * has little room, so that they never lie there at their full size. */
+export function* paintPictures(side = SIDE): Generator<void, Uint8Array> {
+	const each = side * side * 4;
+	const out = new Uint8Array(each * LAYERS.length);
+	const large = side < SIDE ? new Uint8Array(ALL * 4) : undefined;
 	const make = { asphalt, setts, granite, gravel, grass, litter, blocks };
-	LAYERS.forEach((name, i) => {
-		const part = out.subarray(i * ALL * 4, (i + 1) * ALL * 4);
+	for (const [i, name] of LAYERS.entries()) {
+		const part = large ?? out.subarray(i * each, (i + 1) * each);
+		used = 0;
 		if (name === 'wear') wear(part);
 		else pack(make[name](), part);
-	});
+		if (large) out.set(halved(large, SIDE, SIDE, Math.log2(SIDE / side)), i * each);
+		if (i < LAYERS.length - 1) yield;
+	}
+	papers = [];
 	return out;
 }
+
+/** The same at once. */
+export const pictures = (side = SIDE): Uint8Array => made(paintPictures(side));

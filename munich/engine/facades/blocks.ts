@@ -48,6 +48,9 @@ export function settled(
 	return houses;
 }
 
+type Skip = (building: number) => boolean;
+type Beyond = (x: number, z: number) => boolean;
+
 export class Blocks extends Group {
 	override name = 'blocks';
 	/** The houses with faces; while they show, the plain bodies would only be drawn twice. */
@@ -58,14 +61,16 @@ export class Blocks extends Group {
 	readonly geometries: BufferGeometry[];
 	private bodies = new Group();
 
+	/** `ground` is for settled(); `beyond` leaves out what is too far for a small city (pocket.ts). */
 	constructor(
 		arrays: Arrays,
-		skip: (building: number) => boolean,
+		skip: Skip,
 		height?: HeightAt,
-		ground?: Arrays
+		ground?: Arrays,
+		beyond: Beyond = () => false
 	) {
 		super();
-		const all = readHouses(arrays);
+		const all = readHouses(arrays).filter((h) => !beyond(h.rings[0]![0]!.ax, h.rings[0]![0]!.az));
 		if (height) settled(all, arrays, height, ground);
 		this.houses = all.filter((h) => !skip(h.i));
 		const material = weathered(new MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }), {
@@ -101,7 +106,8 @@ export function solid(geometry: BufferGeometry, material: MeshStandardMaterial):
 /** `skip` leaves out a building that a landmark model stands in for. */
 export const buildBlocks = (
 	arrays: Arrays,
-	skip: (building: number) => boolean,
+	skip: Skip,
 	height?: HeightAt,
-	ground?: Arrays
-): Group => new Blocks(arrays, skip, height, ground);
+	ground?: Arrays,
+	beyond?: Beyond
+): Group => new Blocks(arrays, skip, height, ground, beyond);

@@ -20,42 +20,82 @@ const NEAR = REACH / STEP;
 const KEPT = 3000;
 const WORDS = 9;
 type Six = [number, number, number, number, number, number];
-type Seven = [...Six, number];
 /** The big machine drives the long way of the park. */
 const WAY = 1.2;
 
 const crown = (d: number, reach: number) => 0.8 * smooth(reach, reach * 0.35, d);
 const key = (i: number, j: number) => (i + 512) * 1024 + j + 512;
 
-/** Every triangle of grass, sorted into the tiles it touches. */
-function lawns({ pieces, xz, index, kinds }: Record<string, ArrayLike<number>>) {
-	const green = new Set([kindOf('grass'), kindOf('tramgrass')]);
-	const out = new Map<number, number[]>();
-	for (let p = 0; p < pieces!.length; p += WORDS) {
-		if (!green.has(kinds![p / WORDS]!)) continue;
-		const [zone, x0, z0, size, v0, i0, n] = [1, 2, 3, 4, 5, 7, 8].map(
-			(k) => pieces![p + k]!
-		) as Seven;
-		// The centre exists twice; the one with kerbs is the one people walk on.
-		if (zone !== 1 && inBox(x0 + size / 2, z0 + size / 2, CORE)) continue;
-		for (let i = i0; i < i0 + n; i += 3) {
-			const t = [0, 1, 2].flatMap((k) => {
-				const v = (v0 + index![i + k]!) * 2;
-				return [x0 + (xz![v]! / 65535) * size, z0 + (xz![v + 1]! / 65535) * size];
-			}) as Six;
-			const [low, high] = [Math.min, Math.max].map((of) => [
-				Math.floor(of(t[0], t[2], t[4]) / TILE),
-				Math.floor(of(t[1], t[3], t[5]) / TILE)
-			]) as [[number, number], [number, number]];
-			for (let b = low[1]; b <= high[1]; b++)
-				for (let a = low[0]; a <= high[0]; a++) {
-					const list = out.get(key(a, b));
-					if (list) list.push(...t);
-					else out.set(key(a, b), [...t]);
-				}
+/** Every triangle of grass, sorted into the tiles it touches. Most lie in several tiles and there
+ * are half a million, so a tile keeps where they stand in the baked list, not their corners. */
+class Lawns {
+	/** Where the triangles of a tile begin, by its key; they end where the next tile's begin. */
+	private readonly tiles = new Map<number, number>();
+	private readonly from: Uint32Array;
+	/** The piece a triangle belongs to, and its first corner in the list of corners. */
+	private readonly of: Uint32Array;
+
+	constructor(private readonly baked: Record<string, ArrayLike<number>>) {
+		const many: number[] = [];
+		this.each((k) => {
+			const tile = this.tiles.get(k);
+			if (tile === undefined) this.tiles.set(k, many.push(1) - 1);
+			else many[tile]!++;
+		});
+		this.from = new Uint32Array(many.length + 1);
+		for (const [i, n] of many.entries()) this.from[i + 1] = this.from[i]! + n;
+		this.of = new Uint32Array(this.from[many.length]! * 2);
+		const next = this.from.slice();
+		this.each((k, p, i) => {
+			const at = next[this.tiles.get(k)!]!++ * 2;
+			this.of[at] = p;
+			this.of[at + 1] = i;
+		});
+	}
+
+	has(k: number): boolean {
+		return this.tiles.has(k);
+	}
+
+	/** The corners of all triangles of a tile, six numbers each. */
+	at(k: number): number[] {
+		const tile = this.tiles.get(k);
+		const out: number[] = [];
+		if (tile === undefined) return out;
+		for (let n = this.from[tile]!; n < this.from[tile + 1]!; n++)
+			out.push(...this.corners(this.of[n * 2]!, this.of[n * 2 + 1]!));
+		return out;
+	}
+
+	private corners(p: number, i: number): Six {
+		const { pieces, xz, index } = this.baked;
+		const [x0, z0, size, v0] = [pieces![p + 2]!, pieces![p + 3]!, pieces![p + 4]!, pieces![p + 5]!];
+		const [a, b, c] = [v0 + index![i]!, v0 + index![i + 1]!, v0 + index![i + 2]!];
+		const x = (v: number) => x0 + (xz![v * 2]! / 65535) * size;
+		const z = (v: number) => z0 + (xz![v * 2 + 1]! / 65535) * size;
+		return [x(a), z(a), x(b), z(b), x(c), z(c)];
+	}
+
+	/** Tells of every triangle in every tile it touches. */
+	private each(tell: (k: number, p: number, i: number) => void): void {
+		const { pieces, kinds } = this.baked;
+		const green = new Set([kindOf('grass'), kindOf('tramgrass')]);
+		for (let p = 0; p < pieces!.length; p += WORDS) {
+			if (!green.has(kinds![p / WORDS]!)) continue;
+			const half = pieces![p + 4]! / 2;
+			// The centre exists twice; the one with kerbs is the one people walk on.
+			if (pieces![p + 1] !== 1 && inBox(pieces![p + 2]! + half, pieces![p + 3]! + half, CORE))
+				continue;
+			const [i0, n] = [pieces![p + 7]!, pieces![p + 8]!];
+			for (let i = i0; i < i0 + n; i += 3) {
+				const t = this.corners(p, i);
+				const low = (k: number) => Math.floor(Math.min(t[k]!, t[k + 2]!, t[k + 4]!) / TILE);
+				const high = (k: number) => Math.floor(Math.max(t[k]!, t[k + 2]!, t[k + 4]!) / TILE);
+				const [a1, b1] = [high(0), high(1)];
+				for (let b = low(1); b <= b1; b++) for (let a = low(0); a <= a1; a++) tell(key(a, b), p, i);
+			}
 		}
 	}
-	return out;
 }
 
 /** Marks the points of a tile that lie in one of its triangles. */
@@ -105,12 +145,11 @@ const AROUND = Array.from({ length: (2 * NEAR + 1) ** 2 }, (_, i) => {
 	.sort((p, q) => p.far - q.far);
 
 export function wideGreen(arrays: Arrays, trees: readonly Shade[] = []): GreenAt {
-	const all = lawns(arrays as Record<string, ArrayLike<number>>);
+	const all = new Lawns(arrays as Record<string, ArrayLike<number>>);
 	/** A tile's points; a number where all of them are the same, which most are. */
 	const cover = kept((i, j): Uint8Array | number => {
-		const list = all.get(key(i, j));
-		if (!list) return 0;
-		const tile = draw(list, i * TILE, j * TILE);
+		if (!all.has(key(i, j))) return 0;
+		const tile = draw(all.at(key(i, j)), i * TILE, j * TILE);
 		const sum = tile.reduce((n, v) => n + v, 0);
 		return sum === 0 ? 0 : sum === tile.length ? 1 : tile;
 	});

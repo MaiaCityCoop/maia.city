@@ -1,7 +1,7 @@
 // Builds the whole city on a card of paper, looks at it from the places a visitor goes to, and says
 // what each of them has put on the card by then.
 //
-//   bun munich/film/weight/count.ts [light|full] [parts|json]
+//   bun munich/film/weight/count.ts [light|full|pocket|bare] [parts|json]
 import { place, type View } from '../../engine/zoom';
 import type { Quality } from '../../engine/part';
 import { statSync } from 'node:fs';
@@ -31,7 +31,8 @@ const NOON: World = { hour: 10, season: 'summer', weather: 'clear' };
 const FAIR: World = { hour: 18, season: 'autumn', weather: 'clear' };
 const [GOAL, FEST] = [STADIUM, CROSSING];
 /** Seconds one stays, for a part that comes piece by piece or goes after a while. */
-const TOUR: { name: string; view: View; world?: World; stays?: number }[] = [
+type Stop = { name: string; view: View; world?: World; stays?: number };
+const TOUR: Stop[] = [
 	{ name: 'over the city', view: { x: 0, z: 40, zoom: 0.78, yaw: -0.35, tilt: 0 } },
 	{ name: 'on Marienplatz', view: { x: 0, z: 40, zoom: 0, yaw: -0.35, tilt: 0 } },
 	{ name: 'over its roofs', view: { x: 0, z: 40, zoom: 0.35, yaw: 1, tilt: 0 } },
@@ -60,6 +61,13 @@ const TOUR: { name: string; view: View; world?: World; stays?: number }[] = [
 		stays: 60
 	}
 ];
+/** For a city that has only what is near the place it opened at: nowhere else is anybody sent. */
+const NEARBY: Stop[] = [
+	...TOUR.slice(0, 3),
+	{ name: 'at Karlstor', view: { x: -640, z: -180, zoom: 0, yaw: -1.5, tilt: 0 } },
+	...TOUR.slice(3, 6),
+	{ ...TOUR.at(-1)!, stays: 20 }
+];
 /** Pictures drawn at each place. */
 const LOOKS = 30;
 const ALL = [
@@ -78,9 +86,15 @@ export const onDisk = (): Files => ({
 });
 
 /** Bytes to fetch before the whole city stands. The light of a station comes with its stairs. */
-export function download({ light, kept: _, stations: __, ...files }: Files): number {
+export function download({ light, rung, kept: _, stations: __, ...files }: Files): number {
 	const surfaces = at(light ? 'materials/grown-small' : 'materials/grown');
-	const all = [...Object.values(files), surfaces].filter((file) => typeof file === 'string');
+	const less = {
+		...(rung ? { under: undefined, rooms: undefined } : {}),
+		...(rung === 'bare' ? { lines: undefined } : {})
+	};
+	const all = [...Object.values({ ...files, ...less }), surfaces].filter(
+		(file) => typeof file === 'string'
+	);
 	return all.reduce((sum, file) => sum + statSync(new URL(file)).size, 0);
 }
 
@@ -91,7 +105,12 @@ const arraysNow = () => {
 	return process.memoryUsage().external;
 };
 
-export async function count(files: Files, screen: Screen): Promise<Counted> {
+/** `told` hears of every step at once: a busy machine takes minutes for all of them. */
+export async function count(
+	files: Files,
+	screen: Screen,
+	told: (line: string) => void = () => {}
+): Promise<Counted> {
 	const back = paperPage();
 	const before = arraysNow();
 	try {
@@ -99,7 +118,8 @@ export async function count(files: Files, screen: Screen): Promise<Counted> {
 		const book = keepBook(canvas.getContext('webgl2')!);
 		const city = new City(canvas);
 		let time = 1200;
-		const draw = ({ view, world = NOON }: (typeof TOUR)[number], dt = 1 / 30) => {
+		const tour = files.rung ? NEARBY : TOUR;
+		const draw = ({ view, world = NOON }: Stop, dt = 1 / 30) => {
 			city.quality = screen.quality;
 			reflect(screen.quality !== 'low');
 			city.set(world, world.hour, dt);
@@ -110,13 +130,18 @@ export async function count(files: Files, screen: Screen): Promise<Counted> {
 		const built: Counted['built'] = [];
 		const open = city.open(
 			files,
-			(name) => void built.push({ name, arrays: arraysNow() - before }),
+			(name) => {
+				built.push({ name, arrays: arraysNow() - before });
+				told(
+					`${MB(built.at(-1)!.arrays)} of arrays, ${MB(book.most())} on the card before ${name}`
+				);
+			},
 			() => {
 				city.show(ALL);
 				city.size(screen.wide, screen.high, screen.ratio);
-				draw(TOUR[0]!, 0);
+				draw(tour[0]!, 0);
 				void (async () => {
-					for (; !stands; await breath()) draw(TOUR[0]!);
+					for (; !stands; await breath()) draw(tour[0]!);
 				})();
 			}
 		);
@@ -126,7 +151,7 @@ export async function count(files: Files, screen: Screen): Promise<Counted> {
 		// The stones and woods come a little later than the city; the scales wait for them.
 		await loadPhotos(city.renderer);
 		const steps: Step[] = [];
-		for (const stop of TOUR) {
+		for (const stop of tour) {
 			for (let i = 0; i < LOOKS; i++) {
 				draw(stop, (stop.stays ?? 1) / LOOKS);
 				await breath();
@@ -134,6 +159,7 @@ export async function count(files: Files, screen: Screen): Promise<Counted> {
 			const held = book.held();
 			const all = held.textures + held.surfaces + held.buffers;
 			steps.push({ name: stop.name, held, all, most: book.most(), arrays: arraysNow() - before });
+			told(`${MB(steps.at(-1)!.arrays)} of arrays, ${MB(all)} on the card ${stop.name}`);
 		}
 		const big = [...book.pieces.values()]
 			.sort((a, b) => b.bytes - a.bytes)
@@ -172,10 +198,11 @@ export function printed({ steps, built, parts, big }: Counted, whole = false): s
 if (import.meta.main) {
 	const full = process.argv.includes('full');
 	const files = onDisk();
-	const light = { ...files, lake: undefined, light: true };
+	const rung = (['pocket', 'bare'] as const).find((name) => process.argv.includes(name));
+	const light = { ...files, lake: undefined, light: true, rung };
 	const given = full ? files : light;
 	console.log(`${(download(given) / 1e6).toFixed(1)} MB to fetch`);
-	const counted = await count(given, full ? COMPUTER : PHONE);
+	const counted = await count(given, full ? COMPUTER : PHONE, console.error);
 	// For the gate, which counts in a process of its own: a city leaves its marks on every module.
 	if (process.argv.includes('json')) console.log(JSON.stringify(counted));
 	else console.log(printed(counted, process.argv.includes('parts')));

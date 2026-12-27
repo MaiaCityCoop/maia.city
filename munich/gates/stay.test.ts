@@ -169,8 +169,11 @@ test('what a visitor chose is held: only its sharpness moves', () => {
 	expect(Governor.as('lite', 3, true).ratio).toBeLessThan(Governor.as('auto', 3, true).ratio);
 	const phone = Governor.as('auto', 3, true);
 	expect(phone.quality).toBe('low');
+	// However fast it is: the next grade has four times the shadows on the card, and a phone that has
+	// no room for them does not get slower, it closes the page. Only a hand may ask for more.
 	run(phone, costs(5), 60 * 600);
-	expect(phone.quality).toBe('medium');
+	expect([phone.quality, phone.mirrors]).toEqual(['low', false]);
+	expect(Governor.as('high', 3, true).quality).toBe('high');
 	const g = Governor.as('auto', 1, false);
 	g.become(Governor.as('lite', 1, false));
 	expect([g.quality, g.mirrors, g.ratio < 1]).toEqual(['low', false, true]);
@@ -226,6 +229,7 @@ function fakePage(search: string) {
 		...{ document: { createElement: () => new Box(), hidden: false }, loads: 0 },
 		...{ localStorage: shelf(), sessionStorage: shelf(), devicePixelRatio: 2 },
 		...{ matchMedia: () => ({ matches: false }), screen: { width: 1440, height: 900 } },
+		...{ innerWidth: 1440, innerHeight: 900 },
 		location: {
 			...{ search, href: `https://maia.city/munich/${search}#at=48.1,11.5` },
 			reload: () => void page.loads++

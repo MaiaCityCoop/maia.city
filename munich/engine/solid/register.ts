@@ -155,11 +155,14 @@ export const REGISTER = {
 export type PartName = keyof typeof REGISTER;
 
 /** Every fixed body of the city with its word and the part it belongs to; `all` also moulds what a
- * running city cuts out of its shapes when somebody comes near, which takes seconds. */
-export function bodiesOf(ground: Ground, all = false): Named[] {
+ * running city cuts out of its shapes when somebody comes near, which takes seconds. Parts that are
+ * `left` out of a small city have none. */
+export function bodiesOf(ground: Ground, all = false, left?: ReadonlySet<PartName>): Named[] {
 	const out: Named[] = [];
-	for (const [of, entry] of Object.entries(REGISTER) as [PartName, Entry][])
+	for (const [of, entry] of Object.entries(REGISTER) as [PartName, Entry][]) {
+		if (left?.has(of)) continue;
 		for (const solids of [entry.solids, all ? entry.late : undefined])
 			for (const body of solids?.(ground) ?? []) out.push(Object.assign(body, { of }));
+	}
 	return out;
 }

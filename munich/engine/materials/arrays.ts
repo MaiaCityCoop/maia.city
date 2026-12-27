@@ -71,14 +71,47 @@ function dress<T extends Pictures>(t: T, anisotropy: number): T {
 	return t;
 }
 
+/** One size of all materials, for a card that has room for all of them while the page holds only
+ * those on their way there. Three asks for a layer as for a part of one long list. */
+export class Layers {
+	readonly BYTES_PER_ELEMENT = 1;
+	private readonly here = new Map<number, Uint8Array>();
+	/** `each`: bytes of one layer. */
+	constructor(private readonly each: number) {}
+
+	put(layer: number, data: Uint8Array): void {
+		this.here.set(layer, data);
+	}
+	subarray(from: number): Uint8Array {
+		return this.here.get(from / this.each)!;
+	}
+	/** The card has them. */
+	clear(): void {
+		this.here.clear();
+	}
+	get bytes(): number {
+		return this.here.size * this.each;
+	}
+}
+
 /** Room for every material in blocks; each is filled in when it arrives. */
 function room(side: number, bytes: number, format: CompressedPixelFormat): CompressedArrayTexture {
 	const levels = sizes(side).map((s) => ({
-		data: new Uint8Array(blocks(s) * bytes * NAMES.length),
+		data: new Layers(blocks(s) * bytes),
 		width: s,
 		height: s
 	}));
-	return new CompressedArrayTexture(levels as never, side, side, NAMES.length, format);
+	return waiting(
+		new CompressedArrayTexture(levels as never, side, side, NAMES.length, format),
+		levels.map(({ data }) => data)
+	);
+}
+/** Lets go of each layer once it is on the card. */
+function waiting<T extends CompressedArrayTexture>(texture: T, levels: Layers[]): T {
+	texture.onUpdate = () => {
+		for (const level of levels) level.clear();
+	};
+	return texture;
 }
 
 /** What the blocks of each kind are called: colour and roughness, the two leans, the depth. */
@@ -120,10 +153,9 @@ function rooms(kind: Kind, full: number, anisotropy: number): [Pictures, Picture
 }
 
 function fill(to: Pictures, layer: number, sizes: Uint8Array[]): void {
-	const levels = (to as CompressedArrayTexture).isCompressedArrayTexture
-		? (to.mipmaps as unknown as { data: Uint8Array }[]).map((m) => m.data)
-		: [(to as DataArrayTexture).image.data as Uint8Array];
-	levels.forEach((all, i) => all.set(sizes[i]!, sizes[i]!.length * layer));
+	if ((to as CompressedArrayTexture).isCompressedArrayTexture)
+		(to.mipmaps as unknown as { data: Layers }[]).forEach((m, i) => m.data.put(layer, sizes[i]!));
+	else ((to as DataArrayTexture).image.data as Uint8Array).set(sizes[0]!, sizes[0]!.length * layer);
 	to.addLayerUpdate(layer);
 	to.needsUpdate = true;
 }
@@ -136,14 +168,12 @@ function arrive(layer: number, done: Squeezed): void {
 	photos.uShown.value[layer] = 1;
 }
 
-/** Once the card holds the pictures, their 86 MB in memory may go. */
+/** Once the card holds the pictures, their numbers in memory may go; blocks have gone already. */
 function release(t: Pictures): void {
+	if ((t as CompressedArrayTexture).isCompressedArrayTexture) return;
 	t.onUpdate = () => {
 		t.onUpdate = null;
-		const none = new Uint8Array(0);
-		if ((t as CompressedArrayTexture).isCompressedArrayTexture)
-			for (const m of t.mipmaps as unknown as { data: Uint8Array }[]) m.data = none;
-		else (t as DataArrayTexture).image.data = none as never;
+		(t as DataArrayTexture).image.data = new Uint8Array(0) as never;
 	};
 	// The last layer may be up already; sent once more, it brings the call that frees the rest.
 	t.addLayerUpdate(NAMES.length - 1);

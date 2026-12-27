@@ -17,7 +17,8 @@ import { settle } from '../engine/render/once';
 import { signs } from '../engine/facades/goods/atlas';
 import { slim } from '../engine/render/slim';
 import { lighter } from '../ui/stay/picked';
-import { onTrial, tried } from '../ui/stay/trial';
+import { opens, weightOf } from '../ui/stay/ladder';
+import { eraseMark, readKept, readMark, Trial, writeKept } from '../ui/stay/trial';
 
 const run = (work: Iterable<unknown>) => {
 	let steps = 0;
@@ -212,6 +213,16 @@ test('a small machine is told once, before anything is built, and every number i
 	expect(carry).toEqual(FULL);
 	lighten(true);
 	expect(carry).toEqual(LIGHT);
+	// Each step down the ladder asks for less of everything.
+	const steps = [undefined, 'pocket', 'bare'] as const;
+	const rungs = steps.map((rung) => {
+		lighten(true, rung);
+		return { ...carry };
+	});
+	for (const key of Object.keys(FULL) as (keyof typeof FULL)[]) {
+		const [light, pocket, bare] = rungs.map((it) => it[key]) as [number, number, number];
+		expect([key, pocket <= light, bare <= pocket]).toEqual([key, true, true]);
+	}
 	for (const key of Object.keys(FULL) as (keyof typeof FULL)[])
 		expect([key, LIGHT[key] < FULL[key]]).toEqual([key, true]);
 	lighten(false);
@@ -234,19 +245,38 @@ test('a finer picture that a phone does not survive is not tried for ever', () =
 		removeItem: (k: string) => void shelf.delete(k)
 	} as unknown as Storage;
 	const page = new EventTarget();
-	expect(tried(kept, 'high')).toEqual({ picked: 'high', fell: false });
-	const over = onTrial(kept, 'high', page);
-	// The page is thrown out here: nobody takes the mark away.
-	expect(tried(kept, 'high')).toEqual({ picked: 'auto', fell: true });
-	expect(tried(kept, 'high')).toEqual({ picked: 'high', fell: false });
-	onTrial(kept, 'high', page);
-	over();
-	expect(tried(kept, 'high').fell).toBe(false);
+	/** One visit; without `leave` the page is thrown out, and nobody takes the mark away. */
+	const visit = (
+		picked: 'high' | 'balanced' | 'auto',
+		leave?: (trial: Trial) => void,
+		once?: 'full'
+	) => {
+		const {
+			rung,
+			kept: next,
+			late
+		} = opens(
+			weightOf(picked, 'phone'),
+			{ ...readKept([kept]), ...(once ? { once } : {}) },
+			readMark([kept])
+		);
+		eraseMark([kept]);
+		writeKept([kept], next);
+		const mark = { rung, when: 'while opening it', screen: '', after: 0, late };
+		const seen = Object.assign(new EventTarget(), { hidden: false });
+		leave?.(new Trial([kept], mark, page, seen));
+		if (!leave) new Trial([kept], mark, page, seen);
+		return rung;
+	};
+	const quit = () => void page.dispatchEvent(new Event('pagehide'));
+	expect(visit('high', (trial) => trial.ends())).toBe('full');
+	expect(visit('high')).toBe('full');
+	// It was thrown out: light again, and it stays so until a hand asks once more.
+	expect(visit('high', quit)).toBe('pocket');
+	expect(visit('high', quit)).toBe('pocket');
+	expect(visit('high', (trial) => trial.ends(), 'full')).toBe('full');
 	// Somebody who leaves while it still opens has seen no fault.
-	onTrial(kept, 'balanced', page);
-	page.dispatchEvent(new Event('pagehide'));
-	expect(tried(kept, 'balanced')).toEqual({ picked: 'balanced', fell: false });
-	onTrial(kept, 'auto', page);
-	expect(shelf.size).toBe(0);
-	expect(tried(undefined, 'high')).toEqual({ picked: 'high', fell: false });
+	expect(visit('auto', quit)).toBe('pocket');
+	expect(readMark([kept])).toBeNull();
+	expect(opens('full', {}, readMark([undefined])).rung).toBe('full');
 });

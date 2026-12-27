@@ -45,6 +45,7 @@ export function growing(city: City, host: HTMLElement, stay: Stay): () => void {
 		city.stand(seen);
 		city.draw(START, dt);
 	};
+	city.begins = view;
 	city.show(ALL);
 	size();
 	draw(0);

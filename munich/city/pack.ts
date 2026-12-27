@@ -43,13 +43,77 @@ export function unpack<M>(bytes: ArrayBuffer): { meta: M; arrays: Arrays } {
 	return { meta: head.meta as M, arrays };
 }
 
+type Chunk = Uint8Array<ArrayBuffer>;
+/** Hands on a file as it arrives; undefined when there is no more. */
+type Next = () => Promise<Chunk | undefined>;
+
+function reading(from: ReadableStream<Chunk> | null): Next {
+	const reader = from?.getReader();
+	return async () => (await reader?.read())?.value;
+}
+
+/** Lays every array straight into memory of its own. The whole file, unpacked, never lies there as
+ * well: the rivers alone would be 37 MB twice, and a phone unpacks six files at a time. */
+async function pour<M>(next: Next): Promise<{ meta: M; arrays: Arrays }> {
+	let chunk: Chunk | undefined = new Uint8Array(0);
+	let at = 0;
+	/** Passes over so many bytes, or writes them down. */
+	const take = async (many: number, into?: Uint8Array): Promise<void> => {
+		for (let done = 0; done < many; ) {
+			while (chunk && !chunk.length) chunk = await next();
+			if (!chunk) throw new Error('the file ends too early');
+			const part = chunk.subarray(0, many - done);
+			into?.set(part, done);
+			chunk = chunk.subarray(part.length);
+			done += part.length;
+			at += part.length;
+		}
+	};
+	const word = new Uint8Array(4);
+	await take(4, word);
+	const size = new DataView(word.buffer).getUint32(0, true);
+	// Some hosts answer a wrong address with a page; its first letters are a very large number.
+	if (size > LONGEST) throw new Error('this is no file of the city');
+	const text = new Uint8Array(size);
+	await take(size, text);
+	const head = JSON.parse(new TextDecoder().decode(text)) as Head;
+	const start = align(4 + size);
+	const arrays: Arrays = {};
+	for (const { name, kind, at: from, length } of head.arrays) {
+		const made = new KINDS[kind](length);
+		await take(start + from - at);
+		await take(made.byteLength, new Uint8Array(made.buffer));
+		arrays[name] = made;
+	}
+	while (chunk) chunk = await next();
+	return { meta: head.meta as M, arrays };
+}
+/** Bytes of the longest head there may be. */
+const LONGEST = 1 << 26;
+
 /** Downloads and unpacks one container; some hosts unzip it on the way, so look before you do. */
 export async function load<M>(url: string): Promise<{ meta: M; arrays: Arrays }> {
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`${url} answered ${res.status}`);
-	const bytes = await res.arrayBuffer();
-	const head = new Uint8Array(bytes, 0, 2);
-	if (head[0] !== 0x1f || head[1] !== 0x8b) return unpack<M>(bytes);
-	const plain = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-	return unpack<M>(await new Response(plain).arrayBuffer());
+	const next = reading(res.body);
+	let first = await next();
+	while (first && first.length < 2) {
+		const more = await next();
+		if (!more) break;
+		first = new Uint8Array([...first, ...more]);
+	}
+	const again: Next = async () => {
+		const chunk = first;
+		first = undefined;
+		return chunk ?? next();
+	};
+	if (first?.[0] !== 0x1f || first[1] !== 0x8b) return pour<M>(again);
+	const packed = new ReadableStream<Chunk>({
+		async pull(to) {
+			const chunk = await again();
+			if (chunk) to.enqueue(chunk);
+			else to.close();
+		}
+	});
+	return pour<M>(reading(packed.pipeThrough(new DecompressionStream('gzip'))));
 }

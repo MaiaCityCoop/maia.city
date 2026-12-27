@@ -3,6 +3,8 @@
 // without a word. So the city is built lighter there from the start: a later step of the governor
 // could only draw less of it, not give back what lies on the card already.
 
+import type { Rung } from '../small';
+
 export type Carry = {
 	/** The longest side of a picture that has smaller copies of itself; larger ones are halved. */
 	side: number;
@@ -15,6 +17,8 @@ export type Carry = {
 	painted: number;
 	/** Pixels in the width of one far person's picture. */
 	person: number;
+	/** Pixels along one side of a shadow map at most, whatever the grade asks for. */
+	shade: number;
 };
 
 export const FULL: Readonly<Carry> = {
@@ -22,20 +26,28 @@ export const FULL: Readonly<Carry> = {
 	heights: 2048,
 	stone: 1024,
 	painted: 1,
-	person: 32
+	person: 32,
+	shade: 2048
 };
 export const LIGHT: Readonly<Carry> = {
 	side: 256,
 	heights: 1024,
 	stone: 512,
 	painted: 0.5,
-	person: 24
+	person: 24,
+	shade: 1536
+};
+
+/** What suits the city around one place (engine/pocket.ts), and the smallest one. */
+const RUNGS: Record<Rung, Readonly<Carry>> = {
+	pocket: { ...LIGHT, stone: 256, person: 16, shade: 1024 },
+	bare: { side: 128, heights: 512, stone: 128, painted: 0.25, person: 16, shade: 512 }
 };
 
 /** What the city on this page is built to. */
 export const carry: Carry = { ...FULL };
 
 /** To be called before the city is built. */
-export function lighten(light: boolean): void {
-	Object.assign(carry, light ? LIGHT : FULL);
+export function lighten(light: boolean, rung?: Rung): void {
+	Object.assign(carry, rung ? RUNGS[rung] : light ? LIGHT : FULL);
 }

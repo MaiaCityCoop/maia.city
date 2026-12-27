@@ -4,6 +4,7 @@
 import { expect, test } from 'bun:test';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, WebGLRenderer } from 'three';
 import { WebGLRenderTarget } from 'three';
+import type { Rung } from '../engine/pocket';
 import { keepBook } from '../film/weight/card';
 import { type Counted, download, onDisk, printed } from '../film/weight/count';
 import { paperCanvas } from '../film/weight/paper';
@@ -17,6 +18,14 @@ const COUNT = new URL('../film/weight/count.ts', import.meta.url).pathname;
 const CARD = 660e6;
 /** What the page may keep in arrays besides. */
 const PAGE = 450e6;
+/** The same for what a phone opens by itself, and for the least that is still Munich. No phone has
+ * told us its limit yet: these hold what is reached (269 and 224, 149 and 136 MB), so that it can
+ * only get lighter. Wanted are 220 and 180 for the pocket, 120 and 100 for the bare city. */
+type Weighs = { card: number; page: number };
+const SMALL: Record<Rung, Weighs> = {
+	pocket: { card: 290e6, page: 240e6 },
+	bare: { card: 160e6, page: 145e6 }
+};
 /** What may be left on the card of the football ground and the Oktoberfest, back in the middle. */
 const LEFT = 25e6;
 /** Bytes over the air before the whole city stands. */
@@ -85,19 +94,31 @@ test('a phone fetches less than a computer, and not more than a short film', asy
 	expect(phone).toBeLessThan(download(onDisk()) * 0.75);
 }, 60_000);
 
-test('a phone can carry the city it is given, over the roofs and in the street', async () => {
-	const command = ['bun', '--no-env-file', COUNT, 'light', 'json'];
+/** Opens a city in a process of its own, and lets nothing in it weigh more than it may. */
+async function carries(which: 'light' | Rung, card: number, page: number): Promise<Counted> {
+	const command = ['bun', '--no-env-file', COUNT, which, 'json'];
 	const said = await new Response(Bun.spawn(command, { stderr: 'ignore' }).stdout).text();
 	const line = said.split('\n').findLast((text) => text.startsWith('{"steps"'));
 	const counted = JSON.parse(line ?? '{}') as Counted;
 	console.log(printed(counted));
 	for (const { name, most, arrays } of counted.steps) {
-		expect([name, most <= CARD, most]).toEqual([name, true, most]);
-		expect([name, arrays <= PAGE, arrays]).toEqual([name, true, arrays]);
+		expect([name, most <= card, most]).toEqual([name, true, most]);
+		expect([name, arrays <= page, arrays]).toEqual([name, true, arrays]);
 	}
+	for (const { name, arrays } of counted.built)
+		expect([name, arrays <= page, arrays]).toEqual([name, true, arrays]);
+	return counted;
+}
+
+test('a small machine can carry the whole city, over the roofs and in the street', async () => {
+	const counted = await carries('light', CARD, PAGE);
 	// What one has seen on the way does not come along: the stadium and the fair stay behind.
 	const at = (name: string) => counted.steps.find((step) => step.name.includes(name))!.all;
 	expect(at('back on') - at('in the rain')).toBeLessThan(LEFT);
-	for (const { name, arrays } of counted.built)
-		expect([name, arrays <= PAGE, arrays]).toEqual([name, true, arrays]);
 }, 900_000);
+
+for (const [rung, { card, page }] of Object.entries(SMALL) as [Rung, Weighs][])
+	test(`the ${rung} city stays light at every step of opening and staying`, async () => {
+		const { built } = await carries(rung, card, page);
+		expect(built.length).toBeGreaterThan(4);
+	}, 900_000);

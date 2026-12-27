@@ -9,7 +9,7 @@ import type { Arrays } from '../../city/pack';
 import type { Part } from '../part';
 import type { Pass } from '../render/pipeline';
 import { answers } from './answer';
-import { forgetSteps, type WaterMeta } from './file';
+import type { WaterMeta } from './file';
 import { holes } from './holes';
 import { feed, uniformsOf, type WaterUniforms, waterMaterial } from './material';
 import { WaterMirror } from './mirror';
@@ -54,7 +54,7 @@ export type WaterPart = Part & { sheet: Sheet; uniforms: WaterUniforms };
 
 export function buildWater({ scene, height, pass, baked, guests = [] }: WaterKit): WaterPart {
 	const { meta, arrays } = baked.water;
-	const sheet = new Sheet(meta as WaterMeta, arrays, height);
+	const sheet = new Sheet(meta as WaterMeta, arrays, height, true);
 	const tide = calm();
 	const drawn = (x: number, z: number) => !guests.some((g) => g.holds(x, z));
 	const uniforms = uniformsOf(sheet, drawn);
@@ -62,7 +62,6 @@ export function buildWater({ scene, height, pass, baked, guests = [] }: WaterKit
 	const patches = new Patches(sheet, sheet.bases, material);
 	const walls: Mesh = buildWalls(sheet, drawn);
 	const stones = new Stones(sheet, drawn);
-	forgetSteps(arrays);
 	sheet.rest();
 	const mirror = new WaterMirror(scene, uniforms);
 	const object = new Group();

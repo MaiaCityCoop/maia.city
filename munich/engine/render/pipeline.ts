@@ -99,10 +99,12 @@ export class Pipeline {
 		this.ambient.shade(trees, height);
 	}
 
-	/** Compiles every full-screen step written so far, those of other weather and grades too. */
+	/** Compiles every full-screen step written so far, those of other weather and grades too. A phone
+	 * keeps only those it draws with: rain that begins may cost it a frame, but no memory before. */
 	async ready(): Promise<void> {
 		const steps = [...written];
 		written.clear();
+		if (carry.side < FULL.side) return;
 		await this.ahead.steps(steps, sheet);
 	}
 
