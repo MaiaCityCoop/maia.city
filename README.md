@@ -24,8 +24,11 @@ Plain GitHub Actions:
    the tests, the API bundle on Node 24, the repo checks (`bun run checks`), the TLA+ model, the
    Lean proofs and the browser tests. Its job `ci` is the required check.
 2. Merge to `main`.
-3. **Deploy** (`.github/workflows/deploy.yml`) runs CI again on the merged commit, then deploys
-   `next`, runs the adapter contract against it, then deploys `live`.
+3. **Deploy** (`.github/workflows/deploy.yml`) runs CI again on the merged commit, deploys `next`
+   and runs the adapter contract against it. It stops there.
+4. **Promote to live** (`.github/workflows/promote.yml`) is started by hand: Actions → Promote to
+   live → Run workflow, on `main`. It deploys to `live` the commit that `next` carries, and refuses
+   one that has not passed there.
 
 Each deploy (`scripts/deploy.ts`) builds the API bundle and the site, pulls the environment's
 database from Neon and checks its host, runs the migrations, deploys the API, waits until
@@ -33,10 +36,8 @@ database from Neon and checks its host, runs the migrations, deploys the API, wa
 `gh-pages`, `next` → `MaiaCityCoop/next.maia.city`). Live also registers the Zernio webhook.
 Deploys of one environment queue; none is cancelled while it runs.
 
-The 3D city (`munich/`, page `/munich/`, open to everyone with an account) is tried out on `next`
-before it is merged: **Munich on next** (`.github/workflows/munich-next.yml`) runs CI on each push
-to its branch and then publishes the site alone to `next`. It runs no migration, deploys no API and
-never touches `live`; the next deploy of `main` puts `main`'s own site back on `next`.
+The 3D city (`munich/`, pages `/munich/` and `/munich-story/`) goes the same way. It is open to
+everyone with an account.
 
 `next` keeps its data between deploys; run the **Reset next** workflow to start it over.
 
@@ -116,7 +117,8 @@ environment's MCP URL, carrying your name and live role.
    (`db/migrations/lock/`) with `scripts/golden.ts`.
 2. Add or change operations in `api/ops/`.
 3. `bun run test` runs migrations + operations + MCP on PGlite in seconds.
-4. Open a PR; once CI is green and it is merged, the deploy migrates `next`, then `live`.
+4. Open a PR; once CI is green and it is merged, the deploy migrates `next`. Promoting migrates
+   `live`.
 
 Migrations are append-only: never change one that has run; add a new one.
 

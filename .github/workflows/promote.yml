@@ -1,0 +1,72 @@
+name: Promote to live
+
+# Live changes only here, when somebody presses "Run workflow" on main. It ships main's newest
+# commit, and only if Deploy (deploy.yml) has put that same commit on next and every check there
+# passed. Its queue is its own, so a merge never pushes a waiting promotion out.
+on:
+  workflow_dispatch:
+
+concurrency: { group: live, cancel-in-progress: false }
+
+permissions:
+  contents: read
+
+jobs:
+  tested:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Next carries this commit and passed
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs"
+          passed=$(gh api "$runs?branch=main&head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count)
+          if [ "$passed" -lt 1 ]; then
+            echo "::error::$GITHUB_SHA is not on next yet. Wait until Deploy is green for it, then promote again."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  live:
+    needs: tested
+    if: github.ref == 'refs/heads/main'
+    environment: { name: live, url: 'https://maia.city' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The job token pushes live's site to this repository's gh-pages.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4, no-cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - name: Install the locked packages and the pinned Neon CLI
+        run: |
+          bun install --frozen-lockfile
+          bun install --cwd tools/neon-cli --frozen-lockfile --ignore-scripts
+      - name: Build the API bundle and the site
+        run: bun --no-env-file scripts/deploy.ts build live
+      - name: Migrate, deploy the API, wait for health, publish the site
+        run: bun --no-env-file scripts/deploy.ts ship live
+        env:
+          MAIA_LIVE_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PAGES_TOKEN: ${{ github.token }}
+          POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}
+          POSTMARK_MAIL_KEY: ${{ secrets.POSTMARK_MAIL_KEY }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ZERNIO_WEBHOOK_SECRET: ${{ secrets.ZERNIO_WEBHOOK_SECRET }}
+          SUPADATA_API_KEY: ${{ secrets.SUPADATA_API_KEY }}
+      # Exactly one Zernio webhook points at live's API, signed with our secret.
+      - name: Zernio webhook
+        run: bun --no-env-file scripts/zernio-webhook.ts
+        env:
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ZERNIO_WEBHOOK_SECRET: ${{ secrets.ZERNIO_WEBHOOK_SECRET }}
