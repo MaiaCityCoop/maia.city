@@ -29,15 +29,15 @@ everything.
 
 ## How it is checked
 
-| Question                                                  | Gate                                                 |
-| --------------------------------------------------------- | ---------------------------------------------------- |
-| Does every part name its bodies?                          | `solid.test.ts`, first test, and the compiler        |
-| Does a fixed thing stand in another, in a lane, in a way? | `solid.test.ts`, limits in `gates/solid/limits.json` |
-| Does something moving go through something else?          | `solid-moving`, `solid-crowds`                       |
-| Is a walker stopped by a thing, and can they get on?      | `solid-things`                                       |
-| Does something invisible stop them?                       | `solid-plain`                                        |
-| Can one run through somebody who walks?                   | `solid-passers`                                      |
-| Do birds keep clear of every boat, seen from anywhere?    | `solid-birds`                                        |
+| Question                                                    | Gate                                                 |
+| ----------------------------------------------------------- | ---------------------------------------------------- |
+| Does every part name its bodies?                            | `solid.test.ts`, first test, and the compiler        |
+| Does a fixed thing stand in another, in a lane, in a way?   | `solid.test.ts`, limits in `gates/solid/limits.json` |
+| Does something moving go through something else?             | `solid-moving`, `solid-crowds`                       |
+| Is a walker stopped by a thing, and can they get on?        | `solid-things`                                       |
+| Does something invisible stop them?                         | `solid-plain`                                        |
+| Can one run through somebody who walks?                     | `solid-passers`                                      |
+| Do birds keep clear of every boat, seen from anywhere?      | `solid-birds`                                        |
 
 - The limits are counts of the day they were written. They only go down, and the goal is zero.
 - `SOLID_LISTS=<folder>` writes every fault with its place; `bun munich/film/solid.ts <x>,<z>` shows

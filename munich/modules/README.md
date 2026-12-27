@@ -13,10 +13,12 @@ Same inputs, same outputs, bit for bit. **It may not** bring shaders, pictures, 
 
 1. `munich/games/<name>/manifest.json`: copy the one of `bell`. `place.at` is the middle in the
    city's metres, `turn` clockwise, `size` wide, high, deep; `up` metres over the ground, with
-   `floor: true` for a roof, `walls: true` if nobody may leave, `way` for stairs. `stands` are the
-   solid things, `join` is where the key begins the game. `steps`: 10, 20, 30 or 60 a second.
-2. `game.js` calls `play({ start, step })`. Metres of the place: x right, y up, z to the front.
-   `yaw` is clockwise from above, 0 looks to -z.
+   `floor: true` for a roof, `walls: true` if nobody may leave, `way` for stairs, `bare`
+   metres round the middle where no herb and no bush grows. `stands` are the solid things, `join`
+   is where the key begins the game. `steps`: 10, 20, 30 or 60 a second.
+2. `game.ts` takes `city` and `play` from `modules/door/script.ts`, where their types stand too, and
+   calls `play({ start, step })`. Metres of the place: x right, y up, z to the front. `yaw` is
+   clockwise from above, 0 looks to -z.
 3. In `start`, make shapes: `city.shape(name, [{ kind, size, at, turn, round, material, colour, list }])`.
 4. Put them there: `const ball = city.thing('ball', { x, y, z, yaw, pitch, roll, size, colour })`,
    then `ball.move({ x })`, `ball.gone()`. Between two steps the city glides them by itself.
@@ -32,13 +34,14 @@ Same inputs, same outputs, bit for bit. **It may not** bring shaders, pictures, 
    moves the hand they see themselves, from where it rests.
 8. `city.sound('tock', { x, y, z, loud, pitch })`, `city.score(2, 1)`, `city.say('text', seconds)`,
    `city.line(row, 'text')`, `city.floor(x, z)`, `city.solid(x, z)`, `city.time`, `.dt`, `.chance()`.
-9. `bun munich/modules/keep.ts <name>` writes the fingerprint, after every change. A long script may
-   lie in `games/<name>/parts/1-ball.js`, `2-...js`: this puts them together into `game.js`. Try it alone:
+9. `bun munich/modules/keep.ts <name>` builds `game.ts` and all it imports into the one script that is
+   played, `game.script`, and writes its fingerprint, after every change. Both are committed, and the
+   gate builds again and compares. A long game lies in `games/<name>/parts/`. Try it alone:
    `bun munich/games/look.ts <name>` serves a page to play on; for pictures with acts see the top of
    that file. Both say in `told` which requests were dropped, and in `over` why a game ended.
    `gift` in the manifest names one small thing, `player.gift()` gives it to whoever has played to
    the end: it stands in the panel of the city from then on, on this device only. `dry: true` keeps a
-   game away in rain and snow. The third number of `bind` turns the feet, and the gaze with them.
+   game away in rain and snow, and ends it when they begin. The third number of `bind` turns the feet, and the gaze with them.
 10. Add the manifest to `GAMES` in `modules/list.ts` and the file to `modules/files.ts`. The gate
     `munich/gates/modules.test.ts` plays every game twice in slices and compares every number.
 
@@ -48,6 +51,9 @@ fly there, whoever walks there is among the players, and `city.floor(x, z)` and 
 answer for it in cells of a metre and a half. Such a game needs no `join`: `player.offer('Pick up the
 ball')` to somebody who does not play is an invitation, their key shows it, and with it they are in.
 Take it back with `offer('')` once they have gone on. `games/rooftop-football` does all of this.
+
+**When the season turns** and nobody plays, the city closes a game and starts it again, so that its
+people come back dressed for the weather. Do not count on `start` being called only once a visit.
 
 **A game for the hands.** `player.points` is there in the step in which somebody has clicked or tapped
 on the picture: `yaw` and `pitch` of the way from their eye to it; a tap presses the key as well.
@@ -62,8 +68,10 @@ somebody whose feet are bound. `games/giant-chess` does all of this.
 any crate or glue; other languages bring their file. It may export more than the door asks for, for
 its own gate: `games/giant-chess/src/proof.rs`.
 
-```js
-let bell;
+```ts
+import { city, play, type Thing } from '../../modules/door/script';
+
+let bell: Thing;
 let swing = 0;
 let points = 0;
 

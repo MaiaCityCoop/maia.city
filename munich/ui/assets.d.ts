@@ -11,7 +11,7 @@ declare module '*?worker&url' {
 	const url: string;
 	export default url;
 }
-declare module '*.js?url&no-inline' {
+declare module '*.script?url&no-inline' {
 	const url: string;
 	export default url;
 }

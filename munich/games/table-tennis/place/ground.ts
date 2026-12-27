@@ -39,13 +39,15 @@ const EARTH = /* glsl */ `
 	vec2 bent = mat2(0.79, 0.61, -0.61, 0.79) * vCity.xz + vec2(0.014 * fine_, 0.02 * mid_);
 	float coarse = cityNoise(bent * 29.0);
 	vec2 again = mat2(0.42, 0.91, -0.91, 0.42) * bent + 0.005 * coarse;
-	float dust = mix(0.55 * cityNoise(again * 71.0) + 0.45 * cityNoise(bent * 163.0), 0.5, smoothstep(0.003, 0.011, px));
+	// Each fades before a pixel is as large as its grains, or it would weave a pattern far away.
+	float powder = mix(cityNoise(bent * 163.0), 0.5, smoothstep(0.001, 0.003, px));
+	float dust = mix(0.55 * cityNoise(again * 71.0) + 0.45 * powder, 0.5, smoothstep(0.002, 0.007, px));
 	float grain = mix(0.3 * coarse + 0.7 * dust, 0.5, smoothstep(0.006, 0.02, px));
 	vec2 spot = floor(bent * 30.0);
 	vec2 lies = 0.3 + 0.4 * vec2(cityHash(spot + vec2(17.0, 0.0)), cityHash(spot + vec2(41.0, 0.0)));
 	float wide_ = 0.08 + 0.2 * cityHash(spot);
 	float pebble = smoothstep(wide_, 0.6 * wide_, distance(fract(bent * 30.0), lies))
-		* (cityHash(spot + vec2(5.0, 9.0)) - 0.42) * smoothstep(0.012, 0.004, px);
+		* (cityHash(spot + vec2(5.0, 9.0)) - 0.42) * smoothstep(0.008, 0.003, px);
 	// Shoes have scuffed it: short smears, heel marks, and small stones that lie loose on top.
 	float scuff = cityNoise(vec2(dot(bent, vec2(0.8, 0.6)) * 3.1, dot(bent, vec2(-0.6, 0.8)) * 9.0) + 3.0 * mid_);
 	vec2 heap = floor(bent * 9.0);

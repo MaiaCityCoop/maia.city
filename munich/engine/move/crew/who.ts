@@ -289,9 +289,9 @@ function talk(list: (Fellow | null)[], spots: readonly Spot[]): void {
 /** Metres from the middle of a window seat to the wall, and how far a neighbour leans out: a
  * little, and more beside somebody broad. */
 const TO_WALL = 0.31;
-const LEANS = { least: 0.03, broad: 0.4, most: 0.065 } as const;
+const LEANS = { least: 0.03, broad: 0.5, most: 0.065 } as const;
 /** Radians they turn for every metre they lack, and never more than so many. */
-const [TURNS, MOST_TURNED] = [2.6, 0.3];
+const [TURNS, MOST_TURNED] = [3.4, 0.3];
 /** Half as wide as somebody is over the arms, with the elbows at the ribs. */
 export function halfOf({ person }: Fellow): number {
 	const { girth, scale, build } = lookOf(person, 'summer');

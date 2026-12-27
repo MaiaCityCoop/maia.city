@@ -21,6 +21,9 @@ import { inBlocks, People } from './table';
 import { Things } from './things';
 import { lookOf, Wardrobe } from './wardrobe';
 
+/** Everybody on their way, and how much of the crowd is out at this hour. */
+type Walkers = { people: People; out: Float32Array };
+
 export const buildPeople: Build = (kit) => {
 	const town = townOf({ ...kit, list: kit.walls.list });
 	const { ways, people: street, things: placed, floor } = town;
@@ -41,8 +44,7 @@ export const buildPeople: Build = (kit) => {
 		people.texture.needsUpdate = true;
 		return wear(looks, list.length, wardrobe);
 	};
-	const poses = table(bakePoses(), WIDTH, ROWS);
-	const crowd = new Float32Array(SCENES.length);
+	const [poses, crowd] = [table(bakePoses(), WIDTH, ROWS), new Float32Array(SCENES.length)];
 	const uniforms: Record<string, IUniform> = {
 		uLibrary: { value: null },
 		uPeople: { value: people.texture },
@@ -66,8 +68,10 @@ export const buildPeople: Build = (kit) => {
 	object.add(near.object, far, feet, things.object, shine);
 	kit.pass(new LampLight(things, () => object.visible));
 	let season: Season = 'summer';
-	const part: Part & Stands & { asks: readonly Ask[] } = {
+	const part: Part & Stands & { asks: readonly Ask[]; walkers: Walkers } = {
 		indoors: standing.indoors,
+		// Whoever walks stops whoever runs into them (move/passers.ts).
+		walkers: { people, out: crowd },
 		asks: [yardSounds(yards.doors)],
 		layer: 'people',
 		object,

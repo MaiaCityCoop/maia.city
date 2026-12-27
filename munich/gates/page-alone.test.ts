@@ -27,6 +27,7 @@ test('the page brings river, lake and grown surfaces along, and names them besid
 	expect(floors.sort()).toEqual(lit.sort());
 	for (const size of ['grown', 'grown-small'])
 		expect(existsSync(join(out, `assets/materials/${size}.bin`))).toBe(true);
+	expect(existsSync(join(out, 'assets/people-maker.js'))).toBe(true);
 	// The photographs the surfaces were measured against stay at home.
 	expect(existsSync(join(out, 'assets/materials/photos.bin'))).toBe(false);
 	const script = readFileSync(join(out, 'munich.js'), 'utf8');

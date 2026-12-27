@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import type { Season, Weather } from '../film/types';
 import type { Manifest } from '../modules/door/contract';
+import { fileOf } from '../modules/keep';
 import { playerText, quickjsFile } from '../modules/ship';
 import type { Act, GameSolo, Shot } from './solo';
 
@@ -55,7 +56,7 @@ export async function serve(game: string, plays: boolean, port = 0) {
 	const home = `${ROOT}games/${game}/`;
 	const manifest = JSON.parse(readFileSync(`${home}manifest.json`, 'utf8')) as Manifest;
 	// The file that fits the manifest, whatever its builder writes while the pictures are taken.
-	const module = readFileSync(`${home}game.${manifest.runs === 'wasm' ? 'wasm' : 'js'}`);
+	const module = readFileSync(home + fileOf(game));
 	const built = await Bun.build({ entrypoints: [`${ROOT}games/page.ts`], target: 'browser' });
 	if (!built.success) throw new AggregateError(built.logs, 'the stage did not build');
 	const [script, player] = [await built.outputs[0]!.text(), await playerText()];

@@ -17,6 +17,7 @@ import { bare, type GreenAt, nothing, REACH } from '../engine/meadow/contract';
 import type { Baked } from '../engine/parts';
 import { deckOf, Laid, onMapAt } from '../engine/riverside/decks';
 import { Sheet, turfOf } from '../engine/water/sheet';
+import { GAMES } from '../modules/list';
 import { asset, ground } from './read';
 
 let height: HeightAt;
@@ -126,4 +127,20 @@ test('one walks upright under both arches of the Wittelsbacherbrücke', () => {
 		// Under the crown: the deck less a metre of stone and street.
 		expect(laid.level(s, 0) - 1.2 - sheet.here.level).toBeGreaterThan(3.2);
 	}
+});
+
+test('no leaves come through the floor of a game on the bank, and beds run on beside it', () => {
+	const { herb, bush } = sowing(site, baked.props.arrays as Arrays);
+	const { at, bare = 0 } = GAMES.find(({ name }) => name === 'giant-chess')!.place;
+	const grown = (from: number, to: number) => {
+		let n = 0;
+		for (let r = from; r <= to; r += 0.3)
+			for (let a = 0; a < 6.28; a += 0.3 / Math.max(r, 0.3)) {
+				const [x, z] = [at[0] + r * Math.cos(a), at[1] + r * Math.sin(a)];
+				if (herb(x, z, () => 0) || bush(x, z, () => 0)) n++;
+			}
+		return n;
+	};
+	expect(grown(0, Math.max(bare, 3))).toBe(0);
+	expect(grown(Math.max(bare, 3) + 0.4, 7)).toBeGreaterThan(0);
 });

@@ -32,7 +32,7 @@
 		"build:fn": "bun scripts/build-fn.ts",
 		"munich:map": "bun munich/bake/fetch.ts && bun munich/bake/index.ts",
 		"munich:types": "tsc -p munich",
-		"munich:gates": "bun --no-env-file test --timeout 120000 ./munich/",
+		"munich:gates": "bun --no-env-file test --preload ./munich/gates/folk/shown.ts --timeout 120000 ./munich/",
 		"munich:shots": "bun munich/film/capture.ts",
 		"munich:look": "bun munich/film/look.ts",
 		"munich:page": "bun munich/page/build.ts"

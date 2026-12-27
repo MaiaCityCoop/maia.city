@@ -178,6 +178,8 @@ export type Place = {
 	below?: number;
 	/** It brings a floor of its own, which people may walk on: on a roof, over a slope. */
 	floor?: boolean;
+	/** Metres round its middle where so many feet and its floor leave no herb and no bush. */
+	bare?: number;
 	/** Nobody leaves over its edge: a cage round a roof. */
 	walls?: boolean;
 };
