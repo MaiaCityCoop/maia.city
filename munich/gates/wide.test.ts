@@ -43,12 +43,15 @@ test('a frame may ask 512 times and not feel it', () => {
 	const walk = (x0: number, z0: number) => {
 		for (let i = 0; i < 5120; i++) at(x0 + (i % 100) * 0.5, z0 + Math.floor(i / 100) * 0.5);
 	};
-	walk(700, -1300);
-	// The processor's own time: how busy the machine is with other things does not count.
-	const start = process.cpuUsage();
-	walk(900, -1300);
-	const { user, system } = process.cpuUsage(start);
-	expect((user + system) / 1000 / 10).toBeLessThan(6);
+	// The processor's own time, so that other programs do not count. The compiler and the collector of
+	// this very process do, whenever they run beside it: only the quickest stretch is the walk alone.
+	const stretch = () => {
+		const start = process.cpuUsage();
+		walk(900, -1300);
+		const { user, system } = process.cpuUsage(start);
+		return (user + system) / 1000 / 10;
+	};
+	expect(Math.min(...Array.from({ length: 12 }, stretch))).toBeLessThan(4);
 });
 
 /** Share of the city's lawns whose ground, as it is drawn, hides the lowest 3 cm of every blade, and
