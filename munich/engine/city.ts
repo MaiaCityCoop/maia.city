@@ -26,20 +26,20 @@ import { seam, treesHere } from './lake/seam';
 import { Light } from './sky/light';
 import type { Meadow } from './meadow';
 import type { Shade } from './meadow/city';
-import { Mixer, wanted } from './mixer';
+import { Mixer } from './mixer';
 import {
 	type Files,
 	forget,
 	guestsOf,
+	housesFor,
 	landOf,
 	layGround,
 	makeRoom,
 	openNorth,
-	plainHouses,
 	readMap,
 	shadesOf
 } from './opening';
-import { inTurn, type Kit, type Listed, outOfSight, PARTS, type Place } from './parts';
+import { inTurn, type Kit, type Listed, PARTS } from './parts';
 import { split, withLake } from './pocket';
 import { Arrival } from './render/arrival';
 import { lighten } from './render/carry';
@@ -50,6 +50,10 @@ import { Rooms } from './rooms';
 import { type Addresses, beside, Shelf } from './rooms/shelf';
 import { OpenWalls } from './rooms/walls';
 import { type Air, type Frame, type Part, type Quality, tell, type Turn } from './part';
+import { Standing } from './standing';
+import type { Stream } from './stream';
+import { coming } from './stream/budget';
+import { openStream } from './stream/open';
 import { DAY, sunAt } from './sun';
 import { share } from './surface';
 import { Under } from './under';
@@ -80,12 +84,14 @@ export class City {
 	/** The place the page opens at, said by whoever looks on; a small city is built around it. */
 	begins?: { x: number; z: number };
 	air: Air = airFor('summer', 'clear', 12, sunAt(DAY.summer, 12));
-	private parts: Part[] = [];
+	/** Who stands in it; whoever moves hears of all that comes and goes (move/comings.ts). */
+	readonly standing: Standing;
+	/** What comes and goes with the eye in a small city, and none of it in any other. */
+	stream?: Stream;
+	private readonly parts: readonly Part[];
 	private mixer?: Mixer;
 	private rooms?: Rooms;
 	private under?: Under;
-	private layers: readonly Layer[] = [];
-	private mix: Mix = {};
 	private own: Object3D[] = [];
 	private lamp: Lamp;
 	private picture: Picture;
@@ -96,8 +102,6 @@ export class City {
 	/** Kept when the whole city stands, and parts that are built but not to be seen yet. */
 	private whole?: Promise<void>;
 	private coming: Promise<void>[] = [];
-	/** Parts that stand in one place, and whether the eye is too far away for them right now. */
-	private homes = new Map<Object3D, { at: Place; far: boolean }>();
 
 	constructor(canvas: HTMLCanvasElement) {
 		this.renderer = new WebGLRenderer({
@@ -115,6 +119,8 @@ export class City {
 		new Still(this.scene);
 		this.pipeline = new Pipeline(this.renderer, this.scene, this.camera);
 		this.arrival = new Arrival(this.pipeline.ahead);
+		this.standing = new Standing(this.scene, this.arrival);
+		this.parts = this.standing.parts;
 		this.lamp = this.light;
 		this.picture = this.pipeline;
 	}
@@ -156,22 +162,26 @@ export class City {
 		// Rain and snow hang in the sky already, unseen until the weather turns.
 		for (const { object } of skies) this.coming.push(arrival.ready(object));
 		const steps = seen && this.pipeline.ready();
-		const { here, left, small } = split(parts, this.begins ?? this.look, files.rung);
+		const comes = coming(files);
+		const { here, left, small } = split(parts, this.begins ?? this.look, files.rung, comes);
 		progress('streets and squares');
 		const baked = await asked;
-		makeRoom(baked, !!files.lake, left);
+		makeRoom(baked, !!files.lake, left, comes);
 		const outlines = readOutlines(baked.buildings.arrays);
 		this.walls = new Walls(outlines);
-		Object.assign(kit, { baked, walls: this.walls, modules: files.modules, left, small });
+		Object.assign(kit, { baked, walls: this.walls, modules: files.modules, left, small, comes });
 		this.kit = kit;
 		this.crowns = shadesOf(baked);
+		const whole = { ...baked, props: { ...baked.props } };
 		await arrival.turn(() => openNorth(kit, outlines, this.crowns));
 		const { map, meadow } = await arrival.turn(() => layGround(baked, height, this.crowns, small));
 		this.meadow = meadow;
 		const ground = [this.add('map', map), this.join(meadow)];
 		progress('houses');
-		const houses = await arrival.turn(() => plainHouses(kit, outlines, !!files.lake));
-		await arrival.show([...ground, this.add('blocks', houses)]);
+		const stream = await openStream({ ...kit, baked: whole }, files, parts, this);
+		const houses = stream?.houses ?? (await housesFor(kit, outlines, !!files.lake, turn));
+		await arrival.show([...ground, this.join(houses)]);
+		this.stream = stream?.stream;
 		const next = here.filter((it) => it.layer !== 'weather');
 		// On a phone the rivers come first: nothing of the map is heavier, and then it can go.
 		if (files.rung) await this.flood(files, kit, progress);
@@ -203,8 +213,7 @@ export class City {
 		if ('turf' in part) this.meadow?.onGreen(part.turf as never, '1.0');
 		// Stone stays as it is; trees change their dress and people walk.
 		if (layer === 'facades') settle(part.object);
-		if (at) this.homes.set(part.object, { at, far: false });
-		return this.join(part);
+		return this.standing.join(part, at);
 	}
 
 	/** Lets the water in: rivers and streams, and the lake with everything that lives on it. */
@@ -221,9 +230,9 @@ export class City {
 			progress('the lake');
 			const lake = await lakePart({ scene, renderer, height, pass, inCity: true }, files.lake);
 			// The city's own ground makes room for the lake in the frame that shows it.
-			coming.push(arrival.show([this.join(lake)]).then(() => void (seam.uLakeThere.value = 1)));
 			const at = [(BOX.minX + BOX.maxX) / 2, (BOX.minZ + BOX.maxZ) / 2] as const;
-			this.homes.set(lake.object, { at, far: false });
+			const shown = arrival.show([this.standing.join(lake, at)]);
+			coming.push(shown.then(() => void (seam.uLakeThere.value = 1)));
 		}
 		const trees = [...this.crowns, ...(files.lake ? treesHere() : [])];
 		await arrival.turn(() => this.pipeline.shade(trees, height));
@@ -262,7 +271,7 @@ export class City {
 	/** Puts something into the scene that decides by itself what is seen of it. */
 	private async place(object: Object3D): Promise<void> {
 		await this.arrival.ready(object);
-		object.visible = !this.layers.length || this.layers.includes('rooms');
+		object.visible = this.standing.may('rooms');
 		this.scene.add(object);
 	}
 
@@ -273,10 +282,7 @@ export class City {
 
 	/** Adds a part to the city; it is told about every frame from now on. */
 	join<P extends Part>(part: P): P {
-		this.parts.push(part);
-		this.arrival.hide(part.object);
-		this.scene.add(part.object);
-		return part;
+		return this.standing.join(part);
 	}
 
 	/** Loads the kept versions some mixes name, and the rooms near some eyes, for a film to cut to. */
@@ -291,30 +297,15 @@ export class City {
 
 	/** What stands in the city: layers, each in its newest version or the one the mix names. */
 	show(layers: readonly Layer[], mix: Mix = {}): void {
-		this.layers = layers;
-		this.mix = mix;
+		this.standing.show(layers, mix);
 		for (const inside of [this.rooms, this.under])
 			if (inside) inside.object.visible = layers.includes('rooms');
-		this.rest(false);
 		this.mixer?.show(layers, mix);
 		this.lamp = this.mixer?.lamp(mix) ?? this.light;
 		const picture = this.mixer?.picture(mix) ?? this.pipeline;
 		if (picture !== this.picture) {
 			this.picture = picture;
 			picture.size(...this.shape);
-		}
-	}
-
-	/** Inside a room the city rests, all but the sky: its light still falls through the windows.
-	 * A cut shows whatever stands, ready or not. */
-	private rest(quiet: boolean, cut = false): void {
-		const { layers, mix, arrival } = this;
-		for (const { layer, object } of this.parts) {
-			const asked = layers.includes(layer) && !wanted(mix, layer);
-			const stands = asked && (!quiet || layer === 'weather') && (cut || !arrival.hides(object));
-			// The map of heights still counts what is only far away (render/heights.ts).
-			object.userData.far = stands && !!this.homes.get(object)?.far;
-			object.visible = stands && !object.userData.far;
 		}
 	}
 
@@ -371,14 +362,14 @@ export class City {
 			air: this.air,
 			quality: this.quality
 		};
-		for (const home of this.homes.values())
-			home.far = outOfSight(home.at, this.camera.position, frame.above, home.far && !!dt);
+		this.stream?.update(frame);
+		this.standing.look(frame);
 		const { rooms } = this;
 		rooms?.look(this.camera, dt);
 		const under = this.under?.object.visible ? this.under : undefined;
 		under?.look(this.camera, dt, time, this.air.hour);
 		const quiet = !!rooms?.quiet || !!under?.quiet;
-		this.rest(quiet, !dt);
+		this.standing.rest(quiet, !dt);
 		share(frame);
 		tell(this.parts, frame);
 		this.mixer?.update(frame);
@@ -392,7 +383,7 @@ export class City {
 		this.picture.render(inside?.calm(frame) ?? frame);
 		const { memory, render } = this.renderer.info;
 		const drawn = { calls: render.calls, triangles: render.triangles, ...memory };
-		this.arrival.step(frame);
+		this.arrival.step(frame, this.stream?.keeper.took);
 		if (!quiet && !this.arrival.watched) this.pipeline.tidy(time);
 		return drawn;
 	}

@@ -1,7 +1,7 @@
 // The baked buildings, read back into houses: outlines whose edges know what touches them.
 import type { Arrays } from '../../city/pack';
 import type { Crest } from './crest';
-import type { Land } from './foot';
+import type { Footing, Land } from './foot';
 import { COVERS, STYLES, type Cover, type Style } from './styles';
 
 export type Facing = 'yard' | 'street' | 'shops' | 'joined';
@@ -41,6 +41,8 @@ export type House = {
 	crest?: Crest;
 	/** The land around it and the ways through it; without them it stands on level ground. */
 	land?: Land;
+	/** The ground floor of its n-th front, if it was worked out before (stream/houses/data.ts). */
+	feet?: (front: number) => Footing;
 };
 
 export type Baked = {

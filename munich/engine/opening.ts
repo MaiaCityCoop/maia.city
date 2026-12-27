@@ -27,10 +27,12 @@ import type { Shade } from './meadow/city';
 import { bare, type GreenAt } from './meadow/contract';
 import { lying } from './meadow/lying';
 import { wideGreen } from './meadow/wide';
+import type { Part, Turn } from './part';
 import type { Baked, Kit } from './parts';
 import { bodiesHere } from './places/replaced';
 import { trodden } from './places/site';
 import { staying } from './pocket';
+import { settle } from './render/once';
 import { pause } from './render/queue';
 import { bareOf, bridged } from './riverside/decks';
 import { hillAt } from './riverside/hill';
@@ -38,6 +40,7 @@ import { replacedHere } from './riverside/replaced';
 import type { Addresses } from './rooms/shelf';
 import { flat, type Rung, type Small, tooFar, unseen, WET } from './small';
 import type { PartName } from './solid/register';
+import type { TileFiles } from './stream/houses';
 import { atStadium, clearOfStadium, stadiumLand } from './stadium/seam';
 import { bareAt } from './wiesn/field/plan';
 import type { Guest } from './water';
@@ -69,6 +72,9 @@ export type Files = MapFiles & {
 	light?: boolean;
 	/** And only what is near the place it opens at (pocket.ts); left out, the whole city. */
 	rung?: Rung;
+	/** The houses tile by tile (stream/houses). A small city that has them shows all of Munich's, those
+	 * around the eye as fine as ever; without them only those near the place it opened at. */
+	tiles?: TileFiles;
 };
 
 /** The land everybody stands on: the baked heights, bent wherever a place brings ground of its own. */
@@ -95,12 +101,18 @@ const PLANTS: Partial<Record<PartName, (arrays: Arrays) => Arrays>> = {
 	Theresienwiese: clearOfWiesn,
 	'Stadium on Grünwalder Straße': clearOfStadium
 };
-/** Takes out of the map what the places in this city plant themselves. */
-export function makeRoom(baked: Baked, lake: boolean, left?: ReadonlySet<PartName>): void {
+/** Takes out of the map what the places in this city plant themselves; those that `comes` and goes too,
+ * for nobody can plant a tree anew under somebody's eyes. */
+export function makeRoom(
+	baked: Baked,
+	lake: boolean,
+	left?: ReadonlySet<PartName>,
+	comes?: ReadonlySet<PartName>
+): void {
 	baked.ground = southGround(baked.ground);
 	let { arrays } = baked.props;
 	for (const [name, clear] of Object.entries(PLANTS) as [PartName, typeof clearOfWave][])
-		if (!left?.has(name)) arrays = clear(arrays);
+		if (!left?.has(name) || comes?.has(name)) arrays = clear(arrays);
 	arrays = besidePaths(arrays, baked.streets);
 	baked.props.arrays = lake ? plantsElsewhere(arrays) : arrays;
 }
@@ -188,20 +200,44 @@ export function* layGround(
 	return { map: object, meadow };
 }
 
-/** The houses without their faces; a place that brings a house itself gets none here. */
-export function plainHouses(
-	{ baked: { buildings, ground }, height, left, small }: Kit,
+/** The numbers of the houses that something else stands in the place of. */
+export function goneFrom(
 	outlines: Outline[],
-	lake: boolean
-): Object3D {
+	lake: boolean,
+	left?: ReadonlySet<PartName>
+): Set<number> {
 	const gone = replaced(outlines);
 	// One list for all who draw houses: the faces of the houses ask replaced() again.
 	if (lake) for (const i of atLake(outlines)) gone.add(i);
 	for (const theirs of [standing, kioskOf, replacedHere, bodiesHere])
 		for (const i of theirs(outlines)) gone.add(i);
 	if (left) for (const i of staying(outlines, left)) gone.delete(i);
+	return gone;
+}
+
+/** The houses without their faces; a place that brings a house itself gets none here. */
+export function plainHouses(
+	{ baked: { buildings, ground }, height, left, small }: Kit,
+	outlines: Outline[],
+	lake: boolean
+): Object3D {
+	const gone = goneFrom(outlines, lake, left);
 	const isGone = (i: number) => gone.has(i);
 	return buildBlocks(buildings.arrays, isGone, height, ground.arrays, unseen(small));
+}
+
+/** The houses as a part of a city that has all of them at once. */
+export async function housesFor(
+	kit: Kit,
+	outlines: Outline[],
+	lake: boolean,
+	turn: Turn
+): Promise<Part> {
+	const object = await turn(function* () {
+		return yield* pause(plainHouses(kit, outlines, lake));
+	});
+	settle(object);
+	return { layer: 'blocks', object, update: () => {}, dispose: () => {} };
 }
 
 /** Who answers for water of their own, so that to swim or row nobody has to know whose it is. */

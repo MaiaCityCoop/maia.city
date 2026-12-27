@@ -14,11 +14,12 @@ import { fountain } from './fountain';
 
 export const STANDING: readonly Model[] = [friedensengel, chimney];
 
-/** The models and the fountain; the masks of the hour and the floodlight are the landmarks' own. */
-export function northStanding({
+/** The models and the fountain; the masks of the hour and the floodlight are the landmarks' own.
+ * Built in pieces: at every `yield` the picture that is already running draws a frame. */
+export function* northStanding({
 	height,
 	renderer
-}: Pick<Kit, 'height' | 'renderer'>): Part & Stands {
+}: Pick<Kit, 'height' | 'renderer'>): Generator<void, Part & Stands> {
 	const { material, lamps, texture } = masonry(renderer);
 	const object = new Group();
 	object.name = 'Friedensengel and Muffatwerk';
@@ -30,13 +31,17 @@ export function northStanding({
 		object.add(mesh);
 		return mesh;
 	};
-	const pairs = STANDING.map((model) => ({
-		model,
-		near: moulded(model, 1),
-		far: moulded(model, 0)
-	}));
+	const pairs: { model: Model; near: Mesh; far: Mesh }[] = [];
+	for (const model of STANDING) {
+		yield;
+		const near = moulded(model, 1);
+		yield;
+		pairs.push({ model, near, far: moulded(model, 0) });
+	}
+	yield;
 	const drawn = (model: Model) => pairs.find((p) => p.model === model)?.near.geometry;
 	const bodies = new Moulds(mouldsOf(STANDING, height, drawn), height);
+	yield;
 	const water = fountain();
 	object.add(water.object);
 	return {

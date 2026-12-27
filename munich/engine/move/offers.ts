@@ -9,6 +9,8 @@ export type Offers = {
 	street?: Street;
 	rides?: Rides;
 	indoors?: Indoors;
+	/** The bodies it has by the map alone (solid/register.ts), if it came to a city that stands. */
+	bodies?: Indoors;
 	road?: Road;
 	/** Those who walk there: nobody runs through them (passers.ts). */
 	walkers?: Walkers;

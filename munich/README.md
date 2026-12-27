@@ -9,6 +9,8 @@ Everything about it lives in this folder; the app has two thin routes on top of 
 | `/munich-story` | The series: Maia tells how she builds it, filmed live by the same engine      |
 
 [PLANET.md](PLANET.md) says how one pattern carries this city now and a whole Earth later.
+[STREAMING.md](STREAMING.md) says how a phone gets all of it without a loading step: one limit, and
+what is near comes while what is behind goes.
 
 ## Folders
 

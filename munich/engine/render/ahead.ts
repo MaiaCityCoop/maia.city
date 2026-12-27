@@ -47,7 +47,7 @@ export function drawnIn(root: Object3D): Drawn[] {
 const NEAR = 700;
 const ball = new Sphere();
 
-function isNear(mesh: Drawn, eye: Object3D): boolean {
+function isNear(mesh: Drawn, eye: Object3D, within: number): boolean {
 	// What must not be culled says nothing true about where it is.
 	if (!mesh.frustumCulled) return true;
 	const own = mesh as Drawn & { boundingSphere?: Sphere | null; computeBoundingSphere?(): void };
@@ -55,7 +55,7 @@ function isNear(mesh: Drawn, eye: Object3D): boolean {
 	if (!own.boundingSphere && !mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
 	ball.copy(own.boundingSphere ?? mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld);
 	// A shape without a size of its own gets no answer here either.
-	return !(ball.distanceToPoint(eye.position) > NEAR);
+	return !(ball.distanceToPoint(eye.position) > within);
 }
 
 /** Everything about a mesh, besides its material, that asks for a program of its own. */
@@ -135,12 +135,12 @@ export class Ahead {
 	}
 
 	/** Sends pictures and corners to the card, one after the other. Nothing of it is seen. */
-	*send(root: Object3D): Work {
+	*send(root: Object3D, within = NEAR): Work {
 		const sent = new Set<unknown>();
 		const isNew = (it: unknown) => !sent.has(it) && !!sent.add(it);
 		yield* this.slim(root);
 		for (const mesh of drawnIn(root)) {
-			if (!isNear(mesh, this.camera)) continue;
+			if (!isNear(mesh, this.camera, within)) continue;
 			const materials = several(mesh.material).filter(isNew);
 			for (const texture of materials.flatMap((m) => this.texturesOf(m)))
 				if (isNew(texture)) {

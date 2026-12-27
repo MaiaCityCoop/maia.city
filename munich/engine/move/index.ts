@@ -11,12 +11,12 @@ import type { Part } from '../part';
 import type { Kit } from '../parts';
 import { bridged } from '../riverside/decks';
 import type { Rooms } from '../rooms';
-import type { Surfing } from '../play/surf/ride/surfing';
 import type { WaterPart } from '../water';
 import { chance } from '../traffic/sim/kinds';
 import { BUS_LINES, PLATE_COUNT } from '../traffic/look/paper';
 import { clothOf, paintOf } from '../traffic/look/stuff';
 import { WALK, type View } from '../zoom';
+import { type Comings, follow, wave } from './comings';
 import { poseOf, type Wheels } from './drive';
 import type { Drone } from './drone';
 import { frameOf, Garage } from './garage';
@@ -50,6 +50,7 @@ type Open = {
 	/** The stations: floors to walk on, and the trains that stop there. */
 	under?: { floors: Indoors; mouths: Indoors; rides: Rides };
 	parts?: readonly (Part & Offers)[];
+	standing?: Comings;
 };
 
 /** Things in the garage that are not parked: what the mover holds or sits in. */
@@ -81,13 +82,6 @@ const pose = newPose();
 const [at, turned, shifted] = [new Matrix4(), new Matrix4(), new Matrix4()];
 const near = newTouch();
 
-/** The board at the wave, if the wave stands in this city. */
-function wave({ scene }: City): Surfing | undefined {
-	const all: Surfing[] = [];
-	scene.traverse(({ userData: { surfing } }) => surfing && all.push(surfing));
-	return all[0];
-}
-
 export class Moving {
 	readonly mover: Mover;
 	readonly town: Town;
@@ -118,7 +112,7 @@ export class Moving {
 		private readonly city: City,
 		view: View
 	) {
-		const { kit, rooms, under, parts = [] } = city as unknown as Open;
+		const { kit, rooms, under, parts = [], standing } = city as unknown as Open;
 		const list = city.walls?.list ?? [];
 		// Bridges and rivers are part of the ground one walks on; the map's land knows neither.
 		const height = bridged(city.height);
@@ -128,7 +122,7 @@ export class Moving {
 		space.rooms.push(riverOf(height));
 		if (rooms) space.rooms.push(roomsOf(rooms, height));
 		if (under) space.rooms.push(under.floors, under.mouths);
-		for (const { indoors } of parts) if (indoors) space.rooms.push(indoors);
+		follow(standing, parts, space);
 		this.stands = standsOf(space, kit?.baked);
 		this.garage = new Garage(FIRST + this.stands.length);
 		this.garage.full();
@@ -159,7 +153,7 @@ export class Moving {
 		const dataOf = (name: string) => city.scene.getObjectByName(name)?.userData;
 		const water = parts.find((p) => 'sheet' in p) as WaterPart | undefined;
 		const found = { road, ...dataOf('boats'), ...dataOf('games'), sheet: water?.sheet };
-		this.guests = new Guests(this.mover, this.town, { ...found, surfing: wave(city) });
+		this.guests = new Guests(this.mover, this.town, { ...found, surfing: wave(city.scene) });
 		this.body = new Guest(city.renderer);
 		const { swim } = this.guests;
 		if (swim) this.swim = new SwimLook(city, swim, this.body, this.mover, water!);

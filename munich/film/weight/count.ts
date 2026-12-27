@@ -1,7 +1,7 @@
 // Builds the whole city on a card of paper, looks at it from the places a visitor goes to, and says
 // what each of them has put on the card by then.
 //
-//   bun munich/film/weight/count.ts [light|full|pocket|bare] [lake|fair|goal|gate] [parts|json]
+//   bun munich/film/weight/count.ts [light|full|pocket|bare] [lake|fair|goal|gate|garden] [parts|json]
 import { place, type View } from '../../engine/zoom';
 import type { Quality } from '../../engine/part';
 import { statSync } from 'node:fs';
@@ -9,9 +9,10 @@ import { City, type Files } from '../../engine/city';
 import { loadPhotos } from '../../engine/materials';
 import { reflect } from '../../engine/governor';
 import { LAKE } from '../../engine/pocket';
+import { MIDDLE } from '../../engine/places/site';
 import { STADIUM } from '../../engine/stadium';
 import { CROSSING } from '../../engine/wiesn/site';
-import { NAMES, STATIONS } from '../../page/files';
+import { NAMES, STATIONS, TILES } from '../../page/files';
 import { PLACES } from '../../ui/places';
 import type { World } from '../types';
 import { type Held, keepBook } from './card';
@@ -70,12 +71,14 @@ const NEARBY: Stop[] = [
 	...TOUR.slice(3, 6),
 	{ ...TOUR.at(-1)!, stays: 20 }
 ];
-/** Where else a small city may open: at the lake, at the fair, at the football ground, at Isartor. */
+/** Where else a small city may open: at the lake, at the fair, at the football ground, at Isartor, in
+ * the beer garden at the Chinese Tower, which streams. */
 export const HOMES = {
 	lake: LAKE.at,
 	fair: FEST,
 	goal: GOAL,
-	gate: PLACES.find(({ label }) => label === 'Isartor')!.at
+	gate: PLACES.find(({ label }) => label === 'Isartor')!.at,
+	garden: MIDDLE
 } as const;
 export type Home = keyof typeof HOMES;
 const tourOf = ([x, z]: readonly [number, number]): Stop[] => [
@@ -84,8 +87,9 @@ const tourOf = ([x, z]: readonly [number, number]): Stop[] => [
 	{ name: 'high above', view: { x, z, zoom: 0.8, yaw: 0, tilt: 0 } },
 	{ name: 'on an autumn evening', view: { x, z, zoom: 0, yaw: 0, tilt: 0 }, world: FAIR, stays: 20 }
 ];
-/** Pictures drawn at each place. */
+/** Pictures drawn at each place; and at most, until all has come that comes and goes with the eye. */
 const LOOKS = 30;
+const MOST = 3000;
 const ALL = [
 	...(['map', 'blocks', 'trees', 'facades', 'weather', 'traffic', 'people'] as const),
 	'rooms' as const
@@ -98,15 +102,19 @@ export const onDisk = (): Files => ({
 		(typeof NAMES)[number],
 		string
 	>),
-	stations: Object.fromEntries(STATIONS.map((floor) => [floor, at(`under-${floor}`)]))
+	stations: Object.fromEntries(STATIONS.map((floor) => [floor, at(`under-${floor}`)])),
+	// On paper nobody has a helper: what its worker would hold is counted with the page.
+	tiles: { houses: Object.fromEntries(TILES.map((id) => [id, at(`tiles/${id}`)])) }
 });
 
 /** Bytes to fetch before the whole city stands. The light of a station comes with its stairs. */
-export function download({ light, rung, kept: _, stations: __, ...files }: Files): number {
+export function download({ light, rung, kept: _, stations: __, tiles, ...files }: Files): number {
 	const surfaces = at(light ? 'materials/grown-small' : 'materials/grown');
 	const less = {
 		...(rung ? { under: undefined, rooms: undefined } : {}),
-		...(rung === 'bare' ? { lines: undefined } : {})
+		...(rung === 'bare' ? { lines: undefined } : {}),
+		// Of the houses in tiles only the far ones are waited for.
+		...(rung && tiles ? { tiles: tiles.houses.far } : {})
 	};
 	const all = [...Object.values({ ...files, ...less }), surfaces].filter(
 		(file) => typeof file === 'string'
@@ -170,7 +178,8 @@ export async function count(
 		await loadPhotos(city.renderer);
 		const steps: Step[] = [];
 		for (const stop of tour) {
-			for (let i = 0; i < LOOKS; i++) {
+			const comes = () => !!city.stream && !city.stream.settled;
+			for (let i = 0; i < LOOKS || (i < MOST && comes()); i++) {
 				// The first picture is a film's cut: parts that build a little in every frame, by the
 				// clock, build all of it then. Else a fast machine would weigh more than a slow one.
 				draw(stop, i ? (stop.stays ?? 1) / LOOKS : 0);

@@ -1,7 +1,7 @@
 // Where the windows go. Stretches of wall that run on straight are one front, and a front gets a
 // whole number of windows with wall left at both ends, so none is ever cut by a corner. The shader
 // draws exactly these numbers.
-import { footOf, liftOf, type Piece } from './foot';
+import { footOf, liftOf, type Piece, whole } from './foot';
 import { pick, type Facing, type House, type Stretch } from './houses';
 import { type Rhythm, rhythmOf } from './rhythm';
 import { LOOKS, type Look } from './styles';
@@ -116,16 +116,19 @@ export function gridOf(h: House, length: number, facing: Facing, cover: number, 
 }
 
 export function frontsOf(h: House): Front[] {
+	let n = 0;
 	return h.rings.flatMap((ring) =>
 		chains(ring).map((stretches): Front => {
 			const length = stretches.reduce((n, s) => n + s.length, 0);
 			const best = stretches.reduce((a, b) => (b.length > a.length ? b : a));
 			const facing = stretches.some((s) => s.facing === 'shops') ? 'shops' : best.facing;
 			const { cover } = best;
-			const lift = facing === 'joined' ? 0 : liftOf(h, stretches, length);
+			// A tile's houses bring their ground floors along (stream/houses/data.ts).
+			const own = h.feet?.(n++);
+			const lift = own?.lift ?? (facing === 'joined' ? 0 : liftOf(h, stretches, length));
 			const grid = gridOf(h, length, facing, cover, lift);
 			const front = { stretches, length, facing, cover, grid };
-			return { ...front, foot: footOf(h, front) };
+			return { ...front, foot: own ? (own.foot(front) ?? [whole(front)]) : footOf(h, front) };
 		})
 	);
 }

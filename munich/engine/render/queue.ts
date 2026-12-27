@@ -3,6 +3,11 @@
 export type Work = Iterator<unknown>;
 type Job = { work: Work; rank: number; done: () => void; failed: (why: unknown) => void };
 
+/** Goes on with a work only for as long as somebody still wants what comes of it. */
+export function* whilst(still: () => boolean, work: Work): Generator<void, void> {
+	while (still() && !work.next().done) yield;
+}
+
 /** Lets a frame end after a long step, and hands on what the step made. */
 export function* pause<T>(step: T): Generator<void, T> {
 	yield;

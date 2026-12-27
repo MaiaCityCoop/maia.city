@@ -15,8 +15,9 @@ afterAll(() => rmSync(out, { recursive: true }));
 
 test('the page brings river, lake and grown surfaces along, and names them beside itself', async () => {
 	await buildPage(out);
-	const { kept, stations, ...own } = files;
-	for (const file of [own, kept, stations].flatMap((list) => Object.values<string>(list))) {
+	const { kept, stations, tiles, ...own } = files;
+	const near = { ...tiles.houses, worker: tiles.worker };
+	for (const file of [own, kept, stations, near].flatMap((list) => Object.values<string>(list))) {
 		expect(file.startsWith('assets/')).toBe(true);
 		expect(existsSync(join(out, file))).toBe(true);
 	}
@@ -25,6 +26,9 @@ test('the page brings river, lake and grown surfaces along, and names them besid
 	const lit = [...new Glob('under-*.bin').scanSync(`${import.meta.dir}/../assets`)];
 	const floors = Object.values(stations).map((file) => file.replace('assets/', ''));
 	expect(floors.sort()).toEqual(lit.sort());
+	// And whoever walks on finds every tile of the houses.
+	const cut = [...new Glob('*.bin').scanSync(`${import.meta.dir}/../assets/tiles`)];
+	expect(Object.keys(tiles.houses).sort()).toEqual(cut.map((f) => f.replace('.bin', '')).sort());
 	for (const size of ['grown', 'grown-small'])
 		expect(existsSync(join(out, `assets/materials/${size}.bin`))).toBe(true);
 	// The photographs the surfaces were measured against stay at home.

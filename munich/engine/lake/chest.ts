@@ -7,6 +7,7 @@ import { Library, SHELF, table } from '../people/library';
 import { armsOf } from '../people/models/body';
 import { ROWS, WIDTH } from '../people/motion/clips';
 import { takePictures } from '../people/pictures';
+import { shelved } from '../people/shelved';
 import { fists, sleevesOf } from '../play/boats/crew/fists';
 import { ShoreWardrobe } from './life/folk/things';
 import { gardenPoses } from './seehaus/poses';
@@ -17,19 +18,21 @@ const SEXES = [
 	['-w', 'woman']
 ] as const;
 
+const sleeves = (cut: (typeof CUTS)[number], sex: (typeof SEXES)[number][1]) =>
+	shelved(`sleeves ${cut} ${sex}`, () => sleevesOf(armsOf(cut, 'closest', sex)));
+
 export class Chest {
 	readonly library = new Library(SHELF);
 	readonly wardrobe = new ShoreWardrobe(this.library);
 	/** Hands around an oar, and the sleeves that end where those begin. */
-	readonly fists = this.library.add(fists());
+	readonly fists = this.library.add(shelved('fists', fists));
 	readonly bare = new Map<string, number>();
 	readonly texture: DataTexture;
 	private taken?: WebGLRenderTarget;
 
 	constructor() {
 		for (const cut of CUTS)
-			for (const [end, sex] of SEXES)
-				this.bare.set(cut + end, this.library.add(sleevesOf(armsOf(cut, 'closest', sex))));
+			for (const [end, sex] of SEXES) this.bare.set(cut + end, this.library.add(sleeves(cut, sex)));
 		this.texture = this.library.texture();
 	}
 

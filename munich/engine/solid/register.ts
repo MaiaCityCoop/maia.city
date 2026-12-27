@@ -154,6 +154,10 @@ export const REGISTER = {
 /** Every name the register knows; engine/parts.ts takes the names of its list from here. */
 export type PartName = keyof typeof REGISTER;
 
+/** The bodies one part has by the map alone, for a city it comes to later (move/comings.ts). */
+export const bodiesOfPart = (of: PartName, ground: Ground): Body[] =>
+	(REGISTER[of] as Entry).solids?.(ground) ?? [];
+
 /** Every fixed body of the city with its word and the part it belongs to; `all` also moulds what a
  * running city cuts out of its shapes when somebody comes near, which takes seconds. Parts that are
  * `left` out of a small city have none. */

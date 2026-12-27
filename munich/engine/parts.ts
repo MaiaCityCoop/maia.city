@@ -64,6 +64,8 @@ export type Kit = {
 	/** Parts this city does without, and where a small one was opened (engine/pocket.ts). */
 	left?: ReadonlySet<PartName>;
 	small?: Small;
+	/** Those of the missing that come by themselves when somebody is near (engine/stream/sites.ts). */
+	comes?: ReadonlySet<PartName>;
 };
 export type Build = (kit: Kit) => Part;
 

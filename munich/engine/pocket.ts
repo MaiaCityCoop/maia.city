@@ -84,9 +84,15 @@ export function needed<S extends Stood>(list: readonly S[], eye: Eye, rung?: Run
 	});
 }
 
-/** What is built of a list, the names of what is not, and for a small city where it stands. */
-export function split(list: readonly Listed[], eye: Eye, rung?: Rung) {
-	const here = needed(list, eye, rung);
+/** What is built of a list, the names of what is not, and for a small city where it stands. What
+ * `comes` by itself later is not built now, wherever it is. */
+export function split(
+	list: readonly Listed[],
+	eye: Eye,
+	rung?: Rung,
+	comes: ReadonlySet<PartName> = new Set()
+) {
+	const here = needed(list, eye, rung).filter(({ name }) => !comes.has(name));
 	const left = new Set(list.filter((it) => !here.includes(it)).map(({ name }) => name));
 	if (!needed([LAKE], eye, rung).length) left.add(LAKE.name);
 	return { here, left, small: rung && { rung, x: eye.x, z: eye.z } };
@@ -110,7 +116,7 @@ export function leftOut(eye: Eye, rung?: Rung): { name: PartName; at: Place }[] 
 }
 
 /** The plain houses each part takes the place of. Where the part is missing they stay. */
-const TAKES: Partial<Record<PartName, (list: readonly Outline[]) => Iterable<number>>> = {
+export const TAKES: Partial<Record<PartName, (list: readonly Outline[]) => Iterable<number>>> = {
 	landmarks: atLandmarks,
 	Hackerbrücke: bodiesAtHacker,
 	'Stadium on Grünwalder Straße': bodiesAtStadium,

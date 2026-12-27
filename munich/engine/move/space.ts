@@ -33,7 +33,13 @@ export type Indoors = {
 	/** Metres a second at which the floor itself moves: an escalator, a moving walkway. */
 	carry?(x: number, y: number, z: number, out: { x: number; z: number }): void;
 	/** Bodies it brings when it is built, later than the city's own; null while there are none. */
-	solids?(): Solids | null;
+	solids?(): Pick<Solids, 'stands' | 'holds'> | null;
+	/** The highest roof of its own over a place that is not above `most`. */
+	roof?(x: number, z: number, most?: number): number | null;
+	/** Told the season when it changes, if some of its bodies are there for a part of the year. */
+	season?(now: Season): void;
+	/** Told the names of all that is moulded by now, whoever made it. */
+	given?(names: ReadonlySet<string>): void;
 	/** Names of what is among them by now: outlines of the map that stood for it give way. */
 	readonly moulded?: readonly string[];
 	/** Crowns and cables, which stop only whoever flies. */
@@ -94,10 +100,23 @@ export class Space {
 		if (baked) this.roads = new Roads(baked);
 	}
 
+	/** A part has come to the city with floors or bodies of its own, or has gone with them. */
+	enter(room: Indoors): void {
+		this.rooms.push(room);
+		room.season?.(this.now!);
+		this.given = -1;
+	}
+	leave(room: Indoors): void {
+		const at = this.rooms.indexOf(room);
+		if (at >= 0) this.rooms.splice(at, 1);
+		this.given = -1;
+	}
+
 	/** Tables are taken in for the winter and the fair is there in autumn only. */
 	season(now: Season): void {
 		if (now === this.now) return;
 		this.now = now;
+		for (const room of this.rooms) room.season?.(now);
 		for (const { i, seasons } of this.passing) this.solids.gone[i] = seasons.includes(now) ? 0 : 1;
 	}
 
@@ -187,14 +206,16 @@ export class Space {
 		return top;
 	}
 
-	/** Lets the outlines go whose things are there in their own shape by now. */
+	/** Lets the outlines go whose things are there in their own shape by now; they are back once such a
+	 * thing has gone. */
 	private gives(): void {
 		let many = 0;
 		for (let i = 0; i < this.rooms.length; i++) many += this.rooms[i]!.moulded?.length ?? 0;
 		if (many === this.given) return;
 		this.given = many;
 		const names = new Set(this.rooms.flatMap(({ moulded }) => moulded ?? []));
-		for (const { i, name, loose } of this.until) if (names.has(name)) this.solids.loose[i] = loose;
+		for (const { i, name, loose } of this.until) this.solids.loose[i] = names.has(name) ? loose : 0;
+		for (const room of this.rooms) room.given?.(names);
 	}
 
 	/** The deepest a standing body is in: of the city's own, and of what parts brought later. */
@@ -309,7 +330,12 @@ export class Space {
 	}
 
 	roof(x: number, z: number, most?: number): number | null {
-		return this.solids.roof(x, z, most);
+		let top = this.solids.roof(x, z, most);
+		for (let i = 0; i < this.rooms.length; i++) {
+			const more = this.rooms[i]!.roof?.(x, z, most) ?? null;
+			if (more !== null && (top === null || more > top)) top = more;
+		}
+		return top;
 	}
 }
 

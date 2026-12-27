@@ -7,10 +7,13 @@
 // huts stand in for.
 import { Group } from 'three';
 import type { HeightAt } from '../../city/height';
+import { closeChest, openChest } from '../lake/chest';
 import { crowdNow } from '../lake/seehaus/plan';
 import type { Indoors } from '../move/space';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';
+import type { Person } from '../people/crowd';
+import { made } from '../render/queue';
 import { bareOf } from '../riverside/decks';
 import { HILL, hillAt } from '../riverside/hill';
 import { openFloors } from './floors';
@@ -36,6 +39,23 @@ const [SEEN, MET] = [620, 420];
 /** From below the clouds everything counts; from far away nothing of this is a pixel high. */
 const farFrom = ({ camera }: Frame, [x, z]: readonly [number, number], y: number) =>
 	Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z);
+
+type Tables = {
+	tables: ReturnType<typeof tablesAt>;
+	seats: ReturnType<typeof seatsAt>;
+	onFloor: HeightAt;
+};
+/** The guests, in pieces too; the chest is held until they have taken it themselves. */
+function* sitDown({ renderer }: Kit, list: Person[], { tables, seats, onFloor }: Tables) {
+	const chest = openChest();
+	yield;
+	chest.pictures(renderer);
+	yield;
+	const folk = new Folk(renderer, list, onFloor);
+	closeChest();
+	yield;
+	return { folk, served: new Served(folk, tables, seats, onFloor) };
+}
 
 /** Built in pieces: at every `yield` the picture that is already running draws a frame. */
 export function* buildPlaces(kit: Kit): Generator<void, Part & { indoors: Indoors }> {
@@ -71,13 +91,18 @@ export function* buildPlaces(kit: Kit): Generator<void, Part & { indoors: Indoor
 	object.add(garden, paths.object, mist.object, crowd);
 
 	let there: { folk: Folk; served: Served } | null = null;
-	const meet = () => {
-		const folk = new Folk(kit.renderer, [...guests, ...people], onFloor);
-		const served = new Served(folk, tables, seats, onFloor);
-		garden.add(served.object);
-		crowd.add(folk.object);
-		return { folk, served };
+	const meet = function* () {
+		const met = yield* sitDown(kit, [...guests, ...people], { tables, seats, onFloor });
+		garden.add(met.served.object);
+		crowd.add(met.folk.object);
+		return met;
 	};
+	// Who comes to a place that is built as one gets near comes for its guests, too: made later, they
+	// would hold up the picture that is already running.
+	if (kit.comes?.has('beer garden and temple hill')) {
+		yield;
+		there = yield* meet();
+	}
 	return {
 		layer: 'facades',
 		object,
@@ -95,7 +120,7 @@ export function* buildPlaces(kit: Kit): Generator<void, Part & { indoors: Indoor
 			}
 			paths.update(full.hill);
 			mist.update(frame);
-			if (!there && Math.min(...far) < MET) there = meet();
+			if (!there && Math.min(...far) < MET) there = made(meet());
 			crowd.visible = Math.min(...far) < SEEN;
 			if (!there || !crowd.visible) return;
 			there.folk.update(frame, full);

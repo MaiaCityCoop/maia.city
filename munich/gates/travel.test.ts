@@ -5,6 +5,7 @@ import { toLocal } from '../city/geo';
 import { type Listed, PARTS } from '../engine/parts';
 import { LAKE, split, withLake } from '../engine/pocket';
 import { GROWN } from '../engine/small';
+import { coming } from '../engine/stream/budget';
 import { PLACES } from '../ui/places';
 import type { View } from '../engine/zoom';
 import { arrival, isFar, missing, nearby, PART_OF, Travel } from '../ui/travel';
@@ -33,6 +34,29 @@ test('where the trees of a small city end is another page', () => {
 		expect(isFar(HOME, { x: 0, z: end - 100 }, rung)).toBe(true);
 	}
 	expect(isFar(HOME, { x: 9000, z: 0 })).toBe(false);
+	// Once nothing is built around the place the page opened at, there is no other page.
+	expect(isFar(HOME, { x: 9000, z: 0 }, 'pocket', 0)).toBe(false);
+});
+
+test('what comes by itself as one gets near is neither offered nor a reason to open anew', () => {
+	const site = PARTS.find(({ name }) => name === 'beer garden and temple hill')!;
+	const eye = { x: site.along![0]![0] + 30, z: site.along![0]![1] };
+	// It opened 800 m from there and has it in none of its pages: before, that was a button.
+	const home = { x: eye.x - 700, z: eye.z + 390 };
+	const comes = coming({ rung: 'pocket', tiles: {} });
+	expect(split(PARTS, home, 'pocket', comes).left.has(site.name)).toBe(true);
+	// The Isar walk is as near and does not stream yet; here it is about the garden alone.
+	const left = new Set([site.name]);
+	const went: string[][] = [];
+	const stay = { rung: 'pocket', travels: (...to: string[]) => void went.push(to) };
+	const world = { hour: 10, season: 'summer', weather: 'clear' } as never;
+	const travel = (kit: object) => new Travel(stay as never, world, home, { kit } as never);
+	const streams = travel({ left, comes });
+	stays(streams, eye);
+	expect([streams.button.hidden, went.length]).toEqual([true, 0]);
+	expect([streams.to(eye, {}), streams.offers(site.name)]).toEqual([false, true]);
+	// Without the stream the same city would have to open anew there.
+	expect(travel({ left }).to(eye, {})).toBe(true);
 });
 
 test('only what was left out is offered, and only to whoever is near it', () => {
