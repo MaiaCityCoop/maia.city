@@ -33,10 +33,13 @@ export const TIPS: Record<Exclude<Mode, 'along'>, readonly [keys: string, finger
 		'Walk up to anything that moves, or ask below to be taken to it',
 		'Walk up to anything that moves, or ask in the menu to be taken'
 	],
-	wheel: ['W and S are gas and brake, A and D steer', 'The stick is gas, brake and steering'],
+	wheel: [
+		'W and S are gas and brake, A and D steer',
+		'The stick is gas and brake, the other thumb steers'
+	],
 	boat: [
 		'Hold W to row, A and D turn. Rest beside a bank to get out',
-		'Push the stick to row and to turn. Rest beside a bank to get out'
+		'The stick rows, the other thumb steers. Rest at a bank to get out'
 	],
 	wave: ['Lean with A and D, slowly', 'Lean with the stick, slowly'],
 	swim: [

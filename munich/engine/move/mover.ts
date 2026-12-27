@@ -9,7 +9,7 @@ import { between, coast, type Drift, newDrift, noted, viewFrom } from './camera'
 import { act, arrive, type Hint, newHint, suggest, walkIn, walkOff } from './change';
 import { Crumbs } from './crumbs';
 import { type Drone, droneCam, flyDrone } from './drone';
-import { drive, driverCam, type Wheels } from './drive';
+import { drive, driverCam, sideOf, type Wheels } from './drive';
 import { footCam, seat, sink, tied, gaze } from './eye';
 import { type Flight, fly } from './flight';
 import { gently, type Grip, hold, pin } from './grip';
@@ -351,7 +351,7 @@ export function step(m: Mover, wish: Wish, dt: number, time: number, town: Town)
 	} else if (m.way === 'wheel' && m.wheels) {
 		const w = m.wheels;
 		drive(w, wish, dt, space, air);
-		walked(w, clamp(wish.side, -1, 1), dt, space);
+		walked(w, sideOf(wish), dt, space);
 		const dim = air.night > 0.08 || air.rain > 0.25 || air.fog > 0.4;
 		m.yard?.put(m.mine, w, dim, 1 - clamp(m.glide, 0, 1));
 		driverCam(w, seat, m.calm);

@@ -66,6 +66,8 @@ export class Input {
 		const side = keys.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']);
 		w.ahead = clamp(ahead + stick.y + (gas || (pad?.y ?? 0)), -1, 1);
 		w.side = clamp(side + stick.x + (pad?.x ?? 0), -1, 1);
+		// A key or a gamepad steers by itself; a finger turns the eye, and the vehicle follows it.
+		w.leads = stick.touch && !ahead && !side && !pad;
 		w.up = flying ? clamp(keys.axis(['Space'], ['KeyC']) + (pad?.pull ?? 0), -1, 1) : 0;
 		w.spin = keys.axis(['KeyE'], ['KeyQ']);
 		w.turn = pointer.turn + hands.turn + (pad?.lookX ?? 0) * dt * 2.2;

@@ -7,6 +7,7 @@ import { EYE } from '../move/walk';
 import { type Cam, clamp, share, swing, type Wish } from '../move/wish';
 import { headIn } from '../wiesn/ride/frame';
 import { type Climb, climb, type Head, headAt, newHead } from './climb';
+import { rows } from './oars';
 import { type Offer, type Place, type Room, seated, type Way } from './offer';
 
 /** From the floor to the eyes of somebody who sits on a bench. */
@@ -70,6 +71,8 @@ export type Passenger = {
 	door: number;
 	/** Seconds in which one still turns to where the seat looks. */
 	turns: number;
+	/** How fast a boat one rows comes round, radians a second to the right. */
+	swings: number;
 	/** Seconds aboard. */
 	age: number;
 };
@@ -153,6 +156,7 @@ export function board(ride: Offer, body: number, door: number, from: Cam, time: 
 			holds: false,
 			age: 0,
 			turns: 0,
+			swings: 0,
 			climb: climb(way, outside, inside, way.takes ?? 1.1, false)
 		}
 	};
@@ -328,7 +332,7 @@ export function rideOn(p: Passenger, wish: Wish, dt: number, time: number): bool
 	const going = Math.hypot(wish.ahead, wish.side);
 	const room = roomOf(p);
 	const place = placeOf(p);
-	if (place?.works) p.ride.work?.(p.seat, wish.ahead, wish.side, dt, time);
+	if (place?.works) rows(p, place, wish, dt, time);
 	else if (going > 0.3 && !seated(room)) p.seat = -1;
 	const now = placeOf(p);
 	if (now) {
