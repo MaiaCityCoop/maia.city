@@ -7,7 +7,8 @@
 	import { updated } from '$app/state';
 	import { authClient, clearSession, completeHandoff, redeemHandoff, type Me } from '#lib/api.ts';
 	import Auth from '#lib/Auth.svelte';
-	import { forget, rememberedMe, whoIs } from '#lib/session.ts';
+	import { arrive } from '#lib/arrive.ts';
+	import { boot, forget, rememberedMe, whoIs } from '#lib/session.ts';
 	import Dashboard from '#lib/Dashboard.svelte';
 	import Landing from '#lib/Landing.svelte';
 	import MaiaChat from '#lib/MaiaChat.svelte';
@@ -73,8 +74,9 @@
 	}
 
 	async function signedIn() {
+		me = await arrive(boot);
+		loading = false;
 		dialog?.close();
-		await loadMe();
 	}
 
 	async function signOut() {

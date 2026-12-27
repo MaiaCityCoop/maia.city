@@ -19,5 +19,8 @@ export const LIVE_REALTIME_URL =
 export const NEXT_API_URL =
 	'https://br-wild-fog-bhxug8xx-api.compute.c-10.eu-central-1.aws.neon.tech';
 
+export const NEXT_REALTIME_URL =
+	'wss://ep-raspy-forest-bhyc2zzt.rt.c-10.eu-central-1.aws.neon.tech';
+
 /** Where Zernio sends its webhooks: the live API function, not the static site at maia.city. */
 export const ZERNIO_WEBHOOK_URL = `${LIVE_API_URL}/webhooks/zernio`;

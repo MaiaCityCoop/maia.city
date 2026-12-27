@@ -223,12 +223,14 @@ test(
 		const it = await meets({ ...game('bell').manifest, print }, turning, [0, 1]);
 		await it.until(() => it.mover.hint.line === 'Ring the bell');
 		await it.press();
-		await it.until(() => !!it.playing.rooms[0]!.bound, 300);
-		for (let i = 0; i < 45; i++) await it.step();
-		expect(it.mover.cam.yaw).toBeCloseTo(0.5, 1);
+		// The game answers from a worker, which a busy machine may keep waiting for a while.
+		const looks = (yaw: number) => it.until(() => Math.abs(it.mover.cam.yaw - yaw) < 0.05);
+		expect(await it.until(() => !!it.playing.rooms[0]!.bound)).toBe(true);
+		expect(await looks(0.5)).toBe(true);
 		// They look a little to the right; that stays theirs when the feet turn.
 		await it.step({ turn: 0.3 });
-		for (let i = 0; i < 120; i++) await it.step();
+		expect(await looks(2.3)).toBe(true);
+		for (let i = 0; i < 45; i++) await it.step();
 		expect(it.mover.cam.yaw).toBeCloseTo(2.3, 1);
 		it.playing.dispose();
 	},

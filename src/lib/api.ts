@@ -9,6 +9,7 @@ import { createAuthClient } from 'better-auth/client';
 import { passkeyClient } from '@better-auth/passkey/client';
 import { emailOTPClient } from 'better-auth/client/plugins';
 import { oauthProviderClient } from '@better-auth/oauth-provider/client';
+import { expiryOf } from './arrive.ts';
 import { sseParser } from './sse.ts';
 
 const trim = (u: string) => u.replace(/\/$/, '');
@@ -82,7 +83,7 @@ async function fetchToken(): Promise<string | null> {
 	if (res.status === 401 || res.status === 403) localStorage.removeItem(JAR_KEY);
 	if (!res.ok) return null;
 	const { token } = (await res.json()) as { token: string };
-	cached = { token, exp: JSON.parse(atob(token.split('.')[1])).exp };
+	cached = { token, exp: expiryOf(token) };
 	return token;
 }
 function token(): Promise<string | null> {

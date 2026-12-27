@@ -15,6 +15,7 @@ import {
 	LIVE_ORIGIN,
 	LIVE_REALTIME_URL,
 	NEXT_API_URL,
+	NEXT_REALTIME_URL,
 	STAGING_ORIGIN
 } from '../api/urls';
 
@@ -28,6 +29,7 @@ const NEON = join(ROOT, 'tools/neon-cli/node_modules/.bin/neon');
 export const TARGETS = {
 	next: {
 		api: NEXT_API_URL,
+		realtime: NEXT_REALTIME_URL,
 		app: STAGING_ORIGIN,
 		pages: { repo: 'MaiaCityCoop/next.maia.city', cname: 'next.maia.city', auth: 'ssh' },
 		polar: { server: 'sandbox', org: '838af8c7-f755-41e6-88e1-4a51d55c5293' },
@@ -37,6 +39,7 @@ export const TARGETS = {
 	},
 	live: {
 		api: LIVE_API_URL,
+		realtime: LIVE_REALTIME_URL,
 		app: LIVE_ORIGIN,
 		pages: { repo: 'MaiaCityCoop/maia.city', cname: 'maia.city', auth: 'token' },
 		polar: { server: 'production', org: 'e1f13412-d5df-477a-8935-6c0abfaf46fb' },
@@ -56,17 +59,17 @@ export const TARGETS = {
 export const branchOf = (env: Env) => new URL(TARGETS[env].api).hostname.split('-api.')[0];
 
 /**
- * The site's public settings. One build serves both sites and both talk to live's API, which
- * holds the accounts: next's API only trusts live's tokens.
+ * The site's public settings. Every site asks its own API: live's answers no page but its own.
+ * Accounts are the exception; they live on live for all, and next's API trusts live's tokens.
  */
-export const SITE_ENV: Record<string, string> = {
-	PUBLIC_ENV_NAME: 'live',
-	PUBLIC_API_URL: LIVE_API_URL,
+export const siteEnv = (env: Env): Record<string, string> => ({
+	PUBLIC_ENV_NAME: env,
+	PUBLIC_API_URL: TARGETS[env].api,
 	PUBLIC_AUTH_URL: LIVE_API_URL,
 	PUBLIC_SIGNIN: 'passkey',
 	PUBLIC_LIVE_APP_URL: LIVE_ORIGIN + '/',
-	PUBLIC_REALTIME_URL: LIVE_REALTIME_URL
-};
+	PUBLIC_REALTIME_URL: TARGETS[env].realtime
+});
 
 type Vars = Record<string, string | undefined>;
 const base = (): Vars => ({
@@ -99,9 +102,9 @@ function need(name: string): string {
 const mask = (value: string) => process.env.GITHUB_ACTIONS && console.log('::add-mask::' + value);
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-export function build(commit: string) {
+export function build(env: Env, commit: string) {
 	run('API bundle', ['bun', 'run', 'build:fn'], {});
-	run('Site build', ['bun', 'run', 'build'], { ...SITE_ENV, MAIA_COMMIT: commit });
+	run('Site build', ['bun', 'run', 'build'], { ...siteEnv(env), MAIA_COMMIT: commit });
 	writeFileSync(join(ROOT, 'build/.nojekyll'), '');
 }
 
@@ -357,7 +360,7 @@ if (import.meta.main) {
 	try {
 		if (env !== 'next' && env !== 'live') throw Error('Usage: deploy.ts <build|ship> <next|live>');
 		if (!/^[0-9a-f]{40}$/.test(commit)) throw Error('GITHUB_SHA must name the commit');
-		if (step === 'build') build(commit);
+		if (step === 'build') build(env, commit);
 		else if (step === 'ship') await ship(env, commit);
 		else throw Error('Unknown step ' + step);
 	} catch (e) {
