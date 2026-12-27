@@ -147,8 +147,9 @@ export class Hands {
 	private one(f: Finger, dx: number, dy: number, t: number): void {
 		if (!this.above) {
 			this.grip = null;
-			this.turn -= dx * LOOK;
-			this.tilt += dy * LOOK * 0.86;
+			// The eye follows the thumb. From above it is the city that does, as on any map.
+			this.turn += dx * LOOK;
+			this.tilt -= dy * LOOK * 0.86;
 			return;
 		}
 		if (f.still) return;
