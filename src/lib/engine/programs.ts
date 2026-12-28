@@ -1,0 +1,66 @@
+// The page's side of the programs' worker: ask one, await its answer, and give up on it when it
+// takes too long.
+import type { Answer, Input } from './program';
+import type { Ask, Reply } from './program.worker';
+import ProgramWorker from './program.worker?worker';
+
+/** How long one answer may take: a set is grown in a tenth of it, a picture's places in none. */
+const PATIENCE_MS = 10_000;
+
+export class Programs {
+	#worker: Worker | null = null;
+	#waiting = new Map<number, { done: (a: Answer) => void; fail: (e: Error) => void }>();
+	#loaded = new Set<string>();
+	#next = 1;
+
+	#start(): Worker {
+		const worker = new ProgramWorker();
+		worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+			const waiting = this.#waiting.get(data.id);
+			this.#waiting.delete(data.id);
+			if (data.answer) waiting?.done(data.answer);
+			else waiting?.fail(new Error(data.error));
+		};
+		return worker;
+	}
+
+	/** Runs the program whose WASM has this hash. */
+	run(key: string, wasm: () => Promise<ArrayBuffer>, input: Input): Promise<Answer> {
+		return this.#load(key, wasm).then(
+			(bytes) =>
+				new Promise<Answer>((done, fail) => {
+					const id = this.#next++;
+					const late = setTimeout(() => {
+						fail(new Error('This program takes too long'));
+						this.close();
+					}, PATIENCE_MS);
+					const settle =
+						<T>(fn: (v: T) => void) =>
+						(v: T) => {
+							clearTimeout(late);
+							fn(v);
+						};
+					this.#waiting.set(id, { done: settle(done), fail: settle(fail) });
+					this.#worker ??= this.#start();
+					const ask: Ask = { id, key, wasm: bytes, input };
+					this.#worker.postMessage(ask);
+				})
+		);
+	}
+
+	async #load(key: string, wasm: () => Promise<ArrayBuffer>) {
+		if (this.#loaded.has(key)) return undefined;
+		const bytes = await wasm();
+		this.#loaded.add(key);
+		return bytes;
+	}
+
+	/** Ends the worker; whatever still waits is told so. A later run starts another. */
+	close() {
+		this.#worker?.terminate();
+		this.#worker = null;
+		this.#loaded.clear();
+		for (const { fail } of this.#waiting.values()) fail(new Error('Stopped'));
+		this.#waiting.clear();
+	}
+}

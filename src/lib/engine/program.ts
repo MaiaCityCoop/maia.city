@@ -1,0 +1,79 @@
+// A program's door on the page's side (engine/abi/program.wit): what it is given and what it
+// answered, read out of its memory. Used by the worker that runs programs and by tests.
+
+/** What a program may know: nothing else reaches it. */
+export type Input = { seed: number; tick: number; params: Record<string, number>; text: string };
+export type Part = { name: number; material: number; corners: Float32Array; faces: Uint32Array };
+export type Answer = { parts: Part[] } | { places: Float32Array };
+
+/** How many numbers a place has, for the kernel and the program alike. */
+export const PLACE = 12;
+/** The most memory a program may have grown to when it answers. */
+const MOST_BYTES = 512 * 1024 * 1024;
+
+const inputText = (i: Input) =>
+	[`seed ${i.seed}`, `tick ${i.tick}`, ...Object.entries(i.params).map(([k, v]) => `${k} ${v}`)]
+		.join('\n')
+		.concat('\n\n', i.text);
+
+type Door = {
+	memory: WebAssembly.Memory;
+	door: (bytes: number) => number;
+	run: (bytes: number) => number;
+	why: () => number;
+};
+export type Program = (input: Input) => Answer;
+
+/** The module as a function. It gets no imports, so it can reach nothing but its own memory. */
+export async function open(wasm: BufferSource | Response): Promise<Program> {
+	const module = await WebAssembly.compile(
+		wasm instanceof Response ? await wasm.arrayBuffer() : wasm
+	);
+	if (WebAssembly.Module.imports(module).length)
+		throw new Error('A program may not import anything');
+	const start = () => new WebAssembly.Instance(module, {}).exports as Door;
+	let program = start();
+	return (input) => {
+		const bytes = new TextEncoder().encode(inputText(input));
+		const at = program.door(bytes.length);
+		new Uint8Array(program.memory.buffer, at, bytes.length).set(bytes);
+		let head: number;
+		try {
+			head = program.run(bytes.length);
+		} catch (e) {
+			// It panicked: its last words are in its memory.
+			const why = said(program, program.why()) ?? String(e);
+			program = start(); // what it left half done is not used again
+			throw new Error(why);
+		}
+		return read(program, head);
+	};
+}
+
+const words = (p: Door, at: number, n: number) => new Uint32Array(p.memory.buffer, at, n);
+const said = (p: Door, head: number) => {
+	const [kind, at, length] = words(p, head, 3);
+	return kind === 2
+		? new TextDecoder().decode(new Uint8Array(p.memory.buffer, at, length))
+		: undefined;
+};
+
+function read(p: Door, head: number): Answer {
+	if (p.memory.buffer.byteLength > MOST_BYTES) throw new Error('A program may use at most 512 MB');
+	const wrong = said(p, head);
+	if (wrong !== undefined) throw new Error(wrong);
+	const [kind, n, first] = words(p, head, 3);
+	// Copied out, because the next call writes over it.
+	if (kind === 1) return { places: new Float32Array(p.memory.buffer, first, n * PLACE).slice() };
+	const all = words(p, head + 8, n * 6);
+	const parts = Array.from({ length: n }, (_, i): Part => {
+		const [name, material, corners, cornersN, faces, facesN] = all.subarray(i * 6, i * 6 + 6);
+		return {
+			name,
+			material,
+			corners: new Float32Array(p.memory.buffer, corners, cornersN).slice(),
+			faces: new Uint32Array(p.memory.buffer, faces, facesN).slice()
+		};
+	});
+	return { parts };
+}

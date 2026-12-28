@@ -37,7 +37,7 @@ async function buildOf(ctx: OpContext, files: Record<string, string>): Promise<L
 	return { source, ok: row ? !!hash : null, hash, url, log: row?.log ?? '' };
 }
 
-async function load(ctx: OpContext, { doc: id, at }: Link): Promise<Loaded> {
+async function load(ctx: OpContext, id: string, at: string): Promise<Loaded> {
 	const doc = await readDoc(ctx, id);
 	const version = versionAt(doc, at);
 	const content = contentAt(doc.graph, version);
@@ -63,14 +63,20 @@ export const engineBuildOps = [
 		name: 'engine.load',
 		kind: 'query',
 		description:
-			'A document with everything it links to, each at its exact version, under one hash that names the whole. For a program: whether its Rust compiled (build.ok; null: nobody has opened it yet) and what the compiler said (build.log).',
-		input: z.object({ id: z.string().max(63), at: z.string().max(80).default(MAIN) }),
+			'A document with everything it links to, each at its exact version, under one hash that names the whole. For a program: whether its Rust compiled (build.ok; null: nobody has opened it yet) and what the compiler said (build.log). `with` shows some of the documents at another branch or version than their links say, by id: the way to try a branch out without changing anything.',
+		input: z.object({
+			id: z.string().max(63),
+			at: z.string().max(80).default(MAIN),
+			with: z.record(z.string().max(63), z.string().max(80)).default({})
+		}),
 		run: async (ctx, input): Promise<Manifest> => {
 			const root = { doc: input.id, at: input.at };
 			const docs: Record<string, Loaded> = {};
 			let next = [root];
 			while (next.length) {
-				const found = await Promise.all(next.map((link) => load(ctx, link)));
+				const found = await Promise.all(
+					next.map(({ doc, at }) => load(ctx, doc, input.with[doc] ?? at))
+				);
 				found.forEach((doc, i) => (docs[linkKey(next[i])] = doc));
 				const links = new Map(found.flatMap((d) => linksIn(d.data)).map((l) => [linkKey(l), l]));
 				next = [...links.values()].filter((l) => !docs[linkKey(l)]);

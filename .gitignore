@@ -41,3 +41,7 @@ vite.config.ts.timestamp-*
 
 # Munich: downloaded map extracts, rebuilt by munich/bake/fetch.ts
 /munich/.cache
+
+# The engine: its kernel and compiler scripts, built by scripts/engine.ts
+/static/engine
+/engine/kernel/target

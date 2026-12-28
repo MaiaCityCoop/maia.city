@@ -1,0 +1,213 @@
+// One picture that moves: a manifest's world on one canvas. show() takes a version, in full or
+// changed in a setting, and does again only what differs; draw() shows one of its moments.
+import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
+import { compile } from './compiler';
+import type { Camera } from './film';
+import { type Kernel, openKernel } from './kernel';
+import { PLACE } from './program';
+import { Programs } from './programs';
+import * as s from './scene';
+
+type Step = { key: string; wasm: () => Promise<ArrayBuffer>; data: s.StepData; seen: Seen };
+type Seen = { parts: (number | undefined)[]; materials: (number | undefined)[] };
+type Piece = { part: number; own: string; in: string; box: s.Box };
+type Grown = Record<string, { part: number; material: number; box: s.Box }>;
+type Built = { still: Float32Array; steps: (Step & { params: Record<string, number> })[] };
+
+export class Stage {
+	#programs = new Programs();
+	#numbers = { parts: new s.Numbers(), materials: new s.Numbers() };
+	/** What the kernel holds already, by the slot it is in, and what it was made from. */
+	#grown = new Map<string, { name: string; boxes: Piece[] }>();
+	#made = new Map<string, string>();
+	#built: Built | null = null;
+	#busy = false;
+	/** Why the kernel broke. After that it answers nothing sensible, so this is said instead. */
+	#broken: Error | null = null;
+
+	private constructor(
+		private canvas: HTMLCanvasElement,
+		private kernel: Kernel,
+		private say: (line: string) => void
+	) {}
+
+	/** Asks the kernel. What it refuses it says as text; an Error is its own end. */
+	#ask(what: (kernel: Kernel) => void) {
+		if (this.#broken) throw this.#broken;
+		try {
+			what(this.kernel);
+		} catch (e) {
+			if (!(e instanceof Error)) throw new Error(String(e));
+			this.#broken = e;
+			throw e;
+		}
+	}
+
+	static async open(canvas: HTMLCanvasElement, say: (line: string) => void) {
+		return new Stage(canvas, await openKernel(canvas), say);
+	}
+
+	/** A program's WASM: kept already, or compiled here and now. */
+	async #wasm(doc: Loaded): Promise<{ key: string; wasm: () => Promise<ArrayBuffer> }> {
+		const { build } = doc;
+		if (build?.hash && build.url) {
+			const url = build.url;
+			return { key: build.hash, wasm: () => fetched(url, doc.title) };
+		}
+		if (build?.ok === false) throw new Error(`${doc.title} does not compile:\n${build.log}`);
+		const { wasm, hash } = await compile(doc, this.say);
+		return { key: hash, wasm: async () => wasm };
+	}
+
+	/** A material in its slot: the same slot has the same number, whatever is in it now. */
+	#material(slot: string, text: string, values: Record<string, number> = {}): number {
+		const id = this.#numbers.materials.of(slot);
+		const now = JSON.stringify([text, values]);
+		if (this.#made.get(slot) === now) return id;
+		this.#ask((k) =>
+			k.material(id, text, Object.keys(values), new Float32Array(Object.values(values)))
+		);
+		this.#made.set(slot, now);
+		return id;
+	}
+	#surface(m: Manifest, slot: string, data: s.MaterialData): number {
+		const shader = s.linked(m, data.shader);
+		return this.#material(slot, shader.files['surface.wgsl'], s.settings(shader, data.params));
+	}
+
+	/** An asset's parts by name, each with its material, on the kernel. Another version of the same
+	 * asset takes the place of the one before, so trying settings out leaves nothing behind. */
+	async #asset(m: Manifest, at: string, asset: Loaded): Promise<Grown> {
+		const data = s.dataOf<s.AssetData>(asset);
+		const program = s.linked(m, data.program);
+		const { parts, materials } = s.dataOf<s.ProgramData>(program);
+		const params = s.settings(program, data.params);
+		const { key, wasm } = await this.#wasm(program);
+		const name = JSON.stringify([key, data.seed, params]);
+		let grown = this.#grown.get(at);
+		if (grown?.name !== name) {
+			const input = { seed: data.seed, tick: 0, params, text: '' };
+			const answer = await this.#programs.run(key, wasm, input);
+			if (!('parts' in answer)) throw new Error(`${program.title} grows nothing`);
+			const boxes = answer.parts.map((p) => {
+				const part = this.#numbers.parts.of(`${at} ${parts[p.name]}`);
+				this.#ask((k) => k.part(part, p.corners, p.faces));
+				return { part, own: parts[p.name], in: materials[p.material], box: s.boxOf(p.corners) };
+			});
+			grown = { name, boxes };
+			this.#grown.set(at, grown);
+		}
+		const all: Grown = {};
+		for (const { part, own, in: slot, box } of grown.boxes) {
+			const surface = data.materials[slot];
+			if (!surface) throw new Error(`${asset.title} has no material ${slot}`);
+			all[own] = { part, material: this.#surface(m, `${at} ${slot}`, surface), box };
+		}
+		return all;
+	}
+
+	/** Makes everything this world needs; what was there before stays until all of it is. */
+	async show(m: Manifest, world: s.WorldData) {
+		const still: number[] = [];
+		const steps: Built['steps'] = [];
+		for (const node of world.nodes) {
+			const link = world.assets[node.asset];
+			const parts = await this.#asset(m, linkKey(link), s.linked(m, link));
+			for (const name of node.parts)
+				if (parts[name])
+					still.push(...s.standing(parts[name].part, parts[name].material, node.place));
+		}
+		for (const data of world.steps) {
+			const link = world.assets[data.asset];
+			const doc = s.linked(m, link);
+			const parts = await this.#asset(m, linkKey(link), doc);
+			const { materials } = s.dataOf<s.AssetData>(doc);
+			const program = s.linked(m, data.program);
+			const names = s.dataOf<s.ProgramData>(program);
+			const seen = {
+				parts: names.parts.map((name) => parts[name]?.part),
+				materials: names.materials.map(
+					(name) => materials[name] && this.#surface(m, `${linkKey(link)} ${name}`, materials[name])
+				)
+			};
+			steps.push({
+				...(await this.#wasm(program)),
+				data,
+				seen,
+				params: s.settings(program, data.params)
+			});
+		}
+		const { sun, sky } = world;
+		const floor = this.#surface(m, 'floor', world.floor);
+		this.#ask((k) => k.light(sun.height, sun.turn, sun.strength, sun.warmth, sky.strength, floor));
+		this.#built = { still: new Float32Array(still), steps };
+	}
+
+	/** One asset alone: the parts named, side by side; answers how wide and high they stand. */
+	async lay(m: Manifest, asset: Loaded, names: readonly string[]) {
+		const parts = await this.#asset(m, asset.id, asset);
+		const chosen = names.map((name) => parts[name]).filter((p) => p !== undefined);
+		const { places, width, height } = s.row(chosen.map((p) => p.box));
+		const still = chosen.flatMap((p, i) => s.standing(p.part, p.material, places[i]));
+		const floor = this.#material('floor', s.PLAIN_FLOOR);
+		const { sun, sky } = s.STUDIO;
+		this.#ask((k) => k.light(sun.height, sun.turn, sun.strength, sun.warmth, sky.strength, floor));
+		this.#built = { still: new Float32Array(still), steps: [] };
+		return { width, height };
+	}
+
+	/** The world at one of its seconds. While a picture is on its way, another is not begun (false). */
+	async draw(second: number, camera: Camera): Promise<boolean> {
+		const built = this.#built;
+		if (!built || this.#busy) return false;
+		this.#busy = true;
+		try {
+			const tick = Math.max(Math.round(second * 60), 0);
+			const moved = await Promise.all(
+				built.steps.map(async ({ key, wasm, data, params, seen }) => {
+					const answer = await this.#programs.run(key, wasm, {
+						seed: 1,
+						tick,
+						params,
+						text: data.text
+					});
+					if (!('places' in answer)) throw new Error(`${data.id} places nothing`);
+					return s.rebased(answer.places, seen.parts, seen.materials, data.place);
+				})
+			);
+			this.#picture(built.still, moved, camera);
+			return true;
+		} finally {
+			this.#busy = false;
+		}
+	}
+
+	#picture(still: Float32Array, moved: Float32Array[], camera: Camera) {
+		const all = new Float32Array(still.length + moved.reduce((n, p) => n + p.length, 0));
+		all.set(still);
+		let at = still.length;
+		for (const p of moved) {
+			all.set(p, at);
+			at += p.length;
+		}
+		if (all.length % PLACE) throw new Error('A place is not whole');
+		const box = this.canvas.getBoundingClientRect();
+		const dense = Math.min(devicePixelRatio, 2);
+		const [w, h] = [box.width, box.height].map((n) => Math.max(Math.round(n * dense), 1));
+		if (this.canvas.width !== w) this.canvas.width = w;
+		if (this.canvas.height !== h) this.canvas.height = h;
+		this.#ask((k) => k.draw(w, h, new Float32Array(camera), all));
+	}
+
+	close() {
+		this.#built = null;
+		this.#programs.close();
+		if (!this.#broken) this.kernel.free();
+	}
+}
+
+async function fetched(url: string, title: string) {
+	const res = await fetch(url);
+	if (!res.ok) throw new Error(`${title} did not arrive (${res.status})`);
+	return res.arrayBuffer();
+}

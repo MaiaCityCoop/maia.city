@@ -1,0 +1,20 @@
+{
+	"kind": "program",
+	"title": "Wood",
+	"data": {
+		"type": "shade",
+		"params": {
+			"tone": { "label": "From maple to walnut", "min": 0, "max": 1, "step": 0.05, "value": 0.2 },
+			"grain": { "label": "Grain", "min": 0, "max": 1, "step": 0.05, "value": 0.5 },
+			"rings": { "label": "Rings in ten centimetres", "min": 2, "max": 40, "step": 1, "value": 9 },
+			"oil": { "label": "Oil", "min": 0, "max": 1, "step": 0.05, "value": 0.4 },
+			"tile": {
+				"label": "A new piece of wood every so many metres (0: one piece)",
+				"min": 0,
+				"max": 2,
+				"step": 0.1,
+				"value": 0
+			}
+		}
+	}
+}

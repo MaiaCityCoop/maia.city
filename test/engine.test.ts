@@ -180,6 +180,18 @@ test('a manifest holds all it links to under one hash, and what became of the so
 	expect(build).toMatchObject({ ok: null, url: null });
 	expect((await run('engine.load', { id: 'asset-c' })).hash).toBe(first.hash);
 
+	const { version } = await run('engine.branch', { id: 'set-c', name: 'other' });
+	await run('engine.edit', {
+		id: 'set-c',
+		branch: 'other',
+		message: 'Other',
+		files: { 'src/lib.rs': '// other\n' }
+	});
+	const other = await run('engine.load', { id: 'asset-c', with: { 'set-c': 'other' } });
+	expect(other.docs['set-c@main'].files['src/lib.rs']).toBe('// other\n');
+	expect(other.hash).not.toBe(first.hash);
+	expect(first.docs['set-c@main'].version).toBe(version);
+
 	await run('engine.built', { source: build.source, log: 'error: no' });
 	expect((await run('engine.load', { id: 'asset-c' })).docs['set-c@main'].build).toMatchObject({
 		ok: false,

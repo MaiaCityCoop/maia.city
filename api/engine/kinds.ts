@@ -34,6 +34,8 @@ const KINDS = {
 		materials: z.record(name, material)
 	}),
 	world: z.object({
+		/** How long what happens here takes; then it begins again. */
+		seconds: z.number().positive().max(3600).default(30),
 		sun: z.object({
 			height: z.number(),
 			turn: z.number(),
@@ -49,6 +51,7 @@ const KINDS = {
 				id: z.string(),
 				program: link,
 				asset: name,
+				place: point,
 				params: params.default({}),
 				text: z.string().max(20_000).default('')
 			})
