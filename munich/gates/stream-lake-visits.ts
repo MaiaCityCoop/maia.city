@@ -71,7 +71,7 @@ export async function visits(page: Page, list: readonly Parcel[], visit: Visit):
 		expect(town.state()).toEqual(before.state);
 		after.push({ card: page.held(), page: await calm(), programs: programs!.length });
 	}
-	const left = born.alive;
+	const left = await born.left();
 	born.close();
 	const slow = slowest(spent);
 	const told = slow.slice(0, 8).map(([what, ms]) => `${what} ${ms.toFixed(1)}`);

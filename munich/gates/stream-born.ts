@@ -37,6 +37,18 @@ export class Born {
 		return this.known.reduce((sum, { it, bytes }) => sum + (it.deref() ? bytes : 0), 0);
 	}
 
+	/** What really stays: the least of several counts, as rubbish that nobody holds may lie about for a
+	 * while and is counted as long as it does (`calm` in stream-town.ts). */
+	async left(): Promise<number> {
+		let least = this.alive;
+		for (let k = 0; k < 4; k++) {
+			await Bun.sleep(3);
+			Bun.gc(true);
+			least = Math.min(least, this.alive);
+		}
+		return least;
+	}
+
 	close(): void {
 		for (const [kind, own] of this.own) all[kind] = own;
 	}

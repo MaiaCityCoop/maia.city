@@ -89,7 +89,7 @@ export async function visits(page: Page, name: SiteName, visit: Visit): Promise<
 		expect(state()).toEqual(before.state);
 		after.push({ card: page.held(), page: await calm(), programs: programs!.length });
 	}
-	const left = born.alive;
+	const left = await born.left();
 	born.close();
 	const [first, second, third] = after as [(typeof after)[0], (typeof after)[0], (typeof after)[0]];
 	const drifts = after.map((it) => MB(it.page - before.page)).join(', ');
