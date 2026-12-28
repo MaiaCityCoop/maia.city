@@ -1,5 +1,6 @@
 // What a part of the city may bring for whoever moves; engine/move/index.ts collects it.
 import type { Road } from '../guest';
+import type { Part } from '../part';
 import type { Walkers } from './passers';
 import type { Rides } from './ride';
 import type { Indoors } from './space';
@@ -15,3 +16,8 @@ export type Offers = {
 	/** Those who walk there: nobody runs through them (passers.ts). */
 	walkers?: Walkers;
 };
+
+/** A part as it stands in the city. Offers are found by their names, so a field of a part's own that
+ * is called like one would be taken for it: nobody could walk any more. The compiler refuses that at
+ * the door (standing.ts), as long as nothing on the way there calls the part a mere `Part`. */
+export type Member = Part & Offers;

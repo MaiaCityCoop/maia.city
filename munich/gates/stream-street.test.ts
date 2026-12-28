@@ -211,5 +211,5 @@ test('on the card it is light, and nothing of it is left when it goes', async ()
 	stream.dispose();
 	renderer.render(scene, camera);
 	expect(held() - before).toBeLessThan(200_000);
-	expect(own.street.count * PER_THING * 16).toBeLessThan(3e6);
+	expect(own.things.count * PER_THING * 16).toBeLessThan(3e6);
 });

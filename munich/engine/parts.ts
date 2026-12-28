@@ -22,6 +22,7 @@ import { COURSE } from './isar/course';
 import { northFolk, northGround } from './isar/north';
 import { HOME } from './isar/north/plan';
 import { northStanding, STANDING } from './isar/north/stand';
+import type { Member } from './move/offers';
 import type { Part, Turn } from './part';
 import { buildPeople } from './people';
 import { peopleMade } from './people/measured';
@@ -74,7 +75,7 @@ export type Kit = {
 export type Build = (kit: Kit) => Part;
 
 /** A part that takes long may be a generator: at every `yield` the running picture draws a frame. */
-type Slow = (kit: Kit) => Part | Promise<Part> | Generator<unknown, Part>;
+type Slow = (kit: Kit) => Member | Promise<Member> | Generator<unknown, Member>;
 /**
  * The layer says which pictures need the part: a tool leaves out what none of its pictures shows.
  * `at` is the middle (x, z) of a part that stands in one place only, `along` are points of one that

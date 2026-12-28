@@ -7,9 +7,10 @@ import { type DataTexture, Group, type IUniform, type Mesh } from 'three';
 import { load } from '../../../city/pack';
 import type { Season } from '../../../film/types';
 import { isPost } from '../../body';
+import type { Member } from '../../move/offers';
 import { Solids } from '../../move/solids';
 import type { Indoors } from '../../move/space';
-import type { Frame, Part as CityPart, Turn } from '../../part';
+import type { Frame, Turn } from '../../part';
 import type { Kit } from '../../parts';
 import { SCENES } from '../../people/crowd';
 import { Furnishing, type Moulded, moulding } from '../../people/drawn';
@@ -32,15 +33,15 @@ const AWAY = -1e5;
 
 /** Dots of a row of the table of things. */
 const WIDE = THING_ROW * PER_THING;
-type Ready = { street: Street; rows: Float32Array; library: Library; models: Moulded };
+type Ready = { things: Street; rows: Float32Array; library: Library; models: Moulded };
 
-export class Furniture implements CityPart {
+export class Furniture implements Member {
 	readonly layer = 'people';
 	readonly object = new Group();
-	readonly street: Street;
+	readonly things: Street;
 	/** What stops whoever walks, around the eye and wherever somebody asks (nearby.ts). */
 	readonly indoors: Indoors;
-	private readonly bodies = new Nearby((x, z, r) => this.around(x, z, r), ROUND, STEP);
+	private readonly near = new Nearby((x, z, r) => this.around(x, z, r), ROUND, STEP);
 	private readonly drawn: Furnishing;
 	private readonly lamps: Lamps;
 	private readonly lampAt: { i: number; y: number }[];
@@ -50,18 +51,18 @@ export class Furniture implements CityPart {
 	private season?: Season;
 
 	private constructor(
-		{ street, rows, library, models }: Ready,
+		{ things, rows, library, models }: Ready,
 		private readonly stream: Pick<Stream, 'eye'>,
 		pass: Kit['pass']
 	) {
-		this.street = street;
+		this.things = things;
 		this.books = [once(table(rows, WIDE, rows.length / WIDE / 4)), library.texture()];
 		const uniforms: Record<string, IUniform> = {
 			uLibrary: { value: this.books[1] },
 			uCrowd: { value: new Float32Array(SCENES.length) }
 		};
-		this.drawn = new Furnishing(street, models, this.books[0]!, uniforms);
-		const lamps = this.street.lamps().map((i) => this.street.thing(i));
+		this.drawn = new Furnishing(things, models, this.books[0]!, uniforms);
+		const lamps = this.things.lamps().map((i) => this.things.thing(i));
 		this.lamps = lampsOf(shining(lamps, rows));
 		this.lampAt = lamps.map(({ i }, k) => ({ i, y: this.lamps.at.getY(k) }));
 		this.shine = halos(this.lamps);
@@ -69,7 +70,7 @@ export class Furniture implements CityPart {
 		pass(this.light);
 		this.object.name = 'street';
 		this.object.add(this.drawn.object, this.shine);
-		this.indoors = { floor: () => null, free: () => null, solids: () => this.bodies };
+		this.indoors = { floor: () => null, free: () => null, solids: () => this.near };
 	}
 
 	/** Moulds the models and writes down where each thing stands, in small steps. */
@@ -78,22 +79,22 @@ export class Furniture implements CityPart {
 		stream: Pick<Stream, 'eye'>,
 		pass: Kit['pass']
 	): Generator<void, Furniture> {
-		const [street, library] = [new Street(file), new Library()];
+		const [things, library] = [new Street(file), new Library()];
 		yield;
-		const models = yield* moulding(street.kinds, library);
-		const rows = yield* rowsOf(file, street);
-		return new Furniture({ street, rows, library, models }, stream, pass);
+		const models = yield* moulding(things.kinds, library);
+		const rows = yield* rowsOf(file, things);
+		return new Furniture({ things, rows, library, models }, stream, pass);
 	}
 
 	/** A part of the city stands in its place now and furnishes it itself, or it has gone. */
 	replace(name: string, there: boolean): void {
-		this.street.replace(name, there);
+		this.things.replace(name, there);
 		const { at } = this.lamps;
 		this.lampAt.forEach(({ i, y }, k) => {
-			at.setY(k, this.street.isThere(i) ? y : AWAY);
+			at.setY(k, this.things.isThere(i) ? y : AWAY);
 		});
 		at.needsUpdate = true;
-		this.bodies.again();
+		this.near.again();
 	}
 
 	update(frame: Frame): void {
@@ -102,13 +103,13 @@ export class Furniture implements CityPart {
 		const { eye } = this.stream;
 		const { season } = frame.air;
 		// Tables are taken in for the winter.
-		if (season !== this.season) this.bodies.again();
+		if (season !== this.season) this.near.again();
 		this.season = season;
-		if (eye) this.bodies.follow(eye.x, eye.z);
+		if (eye) this.near.follow(eye.x, eye.z);
 	}
 
 	private around(x: number, z: number, r: number): Solids {
-		const bodies = [...this.street.near(x, z, r, this.season === 'winter')].flatMap((it) =>
+		const bodies = [...this.things.near(x, z, r, this.season === 'winter')].flatMap((it) =>
 			bodyOfThing({ ...it, summer: false }, it.y)
 		);
 		return new Solids(

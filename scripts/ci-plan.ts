@@ -17,7 +17,7 @@ export type Api = (path: string) => Answer;
 
 /** The browser suites every change runs, and the visits that wait for the whole city. */
 export const SUITES = ['journey', 'app', 'munich'];
-export const VISITS = ['munich-whole', 'munich-sendlinger', 'munich-marien'];
+export const VISITS = ['munich-whole', 'munich-sendlinger', 'munich-marien', 'munich-phone'];
 
 /** What the city is not made of and does not use. All else reaches it, new places included. */
 const APART = [

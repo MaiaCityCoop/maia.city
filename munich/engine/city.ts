@@ -49,6 +49,7 @@ import { Still } from './render/still';
 import { Rooms } from './rooms';
 import { type Addresses, beside, Shelf } from './rooms/shelf';
 import { OpenWalls } from './rooms/walls';
+import type { Member } from './move/offers';
 import { type Air, type Frame, type Part, type Quality, tell, type Turn } from './part';
 import { Standing } from './standing';
 import type { Stream } from './stream';
@@ -282,7 +283,7 @@ export class City {
 	}
 
 	/** Adds a part to the city; it is told about every frame from now on. */
-	join<P extends Part>(part: P): P {
+	join<P extends Member>(part: P): P {
 		return this.standing.join(part);
 	}
 

@@ -8,7 +8,8 @@
 import { type BufferAttribute, Group, Mesh } from 'three';
 import type { HeightAt } from '../../../city/height';
 import type { Season } from '../../../film/types';
-import type { Frame, Part as CityPart, Turn } from '../../part';
+import type { Member } from '../../move/offers';
+import type { Frame, Turn } from '../../part';
 import type { Kit } from '../../parts';
 import { bloom } from '../../plants/bedding';
 import { drawing } from '../../plants/leaves';
@@ -35,7 +36,7 @@ const lookOf = ({ species, half, radius, near, far, mean }: Sapling): Look => ({
 const cornersOf = ({ index, ...arrays }: Sapling): BufferAttribute[] =>
 	attributesOf({ arrays, index });
 
-export class Green implements CityPart {
+export class Green implements Member {
 	readonly layer = 'trees';
 	readonly object = new Group();
 	readonly part: GreenPart;

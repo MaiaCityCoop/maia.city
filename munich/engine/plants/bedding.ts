@@ -55,7 +55,9 @@ const FRAGMENT = /* glsl */ `
 	float plantLight = 1.0;
 	${DITHER}
 	#define vUpward plantLying
-	vec3 petalOf(float patchOf) { return uPetals[int(mod(patchOf, 6.0))]; }
+	// The number is blended between equal corners and may come a hair short: cut off, not rounded,
+	// it named the colour beside it, and a tulip got a grid of another one.
+	vec3 petalOf(float patchOf) { return uPetals[int(mod(floor(patchOf + 0.5), 6.0))]; }
 `;
 
 /** vBed: number of the patch, how deep in the leaves, kind of ground (0 hedge, 1 bed, 2 ribbon). */

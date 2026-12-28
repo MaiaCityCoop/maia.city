@@ -1,11 +1,16 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 
 export const LIVE = 'http://localhost:5174'; // local stand-in for the live account system
 export const LOCAL = 'http://localhost:5173'; // an environment without accounts of its own
 
-/** A browser context with a CDP virtual authenticator, so passkeys work headlessly. */
-export async function signUp(browser: Browser, name: string): Promise<Page> {
-	const context = await browser.newContext();
+/** A browser context with a CDP virtual authenticator, so passkeys work headlessly. `on` is the
+ * machine they sit at: a computer unless it says otherwise. */
+export async function signUp(
+	browser: Browser,
+	name: string,
+	on: BrowserContextOptions = {}
+): Promise<Page> {
+	const context = await browser.newContext(on);
 	const page = await context.newPage();
 	const cdp = await context.newCDPSession(page);
 	await cdp.send('WebAuthn.enable');

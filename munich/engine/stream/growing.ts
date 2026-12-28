@@ -1,7 +1,8 @@
 // What stands all over the city and never has to be built anew: all that grows, and the furniture of
 // the streets. The one place where both join a city that comes as one goes (open.ts).
 import type { Season } from '../../film/types';
-import type { Part as CityPart, Turn } from '../part';
+import type { Member } from '../move/offers';
+import type { Turn } from '../part';
 import type { Kit } from '../parts';
 import type { PartName } from '../solid/register';
 import { type Green, openGreen } from './green';
@@ -10,7 +11,7 @@ import { type Stream, whole } from './index';
 import { type Furniture, openStreet } from './street';
 
 export type Growing = {
-	parts: CityPart[];
+	parts: Member[];
 	/** Whose bodies come with these and not from the register of the whole map. */
 	solid: PartName[];
 	green?: Green;

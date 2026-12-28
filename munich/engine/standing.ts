@@ -5,12 +5,13 @@ import type { Object3D, Scene } from 'three';
 import type { Layer, Mix } from '../film/types';
 import { wanted } from './mixer';
 import type { Comings } from './move/comings';
+import type { Member } from './move/offers';
 import type { Frame, Part } from './part';
 import { outOfSight, type Place } from './parts';
 import type { Arrival } from './render/arrival';
 
 export class Standing implements Comings {
-	readonly parts: Part[] = [];
+	readonly parts: Member[] = [];
 	/** Who wants to hear that a part has come to the standing city, or has gone. */
 	readonly comings: Comings['comings'] = new Set();
 	private layers: readonly Layer[] = [];
@@ -24,7 +25,7 @@ export class Standing implements Comings {
 	) {}
 
 	/** Adds a part to the city; it is told about every frame from now on. */
-	join<P extends Part>(part: P, at?: Place): P {
+	join<P extends Member>(part: P, at?: Place): P {
 		this.parts.push(part);
 		this.arrival.hide(part.object);
 		this.scene.add(part.object);
@@ -33,7 +34,7 @@ export class Standing implements Comings {
 	}
 
 	/** Adds one that is ready to be seen, to a city somebody is in. */
-	come(part: Part): void {
+	come(part: Member): void {
 		this.parts.push(part);
 		this.scene.add(part.object);
 		for (const told of this.comings) told(part, true);
