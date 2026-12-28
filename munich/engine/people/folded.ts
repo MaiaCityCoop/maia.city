@@ -39,11 +39,21 @@ const marked = (mark: number, of: Whole): number => {
 const equal = (a: Whole, b: Whole): boolean =>
 	a.length === b.length && a.every((v, i) => v === b[i]);
 
+/** What goes from one script to another. A class stays behind: what arrives there has its numbers,
+ * and nothing that unfolds them. */
+export type Sent = Readonly<{
+	triangles: number;
+	length: number;
+	mark: number;
+	corners: Float32Array;
+	order: Whole;
+}>;
+
 export class Folded {
 	/** How many numbers it has in the table. */
 	readonly length: number;
 	private readonly corners: Float32Array;
-	private readonly order: Uint16Array | Uint32Array;
+	private readonly order: Whole;
 	/** The same for all models with the same numbers, and hardly ever for two others. */
 	readonly mark: number;
 	/** Whoever reads number after number gets the same ones, until nobody holds them any more. */
@@ -61,6 +71,15 @@ export class Folded {
 		});
 		this.order = first.length <= 0xffff ? new Uint16Array(order) : order;
 		this.mark = [bitsOf(this.corners), this.order].reduce(marked, this.length);
+	}
+
+	get sent(): Sent {
+		const { triangles, length, mark, corners, order } = this;
+		return { triangles, length, mark, corners, order };
+	}
+	/** The same model where it was sent to; nothing is looked for a second time. */
+	static again(sent: Sent): Folded {
+		return Object.assign(Object.create(Folded.prototype) as Folded, sent);
 	}
 
 	/** Whether another one has the very same numbers. */

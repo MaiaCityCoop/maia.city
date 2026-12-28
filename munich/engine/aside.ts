@@ -1,5 +1,6 @@
 // Has the models of measured people made beside the page. Where no worker may run, its script is
 // missing or it hangs, nothing is lost: pieces.ts makes whatever it does not find laid down.
+import { Folded } from './people/folded';
 import { lay } from './people/made';
 import type { PeopleFile } from './people/measured/file';
 import type { Word } from './maker';
@@ -25,7 +26,7 @@ export function makeAside(file: PeopleFile, patience = PATIENCE): Promise<void> 
 				clearTimeout(late);
 				done();
 			} else if (data === 'done') worker.terminate();
-			else lay(...data);
+			else lay(data[0], Folded.again(data[1]));
 		};
 		worker.postMessage(file);
 	}).catch((error) => console.warn('people are made on the page:', error));

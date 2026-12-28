@@ -29,10 +29,11 @@ export function packNormal(n: readonly [number, number, number]): number {
 }
 
 /** A model as the table holds it: whole chunks, eight numbers a corner. What pack() makes is folded
- * up, and unfolds its numbers for each who asks for them. */
+ * up, and unfolds its numbers for each who asks for them. Before one goes to another script see
+ * `Folded.sent`. */
 export type Packed = { readonly triangles: number; readonly data: Float32Array };
 
-export function pack({ corners }: Shape): Packed {
+export function pack({ corners }: Shape): Folded {
 	const room = Math.ceil(corners.length / CORNERS) * CORNERS;
 	const data = new Float32Array(room * TEXELS * 4);
 	for (let i = 0; i < room; i++) {
