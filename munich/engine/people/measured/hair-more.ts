@@ -3,32 +3,32 @@
 // begins (hair-old.ts).
 import type { Cut } from './hair-cuts';
 
-const man = { wild: 0.35, steps: 4, nape: 0.012, tufts: 380, wide: 0.0105 } as const;
+const man = { wild: 0.35, steps: 4, nape: 0.012, tufts: 210, wide: 0.023 } as const;
 
 export const MORE: Record<string, Cut> = {
 	// Set in small waves, short, light and full: the hair of many old women.
 	perm: {
 		...{ ...man, flow: 'back', top: 0.06, side: 0.05, nape: 0.035, high: 0.034, beside: 0.021 },
-		...{ rise: 0.8, curl: 0.0075, wave: 0.034, wild: 0.5, steps: 7, tufts: 290, wide: 0.014 }
+		...{ rise: 0.8, waves: true, wild: 0.5, steps: 4, tufts: 220, wide: 0.03 }
 	},
 	// To the chin, thinner than a young bob, tucked behind the ears.
 	chin: {
 		...{ flow: 'parted', part: -0.026, top: 0.3, side: 0.3, nape: 0.2, to: 1.56, high: 0.014 },
-		...{ beside: 0.011, wild: 0.2, steps: 8, tufts: 160, wide: 0.0165, curl: 0.002, wave: 0.12 }
+		...{ beside: 0.011, wild: 0.2, steps: 8, tufts: 90, wide: 0.03, curl: 0.002, wave: 0.12 }
 	},
 	// Children: fine, straight, cut round with a fringe; or grown out and never combed.
 	bowl: {
 		...{ ...man, flow: 'ahead', top: 0.085, side: 0.05, nape: 0.028, high: 0.017, beside: 0.011 },
-		...{ fringe: 0.055, rise: 0.35, wild: 0.18, steps: 6, tufts: 300, wide: 0.0135 }
+		...{ fringe: 0.043, rise: 0.35, wild: 0.18, steps: 5, tufts: 200, wide: 0.024 }
 	},
 	childFringe: {
 		...{ flow: 'parted', part: 0, top: 0.4, side: 0.4, nape: 0.4, to: 1.47, high: 0.018 },
-		...{ beside: 0.013, wild: 0.16, steps: 8, tufts: 170, wide: 0.0165, fringe: 0.075 }
+		...{ beside: 0.013, wild: 0.16, steps: 8, tufts: 90, wide: 0.03, fringe: 0.06 }
 	},
 	mop: {
-		...{ ...man, flow: 'aside', part: 0.02, top: 0.1, side: 0.065, nape: 0.045, high: 0.026 },
+		...{ ...man, flow: 'ahead', top: 0.1, side: 0.065, nape: 0.045, high: 0.026 },
 		...{ beside: 0.016, fringe: 0.045, rise: 0.6, curl: 0.003, wave: 0.06, wild: 0.6 },
-		...{ steps: 6, tufts: 290, wide: 0.0135 }
+		...{ steps: 5, tufts: 200, wide: 0.024 }
 	}
 };
 
@@ -47,7 +47,7 @@ export type Thin = {
 };
 export const THIN: Record<string, Thin> = {
 	// A wreath from ear to ear, and a bald crown.
-	wreath: { temples: 0.2, front: 0.2, crown: 0.2, top: 0, side: 0.027, tufts: 400, roots: 1 },
+	wreath: { temples: 0.2, front: 0.2, crown: 0.2, top: 0, side: 0.027, tufts: 230, roots: 1 },
 	// Gone back over both temples, thin on top, a bare spot at the crown.
 	receding: {
 		temples: 0.034,
@@ -55,7 +55,7 @@ export const THIN: Record<string, Thin> = {
 		crown: 0.026,
 		top: 0.045,
 		side: 0.017,
-		tufts: 330,
+		tufts: 210,
 		roots: 1
 	},
 	// Shaved, with the shade of the wreath that would grow; and shorn to three millimetres.

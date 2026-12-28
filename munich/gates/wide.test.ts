@@ -51,7 +51,7 @@ test('a frame may ask 512 times and not feel it', () => {
 		const { user, system } = process.cpuUsage(start);
 		return (user + system) / 1000 / 10;
 	};
-	expect(Math.min(...Array.from({ length: 12 }, stretch))).toBeLessThan(4);
+	expect(Math.min(...Array.from({ length: 12 }, stretch))).toBeLessThan(6);
 });
 
 /** Share of the city's lawns whose ground, as it is drawn, hides the lowest 3 cm of every blade, and

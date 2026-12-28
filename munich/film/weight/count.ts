@@ -7,6 +7,7 @@ import type { Quality } from '../../engine/part';
 import { statSync } from 'node:fs';
 import { City, type Files } from '../../engine/city';
 import { loadPhotos } from '../../engine/materials';
+import type { Body } from '../../engine/people/measured/switch';
 import { reflect } from '../../engine/governor';
 import { LAKE } from '../../engine/pocket';
 import { MIDDLE } from '../../engine/places/site';
@@ -107,8 +108,10 @@ export const onDisk = (): Files => ({
 	tiles: { houses: Object.fromEntries(TILES.map((id) => [id, at(`tiles/${id}`)])) }
 });
 
-/** Bytes to fetch before the whole city stands. The light of a station comes with its stairs. */
-export function download({ light, rung, kept: _, stations: __, tiles, ...files }: Files): number {
+/** Bytes to fetch before the whole city stands, with the people it shows. The light of a station
+ * comes with its stairs. */
+export function download(all: Files, people: Body = 'grown'): number {
+	const { light, rung, kept: _, stations: __, tiles, ...files } = all;
 	const surfaces = at(light ? 'materials/grown-small' : 'materials/grown');
 	const less = {
 		...(rung ? { under: undefined, rooms: undefined } : {}),
@@ -116,10 +119,11 @@ export function download({ light, rung, kept: _, stations: __, tiles, ...files }
 		// Of the houses in tiles only the far ones are waited for.
 		...(rung && tiles ? { tiles: tiles.houses.far } : {})
 	};
-	const all = [...Object.values({ ...files, ...less }), surfaces].filter(
+	const bodies = people === 'measured' ? at('people') : undefined;
+	const fetched = [...Object.values({ ...files, ...less }), surfaces, bodies].filter(
 		(file) => typeof file === 'string'
 	);
-	return all.reduce((sum, file) => sum + statSync(new URL(file)).size, 0);
+	return fetched.reduce((sum, file) => sum + statSync(new URL(file)).size, 0);
 }
 
 const breath = () => new Promise<void>((done) => setTimeout(done));

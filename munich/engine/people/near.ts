@@ -14,6 +14,7 @@ import { CHUNK_HEAD, ChunkMesh } from './chunks';
 import { SCENES } from './crowd';
 import { graft, shadowOf } from './graft';
 import type { Library } from './library';
+import { TELLS } from './look/chin.glsl';
 import { GLOVED, MARKS, SCALPED, TRUNK_MARK } from './models/paint';
 import { B } from './motion/bones';
 import { PERSON_VERTEX } from './people-glsl';
@@ -37,6 +38,7 @@ const ROOM = 2048;
 const HEAD = /* glsl */ `
 ${CHUNK_HEAD}
 ${PERSON_VERTEX}
+${TELLS}
 varying vec3 vTint;
 varying vec3 vRest;
 varying float vShade;
@@ -99,7 +101,21 @@ const PAINTED = /* glsl */ `
 	// The seat of trousers creases with the leg on its side.
 	if (vPaint > 2.5 && vPaint < 3.9 && vCode < 4 && bone < 2) bone = a.x < 0.0 ? ${B.thighL} : ${B.thighR};
 	vLimb = vec3(bone > 2 && bone < 9 ? 1.0 : bone > 8 && bone < 15 ? 2.0 : 0.0,
-		distance(p.at, cameraPosition) < ${FINE}.0 ? limbBend(p, bone) : bodyBend, light ? 1.0 : 0.0);
+		distance(p.at, cameraPosition) < ${FINE}.0 ? limbBend(p, bone) : bodyBend,
+		light ? 1.0 : 0.0);
+	if (headLooks != vec3(0.0)) {
+		// Skin round the neck has neither folds nor a cut, and cloth is no lock of hair: there these
+		// numbers say how far the head over it has moved, so 0 is right for whoever knows nothing.
+		vec3 moved = underHead - a.xyz;
+		if (vPaint < 1.0) vLimb = moved.yxz;
+		else {
+			vLock.xy = moved.xz;
+			vLimb.z = tellCloth(vLimb.z, p.looks.z > 1.08 ? 1.0 : 0.0, moved.y);
+		}
+		// The way it looks over the ground, as long as 1 and by how much it looks up.
+		vec2 over = facing(headLooks, p.heading).xz;
+		vLock.zw = over / max(length(over), 0.0001) * (1.0 + headLooks.y);
+	}
 `;
 
 /** What each person is made of: the fine pieces, as numbers in the library. */

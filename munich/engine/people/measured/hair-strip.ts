@@ -3,6 +3,8 @@
 import { B } from '../motion/bones';
 import { MARKS } from '../models/paint';
 import { cross, type Hold, type Shape, type V3 } from '../models/shape';
+import { chance } from '../random';
+import { cardCode, type Lock, TONES } from './hair-locks';
 import { HEART } from './hair-scalp';
 
 export const soft = (from: number, to: number, v: number) => {
@@ -34,32 +36,33 @@ export const hangs = ([, y]: V3): Hold => [
 	Math.min(Math.max((1.55 - y) / 0.13, 0), 0.85)
 ];
 
-/** Breadths a tuft can say it has, in metres: the paint needs one to know how many strands it has. */
+/** Breadths a tuft of a beard can say it has, in metres: its paint needs one to know how many hairs. */
 export const WIDTHS = [0.008, 0.014, 0.024, 0.042] as const;
 
-/** What a strip of measured hair says of itself: odd, so that no older hair is meant. */
+/** What the ground under all cards says of itself, and a tuft of a beard: odd, or older hair is meant. */
 export const STRAND = { own: 1, under: 2, width: 4, id: 16 } as const;
 
 /** Below 495, or paint and mark together pass 1.9 and other shaders take it for cloth. */
 export const IDS = 490;
 
-/**
- * A single curl is marked as what hangs, with a column no curtain has: from CURLS on, 32 for each
- * of WIDTHS.
- */
-export const CURLS = 64;
+/** Numbers from here on are hair that is tied: it begins at its band and not on the scalp. */
+export const TIED = 400;
 
 export type Root = {
 	/** From the middle of the skull to where it grows. */
 	way: V3;
-	/** Its own number from 0 to IDS, its depth from 0 to 1, and how broad it is. */
+	/** Its own number, its depth from 0 to 1, and how broad it is. */
 	id: number;
 	depth: number;
 	wide: number;
 	/** Metres from the line where hair begins. */
 	inside: number;
-	/** 0 to 0.15: how much of it is there at its root; long tufts would begin too far away. */
-	starts?: number;
+	/** The painted lock its card shows. */
+	lock: Lock;
+	/** Single hairs that stand off the others. */
+	free?: boolean;
+	/** It leaves the head and hangs. */
+	falls?: boolean;
 };
 
 export type Step = { p: V3; n: V3 };
@@ -74,59 +77,41 @@ export function told(way: V3, n: V3, right: number, v: number): readonly [number
 	return [(right * 64 + (Math.round((turn + 1) * 64) % 64)) / 127, v];
 }
 
-/** Which of WIDTHS is nearest above. */
-const widthOf = (wide: number) => {
-	let kind = 0;
-	while (kind < 3 && WIDTHS[kind + 1]! < wide * 1.25) kind++;
-	return kind;
-};
-
-/** The mark of a strip that is one curl. */
-export const curlMark = (k: number, wide: number) =>
-	(STRAND.own + STRAND.under + STRAND.width + STRAND.id * (CURLS + 32 * widthOf(wide) + (k % 32))) /
-	MARKS;
-
-/** Turns a way into a strip and adds it. */
+/** Turns a way into a card and adds it; `twist` says how far it is turned out of the head, in radians. */
 export function strip(
 	s: Shape,
 	steps: readonly Step[],
 	root: Root,
-	twist: number,
-	shade: (v: number, p: V3) => number,
-	own?: number
+	twist: number | ((p: V3) => number),
+	shade: (v: number, p: V3) => number
 ): void {
 	const last = steps.length - 1;
 	if (last < 1) return;
-	const kind = STRAND.width * widthOf(root.wide);
-	const mark = own ?? (STRAND.own + kind + STRAND.id * (root.id % IDS)) / MARKS;
-	const [c, d] = [Math.cos(twist), Math.sin(twist)];
-	const starts = root.starts ?? 0;
+	const tone = root.id < TIED ? root.id % TONES.free : TONES.free + (root.id % 20);
+	const mark = cardCode(root.lock, tone) / MARKS;
+	// Every other card shows its lock from the other side.
+	const swapped = chance(root.id + 1, 29) < 0.5 ? 1 : 0;
 	const rows = steps.map(({ p, n }, i) => {
 		const [a, b] = [steps[Math.max(i - 1, 0)]!.p, steps[Math.min(i + 1, last)]!.p];
 		const way = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
 		const flat = unit(cross(way, n));
 		const up = cross(flat, way);
 		const v = i / last;
-		// What starts in full view, at a parting, starts as a point.
-		const first = starts ? 0.22 : 0.62;
-		const grows = mix(first, 1, soft(0, starts ? 0.22 : 0.3, v));
-		const half = (root.wide / 2) * grows * (1 - 0.45 * soft(0.5, 1, v));
+		const half = (root.wide / 2) * mix(0.72, 1, soft(0, 0.4, v));
 		// It lies flat at the root and turns on its way.
-		const turn = soft(0, 0.5, v);
-		const across: V3 = unit(plus([flat[0], flat[1], flat[2]], up, (d / Math.max(c, 0.2)) * turn));
-		// Light should run over a head of hair, not over each strip of it.
-		const round = unit([p[0] - HEART[0], (p[1] - HEART[1]) * 0.9, p[2] - HEART[2]]);
-		const out = unit(plus(plus(up, round, 0.8), across, 0));
+		const lean = Math.tan(typeof twist === 'number' ? twist : twist(p));
+		const across = unit(plus(flat, up, lean * soft(0, 0.5, v)));
+		// Light should run over a head of hair, not over each card of it. What hangs down from it
+		// looks out level, as the sheet under it does, and not at the ground.
+		const above = Math.max((p[1] - HEART[1]) * 0.9, root.falls ? -0.02 : -1);
+		const round = unit([p[0] - HEART[0], above, p[2] - HEART[2]]);
+		const out = unit(plus(plus(n, round, 1.5), up, 0.12));
 		const hold = hangs(p);
 		return [-1, 1].map((k) => {
-			const n = unit(plus(out, across, 0.45 * k));
+			const m = unit(plus(out, across, 0.16 * k));
 			const own = { paint: s.paint, hold, mark, shade: shade(v, p) };
-			return {
-				p: plus(p, across, half * k),
-				n,
-				...own,
-				told: told(way, n, k < 0 ? 0 : 1, mix(starts, 1, v))
-			};
+			const side = k < 0 ? swapped : 1 - swapped;
+			return { p: plus(p, across, half * k), n: m, ...own, told: told(way, m, side, v) };
 		});
 	});
 	for (let i = 0; i < last; i++) {

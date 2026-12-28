@@ -1,12 +1,11 @@
 // Clothes of the measured body by the ruler: no hole at an armpit, cloth outside the skin and close
 // on the shoulders, straps on the cloth and not in it, folds that come from joints, a street in
 // quiet colours, and what a piece may cost.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import './folk/measured';
+import { expect, test } from 'bun:test';
 import { chance } from '../engine/people/random';
 import { FOLDS } from '../engine/people/look/folds';
-import { bodyShown, givePeople, measuredFolds, showBody } from '../engine/people/measured';
+import { measuredFolds } from '../engine/people/measured';
 import { dressed } from '../engine/people/measured/who-wears';
 import { armsOf, legsOf, trunkOf } from '../engine/people/models/body';
 import { backpack, satchel } from '../engine/people/models/carry';
@@ -14,17 +13,6 @@ import { type Fine, PAINT } from '../engine/people/models/paint';
 import type { Shape } from '../engine/people/models/shape';
 import { standsAside, standsOff } from '../engine/people/models/strap';
 import type { Cut, Worn } from '../engine/people/models/trunk';
-
-const before = bodyShown();
-beforeAll(() => {
-	const b = gunzipSync(readFileSync(new URL('../assets/people.bin', import.meta.url).pathname));
-	givePeople(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
-	showBody('measured');
-});
-afterAll(() => {
-	showBody(before);
-	givePeople(null);
-});
 
 const GRADES: Fine[] = ['closest', true, false];
 const TOPS: [Cut, Worn][] = [

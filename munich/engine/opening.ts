@@ -7,6 +7,7 @@ import type { HeightAt } from '../city/height';
 import type { Outline } from '../city/outlines';
 import { type Arrays, load } from '../city/pack';
 import type { Layer } from '../film/types';
+import { makeAside } from './aside';
 import { apart, atWave, besideWave, clearOfWave, waveLand } from './eisbach/seam';
 import { buildBlocks } from './facades/blocks';
 import { layPieces } from './ground';
@@ -83,13 +84,13 @@ export const landOf = (plain: HeightAt, lake: boolean): HeightAt =>
 
 /**
  * Fetches the map. The body all people are made from comes along, because the first of them is
- * dressed as soon as the map is here; the smallest city has neither them nor trams.
+ * dressed as soon as the map is here, and their models are made meanwhile (parts.ts, dressed); the smallest city has neither them nor trams.
  */
 export async function readMap(files: MapFiles, rung?: Rung): Promise<Baked> {
 	const small = rung === 'bare';
 	const more = (small ? ['water'] : ['lines', 'water']) as ('lines' | 'water')[];
 	const names = [...MAP, ...more.filter((name) => files[name])];
-	const bodies = small ? undefined : openPeople();
+	const bodies = small ? undefined : openPeople(makeAside);
 	const loaded = await Promise.all(names.map((name) => load(files[name]!)));
 	await bodies;
 	return Object.fromEntries(names.map((name, i) => [name, loaded[i]])) as Baked;

@@ -24,6 +24,7 @@ import { HOME } from './isar/north/plan';
 import { northStanding, STANDING } from './isar/north/stand';
 import type { Part, Turn } from './part';
 import { buildPeople } from './people';
+import { peopleMade } from './people/measured';
 import { buildPlaces } from './places';
 import { MIDDLE } from './places/site';
 import { buildPlants } from './plants';
@@ -130,6 +131,10 @@ export const PARTS: Listed[] = [
 	{ name: 'people', layer: 'people', build: buildPeople },
 	{ name: 'games', layer: 'people', build: buildGames, along: GAMES.map(({ place }) => place.at) }
 ];
+
+/** Whoever may dress somebody waits until the clothes are made; sky and houses need nobody. */
+export const dressed = (layer: Layer): Promise<void> | undefined =>
+	layer === 'weather' || layer === 'facades' ? undefined : peopleMade();
 
 export type Place = readonly [number, number];
 /** A part of one place this near to the eye is built before those of the whole city. */

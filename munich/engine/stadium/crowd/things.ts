@@ -3,6 +3,7 @@
 import { isMeasured } from '../../people/measured';
 import { beanieOfStands, legsOfStands, pufferOfStands } from '../../people/measured/stands';
 import { type Library, type Packed, pack } from '../../people/library';
+import { made } from '../../people/made';
 import { type Fine, PAINT, trunkOf } from '../../people/models/body';
 import { oval, type Ring, Shape, type V3 } from '../../people/models/shape';
 import { smallTrunk } from '../../people/models/small';
@@ -189,6 +190,8 @@ const NEW: Record<string, Make> = {
 	vest: { make: (f: Fine) => vest(trunkOf('jacket', f)), small: () => vest(smallTrunk('jacket')) }
 };
 const kept = new Map<string, [Packed, Packed, Packed]>();
+/** What measured people wear at the far side of the ground (people/measured/stands.ts). */
+const stood = new Map<string, Packed>();
 const SLEEVES = ['long', 'thick', 'short', 'long-w', 'thick-w', 'short-w', 'none'] as const;
 
 /** The city's chest of clothes with the stadium's own things in it. */
@@ -198,9 +201,9 @@ export class FanWardrobe extends Wardrobe {
 		super(library);
 		for (const [name, { make, small }] of Object.entries(NEW)) {
 			const three = kept.get(name) ?? [
-				pack(make(true)),
-				pack(make(false)),
-				pack((small ?? (() => make(false)))())
+				made(`fan ${name} true`, () => pack(make(true))),
+				made(`fan ${name} false`, () => pack(make(false))),
+				made(`fan ${name} small`, () => pack((small ?? (() => make(false)))()))
 			];
 			kept.set(name, three as [Packed, Packed, Packed]);
 			const [fine, plain, far] = three;
@@ -221,19 +224,21 @@ export class FanWardrobe extends Wardrobe {
 	private hands(library: Library, name: (typeof SLEEVES)[number]): void {
 		const [cut, woman] = name.split('-') as ['long' | 'thick' | 'short' | 'none', string?];
 		const sex = woman || cut === 'none' ? 'woman' : 'man';
-		const make = (grade: 'fine' | 'plain' | 'small') => pack(armsWithHands(cut, sex, grade));
+		const make = (grade: 'fine' | 'plain' | 'small') =>
+			made(`fan ${name} ${grade}`, () => pack(armsWithHands(cut, sex, grade)));
 		const three = kept.get(name) ?? [make('fine'), make('plain'), make('small')];
 		kept.set(name, three as [Packed, Packed, Packed]);
 		const id = super.id(name);
-		three.forEach((made, k) => {
-			library.pieces[id + k] = library.pieces[library.add(made)]!;
+		three.forEach((model, k) => {
+			library.pieces[id + k] = library.pieces[library.add(model)]!;
 		});
 	}
 	/** Far off, whoever stands packed together wears one chunk a thing. */
 	private packed(library: Library): void {
 		const swap = (name: string, make: () => Shape) => {
-			const made = pack(make());
-			library.pieces[super.id(name) + 2] = library.pieces[library.add(made)]!;
+			const model = stood.get(name) ?? made(`fan ${name} stood`, () => pack(make()));
+			stood.set(name, model);
+			library.pieces[super.id(name) + 2] = library.pieces[library.add(model)]!;
 		};
 		for (const { name } of MODELS) {
 			const wear = /^(trousers|tights)(-|$)/.exec(name)?.[1] as 'trousers' | 'tights' | undefined;

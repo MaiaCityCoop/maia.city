@@ -79,6 +79,22 @@ function normalsOf(p: Float32Array, triangles: Uint16Array | Uint32Array): Float
 	return n;
 }
 
+type Half = { points: Float32Array; out: Float32Array };
+const halves = new WeakMap<PeopleFile, Map<string, Half>>();
+/** Points and ways out of the finest net. Hair, lids, beard and every grade ask for the same head. */
+function halfOf(file: PeopleFile, name: SkinName, kind: Kind, shares: Shares): Half {
+	const known = halves.get(file) ?? new Map<string, Half>();
+	halves.set(file, known);
+	const key = `${name} ${kind} ${JSON.stringify(shares)}`;
+	let half = known.get(key);
+	if (!half) {
+		const points = shaped(file, name, kind, shares);
+		half = { points, out: normalsOf(points, file.arrays[`${name}-closest`] as Uint16Array) };
+		known.set(key, half);
+	}
+	return half;
+}
+
 /** One piece of skin of one person. A head comes whole, a limb as the right one. */
 export function skinOf(
 	file: PeopleFile,
@@ -89,9 +105,8 @@ export function skinOf(
 ): Skin {
 	const { points: counts } = file.meta.skins[name];
 	const [all, n] = [counts.closest, counts[grade]];
-	const half = shaped(file, name, kind, shares);
 	// Light falls on every grade as on the finest: its normals are taken from there.
-	const out = normalsOf(half, file.arrays[`${name}-closest`] as Uint16Array);
+	const { points: half, out } = halfOf(file, name, kind, shares);
 	const net = file.arrays[`${name}-${grade}`] as Uint16Array;
 	const known = file.arrays[`${name}-fields`] as Uint8Array;
 	const holds = file.arrays[`${name}-holds`] as Uint8Array;

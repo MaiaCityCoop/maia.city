@@ -20,6 +20,8 @@ const TURN = Math.PI * 2;
 class Column {
 	private readonly far: Float32Array;
 	private readonly lean: Float32Array;
+	/** How far off its axis the nearest side of each row is. */
+	private readonly least: Float32Array;
 	private readonly rows: number;
 	constructor(
 		private readonly hull: Hull,
@@ -50,6 +52,9 @@ class Column {
 				);
 			});
 		this.far.set(now);
+		this.least = Float32Array.from({ length: this.rows }, (_, r) =>
+			Math.min(...now.subarray(r * round, (r + 1) * round))
+		);
 		for (let k = 0; k < size; k++) {
 			const [r, i] = [Math.floor(k / round), k % round];
 			const up = (at(now, r + 1, i) - at(now, r - 1, i)) / 0.016;
@@ -61,7 +66,7 @@ class Column {
 
 	/** Metres from the hull, negative inside, for a point on the right side. */
 	at(x: number, y: number, z: number): number {
-		const { hull, round, far, lean, rows } = this;
+		const { hull, round, far, lean, least, rows } = this;
 		const [ax, az] = hull.axis(y);
 		const [dx, dz] = [x - ax, z - az];
 		const v = Math.min(Math.max((y - hull.from) / 0.008, 0), rows - 1.001);
@@ -73,7 +78,11 @@ class Column {
 			const low = l[a]! + (l[b]! - l[a]!) * t;
 			return low + (l[a + round]! + (l[b + round]! - l[a + round]!) * t - low) * s;
 		};
-		return (Math.hypot(dx, dz) - mix(far)) * mix(lean);
+		const off = Math.hypot(dx, dz);
+		// Near the axis the skin right ahead may be further than the one on another side, and whoever
+		// takes a step as long as that is through the wall.
+		const near = least[r]! + (least[r + 1]! - least[r]!) * s;
+		return Math.max((off - mix(far)) * mix(lean), -near - off);
 	}
 }
 
@@ -86,14 +95,17 @@ const both = (a: number, b: number, k: number) => -near(-a, -b, k);
 
 /** Cloth lets shoulders fall: the source holds its arms open, and lowering them lifts the tips. */
 const fall = (x: number) => 0.03 * soft(0.095, 0.2, x) + 0.05 * soft(0.2, 0.28, x);
+/** What a jacket is padded with there: it runs out nearly level and turns down round into the sleeve. */
+const pad = (x: number) => 0.018 * soft(0.075, 0.15, x) * soft(0.275, 0.195, x);
 
 const [CELL, WIDE, DEEP, FRONT] = [0.01, 34, 36, -0.17];
 /** The sheet over the shoulders with how steep it is. */
 class Sheet {
 	private readonly high = new Float32Array(WIDE * DEEP);
 	private readonly lean = new Float32Array(WIDE * DEEP);
-	constructor(yoke: Yoke) {
-		const top = (x: number, z: number) => yoke(x, z) - fall(Math.abs(x));
+	constructor(yoke: Yoke, padded: boolean) {
+		const top = (x: number, z: number) =>
+			yoke(x, z) - fall(Math.abs(x)) + (padded ? pad(Math.abs(x)) : 0);
 		for (let k = 0; k < this.high.length; k++) {
 			const [x, z] = [(k % WIDE) * CELL, FRONT + Math.floor(k / WIDE) * CELL];
 			this.high[k] = top(x, z);
@@ -133,13 +145,14 @@ export class Hulled extends Field {
 		yoke: Yoke,
 		private readonly around: Around,
 		private readonly alone: 'arm' | 'trunk' | '' = '',
-		private readonly neck = 0.066
+		private readonly neck = 0.066,
+		padded = false
 	) {
 		super([]);
 		if (around.trunk || around.seat) this.trunk = new Column(form.trunk);
 		if (around.arms) this.arm = new Column(form.arm, 48);
 		if (around.legs) this.leg = new Column(form.leg, 48);
-		this.sheet = new Sheet(yoke);
+		this.sheet = new Sheet(yoke, padded);
 	}
 
 	override at(x: number, y: number, z: number): number {

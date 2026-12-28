@@ -43,6 +43,20 @@ export function awake(file: PeopleFile, { kind, shares }: Head): number {
 }
 
 /**
+ * The ball is that of the mean of a kind; the lids of one head may lie up to four millimetres within
+ * it, where their edge is not seen. Such points come out to its surface, straight ahead of the ball.
+ */
+export function onBalls({ points }: Skin, { at, r }: Eyes): void {
+	for (let i = 0; i < points.length; i += 3) {
+		const side = Math.sign(points[i]!) || 1;
+		const way = [points[i]! - at[0] * side, points[i + 1]! - at[1], points[i + 2]! - at[2]];
+		const far = Math.hypot(...way);
+		if (far > r + 0.0004 || way[2]! > 0) continue;
+		for (const k of [0, 1, 2]) points[i + k] = points[i + k]! + way[k]! * ((r + 0.0004) / far - 1);
+	}
+}
+
+/**
  * Radians by which every point of the upper lid turns about the ball until the eye is shut, 0 for
  * all others. The measured blink says how the lid moves along; how far, the rim of this very eye.
  */

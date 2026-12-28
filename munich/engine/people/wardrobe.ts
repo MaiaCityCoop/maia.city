@@ -311,7 +311,12 @@ export function lookOf(p: Person, season: Season): Look {
 	const top = dye.dyed(cuts.dyes ?? tops, p.seed, 48);
 	const hue = dye.hairColour(p.seed, 43, old || (!child && r(2) > 0.72 && r(27) < 0.4), dark);
 	const own = isMeasured()
-		? hairFor(clothes.hair, { woman, child, age: r(2), dark }, r(26), r(29))
+		? hairFor(
+				clothes.hair,
+				{ woman, child, age: r(2), dark, padded: clothes.cut === 'puffer' },
+				r(26),
+				r(29)
+			)
 		: {
 				hair: clothes.hair,
 				style: clothes.hair === 'short' ? pick<number>(short, r(26)) : Math.floor(r(26) * 4)

@@ -131,6 +131,20 @@ vec3 facing(vec3 v, float heading) {
 	return vec3(c * v.x - s * v.z, v.y, s * v.x + c * v.z);
 }
 const vec3 PALM = vec3(${PALM.join(', ')});
+/** Of what lies round the neck: where in the frame of the head over it, and which way that looks. */
+vec3 underHead = vec3(0.0), headLooks = vec3(0.0);
+/** 1 for the corners that ask: of the skin of a trunk, and of tops with the ends of their sleeves at
+ * the shoulders. Every corner of a triangle near a neck has to, or what lies between goes astray. */
+float knowsHead(float paint, int bone, float y) {
+	return y > 1.2 && (paint < 1.0 ? bone < 3 : (paint >= 2.0 && paint < 3.0) || (paint >= 12.0 && paint < 13.0)) ? 1.0 : 0.0;
+}
+/** A neck twists: the chin over it is no longer where it was modelled (look/chin.glsl.ts). */
+void headOver(Person p, vec2 to, vec3 place) {
+	mat4 bone = boneOf(p, ${B.head});
+	mat3 head = mat3(bone) * mat3(turnHead(vec3(1.0, 0.0, 0.0), to), turnHead(vec3(0.0, 1.0, 0.0), to), turnHead(vec3(0.0, 0.0, 1.0), to));
+	underHead = (place - (bone * vec4(NECK, 1.0)).xyz) * head / p.looks.z + NECK + vec3(0.0, 0.015, 0.02) * sunkOf(p.looks.x);
+	headLooks = head * vec3(0.0, 0.0, -1.0);
+}
 /** How far the joint a corner lies at is bent, for the folds of sleeves and knees. */
 float bodyBend = 0.0;
 void bodyAt(Person p, vec4 a, vec4 b, out vec3 place, out vec3 normal) {
@@ -153,15 +167,17 @@ void bodyAt(Person p, vec4 a, vec4 b, out vec3 place, out vec3 normal) {
 		rest = ankle + facing(rest - ankle, -side * out_);
 		way = facing(way, -side * out_);
 	}
+	bool turns = first < 3 || second == 2 || knowsHead(b.x, first, a.y) > 0.5;
+	vec2 most = turns ? gaze(p.looks.x, p.phase, p.holds, p.umbrella) : vec2(0.0);
 	if (first == 2 || second == 2) {
+		float throat = throatAt(rest);
 		// Not a dog's: those are low.
 		if (rest.y > 1.3) {
 			ownFace(p.looks.x, b.x, lidsOf(p), mouthOf(p), rest, way);
 			carriedHead(build.girth, p.looks.x, rest);
 		}
-		rest = mix(rest, NECK + (rest - NECK) * p.looks.z, smoothstep(1.46, 1.53, rest.y));
-		vec2 to = gaze(p.looks.x, p.phase, p.holds, p.umbrella)
-			* (first == 2 ? 1.0 - b.z : b.z) * step(1.2, rest.y);
+		rest = mix(rest, NECK + (rest - NECK) * p.looks.z, smoothstep(1.46, 1.53, rest.y) * (1.0 - throat));
+		vec2 to = most * (first == 2 ? 1.0 - b.z : b.z) * step(1.2, rest.y);
 		rest = NECK + turnHead(rest - NECK, to);
 		way = turnHead(way, to);
 	}
@@ -174,6 +190,7 @@ void bodyAt(Person p, vec4 a, vec4 b, out vec3 place, out vec3 normal) {
 	}
 	if (first == ${B.thighL} && second == ${B.thighR}) sitOn(p, b.z, rest, m);
 	place = (m * vec4(rest, 1.0)).xyz;
+	if (knowsHead(b.x, first, a.y) > 0.5) headOver(p, most, place);
 	if (first == ${B.held} && p.umbrella) {
 		// Its stick goes along with the hand of whoever has broader shoulders.
 		vec3 hand = PALM;

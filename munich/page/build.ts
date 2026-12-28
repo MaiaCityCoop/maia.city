@@ -1,10 +1,12 @@
 // Builds the stand-alone page into a folder: one script, one stylesheet, the typeface, the baked map.
 //
 //   bun munich/page/build.ts <outDir>
+import type { BunPlugin } from 'bun';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { DATA } from '../versions';
 import { buildModules } from '../modules/ship';
 import { files, modules, NAMES, STATIONS, TILES } from './files';
+import { leanShaders } from './lean';
 
 const ROOT = new URL('../', import.meta.url).pathname;
 /** The app's own typeface: the page asks no foreign host for it. */
@@ -13,16 +15,38 @@ const FONT = Bun.resolveSync(
 	ROOT
 );
 
+/** What makes people beside the page, and where it lies (engine/aside.ts). */
+const MAKER = { source: './maker.ts', out: 'assets/people-maker.js' };
+
+/** Shaders travel without their comments. */
+const lean: BunPlugin = {
+	name: 'lean shaders',
+	setup(build) {
+		build.onLoad({ filter: /\/munich\/engine\/.*\.ts$/ }, ({ path }) => ({
+			contents: leanShaders(readFileSync(path, 'utf8')),
+			loader: 'ts'
+		}));
+	}
+};
+
+async function script(entry: string): Promise<string> {
+	const built = await Bun.build({
+		entrypoints: [`${ROOT}${entry}`],
+		target: 'browser',
+		minify: true,
+		plugins: [lean]
+	});
+	if (!built.success) throw new AggregateError(built.logs, `${entry} did not build`);
+	return built.outputs[0]!.text();
+}
+export const makerScript = () => script('engine/maker.ts');
+
 /** The page's one script, as it is sent. */
 export async function pageScript(): Promise<string> {
-	const built = await Bun.build({
-		entrypoints: [`${ROOT}page/main.ts`],
-		target: 'browser',
-		minify: true
-	});
-	if (!built.success) throw new AggregateError(built.logs, 'the page did not build');
 	// Parts that name their own file do so from their place in the source; here all lie in one folder.
-	return (await built.outputs[0]!.text()).replaceAll(/(\.\.\/)+assets\//g, 'assets/');
+	return (await script('page/main.ts'))
+		.replaceAll(/(\.\.\/)+assets\//g, 'assets/')
+		.replace(MAKER.source, MAKER.out);
 }
 
 /** The script of the worker that builds the houses near the eye. */
@@ -41,6 +65,7 @@ export async function buildPage(out: string): Promise<void> {
 	for (const folder of ['materials', 'tiles'])
 		mkdirSync(`${out}/assets/${folder}`, { recursive: true });
 	writeFileSync(`${out}/munich.js`, await pageScript());
+	writeFileSync(`${out}/${MAKER.out}`, await makerScript());
 	const sheets = ['ui/munich.css', 'ui/thumbs.css', 'film/subtitles.css'];
 	const css = sheets.map((f) => readFileSync(ROOT + f, 'utf8'));
 	writeFileSync(`${out}/munich.css`, css.join('\n'));

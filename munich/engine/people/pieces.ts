@@ -2,6 +2,7 @@
 // each is made once, however many wardrobes are opened: the city, the lake and the beer garden.
 import { armsOf, type Cut, type Fine, type Legwear, legsOf, trunkOf } from './models/body';
 import { type Packed, pack } from './library';
+import { made } from './made';
 import * as carry from './models/carry';
 import { glasses } from './models/glasses';
 import { FACE_COUNT, FACES, type Hair, hairOf, headOf } from './models/head';
@@ -28,10 +29,14 @@ export type Model = {
 	closest?: boolean;
 };
 
-const once = (make: (key: Fine) => Shape) => {
+const once = (name: string, make: (key: Fine) => Shape) => {
 	const kept = new Map<Fine, Packed>();
 	return (key: Fine = true): Packed => {
-		if (!kept.has(key)) kept.set(key, pack(make(key)));
+		if (!kept.has(key))
+			kept.set(
+				key,
+				made(`${name} ${key}`, () => pack(make(key)))
+			);
 		return kept.get(key)!;
 	};
 };
@@ -39,8 +44,8 @@ const list: Model[] = [];
 const add = (name: string, make: (fine: Fine) => Shape, small?: () => Shape, closest = true) =>
 	list.push({
 		name,
-		make: once(make),
-		...(small && { small: once(small) }),
+		make: once(name, make),
+		...(small && { small: once(`small ${name}`, small) }),
 		closest
 	});
 

@@ -4,22 +4,13 @@
 // groups with a chest each had all of it three times.
 import type { DataTexture, IUniform, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { Library, SHELF, table } from '../people/library';
-import { armsOf } from '../people/models/body';
 import { ROWS, WIDTH } from '../people/motion/clips';
 import { takePictures } from '../people/pictures';
 import { shelved } from '../people/shelved';
-import { fists, sleevesOf } from '../play/boats/crew/fists';
+import { fists } from '../play/boats/crew/fists';
 import { ShoreWardrobe } from './life/folk/things';
 import { gardenPoses } from './seehaus/poses';
-
-const CUTS = ['long', 'thick', 'short'] as const;
-const SEXES = [
-	['', 'man'],
-	['-w', 'woman']
-] as const;
-
-const sleeves = (cut: (typeof CUTS)[number], sex: (typeof SEXES)[number][1]) =>
-	shelved(`sleeves ${cut} ${sex}`, () => sleevesOf(armsOf(cut, 'closest', sex)));
+import { sleeves } from './sleeves';
 
 export class Chest {
 	readonly library = new Library(SHELF);
@@ -31,8 +22,7 @@ export class Chest {
 	private taken?: WebGLRenderTarget;
 
 	constructor() {
-		for (const cut of CUTS)
-			for (const [end, sex] of SEXES) this.bare.set(cut + end, this.library.add(sleeves(cut, sex)));
+		for (const [name, model] of sleeves()) this.bare.set(name, this.library.add(model));
 		this.texture = this.library.texture();
 	}
 

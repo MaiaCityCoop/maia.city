@@ -1,5 +1,8 @@
 // Models read from a table bring their own surface directions. three.js cannot see them in the
 // geometry and then shades every triangle flat, which made the whole crowd look carved from wood.
+// How hair is marked is asked of the grown body here; of the measured one in
+// people-heads-measured.test.ts, whose hair says it in another way.
+import './folk/grown';
 import { expect, test } from 'bun:test';
 import { MeshStandardMaterial, ShaderLib, type WebGLRenderer } from 'three';
 import { graft } from '../engine/people/graft';

@@ -122,9 +122,12 @@ export const FLESH_LIGHT = /* glsl */ `
 			float leans = dot(normal, directLight.direction);
 			vec3 wander = vec3(0.23, 0.13, 0.085) * (1.0 + 0.9 * thinHere);
 			vec3 spread = max((vec3(leans) + wander) / ((1.0 + wander) * (1.0 + wander)), 0.0);
-			reflectedLight.directDiffuse += (spread - max(leans, 0.0)) * directLight.color * cityLit
+			// Of the sun, and of nothing else that shines here, a chin keeps some from its neck.
+			vec3 past = pastChin((vec4(directLight.direction, 0.0) * viewMatrix).xyz);
+			reflectedLight.directDiffuse += (spread * past - max(leans, 0.0)) * directLight.color * cityLit
 				* mix(1.0, skyHere, 0.35) * BRDF_Lambert(diffuseColor.rgb);
 			reflectedLight.directDiffuse = max(reflectedLight.directDiffuse, vec3(0.0));
+			reflectedLight.directSpecular *= past;
 		#endif
 		// Down hides the sheen that a smooth body has along its outline.
 		float edgeOn = smoothstep(0.6, 0.15, abs(dot(normal, normalize(vViewPosition))));

@@ -1,10 +1,12 @@
 // Beards, hats and thin hair of the measured body by the ruler: beards grow out of a man's own skin
 // and nowhere else, hats sit on every head without cutting into it, and everybody wears what suits
 // their years.
+import './folk/grown';
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { someone } from '../engine/people/crowd';
+import { groundCover } from '../engine/people/look/ground.glsl';
 import { givePeople, showBody } from '../engine/people/measured';
 import { beardFrom } from '../engine/people/measured/beard';
 import {
@@ -143,11 +145,23 @@ describe('thin hair', () => {
 	test('has no tuft where none grows', () => {
 		for (const thin of Object.values(THIN))
 			for (const c of thinHairOf(file, thin, 'closest').corners) {
-				if (c.told![1] !== 0) continue;
+				// A card begins where it is told 0. The closed ground is a net over all of the head, and
+				// where it is told 0 its shader draws nothing: only what it does draw is asked here.
+				const isGround = Math.floor(Math.round(c.mark! * MARKS) / STRAND.under) % 2 === 1;
+				if (isGround ? groundCover(c.told![1], 1) < 0.12 : c.told![1] !== 0) continue;
 				const way = wayTo(c.p);
 				expect(left(thin, skull.field(way), skull.over(way))).toBeGreaterThan(-0.008);
 				expect(Math.round((c.mark ?? 0) * MARKS)).toBeLessThan(STRAND.id * 490);
 			}
+	});
+});
+
+describe('the closed ground under the cards', () => {
+	test('draws not one strand where no hair grows, and is closed where all of it does', () => {
+		for (const strand of [0, 0.5, 1]) {
+			expect(groundCover(0, strand)).toBe(0);
+			expect(groundCover(1, strand)).toBe(1);
+		}
 	});
 });
 

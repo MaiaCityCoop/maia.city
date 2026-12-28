@@ -9,7 +9,8 @@ import { hem, type Wrap, wrap } from '../models/grow/wrap';
 import { type Cut, foldOf, GOWNS, rowsOf, scoop, SKIRTED, type Spec } from '../models/trunk';
 import { SPECS, SWING, WORN, type Worn } from '../models/trunk';
 import type { Kind } from './contract';
-import { body, openArms, PIT_ROWS, wholeBody } from './cloth';
+import { body, gradeName, openArms, PIT_ROWS, wholeBody } from './cloth';
+import { COAT, coatInto, coatPressed, coatRows } from './cloth-coat';
 import { collarOn, hoodOn, type Neck, standOn } from './cloth-neck';
 
 /**
@@ -27,8 +28,8 @@ const AIR: Record<Cut, Record<Sex, Air>> = {
 		woman: { top: 0.008, chest: 0.01, waist: 0.013, hang: 0.13 }
 	},
 	coat: {
-		man: { top: 0.012, chest: 0.02, waist: 0.026, hang: 0.03 },
-		woman: { top: 0.011, chest: 0.015, waist: 0.02, hang: 0.1 }
+		man: { top: 0.012, chest: 0.026, waist: 0.02, hang: COAT.man.hang },
+		woman: { top: 0.011, chest: 0.015, waist: 0.014, hang: COAT.woman.hang }
 	},
 	dress: {
 		man: { top: 0.002, chest: 0.003, waist: 0.006, hang: 0.3 },
@@ -47,21 +48,28 @@ const bump = (t: number) => Math.exp(-t * t);
 /** What a pullover has more of than a shirt. */
 const KNIT = { top: 0.004, chest: 0.006, waist: 0.007, hang: 0.03 } as const;
 
+/** What is sewn to a thick sleeve has pads on its shoulders. */
+const PADDED = new Set<Cut>(['jacket', 'coat', 'puffer']);
+/** Metres a skirt comes in per metre it hangs: less than none. */
+const swingOf = (cut: Cut, sex: Sex) => (cut === 'coat' ? COAT[sex].swing : SWING[cut]);
+
 /** What lies around the neck, and how high it is. */
-function neckOf(cut: Cut, worn: Worn): readonly [Neck, number] | null {
+function neckOf(cut: Cut, worn: Worn, fine: Fine): readonly [Neck, number] | null {
 	if (worn === 'hood') return ['hood', 0];
+	// From 24 m on the collar of a shirt is less than two pixels high: its triangles go elsewhere.
+	if (cut === 'shirt' && !fine) return null;
 	if (cut === 'shirt') return worn === 'collar' || worn === 'tucked' ? ['collar', 0.036] : null;
 	if (cut === 'jacket') return worn === 'lapel' ? ['collar', 0.042] : ['stand', 0.042];
 	return cut === 'coat' ? ['collar', 0.052] : null;
 }
 
 /** The lines the shader paints by, but collars sit where a neck begins, not under the ears. */
-function specOf(cut: Cut, sex: Sex, worn: Worn): Spec {
+function specOf(cut: Cut, sex: Sex, worn: Worn, fine: Fine): Spec {
 	const more = worn === 'collar' || worn === 'tucked' ? WORN[worn][sex] : {};
 	const spec = { ...SPECS[cut][sex], ...more };
 	// Skin is kept down to the collarbones only, so no neckline of cloth is lower than those of shirts.
 	if (GOWNS.has(cut)) Object.assign(spec, { neck: SPECS.shirt[sex].neck, drop: 0.052 });
-	const neck = neckOf(cut, worn);
+	const neck = neckOf(cut, worn, fine);
 	if (!neck) return spec;
 	const [kind, high] = neck;
 	const low = kind === 'stand' ? 0.012 : 0.02;
@@ -96,12 +104,13 @@ function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spe
 	const close = fine === 'closest';
 	const gown = GOWNS.has(cut);
 	const skirted = SKIRTED.has(cut);
+	const rows = rowsOf(cut, fine, spec);
 	return {
-		field: body(kind, { trunk: true, arms: true }, 'trunk'),
+		field: body(kind, { trunk: true, arms: true }, 'trunk', PADDED.has(cut)),
 		whole: wholeBody(kind),
-		rows: withPit(rowsOf(cut, fine, spec), fine),
+		rows: withPit(cut === 'coat' ? coatRows(rows, fine, sex) : rows, fine, cut === 'puffer'),
 		broad: (y) => Math.min(0.13 * soft(1.3, 1.4, y), Math.max((1.56 - y) / 0.95, 0)),
-		sides: close ? (gown ? 32 : 30) : fine ? (gown ? 18 : 14) : 8,
+		sides: close ? (gown ? 32 : 28) : fine ? (gown ? 16 : 14) : 8,
 		axis: (y) => [0, 0.004 + 0.018 * soft(1.4, 1.5, y)],
 		tilt: (y, front) => -spec.drop * soft(1.36, spec.neck, y) * scoop(front, gown ? 0.45 : 0.8),
 		ease: (y) =>
@@ -109,15 +118,26 @@ function layOf(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn, spec: Spe
 				? air.chest + (air.top - air.chest) * soft(1.3, 1.42, y)
 				: air.waist + (air.chest - air.waist) * soft(1.02, 1.25, y)) +
 			(spec.collar ? 0.003 : 0.0045) * soft(spec.neck - 0.05, spec.neck - 0.01, y) +
-			(gown ? 0.012 * soft(1.0, 0.9, y) : cut === 'coat' ? 0.05 * Math.max(0.95 - y, 0) : 0) +
+			(gown
+				? 0.012 * soft(1.0, 0.9, y)
+				: cut === 'coat'
+					? 0.004 * soft(1.0, 0.9, y) + 0.05 * Math.max(0.95 - y, 0)
+					: 0) +
 			// Between few corners the blades and the skin of the nape would come through.
 			(close ? 0 : (fine ? 0.002 : 0.009) * soft(1.25, 1.36, y) * soft(1.5, 1.46, y)) +
 			// Over the hips it has room for what is worn under it.
 			(skirted ? 0 : (cut === 'shirt' ? 0.005 : 0.013) * soft(1.02, 0.9, y)) +
-			(close ? 0 : fine ? 0.007 * soft(1.02, 0.9, y) : 0.028 * soft(1.07, 0.96, y)) +
+			// Fewer rows run straight past the seat.
+			(close
+				? 0
+				: cut === 'coat'
+					? COAT[sex].air[fine ? 'fine' : 'plain'] * soft(1.05, 0.96, y)
+					: fine
+						? 0.007 * soft(1.02, 0.9, y)
+						: 0.028 * soft(1.07, 0.96, y)) +
 			(worn === 'tucked' ? 0.013 * bump((y - 1.045) / 0.04) - 0.006 * soft(1.01, 0.99, y) : 0),
 		taut: cut === 'puffer' ? 0 : 0.9,
-		hang: (y) => (y > 1.33 ? 9 : y < 0.97 ? (SWING[cut] ?? air.hang) : air.hang),
+		hang: (y) => (y > 1.33 ? 9 : y < 0.97 ? (swingOf(cut, sex) ?? air.hang) : air.hang),
 		...(fine && { fold: foldOf(cut, spec, close, sex), mapped: !gown }),
 		...(!skirted && { spans: sex === 'woman' ? 0.14 : 0.1 }),
 		...(gown && { spans: 0.32 }),
@@ -148,23 +168,29 @@ const hipHold =
 		return [hips, thigh, share * soft(1.03, 0.98, p[1]) * front * middle];
 	};
 
+/** Rows further off do without: between them cloth runs straight anyway. */
+const SPARED = { closest: [], fine: [0.62, 1.39, 1.497], plain: [0.62, 1.48] };
+/** The high collar of a down jacket needs the row where it leaves the shoulder. */
+const SPARED_DOWN = { closest: [], fine: [0.62, 1.39, 1.47], plain: [0.62, 0.92] };
+
 /** Rows at the armpit in place of those next to them, so that the holes for the arms end sharp. */
-function withPit(rows: readonly number[], fine: Fine): number[] {
+function withPit(rows: readonly number[], fine: Fine, down: boolean): number[] {
 	const [low, high] = PIT_ROWS;
 	const free = fine ? 0.012 : 0.04;
-	const others = rows.filter((y) => y < low - free || y > high + free);
-	return [...others, low, high].sort((a, b) => a - b);
+	const spared: readonly number[] = (down ? SPARED_DOWN : SPARED)[gradeName(fine)];
+	const others = rows.filter((y) => (y < low - free || y > high + free) && !spared.includes(y));
+	return [...others, ...(fine ? [low, high] : [low])].sort((a, b) => a - b);
 }
 
 export function measuredTrunk(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: Worn): Shape {
-	const spec = specOf(cut, sex, worn);
+	const spec = specOf(cut, sex, worn, fine);
 	const open = cut === 'jacket' || cut === 'coat';
 	const close = fine === 'closest';
-	const skirted = SKIRTED.has(cut);
 	const s = new Shape().with(open ? PAINT.open : PAINT.top);
 	s.marked(marksOf(cut, sex, worn) / MARKS);
 	const lay = layOf(kind, cut, fine, sex, worn, spec);
-	const rings = wrap(lay);
+	const isCoat = cut === 'coat' && !!fine;
+	const rings = isCoat ? coatPressed(wrap(lay), sex) : wrap(lay);
 	const [low, top] = [rings[0]!, rings[rings.length - 1]!];
 	// What is turned in moves as the cloth before it does, or it comes out in a step.
 	const under = hem(
@@ -172,13 +198,21 @@ export function measuredTrunk(kind: Kind, cut: Cut, fine: Fine, sex: Sex, worn: 
 		cut === 'puffer' ? 0.02 : close ? 0.005 : 0.008,
 		close ? 0.035 : 0.03,
 		true,
-		-(SWING[cut] ?? 0)
+		-(swingOf(cut, sex) ?? 0)
 	).map((ring) => ({ ...ring, holds: ring.points.map((p) => lay.hold!(p)) }));
 	const neck = hem(top, 0.004, 0.02, false, spec.collar ? 0 : 0.35);
-	if (close) s.loft([under[1]!, under[0]!, ...rings, ...neck]);
-	else s.loft(fine ? [under[1]!, ...rings, neck[1]!] : [...(skirted ? [under[1]!] : []), ...rings]);
-	openArms(s, sex, lay.field as ReturnType<typeof body>);
-	const [around, high] = neckOf(cut, worn) ?? [null, 0];
+	const [around, high] = neckOf(cut, worn, fine) ?? [null, 0];
+	// Under a collar nobody sees how the neckline is turned in.
+	const all = close
+		? [under[1]!, under[0]!, ...rings, ...(around ? [neck[1]!] : neck)]
+		: fine
+			? [under[1]!, ...rings, ...(around ? [] : [neck[1]!])]
+			: rings;
+	if (isCoat) coatInto(s, all, spec.hem);
+	else s.loft(all);
+	// A collar shows every step of the shoulder beside it, a round neckline does not.
+	const field = lay.field as ReturnType<typeof body>;
+	openArms(s, sex, field, fine ? 0 : 0.015, around ? 0.015 : 0.04);
 	const gap = open ? 0.07 : 0.035;
 	if (around === 'collar') collarOn(s, rings, high, fine, gap);
 	else if (around === 'stand') standOn(s, rings, high, fine, gap);

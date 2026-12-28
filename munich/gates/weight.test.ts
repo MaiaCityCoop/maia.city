@@ -4,6 +4,7 @@
 import { expect, test } from 'bun:test';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, WebGLRenderer } from 'three';
 import { WebGLRenderTarget } from 'three';
+import { bodyFor } from '../engine/people/measured/switch';
 import type { Rung } from '../engine/pocket';
 import { keepBook } from '../film/weight/card';
 import { type Counted, type Home, download, onDisk, printed } from '../film/weight/count';
@@ -89,7 +90,11 @@ test('the paper card reads a shader and lets go of its text, as a real card does
 });
 
 test('a phone fetches less than a computer, and not more than a short film', async () => {
-	const phone = download(lighter(onDisk(), 'auto', true));
+	// People are the grown ones there, which need no file (gates/people-shown.test.ts).
+	const body = (pointer: string) => bodyFor('', (asked) => ({ matches: asked.includes(pointer) }));
+	const phone = download(lighter(onDisk(), 'auto', true), body('coarse'));
+	expect(phone).toBe(download(lighter(onDisk(), 'auto', true)));
+	expect(download(onDisk(), body('fine'))).toBeGreaterThan(download(onDisk()));
 	// The script counts too, packed as every host sends it.
 	const script = Bun.gzipSync(await pageScript()).length;
 	expect(script).toBeLessThan(SCRIPT);
