@@ -2,6 +2,7 @@
 // moving stairs. Every corner carries what it is made of and how it moves, so one material and one
 // call draw a whole carriage.
 import { BufferAttribute, BufferGeometry } from 'three';
+import { made } from '../render/queue';
 
 export type P3 = [number, number, number];
 
@@ -32,6 +33,12 @@ const unit = (a: P3): P3 => {
 	const l = Math.hypot(...a) || 1;
 	return [a[0] / l, a[1] / l, a[2] / l];
 };
+
+/** Corners after which a picture may be drawn. */
+const EACH = 3000;
+/** Numbers as a name: what differs by less than half a millimetre has the same. */
+const round = (all: readonly (number | undefined)[]): string =>
+	all.map((v) => (v === undefined ? 0 : Math.round(v * 2000))).join();
 
 export class Form {
 	private corners: Corner[] = [];
@@ -128,26 +135,33 @@ export class Form {
 
 	/** Adds another form, moved; a move that mirrors keeps the faces' fronts outside. */
 	add(other: Form, move: (p: P3) => P3, turn: (n: P3) => P3 = (n) => n, mirrored = false): this {
-		for (let i = 0; i < other.corners.length; i += 3) {
-			const three = other.corners
-				.slice(i, i + 3)
-				.map((c) => ({ ...c, p: move(c.p), n: turn(c.n) }));
+		made(this.adding(other.corners, move, turn, mirrored));
+		return this;
+	}
+
+	private *adding(
+		corners: readonly Corner[],
+		move: (p: P3) => P3,
+		turn: (n: P3) => P3,
+		mirrored: boolean
+	): Generator<void, void> {
+		for (let i = 0; i < corners.length; i += 3) {
+			if (i % EACH === EACH - 3) yield;
+			const three = corners.slice(i, i + 3).map((c) => ({ ...c, p: move(c.p), n: turn(c.n) }));
 			if (mirrored) three.reverse();
 			this.corners.push(...three);
 		}
-		return this;
 	}
 
 	/** The same on the other side of the middle. */
 	mirror(): this {
-		const other = new Form();
-		other.corners = this.corners.slice();
-		return this.add(
-			other,
-			([x, y, z]) => [-x, y, z],
-			([x, y, z]) => [-x, y, z],
-			true
-		);
+		made(this.mirroring());
+		return this;
+	}
+	/** This and `building` in pieces, for whoever does it beside a running picture. */
+	*mirroring(): Generator<void, void> {
+		const over = ([x, y, z]: P3): P3 => [-x, y, z];
+		yield* this.adding(this.corners.slice(), over, over, true);
 	}
 
 	get triangles(): number {
@@ -156,25 +170,21 @@ export class Form {
 
 	/** Same corners become one, which spares the graphics card half of the work. */
 	build(): BufferGeometry {
+		return made(this.building());
+	}
+	*building(): Generator<void, BufferGeometry> {
 		const known = new Map<string, number>();
+		const names = new Map<Stuff, string>();
+		const nameOf = (s: Stuff): string => {
+			const own = names.get(s) ?? round([...s.colour, s.rough, s.metal, s.glow, s.inside, s.grain]);
+			names.set(s, own);
+			return own;
+		};
 		const list: Corner[] = [];
 		const index: number[] = [];
-		for (const c of this.corners) {
-			const s = c.stuff;
-			const key = [
-				...c.p,
-				...c.n,
-				...c.uv,
-				...s.colour,
-				s.rough,
-				s.metal,
-				s.glow,
-				s.inside,
-				s.grain,
-				c.leaf
-			]
-				.map((v) => (v === undefined ? 0 : Math.round(v * 2000)))
-				.join();
+		for (const [n, c] of this.corners.entries()) {
+			if (n % EACH === EACH - 1) yield;
+			const key = `${round([...c.p, ...c.n, ...c.uv, c.leaf])},${nameOf(c.stuff)}`;
 			let i = known.get(key);
 			if (i === undefined) {
 				i = list.push(c) - 1;
@@ -182,11 +192,13 @@ export class Form {
 			}
 			index.push(i);
 		}
+		yield;
 		const g = new BufferGeometry();
 		const set = (name: string, size: number, of: (c: Corner) => number[]) =>
 			g.setAttribute(name, new BufferAttribute(new Float32Array(list.flatMap(of)), size));
 		set('position', 3, (c) => c.p);
 		set('normal', 3, (c) => c.n);
+		yield;
 		set('uv', 2, (c) => c.uv);
 		set('aColour', 3, (c) => c.stuff.colour);
 		set('aStuff', 4, ({ stuff: s }) => [s.rough, s.metal ?? 0, s.glow ?? 0, s.grain ?? 0]);

@@ -47,8 +47,8 @@ export type Sheet = {
 
 export type Kind = {
 	name: string;
-	/** Metres from the eye up to which it is wanted. */
-	reach(eye: Eye): number;
+	/** Metres from the eye up to which it is wanted, for each tile that has any. */
+	reach(eye: Eye, id: TileId): number;
 	/** Metres it is ranked nearer than it lies: walls come before the gutters on them. */
 	first?: number;
 	/** The kind it stands on: gutters without a wall would hang in the air. */

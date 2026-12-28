@@ -11,15 +11,18 @@ export class Net {
 	/** Three numbers for each point: x, z, and which track it belongs to. */
 	private readonly squares = new Map<number, number[]>();
 
-	constructor(tracks: readonly Track[]) {
-		tracks.forEach(({ line }, n) => {
-			for (let i = 1; i < line.length; i++) {
-				const [[ax, az], [bx, bz]] = [line[i - 1]!, line[i]!];
-				const many = Math.ceil(Math.hypot(bx - ax, bz - az) / APART);
-				for (let k = 0; k < many; k++)
-					this.keep(ax + ((bx - ax) * k) / many, az + ((bz - az) * k) / many, n);
-			}
-		});
+	constructor(tracks: readonly Track[] = []) {
+		tracks.forEach((track, n) => this.add(track, n));
+	}
+
+	/** One track more. */
+	add({ line }: Track, n: number): void {
+		for (let i = 1; i < line.length; i++) {
+			const [[ax, az], [bx, bz]] = [line[i - 1]!, line[i]!];
+			const many = Math.ceil(Math.hypot(bx - ax, bz - az) / APART);
+			for (let k = 0; k < many; k++)
+				this.keep(ax + ((bx - ax) * k) / many, az + ((bz - az) * k) / many, n);
+		}
 	}
 
 	private keep(x: number, z: number, n: number): void {

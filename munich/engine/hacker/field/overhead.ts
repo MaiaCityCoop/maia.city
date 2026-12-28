@@ -1,6 +1,7 @@
 // Where the overhead line hangs: rows of lattice masts every sixty metres across the whole field,
 // cables from mast to mast, and over every track that is driven a wire with a cable above it.
 import type { V3 } from '../kit/form';
+import { made } from '../../render/queue';
 import { at, frame } from '../plan';
 import { RAIL, type Track } from './tracks';
 import type { HeightAt } from '../../../city/height';
@@ -46,7 +47,11 @@ export function mastsIn(crossing: readonly number[]): number[] {
 	return out;
 }
 
-export function overhead(tracks: readonly Track[], land: HeightAt): Overhead {
+export const overhead = (tracks: readonly Track[], land: HeightAt): Overhead =>
+	made(hanging(tracks, land));
+
+/** The same row by row, for whoever builds beside a running picture. */
+export function* hanging(tracks: readonly Track[], land: HeightAt): Generator<void, Overhead> {
 	const lines = wired(tracks);
 	const all = tracks.map((t) => t.line.map((p) => frame(...p)));
 	const [masts, wires, rows]: [Mast[], Wire[], Overhead['rows']] = [[], [], []];
@@ -60,6 +65,7 @@ export function overhead(tracks: readonly Track[], land: HeightAt): Overhead {
 		return out;
 	};
 	for (let row = ROWS.from; row <= ROWS.to; row++) {
+		if (row % 4 === 0) yield;
 		const t = middle(row);
 		const s = all.flatMap((own) => cross(own, t));
 		const stand = mastsIn(s);
@@ -77,7 +83,11 @@ export function overhead(tracks: readonly Track[], land: HeightAt): Overhead {
 				lines.flatMap(({ own }) => cross(own, t))
 			);
 	}
-	for (const { track, own } of lines) run(wires, track, own);
+	yield;
+	for (const [n, { track, own }] of lines.entries()) {
+		if (n % 12 === 11) yield;
+		run(wires, track, own);
+	}
 	return { masts, wires, rows };
 }
 

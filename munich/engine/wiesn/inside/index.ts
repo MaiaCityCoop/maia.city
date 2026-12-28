@@ -43,6 +43,22 @@ type Open = { room: HallRoom; folk?: Folk; work?: Generator<void>; done: boolean
 const offHall = (t: Tent, x: number, z: number): number =>
 	Math.hypot(Math.max(Math.abs(x) - t.wide / 2, 0), Math.max(z, -t.deep - z, 0));
 
+/** The hall one looks at most: the one stood in, else the nearest door one is before; and as long as
+ * there is none, the one that `was`, until it is far away. */
+export function wantedHall(a: number, b: number, was?: Tent): Tent | undefined {
+	let best: Tent | undefined;
+	let least: number = REACH.make;
+	for (const t of TENTS) {
+		const [x, z] = ofField(t, a, b);
+		const off = offHall(t, x, z);
+		// From behind or beside a tent there is nothing to see of its inside.
+		const far = off === 0 ? -1 : z > 0 ? off : Number.POSITIVE_INFINITY;
+		if (far < least) [best, least] = [t, far];
+	}
+	if (best || !was) return best;
+	return offHall(was, ...ofField(was, a, b)) > REACH.keep ? undefined : was;
+}
+
 export class Halls {
 	/** Hangs in the field's own metres, like the tents. */
 	readonly object = new Group();
@@ -61,20 +77,6 @@ export class Halls {
 		this.object.name = 'halls';
 	}
 
-	/** The hall one looks at most: the one stood in, else the nearest door one is before. */
-	private wanted(a: number, b: number): Tent | undefined {
-		let best: Tent | undefined;
-		let least: number = REACH.make;
-		for (const t of TENTS) {
-			const [x, z] = ofField(t, a, b);
-			const off = offHall(t, x, z);
-			// From behind or beside a tent there is nothing to see of its inside.
-			const far = off === 0 ? -1 : z > 0 ? off : Number.POSITIVE_INFINITY;
-			if (far < least) [best, least] = [t, far];
-		}
-		return best;
-	}
-
 	private *raise(own: Open): Generator<void> {
 		const { room } = own;
 		yield* room.raise();
@@ -88,8 +90,19 @@ export class Halls {
 		room.object.add(own.folk.object);
 	}
 
-	private begin(tent: Tent): void {
-		if (this.open.has(tent)) return;
+	/** Makes one of them with everybody in it, for whoever keeps it by themselves. */
+	*whole(tent: Tent): Generator<void> {
+		const own = this.begin(tent);
+		if (own?.work) yield* own.work;
+		if (own) own.work = undefined;
+	}
+	/** What the halls that are here show of a frame; none is begun and none given up. */
+	keep(frame: Frame, exposure: number): void {
+		for (const own of this.open.values()) if (own.done) this.show(own, frame, exposure);
+	}
+
+	private begin(tent: Tent): Open | undefined {
+		if (this.open.has(tent)) return undefined;
 		const room = new HallRoom(hallOf(tent));
 		const { side, b } = tent;
 		const own = stand(side * SETBACK, this.height(side * SETBACK, b), b, side > 0 ? Math.PI : 0);
@@ -100,20 +113,25 @@ export class Halls {
 		made.place.multiplyMatrices(this.object.matrixWorld, own);
 		made.work = this.raise(made);
 		this.open.set(tent, made);
+		return made;
 	}
 
 	/**
 	 * Writes the middle doors of the tents whose inside is there to be seen: the city's x and z and
 	 * a 1, so that the painted panes behind those doors can go (look/skin.ts).
 	 */
-	doors(into: readonly Vector3[]): void {
-		const own = [...this.open.values()].filter((o) => o.done);
+	static doors(halls: readonly Halls[], into: readonly Vector3[]): void {
+		const own = halls.flatMap(({ open }) => [...open.values()].filter((o) => o.done));
 		into.forEach((v, i) => {
 			const { place } = own[i] ?? {};
 			if (!place) return v.set(0, 0, 0);
 			v.setFromMatrixPosition(place);
 			return v.set(v.x, v.z, 1);
 		});
+	}
+
+	doors(into: readonly Vector3[]): void {
+		Halls.doors([this], into);
 	}
 
 	/** Two halls at a time are enough: the farther ones go when a third is begun. */
@@ -126,7 +144,7 @@ export class Halls {
 
 	/** `a` and `b` are the viewer in the field's metres; `leap` builds all at once, for a film's cut. */
 	update(frame: Frame, a: number, b: number, exposure: number, leap = false): void {
-		const wish = this.wanted(a, b);
+		const wish = wantedHall(a, b);
 		if (wish) {
 			this.spare(wish, a, b);
 			this.begin(wish);

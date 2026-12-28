@@ -9,7 +9,7 @@ import { ROWS, WIDTH } from '../people/motion/clips';
 import { takePictures } from '../people/pictures';
 import { shelved } from '../people/shelved';
 import { fists, sleevesOf } from '../play/boats/crew/fists';
-import { ShoreWardrobe } from './life/folk/things';
+import { mouldThings, ShoreWardrobe } from './life/folk/things';
 import { gardenPoses } from './seehaus/poses';
 
 const CUTS = ['long', 'thick', 'short'] as const;
@@ -58,6 +58,20 @@ export class Chest {
 
 let kept: Chest | undefined;
 let users = 0;
+
+/** Moulds what only this chest has, one thing at a time, for whoever builds beside a running picture:
+ * asked for afterwards, the chest is a matter of copying. */
+export function* mouldChest(): Generator<void> {
+	if (kept) return;
+	for (const cut of CUTS)
+		for (const [, sex] of SEXES) {
+			sleeves(cut, sex);
+			yield;
+		}
+	shelved('fists', fists);
+	yield;
+	yield* mouldThings();
+}
 
 /** The chest, made when the first one asks for it. Whoever took it gives it back once. */
 export function openChest(): Chest {

@@ -62,6 +62,8 @@ export class Playing {
 	readonly broken = new Map<string, string>();
 	private camera?: PerspectiveCamera;
 	private closed = false;
+	/** Where the place of the games comes and goes (engine/stream) they wait for it to be there. */
+	private rests = false;
 
 	constructor(
 		private readonly site: Site,
@@ -75,6 +77,7 @@ export class Playing {
 
 	update({ dt, camera, above, air }: Pick<Frame, 'dt' | 'camera' | 'above' | 'air'>): void {
 		if (!this.site.files) return;
+		this.rests = false;
 		this.camera = camera;
 		const { x, z } = camera.position;
 		for (const it of this.list) {
@@ -117,7 +120,7 @@ export class Playing {
 			]);
 			const start = await groundOf(manifest, seedOf(name), height, this.solid);
 			// The city may have been closed in the meantime: then no worker is started for it.
-			if (this.closed) return;
+			if (this.closed || this.rests) return void this.coming.delete(name);
 			const line = new Worker(files.player, { type: 'module' }) as unknown as Line;
 			const link = new Link(line, steps, kind === 'grow');
 			const open: Open = {
@@ -157,9 +160,15 @@ export class Playing {
 		ahead.dispose();
 	}
 
+	/** Everything goes until somebody comes near once more. */
+	rest(): void {
+		this.rests = true;
+		for (const room of [...this.rooms]) this.close(room);
+	}
+
 	dispose(): void {
 		this.closed = true;
-		for (const room of [...this.rooms]) this.close(room);
+		this.rest();
 		this.voices.dispose();
 	}
 }
@@ -172,8 +181,21 @@ function seedOf(name: string): number {
 	return hash >>> 1;
 }
 
+/** For a city that streams: somebody is near one of them. Who plays there, and on what, the city knows
+ * from the beginning (engine/places/afar); this only wakes them and puts them to sleep. */
+function near(scene: Scene): Part {
+	const { playing } = scene.getObjectByName('games')!.userData as { playing: Playing };
+	return {
+		...{ layer: 'people', object: new Group() },
+		update: (frame) => playing.update(frame),
+		dispose: () => playing.rest()
+	};
+}
+
+type Kit = Site & { modules?: Addresses; comes?: ReadonlySet<string> };
 /** For engine/parts.ts. */
-export function buildGames(site: Site & { modules?: Addresses }): Part & { indoors: Indoors } {
+export function buildGames(site: Kit): Part & { indoors?: Indoors } {
+	if (site.comes?.has('games')) return near(site.scene!);
 	const playing = new Playing({ ...site, files: site.modules });
 	return {
 		layer: 'people',

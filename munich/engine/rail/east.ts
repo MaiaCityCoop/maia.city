@@ -8,10 +8,11 @@ import { type Service, UNIT } from '../hacker/trains/timetable';
 import { readLines, type Way } from '../lines';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';
+import { made } from '../render/queue';
 import { inRush } from '../under/trains';
 import { until } from './legs';
 import { settled, type Visit, visitsAt } from './visits';
-import { eastern, holdsOf, legsOf, type Route, routeOf, sideOf, STAY } from './yard';
+import { eastern, holdsOf, layEast, legsOf, type Route, routeOf, sideOf, STAY } from './yard';
 
 export { eastern };
 export const OSTBAHNHOF = [2200, 1090] as const;
@@ -33,11 +34,13 @@ function waits(all: readonly Visit[], v: Visit): number {
 	return came ? v.second - came.second : STAY;
 }
 
-/** Every train of the day in the yard, and the places of its stops; `tracks` are those of `eastern`. */
-export function eastbound(tracks: readonly Track[], ways: readonly Way[]): Service[] {
+/** Every train of the day in the yard, and the places of its stops, hour by hour. */
+function* called(tracks: readonly Track[], ways: readonly Way[]): Generator<void, Service[]> {
 	const all = visitsAt(ways, STATION);
 	if (!tracks.length) return [];
-	return Array.from({ length: 24 }, (_, hour) => {
+	const day: Service[] = [];
+	for (let hour = 0; hour < 24; hour++) {
+		yield;
 		const units = inRush(hour) ? 3 : 2;
 		const own = all.flatMap((visit): { visit: Visit; route: Route }[] => {
 			if (Math.floor(visit.second / 3600) !== hour) return [];
@@ -47,41 +50,49 @@ export function eastbound(tracks: readonly Track[], ways: readonly Way[]): Servi
 		const seconds = settled(
 			own.map(({ visit, route }) => ({ second: visit.second, holds: holdsOf(route, visit) }))
 		);
-		return own.map(({ visit: { line, to }, route }, i): Service => {
+		own.forEach(({ visit: { line, to }, route }, i) => {
 			const { legs, main } = legsOf(tracks, route, (units * UNIT) / 2);
 			const { track, to: at, stay, door } = legs[main]!;
 			const run = { every: 3600, livery: 0, way: 1, fast: route.fast, units } as const;
 			const from = (seconds[i]! % 3600) - until(legs, route.fast, main);
-			return { ...run, track, door, stop: { at, stay }, legs, hour, line, to, from };
+			day.push({ ...run, track, door, stop: { at, stay }, legs, hour, line, to, from });
 		});
-	}).flat();
+	}
+	return day;
 }
+/** The same at once; `tracks` are those of `eastern`. */
+export const eastbound = (tracks: readonly Track[], ways: readonly Way[]): Service[] =>
+	made(called(tracks, ways));
 
 class East implements Part {
 	readonly layer = 'traffic' as const;
 	readonly object = new Group();
-	private readonly trains?: Trains;
+	private trains?: Trains;
 	/** Ostbahnhof, and the station to its south. */
 	private readonly near: (readonly [number, number])[] = [OSTBAHNHOF];
 
-	constructor({ baked, height }: Kit) {
+	constructor() {
 		this.object.name = 'S-Bahn at Ostbahnhof';
-		if (!baked.lines) return;
-		const tracks = eastern(baked.streets, height);
-		const lines = readLines(baked.lines);
-		const plan = eastbound(tracks, lines);
-		if (plan.length) this.trains = new Trains(tracks, plan);
-		const south = visitsAt(lines, STATION).find((v) => sideOf(v.goes, v.here) === 'south')?.goes;
-		if (south) this.near.push([south.x, south.z]);
 	}
 
-	*grow() {
-		const { trains } = this;
-		if (!trains) return;
-		trains.grow('s-head');
+	/** Reads the timetable and builds the trains, in pieces. */
+	*grow({ baked, height }: Kit): Generator<void, void> {
+		if (!baked.lines) return;
+		const tracks = yield* layEast(baked.streets, height);
 		yield;
-		trains.grow('s-middle');
+		const lines = readLines(baked.lines);
+		yield;
+		const plan = yield* called(tracks, lines);
+		const south = visitsAt(lines, STATION).find((v) => sideOf(v.goes, v.here) === 'south')?.goes;
+		if (south) this.near.push([south.x, south.z]);
+		if (!plan.length) return;
+		const trains = new Trains(tracks, plan);
+		for (const look of ['s-head', 's-middle'] as const) {
+			yield;
+			yield* trains.growing(look);
+		}
 		this.object.add(trains.object);
+		this.trains = trains;
 	}
 
 	update(frame: Frame): void {
@@ -98,7 +109,7 @@ class East implements Part {
 }
 
 export function* buildEast(kit: Kit): Generator<unknown, Part> {
-	const part = new East(kit);
-	yield* part.grow();
+	const part = new East();
+	yield* part.grow(kit);
 	return part;
 }

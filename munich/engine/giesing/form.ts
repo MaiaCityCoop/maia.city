@@ -4,6 +4,7 @@ import type { HeightAt } from '../../city/height';
 import type { Clay, V2, V3 } from '../landmarks/kit/clay';
 import { lathe } from '../landmarks/kit/shapes';
 import { DARK, dim, type Skin, skin } from '../landmarks/kit/skins';
+import { made } from '../render/queue';
 import { lamp } from '../riverside/bridges/rail';
 import {
 	APART,
@@ -185,8 +186,8 @@ function mouth(c: Clay, land: HeightAt): void {
 	c.flat([p(to, w, -3), p(to, -w, -3), p(to, -w, top), p(to, w, top)], CONCRETE);
 }
 
-/** The whole of it. */
-export function viaduct(c: Clay, land: HeightAt): void {
+/** The whole of it, in pieces: somebody may be on the way to it while it is made. */
+export function* raising(c: Clay, land: HeightAt): Generator<void, void> {
 	const end = LONG - MOUTH.deep;
 	const stops = [...LINE.map((p) => p.s).filter((s) => s < end - 0.5), end];
 	for (let i = 1; i < stops.length; i++) {
@@ -196,8 +197,10 @@ export function viaduct(c: Clay, land: HeightAt): void {
 		if (span[0] < RAMP) walls(c, land, ...span);
 		for (const [off, dashed] of LINES)
 			if (!dashed || i % 2) strip(c, land, span, [off - 0.07, 0.015], [off + 0.07, 0.015], PAINT);
+		if (!(i % 16)) yield;
 	}
 	columns(c, land);
+	yield;
 	mouth(c, land);
 	c.flood = { ground: -4, reach: 1, level: 0 };
 	for (let s = 30; s < end; s += 34) {
@@ -205,3 +208,5 @@ export function viaduct(c: Clay, land: HeightAt): void {
 		lamp(c, place(land, s, 0, 0.85), 'mast', Math.atan2(uz, ux));
 	}
 }
+
+export const viaduct = (c: Clay, land: HeightAt): void => made(raising(c, land));

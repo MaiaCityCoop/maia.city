@@ -46,9 +46,9 @@ function* sampled(
 ): Generator<void, Float32Array> {
 	const value = new Float32Array(w * h * d);
 	const half = ((BLOCK - 1) / 2) * step;
-	for (let k0 = 0; k0 < d; k0 += BLOCK) {
-		yield;
-		for (let j0 = 0; j0 < h; j0 += BLOCK)
+	for (let k0 = 0; k0 < d; k0 += BLOCK)
+		for (let j0 = 0; j0 < h; j0 += BLOCK) {
+			if (j0 % (BLOCK * 2) === 0) yield;
 			for (let i0 = 0; i0 < w; i0 += BLOCK) {
 				const [x, y, z] = [low[0] + i0 * step, low[1] + j0 * step, low[2] + k0 * step];
 				const middle = rule(x + half, y + half, z + half);
@@ -60,9 +60,12 @@ function* sampled(
 								? middle
 								: rule(low[0] + i * step, low[1] + j * step, low[2] + k * step);
 			}
-	}
+		}
 	return value;
 }
+
+/** Corners set before somebody else has a turn: each asks the rule six times. */
+const FEW = 100;
 
 /** Puts the skin of a rule into a mould, a slice at a time; `step` metres from corner to corner. */
 export function* skinOf(into: Clay, rule: Rule, low: V3, high: V3, step: number): Generator<void> {
@@ -106,13 +109,17 @@ export function* skinOf(into: Clay, rule: Rule, low: V3, high: V3, step: number)
 		const p = [i, j, k].map((c, q) => low[q]! + (c + sum[q]! / n) * step) as unknown as V3;
 		return into.corner(p, grow(...p), [p[0] + p[2], p[1]]);
 	};
-	for (let k = 0; k + 1 < d; k++) {
-		if (k % 4 === 0) yield;
-		for (let j = 0; j + 1 < h; j++)
-			for (let i = 0; i + 1 < w; i++) number[i + j * w + k * w * h] = corner(i, j, k);
-	}
-	yield;
-	for (let k = 1; k + 1 < d; k++)
+	let waits = 0;
+	for (let k = 0; k + 1 < d; k++)
+		for (let j = 0; j + 1 < h; j++) {
+			for (let i = 0; i + 1 < w; i++)
+				waits += (number[i + j * w + k * w * h] = corner(i, j, k)) < 0 ? 0.02 : 1;
+			if (waits < FEW) continue;
+			waits = 0;
+			yield;
+		}
+	for (let k = 1; k + 1 < d; k++) {
+		if (k % 4 === 1) yield;
 		for (let j = 1; j + 1 < h; j++)
 			for (let i = 1; i + 1 < w; i++) {
 				const at = i + j * w + k * w * h;
@@ -126,4 +133,5 @@ export function* skinOf(into: Clay, rule: Rule, low: V3, high: V3, step: number)
 					into.index.push(...(inside ? [a, b, c, a, c, e] : [a, c, b, a, e, c]));
 				}
 			}
+	}
 }

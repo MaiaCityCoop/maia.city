@@ -332,13 +332,11 @@ export function* gathered(height: HeightAt): Generator<void, Folk> {
 	const walking = yield* walkers(ways, height, extras);
 	yield;
 	walking.push(...strolls(ways, height));
-	const standing = [
-		...atTheDoors(),
-		...atTheBooths(),
-		...atTheRides(),
-		...sellers(),
-		...aboveIt()
-	].filter(clear);
+	const standing: Person[] = [];
+	for (const some of [atTheDoors, atTheBooths, atTheRides, sellers, aboveIt]) {
+		standing.push(...some().filter(clear));
+		yield;
+	}
 	return { ways, people: [...walking, ...standing, ...atTheTables()], extras };
 }
 export const everybody = (height: HeightAt): Folk => atOnce(gathered(height));

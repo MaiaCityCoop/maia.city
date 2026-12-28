@@ -6,6 +6,7 @@ import { type Pt, WORLD } from '../../city/geo';
 import { type Box, lay, linesOf, type Track } from '../hacker/field/tracks';
 import type { Halt } from '../lines';
 import type { Kit } from '../parts';
+import { made } from '../render/queue';
 import { type Leg, placeOn } from './legs';
 import { Net } from './net';
 import type { Hold, Visit } from './visits';
@@ -52,13 +53,27 @@ const [SLOW, FAST] = [14, 16];
 /** Seconds between a train that leaves a platform and the next that stops there. */
 const CLEAR = 74;
 
-/** The ways as tracks, in the order of their names; none where the map lacks one. */
-export function eastern(streets: Kit['baked']['streets'], land: (x: number, z: number) => number) {
-	const net = new Net(linesOf(streets, YARD));
-	const ways = NAMES.map((name) => net.way(WAYS[name]));
+type Land = (x: number, z: number) => number;
+/** The ways as tracks, in the order of their names; none where the map lacks one. In pieces. */
+export function* layEast(streets: Kit['baked']['streets'], land: Land): Generator<void, Track[]> {
+	const lines = linesOf(streets, YARD);
+	yield;
+	const net = new Net(lines);
+	const ways: ReturnType<Net['way']>[] = [];
+	for (const name of NAMES) {
+		yield;
+		ways.push(net.way(WAYS[name]));
+	}
 	if (ways.some((w) => !w)) return [];
-	return ways.map((way): Track => lay([way!], (x, z) => land(x, z) - SUNK)[0]!);
+	const tracks: Track[] = [];
+	for (const way of ways) {
+		yield;
+		tracks.push(lay([way!], (x, z) => land(x, z) - SUNK)[0]!);
+	}
+	return tracks;
 }
+export const eastern = (streets: Kit['baked']['streets'], land: Land): Track[] =>
+	made(layEast(streets, land));
 
 export type Side = 'tunnel' | 'east' | 'south' | 'none';
 export const sideOf = (to: Halt | null, here: Halt): Side =>

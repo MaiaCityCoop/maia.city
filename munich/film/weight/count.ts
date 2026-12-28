@@ -9,7 +9,10 @@ import { City, type Files } from '../../engine/city';
 import { loadPhotos } from '../../engine/materials';
 import { reflect } from '../../engine/governor';
 import { LAKE } from '../../engine/pocket';
+import { CANDID } from '../../engine/giesing';
+import { HACKER } from '../../engine/hacker';
 import { MIDDLE } from '../../engine/places/site';
+import { OSTBAHNHOF } from '../../engine/rail/east';
 import { STADIUM } from '../../engine/stadium';
 import { CROSSING } from '../../engine/wiesn/site';
 import { NAMES, STATIONS, TILES } from '../../page/files';
@@ -78,7 +81,10 @@ export const HOMES = {
 	fair: FEST,
 	goal: GOAL,
 	gate: PLACES.find(({ label }) => label === 'Isartor')!.at,
-	garden: MIDDLE
+	garden: MIDDLE,
+	hacker: HACKER,
+	candid: CANDID,
+	east: OSTBAHNHOF
 } as const;
 export type Home = keyof typeof HOMES;
 const tourOf = ([x, z]: readonly [number, number]): Stop[] => [

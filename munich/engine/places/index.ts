@@ -7,7 +7,7 @@
 // huts stand in for.
 import { Group } from 'three';
 import type { HeightAt } from '../../city/height';
-import { closeChest, openChest } from '../lake/chest';
+import { closeChest, mouldChest, openChest } from '../lake/chest';
 import { crowdNow } from '../lake/seehaus/plan';
 import type { Indoors } from '../move/space';
 import type { Frame, Part } from '../part';
@@ -17,17 +17,17 @@ import { made } from '../render/queue';
 import { bareOf } from '../riverside/decks';
 import { HILL, hillAt } from '../riverside/hill';
 import { openFloors } from './floors';
-import { Folk, type Full } from './folk';
+import { Folk, type Full, seated } from './folk';
 import { Brass } from './garden/brass';
 import { Carousel } from './garden/carousel';
 import { leafy, shadeOf } from './garden/dapple';
-import { Furniture } from './garden/furniture';
+import { Furniture, setTables } from './garden/furniture';
 import { Floor, LIFT } from './garden/ground';
-import { inTheGarden } from './garden/guests';
-import { Huts } from './garden/huts';
-import { Lights } from './garden/lights';
-import { seatsAt, tablesAt, trunksOf } from './garden/plan';
-import { Served } from './garden/served';
+import { gathering } from './garden/guests';
+import { Huts, mouldHuts } from './garden/huts';
+import { Lights, mouldLights } from './garden/lights';
+import { laidTables, seatsAt, type TableSet, trunksOf } from './garden/plan';
+import { serve, Served } from './garden/served';
 import { Mist } from './hill/mist';
 import { Paths } from './hill/paths';
 import { hillNow, onTheHill } from './hill/sitters';
@@ -41,20 +41,23 @@ const farFrom = ({ camera }: Frame, [x, z]: readonly [number, number], y: number
 	Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z);
 
 type Tables = {
-	tables: ReturnType<typeof tablesAt>;
+	tables: TableSet[];
 	seats: ReturnType<typeof seatsAt>;
 	onFloor: HeightAt;
 };
 /** The guests, in pieces too; the chest is held until they have taken it themselves. */
-function* sitDown({ renderer }: Kit, list: Person[], { tables, seats, onFloor }: Tables) {
+function* sitDown({ renderer, now }: Kit, list: Person[], { tables, seats, onFloor }: Tables) {
+	yield* mouldChest();
 	const chest = openChest();
 	yield;
 	chest.pictures(renderer);
 	yield;
-	const folk = new Folk(renderer, list, onFloor);
+	const all = yield* seated(list, onFloor, chest, now?.()?.air.season ?? 'summer');
+	yield;
+	const folk = new Folk(renderer, all);
 	closeChest();
 	yield;
-	return { folk, served: new Served(folk, tables, seats, onFloor) };
+	return { folk, served: new Served(folk, yield* serve(tables, seats, onFloor)) };
 }
 
 /** Built in pieces: at every `yield` the picture that is already running draws a frame. */
@@ -63,10 +66,10 @@ export function* buildPlaces(kit: Kit): Generator<void, Part & { indoors: Indoor
 	const onHill: HeightAt = (x, z) => bare(x, z) + hillAt(x, z);
 	const onFloor: HeightAt = (x, z) => onHill(x, z) + (z < -1550 && onGravel(x, z) > 0 ? LIFT : 0);
 	const trunks = trunksOf(kit.baked.props.arrays);
-	const tables = tablesAt(trunks);
+	const tables = yield* laidTables(trunks);
 	const seats = seatsAt(tables);
 	yield;
-	const guests = inTheGarden(seats);
+	const guests = yield* gathering(seats);
 	yield;
 	const { people, rugs } = onTheHill();
 	const level = bare(...MIDDLE);
@@ -75,18 +78,23 @@ export function* buildPlaces(kit: Kit): Generator<void, Part & { indoors: Indoor
 	const object = new Group();
 	object.name = 'places';
 	const [garden, crowd] = [new Group(), new Group()];
-	const lights = new Lights(kit, () => garden.visible && object.visible, trunks, tables, onFloor);
+	const lamps = yield* mouldLights(trunks, tables, onFloor);
+	const lights = new Lights(kit, () => garden.visible && object.visible, lamps);
 	yield;
 	const floor = new Floor(bare);
 	yield;
-	const furniture = new Furniture(tables, onFloor);
+	const furniture = new Furniture(tables, onFloor, yield* setTables(tables, onFloor));
 	yield;
-	const huts = new Huts(bare);
+	const huts = new Huts(bare, yield* mouldHuts(bare));
 	yield;
-	const parts = [floor, furniture, huts, new Carousel(bare), lights];
+	const carousel = new Carousel(bare);
+	yield;
+	const parts = [floor, furniture, huts, carousel, lights];
 	const brass = new Brass(bare);
 	yield;
-	const [paths, mist] = [new Paths(onHill, rugs), new Mist(bare)];
+	const paths = new Paths(onHill, rugs);
+	yield;
+	const mist = new Mist(bare);
 	garden.add(...parts.map((p) => p.object), ...brass.lots.flatMap((l) => l.meshes));
 	object.add(garden, paths.object, mist.object, crowd);
 
@@ -127,10 +135,8 @@ export function* buildPlaces(kit: Kit): Generator<void, Part & { indoors: Indoor
 			if (garden.visible) there.served.update(frame, full.garden);
 		},
 		dispose() {
-			for (const part of [...parts, brass, paths, mist]) part.dispose();
-			there?.folk.dispose();
-			there?.served.dispose();
-			shade.dispose();
+			const own = [...parts, brass, paths, mist, there?.folk, there?.served, shade];
+			for (const part of own) part?.dispose();
 		}
 	};
 }

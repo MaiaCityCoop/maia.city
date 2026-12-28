@@ -3,7 +3,7 @@
 // rails polished by wheels. The corners say which (form.ts).
 import { MeshStandardMaterial } from 'three';
 import { weathered } from '../../surface';
-import { KINDS } from './form';
+import { FACE_GLSL, KINDS } from './form';
 
 const is = (...names: (typeof KINDS)[number][]) =>
 	names.map((n) => `kind == ${KINDS.indexOf(n)}`).join(' || ');
@@ -205,7 +205,7 @@ export function skin(more: { double?: boolean } = {}): Skin {
 			)
 			.replace(
 				'#include <begin_vertex>',
-				'#include <begin_vertex>\nvFace = aFace;\nvTint = aTint;'
+				`#include <begin_vertex>\nvFace = ${FACE_GLSL};\nvTint = aTint;`
 			);
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <normal_fragment_maps>', RELIEF)

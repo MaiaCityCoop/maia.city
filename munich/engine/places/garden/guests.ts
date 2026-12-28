@@ -4,6 +4,7 @@ import { place } from '../../lake/seehaus/plan';
 import { type Person, someone } from '../../people/crowd';
 import { chance } from '../../people/random';
 import { lookOf } from '../../people/wardrobe';
+import { made } from '../../render/queue';
 import { type Hut, HUTS, TOWER } from '../site';
 import type { Seat } from './plan';
 
@@ -19,15 +20,13 @@ export function doingOf(seat: Seat): 'dine' | 'talk' | 'rest' | 'sit' {
 const lift = (scale: number, child: boolean): number =>
 	child ? 0.475 - 0.46 * scale : 0.822 - 0.805 * scale;
 
-function guests(seats: readonly Seat[]): Person[] {
-	return seats.map((seat) => {
-		const one = someone(seat.seed + SEED, {
-			...{ x: seat.x, z: seat.z, heading: seat.heading, rank: seat.rank },
-			...{ kind: seat.child ? 'child' : 'adult', doing: doingOf(seat) },
-			...{ place: 'table', seated: true }
-		});
-		return { ...one, y: lift(lookOf(one, 'summer').scale, seat.child) };
+function guest(seat: Seat): Person {
+	const one = someone(seat.seed + SEED, {
+		...{ x: seat.x, z: seat.z, heading: seat.heading, rank: seat.rank },
+		...{ kind: seat.child ? 'child' : 'adult', doing: doingOf(seat) },
+		...{ place: 'table', seated: true }
 	});
+	return { ...one, y: lift(lookOf(one, 'summer').scale, seat.child) };
 }
 
 /** From a hut's own frame to the city's: `u` along it, `v` out of the wall that sells. */
@@ -98,8 +97,13 @@ function band(): Person[] {
 	);
 }
 
-export const inTheGarden = (seats: readonly Seat[]): Person[] => [
-	...guests(seats),
-	...atTheCounters(),
-	...band()
-];
+/** A hundred of them at a time. */
+export function* gathering(seats: readonly Seat[]): Generator<void, Person[]> {
+	const out: Person[] = [];
+	for (const [i, seat] of seats.entries()) {
+		out.push(guest(seat));
+		if (i % 100 === 99) yield;
+	}
+	return [...out, ...atTheCounters(), ...band()];
+}
+export const inTheGarden = (seats: readonly Seat[]): Person[] => made(gathering(seats));

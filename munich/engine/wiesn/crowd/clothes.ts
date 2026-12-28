@@ -7,6 +7,7 @@ import { hairOf } from '../../people/models/head';
 import type { Shape, V3 } from '../../people/models/shape';
 import { smallArms, smallLegs, smallTrunk } from '../../people/models/small';
 import { B } from '../../people/motion/bones';
+import { shelved } from '../../people/shelved';
 import { type Look, Wardrobe } from '../../people/wardrobe';
 import { TRACHT } from './tracht.glsl';
 
@@ -169,12 +170,16 @@ function sew(name: string): Sewn {
 	kept.set(name, done);
 	return done;
 }
+/** Kept as well: moulded anew for the next fair they would lie on the shelf a second time. */
+const plainly = (name: string): Packed => shelved(`fair afar ${name}`, FAR[name]!);
 /** Makes the clothes one after the other, for whoever has no time to wait for all of them. */
 export function* sewn(): Generator<void> {
 	for (const name of Object.keys(NEW)) {
 		sew(name);
 		yield;
 	}
+	for (const name of Object.keys(FAR)) plainly(name);
+	yield;
 }
 
 export class FairWardrobe extends Wardrobe {
@@ -195,8 +200,8 @@ export class FairWardrobe extends Wardrobe {
 			this.own.set(name, id);
 			this.touch.set(id, library.add(closest));
 		}
-		for (const [name, make] of Object.entries(FAR)) {
-			const shape = pack(make());
+		for (const name of Object.keys(FAR)) {
+			const shape = plainly(name);
 			this.far.set(name, library.add(shape));
 			// A picture may ask for any of the three; all are the same here.
 			library.add(shape);

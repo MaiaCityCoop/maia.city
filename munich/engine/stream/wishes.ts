@@ -60,7 +60,7 @@ export function wishesOf(
 				if (!note.bytes[kind.name]) continue;
 				const key = keyOf(note.id, `${part.name} ${kind.name}`);
 				const hold = held(key) ? HOLD : 1;
-				if (soon > kind.reach(eye) * hold) continue;
+				if (soon > kind.reach(eye, note.id) * hold) continue;
 				const rank = (soon * (behind ? BEHIND : 1)) / hold - (kind.first ?? 0);
 				out.push({ key, part, note, kind, weight: weightIn(note, kind.name), rank });
 			}

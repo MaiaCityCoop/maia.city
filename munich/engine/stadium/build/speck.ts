@@ -1,38 +1,17 @@
 // The stadium for somebody who sees it from the other end of the town: pitch, rows, backs, roofs and
 // masts in one drawing of a few hundred triangles. It stands in for the real one until that is
 // raised, so that the high bank is never bare; the map's own plain house of it is left out.
-import {
-	BufferAttribute,
-	BufferGeometry,
-	Color,
-	DoubleSide,
-	Mesh,
-	MeshStandardMaterial
-} from 'three';
+import { Mesh } from 'three';
+import { farSkin, Sheet, type V3 } from '../../places/afar/sheet';
 import { at } from '../plan/edge';
 import { PITCH } from '../plan/frame';
 import { deepAt, length, rowsAt, type Stand, yOf } from '../plan/rows';
 import { STANDS } from '../plan/stands';
 import { COLOURS, MAST, MASTS, ROOFS } from '../plan/things';
 
-type V3 = readonly [number, number, number];
 const TURF = 0x5d7440;
 const ROOF = 0xb3b7b6;
 const CINDER = 0x8d8a83;
-
-class Sheet {
-	readonly at: number[] = [];
-	readonly colour: number[] = [];
-	private readonly now = new Color();
-
-	quad(colour: number, a: V3, b: V3, c: V3, d: V3): void {
-		this.now.set(colour);
-		for (const p of [a, b, c, a, c, d]) {
-			this.at.push(...p);
-			this.colour.push(this.now.r, this.now.g, this.now.b);
-		}
-	}
-}
 
 /** Rows as one slope, the back of the stand down to the street, and its two sides. */
 function stand(sheet: Sheet, s: Stand): void {
@@ -99,12 +78,7 @@ export function speck(): Mesh {
 			const low = high - MAST.head.high;
 			sheet.quad(COLOURS.mast, [lx, low, lz], [rx, low, rz], [rx, high, rz], [lx, high, lz]);
 		}
-	const g = new BufferGeometry();
-	g.setAttribute('position', new BufferAttribute(new Float32Array(sheet.at), 3));
-	g.setAttribute('color', new BufferAttribute(new Float32Array(sheet.colour), 3));
-	g.computeVertexNormals();
-	const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: DoubleSide });
-	const mesh = new Mesh(g, m);
+	const mesh = new Mesh(sheet.geometry(), farSkin());
 	mesh.name = 'stadium as a speck';
 	mesh.castShadow = false;
 	return mesh;

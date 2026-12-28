@@ -10,6 +10,7 @@ import { Group, type IUniform, Vector2, Vector3, Vector4 } from 'three';
 import type { Season } from '../../../film/types';
 import type { Quality } from '../../part';
 import { Library, SHELF, table } from '../../people/library';
+import { carry, FULL } from '../../render/carry';
 import type { Guest, Host, Look } from '../hooks';
 import { bakeClips, clip, ROWS, WIDTH } from './clips';
 import { Far } from './far';
@@ -17,7 +18,7 @@ import { type Folk, gathering } from './folk';
 import { Near } from './near';
 import { Pictures } from './pictures';
 import { Table } from './table';
-import { FanWardrobe } from './things';
+import { FanWardrobe, mouldFans } from './things';
 import { Walkers } from './walkers';
 import { Visitor, watched } from './watch';
 import { crowdSecond, fullAt, moodAt, queuesAt, stewardsAt } from './when';
@@ -28,9 +29,12 @@ export { fullAt, fullOf } from './when';
 
 /** Rain at which hoods go up and capes come out. */
 const WET = 0.2;
+const isWet = ({ rain, snowfall }: Look['frame']['air']) => rain + snowfall * 0.3 > WET;
 
 /** Points across one small picture: 12, 24 and 52 megabytes in all. */
 const SHARP: Record<Quality, number> = { low: 32, medium: 48, high: 68 };
+/** A phone has the smallest, whatever else it draws finer: twice as wide as those of its streets. */
+const sharp = (quality: Quality): number => SHARP[carry.side < FULL.side ? 'low' : quality];
 
 class Crowd implements Guest {
 	readonly object = new Group();
@@ -60,7 +64,7 @@ class Crowd implements Guest {
 	) {
 		this.table = new Table(folk);
 		this.object.name = 'crowd';
-		this.pictures = new Pictures(SHARP.medium);
+		this.pictures = new Pictures(sharp('medium'));
 		const { list } = this.table.folk;
 		this.walkers = new Walkers(this.table);
 		this.jobs = Uint8Array.from(list, ({ job }) =>
@@ -88,7 +92,11 @@ class Crowd implements Guest {
 	*raise(): Generator<unknown> {
 		this.uniforms.uPoses!.value = table(bakeClips(), WIDTH, ROWS);
 		yield;
-		yield* this.table.dress(this.wardrobe, this.season, false);
+		// Where they come to somebody who is near already, they come dressed for the day.
+		const air = this.host.kit.now?.()?.air;
+		if (air) [this.season, this.wet] = [air.season, isWet(air)];
+		this.light = this.season === 'summer' && !this.wet;
+		yield* this.table.dress(this.wardrobe, this.season, this.wet);
 		const { library, uniforms, wardrobe } = this;
 		uniforms.uLibrary!.value = library.texture();
 		yield;
@@ -107,8 +115,8 @@ class Crowd implements Guest {
 	}
 
 	private weather({ frame }: Look): void {
-		const { season, rain, snowfall } = frame.air;
-		const wet = rain + snowfall * 0.3 > WET;
+		const { season } = frame.air;
+		const wet = isWet(frame.air);
 		if (season !== this.season || wet !== this.wet) {
 			[this.season, this.wet] = [season, wet];
 			this.dressing = this.table.dress(this.wardrobe, season, wet);
@@ -163,7 +171,7 @@ class Crowd implements Guest {
 		this.walkers.update(second, cut);
 		(this.uniforms.uEye!.value as Vector3).copy(eye);
 		const { camera, quality } = frame;
-		if (this.pictures.resize(SHARP[quality])) this.take();
+		if (this.pictures.resize(sharp(quality))) this.take();
 		const { on } = this.walkers;
 		this.object.updateWorldMatrix(true, false);
 		const parent = this.object.matrixWorld;
@@ -188,7 +196,9 @@ class Crowd implements Guest {
 
 /** The crowd as a guest of the building; making it is spread over many frames. */
 export function* buildCrowd(host: Host): Generator<unknown, Guest> {
-	const crowd = new Crowd(host, yield* gathering());
+	const folk = yield* gathering();
+	yield* mouldFans();
+	const crowd = new Crowd(host, folk);
 	yield;
 	yield* crowd.raise();
 	return crowd;

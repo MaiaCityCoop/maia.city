@@ -45,6 +45,28 @@ export const unit = (a: V3): V3 => {
 };
 const add = (a: V3, b: V3, k: number): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
+/** Steps in a metre by which a place on a face is kept: fine ones for iron, whose rivets are a
+ * centimetre wide, and coarse ones for what is longer than those reach, the street, which has
+ * nothing smaller than a paving stone. */
+const [FINE, COARSE] = [900, 75];
+const FAR = 32_000 / FINE;
+/** For the shader: the face as it was told. Its last number says which steps it was kept in. */
+export const FACE_GLSL = `vec4(aFace.xy / (mod(aFace.w, 2.0) > 0.5 ? ${COARSE}.0 : ${FINE}.0), aFace.z / ${FINE}.0, floor(aFace.w * 0.5))`;
+
+/** Four corners' places on their face, half as large as in floats. */
+function pack(out: Int16Array, face: readonly number[], first: number): void {
+	let wide = 0;
+	for (let i = first; i < first + 16; i += 4)
+		wide = Math.max(wide, Math.abs(face[i]!), Math.abs(face[i + 1]!));
+	const step = wide > FAR ? COARSE : FINE;
+	for (let i = first; i < first + 16; i += 4) {
+		out[i] = Math.round(face[i]! * step);
+		out[i + 1] = Math.round(face[i + 1]! * step);
+		out[i + 2] = Math.round(face[i + 2]! * FINE);
+		out[i + 3] = face[i + 3]! * 2 + (step === COARSE ? 1 : 0);
+	}
+}
+
 /** Turns a place of the mould into one of the city. */
 export type Place = (p: V3) => V3;
 
@@ -232,7 +254,9 @@ export class Form {
 		const g = new BufferGeometry();
 		g.setAttribute('position', new BufferAttribute(new Float32Array(this.at), 3));
 		g.setAttribute('normal', new BufferAttribute(new Int8Array(this.normal), 4, true));
-		g.setAttribute('aFace', new BufferAttribute(new Float32Array(this.face), 4));
+		const face = new Int16Array(this.face.length);
+		for (let i = 0; i < face.length; i += 16) pack(face, this.face, i);
+		g.setAttribute('aFace', new BufferAttribute(face, 4));
 		g.setAttribute('aTint', new BufferAttribute(new Uint8Array(this.tint), 4, true));
 		g.setIndex(this.index);
 		g.computeBoundingBox();

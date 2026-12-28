@@ -1,0 +1,43 @@
+// Which of the arrays that were made while it watches are still held by somebody. The page's own sum
+// (stream-town.ts) also counts the code that a first visit has made the engine compile, some
+// megabytes that look like arrays and are none: with the compiler off (BUN_JSC_useJIT=0) the
+// Hackerbrücke leaves 2.7 MB in that sum, with it 7.5.
+const KINDS = [
+	...['Float32Array', 'Float64Array', 'Int8Array', 'Uint8Array', 'Uint8ClampedArray'],
+	...['Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'ArrayBuffer']
+] as const;
+/** Bytes from which on an array is followed. */
+const LEAST = 16_000;
+
+type Made = { byteLength: number };
+type Maker = new (...all: unknown[]) => Made;
+const all = globalThis as unknown as Record<string, Maker>;
+
+export class Born {
+	private readonly known: { it: WeakRef<Made>; bytes: number }[] = [];
+	private readonly own = KINDS.map((kind) => [kind, all[kind]!] as const);
+
+	constructor() {
+		const { known } = this;
+		for (const [kind, own] of this.own) {
+			const watched: Maker = new Proxy(own, {
+				construct(_, given, asked) {
+					const it = Reflect.construct(own, given, asked === watched ? own : asked) as Made;
+					const { byteLength: bytes } = it;
+					if (bytes >= LEAST) known.push({ it: new WeakRef(it), bytes });
+					return it;
+				}
+			});
+			all[kind] = watched;
+		}
+	}
+
+	/** Bytes of those that still live; asked for when nothing holds the others any more. */
+	get alive(): number {
+		return this.known.reduce((sum, { it, bytes }) => sum + (it.deref() ? bytes : 0), 0);
+	}
+
+	close(): void {
+		for (const [kind, own] of this.own) all[kind] = own;
+	}
+}

@@ -1,6 +1,8 @@
 // One riveted arch: two chords of plates and angles with lattice between, plates where bars meet,
 // hangers down to the cross girders, and the tie that keeps its feet together.
+import { type Matrix4, Vector3 } from 'three';
 import type { Form, V3 } from '../kit/form';
+import { between } from '../kit/many';
 import { ARCH, at, level, SPAN, SPANS, TIE } from '../plan';
 import { BAR, PLATE, PLATE2 } from './paint';
 import { BAY, BAYS, BENCH, lower, SADDLE, SEAT, tieEnds, upper } from './shape';
@@ -109,7 +111,7 @@ function hung(f: Form, fine: boolean): void {
 }
 
 /** Over each pier plates close the gap between two arches: the broad foot everybody sits on. */
-function saddles(f: Form): void {
+export function saddles(f: Form): void {
 	for (let i = 0; i <= SPANS; i++)
 		for (const side of [-1, 1]) {
 			const from = i * SPAN;
@@ -131,24 +133,37 @@ function saddles(f: Form): void {
 				f.bar([0, -0.9, t * 1.05], [0, SEAT, t * 1.05], [1, 0, 0], 0.3, 0.02);
 			}
 		}
+	f.place = null;
 }
 
-/** All twelve arches, or the two of one span: whoever builds them in a running picture asks one by one. */
-export function arches(f: Form, fine: boolean, span?: number): void {
-	// Between two bearings everything is measured from a straight line.
-	for (let i = span ?? 0; i <= (span ?? SPANS - 1); i++)
-		for (const side of [-1, 1]) {
-			const from = i * SPAN;
-			const [h0, h1] = [level(from), level(from + SPAN)];
-			f.place = ([s, y, t]) => {
-				const [x, z] = at(from + s, side * ARCH + t);
-				return [x, h0 + ((h1 - h0) * s) / SPAN + y, z];
-			};
-			chord(f, upper, 1, fine);
-			chord(f, lower, -1, fine);
-			lattice(f, fine);
-			hung(f, fine);
-		}
-	if (!span) saddles(f);
-	f.place = null;
+/** One arch in its own metres, from bearing to bearing: all twelve are alike. */
+export function arch(f: Form, fine: boolean): void {
+	chord(f, upper, 1, fine);
+	chord(f, lower, -1, fine);
+	lattice(f, fine);
+	hung(f, fine);
+}
+
+/** The two bearings of every arch, at the height of the pavement: between them it is measured from
+ * a straight line. */
+const bearings = (): [V3, V3][] =>
+	Array.from({ length: SPANS * 2 }, (_, i) => {
+		const [from, side] = [Math.floor(i / 2) * SPAN, i % 2 ? 1 : -1];
+		const end = (s: number): V3 => {
+			const [x, z] = at(s, side * ARCH);
+			return [x, level(s), z];
+		};
+		return [end(from), end(from + SPAN)];
+	});
+
+/** How each of them stands in the city, the two of a span one after the other. */
+export const archesAt = (): Matrix4[] => bearings().map(([a, b]) => between(a, b, SPAN));
+
+/** All twelve arches and what lies between them, as they stand in the city. */
+export function arches(f: Form, fine: boolean): void {
+	for (const m of archesAt()) {
+		f.place = (p) => new Vector3(...p).applyMatrix4(m).toArray();
+		arch(f, fine);
+	}
+	saddles(f);
 }

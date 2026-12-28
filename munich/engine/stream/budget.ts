@@ -18,16 +18,40 @@ export const SITES = {
 	'beer garden and temple hill': { card: 13 * MB, page: 12 * MB },
 	'Friedensengel and Muffatwerk': { card: 2 * MB, page: 3 * MB },
 	'park furniture by the Isar': { card: 2 * MB, page: 4 * MB },
-	'sports ground on a roof': { card: 1 * MB, page: 4 * MB }
+	'sports ground on a roof': { card: 1 * MB, page: 4 * MB },
+	'viaduct at Candidplatz': { card: 2 * MB, page: 3 * MB },
+	'S-Bahn at Ostbahnhof': { card: 5 * MB, page: 6 * MB },
+	Hackerbrücke: { card: 17 * MB, page: 7 * MB },
+	games: { card: 6 * MB, page: 4 * MB },
+	'Stadium on Grünwalder Straße': { card: 10 * MB, page: 4 * MB },
+	Theresienwiese: { card: 6 * MB, page: 4 * MB }
 } as const satisfies Partial<Record<PartName, Weight>>;
 export type SiteName = keyof typeof SITES;
+/** The same for the pieces some of them fall into (pieces.ts), each on top of the place itself. */
+export const PIECES = {
+	'people on the Hackerbrücke': { card: 9 * MB, page: 6 * MB },
+	'crowd in the stadium': { card: 8 * MB, page: 6 * MB },
+	'match in the stadium': { card: 6 * MB, page: 4 * MB },
+	Oktoberfest: { card: 20 * MB, page: 12 * MB },
+	'people at the Oktoberfest': { card: 8 * MB, page: 6 * MB },
+	'hall of a tent': { card: 14 * MB, page: 8 * MB }
+} as const satisfies Record<string, Weight>;
+export type PieceName = keyof typeof PIECES;
+
 /** Metres from which a place is built, if it draws nothing of itself as far away as a small city
  * reaches (reachOf in engine/pocket.ts). The garden is seen from 620 on. */
-export const COMES: Partial<Record<SiteName, number>> = { 'beer garden and temple hill': 720 };
+export const COMES: Partial<Record<SiteName, number>> = {
+	'beer garden and temple hill': 720,
+	'Stadium on Grünwalder Straße': 800,
+	// Counted from points along the field (ALONG in engine/wiesn/pieces.ts).
+	Theresienwiese: 700,
+	Hackerbrücke: 700,
+	games: 170
+};
 
 /** The lid itself, for all that streams. Any place fits under it with the houses around it, and
  * wherever none is near, the houses keep to their own share and the rest stays free. */
-export const POT: Weight = { card: 36 * MB, page: 16 * MB };
+export const POT: Weight = { card: 56 * MB, page: 30 * MB };
 
 /** What is all over the city and still built once, around the place the page opened at. Beyond it
  * the page has to open anew (ui/travel.ts). Whoever lets one of these stream takes it out here, and

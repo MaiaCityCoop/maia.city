@@ -13,7 +13,7 @@ import { roads } from '../render/carry';
 import { settle } from '../render/once';
 import { type Small, tooFar } from '../small';
 import { Cards, LAMP, type Paint, vehicleDepth, vehiclePaint } from './look/material';
-import { buildModels, DEGREES, type Model, MODELS } from './models/library';
+import { buildModels, DEGREES, type Model } from './models/library';
 import { STANDS } from './sim/kinds';
 import type { Pose } from './sim/pose';
 
@@ -44,11 +44,16 @@ export class Fleet {
 	/** Whether a small city has no street of its own at a place. */
 	private readonly bare: (x: number, z: number) => boolean;
 
-	/** Room for `vehicles`, and for what stands on the pavements beside them. */
-	constructor(vehicles: number, small?: Small) {
+	/** Room for `vehicles`, and for what stands on the pavements beside them. Of a street that brings
+	 * its own `models` nobody asks for another one. */
+	constructor(
+		vehicles: number,
+		small?: Small,
+		stands = STANDS,
+		models = buildModels(roads.finest)
+	) {
 		this.bare = tooFar(small);
-		const count = vehicles + STANDS;
-		const models = buildModels(roads.finest);
+		const count = vehicles + stands;
 		let [points, corners] = [0, 0];
 		for (const g of new Set([...models.values()].flat())) {
 			points += g.attributes.position!.count;
@@ -72,7 +77,7 @@ export class Fleet {
 			g.dispose();
 			return id;
 		};
-		for (const m of MODELS) this.shapes.set(m, models.get(m)!.map(idOf));
+		for (const [model, shapes] of models) this.shapes.set(model, shapes.map(idOf));
 		this.degree = new Int8Array(count).fill(-1);
 		// How far each shape reaches is asked while it is drawn, when its corners are gone.
 		for (const ids of this.shapes.values())

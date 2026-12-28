@@ -188,25 +188,53 @@ const NEW: Record<string, Make> = {
 	flag: { make: flag },
 	vest: { make: (f: Fine) => vest(trunkOf('jacket', f)), small: () => vest(smallTrunk('jacket')) }
 };
-const kept = new Map<string, [Packed, Packed, Packed]>();
+type Three = readonly [Packed, Packed, Packed];
+const kept = new Map<string, Three>();
+/** What is moulded once and lies on the shelf for good: fine, plain and small. */
+function three(name: string, make: () => Three): Three {
+	const known = kept.get(name) ?? make();
+	kept.set(name, known);
+	return known;
+}
+const sewn = (name: string): Three =>
+	three(name, () => {
+		const { make, small = () => make(false) } = NEW[name]!;
+		return [pack(make(true)), pack(make(false)), pack(small())];
+	});
+/** What replaces a city's thing far off: made once, or every new crowd would lay its own on the shelf. */
+const flat = new Map<string, Packed>();
 const SLEEVES = ['long', 'thick', 'short', 'long-w', 'thick-w', 'short-w', 'none'] as const;
+/** The city's sleeves with hands that hold up when thousands raise them. */
+const sleeves = (name: (typeof SLEEVES)[number]): Three =>
+	three(name, () => {
+		const [cut, woman] = name.split('-') as ['long' | 'thick' | 'short' | 'none', string?];
+		const sex = woman || cut === 'none' ? 'woman' : 'man';
+		const make = (grade: 'fine' | 'plain' | 'small') => pack(armsWithHands(cut, sex, grade));
+		return [make('fine'), make('plain'), make('small')];
+	});
+/** Moulds all of it, a thing at a time, for whoever opens the chest beside a running picture. */
+export function* mouldFans(): Generator<void> {
+	for (const name of Object.keys(NEW)) {
+		sewn(name);
+		yield;
+	}
+	for (const name of SLEEVES) {
+		sleeves(name);
+		yield;
+	}
+	for (const _ of calmHair()) yield;
+}
 
 /** The city's chest of clothes with the stadium's own things in it. */
 export class FanWardrobe extends Wardrobe {
 	private readonly own = new Map<string, number>();
 	constructor(library: Library) {
 		super(library);
-		for (const [name, { make, small }] of Object.entries(NEW)) {
-			const three = kept.get(name) ?? [
-				pack(make(true)),
-				pack(make(false)),
-				pack((small ?? (() => make(false)))())
-			];
-			kept.set(name, three as [Packed, Packed, Packed]);
-			const [fine, plain, far] = three;
-			this.own.set(name, library.add(fine!));
-			library.add(plain!);
-			library.add(far!);
+		for (const name of Object.keys(NEW)) {
+			const [fine, plain, far] = sewn(name);
+			this.own.set(name, library.add(fine));
+			library.add(plain);
+			library.add(far);
 		}
 		for (const name of SLEEVES) this.hands(library, name);
 		if (isMeasured()) this.packed(library);
@@ -217,22 +245,17 @@ export class FanWardrobe extends Wardrobe {
 			library.pieces[id] = library.pieces[library.add(fine)]!;
 		}
 	}
-	/** The city's sleeves with hands that hold up when thousands raise them. */
 	private hands(library: Library, name: (typeof SLEEVES)[number]): void {
-		const [cut, woman] = name.split('-') as ['long' | 'thick' | 'short' | 'none', string?];
-		const sex = woman || cut === 'none' ? 'woman' : 'man';
-		const make = (grade: 'fine' | 'plain' | 'small') => pack(armsWithHands(cut, sex, grade));
-		const three = kept.get(name) ?? [make('fine'), make('plain'), make('small')];
-		kept.set(name, three as [Packed, Packed, Packed]);
 		const id = super.id(name);
-		three.forEach((made, k) => {
+		sleeves(name).forEach((made, k) => {
 			library.pieces[id + k] = library.pieces[library.add(made)]!;
 		});
 	}
 	/** Far off, whoever stands packed together wears one chunk a thing. */
 	private packed(library: Library): void {
 		const swap = (name: string, make: () => Shape) => {
-			const made = pack(make());
+			const made = flat.get(name) ?? pack(make());
+			flat.set(name, made);
 			library.pieces[super.id(name) + 2] = library.pieces[library.add(made)]!;
 		};
 		for (const { name } of MODELS) {

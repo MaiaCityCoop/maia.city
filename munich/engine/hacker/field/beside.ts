@@ -15,7 +15,8 @@ const WOOD: Stuff = { kind: 'wood', colour: 0x4b4036, rough: 0.9 };
 const HERE = 320;
 const STEP = 6;
 
-export function beside(f: Form, tracks: readonly Track[], net: Net, land: HeightAt): void {
+type Making = Generator<void, void>;
+export function* beside(f: Form, tracks: readonly Track[], net: Net, land: HeightAt): Making {
 	f.place = null;
 	const here = spot();
 	/** The place `off` metres to the right of a track, or null where another one is in the way. */
@@ -26,8 +27,9 @@ export function beside(f: Form, tracks: readonly Track[], net: Net, land: Height
 		return net.near(...p, n) < room ? null : p;
 	};
 	const on = ([x, z]: Pt, up: number): V3 => [x, land(x, z) + BALLAST + up, z];
-	tracks.forEach((track, n) => {
-		if (track.long < 200) return;
+	for (const [n, track] of tracks.entries()) {
+		if (n % 8 === 7) yield;
+		if (track.long < 200) continue;
 		if (n % 3 === 0) {
 			let last: Pt | null = null;
 			for (let d = 4; d < track.long; d += STEP) {
@@ -35,7 +37,7 @@ export function beside(f: Form, tracks: readonly Track[], net: Net, land: Height
 				if (p && last) f.of(TROUGH).bar(on(last, 0.03), on(p, 0.03), [0, 1, 0], 0.2, 0.36);
 				last = p;
 			}
-			return;
+			continue;
 		}
 		// Here and there, never the same distance apart.
 		for (let d = 30 + 60 * chance(n, 3); d < track.long - 20; d += 70 + 150 * chance(n, d)) {
@@ -60,5 +62,5 @@ export function beside(f: Form, tracks: readonly Track[], net: Net, land: Height
 				);
 			}
 		}
-	});
+	}
 }

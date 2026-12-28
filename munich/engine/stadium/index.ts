@@ -2,19 +2,21 @@
 // and nothing else is made before the eye is within 900 metres; then the building grows a few
 // milliseconds in every frame, and after it whoever plays and watches (guests.ts). Everything hangs
 // in one group that is turned and set down on the high bank, so all who build here think in the
-// stadium's own metres.
-import { Group, type MeshStandardMaterial, Vector3 } from 'three';
+// stadium's own metres. In a city that streams the building comes as one thing, whoever plays and
+// watches as two more (pieces.ts), and the small shape stands there for good (engine/places/afar).
+import { Group, type Mesh, type MeshStandardMaterial, Vector3 } from 'three';
 import type { Indoors } from '../move/space';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';
 import { Building } from './build';
-import { flood, floodAt } from './build/flood';
+import { flood } from './build/flood';
 import { Lawn } from './build/lawn';
 import { Shades } from './build/shades';
 import { speck } from './build/speck';
+import { came, lookOf, setDown } from './came';
 import { GUESTS } from './guests';
-import type { Guest, Look, Score } from './hooks';
-import { CENTRE, LEVEL, toStadium, TURN } from './plan/frame';
+import type { Guest, Make, Score } from './hooks';
+import { CENTRE, LEVEL } from './plan/frame';
 import { stadiumSeam } from './floor.glsl';
 import { stadiumRooms } from './seam';
 
@@ -36,12 +38,12 @@ export class Stadium {
 	private readonly eye = new Vector3();
 	private work?: Generator<unknown>;
 
-	constructor(private readonly kit: Pick<Kit, 'renderer' | 'height'>) {
+	constructor(
+		private readonly kit: Pick<Kit, 'renderer' | 'height'>,
+		private readonly makes: readonly Make[] = GUESTS
+	) {
 		this.object.name = 'stadium';
-		this.object.position.set(CENTRE[0], LEVEL, CENTRE[1]);
-		this.object.rotation.y = -TURN;
-		this.object.updateMatrix();
-		this.object.matrixAutoUpdate = false;
+		setDown(this.object);
 		this.building = new Building(kit.renderer);
 		this.object.add(this.building.object, this.shades.mesh);
 		this.work = this.raise();
@@ -49,7 +51,7 @@ export class Stadium {
 
 	private *raise(): Generator<unknown> {
 		yield* this.building.raise();
-		for (const make of GUESTS) {
+		for (const make of this.makes) {
 			const made = make({ kit: this.kit, shades: this.shades });
 			const guest = 'next' in made ? yield* made : made;
 			this.guests.push(guest);
@@ -61,27 +63,29 @@ export class Stadium {
 	get done(): boolean {
 		return !this.work;
 	}
+	/** Builds all of it now, for whoever may take a while. */
+	*whole(): Generator<void, void> {
+		while (this.work && !this.work.next().done) yield;
+		this.work = undefined;
+	}
 
 	private first<T>(ask: (g: Guest) => T | undefined): T | undefined {
-		for (const g of this.guests) {
+		for (const g of [...this.guests, ...came]) {
 			const answer = ask(g);
 			if (answer !== undefined) return answer;
 		}
 		return undefined;
 	}
 
-	update(frame: Frame, far: number, quick: boolean): void {
+	update(frame: Frame, quick: boolean): void {
 		const began = performance.now();
 		// A film that cuts here wants everything at once; whoever walks up gets a little per frame.
 		while (this.work && (!frame.dt || !quick || performance.now() - began < BUDGET))
 			if (this.work.next().done) this.work = undefined;
-		const { position } = frame.camera;
-		const [x, z] = toStadium(position.x, position.z);
-		this.eye.set(x, position.y - LEVEL, z);
-		const { hour, night } = frame.air;
-		flood.uFlood.value = floodAt(night);
-		const look: Look = { frame, eye: this.eye, far, hour, flood: flood.uFlood.value };
-		this.lawn.update(frame, x, this.eye.y, z);
+		const look = lookOf(frame, this.eye);
+		flood.uFlood.value = look.flood;
+		const { hour } = look;
+		this.lawn.update(frame, this.eye.x, this.eye.y, this.eye.z);
 		for (const g of this.guests) g.update(look);
 		this.building.update(look, {
 			score: this.first((g) => g.score?.(hour)) ?? QUIET,
@@ -99,17 +103,22 @@ export class Stadium {
 	}
 }
 
-export const buildStadium = (
-	kit: Pick<Kit, 'renderer' | 'height'>
-): Part & { indoors: Indoors; ready(): boolean } => {
+type Stands = Part & { indoors: Indoors; ready(): boolean };
+export function* buildStadium(
+	kit: Pick<Kit, 'renderer' | 'height' | 'comes'>
+): Generator<void, Stands> {
 	const object = new Group();
 	object.name = 'Stadium on Grünwalder Straße';
 	let place: Stadium | null = null;
+	const stands = (makes?: readonly Make[]) => {
+		place = new Stadium(kit, makes);
+		object.add(place.object, place.lawn.object);
+		return place;
+	};
 	/** What stands there for whoever is far away, and until the real one is raised. */
-	const small = speck();
-	small.position.set(CENTRE[0], LEVEL, CENTRE[1]);
-	small.rotation.y = -TURN;
-	object.add(small);
+	let small: Mesh | undefined;
+	if (kit.comes?.has('Stadium on Grünwalder Straße')) yield* stands([]).whole();
+	else object.add((small = speck()));
 	return {
 		layer: 'facades',
 		object,
@@ -120,27 +129,25 @@ export const buildStadium = (
 		update(frame) {
 			const { x, y, z } = frame.camera.position;
 			const far = Math.hypot(x - CENTRE[0], y - LEVEL, z - CENTRE[1]);
-			if (!place && far < BUILT) {
-				place = new Stadium(kit);
-				object.add(place.object, place.lawn.object);
-			}
-			small.visible = !place?.done || far >= BUILT * 2.2;
+			if (!place && far < BUILT) stands();
+			if (small) small.visible = !place?.done || far >= BUILT * 2.2;
 			if (!place) return;
 			// The city skips a hidden part for good, so only what is inside it hides.
 			place.object.visible = far < BUILT * 2.2;
-			stadiumSeam.uStadiumThere.value = place.object.visible ? 1 : 0;
-			if (place.object.visible) place.update(frame, far, true);
+			// While it is built for later the ground does not make room for it yet.
+			stadiumSeam.uStadiumThere.value = place.object.visible && object.parent ? 1 : 0;
+			if (place.object.visible) place.update(frame, true);
 			else {
 				flood.uFlood.value = 0;
 				place.lawn.object.visible = false;
 			}
-			if (place.done && place.object.visible) small.visible = false;
+			if (small && place.done && place.object.visible) small.visible = false;
 		},
 		dispose() {
 			stadiumSeam.uStadiumThere.value = 0;
-			small.geometry.dispose();
-			(small.material as MeshStandardMaterial).dispose();
+			small?.geometry.dispose();
+			(small?.material as MeshStandardMaterial | undefined)?.dispose();
 			place?.dispose();
 		}
 	};
-};
+}
