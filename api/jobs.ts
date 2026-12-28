@@ -13,9 +13,16 @@ export type Job = {
 	minInterval: number;
 	/** Neon's schedule (UTC minute and hour); none: called by another pass, never scheduled. */
 	cron?: string;
+	/** The schedule on next instead: seldom, so its database sleeps between (Neon: 5 idle minutes). */
+	cronNext?: string;
 };
 
 export const JOBS: Record<string, Job> = {
 	// The actor engine's pass, then the outbox; then every ticking actor's next tick.
-	'/jobs/actors': { op: 'job.actors', minInterval: 30, cron: '* * * * *' }
+	'/jobs/actors': {
+		op: 'job.actors',
+		minInterval: 30,
+		cron: '* * * * *',
+		cronNext: '7 * * * *'
+	}
 };

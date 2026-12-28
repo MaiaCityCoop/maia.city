@@ -26,6 +26,21 @@ test('the schedule the log reads is the one neon.ts deploys', () => {
 	for (const cron of Object.values(SCHEDULE)) expect(() => cronMatcher(cron)).not.toThrow();
 });
 
+test('next runs its jobs hourly, so its database can sleep; live, or no name, every minute', async () => {
+	const { triggersFor } = await import('../neon');
+	const cron = (env?: string) =>
+		Object.values(triggersFor(env)).map((t) => [t.functionPath, t.cron]);
+	expect(cron('next')).toEqual([['/jobs/actors', '7 * * * *']]);
+	for (const env of ['live', undefined, 'nxt'])
+		expect(cron(env)).toEqual([['/jobs/actors', '* * * * *']]);
+	// Neon puts a database to sleep after five idle minutes.
+	const t0 = Date.parse('2025-03-01T00:00:00Z');
+	for (const [, c] of cron('next'))
+		for (const s of slots(c!, t0, t0 + 1440 * M)) expect(s.until - s.at).toBeGreaterThan(30 * M);
+	// The deploy says which environment it is.
+	expect(await Bun.file('scripts/deploy.ts').text()).toMatch(/MAIA_ENV: env/);
+});
+
 test('cron slots: minute and hour fields, each slot ending at the next', () => {
 	const t0 = Date.parse('2025-03-01T00:00:00Z');
 	expect(slots('*/10 * * * *', t0, t0 + 60 * M).map((s) => s.at)).toEqual(

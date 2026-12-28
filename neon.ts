@@ -2,6 +2,21 @@ import { defineConfig } from '@neon/config/v1';
 import { JOBS } from './api/jobs';
 
 /**
+ * One trigger per scheduled row of the JOBS table (api/jobs.ts), named by its path's last part: the
+ * actor engine's pass every minute (the outbox drains there; billing's reconcile is an actor tick; so
+ * are the thumbnails). On next hourly, so its database can sleep. scripts/deploy.ts names the
+ * environment, because Neon's `branch` below cannot change a trigger.
+ */
+export const triggersFor = (env?: string) =>
+	Object.fromEntries(
+		Object.entries(JOBS).flatMap(([path, job]) => {
+			const cron = env === 'next' ? (job.cronNext ?? job.cron) : job.cron;
+			const trigger = { type: 'schedule' as const, function: 'api' as const, functionPath: path };
+			return cron ? [[path.slice('/jobs/'.length), { ...trigger, cron }]] : [];
+		})
+	);
+
+/**
  * Neon services for Maia City. Two cloud environments, one Neon branch each:
  *   live  → the account system + production data   (git: live, https://maia.city)
  *   next  → staging, stable data                      (git: next, https://next.maia.city)
@@ -52,21 +67,7 @@ export default defineConfig({
 	buckets: {
 		data: { access: 'private' }
 	},
-	// One trigger per scheduled row of the JOBS table (api/jobs.ts), named by its path's last
-	// part: the actor engine's pass every minute (the outbox drains there;
-	// billing's reconcile is an actor tick; so are the thumbnails).
-	triggers: Object.fromEntries(
-		Object.entries(JOBS).flatMap(([path, job]) =>
-			job.cron
-				? [
-						[
-							path.slice('/jobs/'.length),
-							{ type: 'schedule' as const, function: 'api', cron: job.cron, functionPath: path }
-						]
-					]
-				: []
-		)
-	),
+	triggers: triggersFor(process.env.MAIA_ENV),
 	branch: (branch) => {
 		if (branch.isDefault) return {};
 		if (!branch.exists) return { ttl: '7d' };
