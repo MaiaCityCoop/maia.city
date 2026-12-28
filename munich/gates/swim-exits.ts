@@ -3,7 +3,7 @@
 import type { Waters } from '../engine/guest/swim/waters';
 import { isWater, toBank } from '../engine/lake/place';
 import { inLake } from '../engine/lake/seam';
-import type { Sheet } from '../engine/water/sheet';
+import type { Cells } from '../engine/water/cells';
 import { still, waterAt } from '../engine/water/surface';
 
 /** Metres of the grid in which ways out are kept, and between two of them along a bank. */
@@ -35,7 +35,7 @@ export class Exits {
 	}
 
 	/** Every few metres along the banks, straight stretches as well: whether one gets out there. */
-	private findExits(sheet: Sheet): void {
+	private findExits(sheet: Cells): void {
 		const { ringSizes, ringPoints } = sheet.arrays as Record<string, ArrayLike<number>>;
 		let first = 0;
 		let run = EVERY;

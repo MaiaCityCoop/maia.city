@@ -1,5 +1,7 @@
 // Opens all that streams in a small city: its houses first, for they are what one sees, and the
 // places that come and go. Whoever moves another part over adds it here (STREAMING.md).
+import type { Box } from '../../city/geo';
+import type { Shade } from '../meadow/city';
 import { brought } from '../move/comings';
 import type { Files } from '../opening';
 import type { Air, Turn } from '../part';
@@ -9,15 +11,25 @@ import type { Pipeline } from '../render/pipeline';
 import { bodiesOfPart, type PartName } from '../solid/register';
 import type { Standing } from '../standing';
 import { SITES, streams } from './budget';
+import { type Ground, openGround } from './ground';
 import { type Growing, openGrowing } from './growing';
 import { type Houses, openHouses } from './houses';
 import { Stream } from './index';
 import { Owned } from './owned';
 import { Site, type Stage } from './sites';
+import { openRivers, type Rivers } from './water';
 
 /** The city as far as something that streams needs it. */
 type Into = { arrival: Arrival; standing: Standing; pipeline: Pipeline; kit?: Kit; air: Air };
-export type Opened = { stream: Stream; houses: Houses; grown: Growing };
+/** Every tree of the map, for the grass under it. */
+type Trees = { shades: Shade[] };
+export type Opened = {
+	stream: Stream;
+	houses: Houses;
+	grown: Growing;
+	ground?: Ground;
+	rivers?: Rivers;
+};
 
 /** `kit` is what the parts of the city are built from, but with the whole map, uncut: whatever comes
  * later stands where nobody was when the page opened. */
@@ -25,15 +37,27 @@ export async function openStream(
 	kit: Kit,
 	files: Files,
 	parts: readonly Listed[],
-	{ arrival, standing, pipeline, kit: own, air }: Into
+	{ arrival, standing, pipeline, kit: own, air }: Into,
+	{ shades }: Trees
 ): Promise<Opened | undefined> {
 	const { renderer, comes } = kit;
 	if (!streams(files)) return undefined;
 	const stream = new Stream(renderer, files.tiles!.worker);
+	const { ground: paved, water } = files.tiles!;
+	const { baked, left, height, pass, scene } = kit;
+	const turn: Turn = (work) => arrival.turn(work);
+	const site = { renderer, height, turn, shades, streets: baked.streets };
+	const ground = paved && (await openGround(site, stream, paved));
+	const wave = !left?.has('Eisbach wave');
+	const south = !left?.has('Isar walk, south') || !!comes?.has('Isar walk, south');
+	const map = ground && ((near: (box: Box) => boolean) => ground.mapIn(near));
+	const bed = { renderer, scene, height, pass, turn, wave, south, map };
+	const rivers = water && (await openRivers(bed, stream, water));
+	// The northern walk has read the map of the rivers already, and nobody else asks for it.
+	if (rivers) own!.baked.water = baked.water = undefined;
 	const stays = parts.map(({ name }) => name).filter((name) => !kit.left!.has(name));
 	const houses = await openHouses(kit, stream, files.tiles!, stays);
 	await arrival.turn(() => houses.settle());
-	const turn: Turn = (work) => arrival.turn(work);
 	const grown = await openGrowing(kit, stream, files.tiles!, {
 		turn,
 		there: stays,
@@ -45,8 +69,8 @@ export async function openStream(
 	own!.left = new Set<PartName>([...own!.left!, 'houses', ...grown.solid]);
 	const { list } = kit.walls;
 	const stage: Stage = {
-		road: arrival.road,
 		owned: new Owned(),
+		road: arrival.road,
 		frame: () => stream.frame,
 		come: (part) => standing.come(part),
 		go: (part) => standing.go(part),
@@ -59,5 +83,5 @@ export async function openStream(
 	};
 	for (const it of parts)
 		if (comes?.has(it.name) && it.name in SITES) stream.add(new Site(it, kit, stage));
-	return { stream, houses, grown };
+	return { stream, houses, grown, ground, rivers };
 }

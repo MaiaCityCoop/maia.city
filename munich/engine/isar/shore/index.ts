@@ -4,6 +4,8 @@
 import { banked } from '../../../city/height';
 import { CELLS, PROPS, TILE } from '../../water/file';
 import { HEAPED, unrest } from '../../water/shore';
+import type { Arrays } from '../../../city/pack';
+import type { Cells } from '../../water/cells';
 import type { Sheet } from '../../water/sheet';
 import { chance } from '../../water/strewn';
 import { onCourse, placeAt, STEP } from '../course';
@@ -133,9 +135,19 @@ function grow(rims: Rims): Float32Array {
 }
 
 /** The river as it was last told its shores, for whoever lays things on them. */
-export type Shore = { sheet: Sheet; rims: Rims };
+export type Shore = {
+	sheet: Cells;
+	rims: Rims;
+	/** The map's ground beside it, where the city does not hold the whole of it. It is gone as soon as
+	 * the walk is laid on it, which has lists of its own from then on. */
+	ground?: Arrays;
+	/** A walk stands on it and needs nothing of this again. */
+	laid?: boolean;
+};
 let known: Shore | undefined;
 export const shoreNow = (): Shore | undefined => known;
+/** For a city whose river comes tile by tile and has its shores from the bake (stream/water/walk.ts). */
+export const shoreIs = (shore?: Shore): void => void (known = shore);
 
 const done = new WeakSet<object>();
 /** Called once by the river's sheet, after its file is read and before its banks are raised. */

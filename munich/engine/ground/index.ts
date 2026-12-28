@@ -19,7 +19,8 @@ import { carry, FULL } from '../render/carry';
 import { once } from '../render/once';
 import { made, pause } from '../render/queue';
 
-function* paving(): Generator<void, DataArrayTexture> {
+/** The pictures of tar, stone, gravel and turf. */
+export function* paving(): Generator<void, DataArrayTexture> {
 	const side = Math.min(SIDE, carry.side);
 	const texture = new DataArrayTexture(yield* paintPictures(side), side, side, LAYERS.length);
 	texture.format = RGBAFormat;

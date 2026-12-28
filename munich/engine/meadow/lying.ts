@@ -10,12 +10,12 @@ import { facetsOf, WORDS } from '../ground/facets';
 import { kindOf } from '../ground/kinds';
 
 /** Metres from point to point: between them the difference runs evenly. */
-const STEP = 3;
+export const STEP = 3;
 /** What a point without a lawn holds. */
-const NONE = -32768;
+export const NONE = -32768;
 
-const cols = Math.ceil((WORLD.maxX - WORLD.minX) / STEP) + 1;
-const rows = Math.ceil((WORLD.maxZ - WORLD.minZ) / STEP) + 1;
+export const cols = Math.ceil((WORLD.maxX - WORLD.minX) / STEP) + 1;
+export const rows = Math.ceil((WORLD.maxZ - WORLD.minZ) / STEP) + 1;
 type Corner = { x: number; y: number; z: number };
 
 class Gap {
@@ -63,28 +63,31 @@ class Gap {
 		this.at = new Int16Array(0);
 	}
 
-	/** Metres, evenly between the points that know. */
-	read(x: number, z: number): number {
-		const u = (x - WORLD.minX) / STEP;
-		const w = (z - WORLD.minZ) / STEP;
-		const i = Math.floor(u);
-		const j = Math.floor(w);
-		if (i < 0 || j < 0 || i >= cols - 1 || j >= rows - 1) return 0;
-		let sum = 0;
-		let all = 0;
-		for (let k = 0; k < 4; k++) {
-			const own = this.kept!.at((j + (k >> 1)) * cols + i + (k & 1));
-			if (own === NONE) continue;
-			const much = (k & 1 ? u - i : 1 - u + i) * (k & 2 ? w - j : 1 - w + j) + 1e-6;
-			sum += own * much;
-			all += much;
-		}
-		return all ? sum / all / 1000 : 0;
-	}
+	/** Millimetres at a point of the grid, or NONE. */
+	readonly point = (i: number, j: number): number => this.kept!.at(j * cols + i);
 }
 
-/** The height of the city's ground as its triangles have it, on lawns. */
-export function lying(arrays: Arrays, height: HeightAt): HeightAt {
+/** Metres, evenly between the points of the grid that know. */
+export function between(point: (i: number, j: number) => number, x: number, z: number): number {
+	const u = (x - WORLD.minX) / STEP;
+	const w = (z - WORLD.minZ) / STEP;
+	const i = Math.floor(u);
+	const j = Math.floor(w);
+	if (i < 0 || j < 0 || i >= cols - 1 || j >= rows - 1) return 0;
+	let sum = 0;
+	let all = 0;
+	for (let k = 0; k < 4; k++) {
+		const own = point(i + (k & 1), j + (k >> 1));
+		if (own === NONE) continue;
+		const much = (k & 1 ? u - i : 1 - u + i) * (k & 2 ? w - j : 1 - w + j) + 1e-6;
+		sum += own * much;
+		all += much;
+	}
+	return all ? sum / all / 1000 : 0;
+}
+
+/** How far the drawn ground lies over the land, at every point of the grid that has a lawn. */
+export function gapOf(arrays: Arrays, height: HeightAt): Gap['point'] {
 	const pieces = arrays.pieces as Int32Array;
 	const kinds = arrays.kinds as Uint8Array;
 	const grass = kindOf('grass');
@@ -102,5 +105,11 @@ export function lying(arrays: Arrays, height: HeightAt): HeightAt {
 	add(false);
 	add(true);
 	gap.rest();
-	return (x, z) => height(x, z) + gap.read(x, z);
+	return gap.point;
+}
+
+/** The height of the city's ground as its triangles have it, on lawns. */
+export function lying(arrays: Arrays, height: HeightAt): HeightAt {
+	const point = gapOf(arrays, height);
+	return (x, z) => height(x, z) + between(point, x, z);
 }

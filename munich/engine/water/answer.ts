@@ -1,7 +1,7 @@
 // Puts the pieces together for whoever asks: the baked level, the river's rise after rain, waves,
 // rings and the standing wave, as one height; and what lies below it.
 import type { Water, WaterAt } from './surface';
-import type { Sheet } from './sheet';
+import type { Cells } from './cells';
 import { heave, type Tide } from './tide';
 import type { Wakes } from './wakes';
 import { type WaveHere, waveAt } from './wave';
@@ -11,7 +11,7 @@ const FEEL = 0.3;
 /** Water thinner than this only wets the stones. */
 const FILM = 0.02;
 
-export function answers(sheet: Sheet, tide: Tide, wakes: Wakes): WaterAt {
+export function answers(sheet: Cells, tide: Tide, wakes: Wakes): WaterAt {
 	const wave: WaveHere = { lift: 0, foam: 0, speed: 0 };
 	const own: Water = { level: 0, depth: 0, flowX: 0, flowZ: 0, up: [0, 1, 0] };
 

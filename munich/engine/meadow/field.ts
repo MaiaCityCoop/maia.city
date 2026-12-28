@@ -13,6 +13,7 @@ import {
 	Vector2,
 	Vector3
 } from 'three';
+import type { Box } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import type { GreenAt } from './contract';
 import { patchTexture } from './noise';
@@ -77,6 +78,11 @@ export class Field {
 			uGreen.value!.needsUpdate = true;
 			if (!i) uFloor.value!.needsUpdate = true;
 		});
+	}
+
+	/** Something else lies in a box from now on: a tile of the ground has come. */
+	again(box: Box): void {
+		for (const window of this.windows) window.again(box);
 	}
 
 	/** Metres to the border of the green near the eye; far off, only whether there is any. */

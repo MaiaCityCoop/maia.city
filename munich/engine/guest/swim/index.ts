@@ -11,7 +11,7 @@ import type { Space } from '../../move/space';
 import { clamp, newWish, share, type Wish } from '../../move/wish';
 import { wakes } from '../../water/wakes';
 import { inLake } from '../../lake/seam';
-import type { Sheet } from '../../water/sheet';
+import type { Cells } from '../../water/cells';
 import { still, waterAt } from '../../water/surface';
 import { WALK } from '../../zoom';
 import type { Town, Traveller } from '../travel';
@@ -65,7 +65,7 @@ export class Swim {
 
 	constructor(
 		private readonly city: Space,
-		sheet: Sheet | null
+		sheet: Cells | null
 	) {
 		this.waters = new Waters(city, sheet);
 		this.wading = new Wading(city, this.waters);

@@ -1,6 +1,7 @@
 // What the ground answered around the eye, kept as a picture for the graphics card. The picture is
 // a window that rolls over the city: a place always lies at its own metres modulo the window's
 // span, so walking only refills the rows that come into sight and nothing ever shifts.
+import type { Box } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import { type Green, type GreenAt, nothing, REACH } from './contract';
 
@@ -25,6 +26,8 @@ export class Window {
 	private z = NaN;
 	private readonly green: Green = nothing();
 	private stale = 0;
+	/** Boxes in which something else lies by now, in columns and rows: the next row to ask, the last. */
+	private readonly anew: { i0: number; i1: number; j: number; j1: number }[] = [];
 
 	constructor(
 		private readonly ask: GreenAt,
@@ -51,7 +54,7 @@ export class Window {
 			[this.x, this.z] = [toX, toZ];
 			for (let i = 0; i < side; i++) this.column(toX + i);
 			this.version++;
-			this.stale = 0;
+			this.stale = this.anew.length = 0;
 			return;
 		}
 		let left = most;
@@ -69,12 +72,40 @@ export class Window {
 			left -= side;
 			this.stale++;
 		}
+		if (this.anew.length) left = this.renew(left);
 		// Sending costs more than asking, so a few rows go together; they lie far from the eye.
 		const there = this.x === toX && this.z === toZ;
 		if (this.stale > (there && most === Infinity ? 0 : side / 32)) {
 			this.version++;
 			this.stale = 0;
 		}
+	}
+
+	/** Something else lies in a box from now on: a tile of the ground has come. Its points are asked
+	 * again as time allows. */
+	again({ minX, minZ, maxX, maxZ }: Box): void {
+		const at = (v: number) => Math.floor(v / this.size.step);
+		this.anew.push({ i0: at(minX), i1: at(maxX), j: at(minZ), j1: at(maxZ) });
+	}
+
+	private renew(most: number): number {
+		const { side } = this.size;
+		let left = most;
+		for (let it = this.anew[0]; it && left > 0; it = this.anew[0]) {
+			it.j = Math.max(it.j, this.z);
+			if (it.j > Math.min(it.j1, this.z + side - 1)) {
+				this.anew.shift();
+				// These may lie at one's feet, so they do not wait for others.
+				if (!this.anew.length && this.stale) [this.version, this.stale] = [this.version + 1, 0];
+				continue;
+			}
+			const [i0, i1] = [Math.max(it.i0, this.x), Math.min(it.i1, this.x + side - 1)];
+			for (let i = i0; i <= i1; i++) this.fill(i, it.j);
+			it.j = i1 < i0 ? it.j1 + 1 : it.j + 1;
+			left -= Math.max(i1 - i0 + 1, 0);
+			if (i1 >= i0) this.stale++;
+		}
+		return left;
 	}
 
 	/** The middle of the window, where it is now. */

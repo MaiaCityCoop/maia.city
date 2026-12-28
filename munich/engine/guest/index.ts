@@ -18,7 +18,7 @@ import type { Surfing } from '../play/surf/ride/surfing';
 import { stadiumSeats } from '../stadium/sit';
 import type { Place } from '../traffic/parked';
 import type { World } from '../traffic/sim/world';
-import type { Sheet } from '../water/sheet';
+import type { Cells } from '../water/cells';
 import { tentSeats } from '../wiesn/visit/benches';
 import { headBack } from '../wiesn/visit/gesture';
 import { tab } from '../wiesn/visit/tab';
@@ -43,7 +43,7 @@ export type Found = {
 	road?: Road;
 	boating?: Boating;
 	surfing?: Surfing;
-	sheet?: Sheet;
+	sheet?: Cells;
 	playing?: Playing;
 };
 

@@ -8,7 +8,7 @@ import { inLake } from '../../lake/seam';
 import { newTouch } from '../../move/solids';
 import type { Space } from '../../move/space';
 import { GIRTH, TALL } from '../../move/walk';
-import type { Sheet } from '../../water/sheet';
+import type { Cells } from '../../water/cells';
 import { type Water, still, waterAt } from '../../water/surface';
 import { clearance, onPier } from '../kinds/water/shore';
 import { Bed } from './bed';
@@ -44,7 +44,8 @@ export type Way = {
 	yaw: number;
 };
 
-const found = new WeakMap<Sheet, { space: Space; ladders: readonly Ladder[] }>();
+type Known = { space: Space; ladders: readonly Ladder[]; since: number };
+const found = new WeakMap<Cells, Known>();
 const here = still();
 const beside = still();
 const touch = newTouch();
@@ -57,11 +58,13 @@ export class Waters {
 	readonly bed: Bed;
 	readonly ropes: readonly Rope[];
 	private hung: readonly Ladder[] | null = null;
+	/** How often other water had come when they were looked for. */
+	private since = 0;
 	private readonly piers = piersOf();
 
 	constructor(
 		readonly space: Space,
-		sheet: Sheet | null
+		sheet: Cells | null
 	) {
 		this.bed = new Bed(space.height, sheet);
 		const { bed } = this;
@@ -76,6 +79,9 @@ export class Waters {
 
 	/** Looked for when somebody first comes to the water, never at the start. */
 	get ladders(): readonly Ladder[] {
+		const { changes = 0 } = this.bed.sheet ?? {};
+		if (changes !== this.since) this.hung = null;
+		this.since = changes;
 		this.hung ??= this.search();
 		return this.hung;
 	}
@@ -85,9 +91,10 @@ export class Waters {
 		const { sheet } = this.bed;
 		if (!sheet) return [];
 		const known = found.get(sheet);
-		if (known?.space === this.space) return known.ladders;
+		const { changes: since } = sheet;
+		if (known?.space === this.space && known.since === since) return known.ladders;
 		const ladders = laddersOf(this.bed, this.space, this.ropes);
-		found.set(sheet, { space: this.space, ladders });
+		found.set(sheet, { space: this.space, ladders, since });
 		return ladders;
 	}
 

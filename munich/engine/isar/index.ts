@@ -8,7 +8,7 @@ import { closeChest, openChest } from '../lake/chest';
 import type { Frame, Part } from '../part';
 import type { Indoors } from '../move/space';
 import type { Kit } from '../parts';
-import { COURSE } from './course';
+import { away } from './course';
 import { Ducks } from './ducks';
 import { ducksOf } from './ducks/plan';
 import { Floor } from './floor';
@@ -30,6 +30,8 @@ import { Things } from './things';
 import { trunksOf } from './trunks';
 import { Near, waysOf } from './ways';
 
+export { away } from './course';
+
 const NEAR = 900;
 /** Metres over the ground from which on only the river's own picture is left of the walk. */
 const HIGH = 700;
@@ -43,17 +45,10 @@ export type Piece = {
 	indoors?: Standing;
 };
 
-/** Metres over the ground from a place to the middle of the river. */
-export function away(x: number, z: number): number {
-	let best = Infinity;
-	for (let i = 0; i < COURSE.length; i += 12)
-		best = Math.min(best, Math.hypot(COURSE[i]!.x - x, COURSE[i]!.z - z));
-	return best;
-}
-
 /** Builds the walk, one piece at every step. */
 export function* pieces({ baked, height, renderer }: Kit, shore: Shore): Generator<Piece | null> {
-	const floor = new Floor(baked.ground.arrays, height);
+	const floor = new Floor(shore.ground ?? baked.ground.arrays, height);
+	shore.ground = undefined;
 	floor.sheet = shore.sheet;
 	yield null;
 	const ways = waysOf(baked.streets);
@@ -97,6 +92,8 @@ export function southWalk(kit: Kit): Part & { indoors: Indoors } {
 	object.visible = false;
 	const built: Piece[] = [];
 	let work: Generator<Piece | null> | null | undefined;
+	// Held for as long as the walk stands: whoever comes back is told of the same river.
+	let own: Shore | undefined;
 	let stands: Standing | undefined;
 	return {
 		layer: 'map',
@@ -107,7 +104,11 @@ export function southWalk(kit: Kit): Part & { indoors: Indoors } {
 			object.visible = frame.above < HIGH && away(x, z) < NEAR;
 			const shore = object.visible && shoreNow();
 			if (!shore) return;
-			if (work === undefined) work = pieces(kit, shore);
+			if (work === undefined) {
+				own = shore;
+				own.laid = true;
+				work = pieces(kit, own);
+			}
 			// A film's cut waits for all of it; a running picture builds one piece a frame.
 			while (work) {
 				const { done, value } = work.next();
@@ -124,6 +125,8 @@ export function southWalk(kit: Kit): Part & { indoors: Indoors } {
 		},
 		dispose() {
 			for (const piece of built) piece.dispose();
+			if (own) own.laid = false;
+			own = undefined;
 		}
 	};
 }

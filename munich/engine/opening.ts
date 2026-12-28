@@ -14,7 +14,7 @@ import { layPieces } from './ground';
 import { southGreen } from './isar/green';
 import { southGround } from './isar/lawn/open';
 import { stuffOf } from './isar/north/furniture';
-import { greenWith, landWith, openWalk, sow, walked, walkOf } from './isar/north/opened';
+import { greenWith, landWith, openWalk, sow, unwalked, walked, walkOf } from './isar/north/opened';
 import { standing } from './isar/north/stand/replaced';
 import { kioskOf } from './isar/stand';
 import { besidePaths } from './isar/trunks';
@@ -139,17 +139,17 @@ export async function fetchMap(files: MapFiles, lake: boolean): Promise<Baked> {
 /** The roofs of all houses, corner by corner: two thirds of what the map knows of a house. */
 const ROOFS = ['roofXZ', 'roofIndex', 'roofY', 'roofAt'] as const;
 
-/** Lets go of what nobody asks the map for once the city stands. */
-export function forget({ baked, left, small }: Kit): void {
+/** Lets go of what nobody asks the map for once the city stands. `tiled`: its ground comes and goes, and
+ * the walk along the Isar gets its own out of the tiles. */
+export function forget({ baked, height, left, small, comes }: Kit, tiled = false): void {
+	const north: PartName = 'Isar walk, north';
+	if (tiled && left?.has(north) && !comes?.has(north)) unwalked(height);
 	delete baked.ground.arrays.field; // It lies on the card, and every lawn has read it.
 	// Every roof is built by now. A computer reads them once more when somebody enters a yard.
 	if (small) for (const key of ROOFS) delete baked.buildings.arrays[key];
 	// These wait until somebody comes near, and then ask for the ground's own corners.
-	const waits = [
-		'Isar walk, south',
-		'viaduct at Candidplatz',
-		'gateways and yards'
-	] as const satisfies PartName[];
+	const waits: PartName[] = ['viaduct at Candidplatz', 'gateways and yards'];
+	if (!tiled) waits.push('Isar walk, south');
 	if (left && waits.every((name) => left.has(name))) baked.ground.arrays = {};
 }
 
@@ -170,15 +170,13 @@ export function* openNorth(
 	baked.props.arrays = clearedBeds(cleared(baked.props.arrays, tooFar(small)), tooFar(small));
 }
 
-/** The ground, and the grass on it wherever the map says so. */
-export function* layGround(
-	{ ground, streets }: Baked,
+/** Grass wherever the ground says so (`wide`), but not where a place brings a floor of its own; `lies`
+ * is the height of the ground as it is drawn. */
+export function* sowMeadow(
 	height: HeightAt,
-	shades: Shade[],
-	small?: Small
-): Generator<void, { map: Object3D; meadow: Meadow }> {
-	const wide = southGreen(wideGreen(ground.arrays, shades), streets);
-	yield;
+	wide: GreenAt,
+	lies: HeightAt
+): Generator<void, Meadow> {
 	const green: GreenAt = greenWith(height, (x, z, out) =>
 		(seam.uLakeThere.value && inLake(x, z)) ||
 		atWave(x, z) ||
@@ -189,13 +187,29 @@ export function* layGround(
 			? bare(out)
 			: wide(x, z, out)
 	);
-	const land = besideWave(bareOf(height));
-	const lies = yield* pause(lying(ground.arrays, land));
 	const onHill: HeightAt = (x, z) => (atWiesn(x, z) ? height(x, z) : lies(x, z) + hillAt(x, z));
 	const meadow = buildMeadow({ green, height: landWith(height, onHill) });
 	yield;
 	sow(height, meadow.onGreen);
 	yield;
+	return meadow;
+}
+
+/** The land the ground is laid on. */
+export const landUnder = (height: HeightAt): HeightAt => besideWave(bareOf(height));
+
+/** The ground, and the grass on it wherever the map says so. */
+export function* layGround(
+	{ ground, streets }: Baked,
+	height: HeightAt,
+	shades: Shade[],
+	small?: Small
+): Generator<void, { map: Object3D; meadow: Meadow }> {
+	const wide = southGreen(wideGreen(ground.arrays, shades), streets);
+	yield;
+	const land = landUnder(height);
+	const lies = yield* pause(lying(ground.arrays, land));
+	const meadow = yield* sowMeadow(height, wide, lies);
 	const { object, material } = yield* layPieces(ground.arrays, land, flat(small));
 	meadow.onGreen(material, 'IS_GREEN ? 1.0 : 0.0');
 	return { map: object, meadow };

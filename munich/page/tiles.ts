@@ -2,13 +2,13 @@
 // asked while the page is being built, like the floors of the stations (floors.ts).
 import { readdirSync } from 'node:fs';
 
-export const tiles = (): string[] =>
-	readdirSync(new URL('../assets/tiles', import.meta.url).pathname)
-		.flatMap((file) => /^(far|\d+(?:-\d+)?)\.bin$/.exec(file)?.[1] ?? [])
-		.sort();
-
-/** The same for all that grows (bake/tiles/green): the list of trees, and hedges and beds. */
-export const greens = (): string[] =>
-	readdirSync(new URL('../assets/green', import.meta.url).pathname)
+const names = (folder: string): string[] =>
+	readdirSync(new URL(`../assets/${folder}`, import.meta.url).pathname)
 		.flatMap((file) => /^(.+)\.bin$/.exec(file)?.[1] ?? [])
 		.sort();
+export const tiles = (): string[] => names('tiles');
+/** The same of the ground and of the rivers. */
+export const groundTiles = (): string[] => names('tiles/ground');
+export const waterTiles = (): string[] => names('tiles/water');
+/** And of all that grows (bake/tiles/green): the list of trees, and hedges and beds. */
+export const greens = (): string[] => names('green');

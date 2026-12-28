@@ -53,7 +53,8 @@ import type { Member } from './move/offers';
 import { type Air, type Frame, type Part, type Quality, tell, type Turn } from './part';
 import { Standing } from './standing';
 import type { Stream } from './stream';
-import { coming } from './stream/budget';
+import { coming, streams } from './stream/budget';
+import { openLand } from './stream/land';
 import { openStream } from './stream/open';
 import { DAY, sunAt } from './sun';
 import { share } from './surface';
@@ -145,7 +146,8 @@ export class City {
 		progress('terrain');
 		const terrain = await load<HeightMeta>(files.terrain);
 		const plain = heightField(terrain.meta, terrain.arrays.cm as Int16Array);
-		const height = landOf(plain, !!files.lake);
+		const height = landOf(plain, !!files.lake || streams(files));
+		await openLand(height, files);
 		this.height = hackerLand(height);
 		const stage = { scene, camera, renderer, height: () => this.height };
 		this.mixer = new Mixer(stage, files.kept ?? {}, this.own);
@@ -175,23 +177,26 @@ export class City {
 		this.crowns = shadesOf(baked);
 		const whole = { ...baked, props: { ...baked.props } };
 		await arrival.turn(() => openNorth(kit, outlines, this.crowns));
-		const { map, meadow } = await arrival.turn(() => layGround(baked, height, this.crowns, small));
-		this.meadow = meadow;
-		const ground = [this.add('map', map), this.join(meadow)];
+		const shades = this.crowns;
+		const stream = await openStream({ ...kit, baked: whole }, files, parts, this, { shades });
+		const laid = stream?.ground;
+		const own = laid ?? (await arrival.turn(() => layGround(baked, height, shades, small)));
+		this.meadow = own.meadow;
+		const ground = [this.add('map', own.map), this.join(own.meadow)];
+		if (laid) ground.push(this.join(laid));
 		progress('houses');
-		const stream = await openStream({ ...kit, baked: whole }, files, parts, this);
 		const houses = stream?.houses ?? (await housesFor(kit, outlines, !!files.lake, turn));
 		const grown = stream?.grown.parts ?? [];
 		await arrival.show([...ground, ...[houses, ...grown].map((it) => this.join(it))]);
 		this.stream = stream?.stream;
 		const next = here.filter((it) => it.layer !== 'weather');
 		// On a phone the rivers come first: nothing of the map is heavier, and then it can go.
-		if (files.rung) await this.flood(files, kit, progress);
+		if (files.rung) await this.flood(files, kit, progress, stream?.rivers);
 		await this.raise(seen ? inTurn(next, camera.position) : next, kit, progress);
 		if (!files.rung) await this.flood(files, kit, progress);
 		if (!files.rung) await this.furnish(files, outlines); // A small one has nothing behind doors.
 		await Promise.all([steps, ...this.coming]);
-		forget(kit);
+		forget(kit, !!laid);
 	}
 
 	/** Everything on the list. Faces, landmarks and bridges show together, or a tower whose plain
@@ -219,14 +224,15 @@ export class City {
 	}
 
 	/** Lets the water in: rivers and streams, and the lake with everything that lives on it. */
-	private async flood(files: Files, kit: Kit, progress: Tell): Promise<void> {
+	private async flood(files: Files, kit: Kit, progress: Tell, own?: Part): Promise<void> {
 		const { scene, renderer, arrival, coming } = this;
 		const { height, pass, baked } = kit;
-		if (baked.water) {
+		const { water } = baked;
+		if (own ?? water) {
 			progress('rivers');
 			const guests = guestsOf(!!files.lake, kit);
-			const site = { scene, height, pass, baked: { water: baked.water }, guests };
-			coming.push(arrival.show([this.join(await arrival.turn(() => buildWater(site)))]));
+			const site = { scene, height, pass, baked: { water: water! }, guests };
+			coming.push(arrival.show([this.join(own ?? (await arrival.turn(() => buildWater(site))))]));
 		}
 		if (files.lake) {
 			progress('the lake');
