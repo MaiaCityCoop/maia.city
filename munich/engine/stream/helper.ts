@@ -3,14 +3,8 @@
 // numbers change hands without a copy. Where no worker may run, or it does not start, the same
 // objects work on the page.
 
-/** Everything one can ask, as promises. */
-export type Asked<T> = {
-	[K in keyof T as T[K] extends (...given: never[]) => unknown ? K : never]: T[K] extends (
-		...given: infer G
-	) => infer R
-		? (...given: G) => Promise<Awaited<R>>
-		: never;
-};
+import type { Asked } from '../parcel';
+
 export type Helper<T> = { ask: { [K in keyof T]: Asked<T[K]> }; end(): void };
 type Question = { n: number; who: string; what: string; given: unknown[] };
 type Answer = { n: number; done?: unknown; failed?: string };

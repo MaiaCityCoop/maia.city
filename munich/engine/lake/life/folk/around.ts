@@ -5,6 +5,7 @@ import { treesHere } from '../../seam';
 import { bicycles } from '../../seehaus/bikes';
 import { TABLES } from '../../seehaus/plan';
 import { boleOf } from '../../shore/willow';
+import { pause } from '../../../render/queue';
 import { clearOf, Posts } from './clear';
 import { roundOf, smoothRound } from './round';
 
@@ -21,7 +22,7 @@ const CORNERS = [
 /** Radii of what is not round, as wide as it is long. */
 const [BENCH, BIKE, TABLE] = [0.7, 0.8, 1.2] as const;
 
-export function roundTheLake(): (readonly [number, number])[] {
+export function* roundTheLake(): Generator<void, (readonly [number, number])[]> {
 	const posts = new Posts();
 	for (const { x, z } of BENCHES) posts.add(x, z, BENCH);
 	for (const { x, z } of bicycles()) posts.add(x, z, BIKE);
@@ -29,5 +30,7 @@ export function roundTheLake(): (readonly [number, number])[] {
 	for (const [x, z] of BINS) posts.add(x, z, 0.2);
 	for (const [x, z] of LAMPS) posts.add(x, z, 0.1);
 	for (const tree of treesHere()) posts.add(tree.x, tree.z, boleOf(tree));
-	return clearOf(smoothRound(roundOf(PATHS, CORNERS), 0.8), posts.near);
+	yield;
+	const round = yield* pause(roundOf(PATHS, CORNERS));
+	return clearOf(yield* pause(smoothRound(round, 0.8)), posts.near);
 }

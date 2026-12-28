@@ -15,7 +15,7 @@ import {
 } from 'three';
 import type { Box } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
-import type { GreenAt } from './contract';
+import type { Green, GreenAt } from './contract';
 import { patchTexture } from './noise';
 import { Window } from './window';
 
@@ -34,8 +34,19 @@ function pictures(data: Uint8Array): DataArrayTexture {
 	return texture;
 }
 
+/** A place that comes and goes with ground of its own, and says itself what grows on it. */
+export type Ground = {
+	box: Box;
+	holds(x: number, z: number): boolean;
+	green: GreenAt;
+	height: HeightAt;
+};
+/** Tells that such a place stands from this frame on, or no longer. */
+export type Tells = (there: boolean) => void;
+
 export class Field {
 	private readonly windows: Window[];
+	private place?: Ground;
 	private readonly sent = STEPS.map(() => 0);
 	readonly uniforms = {
 		uGreen: { value: null as DataArrayTexture | null },
@@ -45,14 +56,17 @@ export class Field {
 		uMeadowEye: { value: new Vector3() }
 	};
 
-	constructor(green: GreenAt, height: HeightAt) {
+	constructor(
+		private readonly green: GreenAt,
+		private readonly height: HeightAt
+	) {
 		const layer = SIDE * SIDE * 4;
 		const all = new Uint8Array(layer * 2 * STEPS.length);
 		this.windows = STEPS.map(
 			(step, i) =>
 				new Window(
-					green,
-					i ? null : height,
+					(x, z, out) => this.asked(this.place, x, z, out),
+					i ? null : (x, z) => this.high(this.place, x, z),
 					{ side: SIDE, step },
 					all.subarray(i * 2 * layer, (i * 2 + 2) * layer)
 				)
@@ -78,6 +92,34 @@ export class Field {
 			uGreen.value!.needsUpdate = true;
 			if (!i) uFloor.value!.needsUpdate = true;
 		});
+	}
+
+	private asked(place: Ground | undefined, x: number, z: number, out: Green): Green {
+		return place?.holds(x, z) ? place.green(x, z, out) : this.green(x, z, out);
+	}
+	private high(place: Ground | undefined, x: number, z: number): number {
+		return place?.holds(x, z) ? place.height(x, z) : this.height(x, z);
+	}
+
+	/** Makes room for a place with ground of its own: its lawn lies in the same windows as the city's.
+	 * They are asked aside while nobody sees it, around where somebody stands who comes to it, and
+	 * change in the frame in which it is told that the place is there. */
+	*hosts(place: Ground, x: number, z: number): Generator<void, Tells> {
+		let aside: Window[] | undefined = STEPS.map(
+			(step, i) =>
+				new Window(
+					(x, z, out) => this.asked(place, x, z, out),
+					i ? null : (x, z) => this.high(place, x, z),
+					{ side: SIDE, step }
+				)
+		);
+		for (const window of aside) yield* window.around(x, z);
+		return (there) => {
+			this.place = there ? place : undefined;
+			if (there && aside) this.windows.forEach((window, i) => window.takes(aside![i]!));
+			else this.again(place.box);
+			aside = undefined;
+		};
 	}
 
 	/** Something else lies in a box from now on: a tile of the ground has come. */

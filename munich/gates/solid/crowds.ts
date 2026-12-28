@@ -55,7 +55,7 @@ function whole<T>(steps: Generator<void, T>): T {
 }
 
 function lake(): Crowd {
-	const ways = waysOf(roundTheLake(), SHORE_LANES, groundAt);
+	const ways = waysOf(whole(roundTheLake()), SHORE_LANES, groundAt);
 	const people = shoreGuests({ toBank, benches: BENCHES }, ways.loops).map((g) => g.person);
 	return { name: 'the lake', people, ways, on: groundAt };
 }

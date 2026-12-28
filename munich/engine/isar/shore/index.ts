@@ -138,8 +138,7 @@ function grow(rims: Rims): Float32Array {
 export type Shore = {
 	sheet: Cells;
 	rims: Rims;
-	/** The map's ground beside it, where the city does not hold the whole of it. It is gone as soon as
-	 * the walk is laid on it, which has lists of its own from then on. */
+	/** The map's ground beside it, where the city does not hold the whole of it. */
 	ground?: Arrays;
 	/** A walk stands on it and needs nothing of this again. */
 	laid?: boolean;

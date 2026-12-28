@@ -133,10 +133,18 @@ export function gritPicture(name: (typeof GRITS)[number]): Uint8Array {
 	return out;
 }
 
-export function growGrit(anisotropy: number): DataArrayTexture {
-	const data = new Uint8Array(GRIT * GRIT * 4 * GRITS.length);
-	GRITS.forEach((name, i) => data.set(gritPicture(name), i * GRIT * GRIT * 4));
-	const texture = new DataArrayTexture(data, GRIT, GRIT, GRITS.length);
+/** All of them one after the other. */
+export function* grits(): Generator<void, Uint8Array> {
+	const all = new Uint8Array(GRIT * GRIT * 4 * GRITS.length);
+	for (const [i, name] of GRITS.entries()) {
+		all.set(gritPicture(name), i * GRIT * GRIT * 4);
+		yield;
+	}
+	return all;
+}
+
+export function gritTexture(data: Uint8Array, anisotropy: number): DataArrayTexture {
+	const texture = new DataArrayTexture(data as Uint8Array<ArrayBuffer>, GRIT, GRIT, GRITS.length);
 	texture.format = RGBAFormat;
 	texture.type = UnsignedByteType;
 	texture.wrapS = texture.wrapT = RepeatWrapping;

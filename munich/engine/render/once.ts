@@ -42,8 +42,8 @@ export function depthOf(target: WebGLRenderTarget): () => void {
 	return () => depth.dispose();
 }
 
-/** The same for the corners of a shape. */
-function letGo(a: BufferAttribute): void {
+/** The same for the corners of a shape, whose bounds have to be known before. */
+export function letGo(a: BufferAttribute): void {
 	a.onUpload(() => {
 		a.array = new (a.array.constructor as typeof Float32Array)(0);
 		Object.defineProperty(a, 'needsUpdate', {

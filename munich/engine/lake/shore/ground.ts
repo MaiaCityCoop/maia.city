@@ -11,17 +11,21 @@ import {
 } from 'three';
 import type { Season } from '../../../film/types';
 import { loadPhotos, PHOTO_GLSL, photos } from '../../materials';
-import { buildMeadow } from '../../meadow';
+import { buildMeadow, type GreenAt, type Meadow } from '../../meadow';
+import type { Tells } from '../../meadow/field';
 import { withMap } from '../../meadow/lake';
+import type { HeightAt } from '../../../city/height';
 import type { Frame, Part } from '../../part';
+import { made, pause } from '../../render/queue';
 import { weathered } from '../../surface';
 import type { LakeKit } from '../parts';
 import { BOX, LEVEL } from '../place';
-import { lakeOnly } from '../seam';
+import { inLake, lakeOnly } from '../seam';
 import { settle } from '../seehaus/trodden';
 import { greenOf } from './green';
 import { GROUND_COLOUR, GROUND_HEAD, GROUND_NORMAL, GROUND_ROUGH } from './ground.glsl';
-import { groundPieces, meshHeight, type Piece } from './mesh';
+import { layGround, meshHeight } from './mesh';
+import { groundMesh } from './packed';
 import { slopeTexture } from './slopes';
 import { SOUND } from './water.glsl';
 
@@ -74,15 +78,6 @@ function once(material: MeshStandardMaterial): MeshStandardMaterial {
 	return material;
 }
 
-function geometryOf({ position, normal, index }: Piece): BufferGeometry {
-	const geometry = new BufferGeometry();
-	geometry.setAttribute('position', new BufferAttribute(position, 3));
-	geometry.setAttribute('normal', new BufferAttribute(normal, 4, true));
-	geometry.setIndex(new BufferAttribute(index, 1));
-	geometry.computeBoundingSphere();
-	return geometry;
-}
-
 /** Meadow between the box and the far woods: a wide frame around the ground, rising as it does. */
 function beyond(height: LakeKit['height']): BufferGeometry {
 	const [xs, zs] = [
@@ -120,44 +115,62 @@ function inner(low: number, high: number): number[] {
 	return out;
 }
 
-export function buildGround({ height, plan, renderer, inCity }: LakeKit): Part {
+/** Alone, the lake lies in an endless meadow; in the city other ground begins at its rim. */
+const lawnOf = (green: GreenAt, height: HeightAt, inCity?: boolean): Meadow =>
+	buildMeadow({ green: inCity ? lakeOnly(green) : green, height });
+
+const hosted = ({ eye, meadow }: Coming, green: GreenAt, height: HeightAt) =>
+	meadow.hosts({ box: BOX, holds: inLake, green, height }, eye.x, eye.z);
+
+export const buildGround = (kit: LakeKit): Part => made(ground(kit));
+
+/** Somebody comes to the lake: where they stand, and the city's meadow, in which its lawn lies then. */
+export type Coming = { eye: { x: number; z: number }; meadow: Meadow };
+/** The ground says when the lake is there, and the city's meadow lays the lawn on it from then on. */
+export type Ground = Part & { there?: Tells };
+
+/** The same in pieces, for a city whose picture goes on meanwhile. */
+export function* ground(
+	{ height, plan, renderer, inCity }: LakeKit,
+	coming?: Coming
+): Generator<void, Ground> {
 	const object = new Group();
 	object.name = 'map';
-	const slopes = slopeTexture();
+	const slopes = yield* pause(slopeTexture());
 	const green = withMap(greenOf(plan), plan);
-	const meadow = buildMeadow({
-		// Alone, the lake lies in an endless meadow; in the city other ground begins at its rim.
-		green: inCity ? lakeOnly(green) : green,
-		height: meshHeight(plan, height)
-	});
+	const level = yield* pause(meshHeight(plan, height));
+	const own = coming ? undefined : yield* pause(lawnOf(green, level, inCity));
+	const meadow = (own ?? coming?.meadow)!;
+	const there = coming && (yield* hosted(coming, green, level));
 	// A mirror of water never shows single blades.
 	meadow.object.userData.unmirrored = true;
-	const own = groundMaterial({ ...plan.uniforms, tSlopes: { value: slopes } });
-	const material = once(meadow.onGreen(own, 'lakeGreen'));
-	const pieces = groundPieces(plan, height).map((piece) => {
+	const bare = groundMaterial({ ...plan.uniforms, tSlopes: { value: slopes } });
+	const material = once(meadow.onGreen(bare, 'lakeGreen'));
+	const pieces: Mesh[] = [];
+	yield* layGround(plan, height, (piece) => {
 		settle(piece.position);
-		return geometryOf(piece);
+		pieces.push(groundMesh(piece, material));
 	});
-	if (!inCity) pieces.push(beyond(height));
-	for (const geometry of pieces) {
-		const mesh = new Mesh(geometry, material);
-		mesh.receiveShadow = true;
-		mesh.matrixAutoUpdate = false;
-		object.add(mesh);
+	if (!inCity) {
+		const wide = new Mesh(beyond(height), material);
+		wide.receiveShadow = true;
+		pieces.push(wide);
 	}
-	object.add(meadow.object);
+	object.add(...pieces);
+	if (own) object.add(own.object);
 	void loadPhotos(renderer);
 	let worn: Season | null = null;
 	return {
 		layer: 'map',
 		object,
+		there,
 		update(frame: Frame) {
 			if (worn !== frame.air.season) dressGround((worn = frame.air.season));
-			meadow.update(frame);
+			own?.update(frame);
 		},
 		dispose() {
-			for (const geometry of pieces) geometry.dispose();
-			meadow.dispose?.();
+			for (const { geometry } of pieces) geometry.dispose();
+			own?.dispose();
 			material.dispose();
 			slopes.dispose();
 		}

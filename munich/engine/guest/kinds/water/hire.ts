@@ -7,12 +7,13 @@ import type { Frame } from '../../../part';
 import { BERTHS } from '../../../play/boats/lake/berths';
 import { newFloat } from '../../../play/boats/lake/float';
 import type { Obstacles } from '../../../play/boats/ride/around';
+import { moulded } from '../../../play/boats/look/flotilla';
 import type { Boating } from '../../../play/boats/ride/boating';
 import type { Offers } from '../../offer';
 import { type Afloat, afloat } from './hull';
 import type { Lake } from './afloat';
-import { crewed, lakeOf } from './index';
-import { floats, LakeLook } from './look';
+import { crewed, lakeOf, surveyed } from './index';
+import { floats, LakeLook, looking } from './look';
 import { OwnBoats } from './own';
 import { newPose } from '../../../move/ride';
 
@@ -26,11 +27,18 @@ export type Others = { mine(berth: number): boolean; add(to: Obstacles): void };
 const pose = newPose();
 const float = newFloat();
 
+/** The same made in pieces, for a lake somebody is just coming to. */
+export function* hiring(boating: Boating): Generator<void, Hire> {
+	yield* surveyed(BERTHS);
+	yield* moulded();
+	return yield* Hire.inPieces(boating);
+}
+
 export class Hire implements Others {
 	readonly lake: Lake;
 	readonly own: OwnBoats;
 	readonly offers: readonly Offers[];
-	private readonly look?: LakeLook;
+	private look?: LakeLook;
 	private readonly crews = crewed(BERTHS);
 	/** The outings of play/boats and the boat one rows, as the crews see them. */
 	private readonly seen: Afloat[] = [];
@@ -48,6 +56,13 @@ export class Hire implements Others {
 		// play/boats asks whoever is set here.
 		Object.assign(boating, { others: this });
 		if (drawn) this.look = new LakeLook(this.lake);
+	}
+
+	static *inPieces(boating: Boating): Generator<void, Hire> {
+		const hire = new Hire(boating, false);
+		yield;
+		hire.look = yield* looking(hire.lake);
+		return hire;
 	}
 
 	get object() {

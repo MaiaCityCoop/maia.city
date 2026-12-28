@@ -18,7 +18,7 @@ import type { TileId } from '../../../city/tile';
 import { HOUSES } from '../budget';
 import type { Around, Eye, Kind, Part, Sheet, TileNote } from '../contract';
 import { weightOf } from '../contract';
-import type { Asked } from '../helper';
+import type { Asked } from '../../parcel';
 import { farMesh, nearMesh } from './look';
 import type { HouseKind, Mason, Opened } from './mason';
 import type { Skins } from './skins';

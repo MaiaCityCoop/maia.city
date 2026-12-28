@@ -3,15 +3,16 @@
 import { Group, type WebGLRenderer } from 'three';
 import { atOnce, type Frame, type Part, type Turn } from '../../../part';
 import { surfaceAt, ZERO } from '../../../eisbach/plan';
-import { CUTS } from '../body/board';
-import { Dog, growDog } from './dog';
-import { growBoard, growSeat, STILL } from '../body/seat';
+import { Dog } from './dog';
+import { STILL } from '../body/seat';
 import { newBones, solve } from '../body/skeleton';
-import { grow, type Who } from '../body/wear';
-import { Figures, type Model, UNSEEN } from '../look/figures';
+import type { Grows } from '../look/closer';
+import { Figures, UNSEEN } from '../look/figures';
 import { Murk } from '../look/murk';
 import { ROW } from '../look/shader';
-import { type Dress, dressFor, paintSurfer, RIDERS, riding, standing, SURFERS } from './cast';
+import type { Model, Store } from '../look/store';
+import { bodies } from './bodies';
+import { type Dress, dressFor, paintSurfer, RIDERS, SURFERS } from './cast';
 import { FALLS, Fan, NOTHING, RIDES } from '../look/fan';
 import { type Riding, ridingAt } from '../ride/path';
 import { Surfing } from '../ride/surfing';
@@ -20,11 +21,13 @@ import { stageAt } from './motion';
 import { Own } from './own';
 import { Round } from './round';
 import { Watch } from './watch';
-import { paintWatcher, watching, WATCHERS_BY } from './watchers';
+import { paintWatcher, WATCHERS_BY } from './watchers';
 import { type Crowd, crowdOf, putOff, riderNow } from './when';
 
 /** Which model a body gets: by how much of the picture's height a grown person fills there. */
 export const FINE = [0.42, 0.1] as const;
+/** The same where the finest body has to be grown first: a few steps earlier. */
+const SOON = 0.3;
 /** So many at most are drawn with every finger. */
 const MOST = 3;
 /** Metres from which a surfer is no longer worth a point. */
@@ -39,30 +42,6 @@ const OPEN = { rider: 0.95, east: 0.72, west: 0.75, bridge: 0.95 } as const;
 const TRAIL = 240;
 /** Whoever plays: a plain black suit, no face, because the eyes are ours. */
 const MINE = { ...SURFERS[4]!, bare: true };
-
-const modelOf = (who: Who): Model => ({ grown: grow(who), bind: solve(who.pose, newBones()) });
-
-/** Bodies in the order of their rows: surfers, riders, watchers, the beam to sit on. */
-function* bodies(): Generator<Model> {
-	// Two surfers of the same build, hair, pose and board share one body; colours tell them apart.
-	const alike = new Map<string, Model>();
-	for (const [i, s] of SURFERS.entries()) {
-		const key = [s.pose, s.hair, s.cut, !!s.woman].join();
-		if (!alike.has(key)) alike.set(key, modelOf(standing(s, i + 1)));
-		yield alike.get(key)!;
-	}
-	for (const [i, hair] of RIDERS.entries()) yield modelOf(riding(hair, i + 40));
-	const watchers: Model[] = [];
-	for (const [i, w] of WATCHERS_BY.entries()) {
-		const model = w.like === undefined ? modelOf(watching(w, i + 60)) : watchers[w.like]!;
-		watchers.push(model);
-		yield model;
-	}
-	yield { grown: growSeat(), bind: solve(STILL, newBones()) };
-	yield { grown: growDog(), bind: solve(STILL, newBones()) };
-	yield { grown: growBoard(CUTS.short), bind: solve(STILL, newBones()) };
-}
-export const growAll = (): Model[] => [...bodies()];
 
 export class People implements Part {
 	readonly layer = 'people' as const;
@@ -86,11 +65,14 @@ export class People implements Part {
 	watched = false;
 	private wear: Dress = 'summer';
 	private dressed = '';
+	private readonly finest: number = FINE[0];
 	private readonly eye = { x: 0, y: 0, z: 0, ax: 0, ay: 0, az: 0, tan: 1, wide: 1 };
 
-	constructor(models: readonly Model[], renderer?: WebGLRenderer) {
+	/** `grows` brings the finest body of one row, where the store has none (eisbach/sites.ts). */
+	constructor(models: readonly Model[] | Store, renderer?: WebGLRenderer, grows?: Grows) {
 		this.object.name = 'people';
-		this.figures = new Figures(models);
+		this.figures = new Figures(models, MOST + 1, grows);
+		if (grows) this.finest = SOON;
 		this.fan = new Fan(renderer);
 		this.object.add(this.figures.object, this.fan.mesh, this.murk.mesh);
 		this.object.userData.surfing = this.surfing;
@@ -127,7 +109,7 @@ export class People implements Part {
 		if (ahead < -1 || aside - 1.1 > Math.max(ahead + 0.6, 0) * eye.wide)
 			return far < 40 ? UNSEEN : -1;
 		const fills = 1.8 / (2 * Math.max(far, 0.4) * eye.tan);
-		return fills > FINE[0] ? 0 : fills > FINE[1] ? 1 : 2;
+		return fills > this.finest ? 0 : fills > FINE[1] ? 1 : 2;
 	};
 
 	update(frame: Frame): void {
@@ -229,18 +211,9 @@ export class People implements Part {
 	}
 }
 
-function* growing(): Generator<void, Model[]> {
-	const models: Model[] = [];
-	for (const model of bodies()) {
-		models.push(model);
-		yield;
-	}
-	return models;
-}
-
-/** Grows everybody a body at a time, so that whoever is already walking about does not freeze. */
+/** Everybody, grown a body at a time. */
 export async function buildPeople(
 	kit: { renderer?: WebGLRenderer; turn?: Turn } = {}
 ): Promise<People> {
-	return new People(await (kit.turn ?? atOnce)(growing), kit.renderer);
+	return new People(await (kit.turn ?? atOnce)(bodies), kit.renderer);
 }

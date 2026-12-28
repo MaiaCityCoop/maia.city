@@ -1,5 +1,7 @@
 // The birds' models as the graphics card reads them: one corner in four whole numbers. Kept as
-// twelve floating numbers a corner they were twenty megabytes, a sixth of the lake's memory.
+// twelve floating numbers a corner they were twenty megabytes, a sixth of the lake's memory. Five
+// triangles meet in a corner, so each is kept once, and behind them all, four to a dot, stands which
+// corner comes when: that more than halves it again.
 //
 //   x  place x, place y (16 bits each)
 //   y  place z (16), shade (6), colour's number (6), feather picture's layer and one (4)
@@ -51,33 +53,69 @@ export function readCorner([x, y, z, w]: readonly number[], tints: readonly numb
 	];
 }
 
+/** Which corner of the list is the same as its last one, `n`; `n` itself when none is. `slots` says
+ * where to look: one more than the number of a corner, by what the corner is made of. */
+function seat(list: Uint32Array, n: number, slots: Int32Array): number {
+	const v = n * 4;
+	let hash = 0;
+	for (let k = 0; k < 4; k++) hash = Math.imul(hash ^ list[v + k]!, 0x9e3779b1) ^ (hash >>> 15);
+	const mask = slots.length - 1;
+	for (let at = (hash ^ (hash >>> 16)) & mask; ; at = (at + 1) & mask) {
+		const there = slots[at]! - 1;
+		if (there < 0) {
+			slots[at] = n + 1;
+			return n;
+		}
+		const o = there * 4;
+		if (list[o] !== list[v] || list[o + 1] !== list[v + 1]) continue;
+		if (list[o + 2] === list[v + 2] && list[o + 3] === list[v + 3]) return there;
+	}
+}
+
 /** Models one after the other, each filled up to whole chunks. */
 export class BirdTable {
 	readonly tints: number[] = [];
-	private readonly models: Uint32Array[] = [];
+	/** The corners, each one once, and which of them every chunk is made of. */
+	private readonly corners: Uint32Array[] = [];
+	private readonly order: Uint32Array[] = [];
+	private count = 0;
 	private chunks = 0;
 
 	/** Adds a model; gives its first chunk and how many it has. */
 	add(data: ArrayLike<number>): { first: number; chunks: number } {
-		const corners = data.length / NUMBERS;
-		const chunks = Math.ceil(corners / CORNERS);
-		const out = new Uint32Array(chunks * CORNERS * 4);
-		for (let i = 0; i < corners; i++) out.set(packCorner(data, i, this.tints), i * 4);
+		const many = data.length / NUMBERS;
+		const chunks = Math.ceil(many / CORNERS);
+		const order = new Uint32Array(chunks * CORNERS);
+		const own = new Uint32Array(many * 4);
+		const slots = new Int32Array(2 ** Math.ceil(Math.log2(many * 2)));
+		let known = 0;
+		for (let i = 0; i < many; i++) {
+			own.set(packCorner(data, i, this.tints), known * 4);
+			const at = seat(own, known, slots);
+			if (at === known) known++;
+			order[i] = this.count + at;
+		}
 		// Spare corners repeat the last one, where a triangle has no area.
-		const last = out.slice((corners - 1) * 4, corners * 4);
-		for (let i = corners; i < chunks * CORNERS; i++) out.set(last, i * 4);
-		this.models.push(out);
+		order.fill(order[many - 1]!, many);
+		this.corners.push(own.slice(0, known * 4));
+		this.order.push(order);
+		this.count += known;
 		this.chunks += chunks;
 		return { first: this.chunks - chunks, chunks };
 	}
 
+	/** Dots of the picture before the ones that say which corner comes when. */
+	get before(): number {
+		return this.count;
+	}
+
 	texture(): DataTexture {
-		const rows = Math.ceil((this.chunks * CORNERS) / WIDTH);
+		const rows = Math.ceil((this.count + (this.chunks * CORNERS) / 4) / WIDTH);
 		const all = new Uint32Array(rows * WIDTH * 4);
 		let at = 0;
-		for (const model of this.models) {
-			all.set(model, at);
-			at += model.length;
+		for (const part of [...this.corners, ...this.order]) {
+			all.set(part, at);
+			at += part.length;
 		}
 		const t = new DataTexture(all, WIDTH, rows, RGBAIntegerFormat, UnsignedIntType);
 		t.internalFormat = 'RGBA32UI';
@@ -97,6 +135,10 @@ export class BirdTable {
 
 export const READ_BIRD = /* glsl */ `
 uniform highp usampler2D uBirds;
+uniform int uBirdsBefore;
+uvec4 birdDot(int at) {
+	return texelFetch(uBirds, ivec2(at % ${WIDTH}, at / ${WIDTH}), 0);
+}
 uniform vec3 uTints[${TINTS}];
 struct Corner {
 	vec3 place, normal, plume, tint;
@@ -104,7 +146,7 @@ struct Corner {
 	int bone, other;
 };
 Corner birdCorner(int corner) {
-	uvec4 n = texelFetch(uBirds, ivec2(corner % ${WIDTH}, corner / ${WIDTH}), 0);
+	uvec4 n = birdDot(int(birdDot(uBirdsBefore + corner / 4)[corner % 4]));
 	Corner c;
 	c.place = (vec3(n.x & 65535u, n.x >> 16, n.y & 65535u) / 65535.0 * 2.0 - 1.0) * ${REACH.toFixed(1)};
 	vec2 f = vec2(n.z & 1023u, (n.z >> 10) & 1023u) / 1023.0 * 2.0 - 1.0;

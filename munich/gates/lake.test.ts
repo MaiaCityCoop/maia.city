@@ -9,7 +9,7 @@ import * as place from '../engine/lake/place';
 import { SEEHAUS_TREES } from '../engine/lake/seehaus/trees';
 import { greenOf } from '../engine/lake/shore/green';
 import { groundPieces, meshHeight } from '../engine/lake/shore/mesh';
-import { heightsOf, PLAN, type Plan, planOf } from '../engine/lake/shore/plan';
+import { heightsOf, PLAN, type Plan, planOf, STEP_UP } from '../engine/lake/shore/plan';
 import { reedSpots } from '../engine/lake/shore/reeds';
 import { ripple } from '../engine/lake/shore/ripple';
 import { slopeLevels } from '../engine/lake/shore/slopes';
@@ -89,7 +89,7 @@ describe('ground and water', () => {
 			expect(Math.abs(bank - real)).toBeLessThan(0.9);
 			const i = Math.round(x - place.BOX.minX);
 			const j = Math.round(z - place.BOX.minZ);
-			const high = plan.high[j * (PLAN.cols + 1) + i]!;
+			const high = plan.high[j * (PLAN.cols + 1) + i]! * STEP_UP;
 			const there = groundAt(place.BOX.minX + i, place.BOX.minZ + j) - LEVEL;
 			expect(Math.abs(high - there)).toBeLessThan(0.004);
 		}

@@ -2,6 +2,7 @@
 // house, oleander in tubs. Every leaf is a small bent kite; dark bodies behind them fill the depth.
 import { Vector3 } from 'three';
 import { chance } from '../../people/random';
+import { made } from '../../render/queue';
 import { floorAt, SLABS } from './floor';
 import { Mould, type V2, type V3 } from './mould';
 
@@ -70,7 +71,7 @@ export const HEDGES: readonly (readonly [V2, V2, number])[] = [
 	[[1672.4, -2561.1], [1677.6, -2558.2], 20000],
 	[[1680, -2556.9], [1681.9, -2555.8], 30000]
 ];
-function hedges({ leaves, dark }: Clay): void {
+function* hedges({ leaves, dark }: Clay): Generator<void, void> {
 	const y = SLABS - 0.02;
 	for (const [from, to, seed] of HEDGES) {
 		const [a, b]: V3[] = [
@@ -90,6 +91,7 @@ function hedges({ leaves, dark }: Clay): void {
 		);
 		dark.tint = [0.05, 0.078, 0.022];
 		dark.box(at, [long - 0.12, 0.88, 0.56], -turn);
+		yield;
 	}
 }
 
@@ -102,8 +104,8 @@ export const BUSHES: readonly (readonly [number, number, number, number])[] = [
 	[1681.3, -2543.9, 0.7, 1.3],
 	[1681.2, -2538.1, 0.8, 1.5]
 ];
-function thicket({ leaves, dark }: Clay): void {
-	BUSHES.forEach(([x, z, r, high], i) => {
+function* thicket({ leaves, dark }: Clay): Generator<void, void> {
+	for (const [i, [x, z, r, high]] of BUSHES.entries()) {
 		const at: V3 = [x, floorAt(x, z) + high * 0.75, z];
 		const half: V3 = [r, high * 0.85, r * 1.15];
 		foliage(leaves, { at, half, turn: 0, round: true }, 1500, 0.13, 70000 + i * 4000);
@@ -120,7 +122,8 @@ function thicket({ leaves, dark }: Clay): void {
 			],
 			9
 		);
-	});
+		yield;
+	}
 }
 
 /** Tubs with oleander on the slabs, white and red. */
@@ -174,10 +177,13 @@ function oleanders({ leaves, pots }: Clay): void {
 	});
 }
 
-export function greenery(): Clay {
+export const greenery = (): Clay => made(growing());
+/** The same hedge by hedge, for a garden somebody walks up to. */
+export function* growing(): Generator<void, Clay> {
 	const clay = { leaves: new Mould(), dark: new Mould(), pots: new Mould() };
-	hedges(clay);
-	thicket(clay);
+	yield* hedges(clay);
+	yield* thicket(clay);
 	oleanders(clay);
+	yield;
 	return clay;
 }

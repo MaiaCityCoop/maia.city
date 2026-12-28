@@ -6,7 +6,7 @@ import type { Box } from '../../../city/geo';
 import type { TileId } from '../../../city/tile';
 import { GROUND } from '../budget';
 import type { Eye, Kind, Part, Sheet, TileNote } from '../contract';
-import type { Asked } from '../helper';
+import type { Asked } from '../../parcel';
 import { WHOLE } from './data';
 import { around, type Lawns } from './lawns';
 import type { There } from './look';

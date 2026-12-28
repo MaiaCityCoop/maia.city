@@ -1,6 +1,7 @@
 // How boats look from near by: varnish over mahogany that a hundred summers of hire have scratched,
 // bottom paint with the brown rim of the lake on it, benches sat pale, plastic bleached by the sun.
 import { layerOf } from '../../../materials';
+import { INK } from './paper';
 import { STUFF } from './stuff';
 
 const OAK = layerOf('oak');
@@ -42,6 +43,7 @@ varying vec3 vBody;
 varying vec2 vGrain;
 varying vec3 vEye;
 uniform sampler2D uPaper;
+${INK}
 struct Skin { vec3 colour; float rough; float metal; float coat; float coatRough; vec2 lean; };
 Skin skin;
 float wear(vec2 at) { return cityNoise(at) * 0.6 + cityNoise(at * 2.7 + 9.1) * 0.4; }
@@ -67,7 +69,8 @@ float inkOf(vec3 at, vec2 corner, float side) {
 	if (abs(p.x) > 0.5 + two * 0.5 || p.y < 0.0 || p.y > 1.0) return 0.0;
 	float digit = two > 0.5 && col < 0.0 ? floor(n / 10.0) : mod(n, 10.0);
 	vec2 cell = vec2((p.x - col) * 0.95 + 0.5, p.y);
-	return textureGrad(uPaper, vec2((digit + cell.x) / 10.0, 0.75 + 0.25 * cell.y), dx, dy).r;
+	float ink = textureGrad(uPaper, vec2((digit + cell.x) / 10.0, 0.75 + 0.25 * cell.y), dx, dy).r;
+	return ink * ink;
 }
 `;
 
@@ -288,7 +291,7 @@ void shingle() {
 	skin.lean = (vec2(0.0, (0.5 - in1.y) * 0.5) + vec2(id - 0.5) * 0.12) * (1.0 - fine);
 }
 void signboard() {
-	vec3 ink = texture2D(uPaper, vec2(vGrain.x, vGrain.y * 0.75)).rgb;
+	vec3 ink = inkOf(texture2D(uPaper, vec2(vGrain.x, vGrain.y * 0.75)).r);
 	skin.colour = ink * (0.85 + 0.2 * wear(vGrain * 30.0));
 	skin.rough = 0.45;
 	skin.coat = 0.3;

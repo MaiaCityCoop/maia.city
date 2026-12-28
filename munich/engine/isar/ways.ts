@@ -3,6 +3,7 @@
 // are what everybody walks, runs and rides on.
 import type { Pt } from '../../city/geo';
 import type { Arrays } from '../../city/pack';
+import { made } from '../render/queue';
 import { ISLE, LONG, onCourse } from './course';
 
 export type Way = { line: Pt[]; half: number; cycle: boolean; steps: boolean };
@@ -31,19 +32,25 @@ export function fine(line: readonly Pt[], piece = PIECE): Pt[] {
 const read = new WeakMap<Arrays, Way[]>();
 
 /** Every mapped path beside the southern river, cut off where it leaves the walk. */
-export function waysOf(streets: Streets): Way[] {
+export const waysOf = (streets: Streets): Way[] => made(reading(streets));
+
+/** The same some streets at a time, for a picture that is running already. */
+export function* reading(streets: Streets): Generator<void, Way[]> {
 	const old = read.get(streets.arrays);
 	if (old) return old;
-	const ways = readWays(streets);
+	const ways = yield* readWays(streets);
 	read.set(streets.arrays, ways);
 	return ways;
 }
+/** Streets looked at in one go. */
+const AT_ONCE = 1500;
 
-function readWays({ meta, arrays }: Streets): Way[] {
+function* readWays({ meta, arrays }: Streets): Generator<void, Way[]> {
 	const { kinds } = meta as { kinds: string[] };
 	const { info, points } = arrays as { info: Uint16Array; points: Int32Array };
 	const out: Way[] = [];
 	for (let i = 0, at = 0; i < info.length; i += 5) {
+		if (i % (AT_ONCE * 5) === 0) yield;
 		const [n, from] = [info[i + 4]!, at];
 		at += n;
 		const kind = kinds[info[i]!]!;

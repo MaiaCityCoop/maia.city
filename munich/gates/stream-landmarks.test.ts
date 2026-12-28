@@ -206,5 +206,4 @@ test('only a city whose files bring them leaves them out of its list', () => {
 	expect(has({ rung: 'bare', tiles: { stone } })).toBeTrue();
 	expect(has({ rung: 'pocket', tiles: { houses: {} } })).toBeFalse();
 	expect(has({ tiles: { stone } })).toBeFalse();
-	expect(has({ rung: 'pocket', tiles: { stone }, lake: 'lake' })).toBeFalse();
 });

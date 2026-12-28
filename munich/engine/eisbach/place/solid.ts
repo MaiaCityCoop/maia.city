@@ -1,8 +1,8 @@
 // Everything built by hand here, as triangles in one mesh: stone, concrete, timber, steel and the
 // few things lying about. Every corner knows what it is made of, its colour, how much sky it sees
 // and its own place in metres along the grain, from which the material draws joints and stains.
-import { BufferAttribute, BufferGeometry } from 'three';
 import { add, clamp, cross, noise, stored, unit, type V3 } from './dice';
+import type { Shape } from './shape';
 
 export const STUFF = {
 	...{ concrete: 0, stone: 1, timber: 2, kerb: 3, lath: 4, steel: 5 },
@@ -189,7 +189,7 @@ export class Solid {
 	}
 
 	/** `light` tells how much sky a place sees, asked once per corner. */
-	geometry(light: (at: V3, normal: V3) => number): BufferGeometry {
+	shape(light: (at: V3, normal: V3) => number): Shape {
 		const n = this.position.length / 3;
 		for (let i = 0; i < n; i++) {
 			const at = this.position.slice(i * 3, i * 3 + 3) as V3;
@@ -197,18 +197,20 @@ export class Solid {
 			const seen = this.lit[i] ?? light(add(at, normal, 0.35), normal);
 			this.look[i * 4 + 1] = Math.round(clamp(seen) * 255);
 		}
-		const g = new BufferGeometry();
 		const bytes = new Int8Array(n * 4);
 		for (let i = 0; i < n; i++)
 			for (let k = 0; k < 3; k++) bytes[i * 4 + k] = Math.round(this.normal[i * 3 + k]! * 127);
 		const tint = new Uint8Array(n * 4);
 		for (let i = 0; i < n; i++) tint.set(this.tint.slice(i * 3, i * 3 + 3), i * 4);
-		g.setAttribute('position', new BufferAttribute(new Float32Array(this.position), 3));
-		g.setAttribute('normal', new BufferAttribute(bytes, 4, true));
-		g.setAttribute('tint', new BufferAttribute(tint, 4, true));
-		g.setAttribute('look', new BufferAttribute(new Uint8Array(this.look), 4));
-		g.setAttribute('grain', new BufferAttribute(new Float32Array(this.grain), 2));
-		g.setIndex(new BufferAttribute(new Uint32Array(this.index), 1));
-		return g;
+		return {
+			lists: {
+				position: { array: new Float32Array(this.position), each: 3 },
+				normal: { array: bytes, each: 4, unit: true },
+				tint: { array: tint, each: 4, unit: true },
+				look: { array: new Uint8Array(this.look), each: 4 },
+				grain: { array: new Float32Array(this.grain), each: 2 }
+			},
+			index: new Uint32Array(this.index)
+		};
 	}
 }

@@ -2,13 +2,15 @@
 // where it stays, and everyone finds something to do. Worked out once, step by step, with nothing
 // but the place and the birds' own numbers; ways/track.ts then only reads what came out.
 import { chance } from '../../../people/random';
+import { made } from '../../../render/queue';
 import { type Act, actNumber } from '../birds/acts';
 import type { Aloft } from '../../../mould/aloft';
 import { BODY, type Company, type Near, round } from './company';
 import { aloft, type Flight, type Leap } from './flight';
+import { bend, clamp, HOME, rest, smooth } from './home';
 import { type Habit, LAND, type Mood, WATER } from './habits';
 import { type Leg, legAt, timetable, wrap } from './legs';
-import { LOOP, PER_SAMPLE, SAMPLES, STEP, type Track } from './track';
+import { kept, LOOP, PER_SAMPLE, SAMPLES, STEP, type Track } from './track';
 
 export type Pt = readonly [number, number];
 export type Stop = {
@@ -63,12 +65,7 @@ export type Ground = {
 };
 const ALONE: Near = { fixed: [], others: [] };
 
-const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
 const FREE = [0, 0] as const;
-const smooth = (a: number, b: number, v: number) => {
-	const t = clamp((v - a) / (b - a), 0, 1);
-	return t * t * (3 - 2 * t);
-};
 
 export type Body = {
 	x: number;
@@ -280,11 +277,16 @@ function apart(birds: readonly Walker[], dt: number): void {
 		}
 }
 
-/** Seconds the flock lives before its loop begins, and in which the loop's end finds its start. */
+/** Seconds the flock lives before its loop begins. */
 const BEFORE = 90;
-const HOME = 25;
 
-export function trace(plan: FlockPlan, ground: Ground): Track[] {
+/** Steps of a flock's life in one piece of work: a few milliseconds even with thirty geese. */
+const PIECE = 96;
+
+export const trace = (plan: FlockPlan, ground: Ground): Track[] => made(traced(plan, ground));
+
+/** The same in pieces, for a lake somebody walks up to. */
+export function* traced(plan: FlockPlan, ground: Ground): Generator<void, Track[]> {
 	const lead = plan.members[0]!;
 	const wet = ground.toBank(...plan.stops[0]!.at) < 0;
 	const legs = timetable(plan.stops, wet || plan.only === 'water' ? lead.swim : lead.walk);
@@ -310,6 +312,7 @@ export function trace(plan: FlockPlan, ground: Ground): Track[] {
 		apart(birds, dt);
 		for (const { body, member } of birds)
 			if (body.up <= 0) company?.part(near, body, member, wrap(time + dt), YIELDS * dt);
+		if (n % PIECE === 0) yield;
 	}
 	birds.forEach((b, i) => bend(b.body, tables[i]!));
 	const spot = { x: 0, z: 0 };
@@ -323,27 +326,13 @@ export function trace(plan: FlockPlan, ground: Ground): Track[] {
 			[at[k], at[k + 1]] = [spot.x, spot.z];
 		});
 	}
-	const tracks = birds.map((b, i) => close(b, tables[i]!, ground, plan));
-	company?.note(plan.name, box, plan.members, tracks);
-	return tracks;
-}
-
-/** Bends the last seconds so that the loop ends where it began. */
-function bend(body: Body, at: Float32Array): void {
-	const [ex, ez] = [at[0]! - body.x, at[1]! - body.z];
-	const turned = at[3]! - body.heading;
-	const eh = turned - Math.round(turned / (Math.PI * 2)) * Math.PI * 2;
-	const base = at[4]!;
-	let gone = 0;
-	for (let i = 0; i < SAMPLES; i++) {
-		const k = i * PER_SAMPLE;
-		const f = smooth(LOOP - HOME, LOOP, i * STEP);
-		at[k]! += ex * f;
-		at[k + 1]! += ez * f;
-		at[k + 3]! += eh * f;
-		if (i) gone += Math.max(at[k + 4]! - base - gone, 0);
-		at[k + 4] = gone;
+	const tracks: Track[] = [];
+	for (const [i, b] of birds.entries()) {
+		yield;
+		tracks.push(close(b, tables[i]!, ground, plan));
 	}
+	company?.note(plan.name, box, plan.members, tables);
+	return tracks;
 }
 
 /** On their bent ways home two may cross; whoever would be inside another goes round it. */
@@ -380,20 +369,9 @@ function close(
 	if (!list.length || list[0]!.from > 0)
 		list.unshift({ act: list[list.length - 1]?.act ?? 'go', from: 0 });
 	return {
-		at,
+		at: kept(at),
 		round,
 		from: Float32Array.from(list, (a) => a.from),
 		doing: Uint8Array.from(list, (a) => actNumber(a.act))
 	};
-}
-
-/** On what it stands: the ground, the bed while it can wade, or the water. */
-function rest(at: Float32Array, k: number, { toBank, height, level }: Ground, wade: number): void {
-	const [x, z] = [at[k]!, at[k + 1]!];
-	const off = toBank(x, z);
-	const bed = height(x, z);
-	const swims = off < 0 && level - bed > wade;
-	const up = at[k + 2]!;
-	at[k + 2] = up + (swims || up > 0.3 ? level : bed);
-	at[k + 5] = swims && up < 0.12 ? 1 : 0;
 }

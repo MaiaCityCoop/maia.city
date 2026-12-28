@@ -17,6 +17,38 @@ type Nine = [number, number, number, number, number, number, number, number, num
 export const ASIDE = 275;
 /** The z and the x at which it ends: north of the one and east of the other nobody asks. */
 export const [NORTH, EAST] = [560, 960];
+/** Corners looked at in one go. */
+const AT_ONCE = 600;
+
+/** The pieces of the map's ground that lie beside the walk, by where their words begin. */
+function* beside(pieces: Int32Array): Generator<[number, Nine]> {
+	for (let p = 0; p < pieces.length; p += WORDS) {
+		const words = pieces.subarray(p, p + WORDS) as unknown as Nine;
+		const [, zone, x0, z0, size] = words;
+		if (zone === 1 || z0 + size < NORTH || x0 > EAST) continue;
+		const mid = onCourse(x0 + size / 2, z0 + size / 2);
+		if (size < 200 && (!mid || Math.abs(mid[1]) > ASIDE + size)) continue;
+		yield [p, words];
+	}
+}
+
+/** What of the map's ground the walk asks for, a sixtieth of it: a small city keeps only this for the
+ * day somebody comes near. */
+export function underWalk({ pieces, xz, index, lift, kinds }: Arrays): Arrays {
+	const [words, points, faces, high, kind]: number[][] = [[], [], [], [], []];
+	for (const [p, [a, zone, x0, z0, size, v0, many, i0, n]] of beside(pieces as Int32Array)) {
+		words!.push(a, zone, x0, z0, size, high!.length, many, faces!.length, n);
+		for (let v = v0 * 2; v < (v0 + many) * 2; v++) points!.push(xz![v]!);
+		for (let v = v0; v < v0 + many; v++) high!.push(lift![v]!);
+		for (let i = i0; i < i0 + n; i++) faces!.push(index![i]!);
+		kind!.push(kinds![p / WORDS]!);
+	}
+	return {
+		...{ pieces: Int32Array.from(words!), xz: Uint16Array.from(points!) },
+		...{ index: Uint32Array.from(faces!), lift: Uint8Array.from(high!) },
+		kinds: Uint8Array.from(kind!)
+	};
+}
 
 export class Floor {
 	private readonly cells = new Map<number, number[]>();
@@ -25,24 +57,32 @@ export class Floor {
 	sheet?: Cells;
 
 	constructor(
-		arrays: Arrays,
+		arrays: Arrays | undefined,
 		private readonly height: HeightAt
 	) {
-		const pieces = arrays.pieces as Int32Array;
+		if (arrays) for (const _ of this.lay(arrays));
+	}
+
+	/** The same in pieces of a few milliseconds. */
+	static *of(arrays: Arrays, height: HeightAt): Generator<void, Floor> {
+		const floor = new Floor(undefined, height);
+		yield* floor.lay(arrays);
+		return floor;
+	}
+
+	private *lay(arrays: Arrays): Generator<void, void> {
 		const [xz, index] = [arrays.xz as Uint16Array, arrays.index as Uint32Array];
 		const [lift, kinds] = [arrays.lift as Uint8Array, arrays.kinds as Uint8Array];
-		for (let p = 0; p < pieces.length; p += WORDS) {
-			const [, zone, x0, z0, size, v0, , i0, n] = pieces.subarray(p, p + WORDS) as unknown as Nine;
-			if (zone === 1 || z0 + size < NORTH || x0 > EAST) continue;
-			const mid = onCourse(x0 + size / 2, z0 + size / 2);
-			if (size < 200 && (!mid || Math.abs(mid[1]) > ASIDE + size)) continue;
+		let seen = 0;
+		for (const [p, [, , x0, z0, size, v0, , i0, n]] of beside(arrays.pieces as Int32Array)) {
 			for (let k = i0; k < i0 + n; k += 3) {
+				if ((seen += 3) % AT_ONCE === 0) yield;
 				const own: number[] = [];
 				for (let c = 0; c < 3; c++) {
 					const v = v0 + index[k + c]!;
 					const x = x0 + (xz[v * 2]! / 65535) * size;
 					const z = z0 + (xz[v * 2 + 1]! / 65535) * size;
-					own.push(x, height(x, z) + (lift[v]! - 128) / 100, z);
+					own.push(x, this.height(x, z) + (lift[v]! - 128) / 100, z);
 				}
 				this.keep(own, kinds[p / WORDS]!);
 			}

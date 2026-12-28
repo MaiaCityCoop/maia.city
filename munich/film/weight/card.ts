@@ -94,16 +94,21 @@ export function keepBook(at: object): Book {
 	};
 	watch('texStorage2D', store);
 	watch('texStorage3D', store);
-	watch('texImage2D', (target: number, level: number, format: number, ...rest: never[]) => {
+	const lay = (target: number, level: number, format: number, w = 0, h = 0, d = 1) => {
 		const it = picture(target);
 		if (!it) return;
+		const all = layers.get(it) ?? new Map<string, number>();
+		layers.set(it, all.set(`${target}:${level}`, w * h * d * bytesOf(format)));
+		const sum = [...all.values()].reduce((a, b) => a + b, 0);
+		put(it, 'textures', sum, `${w}x${h}${d > 1 ? `x${d}` : ''} ${bytesOf(format)}B`);
+	};
+	watch('texImage2D', (target: number, level: number, format: number, ...rest: never[]) => {
 		const from = rest[2] as { width: number; height: number } | undefined;
 		const [w, h] = rest.length > 3 ? [rest[0], rest[1]] : [from?.width, from?.height];
-		const all = layers.get(it) ?? new Map<string, number>();
-		layers.set(it, all.set(`${target}:${level}`, (w ?? 0) * (h ?? 0) * bytesOf(format)));
-		const sum = [...all.values()].reduce((a, b) => a + b, 0);
-		put(it, 'textures', sum, `${w}x${h} ${bytesOf(format)}B`);
+		lay(target, level, format, w, h);
 	});
+	// Pictures in layers that the card paints itself.
+	watch('texImage3D', lay);
 	watch('generateMipmap', (target: number) => {
 		const it = picture(target);
 		const all = it && layers.get(it);

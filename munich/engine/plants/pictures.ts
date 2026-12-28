@@ -161,11 +161,16 @@ export class Pictures {
 	/** Pixels of one model's part of the sheet. */
 	readonly frame: readonly [number, number];
 	private down: number;
+	/** The sheet, for a stand whose cards are drawn from this one alone. */
+	readonly uniforms: Pick<typeof plants, 'uFar' | 'uFarFace' | 'uSheet'>;
 
+	/** `alone`: a few models more that somebody brings and takes away again. Nobody else's cards are
+	 * drawn from their sheet, and the city's stays in use. */
 	constructor(
 		private renderer: WebGLRenderer,
 		private models: readonly Shot[],
-		attributes: BufferAttribute[][]
+		attributes: BufferAttribute[][],
+		private readonly alone = false
 	) {
 		this.shapes = attributes.map((list) => {
 			const g = new InstancedBufferGeometry();
@@ -194,10 +199,15 @@ export class Pictures {
 			minFilter: carry.painted < 1 ? LinearFilter : NearestFilter,
 			magFilter: carry.painted < 1 ? LinearFilter : NearestFilter
 		});
+		this.uniforms = {
+			uFar: { value: this.target.textures[0]! },
+			uFarFace: { value: this.target.textures[1]! },
+			uSheet: { value: new Vector2(this.across, this.down) }
+		};
+		if (alone) return;
 		inUse = this;
-		plants.uFar.value = this.target.textures[0]!;
-		plants.uFarFace.value = this.target.textures[1]!;
-		plants.uSheet.value = new Vector2(this.across, this.down);
+		for (const name of ['uFar', 'uFarFace', 'uSheet'] as const)
+			plants[name].value = this.uniforms[name].value as never;
 	}
 
 	/** Takes all pictures again; the models already wear the new season. They go into the sheet that is
@@ -236,7 +246,7 @@ export class Pictures {
 	}
 
 	private paint(i: number): void {
-		const { target, across, frame } = inUse ?? this;
+		const { target, across, frame } = (!this.alone && inUse) || this;
 		const [wide, tall] = frame;
 		const model = this.models[i]!;
 		this.shoot(model, this.shapes[i]!);

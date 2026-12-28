@@ -11,6 +11,7 @@ import { makeAside } from './aside';
 import { apart, atWave, besideWave, clearOfWave, waveLand } from './eisbach/seam';
 import { buildBlocks } from './facades/blocks';
 import { layPieces } from './ground';
+import { underWalk } from './isar/floor';
 import { southGreen } from './isar/green';
 import { southGround } from './isar/lawn/open';
 import { stuffOf } from './isar/north/furniture';
@@ -116,7 +117,7 @@ export function makeRoom(
 	for (const [name, clear] of Object.entries(PLANTS) as [PartName, typeof clearOfWave][])
 		if (!left?.has(name) || comes?.has(name)) arrays = clear(arrays);
 	arrays = besidePaths(arrays, baked.streets);
-	baked.props.arrays = lake ? plantsElsewhere(arrays) : arrays;
+	baked.props.arrays = lake || comes?.has('lake and Seehaus') ? plantsElsewhere(arrays) : arrays;
 }
 
 /** Every tree of the map: where it stands, how high it is and how far its crown reaches. */
@@ -150,8 +151,10 @@ export function forget({ baked, height, left, small, comes }: Kit, tiled = false
 	if (small) for (const key of ROOFS) delete baked.buildings.arrays[key];
 	// These wait until somebody comes near, and then ask for the ground's own corners.
 	const waits: PartName[] = ['viaduct at Candidplatz', 'gateways and yards'];
+	const south = !tiled && !!comes?.has('Isar walk, south');
 	if (!tiled) waits.push('Isar walk, south');
-	if (left && waits.every((name) => left.has(name))) baked.ground.arrays = {};
+	if (!left || !waits.every((name) => left.has(name))) return;
+	baked.ground.arrays = south ? underWalk(baked.ground.arrays) : {};
 }
 
 /** The walk along the Isar in the north: its land is there for everybody, and where the walk itself is
@@ -258,8 +261,8 @@ export async function housesFor(
 }
 
 /** Who answers for water of their own, so that to swim or row nobody has to know whose it is. */
-export const guestsOf = (lake: boolean, { left, small }: Kit): Guest[] => [
+export const guestsOf = (lake: boolean, { left, small, comes }: Kit): Guest[] => [
 	...(small ? [beyond(small, WET[small.rung])] : []),
-	...(left?.has('Eisbach wave') ? [] : [apart]),
+	...(left?.has('Eisbach wave') && !comes?.has('Eisbach wave') ? [] : [apart]),
 	...(lake ? [{ holds: inLake, waterAt: lakeAt }] : [])
 ];

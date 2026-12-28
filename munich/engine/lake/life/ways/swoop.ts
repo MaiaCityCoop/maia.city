@@ -1,10 +1,11 @@
 // Swallows over the water: a closed curve woven from a few waves, each with a whole number of
 // turns in the loop, low over the lake with a dip to drink now and then. Every bird has its own.
-import type { Aloft } from '../../../mould/aloft';
 import { chance } from '../../../people/random';
+import { made } from '../../../render/queue';
 import { actNumber } from '../birds/acts';
-import { clearOf } from './crowns';
-import { LOOP, PER_SAMPLE, SAMPLES, type Track } from './track';
+import { clearing } from './crowns';
+import type { Ground } from './flock';
+import { kept, LOOP, PER_SAMPLE, SAMPLES, type Track } from './track';
 
 /** Metres a second it flies on the whole; bends are a little slower. */
 const PACE = 8.6;
@@ -19,12 +20,19 @@ export type Swoop = {
 	seed: number;
 };
 
-export function swoop(
-	{ at: [cx, cz], wide, deep, seed }: Swoop,
+type Over = Pick<Ground, 'level' | 'toBank' | 'crowns'>;
+export const swoop = (
+	plan: Swoop,
 	level: number,
-	toBank: (x: number, z: number) => number,
-	crowns?: Aloft
-): Track {
+	toBank: Over['toBank'],
+	crowns?: Over['crowns']
+): Track => made(hunting(plan, { level, toBank, crowns }));
+
+/** The same in pieces, for a lake somebody walks up to. */
+export function* hunting(
+	{ at: [cx, cz], wide, deep, seed }: Swoop,
+	{ level, toBank, crowns }: Over
+): Generator<void, Track> {
 	const r = (n: number) => chance(seed, n);
 	// Slow waves carry it about, quick ones make it hunt.
 	const waves = [0, 1, 2].map((i) => ({
@@ -50,6 +58,7 @@ export function swoop(
 		far[i] = far[i - 1]! + Math.hypot(p[0] - last[0], p[1] - last[1]);
 		last = p;
 	}
+	yield;
 	const laps = Math.max(Math.round((PACE * LOOP) / far[n]!), 1);
 	const at = new Float32Array(SAMPLES * PER_SAMPLE);
 	let j = 0;
@@ -67,7 +76,9 @@ export function swoop(
 			i * PER_SAMPLE
 		);
 	}
-	if (crowns) clearOf(at, crowns, [cx, cz]);
+	yield;
+	if (crowns) yield* clearing(at, crowns, [cx, cz]);
+	yield;
 	for (let i = 0; i < SAMPLES; i++) {
 		const k = i * PER_SAMPLE;
 		const [a, b] = [((i + SAMPLES - 1) % SAMPLES) * PER_SAMPLE, ((i + 1) % SAMPLES) * PER_SAMPLE];
@@ -77,7 +88,7 @@ export function swoop(
 		at[k + 3] = before + swing - Math.round(swing / (Math.PI * 2)) * Math.PI * 2;
 	}
 	return {
-		...{ at, round: laps * far[n]!, from: Float32Array.of(0) },
+		...{ at: kept(at), round: laps * far[n]!, from: Float32Array.of(0) },
 		doing: Uint8Array.of(actNumber('fly'))
 	};
 }

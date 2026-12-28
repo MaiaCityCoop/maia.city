@@ -9,6 +9,8 @@ import { lakeCrowns } from './crowns';
 import type { Ground } from './flock';
 
 type Ask = (x: number, z: number) => number;
+/** What was asked can be let go: whoever asks again hears the same, only later. */
+type Forgets = { forget(): void };
 export type Box = { minX: number; minZ: number; maxX: number; maxZ: number };
 
 /** Metres between two kept answers. The bank is drawn from points several metres apart. */
@@ -23,7 +25,7 @@ export function remember(
 	{ minX, minZ, maxX, maxZ }: Box,
 	step = STEP,
 	told?: (bytes: number) => void
-): Ask {
+): Ask & Forgets {
 	const wide = Math.ceil((maxX - minX) / step) + 2;
 	const deep = Math.ceil((maxZ - minZ) / step) + 2;
 	const across = (wide >> BITS) + 1;
@@ -44,7 +46,7 @@ export function remember(
 		// Read back, so that the first who asks hears the same as everybody after him.
 		return kept[at]!;
 	};
-	return (x, z) => {
+	const answer = (x: number, z: number): number => {
 		const u = (x - minX) / step;
 		const v = (z - minZ) / step;
 		const i = Math.floor(u);
@@ -54,6 +56,7 @@ export function remember(
 		const b = corner(i, j + 1) + (corner(i + 1, j + 1) - corner(i, j + 1)) * (u - i);
 		return a + (b - a) * (v - j);
 	};
+	return Object.assign(answer, { forget: () => void pages.fill(null) });
 }
 
 /** What a bird walks round on the shore. A bench is a row of three. */
@@ -66,13 +69,13 @@ const standing = (): Fixed[] => [
 ];
 
 /** The same ground, answered from what was asked before, with everything that stands there. */
-export const known = (g: Ground, box: Box): Ground => {
-	const height = remember(g.height, box);
+export const known = (g: Ground, box: Box): Ground & Forgets => {
+	const [height, bank] = [remember(g.height, box), remember(g.toBank, box)];
+	const company = new Company(standing(), height, g.level);
 	return {
-		level: g.level,
-		toBank: remember(g.toBank, box),
-		height,
-		company: new Company(standing(), height, g.level),
-		crowns: lakeCrowns()
+		...{ level: g.level, toBank: bank, height, company, crowns: lakeCrowns() },
+		forget() {
+			for (const it of [height, bank, company]) it.forget();
+		}
 	};
 };

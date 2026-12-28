@@ -18,8 +18,9 @@ import { dappled } from './dapple';
 import { floorAt } from './floor';
 import { SEATS, type Seat } from './plan';
 import { gardenPoses } from './poses';
-import { onTheirFeet } from './walks';
+import { walking } from './walks';
 import { off } from '../../render/off';
+import { pause } from '../../render/queue';
 
 const HERE = SCENES.indexOf('table');
 
@@ -60,15 +61,27 @@ export class Crowd {
 	private readonly share = new Float32Array(SCENES.length);
 	private season: Season = 'summer';
 
-	constructor({ renderer }: Pick<LakeKit, 'renderer'>) {
-		const { ways, people: walkers } = onTheirFeet();
-		this.people = new People(inBlocks([...walkers, ...guests()]), ways, floorAt);
+	/** Whoever is there, found and seated one step after the other. */
+	static *gathered(kit: Pick<LakeKit, 'renderer'>): Generator<void, Crowd> {
+		const { ways, people: walkers } = yield* walking();
+		const all = yield* pause(inBlocks([...walkers, ...guests()]));
+		const people = yield* pause(new People(all, ways, floorAt));
+		const poses = yield* pause(table(gardenPoses(), WIDTH, ROWS));
+		return new Crowd(kit, people, poses);
+	}
+
+	private constructor(
+		{ renderer }: Pick<LakeKit, 'renderer'>,
+		people: People,
+		poses: ReturnType<typeof table>
+	) {
+		this.people = people;
 		const { library, wardrobe, texture } = this.chest;
 		this.uniforms = {
 			uLibrary: { value: texture },
 			uPeople: { value: this.people.texture },
 			uWays: { value: this.people.ways },
-			uPoses: { value: table(gardenPoses(), WIDTH, ROWS) },
+			uPoses: { value: poses },
 			uRain: { value: 0 },
 			uCrowd: { value: this.share },
 			uEye: { value: new Vector3() }

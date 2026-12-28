@@ -4,10 +4,10 @@
 import { grow, type Skeleton } from '../../plants/grow';
 import { HABIT, type Habit, type Species } from '../../plants/species';
 import { eastAt, type Kind, landAt, TREES, WAVE, westAt } from '../plan';
-import type { Cards, HueName } from './cards';
+import type { Cards, HueName } from './leaves';
 import type { Canopy } from './canopy';
 import { add, Dice, mix, unit, type V3 } from './dice';
-import type { Layer } from './sheet';
+import type { Layer } from './layers';
 import type { Bark, Tubes } from './tubes';
 
 /** A trunk near the water, for boughs that are to grow out of it. */

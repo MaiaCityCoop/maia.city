@@ -1,17 +1,19 @@
 // What stands around the tables: clipped hedges, tubs of oleander, bicycles at the fence, prams,
 // the low wall of the terrace and the stone edge at the water.
-import { DoubleSide, Group, Mesh, MeshStandardMaterial } from 'three';
+import { DoubleSide, Group, Mesh, MeshStandardMaterial, type Texture } from 'three';
 import type { Floor as Paving } from '../../people/floor';
 import { Library } from '../../people/library';
 import { chance } from '../../people/random';
 import { Things } from '../../people/things';
 import type { Frame } from '../../part';
 import { off } from '../../render/off';
+import { pause } from '../../render/queue';
 import { weathered } from '../../surface';
 import { LEVEL } from '../place';
 import { bicycles } from './bikes';
 import { floorAt, gravelAt, SLABS } from './floor';
-import { greenery } from './green';
+import { growing } from './green';
+import { leafy, leavesOf } from './leaves';
 import { Mould, type V3 } from './mould';
 import { bankLine, FRONT, TERRACE } from './site';
 import { built, glowing, painted } from './skins';
@@ -70,24 +72,40 @@ function skins() {
 export class Yard {
 	readonly object = new Group();
 	private readonly things: Things;
+	/** The bicycles' own model. */
+	private readonly uniforms = { uLibrary: { value: null as Texture | null } };
 
-	constructor() {
+	/** All that grows and stands there, one thing after the other. */
+	static *grown(): Generator<void, Yard> {
+		const skin = skins();
+		const { leaves, dark, pots } = yield* growing();
+		const hedges = yield* pause(leavesOf(leaves, leafy(skin.green)));
+		return new Yard(skin, hedges, dark, pots);
+	}
+
+	private constructor(
+		{ plain, stone }: ReturnType<typeof skins>,
+		hedges: Mesh,
+		dark: Mould,
+		pots: Mould
+	) {
 		const library = new Library();
-		const uniforms = { uLibrary: { value: null as unknown } };
+		const { uniforms } = this;
 		const level = { lift: () => 0 } as unknown as Paving;
 		this.things = new Things(bicycles(), library, level, floorAt, uniforms);
 		uniforms.uLibrary.value = library.texture();
-		const { leaves, dark, pots } = greenery();
-		const { green, plain, stone } = skins();
-		for (const [what, skin] of [
-			[leaves, green],
+		const bodies = [
 			[dark, plain],
 			[pots, plain],
 			[stones(), stone]
-		] as const) {
-			const mesh = new Mesh(what.geometry(), skin);
+		] as const;
+		for (const mesh of [
 			// The bodies behind the leaves throw a shadow for all of them.
-			mesh.castShadow = what !== leaves;
+			hedges,
+			...bodies.map(([what, skin]) =>
+				Object.assign(new Mesh(what.geometry(), skin), { castShadow: true })
+			)
+		]) {
 			mesh.receiveShadow = true;
 			mesh.matrixAutoUpdate = false;
 			this.object.add(mesh);
@@ -101,6 +119,7 @@ export class Yard {
 
 	dispose(): void {
 		this.things.dispose();
+		this.uniforms.uLibrary.value!.dispose();
 		for (const child of this.object.children) if (child instanceof Mesh) off(child);
 	}
 }

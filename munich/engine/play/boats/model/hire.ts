@@ -19,7 +19,11 @@ const [EDGE, THICK] = [1.42, 0.058];
 const at = (x: number, y: number, z: number): V3 => [x - HOME.x, y, z - HOME.z];
 
 /** Planks across two beams, one a little higher than the next, and posts along both edges. */
-function pier(s: Shape, line: readonly (readonly [number, number])[], seed: number): void {
+function* pier(
+	s: Shape,
+	line: readonly (readonly [number, number])[],
+	seed: number
+): Generator<void, void> {
 	let count = 0;
 	for (let i = 0; i + 1 < line.length; i++) {
 		const [a, b] = [line[i]!, line[i + 1]!];
@@ -38,6 +42,7 @@ function pier(s: Shape, line: readonly (readonly [number, number])[], seed: numb
 				[0, 0.018, 0],
 				0.005
 			);
+			if (count % 50 === 49) yield;
 		}
 		for (const side of [-1.18, 1.18])
 			s.of('jetty').board(
@@ -116,14 +121,17 @@ const FRONT = { middle: [1675.1, -2660.29], along: [0.467, 0.884], out: [-0.884,
 const [WIDE, DEEP] = [11.15 / 2, 8.6 / 2];
 const WALL = 2.55;
 
-export function hire(): Shape {
+/** The piers, the quay and the house, one after the other. */
+export function* hire(): Generator<void, Shape> {
 	const s = new Shape();
-	HIRE.piers.forEach((line, i) => pier(s, line, 51 + i));
+	for (const [i, line] of HIRE.piers.entries()) yield* pier(s, line, 51 + i);
 	edge(s);
+	yield;
 	const base = Math.max(groundAt(1672, -2661) - LEVEL, groundAt(1675, -2660.3) - LEVEL) + 0.05;
 	const h = new Shape();
 	h.light = ([, y, f]) => (y > WALL - 0.5 && f < DEEP + 0.4 ? 0.75 : f < DEEP - 0.3 ? 0.4 : 0.85);
 	house(h);
+	yield;
 	return s.join(h, ([a, y, f]) =>
 		at(
 			FRONT.middle[0] + FRONT.along[0] * a + FRONT.out[0] * f,

@@ -20,6 +20,7 @@ import { type Guest, guests, LANES } from './cast';
 import { shorePoses } from './moves';
 import { waysOf } from './round';
 import { off } from '../../../render/off';
+import { pause } from '../../../render/queue';
 
 /** The people's table keeps everybody of one loop together, and those who stay by their place. */
 function sorted(all: readonly Guest[]): Guest[] {
@@ -40,11 +41,23 @@ export class Folk {
 	private season: Season = 'summer';
 	private readonly dress: (season: Season) => ReturnType<typeof wear>;
 
-	constructor(renderer: WebGLRenderer) {
-		const ways = waysOf(roundTheLake(), LANES, groundAt);
-		const all = sorted(guests({ toBank, benches: BENCHES }, ways.loops));
+	/** Whoever is there, found and dressed one step after the other. */
+	static *gathered(renderer: WebGLRenderer): Generator<void, Folk> {
+		const ways = yield* pause(waysOf(yield* pause(yield* roundTheLake()), LANES, groundAt));
+		const all = yield* pause(sorted(guests({ toBank, benches: BENCHES }, ways.loops)));
 		const list = all.map((g) => g.person);
-		const people = new People(list, ways, groundAt);
+		const people = yield* pause(new People(list, ways, groundAt));
+		const poses = yield* pause(table(shorePoses(), WIDTH, ROWS));
+		return new Folk(renderer, all, people, poses);
+	}
+
+	private constructor(
+		renderer: WebGLRenderer,
+		all: readonly Guest[],
+		people: People,
+		poses: ReturnType<typeof table>
+	) {
+		const { list } = people;
 		const chest = openChest();
 		const { library, wardrobe } = chest;
 		this.dress = (season) => {
@@ -62,7 +75,7 @@ export class Folk {
 		};
 		const uniforms: Record<string, IUniform> = {
 			...{ uLibrary: { value: chest.texture }, uPeople: { value: people.texture } },
-			...{ uWays: { value: people.ways }, uPoses: { value: table(shorePoses(), WIDTH, ROWS) } },
+			...{ uWays: { value: people.ways }, uPoses: { value: poses } },
 			...{ uRain: { value: 0 }, uCrowd: { value: this.crowd }, uEye: { value: new Vector3() } }
 		};
 		this.near = new Near(people, library, this.dress('summer'), uniforms, wardrobe.id('umbrella'));

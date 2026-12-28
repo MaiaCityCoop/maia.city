@@ -7,6 +7,7 @@ import { type Around, clearOf, Posts } from '../../lake/life/folk/clear';
 import { roundOf, smoothRound, waysOf } from '../../lake/life/folk/round';
 import type { Ways } from '../../people/loops';
 import { trunkOf } from '../../people/plan/sizes';
+import { made } from '../../render/queue';
 import type { Site } from '../lawn/plan';
 import type { Thing } from '../things';
 import { bodyOf } from '../things/bodies';
@@ -121,7 +122,11 @@ export function standsBy(things: readonly Thing[], { at, trees }: Arrays): Aroun
 }
 
 /** The rounds in one table, as the people's shader reads them, led past what `near` tells of. */
-export function roundsOf(site: Site, ground: HeightAt, near?: Around): Ways {
+export const roundsOf = (site: Site, ground: HeightAt, near?: Around): Ways =>
+	made(rounding(site, ground, near));
+
+/** The same round by round, for a picture that is running already. */
+export function* rounding(site: Site, ground: HeightAt, near?: Around): Generator<void, Ways> {
 	type Path = { line: readonly Pt[]; kind: string; levels: [] };
 	const paths = site.ways.map(
 		({ line, cycle }): Path => ({
@@ -142,11 +147,14 @@ export function roundsOf(site: Site, ground: HeightAt, near?: Around): Ways {
 	};
 	const over = OVER.map((line) => [meets(line[0]!), ...line.slice(1, -1), meets(line.at(-1)!)]);
 	for (const line of over) paths.push({ line, kind: 'path', levels: [] });
-	return ROUNDS.map((corners) => roundOf(paths, corners))
-		.filter((line) => line.length > 7)
-		.map((line) => {
-			const even = smoothRound(line, 0.8);
-			return waysOf(near ? clearOf(even, near) : even, lanesOn(even), ground);
-		})
-		.reduce(joined, { at: [], loops: [] });
+	let all: Ways = { at: [], loops: [] };
+	for (const corners of ROUNDS) {
+		yield;
+		const line = roundOf(paths, corners);
+		if (line.length <= 7) continue;
+		yield;
+		const even = smoothRound(line, 0.8);
+		all = joined(all, waysOf(near ? clearOf(even, near) : even, lanesOn(even), ground));
+	}
+	return all;
 }

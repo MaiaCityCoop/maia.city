@@ -1,11 +1,11 @@
 // The water of the Eisbach wave: the running sheet, what flies over it, and the wet foot of the
 // walls. Its shape is the plan's, so that whoever rides the wave stands on what one sees.
-import { type BufferGeometry, Group, Mesh } from 'three';
-import type { Frame } from '../../part';
+import { type BufferGeometry, Group, Mesh, type WebGLRenderer } from 'three';
+import type { Frame, Part } from '../../part';
 import type { EisbachBuild } from '..';
 import { WAVE } from '../plan';
 import { foot } from './foot';
-import { grainTextures } from './grain';
+import { grainTextures, type Textures } from './grain';
 import { tellWater, waterMaterial, waterUniforms } from './material';
 import { sheet, sheetFor } from './sheet';
 import { Spray } from './spray';
@@ -13,8 +13,10 @@ import { Spray } from './spray';
 /** Drops are too small to be seen from further off. */
 const SPRAY = 80;
 
-export const build: EisbachBuild = async ({ renderer, turn }) => {
-	const { matter, lean } = await grainTextures(turn);
+export const build: EisbachBuild = async ({ renderer, turn }) =>
+	flowing(await grainTextures(turn), renderer);
+
+export function flowing({ matter, lean }: Textures, renderer: WebGLRenderer): Part {
 	const uniforms = waterUniforms(matter, lean);
 	const material = waterMaterial(uniforms);
 	// Each sheet is made when it is first looked at: a phone never needs the finest.
@@ -51,4 +53,4 @@ export const build: EisbachBuild = async ({ renderer, turn }) => {
 			lean.dispose();
 		}
 	};
-};
+}

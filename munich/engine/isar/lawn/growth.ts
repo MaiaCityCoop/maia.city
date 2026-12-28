@@ -210,9 +210,19 @@ export class Growth {
 	private whole = false;
 	private of?: Frame['quality'];
 
-	constructor(sows: { herb: Sow; bush: Sow }, at: HeightAt) {
+	/** The same crop by crop, for a picture that is running already. */
+	static *sown(sows: { herb: Sow; bush: Sow }, at: HeightAt): Generator<void, Growth> {
+		const fields: Field[] = [];
+		for (const crop of cropsOf(sows)) {
+			fields.push(new Field(crop, at));
+			yield;
+		}
+		return new Growth(sows, at, fields);
+	}
+
+	constructor(sows: { herb: Sow; bush: Sow }, at: HeightAt, fields?: Field[]) {
 		this.object.name = 'undergrowth by the river';
-		this.fields = cropsOf(sows).map((crop) => new Field(crop, at));
+		this.fields = fields ?? cropsOf(sows).map((crop) => new Field(crop, at));
 		for (const { stocks } of this.fields) for (const { mesh } of stocks) this.object.add(mesh);
 	}
 

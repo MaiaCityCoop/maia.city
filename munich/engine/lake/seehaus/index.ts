@@ -1,6 +1,7 @@
 // The Seehaus and its beer garden on the east shore of the Kleinhesseloher See, as one part.
 import { Group, type Object3D } from 'three';
 import type { Frame, Part } from '../../part';
+import { made, pause } from '../../render/queue';
 import { nearby } from '../nearby';
 import type { LakeKit } from '../parts';
 import { Barn } from './barn';
@@ -20,8 +21,8 @@ type Kit = Pick<LakeKit, 'renderer' | 'pass'>;
 type Thing = { object: Object3D; update(frame: Frame, share: number): void; dispose(): void };
 
 /** Guests and what they hold belong together: the mugs follow the hands. */
-function guests(kit: Kit): Thing {
-	const crowd = new Crowd(kit);
+function* guests(kit: Kit): Generator<void, Thing> {
+	const crowd = yield* pause(yield* Crowd.gathered(kit));
 	const served = new Served(crowd);
 	const object = new Group();
 	object.add(crowd.object, served.object);
@@ -38,14 +39,25 @@ function guests(kit: Kit): Thing {
 	};
 }
 
-export const SEEHAUS_PARTS: { name: string; build: (kit: Kit) => Thing }[] = [
-	{ name: 'floor', build: () => new Floor() },
+type Named = {
+	name: string;
+	build: (kit: Kit) => Thing;
+	/** What takes long is also there in pieces, for a garden somebody walks up to. */
+	grow?: (kit: Kit) => Generator<void, Thing>;
+};
+/** Of a thing that is made in pieces the one that is made at once. */
+const whole = (name: string, grow: (kit: Kit) => Generator<void, Thing>): Named => ({
+	...{ name, grow },
+	build: (kit) => made(grow(kit))
+});
+export const SEEHAUS_PARTS: Named[] = [
+	whole('floor', () => Floor.laid()),
 	{ name: 'furniture', build: () => new Furniture() },
-	{ name: 'guests', build: guests },
-	{ name: 'house', build: () => new House() },
+	whole('guests', guests),
+	whole('house', () => House.built()),
 	{ name: 'cover', build: () => new Cover() },
 	{ name: 'lights', build: (kit) => new Lights(kit) },
-	{ name: 'yard', build: () => new Yard() },
+	whole('yard', () => Yard.grown()),
 	{ name: 'barn', build: () => new Barn() },
 	{ name: 'belongings', build: () => new Belongings() }
 ];
@@ -53,13 +65,10 @@ export const SEEHAUS_PARTS: { name: string; build: (kit: Kit) => Thing }[] = [
 /** `without` leaves out parts by name, for whoever wants to look at one thing alone. */
 export function buildSeehaus(kit: Kit, without: readonly string[] = []): Part {
 	const wanted = SEEHAUS_PARTS.filter((p) => !without.includes(p.name));
-	const houses = together(kit, (name) => WALLS.includes(name));
-	const garden = nearby('map', REACH, () => together(kit, (name) => !WALLS.includes(name)));
+	const houses = made(together(kit, wanted, true));
+	const garden = nearby('map', REACH, () => made(together(kit, wanted, false)));
 	houses.object.name = 'seehaus';
 	houses.object.add(garden.object);
-	function together(kit: Kit, which: (name: string) => boolean): Part {
-		return joined(wanted.filter((p) => which(p.name)).map((p) => p.build(kit)));
-	}
 	return {
 		...houses,
 		update(frame) {
@@ -75,6 +84,18 @@ export function buildSeehaus(kit: Kit, without: readonly string[] = []): Part {
 
 /** Walls and roofs belong to the city's outline and are always there. */
 const WALLS = ['house', 'barn'];
+/** The houses, or the garden without them, one thing after the other. */
+function* together(kit: Kit, wanted: readonly Named[], walls: boolean): Generator<void, Part> {
+	const things: Thing[] = [];
+	for (const { name, build, grow } of wanted)
+		if (WALLS.includes(name) === walls)
+			things.push(yield* pause(grow ? yield* grow(kit) : build(kit)));
+	return joined(things);
+}
+/** Each by itself, for a city in which the garden comes and goes (lake/sites.ts). */
+export const housesOnly = (kit: Kit) => together(kit, SEEHAUS_PARTS, true);
+export const gardenOnly = (kit: Kit) => together(kit, SEEHAUS_PARTS, false);
+
 /** Metres from the lake at which a full garden is no more than its trees. */
 const REACH = 2200;
 

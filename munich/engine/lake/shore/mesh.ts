@@ -2,11 +2,13 @@
 // farther it is from there. Squares of different fineness share their edges: the finer one gives
 // way, so no gap opens between them. No renderer in here, so a gate can measure it.
 import type { HeightAt } from '../../../city/height';
+import { made } from '../../render/queue';
 import { BOX, LEVEL } from '../place';
-import { type Here, PLAN, type Plan } from './plan';
+import { type Here, PLAN, type Plan, STEP_UP } from './plan';
 
-/** Metres along a square, and of the pieces that can be left out when nobody looks there. */
-const SIDE = 8;
+/** Metres along a square, and of the pieces that can be left out when nobody looks there. In
+ * squares of eight metres nearly twice as much ground was as fine as the water's edge. */
+const SIDE = 4;
 const PIECE = 64;
 export type Piece = { position: Float32Array; normal: Int8Array; index: Uint32Array };
 
@@ -41,11 +43,12 @@ function highOf({ high, at }: Plan, height: HeightAt): HeightAt {
 		const i = Math.floor(u);
 		const j = Math.floor(v);
 		const k = j * wide + i;
-		if (i === u && j === v) return high[k]!;
+		if (i === u && j === v) return high[k]! * STEP_UP;
 		if (Math.abs(at(x, z, here).bank) < EVEN) return height(x, z) - LEVEL;
 		const across = i === u ? 0 : 1;
 		const down = j === v ? 0 : wide;
-		return (high[k]! + high[k + across]! + high[k + down]! + high[k + across + down]!) / 4;
+		const sum = high[k]! + high[k + across]! + high[k + down]! + high[k + across + down]!;
+		return (sum / 4) * STEP_UP;
 	};
 }
 
@@ -103,9 +106,20 @@ export function meshHeight(plan: Plan, height: HeightAt): HeightAt {
 	};
 }
 
-export function groundPieces(plan: Plan, height: HeightAt): Piece[] {
-	const [stepOf, high] = [stepsOf(plan), highOf(plan, height)];
+export const groundPieces = (plan: Plan, height: HeightAt): Piece[] => {
 	const out: Piece[] = [];
+	made(layGround(plan, height, (piece) => out.push(piece)));
+	return out;
+};
+
+/** One piece after the other, so that a picture can be drawn between two of them. */
+export function* layGround(
+	plan: Plan,
+	height: HeightAt,
+	lay: (piece: Piece) => void
+): Generator<void, void> {
+	const [stepOf, high] = [stepsOf(plan), highOf(plan, height)];
+	yield;
 	const per = PIECE / SIDE;
 	for (let pr = 0; pr < down; pr += per)
 		for (let pc = 0; pc < across; pc += per) {
@@ -116,12 +130,12 @@ export function groundPieces(plan: Plan, height: HeightAt): Piece[] {
 					const beside = [stepOf(c, r - 1), stepOf(c + 1, r), stepOf(c, r + 1), stepOf(c - 1, r)];
 					b.square(BOX.minX + c * SIDE, BOX.minZ + r * SIDE, step, beside, high);
 				}
-			out.push(b.done());
+			lay(b.done());
+			yield;
 		}
-	return out;
 }
 
-/** Heights of one square with one point more on every side; the largest has 16 points a side. */
+/** Heights of one square with one point more on every side; the largest has 8 steps a side. */
 const field = new Float32Array(19 * 19);
 
 class Builder {

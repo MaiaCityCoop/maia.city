@@ -23,6 +23,7 @@ import {
 	type WebGLRenderer,
 	WebGLRenderTarget
 } from 'three';
+import { carry } from '../../../render/carry';
 import type { Coat, Patch, Quill, Rect } from './coats';
 import type { Kind } from './kinds';
 import { measure } from './model';
@@ -209,10 +210,24 @@ export class Plumage {
 	/** Feathers painted, for whoever wants to know. */
 	feathers = 0;
 
-	constructor(renderer: WebGLRenderer, kinds: readonly Kind[]) {
-		const jobs = kinds.flatMap((k, i) => jobsOf(k, i));
+	/** The feathers of one kind after the other, then all of them at once onto the card. */
+	static *painted(renderer: WebGLRenderer, kinds: readonly Kind[]): Generator<void, Plumage> {
+		const jobs: Job[] = [];
+		for (const [i, kind] of kinds.entries()) {
+			jobs.push(...jobsOf(kind, i));
+			yield;
+		}
+		return new Plumage(renderer, kinds, jobs);
+	}
+
+	constructor(
+		renderer: WebGLRenderer,
+		kinds: readonly Kind[],
+		jobs = kinds.flatMap((k, i) => jobsOf(k, i))
+	) {
 		const layers = Math.max(...jobs.map((j) => j.rect.layer)) + 1;
-		this.target = new WebGLArrayRenderTarget(WIDE, HIGH, layers, {
+		const [wide, high] = [WIDE * carry.painted, HIGH * carry.painted];
+		this.target = new WebGLArrayRenderTarget(wide, high, layers, {
 			depthBuffer: false,
 			generateMipmaps: true,
 			minFilter: LinearMipmapLinearFilter,
@@ -227,7 +242,8 @@ export class Plumage {
 	}
 
 	private paint(renderer: WebGLRenderer, jobs: Job[], layers: number): void {
-		const wet = new WebGLRenderTarget(WIDE, HIGH, {
+		const { width, height } = this.target;
+		const wet = new WebGLRenderTarget(width, height, {
 			count: 2,
 			depthBuffer: false,
 			minFilter: NearestFilter,
@@ -275,8 +291,8 @@ export class Plumage {
 		for (let layer = 0; layer < layers; layer++) {
 			for (const { rect, base, feathers: list } of jobs) {
 				if (rect.layer !== layer) continue;
-				const [x, y] = [Math.round(rect.x * WIDE), Math.round(rect.y * HIGH)];
-				const [w, h] = [Math.round(rect.w * WIDE), Math.round(rect.h * HIGH)];
+				const [x, y] = [Math.round(rect.x * width), Math.round(rect.y * height)];
+				const [w, h] = [Math.round(rect.w * width), Math.round(rect.h * height)];
 				wet.viewport.set(x, y, w, h);
 				wet.scissor.set(x, y, w, h);
 				wet.scissorTest = true;

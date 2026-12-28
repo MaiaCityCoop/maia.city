@@ -89,8 +89,16 @@ test('the table of birds is small, and what is read from it is what was put in',
 					worst[k] = Math.max(worst[k]!, Math.abs(back[k]! - data[i * 12 + k]!));
 			}
 		}
-	const { image } = table.texture();
-	expect((image.data as Uint32Array).byteLength).toBeLessThan(8e6);
+	const all = table.texture().image.data as Uint32Array;
+	// Every corner stands there once; which one comes when is written behind them all.
+	expect(all.byteLength).toBeLessThan(3.5e6);
+	const { data } = modelOf(KINDS[0]!, FINENESS[0]!);
+	for (let i = 0; i < data.length / 12; i += 11) {
+		const at = all[table.before * 4 + i]! * 4;
+		expect(Array.from(all.subarray(at, at + 4))).toEqual(
+			packCorner(data, i, table.tints).map((v) => v >>> 0)
+		);
+	}
 	// A twentieth of a millimetre, an eighth of a feather's point, and names not at all.
 	expect(Math.max(...worst.slice(0, 3))).toBeLessThan(5e-5);
 	expect(Math.max(...worst.slice(4, 6))).toBeLessThan(2e-4);

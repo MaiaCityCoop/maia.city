@@ -3,33 +3,27 @@
 // bones; the chunks are people/chunks.ts', the table is ours because feathers need a picture.
 import { type DataTexture, DoubleSide, Group, type IUniform, MeshStandardMaterial } from 'three';
 import { once } from '../../../render/once';
+import { made } from '../../../render/queue';
 import { weathered } from '../../../surface';
 import { CHUNK_HEAD, ChunkMesh } from '../../../people/chunks';
 import { graft, shadowOf } from '../../../people/graft';
-import { type Piece, table } from '../../../people/library';
+import { table } from '../../../people/library';
 import { BIRD_BODY, BIRD_HEAD, BIRD_NORMAL, FEATHER, FEATHER_COLOUR, FEATHER_ROUGH } from './glsl';
 import { type Frameset, framesOf, type Kind } from './kinds';
-import { type Fine, FINENESS, modelOf } from './model';
+import type { Fine } from './model';
 import { type Pose, POSED, solve, type Spot } from './skeleton';
-import { BirdTable } from './table';
+import { type Stock, stocked } from './stock';
 
 /** Birds with bones of their own in one frame. The rest are too far to be missed. */
 export const ROOM = 224;
 const ROW = POSED / 4;
 
-const made = new WeakMap<Kind, Partial<Record<Fine, ReturnType<typeof modelOf>>>>();
-/** A model that may have been made while somebody was still on the way to the lake. */
-export function modelled(kind: Kind, fine: Fine): ReturnType<typeof modelOf> {
-	if (!made.has(kind)) made.set(kind, {});
-	return (made.get(kind)![fine] ??= modelOf(kind, fine));
-}
-
 export class Aviary {
 	readonly object = new Group();
 	readonly drawn: ChunkMesh;
 	readonly shadows: ChunkMesh;
-	readonly triangles: Record<string, number[]> = {};
-	private readonly pieces: Piece[][] = [];
+	readonly triangles: Stock['triangles'];
+	private readonly pieces: Stock['pieces'];
 	private readonly sets: Frameset[];
 	private readonly bones = new Float32Array(ROOM * POSED);
 	private readonly bonesOut: DataTexture;
@@ -39,14 +33,17 @@ export class Aviary {
 
 	constructor(
 		readonly kinds: readonly Kind[],
-		plumage: IUniform
+		plumage: IUniform,
+		{ table: corners, pieces, triangles }: Stock = made(stocked(kinds))
 	) {
 		this.sets = kinds.map((k) => framesOf(k.shape));
-		const corners = this.fill();
+		this.pieces = pieces;
+		this.triangles = triangles;
 		this.models = once(corners.texture());
 		this.bonesOut = table(this.bones, ROW, ROOM);
 		const uniforms: Record<string, IUniform> = {
 			uBirds: { value: this.models },
+			uBirdsBefore: { value: corners.before },
 			uTints: { value: corners.light() },
 			uBones: { value: this.bonesOut },
 			uPlumage: plumage
@@ -69,17 +66,6 @@ export class Aviary {
 		this.drawn.receiveShadow = true;
 		this.shadows = new ChunkMesh(coat, 1500).castOnly(shadowOf(g), 90);
 		this.object.add(this.drawn, this.shadows);
-	}
-
-	private fill(): BirdTable {
-		const all = new BirdTable();
-		for (const kind of this.kinds) {
-			const models = FINENESS.map((f) => modelled(kind, f));
-			made.delete(kind);
-			this.triangles[kind.name] = models.map((m) => m.triangles);
-			this.pieces.push(models.map((m) => ({ ...all.add(m.data), triangles: m.triangles })));
-		}
-		return all;
 	}
 
 	begin(): void {

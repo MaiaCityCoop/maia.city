@@ -39,16 +39,6 @@ const BARE: ReadonlySet<PartName> = new Set(['sky', 'faces of the houses', 'rive
 
 /** What is spread over the whole city and weighs most: a phone does without, wherever it opens. */
 const HEAVY: ReadonlySet<PartName> = new Set(['gateways and yards', 'games']);
-/** Whatever drives, and the stops: a phone has them wherever it opens, but not at the lake or the
- * Eisbach wave. Boats and beer garden here, a moulded brook and its surfers there are as much as a
- * phone can bear by itself. No car comes to the lake anyway; at the wave the street is missed, and
- * whoever wants a tram is taken to the middle of the city. */
-const ROADS: ReadonlySet<PartName> = new Set(['traffic', 'stops']);
-
-/** The lake with its boats, and the walk along the river with everybody who lies there: together they
- * are 800 MB in the English Garden, more than anywhere else, so a phone has the nearer of the two. */
-const WALK: ReadonlySet<PartName> = new Set(['Isar walk, north', 'people on the Isar walk, north']);
-
 /** What stands in one place or a few, or everywhere: a line of parts.ts, or the lake. */
 export type Stood = Pick<Listed, 'name' | 'at' | 'along'>;
 /** The Kleinhesseloher See is no line of that list, for it has a file of its own (city.ts); but it
@@ -70,15 +60,8 @@ function nearest({ at, along }: Stood, eye: Eye): Place | undefined {
 /** What has to be built for somebody who opens the page here; without a rung, all of it. */
 export function needed<S extends Stood>(list: readonly S[], eye: Eye, rung?: Rung): S[] {
 	if (!rung) return [...list];
-	const wave = PARTS.find(({ name }) => name === 'Eisbach wave')!;
-	const park = [LAKE, wave].some(({ name, at }) => far(at!, eye) < reachOf(name));
-	const walk = nearest(PARTS.find(({ name }) => WALK.has(name))!, eye)!;
-	const byLake = far(LAKE.at, eye) < far(walk, eye);
-	const both = far(LAKE.at, eye) < REACH && far(walk, eye) < reachOf('Isar walk, north');
 	return list.filter((it) => {
 		if (HEAVY.has(it.name) || (rung === 'bare' && !BARE.has(it.name))) return false;
-		if (park && ROADS.has(it.name)) return false;
-		if (both && (byLake ? WALK.has(it.name) : it.name === LAKE.name)) return false;
 		const at = nearest(it, eye);
 		return !at || far(at, eye) < reachOf(it.name);
 	});
@@ -94,15 +77,20 @@ export function split(
 ) {
 	const here = needed(list, eye, rung).filter(({ name }) => !comes.has(name));
 	const left = new Set(list.filter((it) => !here.includes(it)).map(({ name }) => name));
-	if (!needed([LAKE], eye, rung).length) left.add(LAKE.name);
+	if (comes.has(LAKE.name) || !needed([LAKE], eye, rung).length) left.add(LAKE.name);
 	return { here, left, small: rung && { rung, x: eye.x, z: eye.z } };
 }
 
-/** The files of a city that opens here: a small one fetches the lake only if it is near. */
-export const withLake = <F extends { lake?: string; rung?: Rung }>(files: F, eye?: Eye): F =>
-	files.rung && !(eye && needed([LAKE], eye, files.rung).length)
-		? { ...files, lake: undefined }
-		: files;
+type Lake = { lake?: string; rung?: Rung; tiles?: { lake?: string } };
+/** The files of a city that opens here. Where the lake comes by itself, its file is one of those that
+ * are fetched when somebody is near (engine/lake/sites.ts); a small city without tiles has it if it
+ * opens there. */
+export function withLake<F extends Lake>(files: F, eye?: Eye): F {
+	const { rung, tiles, lake } = files;
+	if (rung && tiles) return { ...files, lake: undefined, tiles: { ...tiles, lake } };
+	const here = !rung || (eye && needed([LAKE], eye, rung).length);
+	return here ? files : { ...files, lake: undefined };
+}
 
 /** The places that are not built but would be on a page opened there, each with its point nearest to
  * the eye. */

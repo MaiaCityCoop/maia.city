@@ -40,7 +40,7 @@ export class Scatter {
 	readonly group = new Group();
 	private readonly meshes: InstancedMesh[];
 	private readonly cells: Cells;
-	private readonly hits = new Uint32Array(16000);
+	private readonly hits: Uint32Array;
 	private readonly at = new Vector3(1e9, 0, 0);
 	private readonly matrix = new Matrix4();
 	private readonly turned = new Quaternion();
@@ -67,6 +67,7 @@ export class Scatter {
 		}: { most?: number; casts?: boolean; name?: string; plain?: Plain } = {}
 	) {
 		this.cells = new Cells(spots as Spot[], 12);
+		this.hits = new Uint32Array(spots.length);
 		this.group.name = name;
 		this.plain = plain;
 		this.fine = shapes.length;

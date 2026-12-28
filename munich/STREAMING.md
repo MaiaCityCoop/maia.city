@@ -17,26 +17,27 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 
 ## Who does what
 
-| File                       | Job                                                                                 |
-| -------------------------- | ----------------------------------------------------------------------------------- |
-| `contract.ts`              | What a part gives: tiles with their weights, kinds with their reach, `build`        |
-| `budget.ts`                | The one table of the lid, the places that come and go, and what is still bound      |
-| `wishes.ts`, `keeper.ts`   | What is wanted from here, what fits, what goes first; no three.js                   |
-| `send.ts`, `around.ts`     | A megabyte a frame to the card; what only stands around the eye                     |
-| `builders.ts`, `worker.ts` | One worker for all parts                                                            |
-| `sites.ts`, `owned.ts`     | A place in one spot: built by the page, in slices, with its ordinary code           |
-| `pieces.ts`                | What a heavy place falls into, each piece with a weight, a reach and a season       |
-| `asked.ts`                 | A builder on the page that waits for something out of the worker                    |
-| `../afar/`                 | What of the places is seen from afar and stands for good                            |
-| `../sculptor.ts`           | What of the places the worker moulds: the match, the Bavaria                        |
-| `open.ts`                  | Puts all of it into a city                                                          |
-| `ground/`                  | Paving, lawns and kerbs near the eye; one coarse ground of the whole city           |
-| `water/`                   | Rivers near the eye, what they answer, and what is asked about them from far away   |
-| `land/`                    | The height of the land for everybody, all the time                                  |
-| `stone/`                   | Moulded buildings of any set: all of them from afar for good, the small parts near  |
-| `riverside/`               | The first such set: bridges and buildings by the water, and the streets upon them   |
-| `landmarks/`               | The second set: 43 famous buildings, and the ways through their arches              |
-| `../standing.ts`           | Lets a part join a running city and leave it: walking, sounds, offers, solid bodies |
+| File                         | Job                                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `contract.ts`                | What a part gives: tiles with their weights, kinds with their reach, `build`        |
+| `budget.ts`                  | The one table of the lid, the places that come and go, and what is still bound      |
+| `wishes.ts`, `keeper.ts`     | What is wanted from here, what fits, what goes first; no three.js                   |
+| `send.ts`, `around.ts`       | A megabyte a frame to the card; what only stands around the eye                     |
+| `builders.ts`, `worker.ts`   | One worker for all parts                                                            |
+| `sites.ts`, `owned.ts`       | A place in one spot: built by the page, in slices, with its ordinary code           |
+| `../parcel.ts`, `parcels.ts` | A place too heavy for one piece, as several: the lake, both walks and the wave      |
+| `pieces.ts`                  | What a heavy place falls into, each piece with a weight, a reach and a season       |
+| `asked.ts`                   | A builder on the page that waits for something out of the worker                    |
+| `../afar/`                   | What of the places is seen from afar and stands for good                            |
+| `../sculptor.ts`             | What of the places the worker moulds: the match, the Bavaria                        |
+| `open.ts`                    | Puts all of it into a city                                                          |
+| `ground/`                    | Paving, lawns and kerbs near the eye; one coarse ground of the whole city           |
+| `water/`                     | Rivers near the eye, what they answer, and what is asked about them from far away   |
+| `land/`                      | The height of the land for everybody, all the time                                  |
+| `stone/`                     | Moulded buildings of any set: all of them from afar for good, the small parts near  |
+| `riverside/`                 | The first such set: bridges and buildings by the water, and the streets upon them   |
+| `landmarks/`                 | The second set: 43 famous buildings, and the ways through their arches              |
+| `../standing.ts`             | Lets a part join a running city and leave it: walking, sounds, offers, solid bodies |
 
 ## The lid
 
@@ -53,6 +54,10 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 | Friedensengel and Muffatwerk  | 2        | 3          | 1.8 and 1.6         |
 | Park furniture by the Isar    | 2        | 4          | 1.8 and 2.8         |
 | Sports ground on a roof       | 1        | 4          | 0.8 and 1.4         |
+| Lake, in five pieces          | 44       | 22         | LAKE                |
+| Eisbach wave and its people   | 21       | 9          | WAVE                |
+| Isar walk, north              | 25       | 14         | NORTH               |
+| Isar walk, south              | 19       | 14         | SOUTH               |
 
 Near the garden the houses give way to it, the farthest first. The far houses of all Munich stand outside the lid,
 because they never go. So do the coarse ground (4.2 MB) and the pictures of the rivers: 5.8 MB for 420 squares, on the
@@ -185,6 +190,22 @@ shape in `afar`, which gives way in the frame in which the piece is shown.
 Materials and shaders are taken care of for you (`owned.ts`): most parts forget to throw them away, and one forgotten
 shader kept a megabyte of the garden alive after every visit.
 
+**In several pieces** (lake, walks, wave): the folder of the place lists its `Parcel`s (`lake/sites.ts`,
+`isar/north/sites.ts`, `isar/sites.ts`, `eisbach/sites.ts`), and `parcels.ts` puts the lists together. A parcel says
+itself what it weighs, in which box or along which spots it stands and how near one has to be. What else it may do:
+
+- `gives`: the piece in whose stead the plain houses and the mapped plants and bodies of the place go. `only` splits that:
+  the shore of the lake takes the place of all but the houses, the Seehaus that of the houses.
+- `there`: told in the very frame in which it is seen or goes. The ground, the river and the meadow cut out what the
+  piece brings by such a switch (`lake/seam.ts`, `isar/north/plan.ts`, `eisbach/seam.ts`) and never by building anew.
+- Ground of its own (only the lake has some): `fetch` hands in the city's meadow, and `meadow.hosts(...)` asks what grows
+  there aside, piece by piece. Told by `there`, the city's grass changes in one frame. A meadow of its own cost the lake
+  2 MB on the card and 2 MB of arrays for the same blades.
+- `fetch`: a file or something grown in the worker that has to be here before. `lake.bin` is fetched there and nowhere
+  else.
+- What one can do there (`joins` in `../move/offers.ts`): the boats, the board and the swimming come to whoever walks
+  with the piece, and go with it.
+
 **Only around the eye** (relief, blades of grass, people): `around` in the contract.
 
 ## What to measure
@@ -200,17 +221,15 @@ bun munich/film/weight/count.ts pocket garden parts   # a whole phone city, part
 
 ## Known limits
 
-- Nothing that stands all over the city is bound to the opening any more (`BOUND` is empty), so nobody loses the city by
-  walking. A place that is not in `SITES` still opens the page anew once somebody stands beside it: see below.
+- Nothing is bound to the opening any more (`BOUND` is empty) and no place is missing, so the page never opens anew.
 - `ground.bin` and `water.bin` are still fetched whole while a phone opens (7.8 MB), though ground and rivers are
   drawn from tiles: the northern Isar walk with its trees, the floor of the people, the street furniture and the tram
   rails of Giesing read them. Until then the tiles come on top: 6 MB by the Isar (m). Once these readers have files of
   their own, `readMap` can leave both out.
-- Four places are not in `SITES` yet: the lake with the Seehaus, the Eisbach wave and the two walks by the Isar. Beside
-  one of them the page still opens anew.
 - Two places are built in pieces longer than a frame: up to 260 ms for the garden with its guests and 440 ms for the
   angel's stone (m, on a machine shared with five others). One feels that as a jerk on the way there, about ten times.
   They have to be moulded in the worker.
 - The garden's first visit leaves 0.7 MB on the card and about 6 MB in the page for good (m): things for the shelf of
   bodies, and how its guests sit. After that nine visits in a row added nothing.
-- At the lake nothing streams yet: a page that opens there is built as before.
+- The keeper itself was over 4 ms in 38 of 5,508 frames of that walk, 26 ms at most (m, by the clock, with three times
+  as much running as the machine has cores). By the time of the thread alone it was 3.6 ms at most.

@@ -53,7 +53,7 @@ import type { Member } from './move/offers';
 import { type Air, type Frame, type Part, type Quality, tell, type Turn } from './part';
 import { Standing } from './standing';
 import type { Stream } from './stream';
-import { coming, streams } from './stream/budget';
+import { coming } from './stream/budget';
 import { openLand } from './stream/land';
 import { openStream } from './stream/open';
 import { DAY, sunAt } from './sun';
@@ -100,7 +100,7 @@ export class City {
 	private shape: [number, number, number] = [4, 4, 1];
 	private look = new Vector3();
 	private crowns: Shade[] = [];
-	private meadow?: Meadow;
+	meadow?: Meadow;
 	/** Kept when the whole city stands, and parts that are built but not to be seen yet. */
 	private whole?: Promise<void>;
 	private coming: Promise<void>[] = [];
@@ -146,7 +146,7 @@ export class City {
 		progress('terrain');
 		const terrain = await load<HeightMeta>(files.terrain);
 		const plain = heightField(terrain.meta, terrain.arrays.cm as Int16Array);
-		const height = landOf(plain, !!files.lake || streams(files));
+		const height = landOf(plain, !!files.lake || coming(files).has('lake and Seehaus'));
 		await openLand(height, files);
 		this.height = hackerLand(height);
 		const stage = { scene, camera, renderer, height: () => this.height };
@@ -226,11 +226,12 @@ export class City {
 	/** Lets the water in: rivers and streams, and the lake with everything that lives on it. */
 	private async flood(files: Files, kit: Kit, progress: Tell, own?: Part): Promise<void> {
 		const { scene, renderer, arrival, coming } = this;
-		const { height, pass, baked } = kit;
+		const { height, pass, baked, comes } = kit;
 		const { water } = baked;
+		const lakeside = !!files.lake || !!comes?.has('lake and Seehaus');
 		if (own ?? water) {
 			progress('rivers');
-			const guests = guestsOf(!!files.lake, kit);
+			const guests = guestsOf(lakeside, kit);
 			const site = { scene, height, pass, baked: { water: water! }, guests };
 			coming.push(arrival.show([this.join(own ?? (await arrival.turn(() => buildWater(site))))]));
 		}
@@ -242,7 +243,7 @@ export class City {
 			const shown = arrival.show([this.standing.join(lake, at)]);
 			coming.push(shown.then(() => void (seam.uLakeThere.value = 1)));
 		}
-		const trees = [...this.crowns, ...(files.lake ? treesHere() : [])];
+		const trees = [...this.crowns, ...(lakeside ? treesHere() : [])];
 		await arrival.turn(() => this.pipeline.shade(trees, height));
 		this.crowns = [];
 	}

@@ -165,6 +165,18 @@ export function atWalk(x: number, z: number, less = 0): boolean {
 	return x > west! + less && x < east! - less;
 }
 
+/** Metres down the river of one stretch, five tiles of the sheet: a small city lays the walk's ground
+ * stretch by stretch, those near the eye alone (sites.ts). Every other one lays all of it at once. */
+export const STRETCH = 320;
+export const STRETCHES = Math.ceil((FIRST - LAST) / STRETCH);
+/** Where one begins in the north and ends in the south. */
+export const stretchOf = (k: number): readonly [north: number, south: number] => [
+	LAST + k * STRETCH,
+	Math.min(LAST + (k + 1) * STRETCH, FIRST)
+];
+/** All of them, one bit for each. */
+export const WHOLE = 2 ** STRETCHES - 1;
+
 /** The kinds of the city's ground that make room for the walk's own. */
 export const GIVEN = ['grass', 'wood', 'gravel', 'trail', 'sand'] as const satisfies Kind[];
 
@@ -196,11 +208,11 @@ const f = (v: number) => v.toFixed(1);
 const list = (rows: readonly (readonly number[])[], kind: string) =>
 	`${kind}[${rows.length}](${rows.map((r) => `${kind}(${r.map(f).join(', ')})`).join(', ')})`;
 const ISLE = BLANK[0]!.ring;
-/** 1 while the walk's own ground is drawn; until then the city's lies there as mapped. */
+/** A bit for every stretch whose own ground is drawn; elsewhere the city's lies there as mapped. */
 export const walkSeam = { uWalkThere: { value: 0 } };
 /** For the city's ground: whether the walk brings its own instead of a kind of ground here. */
 export const WALK_GLSL = /* glsl */ `
-uniform float uWalkThere;
+uniform int uWalkThere;
 const vec3 walkHome[${HOME.length}] = ${list(HOME, 'vec3')};
 const vec2 walkIsle[${ISLE.length}] = ${list(ISLE, 'vec2')};
 bool onIsle(vec2 at) {
@@ -223,7 +235,8 @@ bool atWalk(vec2 at) {
 	return false;
 }
 bool walkBrings(int kind, vec2 at) {
-	if (uWalkThere < 0.5) return false;
+	int stretch = clamp(int((at.y - ${f(LAST)}) / ${f(STRETCH)}), 0, ${STRETCHES - 1});
+	if ((uWalkThere >> stretch & 1) == 0) return false;
 	if (${GIVEN.map((k) => `kind == ${kindOf(k)}`).join(' || ')}) return atWalk(at);
 	return kind == ${kindOf('pavement')} && onIsle(at);
 }

@@ -19,6 +19,8 @@ import type { Kind, Part, TileNote } from './contract';
 import type { Owned } from './owned';
 import { PLACE, type Piece } from './pieces';
 
+/** Of what gives way to a place the houses, or all the rest: what grows there by the map. */
+export type Half = 'houses' | 'rest';
 /** What the city does for a place; engine/standing.ts and the houses are asked for it. */
 export type Stage = {
 	road: Road;
@@ -31,8 +33,9 @@ export type Stage = {
 	go(part: CityPart & Offers): void;
 	/** Takes a full-screen step out of the picture that the place put into it. */
 	leave(pass: Pass): void;
-	/** The plain houses in its place and its small shape give way, or are back. */
-	replace(name: SiteName | PieceName, there: boolean): void;
+	/** The plain houses in its place and its small shape give way, or are back; with `only` just one
+	 * half of what the map has there does. */
+	replace(name: PartName | PieceName, there: boolean, only?: Half): void;
 	/** The bodies it has by the map alone. */
 	bodies(name: PartName): Indoors | undefined;
 };

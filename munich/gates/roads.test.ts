@@ -14,7 +14,7 @@ import { readStands } from '../engine/lines';
 import { Stops } from '../engine/lines/stops';
 import type { Frame, Part } from '../engine/part';
 import { type Kit, PARTS } from '../engine/parts';
-import { LAKE, needed, split } from '../engine/pocket';
+import { needed, split } from '../engine/pocket';
 import { lighten } from '../engine/render/carry';
 import { slim } from '../engine/render/slim';
 import { type Rung, tooFar } from '../engine/small';
@@ -41,24 +41,16 @@ const BUSY = [
 	...['Marienplatz', 'Odeonsplatz', 'Karlsplatz', 'Sendlinger Tor', 'Isartor', 'Isar bridges'],
 	...['Hackerbrücke', 'Oktoberfest', 'Football ground']
 ];
-/** Where the lake or the wave is part of the city that opens: with traffic the wave would weigh 297
- * MB on the card, and a phone gets 290. */
-const QUIET = ['Kleinhesseloher See', 'Chinese Tower', 'Eisbach wave'];
+/** The lake and the wave come and go by themselves, so the city that opens there is the same one. */
+const GREEN = ['Kleinhesseloher See', 'Chinese Tower', 'Eisbach wave'];
 
-test('a phone has traffic and stops wherever it opens, but not at the lake or the wave', () => {
-	expect([...BUSY, ...QUIET, 'Viktualienmarkt'].sort()).toEqual(
+test('a phone has traffic and stops wherever it opens, at the lake and the wave as well', () => {
+	expect([...BUSY, ...GREEN, 'Viktualienmarkt'].sort()).toEqual(
 		PLACES.map(({ label }) => label).sort()
 	);
-	for (const name of BUSY)
+	for (const name of [...BUSY, ...GREEN])
 		for (const part of ['traffic', 'stops'] as const)
 			expect([name, names(eyeAt(name), 'pocket').includes(part)]).toEqual([name, true]);
-	for (const name of QUIET) {
-		const here = names(eyeAt(name), 'pocket');
-		expect([name, here.includes('traffic'), here.includes('stops')]).toEqual([name, false, false]);
-		const wave = PARTS.find((part) => part.name === 'Eisbach wave')!;
-		expect(needed([LAKE, wave], eyeAt(name), 'pocket')).toHaveLength(1);
-		expect(names(eyeAt(name))).toContain('traffic');
-	}
 	// Isartor lies between the two walks along the Isar, and has room for one of them.
 	const isartor = names(eyeAt('Isartor'), 'pocket');
 	expect(isartor).toContain('Isar walk, north');
@@ -69,7 +61,7 @@ test('a phone has traffic and stops wherever it opens, but not at the lake or th
 			expect([label, names(eyeAt(label), 'bare').includes(part)]).toEqual([label, false]);
 });
 
-test('one is taken to a tram, a bus and a taxi, from the lake to the middle of the city', () => {
+test('one is taken to a tram, a bus and a taxi, in the middle of the city as at the lake', () => {
 	const was = Object.getOwnPropertyDescriptor(globalThis, 'document');
 	const value = { createElement: () => ({ append() {} }) };
 	Object.defineProperty(globalThis, 'document', { value, configurable: true });
@@ -82,11 +74,12 @@ test('one is taken to a tram, a bus and a taxi, from the lake to the middle of t
 			return { went, travel: new Travel(stay as never, world as never, home, { kit } as never) };
 		};
 		for (const wish of ['tram', 'bus', 'lift'] as const) {
-			const middle = page(eyeAt('Marienplatz'), 'pocket');
-			expect([middle.travel.grants(wish, true), middle.travel.for(wish)]).toEqual([true, false]);
-			const lake = page(eyeAt('Kleinhesseloher See'), 'pocket');
-			expect([lake.travel.grants(wish, false), lake.travel.for(wish)]).toEqual([true, true]);
-			expect(lake.went[0]![1]).toBe(wish);
+			// In the city that is there already, and no page opens anew for it.
+			for (const name of ['Marienplatz', 'Kleinhesseloher See']) {
+				const { travel, went } = page(eyeAt(name), 'pocket');
+				expect([name, travel.grants(wish, true), travel.for(wish)]).toEqual([name, true, false]);
+				expect(went).toEqual([]);
+			}
 			expect(page(eyeAt('Marienplatz'), 'bare').travel.grants(wish, false)).toBe(false);
 			const computer = page(eyeAt('Kleinhesseloher See'));
 			expect([computer.travel.grants(wish, true), computer.travel.for(wish)]).toEqual([

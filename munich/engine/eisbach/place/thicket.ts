@@ -3,7 +3,7 @@
 // the wave one sees hardly any crown, one sees this.
 import { bridgeZ, eastAt, landAt, TREES, westAt } from '../plan';
 import { bough, ELM, HORNBEAM, KINDS, known, type Leafy } from './boughs';
-import type { HueName } from './cards';
+import type { HueName } from './leaves';
 import { atWave } from '../seam';
 import { add, Dice, mix, unit, type V3 } from './dice';
 import { toWater, type Wood } from './trees';

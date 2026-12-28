@@ -1,6 +1,7 @@
 // Where a path runs along the top of a quay wall there is a railing, a hand behind the edge. Before
 // the museum the river's own walls carry one already (engine/water/quay.ts).
 import type { Pt } from '../../../city/geo';
+import { made } from '../../render/queue';
 import { onDeck } from '../../riverside/decks';
 import { onCourse } from '../course';
 import { fence, type Thing } from '../things';
@@ -33,7 +34,13 @@ function topOf({ floor, near }: Site, [x, z]: Pt, [nx, nz]: Pt): Pt | null {
 	return null;
 }
 
-export function rails(site: Site): Thing[] {
+/** Places of the outline looked at in one go. */
+const AT_ONCE = 500;
+
+export const rails = (site: Site): Thing[] => made(railing(site));
+
+/** The same some places at a time, for a picture that is running already. */
+export function* railing(site: Site): Generator<void, Thing[]> {
 	const { floor } = site;
 	const { ringSizes, ringPoints } = floor.sheet!.arrays as Record<string, ArrayLike<number>>;
 	const out: Thing[] = [];
@@ -48,7 +55,7 @@ export function rails(site: Site): Thing[] {
 			);
 		run = [];
 	};
-	let first = 0;
+	let [first, seen] = [0, 0];
 	for (let r = 0; r < ringSizes!.length; first += ringSizes![r++]!) {
 		const size = ringSizes![r]!;
 		const at = (i: number): Pt => {
@@ -62,6 +69,7 @@ export function rails(site: Site): Thing[] {
 			const n = Math.max(Math.round(long / PACE), 1);
 			const aside: Pt = [-(b[1] - a[1]) / long, (b[0] - a[0]) / long];
 			for (let k = 0; k < n; k++) {
+				if (++seen % AT_ONCE === 0) yield;
 				const p: Pt = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
 				const top = topOf(site, p, aside);
 				if (top) run.push(top);
