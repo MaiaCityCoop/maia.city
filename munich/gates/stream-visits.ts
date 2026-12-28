@@ -4,13 +4,11 @@ import { expect } from 'bun:test';
 import type { World } from '../film/types';
 import { type PieceName, PIECES, SITES, type SiteName } from '../engine/stream/budget';
 import { plus, type Weight } from '../engine/stream/contract';
-import { Born } from './stream-born';
+import { Born, grows } from './stream-born';
 import { arrays, AWAY, calm, listed, type Page, type Spot, spotOf, Town } from './stream-town';
 
 /** What a first visit adds for good to the page's own count of its arrays: code (stream-born.ts). */
 const CODE = 12e6;
-/** What that count goes to and fro by itself, between two visits. */
-export const DRIFTS = 2.5e6;
 /** The same between the beginnings of two pieces, a second or so apart. */
 const SHAKES = 1e6;
 /** Milliseconds of work for one piece of a place, on a machine that is slower than any phone and does
@@ -57,7 +55,7 @@ export async function visits(page: Page, name: SiteName, visit: Visit): Promise<
 	const state = () => [scene.children.length, space.rooms.length, passes.size, stood.size];
 	const before = { card: page.held(), page: await calm(), state: state() };
 	const born = new Born();
-	const after: { card: number; page: number; programs: number }[] = [];
+	const after: { card: number; page: number; held: number; programs: number }[] = [];
 	const spent: (typeof town.spent)[] = [];
 	const lid = [name, ...come].map(weightOf).reduce((sum, it) => plus(sum, it));
 	for (let round = 0; round < 3; round++) {
@@ -87,13 +85,15 @@ export async function visits(page: Page, name: SiteName, visit: Visit): Promise<
 		expect(most.page).toBeLessThanOrEqual(lid.page + free.page);
 		await town.looks(AWAY);
 		expect(state()).toEqual(before.state);
-		after.push({ card: page.held(), page: await calm(), programs: programs!.length });
+		const held = await born.left();
+		after.push({ card: page.held(), page: await calm(), held, programs: programs!.length });
 	}
-	const left = await born.left();
+	const left = after[2]!.held;
 	born.close();
 	const [first, second, third] = after as [(typeof after)[0], (typeof after)[0], (typeof after)[0]];
 	const drifts = after.map((it) => MB(it.page - before.page)).join(', ');
-	console.log(`${name}: ${MB(left)} MB of its arrays stay; the page's count is up by ${drifts}`);
+	const stay = after.map(({ held }) => MB(held)).join(', ');
+	console.log(`${name}: ${stay} MB of its arrays stay; the page's count is up by ${drifts}`);
 	quick(name, spent);
 	for (const it of [second, third]) {
 		expect(Math.abs(it.card - first.card)).toBeLessThan(1000);
@@ -103,7 +103,7 @@ export async function visits(page: Page, name: SiteName, visit: Visit): Promise<
 	expect(first.card - before.card).toBeLessThan(leaves.card);
 	expect(left).toBeLessThan(leaves.page);
 	expect(first.page - before.page).toBeLessThan(code);
-	expect(third.page - first.page).toBeLessThan(DRIFTS);
+	grows(first, third);
 	expect(stream.keeper.taken).toEqual({ card: 0, page: 0 });
 	stream.dispose();
 }
