@@ -7,8 +7,16 @@ import type { Baked, House, Stretch } from '../../engine/facades/houses';
 import { frontsOf } from '../../engine/facades/layout';
 import { Rooftop } from '../../engine/facades/rooftop';
 import { COVERS } from '../../engine/facades/styles';
-import { lidOver, type Shape, SHAPES, type Slab } from '../../engine/stream/houses/lid';
-import { HIGH, TURN } from '../../engine/stream/houses/far';
+import {
+	type Lay,
+	lidOver,
+	planOf,
+	type Shape,
+	SHAPES,
+	type Slab,
+	TURN
+} from '../../engine/stream/houses/lid';
+import { HIGH } from '../../engine/stream/houses/far';
 import { wound } from '../../engine/stream/wire';
 import { homeOf } from './cut';
 import type { Town } from './town';
@@ -17,17 +25,21 @@ import type { Town } from './town';
 const LEAST = { house: 24, yard: 60 };
 /** Metres a corner may lie beside the line between its neighbours before it counts. */
 const BENT = 0.8;
+/** How deep the slopes of a wing may be, in the steps of lid.ts: three metres to seventeen. */
+const DEPTHS = [30, 45, 60, 80, 100, 130, 170];
+/** Metres a roof with one ridge may be off on average and still do. */
+const CLOSE = 0.95;
 
 type Corner = { x: number; z: number; from: number };
 type Outer = { ring: Pt[]; hidden: boolean[] };
 
-export const areaOf = (ring: readonly Pt[]): number =>
-	Math.abs(
-		ring.reduce((sum, [x, z], i) => {
-			const [u, v] = ring[(i + 1) % ring.length]!;
-			return sum + (x * v - u * z) / 2;
-		}, 0)
-	);
+/** Its area, less than nothing if it runs the other way round. */
+const turned = (ring: readonly Pt[]): number =>
+	ring.reduce((sum, [x, z], i) => {
+		const [u, v] = ring[(i + 1) % ring.length]!;
+		return sum + (x * v - u * z) / 2;
+	}, 0);
+export const areaOf = (ring: readonly Pt[]): number => Math.abs(turned(ring));
 
 /** How far a corner lies beside the line of its two neighbours. */
 function beside(a: Corner, p: Corner, b: Corner): number {
@@ -67,51 +79,85 @@ function plain(row: readonly Stretch[], h: House): Outer {
 	return { ring: corners.map(({ x, z }): Pt => [x, z]), hidden };
 }
 
-/** The height of a plain roof at a place, as a share of its rise; none beside it. */
-function upAt(slabs: readonly Slab[], x: number, z: number): number | undefined {
-	for (const { spots, faces, wall } of slabs) {
-		if (wall) continue;
-		for (let i = 0; i < faces.length; i += 3) {
+/** A plain roof as a question: its height at a place, as a share of its rise; none beside it. */
+function heightOf(slabs: readonly Slab[]): (x: number, z: number) => number | undefined {
+	const all = slabs.flatMap(({ spots, faces, wall }) => {
+		const some: { a: Slab['spots'][number]; m: number[]; box: number[] }[] = [];
+		for (let i = 0; i < (wall ? 0 : faces.length); i += 3) {
 			const [a, b, c] = [spots[faces[i]!]!, spots[faces[i + 1]!]!, spots[faces[i + 2]!]!];
-			const all = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-			if (Math.abs(all) < 1e-6) continue;
-			const v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (z - a[1])) / all;
-			const w = ((b[0] - a[0]) * (z - a[1]) - (x - a[0]) * (b[1] - a[1])) / all;
-			if (v < -1e-4 || w < -1e-4 || v + w > 1.0001) continue;
-			return a[2] * (1 - v - w) + b[2] * v + c[2] * w;
+			const [bx, bz, cx, cz] = [b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1]];
+			const twice = bx * cz - cx * bz;
+			if (Math.abs(twice) < 1e-6) continue;
+			const m = [cz / twice, -cx / twice, -bz / twice, bx / twice, b[2] - a[2], c[2] - a[2]];
+			const [xs, zs] = [
+				[a[0], b[0], c[0]],
+				[a[1], b[1], c[1]]
+			];
+			some.push({
+				a,
+				m,
+				box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
+			});
 		}
-	}
-	return undefined;
+		return some;
+	});
+	return (x, z) => {
+		for (const { a, m, box } of all) {
+			if (x < box[0]! || x > box[1]! || z < box[2]! || z > box[3]!) continue;
+			const v = (x - a[0]) * m[0]! + (z - a[1]) * m[1]!;
+			const w = (x - a[0]) * m[2]! + (z - a[1]) * m[3]!;
+			if (v >= -1e-4 && w >= -1e-4 && v + w <= 1.0001) return a[2] + v * m[4]! + w * m[5]!;
+		}
+		return undefined;
+	};
+}
+
+/** Whether slopes this deep cover the house once: around odd corners they would lie on each other. */
+function fits(rings: readonly Pt[][], slabs: readonly Slab[]): boolean {
+	const [house, ...yards] = rings.map(areaOf);
+	const own = yards.reduce((left, yard) => left - yard, house!);
+	const over = slabs.reduce((sum, slab) => sum + planOf(slab), 0) - own;
+	return Math.abs(over) < own * 0.02 + 1;
 }
 
 export type Lid = { shape: Shape; turn: number; off: number };
 
 /** The plain roof nearest to the real one, and how many metres they are apart on average. */
-export function lidFor(h: House, c: Baked, rings: Pt[][]): Lid {
+export function lidFor(h: House, c: Baked, rings: Pt[][], hidden: Lay['hidden']): Lid {
 	const rise = h.top - h.eaves;
 	const roof = new Rooftop(h, c);
 	const [xs, zs] = [rings[0]!.map(([x]) => x), rings[0]!.map(([, z]) => z)];
 	const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
 	const seen: [x: number, z: number, y: number][] = [];
-	for (let i = 0; i < 7; i++)
-		for (let j = 0; j < 7; j++) {
-			const [x, z] = [x0 + ((x1 - x0) * (i + 0.5)) / 7, z0 + ((z1 - z0) * (j + 0.5)) / 7];
+	const many = (long: number) => Math.min(Math.max(Math.ceil(long / 4), 7), 20);
+	const [across, down] = [many(x1 - x0), many(z1 - z0)];
+	for (let i = 0; i < across; i++)
+		for (let j = 0; j < down; j++) {
+			const x = x0 + ((x1 - x0) * (i + 0.5)) / across;
+			const z = z0 + ((z1 - z0) * (j + 0.5)) / down;
 			const y = roof.at(x, z);
 			if (y !== null) seen.push([x, z, y]);
 		}
-	const offOf = (shape: Shape, turn: number): number => {
-		const slabs = lidOver(rings, shape, (turn / TURN) * Math.PI);
-		const all = seen.map(([x, z, y]) => (upAt(slabs, x, z) ?? 0) * rise - y);
+	const offOf = (shape: Shape, turn: number, slabs = lidOver(rings, shape, { turn, hidden })) => {
+		const up = heightOf(slabs);
+		const all = seen.map(([x, z, y]) => (up(x, z) ?? 0) * rise - y);
 		return Math.sqrt(all.reduce((sum, d) => sum + d * d, 0) / Math.max(all.length, 1));
 	};
 	let best: Lid = { shape: 'flat', turn: 0, off: offOf('flat', 0) };
-	const to = (shape: Shape, turn: number) => {
-		const off = offOf(shape, turn);
+	const to = (shape: Shape, turn: number, slabs?: Slab[]) => {
+		const off = offOf(shape, turn, slabs);
 		if (off < best.off - 0.05) best = { shape, turn, off };
 	};
 	if (h.cover === 'deck' || rise < 1) return best;
 	to('level', 0);
-	if (rings.length > 1) return best;
+	const wings = () => {
+		for (const turn of DEPTHS) {
+			const slabs = lidOver(rings, 'wings', { turn, hidden });
+			if (fits(rings, slabs)) to('wings', turn, slabs);
+		}
+		return best;
+	};
+	if (rings.length > 1) return wings();
 	const turns = new Set<number>();
 	rings[0]!.forEach(([x, z], i, ring) => {
 		const [u, v] = ring[(i + 1) % ring.length]!;
@@ -120,7 +166,8 @@ export function lidFor(h: House, c: Baked, rings: Pt[][]): Lid {
 		turns.add(turn).add((turn + TURN / 2) % TURN);
 	});
 	for (const turn of turns) for (const shape of ['gable', 'hip'] as const) to(shape, turn);
-	return best;
+	// They weigh more, so they are for the houses no single ridge fits.
+	return best.off > CLOSE ? wings() : best;
 }
 
 /** How much of what one sees of a house's walls is glass. */
@@ -151,8 +198,10 @@ export function farHouses({ houses, arrays, taken }: Town, tiles: readonly TileI
 		if (first!.ring.length < 3 || areaOf(first!.ring) < LEAST.house) continue;
 		const kept = [first!, ...yards.filter(({ ring }) => areaOf(ring) > LEAST.yard)];
 		const rings = kept.map(({ ring }) => ring);
-		const lid = lidFor(h, c, rings);
-		by.get(homeOf(h, taken))!.push({ h, rings, hidden: kept.map(({ hidden }) => hidden), lid });
+		const hidden = kept.map(({ hidden }) => hidden);
+		const shut = hidden.flat();
+		const lid = lidFor(h, c, rings, (wall) => shut[wall]!);
+		by.get(homeOf(h, taken))!.push({ h, rings, hidden, lid });
 	}
 	for (const list of by.values()) list.sort((a, b) => a.rings[0]![0]![0] - b.rings[0]![0]![0]);
 	return [...by.values()];

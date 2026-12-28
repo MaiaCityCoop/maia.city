@@ -11,8 +11,6 @@ import { lidOver, SHAPES } from './lid';
 
 /** Metres of one step of every height in the file. */
 export const HIGH = 0.5;
-/** Steps in half a turn of a ridge. */
-export const TURN = 180;
 /** Metres of one step of a corner, and the place all corners are counted from. */
 export const STEP = 0.1;
 export const ORIGIN = [WORLD.minX - 200, -60, WORLD.minZ - 200] as const;
@@ -103,8 +101,8 @@ function walls(heap: Heap, { rings, hidden, base }: Plain, high: number, which: 
 
 function lid(heap: Heap, house: Plain, f: FarFile, i: number, eaves: number): void {
 	const rise = f.rise![i]! * HIGH;
-	const angle = (f.turn![i]! / TURN) * Math.PI;
-	for (const { spots, faces, wall } of lidOver(house.rings, SHAPES[f.shape![i]!]!, angle)) {
+	const lay = { turn: f.turn![i]!, hidden: house.hidden };
+	for (const { spots, faces, wall } of lidOver(house.rings, SHAPES[f.shape![i]!]!, lay)) {
 		const at = spots.map(([x, z, up]) =>
 			heap.corner(x, eaves + up * rise, z, i * 2 + (wall ? 0 : 1))
 		);
@@ -113,6 +111,7 @@ function lid(heap: Heap, house: Plain, f: FarFile, i: number, eaves: number): vo
 			const [p, q, r] = [spots[a]!, spots[b]!, spots[c]!];
 			// Seen from above it turns the other way than on a map whose second axis runs north.
 			const turn = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+			if (!wall && Math.abs(turn) < 0.01) continue;
 			if (wall || turn > 0) heap.index.push(at[b]!, at[a]!, at[c]!);
 			else heap.index.push(at[a]!, at[b]!, at[c]!);
 		}
