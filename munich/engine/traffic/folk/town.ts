@@ -5,6 +5,7 @@ import type { HeightAt } from '../../../city/height';
 import { CORE, inBox } from '../../../city/geo';
 import type { Outline, Walls } from '../../../city/outlines';
 import type { Baked } from '../../parts';
+import type { Behind } from '../../people/plan/behind';
 import { townOf } from '../../people/plan/kept';
 import { entriesOf } from '../../yards/entry';
 import { made } from '../../render/queue';
@@ -31,11 +32,16 @@ export function* peopling(plan: Plan, asked: Asked): Generator<void, World> {
 	linesBefore(plan, rounds.on);
 	yield;
 	const world = new World(plan, rounds);
-	const { late, gait, clock } = world.now;
-	// Whoever draws the people learns here who of them waits.
-	town.behind = { who: rounds.who, late, gait, second: () => clock[0]! * STEP, step: STEP };
+	town.behind = behindOf(rounds.who, world.now);
 	return world;
 }
+
+/** Whoever draws the people learns here who of them waits. Not in the generator above: the town stays
+ * when the traffic goes, and a function made in there would keep all of the traffic for ever. */
+const behindOf = (who: Rounds['who'], { late, gait, clock }: World['now']): Behind => ({
+	...{ who, late, gait, step: STEP },
+	second: () => clock[0]! * STEP
+});
 
 /** Every place at the kerb where neither a house, a gateway, a thing nor the way of people is. */
 export const parkedIn = (...given: Parameters<typeof parking>): Place[] => made(parking(...given));

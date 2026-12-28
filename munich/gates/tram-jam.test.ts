@@ -5,6 +5,7 @@ import { expect, setDefaultTimeout, test } from 'bun:test';
 import { BIKE } from '../engine/traffic/network/lanes';
 import type { Spot } from '../engine/traffic/network/paths';
 import { headOn } from '../engine/traffic/sim/bus/boxes';
+import type { Knots } from '../engine/traffic/sim/knots';
 import { BUSES, CARS, VEHICLES } from '../engine/traffic/sim/state';
 import { Held, under } from './solid/held';
 import { driven, plan, town } from './solid/town';
@@ -15,15 +16,19 @@ setDefaultTimeout(400000);
 const LONGEST = 40;
 /** Metres of a car behind its bumper. */
 const CAR = 4.5;
+/** Metres of a turning in the open after which it comes onto the rails from the side. */
+const JOINS = 4;
 /** Minutes that are driven of each hour. The page opens at ten; in the evening the streets are so
  * full that whoever bars a junction holds the trams three streets further back a while later. */
 const HOURS = [
-	[10, 10],
-	[12, 10],
-	[18, 30]
+	[10, 10, LONGEST],
+	[12, 10, LONGEST],
+	// Later than ten minutes three trams in a row go first at the points of Karlsplatz.
+	[17, 20, 60],
+	[18, 30, LONGEST]
 ] as const;
 
-for (const [hour, minutes] of HOURS)
+for (const [hour, minutes, longest] of HOURS)
 	test(`no tram stands for long away from a stop and a red light, at ${hour} o'clock`, () => {
 		const world = driven();
 		world.to(0, hour);
@@ -39,7 +44,7 @@ for (const [hour, minutes] of HOURS)
 			`${hour} h: ${still.toFixed(1)} of ${many.toFixed(1)} trams held, the longest`,
 			`${held.longest} s at ${held.where}; ${run.size} people under a tram that drives`
 		);
-		expect(held.longest).toBeLessThanOrEqual(LONGEST);
+		expect(held.longest).toBeLessThanOrEqual(longest);
 		expect(still / many).toBeLessThan(0.1);
 		expect(run.size).toBe(0);
 	});
@@ -132,4 +137,23 @@ test('a tram on its own track bars no lane that comes the other way beside it', 
 		}
 	console.log(`${bad.length} lanes barred by a tram that only passes beside them`);
 	expect(bad).toEqual([]);
+});
+
+test('no tram waits for another with its tail where a side street joins its track', () => {
+	const { lanes, rails, net, byRoute, tramRails } = plan();
+	const { knots, length } = driven().trams as unknown as { knots: Knots; length: Float32Array };
+	const longest = Math.max(...length);
+	const shut: string[] = [];
+	for (const [r, { at }] of knots.holds.entries())
+		for (const [k, nose] of at.entries()) {
+			const stops = plan().runs.flatMap((run, i) => (run.route === r ? plan().tramStops[i]! : []));
+			if (stops.some((s) => Math.abs(s - nose) < 0.5)) continue;
+			for (const c of byRoute[r]!) {
+				const link = c.path >= lanes && c.path < rails ? net.links[c.path - lanes]! : undefined;
+				if (!link || !c.same || c.p0 < JOINS) continue;
+				if (c.t0 + 1 < nose && c.t0 + 1 > nose - longest)
+					shut.push(`route ${r} at ${nose.toFixed(0)} for knot ${tramRails.knots[r]![k]!.id}`);
+			}
+		}
+	expect(shut).toEqual([]);
 });
