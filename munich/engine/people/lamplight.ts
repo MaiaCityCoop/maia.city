@@ -21,7 +21,7 @@ import type { Frame } from '../part';
 import type { Pass } from '../render/pipeline';
 import { paint, step } from '../render/quad';
 import { shared } from '../surface';
-import type { ThingKind } from './catalog';
+import type { Thing, ThingKind } from './catalog';
 import { sky } from '../sky/uniforms';
 import { LIGHT_AT } from './models/lamps';
 import { LAMP_COLOUR, PER_THING } from './thing-glsl';
@@ -58,8 +58,14 @@ const THROWS = /* glsl */ `
 const HUNG = 6;
 
 /** One row per lamp: where its light is and how far it reaches; how strong it is, when it comes on
- * and how high over the ground it hangs. */
-function lampsOf(things: Things) {
+ * and how high over the ground it hangs. Whoever draws both the shine and the light of the same lamps
+ * hands these to both, and they lie on the card once. */
+export type Lamps = { at: InstancedBufferAttribute; how: InstancedBufferAttribute; count: number };
+type Held = Pick<Things, 'rows'> & {
+	list: readonly Pick<Thing, 'kind' | 'x' | 'z' | 'heading' | 'extra'>[];
+};
+export function lampsOf(things: Held | Lamps): Lamps {
+	if ('count' in things) return things;
 	const at: number[] = [];
 	const how: number[] = [];
 	things.list.forEach((t, i) => {
@@ -77,9 +83,12 @@ function lampsOf(things: Things) {
 		);
 		how.push(reach[1], t.extra, up > 0 ? up : HUNG);
 	});
-	return { at: new Float32Array(at), how: new Float32Array(how), count: how.length / 3 };
+	return {
+		at: new InstancedBufferAttribute(new Float32Array(at), 4),
+		how: new InstancedBufferAttribute(new Float32Array(how), 3),
+		count: how.length / 3
+	};
 }
-type Lamps = ReturnType<typeof lampsOf>;
 
 const ON = 'smoothstep(0.15 + how.y * 0.4, 0.3 + how.y * 0.4, uNight)';
 
@@ -89,15 +98,15 @@ function perLamp(base: BoxGeometry | null, lamps: Lamps): InstancedBufferGeometr
 		geometry.setIndex(base.index);
 		geometry.setAttribute('position', base.getAttribute('position'));
 	} else geometry.setIndex([0, 1, 3, 0, 3, 2]);
-	geometry.setAttribute('at', new InstancedBufferAttribute(lamps.at, 4));
-	geometry.setAttribute('how', new InstancedBufferAttribute(lamps.how, 3));
+	geometry.setAttribute('at', lamps.at);
+	geometry.setAttribute('how', lamps.how);
 	geometry.instanceCount = lamps.count;
 	if (!base) geometry.setDrawRange(0, 6);
 	return geometry;
 }
 
 /** The shine around each lamp itself, as damp air and an eye's lens make it. */
-export function halos(things: Things): Mesh {
+export function halos(things: Held | Lamps): Mesh {
 	const material = new ShaderMaterial({
 		uniforms: { uNight: shared.uNight },
 		vertexShader: /* glsl */ `
@@ -271,7 +280,7 @@ export class LampLight implements Pass {
 
 	/** `shown` says whether the layer is on; with it off the picture only passes through. */
 	constructor(
-		things: Things,
+		things: Held | Lamps,
 		private shown: () => boolean
 	) {
 		const u = { uView: { value: new Matrix4() }, uLens: { value: new Matrix4() } };

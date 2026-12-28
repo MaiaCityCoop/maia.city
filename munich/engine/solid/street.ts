@@ -28,8 +28,9 @@ const WORD: Partial<Record<ThingKind, string>> = {
 	counter: 'stall'
 };
 
+type Stood = Pick<Thing, 'kind' | 'x' | 'z' | 'heading' | 'summer'>;
 /** The body of one thing of the streets' catalogue that stands at height `at`. */
-export function bodyOfThing(thing: Thing, at: number): Body[] {
+export function bodyOfThing(thing: Stood, at: number): Body[] {
 	const { kind, x, z, heading, summer } = thing;
 	const size = SIZE[kind];
 	if (!size) return [];

@@ -112,11 +112,19 @@ function bodyOf({ tall, rings }: Plot, height: HeightAt, walls: Pick<Walls, 'at'
 	return [{ what: 'hedge', rings: [own, ...holes], low, high }];
 }
 
-/** All hedges, each to be made a body once somebody comes near: a thousand of them at once would
- * hold up the opening of the city. */
-export function hedgeMoulds(arrays: Arrays, height: HeightAt, walls: Pick<Walls, 'at'>): Mould[] {
-	if (!arrays.plots) return [];
-	return readPlots(arrays).flatMap((plot): Mould[] => {
+/** All hedges of a map or of some plots, each to be made a body once somebody comes near: a thousand
+ * of them at once would hold up the opening of the city. */
+export function hedgeMoulds(
+	from: Arrays | readonly Plot[],
+	height: HeightAt,
+	walls: Pick<Walls, 'at'>
+): Mould[] {
+	const plots = Array.isArray(from)
+		? from
+		: (from as Arrays).plots
+			? readPlots(from as Arrays)
+			: [];
+	return plots.flatMap((plot: Plot): Mould[] => {
 		if (plot.kind !== 'hedge' || plot.tall < KNEE) return [];
 		const [xs, zs] = [plot.rings[0]!.map((p) => p[0]), plot.rings[0]!.map((p) => p[1])];
 		const [x0, z0, x1, z1] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];

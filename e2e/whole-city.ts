@@ -12,18 +12,19 @@ async function goTo(guest: Page, place: string): Promise<void> {
 	await guest.getByRole('slider', { name: 'Zoom' }).fill('0');
 }
 
-/** Signs up, waits until the whole city stands, looks at it from above and goes to one place. */
-export async function visit(browser: Browser, info: TestInfo, place: string): Promise<void> {
-	info.setTimeout(20 * 60_000);
-	const guest = await signUp(browser, `Guest-${Date.now().toString(36)}`);
-	await guest.setViewportSize({ width: 480, height: 270 });
+/** Whatever breaks from now on: errors of the page, and files that do not come. */
+export function listens(guest: Page): string[] {
 	const broken: string[] = [];
 	guest.on('pageerror', (error) => broken.push(error.message));
 	guest.on('response', (r) => r.status() >= 400 && broken.push(`${r.status()} ${r.url()}`));
+	return broken;
+}
 
+/** Opens the city and waits until it stands. Returns a clock that began with it. */
+export async function stands(guest: Page, address: string, broken: string[]) {
 	const began = Date.now();
 	const seconds = () => Math.round((Date.now() - began) / 1000);
-	await guest.goto(`${LIVE}/munich/`);
+	await guest.goto(address);
 	const building = guest.locator('.munich-status', { hasText: 'Building' });
 	await expect(building).toBeVisible();
 	let step = '';
@@ -35,6 +36,16 @@ export async function visit(browser: Browser, info: TestInfo, place: string): Pr
 		await guest.waitForTimeout(1000);
 	}
 	console.log(`the city stands after ${seconds()} s`);
+	return seconds;
+}
+
+/** Signs up, waits until the whole city stands, looks at it from above and goes to one place. */
+export async function visit(browser: Browser, info: TestInfo, place: string): Promise<void> {
+	info.setTimeout(20 * 60_000);
+	const guest = await signUp(browser, `Guest-${Date.now().toString(36)}`);
+	await guest.setViewportSize({ width: 480, height: 270 });
+	const broken = listens(guest);
+	const seconds = await stands(guest, `${LIVE}/munich/`, broken);
 	await expect(guest.getByText('M triangles')).toBeVisible({ timeout: 120_000 });
 	await guest.setViewportSize({ width: 960, height: 540 });
 	for (const at of ['', place]) {

@@ -14,6 +14,7 @@ import {
 	OrthographicCamera,
 	RGFormat,
 	ShaderMaterial,
+	Sphere,
 	Vector2,
 	type WebGLRenderer,
 	WebGLRenderTarget
@@ -21,7 +22,7 @@ import {
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { carry } from '../render/carry';
 import { HELD, TONE } from './light';
-import type { Model } from './model';
+import { meanOf, type Model, type V3 } from './model';
 import { DITHER, plants } from './shade';
 
 export const SIDES = 8;
@@ -143,13 +144,18 @@ const develop = () =>
 type InUse = { target: WebGLRenderTarget; across: number; frame: readonly [number, number] };
 let inUse: InUse | null = null;
 
+/** What it takes to photograph a model. Whoever keeps none of its numbers tells the middle colour of
+ * its cards, which fills the empty parts of its pictures. */
+export type Shot = Pick<Model, 'near' | 'half' | 'radius'> & (Model | { mean: V3 });
+
 export class Pictures {
 	readonly target: WebGLRenderTarget;
 	private photo = photo();
 	private develop = develop();
 	private quad = new FullScreenQuad(this.develop);
 	private raw: WebGLRenderTarget;
-	private geometries: InstancedBufferGeometry[];
+	/** The models, each with all its corners. */
+	readonly shapes: InstancedBufferGeometry[];
 	private camera = new OrthographicCamera();
 	readonly across: number;
 	/** Pixels of one model's part of the sheet. */
@@ -158,11 +164,13 @@ export class Pictures {
 
 	constructor(
 		private renderer: WebGLRenderer,
-		private models: Model[],
+		private models: readonly Shot[],
 		attributes: BufferAttribute[][]
 	) {
-		this.geometries = attributes.map((list) => {
+		this.shapes = attributes.map((list) => {
 			const g = new InstancedBufferGeometry();
+			// Never culled, only sorted; its corners may be on the card alone by the time it is asked.
+			g.boundingSphere = new Sphere();
 			['position', 'hub', 'normal', 'leaf', 'tint', 'sway'].forEach((n, i) =>
 				g.setAttribute(n, list[i]!)
 			);
@@ -195,9 +203,23 @@ export class Pictures {
 	/** Takes all pictures again; the models already wear the new season. They go into the sheet that is
 	 * in use, also when another stand has brought it: that one may be out of sight and not awake. */
 	take(): void {
+		for (const _ of this.shots());
+	}
+
+	/** The same a model at a step, for whoever has to draw in between. */
+	*shots(): Generator<void, void> {
+		for (const i of this.models.keys()) {
+			this.aside(() => this.paint(i));
+			yield;
+		}
+		// The sheet the single shots are taken on weighs more than all they become, and is needed again
+		// in the next season at the earliest: it is made anew then.
+		this.raw.dispose();
+	}
+
+	/** Leaves the renderer as it was found. */
+	private aside(work: () => void): void {
 		const { renderer } = this;
-		const { target, across, frame } = inUse ?? this;
-		const [wide, tall] = frame;
 		const before = renderer.getRenderTarget();
 		const clear = renderer.getClearColor(new Color());
 		const alpha = renderer.getClearAlpha();
@@ -206,27 +228,32 @@ export class Pictures {
 		renderer.shadowMap.autoUpdate = false;
 		renderer.autoClear = false;
 		renderer.setClearColor(0x000000, 0);
-		this.models.forEach((model, i) => {
-			this.shoot(model, this.geometries[i]!);
-			target.viewport.set((i % across) * wide, Math.floor(i / across) * tall, wide, tall);
-			target.scissor.copy(target.viewport);
-			target.scissorTest = true;
-			for (const t of target.textures) t.mipmapsAutoUpdate = i === this.models.length - 1;
-			const u = this.develop.uniforms;
-			u.tColour!.value = this.raw.textures[0];
-			u.tFace!.value = this.raw.textures[1];
-			(u.uMean!.value as Color).copy(meanOf(model));
-			renderer.setRenderTarget(target);
-			this.quad.render(renderer);
-		});
+		work();
 		renderer.setRenderTarget(before);
 		renderer.setClearColor(clear, alpha);
 		renderer.autoClear = auto;
 		renderer.shadowMap.autoUpdate = shadows;
 	}
 
+	private paint(i: number): void {
+		const { target, across, frame } = inUse ?? this;
+		const [wide, tall] = frame;
+		const model = this.models[i]!;
+		this.shoot(model, this.shapes[i]!);
+		target.viewport.set((i % across) * wide, Math.floor(i / across) * tall, wide, tall);
+		target.scissor.copy(target.viewport);
+		target.scissorTest = true;
+		for (const t of target.textures) t.mipmapsAutoUpdate = i === this.models.length - 1;
+		const u = this.develop.uniforms;
+		u.tColour!.value = this.raw.textures[0];
+		u.tFace!.value = this.raw.textures[1];
+		(u.uMean!.value as Color).setRGB(...('mean' in model ? model.mean : meanOf(model)));
+		this.renderer.setRenderTarget(target);
+		this.quad.render(this.renderer);
+	}
+
 	/** All sides and heights in one go: each instance lands in its own frame of the picture. */
-	private shoot(model: Model, geometry: InstancedBufferGeometry): void {
+	private shoot(model: Shot, geometry: InstancedBufferGeometry): void {
 		const { raw, renderer } = this;
 		const mesh = new Mesh(geometry, this.photo);
 		mesh.frustumCulled = false;
@@ -242,17 +269,9 @@ export class Pictures {
 		if (inUse === this) inUse = null;
 		this.target.dispose();
 		this.raw.dispose();
+		for (const geometry of this.shapes) geometry.dispose();
 		this.photo.dispose();
 		this.develop.dispose();
 		this.quad.dispose();
 	}
-}
-
-/** The middle colour of a model's cards, for the empty parts of its pictures. */
-function meanOf({ arrays: { tint }, cards: { first } }: Model): Color {
-	const sum = [0, 0, 0];
-	const n = tint.length / 4 - first || 1;
-	for (let v = first; v < tint.length / 4; v++)
-		for (let k = 0; k < 3; k++) sum[k]! += tint[v * 4 + k]!;
-	return new Color(...(sum.map((c) => (c / n / 255) * 0.8) as [number, number, number]));
 }

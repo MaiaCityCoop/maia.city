@@ -5,11 +5,16 @@
 import type { Rung } from '../small';
 import type { PartName } from '../solid/register';
 import type { Weight } from './contract';
+import type { TileFiles } from './houses';
 
 const MB = 1e6;
 
 /** The near houses, with the relief of the walls around whoever stands there. */
 export const HOUSES: Weight = { card: 28 * MB, page: 0 };
+
+/** Hedges and flower beds, with the twigs and flowers around the eye: 1.6 MB where most are near. All
+ * trees and all furniture stand outside the lid, for they never go (growing.ts). */
+export const GREEN: Weight = { card: 2 * MB, page: 0 };
 
 /** What stands in one place or a few and is built when somebody comes near: the most each may ever
  * weigh, whoever sits there and whatever the hour (gates/stream-sites.test.ts weighs them). These
@@ -27,21 +32,27 @@ export const COMES: Partial<Record<SiteName, number>> = { 'beer garden and templ
 
 /** The lid itself, for all that streams. Any place fits under it with the houses around it, and
  * wherever none is near, the houses keep to their own share and the rest stays free. */
-export const POT: Weight = { card: 36 * MB, page: 16 * MB };
+export const POT: Weight = { card: 38 * MB, page: 16 * MB };
 
 /** What is all over the city and still built once, around the place the page opened at. Beyond it
  * the page has to open anew (ui/travel.ts). Whoever lets one of these stream takes it out here, and
  * whoever takes out the last one has taken away the reload. */
 export const BOUND: readonly string[] = [
-	...['kerbs', 'meadow', 'rivers', 'trees', 'street furniture', 'people', 'stops', 'traffic']
+	...['kerbs', 'meadow', 'rivers', 'people', 'stops', 'traffic']
 ];
+
+/** What of the list is not built there because the files of the tiles bring the same (growing.ts). */
+const grownBy = ({ green }: Partial<TileFiles>): PartName[] => (green ? ['trees'] : []);
 
 const NONE: ReadonlySet<PartName> = new Set();
 const ALL: ReadonlySet<PartName> = new Set(Object.keys(SITES) as SiteName[]);
-type Which = { rung?: Rung; tiles?: unknown; lake?: string };
+type Which = { rung?: Rung; tiles?: Partial<TileFiles>; lake?: string };
 /** Whether anything streams in a city out of these files. A page that opens at the lake is built as
  * before: the lake takes 93 MB by itself, and has to stream before the houses beside it can. */
 export const streams = ({ rung, tiles, lake }: Which): boolean => !!rung && !!tiles && !lake;
-/** The parts that come and go by themselves there. The smallest city has none of them at all. */
+/** The parts the opening leaves out there: those that come and go by themselves, which the smallest
+ * city has none of at all, and those that stand all over the city in another way (growing.ts). */
 export const coming = (files: Which): ReadonlySet<PartName> =>
-	streams(files) && files.rung !== 'bare' ? ALL : NONE;
+	streams(files)
+		? new Set([...(files.rung === 'bare' ? NONE : ALL), ...grownBy(files.tiles!)])
+		: NONE;

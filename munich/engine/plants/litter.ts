@@ -25,10 +25,11 @@ import type { Standing } from './stand';
 /** Heaps on the ground and leaves in the air, per tree. */
 const HEAPS = 110;
 const FALLING = 18;
-/** Metres at which the last heaps have faded, and trees drawn with litter at most. */
+/** Metres at which the last heaps have faded. */
 export const LITTER_REACH = 90;
-const ROOM = 260;
-const WORDS = 12;
+/** Trees drawn with litter at most, and the numbers each needs. */
+export const ROOM = 260;
+export const WORDS = 12;
 
 /** Trees that have dropped something in a season, and how much of it. */
 export function dropped(species: Species, season: Season): number {
@@ -153,21 +154,32 @@ function cards(
 	return geometry;
 }
 
-export class Litter {
-	readonly group = new Group();
-	private meshes: Mesh[];
-	private buffer = new InstancedInterleavedBuffer(new Float32Array(ROOM * WORDS), WORDS);
-	private words: Float32Array;
-	private hits = new Uint32Array(4000);
-	private any = false;
+/** The numbers of a tree that has dropped so `much`: where, how far, on which slope, which colour. */
+export function litterOf(
+	{ x, z, wide, tall }: Pick<Standing, 'x' | 'z' | 'wide' | 'tall'>,
+	{ species, season, much }: { species: Species; season: Season; much: number },
+	height: HeightAt
+): number[] {
+	const { autumn, bloom } = HABIT[species];
+	const luck = chance(x, z + 3);
+	colour.set(season === 'spring' ? bloom : autumn[1 + Math.floor(luck * (autumn.length - 1))]!);
+	const slope = (dx: number, dz: number) => (height(x + dx, z + dz) - height(x - dx, z - dz)) / 8;
+	return [
+		...[x, height(x, z), z, luck],
+		...[wide / 2, tall, slope(4, 0), slope(0, 4)],
+		...[colour.r, colour.g, colour.b, much]
+	];
+}
+const colour = new Color();
 
-	constructor(
-		private trees: Standing[],
-		private models: Model[],
-		private cells: Cells,
-		private height: HeightAt
-	) {
-		this.words = new Float32Array(trees.length * WORDS);
+/** What lies and what falls, around so many trees as somebody writes into `list`. */
+export class Fallen {
+	readonly group = new Group();
+	private readonly meshes: Mesh[];
+	private readonly buffer = new InstancedInterleavedBuffer(new Float32Array(ROOM * WORDS), WORDS);
+	readonly list = this.buffer.array as Float32Array;
+
+	constructor() {
 		this.buffer.setUsage(DynamicDrawUsage);
 		this.meshes = [true, false].map((lying) => {
 			const [from, to] = lying ? [0, HEAPS] : [HEAPS, HEAPS + FALLING];
@@ -181,46 +193,8 @@ export class Litter {
 		this.group.add(...this.meshes);
 	}
 
-	season(season: Season): void {
-		const colour = new Color();
-		this.any = false;
-		this.trees.forEach((t, i) => {
-			const { species } = this.models[t.model]!;
-			const much = dropped(species, season);
-			this.words[i * WORDS + 11] = much;
-			if (!much) return;
-			this.any = true;
-			const { autumn, bloom } = HABIT[species];
-			const luck = chance(t.x, t.z + 3);
-			colour.set(season === 'spring' ? bloom : autumn[1 + Math.floor(luck * (autumn.length - 1))]!);
-			const slope = (dx: number, dz: number) =>
-				(this.height(t.x + dx, t.z + dz) - this.height(t.x - dx, t.z - dz)) / 8;
-			this.words.set(
-				[
-					...[t.x, this.height(t.x, t.z), t.z, luck],
-					...[t.wide / 2, t.tall, slope(4, 0), slope(0, 4)],
-					...[colour.r, colour.g, colour.b, much]
-				],
-				i * WORDS
-			);
-		});
-	}
-
-	update({ camera, above }: Frame): void {
-		const { x, z } = camera.position;
-		const on = this.any && above < LITTER_REACH;
-		const found = on ? this.cells.around(x, z, LITTER_REACH, this.hits) : 0;
-		const to = this.buffer.array as Float32Array;
-		let n = 0;
-		// Two rounds: should there be too many trees, the far ones are left out, not the near ones.
-		for (let round = 0; round < 2; round++)
-			for (let k = 0; k < found && n < ROOM; k++) {
-				const at = this.hits[k]! * WORDS;
-				const d = Math.hypot(this.words[at]! - x, this.words[at + 2]! - z);
-				if (!this.words[at + 11] || d > LITTER_REACH || d > 45 !== round > 0) continue;
-				for (let w = 0; w < WORDS; w++) to[n * WORDS + w] = this.words[at + w]!;
-				n++;
-			}
+	/** The first `n` of the list are there from now on. */
+	send(n: number): void {
 		for (const mesh of this.meshes) {
 			(mesh.geometry as InstancedBufferGeometry).instanceCount = n;
 			mesh.visible = n > 0;
@@ -236,5 +210,56 @@ export class Litter {
 			mesh.geometry.dispose();
 			(mesh.material as MeshStandardMaterial).dispose();
 		}
+	}
+}
+
+export class Litter {
+	private readonly fallen = new Fallen();
+	readonly group = this.fallen.group;
+	private words: Float32Array;
+	private hits = new Uint32Array(4000);
+	private any = false;
+
+	constructor(
+		private trees: Standing[],
+		private models: Model[],
+		private cells: Cells,
+		private height: HeightAt
+	) {
+		this.words = new Float32Array(trees.length * WORDS);
+	}
+
+	season(season: Season): void {
+		this.any = false;
+		this.trees.forEach((t, i) => {
+			const { species } = this.models[t.model]!;
+			const much = dropped(species, season);
+			this.words[i * WORDS + 11] = much;
+			if (!much) return;
+			this.any = true;
+			this.words.set(litterOf(t, { species, season, much }, this.height), i * WORDS);
+		});
+	}
+
+	update({ camera, above }: Frame): void {
+		const { x, z } = camera.position;
+		const on = this.any && above < LITTER_REACH;
+		const found = on ? this.cells.around(x, z, LITTER_REACH, this.hits) : 0;
+		const to = this.fallen.list;
+		let n = 0;
+		// Two rounds: should there be too many trees, the far ones are left out, not the near ones.
+		for (let round = 0; round < 2; round++)
+			for (let k = 0; k < found && n < ROOM; k++) {
+				const at = this.hits[k]! * WORDS;
+				const d = Math.hypot(this.words[at]! - x, this.words[at + 2]! - z);
+				if (!this.words[at + 11] || d > LITTER_REACH || d > 45 !== round > 0) continue;
+				for (let w = 0; w < WORDS; w++) to[n * WORDS + w] = this.words[at + w]!;
+				n++;
+			}
+		this.fallen.send(n);
+	}
+
+	dispose(): void {
+		this.fallen.dispose();
 	}
 }

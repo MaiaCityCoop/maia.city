@@ -1,11 +1,26 @@
 // Trees in the distance: one card each, turned to the viewer, showing the model's own pictures.
-import { DoubleSide, MeshDepthMaterial, MeshStandardMaterial } from 'three';
+import { DoubleSide, type IUniform, MeshDepthMaterial, MeshStandardMaterial } from 'three';
 import { CROWN } from './light';
 import { tileLayer } from './model';
 import { HEIGHTS, SIDES } from './pictures';
 import { DITHER, planted, plants, REACH, type Reach } from './shade';
 
 const RAD = Math.PI / 180;
+
+/** How the numbers of a card come to it: iPlace is its foot and turn, iBox half its height, half its
+ * width, its model and its luck, iHue its colour. Whoever has forty thousand of them packs them
+ * (engine/stream/green/cards.ts): `open` unpacks them first, `end` is said last of all. */
+export type Given = {
+	key: string;
+	head: string;
+	open: string;
+	end: string;
+	uniforms?: Record<string, IUniform>;
+};
+const PLAIN: Given = {
+	...{ key: '', open: '', end: '' },
+	head: 'attribute vec4 iPlace, iBox;\nattribute vec3 iHue;'
+};
 
 /** The card's corner, the four pictures it mixes, and the card's own axes. */
 const CARD = /* glsl */ `
@@ -54,8 +69,6 @@ const CARD = /* glsl */ `
 `;
 
 const HEAD = /* glsl */ `
-attribute vec4 iPlace;
-attribute vec4 iBox;
 uniform vec3 uEye;
 ${REACH}
 uniform float uTime;
@@ -84,7 +97,7 @@ const FAR_MASK = /* glsl */ `
 	float plantMask = plantTexel.a * (1.0 + plantMip * 0.16);
 `;
 
-export function farMaterial(own: Reach): MeshStandardMaterial {
+export function farMaterial(own: Reach, given = PLAIN): MeshStandardMaterial {
 	const material = new MeshStandardMaterial({ roughness: 0.85, side: DoubleSide });
 	material.alphaToCoverage = true;
 	return planted(
@@ -133,15 +146,16 @@ export function farMaterial(own: Reach): MeshStandardMaterial {
 				plantLying = plantLies(mix(plantUpward.y * (0.3 + 0.25 * uSnow) + 0.3 * uSnow, plantUpward.y, uLeafy));
 				diffuseColor = vec4(plantTexel.rgb * plantTexel.rgb * vHue * vHue * (0.97 + 2.0 * plantPrint), plantMask);`
 		},
-		'plants-far',
+		`plants-far${given.key}`,
 		{
 			crown: true,
 			head: `${HEAD}
-				attribute vec3 iHue;
+				${given.head}
 				varying vec3 vRight, vBack, vHue, vMiddle;
 				varying vec2 vSpot, vEgg;
 				varying float vFade, vOther;`,
-			place: `${CARD}
+			place: `${given.open}
+				${CARD}
 				vec3 plantUp = plantBack;
 				vRight = plantRight;
 				vBack = plantBack;
@@ -152,25 +166,29 @@ export function farMaterial(own: Reach): MeshStandardMaterial {
 				vMiddle = plantRight * position.x * iBox.y + plantTop * position.y * plantTall
 					- vec3(0.0, iBox.x * 0.16, 0.0);
 				vSpot = position.xy * vec2(iBox.y, plantTall) + iPlace.xz;
-				float plantClear = iBox.y;`
+				float plantClear = iBox.y;
+				${given.end}`
 		},
-		own
+		{ ...own, ...given.uniforms }
 	);
 }
 
 /** The card as the sun sees it: the crown's own holes let the light through. */
-export function farDepth(own: Reach): MeshDepthMaterial {
+export function farDepth(own: Reach, given = PLAIN): MeshDepthMaterial {
 	const material = new MeshDepthMaterial({ side: DoubleSide });
 	material.defines = { PLANT_SUN: 1 };
 	material.onBeforeCompile = (shader) => {
-		Object.assign(shader.uniforms, plants, own);
+		Object.assign(shader.uniforms, plants, own, given.uniforms);
 		shader.vertexShader = shader.vertexShader
-			.replace('#include <common>', `#include <common>\n${HEAD}`)
-			.replace('#include <begin_vertex>', `${CARD}\n vec3 transformed = plantAt;`);
+			.replace('#include <common>', `#include <common>\n${HEAD}\n${given.head}`)
+			.replace(
+				'#include <begin_vertex>',
+				`${given.open}\n${CARD}\n${given.end}\n vec3 transformed = plantAt;`
+			);
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', `#include <common>\n${MIXED}`)
 			.replace('#include <map_fragment>', `${FAR_MASK}\n if (plantMask < 0.42) discard;`);
 	};
-	material.customProgramCacheKey = () => 'plants-far-depth';
+	material.customProgramCacheKey = () => `plants-far-depth${given.key}`;
 	return material;
 }

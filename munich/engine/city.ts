@@ -49,6 +49,7 @@ import { Still } from './render/still';
 import { Rooms } from './rooms';
 import { type Addresses, beside, Shelf } from './rooms/shelf';
 import { OpenWalls } from './rooms/walls';
+import type { Member } from './move/offers';
 import { type Air, type Frame, type Part, type Quality, tell, type Turn } from './part';
 import { Standing } from './standing';
 import type { Stream } from './stream';
@@ -180,7 +181,8 @@ export class City {
 		progress('houses');
 		const stream = await openStream({ ...kit, baked: whole }, files, parts, this);
 		const houses = stream?.houses ?? (await housesFor(kit, outlines, !!files.lake, turn));
-		await arrival.show([...ground, this.join(houses)]);
+		const grown = stream?.grown.parts ?? [];
+		await arrival.show([...ground, ...[houses, ...grown].map((it) => this.join(it))]);
 		this.stream = stream?.stream;
 		const next = here.filter((it) => it.layer !== 'weather');
 		// On a phone the rivers come first: nothing of the map is heavier, and then it can go.
@@ -281,7 +283,7 @@ export class City {
 	}
 
 	/** Adds a part to the city; it is told about every frame from now on. */
-	join<P extends Part>(part: P): P {
+	join<P extends Member>(part: P): P {
 		return this.standing.join(part);
 	}
 
