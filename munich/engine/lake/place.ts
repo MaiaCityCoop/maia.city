@@ -15,6 +15,7 @@ import { Edge, FAR } from './shore/edge';
 import { bankAt, depthAt, type Land, landAt, smooth } from './shore/land';
 import map from './shore/map.json';
 import { ripple } from './shore/ripple';
+import { flatOf } from './shore/steps';
 
 const points = (flat: readonly number[]): Pt[] => {
 	const out: Pt[] = [];
@@ -29,12 +30,12 @@ export const DEEPEST = 2.1;
 export const BOX = { minX: 1216, minZ: -2880, maxX: 1920, maxZ: -2032 } as const;
 
 /** The bank as it lies, about 1.2 m from point to point, not closed: the last joins the first. */
-export const SHORE: readonly Pt[] = points(map.shore);
+export const SHORE: readonly Pt[] = points(flatOf(map.shore));
 /** The 99 mapped points themselves, and the three holes. */
 export const MAPPED: readonly (readonly Pt[])[] = map.mapped.map(points);
 export type Island = { name: string; outline: readonly Pt[]; middle: Pt };
-export const ISLANDS: readonly Island[] = map.isles.map((flat) => {
-	const outline = points(flat);
+export const ISLANDS: readonly Island[] = map.isles.map((steps) => {
+	const outline = points(flatOf(steps));
 	const sum = outline.reduce((a, p) => [a[0] + p[0], a[1] + p[1]] as Pt, [0, 0] as Pt);
 	const middle: Pt = [sum[0] / outline.length, sum[1] / outline.length];
 	const names = { Regenteninsel: -2323, Königsinsel: -2501, Kurfürsteninsel: -2553 };
@@ -43,7 +44,8 @@ export const ISLANDS: readonly Island[] = map.isles.map((flat) => {
 	return { name, outline, middle };
 });
 
-const water = new Edge(map.water);
+const rings = map.water.map(flatOf);
+const water = new Edge(rings);
 export { FAR };
 /** The lake and the streams that run in and out of it. */
 export const isWater = (x: number, z: number): boolean => water.inside(x, z);
@@ -51,7 +53,7 @@ export const isWater = (x: number, z: number): boolean => water.inside(x, z);
 export const toBank = (x: number, z: number): number =>
 	(water.inside(x, z) ? -1 : 1) * water.near(x, z);
 /** For whoever draws the bank: every ring of water with its islands, as x, z, x, z ... */
-export const WATER_RINGS: readonly (readonly number[])[] = map.water;
+export const WATER_RINGS: readonly (readonly number[])[] = rings;
 
 /** The ground, and under water the bed. */
 export function groundAt(x: number, z: number): number {
@@ -203,7 +205,7 @@ export const BUILDINGS: readonly Building[] = map.buildings.map((b) => ({
 	...b,
 	ring: points(b.ring)
 }));
-export const WOODS: readonly (readonly Pt[])[] = map.woods.map(points);
+export const WOODS: readonly (readonly Pt[])[] = map.woods.map((steps) => points(flatOf(steps)));
 export type Meadow = { name: string; kind: string; rings: readonly (readonly Pt[])[] };
 export const MEADOWS: readonly Meadow[] = map.meadows.map((m) => ({
 	...m,

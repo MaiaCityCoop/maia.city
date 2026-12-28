@@ -11,6 +11,7 @@ import { type Box, inBox, type Pt } from '../../city/geo';
 import { pack } from '../../city/pack';
 import { boxPath, combine, toPath, toRing } from '../clip';
 import { linesOfRow, pointOf, polygonsOf, type Row, rows } from '../source';
+import { stepsOf } from '../../engine/lake/shore/steps';
 import { bank } from './edge';
 import { landAround } from './terrain';
 import { plant } from './trees';
@@ -150,9 +151,9 @@ const file = new URL('../../engine/lake/shore/map.json', import.meta.url).pathna
 const map = {
 	from: 'Overture Maps 2026-12-16.0 (OpenStreetMap), heights Terrarium on AWS',
 	mapped: mapped.map(flat),
-	shore: flat(shore),
-	isles: isles.map(flat),
-	water: water.map(flat),
+	shore: stepsOf(flat(shore)),
+	isles: isles.map((ring) => stepsOf(flat(ring))),
+	water: water.map((ring) => stepsOf(flat(ring))),
 	land: await landAround(NEAR, 16),
 	paths,
 	piers: piers.map(flat),
@@ -160,7 +161,7 @@ const map = {
 	lamps: flat(points('street_lamp')),
 	bins: flat(points('waste_basket')),
 	buildings,
-	woods: woods.flatMap((w) => w.rings.map(flat)),
+	woods: woods.flatMap((w) => w.rings.map((ring) => stepsOf(flat(ring)))),
 	meadows: meadows.map((m) => ({ name: m.name, kind: m.kind, rings: m.rings.map(flat) })),
 	trees
 };
