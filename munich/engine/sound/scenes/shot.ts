@@ -34,6 +34,7 @@ const file = <M>(name: string) => {
 
 export type Quiet = {
 	ears: Ears;
+	people: People;
 	height: (x: number, z: number) => number;
 	/** The kept versions a shot shows; of an older street's traffic nobody knows where it drives. */
 	shown: { mix: Mix };
@@ -61,7 +62,7 @@ export function quietCity(): Quiet {
 		.add(newest('traffic', trafficSounds(world)), 'traffic')
 		.add(newest('people', peopleSounds(people)), 'people')
 		.add(newest('people', yardSounds(yards.doors)), 'people');
-	return { ears, height, shown };
+	return { ears, height, people, shown };
 }
 
 /** `starts` is the shot's first second in its episode: the player counts time from there. */

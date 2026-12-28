@@ -6,12 +6,15 @@ import type { People, Place } from '../../people/table';
 import { lookOf } from '../../people/wardrobe';
 import { GROUNDS, SHOES, type Shoe, type Under } from '../rows';
 import type { Source } from '../sources';
-import { type Ask, fadeAt, farFrom, type Here, type Say } from './ask';
+import { type Ask, fadeAt, farFrom, type Here, type Say, Spare } from './ask';
 
 /** Metres within which single steps are heard, cases, and voices as a murmur. */
 const [STEPS, CASES, VOICES] = [24, 25, 75] as const;
 /** The most cases one hears at a time; a third would make a clatter of what may be a story. */
 const ROLL = 2;
+/** Metres somebody may step aside at once (plan/courtesy.ts), and how much longer than the middle of
+ * the way its outer side is in a bend. */
+const [ASIDE, BENDS] = [3, 1.5] as const;
 /** What the ground of each scene is made of, as far as the map's kinds of ways tell. */
 const FLOOR: Partial<Record<string, Under>> = { park: 'gravel', old: 'setts', market: 'stone' };
 
@@ -83,6 +86,9 @@ export function peopleSounds(people: People): Ask {
 	);
 	const table = SCENES.indexOf('table');
 
+	// Those who sit cost nothing to ask, and may be seated elsewhere at any time.
+	const paces = people.list.map(({ loop }) => loop?.pace ?? 0);
+	const spare = new Spare(paces.length, Math.max(...paces.map((p) => p * BENDS), 0));
 	const cases: Case[] = [];
 	const walks = walkers(people, place, cases);
 	const gather = (i: number, far: number, here: Here) => {
@@ -105,6 +111,7 @@ export function peopleSounds(people: People): Ask {
 	return (here, say) => {
 		if (here.below || here.above > 160) return;
 		crowdAt(here.air, crowd);
+		spare.begin(here);
 		cases.length = 0;
 		for (const c of clusters) c.x = c.y = c.z = c.many = c.seated = 0;
 		for (const b of people.blocks) {
@@ -112,9 +119,10 @@ export function peopleSounds(people: People): Ask {
 			const dz = Math.max(b.minZ - here.z, here.z - b.maxZ, 0);
 			if (dx * dx + dz * dz > VOICES * VOICES) continue;
 			for (let i = b.from; i < b.to; i++) {
-				if (people.rank(i) >= crowd[people.scene[i]!]!) continue;
+				if (!spare.due(i) || people.rank(i) >= crowd[people.scene[i]!]!) continue;
 				people.whereIs(i, here.time, place);
 				const far = farFrom(here, place.x, place.y + 1, place.z);
+				if (paces[i]!) spare.keep(i, far - VOICES - ASIDE);
 				if (far > VOICES) continue;
 				if (far < Math.max(CASES, STEPS)) walks(i, far, here, say);
 				if (people.list[i]!.kind === 'adult') gather(i, far, here);

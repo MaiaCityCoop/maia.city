@@ -34,22 +34,23 @@ export const fadeAt = (far: number, ear: number) => -34 * Math.max(far / ear - 0
  * heard for as long as both need to come nearer. Told after every look how many metres to spare.
  */
 export class Spare {
-	private readonly left: Float32Array;
+	/** How far all have come so far, and how far they will have when each is to be looked at. */
+	private gone = 0;
+	private readonly until: Float64Array;
 	private readonly last = { x: 0, z: 0, time: Number.NaN };
-	private moved = 0;
 
 	constructor(
 		count: number,
 		/** Metres a second they move at most. */
 		private readonly fast: number
 	) {
-		this.left = new Float32Array(count);
+		this.until = new Float64Array(count);
 	}
 
 	begin({ x, z, time }: Here): void {
 		const { last } = this;
-		this.moved = Math.hypot(x - last.x, z - last.z) + Math.abs(time - last.time) * this.fast;
-		if (Number.isNaN(this.moved)) this.moved = 1e9;
+		const moved = Math.hypot(x - last.x, z - last.z) + Math.abs(time - last.time) * this.fast;
+		this.gone += Number.isNaN(moved) ? 0 : moved;
 		last.x = x;
 		last.z = z;
 		last.time = time;
@@ -57,10 +58,10 @@ export class Spare {
 
 	/** Whether number `i` may be near enough by now. */
 	due(i: number): boolean {
-		return (this.left[i]! -= this.moved) <= 0;
+		return this.gone >= this.until[i]!;
 	}
 
 	keep(i: number, metres: number): void {
-		this.left[i] = Math.max(metres, 0);
+		this.until[i] = this.gone + Math.max(metres, 0);
 	}
 }
