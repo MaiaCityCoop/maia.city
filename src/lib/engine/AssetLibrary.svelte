@@ -1,14 +1,11 @@
 <script lang="ts">
-	// The asset library: one asset alone, part by part, with the settings of its shape and of each
-	// material, and the code behind both. All of it is read here and changed by
-	// agents through the ops.
+	// The asset library: one asset alone, part by part, over the code and
+	// settings it is made from.
 	import type { Manifest } from '../../../api/shared';
-	import AsideMeta from '../shell/AsideMeta.svelte';
-	import AsideNav from '../shell/AsideNav.svelte';
 	import { Orbit } from './clock.svelte';
-	import Code from './Code.svelte';
+	import Chips from './Chips.svelte';
 	import EngineView from './EngineView.svelte';
-	import { type AssetData, dataOf, linked, type ProgramData, settingRows } from './scene';
+	import { type AssetData, dataOf, linked, type ProgramData } from './scene';
 	import type { Stage } from './stage';
 	import Viewport from './Viewport.svelte';
 	import { Viewed } from './viewed.svelte';
@@ -22,9 +19,6 @@
 	const parts = $derived(program ? dataOf<ProgramData>(program).parts : []);
 	/** Which parts stand there: one, or (null) the pieces among them. */
 	let part = $state<string | null>(null);
-	let slot = $state<string | null>(null);
-	const slots = $derived(Object.keys(asset?.materials ?? {}));
-	const material = $derived(slots.includes(slot ?? '') ? slot! : (slots[0] ?? null));
 
 	/** The parts before the first that covers a whole floor are what stands on it. */
 	const PIECES = 6;
@@ -34,12 +28,11 @@
 		orbit.look = [0, height * 0.42, 0];
 		orbit.far = Math.max(width * 1.6, height * 2.8, 0.6);
 	}
-	const words = (name: string) => name.replaceAll('_', ' ');
 </script>
 
 <EngineView kind="asset" heading="Assets" {viewed}>
 	{#snippet picture(manifest, tag)}
-		{#key names}
+		{#key names.join()}
 			<Viewport
 				{manifest}
 				{tag}
@@ -50,40 +43,16 @@
 			/>
 		{/key}
 	{/snippet}
-	{#snippet aside()}
-		<AsideNav
-			heading="Parts"
-			items={[
-				{ key: '', label: 'Together', on: names.length > 1, pick: () => (part = null) },
-				...parts.map((name) => ({
-					key: name,
-					label: words(name),
-					on: part === name,
-					pick: () => (part = name)
-				}))
-			]}
-		/>
-		{#if m && asset && program}
-			<AsideMeta heading="Shape" rows={settingRows(program, asset.params)} />
-			<AsideNav
-				heading="Materials"
-				items={slots.map((name) => ({
-					key: name,
-					label: words(name),
-					on: name === material,
-					pick: () => (slot = name)
-				}))}
-			/>
-			{#if material}
-				{@const own = asset.materials[material]}
-				<AsideMeta
-					heading={`Material: ${words(material)}`}
-					rows={settingRows(linked(m, own.shader), own.params)}
-				/>
-			{/if}
-		{/if}
-	{/snippet}
-	{#if viewed.docs.length}
-		<Code docs={viewed.docs} focus={viewed.doc?.id ?? null} onFocus={(id) => (viewed.focus = id)} />
-	{/if}
+	<Chips
+		label="Parts"
+		items={[
+			{ key: '', label: 'together', on: names.length > 1, pick: () => (part = null) },
+			...parts.map((name) => ({
+				key: name,
+				label: name.replaceAll('_', ' '),
+				on: part === name,
+				pick: () => (part = name)
+			}))
+		]}
+	/>
 </EngineView>

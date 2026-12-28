@@ -2,7 +2,8 @@
 // and written back, one transaction per change. The versions themselves are api/engine's.
 import * as v from '../engine';
 import type { Conflict, DocKind, DocRef } from '../shared';
-import { OpError, type OpContext } from './registry';
+import { agentName } from '../principal';
+import { one, OpError, type OpContext } from './registry';
 import { type Q, tx } from './tx';
 
 export type Doc = {
@@ -12,16 +13,16 @@ export type Doc = {
 	graph: ReturnType<typeof v.open>;
 	refs: DocRef[];
 };
+const DOC = 'SELECT id, kind, title FROM engine_doc WHERE id = $1';
 const REFS = `SELECT name, version, fixed, updated_at FROM engine_ref WHERE doc_id = $1
 	ORDER BY name = 'main' DESC, updated_at DESC, name`;
 
 /** A document with its whole graph; `lock` keeps others from moving its branches meanwhile. */
 export async function docOf(q: Q, id: string, lock = false): Promise<Doc> {
-	const [row] = await q<Pick<Doc, 'id' | 'kind' | 'title'>>(
-		`SELECT id, kind, title FROM engine_doc WHERE id = $1 ${lock ? 'FOR UPDATE' : ''}`,
-		[id]
+	const row = await one(
+		q<Pick<Doc, 'id' | 'kind' | 'title'>>(lock ? `${DOC} FOR UPDATE` : DOC, [id]),
+		`not_found: there is no ${id}`
 	);
-	if (!row) throw new OpError(404, `not_found: there is no ${id}`);
 	const updates = await q<{ bytes: string }>('SELECT bytes FROM engine_update WHERE doc_id = $1', [
 		id
 	]);
@@ -65,7 +66,7 @@ async function keep(ctx: OpContext, q: Q, id: string, made: v.Made) {
 			Buffer.from(made.update).toString('base64'),
 			user.id,
 			user.name,
-			user.agent ? (user.client ?? 'agent') : null
+			user.agent ? (agentName(user) ?? 'agent') : null
 		]
 	);
 }
@@ -102,10 +103,12 @@ function settled({ graph }: Doc, found: Conflict[], m: Merge): v.Edit {
 	return fix;
 }
 function valueAt(data: unknown, path: string) {
-	let here = data as any;
-	for (const name of path.split('.'))
-		here = Array.isArray(here) ? here.find((item) => item?.id === name) : here?.[name];
-	return here as unknown;
+	let here = data;
+	for (const name of path.split('.')) {
+		const item = (i: { id?: unknown } | null) => i?.id === name;
+		here = Array.isArray(here) ? here.find(item) : (here as Record<string, unknown>)?.[name];
+	}
+	return here;
 }
 
 /** Merges `from` into the branch `name`, or answers the conflicts and changes nothing. */

@@ -1,10 +1,11 @@
 <script lang="ts">
-	// What the engine's three apps have in common: the document in view chosen at the left, its
+	// What the engine's three apps have in common: the document in view at the top, its
 	// versions at the right, one or two pictures of it, and an environment with nothing in it yet.
 	import { untrack, type Snippet } from 'svelte';
 	import type { DocKind, Manifest } from '../../../api/shared';
-	import AsideNav from '../shell/AsideNav.svelte';
 	import { useShell } from '../shell/slots.svelte';
+	import Chips from './Chips.svelte';
+	import Code from './Code.svelte';
 	import VersionAside from './VersionAside.svelte';
 	import { docsOf, type Viewed } from './viewed.svelte';
 
@@ -13,7 +14,6 @@
 		heading,
 		viewed,
 		picture,
-		aside,
 		children
 	}: {
 		kind: DocKind;
@@ -21,8 +21,6 @@
 		viewed: Viewed;
 		/** One picture; `tag` says which version it is when there are two. */
 		picture: Snippet<[Manifest, string | undefined]>;
-		/** More of the left aside, under the list. */
-		aside?: Snippet;
 		/** What stands under the picture. */
 		children?: Snippet;
 	} = $props();
@@ -41,10 +39,7 @@
 		return { here: here.includes('@') ? 'the version in view' : here, there: name(against.at) };
 	});
 
-	useShell(() => ({
-		left: mine.length ? left : undefined,
-		right: viewed.manifest ? versions : undefined
-	}));
+	useShell(() => ({ right: viewed.manifest ? versions : undefined }));
 </script>
 
 <section class="engine" aria-label={heading} aria-busy={docs.loading}>
@@ -54,6 +49,17 @@
 	{#if docs.value && !mine.length}
 		<p class="empty">Nothing is here yet. Agents publish it through the MCP server.</p>
 	{:else if viewed.manifest}
+		{#if mine.length > 1}
+			<Chips
+				label={heading}
+				items={mine.map((d) => ({
+					key: d.id,
+					label: d.title,
+					on: d.id === viewed.root,
+					pick: () => viewed.open(d.id)
+				}))}
+			/>
+		{/if}
 		<div class="pictures" class:two={!!viewed.against} class:film={kind === 'timeline'}>
 			{@render picture(viewed.manifest, tags?.here)}
 			{#if viewed.beside}
@@ -61,23 +67,13 @@
 			{/if}
 		</div>
 		{@render children?.()}
+		{#if viewed.doc}
+			<Code doc={viewed.doc} open={kind === 'asset'} />
+		{/if}
 	{:else if !docs.error && !viewed.error}
 		<p class="empty" role="status">Loading…</p>
 	{/if}
 </section>
-
-{#snippet left()}
-	<AsideNav
-		{heading}
-		items={mine.map((d) => ({
-			key: d.id,
-			label: d.title,
-			on: d.id === viewed.root,
-			pick: () => viewed.open(d.id)
-		}))}
-	/>
-	{@render aside?.()}
-{/snippet}
 
 {#snippet versions()}
 	<VersionAside {viewed} />
@@ -86,7 +82,7 @@
 <style>
 	.engine {
 		display: grid;
-		gap: var(--space-4);
+		gap: var(--space-3);
 	}
 	.pictures {
 		display: grid;

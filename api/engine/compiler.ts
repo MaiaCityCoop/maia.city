@@ -54,6 +54,7 @@ export function sourceHash(files: Record<string, string>): string {
 
 /** Whether these bytes are a program the engine may run: no way out of it, and its memory seen. */
 export async function isProgram(bytes: Uint8Array<ArrayBuffer>): Promise<boolean> {
+	// Bytes that are no module are the answer no, not an error.
 	const module = await WebAssembly.compile(bytes).catch(() => null);
 	if (!module || WebAssembly.Module.imports(module).length) return false;
 	return WebAssembly.Module.exports(module).some((e) => e.kind === 'memory' && e.name === 'memory');

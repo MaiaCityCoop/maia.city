@@ -5,7 +5,7 @@
 // Loro does by itself. What Loro does not know is here: which changes a person should look at
 // (conflicts), and that a commit gets its own peer, so that its id also says who made it.
 import { LoroDoc, LoroText, type OpId, type PeerID, VersionVector } from 'loro-crdt/base64';
-import type { Content } from '../shared/engine';
+import type { Content } from '../shared';
 import { write } from './write';
 
 const VERSION = /^(\d{1,10})@(\d{1,20})$/;

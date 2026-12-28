@@ -2,7 +2,6 @@
 	// The timeline viewer: a film played live from the world it was shot in. Two versions of it
 	// run beside each other on one clock.
 	import type { Link, Manifest } from '../../../api/shared';
-	import AsideNav from '../shell/AsideNav.svelte';
 	import { Clock, runs } from './clock.svelte';
 	import EngineView from './EngineView.svelte';
 	import { lengthOf, momentAt, type Shot, startsOf } from './film';
@@ -41,17 +40,6 @@
 			moment={() => moment(manifest)}
 		/>
 	{/snippet}
-	{#snippet aside()}
-		<AsideNav
-			heading="Shots"
-			items={shots.map((s, i) => ({
-				key: s.id,
-				label: `${i + 1}. ${s.title}`,
-				on: i === now.index,
-				pick: () => clock.go(starts[i])
-			}))}
-		/>
-	{/snippet}
 	<Transport {clock} what="the film" />
 	<div class="strip" role="group" aria-label="Shots by length">
 		{#each shots as s, i (s.id)}
@@ -60,11 +48,11 @@
 				class="shot radius-sm text-xs"
 				class:on={i === now.index}
 				style:flex-grow={s.seconds}
+				title={`${s.title}, ${s.seconds} s`}
 				aria-pressed={i === now.index}
 				onclick={() => clock.go(starts[i])}
 			>
-				<strong>{s.title}</strong>
-				<span>{s.seconds} s</span>
+				{i + 1}. {s.title}
 			</button>
 		{/each}
 	</div>
@@ -74,14 +62,15 @@
 	.strip {
 		display: flex;
 		gap: var(--space-1);
-		overflow-x: auto;
 	}
 	.shot {
-		flex-basis: 6rem;
-		display: grid;
-		align-content: space-between;
-		gap: var(--space-1);
-		padding: var(--space-2);
+		flex: 1 1 0;
+		min-width: 2.2rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-align: left;
+		padding: 0.35rem 0.6rem;
 		background: var(--sand);
 	}
 	.shot.on {

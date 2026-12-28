@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import type { Manifest } from '../api/shared';
 import { cameraAt, momentAt, type Shot } from '../src/lib/engine/film';
 import { open } from '../src/lib/engine/program';
-import { boxOf, dataOf, rebased, row, settingRows, type WorldData } from '../src/lib/engine/scene';
+import { boxOf, dataOf, rebased, row, type WorldData } from '../src/lib/engine/scene';
 import { useLocal } from './helpers/local';
 
 const { run } = useLocal('engine-viewer');
@@ -30,10 +30,7 @@ test('the starter set is published by the ops, and a film brings all it is made 
 		expect.arrayContaining(['playground', 'chess-pieces', 'chess-set', 'chess-game', 'wood'])
 	);
 	const world = dataOf<WorldData>(film.docs['playground@main']);
-	const [game] = world.steps;
-	const rows = settingRows(film.docs['chess-game@main'], game.params);
-	expect(rows.length).toBeGreaterThan(2);
-	for (const r of rows) expect(r.label).not.toBe('');
+	expect(world.steps.map((step) => step.program.doc)).toEqual(['chess-game']);
 });
 
 test('a program that asks for anything from outside is refused', async () => {

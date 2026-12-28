@@ -4,13 +4,14 @@
 	import { op, query } from '../data.svelte';
 	import AsideSection from '../shell/AsideSection.svelte';
 
-	let { id, from, to }: { id: string; from: string; to: string } = $props();
+	let { id, from, to, names }: { id: string; from: string; to: string; names: [string, string] } =
+		$props();
 	const diff = query(() => op<Changes>('engine.diff', { id, from, to }));
-	const said = (v: Json | undefined) => (v === undefined ? 'nothing' : JSON.stringify(v));
+	const said = (v: Json | undefined) => (v === undefined ? 'not set' : JSON.stringify(v));
 	const none = $derived(diff.value && !diff.value.data.length && !diff.value.files.length);
 </script>
 
-<AsideSection heading="What changed" kind="aside-changes">
+<AsideSection heading={`From ${names[0]} to ${names[1]}`} kind="aside-changes">
 	{#if diff.error}
 		<p class="error text-sm" role="alert">{diff.error}</p>
 	{:else if !diff.value}

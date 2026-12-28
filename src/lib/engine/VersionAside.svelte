@@ -6,9 +6,10 @@
 	import { type DocRef, MAIN, type Version } from '../../../api/shared';
 	import { op, query } from '../data.svelte';
 	import { ago } from '../format';
-	import AsideNav from '../shell/AsideNav.svelte';
 	import AsideSection from '../shell/AsideSection.svelte';
+	import Chips from './Chips.svelte';
 	import Changes from './Changes.svelte';
+	import VersionRow from './VersionRow.svelte';
 	import type { Viewed } from './viewed.svelte';
 
 	let { viewed }: { viewed: Viewed } = $props();
@@ -52,98 +53,60 @@
 
 {#if doc && id}
 	{#if viewed.docs.length > 1}
-		<AsideNav
-			heading="Versions of"
-			items={viewed.docs.map((d) => ({
-				key: d.id,
-				label: d.title,
-				on: d.id === id,
-				pick: () => (viewed.focus = d.id)
-			}))}
-		/>
+		<AsideSection heading="Versions of" kind="aside-docs">
+			<Chips
+				label="Versions of"
+				items={viewed.docs.map((d) => ({
+					key: d.id,
+					label: d.title,
+					on: d.id === id,
+					pick: () => (viewed.focus = d.id)
+				}))}
+			/>
+		</AsideSection>
 	{/if}
-	<AsideNav
-		heading="Branches"
-		items={refs.map((r) => ({
-			key: r.name,
-			label: r.fixed ? `${r.name} (fixed)` : r.name,
-			on: r.name === branch,
-			pick: () => pick(r.name)
-		}))}
-	/>
-	{#if read.error ?? steps.error}
-		<p class="error text-sm" role="alert">{read.error ?? steps.error}</p>
-	{/if}
+	<AsideSection heading="Branches" kind="aside-branches">
+		<ul class="list">
+			{#each refs as r (r.name)}
+				<VersionRow
+					label={r.name}
+					note={r.fixed ? 'fixed' : ''}
+					on={r.name === branch}
+					compared={beside === r.name}
+					pick={() => pick(r.name)}
+					compare={r.version === now ? undefined : () => compare(r.name)}
+				/>
+			{/each}
+		</ul>
+		{#if read.error ?? steps.error}
+			<p class="error text-sm" role="alert">{read.error ?? steps.error}</p>
+		{/if}
+	</AsideSection>
 	<AsideSection heading={`History of ${branch}`} kind="aside-history">
 		{#if steps.loading && !versions.length}
 			<p class="empty text-sm flush" role="status">Loading…</p>
 		{/if}
 		<ol class="list">
 			{#each versions as v (v.version)}
-				<li class="radius-sm" class:on={v.version === now}>
-					<button
-						type="button"
-						class="ghost what"
-						aria-current={v.version === now ? 'true' : undefined}
-						onclick={() => pick(v.version)}
-					>
-						<span class="text-sm">{v.message}</span>
-						<span class="hint text-xs">
-							{v.agent ? `${v.agent} for ${v.author}` : v.author} · {ago(v.at)}
-						</span>
-					</button>
-					{#if v.version !== now}
-						<button
-							type="button"
-							class="ghost with text-xs"
-							aria-pressed={beside === v.version}
-							aria-label={`Compare with ${v.message}`}
-							onclick={() => compare(v.version)}
-						>
-							{beside === v.version ? 'Close' : 'Compare'}
-						</button>
-					{/if}
-				</li>
+				<VersionRow
+					label={v.message}
+					note={`${v.agent ?? v.author} ${ago(v.at)}`}
+					on={v.version === now}
+					compared={beside === v.version}
+					pick={() => pick(v.version)}
+					compare={v.version === now ? undefined : () => compare(v.version)}
+				/>
 			{/each}
 		</ol>
 	</AsideSection>
-
-	{#if refs.length > 1}
-		<AsideNav
-			heading="Compare with a branch"
-			items={refs
-				.filter((r) => r.version !== now)
-				.map((r) => ({
-					key: r.name,
-					label: r.name,
-					on: beside === r.name,
-					pick: () => compare(r.name)
-				}))}
+	{#if beside && now}
+		{@const older = versions.find((v) => v.version === beside)}
+		{@const here = versions.find((v) => v.version === now)}
+		<Changes
+			{id}
+			from={beside}
+			to={now}
+			names={[older?.message ?? beside, at === branch ? branch : (here?.message ?? 'here')]}
 		/>
 	{/if}
-	{#if beside && now}
-		<Changes {id} from={beside} to={now} />
-	{/if}
 {/if}
-
-<style>
-	li {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-	}
-	li.on {
-		background: var(--paper);
-	}
-	.what {
-		flex: 1;
-		min-width: 0;
-		display: grid;
-		padding: 0.4rem 0.7rem;
-		overflow-wrap: anywhere;
-	}
-	.with {
-		padding: 0.4rem;
-		color: var(--ink-2);
-	}
-</style>

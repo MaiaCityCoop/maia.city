@@ -2,7 +2,7 @@
 // path, files by their lines. The lines come from Loro's own text diff. And from it the one thing
 // Loro does not say when it merges: where both sides changed the same place.
 import { type Delta, type LoroDoc, LoroText } from 'loro-crdt/base64';
-import type { Changes, Conflict, DataChange, FileChange, Hunk, Json } from '../shared/engine';
+import type { Changes, Conflict, DataChange, FileChange, Hunk, Json } from '../shared';
 import { content } from './versions';
 
 const text = (v: unknown) => (v === undefined ? 'nothing' : JSON.stringify(v));
@@ -106,20 +106,21 @@ const touch = (a: Hunk, b: Hunk) =>
 const inside = (a: string, b: string) => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
 const shown = (h: Hunk) => (h.in.length ? h.in.join('\n').slice(0, 300) : 'nothing');
 
+/** Every one of `a` beside every one of `b`. */
+const pairs = <A, B>(a: A[], b: B[]) => a.flatMap((x) => b.map((y): [A, B] => [x, y]));
+
 /** The places that both sides changed since `base`, and not to the same. */
 export function conflicts(into: Changes, from: Changes): Conflict[] {
-	const found: Conflict[] = [];
-	for (const a of into.data)
-		for (const b of from.data)
-			if (inside(a.path, b.path) && !(a.path === b.path && text(a.to) === text(b.to)))
-				found.push({ path: a.path, into: text(a.to), from: text(b.to) });
-	for (const a of into.files) {
-		const b = from.files.find((f) => f.path === a.path);
-		if (!b) continue;
-		for (const x of a.hunks)
-			for (const y of b.hunks)
-				if (touch(x, y) && text(x) !== text(y))
-					found.push({ path: `${a.path}:${x.line}`, into: shown(x), from: shown(y) });
-	}
-	return found;
+	const data = pairs(into.data, from.data)
+		.filter(([a, b]) => inside(a.path, b.path))
+		.filter(([a, b]) => a.path !== b.path || text(a.to) !== text(b.to))
+		.map(([a, b]) => ({ path: a.path, into: text(a.to), from: text(b.to) }));
+	const files = pairs(into.files, from.files)
+		.filter(([a, b]) => a.path === b.path)
+		.flatMap(([a, b]) =>
+			pairs(a.hunks, b.hunks)
+				.filter(([x, y]) => touch(x, y) && text(x) !== text(y))
+				.map(([x, y]) => ({ path: `${a.path}:${x.line}`, into: shown(x), from: shown(y) }))
+		);
+	return [...data, ...files];
 }

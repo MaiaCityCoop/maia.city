@@ -3,7 +3,7 @@
 	// version changes. What cannot be shown (a program that does not compile, no WebGPU) is said on
 	// it, and the last good picture stays.
 	import type { Manifest } from '../../../api/shared';
-	import { errorText } from '../data.svelte';
+	import { action } from '../data.svelte';
 	import type { Orbit } from './clock.svelte';
 	import type { Camera } from './film';
 	import { Stage } from './stage';
@@ -30,22 +30,26 @@
 	let canvas = $state<HTMLCanvasElement>();
 	let stage = $state.raw<Stage | null>(null);
 	let said = $state('Starting…');
-	let error = $state<string | null>(null);
 	/** Counts what was put on the stage, so that a picture at rest is drawn again after it. */
 	let shown = $state(0);
+
+	const opening = action((on: HTMLCanvasElement) => Stage.open(on, (line) => (said = line)));
+	const showing = action(async (on: Stage, m: Manifest) => {
+		await prepare(on, m);
+		shown++;
+	});
+	const drawing = action((on: Stage, second: number, camera: Camera) => on.draw(second, camera));
+	const error = $derived(opening.error ?? showing.error ?? drawing.error);
 
 	$effect(() => {
 		if (!canvas) return;
 		let gone = false;
-		let mine: Stage | null = null;
-		Stage.open(canvas, (line) => (said = line)).then(
-			(s) => {
-				if (gone) return s.close();
-				mine = s;
-				stage = s;
-			},
-			(e) => (error = errorText(e))
-		);
+		let mine: Stage | undefined;
+		void opening.run(canvas).then((s) => {
+			if (gone) return s?.close();
+			mine = s;
+			stage = s ?? null;
+		});
 		return () => {
 			gone = true;
 			stage = null;
@@ -62,15 +66,8 @@
 		let old = false;
 		last = last.then(async () => {
 			if (old) return;
-			try {
-				await prepare(on, manifest);
-				error = null;
-				shown++;
-			} catch (e) {
-				if (!old) error = errorText(e);
-			} finally {
-				said = '';
-			}
+			await showing.run(on, manifest);
+			said = '';
 		});
 		return () => {
 			old = true;
@@ -85,18 +82,11 @@
 			const { second, camera } = moment();
 			const box = canvas?.getBoundingClientRect();
 			const now = JSON.stringify([shown, second, camera, box?.width, box?.height]);
-			if (now !== drawn) {
-				on.draw(second, camera).then(
-					(did) => {
-						if (did) drawn = now;
-					},
-					(e) => {
-						// Said once: the same moment would only fail again.
-						drawn = now;
-						error = errorText(e);
-					}
-				);
-			}
+			if (now !== drawn && !drawing.busy)
+				void drawing.run(on, second, camera).then((did) => {
+					// What failed is not tried again: the same moment would only fail again.
+					if (did !== false) drawn = now;
+				});
 			frame = requestAnimationFrame(next);
 		});
 		return () => cancelAnimationFrame(frame);

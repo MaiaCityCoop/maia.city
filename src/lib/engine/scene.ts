@@ -35,7 +35,7 @@ export type WorldData = {
 	steps: StepData[];
 };
 
-export const dataOf = <T>(doc: Loaded) => doc.data as unknown as T;
+export const dataOf = <T>(doc: Loaded) => doc.data as T;
 export function linked(m: Manifest, link: Link): Loaded {
 	const doc = m.docs[linkKey(link)];
 	if (!doc) throw new Error(`${link.doc} at ${link.at} is not in this version`);
@@ -49,14 +49,6 @@ export const settings = (program: Loaded, own: Record<string, number>) =>
 			.sort(([a], [b]) => (a < b ? -1 : 1))
 			.map(([name, dial]) => [name, own[name] ?? dial.value])
 	);
-
-/** The same settings to read, by the words their program gives them. */
-export const settingRows = (program: Loaded, own: Record<string, number>) =>
-	Object.entries(dataOf<ProgramData>(program).params ?? {}).map(([name, d]) => {
-		const value = own[name] ?? d.value;
-		const isSwitch = d.min === 0 && d.max === 1 && d.step === 1;
-		return { label: d.label, value: isSwitch ? (value > 0.5 ? 'on' : 'off') : value };
-	});
 
 /** Under an asset that is looked at alone, which brings no floor of its own. */
 export const PLAIN_FLOOR = `fn surface(p: SurfaceIn, k: Params) -> SurfaceOut {

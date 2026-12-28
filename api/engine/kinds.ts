@@ -1,7 +1,7 @@
 // What each kind of document must say, checked before a branch moves to it. The engine reads only
 // this; whatever else a document's data holds is kept and shown, not obeyed.
 import * as z from 'zod';
-import type { Content, DocKind, Link } from '../shared/engine';
+import type { Content, DocKind, Link } from '../shared';
 import { OpError } from '../ops/registry';
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,40}$/, 'a name: a-z, 0-9 and _');
@@ -77,8 +77,6 @@ const KINDS = {
 		)
 	})
 } as const satisfies Record<DocKind, z.ZodType>;
-
-export type KindData<K extends DocKind> = z.output<(typeof KINDS)[K]>;
 
 /** Throws what is wrong with a document of this kind, naming the place. */
 export function checkKind(kind: DocKind, { data, files }: Content) {

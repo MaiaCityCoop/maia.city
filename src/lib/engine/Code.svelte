@@ -1,16 +1,14 @@
 <script lang="ts">
-	// The source behind what is in view, file by file; the aside's versions are those of the document
-	// whose code is open here.
+	// The source and settings behind what is in view, to read. The document is the one the version
+	// aside is about; agents write it through the ops.
 	import type { Loaded } from '../../../api/shared';
-	import Button from '../brand/Button.svelte';
+	import Chips from './Chips.svelte';
 
-	let {
-		docs,
-		focus,
-		onFocus
-	}: { docs: Loaded[]; focus: string | null; onFocus: (id: string) => void } = $props();
-	const doc = $derived(docs.find((d) => d.id === focus) ?? docs[0]);
-	const files = $derived({ ...doc.files, settings: JSON.stringify(doc.data, null, 2) });
+	let { doc, open = false }: { doc: Loaded; open?: boolean } = $props();
+	const files = $derived<Record<string, string>>({
+		...doc.files,
+		settings: JSON.stringify(doc.data, null, 2)
+	});
 	let chosen = $state('');
 	const path = $derived(chosen in files ? chosen : Object.keys(files)[0]);
 	const built = $derived.by(() => {
@@ -20,48 +18,38 @@
 	});
 </script>
 
-<section class="panel" aria-label="Code">
-	<div class="tabs" role="group" aria-label="Document">
-		{#each docs as d (d.id)}
-			<Button small aria-pressed={d.id === doc.id} onclick={() => onFocus(d.id)}>{d.title}</Button>
-		{/each}
-	</div>
-	<div class="tabs" role="group" aria-label="File">
-		{#each Object.keys(files) as p (p)}
-			<button
-				type="button"
-				class="ghost text-sm file"
-				class:on={p === path}
-				aria-pressed={p === path}
-				onclick={() => (chosen = p)}
-			>
-				{p}
-			</button>
-		{/each}
+<details class="panel" {open}>
+	<summary class="text-sm">
+		Code and settings: {doc.title}
 		{#if built}
-			<span class="chip">{built}</span>
+			<span class="hint text-xs">{built}</span>
 		{/if}
-	</div>
-	<pre class="text-xs"><code>{files[path as keyof typeof files]}</code></pre>
-</section>
+	</summary>
+	<Chips
+		label="File"
+		items={Object.keys(files).map((p) => ({
+			key: p,
+			label: p,
+			on: p === path,
+			pick: () => (chosen = p)
+		}))}
+	/>
+	<pre class="text-xs"><code>{files[path]}</code></pre>
+</details>
 
 <style>
-	section {
-		padding: var(--space-4);
-		display: grid;
-		gap: var(--space-2);
+	details {
+		padding: var(--space-3) var(--space-4);
 	}
-	.tabs {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
+	summary {
+		cursor: pointer;
+		font-weight: 600;
 	}
-	.file {
-		padding: 0.3rem 0.7rem;
-		font-family: var(--mono);
+	details[open] summary {
+		margin-bottom: var(--space-2);
 	}
 	pre {
-		margin: 0;
+		margin: var(--space-2) 0 0;
 		max-height: 60dvh;
 		overflow: auto;
 		font-family: var(--mono);
