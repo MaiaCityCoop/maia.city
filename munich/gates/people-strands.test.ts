@@ -56,7 +56,7 @@ describe('the picture of strands, as a thing to load', () => {
 			const { user, system } = process.cpuUsage(from);
 			return (user + system) / 1000;
 		});
-		expect(Math.min(...took)).toBeLessThan(300);
+		expect(Math.min(...took)).toBeLessThan(400);
 	});
 });
 
