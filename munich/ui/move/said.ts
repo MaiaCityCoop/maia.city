@@ -41,6 +41,11 @@ function boards(told: Told): string {
 }
 
 const SAYS: Record<string, (told: Told) => string> = {
+	// Before a ride of the fair: engine/guest/queue.ts.
+	ride: ({ line }) => `Ride the ${line}`,
+	closed: ({ line }) => `The rides run from ${line}`,
+	queue: ({ stop }) =>
+		stop ? `Next free seat in ${stop} · Leave the queue` : 'Going to your seat · Stop here',
 	fly: () => 'Let the drone go',
 	land: () => 'Come down here',
 	board: boards,
@@ -84,6 +89,7 @@ export function words(told: Told): string {
 /** Whether the key does something now, or the line only tells what is going on. */
 export const idle = ({ does, kind }: Told): boolean =>
 	does === 'asked' ||
+	does === 'closed' ||
 	does === 'served' ||
 	does === 'brake' ||
 	(does === 'wait' && kind === 'surfboard');
@@ -91,7 +97,7 @@ export const idle = ({ does, kind }: Told): boolean =>
 /** What a tap on the picture reaches for, too. The way out has only its button, so that nobody is
  * thrown off a tram by a finger that wanted to look around. */
 const TAPS = new Set([
-	...['board', 'sit', 'drive', 'cycle', 'jump', 'swim'],
+	...['ride', 'board', 'sit', 'drive', 'cycle', 'jump', 'swim'],
 	...['order', 'again', 'clink', 'drink', 'play', 'up', 'down']
 ]);
 export const taps = ({ does }: Told): boolean => TAPS.has(does);

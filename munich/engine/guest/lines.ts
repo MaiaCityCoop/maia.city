@@ -6,7 +6,7 @@ import { bus } from './kinds/bus';
 import { sbahn } from './kinds/sbahn';
 import { tram } from './kinds/tram';
 import { ubahn } from './kinds/ubahn';
-import type { Offer, Offers, Place, Room } from './offer';
+import type { Entrance, Offer, Offers, Place, Room } from './offer';
 
 /** What a kind adds to the plain cabin. */
 export type Inside = {
@@ -60,6 +60,11 @@ export class Lines implements Offers {
 		const n = rides.near(time, x, y, z, r, found);
 		for (let i = 0; i < n; i++) out[i] = this.offer(found[i]!);
 		return n;
+	}
+
+	/** A ride with an entrance of its own tells it itself. */
+	enters(x: number, y: number, z: number): Entrance | null {
+		return (this.rides as Partial<Offers>).enters?.(x, y, z) ?? null;
 	}
 
 	/** The same, for a driver who can be asked to stop. */

@@ -80,6 +80,22 @@ export type Offer = {
 export type Offers = {
 	to(time: number, hour: number): void;
 	near(time: number, x: number, y: number, z: number, r: number, out: Offer[]): number;
+	/** The entrance one stands before, of something that goes by a clock of its own. */
+	enters?(x: number, y: number, z: number): Entrance | null;
+};
+
+/** Where one asks for a ride before its doors are open: engine/guest/queue.ts. */
+export type Entrance = {
+	readonly offer: Offer;
+	/** The way on foot from the street to where a seat stops, in the city's metres. */
+	readonly way: readonly { x: number; y: number; z: number }[];
+	/** Metres from the end of the way within which a door can be entered. */
+	readonly reach: number;
+	/** Whether it runs at all, and in words when it does. */
+	runs(): boolean;
+	readonly hours: string;
+	/** Tells the offer another second, to look ahead. */
+	to(time: number): void;
 };
 
 /** The way out of a door, radians to the left of ahead. */
