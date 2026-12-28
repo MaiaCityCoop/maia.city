@@ -4,26 +4,23 @@
 import {
 	BufferAttribute,
 	DynamicDrawUsage,
-	Frustum,
-	Group,
+	type Group,
 	InstancedBufferAttribute,
 	InstancedBufferGeometry,
-	InstancedInterleavedBuffer,
-	InterleavedBufferAttribute,
-	Matrix4,
+	type Material,
 	Mesh,
 	PlaneGeometry,
 	Sphere,
 	Vector3,
-	Vector4,
-	type Material
+	type Vector4
 } from 'three';
 import type { Season } from '../../film/types';
-import type { Frame, Quality } from '../part';
+import type { Frame } from '../part';
 import { Cells } from './cells';
 import { farDepth, farMaterial } from './far';
+import { Living, type Wood, WORDS } from './living';
 import type { Model } from './model';
-import { plants, type Reach, treeDepth, treeMaterial } from './shade';
+import { plants, type Reach } from './shade';
 import { chance } from './species';
 
 /** One tree as the drawing needs it. */
@@ -37,54 +34,15 @@ export type Standing = {
 	wide: number;
 };
 
-/** Trees drawn as full models and as far models, at most, by the quality of the picture. */
-const MOST: Record<Quality, { near: number; far: number }> = {
-	low: { near: 8, far: 60 },
-	medium: { near: 16, far: 110 },
-	high: { near: 26, far: 170 }
-};
-/** Metres the two may reach where trees are few. */
-const NEAR = 46;
-const FAR = 150;
-const WORDS = 12;
 /** Metres along one side of a square of the grid. */
 const CELL = 40;
-/** Room for trees of one model at one level. */
-const ROOM = 200;
-
-type Level = { mesh: Mesh; buffer: InstancedInterleavedBuffer; seen: number; all: number };
-
-function levelOf(
-	model: Model,
-	shared: BufferAttribute[],
-	near: boolean,
-	material: Material
-): Level {
-	const geometry = new InstancedBufferGeometry();
-	const names = ['position', 'hub', 'normal', 'leaf', 'tint', 'sway'];
-	names.forEach((name, i) => geometry.setAttribute(name, shared[i]!));
-	geometry.setIndex(shared[names.length]!);
-	const buffer = new InstancedInterleavedBuffer(new Float32Array(ROOM * WORDS), WORDS);
-	buffer.setUsage(DynamicDrawUsage);
-	geometry.setAttribute('iPlace', new InterleavedBufferAttribute(buffer, 4, 0));
-	geometry.setAttribute('iShape', new InterleavedBufferAttribute(buffer, 4, 4));
-	geometry.setAttribute('iHue', new InterleavedBufferAttribute(buffer, 3, 8));
-	geometry.setAttribute('iTall', new InterleavedBufferAttribute(buffer, 1, 11));
-	const range = near ? model.near : model.far;
-	geometry.setDrawRange(range.start, range.count);
-	geometry.instanceCount = 0;
-	const mesh = new Mesh(geometry, material);
-	mesh.name = near ? 'near' : 'far';
-	mesh.frustumCulled = false;
-	mesh.matrixAutoUpdate = false;
-	mesh.receiveShadow = true;
-	mesh.castShadow = near;
-	return { mesh, buffer, seen: 0, all: 0 };
-}
 
 /** The attributes both levels of a model share. Every season dresses leaves and tints again, so those
  * two say that they change: what stands still lets go of its numbers (render/once.ts). */
-export function attributesOf({ arrays: a, index }: Model): BufferAttribute[] {
+export function attributesOf({
+	arrays: a,
+	index
+}: Pick<Model, 'arrays' | 'index'>): BufferAttribute[] {
 	return [
 		new BufferAttribute(a.position, 3),
 		new BufferAttribute(a.hub, 3),
@@ -96,26 +54,43 @@ export function attributesOf({ arrays: a, index }: Model): BufferAttribute[] {
 	];
 }
 
-export class Stand {
-	readonly group = new Group();
-	/** How far its living trees go. Another stand with fewer trees around the viewer goes farther. */
-	readonly reach = new Vector4(20, 45, 110, 130);
-	private own: Reach = { uOwn: { value: this.reach } };
-	private near: Level[];
-	private far: Level[];
-	private material = treeMaterial(this.own);
-	private depth = treeDepth(this.own);
+/** How far apart the greens of two neighbours are in a season. */
+export const hueWide = (season: Season): number => (season === 'autumn' ? 0.2 : 0.07);
+
+/** Every tree has its own shade of green, and in autumn its own progress: its WORDS. */
+export function wordsOf(
+	t: Omit<Standing, 'model'>,
+	m: Pick<Model, 'half' | 'radius'>,
+	wide: number,
+	to: Float32Array,
+	at: number
+): void {
+	const [a, b, c] = [chance(t.x, 1), chance(t.z, 2), chance(t.x, t.z)];
+	const bright = 0.93 + c * 0.14;
+	to[at] = t.x;
+	to[at + 1] = t.y;
+	to[at + 2] = t.z;
+	to[at + 3] = t.turn;
+	to[at + 4] = t.wide / 2 / m.radius;
+	to[at + 5] = t.tall / 2 / m.half;
+	to[at + 6] = a;
+	to[at + 7] = t.wide / 2;
+	to[at + 8] = bright * (1 + (a - 0.5) * wide * 2);
+	to[at + 9] = bright * (1 + (b - 0.5) * wide);
+	to[at + 10] = bright * (1 - a * wide);
+	to[at + 11] = t.tall;
+}
+
+export class Stand implements Wood {
+	readonly group: Group;
+	readonly reach: Vector4;
 	readonly cells: Cells;
+	private readonly living: Living;
+	private readonly cards: Mesh[];
 	/** The cards' own copies of the hues, with the trees they belong to. */
 	private hues: { list: number[]; hue: InstancedBufferAttribute }[] = [];
-	/** x, y, z, turn, sx, sy, luck, radius, hue, tall: what an instance needs, ready to copy. */
+	/** The WORDS of all trees, ready to copy. */
 	private words: Float32Array;
-	private hits = new Uint32Array(12_000);
-	private range = new Float32Array(12_000);
-	private counts = new Float32Array(FAR + 2);
-	private frustum = new Frustum();
-	private view = new Matrix4();
-	private ball = new Sphere(new Vector3(), 1);
 
 	constructor(
 		private trees: Standing[],
@@ -123,51 +98,28 @@ export class Stand {
 		attributes: BufferAttribute[][],
 		cards = true
 	) {
-		this.group.name = 'stand';
-		this.near = models.map((m, i) => levelOf(m, attributes[i]!, true, this.material));
-		this.far = models.map((m, i) => levelOf(m, attributes[i]!, false, this.material));
-		this.near.forEach((level, i) => this.shade(level, models[i]!));
-		this.group.add(...this.near.map((l) => l.mesh), ...this.far.map((l) => l.mesh));
+		this.living = new Living(this, models, attributes);
+		({ group: this.group, reach: this.reach } = this.living);
 		this.words = new Float32Array(trees.length * WORDS);
 		this.cells = new Cells(trees, CELL);
 		this.season('summer');
-		if (cards) this.group.add(...quarters(trees, this.words, this.hues, this.own));
+		this.cards = cards ? quarters(trees, this.words, this.hues, this.living.own) : [];
+		for (const mesh of this.cards) this.group.add(mesh);
 	}
 
-	/** In the shadow pass a near tree is its far model, and trees behind the viewer count too. */
-	private shade(level: Level, model: Model): void {
-		const { mesh } = level;
-		const geometry = mesh.geometry as InstancedBufferGeometry;
-		mesh.customDepthMaterial = this.depth;
-		mesh.onBeforeShadow = () => {
-			geometry.setDrawRange(model.far.start, model.far.count);
-			geometry.instanceCount = level.all;
-		};
-		mesh.onAfterShadow = () => {
-			geometry.setDrawRange(model.near.start, model.near.count);
-			geometry.instanceCount = level.seen;
-		};
+	around = (x: number, z: number, reach: number, out: Uint32Array): number =>
+		this.cells.around(x, z, reach, out);
+	model = (i: number): number => this.trees[i]!.model;
+	foot(i: number, to: Vector3): void {
+		to.fromArray(this.words, i * WORDS);
+	}
+	write(i: number, to: Float32Array, at: number): void {
+		for (let w = 0; w < WORDS; w++) to[at + w] = this.words[i * WORDS + w]!;
 	}
 
-	/** Every tree has its own shade of green, and in autumn its own progress. */
 	season(season: Season): void {
-		const wide = season === 'autumn' ? 0.2 : 0.07;
-		this.trees.forEach((t, i) => {
-			const m = this.models[t.model]!;
-			const [a, b, c] = [chance(t.x, 1), chance(t.z, 2), chance(t.x, t.z)];
-			const bright = 0.93 + c * 0.14;
-			const scale = t.wide / 2 / m.radius;
-			this.words.set([t.x, t.y, t.z, t.turn, scale, t.tall / 2 / m.half, a, t.wide / 2], i * WORDS);
-			this.words.set(
-				[
-					bright * (1 + (a - 0.5) * wide * 2),
-					bright * (1 + (b - 0.5) * wide),
-					bright * (1 - a * wide),
-					t.tall
-				],
-				i * WORDS + 8
-			);
-		});
+		const wide = hueWide(season);
+		this.trees.forEach((t, i) => wordsOf(t, this.models[t.model]!, wide, this.words, i * WORDS));
 		for (const { list, hue } of this.hues) {
 			list.forEach((i, k) => hue.set(this.words.subarray(i * WORDS + 8, i * WORDS + 11), k * 3));
 			hue.needsUpdate = true;
@@ -175,82 +127,21 @@ export class Stand {
 	}
 
 	update(frame: Frame): void {
-		const { camera } = frame;
-		const eye = camera.position;
-		plants.uEye.value.copy(eye);
-		camera.updateMatrixWorld();
-		this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-		this.frustum.setFromProjectionMatrix(this.view);
-		// A long lens brings trees closer: they are judged by the size they have in the picture.
-		const lens = Math.max(Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6), 0.25);
-		const n = this.cells.around(eye.x, eye.z, FAR / lens, this.hits);
-		this.counts.fill(0);
-		for (let k = 0; k < n; k++) {
-			const at = this.hits[k]! * WORDS;
-			const d =
-				Math.hypot(
-					this.words[at]! - eye.x,
-					this.words[at + 1]! - eye.y,
-					this.words[at + 2]! - eye.z
-				) * lens;
-			this.range[k] = d;
-			if (d >= FAR) continue;
-			// Shared between two metres, so the reach below changes smoothly as the viewer walks.
-			const m = Math.floor(d);
-			this.counts[m]! += 1 - (d - m);
-			this.counts[m + 1]! += d - m;
-		}
-		const most = MOST[frame.quality];
-		const near = Math.min(this.radiusFor(most.near), NEAR);
-		const far = Math.max(this.radiusFor(most.far), near * 1.35);
-		this.reach.set(near * 0.45, near, far * 0.9, far).divideScalar(lens);
-		for (const level of this.near) level.all = level.seen = 0;
-		for (const level of this.far) level.all = level.seen = 0;
-		for (let k = 0; k < n; k++) if (this.range[k]! < far) this.place(k, near, true);
-		for (let k = 0; k < n; k++) if (this.range[k]! < near) this.place(k, near, false);
-		for (const level of this.near) send(level);
-		for (const level of this.far) send(level);
-	}
-
-	/** The distance within which so many trees stand. */
-	private radiusFor(most: number): number {
-		let sum = 0;
-		for (let m = 0; m < FAR; m++) {
-			const next = sum + this.counts[m]!;
-			if (next > most) return m + (most - sum) / this.counts[m]!;
-			sum = next;
-		}
-		return FAR;
-	}
-
-	private place(k: number, near: number, inView: boolean): void {
-		const i = this.hits[k]!;
-		const tree = this.trees[i]!;
-		this.ball.center.set(tree.x, tree.y + tree.tall / 2, tree.z);
-		this.ball.radius = Math.max(tree.tall, tree.wide) * 0.6;
-		if (this.frustum.intersectsSphere(this.ball) !== inView) return;
-		const level = (this.range[k]! < near ? this.near : this.far)[tree.model]!;
-		if (level.all >= ROOM) return;
-		const to = level.buffer.array as Float32Array;
-		for (let w = 0; w < WORDS; w++) to[level.all * WORDS + w] = this.words[i * WORDS + w]!;
-		level.all++;
-		if (inView) level.seen = level.all;
+		this.living.update(frame);
 	}
 
 	dispose(): void {
-		for (const { mesh } of [...this.near, ...this.far]) mesh.geometry.dispose();
-		this.material.dispose();
-		this.depth.dispose();
+		this.living.dispose();
+		letGo(this.cards);
 	}
 }
 
-function send({ mesh, buffer, seen, all }: Level): void {
-	(mesh.geometry as InstancedBufferGeometry).instanceCount = seen;
-	mesh.visible = all > 0;
-	if (!all) return;
-	buffer.clearUpdateRanges();
-	buffer.addUpdateRange(0, all * WORDS);
-	buffer.needsUpdate = true;
+/** Off the card with all cards of a stand: each has its own lists, and all share their materials. */
+export function letGo(cards: readonly Mesh[]): void {
+	for (const { geometry } of cards) geometry.dispose();
+	const [one] = cards;
+	(one?.material as Material | undefined)?.dispose();
+	one?.customDepthMaterial?.dispose();
 }
 
 const QUARTER = 1408;
@@ -301,9 +192,12 @@ function quarters(
 		mesh.matrixAutoUpdate = false;
 		mesh.castShadow = mesh.receiveShadow = true;
 		mesh.customDepthMaterial = depth;
-		mesh.onBeforeShadow = (_renderer, _object, _camera, lamp) => {
-			plants.uLamp.value.setFromMatrixColumn(lamp.matrixWorld, 2).normalize();
-		};
+		mesh.onBeforeShadow = towardLamp;
 		return mesh;
 	});
 }
+
+/** A card in the shadow map turns to the light that throws it. */
+export const towardLamp: Mesh['onBeforeShadow'] = (_renderer, _object, _camera, lamp) => {
+	plants.uLamp.value.setFromMatrixColumn(lamp.matrixWorld, 2).normalize();
+};

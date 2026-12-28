@@ -32,8 +32,9 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 
 | What                          | Card, MB | Arrays, MB | Weighed at most (m) |
 | ----------------------------- | -------- | ---------- | ------------------- |
-| All that streams (`POT`)      | 36       | 16         |                     |
+| All that streams (`POT`)      | 38       | 16         |                     |
 | Near houses with their relief | 28       | 0          | 27.9                |
+| Hedges, beds, twigs, flowers  | 2        | 0          | 1.6 (c)             |
 | Beer garden and temple hill   | 13       | 12         | 11.7 and 10.1       |
 | Friedensengel and Muffatwerk  | 2        | 3          | 1.8 and 1.6         |
 | Park furniture by the Isar    | 2        | 4          | 1.8 and 2.8         |
@@ -45,13 +46,32 @@ because they never go. So does everything in `BOUND`, which is still built once 
 A tile's weight comes from the bake. A place cannot know its own, so it says the most it will ever be, and
 `gates/stream-sites.test.ts` weighs it. **The lid believes these numbers.** A wrong one is a closed page.
 
-A whole phone city, opened west of the English Garden, then four times on foot to the beer garden and back (m): 217 MB on
-the card in the garden and 202 at home every time, 164 and 159 MB of arrays, 95 shaders and 78. At most 25 MB were under
-the lid.
+## Trees and street furniture
+
+They hardly come and go at all: written down in a few bytes each, all of them fit, and what is known everywhere is never
+missing anywhere. `growing.ts` joins both to the city.
+
+| What                                 | How many | File, kB | Card, MB  | Page, MB | How                                 |
+| ------------------------------------ | -------- | -------- | --------- | -------- | ----------------------------------- |
+| Trees and shrubs (`green/`)          | 71,600   | 506      | 1.1       | 1.0      | one list, for good; a card for each |
+| Their 14 models, leaves and pictures |          |          | 17        | 0        | grown by the worker, shared by all  |
+| Hedges and beds, by tile             | 1,213    | 240      | up to 1.3 | 0        | part `green`, reach 1.1 and 1.6 km  |
+| Twigs and flowers on them            | 391,741  |          | up to 0.3 | 0        | `around`, 48 m                      |
+| Lamps, benches, signs … (`street/`)  | 9,622    | 96       | 1.4       | 0.1      | one list, for good                  |
+
+- **Shared shapes** belong to one object (`Green`, `Furniture`) as long as it stands. A new season writes other leaves
+  into the same place on the card, one model a frame.
+- **A place that plants or furnishes itself** has a bit in both lists (`whose`). `replace(name, there)` takes what the map
+  has there out of the picture and out of the way in the same frame, and brings it back.
+- **Bodies** are made around the eye, and wherever else somebody asks for room (`nearby.ts`): trunks and furniture out of
+  the lists, hedges with their tile, crowns when somebody flies.
+- After a change of the map or of one of the four places in `bake/tiles/green/map.ts` (`CLEARS`) bake again:
+  `bun munich/bake/tiles/green/index.ts` and `bun munich/bake/tiles/street/index.ts`. Two gates (`stream-beds`,
+  `stream-street`) go red if somebody forgets.
 
 ## Moving a part over
 
-**All over the city** (ground, trees, street furniture):
+**All over the city** (ground):
 
 1. Bake its tiles beside the houses (`bake/tiles`), each kind with its bytes.
 2. Write a builder that turns a file into `Sheet[]`, and add it to `builders.ts`. No three.js, page, clock or chance in
@@ -87,13 +107,11 @@ bun munich/film/weight/count.ts pocket garden parts   # a whole phone city, part
 
 ## Known limits
 
-- Eight parts are still bound to the opening (`BOUND`): 850 m from there the page opens anew.
+- Six parts are still bound to the opening (`BOUND`): 850 m from there the page opens anew.
 - Eleven places are not in `SITES` yet. Where one is missing the page still offers to load it.
 - Two places are built in pieces longer than a frame: up to 260 ms for the garden with its guests and 440 ms for the
   angel's stone (m, on a machine shared with five others). One feels that as a jerk on the way there, about ten times.
   They have to be moulded in the worker.
 - The garden's first visit leaves 0.7 MB on the card and about 6 MB in the page for good (m): things for the shelf of
   bodies, and how its guests sit. After that nine visits in a row added nothing.
-- The keeper itself was over 4 ms in 38 of 5,508 frames of that walk, 26 ms at most (m, by the clock, with three times
-  as much running as the machine has cores). By the time of the thread alone it was 3.6 ms at most.
 - At the lake nothing streams yet: a page that opens there is built as before.

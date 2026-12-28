@@ -32,7 +32,7 @@ const PETALS: Record<Season, number[]> = {
 	winter: [0x4b5a3a, 0x55613f, 0x4b5a3a, 0x59603f, 0x4b5a3a, 0x55613f]
 };
 /** Metres at which tufts have shrunk into their bed. */
-const REACH = 34;
+export const REACH = 34;
 const ROOM = 6000;
 const WORDS = 8;
 
@@ -112,7 +112,13 @@ const COLOUR = /* glsl */ `
 
 const VARYINGS = 'varying vec3 vLeaf;\nvarying vec4 vBed;\nvarying vec3 vFacing;';
 
-function bodyMaterial(): MeshStandardMaterial {
+/** What the beds of the whole city, or of a tile, wear in a season. */
+export function bloom(season: Season): void {
+	own.uBloom.value = FLOWERS[season];
+	PETALS[season].forEach((hex, i) => own.uPetals.value[i]!.set(hex));
+}
+
+export function bodyMaterial(): MeshStandardMaterial {
 	const material = new MeshStandardMaterial({ roughness: 0.85 });
 	return planted(
 		material,
@@ -136,7 +142,7 @@ function bodyMaterial(): MeshStandardMaterial {
 	);
 }
 
-function tuftMaterial(): MeshStandardMaterial {
+export function tuftMaterial(): MeshStandardMaterial {
 	const material = new MeshStandardMaterial({ roughness: 0.8, side: DoubleSide });
 	material.alphaToCoverage = true;
 	material.defines = { ...material.defines, BED_TUFT: 1 };
@@ -209,8 +215,7 @@ export class Bedding {
 	}
 
 	season(season: Season): void {
-		own.uBloom.value = FLOWERS[season];
-		PETALS[season].forEach((hex, i) => own.uPetals.value[i]!.set(hex));
+		bloom(season);
 	}
 
 	/** Copies the tufts around the viewer. */
@@ -254,7 +259,7 @@ const wordsOf = (t: Tuft): number[] => [
 ];
 
 /** Two upright cards that cross; position.z tells which of the two a corner belongs to. */
-function crossed(buffer: InstancedInterleavedBuffer): InstancedBufferGeometry {
+export function crossed(buffer: InstancedInterleavedBuffer): InstancedBufferGeometry {
 	const geometry = new InstancedBufferGeometry();
 	const corners = [0, 1].flatMap((k) => [-0.5, 0, k, 0.5, 0, k, 0.5, 1, k, -0.5, 1, k]);
 	geometry.setAttribute('position', new Float32BufferAttribute(corners, 3));

@@ -5,6 +5,7 @@ import ground from '../assets/ground.bin?url';
 import lake from '../assets/lake.bin?url';
 import lines from '../assets/lines.bin?url';
 import props from '../assets/props.bin?url';
+import street from '../assets/street/things.bin?url';
 import streets from '../assets/streets.bin?url';
 import terrain from '../assets/terrain.bin?url';
 import builder from '../engine/stream/worker.ts?worker&url';
@@ -62,20 +63,30 @@ const stations = {
 	'sendlinger-tor-3': sendlingerTor3
 };
 
-/** The houses in tiles: a small city fetches those it comes near. */
-const cut = import.meta.glob<string>('../assets/tiles/*.bin', {
-	query: '?url&no-inline',
-	import: 'default',
-	eager: true
-});
-const houses = Object.fromEntries(
-	Object.entries(cut).map(([file, url]) => [file.replace(/^.*\/|\.bin$/g, ''), url])
+/** The houses and all that grows, in tiles: a small city fetches those it comes near. */
+const named = (cut: Record<string, string>) =>
+	Object.fromEntries(
+		Object.entries(cut).map(([file, url]) => [file.replace(/^.*\/|\.bin$/g, ''), url])
+	);
+const houses = named(
+	import.meta.glob<string>('../assets/tiles/*.bin', {
+		query: '?url&no-inline',
+		import: 'default',
+		eager: true
+	})
+);
+const green = named(
+	import.meta.glob<string>('../assets/green/*.bin', {
+		query: '?url&no-inline',
+		import: 'default',
+		eager: true
+	})
 );
 
 export const files = {
 	...{ buildings, ground, lake, lines, props, streets, terrain, under, water },
 	kept,
 	stations,
-	tiles: { houses, worker: builder },
+	tiles: { houses, green, street, worker: builder },
 	modules
 };

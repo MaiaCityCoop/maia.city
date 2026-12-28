@@ -11,27 +11,17 @@ import { tooFar } from '../small';
 import { yardTrees } from '../yards/court/trees';
 import { Bedding } from './bedding';
 import { crownsOf, overhead } from './crowns';
-import { grow } from './grow';
+import { growAll } from './grown';
 import { hedgeMoulds } from './hedges';
 import { drawLeaves } from './leaves';
 import { Litter } from './litter';
-import { buildModel, dress, type Model } from './model';
+import { dress } from './model';
 import { Pictures } from './pictures';
 import { plants } from './shade';
-import { chance, HABIT, SHAPE, SPECIES } from './species';
+import { chance, HABIT, SPECIES } from './species';
 import { attributesOf, Stand, type Standing } from './stand';
 
-/** Every model of every species; `first` is where a species' models begin. */
-export function growAll(): { models: Model[]; first: number[] } {
-	const first: number[] = [];
-	const models: Model[] = [];
-	for (const [i, species] of SPECIES.entries()) {
-		first.push(models.length);
-		for (let k = 0; k < HABIT[species].models; k++)
-			models.push(buildModel(species, grow(HABIT[species], i * 7 + k + 1, SHAPE[species])));
-	}
-	return { models, first };
-}
+export { growAll };
 
 /** The mapped trees and shrubs, standing on the ground, each with a model of its kind. */
 export function standing(arrays: Arrays, height: HeightAt, first: number[]): Standing[] {

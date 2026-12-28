@@ -15,7 +15,14 @@ import { HousePart } from './part';
 import { NearWalls } from './solid';
 
 /** Where the tiles lie, and the script of the worker that builds them. */
-export type TileFiles = { houses: Addresses; worker?: string };
+export type TileFiles = {
+	houses: Addresses;
+	/** All that grows (stream/green); without them it is planted as before. */
+	green?: Addresses;
+	/** The furniture of all streets, one file (stream/street). */
+	street?: string;
+	worker?: string;
+};
 
 export class Houses implements CityPart {
 	readonly layer = 'blocks';

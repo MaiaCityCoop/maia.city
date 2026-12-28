@@ -315,3 +315,18 @@ export function leafArea(model: Model): number {
 	}
 	return sum;
 }
+
+/** The middle colour of a model's cards. */
+export function meanOf({
+	arrays: { tint },
+	cards: { first }
+}: {
+	arrays: Pick<Model['arrays'], 'tint'>;
+	cards: Pick<Model['cards'], 'first'>;
+}): V3 {
+	const sum: V3 = [0, 0, 0];
+	const n = tint.length / 4 - first || 1;
+	for (let v = first; v < tint.length / 4; v++)
+		for (let k = 0; k < 3; k++) sum[k]! += tint[v * 4 + k]!;
+	return sum.map((c) => (c / n / 255) * 0.8) as V3;
+}

@@ -1,17 +1,18 @@
 // People, and the street's furniture they use.
-import { Group, type IUniform, Vector3 } from 'three';
+import { Group, type IUniform, type Material, Vector3 } from 'three';
 import type { Season } from '../../film/types';
 import type { Stands } from '../mould';
-import type { Part } from '../part';
+import type { Frame, Part } from '../part';
 import type { Build, Kit } from '../parts';
 import type { Ask } from '../sound/asks/ask';
 import { yardLife } from '../yards/life';
 import { Guests, guests } from '../yards/life/guests';
 import { yardSounds } from '../yards/life/sound';
+import type { Thing } from './catalog';
 import { crowdAt, SCENES } from './crowd';
 import { farPeople, footShadows, Shown } from './far';
 import { outIn, THIRD } from './few';
-import { halos, LampLight } from './lamplight';
+import { halos, LampLight, lampsOf } from './lamplight';
 import { Library, SHELF, table } from './library';
 import { bakePoses, ROWS, WIDTH } from './motion/clips';
 import { Near, wear } from './near';
@@ -19,6 +20,7 @@ import { pictureNumber, takePictures } from './pictures';
 import { Courtesy, Standing } from './plan/courtesy';
 import { townOf } from './plan/kept';
 import { inBlocks, People } from './table';
+import type { Floor } from './floor';
 import { Things } from './things';
 import { lookOf, Wardrobe } from './wardrobe';
 
@@ -32,6 +34,37 @@ const SHUT: ReturnType<typeof yardLife> = { people: [], things: [], doors: [] };
 function everybody(kit: Kit, { ways, people, floor }: ReturnType<typeof townOf>) {
 	const yards = kit.left?.has('gateways and yards') ? SHUT : yardLife(kit, ways, floor);
 	return { yards, about: outIn([...people, ...yards.people], kit.small) };
+}
+
+type With = {
+	library: Library;
+	floor: Floor;
+	uniforms: Record<string, IUniform>;
+	/** Whether the layer is on: the light of its lamps lies on the whole picture. */
+	on(): boolean;
+};
+/** What stands along the streets, with the light of its lamps. */
+function furnish(kit: Kit, list: Thing[], { library, floor, uniforms, on }: With) {
+	const things = new Things(list, library, floor, kit.height, uniforms);
+	const lamps = lampsOf(things);
+	const shine = halos(lamps);
+	const object = new Group();
+	object.name = 'furniture';
+	object.add(things.object, shine);
+	// Without a lamp there is no step for their light either.
+	if (lamps.count) kit.pass(new LampLight(lamps, on));
+	return {
+		object,
+		update(frame: Frame) {
+			things.update(frame);
+			shine.visible = frame.air.night > 0.02;
+		},
+		dispose() {
+			things.dispose();
+			shine.geometry.dispose();
+			(shine.material as Material).dispose();
+		}
+	};
 }
 
 export const buildPeople: Build = (kit) => {
@@ -64,7 +97,10 @@ export const buildPeople: Build = (kit) => {
 		uCrowd: { value: crowd },
 		uEye: { value: new Vector3() }
 	};
-	const things = new Things([...placed, ...yards.things], library, floor, kit.height, uniforms);
+	const on = () => object.visible;
+	// The panes and cats of the yards belong to whoever lives there.
+	const all = [...(kit.furnished ? [] : placed), ...yards.things];
+	const furniture = furnish(kit, all, { library, floor, uniforms, on });
 	floor.rest();
 	uniforms.uLibrary!.value = library.texture();
 	const pictures = takePictures(kit.renderer, library, wardrobe, uniforms);
@@ -74,9 +110,7 @@ export const buildPeople: Build = (kit) => {
 	const shown = new Shown(people);
 	const far = farPeople(shown, pictures, uniforms);
 	const feet = footShadows(shown, uniforms);
-	const shine = halos(things);
-	object.add(near.object, far, feet, things.object, shine);
-	kit.pass(new LampLight(things, () => object.visible));
+	object.add(near.object, far, feet, furniture.object);
 	let season: Season = 'summer';
 	const part: Part & Stands & { asks: readonly Ask[]; walkers: Walkers } = {
 		indoors: standing.indoors,
@@ -98,13 +132,12 @@ export const buildPeople: Build = (kit) => {
 			courtesy.update(frame);
 			near.update(frame, crowd, rain);
 			shown.update(frame, crowd);
-			things.update(frame);
-			shine.visible = frame.air.night > 0.02;
+			furniture.update(frame);
 		},
 		dispose() {
 			near.dispose();
-			things.dispose();
-			for (const mesh of [far, feet, shine]) {
+			furniture.dispose();
+			for (const mesh of [far, feet]) {
 				mesh.geometry.dispose();
 				mesh.customDepthMaterial?.dispose();
 			}

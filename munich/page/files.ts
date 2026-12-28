@@ -3,7 +3,7 @@ import { DATA } from '../versions';
 import { GAMES } from '../modules/list';
 import { Room } from '../modules/play/room';
 import { floors } from './floors' with { type: 'macro' };
-import { tiles } from './tiles' with { type: 'macro' };
+import { greens, tiles } from './tiles' with { type: 'macro' };
 
 export const NAMES = [
 	'terrain',
@@ -23,6 +23,8 @@ export const STATIONS: string[] = floors();
 
 /** The houses cut into tiles, for whoever builds only what is near (engine/stream). */
 export const TILES: string[] = tiles();
+/** And what grows. */
+export const GREENS: string[] = greens();
 
 export const files = {
 	...(Object.fromEntries(NAMES.map((n) => [n, `assets/${n}.bin`])) as Record<Name, string>),
@@ -30,6 +32,8 @@ export const files = {
 	kept: Object.fromEntries(DATA.map((d) => [d, `assets/kept/${d}.bin`])),
 	tiles: {
 		houses: Object.fromEntries(TILES.map((id) => [id, `assets/tiles/${id}.bin`])),
+		green: Object.fromEntries(GREENS.map((id) => [id, `assets/green/${id}.bin`])),
+		street: 'assets/street/things.bin',
 		worker: 'assets/tiles/builder.js'
 	}
 };

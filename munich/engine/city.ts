@@ -180,7 +180,8 @@ export class City {
 		progress('houses');
 		const stream = await openStream({ ...kit, baked: whole }, files, parts, this);
 		const houses = stream?.houses ?? (await housesFor(kit, outlines, !!files.lake, turn));
-		await arrival.show([...ground, this.join(houses)]);
+		const grown = stream?.grown.parts ?? [];
+		await arrival.show([...ground, ...[houses, ...grown].map((it) => this.join(it))]);
 		this.stream = stream?.stream;
 		const next = here.filter((it) => it.layer !== 'weather');
 		// On a phone the rivers come first: nothing of the map is heavier, and then it can go.

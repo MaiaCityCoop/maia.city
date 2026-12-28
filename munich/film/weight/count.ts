@@ -13,7 +13,7 @@ import { LAKE } from '../../engine/pocket';
 import { MIDDLE } from '../../engine/places/site';
 import { STADIUM } from '../../engine/stadium';
 import { CROSSING } from '../../engine/wiesn/site';
-import { NAMES, STATIONS, TILES } from '../../page/files';
+import { GREENS, NAMES, STATIONS, TILES } from '../../page/files';
 import { PLACES } from '../../ui/places';
 import type { World } from '../types';
 import { type Held, keepBook } from './card';
@@ -105,7 +105,15 @@ export const onDisk = (): Files => ({
 	>),
 	stations: Object.fromEntries(STATIONS.map((floor) => [floor, at(`under-${floor}`)])),
 	// On paper nobody has a helper: what its worker would hold is counted with the page.
-	tiles: { houses: Object.fromEntries(TILES.map((id) => [id, at(`tiles/${id}`)])) }
+	tiles: {
+		houses: Object.fromEntries(TILES.map((id) => [id, at(`tiles/${id}`)])),
+		green: Object.fromEntries(GREENS.map((id) => [id, at(`green/${id}`)])),
+		street: at('street/things')
+	}
+});
+
+const standsOf = ({ houses, green, street }: NonNullable<Files['tiles']>) => ({
+	...{ far: houses.far, grown: green?.trees, beds: green?.plots, street }
 });
 
 /** Bytes to fetch before the whole city stands, with the people it shows. The light of a station
@@ -116,8 +124,8 @@ export function download(all: Files, people: Body = 'grown'): number {
 	const less = {
 		...(rung ? { under: undefined, rooms: undefined } : {}),
 		...(rung === 'bare' ? { lines: undefined } : {}),
-		// Of the houses in tiles only the far ones are waited for.
-		...(rung && tiles ? { tiles: tiles.houses.far } : {})
+		// Of all tiles only what is seen from afar is waited for, and what stands for good.
+		...(rung && tiles ? standsOf(tiles) : {})
 	};
 	const bodies = people === 'measured' ? at('people') : undefined;
 	const fetched = [...Object.values({ ...files, ...less }), surfaces, bodies].filter(

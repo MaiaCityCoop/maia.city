@@ -253,6 +253,14 @@ function read(pen: Pen, out: Uint8Array, at: number, empty: number): void {
 
 /** Needs a browser's canvas. One layer per species, one per kind of bark, then the low plants. */
 export function drawLeaves(anisotropy: number): DataArrayTexture {
+	const work = drawing(anisotropy);
+	let step = work.next();
+	while (!step.done) step = work.next();
+	return step.value;
+}
+
+/** The same a picture at a step, for whoever has to show something in between. */
+export function* drawing(anisotropy: number): Generator<void, DataArrayTexture> {
 	const canvas = document.createElement('canvas');
 	canvas.width = canvas.height = SIDE;
 	const pen = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -269,6 +277,7 @@ export function drawLeaves(anisotropy: number): DataArrayTexture {
 		else drawTile(pen, TILES[layer - tiles]!, SIDE);
 		// Around flowers the picture counts as green, or petals would get a pale rim.
 		read(pen, data, layer * SIDE * SIDE * 2, TILES[layer - tiles] === 'flowers' ? 60 : 150);
+		yield;
 	}
 	const texture = new DataArrayTexture(data, SIDE, SIDE, depth);
 	texture.format = RGFormat;

@@ -62,6 +62,9 @@ export type Kit = {
 	turn?: Turn;
 	/** Where the files of the games lie; without them nobody plays. */
 	modules?: Addresses;
+	/** The furniture of all streets stands by itself (engine/stream/street): people bring none but
+	 * what belongs to the yards. */
+	furnished?: boolean;
 	/** Parts this city does without, and where a small one was opened (engine/pocket.ts). */
 	left?: ReadonlySet<PartName>;
 	small?: Small;
