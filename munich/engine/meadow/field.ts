@@ -117,6 +117,12 @@ Green greenOf(vec2 p, int window, float step_) {
 	float way = texelFetch(uGreen, ivec3(ivec2(floor(p / step_)) & ${SIDE - 1}, window * 2 + 1), 0).a;
 	return Green(look.r * 4.0 - 2.0, look.g, look.b, look.a, kind.rgb, way);
 }
+/** How well the pictures know a place the ground itself calls green: across and along from the
+ * middle of the widest one, in halves of it, and the border they tell of. Past its rim it begins
+ * anew with what lies two kilometres off, and where a tile has not come yet it says nothing grows. */
+float knownGreen(float across, float along, float edge) {
+	return (1.0 - smoothstep(0.9, 0.98, max(abs(across), abs(along)))) * smoothstep(-1.9, -1.0, edge);
+}
 Green greenAt(vec2 p) {
 	vec2 a = abs(p - uGreenAt[0]) / ${(STEPS[0] * SIDE * 0.5).toFixed(1)};
 	vec2 b = abs(p - uGreenAt[1]) / ${(STEPS[1] * SIDE * 0.5).toFixed(1)};
@@ -132,6 +138,19 @@ Green greenAt(vec2 p) {
 		g.shade = mix(g.shade, h.shade, t);
 		g.kind = mix(g.kind, h.kind, t);
 	}
+	return g;
+}
+/** The same for ground that is green for sure: a lawn like most where the pictures do not know it. */
+Green lawnAt(vec2 p) {
+	Green g = greenAt(p);
+	vec2 off = (p - uGreenAt[2]) / ${(STEPS[2] * SIDE * 0.5).toFixed(1)};
+	float known = knownGreen(off.x, off.y, g.edge);
+	g.edge = mix(2.0, g.edge, known);
+	g.wear *= known;
+	g.damp *= known;
+	g.shade *= known;
+	g.kind = mix(vec3(0.45, 0.0, 0.0), g.kind, known);
+	if (known < 0.5) g.mow = 0.0;
 	return g;
 }
 `;
