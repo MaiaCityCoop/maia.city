@@ -143,14 +143,23 @@ export function installSunlight(): void {
 function bringAlong(): void {
 	const own = new WeakMap<Material, Compile>();
 	const none: Compile = () => {};
+	// A surface changed in layers comes by here once for each, the inmost first: what the gathering
+	// writes into it wraps the whole shader, so it waits for the last.
+	const open = new Set<Material>();
 	Object.defineProperty(Material.prototype, 'onBeforeCompile', {
 		configurable: true,
 		get(this: Material): Compile {
 			const inner = own.get(this) ?? none;
 			const outer: Compile = (shader, renderer) => {
-				inner.call(this, shader, renderer);
+				const last = !open.has(this);
+				open.add(this);
+				try {
+					inner.call(this, shader, renderer);
+				} finally {
+					if (last) open.delete(this);
+				}
 				Object.assign(shader.uniforms, sunlight);
-				refine(this, shader);
+				if (last) refine(this, shader);
 			};
 			// three tells programs apart by this text; the wrapper's own would be the same for all.
 			outer.toString = () => inner.toString() + refinedAs(this);

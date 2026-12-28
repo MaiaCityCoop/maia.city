@@ -9,7 +9,7 @@ import { WEIGHS } from '../engine/render/gather';
 import { Back } from '../engine/render/gather/back';
 import { allowed, type Colour, joined, split } from '../engine/render/gather/clip';
 import { ALONG_GLSL, KEPT_GLSL, STAYS_GLSL } from '../engine/render/gather/gather.glsl';
-import { drawn, list, listing, FLOWS, Movers } from '../engine/render/gather/movers';
+import { drawn, FLOWS, KINDS, list, listing, Movers, PARTS } from '../engine/render/gather/movers';
 import { nudge, ROUND, spotOf, straighten } from '../engine/render/gather/nudge';
 
 const RAD = Math.PI / 180;
@@ -168,7 +168,7 @@ test('the nearest get the places, as many as there are', () => {
 	listing.on = false;
 	expect(places).toEqual(Array.from({ length: FLOWS - 1 }, (_, i) => i + 1));
 	const first = (crowd.uniforms.uMovers!.value as Int32Array)[0]!;
-	expect((first - (crowd.uniforms.uKind!.value as number)) / (128 * 16)).toBe(59);
+	expect((first - (crowd.uniforms.uKind!.value as number)) / (KINDS * PARTS)).toBe(59);
 	list(() => {});
 	expect(Math.max(...(crowd.uniforms.uMovers!.value as Int32Array))).toBe(-1);
 });
