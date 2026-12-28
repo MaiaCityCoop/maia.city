@@ -64,6 +64,10 @@ export class Panes {
 		this.glass.set(this.room, air, this.sun, now);
 	}
 
+	dispose(): void {
+		this.glass.dispose();
+	}
+
 	private sides(cabin: Cabin): void {
 		const { up, ceiling, front, back } = cabin.floor;
 		const wide = cabin.width / 2 - 0.05;

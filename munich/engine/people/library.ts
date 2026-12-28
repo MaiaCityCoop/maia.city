@@ -2,6 +2,7 @@
 // and a chunk of the table, so hundreds of different models are drawn in one call: a person is a
 // handful of chunks (trousers, jacket, head, hair, bag) that share the same moving bones.
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
+import { Folded, type Lain } from './folded';
 import type { Shape } from './models/shape';
 import { once } from '../render/once';
 import { Shelf } from '../render/shelf';
@@ -27,8 +28,9 @@ export function packNormal(n: readonly [number, number, number]): number {
 	return Math.round((u * 0.5 + 0.5) * 2047) + Math.round((v * 0.5 + 0.5) * 2047) * 2048;
 }
 
-/** A model as the table holds it: whole chunks, eight numbers a corner. */
-export type Packed = { triangles: number; data: Float32Array };
+/** A model as the table holds it: whole chunks, eight numbers a corner. What pack() makes is folded
+ * up, and unfolds its numbers for each who asks for them. */
+export type Packed = { readonly triangles: number; readonly data: Float32Array };
 
 export function pack({ corners }: Shape): Packed {
 	const room = Math.ceil(corners.length / CORNERS) * CORNERS;
@@ -48,26 +50,36 @@ export function pack({ corners }: Shape): Packed {
 		data[o + 6] = hold[2];
 		data[o + 7] = shade;
 	}
-	return { triangles: corners.length / 3, data };
+	return new Folded(corners.length / 3, data);
 }
 
 export class Library {
-	private readonly models: Float32Array[] = [];
+	private readonly models: (Float32Array | Folded)[] = [];
 	private count = 0;
 	readonly pieces: Piece[] = [];
 
 	/** With a shelf its models lie in one table with those of everybody else who puts theirs there. */
-	constructor(private readonly shelf?: Shelf) {}
+	constructor(private readonly shelf?: Shelf<Lain>) {}
 
 	/** Adds a model and says which piece it is. */
 	add(model: Shape | Packed): number {
-		const { triangles, data } = 'data' in model ? model : pack(model);
+		const packed = 'data' in model ? model : pack(model);
+		const { triangles } = packed;
+		const data = packed instanceof Folded ? packed : packed.data;
 		const chunks = data.length / (CORNERS * TEXELS * 4);
-		const first = this.shelf ? this.shelf.put(data) / (CORNERS * TEXELS * 4) : this.count;
-		this.pieces.push({ first, chunks, triangles });
-		if (!this.shelf) this.models.push(data);
+		this.pieces.push({ first: this.place(triangles, data), chunks, triangles });
 		this.count += chunks;
 		return this.pieces.length - 1;
+	}
+
+	/** Where its first chunk is, in a table of its own or in the one of everybody. */
+	private place(triangles: number, data: Float32Array | Folded): number {
+		if (this.shelf) {
+			const { lain } = data instanceof Folded ? data : new Folded(triangles, data);
+			return this.shelf.put(lain) / CORNERS;
+		}
+		this.models.push(data);
+		return this.count;
 	}
 
 	texture(): DataTexture {
@@ -76,7 +88,8 @@ export class Library {
 		const data = new Float32Array(rows * LIBRARY_WIDTH * 4);
 		let at = 0;
 		for (const model of this.models) {
-			data.set(model, at);
+			if (model instanceof Folded) model.lay(data, at);
+			else data.set(model, at);
 			at += model.length;
 		}
 		return once(table(data, LIBRARY_WIDTH, rows));
@@ -98,17 +111,27 @@ export function table(data: Float32Array, width: number, height: number): DataTe
 	return t;
 }
 
+/** The width of a table in which models lie folded; it is told from the other kind by it. */
+const FOLDED_WIDTH = 1024;
 /** Where the chests of the city, the river and the fair keep their models together. */
-export const SHELF = new Shelf(LIBRARY_WIDTH, table);
+export const SHELF = new Shelf<Lain>(FOLDED_WIDTH, table);
 
-/** Reads one corner of the library. `corner` counts within the whole table. */
+/** Reads one corner of the library. `corner` counts within the whole table. On the shelf that is the
+ * number of an entry which says where the corner lies; a chest or a game that has a table of its own
+ * lays its corners one after the other. */
 export const READ_LIBRARY = /* glsl */ `
 uniform highp sampler2D uLibrary;
 /** What a corner of measured skin knows of its place, each 0 to 1 (models/shape.ts, told). */
 vec2 cornerTold = vec2(0.0);
 void readCorner(int corner, out vec4 a, out vec4 b) {
+	int wide = ${LIBRARY_WIDTH};
+	if (textureSize(uLibrary, 0).x == ${FOLDED_WIDTH}) {
+		wide = ${FOLDED_WIDTH};
+		vec4 four = texelFetch(uLibrary, ivec2((corner / 4) % wide, corner / 4 / wide), 0);
+		corner = int(dot(four, vec4(equal(ivec4(corner % 4), ivec4(0, 1, 2, 3)))));
+	}
 	int texel = corner * ${TEXELS};
-	ivec2 at = ivec2(texel % ${LIBRARY_WIDTH}, texel / ${LIBRARY_WIDTH});
+	ivec2 at = ivec2(texel % wide, texel / wide);
 	a = texelFetch(uLibrary, at, 0);
 	b = texelFetch(uLibrary, at + ivec2(1, 0), 0);
 	int told = int(b.y) / 1024;

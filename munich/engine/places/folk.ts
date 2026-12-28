@@ -23,6 +23,7 @@ import { inBlocks, People } from '../people/table';
 import { type Look, lookOf } from '../people/wardrobe';
 import { dappled } from './garden/dapple';
 import { placePoses } from './moves';
+import { off } from '../render/off';
 
 /** Shirts as photographs of the garden have them: white, sky, navy, wine, checks from afar. */
 const TOPS = [
@@ -87,10 +88,11 @@ export class Folk {
 		this.object.add(this.near.object, far, feet);
 		this.done = [
 			() => this.near.dispose(),
+			() => this.chest.unseen(),
 			closeChest,
 			() => this.people.dispose(),
 			() => (uniforms.uPoses!.value as { dispose(): void }).dispose(),
-			...[far, feet].map((mesh) => () => mesh.geometry.dispose())
+			() => off(far, feet)
 		];
 	}
 

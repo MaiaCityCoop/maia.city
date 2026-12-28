@@ -20,6 +20,7 @@ import { stuff } from '../things/field';
 import { type Guest, LAWN } from './cast';
 import { riverPoses } from './poses';
 import { Bicycles, RIDE, type Rider } from './ride';
+import { off } from '../../render/off';
 
 type Uniforms = Record<string, IUniform>;
 
@@ -129,10 +130,7 @@ export class Bathers {
 		this.near.dispose();
 		this.bicycles.dispose();
 		this.paint.dispose();
-		for (const mesh of this.flat) {
-			mesh.geometry.dispose();
-			mesh.customDepthMaterial?.dispose();
-		}
+		off(...this.flat);
 		this.people.dispose();
 		this.uniforms.uPoses!.value.dispose();
 		closePictures();

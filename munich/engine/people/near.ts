@@ -22,6 +22,7 @@ import { pictureNumber } from './pictures';
 import { COLOUR, LIGHT, RELIEF, ROUGH, SKIN } from './skin';
 import { DRESSED, GLOVES, type People, type Place, PUFFED, THINNED, WOVEN, WOMANS } from './table';
 import type { Look, Wardrobe } from './wardrobe';
+import { off } from '../render/off';
 
 /** Metres: bodies one could touch, fine ones, plain ones, all, and those with a shadow of their own. */
 const CLOSEST = 4.2;
@@ -286,10 +287,6 @@ export class Near {
 	}
 
 	dispose(): void {
-		for (const mesh of [this.bodies, this.shadows]) {
-			mesh.geometry.dispose();
-			mesh.material.dispose();
-			mesh.customDepthMaterial?.dispose();
-		}
+		off(this.bodies, this.shadows);
 	}
 }

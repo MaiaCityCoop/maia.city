@@ -2,6 +2,7 @@
 // which the gate checks: trams keep right, their twin is on the left.
 import type { Pt } from '../../../../city/geo';
 import { WORLD } from '../../../../city/geo';
+import { made, pause } from '../../../render/queue';
 import { cut, dist, lengthOf, nearest, pointAt, turn } from '../line';
 import { keyOf, type Street } from '../streets';
 
@@ -70,7 +71,8 @@ export class Net {
 	/** For every piece what it lies in: least x and z, greatest x and z. */
 	private readonly boxes: [number, number, number, number][];
 
-	constructor(streets: Street[]) {
+	/** `slowly`: whoever makes it joins the pieces step by step. */
+	constructor(streets: Street[], slowly = false) {
 		this.list = pieces(streets).map((line, id) => ({
 			id,
 			line,
@@ -89,9 +91,21 @@ export class Net {
 			}
 			return box;
 		});
+		if (!slowly) made(this.join());
+	}
+
+	static *of(streets: Street[]): Generator<void, Net> {
+		const net = yield* pause(new Net(streets, true));
+		yield* net.join();
+		return net;
+	}
+
+	/** Which piece follows which, and where each of them lies. */
+	private *join(): Generator<void, void> {
 		const starts = new Map<string, Piece[]>();
 		for (const p of this.list) starts.set(p.from, [...(starts.get(p.from) ?? []), p]);
 		for (const a of this.list) {
+			if (a.id % 64 === 63) yield;
 			a.next = (starts.get(a.to) ?? []).filter((b) => a !== b && straightOn(a.line, b.line));
 			for (let i = 1; i < a.line.length; i++) this.enter(a, a.line[i - 1]!, a.line[i]!);
 		}

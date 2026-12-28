@@ -13,6 +13,7 @@ import {
 } from './aboard';
 import { parked } from './drive';
 import { bringDown, launch } from './drone';
+import { lends } from './lent';
 import { type MakeName, MAKES } from './makes';
 import { freeSpot, glide, type Mover, stand, type Town } from './mover';
 import { type Kind, newPose, outward, type Ride } from './ride';
@@ -59,6 +60,7 @@ function door(m: Mover, time: number, town: Town, list: Ride[]): boolean {
 
 /** The vehicle beside somebody, in `found`. */
 const found = { yard: null as Yard | null, i: -1 };
+lends(() => (way.ride = found.yard = null));
 function vehicle(x: number, z: number, town: Town): boolean {
 	for (const yard of town.yards) {
 		found.i = yard.parked(x, z, CAR);

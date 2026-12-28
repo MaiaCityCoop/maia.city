@@ -1,5 +1,6 @@
 // Where trams meet trams: which routes share a track and from where to where, where they cross, and
 // the knots of points and crossings that one tram has to leave before another may enter.
+import { pause } from '../../../render/queue';
 import type { Sample } from '../near';
 import type { Paths, Spot } from '../paths';
 
@@ -85,12 +86,13 @@ class Grid {
 }
 
 /** All stretches where a tram on one route could touch one on another, or on its own further on. */
-function meetsOf(tracks: Sample[][]): Meet[] {
-	const near = new Grid(tracks);
+function* meetsOf(tracks: Sample[][]): Generator<void, Meet[]> {
+	const near = yield* pause(new Grid(tracks));
 	const out: Meet[] = [];
-	tracks.forEach((track, r) => {
+	for (const [r, track] of tracks.entries()) {
 		const open: Open[] = [];
-		for (const t of track) {
+		for (const [i, t] of track.entries()) {
+			if (i % 16 === 15) yield;
 			const best = new Map<Open | number, { q: Sample; d: number }>();
 			for (const q of near.around(t.x, t.z)) {
 				if (q.path === r && Math.abs(q.s - t.s) < 60) continue;
@@ -122,7 +124,7 @@ function meetsOf(tracks: Sample[][]): Meet[] {
 				if (t.s - open[k]!.t1 > 8) out.push(settled(open.splice(k, 1)[0]!));
 		}
 		out.push(...open.map(settled));
-	});
+	}
 	return out;
 }
 
@@ -189,26 +191,25 @@ function knotsOf(marks: Mark[], routes: number): Knot[][] {
 }
 
 export class Rails {
-	/** Meets by route and other route: `routes * route + other`. */
-	readonly pairs: Meet[][];
-	/** The knots of each route in order. */
-	readonly knots: Knot[][];
+	private constructor(
+		readonly routes: number,
+		/** Meets by route and other route: `routes * route + other`. */
+		readonly pairs: Meet[][],
+		/** The knots of each route in order. */
+		readonly knots: Knot[][]
+	) {}
 
-	constructor(
-		paths: Paths,
-		first: number,
-		readonly routes: number
-	) {
-		const tracks = Array.from({ length: routes }, (_, r) => samplesOf(paths, first + r, r));
-		const meets = meetsOf(tracks);
-		this.pairs = Array.from({ length: routes * routes }, () => []);
-		for (const m of meets) this.pairs[m.route * routes + m.other]!.push(m);
-		for (const list of this.pairs) list.sort((a, b) => a.t0 - b.t0);
+	/** Finds them step by step: every tram route is asked against every other. */
+	static *of(paths: Paths, first: number, routes: number): Generator<void, Rails> {
+		const tracks: Sample[][] = [];
+		for (let r = 0; r < routes; r++) tracks.push(yield* pause(samplesOf(paths, first + r, r)));
+		const meets = yield* meetsOf(tracks);
+		const pairs: Meet[][] = Array.from({ length: routes * routes }, () => []);
+		for (const m of meets) pairs[m.route * routes + m.other]!.push(m);
+		for (const list of pairs) list.sort((a, b) => a.t0 - b.t0);
 		const ends = Float32Array.from(tracks, (t) => t.at(-1)!.s);
-		this.knots = knotsOf(
-			meets.flatMap((m) => marksOf(m, tracks, ends)),
-			routes
-		);
+		const marks = yield* pause(meets.flatMap((m) => marksOf(m, tracks, ends)));
+		return new Rails(routes, pairs, knotsOf(marks, routes));
 	}
 
 	between(route: number, other: number): Meet[] {

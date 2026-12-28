@@ -12,6 +12,7 @@ import {
 	Vector3
 } from 'three';
 import type { Frame } from '../../part';
+import { off } from '../../render/off';
 
 export type Item = {
 	x: number;
@@ -110,9 +111,6 @@ export class Lot {
 	}
 
 	dispose(): void {
-		for (const mesh of this.meshes) {
-			mesh.geometry.dispose();
-			mesh.dispose();
-		}
+		off(...this.meshes);
 	}
 }

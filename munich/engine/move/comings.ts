@@ -11,14 +11,22 @@ import type { Indoors, Space } from './space';
 /** A city that says who comes to stand in it, and who goes. */
 export type Comings = { comings: Set<(part: Part, there: boolean) => void> };
 
-export function follow(city: Comings | undefined, parts: readonly Offers[], space: Space): void {
+/** Brings into the space what stands, and what comes later. Whoever made the space calls what this
+ * returns when they go, or the city would hold on to it. */
+export function follow(
+	city: Comings | undefined,
+	parts: readonly Offers[],
+	space: Space
+): () => void {
 	const tell = ({ indoors, bodies }: Offers, there: boolean) => {
 		for (const room of [indoors, bodies])
 			if (room && there) space.enter(room);
 			else if (room) space.leave(room);
 	};
 	for (const part of parts) tell(part, true);
-	city?.comings.add((part, there) => tell(part as Offers, there));
+	const hears = (part: Part, there: boolean) => tell(part as Offers, there);
+	city?.comings.add(hears);
+	return () => void city?.comings.delete(hears);
 }
 
 /** The bodies of a part that comes to a standing city, as something it brings; nothing if it has

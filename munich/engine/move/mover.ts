@@ -13,6 +13,7 @@ import { drive, driverCam, sideOf, type Wheels } from './drive';
 import { footCam, seat, sink, tied, gaze } from './eye';
 import { type Flight, fly } from './flight';
 import { gently, type Grip, hold, pin } from './grip';
+import { lends } from './lent';
 import type { Ride, Rides } from './ride';
 import type { Space } from './space';
 import { type Guest, guestOf, type Street } from './street';
@@ -324,6 +325,7 @@ export function zoomTo(m: Mover, zoom: number, town: Town): void {
 }
 
 const list: Ride[] = [];
+lends(() => (list.length = 0));
 
 function crowd(m: Mover, town: Town): void {
 	const { space } = town;

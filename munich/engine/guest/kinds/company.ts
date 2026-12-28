@@ -2,11 +2,12 @@
 // car, the rider of a motorcycle, the carriage behind a bicycle. Cars and bicycles themselves are
 // drawn by the traffic, with their own paint; this adds what the traffic does not have.
 import { Matrix4 } from 'three';
-import { frameOf, Garage } from '../../move/garage';
+import { frameOf, Garage, modelling } from '../../move/garage';
 import { MAKES } from '../../move/makes';
 import { INKS, INSIDE } from '../../move/paint';
 import { newPose, type Pose } from '../../move/ride';
 import { roads } from '../../render/carry';
+import { made } from '../../render/queue';
 import { fellow } from '../../move/things/fellow';
 import type { Cam } from '../../move/wish';
 import type { Pose as Bent } from '../../people/motion/bones';
@@ -63,11 +64,15 @@ const pose = newPose();
 const [frame, one, two] = [new Matrix4(), new Matrix4(), new Matrix4()];
 
 export class Company {
-	readonly garage = new Garage(LIFTS * EACH);
+	/** What it shows of the garage's own things; the others would lie in it for nothing. */
+	static readonly shown = (name: string): boolean =>
+		/^(drone|wheel|rider|motorcycle( far)?|cockpit .*)$/.test(name);
+	readonly garage: Garage;
 	private readonly own = new Map<string, number>();
 	private readonly shown = new Map<number, string>();
 
-	constructor() {
+	constructor(models = made(modelling(Company.shown))) {
+		this.garage = new Garage(LIFTS * EACH, models);
 		const { mesh } = this.garage;
 		mesh.visible = false;
 		const more = [

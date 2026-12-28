@@ -24,7 +24,7 @@ import { HOME } from './isar/north/plan';
 import { northStanding, STANDING } from './isar/north/stand';
 import type { Member } from './move/offers';
 import type { Part, Turn } from './part';
-import { buildPeople } from './people';
+import { layPeople } from './people';
 import { peopleMade } from './people/measured';
 import { buildPlaces } from './places';
 import { MIDDLE } from './places/site';
@@ -57,8 +57,8 @@ export type Kit = {
 	walls: Walls;
 	scene: Scene;
 	renderer: WebGLRenderer;
-	/** Adds a full-screen step before tone mapping. */
-	pass: (pass: Pass) => void;
+	/** Adds a full-screen step before tone mapping; what it returns takes the step out again. */
+	pass: (pass: Pass) => () => void;
 	/** Long work in pieces, for a part that has to wait for something in between (part.ts). */
 	turn?: Turn;
 	/** Where the files of the games lie; without them nobody plays. */
@@ -132,7 +132,7 @@ export const PARTS: Listed[] = [
 	{ name: 'traffic', layer: 'traffic', build: layStreets },
 	{ name: 'S-Bahn at Ostbahnhof', layer: 'traffic', build: buildEast, at: OSTBAHNHOF },
 	{ name: 'stops', layer: 'people', build: buildStops },
-	{ name: 'people', layer: 'people', build: buildPeople },
+	{ name: 'people', layer: 'people', build: layPeople },
 	{ name: 'games', layer: 'people', build: buildGames, along: GAMES.map(({ place }) => place.at) }
 ];
 

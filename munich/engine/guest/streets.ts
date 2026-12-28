@@ -10,8 +10,9 @@ import type { Kit } from '../parts';
 import { settling } from '../people/plan/kept';
 import { made, pause } from '../render/queue';
 import { bareOf, bridged } from '../riverside/decks';
-import { tooFar } from '../small';
 import { VANS } from '../stadium/plan/guard';
+import { CARS, Kerbside, LEFT } from '../traffic/kerbside';
+import { wholeMap } from '../whole';
 import { Drive, LAMPS, paintFor } from '../traffic/drive';
 import { Fleet, LAMP } from '../traffic/fleet';
 import { cut } from '../traffic/network/line';
@@ -21,13 +22,14 @@ import { Shine } from '../traffic/look/shine';
 import { readStreets } from '../traffic/network/streets';
 import { allTracks } from '../traffic/network/tracks';
 import { Parked } from '../traffic/parked';
-import { parkedIn, peopled } from '../traffic/folk/town';
+import { parking, peopling } from '../traffic/folk/town';
 import { planning } from '../traffic/network/plan';
+import { restPlan } from '../traffic/network/rested';
 import type { Bars } from '../traffic/sim/bars';
-import { SIZE } from '../traffic/sim/kinds';
+import { SIZE, STANDS } from '../traffic/sim/kinds';
 import { TRAMS, VEHICLES } from '../traffic/sim/state';
 import type { World } from '../traffic/sim/world';
-import { layWires, Wires } from '../traffic/wires';
+import { Wires, wiring } from '../traffic/wires';
 import type { Cast } from './cast';
 
 /** The simulation with a place for guests: somebody in the road, and cars that are elsewhere. */
@@ -106,37 +108,58 @@ export class Strays {
 	}
 }
 
+/** Steps a phone does not drive that nobody has seen: enough of them are left for queues to form. */
+const UNSEEN = 800;
+/** On a phone the traffic finds its place beside the picture: minutes of driving in one frame would
+ * be a picture that stands for seconds. */
+function patient(world: World, { turn }: Kit): void {
+	world.skips = UNSEEN;
+	if (turn)
+		world.slowly = (way) => {
+			void turn(() => way);
+		};
+}
+
+/** Who draws the traffic, the body each car at the kerb has right now, or -1, and how many are near
+ * and found none; for the gates. */
+export type Drawn = { drawn: { fleet: Fleet; ids: readonly number[]; lost(): number } };
+
 /** The traffic part, with everything a mover and their guests need of it. */
 export const buildStreets = (kit: Kit): Part & Offers => made(layStreets(kit));
 
 /** The same step by step. It is the longest work of all, and the picture goes on meanwhile. */
-export function* layStreets(kit: Kit): Generator<void, Part & Offers> {
+export function* layStreets(kit: Kit): Generator<void, Part & Offers & Drawn> {
 	const { baked, height: land, walls, small } = kit;
 	// Whoever drives over the river drives on the deck of its bridge.
 	const height = bridged(bareOf(land));
 	const asked = { baked, height: land, list: walls.list };
-	const plan = yield* planning(baked, height, (x, z, r) => walls.blocks(x, z, r));
-	yield* settling(asked);
-	// In a small city cars stand only as far as it has trees and kerbs.
-	const bare = tooFar(small);
-	const all = yield* pause(parkedIn(plan, height, walls, asked));
-	const places = all.filter(({ x, z }) => !bare(x, z));
+	const plan = yield* planning(wholeMap(baked), height, (x, z, r) => walls.blocks(x, z, r));
+	const { floor } = yield* settling(asked);
+	// Nothing more is put up on it: a phone has 26 MB less from here on, while all others still come.
+	if (small) yield* floor.resting();
+	const places = yield* parking(plan, height, walls, asked);
 	// The ways the buses were planned along are a third of what the streets hold in memory. They drive
 	// by `paths`, and by now no parked car stands in them; whoever sends buses out asks where a way
 	// begins, and that is what a phone keeps.
 	if (small) for (const bus of plan.buses) bus.path = cut(bus.path, 0, bus.begins + 1);
-	const world = yield* pause(opened(peopled(plan, asked)));
+	const world = yield* pause(opened(yield* peopling(plan, asked)));
+	if (small) patient(world, kit);
 	const untrack = track(world);
-	const most = VEHICLES + TRAMS * 4 + places.length + VANS.length;
-	const fleet = yield* pause(new Fleet(most, small));
+	// Whoever stands at a kerb has a body for good, or in a small city as long as the eye is near.
+	const bodies = small ? CARS + LEFT : places.length;
+	const most = VEHICLES + TRAMS * 4 + bodies + VANS.length;
+	const fleet = yield* Fleet.of(most, small, small ? 0 : STANDS);
 	fleet.paint.paper.value = writePaper(plan.tramSigns);
-	const drive = new Drive(world, fleet);
-	const parked = new Parked(places, fleet);
-	const guard = new Guard(fleet);
-	const shine = new Shine(most);
+	const drive = yield* pause(new Drive(world, fleet));
+	const parked = yield* pause(small ? new Kerbside(places, fleet) : new Parked(places, fleet));
+	const guard = new Guard(fleet, VEHICLES + TRAMS * 4 + places.length);
+	const shine = new Shine(most, small ? 0 : STANDS);
 	const object = new Group();
 	object.name = 'traffic';
-	const wires = new Wires(layWires(plan, allTracks(readStreets(baked)), height, walls));
+	const tracks = yield* pause(allTracks(yield* pause(readStreets(baked))));
+	const strung = yield* wiring(plan, tracks, height, walls);
+	const wires = yield* pause(new Wires(strung));
+	yield* restPlan(plan);
 	object.add(fleet.mesh, shine.object, wires.object);
 	const { cars } = drive as unknown as { cars: readonly number[] };
 	const strays = new Strays(world, fleet, (i) => cars[i]!);
@@ -144,6 +167,7 @@ export function* layStreets(kit: Kit): Generator<void, Part & Offers> {
 	return {
 		layer: 'traffic',
 		object,
+		drawn: { fleet, ids, lost: () => (parked instanceof Kerbside ? parked.lost : 0) },
 		street: streetOf(world, places, fleet, ids),
 		road: { world, parked: places },
 		update(frame: Frame) {
@@ -153,9 +177,11 @@ export function* layStreets(kit: Kit): Generator<void, Part & Offers> {
 			const lit = air.night > 0.08 || air.rain > 0.25 || air.fog > 0.4;
 			fleet.look(frame);
 			shine.begin();
-			strays.hide();
-			drive.update(shine, lit);
-			strays.draw(shine, lit);
+			if (world.there) {
+				strays.hide();
+				drive.update(shine, lit);
+				strays.draw(shine, lit);
+			}
 			parked.update(shine);
 			guard.update(shine, air.hour, frame.time);
 			fleet.paint.lamps.value = 2.2 + 1.8 * (1 - air.night);

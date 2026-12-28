@@ -1,6 +1,7 @@
 // Where the ways of people on foot lead over the ways of vehicles. It is worked out once from both
 // maps: metres of the path that somebody on foot uses, and metres of their round that lie on it.
 import type { Ways } from '../../people/loops';
+import { made } from '../../render/queue';
 import { BIKE } from '../network/lanes';
 import type { Spot } from '../network/paths';
 import type { Plan } from '../network/plan';
@@ -35,17 +36,24 @@ class Squares {
 	private readonly loop: Int32Array;
 	readonly found: number[] = [];
 
-	constructor(readonly ways: Ways) {
+	private constructor(readonly ways: Ways) {
 		this.loop = new Int32Array(ways.at.length / 4);
-		ways.loops.forEach(({ start, count }, l) => {
-			this.loop.fill(l, start, start + count);
+	}
+
+	static *of(ways: Ways): Generator<void, Squares> {
+		const squares = new Squares(ways);
+		const { cells, loop } = squares;
+		for (const [l, { start, count }] of ways.loops.entries()) {
+			loop.fill(l, start, start + count);
 			for (let i = start; i < start + count; i++) {
-				const key = this.key(ways.at[i * 4]!, ways.at[i * 4 + 2]!);
-				const cell = this.cells.get(key);
+				const key = squares.key(ways.at[i * 4]!, ways.at[i * 4 + 2]!);
+				const cell = cells.get(key);
 				if (cell) cell.push(i);
-				else this.cells.set(key, [i]);
+				else cells.set(key, [i]);
 			}
-		});
+			if (l % 16 === 15) yield;
+		}
+		return squares;
 	}
 
 	private key = (x: number, z: number) =>
@@ -108,8 +116,11 @@ function along(plan: Plan, path: number, reach: number, squares: Squares): Found
 }
 
 /** Every crossing of the ways of people with lanes, links, tracks and the ways of buses. */
-export function crossingsOf(plan: Plan, ways: Ways): Crossings {
-	const squares = new Squares(ways);
+export const crossingsOf = (plan: Plan, ways: Ways): Crossings => made(crossing(plan, ways));
+
+/** The same step by step, path by path. */
+export function* crossing(plan: Plan, ways: Ways): Generator<void, Crossings> {
+	const squares = yield* Squares.of(ways);
 	const { net, lanes, rails, busBase, buses } = plan;
 	const reach = (path: number) => {
 		if (path >= busBase) return REACH.bus;
@@ -125,6 +136,7 @@ export function crossingsOf(plan: Plan, ways: Ways): Crossings {
 		if (!(path >= lanes && path < rails && net.links[path - lanes]!.hidden))
 			for (const c of along(plan, path, reach(path), squares)) all.push(c);
 		from[path + 1] = all.length;
+		if (path >= rails || path % 8 === 7) yield;
 	}
 	return {
 		from,

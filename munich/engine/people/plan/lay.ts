@@ -9,6 +9,7 @@ import type { Floor } from '../floor';
 import { type Loop, PACE, type Ways } from '../loops';
 import { between, chance, clamp } from '../random';
 import { CYCLE, type Signal } from '../signals';
+import { made } from '../../render/queue';
 import type { Bodies } from './bodies';
 import { ABREAST, Beside, CLEAR, type Ground, Router } from './route';
 
@@ -52,7 +53,7 @@ export class Layer {
 	private open = (x: number, z: number) => !this.floor.wall(x, z);
 	private firm = (x: number, z: number) => this.floor.walkable(x, z);
 
-	walk(c: Corridor): void {
+	*walk(c: Corridor): Generator<void, void> {
 		const room = c.left.map((l, i) => l + c.right[i]!).sort((a, b) => a - b);
 		const usual = room[Math.floor(room.length * 0.3)]!;
 		const lanes = clamp(Math.floor(usual / 2 / LANE), 1, 11);
@@ -60,10 +61,16 @@ export class Layer {
 		const beside = new Beside(c.x.length);
 		const seed = this.ways.loops.length;
 		const wide = c.place === 'shop' || c.place === 'old' || usual / lanes > 2.7;
-		const traced = Array.from({ length: lanes }, (_, k) =>
-			this.trace(c, { share: (k + 0.55) / lanes, within: lanes - 1 - k, wide }, seed + k, beside)
-		);
-		for (const raw of traced.flat()) this.add(c, raw, wide);
+		const traced: Raw[][][] = [];
+		for (let k = 0; k < lanes; k++) {
+			const lane = { share: (k + 0.55) / lanes, within: lanes - 1 - k, wide };
+			traced.push(this.trace(c, lane, seed + k, beside));
+			yield;
+		}
+		for (const raw of traced.flat()) {
+			this.add(c, raw, wide);
+			yield;
+		}
 	}
 
 	/** The loops at `share` of the room on each side; one inside `within` others turns before them. */
@@ -314,11 +321,18 @@ function paceWith(length: number, gated: boolean, wish: number): number | null {
 const RANK: Record<Place, number> = { shop: 0, old: 1, walk: 2, park: 3, yard: 4 };
 
 type Town = Ground & { signals: Signal[]; height: HeightAt };
-export function layLoops(chains: Chain[], { floor, bodies, swept, signals, height }: Town): Ways {
+export const layLoops = (chains: Chain[], town: Town): Ways => made(looping(chains, town));
+
+/** The same step by step, loop by loop. */
+export function* looping(chains: Chain[], town: Town): Generator<void, Ways> {
+	const { floor, bodies, swept, signals, height } = town;
 	const layer = new Layer(floor, bodies, height, swept);
 	const long = (c: Chain) => c.line.length;
 	const rank = (c: Chain) => RANK[c.place] + (c.late ? 9 : 0);
 	const order = [...chains].sort((a, b) => rank(a) - rank(b) || long(b) - long(a));
-	for (const chain of order) for (const c of corridors(chain, floor, signals)) layer.walk(c);
+	for (const chain of order) {
+		for (const c of corridors(chain, floor, signals)) yield* layer.walk(c);
+		yield;
+	}
 	return layer.ways;
 }

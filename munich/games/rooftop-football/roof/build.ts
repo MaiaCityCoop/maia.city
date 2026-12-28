@@ -60,6 +60,7 @@ export class Roof {
 	}
 
 	dispose(): void {
+		this.lamps.dispose();
 		this.things.dispose();
 		for (const { geometry, material } of this.floors) {
 			geometry.dispose();

@@ -1,6 +1,7 @@
 // Hair for people who stand in a crowd. The city's hair has a last skin that is cut into single
 // strands; seen against the sky from two rows behind, those few strands float over the head like
 // splinters. Here the last skin goes, and hair keeps its full height without it.
+import { Folded } from '../../people/folded';
 import type { Packed } from '../../people/library';
 import { COMB_MARK, MARKS, PAINT } from '../../people/models/paint';
 import { MODELS } from '../../people/pieces';
@@ -16,11 +17,12 @@ const levelOf = (paint: number): number => Math.floor(codeOf(paint) / COMB_MARK.
 const isHair = (paint: number): boolean => Math.floor(paint) === PAINT.hair;
 
 /** The skins that stay. With only two of them the outer one is closed and takes the inner's place. */
-export function calm({ triangles, data }: Packed): Packed {
+export function calm(model: Packed): Packed {
+	const { triangles, data } = model;
 	const levels = new Set<number>();
 	for (let t = 0; t < triangles; t++)
 		if (isHair(data[t * FACE + 4]!)) levels.add(levelOf(data[t * FACE + 4]!));
-	if (!levels.has(TIPS)) return { triangles, data };
+	if (!levels.has(TIPS)) return model;
 	const [gone, closes] = levels.size > 2 ? [TIPS, false] : [0, true];
 	const out: number[] = [];
 	for (let t = 0; t < triangles; t++) {
@@ -42,7 +44,7 @@ function whole(out: number[]): Packed {
 	data.set(out);
 	const last = out.slice(-CORNER);
 	for (let i = out.length; i < room; i += CORNER) data.set(last, i);
-	return { triangles, data };
+	return new Folded(triangles, data);
 }
 
 const kept = new Map<string, [near: Packed, fine: Packed]>();

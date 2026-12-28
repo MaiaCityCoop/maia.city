@@ -2,14 +2,12 @@
 // will be is known: whoever drives asks whether a crossing stays free until the tail is over it.
 import { crowdAt, type Person, SCENES } from '../../people/crowd';
 import type { Ways } from '../../people/loops';
-import type { Plan } from '../network/plan';
-import { type Crossings, crossingsOf } from './crossings';
+import type { Crossings } from './crossings';
 
 /** Metres before and behind somebody that belong to them: a stride, a pram, a dog on its lead. */
 const ROOM = 0.8;
 
 export class Folk {
-	readonly on: Crossings;
 	/** Who walks on each round, by the metre where they are at second 0. */
 	private readonly from: Int32Array;
 	private readonly start: Float32Array;
@@ -22,8 +20,11 @@ export class Folk {
 	private readonly some = new Float32Array(SCENES.length);
 	private hour = -1;
 
-	constructor(plan: Plan, ways: Ways, people: readonly Person[]) {
-		this.on = crossingsOf(plan, ways);
+	constructor(
+		readonly on: Crossings,
+		ways: Ways,
+		people: readonly Person[]
+	) {
 		const by = new Map(ways.loops.map((l) => [l, [] as Person[]]));
 		for (const p of people) if (p.loop) by.get(p.loop)?.push(p);
 		this.long = Float32Array.from(ways.loops, (l) => l.count * l.step);

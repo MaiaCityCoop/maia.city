@@ -4,7 +4,8 @@ import { CORE, type Pt } from '../../city/geo';
 import { SURFACES, type Surface } from '../../city/layers';
 import type { Walls } from '../../city/outlines';
 import type { Arrays } from '../../city/pack';
-import { Folded } from '../folded';
+import { made } from '../render/queue';
+import { Squares } from './squares';
 
 export const CELL = 0.5;
 export const WALL = 20;
@@ -31,22 +32,41 @@ export class Floor {
 	private cells = new Uint8Array(COLS * ROWS).fill(number('pavement'));
 	/** Centimetres the paving lies above the terrain; a carriageway is a kerb lower. */
 	private lifts = new Int8Array(COLS * ROWS);
-	private kept?: { cells: Folded; lifts: Folded };
+	private kept?: Squares;
 
-	constructor(ground: Arrays, walls: Walls) {
-		this.lay(ground);
-		for (const o of walls.list) if (o.bottom < 2) this.fill(o.ring, WALL);
+	/** With a ground and walls it is laid at once, without them by whoever asks `laying`. */
+	constructor(ground?: Arrays, walls?: Walls) {
+		if (ground && walls) made(this.laying(ground, walls));
 	}
 
-	/** Everything is put up: from now on the plan is only asked, and from a quarter of the memory. */
+	/** Step by step: a million triangles are laid into it. */
+	*laying(ground: Arrays, walls: Walls): Generator<void, this> {
+		yield* this.lay(ground);
+		for (const [i, o] of walls.list.entries()) {
+			if (o.bottom < 2) this.fill(o.ring, WALL);
+			if (i % 128 === 127) yield;
+		}
+		return this;
+	}
+
+	/** Everything is put up: from now on the plan is only asked, and from a tenth of the memory. */
 	rest(): void {
+		made(this.resting());
+	}
+
+	*resting(): Generator<void, void> {
 		if (this.kept) return;
-		this.kept = { cells: new Folded(this.cells), lifts: new Folded(this.lifts) };
+		this.kept = yield* Squares.of(this.cells, this.lifts, COLS);
 		this.cells = new Uint8Array(0);
 		this.lifts = new Int8Array(0);
 	}
 
-	private lay(ground: Arrays): void {
+	/** What it takes in memory. */
+	get bytes(): number {
+		return this.kept?.bytes ?? this.cells.byteLength + this.lifts.byteLength;
+	}
+
+	private *lay(ground: Arrays): Generator<void, void> {
 		const pieces = ground.pieces as Int32Array;
 		const xz = ground.xz as Uint16Array;
 		const index = ground.index as Uint32Array;
@@ -68,6 +88,7 @@ export class Floor {
 				}
 				const up = lift ? lift[v0! + index[i]!]! - 128 : 0;
 				this.fill(corner, surface!, up);
+				if (i % 1536 === 0) yield;
 			}
 		}
 	}
@@ -109,7 +130,7 @@ export class Floor {
 	}
 
 	private cell(i: number): number {
-		return this.kept ? this.kept.cells.at(i) : this.cells[i]!;
+		return this.kept ? this.kept.cell(i) : this.cells[i]!;
 	}
 
 	/** The surface here, or WALL. Outside the centre everything is wall. */
@@ -121,7 +142,7 @@ export class Floor {
 	/** Metres the paving lies above the terrain here. */
 	lift(x: number, z: number): number {
 		const i = this.index(x, z);
-		return i < 0 ? 0 : (this.kept ? this.kept.lifts.at(i) : this.lifts[i]!) / 100;
+		return i < 0 ? 0 : (this.kept ? this.kept.lift(i) : this.lifts[i]!) / 100;
 	}
 
 	is(x: number, z: number, surface: Surface): boolean {

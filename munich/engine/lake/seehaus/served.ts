@@ -16,6 +16,7 @@ import { PERSON_VERTEX } from '../../people/people-glsl';
 import { chance } from '../../people/random';
 import type { People, Place } from '../../people/table';
 import type { Frame } from '../../part';
+import { off } from '../../render/off';
 import { doingOf } from './crowd';
 import type { Crowd } from './crowd';
 import { floorAt } from './floor';
@@ -238,6 +239,6 @@ export class Served {
 
 	dispose(): void {
 		for (const lot of this.lots) lot.dispose();
-		for (const { meshes } of this.held) for (const mesh of meshes) mesh.geometry.dispose();
+		for (const { meshes } of this.held) off(...meshes);
 	}
 }

@@ -58,10 +58,14 @@ function atWall({ x, z, nx, nz }: Front, waits: boolean, seed: number): Stander[
 	});
 }
 
-export function placeWindows(chains: readonly Chain[], floor: Floor, walls: Walls): Stander[] {
+export function* placeWindows(
+	chains: readonly Chain[],
+	floor: Floor,
+	walls: Walls
+): Generator<void, Stander[]> {
 	const all: Stander[] = [];
-	chains.forEach(({ line, place, busy }, c) => {
-		if (place !== 'shop' && place !== 'old' && place !== 'walk') return;
+	for (const [c, { line, place, busy }] of chains.entries()) {
+		if (place !== 'shop' && place !== 'old' && place !== 'walk') continue;
 		const path = resample(line, 1);
 		for (const side of [1, -1]) {
 			const seed = (n: number) => c * 9001 + n * 2 + (side > 0 ? 1 : 0);
@@ -83,8 +87,9 @@ export function placeWindows(chains: readonly Chain[], floor: Floor, walls: Wall
 				}
 				i += Math.ceil((EVERY[place] / (busy ?? 1)) * between(0.4, 1.6, chance(seed(i), 47)));
 			}
+			yield;
 		}
-	});
+	}
 	return all;
 }
 

@@ -15,6 +15,7 @@ import {
 import { newHint } from '../move/change';
 import { seat, tied } from '../move/eye';
 import { taken } from '../move/fellows';
+import { lends } from '../move/lent';
 import { EYE } from '../move/walk';
 import { type Cam, newWish, type Wish } from '../move/wish';
 import { WALK, type View } from '../zoom';
@@ -113,6 +114,10 @@ const none: { rides: readonly Rides[] } = { rides: [] };
 const plain = {} as Streets;
 /** The city for move/mover.ts, without anything to ride in: getting on is done here. */
 const bare = (town: Town): Streets => Object.assign(plain, town, none);
+lends(() => {
+	for (const name of Object.keys(plain)) delete (plain as Record<string, unknown>)[name];
+	found.ride = null;
+});
 
 export const newSay = (): Say => ({ does: '', kind: '', line: '', to: '', stop: '' });
 

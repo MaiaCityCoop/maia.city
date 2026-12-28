@@ -13,6 +13,8 @@ export const EASE = 1.6;
 
 export type Spot = { x: number; y: number; z: number; dx: number; dz: number };
 
+type Lined = { line: Pt[]; limit: number; pull?: number; step?: number };
+
 export class Paths {
 	readonly first: Int32Array;
 	readonly samples: Int32Array;
@@ -23,37 +25,50 @@ export class Paths {
 	/** The highest speed at each sample: the limit, less in curves and before them. */
 	readonly cap: Float32Array;
 
-	constructor(
-		lines: { line: Pt[]; limit: number; pull?: number; step?: number }[],
-		height: HeightAt,
-		drop = KERB
-	) {
-		const all = lines.map(({ line, step }) => even(line, step ?? 1));
+	private constructor(all: readonly Pt[][]) {
 		const total = all.reduce((n, l) => n + l.length, 0);
-		this.first = new Int32Array(lines.length);
-		this.samples = new Int32Array(lines.length);
-		this.length = new Float32Array(lines.length);
+		this.first = new Int32Array(all.length);
+		this.samples = new Int32Array(all.length);
+		this.length = new Float32Array(all.length);
 		this.x = new Float32Array(total);
 		this.y = new Float32Array(total);
 		this.z = new Float32Array(total);
 		this.cap = new Float32Array(total);
+	}
+
+	/** Lays them line by line: some are ten kilometres long, and all of them together are seven
+	 * hundred. */
+	static *of(lines: readonly Lined[], height: HeightAt, drop = KERB): Generator<void, Paths> {
+		const all: Pt[][] = [];
+		for (const [i, { line, step }] of lines.entries()) {
+			all.push(even(line, step ?? 1));
+			if (line.length > 200 || i % 32 === 31) yield;
+		}
+		const paths = new Paths(all);
+		yield;
 		let at = 0;
-		all.forEach((line, i) => {
-			this.first[i] = at;
-			this.samples[i] = line.length;
-			this.length[i] = Math.max(lengthOf(line), 0.01);
-			line.forEach((p, k) => {
-				this.x[at + k] = p[0];
-				this.z[at + k] = p[1];
-				this.y[at + k] = height(p[0], p[1]) - drop;
-				const { limit, pull = PULL, step = 1 } = lines[i]!;
-				this.cap[at + k] = Math.min(limit, bendSpeed(line, k, pull, Math.round(4 / step)));
-			});
-			const gap = this.length[i]! / Math.max(line.length - 1, 1);
-			for (let k = at + line.length - 2; k >= at; k--)
-				this.cap[k] = Math.min(this.cap[k]!, Math.sqrt(this.cap[k + 1]! ** 2 + 2 * EASE * gap));
+		for (const [i, line] of all.entries()) {
+			paths.lay(i, at, line, lines[i]!, (x, z) => height(x, z) - drop);
 			at += line.length;
+			if (line.length > 200 || i % 32 === 31) yield;
+		}
+		return paths;
+	}
+
+	private lay(i: number, at: number, line: Pt[], as: Lined, height: HeightAt): void {
+		const { limit, pull = PULL, step = 1 } = as;
+		this.first[i] = at;
+		this.samples[i] = line.length;
+		this.length[i] = Math.max(lengthOf(line), 0.01);
+		line.forEach((p, k) => {
+			this.x[at + k] = p[0];
+			this.z[at + k] = p[1];
+			this.y[at + k] = height(p[0], p[1]);
+			this.cap[at + k] = Math.min(limit, bendSpeed(line, k, pull, Math.round(4 / step)));
 		});
+		const gap = this.length[i]! / Math.max(line.length - 1, 1);
+		for (let k = at + line.length - 2; k >= at; k--)
+			this.cap[k] = Math.min(this.cap[k]!, Math.sqrt(this.cap[k + 1]! ** 2 + 2 * EASE * gap));
 	}
 
 	/** Writes the place and the direction at `s` metres along a path; past its ends it runs straight on. */

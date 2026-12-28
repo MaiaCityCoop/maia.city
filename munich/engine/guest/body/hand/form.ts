@@ -11,6 +11,7 @@ import {
 	right,
 	THUMB
 } from '../bones';
+import { pause } from '../../../render/queue';
 import { Clay, strongest } from '../clay';
 import { backAt, outOf, toRoots, toSkin, widthAt } from './flesh';
 import {
@@ -26,7 +27,7 @@ import {
 	type V3
 } from './measure';
 import { onSheet } from './sheets';
-import { type Net, type Point, type Strip, weave } from './weave';
+import { type Net, type Point, type Strip, weaving } from './weave';
 
 /** What the picture of the skin is painted from: a place of the hand, and as its finger sees it. */
 export type Brush = {
@@ -173,9 +174,9 @@ export function withArm(hold: Hold, along: number): Hold {
 	return [[right('twist'), arm], ...hold.slice(0, 3).map(([b, w]) => [b, w * (1 - arm)] as const)];
 }
 
-function skin(net: Net, clay: Clay, brush: Brush): void {
-	const held = holds(net);
-	const deep = net.points.map(depthAt);
+function* skin(net: Net, clay: Clay, brush: Brush): Generator<void, void> {
+	const held = yield* pause(holds(net));
+	const deep = yield* pause(net.points.map(depthAt));
 	for (const strip of net.strips) {
 		const { name, rows } = strip;
 		const [along, across] = measure(net.points, strip);
@@ -259,12 +260,13 @@ function nail(i: number, clay: Clay, brush: Brush): void {
 }
 
 /** The right hand, and what its skin is painted from. */
-export function rightHand(): { clay: Clay; brush: Brush; rim: Rim } {
-	const net = weave();
+export function* growing(): Generator<void, { clay: Clay; brush: Brush; rim: Rim }> {
+	const net = yield* weaving();
 	const clay = new Clay();
 	const brush: Brush = { hand: [], spot: [], back: [] };
-	skin(net, clay, brush);
+	yield* skin(net, clay, brush);
 	for (let i = 0; i < 5; i++) nail(i, clay, brush);
+	yield;
 	const first = net.strips.find((s) => s.name === 'palm')!.rows[0]!;
 	const rim = first.map((id) => ({ p: net.points[id]!.p, n: net.points[id]!.n }));
 	return { clay, brush, rim };

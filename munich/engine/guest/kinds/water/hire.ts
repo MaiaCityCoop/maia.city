@@ -111,6 +111,7 @@ export class Hire implements Others {
 	}
 
 	dispose(): void {
+		if (this.boating.others === (this as unknown)) this.boating.others = null;
 		this.look?.dispose();
 	}
 }

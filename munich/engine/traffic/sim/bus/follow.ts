@@ -1,6 +1,7 @@
 // Lays a told way onto the ground: the timetable draws it along the middle of the street, a bus
 // drives in its lane, comes to the kerb at a stop, and swings through a corner in a curve.
 import type { Pt } from '../../../../city/geo';
+import { pause } from '../../../render/queue';
 import { CAR, type Net } from '../../network/lanes';
 import { even, nearest } from '../../network/line';
 import { SIZE } from '../kinds';
@@ -101,7 +102,13 @@ function keep({ half, street }: Under, against: boolean): number {
 	return Math.max(Math.min(half / 2, half - HALF - PASSING), Math.min(1.65, half - 0.9));
 }
 
-function seatsOf(line: Pt[], dirs: Pt[], streets: BusStreets, lanes: LaneMap): (Seat | null)[] {
+type Seats = (Seat | null)[];
+function* seatsOf(
+	line: Pt[],
+	dirs: Pt[],
+	streets: BusStreets,
+	lanes: LaneMap
+): Generator<void, Seats> {
 	const seat = (i: number): Seat | null => {
 		const [p, dir] = [line[i]!, dirs[i]!];
 		const u = streets.under(p[0], p[1], dir[0], dir[1], REACH);
@@ -134,9 +141,13 @@ function seatsOf(line: Pt[], dirs: Pt[], streets: BusStreets, lanes: LaneMap): (
 		return { off: Math.max(Math.min(off, most), low), kerb: most };
 	};
 	// Every third place is asked for; between two alike the way keeps its place.
-	const out: (Seat | null)[] = new Array(line.length).fill(null);
-	for (let i = 0; i < line.length; i += EACH) out[i] = seat(i);
+	const out: Seats = new Array(line.length).fill(null);
+	for (let i = 0; i < line.length; i += EACH) {
+		out[i] = seat(i);
+		if (i % 32 < EACH) yield;
+	}
 	for (let i = 0; i < line.length; i++) {
+		if (i % 64 === 63) yield;
 		if (i % EACH === 0) continue;
 		const before = i - (i % EACH);
 		const [a, b] = [out[before], out[before + EACH]];
@@ -151,7 +162,7 @@ function seatsOf(line: Pt[], dirs: Pt[], streets: BusStreets, lanes: LaneMap): (
 }
 
 /** Fills what has no street from both sides, over longer stretches along the told way itself. */
-function fill(seats: (Seat | null)[]): {
+function fill(seats: Seats): {
 	off: number[];
 	kerb: number[];
 	holes: [number, number][];
@@ -216,17 +227,18 @@ function rounded(line: Pt[], times: number): Pt[] {
 
 export type Laid = { line: Pt[]; halts: number[]; gaps: Gap[] };
 
-/** The line a bus drives, with the metres at which its nose stands at each stop. */
-export function follow(
+/** The line a bus drives, with the metres at which its nose stands at each stop: laid step by step,
+ * for one of them may be fifteen kilometres long. */
+export function* follow(
 	told: Pt[],
 	stops: { x: number; z: number; along: number }[],
 	streets: BusStreets,
 	lanes: LaneMap,
 	blocked: Blocked
-): Laid {
+): Generator<void, Laid> {
 	const line = even(told, STEP);
 	const dirs = directions(line, 2);
-	const { off, kerb, holes } = fill(seatsOf(line, dirs, streets, lanes));
+	const { off, kerb, holes } = fill(yield* seatsOf(line, dirs, streets, lanes));
 	const soft = gently(off, SLANT);
 	const side = Array.from(soft, (v, i) => {
 		let share = 0;
@@ -240,9 +252,11 @@ export function follow(
 		const smooth = share * share * (3 - 2 * share);
 		return v + Math.min(Math.max(kerb[i]! - v, 0), 4) * smooth;
 	});
-	const bent = rounded(aside(line, dirs, side), ROUND);
+	yield;
+	const bent = yield* pause(rounded(aside(line, dirs, side), ROUND));
 	const ways = directions(bent, 2);
-	const out = rounded(aside(bent, ways, clearOf(bent, ways, streets, blocked, SLANT * STEP)), EASE);
+	const clear = yield* clearOf(bent, ways, streets, blocked, SLANT * STEP);
+	const out = yield* pause(rounded(aside(bent, ways, clear), EASE));
 	let from = 0;
 	const at = [0];
 	for (let i = 1; i < out.length; i++)
@@ -255,10 +269,12 @@ export function follow(
 		from = Math.max(from + 1, found);
 		return Math.min(from, at.at(-1)!);
 	});
-	const gaps = holes.map(([a, b]): Gap => {
+	const gaps: Gap[] = [];
+	for (const [a, b] of holes) {
+		yield;
 		const m = line[Math.round((a + b) / 2)]!;
 		const tunnel = streets.below(line.slice(a, b + 1));
-		return { from: at[a]!, to: at[b]!, name: streets.nameAt(m[0], m[1]), tunnel };
-	});
+		gaps.push({ from: at[a]!, to: at[b]!, name: streets.nameAt(m[0], m[1]), tunnel });
+	}
 	return { line: out, halts, gaps };
 }

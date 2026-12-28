@@ -4,6 +4,7 @@ import type { Pt } from '../../../city/geo';
 import { WORLD } from '../../../city/geo';
 import { readLines, type Way } from '../../lines';
 import type { Baked } from '../../parts';
+import { pause } from '../../render/queue';
 import { tellBuses } from '../look/paper';
 import type { Blocked } from '../sim/bus/clear';
 import { follow, type Gap, LaneMap } from '../sim/bus/follow';
@@ -92,11 +93,15 @@ const clean = (line: Pt[]) =>
 
 export type BusRoads = { ways: Way[]; streets: BusStreets };
 /** What buses need of the streets before the lanes of the cars are laid: their own lanes. */
-export function busRoads(baked: Baked, roads: Street[]): BusRoads | null {
+export function* busRoads(baked: Baked, roads: Street[]): Generator<void, BusRoads | null> {
 	if (!baked.lines) return null;
 	const ways = readLines(baked.lines).filter((w) => w.kind === 'bus' && w.way.length > 1);
-	const streets = new BusStreets(roads);
-	for (const w of ways) streets.mark(w.way);
+	yield;
+	const streets = yield* new BusStreets().laying(roads);
+	for (const w of ways) {
+		streets.mark(w.way);
+		yield;
+	}
 	return { ways, streets };
 }
 
@@ -125,15 +130,23 @@ function meet(l: BusLine, to: BusLine): void {
 	l.onto = at;
 }
 
-export function layBuses({ ways, streets }: BusRoads, net: Net, blocked: Blocked): BusLine[] {
-	const lanes = new LaneMap(net);
+/** The lines of the timetable, laid; none where the map came without it. */
+export function* busesOf(
+	roads: BusRoads | null,
+	net: Net,
+	blocked: Blocked
+): Generator<void, BusLine[]> {
+	if (!roads) return [];
+	const { ways, streets } = roads;
+	const lanes = yield* pause(new LaneMap(net));
+	yield* streets.joining();
 	const next = ways.map((w, i) => (w.halts.at(-1)!.inside ? partner(ways, i) : -1));
 	const stays = ways.map((w, i) => next[i]! >= 0 && onward(w, ways[next[i]!]!));
-	const round = ways.map((_, i) =>
-		next[i]! < 0 || stays[i] ? [] : back(ways, i, next[i]!, streets)
-	);
+	const round: Pt[][] = [];
+	for (let i = 0; i < ways.length; i++)
+		round.push(yield* pause(next[i]! < 0 || stays[i] ? [] : back(ways, i, next[i]!, streets)));
 	const comes = ways.map((w, i) => (stays[i] ? w.way : round[i]!));
-	const lines = ways.map((w, i): BusLine => {
+	const lay = function* (w: Way, i: number): Generator<void, BusLine> {
 		// Before the first stop it already is on the street, where the bus of the way there arrives:
 		// the same for all trips of the line from this stop, for that bus may take any of them.
 		const before = (comes.find((r, j) => r.length && begin(ways[next[j]!]!, w)) ?? []).slice(0, -1);
@@ -145,7 +158,7 @@ export function layBuses({ ways, streets }: BusRoads, net: Net, blocked: Blocked
 		const told = clean([...early, ...w.way, ...after]);
 		const reached = w.halts.filter((h) => h.along >= 0);
 		const stops = reached.map((h) => ({ x: h.x, z: h.z, along: h.along + lead }));
-		const { line, halts, gaps } = follow(told, stops, streets, lanes, blocked);
+		const { line, halts, gaps } = yield* follow(told, stops, streets, lanes, blocked);
 		return {
 			...{ line: w.line, sign: w.sign, from: w.from, to: w.to, way: w, path: line, gaps },
 			halts: reached.map((h, k) => ({ ...h, at: halts[k]! })),
@@ -156,15 +169,10 @@ export function layBuses({ ways, streets }: BusRoads, net: Net, blocked: Blocked
 			onto: 0,
 			stays: stays[i]!
 		};
-	});
+	};
+	const lines: BusLine[] = [];
+	for (const [i, w] of ways.entries()) lines.push(yield* lay(w, i));
 	for (const l of lines) if (l.next >= 0) meet(l, lines[l.next]!);
-	return lines;
-}
-
-/** The lines of the timetable, laid; none where the map came without it. */
-export function busesOf(roads: BusRoads | null, net: Net, blocked: Blocked): BusLine[] {
-	if (!roads) return [];
-	const lines = layBuses(roads, net, blocked);
 	tellBuses(lines.map((l) => [l.line, l.sign] as const));
 	return lines;
 }

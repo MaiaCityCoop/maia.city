@@ -70,19 +70,22 @@ function settle(c: Open, paths: Paths, rails: number): Contact {
 export type Street = { first: number; reach: (path: number) => number };
 
 /** The paths of the cars in places two metres apart. */
-export function nearOf(paths: Paths, rails: number): Near {
+export function* nearOf(paths: Paths, rails: number): Generator<void, Near> {
 	const near = new Near();
-	for (let p = 0; p < rails; p++) for (const s of walk(paths, p, 2)) near.add(s);
+	for (let p = 0; p < rails; p++) {
+		for (const s of walk(paths, p, 2)) near.add(s);
+		if (p % 32 === 31) yield;
+	}
 	return near;
 }
 
-export function contactsOf(
+export function* contactsOf(
 	paths: Paths,
 	rails: number,
 	routes: number,
-	{ first, reach }: Street = { first: rails, reach: () => 2.55 },
-	near = nearOf(paths, rails)
-): Contact[] {
+	near: Near,
+	{ first, reach }: Street = { first: rails, reach: () => 2.55 }
+): Generator<void, Contact[]> {
 	const step = 2;
 	const out: Contact[] = [];
 	for (let r = 0; r < routes; r++) {
@@ -136,6 +139,7 @@ export function contactsOf(
 				}
 		}
 		for (const c of open.values()) close(c);
+		yield;
 	}
 	return out;
 }

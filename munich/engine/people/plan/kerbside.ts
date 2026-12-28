@@ -67,11 +67,12 @@ const BIKES = [
 	0x1b1c1e, 0x23262a, 0x7a1f1f, 0x1f3f6e, 0x9aa0a4, 0x2c5a44, 0xd8d5cc, 0x3b3b3d, 0xb5642a
 ];
 
-export function placeSpots(spots: Spot[], floor: Floor): Plan {
+export function* placeSpots(spots: Spot[], floor: Floor): Generator<void, Plan> {
 	const plan: Plan = { things: [], seats: [] };
 	const pillars = new Set<string>();
 	for (let i = 0; i < PILLARS.length; i += 2) pillars.add(`${PILLARS[i]},${PILLARS[i + 1]}`);
-	for (const s of spots) {
+	for (const [i, s] of spots.entries()) {
+		if (i % 32 === 31) yield;
 		const kind = PLAIN[s.kind];
 		if (s.kind === 'hydrant') hydrant(plan, floor, s, pillars);
 		else if (s.kind === 'bench') bench(plan, floor, s);

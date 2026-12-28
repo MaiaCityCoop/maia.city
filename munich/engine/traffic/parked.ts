@@ -1,5 +1,6 @@
 // Cars at the kerb in the side streets, where the carriageway leaves room for them.
 import type { HeightAt } from '../../city/height';
+import { made } from '../render/queue';
 import { atStadium } from '../stadium/seam';
 import type { Fleet } from './fleet';
 import { sidesOf, town } from './look/beside';
@@ -25,24 +26,31 @@ const LOOSE = 0.9;
 const CORNER = 6;
 
 /** Metres up to which one can tell what a parked car mirrors. */
-const NEAR = 90;
+export const NEAR = 90;
 
 export type Place = Pose & { kind: Kind; seed: number };
 
 /** Every place where a car stands, on the ground and in the direction of traffic. */
-export function placesToPark(
-	plan: Plan,
-	height: HeightAt,
-	blocked: (x: number, z: number, r: number) => boolean
-): Place[] {
+export type Blocked = (x: number, z: number, r: number) => boolean;
+export const placesToPark = (plan: Plan, height: HeightAt, blocked: Blocked): Place[] =>
+	made(seeking(plan, height, blocked));
+
+/** The same step by step, street by street. */
+export function* seeking(plan: Plan, height: HeightAt, blocked: Blocked): Generator<void, Place[]> {
 	const [near, rails, buses] = [new Near(), new Near(), new Near()];
 	const nets = [plan.net, plan.quiet];
 	for (const l of nets.flatMap((net) => [...net.lanes, ...net.links]))
 		for (const s of along(l.line, 0)) near.add(s);
-	for (const r of plan.routes) for (const s of along(r.line, 0)) rails.add(s);
-	for (const b of plan.buses)
+	yield;
+	for (const r of plan.routes) {
+		for (const s of along(r.line, 0)) rails.add(s);
+		yield;
+	}
+	for (const b of plan.buses) {
 		for (const s of along(b.path, 0))
 			if (inRegion([s.x, s.z]) || inGiesing([s.x, s.z])) buses.add(s);
+		yield;
+	}
 	const free = (net: Near, x: number, z: number, r: number) => net.around(x, z, r).next().done;
 	const out: Place[] = [];
 	const y = (x: number, z: number) => height(x, z) - KERB;
@@ -83,8 +91,23 @@ export function placesToPark(
 				const mid = (y(front[0]!, front[1]!) + y(rear[0]!, rear[1]!)) / 2;
 				out.push({ x, y: mid, z, fx: dx, fy: climb, fz: dz, steer: 0, kind, seed });
 			}
+		yield;
 	}
 	return out;
+}
+
+/** Gives a body of the fleet the looks of the car that stands at a place; `own` is the car's number
+ * where every car has a body for good. */
+export function park(fleet: Fleet, id: number, place: Place, own = id): void {
+	const { kind, seed } = place;
+	// Taxis wait at their ranks, not in side streets.
+	const paint = paintFor(kind, seed);
+	const hex = paint.taxi ? paintOf(chance(seed, 54)) : paint.hex;
+	fleet.dress(id, light(hex), 0, Math.floor(chance(seed, 86) * PLATE_COUNT), own);
+	fleet.seats(id, ...seatOf(kind));
+	fleet.place(id, place);
+	const steer = chance(seed, 87) < 0.25 ? (chance(seed, 88) - 0.5) * 0.9 : 0;
+	fleet.drive(id, LAMP.parked, chance(seed, 89) * 6, steer);
 }
 
 export class Parked {
@@ -101,16 +124,8 @@ export class Parked {
 	) {
 		this.known = new Uint8Array(places.length);
 		this.ids = places.map((place) => {
-			const { kind, seed } = place;
-			const id = fleet.add(modelOf(kind, seed));
-			// Taxis wait at their ranks, not in side streets.
-			const paint = paintFor(kind, seed);
-			const hex = paint.taxi ? paintOf(chance(seed, 54)) : paint.hex;
-			fleet.dress(id, light(hex), 0, Math.floor(chance(seed, 86) * PLATE_COUNT));
-			fleet.seats(id, ...seatOf(kind));
-			fleet.place(id, place);
-			const steer = chance(seed, 87) < 0.25 ? (chance(seed, 88) - 0.5) * 0.9 : 0;
-			fleet.drive(id, LAMP.parked, chance(seed, 89) * 6, steer);
+			const id = fleet.add(modelOf(place.kind, place.seed));
+			park(fleet, id, place);
 			return id;
 		});
 	}

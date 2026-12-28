@@ -3,6 +3,7 @@
 // ball out. Both are asked many times a frame and make no garbage.
 import type { Ring } from '../../city/outlines';
 import { type Block, type Body, isPost, type Post } from '../body';
+import { made } from '../render/queue';
 import { Grid } from './grid';
 
 export type { Block, Post };
@@ -16,27 +17,72 @@ export const newTouch = (): Touch => ({ nx: 0, ny: 0, nz: 0, depth: 0 });
  * line and runs back and forth across the open way: such a pair of edges is no wall.
  */
 export function wallsOf(ring: Ring): number[] {
-	const name = (a: Ring[number], b: Ring[number]) => `${a[0]},${a[1]},${b[0]},${b[1]}`;
-	const next = (k: number) => ring[(k + 1) % ring.length]!;
-	const count = new Map<string, number>();
-	ring.forEach((a, k) => {
-		count.set(name(a, next(k)), (count.get(name(a, next(k))) ?? 0) + 1);
-	});
-	return ring.flatMap((a, k) => {
-		const b = next(k);
-		return (a[0] === b[0] && a[1] === b[1]) || count.has(name(b, a)) ? [] : [...a, ...b];
-	});
+	const out: number[] = [];
+	for (let k = 0; k < ring.length; k++) {
+		const [a, b] = [ring[k]!, ring[(k + 1) % ring.length]!];
+		if ((a[0] === b[0] && a[1] === b[1]) || runs(ring, b, a)) continue;
+		out.push(a[0], a[1], b[0], b[1]);
+	}
+	return out;
+}
+
+/** Whether a ring has an edge from one corner to another. */
+function runs(ring: Ring, [ax, az]: Ring[number], [bx, bz]: Ring[number]): boolean {
+	for (let k = 0; k < ring.length; k++) {
+		const from = ring[k]!;
+		if (from[0] !== ax || from[1] !== az) continue;
+		const to = ring[(k + 1) % ring.length]!;
+		if (to[0] === bx && to[1] === bz) return true;
+	}
+	return false;
 }
 
 /** What the last look at one block told: the nearest point of its wall. */
 const wall = { d: 0, nx: 0, nz: 0 };
 
+/** Of all blocks: the corners of their walls in the order in which one goes along them, the first
+ * corner of each block, and its bounds. Where a wall ends and the next one begins elsewhere there is
+ * a corner that is no number. */
+type Laid = { corners: number[]; from: Int32Array; boxes: Float32Array };
+/** Blocks after which the picture may go on: the whole city has 35,000. */
+const LOT = 7000;
+
+export function* laying(blocks: readonly Block[]): Generator<void, Laid> {
+	const n = blocks.length;
+	const laid = { corners: [], from: new Int32Array(n + 1), boxes: new Float32Array(n * 4) };
+	for (let i = 0; i < n; i++) {
+		if (i % LOT === LOT - 1) yield;
+		lay(laid, i, blocks[i]!);
+	}
+	return laid;
+}
+
+function lay({ corners, from, boxes }: Laid, i: number, { rings, walls }: Block): void {
+	let [minX, minZ, maxX, maxZ] = [Infinity, Infinity, -Infinity, -Infinity];
+	for (const ring of rings) {
+		for (const [x, z] of ring) {
+			[minX, minZ] = [Math.min(minX, x), Math.min(minZ, z)];
+			[maxX, maxZ] = [Math.max(maxX, x), Math.max(maxZ, z)];
+		}
+	}
+	const edges = walls ?? rings.flatMap(wallsOf);
+	for (let k = 0; k < edges.length; k += 4) {
+		const [ax, az, bx, bz] = [edges[k]!, edges[k + 1]!, edges[k + 2]!, edges[k + 3]!];
+		if (!k) corners.push(ax, az);
+		else if (corners.at(-2) !== ax || corners.at(-1) !== az)
+			corners.push(Number.NaN, Number.NaN, ax, az);
+		corners.push(bx, bz);
+	}
+	boxes.set([minX, minZ, maxX, maxZ], i * 4);
+	from[i + 1] = corners.length / 2;
+}
+
 export class Solids {
 	private readonly grid: Grid;
 	private readonly blocks: number;
-	/** Of each block: the first of its edges, and the first that is no longer its own. */
+	/** Of each block: the first of its corners, and the first that is no longer its own. */
 	private readonly from: Int32Array;
-	private readonly edges: Float32Array;
+	private readonly corners: Float32Array;
 	private readonly low: Float32Array;
 	private readonly high: Float32Array;
 	private readonly posts: Float32Array;
@@ -45,30 +91,22 @@ export class Solids {
 	/** 1 for what is not there now: a cafe's tables in winter. Blocks first, then posts. */
 	readonly gone: Uint8Array;
 
-	constructor(blocks: readonly Block[], posts: readonly Post[] = []) {
+	/** `laid` are the walls of the same blocks, if they were made beforehand in pieces. */
+	constructor(
+		blocks: readonly Block[],
+		posts: readonly Post[] = [],
+		{ corners, from, boxes: bounds }: Laid = made(laying(blocks))
+	) {
 		const n = blocks.length;
 		const boxes = new Float32Array((n + posts.length) * 4);
 		this.gone = new Uint8Array(n + posts.length);
-		const edges: number[] = [];
+		boxes.set(bounds);
 		this.blocks = n;
 		this.loose = new Float32Array(n);
-		this.from = new Int32Array(n + 1);
+		this.from = from;
 		this.low = Float32Array.from(blocks, (b) => b.low);
 		this.high = Float32Array.from(blocks, (b) => b.high);
-		blocks.forEach(({ rings, walls }, i) => {
-			let [minX, minZ, maxX, maxZ] = [Infinity, Infinity, -Infinity, -Infinity];
-			for (const ring of rings) {
-				for (const [x, z] of ring) {
-					[minX, minZ] = [Math.min(minX, x), Math.min(minZ, z)];
-					[maxX, maxZ] = [Math.max(maxX, x), Math.max(maxZ, z)];
-				}
-				if (!walls) edges.push(...wallsOf(ring));
-			}
-			if (walls) edges.push(...walls);
-			boxes.set([minX, minZ, maxX, maxZ], i * 4);
-			this.from[i + 1] = edges.length / 4;
-		});
-		this.edges = new Float32Array(edges);
+		this.corners = new Float32Array(corners);
 		this.posts = new Float32Array(posts.length * 5);
 		posts.forEach(({ x, y, z, r, tall }, i) => {
 			this.posts.set([x, z, r, y, y + tall], i * 5);
@@ -77,15 +115,21 @@ export class Solids {
 		this.grid = new Grid(boxes);
 	}
 
+	/** Bytes in which all walls lie. */
+	get walls(): number {
+		return this.corners.byteLength;
+	}
+
 	/** The signed distance to a block's wall, negative inside, and the way out. False if far off. */
 	private wallOf(i: number, x: number, z: number, r: number): boolean {
-		const { edges } = this;
+		const { corners } = this;
 		let inside = false;
 		let best = Infinity;
 		let [bx, bz] = [0, 0];
-		for (let k = this.from[i]! * 4; k < this.from[i + 1]! * 4; k += 4) {
-			const [ax, az] = [edges[k]!, edges[k + 1]!];
-			const [ex, ez] = [edges[k + 2]! - ax, edges[k + 3]! - az];
+		for (let k = this.from[i]! * 2; k < this.from[i + 1]! * 2 - 2; k += 2) {
+			const [ax, az] = [corners[k]!, corners[k + 1]!];
+			const [ex, ez] = [corners[k + 2]! - ax, corners[k + 3]! - az];
+			if (Number.isNaN(ex)) continue;
 			if (az > z !== az + ez > z && x < (ex * (z - az)) / ez + ax) inside = !inside;
 			const t = Math.min(Math.max(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez), 0), 1);
 			const [dx, dz] = [x - ax - ex * t, z - az - ez * t];
@@ -193,6 +237,9 @@ function cap(
 	else take(out, r - v, 0, end, 0);
 }
 
+/** Blocks before posts, as the solids count them. */
+export const sorted = (bodies: readonly Body[]) =>
+	[bodies.filter((b): b is Body & Block => !isPost(b)), bodies.filter(isPost)] as const;
+
 /** Bodies of any shape as one lot, blocks before posts as `gone` counts them. */
-export const solidsOf = (all: readonly Body[]): Solids =>
-	new Solids(all.filter((b) => !isPost(b)) as Block[], all.filter(isPost) as Post[]);
+export const solidsOf = (all: readonly Body[]): Solids => new Solids(...sorted(all));

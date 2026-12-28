@@ -3,11 +3,14 @@
 import type { Walls } from '../../city/outlines';
 import { reach, type View, WALK } from '../zoom';
 import { between, viewCam } from './camera';
+import { lends } from './lent';
 import type { Mover, Town } from './mover';
 import { walkerCam } from './walk';
 import { type Cam, clamp, newCam, share, swing } from './wish';
 
-const ground = { x: 0, z: 0, soft: 0, all: (_x: number, _z: number) => 0 };
+const nowhere = (_x: number, _z: number) => 0;
+const ground = { x: 0, z: 0, soft: 0, all: nowhere };
+lends(() => (ground.all = nowhere));
 /** Near the walker the ground is what the feet feel; farther off it is the city's. */
 const underFeet = (x: number, z: number) =>
 	Math.abs(x - ground.x) < 3 && Math.abs(z - ground.z) < 3 ? ground.soft : ground.all(x, z);

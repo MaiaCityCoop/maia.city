@@ -1,5 +1,6 @@
 // Where something that runs on a line opens its doors soon: a tram, a bus, a train.
 import { BUS_CABIN, TRAM_CABINS } from '../../move/cabins';
+import { lends } from '../../move/lent';
 import { newPose, outward } from '../../move/ride';
 import type { Spot as Near } from '../../traffic/network/paths';
 import { TRAM } from '../../traffic/sim/kinds';
@@ -103,6 +104,7 @@ export function bus(city: City, from: At): Spot | null {
 }
 
 const list: Offer[] = [];
+lends(() => (list.length = 0));
 const pose = newPose();
 
 /** On the platform, before a door of a train that opens it soon. */

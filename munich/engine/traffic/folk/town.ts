@@ -7,11 +7,12 @@ import type { Outline, Walls } from '../../../city/outlines';
 import type { Baked } from '../../parts';
 import { townOf } from '../../people/plan/kept';
 import { entriesOf } from '../../yards/entry';
+import { made, pause } from '../../render/queue';
 import type { Plan } from '../network/plan';
-import { type Place, placesToPark } from '../parked';
+import { type Blocked, type Place, seeking } from '../parked';
 import { World } from '../sim/world';
 import { Folk } from '.';
-import { linesBefore } from './crossings';
+import { crossing, linesBefore } from './crossings';
 
 /** The map, the ground the people walk on and the houses, as the people were given them. */
 type Asked = { baked: Baked; height: HeightAt; list: readonly Outline[] };
@@ -20,20 +21,34 @@ type Asked = { baked: Baked; height: HeightAt; list: readonly Outline[] };
 const ENTRY = 9;
 
 /** The traffic of a plan among the people of the town. */
-export function peopled(plan: Plan, asked: Asked): World {
+export const peopled = (plan: Plan, asked: Asked): World => made(peopling(plan, asked));
+
+/** The same step by step, path by path. */
+export function* peopling(plan: Plan, asked: Asked): Generator<void, World> {
 	const { ways, people } = townOf(asked);
-	const folk = new Folk(plan, ways, people);
-	linesBefore(plan, folk.on);
+	const on = yield* crossing(plan, ways);
+	const folk = yield* pause(new Folk(on, ways, people));
+	linesBefore(plan, on);
+	yield;
 	return new World(plan, folk);
 }
 
 /** Every place at the kerb where neither a house, a gateway, a thing nor the way of people is. */
-export function parkedIn(plan: Plan, on: HeightAt, walls: Walls, asked: Asked): Place[] {
+export const parkedIn = (...given: Parameters<typeof parking>): Place[] => made(parking(...given));
+
+/** The same step by step, street by street. */
+export function* parking(
+	plan: Plan,
+	on: HeightAt,
+	walls: Walls,
+	asked: Asked
+): Generator<void, Place[]> {
 	const entry = entriesOf(asked.baked.buildings?.arrays, ENTRY);
 	const { floor } = townOf(asked);
 	const busy = (x: number, z: number) =>
 		inBox(x, z, CORE) && (floor.taken(x, z) || floor.walked(x, z));
 	const used = (x: number, z: number, r: number) =>
 		busy(x, z) || busy(x + r, z) || busy(x - r, z) || busy(x, z + r) || busy(x, z - r);
-	return placesToPark(plan, on, (x, z, r) => walls.blocks(x, z, r) || entry(x, z) || used(x, z, r));
+	const blocked: Blocked = (x, z, r) => walls.blocks(x, z, r) || entry(x, z) || used(x, z, r);
+	return yield* seeking(plan, on, blocked);
 }

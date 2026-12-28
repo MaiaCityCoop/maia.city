@@ -109,7 +109,7 @@ class Taken {
 	}
 }
 
-function lanesOf(graph: Graph, unfit: Unfit): Lane[] {
+function* lanesOf(graph: Graph, unfit: Unfit): Generator<void, Lane[]> {
 	const lanes: Lane[] = [];
 	const taken = new Taken();
 	const order = [...graph.edges].sort(
@@ -138,6 +138,7 @@ function lanesOf(graph: Graph, unfit: Unfit): Lane[] {
 					name: e.name
 				});
 			}
+		yield;
 	}
 	return lanes;
 }
@@ -178,7 +179,7 @@ const sensible = (a: Lane, b: Lane, bend: number) => {
 /** Radians that a turn may lead astray: once round a small square is still one. */
 const CURL = 1.4;
 
-function linksOf(graph: Graph, lanes: Lane[], unfit: Unfit): Link[] {
+function* linksOf(graph: Graph, lanes: Lane[], unfit: Unfit): Generator<void, Link[]> {
 	const links: Link[] = [];
 	const bends = new Bends(graph);
 	// Where the direct way is shut, nobody turns by driving a loop the other way round first.
@@ -197,13 +198,16 @@ function linksOf(graph: Graph, lanes: Lane[], unfit: Unfit): Link[] {
 			junction,
 			hidden
 		});
-	for (const j of graph.junctions)
-		for (const [a, b, bend] of pairs(at(j, 'to'), at(j, 'from')))
-			if (sensible(a, b, bend)) {
-				const [p, q] = [end(a), start(b)];
-				const line = bends.across(a, b, swing(p.p, p.dir, q.p, q.dir), wrong);
-				if (!wrong(line)) push(a, b, bend, j.id, line);
-			}
+	for (const j of graph.junctions) {
+		for (const [a, b, bend] of pairs(at(j, 'to'), at(j, 'from'))) {
+			if (!sensible(a, b, bend)) continue;
+			const [p, q] = [end(a), start(b)];
+			const line = bends.across(a, b, swing(p.p, p.dir, q.p, q.dir), wrong);
+			if (!wrong(line)) push(a, b, bend, j.id, line);
+			yield;
+		}
+		yield;
+	}
 	const loose = links.filter((l) => {
 		if (!(l.use & CAR) || tightest(l.line) > 3.6) return true;
 		const other = (k: Link) => k !== l && (k.use & CAR) > 0 && Math.abs(k.bend) < 2;
@@ -212,6 +216,7 @@ function linksOf(graph: Graph, lanes: Lane[], unfit: Unfit): Link[] {
 		);
 	});
 	links.splice(0, links.length, ...loose);
+	yield;
 	tunnels(lanes, links, push);
 	return links;
 }
@@ -247,18 +252,18 @@ function tunnels(
 export type Net = { lanes: Lane[]; links: Link[]; graph: Graph };
 
 /** A net in which nobody drives: parked cars only have to know where the lanes would be. */
-export function quietNet(graph: Graph, unfit: Unfit): Net {
-	const lanes = lanesOf(graph, unfit);
-	return { lanes, links: linksOf(graph, lanes, unfit), graph };
+export function* quietNet(graph: Graph, unfit: Unfit): Generator<void, Net> {
+	const lanes = yield* lanesOf(graph, unfit);
+	return { lanes, links: yield* linksOf(graph, lanes, unfit), graph };
 }
 
 /**
  * Lanes and links with every dead end taken out, so a vehicle always has somewhere to go. Where the
  * region ends, a lane that leaves is joined to one that comes in: one car goes, another arrives.
  */
-export function buildNet(graph: Graph, unfit: Unfit): Net {
-	let lanes = lanesOf(graph, unfit);
-	let links = linksOf(graph, lanes, unfit);
+export function* layNet(graph: Graph, unfit: Unfit): Generator<void, Net> {
+	let lanes = yield* lanesOf(graph, unfit);
+	let links = yield* linksOf(graph, lanes, unfit);
 	const rim = (p: Pt) => !inRegion([p[0] * 1.002, p[1] * 1.002]);
 	const outs = lanes.filter((l) => rim(l.line.at(-1)!));
 	const ins = lanes.filter((l) => rim(l.line[0]!));
@@ -281,7 +286,7 @@ export function buildNet(graph: Graph, unfit: Unfit): Net {
 			hidden: true
 		});
 	}
-	for (let before = -1; ; ) {
+	for (let before = -1; ; yield) {
 		const [leaves, enters] = [new Map<number, number>(), new Map<number, number>()];
 		for (const l of links) {
 			leaves.set(l.a, (leaves.get(l.a) ?? 0) | l.use);

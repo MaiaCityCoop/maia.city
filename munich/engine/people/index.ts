@@ -1,9 +1,9 @@
 // People, and the street's furniture they use.
-import { Group, type IUniform, type Material, Vector3 } from 'three';
+import { Group, type IUniform, Vector3 } from 'three';
 import type { Season } from '../../film/types';
 import type { Stands } from '../mould';
 import type { Frame, Part } from '../part';
-import type { Build, Kit } from '../parts';
+import type { Kit } from '../parts';
 import type { Ask } from '../sound/asks/ask';
 import { yardLife } from '../yards/life';
 import { Guests, guests } from '../yards/life/guests';
@@ -12,17 +12,20 @@ import type { Thing } from './catalog';
 import { crowdAt, SCENES } from './crowd';
 import { farPeople, footShadows, Shown } from './far';
 import { outIn, THIRD } from './few';
+import type { Floor } from './floor';
 import { halos, LampLight, lampsOf } from './lamplight';
 import { Library, SHELF, table } from './library';
-import { bakePoses, ROWS, WIDTH } from './motion/clips';
+import { moulding } from './moulding';
+import { posing, ROWS, WIDTH } from './motion/clips';
 import { Near, wear } from './near';
 import { pictureNumber, takePictures } from './pictures';
 import { Courtesy, Standing } from './plan/courtesy';
-import { townOf } from './plan/kept';
+import { restTown, settling, type townOf } from './plan/kept';
 import { inBlocks, People } from './table';
-import type { Floor } from './floor';
 import { Things } from './things';
 import { lookOf, Wardrobe } from './wardrobe';
+import { off } from '../render/off';
+import { made, pause } from '../render/queue';
 
 /** Everybody on their way, and how much of the crowd is out at this hour. */
 type Walkers = { people: People; out: Float32Array };
@@ -30,64 +33,85 @@ type Walkers = { people: People; out: Float32Array };
 /** Without its gateways nobody gets into a yard. */
 const SHUT: ReturnType<typeof yardLife> = { people: [], things: [], doors: [] };
 
-/** Who lives behind the gateways, and all who are about in this city, those among them. */
-function everybody(kit: Kit, { ways, people, floor }: ReturnType<typeof townOf>) {
+/** Who lives behind the gateways, all who are about in this city, those among them, and the table in
+ * which each of them has a row. */
+function* everybody(kit: Kit, { ways, people: known, floor }: ReturnType<typeof townOf>) {
+	const [samples, loops] = [ways.at.length, ways.loops.length];
 	const yards = kit.left?.has('gateways and yards') ? SHUT : yardLife(kit, ways, floor);
-	return { yards, about: outIn([...people, ...yards.people], kit.small) };
+	yield;
+	const about = outIn([...known, ...yards.people], kit.small);
+	const people = yield* pause(new People(inBlocks([...about, ...guests()]), ways, kit.height));
+	// Who lives in the yards walks on ways of their own, which the next to ask does not want.
+	[ways.at.length, ways.loops.length] = [samples, loops];
+	if (kit.small) yield* people.rest();
+	return { yards, about, people };
 }
 
-type With = {
-	library: Library;
-	floor: Floor;
-	uniforms: Record<string, IUniform>;
-	/** Whether the layer is on: the light of its lamps lies on the whole picture. */
-	on(): boolean;
-};
-/** What stands along the streets, with the light of its lamps. */
-function furnish(kit: Kit, list: Thing[], { library, floor, uniforms, on }: With) {
-	const things = new Things(list, library, floor, kit.height, uniforms);
+/** Dresses everybody for a season, and says what each of them has on. */
+const dresser = (people: People, wardrobe: Wardrobe) =>
+	function* (season: Season) {
+		const { list } = people;
+		const looks: ReturnType<typeof lookOf>[] = [];
+		for (const [i, p] of list.entries()) {
+			const look = lookOf(p, season);
+			const wet = p.loop ? 'rainy' : 'rainyStill';
+			people.dress(i, look, pictureNumber(look.picture), pictureNumber(wet));
+			looks.push(look);
+			if (i % 128 === 127) yield;
+		}
+		people.texture.needsUpdate = true;
+		return wear(looks, list.length, wardrobe);
+	};
+
+type With = { library: Library; floor: Floor; uniforms: Record<string, IUniform> };
+/** What stands along the streets. The light of its lamps comes last (`light`), for it lies on the whole
+ * picture; `on` says whether the layer is to be seen. */
+function* furnish(kit: Kit, list: Thing[], { library, floor, uniforms }: With) {
+	const things = yield* pause(new Things(list, library, floor, kit.height, uniforms));
 	const lamps = lampsOf(things);
 	const shine = halos(lamps);
-	const object = new Group();
-	object.name = 'furniture';
+	const object = Object.assign(new Group(), { name: 'furniture' });
 	object.add(things.object, shine);
-	// Without a lamp there is no step for their light either.
-	if (lamps.count) kit.pass(new LampLight(lamps, on));
+	let leave: (() => void) | undefined;
 	return {
 		object,
+		light(on: () => boolean) {
+			// Without a lamp there is no step for their light either.
+			if (lamps.count) leave = kit.pass(new LampLight(lamps, on));
+		},
 		update(frame: Frame) {
 			things.update(frame);
 			shine.visible = frame.air.night > 0.02;
 		},
 		dispose() {
+			leave?.();
 			things.dispose();
-			shine.geometry.dispose();
-			(shine.material as Material).dispose();
+			off(shine);
 		}
 	};
 }
 
-export const buildPeople: Build = (kit) => {
-	const town = townOf({ ...kit, list: kit.walls.list });
-	const { ways, things: placed, floor } = town;
-	const { yards, about } = everybody(kit, town);
-	const list = inBlocks([...about, ...guests()]);
-	const people = new People(list, ways, kit.height);
-	const seated = new Guests(people, kit.scene);
-	const courtesy = new Courtesy(people, town);
-	const standing = new Standing(about, kit.height);
+type Crowd = Part & Stands & { asks: readonly Ask[]; walkers: Walkers };
+
+export const buildPeople = (kit: Kit): Crowd => made(layPeople(kit));
+
+/** The same step by step, so that the picture goes on meanwhile. */
+export function* layPeople(kit: Kit): Generator<void, Crowd> {
+	const asked = { baked: kit.baked, height: kit.height, list: kit.walls.list };
+	const town = yield* settling(asked);
+	const { things: placed, floor, bodies } = town;
+	const { yards, about, people } = yield* everybody(kit, town);
+	yield;
+	if (kit.small) restTown(asked);
+	const seated = yield* pause(new Guests(people, kit.scene));
+	const courtesy = yield* pause(new Courtesy(people, { floor, bodies }));
+	const standing = yield* pause(new Standing(about, kit.height));
+	yield* moulding();
 	const library = new Library(SHELF);
-	const wardrobe = new Wardrobe(library);
-	const dress = (season: Season) => {
-		const looks = list.map((p) => lookOf(p, season));
-		looks.forEach((look, i) => {
-			const wet = list[i]!.loop ? 'rainy' : 'rainyStill';
-			people.dress(i, look, pictureNumber(look.picture), pictureNumber(wet));
-		});
-		people.texture.needsUpdate = true;
-		return wear(looks, list.length, wardrobe);
-	};
-	const [poses, crowd] = [table(bakePoses(), WIDTH, ROWS), new Float32Array(SCENES.length)];
+	const wardrobe = yield* pause(new Wardrobe(library));
+	const dress = dresser(people, wardrobe);
+	const crowd = new Float32Array(SCENES.length);
+	const poses = yield* pause(table(yield* posing(), WIDTH, ROWS));
 	const uniforms: Record<string, IUniform> = {
 		uLibrary: { value: null },
 		uPeople: { value: people.texture },
@@ -97,22 +121,23 @@ export const buildPeople: Build = (kit) => {
 		uCrowd: { value: crowd },
 		uEye: { value: new Vector3() }
 	};
-	const on = () => object.visible;
+	const outfits = yield* pause(yield* dress('summer'));
 	// The panes and cats of the yards belong to whoever lives there.
 	const all = [...(kit.furnished ? [] : placed), ...yards.things];
-	const furniture = furnish(kit, all, { library, floor, uniforms, on });
-	floor.rest();
-	uniforms.uLibrary!.value = library.texture();
-	const pictures = takePictures(kit.renderer, library, wardrobe, uniforms);
-	const near = new Near(people, library, dress('summer'), uniforms, wardrobe.id('umbrella'));
-	const object = new Group();
-	object.name = 'people';
+	const furniture = yield* furnish(kit, all, { library, floor, uniforms });
+	yield* floor.resting();
+	// Filled before the table goes to the card, for whoever rides a tram: later, all is sent once more.
+	const empty = yield* pause(SHELF.fill());
+	uniforms.uLibrary!.value = yield* pause(library.texture());
+	const pictures = yield* pause(takePictures(kit.renderer, library, wardrobe, uniforms));
+	const near = new Near(people, library, outfits, uniforms, wardrobe.id('umbrella'));
+	const object = Object.assign(new Group(), { name: 'people' });
 	const shown = new Shown(people);
-	const far = farPeople(shown, pictures, uniforms);
-	const feet = footShadows(shown, uniforms);
+	const [far, feet] = [farPeople(shown, pictures, uniforms), footShadows(shown, uniforms)];
 	object.add(near.object, far, feet, furniture.object);
+	furniture.light(() => object.visible);
 	let season: Season = 'summer';
-	const part: Part & Stands & { asks: readonly Ask[]; walkers: Walkers } = {
+	return {
 		indoors: standing.indoors,
 		// Whoever walks stops whoever runs into them (move/passers.ts).
 		walkers: { people, out: crowd },
@@ -120,7 +145,7 @@ export const buildPeople: Build = (kit) => {
 		layer: 'people',
 		object,
 		update(frame) {
-			if (frame.air.season !== season) near.outfits = dress((season = frame.air.season));
+			if (frame.air.season !== season) near.outfits = made(dress((season = frame.air.season)));
 			const rain = frame.air.rain + frame.air.snowfall * 0.25;
 			uniforms.uRain!.value = rain;
 			(uniforms.uEye!.value as Vector3).copy(frame.camera.position);
@@ -137,12 +162,9 @@ export const buildPeople: Build = (kit) => {
 		dispose() {
 			near.dispose();
 			furniture.dispose();
-			for (const mesh of [far, feet]) {
-				mesh.geometry.dispose();
-				mesh.customDepthMaterial?.dispose();
-			}
+			off(far, feet);
 			for (const kept of [pictures, people, poses, uniforms.uLibrary!.value]) kept.dispose();
+			empty();
 		}
 	};
-	return part;
-};
+}

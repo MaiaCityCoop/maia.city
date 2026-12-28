@@ -67,6 +67,8 @@ export class Arrival {
 	private until = 0;
 	/** Milliseconds from there to the end of the next picture, one frame ago. */
 	private before = 0;
+	/** Whatever the machine: no more than this in one frame. */
+	private most = Infinity;
 
 	constructor(
 		private readonly ahead: Pick<Ahead, 'compile' | 'send'>,
@@ -90,7 +92,10 @@ export class Arrival {
 		return this.behind !== undefined;
 	}
 
-	begin(): void {
+	/** Somebody looks on from now. `most` milliseconds of a frame may go into the work, if the picture
+	 * is not to halt for longer. */
+	begin(most = Infinity): void {
+		this.most = most;
 		this.behind = setInterval(() => {
 			if (globalThis.document?.hidden) this.queue.work(BEHIND.ms);
 		}, BEHIND.every);
@@ -99,6 +104,7 @@ export class Arrival {
 	end(): void {
 		clearInterval(this.behind);
 		this.behind = undefined;
+		this.most = Infinity;
 	}
 
 	/** Keeps a new part out of sight until `show` says that it is ready. */
@@ -191,11 +197,18 @@ export class Arrival {
 		this.frame = frame;
 		const now = this.clock();
 		const gap = now - this.last;
-		const share = Math.max(this.share(gap, now - this.began) - spent, 0);
+		const left = Math.max(this.share(gap, now - this.began) - spent, 0);
+		const share = Math.min(left, this.halt(gap));
 		this.until = now + share;
 		this.before = gap;
 		this.queue.work(share);
 		this.last = this.clock();
+	}
+
+	/** How long the picture may halt for the work. Where one takes longer than that anyway, as long
+	 * again: a slow machine would draw many times over before the work is done. */
+	private halt(gap: number): number {
+		return Math.max(this.most, Math.min(gap, this.before) || 0);
 	}
 
 	/** Milliseconds for what is still to come, after a frame that took `own` to draw and was over

@@ -1,6 +1,6 @@
 // Where in a yard there is room for somebody: not in a wall, a shed or a garage, nor at the trunk
 // of a tree or at what stands on the pavement before the gateway.
-import { type Outline, type Walls, within } from '../../../city/outlines';
+import { covers, type Outline, type Walls } from '../../../city/outlines';
 import { shedsOf } from '../../facades/roofscape';
 import type { Baked } from '../../parts';
 import { type Floor, WALL } from '../../people/floor';
@@ -29,14 +29,15 @@ class Standing {
 	hit: Test = (x, z, r) => !!this.cells.get(key(x, z))?.some((test) => test(x, z, r));
 }
 
-type Box = { ring: Outline['ring']; x0: number; x1: number; z0: number; z1: number };
+type Box = { o: Outline; x0: number; x1: number; z0: number; z1: number };
 /** The houses by small squares and with their borders, because a load asks a hundred thousand times. */
 class Houses {
 	private readonly cells = new Map<number, Box[]>();
 	constructor(list: readonly Outline[]) {
-		for (const { ring, bottom } of list) {
+		for (const o of list) {
+			const { ring, bottom } = o;
 			if (bottom >= 2 || ring.length < 3) continue;
-			const box = { ring, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+			const box = { o, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
 			for (const [x, z] of ring) {
 				if (x < box.x0) box.x0 = x;
 				if (x > box.x1) box.x1 = x;
@@ -55,7 +56,7 @@ class Houses {
 		const cell = this.cells.get(Math.floor(x / WIDE) * 65536 + Math.floor(z / WIDE));
 		if (!cell) return false;
 		for (const b of cell)
-			if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && within(b.ring, x, z)) return true;
+			if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && covers(b.o, x, z)) return true;
 		return false;
 	}
 	hit = (x: number, z: number, r: number) =>

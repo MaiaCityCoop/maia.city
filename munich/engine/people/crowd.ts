@@ -1,5 +1,6 @@
 // Who is in the city: one row per person, with a lane or a fixed spot, a rank that says how busy
 // it must be for them to come out, and a seed for everything about their looks.
+import { made } from '../render/queue';
 import { type Place, PLACES } from './chains';
 import { type Loop, meetsGreen, type Ways } from './loops';
 import { chance } from './random';
@@ -116,9 +117,12 @@ function party(loop: Loop, start: number, seed: number): Person[] {
 	return [one({ side: (chance(seed, 4) - 0.5) * 0.16 })];
 }
 
-export function fillLoops(ways: Ways): Person[] {
+export const fillLoops = (ways: Ways): Person[] => made(filling(ways));
+
+/** The same step by step, loop by loop. */
+export function* filling(ways: Ways): Generator<void, Person[]> {
 	const people: Person[] = [];
-	ways.loops.forEach((loop, l) => {
+	for (const [l, loop] of ways.loops.entries()) {
 		const long = loop.count * loop.step;
 		const gap = 1 / (DENSITY[loop.place] * (loop.busy ?? 1));
 		// Most of a loop with lights is lost to red, so its slots are packed closer to begin with.
@@ -134,7 +138,8 @@ export function fillLoops(ways: Ways): Person[] {
 			const more = Math.min(-Math.log(1 - chance(seed, 21) * 0.98), 4);
 			at += APART + Math.max(gap - APART, 0) * scale * more;
 		}
-	});
+		yield;
+	}
 	return people;
 }
 

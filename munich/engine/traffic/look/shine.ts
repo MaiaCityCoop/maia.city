@@ -197,8 +197,8 @@ export class Shine {
 	>;
 	private count = 0;
 
-	constructor(most: number) {
-		this.data = new Float32Array((most + STANDS) * SIZE);
+	constructor(most: number, stands = STANDS) {
+		this.data = new Float32Array((most + stands) * SIZE);
 		this.buffer = new InstancedInterleavedBuffer(this.data, SIZE);
 		this.buffer.setUsage(DynamicDrawUsage);
 		const make = (material: ShaderMaterial, which: number[], order: number) => {

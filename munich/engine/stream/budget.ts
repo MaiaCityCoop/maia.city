@@ -49,7 +49,7 @@ export const POT: Weight = [GREEN, GROUND, WATER].reduce(plus, BUILT);
 /** What is all over the city and still built once, around the place the page opened at. Beyond it
  * the page has to open anew (ui/travel.ts). Whoever lets one of these stream takes it out here, and
  * whoever takes out the last one has taken away the reload. */
-export const BOUND: readonly string[] = [...['people', 'stops', 'traffic']];
+export const BOUND: readonly PartName[] = ['riverside', 'landmarks'];
 
 /** What of the list is not built there because the files of the tiles bring the same (growing.ts). */
 const grownBy = ({ green }: Partial<TileFiles>): PartName[] => (green ? ['trees'] : []);

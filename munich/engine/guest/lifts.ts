@@ -74,7 +74,7 @@ export class Lifts implements Offers, Hail, Cast {
 		readonly ground: Outside,
 		walls?: Walls,
 		/** Somebody else at another kerb of the same city: what they know need not be learnt twice. */
-		known?: Lifts
+		known?: Partial<Pick<Lifts, 'ahead' | 'kerb' | 'pull'>>
 	) {
 		this.eyes = new Eyes(walls);
 		this.ahead = known?.ahead ?? new Ahead(world);

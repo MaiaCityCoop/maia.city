@@ -16,6 +16,95 @@ export type Outline = {
 	walls?: number[];
 };
 
+/** The corners of a ring as the bake has them: whole centimetres, x and z. */
+class Corners {
+	constructor(
+		private readonly points: Int32Array | Float64Array,
+		private readonly from: number,
+		private readonly length: number,
+		private readonly per = 100
+	) {}
+
+	pairs(): Ring {
+		const { points, from, per } = this;
+		return Array.from({ length: this.length }, (_, k) => [
+			points[(from + k) * 2]! / per,
+			points[(from + k) * 2 + 1]! / per
+		]);
+	}
+
+	/** The same as `within`, asked of the numbers. */
+	hold(x: number, z: number): boolean {
+		const { points, per } = this;
+		const first = this.from * 2;
+		const end = first + this.length * 2;
+		let hit = false;
+		let before = end - 2;
+		let bz = points[before + 1]! / per;
+		for (let i = first; i < end; i += 2) {
+			const az = points[i + 1]! / per;
+			if (az > z !== bz > z) {
+				const ax = points[i]! / per;
+				if (x < ((points[before]! / per - ax) * (z - az)) / (bz - az) + ax) hit = !hit;
+			}
+			bz = az;
+			before = i;
+		}
+		return hit;
+	}
+}
+
+/**
+ * A house of the map. A pair for every corner of the city is a quarter of a million of them, and
+ * while the city is built everybody asks for them: so they are made when the first one asks, and
+ * let go when it stands. Whoever asks later gets them made anew.
+ */
+class House implements Outline {
+	holes?: Ring[];
+	walls?: number[];
+	private kept?: Ring;
+	private rests = false;
+
+	constructor(
+		readonly i: number,
+		readonly base: number,
+		readonly bottom: number,
+		readonly top: number,
+		private corners: Corners
+	) {}
+
+	get ring(): Ring {
+		if (this.kept) return this.kept;
+		const ring = this.corners.pairs();
+		if (!this.rests) this.kept = ring;
+		return ring;
+	}
+
+	/** What is cut is no longer as the bake has it, and stays to the last bit as it was cut. */
+	set ring(ring: Ring) {
+		this.corners = new Corners(Float64Array.from(ring.flat()), 0, ring.length, 1);
+		this.kept = this.rests ? undefined : ring;
+	}
+
+	rest(): void {
+		this.rests = true;
+		this.kept = undefined;
+	}
+
+	has(x: number, z: number): boolean {
+		return this.corners.hold(x, z);
+	}
+}
+
+/** Lets go of the pairs of a whole city, once everything that is built from them stands. */
+export function restOutlines(list: readonly Outline[]): void {
+	for (const o of list) if (o instanceof House) o.rest();
+}
+
+/** Whether a place lies within the line round a house. */
+export const covers = (o: Outline, x: number, z: number): boolean =>
+	o instanceof House ? o.has(x, z) : within(o.ring, x, z);
+
 /** The baked houses a list was read from. */
 const sources = new WeakMap<readonly Outline[], Arrays>();
 export const bakedIn = (list: readonly Outline[]): Arrays | undefined => sources.get(list);
@@ -38,20 +127,14 @@ export function readOutlines(arrays: Arrays): Outline[] {
 	let point = 0;
 	for (let at = 0; at < rings.length; ) {
 		const i = rings[at]!;
-		const sizes = [...rings.subarray(at + 2, at + 2 + rings[at + 1]!)];
-		const [ring, ...holes] = sizes.map((size): Ring => {
-			const from = point;
-			point += size;
-			return Array.from({ length: size }, (_, k) => [
-				points[(from + k) * 2]! / 100,
-				points[(from + k) * 2 + 1]! / 100
-			]);
-		});
+		const [size, ...courts] = rings.subarray(at + 2, at + 2 + rings[at + 1]!);
 		const [base, bottom, , top] = info.subarray(i * 6, i * 6 + 4);
-		const o: Outline = { i, base: base!, bottom: bottom!, top: top!, ring: ring! };
-		if (holes.length) o.holes = holes;
+		const o = new House(i, base!, bottom!, top!, new Corners(points, point, size!));
+		point += size!;
+		if (courts.length)
+			o.holes = courts.map((many) => new Corners(points, (point += many) - many, many).pairs());
 		list.push(o);
-		at += 2 + sizes.length;
+		at += 3 + courts.length;
 	}
 	sources.set(list, arrays);
 	return list;
@@ -123,7 +206,7 @@ export class Walls {
 		const cell = this.cells.get(cellOf(Math.floor(x / CELL), Math.floor(z / CELL)));
 		if (!cell) return false;
 		for (const { o, west, east, north, south } of cell)
-			if (x >= west && x <= east && z >= north && z <= south && within(o.ring, x, z) && tell(o))
+			if (x >= west && x <= east && z >= north && z <= south && covers(o, x, z) && tell(o))
 				return true;
 		return false;
 	}

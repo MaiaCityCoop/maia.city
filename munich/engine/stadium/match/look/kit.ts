@@ -2,6 +2,7 @@
 // tracksuits, ball boys. Faces, hair, skin and height differ, and none of them is a real player.
 import { type Build, packed } from '../../../people/build';
 import { hairColour, skinOf } from '../../../people/colours';
+import { Folded } from '../../../people/folded';
 import { Library, pack, type Packed } from '../../../people/library';
 import type { Fine } from '../../../people/models/paint';
 import type { Shape } from '../../../people/models/shape';
@@ -151,7 +152,7 @@ function apart({ triangles, data }: Packed): Packed {
 			own[corner(k) + 5] = side(bones % 32) + side(Math.floor(bones / 32)) * 32 + told * 1024;
 		}
 	}
-	return { triangles, data: own };
+	return new Folded(triangles, own);
 }
 
 /** The grades of a model, from within arm's reach to the far side of the ground. */

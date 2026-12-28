@@ -53,11 +53,12 @@ function wayTo(marks: Mark[]): Pt[] {
 	return lineOf(way, steps[0]!.at, steps.at(-1)!.at);
 }
 
+export type Matched = { line: Pt[]; dark: [number, number][] };
 /**
  * The way over the tracks that belongs to a told way. Where the map has no rail, as in a tunnel, the
  * told way itself joins both ends; `dark` says from which metre to which.
  */
-export function match(net: Net, told: Pt[]): { line: Pt[]; dark: [number, number][] } {
+export function* match(net: Net, told: Pt[]): Generator<void, Matched> {
 	const line = even(told, STEP);
 	const dirs = headings(line);
 	const gap = lengthOf(told) / Math.max(line.length - 1, 1);
@@ -78,25 +79,26 @@ export function match(net: Net, told: Pt[]): { line: Pt[]; dark: [number, number
 		}
 		out.push(...more);
 	};
-	line.forEach((p, i) => {
+	for (const [i, p] of line.entries()) {
+		yield;
 		since += gap;
 		const next = marks.length ? onward(net, marks, p, dirs[i]!, since) : [];
 		if (next.length) {
 			marks = next;
 			since = 0;
-			return;
+			continue;
 		}
 		const fresh = net.around(p, dirs[i]!, BESIDE);
 		// One place without a rail may be a corner cut short; several, or a rail with no way to it,
 		// are a hole in the map.
-		if (marks.length && (!fresh.length || since < STEP * 1.5)) return;
+		if (marks.length && (!fresh.length || since < STEP * 1.5)) continue;
 		add();
 		since = 0;
 		marks = fresh.map((n) => ({
 			...{ piece: n.piece, at: n.at, d: n.d, cost: n.d * n.d },
 			...{ before: null, way: null }
 		}));
-	});
+	}
 	add();
 	return { line: out, dark };
 }

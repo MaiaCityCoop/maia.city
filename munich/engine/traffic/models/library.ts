@@ -1,5 +1,6 @@
 // Every model at every degree of detail, built once.
 import type { BufferGeometry } from 'three';
+import { made, pause } from '../../render/queue';
 import { bike } from './bikes';
 import { bus } from './bus';
 import { BODY, type CarKind } from './bodies';
@@ -63,16 +64,21 @@ export const DEGREES: Record<Model, 3 | 4 | 5> = {
 /** Made of tubes and people: rounded over sharper edges than sheet metal is. */
 const ROUND = new Set<Model>(['bike', 'cargo', 'bike left', 'kick']);
 
-/** All degrees of every model. Of a car those finer than `finest` are that one again: a car is what
+export type Models = Map<Model, BufferGeometry[]>;
+export const buildModels = (finest = 0): Models => made(modelling(finest));
+
+/** All degrees of every model, one after the other. Of a car those finer than `finest` are that one again: a car is what
  * weighs, and what a small machine draws a little plainer from close by. */
-export function buildModels(finest = 0): Map<Model, BufferGeometry[]> {
-	return new Map(
-		MODELS.map((m) => {
-			const from = m in BODY || m in MORE ? finest : 0;
-			const made = Array.from({ length: DEGREES[m] - from }, (_, i) =>
-				shape(m, (i + from) as Fine).build(ROUND.has(m) ? 70 : 38)
-			);
-			return [m, [...Array.from({ length: from }, () => made[0]!), ...made]];
-		})
-	);
+export function* modelling(finest = 0): Generator<void, Models> {
+	const models: Models = new Map();
+	for (const m of MODELS) {
+		const from = m in BODY || m in MORE ? finest : 0;
+		const own: BufferGeometry[] = [];
+		for (let fine = from; fine < DEGREES[m]; fine++) {
+			const plan = yield* pause(shape(m, fine as Fine));
+			own.push(yield* pause(plan.build(ROUND.has(m) ? 70 : 38)));
+		}
+		models.set(m, [...Array.from({ length: from }, () => own[0]!), ...own]);
+	}
+	return models;
 }

@@ -52,6 +52,7 @@ function* sitDown({ renderer }: Kit, list: Person[], { tables, seats, onFloor }:
 	chest.pictures(renderer);
 	yield;
 	const folk = new Folk(renderer, list, onFloor);
+	chest.unseen();
 	closeChest();
 	yield;
 	return { folk, served: new Served(folk, tables, seats, onFloor) };

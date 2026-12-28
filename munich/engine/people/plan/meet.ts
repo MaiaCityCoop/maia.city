@@ -4,6 +4,7 @@
 import { CORE } from '../../../city/geo';
 import type { Person } from '../crowd';
 import { type Loop, PACE, type Ways } from '../loops';
+import { made } from '../../render/queue';
 
 /** Seconds every such lap is a multiple of. */
 const BEAT = 10;
@@ -76,7 +77,9 @@ export class Places {
 	}
 
 	/** Where people on two lanes can touch, looked up by the first loop. */
-	meetings(): Meeting[][] {
+	readonly meetings = (): Meeting[][] => made(this.touching());
+
+	*touching(): Generator<void, Meeting[][]> {
 		const { at, loops } = this.ways;
 		const out: Meeting[][] = loops.map(() => []);
 		const note = (a: number, i: number, b: number, j: number) => {
@@ -90,6 +93,7 @@ export class Places {
 			own.spots.push({ i, j });
 		};
 		for (let n = 0; n < this.loop.length; n++) {
+			if (n % 512 === 511) yield;
 			const a = this.loop[n]!;
 			const one = loops[a]!;
 			this.around(at[n * 4]!, at[n * 4 + 2]!, (m, square) => {
@@ -222,7 +226,14 @@ function apartOn({ count, step }: Loop, a: number, b: number): number {
 }
 
 /** Everybody but those who would walk into somebody who is out more often than they are. */
-export function apart(people: readonly Person[], ways: Ways, all: readonly Meeting[][]): Person[] {
+export const apart = (...given: Parameters<typeof parting>): Person[] => made(parting(...given));
+
+/** The same step by step, party by party. */
+export function* parting(
+	people: readonly Person[],
+	ways: Ways,
+	all: readonly Meeting[][]
+): Generator<void, Person[]> {
 	const number = new Map(ways.loops.map((l, i) => [l, i]));
 	const parties = new Map<number, Person[]>();
 	// A party is told by its seed: eight numbers for up to eight people.
@@ -234,7 +245,10 @@ export function apart(people: readonly Person[], ways: Ways, all: readonly Meeti
 	}
 	const guard = new Guard(ways, all);
 	const out = new Set<Person>();
-	for (const party of [...parties.values()].sort((a, b) => a[0]!.rank - b[0]!.rank))
+	yield;
+	for (const party of [...parties.values()].sort((a, b) => a[0]!.rank - b[0]!.rank)) {
 		if (guard.let(party, number.get(party[0]!.loop!)!)) for (const p of party) out.add(p);
+		yield;
+	}
 	return people.filter((p) => out.has(p));
 }

@@ -138,5 +138,6 @@ export class Floor {
 	dispose(): void {
 		for (const child of this.object.children) if (child instanceof Mesh) child.geometry.dispose();
 		for (const skin of this.skins) skin.dispose();
+		this.litter.dispose();
 	}
 }

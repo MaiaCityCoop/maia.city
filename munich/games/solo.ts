@@ -112,7 +112,7 @@ export class GameSolo {
 		this.guests = new Guests(mover, this.town, { playing: this.playing });
 	}
 
-	readonly pass = (step: Pass): void => this.pipeline.join(step);
+	readonly pass = (step: Pass) => this.pipeline.join(step);
 
 	size(width: number, height: number, ratio = 1): void {
 		this.camera.aspect = width / height;

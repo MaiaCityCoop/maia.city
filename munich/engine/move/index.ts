@@ -1,76 +1,36 @@
-// Moving through the city, joined to the city itself: finds what the city has to offer (streets
-// that run, rooms that are open, stations), keeps the mover, and draws what they hold or sit in.
+// Moving through the city, joined to the city itself: keeps the mover, and draws what they hold or
+// sit in. What the city has to offer (streets that run, rooms that are open, stations) is found and
+// made in opened.ts.
 import { Group, Matrix4 } from 'three';
 import type { City } from '../city';
-import { Guests } from '../guest';
-import { Guest } from '../guest/body';
+import type { Guests } from '../guest';
+import type { Guest } from '../guest/body';
 import { Lines } from '../guest/lines';
 import type { Offers as Lifts } from '../guest/offer';
-import { SwimLook } from '../guest/swim/look';
-import type { Part } from '../part';
-import type { Kit } from '../parts';
-import { bridged } from '../riverside/decks';
-import type { Rooms } from '../rooms';
-import type { WaterPart } from '../water';
-import { chance } from '../traffic/sim/kinds';
-import { BUS_LINES, PLATE_COUNT } from '../traffic/look/paper';
-import { clothOf, paintOf } from '../traffic/look/stuff';
+import type { SwimLook } from '../guest/swim/look';
 import { WALK, type View } from '../zoom';
-import { type Comings, follow, wave } from './comings';
 import { poseOf, type Wheels } from './drive';
 import type { Drone } from './drone';
-import { frameOf, Garage } from './garage';
-import { Inside, PLACES } from './inside';
-import { INKS, INSIDE } from './paint';
-import { Panes } from './panes';
-import { Passers } from './passers';
+import { frameOf, type Garage } from './garage';
+import type { Inside } from './inside';
 import { MAKES } from './makes';
-import { type Mover, newMover, type Town } from './mover';
-import type { Offers } from './offers';
+import type { Mover, Town } from './mover';
+import { opened, type Own } from './opened';
+import { giveBack } from './lent';
+import { Panes } from './panes';
+import type { Passers } from './passers';
 import { Record } from './record';
 import { newPose, type Rides } from './ride';
-import { riverOf } from './river';
-import { roomsOf } from './rooms';
 import { Shade } from './shade';
-import { type Indoors, Space } from './space';
-import { bodiesOf } from '../solid/register';
-import { standsOf } from './stands';
+import { HELD, type Shed } from './shed';
 import { newTouch } from './solids';
-import { EYE } from './walk';
 import { clocksOf, DIAL } from './things/cockpit';
 import { handAt } from './things/dial';
 import { CLOCK, HEAD } from './things/motorcycle';
+import { EYE } from './walk';
 import type { Cam, Wish } from './wish';
-import { lampsOf, type Stand, type Yard, yardOf } from './yard';
+import type { Stand, Yard } from './yard';
 
-/** The city as far as it is open to us; what is missing is done without. */
-type Open = {
-	kit?: Pick<Kit, 'baked' | 'height' | 'left'>;
-	rooms?: Rooms;
-	/** The stations: floors to walk on, and the trains that stop there. */
-	under?: { floors: Indoors; mouths: Indoors; rides: Rides };
-	parts?: readonly (Part & Offers)[];
-	standing?: Comings;
-};
-
-/** Things in the garage that are not parked: what the mover holds or sits in. */
-const HELD = {
-	drone: 0,
-	seat: 1,
-	wheel: 2,
-	rider: 4,
-	needle: 5,
-	palm: 6,
-	self: 7,
-	inside: 8
-} as const;
-const FIRST = HELD.inside + PLACES;
-/** Metres up to which a parked thing is drawn, and drawn in full. */
-const SEEN = 130;
-const FULL = 24;
-
-/** The share that makes a dashboard charcoal and trousers dark, in the traffic's own table. */
-const DARK = 0.44;
 /** What one sits under a roof in: no rain falls there. */
 const ROOFED = new Set(['tram', 'bus', 'ubahn', 'sbahn', 'car', 'van', 'taxi']);
 /** Looking down this far one sees one's own legs. */
@@ -95,11 +55,11 @@ export class Moving {
 	readonly trains?: Lifts;
 	readonly body: Guest;
 	readonly swim?: SwimLook;
-	private readonly garage: Garage;
+	private readonly shed: Shed;
+	private readonly leave: () => void;
 	private readonly cars: Inside;
 	private readonly panes = new Panes();
 	private readonly shade = new Shade();
-	private readonly stands: Stand[];
 	private readonly passers: Passers[];
 	/** Where the last drone left the hand. */
 	private readonly hand = { of: null as Drone | null, at: newPose() };
@@ -108,76 +68,48 @@ export class Moving {
 	/** How far one had sat down in the boat, while its own picture of a rower is kept out. */
 	private sat = -1;
 
+	/** `own` is all it needs, if that was made beforehand in pieces (opened.ts). */
 	constructor(
 		private readonly city: City,
-		view: View
+		view: View,
+		own: Own = opened(city, view)
 	) {
-		const { kit, rooms, under, parts = [], standing } = city as unknown as Open;
-		const list = city.walls?.list ?? [];
-		// Bridges and rivers are part of the ground one walks on; the map's land knows neither.
-		const height = bridged(city.height);
-		// What stands there comes from the map's own land, which knows the walk along the Isar.
-		const ground = { height: kit?.height ?? height, list, baked: kit?.baked };
-		const space = new Space(height, list, kit?.baked, bodiesOf(ground, false, kit?.left));
-		space.rooms.push(riverOf(height));
-		if (rooms) space.rooms.push(roomsOf(rooms, height));
-		if (under) space.rooms.push(under.floors, under.mouths);
-		follow(standing, parts, space);
-		this.stands = standsOf(space, kit?.baked);
-		this.garage = new Garage(FIRST + this.stands.length);
-		this.garage.full();
-		this.cars = new Inside(rooms);
-		this.stands.forEach((s, i) => this.shelve(s, i));
-		for (const id of [HELD.palm, HELD.self]) this.garage.dress(id, clothOf(0.05), DARK);
-		for (const id of [HELD.seat, HELD.wheel, HELD.needle]) {
-			this.garage.turn(id, INSIDE, 0, 0, 0);
-			this.garage.write(id, INKS);
-			this.garage.dress(id, clothOf(0.05), DARK);
-		}
-		this.garage.write(HELD.rider, INKS);
-		this.garage.dress(HELD.rider, clothOf(0.05), DARK);
-		const yard = yardOf(this.stands, (i, w, lit) => this.driven(i, w, lit));
-		this.racks = { yard, count: this.stands.length };
+		const { mover, town, shed, cars, passers, guests, body, swim } = own;
+		this.leave = own.leave;
+		this.mover = mover;
+		this.town = town;
+		this.shed = shed;
+		this.cars = cars;
+		this.passers = passers;
+		this.guests = guests;
+		this.body = body;
+		this.swim = swim;
+		this.racks = { yard: shed.yard, count: shed.stands.length };
+		const { under } = city as unknown as { under?: { rides: Rides } };
 		if (under) this.trains = new Lines(under.rides);
-		const street = parts.find((p) => p.street)?.street;
-		const rides = [...parts.flatMap((p) => p.rides ?? []), ...(under ? [under.rides] : [])];
-		this.passers = parts.flatMap(({ walkers }) => (walkers ? [new Passers(walkers)] : []));
-		this.town = {
-			space,
-			...{ walls: city.walls, air: city.air, street },
-			rides: street ? [street, ...rides] : rides,
-			yards: [yard, ...(street ? [street] : []), ...(this.passers as unknown as Yard[])]
-		};
-		this.mover = newMover(view);
-		const road = parts.find((p) => p.road)?.road;
-		const dataOf = (name: string) => city.scene.getObjectByName(name)?.userData;
-		const water = parts.find((p) => 'sheet' in p) as WaterPart | undefined;
-		const found = { road, ...dataOf('boats'), ...dataOf('games'), sheet: water?.sheet };
-		this.guests = new Guests(this.mover, this.town, { ...found, surfing: wave(city.scene) });
-		this.body = new Guest(city.renderer);
-		const { swim } = this.guests;
-		if (swim) this.swim = new SwimLook(city, swim, this.body, this.mover, water!);
-		this.object.add(this.garage.mesh, this.panes.object, this.shade.mesh, this.cars.object);
-		this.object.add(this.guests.object, this.body.object);
-		if (this.swim) this.object.add(this.swim.object);
+		this.object.add(shed.garage.mesh, this.panes.object, this.shade.mesh, cars.object);
+		this.object.add(guests.object, body.object);
+		if (swim) this.object.add(swim.object);
 		city.scene.add(this.object);
 	}
 
-	private shelve(s: Stand, i: number): void {
-		const id = FIRST + i;
-		this.garage.place(id, s);
-		this.garage.dress(id, paintOf(chance(i, 5)), chance(i, 6));
-		this.garage.turn(id, 64, chance(i, 7) * 6, s.steer, chance(i, 8) * 6);
-		// Buses wait with their line on the board; motorcycles have a plate, and inks for clocks.
-		const line = Math.floor(chance(i, 9) * BUS_LINES.length);
-		this.garage.write(id, s.kind === 'bus' ? line : INKS, Math.floor(chance(i, 10) * PLATE_COUNT));
-	}
-
-	private driven(i: number, w: Wheels, lit: boolean): void {
-		const { wheels } = MAKES[w.make];
-		const roll = (w.run / (wheels === 2 ? 0.33 : 0.48)) % (Math.PI * 2);
-		this.garage.place(FIRST + i, this.stands[i]!, -w.dip);
-		this.garage.turn(FIRST + i, lampsOf(w, lit), roll, -w.steer, (w.run * 1.25) % (Math.PI * 2));
+	/** Takes whoever moves out of the city, and all that was made for them. */
+	dispose(): void {
+		const { city, panes, shade } = this;
+		this.rower(false);
+		this.leave();
+		city.scene.remove(this.object);
+		for (const part of [
+			this.guests,
+			this.shed.garage,
+			this.cars,
+			this.body,
+			this.swim,
+			panes,
+			shade
+		])
+			part?.dispose();
+		giveBack();
 	}
 
 	/** Brings the mover on by one step, and the camera with them. */
@@ -197,6 +129,10 @@ export class Moving {
 		return cam;
 	}
 
+	private get garage(): Garage {
+		return this.shed.garage;
+	}
+
 	/** How close the picture may begin: at arm's length in a seat, and beside a wall. */
 	get lens(): number {
 		const { mover: m, town } = this;
@@ -213,15 +149,10 @@ export class Moving {
 
 	/** Draws what is held, sat in and parked. Called with the camera in its place, before the city. */
 	update(time: number): void {
-		const { garage, stands, mover: m, city } = this;
-		const { x, y, z } = city.camera.position;
-		for (let i = 0; i < stands.length; i++) {
-			const s = stands[i]!;
-			const d = Math.hypot(s.x - x, s.y - y, s.z - z);
-			const mine = m.way === 'wheel' && m.mine === i && m.yard?.place(i) === s;
-			const model = mine ? this.own(s) : s.kind;
-			garage.show(FIRST + i, d > SEEN ? '' : d > FULL && !mine ? `${s.kind} far` : model);
-		}
+		const { shed, garage, mover: m, city } = this;
+		const { mine } = m;
+		const drives = m.way === 'wheel' && mine >= 0 && m.yard?.place(mine) === shed.stands[mine];
+		shed.show(city.camera.position, drives ? mine : -1, (s) => this.own(s));
 		this.held(time);
 		this.seated();
 		this.panes.update(m, this.inside, this.now, city.air, this.town.space);

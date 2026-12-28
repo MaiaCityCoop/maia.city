@@ -73,6 +73,7 @@ export const buildLife = (kit: LakeKit): Part => {
 		},
 		dispose() {
 			for (const it of [flocks, coats, spray, motes, folk, stir]) it.dispose();
+			where = undefined;
 		}
 	};
 };

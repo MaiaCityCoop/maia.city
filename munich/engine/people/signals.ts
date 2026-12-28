@@ -1,6 +1,7 @@
 // The traffic lights: where they stand, which way they face and what they show at a second. Cars,
 // trams, people and the lamps themselves all read this one plan, so they cannot disagree.
 import type { Pt } from '../../city/geo';
+import { made, pause } from '../render/queue';
 import { drives, isBig, type Spot, type Street } from './streets';
 
 /** Seconds of a round: the main road's green, the side road's green, and what lies between. */
@@ -114,12 +115,17 @@ function group(list: { x: number; z: number }[]): number[] {
 }
 
 /** Every mapped traffic light with the traffic it governs. */
-export function readSignals(all: Street[], spots: Spot[]): Signal[] {
+export const readSignals = (all: Street[], spots: Spot[]): Signal[] => made(signalling(all, spots));
+
+/** The same step by step: each light is held against every street. */
+export function* signalling(all: Street[], spots: Spot[]): Generator<void, Signal[]> {
 	const streets = all.filter(drives);
-	const crossings = junctions(streets);
+	const crossings = yield* pause(junctions(streets));
 	const lights = spots.filter((s) => s.kind === 'signal');
 	const parts = group(lights);
-	const found = lights.map((spot, i) => {
+	const found: (Omit<Signal, 'turn' | keyof Junction> & { big: boolean })[] = [];
+	for (const [i, spot] of lights.entries()) {
+		if (i % 4 === 3) yield;
 		const near = nearest(streets, spot.x, spot.z);
 		const [a, b] = near
 			? [near.street.line[near.at - 1]!, near.street.line[near.at]!]
@@ -131,7 +137,7 @@ export function readSignals(all: Street[], spots: Spot[]): Signal[] {
 			const back = toJunction(near.street.line, near.at, -1, crossings);
 			way = ahead <= back ? 1 : -1;
 		}
-		return {
+		found.push({
 			x: spot.x,
 			z: spot.z,
 			dx: ((b[0] - a[0]) / size) * way,
@@ -139,8 +145,9 @@ export function readSignals(all: Street[], spots: Spot[]): Signal[] {
 			junction: parts[i]!,
 			width: near?.street.width ?? 6,
 			big: near ? isBig(near.street) : false
-		};
-	});
+		});
+	}
+	yield;
 	return found.map(({ big: _, ...s }) => {
 		const mates = found.filter((f) => f.junction === s.junction);
 		// The widest road of a junction is its main one.

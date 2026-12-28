@@ -1,4 +1,5 @@
 // What somebody at a stop looks out for: the next tram, bus or train that comes towards them.
+import { lends } from '../move/lent';
 import { newPose, newTrip } from '../move/ride';
 import type { Offer } from './offer';
 import type { Town } from './travel';
@@ -11,6 +12,7 @@ const HERE = 25;
 
 type Place = { x: number; y: number; z: number };
 const list: Offer[] = [];
+lends(() => (list.length = 0));
 const pose = newPose();
 const trip = newTrip();
 

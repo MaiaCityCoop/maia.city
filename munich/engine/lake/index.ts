@@ -42,6 +42,7 @@ export async function lakePart(
 		},
 		dispose() {
 			for (const part of parts) part.dispose();
+			plan.texture.dispose();
 		}
 	};
 }

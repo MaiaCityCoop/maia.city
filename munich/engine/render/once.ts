@@ -63,6 +63,14 @@ const mayGo = (a: Any): a is BufferAttribute =>
 	(a as BufferAttribute).usage === StaticDrawUsage &&
 	a.array.byteLength >= SMALL;
 
+/** One shape lets go of its corners once they are on the card, none of them made shorter before. */
+export function onlyOnCard(geometry: BufferGeometry): BufferGeometry {
+	geometry.computeBoundingSphere();
+	for (const a of [...Object.values(geometry.attributes), geometry.index])
+		if (a && mayGo(a)) letGo(a);
+	return geometry;
+}
+
 /** Every large shape below `root` that stands still lets go of its corners once they are on the
  * card. What moves or is drawn many times over keeps them: its numbers change. */
 export function settle(root: Object3D): void {

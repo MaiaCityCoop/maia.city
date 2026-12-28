@@ -1,9 +1,11 @@
 // Where a car may stop to take somebody along: at a free kerb, not on a crossing or close before a
 // light, not at a bus stop, not where a tram has to pass, and not beside parked cars.
 import type { Pt } from '../../city/geo';
+import type { Edge } from '../traffic/network/graph';
 import { BIKE, CAR, type Lane } from '../traffic/network/lanes';
 import { nearest, pointAt } from '../traffic/network/line';
-import { along, Near } from '../traffic/network/near';
+import { Lying } from '../traffic/network/lying';
+import { pointOf, pointsOf } from '../traffic/network/rested';
 import type { Spot } from '../traffic/network/paths';
 import type { Plan } from '../traffic/network/plan';
 import type { Place } from '../traffic/parked';
@@ -40,10 +42,12 @@ const mine = slab();
 const other = slab();
 
 export class Kerb {
-	private readonly rails = new Near();
-	private readonly lanes = new Near(REACH + EDGE);
-	private readonly middles = new Map<number, Pt[]>();
-	private readonly widths = new Map<number, number>();
+	private readonly rails: Lying;
+	private readonly lanes: Lying;
+	private readonly streets = new Map<number, Edge>();
+	/** The street asked about last, and its middle: the next question is most often about the same. */
+	private street?: Edge;
+	private middle: Pt[] = [];
 	/** The parked cars that reach into each square of the city. */
 	private readonly yards = new Map<number, Place[]>();
 
@@ -60,28 +64,38 @@ export class Kerb {
 				else this.yards.set(key, [p]);
 			}
 		}
-		for (const r of plan.routes) for (const q of along(r.line, 0)) this.rails.add(q);
-		for (const e of plan.net.graph.edges) {
-			this.middles.set(e.id, e.line);
-			this.widths.set(e.id, e.width);
-		}
-		for (const lane of plan.net.lanes)
-			for (let s = 1; s < plan.paths.length[lane.id]!; s += 2) {
-				plan.paths.at(lane.id, s, spot);
-				this.lanes.add({ path: lane.id, s, x: spot.x, z: spot.z, dx: spot.dx, dz: spot.dz });
-			}
+		const { paths, routes, net } = plan;
+		this.rails = new Lying(
+			(route, k, out) => {
+				pointOf(routes[route]!, k, out);
+				return 0;
+			},
+			routes.map((r, i) => [i, pointsOf(r)])
+		);
+		for (const e of plan.net.graph.edges) this.streets.set(e.id, e);
+		// Every second metre of a lane, from its first one on.
+		this.lanes = new Lying(
+			(path, k, out) => {
+				paths.at(path, 1 + k * 2, out);
+				return 1 + k * 2;
+			},
+			net.lanes.map(({ id }) => [id, Math.max(Math.ceil((paths.length[id]! - 1) / 2), 0)]),
+			REACH + EDGE
+		);
 	}
 
 	/** Metres from the middle of a lane to the kerb on its right. */
 	room(path: number, s: number): number {
 		const lane = this.plan.net.lanes[path]!;
-		const line = this.middles.get(lane.edge)!;
+		const street = this.streets.get(lane.edge)!;
+		if (street !== this.street) [this.street, this.middle] = [street, street.line];
+		const line = this.middle;
 		this.plan.paths.at(path, s, spot);
 		const { at } = nearest(line, [spot.x, spot.z]);
 		const { p } = pointAt(line, at);
 		// Right of a heading (dx, dz) is (-dz, dx).
 		const off = (spot.x - p[0]) * -spot.dz + (spot.z - p[1]) * spot.dx;
-		return this.widths.get(lane.edge)! / 2 - off;
+		return street.width / 2 - off;
 	}
 
 	/** The lane at the kerb beside somebody on the pavement, and how far along it they stand. */

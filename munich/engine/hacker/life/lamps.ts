@@ -13,6 +13,7 @@ import { lampsAt } from '../bridge/railing';
 import { MIDDLE } from '../plan';
 import { platformLamps } from '../platform/build';
 import type { Pass } from '../../render/pipeline';
+import { off } from '../../render/off';
 
 /** The city's light step takes a lamp's wire for its place and hangs the light this much lower. */
 const WIRE = 0.7;
@@ -39,6 +40,8 @@ export class Lamps {
 	readonly object = new Group();
 	private readonly halo: Mesh;
 	private light?: LampLight;
+	/** Takes the light step out of the picture again. */
+	private leave?: () => void;
 	private readonly eye = new PerspectiveCamera();
 	private readonly things: Things;
 
@@ -56,7 +59,7 @@ export class Lamps {
 		this.halo.visible = air.night > 0.02;
 		if (this.light || !this.halo.visible) return;
 		this.light = new LampLight(this.things, this.there);
-		this.kit.pass(this.near(this.light));
+		this.leave = this.kit.pass(this.near(this.light));
 	}
 
 	/**
@@ -88,6 +91,7 @@ export class Lamps {
 	}
 
 	dispose(): void {
-		this.halo.geometry.dispose();
+		this.leave?.();
+		off(this.halo);
 	}
 }

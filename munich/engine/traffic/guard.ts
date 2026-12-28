@@ -13,10 +13,14 @@ export class Guard {
 	private readonly ids: number[];
 	private known = false;
 
-	constructor(private readonly fleet: Fleet) {
+	/** `own` is the number of the first of them where every car at a kerb has a body for good. */
+	constructor(
+		private readonly fleet: Fleet,
+		own?: number
+	) {
 		this.ids = this.posts.map((pose, i) => {
 			const id = fleet.add('crew');
-			fleet.dress(id, light(SILVER), 0, 11 + i * 7);
+			fleet.dress(id, light(SILVER), 0, 11 + i * 7, own === undefined ? id : own + i);
 			fleet.seats(id, ...seatOf('van'));
 			fleet.place(id, pose);
 			fleet.drive(id, LAMP.parked, i, i % 3 ? 0 : 0.2);

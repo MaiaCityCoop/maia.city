@@ -92,10 +92,11 @@ type Laid = {
 	last: boolean;
 };
 
-function lay(net: Net, way: Way, known: Map<unknown, Pick<Laid, 'line' | 'dark'>>): Laid {
+type Known = Map<unknown, Pick<Laid, 'line' | 'dark'>>;
+function* lay(net: Net, way: Way, known: Known): Generator<void, Laid> {
 	let on = known.get(way.way);
 	if (!on) {
-		const { line, dark } = match(net, kept(way.way, OUT + 40));
+		const { line, dark } = yield* match(net, kept(way.way, OUT + 40));
 		const at = (s: number) => pointAt(line, s).p;
 		on = { line: kept(line, OUT), dark: dark.map(([a, b]) => [at(a), at(b)]) };
 		known.set(way.way, on);
@@ -131,13 +132,14 @@ type Made = { line: Pt[]; from: number; begins: boolean; ends: boolean };
 
 type Pair = { a: number; b: number; round: Pt[]; long: number };
 /** Every way in that can go on as a way out of the same line, the shortest loops first. */
-function pairsOf(net: Net, laid: Laid[]): Pair[] {
+function* pairsOf(net: Net, laid: Laid[]): Generator<void, Pair[]> {
 	const out: Pair[] = [];
 	for (const [a, x] of laid.entries())
 		for (const [b, y] of laid.entries()) {
 			if (!x.last || !y.first || x.way.line !== y.way.line) continue;
 			const [p, q] = [x.way.halts.at(-1)!, y.way.halts[0]!];
 			if (dist([p.x, p.z], [q.x, q.z]) > APART) continue;
+			yield;
 			const round = loop(net, x.line, y.line, AWAY);
 			const long = lengthOf(round);
 			if (!round.length || (long > ROUND && round.every((r) => within(r, OUT)))) continue;
@@ -196,29 +198,36 @@ function toEdge(l: Laid, laid: Laid[], side: 'first' | 'last'): Pt[] {
 	return side === 'last' ? cut(o.line, at, lengthOf(o.line)) : cut(o.line, 0, at);
 }
 
-function settled(net: Net, laid: Laid[]): Made[] {
+function* settled(net: Net, laid: Laid[]): Generator<void, Made[]> {
 	const ins = new Map<number, Made>();
 	const outs = new Map<number, Made>();
-	for (const { a, b, round } of pairsOf(net, laid)) {
+	for (const { a, b, round } of yield* pairsOf(net, laid)) {
 		if (ins.has(a) && outs.has(b)) continue;
+		yield;
 		const both = join(laid[a]!, laid[b]!, round);
 		if (!ins.has(a)) ins.set(a, both.in);
 		if (!outs.has(b)) outs.set(b, both.out);
 	}
-	const all = laid.map((l, i) => {
+	const all: Made[] = [];
+	for (const [i, l] of laid.entries()) {
 		const made = ins.get(i) ?? outs.get(i);
-		if (made) return made;
+		if (made) {
+			all.push(made);
+			continue;
+		}
+		yield;
 		const before = l.first ? toEdge(l, laid, 'first') : [];
 		const after = l.last ? toEdge(l, laid, 'last') : [];
 		const line = rounded([...before.slice(0, -1), ...l.line, ...after.slice(1)]);
-		return { line, from: lengthOf(before), begins: false, ends: false };
-	});
+		all.push({ line, from: lengthOf(before), begins: false, ends: false });
+	}
 	// Where only a line passes that ends in the city too, one goes where the empty ones of that go.
 	const gone = laid.map((l, i) => ({ ...l, line: all[i]!.line, last: all[i]!.ends }));
 	for (const [i, l] of laid.entries()) {
 		const made = all[i]!;
 		const open = l.last && !made.ends && within(made.line.at(-1)!, OUT - 2);
 		if (!open) continue;
+		yield;
 		const others = gone.filter((o) => !within(o.line.at(-1)!, OUT - 2));
 		const after = toEdge({ ...l, line: made.line }, others, 'last');
 		if (after.length) made.line = rounded([...made.line, ...after.slice(1)]);
@@ -235,36 +244,23 @@ function alike(a: Pt[], b: Pt[]): boolean {
 	);
 }
 
-/** Every tram line of the timetable on its tracks. */
-export function buildRoutes(streets: Street[], ways: Way[]) {
-	const net = new Net(streets);
-	const known = new Map<unknown, Pick<Laid, 'line' | 'dark'>>();
-	const laid = ways
-		.filter((w) => w.kind === 'tram' && w.halts.some((h) => h.inside) && w.way.length > 1)
-		.map((w) => lay(net, w, known))
-		.filter((l) => l.line.length > 1);
-	const made = settled(net, laid);
-	const routes: Route[] = [];
-	const runs = laid.map(({ way, dark }, i): Run => {
-		const { line, from, begins } = made[i]!;
-		let route = routes.findIndex((o) => alike(o.line, line));
-		if (route < 0) {
-			const at = (p: Pt) => nearest(line, p).at;
-			const holes = dark
-				.filter(([a, b]) => nearest(line, a).d < 2 && nearest(line, b).d < 2)
-				.map(([a, b]): [number, number] => [at(a), at(b)]);
-			route = routes.push({ line, dark: holes }) - 1;
-		}
-		const times = way.halts.filter(inWorld).map((h) => h.after);
-		return {
-			...{ number: way.line, to: way.sign, route, begins, next: [], wait: 0, empty: -1, sign: 0 },
-			serves: [-Infinity, Infinity],
-			halts: haltsOn(routes[route]!.line, way, from),
-			after: times.map((s) => s - times[0]!),
-			starts: way.starts.map((m) => m + times[0]! / 60)
-		};
-	});
+/** Every tram line of the timetable on its tracks, step by step. */
+export function* layRoutes(
+	streets: Street[],
+	ways: Way[]
+): Generator<void, { routes: Route[]; runs: Run[]; signs: Sign[] }> {
+	const net = yield* Net.of(streets);
+	const known: Known = new Map();
+	const laid: Laid[] = [];
+	for (const w of ways) {
+		if (w.kind !== 'tram' || !w.halts.some((h) => h.inside) || w.way.length < 2) continue;
+		const one = yield* lay(net, w, known);
+		if (one.line.length > 1) laid.push(one);
+	}
+	const made = yield* settled(net, laid);
+	const { routes, runs } = yield* running(laid, made);
 	follow(routes, runs, made);
+	yield;
 	const first = (r: Run) => runs.filter((o) => o.route === r.route).map((o) => o.halts[0]!.at);
 	for (const r of runs) r.wait = r.begins ? Math.min(...first(r)) : r.halts[0]!.at;
 	runs.forEach((r, i) => {
@@ -275,6 +271,33 @@ export function buildRoutes(streets: Street[], ways: Way[]) {
 	});
 	runs.push(...empties(runs));
 	return { routes, runs, signs: signsOf(runs) };
+}
+
+/** What drives over which way, with the stops on it. */
+function* running(laid: Laid[], made: Made[]): Generator<void, { routes: Route[]; runs: Run[] }> {
+	const routes: Route[] = [];
+	const runs: Run[] = [];
+	for (const [i, { way, dark }] of laid.entries()) {
+		yield;
+		const { line, from, begins } = made[i]!;
+		let route = routes.findIndex((o) => alike(o.line, line));
+		if (route < 0) {
+			const at = (p: Pt) => nearest(line, p).at;
+			const holes = dark
+				.filter(([a, b]) => nearest(line, a).d < 2 && nearest(line, b).d < 2)
+				.map(([a, b]): [number, number] => [at(a), at(b)]);
+			route = routes.push({ line, dark: holes }) - 1;
+		}
+		const times = way.halts.filter(inWorld).map((h) => h.after);
+		runs.push({
+			...{ number: way.line, to: way.sign, route, begins, next: [], wait: 0, empty: -1, sign: 0 },
+			serves: [-Infinity, Infinity],
+			halts: haltsOn(routes[route]!.line, way, from),
+			after: times.map((s) => s - times[0]!),
+			starts: way.starts.map((m) => m + times[0]! / 60)
+		});
+	}
+	return { routes, runs };
 }
 
 /** Trams from and to the depot: wherever one may turn, on the same way as those with passengers. */

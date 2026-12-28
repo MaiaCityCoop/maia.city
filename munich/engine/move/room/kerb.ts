@@ -1,6 +1,7 @@
 // Whoever stands before an open door looks into the room behind it: finds that tram or bus, and
 // tells the traffic whose side has a hole now, so that its own painted doors are left out there.
 import { ajar } from '../../traffic/look/beside';
+import { lends } from '../lent';
 import { inward, newPose, newTrip, type Ride, type Rides } from '../ride';
 
 /** Metres from the eye to a door that is worth a look inside. */
@@ -12,6 +13,10 @@ const pose = newPose();
 const trip = newTrip();
 const at = { x: 0, y: 0, z: 0 };
 const best: { ride: Ride | null; body: number } = { ride: null, body: 0 };
+lends(() => {
+	best.ride = null;
+	found.length = 0;
+});
 
 /** The nearest tram or bus of the street with an open door on the side one stands. */
 export function openBefore(

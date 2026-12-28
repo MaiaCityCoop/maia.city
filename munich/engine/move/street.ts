@@ -2,8 +2,7 @@
 // to ride in, parked cars to drive away with, and a word to everybody else that one is in the way.
 import type { Bars } from '../traffic/sim/bars';
 import type { Fleet } from '../traffic/fleet';
-import { Near } from '../traffic/network/near';
-import type { Spot } from '../traffic/network/paths';
+import { Lying } from '../traffic/network/lying';
 import type { Place } from '../traffic/parked';
 import { SIZE, TRAM } from '../traffic/sim/kinds';
 import { carPose, newPose as bodyPose, tramPose } from '../traffic/sim/pose';
@@ -111,25 +110,24 @@ function copy(out: Pose): true {
 }
 
 /** Every metre of every lane, so that a place finds the lanes it blocks. */
-export function lanesOf(world: World): Near {
-	const near = new Near();
-	const { paths, lanes, routes, rails } = world.plan;
-	const spot: Spot = { x: 0, y: 0, z: 0, dx: 0, dz: 0 };
-	for (let path = 0; path < rails + routes.length; path++) {
-		// Where the drawn world ends, cars come in on hidden links that nobody can stand on.
-		if (path >= lanes && path < rails && world.plan.net.links[path - lanes]!.hidden) continue;
-		const n = Math.max(1, Math.ceil(paths.length[path]! / 1.5));
-		for (let k = 0; k <= n; k++) {
-			const s = (k / n) * paths.length[path]!;
-			paths.at(path, s, spot);
-			near.add({ path, s, ...spot });
-		}
-	}
-	return near;
+export function lanesOf(world: Pick<World, 'plan'>): Lying {
+	const { paths, lanes, routes, rails, net } = world.plan;
+	const pieces = (path: number) => Math.max(1, Math.ceil(paths.length[path]! / 1.5));
+	const all = Array.from({ length: rails + routes.length }, (_, path) => path);
+	// Where the drawn world ends, cars come in on hidden links that nobody can stand on.
+	const open = all.filter((p) => p < lanes || p >= rails || !net.links[p - lanes]!.hidden);
+	return new Lying(
+		(path, k, out) => {
+			const s = (k / pieces(path)) * paths.length[path]!;
+			paths.at(path, s, out);
+			return s;
+		},
+		open.map((path) => [path, pieces(path) + 1])
+	);
 }
 
 /** Puts a bar across every lane that somebody stands or drives on. */
-export function block(lanes: Near, who: Guest, bars: Bars, rails: number): void {
+export function block(lanes: Lying, who: Guest, bars: Bars, rails: number): void {
 	const back = new Map<number, { s: number; v: number }>();
 	const n = Math.max(1, Math.round(who.half / Math.max(who.wide, 0.5)));
 	for (let k = 0; k < n; k++) {
@@ -191,9 +189,11 @@ export function streetOf(
 		...Array.from({ length: TRAMS }, (_, t) => tramRide(world, t)),
 		...Array.from({ length: BUSES }, (_, k) => busRide(world, CARS + k))
 	];
-	let lanes: Near | undefined;
+	let lanes: Lying | undefined;
 	const yard = yardOf(places, (i, w, lit) => {
 		const [id, { wheel }] = [ids[i]!, SIZE[places[i]!.kind]];
+		// In a small city it gets its body a moment after it has come near.
+		if (id < 0) return;
 		fleet.place(id, places[i]!, -w.lean, -w.dip);
 		const roll = (w.run / wheel) % (Math.PI * 2);
 		fleet.drive(id, lampsOf(w, lit), roll, -w.steer, (w.run * 1.25) % (Math.PI * 2));
@@ -201,9 +201,10 @@ export function streetOf(
 	return {
 		...yard,
 		to: (time, hour) => world.to(time, hour),
-		near: (time, x, _y, z, r, out) => near(rides, time, x, z, r, out),
+		// On a phone it takes a moment until everybody is where this second has them.
+		near: (time, x, _y, z, r, out) => (world.there ? near(rides, time, x, z, r, out) : 0),
 		crowd(space, x, z, r, but) {
-			crowd(world, space, x, z, r);
+			if (world.there) crowd(world, space, x, z, r);
 			yard.crowd(space, x, z, r, but);
 		},
 		warn(who) {

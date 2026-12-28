@@ -92,6 +92,11 @@ export class Shade {
 		this.mesh.name = 'own shadow';
 	}
 
+	dispose(): void {
+		const { geometry, material, customDepthMaterial } = this.mesh;
+		for (const it of [geometry, material as MeshBasicMaterial, customDepthMaterial]) it?.dispose();
+	}
+
 	/** Null for whoever has no feet on the ground. */
 	update(w: Walker | null): void {
 		const { mesh, moments, now } = this;

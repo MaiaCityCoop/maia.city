@@ -13,13 +13,31 @@ export type Box = { minX: number; minZ: number; maxX: number; maxZ: number };
 
 /** Metres between two kept answers. The bank is drawn from points several metres apart. */
 const STEP = 0.5;
+/** Answers along one side of a page. Only the pages somebody has been on are there: birds keep to a
+ * few stretches of the bank, and the whole park weighed ten megabytes for each question. */
+const [PAGE, BITS] = [32, 5];
 
-export function remember(ask: Ask, { minX, minZ, maxX, maxZ }: Box, step = STEP): Ask {
+/** `told` hears how many bytes each new page takes. */
+export function remember(
+	ask: Ask,
+	{ minX, minZ, maxX, maxZ }: Box,
+	step = STEP,
+	told?: (bytes: number) => void
+): Ask {
 	const wide = Math.ceil((maxX - minX) / step) + 2;
 	const deep = Math.ceil((maxZ - minZ) / step) + 2;
-	const kept = new Float32Array(wide * deep).fill(Number.NaN);
+	const across = (wide >> BITS) + 1;
+	const pages: (Float32Array | null)[] = Array(across * ((deep >> BITS) + 1)).fill(null);
+	const fresh = (page: number): Float32Array => {
+		const kept = new Float32Array(PAGE * PAGE).fill(Number.NaN);
+		told?.(kept.byteLength);
+		pages[page] = kept;
+		return kept;
+	};
 	const corner = (i: number, j: number): number => {
-		const at = j * wide + i;
+		const page = (j >> BITS) * across + (i >> BITS);
+		const kept = pages[page] ?? fresh(page);
+		const at = (j % PAGE) * PAGE + (i % PAGE);
 		const v = kept[at]!;
 		if (!Number.isNaN(v)) return v;
 		kept[at] = ask(minX + i * step, minZ + j * step);

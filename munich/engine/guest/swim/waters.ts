@@ -44,8 +44,9 @@ export type Way = {
 	yaw: number;
 };
 
-type Known = { space: Space; ladders: readonly Ladder[]; since: number };
-const found = new WeakMap<Cells, Known>();
+/** By the space they were looked for in: it goes with whoever moves there, the river stays. */
+type Known = { sheet: Cells; ladders: readonly Ladder[]; since: number };
+const found = new WeakMap<Space, Known>();
 const here = still();
 const beside = still();
 const touch = newTouch();
@@ -90,11 +91,11 @@ export class Waters {
 	private search(): readonly Ladder[] {
 		const { sheet } = this.bed;
 		if (!sheet) return [];
-		const known = found.get(sheet);
+		const known = found.get(this.space);
 		const { changes: since } = sheet;
-		if (known?.space === this.space && known.since === since) return known.ladders;
+		if (known?.sheet === sheet && known.since === since) return known.ladders;
 		const ladders = laddersOf(this.bed, this.space, this.ropes);
-		found.set(sheet, { space: this.space, ladders, since });
+		found.set(this.space, { sheet, ladders, since });
 		return ladders;
 	}
 

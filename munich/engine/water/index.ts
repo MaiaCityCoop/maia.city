@@ -31,7 +31,7 @@ export { WAVE, waveAt, waveSpot } from './wave';
 export type WaterKit = {
 	scene: Scene;
 	height: HeightAt;
-	pass: (pass: Pass) => void;
+	pass: (pass: Pass) => () => void;
 	baked: { water: { meta: unknown; arrays: Arrays } };
 	/** Water that others draw and answer for, such as the lake with its own bed and shore. */
 	guests?: readonly Guest[];
@@ -94,7 +94,7 @@ export function flowing(
 	const object = new Group();
 	object.name = 'water';
 	object.add(patches.object, walls, stones.object);
-	pass(mirror);
+	const leave = pass(mirror);
 	holes.tHoleIndex.value = uniforms.tIndex.value;
 	holes.tHoleBed.value = uniforms.tBed.value;
 	holes.uHoleFrame.value.copy(uniforms.uFrame.value);
@@ -121,9 +121,11 @@ export function flowing(
 		dispose() {
 			answer(null);
 			holes.uHoles.value = 0;
+			holes.tHoleIndex.value = holes.tHoleBed.value = null;
+			// First of all, or its next picture would send all of this to the card again.
+			leave();
 			patches.dispose();
 			stones.dispose();
-			mirror.dispose();
 			dispose();
 			for (const u of Object.values(uniforms)) {
 				const v = u.value as { isTexture?: boolean; dispose?: () => void } | number;
