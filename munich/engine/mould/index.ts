@@ -8,7 +8,8 @@ import type { Body } from '../body';
 import { type Solids, solidsOf } from '../move/solids';
 import type { Indoors } from '../move/space';
 import type { Frame } from '../part';
-import { cut, type Limits } from './cut';
+import { made } from '../render/queue';
+import { cutting, type Limits } from './cut';
 
 export type Mould = {
 	name: string;
@@ -28,12 +29,17 @@ const AHEAD = 24;
 /** Metres over the ground above which nothing of the street can be touched. */
 const HIGH = 80;
 
-export function bodiesOfMould(mould: Mould, land: HeightAt): Body[] {
+export const bodiesOfMould = (mould: Mould, land: HeightAt): Body[] =>
+	made(bodiesInPieces(mould, land));
+
+/** The same in pieces, for whoever builds beside a running picture. */
+export function* bodiesInPieces(mould: Mould, land: HeightAt): Generator<void, Body[]> {
 	const named = mould.bodies?.() ?? [];
 	if (!mould.shape) return [...named];
 	const { attributes, index } = mould.shape();
+	yield;
 	const own = { position: attributes.position!.array, index: index?.array };
-	return [...named, ...cut(own, mould.name, mould.land ?? land, mould)];
+	return [...named, ...(yield* cutting(own, mould.name, mould.land ?? land, mould))];
 }
 
 export const bodiesOfMoulds = (list: readonly Mould[], land: HeightAt): Body[] =>

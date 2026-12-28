@@ -370,19 +370,25 @@ function basin(c: Clay): void {
 }
 export const BASIN = { out: 45.6, r: 7.78, level: 0.3 } as const;
 
+/** A part of it, told from the middle of the terrace. */
+const part = (mould: (c: Clay) => void) => (c: Clay) => {
+	c.flood = { ground: ANGEL.upper, reach: 60, level: 0.9 };
+	c.at(ANGEL.at[0], ANGEL.upper, ANGEL.at[1], ANGEL.turn, () => mould(c));
+};
+const PARTS = [
+	...[part(hall), part(column)],
+	part((c) => c.at(0, HIGH.angel, 0, 0, () => angel(c), 1.16)),
+	part(grotto),
+	...[-1, 1].map((side) => part((c) => flights(c, side))),
+	part((c) => c.at(0, 0, BASIN.out, 0, () => basin(c)))
+];
+
 export const friedensengel: Model = {
 	name: 'Friedensengel',
 	at: ANGEL.at as V2,
 	reach: 24,
+	parts: PARTS,
 	make(c) {
-		c.flood = { ground: ANGEL.upper, reach: 60, level: 0.9 };
-		c.at(ANGEL.at[0], ANGEL.upper, ANGEL.at[1], ANGEL.turn, () => {
-			hall(c);
-			column(c);
-			c.at(0, HIGH.angel, 0, 0, () => angel(c), 1.16);
-			grotto(c);
-			for (const side of [-1, 1]) flights(c, side);
-			c.at(0, 0, BASIN.out, 0, () => basin(c));
-		});
+		for (const mould of PARTS) mould(c);
 	}
 };

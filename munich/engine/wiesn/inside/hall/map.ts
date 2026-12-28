@@ -103,7 +103,7 @@ export function* mapOf(h: Hall): Generator<void, DataTexture> {
 		// Boards of the balcony keep what hangs under them, and hide the ground from what is over it.
 		if (!under && Math.abs(x) > h.edge - 12) shine(s, GALLERY.y + 0.9, true, lamp);
 		else if (!under && lamp[2] < h.room.z0 + 14) shine(s, GALLERY.y + 0.9, true, lamp);
-		if (++n % 6 === 0) yield;
+		if (++n % 3 === 0) yield;
 	}
 	yield;
 	for (const t of h.tables) {

@@ -12,14 +12,19 @@ import {
 } from 'three';
 import { carry, FULL } from '../../render/carry';
 import { shortNormal } from '../../render/slim';
-import type { Clay } from './clay';
+import { made } from '../../render/queue';
 
 /** A shape and the metres up to which it is used. */
-export type Level = { shape: Clay; until: number };
+export type Level = {
+	shape: { p: ArrayLike<number>; geometry(): BufferGeometry };
+	until: number;
+};
 type Kind = { levels: { geometry: number; until: number; triangles: number }[] };
 type Item = { kind: Kind; id: number; at: Vector3; now: number };
 
 const spot = new Vector3();
+/** Corners told to the card, and things put up, before somebody else has a turn. */
+const [CORNERS, THINGS] = [6000, 600];
 
 export class Yard {
 	private readonly shapes: { geometry: BufferGeometry }[] = [];
@@ -69,13 +74,21 @@ export class Yard {
 
 	/** On a phone directions take four bytes instead of twelve, as in render/once.ts; all or none,
 	 * for the shapes share one store. */
-	private shorten(): void {
+	private *shorten(): Generator<void> {
 		if (carry.side >= FULL.side) return;
 		// Four stretched shapes have longer ones, which would keep all the others long as well.
-		for (const { geometry } of this.shapes) geometry.normalizeNormals();
-		const short = this.shapes.map(({ geometry }) =>
-			shortNormal(geometry.getAttribute('normal') as BufferAttribute)
-		);
+		for (const { geometry } of this.shapes) {
+			geometry.normalizeNormals();
+			if (geometry.getAttribute('normal').count > CORNERS) yield;
+		}
+		yield;
+		const short: ReturnType<typeof shortNormal>[] = [];
+		for (const { geometry } of this.shapes) {
+			const normal = geometry.getAttribute('normal') as BufferAttribute;
+			short.push(shortNormal(normal));
+			if (normal.count > CORNERS) yield;
+		}
+		yield;
 		if (!short.every((normal) => normal)) return;
 		this.shapes.forEach(({ geometry }, i) => {
 			geometry.setAttribute('normal', short[i]!);
@@ -83,8 +96,12 @@ export class Yard {
 	}
 
 	/** Makes the one mesh; nothing can be told or put up after that. */
-	build(material: MeshStandardMaterial, name: string): BatchedMesh {
-		this.shorten();
+	build = (material: MeshStandardMaterial, name: string): BatchedMesh =>
+		made(this.building(material, name));
+
+	/** The same in pieces, beside a running picture. */
+	*building(material: MeshStandardMaterial, name: string): Generator<void, BatchedMesh> {
+		yield* this.shorten();
 		const sum = (of: (g: BufferGeometry) => number) =>
 			this.shapes.reduce((n, s) => n + of(s.geometry), 0);
 		const [corners, index] = [
@@ -92,19 +109,26 @@ export class Yard {
 			sum((g) => g.index!.count)
 		];
 		const mesh = new BatchedMesh(this.wishes.length, corners, index, material);
-		const made = this.shapes.map(({ geometry }) => {
+		const told: { geometry: number; triangles: number }[] = [];
+		let waits = 0;
+		for (const { geometry } of this.shapes) {
 			const triangles = geometry.index!.count / 3;
-			const id = mesh.addGeometry(geometry);
+			told.push({ geometry: mesh.addGeometry(geometry), triangles });
 			geometry.dispose();
-			return { geometry: id, triangles };
-		});
+			waits += geometry.getAttribute('position').count;
+			if (waits < CORNERS) continue;
+			waits = 0;
+			yield;
+		}
 		const kinds = this.kinds.map(
 			({ levels }): Kind => ({
-				levels: levels.map(({ shape, until }) => ({ ...made[shape]!, until }))
+				levels: levels.map(({ shape, until }) => ({ ...told[shape]!, until }))
 			})
 		);
 		const white = new Color(1, 1, 1);
+		yield;
 		for (const { kind, matrix, tint } of this.wishes) {
+			if (this.items.length % THINGS === THINGS - 1) yield;
 			const own = kinds[kind]!;
 			const id = mesh.addInstance(own.levels[0]!.geometry);
 			mesh.setMatrixAt(id, matrix);

@@ -15,11 +15,12 @@ const SEXES = [
 /** One pair, the same whenever the lake is built again. */
 const pair = (name: string, make: () => Packed) => once(name, () => made(name, make));
 
-/** Sleeves that end where the hands around an oar begin, by the cut's name. */
-export const sleeves = (): [string, Packed][] =>
-	CUTS.flatMap((cut) =>
-		SEXES.map(([end, sex]): [string, Packed] => [
-			cut + end,
-			pair(`rowing ${cut + end}`, () => pack(sleevesOf(armsOf(cut, 'closest', sex))))
-		])
-	);
+/** Sleeves that end where the hands around an oar begin, one after the other, by the cut's name. */
+export function* sewing(): Generator<[string, Packed]> {
+	for (const cut of CUTS)
+		for (const [end, sex] of SEXES) {
+			const name = cut + end;
+			yield [name, pair(`rowing ${name}`, () => pack(sleevesOf(armsOf(cut, 'closest', sex))))];
+		}
+}
+export const sleeves = (): [string, Packed][] => [...sewing()];

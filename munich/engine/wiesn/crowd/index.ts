@@ -5,6 +5,7 @@ import {
 	type DataTexture,
 	Group,
 	type IUniform,
+	type Mesh,
 	type MeshStandardMaterial,
 	Vector3,
 	type WebGLRenderer,
@@ -18,14 +19,17 @@ import { type Person, SCENES } from '../../people/crowd';
 import { farPeople, footShadows, Shown } from '../../people/far';
 import { Library, SHELF, table } from '../../people/library';
 import { bakePoses, CLIPS, ROWS, WIDTH } from '../../people/motion/clips';
-import { Near, wear } from '../../people/near';
+import { Near, type Outfits, wearing } from '../../people/near';
 import { pictureNumber, takePictures } from '../../people/pictures';
 import { inBlocks, People } from '../../people/table';
+import type { Look } from '../../people/wardrobe';
+import { Dressing } from '../../places/dressing';
+import { off } from '../../render/off';
 import { inFairLight } from '../look/light';
-import { FairWardrobe } from './clothes';
+import { FairWardrobe, sewn } from './clothes';
 import { festive } from './looks';
 import type { Folk } from './places';
-import { Press } from './press';
+import { type Extra, Press } from './press';
 import { inTracht } from './tracht.glsl';
 
 /** As at the lake: small ones sit a little higher, so that elbows come to lie on the boards. */
@@ -40,31 +44,87 @@ export function fairPoses(): Float32Array {
 	return out;
 }
 
+type Chest = { library: Library; wardrobe: FairWardrobe };
+/** Writes down what everybody wears, a hundred at a time. */
+function* dress(
+	{ wardrobe }: Chest,
+	people: People,
+	season: Season,
+	warm: boolean
+): Generator<void, Outfits> {
+	const looks: Look[] = [];
+	for (const [i, p] of people.list.entries()) {
+		const look = festive(p, season, warm);
+		looks.push(look);
+		const wet = p.loop ? 'rainy' : 'rainyStill';
+		people.dress(i, look, pictureNumber(look.picture), pictureNumber(wet));
+		if (i % 100 === 99) yield;
+	}
+	people.texture.needsUpdate = true;
+	yield;
+	return yield* wearing(looks, looks.length, wardrobe);
+}
+
+type Dressed = {
+	chest: Chest;
+	people: People;
+	outfits: Outfits;
+	extras: readonly Extra[];
+	poses: Float32Array;
+};
+/** Everybody at their place and in their clothes, in pieces beside a running picture. */
+export function* festively(
+	height: HeightAt,
+	{ ways, people: all, extras }: Folk
+): Generator<void, Dressed> {
+	yield* sewn();
+	const list: Person[] = [];
+	for (const p of all) {
+		// At the tables a small one sits higher.
+		const y = p.place === 'table' ? lift(festive(p, 'autumn').scale) : p.y;
+		list.push(y === p.y ? p : { ...p, y });
+		if (list.length % 200 === 0) yield;
+	}
+	const blocks = inBlocks(list);
+	yield;
+	const people = new People(blocks, ways, height);
+	yield;
+	const library = new Library(SHELF);
+	const chest = { library, wardrobe: new FairWardrobe(library) };
+	yield;
+	const outfits = yield* dress(chest, people, 'autumn', true);
+	yield;
+	const poses = fairPoses();
+	yield;
+	return { chest, people, extras, outfits, poses };
+}
+
 export class FairPeople {
 	readonly object = new Group();
 	readonly people: People;
-	private readonly library = new Library(SHELF);
-	private readonly wardrobe = new FairWardrobe(this.library);
+	private readonly own: Chest;
 	private readonly texture: DataTexture;
 	private readonly poses: DataTexture;
 	private readonly pictures: WebGLRenderTarget;
 	private readonly uniforms: Record<string, IUniform>;
 	private readonly near: Near;
 	private readonly shown: Shown;
+	private readonly afar: readonly Mesh[];
 	private readonly share = new Float32Array(SCENES.length);
 	private readonly press: Press;
+	private readonly dressing = new Dressing();
 	private season: Season = 'autumn';
 	/** In warm dry weather most come in shirts and blouses. */
 	private warm = true;
 	private last = -9;
 
-	constructor(renderer: WebGLRenderer, height: HeightAt, { ways, people, extras }: Folk) {
-		const seated = (p: Person): Person =>
-			p.place === 'table' ? { ...p, y: lift(festive(p, 'autumn').scale) } : p;
-		this.people = new People(inBlocks(people.map(seated)), ways, height);
-		this.press = new Press(this.people, extras);
-		this.texture = this.library.texture();
-		this.poses = table(fairPoses(), WIDTH, ROWS) as DataTexture;
+	constructor(renderer: WebGLRenderer, { chest, people, outfits, extras, poses }: Dressed) {
+		this.own = chest;
+		this.people = people;
+		this.press = new Press(people, extras);
+		const { library, wardrobe } = chest;
+		this.texture = library.texture();
+		this.poses = table(poses, WIDTH, ROWS) as DataTexture;
 		this.uniforms = {
 			uLibrary: { value: this.texture },
 			uPeople: { value: this.people.texture },
@@ -74,42 +134,25 @@ export class FairPeople {
 			uCrowd: { value: this.share },
 			uEye: { value: new Vector3() }
 		};
-		const { uniforms, wardrobe } = this;
+		const { uniforms } = this;
 		wardrobe.posing = true;
-		this.pictures = takePictures(renderer, this.library, wardrobe, {
+		this.pictures = takePictures(renderer, library, wardrobe, {
 			uLibrary: uniforms.uLibrary!,
 			uPoses: uniforms.uPoses!
 		});
 		wardrobe.posing = false;
-		this.near = new Near(
-			this.people,
-			this.library,
-			this.dress('autumn'),
-			uniforms,
-			wardrobe.id('umbrella')
-		);
+		this.near = new Near(people, library, outfits, uniforms, wardrobe.id('umbrella'));
 		this.shown = new Shown(this.people);
 		const far = farPeople(this.shown, this.pictures, uniforms);
 		inFairLight(inTracht(this.near.bodies.material as MeshStandardMaterial));
 		inFairLight(far.material as MeshStandardMaterial);
-		this.object.add(this.near.object, far, footShadows(this.shown, uniforms));
-	}
-
-	private dress(season: Season) {
-		const { list } = this.people;
-		const looks = list.map((p) => festive(p, season, this.warm));
-		looks.forEach((look, i) => {
-			const wet = list[i]!.loop ? 'rainy' : 'rainyStill';
-			this.people.dress(i, look, pictureNumber(look.picture), pictureNumber(wet));
-		});
-		this.people.texture.needsUpdate = true;
-		return wear(looks, list.length, this.wardrobe);
+		this.afar = [far, footShadows(this.shown, uniforms)];
+		this.object.add(this.near.object, ...this.afar);
 	}
 
 	/** The chest of clothes, for others of the fair who dress from it. */
 	get chest() {
-		const { library, wardrobe, texture } = this;
-		return { library, wardrobe, texture };
+		return { ...this.own, texture: this.texture };
 	}
 
 	/** `full` is how crowded it is, 0 to 1. */
@@ -119,8 +162,9 @@ export class FairPeople {
 		const warm = wet < 0.2;
 		if (season !== this.season || warm !== this.warm) {
 			this.warm = warm;
-			this.near.outfits = this.dress((this.season = season));
+			this.dressing.begin(dress(this.own, this.people, (this.season = season), warm));
 		}
+		this.near.outfits = this.dressing.step(frame) ?? this.near.outfits;
 		this.uniforms.uRain!.value = wet;
 		(this.uniforms.uEye!.value as Vector3).copy(frame.camera.position);
 		const { x, z } = frame.camera.position;
@@ -135,6 +179,7 @@ export class FairPeople {
 
 	dispose(): void {
 		this.near.dispose();
+		off(...this.afar);
 		this.people.dispose();
 		for (const kept of [this.texture, this.poses, this.pictures]) kept.dispose();
 	}

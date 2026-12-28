@@ -12,8 +12,9 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { newPose } from '../../move/ride';
 import type { Frame } from '../../part';
+import { made } from '../../render/queue';
 import { type Car, carsOf } from '../../under/cars';
-import { buildCarriage } from '../../under/trains/body';
+import { carriageInPieces } from '../../under/trains/body';
 import { matrixOf } from '../../under/trains/fleet';
 import { MAKES } from '../../under/trains/makes';
 import { along, spot, type Track } from '../field/tracks';
@@ -101,12 +102,22 @@ export class Trains {
 		this.object.add(this.spill.mesh);
 	}
 
-	/** Builds one kind of carriage: near with all that is in it, and its shell for afar. */
-	grow(look: Look): void {
-		const { body: hull, panes } = buildCarriage(MAKES[look]);
-		const body = mergeGeometries([hull, roofOf(look), underOf(look), ridersOf(MAKES[look])]);
+	/** Builds one kind of carriage: near with all that is in it, and its shell for afar. In pieces, for
+	 * whoever comes by while a picture is running. */
+	*growing(look: Look): Generator<void, void> {
+		const { body: hull, panes } = yield* carriageInPieces(MAKES[look]);
+		yield;
+		const roof = roofOf(look);
+		yield;
+		const under = underOf(look);
+		yield;
+		const riders = ridersOf(MAKES[look]);
+		yield;
+		const body = mergeGeometries([hull, roof, under, riders]);
 		hull.dispose();
+		yield;
 		this.far[look] = new Lot([[shell(body, panes), this.skins.body]], MOST_FAR);
+		yield;
 		this.near[look] = new Lot(
 			[
 				[body, this.skins.body],
@@ -115,6 +126,9 @@ export class Trains {
 			MOST_NEAR
 		);
 		this.object.add(...this.near[look].meshes, ...this.far[look].meshes);
+	}
+	grow(look: Look): void {
+		made(this.growing(look));
 	}
 
 	/** On tracks nobody runs on a few trains wait for tomorrow. */

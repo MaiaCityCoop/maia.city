@@ -271,15 +271,21 @@ function walls(c: Clay, fine: boolean): void {
 	}
 }
 
-export function hall(fine: boolean): Clay {
+/** Built in pieces: fine, it takes longer than a frame. */
+export function* hall(fine: boolean): Generator<void, Clay> {
 	const c = new Clay();
 	slab(c.of(0xb5ab96, 'stone'), 0.9, -2.5, 0.7);
 	slab(c.of(0xc0b6a1, 'stone'), 0.45, 0.7, HALL.base - 0.5);
 	slab(c.of(STONE, 'stone'), 0.75, HALL.base - 0.5, HALL.base);
-	for (const at of columns()) column(c.of(0xd0c7b3, 'stone'), at, fine ? 20 : 7);
-	walls(c, fine);
-	entablature(c, fine);
-	roofs(c, fine);
+	for (const [n, at] of columns().entries()) {
+		if (fine && n % 12 === 11) yield;
+		column(c.of(0xd0c7b3, 'stone'), at, fine ? 20 : 7);
+	}
+	for (const part of [walls, entablature, roofs]) {
+		yield;
+		part(c, fine);
+	}
+	yield;
 	// Stairs from the court up to the floor of the hall, in its two inner corners.
 	c.of(STONE, 'stone');
 	for (const side of [-1, 1])

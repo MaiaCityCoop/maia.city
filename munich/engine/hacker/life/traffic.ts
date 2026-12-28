@@ -6,6 +6,7 @@ import type { Frame } from '../../part';
 import { LAMPS, light, paintFor, seatOf } from '../../traffic/drive';
 import { Fleet, LAMP } from '../../traffic/fleet';
 import { Shine } from '../../traffic/look/shine';
+import type { Model } from '../../traffic/models/library';
 import { chance, type Kind, SIZE } from '../../traffic/sim/kinds';
 import type { Pose } from '../../traffic/sim/pose';
 import { KERB, level, RAMPS, street } from '../plan';
@@ -43,17 +44,22 @@ function rides(): Omit<Ride, 'id'>[] {
 	return out;
 }
 
+/** Whoever drives there and leans there, moulded in pieces beside a running picture. */
+export const mouldTraffic = (): Generator<void, Fleet> =>
+	Fleet.of(rides().length + LEANED, undefined, 0, [
+		...new Set<Model>(rides().map(({ kind }) => kind)),
+		'bike left'
+	]);
+
 export class Traffic {
 	readonly object = new Group();
-	private readonly fleet: Fleet;
 	private readonly shine: Shine;
 	private readonly rides: Ride[];
 	private readonly leaned: Bicycles;
 	private readonly pose: Pose = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 1, steer: 0 };
 
-	constructor() {
+	constructor(private readonly fleet = new Fleet(rides().length + LEANED, undefined, 0)) {
 		const list = rides();
-		this.fleet = new Fleet(list.length + LEANED);
 		this.shine = new Shine(list.length + LEANED);
 		this.rides = list.map((r, i) => {
 			const id = this.fleet.add(r.kind);

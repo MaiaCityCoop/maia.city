@@ -59,17 +59,27 @@ const stick = (): Shape =>
 		4
 	);
 
+const THINGS = { book, bread, stick, lap: lapBag };
+const thing = ([name, make]: [string, () => Shape]) => shelved(`shore ${name}`, make);
+/** Moulds them one after the other; from then on they lie ready (people/shelved.ts). */
+export function* mouldThings(): Generator<void> {
+	for (const it of Object.entries(THINGS)) {
+		thing(it);
+		yield;
+	}
+}
+
 /** The people's wardrobe with the lake's things in it. */
 export class ShoreWardrobe extends Wardrobe {
 	private readonly own = new Map<string, number>();
 
 	constructor(library: Library) {
 		super(library);
-		for (const [name, make] of Object.entries({ book, bread, stick, lap: lapBag })) {
-			const id = library.add(shelved(`shore ${name}`, make));
+		for (const it of Object.entries(THINGS)) {
+			const id = library.add(thing(it));
 			// The same for all three distances.
 			library.pieces.push(library.pieces[id]!, library.pieces[id]!);
-			this.own.set(name, id);
+			this.own.set(it[0], id);
 		}
 	}
 

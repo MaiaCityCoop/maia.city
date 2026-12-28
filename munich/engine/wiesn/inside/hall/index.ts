@@ -35,8 +35,18 @@ export function* furnish(h: Hall, stock: Stock): Generator<void> {
 	}
 }
 
-/** One picture of words for all halls; it stays when a hall is given back. */
-let names: Texture | undefined;
+/** One picture of words for all halls that stand, painted for the first and gone with the last: on a
+ * phone it is 5.6 MB of the card. */
+const names = { of: new Set<HallRoom>(), picture: undefined as Texture | undefined };
+function namesFor(room: HallRoom): Texture {
+	names.of.add(room);
+	return (names.picture ??= hallSigns());
+}
+function doneWithNames(room: HallRoom): void {
+	if (!names.of.delete(room) || names.of.size) return;
+	names.picture?.dispose();
+	names.picture = undefined;
+}
 
 export class HallRoom {
 	readonly object = new Group();
@@ -57,9 +67,9 @@ export class HallRoom {
 		this.light = new HallLight(hall, map);
 		yield;
 		yield* furnish(hall, stock);
-		names ??= hallSigns();
+		const words = namesFor(this);
 		yield;
-		const skin = hallSkin(hall, this.light, names);
+		const skin = hallSkin(hall, this.light, words);
 		this.skin = skin;
 		this.object.add(yield* stock.build(skin, 'hall'));
 	}
@@ -73,5 +83,6 @@ export class HallRoom {
 		this.stock.dispose();
 		this.skin?.dispose();
 		this.map?.dispose();
+		doneWithNames(this);
 	}
 }

@@ -3,10 +3,13 @@ import { Matrix4, Vector3 } from 'three';
 import type { HeightAt } from '../../city/height';
 import { bigTent } from './tents/tent';
 import { cast } from './hill/bavaria';
+import { shapeOf } from './hill/bronze';
 import { hall } from './hill/hall';
 import { stairs } from './hill/stairs';
 import { yew } from './hill/yew';
-import type { Yard } from './look/yard';
+import type { Kit } from '../parts';
+import { asked } from '../stream/asked';
+import type { Level, Yard } from './look/yard';
 import {
 	BAVARIA,
 	BOOTHS,
@@ -38,14 +41,27 @@ const up = new Vector3(0, 1, 0);
 export const stand = (a: number, y: number, b: number, turn: number): Matrix4 =>
 	new Matrix4().makeRotationAxis(up, Math.PI / 2 - turn).setPosition(a, y, b);
 
+/** Near and far: out of the worker, where there is one, for she takes a second or two. */
+function* bavaria(asks?: Kit['asks']): Generator<unknown, Level['shape'][]> {
+	const sizes = [0.17, 0.42] as const;
+	const came = yield* asked(asks?.bavaria(...sizes));
+	if (came) return came.map(shapeOf);
+	return [yield* cast(sizes[0]), yield* cast(sizes[1])];
+}
+
 /** What stands here all year, one step at a time so that no frame waits for the whole. */
-export function* hillThings(yard: Yard, height: FieldHeight): Generator<void> {
+export function* hillThings(
+	yard: Yard,
+	height: FieldHeight,
+	asks?: Kit['asks']
+): Generator<unknown> {
 	const court = height(HALL.a + 4, 0);
-	const temple = yard.kind({ shape: hall(true), until: 190 }, { shape: hall(false), until: 1e6 });
+	const [fine, plain] = [yield* hall(true), yield* hall(false)];
+	yield;
+	const temple = yard.kind({ shape: fine, until: 190 }, { shape: plain, until: 1e6 });
 	yard.put(temple, stand(HALL.a, court, 0, 0));
 	yield;
-	const near = yield* cast(0.17);
-	const far = yield* cast(0.42);
+	const [near, far] = yield* bavaria(asks);
 	yield;
 	const lady = yard.kind({ shape: near, until: 150 }, { shape: far, until: 1e6 });
 	yard.put(lady, stand(BAVARIA.a, court, 0, 0));
@@ -76,11 +92,12 @@ function tents(yard: Yard, height: FieldHeight): (() => void)[] {
 	});
 }
 
-function booths(yard: Yard, height: FieldHeight): void {
+function* booths(yard: Yard, height: FieldHeight): Generator<void> {
 	const kinds = new Map<string, number>();
 	for (const s of BOOTHS) {
 		const key = `${s.kind} ${s.long}`;
-		if (!kinds.has(key))
+		if (!kinds.has(key)) {
+			yield;
 			kinds.set(
 				key,
 				yard.kind(
@@ -89,6 +106,7 @@ function booths(yard: Yard, height: FieldHeight): void {
 					{ shape: farBooth(s.kind, s.long), until: 1e6 }
 				)
 			);
+		}
 		yard.put(kinds.get(key)!, boothAt(s, height));
 	}
 }
@@ -193,7 +211,7 @@ export function* fairThings(yard: Yard, height: FieldHeight): Generator<void> {
 		put();
 		yield;
 	}
-	booths(yard, height);
+	yield* booths(yard, height);
 	yield;
 	masts(yard, height);
 	yield* parcelled();

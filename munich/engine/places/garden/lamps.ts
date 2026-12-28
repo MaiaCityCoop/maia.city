@@ -5,6 +5,7 @@ import type { HeightAt } from '../../../city/height';
 import type { V3 } from '../../lake/seehaus/mould';
 import { place, TABLE } from '../../lake/seehaus/plan';
 import { chance } from '../../people/random';
+import { made } from '../../render/queue';
 import { TIERS } from '../../riverside/houses/turm';
 import { HUTS, inside, LAID, toHut, toLine, TOWER, WAYS } from '../site';
 import { type TableSet, thick, type Trunk } from './plan';
@@ -102,20 +103,24 @@ function freeFor(x: number, z: number, tables: readonly TableSet[], trunks: read
 }
 
 /** Posts at the heads of tables, each where it helps most, until no table is left in the dark. */
-function posts(
+function* posts(
 	lamps: readonly LampAt[],
 	tables: readonly TableSet[],
 	trunks: readonly Trunk[],
 	height: HeightAt
-): LampAt[] {
+): Generator<void, LampAt[]> {
 	const near = (a: { x: number; z: number }, x: number, z: number) =>
 		(a.x - x) ** 2 + (a.z - z) ** 2 < (LIT - 0.3) ** 2;
 	let dark = tables.filter((t) => !lamps.some((l) => near(l, t.x, t.z)));
-	const spots = dark
-		.flatMap((t) => [-1, 1].map((end) => place(t, end * (TABLE.long / 2 + 0.5), 0)))
-		.filter(([x, z]) => freeFor(x, z, tables, trunks));
+	const spots: ReturnType<typeof place>[] = [];
+	for (let i = 0; i < dark.length; i++) {
+		const ends = [-1, 1].map((end) => place(dark[i]!, end * (TABLE.long / 2 + 0.5), 0));
+		spots.push(...ends.filter(([x, z]) => freeFor(x, z, tables, trunks)));
+		if (i % 32 === 31) yield;
+	}
 	const out: LampAt[] = [];
 	while (dark.length) {
+		yield;
 		let [best, most] = [spots[0], 0];
 		for (const spot of spots) {
 			const helped = dark.reduce((n, t) => n + (near(t, ...spot) ? 1 : 0), 0);
@@ -129,17 +134,20 @@ function posts(
 	return out;
 }
 
+type Lit = { lines: Line[]; lamps: LampAt[] };
 /** Every lamp of the garden, and the strings some of them hang on. */
-export function lampsAt(
+export function* hangLamps(
 	trunks: readonly Trunk[],
 	tables: readonly TableSet[],
 	height: HeightAt
-): { lines: Line[]; lamps: LampAt[] } {
+): Generator<void, Lit> {
 	const lines = strings(trunks, height);
 	const hung = lines.map((line): LampAt => {
 		const [x, y, z] = hang(line, 0.5);
 		return { x, y: y - 0.55, z, over: 3.6, on: 'string' };
 	});
 	const all = [...hung, ...underRoofs(height), ...atKitchens(height)];
-	return { lines, lamps: [...all, ...posts(all, tables, trunks, height)] };
+	yield;
+	return { lines, lamps: [...all, ...(yield* posts(all, tables, trunks, height))] };
 }
+export const lampsAt = (...from: Parameters<typeof hangLamps>): Lit => made(hangLamps(...from));

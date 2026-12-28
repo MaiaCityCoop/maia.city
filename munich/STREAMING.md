@@ -25,6 +25,10 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 | `send.ts`, `around.ts`     | A megabyte a frame to the card; what only stands around the eye                     |
 | `builders.ts`, `worker.ts` | One worker for all parts                                                            |
 | `sites.ts`, `owned.ts`     | A place in one spot: built by the page, in slices, with its ordinary code           |
+| `pieces.ts`                | What a heavy place falls into, each piece with a weight, a reach and a season       |
+| `asked.ts`                 | A builder on the page that waits for something out of the worker                    |
+| `../afar/`                 | What of the places is seen from afar and stands for good                            |
+| `../sculptor.ts`           | What of the places the worker moulds: the match, the Bavaria                        |
 | `open.ts`                  | Puts all of it into a city                                                          |
 | `ground/`                  | Paving, lawns and kerbs near the eye; one coarse ground of the whole city           |
 | `water/`                   | Rivers near the eye, what they answer, and what is asked about them from far away   |
@@ -38,7 +42,7 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 
 | What                          | Card, MB | Arrays, MB | Weighed at most (m) |
 | ----------------------------- | -------- | ---------- | ------------------- |
-| All that streams (`POT`)      | 63       | 30.5       |                     |
+| All that streams (`POT`)      | 102.5    | 60.5       |                     |
 | Near houses with their relief | 28       | 0          | 27.9                |
 | Hedges, beds, twigs, flowers  | 2        | 0          | 1.6 (c)             |
 | Ground with its kerbs         | 8        | 5.6        | 7.6 and 5.5         |
@@ -157,13 +161,26 @@ bodies in every part by the names of its fields. A private `street` or `bodies` 
 nobody could take a step.
 
 **In one place** (stadium, fair, station): one line in `SITES`, and one in `COMES` if it draws nothing of itself from
-1,200 m, for whatever stands unseen takes room from the houses. Its ordinary builder is used, so three things must be
+1,200 m, for whatever stands unseen takes room from the houses. Its ordinary builder is used, so these things must be
 true of that first:
 
-- It is a generator that yields every few milliseconds, its people included. The page waits for each piece.
+- It is a generator that yields every few milliseconds, its people included. The page waits for each piece. Inside it
+  `kit.comes?.has('<name>')` says that somebody walks up to it: then all of it is made before it is shown. Everybody
+  else keeps the way they have.
 - `dispose()` gives back everything, and a second visit leaves nothing more than the first. A model that is moulded
   anew lies on the shelf of bodies twice: ask `people/shelved.ts` for it.
+- Its people come dressed: `kit.now?.()` is the frame they are asked for in. Changing the clothes of thousands of them
+  takes a tenth of a second, so on another day `places/dressing.ts` does it a hundred a frame.
+- Bodies one bumps into are cut out of its shapes while it is built. Afterwards their corners lie on the card alone.
+- What takes seconds and needs no page goes to the worker: a method in `sculptor.ts`, and
+  `yield* asked(kit.asks?.method())` in the builder, which does it by itself if nothing comes.
 - What it shares with others (surfaces, bodies, stone) is given back and not thrown away.
+
+**A heavy place** gives `pieces` beside its builder (`PARTS` in `parts.ts`), each with a line in `PIECES`: none may need
+more than 25 MB on the card and 25 MB of arrays. A piece says how near one has to be, on which other piece it stands
+(`on`), when it is wanted at all (`when`: the fair in autumn, a tent if one is before its door), and where, if there are
+several of its kind (`at`: twelve tents, of which one is built). What of it is seen from beyond its reach gets a simple
+shape in `afar`, which gives way in the frame in which the piece is shown.
 
 Materials and shaders are taken care of for you (`owned.ts`): most parts forget to throw them away, and one forgotten
 shader kept a megabyte of the garden alive after every visit.
@@ -189,7 +206,8 @@ bun munich/film/weight/count.ts pocket garden parts   # a whole phone city, part
   drawn from tiles: the northern Isar walk with its trees, the floor of the people, the street furniture and the tram
   rails of Giesing read them. Until then the tiles come on top: 6 MB by the Isar (m). Once these readers have files of
   their own, `readMap` can leave both out.
-- Eleven places are not in `SITES` yet. Where one is missing the page still offers to load it.
+- Four places are not in `SITES` yet: the lake with the Seehaus, the Eisbach wave and the two walks by the Isar. Beside
+  one of them the page still opens anew.
 - Two places are built in pieces longer than a frame: up to 260 ms for the garden with its guests and 440 ms for the
   angel's stone (m, on a machine shared with five others). One feels that as a jerk on the way there, about ten times.
   They have to be moulded in the worker.

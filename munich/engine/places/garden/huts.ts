@@ -4,6 +4,7 @@ import { Group, type Material, Mesh } from 'three';
 import type { HeightAt } from '../../../city/height';
 import { Mould, type V3 } from '../../lake/seehaus/mould';
 import { built, lamplit, painted } from '../../lake/seehaus/skins';
+import { made } from '../../render/queue';
 import { type Hut, HUTS } from '../site';
 import { dappled } from './dapple';
 
@@ -165,7 +166,7 @@ function board(c: Clays, q: Q, u: number, n: number): void {
 }
 
 /** Boards standing upright, with a dark joint between each two. */
-function closed(c: Clays, h: Hut, at: At): void {
+function* closed(c: Clays, h: Hut, at: At): Generator<void> {
 	const [l, d] = [h.long, h.deep];
 	const ring: [number, number][] = [
 		[-l, d],
@@ -174,6 +175,7 @@ function closed(c: Clays, h: Hut, at: At): void {
 		[-l, -d]
 	];
 	for (let i = 0; i < 4; i++) {
+		yield;
 		const side = i === 0 ? 1 : i === 2 ? -1 : 0;
 		if (side && h.sells.includes(side)) {
 			counter(c, h, at, side);
@@ -200,37 +202,45 @@ function closed(c: Clays, h: Hut, at: At): void {
 	}
 }
 
+/** Moulds them wall by wall, a few milliseconds at a time. */
+export function* mouldHuts(height: HeightAt): Generator<void, Mesh[]> {
+	const c: Clays = {
+		...{ roof: new Mould(), wood: new Mould() },
+		...{ paint: new Mould(), lamp: new Mould() }
+	};
+	for (const h of HUTS) {
+		const y0 = height(h.x, h.z);
+		const [cos, sin] = [Math.cos(h.turn), Math.sin(h.turn)];
+		const at: At = (u, y, v) => [h.x + u * cos - v * sin, y0 + y, h.z + u * sin + v * cos];
+		roof(c, h, at);
+		yield;
+		yield* closed(c, h, at);
+	}
+	const skins: [Mould, Material][] = [
+		[c.roof, dappled(built('oak', 0x8a8076, 0.95))],
+		[c.wood, dappled(built('oak', 0x9a8a76))],
+		[c.paint, painted(0xffffff, 0.45)],
+		[c.lamp, lamplit(1.6)]
+	];
+	const meshes: Mesh[] = [];
+	for (const [mould, material] of skins) {
+		yield;
+		const mesh = new Mesh(mould.geometry(), material);
+		mesh.castShadow = mesh.receiveShadow = true;
+		mesh.matrixAutoUpdate = false;
+		meshes.push(mesh);
+	}
+	return meshes;
+}
+
 export class Huts {
 	readonly object = new Group();
-	private readonly meshes: Mesh[];
 
-	constructor(height: HeightAt) {
-		const c: Clays = {
-			roof: new Mould(),
-			wood: new Mould(),
-			paint: new Mould(),
-			lamp: new Mould()
-		};
-		for (const h of HUTS) {
-			const y0 = height(h.x, h.z);
-			const [cos, sin] = [Math.cos(h.turn), Math.sin(h.turn)];
-			const at: At = (u, y, v) => [h.x + u * cos - v * sin, y0 + y, h.z + u * sin + v * cos];
-			roof(c, h, at);
-			closed(c, h, at);
-		}
-		const skins: [Mould, Material][] = [
-			[c.roof, dappled(built('oak', 0x8a8076, 0.95))],
-			[c.wood, dappled(built('oak', 0x9a8a76))],
-			[c.paint, painted(0xffffff, 0.45)],
-			[c.lamp, lamplit(1.6)]
-		];
-		this.meshes = skins.map(([mould, material]) => {
-			const mesh = new Mesh(mould.geometry(), material);
-			mesh.castShadow = mesh.receiveShadow = true;
-			mesh.matrixAutoUpdate = false;
-			return mesh;
-		});
-		this.object.add(...this.meshes);
+	constructor(
+		height: HeightAt,
+		private readonly meshes: Mesh[] = made(mouldHuts(height))
+	) {
+		this.object.add(...meshes);
 	}
 
 	update(): void {}

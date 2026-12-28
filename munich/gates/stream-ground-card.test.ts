@@ -235,7 +235,8 @@ test('the lid lets all of it come that is wanted, wherever and however high some
 					const off = farOf(note, x, z, above);
 					// What stands is kept a little longer than it would be fetched.
 					for (const { name, reach } of GROUND_KINDS)
-						if (note.bytes[name] && off < reach(eye) * 1.12) sum = plus(sum, weightIn(note, name));
+						if (note.bytes[name] && off < reach(eye, note.id) * 1.12)
+							sum = plus(sum, weightIn(note, name));
 				}
 				[most.card, most.page] = [Math.max(most.card, sum.card), Math.max(most.page, sum.page)];
 			}

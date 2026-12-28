@@ -3,7 +3,7 @@
 // and do not break into dots.
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { weathered } from '../../surface';
-import { beside, type Points, pointsOf, railOf } from './points';
+import { beside, type Points, railOf } from './points';
 import { GAUGE, RAIL, SLEEPER, type Track } from './tracks';
 
 const HEAD = 0.036;
@@ -45,11 +45,18 @@ class Strips {
 		});
 	}
 
-	build(): BufferGeometry {
+	*build(): Generator<void, BufferGeometry> {
 		const g = new BufferGeometry();
 		g.setAttribute('position', new BufferAttribute(new Float32Array(this.at), 3));
+		yield;
 		g.setAttribute('normal', new BufferAttribute(new Float32Array(this.normal), 3));
-		g.setAttribute('beside', new BufferAttribute(new Float32Array(this.out), 4));
+		yield;
+		// A direction and two shares: a byte for each is finer than the eye.
+		const out = new Int8Array(this.out.length);
+		for (let i = 0; i < out.length; i++) out[i] = Math.round(this.out[i]! * 127);
+		yield;
+		g.setAttribute('beside', new BufferAttribute(out, 4, true));
+		yield;
 		g.setIndex(this.index);
 		return g;
 	}
@@ -90,12 +97,14 @@ class Rail {
 /** Half the length of a check rail, and how far inside the running rail it lies. */
 const [CHECK, INSIDE] = [2.1, 2 * HEAD + 0.045];
 
-export function railShape(
+/** The rails of all tracks, a few at a time. */
+export function* railShape(
 	tracks: readonly Track[],
-	{ cuts, checks }: Points = pointsOf(tracks)
-): BufferGeometry {
+	{ cuts, checks }: Points
+): Generator<void, BufferGeometry> {
 	const strips = new Strips();
-	tracks.forEach((track, n) => {
+	for (const [n, track] of tracks.entries()) {
+		if (n % 5 === 4) yield;
 		const dull = track.wood ? 0.6 : 0.08;
 		for (const side of [-1, 1] as const) {
 			const rail = new Rail(track, (side * GAUGE) / 2, (n % 7) * 0.002);
@@ -112,8 +121,9 @@ export function railShape(
 				if (at > CHECK && at < track.long - CHECK)
 					strips.add(inner.part(at - CHECK, at + CHECK), 1);
 		}
-	});
-	return strips.build();
+	}
+	yield;
+	return yield* strips.build();
 }
 
 const COLOUR = /* glsl */ `
@@ -133,7 +143,7 @@ export class Rails {
 	readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
 	readonly pixel = { value: 0.001 };
 
-	constructor(tracks: readonly Track[], points?: Points) {
+	constructor(shape: BufferGeometry) {
 		const m = weathered(new MeshStandardMaterial({ roughness: 0.3, side: 2 }), {
 			...{ soak: 0.1, film: 0.2, snow: false, head: 'varying vec3 vRail;', colour: COLOUR },
 			rough: 'roughnessFactor = mix(0.85, 0.24 + 0.4 * vRail.y, railTop);'
@@ -163,7 +173,7 @@ export class Rails {
 		};
 		const key = m.customProgramCacheKey();
 		m.customProgramCacheKey = () => `rails ${key}`;
-		this.mesh = new Mesh(railShape(tracks, points), m);
+		this.mesh = new Mesh(shape, m);
 		this.mesh.name = 'rails';
 		this.mesh.receiveShadow = true;
 		this.mesh.matrixAutoUpdate = false;

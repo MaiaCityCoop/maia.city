@@ -140,45 +140,44 @@ class Held {
 	}
 }
 
+/** Fills the mugs and lays the tables, one kind of thing after the other. */
+export function* serve(
+	tables: readonly TableSet[],
+	seats: readonly Seat[],
+	height: HeightAt
+): Generator<void, Lot[]> {
+	const on: On = (table, x, z, more) => {
+		const t = tables[table]!;
+		const [wx, wz] = place(t, x, z);
+		return { x: wx, z: wz, y: height(t.x, t.z) + TABLE.high, turn: t.turn, ...more };
+	};
+	const taken = new Map<number, number>();
+	for (const s of seats) taken.set(s.table, Math.min(taken.get(s.table) ?? 1, s.rank));
+	const { full, empty } = mugs(seats, on);
+	yield;
+	const mug = (what: Mould, until: number) => ({ shape: what.geometry(), until });
+	const lots = [new Lot(full, [mug(drink('mug', 12), 8), mug(drink('mug', 6), 60)], beer())];
+	lots[0]!.meshes[1]!.castShadow = false;
+	yield;
+	const clear = [mug(vessel('mug', 12), 8), mug(vessel('mug', 6), 24)];
+	lots.push(new Lot(empty, clear, glass(), { cast: false, receive: false }));
+	yield;
+	const baked = painted(0xffffff, 0.5);
+	for (const { what, items } of food(taken, tables, on)) {
+		lots.push(new Lot(items, [mug(what, 22)], baked, { cast: false }));
+		yield;
+	}
+	return lots;
+}
+
 export class Served {
 	readonly object = new Group();
-	private readonly lots: Lot[];
 	private readonly held: Held;
 
-	constructor(folk: Folk, tables: readonly TableSet[], seats: readonly Seat[], height: HeightAt) {
-		const on: On = (table, x, z, more) => {
-			const t = tables[table]!;
-			const [wx, wz] = place(t, x, z);
-			return { x: wx, z: wz, y: height(t.x, t.z) + TABLE.high, turn: t.turn, ...more };
-		};
-		const taken = new Map<number, number>();
-		for (const s of seats) taken.set(s.table, Math.min(taken.get(s.table) ?? 1, s.rank));
-		const { full, empty } = mugs(seats, on);
-		const baked = painted(0xffffff, 0.5);
-		this.lots = [
-			new Lot(
-				full,
-				[
-					{ shape: drink('mug', 12).geometry(), until: 8 },
-					{ shape: drink('mug', 6).geometry(), until: 60 }
-				],
-				beer()
-			),
-			new Lot(
-				empty,
-				[
-					{ shape: vessel('mug', 12).geometry(), until: 8 },
-					{ shape: vessel('mug', 6).geometry(), until: 24 }
-				],
-				glass(),
-				{ cast: false, receive: false }
-			),
-			...food(taken, tables, on).map(
-				({ what, items }) =>
-					new Lot(items, [{ shape: what.geometry(), until: 22 }], baked, { cast: false })
-			)
-		];
-		this.lots[0]!.meshes[1]!.castShadow = false;
+	constructor(
+		folk: Folk,
+		private readonly lots: readonly Lot[]
+	) {
 		this.held = new Held(folk.people, folk.uniforms);
 		for (const lot of this.lots) this.object.add(...lot.meshes);
 		this.object.add(...this.held.meshes);

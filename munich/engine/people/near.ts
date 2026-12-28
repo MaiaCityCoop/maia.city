@@ -23,6 +23,7 @@ import { COLOUR, LIGHT, RELIEF, ROUGH, SKIN } from './skin';
 import { DRESSED, GLOVES, type People, type Place, PUFFED, THINNED, WOVEN, WOMANS } from './table';
 import type { Look, Wardrobe } from './wardrobe';
 import { off } from '../render/off';
+import { made } from '../render/queue';
 
 /** Metres: bodies one could touch, fine ones, plain ones, all, and those with a shadow of their own. */
 const CLOSEST = 4.2;
@@ -131,8 +132,12 @@ export type Outfits = {
 	closest: Uint16Array;
 };
 
-/** Writes down what everyone wears; the season changes it. */
-export function wear(looks: Iterable<Look>, count: number, wardrobe: Wardrobe): Outfits {
+/** Writes down what everyone wears, in pieces: thousands of people take longer than a frame. */
+export function* wearing(
+	looks: Iterable<Look>,
+	count: number,
+	wardrobe: Wardrobe
+): Generator<void, Outfits> {
 	const out: Outfits = {
 		first: new Uint32Array(count + 1),
 		pieces: new Uint16Array(count * 12),
@@ -145,10 +150,14 @@ export function wear(looks: Iterable<Look>, count: number, wardrobe: Wardrobe): 
 		out.first[i] = at;
 		for (const name of look.pieces) out.pieces[at++] = wardrobe.worn(look, name);
 		out.shade[i++] = look.shade ? wardrobe.id(look.shade) : 0;
+		if (i % 500 === 0) yield;
 	}
 	out.first[count] = at;
 	return out;
 }
+/** The same at once; the season changes it. */
+export const wear = (looks: Iterable<Look>, count: number, wardrobe: Wardrobe): Outfits =>
+	made(wearing(looks, count, wardrobe));
 
 export class Near {
 	readonly object = new Group();

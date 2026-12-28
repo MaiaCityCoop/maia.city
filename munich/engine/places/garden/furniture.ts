@@ -1,6 +1,6 @@
 // Eight hundred and forty tables with their benches for a handful of draw calls: fine ones where
 // one sits, plain ones among the trees, three boards from the drive.
-import { Group, type MeshStandardMaterial } from 'three';
+import { type BufferGeometry, Group, type MeshStandardMaterial } from 'three';
 import type { HeightAt } from '../../../city/height';
 import { setSteel, setWood } from '../../lake/seehaus/furniture';
 import { type Item, Lot } from '../../lake/seehaus/lots';
@@ -9,6 +9,7 @@ import { TABLE } from '../../lake/seehaus/plan';
 import { also, boards, painted } from '../../lake/seehaus/skins';
 import { chance } from '../../people/random';
 import type { Frame } from '../../part';
+import { made } from '../../render/queue';
 import { dappled } from './dapple';
 import type { TableSet } from './plan';
 
@@ -58,37 +59,39 @@ const greyed = (m: MeshStandardMaterial): MeshStandardMaterial =>
 const KITCHEN = { x: 1262, z: -1700 };
 const WINTER = 0.15;
 
+/** A set of table and benches after the other, a few milliseconds at a time. */
+export function* setTables(
+	tables: readonly TableSet[],
+	height: HeightAt
+): Generator<void, readonly [Lot, Lot]> {
+	const items: Item[] = tables.map((t) => ({
+		...{ x: t.x, z: t.z, turn: t.turn, tint: hue(t.seed) },
+		y: height(t.x, t.z),
+		// In winter the garden is folded up from the far end, row by row.
+		rank: Math.min(Math.hypot(t.x - KITCHEN.x, t.z - KITCHEN.z) / 100, 0.99)
+	}));
+	const [wood, steel] = [dappled(greyed(boards(0xb49c7c))), painted(0x2b4436, 0.5)];
+	yield;
+	const shapes: BufferGeometry[] = [];
+	const moulds = [() => setWood(true), () => setWood(false), plain];
+	for (const make of [...moulds, () => setSteel(true), () => setSteel(false)]) {
+		shapes.push(make().geometry());
+		yield;
+	}
+	const level = (k: number, until: number) => ({ shape: shapes[k]!, until });
+	const tops = new Lot(items, [level(0, 12), level(1, 45), level(2, 420)], wood);
+	yield;
+	return [tops, new Lot(items, [level(3, 10), level(4, 36)], steel)];
+}
+
 export class Furniture {
 	readonly object = new Group();
-	readonly lots: Lot[];
 
-	constructor(tables: readonly TableSet[], height: HeightAt) {
-		const items: Item[] = tables.map((t) => ({
-			...{ x: t.x, z: t.z, turn: t.turn, tint: hue(t.seed) },
-			y: height(t.x, t.z),
-			// In winter the garden is folded up from the far end, row by row.
-			rank: Math.min(Math.hypot(t.x - KITCHEN.x, t.z - KITCHEN.z) / 100, 0.99)
-		}));
-		const [wood, steel] = [dappled(greyed(boards(0xb49c7c))), painted(0x2b4436, 0.5)];
-		this.lots = [
-			new Lot(
-				items,
-				[
-					{ shape: setWood(true).geometry(), until: 12 },
-					{ shape: setWood(false).geometry(), until: 45 },
-					{ shape: plain().geometry(), until: 420 }
-				],
-				wood
-			),
-			new Lot(
-				items,
-				[
-					{ shape: setSteel(true).geometry(), until: 10 },
-					{ shape: setSteel(false).geometry(), until: 36 }
-				],
-				steel
-			)
-		];
+	constructor(
+		tables: readonly TableSet[],
+		height: HeightAt,
+		readonly lots: readonly Lot[] = made(setTables(tables, height))
+	) {
 		// Far shadows are a tone in the gravel, not a shape, and thin legs lose theirs sooner.
 		this.lots[0]!.meshes[2]!.castShadow = this.lots[1]!.meshes[1]!.castShadow = false;
 		for (const lot of this.lots) this.object.add(...lot.meshes);

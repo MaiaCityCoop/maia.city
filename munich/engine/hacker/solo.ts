@@ -30,6 +30,7 @@ import { Light } from '../sky/light';
 import { DAY, sunAt } from '../sun';
 import { share, shared, weathered } from '../surface';
 import { buildHacker } from '.';
+import { made } from '../render/queue';
 import { MIDDLE } from './plan';
 import { bodiesAtHacker, hackerLand } from './seam';
 import { openPeople } from '../people/measured';
@@ -107,7 +108,7 @@ export class HackerSolo {
 		scene.add(ground(land));
 		this.houses(readOutlines(buildings.arrays));
 		this.pipeline.shade([], land);
-		this.join(buildHacker(kit));
+		this.join(made(buildHacker(kit)));
 		return `${Math.round(performance.now() - began)} ms`;
 	}
 

@@ -11,7 +11,28 @@ import type { Roof } from './build';
 /** Metres at which it is built. */
 const BUILT = 700;
 
-export function buildRoof(kit: Kit): Part & { indoors: Indoors } {
+type Ground = Part & { indoors: Indoors };
+/** In a city that streams (engine/stream) it comes at once and whole, when its code is here. */
+export const buildRoof = (kit: Kit): Ground | Promise<Ground> =>
+	kit.comes?.has('sports ground on a roof')
+		? import('./build').then((own) => whole(kit, new own.Roof(kit)))
+		: later(kit);
+function whole(kit: Kit, roof: Roof): Ground {
+	const object = new Group();
+	object.name = 'sports ground on the roof';
+	object.add(roof.object);
+	return {
+		layer: 'facades',
+		object,
+		indoors: floors(kit.height),
+		update: (frame) => roof.update(frame, farFrom(frame)),
+		dispose: () => roof.dispose()
+	};
+}
+const farFrom = ({ camera: { position } }: Frame): number =>
+	Math.hypot(position.x - PLACE.at[0], position.z - PLACE.at[1]);
+
+function later(kit: Kit): Ground {
 	const object = new Group();
 	object.name = 'sports ground on the roof';
 	let asked = false;
@@ -22,8 +43,7 @@ export function buildRoof(kit: Kit): Part & { indoors: Indoors } {
 		object,
 		indoors: floors(kit.height),
 		update(frame: Frame) {
-			const { x, z } = frame.camera.position;
-			const far = Math.hypot(x - PLACE.at[0], z - PLACE.at[1]);
+			const far = farFrom(frame);
 			if (far < BUILT && !asked) {
 				asked = true;
 				void import('./build').then(({ Roof }) => {

@@ -32,7 +32,7 @@ export const LIMITS: Limits = { ...POT, asked: 2, bytes: 1e6, spare: 4 };
 
 /** Metres one may move, and milliseconds that may pass, before the list is made anew. */
 const MOVED = 8;
-const OFTEN = 400;
+export const OFTEN = 400;
 
 type State = 'asked' | 'waits' | 'shown';
 type Unit = Wish & {

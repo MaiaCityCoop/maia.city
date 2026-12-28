@@ -67,11 +67,12 @@ const ROUND = new Set<Model>(['bike', 'cargo', 'bike left', 'kick']);
 export type Models = Map<Model, BufferGeometry[]>;
 export const buildModels = (finest = 0): Models => made(modelling(finest));
 
-/** All degrees of every model, one after the other. Of a car those finer than `finest` are that one again: a car is what
- * weighs, and what a small machine draws a little plainer from close by. */
-export function* modelling(finest = 0): Generator<void, Models> {
+/** All degrees of every model, or of a few, one after the other. Of a car those finer than `finest`
+ * are that one again: a car is what weighs, and what a small machine draws a little plainer from
+ * close by. */
+export function* modelling(finest = 0, only = MODELS): Generator<void, Models> {
 	const models: Models = new Map();
-	for (const m of MODELS) {
+	for (const m of only) {
 		const from = m in BODY || m in MORE ? finest : 0;
 		const own: BufferGeometry[] = [];
 		for (let fine = from; fine < DEGREES[m]; fine++) {

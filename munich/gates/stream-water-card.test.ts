@@ -119,7 +119,7 @@ test('there is room for all that is near, wherever somebody stands', () => {
 		for (let z = WORLD.minZ; z <= WORLD.maxZ; z += 64) {
 			// What stands is kept a little longer than it would be fetched.
 			const near = (kind: typeof drawn) =>
-				tiles.filter((it) => awayFrom(it.box, x, z) < kind!.reach(eyeAt(x, z)) * 1.12);
+				tiles.filter((it) => awayFrom(it.box, x, z) < kind!.reach(eyeAt(x, z), it.id) * 1.12);
 			const sum = (all: typeof tiles, by: (it: (typeof tiles)[number]) => number) =>
 				all.reduce((n, it) => n + by(it), 0);
 			const [seen, told] = [near(drawn), near(known)];
