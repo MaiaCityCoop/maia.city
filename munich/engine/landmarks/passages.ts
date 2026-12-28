@@ -14,7 +14,7 @@ import { dianaWays } from './models/markt';
 import { rathausWays } from './models/rathaus-ways';
 import { sendWays } from './models/sendlinger';
 import { siegesWays } from './models/siegestor';
-import { bodiesOf, replaced } from './replaced';
+import { bodiesByName, replaced } from './replaced';
 
 export const WAYS: Record<string, readonly Way[]> = {
 	'Altes Rathaus': altesWays,
@@ -107,8 +107,17 @@ export function enter(body: Outline, ways: readonly Way[]): void {
 /** Opens the arches in the outlines themselves, so whoever asks them later can walk through; the
  * ways into the yards behind the houses too. */
 export function openPassages(list: readonly Outline[]): void {
+	const steps = openingPassages(list);
+	while (!steps.next().done);
+}
+/** The same in small steps, for a page somebody looks at: all of it at once is a long frame. */
+export function* openingPassages(list: readonly Outline[]): Generator<void, void> {
 	const whole = replaced(list);
-	for (const [name, ways] of Object.entries(WAYS))
-		for (const body of bodiesOf(name, list)) enter(body, ways);
-	openYards(list, whole);
+	yield;
+	const bodies = bodiesByName(list);
+	for (const [name, ways] of Object.entries(WAYS)) {
+		yield;
+		for (const body of bodies.get(name) ?? []) enter(body, ways);
+	}
+	yield* openYards(list, whole);
 }

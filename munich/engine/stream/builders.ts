@@ -4,12 +4,14 @@
 import { Gardener } from './green/gardener';
 import { Paver } from './ground/paver';
 import { Mason } from './houses/mason';
+import { Carver } from './stone/carver';
 import { Pourer } from './water/pour';
 
 export const builders = () => ({
 	houses: new Mason(),
 	green: new Gardener(),
 	ground: new Paver(),
-	water: new Pourer()
+	water: new Pourer(),
+	stone: new Carver()
 });
 export type Builders = ReturnType<typeof builders>;

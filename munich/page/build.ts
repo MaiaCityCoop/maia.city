@@ -5,7 +5,7 @@ import type { BunPlugin } from 'bun';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { DATA } from '../versions';
 import { buildModules } from '../modules/ship';
-import { files, GREENS, GROUND, modules, NAMES, STATIONS, TILES, WATER } from './files';
+import { files, GREENS, GROUND, modules, NAMES, STATIONS, STONE, TILES, WATER } from './files';
 import { leanShaders } from './lean';
 
 const ROOT = new URL('../', import.meta.url).pathname;
@@ -62,7 +62,8 @@ export async function builderScript(): Promise<string> {
 }
 
 export async function buildPage(out: string): Promise<void> {
-	for (const folder of ['materials', 'tiles/ground', 'tiles/water', 'green', 'street'])
+	const sets = Object.keys(STONE).map((set) => `tiles/stone/${set}`);
+	for (const folder of ['materials', 'tiles/ground', 'tiles/water', 'green', 'street', ...sets])
 		mkdirSync(`${out}/assets/${folder}`, { recursive: true });
 	writeFileSync(`${out}/munich.js`, await pageScript());
 	writeFileSync(`${out}/${MAKER.out}`, await makerScript());
@@ -75,7 +76,10 @@ export async function buildPage(out: string): Promise<void> {
 	for (const name of [...NAMES, ...light, 'people', 'materials/grown', 'materials/grown-small'])
 		cpSync(`${ROOT}assets/${name}.bin`, `${out}/assets/${name}.bin`);
 	const rest = [...GROUND.map((id) => `ground/${id}`), ...WATER.map((id) => `water/${id}`)];
-	const cut = [...TILES, ...rest].map((id) => `tiles/${id}`);
+	const stone = Object.entries(STONE).flatMap(([set, ids]) =>
+		ids.map((id) => `stone/${set}/${id}`)
+	);
+	const cut = [...TILES, ...rest, ...stone].map((id) => `tiles/${id}`);
 	for (const id of [...cut, ...GREENS.map((id) => `green/${id}`), 'street/things'])
 		cpSync(`${ROOT}assets/${id}.bin`, `${out}/assets/${id}.bin`);
 	writeFileSync(`${out}/${files.tiles.worker}`, await builderScript());

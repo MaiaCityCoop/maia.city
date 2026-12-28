@@ -26,16 +26,20 @@ const LIST = [
 	part('Eisbach wave', { at: [500, 0] })
 ];
 
-test('where the trees of a small city end is another page', () => {
+test('nobody loses the city by walking: however far, it is the same page', () => {
+	for (const rung of ['pocket', 'bare'] as const)
+		for (const x of [GROWN[rung] - 100, 2000, 9000])
+			expect(isFar(HOME, { x, z: 0 }, rung)).toBe(false);
+	expect(isFar(HOME, { x: 9000, z: 0 })).toBe(false);
+});
+
+test('were something built once around the opening, the page would open anew where it ends', () => {
 	for (const rung of ['pocket', 'bare'] as const) {
 		const end = GROWN[rung];
-		expect(isFar(HOME, { x: end - 200, z: 0 }, rung)).toBe(false);
+		expect(isFar(HOME, { x: end - 200, z: 0 }, rung, 1)).toBe(false);
 		// One sees the bare ground from some way off, so it begins before the last tree.
-		expect(isFar(HOME, { x: 0, z: end - 100 }, rung)).toBe(true);
+		expect(isFar(HOME, { x: 0, z: end - 100 }, rung, 1)).toBe(true);
 	}
-	expect(isFar(HOME, { x: 9000, z: 0 })).toBe(false);
-	// Once nothing is built around the place the page opened at, there is no other page.
-	expect(isFar(HOME, { x: 9000, z: 0 }, 'pocket', 0)).toBe(false);
 });
 
 test('what comes by itself as one gets near is neither offered nor a reason to open anew', () => {
@@ -210,12 +214,23 @@ const stays = (travel: Travel, eye: Partial<View> & typeof HOME, resting = true,
 	for (let i = 0; i < times; i++) travel.show({ yaw: 0, tilt: 0, zoom: 0, ...eye }, resting);
 };
 
-test('whoever walks out of the small city stands on no bare ground: it is built there', () => {
+test('whoever walks out of what stood when the page opened loses nothing: it is the same page', () => {
 	// As on the iPad: at the Chinese Tower, a kilometre from where the page opened.
-	const home = { x: 600, z: -900 };
-	const { travel, went } = pageAt(home, 'pocket');
-	stays(travel, { x: 700, z: -1000 });
-	expect(went).toEqual([]);
+	const { travel, went } = pageAt({ x: 600, z: -900 }, 'pocket');
+	for (const eye of [
+		{ x: 700, z: -1000 },
+		{ x: 1240, z: -1660 }
+	]) {
+		stays(travel, eye);
+		expect([went.length, travel.button.hidden]).toEqual([0, true]);
+	}
+	const small = pageAt(HOME, 'bare');
+	stays(small.travel, { x: 0, z: 560, zoom: 0.1 });
+	expect([small.went.length, small.travel.button.hidden]).toEqual([0, true]);
+});
+
+test('beside a place that was left out the page still opens anew, and says so first', () => {
+	const { travel, went } = pageAt(HOME, 'pocket');
 	const eye = { x: 1240, z: -1660, yaw: 1, tilt: 0.1 };
 	travel.show({ ...eye, zoom: 0 }, true);
 	// First it says what comes, so that nobody thinks the page has broken.
@@ -229,14 +244,6 @@ test('whoever walks out of the small city stands on no bare ground: it is built 
 	const there = pageAt(eye, 'pocket');
 	stays(there.travel, eye);
 	expect(there.went).toEqual([]);
-});
-
-test('the smallest city moves along as well, and says so where nothing has a name', () => {
-	const { travel, went } = pageAt(HOME, 'bare');
-	travel.show({ x: 0, z: 560, yaw: 0, tilt: 0, zoom: 0.1 }, true);
-	expect(travel.button.textContent).toBe('Loading: the city around you');
-	stays(travel, { x: 0, z: 560, zoom: 0.1 });
-	expect(went).toHaveLength(1);
 });
 
 test('from the height at which one looks over a quarter the city comes along too', () => {

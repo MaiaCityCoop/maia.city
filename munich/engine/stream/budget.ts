@@ -25,6 +25,15 @@ export const GROUND: Weight = { card: 8 * MB, page: 5.6 * MB };
  * where there is water, and stand outside the lid (water/basin.ts). */
 export const WATER: Weight = { card: 2 * MB, page: 3.2 * MB };
 
+/** The small parts of the bridges and buildings by the water that are near, and their bodies
+ * (gates/stream-riverside.test.ts looks for the heaviest place). As they look from afar all of them
+ * stand for good, outside the lid. */
+export const RIVERSIDE: Weight = { card: 15 * MB, page: 5.7 * MB };
+
+/** The famous buildings share that line: nowhere is there much of both, and Marienplatz with its
+ * churches weighs what the Deutsches Museum does (gates/stream-landmarks.test.ts looks everywhere). */
+export const LANDMARKS: Weight = RIVERSIDE;
+
 /** What stands in one place or a few and is built when somebody comes near: the most each may ever
  * weigh, whoever sits there and whatever the hour (gates/stream-sites.test.ts weighs them). These
  * names are the switch, too: a phone's city builds none of them at the opening. */
@@ -42,17 +51,27 @@ export const COMES: Partial<Record<SiteName, number>> = { 'beer garden and templ
 
 /** The lid of the houses and of the places. Any place fits under it with the houses around it, and
  * wherever none is near, the houses keep to their own share and the rest stays free. */
-const BUILT: Weight = { card: 36 * MB, page: 16 * MB };
-/** The lid itself, for all that streams: ground, rivers, hedges and beds are everywhere. */
-export const POT: Weight = [GREEN, GROUND, WATER].reduce(plus, BUILT);
+export const BUILT: Weight = { card: 36 * MB, page: 16 * MB };
+/** The lid itself, for all that streams: ground, rivers and what stands by them, hedges and beds. */
+export const POT: Weight = [GREEN, GROUND, WATER, RIVERSIDE].reduce(
+	(all, line) => plus(all, line),
+	BUILT
+);
 
 /** What is all over the city and still built once, around the place the page opened at. Beyond it
  * the page has to open anew (ui/travel.ts). Whoever lets one of these stream takes it out here, and
  * whoever takes out the last one has taken away the reload. */
-export const BOUND: readonly PartName[] = ['riverside', 'landmarks'];
+export const BOUND: readonly PartName[] = [];
 
 /** What of the list is not built there because the files of the tiles bring the same (growing.ts). */
-const grownBy = ({ green }: Partial<TileFiles>): PartName[] => (green ? ['trees'] : []);
+const grownBy = ({ green, stone }: Partial<TileFiles>): PartName[] => [
+	...(green ? (['trees'] as const) : []),
+	...rising(stone)
+];
+/** The parts whose buildings all stand from the beginning, wherever the page opens (stone/). */
+export const rising = (stone: TileFiles['stone'] = {}): PartName[] =>
+	STONES.filter((name) => stone[name]);
+const STONES = ['riverside', 'landmarks'] as const satisfies PartName[];
 
 const NONE: ReadonlySet<PartName> = new Set();
 const ALL: ReadonlySet<PartName> = new Set(Object.keys(SITES) as SiteName[]);

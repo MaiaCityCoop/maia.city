@@ -2,8 +2,13 @@
 // river, the Eisbach and the English Garden. Like the landmarks each is moulded twice, once for
 // whoever stands before it and once for the skyline, and only one of the two is ever drawn. The fine
 // one is made when somebody comes near and let go when they have left.
-import { Group, Mesh, type BufferGeometry, type Material, type MeshStandardMaterial } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+	Group,
+	type BufferGeometry,
+	type Material,
+	type Mesh,
+	type MeshStandardMaterial
+} from 'three';
 import type { Pt } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
@@ -17,12 +22,10 @@ import type { Kit } from '../parts';
 import { settle as letGo } from '../render/once';
 import { BRIDGES } from './bridges';
 import { bridgeMoulds } from './bridges/bodies';
-import { mould, siteOf, streetOf } from './bridges/raise';
-import { falling, veil, wehrsteg } from './bridges/weir';
+import { mould, siteOf } from './bridges/raise';
 import { bareOf, deckOf } from './decks';
-import { hillGrass, hillShape } from './hill';
 import { HOUSES } from './houses';
-import { paving } from './paving';
+import { layUpon, meshOf, uponShapes } from './upon';
 import { whenWet } from './wet';
 
 type Pair = { place: Pick<Model, 'name' | 'at' | 'reach' | 'near'>; near: Mesh | null; far: Mesh };
@@ -47,16 +50,8 @@ export function tramsOf({ meta, arrays }: { meta: unknown; arrays: Arrays }): Pt
 	return out;
 }
 
-const meshOf = (name: string, geometry: BufferGeometry, material: Material): Mesh => {
-	const mesh = new Mesh(geometry, material);
-	mesh.name = name;
-	mesh.castShadow = mesh.receiveShadow = true;
-	mesh.matrixAutoUpdate = false;
-	return mesh;
-};
-
 /** After midnight most of the city's floodlights are off. */
-const flood = (hour: number, night: number) => night * (hour > 0.5 && hour < 5 ? 0.35 : 1);
+export const flood = (hour: number, night: number) => night * (hour > 0.5 && hour < 5 ? 0.35 : 1);
 
 /** The part, and the lawn of its hill, for whoever makes grass grow: `meadow.onGreen(turf, '1.0')`. */
 export type Riverside = Part & Stands & { turf: MeshStandardMaterial };
@@ -125,13 +120,6 @@ function raise(models: Models, height: HeightAt): void {
 	for (const house of HOUSES) models.add(house, (detail) => shapeOf(house, detail, height));
 }
 
-function streetsOn(height: HeightAt, trams: readonly Pt[][]): BufferGeometry {
-	const streets = BRIDGES.map((bridge) => streetOf(bridge, siteOf(bridge, height), trams));
-	const all = mergeGeometries(streets);
-	for (const g of streets) g.dispose();
-	return all;
-}
-
 export const buildRiverside = ({ baked, height: stood, renderer }: Kit): Riverside => {
 	const height = bareOf(stood);
 	const { material, lamps, texture } = masonry(renderer);
@@ -142,23 +130,18 @@ export const buildRiverside = ({ baked, height: stood, renderer }: Kit): Riversi
 		...bridgeMoulds(height, models.drawn)
 	];
 	const bodies = new Moulds(own, stood);
-	const [deck, water, turf] = [paving(), falling(), hillGrass()];
-	const street = meshOf('streets on bridges', streetsOn(height, tramsOf(baked.streets)), deck);
-	const weir = meshOf('water on the weir', veil(siteOf(wehrsteg, height)), water);
-	const hill = meshOf('hill of the Monopteros', hillShape(height), turf);
-	street.castShadow = weir.castShadow = false;
+	const upon = layUpon(uponShapes(height, tramsOf(baked.streets)));
 	const object = new Group();
 	object.name = 'riverside';
-	object.add(models.group, street, weir, hill);
+	object.add(models.group, ...upon.object.children);
 	const settle = whenWet(() => {
 		models.again();
-		weir.geometry.dispose();
-		weir.geometry = veil(siteOf(wehrsteg, height));
+		upon.fallsTo(height);
 	});
 	return {
 		layer: 'facades',
 		object,
-		turf,
+		turf: upon.turf,
 		indoors: bodies.indoors,
 		update(frame: Frame) {
 			settle();
@@ -169,8 +152,7 @@ export const buildRiverside = ({ baked, height: stood, renderer }: Kit): Riversi
 		},
 		dispose() {
 			models.dispose();
-			for (const mesh of [street, hill, weir]) mesh.geometry.dispose();
-			for (const one of [water, turf, deck, material, texture]) one.dispose();
+			for (const one of [upon, material, texture]) one.dispose();
 		}
 	};
 };

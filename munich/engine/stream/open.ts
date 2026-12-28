@@ -10,7 +10,7 @@ import type { Arrival } from '../render/arrival';
 import type { Pipeline } from '../render/pipeline';
 import { bodiesOfPart, type PartName } from '../solid/register';
 import type { Standing } from '../standing';
-import { SITES, streams } from './budget';
+import { rising, SITES, streams } from './budget';
 import { type Ground, openGround } from './ground';
 import { type Growing, openGrowing } from './growing';
 import { type Houses, openHouses } from './houses';
@@ -44,12 +44,15 @@ export async function openStream(
 	if (!streams(files)) return undefined;
 	const stream = new Stream(renderer, files.tiles!.worker);
 	const { ground: paved, water } = files.tiles!;
-	const { baked, left, height, pass, scene, small } = kit;
+	const { baked, height, pass, scene, small } = kit;
+	// Bridges are left out of the list of what is built, and are there all the same.
+	const risen: ReadonlySet<PartName> = new Set(rising(files.tiles!.stone));
+	const left = new Set([...kit.left!].filter((name) => !risen.has(name)));
 	const turn: Turn = (work) => arrival.turn(work);
 	const site = { renderer, height, turn, shades, streets: baked.streets };
 	const ground = paved && (await openGround(site, stream, paved));
-	const wave = !left?.has('Eisbach wave');
-	const south = !left?.has('Isar walk, south') || !!comes?.has('Isar walk, south');
+	const wave = !left.has('Eisbach wave');
+	const south = !left.has('Isar walk, south') || !!comes?.has('Isar walk, south');
 	const map = ground && ((near: (box: Box) => boolean) => ground.mapIn(near));
 	const bed = { renderer, scene, height, pass, turn, wave, south, map };
 	const rivers = water && (await openRivers(bed, stream, water));
@@ -57,7 +60,7 @@ export async function openStream(
 	if (rivers) own!.baked.water = baked.water = undefined;
 	// It is fetched while the houses are laid out, so nobody waits longer for it.
 	const begun = small && rivers?.begin(small);
-	const stays = parts.map(({ name }) => name).filter((name) => !kit.left!.has(name));
+	const stays = parts.map(({ name }) => name).filter((name) => !left.has(name));
 	const houses = await openHouses(kit, stream, files.tiles!, stays);
 	await arrival.turn(() => houses.settle());
 	const grown = await openGrowing(kit, stream, files.tiles!, {
@@ -65,10 +68,11 @@ export async function openStream(
 		there: stays,
 		season: air.season
 	});
+	if (grown.bridges) ground?.meadow.onGreen(grown.bridges.turf, '1.0');
 	own!.furnished = !!grown.street;
 	// Whoever walks asks the tiles for walls (Houses.indoors), and what grows and stands along the
 	// streets for its bodies, so the register leaves them out.
-	own!.left = new Set<PartName>([...own!.left!, 'houses', ...grown.solid]);
+	own!.left = new Set<PartName>([...left, 'houses', ...grown.solid]);
 	const { list } = kit.walls;
 	const stage: Stage = {
 		owned: new Owned(),

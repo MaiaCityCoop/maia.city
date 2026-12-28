@@ -3,7 +3,7 @@ import { DATA } from '../versions';
 import { GAMES } from '../modules/list';
 import { Room } from '../modules/play/room';
 import { floors } from './floors' with { type: 'macro' };
-import { greens, groundTiles, tiles, waterTiles } from './tiles' with { type: 'macro' };
+import { greens, groundTiles, stones, tiles, waterTiles } from './tiles' with { type: 'macro' };
 
 export const NAMES = [
 	'terrain',
@@ -27,6 +27,15 @@ export const TILES: string[] = tiles();
 export const GREENS: string[] = greens();
 export const GROUND: string[] = groundTiles();
 export const WATER: string[] = waterTiles();
+/** What is moulded of stone: the names of a set's files, and where each of them lies. */
+export const STONE: Record<string, string[]> = stones();
+export const stoneFiles = (at: (path: string) => string) =>
+	Object.fromEntries(
+		Object.entries(STONE).map(([set, ids]) => [
+			set,
+			Object.fromEntries(ids.map((id) => [id, at(`tiles/stone/${set}/${id}`)]))
+		])
+	);
 
 export const files = {
 	...(Object.fromEntries(NAMES.map((n) => [n, `assets/${n}.bin`])) as Record<Name, string>),
@@ -38,6 +47,7 @@ export const files = {
 		street: 'assets/street/things.bin',
 		ground: Object.fromEntries(GROUND.map((id) => [id, `assets/tiles/ground/${id}.bin`])),
 		water: Object.fromEntries(WATER.map((id) => [id, `assets/tiles/water/${id}.bin`])),
+		stone: stoneFiles((path) => `assets/${path}.bin`),
 		worker: 'assets/tiles/builder.js'
 	}
 };

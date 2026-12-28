@@ -1,7 +1,7 @@
-// Going far with a small city. More and more of it comes and goes as one moves (engine/stream), and
-// for that nobody is asked anything. The rest is built around the place where the page opened
-// (engine/pocket.ts): where that ends the page opens anew, until all of it streams too. It does so
-// by itself wherever somebody stands on ground that is bare.
+// Going far with a small city. All that stands everywhere in it comes and goes as one moves
+// (engine/stream), and for that nobody is asked anything. A place that does not come yet (it is not
+// in SITES, engine/stream/budget.ts) is built only where the page opens beside it: whoever stays
+// there has the page open anew, and is told so first.
 import type { City } from '../engine/city';
 import type { Wanted } from '../engine/guest/spots';
 import type { Place } from '../engine/parts';

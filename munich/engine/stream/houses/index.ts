@@ -10,6 +10,7 @@ import type { Frame } from '../../part';
 import type { Kit } from '../../parts';
 import type { PartName } from '../../solid/register';
 import { type Stream, whole } from '../index';
+import type { StoneFiles } from '../stone';
 import { farMaterial, nearMaterial } from './look';
 import { type Addresses, type FarMeta, type Opened, ROOM } from './mason';
 import { HousePart } from './part';
@@ -24,6 +25,8 @@ export type TileFiles = {
 	street?: string;
 	ground?: Addresses;
 	water?: Addresses;
+	/** Bridges and other moulded buildings, set by set (stream/stone). */
+	stone?: StoneFiles;
 	worker?: string;
 };
 
