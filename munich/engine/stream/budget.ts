@@ -43,7 +43,7 @@ export const SITES = {
 	'park furniture by the Isar': { card: 2 * MB, page: 4 * MB },
 	'sports ground on a roof': { card: 1 * MB, page: 4 * MB },
 	'viaduct at Candidplatz': { card: 2 * MB, page: 3 * MB },
-	'S-Bahn at Ostbahnhof': { card: 5 * MB, page: 6 * MB },
+	'S-Bahn at Ostbahnhof': { card: 6.5 * MB, page: 7 * MB },
 	Hackerbrücke: { card: 17 * MB, page: 7 * MB },
 	games: { card: 6 * MB, page: 5.5 * MB },
 	'Stadium on Grünwalder Straße': { card: 21.5 * MB, page: 4 * MB },

@@ -236,7 +236,14 @@ function underside(soup: Soup, h: House): void {
 	const spots = plan.flat();
 	const y = h.base + h.bottom;
 	const skin = bare(STUFF.blind, h.seed, h.wall);
-	const at = spots.map(({ x, y: z }) => soup.corner([x, y, z], [0, -1, 0], 0, 0, skin));
+	// The foot of a wall is dirty and gets little sky (glsl/wall.ts); this hangs high above any foot.
+	const [west, north] = [
+		Math.min(...spots.map((p) => p.x)),
+		Math.min(...spots.map((p) => p.y)) - 4
+	];
+	const at = spots.map(({ x, y: z }) =>
+		soup.corner([x, y, z], [0, -1, 0], x - west, z - north, skin)
+	);
 	for (const [a, b, c] of ShapeUtils.triangulateShape(plan[0]!, plan.slice(1)) as number[][]) {
 		const [p, q, r] = [spots[a!]!, spots[b!]!, spots[c!]!];
 		const turn = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);

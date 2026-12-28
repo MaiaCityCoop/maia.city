@@ -42,7 +42,7 @@ type Name = keyof typeof WAYS;
 const NAMES = Object.keys(WAYS) as Name[];
 
 /** The map's ground lies as high as the sleepers here, the rails a hand over it. */
-const SUNK = 0.28;
+export const SUNK = 0.28;
 /** What the timetable calls the next station to the south. */
 const SOUTHERN = 'St.Martin';
 /** Seconds at a platform: on the way, where the driver walks to the other end, and at a halt. */

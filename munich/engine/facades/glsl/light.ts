@@ -58,8 +58,8 @@ if (dot(fLean, fLean) > 0.0) {
 
 /** The picture puts the warm light of sunny walls where the sky is hidden (render/compose.ts). In a
  * way through a house all sky is, and its light is worked out here: alpha says to leave it alone.
- * So it does for a wall that stands free (roof.ts). */
-export const SHARE = 'gl_FragColor.a = mix(gl_FragColor.a, 1.0, max(fInside, fFree));';
+ * So it does for a wall that stands free (roof.ts), and for the underside of a roof. */
+export const SHARE = 'gl_FragColor.a = mix(gl_FragColor.a, 1.0, max(max(fInside, fFree), fUnder));';
 
 /** Runs once the light is known: shade under ledges, and the street and sky in the panes. */
 export const LIGHT = /* glsl */ `
@@ -80,6 +80,22 @@ if (fInside > 0.0) {
 	// What shines on the floor is the wall and the mouth, not the blue overhead.
 	vec3 grey = vec3(dot(reflectedLight.indirectSpecular, LUMA)) * 0.4;
 	reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, grey, fInside);
+}
+// Under a roof that stands open on its sides the light comes from the floor: it lies partly in the
+// sun, and sees what of the sky the roof leaves free.
+float fUnder = vKind.x < 23.5 ? smoothstep(0.7, 0.95, -fOut.y) : 0.0;
+if (fUnder > 0.0) {
+	#ifdef USE_ENVMAP
+		vec3 falls = getIBLIrradiance(normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) * 0.8;
+	#else
+		vec3 falls = irradiance * 0.8;
+	#endif
+	#if NUM_DIR_LIGHTS > 0
+		falls += directionalLights[0].color * max(uSun.y, 0.0) * 0.5;
+	#endif
+	vec3 back = BRDF_Lambert(material.diffuseColor) * falls * vec3(0.36, 0.345, 0.32);
+	reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, back, fUnder);
+	reflectedLight.indirectSpecular *= 1.0 - 0.7 * fUnder;
 }
 reflectedLight.indirectDiffuse *= fSky;
 reflectedLight.indirectSpecular *= fSky;

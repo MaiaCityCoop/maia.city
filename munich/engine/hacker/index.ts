@@ -14,12 +14,12 @@ import { arch, archesAt, saddles } from './bridge/arch';
 import { ramps, surface, underside } from './bridge/deck';
 import { piers } from './bridge/piers';
 import { lamps, panel, panelsAt } from './bridge/railing';
-import { banks, type Bed, bedding, field, laid } from './field/bed';
+import { banks, type Bed, bedding, field, GREEN, laid } from './field/bed';
 import { beside } from './field/beside';
 import { Net } from './field/net';
 import { hanging } from './field/overhead';
 import { pointsIn } from './field/points';
-import { Rails, railShape } from './field/rails';
+import { pixelOf, Rails, railShape } from './field/rails';
 import { signals } from './field/signals';
 import { lay, linesOf, type Track } from './field/tracks';
 import { Weeds } from './field/weeds';
@@ -257,12 +257,7 @@ class Place {
 		while (!frame.dt && !this.done);
 		if (this.done && !this.own) this.bodies.near(frame);
 		this.skin.lit.value = frame.air.night;
-		if (this.bed) {
-			const { season } = frame.air;
-			this.bed.green.value = {
-				...{ spring: [0.9, 0.05], summer: [1, 0.3], autumn: [0.8, 0.75], winter: [0.35, 0.95] }
-			}[season] as [number, number];
-		}
+		if (this.bed) this.bed.green.value = GREEN[frame.air.season];
 		for (const { piece, upto } of this.pieces) {
 			if (upto < Infinity) piece.object.visible = far < upto;
 			if (far < upto) piece.update?.(frame, far);
@@ -274,10 +269,6 @@ class Place {
 		this.skin.material.dispose();
 	}
 }
-
-/** Metres one pixel covers for each metre it is away. */
-const pixelOf = ({ camera }: Frame): number =>
-	(2 * Math.tan((camera.fov * Math.PI) / 360)) / (globalThis.innerHeight || 1080);
 
 /** Where it stands, for the city's list of parts. */
 export const HACKER = MIDDLE;
