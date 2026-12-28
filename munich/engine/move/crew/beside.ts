@@ -2,6 +2,7 @@
 // its own for as long as it stays, and how clear the panes of each of its bodies are.
 import { clear, glassOf } from '../../traffic/look/beside';
 import { peopled } from '../fellows';
+import { lends } from '../lent';
 import { inward, newPose, type Ride, type Rides } from '../ride';
 
 /** Metres to the side of a body from which its panes begin to clear, and where they are clear. */
@@ -38,6 +39,7 @@ export function clearAt(far: number): number {
 }
 
 const near: Slot[] = [];
+lends(() => (near.length = found.length = 0));
 /** Gives the slots to the nearest two; `slots` is null for whoever rides, who has their own. */
 export function lookAround(
 	slots: Slot[],

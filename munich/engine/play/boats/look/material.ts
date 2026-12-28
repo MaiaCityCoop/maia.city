@@ -42,6 +42,8 @@ export function boatPaint(cards: Cards): MeshPhysicalMaterial {
 		rough: 'roughnessFactor = skin.rough;'
 	});
 	const paper = { value: writePaper() };
+	// Drawn for this paint alone, five megabytes with its smaller copies: it goes when the paint goes.
+	material.addEventListener('dispose', () => paper.value?.dispose());
 	const base = material.onBeforeCompile.bind(material);
 	material.onBeforeCompile = (shader, renderer: WebGLRenderer) => {
 		base(shader, renderer);

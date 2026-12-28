@@ -4,6 +4,7 @@ import { BIKE, CAR } from '../network/lanes';
 import type { Folk } from '../folk';
 import { Yield } from '../folk/yield';
 import type { Plan } from '../network/plan';
+import { made } from '../../render/queue';
 import { Bars } from './bars';
 import { Buses } from './bus/buses';
 import { Cars, STEP } from './cars';
@@ -58,6 +59,14 @@ export class World {
 	private readonly doors: number[];
 	/** People on foot as those who drive see them, and the walker among them. */
 	readonly people: Yield;
+	/** Steps after which nobody can tell whether they were driven or passed over. */
+	skips = 6000;
+	/** Takes a long way in pieces, for whoever has a picture to keep moving. Without it the traffic is
+	 * there at once, as a film needs it; with it, `there` says whether it is. */
+	slowly?: (way: Generator<void, void>) => void;
+	there = true;
+	/** The step that was asked for last. */
+	private goal = 0;
 
 	/** `folk` are the people of the city (folk/index.ts); without them only the walker is on foot. */
 	constructor(
@@ -84,7 +93,7 @@ export class World {
 	}
 
 	/** Puts everybody on the road: the longer and busier a lane, the more likely. */
-	private start(share: number): void {
+	private *start(share: number): Generator<void, void> {
 		const { now, plan } = this;
 		now.load(new State(plan.rails + plan.routes.length).block);
 		// What the last step barred is over: a start must not depend on what was driven before.
@@ -98,6 +107,7 @@ export class World {
 			plan.net.lanes.reduce((n, l) => n + (l.use & use ? weights[l.id]! : 0), 0);
 		const total = [0, sum(CAR), sum(BIKE)];
 		for (let i = 0; i < VEHICLES; i++) {
+			if (i % 16 === 0) yield;
 			if (!this.drives(i, share)) continue;
 			const use = this.cars.use[i]!;
 			for (let tries = 0; tries < 60; tries++) {
@@ -135,8 +145,9 @@ export class World {
 	/** Brings the traffic to a second of an hour. */
 	to(time: number, hour: number): void {
 		const want = density(hour);
-		const step = Math.floor(time / STEP + 1e-4);
+		const step = (this.goal = Math.floor(time / STEP + 1e-4));
 		this.into = time - step * STEP;
+		if (!this.there) return;
 		const at = this.now.clock[0]!;
 		const film = time < FILM;
 		const shift = Math.floor(((hour % 24) + 24) % 24);
@@ -146,8 +157,13 @@ export class World {
 		if (shift !== this.hour) this.since = at;
 		this.hour = this.now.hour[0] = shift;
 		this.people.at(shift);
-		if (this.share < 0 || step < at || step > at + 60 || (film && other)) this.jump(step, want);
-		else if (leap) {
+		if (this.share < 0 || step < at || step > at + 60 || (film && other)) {
+			this.there = false;
+			const way = this.arrive(want);
+			if (this.slowly) this.slowly(way);
+			else made(way);
+			if (!this.there) return;
+		} else if (leap) {
 			this.trams.place();
 			this.buses.place(shift);
 		}
@@ -158,23 +174,38 @@ export class World {
 		}
 	}
 
+	/** The whole way to the step that is asked for by then: time goes on meanwhile. */
+	private *arrive(share: number): Generator<void, void> {
+		yield* this.jump(share);
+		while (this.now.clock[0]! < this.goal) {
+			this.step();
+			this.remember();
+			yield;
+		}
+		this.there = true;
+	}
+
 	/** Goes back to the nearest kept moment before a step, or to the start. */
-	private jump(step: number, share: number): void {
+	private *jump(share: number): Generator<void, void> {
 		this.share = share;
 		const key = share * 1000 + this.hour;
 		let list = this.kept.get(key);
 		if (!list) {
-			this.start(share);
-			while (this.now.clock[0]! < 0) this.step();
+			yield* this.start(share);
+			while (this.now.clock[0]! < 0) {
+				this.step();
+				yield;
+			}
 			this.kept.set(key, (list = [{ step: 0, block: this.now.keep() }]));
 			// Six hours are enough to go back to; a day of them would fill the memory.
 			if (this.kept.size > 6) this.kept.delete(this.kept.keys().next().value!);
 		}
+		const step = this.goal;
 		let best = list[0]!;
 		for (const k of list) if (k.step <= step && k.step > best.step) best = k;
 		this.now.load(best.block);
 		// Nobody can tell ten minutes later from ten minutes and an hour: skip what is not seen.
-		if (step - best.step <= 6000) return;
+		if (step - best.step <= this.skips) return;
 		this.now.clock[0] = step - ((step - best.step) % 400) - 400;
 		this.trams.place();
 		this.buses.place(this.hour);

@@ -5,6 +5,7 @@
 import { type Camera, type DataTexture, DoubleSide, Group, type IUniform } from 'three';
 import { MeshStandardMaterial, Vector3 } from 'three';
 import type { Frame } from '../part';
+import { off } from '../render/off';
 import { weathered } from '../surface';
 import { CATALOG, KINDS } from './catalog';
 import { ChunkMesh } from './chunks';
@@ -167,10 +168,6 @@ export class Furnishing {
 	}
 
 	dispose(): void {
-		for (const mesh of [this.drawn, this.shadows]) {
-			mesh.geometry.dispose();
-			mesh.material.dispose();
-			mesh.customDepthMaterial?.dispose();
-		}
+		off(this.drawn, this.shadows);
 	}
 }

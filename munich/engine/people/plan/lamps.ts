@@ -7,6 +7,7 @@ import { type Thing, type ThingKind, thing } from '../catalog';
 import type { Floor } from '../floor';
 import { chanceAt } from '../random';
 import { drives, isBig, type Spot, type Street } from '../streets';
+import { made } from '../../render/queue';
 import type { Entry } from '../../yards/entry';
 import { footing, headingOf, outlook, rightOf } from './kerbside';
 
@@ -80,19 +81,31 @@ class Nearby {
 
 export type Lamps = { things: Thing[]; mapped: number };
 
-export function placeLamps(
+type Where = { walls: Walls; height: HeightAt; entry?: Entry };
+export const placeLamps = (...given: Parameters<typeof lighting>): Lamps =>
+	made(lighting(...given));
+
+/** The same step by step, street by street. */
+export function* lighting(
 	spots: Spot[],
 	streets: Street[],
 	floor: Floor,
-	{ walls, height, entry }: { walls: Walls; height: HeightAt; entry?: Entry }
-): Lamps {
+	{ walls, height, entry }: Where
+): Generator<void, Lamps> {
 	const near = new Nearby(streets.filter((s) => s.kind !== 'steps' && !s.kind.startsWith('rail')));
+	yield;
 	const work = new Work(floor, walls, height, near, entry);
-	for (const s of spots) if (s.kind === 'lamp') work.put(s.x, s.z, true);
+	for (const [i, s] of spots.entries()) {
+		if (s.kind === 'lamp') work.put(s.x, s.z, true);
+		if (i % 256 === 255) yield;
+	}
 	const mapped = work.lamps.length;
 	const order = [...streets].sort((a, b) => Number(isBig(b)) - Number(isBig(a)));
-	for (const s of order) if (drives(s) || s.kind === 'pedestrian') work.fill(s);
-	work.squares();
+	for (const s of order) {
+		if (drives(s) || s.kind === 'pedestrian') work.fill(s);
+		yield;
+	}
+	yield* work.squares();
 	return { things: work.things, mapped };
 }
 
@@ -188,11 +201,13 @@ class Work {
 
 	/** A street's own lamps stop short of the middle of a wide square, so what is still dark there
 	 * gets rows of its own. A yard behind the houses stays dark. */
-	squares(): void {
-		for (let x = CORE.minX + 6; x < CORE.maxX; x += 6)
+	*squares(): Generator<void, void> {
+		for (let x = CORE.minX + 6; x < CORE.maxX; x += 6) {
 			for (let z = CORE.minZ + 6; z < CORE.maxZ; z += 6)
 				if (this.lonely(x, z, GAP.square) && this.floor.room(x, z, 1.5) && this.open(x, z))
 					this.put(x, z, false);
+			yield;
+		}
 	}
 
 	/** Whether nothing stands between this place and the street it belongs to. */

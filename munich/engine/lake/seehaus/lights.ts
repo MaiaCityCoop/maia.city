@@ -16,6 +16,7 @@ import { place, SETS } from './plan';
 import { HUTS } from './site';
 import { lamplit, painted } from './skins';
 import { GARDEN_TREES } from './trees';
+import { off } from '../../render/off';
 
 const HIGH = 3.25;
 
@@ -234,6 +235,9 @@ export class Lights {
 	readonly object = new Group();
 	private readonly lots: Lot[];
 	private readonly halo: Mesh;
+	private readonly lines: Mesh;
+	/** Takes the light step out of the picture again. */
+	private readonly leave: () => void;
 
 	constructor(kit: Pick<LakeKit, 'pass'>) {
 		const { iron, milk } = lantern();
@@ -244,12 +248,12 @@ export class Lights {
 			new Lot([...LANTERNS], [{ shape: milk.geometry(), until: 400 }], lamplit(7), { cast: false }),
 			new Lot(items, [{ shape: bulb().geometry(), until: 140 }], lamplit(16), { cast: false })
 		];
-		const lines = new Mesh(cable.geometry(), metal);
+		this.lines = new Mesh(cable.geometry(), metal);
 		this.halo = halos(asThings());
 		const on = () => this.object.visible && this.object.parent !== null;
-		kit.pass(dimmed(new LampLight(asThings(hidden()), on)));
+		this.leave = kit.pass(dimmed(new LampLight(asThings(hidden()), on)));
 		for (const lot of this.lots) this.object.add(...lot.meshes);
-		this.object.add(lines, this.halo);
+		this.object.add(this.lines, this.halo);
 	}
 
 	update(frame: Frame): void {
@@ -258,7 +262,8 @@ export class Lights {
 	}
 
 	dispose(): void {
+		this.leave();
 		for (const lot of this.lots) lot.dispose();
-		this.halo.geometry.dispose();
+		off(this.lines, this.halo);
 	}
 }

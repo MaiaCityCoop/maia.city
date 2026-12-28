@@ -118,7 +118,12 @@ test('nobody fetches it for a city in which the walk is not built', async () => 
 		};
 		const water = { open: async () => dry, along };
 		const stream = { helper: { ask: { water } }, eye: EYE, add() {} };
-		const site = { renderer: new Paper(), scene: new Scene(), height: () => 0, pass() {} };
+		const site = {
+			renderer: new Paper(),
+			scene: new Scene(),
+			height: () => 0,
+			pass: () => () => {}
+		};
 		const all = { ...site, turn: atOnce, wave: false, south };
 		const rivers = await openRivers(all as never, stream as never, {});
 		rivers.update!(frame as never);
@@ -134,7 +139,12 @@ test('whoever opens the page beside the river gets the city with the river told 
 	const opened = async (x: number, along: () => Promise<Awaited<ReturnType<typeof none>>>) => {
 		const water = { open: async () => dry, along };
 		const stream = { helper: { ask: { water } }, add() {} };
-		const site = { renderer: new Paper(), scene: new Scene(), height: () => 0, pass() {} };
+		const site = {
+			renderer: new Paper(),
+			scene: new Scene(),
+			height: () => 0,
+			pass: () => () => {}
+		};
 		const all = { ...site, turn: atOnce, wave: false, south: true };
 		const rivers = await openRivers(all as never, stream as never, {});
 		await rivers.begin({ x, z: EYE.z });

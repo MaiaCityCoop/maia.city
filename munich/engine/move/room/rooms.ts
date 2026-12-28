@@ -3,6 +3,7 @@
 // the houses beside the tram, so a square is brighter inside than a narrow street.
 import { type BufferGeometry, Group, type Matrix4, Mesh, Vector3 } from 'three';
 import type { Air } from '../../part';
+import { onlyOnCard } from '../../render/once';
 import { sky } from '../../sky/uniforms';
 import { type Sides, sidesOf, town } from '../../traffic/look/beside';
 import { BUS_CABIN, TRAM_CABINS } from '../cabins';
@@ -17,12 +18,19 @@ export const BODIES = 4;
 
 const KNOWN: readonly Cabin[] = [...Object.values(TRAM_CABINS), BUS_CABIN];
 const rooms = new Map<Cabin['floor'], Room>();
-/** The room of a cabin, built when it is first asked for; a guest's cabin shares the floor of ours. */
+/** How many draw them: with the last one they go. */
+let users = 0;
+/** The room of a cabin, built when it is first asked for; a guest's cabin shares the floor of ours.
+ * Nobody asks for its corners again, which are six megabytes for all five. */
 const roomFor = (cabin: Cabin): Room | undefined => {
 	const own = KNOWN.find((c) => c.floor === cabin.floor);
 	if (!own) return;
 	let room = rooms.get(own.floor);
-	if (!room) rooms.set(own.floor, (room = roomOf(own)));
+	if (!room) {
+		room = roomOf(own);
+		for (const g of [room.body, room.glass]) onlyOnCard(g);
+		rooms.set(own.floor, room);
+	}
 	return room;
 };
 
@@ -123,6 +131,7 @@ export class Rooms {
 	private early = 5;
 
 	constructor() {
+		users++;
 		this.u.uSheet.value = this.sheet.texture;
 		this.object.name = 'saloon';
 		this.object.matrixAutoUpdate = false;
@@ -223,6 +232,10 @@ export class Rooms {
 		for (const { solid, clear } of this.bodies)
 			for (const { material } of [solid, clear]) if (!Array.isArray(material)) material.dispose();
 		this.sheet.dispose();
+		if (--users > 0) return;
+		// Whoever rides next has them built anew, one in a frame as before.
+		for (const { body, glass } of rooms.values()) for (const g of [body, glass]) g.dispose();
+		rooms.clear();
 	}
 }
 

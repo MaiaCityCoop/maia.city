@@ -1,4 +1,5 @@
 // Which door somebody stands before, and which one they can leave by.
+import { lends } from '../move/lent';
 import { inward, newPose } from '../move/ride';
 import type { Cam } from '../move/wish';
 import { open, type Passenger, roomOf } from './aboard';
@@ -21,6 +22,7 @@ const NEAR = 7;
 const pose = newPose();
 const inner = { x: 0, y: 0, z: 0 };
 const list: Offer[] = [];
+lends(() => (list.length = 0));
 
 /** The nearest open door within `reach` of somebody in the street, written into `out`. */
 export function doorAt(

@@ -4,6 +4,7 @@
 import { Group, Mesh, Vector3 } from 'three';
 import { chance } from '../../people/random';
 import type { Frame } from '../../part';
+import { off } from '../../render/off';
 import { floorAt, SLABS } from './floor';
 import { type Item, Lot } from './lots';
 import { Mould, type V2, type V3 } from './mould';
@@ -230,6 +231,7 @@ export class Cover {
 	private readonly open: Lot[];
 	private readonly closed: Lot[];
 	private readonly fixed: Lot[];
+	private readonly pole: Mesh;
 	private readonly banners: Mesh;
 
 	constructor() {
@@ -260,11 +262,11 @@ export class Cover {
 			lot(tables, set.legs, steel, 30)
 		];
 		const { poles, banners } = flags();
-		const pole = new Mesh(poles.geometry(), painted(0xe6e6e2, 0.4));
+		this.pole = new Mesh(poles.geometry(), painted(0xe6e6e2, 0.4));
 		this.banners = new Mesh(banners.geometry(), lozenges());
-		for (const mesh of [pole, this.banners]) mesh.castShadow = mesh.receiveShadow = true;
+		for (const mesh of [this.pole, this.banners]) mesh.castShadow = mesh.receiveShadow = true;
 		for (const l of [...this.open, ...this.closed, ...this.fixed]) this.object.add(...l.meshes);
-		this.object.add(pole, this.banners);
+		this.object.add(this.pole, this.banners);
 	}
 
 	update(frame: Frame): void {
@@ -282,5 +284,6 @@ export class Cover {
 
 	dispose(): void {
 		for (const lot of [...this.open, ...this.closed, ...this.fixed]) lot.dispose();
+		off(this.pole, this.banners);
 	}
 }

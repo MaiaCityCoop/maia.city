@@ -130,7 +130,8 @@ bun munich/film/weight/count.ts pocket garden parts   # a whole phone city, part
 
 ## Known limits
 
-- Three parts are still bound to the opening (`BOUND`): 850 m from there the page opens anew.
+- Two parts are still bound to the opening (`BOUND`), the buildings by the rivers with their bridges and the famous
+  landmarks: 850 m from there the page opens anew.
 - Water that comes takes the street above it away, and the bridge over it belongs to `riverside`, which only stands
   when the page opened within 1,200 m of a river. As long as the page opens anew after 850 m nobody sees that. Whoever
   empties `BOUND` has to let the bridges come first.

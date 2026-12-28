@@ -78,8 +78,34 @@ export const VAULTS: Record<string, readonly [high: number, from: number, to: nu
 	Gärtnerplatztheater: [[2.9, 0, 1]]
 };
 
+/** Metres from the middle of a way in which the corners of the houses above it lie. */
+const BESIDE = 15;
+
+/** West, east, north and south of every house: so a way asks only those beside it for their corners,
+ * and not the whole city, which took a quarter of a second. */
+function sidesOf(list: readonly Outline[]): Float64Array {
+	const out = new Float64Array(list.length * 4);
+	list.forEach(({ ring }, i) => {
+		let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
+		for (const [x, z] of ring) {
+			west = Math.min(west, x);
+			east = Math.max(east, x);
+			north = Math.min(north, z);
+			south = Math.max(south, z);
+		}
+		out.set([west, east, north, south], i * 4);
+	});
+	return out;
+}
+
 /** What hangs over every way, up to the highest roof around it. */
 export function lintels(list: readonly Outline[], height: HeightAt): Block[] {
+	const sides = sidesOf(list);
+	const beside = (i: number, x: number, z: number) =>
+		sides[i * 4]! < x + BESIDE &&
+		sides[i * 4 + 1]! > x - BESIDE &&
+		sides[i * 4 + 2]! < z + BESIDE &&
+		sides[i * 4 + 3]! > z - BESIDE;
 	return Object.entries(WAYS).flatMap(([name, ways]) =>
 		ways.map(({ from: a, to: b, wide }, i): Block => {
 			const [high, t0, t1] = VAULTS[name]?.[i] ?? [2.4, 0, 1];
@@ -91,8 +117,10 @@ export function lintels(list: readonly Outline[], height: HeightAt): Block[] {
 				a[1] + dz * t + nz * s
 			];
 			const [mx, mz] = at((t0 + t1) / 2, 0);
-			const around = list.filter((o) =>
-				o.ring.some(([x, z]) => Math.abs(x - mx) < 15 && Math.abs(z - mz) < 15)
+			const around = list.filter(
+				(o, i) =>
+					beside(i, mx, mz) &&
+					o.ring.some(([x, z]) => Math.abs(x - mx) < BESIDE && Math.abs(z - mz) < BESIDE)
 			);
 			const low = height(mx, mz) + high;
 			return {

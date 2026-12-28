@@ -1,6 +1,7 @@
 // The road graph: stretches of street between the places where they meet, and junctions as groups of
 // such places, because a crossing of two wide streets is mapped as four nodes and driven as one.
 import type { Pt } from '../../../city/geo';
+import { pause } from '../../render/queue';
 import { cut, dist, lengthOf, nearest, reversed, smooth } from './line';
 import { clip, type Inside, keyOf, RANK, type Street } from './streets';
 
@@ -187,7 +188,7 @@ function group(edges: Edge[], join: Map<string, string>): Map<string, Junction> 
 }
 
 /** Joins nodes until every stretch between two junctions is long enough to stand on. */
-function cluster(edges: Edge[]): Map<string, Junction> {
+function* cluster(edges: Edge[]): Generator<void, Map<string, Junction>> {
 	const join = new Map<string, string>();
 	const root = (n: string): string => (join.has(n) && join.get(n) !== n ? root(join.get(n)!) : n);
 	for (let round = 0; round < 6; round++) {
@@ -200,13 +201,15 @@ function cluster(edges: Edge[]): Map<string, Junction> {
 				sides.set(j, [...(sides.get(j) ?? []), { edge, atStart }]);
 			}
 		let merged = 0;
-		for (const [, list] of sides)
+		for (const [, list] of sides) {
+			yield;
 			for (const s of list) {
 				const others = list.filter((o) => o.edge !== s.edge);
 				s.edge.trim[s.atStart ? 0 : 1] = others.length
 					? clearance(s.edge, s.atStart, others) + 1
 					: 0;
 			}
+		}
 		for (const e of outer) {
 			const total = lengthOf(e.line);
 			if (total > Math.max(e.trim[0] + e.trim[1] + 13.5, 18)) continue;
@@ -218,18 +221,27 @@ function cluster(edges: Edge[]): Map<string, Junction> {
 	return group(edges, join);
 }
 
-export function buildGraph(streets: Street[], signals: Pt[], inside?: Inside): Graph {
-	const cutUp = splitAtLights(chain(pieces(streets, signals, inside))).map((e) => ({
+export function* buildGraph(
+	streets: Street[],
+	signals: Pt[],
+	inside?: Inside
+): Generator<void, Graph> {
+	const chained = chain(yield* pause(pieces(streets, signals, inside)));
+	yield;
+	const cutUp = splitAtLights(chained).map((e) => ({
 		...e,
 		trim: [0, 0] as [number, number]
 	}));
-	const at = cluster(cutUp);
+	yield;
+	const at = yield* cluster(cutUp);
 	const junctions = [...new Set(at.values())];
 	junctions.forEach((j, i) => (j.id = i));
 	const edges = cutUp
 		.filter((e) => at.get(e.from) !== at.get(e.to))
 		.map((e, id) => ({ ...e, id, line: smooth(e.line) }));
-	for (const j of junctions) {
+	yield;
+	for (const [i, j] of junctions.entries()) {
+		if (i % 32 === 31) yield;
 		const points = [...j.nodes].map((n) => n.split(',').map((v) => Number(v) / 100) as Pt);
 		j.centre = [0, 1].map((k) => points.reduce((s, p) => s + p[k]!, 0) / points.length) as Pt;
 		j.signalled = signals.some(

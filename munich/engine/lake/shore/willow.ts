@@ -230,8 +230,14 @@ function strands(pen: Pen, seed: number, leaves: boolean): void {
 	}
 }
 
-/** Adds the willow's picture to the plants' own, as one more layer; gives its number. */
+/** Leaves that hold the willow's already, and in which layer. */
+const added = new WeakMap<DataArrayTexture, number>();
+
+/** Adds the willow's picture to the plants' own, as one more layer; gives its number. A lake that is
+ * built again finds it there, or the leaves would grow with every lake. */
 export function willowPicture(texture: DataArrayTexture): number {
+	const there = added.get(texture);
+	if (there !== undefined) return there;
 	const canvas = document.createElement('canvas');
 	canvas.width = canvas.height = SIDE;
 	const pen = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -260,5 +266,6 @@ export function willowPicture(texture: DataArrayTexture): number {
 	texture.dispose();
 	texture.image = { ...image, data: all, depth: layer + 1 };
 	texture.needsUpdate = true;
+	added.set(texture, layer);
 	return layer;
 }

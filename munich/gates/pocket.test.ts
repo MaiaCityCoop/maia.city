@@ -164,18 +164,20 @@ test('kerbs lie only where one can walk to, and nowhere is a hole in the ground'
 	}
 }, 120_000);
 
-test('a small city has only the people one can meet there, and a computer has them all', () => {
+test('a small city has the people a weak card draws, wherever they are, and a computer all', () => {
 	const box = { minX: 900, maxX: 1400, minZ: 0, maxZ: 80 };
 	const people = [
 		someone(1, { x: 20, z: 60, rank: 0.1 }),
 		someone(2, { x: 20, z: 60, rank: THIRD }),
+		// One goes to them without the page opening anew, so they are at home from the beginning.
 		someone(3, { x: 1500, z: 60, rank: 0.1 }),
-		// On a round that comes near enough, and on one that does not.
 		someone(4, { rank: 0.1, loop: box as Person['loop'] }),
 		someone(5, { rank: 0.1, loop: { ...box, minX: 1200 } as Person['loop'] })
 	];
 	expect(outIn(people)).toEqual(people);
-	expect(outIn(people, { rung: 'pocket', ...MIDDLE }).map(({ seed }) => seed)).toEqual([1, 4]);
+	expect(outIn(people, { rung: 'pocket', ...MIDDLE }).map(({ seed }) => seed)).toEqual([
+		1, 3, 4, 5
+	]);
 });
 
 test('a small city keeps the beds and hedges that grow in it, whole and unchanged, and no others', async () => {

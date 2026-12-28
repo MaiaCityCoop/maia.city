@@ -83,6 +83,7 @@ export function drawSkin(
 	renderer.setRenderTarget(before);
 	renderer.autoClear = clear;
 	material.dispose();
+	flat.dispose();
 	return {
 		relief: target.textures[0]!,
 		tone: target.textures[1]!,

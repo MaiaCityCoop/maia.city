@@ -17,6 +17,7 @@ import type { Pt } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import type { Walls } from '../../city/outlines';
 import type { Frame } from '../part';
+import { made } from '../render/queue';
 import { weathered } from '../surface';
 import { town } from './look/beside';
 import { WIRE } from './models/tram';
@@ -39,25 +40,45 @@ const MAST = 8.2;
 /** A mast for whoever walks into it: its radius and height. */
 export const POLE = [0.11, MAST] as const;
 
-export function layWires(plan: Plan, tracks: Pt[][], height: HeightAt, walls: Walls): Line {
+export const layWires = (...given: Parameters<typeof wiring>): Line => made(wiring(...given));
+
+/** Everything near which no mast may stand: where somebody drives, and where cars are parked. */
+function* taken(plan: Plan): Generator<void, { near: Near; lots: Near }> {
+	const [near, lots] = [new Near(), new Near()];
+	const nets = [plan.net, plan.quiet];
+	const lanes = nets.flatMap((net) => [...net.lanes, ...net.links]);
+	for (const l of [...lanes, ...plan.routes]) {
+		for (const s of along(l.line, 0)) near.add(s);
+		yield;
+	}
+	const beside = (line: Pt[], off: number) => {
+		for (const s of along(line, 0)) lots.add({ ...s, x: s.x - s.dz * off, z: s.z + s.dx * off });
+	};
+	// Nor in the middle of the cars parked at the kerb.
+	for (const e of nets.flatMap((net) => net.graph.edges)) {
+		for (const off of parking(e)) beside(even(e.line, 0.8), off);
+		yield;
+	}
+	// Where few cars drive the lanes say little of how wide the roadway is.
+	for (const { line, width } of plan.quiet.graph.edges) {
+		const step = width / Math.ceil(width / 1.6);
+		for (let off = -width / 2; off <= width / 2; off += step) beside(even(line, 1.6), off);
+		yield;
+	}
+	return { near, lots };
+}
+
+/** The same in small pieces, for whoever has a picture to keep moving. */
+export function* wiring(
+	plan: Plan,
+	tracks: Pt[][],
+	height: HeightAt,
+	walls: Walls
+): Generator<void, Line> {
 	town.walls = walls;
 	const wires: P3[][] = [];
 	const masts: P3[] = [];
-	const near = new Near();
-	const nets = [plan.net, plan.quiet];
-	const lanes = nets.flatMap((net) => [...net.lanes, ...net.links]);
-	for (const l of [...lanes, ...plan.routes]) for (const s of along(l.line, 0)) near.add(s);
-	// Nor in the middle of the cars parked at the kerb.
-	const lots = new Near();
-	for (const e of nets.flatMap((net) => net.graph.edges))
-		for (const off of parking(e))
-			for (const s of along(even(e.line, 0.8), 0))
-				lots.add({ ...s, x: s.x - s.dz * off, z: s.z + s.dx * off });
-	// Where few cars drive the lanes say little of how wide the roadway is.
-	for (const { line, width } of plan.quiet.graph.edges)
-		for (let off = -width / 2; off <= width / 2; off += width / Math.ceil(width / 1.6))
-			for (const s of along(even(line, 1.6), 0))
-				lots.add({ ...s, x: s.x - s.dz * off, z: s.z + s.dx * off });
+	const { near, lots } = yield* taken(plan);
 	const held = new Near();
 	const inside = (x: number, z: number) => (walls.roof(x, z) ?? -1) > 8;
 	/** Looks sideways for a wall, or for a free place to put up a mast. */
@@ -87,6 +108,7 @@ export function layWires(plan: Plan, tracks: Pt[][], height: HeightAt, walls: Wa
 		let since = APART * 0.6;
 		for (const s of along(line, 0)) {
 			since += 5;
+			yield;
 			if (since < APART || !held.around(s.x, s.z, 5.9).next().done) continue;
 			const [a, b] = [hold([s.x, s.z], [-s.dz, s.dx]), hold([s.x, s.z], [s.dz, -s.dx])];
 			if (!a || !b) continue;

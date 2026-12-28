@@ -4,6 +4,7 @@
 import { glow } from '../../wiesn/visit/tab';
 import { Group, Matrix4, type SkinnedMesh, Vector2, type WebGLRenderer } from 'three';
 import { carry } from '../../render/carry';
+import { pause } from '../../render/queue';
 import type { Frame, Part } from '../../part';
 import type { Traveller } from '../travel';
 import { trunk } from './bones';
@@ -16,7 +17,7 @@ import { BodyMesh, shadeOf } from './mesh';
 import { Mirror, type Pane } from './mirror';
 import { drawCloth, drawSkin, type Sheet } from './paint/sheet';
 import { eyeOf, type Self, selfOf } from './self';
-import { buildShape, type Shape } from './shape';
+import { buildShape, type Shape, shaping } from './shape';
 import { type Body, bodyOf } from './somebody';
 
 /** Months in which one sees one's breath, by how cold their mornings are. */
@@ -25,6 +26,13 @@ const COLD = { winter: 1, autumn: 0.35, spring: 0.2, summer: 0 } as const;
 type Seen = Pick<Frame, 'dt' | 'camera' | 'air'>;
 const head = new Matrix4();
 const wind = new Vector2();
+
+/** A guest for whoever has a picture to keep moving meanwhile: made in pieces. */
+export function* dressing(renderer: WebGLRenderer): Generator<void, Guest> {
+	const outfit = outfitFor('summer', 'clear');
+	const shape = yield* pause(yield* shaping(outfit));
+	return new Guest(renderer, selfOf('guest'), outfit, shape);
+}
 
 export class Guest implements Part {
 	readonly layer = 'people' as const;
@@ -51,11 +59,11 @@ export class Guest implements Part {
 	constructor(
 		private readonly renderer: WebGLRenderer,
 		self: Self = selfOf('guest'),
-		outfit: Outfit = outfitFor('summer', 'clear')
+		outfit: Outfit = outfitFor('summer', 'clear'),
+		shape: Shape = buildShape(outfit)
 	) {
 		this.self = self;
 		this.outfit = outfit;
-		const shape = buildShape(outfit);
 		this.body = new BodyMesh(shape.body);
 		this.shade = shadeOf(this.body, shape.plain);
 		this.mirror = new Mirror(shape.plain, this.body.skeleton, this.body.inks);
@@ -188,6 +196,7 @@ export class Guest implements Part {
 	dispose(): void {
 		this.sheet.dispose();
 		this.cloth.dispose();
+		this.body.skeleton.dispose();
 		for (const { geometry, material } of [
 			this.body.mesh,
 			this.shade,

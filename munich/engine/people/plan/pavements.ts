@@ -29,7 +29,7 @@ function beside(floor: Floor, x: number, z: number, nx: number, nz: number): Pt 
 export const busyAt = (x: number, z: number, big: boolean) =>
 	(big ? 1.5 : 1) * Math.min(Math.max(1.75 - Math.hypot(x, z) / 1300, 0.55), 1.5);
 
-export function pavements(streets: readonly Street[], floor: Floor): Chain[] {
+export function* pavements(streets: readonly Street[], floor: Floor): Generator<void, Chain[]> {
 	const chains: Chain[] = [];
 	for (const s of streets) {
 		if (!drives(s) || s.kind === 'service' || s.line.length < 2) continue;
@@ -56,8 +56,10 @@ export function pavements(streets: readonly Street[], floor: Floor): Chain[] {
 					close();
 					run = [p];
 				} else run.push(p);
+				if (i % 64 === 63) yield;
 			}
 			close();
+			yield;
 		}
 	}
 	return chains;

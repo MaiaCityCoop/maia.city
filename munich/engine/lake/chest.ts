@@ -20,6 +20,8 @@ export class Chest {
 	readonly bare = new Map<string, number>();
 	readonly texture: DataTexture;
 	private taken?: WebGLRenderTarget;
+	/** How many show them just now. */
+	private shown = 0;
 
 	constructor() {
 		for (const [name, model] of sleeves()) this.bare.set(name, this.library.add(model));
@@ -27,8 +29,10 @@ export class Chest {
 	}
 
 	/** Pictures of people far away. At the tables they sit as in the garden, or an arm would end in
-	 * a board; so far off nobody on a bench is told from them. */
+	 * a board; so far off nobody on a bench is told from them. Whoever asked for them says so with
+	 * `unseen` once they go: the chest itself stays open for as long as somebody walks. */
 	pictures(renderer: WebGLRenderer): WebGLRenderTarget {
+		this.shown++;
 		if (this.taken) return this.taken;
 		const poses = table(gardenPoses(), WIDTH, ROWS);
 		const uniforms: Record<string, IUniform> = {
@@ -38,6 +42,13 @@ export class Chest {
 		this.taken = takePictures(renderer, this.library, this.wardrobe, uniforms);
 		poses.dispose();
 		return this.taken;
+	}
+
+	/** The last one who showed the pictures lets go of them. */
+	unseen(): void {
+		if (--this.shown > 0) return;
+		this.taken?.dispose();
+		this.taken = undefined;
 	}
 
 	dispose(): void {
@@ -61,3 +72,10 @@ export function closeChest(): void {
 	kept?.dispose();
 	kept = undefined;
 }
+
+// Those who ride along in trams take theirs out of this chest, long after the people of the street
+// have sent the common table to the card.
+SHELF.expects(() => {
+	openChest();
+	return closeChest;
+});

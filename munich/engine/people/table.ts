@@ -10,6 +10,8 @@ import type { Ways } from './loops';
 import { clip, CLIPS, idleOf } from './motion/clips';
 import { strideFor } from './motion/gait';
 import { PEOPLE_ROW, PER_PERSON, WAYS_WIDTH } from './people-glsl';
+import { once } from '../render/once';
+import { Trail } from './trail';
 import { chance } from './random';
 import type { Look } from './wardrobe';
 
@@ -78,12 +80,16 @@ const wovenOf = ({ worn, over, pieces }: Look): number => {
 /** Times 1 for wool with lapels, 4 for knitted: what the sleeves are made of (look/cloth.glsl.ts). */
 export const WOVEN = 524288;
 const width = PEOPLE_ROW * PER_PERSON;
+/** The two samples somebody is between. */
+const [HERE, NEXT] = [new Float64Array(4), new Float64Array(4)];
 
 export class People {
 	readonly rows: Float32Array;
 	readonly texture: DataTexture;
 	readonly ways: DataTexture;
 	private at: Float32Array;
+	/** The same in half the memory, once the ways rest, and the block of it each person walks in. */
+	private light?: { trail: Trail; block: Int32Array };
 	readonly blocks: Block[];
 	/** The scene each person belongs to, as a number. */
 	readonly scene: Uint8Array;
@@ -103,6 +109,22 @@ export class People {
 		list.forEach((p, i) => this.settle(p, i));
 		this.scene = Uint8Array.from(list, (p) => SCENES.indexOf(p.place));
 		this.blocks = blocksOf(list);
+	}
+
+	/** On a phone the ways themselves are the card's from now on, and lie here in half the room. */
+	*rest(): Generator<void, void> {
+		if (this.light) return;
+		const loops = [...new Set(this.list.flatMap(({ loop }) => loop ?? []))];
+		const trail = yield* Trail.of(this.at, loops);
+		const block = Int32Array.from(this.list, ({ loop }) => (loop ? trail.blockOf(loop.start) : 0));
+		this.light = { trail, block };
+		once(this.ways);
+		this.at = new Float32Array(0);
+	}
+
+	/** Bytes in which the ways lie here. */
+	get trail(): number {
+		return this.light?.trail.bytes ?? this.at.byteLength;
 	}
 
 	private row(i: number, n: number): number {
@@ -183,9 +205,17 @@ export class People {
 		return CLIPS[this.rows[this.row(i, 1) + 2]!]!.round * this.rows[this.row(i, 2)]!;
 	}
 
+	/** The x, y, z and heading of one sample of the way of a person. */
+	private sample(i: number, start: number, k: number, out: Float64Array): void {
+		const { at, light } = this;
+		const n = (start + k) * 4;
+		if (light) light.trail.read(light.block[i]!, start, k, out);
+		else for (let c = 0; c < 4; c++) out[c] = at[n + c]!;
+	}
+
 	/** Where a person is at a second. Must stay the same sum as `personAt` in people-glsl.ts. */
 	whereIs(i: number, time: number, out: Place): Place {
-		const { rows, at } = this;
+		const { rows } = this;
 		const a = this.row(i, 0);
 		const pace = rows[a + 4]!;
 		if (pace <= 0) {
@@ -203,15 +233,15 @@ export class People {
 		const s = (gone - Math.floor(gone / long) * long) / step;
 		const whole = Math.min(Math.floor(s), count - 1);
 		const f = s - whole;
-		const p = (start + whole) * 4;
-		const q = (start + ((whole + 1) % count)) * 4;
-		const swing = at[q + 3]! - at[p + 3]! + Math.PI * 3;
+		this.sample(i, start, whole, HERE);
+		this.sample(i, start, (whole + 1) % count, NEXT);
+		const swing = NEXT[3]! - HERE[3]! + Math.PI * 3;
 		const turn = swing - Math.floor(swing / (Math.PI * 2)) * Math.PI * 2 - Math.PI;
 		const side = rows[a + 5]!;
-		out.heading = at[p + 3]! + turn * f;
-		out.x = at[p]! + (at[q]! - at[p]!) * f + Math.cos(out.heading) * side;
-		out.y = at[p + 1]! + (at[q + 1]! - at[p + 1]!) * f;
-		out.z = at[p + 2]! + (at[q + 2]! - at[p + 2]!) * f + Math.sin(out.heading) * side;
+		out.heading = HERE[3]! + turn * f;
+		out.x = HERE[0]! + (NEXT[0]! - HERE[0]!) * f + Math.cos(out.heading) * side;
+		out.y = HERE[1]! + (NEXT[1]! - HERE[1]!) * f;
+		out.z = HERE[2]! + (NEXT[2]! - HERE[2]!) * f + Math.sin(out.heading) * side;
 		return out;
 	}
 

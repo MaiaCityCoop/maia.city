@@ -6,9 +6,9 @@ import type { Outline } from '../../city/outlines';
 import type { Season } from '../../film/types';
 import type { Baked } from '../parts';
 import { bodiesOf } from '../solid/register';
-import { type Body, isPost } from '../body';
+import type { Body } from '../body';
 import { Roads } from './roads';
-import { newTouch, Solids, type Touch } from './solids';
+import { newTouch, Solids, sorted, type Touch } from './solids';
 
 /** Asphalt lies this much lower than the pavement beside it. */
 const KERB = 0.1;
@@ -83,21 +83,23 @@ export class Space {
 	private now?: Season;
 	private readonly roads?: Roads;
 
-	/** `bodies` are all the city has by itself (solid/register.ts); nobody has to pass any. */
+	/** `bodies` are all the city has by itself (solid/register.ts); nobody has to pass any. `own` are
+	 * the solids and carriageways of the same city, if they were made beforehand. */
 	constructor(
 		readonly height: HeightAt,
 		list: readonly Outline[],
 		baked?: Baked,
-		bodies: readonly Body[] = bodiesOf({ height, list, baked })
+		bodies: readonly Body[] = bodiesOf({ height, list, baked }),
+		own: { solids?: Solids; roads?: Roads | undefined } = {}
 	) {
-		const [blocks, posts] = [bodies.filter((b) => !isPost(b)), bodies.filter(isPost)];
-		this.solids = new Solids(blocks as Exclude<Body, { r: number }>[], posts);
+		const [blocks, posts] = sorted(bodies);
+		this.solids = own.solids ?? new Solids(blocks, posts);
 		this.passing = [...blocks, ...posts].flatMap(({ seasons }, i) =>
 			seasons ? { i, seasons } : []
 		);
 		this.until = blocks.flatMap(({ until }, i) => (until ? { i, ...until } : []));
 		this.season('summer');
-		if (baked) this.roads = new Roads(baked);
+		if (baked) this.roads = own.roads ?? new Roads(baked);
 	}
 
 	/** A part has come to the city with floors or bodies of its own, or has gone with them. */

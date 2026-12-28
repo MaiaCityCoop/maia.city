@@ -6,6 +6,7 @@ import { explore } from './explore';
 import { growing, opensAt } from './growing';
 import { Stay } from './stay';
 import { story } from './story';
+import { readies } from './visit';
 
 export type ViewName = 'explore' | 'story';
 /** Runs until the returned function is called. */
@@ -16,6 +17,15 @@ const VIEWS: Record<ViewName, View> = { explore, story };
 const WAITS = 'You can move as soon as the whole city stands';
 
 export type Stage = { show: (view: ViewName) => void; close: () => void };
+
+/** The line that says what is being built. */
+function loading(first: ViewName): { part: HTMLElement; status: HTMLElement } {
+	const part = el('span', { textContent: 'Unfolding the map' });
+	const status = el('p', { className: 'munich-status' }, part);
+	status.setAttribute('role', 'status');
+	if (first === 'explore') status.append(el('small', { textContent: WAITS }));
+	return { part, status };
+}
 
 /** A room with nothing in it but the card. */
 function empty(host: HTMLElement, stay: Stay, canvas: HTMLElement, status: HTMLElement): Stage {
@@ -32,10 +42,7 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 	host.classList.add('munich');
 	const canvas = el('canvas', { tabIndex: 0 });
 	canvas.setAttribute('aria-label', 'Munich in 3D');
-	const part = el('span', { textContent: 'Unfolding the map' });
-	const status = el('p', { className: 'munich-status' }, part);
-	status.setAttribute('role', 'status');
-	if (first === 'explore') status.append(el('small', { textContent: WAITS }));
+	const { part, status } = loading(first);
 	let wanted = first;
 	let leave: (() => void) | undefined;
 	let closed = false;
@@ -49,10 +56,8 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 		status.remove();
 	};
 	const stay = new Stay(canvas, rest);
-	const greeting = stay.greeting();
-	if (greeting) status.append(el('small', { textContent: greeting }));
-	const past = stay.past();
-	if (past) status.append(el('small', { textContent: past }));
+	for (const textContent of [stay.greeting(), stay.past()])
+		if (textContent) status.append(el('small', { textContent }));
 	host.append(canvas, credit(), status, stay.notice.card);
 	// After even the smallest city was too much nothing is loaded; the card says what one can do.
 	if (stay.weight === 'none') return empty(host, stay, canvas, status);
@@ -80,6 +85,10 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 				grows = growing(built, host, stay);
 				enter();
 			});
+			if (wanted === 'explore' && !closed && !stay.away) {
+				tell('the way into the street');
+				await readies(built, opensAt());
+			}
 			grows?.();
 			grows = undefined;
 			if (closed) return;

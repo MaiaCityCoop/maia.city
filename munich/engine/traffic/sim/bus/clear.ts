@@ -19,13 +19,13 @@ const farthest = (moves: readonly number[]) =>
 	Math.max(...moves.map((by) => Math.abs(by) || MOST * 2));
 
 /** Metres to the right at every place of a finished way that keep everybody apart. */
-export function clearOf(
+export function* clearOf(
 	line: readonly Pt[],
 	dirs: readonly Pt[],
 	streets: BusStreets,
 	blocked: Blocked,
 	slant: number
-): Float64Array {
+): Generator<void, Float64Array> {
 	const n = line.length;
 	const [right, left] = [new Float64Array(n), new Float64Array(n)];
 	const shut = (i: number, off: number, room: number) => {
@@ -41,6 +41,7 @@ export function clearOf(
 		return 0;
 	};
 	for (let i = 0; i < n; i++) {
+		if (i % 32 === 31) yield;
 		const moves: number[] = [];
 		for (let by = move(i); by; by = i + moves.length < n ? move(i + moves.length) : 0)
 			moves.push(by);

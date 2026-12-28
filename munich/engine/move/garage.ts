@@ -3,6 +3,7 @@
 // vehicles' own material, so it costs a single draw call.
 import { BatchedMesh, type BufferGeometry, Matrix4, Sphere } from 'three';
 import { settle } from '../render/once';
+import { made, pause } from '../render/queue';
 import { light } from '../traffic/drive';
 import { Cards } from '../traffic/look/material';
 import { bus } from '../traffic/models/bus';
@@ -21,35 +22,41 @@ import { unglazed } from './things/only';
 
 const CARS = ['compact', 'estate', 'suv', 'saloon', 'van'] as const;
 
-/** Every model by its name. Built once, in about a tenth of a second. */
-function models(): Map<string, BufferGeometry> {
-	const list: [string, BufferGeometry][] = [
-		['drone', droneShape().build(50)],
-		['palm', palmShape().build(70)],
-		['motorcycle', motorcycleShape(0).build(48)],
-		['motorcycle far', motorcycleShape(1).build(48)],
-		['rider', riderShape(false).build(70)],
-		['rider own', riderShape(true).build(70)],
-		['bus', bus(0).build()],
-		['bus own', unglazed(bus(0).build())],
-		['bus far', bus(2).build()],
-		['wheel', wheelShape(false).build(50)],
-		['wheel big', wheelShape(true).build(50)],
-		['needle', needleShape().build()],
-		['hands', handsShape(false).build(70)],
-		['hands big', handsShape(true).build(70)],
-		['cockpit bus', cockpitShape(MAKES.bus, 'bus').build()]
-	];
-	for (const kind of ['bike', 'cargo'] as const)
-		list.push(
-			[kind, alone(kind, 0)],
-			[`${kind} far`, alone(kind, 1)],
-			[`${kind} own`, fromSaddle(kind)],
-			[`${kind} ridden`, ridden(kind, 0)]
-		);
-	for (const kind of CARS) list.push([`cockpit ${kind}`, cockpitShape(MAKES[kind], kind).build()]);
-	FIGURES.forEach((f, i) => list.push([`fellow ${i}`, fellow(f)]));
-	return new Map(list);
+type Making = [name: string, make: () => BufferGeometry];
+/** Every model by its name, and how it is made. */
+const MODELS: readonly Making[] = [
+	['drone', () => droneShape().build(50)],
+	['palm', () => palmShape().build(70)],
+	['motorcycle', () => motorcycleShape(0).build(48)],
+	['motorcycle far', () => motorcycleShape(1).build(48)],
+	['rider', () => riderShape(false).build(70)],
+	['rider own', () => riderShape(true).build(70)],
+	['bus', () => bus(0).build()],
+	['bus own', () => unglazed(bus(0).build())],
+	['bus far', () => bus(2).build()],
+	['wheel', () => wheelShape(false).build(50)],
+	['wheel big', () => wheelShape(true).build(50)],
+	['needle', () => needleShape().build()],
+	['hands', () => handsShape(false).build(70)],
+	['hands big', () => handsShape(true).build(70)],
+	['cockpit bus', () => cockpitShape(MAKES.bus, 'bus').build()],
+	...(['bike', 'cargo'] as const).flatMap((kind): Making[] => [
+		[kind, () => alone(kind, 0)],
+		[`${kind} far`, () => alone(kind, 1)],
+		[`${kind} own`, () => fromSaddle(kind)],
+		[`${kind} ridden`, () => ridden(kind, 0)]
+	]),
+	...CARS.map((kind): Making => [`cockpit ${kind}`, () => cockpitShape(MAKES[kind], kind).build()]),
+	...FIGURES.map((f, i): Making => [`fellow ${i}`, () => fellow(f)])
+];
+
+/** Builds the models one by one: all of them, or those that somebody shows. */
+export function* modelling(
+	shown: (name: string) => boolean = () => true
+): Generator<void, Map<string, BufferGeometry>> {
+	const list = new Map<string, BufferGeometry>();
+	for (const [name, make] of MODELS) if (shown(name)) list.set(name, yield* pause(make()));
+	return list;
 }
 
 const matrix = new Matrix4();
@@ -63,8 +70,8 @@ export class Garage {
 	private readonly shapes = new Map<string, number>();
 	private readonly shown: string[] = [];
 
-	constructor(count: number) {
-		const list = models();
+	/** With room for `count` things; the drone has to be among the models. */
+	constructor(count: number, list = made(modelling())) {
 		let [points, corners] = [0, 0];
 		for (const g of list.values()) {
 			points += g.attributes.position!.count;
@@ -144,6 +151,7 @@ export class Garage {
 
 	dispose(): void {
 		this.mesh.dispose();
+		this.mesh.customDepthMaterial?.dispose();
 		this.cards.texture.dispose();
 		this.paint.paper.value?.dispose();
 		this.paint.material.dispose();

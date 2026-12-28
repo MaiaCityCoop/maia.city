@@ -1,6 +1,6 @@
 // The guests: the city's own people, in a table of their own because they sit differently here.
 // Who sits where comes from plan.ts; who has come at this hour, too.
-import { Group, type IUniform, type MeshStandardMaterial, Vector3 } from 'three';
+import { Group, type IUniform, type Mesh, type MeshStandardMaterial, Vector3 } from 'three';
 import type { Season } from '../../../film/types';
 import { type Person, SCENES, someone } from '../../people/crowd';
 import { farPeople, footShadows, Shown } from '../../people/far';
@@ -19,6 +19,7 @@ import { floorAt } from './floor';
 import { SEATS, type Seat } from './plan';
 import { gardenPoses } from './poses';
 import { onTheirFeet } from './walks';
+import { off } from '../../render/off';
 
 const HERE = SCENES.indexOf('table');
 
@@ -52,6 +53,8 @@ export class Crowd {
 	readonly uniforms: Record<string, IUniform>;
 	readonly people: People;
 	private readonly near: Near;
+	/** Whoever is far off, as pictures, and the shade under their feet. */
+	private readonly afar: readonly Mesh[];
 	private readonly shown: Shown;
 	private readonly chest = openChest();
 	private readonly share = new Float32Array(SCENES.length);
@@ -78,11 +81,11 @@ export class Crowd {
 		// The light through the leaves moves over the guests as it does over their tables.
 		dappled(this.near.bodies.material as MeshStandardMaterial);
 		this.shown = new Shown(this.people);
-		this.object.add(
-			this.near.object,
+		this.afar = [
 			farPeople(this.shown, this.chest.pictures(renderer), uniforms),
 			footShadows(this.shown, uniforms)
-		);
+		];
+		this.object.add(this.near.object, ...this.afar);
 	}
 
 	private dress(season: Season) {
@@ -112,6 +115,8 @@ export class Crowd {
 
 	dispose(): void {
 		this.near.dispose();
+		off(...this.afar);
+		this.chest.unseen();
 		closeChest();
 		this.people.dispose();
 		(this.uniforms.uPoses!.value as { dispose(): void }).dispose();

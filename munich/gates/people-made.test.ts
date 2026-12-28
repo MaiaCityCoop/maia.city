@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { sleeves } from '../engine/lake/sleeves';
+import { Folded } from '../engine/people/folded';
 import { Library, type Packed, pack } from '../engine/people/library';
 import { lay, listen, made } from '../engine/people/made';
 import { givePeople, openPeople, peopleMade } from '../engine/people/measured';
@@ -30,7 +31,7 @@ beforeAll(async () => {
 		worker.onerror = (e) => fail(new Error(e.message));
 		worker.onmessage = ({ data }: MessageEvent<Word>) => {
 			words.push(data);
-			if (typeof data !== 'string') models.set(...data);
+			if (typeof data !== 'string') models.set(data[0], Folded.again(data[1]));
 			else if (data === 'done') done();
 		};
 		worker.postMessage(read(bytes()));

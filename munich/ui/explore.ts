@@ -1,16 +1,16 @@
 // The free city: one zoom from the skyline to the street, and sliders for hour, season and weather.
 import type { City, Stats } from '../engine/city';
 import { type Governor, reflect } from '../engine/governor';
-import type { Spot, Wanted } from '../engine/guest/spots';
+import type { Wanted } from '../engine/guest/spots';
 import { coming } from '../engine/guest/coming';
 import { sights, takeTo } from '../engine/guest/taken';
-import { Moving } from '../engine/move';
+import type { Moving } from '../engine/move';
 import { placedAt } from '../engine/move/camera';
 import { dive, goTo, rise } from '../engine/move/flight';
-import { stand, zoomTo } from '../engine/move/mover';
+import { zoomTo } from '../engine/move/mover';
 import { stadiumRooms } from '../engine/stadium/seam';
 import { isOpen } from '../engine/wiesn/fest';
-import { fovOn, type View, WALK } from '../engine/zoom';
+import { fovOn, type View } from '../engine/zoom';
 import type { Layer, Season, Weather, World } from '../film/types';
 import { GameBoard } from '../modules/play/board';
 import { addressBar, readAddress } from './address';
@@ -27,7 +27,8 @@ import { NONE, RIDES } from './move/words';
 import { PLACES } from './places';
 import type { Stay } from './stay';
 import { reopen, store } from './stay/again';
-import { type At, Travel } from './travel';
+import { Travel } from './travel';
+import { type Visit, visitTo } from './visit';
 
 export const ALL: Layer[] = [
 	...(['map', 'blocks', 'trees', 'facades', 'weather', 'traffic', 'people'] as const),
@@ -55,31 +56,10 @@ export const clock = (h: number) => {
 	return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 };
 
-/**
- * Whoever has moved here before is still where they were, and the clock has gone on. It starts
- * after the seconds a film shows: what somebody does in the road must never get into a film.
- * `home` is where the page opened: a small city is built around it.
- */
-type Visit = { moving: Moving; time: number; waits?: Spot | null; home: At };
 /** A place or a ride has been chosen: the picture is wanted back, and a word if it was in vain. */
 type Done = (vain: string) => void;
 /** What one waits for at a stop. */
 const LINED = new Set<Wanted>(['tram', 'bus', 'train']);
-const known = new WeakMap<City, Visit>();
-const START = 1200;
-
-function visitTo(city: City, view: View): Visit {
-	let visit = known.get(city);
-	if (!visit) {
-		const moving = new Moving(city, view);
-		// Whoever a link sends straight into the street stands on it, however high it lies there.
-		const { mover, town } = moving;
-		const { x, z, yaw, tilt } = view;
-		if (view.zoom < WALK) stand(mover, x, town.space.height(x, z), z, yaw, tilt);
-		known.set(city, (visit = { moving, time: START, home: { x, z } }));
-	}
-	return visit;
-}
 
 /** What one sees first without a link that says otherwise. */
 const OVER: View = { x: 0, z: 40, zoom: 0.78, yaw: -0.35, tilt: 0 };

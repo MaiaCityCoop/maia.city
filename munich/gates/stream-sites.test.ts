@@ -80,7 +80,7 @@ beforeAll(async () => {
 	const stone = new Mesh(new BoxGeometry(), masonry(renderer).material);
 	const small = { rung: 'pocket', x: 0, z: 40 } as const;
 	const left = new Set<PartName>(['gateways and yards']);
-	const people = buildPeople({ ...kit, small, left, pass: () => {} });
+	const people = buildPeople({ ...kit, small, left, pass: () => () => {} });
 	people.object.traverse((it) => void (it.frustumCulled = false));
 	renderer.render(new Scene().add(stone, people.object), new PerspectiveCamera());
 }, 60_000);
@@ -107,7 +107,14 @@ function town(list: readonly Listed[]) {
 	const stood = new Set<string>();
 	const owned = new Owned();
 	const comes = coming({ rung: 'pocket', tiles: {} });
-	const own = { ...kit, scene, comes, pass: (pass: Pass) => void passes.add(pass) };
+	const join = (pass: Pass) => {
+		passes.add(pass);
+		return () => {
+			passes.delete(pass);
+			pass.dispose();
+		};
+	};
+	const own = { ...kit, scene, comes, pass: join };
 	for (const it of list)
 		stream.add(
 			new Site(it, own, {

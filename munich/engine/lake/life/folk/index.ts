@@ -19,6 +19,7 @@ import { roundTheLake } from './around';
 import { type Guest, guests, LANES } from './cast';
 import { shorePoses } from './moves';
 import { waysOf } from './round';
+import { off } from '../../../render/off';
 
 /** The people's table keeps everybody of one loop together, and those who stay by their place. */
 function sorted(all: readonly Guest[]): Guest[] {
@@ -73,12 +74,10 @@ export class Folk {
 		this.uniforms = uniforms;
 		this.done = [
 			() => this.near.dispose(),
-			...[far, feet].map((mesh) => () => {
-				mesh.geometry.dispose();
-				mesh.customDepthMaterial?.dispose();
-			}),
+			() => off(far, feet),
 			() => people.dispose(),
 			() => uniforms.uPoses!.value.dispose(),
+			() => chest.unseen(),
 			closeChest
 		];
 	}

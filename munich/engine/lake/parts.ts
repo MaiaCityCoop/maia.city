@@ -25,8 +25,8 @@ export type LakeKit = {
 	plan: Plan;
 	/** The city lies around the lake, so nothing has to stand in for it. */
 	inCity?: boolean;
-	/** Adds a full-screen step before tone mapping. */
-	pass: (pass: Pass) => void;
+	/** Adds a full-screen step before tone mapping; what it returns takes the step out again. */
+	pass: (pass: Pass) => () => void;
 };
 export type LakeBuild = (kit: LakeKit) => Part | Promise<Part>;
 

@@ -9,6 +9,7 @@ import { stemsIn } from '../../yards/court/trees';
 import type { Thing } from '../catalog';
 import type { Floor } from '../floor';
 import { drives, type Spot, type Street } from '../streets';
+import { made } from '../../render/queue';
 import { KNEE, SIZE, trunkOf, YARD_TRUNK } from './sizes';
 
 /** Side of the squares bodies are looked up by, and how far around a body one learns of it. */
@@ -18,12 +19,28 @@ const ROW = 0.4;
 const COLS = (CORE.maxX - CORE.minX) / CELL;
 const ROWS = (CORE.maxZ - CORE.minZ) / CELL;
 
+/** The squares where something is, in order; where the bodies of each begin; and the bodies. */
+type Kept = { squares: Uint32Array; from: Uint32Array; bodies: Uint32Array };
+
+/** Where a number lies in a row that is in order, or -1. */
+function placeOf(row: Uint32Array, value: number): number {
+	let [low, high] = [0, row.length - 1];
+	while (low <= high) {
+		const mid = (low + high) >> 1;
+		if (row[mid] === value) return mid;
+		if (row[mid]! < value) low = mid + 1;
+		else high = mid - 1;
+	}
+	return -1;
+}
+
 export class Bodies {
-	private readonly head = new Int32Array(COLS * ROWS).fill(-1);
-	private readonly next: number[] = [];
-	private readonly body: number[] = [];
+	private head = new Int32Array(COLS * ROWS).fill(-1);
+	private next: number[] = [];
+	private body: number[] = [];
 	/** Of each its middle, half its sides, and the way it is turned; a post has no second side. */
-	private readonly shape: number[] = [];
+	private shape: number[] | Float32Array = [];
+	private kept?: Kept;
 
 	post(x: number, z: number, r: number): void {
 		this.put([x, z, r, -1, 1, 0], r, r);
@@ -64,18 +81,60 @@ export class Bodies {
 	}
 
 	private put(shape: number[], wide: number, long: number): void {
+		if (this.kept) throw new Error('the plan of what stands rests: nothing more is put up in it');
 		const [x, z] = shape as [number, number];
+		const least = (v: number, low: number) => Math.max(Math.floor((v - low) / CELL), 0);
+		const most = (v: number, low: number, end: number) =>
+			Math.min(Math.floor((v - low) / CELL), end - 1);
+		const [i0, i1] = [least(x - wide - REACH, CORE.minX), most(x + wide + REACH, CORE.minX, COLS)];
+		const [j0, j1] = [least(z - long - REACH, CORE.minZ), most(z + long + REACH, CORE.minZ, ROWS)];
+		// Far out nobody walks and nobody asks, and many trees stand there.
+		if (i0 > i1 || j0 > j1) return;
 		const at = this.shape.length;
-		this.shape.push(...shape);
-		const cell = (v: number, low: number) => Math.floor((v - low) / CELL);
-		const [i0, i1] = [cell(x - wide - REACH, CORE.minX), cell(x + wide + REACH, CORE.minX)];
-		const [j0, j1] = [cell(z - long - REACH, CORE.minZ), cell(z + long + REACH, CORE.minZ)];
-		for (let i = Math.max(i0, 0); i <= Math.min(i1, COLS - 1); i++)
-			for (let j = Math.max(j0, 0); j <= Math.min(j1, ROWS - 1); j++) {
+		(this.shape as number[]).push(...shape);
+		for (let i = i0; i <= i1; i++)
+			for (let j = j0; j <= j1; j++) {
 				this.next.push(this.head[j * COLS + i]!);
 				this.body.push(at);
 				this.head[j * COLS + i] = this.body.length - 1;
 			}
+	}
+
+	/** Everything stands: from now on it is only asked, square by square where something is. A body
+	 * was noted in every square its box touches; now only where it is near enough to be told of. */
+	rest(): void {
+		if (this.kept) return;
+		const { head, next, body } = this;
+		const corner = REACH + (CELL / 2) * Math.SQRT2 + 0.001;
+		const squares: number[] = [];
+		const from: number[] = [];
+		const bodies: number[] = [];
+		head.forEach((first, square) => {
+			if (first < 0) return;
+			const begin = bodies.length;
+			const [x, z] = [(square % COLS) + 0.5, Math.floor(square / COLS) + 0.5];
+			for (let k = first; k >= 0; k = next[k]!)
+				if (this.far(body[k]!, CORE.minX + x * CELL, CORE.minZ + z * CELL) < corner)
+					bodies.push(body[k]!);
+			if (bodies.length === begin) return;
+			squares.push(square);
+			from.push(begin);
+		});
+		from.push(bodies.length);
+		this.kept = {
+			...{ squares: Uint32Array.from(squares), from: Uint32Array.from(from) },
+			bodies: Uint32Array.from(bodies)
+		};
+		this.shape = Float32Array.from(this.shape);
+		this.head = new Int32Array(0);
+		this.next = this.body = [];
+	}
+
+	/** What it takes in memory. */
+	get bytes(): number {
+		const { kept, head, next, body, shape } = this;
+		const flat = kept ? kept.squares.length + kept.from.length + kept.bodies.length : head.length;
+		return flat * 4 + (next.length + body.length) * 8 + shape.length * (kept ? 4 : 8);
 	}
 
 	/** Metres to the nearest body, less than none inside of one, and at most REACH. */
@@ -83,25 +142,34 @@ export class Bodies {
 		const i = Math.floor((x - CORE.minX) / CELL);
 		const j = Math.floor((z - CORE.minZ) / CELL);
 		if (i < 0 || j < 0 || i >= COLS || j >= ROWS) return REACH;
-		const { shape } = this;
 		let least: number = REACH;
-		for (let k = this.head[j * COLS + i]!; k >= 0; k = this.next[k]!) {
-			const b = this.body[k]!;
-			const dx = x - shape[b]!;
-			const dz = z - shape[b + 1]!;
-			const deep = shape[b + 3]!;
-			let d: number;
-			if (deep < 0) d = Math.sqrt(dx * dx + dz * dz) - shape[b + 2]!;
-			else {
-				const c = shape[b + 4]!;
-				const s = shape[b + 5]!;
-				const u = Math.abs(dx * c + dz * s) - shape[b + 2]!;
-				const v = Math.abs(dz * c - dx * s) - deep;
-				d = u > 0 && v > 0 ? Math.sqrt(u * u + v * v) : Math.max(u, v);
-			}
+		const { kept } = this;
+		const square = j * COLS + i;
+		const own = kept ? placeOf(kept.squares, square) : 0;
+		if (own < 0) return REACH;
+		// While things are being put up they hang on one another; at rest they lie in a row.
+		let k = kept ? kept.from[own]! : this.head[square]!;
+		const end = kept ? kept.from[own + 1]! : -1;
+		for (; k !== end; k = kept ? k + 1 : this.next[k]!) {
+			const b = kept ? kept.bodies[k]! : this.body[k]!;
+			const d = this.far(b, x, z);
 			if (d < least) least = d;
 		}
 		return least;
+	}
+
+	/** Metres from a place to one body, less than none inside of it. */
+	private far(b: number, x: number, z: number): number {
+		const { shape } = this;
+		const dx = x - shape[b]!;
+		const dz = z - shape[b + 1]!;
+		const deep = shape[b + 3]!;
+		if (deep < 0) return Math.sqrt(dx * dx + dz * dz) - shape[b + 2]!;
+		const c = shape[b + 4]!;
+		const s = shape[b + 5]!;
+		const u = Math.abs(dx * c + dz * s) - shape[b + 2]!;
+		const v = Math.abs(dz * c - dx * s) - deep;
+		return u > 0 && v > 0 ? Math.sqrt(u * u + v * v) : Math.max(u, v);
 	}
 
 	/** Moves a place away from what is nearer than `need`; tells whether there was anything. */
@@ -121,7 +189,11 @@ export class Bodies {
 const DRIVEN: Readonly<Record<string, number>> = { 'rail-tram': 1.15, cycleway: 0.3 };
 
 /** The tracks, and the lanes over squares the floor knows no road on: nobody walks along on them. */
-export function sweptBy(streets: readonly Street[], floor: Floor): Bodies {
+export const sweptBy = (streets: readonly Street[], floor: Floor): Bodies =>
+	made(sweeping(streets, floor));
+
+/** The same step by step, street by street. */
+export function* sweeping(streets: readonly Street[], floor: Floor): Generator<void, Bodies> {
 	const all = new Bodies();
 	for (const street of streets) {
 		const wide = DRIVEN[street.kind] ?? (drives(street) ? 1 : 0);
@@ -134,6 +206,7 @@ export function sweptBy(streets: readonly Street[], floor: Floor): Bodies {
 			if (street.kind !== 'rail-tram' && !floor.walkable(x, z)) return;
 			all.box(x, z, long / 2, wide, Math.atan2(dz, dx));
 		});
+		yield;
 	}
 	return all;
 }
@@ -142,11 +215,11 @@ export function sweptBy(streets: readonly Street[], floor: Floor): Bodies {
 const BASIN: Partial<Record<Spot['kind'], number>> = { fountain: 3.6, artwork: 1.2 };
 
 /** Everything that stands in the centre: what the streets are furnished with, trunks and stops. */
-export function bodiesFor(
+export function* bodiesFor(
 	things: readonly Thing[],
 	spots: readonly Spot[],
 	baked: Pick<Kit['baked'], 'props' | 'buildings' | 'lines'>
-): Bodies {
+): Generator<void, Bodies> {
 	const all = new Bodies();
 	for (const { kind, x, z, heading } of things) {
 		const size = SIZE[kind];
@@ -165,11 +238,18 @@ export function bodiesFor(
 	}
 	for (const { kind, x, z } of spots) if (BASIN[kind]) all.post(x, z, BASIN[kind]!);
 	const { at, trees } = baked.props.arrays as Record<string, ArrayLike<number>>;
-	for (let i = 0; at && trees && i < trees.length / 3; i++)
+	yield;
+	for (let i = 0; at && trees && i < trees.length / 3; i++) {
 		all.post(at[i * 3 + 1]! / 100, at[i * 3 + 2]! / 100, trunkOf(trees[i * 3 + 1]! / 10));
+		if (i % 1024 === 1023) yield;
+	}
 	for (const { x, z } of stemsIn(baked.buildings?.arrays ?? {})) all.post(x, z, YARD_TRUNK);
-	for (const { kind, tall, rings } of baked.props.arrays.plots ? readPlots(baked.props.arrays) : [])
+	yield;
+	const plots = baked.props.arrays.plots ? readPlots(baked.props.arrays) : [];
+	for (const [i, { kind, tall, rings }] of plots.entries()) {
 		if (kind === 'hedge' && tall >= KNEE) all.patch(rings);
+		if (i % 32 === 31) yield;
+	}
 	for (const { x, z, r } of baked.lines ? uprights(readStands(baked.lines)) : []) all.post(x, z, r);
 	return all;
 }

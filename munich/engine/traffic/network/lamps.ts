@@ -1,6 +1,6 @@
 // The lamps at the junctions as people on foot and the masts themselves read them (people/signals.ts):
 // whoever drives obeys the very same ones, so nobody gets green while somebody walks across.
-import { readSignals, type Signal } from '../../people/signals';
+import { type Signal, signalling } from '../../people/signals';
 import { readSpots, readStreets } from '../../people/streets';
 import type { Baked } from '../../parts';
 import type { Pt } from '../../../city/geo';
@@ -11,8 +11,8 @@ const REACH = 34;
 /** What the lamps of one junction say: seconds against the clock, and which way has turn 0. */
 export type Lamps = { shift: number; alone: boolean; main: Pt; mates: readonly Signal[] };
 
-export const lampsOf = (baked: Baked): Signal[] =>
-	readSignals(readStreets(baked), readSpots(baked));
+export const lampsOf = (baked: Baked): Generator<void, Signal[]> =>
+	signalling(readStreets(baked), readSpots(baked));
 
 /** The group of lamps most lanes that end at a junction look at, or none if there is none near. */
 export function groupAt(ends: { p: Pt; dir: Pt }[], lamps: readonly Signal[]): Lamps | null {

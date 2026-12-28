@@ -14,6 +14,7 @@ import { pictureNumber } from '../../people/pictures';
 import { inBlocks, People } from '../../people/table';
 import { lookOf } from '../../people/wardrobe';
 import { everybody, passingNow, sittingNow } from './crowd';
+import { off } from '../../render/off';
 
 export class Folk {
 	readonly object = new Group();
@@ -51,10 +52,11 @@ export class Folk {
 		this.object.add(this.near.object, far, feet);
 		this.done = [
 			() => this.near.dispose(),
+			() => this.chest.unseen(),
 			closeChest,
 			() => this.people.dispose(),
 			() => (uniforms.uPoses!.value as { dispose(): void }).dispose(),
-			...[far, feet].map((mesh) => () => mesh.geometry.dispose())
+			() => off(far, feet)
 		];
 	}
 

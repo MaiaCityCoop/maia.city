@@ -11,9 +11,11 @@ import {
 import type { Frame } from '../part';
 import { roads } from '../render/carry';
 import { settle } from '../render/once';
-import { type Small, tooFar } from '../small';
+import { made, pause } from '../render/queue';
+import type { Small } from '../small';
+import { Ring } from '../ring';
 import { Cards, LAMP, type Paint, vehicleDepth, vehiclePaint } from './look/material';
-import { buildModels, DEGREES, type Model, MODELS } from './models/library';
+import { buildModels, DEGREES, type Model, MODELS, type Models, modelling } from './models/library';
 import { STANDS } from './sim/kinds';
 import type { Pose } from './sim/pose';
 
@@ -25,8 +27,8 @@ const LARGE = { head: 0.45, middle: 0.45, power: 0.45, tail: 0.45, bus: 0.5 } as
 >;
 /** What stands behind the viewer still throws its shadow into the picture up to here. */
 const BEHIND = 45;
-/** Metres around the eye in which vehicles are drawn even where a small city has nothing else: the
- * tram one sits in, and what comes towards it. */
+/** Metres around the eye in which vehicles are always drawn, even when one looks at a place far off:
+ * the tram one sits in, and what comes towards it. */
 const BESIDE = 120;
 
 export class Fleet {
@@ -41,14 +43,14 @@ export class Fleet {
 	private ahead = [0, 0, 0];
 	private eye = [0, 0, 0];
 
-	/** Whether a small city has no street of its own at a place. */
-	private readonly bare: (x: number, z: number) => boolean;
+	/** How far around whoever looks on a small city draws them. */
+	readonly ring: Ring;
 
 	/** Room for `vehicles`, and for what stands on the pavements beside them. */
-	constructor(vehicles: number, small?: Small) {
-		this.bare = tooFar(small);
-		const count = vehicles + STANDS;
-		const models = buildModels(roads.finest);
+	constructor(vehicles: number, small?: Small, stands = STANDS, ready?: Models) {
+		this.ring = new Ring(small);
+		const models = ready ?? buildModels(roads.finest);
+		const count = vehicles + stands;
 		let [points, corners] = [0, 0];
 		for (const g of new Set([...models.values()].flat())) {
 			points += g.attributes.position!.count;
@@ -65,6 +67,19 @@ export class Fleet {
 		this.mesh.castShadow = this.mesh.receiveShadow = true;
 		this.mesh.frustumCulled = false;
 		this.mesh.sortObjects = false;
+		this.degree = new Int8Array(count).fill(-1);
+		if (!ready) made(this.fill(models));
+	}
+
+	/** The same step by step, while the picture goes on: its bodies are made here, one by one. */
+	static *of(vehicles: number, small?: Small, stands?: number): Generator<void, Fleet> {
+		const models = yield* modelling(roads.finest);
+		const fleet = yield* pause(new Fleet(vehicles, small, stands, models));
+		yield* fleet.fill(models);
+		return fleet;
+	}
+
+	private *fill(models: Models): Generator<void, void> {
 		const known = new Map<BufferGeometry, number>();
 		const idOf = (g: BufferGeometry): number => {
 			const id = known.get(g) ?? this.mesh.addGeometry(g);
@@ -72,8 +87,10 @@ export class Fleet {
 			g.dispose();
 			return id;
 		};
-		for (const m of MODELS) this.shapes.set(m, models.get(m)!.map(idOf));
-		this.degree = new Int8Array(count).fill(-1);
+		for (const m of MODELS) {
+			this.shapes.set(m, models.get(m)!.map(idOf));
+			yield;
+		}
 		// How far each shape reaches is asked while it is drawn, when its corners are gone.
 		for (const ids of this.shapes.values())
 			for (const id of ids) this.mesh.getBoundingSphereAt(id, new Sphere());
@@ -88,6 +105,12 @@ export class Fleet {
 		return id;
 	}
 
+	/** Makes another vehicle of one that nobody sees. */
+	turn(id: number, model: Model): void {
+		this.hide(id);
+		this.model[id] = model;
+	}
+
 	/** Whether a place is so near that its reflections can be told apart. */
 	close(p: Pose, metres: number): boolean {
 		const [dx, dz] = [p.x - this.eye[0]!, p.z - this.eye[2]!];
@@ -95,7 +118,9 @@ export class Fleet {
 	}
 
 	/** Remembers where this frame looks from. */
-	look({ camera, quality }: Frame): void {
+	look(frame: Frame): void {
+		const { camera, quality } = frame;
+		this.ring.follow(frame);
 		const e = camera.matrixWorld.elements;
 		this.ahead[0] = -e[8]!;
 		this.ahead[1] = -e[9]!;
@@ -118,7 +143,7 @@ export class Fleet {
 		const [dx, dy, dz] = [x - this.eye[0]!, y - this.eye[1]!, z - this.eye[2]!];
 		const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
 		const deep = dx * this.ahead[0]! + dy * this.ahead[1]! + dz * this.ahead[2]!;
-		if ((deep < -8 && d > BEHIND) || (d > BESIDE && this.bare(x, z))) {
+		if ((deep < -8 && d > BEHIND) || (d > BESIDE && this.ring.out(x, z))) {
 			this.hide(id);
 			return false;
 		}
@@ -162,14 +187,21 @@ export class Fleet {
 		this.mesh.setMatrixAt(id, this.matrix);
 	}
 
-	/** The colour of the paint, as light; the lamps that are on; the writing; the seats. */
-	dress(id: number, colour: [number, number, number], board: number, plate: number): void {
+	/** The colour of the paint, as light; the lamps that are on; the writing; the seats. What chance
+	 * gives a vehicle goes by its `own` number, for its body may be another's next time. */
+	dress(
+		id: number,
+		colour: [number, number, number],
+		board: number,
+		plate: number,
+		own = id
+	): void {
 		const { data } = this.cards;
 		const at = this.cards.at(id);
 		data.set(colour, at);
 		data[at + 8] = board;
 		data[at + 9] = plate;
-		data[at + 7] = (id * 0.618034) % 1;
+		data[at + 7] = (own * 0.618034) % 1;
 	}
 
 	seats(id: number, high: number, along: number): void {

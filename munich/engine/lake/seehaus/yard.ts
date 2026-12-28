@@ -6,6 +6,7 @@ import { Library } from '../../people/library';
 import { chance } from '../../people/random';
 import { Things } from '../../people/things';
 import type { Frame } from '../../part';
+import { off } from '../../render/off';
 import { weathered } from '../../surface';
 import { LEVEL } from '../place';
 import { bicycles } from './bikes';
@@ -100,6 +101,6 @@ export class Yard {
 
 	dispose(): void {
 		this.things.dispose();
-		for (const child of this.object.children) if (child instanceof Mesh) child.geometry.dispose();
+		for (const child of this.object.children) if (child instanceof Mesh) off(child);
 	}
 }

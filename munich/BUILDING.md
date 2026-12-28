@@ -40,6 +40,11 @@ picture, shadows included, in every view from the street to the skyline:
 - Everything that stands names its body: `engine/solid/register.ts` says how, `engine/body.ts` has the
   shapes. A part that is missing there does not compile, and `gates/solid*.test.ts` hold every body
   against every other and against the ways of whoever moves.
+- What a part has made goes with it: `off()` (`engine/render/off.ts`) for shapes and materials, the
+  function that `kit.pass()` returns for a step over the picture, `closeChest()` and `unseen()` for
+  what is shared. `gates/again.test.ts` builds a part three times and finds nothing left.
+- Numbers in thousands belong into typed arrays, not into objects: a list of pairs takes ten times
+  the room and no count of the graphics card sees it. `gates/foot.test.ts` counts them.
 
 ## Opening the city, step by step
 

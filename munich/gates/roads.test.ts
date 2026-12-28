@@ -204,16 +204,15 @@ beforeAll(() => {
 });
 afterAll(() => streets.dispose());
 
-test('cars stand at the kerbs of a small city and nowhere else', () => {
+test('a phone knows of every car at a kerb of the whole city, and stream-moving.test.ts draws them', () => {
 	const { parked } = streets.road;
 	const far = parked.map(({ x, z }) => Math.hypot(x - home.x, z - home.z));
-	expect(parked.length).toBeGreaterThan(300);
-	expect(Math.max(...far)).toBeLessThan(1000);
+	expect(parked.length).toBeGreaterThan(2000);
+	expect(Math.max(...far)).toBeGreaterThan(2000);
 	// None in the way of a bus either, whose ways a phone cuts short, but only after that.
 	const whole = parkedIn(full, ground(), walls, { baked, height: ground(), list });
 	const spot = ({ x, z }: Place) => `${x.toFixed(2)},${z.toFixed(2)}`;
-	const known = new Set(whole.map(spot));
-	expect(parked.filter((p) => !known.has(spot(p)))).toEqual([]);
+	expect(parked.map(spot)).toEqual(whole.map(spot));
 });
 
 test('a phone keeps the beginning of each bus line, and sends the same buses out', () => {

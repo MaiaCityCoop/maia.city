@@ -16,7 +16,7 @@ export type EisbachKit = {
 	/** landAt() of plan.ts. */
 	height: HeightAt;
 	/** Adds a full-screen step before tone mapping. */
-	pass: (pass: Pass) => void;
+	pass: (pass: Pass) => () => void;
 	/** Long work in pieces; without it all at once. */
 	turn?: Turn;
 };

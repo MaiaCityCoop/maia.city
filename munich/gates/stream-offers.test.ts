@@ -32,7 +32,7 @@ const ids = ['trees', 'plots', ...asset<NotesMeta>('green/plots').meta.tiles.map
 const green = Object.fromEntries(ids.map((id) => [id, `file://${GREEN}${id}.bin`]));
 
 const stream = new Stream(renderer);
-const kit = { height, renderer, pass() {} } as unknown as Kit;
+const kit = { height, renderer, pass: () => () => {} } as unknown as Kit;
 const grown = await openGrowing(
 	kit,
 	stream,

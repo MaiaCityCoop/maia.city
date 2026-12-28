@@ -84,9 +84,10 @@ function pairs(pieces: Street[]): Map<string, End> {
 	return next;
 }
 
-export function joinChains(streets: Street[], floor: Floor): Chain[] {
+export function* joinChains(streets: Street[], floor: Floor): Generator<void, Chain[]> {
 	const pieces = streets.filter((s) => ON_FOOT.has(s.kind) && s.line.length > 1);
 	const next = pairs(pieces);
+	yield;
 	const done = new Set<number>();
 	const chains: Chain[] = [];
 	const run = (piece: number, tail: boolean): Pt[] => {
@@ -114,6 +115,7 @@ export function joinChains(streets: Street[], floor: Floor): Chain[] {
 		);
 		if (line.length > 1)
 			chains.push({ line, name: pieces[i]!.name, place: placeOf(pieces[i]!, line, floor) });
+		yield;
 	}
 	return chains;
 }

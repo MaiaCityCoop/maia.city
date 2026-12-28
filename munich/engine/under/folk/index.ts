@@ -27,6 +27,7 @@ import type { Fleet } from '../trains/fleet';
 import { inStation } from './light';
 import { MOST, Riders, SEES } from './riders';
 import { whoIsBelow } from './who';
+import { off } from '../../render/off';
 
 /** Share of the fullest platform, by the hour: work begins, work ends, the last train. */
 const DAY: readonly (readonly [number, number])[] = [
@@ -106,10 +107,11 @@ export class Folk {
 		this.object.renderOrder = this.near.object.renderOrder = -15;
 		this.done = [
 			() => this.near.dispose(),
+			() => this.chest.unseen(),
 			closeChest,
 			() => this.people.dispose(),
 			() => poses.dispose(),
-			...[far, feet].map((mesh) => () => mesh.geometry.dispose())
+			() => off(far, feet)
 		];
 	}
 

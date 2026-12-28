@@ -47,7 +47,8 @@ export class Furniture implements Member {
 	private readonly lampAt: { i: number; y: number }[];
 	private readonly shine: Mesh;
 	private readonly books: DataTexture[];
-	private readonly light: LampLight;
+	/** Takes the light of the lamps out of the picture again. */
+	private readonly leave: () => void;
 	private season?: Season;
 
 	private constructor(
@@ -66,8 +67,7 @@ export class Furniture implements Member {
 		this.lamps = lampsOf(shining(lamps, rows));
 		this.lampAt = lamps.map(({ i }, k) => ({ i, y: this.lamps.at.getY(k) }));
 		this.shine = halos(this.lamps);
-		this.light = new LampLight(this.lamps, () => this.object.visible);
-		pass(this.light);
+		this.leave = pass(new LampLight(this.lamps, () => this.object.visible));
 		this.object.name = 'street';
 		this.object.add(this.drawn.object, this.shine);
 		this.indoors = { floor: () => null, free: () => null, solids: () => this.near };
@@ -120,7 +120,7 @@ export class Furniture implements Member {
 
 	dispose(): void {
 		this.drawn.dispose();
-		this.light.dispose();
+		this.leave();
 		this.shine.geometry.dispose();
 		(this.shine.material as { dispose(): void }).dispose();
 		for (const texture of this.books) texture.dispose();

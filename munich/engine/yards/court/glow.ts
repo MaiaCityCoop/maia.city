@@ -14,6 +14,7 @@ import { PER_THING } from '../../people/thing-glsl';
 import type { Things } from '../../people/things';
 import type { LampAt } from './site';
 import { lies } from './skins';
+import { off } from '../../render/off';
 
 /** Lamps lit at one time, at most. */
 const ROOM = 48;
@@ -35,6 +36,8 @@ export class Glow {
 	readonly object = new Group();
 	private readonly halo: Mesh;
 	private light?: LampLight;
+	/** Takes the light step out of the picture again. */
+	private leave?: () => void;
 	private lamps: readonly LampAt[] = [];
 	private power = POWER;
 
@@ -84,11 +87,11 @@ export class Glow {
 		this.light = new LampLight(blank(), this.there);
 		const { geometry } = this.inner(this.light);
 		this.write(geometry);
-		this.kit.pass(this.light);
+		this.leave = this.kit.pass(this.light);
 	}
 
 	dispose(): void {
-		this.halo.geometry.dispose();
-		this.light?.dispose();
+		off(this.halo);
+		this.leave?.();
 	}
 }

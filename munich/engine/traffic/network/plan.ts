@@ -4,18 +4,18 @@ import type { HeightAt } from '../../../city/height';
 import type { Baked } from '../../parts';
 import { made, pause } from '../../render/queue';
 import { buildGraph } from './graph';
-import { buildNet, BIKE, CAR, KMH, type Lane, type Net, quietNet } from './lanes';
+import { BIKE, CAR, KMH, type Lane, layNet, type Net, quietNet } from './lanes';
 import { sink, unfit } from './around';
 import { readLines, readStands } from '../../lines';
 import { type BusLine, busesOf, busRoads, busReach, gatesFor, haltsOn, swung } from './buses';
 import { type Contact, contactsOf, joinZones, nearOf, walk } from './contacts';
 import { lampsOf } from './lamps';
-import { Near } from './near';
+import { Near, type Sample } from './near';
 import { Paths, type Spot } from './paths';
 import { Signals } from './signals';
 import { inGiesing, readProps, readStreets } from './streets';
 import { dive, Rails } from './lines/rails';
-import { buildRoutes, PAST, type Route, type Run, type Sign } from './lines/routes';
+import { layRoutes, PAST, type Route, type Run, type Sign } from './lines/routes';
 import { Service } from './lines/service';
 
 /** Lists of numbers of different lengths, packed end to end. */
@@ -75,7 +75,7 @@ export type Plan = {
 };
 
 /** Two links are in each other's way where a car on one would touch a car on the other. */
-function conflictsOf(net: Net, paths: Paths): Lists {
+function* conflictsOf(net: Net, paths: Paths): Generator<void, Lists> {
 	const base = net.lanes.length;
 	const byJunction = new Map<number, number[]>();
 	net.links.forEach((l) => {
@@ -83,10 +83,12 @@ function conflictsOf(net: Net, paths: Paths): Lists {
 	});
 	const lists: number[][] = net.links.map(() => []);
 	const samples = net.links.map((l) => [...walk(paths, base + l.id, 1.2)]);
+	yield;
 	// The nose of a car swings out in a tight bend.
 	const half = ({ use, bend }: Net['links'][number]) =>
 		(use === BIKE ? 0.45 : 1.25) + (Math.abs(bend) > 0.5 ? 0.25 : 0);
-	for (const ids of byJunction.values())
+	for (const ids of byJunction.values()) {
+		yield;
 		for (let i = 0; i < ids.length; i++)
 			for (let k = i + 1; k < ids.length; k++) {
 				const [a, b] = [net.links[ids[i]!]!, net.links[ids[k]!]!];
@@ -99,15 +101,21 @@ function conflictsOf(net: Net, paths: Paths): Lists {
 				lists[a.id]!.push(b.id);
 				lists[b.id]!.push(a.id);
 			}
+	}
 	return new Lists(lists);
 }
 
-function splitsOf(net: Net, paths: Paths): Float32Array {
+function* splitsOf(net: Net, paths: Paths): Generator<void, Float32Array> {
 	const base = net.lanes.length;
-	const spots = net.links.map((l) => (l.junction < 0 ? [] : [...walk(paths, base + l.id, 1)]));
+	const spots: Sample[][] = [];
+	for (const l of net.links) {
+		spots.push(l.junction < 0 ? [] : [...walk(paths, base + l.id, 1)]);
+		if (l.id % 256 === 255) yield;
+	}
 	const siblings: number[][] = net.lanes.map(() => []);
 	for (const l of net.links) siblings[l.a]!.push(l.id);
-	return Float32Array.from(net.links, (l) => {
+	const out = new Float32Array(net.links.length);
+	for (const [i, l] of net.links.entries()) {
 		let far = 2;
 		for (const id of siblings[l.a]!) {
 			const o = net.links[id]!;
@@ -116,17 +124,20 @@ function splitsOf(net: Net, paths: Paths): Float32Array {
 				if (q.s > far && spots[l.id]!.some((p) => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 5.3))
 					far = q.s;
 		}
-		return far + 0.5;
-	});
+		out[i] = far + 0.5;
+		if (i % 256 === 255) yield;
+	}
+	return out;
 }
 
 /** The stop line lies back far enough that nobody turning touches a car that waits there. */
-function stopsOf(net: Net, paths: Paths): Float32Array {
+function* stopsOf(net: Net, paths: Paths): Generator<void, Float32Array> {
 	const base = net.lanes.length;
 	const near = new Near();
 	for (const l of net.links)
 		if (l.junction >= 0) for (const s of walk(paths, base + l.id, 1)) near.add(s);
-	return Float32Array.from(net.lanes, (lane) => {
+	yield;
+	const stopOf = (lane: Lane): number => {
 		const length = paths.length[lane.id]!;
 		const back = Math.min(length * 0.5, 14);
 		let stop = length - 0.4;
@@ -148,7 +159,13 @@ function stopsOf(net: Net, paths: Paths): Float32Array {
 			}
 		}
 		return stop;
-	});
+	};
+	const out = new Float32Array(net.lanes.length);
+	for (const [i, lane] of net.lanes.entries()) {
+		out[i] = stopOf(lane);
+		if (i % 32 === 31) yield;
+	}
+	return out;
 }
 
 /** The ring carries ten times what a side street does. */
@@ -186,21 +203,25 @@ function gatesOf(
 /** The plan in one go, for whoever has no picture to keep moving. */
 export const buildPlan = (...given: Parameters<typeof planning>): Plan => made(planning(...given));
 
+type Blocked = (x: number, z: number, r: number) => boolean;
+/** Where everybody drives: the lanes of the cars, the tracks and the ways of the buses. */
+function* lines(baked: Baked, blocked: Blocked) {
+	const streets = yield* pause(readStreets(baked));
+	const roads = yield* busRoads(baked, streets);
+	const graph = yield* buildGraph(streets, readProps(baked, 'signal'));
+	const ways = baked.lines ? readLines(baked.lines) : [];
+	const { routes, runs, signs } = yield* layRoutes(streets, ways);
+	const fits = yield* pause(unfit(routes, blocked, baked.lines ? readStands(baked.lines) : []));
+	const net = yield* layNet(graph, fits);
+	const quiet = yield* quietNet(yield* buildGraph(streets, [], inGiesing), fits);
+	const buses = yield* busesOf(roads, net, blocked);
+	return { net, quiet, routes, runs, signs, buses };
+}
+
 /** The plan step by step: all of it is seconds of work. */
-export function* planning(
-	baked: Baked,
-	height: HeightAt,
-	blocked: (x: number, z: number, r: number) => boolean
-): Generator<void, Plan> {
-	const streets = readStreets(baked);
-	const roads = busRoads(baked, streets);
-	const graph = yield* pause(buildGraph(streets, readProps(baked, 'signal')));
-	const { routes, runs, signs } = buildRoutes(streets, baked.lines ? readLines(baked.lines) : []);
-	const fits = unfit(routes, blocked, baked.lines ? readStands(baked.lines) : []);
-	const net = yield* pause(buildNet(graph, fits));
-	const quiet = yield* pause(quietNet(buildGraph(streets, [], inGiesing), fits));
-	const buses = yield* pause(busesOf(roads, net, blocked));
-	const paths = new Paths(
+export function* planning(baked: Baked, height: HeightAt, blocked: Blocked): Generator<void, Plan> {
+	const { net, quiet, routes, runs, signs, buses } = yield* lines(baked, blocked);
+	const paths = yield* Paths.of(
 		[
 			...net.lanes,
 			...net.links,
@@ -210,7 +231,8 @@ export function* planning(
 		height
 	);
 	sink(net, paths);
-	const signals = new Signals(net, lampsOf(baked));
+	yield;
+	const signals = yield* pause(new Signals(net, yield* lampsOf(baked)));
 	const [lanes, links] = [net.lanes.length, net.links.length];
 	const rails = lanes + links;
 	routes.forEach((r, i) => dive(paths, rails + i, r.dark));
@@ -218,16 +240,17 @@ export function* planning(
 		const dark = b.gaps.filter((g) => g.tunnel).map((g): [number, number] => [g.from, g.to]);
 		dive(paths, rails + routes.length + i, dark);
 	});
-	const near = yield* pause(nearOf(paths, rails));
-	const contacts = yield* pause(contactsOf(paths, rails, routes.length, undefined, near));
+	const near = yield* nearOf(paths, rails);
+	const contacts = yield* contactsOf(paths, rails, routes.length, near);
 	joinZones(contacts, rails);
 	const byRoute = routes.map((_, r) =>
 		contacts.filter((c) => c.route === r).sort((a, b) => a.t0 - b.t0)
 	);
-	const stop = stopsOf(net, paths);
+	const stop = yield* stopsOf(net, paths);
 	const busBase = rails + routes.length;
 	const wide = { first: busBase, reach: busReach(net) };
-	const met = swung(contactsOf(paths, rails, buses.length, wide, near), paths, busBase, lanes);
+	const beside = yield* contactsOf(paths, rails, buses.length, near, wide);
+	const met = swung(beside, paths, busBase, lanes);
 	const byBus = buses.map((_, r) => met.filter((c) => c.route === r).sort((a, b) => a.t0 - b.t0));
 	for (const c of [...contacts, ...met.filter((c) => !c.same)])
 		if (c.path < lanes && c.p0 > 6 && c.p1 > stop[c.path]! - 6.5 && c.p0 < stop[c.path]! + 0.5)
@@ -240,21 +263,24 @@ export function* planning(
 	});
 	const leaving: number[][] = net.lanes.map(() => []);
 	for (const l of net.links) leaving[l.a]!.push(l.id);
-	const conflicts = yield* pause(conflictsOf(net, paths));
+	const conflicts = yield* conflictsOf(net, paths);
+	const service = yield* pause(new Service(runs, paths, rails));
+	const tramRails = yield* Rails.of(paths, rails, routes.length);
+	const split = yield* splitsOf(net, paths);
 	return {
 		...{ net, quiet, paths, signals },
 		routes,
 		runs,
 		tramSigns: signs,
-		service: new Service(runs, paths, rails),
-		tramRails: new Rails(paths, rails, routes.length),
+		service,
+		tramRails,
 		lanes,
 		links,
 		rails,
 		draw: drawOf(net),
 		leaving: new Lists(leaving),
 		conflicts,
-		split: splitsOf(net, paths),
+		split,
 		stop,
 		contacts,
 		byRoute,

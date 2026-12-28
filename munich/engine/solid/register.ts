@@ -29,6 +29,7 @@ import { mouldsOf } from '../landmarks/bodies';
 import { MODELS } from '../landmarks/models';
 import { viaductSolids } from '../giesing/solids';
 import { hedgeMoulds } from '../plants/hedges';
+import { made } from '../render/queue';
 import { bridgeMoulds } from '../riverside/bridges/bodies';
 import { bareOf } from '../riverside/decks';
 import { HOUSES } from '../riverside/houses';
@@ -161,12 +162,21 @@ export const bodiesOfPart = (of: PartName, ground: Ground): Body[] =>
 /** Every fixed body of the city with its word and the part it belongs to; `all` also moulds what a
  * running city cuts out of its shapes when somebody comes near, which takes seconds. Parts that are
  * `left` out of a small city have none. */
-export function bodiesOf(ground: Ground, all = false, left?: ReadonlySet<PartName>): Named[] {
+export function* gathering(
+	ground: Ground,
+	all = false,
+	left?: ReadonlySet<PartName>
+): Generator<void, Named[]> {
 	const out: Named[] = [];
 	for (const [of, entry] of Object.entries(REGISTER) as [PartName, Entry][]) {
 		if (left?.has(of)) continue;
 		for (const solids of [entry.solids, all ? entry.late : undefined])
 			for (const body of solids?.(ground) ?? []) out.push(Object.assign(body, { of }));
+		yield;
 	}
 	return out;
 }
+
+/** The same in one go. */
+export const bodiesOf = (...asked: Parameters<typeof gathering>): Named[] =>
+	made(gathering(...asked));

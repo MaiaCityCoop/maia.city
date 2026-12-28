@@ -74,7 +74,7 @@ export class Site implements Part {
 		const passes: Pass[] = [];
 		const pass: Kit['pass'] = (it) => {
 			passes.push(it);
-			kit.pass(it);
+			return kit.pass(it);
 		};
 		const own: Kit = { ...kit, pass };
 		const since = stage.owned.now();

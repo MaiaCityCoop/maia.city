@@ -14,6 +14,7 @@ import { PER_THING } from '../../people/thing-glsl';
 import type { Things } from '../../people/things';
 import { hang, type LampAt, lampsAt, type Line, POST } from './lamps';
 import type { TableSet, Trunk } from './plan';
+import { off } from '../../render/off';
 
 function ball(r: number, sides: number): Mould {
 	const m = new Mould();
@@ -99,6 +100,8 @@ export class Lights {
 	private readonly halo: Mesh;
 	/** The light step costs a copy of the picture, so it joins on the first evening here. */
 	private light?: LampLight;
+	/** Takes the light step out of the picture again. */
+	private leave?: () => void;
 	private readonly things: Things;
 	private readonly lamps: LampAt[];
 
@@ -147,12 +150,13 @@ export class Lights {
 		this.halo.visible = frame.air.night > 0.02;
 		if (this.light || !this.halo.visible) return;
 		this.light = dimmed(new LampLight(this.things, this.there), this.lamps);
-		this.kit.pass(this.light);
+		this.leave = this.kit.pass(this.light);
 	}
 
 	dispose(): void {
+		this.leave?.();
 		for (const lot of this.lots) lot.dispose();
 		this.lines.geometry.dispose();
-		this.halo.geometry.dispose();
+		off(this.halo);
 	}
 }

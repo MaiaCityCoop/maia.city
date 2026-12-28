@@ -89,9 +89,12 @@ export class Pipeline {
 		for (const pass of this.passes) pass.size(w, h);
 	}
 
-	join(pass: Pass): void {
+	/** Puts a step into the picture. What it returns takes it out again: the part it belongs to calls
+	 * that when it goes, or the step would hold on to all of the part, and draw for it. */
+	join(pass: Pass): () => void {
 		pass.size(this.lit.width, this.lit.height);
 		this.passes.push(pass);
+		return () => this.leave(pass);
 	}
 
 	/** Takes a step out again: its part has left the city. */

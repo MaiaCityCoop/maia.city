@@ -9,6 +9,7 @@ import type { Things } from '../../../engine/people/things';
 import { toCity } from '../../../modules/play/place';
 import { LAMPS, STEPS_LIT } from './pieces';
 import { levels, PLACE, STAIRS } from './plan';
+import { off } from '../../../engine/render/off';
 
 /** Metres the city's light step hangs a lamp under its wire. */
 const WIRE = 0.7;
@@ -45,6 +46,7 @@ export function lights(kit: Pick<Kit, 'height' | 'pass'>, lit: () => boolean) {
 	const things = asThings(lamps);
 	const shine = halos(things);
 	let on = false;
+	let leave: (() => void) | undefined;
 	return {
 		shine,
 		/** The step costs a copy of the picture, so it joins on the first evening somebody is here. */
@@ -58,7 +60,11 @@ export function lights(kit: Pick<Kit, 'height' | 'pass'>, lit: () => boolean) {
 				how.setXYZ(i, power, how.getY(i), over);
 				at.setW(i, reach);
 			});
-			kit.pass(step);
+			leave = kit.pass(step);
+		},
+		dispose(): void {
+			leave?.();
+			off(shine);
 		}
 	};
 }

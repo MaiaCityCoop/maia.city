@@ -42,6 +42,7 @@ import type { Addresses } from './rooms/shelf';
 import { flat, type Rung, type Small, tooFar, unseen, WET } from './small';
 import type { PartName } from './solid/register';
 import type { TileFiles } from './stream/houses';
+import { keepWhole } from './whole';
 import { atStadium, clearOfStadium, stadiumLand } from './stadium/seam';
 import { bareAt } from './wiesn/field/plan';
 import type { Guest } from './water';
@@ -167,6 +168,7 @@ export function* openNorth(
 	if (!small) return;
 	// The land has asked the whole river and every trunk; a small city draws only what is near.
 	if (baked.water) cutWater(baked.water, small, WET[small.rung]);
+	keepWhole(baked);
 	baked.props.arrays = clearedBeds(cleared(baked.props.arrays, tooFar(small)), tooFar(small));
 }
 

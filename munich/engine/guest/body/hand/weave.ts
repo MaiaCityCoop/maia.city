@@ -2,6 +2,7 @@
 // around the palm they follow its length, and at its end they open into the four fingers and, on
 // the side, into the thumb. Every corner is laid onto the flesh, so the net decides only how the
 // skin can bend, never what shape it has.
+import { pause } from '../../../render/queue';
 import { outOf, toFinger, toRoots, toSkin } from './flesh';
 import { add, cross, dot, type Finger, fromFinger, HAND, sub, unit, type V3 } from './measure';
 
@@ -114,8 +115,8 @@ class Weaver {
 			}
 	}
 
-	/** Slides the free corners apart evenly while they stay on the skin. */
-	settle(turns: number): void {
+	/** Slides the free corners apart evenly while they stay on the skin, a turn at a step. */
+	*settle(turns: number): Generator<void, void> {
 		const field = (i: number) =>
 			this.points[i]!.finger < 0 ? toRoots : (p: V3) => toSkin(this.points[i]!.finger, p);
 		for (let t = 0; t < turns; t++) {
@@ -130,6 +131,7 @@ class Weaver {
 			next.forEach((p, i) => {
 				this.points[i]!.p = p;
 			});
+			yield;
 		}
 		this.points.forEach((point, i) => {
 			point.p = point.fixed ? point.p : lay(field(i), point.p, 5);
@@ -326,7 +328,7 @@ function cells(w: Weaver): [number, number, number, number][] {
  * Deep between two fingers their skins meet and a cell may fold over. Those few corners let go of
  * the flesh and stretch between their neighbours, as a web does.
  */
-function mend(w: Weaver): void {
+function* mend(w: Weaver): Generator<void, void> {
 	const all = cells(w);
 	const { points, near } = w;
 	const wayOf = (a: number, b: number, c: number) =>
@@ -354,15 +356,17 @@ function mend(w: Weaver): void {
 			);
 			points[i]!.n = unit(n);
 		}
+		yield;
 	}
 }
 
-export function weave(): Net {
+/** A finger at a step: all of it takes most of a second on a phone. */
+export function* weaving(): Generator<void, Net> {
 	const w = new Weaver();
-	const { rows, webs } = palm(w);
-	for (let k = 0; k < 4; k++) grow(w, k + 1, rootOf(k, rows, webs));
-	grow(w, 0, thumbRoot(rows));
-	w.settle(14);
-	mend(w);
+	const { rows, webs } = yield* pause(palm(w));
+	for (let k = 0; k < 4; k++) yield* pause(grow(w, k + 1, rootOf(k, rows, webs)));
+	yield* pause(grow(w, 0, thumbRoot(rows)));
+	yield* w.settle(14);
+	yield* mend(w);
 	return { points: w.points, strips: w.strips };
 }

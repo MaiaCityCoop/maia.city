@@ -188,6 +188,11 @@ export class Glass {
 		this.object.matrixAutoUpdate = false;
 	}
 
+	dispose(): void {
+		this.panes[0]?.geometry.dispose();
+		this.material.dispose();
+	}
+
 	/** Puts pane number `i` in its place, or takes it away. */
 	put(i: number, at: Matrix4 | null): void {
 		const mesh = this.panes[i]!;

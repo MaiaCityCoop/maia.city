@@ -36,25 +36,29 @@ const cellOf = (x: number, z: number) =>
 	((Math.floor(z / CELL) + LONG / 2) & (LONG - 1));
 
 export class BusStreets {
-	private readonly list: Street[];
-	private readonly rails: Street[];
+	private list: Street[] = [];
+	private rails: Street[] = [];
 	/** Marks along all streets: place, direction, number of the street; and which come next in a square. */
-	private readonly marks: Float32Array;
-	private readonly of: Uint16Array;
+	private marks = new Float32Array(0);
+	private of = new Uint16Array(0);
 	private readonly from = new Int32Array(WIDE * LONG + 1);
-	private readonly items: Int32Array;
+	private items = new Int32Array(0);
 	/** Marks along the tracks of the trams, each in the direction in which they are used. */
 	private readonly tracks = new Map<number, { p: Pt; dir: Pt }[]>();
-	private steps?: Map<string, Step[]>;
+	/** Which way leads on from each point where streets meet. */
+	private readonly steps = new Map<string, Step[]>();
 	private spots?: { key: string; x: number; z: number }[];
 
-	constructor(streets: Street[]) {
+	/** Marks all of them, step by step: it is the whole city. */
+	*laying(streets: Street[]): Generator<void, this> {
 		this.list = streets.filter((s) => (s.kind in RANK || ALSO.has(s.kind)) && s.line.some(near));
 		this.rails = streets.filter((s) => s.kind === 'rail-standard_gauge' && s.line.some(near));
 		for (const s of streets) if (s.kind === 'rail-tram' && s.line.some(near)) this.lay(s.line);
+		yield;
 		const marks: number[] = [];
 		const of: number[] = [];
-		this.list.forEach((street, n) => {
+		for (const [n, street] of this.list.entries()) {
+			if (n % 32 === 31) yield;
 			const line = even(street.line, 3);
 			line.forEach((p, i) => {
 				if (!near(p)) return;
@@ -63,10 +67,12 @@ export class BusStreets {
 				marks.push(p[0], p[1], (b[0] - a[0]) / d, (b[1] - a[1]) / d);
 				of.push(n);
 			});
-		});
+		}
+		yield;
 		this.marks = Float32Array.from(marks);
 		this.of = Uint16Array.from(of);
 		const cells = of.map((_, k) => cellOf(marks[k * 4]!, marks[k * 4 + 1]!));
+		yield;
 		for (const c of cells) this.from[c + 1]!++;
 		for (let c = 0; c < WIDE * LONG; c++) this.from[c + 1]! += this.from[c]!;
 		const at = this.from.slice();
@@ -74,6 +80,7 @@ export class BusStreets {
 		cells.forEach((c, k) => {
 			this.items[at[c]!++] = k;
 		});
+		return this;
 	}
 
 	private lay(track: Pt[]): void {
@@ -189,21 +196,24 @@ export class BusStreets {
 		return best;
 	}
 
-	private net(): Map<string, Step[]> {
-		if (this.steps) return this.steps;
+	/** Finds where streets meet, for whoever wants to be led over them afterwards. */
+	*joining(): Generator<void, void> {
+		const { steps } = this;
 		const uses = new Map<string, number>();
-		for (const { line } of this.list)
+		for (const [n, { line }] of this.list.entries()) {
+			if (n % 32 === 31) yield;
 			line.forEach((p, i) => {
 				const end = i === 0 || i === line.length - 1;
 				uses.set(keyOf(p), (uses.get(keyOf(p)) ?? 0) + (end ? 2 : 1));
 			});
-		const steps = new Map<string, Step[]>();
+		}
 		const add = (line: Pt[], dear: number) => {
 			const from = keyOf(line[0]!);
 			const step = { to: keyOf(line.at(-1)!), line, cost: lengthOf(line) * dear };
 			steps.set(from, [...(steps.get(from) ?? []), step]);
 		};
-		for (const s of this.list) {
+		for (const [n, s] of this.list.entries()) {
+			if (n % 32 === 31) yield;
 			let now: Pt[] = [s.line[0]!];
 			const dear = DEAR[s.kind] ?? 1;
 			for (let i = 1; i < s.line.length; i++) {
@@ -214,12 +224,11 @@ export class BusStreets {
 				now = [s.line[i]!];
 			}
 		}
-		return (this.steps = steps);
 	}
 
 	/** The points where streets meet close to a place, ahead of it or behind it, and how far. */
 	private nodes(p: Pt, dir: Pt, ahead: boolean): Map<string, number> {
-		this.spots ??= [...this.net().keys()].map((key) => {
+		this.spots ??= [...this.steps.keys()].map((key) => {
 			const [x, z] = key.split(',').map((v) => Number(v) / 100) as Pt;
 			return { key, x, z };
 		});
@@ -250,7 +259,7 @@ export class BusStreets {
 			const left = ends.get(now);
 			if (left !== undefined && before.has(now) && c + left < least)
 				[goal, least] = [now, c + left];
-			for (const step of this.net().get(now) ?? []) {
+			for (const step of this.steps.get(now) ?? []) {
 				if (c + step.cost >= (cost.get(step.to) ?? Infinity)) continue;
 				// Nobody turns a bus round on the spot.
 				if (before.get(now)?.from === step.to) continue;

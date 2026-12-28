@@ -41,13 +41,18 @@ test('only a city whose files bring the trees leaves them out of its list', () =
 	expect(names({ rung: 'pocket', tiles, lake: 'lake' })).toEqual([]);
 });
 
+/** The steps that parts put into the picture, and what notes them. */
+function steps(): [Pass[], Kit['pass']] {
+	const list: Pass[] = [];
+	return [list, (it) => (list.push(it), () => {})];
+}
+
 /** How many lamps the people of a city bring, and the steps they put into the picture. */
 function furnitureOf(more: Partial<Kit>) {
-	const passes: Pass[] = [];
+	const [passes, pass] = steps();
 	const kit = { baked, height, renderer, walls: new Walls(outlines), scene: new Scene() };
 	const small = { rung: 'pocket', x: 0, z: 40 } as const;
 	const left = new Set([YARDS]);
-	const pass = (it: Pass) => void passes.push(it);
 	const part = buildPeople({ ...kit, small, left, pass, ...more } as Kit) as {
 		object: Object3D;
 		dispose(): void;
@@ -69,8 +74,8 @@ test('people bring no lamp where the lamps stand already, and all of them where 
 
 test('what stands by itself says whose bodies the register leaves out', async () => {
 	const stream = new Stream(renderer);
-	const passes: Pass[] = [];
-	const kit = { height, renderer, pass: (it: Pass) => void passes.push(it) } as unknown as Kit;
+	const [passes, pass] = steps();
+	const kit = { height, renderer, pass } as unknown as Kit;
 	const grown = await openGrowing(kit, stream, { houses: {}, street }, { turn: atOnce, there: [] });
 	expect(grown.solid).toEqual(['people']);
 	expect(passes.length).toBe(1);
@@ -90,7 +95,7 @@ test('whoever asks for room far from the eye meets trunks and furniture there to
 	// All bicycles of the city are put down once, wherever the eye is: none may stand in a bench or a
 	// tree, and none be missing because others took its place.
 	const stream = new Stream(renderer);
-	const kit = { height, renderer, pass() {} } as unknown as Kit;
+	const kit = { height, renderer, pass: steps()[1] } as unknown as Kit;
 	const files = { houses: {}, street, green };
 	const grown = await openGrowing(kit, stream, files, { turn: atOnce, there: [] });
 	const ground = { height, list: outlines, baked };

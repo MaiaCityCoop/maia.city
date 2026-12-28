@@ -25,6 +25,7 @@ import { tab } from '../wiesn/visit/tab';
 import { Busy } from './busy';
 import type { Cast } from './cast';
 import { atRed } from './kinds/bus';
+import type { Kerb } from './kerb';
 import { Company } from './kinds/company';
 import { Game } from './kinds/game';
 import { Hire } from './kinds/water/hire';
@@ -45,6 +46,9 @@ export type Found = {
 	surfing?: Surfing;
 	sheet?: Cells;
 	playing?: Playing;
+	/** Made beforehand, if the picture had to go on meanwhile. */
+	kerb?: Kerb;
+	company?: Company;
 };
 
 export class Guests {
@@ -56,13 +60,14 @@ export class Guests {
 	readonly wave?: Wave;
 	readonly swim?: Swim;
 	readonly game?: Game;
+	private readonly road?: Road;
 	private readonly company?: Company;
 	private last = 0;
 
 	constructor(
 		mover: Mover,
 		private readonly streets: Streets,
-		{ road, boating, surfing, sheet, playing }: Found
+		{ road, boating, surfing, sheet, playing, kerb, company }: Found
 	) {
 		this.traveller = newTraveller(mover.view, mover);
 		const { space, walls, rides } = streets;
@@ -76,9 +81,10 @@ export class Guests {
 		this.town = town;
 		const offers = [...town.offers];
 		if (road) {
-			const lifts = new Lifts(road.world, road.parked, town, walls);
+			const lifts = new Lifts(road.world, road.parked, town, walls, kerb && { kerb });
 			this.lifts = lifts;
-			this.company = new Company();
+			this.road = road;
+			this.company = company ?? new Company();
 			this.object.add(this.company.garage.mesh);
 			road.world.cast = lifts;
 			town.hail = lifts;
@@ -152,8 +158,12 @@ export class Guests {
 		if (this.lifts) this.company!.update(this.lifts.all, time, this.traveller.m.cam, air.night);
 	}
 
+	/** Leaves the city as it was before: the traffic and the boats ask nobody of this any more. */
 	dispose(): void {
-		this.hire?.dispose();
+		const { road, lifts, hire, streets } = this;
+		if (road && road.world.cast === lifts) road.world.cast = null;
+		streets.street?.warn(null);
+		hire?.dispose();
 		this.company?.dispose();
 	}
 }

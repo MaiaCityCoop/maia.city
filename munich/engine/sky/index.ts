@@ -25,7 +25,7 @@ export const buildSky: Build = ({ scene, renderer, pass }) => {
 	const shown = () => weather.visible && light.heaven.visible;
 	weather.add(lightning.mesh);
 	light.heaven.add(dome.mesh, stars.points);
-	pass(new Haze(clouds, falling, light.heaven, weather));
+	const leave = pass(new Haze(clouds, falling, light.heaven, weather));
 	light.clouded = shown;
 	light.pictured = true;
 	light.prepare = (air) => {
@@ -57,6 +57,11 @@ export const buildSky: Build = ({ scene, renderer, pass }) => {
 			stars.points.material.uniforms.uCloudy!.value = !clouds.front;
 		},
 		dispose() {
+			leave();
+			// The light goes on without a sky, as it was before there was one.
+			light.heaven.remove(dome.mesh, stars.points);
+			[light.prepare, light.pictured, light.clouded] = [undefined, false, () => false];
+			scene.environment = null;
 			for (const it of [map, dome, stars, clouds, falling, lightning, environment]) it.dispose();
 		}
 	};

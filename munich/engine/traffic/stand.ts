@@ -13,10 +13,10 @@ import { chance, SIZE, STANDS } from './sim/kinds';
 import type { Place } from './parked';
 import type { Pose } from './sim/pose';
 
-type Stand = Pose & { model: Model; lean: number; seed: number };
+export type Stand = Pose & { model: Model; lean: number; seed: number };
 
 /** Length, width, lamp heights: enough for the soft shadow underneath. */
-const SPOTS: Partial<Record<Model, number[]>> = {
+export const SPOTS: Partial<Record<Model, number[]>> = {
 	'bike left': [1.8, 0.35, 0.88, 0.62, 0.01],
 	kick: [1.1, 0.25, 0.9, 0.3, 0.01],
 	scooter: [1.8, 0.5, 1, 0.6, 0.01]
@@ -63,6 +63,17 @@ export function standsBeside(places: readonly Place[], walls: Pick<Walls, 'roof'
 	return out;
 }
 
+/** Gives a body of the fleet the looks of what somebody has left there. */
+export function leave(fleet: Fleet, id: number, s: Stand): void {
+	const share = chance(s.seed, 31);
+	const from = s.model === 'kick' ? RENTED : s.model === 'scooter' ? SCOOTERS : FRAMES;
+	fleet.dress(id, light(pick(from, share)), 0, Math.floor(chance(s.seed, 32) * PLATE_COUNT));
+	fleet.place(id, s, s.lean);
+	fleet.drive(id, LAMP.parked, share * 6, s.steer);
+}
+/** Metres up to which they are drawn. */
+export const SHOWN = 160;
+
 export class Stands {
 	private readonly ids: number[];
 
@@ -72,11 +83,7 @@ export class Stands {
 	) {
 		this.ids = list.map((s) => {
 			const id = fleet.add(s.model);
-			const share = chance(s.seed, 31);
-			const from = s.model === 'kick' ? RENTED : s.model === 'scooter' ? SCOOTERS : FRAMES;
-			fleet.dress(id, light(pick(from, share)), 0, Math.floor(chance(s.seed, 32) * PLATE_COUNT));
-			fleet.place(id, s, s.lean);
-			fleet.drive(id, LAMP.parked, share * 6, s.steer);
+			leave(fleet, id, s);
 			return id;
 		});
 	}
@@ -84,7 +91,7 @@ export class Stands {
 	update(shine: Shine): void {
 		for (let i = 0; i < this.ids.length; i++) {
 			const s = this.list[i]!;
-			if (!this.fleet.close(s, 160)) this.fleet.hide(this.ids[i]!);
+			if (!this.fleet.close(s, SHOWN)) this.fleet.hide(this.ids[i]!);
 			else if (this.fleet.show(this.ids[i]!, s.x, s.y, s.z))
 				shine.put(s, SPOTS[s.model]!, LAMP.parked);
 		}

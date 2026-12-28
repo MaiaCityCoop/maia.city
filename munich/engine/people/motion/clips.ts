@@ -1,5 +1,6 @@
 // Every movement as a short table of poses. Walks are measured in metres of stride, everything
 // else in seconds, and all of them end where they begin.
+import { made } from '../../render/queue';
 import { B, BONES, type Pose, solve } from './bones';
 import { STRIDES, walkPose } from './gait';
 import { IDLE } from './idle';
@@ -63,8 +64,10 @@ export const hold = (name: string) => HOLDS.findIndex((c) => c.name === name);
 /** Texels a pose takes: the upper three rows of every bone's matrix. */
 export const WIDTH = BONES.length * 3;
 
+export const bakePoses = (): Float32Array => made(posing());
+
 /** All poses as rows of bone matrices. Arms on their own are kept relative to the chest. */
-export function bakePoses(): Float32Array {
+export function* posing(): Generator<void, Float32Array> {
 	const out = new Float32Array(WIDTH * ROWS * 4);
 	const put = (at: number, pose: Pose, free: boolean) => {
 		const bones = solve(pose);
@@ -75,11 +78,13 @@ export function bakePoses(): Float32Array {
 				for (let c = 0; c < 4; c++) out[(at * WIDTH + i * 3 + r) * 4 + c] = e[c * 4 + r]!;
 		});
 	};
-	SOURCES.forEach((s, i) => {
+	for (const [i, s] of SOURCES.entries()) {
 		for (let k = 0; k < s.poses; k++) put(CLIPS[i]!.row + k, s.at(k / s.poses), false);
-	});
-	ARMS.forEach((s, i) => {
+		yield;
+	}
+	for (const [i, s] of ARMS.entries()) {
 		for (let k = 0; k < s.poses; k++) put(HOLDS[i]!.row + k, s.at(k / s.poses), true);
-	});
+		yield;
+	}
 	return out;
 }

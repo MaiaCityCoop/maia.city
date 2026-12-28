@@ -119,7 +119,7 @@ describe('everything along the streets, for a phone', () => {
 async function opened(): Promise<{ stream: Stream; own: Furniture }> {
 	const stream = new Stream(renderer);
 	const how = { turn: atOnce, there: TAKERS };
-	const own = await openStreet({ pass: () => {} }, stream, `file://${STREET}things.bin`, how);
+	const own = await openStreet({ pass: () => () => {} }, stream, `file://${STREET}things.bin`, how);
 	scene.add(own.object);
 	return { stream, own };
 }
