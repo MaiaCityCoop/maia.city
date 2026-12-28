@@ -4,10 +4,9 @@
 import { Group, Matrix4, type Texture, Vector3 } from 'three';
 import type { Season } from '../../film/types';
 import type { Frame, Part } from '../part';
-import type { Build, Kit } from '../parts';
-import { FairPeople } from './crowd';
+import type { Kit } from '../parts';
+import { FairPeople, festively } from './crowd';
 import { gathered } from './crowd/places';
-import { sewn } from './crowd/clothes';
 import { crowdAt, isOpen, lampsAt, runsAt } from './fest';
 import { Field } from './field/ground';
 import { groundMap } from './field/plan';
@@ -22,6 +21,7 @@ import { fairSkin, party } from './look/skin';
 import { Yard } from './look/yard';
 import type { Solids } from '../move/solids';
 import type { Indoors } from '../move/space';
+import { place } from './pieces';
 import { FairRides, roomsOf } from './ride';
 import type { CloseRiders } from './ride/look/close';
 import { Rides } from './rides';
@@ -46,7 +46,7 @@ class Wiesn implements Part {
 	private readonly height: FieldHeight;
 	private readonly eye = new Vector3();
 	private season?: Season;
-	private work?: Generator<void>;
+	private work?: Generator<unknown>;
 	private field?: Field;
 	private hill?: Yard;
 	private fair?: Yard;
@@ -87,7 +87,7 @@ class Wiesn implements Part {
 		this.object.add(this.mug.object);
 	}
 
-	private *raise(): Generator<void> {
+	private *raise(): Generator<unknown> {
 		this.names = signs();
 		party.uSigns.value = this.names;
 		yield;
@@ -117,10 +117,10 @@ class Wiesn implements Part {
 		this.fair = fair;
 		this.looks = rides;
 		yield;
-		yield* sewn();
-		const folk = yield* gathered(this.kit.height);
+		const { height, renderer } = this.kit;
+		const folk = yield* gathered(height);
 		yield;
-		this.people = new FairPeople(this.kit.renderer, this.kit.height, folk);
+		this.people = new FairPeople(renderer, yield* festively(height, folk));
 		this.object.add(this.people.object);
 		yield;
 		this.riders = yield* rides.dress(this.people.chest, this.turned.matrix);
@@ -216,4 +216,6 @@ class Wiesn implements Part {
 	}
 }
 
-export const buildWiesn: Build = (kit) => new Wiesn(kit);
+/** A city that streams gets only what stands all year; the rest comes after it (pieces.ts). */
+export const buildWiesn = (kit: Kit): Part | Generator<unknown, Part> =>
+	kit.comes?.has('Theresienwiese') ? place(kit) : new Wiesn(kit);

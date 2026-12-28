@@ -1,6 +1,7 @@
 // A carriage from its numbers: skin, doors that slide, panes, seats, poles and lamps. Its frame is
 // that of move/ride.ts: x to the left, y up from the rails, z ahead of its middle.
 import type { BufferGeometry } from 'three';
+import { made } from '../../render/queue';
 import { Form, type P3, type Stuff } from '../form';
 import { room } from './cabin';
 import type { Make } from './makes';
@@ -314,14 +315,20 @@ function signs(m: Make, body: Form): void {
 
 export type Carriage = { body: BufferGeometry; panes: BufferGeometry };
 
-export function buildCarriage(m: Make): Carriage {
-	const [half, glass] = [new Form(), new Form()];
-	side(m, half, glass);
-	doors(m, half, glass);
-	const body = half.mirror();
+/** In pieces, for whoever comes by while a picture is running (engine/stream). */
+export function* carriageInPieces(m: Make): Generator<void, Carriage> {
+	const [body, glass] = [new Form(), new Form()];
+	side(m, body, glass);
+	yield;
+	doors(m, body, glass);
+	yield* body.mirroring();
 	hull(m, body);
+	yield;
 	room(m, body);
+	yield;
 	signs(m, body);
 	if (m.cab) face(m, body);
-	return { body: body.build(), panes: glass.mirror().build() };
+	yield* glass.mirroring();
+	return { body: yield* body.building(), panes: yield* glass.building() };
 }
+export const buildCarriage = (m: Make): Carriage => made(carriageInPieces(m));

@@ -2,6 +2,7 @@
 // knows it for is not: a coat of aluminium tubes that run the whole length of the house, up its
 // long sides and over the roof, and end in a slanting nose towards the bridge.
 import type { HeightAt } from '../../../city/height';
+import { made } from '../../render/queue';
 import type { Form, Stuff, V3 } from '../kit/form';
 import { at } from '../plan';
 import { coaches } from './coaches';
@@ -87,16 +88,18 @@ function outward(f: Form, a: V3, b: V3, c: V3, d: V3): void {
 	else f.quad(d, c, b, a);
 }
 
+type Making = Generator<void, void>;
 type Lay = (p: Spot, t: number, deep?: number) => V3;
 /** Metres the panes stand behind the tubes. */
 const DEEP = 0.5;
 
 /** The dark skin behind the tubes: glazed walls with their floors, a grey roof, a glazed nose. */
-function inside(f: Form, lay: Lay, fine: boolean): void {
+function* inside(f: Form, lay: Lay, fine: boolean): Making {
 	const line = profile(fine ? 0.85 : 2.6);
 	const bay = fine ? 3 : 24;
 	const from = (p: Spot) => nose(p) + 0.45;
 	for (let i = 1; i < line.length; i++) {
+		if (i % 30 === 0) yield;
 		const [p, q] = [line[i - 1]!, line[i]!];
 		const roof = Math.min(p.high, q.high) > COAT.roof + 0.6;
 		const slab = Math.abs(((p.high - COAT.south) % 3.6) - 1.8) > 1.5;
@@ -163,7 +166,8 @@ function halls(f: Form, lay: Lay, fine: boolean): void {
 		}
 }
 
-export function shell(f: Form, land: HeightAt, fine: boolean): void {
+/** Sets the mould on the land there, and tells where a spot of the coat lies. */
+function set(f: Form, land: HeightAt) {
 	f.place = ([s, y, t]: V3): V3 => {
 		const [x, z] = at(s, t);
 		return [x, y, z];
@@ -173,8 +177,37 @@ export function shell(f: Form, land: HeightAt, fine: boolean): void {
 		const [a, b] = sides(Math.max(t, 30));
 		return [a + (b - a) * p.share, ground + p.high, t];
 	};
+	return { ground, spot };
+}
+type Set = ReturnType<typeof set>;
+
+/** Coaches stand in the open halls, but not where the small house stands before them. */
+function parked(f: Form, { ground, spot }: Set): void {
+	const wall = (t: number) => spot({ share: 0.02, high: 0 }, t)[0];
+	coaches(f, ground, wall, { from: 78, to: 196, bay: 6 });
+}
+
+/** What stops whoever flies there: the coat as one skin instead of a hundred and fifty tubes. */
+export function* coatBodies(f: Form, land: HeightAt): Making {
+	yield* inside(f, set(f, land).spot, true);
+	f.place = null;
+}
+/** And whoever walks: the open halls with their pillars and the coaches between them. */
+export function hallBodies(f: Form, land: HeightAt): void {
+	const here = set(f, land);
+	halls(f, here.spot, true);
+	parked(f, here);
+	f.place = null;
+}
+
+export const shell = (f: Form, land: HeightAt, fine: boolean): void => made(raised(f, land, fine));
+
+/** All of it, a few tubes at a time. */
+export function* raised(f: Form, land: HeightAt, fine: boolean): Making {
+	const here = set(f, land);
+	const { spot } = here;
 	const middle = COAT.roof / 2 + 2;
-	inside(
+	yield* inside(
 		f,
 		(p, t, deep = 0) => {
 			const [s, y, u] = spot(p, t);
@@ -184,15 +217,22 @@ export function shell(f: Form, land: HeightAt, fine: boolean): void {
 		fine
 	);
 	halls(f, spot, fine);
-	// Not where the small house stands before the hall.
-	const wall = (t: number) => spot({ share: 0.02, high: 0 }, t)[0];
-	if (fine) coaches(f, ground, wall, { from: 78, to: 196, bay: 6 });
+	if (fine) parked(f, here);
+	yield;
+	yield* coat(f, spot, fine);
+	f.place = null;
+}
+
+/** The tubes with the ribs that carry them. */
+function* coat(f: Form, spot: Set['spot'], fine: boolean): Making {
 	// From afar fewer and thicker tubes give the same grey between light and dark.
 	const step = fine ? 0.31 : 1.9;
-	for (const p of profile(step)) {
+	for (const [i, p] of profile(step).entries()) {
+		if (i % 20 === 19) yield;
 		const stops = [nose(p), ...STOPS, END].map((t) => spot(p, t));
 		f.of(TUBE).rod(stops, fine ? 0.085 : 0.5, fine ? 5 : 4);
 	}
+	yield;
 	const line = profile(fine ? 1.7 : 5);
 	f.of(RIB);
 	for (let t = 36; t < END; t += fine ? 9 : 27)
@@ -206,7 +246,6 @@ export function shell(f: Form, land: HeightAt, fine: boolean): void {
 			const [p, q] = [line[i - 1]!, line[i]!];
 			f.bar(spot(p, end(p)), spot(q, end(q)), [0, 0, 1], 0.3, 0.3);
 		}
-	f.place = null;
 }
 
 /** The ribs stand a hand's breadth behind the tubes they carry. */

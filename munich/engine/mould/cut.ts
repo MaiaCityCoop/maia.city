@@ -5,6 +5,7 @@
 import type { Ring } from '../../city/outlines';
 import type { HeightAt } from '../../city/height';
 import type { Body } from '../body';
+import { made } from '../render/queue';
 
 /** Corners, and which three make a triangle. Without `index` they come three by three. */
 export type Shape = { position: ArrayLike<number>; index?: ArrayLike<number> | null };
@@ -17,6 +18,8 @@ export const LAYERS = [0.42, 1.85, 4, 8, 14, 22] as const;
 const [TILE, FINE, PACE] = [1, 4, 0.2];
 /** Metres to which places are rounded, so that corners many triangles share count once. */
 const GRAIN = 0.02;
+/** Points, and squares, after which a picture may be drawn. */
+const [POINTS, SQUARES] = [6000, 400];
 /** Thinner and shorter than this it is a wire or a twig. */
 const LEAST = 0.03;
 
@@ -56,6 +59,8 @@ class Cutter {
 	private readonly piles = new Map<number, Pile>();
 	private readonly seen = new Set<number>();
 	private poly: number[] = [];
+	/** Points looked at: what the work is measured in. */
+	looked = 0;
 	constructor(private readonly skip?: (x: number, z: number) => boolean) {}
 
 	/** Cuts a polygon (x, y, z ...) to what lies on one side of a height. */
@@ -79,6 +84,7 @@ class Cutter {
 			const j = (i + 3) % p.length;
 			const [dx, dy, dz] = [p[j]! - p[i]!, p[j + 1]! - p[i + 1]!, p[j + 2]! - p[i + 2]!];
 			const n = Math.max(Math.ceil(Math.hypot(dx, dz) / PACE), 1);
+			this.looked += n;
 			for (let k = 0; k < n; k++)
 				this.point(layer, p[i]! + (dx * k) / n, p[i + 1]! + (dy * k) / n, p[i + 2]! + (dz * k) / n);
 		}
@@ -107,9 +113,11 @@ class Cutter {
 	}
 
 	/** What hangs together in each square, as one body each. */
-	bodies(what: string): Body[] {
+	*bodies(what: string): Generator<void, Body[]> {
 		const out: Body[] = [];
-		for (const pile of this.piles.values())
+		let n = 0;
+		for (const pile of this.piles.values()) {
+			if (++n % SQUARES === 0) yield;
 			for (const group of joined(pile.cells)) {
 				const own = pile.cells.flatMap((c, k) => (group & (1 << c) ? [k] : []));
 				const ring = hull(
@@ -127,6 +135,7 @@ class Cutter {
 				}
 				out.push({ what, rings: [ring], low: pile.low, high: pile.high });
 			}
+		}
 		return out;
 	}
 }
@@ -166,16 +175,26 @@ export type Limits = {
 };
 
 /** The bodies of a shape that lies in the city's own metres. */
-export function cut(
+export const cut = (shape: Shape, what: string, land: HeightAt, limits?: Limits): Body[] =>
+	made(cutting(shape, what, land, limits));
+
+/** The same in pieces, for whoever does it beside a running picture. */
+export function* cutting(
 	{ position: p, index }: Shape,
 	what: string,
 	land: HeightAt,
 	{ skip, under }: Limits = {}
-): Body[] {
+): Generator<void, Body[]> {
 	const [ground, cutter] = [groundOf(land), new Cutter(skip)];
 	const count = index ? index.length : p.length / 3;
 	const [from, to] = [LAYERS[0], LAYERS.at(-1)!];
+	let rest = POINTS;
 	for (let i = 0; i < count; i += 3) {
+		// A corner nobody asks about costs as much as a few points.
+		if (cutter.looked + i > rest) {
+			rest = cutter.looked + i + POINTS;
+			yield;
+		}
 		const [a, b, c] = index
 			? [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3]
 			: [i * 3, i * 3 + 3, i * 3 + 6];
@@ -193,5 +212,5 @@ export function cut(
 			if (least < LAYERS[k]! && most > LAYERS[k - 1]!)
 				cutter.add(poly, k, y + LAYERS[k - 1]!, y + LAYERS[k]!);
 	}
-	return cutter.bodies(what);
+	return yield* cutter.bodies(what);
 }

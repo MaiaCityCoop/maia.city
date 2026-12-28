@@ -41,7 +41,7 @@ const SOLE = [0.05, -0.12] as const;
 /** The guest as the stadium has it, without a graphics card: from an eye at an hour. */
 const guest = (() => {
 	const shades = { begin() {}, stand() {}, end() {} } as unknown as Shades;
-	const making = buildMatch({ shades } as Host);
+	const making = buildMatch({ shades, kit: {} } as Host);
 	let step = making.next();
 	while (!step.done) step = making.next();
 	return step.value as Guest;

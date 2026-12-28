@@ -15,6 +15,7 @@ import { buildFacades } from './facades';
 import { buildGiesing, CANDID } from './giesing';
 import { layStreets } from './guest/streets';
 import { buildHacker, HACKER } from './hacker';
+import { HACKER_PIECES } from './hacker/pieces';
 import { buildLandmarks } from './landmarks';
 import { buildStops } from './lines/stops';
 import { southWalk } from './isar';
@@ -23,10 +24,11 @@ import { northFolk, northGround } from './isar/north';
 import { HOME } from './isar/north/plan';
 import { northStanding, STANDING } from './isar/north/stand';
 import type { Member } from './move/offers';
-import type { Part, Turn } from './part';
+import type { Frame, Part, Turn } from './part';
 import { layPeople } from './people';
 import { peopleMade } from './people/measured';
 import { buildPlaces } from './places';
+import type { Sculptor } from './sculptor';
 import { MIDDLE } from './places/site';
 import { buildPlants } from './plants';
 import { buildEast, OSTBAHNHOF } from './rail/east';
@@ -39,7 +41,11 @@ import { buildSky } from './sky';
 import type { Small } from './small';
 import type { PartName } from './solid/register';
 import { buildStadium, STADIUM } from './stadium';
+import { STADIUM_PIECES } from './stadium/pieces';
+import type { Asked } from './stream/helper';
+import type { Piece } from './stream/pieces';
 import { buildWiesn } from './wiesn';
+import { ALONG as MEADOW, FAIR_PIECES } from './wiesn/pieces';
 import { buildYards } from './yards';
 
 type File = { meta: unknown; arrays: Arrays };
@@ -71,6 +77,10 @@ export type Kit = {
 	small?: Small;
 	/** Those of the missing that come by themselves when somebody is near (engine/stream/sites.ts). */
 	comes?: ReadonlySet<PartName>;
+	/** The frame in which one of those is asked for: its people come dressed for that day. */
+	now?(): Frame | undefined;
+	/** Does for one of those in the worker what takes seconds (engine/stream/asked.ts). */
+	asks?: Asked<Sculptor>;
 };
 export type Build = (kit: Kit) => Part;
 
@@ -88,6 +98,8 @@ export type Listed = {
 	build: Slow;
 	at?: Place;
 	along?: readonly Place[];
+	/** What a heavy one falls into where it comes and goes (engine/stream/pieces.ts). */
+	pieces?: readonly Piece[];
 };
 /** Both banks of the walk north, from row to row. */
 const NORTH = HOME.flatMap(([z, west, east]): Place[] => [
@@ -112,10 +124,19 @@ export const PARTS: Listed[] = [
 		build: buildPlaces,
 		along: [MIDDLE, HILL.at]
 	},
-	{ name: 'Hackerbrücke', layer: 'facades', build: buildHacker, at: HACKER },
+	{
+		...{ name: 'Hackerbrücke', layer: 'facades', build: buildHacker },
+		...{ at: HACKER, pieces: HACKER_PIECES }
+	},
 	{ name: 'viaduct at Candidplatz', layer: 'facades', build: buildGiesing, at: CANDID },
-	{ name: 'Theresienwiese', layer: 'facades', build: buildWiesn, at: [-1917, 645] },
-	{ name: 'Stadium on Grünwalder Straße', layer: 'facades', build: buildStadium, at: STADIUM },
+	{
+		...{ name: 'Theresienwiese', layer: 'facades', build: buildWiesn, at: [-1917, 645] },
+		...{ along: MEADOW, pieces: FAIR_PIECES }
+	},
+	{
+		...{ name: 'Stadium on Grünwalder Straße', layer: 'facades', build: buildStadium },
+		...{ at: STADIUM, pieces: STADIUM_PIECES }
+	},
 	{ name: 'park furniture by the Isar', layer: 'facades', build: buildTables, at: TABLES.at },
 	{ name: 'sports ground on a roof', layer: 'facades', build: buildRoof, at: [-90, 470] },
 	{ name: 'Eisbach wave', layer: 'map', build: eisbachPart, at: WAVE.at },

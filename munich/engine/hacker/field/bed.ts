@@ -9,10 +9,15 @@ const CELL = 4;
 /** Metres beside a track up to which nothing but ballast lies. */
 const REACH = 5.2;
 
-/** The open ground between the tracks, as one sheet of small squares that follows the land. */
-export function field(tracks: readonly Track[], land: HeightAt): BufferGeometry {
-	const cells = new Map<string, [number, number]>();
-	for (const { line } of tracks)
+/** A square of the field as one number, and back. */
+const [WIDE, HALF] = [8192, 4096];
+const keyOf = (u: number, v: number): number => (u + HALF) * WIDE + v + HALF;
+
+/** The squares near a track, a few tracks at a time. */
+function* near(tracks: readonly Track[]): Generator<void, Set<number>> {
+	const cells = new Set<number>();
+	for (const [n, { line }] of tracks.entries()) {
+		if (n % 6 === 5) yield;
 		for (let i = 1; i < line.length; i++) {
 			const [[ax, az], [bx, bz]] = [line[i - 1]!, line[i]!];
 			const n = Math.max(Math.ceil(Math.hypot(bx - ax, bz - az) / CELL), 1);
@@ -20,29 +25,40 @@ export function field(tracks: readonly Track[], land: HeightAt): BufferGeometry 
 				const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
 				for (let u = Math.floor((x - REACH) / CELL); u <= Math.floor((x + REACH) / CELL); u++)
 					for (let v = Math.floor((z - REACH) / CELL); v <= Math.floor((z + REACH) / CELL); v++)
-						cells.set(`${u},${v}`, [u, v]);
+						cells.add(keyOf(u, v));
 			}
 		}
-	const known = new Map<string, number>();
+	}
+	return cells;
+}
+
+/** The open ground between the tracks, as one sheet of small squares that follows the land. */
+export function* field(tracks: readonly Track[], land: HeightAt): Generator<void, BufferGeometry> {
+	const cells = yield* near(tracks);
+	const known = new Map<number, number>();
 	const at: number[] = [];
 	const index: number[] = [];
 	const corner = (u: number, v: number): number => {
-		const key = `${u},${v}`;
+		const key = keyOf(u, v);
 		let i = known.get(key);
 		if (i === undefined) {
 			const [x, z] = [u * CELL, v * CELL];
 			// At the rim the sheet dips under the lawn beside it.
-			const inside = [0, -1].every((du) => [0, -1].every((dv) => cells.has(`${u + du},${v + dv}`)));
+			const inside = [0, -1].every((du) => [0, -1].every((dv) => cells.has(keyOf(u + du, v + dv))));
 			i = at.length / 3;
 			at.push(x, land(x, z) + (inside ? BALLAST : -0.06), z);
 			known.set(key, i);
 		}
 		return i;
 	};
-	for (const [u, v] of cells.values()) {
+	let n = 0;
+	for (const cell of cells) {
+		if (++n % 1500 === 0) yield;
+		const [u, v] = [Math.floor(cell / WIDE) - HALF, (cell % WIDE) - HALF];
 		const [a, b, c, d] = [corner(u, v + 1), corner(u + 1, v + 1), corner(u + 1, v), corner(u, v)];
 		index.push(a, b, c, a, c, d);
 	}
+	yield;
 	return shaped(at, index);
 }
 

@@ -20,7 +20,7 @@ declare global {
 }
 
 /** What the city builds at the place of a game, if it has a part of its own there. */
-const SPOTS: Record<string, (kit: Kit) => Part> = {
+const SPOTS: Record<string, (kit: Kit) => Part | Promise<Part>> = {
 	'table-tennis': buildTables,
 	'rooftop-football': buildRoof
 };
@@ -31,7 +31,7 @@ const { manifest, files, plays } = globalThis.given;
 const spot = SPOTS[manifest.name]?.({
 	height: () => 0,
 	pass: (step: Parameters<Kit['pass']>[0]) => globalThis.solo.pass(step)
-} as unknown as Kit);
+} as unknown as Kit) as Part | undefined; // Only a city that streams has to wait for it.
 const stage = new GameSolo(canvas, manifest, { ...files, room: async () => ({ Room }) }, spot);
 globalThis.solo = stage;
 

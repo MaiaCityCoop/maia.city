@@ -31,6 +31,9 @@ export class Steps {
 	}
 }
 
+/** Those that came over from the worker, where only their numbers travel. */
+export const asSteps = (plain: Steps): Steps => Object.setPrototypeOf(plain, Steps.prototype);
+
 /** Metres a second at which people begin to run, and at which they surely do. */
 const [WALKS, RUNS] = [1.8, 2.35];
 /** Whether somebody runs, blurred over a bit more than a second. */

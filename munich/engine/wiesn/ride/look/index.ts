@@ -83,6 +83,11 @@ export class RideLooks {
 		return (this.close = new CloseRiders(this.all, chest, place, poses));
 	}
 
+	/** Those who sat near the walker have gone; the plain figures sit there again. */
+	alone(): void {
+		this.close = undefined;
+	}
+
 	/** `running` is false while the fair sleeps: then everything hangs still. */
 	update({ time, camera, quality }: Frame, eye: Vector3, running: boolean): void {
 		const now = running ? time : 0;

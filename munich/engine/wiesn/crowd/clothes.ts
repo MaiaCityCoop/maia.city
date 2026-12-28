@@ -184,6 +184,8 @@ export function* sewn(): Generator<void> {
 		sew(name);
 		yield;
 	}
+	for (const name of Object.keys(FAR)) seenFar(name);
+	yield;
 }
 
 export class FairWardrobe extends Wardrobe {

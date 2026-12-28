@@ -15,7 +15,7 @@ import { made, pause } from '../render/queue';
 import type { Small } from '../small';
 import { Ring } from '../ring';
 import { Cards, LAMP, type Paint, vehicleDepth, vehiclePaint } from './look/material';
-import { buildModels, DEGREES, type Model, MODELS, type Models, modelling } from './models/library';
+import { buildModels, DEGREES, type Model, type Models, modelling } from './models/library';
 import { STANDS } from './sim/kinds';
 import type { Pose } from './sim/pose';
 
@@ -71,9 +71,15 @@ export class Fleet {
 		if (!ready) made(this.fill(models));
 	}
 
-	/** The same step by step, while the picture goes on: its bodies are made here, one by one. */
-	static *of(vehicles: number, small?: Small, stands?: number): Generator<void, Fleet> {
-		const models = yield* modelling(roads.finest);
+	/** The same step by step, while the picture goes on: its bodies are made here, one by one, and of a
+	 * street where only a few kinds drive nobody asks for another one. */
+	static *of(
+		vehicles: number,
+		small?: Small,
+		stands?: number,
+		only?: Model[]
+	): Generator<void, Fleet> {
+		const models = yield* modelling(roads.finest, only);
 		const fleet = yield* pause(new Fleet(vehicles, small, stands, models));
 		yield* fleet.fill(models);
 		return fleet;
@@ -87,8 +93,8 @@ export class Fleet {
 			g.dispose();
 			return id;
 		};
-		for (const m of MODELS) {
-			this.shapes.set(m, models.get(m)!.map(idOf));
+		for (const [m, shapes] of models) {
+			this.shapes.set(m, shapes.map(idOf));
 			yield;
 		}
 		// How far each shape reaches is asked while it is drawn, when its corners are gone.

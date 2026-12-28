@@ -44,10 +44,12 @@ function lamp(f: Form, y: number, r: number, size: number): void {
 	f.quad(p(3), p(2), p(1), p(0)).quad(p(7), p(4), p(3), p(0)).quad(p(6), p(5), p(4), p(7));
 }
 
-export function signals(f: Form, tracks: readonly Track[], net: Net, land: HeightAt): void {
+type Making = Generator<void, void>;
+export function* signals(f: Form, tracks: readonly Track[], net: Net, land: HeightAt): Making {
 	const here = spot();
-	tracks.forEach((track, n) => {
-		if (track.long < 160) return;
+	for (const [n, track] of tracks.entries()) {
+		if (n % 8 === 7) yield;
+		if (track.long < 160) continue;
 		for (let d = 70 + ((n * 83) % 150), k = 0; d < track.long - 30; d += 380, k++) {
 			const back = (n + k) % 2 === 0;
 			along(track, d, here);
@@ -60,6 +62,6 @@ export function signals(f: Form, tracks: readonly Track[], net: Net, land: Heigh
 			board(f, w, (n * 7 + k) % 5 === 0 ? 0x18ff62 : 0xff1a08, track.wood);
 			f.of(BOX).box([1.1, -0.2, -0.2], [1.75, 0.72, 0.22]);
 		}
-	});
+	}
 	f.place = null;
 }

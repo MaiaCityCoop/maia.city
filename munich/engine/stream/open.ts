@@ -1,16 +1,18 @@
 // Opens all that streams in a small city: its houses first, for they are what one sees, and the
 // places that come and go. Whoever moves another part over adds it here (STREAMING.md).
 import type { Box } from '../../city/geo';
+import { railBed } from '../giesing/rails';
 import type { Shade } from '../meadow/city';
 import { brought } from '../move/comings';
 import type { Files } from '../opening';
 import type { Air, Turn } from '../part';
 import type { Kit, Listed } from '../parts';
+import { Afar } from '../afar';
 import type { Arrival } from '../render/arrival';
 import type { Pipeline } from '../render/pipeline';
 import { bodiesOfPart, type PartName } from '../solid/register';
 import type { Standing } from '../standing';
-import { rising, SITES, streams } from './budget';
+import { rising, type SiteName, SITES, streams } from './budget';
 import { type Ground, openGround } from './ground';
 import { type Growing, openGrowing } from './growing';
 import { type Houses, openHouses } from './houses';
@@ -73,6 +75,14 @@ export async function openStream(
 	// Whoever walks asks the tiles for walls (Houses.indoors), and what grows and stands along the
 	// streets for its bodies, so the register leaves them out.
 	own!.left = new Set<PartName>([...left, 'houses', ...grown.solid]);
+	// What stands for good for the places that come: their small shapes, their rides and their games.
+	const afar = new Afar(kit);
+	void arrival.show([standing.join(afar), standing.join(afar.stadium)]);
+	const gives = (name: SiteName, there: boolean) => {
+		houses.replace(name, there);
+		grown.replace(name, there);
+	};
+	for (const name of afar.instead) gives(name, true);
 	const { list } = kit.walls;
 	const stage: Stage = {
 		owned: new Owned(),
@@ -82,13 +92,18 @@ export async function openStream(
 		go: (part) => standing.go(part),
 		leave: (pass) => pipeline.leave(pass),
 		replace(name, there) {
-			houses.replace(name, there);
-			grown.replace(name, there);
+			// A piece of a place has nothing of the map in its stead.
+			if (name in SITES && !afar.instead.includes(name as never)) gives(name as SiteName, there);
+			afar.replace(name, there);
 		},
 		bodies: (name) => brought(bodiesOfPart(name, { height: kit.height, list, baked: kit.baked }))
 	};
+	// The page lets go of the map's ground (forget in opening.ts); the rails in Giesing need theirs later.
+	const kept = { ...baked, ground: railBed(baked) };
+	const asks = files.tiles!.worker ? stream.helper.ask.places : undefined;
+	const later = { ...kit, baked: kept, asks };
 	for (const it of parts)
-		if (comes?.has(it.name) && it.name in SITES) stream.add(new Site(it, kit, stage));
+		if (comes?.has(it.name) && it.name in SITES) stream.add(new Site(it, later, stage));
 	await begun;
 	return { stream, houses, grown, ground, rivers };
 }

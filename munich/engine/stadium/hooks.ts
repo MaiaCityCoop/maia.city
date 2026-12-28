@@ -11,7 +11,7 @@ export type Score = { home: number; guest: number; minute: number | null; text?:
 
 /** What a guest gets when it is made. */
 export type Host = {
-	kit: Pick<Kit, 'renderer' | 'height'>;
+	kit: Pick<Kit, 'renderer' | 'height' | 'now' | 'asks'>;
 	/**
 	 * Soft shadows of the four masts under everybody on the grass, all in one drawing: each frame
 	 * begin(), then stand(x, z, tall, wide, y) for every player and the ball, then end().

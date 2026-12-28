@@ -5,6 +5,7 @@ import type { Pt } from '../../../city/geo';
 import type { Arrays } from '../../../city/pack';
 import { place, TABLE } from '../../lake/seehaus/plan';
 import { chance } from '../../people/random';
+import { made } from '../../render/queue';
 import { HUTS, inside, LAID, toHut, TOWER, toLine, WAYS } from '../site';
 
 export type Trunk = { x: number; z: number; tall: number; wide: number; kind: number };
@@ -103,12 +104,13 @@ const FOOT: readonly Pt[] = [-0.72, 0, 0.72].flatMap((b): Pt[] =>
 	[-1.1, -0.55, 0, 0.55, 1.1].map((a) => [a, b])
 );
 
-function field(k: number, trunks: readonly Trunk[]): TableSet[] {
+function* field(k: number, trunks: readonly Trunk[]): Generator<void, TableSet[]> {
 	const { ring, turn } = FIELDS[k]!;
 	const out: TableSet[] = [];
 	const middle = { x: 1262, z: -1692, turn };
 	const { along, every, gap, across, rows, lane } = PITCH;
-	for (let row = -44; row <= 44; row++)
+	for (let row = -44; row <= 44; row++) {
+		if (row % 8 === 0) yield;
 		for (let i = -40; i <= 40; i++) {
 			const seed = (k * 128 + row + 64) * 128 + i + 64;
 			const a = i * along + Math.floor(i / every) * gap + (chance(seed, 1) - 0.5) * 0.04;
@@ -125,18 +127,23 @@ function field(k: number, trunks: readonly Trunk[]): TableSet[] {
 			const near = Math.hypot(x - 1262, z + 1680) / 70;
 			if (free) out.push({ ...t, rank: 0.32 * Math.min(near, 1) + chance(seed, 4) * 0.67 });
 		}
+	}
 	return out;
 }
 
 /** Every table of the garden, trunks, ways and queues left free. */
-export function tablesAt(trunks: readonly Trunk[]): TableSet[] {
+export function* laidTables(trunks: readonly Trunk[]): Generator<void, TableSet[]> {
 	const near = trunks.filter((t) => inside(LAID, t.x, t.z) || toLine(LAID, t.x, t.z) < 3);
 	const out: TableSet[] = [];
 	// Where two parts of the garden meet, the first one there keeps its place.
-	for (const t of FIELDS.flatMap((_, k) => field(k, near)))
-		if (out.every((o) => apart(o, t))) out.push(t);
+	for (let k = 0; k < FIELDS.length; k++) {
+		const own = yield* field(k, near);
+		yield;
+		for (const t of own) if (out.every((o) => apart(o, t))) out.push(t);
+	}
 	return out;
 }
+export const tablesAt = (trunks: readonly Trunk[]): TableSet[] => made(laidTables(trunks));
 /** Metres between two tables beyond which nothing of them can touch. */
 const CLEAR = [TABLE.long, 2 * TABLE.bench + 0.35] as const;
 const REACH = Math.hypot(...CLEAR);

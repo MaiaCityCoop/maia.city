@@ -5,10 +5,11 @@ import { Group, Vector3 } from 'three';
 import type { Guest, Host, Look, Score } from '../hooks';
 import { watched } from '../crowd/watch';
 import { TURN } from '../plan/frame';
+import { asked } from '../../stream/asked';
 import { between, Deeds, deeds as deedsOf } from './body/deeds';
 import { Body, gait } from './body/gait';
 import { Pose, Rig } from './body/rig';
-import { type Steps, stepsOf } from './body/steps';
+import { asSteps, type Steps, stepsOf } from './body/steps';
 import { HALF, matchSecond, minuteAt, SECOND, stageAt } from './clock';
 import { eventsBetween, excitement, scoreAt } from './events';
 import { groundTape, works, workSecond } from './groundsman';
@@ -16,7 +17,7 @@ import { Balls } from './look/ball';
 import { Bits } from './look/bits';
 import { Bodies } from './look/bodies';
 import { EVERYBODY } from './play/game';
-import { play, type Tape } from './play/tape';
+import { asTape, play, type Tape } from './play/tape';
 
 /** Beyond this the players are smaller than a pixel or two. */
 const SEEN = 650;
@@ -45,9 +46,16 @@ function shaken(second: number | null): readonly [number, number] {
 	return out;
 }
 
-export function* buildMatch(host: Host): Generator<unknown, Guest> {
+/** All that is played, out of the worker where there is one: a second or two of work. */
+function* afternoon({ kit }: Host): Generator<unknown, { tape: Tape; steps: Steps }> {
+	const came = yield* asked(kit.asks?.match());
+	if (came) return { tape: asTape(came.tape), steps: asSteps(came.steps) };
 	const tape = yield* play();
-	const steps = yield* stepsOf(tape);
+	return { tape, steps: yield* stepsOf(tape) };
+}
+
+export function* buildMatch(host: Host): Generator<unknown, Guest> {
+	const { tape, steps } = yield* afternoon(host);
 	yield;
 	const deeds = new Deeds(tape);
 	yield;
@@ -64,10 +72,12 @@ export function* buildMatch(host: Host): Generator<unknown, Guest> {
 	let now: number | null = null;
 	// Fifteen thousand heads follow the ball that is really played.
 	const seen = { x: 0, y: 0, z: 0 };
-	watched.at = (second) => {
+	const without = watched.at;
+	const played: typeof without = (second) => {
 		tape.ballAt(second, seen);
 		return [seen.x, seen.y, seen.z];
 	};
+	watched.at = played;
 
 	const place = ballFinder(tape, steps, deeds, bodies);
 
@@ -107,6 +117,8 @@ export function* buildMatch(host: Host): Generator<unknown, Guest> {
 		},
 		nets: () => shaken(now),
 		dispose() {
+			// The whole afternoon hangs on it, and goes with the match.
+			if (watched.at === played) watched.at = without;
 			bodies.dispose();
 			balls.dispose();
 			bits.dispose();

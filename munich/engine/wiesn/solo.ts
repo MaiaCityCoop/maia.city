@@ -160,7 +160,7 @@ export class WiesnSolo {
 		} as unknown as Kit;
 		this.scene.add(land(this.height), ...around(this.height));
 		this.pipeline.shade([], this.height);
-		for (const part of [buildSky(kit), buildWiesn(kit)]) {
+		for (const part of [buildSky(kit), buildWiesn(kit) as Part]) {
 			this.parts.push(part);
 			this.scene.add(part.object);
 		}

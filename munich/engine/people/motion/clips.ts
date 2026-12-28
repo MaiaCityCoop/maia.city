@@ -64,7 +64,10 @@ export const hold = (name: string) => HOLDS.findIndex((c) => c.name === name);
 /** Texels a pose takes: the upper three rows of every bone's matrix. */
 export const WIDTH = BONES.length * 3;
 
-export const bakePoses = (): Float32Array => made(posing());
+/** The table once it is worked out, a third of a megabyte: whoever comes to a place later brings
+ * people, and a frame has no fifty milliseconds for the same numbers again. */
+let known: Float32Array | undefined;
+export const bakePoses = (): Float32Array => (known ??= made(posing())).slice();
 
 /** All poses as rows of bone matrices. Arms on their own are kept relative to the chest. */
 export function* posing(): Generator<void, Float32Array> {

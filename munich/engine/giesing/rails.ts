@@ -5,9 +5,12 @@ import { BufferAttribute, BufferGeometry } from 'three';
 import { type Box, inBox, type Pt } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
-import { drawn } from '../ground/facets';
+import { drawn, WORDS } from '../ground/facets';
 import { GAUGE, GROOVE, RAIL_HEAD } from '../ground/kinds';
 import { along, pad } from '../ground/plan/shapes';
+import type { Baked } from '../parts';
+import { made } from '../render/queue';
+import { tramsOf } from '../riverside';
 import { pavingOf } from '../riverside/paving';
 
 /** The middle of the stadium, and the metres around it in which tracks have rails. */
@@ -42,14 +45,72 @@ function passed(tracks: readonly (readonly Pt[])[]): (cell: Box) => boolean {
 	};
 }
 
-export function railsOn(
+type Eight = [number, number, number, number, number, number, number, number];
+
+/** Of the map's ground only what the rails lie on, in lists of its own: a phone lets go of the whole
+ * once its city stands, and the rails come long after that. */
+export function groundUnder(tracks: readonly (readonly Pt[])[], ground: Arrays): Arrays {
+	const { pieces, xz, index, lift } = ground as unknown as Record<string, Int32Array>;
+	const wanted = passed(tracks);
+	const own = { pieces: [], xz: [], index: [], lift: [] } as Record<string, number[]>;
+	for (let p = 0; p < pieces!.length; p += WORDS) {
+		const words = Array.from(pieces!.subarray(p, p + WORDS));
+		const [zone, x, z, size, v, corners, i, n] = words.slice(1) as unknown as Eight;
+		if (zone === 1 || !wanted({ minX: x, minZ: z, maxX: x + size, maxZ: z + size })) continue;
+		const [first, from] = [own.lift!.length, own.index!.length];
+		own.pieces!.push(...words.slice(0, 5), first, corners, from, n);
+		own.xz!.push(...xz!.subarray(v * 2, (v + corners) * 2));
+		own.lift!.push(...lift!.subarray(v, v + corners));
+		own.index!.push(...index!.subarray(i, i + n));
+	}
+	return {
+		pieces: new Int32Array(own.pieces!),
+		xz: new Uint16Array(own.xz!),
+		lift: new Uint8Array(own.lift!),
+		index: new Uint32Array(own.index!)
+	};
+}
+
+export const railBed = ({
+	ground,
+	streets
+}: Pick<Baked, 'ground' | 'streets'>): Baked['ground'] => ({
+	...ground,
+	arrays: groundUnder(tramsOf(streets), ground.arrays)
+});
+
+/** Pieces of the ground whose triangles are listed in one go. */
+const FEW = 24;
+/** The drawn ground under one track, listed piece by piece. */
+function* under(track: readonly Pt[], ground: Arrays, land: HeightAt): Generator<void, HeightAt> {
+	const [wanted, all] = [passed([track]), ground.pieces as Int32Array];
+	const parts: HeightAt[] = [];
+	for (let p = 0; p < all.length; p += FEW * WORDS) {
+		parts.push(drawn({ ...ground, pieces: all.subarray(p, p + FEW * WORDS) }, land, wanted));
+		yield;
+	}
+	return (x, z) => {
+		const bare = land(x, z);
+		for (const part of parts) {
+			const y = part(x, z);
+			if (y !== bare) return y;
+		}
+		return bare;
+	};
+}
+
+/** In pieces, as the viaduct is raised. */
+export function* laying(
 	tracks: readonly (readonly Pt[])[],
 	ground: Arrays,
 	land: HeightAt
-): BufferGeometry {
-	const height = drawn(ground, land, passed(tracks));
+): Generator<void, BufferGeometry> {
+	const own = groundUnder(tracks, ground);
+	yield;
 	const [pos, run, index]: [number[], number[], number[]] = [[], [], []];
 	for (const track of tracks) {
+		if (!along(track, 8).some(({ at }) => near(at))) continue;
+		const height = yield* under(track, own, land);
 		let before = -1;
 		for (const { at, dir, d } of along(track, STEP)) {
 			if (!near(at)) {
@@ -67,6 +128,7 @@ export function railsOn(
 				index.push(before + k, before + k + 1, first + k + 1, before + k, first + k + 1, first + k);
 			before = first;
 		}
+		yield;
 	}
 	const g = new BufferGeometry();
 	g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
@@ -77,3 +139,6 @@ export function railsOn(
 	g.computeBoundingSphere();
 	return g;
 }
+
+export const railsOn = (...from: Parameters<typeof laying>): BufferGeometry =>
+	made(laying(...from));

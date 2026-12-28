@@ -103,6 +103,9 @@ const at = ({ ball }: Tape, o: number) => ({
 	...{ x: ball[o]! / 200, y: ball[o + 1]! / 200, z: ball[o + 2]! / 200 }
 });
 
+/** A tape that came over from the worker, where only its numbers travel. */
+export const asTape = (plain: Tape): Tape => Object.setPrototypeOf(plain, Tape.prototype);
+
 /** Plays the match, a little at a time: about a second of work for a computer, spread over frames. */
 export function* play(seed = SEED): Generator<void, Tape> {
 	const [g, tape] = [new Game(seed), new Tape()];

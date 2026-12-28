@@ -173,7 +173,10 @@ export function* cast(step: number): Generator<void, Clay> {
 		...[c.c, bronze.c, c.codes, bronze.codes]
 	];
 	// One by one: a call takes no hundred thousand arguments.
-	for (let k = 0; k < lists.length; k += 2) for (const v of lists[k + 1]!) lists[k]!.push(v);
+	for (let k = 0; k < lists.length; k += 2) {
+		for (const v of lists[k + 1]!) lists[k]!.push(v);
+		yield;
+	}
 	for (const i of bronze.index) c.index.push(i + first);
 	return c;
 }

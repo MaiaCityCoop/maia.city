@@ -1,6 +1,7 @@
 // Where two tracks part: the rails that cross are open for a hand's breadth in front of the nose, so
 // that the wheels' flanges get through, and opposite of it a short rail holds the other wheel.
 import type { Pt } from '../../../city/geo';
+import { made } from '../../render/queue';
 import { GAUGE, type Track } from './tracks';
 
 /** An opening in one rail, and the check rail beside the other: metres along the track. */
@@ -39,7 +40,10 @@ function cross(p: Piece, q: Piece): { u: number; v: number; sine: number } | nul
 	return u >= 0 && u < 1 && v >= 0 && v < 1 ? { u, v, sine } : null;
 }
 
-export function pointsOf(tracks: readonly Track[]): Points {
+export const pointsOf = (tracks: readonly Track[]): Points => made(pointsIn(tracks));
+
+/** The same a few tracks at a time. */
+export function* pointsIn(tracks: readonly Track[]): Generator<void, Points> {
 	const squares = new Map<number, Piece[]>();
 	const cuts: Points['cuts'] = new Map();
 	const checks: Check[] = [];
@@ -74,7 +78,8 @@ export function pointsOf(tracks: readonly Track[]): Points {
 		open(p, hit.u, closes, long);
 		open(q, hit.v, closes === same > 0, long);
 	};
-	tracks.forEach(({ line, from }, track) => {
+	for (const [track, { line, from }] of tracks.entries()) {
+		if (track % 6 === 5) yield;
 		for (const side of [-1, 1] as const)
 			for (let i = 1; i < line.length; i++) {
 				const [a, b] = [i - 1, i].map((k) => beside(line, k, (side * GAUGE) / 2).at) as [Pt, Pt];
@@ -92,7 +97,7 @@ export function pointsOf(tracks: readonly Track[]): Points {
 				}
 				for (const other of near) meet(own, other);
 			}
-	});
+	}
 	for (const list of cuts.values()) list.sort((p, q) => p.from - q.from);
 	return { cuts, checks };
 }

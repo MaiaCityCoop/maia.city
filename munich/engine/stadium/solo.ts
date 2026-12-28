@@ -32,6 +32,7 @@ import { Light } from '../sky/light';
 import { DAY, sunAt } from '../sun';
 import { share, weathered } from '../surface';
 import { buildStadium } from '.';
+import { made } from '../render/queue';
 import { CENTRE, LAND, LEVEL, toCity, toStadium } from './plan/frame';
 import { atStadium, stadiumLand } from './seam';
 import { openPeople } from '../people/measured';
@@ -132,7 +133,7 @@ export class StadiumSolo {
 		if (photos) await loadPhotos(renderer, '/assets/materials/grown.bin');
 		scene.add(land(height), ...around(height));
 		this.pipeline.shade([], height);
-		for (const part of [buildSky(kit), buildStadium(kit)]) {
+		for (const part of [buildSky(kit), made(buildStadium(kit))]) {
 			this.parts.push(part);
 			scene.add(part.object);
 		}
