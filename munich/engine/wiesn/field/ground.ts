@@ -10,6 +10,7 @@ import {
 import type { HeightAt } from '../../../city/height';
 import { also } from '../../lake/seehaus/skins';
 import { material } from '../../materials';
+import { made } from '../../render/queue';
 import type { Season } from '../../../film/types';
 import { fairLight, inFairLight, SHEET } from '../look/light';
 import { party } from '../look/skin';
@@ -28,14 +29,18 @@ function lines(): [number[], number[]] {
 	return [across, along];
 }
 
-export function sheet(height: HeightAt): BufferGeometry {
+/** Rows of the net laid before somebody else has a turn. */
+const ROWS = 12;
+
+function* sheeting(height: HeightAt): Generator<void, BufferGeometry> {
 	const [across, along] = lines();
 	const [w, h] = [across.length, along.length];
 	const pos = new Float32Array(w * h * 3);
 	const normal = new Float32Array(w * h * 3);
 	const index: number[] = [];
 	const here = (a: number, b: number) => offField(a, b) < 16 || onHill(a, b, -5);
-	along.forEach((b, j) =>
+	for (const [j, b] of along.entries()) {
+		if (j % ROWS === ROWS - 1) yield;
 		across.forEach((a, i) => {
 			const at = j * w + i;
 			const [x, z] = toCity(a, b);
@@ -47,14 +52,17 @@ export function sheet(height: HeightAt): BufferGeometry {
 			normal.set([sx / l, 2 / l, sz / l], at * 3);
 			if (!i || !j || !here(a, b)) return;
 			index.push(at - w - 1, at - 1, at, at - w - 1, at, at - w);
-		})
-	);
+		});
+	}
+	yield;
 	const g = new BufferGeometry();
 	g.setAttribute('position', new BufferAttribute(pos, 3));
 	g.setAttribute('normal', new BufferAttribute(normal, 3));
 	g.setIndex(index);
 	return g;
 }
+
+export const sheet = (height: HeightAt): BufferGeometry => made(sheeting(height));
 
 /** Grass and fallen leaves over the year: colour of the blades, share of the ground with a leaf. */
 const YEAR: Record<Season, readonly [number, number, number, number]> = {
@@ -86,16 +94,21 @@ function skin(): MeshStandardMaterial {
 
 export class Field {
 	readonly object: Mesh;
-	constructor(
-		height: HeightAt,
+	private constructor(
+		net: BufferGeometry,
 		private readonly map: DataTexture
 	) {
 		own.uField.value = map;
-		this.object = new Mesh(sheet(height), skin());
+		this.object = new Mesh(net, skin());
 		this.object.name = 'ground of the field';
 		this.object.receiveShadow = true;
 		this.object.matrixAutoUpdate = false;
 		this.object.frustumCulled = false;
+	}
+
+	/** The ground in pieces, for it takes longer than a frame. */
+	static *laid(height: HeightAt, map: DataTexture): Generator<void, Field> {
+		return new Field(yield* sheeting(height), map);
 	}
 
 	update(season: Season): void {

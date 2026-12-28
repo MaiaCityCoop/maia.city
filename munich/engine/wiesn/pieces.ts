@@ -60,7 +60,7 @@ function seen({ camera, quality }: Frame): { eye: Vector3; reach: number } {
 export function* place({ height, asks }: Own): Built {
 	const map = yield* groundMap();
 	yield;
-	const field = new Field(height, map);
+	const field = yield* Field.laid(height, map);
 	yield;
 	const hill = new Yard();
 	yield* hillThings(hill, onField(height), asks);

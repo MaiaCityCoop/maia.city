@@ -56,7 +56,9 @@ export function* hillThings(
 	asks?: Kit['asks']
 ): Generator<unknown> {
 	const court = height(HALL.a + 4, 0);
-	const temple = yard.kind({ shape: hall(true), until: 190 }, { shape: hall(false), until: 1e6 });
+	const [fine, plain] = [yield* hall(true), yield* hall(false)];
+	yield;
+	const temple = yard.kind({ shape: fine, until: 190 }, { shape: plain, until: 1e6 });
 	yard.put(temple, stand(HALL.a, court, 0, 0));
 	yield;
 	const [near, far] = yield* bavaria(asks);
@@ -90,11 +92,12 @@ function tents(yard: Yard, height: FieldHeight): (() => void)[] {
 	});
 }
 
-function booths(yard: Yard, height: FieldHeight): void {
+function* booths(yard: Yard, height: FieldHeight): Generator<void> {
 	const kinds = new Map<string, number>();
 	for (const s of BOOTHS) {
 		const key = `${s.kind} ${s.long}`;
-		if (!kinds.has(key))
+		if (!kinds.has(key)) {
+			yield;
 			kinds.set(
 				key,
 				yard.kind(
@@ -103,6 +106,7 @@ function booths(yard: Yard, height: FieldHeight): void {
 					{ shape: farBooth(s.kind, s.long), until: 1e6 }
 				)
 			);
+		}
 		yard.put(kinds.get(key)!, boothAt(s, height));
 	}
 }
@@ -207,7 +211,7 @@ export function* fairThings(yard: Yard, height: FieldHeight): Generator<void> {
 		put();
 		yield;
 	}
-	booths(yard, height);
+	yield* booths(yard, height);
 	yield;
 	masts(yard, height);
 	yield* parcelled();

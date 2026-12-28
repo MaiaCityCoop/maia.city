@@ -93,7 +93,7 @@ class Wiesn implements Part {
 		yield;
 		const map = yield* groundMap();
 		yield;
-		this.field = new Field(this.kit.height, map);
+		this.field = yield* Field.laid(this.kit.height, map);
 		this.object.add(this.field.object);
 		wiesnSeam.uWiesnThere.value = 1;
 		yield;

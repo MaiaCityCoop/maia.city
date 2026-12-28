@@ -173,13 +173,8 @@ function atTheDoors(): Person[] {
 			const b = t.b + (chance(seed, 2) - 0.5) * (6.4 + spread * 9);
 			// Two abreast one can always walk in and out.
 			if (Math.abs(b - t.b) < 0.95) continue;
-			if (
-				out.some(
-					(p) =>
-						p.seed >> 8 === seed >> 8 &&
-						Math.hypot(p.x - toCity(a, b)[0], p.z - toCity(a, b)[1]) < 0.62
-				)
-			)
+			const [x, z] = toCity(a, b);
+			if (out.some((p) => p.seed >> 8 === seed >> 8 && Math.hypot(p.x - x, p.z - z) < 0.62))
 				continue;
 			// Half of them press to the door, the others stand in rounds.
 			const inward = chance(seed, 3) < 0.55;
@@ -319,10 +314,10 @@ function aboveIt(): Person[] {
 	return out;
 }
 
+const masts = MASTS.map((m) => toCity(...m));
 /** Nobody stands in a mast. */
 const clear = (p: Person): boolean =>
-	p.loop !== null ||
-	MASTS.every((m) => Math.hypot(toCity(...m)[0] - p.x, toCity(...m)[1] - p.z) > 0.55);
+	p.loop !== null || masts.every(([x, z]) => Math.hypot(x - p.x, z - p.z) > 0.55);
 
 export type Folk = { ways: Ways; people: Person[]; extras: Extra[] };
 /** Gathers them, a stream at a time. */
@@ -332,6 +327,7 @@ export function* gathered(height: HeightAt): Generator<void, Folk> {
 	const walking = yield* walkers(ways, height, extras);
 	yield;
 	walking.push(...strolls(ways, height));
+	yield;
 	const standing: Person[] = [];
 	for (const some of [atTheDoors, atTheBooths, atTheRides, sellers, aboveIt]) {
 		standing.push(...some().filter(clear));

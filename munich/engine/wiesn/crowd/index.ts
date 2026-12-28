@@ -19,7 +19,7 @@ import { type Person, SCENES } from '../../people/crowd';
 import { farPeople, footShadows, Shown } from '../../people/far';
 import { Library, SHELF, table } from '../../people/library';
 import { bakePoses, CLIPS, ROWS, WIDTH } from '../../people/motion/clips';
-import { Near, type Outfits, wear } from '../../people/near';
+import { Near, type Outfits, wearing } from '../../people/near';
 import { pictureNumber, takePictures } from '../../people/pictures';
 import { inBlocks, People } from '../../people/table';
 import type { Look } from '../../people/wardrobe';
@@ -61,10 +61,17 @@ function* dress(
 		if (i % 100 === 99) yield;
 	}
 	people.texture.needsUpdate = true;
-	return wear(looks, looks.length, wardrobe);
+	yield;
+	return yield* wearing(looks, looks.length, wardrobe);
 }
 
-type Dressed = { chest: Chest; people: People; outfits: Outfits; extras: readonly Extra[] };
+type Dressed = {
+	chest: Chest;
+	people: People;
+	outfits: Outfits;
+	extras: readonly Extra[];
+	poses: Float32Array;
+};
 /** Everybody at their place and in their clothes, in pieces beside a running picture. */
 export function* festively(
 	height: HeightAt,
@@ -78,12 +85,18 @@ export function* festively(
 		list.push(y === p.y ? p : { ...p, y });
 		if (list.length % 200 === 0) yield;
 	}
-	const people = new People(inBlocks(list), ways, height);
+	const blocks = inBlocks(list);
+	yield;
+	const people = new People(blocks, ways, height);
 	yield;
 	const library = new Library(SHELF);
 	const chest = { library, wardrobe: new FairWardrobe(library) };
 	yield;
-	return { chest, people, extras, outfits: yield* dress(chest, people, 'autumn', true) };
+	const outfits = yield* dress(chest, people, 'autumn', true);
+	yield;
+	const poses = fairPoses();
+	yield;
+	return { chest, people, extras, outfits, poses };
 }
 
 export class FairPeople {
@@ -105,13 +118,13 @@ export class FairPeople {
 	private warm = true;
 	private last = -9;
 
-	constructor(renderer: WebGLRenderer, { chest, people, outfits, extras }: Dressed) {
+	constructor(renderer: WebGLRenderer, { chest, people, outfits, extras, poses }: Dressed) {
 		this.own = chest;
 		this.people = people;
 		this.press = new Press(people, extras);
 		const { library, wardrobe } = chest;
 		this.texture = library.texture();
-		this.poses = table(fairPoses(), WIDTH, ROWS) as DataTexture;
+		this.poses = table(poses, WIDTH, ROWS) as DataTexture;
 		this.uniforms = {
 			uLibrary: { value: this.texture },
 			uPeople: { value: this.people.texture },
