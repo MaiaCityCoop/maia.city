@@ -54,7 +54,7 @@ export const SEEHAUS_PARTS: Named[] = [
 	whole('floor', () => Floor.laid()),
 	{ name: 'furniture', build: () => new Furniture() },
 	whole('guests', guests),
-	{ name: 'house', build: () => new House() },
+	whole('house', () => House.built()),
 	{ name: 'cover', build: () => new Cover() },
 	{ name: 'lights', build: (kit) => new Lights(kit) },
 	whole('yard', () => Yard.grown()),

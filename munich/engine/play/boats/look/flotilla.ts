@@ -59,7 +59,7 @@ export function* moulded(): Generator<void, void> {
 		for (const make of makes) {
 			const making = make();
 			const shape = yield* pause('next' in making ? yield* making : making);
-			geometries.push(yield* pause(shape.build()));
+			geometries.push(yield* pause(yield* shape.building()));
 		}
 		all.push({ name: name as ModelName, geometries });
 	}
@@ -87,35 +87,48 @@ function merge(mesh: BatchedMesh, shapes: Moulds): void {
 	settle(mesh);
 }
 
+type Fitted = { cards: Cards; mesh: BatchedMesh; ids: Map<ModelName, number[]> };
+
+/** One mesh with every model in it, for so many things. */
+function* fitted(count: number): Generator<void, Fitted> {
+	const own = !ready;
+	yield* moulded();
+	const shapes = ready!;
+	const all = shapes.flatMap((s) => s.geometries);
+	const points = all.reduce((sum, g) => sum + g.attributes.position!.count, 0);
+	const corners = all.reduce((sum, g) => sum + g.index!.count, 0);
+	const cards = yield* pause(new Cards(count));
+	const mesh = yield* pause(new BatchedMesh(count, points, corners, boatPaint(cards)));
+	const ids: Fitted['ids'] = new Map();
+	for (const { name, geometries } of shapes) {
+		const mine: number[] = [];
+		for (const g of geometries) mine.push(yield* pause(mesh.addGeometry(g)));
+		ids.set(name, mine);
+	}
+	if (own) spent();
+	else merge(mesh, shapes);
+	return { cards, mesh, ids };
+}
+
 export class Flotilla {
 	readonly object = new Object3D();
 	readonly cards: Cards;
 	private readonly mesh: BatchedMesh;
 	private readonly lids: InstancedMesh<BufferGeometry, MeshBasicMaterial>;
 	private readonly bellies: InstancedMesh<BufferGeometry, MeshBasicMaterial>;
-	private readonly ids = new Map<ModelName, number[]>();
+	private readonly ids: Map<ModelName, number[]>;
 	private readonly kinds: ModelName[] = [];
 	/** Things that are drawn in this picture, but cast no shadow. */
 	private readonly unshaded = new Set<number>();
 	private open = 0;
 
-	constructor(count: number, rowers: number) {
-		const own = !ready;
-		made(moulded());
-		const shapes = ready!;
-		const all = shapes.flatMap((s) => s.geometries);
-		const points = all.reduce((sum, g) => sum + g.attributes.position!.count, 0);
-		const corners = all.reduce((sum, g) => sum + g.index!.count, 0);
-		this.cards = new Cards(count);
-		this.mesh = new BatchedMesh(count, points, corners, boatPaint(this.cards));
-		for (const { name, geometries } of shapes)
-			this.ids.set(
-				name,
-				geometries.map((g) => this.mesh.addGeometry(g))
-			);
-		const { mesh } = this;
-		if (own) spent();
-		else merge(mesh, shapes);
+	/** The same in pieces. */
+	static *launched(count: number, rowers: number): Generator<void, Flotilla> {
+		return new Flotilla(count, rowers, yield* pause(yield* fitted(count)));
+	}
+
+	constructor(count: number, rowers: number, { cards, mesh, ids } = made(fitted(count))) {
+		[this.cards, this.mesh, this.ids] = [cards, mesh, ids];
 		mesh.name = 'boats';
 		mesh.sortObjects = false;
 		mesh.castShadow = mesh.receiveShadow = true;

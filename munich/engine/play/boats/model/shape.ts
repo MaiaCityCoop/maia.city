@@ -4,6 +4,7 @@
 //
 // The frame is that of move/ride.ts: x to the left of the boat, y up from the calm water, z ahead.
 import { BufferAttribute, BufferGeometry } from 'three';
+import { made } from '../../../render/queue';
 import { STUFF, type Stuff } from '../look/stuff';
 
 export type V3 = readonly [number, number, number];
@@ -186,9 +187,15 @@ export class Shape {
 
 	/** The geometry: edges sharper than `crease` degrees stay sharp, all others are rounded. */
 	build(crease = 35): BufferGeometry {
+		return made(this.building(crease));
+	}
+
+	/** The same, so many faces at a time. */
+	*building(crease = 35): Generator<void, BufferGeometry> {
 		const limit = Math.cos((crease * Math.PI) / 180);
 		const spots = new Map<number, Spot>();
-		for (const f of this.faces) {
+		for (const [i, f] of this.faces.entries()) {
+			if (i % LOT === LOT - 1) yield;
 			const l = Math.hypot(...f.n);
 			const own: V3 = [f.n[0] / l, f.n[1] / l, f.n[2] / l];
 			for (const { p } of f.c) {
@@ -199,9 +206,11 @@ export class Shape {
 				spot.units.push(own);
 			}
 		}
-		const made: number[][] = [[], [], [], []];
+		yield;
+		const lists: number[][] = [[], [], [], []];
 		const index: number[] = [];
-		for (const f of this.faces) {
+		for (const [i, f] of this.faces.entries()) {
+			if (i % LOT === LOT - 1) yield;
 			const own = unit(f.n);
 			for (const c of f.c) {
 				const spot = spots.get(spotKey(c.p))!;
@@ -213,18 +222,21 @@ export class Shape {
 					y += g.n[1];
 					z += g.n[2];
 				}
-				index.push(corner(made, spot, f, c, unit([x, y, z])));
+				index.push(corner(lists, spot, f, c, unit([x, y, z])));
 			}
 		}
+		yield;
 		const g = new BufferGeometry();
 		(['position', 'normal', 'uv', 'part'] as const).forEach((name, i) =>
-			g.setAttribute(name, new BufferAttribute(new Float32Array(made[i]!), i === 2 ? 2 : 3))
+			g.setAttribute(name, new BufferAttribute(new Float32Array(lists[i]!), i === 2 ? 2 : 3))
 		);
 		g.setIndex(new BufferAttribute(new Uint32Array(index), 1));
 		return g;
 	}
 }
 
+/** Faces after which a picture that is running may go on. */
+const LOT = 600;
 type Spot = { faces: Face[]; units: V3[]; made: number[] };
 /** A number for every half millimetre within 32 metres. */
 const spotKey = (p: V3): number =>

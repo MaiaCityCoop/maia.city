@@ -3,6 +3,7 @@
 // from it, and the boat always rows towards the nearer squares.
 import { SHORE } from '../../../lake/place';
 import { swing } from '../../../move/wish';
+import { made } from '../../../render/queue';
 import { type Afloat, type Hull, speedOf } from './hull';
 import { clearance, type Landing } from './shore';
 
@@ -24,28 +25,39 @@ const cellOf = (x: number, z: number): number => {
 	return v * WIDE + u;
 };
 
+/** Squares after which a picture that is running may go on. */
+const LOT = 400;
+
 /** What it costs to be in a square: more near a bank, nothing one could pay on land. */
 let costs: Float32Array | undefined;
-function cost(): Float32Array {
+const cost = (): Float32Array => costs ?? made(costing());
+function* costing(): Generator<void, Float32Array> {
 	if (costs) return costs;
-	costs = new Float32Array(WIDE * LONG);
-	for (let i = 0; i < costs.length; i++) {
+	const all = new Float32Array(WIDE * LONG);
+	for (let i = 0; i < all.length; i++) {
+		if (i % LOT === LOT - 1) yield;
 		const free = clearance(...middle(i));
-		costs[i] = free < ROOM ? Infinity : 1 + Math.max(9 - free, 0) * 0.25;
+		all[i] = free < ROOM ? Infinity : 1 + Math.max(9 - free, 0) * 0.25;
 	}
-	return costs;
+	costs = all;
+	return all;
 }
 
 const AROUND = [-1, 0, 1].flatMap((v) => [-1, 0, 1].map((u) => [u, v] as const));
 
 /** Metres to `(x, z)` from every square, by water. */
-function chart(x: number, z: number): Float32Array {
-	const price = cost();
+function* chart(x: number, z: number): Generator<void, Float32Array> {
+	const price = yield* costing();
 	const far = new Float32Array(WIDE * LONG).fill(Infinity);
 	let edge = [nearest(x, z, price)];
+	let done = 0;
 	far[edge[0]!] = 0;
 	// Squares are taken up in rounds until none gets nearer any more.
 	while (edge.length) {
+		if ((done += edge.length) > 2 * LOT) {
+			done = 0;
+			yield;
+		}
 		const next = new Set<number>();
 		for (const i of edge) {
 			const [u, v] = [i % WIDE, Math.floor(i / WIDE)];
@@ -79,6 +91,7 @@ function nearest(x: number, z: number, price: Float32Array, far?: Float32Array):
 
 /** Charts by the place they lead to: the lake does not change. */
 const charts = new Map<string, Float32Array>();
+const keyOf = ({ fromX, fromZ }: Landing) => `${fromX.toFixed(2)} ${fromZ.toFixed(2)}`;
 
 export class Pilot {
 	private readonly aim = { x: 0, z: 0 };
@@ -90,8 +103,8 @@ export class Pilot {
 	}
 
 	/** Draws the chart to a landing, unless there is one. */
-	knows(to: Landing): void {
-		this.map(to);
+	*learns(to: Landing): Generator<void, void> {
+		if (!charts.has(keyOf(to))) charts.set(keyOf(to), yield* chart(to.fromX, to.fromZ));
 	}
 
 	/** Metres by water from a place to a landing. */
@@ -102,9 +115,8 @@ export class Pilot {
 
 	private map(to: Landing): Float32Array {
 		if (to === this.last?.to) return this.last.map;
-		const key = `${to.fromX.toFixed(2)} ${to.fromZ.toFixed(2)}`;
-		let map = charts.get(key);
-		if (!map) charts.set(key, (map = chart(to.fromX, to.fromZ)));
+		if (!charts.has(keyOf(to))) made(this.learns(to));
+		const map = charts.get(keyOf(to))!;
 		this.last = { to, map };
 		return map;
 	}

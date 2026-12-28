@@ -10,6 +10,7 @@ import {
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { material as photographed } from '../../materials';
 import { chance } from '../../plants/species';
+import { made } from '../../render/queue';
 import { groundAt, LEVEL, PIERS, SHORE, toBank } from '../place';
 import { beach, lumps } from './land';
 import type { Spot } from './scatter';
@@ -48,10 +49,13 @@ export function stone(seed: number, detail = 3): BufferGeometry {
 }
 
 /** Where the lawn comes down to the water as a small step, a stone every foot or two. */
-export function stoneSpots(): Spot[] {
+export const stoneSpots = (): Spot[] => made(strewing());
+/** The same in pieces. */
+export function* strewing(): Generator<void, Spot[]> {
 	const out: Spot[] = [];
 	const n = SHORE.length;
 	for (let i = 0; i < n; i++) {
+		if (i % 60 === 59) yield;
 		const [a, b] = [SHORE[i]!, SHORE[(i + 1) % n]!];
 		const [ux, uz] = [b[0] - a[0], b[1] - a[1]];
 		const long = Math.hypot(ux, uz) || 1;
@@ -76,6 +80,7 @@ export function stoneSpots(): Spot[] {
 			});
 		}
 	}
+	yield;
 	// A few lie out in the shallows and up on the grass.
 	return out.filter((s) => Math.abs(toBank(s.x, s.z)) < 1.2);
 }

@@ -16,7 +16,7 @@ import { pause } from '../../render/queue';
 import type { LakeKit } from '../parts';
 import { treesHere } from '../seam';
 import { aged, OLD, standing, uOld, WILLOWS } from './trees';
-import { dressWillow, willow, willowPicture } from '../../plants/willow';
+import { dressWillow, growingWillow, willowPicture } from '../../plants/willow';
 
 /** The weeping willows: models of their own, and a sheet of pictures of their own for afar. */
 class Willows {
@@ -81,7 +81,7 @@ export function* plantWood(
 	const all = yield* pause(standing(treesHere(), [...first], many));
 	const layer = willowPicture(plants.uLeaves.value!);
 	const own: Model[] = [];
-	for (let i = 0; i < WILLOWS; i++) own.push(yield* pause(willow(i + 1, layer)));
+	for (let i = 0; i < WILLOWS; i++) own.push(yield* pause(yield* growingWillow(i + 1, layer)));
 	const [plain, weeping] = [
 		all.filter(({ model }) => model < many),
 		all.filter(({ model }) => model >= many).map((tree) => ({ ...tree, model: tree.model - many }))

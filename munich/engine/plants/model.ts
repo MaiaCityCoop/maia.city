@@ -2,6 +2,7 @@
 // holds both levels of detail: the coarse tubes and the first cards are the far tree, the fine
 // tubes and all cards the near one. What the seasons change is rewritten in place by dress().
 import type { Season } from '../../film/types';
+import { made } from '../render/queue';
 import { cross, unit, type Branch, type Skeleton, type Spray } from './grow';
 import { chance, HABIT, SPECIES, type Species } from './species';
 import { TILES } from './tiles';
@@ -145,10 +146,14 @@ function upright(species: Species, s: Spray, i: number): Spray {
 	return { ...s, face, along: unit([face[0] * lean, 1, face[2] * lean]) };
 }
 
-function cards(b: Builder, species: Species, { sprays }: Skeleton): number[] {
+/** Cards after which a picture that is running may go on. */
+const LOT = 700;
+
+function* cards(b: Builder, species: Species, { sprays }: Skeleton): Generator<void, number[]> {
 	const index: number[] = [];
 	const layer = layerOf(species);
 	for (const [i, spray] of sprays.entries()) {
+		if (i % LOT === LOT - 1) yield;
 		const s = upright(species, spray, i);
 		const side = cross(s.along, s.face);
 		const first = b.count;
@@ -184,7 +189,11 @@ function cards(b: Builder, species: Species, { sprays }: Skeleton): number[] {
 	return index;
 }
 
-export function buildModel(species: Species, skeleton: Skeleton): Model {
+export const buildModel = (species: Species, skeleton: Skeleton): Model =>
+	made(modelling(species, skeleton));
+
+/** The same in pieces, for whoever grows a tree beside a running picture. */
+export function* modelling(species: Species, skeleton: Skeleton): Generator<void, Model> {
 	const h = HABIT[species];
 	const b = new Builder();
 	const bark = barkLayer(h.bark);
@@ -201,7 +210,9 @@ export function buildModel(species: Species, skeleton: Skeleton): Model {
 		} else fine.push(...tube(b, branch, 3, 1, bark));
 	}
 	const first = b.count;
-	const leaves = cards(b, species, skeleton);
+	yield;
+	const leaves = yield* cards(b, species, skeleton);
+	yield;
 	const kept = Math.ceil(skeleton.sprays.length * KEEP) * 6;
 	const index = new Uint16Array([...coarse, ...leaves, ...fine]);
 	let top = 0;
@@ -210,6 +221,7 @@ export function buildModel(species: Species, skeleton: Skeleton): Model {
 		top = Math.max(top, b.position[i + 1]!);
 		radius = Math.max(radius, Math.hypot(b.position[i]!, b.position[i + 2]!));
 	}
+	yield;
 	const byte = (n: number) => Math.round(Math.min(Math.max(n, 0), 1) * 255);
 	return {
 		species,

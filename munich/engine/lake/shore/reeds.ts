@@ -5,6 +5,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, MeshStandardMaterial } fro
 import type { Season } from '../../../film/types';
 import type { Pt } from '../../../city/geo';
 import { chance } from '../../plants/species';
+import { made } from '../../render/queue';
 import { weathered } from '../../surface';
 import { groundAt, HIRE, ISLANDS, LEVEL, PIERS, SHORE, toBank } from '../place';
 import { beach, lumps } from './land';
@@ -98,10 +99,13 @@ export const reedy = (x: number, z: number): number =>
 		1
 	);
 
-export function reedSpots(): Spot[] {
+export const reedSpots = (): Spot[] => made(reeding());
+/** The same in pieces. */
+export function* reeding(): Generator<void, Spot[]> {
 	const out: Spot[] = [];
 	for (const ring of [SHORE, ...ISLANDS.map((i) => i.outline)])
 		for (let i = 0; i < ring.length; i++) {
+			if (i % 60 === 59) yield;
 			const [a, b] = [ring[i]!, ring[(i + 1) % ring.length]!];
 			for (let k = 0; k < 9; k++) {
 				const [x0, z0] = [a[0] + (b[0] - a[0]) * (k / 9), a[1] + (b[1] - a[1]) * (k / 9)];

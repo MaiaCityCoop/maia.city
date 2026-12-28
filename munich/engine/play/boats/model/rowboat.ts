@@ -38,7 +38,7 @@ function onPlank(u: number, k: number, w: number, out: number): V3 {
 	return u > 0.995 ? [0.012, p[1], p[2]] : add(p, outward(u, t), over);
 }
 
-function planking(s: Shape, us: readonly number[], fine: boolean): void {
+function* planking(s: Shape, us: readonly number[], fine: boolean): Generator<void, void> {
 	const open = () => 1;
 	for (let k = 0; k < SEAMS.length - 1; k++) {
 		const steps = fine ? [0, 0.35, 0.7, 1] : [0, 1];
@@ -53,6 +53,7 @@ function planking(s: Shape, us: readonly number[], fine: boolean): void {
 				us.map((u) => onPlank(u, k - 1, 1, 0)),
 				us.map((u) => onPlank(u, k, 0, 0))
 			]);
+		yield;
 	}
 	s.light = shade;
 }
@@ -100,7 +101,7 @@ function transom(s: Shape, fine: boolean): void {
 }
 
 /** Steam-bent ribs from gunwale to gunwale over the keel. */
-function ribs(s: Shape): void {
+function* ribs(s: Shape): Generator<void, void> {
 	for (let z = STERN + 0.3; z < BOW - 0.3; z += 0.31) {
 		const u = (z - STERN) / (BOW - STERN);
 		const [near, far] = [0.02, 0.034];
@@ -110,6 +111,7 @@ function ribs(s: Shape): void {
 			);
 		const rows = [line(near, -0.012), line(far, -0.012), line(far, 0.012), line(near, 0.012)];
 		s.of('inside').skin(rows);
+		yield;
 	}
 }
 
@@ -222,20 +224,22 @@ export function* rowing(fine: boolean): Generator<void, Shape> {
 	s.light = shade;
 	const us = stations(fine ? 26 : 9);
 	const from = s.faces.length;
-	planking(s, us, fine);
-	yield;
+	yield* planking(s, us, fine);
 	yield* lining(s, us, fine);
-	if (fine) ribs(s);
-	yield;
+	if (fine) yield* ribs(s);
 	gunwale(s, us, fine);
 	if (fine) rowlocks(s);
 	yield;
 	s.mirror(from);
 	yield;
 	transom(s, fine);
+	yield;
 	stem(s, fine);
+	yield;
 	benches(s, fine);
+	yield;
 	bottom(s, fine);
+	yield;
 	if (fine) painter(s);
 	return s;
 }

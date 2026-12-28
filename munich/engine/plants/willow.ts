@@ -5,7 +5,8 @@ import type { DataArrayTexture } from 'three';
 import type { Season } from '../../film/types';
 import { type Branch, type Skeleton, type Spray, unit } from './grow';
 import { SIDE } from './leaves';
-import { buildModel, CELLS, type Model, stored } from './model';
+import { made } from '../render/queue';
+import { CELLS, type Model, modelling, stored } from './model';
 import type { Pen } from './shapes';
 import { chance } from './species';
 
@@ -130,8 +131,11 @@ function fall({ from, phase, wide, dice }: Fall, branches: Branch[], sprays: Spr
 }
 
 /** A willow as the plants want a tree, its leaves on the picture layer given. */
-export function willow(seed: number, layer: number): Model {
-	const model = buildModel('robinia', growWillow(seed));
+export const willow = (seed: number, layer: number): Model => made(growingWillow(seed, layer));
+export function* growingWillow(seed: number, layer: number): Generator<void, Model> {
+	const skeleton = growWillow(seed);
+	yield;
+	const model = yield* modelling('robinia', skeleton);
 	const { leaf } = model.arrays;
 	for (let v = model.cards.first; v < leaf.length / 3; v++) leaf[v * 3 + 2] = layer;
 	return model;

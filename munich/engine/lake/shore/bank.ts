@@ -8,10 +8,10 @@ import { chance } from '../../plants/species';
 import { made, pause } from '../../render/queue';
 import type { LakeKit } from '../parts';
 import { groundAt, toBank, TREES } from '../place';
-import { reed, reedMaterial, REEDS, reedSeason, reedSpots } from './reeds';
+import { reed, reedMaterial, REEDS, reeding, reedSeason } from './reeds';
 import { Scatter, type Spot } from './scatter';
 import { taper } from './solid';
-import { SHAPES, stone, stoneMaterial, stoneSpots } from './stones';
+import { SHAPES, stone, stoneMaterial, strewing } from './stones';
 
 /** Six or seven roots that run out from a trunk, dive and come up again. */
 function roots(seed: number): BufferGeometry {
@@ -56,8 +56,8 @@ export function* bank(): Generator<void, Part> {
 	const stones = (detail: number) => Array.from({ length: SHAPES }, (_, i) => stone(i + 1, detail));
 	const reeds = (fine: boolean) => Array.from({ length: REEDS }, (_, i) => reed(i, fine));
 	const sets: Scatter[] = [];
-	const lies = yield* pause(stoneSpots());
-	const [fine, plain] = [yield* pause(stones(2)), stones(1)];
+	const lies = yield* pause(yield* strewing());
+	const [fine, plain] = [yield* pause(stones(2)), yield* pause(stones(1))];
 	sets.push(
 		new Scatter(lies, fine, rock, 85, {
 			most: 700,
@@ -65,8 +65,8 @@ export function* bank(): Generator<void, Part> {
 			plain: { from: 16, shapes: plain }
 		})
 	);
-	const grows = yield* pause(reedSpots());
-	const [near, far] = [yield* pause(reeds(true)), reeds(false)];
+	const grows = yield* pause(yield* reeding());
+	const [near, far] = [yield* pause(reeds(true)), yield* pause(reeds(false))];
 	sets.push(
 		new Scatter(grows, near, green, 110, {
 			most: 420,

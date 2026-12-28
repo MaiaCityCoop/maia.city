@@ -6,7 +6,7 @@ import { pedalo } from '../pedalo';
 import { rowboat } from '../rowboat';
 import { type Berth, Lake } from './afloat';
 import { Pilot } from './pilot';
-import { banks, berth, type Landing } from './shore';
+import { banking, banks, berth, type Landing } from './shore';
 
 /** A place at the hire, as play/boats/lake/berths.ts and HIRE.moorings tell it. */
 export type Mooring = {
@@ -45,12 +45,12 @@ export function crewed(moorings: readonly Mooring[]): boolean[] {
 const widest = () => Math.max(rowboat.wide, pedalo.wide);
 /** Finds the landings and the way over the lake to each of them, one after the other. */
 export function* surveyed(moorings: readonly Mooring[]): Generator<void, void> {
-	known ??= yield* pause(banks(widest()));
+	known ??= yield* pause(yield* banking(widest()));
 	const pilot = new Pilot();
-	for (const to of known) yield* pause(pilot.knows(to));
+	for (const to of known) yield* pause(yield* pilot.learns(to));
 	const crews = crewed(moorings);
 	for (const [i, { stern = true, ...m }] of moorings.entries())
-		if (crews[i]) yield* pause(pilot.knows(berth(m, stern)));
+		if (crews[i]) yield* pause(yield* pilot.learns(berth(m, stern)));
 }
 
 /** `all` is whether boats without a crew are in it too; see own.ts for a finer way to row those. */

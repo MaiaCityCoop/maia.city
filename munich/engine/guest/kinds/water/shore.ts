@@ -3,6 +3,7 @@
 import type { Pt } from '../../../../city/geo';
 import { groundAt, HIRE, isWater, LEVEL, pathNear, SHORE, toBank } from '../../../lake/place';
 import type { Indoors } from '../../../move/space';
+import { made } from '../../../render/queue';
 
 /** Metres from the middle line of the nearest jetty. */
 function toPier(x: number, z: number): number {
@@ -95,10 +96,13 @@ export type Landing = {
 const APART = 50;
 
 /** Places at the bank where a path comes close to the water and the edge is low. */
-export function banks(wide: number): Landing[] {
+export const banks = (wide: number): Landing[] => made(banking(wide));
+/** The same in pieces. */
+export function* banking(wide: number): Generator<void, Landing[]> {
 	const out: Landing[] = [];
 	const n = SHORE.length;
 	for (let i = 0; i < n; i += 4) {
+		if (i % 80 === 76) yield;
 		const p = SHORE[i]!;
 		const [a, b] = [SHORE[(i + n - 3) % n]!, SHORE[(i + 3) % n]!];
 		const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;

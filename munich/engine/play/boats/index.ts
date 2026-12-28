@@ -58,7 +58,7 @@ export function* floating(): Generator<void, Boats> {
 function* afloat(fleet: Fleet, boating: Boating): Generator<void, Part> {
 	const object = new Object3D();
 	object.name = 'afloat';
-	const flotilla = yield* pause(new Flotilla(300, BERTHS.length + fleet.count));
+	const flotilla = yield* pause(yield* Flotilla.launched(300, BERTHS.length + fleet.count));
 	const vessels = new Vessels(flotilla);
 	const ropes = new Ropes(64);
 	const wet = new Wet();

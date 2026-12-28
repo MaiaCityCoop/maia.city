@@ -12,6 +12,7 @@ import { type Doing, pose as sits } from '../../../play/boats/crew/poses';
 import { BERTHS } from '../../../play/boats/lake/berths';
 import { type Float, floatMatrix, newFloat } from '../../../play/boats/lake/float';
 import { newDoing } from '../../../play/boats/lake/outing';
+import { made, pause } from '../../../render/queue';
 import { Flotilla } from '../../../play/boats/look/flotilla';
 import { type Vessel, Vessels } from '../../../play/boats/look/vessels';
 import { byClock } from '../../../play/boats/ride/strokes';
@@ -34,6 +35,20 @@ export function floats(p: Pose, out: Float): Float {
 /** Radians the head turns towards a guest, who sits behind the one that pedals or before a rower. */
 const GLANCE = 0.5;
 
+const guided = (lake: Lake) => lake.boats.filter((b) => b.crew);
+function launching(lake: Lake): Generator<void, Flotilla> {
+	const boats = guided(lake);
+	const rowing = boats.filter((b) => b.kind === 'rowboat').length;
+	return Flotilla.launched(boats.length * 3 + 1, rowing + 1);
+}
+const crewOf = (lake: Lake) => new Crew(guided(lake).map((b) => ({ seed: 5201 + b.no * 13 })));
+
+/** The boats, then who sits in them, then where each of them is. */
+export function* looking(lake: Lake): Generator<void, LakeLook> {
+	const flotilla = yield* pause(yield* launching(lake));
+	return new LakeLook(lake, flotilla, yield* pause(crewOf(lake)));
+}
+
 export class LakeLook {
 	readonly object = new Object3D();
 	private readonly flotilla: Flotilla;
@@ -44,12 +59,10 @@ export class LakeLook {
 	private readonly float = newFloat();
 	private readonly matrix = new Matrix4();
 
-	constructor(lake: Lake) {
-		const boats = lake.boats.filter((b) => b.crew);
-		const rowing = boats.filter((b) => b.kind === 'rowboat').length;
-		this.flotilla = new Flotilla(boats.length * 3 + 1, rowing + 1);
+	constructor(lake: Lake, flotilla = made(launching(lake)), crew = crewOf(lake)) {
+		const boats = guided(lake);
+		[this.flotilla, this.crew] = [flotilla, crew];
 		this.vessels = new Vessels(this.flotilla);
-		this.crew = new Crew(boats.map((b) => ({ seed: 5201 + b.no * 13 })));
 		this.drawn = boats.map((boat) => {
 			const { kind, no } = BERTHS[boat.no]!;
 			const wake = takeWake(kind === 'row' ? 1.3 : 1.6);

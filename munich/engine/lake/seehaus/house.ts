@@ -1,7 +1,7 @@
 // The Seehaus: four pavilions with swinging metal roofs, yellow walls behind white lattice, great
 // arched windows to the lake, a hall with a row of small round dormers, and the low glazed ways in
 // between. Its plan is the map's; the rest is read from photographs taken across the water.
-import { Group, Mesh, type MeshStandardMaterial } from 'three';
+import { type BufferGeometry, Group, Mesh, type MeshStandardMaterial } from 'three';
 import { type Mould, Mould as Clay, type V3 } from './mould';
 import { type Arch, OVER, roofAt, roofOver } from './roof';
 import { type Side, sideOf, type Way, WAYS } from './side';
@@ -229,29 +229,43 @@ function balustrade(white: Mould, b: Block): void {
 	white.tint = [1, 1, 1];
 }
 
+type Meshes = readonly (readonly [BufferGeometry, MeshStandardMaterial])[];
+
 export class House {
 	readonly object = new Group();
 	private readonly skins: MeshStandardMaterial[];
 
-	constructor() {
+	private constructor(all: Meshes) {
+		this.skins = all.map(([, skin]) => skin);
+		all.forEach(([shape, skin], i) => {
+			const mesh = new Mesh(shape, skin);
+			mesh.castShadow = i < 2;
+			mesh.receiveShadow = true;
+			mesh.matrixAutoUpdate = false;
+			this.object.add(mesh);
+		});
+	}
+
+	/** One block after the other. */
+	static *built(): Generator<void, House> {
 		const c: Clays = { metal: new Clay(), wall: new Clay(), white: new Clay(), pane: new Clay() };
 		for (const b of BLOCKS) {
 			roofOver(c.metal, b, ARCHES[b.name] ?? {});
 			walls(c, b, WAYS);
+			yield;
 		}
 		dormers(c, BLOCKS[1]!, 'west', 2.35);
 		dormers(c, BLOCKS[1]!, 'east', 2.35);
 		links(c);
 		balustrade(c.white, BLOCKS[0]!);
 		stalls(c);
-		this.skins = [sheets(), built('plaster', 0xe8d09a), painted(0xe9e6dd, 0.55), panes()];
-		[c.metal, c.wall, c.white, c.pane].forEach((clay, i) => {
-			const mesh = new Mesh(clay.geometry(), this.skins[i]);
-			mesh.castShadow = i < 2;
-			mesh.receiveShadow = true;
-			mesh.matrixAutoUpdate = false;
-			this.object.add(mesh);
-		});
+		yield;
+		return new House([
+			[c.metal.geometry(), sheets()],
+			[c.wall.geometry(), built('plaster', 0xe8d09a)],
+			[c.white.geometry(), painted(0xe9e6dd, 0.55)],
+			[c.pane.geometry(), panes()]
+		]);
 	}
 
 	update(): void {}
