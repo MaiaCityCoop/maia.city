@@ -22,6 +22,8 @@ export type Visit = {
 	looks: readonly { spot?: Spot; world: World; seconds?: number; above?: number }[];
 	/** What a first visit adds for good in arrays and on the card; no second one adds anything. */
 	leaves?: Weight;
+	/** The code of a first visit, where a place has more of it than others. */
+	code?: number;
 	/** What else belongs to the same place and comes along: all its pieces, if nothing is said. */
 	with?: readonly PieceName[];
 	/** What one does there, once all of it stands. */
@@ -45,7 +47,7 @@ const weightOf = (what: string): Weight =>
 	what in PIECES ? PIECES[what as PieceName] : SITES[what as SiteName];
 
 export async function visits(page: Page, name: SiteName, visit: Visit): Promise<void> {
-	const { leaves = { card: 0.3e6, page: 0.8e6 } } = visit;
+	const { leaves = { card: 0.3e6, page: 0.8e6 }, code = CODE } = visit;
 	const own = listed(name);
 	const come = visit.with ?? (own.pieces ?? []).map((it) => it.name);
 	const town = new Town(page, [own], { card: 200e6, page: 100e6 });
@@ -60,7 +62,7 @@ export async function visits(page: Page, name: SiteName, visit: Visit): Promise<
 	const lid = [name, ...come].map(weightOf).reduce((sum, it) => plus(sum, it));
 	for (let round = 0; round < 3; round++) {
 		// The first visit also brings what stays, and from then on that is no longer counted.
-		const free = round ? { card: 0, page: 0 } : { card: leaves.card, page: CODE };
+		const free = round ? { card: 0, page: 0 } : { card: leaves.card, page: code };
 		const since = { card: before.card, page: after[0]?.page ?? before.page };
 		const most = { card: 0, page: 0 };
 		town.spent.length = 0;
@@ -100,7 +102,7 @@ export async function visits(page: Page, name: SiteName, visit: Visit): Promise<
 	}
 	expect(first.card - before.card).toBeLessThan(leaves.card);
 	expect(left).toBeLessThan(leaves.page);
-	expect(first.page - before.page).toBeLessThan(CODE);
+	expect(first.page - before.page).toBeLessThan(code);
 	expect(third.page - first.page).toBeLessThan(DRIFTS);
 	expect(stream.keeper.taken).toEqual({ card: 0, page: 0 });
 	stream.dispose();

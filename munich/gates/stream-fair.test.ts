@@ -31,6 +31,9 @@ test('it comes, is no heavier than it said, and goes without a trace, three time
 	await visits(page, NAME, {
 		// The clothes and what is carried in the tents stay in the page: the next visit finds them.
 		leaves: { card: 1.3e6, page: 4.5e6 },
+		// Rides, tents and a crowd are the most code of all places: the page's count is up by 15.4 MB,
+		// and by 3.6 with the compiler off (stream-born.ts).
+		code: 18e6,
 		looks: [
 			{ spot: street, world: FAIR, seconds: 4 },
 			{ spot: inside, world: FAIR, seconds: 4 },
