@@ -5,6 +5,7 @@ import { resolve } from '$app/paths';
 import abi from '../../../engine/abi/abi.rs?raw';
 import { op } from '../data.svelte';
 import type { Loaded } from '../../../api/shared';
+import { attempt } from './attempt';
 
 const FILES = ['analyse.wasm.gz', 'emit.wasm.gz', 'link.wasm.gz', 'sysroot.bundle.gz'] as const;
 const SABI = `${resolve('/')}engine/sabi/`;
@@ -48,9 +49,18 @@ let ready: Promise<Worker> | null = null;
 async function start(say: (line: string) => void) {
 	await fill(say);
 	say('Starting the compiler…');
-	const worker = new Worker(`${SABI}worker.js`, { type: 'module' });
+	const worker = new Worker(`${SABI}alone.js`, { type: 'module' });
 	await until(worker, 'ready', { type: 'init' });
 	return worker;
+}
+
+/** How long the compiler waits for another program before it gives its memory back. */
+const IDLE_MS = 3_000;
+let idle: ReturnType<typeof setTimeout> | undefined;
+/** Ends the compiler; the next program starts another from what this browser has kept. */
+function end() {
+	void ready?.then((worker) => worker.terminate()).catch(() => {}); // it never started
+	ready = null;
 }
 
 /** What the compiler said, as one text whatever its shape. */
@@ -77,13 +87,16 @@ let queue: Promise<unknown> = Promise.resolve();
 
 /** Compiles a program and keeps the result for everyone; answers its WASM and its hash. */
 export function compile(doc: Loaded, say: (line: string) => void) {
-	const mine = queue.then(async () => {
+	const work = async () => {
+		clearTimeout(idle);
 		ready ??= start(say).catch((e) => {
 			ready = null;
 			throw e;
 		});
 		const worker = await ready;
 		say(`Compiling ${doc.title}…`);
+		// A program that is wrong is a result, and kept. That the compiler itself broke says nothing
+		// about the program, only about this browser: it is thrown, and nothing is kept.
 		const rust = Object.entries(doc.files).filter(([path]) => path.endsWith('.rs'));
 		const files = { ...Object.fromEntries(rust), 'src/abi.rs': abi };
 		const crate = { id: 'program', name: 'program', kind: 'cdylib', edition: '2021' };
@@ -94,8 +107,11 @@ export function compile(doc: Loaded, say: (line: string) => void) {
 			strip: 'symbols',
 			fresh: false,
 			crates: [{ ...crate, ...rest, root: 'src/lib.rs', files }]
-		}).catch((e: Error): Said => ({ type: 'error', ok: false, message: e.message }));
-		const log = (words(done.diagnostics) || done.message || '').slice(0, 20_000);
+		}).catch((e) => {
+			end();
+			throw e;
+		});
+		const log = words(done.diagnostics).slice(0, 20_000);
 		const wasm = done.ok === false ? undefined : done.wasmBytes;
 		const { hash } = await op<{ hash: string | null }>('engine.built', {
 			source: doc.build!.source,
@@ -104,7 +120,13 @@ export function compile(doc: Loaded, say: (line: string) => void) {
 		});
 		if (!wasm || !hash) throw new Error(`${doc.title} does not compile:\n${log}`);
 		return { wasm, hash };
-	});
+	};
+	const mine = queue
+		.then(() => attempt(localStorage, window, work))
+		.finally(() => {
+			clearTimeout(idle);
+			idle = setTimeout(end, IDLE_MS);
+		});
 	queue = mine.catch(() => {}); // the next one starts whatever became of this one
 	return mine;
 }

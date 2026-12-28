@@ -36,11 +36,6 @@ const COMPILER = [
 		sha256: '46218fd27daab64d9c08859a7169b40c63471aae452f11629740cc596cc04386'
 	},
 	{
-		url: `${RAW}/task-worker.js`,
-		to: 'task-worker.js',
-		sha256: '587522cee46237993ec4064d16f91e5f1bf051401977abb019c18a9af9cd777f'
-	},
-	{
 		url: `${RAW}/wasi.js`,
 		to: 'wasi.js',
 		sha256: 'ce410a98955cdbf58088ded2fb8d895ed13bde4c90c69d9cda9af5dd84aa0be5'
@@ -56,6 +51,13 @@ const COMPILER = [
 		sha256: '2980387b9a3adfe92faf3f6c496bc188d68d454d00ab081c41e49ef354120f4d'
 	}
 ];
+
+/** Starts the compiler without its pool: four workers each hold a copy of it and of Rust's library
+ * (1.7 GB, which ends the tab on a phone), one needs 0.7 GB and is as fast on programs of our size. */
+const ALONE = {
+	'no-pool.js': 'self.Worker = undefined;\n',
+	'alone.js': "import './no-pool.js';\nimport './worker.js';\n"
+};
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -123,6 +125,7 @@ async function build() {
 				writeFileSync(place, await fetched(url, want));
 			})
 		);
+		for (const [name, text] of Object.entries(ALONE)) writeFileSync(join(OUT, 'sabi', name), text);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

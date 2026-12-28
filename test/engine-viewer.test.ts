@@ -2,6 +2,7 @@
 // nothing but its input, and a film's camera is a function of its time.
 import { expect, test } from 'bun:test';
 import type { Manifest } from '../api/shared';
+import { attempt } from '../src/lib/engine/attempt';
 import { cameraAt, momentAt, type Shot } from '../src/lib/engine/film';
 import { open } from '../src/lib/engine/program';
 import { boxOf, dataOf, rebased, row, type WorldData } from '../src/lib/engine/scene';
@@ -72,4 +73,29 @@ test('places get the numbers of the kernel, and pieces stand beside each other o
 	expect(places[0][1]).toBe(0.5);
 	expect(places[1][0] - places[0][0]).toBeCloseTo(2.12);
 	expect(height).toBe(2.5);
+});
+
+test('a page that died while compiling says so once, and does not die again at once', async () => {
+	const kept = new Map<string, string>();
+	const marks = {
+		getItem: (k: string) => kept.get(k) ?? null,
+		setItem: (k: string, v: string) => void kept.set(k, v),
+		removeItem: (k: string) => void kept.delete(k)
+	};
+	const page = new EventTarget();
+	expect(await attempt(marks, page, async () => kept.size)).toBe(1);
+	expect(kept.size).toBe(0);
+	await expect(attempt(marks, page, () => Promise.reject(new Error('no')))).rejects.toThrow('no');
+	expect(kept.size).toBe(0);
+
+	void attempt(marks, page, () => new Promise(() => {})); // the page dies here
+	let tried = 0;
+	const again = async () => ++tried;
+	await expect(attempt(marks, new EventTarget(), again)).rejects.toThrow('ran out of memory');
+	expect(tried).toBe(0);
+	expect(await attempt(marks, new EventTarget(), again)).toBe(1);
+
+	void attempt(marks, page, () => new Promise(() => {}));
+	page.dispatchEvent(new Event('pagehide'));
+	expect(kept.size).toBe(0);
 });
