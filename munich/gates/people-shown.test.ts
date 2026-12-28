@@ -4,7 +4,7 @@
 import './folk/grown';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { makeAside, PATIENCE } from '../engine/aside';
-import type { Packed } from '../engine/people/library';
+import { Folded } from '../engine/people/folded';
 import { made } from '../engine/people/made';
 import { givePeople, openPeople, showBody } from '../engine/people/measured';
 import type { PeopleFile } from '../engine/people/measured/file';
@@ -57,7 +57,10 @@ test('only who shows the measured ones fetches their file', async () => {
 
 test('a script beside the page that hangs is given up after a minute', async () => {
 	const warn = spyOn(console, 'warn').mockImplementation(() => {});
-	const model: Packed = { triangles: 1, data: new Float32Array(8) };
+	const model = new Folded(
+		1,
+		Float32Array.from({ length: 24 }, (_, i) => i)
+	);
 	let stopped = 0;
 	class Hangs {
 		onmessage?: (e: { data: unknown }) => void;
@@ -65,7 +68,9 @@ test('a script beside the page that hangs is given up after a minute', async () 
 			stopped++;
 		}
 		postMessage() {
-			queueMicrotask(() => this.onmessage?.({ data: ['a hat that came', model] }));
+			queueMicrotask(() =>
+				this.onmessage?.({ data: structuredClone(['a hat that came', model.sent]) })
+			);
 		}
 	}
 	Object.assign(globalThis, { Worker: Hangs });
@@ -74,9 +79,9 @@ test('a script beside the page that hangs is given up after a minute', async () 
 	expect(stopped).toBe(1);
 	expect(String(warn.mock.calls[0])).toContain('people are made on the page');
 	// What came in time is used, and the page makes what is missing.
-	const own = () => ({ ...model });
-	expect(made('a hat that came', own)).toBe(model);
-	expect(made('a hat that did not', own)).not.toBe(model);
+	const own = { triangles: 1, data: new Float32Array(24) };
+	expect([...made('a hat that came', () => own).data]).toEqual([...model.data]);
+	expect(made('a hat that did not', () => own)).toBe(own);
 	warn.mockRestore();
 }, 5000);
 
