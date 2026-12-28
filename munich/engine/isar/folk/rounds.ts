@@ -154,7 +154,12 @@ export function* rounding(site: Site, ground: HeightAt, near?: Around): Generato
 		if (line.length <= 7) continue;
 		yield;
 		const even = smoothRound(line, 0.8);
-		all = joined(all, waysOf(near ? clearOf(even, near) : even, lanesOn(even), ground));
+		yield;
+		const free = near ? clearOf(even, near) : even;
+		yield;
+		const lanes = lanesOn(even);
+		yield;
+		all = joined(all, waysOf(free, lanes, ground));
 	}
 	return all;
 }
