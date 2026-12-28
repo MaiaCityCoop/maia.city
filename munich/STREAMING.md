@@ -42,7 +42,7 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 
 | What                          | Card, MB | Arrays, MB | Weighed at most (m) |
 | ----------------------------- | -------- | ---------- | ------------------- |
-| All that streams (`POT`)      | 97       | 60.5       |                     |
+| All that streams (`POT`)      | 102.5    | 60.5       |                     |
 | Near houses with their relief | 28       | 0          | 27.9                |
 | Hedges, beds, twigs, flowers  | 2        | 0          | 1.6 (c)             |
 | Ground with its kerbs         | 8        | 5.6        | 7.6 and 5.5         |

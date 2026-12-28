@@ -57,7 +57,8 @@ export const PIECES = {
 	'match in the stadium': { card: 5 * MB, page: 20 * MB },
 	Oktoberfest: { card: 24 * MB, page: 25 * MB },
 	'people at the Oktoberfest': { card: 12 * MB, page: 6 * MB },
-	'hall of a tent': { card: 19 * MB, page: 11 * MB }
+	// With the one picture of all words in the tents, which comes and goes with it.
+	'hall of a tent': { card: 24.5 * MB, page: 11 * MB }
 } as const satisfies Record<string, Weight>;
 export type PieceName = keyof typeof PIECES;
 
@@ -75,7 +76,7 @@ export const COMES: Partial<Record<SiteName, number>> = {
 /** The lid of the houses and of the places. Any place fits under it with the houses around it, the
  * fair with somebody in a tent being the heaviest, and wherever none is near, the houses keep to
  * their own share and the rest stays free. */
-export const BUILT: Weight = { card: 70 * MB, page: 46 * MB };
+export const BUILT: Weight = { card: 75.5 * MB, page: 46 * MB };
 /** The lid itself, for all that streams: ground, rivers and what stands by them, hedges and beds. */
 export const POT: Weight = [GREEN, GROUND, WATER, RIVERSIDE].reduce(
 	(all, line) => plus(all, line),
