@@ -42,7 +42,7 @@ import type { Small } from './small';
 import type { PartName } from './solid/register';
 import { buildStadium, STADIUM } from './stadium';
 import { STADIUM_PIECES } from './stadium/pieces';
-import type { Asked } from './stream/helper';
+import type { Asked } from './parcel';
 import type { Piece } from './stream/pieces';
 import { buildWiesn } from './wiesn';
 import { ALONG as MEADOW, FAIR_PIECES } from './wiesn/pieces';

@@ -1,6 +1,6 @@
 // Round wood: trunks, limbs, twigs, roots and poles as tubes, put together into one mesh.
-import { BufferAttribute, BufferGeometry } from 'three';
 import { add, clamp, cross, unit, type V3 } from './dice';
+import type { Shape } from './shape';
 
 export const BARK = { furrowed: 0, smooth: 1, root: 2, twig: 3 } as const;
 export type Bark = keyof typeof BARK;
@@ -29,7 +29,7 @@ export class Tubes {
 	}
 
 	/** `lit` tells how much sky a place sees. */
-	geometry(lit: Lit): BufferGeometry {
+	shape(lit: Lit): Shape {
 		const thickest = (t: Tube) => Math.max(...t.radius);
 		// Thick wood first: its shadows, and a look from afar, stop where the twigs begin.
 		this.tubes.sort((a, b) => thickest(b) - thickest(a));
@@ -83,13 +83,14 @@ export class Tubes {
 				}
 			});
 		}
-		const g = new BufferGeometry();
-		g.setAttribute('position', new BufferAttribute(position, 3));
-		g.setAttribute('normal', new BufferAttribute(normal, 4, true));
-		g.setAttribute('uv', new BufferAttribute(uv, 2));
-		g.setAttribute('look', new BufferAttribute(look, 4));
-		g.setIndex(new BufferAttribute(index, 1));
-		g.userData.thick = thick;
-		return g;
+		return {
+			lists: {
+				position: { array: position, each: 3 },
+				normal: { array: normal, each: 4, unit: true },
+				uv: { array: uv, each: 2 },
+				look: { array: look, each: 4 }
+			},
+			...{ index, thick }
+		};
 	}
 }

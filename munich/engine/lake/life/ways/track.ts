@@ -7,8 +7,32 @@ export const SAMPLES = LOOP / STEP;
 /** x, z, height of what it stands or floats on, heading, metres gone, 1 afloat. */
 export const PER_SAMPLE = 6;
 
+/** Such a table in two bytes a number: how far each lies between the least and the most of its kind.
+ * Two hundred birds held six megabytes; this is a third of that, and off by millimetres. */
+export type Kept = { list: Uint16Array; from: Float64Array; step: Float64Array };
+
+export function kept(at: Float32Array): Kept {
+	const from = new Float64Array(PER_SAMPLE).fill(Infinity);
+	const to = new Float64Array(PER_SAMPLE).fill(-Infinity);
+	at.forEach((v, k) => {
+		const n = k % PER_SAMPLE;
+		from[n] = Math.min(from[n]!, v);
+		to[n] = Math.max(to[n]!, v);
+	});
+	const step = to.map((most, n) => (most - from[n]!) / 65535);
+	const list = Uint16Array.from(at, (v, k) => {
+		const n = k % PER_SAMPLE;
+		return step[n] ? Math.round((v - from[n]!) / step[n]!) : 0;
+	});
+	return { list, from, step };
+}
+
+/** Number `n` of a sample. */
+export const told = ({ list, from, step }: Kept, sample: number, n: number): number =>
+	from[n]! + list[sample * PER_SAMPLE + n]! * step[n]!;
+
 export type Track = {
-	at: Float32Array;
+	at: Kept;
 	/** Metres gone in one whole loop, so that the feet go on where the loop ends. */
 	round: number;
 	/** When each act begins, in order, and which it is; the first begins at 0. */
@@ -55,22 +79,26 @@ export function whereIs(track: Track, time: number, out: Here): Here {
 	const i0 = (i1 + SAMPLES - 1) % SAMPLES;
 	const i2 = (i1 + 1) % SAMPLES;
 	const i3 = (i1 + 2) % SAMPLES;
-	const [a, b, c, d] = [i0 * PER_SAMPLE, i1 * PER_SAMPLE, i2 * PER_SAMPLE, i3 * PER_SAMPLE];
-	out.x = curve(at[a]!, at[b]!, at[c]!, at[d]!, t);
-	out.z = curve(at[a + 1]!, at[b + 1]!, at[c + 1]!, at[d + 1]!, t);
-	out.y = curve(at[a + 2]!, at[b + 2]!, at[c + 2]!, at[d + 2]!, t);
-	out.rise = slope(at[a + 2]!, at[b + 2]!, at[c + 2]!, at[d + 2]!, t) / STEP;
+	const along = (n: number) =>
+		curve(told(at, i0, n), told(at, i1, n), told(at, i2, n), told(at, i3, n), t);
+	out.x = along(0);
+	out.z = along(1);
+	out.y = along(2);
+	out.rise = slope(told(at, i0, 2), told(at, i1, 2), told(at, i2, 2), told(at, i3, 2), t) / STEP;
 	// Headings are kept without jumps inside the loop; over its end the shorter way round counts.
-	const swing = at[c + 3]! - at[b + 3]!;
+	const heading = told(at, i1, 3);
+	const swing = told(at, i2, 3) - heading;
 	const turn = swing - Math.round(swing / (Math.PI * 2)) * Math.PI * 2;
-	out.heading = at[b + 3]! + turn * t;
+	out.heading = heading + turn * t;
 	out.swing = turn / STEP;
-	const lap = (k: number, i: number) =>
-		at[k + 4]! + (i < i1 ? round : 0) - (i > i1 && k === a ? round : 0);
-	const [g0, g1, g2, g3] = [lap(a, Math.max(i0, i1)), at[b + 4]!, lap(c, i2), lap(d, i3)];
+	const g0 = told(at, i0, 4) - (i0 > i1 ? round : 0);
+	const g1 = told(at, i1, 4);
+	const g2 = told(at, i2, 4) + (i2 < i1 ? round : 0);
+	const g3 = told(at, i3, 4) + (i3 < i1 ? round : 0);
 	out.gone = curve(g0, g1, g2, g3, t);
 	out.speed = Math.max(slope(g0, g1, g2, g3, t) / STEP, 0);
-	out.afloat = at[b + 5]! + (at[c + 5]! - at[b + 5]!) * t;
+	const afloat = told(at, i1, 5);
+	out.afloat = afloat + (told(at, i2, 5) - afloat) * t;
 	actAt(track, now, out);
 	return out;
 }

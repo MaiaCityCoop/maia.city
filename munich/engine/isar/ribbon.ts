@@ -3,6 +3,7 @@
 // skin over the city's own paths, whose edges the map has cut with a knife.
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import type { Pt } from '../../city/geo';
+import { made } from '../render/queue';
 import { weathered } from '../surface';
 import type { Floor } from './floor';
 import { fine, type Way } from './ways';
@@ -88,14 +89,25 @@ function sparse(line: readonly Pt[]): Pt[] {
 	return out;
 }
 
+/** Points of the lines laid in one go. */
+const AT_ONCE = 250;
+
 /** Where across a path its corners lie, as shares of its reach. */
 const ACROSS = [-1, -0.5, 0, 0.5, 1] as const;
 
-export function shapeOf(skins: readonly Skin[], floor: Floor): BufferGeometry {
+export const shapeOf = (skins: readonly Skin[], floor: Floor): BufferGeometry =>
+	made(shaping(skins, floor));
+
+function* shaping(skins: readonly Skin[], floor: Floor): Generator<void, BufferGeometry> {
 	const [at, way, index]: number[][] = [[], [], []];
+	let seen = 0;
 	for (const { line, half, made } of skins) {
 		const points = made === MADE.trodden ? line : sparse(line);
 		const reach = half + EDGE;
+		if ((seen += points.length) > AT_ONCE) {
+			seen = 0;
+			yield;
+		}
 		points.forEach(([x, z], i) => {
 			const [a, b] = [points[Math.max(i - 1, 0)]!, points[Math.min(i + 1, points.length - 1)]!];
 			const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -126,6 +138,7 @@ export function shapeOf(skins: readonly Skin[], floor: Floor): BufferGeometry {
 			}
 		});
 	}
+	yield;
 	const g = new BufferGeometry();
 	g.setAttribute('position', new BufferAttribute(new Float32Array(at!), 3));
 	g.setAttribute('aWay', new BufferAttribute(new Float32Array(way!), 4));
@@ -134,8 +147,12 @@ export function shapeOf(skins: readonly Skin[], floor: Floor): BufferGeometry {
 	return g;
 }
 
-export function layPaths(skins: readonly Skin[], floor: Floor): Mesh {
-	const mesh = new Mesh(shapeOf(skins, floor), skinned());
+export const layPaths = (skins: readonly Skin[], floor: Floor): Mesh =>
+	made(layingPaths(skins, floor));
+
+/** The same path by path, for a picture that is running already. */
+export function* layingPaths(skins: readonly Skin[], floor: Floor): Generator<void, Mesh> {
+	const mesh = new Mesh(yield* shaping(skins, floor), skinned());
 	mesh.name = 'worn paths by the river';
 	mesh.receiveShadow = true;
 	mesh.renderOrder = 1;

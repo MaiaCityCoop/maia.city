@@ -2,6 +2,7 @@
 // what they bring to stand on or to bump into comes with them, and goes with them.
 import type { Object3D } from 'three';
 import { type Body, isPost } from '../body';
+import type { Guests } from '../guest';
 import type { Part } from '../part';
 import type { Surfing } from '../play/surf/ride/surfing';
 import type { Offers } from './offers';
@@ -27,6 +28,29 @@ export function follow(
 	const hears = (part: Part, there: boolean) => tell(part as Offers, there);
 	city?.comings.add(hears);
 	return () => void city?.comings.delete(hears);
+}
+
+/** The same for whoever takes a boat or a board: both come and go with their place. What it returns
+ * takes them all back, for when whoever takes them goes and the place stays. */
+export function joined(
+	city: Comings | undefined,
+	parts: readonly Offers[],
+	guests: Guests
+): () => void {
+	const taken = new Map<Offers, (() => void) | undefined>();
+	const tell = (part: Offers, there: boolean) => {
+		if (there) return void (part.joins && taken.set(part, part.joins(guests)));
+		taken.get(part)?.();
+		taken.delete(part);
+	};
+	for (const part of parts) tell(part, true);
+	const hears = (part: Part, there: boolean) => tell(part as Offers, there);
+	city?.comings.add(hears);
+	return () => {
+		city?.comings.delete(hears);
+		for (const gives of taken.values()) gives?.();
+		taken.clear();
+	};
 }
 
 /** The bodies of a part that comes to a standing city, as something it brings; nothing if it has

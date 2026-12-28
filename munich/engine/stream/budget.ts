@@ -98,12 +98,17 @@ export const rising = (stone: TileFiles['stone'] = {}): PartName[] =>
 	STONES.filter((name) => stone[name]);
 const STONES = ['riverside', 'landmarks'] as const satisfies PartName[];
 
+/** Places that come in several pieces, each with a weight and a reach of its own (parcels.ts). */
+export const PIECED: readonly PartName[] = [
+	...(['lake and Seehaus', 'Eisbach wave', 'Isar walk, south'] as const),
+	...(['Isar walk, north', 'people on the Isar walk, north'] as const)
+];
+
 const NONE: ReadonlySet<PartName> = new Set();
-const ALL: ReadonlySet<PartName> = new Set(Object.keys(SITES) as SiteName[]);
-type Which = { rung?: Rung; tiles?: Partial<TileFiles>; lake?: string };
-/** Whether anything streams in a city out of these files. A page that opens at the lake is built as
- * before: the lake takes 93 MB by itself, and has to stream before the houses beside it can. */
-export const streams = ({ rung, tiles, lake }: Which): boolean => !!rung && !!tiles && !lake;
+const ALL: ReadonlySet<PartName> = new Set([...(Object.keys(SITES) as SiteName[]), ...PIECED]);
+type Which = { rung?: Rung; tiles?: Partial<TileFiles> };
+/** Whether anything streams in a city out of these files, wherever it opens. */
+export const streams = ({ rung, tiles }: Which): boolean => !!rung && !!tiles;
 /** The parts the opening leaves out there: those that come and go by themselves, which the smallest
  * city has none of at all, and those that stand all over the city in another way (growing.ts). */
 export const coming = (files: Which): ReadonlySet<PartName> =>

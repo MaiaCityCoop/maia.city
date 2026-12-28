@@ -3,6 +3,7 @@
 // graphics card and half a second of work, the pictures for the distance are as much again; three
 // groups with a chest each had all of it three times.
 import type { DataTexture, IUniform, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { lentPictures } from '../people/lent';
 import { Library, SHELF, table } from '../people/library';
 import { ROWS, WIDTH } from '../people/motion/clips';
 import { takePictures } from '../people/pictures';
@@ -33,7 +34,8 @@ export class Chest {
 	 * `unseen` once they go: the chest itself stays open for as long as somebody walks. */
 	pictures(renderer: WebGLRenderer): WebGLRenderTarget {
 		this.shown++;
-		if (this.taken) return this.taken;
+		const there = lentPictures() ?? this.taken;
+		if (there) return there;
 		const poses = table(gardenPoses(), WIDTH, ROWS);
 		const uniforms: Record<string, IUniform> = {
 			uLibrary: { value: this.texture },

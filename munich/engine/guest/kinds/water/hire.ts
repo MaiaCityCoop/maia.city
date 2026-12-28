@@ -7,11 +7,12 @@ import type { Frame } from '../../../part';
 import { BERTHS } from '../../../play/boats/lake/berths';
 import { newFloat } from '../../../play/boats/lake/float';
 import type { Obstacles } from '../../../play/boats/ride/around';
+import { moulded } from '../../../play/boats/look/flotilla';
 import type { Boating } from '../../../play/boats/ride/boating';
 import type { Offers } from '../../offer';
 import { type Afloat, afloat } from './hull';
 import type { Lake } from './afloat';
-import { crewed, lakeOf } from './index';
+import { crewed, lakeOf, surveyed } from './index';
 import { floats, LakeLook } from './look';
 import { OwnBoats } from './own';
 import { newPose } from '../../../move/ride';
@@ -25,6 +26,13 @@ export type Others = { mine(berth: number): boolean; add(to: Obstacles): void };
 
 const pose = newPose();
 const float = newFloat();
+
+/** The same made in pieces, for a lake somebody is just coming to. */
+export function* hiring(boating: Boating): Generator<void, Hire> {
+	yield* surveyed(BERTHS);
+	yield* moulded();
+	return new Hire(boating);
+}
 
 export class Hire implements Others {
 	readonly lake: Lake;

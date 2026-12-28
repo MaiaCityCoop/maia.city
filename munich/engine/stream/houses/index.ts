@@ -27,6 +27,8 @@ export type TileFiles = {
 	water?: Addresses;
 	/** Bridges and other moulded buildings, set by set (stream/stone). */
 	stone?: StoneFiles;
+	/** The file of the Kleinhesseloher See, fetched when somebody comes near (lake/sites.ts). */
+	lake?: string;
 	worker?: string;
 };
 

@@ -2,6 +2,7 @@
 // high enough to lean on, open wherever a path comes through. How high it is and where its gaps
 // are is set by eye.
 import type { Pt } from '../../../city/geo';
+import { made } from '../../render/queue';
 import { placeAt } from '../course';
 import type { Thing } from '../things';
 import type { Site } from './plan';
@@ -30,13 +31,14 @@ function borderAt({ floor, near }: Site, s: number): number | null {
 const ASIDE = [0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8] as const;
 /** The line that meets the fewest trees and bends the least: the cheapest way through all joints,
  * where a tree in the way costs as much as three bends. */
-function around(
+function* around(
 	line: readonly (number | null)[],
 	free: (i: number, v: number) => boolean
-): (number | null)[] {
+): Generator<void, (number | null)[]> {
 	let cost: number[] = ASIDE.map((a) => a * 0.1);
 	const back: number[][] = [];
 	for (const [i, v] of line.entries()) {
+		if (i % AT_ONCE === 0) yield;
 		const from: number[] = [];
 		cost = ASIDE.map((aside, k) => {
 			const here = v === null ? 0 : (free(i, v - aside) ? 0 : 9) + aside * 0.1;
@@ -58,11 +60,21 @@ function around(
 	return out;
 }
 
+/** Joints looked at in one go. */
+const AT_ONCE = 30;
+
 /** `stands` is what is already there: benches with their backs to it keep their room. */
-export function floodWall(site: Site, stands: readonly Thing[]): Thing[] {
+export const floodWall = (site: Site, stands: readonly Thing[]): Thing[] =>
+	made(walling(site, stands));
+
+/** The same some joints at a time, for a picture that is running already. */
+export function* walling(site: Site, stands: readonly Thing[]): Generator<void, Thing[]> {
 	const { floor, near, trunk } = site;
 	const found: (number | null)[] = [];
-	for (let s = WALLED.from; s <= WALLED.to; s += PIECE) found.push(borderAt(site, s));
+	for (let s = WALLED.from; s <= WALLED.to; s += PIECE) {
+		if (found.length % AT_ONCE === 0) yield;
+		found.push(borderAt(site, s));
+	}
 	// Built straight: a lay-by or a tree pit in the pavement does not bend it.
 	const even = found.map((_, i) => {
 		const some = found.slice(Math.max(i - 6, 0), i + 7).filter((v) => v !== null) as number[];
@@ -79,11 +91,12 @@ export function floodWall(site: Site, stands: readonly Thing[]): Thing[] {
 		near.off(x, z) > 0.5 &&
 		trunk(x, z) > 0.62 &&
 		!left.some((t) => Math.hypot(t.x - x, t.z - z) < 1.1);
-	const line = around(calm, (i, v) =>
+	const line = yield* around(calm, (i, v) =>
 		[-0.5, 0, 0.5].every((k) => free(...placeAt(WALLED.from + (i + k) * PIECE, -v)))
 	);
 	const out: Thing[] = [];
 	for (let i = 1; i < line.length; i++) {
+		if (i % (AT_ONCE * 4) === 0) yield;
 		if (line[i - 1] === null || line[i] === null) continue;
 		const s = WALLED.from + i * PIECE;
 		const [a, b] = [placeAt(s - PIECE, -line[i - 1]!), placeAt(s, -line[i]!)];

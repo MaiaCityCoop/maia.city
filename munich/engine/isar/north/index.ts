@@ -12,7 +12,7 @@ import { stuffOf } from './furniture';
 import { tables } from './garden';
 import { Growth } from './growth';
 import { type Walk, walkOf } from './opened';
-import { between, HOME, walkSeam } from './plan';
+import { between, HOME, walkSeam, WHOLE } from './plan';
 import { Sheet } from './sheet';
 
 type Seen = Pick<Kit, 'baked' | 'renderer' | 'height'>;
@@ -33,11 +33,12 @@ export function away(x: number, high: number, z: number): number {
 
 /** Something of the walk that is built piece by piece and then told about every frame. */
 export type Piece = { object: Object3D; update(frame: Frame): void; dispose(): void };
-type Making = Generator<void, Piece>;
+export type Making = Generator<void, Piece>;
 
-function* ground(walk: Walk): Making {
+/** The ground, or a stretch of it `from` north to south. */
+export function* ground(walk: Walk, from?: readonly [number, number]): Making {
 	const material = floorMaterial(walk.sown!);
-	const sheet = yield* Sheet.grow(walk.land, walk.wood, material);
+	const sheet = yield* Sheet.grow(walk.land, walk.wood, material, from);
 	return {
 		object: sheet.mesh,
 		update: ({ camera, air }) => {
@@ -52,18 +53,16 @@ function* ground(walk: Walk): Making {
 }
 
 // biome-ignore lint/correctness/useYield: every piece is made the same way, the small ones at once
-function* undergrowth(walk: Walk): Making {
+export function* undergrowth(walk: Walk): Making {
 	return new Growth(walk);
 }
 
 /** What stands all year is in the city's own register; the bicycles of the guests join it here. */
-function* stuff(walk: Walk, baked: Kit['baked'], join: (guests: Standing) => void): Making {
+export function* stuff(walk: Walk, baked: Kit['baked'], join: (guests: Standing) => void): Making {
 	const { things } = yield* stuffOf(walk, baked);
 	yield;
-	const [drawn, guests] = [
-		new Things(things),
-		solid(things.filter((t) => t.brought !== undefined))
-	];
+	const drawn = yield* Things.laid(things);
+	const guests = solid(things.filter((t) => t.brought !== undefined));
 	join(guests);
 	return {
 		object: drawn.object,
@@ -76,11 +75,11 @@ function* stuff(walk: Walk, baked: Kit['baked'], join: (guests: Standing) => voi
 }
 
 // biome-ignore lint/correctness/useYield: see above
-function* garden(walk: Walk): Making {
+export function* garden(walk: Walk): Making {
 	return tables(walk);
 }
 
-function* people(walk: Walk, { baked, renderer, height }: Seen): Making {
+export function* people(walk: Walk, { baked, renderer, height }: Seen): Making {
 	const laid = yield* stuffOf(walk, baked);
 	yield;
 	return yield* folk(renderer, walk, baked.streets, laid, height);
@@ -164,7 +163,7 @@ export function northGround({ height, baked }: Pick<Kit, 'height' | 'baked'>): P
 			]
 		: [];
 	const part = new Waiting('map', plans, (there) => {
-		walkSeam.uWalkThere.value = there ? 1 : 0;
+		walkSeam.uWalkThere.value = there ? WHOLE : 0;
 	});
 	const solids = () => guests?.solids?.() ?? null;
 	return Object.assign(part, { indoors: { floor: () => null, free: () => null, solids } });

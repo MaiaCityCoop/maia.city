@@ -10,6 +10,7 @@ import {
 } from 'three';
 import { chance } from '../../people/random';
 import type { Frame } from '../../part';
+import { pause } from '../../render/queue';
 import { toBank } from '../place';
 import { floorAt, gravelAt, SLABS } from './floor';
 import { type Item, Lot } from './lots';
@@ -23,14 +24,15 @@ import { GARDEN_TREES } from './trees';
 import { toEdge } from './trodden';
 
 /** A sheet of points half a metre apart; `rim` runs from 0 at its ragged edge to 1 inside. */
-function sheet(): BufferGeometry {
+function* sheet(): Generator<void, BufferGeometry> {
 	const step = 0.75;
 	const [x0, z0, x1, z1] = [1636, -2597, 1723, -2502];
 	const [w, h] = [Math.round((x1 - x0) / step) + 1, Math.round((z1 - z0) / step) + 1];
 	const at = new Float32Array(w * h * 3);
 	const rim = new Float32Array(w * h);
 	const index: number[] = [];
-	for (let j = 0; j < h; j++)
+	for (let j = 0; j < h; j++) {
+		if (j % 16 === 0) yield;
 		for (let i = 0; i < w; i++) {
 			const [x, z] = [x0 + i * step, z0 + j * step];
 			const k = j * w + i;
@@ -41,6 +43,8 @@ function sheet(): BufferGeometry {
 			if (four.every((c) => rim[c]! < -0.4)) continue;
 			index.push(four[0]!, four[1]!, four[2]!, four[0]!, four[2]!, four[3]!);
 		}
+	}
+	yield;
 	const g = new BufferGeometry();
 	g.setAttribute('position', new BufferAttribute(at, 3));
 	g.setAttribute('rim', new BufferAttribute(rim, 1));
@@ -85,7 +89,7 @@ const BROWNS = [
 ] as const;
 
 /** Leaves fall all summer under chestnuts: most on the ground, some on every table. */
-function fallen(): Item[] {
+function* fallen(): Generator<void, Item[]> {
 	const out: Item[] = [];
 	const add = (x: number, y: number, z: number, seed: number) => {
 		const [r, g, b] = BROWNS[Math.floor(chance(seed, 3) * BROWNS.length)]!;
@@ -95,14 +99,16 @@ function fallen(): Item[] {
 			lean: (chance(seed, 6) - 0.5) * 0.7
 		});
 	};
-	GARDEN_TREES.forEach((t, i) => {
+	for (const [i, t] of GARDEN_TREES.entries()) {
+		yield;
 		for (let k = 0; k < 230; k++) {
 			const seed = 700000 + i * 512 + k;
 			const [a, r] = [chance(seed, 1) * 6.28, Math.sqrt(chance(seed, 2)) * t.wide * 0.62];
 			const [x, z] = [t.x + Math.cos(a) * r, t.z + Math.sin(a) * r];
 			if (toBank(x, z) > 0.4) add(x, floorAt(x, z) + 0.004, z, seed);
 		}
-	});
+	}
+	yield;
 	SETS.forEach((t, i) => {
 		const under = GARDEN_TREES.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < o.wide * 0.6);
 		const many = under ? 5 : 1;
@@ -121,11 +127,18 @@ export class Floor {
 	private readonly litter: Lot;
 	private readonly skins: MeshStandardMaterial[];
 
-	constructor() {
+	/** The leaves lie tree by tree. */
+	static *laid(): Generator<void, Floor> {
+		const leaves = yield* pause(yield* fallen());
+		const [stones, slabs] = [yield* pause(yield* sheet()), yield* pause(terrace())];
+		return new Floor(leaves, stones, slabs);
+	}
+
+	private constructor(fallen: Item[], stony: BufferGeometry, paved: BufferGeometry) {
 		this.skins = [gravel(), dappled(built('slabs', 0xb1a898))];
-		const [stones, slabs] = [new Mesh(sheet(), this.skins[0]), new Mesh(terrace(), this.skins[1])];
+		const [stones, slabs] = [new Mesh(stony, this.skins[0]), new Mesh(paved, this.skins[1])];
 		stones.receiveShadow = slabs.receiveShadow = true;
-		this.litter = new Lot(fallen(), [{ shape: leaflet(), until: 26 }], leaves(), { cast: false });
+		this.litter = new Lot(fallen, [{ shape: leaflet(), until: 26 }], leaves(), { cast: false });
 		this.object.add(stones, slabs, ...this.litter.meshes);
 	}
 

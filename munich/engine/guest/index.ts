@@ -56,8 +56,8 @@ export class Guests {
 	readonly town: Town;
 	readonly object = new Group();
 	readonly lifts?: Lifts;
-	readonly hire?: Hire;
-	readonly wave?: Wave;
+	hire?: Hire;
+	wave?: Wave;
 	readonly swim?: Swim;
 	readonly game?: Game;
 	private readonly road?: Road;
@@ -93,12 +93,6 @@ export class Guests {
 			town.yards = [...streets.yards, standing(lifts)];
 			offers.push(lifts);
 		}
-		if (boating) {
-			this.hire = new Hire(boating);
-			this.object.add(this.hire.object!);
-			space.rooms.push(jetty);
-			offers.push(...this.hire.offers);
-		}
 		if (surfing) this.wave = new Wave(surfing);
 		if (sheet) this.swim = new Swim(space, sheet);
 		if (playing) {
@@ -109,8 +103,37 @@ export class Guests {
 		const throngs = [stadiumSeats.throng, tentSeats.throng] as unknown as Yard[];
 		town.yards = [...town.yards, ...throngs];
 		town.offers = offers;
+		if (boating) this.moors(new Hire(boating));
 		town.aside = (at, dt) => tentSeats.throng.aside(at, dt, space);
 		this.object.name = 'guests';
+	}
+
+	/** The boats one can take. They come with the lake and go with it: what this returns leaves the
+	 * water as if there had never been any. */
+	moors(hire: Hire): () => void {
+		const { town, object, traveller } = this;
+		this.hire = hire;
+		// Those of a lake that comes and goes are drawn by it, also for nobody but a bird.
+		if (!hire.object!.parent) object.add(hire.object!);
+		town.space.enter(jetty);
+		town.offers = [...town.offers, ...hire.offers];
+		return () => {
+			this.hire = undefined;
+			object.remove(hire.object!);
+			town.space.leave(jetty);
+			town.offers = town.offers.filter((it) => !hire.offers.includes(it));
+			traveller.say.does = '';
+		};
+	}
+
+	/** The board at the wave, in the same way. */
+	surfs(surfing: Surfing): () => void {
+		const wave = new Wave(surfing);
+		this.wave = wave;
+		return () => {
+			wave.drops();
+			this.wave = undefined;
+		};
 	}
 
 	/** Whether one is in the middle of something: a ride, a swim, a wave or a game. */
@@ -154,7 +177,8 @@ export class Guests {
 	update({ time, camera, air }: Pick<Frame, 'time' | 'camera' | 'air'>): void {
 		const dt = Math.min(Math.max(time - this.last, 0), 0.1);
 		this.last = time;
-		this.hire?.update({ time, dt, camera, air });
+		const { hire } = this;
+		if (hire && hire.object!.parent === this.object) hire.update({ time, dt, camera, air });
 		if (this.lifts) this.company!.update(this.lifts.all, time, this.traveller.m.cam, air.night);
 	}
 
@@ -163,7 +187,8 @@ export class Guests {
 		const { road, lifts, hire, streets } = this;
 		if (road && road.world.cast === lifts) road.world.cast = null;
 		streets.street?.warn(null);
-		hire?.dispose();
+		// Those of a lake that comes and goes are its own.
+		if (hire && hire.object!.parent === this.object) hire.dispose();
 		this.company?.dispose();
 	}
 }

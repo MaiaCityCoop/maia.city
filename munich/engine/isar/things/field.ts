@@ -15,6 +15,7 @@ import {
 	Vector3
 } from 'three';
 import type { Frame } from '../../part';
+import { made } from '../../render/queue';
 import { weathered } from '../../surface';
 import { fullness } from './air';
 import { KINDS, type KindName, type Thing } from './kinds';
@@ -53,6 +54,7 @@ export function stuff(): MeshStandardMaterial {
 }
 
 type Row = { mesh: InstancedMesh; most: number };
+type Moulds = Map<KindName, readonly [near: BufferGeometry, plain: BufferGeometry]>;
 
 function rowOf(name: string, shape: BufferGeometry, look: MeshStandardMaterial, most: number): Row {
 	const mesh = new InstancedMesh(shape, look, most);
@@ -78,6 +80,19 @@ function lump(): BufferGeometry {
 	return g;
 }
 
+/** Moulds what a list asks for, one kind after the other. */
+function* moulds(list: readonly Thing[]): Generator<void, Moulds> {
+	const [out, used] = [new Map() as Moulds, new Set(list.map((t) => t.kind))];
+	for (const name of NAMES) {
+		if (!used.has(name)) continue;
+		const near = KINDS[name].make(true).geometry();
+		yield;
+		out.set(name, [near, KINDS[name].make(false).geometry()]);
+		yield;
+	}
+	return out;
+}
+
 export class Things {
 	readonly object = new Group();
 	private readonly look = stuff();
@@ -92,14 +107,20 @@ export class Things {
 	private readonly size = new Vector3();
 	private readonly tint = new Color();
 
-	constructor(readonly list: readonly Thing[]) {
+	/** The same in pieces, for a picture that is running already. */
+	static *laid(list: readonly Thing[]): Generator<void, Things> {
+		return new Things(list, yield* moulds(list));
+	}
+
+	constructor(
+		readonly list: readonly Thing[],
+		shapes = made(moulds(list))
+	) {
 		this.object.name = 'things by the river';
-		const used = new Set(list.map((t) => t.kind));
-		for (const name of NAMES) {
-			if (!used.has(name)) continue;
-			const { make, most } = KINDS[name];
-			const near = rowOf(`${name} near`, make(true).geometry(), this.look, most[0]);
-			const plain = rowOf(name, make(false).geometry(), this.look, most[1]);
+		for (const [name, [fine, rough]] of shapes) {
+			const { most } = KINDS[name];
+			const near = rowOf(`${name} near`, fine, this.look, most[0]);
+			const plain = rowOf(name, rough, this.look, most[1]);
 			this.rows.set(name, [near, plain]);
 			this.object.add(near.mesh, plain.mesh);
 		}

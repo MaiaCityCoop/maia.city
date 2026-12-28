@@ -1,30 +1,33 @@
 // The gorge around the standing wave: bridge, walls, kerbs, deck, trodden banks, and the wood that
 // closes over the water. All of it is grown when the place is built, in four draw calls, and it
 // stands still but for the leaves.
-import { type BufferGeometry, Group, type Material, Mesh, type Scene, Vector3 } from 'three';
+import {
+	type BufferGeometry,
+	type DataArrayTexture,
+	Group,
+	type Material,
+	Mesh,
+	type Scene,
+	Vector3
+} from 'three';
 import type { HeightAt } from '../../../city/height';
 import type { Season } from '../../../film/types';
 import type { EisbachBuild } from '..';
-import type { Frame } from '../../part';
+import type { Frame, Part } from '../../part';
+import { made } from '../../render/queue';
 import { WAVE, ZERO } from '../plan';
 import { barkMaterial } from './bark';
-import { bridge } from './bridge';
-import { Canopy } from './canopy';
-import { Cards } from './cards';
-import { mix, smooth, type V3 } from './dice';
+import { lidOf } from './bridge';
+import { Foliage, LEAFY } from './cards';
 import { farHouses } from './far';
 import { foliage } from './foliage';
-import { growGrit } from './grit';
-import { ground, groundGeometry, groundMaterial } from './ground';
-import { drawSheet } from './sheet';
-import { Solid } from './solid';
+import { grits, gritTexture } from './grit';
+import { ground, groundMaterial } from './ground';
+import { type Grown, growing } from './grow';
+import { type Leaves, leavesOf } from './leaves';
+import { geometryOf } from './made';
+import { drawing } from './sheet';
 import { stone, stoneMaterial } from './stone';
-import { lowPlants } from './low';
-import { thicket } from './thicket';
-import { bigTrees } from './trees';
-import { Tubes } from './tubes';
-import { things } from './things';
-import { walls } from './walls';
 
 /** Fallen leaves on the ground, how bright they are, and on ledges, through the year. */
 const FALLEN: Record<Season, [share: number, bright: number, ledges: number]> = {
@@ -34,39 +37,17 @@ const FALLEN: Record<Season, [share: number, bright: number, ledges: number]> = 
 	winter: [0.66, 0.25, 0.4]
 };
 
-export type Gorge = {
-	cards: Cards;
+export type Gorge = Pick<Grown, 'cards' | 'canopy'> & {
 	wood: BufferGeometry;
 	solid: BufferGeometry;
 	earth: BufferGeometry;
-	canopy: Canopy;
 };
 
 /** Everything that needs no graphics card, so that a test can count it. `land` is the city's, where
  * one stands around it. */
 export function growGorge(land: HeightAt | null = null): Gorge {
-	const alone = !land;
-	const [tubes, cards, canopy, solid] = [new Tubes(), new Cards(), new Canopy(), new Solid()];
-	const wood = { tubes, cards, canopy, stems: [] };
-	bigTrees(wood, alone);
-	thicket(wood, alone);
-	lowPlants(wood);
-	bridge(solid, land);
-	walls(solid);
-	things(solid);
-	const light = (at: V3, normal: V3) => canopy.light(at, normal);
-	for (const c of cards.list) {
-		// Behind the queue the wall, the bridge and the oldest crowns stand close: there it is dark.
-		const corner =
-			c.at[0] > 917 && c.at[1] < ZERO + 8 ? mix(0.27, 1, smooth(-685, -694, c.at[2])) : 1;
-		c.light = canopy.light(c.at) * (c.dim ?? corner);
-	}
-	return {
-		...{ cards, canopy },
-		wood: tubes.geometry(light),
-		solid: solid.geometry(light),
-		earth: groundGeometry(light, alone)
-	};
+	const { wood, solid, earth, ...more } = made(growing(land && lidOf(land)));
+	return { ...more, wood: geometryOf(wood), solid: geometryOf(solid), earth: geometryOf(earth) };
 }
 
 function still(name: string, geometry: BufferGeometry, material: Material, casts: boolean): Mesh {
@@ -95,36 +76,49 @@ function thin(wood: Mesh): void {
 const cityStands = (scene: Scene) =>
 	scene.children.some((o) => ['map', 'faces', 'landmarks', 'riverside'].includes(o.name));
 
-export const build: EisbachBuild = ({ scene, renderer, height }) => {
-	const sharp = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
-	const sheet = drawSheet(sharp);
+/** What the place is made of once everything is grown and drawn. */
+export type Makings = {
+	sheet: DataArrayTexture;
+	grit: DataArrayTexture;
+	leaves: Leaves;
+	shapes: Pick<Gorge, 'wood' | 'solid' | 'earth'>;
+	/** The leaves of another season. In a small city they are grown beside the page, and the old ones
+	 * hang on until then. */
+	turns(season: Season, wear: (leaves: Leaves) => void): void;
+	/** Whether the real houses are left to the city. */
+	inCity(): boolean;
+};
+
+export function placed(it: Makings, first: Season): Part {
+	// Only what is asked for later is held on to: the leaves and the shapes are on the card soon.
+	const { sheet, grit, shapes, inCity, turns } = it;
 	foliage.uSheet.value = ground.uSheet.value = sheet;
-	stone.uGrit.value = growGrit(sharp);
-	const gorge = growGorge(cityStands(scene) ? height : null);
-	const { cards } = gorge;
+	stone.uGrit.value = grit;
 	const materials = [stoneMaterial(), barkMaterial(), groundMaterial()] as const;
-	const leaves = cards.seal();
-	const wood = still('wood', gorge.wood, materials[1], true);
+	const cards = new Foliage(it.leaves);
+	const wood = still('wood', shapes.wood, materials[1], true);
 	thin(wood);
-	const solid = still('built', gorge.solid, materials[0], true);
-	const earth = still('earth', gorge.earth, materials[2], false);
-	const far = still(
-		'far',
-		farHouses().geometry(() => 1),
-		materials[0],
-		false
-	);
+	const solid = still('built', shapes.solid, materials[0], true);
+	const earth = still('earth', shapes.earth, materials[2], false);
+	const far = still('far', geometryOf(farHouses().shape(() => 1)), materials[0], false);
 	const object = new Group();
 	object.name = 'eisbach-place';
-	object.add(earth, solid, wood, leaves, far);
+	object.add(earth, solid, wood, cards.mesh, far);
 	const middle = new Vector3(WAVE.at[0], ZERO + 4, WAVE.at[1]);
-	let worn: Season | null = null;
+	let worn = first;
+	const dress = (season: Season) => {
+		foliage.uLeafy.value = stone.uLeafy.value = LEAFY[season];
+		[ground.uLitter.value, ground.uBright.value, stone.uFallen.value] = FALLEN[season];
+		far.visible = !inCity();
+	};
+	dress(first);
 	const wear = (season: Season) => {
 		worn = season;
-		cards.season(season);
-		stone.uLeafy.value = foliage.uLeafy.value;
-		[ground.uLitter.value, ground.uBright.value, stone.uFallen.value] = FALLEN[season];
-		far.visible = !cityStands(scene);
+		turns(season, (leaves) => {
+			if (worn !== season) return;
+			cards.wear(leaves);
+			dress(season);
+		});
 	};
 	return {
 		layer: 'trees',
@@ -147,7 +141,23 @@ export const build: EisbachBuild = ({ scene, renderer, height }) => {
 			for (const mesh of [wood, solid, earth, far]) mesh.geometry.dispose();
 			for (const material of materials) material.dispose();
 			sheet.dispose();
-			stone.uGrit.value?.dispose();
+			grit.dispose();
+			foliage.uSheet.value = ground.uSheet.value = stone.uGrit.value = null;
 		}
 	};
+}
+
+export const build: EisbachBuild = ({ scene, renderer, height }) => {
+	const sharp = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+	const sheet = made(drawing(sharp));
+	const inCity = () => cityStands(scene);
+	const { cards, canopy: _, ...shapes } = growGorge(inCity() ? height : null);
+	return placed(
+		{
+			...{ sheet, grit: gritTexture(made(grits()), sharp) },
+			...{ leaves: leavesOf(cards.list, 'summer'), shapes, inCity },
+			turns: (season, wear) => wear(leavesOf(cards.list, season))
+		},
+		'summer'
+	);
 };

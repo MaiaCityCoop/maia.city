@@ -20,6 +20,7 @@ import { type Guest, guests, LANES } from './cast';
 import { shorePoses } from './moves';
 import { waysOf } from './round';
 import { off } from '../../../render/off';
+import { pause } from '../../../render/queue';
 
 /** The people's table keeps everybody of one loop together, and those who stay by their place. */
 function sorted(all: readonly Guest[]): Guest[] {
@@ -40,9 +41,18 @@ export class Folk {
 	private season: Season = 'summer';
 	private readonly dress: (season: Season) => ReturnType<typeof wear>;
 
-	constructor(renderer: WebGLRenderer) {
-		const ways = waysOf(roundTheLake(), LANES, groundAt);
-		const all = sorted(guests({ toBank, benches: BENCHES }, ways.loops));
+	/** Whoever is there, found and dressed one step after the other. */
+	static *gathered(renderer: WebGLRenderer): Generator<void, Folk> {
+		const ways = yield* pause(waysOf(roundTheLake(), LANES, groundAt));
+		const all = yield* pause(sorted(guests({ toBank, benches: BENCHES }, ways.loops)));
+		return new Folk(renderer, ways, all);
+	}
+
+	constructor(
+		renderer: WebGLRenderer,
+		ways = waysOf(roundTheLake(), LANES, groundAt),
+		all = sorted(guests({ toBank, benches: BENCHES }, ways.loops))
+	) {
 		const list = all.map((g) => g.person);
 		const people = new People(list, ways, groundAt);
 		const chest = openChest();

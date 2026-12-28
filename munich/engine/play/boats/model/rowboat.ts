@@ -1,6 +1,7 @@
 // A rowing boat for hire, plank by plank: six overlapping planks a side, bent ribs, three benches,
 // a backrest, floorboards, iron rowlocks and a black stem with its ring. `fine` is for a boat one
 // stands beside or sits in; the plain one is for the rest of the lake.
+import { made } from '../../../render/queue';
 import { BOW, keelAt, sheerAt, skinAt, STERN } from './lines';
 import { BENCH, benches, bottom, painter, ring, rowlocks, STERN_SEAT, widthAt } from './fitout';
 import { add, cross, mix3, Shape, smooth, sub, unit, type V3 } from './shape';
@@ -57,7 +58,7 @@ function planking(s: Shape, us: readonly number[], fine: boolean): void {
 }
 
 /** The same planks from inside, darker towards the keel. */
-function lining(s: Shape, us: readonly number[], fine: boolean): void {
+function* lining(s: Shape, us: readonly number[], fine: boolean): Generator<void, void> {
 	const row = (k: number, w: number) => us.map((u) => onPlank(u, k, w, -THICK * 1.4));
 	for (let k = 0; k < SEAMS.length - 1; k++) {
 		s.of('inside').skin(
@@ -69,6 +70,7 @@ function lining(s: Shape, us: readonly number[], fine: boolean): void {
 		s.light = (p) => shade(p) * 0.4;
 		if (k) s.of('dark').skin([row(k - 1, 1), row(k, 0)], true);
 		s.light = shade;
+		yield;
 	}
 }
 
@@ -213,17 +215,23 @@ function shade([x, y, z]: V3): number {
 	return open * (1 - 0.72 * under(STERN_SEAT.from, STERN_SEAT.to, STERN_SEAT.top));
 }
 
-export function rowboat(fine: boolean): Shape {
+export const rowboat = (fine: boolean): Shape => made(rowing(fine));
+/** The same, its planks and its ribs one after the other. */
+export function* rowing(fine: boolean): Generator<void, Shape> {
 	const s = new Shape();
 	s.light = shade;
 	const us = stations(fine ? 26 : 9);
 	const from = s.faces.length;
 	planking(s, us, fine);
-	lining(s, us, fine);
+	yield;
+	yield* lining(s, us, fine);
 	if (fine) ribs(s);
+	yield;
 	gunwale(s, us, fine);
 	if (fine) rowlocks(s);
+	yield;
 	s.mirror(from);
+	yield;
 	transom(s, fine);
 	stem(s, fine);
 	benches(s, fine);

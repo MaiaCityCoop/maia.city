@@ -7,6 +7,7 @@ import { Moulds } from '../mould';
 import type { Frame, Part } from '../part';
 import type { Indoors } from '../move/space';
 import type { Build } from '../parts';
+import { willowPicture } from './willow';
 import { tooFar } from '../small';
 import { yardTrees } from '../yards/court/trees';
 import { Bedding } from './bedding';
@@ -14,6 +15,7 @@ import { crownsOf, overhead } from './crowns';
 import { growAll } from './grown';
 import { hedgeMoulds } from './hedges';
 import { drawLeaves } from './leaves';
+import { lent } from './lent';
 import { Litter } from './litter';
 import { dress } from './model';
 import { Pictures } from './pictures';
@@ -53,11 +55,16 @@ export const buildPlants: Build = ({
 	height,
 	renderer,
 	walls,
-	small
+	small,
+	comes
 }): Part & { indoors: Indoors } => {
-	plants.uLeaves.value = drawLeaves(Math.min(renderer.capabilities.getMaxAnisotropy(), 4));
+	const leaves = drawLeaves(Math.min(renderer.capabilities.getMaxAnisotropy(), 4));
+	// Later nobody can add the lake's willow to them: their numbers go with the first picture.
+	if (comes?.has('lake and Seehaus')) willowPicture(leaves);
+	plants.uLeaves.value = leaves;
 	const { models, first } = growAll();
 	const attributes = models.map(attributesOf);
+	lent.trees = { models, first, corners: attributes };
 	const gone = tooFar(small);
 	const trees = standing(baked.props.arrays, height, first).concat(
 		yardTrees(baked.buildings.arrays, height, first).filter(({ x, z }) => !gone(x, z))

@@ -119,7 +119,9 @@ export class SwimLook {
 		this.soaks(wet, w?.level ?? 0);
 		this.glasses(wet, w ? w.level - eye.y : -9, w?.depth ?? 0, time, dt);
 		this.under = !!w && wet && eye.y < w.level - 0.02;
+		if (this.under) this.finds();
 		for (const sheet of this.sheets) sheet.visible = !this.under;
+		if (!this.under) this.sheets.length = 0;
 	}
 
 	private hangs(time: number): void {
@@ -138,6 +140,11 @@ export class SwimLook {
 		this.object.add(this.below.object);
 		this.skin = wetMaterial(this.mesh.inks, this.wet);
 		this.dry = this.mesh.mesh.material as never;
+	}
+
+	/** The surfaces over one's head, looked for on every dive: lake and wave come and go. */
+	private finds(): void {
+		if (this.sheets.length) return;
 		this.city.scene.traverse((o) => {
 			const lake = (o as Mesh).isMesh && o.name === 'water';
 			if (lake || o.name === 'eisbach-water') this.sheets.push(o);

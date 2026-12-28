@@ -13,24 +13,27 @@ import {
 	InstancedMesh,
 	type Matrix4,
 	MeshBasicMaterial,
-	Object3D
+	Object3D,
+	Sphere
 } from 'three';
+import { settle } from '../../../render/once';
+import { made, pause } from '../../../render/queue';
 import { cranks, pedalboat, tiller } from '../model/pedalboat';
 import { hire } from '../model/hire';
 import { oar } from '../model/oar';
-import { lid, rowboat, waterline } from '../model/rowboat';
+import { lid, rowboat, rowing, waterline } from '../model/rowboat';
 import type { Shape } from '../model/shape';
 import { boatPaint, Cards } from './material';
 
 /** What can be put on the lake. A plain model is drawn from afar. */
 const MODELS = {
-	row: () => [rowboat(true), rowboat(false)],
-	pedal: () => [pedalboat(true), pedalboat(false)],
-	oar: () => [oar(true), oar(false)],
-	cranks: () => [cranks()],
-	tiller: () => [tiller()],
-	hire: () => [hire()]
-} satisfies Record<string, () => Shape[]>;
+	row: [() => rowing(true), () => rowboat(false)],
+	pedal: [() => pedalboat(true), () => pedalboat(false)],
+	oar: [() => oar(true), () => oar(false)],
+	cranks: [cranks],
+	tiller: [tiller],
+	hire: [hire]
+} satisfies Record<string, (() => Shape | Generator<void, Shape>)[]>;
 export type ModelName = keyof typeof MODELS;
 /** Metres from the eye up to which a thing is drawn in full; small things vanish at the second, and
  * beyond the third nobody can tell whether it casts a shadow. */
@@ -42,6 +45,47 @@ const NEAR: Record<ModelName, [number, number, number]> = {
 	tiller: [30, 30, 0],
 	hire: [900, 900, 260]
 };
+
+type Moulds = { name: ModelName; geometries: BufferGeometry[]; merged?: BufferGeometry }[];
+/** Moulds that lie ready for the next flotillas: the hire's own and that of whoever takes guests.
+ * Those draw from one and the same list of corners, which only the card keeps. */
+let ready: Moulds | undefined;
+/** Shapes the models one after the other. They are kept until spent() is called. */
+export function* moulded(): Generator<void, void> {
+	if (ready) return;
+	const all: Moulds = [];
+	for (const [name, makes] of Object.entries(MODELS)) {
+		const geometries: BufferGeometry[] = [];
+		for (const make of makes) {
+			const making = make();
+			const shape = yield* pause('next' in making ? yield* making : making);
+			geometries.push(yield* pause(shape.build()));
+		}
+		all.push({ name: name as ModelName, geometries });
+	}
+	ready = all;
+}
+export function spent(): void {
+	for (const { geometries } of ready ?? []) for (const g of geometries) g.dispose();
+	ready = undefined;
+}
+
+/** All flotillas of the same moulds put them together in the same way, so the first one's corners
+ * serve the others. */
+function merge(mesh: BatchedMesh, shapes: Moulds): void {
+	const first = shapes[0]!;
+	if (first.merged) {
+		mesh.geometry.dispose();
+		mesh.geometry = first.merged;
+	}
+	// How big each of them is has to be known before the corners are gone.
+	shapes
+		.flatMap((s) => s.geometries)
+		.forEach((_, id) => mesh.getBoundingSphereAt(id, new Sphere()));
+	if (first.merged) return;
+	first.merged = mesh.geometry;
+	settle(mesh);
+}
 
 export class Flotilla {
 	readonly object = new Object3D();
@@ -56,23 +100,22 @@ export class Flotilla {
 	private open = 0;
 
 	constructor(count: number, rowers: number) {
-		const shapes = Object.entries(MODELS).map(([name, make]) => ({
-			name: name as ModelName,
-			geometries: make().map((s) => s.build())
-		}));
+		const own = !ready;
+		made(moulded());
+		const shapes = ready!;
 		const all = shapes.flatMap((s) => s.geometries);
 		const points = all.reduce((sum, g) => sum + g.attributes.position!.count, 0);
 		const corners = all.reduce((sum, g) => sum + g.index!.count, 0);
 		this.cards = new Cards(count);
 		this.mesh = new BatchedMesh(count, points, corners, boatPaint(this.cards));
-		for (const { name, geometries } of shapes) {
+		for (const { name, geometries } of shapes)
 			this.ids.set(
 				name,
 				geometries.map((g) => this.mesh.addGeometry(g))
 			);
-			for (const g of geometries) g.dispose();
-		}
 		const { mesh } = this;
+		if (own) spent();
+		else merge(mesh, shapes);
 		mesh.name = 'boats';
 		mesh.sortObjects = false;
 		mesh.castShadow = mesh.receiveShadow = true;

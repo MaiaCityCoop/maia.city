@@ -5,6 +5,7 @@ import type { Pt } from '../../../city/geo';
 import { type Person, someone } from '../../people/crowd';
 import type { Loop, Ways } from '../../people/loops';
 import { chance } from '../../people/random';
+import { made } from '../../render/queue';
 import { toBank } from '../place';
 import { floorAt } from './floor';
 import { inside, place, room, TABLES } from './plan';
@@ -22,11 +23,13 @@ const spare = (x: number, z: number): number => Math.min(room(x, z) - 0.25, toBa
 const BLOCK = 8;
 
 /** 1 where one can walk with a tray. */
-export function open(): Uint8Array {
+export const open = (): Uint8Array => made(opened());
+function* opened(): Generator<void, Uint8Array> {
 	const free = new Uint8Array(W * H);
 	const half = (BLOCK - 1) / 2;
 	const reach = half * CELL * Math.SQRT2;
-	for (let v = 0; v < H; v += BLOCK)
+	for (let v = 0; v < H; v += BLOCK) {
+		if (v % (BLOCK * 4) === 0) yield;
 		for (let u = 0; u < W; u += BLOCK) {
 			// A distance changes no faster than one walks: with room enough in its middle the whole
 			// block is free, deep in the water none of it.
@@ -38,6 +41,7 @@ export function open(): Uint8Array {
 					if ((middle > reach || spare(x, z) > 0) && !inside(TERRACE, x, z)) free[j * W + i] = 1;
 				}
 		}
+	}
 	for (const t of TABLES)
 		for (let a = -LONG; a <= LONG; a += CELL / 2)
 			for (let b = -WIDE; b <= WIDE; b += CELL / 2) {
@@ -148,13 +152,14 @@ const ERRANDS: readonly [hut: number, to: Pt][] = [
 	[0, [1700, -2512]]
 ];
 
-function onTheWay(ways: Ways): Person[] {
+function* onTheWay(ways: Ways): Generator<void, Person[]> {
 	const out: Person[] = [];
-	const free = open();
-	ERRANDS.forEach(([hut, to], n) => {
+	const free = yield* opened();
+	for (const [n, [hut, to]] of ERRANDS.entries()) {
+		yield;
 		const h = HUTS[hut]!;
 		const way = wayBetween(free, [h.x - h.wide / 2 - 1.6, h.z], to);
-		if (way.length < 20) return;
+		if (way.length < 20) continue;
 		const loop = ring(way, ways, `errand ${n}`, 0.95 + chance(n, 1) * 0.2);
 		const long = loop.count * loop.step;
 		const count = Math.max(Math.floor(long / 13), 2);
@@ -168,7 +173,7 @@ function onTheWay(ways: Ways): Person[] {
 				})
 			);
 		}
-	});
+	}
 	return out;
 }
 
@@ -214,7 +219,10 @@ function atTheStalls(): Person[] {
 	return out;
 }
 
-export function onTheirFeet(): { ways: Ways; people: Person[] } {
+export type Afoot = { ways: Ways; people: Person[] };
+export const onTheirFeet = (): Afoot => made(walking());
+/** The same in pieces, for a garden somebody walks up to. */
+export function* walking(): Generator<void, Afoot> {
 	const ways: Ways = { at: [], loops: [] };
-	return { ways, people: [...onTheWay(ways), ...atTheStalls()] };
+	return { ways, people: [...(yield* onTheWay(ways)), ...atTheStalls()] };
 }

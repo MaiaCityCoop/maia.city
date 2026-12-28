@@ -9,15 +9,16 @@ import type { LakeKit } from '../../lake/parts';
 import { HIRE, LEVEL } from '../../lake/place';
 import type { Frame, Part } from '../../part';
 import { chance } from '../../people/random';
+import { made, pause } from '../../render/queue';
 import { Crew, type Someone } from './crew/crew';
 import { BERTHS, type Berth } from './lake/berths';
-import { Fleet, howMany } from './lake/fleet';
+import { Fleet, howMany, roundsOf } from './lake/fleet';
 import { floatMatrix, newFloat, onBoat } from './lake/float';
 import { lieAt } from './lake/moored';
 import { crews, Outing } from './lake/outing';
 import { Own } from './lake/own';
 import { Shorehand } from './lake/shorehand';
-import { Flotilla } from './look/flotilla';
+import { Flotilla, moulded } from './look/flotilla';
 import { Ropes } from './look/ropes';
 import { type Vessel, Vessels } from './look/vessels';
 import { Wet } from './look/wet';
@@ -38,22 +39,31 @@ const REACH = 1500;
 export function buildBoats(_kit?: LakeKit): Boats {
 	const fleet = new Fleet();
 	const boating = new Boating(fleet);
-	const seen = nearby('traffic', REACH, () => afloat(fleet, boating));
+	const seen = nearby('traffic', REACH, () => made(afloat(fleet, boating)));
 	seen.object.name = 'boats';
 	seen.object.userData.boating = boating;
 	return { ...seen, boating };
 }
 
+/** The same for a lake that comes and goes (lake/sites.ts), one thing after the other. */
+export function* floating(): Generator<void, Boats> {
+	yield* roundsOf();
+	const boating = yield* pause(new Boating(new Fleet()));
+	yield* moulded();
+	const part = yield* pause(yield* afloat(boating.fleet, boating));
+	return { ...part, boating };
+}
+
 /** Everything one sees of them. */
-function afloat(fleet: Fleet, boating: Boating): Part {
+function* afloat(fleet: Fleet, boating: Boating): Generator<void, Part> {
 	const object = new Object3D();
 	object.name = 'afloat';
-	const flotilla = new Flotilla(300, BERTHS.length + fleet.count);
+	const flotilla = yield* pause(new Flotilla(300, BERTHS.length + fleet.count));
 	const vessels = new Vessels(flotilla);
 	const ropes = new Ropes(64);
 	const wet = new Wet();
 	const people: Someone[] = [{ seed: 95 }, { seed: 508 }, ...crews(fleet)];
-	const crew = new Crew(people);
+	const crew = yield* pause(new Crew(people));
 	const outing = new Outing(fleet, vessels, GUESTS);
 	const [own, hand] = [new Own(vessels), new Shorehand()];
 	object.add(flotilla.object, ropes.mesh, crew.object, ...wet.meshes);

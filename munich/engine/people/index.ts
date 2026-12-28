@@ -17,6 +17,7 @@ import { halos, LampLight, lampsOf } from './lamplight';
 import { Library, SHELF, table } from './library';
 import { moulding } from './moulding';
 import { posing, ROWS, WIDTH } from './motion/clips';
+import { lend } from './lent';
 import { Near, wear } from './near';
 import { pictureNumber, takePictures } from './pictures';
 import { Courtesy, Standing } from './plan/courtesy';
@@ -130,6 +131,8 @@ export function* layPeople(kit: Kit): Generator<void, Crowd> {
 	const empty = yield* pause(SHELF.fill());
 	uniforms.uLibrary!.value = yield* pause(library.texture());
 	const pictures = yield* pause(takePictures(kit.renderer, library, wardrobe, uniforms));
+	// Those who come later are the same people from afar (lent.ts).
+	const taken = kit.small ? lend(pictures) : undefined;
 	const near = new Near(people, library, outfits, uniforms, wardrobe.id('umbrella'));
 	const object = Object.assign(new Group(), { name: 'people' });
 	const shown = new Shown(people);
@@ -164,6 +167,7 @@ export function* layPeople(kit: Kit): Generator<void, Crowd> {
 			furniture.dispose();
 			off(far, feet);
 			for (const kept of [pictures, people, poses, uniforms.uLibrary!.value]) kept.dispose();
+			taken?.();
 			empty();
 		}
 	};

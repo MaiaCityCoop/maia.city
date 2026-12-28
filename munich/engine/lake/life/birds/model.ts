@@ -1,6 +1,7 @@
 // From a kind's measures to its model, in four finenesses: for an arm's length, for across a path,
 // for across a meadow, and a speck for the far shore. All four share bones and paint, so a bird that
 // comes closer only gets rounder.
+import { made } from '../../../render/queue';
 import type { Rect } from './coats';
 import { type Cut, type Kind, legAtRest, type Shape } from './kinds';
 import { type Hold, Maker, STUFF, type V3 } from './maker';
@@ -329,12 +330,16 @@ function toes(m: Maker, { leg }: Shape, colour: number, hold: Hold, at: V3, fine
 		);
 }
 
-/** All corners of a kind at one fineness. */
-export function modelOf(kind: Kind, fine: Fine): Maker {
+/** All corners of a kind at one fineness, one part of the body after the other. */
+export function* shaping(kind: Kind, fine: Fine): Generator<void, Maker> {
 	const m = new Maker();
 	trunkAndNeck(m, kind, fine);
+	yield;
 	head(m, kind, fine);
+	yield;
 	if (fine < 3) legs(m, kind, fine);
+	yield;
 	wings(m, kind, fine);
 	return m;
 }
+export const modelOf = (kind: Kind, fine: Fine): Maker => made(shaping(kind, fine));

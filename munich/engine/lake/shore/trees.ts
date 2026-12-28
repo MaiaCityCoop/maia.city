@@ -4,6 +4,7 @@ import {
 	Color,
 	type DataArrayTexture,
 	Group,
+	type Material,
 	type Mesh,
 	type MeshStandardMaterial,
 	type WebGLRenderer
@@ -13,7 +14,7 @@ import type { Frame, Part } from '../../part';
 import { growAll } from '../../plants';
 import { drawLeaves } from '../../plants/leaves';
 import { Litter } from '../../plants/litter';
-import { dress, type Model } from '../../plants/model';
+import { barkLayer, dress, type Model } from '../../plants/model';
 import { Pictures } from '../../plants/pictures';
 import { plants } from '../../plants/shade';
 import { chance, HABIT, SPECIES } from '../../plants/species';
@@ -21,11 +22,14 @@ import { attributesOf, Stand, type Standing } from '../../plants/stand';
 import type { LakeKit } from '../parts';
 import { groundAt, type LakeTree, TREES } from '../place';
 import { treesHere } from '../seam';
-import { dressWillow, weeps, willow, willowPicture } from './willow';
+import { dressWillow, willow, willowPicture } from '../../plants/willow';
+import { weeps } from './willow';
 
-const WILLOWS = 2;
+export const WILLOWS = 2;
+/** What is left of the colour of a pale bark. */
+const TONED = 0.74;
 
-const standing = (all: readonly LakeTree[], first: number[], willows: number): Standing[] =>
+export const standing = (all: readonly LakeTree[], first: number[], willows: number): Standing[] =>
 	all
 		.map((tree) => ({ ...tree, weeps: weeps(tree) }))
 		.map(({ x, z, kind, tall, wide, weeps }) => ({
@@ -44,13 +48,13 @@ const standing = (all: readonly LakeTree[], first: number[], willows: number): S
 /** How old trees at the water wear the plants' greens, red green blue. In the lake's own photographs
  * a crown in July has 50 to 63 parts red and 35 to 42 blue to a hundred green; the street trees
  * have more red, and the low sun over the water would turn them brown. */
-const OLD: Record<Season, [number, number, number]> = {
+export const OLD: Record<Season, [number, number, number]> = {
 	spring: [0.72, 0.8, 1.05],
 	summer: [0.8, 0.92, 1.2],
 	autumn: [0.66, 0.68, 1.4],
 	winter: [0.9, 0.9, 0.95]
 };
-const uOld = { value: new Color() };
+export const uOld = { value: new Color() };
 
 /** Light finds its way into a real crown; without it every hollow is a black hole. The pictures of
  * far trees hold their own shade, so those are lit up as a whole. */
@@ -70,9 +74,21 @@ const THROUGH = /* glsl */ `
 	}
 	#endif`;
 
+/** Pale bark of an old trunk (oldBark below), for models that belong to the city and keep theirs. */
+const BARK = ['patched', 'white'] as const;
+const DARKER = /* glsl */ `
+	if (${BARK.map((kind) => `abs(vLeaf.z - ${barkLayer(kind).toFixed(1)}) < 0.5`).join(' || ')})
+		diffuseColor.rgb *= ${(TONED ** 2).toFixed(4)};`;
+
+type Aged = {
+	/** The trunks are the city's, and darker only here. */
+	bark?: boolean;
+	/** The sheet of pictures these cards alone are drawn from. */
+	uniforms?: Pictures['uniforms'];
+};
 /** Gives the stand the lake's greens and lights. Models and pictures stay as the plants made them:
  * the whole city's far trees are drawn from the same pictures. */
-function aged(stand: Stand): void {
+export function aged(stand: Stand, { bark, uniforms }: Aged = {}): void {
 	const materials = new Set(
 		stand.group.children.map((o) => (o as Mesh).material as MeshStandardMaterial)
 	);
@@ -81,25 +97,38 @@ function aged(stand: Stand): void {
 		const far = key.includes('far');
 		material.onBeforeCompile = (shader, renderer) => {
 			inner.call(material, shader, renderer);
-			shader.uniforms.uOld = uOld;
+			Object.assign(shader.uniforms, { uOld }, far && uniforms);
 			shader.fragmentShader = shader.fragmentShader
 				.replace('#include <common>', '#include <common>\nuniform vec3 uOld;')
 				.replace(
 					'#include <lights_physical_fragment>',
 					`diffuseColor.rgb *= mix(vec3(1.0), uOld, plantLeaf);
-					${far ? 'diffuseColor.rgb *= 1.2;' : OPEN}
+					${far ? 'diffuseColor.rgb *= 1.2;' : `${bark ? DARKER : ''} ${OPEN}`}
 					#include <lights_physical_fragment>`
 				)
 				.replace('reflectedLight.directSpecular *= plantLight;', far ? '$&' : THROUGH);
 		};
-		material.customProgramCacheKey = () => `${key} lake`;
+		material.customProgramCacheKey = () => `${key} lake${bark ? ' bark' : ''}`;
 	}
+	if (uniforms)
+		for (const { customDepthMaterial: it } of stand.group.children as Mesh[]) sheetOf(it, uniforms);
+}
+
+/** The shadows of far trees are cut out of the same pictures. */
+function sheetOf(material: Material | undefined, uniforms: Pictures['uniforms']): void {
+	if (material?.customProgramCacheKey() !== 'plants-far-depth') return;
+	const inner = material.onBeforeCompile;
+	material.onBeforeCompile = (shader, renderer) => {
+		inner.call(material, shader, renderer);
+		Object.assign(shader.uniforms, uniforms);
+	};
+	material.customProgramCacheKey = () => 'plants-far-depth';
 }
 
 /** Bark of planes and birches is pale, but an old trunk is no whitewashed post. */
 function oldBark({ arrays: { tint }, cards, species }: Model): void {
-	if (!['patched', 'white'].includes(HABIT[species].bark)) return;
-	for (let v = 0; v < cards.first * 4; v++) tint[v] = Math.round(tint[v]! * 0.74);
+	if (!BARK.some((kind) => kind === HABIT[species].bark)) return;
+	for (let v = 0; v < cards.first * 4; v++) tint[v] = Math.round(tint[v]! * TONED);
 }
 
 /** The leaves the city's plants have drawn, if they have: drawing them takes most of a second. */

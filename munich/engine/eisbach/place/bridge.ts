@@ -213,8 +213,9 @@ function parapet(c: Solid): void {
 	);
 }
 
-/** `land` is the city's, where one stands around it: that brings its own pavement and street. */
-export function bridge(c: Solid, land: HeightAt | null = null): void {
+/** `lid` are the heights of the city's land over the vault (lidOf), where one stands around it: that
+ * brings its own pavement and street. */
+export function bridge(c: Solid, lid: readonly number[] | null = null): void {
 	const edges = [0, ...places(SIDE, 14), ...places(MOUTH, 30), LONG];
 	const low = (s: number) => Math.max(under(SIDE, s), under(MOUTH, s));
 	for (let i = 1; i < edges.length; i++) {
@@ -229,7 +230,7 @@ export function bridge(c: Solid, land: HeightAt | null = null): void {
 	arch(c, SIDE, 14, 4);
 	arch(c, MOUTH, 30, 13);
 	parapet(c);
-	if (land) cover(c, land);
+	if (lid) cover(c, lid);
 	else footway(c);
 	shelf(c);
 }
@@ -265,14 +266,26 @@ function footway(c: Solid): void {
 	);
 }
 
+const [LID_LONG, LID_DEEP] = [10, 5];
+function overVault(i: number, k: number): V3 {
+	const [from, to, deep] = [SLAB.from - 0.2, SLAB.to + 0.2, SLAB.deep + 0.2];
+	return onBridge(mix(from, to, i / LID_LONG), 0, -mix(0.3, deep, k / LID_DEEP));
+}
+/** The city's heights where the slab over the vault lies, row by row. */
+export const lidOf = (land: HeightAt): number[] =>
+	Array.from({ length: (LID_LONG + 1) * (LID_DEEP + 1) }, (_, n) => {
+		const [x, , z] = overVault(n % (LID_LONG + 1), Math.floor(n / (LID_LONG + 1)));
+		return land(x, z);
+	});
+
 /** In the city only the vault needs one: the map has the open stream there, as far as the street. It
  * lies on the city's land, and its edges go down into it. */
-function cover(c: Solid, land: HeightAt): void {
+function cover(c: Solid, lid: readonly number[]): void {
 	const [from, to, deep] = [SLAB.from - 0.2, SLAB.to + 0.2, SLAB.deep + 0.2];
-	const [n, m] = [10, 5];
+	const [n, m] = [LID_LONG, LID_DEEP];
 	const at = (i: number, k: number, down = 0): V3 => {
-		const [x, , z] = onBridge(mix(from, to, i / n), 0, -mix(0.3, deep, k / m));
-		return [x, land(x, z) + 0.025 - down, z];
+		const [x, , z] = overVault(i, k);
+		return [x, lid[k * (n + 1) + i]! + 0.025 - down, z];
 	};
 	const paint: Paint = { stuff: 'paving', tint: 0x9e9b95, light: 1 };
 	for (let i = 0; i < n; i++) {

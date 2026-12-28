@@ -1,7 +1,7 @@
 // Whoever else is about while a flock finds its way: the trunks, benches and posts of the shore, and
 // the flocks that have found theirs already. A bird goes round a trunk and gives way to a goose.
 import type { Member } from './flock';
-import { PER_SAMPLE, SAMPLES, STEP, type Track } from './track';
+import { PER_SAMPLE, SAMPLES, STEP } from './track';
 
 /** Something that stands there, by its middle and the metres from there to its edge. */
 export type Fixed = { x: number; z: number; r: number };
@@ -39,9 +39,14 @@ export class Company {
 		return { fixed, others };
 	}
 
-	note(name: string, box: Box, members: readonly Member[], tracks: readonly Track[]): void {
-		const birds = members.map((member, i) => ({ member, at: tracks[i]!.at }));
+	note(name: string, box: Box, members: readonly Member[], ways: readonly Float32Array[]): void {
+		const birds = members.map((member, i) => ({ member, at: ways[i]! }));
 		this.flocks.set(name, { box, birds });
+	}
+
+	/** Every flock has found its way. */
+	forget(): void {
+		this.flocks.clear();
 	}
 
 	/** Moves a bird out of whatever it stands in, at most `most` metres; it alone gives way. */

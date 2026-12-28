@@ -3,7 +3,6 @@
 // people themselves. Its bridges are built with all others (engine/riverside), its gravel with the
 // river (shore). Nothing is built before the eye is within NEAR metres, and then piece by piece.
 import { Group, type Object3D } from 'three';
-import { bridged, onDeck } from '../riverside/decks';
 import { closeChest, openChest } from '../lake/chest';
 import type { Frame, Part } from '../part';
 import type { Indoors } from '../move/space';
@@ -11,24 +10,19 @@ import type { Kit } from '../parts';
 import { away } from './course';
 import { Ducks } from './ducks';
 import { ducksOf } from './ducks/plan';
-import { Floor } from './floor';
 import { Bathers } from './folk';
 import { guests } from './folk/cast';
 import { passing } from './folk/passing';
 import { drifters, drifts } from './folk/drift';
-import { joined, roundsOf, standsBy } from './folk/rounds';
-import { layPaths, skinsOf } from './ribbon';
+import { joined, rounding, standsBy } from './folk/rounds';
+import { type Laid, laying } from './laid';
+import { layingPaths, skinsOf } from './ribbon';
 import { Growth } from './lawn/growth';
-import { campsOf, type Site, thingsOn } from './lawn/plan';
-import { rails } from './lawn/rails';
 import { tracksOf } from './lawn/tracks';
-import { floodWall } from './lawn/wall';
 import { sowing } from './lawn/wood';
 import { type Shore, shoreNow } from './shore';
 import { solid, type Standing } from './solid';
 import { Things } from './things';
-import { trunksOf } from './trunks';
-import { Near, waysOf } from './ways';
 
 export { away } from './course';
 
@@ -45,45 +39,60 @@ export type Piece = {
 	indoors?: Standing;
 };
 
-/** Builds the walk, one piece at every step. */
-export function* pieces({ baked, height, renderer }: Kit, shore: Shore): Generator<Piece | null> {
-	const floor = new Floor(shore.ground ?? baked.ground.arrays, height);
-	shore.ground = undefined;
-	floor.sheet = shore.sheet;
-	yield null;
-	const ways = waysOf(baked.streets);
-	const trunk = trunksOf(baked.props.arrays);
-	const site: Site = { floor, rims: shore.rims, near: new Near(ways), ways, trunk };
-	yield null;
-	const paths = layPaths([...skinsOf(ways), ...tracksOf(site)], floor);
-	yield {
+/** The paths as they are worn. */
+export function* worn({ site }: Laid): Generator<void, Piece> {
+	const skins = [...skinsOf(site.ways), ...tracksOf(site)];
+	yield;
+	const paths = yield* layingPaths(skins, site.floor);
+	return {
 		object: paths,
 		dispose: () => {
 			paths.geometry.dispose();
 			(paths.material as { dispose(): void }).dispose();
 		}
 	};
-	yield new Growth(sowing(site, baked.props.arrays), floor.at);
-	const camps = campsOf(site);
-	yield null;
-	const railings = rails(site);
-	yield null;
-	const lying = [...thingsOn(site, camps), ...railings];
-	const wall = floodWall(site, lying);
-	yield null;
-	const things = [...lying, ...wall];
-	yield Object.assign(new Things(things), { indoors: solid(things) });
-	yield new Ducks(ducksOf(site, camps));
-	const over = bridged(height);
-	const ground = (x: number, z: number) => (onDeck(x, z) ? over(x, z) : floor.at(x, z));
-	const lanes = joined(roundsOf(site, ground, standsBy(things, baked.props.arrays)), drifts(site));
-	yield null;
+}
+export function* grown({ site, trees }: Laid): Generator<void, Piece> {
+	const sows = sowing(site, trees);
+	yield;
+	return yield* Growth.sown(sows, site.floor.at);
+}
+export function* lying({ things }: Laid): Generator<void, Piece> {
+	const laid = yield* Things.laid(things);
+	yield;
+	return Object.assign(laid, { indoors: solid(things) });
+}
+export function* ducks({ site, camps }: Laid): Generator<void, Piece> {
+	const some = ducksOf(site, camps);
+	yield;
+	return new Ducks(some);
+}
+
+/** Everybody on the walk and in the river. */
+export function* bathers(
+	{ site, camps, things, trees, ground }: Laid,
+	renderer: Kit['renderer']
+): Generator<void, Piece> {
+	const rounds = yield* rounding(site, ground, standsBy(things, trees));
+	const lanes = joined(rounds, drifts(site));
+	yield;
 	const all = [...passing(lanes.loops), ...guests(site, camps, []), ...drifters(lanes.loops)];
 	// The chest of bodies and clothes is the longest single piece of work: it gets a frame alone.
 	openChest();
-	yield null;
-	yield new Bathers(renderer, lanes, all, ground);
+	yield;
+	const people = yield* Bathers.gathered(renderer, lanes, all, ground);
 	closeChest();
+	return people;
+}
+
+/** Builds the walk and hands over one piece after the other. */
+function* pieces(kit: Kit, shore: Shore, add: (piece: Piece) => void): Generator<void, void> {
+	const laid = yield* laying(kit, shore);
+	for (const make of [worn, grown, lying, ducks]) {
+		add(yield* make(laid));
+		yield;
+	}
+	add(yield* bathers(laid, kit.renderer));
 }
 
 export function southWalk(kit: Kit): Part & { indoors: Indoors } {
@@ -91,10 +100,15 @@ export function southWalk(kit: Kit): Part & { indoors: Indoors } {
 	object.name = 'Isar walk, south';
 	object.visible = false;
 	const built: Piece[] = [];
-	let work: Generator<Piece | null> | null | undefined;
+	let work: Generator<void, void> | null | undefined;
 	// Held for as long as the walk stands: whoever comes back is told of the same river.
 	let own: Shore | undefined;
 	let stands: Standing | undefined;
+	const add = (piece: Piece) => {
+		built.push(piece);
+		object.add(piece.object);
+		stands ??= piece.indoors;
+	};
 	return {
 		layer: 'map',
 		object,
@@ -107,17 +121,11 @@ export function southWalk(kit: Kit): Part & { indoors: Indoors } {
 			if (work === undefined) {
 				own = shore;
 				own.laid = true;
-				work = pieces(kit, own);
+				work = pieces(kit, own, add);
 			}
 			// A film's cut waits for all of it; a running picture builds one piece a frame.
 			while (work) {
-				const { done, value } = work.next();
-				if (done) work = null;
-				else if (value) {
-					built.push(value);
-					object.add(value.object);
-					stands ??= value.indoors;
-				}
+				if (work.next().done) work = null;
 				if (frame.dt > 0) break;
 			}
 			stands?.tide(frame.air);

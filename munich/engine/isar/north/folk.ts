@@ -220,5 +220,5 @@ export function* folk(
 		...camps.flatMap((camp) => group({ floor }, camp))
 	];
 	yield;
-	return new Bathers(renderer, ways, all, ground);
+	return yield* Bathers.gathered(renderer, ways, all, ground);
 }

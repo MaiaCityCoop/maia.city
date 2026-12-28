@@ -89,6 +89,11 @@ export class Pilot {
 		return this.map(from)[nearest(to.fromX, to.fromZ, cost())]! < Infinity;
 	}
 
+	/** Draws the chart to a landing, unless there is one. */
+	knows(to: Landing): void {
+		this.map(to);
+	}
+
 	/** Metres by water from a place to a landing. */
 	far(x: number, z: number, to: Landing): number {
 		const map = this.map(to);

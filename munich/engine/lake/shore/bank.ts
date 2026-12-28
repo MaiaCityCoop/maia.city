@@ -5,6 +5,7 @@ import type { Season } from '../../../film/types';
 import { material as photographed } from '../../materials';
 import type { Frame, Part } from '../../part';
 import { chance } from '../../plants/species';
+import { made, pause } from '../../render/queue';
 import type { LakeKit } from '../parts';
 import { groundAt, toBank, TREES } from '../place';
 import { reed, reedMaterial, REEDS, reedSeason, reedSpots } from './reeds';
@@ -44,31 +45,39 @@ const rootSpots = (): Spot[] =>
 		...{ size: 0.7 + tall / 26, tall: 0.9, shape: Math.floor(chance(x, z) * 1.99) }
 	}));
 
-export function buildBank({ height }: LakeKit): Part {
-	void height;
+export const buildBank = (_: LakeKit): Part => made(bank());
+
+/** One kind of thing after the other. */
+export function* bank(): Generator<void, Part> {
 	const object = new Group();
 	object.name = 'bank';
 	const [rock, green] = [stoneMaterial(), reedMaterial()];
 	const wood = photographed('bark', { size: 0.8, colour: 0x5d5144, bumps: 1.2 });
 	const stones = (detail: number) => Array.from({ length: SHAPES }, (_, i) => stone(i + 1, detail));
 	const reeds = (fine: boolean) => Array.from({ length: REEDS }, (_, i) => reed(i, fine));
-	const sets = [
-		new Scatter(stoneSpots(), stones(2), rock, 85, {
+	const sets: Scatter[] = [];
+	const lies = yield* pause(stoneSpots());
+	const [fine, plain] = [yield* pause(stones(2)), stones(1)];
+	sets.push(
+		new Scatter(lies, fine, rock, 85, {
 			most: 700,
 			name: 'stones',
-			plain: { from: 16, shapes: stones(1) }
-		}),
-		new Scatter(reedSpots(), reeds(true), green, 110, {
+			plain: { from: 16, shapes: plain }
+		})
+	);
+	const grows = yield* pause(reedSpots());
+	const [near, far] = [yield* pause(reeds(true)), reeds(false)];
+	sets.push(
+		new Scatter(grows, near, green, 110, {
 			most: 420,
 			name: 'reeds',
-			plain: { from: 20, shapes: reeds(false) }
-		}),
-		new Scatter(rootSpots(), [roots(1), roots(2)], wood, 32, {
-			most: 40,
-			casts: false,
-			name: 'roots'
+			plain: { from: 20, shapes: far }
 		})
-	];
+	);
+	const shows = yield* pause(rootSpots());
+	sets.push(
+		new Scatter(shows, [roots(1), roots(2)], wood, 32, { most: 40, casts: false, name: 'roots' })
+	);
 	object.add(...sets.map((s) => s.group));
 	let now: Season | null = null;
 	return {

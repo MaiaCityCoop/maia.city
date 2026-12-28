@@ -1,9 +1,9 @@
 // What grows low: nettles, seedlings and grass along the kerb, ivy on the ground and over the walls,
 // and the wire that hangs between the posts of the fence.
 import { eastAt, FENCE, landAt, WALL, westAt, ZERO } from '../plan';
-import type { HueName } from './cards';
+import type { HueName } from './leaves';
 import { add, Dice, mix, noise, unit, type V3 } from './dice';
-import type { Layer } from './sheet';
+import type { Layer } from './layers';
 import type { Wood } from './trees';
 
 type Low = { layer: Layer; hue: HueName; size: [number, number]; up: number; dim?: number };

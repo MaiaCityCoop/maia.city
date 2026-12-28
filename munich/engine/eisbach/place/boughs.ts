@@ -2,9 +2,9 @@
 // people know here: before the concrete wall, down to the water where the bank bends, and out over
 // the wave from the old trunks.
 import { eastAt, ZERO } from '../plan';
-import type { HueName } from './cards';
+import type { HueName } from './leaves';
 import { add, cross, type Dice, unit, type V3 } from './dice';
-import type { Layer } from './sheet';
+import type { Layer } from './layers';
 import { type Stem, toWater, type Wood } from './trees';
 import type { Bark } from './tubes';
 

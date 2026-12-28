@@ -8,7 +8,7 @@ import type { Thing } from '../../water/strewn';
 import { WATER } from '../budget';
 import type { Kind, Part, Sheet, TileNote } from '../contract';
 import { sheetMesh } from '../ground/sheet';
-import type { Asked } from '../helper';
+import type { Asked } from '../../parcel';
 import type { Basin } from './basin';
 import { GRAIN } from './data';
 import type { Lists } from './lists';

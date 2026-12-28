@@ -7,7 +7,7 @@ import { bodyMaterial, REACH, tuftMaterial } from '../../plants/bedding';
 import { GREEN } from '../budget';
 import type { Around, Kind, Part, Sheet, TileNote } from '../contract';
 import { weightOf } from '../contract';
-import type { Asked } from '../helper';
+import type { Asked } from '../../parcel';
 import { type Gardener, type GreenKind, TUFT, TUFTS } from './gardener';
 import { bodyMesh, tuftMesh } from './look';
 

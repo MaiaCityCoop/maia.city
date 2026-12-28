@@ -5,6 +5,7 @@ import { type BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 import type { Pt } from '../../../city/geo';
 import type { Frame, Part } from '../../part';
 import { chance } from '../../plants/species';
+import { made, pause } from '../../render/queue';
 import { weathered } from '../../surface';
 import type { LakeKit } from '../parts';
 import { BENCHES, BINS, groundAt, HIRE, isWater, LAMPS, PATHS, toBank } from '../place';
@@ -192,14 +193,17 @@ function material(): MeshStandardMaterial {
 	return it;
 }
 
-export function buildFurniture({ plan }: LakeKit): Part {
+export const buildFurniture = (kit: LakeKit): Part => made(furniture(kit));
+
+/** Where the posts stand takes longest and comes first. */
+export function* furniture({ plan }: LakeKit): Generator<void, Part> {
 	const object = new Group();
 	object.name = 'furniture';
 	const things = material();
 	const at = (x: number, z: number, turn: number): Spot => ({
 		...{ x, y: groundAt(x, z) - 0.01, z, turn, size: 1, shape: 0 }
 	});
-	const { spots, rails } = posts(plan);
+	const { spots, rails } = yield* pause(posts(plan));
 	const sets = [
 		new Scatter(
 			BENCHES.map((b) => at(b.x, b.z, b.turn)),

@@ -10,7 +10,7 @@ import type { Indoors } from '../../move/space';
 import type { Frame, Quality } from '../../part';
 import type { Kind, Part, Sheet, TileNote, Weight } from '../contract';
 import { sheetMesh } from '../ground/sheet';
-import type { Asked } from '../helper';
+import type { Asked } from '../../parcel';
 import type { Carved, Carver, Opened } from './carver';
 import type { Piece, Place } from './data';
 import { revived } from './revived';

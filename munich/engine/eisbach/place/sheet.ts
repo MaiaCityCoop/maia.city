@@ -11,7 +11,9 @@ import {
 	RGBAFormat,
 	UnsignedByteType
 } from 'three';
+import { halved } from '../../render/slim';
 import { Dice } from './dice';
+import { type Layer, LAYERS } from './layers';
 import {
 	BEECH,
 	HEART,
@@ -26,24 +28,6 @@ import {
 	SIDE,
 	twig
 } from './pen';
-
-export const LAYERS = [
-	'beech',
-	'hornbeam',
-	'maple',
-	'ash',
-	'mass',
-	'thick',
-	'twigs',
-	'yew',
-	'ivy',
-	'nettle',
-	'grass',
-	'wire',
-	'litter'
-] as const;
-export type Layer = (typeof LAYERS)[number];
-export const layerOf = (layer: Layer): number => LAYERS.indexOf(layer);
 
 type Spray = { twigs: number; every: number; long: number; spread: number; pairs?: boolean };
 
@@ -300,23 +284,29 @@ const DRAW: Record<Layer, (pen: Pen, dice: Dice) => void> = {
 	litter
 };
 
-/** Needs a browser's canvas. */
-export function drawSheet(anisotropy: number): DataArrayTexture {
+/** Needs a browser's canvas. One picture after the other; `times` it is halved before the next one is
+ * drawn, for a page that cannot hold all of them at full size at once. */
+export function* drawing(anisotropy: number, times = 0): Generator<void, DataArrayTexture> {
 	const canvas = document.createElement('canvas');
 	canvas.width = canvas.height = SIDE;
 	const pen = canvas.getContext('2d', { willReadFrequently: true })!;
 	pen.lineCap = 'round';
-	const data = new Uint8Array(SIDE * SIDE * 4 * LAYERS.length);
-	LAYERS.forEach((layer, i) => {
+	const side = SIDE >> times;
+	const data = new Uint8Array(side * side * 4 * LAYERS.length);
+	for (const [i, layer] of LAYERS.entries()) {
 		pen.clearRect(0, 0, SIDE, SIDE);
 		DRAW[layer](pen, new Dice(i * 17 + 5));
+		yield;
 		const picture = pen.getImageData(0, 0, SIDE, SIDE).data;
 		// Where nothing is drawn a middling leaf stays, or every edge would get a dark rim.
 		for (let p = 0; p < picture.length; p += 4)
 			if (picture[p + 3]! < 24) picture.set([150, 128, 90], p);
-		data.set(picture, i * SIDE * SIDE * 4);
-	});
-	const texture = new DataArrayTexture(data, SIDE, SIDE, LAYERS.length);
+		const bytes = new Uint8Array(picture.buffer);
+		data.set(halved(bytes, SIDE, SIDE, times), i * side * side * 4);
+		yield;
+	}
+	canvas.width = canvas.height = 0;
+	const texture = new DataArrayTexture(data, side, side, LAYERS.length);
 	texture.format = RGBAFormat;
 	texture.type = UnsignedByteType;
 	texture.wrapS = texture.wrapT = RepeatWrapping;

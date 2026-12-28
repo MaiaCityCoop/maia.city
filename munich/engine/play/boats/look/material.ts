@@ -11,7 +11,7 @@ import {
 import { loadPhotos, PHOTO_GLSL, photos } from '../../../materials';
 import { weathered } from '../../../surface';
 import { BODIES, COLOUR, FRAGMENT_HEAD, VERTEX, VERTEX_HEAD } from './paint';
-import { writePaper } from './paper';
+import { putAway, takePaper } from './paper';
 
 /** Colour and number; second colour (oars: how wet the blade is) and the boat's own wear. */
 export class Cards {
@@ -41,9 +41,8 @@ export function boatPaint(cards: Cards): MeshPhysicalMaterial {
 		colour: COLOUR,
 		rough: 'roughnessFactor = skin.rough;'
 	});
-	const paper = { value: writePaper() };
-	// Drawn for this paint alone, five megabytes with its smaller copies: it goes when the paint goes.
-	material.addEventListener('dispose', () => paper.value?.dispose());
+	const paper = { value: takePaper() };
+	material.addEventListener('dispose', putAway);
 	const base = material.onBeforeCompile.bind(material);
 	material.onBeforeCompile = (shader, renderer: WebGLRenderer) => {
 		base(shader, renderer);

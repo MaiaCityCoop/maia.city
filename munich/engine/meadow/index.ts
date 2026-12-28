@@ -11,7 +11,7 @@ import type { HeightAt } from '../../city/height';
 import type { Frame, Part } from '../part';
 import { Blades } from './blades';
 import type { GreenAt } from './contract';
-import { Field } from './field';
+import { Field, type Ground, type Tells } from './field';
 import { Flowers } from './flowers';
 import { onGreen } from './ground';
 import { followLamp } from './lamp';
@@ -27,6 +27,9 @@ export type Meadow = Part & {
 	onGreen<M extends MeshStandardMaterial>(material: M, own?: string): M;
 	/** Something else lies in a box from now on: whoever answers for the green knows more of it. */
 	again(box: Box): void;
+	/** Asks in pieces about the ground of a place that comes and goes, seen from `x`, `z`, and gives
+	 * back what tells that it stands: its lawn is part of this meadow for as long. */
+	hosts(place: Ground, x: number, z: number): Generator<void, Tells>;
 	/** Blades and flowers handed to the graphics card in the last frame. */
 	laid(): { blades: number; flowers: number };
 };
@@ -44,6 +47,7 @@ export function buildMeadow({ green, height }: { green: GreenAt; height: HeightA
 		layer: 'map',
 		object,
 		again: (box) => field.again(box),
+		hosts: (place, x, z) => field.hosts(place, x, z),
 		onGreen: (material, own) => onGreen(material, field, own, reach),
 		laid: () => ({ blades: blades.laid, flowers: flowers.laid }),
 		update(frame: Frame) {

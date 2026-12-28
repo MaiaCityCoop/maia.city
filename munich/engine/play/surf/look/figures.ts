@@ -15,12 +15,12 @@ import { graft, type Graft, shadowOf } from '../../../people/graft';
 import { table } from '../../../people/library';
 import { settle } from '../../../render/once';
 import { weathered } from '../../../surface';
-import { type Grown, LODS } from '../body/grow';
 import { type Bones, COUNT, FLOATS } from '../body/skeleton';
+import { Closer, type Grows } from './closer';
 import { BODY, COLOUR, GLOW, HEAD, LIGHT, NORMAL, PASS, ROUGH, SKIN, WIDTH } from './shader';
+import { type Model, type Store, stored } from './store';
 
-/** A body in the store: how it was grown and the pose it was grown in. */
-export type Model = { grown: Grown; bind: Bones };
+export type { Model } from './store';
 /** Where a whole figure stands: axes in columns, then its place, times its size. */
 export type Stage = Float64Array;
 
@@ -53,6 +53,21 @@ const dress = (g: Graft) => {
 
 /** Outside the picture, but its shadow may fall into it. */
 export const UNSEEN = 3;
+/** Drawn with every finger, but by a shape of its own (closer.ts). */
+const CLOSE = 4;
+
+/** The points of a store as the shader asks for them. */
+function shapeOf({ place, normal, bones, shares, rest }: Omit<Store, 'figures'>): BufferGeometry {
+	const geometry = new BufferGeometry();
+	geometry.setAttribute('aPlace', new BufferAttribute(place, 4));
+	geometry.setAttribute('aNormal', new BufferAttribute(normal, 4, true));
+	geometry.setAttribute('aBones', new BufferAttribute(bones, 4));
+	geometry.setAttribute('aShares', new BufferAttribute(shares, 4));
+	geometry.setAttribute('aRest', new BufferAttribute(rest, 4));
+	// three shades flat what brings no normals under this name; ours are read as aNormal.
+	geometry.setAttribute('normal', geometry.attributes.aNormal!);
+	return geometry;
+}
 
 export class Figures {
 	readonly object = new Object3D();
@@ -65,60 +80,52 @@ export class Figures {
 	private readonly data: Float32Array;
 	private readonly want: Int8Array;
 	private readonly have: Int8Array;
-	/** Where in the store the points of each figure begin. */
-	private readonly starts: number[];
+	private readonly figures: Store['figures'];
+	/** Where the store came without the finest models: those of whoever is near. */
+	private readonly closer?: Closer;
 
-	constructor(private readonly models: readonly Model[]) {
-		const n = models.length;
+	/** `fine` is how many are ever drawn as the finest model at once, if whoever shows them keeps to
+	 * that (`thin`): then the lists of triangles have room for no more. `grows` brings the finest of a
+	 * figure whose store lacks it. */
+	constructor(models: readonly Model[] | Store, fine = Number.POSITIVE_INFINITY, grows?: Grows) {
+		const { figures, ...points } = 'place' in models ? models : stored(models);
+		this.figures = figures;
+		const n = figures.length;
 		this.data = new Float32Array(WIDTH * n * 4);
 		this.rows = table(this.data, WIDTH, n);
 		this.want = new Int8Array(n).fill(-1);
 		this.have = new Int8Array(n).fill(-2);
-		const total = models.reduce((sum, m) => sum + m.grown.count, 0);
-		const place = new Int16Array(total * 4);
-		const normal = new Int8Array(total * 4);
-		const bones = new Uint8Array(total * 4);
-		const shares = new Uint8Array(total * 4);
-		const rest = new Int16Array(total * 4);
-		let from = 0;
-		this.starts = models.map(({ grown }, row) => {
-			place.set(grown.place, from * 4);
-			normal.set(grown.normal, from * 4);
-			bones.set(grown.bones, from * 4);
-			shares.set(grown.shares, from * 4);
-			rest.set(grown.rest, from * 4);
-			for (let i = 0; i < grown.count; i++) place[(from + i) * 4 + 3] = row;
-			const start = from;
-			from += grown.count;
-			return start;
-		});
 		const g: Graft = {
 			...{ name: 'surf', uniforms: { uPeople: { value: this.rows } }, head: HEAD, body: BODY }
 		};
-		const store = {
-			aPlace: new BufferAttribute(place, 4),
-			aNormal: new BufferAttribute(normal, 4, true),
-			aBones: new BufferAttribute(bones, 4),
-			aShares: new BufferAttribute(shares, 4),
-			aRest: new BufferAttribute(rest, 4)
+		// The finest few of these and all others one step plainer: more is never in a list.
+		const room = (model: number) => {
+			const more = figures.map(({ lists }) => lists[model]!.length - lists[model + 1]!.length);
+			more.sort((a, b) => b - a);
+			const plain = figures.reduce((sum, { lists }) => sum + lists[model + 1]!.length, 0);
+			return more.slice(0, Math.min(fine, n)).reduce((sum, v) => sum + v, plain);
 		};
-		const room = (model: number) =>
-			models.reduce((sum, m) => sum + m.grown.models[Math.min(model, LODS - 1)]!.length, 0);
+		const store = shapeOf(points);
 		this.bodies = this.mesh(store, room(0), dress(g));
 		this.bodies.receiveShadow = true;
 		this.bodies.name = 'surfers';
 		this.shades = this.mesh(store, room(1), this.bodies.material);
 		this.castOnly(shadowOf(g));
 		this.object.add(this.bodies, this.shades);
+		if (grows) {
+			const close = (one: Store) =>
+				shapeOf(one).setIndex(new BufferAttribute(one.figures[0]!.lists[0]!, 1));
+			this.closer = new Closer(grows, close, this.bodies.material, fine);
+			this.object.add(this.closer.object);
+		}
 		// The store never changes: once it is on the card the page need not keep it as well.
 		settle(this.object);
 	}
 
-	private mesh(store: Record<string, BufferAttribute>, room: number, material: Material) {
+	private mesh(store: BufferGeometry, room: number, material: Material) {
 		const geometry = new BufferGeometry();
-		for (const [name, attribute] of Object.entries(store)) geometry.setAttribute(name, attribute);
-		// three shades flat what brings no normals under this name; ours are read as aNormal.
-		geometry.setAttribute('normal', store.aNormal!);
+		for (const [name, points] of Object.entries(store.attributes))
+			geometry.setAttribute(name, points);
 		geometry.setIndex(new BufferAttribute(new Uint32Array(room), 1));
 		geometry.index!.setUsage(35048);
 		geometry.setDrawRange(0, 0);
@@ -157,7 +164,7 @@ export class Figures {
 	/** Bones of a figure in its own frame, put on its stage. */
 	pose(row: number, now: Bones, stage: Stage): void {
 		const { data } = this;
-		const { bind } = this.models[row]!;
+		const { bind } = this.figures[row]!;
 		const start = row * WIDTH * 4;
 		for (let b = 0; b < COUNT; b++) {
 			const o = b * FLOATS;
@@ -206,11 +213,19 @@ export class Figures {
 	/** After everybody is posed: a new list only when somebody came, went, or came nearer. */
 	done(): void {
 		this.rows.needsUpdate = true;
-		if (this.want.every((v, i) => v === this.have[i])) return;
-		this.have.set(this.want);
-		this.seen = this.write(this.bodies, (model) => (model === UNSEEN ? -1 : model));
+		const { closer, want, have } = this;
+		if (closer) this.lookCloser(closer);
+		if (want.every((v, i) => v === have[i])) return;
+		have.set(want);
+		this.seen = this.write(this.bodies, (model) => (model < UNSEEN ? model : -1));
 		// Shadows of all but the nearest are plain.
-		this.shaded = this.write(this.shades, (model) => (model ? 2 : 1));
+		this.shaded = this.write(this.shades, (model) => (model % CLOSE ? 2 : 1));
+	}
+	private lookCloser(closer: Closer): void {
+		const { want, figures } = this;
+		const near = [...want.keys()].filter((i) => want[i] === 0 && figures[i]!.pared);
+		closer.shows(near);
+		for (const i of near) if (closer.has(i)) want[i] = CLOSE;
 	}
 	private write(mesh: Mesh<BufferGeometry, Material>, as: (model: number) => number): number {
 		const index = mesh.geometry.index!;
@@ -221,8 +236,8 @@ export class Figures {
 			if (model < 0) continue;
 			const which = as(model);
 			if (which < 0) continue;
-			const corners = this.models[i]!.grown.models[which]!;
-			const start = this.starts[i]!;
+			const { lists, start } = this.figures[i]!;
+			const corners = lists[which]!;
 			for (let k = 0; k < corners.length; k++) list[at++] = corners[k]! + start;
 		}
 		index.clearUpdateRanges();
@@ -233,10 +248,11 @@ export class Figures {
 	}
 
 	get count(): number {
-		return this.models.length;
+		return this.figures.length;
 	}
 
 	dispose(): void {
+		this.closer?.dispose();
 		for (const mesh of [this.bodies, this.shades]) {
 			mesh.geometry.dispose();
 			mesh.material.dispose();

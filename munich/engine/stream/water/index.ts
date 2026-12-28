@@ -5,6 +5,8 @@ import type { Mesh, WebGLRenderer } from 'three';
 import type { Box } from '../../../city/geo';
 import type { Arrays } from '../../../city/pack';
 import { apart } from '../../eisbach/seam';
+import { BOX, lakeAt } from '../../lake/place';
+import { inLake } from '../../lake/seam';
 import type { Guest, WaterKit, WaterPart } from '../../water';
 import { flowing } from '../../water';
 import { holes } from '../../water/holes';
@@ -29,6 +31,8 @@ export type Site = Pick<WaterKit, 'scene' | 'height' | 'pass'> & {
 	turn: Turn;
 	/** The Eisbach wave stands in this city. */
 	wave: boolean;
+	/** The Kleinhesseloher See comes to it, and answers for its water even before it stands. */
+	lake?: boolean;
 	/** The southern walk stands in this city, and asks for its river and its ground (walk.ts). */
 	south: boolean;
 	/** The map's ground in the tiles that are near, for that walk. */
@@ -42,9 +46,9 @@ export type Rivers = WaterPart & {
 };
 
 export async function openRivers(site: Site, stream: Stream, files: Addresses): Promise<Rivers> {
-	const { renderer, scene, height, pass, turn, wave, south } = site;
+	const { renderer, scene, height, pass, turn, wave, lake, south } = site;
 	const at = Object.fromEntries(Object.entries(files).map(([id, address]) => [id, whole(address)]));
-	const said: Opened = await stream.helper.ask.water.open(at, wave);
+	const said: Opened = await stream.helper.ask.water.open(at, wave, lake ? BOX : undefined);
 	return turn(function* () {
 		const basin = new Basin(renderer, said.frame);
 		const sheet = new Lists(said.frame, said.rings, height, ROOM);
@@ -60,7 +64,8 @@ export async function openRivers(site: Site, stream: Stream, files: Addresses): 
 		basin.onSlot = (slot, corner) => patches.place(slot, corner);
 		yield;
 		const guests: Guest[] = wave ? [apart] : [];
-		const stones = new Stones(sheet, (x, z) => !wave || !apart.holds(x, z), []);
+		if (lake) guests.push({ holds: inLake, waterAt: lakeAt });
+		const stones = new Stones(sheet, (x, z) => !guests.some((it) => it.holds(x, z)), []);
 		const stone = wallMaterial();
 		const { water } = stream.helper.ask;
 		const own = { stands: wave, holds: apart.holds };

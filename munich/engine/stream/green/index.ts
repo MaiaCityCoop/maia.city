@@ -11,10 +11,12 @@ import type { Season } from '../../../film/types';
 import type { Member } from '../../move/offers';
 import type { Frame, Turn } from '../../part';
 import type { Kit } from '../../parts';
+import { willowPicture } from '../../plants/willow';
 import { bloom } from '../../plants/bedding';
 import { drawing } from '../../plants/leaves';
 import { Living, type Shape } from '../../plants/living';
 import { Pictures } from '../../plants/pictures';
+import { lent } from '../../plants/lent';
 import { plants } from '../../plants/shade';
 import { attributesOf } from '../../plants/stand';
 import { carry } from '../../render/carry';
@@ -67,6 +69,7 @@ export class Green implements Member {
 		this.part = new GreenPart(tiles, ask);
 		this.indoors = new NearGreen(this.grove, tiles, (id) => ask.hedges(id));
 		this.object.name = 'trees';
+		lent.trees = { models: looks, first, corners };
 		this.object.add(this.living.group, this.part.object, this.under.group);
 		this.turned(worn);
 		stream.add(this.part);
@@ -145,6 +148,7 @@ export class Green implements Member {
 		this.asked = this.dressing = undefined;
 		for (const it of [this.living, this.cards, this.under, this.part, this.pictures]) it.dispose();
 		plants.uLeaves.value?.dispose();
+		if (lent.trees?.corners === this.corners) lent.trees = undefined;
 	}
 }
 
@@ -162,7 +166,7 @@ type Into = { turn: Turn; there?: Iterable<string>; season?: Season };
 /** Opens all that grows. `there` names the parts of the city that stand for good and plant their own
  * place. */
 export async function openGreen(
-	kit: { renderer: Kit['renderer']; height: HeightAt },
+	kit: Pick<Kit, 'renderer' | 'height' | 'comes'>,
 	stream: Stream,
 	files: Addresses,
 	{ turn, there = [], season = 'summer' }: Into
@@ -174,6 +178,8 @@ export async function openGreen(
 	const anisotropy = Math.min(kit.renderer.capabilities.getMaxAnisotropy(), 4);
 	const leaves = await turn(function* () {
 		const texture = yield* drawing(anisotropy);
+		// Later nobody can add the lake's willow to them: their numbers go with the first picture.
+		if (kit.comes?.has('lake and Seehaus')) willowPicture(texture);
 		yield* slim(texture, carry.side);
 		return once(texture);
 	});

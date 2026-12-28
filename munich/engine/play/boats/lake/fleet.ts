@@ -7,6 +7,7 @@ import { ripple } from '../../../lake/shore/ripple';
 import { swing } from '../../../move/wish';
 import type { Season, Weather } from '../../../../film/types';
 import { between, chance, clamp } from '../../../people/random';
+import { made } from '../../../render/queue';
 import { BERTHS } from './berths';
 import type { Kind } from './boats';
 import type { Float } from './float';
@@ -91,9 +92,80 @@ function on(r: Round, a: number, out: Place): Place {
 }
 const way: Place = { x: 0, z: 0, tx: 0, tz: 0 };
 
+/** Rounds that have been found, by how many were asked for: they are always the same. */
+const known = new Map<number, readonly Round[]>();
+/** Looks for them, a few tries at a time. */
+export function* roundsOf(most = MOST): Generator<void, readonly Round[]> {
+	const old = known.get(most);
+	if (old) return old;
+	const samples = Math.round(PERIOD / 2.5);
+	const rounds: Round[] = [];
+	const kept: Float32Array[] = [];
+	for (let i = 0; i < most; i++) {
+		let found: { round: Round; path: Float32Array } | null = null;
+		for (let go = 0; go < 400 && !found; go++) {
+			const round = think(i, go);
+			const path = trace(round, samples);
+			if (path && kept.every((other) => apart(path, other))) found = { round, path };
+			if (go % 6 === 5) yield;
+		}
+		if (!found) break;
+		rounds.push(found.round);
+		kept.push(found.path);
+		yield;
+	}
+	known.set(most, rounds);
+	return rounds;
+}
+
+function think(i: number, go: number): Round {
+	const r = (salt: number) => chance(i * 977 + go, salt);
+	const [kind, first] = CREWS[i % CREWS.length]!;
+	// One asleep and one that only turns are enough for a lake.
+	const crew = i < CREWS.length ? first : (AGAIN[first] ?? first);
+	const lazy = crew === 'asleep' || crew === 'circles';
+	const isle = !lazy && r(1) < 0.3 ? ISLANDS[Math.floor(r(2) * ISLANDS.length)]! : null;
+	const [cx, cz, wide] = REACHES[Math.floor(r(3) * REACHES.length)]!;
+	const size = lazy ? 3.2 + r(4) * 1.6 : isle ? 34 + r(4) * 34 : 9 + r(4) * wide * 0.8;
+	// So many laps that the pace is that of people in no hurry.
+	const slow = kind === 'row' ? 0.4 + 0.18 * r(5) : 0.34 + 0.14 * r(5);
+	const laps =
+		crew === 'asleep'
+			? 1
+			: crew === 'circles'
+				? 17
+				: Math.max(Math.round((slow * PERIOD) / (TURN * size)), 1);
+	return {
+		...{ kind, crew, size, seed: i },
+		x: isle ? isle.middle[0] : cx + (r(6) - 0.5) * wide * 1.4,
+		z: isle ? isle.middle[1] : cz + (r(7) - 0.5) * wide * 1.4,
+		laps: laps * (r(8) < 0.5 ? 1 : -1),
+		from: r(9) * TURN,
+		bends: lazy
+			? [[2, 0.12, r(10) * TURN]]
+			: [
+					[2, 0.24 * r(10), r(11) * TURN],
+					[3, 0.1 * r(12), r(13) * TURN]
+				],
+		// They stop to talk, to look, to eat; the pace swells and falls with it.
+		rests: [2, 5].map((k) => [k, laps / k, r(14 + k) * TURN] as const)
+	};
+}
+
+function trace(round: Round, samples: number): Float32Array | null {
+	const path = new Float32Array(samples * 2);
+	for (let s = 0; s < samples; s++) {
+		const { x, z } = on(round, angle(round, (s / samples) * PERIOD), way);
+		if (toBank(x, z) > -SHY || BERTHS.some((b) => near(b.x - x, b.z - z, HARBOUR))) return null;
+		path[s * 2] = x;
+		path[s * 2 + 1] = z;
+	}
+	return path;
+}
+
 export class Fleet {
 	readonly period = PERIOD;
-	readonly rounds: Round[] = [];
+	readonly rounds: readonly Round[];
 	/** How far the player has shoved each boat from its round, metres. */
 	readonly shoved: Float32Array;
 	/** What the last at() found: metres a second, and how fast it turns. */
@@ -103,69 +175,12 @@ export class Fleet {
 	gone = 0;
 
 	constructor(most = MOST) {
-		const samples = Math.round(PERIOD / 2.5);
-		const kept: Float32Array[] = [];
-		for (let i = 0; i < most; i++) {
-			let made: { round: Round; path: Float32Array } | null = null;
-			for (let go = 0; go < 400 && !made; go++) {
-				const round = this.think(i, go);
-				const path = this.trace(round, samples);
-				if (path && kept.every((other) => apart(path, other))) made = { round, path };
-			}
-			if (!made) break;
-			this.rounds.push(made.round);
-			kept.push(made.path);
-		}
+		this.rounds = made(roundsOf(most));
 		this.shoved = new Float32Array(this.rounds.length * 2);
 	}
 
 	get count(): number {
 		return this.rounds.length;
-	}
-
-	private think(i: number, go: number): Round {
-		const r = (salt: number) => chance(i * 977 + go, salt);
-		const [kind, first] = CREWS[i % CREWS.length]!;
-		// One asleep and one that only turns are enough for a lake.
-		const crew = i < CREWS.length ? first : (AGAIN[first] ?? first);
-		const lazy = crew === 'asleep' || crew === 'circles';
-		const isle = !lazy && r(1) < 0.3 ? ISLANDS[Math.floor(r(2) * ISLANDS.length)]! : null;
-		const [cx, cz, wide] = REACHES[Math.floor(r(3) * REACHES.length)]!;
-		const size = lazy ? 3.2 + r(4) * 1.6 : isle ? 34 + r(4) * 34 : 9 + r(4) * wide * 0.8;
-		// So many laps that the pace is that of people in no hurry.
-		const slow = kind === 'row' ? 0.4 + 0.18 * r(5) : 0.34 + 0.14 * r(5);
-		const laps =
-			crew === 'asleep'
-				? 1
-				: crew === 'circles'
-					? 17
-					: Math.max(Math.round((slow * PERIOD) / (TURN * size)), 1);
-		return {
-			...{ kind, crew, size, seed: i },
-			x: isle ? isle.middle[0] : cx + (r(6) - 0.5) * wide * 1.4,
-			z: isle ? isle.middle[1] : cz + (r(7) - 0.5) * wide * 1.4,
-			laps: laps * (r(8) < 0.5 ? 1 : -1),
-			from: r(9) * TURN,
-			bends: lazy
-				? [[2, 0.12, r(10) * TURN]]
-				: [
-						[2, 0.24 * r(10), r(11) * TURN],
-						[3, 0.1 * r(12), r(13) * TURN]
-					],
-			// They stop to talk, to look, to eat; the pace swells and falls with it.
-			rests: [2, 5].map((k) => [k, laps / k, r(14 + k) * TURN] as const)
-		};
-	}
-
-	private trace(round: Round, samples: number): Float32Array | null {
-		const path = new Float32Array(samples * 2);
-		for (let s = 0; s < samples; s++) {
-			const { x, z } = on(round, angle(round, (s / samples) * PERIOD), way);
-			if (toBank(x, z) > -SHY || BERTHS.some((b) => near(b.x - x, b.z - z, HARBOUR))) return null;
-			path[s * 2] = x;
-			path[s * 2 + 1] = z;
-		}
-		return path;
 	}
 
 	/** Where boat `i` is at a second, and how it lies there. */

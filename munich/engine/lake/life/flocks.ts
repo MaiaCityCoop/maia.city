@@ -46,6 +46,8 @@ const HISS = actNumber('hiss');
 /** From here on in the list a bird is in the air, or as good as. */
 const RUN = actNumber('run');
 const NOBODY: readonly Comer[] = [];
+/** The name under which the ways of the swallows are handed in. */
+export const HUNTS = 'swallows';
 
 export class Flocks {
 	readonly birds: Bird[] = [];
@@ -74,10 +76,12 @@ export class Flocks {
 		private readonly ground: Ground,
 		private readonly surface: (x: number, z: number, time: number) => number,
 		swallows: readonly Swoop[] = [],
-		/** Ways that are worked out already, by the name of their flock. */
-		made?: ReadonlyMap<string, Track[]>
+		/** Ways that are worked out already, by the name of their flock or of the swallows, and birds
+		 * that are made. */
+		made?: ReadonlyMap<string, Track[]>,
+		aviary?: Aviary
 	) {
-		this.aviary = new Aviary(kinds, plumage);
+		this.aviary = aviary ?? new Aviary(kinds, plumage);
 		this.long = Float32Array.from(kinds, ({ shape }) => {
 			const { trunk } = shape;
 			return trunk[trunk.length - 1]![0] - trunk[0]![0] + shape.neck.long * 0.5;
@@ -100,12 +104,14 @@ export class Flocks {
 		}
 		const kind = kinds.findIndex((k) => k.name === 'swallow');
 		this.swallow = kind;
-		for (const s of swallows)
+		const hunts = made?.get(HUNTS);
+		swallows.forEach((s, i) => {
+			const track = hunts?.[i] ?? swoop(s, ground.level, ground.toBank, ground.crowns);
 			this.birds.push({
 				...{ kind, size: 1, long: this.long[kind]!, own: chance(s.seed, 9) },
-				...{ guard: false, leads: false, young: 0 },
-				...{ track: swoop(s, ground.level, ground.toBank, ground.crowns), shove: newShove() }
+				...{ guard: false, leads: false, young: 0, track, shove: newShove() }
 			});
+		});
 	}
 
 	/** Metres a kind walks aside in a second when it has to. */

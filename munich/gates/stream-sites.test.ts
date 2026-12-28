@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { PARTS } from '../engine/parts';
-import { coming, HOUSES, PIECES, POT, SITES, type SiteName } from '../engine/stream/budget';
+import { coming, HOUSES, PIECED, PIECES, POT, SITES, type SiteName } from '../engine/stream/budget';
 import { type Eye, NOTHING, plus, type Weight } from '../engine/stream/contract';
 import { Mason } from '../engine/stream/houses/mason';
 import { HousePart } from '../engine/stream/houses/part';
@@ -66,13 +66,12 @@ test('whoever turns round while a place is being built leaves nothing of it ther
 
 test('what comes and goes is what has a line in the table, and only in a small city', () => {
 	const list = PARTS.filter((it) => it.name in SITES);
-	const names = Object.keys(SITES).sort() as never;
-	expect(list.map(({ name }) => name).sort()).toEqual(names);
-	expect([...coming({ rung: 'pocket', tiles: {} })].sort()).toEqual(names);
-	// The smallest city, the page at the lake and every computer have none that comes and goes.
+	expect(list.map(({ name }) => name).sort()).toEqual(Object.keys(SITES).sort() as never);
+	const all = [...Object.keys(SITES), ...PIECED].sort();
+	expect([...coming({ rung: 'pocket', tiles: {} })].sort()).toEqual(all as never);
+	// The smallest city and every computer have none that comes and goes.
 	for (const files of [{ rung: 'bare', tiles: {} }, { tiles: {} }, { rung: 'pocket' }] as const)
 		expect(coming(files).size).toBe(0);
-	expect(coming({ rung: 'pocket', tiles: {}, lake: 'a' }).size).toBe(0);
 	expect(HOUSES.card).toBeLessThanOrEqual(POT.card);
 });
 

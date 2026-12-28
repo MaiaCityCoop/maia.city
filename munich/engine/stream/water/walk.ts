@@ -14,7 +14,7 @@ import { Cells, type Known } from '../../water/cells';
 import { type LayerName, NAMES, type WaterMeta } from '../../water/file';
 import { AGAIN } from '../around';
 import type { Eye, TileNote } from '../contract';
-import type { Asked } from '../helper';
+import type { Asked } from '../../parcel';
 import { BY } from './lists';
 import type { Along, Opened, Pourer } from './pour';
 

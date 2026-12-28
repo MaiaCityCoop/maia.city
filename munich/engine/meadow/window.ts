@@ -81,6 +81,28 @@ export class Window {
 		}
 	}
 
+	/** Asks about everything around a place a few columns at a time, for a lawn that is not to be seen
+	 * yet: whoever lays it goes on drawing meanwhile. */
+	*around(x: number, z: number): Generator<void, void> {
+		const { side, step } = this.size;
+		[this.x, this.z] = [Math.floor(x / step) - side / 2, Math.floor(z / step) - side / 2];
+		for (let i = 0; i < side; i++) {
+			this.column(this.x + i);
+			if (i % 4 === 3) yield;
+		}
+		this.version++;
+	}
+
+	/** Takes over what another window of the same size was told, and stands where that one stood. */
+	takes({ look, kind, floor, x, z }: Window): void {
+		this.look.set(look);
+		this.kind.set(kind);
+		this.floor.set(floor);
+		[this.x, this.z] = [x, z];
+		this.stale = this.anew.length = 0;
+		this.version++;
+	}
+
 	/** Something else lies in a box from now on: a tile of the ground has come. Its points are asked
 	 * again as time allows. */
 	again({ minX, minZ, maxX, maxZ }: Box): void {

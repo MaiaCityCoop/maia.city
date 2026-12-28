@@ -33,13 +33,14 @@ const RIM = Array.from({ length: TILE * 4 }, (_, k) => {
 });
 const POINTS = SIDE * SIDE + RIM.length;
 
-type Tile = { x: number; z: number; first: number; lists: Uint32Array[] };
+/** Its lists count the points from the tile's `first` one. */
+type Tile = { x: number; z: number; first: number; lists: readonly Uint16Array[] };
 /** Metres from the middle of a path that the card is told of, on both sides. */
 export const SIDES = 4;
 const byte = (v: number) => Math.round(Math.min(Math.max(v, 0), 1) * 255);
 
 /** Which squares of a tile show anything of the walk, as triangles for one stride. */
-function squares(drawn: Uint8Array, first: number, stride: number): Uint32Array {
+function squares(drawn: Uint8Array, stride: number): Uint16Array {
 	const out: number[] = [];
 	for (let r = 0; r < TILE; r += stride)
 		for (let c = 0; c < TILE; c += stride) {
@@ -47,19 +48,19 @@ function squares(drawn: Uint8Array, first: number, stride: number): Uint32Array 
 			for (let b = 0; b <= stride && !any; b++)
 				for (let a = 0; a <= stride && !any; a++) any = !!drawn[(r + b) * SIDE + c + a];
 			if (!any) continue;
-			const [p, q] = [first + r * SIDE + c, first + (r + stride) * SIDE + c];
+			const [p, q] = [r * SIDE + c, (r + stride) * SIDE + c];
 			out.push(p, q, p + stride, p + stride, q, q + stride);
 		}
 	const n = RIM.length;
 	for (let k = 0; k < n; k += stride) {
 		const [a, b] = [RIM[k]!, RIM[(k + stride) % n]!];
 		if (!drawn[a] && !drawn[b]) continue;
-		const [low, next] = [first + SIDE * SIDE + k, first + SIDE * SIDE + ((k + stride) % n)];
+		const [low, next] = [SIDE * SIDE + k, SIDE * SIDE + ((k + stride) % n)];
 		// Seen from both sides, since either neighbour may be the higher one.
-		out.push(first + a, first + b, low, first + b, next, low);
-		out.push(first + a, low, first + b, first + b, low, next);
+		out.push(a, b, low, b, next, low);
+		out.push(a, low, b, b, low, next);
 	}
-	return Uint32Array.from(out);
+	return Uint16Array.from(out);
 }
 
 /** What the card needs of every point, tile after tile. */
@@ -127,7 +128,8 @@ export class Sheet {
 		g.setAttribute('aFloor', new BufferAttribute(points.floor, 4, true));
 		g.setAttribute('aHold', new BufferAttribute(points.hold, 4, true));
 		const most = tiles.reduce((sum, { lists }) => sum + lists[0]!.length, 0);
-		this.index = new BufferAttribute(new Uint32Array(most), 1).setUsage(DynamicDrawUsage);
+		const Numbers = tiles.length * POINTS > 65535 ? Uint32Array : Uint16Array;
+		this.index = new BufferAttribute(new Numbers(most), 1).setUsage(DynamicDrawUsage);
 		g.setIndex(this.index);
 		this.mesh = new Mesh(g, material);
 		this.mesh.name = 'ground of the Isar walk';
@@ -138,20 +140,27 @@ export class Sheet {
 		settle(this.mesh);
 	}
 
-	/** Builds the sheet a tile at a time, for a picture that is running already. */
+	/** Builds the sheet a tile at a time, for a picture that is running already: all of the walk, or
+	 * what of it lies between `north` and `south`. */
 	static *grow(
 		land: Land,
 		wood: (x: number, z: number) => number,
-		material: Material
+		material: Material,
+		[north, south]: readonly [number, number] = [NORTH * STEP, SOUTH * STEP]
 	): Generator<void, Sheet> {
-		const corners = tilesOf(land);
+		const corners = tilesOf(land).filter(([, r]) => r * STEP >= north && r * STEP < south);
 		const points = new Points(land, wood, corners.length);
 		const tiles: Tile[] = [];
+		// Most tiles are the walk's from rim to rim, and all of those are drawn alike.
+		let whole: Tile['lists'] | undefined;
+		const listsOf = (drawn: Uint8Array) => STRIDES.map((stride) => squares(drawn, stride));
 		for (const [t, [c, r]] of corners.entries()) {
 			const first = t * POINTS;
 			const drawn = points.tile(first, c, r);
 			const [x, z] = [(c + TILE / 2) * STEP, (r + TILE / 2) * STEP];
-			tiles.push({ x, z, first, lists: STRIDES.map((stride) => squares(drawn, first, stride)) });
+			const full = !drawn.includes(0);
+			const lists = full ? (whole ??= listsOf(drawn)) : listsOf(drawn);
+			tiles.push({ x, z, first, lists });
 			yield;
 		}
 		return new Sheet(points, tiles, material);
@@ -173,11 +182,9 @@ export class Sheet {
 		if (seen === this.seen) return;
 		this.seen = seen;
 		let used = 0;
-		const all = this.index.array as Uint32Array;
-		this.tiles.forEach(({ lists }, i) => {
-			const list = lists[grades[i]!]!;
-			all.set(list, used);
-			used += list.length;
+		const all = this.index.array;
+		this.tiles.forEach(({ lists, first }, i) => {
+			for (const point of lists[grades[i]!]!) all[used++] = first + point;
 		});
 		this.index.clearUpdateRanges();
 		this.index.addUpdateRange(0, used);

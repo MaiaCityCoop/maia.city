@@ -3,7 +3,7 @@
 // phone can carry, whoever adds something to the city.
 import { expect, test } from 'bun:test';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, WebGLRenderer } from 'three';
-import { WebGLRenderTarget } from 'three';
+import { WebGLArrayRenderTarget, WebGLRenderTarget } from 'three';
 import { bodyFor } from '../engine/people/measured/switch';
 import type { Rung } from '../engine/pocket';
 import { keepBook } from '../film/weight/card';
@@ -61,6 +61,14 @@ test('the book knows what a picture and a surface weigh, and forgets what is thr
 	renderer.setRenderTarget(null);
 	target.dispose();
 	expect([book.held().surfaces, book.held().textures]).toEqual([own.surfaces, own.textures]);
+	// A picture in layers that the card paints itself: the coats of the birds, a jacket's cloth.
+	const layers = new WebGLArrayRenderTarget(512, 512, 3, { depthBuffer: false });
+	Object.assign(layers.texture, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+	renderer.setRenderTarget(layers, 0);
+	expect(book.held().textures - own.textures).toBeCloseTo((512 * 512 * 4 * 3 * 4) / 3, -2);
+	renderer.setRenderTarget(null);
+	layers.dispose();
+	expect(book.held().textures).toBe(own.textures);
 });
 
 test('the paper card reads a shader and lets go of its text, as a real card does', () => {

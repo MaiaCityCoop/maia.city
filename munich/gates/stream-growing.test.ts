@@ -14,7 +14,7 @@ import { buildPeople } from '../engine/people';
 import type { Pass } from '../engine/render/pipeline';
 import { bodiesOf, type PartName } from '../engine/solid/register';
 import { Stream } from '../engine/stream';
-import { coming, SITES } from '../engine/stream/budget';
+import { coming, PIECED, SITES } from '../engine/stream/budget';
 import { openGrowing } from '../engine/stream/growing';
 import type { NotesMeta } from '../engine/stream/green/gardener';
 import { paperCanvas, paperPage } from '../film/weight/paper';
@@ -33,12 +33,11 @@ const YARDS: PartName = 'gateways and yards';
 test('only a city whose files bring the trees leaves them out of its list', () => {
 	const tiles = { houses: {}, green: {} };
 	const names = (which: Parameters<typeof coming>[0]): string[] => [...coming(which)].sort();
-	const sites = Object.keys(SITES).sort();
+	const sites = [...Object.keys(SITES), ...PIECED].sort();
 	expect(names({ rung: 'pocket', tiles })).toEqual([...sites, 'trees'].sort());
 	expect(names({ rung: 'pocket', tiles: { houses: {} } })).toEqual(sites);
 	expect(names({ rung: 'bare', tiles })).toEqual(['trees']);
 	expect(names({ tiles })).toEqual([]);
-	expect(names({ rung: 'pocket', tiles, lake: 'lake' })).toEqual([]);
 });
 
 /** The steps that parts put into the picture, and what notes them. */

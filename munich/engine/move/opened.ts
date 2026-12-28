@@ -17,7 +17,7 @@ import type { Rooms } from '../rooms';
 import { gathering } from '../solid/register';
 import type { WaterPart } from '../water';
 import type { View } from '../zoom';
-import { type Comings, follow, wave } from './comings';
+import { type Comings, follow, joined, wave } from './comings';
 import { Garage, modelling } from './garage';
 import { Inside } from './inside';
 import { type Mover, newMover, type Town } from './mover';
@@ -101,7 +101,7 @@ export type Own = {
 };
 
 export function* opening(city: City, view: View): Generator<void, Own> {
-	const { kit, rooms, parts = [] } = city as unknown as Open;
+	const { kit, rooms, parts = [], standing } = city as unknown as Open;
 	const { space, leave } = yield* pause(yield* spaceOf(city));
 	const stands = yield* pause(standsOf(space, wholeMap(kit?.baked)));
 	const garage = new Garage(FIRST + stands.length, yield* modelling());
@@ -111,10 +111,15 @@ export function* opening(city: City, view: View): Generator<void, Own> {
 	const { passers, ...town } = townOf(city, space, shed.yard);
 	const mover = newMover(view);
 	const guests = yield* pause(yield* guestsOf(city, mover, town));
+	const goes = joined(standing, parts, guests);
 	const body = yield* pause(yield* dressing(city.renderer));
 	// Nobody builds from the houses' outlines any more; whoever still asks for one gets it made.
 	restOutlines(city.walls?.list ?? []);
-	const own = { mover, town, passers, shed, cars, guests, body, leave };
+	const gone = () => {
+		goes();
+		leave();
+	};
+	const own = { mover, town, passers, shed, cars, guests, body, leave: gone };
 	const water = parts.find((p) => 'sheet' in p) as WaterPart | undefined;
 	if (!guests.swim) return own;
 	return { ...own, swim: new SwimLook(city, guests.swim, body, mover, water!) };

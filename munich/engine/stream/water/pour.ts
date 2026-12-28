@@ -1,6 +1,7 @@
 // Makes the rivers of a tile ready beside the page: the two pictures of every square as the card
 // wants them, what the page is asked about the water all the time, and the walls as one sheet. It
 // lives in the worker of all parts that stream, so no page and no three.js in here.
+import type { Box } from '../../../city/geo';
 import { type Arrays, load } from '../../../city/pack';
 import type { TileId } from '../../../city/tile';
 import { apart } from '../../eisbach/seam';
@@ -13,6 +14,7 @@ import { unwound } from '../wire';
 import {
 	ALONG,
 	DOTS,
+	GRAIN,
 	readWater,
 	SIDE,
 	STEPS,
@@ -63,7 +65,34 @@ export type Along = {
 export type Site = {
 	corner(at: number): readonly [x: number, z: number];
 	veiled(x: number, z: number): boolean;
+	/** The box of a lake that brings its own water and its own banks. */
+	lake?: Box;
 };
+const within = ({ minX, minZ, maxX, maxZ }: Box, x: number, z: number) =>
+	x > minX && x < maxX && z > minZ && z < maxZ;
+
+/** The walls without those of that lake, triangle by triangle. */
+function without(
+	{ walls, meta: { always, from } }: WaterTile,
+	lake?: Box
+): { walls: WaterTile['walls']; always: number } {
+	if (!lake) return { walls, always };
+	const { words, index } = walls;
+	const own: number[] = [];
+	let left = 0;
+	for (let i = 0; i < index.length; i += 3) {
+		const three = [0, 1, 2].map((k) => index[i + k]!);
+		const [x, z] = [0, 2].map(
+			(k) => from[k]! + (three.reduce((sum, at) => sum + words[at * WORDS + k]!, 0) * GRAIN) / 3
+		);
+		if (within(lake, x!, z!)) continue;
+		own.push(...three);
+		if (i < always) left += 3;
+	}
+	if (own.length === index.length) return { walls, always };
+	const kind = index.constructor as Uint32ArrayConstructor;
+	return { walls: { ...walls, index: own.length ? kind.from(own) : new kind(0) }, always: left };
+}
 
 /** The pictures; where `veiled` says so somebody else draws the water, and the card sees land. */
 export function painted(tile: WaterTile, { corner, veiled }: Site): Pick<Drawn, 'flow' | 'bed'> {
@@ -121,7 +150,7 @@ export function layersOf({ at, fine, flow, bank, swing, street }: WaterTile): La
  * water. */
 export function wallSheet({ walls: { words, up, index } }: WaterTile): Sheet[] {
 	const many = words.length / WORDS;
-	if (!many) return [];
+	if (!index.length) return [];
 	const position = new Int16Array(many * 4);
 	const stone = new Float32Array(many * 3);
 	const normal = new Int8Array(many * 4);
@@ -160,8 +189,9 @@ export function wallSheet({ walls: { words, up, index } }: WaterTile): Sheet[] {
 
 export function drawnOf(tile: WaterTile, site: Site): Drawn {
 	const { meta, at, base, gnawed, things } = tile;
+	const { walls, always } = without(tile, site.lake);
 	return {
-		...{ sheets: wallSheet(tile), from: meta.from, always: meta.always },
+		...{ sheets: wallSheet({ ...tile, walls }), from: meta.from, always },
 		...{ at, base, gnawed, things, ...painted(tile, site) }
 	};
 }
@@ -215,11 +245,13 @@ export class Pourer {
 	private files: Addresses = {};
 	private site?: Site;
 
-	/** `wave`: the Eisbach wave stands and draws its own water. */
-	async open(files: Addresses, wave: boolean): Promise<Opened> {
+	/** `wave`: the Eisbach wave stands and draws its own water; so does a lake in its box. */
+	async open(files: Addresses, wave: boolean, lake?: Box): Promise<Opened> {
 		this.files = files;
 		const { meta, arrays } = await load<Said>(files.far!);
-		this.site = { corner: cornerIn(meta.frame), veiled: wave ? apart.holds : () => false };
+		const veiled: Site['veiled'] = (x, z) =>
+			(wave && apart.holds(x, z)) || (!!lake && within(lake, x, z));
+		this.site = { corner: cornerIn(meta.frame), veiled, lake };
 		return openedOf({ meta, arrays });
 	}
 

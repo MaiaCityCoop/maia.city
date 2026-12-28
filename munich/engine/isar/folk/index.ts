@@ -21,6 +21,7 @@ import { type Guest, LAWN } from './cast';
 import { riverPoses } from './poses';
 import { Bicycles, RIDE, type Rider } from './ride';
 import { off } from '../../render/off';
+import { pause } from '../../render/queue';
 
 type Uniforms = Record<string, IUniform>;
 
@@ -47,27 +48,43 @@ function closePictures(): void {
 
 export class Bathers {
 	readonly object = new Group();
-	private readonly near: Near;
-	private readonly shown: Shown;
-	private readonly people: People;
+	private near!: Near;
+	private shown!: Shown;
 	private readonly crowd = new Float32Array(SCENES.length);
 	private readonly uniforms: Uniforms;
 	private readonly pictures: WebGLRenderTarget;
-	private readonly chest: Chest;
-	private readonly all: Guest[];
-	private readonly flat: ReturnType<typeof farPeople>[];
+	private flat!: ReturnType<typeof farPeople>[];
 	private readonly bicycles: Bicycles;
 	private readonly paint = stuff();
 	private season: Season = 'summer';
 
-	constructor(renderer: WebGLRenderer, ways: Ways, all: readonly Guest[], ground: HeightAt) {
+	/** Brings them together, a few milliseconds at every step. */
+	static *gathered(
+		renderer: WebGLRenderer,
+		ways: Ways,
+		guests: readonly Guest[],
+		ground: HeightAt
+	): Generator<void, Bathers> {
+		const all = sorted(guests);
+		const persons = all.map((g) => g.person);
+		const people = yield* pause(new People(persons, ways, ground));
+		const chest = yield* pause(openChest());
+		const poses = yield* pause(table(riverPoses(), WIDTH, ROWS));
+		const own = yield* pause(new Bathers(renderer, all, people, chest, poses));
+		const looks = own.looks('summer');
+		yield;
+		own.drawn(yield* pause(own.dress(looks)));
+		return own;
+	}
+
+	private constructor(
+		renderer: WebGLRenderer,
+		private readonly all: readonly Guest[],
+		private readonly people: People,
+		private readonly chest: Chest,
+		poses: ReturnType<typeof table>
+	) {
 		this.object.name = 'people by the river';
-		this.all = sorted(all);
-		this.people = new People(
-			this.all.map((g) => g.person),
-			ways,
-			ground
-		);
 		const riders = this.all.flatMap(({ rides }, i): Rider[] => (rides ? [{ i, tint: rides }] : []));
 		// The people's table gives everybody on a way a walk; some ride and some swim.
 		this.all.forEach(({ rides, moves }, i) => {
@@ -75,19 +92,19 @@ export class Bathers {
 			if (move) this.people.rows[(i * PER_PERSON + 1) * 4 + 2] = clip(move);
 		});
 		this.bicycles = new Bicycles(this.people, riders, this.paint, this.object);
-		this.chest = openChest();
-		const { library, wardrobe, texture } = this.chest;
 		this.uniforms = {
-			...{ uLibrary: { value: texture }, uPeople: { value: this.people.texture } },
-			...{ uWays: { value: this.people.ways } },
-			...{ uPoses: { value: table(riverPoses(), WIDTH, ROWS) } },
+			...{ uLibrary: { value: chest.texture }, uPeople: { value: people.texture } },
+			...{ uWays: { value: people.ways }, uPoses: { value: poses } },
 			...{ uRain: { value: 0 }, uCrowd: { value: this.crowd }, uEye: { value: new Vector3() } }
 		};
-		this.pictures = openPictures(renderer, this.chest, {
+		this.pictures = openPictures(renderer, chest, {
 			uLibrary: this.uniforms.uLibrary!,
 			uPoses: this.uniforms.uPoses!
 		});
-		const dress = this.dress('summer');
+	}
+
+	private drawn(dress: ReturnType<typeof wear>): void {
+		const { library, wardrobe } = this.chest;
 		this.near = new Near(this.people, library, dress, this.uniforms, wardrobe.id('umbrella'));
 		this.shown = new Shown(this.people);
 		this.flat = [
@@ -97,12 +114,14 @@ export class Bathers {
 		this.object.add(this.near.object, ...this.flat);
 	}
 
-	private dress(season: Season): ReturnType<typeof wear> {
-		const looks = this.all.map(({ person, wears }) => {
+	private looks = (season: Season) =>
+		this.all.map(({ person, wears }) => {
 			const look = lookOf(person, season);
 			wears?.(look, season);
 			return look;
 		});
+
+	private dress(looks: ReturnType<Bathers['looks']>): ReturnType<typeof wear> {
 		looks.forEach((look, i) => {
 			const wet = pictureNumber(this.all[i]!.person.loop ? 'rainy' : 'rainyStill');
 			this.people.dress(i, look, pictureNumber(look.picture), wet);
@@ -113,7 +132,10 @@ export class Bathers {
 
 	update(frame: Frame): void {
 		const { air, camera } = frame;
-		if (air.season !== this.season) this.near.outfits = this.dress((this.season = air.season));
+		if (air.season !== this.season) {
+			this.season = air.season;
+			this.near.outfits = this.dress(this.looks(air.season));
+		}
 		const rain = air.rain + air.snowfall * 0.25;
 		this.uniforms.uRain!.value = rain;
 		(this.uniforms.uEye!.value as Vector3).copy(camera.position);

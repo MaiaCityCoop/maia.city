@@ -17,6 +17,7 @@ import { EVERY, leftOut, needed, reachOf, split, staying } from '../engine/pocke
 import { flat, tooFar } from '../engine/small';
 import { bodiesOf, type PartName } from '../engine/solid/register';
 import { STADIUM } from '../engine/stadium';
+import { coming } from '../engine/stream/budget';
 import { readFields, type WaterMeta } from '../engine/water/file';
 import { cutWater } from '../engine/water/near';
 import { Sheet } from '../engine/water/sheet';
@@ -49,21 +50,21 @@ test('a phone gets what can be walked to from where it opens', () => {
 	expect(south).not.toContain('Isar walk, north');
 });
 
-test('a phone never carries the lake and the walk by the river at once, but the nearer of the two', () => {
-	const [lake, walk] = ['lake and Seehaus', 'Isar walk, north'];
-	const at = (x: number, z: number) => names(needed(EVERY, { x, z }, 'pocket'));
-	for (let x = 600; x <= 2600; x += 100)
-		for (let z = -2560; z <= 0; z += 100) {
-			const here = at(x, z);
-			expect([x, z, here.includes(lake!) && here.includes(walk!)]).toEqual([x, z, false]);
-			expect(here.includes('people on the Isar walk, north')).toBe(here.includes(walk!));
-		}
-	// In the middle of the English Garden, and on the lake itself.
-	expect([at(1149, -1388).includes(lake!), at(1149, -1388).includes(walk!)]).toEqual([false, true]);
-	expect([at(1537, -2448).includes(lake!), at(1537, -2448).includes(walk!)]).toEqual([true, false]);
-	// Whoever goes to the one that is missing gets it there.
-	for (const { name, at: spot } of leftOut({ x: 1149, z: -1388 }, 'pocket'))
-		expect([name, at(...spot).includes(name)]).toEqual([name, true]);
+test('no place on a phone is without its streets, and what is heavy comes by itself', () => {
+	const heavy = ['lake and Seehaus', 'Isar walk, north', 'people on the Isar walk, north'] as const;
+	const comes = coming({ rung: 'pocket', tiles: {} });
+	for (const name of [...heavy, 'Isar walk, south', 'Eisbach wave'] as const)
+		expect([name, comes.has(name)]).toEqual([name, true]);
+	// In the middle of the English Garden, on the lake and at the wave.
+	for (const [x, z] of [
+		[1149, -1388],
+		[1537, -2448],
+		[911, -680]
+	] as const) {
+		const { here, left } = split(PARTS, { x, z }, 'pocket', comes);
+		for (const name of ['traffic', 'stops', 'people']) expect(names(here)).toContain(name);
+		for (const name of heavy) expect([name, left.has(name)]).toEqual([name, true]);
+	}
 });
 
 test('every place that is left out says where it is, farther away than its own reach', () => {

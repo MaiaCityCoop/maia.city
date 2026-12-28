@@ -3,6 +3,7 @@
 // bring on a warm day. Every place is asked for its ground first; nothing lies on a path, on a
 // street, in the water or on a slope one would slide down.
 import { chance } from '../../people/random';
+import { made } from '../../render/queue';
 import { LONG, onCourse, placeAt, waterFrom } from '../course';
 import type { Floor } from '../floor';
 import { tracksOf } from './tracks';
@@ -131,11 +132,16 @@ function underDeck({ floor }: Site): (x: number, z: number) => boolean {
 }
 
 /** How many share the lawns: most by the water, fewer up to the path, few beyond it. */
-export function campsOf(site: Site): Camp[] {
+export const campsOf = (site: Site): Camp[] => made(camping(site));
+
+/** The same a few places at a time, for a picture that is running already. */
+export function* camping(site: Site): Generator<void, Camp[]> {
 	const { rims } = site;
 	const out: Camp[] = [];
 	const [taken, low] = [takenBy(site), underDeck(site)];
+	yield;
 	for (let i = 0; i < 2600 && out.length < 640; i++) {
+		if (i % 100 === 99) yield;
 		// Two in five sit near the Reichenbachbrücke, some at the other bridge, the rest anywhere.
 		const drawn = chance(i, 206);
 		const [round, wide] = drawn < 0.4 ? [1690, 230] : [1040, 230];
@@ -165,6 +171,9 @@ export function campsOf(site: Site): Camp[] {
 export const BLADES = 0.045;
 const cloth = (seed: number, salt: number) =>
 	CLOTHS[Math.floor(chance(seed, salt) * CLOTHS.length)]!;
+
+/** Groups that get their things in one go. */
+const CAMPS = 80;
 
 /** Towels, blankets and what lies around them; bicycles in the grass beside every other group. */
 function brought(site: Site, camps: readonly Camp[]): Thing[] {
@@ -317,15 +326,22 @@ function safety({ floor, near, rims }: Site): Thing[] {
 	return out;
 }
 
-export function thingsOn(site: Site, camps: readonly Camp[]): Thing[] {
-	return [
-		...furniture(site),
-		...stairs(site),
-		...seats(site),
-		...safety(site),
-		kioskThing(site.floor),
-		...brought(site, camps)
-	].filter(({ x, z }) => {
+export const thingsOn = (site: Site, camps: readonly Camp[]): Thing[] =>
+	made(furnishing(site, camps));
+
+/** The same one kind after the other, for a picture that is running already. */
+export function* furnishing(site: Site, camps: readonly Camp[]): Generator<void, Thing[]> {
+	const out: Thing[] = [];
+	for (const some of [furniture, stairs, seats, safety]) {
+		out.push(...some(site));
+		yield;
+	}
+	out.push(kioskThing(site.floor));
+	for (let i = 0; i < camps.length; i += CAMPS) {
+		out.push(...brought(site, camps.slice(i, i + CAMPS)));
+		yield;
+	}
+	return out.filter(({ x, z }) => {
 		const c = onCourse(x, z);
 		return !!c && c[0] < LONG;
 	});

@@ -25,8 +25,9 @@ export type Plan = {
 	uniforms: { tLakePlan: { value: DataTexture }; uLakeBox: { value: Vector4 } };
 	/** The same numbers without a shader; `out` is filled and given back. */
 	at(x: number, z: number, out?: Here): Here;
-	/** Metres over the calm water at whole metres of the box: groundAt() already worked out. */
-	high: Float32Array;
+	/** Height over the calm water at whole metres of the box, in STEP_UP metres: groundAt() already
+	 * worked out. */
+	high: Int16Array;
 };
 
 export const PLAN_GLSL = /* glsl */ `
@@ -44,7 +45,7 @@ const between = (p: Uint8Array, k: number, down: number, f: number, g: number): 
 
 const answer: Here = { bank: 0, way: 0, crowns: 0, hard: 0 };
 
-export function planOf(pixels: Uint8Array, high: Float32Array): Plan {
+export function planOf(pixels: Uint8Array, high: Int16Array): Plan {
 	const { cols, rows } = PLAN;
 	const texture = new DataTexture(pixels, cols, rows, RGBAFormat);
 	texture.minFilter = texture.magFilter = LinearFilter;
@@ -71,12 +72,12 @@ export function planOf(pixels: Uint8Array, high: Float32Array): Plan {
 }
 
 /** The baked rows hold the change from point to point; this adds them up again. */
-export function heightsOf(steps: Int16Array): Float32Array {
-	const out = new Float32Array(steps.length);
+export function heightsOf(steps: Int16Array): Int16Array {
+	const out = new Int16Array(steps.length);
 	const wide = PLAN.cols + 1;
 	for (let i = 0, h = 0; i < steps.length; i++) {
 		h = i % wide ? h + steps[i]! : steps[i]!;
-		out[i] = h * STEP_UP;
+		out[i] = h;
 	}
 	return out;
 }
