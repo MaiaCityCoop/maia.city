@@ -10,4 +10,6 @@ export type Model = {
 	/** Metres within which the small parts show, where that is less than for the others. */
 	near?: number;
 	make(c: Clay, ground: HeightAt): void;
+	/** The same, one part after the other, where all at once would hold up a running picture. */
+	parts?: readonly ((c: Clay, ground: HeightAt) => void)[];
 };

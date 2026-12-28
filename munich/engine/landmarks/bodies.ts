@@ -13,6 +13,20 @@ export function shapeOf(model: Model, detail: 0 | 1, ground: HeightAt): BufferGe
 	return clay.geometry();
 }
 
+/** The same in pieces: moulded part by part, and then written down corner by corner. */
+export function* shaping(
+	model: Model,
+	detail: 0 | 1,
+	ground: HeightAt
+): Generator<void, BufferGeometry> {
+	const clay = new Clay(detail);
+	for (const mould of model.parts ?? [model.make]) {
+		mould(clay, ground);
+		yield;
+	}
+	return clay.geometry();
+}
+
 /** `drawn` hands over what is moulded already; what is not, or has let go of its corners once they
  * were on the graphics card (render/once.ts), is moulded for its bodies alone. */
 export const mouldsOf = (

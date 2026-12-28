@@ -2,7 +2,7 @@
 // chimney of the Muffatwerk. Each is moulded twice, like all landmarks, and one of the two is drawn.
 import { Group, Mesh } from 'three';
 import { nearby } from '../../../landmarks/detail';
-import { mouldsOf, shapeOf } from '../../../landmarks/bodies';
+import { mouldsOf, shaping } from '../../../landmarks/bodies';
 import { masonry } from '../../../landmarks/material';
 import type { Model } from '../../../landmarks/models/model';
 import type { Frame, Part } from '../../../part';
@@ -23,8 +23,8 @@ export function* northStanding({
 	const { material, lamps, texture } = masonry(renderer);
 	const object = new Group();
 	object.name = 'Friedensengel and Muffatwerk';
-	const moulded = (model: Model, detail: 0 | 1): Mesh => {
-		const mesh = new Mesh(shapeOf(model, detail, height), material);
+	const moulded = function* (model: Model, detail: 0 | 1): Generator<void, Mesh> {
+		const mesh = new Mesh(yield* shaping(model, detail, height), material);
 		mesh.name = `${model.name} ${detail ? 'near' : 'far'}`;
 		mesh.castShadow = mesh.receiveShadow = true;
 		mesh.matrixAutoUpdate = false;
@@ -34,9 +34,9 @@ export function* northStanding({
 	const pairs: { model: Model; near: Mesh; far: Mesh }[] = [];
 	for (const model of STANDING) {
 		yield;
-		const near = moulded(model, 1);
+		const near = yield* moulded(model, 1);
 		yield;
-		pairs.push({ model, near, far: moulded(model, 0) });
+		pairs.push({ model, near, far: yield* moulded(model, 0) });
 	}
 	yield;
 	const drawn = (model: Model) => pairs.find((p) => p.model === model)?.near.geometry;

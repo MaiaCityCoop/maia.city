@@ -16,14 +16,15 @@ const NOISE: Bytes = { card: 2e3, arrays: 5e6 };
  * card that is the picture for steps over the whole screen (2.3 MB), the folds of clothes (1.1) and,
  * for garden and lake, the photographs of stone and wood (2.8). In arrays the noise the clouds
  * are made of; everybody's bodies and clothes, folded up (26); where people live and walk, folded
- * too (5); and the leaves of all trees with the willow among them (10). A little over what was
- * measured, so that it can only get less.
+ * too (5); the leaves of all trees with the willow among them (10); and the table of everybody's poses
+ * (0.35), which held up the picture each time people came anew. A little over what was measured, so
+ * that it can only get less.
  */
 const STOCK: Record<Named, Bytes> = {
 	sky: { card: 2.4e6, arrays: 7e6 },
 	rivers: { card: 2.4e6, arrays: 11e6 },
 	people: { card: 3.5e6, arrays: 27e6 },
-	garden: { card: 6.3e6, arrays: 20e6 },
+	garden: { card: 6.3e6, arrays: 20.5e6 },
 	traffic: { card: 1e4, arrays: 24e6 },
 	lake: { card: 8.6e6, arrays: 43e6 },
 	walker: { card: 1e4, arrays: 12e6 }
