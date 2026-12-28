@@ -123,7 +123,7 @@ export class Buses {
 			if (now.halt[i]! > 2) far = 0;
 			// Who stops before a junction because it is full behind it asks for no way across.
 			if (!now.granted[i]) far = v < 0.4 ? 0 : Math.min(far, (v * v) / 2.4 + 1);
-			if (!now.granted[i]) oncoming(plan, this.met[line]!, s, bars);
+			oncoming(plan, this.met[line]!, s, !now.granted[i], bars);
 			for (const g of plan.busGates[line]!)
 				if (g.at > s && g.at < s + far && this.colour(g) !== GREEN) far = g.at - s;
 			if (far > 0) far = room.claim(k, plan.busBase + line, s, far, this.right(i), v);

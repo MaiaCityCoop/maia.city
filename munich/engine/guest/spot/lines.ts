@@ -36,7 +36,7 @@ function beside(city: City, doors: typeof BUS_CABIN.doors): Spot | null {
 }
 
 /** The place before a door of tram `t` once it stands at `stop`, if one can stand there. */
-function doorOf(city: City, t: number, stop: number): Spot | null {
+export function tramDoor(city: City, t: number, stop: number): Spot | null {
 	const world = city.world!;
 	const { now, trams } = world;
 	// Where its bodies will be is where they are as soon as it is there.
@@ -71,13 +71,26 @@ export function tram(city: City, from: At): Spot | null {
 		if (gap < COMES[0] || gap > COMES[1]) continue;
 		plan.paths.at(plan.rails + r, stop, spot);
 		const long = gap / 7 + Math.hypot(spot.x - from.x, spot.z - from.z) * FAR;
-		const place = long < least ? doorOf(city, t, stop) : null;
+		const place = long < least ? tramDoor(city, t, stop) : null;
 		if (place) [best, least] = [place, long];
 	}
 	return best;
 }
 
-/** The same for a bus. */
+/** The place before a door of bus `i` once it stands `stop` metres on its way. */
+export function busDoor(city: City, i: number, stop: number): Spot | null {
+	const world = city.world!;
+	const { now } = world;
+	const [was, into] = [now.s[i]!, world.into];
+	now.s[i] = stop;
+	world.into = 0;
+	carPose(world, i, 'bus', on);
+	now.s[i] = was;
+	world.into = into;
+	return beside(city, BUS_CABIN.doors);
+}
+
+/** Where a bus will open its doors that comes to a stop soon, nearest to `from`. */
 export function bus(city: City, from: At): Spot | null {
 	const world = city.world!;
 	const { plan, now } = world;
@@ -91,13 +104,7 @@ export function bus(city: City, from: At): Spot | null {
 		plan.paths.at(now.path[i]!, halt.at, spot);
 		const long = gap / 5 + Math.hypot(spot.x - from.x, spot.z - from.z) * FAR;
 		if (long >= least) continue;
-		const [was, into] = [now.s[i]!, world.into];
-		now.s[i] = halt.at;
-		world.into = 0;
-		carPose(world, i, 'bus', on);
-		now.s[i] = was;
-		world.into = into;
-		const place = beside(city, BUS_CABIN.doors);
+		const place = busDoor(city, i, halt.at);
 		if (place) [best, least] = [place, long];
 	}
 	return best;

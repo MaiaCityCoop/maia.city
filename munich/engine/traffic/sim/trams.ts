@@ -41,8 +41,8 @@ export class Trams {
 	private readonly knots: Knots;
 	private lead = 0;
 	private leadV = 0;
-	/** The buses, told by the world: they say how far a tram may go before it meets one. */
-	/** People on foot; they do not wait for a tram either. Set by the world, as the buses are. */
+	/** People on foot: they let a tram pass, and it stops for whoever is on its rails. The world sets
+	 * them, and the buses too, which say how far a tram may go before it meets one. */
 	folk?: Yield;
 	buses?: { before(path: number, s: number, v: number): { lead: number; leadV: number } };
 

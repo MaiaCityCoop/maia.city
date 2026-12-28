@@ -76,8 +76,15 @@ export class State {
 	readonly tramGrant: Int32Array;
 	/** Buses that should have set out on each line and have not come to its start yet. */
 	readonly busOwed: Int32Array;
+	// One entry per party of people on foot (folk/rounds.ts), beside the block: most have nothing to tell.
+	/** Metres they are behind their plan, because they let somebody pass. */
+	readonly late: Float32Array;
+	/** Metres a second they walk now, as a share of what they had planned. */
+	readonly gait: Float32Array;
 
-	constructor(paths: number) {
+	constructor(paths: number, parties = 0) {
+		this.late = new Float32Array(parties);
+		this.gait = new Float32Array(parties).fill(1);
 		const f = [VEHICLES * 7, paths, TRAMS * 6].reduce((n, k) => n + k, 0);
 		const i = [2, VEHICLES * 12, paths * 4, TRAMS * 7, BUS_WAYS].reduce((n, k) => n + k, 0);
 		this.block = new ArrayBuffer((f + i) * 4);
@@ -134,12 +141,28 @@ export class State {
 		this.busOwed = ints(BUS_WAYS);
 	}
 
+	/** A copy of this moment, with everybody on foot who is not where the plan has them. */
 	keep(): ArrayBuffer {
-		return this.block.slice(0);
+		const { block, late, gait } = this;
+		const off: number[] = [];
+		for (let i = 0; i < late.length; i++)
+			if (late[i]! > 0 || gait[i]! !== 1) off.push(i, late[i]!, gait[i]!);
+		const out = new ArrayBuffer(block.byteLength + off.length * 4);
+		new Uint8Array(out).set(new Uint8Array(block));
+		new Float32Array(out, block.byteLength).set(off);
+		return out;
 	}
 
 	/** Brings a kept moment back. */
 	load(kept: ArrayBuffer): void {
-		new Uint8Array(this.block).set(new Uint8Array(kept));
+		const { block, late, gait } = this;
+		new Uint8Array(block).set(new Uint8Array(kept, 0, block.byteLength));
+		late.fill(0);
+		gait.fill(1);
+		const off = new Float32Array(kept, block.byteLength);
+		for (let k = 0; k < off.length; k += 3) {
+			late[off[k]!] = off[k + 1]!;
+			gait[off[k]!] = off[k + 2]!;
+		}
 	}
 }

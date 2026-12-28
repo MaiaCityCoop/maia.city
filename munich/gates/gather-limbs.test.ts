@@ -21,7 +21,8 @@ const SHINS = [
 	[8, JOINT.footR]
 ] as const;
 
-test('of whoever walks, one foot stands still while the body goes on', () => {
+/** The people of the town, and the parts that were told of the last one of them. */
+function lays() {
 	const height = ground();
 	const names = ['ground', 'buildings', 'props', 'streets', 'lines'];
 	const baked = Object.fromEntries(names.map((name) => [name, asset(name)]));
@@ -33,6 +34,13 @@ test('of whoever walks, one foot stands still while the body goes on', () => {
 		tell: (_id: number, _far: number, m: number[], part: number) => told.set(part, [...m])
 	} as unknown as Movers;
 	const limbs = new Limbs(movers, people, bakePoses());
+	return { limbs, people, told, town };
+}
+let laid: ReturnType<typeof lays> | undefined;
+const crowd = () => (laid ??= lays());
+
+test('of whoever walks, one foot stands still while the body goes on', () => {
+	const { limbs, people, told, town } = crowd();
 	const at = { x: 0, y: 0, z: 0, heading: 0 };
 	const stand = (i: number, time: number) => {
 		limbs.tell(i, 3, time, false, people.whereIs(i, time, at), new Matrix4());
@@ -59,6 +67,30 @@ test('of whoever walks, one foot stands still while the body goes on', () => {
 	expect(slips[Math.floor(slips.length * 0.9)]!).toBeLessThan(0.7);
 }, 180000);
 
+test('whoever lets a tram pass comes to a stand with arms and legs', () => {
+	const { limbs, people, told, town } = crowd();
+	const at = { x: 0, y: 0, z: 0, heading: 0 };
+	let seen = 0;
+	for (let i = 0; i < town.people.length && seen < 200; i += 7) {
+		if (!people.walks(i)) continue;
+		seen++;
+		const pace = people.speed(i);
+		// The same step of the same walk, further and further into standing.
+		const [walks, halfway, stands] = [0, 0.5, 1].map((still) => {
+			people.pace(i, pace, 0, still);
+			told.clear();
+			limbs.tell(i, 3, 100, false, people.whereIs(i, 100, at), new Matrix4());
+			return [...told.values()].flat();
+		}) as [number[], number[], number[]];
+		people.pace(i, pace, 0, 0);
+		expect(halfway.length).toBe(9 * 16);
+		for (let k = 0; k < halfway.length; k++)
+			expect(halfway[k]!).toBeCloseTo((walks[k]! + stands[k]!) / 2, 4);
+		expect(stands.some((v, k) => Math.abs(v - walks[k]!) > 0.05)).toBe(true);
+	}
+	expect(seen).toBe(200);
+}, 180000);
+
 test('the arms swing as they do on the card', () => {
 	// limbs.ts has the same numbers; whoever changes one of these has to change it there as well.
 	for (const line of [
@@ -67,7 +99,9 @@ test('the arms swing as they do on the card', () => {
 		'if (p.clip > 2 || bone < 3 || bone > 8) return m;',
 		'float calm = 1.05 * fract(p.looks.x * 57.0) - 0.25 + (bone < 6 ? 0.18 : -0.18) * (fract(p.looks.x * 23.0) - 0.5);',
 		'p.phase : p.phase * clip.z / arms.z;',
-		'return moving(clip, p.phase, 1) * moving(arms, beat, bone);'
+		'return goes(p, 1) * moving(arms, beat, bone);',
+		'mat4 m = moving(CLIPS[p.clip], p.phase, bone);',
+		'return m + (moving(rest, uTime / rest.z + p.looks.x, bone) - m) * p.still;'
 	])
 		expect(PERSON_VERTEX).toContain(line);
 });

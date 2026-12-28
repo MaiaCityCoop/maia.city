@@ -1,6 +1,6 @@
 // The order in which the street is furnished. Whoever comes first gets the room: what is fixed to
 // the ground, then tables and stalls, then the ways people walk, and last those who only stand.
-import { readLetters, readStands } from '../../lines';
+import { readLetters, readLines, readStands } from '../../lines';
 import type { Kit } from '../../parts';
 import { made, pause } from '../../render/queue';
 import type { Thing } from '../catalog';
@@ -13,6 +13,7 @@ import { type Signal, signalling } from '../signals';
 import { readSpots, readStreets, type Spot, type Street } from '../streets';
 import { inBlocks } from '../table';
 import { entriesOf } from '../../yards/entry';
+import type { Behind } from './behind';
 import { type Bodies, bodiesFor, sweeping } from './bodies';
 import {
 	type Plan,
@@ -42,6 +43,8 @@ export type Town = {
 	things: Thing[];
 	/** How many of the lamps are on the map; they come first among the lamps. */
 	mappedLamps: number;
+	/** Who of them lets somebody pass, as soon as there is traffic among them. */
+	behind?: Behind;
 };
 
 /** Half the breadth of somebody who stands. */
@@ -105,7 +108,13 @@ export function* peopling(kit: Laid): Generator<void, Town> {
 	const bodies = yield* bodiesFor(things, spots, baked);
 	for (const { x, z, seated } of [...stopped.map(person), ...still])
 		if (!seated) bodies.post(x, z, STANDS);
-	const swept = yield* sweeping(streets, floor);
+	const buses = baked.lines ? readLines(baked.lines).filter(({ kind }) => kind === 'bus') : [];
+	yield;
+	const swept = yield* sweeping(
+		streets,
+		floor,
+		buses.map(({ way }) => way)
+	);
 	const ways = yield* looping(chains, { floor, bodies, swept, signals, height });
 	const places = yield* pause(new Places(ways));
 	const meetings = yield* places.touching();

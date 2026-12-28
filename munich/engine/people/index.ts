@@ -20,6 +20,7 @@ import { posing, ROWS, WIDTH } from './motion/clips';
 import { lend } from './lent';
 import { Near, wearing } from './near';
 import { pictureNumber, takePictures } from './pictures';
+import { Waiters } from './plan/behind';
 import { Courtesy, Standing } from './plan/courtesy';
 import { restTown, settling, type townOf } from './plan/kept';
 import { Seasons } from './seasons';
@@ -105,6 +106,8 @@ export function* layPeople(kit: Kit): Generator<void, Crowd> {
 	const { yards, about, people } = yield* everybody(kit, town);
 	yield;
 	if (kit.small) restTown(asked);
+	// The traffic is there before them and has said who waits; a town that rests is not held for that.
+	const waiters = new Waiters(people, town.behind ? { behind: town.behind } : town);
 	const seated = yield* pause(new Guests(people, kit.scene));
 	const courtesy = yield* pause(new Courtesy(people, { floor, bodies }));
 	const standing = yield* pause(new Standing(about, kit.height));
@@ -159,6 +162,7 @@ export function* layPeople(kit: Kit): Generator<void, Crowd> {
 			if (frame.quality === 'low') for (let i = 0; i < crowd.length; i++) crowd[i]! *= THIRD;
 			seated.update();
 			standing.update(crowd);
+			waiters.update(frame);
 			courtesy.update(frame);
 			near.update(frame, crowd, rain);
 			shown.update(frame, crowd);

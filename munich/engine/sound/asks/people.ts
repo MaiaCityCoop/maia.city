@@ -33,11 +33,12 @@ function walkers(people: People, place: Place, cases: Case[]) {
 	const pulls = new Uint8Array(people.list.length);
 	return (i: number, far: number, here: Here, say: Say) => {
 		const p = people.list[i]!;
-		const pace = p.loop?.pace ?? 0;
-		if (pace <= 0 || p.kind === 'dog' || p.kind === 'wheelchair') return;
+		const pace = people.speed(i);
+		// Whoever waits for a tram makes no steps.
+		if (pace < 0.1 || p.kind === 'dog' || p.kind === 'wheelchair') return;
 		const { season, wet, snow } = here.air;
 		const under: Under = snow > 0.45 ? 'snow' : (FLOOR[p.place] ?? 'stone');
-		const run = p.start + pace * here.time;
+		const run = people.gone(i, here.time);
 		const round = people.stride(i);
 		if (far < STEPS)
 			say({

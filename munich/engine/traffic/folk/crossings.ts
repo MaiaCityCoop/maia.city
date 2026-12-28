@@ -9,6 +9,8 @@ import type { Plan } from '../network/plan';
 /** Metres between the middle of a vehicle and somebody on foot who are in each other's way: half
  * the breadth of the vehicle, somebody who walks beside another, and what sticks out in a bend. */
 const REACH = { bike: 1, car: 1.6, bus: 2, tram: 1.85 } as const;
+/** The same for a car where nobody walks beside another: along a kerb it only drives past them. */
+const ALONE = 1.35;
 /** Metres between two looks along a path, and the size of a square of the search. */
 const STEP = 1;
 const CELL = 2;
@@ -31,7 +33,7 @@ export type Crossings = {
 type Found = { p0: number; p1: number; loop: number; l0: number; l1: number };
 
 /** Places on the rounds of people by the square they lie in. */
-class Squares {
+export class Squares {
 	private readonly cells = new Map<number, number[]>();
 	private readonly loop: Int32Array;
 	readonly found: number[] = [];
@@ -73,11 +75,12 @@ class Squares {
 		return found;
 	}
 
-	/** The round a place belongs to, and its metres from the beginning of it. */
-	on(i: number): { loop: number; at: number } {
+	/** The round a place belongs to, its metres from the beginning of it, and from the spot. */
+	on(i: number, { x, z }: { x: number; z: number }): { loop: number; at: number; far: number } {
 		const loop = this.loop[i]!;
 		const { start, step } = this.ways.loops[loop]!;
-		return { loop, at: (i - start) * step };
+		const far = Math.hypot(this.ways.at[i * 4]! - x, this.ways.at[i * 4 + 2]! - z);
+		return { loop, at: (i - start) * step, far };
 	}
 }
 
@@ -90,7 +93,8 @@ function along(plan: Plan, path: number, reach: number, squares: Squares): Found
 		const s = (k / n) * long;
 		plan.paths.at(path, s, spot);
 		for (const i of squares.around(spot.x, spot.z, reach)) {
-			const { loop, at } = squares.on(i);
+			const { loop, at, far } = squares.on(i, spot);
+			if (reach === REACH.car && far > ALONE && !squares.ways.loops[loop]!.pairs) continue;
 			const own = open.find(
 				(c) =>
 					c.loop === loop &&
@@ -115,12 +119,40 @@ function along(plan: Plan, path: number, reach: number, squares: Squares): Found
 	return out.sort((a, b) => a.p0 - b.p0);
 }
 
+/** Metres further than its outermost place in reach at which a round leaves the reach of a path. The
+ * places lie a stride apart, and whoever waits stands less than that before the rails. */
+function beyond(
+	plan: Plan,
+	ways: Ways,
+	path: number,
+	c: Found,
+	reach: number,
+	way: 1 | -1
+): number {
+	const { start, count, step } = ways.loops[c.loop]!;
+	const spot: Spot = { x: 0, y: 0, z: 0, dx: 0, dz: 0 };
+	const n = Math.round((way < 0 ? c.l0 : c.l1) / step);
+	const place = (k: number) => (start + (((k % count) + count) % count)) * 4;
+	const [a, b] = [place(n), place(n + way)];
+	for (let f = 0; f < 1; f += 0.125) {
+		const x = ways.at[a]! + (ways.at[b]! - ways.at[a]!) * f;
+		const z = ways.at[a + 2]! + (ways.at[b + 2]! - ways.at[a + 2]!) * f;
+		let near = Infinity;
+		for (let s = c.p0 - 2; s <= c.p1 + 2; s += STEP / 4) {
+			plan.paths.at(path, Math.min(Math.max(s, 0), plan.paths.length[path]!), spot);
+			near = Math.min(near, (spot.x - x) ** 2 + (spot.z - z) ** 2);
+		}
+		if (near > reach * reach) return f * step;
+	}
+	return step;
+}
+
 /** Every crossing of the ways of people with lanes, links, tracks and the ways of buses. */
 export const crossingsOf = (plan: Plan, ways: Ways): Crossings => made(crossing(plan, ways));
 
 /** The same step by step, path by path. */
-export function* crossing(plan: Plan, ways: Ways): Generator<void, Crossings> {
-	const squares = yield* Squares.of(ways);
+export function* crossing(plan: Plan, ways: Ways, known?: Squares): Generator<void, Crossings> {
+	const squares = known ?? (yield* Squares.of(ways));
 	const { net, lanes, rails, busBase, buses } = plan;
 	const reach = (path: number) => {
 		if (path >= busBase) return REACH.bus;
@@ -134,13 +166,18 @@ export function* crossing(plan: Plan, ways: Ways): Generator<void, Crossings> {
 	for (let path = 0; path < paths; path++) {
 		// Nobody walks where the road runs under the ground or behind the edge of the drawn world.
 		if (!(path >= lanes && path < rails && net.links[path - lanes]!.hidden))
-			for (const c of along(plan, path, reach(path), squares)) all.push(c);
+			for (const c of along(plan, path, reach(path), squares)) {
+				const wide = reach(path);
+				const own = wide === REACH.car && !ways.loops[c.loop]!.pairs ? ALONE : wide;
+				const more = (way: 1 | -1) => beyond(plan, ways, path, c, own, way);
+				all.push({ ...c, l0: c.l0 - more(-1), l1: c.l1 + more(1) });
+			}
 		from[path + 1] = all.length;
 		if (path >= rails || path % 8 === 7) yield;
 	}
 	return {
 		from,
-		// Places lie a step apart, so what they share reaches a little further.
+		// Looks lie a step apart, so what they share reaches a little further.
 		p0: Float32Array.from(all, (c) => c.p0 - STEP / 2),
 		p1: Float32Array.from(all, (c) => c.p1 + STEP / 2),
 		loop: Int32Array.from(all, (c) => c.loop),
@@ -153,6 +190,8 @@ export function* crossing(plan: Plan, ways: Ways): Generator<void, Crossings> {
  * junction a line may move for them. */
 const LINE = 1;
 const BACK = 9;
+/** Metres the longest car takes behind a line, with room to the tracks. */
+const LONGEST = 6.5;
 
 /** Metres of a path that a round keeps to it around crossing `k`: a few where people cross, many
  * where they walk along the lane. */
@@ -169,6 +208,15 @@ function lasts({ from, p0, p1, loop }: Crossings, path: number, k: number): numb
 	return b - a;
 }
 
+/** Whoever waits at a line that has moved back must not stand on the tracks behind it: then the line
+ * lies before the tracks, as in network/plan.ts. Null where there is no room for that. */
+function offRails({ zones: { from, items } }: Plan, lane: number, line: number): number | null {
+	let at = line;
+	for (let k = from[lane + 1]! - 2; k >= from[lane]!; k -= 2)
+		if (items[k + 1]! > at - LONGEST && items[k]! < at + 0.5) at = items[k]! - 0.8;
+	return at > 6 ? at : null;
+}
+
 /** Puts the stop line of every lane before the crossing at its end: whoever waits at a red light
  * waits where nobody walks. */
 export function linesBefore(plan: Plan, on: Crossings): void {
@@ -183,6 +231,6 @@ export function linesBefore(plan: Plan, on: Crossings): void {
 			const back = a - LINE;
 			if (back < line && back > 6 && mapped - back <= BACK) line = back;
 		}
-		plan.stop[lane] = line;
+		if (line < mapped) plan.stop[lane] = offRails(plan, lane, line) ?? mapped;
 	}
 }

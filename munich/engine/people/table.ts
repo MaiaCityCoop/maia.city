@@ -93,6 +93,10 @@ export class People {
 	readonly blocks: Block[];
 	/** The scene each person belongs to, as a number. */
 	readonly scene: Uint8Array;
+	/** The table as `send` left it, and whether the card still waits for all of it. */
+	private version = -1;
+	private whole = true;
+	private touched = false;
 
 	constructor(
 		readonly list: Person[],
@@ -102,6 +106,7 @@ export class People {
 		const high = Math.max(Math.ceil(list.length / PEOPLE_ROW), 1);
 		this.rows = new Float32Array(width * high * 4);
 		this.texture = table(this.rows, width, high);
+		this.texture.onUpdate = () => (this.whole = false);
 		const lines = Math.max(Math.ceil(ways.at.length / 4 / WAYS_WIDTH), 1);
 		this.at = new Float32Array(WAYS_WIDTH * lines * 4);
 		this.at.set(ways.at);
@@ -195,15 +200,44 @@ export class People {
 	walks = (i: number) => this.rows[this.row(i, 1)]! > 0;
 	/** Lets somebody walk elsewhere beside their lane; see plan/courtesy.ts. */
 	shift(i: number, side: number): void {
-		const at = this.row(i, 1);
-		this.rows[at + 1] = side;
-		this.texture.addUpdateRange(at, 4);
+		this.rows[this.row(i, 1) + 1] = side;
+		this.touch(i);
 	}
+	/** Lets somebody walk at another pace and `back` metres behind their plan, as far come to a stand
+	 * as `still` says, which stays below 1; see plan/behind.ts. */
+	pace(i: number, v: number, back: number, still: number): void {
+		const at = this.row(i, 0);
+		this.rows[at + 3] = this.list[i]!.start - back;
+		this.rows[at + 4] = v;
+		this.rows[at + 6] = Math.floor(this.rows[at + 6]!) + Math.min(still, 1) * 0.999;
+		this.touch(i);
+	}
+	private touch(i: number): void {
+		this.texture.addUpdateRange(this.row(i, 0), 8);
+		this.touched = true;
+	}
+	/** Sends the card what was changed about single people; all of it if somebody else changed more. */
+	send(): void {
+		const { texture } = this;
+		if (!this.touched) return;
+		if (texture.version !== this.version || texture.updateRanges.length > 400) this.whole = true;
+		if (this.whole) texture.clearUpdateRanges();
+		texture.needsUpdate = true;
+		this.version = texture.version;
+		this.touched = false;
+	}
+	/** Metres somebody has gone at a second, and how fast they walk. */
+	gone = (i: number, time: number) => {
+		const at = this.row(i, 0);
+		return this.rows[at + 3]! + this.rows[at + 4]! * time;
+	};
+	speed = (i: number) => this.rows[this.row(i, 1)]!;
 	rank = (i: number) => this.rows[this.row(i, 2) + 1]!;
 	umbrellaAt = (i: number) => this.rows[this.row(i, 2) + 3]!;
 	/** Metres somebody moves per round of their walk. */
 	stride(i: number): number {
-		return CLIPS[this.rows[this.row(i, 1) + 2]!]!.round * this.rows[this.row(i, 2)]!;
+		const move = Math.floor(this.rows[this.row(i, 1) + 2]!);
+		return CLIPS[move]!.round * this.rows[this.row(i, 2)]!;
 	}
 
 	/** The x, y, z and heading of one sample of the way of a person. */

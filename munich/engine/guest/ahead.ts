@@ -12,6 +12,7 @@ import { Buses } from '../traffic/sim/bus/buses';
 import { BUSES, CARS, State, TRAMS, VEHICLES } from '../traffic/sim/state';
 import { Trams } from '../traffic/sim/trams';
 import type { World } from '../traffic/sim/world';
+import type { Yield } from '../traffic/folk/yield';
 import { hidden } from './route';
 
 /** Steps that are kept, and how far ahead the copy runs: two minutes. */
@@ -36,6 +37,7 @@ export class Ahead {
 	private readonly cars: Cars;
 	private readonly trams: Trams;
 	private readonly buses: Buses;
+	private readonly people: Yield;
 	private readonly view: World;
 	/** What is known of every step. They are large, and most who walk never hold out a hand. */
 	private places = new Float32Array(0);
@@ -47,15 +49,16 @@ export class Ahead {
 	private since = 0;
 
 	constructor(readonly world: World) {
-		const { plan, kinds } = world;
+		const { plan, kinds, rounds } = world;
 		const paths = plan.rails + plan.routes.length;
-		this.now = new State(paths);
+		this.now = new State(paths, rounds?.start.length);
 		const bars = new Bars(paths);
 		this.cars = new Cars(plan, this.now, bars, kinds);
 		this.trams = new Trams(plan, this.now, bars, this.cars.length);
 		this.buses = new Buses(plan, this.now, bars, this.cars.length, this.trams.length);
 		this.trams.buses = this.buses.room;
-		this.cars.folk = this.trams.folk = this.buses.folk = world.people.foreseen();
+		this.people = world.people.foreseen(this.now);
+		this.cars.folk = this.trams.folk = this.buses.folk = this.people;
 		// The drawing's own sums, asked of the copy.
 		this.view = { plan, kinds, now: this.now, trams: this.trams, into: 0 } as unknown as World;
 	}
@@ -90,7 +93,7 @@ export class Ahead {
 	private begin(step: number): void {
 		if (!this.places.length) this.room();
 		if (this.last >= step && step >= this.first) this.missed++;
-		this.now.load(this.world.now.block);
+		this.now.load(this.world.now.keep());
 		this.first = this.last = this.since = step;
 		this.keep();
 	}
@@ -137,7 +140,8 @@ export class Ahead {
 	}
 
 	private step(): void {
-		const { now, cars, trams, buses } = this;
+		const { now, cars, trams, buses, people } = this;
+		people.look();
 		trams.announce();
 		buses.announce();
 		for (let i = 0; i < VEHICLES; i++) cars.decide(i);
@@ -147,6 +151,7 @@ export class Ahead {
 		for (let t = 0; t < TRAMS; t++) trams.move(t);
 		for (let i = CARS; i < CARS + BUSES; i++) buses.move(i);
 		buses.depart(this.world.hour);
+		people.step();
 		now.clock[0]!++;
 		this.last++;
 		this.keep();

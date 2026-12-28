@@ -7,12 +7,13 @@ import type { Outline, Walls } from '../../../city/outlines';
 import type { Baked } from '../../parts';
 import { townOf } from '../../people/plan/kept';
 import { entriesOf } from '../../yards/entry';
-import { made, pause } from '../../render/queue';
+import { made } from '../../render/queue';
 import type { Plan } from '../network/plan';
 import { type Blocked, type Place, seeking } from '../parked';
+import { STEP } from '../sim/cars';
 import { World } from '../sim/world';
-import { Folk } from '.';
-import { crossing, linesBefore } from './crossings';
+import { linesBefore } from './crossings';
+import { Rounds } from './rounds';
 
 /** The map, the ground the people walk on and the houses, as the people were given them. */
 type Asked = { baked: Baked; height: HeightAt; list: readonly Outline[] };
@@ -25,12 +26,15 @@ export const peopled = (plan: Plan, asked: Asked): World => made(peopling(plan, 
 
 /** The same step by step, path by path. */
 export function* peopling(plan: Plan, asked: Asked): Generator<void, World> {
-	const { ways, people } = townOf(asked);
-	const on = yield* crossing(plan, ways);
-	const folk = yield* pause(new Folk(on, ways, people));
-	linesBefore(plan, on);
+	const town = townOf(asked);
+	const rounds = yield* Rounds.laying(plan, town.ways, town.people);
+	linesBefore(plan, rounds.on);
 	yield;
-	return new World(plan, folk);
+	const world = new World(plan, rounds);
+	const { late, gait, clock } = world.now;
+	// Whoever draws the people learns here who of them waits.
+	town.behind = { who: rounds.who, late, gait, second: () => clock[0]! * STEP, step: STEP };
+	return world;
 }
 
 /** Every place at the kerb where neither a house, a gateway, a thing nor the way of people is. */

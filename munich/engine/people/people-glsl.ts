@@ -33,6 +33,8 @@ struct Person {
 	int clip;
 	int holds;
 	float scale;
+	/** How far somebody who lets a tram pass has come to a stand: 0 walks, 1 stands. */
+	float still;
 	bool here;
 	bool umbrella;
 	vec4 looks;
@@ -46,6 +48,7 @@ Person personAt(int id, float time) {
 	Person p;
 	p.looks = row(id, 5);
 	p.clip = int(b.z);
+	p.still = fract(b.z);
 	p.holds = int(b.w);
 	p.scale = c.x;
 	p.here = c.y < uCrowd[int(c.z)];
@@ -86,6 +89,13 @@ mat4 moving(vec3 clip, float phase, int bone) {
 	mat4 b = rowBone(int(clip.x + mod(k + 1.0, clip.y)), bone);
 	return a + (b - a) * (at - k);
 }
+/** The movement of a bone, eased into standing for whoever waits on their way. */
+mat4 goes(Person p, int bone) {
+	mat4 m = moving(CLIPS[p.clip], p.phase, bone);
+	if (p.still <= 0.0) return m;
+	vec3 rest = CLIPS[p.clip == ${clip('dogWalk')} ? ${clip('dogStand')} : ${clip('stand')}];
+	return m + (moving(rest, uTime / rest.z + p.looks.x, bone) - m) * p.still;
+}
 mat4 boneOf(Person p, int bone) {
 	vec3 clip = CLIPS[p.clip];
 	// Codes of the arms: 0 is none, else the number of the hold plus one; left above, right below.
@@ -94,17 +104,17 @@ mat4 boneOf(Person p, int bone) {
 	else if (bone >= 6 && bone <= 8) own = p.umbrella ? 1 : p.holds % 16;
 	else if (bone == 16) own = 1;
 	if (own == 0) {
-		mat4 m = moving(clip, p.phase, bone);
+		mat4 m = goes(p, bone);
 		if (p.clip > 2 || bone < 3 || bone > 8) return m;
 		// Everybody swings their arms by their own measure, and seldom both alike: from hardly at
 		// all to a little wider than the walk itself has it.
 		float calm = 1.05 * fract(p.looks.x * 57.0) - 0.25 + (bone < 6 ? 0.18 : -0.18) * (fract(p.looks.x * 23.0) - 0.5);
-		return m + (moving(clip, p.phase, 1) * moving(HOLDS[${hold('calm')}], p.phase, bone) - m) * calm;
+		return m + (goes(p, 1) * moving(HOLDS[${hold('calm')}], p.phase, bone) - m) * calm;
 	}
 	vec3 arms = HOLDS[own - 1];
 	// Calm arms keep step with the legs; what else hands do has a time of its own.
 	float beat = own == ${hold('calm') + 1} ? p.phase : p.phase * clip.z / arms.z;
-	return moving(clip, p.phase, 1) * moving(arms, beat, bone);
+	return goes(p, 1) * moving(arms, beat, bone);
 }
 /** How far the lids are down, and how far the mouth is open: of whoever talks, and some walk so. */
 float lidsOf(Person p) { return blinkOf(p.looks.x, uTime); }
