@@ -43,9 +43,9 @@ export const bodiesOfMoulds = (list: readonly Mould[], land: HeightAt): Body[] =
 export type Stands = { indoors: Indoors };
 
 /** Bodies a part knows only once it is built, for the walker's space. */
-export function standing(bodies: readonly Body[]): Indoors {
+export function standing(bodies: readonly Body[]) {
 	const own = solidsOf(bodies);
-	return { floor: () => null, free: () => null, solids: () => own };
+	return { floor: () => null, free: () => null, solids: () => own } satisfies Indoors;
 }
 
 export class Moulds implements Stands {

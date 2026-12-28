@@ -5,6 +5,9 @@ One pattern that can carry a whole Earth, used now for Munich's inner city only.
 Every number is marked: **m** measured in the baked map and the code on 26 December 2026, 20:44; **c** calculated;
 **a** assumed. Build times come from Bun on a shared machine. Nothing here has been measured on a graphics card yet.
 
+What runs of it today is in [STREAMING.md](STREAMING.md). Where the two differ, that file is right and this one says
+why it was planned otherwise.
+
 ## What it is for
 
 - Later: a second Earth, owned by its citizens. You travel everywhere, many people are in it at once, and hundreds of
@@ -79,8 +82,8 @@ Seeds come from that id, never from a position in a list.
 
 **Life of a tile.** Wanted, fetched, built, waiting, on the card, shown, resting, dropped.
 
-- The 40 tiles of level 15 load first (4 MB, c) and stay, so there is never a hole. The height map for the light of the
-  sky is drawn once, from them.
+- What is coarse loads first and stays, so there is never a hole. For houses that became one file with all of Munich,
+  0.41 MB packed and 7.0 MB on the card (m), instead of 40 tiles of level 15 with 4 MB (c).
 - three.js sends a mesh to the card when it first comes into view (m). A quick turn would send about 50 tiles in one
   frame (c). So the engine sends them itself, at most 1 MB or one sheet a frame.
 - A dive from skyline to street needs 160 tiles: 12 MB of download, 161 MB onto the card, 2.6 s at that pace (c). Until
@@ -99,6 +102,9 @@ Seeds come from that id, never from a position in a list.
 | New programs or textures while moving | 0                                   |                                                            |
 
 ## The contract
+
+Written before anything of it was built. What parts sign today is `engine/stream/contract.ts`: `Sheet` is much the same,
+`TilePart` became `Part` there, and the choice of tiles is made by weight under a lid and not by triangles.
 
 ```ts
 // city/tile.ts: pure, no three.js
@@ -166,8 +172,13 @@ export type Config = { mix: Mix; places?: Record<TileId, Mix> };
 
 ## Built now
 
-Ground and houses of today's map as tiles of three levels, a trial with four agents on four touching tiles, and the rules
-above. Plants, landmarks, traffic, people and sky stay whole for the town.
+- The names of the tiles (`city/tile.ts`), and the houses of all Munich in tiles of 16 digits, 409 x 611 m, with one far
+  level for the whole town (`bake/tiles`, `engine/stream/houses`). A leaf of 17 digits had been planned: the bigger
+  tile is a quarter as many files (200 now, m), and a worker takes the time it needs to build one off the picture.
+- Houses that something else stands in the place of are a tile of their own, `<tile>-<number>`.
+- What is chosen is decided by bytes and not by triangles: a phone closes a page for its memory long before its
+  card is too slow.
+- Places that stand in one spot come and go through the same door. Films and computers still get the whole town at once.
 
 ## Nature
 
@@ -213,7 +224,8 @@ Who decides, and what owning means, is not a matter for this file and is still o
 ## What waits
 
 - Levels above 15, orbit, joined columns north of 67.5°, a scene zero that moves, a second town, styles per region.
-- Trees, lamps and traffic by tile. One draw call for many tiles, needed only above 400 calls.
+- Ground, water, trees, lamps, people and traffic by tile: next, see STREAMING.md. One draw call for many tiles, needed
+  only above 400 calls.
 - Players, servers and a clock that all visitors share. Shaders then get the seconds within the hour, because in 32 bits
   the seconds since 1970 move in steps of 128 (c).
 - A store outside git. A full set of tiles is about 20 MB (c), and GitHub Pages holds 1 GB.

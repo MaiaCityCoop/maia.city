@@ -92,7 +92,11 @@ export function liftOf(h: House, stretches: Front['stretches'], length: number):
 }
 
 type Bare = Omit<Front, 'foot'>;
-const whole = ({ length, grid }: Bare): Piece => ({
+/** A ground floor worked out before, for whoever has no map of heights (stream/houses/data.ts): what
+ * the slope takes, and its pieces unless it is one level whole. */
+export type Footing = { lift: number; foot(front: Bare): Piece[] | undefined };
+
+export const whole = ({ length, grid }: Bare): Piece => ({
 	...{ from: 0, to: length, lift: 0, top: grid.ground, n: 0, door: true },
 	role: grid.shops ? 'shops' : 'plain'
 });

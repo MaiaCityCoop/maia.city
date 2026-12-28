@@ -7,6 +7,7 @@ import lines from '../assets/lines.bin?url';
 import props from '../assets/props.bin?url';
 import streets from '../assets/streets.bin?url';
 import terrain from '../assets/terrain.bin?url';
+import builder from '../engine/stream/worker.ts?worker&url';
 import under from '../assets/under.bin?url';
 import isartor1 from '../assets/under-isartor-1.bin?url';
 import isartor2 from '../assets/under-isartor-2.bin?url';
@@ -61,9 +62,20 @@ const stations = {
 	'sendlinger-tor-3': sendlingerTor3
 };
 
+/** The houses in tiles: a small city fetches those it comes near. */
+const cut = import.meta.glob<string>('../assets/tiles/*.bin', {
+	query: '?url&no-inline',
+	import: 'default',
+	eager: true
+});
+const houses = Object.fromEntries(
+	Object.entries(cut).map(([file, url]) => [file.replace(/^.*\/|\.bin$/g, ''), url])
+);
+
 export const files = {
 	...{ buildings, ground, lake, lines, props, streets, terrain, under, water },
 	kept,
 	stations,
+	tiles: { houses, worker: builder },
 	modules
 };

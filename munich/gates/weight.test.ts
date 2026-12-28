@@ -138,6 +138,12 @@ test('a phone can open at Isartor, with its trams and the walk along the Isar', 
 	expect(built.map(({ name }) => name)).toContain('traffic');
 }, 900_000);
 
+// It comes by itself, with its guests, when somebody is near (engine/stream/sites.ts).
+test('a phone can open beside the beer garden in the English Garden', async () => {
+	const { steps } = await carries('pocket', SMALL.pocket.card, SMALL.pocket.page, 'garden');
+	expect(steps.some(({ name }) => name === 'in it')).toBe(true);
+}, 900_000);
+
 for (const [rung, { card, page }] of Object.entries(SMALL) as [Rung, Weighs][])
 	test(`the ${rung} city stays light at every step of opening and staying`, async () => {
 		const { built } = await carries(rung, card, page);

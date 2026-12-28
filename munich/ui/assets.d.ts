@@ -19,3 +19,8 @@ declare module '*.wasm?url&no-inline' {
 	const url: string;
 	export default url;
 }
+
+/** All files of a folder at once, by their path; each `?url` answers with its address. */
+interface ImportMeta {
+	glob<T>(files: string, how: { query: string; import: 'default'; eager: true }): Record<string, T>;
+}

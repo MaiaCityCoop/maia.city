@@ -94,6 +94,14 @@ export class Pipeline {
 		this.passes.push(pass);
 	}
 
+	/** Takes a step out again: its part has left the city. */
+	leave(pass: Pass): void {
+		const at = this.passes.indexOf(pass);
+		if (at < 0) return;
+		this.passes.splice(at, 1);
+		pass.dispose();
+	}
+
 	/** Where trees stand, so the ground under them is as dark as it is in a wood. */
 	shade(trees: readonly Crown[], height: HeightAt): void {
 		this.ambient.shade(trees, height);

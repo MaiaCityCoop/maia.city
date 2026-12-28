@@ -17,8 +17,8 @@ import type { Soup } from './soup';
 /** Colours are kept as they are painted; light needs them linear. */
 export const LINEAR = 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.2));';
 
-/** Walls and roofs of some houses, one pile per part of the city. */
-function piles(houses: House[], baked: Baked): Soup[] {
+/** Walls and roofs of some houses, one pile per part of the city, and the ways through them. */
+export function piles(houses: House[], baked: Baked, ways = true): Soup[] {
 	const walls = houses.map((h) => ({
 		...{ ...h, at: { ...h.at, to: h.at.from } },
 		crest: crestOf(h, baked)
@@ -26,7 +26,7 @@ function piles(houses: House[], baked: Baked): Soup[] {
 	const out = bodies(walls, baked);
 	for (const h of houses) roofs(out.get(cellOf(h))!, h, baked);
 	const by = new Map(houses.map((h) => [h.i, h]));
-	for (const h of houses)
+	for (const h of ways ? houses : [])
 		for (const way of h.land?.ways ?? [])
 			if (way.outer.house === h.i) shell(out.get(cellOf(h))!, way, (i) => by.get(i));
 	return [...out.values()];

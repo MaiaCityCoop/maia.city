@@ -23,7 +23,7 @@ const CELL = 704;
 const REACH = 1700;
 
 /** A box that stands on the ground at 0 and has no bottom; its lid is sooty. */
-function boxed(): BoxGeometry {
+export function boxed(): BoxGeometry {
 	const box = new BoxGeometry(2, 1, 2).translate(0, 0.5, 0);
 	const { index } = box;
 	// Three.js lists the sides +x, -x, +y, -y, +z, -z with six numbers each.
@@ -40,7 +40,7 @@ const side = new Vector3();
 const up = new Vector3();
 const back = new Vector3();
 /** Where one box goes: turned with its house, sized, and leaning back if it is a panel. */
-function matrixOf({ at, along, half, high, lean = 0 }: Thing, out: Matrix4): Matrix4 {
+export function matrixOf({ at, along, half, high, lean = 0 }: Thing, out: Matrix4): Matrix4 {
 	side.set(...along);
 	up.set(0, 1, 0);
 	back.crossVectors(side, up);
@@ -56,7 +56,7 @@ function matrixOf({ at, along, half, high, lean = 0 }: Thing, out: Matrix4): Mat
 	return out.setPosition(at[0], at[1] + (lean ? 0.2 : 0), at[2]);
 }
 
-function thingsOn(h: House, c: Baked): Thing[] {
+export function thingsOn(h: House, c: Baked): Thing[] {
 	const size = Math.abs(h.rings[0]!.reduce((n, s) => n + s.ax * s.bz - s.bx * s.az, 0) / 2);
 	if (h.bottom > 0 || size < 60 || h.style === 'shed' || h.style === 'solemn') return [];
 	const roof = new Rooftop(h, c);
@@ -87,6 +87,15 @@ export function shedsOf(list: ArrayLike<number>): Thing[] {
 	});
 }
 
+/** What chimneys, vents and sheds are painted with, each in its own colour. */
+export const thingsMaterial = (): MeshStandardMaterial =>
+	weathered(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), {
+		colour:
+			'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.2)) * (0.9 + 0.2 * cityNoise(vCity.xz * 0.9 + vCity.y));' +
+			// Lids see only the sky; its blue is taken out as in glsl/roofing.ts.
+			'diffuseColor.rgb *= mix(vec3(1.0), vec3(1.2, 1.03, 0.78), step(0.5, vUpward.y));'
+	});
+
 /** Copies for every house outside the old town and for every yard, by part of the city. */
 export function roofscape(
 	houses: readonly House[],
@@ -110,12 +119,7 @@ export function roofscape(
 	const group = new Group();
 	group.name = 'roofscape';
 	const shape = boxed();
-	const material = weathered(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), {
-		colour:
-			'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.2)) * (0.9 + 0.2 * cityNoise(vCity.xz * 0.9 + vCity.y));' +
-			// Lids see only the sky; its blue is taken out as in glsl/roofing.ts.
-			'diffuseColor.rgb *= mix(vec3(1.0), vec3(1.2, 1.03, 0.78), step(0.5, vUpward.y));'
-	});
+	const material = thingsMaterial();
 	const [matrix, colour] = [new Matrix4(), new Color()];
 	for (const { x, z, list } of cells.values()) {
 		const mesh = new InstancedMesh(shape, material, list.length);

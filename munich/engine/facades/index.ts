@@ -65,6 +65,9 @@ function detail(
 export const buildFacades: Build = ({ baked, scene, height, small }) => {
 	const object = new Group();
 	object.name = 'faces';
+	// Houses that come tile by tile bring their faces along (stream/houses).
+	const streamed = scene.getObjectByName('blocks')?.userData.faced;
+	if (streamed) return { layer: 'facades', object, update: () => {}, dispose: () => {} };
 	const uniforms = {
 		uGrain: { value: grain() },
 		uSigns: { value: signs() },

@@ -1,6 +1,7 @@
 // Small things in hands at the lake: a book, a bag of old bread, a stick, a dog's lead. Made with
 // the shapes of munich/engine/people and added to its library.
 import type { Library } from '../../../people/library';
+import { shelved } from '../../../people/shelved';
 import { PAINT } from '../../../people/models/body';
 import { Shape, type V3 } from '../../../people/models/shape';
 import { B, moved, type Pose, solve } from '../../../people/motion/bones';
@@ -65,7 +66,7 @@ export class ShoreWardrobe extends Wardrobe {
 	constructor(library: Library) {
 		super(library);
 		for (const [name, make] of Object.entries({ book, bread, stick, lap: lapBag })) {
-			const id = library.add(make());
+			const id = library.add(shelved(`shore ${name}`, make));
 			// The same for all three distances.
 			library.pieces.push(library.pieces[id]!, library.pieces[id]!);
 			this.own.set(name, id);

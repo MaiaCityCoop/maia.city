@@ -111,7 +111,7 @@ export class Standing implements Stands {
 	private readonly who: Person[];
 	private readonly gone: Uint8Array;
 	private turn = 0;
-	readonly indoors: Stands['indoors'];
+	readonly indoors: ReturnType<typeof standing>;
 
 	constructor(list: readonly Person[], height: HeightAt) {
 		this.who = list.filter((p) => !p.loop && !p.seated && !LYING.test(p.doing));
@@ -119,7 +119,7 @@ export class Standing implements Stands {
 			({ x, y, z }): Body => post('somebody', x, height(x, z) + y, z, 0.2, 1.7)
 		);
 		this.indoors = standing(bodies);
-		this.gone = this.indoors.solids!()!.gone;
+		this.gone = this.indoors.solids().gone;
 	}
 
 	/** Who has come out by now; a look every second is enough. */

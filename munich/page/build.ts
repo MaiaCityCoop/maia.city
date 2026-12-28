@@ -4,7 +4,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { DATA } from '../versions';
 import { buildModules } from '../modules/ship';
-import { modules, NAMES, STATIONS } from './files';
+import { files, modules, NAMES, STATIONS, TILES } from './files';
 
 const ROOT = new URL('../', import.meta.url).pathname;
 /** The app's own typeface: the page asks no foreign host for it. */
@@ -25,8 +25,21 @@ export async function pageScript(): Promise<string> {
 	return (await built.outputs[0]!.text()).replaceAll(/(\.\.\/)+assets\//g, 'assets/');
 }
 
+/** The script of the worker that builds the houses near the eye. */
+export async function builderScript(): Promise<string> {
+	const built = await Bun.build({
+		entrypoints: [`${ROOT}engine/stream/worker.ts`],
+		target: 'browser',
+		minify: true
+	});
+	if (!built.success)
+		throw new AggregateError(built.logs, 'the builder of the houses did not build');
+	return built.outputs[0]!.text();
+}
+
 export async function buildPage(out: string): Promise<void> {
-	mkdirSync(`${out}/assets/materials`, { recursive: true });
+	for (const folder of ['materials', 'tiles'])
+		mkdirSync(`${out}/assets/${folder}`, { recursive: true });
 	writeFileSync(`${out}/munich.js`, await pageScript());
 	const sheets = ['ui/munich.css', 'ui/thumbs.css', 'film/subtitles.css'];
 	const css = sheets.map((f) => readFileSync(ROOT + f, 'utf8'));
@@ -36,6 +49,8 @@ export async function buildPage(out: string): Promise<void> {
 	const light = STATIONS.map((floor) => `under-${floor}`);
 	for (const name of [...NAMES, ...light, 'people', 'materials/grown', 'materials/grown-small'])
 		cpSync(`${ROOT}assets/${name}.bin`, `${out}/assets/${name}.bin`);
+	for (const id of TILES) cpSync(`${ROOT}assets/tiles/${id}.bin`, `${out}/assets/tiles/${id}.bin`);
+	writeFileSync(`${out}/${files.tiles.worker}`, await builderScript());
 	await buildModules(out, modules);
 	for (const name of DATA)
 		cpSync(`${ROOT}versions/data/${name}.bin`, `${out}/assets/kept/${name}.bin`);

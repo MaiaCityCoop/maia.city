@@ -1,12 +1,14 @@
-// Going far with a small city. A phone is given only the surroundings of the place where the page
-// opened (engine/pocket.ts); at another place the page opens anew, so that its memory is empty again.
-// It does so by itself wherever somebody stands on ground that is bare.
+// Going far with a small city. More and more of it comes and goes as one moves (engine/stream), and
+// for that nobody is asked anything. The rest is built around the place where the page opened
+// (engine/pocket.ts): where that ends the page opens anew, until all of it streams too. It does so
+// by itself wherever somebody stands on ground that is bare.
 import type { City } from '../engine/city';
 import type { Wanted } from '../engine/guest/spots';
 import type { Place } from '../engine/parts';
 import { EVERY, LAKE, needed, type Rung, type Stood } from '../engine/pocket';
 import { GROWN } from '../engine/small';
 import type { PartName } from '../engine/solid/register';
+import { BOUND } from '../engine/stream/budget';
 import type { View } from '../engine/zoom';
 import type { World } from '../film/types';
 import { writeAddress } from './address';
@@ -61,9 +63,10 @@ const CALLED: Partial<Record<PartName, string>> = { [LAKE.name]: 'Kleinhesselohe
 export type Fair = { closed: () => boolean; opens: () => void };
 
 const far = (a: At, [x, z]: Place) => Math.hypot(a.x - x, a.z - z);
-/** Whether a small city that opened at `home` has no trees and houses of its own there. */
-export const isFar = (home: At, { x, z }: At, rung?: Rung): boolean =>
-	!!rung && far(home, [x, z]) >= GROWN[rung] - EDGE;
+/** Whether a small city that opened at `home` lacks something there that is all over Munich; not any
+ * more once nothing is bound to the place it opened at (engine/stream/budget.ts). */
+export const isFar = (home: At, { x, z }: At, rung?: Rung, bound = BOUND.length): boolean =>
+	!!rung && !!bound && far(home, [x, z]) >= GROWN[rung] - EDGE;
 
 /** The parts of a list that somebody who opened the page at `home` has to do without. */
 export function missing<S extends Stood>(list: readonly S[], home: At, rung?: Rung): S[] {
@@ -123,8 +126,9 @@ export class Travel {
 		city: City
 	) {
 		this.comes = far(home, this.field) >= NEAR;
-		// Whoever built the city knows best what it lacks.
-		const left = city.kit?.left;
+		// Whoever built the city knows best what it lacks, and what of it comes by itself.
+		const { left: lacks, comes } = city.kit ?? {};
+		const left = lacks && new Set([...lacks].filter((name) => !comes?.has(name)));
 		this.left = left
 			? EVERY.filter((it) => left.has(it.name) && (it.at || it.along))
 			: missing(EVERY, home, stay.rung);

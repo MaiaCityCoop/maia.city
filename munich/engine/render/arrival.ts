@@ -5,7 +5,7 @@ import type { Object3D } from 'three';
 import type { Frame, Part } from '../part';
 import type { Ahead } from './ahead';
 import { carry, FULL } from './carry';
-import { Queue, type Work } from './queue';
+import { Queue, type Work, whilst } from './queue';
 
 /** Milliseconds of a frame that may go into what is not seen yet. */
 export const SPARE = 4;
@@ -30,6 +30,15 @@ const CLEARS = 100;
 const isSmall = () => carry.side < FULL.side;
 /** While the page lies behind another one it draws no frames; then the work goes on by the clock. */
 const BEHIND = { every: 100, ms: 60 };
+
+/** What the page gives to whoever builds on it: time beside the picture, and the way to the card. */
+export type Road = {
+	/** Works a job off, a few milliseconds a frame; the promise is kept when it is over. */
+	turn(work: Iterator<unknown>): Promise<void>;
+	/** Compiles what hangs on an object and sends it to the card, a mesh at a time. `still` is asked
+	 * before every step: sent after it was given up, it would lie on the card for good. */
+	ready(object: Object3D, still: () => boolean): Promise<void>;
+};
 
 type Making<T> = T | Promise<T> | Generator<unknown, T>;
 
@@ -65,6 +74,16 @@ export class Arrival {
 	) {
 		this.queue = new Queue(clock);
 	}
+
+	/** The way of whatever comes and goes later (stream/sites.ts). It waits for nothing but its own
+	 * milliseconds, and all of it goes to the card, however far away it stands. */
+	readonly road: Road = {
+		turn: (work) => this.queue.add(work, 2),
+		ready: async (object, still) => {
+			await this.ahead.compile(object);
+			await this.queue.add(whilst(still, this.ahead.send(object, Infinity)), 1);
+		}
+	};
 
 	/** Whether somebody looks on, and everything has to come in pieces. */
 	get watched(): boolean {
@@ -166,12 +185,13 @@ export class Arrival {
 		this.began = this.clock();
 	}
 
-	/** To be called at the end of every frame. */
-	step(frame: Frame): void {
+	/** To be called at the end of every frame; `spent` are the milliseconds that what streams has had
+	 * of it already (stream/keeper.ts): the two share one allowance. */
+	step(frame: Frame, spent = 0): void {
 		this.frame = frame;
 		const now = this.clock();
 		const gap = now - this.last;
-		const share = this.share(gap, now - this.began);
+		const share = Math.max(this.share(gap, now - this.began) - spent, 0);
 		this.until = now + share;
 		this.before = gap;
 		this.queue.work(share);
