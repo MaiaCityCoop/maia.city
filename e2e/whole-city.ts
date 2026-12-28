@@ -12,11 +12,15 @@ async function goTo(guest: Page, place: string): Promise<void> {
 	await guest.getByRole('slider', { name: 'Zoom' }).fill('0');
 }
 
-/** Whatever breaks from now on: errors of the page, and files that do not come. */
+/** Whatever breaks from now on: errors of the page, files that do not come, shaders that fail. */
 export function listens(guest: Page): string[] {
 	const broken: string[] = [];
 	guest.on('pageerror', (error) => broken.push(error.message));
 	guest.on('response', (r) => r.status() >= 400 && broken.push(`${r.status()} ${r.url()}`));
+	// Whatever has a shader that does not compile is missing in the picture, and nothing else says so.
+	guest.on('console', (said) => {
+		if (/Shader Error|not compiled/.test(said.text())) broken.push(said.text().slice(0, 2000));
+	});
 	return broken;
 }
 
