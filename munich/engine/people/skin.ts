@@ -2,6 +2,7 @@
 // where a point lies on the standing body, so seams and lips stay sharp however near one comes.
 import { BALD } from './look/bald.glsl';
 import { BEARD, BEARD_LIGHT } from './look/beard.glsl';
+import { CHIN, CHIN_LIGHT } from './look/chin.glsl';
 import { CLOTH } from './look/cloth.glsl';
 import { FACE } from './look/face.glsl';
 import { FLESH, FLESH_LIGHT } from './look/flesh.glsl';
@@ -40,6 +41,7 @@ ${BALD}
 ${FACE}
 ${CLOTH}
 ${HATS}
+${CHIN}
 /** Turns the normal by how \`standsOut\` changes from pixel to pixel, without a texture. */
 vec3 shaped(vec3 n) {
 	// A strip of hair is lit from outside, whichever side of it one sees.
@@ -61,16 +63,20 @@ export const COLOUR = /* glsl */ `
 	skyHere = 0.42 + 0.58 * vShade;
 	if (vPaint < 0.9) {
 		cloth = vRest.y > 1.5 && vLimb.x < 0.5 ? facePaint(vTint, vRest, personPx) : limbPaint(vTint, vRest, personPx);
+		if (vRest.y > 1.36 && vLimb.x < 0.5) underChin(false);
 		diffuseColor.a = covered;
 	} else if (vPaint < 1.9985) {
 		skyHere = 1.0;
 		vec3 own = isBeard() ? beardHair(vTint, vRest) : pepper(vTint, vRest, personPx);
+		faced = abs(dot(normalize(vNormal), normalize(vViewPosition)));
 		cloth = isTuft() ? lockPaint(own, vRest, personPx) : capPaint(vTint, vRest, personPx);
 		diffuseColor.a = covered;
 		known = gl_FrontFacing ? 0.5 : 0.85;
 		gloss = 0.6;
-	} else if (vPaint < 3.9 || (vPaint > 11.5 && vPaint < 12.5)) cloth = clothPaint(vTint, vRest, personPx);
-	else if (vPaint < 4.9) cloth = shoePaint(vTint, vRest);
+	} else if (vPaint < 3.9 || (vPaint > 11.5 && vPaint < 12.5)) {
+		cloth = clothPaint(vTint, vRest, personPx);
+		if (vRest.y > 1.36) underChin(true);
+	} else if (vPaint < 4.9) cloth = shoePaint(vTint, vRest);
 	else if (vPaint > 6.9 && vPaint < 7.9 && vCode > ${PRINTED}) cloth = hatPaint(vTint, vRest, personPx);
 	else if (vPaint < 7.9) {
 		cloth *= 0.88 + 0.24 * cityNoise(vRest.xy * 60.0 + vRest.z * 50.0);
@@ -114,6 +120,7 @@ export const LIGHT = /* glsl */ `
 	reflectedLight.indirectSpecular *= skyHere * skyHere;
 	reflectedLight.directDiffuse *= mix(1.0, skyHere, 0.35);
 ${FLESH_LIGHT}
+${CHIN_LIGHT}
 ${HAIR_LIGHT}
 ${BEARD_LIGHT}
 	known = max(known, max(0.45 * fleshy, 0.4 * clothy));

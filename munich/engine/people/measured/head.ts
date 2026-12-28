@@ -7,7 +7,7 @@ import { B } from '../motion/bones';
 import { gradeOf, type Kind, type Skin } from './contract';
 import { eyesOf, formOf, type PeopleFile, skinOf, yokeOf } from './file';
 import { settle } from './hair-scalp';
-import { awake, balls, closing, lashes, wetRims } from './lids';
+import { awake, balls, closing, lashes, onBalls, wetRims } from './lids';
 import { hollow, JAW_SHARE, sealed } from './mouth';
 import { put } from './skin';
 import type { Head } from './who';
@@ -110,6 +110,8 @@ export function headFrom(file: PeopleFile, head: Head, fine: Fine): Shape {
 	// Under the hair every head is the same skull, or no cut would fit it.
 	const skin = settle(file, skinOf(file, 'head', kind, shares, gradeOf(fine)));
 	const close = fine === 'closest';
+	const eyes = eyesOf(file, kind);
+	onBalls(skin, eyes);
 	sealed(skin, close);
 	const { fields } = skin;
 	if (!close) plainly(skin, !fine);
@@ -120,7 +122,6 @@ export function headFrom(file: PeopleFile, head: Head, fine: Fine): Shape {
 		(/boy|girl/.test(kind) ? FACE_MARK.child : 0) +
 		(fine ? FACE_MARK.eyes : 0);
 	const s = new Shape().with(PAINT.skin, OWN).marked(code / MARKS);
-	const eyes = eyesOf(file, kind);
 	const shut = closing(file, skin, eyes);
 	put(s, skin, {
 		bent: fitting(file, kind),
@@ -137,6 +138,7 @@ export function headFrom(file: PeopleFile, head: Head, fine: Fine): Shape {
 	wetRims(s, skin, eyes, code, shut);
 	// Every net has the lids of the finest one, or lashes would grow beside them.
 	const best = close ? skin : skinOf(file, 'head', kind, shares, 'closest');
+	onBalls(best, eyes);
 	const long = /man|boy/.test(kind) && !kind.startsWith('woman') ? 0.0058 : 0.0078;
 	const size = { code, long, steps: close ? 8 : 4 };
 	lashes(s, best, eyes, size, close ? shut : closing(file, best, eyes));

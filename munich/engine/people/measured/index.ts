@@ -34,16 +34,27 @@ export const isMeasured = (): boolean => !!file && bodyShown() === 'measured';
 export function givePeople(bytes: ArrayBuffer | null): void {
 	file = bytes && read(bytes);
 }
+/** The same for whoever has read them already (engine/maker.ts). */
+export function usePeople(read: PeopleFile): void {
+	file = read;
+}
+
+let made: Promise<void> = Promise.resolve();
+/** Kept when nobody who opens a wardrobe has to make its models any more. */
+export const peopleMade = (): Promise<void> => made;
 
 /**
  * Fetches the measured body if it is wanted. To be waited for before the first wardrobe opens,
- * because every model is made once. Without the file people are the grown ones.
+ * because every model is made once. Without the file people are the grown ones. The city gives
+ * `aside` (engine/aside.ts), which makes the models meanwhile, and waits for peopleMade() too. It is not
+ * known here, because what it starts reads this very file.
  */
-export async function openPeople(): Promise<void> {
+export async function openPeople(aside?: (file: PeopleFile) => Promise<void>): Promise<void> {
 	if (file || bodyShown() !== 'measured') return;
 	try {
 		const url = new URL('../../../assets/people.bin', import.meta.url).href;
 		file = (await load(url)) as PeopleFile;
+		if (aside) made = aside(file);
 	} catch (error) {
 		console.warn('people stay grown:', error);
 	}

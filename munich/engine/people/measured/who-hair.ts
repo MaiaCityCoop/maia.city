@@ -47,6 +47,8 @@ export type Wearer = {
 	age: number;
 	/** Of dark skin. */
 	dark: boolean;
+	/** In a padded jacket whose collar stands up: it would cut through hair that hangs over it. */
+	padded?: boolean;
 };
 
 const [BALD = 0] = numbers('short', ['shaved']);
@@ -62,11 +64,12 @@ export function hairFor(kind: Hair, who: Wearer, a: number, b: number): Own {
 	return { ...own, thin: own.hair === 'short' ? thinOf(own.style) : 0 };
 }
 function chosen(kind: Hair, who: Wearer, a: number, b: number): { hair: Hair; style: number } {
-	const { woman, child, age, dark } = who;
+	const { woman, child, age, dark, padded } = who;
 	const old = age > 0.84 && !child;
 	if (kind === 'cap')
 		return { hair: kind, style: !child && b < (old ? 0.75 : age > 0.45 ? 0.2 : 0.04) ? 1 : 0 };
-	if (kind === 'beanie') return { hair: kind, style: (woman ? 2 : 0) + (b < 0.45 ? 1 : 0) };
+	if (kind === 'beanie')
+		return { hair: kind, style: (woman && !padded ? 2 : 0) + (b < 0.45 ? 1 : 0) };
 	if (kind === 'hood') return { hair: kind, style: woman ? 1 : 0 };
 	if (kind === 'bald' || kind === 'sunhat') return { hair: kind, style: 0 };
 	let hair: Kind = kind;
@@ -82,10 +85,14 @@ function chosen(kind: Hair, who: Wearer, a: number, b: number): { hair: Hair; st
 		);
 	// Boys and men wear no women's fringes.
 	if (!woman && !(kind === 'short')) hair = 'short';
+	// Under such a collar one pins it up.
+	if (hair === 'fringe' && padded) hair = 'bun';
 	if (hair === 'fringe') return { hair, style: child ? 1 : 0 };
 	if (hair === 'bun') return { hair, style: child ? 0 : Math.floor(a * 3) };
-	if (hair === 'long')
-		return { hair, style: pick(old || (age > 0.62 && a < 0.35 && !child) ? CHIN : LONG, b) };
+	if (hair === 'long') {
+		const isShort = padded || old || (age > 0.62 && a < 0.35 && !child);
+		return { hair, style: pick(isShort ? CHIN : LONG, b) };
+	}
 	const list = woman
 		? child
 			? SHORT.child

@@ -3,6 +3,7 @@
 import { type IUniform, MeshDepthMaterial, type MeshStandardMaterial, ShaderChunk } from 'three';
 import { shared } from '../surface';
 import { foldMaps } from './look/folds';
+import { strandMaps } from './look/strand-maps';
 
 export type Graft = {
 	name: string;
@@ -39,6 +40,9 @@ export function graft<M extends MeshStandardMaterial>(material: M, g: Graft): M 
 		Object.assign(shader.uniforms, g.uniforms);
 		// Everybody's cloth lies in the same folds, wherever they are.
 		if (shader.fragmentShader.includes('uFolds')) shader.uniforms.uFolds = { value: foldMaps() };
+		// And everybody's hair is made of the same painted locks.
+		if (shader.fragmentShader.includes('uStrands'))
+			shader.uniforms.uStrands = { value: strandMaps() };
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', `#include <common>\nuniform float uTime;\n${g.head}`)
 			.replace(

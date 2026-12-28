@@ -1,6 +1,6 @@
 // Beards on measured skin: the shade of a shaved chin, stubble, and the dense ground under the
 // tufts of measured/beard.ts. The lines are those of measured/beard-field.ts.
-import { BEARD_CODE, BEARD_FROM } from '../measured/beard-field';
+import { BEARD_FROM } from '../measured/beard-field';
 
 const from = (k: number) => BEARD_FROM[k]!.toFixed(4);
 
@@ -11,15 +11,13 @@ vec2 beardField(vec2 side, float z) {
 	float top = mix(1.587, 1.648, pow(back, 1.25));
 	float low = 1.512 + 0.05 * smoothstep(-0.075, -0.012, z);
 	vec2 bare = (side - vec2(0.021, 1.562)) / 0.006;
-	float jaw = smoothstep(top + 0.003, top - 0.011, side.y) * smoothstep(low - 0.006, low + 0.012, side.y)
+	float jaw = smoothstep(top + 0.01, top - 0.022, side.y) * smoothstep(low - 0.009, low + 0.016, side.y)
 		* smoothstep(0.004, -0.012, z + 0.2 * (side.y - 1.6)) * (1.0 - 0.26 * exp(-dot(bare, bare)));
 	float arch = 1.6065 - 0.32 * side.x;
 	float lip = smoothstep(arch + 0.0015, arch - 0.004, side.y) * smoothstep(1.581, 1.586, side.y)
 		* smoothstep(0.034, 0.025, side.x) * smoothstep(-0.05, -0.07, z) * mix(0.7, 1.0, smoothstep(0.0, 0.004, side.x));
 	return vec2(jaw, lip);
 }
-/** Whether a tuft belongs to a beard (measured/beard.ts). */
-bool isBeard() { return isTuft() && vCode >= ${BEARD_CODE}; }
 /** Beards are a little redder than the hair of the head, and grey first on the chin. */
 vec3 beardHair(vec3 hair, vec3 r) {
 	float own = fract(vSeed * 53.7);
@@ -37,7 +35,9 @@ vec3 shaved(vec3 c, vec3 hair, float at, float much) {
 vec3 beardPaint(vec3 c, vec3 r, vec3 hair, float lips, float px) {
 	float kind = fract(vSeed * 7.31);
 	vec2 side = vec2(abs(r.x), r.y);
-	vec2 field = beardField(side, r.z);
+	// No two whiskers begin on one line: its edge wanders by some millimetres.
+	float strays = 0.007 * (cityNoise(vec2(r.z * 95.0 + vSeed * 40.0, side.y * 60.0)) - 0.5) + 0.005 * (cityNoise(vec2(r.z * 420.0, side.y * 260.0)) - 0.5);
+	vec2 field = beardField(side + vec2(0.0, side.x > 0.026 ? strays : 0.0), r.z);
 	float at = max(field.x, field.y);
 	// Whiskers close in on the corners of the mouth, so that the lower lip ends in a curve.
 	float corner = 0.52 * smoothstep(0.005, 0.021, side.x);
@@ -91,6 +91,9 @@ vec3 beardPaint(vec3 c, vec3 r, vec3 hair, float lips, float px) {
 	standsOut += full * (0.0014 * tufts + 0.0007 * loose + 0.0004 * single);
 	gloss = mix(gloss, 0.97, full);
 	fleshy *= 1.0 - full;
+	// Where it is thin, skin lies between single hairs, and from further off half a shade.
+	float thin = (1.0 - smoothstep(0.25, 0.85, at)) * smoothstep(0.034, 0.048, side.x);
+	full *= mix(1.0, mix(smoothstep(0.45, 0.8, single + 0.4 * loose), 0.4, away) * smoothstep(0.0, 0.45, at), thin);
 	return mix(c, hair * (0.82 + 0.16 * smoothstep(0.1, 0.4, hair.g) + 0.5 * single + 0.6 * loose + 0.7 * tufts) + 0.003, close * full);
 }
 `;

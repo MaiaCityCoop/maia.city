@@ -97,7 +97,7 @@ const HATS: Record<HatKind, readonly Model[]> = {
 /** How many ways of each there are, and which of them men and women choose from. */
 export const HAT_STYLES = { cap: 2, beanie: 4, sunhat: 1, hood: 2 } as const;
 
-/** Two sides of one sheet and the edge between them, over a grid of points. */
+/** Two sides of one sheet and, unless it is seen from afar, the edge between them, over a grid. */
 function sheet(
 	s: Shape,
 	at: (u: number, v: number) => V3,
@@ -141,6 +141,7 @@ function sheet(
 				const order = k > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
 				for (const o of order) put(...four[o]!, k);
 			}
+	if (closed && across < 9) return;
 	for (let i = 0; i < across; i++) {
 		const mid = at((i + 0.5) / across, 1);
 		const n = unit([mid[0], 0, closed ? mid[2] : mid[2] * 0.6 - 0.04]);
@@ -175,7 +176,7 @@ function visor(
 	};
 	const own = s.mark;
 	s.marked(mark / MARKS);
-	sheet(s, at, fine === 'closest' ? [18, 4] : fine ? [10, 2] : [6, 1], 0.0032);
+	sheet(s, at, fine === 'closest' ? [18, 4] : fine ? [10, 2] : [4, 1], 0.0032);
 	s.marked(own);
 }
 
@@ -189,11 +190,11 @@ function brim(s: Shape, rim: (round: number) => V3, fine: Fine): void {
 		const wave = 0.007 * Math.sin(a * 2 + 0.8) + 0.004 * Math.sin(a * 3 + 2);
 		return [x + dx * far * v, y + 0.004 - 0.016 * v - 0.014 * v * v + wave * v, z + dz * far * v];
 	};
-	sheet(s, at, fine === 'closest' ? [36, 3] : fine ? [18, 2] : [10, 1], 0.0024, true);
+	sheet(s, at, fine === 'closest' ? [32, 3] : fine ? [16, 1] : [8, 1], 0.0024, true);
 }
 
 const SIZE = (fine: Fine): readonly [sides: number, rows: number] =>
-	fine === 'closest' ? [36, 11] : fine ? [18, 6] : [10, 3];
+	fine === 'closest' ? [32, 9] : fine ? [16, 4] : [8, 3];
 
 /** The height of a rim round the head, smooth from the forehead over the ears to the nape. */
 const heightOf = ([front, side, back]: Model['rim'], round: number) => {
@@ -234,6 +235,8 @@ function crown(s: Shape, model: Model, skull: Skull, fine: Fine): (round: number
 		{ points: rounds.map((r) => place(r, 0.05, 0.006)), shade: 0.25 },
 		{ points: rounds.map((r) => place(r, 0, 0.002)), shade: 0.6 }
 	];
+	// Nobody looks up into it from across a street.
+	if (!fine) rings.length = 0;
 	for (let k = 0; k <= rows; k++) {
 		const t = k / rows;
 		// The last ring closes in one point.
@@ -249,7 +252,7 @@ function crown(s: Shape, model: Model, skull: Skull, fine: Fine): (round: number
 
 /** A hood in the colour of the coat: it frames the face from over the forehead to below the chin. */
 function hood(s: Shape, fine: Fine): void {
-	const [across, back] = fine === 'closest' ? [30, 11] : fine ? [16, 6] : [10, 4];
+	const [across, back] = fine === 'closest' ? [30, 11] : fine ? [16, 6] : [8, 3];
 	const at = (i: number, k: number, less = 0): V3 => {
 		const a = (0.5 - i / across) * 2 * 2.86;
 		const t = Math.max(k, 0) / back;
@@ -285,13 +288,23 @@ function hood(s: Shape, fine: Fine): void {
 	s.loft(rings, false);
 }
 
+/** A hood presses hair to the head, and down beside the cheeks, where it is at its narrowest. */
+function pressed([x, y, z]: V3): V3 {
+	const cheeks = mix(0.063, 0.07, soft(1.53, 1.56, y));
+	const [wide, high] = [mix(cheeks, 0.094, soft(1.57, 1.66, y)), 0.123];
+	const up = Math.max(y - 1.665, 0);
+	const off = Math.sqrt((x / wide) ** 2 + (up / high) ** 2);
+	const less = Math.min(0.9 / Math.max(off, 1e-6), 1);
+	return [x * less, y - up * (1 - less), z];
+}
+
 /** Of a whole head of hair what one sees in the opening of a hood. */
 function framed(hair: Shape): Shape['corners'] {
 	const out: Shape['corners'] = [];
 	for (let i = 0; i < hair.corners.length; i += 3) {
 		const three = hair.corners.slice(i, i + 3);
 		if (three.every(({ p }) => p[2] < 0.012 && Math.abs(p[0]) < 0.086 && p[1] < 1.77))
-			out.push(...three);
+			out.push(...three.map((corner) => ({ ...corner, p: pressed(corner.p) })));
 	}
 	return out;
 }

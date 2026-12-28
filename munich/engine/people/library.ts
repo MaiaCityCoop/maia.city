@@ -35,16 +35,16 @@ export function pack({ corners }: Shape): Packed {
 	const data = new Float32Array(room * TEXELS * 4);
 	for (let i = 0; i < room; i++) {
 		// Spare corners sit on the last one, where a triangle has no area.
-		const { p, n, hold, paint, mark = 0, shade, told } = corners[Math.min(i, corners.length - 1)]!;
+		const { p, n, hold, paint, mark, shade, told } = corners[Math.min(i, corners.length - 1)]!;
 		const o = i * TEXELS * 4;
 		data[o] = p[0];
 		data[o + 1] = p[1];
 		data[o + 2] = p[2];
 		data[o + 3] = packNormal(n);
-		data[o + 4] = paint + mark;
+		data[o + 4] = paint + (mark ?? 0);
 		// Fourteen bits above the bones are free for what measured skin knows of its place.
-		const [a, b] = told ?? [0, 0];
-		data[o + 5] = hold[0] + hold[1] * 32 + (Math.round(a * 127) + Math.round(b * 127) * 128) * 1024;
+		const place = told ? Math.round(told[0] * 127) + Math.round(told[1] * 127) * 128 : 0;
+		data[o + 5] = hold[0] + hold[1] * 32 + place * 1024;
 		data[o + 6] = hold[2];
 		data[o + 7] = shade;
 	}
@@ -118,7 +118,9 @@ void readCorner(int corner, out vec4 a, out vec4 b) {
 /** Of a ribbon of hair what its mark says; of skin what it was told. */
 vec4 lockOf(float paint, int code) {
 	if (paint < 1.0 || paint > 12.9) return vec4(cornerTold, 0.0, 0.0);
-	if (paint < 2.0 && code % 2 == 1) {
+	// Cloth is no lock of hair. Who knows of a head over it writes that here (near.ts).
+	if (paint >= 2.0) return vec4(0.0);
+	if (code % 2 == 1) {
 		// A strip of measured hair: across it, along it, and which way it runs (measured/hair-grow.ts).
 		int both = int(cornerTold.x * 127.0 + 0.5);
 		float turn = float(both % 64) * 0.09817477;

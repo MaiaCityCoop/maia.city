@@ -97,14 +97,17 @@ export function standOn(s: Shape, rings: readonly Ring[], high: number, fine: Fi
 		);
 	const outer = [at(1, 0, 0), at(1, -0.001, 0.55), at(1, -0.004, 0.94)];
 	const inner = [at(0.9, -0.0065, 1), at(0.6, -0.009, 0.85), at(0.35, -0.008, 0.1)];
-	const layers = fine === 'closest' ? [...outer, ...inner] : [outer[0]!, outer[2]!, inner[2]!];
+	const layers =
+		fine === 'closest'
+			? [...outer, ...inner]
+			: [outer[0]!, outer[2]!, ...(fine ? [inner[2]!] : [])];
 	s.with(PAINT.top).loft(layers.reverse(), false);
 }
 
 /** A hood lies behind the neck like a bag that has fallen in: a soft edge, a fold, its point. */
 export function hoodOn(s: Shape, rings: readonly Ring[], fine: Fine, open: number): void {
 	const { ring, over } = around(rings, open);
-	const long = 0.17;
+	const long = 0.16;
 	const lies = (shade: number, share: number, off: number) =>
 		ring(shade, (i, end, back) => {
 			const fold = 0.007 * back * (noise(i * 0.8 + 3, share * 5) - 0.4);
@@ -129,6 +132,6 @@ export function hoodOn(s: Shape, rings: readonly Ring[], fine: Fine, open: numbe
 						lies(1, 0.42, 0.045),
 						lies(0.5, 1, 0.004)
 					]
-				: [edge(1, 0.002, 0.02), lies(1, 0.5, 0.045), lies(0.5, 1, 0.004)];
+				: [edge(1, 0.002, 0.02), lies(0.8, 0.85, 0.035)];
 	s.with(PAINT.top).loft(layers, false);
 }

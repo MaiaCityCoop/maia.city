@@ -2,6 +2,7 @@
 // breeches with braces over a checked shirt, knitted socks, and the hat with a tuft. Cut from the
 // city's own clothes: which patch of cloth is which colour is told anew, and little is added.
 import { type Library, type Packed, pack } from '../../people/library';
+import { made } from '../../people/made';
 import { armsOf, type Fine, legsOf, PAINT, trunkOf } from '../../people/models/body';
 import { hairOf } from '../../people/models/head';
 import type { Shape, V3 } from '../../people/models/shape';
@@ -158,13 +159,21 @@ const FAR: Record<string, () => Shape> = {
 	breeches: () => repaint(legsOf('shorts', false), socks)
 };
 
+const afar = new Map<string, Packed>();
+function seenFar(name: string): Packed {
+	const done = afar.get(name) ?? made(`fair ${name} far`, () => pack(FAR[name]!()));
+	afar.set(name, done);
+	return done;
+}
+
 type Sewn = { fine: Packed; plain: Packed; small: Packed; closest: Packed };
 const kept = new Map<string, Sewn>();
 function sew(name: string): Sewn {
 	const { make, small } = NEW[name]!;
+	const own = (fine: Fine) => made(`fair ${name} ${fine}`, () => pack(make(fine)));
 	const done = kept.get(name) ?? {
-		...{ fine: pack(make(true)), plain: pack(make(false)) },
-		...{ small: pack(small()), closest: pack(make('closest')) }
+		...{ fine: own(true), plain: own(false), closest: own('closest') },
+		small: made(`fair ${name} small`, () => pack(small()))
 	};
 	kept.set(name, done);
 	return done;
@@ -195,8 +204,8 @@ export class FairWardrobe extends Wardrobe {
 			this.own.set(name, id);
 			this.touch.set(id, library.add(closest));
 		}
-		for (const [name, make] of Object.entries(FAR)) {
-			const shape = pack(make());
+		for (const name of Object.keys(FAR)) {
+			const shape = seenFar(name);
 			this.far.set(name, library.add(shape));
 			// A picture may ask for any of the three; all are the same here.
 			library.add(shape);

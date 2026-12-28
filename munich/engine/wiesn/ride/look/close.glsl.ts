@@ -98,8 +98,13 @@ function swap(text: string, from: string, to: string): string {
 	if (!text.includes(from)) missed.add(from.slice(0, 60));
 	return text.replace(from, () => to);
 }
-const A_SKIRT = '/**\n * A skirt';
-const SEATED = `${READ_LIBRARY}${BUILD}${WHERE}${POSE.slice(Math.max(POSE.indexOf(A_SKIRT), 0))}`;
+/** The city's people from where they begin to sit. */
+function sits(): string {
+	const at = POSE.indexOf('void sitOn(');
+	if (at < 0) missed.add('void sitOn(');
+	return POSE.slice(Math.max(at, 0));
+}
+const SEATED = `${READ_LIBRARY}${BUILD}${WHERE}${sits()}`;
 
 /** Seats those of whom a shader for the street tells. */
 export function inSeats(vertexShader: string): string {

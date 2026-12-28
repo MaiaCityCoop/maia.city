@@ -3,11 +3,13 @@
 // never quite the other. Hair, hats and glasses go through the same sum, so they still sit on it.
 // The same place shuts the lids for a blink and drops the jaw of whoever speaks.
 import { BALL, EYE, MOUTH } from './models/grow/face';
+import { TWIST } from './models/grow/holds';
 import { BEARD_CODE } from './measured/beard-field';
 import { JAW_SHARE } from './measured/mouth';
 import { FACE_MARK, MARKS } from './models/paint';
 
 const n = (v: number) => v.toFixed(5);
+const { from, nape, jaw, middle, out, ahead } = TWIST;
 const has = (mark: number) => `(code / ${mark}) % 2 == 1`;
 
 export const OWN_HEAD = /* glsl */ `
@@ -54,6 +56,17 @@ vec3 pulled(Own o, vec3 r) {
 	p.y += ahead * o.off.z * 0.0009 * clamp(r.x / 0.03, -1.0, 1.0) * bellOf(r.y - 1.64, 0.045);
 	return p;
 }
+/** How far somebody's head is sunk between the shoulders and carried ahead of them, 0 to 1. */
+float sunkOf(float seed) { return 0.35 + 0.65 * fract(seed * 5.31); }
+/** 1 where a jaw lies over the neck, 0 at the throat and behind (TWIST in models/grow/holds.ts). */
+float jawAt(vec3 r) {
+	return smoothstep(${n(out[0])}, ${n(out[1])}, length(vec2(r.x, r.z - ${n(middle)}))) * smoothstep(${n(ahead[0])}, ${n(ahead[1])}, r.z);
+}
+/** 1 at a throat. The head of a child is larger than its neck: a throat that grew with it would come
+ * out through the collar. */
+float throatAt(vec3 r) {
+	return (1.0 - jawAt(r)) * smoothstep(${n(ahead[0])}, ${n(ahead[1])}, r.z) * smoothstep(1.56, 1.52, r.y);
+}
 /**
  * How a head sits on this body: whoever is heavy has a fuller jaw, neck and chin, and hardly
  * anybody stands like a bust: heads are carried ahead of the shoulders and sunk between them.
@@ -64,11 +77,13 @@ void carriedHead(float girth, float seed, inout vec3 r) {
 	float low = smoothstep(1.655, 1.575, r.y) * smoothstep(1.485, 1.55, r.y);
 	r.x *= 1.0 + (heavy > 0.0 ? 0.1 : 0.06) * heavy * low;
 	r.z += 0.006 * heavy * low * smoothstep(0.0, 0.06, r.z);
-	// Under the chin a second one.
-	float under = bellOf(r.y - 1.528, 0.017) * smoothstep(0.0, -0.05, r.z) * max(heavy, 0.0);
-	r.yz -= vec2(0.006, 0.011) * under;
-	float sunk = (0.35 + 0.65 * fract(seed * 5.31)) * smoothstep(1.465, 1.585, r.y);
-	r.yz -= vec2(0.015, 0.02) * sunk;
+	// Under the chin the throat fills up, forward and not down: a second chin that hung lower than
+	// the first would show from the front, as teeth along its edge, for corners are few down there.
+	r.z -= 0.007 * max(heavy, 0.0) * throatAt(r) * smoothstep(1.485, 1.515, r.y);
+	// Skull and jaw are one piece: the neck gives way under the chin, no higher.
+	float sunk = sunkOf(seed) * smoothstep(${n(from)}, mix(${n(nape + 0.025)}, ${n(jaw)}, jawAt(r)), r.y);
+	r.y -= 0.015 * sunk;
+	r.z -= 0.02 * sunk;
 }
 /** 0 open, 1 shut: a fifth of a second every few, at everybody's own beat. */
 float blinkOf(float seed, float time) {
@@ -109,6 +124,14 @@ void turnLid(float by, inout vec3 r) {
 	float co = cos(by), si = sin(by);
 	r.yz = c.yz + mat2(co, -si, si, co) * (r.yz - c.yz);
 }
+/** Down and a little back: where a jaw that hangs from before the ears takes the chin. */
+const vec2 SPEAKS = vec2(-0.0098, 0.0034);
+/** How far skin goes with the jaw, by the second number it was told. Down to the ears that number may
+ * also be the edge of the hair, on the nape and before the ear: that stays. */
+float spoken(float told, float y, float z) {
+	if (y > 1.632 || told > ${n(JAW_SHARE + 0.01)}) return 0.0;
+	return told / ${n(JAW_SHARE)} * smoothstep(-0.005, -0.02, z) * max(smoothstep(1.606, 1.596, y), smoothstep(-0.03, -0.045, z));
+}
 /** How far a place of the lower face goes along with the jaw, read off the measured heads. */
 float onJaw(vec3 r) {
 	float front = smoothstep(-0.06, -0.1, r.z);
@@ -123,12 +146,12 @@ float onJaw(vec3 r) {
 void movedFace(float seed, int code, float shut, float open, inout vec3 r) {
 	if (${has(FACE_MARK.lid)}) turnLid(cornerTold.x * shut, r);
 	if (r.y > 1.632 || cornerTold.y > ${n(JAW_SHARE + 0.01)}) return;
-	float jaw = open * cornerTold.y / ${n(JAW_SHARE)};
+	float jaw = open * spoken(cornerTold.y, r.y, r.z);
 	float side = abs(r.x);
 	float corner = bellOf(side - 0.027, 0.012) * bellOf(r.y - 1.582, 0.012) * smoothstep(-0.05, -0.066, r.z);
 	float glad = (0.35 + 0.65 * ownOf(seed, 17.0)) * (1.0 - 0.5 * open);
 	r += corner * glad * vec3(sign(r.x) * 0.0012, 0.0019, 0.0008);
-	r.yz += jaw * vec2(-0.0098, 0.0034);
+	r.yz += jaw * SPEAKS;
 }
 /** The whole of it for one corner of head, hair or hat, before the head turns. */
 void ownFace(float seed, float mark, float shut, float open, inout vec3 r, inout vec3 way) {
@@ -145,7 +168,7 @@ void ownFace(float seed, float mark, float shut, float open, inout vec3 r, inout
 	// Nobody's hair is as thick as the next one's.
 	else if (mark < 2.0 && code < ${BEARD_CODE}) r += way * 0.003 * o.nose.x * smoothstep(1.55, 1.68, r.y);
 	// A beard goes along with the jaw it grows on.
-	else if (mark < 2.0) r.yz += open * onJaw(r) * vec2(-0.0098, 0.0034);
+	else if (mark < 2.0) r.yz += open * onJaw(r) * SPEAKS;
 	vec3 at = pulled(o, r);
 	// The way out turns as the skin around it is pulled.
 	vec3 a = normalize(abs(way.y) < 0.9 ? cross(vec3(0.0, 1.0, 0.0), way) : cross(vec3(1.0, 0.0, 0.0), way));

@@ -169,6 +169,28 @@ const looked = (net: Float32Array, u: number, v: number): number => {
 	return mix(low, mix(net[o + COLS + 1]!, net[o + COLS + 2]!, x - i), y - k);
 };
 
+/**
+ * Where the line of hair runs lower than on the measured head: straight across the nape and not in
+ * a point, and over the ear down to its rim. The skin asks for the same (look/bald.glsl.ts).
+ */
+export const LOWER = {
+	nape: { much: 0.085, side: 0.034, wide: 0.016, back: [0.025, 0.045], up: [1.605, 1.65] },
+	ear: { much: 0.15, at: 0.006, wide: 0.026, side: [0.05, 0.065], up: [1.655, 1.668, 1.685, 1.71] }
+} as const;
+const bell = (v: number, at: number, wide: number) => Math.exp(-(((v - at) / wide) ** 2));
+const lowerAt = ([x, y, z]: V3): number => {
+	const { nape, ear } = LOWER;
+	const side = Math.abs(x);
+	const low = soft(ear.up[0], ear.up[1], y) * soft(ear.up[3], ear.up[2], y);
+	return (
+		nape.much *
+			bell(side, nape.side, nape.wide) *
+			soft(nape.back[0], nape.back[1], z) *
+			soft(nape.up[1], nape.up[0], y) +
+		ear.much * bell(z, ear.at, ear.wide) * soft(ear.side[0], ear.side[1], side) * low
+	);
+};
+
 export type Skull = {
 	/** The point of the scalp in a direction, `off` metres above it. */
 	over: (way: V3, off?: number) => V3;
@@ -197,12 +219,13 @@ function nets(file: PeopleFile) {
 			const d: V3 = [right * flat, Math.sin(up), -Math.cos(round) * flat];
 			const ball = hit(tris, ...HEART, d);
 			skull.reach[o] = ball.bare;
-			skull.field[o] = ball.field;
+			const on = HEART.map((v, c) => v + d[c]! * ball.bare) as unknown as V3;
+			skull.field[o] = ball.field + lowerAt(on);
 			eared.reach[o] = ball.all;
 			const y = mix(LOW, HIGH, k / ROWS);
 			const post = hit(tris, 0, y, AXIS, [right, 0, -Math.cos(round)]);
 			// Clothes lie on the shoulders; the hull stands a finger off them.
-			const cloth = y < 1.475 ? trunk.reach(Math.PI - round, y) + 0.012 * soft(1.475, 1.45, y) : 0;
+			const cloth = y < 1.475 ? trunk.reach(Math.PI - round, y) + 0.004 * soft(1.475, 1.45, y) : 0;
 			low.reach[o] = Math.max(post.all, cloth);
 		}
 	for (const net of [skull, eared, low]) filled(net, COLS);

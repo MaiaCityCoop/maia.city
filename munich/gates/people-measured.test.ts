@@ -7,6 +7,7 @@
 // 330, which is about 120 and 106 across; hand 193 and 181 long. Men are 1.756 m there, women
 // 1.629. In the file everybody stands 1.76 m tall, so a woman's measures are 1.05 to 1.08 times
 // hers; the ranges here leave room for that and for the spread between people.
+import './folk/grown';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';

@@ -1,12 +1,26 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+import { leanShaders } from './munich/page/lean.ts';
 
 // GitHub Pages serves prod at /<repo> and next at /<repo>/next; local dev at /.
 const base = (process.env.BASE_PATH ?? '') as '' | `/${string}`;
 
+/** Shaders of the 3D city are texts no packer looks into: their comments stay at home. */
+const lean: Plugin = {
+	name: 'lean-shaders',
+	apply: 'build',
+	enforce: 'pre',
+	transform(code, id) {
+		if (!/\/munich\/engine\/[^?]*\.ts/.test(id)) return;
+		const less = leanShaders(code);
+		return less === code ? undefined : { code: less, map: null };
+	}
+};
+
 export default defineConfig({
 	plugins: [
+		lean,
 		sveltekit({
 			compilerOptions: {
 				runes: ({ filename }) =>

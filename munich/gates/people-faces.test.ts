@@ -1,9 +1,10 @@
 // Faces of the measured body by the ruler: eyes that are awake and shut to the last gap, lips that
 // touch, a neck narrower than the head on it, nails on five fingers, and grades that agree.
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import './folk/measured';
+import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { givePeople, HEADS, measuredArm, measuredHead, showBody } from '../engine/people/measured';
+import { HEADS, measuredArm, measuredHead } from '../engine/people/measured';
 import { eyesOf, read } from '../engine/people/measured/file';
 import { NOSTRIL } from '../engine/people/measured/head';
 import { JAW_SHARE } from '../engine/people/measured/mouth';
@@ -27,13 +28,7 @@ function shut({ p, told }: Corner, [, cy, cz]: readonly number[]): number[] {
 	return [p[0], cy! + y * Math.cos(a) - z * Math.sin(a), cz! + y * Math.sin(a) + z * Math.cos(a)];
 }
 
-const heads: Shape[] = [];
-beforeAll(() => {
-	showBody('measured');
-	givePeople(bytes as ArrayBuffer);
-	for (const i of HEADS.keys()) heads.push(measuredHead('closest', i));
-});
-afterAll(() => showBody('grown'));
+const heads = HEADS.map((_, i) => measuredHead('closest', i));
 
 describe('measured faces', () => {
 	test('look out of open eyes, and a blink shuts them', () => {

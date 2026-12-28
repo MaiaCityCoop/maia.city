@@ -39,7 +39,7 @@ import {
 	readMap,
 	shadesOf
 } from './opening';
-import { inTurn, type Kit, type Listed, PARTS } from './parts';
+import { dressed, inTurn, type Kit, type Listed, PARTS } from './parts';
 import { split, withLake } from './pocket';
 import { Arrival } from './render/arrival';
 import { lighten } from './render/carry';
@@ -207,7 +207,7 @@ export class City {
 
 	private async make({ name, layer, build, at }: Listed, kit: Kit, progress: Tell): Promise<Part> {
 		progress(name);
-		await breath();
+		await Promise.all([breath(), dressed(layer)]);
 		const part = await this.arrival.turn(() => build(kit));
 		// A part with a lawn of its own gets the meadow's blades on it.
 		if ('turf' in part) this.meadow?.onGreen(part.turf as never, '1.0');

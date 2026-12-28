@@ -30,6 +30,12 @@
 // with its map (opening.ts), solo pages at the top of `open`; tests and tools call showBody and
 // givePeople. Without the file, or with the switch on 'grown', isMeasured() is false.
 //
+// THE MODELS are three times the work of the grown ones, so the city has them made beside the page
+// (engine/aside.ts starts engine/maker.ts) and waits before it dresses anybody (parts.ts, dressed). Whoever
+// sews clothes of their own asks for them by name with made() of ../made.ts and has them sewn in
+// maker.ts too; what is not there is made on the page, only slower. What maker.ts reads must never
+// read aside.ts, or the app's bundler goes round in a circle.
+//
 // NEWS
 // 09:50 base: first version. Known faults: a lid is missing where a bare arm ends inside a short
 //   sleeve (clothes); nails are marked by whole triangles (bodies); lashes are single flat pieces and

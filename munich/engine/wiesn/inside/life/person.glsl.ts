@@ -227,11 +227,10 @@ function swap(text: string, from: string, to: string): string {
 	if (!text.includes(from)) throw new Error(`the city's people have changed: ${from.slice(0, 60)}`);
 	return text.replace(from, () => to);
 }
+/** Where the city's people begin to sit. */
+const SITS = 'void sitOn(';
 function ownPose(): string {
-	const [from, to] = [
-		POSE.indexOf('uniform highp sampler2D uPoses;'),
-		POSE.indexOf('/**\n * A skirt')
-	];
+	const [from, to] = [POSE.indexOf('uniform highp sampler2D uPoses;'), POSE.indexOf(SITS)];
 	if (from < 0 || to < 0) throw new Error('the city poses its people in another way now');
 	let own = ROWS + POSE.slice(to);
 	own = swap(own, 'place *= p.scale;', SETTLE);
@@ -260,8 +259,8 @@ float lidsOf(Person p) { return max(saysOf(p).w, blinkOf(p.looks.x, uClock)); }
 float mouthOf(Person p) { return saysOf(p).z; }
 `;
 export const HALL_PERSON = `${READ_LIBRARY}${BUILD}${WHERE}${ownPose().replace(
-	'/**\n * A skirt',
-	() => `${GLANCE}/**\n * A skirt`
+	SITS,
+	() => `${GLANCE}${SITS}`
 )}`;
 
 /** Puts the hall's way of being somewhere into a shader written for the street's. */

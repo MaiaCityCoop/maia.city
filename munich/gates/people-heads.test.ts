@@ -1,5 +1,7 @@
 // Heads and hands by the ruler: where eyes, mouth and chin lie, lids that close round a ball, hair
 // that lies on the scalp and leaves the face open, hands as long as a face, and what it may cost.
+// It asks how the grown body is made; people-heads-measured.test.ts asks the same of the measured one.
+import './folk/grown';
 import { expect, test } from 'bun:test';
 import type { Packed } from '../engine/people/library';
 import { BALL, EYE, MOUTH } from '../engine/people/models/grow/face';

@@ -6,9 +6,12 @@ import type { Shape } from './models/shape';
 
 const kept = new Map<string, Packed>();
 
-/** A model that is moulded when it is first asked for and is the same one ever after. */
-export function shelved(name: string, make: () => Shape): Packed {
-	const known = kept.get(name) ?? pack(make());
+/** A model that is packed when it is first asked for and is the same one ever after. */
+export function once(name: string, make: () => Packed): Packed {
+	const known = kept.get(name) ?? make();
 	kept.set(name, known);
 	return known;
 }
+
+/** The same for one that is still to be packed. */
+export const shelved = (name: string, make: () => Shape): Packed => once(name, () => pack(make()));

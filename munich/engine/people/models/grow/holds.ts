@@ -70,11 +70,29 @@ export function trouserHold(p: V3): Hold {
 	return p[1] > 0.3 ? [bone, other, share] : [bone, other, share * 0.4];
 }
 
-/** Neck and head: the nape bends over a few centimetres. */
+/**
+ * A neck twists from the collar up to where the skull begins, which is bone and goes along whole: at
+ * the nape high up, ahead under the jaw. A jaw is what lies further out from the middle of the neck
+ * than a throat does, `out`, and ahead of the ears, `ahead`. The shader carries heads by the same
+ * line (heads.glsl.ts).
+ */
+export const TWIST = {
+	from: 1.46,
+	nape: 1.56,
+	jaw: 1.52,
+	middle: 0.014,
+	out: [0.062, 0.09],
+	ahead: [0.01, -0.03]
+} as const;
+
+/** Neck and head: how far a point goes along with the skull, and with it the jaw. */
 export function headHold(p: V3): Hold {
 	const [x, y, z] = p;
 	if (y < 1.44) return trunkHold(p);
-	// What slopes down to the shoulders stays with them when the head turns.
-	const slope = soft(0.06, 0.084, Math.hypot(x, z - 0.014)) * soft(1.565, 1.525, y);
-	return [B.chest, B.head, soft(1.465, 1.56, y) * (1 - slope)];
+	const { from, nape, jaw, middle, out, ahead } = TWIST;
+	const chin = soft(...out, Math.hypot(x, z - middle)) * soft(...ahead, z);
+	// What slopes down to the shoulders stays with them when the head turns. That is beside the neck
+	// and behind it: what lies as far out in front is the chin.
+	const slope = soft(0.06, 0.084, Math.hypot(x, Math.max(z - middle, 0))) * soft(1.565, 1.525, y);
+	return [B.chest, B.head, soft(from, nape + (jaw - nape) * chin, y) * (1 - slope)];
 }
