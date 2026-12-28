@@ -4,13 +4,11 @@ import { expect } from 'bun:test';
 import type { World } from '../film/types';
 import type { Weight } from '../engine/stream/contract';
 import type { Parcel } from '../engine/parcel';
-import { Born } from './stream-born';
+import { Born, grows } from './stream-born';
 import { AWAY, calm, EVENING, NOON, type Page, type Spot, Town } from './stream-lake-town';
 
 /** What a first visit adds for good to the page's own count of its arrays: code (stream-born.ts). */
 const CODE = 12e6;
-/** What the page's own count of its arrays goes to and fro by itself, between two visits. */
-const DRIFTS = 2.5e6;
 /** Milliseconds of work for one piece, on a machine that is slower than any phone and does other
  * things as well. A piece counts as long as the quickest of three visits. */
 const PIECE = 40;
@@ -46,7 +44,7 @@ export async function visits(page: Page, list: readonly Parcel[], visit: Visit):
 	await town.looks(AWAY);
 	const before = { card: page.held(), page: await calm(), state: town.state() };
 	const born = new Born();
-	const after: { card: number; page: number; programs: number }[] = [];
+	const after: { card: number; page: number; held: number; programs: number }[] = [];
 	const spent: (typeof town.spent)[] = [];
 	for (let round = 0; round < 3; round++) {
 		const most = { card: 0, page: 0 };
@@ -69,16 +67,18 @@ export async function visits(page: Page, list: readonly Parcel[], visit: Visit):
 		expect(most.page).toBeLessThanOrEqual(lid.page);
 		await town.looks(AWAY);
 		expect(town.state()).toEqual(before.state);
-		after.push({ card: page.held(), page: await calm(), programs: programs!.length });
+		const held = await born.left();
+		after.push({ card: page.held(), page: await calm(), held, programs: programs!.length });
 	}
-	const left = born.alive;
+	const left = after[2]!.held;
 	born.close();
 	const slow = slowest(spent);
 	const told = slow.slice(0, 8).map(([what, ms]) => `${what} ${ms.toFixed(1)}`);
 	console.log(`${names}: longest pieces in milliseconds: ${told.join(', ')}`);
 	const [first, second, third] = after as [(typeof after)[0], (typeof after)[0], (typeof after)[0]];
 	const drifts = after.map((it) => MB(it.page - before.page)).join(', ');
-	console.log(`${names}: ${MB(left)} MB of arrays stay; the page's count is up by ${drifts}`);
+	const stay = after.map(({ held }) => MB(held)).join(', ');
+	console.log(`${names}: ${stay} MB of arrays stay; the page's count is up by ${drifts}`);
 	for (const it of [second, third]) {
 		expect(Math.abs(it.card - first.card)).toBeLessThan(1000);
 		// A shader that nobody throws away stays for good, and all that its place was made of.
@@ -87,7 +87,7 @@ export async function visits(page: Page, list: readonly Parcel[], visit: Visit):
 	expect(first.card - before.card).toBeLessThan(leaves.card);
 	expect(left).toBeLessThan(leaves.page);
 	expect(first.page - before.page).toBeLessThan(CODE);
-	expect(third.page - first.page).toBeLessThan(DRIFTS);
+	grows(first, third);
 	expect(slow.filter(([, ms]) => ms > PIECE)).toEqual([]);
 	expect(town.stream.keeper.taken).toEqual({ card: 0, page: 0 });
 	town.dispose();

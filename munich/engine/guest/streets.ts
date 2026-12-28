@@ -17,7 +17,7 @@ import { Drive, LAMPS, paintFor } from '../traffic/drive';
 import { Fleet, LAMP } from '../traffic/fleet';
 import { cut } from '../traffic/network/line';
 import { Guard } from '../traffic/guard';
-import { writePaper } from '../traffic/look/paper';
+import { sheetFor } from '../traffic/look/sheet';
 import { Shine } from '../traffic/look/shine';
 import { readStreets } from '../traffic/network/streets';
 import { allTracks } from '../traffic/network/tracks';
@@ -149,7 +149,7 @@ export function* layStreets(kit: Kit): Generator<void, Part & Offers & Drawn> {
 	const bodies = small ? CARS + LEFT : places.length;
 	const most = VEHICLES + TRAMS * 4 + bodies + VANS.length;
 	const fleet = yield* Fleet.of(most, small, small ? 0 : STANDS);
-	fleet.paint.paper.value = writePaper(plan.tramSigns);
+	fleet.paint.paper.value = sheetFor(plan.tramSigns);
 	const drive = yield* pause(new Drive(world, fleet));
 	const parked = yield* pause(small ? new Kerbside(places, fleet) : new Parked(places, fleet));
 	const guard = new Guard(fleet, VEHICLES + TRAMS * 4 + places.length);

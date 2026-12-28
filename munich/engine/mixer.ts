@@ -7,6 +7,7 @@ import type { Layer, Mix } from '../film/types';
 import { KEPT } from '../versions';
 import type { Kept, Kit, Lamp, Picture, Shown } from '../versions/version';
 import type { Frame } from './part';
+import { hosted } from './render/gather/host';
 
 type Stage = {
 	scene: Scene;
@@ -77,7 +78,7 @@ export class Mixer {
 			this.lamps.set(name, { lamp, room });
 		} else if (part === 'picture') {
 			const kit = await this.kit(kept, this.stage.scene);
-			this.pictures.set(name, (make as (kit: Kit) => Picture)(kit));
+			this.pictures.set(name, hosted((make as (kit: Kit) => Picture)(kit), kit.renderer));
 		} else {
 			const shown = (make as (kit: Kit) => Shown)(await this.kit(kept, this.stage.scene));
 			shown.object.visible = false;

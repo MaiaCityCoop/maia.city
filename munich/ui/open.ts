@@ -1,5 +1,6 @@
 // Opens one of the two views on a host element: a canvas, a loading line, then the city.
 import { City, type Files } from '../engine/city';
+import { inHand } from '../engine/governor';
 import { credit } from './credit';
 import { el } from './dom';
 import { explore } from './explore';
@@ -72,7 +73,7 @@ export function open(host: HTMLElement, files: Files, first: ViewName): Stage {
 	};
 	const start = async () => {
 		try {
-			const built = new City(canvas);
+			const built = new City(canvas, inHand());
 			built.begins = opensAt();
 			built.size(host.clientWidth, host.clientHeight);
 			const tell = (name: string) => {

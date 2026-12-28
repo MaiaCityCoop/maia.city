@@ -3,6 +3,7 @@
 // the houses beside the tram, so a square is brighter inside than a narrow street.
 import { type BufferGeometry, Group, type Matrix4, Mesh, Vector3 } from 'three';
 import type { Air } from '../../part';
+import { follow } from '../../render/gather/movers';
 import { onlyOnCard } from '../../render/once';
 import { sky } from '../../sky/uniforms';
 import { type Sides, sidesOf, town } from '../../traffic/look/beside';
@@ -150,6 +151,7 @@ export class Rooms {
 			return m;
 		};
 		const fresh = { solid: mesh(solid, 0), clear: mesh(clear, 4), own, of: null };
+		follow(fresh.solid, solid);
 		this.bodies[k] = fresh;
 		return fresh;
 	}

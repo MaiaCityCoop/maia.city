@@ -97,7 +97,7 @@ export class City {
 	private own: Object3D[] = [];
 	private lamp: Lamp;
 	private picture: Picture;
-	private shape: [number, number, number] = [4, 4, 1];
+	private shape: [number, number, number, number] = [4, 4, 1, 0];
 	private look = new Vector3();
 	private crowns: Shade[] = [];
 	meadow?: Meadow;
@@ -105,10 +105,9 @@ export class City {
 	private whole?: Promise<void>;
 	private coming: Promise<void>[] = [];
 
-	constructor(canvas: HTMLCanvasElement) {
+	constructor(canvas: HTMLCanvasElement, gathers = false) {
 		this.renderer = new WebGLRenderer({
-			canvas,
-			antialias: false,
+			...{ canvas, antialias: false, depth: !gathers },
 			powerPreference: 'high-performance'
 		});
 		this.renderer.shadowMap.enabled = true;
@@ -119,7 +118,7 @@ export class City {
 		this.light = new Light(this.scene);
 		this.own = [...this.scene.children];
 		new Still(this.scene);
-		this.pipeline = new Pipeline(this.renderer, this.scene, this.camera);
+		this.pipeline = new Pipeline(this.renderer, this.scene, this.camera, gathers);
 		this.arrival = new Arrival(this.pipeline.ahead);
 		this.standing = new Standing(this.scene, this.arrival);
 		this.parts = this.standing.parts;
@@ -326,9 +325,10 @@ export class City {
 		this.renderer.setScissor(x, 0, Math.round(width * to) - x, height);
 	}
 
-	size(width: number, height: number, ratio = 1): void {
-		this.shape = [width, height, ratio];
-		this.picture.size(width, height, ratio);
+	/** Pixels drawn for each of the page's, and shown for each, if frames are gathered (Pipeline). */
+	size(width: number, height: number, ratio = 1, screen = 0): void {
+		this.shape = [width, height, ratio, screen];
+		this.picture.size(width, height, ratio, screen);
 		this.camera.aspect = width / height;
 		this.camera.updateProjectionMatrix();
 	}

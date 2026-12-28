@@ -24,7 +24,7 @@ export type Lamp = {
 };
 /** How a frame gets onto the screen. */
 export type Picture = {
-	size(width: number, height: number, ratio: number): void;
+	size(width: number, height: number, ratio: number, screen?: number): void;
 	render(frame: Frame): void;
 };
 export type Kept<T> = {

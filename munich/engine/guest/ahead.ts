@@ -95,6 +95,28 @@ export class Ahead {
 		this.keep();
 	}
 
+	/** Keeps up for whoever still wants to know, and says whether somebody does. */
+	follows(time: number, wanted: boolean): boolean {
+		if (wanted) this.to(time);
+		else this.forget();
+		return wanted;
+	}
+
+	/** Lets go of it all once it has come to pass: it is worth nothing then, and large. */
+	private forget(): void {
+		const step = this.world.now.clock[0]!;
+		if (!this.places.length || (step >= this.first && step <= this.last)) return;
+		this.places = this.along = this.speeds = this.driven = new Float32Array(0);
+		this.paths = new Int16Array(0);
+		[this.first, this.last] = [0, -1];
+	}
+
+	/** Bytes in which it is kept. */
+	get bytes(): number {
+		const all = [this.places, this.paths, this.along, this.speeds, this.driven];
+		return all.reduce((sum, { byteLength }) => sum + byteLength, 0);
+	}
+
 	private room(): void {
 		this.places = new Float32Array(KEPT * BODIES * PLACE);
 		this.paths = new Int16Array(KEPT * VEHICLES);

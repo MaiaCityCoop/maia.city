@@ -18,6 +18,7 @@ import {
 } from 'three';
 import type { Season } from '../../../film/types';
 import type { Air, Frame, Part } from '../../part';
+import { flows } from '../../render/gather/movers';
 import type { Light } from '../../sky/light';
 import { weathered } from '../../surface';
 import { awayFrom } from '../nearby';
@@ -82,6 +83,7 @@ function waterMaterial(uniforms: Record<string, { value: unknown }>): MeshStanda
 	material.blending = CustomBlending;
 	material.blendSrc = OneFactor;
 	material.blendDst = OneMinusSrcAlphaFactor;
+	flows(material);
 	return material;
 }
 

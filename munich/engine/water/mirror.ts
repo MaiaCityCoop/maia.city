@@ -232,6 +232,10 @@ export class WaterMirror implements Pass {
 		return this.material;
 	}
 
+	idle({ quality }: Frame): boolean {
+		return this.asleep || !this.scene.environment || !LEVELS[quality].mirror;
+	}
+
 	render(
 		renderer: WebGLRenderer,
 		{ colour, depth }: { colour: Texture; depth: Texture },

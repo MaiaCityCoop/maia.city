@@ -8,6 +8,7 @@
 import { Material, Matrix3, Matrix4, ShaderChunk, type Texture, Vector4 } from 'three';
 import { shared } from '../surface';
 import { CASCADES } from './cascades';
+import { refine, refinedAs } from './gather/finer';
 
 /** Pixels of a map that one pixel of the blockers' map stands for, along each side. */
 export const COARSE = 4;
@@ -142,16 +143,26 @@ export function installSunlight(): void {
 function bringAlong(): void {
 	const own = new WeakMap<Material, Compile>();
 	const none: Compile = () => {};
+	// A surface changed in layers comes by here once for each, the inmost first: what the gathering
+	// writes into it wraps the whole shader, so it waits for the last.
+	const open = new Set<Material>();
 	Object.defineProperty(Material.prototype, 'onBeforeCompile', {
 		configurable: true,
 		get(this: Material): Compile {
 			const inner = own.get(this) ?? none;
 			const outer: Compile = (shader, renderer) => {
-				inner.call(this, shader, renderer);
+				const last = !open.has(this);
+				open.add(this);
+				try {
+					inner.call(this, shader, renderer);
+				} finally {
+					if (last) open.delete(this);
+				}
 				Object.assign(shader.uniforms, sunlight);
+				if (last) refine(this, shader);
 			};
 			// three tells programs apart by this text; the wrapper's own would be the same for all.
-			outer.toString = () => inner.toString();
+			outer.toString = () => inner.toString() + refinedAs(this);
 			return outer;
 		},
 		set(this: Material, compile: Compile) {

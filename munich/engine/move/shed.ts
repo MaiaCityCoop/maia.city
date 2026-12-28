@@ -56,7 +56,8 @@ export class Shed {
 		garage.turn(id, 64, chance(i, 7) * 6, s.steer, chance(i, 8) * 6);
 		// Buses wait with their line on the board; motorcycles have a plate, and inks for clocks.
 		const line = Math.floor(chance(i, 9) * BUS_LINES.length);
-		garage.write(id, s.kind === 'bus' ? line : INKS, Math.floor(chance(i, 10) * PLATE_COUNT));
+		const plate = Math.floor(chance(i, 10) * PLATE_COUNT);
+		garage.write(id, s.kind === 'bus' ? garage.line(line) : INKS, plate);
 	}
 
 	private driven(i: number, w: Wheels, lit: boolean): void {

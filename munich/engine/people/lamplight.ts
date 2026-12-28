@@ -18,6 +18,8 @@ import {
 	Vector3
 } from 'three';
 import type { Frame } from '../part';
+import { SHARE_GLSL } from '../render/gather/finer';
+import { eye } from '../render/ambient';
 import type { Pass } from '../render/pipeline';
 import { paint, step } from '../render/quad';
 import { shared } from '../surface';
@@ -213,12 +215,13 @@ const LIGHT = {
 		gl_Position = uLens * uView * vec4(place, 1.0);
 	}`,
 	fragment: /* glsl */ `
+	${SHARE_GLSL}
 	uniform sampler2D tColour;
 	uniform highp sampler2D tDepth, tSeen;
 	uniform mat4 uBack;
 	uniform vec2 uPixel;
 	uniform vec3 uWalls;
-	uniform float uWet, uWhiteWall;
+	uniform float uWet, uWhiteWall, uBare;
 	flat varying vec4 vLamp;
 	flat varying float vPower, vFoot, vSpread;
 	/** What a pixel shows, in metres from the eye. */
@@ -252,8 +255,9 @@ const LIGHT = {
 		float bright = max(dot(seen, vec3(0.3, 0.6, 0.1)), 1e-5);
 		vec3 hue = mix(vec3(1.0), clamp(seen / bright, 0.0, 2.5), 0.65);
 		vec2 open = textureLod(tSeen, uv, 0.0).rb;
+		open.y = max(open.y, uBare);
 		float dim = mix(uWalls.g, 1.0, open.x) * max(open.y, 0.2);
-		float white = uWhiteWall * mix(dim, mix(1.0, open.y, 0.33), clamp(here.a, 0.0, 1.0));
+		float white = uWhiteWall * mix(dim, mix(1.0, open.y, 0.33), clamp(shareOf(here.a), 0.0, 1.0));
 		float share = clamp(bright / white, 0.05, 0.62);
 		// The paving under the lamp sends on what falls on it: walls, eaves and coats are lit from
 		// below, the more the nearer, and the upper floors sink into the dark.
@@ -292,6 +296,7 @@ export class LampLight implements Pass {
 				uPixel: { value: { x: 1, y: 1 } },
 				uWhiteWall: sky.uWhiteWall,
 				uWalls: sky.uWalls,
+				uBare: eye.uBare,
 				tSeen: { value: null },
 				uWet: shared.uWet,
 				uNight: shared.uNight,
@@ -314,10 +319,15 @@ export class LampLight implements Pass {
 		this.scene.add(this.mesh);
 	}
 
+	/** By day no lamp is lit. */
+	idle({ air }: Frame): boolean {
+		return air.night < 0.02 || !this.shown();
+	}
+
 	render: Pass['render'] = (renderer, { colour, depth, seen }, to, frame: Frame) => {
 		this.copy.uniforms.tFrom!.value = colour;
 		paint(renderer, this.copy, to);
-		if (frame.air.night < 0.02 || !this.shown()) return;
+		if (this.idle(frame)) return;
 		const { camera } = frame;
 		const u = this.material.uniforms;
 		u.tColour!.value = colour;

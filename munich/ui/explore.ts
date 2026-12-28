@@ -178,8 +178,11 @@ function awaits(visit: Visit, tips: Tips): void {
 }
 
 /** What the picture costs, twice a second. */
-const told = (stats: Stats, { fps, ratio, quality }: Governor): string =>
-	`${fps?.toFixed(fps < 10 ? 1 : 0) ?? '…'} fps, ${stats.calls} draws, ${(stats.triangles / 1e6).toFixed(1)} M triangles, ${Math.round(ratio * 100)} % resolution, ${quality}`;
+const told = (stats: Stats, governor: Governor, page: HTMLElement): string => {
+	const { fps, quality } = governor;
+	const size = governor.size(page.clientWidth, page.clientHeight);
+	return `${fps?.toFixed(fps < 10 ? 1 : 0) ?? '…'} fps, ${size}, ${quality}, ${stats.calls} draws, ${(stats.triangles / 1e6).toFixed(1)} M triangles`;
+};
 
 /** What lies over the panel keeps clear of it, however high it is. */
 function tellsHeight(host: HTMLElement, panel: HTMLElement): ResizeObserver {
@@ -226,7 +229,7 @@ const hintOf = (input: Input, canvas: HTMLCanvasElement): HintButton =>
 const sizeOf = (city: City, host: HTMLElement, governor: Governor) => () => {
 	city.quality = governor.quality;
 	reflect(governor.mirrors);
-	city.size(host.clientWidth, host.clientHeight, governor.ratio);
+	city.size(host.clientWidth, host.clientHeight, governor.ratio, governor.screen);
 };
 
 /** Runs the free city in a host element until the returned function is called. */
@@ -300,7 +303,7 @@ export function explore(
 			travel.show(mover.view, !guests.busy);
 			zoom.set(mover.view.zoom);
 			address(mover.view, world);
-			meter.textContent = told(stats, governor);
+			meter.textContent = told(stats, governor, host);
 		}),
 		() => governor.pause()
 	);

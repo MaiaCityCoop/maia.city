@@ -2,12 +2,28 @@
 // (stream-town.ts) also counts the code that a first visit has made the engine compile, some
 // megabytes that look like arrays and are none: with the compiler off (BUN_JSC_useJIT=0) the
 // Hackerbrücke leaves 2.7 MB in that sum, with it 7.5.
+import { expect } from 'bun:test';
+
 const KINDS = [
 	...['Float32Array', 'Float64Array', 'Int8Array', 'Uint8Array', 'Uint8ClampedArray'],
 	...['Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'ArrayBuffer']
 ] as const;
 /** Bytes from which on an array is followed. */
 const LEAST = 16_000;
+
+/** Bytes that later visits may add to the arrays of the first. */
+const MORE = 0.5e6;
+/** Bytes that the page's own count may go up after a first visit. The engine compiles what runs often
+ * once more, whenever it finds the time: on GitHub 5.8 MB came as late as in a third visit to the
+ * fair, and not one array with them. */
+const LATE = 8e6;
+
+type Visited = { page: number; held: number };
+/** A later visit leaves nothing that the first has not left already. `held` are arrays alone. */
+export function grows(first: Visited, last: Visited): void {
+	expect(last.held - first.held).toBeLessThan(MORE);
+	expect(last.page - first.page).toBeLessThan(LATE);
+}
 
 type Made = { byteLength: number };
 type Maker = new (...all: unknown[]) => Made;
@@ -35,6 +51,18 @@ export class Born {
 	/** Bytes of those that still live; asked for when nothing holds the others any more. */
 	get alive(): number {
 		return this.known.reduce((sum, { it, bytes }) => sum + (it.deref() ? bytes : 0), 0);
+	}
+
+	/** What really stays: the least of several counts, as rubbish that nobody holds may lie about for a
+	 * while and is counted as long as it does (`calm` in stream-town.ts). */
+	async left(): Promise<number> {
+		let least = this.alive;
+		for (let k = 0; k < 4; k++) {
+			await Bun.sleep(3);
+			Bun.gc(true);
+			least = Math.min(least, this.alive);
+		}
+		return least;
 	}
 
 	close(): void {

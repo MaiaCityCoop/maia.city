@@ -9,6 +9,8 @@ import { lighten } from '../engine/render/carry';
 import { Queue } from '../engine/render/queue';
 import { GROWN } from '../engine/small';
 import { BOUND } from '../engine/stream/budget';
+import { BUS_LINES } from '../engine/traffic/look/paper';
+import { INKS } from '../engine/traffic/look/sheet';
 import {
 	AWAY,
 	type At,
@@ -91,6 +93,11 @@ test('on a phone the ground of the streets lies folded as soon as the cars have 
 	expect(floor.bytes).toBeLessThan(5e6);
 });
 
+test('the inks of the cockpits lie on a line of the sheet that no tram and no bus has', () => {
+	const boards = phone.road.world.plan.tramSigns.length + BUS_LINES.length;
+	expect([boards > 20, boards <= INKS]).toEqual([true, true]);
+});
+
 test('the traffic of a phone comes to its second in small steps, beside the picture', () => {
 	const { world } = phone.road;
 	const see = (at: number) => phone.update(sees(HOME, kit.height, { time: at }));
@@ -139,6 +146,19 @@ test('bicycles and scooters lean beside the cars there, all that a computer has 
 		many += here.size;
 	}
 	expect(many).toBeGreaterThan(20);
+}, 100_000);
+
+test('a body that has been another car before does not mirror the houses that stood beside that one', () => {
+	const { cards } = phone.drawn.fleet;
+	const [x, z] = AWAY.Isartor!;
+	look(phone, AWAY.Isartor!);
+	const { ids } = phone.drawn;
+	// Farther out nobody has looked for the houses yet, and a computer's cars know of none there.
+	const far = phone.road.parked.flatMap((p, i) =>
+		ids[i]! >= 0 && Math.hypot(p.x - x, p.z - z) > 100 ? [cards.at(ids[i]!) + 12] : []
+	);
+	const wrong = far.filter((at) => cards.data.subarray(at, at + 4).some((side) => side !== 0));
+	expect([far.length > 300, wrong.length]).toEqual([true, 0]);
 }, 100_000);
 
 test('the pool never runs dry, wherever one is, and gives back what one leaves behind', () => {

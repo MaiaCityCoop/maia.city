@@ -18,10 +18,11 @@ import { Library, SHELF, table } from './library';
 import { moulding } from './moulding';
 import { posing, ROWS, WIDTH } from './motion/clips';
 import { lend } from './lent';
-import { Near, wear } from './near';
+import { Near, wearing } from './near';
 import { pictureNumber, takePictures } from './pictures';
 import { Courtesy, Standing } from './plan/courtesy';
 import { restTown, settling, type townOf } from './plan/kept';
+import { Seasons } from './seasons';
 import { inBlocks, People } from './table';
 import { Things } from './things';
 import { lookOf, Wardrobe } from './wardrobe';
@@ -48,20 +49,20 @@ function* everybody(kit: Kit, { ways, people: known, floor }: ReturnType<typeof 
 	return { yards, about, people };
 }
 
-/** Dresses everybody for a season, and says what each of them has on. */
+/** Dresses everybody for a season, and says what each of them has on. All that takes long comes
+ * first: the picture goes on meanwhile, and in it they change all at once. */
 const dresser = (people: People, wardrobe: Wardrobe) =>
 	function* (season: Season) {
 		const { list } = people;
 		const looks: ReturnType<typeof lookOf>[] = [];
-		for (const [i, p] of list.entries()) {
-			const look = lookOf(p, season);
-			const wet = p.loop ? 'rainy' : 'rainyStill';
+		for (const p of list) if (looks.push(lookOf(p, season)) % 64 === 0) yield;
+		const outfits = yield* pause(yield* wearing(looks, list.length, wardrobe));
+		for (const [i, look] of looks.entries()) {
+			const wet = list[i]!.loop ? 'rainy' : 'rainyStill';
 			people.dress(i, look, pictureNumber(look.picture), pictureNumber(wet));
-			looks.push(look);
-			if (i % 128 === 127) yield;
 		}
 		people.texture.needsUpdate = true;
-		return wear(looks, list.length, wardrobe);
+		return outfits;
 	};
 
 type With = { library: Library; floor: Floor; uniforms: Record<string, IUniform> };
@@ -139,7 +140,7 @@ export function* layPeople(kit: Kit): Generator<void, Crowd> {
 	const [far, feet] = [farPeople(shown, pictures, uniforms), footShadows(shown, uniforms)];
 	object.add(near.object, far, feet, furniture.object);
 	furniture.light(() => object.visible);
-	let season: Season = 'summer';
+	const seasons = new Seasons(dress, !!kit.small);
 	return {
 		indoors: standing.indoors,
 		// Whoever walks stops whoever runs into them (move/passers.ts).
@@ -148,7 +149,8 @@ export function* layPeople(kit: Kit): Generator<void, Crowd> {
 		layer: 'people',
 		object,
 		update(frame) {
-			if (frame.air.season !== season) near.outfits = made(dress((season = frame.air.season)));
+			near.outfits =
+				seasons.turn(frame.air.season, frame.dt, frame.camera.position) ?? near.outfits;
 			const rain = frame.air.rain + frame.air.snowfall * 0.25;
 			uniforms.uRain!.value = rain;
 			(uniforms.uEye!.value as Vector3).copy(frame.camera.position);

@@ -50,6 +50,11 @@ A phone opens a lighter city by itself: `engine/render/carry.ts` says how large 
 `gates/weight.test.ts` how much all of it may weigh. No browser and no graphics card is needed to
 count; how fast a real phone draws it, only a real phone can tell.
 
+Its screen has four times as many pixels as it can draw in time. So each frame looks a part of a pixel
+beside the last one, and the screen's own picture is gathered from many of them
+(`engine/render/gather/`). `engine/governor.ts` says how many are drawn and shown, for whom
+(`WAYS.phone.shown`: without it nothing is gathered), `gates/gather-bytes.test.ts` what they weigh.
+
 ## The film
 
 An episode runs two to three minutes and says what Maia loses if it fails. Its questions are data

@@ -20,6 +20,8 @@ import { Casting } from './casting';
 import type { Crown } from './crowns';
 import { compose, feed } from './compose';
 import { Develop } from './develop';
+import { Gather } from './gather';
+import { installFiner } from './gather/finer';
 import { Glow } from './glow';
 import { Heights } from './heights';
 import { Mirror } from './mirror';
@@ -38,6 +40,8 @@ export type Pass = {
 		to: WebGLRenderTarget,
 		frame: Frame
 	): void;
+	/** True while it would only hand the picture on: then a small machine is spared the copy. */
+	idle?(frame: Frame): boolean;
 	size(width: number, height: number): void;
 	dispose(): void;
 };
@@ -50,7 +54,7 @@ export class Pipeline {
 	readonly ahead: Ahead;
 	private readonly attic: Attic;
 	private readonly lit = picture({ samples: 4, depthBuffer: true });
-	private readonly spare = [picture(), picture()] as const;
+	private readonly spare: [WebGLRenderTarget, WebGLRenderTarget] = [picture(), picture()];
 	private readonly compose = compose();
 	private readonly casting: Casting;
 	private readonly shadows: SunShadows;
@@ -59,13 +63,18 @@ export class Pipeline {
 	private readonly mirror: Mirror;
 	private readonly glow: Glow;
 	private readonly develop: Develop;
+	/** Only while many frames make one picture. */
+	private gather?: Gather;
 
+	/** `gathers`: the page may ask for such pictures (`size`), so its surfaces are written for them. */
 	constructor(
 		private renderer: WebGLRenderer,
 		private scene: Scene,
-		private camera: PerspectiveCamera
+		private camera: PerspectiveCamera,
+		gathers = false
 	) {
 		installSunlight();
+		if (gathers) installFiner();
 		this.lit.depthTexture = new DepthTexture(4, 4, UnsignedIntType);
 		this.timer = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
 		this.casting = new Casting(renderer);
@@ -79,14 +88,35 @@ export class Pipeline {
 		this.develop = new Develop(renderer);
 	}
 
-	size(width: number, height: number, ratio: number): void {
-		this.renderer.setPixelRatio(ratio);
-		this.renderer.setSize(width, height, false);
+	/** `ratio`: pixels drawn for each of the page's. With `screen` the picture on the screen has more
+	 * of them, so many for each of the page's, and gathers them from the frames before. */
+	size(width: number, height: number, ratio: number, screen = 0): void {
 		const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
+		this.gathers(screen > 0);
+		if (this.gather) this.gather.size(width, height, screen, [w, h]);
+		else {
+			this.renderer.setPixelRatio(ratio);
+			this.renderer.setSize(width, height, false);
+		}
 		this.lit.setSize(w, h);
 		for (const target of this.spare) target.setSize(w, h);
 		for (const part of [this.ambient, this.mirror, this.glow, this.develop]) part.size(w, h);
 		for (const pass of this.passes) pass.size(w, h);
+	}
+
+	/** Between drawing what is there and gathering it. Two pictures as fine as the screen need room; so
+	 * the scene has one sample to a pixel then, and its own picture is painted over again: once it is
+	 * composed nobody asks for it. */
+	private gathers(on: boolean): void {
+		if (on === !!this.gather) return;
+		const { lit, spare, renderer } = this;
+		this.gather?.dispose();
+		this.gather = on ? new Gather(renderer) : undefined;
+		this.develop.marks(this.gather?.mark);
+		// Both of them forget their room on the card together, or one would paint into the other's.
+		for (const target of [lit, spare[1]]) target.dispose();
+		spare[1] = picture();
+		if (on) spare[1].texture = lit.texture;
 	}
 
 	/** Puts a step into the picture. What it returns takes it out again: the part it belongs to calls
@@ -129,8 +159,9 @@ export class Pipeline {
 	render(frame: Frame): void {
 		const { renderer, scene, camera, lit, timer } = this;
 		const level = LEVELS[frame.quality];
-		if (lit.samples !== level.samples) {
-			lit.samples = level.samples;
+		const samples = this.gather ? 0 : level.samples;
+		if (lit.samples !== samples) {
+			lit.samples = samples;
 			lit.dispose();
 		}
 		// One count for the whole frame: the scene, its shadows and every step after it.
@@ -145,8 +176,10 @@ export class Pipeline {
 		this.shadows.update(frame, level);
 		this.heights.update(camera);
 		timer.step('scene');
+		this.gather?.begin(camera);
 		renderer.setRenderTarget(lit);
 		renderer.render(scene, camera);
+		this.gather?.end(camera);
 		scene.matrixWorldAutoUpdate = true;
 		this.finish(frame);
 	}
@@ -156,29 +189,39 @@ export class Pipeline {
 		const level = LEVELS[frame.quality];
 		const depth = lit.depthTexture!;
 		timer.step('ambient');
-		this.ambient.render(frame, level, depth);
+		// Whoever gathers frames pays for the screen's own pixels with what the drawn ones can spare.
+		const lean = !!this.gather;
+		this.ambient.render(frame, level, depth, lean);
+		const { seen } = this.ambient;
 		timer.step('reflections');
 		const mirror = this.mirror.render(frame, level, lit.texture);
-		feed(this.compose, lit.texture, depth, this.ambient.seen.texture, mirror);
-		paint(renderer, this.compose, this.spare[0]);
-		let colour: Texture = this.spare[0].texture;
+		feed(this.compose, lit.texture, depth, seen.texture, mirror);
+		let [now, next] = this.spare;
+		paint(renderer, this.compose, now);
 		timer.step('sky');
-		this.passes.forEach((pass, i) => {
-			const to = this.spare[(i + 1) % 2]!;
-			pass.render(renderer, { colour, depth, seen: this.ambient.seen.texture }, to, frame);
-			colour = to.texture;
-		});
+		for (const pass of this.passes) {
+			if (lean && pass.idle?.(frame)) continue;
+			const from = { colour: now.texture, depth, seen: seen.texture };
+			pass.render(renderer, from, next, frame);
+			[now, next] = [next, now];
+		}
 		timer.step('glow');
 		const { width, height } = lit;
-		const glow = this.glow.render(colour, width, height, level.glow, renderer.toneMappingExposure);
+		const light = renderer.toneMappingExposure;
+		const glow = this.glow.render(now.texture, width, height, level.glow, light, lean);
 		timer.step('film');
-		this.develop.render(frame, colour, glow, this.glow.tiny);
+		// The film needs no picture of its own then: one of the two that were handed on is free.
+		if (this.gather) {
+			this.develop.expose(frame, now.texture, glow, this.glow.tiny, next);
+			this.gather.show(frame, next.texture, depth);
+		} else this.develop.render(frame, now.texture, glow, this.glow.tiny);
 		timer.stop();
 	}
 
 	dispose(): void {
 		for (const pass of this.passes) pass.dispose();
 		for (const target of [this.lit, ...this.spare]) target.dispose();
+		this.gather?.dispose();
 		this.compose.dispose();
 		this.timer.dispose();
 		const own = [this.shadows, this.heights, this.ambient, this.mirror, this.glow, this.develop];

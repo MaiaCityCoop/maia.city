@@ -2,6 +2,7 @@
 // give it colour, and weathered() brings the clouds' shadow and the city's light.
 import { type DataTexture, MeshStandardMaterial, ShaderChunk, Vector3 } from 'three';
 import type { Frame } from '../../part';
+import { flows } from '../../render/gather/movers';
 import { sky } from '../../sky/uniforms';
 import { shared, weathered } from '../../surface';
 import { crestAt, SURFACE_GLSL, ZERO } from '../plan';
@@ -120,5 +121,6 @@ export function waterMaterial(uniforms: WaterUniforms): MeshStandardMaterial {
 		after('aomap_fragment', SKIN_LIGHT);
 	};
 	material.customProgramCacheKey = () => 'eisbach-water';
+	flows(material);
 	return material;
 }

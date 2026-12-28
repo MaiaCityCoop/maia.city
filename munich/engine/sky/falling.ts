@@ -14,6 +14,7 @@ import {
 	type WebGLRenderer
 } from 'three';
 import type { Frame } from '../part';
+import { glimpsed } from '../render/gather/movers';
 import { DRY, dry } from '../yards/gate/dry';
 import { ROOFED, roofs } from './roofs';
 import { sky, view } from './uniforms';
@@ -123,6 +124,7 @@ export class Falling {
 
 	constructor() {
 		const { geometry } = this;
+		glimpsed.add(this.material);
 		const corners = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
 		geometry.setAttribute('position', new BufferAttribute(corners, 3));
 		geometry.setIndex([0, 1, 2, 0, 2, 3]);

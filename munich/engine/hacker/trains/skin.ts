@@ -3,7 +3,13 @@
 // behind the panes is lit by its own lamps.
 import { type BufferGeometry, BufferAttribute, MeshStandardMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { PARTS } from '../../render/gather/movers';
 import { weathered } from '../../surface';
+
+/** A carriage's own number is told with its colours, which are fewer than this. */
+export const COLOURS = 4;
+/** For whoever gathers frames: which carriage a corner belongs to. */
+export const CARRIAGE = `mover = int(aCar.w) / ${COLOURS} * ${PARTS};`;
 
 const HEAD = /* glsl */ `
 varying vec3 vPaint;
@@ -34,10 +40,11 @@ vec3 livery(vec3 c, float y, float which) {
 `;
 const VERTEX = /* glsl */ `
 #include <begin_vertex>
-vPaint = livery(aColour, position.y, aCar.w);
+float colours = mod(aCar.w, ${COLOURS}.0);
+vPaint = livery(aColour, position.y, colours);
 vStuff = aStuff;
 vIn = position;
-vRow = vec4(aCar.x, aHow.x, aCar.w, 0.0);
+vRow = vec4(aCar.x, aHow.x, colours, 0.0);
 vSign = uv;
 // Leaves of the doors on the platform's side come out and slide apart.
 float leafOpen = abs(aHow.y) * (position.x > 0.0 ? aCar.y : aCar.z);

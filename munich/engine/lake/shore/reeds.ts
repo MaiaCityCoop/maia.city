@@ -5,6 +5,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, MeshStandardMaterial } fro
 import type { Season } from '../../../film/types';
 import type { Pt } from '../../../city/geo';
 import { chance } from '../../plants/species';
+import { sways } from '../../render/gather/movers';
 import { made } from '../../render/queue';
 import { weathered } from '../../surface';
 import { groundAt, HIRE, ISLANDS, LEVEL, PIERS, SHORE, toBank } from '../place';
@@ -137,6 +138,12 @@ export const reedSeason = (now: Season): void => {
 
 export function reedMaterial(): MeshStandardMaterial {
 	const material = new MeshStandardMaterial({ roughness: 0.62, side: DoubleSide });
+	sways(
+		material,
+		// How far they lean goes with the square of the height, as below.
+		'length(uWind) * 0.04 * position.y * position.y',
+		'distance(cameraPosition, instanceMatrix[3].xyz)'
+	);
 	weathered(material, {
 		...{
 			soak: 0.15,

@@ -72,8 +72,11 @@ const roomy = ({ floor }: Site, x: number, z: number): boolean =>
 	});
 
 /** What is there before the people, and how many metres they keep from it. */
-function takenBy(site: Site): { x: number; z: number; room: number }[] {
-	const things = [...furniture(site), ...seats(site), ...safety(site), kioskThing(site.floor)];
+function* takenBy(site: Site): Generator<void, { x: number; z: number; room: number }[]> {
+	const things = [...(yield* furniture(site))];
+	yield;
+	things.push(...seats(site), ...safety(site), kioskThing(site.floor));
+	yield;
 	const room = (kind: Thing['kind']) => (kind === 'tub' ? 4.5 : kind === 'kiosk' ? 9 : 2);
 	const feet = tracksOf(site).flatMap(({ line }) => line);
 	return [
@@ -138,7 +141,9 @@ export const campsOf = (site: Site): Camp[] => made(camping(site));
 export function* camping(site: Site): Generator<void, Camp[]> {
 	const { rims } = site;
 	const out: Camp[] = [];
-	const [taken, low] = [takenBy(site), underDeck(site)];
+	const taken = yield* takenBy(site);
+	yield;
+	const low = underDeck(site);
 	yield;
 	for (let i = 0; i < 2600 && out.length < 640; i++) {
 		if (i % 100 === 99) yield;
@@ -214,9 +219,17 @@ function brought(site: Site, camps: readonly Camp[]): Thing[] {
 
 /** From here on northwards the walk is the northern part's own. */
 export const SOUTH = 648;
+/** Kept with its site: whoever sits down asks for the benches, and whoever lays them out. */
+const benched = new WeakMap<Site, readonly Thing[]>();
+/** Corners of the paths looked at in one go. */
+const CORNERS = 150;
 /** Benches along the two long paths, their backs to the trees, a bin at every second one. */
-function furniture({ floor, near, ways, rims, trunk }: Site): Thing[] {
+function* furniture(site: Site): Generator<void, readonly Thing[]> {
+	const known = benched.get(site);
+	if (known) return known;
+	const { floor, near, ways, rims, trunk } = site;
 	const out: Thing[] = [];
+	let seen = 0;
 	const put = (kind: Thing['kind'], x: number, z: number, turn: number, tint?: number) =>
 		out.push({ kind, x, z, y: floor.at(x, z), turn, ...(tint ? { tint } : {}) });
 	const free = (x: number, z: number, from: number) =>
@@ -228,6 +241,7 @@ function furniture({ floor, near, ways, rims, trunk }: Site): Thing[] {
 		if (cycle || steps) continue;
 		let run = 20;
 		for (let i = 1; i < line.length; i++) {
+			if (++seen % CORNERS === 0) yield;
 			const [a, b] = [line[i - 1]!, line[i]!];
 			run += Math.hypot(b[0] - a[0], b[1] - a[1]);
 			const c = onCourse(...b);
@@ -247,6 +261,7 @@ function furniture({ floor, near, ways, rims, trunk }: Site): Thing[] {
 			if (chance(Math.round(x), Math.round(z)) < 0.6 && free(bx, bz, 0.4)) put('bin', bx, bz, turn);
 		}
 	}
+	benched.set(site, out);
 	return out;
 }
 
@@ -331,8 +346,8 @@ export const thingsOn = (site: Site, camps: readonly Camp[]): Thing[] =>
 
 /** The same one kind after the other, for a picture that is running already. */
 export function* furnishing(site: Site, camps: readonly Camp[]): Generator<void, Thing[]> {
-	const out: Thing[] = [];
-	for (const some of [furniture, stairs, seats, safety]) {
+	const out = [...(yield* furniture(site))];
+	for (const some of [stairs, seats, safety]) {
 		out.push(...some(site));
 		yield;
 	}

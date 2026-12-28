@@ -37,6 +37,8 @@ const BROWN = { swallow: v3(1.6, 1.9, 2.6), own: v3(0.25, 0.243, 0.196) };
 /** Seen from the side, lit water is brighter than the little of it that comes back out on top. */
 const LIT = v3(1.65, 1.95, 1.8);
 
+/** The pixels the picture is drawn with; a screen may show more of them (render/gather). */
+const DRAWN = new Vector2();
 const here = still();
 const eye = new Vector3();
 
@@ -191,7 +193,7 @@ export class SwimLook {
 		below.object.visible = wet && over > -0.03;
 		if (!below.object.visible) return;
 		const lake = inLake(eye.x, eye.z) ? 1 : 0;
-		const high = this.city.renderer.domElement.height;
+		const high = this.city.renderer.getDrawingBufferSize(DRAWN).y;
 		below.update(eye, eye.y + over, this.drift, lake, lens.uniforms.uOwnLight.value, high);
 		const plunge = swims.body?.plunge ?? 0;
 		if (!this.under && over > 0.02)

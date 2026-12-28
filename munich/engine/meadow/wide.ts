@@ -158,6 +158,22 @@ const AROUND = Array.from({ length: (2 * NEAR + 1) ** 2 }, (_, i) => {
 })
 	.filter(({ far }) => far > 0 && far < REACH)
 	.sort((p, q) => p.far - q.far);
+/** The same steps as a tile keeps its points, one after the other. */
+const [WITHIN, FAR] = [
+	Int32Array.from(AROUND, ({ a, b }) => b * SIDE + a),
+	Float64Array.from(AROUND, ({ far }) => far)
+];
+
+/** Metres from a point to the border where the tile knows all points around it: a lawn is asked
+ * hundreds of times in every frame. */
+function edgeIn(tile: Uint8Array, n: number): number {
+	const on = (tile[n >> 3]! >> (n & 7)) & 1;
+	for (let k = 0; k < WITHIN.length; k++) {
+		const m = n + WITHIN[k]!;
+		if (((tile[m >> 3]! >> (m & 7)) & 1) !== on) return on ? FAR[k]! : -FAR[k]!;
+	}
+	return on ? REACH : -REACH;
+}
 
 /** The lawns of the baked ground, drawn tile by tile as they are asked for. */
 export function coverOf(arrays: Arrays): Cover {
@@ -182,11 +198,15 @@ export function greenIn(cover: Cover, trees: readonly Shade[] = []): GreenAt {
 	};
 	/** Metres from a point to the border, positive on the grass. */
 	const edgeAt = (c: number, r: number): number => {
+		const [i, j] = [Math.floor(c / SIDE), Math.floor(r / SIDE)];
+		const [u, v] = [c - i * SIDE, r - j * SIDE];
+		if (u >= NEAR && v >= NEAR && u < SIDE - NEAR && v < SIDE - NEAR) {
+			const tile = pointsOf(i, j);
+			if (typeof tile !== 'number') return edgeIn(tile, v * SIDE + u);
+			return tile ? REACH : -REACH;
+		}
 		const on = point(c, r);
-		const [u, v] = [c - Math.floor(c / SIDE) * SIDE, r - Math.floor(r / SIDE) * SIDE];
-		const deep = u >= NEAR && v >= NEAR && u < SIDE - NEAR && v < SIDE - NEAR;
-		if (!deep || typeof pointsOf(Math.floor(c / SIDE), Math.floor(r / SIDE)) !== 'number')
-			for (const { a, b, far } of AROUND) if (point(c + a, r + b) !== on) return on ? far : -far;
+		for (const { a, b, far } of AROUND) if (point(c + a, r + b) !== on) return on ? far : -far;
 		return on ? REACH : -REACH;
 	};
 	const even = (u: number, v: number, of: (i: number, j: number) => number): number => {

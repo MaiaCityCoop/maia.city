@@ -4,15 +4,17 @@
 import type { ShaderMaterial, Texture } from 'three';
 import { sky } from '../sky/uniforms';
 import { eye } from './ambient';
+import { SHARE_GLSL } from './gather/finer';
 import { READ, step } from './quad';
 
 export const compose = () =>
 	step(
 		/* glsl */ `
 		${READ}
+		${SHARE_GLSL}
 		uniform sampler2D tLit, tMirror;
 		uniform highp sampler2D tSeen, tDepth;
-		uniform float uMirror;
+		uniform float uMirror, uBare;
 		uniform vec3 uWalls;
 		void main() {
 			ivec2 p = ivec2(gl_FragCoord.xy);
@@ -32,7 +34,7 @@ export const compose = () =>
 				vec3 v = texelFetch(tSeen, q, 0).rgb;
 				float near = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) + 0.02;
 				float w = near / (0.004 + abs(v.g * far - 1.0));
-				seen += v.rb * w;
+				seen += vec2(v.r, max(v.b, uBare)) * w;
 				if (uMirror > 0.5) mirror += texelFetch(tMirror, q, 0) * w;
 				all += w;
 			}
@@ -41,7 +43,7 @@ export const compose = () =>
 			// In a joint, under a sill, at a wall's foot part of the wide sun is hidden as well.
 			// Hidden sky is not black: the walls that hide it send the sun's light on (sky/walls.ts).
 			vec3 around = mix(uWalls, vec3(1.0), seen.x) * seen.y;
-			vec3 light = lit.rgb * mix(around, vec3(mix(1.0, seen.y, 0.33)), lit.a);
+			vec3 light = lit.rgb * mix(around, vec3(mix(1.0, seen.y, 0.33)), shareOf(lit.a));
 			// The share goes along: the lamps' light step asks what the shade has dimmed (people/lamplight.ts).
 			gl_FragColor = vec4(light * (1.0 - mirror.a) + mirror.rgb, lit.a);
 		}`,
@@ -52,6 +54,7 @@ export const compose = () =>
 			tMirror: { value: null },
 			uMirror: { value: 0 },
 			uWalls: sky.uWalls,
+			uBare: eye.uBare,
 			uRange: eye.uRange
 		}
 	);

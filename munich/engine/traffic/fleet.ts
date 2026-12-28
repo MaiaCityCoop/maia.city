@@ -10,6 +10,7 @@ import {
 } from 'three';
 import type { Frame } from '../part';
 import { roads } from '../render/carry';
+import { BATCHED, Movers } from '../render/gather/movers';
 import { settle } from '../render/once';
 import { made, pause } from '../render/queue';
 import type { Small } from '../small';
@@ -25,11 +26,15 @@ const REACH = [22, 70, 210, 480];
 const LARGE = { head: 0.45, middle: 0.45, power: 0.45, tail: 0.45, bus: 0.5 } as Partial<
 	Record<Model, number>
 >;
+/** A car is as much to look at as somebody at a third of its distance (render/gather/movers.ts). */
+const SEEN = 0.33;
 /** What stands behind the viewer still throws its shadow into the picture up to here. */
 const BEHIND = 45;
 /** Metres around the eye in which vehicles are always drawn, even when one looks at a place far off:
  * the tram one sits in, and what comes towards it. */
 const BESIDE = 120;
+/** No houses on either side, as a vehicle has it before anybody has looked for them. */
+const NOTHING = [0, 0, 0, 0] as const;
 
 export class Fleet {
 	readonly mesh: BatchedMesh;
@@ -39,6 +44,7 @@ export class Fleet {
 	private readonly degree: Int8Array;
 	private readonly model: Model[] = [];
 	private readonly matrix = new Matrix4();
+	private readonly movers = new Movers();
 	private near = 1;
 	private ahead = [0, 0, 0];
 	private eye = [0, 0, 0];
@@ -58,6 +64,7 @@ export class Fleet {
 		}
 		this.cards = new Cards(count);
 		this.paint = vehiclePaint(this.cards);
+		this.movers.drawnBy(this.paint.material, BATCHED);
 		this.mesh = new BatchedMesh(count, points, corners, this.paint.material);
 		this.mesh.customDepthMaterial = vehicleDepth(
 			this.cards,
@@ -111,10 +118,12 @@ export class Fleet {
 		return id;
 	}
 
-	/** Makes another vehicle of one that nobody sees. */
+	/** Makes another vehicle of one that nobody sees. What stood beside the old one does not stand
+	 * beside the new one. */
 	turn(id: number, model: Model): void {
 		this.hide(id);
 		this.model[id] = model;
+		this.beside(id, NOTHING);
 	}
 
 	/** Whether a place is so near that its reflections can be told apart. */
@@ -191,6 +200,8 @@ export class Fleet {
 		e[13] = p.y;
 		e[14] = p.z;
 		this.mesh.setMatrixAt(id, this.matrix);
+		const far = Math.hypot(p.x - this.eye[0]!, p.y - this.eye[1]!, p.z - this.eye[2]!);
+		this.movers.tell(id, far * (LARGE[this.model[id]!] ?? 1) * SEEN, e);
 	}
 
 	/** The colour of the paint, as light; the lamps that are on; the writing; the seats. What chance

@@ -2,15 +2,17 @@
 // sky, a slight tint for the time of day. A last step smooths what edges are left and gives back
 // the bit of sharpness that costs.
 import {
+	type IUniform,
 	LinearFilter,
 	type Texture,
 	UnsignedByteType,
 	Vector2,
 	Vector3,
-	type WebGLRenderer
+	type WebGLRenderer,
+	type WebGLRenderTarget
 } from 'three';
 import type { Frame } from '../part';
-import { paint, picture, step } from './quad';
+import { glsl, paint, picture, step } from './quad';
 
 /**
  * The eye adapts: a view into a deep, shaded street is developed a little longer than one over
@@ -50,9 +52,6 @@ const bend = BEND.slice(1).reduce(
 	(sum, k) => `(${sum}) * c + ${glsl(k)}`,
 	`vec3(${glsl(BEND[0]!)})`
 );
-function glsl(n: number): string {
-	return n < 0 ? `(${n})` : Number.isInteger(n) ? n.toFixed(1) : String(n);
-}
 const between = (a: number, b: number, v: number) => {
 	const t = Math.min(Math.max((v - a) / (b - a), 0), 1);
 	return t * t * (3 - 2 * t);
@@ -70,9 +69,14 @@ export function greyOf(light: number, night = 0): number {
 	return bent ** paper;
 }
 
-const develop = () =>
+/** What else the film writes beside the colour: how bright it is, for the last step. Whoever gathers
+ * frames (gather/) asks for another mark there. */
+export type Mark = { head: string; alpha: string; uniforms: Record<string, IUniform> };
+const BRIGHT: Mark = { head: '', alpha: 'dot(c, vec3(0.299, 0.587, 0.114))', uniforms: {} };
+
+const develop = ({ head, alpha, uniforms }: Mark) =>
 	step(
-		/* glsl */ `
+		/* glsl */ `${head}
 		uniform sampler2D tLit, tGlow;
 		uniform float uGlow, uColourful, uNightly;
 		varying float vExposure;
@@ -97,7 +101,7 @@ const develop = () =>
 		void main() {
 			vec3 light = mix(texture2D(tLit, vUv).rgb, texture2D(tGlow, vUv).rgb, uGlow);
 			vec3 c = clamp(film(light * vExposure), 0.0, 1.0);
-			gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114)));
+			gl_FragColor = vec4(c, ${alpha});
 		}`,
 		{
 			tLit: { value: null },
@@ -110,7 +114,8 @@ const develop = () =>
 			uNightly: { value: 0 },
 			/** Exponents, so above 1 is less of a colour. */
 			uLights: { value: new Vector3(1, 1, 1) },
-			uShades: { value: new Vector3(1, 1, 1) }
+			uShades: { value: new Vector3(1, 1, 1) },
+			...uniforms
 		},
 		{},
 		ADAPT
@@ -179,17 +184,39 @@ const finish = () =>
 
 export class Develop {
 	private readonly flat = picture({ type: UnsignedByteType, magFilter: LinearFilter });
-	private readonly film = develop();
+	private film = develop(BRIGHT);
 	private readonly finish = finish();
 
 	constructor(private readonly renderer: WebGLRenderer) {}
+
+	/** Has the film write something else beside the colour, or how bright it is again. */
+	marks(mark: Mark = BRIGHT): void {
+		// Whoever gathers has a picture of its own for this one; the next to need it makes it again.
+		this.flat.dispose();
+		this.film.dispose();
+		this.film = develop(mark);
+	}
 
 	size(width: number, height: number): void {
 		this.flat.setSize(width, height);
 		(this.finish.uniforms.uPixel!.value as Vector2).set(1 / width, 1 / height);
 	}
 
-	render({ sun, air }: Frame, lit: Texture, glow: Texture, tiny: Texture): void {
+	render(frame: Frame, lit: Texture, glow: Texture, tiny: Texture): void {
+		const { renderer } = this;
+		this.expose(frame, lit, glow, tiny, this.flat);
+		this.finish.uniforms.tFlat!.value = this.flat.texture;
+		paint(renderer, this.finish, null);
+	}
+
+	/** The picture as the film has it, not yet on the screen. */
+	expose(
+		{ sun, air }: Frame,
+		lit: Texture,
+		glow: Texture,
+		tiny: Texture,
+		to: WebGLRenderTarget
+	): void {
 		const { renderer } = this;
 		const u = this.film.uniforms;
 		const golden = between(-6, 2, sun.altitude) * (1 - between(6, 20, sun.altitude));
@@ -208,9 +235,7 @@ export class Develop {
 			1 + 0.01 * air.night,
 			1 + 0.06 * warm - 0.04 * air.night
 		);
-		paint(renderer, this.film, this.flat);
-		this.finish.uniforms.tFlat!.value = this.flat.texture;
-		paint(renderer, this.finish, null);
+		paint(renderer, this.film, to);
 	}
 
 	dispose(): void {
