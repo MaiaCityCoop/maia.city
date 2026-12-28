@@ -3,7 +3,7 @@
 // rim and in groups, with its lawn open between them.
 import type { Pt } from '../city/geo';
 import { within } from '../city/outlines';
-import { Near } from './beside';
+import { away, type Edge, Near } from './beside';
 import { area, boundsOf, toPath } from './clip';
 import { hash, polygonsOf, type Row, rows } from './source';
 
@@ -20,6 +20,8 @@ const HABITS: Record<string, Habit> = {
 const [RIM, GROUP] = [11, 46];
 /** Trees to a hectare from which on the map knows them, and no tree comes nearer to one of those. */
 const [ENOUGH, CLEAR] = [22, 7];
+/** Metres from a way's edge to a trunk: whoever walks there need not step aside. */
+const VERGE = 1.4;
 /** Hectares beyond which a park is a landscape: its woods are on the map, its meadows are open. */
 const LARGE = 10;
 /** Open on purpose. */
@@ -51,8 +53,11 @@ function inGroup(id: string, x: number, z: number): boolean {
 	return false;
 }
 
+/** What is there already: trees, and ways with half their width. */
+export type There = { known: Near<Pt>; ways: Near<Edge> };
 /** The trees of one green, whose rings are its edge and its holes. */
-export function grove(id: string, rings: readonly Pt[][], habit: Habit, known: Near<Pt>): Pt[] {
+export function grove(id: string, rings: readonly Pt[][], habit: Habit, there: There): Pt[] {
+	const { known, ways } = there;
 	const { apart, open, rim, group } = habit;
 	const inside = (x: number, z: number) =>
 		within(rings[0]!, x, z) && !rings.slice(1).some((r) => within(r, x, z));
@@ -67,13 +72,14 @@ export function grove(id: string, rings: readonly Pt[][], habit: Habit, known: N
 			const near = Math.min(...rings.map((r) => toEdge(r, ...at)));
 			if (near < 1.5 || luck > (near < RIM ? rim : inGroup(id, ...at) ? group : open)) continue;
 			if (known.around(at).some((p) => Math.hypot(p[0] - at[0], p[1] - at[1]) < CLEAR)) continue;
+			if (ways.around(at).some((e) => Math.hypot(...away(e, at)) < e.half + VERGE)) continue;
 			out.push(at);
 		}
 	return out;
 }
 
 /** What stands in the greens of the map where it knows of no trees; `trees` are those it knows. */
-export function planted(trees: readonly Pt[]): Pt[] {
+export function planted(trees: readonly Pt[], ways: Near<Edge>): Pt[] {
 	const known = new Near<Pt>(CLEAR);
 	for (const at of trees) known.add(at, at);
 	const out: Pt[] = [];
@@ -88,7 +94,7 @@ export function planted(trees: readonly Pt[]): Pt[] {
 				([x, z]) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && within(rings[0]!, x, z)
 			);
 			if (own.length / hectares > ENOUGH) continue;
-			const more = grove(row.id, rings, habit, known);
+			const more = grove(row.id, rings, habit, { known, ways });
 			for (const at of more) known.add(at, at);
 			out.push(...more);
 		}

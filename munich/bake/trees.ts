@@ -2,7 +2,7 @@
 // one, its rows and its woods, and the trees of parks and cemeteries that nobody mapped.
 import { inBox, WORLD, type Pt } from '../city/geo';
 import { covered } from '../engine/giesing/plan';
-import { Near } from './beside';
+import { type Edge, Near } from './beside';
 import { boundsOf, type Path, toPath } from './clip';
 import { planted } from './parks';
 import { hash, linesOfRow, pointOf, polygonsOf, rows, type Row } from './source';
@@ -56,7 +56,10 @@ export function spaced(found: Found[], gap: number): Found[] {
 }
 
 /** Every tree the map knows of, `own` ones besides, and what stands in the parks it leaves empty. */
-export function treesOfMap(own: readonly Pt[]): { found: Found[]; mapped: number } {
+export function treesOfMap(
+	own: readonly Pt[],
+	ways: Near<Edge>
+): { found: Found[]; mapped: number } {
 	const land = rows('land');
 	const mapped = land
 		.filter((r) => r.class === 'tree')
@@ -77,7 +80,13 @@ export function treesOfMap(own: readonly Pt[]): { found: Found[]; mapped: number
 		.map((at) => ({ at, tags: null, row: null }));
 	const bare = (at: Pt): Found => ({ at, tags: null, row: null });
 	const known = spaced([...mapped, ...lined, ...woods, ...own.map(bare)], 2.5);
-	const found = [...known, ...planted(known.map(({ at }) => at)).map(bare)];
+	const found = [
+		...known,
+		...planted(
+			known.map(({ at }) => at),
+			ways
+		).map(bare)
+	];
 	const free = found.filter(({ at }) => inBox(at[0], at[1], WORLD) && !covered(at[0], at[1], 3));
 	return { found: free, mapped: mapped.length };
 }

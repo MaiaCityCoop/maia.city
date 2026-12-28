@@ -9,6 +9,7 @@ import { type Service, UNIT } from '../hacker/trains/timetable';
 import { readLines, type Way } from '../lines';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';
+import { settle } from '../render/once';
 import { made } from '../render/queue';
 import { inRush } from '../under/trains';
 import { Bed } from './bed';
@@ -104,6 +105,9 @@ class East implements Part {
 		const shown = () => this.object.parent !== null && trains.object.visible;
 		this.lamps = new Lamps({ pass }, shown, stationLamps(), [...OSTBAHNHOF]);
 		this.object.add(this.bed.object, this.lamps.object);
+		// Carriages go where their matrix says and half a kilometre of ten tracks stays where it is: the
+		// corners of both need to lie on the card only.
+		settle(this.object);
 	}
 
 	update(frame: Frame): void {

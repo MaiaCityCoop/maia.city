@@ -160,8 +160,16 @@ function places(): (at: Pt) => Place {
 	};
 }
 
+/** Every way of the city with half its width. */
+function walked(): Near<Edge> {
+	const near = new Near<Edge>(12);
+	for (const { line, width } of bakeStreets().streets)
+		line.forEach((p, i) => i && lay(near, line[i - 1]!, p, width / 2));
+	return near;
+}
+
 function bakeTrees(town: Town): { trees: Tree[]; mapped: number } {
-	const { found, mapped } = treesOfMap(garden().trees);
+	const { found, mapped } = treesOfMap(garden().trees, walked());
 	const { roads, walls: edges } = town;
 	const placeOf = places();
 	const stand = beside(town);
