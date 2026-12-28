@@ -13,7 +13,7 @@ import { LAKE } from '../../engine/pocket';
 import { MIDDLE } from '../../engine/places/site';
 import { STADIUM } from '../../engine/stadium';
 import { CROSSING } from '../../engine/wiesn/site';
-import { GREENS, GROUND, NAMES, STATIONS, TILES, WATER } from '../../page/files';
+import { GREENS, GROUND, NAMES, STATIONS, stoneFiles, TILES, WATER } from '../../page/files';
 import { PLACES } from '../../ui/places';
 import type { World } from '../types';
 import { type Held, keepBook } from './card';
@@ -110,13 +110,16 @@ export const onDisk = (): Files => ({
 		green: Object.fromEntries(GREENS.map((id) => [id, at(`green/${id}`)])),
 		ground: Object.fromEntries(GROUND.map((id) => [id, at(`tiles/ground/${id}`)])),
 		water: Object.fromEntries(WATER.map((id) => [id, at(`tiles/water/${id}`)])),
+		stone: stoneFiles(at),
 		street: at('street/things')
 	}
 });
 
-const standsOf = ({ houses, green, street, ground, water }: NonNullable<Files['tiles']>) => ({
-	...{ far: houses.far, grown: green?.trees, beds: green?.plots, street },
-	...{ land: ground?.land, lawns: ground?.far, rivers: water?.far }
+const standsOf = (tiles: NonNullable<Files['tiles']>) => ({
+	...{ far: tiles.houses.far, grown: tiles.green?.trees, beds: tiles.green?.plots },
+	...{ street: tiles.street, land: tiles.ground?.land, lawns: tiles.ground?.far },
+	...{ rivers: tiles.water?.far, bridges: tiles.stone?.riverside?.far },
+	...{ famous: tiles.stone?.landmarks?.far }
 });
 
 /** Bytes to fetch before the whole city stands, with the people it shows. The light of a station

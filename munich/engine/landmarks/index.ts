@@ -2,12 +2,12 @@
 // the city opens, and for the street when somebody comes near. Only one of the two is ever drawn.
 import { Group, Mesh } from 'three';
 import type { HeightAt } from '../../city/height';
-import { BLOOM } from '../air';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';
 import { Moulds, type Stands } from '../mould';
 import { mouldsOf, shapeOf } from './bodies';
 import { left, nearby, soon } from './detail';
+import { lit } from './lamps';
 import { masonry } from './material';
 import { MODELS } from './models';
 import type { Model } from './models/model';
@@ -23,9 +23,6 @@ function mould(model: Model, detail: 0 | 1, ground: HeightAt): Mesh {
 	mesh.matrixAutoUpdate = false;
 	return mesh;
 }
-
-/** Lamps come on at dusk; after midnight the city turns most of them off. */
-const flood = (hour: number, night: number) => night * (hour > 0.5 && hour < 5 ? 0.35 : 1);
 
 /** `models`: which of them; the city takes them all. */
 export const buildLandmarks = (
@@ -68,9 +65,7 @@ export const buildLandmarks = (
 			const seen = (model: Model) => nearby(camera.position, model, quality);
 			prepare(frame);
 			bodies.near(frame);
-			lamps.uHour.value = air.hour;
-			lamps.uBloom.value = BLOOM[air.season];
-			lamps.uFlood.value = flood(air.hour, air.night);
+			lit(lamps, air);
 			for (const { model, near, far } of pairs) {
 				if (near) near.visible = seen(model);
 				far.visible = !near?.visible;

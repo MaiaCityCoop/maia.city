@@ -29,17 +29,22 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 | `ground/`                  | Paving, lawns and kerbs near the eye; one coarse ground of the whole city           |
 | `water/`                   | Rivers near the eye, what they answer, and what is asked about them from far away   |
 | `land/`                    | The height of the land for everybody, all the time                                  |
+| `stone/`                   | Moulded buildings of any set: all of them from afar for good, the small parts near  |
+| `riverside/`               | The first such set: bridges and buildings by the water, and the streets upon them   |
+| `landmarks/`               | The second set: 43 famous buildings, and the ways through their arches              |
 | `../standing.ts`           | Lets a part join a running city and leave it: walking, sounds, offers, solid bodies |
 
 ## The lid
 
 | What                          | Card, MB | Arrays, MB | Weighed at most (m) |
 | ----------------------------- | -------- | ---------- | ------------------- |
-| All that streams (`POT`)      | 48       | 24.8       |                     |
+| All that streams (`POT`)      | 63       | 30.5       |                     |
 | Near houses with their relief | 28       | 0          | 27.9                |
 | Hedges, beds, twigs, flowers  | 2        | 0          | 1.6 (c)             |
 | Ground with its kerbs         | 8        | 5.6        | 7.6 and 5.5         |
 | Walls and cells of the rivers | 2        | 3.2        | 1.8 and 3.1         |
+| Small parts by the water      | 15       | 5.7        | 13.8 and 5.6 (c)    |
+| Small parts of the landmarks  | the same | the same   | 14.9 and 5.2 (c)    |
 | Beer garden and temple hill   | 13       | 12         | 11.7 and 10.1       |
 | Friedensengel and Muffatwerk  | 2        | 3          | 1.8 and 1.6         |
 | Park furniture by the Isar    | 2        | 4          | 1.8 and 2.8         |
@@ -47,8 +52,7 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 
 Near the garden the houses give way to it, the farthest first. The far houses of all Munich stand outside the lid,
 because they never go. So do the coarse ground (4.2 MB) and the pictures of the rivers: 5.8 MB for 420 squares, on the
-card only while there is water within reach. So does everything in `BOUND`, which is still built once around the point
-where the page opened.
+card only while there is water within reach.
 
 ## Trees and street furniture
 
@@ -72,6 +76,54 @@ missing anywhere. `growing.ts` joins both to the city.
 - After a change of the map or of one of the four places in `bake/tiles/green/map.ts` (`CLEARS`) bake again:
   `bun munich/bake/tiles/green/index.ts` and `bun munich/bake/tiles/street/index.ts`. Two gates (`stream-beds`,
   `stream-street`) go red if somebody forgets.
+
+## Bridges and other buildings of stone
+
+Moulding a bridge takes a computer 10 to 250 ms and the Deutsches Museum 740 ms (m), and cutting out its bodies as long
+again. So the bake moulds them, with the very code the whole city uses, and a phone reads the result: one file for all
+of a set as it looks from afar, one for every building with its small parts and its bodies, and one for what is not of
+stone.
+
+| `riverside`                                          | Files, kB | Card, MB   | Page, MB   | When         |
+| ---------------------------------------------------- | --------- | ---------- | ---------- | ------------ |
+| All 24 from afar (`far.bin`)                         | 504       | 4.3        | 0          | for good     |
+| Streets, water on the weir, temple hill (`upon.bin`) | 152       | 1.0        | 0          | for good     |
+| Small parts and bodies of one building               | 24 to 755 | 0.1 to 7.4 | 0.1 to 2.3 | near, + 40 m |
+
+- **Water never lies under a street that is missing.** The far shapes and the streets upon the bridges are on the card
+  before the first tile of a river is asked for, and they never go. So nobody has to wait for anybody.
+- **Small parts** show where the whole city shows them (`landmarks/detail.ts`), and in the frame they show the far shape
+  goes. Until they have come the far shape stays.
+- **Bodies** come with the small parts, their grid built in the worker. Until then the outline of the map stands
+  for a house, and a bridge has its deck and its railings (`solid/register.ts`), which are known everywhere.
+- **Decks** are arithmetic (`riverside/decks.ts`): the height of a street on a bridge is known everywhere and always, for
+  people, trams, bicycles and cars out of sight, too.
+- After a change of a bridge, of a house by the water or of a tool they are moulded with, bake again:
+  `bun munich/bake/tiles/stone/index.ts` (about a minute). `gates/stream-stone.test.ts` compares every corner with the
+  whole city and goes red if somebody forgets.
+- **The page's own work** is 12 to 50 ms for all 24 at the opening, in 31 pieces, and at most 0.3 ms a frame when one
+  comes near (m, Bun). The worker reads the files, builds the grids and paints the pictures of the stones.
+- **Hand out nothing from the function that fetched** (`stonesOf` in `stone/index.ts`). On an iPhone's engine a function
+  made inside a generator keeps all that this generator was given: that was 19 MB of lists the card had already.
+
+**Another set** (landmarks): a list of blocks in `bake/tiles/stone/<set>.ts`, its name in `SETS` there and in `STONES` in
+`budget.ts`, a line in the table of the lid, and `openStone` in a file of its own like `riverside/index.ts`.
+
+### The famous buildings
+
+| `landmarks`                              | How many | Files, kB | Card, MB   | Page, MB   | When         |
+| ---------------------------------------- | -------- | --------- | ---------- | ---------- | ------------ |
+| Every building from afar                 | 43       | 768       | 5.6        | 0          | for good     |
+| Small parts and bodies, for one building | 43       | 22 to 508 | 0.1 to 4.2 | 0.0 to 1.0 | near, + 40 m |
+
+- **Every skyline is whole**, wherever the page opened: the towers come with the first picture, together with the houses,
+  and the plain houses whose place they take rest from then on. The smallest city (`bare`) has them now, too.
+- **One line in the lid for both sets.** Marienplatz and the museum are 1,000 m apart: nowhere is there much of both, and
+  the gate looks at every 40 m of the city, on foot and from the air, for whoever runs. On a bicycle at 14 m/s the last
+  building of a row comes a moment later (16.0 MB).
+- Moulding all of them takes a computer 3.7 s and cutting out the bodies 7.7 s (m): up to 270 and 520 ms for one. Reading
+  one out of its file takes the worker 2 to 89 ms and the page less than 1 ms, in pieces of half a millisecond (m).
+- The arches in the outlines (`landmarks/passages.ts`) are opened once, in 1,600 small steps, for everybody who asks later.
 
 A tile's weight comes from the bake. A place cannot know its own, so it says the most it will ever be, and
 `gates/stream-sites.test.ts` weighs it. **The lid believes these numbers.** A wrong one is a closed page.
@@ -97,7 +149,8 @@ Both are laid out over kilometres at once, so they cannot be cut into tiles like
    it: the same input gives the same bytes.
 3. Sign `Part`, with a far level that always stands, and `most` as its own share of the pot.
 4. Add it in `open.ts` and give it a line in `budget.ts`. Raise `POT` by what it held for good before, or by less.
-5. Take its name out of `BOUND`. When `BOUND` is empty, the page never opens anew.
+5. A place gets its line in `SITES`: from then on nobody has to open the page anew to see it. `BOUND` holds what is all
+   over the city and still built once, around the point where the page opened. It is empty: keep it so.
 
 The city takes in a `Member` (`move/offers.ts`): sign that, not `Part` alone. Whoever moves finds floors, traffic and
 bodies in every part by the names of its fields. A private `street` or `bodies` of your own would be taken for one, and
@@ -130,11 +183,8 @@ bun munich/film/weight/count.ts pocket garden parts   # a whole phone city, part
 
 ## Known limits
 
-- Two parts are still bound to the opening (`BOUND`), the buildings by the rivers with their bridges and the famous
-  landmarks: 850 m from there the page opens anew.
-- Water that comes takes the street above it away, and the bridge over it belongs to `riverside`, which only stands
-  when the page opened within 1,200 m of a river. As long as the page opens anew after 850 m nobody sees that. Whoever
-  empties `BOUND` has to let the bridges come first.
+- Nothing that stands all over the city is bound to the opening any more (`BOUND` is empty), so nobody loses the city by
+  walking. A place that is not in `SITES` still opens the page anew once somebody stands beside it: see below.
 - `ground.bin` and `water.bin` are still fetched whole while a phone opens (7.8 MB), though ground and rivers are
   drawn from tiles: the northern Isar walk with its trees, the floor of the people, the street furniture and the tram
   rails of Giesing read them. Until then the tiles come on top: 6 MB by the Isar (m). Once these readers have files of

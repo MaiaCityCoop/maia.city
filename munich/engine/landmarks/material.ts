@@ -126,9 +126,11 @@ if (skin == ${at('plain')} && tint.g > tint.b * 4.0) {
 
 /** The stones' pictures lie on a card once, however many parts of the city are built of them. */
 const sheets = new WeakMap<WebGLRenderer, { texture: Texture; users: number }>();
-function openSheet(renderer: WebGLRenderer): { texture: Texture; dispose(): void } {
+/** Whether they do by now; else whoever has a helper lets him paint them (stream/stone). */
+export const hasSheet = (renderer: WebGLRenderer): boolean => sheets.has(renderer);
+function openSheet(renderer: WebGLRenderer, painted?: Uint8Array<ArrayBuffer>) {
 	const own = sheets.get(renderer) ?? {
-		texture: pictures(Math.min(renderer.capabilities.getMaxAnisotropy(), 8)),
+		texture: pictures(Math.min(renderer.capabilities.getMaxAnisotropy(), 8), painted),
 		users: 0
 	};
 	sheets.set(renderer, own);
@@ -142,12 +144,15 @@ function openSheet(renderer: WebGLRenderer): { texture: Texture; dispose(): void
 }
 
 /** `texture` is only there to be given back, once, when the part goes. */
-export function masonry(renderer: WebGLRenderer): {
+export function masonry(
+	renderer: WebGLRenderer,
+	painted?: Uint8Array<ArrayBuffer>
+): {
 	material: MeshStandardMaterial;
 	lamps: Lamps;
 	texture: { dispose(): void };
 } {
-	const sheet = openSheet(renderer);
+	const sheet = openSheet(renderer, painted);
 	const lamps: Lamps = { uHour: { value: 12 }, uFlood: { value: 0 }, uBloom: { value: 1 } };
 	const material = weathered(new MeshStandardMaterial({ roughness: 0.9 }), {
 		soak: 0.3,
@@ -164,14 +169,16 @@ export function masonry(renderer: WebGLRenderer): {
 			uSecond: { value: LAYERS.map((n) => new Vector3(...colour(FEEL[n][0]))) },
 			uFeel: { value: LAYERS.map((n) => new Vector4(FEEL[n][1], FEEL[n][2], FEEL[n][3], 0)) }
 		});
+		// Corners told in whole steps say how many of them go into a repeat of the picture
+		// (engine/stream/stone/data.ts); a list of three numbers is read with a one behind them.
 		shader.vertexShader = shader.vertexShader
 			.replace(
 				'#include <common>',
-				'#include <common>\nattribute vec3 aSkin;\nattribute vec4 aTint;\nvarying vec3 vSkin;\nvarying vec4 vTint;'
+				'#include <common>\nattribute vec4 aSkin;\nattribute vec4 aTint;\nvarying vec3 vSkin;\nvarying vec4 vTint;'
 			)
 			.replace(
 				'#include <begin_vertex>',
-				'#include <begin_vertex>\nvSkin = aSkin;\nvTint = aTint;'
+				'#include <begin_vertex>\nvSkin = vec3(aSkin.xy / aSkin.w, aSkin.z);\nvTint = aTint;'
 			);
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <normal_fragment_maps>', RELIEF)

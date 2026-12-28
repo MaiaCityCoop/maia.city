@@ -42,6 +42,8 @@ export type Indoors = {
 	given?(names: ReadonlySet<string>): void;
 	/** Names of what is among them by now: outlines of the map that stood for it give way. */
 	readonly moulded?: readonly string[];
+	/** How often that list has changed, for a part in which things also go again. */
+	changed?(): number;
 	/** Crowns and cables, which stop only whoever flies. */
 	aloft?(): Pick<Solids, 'holds'> | null;
 };
@@ -212,7 +214,8 @@ export class Space {
 	 * thing has gone. */
 	private gives(): void {
 		let many = 0;
-		for (let i = 0; i < this.rooms.length; i++) many += this.rooms[i]!.moulded?.length ?? 0;
+		for (let i = 0; i < this.rooms.length; i++)
+			many += this.rooms[i]!.changed?.() ?? this.rooms[i]!.moulded?.length ?? 0;
 		if (many === this.given) return;
 		this.given = many;
 		const names = new Set(this.rooms.flatMap(({ moulded }) => moulded ?? []));

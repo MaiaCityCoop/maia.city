@@ -2,16 +2,17 @@
 import { BufferAttribute, BufferGeometry, type Material, Mesh, Sphere, Vector3 } from 'three';
 import type { Sheet } from '../contract';
 
-export function sheetMesh(
-	{ rows, index, ball: [x, y, z, radius] }: Sheet,
-	material: Material
-): Mesh {
+export function geometryOf({ rows, index, ball: [x, y, z, radius] }: Sheet): BufferGeometry {
 	const geometry = new BufferGeometry();
 	for (const { name, array, size, unit } of rows)
 		geometry.setAttribute(name, new BufferAttribute(array, size, unit));
 	geometry.setIndex(new BufferAttribute(index, 1));
 	geometry.boundingSphere = new Sphere(new Vector3(x, y, z), radius);
-	const mesh = new Mesh(geometry, material);
+	return geometry;
+}
+
+export function sheetMesh(sheet: Sheet, material: Material): Mesh {
+	const mesh = new Mesh(geometryOf(sheet), material);
 	mesh.matrixAutoUpdate = false;
 	mesh.receiveShadow = true;
 	return mesh;

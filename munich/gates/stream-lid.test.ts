@@ -13,6 +13,7 @@ import {
 	type TileNote,
 	type Weight
 } from '../engine/stream/contract';
+import { BUILT, GREEN, GROUND, POT, RIVERSIDE, WATER } from '../engine/stream/budget';
 import { Keeper, type Limits } from '../engine/stream/keeper';
 import { Rows } from '../engine/stream/rows';
 import { fitting, wishesOf } from '../engine/stream/wishes';
@@ -280,4 +281,10 @@ test('a part keeps to its own share, and leaves the others theirs', () => {
 	const aside = new Map<Part, Weight>([[own, { card: 2.9e6, page: 0 }]]);
 	const less = fitting(wishesOf([own], eye(0, 0)), { card: 9e6, page: 0 }, aside);
 	expect(less.reduce((sum, it) => sum + it.weight.card, 0)).toBeLessThanOrEqual(0.1e6);
+});
+
+test('the lid is the sum of the lines of its table, each of them counted once', () => {
+	const lines = [BUILT, GREEN, GROUND, WATER, RIVERSIDE];
+	const sum = (of: keyof Weight) => lines.reduce((all, line) => all + line[of], 0);
+	expect([POT.card, POT.page]).toEqual([sum('card'), sum('page')]);
 });

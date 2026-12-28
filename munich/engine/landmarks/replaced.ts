@@ -113,10 +113,19 @@ export const PATCHES: readonly Patch[] = [
 	...FAMOUS.map(({ patch }) => patch)
 ];
 
+function boxOf(ring: readonly V2[]) {
+	const box = { west: Infinity, east: -Infinity, north: Infinity, south: -Infinity };
+	for (const [x, z] of ring) {
+		box.west = Math.min(box.west, x);
+		box.east = Math.max(box.east, x);
+		box.north = Math.min(box.north, z);
+		box.south = Math.max(box.south, z);
+	}
+	return box;
+}
 export const middleOf = (ring: Ring): V2 => {
-	const xs = ring.map((p) => p[0]);
-	const zs = ring.map((p) => p[1]);
-	return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+	const { west, east, north, south } = boxOf(ring);
+	return [(west + east) / 2, (north + south) / 2];
 };
 export const sizeOf = (ring: Ring): number =>
 	Math.abs(
@@ -135,16 +144,40 @@ function inside(ring: readonly V2[], [x, z]: V2): boolean {
 	return hit;
 }
 
+function meant({ ring, least = 0, most = Infinity }: Patch, o: Outline, middle: V2): boolean {
+	if (!inside(ring, middle)) return false;
+	const size = sizeOf(o.ring);
+	return size >= least && size <= most;
+}
+
 /** The bodies in a patch, by the landmark's name. */
 export function bodiesOf(name: string, list: readonly Outline[]): Outline[] {
 	const patches = PATCHES.filter((p) => p.name === name);
-	return list.filter((o) =>
-		patches.some(({ ring, least = 0, most = Infinity }) => {
-			if (!inside(ring, middleOf(o.ring))) return false;
-			const size = sizeOf(o.ring);
-			return size >= least && size <= most;
-		})
-	);
+	return list.filter((o) => {
+		const middle = middleOf(o.ring);
+		return patches.some((patch) => meant(patch, o, middle));
+	});
+}
+/** Opening an archway changes an outline, so the answers are kept from the first time they are asked. */
+const named = new WeakMap<readonly Outline[], Map<string, Outline[]>>();
+
+/** The same for all landmarks with one look at every house of the city, not one for each name. */
+export function bodiesByName(list: readonly Outline[]): Map<string, Outline[]> {
+	let found = named.get(list);
+	if (found) return found;
+	named.set(list, (found = new Map(PATCHES.map(({ name }) => [name, []]))));
+	const boxed = PATCHES.map((patch) => ({ patch, box: boxOf(patch.ring) }));
+	for (const o of list) {
+		const { west, east, north, south } = boxOf(o.ring);
+		const middle: V2 = [(west + east) / 2, (north + south) / 2];
+		const [x, z] = middle;
+		for (const { patch, box } of boxed) {
+			if (x < box.west || x > box.east || z < box.north || z > box.south) continue;
+			const own = found.get(patch.name)!;
+			if (own.at(-1) !== o && meant(patch, o, middle)) own.push(o);
+		}
+	}
+	return found;
 }
 
 /** The lake brings its beer garden with the house and the stalls, and the old barn beside it. */
@@ -156,14 +189,12 @@ export const atLake = (list: readonly Outline[]): Set<number> =>
 		list.filter((o) => LAKESIDE.some((ring) => inside(ring, middleOf(o.ring)))).map((o) => o.i)
 	);
 
-/** Opening an archway changes an outline, so the answer is kept from the first time it is asked. */
+/** Kept for the same reason. */
 const known = new WeakMap<readonly Outline[], Set<number>>();
 
 /** The plain bodies this folder's own models take the place of. */
 export const atLandmarks = (list: readonly Outline[]): Set<number> =>
-	new Set(
-		[...new Set(PATCHES.map((p) => p.name))].flatMap((name) => bodiesOf(name, list).map((o) => o.i))
-	);
+	new Set([...bodiesByName(list).values()].flatMap((bodies) => bodies.map((o) => o.i)));
 
 export function replaced(list: readonly Outline[]): Set<number> {
 	let gone = known.get(list);

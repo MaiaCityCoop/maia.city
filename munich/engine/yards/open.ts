@@ -17,13 +17,17 @@ export function joined(ring: Ring, holes: readonly Ring[]): Ring {
 
 const done = new WeakSet<readonly Outline[]>();
 
-/** Cuts all ways into the yards; `whole` are houses whose place a model takes. */
-export function openYards(list: readonly Outline[], whole: ReadonlySet<number>): void {
+/** Cuts all ways into the yards, one at a step; `whole` are houses whose place a model takes. */
+export function* openYards(
+	list: readonly Outline[],
+	whole: ReadonlySet<number>
+): Generator<void, void> {
 	const arrays = bakedIn(list);
 	if (!arrays || done.has(list)) return;
 	done.add(list);
 	const ways = waysIn(arrays);
 	if (!ways.length) return;
+	yield;
 	const by = new Map(list.map((o) => [o.i, o]));
 	for (const o of list) {
 		if (!o.holes || whole.has(o.i)) continue;
@@ -32,7 +36,8 @@ export function openYards(list: readonly Outline[], whole: ReadonlySet<number>):
 		o.holes = undefined;
 	}
 	const hung = hungOver(list);
-	for (const way of ways)
+	for (const way of ways) {
+		yield;
 		for (const i of way.houses) {
 			const o = by.get(i);
 			if (!o || whole.has(i)) continue;
@@ -42,6 +47,7 @@ export function openYards(list: readonly Outline[], whole: ReadonlySet<number>):
 			if (over.ring.length > 2) hung.push({ ...over, walls: walls.hung });
 			o.ring = cut(o.ring, slot(way));
 		}
+	}
 }
 
 const slot = ({ from, to, dir, wide }: WayIn) => ({
