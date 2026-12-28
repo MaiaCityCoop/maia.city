@@ -5,10 +5,13 @@ import { expect, test } from 'bun:test';
 import { MeshStandardMaterial, ShaderLib, type WebGLProgramParametersWithUniforms } from 'three';
 import { also } from '../engine/lake/seehaus/skins';
 import { dappled } from '../engine/lake/seehaus/dapple';
+import { garagePaint } from '../engine/move/paint';
+import { REAR_HEAD, Rear } from '../engine/move/rear';
 import { installFiner } from '../engine/render/gather/finer';
 import { Movers } from '../engine/render/gather/movers';
 import { installSunlight } from '../engine/render/sunlight';
 import { weathered } from '../engine/surface';
+import { Cards } from '../engine/traffic/look/material';
 
 installSunlight();
 installFiner();
@@ -63,4 +66,17 @@ test('a layer that fails does not leave the next surface without its past', () =
 	expect(() => compiled(m)).toThrow('broken');
 	broken = false;
 	expect(times(compiled(m).fragmentShader, 'int mover')).toBe(1);
+});
+
+test('the paint of what one drives is changed first, and gets its past last', () => {
+	const { material } = garagePaint(new Cards(2), new Rear());
+	new Movers().drawnBy(material, '');
+	const { fragmentShader } = compiled(material);
+	const end = 'drawnAsEver(); int mover';
+	expect(times(fragmentShader, end)).toBe(1);
+	expect(times(fragmentShader, '#define texture finerLook')).toBe(1);
+	// The mirror is said before anybody looks into it, or the car one sits in is not drawn at all.
+	const said = fragmentShader.indexOf(REAR_HEAD);
+	expect(said).toBeGreaterThan(0);
+	expect(said).toBeLessThan(fragmentShader.indexOf('float under = mix('));
 });
