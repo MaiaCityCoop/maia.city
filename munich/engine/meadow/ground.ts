@@ -40,7 +40,7 @@ vec3 soil(vec2 p, float px, float damp) {
 
 void growTurf(vec3 at, vec3 up) {
 	vec2 p = at.xz;
-	Green g = greenAt(p);
+	Green g = lawnAt(p);
 	Sward s = swardAt(p, g);
 	float d = distance(at, uMeadowEye);
 	vec2 wide = fwidth(p);

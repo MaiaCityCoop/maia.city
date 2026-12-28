@@ -15,16 +15,16 @@ const NOISE: Bytes = { card: 2e3, arrays: 5e6 };
  * What stays on purpose, once for all: stock that is made one time and used by whoever comes. On the
  * card that is the picture for steps over the whole screen (2.3 MB), the folds of clothes (1.1) and,
  * for garden and lake, the photographs of stone and wood (2.8). In arrays the noise the clouds
- * are made of; everybody's bodies and clothes, folded up (26); where people live and walk (30, as
- * long as nobody has come who draws them); and the leaves of all trees with the willow among them
- * (10). A little over what was measured, so that it can only get less.
+ * are made of; everybody's bodies and clothes, folded up (26); where people live and walk, folded
+ * too (5); and the leaves of all trees with the willow among them (10). A little over what was
+ * measured, so that it can only get less.
  */
 const STOCK: Record<Named, Bytes> = {
 	sky: { card: 2.4e6, arrays: 7e6 },
 	rivers: { card: 2.4e6, arrays: 11e6 },
-	people: { card: 3.5e6, arrays: 37e6 },
+	people: { card: 3.5e6, arrays: 27e6 },
 	garden: { card: 6.3e6, arrays: 20e6 },
-	traffic: { card: 1e4, arrays: 43e6 },
+	traffic: { card: 1e4, arrays: 24e6 },
 	lake: { card: 8.6e6, arrays: 43e6 },
 	walker: { card: 1e4, arrays: 12e6 }
 };
