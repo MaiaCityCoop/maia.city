@@ -13,6 +13,8 @@ test('the 3D city opens for everyone with an account, and for nobody else', asyn
 
 	const guest = await signUp(browser, `Guest-${Date.now().toString(36)}`);
 	await guest.goto(`${LIVE}/munich/`);
-	await expect(guest.locator('canvas')).toHaveCount(1);
+	// The canvas comes with the script of the city, and right after it a machine without a card is busy
+	// with the first sky for longer than five seconds; whoever asks then gets no answer.
+	await expect(guest.locator('canvas')).toHaveCount(1, { timeout: 60_000 });
 	await expect(guest.getByRole('button', { name: 'Sign in with this device' })).toHaveCount(0);
 });

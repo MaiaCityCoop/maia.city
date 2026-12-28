@@ -5,6 +5,7 @@ import { inLine, patiently, script } from '../engine/stream/early/line';
 import { hire } from '../engine/stream/helper';
 import { isLost } from '../engine/stream/lost';
 import { pageScripts } from '../page/build';
+import { painted } from '../ui/dom';
 import { Tips } from '../ui/move/tips';
 import { Fresh } from '../ui/stay/fresh';
 
@@ -30,6 +31,23 @@ test('a page of yesterday asks once for a fresh one, when nobody moves or somebo
 	other.returns();
 	other.look(true, 0);
 	expect(asked).toBe(2);
+});
+
+test('the line on the empty page is painted before the hard work begins, seen or not', async () => {
+	const real = globalThis.requestAnimationFrame;
+	const log: string[] = [];
+	const frame = (draw: () => void) => {
+		setTimeout(() => (draw(), log.push('painted')), 5);
+		return 1;
+	};
+	Object.assign(globalThis, { requestAnimationFrame: frame });
+	await painted();
+	log.push('works');
+	expect(log).toEqual(['painted', 'works']);
+	// A tab behind another one gets no frames, and opens all the same.
+	Object.assign(globalThis, { requestAnimationFrame: () => 1 });
+	await painted();
+	Object.assign(globalThis, { requestAnimationFrame: real });
 });
 
 test('the map comes one file after the other, and a net that drops only makes it later', async () => {

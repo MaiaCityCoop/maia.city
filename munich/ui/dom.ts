@@ -115,6 +115,16 @@ function passing(input: HTMLInputElement, changed: () => void): () => boolean {
 	return () => open;
 }
 
+/** Milliseconds after which nobody waits for a frame any more: a tab behind another one draws none. */
+const UNSEEN = 100;
+/** Resolves once what stands on the page now has been painted, so that it is seen during hard work. */
+export const painted = (): Promise<void> =>
+	new Promise((done) => {
+		// A frame is painted after its callbacks, so the work begins in the task behind them.
+		requestAnimationFrame(() => setTimeout(done));
+		setTimeout(done, UNSEEN);
+	});
+
 /** Calls tick on every visible frame with the seconds since the last one, until stopped. */
 export function everyFrame(
 	tick: (dt: number, ms: number) => void,

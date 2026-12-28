@@ -10,7 +10,7 @@ import { isLost } from '../engine/stream/lost';
 import { Coming } from './coming';
 import { Controls, type Drawn, START } from './controls';
 import { credit } from './credit';
-import { el } from './dom';
+import { el, painted } from './dom';
 import { growing, opensAt, type Seen } from './growing';
 import { Stay } from './stay';
 
@@ -66,6 +66,9 @@ class Page implements Stage {
 	private async begin(): Promise<void> {
 		const { first, host, stay } = this;
 		first.size(host.clientWidth, host.clientHeight);
+		// The sky keeps a slow card busy for a while; until then the line says that something comes.
+		await painted();
+		if (this.over) return;
 		await first.open(this.files, opensAt(), {
 			seen: () => {
 				if (!this.over) this.grows = growing(() => this.drawn, host, stay);
