@@ -2,8 +2,10 @@
 // closing narrow gaps and sharp inner corners the way a kerb is laid.
 /// <reference path="../../../bake/clipper-lib.d.ts" />
 import ClipperLib from 'clipper-lib';
-import type { Box, Pt } from '../../../city/geo';
+import type { Pt } from '../../../city/geo';
 import { combine, MM, type Path, type Paths } from '../../../bake/clip';
+
+export { along, lengthOf, pad, type Station } from './along';
 
 const CLOSED = (ClipperLib.EndType as unknown as Record<string, number>).etClosedPolygon!;
 
@@ -34,35 +36,6 @@ export function bar([x, z]: Pt, [dx, dz]: Pt, length: number, width: number): Pa
 	const [a, b] = [length / 2, width / 2];
 	const at = (s: number, t: number): Pt => [x + dx * s - dz * t, z + dz * s + dx * t];
 	return quad(at(-a, -b), at(a, -b), at(a, b), at(-a, b));
-}
-
-export const pad = (b: Box, by: number): Box => ({
-	minX: b.minX - by,
-	minZ: b.minZ - by,
-	maxX: b.maxX + by,
-	maxZ: b.maxZ + by
-});
-
-export const lengthOf = (line: readonly Pt[]): number =>
-	line.reduce(
-		(sum, p, i) => (i ? sum + Math.hypot(p[0] - line[i - 1]![0], p[1] - line[i - 1]![1]) : 0),
-		0
-	);
-
-export type Station = { at: Pt; dir: Pt; d: number };
-/** Points along a line every `step` metres, with the direction there. */
-export function* along(line: readonly Pt[], step: number, first = 0): Generator<Station> {
-	let next = first;
-	let done = 0;
-	for (let i = 1; i < line.length; i++) {
-		const [a, b] = [line[i - 1]!, line[i]!];
-		const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-		if (!long) continue;
-		const dir: Pt = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
-		for (; next <= done + long; next += step)
-			yield { at: [a[0] + dir[0] * (next - done), a[1] + dir[1] * (next - done)], dir, d: next };
-		done += long;
-	}
 }
 
 /** Leaves out points that hardly bend the line. */

@@ -6,19 +6,18 @@ import { Moving } from '../engine/move';
 import { stand } from '../engine/move/mover';
 import { opening } from '../engine/move/opened';
 import { made } from '../engine/render/queue';
+import { goesOn, type Walker } from '../engine/stream/early/walker';
 import { type View, WALK } from '../engine/zoom';
+import { START } from './controls';
 import type { At } from './travel';
 
 /**
- * Whoever has moved here before is still where they were, and the clock has gone on. It starts
- * after the seconds a film shows: what somebody does in the road must never get into a film.
- * `home` is where the page opened: a small city is built around it.
+ * Whoever has moved here before is still where they were, and the clock has gone on. `home` is where
+ * the city was built around, if it is a small one.
  */
 export type Visit = { moving: Moving; time: number; waits?: Spot | null; home: At };
 const known = new WeakMap<City, Visit>();
-const START = 1200;
-/** Milliseconds of a picture that may go into it: nothing else is left to do, but the city stands
- * already and should not halt. */
+/** Milliseconds of a picture that may go into it while nobody moves (render/arrival.ts, `stirs`). */
 const SHARE = 100;
 
 export function* visiting(city: City, view: View): Generator<void, Visit> {
@@ -31,7 +30,7 @@ export function* visiting(city: City, view: View): Generator<void, Visit> {
 	const { mover, town } = moving;
 	const { x, z, yaw, tilt } = view;
 	if (view.zoom < WALK) stand(mover, x, town.space.height(x, z), z, yaw, tilt);
-	const visit = { moving, time: START, home: { x, z } };
+	const visit = { moving, time: START, home: city.begins ?? { x, z } };
 	known.set(city, visit);
 	return visit;
 }
@@ -39,8 +38,8 @@ export function* visiting(city: City, view: View): Generator<void, Visit> {
 /** At once, for whoever comes to the free city from somewhere else. */
 export const visitTo = (city: City, view: View): Visit => made(visiting(city, view));
 
-/** Whoever moves here is made while the city is still being drawn: it stands and lives, the picture
- * goes on between the pieces, and only then does it hand over to the one who walks in it. */
+/** Makes whoever moves here while somebody still walks with the walker of the first picture, and only
+ * then does the one hand over to the other. */
 export async function readies(city: City, view: View): Promise<void> {
 	const { arrival } = city;
 	arrival.begin(SHARE);
@@ -49,4 +48,12 @@ export async function readies(city: City, view: View): Promise<void> {
 	} finally {
 		arrival.end();
 	}
+}
+
+/** Whoever walked while the city was being built goes on in it, in the middle of their step. */
+export function follows(city: City, walker: Walker, time: number): Visit {
+	const visit = visitTo(city, walker.mover.view);
+	goesOn(visit.moving.mover, walker.mover);
+	visit.time = time;
+	return visit;
 }

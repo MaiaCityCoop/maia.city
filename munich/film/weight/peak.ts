@@ -91,8 +91,8 @@ const HTML = { 'content-type': 'text/html' };
 const listen = () => {
 	let was = '';
 	const look = () => {
-		const line = document.querySelector('.munich-status span')?.textContent ?? '';
-		const now = document.querySelector('.munich-panel') ? 'it stands' : line;
+		const line = document.querySelector('.munich-coming')?.textContent ?? '';
+		const now = document.querySelector('.munich[data-whole]') ? 'it stands' : line;
 		if (now && now !== was) console.log(`step ${Date.now()} ${(was = now)}`);
 	};
 	new MutationObserver(look).observe(document, {

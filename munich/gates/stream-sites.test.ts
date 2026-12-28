@@ -69,8 +69,10 @@ test('what comes and goes is what has a line in the table, and only in a small c
 	expect(list.map(({ name }) => name).sort()).toEqual(Object.keys(SITES).sort() as never);
 	const all = [...Object.keys(SITES), ...PIECED].sort();
 	expect([...coming({ rung: 'pocket', tiles: {} })].sort()).toEqual(all as never);
-	// The smallest city and every computer have none that comes and goes.
-	for (const files of [{ rung: 'bare', tiles: {} }, { tiles: {} }, { rung: 'pocket' }] as const)
+	// The smallest city has the same places under a smaller lid (stream-early-ladder.test.ts). Computers
+	// have none that comes and goes.
+	expect(coming({ rung: 'bare', tiles: {} })).toEqual(coming({ rung: 'pocket', tiles: {} }));
+	for (const files of [{ tiles: {} }, { rung: 'pocket' }] as const)
 		expect(coming(files).size).toBe(0);
 	expect(HOUSES.card).toBeLessThanOrEqual(POT.card);
 });

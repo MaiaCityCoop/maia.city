@@ -40,14 +40,14 @@ export const said = {
 } satisfies Record<string, Said>;
 export type Ending = keyof typeof said;
 
-/** On the way in, once, to whoever comes with a phone. */
-export const PHONE =
-	'A computer shows more of the city. On a phone it starts light, and your thumbs walk.';
+/** On the way in, once, to whoever comes with a phone. It lies on the picture, so it is short. */
+export const PHONE = 'Your thumbs walk. A computer shows more of the city.';
 
 /** To whoever comes back after a phone has closed the city, by what it could not hold. */
 export const FELL = {
-	full: 'The whole city was too much for this device, so it opens in parts: wherever you go, it is built around you.',
-	pocket: 'The city was too much for this device, so a smaller one opens now.'
+	full: 'The whole city was too much for this device. Now it comes in parts, wherever you go.',
+	pocket: 'The city was too much for this device, so a smaller one opens now.',
+	soft: 'It was too much for this device, so it is a little less sharp now.'
 };
 /** Beside the button that opens the page anew at a place this small city was built without; and what
  * it says while the page is about to do so by itself. */

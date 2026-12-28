@@ -1,17 +1,7 @@
 // Loads the baked city and draws it. The film, the free camera and the capture tool all drive this
 // one object, so what a clip shows is what a visitor sees.
-import {
-	ACESFilmicToneMapping,
-	Color,
-	PCFShadowMap,
-	PerspectiveCamera,
-	Scene,
-	SRGBColorSpace,
-	Vector3,
-	WebGLRenderer,
-	type Object3D
-} from 'three';
-import { heightField, type HeightMeta } from '../city/height';
+import type { Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { heightField } from '../city/height';
 import { readOutlines, Walls } from '../city/outlines';
 import { load } from '../city/pack';
 import type { Layer, Mix, World } from '../film/types';
@@ -23,7 +13,7 @@ import { hackerLand } from './hacker/seam';
 import { lakePart } from './lake';
 import { BOX } from './lake/place';
 import { seam, treesHere } from './lake/seam';
-import { Light } from './sky/light';
+import type { Light } from './sky/light';
 import type { Meadow } from './meadow';
 import type { Shade } from './meadow/city';
 import { Mixer } from './mixer';
@@ -36,42 +26,46 @@ import {
 	layGround,
 	makeRoom,
 	openNorth,
+	readHeights,
 	readMap,
 	shadesOf
 } from './opening';
 import { dressed, inTurn, type Kit, type Listed, PARTS } from './parts';
-import { split, withLake } from './pocket';
-import { Arrival } from './render/arrival';
+import { LAKE, split, withLake } from './pocket';
+import type { Arrival } from './render/arrival';
 import { lighten } from './render/carry';
 import { settle } from './render/once';
-import { Pipeline } from './render/pipeline';
-import { Still } from './render/still';
+import type { Pipeline } from './render/pipeline';
 import { Rooms } from './rooms';
 import { type Addresses, beside, Shelf } from './rooms/shelf';
 import { OpenWalls } from './rooms/walls';
 import type { Member } from './move/offers';
 import { type Air, type Frame, type Part, type Quality, tell, type Turn } from './part';
-import { Standing } from './standing';
+import { type Shape, Stage, type Stats } from './stage';
+import type { Standing } from './standing';
 import type { Stream } from './stream';
 import { coming } from './stream/budget';
+import { First } from './stream/early';
+import { inLine } from './stream/early/line';
+import type { Houses } from './stream/houses';
 import { openLand } from './stream/land';
 import { openStream } from './stream/open';
 import { DAY, sunAt } from './sun';
+import type { PartName } from './solid/register';
 import { share } from './surface';
 import { Under } from './under';
 import { readWays } from './under/data';
 import { buildWater } from './water';
 
-export type { Files };
-export type Stats = { calls: number; triangles: number; geometries: number; textures: number };
+export type { Files, Stats };
 type Tell = (part: string) => void;
 
 /** Lets the browser draw once, so that a line saying what is being built can be read. */
 const breath = () => new Promise<void>((done) => setTimeout(done));
 
 export class City {
-	readonly scene = new Scene();
-	readonly camera = new PerspectiveCamera(42, 16 / 9, 0.3, 9000);
+	readonly scene: Scene;
+	readonly camera: PerspectiveCamera;
 	readonly renderer: WebGLRenderer;
 	readonly light: Light;
 	readonly pipeline: Pipeline;
@@ -80,50 +74,44 @@ export class City {
 	/** The ground, or the floor of an open room for whoever is no higher than `over` its vault. */
 	height: (x: number, z: number, over?: number) => number = () => 0;
 	walls?: Walls;
-	quality: Quality = 'high';
+	quality: Quality;
 	/** What the parts were built from: whoever moves through the city finds its map here. */
 	kit?: Kit;
 	/** The place the page opens at, said by whoever looks on; a small city is built around it. */
 	begins?: { x: number; z: number };
-	air: Air = airFor('summer', 'clear', 12, sunAt(DAY.summer, 12));
+	air: Air;
 	/** Who stands in it; whoever moves hears of all that comes and goes (move/comings.ts). */
 	readonly standing: Standing;
 	/** What comes and goes with the eye in a small city, and none of it in any other. */
 	stream?: Stream;
+	private streamed?: Houses;
 	private readonly parts: readonly Part[];
 	private mixer?: Mixer;
 	private rooms?: Rooms;
 	private under?: Under;
-	private own: Object3D[] = [];
+	private readonly own: Object3D[];
 	private lamp: Lamp;
 	private picture: Picture;
-	private shape: [number, number, number, number] = [4, 4, 1, 0];
-	private look = new Vector3();
+	private shape: Shape;
+	private readonly look: Vector3;
+	/** The picture somebody moves in already: all of this takes its place piece by piece. */
+	private readonly first?: First;
 	private crowns: Shade[] = [];
 	meadow?: Meadow;
 	/** Kept when the whole city stands, and parts that are built but not to be seen yet. */
 	private whole?: Promise<void>;
 	private coming: Promise<void>[] = [];
 
-	constructor(canvas: HTMLCanvasElement, gathers = false) {
-		this.renderer = new WebGLRenderer({
-			...{ canvas, antialias: false, depth: !gathers },
-			powerPreference: 'high-performance'
-		});
-		this.renderer.shadowMap.enabled = true;
-		this.renderer.shadowMap.type = PCFShadowMap;
-		this.renderer.toneMapping = ACESFilmicToneMapping;
-		this.renderer.outputColorSpace = SRGBColorSpace;
-		this.scene.background = new Color(0x9fb4c8);
-		this.light = new Light(this.scene);
-		this.own = [...this.scene.children];
-		new Still(this.scene);
-		this.pipeline = new Pipeline(this.renderer, this.scene, this.camera, gathers);
-		this.arrival = new Arrival(this.pipeline.ahead);
-		this.standing = new Standing(this.scene, this.arrival);
-		this.parts = this.standing.parts;
-		this.lamp = this.light;
-		this.picture = this.pipeline;
+	/** On a canvas of its own (see Stage), or on the stage where somebody looks at the first picture. */
+	constructor(on: HTMLCanvasElement | Stage, gathers = false) {
+		const stage = on instanceof Stage ? on : new Stage(on, gathers);
+		if (stage instanceof First) this.first = stage;
+		const { scene, camera, renderer, light, own, pipeline, arrival, standing, stream } = stage;
+		[this.scene, this.camera, this.renderer, this.light] = [scene, camera, renderer, light];
+		[this.own, this.arrival, this.stream, this.lamp] = [own, arrival, stream, light];
+		[this.pipeline, this.picture, this.standing] = [pipeline, pipeline, standing];
+		[this.air, this.look, this.shape] = [stage.air, stage.look, stage.shape];
+		[this.height, this.quality, this.parts] = [stage.height, stage.quality, standing.parts];
 	}
 
 	/**
@@ -138,14 +126,12 @@ export class City {
 	}
 
 	private async build(files: Files, progress: Tell, seen?: () => void): Promise<void> {
-		const { scene, camera, renderer, arrival } = this;
-		const asked = readMap(files, files.rung);
-		// Whoever waits for the map below hears of a failure; until then nobody has to.
-		asked.catch(() => {});
+		const { scene, camera, renderer, arrival, first } = this;
+		const asked = readMap(files, files.rung, first && inLine());
+		asked.catch(() => {}); // Whoever waits for the map below hears of a failure soon enough.
 		progress('terrain');
-		const terrain = await load<HeightMeta>(files.terrain);
-		const plain = heightField(terrain.meta, terrain.arrays.cm as Int16Array);
-		const height = landOf(plain, !!files.lake || coming(files).has('lake and Seehaus'));
+		const { meta, cm } = first?.terrain ?? (await readHeights(files.terrain));
+		const height = landOf(heightField(meta, cm), !!files.lake || coming(files).has(LAKE.name));
 		await openLand(height, files);
 		this.height = hackerLand(height);
 		const stage = { scene, camera, renderer, height: () => this.height };
@@ -156,7 +142,7 @@ export class City {
 		const parts = PARTS.filter(({ layer }) => !files.unseen?.includes(layer));
 		const skies: Part[] = [];
 		for (const it of parts)
-			if (it.layer === 'weather') skies.push(await this.make(it, kit, progress));
+			if (it.layer === 'weather' && !first) skies.push(await this.make(it, kit, progress));
 		if (seen) {
 			arrival.begin();
 			seen();
@@ -177,21 +163,26 @@ export class City {
 		const whole = { ...baked, props: { ...baked.props } };
 		await arrival.turn(() => openNorth(kit, outlines, this.crowns));
 		const shades = this.crowns;
-		const stream = await openStream({ ...kit, baked: whole }, files, parts, this, { shades });
+		const stream = await openStream({ ...kit, baked: whole }, files, parts, this, {
+			shades,
+			first
+		});
 		const laid = stream?.ground;
 		const own = laid ?? (await arrival.turn(() => layGround(baked, height, shades, small)));
 		this.meadow = own.meadow;
 		const ground = [this.add('map', own.map), this.join(own.meadow)];
-		if (laid) ground.push(this.join(laid));
 		progress('houses');
 		const houses = stream?.houses ?? (await housesFor(kit, outlines, !!files.lake, turn));
-		const grown = stream?.grown.parts ?? [];
-		await arrival.show([...ground, ...[houses, ...grown].map((it) => this.join(it))]);
-		this.stream = stream?.stream;
+		// Somebody who sees the houses with their faces already waits for those of the whole city.
+		const plains = first && !stream ? [this.join(houses)] : [];
+		const more = [laid, !first && houses, ...(stream?.grown.parts ?? [])].filter((it) => !!it);
+		await arrival.show([...ground, ...more.map((it) => this.join(it))]);
+		first?.lies(this.height, stream?.risen);
+		if (stream) [this.stream, this.streamed] = [stream.stream, stream.houses];
 		const next = here.filter((it) => it.layer !== 'weather');
 		// On a phone the rivers come first: nothing of the map is heavier, and then it can go.
 		if (files.rung) await this.flood(files, kit, progress, stream?.rivers);
-		await this.raise(seen ? inTurn(next, camera.position) : next, kit, progress);
+		await this.raise((seen ?? first) ? inTurn(next, camera.position) : next, kit, progress, plains);
 		if (!files.rung) await this.flood(files, kit, progress);
 		if (!files.rung) await this.furnish(files, outlines); // A small one has nothing behind doors.
 		await Promise.all([steps, ...this.coming]);
@@ -200,14 +191,23 @@ export class City {
 
 	/** Everything on the list. Faces, landmarks and bridges show together, or a tower whose plain
 	 * body rests already would be missing until its model comes. */
-	private async raise(list: readonly Listed[], kit: Kit, progress: Tell): Promise<void> {
+	private async raise(list: readonly Listed[], kit: Kit, progress: Tell, plains: Part[]) {
 		const { arrival, coming } = this;
-		const stone: Part[] = [];
+		const stone: Part[] = [...plains];
+		const names: PartName[] = [];
+		const stands = (some: readonly PartName[]) => {
+			// What has a shape of its own takes the place of its plain houses in the frame that shows it.
+			if (this.first) for (const name of some) this.streamed?.replace(name, true);
+			if (!plains.length || some !== names) return;
+			this.first!.stands();
+			this.stream = undefined;
+		};
 		let left = list.filter(({ layer }) => layer === 'facades').length;
 		for (const it of list) {
 			const part = await this.make(it, kit, progress);
-			if (it.layer !== 'facades') coming.push(arrival.show([part]));
-			else if (stone.push(part) && !--left) coming.push(arrival.show(stone));
+			if (it.layer !== 'facades') coming.push(arrival.show([part]).then(() => stands([it.name])));
+			else if (names.push(it.name) && stone.push(part) && !--left)
+				coming.push(arrival.show(stone).then(() => stands(names)));
 		}
 	}
 

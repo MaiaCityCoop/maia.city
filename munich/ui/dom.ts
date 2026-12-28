@@ -40,6 +40,12 @@ export function onPress(b: HTMLButtonElement, done: () => void): void {
 
 export type Choice<T extends string> = { value: T; label: string };
 
+/** Presses the button of a row that stands for this value, unless it is pressed already. */
+export function press(row: HTMLElement, value: string): void {
+	for (const b of row.querySelectorAll('button'))
+		if (b.value === value && b.getAttribute('aria-pressed') !== 'true') b.click();
+}
+
 /** A row of exclusive buttons, marked with aria-pressed. */
 export function choices<T extends string>(
 	name: string,
@@ -51,7 +57,7 @@ export function choices<T extends string>(
 	row.setAttribute('role', 'group');
 	row.setAttribute('aria-label', name);
 	const buttons = options.map(({ value, label }) => {
-		const b = el('button', { type: 'button', textContent: label });
+		const b = el('button', { type: 'button', textContent: label, value });
 		b.setAttribute('aria-pressed', String(value === first));
 		b.onclick = () => {
 			for (const other of buttons) other.setAttribute('aria-pressed', String(other === b));

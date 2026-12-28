@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { heightField, type HeightAt, type HeightMeta } from '../../city/height';
-import { type Arrays, pack, unpack } from '../../city/pack';
+import { type Arrays, unpack } from '../../city/pack';
 import {
 	CELLS,
 	type LayerName,
@@ -17,6 +17,7 @@ import {
 	type WaterMeta
 } from '../../engine/water/file';
 import { bedOf, type Places, placesOf, propsOf } from './bed';
+import { tight } from '../tight';
 import { type Cells, cellsOf, distance } from './cells';
 import { type Run, runsOf } from './courses';
 import { flowOf, roughOf } from './flow';
@@ -130,7 +131,7 @@ function tiled(cells: Cells, values: Record<LayerName, Float32Array>, edge: Floa
 if (import.meta.main) {
 	const { arrays, meta } = bakeWater(terrain());
 	meta.tiles = arrays.tiles!.length;
-	const file = gzipSync(pack(arrays, meta), { level: 9 });
+	const file = tight(arrays, meta);
 	writeFileSync(`${ASSETS}water.bin`, file);
 	console.log(`water: ${(file.length / 1024).toFixed(0)} KB ${JSON.stringify(meta)}`);
 	for (const [name, a] of Object.entries(arrays))

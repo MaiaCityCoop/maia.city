@@ -4,6 +4,8 @@
 import type { Soup } from '../../facades/soup';
 import type { Sheet } from '../contract';
 
+/** Rows of the skins' picture. */
+export const ROOM = 384;
 /** Words of four bytes per skin, skins in one row of the picture, and dots of 16 bytes per skin. */
 export const WORDS = 8;
 export const WIDE = 512;

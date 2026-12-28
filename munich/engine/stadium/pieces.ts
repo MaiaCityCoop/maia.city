@@ -1,5 +1,5 @@
 // The stadium in a city that streams: the building is the place, and these come after it.
-import type { Piece } from '../stream/pieces';
+import type { Piece } from '../parts';
 import { asPart } from './came';
 import { buildCrowd } from './crowd';
 import { buildMatch } from './match';

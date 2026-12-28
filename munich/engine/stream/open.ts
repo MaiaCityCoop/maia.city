@@ -14,10 +14,12 @@ import type { Pipeline } from '../render/pipeline';
 import { bodiesOfPart, type PartName } from '../solid/register';
 import type { Standing } from '../standing';
 import { PIECED, rising, SITES, streams } from './budget';
+import type { First } from './early';
 import { type Ground, openGround } from './ground';
 import { type Growing, openGrowing } from './growing';
 import { type Houses, openHouses } from './houses';
 import { Stream } from './index';
+import { limitsOf } from './keeper';
 import { Owned } from './owned';
 import { type Around, ParcelSite } from './parcel';
 import { parcelsOf } from './parcels';
@@ -34,14 +36,17 @@ type Into = {
 	kit?: Kit;
 	air: Air;
 };
-/** Every tree of the map, for the grass under it. */
-type Trees = { shades: Shade[] };
+/** Every tree of the map, for the grass under it; and what streams already, for whoever looks at the
+ * first picture (early/index.ts). */
+type Given = { shades: Shade[]; first?: Pick<First, 'stream' | 'houses' | 'aside'> };
 export type Opened = {
 	stream: Stream;
 	houses: Houses;
 	grown: Growing;
 	ground?: Ground;
 	rivers?: Rivers;
+	/** Parts whose buildings are there from now on: their plain houses give way with that picture. */
+	risen: ReadonlySet<PartName>;
 };
 
 /** `kit` is what the parts of the city are built from, but with the whole map, uncut: whatever comes
@@ -51,12 +56,15 @@ export async function openStream(
 	files: Files,
 	parts: readonly Listed[],
 	city: Into,
-	{ shades }: Trees
+	{ shades, first }: Given
 ): Promise<Opened | undefined> {
 	const { renderer, comes } = kit;
-	if (!streams(files)) return undefined;
+	if (!streams(files)) {
+		first?.aside();
+		return undefined;
+	}
 	const { arrival, standing, pipeline, kit: own, air } = city;
-	const stream = new Stream(renderer, files.tiles!.worker);
+	const stream = first?.stream ?? new Stream(renderer, files.tiles!.worker, limitsOf(files.rung));
 	const { ground: paved, water } = files.tiles!;
 	const { baked, height, pass, scene, small } = kit;
 	// Bridges are left out of the list of what is built, and are there all the same.
@@ -76,8 +84,8 @@ export async function openStream(
 	// It is fetched while the houses are laid out, so nobody waits longer for it.
 	const begun = small && rivers?.begin(small);
 	const stays = parts.map(({ name }) => name).filter((name) => !left.has(name));
-	const houses = await openHouses(kit, stream, files.tiles!, stays);
-	await arrival.turn(() => houses.settle());
+	const houses = first?.houses ?? (await openHouses(kit, stream, files.tiles!, stays));
+	if (!first?.houses) await arrival.turn(() => houses.settle());
 	const grown = await openGrowing(kit, stream, files.tiles!, {
 		turn,
 		there: stays,
@@ -124,5 +132,5 @@ export async function openStream(
 	const pieces = comes?.size && ground && rivers ? parcelsOf(files.tiles!, stream.helper) : [];
 	for (const it of pieces) stream.add(new ParcelSite(it, kit, stage));
 	await begun;
-	return { stream, houses, grown, ground, rivers };
+	return { stream, houses, grown, ground, rivers, risen };
 }

@@ -34,6 +34,7 @@ import { bridgeMoulds } from '../riverside/bridges/bodies';
 import { bareOf } from '../riverside/decks';
 import { HOUSES } from '../riverside/houses';
 import { railsOf } from '../riverside/solids';
+import { knows } from './all';
 import { fair } from './fair';
 import { garden, lakeside } from './parks';
 import { modelled, unbuilt } from './plain';
@@ -180,3 +181,5 @@ export function* gathering(
 /** The same in one go. */
 export const bodiesOf = (...asked: Parameters<typeof gathering>): Named[] =>
 	made(gathering(...asked));
+// Whoever builds a Space by itself gets all of it (all.ts).
+knows((ground) => bodiesOf(ground));

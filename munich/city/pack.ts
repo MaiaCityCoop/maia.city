@@ -5,15 +5,34 @@ export type Arrays = Record<string, Arr>;
 
 const KINDS = { Uint8Array, Uint16Array, Int16Array, Uint32Array, Int32Array, Float32Array };
 type Kind = keyof typeof KINDS;
-type Entry = { name: string; kind: Kind; at: number; length: number };
+/** With `back` its bytes lie sorted: the lowest of every number first, then the next ones. And unless
+ * it is 0, each number is what it is more than the one so many places before it (bake/tight.ts). */
+type Entry = { name: string; kind: Kind; at: number; length: number; back?: number };
 type Head = { meta: unknown; arrays: Entry[] };
 
 const align = (n: number) => (n + 3) & ~3;
 
-export function pack(arrays: Arrays, meta: unknown): Uint8Array {
+function sorted(a: Arr, back: number): Uint8Array {
+	const steps = a.slice();
+	if (back) for (let i = back; i < a.length; i++) steps[i] = a[i]! - a[i - back]!;
+	const from = new Uint8Array(steps.buffer);
+	const [out, wide] = [new Uint8Array(from.length), a.BYTES_PER_ELEMENT];
+	for (let i = 0; i < from.length; i++)
+		out[(i % wide) * a.length + Math.floor(i / wide)] = from[i]!;
+	return out;
+}
+
+/** Adds up again what was packed as steps, in the list itself. */
+function summed(a: Arr, back: number): void {
+	if (back) for (let i = back; i < a.length; i++) a[i] = a[i]! + a[i - back]!;
+}
+
+/** `back` names the lists that are packed by their neighbours. */
+export function pack(arrays: Arrays, meta: unknown, back: Record<string, number> = {}): Uint8Array {
 	let at = 0;
 	const entries = Object.entries(arrays).map(([name, a]): Entry => {
-		const e = { name, kind: a.constructor.name as Kind, at, length: a.length };
+		const e: Entry = { name, kind: a.constructor.name as Kind, at, length: a.length };
+		if (name in back) e.back = back[name]!;
 		at = align(at + a.byteLength);
 		return e;
 	});
@@ -24,7 +43,8 @@ export function pack(arrays: Arrays, meta: unknown): Uint8Array {
 	out.set(head, 4);
 	entries.forEach((e) => {
 		const a = arrays[e.name]!;
-		out.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), start + e.at);
+		const plain = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+		out.set(e.back === undefined ? plain : sorted(a, e.back), start + e.at);
 	});
 	return out;
 }
@@ -34,11 +54,18 @@ export function unpack<M>(bytes: ArrayBuffer): { meta: M; arrays: Arrays } {
 	const head = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, size))) as Head;
 	const start = align(4 + size);
 	const arrays: Arrays = {};
-	for (const { name, kind, at, length } of head.arrays) {
-		const Kind = KINDS[kind];
-		const from = start + at;
+	for (const { name, kind, at, length, back } of head.arrays) {
 		// Each its own memory: one small list that is kept would else keep the whole file.
-		arrays[name] = new Kind(bytes.slice(from, from + length * Kind.BYTES_PER_ELEMENT));
+		const made = new KINDS[kind](length);
+		const [into, wide] = [new Uint8Array(made.buffer), made.BYTES_PER_ELEMENT];
+		const from = new Uint8Array(bytes, start + at, made.byteLength);
+		if (back === undefined) into.set(from);
+		else {
+			for (let j = 0; j < wide; j++)
+				for (let i = 0, k = j * length; i < length; i++) into[i * wide + j] = from[k + i]!;
+			summed(made, back);
+		}
+		arrays[name] = made;
 	}
 	return { meta: head.meta as M, arrays };
 }
@@ -57,13 +84,14 @@ function reading(from: ReadableStream<Chunk> | null): Next {
 async function pour<M>(next: Next): Promise<{ meta: M; arrays: Arrays }> {
 	let chunk: Chunk | undefined = new Uint8Array(0);
 	let at = 0;
-	/** Passes over so many bytes, or writes them down. */
-	const take = async (many: number, into?: Uint8Array): Promise<void> => {
+	/** Passes over so many bytes, or writes them down: side by side, or each so many further. */
+	const take = async (many: number, into?: Uint8Array, wide = 1): Promise<void> => {
 		for (let done = 0; done < many; ) {
 			while (chunk && !chunk.length) chunk = await next();
 			if (!chunk) throw new Error('the file ends too early');
 			const part = chunk.subarray(0, many - done);
-			into?.set(part, done);
+			if (wide === 1) into?.set(part, done);
+			else for (let i = 0; i < part.length; i++) into![(done + i) * wide] = part[i]!;
 			chunk = chunk.subarray(part.length);
 			done += part.length;
 			at += part.length;
@@ -79,10 +107,16 @@ async function pour<M>(next: Next): Promise<{ meta: M; arrays: Arrays }> {
 	const head = JSON.parse(new TextDecoder().decode(text)) as Head;
 	const start = align(4 + size);
 	const arrays: Arrays = {};
-	for (const { name, kind, at: from, length } of head.arrays) {
+	for (const { name, kind, at: from, length, back } of head.arrays) {
 		const made = new KINDS[kind](length);
 		await take(start + from - at);
-		await take(made.byteLength, new Uint8Array(made.buffer));
+		const into = new Uint8Array(made.buffer);
+		if (back === undefined) await take(into.length, into);
+		else {
+			const wide = made.BYTES_PER_ELEMENT;
+			for (let j = 0; j < wide; j++) await take(length, into.subarray(j), wide);
+			summed(made, back);
+		}
 		arrays[name] = made;
 	}
 	while (chunk) chunk = await next();

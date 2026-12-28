@@ -4,8 +4,9 @@
 // coarse thing that stood there, in the same frame. No three.js in here, so that a gate can walk
 // through the city by itself.
 import type { Object3D } from 'three';
-import { AGAIN, Follower } from './around';
-import { POT } from './budget';
+import { Follower } from './around';
+import type { Rung } from '../small';
+import { lidOf, POT, STEPS } from './budget';
 import {
 	type Eye,
 	keyOf,
@@ -17,6 +18,7 @@ import {
 	type Weight,
 	weightOf
 } from './contract';
+import { Tries } from './lost';
 import { fitting, type Wish, wishesOf } from './wishes';
 
 /** Puts an object's lists on the card, unseen; each step says how many bytes went. */
@@ -27,8 +29,15 @@ export type Limits = Weight & {
 	/** Bytes and milliseconds one frame spends on what has come. */
 	bytes: number;
 	spare: number;
+	/** Share of the metres from which on something is worth having. */
+	reach?: number;
 };
 export const LIMITS: Limits = { ...POT, asked: 2, bytes: 1e6, spare: 4 };
+/** What a small city may spend (budget.ts, STEPS). */
+export const limitsOf = (rung: Rung = 'pocket'): Limits => ({
+	...{ ...LIMITS, ...lidOf(rung) },
+	reach: STEPS[rung].reach
+});
 
 /** Metres one may move, and milliseconds that may pass, before the list is made anew. */
 const MOVED = 8;
@@ -48,7 +57,8 @@ export class Keeper {
 	private readonly parts: Part[] = [];
 	private readonly units = new Map<string, Unit>();
 	private readonly followers = new Map<Part, Follower>();
-	private readonly failed = new Map<string, number>();
+	/** What did not come: some of it is asked for again, some is gone for good (lost.ts). */
+	readonly tries = new Tries();
 	private wishes: Wish[] = [];
 	private at?: { x: number; z: number; above: number; time: number };
 	/** What the followers hold or may ask for next, and all of it together. */
@@ -79,6 +89,11 @@ export class Keeper {
 	again(): void {
 		this.at = undefined;
 		for (const it of this.followers.values()) it.again();
+	}
+
+	/** Things of this release that no host has any more: the coarse city stays in their place. */
+	get lost(): number {
+		return this.tries.many;
 	}
 
 	/** Bytes that wait on the page for their turn. */
@@ -143,7 +158,9 @@ export class Keeper {
 		}
 		this.at = { x: eye.x, z: eye.z, above: eye.above, time };
 		const held = (key: string) => this.units.has(key) && !this.units.get(key)!.late;
-		this.wishes = fitting(wishesOf(this.parts, eye, held), limits, this.asides);
+		const all = wishesOf(this.parts, eye, held, limits.reach);
+		const worth = all.filter(({ key }) => !this.tries.lost(key));
+		this.wishes = fitting(worth, limits, this.asides);
 		for (const { key, rank } of this.wishes) {
 			const unit = this.units.get(key);
 			if (unit) unit.rank = rank;
@@ -184,7 +201,7 @@ export class Keeper {
 		const whose = ({ part }: Wish) => (part.here ? 'page' : 'worker');
 		for (const unit of this.units.values()) if (unit.state !== 'shown') coming[whose(unit)]++;
 		for (const wish of this.wishes) {
-			if (this.units.has(wish.key) || now < (this.failed.get(wish.key) ?? 0)) continue;
+			if (this.units.has(wish.key) || !this.tries.may(wish.key, now)) continue;
 			if (coming[whose(wish)] >= (wish.part.here ? 1 : this.limits.asked)) continue;
 			const on = this.under(wish);
 			if (on && !this.units.has(on)) continue;
@@ -205,12 +222,14 @@ export class Keeper {
 			// Whoever builds here and was told to stop has cleared up already.
 			else if (!unit.late) unit.object = made;
 			unit.state = 'waits';
-			this.failed.delete(unit.key);
+			this.tries.came(unit.key);
 			if (unit.late) this.letGo(unit);
 		} catch (why) {
 			this.units.delete(unit.key);
 			this.taken = plus(this.taken, unit.weight, -1);
-			this.failed.set(unit.key, now + AGAIN);
+			this.tries.missed(unit.key, why, now);
+			// Whatever cannot come leaves its room to the rest at once.
+			if (this.tries.lost(unit.key)) this.at = undefined;
 			// A net that is gone comes back; a thing that cannot be built somebody has to hear of.
 			if (unit.part.here && !unit.late) console.error(`no ${unit.key}`, why);
 		}

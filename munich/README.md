@@ -31,6 +31,8 @@ what is near comes while what is behind goes.
 bun run munich:map                                 # download the map and bake it
 bun munich/bake/people/index.ts                    # bake the measured body of the people
 bun munich/bake/lines/index.ts                     # bake the timetables in .cache/lines
+bun munich/bake/tiles/index.ts                     # the houses in tiles, after the map changed
+bun munich/bake/sketch.ts                          # the ground of the first picture, after them
 bun run munich:types && bun run munich:gates       # types and gates
 bun run munich:shots shots 1280 marienplatz-low@8  # a still at a second of a shot
 bun run munich:page out                            # the stand-alone page

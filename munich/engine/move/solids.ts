@@ -201,7 +201,7 @@ export class Solids {
 		const n = this.grid.near(x, z, 0);
 		for (let k = 0; k < n; k++) {
 			const i = this.grid.found[k]!;
-			if (i >= this.blocks || this.high[i]! > most) continue;
+			if (i >= this.blocks || this.gone[i] || this.high[i]! > most) continue;
 			if (top !== null && this.high[i]! <= top) continue;
 			if (this.wallOf(i, x, z, 0)) top = this.high[i]!;
 		}

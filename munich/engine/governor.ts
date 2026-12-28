@@ -129,20 +129,24 @@ export class Governor {
 	}
 
 	/** For what a visitor asked for, on a screen with so many pixels to one of the page; `points` is
-	 * how many of the page's there are. */
-	static as(asked: Asked, pixels: number, phone: boolean, points = 0): Governor {
+	 * how many of the page's there are. `sharp` is the most a weak phone may have, whatever suits its
+	 * screen (engine/stream/budget.ts, STEPS). */
+	static as(asked: Asked, pixels: number, phone: boolean, points = 0, sharp?: number): Governor {
 		const way = wayOf(asked, phone);
+		const finest = Math.min(pixels, sharp ?? way.sharp, way.sharp);
 		const room = (most: number) =>
 			phone && points ? Math.sqrt(most / points) : Number.POSITIVE_INFINITY;
-		if (!way.shown) return new Governor(Math.min(pixels, way.sharp, room(1.3e6)), way);
-		const governor = new Governor(Math.min(pixels, way.sharp, room(PIXELS)), way);
-		governor.screen = Math.min(pixels, way.shown, room(SHOWN));
+		if (!way.shown) return new Governor(Math.min(finest, room(1.3e6)), way);
+		const governor = new Governor(Math.min(finest, room(PIXELS)), way);
+		// Whoever may only draw less for want of room shows less as well.
+		const share = Math.min((sharp ?? way.sharp) / way.sharp, 1);
+		governor.screen = Math.min(pixels, way.shown * share, room(SHOWN));
 		return governor;
 	}
 
 	/** For the screen it runs on. */
-	static here(asked: Asked = 'auto'): Governor {
-		return Governor.as(asked, devicePixelRatio, inHand(), innerWidth * innerHeight);
+	static here(asked: Asked = 'auto', sharp?: number): Governor {
+		return Governor.as(asked, devicePixelRatio, inHand(), innerWidth * innerHeight, sharp);
 	}
 
 	/** Begins anew with another of them: the visitor chose while looking. */

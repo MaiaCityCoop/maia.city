@@ -34,6 +34,7 @@ import { material } from '../engine/materials';
 import type { Manifest } from '../modules/door/contract';
 import { type Addresses, Playing } from '../modules/play';
 import { bodiesOf, floorOf, toCity } from '../modules/play/place';
+import '../engine/solid/register';
 
 type V3 = readonly [number, number, number];
 /** What hands do in a script: from `at` on, for `long` seconds, or one press of the key. */

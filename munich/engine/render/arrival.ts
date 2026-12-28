@@ -69,6 +69,8 @@ export class Arrival {
 	private before = 0;
 	/** Whatever the machine: no more than this in one frame. */
 	private most = Infinity;
+	/** Whether somebody is on the move in a city that is still coming; undefined while nobody can. */
+	stirs?: boolean;
 
 	constructor(
 		private readonly ahead: Pick<Ahead, 'compile' | 'send'>,
@@ -215,6 +217,11 @@ export class Arrival {
 	 * `gap` after the last work. */
 	private share(gap: number, own: number): number {
 		if (!this.watched) return gap > SLOW ? Math.min(gap / 2, LONGEST) : SPARE;
+		// Whoever walks has the picture first, and the city what is left; whoever rests gives it more.
+		if (this.stirs !== undefined) {
+			if (gap > SLOW) return Math.min(gap / 2, LONGEST);
+			return this.stirs ? SPARE : Math.max(GROWING - own, SPARE);
+		}
 		// One late frame alone, for a shader or a large picture, is no slow machine.
 		const slow = Math.min(gap, this.before);
 		if (slow > SLOW) return Math.min(slow > STILL ? slow * 3 : slow, SILENT);

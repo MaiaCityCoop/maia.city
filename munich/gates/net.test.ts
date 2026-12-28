@@ -67,7 +67,7 @@ test('every fall opens a lighter city, and the last one nothing', () => {
 		seen.push(now.rung);
 		last = now.rung === 'none' ? null : mark(now.rung);
 	}
-	expect(seen).toEqual(['full', 'pocket', 'bare', 'none', 'none', 'none']);
+	expect(seen).toEqual(['full', 'pocket', 'bare', 'plain', 'none', 'none']);
 	expect(opens('pocket', kept, null).closed?.when).toBe('while building trees');
 });
 
@@ -81,7 +81,7 @@ test('no word in the address and no choice of old lifts a page that fell', () =>
 });
 
 test('a hand may try once more, and that counts for one opening only', () => {
-	const none: Kept = { most: 'none', last: mark('bare') };
+	const none: Kept = { most: 'none', last: mark('plain') };
 	const again = opens('pocket', { ...none, once: 'pocket' }, null);
 	expect(again.rung).toBe('pocket');
 	expect(again.kept.once).toBeUndefined();
@@ -96,7 +96,8 @@ test('closed once after it stood is no fall, closed twice in a row is one', () =
 	const stood = mark('pocket', { stood: true });
 	const first = opens('pocket', {}, stood);
 	expect([first.rung, first.late, first.closed?.rung]).toEqual(['pocket', 1, 'pocket']);
-	expect(opens('pocket', first.kept, { ...stood, late: first.late }).rung).toBe('bare');
+	// It may have been a street with more in it than others: fewer pixels first.
+	expect(opens('pocket', first.kept, { ...stood, late: first.late }).rung).toBe('soft');
 	expect(opens('pocket', first.kept, null).late).toBe(0);
 });
 
@@ -175,7 +176,7 @@ test('a store that is full hands the mark to the next one, and an old mark is st
 	// The version before this one wrote down only the name of the finer picture.
 	tab.store.setItem('munich.trial', 'high');
 	expect(readMark(both)?.rung).toBe('full');
-	tab.store.setItem('munich.ladder', '{"most":"sky-high"}');
+	tab.store.setItem('munich.ladder.2', '{"most":"sky-high"}');
 	expect(readKept(both)).toEqual({});
 });
 
@@ -245,7 +246,7 @@ function phone(local = shelf().store, tab = shelf().store) {
 const FILES = { terrain: 'a', lake: 'b' } as never as Parameters<Stay['files']>[0];
 const HERE = 'https://maia.city/munich/#at=48.13722,11.57545&zoom=0.3';
 
-test('an iPhone that closes the page twice ends at a card and not in a circle', () => {
+test('an iPhone that closes the page thrice ends at a card and not in a circle', () => {
 	const { load, loads, back } = phone();
 	try {
 		let { stay, card, press } = load(HERE);
@@ -260,12 +261,21 @@ test('an iPhone that closes the page twice ends at a card and not in a circle', 
 			'while building streets and squares (pocket city, 440 × 780 at 3x'
 		);
 		stay.builds('houses');
+		// The least of all is the first picture, and it opens without a question or a card.
+		({ stay, card, press } = load(HERE));
+		expect([stay.weight, stay.rung, stay.whole, card.hidden]).toEqual([
+			'plain',
+			'bare',
+			false,
+			true
+		]);
+		stay.builds('houses');
 		// However often Safari opens it again: nothing is loaded, and the card says why.
 		for (let i = 0; i < 3; i++) {
 			({ stay, card, press } = load(HERE));
 			expect([stay.weight, card.hidden]).toEqual(['none', false]);
 			expect(card.kids[0]!.textContent).toBe(said.closed.line);
-			expect(card.kids[2]!.textContent).toContain('while building houses (smallest city');
+			expect(card.kids[2]!.textContent).toContain('while building houses (first picture');
 			expect(card.kids[1]!.kids.map((b) => b.textContent)).toEqual([
 				'Open the smallest city',
 				'Try again'

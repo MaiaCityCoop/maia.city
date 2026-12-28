@@ -1,8 +1,6 @@
 // What beer does to the picture, as far as the screen has a say in it: a softer canvas, the one
 // setting that turns swaying off, and the fair that has to stand when somebody asks to be taken to it.
-import { isOpen, runsAt } from '../../engine/wiesn/fest';
 import { tab } from '../../engine/wiesn/visit/tab';
-import type { World } from '../../film/types';
 import { choices } from '../dom';
 
 const KEY = 'munich.sway';
@@ -39,13 +37,4 @@ export function softener(canvas: HTMLElement): (time: number) => void {
 		was = now;
 		canvas.style.filter = now ? `blur(${now}px)` : '';
 	};
-}
-
-/** The fair stands in autumn and is open from ten: whoever wants to go there gets both. */
-export function opensFair(world: World, season: HTMLElement, hour: (v: number) => void): void {
-	if (!isOpen(world.season))
-		for (const b of season.querySelectorAll('button')) if (b.textContent === 'Autumn') b.click();
-	if (runsAt(world.hour) && world.hour < 22.5) return;
-	world.hour = 18.5;
-	hour(world.hour);
 }

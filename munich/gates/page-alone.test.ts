@@ -34,7 +34,8 @@ test('the page brings river, lake and grown surfaces along, and names them besid
 	expect(existsSync(join(out, 'assets/people-maker.js'))).toBe(true);
 	// The photographs the surfaces were measured against stay at home.
 	expect(existsSync(join(out, 'assets/materials/photos.bin'))).toBe(false);
-	const script = readFileSync(join(out, 'munich.js'), 'utf8');
+	const scripts = [...new Glob('munich*.js').scanSync(out)];
+	const script = scripts.map((file) => readFileSync(join(out, file), 'utf8')).join('');
 	expect(script).not.toContain('../../assets/');
 	expect(script).toContain('"assets/materials/grown.bin"');
 	expect(script).toContain('"assets/materials/grown-small.bin"');

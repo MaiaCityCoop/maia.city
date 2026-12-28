@@ -3,9 +3,10 @@
 //   bun munich/bake/ways/run.ts          writes munich/assets/buildings.bin
 //   bun munich/bake/ways/run.ts look     only says what it would find
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gunzipSync } from 'node:zlib';
 import { heightField, type HeightMeta } from '../../city/height';
-import { pack, unpack } from '../../city/pack';
+import { unpack } from '../../city/pack';
+import { tight } from '../tight';
 import { withWays } from './index';
 import { WORDS } from './sheds';
 import { wellsOf } from './town';
@@ -40,7 +41,7 @@ if (process.argv[2] !== 'look') {
 	// Whoever has baked the houses meanwhile must not lose them.
 	if (statSync(HOUSES).mtimeMs !== seen) throw new Error('The houses are new: run this again.');
 	// Written beside it and moved, so that nobody ever reads half a file.
-	writeFileSync(`${HOUSES}.new`, gzipSync(pack(all, meta), { level: 9 }));
+	writeFileSync(`${HOUSES}.new`, tight(all, meta));
 	renameSync(`${HOUSES}.new`, HOUSES);
 	console.log('written');
 }

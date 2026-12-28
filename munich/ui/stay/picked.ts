@@ -3,7 +3,8 @@
 import type { Files } from '../../engine/city';
 import type { Asked } from '../../engine/governor';
 import type { Choice } from '../dom';
-import type { Machine, Weight } from './ladder';
+import { STEPS } from '../../engine/stream/budget';
+import { isStep, type Machine, type Weight } from './ladder';
 
 export const PICTURES: Choice<Asked>[] = [
 	{ value: 'auto', label: 'Auto' },
@@ -49,7 +50,7 @@ export function plainLink(address: string): string {
 /** The same address with the word that chooses a small city, or without for the whole one. */
 export function rungLink(address: string, weight: Weight): string {
 	const url = new URL(address);
-	if (weight === 'pocket' || weight === 'bare') url.searchParams.set('rung', weight);
+	if (isStep(weight)) url.searchParams.set('rung', weight);
 	else url.searchParams.delete('rung');
 	return url.href;
 }
@@ -80,9 +81,9 @@ export function lighter(files: Files, picked: Asked, phone: boolean): Files {
 	return isSmall(picked, phone) ? { ...files, lake: undefined, light: true } : files;
 }
 
-/** What a city of this weight is built from. The two small ones are light on every machine; whether
+/** What a city of this weight is built from. The small ones are light on every machine; whether
  * they bring the lake depends on where they open (engine/pocket.ts). */
 export function carried(files: Files, weight: Weight, picked: Asked, phone: boolean): Files {
-	if (weight !== 'pocket' && weight !== 'bare') return lighter(files, picked, phone);
-	return { ...files, light: true, rung: weight };
+	if (!isStep(weight)) return lighter(files, picked, phone);
+	return { ...files, light: true, rung: STEPS[weight].rung };
 }

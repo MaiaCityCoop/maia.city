@@ -4,7 +4,9 @@
 import { isWeight, type Kept, type Mark } from './ladder';
 
 const MARK = 'munich.trial';
-const KEPT = 'munich.ladder';
+/** The number says which city a phone has learnt this about: one that streams asks for far less, so
+ * whatever fell before may try again. */
+const KEPT = 'munich.ladder.2';
 /** Milliseconds a city has to stand in front of somebody before it is trusted. */
 export const TRUSTED = 20_000;
 

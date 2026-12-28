@@ -1,6 +1,7 @@
 // The baked map as the app's bundler serves it. The stand-alone page names its own copies.
 import { modules } from '../modules/files';
 import buildings from '../assets/buildings.bin?url';
+import early from '../assets/early.bin?url';
 import ground from '../assets/ground.bin?url';
 import lake from '../assets/lake.bin?url';
 import lines from '../assets/lines.bin?url';
@@ -107,7 +108,7 @@ for (const [file, url] of Object.entries(moulded)) {
 }
 
 export const files = {
-	...{ buildings, ground, lake, lines, props, streets, terrain, under, water },
+	...{ buildings, early, ground, lake, lines, props, streets, terrain, under, water },
 	kept,
 	stations,
 	tiles: {

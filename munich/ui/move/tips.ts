@@ -100,6 +100,8 @@ export function modeOf({ m, on }: Traveller, walks: boolean, wave: Phase = 'none
 
 export class Tips {
 	readonly line = el('p', { className: 'munich-tip' });
+	/** Whether anything drives yet: in the first picture nobody is sent to look for a ride. */
+	rides = false;
 	private readonly done = new Map<Mode, number>();
 	private readonly last = { x: 0, z: 0 };
 	private said = '';
@@ -124,7 +126,8 @@ export class Tips {
 		wave?: Phase
 	): void {
 		const { done, last } = this;
-		const mode = water?.on ? 'swim' : modeOf(t, (done.get('walk') ?? 0) >= LEARNT.walk, wave);
+		const walks = this.rides && (done.get('walk') ?? 0) >= LEARNT.walk;
+		const mode = water?.on ? 'swim' : modeOf(t, walks, wave);
 		// The panel folds up for a swimmer: ui/munich.css asks for this.
 		this.line.classList.toggle('swims', !!water?.on);
 		const { x, z } = t.m.cam;

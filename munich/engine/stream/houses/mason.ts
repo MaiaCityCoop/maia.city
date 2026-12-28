@@ -14,17 +14,17 @@ import { Soup } from '../../facades/soup';
 import { trim } from '../../facades/trim';
 import { shell } from '../../yards/gate/shell';
 import type { Sheet, TileNote } from '../contract';
+import { type Coarse, coarseOf, coarseStanding } from '../early/coarse';
+import { isLost, unlessLost } from '../lost';
 import { Rows } from '../rows';
 import { type HouseMeta, type HouseTile, readTile } from './data';
-import { type FarTown, farTown } from './far';
-import { ballOf, bytesOf, type Room, slim } from './slim';
+import { type FarFile, type FarTown, farTown } from './far';
+import { ballOf, bytesOf, ROOM, type Room, slim } from './slim';
 import { type Standing, standingIn } from './solid';
 
 /** Plain bodies; the ways through them; chimneys and sheds; cornices and shops; dormers. */
 export const KINDS = ['body', 'gate', 'things', 'trim', 'crown'] as const;
 export type HouseKind = (typeof KINDS)[number];
-/** Rows of the skins' picture. */
-export const ROOM = 384;
 /** Metres around the eye in which what stands out of a wall by a hand's breadth is modelled. */
 export const AROUND = 74;
 /** Tiles kept read, for the relief around the eye and for what is asked next. */
@@ -115,12 +115,15 @@ export class Mason {
 	private readonly read = new Map<TileId, Promise<HouseTile>>();
 	private files: Addresses = {};
 	private tiles: TileNote[] = [];
+	/** The small file with all houses, for whoever has to do with those while a tile is missing. */
+	private town: FarFile = {};
 
 	/** Opens the city: everything far away at once, the houses too that some part takes the place of. */
 	async open(files: Addresses): Promise<Opened> {
 		this.files = files;
 		const { arrays, meta } = await load<FarMeta>(files.far!);
 		this.tiles = meta.tiles;
+		this.town = arrays;
 		return { ...meta, ...farTown(arrays) };
 	}
 
@@ -146,7 +149,8 @@ export class Mason {
 		const near = this.tiles.filter(
 			({ box, instead }) => awayFrom(box, x, z) < AROUND && !there.includes(instead ?? '')
 		);
-		const tiles = await Promise.all(near.map(({ id }) => this.tile(id)));
+		const some = await Promise.all(near.map(({ id }) => this.tile(id).catch(unlessLost)));
+		const tiles = some.filter((tile) => !!tile);
 		const all = tiles
 			.flatMap(({ houses }) => houses)
 			.filter(({ core }) => core)
@@ -154,21 +158,35 @@ export class Mason {
 			.filter(({ far }) => far < AROUND)
 			.sort((a, b) => a.far - b.far)
 			.map(({ h }) => h);
-		const some: Soup[] = [];
+		const soups: Soup[] = [];
 		let bytes = 0;
 		for (const lot of lots(all, 6)) {
 			const soup = new Soup();
 			for (const h of lot) relief(soup, h, { x, z }, all);
 			bytes += bytesOf(soup);
 			if (bytes > most) break;
-			some.push(soup);
+			soups.push(soup);
 		}
-		return slim(some, this.rows);
+		return slim(soups, this.rows);
 	}
 
-	/** The walls of a tile's houses, for whoever walks into them. */
+	/** The walls of a tile's houses, for whoever walks into them. Where its file is lost for good, those
+	 * of the houses as they look from afar: nobody is locked out, and nobody walks through a house. */
 	async standing(id: TileId): Promise<Standing> {
-		return standingIn(await this.tile(id));
+		try {
+			return standingIn(await this.tile(id));
+		} catch (why) {
+			if (!isLost(why)) throw why;
+			return coarseStanding(
+				this.town,
+				this.tiles.findIndex((it) => it.id === id)
+			);
+		}
+	}
+
+	/** All houses as walls and roofs, until the map is there. */
+	async coarse(): Promise<Coarse> {
+		return coarseOf(this.town);
 	}
 
 	/** Rows of the skins' picture that nothing on the card reads any more. */

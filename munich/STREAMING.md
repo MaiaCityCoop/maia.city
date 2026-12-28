@@ -13,7 +13,9 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
    there is room for it.
 3. The coarse thing stands until all of the fine one is on the card. Both change places in one frame.
 4. What goes, goes entirely: card, arrays, listeners, solid bodies, full-screen steps.
-5. Films, kept versions, tools and computers have none of this. They get the whole city at once, as before.
+5. Films, kept versions and tools have none of this. They get the whole city at once, as before. A computer gets it at
+   once too, but its page begins with the same first picture.
+6. Nobody waits. There is no loading screen, no button for loading and no card that asks for patience.
 
 ## Who does what
 
@@ -37,6 +39,8 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 | `stone/`                     | Moulded buildings of any set: all of them from afar for good, the small parts near  |
 | `riverside/`                 | The first such set: bridges and buildings by the water, and the streets upon them   |
 | `landmarks/`                 | The second set: 43 famous buildings, and the ways through their arches              |
+| `early/`                     | The first picture, in which one can move                                            |
+| `lost.ts`                    | What did not come: later again, or gone for good                                    |
 | `../standing.ts`             | Lets a part join a running city and leave it: walking, sounds, offers, solid bodies |
 
 ## The lid
@@ -149,6 +153,55 @@ Both are laid out over kilometres at once, so they cannot be cut into tiles like
   land goes again once the city stands, and `land/` alone says how high everybody is, to half a millimetre. Whoever lets
   this walk come later has to name it in `comes`: then its land stays.
 
+## The opening
+
+1. `ui/open.ts` makes a `First` (`early/index.ts`) on the canvas. It is a `Stage` (`../stage.ts`): renderer, camera,
+   light, picture. The sky is drawn at once.
+2. It fetches three files, the heights, `assets/early.bin` and the far houses of all Munich, and the near houses around
+   the eye. Then one can move, with `early/walker.ts`: the same mover, stick, zoom and menu as later.
+3. Only now `ui/views.ts` is fetched, the script of everything else. `new City(first)` builds the whole city on the same
+   stage. Files come one after the other (`early/line.ts`), so the tiles around the eye are never behind them.
+4. Each part takes the place of the early one in the frame that shows it. `ui/explore.ts` takes over the controls with
+   the finger still on the stick.
+
+Whoever moves has the picture: what is built gets 4 ms of a frame then, and more only while nobody moves
+(`stirs` in `../render/arrival.ts`). One line at the edge says what is still coming (`ui/coming.ts`).
+
+**The ground of the first picture** is one small picture of all Munich, baked by `bake/sketch.ts`. Whoever has a better
+one gives it to `First.open` as `lays` (`LaysFirst` in `early/land.ts`): a function from a file to an object, and
+`dispose`. `early.bin` also says how high one stands, and that has to stay.
+
+**What the first picture reaches by import, everybody waits for.** `gates/weight.test.ts` holds the first script under
+0.45 MB, and script, land and the nine heaviest tiles together under 3 MB. Two things are therefore told to it later
+by whoever knows them: what is solid (`../solid/all.ts`) and who sits in a tram (`../move/seated.ts`).
+
+## The ladder
+
+A phone that closes the page gets the same city in smaller numbers next time. They stand in `STEPS` (`budget.ts`).
+
+| Step     | Lid  | Reach | Pixels for one of the page | Then                          |
+| -------- | ---- | ----- | -------------------------- | ----------------------------- |
+| `pocket` | 1    | 1     | 1.5                        | what a phone opens            |
+| `soft`   | 1    | 1     | 1                          | it stood, and was closed      |
+| `bare`   | 0.75 | 0.55  | 1                          | it was closed as it opened    |
+| `plain`  | 0.75 | 0.55  | 0.8                        | the first picture and no more |
+
+All of these are assumed, but for the reach of `bare`: with 0.75 it weighs 162 MB by the Isar, with 0.55 it is 156
+(measured on the paper card). `bare` and `plain` also do without passers-by, cars and stops. Those are 63 MB on the card
+(measured) which no lid holds yet: with them `bare` weighs 161 to 175 MB even under half the lid, and it may weigh 160.
+A single place is in it only if it comes by itself.
+
+## A page that lives long
+
+- **A new release** takes the old tiles away, for their names change. A file that no host has is asked for once
+  (`lost.ts`); the coarse houses stay there, and the page asks for a fresh one at the same spot, once, when nobody has
+  moved for 20 s or somebody comes back to the tab (`ui/stay/fresh.ts`).
+- **A net that drops** is no loss: asked again after 2 s, then ever later, and at once when it is back.
+- **Behind another app** a phone may take the graphics card away. Whoever comes back finds the same spot, without a word.
+- **A link** opened in the same tab leads there without a reload (`ui/link.ts`), and so does the menu once `BOUND` is
+  empty. A place that comes by itself is not there yet for whoever asks to be taken to it from afar: one goes over it,
+  and is set down as soon as it stands (`ui/sought.ts`).
+
 ## Moving a part over
 
 **All over the city** (ground):
@@ -231,5 +284,17 @@ bun munich/film/weight/count.ts pocket garden parts   # a whole phone city, part
   They have to be moulded in the worker.
 - The garden's first visit leaves 0.7 MB on the card and about 6 MB in the page for good (m): things for the shelf of
   bodies, and how its guests sit. After that nine visits in a row added nothing.
+- **The rest of the city is still built in pieces that one feels while walking.** Of 4 ms a frame nothing can be kept
+  when one piece is long: whoever moves 2.7 to 5.3 s in one go, traffic up to 2.9 s, landmarks 1.7 s, rivers 1.6 s,
+  people 1.6 s, the first look at ground and meadow 1.4 s, trees 1.1 s, streets 0.8 s, and 0.6 s in `City.build` between
+  the map and the ground (m, time of the thread, on a machine with four times as much running as it has cores). Each
+  needs a `yield` every few milliseconds, or the worker. Until then the picture stands still about a dozen times.
+- Trees, rivers, streets and people come minutes after the first step on a slow line: the whole city is still 20 MB for
+  whoever stays, and it is not picked by where one looks.
+- A walker of the first picture meets walls, but no trees, no furniture and nobody, and rivers and lake are only
+  painted: one walks over them until the city has its water.
+- Computers have the same first picture, but no tiles behind it: their city is built in one go and takes its place.
+- Unknown until a real phone has shown it: whether the steps of the ladder are the right ones, how long its Safari takes
+  for the first picture, and whether it tells of a page it has closed the way it is assumed here.
 - The keeper itself was over 4 ms in 38 of 5,508 frames of that walk, 26 ms at most (m, by the clock, with three times
   as much running as the machine has cores). By the time of the thread alone it was 3.6 ms at most.

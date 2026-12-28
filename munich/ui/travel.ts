@@ -32,7 +32,7 @@ const EDGE = 150;
  * is about to happen, and to walk past. */
 const STAYS = 4;
 /** From over the roofs one sees where one has come to. */
-const OVER = 0.3;
+export const OVER = 0.3;
 /** The zoom from which on coming down is a landing. */
 const HIGH = 0.5;
 /** The zoom from which on one looks at all of the city and at no place in it: 500 metres up. */
@@ -118,21 +118,28 @@ export class Travel {
 	private stayed = 0;
 	/** Where one was at the last look. */
 	private last?: At;
+	/** What is not there now and comes by itself to whoever goes there. */
+	private readonly streams: ReadonlySet<PartName>;
 
 	constructor(
 		private readonly stay: Stay,
 		private readonly world: World,
 		private readonly home: At,
-		city: City
+		city: City,
+		/** How much is still bound to the place where the page opened (engine/stream/budget.ts). With
+		 * nothing left and every place coming by itself no page is ever opened anew, and nothing is
+		 * ever offered to be loaded: there is nothing that is missing. */
+		private readonly bound = BOUND.length
 	) {
 		this.comes = far(home, this.field) >= NEAR;
 		// Whoever built the city knows best what it lacks, and what of it comes by itself.
 		const { left: lacks, comes } = city.kit ?? {};
+		this.streams = comes ?? new Set();
 		const left = lacks && new Set([...lacks].filter((name) => !comes?.has(name)));
 		this.left = left
 			? EVERY.filter((it) => left.has(it.name) && (it.at || it.along))
-			: missing(EVERY, home, stay.rung);
-		const here = new Set(needed(EVERY, home, stay.rung).map(({ name }) => name));
+			: missing(EVERY, home, this.rung);
+		const here = new Set(needed(EVERY, home, this.rung).map(({ name }) => name));
 		this.without = left ?? new Set(EVERY.map(({ name }) => name).filter((name) => !here.has(name)));
 		this.button.onclick = () => {
 			if (this.offered) this.opens(this.offered.at);
@@ -141,6 +148,10 @@ export class Travel {
 				this.follows(this.bare);
 			} else this.fair?.opens();
 		};
+	}
+
+	private get rung(): Rung | undefined {
+		return this.stay.rung;
 	}
 
 	/** Whether a place in the menu has what it is known for: here, or on a page opened there. */
@@ -152,9 +163,10 @@ export class Travel {
 	/** To one of the places in the menu, or to where a wish comes true. False if it lies in this city:
 	 * then one simply goes. */
 	to(place: At, view: Partial<View>, wish = ''): boolean {
-		const { rung } = this.stay;
+		const { rung } = this;
 		if (!rung) return false;
-		if (!isFar(this.home, place, rung) && !nearby(this.left, place, rung, THERE)) return false;
+		if (!isFar(this.home, place, rung, this.bound) && !nearby(this.left, place, rung, THERE))
+			return false;
 		this.stay.travels(arrival(place, this.world, view), wish);
 		return true;
 	}
@@ -169,7 +181,15 @@ export class Travel {
 
 	/** Whether a wish can come true: here, where the city `has` it, or on a page opened anew. */
 	grants(wish: Wanted, has: boolean): boolean {
-		return this.missed(wish) ? true : has && !this.without.has(PART_OF[wish]);
+		if (this.missed(wish) || this.where(wish)) return true;
+		return has && !this.without.has(PART_OF[wish]);
+	}
+
+	/** Where a wish comes true once its place stands, which it does for whoever goes there. */
+	where(wish: Wanted): Place | undefined {
+		const name = PART_OF[wish];
+		const part = EVERY.find((it) => it.name === name && (it.at || it.along));
+		return part && this.streams.has(part.name) ? nearest(part, this.home) : undefined;
 	}
 
 	/** Whether the page has to be opened anew for it. */
@@ -187,7 +207,7 @@ export class Travel {
 
 	/** A missing part, if a page opened beside it would have it. */
 	private gives(part: Stood): Stood | undefined {
-		const { rung } = this.stay;
+		const { rung } = this;
 		const [x, z] = nearest(part, this.home);
 		return rung && needed([part], { x, z }, rung)[0];
 	}
@@ -196,10 +216,10 @@ export class Travel {
 	 * Whoever comes down from there on something that is missing, or stays over it or in it, has
 	 * asked for it already; whoever is not `free`, in a tram, a boat or a game, stays there. */
 	show(eye: Eye, free = true): void {
-		const { rung } = this.stay;
+		const { rung } = this;
 		const low = eye.zoom < WHOLE;
 		const found = rung && low ? nearby(this.left, eye, rung) : undefined;
-		const bare = low && isFar(this.home, eye, rung);
+		const bare = low && isFar(this.home, eye, rung, this.bound);
 		const fair = !found && !bare && low && far(eye, this.field) < NEAR && this.fair?.closed();
 		this.offered = found;
 		this.bare = bare ? eye : undefined;

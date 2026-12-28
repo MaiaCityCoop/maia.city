@@ -4,10 +4,9 @@
 // it (index.ts). The rides and the floors are known all the time (../afar).
 import { Group, type Object3D, type Texture, Vector3 } from 'three';
 import type { Frame, Part } from '../part';
-import type { Kit, Place } from '../parts';
+import type { Kit, Piece, Place } from '../parts';
 import type { Solids } from '../move/solids';
 import type { Indoors } from '../move/space';
-import type { Piece } from '../stream/pieces';
 import { FairPeople, festively } from './crowd';
 import { gathered } from './crowd/places';
 import { crowdAt, isOpen, lampsAt, runsAt } from './fest';

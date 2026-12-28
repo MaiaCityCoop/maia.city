@@ -4,9 +4,8 @@
 //   bun munich/bake/fetch.ts   once, downloads the map
 //   bun munich/bake/index.ts   bakes it, or only the files named behind it: buildings props
 import { writeFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
 import { heightField } from '../city/height';
-import { pack, type Arrays } from '../city/pack';
+import type { Arrays } from '../city/pack';
 import { bakeBuildings } from './buildings';
 import { laidFlat } from './flat';
 import { bakeGround } from './ground';
@@ -14,13 +13,14 @@ import { indoors, outdoors } from './indoors';
 import { bakeProps } from './props';
 import { bakeStreets, type Street } from './streets';
 import { landWithBrooks } from './water/valley';
+import { tight } from './tight';
 import { withWays } from './ways';
 import { wellsOf } from './ways/town';
 
 const ASSETS = new URL('../assets/', import.meta.url).pathname;
 
 function save(name: string, arrays: Arrays, meta: object): void {
-	const file = gzipSync(pack(arrays, meta), { level: 9 });
+	const file = tight(arrays, meta);
 	writeFileSync(`${ASSETS}${name}.bin`, file);
 	const shown = JSON.stringify(meta, (k, v) =>
 		k === 'names' || k === 'places' || k === 'kinds' ? undefined : v

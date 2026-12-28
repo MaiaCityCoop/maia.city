@@ -7,8 +7,9 @@ import { wanted } from './mixer';
 import type { Comings } from './move/comings';
 import type { Member } from './move/offers';
 import type { Frame, Part } from './part';
-import { outOfSight, type Place } from './parts';
+import type { Place } from './parts';
 import type { Arrival } from './render/arrival';
+import { outOfSight } from './sight';
 
 export class Standing implements Comings {
 	readonly parts: Member[] = [];

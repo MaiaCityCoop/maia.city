@@ -17,7 +17,7 @@ import { armsOf, legsOf, trunkOf } from '../engine/people/models/body';
 import { hairOf, headOf } from '../engine/people/models/head';
 import type { Shape } from '../engine/people/models/shape';
 import { smallLegs } from '../engine/people/models/small';
-import { makerScript, pageScript } from '../page/build';
+import { makerScript, pageScripts } from '../page/build';
 
 const plain = gunzipSync(readFileSync(new URL('../assets/people.bin', import.meta.url).pathname));
 const bytes = () =>
@@ -119,7 +119,8 @@ describe('the page', () => {
 	});
 
 	test('has a second script for it, which does not call for itself', async () => {
-		const [page, maker] = await Promise.all([pageScript(), makerScript()]);
+		const [{ all }, maker] = await Promise.all([pageScripts(), makerScript()]);
+		const page = Object.values(all).join('\n');
 		expect(page).toContain('"assets/people-maker.js"');
 		expect(page + maker).not.toContain('./maker.ts');
 		expect(Bun.gzipSync(maker).length).toBeLessThan(180_000);

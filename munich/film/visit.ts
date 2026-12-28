@@ -24,8 +24,10 @@ const [out = tmpdir(), ...rest] = process.argv.slice(2);
 const built = rest.find((word) => word.startsWith('page:'))?.slice(5);
 const only = rest.filter((word) => !word.startsWith('page:'));
 const [WIDE, HIGH] = [640, 400];
+/** A card that lies over the picture and asks for something. */
+const CARD = '.munich-notice:not([hidden])';
 /** Either there is a city, or a sentence says why not. */
-const ENDS = '.munich-panel, .munich-notice:not([hidden]), .empty';
+const ENDS = '.munich[data-whole], .munich-notice:not([hidden]), .empty';
 
 function serve(folder: string) {
 	return Bun.serve({
@@ -190,19 +192,26 @@ const broken: Tour = async ({ tab, home, check, errors }) => {
 		const odd = errors.splice(0).filter((e) => !/Failed to load|WebGL/.test(e));
 		check(`${what}: nothing else breaks`, odd.length === 0, odd.join('\n'));
 	};
-	await tab.route('**/buildings.bin', (r) => r.fulfill({ status: 503 }));
+	let away = true;
+	await tab.route('**/early.bin', (r) => (away ? r.fulfill({ status: 503 }) : r.continue()));
 	await tab.goto(home);
-	await says('a file that does not come', /did not arrive.*again/);
-	await tab.unroute('**/buildings.bin');
+	const line = tab.locator('.munich-coming', { hasText: 'goes on by itself' });
+	await line.waitFor();
+	check('a net that is away: a line says so, and no card', !(await tab.$(CARD)));
+	away = false;
+	await tab.waitForSelector('.munich-panel', { state: 'attached' });
+	check('it goes on by itself once the net is back', !(await tab.$(CARD)));
+	await tab.unroute('**/early.bin');
+	errors.length = 0;
 	let asked = 0;
-	await tab.route('**/buildings.bin', (r) => {
+	await tab.route('**/early.bin', (r) => {
 		asked++;
 		return r.fulfill({ status: 404 });
 	});
 	await tab.goto(home);
 	await says('a file of an older version', /renewed/);
 	check('opens itself anew once, not for ever', asked === 2, asked);
-	await tab.unroute('**/buildings.bin');
+	await tab.unroute('**/early.bin');
 	await tab.route('**/munich.js', (r) => r.fulfill({ status: 404 }));
 	await tab.goto(home);
 	await tab.waitForSelector('.empty');

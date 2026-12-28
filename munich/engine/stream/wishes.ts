@@ -40,11 +40,13 @@ export function farOf({ box, spots }: TileNote, x: number, z: number, above: num
 	return Math.hypot(flat, above * 0.6);
 }
 
-/** All that is worth having from here, the most needed first; `held` says what is there. */
+/** All that is worth having from here, the most needed first; `held` says what is there, and `reach`
+ * is the share of its metres from which on each kind comes. */
 export function wishesOf(
 	parts: readonly Part[],
 	eye: Eye,
-	held: (key: string) => boolean = () => false
+	held: (key: string) => boolean = () => false,
+	reach = 1
 ): Wish[] {
 	const out: Wish[] = [];
 	const [nextX, nextZ] = [eye.x + eye.speed[0] * LEAD, eye.z + eye.speed[1] * LEAD];
@@ -60,7 +62,7 @@ export function wishesOf(
 				if (!note.bytes[kind.name]) continue;
 				const key = keyOf(note.id, `${part.name} ${kind.name}`);
 				const hold = held(key) ? HOLD : 1;
-				if (soon > kind.reach(eye, note.id) * hold) continue;
+				if (soon > kind.reach(eye, note.id) * reach * hold) continue;
 				const rank = (soon * (behind ? BEHIND : 1)) / hold - (kind.first ?? 0);
 				out.push({ key, part, note, kind, weight: weightIn(note, kind.name), rank });
 			}
