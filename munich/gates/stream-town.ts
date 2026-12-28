@@ -108,11 +108,16 @@ class Now {
 	what = '';
 	readonly brought = new Map<string, Weight>();
 	private last?: Weight;
+	/** Milliseconds spent on weighing alone. It throws away all rubbish of the page first, in the first
+	 * step of whoever begins, and is no work of theirs. */
+	weighed = 0;
 
 	constructor(private readonly weighs: () => Weight) {}
 
 	begins(what: string): void {
+		const from = worked();
 		const all = this.weighs();
+		this.weighed += worked() - from;
 		if (this.what && this.last) this.brought.set(this.what, plus(all, this.last, -1));
 		[this.what, this.last] = [what, all];
 	}
@@ -121,9 +126,10 @@ const timed = (now: Now, work: Work, spent: Spent): Work => {
 	let n = 0;
 	return {
 		next: () => {
-			const from = worked();
+			const [from, weighed] = [worked(), now.weighed];
 			const step = work.next();
-			spent.push({ what: `builds ${now.what} ${n++}`, ms: worked() - from });
+			const ms = worked() - from - (now.weighed - weighed);
+			spent.push({ what: `builds ${now.what} ${n++}`, ms });
 			return step;
 		}
 	};
