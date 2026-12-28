@@ -37,6 +37,7 @@ import { buildRiverside } from './riverside';
 import { DECKS } from './riverside/decks';
 import { HILL } from './riverside/hill';
 import { HOUSES } from './riverside/houses';
+import { NEAR } from './sight';
 import { buildSky } from './sky';
 import type { Small } from './small';
 import type { PartName } from './solid/register';
@@ -47,6 +48,9 @@ import type { Piece } from './stream/pieces';
 import { buildWiesn } from './wiesn';
 import { ALONG as MEADOW, FAIR_PIECES } from './wiesn/pieces';
 import { buildYards } from './yards';
+
+/** What a heavy place falls into; from here for whoever lists some, so no place needs the stream. */
+export type { Piece };
 
 type File = { meta: unknown; arrays: Arrays };
 export type Baked = Record<'ground' | 'buildings' | 'props' | 'streets', File> & {
@@ -162,16 +166,7 @@ export const dressed = (layer: Layer): Promise<void> | undefined =>
 	layer === 'weather' || layer === 'facades' ? undefined : peopleMade();
 
 export type Place = readonly [number, number];
-/** A part of one place this near to the eye is built before those of the whole city. */
-const NEAR = 1500;
-/** Metres over the ground up to which houses and trees hide everything farther than that. */
-const LOW = 12;
-
-/** From the street nobody sees a lake two kilometres away. Once hidden it stays so for a while, or
- * a walk along the border would switch it on and off. */
-export function outOfSight(at: Place, eye: { x: number; z: number }, above: number, was = false) {
-	return above < LOW && Math.hypot(at[0] - eye.x, at[1] - eye.z) > (was ? NEAR : NEAR + 100);
-}
+export { outOfSight } from './sight';
 
 /** The list for somebody who looks on: houses, then what is near the eye, then the rest. */
 export function inTurn(list: readonly Listed[], eye: { x: number; z: number }): Listed[] {

@@ -33,6 +33,9 @@ const SHOPS = /^(Kaufinger|Neuhauser|Wein|Diener|Sendlinger Str|Rosen|Karlsplatz
 /** Lamps closer than this to another light nothing more. */
 const GAP = { big: 27, small: 24, square: 17 } as const;
 const WIRE_HEIGHT = 6.7;
+/** Metres from the middle of a track to the nearest lamp: half a tram, what it sweeps in a bend, and
+ * the post. */
+const RAILS = 1.6;
 
 /** The nearest point of a street, how far it is, and which way the street runs there. */
 type Near = { street: Street; x: number; z: number; far: number; dx: number; dz: number };
@@ -93,8 +96,12 @@ export function* lighting(
 	{ walls, height, entry }: Where
 ): Generator<void, Lamps> {
 	const near = new Nearby(streets.filter((s) => s.kind !== 'steps' && !s.kind.startsWith('rail')));
+	const tracks = new Nearby(streets.filter((s) => s.kind === 'rail-tram'));
 	yield;
-	const work = new Work(floor, walls, height, near, entry);
+	// Before a gateway and on the rails of a square no lamp is guessed.
+	const kept: Entry = (x, z) =>
+		(tracks.find(x, z)?.far ?? Infinity) < RAILS || (entry?.(x, z) ?? false);
+	const work = new Work(floor, walls, height, near, kept);
 	for (const [i, s] of spots.entries()) {
 		if (s.kind === 'lamp') work.put(s.x, s.z, true);
 		if (i % 256 === 255) yield;
@@ -119,8 +126,8 @@ class Work {
 		private walls: Walls,
 		private height: HeightAt,
 		private near: Nearby,
-		/** Before a gateway no lamp is guessed. */
-		private entry: Entry = () => false
+		/** Where no lamp is guessed. */
+		private kept: Entry
 	) {}
 
 	private lonely(x: number, z: number, gap: number): boolean {
@@ -149,7 +156,7 @@ class Work {
 		if (near && !isBig(near.street) && near.street.width < 9 && this.hang(x, z, near, extra))
 			return true;
 		const at = footing(this.floor, x, z, 0.3) ?? (mapped ? this.squeeze(x, z) : null);
-		if (!mapped && (!at || this.entry(...at))) return false;
+		if (!mapped && (!at || this.kept(...at))) return false;
 		const [px, pz] = at ?? [x, z];
 		const kind = this.kindFor(px, pz, near);
 		this.floor.take(px, pz, 0.5);

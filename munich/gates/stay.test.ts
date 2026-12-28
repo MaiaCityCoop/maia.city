@@ -229,7 +229,8 @@ function fakePage(search: string) {
 		getContext = () => ({ isContextLost: () => false });
 	}
 	const page = {
-		...{ document: { createElement: () => new Box(), hidden: false }, loads: 0 },
+		document: Object.assign(new EventTarget(), { createElement: () => new Box(), hidden: false }),
+		loads: 0,
 		...{ localStorage: shelf(), sessionStorage: shelf(), devicePixelRatio: 2 },
 		...{ matchMedia: () => ({ matches: false }), screen: { width: 1440, height: 900 } },
 		...{ innerWidth: 1440, innerHeight: 900 },
@@ -282,6 +283,43 @@ test('from the lost card to the city again: a sentence, a way on, and the same a
 		]);
 		stay.dispose();
 	} finally {
+		back();
+	}
+});
+
+test('a card that went while nobody looked costs no word, and the same city opens on return', () => {
+	const { page, canvas, back } = fakePage('');
+	const looks = (hidden: boolean) => {
+		page.document.hidden = hidden;
+		page.document.dispatchEvent(new Event('visibilitychange'));
+	};
+	const real = Date.now;
+	try {
+		const stay = new Stay(canvas as unknown as HTMLCanvasElement, () => {});
+		looks(true);
+		canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+		// Behind another app it would only lose the next one as well.
+		expect([page.loads, stay.away, stay.notice.card.hidden]).toEqual([0, true, true]);
+		looks(false);
+		expect([page.loads, stay.notice.card.hidden]).toEqual([1, true]);
+		stay.dispose();
+		// An iPhone says it only when somebody looks again. That it happened before is no circle.
+		const next = new Stay(canvas as unknown as HTMLCanvasElement, () => {});
+		page.sessionStorage.setItem('munich.reopened.card', String(Date.now()));
+		looks(true);
+		looks(false);
+		canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+		expect([page.loads, next.notice.card.hidden]).toEqual([2, true]);
+		next.dispose();
+		// In front of somebody it is another matter.
+		const seen = new Stay(canvas as unknown as HTMLCanvasElement, () => {});
+		const now = real();
+		Date.now = () => now + 60_000;
+		canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+		expect([page.loads, seen.notice.card.hidden]).toEqual([2, false]);
+		seen.dispose();
+	} finally {
+		Date.now = real;
 		back();
 	}
 });

@@ -144,7 +144,9 @@ export function download(all: Files, people: Body = 'grown'): number {
 		...(rung ? { under: undefined, rooms: undefined } : {}),
 		...(rung === 'bare' ? { lines: undefined } : {}),
 		// Of all tiles only what is seen from afar is waited for, and what stands for good.
-		...(rung && tiles ? standsOf(tiles) : {})
+		...(rung && tiles ? standsOf(tiles) : {}),
+		// The first picture draws the far houses on every page.
+		...(files.early && tiles ? { far: tiles.houses.far } : {})
 	};
 	const bodies = people === 'measured' ? at('people') : undefined;
 	const fetched = [...Object.values({ ...files, ...less }), surfaces, bodies].filter(

@@ -188,24 +188,43 @@ export class Bodies {
 /** Half the breadth of what drives there, by the kind of way. */
 const DRIVEN: Readonly<Record<string, number>> = { 'rail-tram': 1.15, cycleway: 0.3 };
 
-/** The tracks, and the lanes over squares the floor knows no road on: nobody walks along on them. */
-export const sweptBy = (streets: readonly Street[], floor: Floor): Bodies =>
-	made(sweeping(streets, floor));
+/** Half the breadth of a bus with its mirrors. */
+const BUS = 1.45;
+type Line = readonly Pt[];
+
+/** The tracks, and the lanes over squares the floor knows no road on: nobody walks along on them.
+ * Buses go through streets of people that no car may enter; their ways come by themselves. */
+export const sweptBy = (streets: readonly Street[], floor: Floor, buses: readonly Line[] = []) =>
+	made(sweeping(streets, floor, buses));
 
 /** The same step by step, street by street. */
-export function* sweeping(streets: readonly Street[], floor: Floor): Generator<void, Bodies> {
+export function* sweeping(
+	streets: readonly Street[],
+	floor: Floor,
+	buses: readonly Line[] = []
+): Generator<void, Bodies> {
 	const all = new Bodies();
-	for (const street of streets) {
-		const wide = DRIVEN[street.kind] ?? (drives(street) ? 1 : 0);
-		if (!wide) continue;
-		street.line.forEach((b, i) => {
-			const a = street.line[i - 1];
+	const known = new Set<string>();
+	const along = (line: readonly Pt[], wide: number, rail: boolean) =>
+		line.forEach((b, i) => {
+			const a = line[i - 1];
 			if (!a) return;
 			const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
 			const [x, z, long] = [a[0] + dx / 2, a[1] + dz / 2, Math.hypot(dx, dz)];
-			if (street.kind !== 'rail-tram' && !floor.walkable(x, z)) return;
+			if (!rail && !floor.walkable(x, z)) return;
+			// Many lines drive through the same street.
+			const key = `${x.toFixed(1)},${z.toFixed(1)},${wide}`;
+			if (known.has(key)) return;
+			known.add(key);
 			all.box(x, z, long / 2, wide, Math.atan2(dz, dx));
 		});
+	for (const street of streets) {
+		const wide = DRIVEN[street.kind] ?? (drives(street) ? 1 : 0);
+		if (wide) along(street.line, wide, street.kind === 'rail-tram');
+		yield;
+	}
+	for (const way of buses) {
+		along(way, BUS, false);
 		yield;
 	}
 	return all;

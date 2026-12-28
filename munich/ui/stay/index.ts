@@ -2,11 +2,13 @@
 // machine never shows: a card that is taken away, a file of yesterday's version, a weak phone.
 import type { Files } from '../../engine/city';
 import { type Asked, Governor } from '../../engine/governor';
-import type { Rung } from '../../engine/pocket';
+import type { Rung } from '../../engine/small';
+import { STEPS } from '../../engine/stream/budget';
 import { choices, el } from '../dom';
 import { isLeaving, onLeaving, renew, reopen, store, whenSeen } from './again';
 import { watchCard } from './card';
-import { below, lineOf, type Mark, opens, type Weight, weightOf, wishOf } from './ladder';
+import { Fresh } from './fresh';
+import { below, isStep, lineOf, type Mark, opens, type Weight, weightOf, wishOf } from './ladder';
 import { Notice, type Way } from './notice';
 import { carried, isSmall, liteLink, machineOf, PICTURES, pickedFrom } from './picked';
 import { plainLink, remember, rungLink } from './picked';
@@ -17,6 +19,9 @@ import { FELL, PHONE, whyOf } from './words';
 const STUCK = 60;
 const GREETED = 'munich.greeted';
 const WISHED = 'munich.wish';
+/** Milliseconds after coming back in which a card that is gone was gone before: an iPhone says so
+ * only when somebody looks. */
+const WAKES = 3000;
 
 /** The ways on: the same place in the smallest version, or just once more. */
 function waysOn(lite: boolean) {
@@ -55,6 +60,12 @@ export class Stay {
 	/** What the page opens with when it opens itself anew, if not with the same. */
 	private next?: Weight;
 	private readonly unwatch: () => void;
+	/** Files of this release are gone from their host (fresh.ts). */
+	readonly fresh = new Fresh();
+	/** The rest of the city is among them: whoever walks in the first picture has nothing else. */
+	old = false;
+	/** Since when somebody looks at this tab, in milliseconds. */
+	private seen = 0;
 
 	/** `rest` stops whatever draws. */
 	constructor(
@@ -73,20 +84,46 @@ export class Stay {
 			onLeaving(() => this.leaves());
 		} else onLeaving(() => {});
 		this.notice = new Notice(this.ways());
-		this.unwatch = watchCard(canvas, {
+		this.unwatch = this.watches(canvas, rest);
+		if (this.weight === 'none') this.notice.say('closed', this.past());
+	}
+
+	private watches(canvas: HTMLCanvasElement, rest: () => void): () => void {
+		const looks = () => {
+			if (document.hidden) return;
+			this.seen = Date.now();
+			this.fresh.returns();
+		};
+		document.addEventListener?.('visibilitychange', looks);
+		const card = watchCard(canvas, {
 			lost: () => {
 				this.away = true;
 				// A canvas without its card is white, with the sign for a missing picture.
 				canvas.hidden = true;
 				rest();
-				this.notice.say('lost');
+				// Behind another app a phone takes the card from whoever has one. That says nothing about
+				// this city, and whoever comes back wants to be where they were, without a word.
+				if (document.hidden || Date.now() - this.seen < WAKES) this.sleeps();
+				else this.notice.say('lost');
 			},
-			late: () => this.notice.say('late'),
+			late: () => this.slept || this.notice.say('late'),
 			// The walls let go of their numbers once the card had them, so it is opened anew. The
 			// address holds the place and the hour, and every file is still in the browser's store.
-			back: () => whenSeen(() => renew('card') || this.notice.say('tired'))
+			back: () => this.slept || whenSeen(() => renew('card') || this.notice.say('tired'))
 		});
-		if (this.weight === 'none') this.notice.say('closed', this.past());
+		return () => {
+			document.removeEventListener?.('visibilitychange', looks);
+			card();
+		};
+	}
+
+	/** The card went while nobody looked: the same city opens anew as soon as somebody does. Each time
+	 * it takes a look away, so it cannot go round in circles. */
+	private slept = false;
+	private sleeps(): void {
+		this.slept = true;
+		this.next = this.weight;
+		whenSeen(() => reopen());
 	}
 
 	/** Reads what the last opening left, and leaves a mark of its own before anything is loaded. */
@@ -118,13 +155,17 @@ export class Stay {
 			writeKept(shelves(), { ...readKept(shelves()), most: 'bare' });
 			this.goes('bare');
 		};
-		const lite = this.weight === 'bare' ? {} : { lite: smallest };
+		const lite = this.rung === 'bare' ? {} : { lite: smallest };
 		return { again, anew, bare: () => this.goes('bare'), ...lite };
 	}
 
 	/** A small city, of which only the surroundings are built; undefined for the whole one. */
 	get rung(): Rung | undefined {
-		return this.weight === 'pocket' || this.weight === 'bare' ? this.weight : undefined;
+		return isStep(this.weight) ? STEPS[this.weight].rung : undefined;
+	}
+	/** Whether anything comes after the first picture (engine/stream/early). */
+	get whole(): boolean {
+		return !isStep(this.weight) || STEPS[this.weight].whole;
 	}
 
 	/** What this visitor's city is built from. */
@@ -182,7 +223,10 @@ export class Stay {
 
 	/** One honest line on the way in, once, for whoever comes with a phone. */
 	greeting(): string {
-		if (this.fell) return this.closed?.rung === 'full' ? FELL.full : FELL.pocket;
+		if (this.fell) {
+			if (this.closed?.rung === 'full') return FELL.full;
+			return this.weight === 'soft' ? FELL.soft : FELL.pocket;
+		}
 		const kept = store('localStorage');
 		try {
 			if (this.machine !== 'phone' || !kept || kept.getItem(GREETED)) return '';
@@ -199,7 +243,8 @@ export class Stay {
 	}
 
 	governor(): Governor {
-		return Governor.here(this.picked);
+		const { weight, picked } = this;
+		return Governor.here(picked, isStep(weight) ? STEPS[weight].sharp : undefined);
 	}
 
 	/** The row in the page's menu. What the smaller city lacks comes only by opening it anew. */

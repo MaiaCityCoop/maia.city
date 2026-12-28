@@ -3,7 +3,7 @@
 	"fixed in fixed": 101,
 	"fixed in lanes": 9,
 	"fixed in cycle lanes": 2,
-	"fixed in tracks": 2,
+	"fixed in tracks": 0,
 	"fixed in bus ways": 10,
 	"fixed in gateways": 1,
 	"fixed in the way of people": 16,

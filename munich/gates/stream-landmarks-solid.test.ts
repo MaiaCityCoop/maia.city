@@ -113,12 +113,14 @@ test('a landmark that is behind gives its bodies back, and its outline stands ag
 	// Behind the last row of its small parts, where the houses round it are still walls.
 	await rests(494, -1400);
 	expect(names()).not.toContain('Siegestor');
-	const plain = new Space(height, town.walls.list, undefined, [
-		...bodiesOf({ height, list: town.walls.list }).filter(({ of }) => of === 'houses')
+	// The house that is drawn then has no gate: it stands as in the map, before anybody opened a way.
+	const list = readOutlines(asset('buildings').arrays);
+	const plain = new Space(height, list, undefined, [
+		...bodiesOf({ height, list }).filter(({ of }) => of === 'houses')
 	]);
 	const outline = inside.filter(([x, z]) => !plain.free(x, height(x, z), z, 0.3, TALL)).length;
 	expect(stops()).toBe(outline);
-	expect(outline).toBeGreaterThan(0);
+	expect(outline).toBeGreaterThan(near);
 	await rests(494, -1640);
 	expect(stops()).toBe(near);
 	town.stream.dispose();

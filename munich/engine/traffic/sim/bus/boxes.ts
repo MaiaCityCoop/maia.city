@@ -61,13 +61,15 @@ export function headOn(plan: Plan, { same, path, p0, t0, t1, ps }: Contact): boo
 	return !same && path < plan.lanes && p0 < 3 && t1 - t0 > NARROW && ps.length < 3;
 }
 
-/** Lets nobody else turn into the next lane that comes the other way behind the junction in front. */
-export function oncoming(plan: Plan, met: Ahead, s: number, bars: Bars): void {
-	for (let k = met.from(s); k < met.list.length; k++) {
+/** Lets nobody else turn into a narrow street a bus is in and comes out of: also where it has only
+ * just put its nose in and stands for people who cross. A bus that waits for its turn before a
+ * junction keeps the next such street behind it free as well. */
+export function oncoming(plan: Plan, met: Ahead, s: number, waits: boolean, bars: Bars): void {
+	for (let k = met.from(s - LENGTH); k < met.list.length; k++) {
 		const c = met.list[k]!;
-		if (c.t0 > s + LONG) break;
-		if (c.t0 <= s || !headOn(plan, c)) continue;
+		if (c.t0 > (waits ? s + LONG : s)) return;
+		if (c.t1 < s - LENGTH || !headOn(plan, c)) continue;
 		bars.put(c.path, 0, KEEP);
-		return;
+		if (c.t0 > s) return;
 	}
 }

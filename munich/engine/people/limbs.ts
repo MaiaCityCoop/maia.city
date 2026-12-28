@@ -4,7 +4,7 @@
 import { Matrix4 } from 'three';
 import { type Movers, PARTS } from '../render/gather/movers';
 import { B, BONES } from './motion/bones';
-import { type Clip, CLIPS, hold, HOLDS, WIDTH } from './motion/clips';
+import { type Clip, CLIPS, clip as clipOf, hold, HOLDS, WIDTH } from './motion/clips';
 import type { People, Place } from './table';
 
 /** One bone stands for each part: chest, upper and lower arms, thighs and shins. */
@@ -21,6 +21,7 @@ export const LIMB_GLSL = /* glsl */ `
 /** Limbs are small: one three metres away is worth as much as a whole body at twelve. */
 const SMALL = 4;
 const CALM = hold('calm');
+const [DOG, DOG_STANDS, STANDS] = [clipOf('dogWalk'), clipOf('dogStand'), clipOf('stand')];
 
 const part = (v: number) => v - Math.floor(v);
 type Bone = Float64Array;
@@ -30,6 +31,10 @@ export class Limbs {
 	private readonly a = bone();
 	private readonly chest = bone();
 	private readonly out = bone();
+	private readonly rest = bone();
+	/** Where in standing whoever is told of is, and how far they have come to it (plan/behind.ts). */
+	private stood = 0;
+	private still = 0;
 	private readonly matrix = new Matrix4();
 
 	constructor(
@@ -47,15 +52,18 @@ export class Limbs {
 		if (!count) return;
 		const { rows } = this.people;
 		const row = (n: number) => this.people.row(i, n);
-		const [pace, , move, holds] = rows.subarray(row(1), row(1) + 4) as unknown as number[];
+		const [pace, , moves, holds] = rows.subarray(row(1), row(1) + 4) as unknown as number[];
 		const [scale, seed] = [rows[row(2)]!, rows[row(5)]!];
-		const clip = CLIPS[move!]!;
+		const move = Math.floor(moves!);
+		const clip = CLIPS[move]!;
+		this.still = moves! - move;
+		this.stood = time / CLIPS[move === DOG ? DOG_STANDS : STANDS]!.round + seed;
 		const gone = pace! > 0 ? rows[row(0) + 3]! + pace! * time : time;
 		const phase = gone / (pace! > 0 ? clip.round * scale : clip.round) + seed;
 		const [c, s] = [Math.cos(at.heading), Math.sin(at.heading)];
 		const m = this.matrix.elements;
 		for (let k = 0; k < count; k++) {
-			this.stands(PART[k]!, move!, phase, holds!, wet, seed);
+			this.stands(PART[k]!, move, phase, holds!, wet, seed);
 			const { out } = this;
 			for (let j = 0; j < 4; j++) {
 				const by = j === 3 ? scale : 1;
@@ -86,11 +94,11 @@ export class Limbs {
 		const [left, right] = [b >= B.upperL! && b <= B.handL!, b >= B.upperR! && b <= B.handR!];
 		const own = left ? Math.floor(holds / 16) : right ? (wet ? 1 : holds % 16) : 0;
 		if (!own) {
-			this.moving(clip, phase, b, out);
+			this.goes(move, phase, b, out);
 			if (move > 2 || !(left || right)) return;
 			const swing = (left ? 0.18 : -0.18) * (part(seed * 23) - 0.5);
 			const calm = 1.05 * part(seed * 57) - 0.25 + swing;
-			this.moving(clip, phase, B.chest!, chest);
+			this.goes(move, phase, B.chest!, chest);
 			this.moving(HOLDS[CALM]!, phase, b, a);
 			for (let r = 0; r < 3; r++)
 				for (let j = 0; j < 4; j++) {
@@ -100,9 +108,18 @@ export class Limbs {
 			return;
 		}
 		const arms = HOLDS[own - 1]!;
-		this.moving(clip, phase, B.chest!, chest);
+		this.goes(move, phase, B.chest!, chest);
 		this.moving(arms, own === CALM + 1 ? phase : (phase * clip.round) / arms.round, b, a);
 		for (let r = 0; r < 3; r++) for (let j = 0; j < 4; j++) out[4 * r + j] = times(chest, a, r, j);
+	}
+
+	/** The movement of a bone, eased into standing for whoever waits on their way. */
+	private goes(move: number, phase: number, b: number, to: Bone): void {
+		const { rest, still, stood } = this;
+		this.moving(CLIPS[move]!, phase, b, to);
+		if (still <= 0) return;
+		this.moving(CLIPS[move === DOG ? DOG_STANDS : STANDS]!, stood, b, rest);
+		for (let j = 0; j < 12; j++) to[j]! += (rest[j]! - to[j]!) * still;
 	}
 
 	private moving({ row, poses }: Clip, phase: number, b: number, to: Bone): void {

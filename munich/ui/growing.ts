@@ -1,32 +1,33 @@
-// The city while it is being built. Nobody can walk in it yet, but whoever opens the page sees the
-// sky at once, then the ground and the skyline, and every other part as soon as it is ready.
-import type { City } from '../engine/city';
-import type { Part } from '../engine/part';
-import { fovOn, place, raised, type View } from '../engine/zoom';
+// The page before one can move in it: whoever opens it sees the sky at once, and the eye comes down
+// from there to where it opens as soon as there is a city to see.
+import type { Walls } from '../city/outlines';
+import type { Stage } from '../engine/stage';
+import { fovOn, place, type View } from '../engine/zoom';
 import type { World } from '../film/types';
 import { readAddress } from './address';
+import { ALL, START } from './controls';
 import { everyFrame } from './dom';
-import { ALL } from './explore';
+import { lifted, sinks } from './sky';
 import type { Stay } from './stay';
 
-/** The free city's clock starts here too, so that the clouds do not jump when it takes over. */
-const START = 1200;
 const SKYLINE: View = { x: 0, z: 40, zoom: 0.78, yaw: -0.35, tilt: 0 };
-
-/** Seconds in which the eye comes down from the sky once there is a city to see. */
-const COMES = 0.7;
-
-/** Whether the plain houses stand and are seen: before them there is only sky. */
-const grounded = (city: City): boolean =>
-	(city as unknown as { parts: Part[] }).parts.some(
-		({ layer, object }) => layer === 'blocks' && object.visible
-	);
 
 /** Where the page opens: at the place its address names, or over the middle of the city. */
 export const opensAt = (): View => readAddress(location.hash)?.view ?? { ...SKYLINE };
 
-/** Draws it in the light and from the place the link asks for, until it is stopped. */
-export function growing(city: City, host: HTMLElement, stay: Stay): () => void {
+/** What the sky is drawn on, and whatever comes under it. */
+export type Seen = Pick<
+	Stage,
+	'camera' | 'draw' | 'height' | 'quality' | 'set' | 'show' | 'size' | 'stand' | 'standing'
+> & { walls?: Pick<Walls, 'roof' | 'blocks'> };
+
+/** Whether there is a city to look at: before that there is only sky. */
+const grounded = ({ standing }: Seen): boolean =>
+	standing.parts.some(({ layer, object }) => layer === 'blocks' && object.visible);
+
+/** Draws it in the light and from the place the link asks for, until it is stopped; then it says how
+ * far up the eye still looks. `drawn` may be another one from frame to frame. */
+export function growing(drawn: () => Seen, host: HTMLElement, stay: Stay): () => number {
 	const view = opensAt();
 	const world: World = readAddress(location.hash)?.world ?? {
 		hour: 10,
@@ -35,24 +36,20 @@ export function growing(city: City, host: HTMLElement, stay: Stay): () => void {
 	};
 	const governor = stay.governor();
 	const size = () =>
-		city.size(host.clientWidth, host.clientHeight, governor.ratio, governor.screen);
+		drawn().size(host.clientWidth, host.clientHeight, governor.ratio, governor.screen);
 	const watch = new ResizeObserver(size);
-	/** 1 while there is nothing but sky, 0 when one looks at the city. */
 	let up = 1;
 	const draw = (dt: number) => {
+		const city = drawn();
 		city.quality = governor.quality;
 		city.set(world, world.hour, dt);
-		const seen = place(view, city.height, city.walls);
+		const seen = place(view, city.height, city.walls as Walls);
 		seen.fov = fovOn(seen.fov, city.camera.aspect);
-		if (grounded(city)) up *= Math.exp(-dt / COMES);
-		const { eye, look } = seen;
-		const flat = Math.hypot(look[0] - eye[0], look[2] - eye[2]);
-		const pitch = Math.atan2(look[1] - eye[1], flat);
-		if (up > 1e-3) look[1] = eye[1] + Math.tan(pitch + raised(pitch, seen.fov) * up) * flat;
-		city.stand(seen);
+		if (grounded(city)) up = sinks(up, dt);
+		city.stand(lifted(seen, up));
 		city.draw(START, dt);
 	};
-	city.show(ALL);
+	drawn().show(ALL);
 	size();
 	draw(0);
 	watch.observe(host);
@@ -60,5 +57,6 @@ export function growing(city: City, host: HTMLElement, stay: Stay): () => void {
 	return () => {
 		stop();
 		watch.disconnect();
+		return up;
 	};
 }

@@ -137,6 +137,8 @@ export class Sight {
 		folk.behind(this.lead, this.leadV);
 		let path = now.path[i]!;
 		let left = -now.s[i]!;
+		const past = now.past[i]!;
+		if (past !== -1 && -left < length[i]!) folk.tail(past, left - plan.paths.length[past]!);
 		for (let hop = 0; hop < 3 && folk.pass(path, left); hop++) {
 			left += plan.paths.length[path]!;
 			if (path >= plan.lanes) path = plan.net.links[path - plan.lanes]!.b;

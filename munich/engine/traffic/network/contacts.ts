@@ -69,6 +69,11 @@ function settle(c: Open, paths: Paths, rails: number): Contact {
 /** Buses share the streets with cars, not their rails: their lines come later in the list of paths. */
 export type Street = { first: number; reach: (path: number) => number };
 
+/** Metres from a track within which a lane that runs exactly against it is barred by a tram: the
+ * widest van passes one at 2.16. Whoever comes the other way beside the rails would else wait for
+ * every tram on its own track, and that one for somebody who waits for them. */
+const PASSES = 2.3;
+
 /** The paths of the cars in places two metres apart. */
 export function* nearOf(paths: Paths, rails: number): Generator<void, Near> {
 	const near = new Near();
@@ -104,6 +109,7 @@ export function* contactsOf(
 				// Two tracks side by side lie closer than a car would: trams are built to pass.
 				if (q.path >= rails && d > 2.45 ** 2) continue;
 				const dot = q.dx * t.dx + q.dz * t.dz;
+				if (first === rails && dot < -0.99 && d > (PASSES + lean) ** 2) continue;
 				const c = open.get(q.path);
 				if (c && t.s - c.t1 < 9 && Math.abs(q.s - (c.p0 + c.p1) / 2) < (c.p1 - c.p0) / 2 + 9) {
 					c.t1 = t.s;

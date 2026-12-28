@@ -4,7 +4,7 @@ import { cutHouses } from '../bake/tiles/cut';
 import { readTown } from '../bake/tiles/town';
 import { readOutlines } from '../city/outlines';
 import { pack, unpack } from '../city/pack';
-import { openPassages } from '../engine/landmarks/passages';
+import { openPassages, WAYS } from '../engine/landmarks/passages';
 import { newTouch, solidsOf } from '../engine/move/solids';
 import { REGISTER } from '../engine/solid/register';
 import { type HouseMeta, readTile } from '../engine/stream/houses/data';
@@ -62,6 +62,15 @@ test('a tile stops whoever walks or flies where the whole map does', async () =>
 		expect(b.depth).toBeCloseTo(a.depth, 5);
 		expect(near.roof(x, z)).toBe(solids.roof(x, z));
 	};
+	const stand = (names: ReadonlySet<string>) => {
+		near.given(names);
+		bodies.forEach(({ until }, i) => {
+			if (until && names.has(until.name)) solids.loose[i] = until.loose;
+		});
+	};
+	// Those with a gate stand from the start: until then the tile keeps it shut, for the house that is
+	// drawn there has none (gates/stream-early-walls.test.ts), and the whole map knows nothing of that.
+	stand(new Set(Object.keys(WAYS)));
 	const all = [...places(600)];
 	for (const [x, z, up] of all) {
 		await comes(near, x, z);
@@ -69,13 +78,10 @@ test('a tile stops whoever walks or flies where the whole map does', async () =>
 		check(x, z, up);
 	}
 	expect(hits).toBeGreaterThan(100);
-	// Around each landmark too, before and after its own shape has taken the outline's place.
+	// Around each landmark too, now that its own shape has taken the outline's place.
 	const names = new Set(bodies.flatMap(({ until }) => (until ? [until.name] : [])));
 	expect(names.size).toBeGreaterThan(20);
-	near.given(names);
-	bodies.forEach(({ until }, i) => {
-		if (until) solids.loose[i] = until.loose;
-	});
+	stand(names);
 	for (const { until, ...body } of bodies) {
 		if (!until || !('rings' in body)) continue;
 		const [x, z] = body.rings[0]![0]!;

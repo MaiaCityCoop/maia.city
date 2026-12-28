@@ -12,8 +12,9 @@ import type { PartName } from '../../solid/register';
 import { type Stream, whole } from '../index';
 import type { StoneFiles } from '../stone';
 import { farMaterial, nearMaterial } from './look';
-import { type Addresses, type FarMeta, type Opened, ROOM } from './mason';
+import type { Addresses, FarMeta, Opened } from './mason';
 import { HousePart } from './part';
+import { ROOM } from './slim';
 import { NearWalls } from './solid';
 
 /** Where the tiles lie, and the script of the worker that builds them. */

@@ -11,7 +11,7 @@ import { Keys } from './move/keys';
 import { Pads } from './move/pad';
 import { Pointer } from './move/pointer';
 import { Stick } from './move/stick';
-import { taps } from './move/words';
+import { taps } from './move/said';
 
 export class Input {
 	readonly wish: Wish = newWish();

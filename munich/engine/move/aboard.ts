@@ -12,7 +12,7 @@ import {
 	type Ride,
 	type Seat
 } from './ride';
-import { makeWay, taken } from './fellows';
+import { fellows } from './seated';
 import type { Space } from './space';
 import { type Cam, clamp, share, type Wish } from './wish';
 import { EYE, GIRTH, TALL } from './walk';
@@ -138,7 +138,7 @@ export function seatNear(r: Rider): number {
 	let [best, far] = [-1, Infinity];
 	for (let i = 0; i < seats.length; i++) {
 		const { at, sit } = seats[i]!;
-		if (!sit || taken(r.ride, r.body, i)) continue;
+		if (!sit || fellows().taken(r.ride, r.body, i)) continue;
 		const d = Math.hypot(at[0] - r.left, at[2] - r.ahead);
 		if (d < far) [best, far] = [i, d];
 	}
@@ -208,7 +208,7 @@ export function rideOn(r: Rider, wish: Wish, dt: number, time: number): boolean 
 		r.ahead += r.goAhead * dt;
 		const half = cabin.floor.half - MARGIN;
 		r.left += r.goLeft * dt;
-		makeWay(r);
+		fellows().makeWay(r);
 		r.left = clamp(r.left, -half, half);
 		through(r, cabin);
 		const now = r.ride.cabins[r.body]!;

@@ -59,7 +59,11 @@ export function* moulded(): Generator<void, void> {
 		for (const make of makes) {
 			const making = make();
 			const shape = yield* pause('next' in making ? yield* making : making);
-			geometries.push(yield* pause(yield* shape.building()));
+			const geometry = yield* pause(yield* shape.building());
+			// How big it is: whoever puts it together with others takes that from here.
+			yield* pause(geometry.computeBoundingBox());
+			yield* pause(geometry.computeBoundingSphere());
+			geometries.push(geometry);
 		}
 		all.push({ name: name as ModelName, geometries });
 	}

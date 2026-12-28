@@ -5,6 +5,7 @@
 import { chance } from '../people/random';
 import { along, type Fellow, fill, holding, type Spot } from './crew/who';
 import type { Cabin, Ride, Seat } from './ride';
+import { seated } from './seated';
 
 /** Metres from the window seat to the one beside it, as in room/seats.ts. */
 export const BESIDE = 0.45;
@@ -143,3 +144,4 @@ export function makeWay(r: { ride: Ride; body: number; left: number; ahead: numb
 	}
 }
 const ROOM = 0.55;
+seated({ taken, makeWay });

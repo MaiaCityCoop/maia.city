@@ -36,7 +36,8 @@ test('only a city whose files bring the trees leaves them out of its list', () =
 	const sites = [...Object.keys(SITES), ...PIECED].sort();
 	expect(names({ rung: 'pocket', tiles })).toEqual([...sites, 'trees'].sort());
 	expect(names({ rung: 'pocket', tiles: { houses: {} } })).toEqual(sites);
-	expect(names({ rung: 'bare', tiles })).toEqual(['trees']);
+	// The smallest city is the same one in smaller numbers: its places come as one goes there too.
+	expect(names({ rung: 'bare', tiles })).toEqual([...sites, 'trees'].sort());
 	expect(names({ tiles })).toEqual([]);
 });
 

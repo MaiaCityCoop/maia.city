@@ -1,7 +1,7 @@
 // The one line where the thumb is, only while there is something to do. It is a button too, for
 // whoever has no keys.
 import { el, onPress } from '../dom';
-import { idle, type Told, words } from './words';
+import { idle, type Told, words } from './said';
 
 export class HintButton {
 	readonly button = el('button', { type: 'button', className: 'munich-hint' });

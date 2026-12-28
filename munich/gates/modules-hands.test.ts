@@ -12,6 +12,7 @@ import { Firm } from '../modules/play/firm';
 import { shapeData } from '../modules/draw/build';
 import { poseAt } from '../modules/draw/poses';
 import { NUMBERS } from '../modules/draw/reel';
+import '../engine/solid/register';
 
 const row = (op: keyof typeof OPS, ...n: number[]) => Float64Array.from([OPS[op], n.length, ...n]);
 

@@ -53,7 +53,7 @@ const TRIPS = ['the football ground', 'an Oktoberfest tent', 'a back yard', 'a t
 async function anew(tab: Page): Promise<boolean> {
 	const gone = () => !(globalThis as { stayed?: boolean }).stayed;
 	const left = await tab.waitForFunction(gone, null, { timeout: 8000 }).catch(() => null);
-	if (left) await tab.waitForSelector('.munich-panel');
+	if (left) await tab.waitForSelector('.munich[data-whole]');
 	return !!left;
 }
 
@@ -104,12 +104,11 @@ async function touch(tab: Page, from: Finger[], to: Finger[], rest = 0): Promise
 export const phone: Tour = async ({ tab, open, check, picture }) => {
 	await scales(tab);
 	const opened = open();
-	// More than one line may stand there: that one can move soon, and what a phone gets.
-	await tab.waitForSelector('.munich-status small');
-	const lines = await tab.locator('.munich-status small').allTextContents();
-	const said = lines.join(' ');
+	// One can move long before the city is whole, and is told once what a phone gets.
+	await tab.waitForSelector('.munich-tip.there');
+	const said = (await tab.textContent('.munich-tip')) ?? '';
 	check('says that a computer shows more', said.includes('computer'), said);
-	await picture('loading');
+	await picture('first');
 	check('opens', true, `${await opened} ms`);
 	await draws(tab);
 	const wide = await tab.evaluate(() => document.documentElement.scrollWidth);

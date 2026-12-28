@@ -3,12 +3,16 @@
 // get everything at once (engine/opening.ts, housesFor).
 import type { WebGLRenderer } from 'three';
 import type { Frame } from '../part';
-import { type Builders, builders } from './builders';
+import type { Builders } from './builders';
 import type { Eye, Part } from './contract';
 import { Follow } from './eye';
 import { type Helper, hire } from './helper';
 import { Keeper, type Limits, LIMITS } from './keeper';
 import { Sender } from './send';
+
+/** The builders themselves, for a page whose worker does not start. All others are spared them: they
+ * grow with every part that moves over (gates/stream-early-page.test.ts). */
+const here = async (): Promise<Builders> => (await import('./builders')).builders();
 
 /** Addresses as a worker understands them, which lies in another folder than the page. */
 export const whole = (address: string): string => {
@@ -28,7 +32,7 @@ export class Stream {
 	/** `worker` is the address of its script; without one the page builds everything itself. */
 	constructor(renderer: WebGLRenderer, worker?: string, limits: Limits = { ...LIMITS }) {
 		this.sender = new Sender(renderer);
-		this.helper = hire(worker && whole(worker), builders);
+		this.helper = hire(worker && whole(worker), here);
 		this.keeper = new Keeper([], (it) => this.sender.send(it), limits);
 	}
 

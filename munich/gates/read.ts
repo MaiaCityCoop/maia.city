@@ -5,6 +5,8 @@ import type { Pt } from '../city/geo';
 import { heightField, type HeightMeta } from '../city/height';
 import { readOutlines, type Outline } from '../city/outlines';
 import { unpack } from '../city/pack';
+// Whoever builds a Space by itself gets the solid things of the whole city from here.
+import '../engine/solid/register';
 import rails from './rails.truth.json';
 
 export function asset<M>(name: string) {

@@ -1,7 +1,8 @@
 // The traffic as a function of the second and the hour. It runs in even steps from a start that is
 // always the same, and keeps a copy every few seconds, so a film may jump to any moment.
 import { BIKE, CAR } from '../network/lanes';
-import type { Folk } from '../folk';
+import { Folk } from '../folk';
+import type { Rounds } from '../folk/rounds';
 import { Yield } from '../folk/yield';
 import type { Plan } from '../network/plan';
 import { made } from '../../render/queue';
@@ -68,19 +69,19 @@ export class World {
 	/** The step that was asked for last. */
 	private goal = 0;
 
-	/** `folk` are the people of the city (folk/index.ts); without them only the walker is on foot. */
+	/** `rounds` are the people of the city (folk/town.ts); without them only the walker is on foot. */
 	constructor(
 		readonly plan: Plan,
-		folk: Folk | null = null
+		readonly rounds: Rounds | null = null
 	) {
 		const paths = plan.rails + plan.routes.length;
-		this.now = new State(paths);
+		this.now = new State(paths, rounds?.start.length);
 		this.bars = new Bars(paths);
 		this.cars = new Cars(plan, this.now, this.bars, this.kinds);
 		this.trams = new Trams(plan, this.now, this.bars, this.cars.length);
 		this.buses = new Buses(plan, this.now, this.bars, this.cars.length, this.trams.length);
 		this.trams.buses = this.buses.room;
-		this.people = new Yield(folk, plan.paths);
+		this.people = new Yield(rounds && new Folk(rounds, this.now), plan.paths);
 		this.cars.folk = this.trams.folk = this.buses.folk = this.people;
 		this.doors = plan.net.links.filter((l) => l.junction === -2).map((l) => l.b);
 	}
@@ -129,7 +130,8 @@ export class World {
 	}
 
 	private step(): void {
-		const { now, cars, trams, buses } = this;
+		const { now, cars, trams, buses, people } = this;
+		people.look();
 		trams.announce();
 		buses.announce();
 		for (let i = 0; i < VEHICLES; i++) cars.decide(i);
@@ -139,6 +141,7 @@ export class World {
 		for (let t = 0; t < TRAMS; t++) trams.move(t);
 		for (let i = CARS; i < CARS + BUSES; i++) buses.move(i);
 		buses.depart(this.hour);
+		people.step();
 		now.clock[0]!++;
 	}
 

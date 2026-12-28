@@ -4,7 +4,7 @@
 // nobody is in the beer garden and on the Oktoberfest at once.
 import type { Rung } from '../small';
 import type { PartName } from '../solid/register';
-import { plus, type Weight } from './contract';
+import { NOTHING, plus, type Weight } from './contract';
 import type { TileFiles } from './houses';
 
 const MB = 1e6;
@@ -83,6 +83,25 @@ export const POT: Weight = [GREEN, GROUND, WATER, RIVERSIDE].reduce(
 	BUILT
 );
 
+/** What a phone gets at each step of the ladder it goes down when its browser has closed the page
+ * (ui/stay/ladder.ts). It is the same city in other numbers: `lid` is the share of the pot, `reach`
+ * the share of the metres from which on something comes, `sharp` the most pixels drawn for one of the
+ * page's. Sharpness gives way first, for it takes room everywhere. The last step is the first picture
+ * and what is around the eye, and nothing after that (`whole`). `rung` is what still goes by the
+ * two names of before (engine/small.ts). */
+export const STEPS = {
+	pocket: { rung: 'pocket', lid: 1, reach: 1, sharp: 1.25, whole: true },
+	soft: { rung: 'pocket', lid: 1, reach: 1, sharp: 1, whole: true },
+	bare: { rung: 'bare', lid: 0.75, reach: 0.55, sharp: 1, whole: true },
+	plain: { rung: 'bare', lid: 0.75, reach: 0.55, sharp: 0.8, whole: false }
+} as const satisfies Record<string, Gives>;
+type Gives = { rung: Rung; lid: number; reach: number; sharp: number; whole: boolean };
+export type Step = keyof typeof STEPS;
+/** From the most to the least. */
+export const LADDER = Object.keys(STEPS) as Step[];
+/** The lid of a small city; a computer's first picture has that of a phone. */
+export const lidOf = (rung: Rung = 'pocket'): Weight => plus(NOTHING, POT, STEPS[rung].lid);
+
 /** What is all over the city and still built once, around the place the page opened at. Beyond it
  * the page has to open anew (ui/travel.ts). Whoever lets one of these stream takes it out here, and
  * whoever takes out the last one has taken away the reload. */
@@ -109,9 +128,7 @@ const ALL: ReadonlySet<PartName> = new Set([...(Object.keys(SITES) as SiteName[]
 type Which = { rung?: Rung; tiles?: Partial<TileFiles> };
 /** Whether anything streams in a city out of these files, wherever it opens. */
 export const streams = ({ rung, tiles }: Which): boolean => !!rung && !!tiles;
-/** The parts the opening leaves out there: those that come and go by themselves, which the smallest
- * city has none of at all, and those that stand all over the city in another way (growing.ts). */
+/** The parts the opening leaves out there: those that come and go by themselves, and those that stand
+ * all over the city in another way (growing.ts). */
 export const coming = (files: Which): ReadonlySet<PartName> =>
-	streams(files)
-		? new Set([...(files.rung === 'bare' ? NONE : ALL), ...grownBy(files.tiles!)])
-		: NONE;
+	streams(files) ? new Set([...ALL, ...grownBy(files.tiles!)]) : NONE;

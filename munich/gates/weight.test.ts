@@ -2,6 +2,7 @@
 // city keeps on the graphics card is counted here, on a card of paper, and has to stay under what a
 // phone can carry, whoever adds something to the city.
 import { expect, test } from 'bun:test';
+import { statSync } from 'node:fs';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, WebGLRenderer } from 'three';
 import { WebGLArrayRenderTarget, WebGLRenderTarget } from 'three';
 import { bodyFor } from '../engine/people/measured/switch';
@@ -9,7 +10,7 @@ import type { Rung } from '../engine/pocket';
 import { keepBook } from '../film/weight/card';
 import { type Counted, type Home, download, onDisk, printed } from '../film/weight/count';
 import { paperCanvas } from '../film/weight/paper';
-import { pageScript } from '../page/build';
+import { pageScripts } from '../page/build';
 import { lighter } from '../ui/stay/picked';
 
 const COUNT = new URL('../film/weight/count.ts', import.meta.url).pathname;
@@ -36,6 +37,19 @@ const LEFT = 25e6;
 const FETCH = 20e6;
 /** Of these the page's own script, packed. */
 const SCRIPT = 2.1e6;
+/** Bytes over the air before somebody can move in the first picture: the first script, the land, the
+ * far houses of the whole city, and the near ones around them (gates/stream-early-walk.test.ts counts
+ * what is asked for). */
+const MOVES = 3e6;
+/** Of these the script. Whatever the first picture does not need belongs behind ui/views.ts. */
+const FIRST = 0.45e6;
+
+/** What the page's scripts weigh, packed. */
+const scripts = pageScripts().then(({ all, first, city }) => {
+	const packed = (names: string[]) =>
+		names.reduce((sum, name) => sum + Bun.gzipSync(all[name]!).length, 0);
+	return { first: packed(first), city: packed(city) };
+});
 
 test('the book knows what a picture and a surface weigh, and forgets what is thrown away', () => {
 	const canvas = paperCanvas(64, 64);
@@ -103,11 +117,36 @@ test('a phone fetches less than a computer, and not more than a short film', asy
 	const phone = download(lighter(onDisk(), 'auto', true), body('coarse'));
 	expect(phone).toBe(download(lighter(onDisk(), 'auto', true)));
 	expect(download(onDisk(), body('fine'))).toBeGreaterThan(download(onDisk()));
+	// Every page opens with the first picture, so its land and its far houses count on every page.
+	const files = lighter(onDisk(), 'auto', true);
+	const { early, tiles } = files;
+	const drawn = [early!, tiles!.houses.far!].map((url) => statSync(new URL(url)).size);
+	expect(phone - download({ ...files, early: undefined, tiles: undefined })).toBe(
+		drawn[0]! + drawn[1]!
+	);
 	// The script counts too, packed as every host sends it.
-	const script = Bun.gzipSync(await pageScript()).length;
-	expect(script).toBeLessThan(SCRIPT);
-	expect(phone + script).toBeLessThan(FETCH);
+	const { first, city } = await scripts;
+	expect(first + city).toBeLessThan(SCRIPT);
+	expect(phone + first + city).toBeLessThan(FETCH);
 	expect(phone).toBeLessThan(download(onDisk()) * 0.75);
+}, 60_000);
+
+test('one can move long before the city is whole, and its script is not waited for', async () => {
+	const { first, city } = await scripts;
+	const { terrain, early, tiles } = onDisk();
+	const { far, ...near } = tiles!.houses;
+	const sizes = (urls: readonly string[]) => urls.map((url) => statSync(new URL(url)).size);
+	const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
+	const land = sum(sizes([terrain, early!, far!]));
+	// The nine heaviest tiles of the whole city side by side are more than anybody stands between.
+	const heaviest = sizes(Object.values(near)).sort((a, b) => b - a);
+	const around = sum(heaviest.slice(0, 9));
+	console.log(
+		`before one moves: ${first} bytes of script, ${land} of land and far houses, ` +
+			`at most ${around} of near ones; with the whole city ${city} of script, room for ${SCRIPT - first - city}`
+	);
+	expect(first).toBeLessThan(FIRST);
+	expect(first + land + around).toBeLessThan(MOVES);
 }, 60_000);
 
 /** Opens a city in a process of its own, and lets nothing in it weigh more than it may. */

@@ -36,13 +36,16 @@ export type Parts = {
 	baked: Baked;
 	ways: Ways;
 	air: Air;
+	/** The streets with their people (traffic/folk/town.ts); without them nobody else is on foot. */
+	world?: World;
 };
 
 /** Nobody draws here. */
 const unseen = { place() {}, drive() {} } as unknown as Fleet;
 
-export function wholeOf({ plan, parked, walls, height, baked, ways, air }: Parts) {
-	const world = new World(plan);
+export function wholeOf(parts: Parts) {
+	const { plan, parked, walls, height, baked, ways, air } = parts;
+	const world = parts.world ?? new World(plan);
 	const land = waveLand(seamed(height));
 	const ground = bridged(land);
 	const space = new Space(ground, walls.list, baked);

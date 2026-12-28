@@ -3,7 +3,7 @@
 // a picture which is running already need not stop for them (render/arrival.ts).
 import type { Object3D } from 'three';
 import { cleared, clearedBeds } from '../city/clear';
-import type { HeightAt } from '../city/height';
+import type { HeightAt, HeightMeta } from '../city/height';
 import type { Outline } from '../city/outlines';
 import { type Arrays, load } from '../city/pack';
 import type { Layer } from '../film/types';
@@ -78,22 +78,33 @@ export type Files = MapFiles & {
 	/** The houses tile by tile (stream/houses). A small city that has them shows all of Munich's, those
 	 * around the eye as fine as ever; without them only those near the place it opened at. */
 	tiles?: TileFiles;
+	/** The ground as a small picture, for whoever looks on before the map is there (stream/early). */
+	early?: string;
 };
 
-/** The land everybody stands on: the baked heights, bent wherever a place brings ground of its own. */
-export const landOf = (plain: HeightAt, lake: boolean): HeightAt =>
-	bridged(walked(stadiumLand(wiesnLand(waveLand(lake ? seamed(plain) : plain)))));
+/** The baked heights as they lie in their file. */
+export async function readHeights(file: string): Promise<{ meta: HeightMeta; cm: Int16Array }> {
+	const { meta, arrays } = await load<HeightMeta>(file);
+	return { meta, cm: arrays.cm as Int16Array };
+}
+
+/** The baked heights, bent wherever a place brings ground of its own, without the bridges over it. */
+export const bentLand = (plain: HeightAt, lake: boolean): HeightAt =>
+	walked(stadiumLand(wiesnLand(waveLand(lake ? seamed(plain) : plain))));
+/** The land everybody stands on. */
+export const landOf = (plain: HeightAt, lake: boolean): HeightAt => bridged(bentLand(plain, lake));
 
 /**
  * Fetches the map. The body all people are made from comes along, because the first of them is
- * dressed as soon as the map is here, and their models are made meanwhile (parts.ts, dressed); the smallest city has neither them nor trams.
+ * dressed as soon as the map is here, and their models are made meanwhile (parts.ts, dressed); the
+ * smallest city has neither them nor trams. `by` fetches.
  */
-export async function readMap(files: MapFiles, rung?: Rung): Promise<Baked> {
+export async function readMap(files: MapFiles, rung?: Rung, by = load): Promise<Baked> {
 	const small = rung === 'bare';
 	const more = (small ? ['water'] : ['lines', 'water']) as ('lines' | 'water')[];
 	const names = [...MAP, ...more.filter((name) => files[name])];
 	const bodies = small ? undefined : openPeople(makeAside);
-	const loaded = await Promise.all(names.map((name) => load(files[name]!)));
+	const loaded = await Promise.all(names.map((name) => by(files[name]!)));
 	await bodies;
 	return Object.fromEntries(names.map((name, i) => [name, loaded[i]])) as Baked;
 }

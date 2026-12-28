@@ -19,7 +19,6 @@
 .munich canvas[hidden] {
 	visibility: hidden;
 }
-.munich-status,
 .munich-title {
 	position: absolute;
 	inset: 0;
@@ -31,15 +30,22 @@
 	text-shadow: 0 1px 14px rgb(0 0 0 / 0.6);
 	pointer-events: none;
 }
-/* Under the words a shade: behind them the sky is already bright. */
-.munich-status {
-	background: radial-gradient(24rem 9rem at center, rgb(12 18 24 / 0.72), transparent);
+/* What is still on its way, below the names of the map's makers: at the edge, and never a card. */
+.munich-coming {
+	position: absolute;
+	top: 3.7rem;
+	left: 1rem;
+	max-width: calc(100% - 2rem);
+	margin: 0;
+	font-size: 0.8125rem;
+	text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
+	pointer-events: none;
 }
-.munich-status small {
-	max-width: 34ch;
-	margin: 0.8rem auto 0;
-	font-size: 0.9375rem;
-	text-wrap: balance;
+/* Where thumbs play the buttons are above and the panel is folded: there it lies below the stick. */
+.thumbs .munich-coming {
+	top: auto;
+	bottom: max(0.5rem, env(safe-area-inset-bottom));
+	font-size: 0.75rem;
 }
 .munich-title {
 	transition: opacity 0.6s;
@@ -381,5 +387,9 @@
 		top: max(0.9rem, env(safe-area-inset-top));
 		max-width: calc(100% - 12.5rem);
 		font-size: 0.75rem;
+	}
+	/* Their names take three lines here. */
+	.munich-coming {
+		top: max(5rem, calc(env(safe-area-inset-top) + 4.2rem));
 	}
 }

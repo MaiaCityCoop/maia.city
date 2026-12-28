@@ -21,6 +21,9 @@ export function listens(guest: Page): string[] {
 	guest.on('console', (said) => {
 		if (/Shader Error|not compiled/.test(said.text())) broken.push(said.text().slice(0, 2000));
 	});
+	// Whoever walks already goes on without the part that broke, and the page only says so here.
+	const says = /^(the city is not whole|a frame failed)/;
+	guest.on('console', (it) => says.test(it.text()) && broken.push(it.text()));
 	return broken;
 }
 
@@ -29,11 +32,13 @@ export async function stands(guest: Page, address: string, broken: string[]) {
 	const began = Date.now();
 	const seconds = () => Math.round((Date.now() - began) / 1000);
 	await guest.goto(address);
-	const building = guest.locator('.munich-status', { hasText: 'Building' });
-	await expect(building).toBeVisible();
+	// One can move long before that; a line at the edge says what is still coming (ui/coming.ts).
+	const coming = guest.locator('.munich-coming');
+	await expect(coming).toBeVisible({ timeout: 60_000 });
+	console.log(`the first picture after ${seconds()} s`);
 	let step = '';
-	while (await building.count()) {
-		const now = (await building.textContent({ timeout: 60_000 }).catch(() => step)) ?? step;
+	while (!(await guest.locator('[data-whole]').count())) {
+		const now = (await coming.textContent({ timeout: 5000 }).catch(() => step)) ?? step;
 		if (now !== step) console.log(`${seconds()} s ${now}`);
 		step = now;
 		expect(broken).toEqual([]);

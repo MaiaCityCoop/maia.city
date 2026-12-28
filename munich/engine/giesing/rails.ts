@@ -7,7 +7,7 @@ import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
 import { drawn, WORDS } from '../ground/facets';
 import { GAUGE, GROOVE, RAIL_HEAD } from '../ground/kinds';
-import { along, pad } from '../ground/plan/shapes';
+import { along, pad } from '../ground/plan/along';
 import type { Baked } from '../parts';
 import { made } from '../render/queue';
 import { tramsOf } from '../riverside';

@@ -20,6 +20,9 @@ export type Standing = {
 	until: Until[];
 };
 const ROW = 6;
+/** Instead of how far within its walls a house still stops somebody: it is not there at all, for a
+ * drone in the arch either. */
+const GONE = -2;
 
 /** In the worker: all that stands in a tile, with its walls edge by edge. */
 export function standingIn({ meta, baked, houses, special }: HouseTile): Standing {
@@ -61,6 +64,10 @@ export function standingIn({ meta, baked, houses, special }: HouseTile): Standin
 		if (it) until.push([many!.length, it[1], it[2]]);
 		const low = bottom! > 0 ? base! + bottom! : base! - 3;
 		add(low, base! + top!, box, cut.get(i) ?? own.flatMap(wallsOf));
+		if (!it || !cut.has(i)) continue;
+		// The house that is drawn until the landmark stands has no gate, so nobody walks through it.
+		until.push([many!.length, it[1], GONE]);
+		add(low, base! + top!, box, own.flatMap(wallsOf));
 	}
 	const { over } = special;
 	for (let k = 0; k < over!.length; k += 3 + over![k + 2]! * 2) {
@@ -193,7 +200,9 @@ export class NearWalls implements Indoors {
 	private loosen({ lots, until }: Held): void {
 		for (const [i, name, loose] of until) {
 			const { first, solids } = lots.findLast((lot) => lot.first <= i)!;
-			solids.loose[i - first] = !this.names.has(name) ? 0 : loose < 0 ? Infinity : loose;
+			const there = this.names.has(name);
+			if (loose === GONE) solids.gone[i - first] = Number(there);
+			else solids.loose[i - first] = !there ? 0 : loose < 0 ? Infinity : loose;
 		}
 	}
 

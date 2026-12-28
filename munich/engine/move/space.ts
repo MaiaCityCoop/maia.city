@@ -5,7 +5,7 @@ import type { HeightAt } from '../../city/height';
 import type { Outline } from '../../city/outlines';
 import type { Season } from '../../film/types';
 import type { Baked } from '../parts';
-import { bodiesOf } from '../solid/register';
+import { allOf } from '../solid/all';
 import type { Body } from '../body';
 import { Roads } from './roads';
 import { newTouch, Solids, sorted, type Touch } from './solids';
@@ -91,7 +91,7 @@ export class Space {
 		readonly height: HeightAt,
 		list: readonly Outline[],
 		baked?: Baked,
-		bodies: readonly Body[] = bodiesOf({ height, list, baked }),
+		bodies: readonly Body[] = allOf({ height, list, baked }),
 		own: { solids?: Solids; roads?: Roads | undefined } = {}
 	) {
 		const [blocks, posts] = sorted(bodies);

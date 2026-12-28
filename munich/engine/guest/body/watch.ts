@@ -6,6 +6,8 @@ import { TRAM_CABINS } from '../../move/cabins';
 import { type Cabin, newPose, outward, type Pose, type Trip } from '../../move/ride';
 import { Space } from '../../move/space';
 import { newWish, type Wish } from '../../move/wish';
+// Whoever is watched alone, without a city, still walks among all that is solid in it.
+import '../../solid/register';
 import { type Stand, yardOf } from '../../move/yard';
 import { Fleet } from '../../play/boats/lake/fleet';
 import { Boating } from '../../play/boats/ride/boating';

@@ -1,11 +1,11 @@
 // The baked map as the stand-alone page finds it: beside itself, in assets/.
 import { DATA } from '../versions';
 import { GAMES } from '../modules/list';
-import { Room } from '../modules/play/room';
 import { floors } from './floors' with { type: 'macro' };
 import { greens, groundTiles, stones, tiles, waterTiles } from './tiles' with { type: 'macro' };
 
 export const NAMES = [
+	'early',
 	'terrain',
 	'ground',
 	'buildings',
@@ -56,8 +56,7 @@ export const files = {
 export const modules = {
 	player: 'assets/modules/player.js',
 	quickjs: 'assets/modules/quickjs.wasm',
-	// This page is one script, so what draws a game is in it already.
-	room: async () => ({ Room }),
+	room: () => import('../modules/play/room'),
 	games: Object.fromEntries(
 		GAMES.map(({ name, runs }) => [
 			name,

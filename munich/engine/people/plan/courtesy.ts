@@ -26,8 +26,6 @@ type Aside = { planned: number; off: number };
 export class Courtesy {
 	private readonly out = new Map<number, Aside>();
 	private readonly at = { x: 0, y: 0, z: 0, heading: 0 };
-	/** The table as this left it; whoever else changed it sends all of it to the card. */
-	private version = -1;
 
 	constructor(
 		private readonly people: People,
@@ -36,8 +34,7 @@ export class Courtesy {
 
 	update({ camera, above, time, dt }: Pick<Frame, 'camera' | 'above' | 'time' | 'dt'>): void {
 		const { people, out } = this;
-		const { texture, blocks } = people;
-		const whole = texture.version !== this.version;
+		const { blocks } = people;
 		const { x, z } = camera.position;
 		if (above < HIGH)
 			for (let b = 0; b < blocks.length; b++) {
@@ -48,9 +45,7 @@ export class Courtesy {
 			}
 		if (!out.size) return;
 		for (const [i, own] of out) this.step(i, own, above < HIGH, x, z, time, dt);
-		if (whole || texture.updateRanges.length > 400) texture.clearUpdateRanges();
-		texture.needsUpdate = true;
-		this.version = texture.version;
+		people.send();
 	}
 
 	/** Remembers somebody who is about to walk into the one in the street. */

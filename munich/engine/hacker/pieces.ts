@@ -2,8 +2,7 @@
 // whoever sits on its arches, walks and drives over it comes after it and goes before it.
 import { Group } from 'three';
 import type { Frame, Part } from '../part';
-import type { Kit } from '../parts';
-import type { Piece } from '../stream/pieces';
+import type { Kit, Piece } from '../parts';
 import { gathered } from './life/folk';
 import { Bottles } from './life/left';
 import { mouldTraffic, Traffic } from './life/traffic';

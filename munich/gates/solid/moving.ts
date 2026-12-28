@@ -2,6 +2,7 @@
 // weekday, twice a second. Counted are meetings, not pictures: two that stay in each other for ten
 // seconds are one. Whoever sits is left out, for a chair and a table are around them.
 import { People } from '../../engine/people/table';
+import { Waiters } from '../../engine/people/plan/behind';
 import { crowdAt } from '../../engine/people/crowd';
 import { SIZE, TRAM } from '../../engine/traffic/sim/kinds';
 import { carPose, newPose, tramPose } from '../../engine/traffic/sim/pose';
@@ -71,6 +72,8 @@ function vehicles(out: Mover[]): void {
 }
 
 const folk = once(() => new People(town().people, town().ways, height));
+/** Puts everybody who waits for a tram where the city draws them. */
+const waiters = once(() => new Waiters(folk(), town()));
 const spot = { x: 0, y: 0, z: 0, heading: 0 };
 /** Those who walk, or those who stay where they are, of all who are out at this hour. */
 function people(time: number, hour: number, rests: boolean, out: Mover[]): void {
@@ -218,6 +221,7 @@ export function meetings(hour: number): { found: Meeting[]; about: Record<string
 	const about: Record<string, number> = { 'person at rest': many };
 	for (; t < LONG; t += EACH) {
 		w.to(t, hour);
+		waiters().update({ dt: EACH });
 		const list: Mover[] = [];
 		vehicles(list);
 		people(t, hour, false, list);

@@ -7,6 +7,8 @@ import type { Knot } from './rails';
 const TRAIN = 38;
 /** Metres before the first crossing of a junction where the nose of a waiting tram may be. */
 const LINE = 2;
+/** Metres of a turning in the open after which it comes onto the rails from the side. */
+const JOINS = 4;
 
 /** Places in metres of one route, in the order of its knots. */
 export type Holds = {
@@ -17,13 +19,16 @@ export type Holds = {
 };
 
 type Crossing = { line: number; end: number };
-/** The junctions a track passes: where a tram may wait before each, and where it is through. */
+/** The junctions where others cross a track or join it: where a tram may wait before each, and
+ * where it is through. */
 function crossingsOf(list: Contact[], junctionOf: (path: number) => number): Crossing[] {
 	const all: Crossing[] = [];
 	const last = new Map<number, Crossing>();
 	for (const c of list) {
 		const junction = junctionOf(c.path);
-		if (c.same || junction < 0) continue;
+		// Who only follows the track waits behind the tram. Who joins it from the side waits in the
+		// junction, and all who have to pass there wait for them.
+		if (junction < 0 || (c.same && c.p0 < JOINS)) continue;
 		const was = last.get(junction);
 		// A loop may pass one junction twice.
 		if (was && c.t0 < was.end + TRAIN) {

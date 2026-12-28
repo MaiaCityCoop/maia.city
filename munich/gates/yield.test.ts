@@ -27,7 +27,8 @@ const crossing = (p0: number, p1: number, from: number, to: number) =>
 	({
 		on: { from: [0, 1], p0: [p0], p1: [p1] },
 		first: (_path: number, s: number) => (s < p1 ? 0 : 1),
-		busy: (_k: number, a: number, b: number) => a < to && b > from
+		busy: (_k: number, a: number, b: number) => a < to && b > from,
+		waiting: { claim() {} }
 	}) as unknown as Folk;
 
 test('a car stops before a crossing somebody is on, and drives over one that is free by then', () => {
@@ -178,7 +179,7 @@ test('with people on the crossings the streets still flow', () => {
 });
 
 test('the same second shows the same traffic, whatever was shown before', () => {
-	const again = new World(plan(), (world.people as unknown as { folk: Folk }).folk);
+	const again = new World(plan(), world.rounds);
 	world.to(30, 8);
 	world.to(100, 18);
 	again.to(100, 18);

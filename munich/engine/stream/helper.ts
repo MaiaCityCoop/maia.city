@@ -33,18 +33,24 @@ export function serve(all: object, door = globalThis as unknown as Door): void {
 	};
 }
 
-/** The page's side. `here` makes the objects that do the work if there is no worker. */
-export function hire<T extends object>(address: string | undefined, here: () => T): Helper<T> {
+/** The page's side. `here` makes the objects that do the work if there is no worker; it is asked for
+ * them no sooner than that, so a page may fetch them then. */
+export function hire<T extends object>(
+	address: string | undefined,
+	here: () => T | Promise<T>
+): Helper<T> {
 	const waiting = new Map<
 		number,
 		{ question: Question; done: (v: unknown) => void; no: (e: Error) => void }
 	>();
 	let n = 0;
-	let own: Record<string, Any> | undefined;
+	let own: Promise<Record<string, Any>> | undefined;
 	let worker: Worker | undefined;
-	const alone = ({ who, what, given }: Question) => {
-		own ??= here() as unknown as Record<string, Any>;
-		return own[who]![what]!(...given);
+	const alone = async ({ who, what, given }: Question) => {
+		own ??= (async () => (await here()) as unknown as Record<string, Any>)();
+		// What did not come over the net is asked for again by the next question.
+		own.catch(() => (own = undefined));
+		return (await own)[who]![what]!(...given);
 	};
 	/** Until its first answer nothing is lost if it cannot start: the page does all of it. */
 	let answered = false;

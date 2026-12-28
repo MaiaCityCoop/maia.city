@@ -12,6 +12,7 @@ import { newCam, newWish } from '../engine/move/wish';
 import { BERTHS } from '../engine/play/boats/lake/berths';
 import { Boating } from '../engine/play/boats/ride/boating';
 import { DAY, sunAt } from '../engine/sun';
+import '../engine/solid/register';
 
 const flat = new Space(() => 0, [], undefined, []);
 const sky = airFor('summer', 'clear', 12, sunAt(DAY.summer, 12));
