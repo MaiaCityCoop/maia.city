@@ -222,3 +222,16 @@ test('next takes what passed all checks, before the merge or after it, and nothi
 	expect(deploy.ci!.permissions).toEqual({ contents: 'read', actions: 'read' });
 	expect(ci.what!.permissions).toEqual({ contents: 'read', actions: 'read' });
 });
+
+// Without a limit git waits for ever for a server that says nothing: once a job of five minutes sat
+// in its checkout until it was cancelled. A fetch that fails, actions/checkout tries again by itself.
+test('a checkout that hears nothing from GitHub is given up while there is time to try again', () => {
+	for (const name of ['ci', 'deploy']) {
+		const all = Bun.YAML.parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8')) as {
+			env?: Record<string, string>;
+		};
+		expect(Number(all.env?.GIT_HTTP_LOW_SPEED_LIMIT)).toBeGreaterThan(0);
+		// Three tries and the breaks between them fit into the shortest job with a plan to make.
+		expect(Number(all.env?.GIT_HTTP_LOW_SPEED_TIME ?? Infinity)).toBeLessThanOrEqual(60);
+	}
+});
