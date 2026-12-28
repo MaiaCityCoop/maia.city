@@ -1,0 +1,155 @@
+//! The door of program.wit, carried by hand. The engine adds this file to every program as
+//! src/abi.rs; a program says `mod abi;` and ends with `program!(its_function);`.
+#![allow(dead_code)]
+use std::cell::RefCell;
+
+/** What a program may know. The same input gives the same answer, always. */
+pub struct Input {
+    pub seed: u32,
+    /** Sixtieths of a second since the world began. */
+    pub tick: u32,
+    params: Vec<(String, f32)>,
+    pub text: String,
+}
+impl Input {
+    /** A setting by the name its contract gives it. */
+    pub fn param(&self, name: &str) -> f32 {
+        self.params.iter().find(|p| p.0 == name).map_or(0.0, |p| p.1)
+    }
+    pub fn seconds(&self) -> f32 {
+        self.tick as f32 / 60.0
+    }
+}
+
+/** One shape: 8 numbers for each corner (place, normal, uv), 3 corners for each face. */
+#[derive(Default, Clone)]
+pub struct Part {
+    pub name: u32,
+    pub material: u32,
+    pub corners: Vec<f32>,
+    pub faces: Vec<u32>,
+}
+
+/** One part put somewhere; `turn` is a quaternion (x, y, z, w). */
+#[derive(Clone, Copy)]
+pub struct Placed {
+    pub part: u32,
+    pub material: u32,
+    pub place: [f32; 3],
+    pub turn: [f32; 4],
+    pub size: f32,
+    pub seed: f32,
+}
+
+pub enum Answer {
+    Parts(Vec<Part>),
+    Places(Vec<Placed>),
+    Wrong(String),
+}
+impl From<Vec<Part>> for Answer {
+    fn from(v: Vec<Part>) -> Self {
+        Answer::Parts(v)
+    }
+}
+impl From<Vec<Placed>> for Answer {
+    fn from(v: Vec<Placed>) -> Self {
+        Answer::Places(v)
+    }
+}
+impl<T: Into<Answer>> From<Result<T, String>> for Answer {
+    fn from(v: Result<T, String>) -> Self {
+        v.map_or_else(Answer::Wrong, Into::into)
+    }
+}
+
+#[derive(Default)]
+struct Door {
+    input: Vec<u8>,
+    parts: Vec<Part>,
+    places: Vec<f32>,
+    wrong: String,
+    /** What the engine reads: 0 parts, 1 places, 2 a text; then where they are. */
+    head: Vec<u32>,
+}
+thread_local!(static DOOR: RefCell<Door> = RefCell::new(Door::default()));
+
+fn say(wrong: String) -> *const u32 {
+    DOOR.with_borrow_mut(|d| {
+        d.wrong = wrong;
+        d.head = vec![2, d.wrong.as_ptr() as u32, d.wrong.len() as u32];
+        d.head.as_ptr()
+    })
+}
+
+/** Room for an input of `len` bytes. */
+#[no_mangle]
+pub extern "C" fn door(len: usize) -> *mut u8 {
+    std::panic::set_hook(Box::new(|p| {
+        say(p.to_string());
+    }));
+    DOOR.with_borrow_mut(|d| {
+        d.input = vec![0; len];
+        d.input.as_mut_ptr()
+    })
+}
+/** What it said last: after a panic, why. */
+#[no_mangle]
+pub extern "C" fn why() -> *const u32 {
+    DOOR.with_borrow(|d| d.head.as_ptr())
+}
+
+/** Lines of `name number`, an empty line, then the text. */
+fn read(bytes: &[u8]) -> Input {
+    let all = String::from_utf8_lossy(bytes);
+    let (head, text) = all.split_once("\n\n").unwrap_or((&all, ""));
+    let mut input = Input { seed: 0, tick: 0, params: Vec::new(), text: text.to_string() };
+    for (name, value) in head.lines().filter_map(|l| l.split_once(' ')) {
+        match name {
+            "seed" => input.seed = value.parse().unwrap_or(0),
+            "tick" => input.tick = value.parse().unwrap_or(0),
+            _ => input.params.push((name.to_string(), value.parse().unwrap_or(0.0))),
+        }
+    }
+    input
+}
+
+pub fn answer<T: Into<Answer>>(run: fn(&Input) -> T) -> *const u32 {
+    let input = DOOR.with_borrow(|d| read(&d.input));
+    let given = run(&input).into();
+    DOOR.with_borrow_mut(|d| match given {
+        Answer::Parts(parts) => {
+            d.parts = parts;
+            d.head = vec![0, d.parts.len() as u32];
+            for p in &d.parts {
+                d.head.extend([p.name, p.material]);
+                d.head.extend([p.corners.as_ptr() as u32, p.corners.len() as u32]);
+                d.head.extend([p.faces.as_ptr() as u32, p.faces.len() as u32]);
+            }
+        }
+        Answer::Places(places) => {
+            d.places.clear();
+            for p in &places {
+                d.places.extend([p.part as f32, p.material as f32]);
+                d.places.extend(p.place.iter().chain(&p.turn));
+                d.places.extend([p.size, p.seed, 0.0]);
+            }
+            d.head = vec![1, places.len() as u32, d.places.as_ptr() as u32];
+        }
+        Answer::Wrong(why) => {
+            d.wrong = why;
+            d.head = vec![2, d.wrong.as_ptr() as u32, d.wrong.len() as u32];
+        }
+    });
+    why()
+}
+
+/** Makes a function of the program its one way in. */
+#[macro_export]
+macro_rules! program {
+    ($run:path) => {
+        #[no_mangle]
+        pub extern "C" fn run(_len: usize) -> *const u32 {
+            $crate::abi::answer($run)
+        }
+    };
+}

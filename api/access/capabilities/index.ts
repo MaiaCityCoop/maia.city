@@ -8,6 +8,7 @@ import artifact from './artifact.json';
 import billing from './billing.json';
 import blob from './blob.json';
 import dashboard from './dashboard.json';
+import engine from './engine.json';
 import game from './game.json';
 import identity from './identity.json';
 import job from './job.json';
@@ -29,6 +30,7 @@ export const AREAS: Record<string, Record<string, object>> = {
 	billing,
 	blob,
 	dashboard,
+	engine,
 	game,
 	identity,
 	job,

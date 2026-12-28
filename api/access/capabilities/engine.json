@@ -1,0 +1,50 @@
+{
+	"engine.branch": {
+		"description": "A new branch of an engine document, or a fixed name for one version",
+		"groups": ["admin"]
+	},
+	"engine.built": {
+		"description": "What became of compiling a program's source",
+		"groups": ["admin"]
+	},
+	"engine.compiler": {
+		"description": "Links to the engine's compiler, fetched into our own storage once",
+		"groups": ["admin"]
+	},
+	"engine.create": {
+		"description": "A new engine document, on its branch main",
+		"groups": ["admin"]
+	},
+	"engine.diff": {
+		"description": "What differs between two versions of an engine document",
+		"groups": ["admin"]
+	},
+	"engine.docs": {
+		"description": "The engine's documents (programs, assets, worlds, timelines) with their branches",
+		"groups": ["admin"]
+	},
+	"engine.edit": {
+		"description": "A new version on a branch of an engine document",
+		"groups": ["admin"]
+	},
+	"engine.history": {
+		"description": "The versions that lead to a branch or version",
+		"groups": ["admin"]
+	},
+	"engine.load": {
+		"description": "A document with everything it links to, to play it",
+		"groups": ["admin"]
+	},
+	"engine.merge": {
+		"description": "Bring one branch of an engine document into another",
+		"groups": ["admin"]
+	},
+	"engine.read": {
+		"description": "One version of an engine document: its settings and files",
+		"groups": ["admin"]
+	},
+	"engine.revert": {
+		"description": "A new version that holds what an older one held",
+		"groups": ["admin"]
+	}
+}

@@ -1,0 +1,49 @@
+// The one contract between the engine and its programs. Every program is a plain WASM module with
+// no imports at all: no clock, no network, no files, no WASI. It gets numbers and a text, and it
+// answers with shapes or with places. Browsers do not run components yet, so abi.rs beside this
+// file carries exactly these types through the module's memory by hand; once they do, it is
+// generated from here and no program changes.
+package maia:engine@0.1.0;
+
+interface types {
+	/// What a program may know. The same input gives the same answer, always.
+	record input {
+		seed: u32,
+		/// Sixtieths of a second since the world began (step programs).
+		tick: u32,
+		/// The settings its contract names.
+		params: list<tuple<string, f32>>,
+		/// One free text, such as the moves of a game.
+		text: string,
+	}
+
+	/// One shape: 8 numbers for each corner (place, normal, uv), 3 corners for each face, metres.
+	record part {
+		/// Which of the contract's parts, and which of its materials it is made of.
+		name: u32,
+		material: u32,
+		corners: list<f32>,
+		faces: list<u32>,
+	}
+
+	/// One part put somewhere.
+	record placed {
+		part: u32,
+		material: u32,
+		place: tuple<f32, f32, f32>,
+		turn: tuple<f32, f32, f32, f32>,
+		size: f32,
+		/// Tells one copy from the next, for its material.
+		seed: f32,
+	}
+}
+
+world grower {
+	use types.{input, part};
+	export run: func(i: input) -> result<list<part>, string>;
+}
+
+world stepper {
+	use types.{input, placed};
+	export run: func(i: input) -> result<list<placed>, string>;
+}

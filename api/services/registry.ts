@@ -179,6 +179,13 @@ export const SERVICES = {
 		attempts: 3,
 		description: 'Invoice PDFs Polar hands us a link to.'
 	},
+	sabi: {
+		hosts: ['github.com'],
+		timeoutMs: 120_000,
+		attempts: 3,
+		description:
+			"The engine's compiler, one pinned release: fetched once per environment, checked against its published SHA-256 and kept in our own storage."
+	},
 	web: {
 		hosts: 'public',
 		timeoutMs: 15_000,
