@@ -220,6 +220,8 @@ function deployApi(env: Env, db: Pulled, secrets: Vars, commit: string, bundle: 
 		{
 			...neonEnv(),
 			...secrets,
+			// neon.ts: next runs its jobs hourly.
+			MAIA_ENV: env,
 			NEON_REALTIME_SECRET: db.realtime,
 			MAIA_COMMIT: commit,
 			MAIA_BUNDLE: bundle,
