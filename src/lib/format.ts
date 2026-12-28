@@ -47,6 +47,10 @@ export function duration(seconds: number) {
 export const stopwatch = (seconds: number) =>
 	`${Math.floor(seconds / MINUTE)} min ${seconds % MINUTE} s`;
 
+/** "1:04.5": a moment of something that plays. */
+export const playtime = (seconds: number) =>
+	`${Math.floor(seconds / MINUTE)}:${(seconds % MINUTE).toFixed(1).padStart(4, '0')}`;
+
 /** The first n characters of a hash or a commit. */
 export const short = (hash: string, n = 7) => hash.slice(0, n);
 

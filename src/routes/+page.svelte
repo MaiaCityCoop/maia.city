@@ -193,6 +193,19 @@
 					{#await import('#lib/Flows.svelte') then { default: Flows }}
 						<Flows />
 					{/await}
+				{:else if view === 'playground'}
+					<!-- The engine's three apps bring a GPU kernel: each its own chunk, fetched when opened. -->
+					{#await import('#lib/engine/Playground.svelte') then { default: Playground }}
+						<Playground />
+					{/await}
+				{:else if view === 'assets'}
+					{#await import('#lib/engine/AssetLibrary.svelte') then { default: AssetLibrary }}
+						<AssetLibrary />
+					{/await}
+				{:else if view === 'timelines'}
+					{#await import('#lib/engine/TimelineViewer.svelte') then { default: TimelineViewer }}
+						<TimelineViewer />
+					{/await}
 				{:else if view === 'inbox'}
 					<!-- Every mail, admins only; its own chunk, fetched when opened. -->
 					{#await import('#lib/Inbox.svelte') then { default: Inbox }}

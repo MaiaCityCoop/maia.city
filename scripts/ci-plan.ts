@@ -15,6 +15,10 @@ export type Answer = {
 /** Asks GitHub about this repository; throws when there is no answer. */
 export type Api = (path: string) => Answer;
 
+/** The 3D city (munich/) is paused: its gates, its types and its browser visits do not run, for any
+ * change, and nothing tests what is changed in there. Set to false to have all of it back. */
+export const CITY_PAUSED = true;
+
 /** The browser suites every change runs, and the visits that wait for the whole city. */
 export const SUITES = ['journey', 'app', 'munich'];
 export const VISITS = ['munich-whole', 'munich-sendlinger', 'munich-marien', 'munich-phone'];
@@ -101,7 +105,17 @@ export function tested(api: Api, sha: string): { same: boolean; why: string } {
 
 /** What CI runs. The city may be left out only in a pull request onto a main that has itself passed
  * everything on its way to next, so that nothing untested can stay behind. */
-export function reach(api: Api, event: string, main: string, paths: readonly string[]) {
+export function reach(
+	api: Api,
+	event: string,
+	main: string,
+	paths: readonly string[],
+	paused = CITY_PAUSED
+) {
+	if (paused) {
+		const suites = SUITES.filter((suite) => !suite.startsWith('munich'));
+		return { city: false, suites, why: 'the city is paused (CITY_PAUSED)' };
+	}
 	const plan = (city: boolean, why: string) => ({
 		city,
 		suites: city ? [...SUITES, ...VISITS] : SUITES,

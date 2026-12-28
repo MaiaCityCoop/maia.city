@@ -24,6 +24,7 @@ Plain GitHub Actions:
    the tests, the API bundle on Node 24, the repo checks (`bun run checks`), the TLA+ model, the
    Lean proofs and the browser tests. Its job `ci` is the required check. A change that cannot
    reach the 3D city leaves the city's own tests out (`scripts/ci-plan.ts`); in doubt they run.
+   At the moment the city is paused (`CITY_PAUSED` there): none of its tests run.
 2. Merge to `main`.
 3. **Deploy** (`.github/workflows/deploy.yml`) deploys `next` and runs the adapter contract against
    it. It stops there. If the merged commit is not file for file what CI has passed, CI runs again
@@ -62,6 +63,7 @@ everyone with an account.
 | API (Hono)                | `api/` → Neon Function `api` on `next` and `live`; Bun locally      |
 | Operations                | `api/ops/`: every query and mutation, used by the app and the MCP   |
 | MCP (admins only)         | `api/mcp.ts`: `search` + `execute` over the operations              |
+| 3D engine (admins only)   | `engine/kernel` (Rust, wgpu), `api/engine`, `src/lib/engine`        |
 | Adapters                  | `api/adapters/`: the only code that differs between Neon and PGlite |
 | Live updates (browser)    | `src/lib/live/`: Neon Realtime or a PGlite stream, one interface    |
 | Migrations                | `db/migrations/{accounts,env}/NNNN_*.sql`, applied once, in order   |
@@ -77,6 +79,22 @@ The adapters are the only place where environments differ:
 
 `test/contract.test.ts` is one contract for both: CI runs it on PGlite, and the deploy runs it
 against Neon right after `next` is deployed.
+
+## The 3D engine
+
+Programs, assets, worlds and films are documents in the environment's own database, not files in
+git: each is one Loro graph with branches (`main` first), versions, comparisons and merges. Agents
+write them through the `engine.*` operations; the Playground, the Asset library and the Timeline
+viewer only show them.
+
+- `engine/kernel`: the one trusted part, Rust on wgpu. It draws shapes, surfaces and places and
+  knows no network and no accounts. `bun run engine` builds it into `static/engine` (needs
+  `rustup`).
+- Programs are Rust compiled to WebAssembly by [Sabi](https://github.com/iamacoffeepot/sabi) in the
+  browser of whoever opens a new source first; the result is kept for everyone. They get a seed, a
+  time and their settings, and no imports. `engine/abi/program.wit` is their contract.
+- `engine/starter`: the first documents, a game of chess and a film of it. Publish them with
+  `engine.create`, programs before what links to them.
 
 ## Storage
 

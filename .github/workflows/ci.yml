@@ -56,6 +56,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - run: bun install --frozen-lockfile
+      # The engine's kernel is Rust: built again only when its sources change (scripts/engine.ts).
+      - name: Engine cache
+        uses: actions/cache@v4
+        with:
+          path: static/engine
+          key: engine-${{ hashFiles('engine/kernel/**', 'scripts/engine.ts') }}
       - name: Checks, tests and builds in parallel lanes
         run: bun run ci:lanes
 

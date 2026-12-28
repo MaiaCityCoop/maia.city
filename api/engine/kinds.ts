@@ -1,0 +1,102 @@
+// What each kind of document must say, checked before a branch moves to it. The engine reads only
+// this; whatever else a document's data holds is kept and shown, not obeyed.
+import * as z from 'zod';
+import type { Content, DocKind, Link } from '../shared';
+import { OpError } from '../ops/registry';
+
+const name = z.string().regex(/^[a-z][a-z0-9_]{0,40}$/, 'a name: a-z, 0-9 and _');
+const point = z.tuple([z.number(), z.number(), z.number()]);
+const link = z.object({ doc: z.string(), at: z.string() });
+const params = z.record(name, z.number());
+
+/** A number a program asks for: a switch is one from 0 to 1 in steps of 1. */
+const dial = z.object({
+	label: z.string(),
+	min: z.number(),
+	max: z.number(),
+	step: z.number().positive(),
+	value: z.number()
+});
+const material = z.object({ shader: link, params: params.default({}) });
+
+const KINDS = {
+	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL. */
+	program: z.object({
+		type: z.enum(['grow', 'step', 'shade']),
+		params: z.record(name, dial).default({}),
+		parts: z.array(name).default([]),
+		materials: z.array(name).default([])
+	}),
+	asset: z.object({
+		program: link,
+		seed: z.number().int().min(0).default(1),
+		params: params.default({}),
+		materials: z.record(name, material)
+	}),
+	world: z.object({
+		/** How long what happens here takes; then it begins again. */
+		seconds: z.number().positive().max(3600).default(30),
+		sun: z.object({
+			height: z.number(),
+			turn: z.number(),
+			strength: z.number(),
+			warmth: z.number()
+		}),
+		sky: z.object({ strength: z.number() }),
+		floor: material,
+		assets: z.record(name, link),
+		nodes: z.array(z.object({ id: z.string(), asset: name, parts: z.array(name), place: point })),
+		steps: z.array(
+			z.object({
+				id: z.string(),
+				program: link,
+				asset: name,
+				place: point,
+				params: params.default({}),
+				text: z.string().max(20_000).default('')
+			})
+		)
+	}),
+	timeline: z.object({
+		world: link,
+		shots: z.array(
+			z.object({
+				id: z.string(),
+				title: z.string(),
+				seconds: z.number().positive().max(600),
+				/** The world's second at which the shot begins, and how fast time runs in it. */
+				from: z.number().min(0),
+				speed: z.number().default(1),
+				fade: z.number().min(0).default(0),
+				keys: z
+					.array(
+						z.object({ id: z.string(), t: z.number(), eye: point, look: point, fov: z.number() })
+					)
+					.min(1)
+			})
+		)
+	})
+} as const satisfies Record<DocKind, z.ZodType>;
+
+/** Throws what is wrong with a document of this kind, naming the place. */
+export function checkKind(kind: DocKind, { data, files }: Content) {
+	const read = KINDS[kind].safeParse(data);
+	if (!read.success) {
+		const [first] = read.error.issues;
+		throw new OpError(400, `bad_input: data.${first.path.join('.')}: ${first.message}`);
+	}
+	if (kind !== 'program') return;
+	const wants = (data as { type: string }).type === 'shade' ? 'surface.wgsl' : 'src/lib.rs';
+	if (!files[wants]) throw new OpError(400, `bad_input: a program like this has a file ${wants}`);
+}
+
+/** Every document that this data links to. */
+export function linksIn(value: unknown, found: Link[] = []): Link[] {
+	if (Array.isArray(value)) for (const v of value) linksIn(v, found);
+	else if (value && typeof value === 'object') {
+		const { doc, at } = value as Partial<Link>;
+		if (typeof doc === 'string' && typeof at === 'string') found.push({ doc, at });
+		else for (const v of Object.values(value)) linksIn(v, found);
+	}
+	return found;
+}

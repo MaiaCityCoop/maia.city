@@ -9,7 +9,8 @@ const types: Record<string, string> = {
 	'.js': 'text/javascript',
 	'.css': 'text/css',
 	'.svg': 'image/svg+xml',
-	'.json': 'application/json'
+	'.json': 'application/json',
+	'.wasm': 'application/wasm'
 };
 createServer(async (req, res) => {
 	const path = normalize(decodeURIComponent(new URL(req.url!, 'http://x').pathname)).replace(

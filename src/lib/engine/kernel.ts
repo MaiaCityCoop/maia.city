@@ -1,0 +1,39 @@
+// The kernel (engine/kernel, Rust on wgpu), loaded once from the site's own files. It is built
+// beside the app and not through its packer, so its types are written here.
+import { resolve } from '$app/paths';
+
+export type Kernel = {
+	part(id: number, corners: Float32Array, faces: Uint32Array): void;
+	material(id: number, wgsl: string, names: string[], values: Float32Array): void;
+	light(
+		height: number,
+		turn: number,
+		strength: number,
+		warmth: number,
+		sky: number,
+		floor: number
+	): void;
+	draw(width: number, height: number, camera: Float32Array, places: Float32Array): void;
+	free(): void;
+};
+type Module = {
+	default: () => Promise<unknown>;
+	Kernel: { open(canvas: HTMLCanvasElement): Promise<Kernel> };
+};
+
+let loaded: Promise<Module> | null = null;
+async function load(): Promise<Module> {
+	const module = (await import(/* @vite-ignore */ `${resolve('/')}engine/kernel.js`)) as Module;
+	await module.default();
+	return module;
+}
+
+export async function openKernel(canvas: HTMLCanvasElement): Promise<Kernel> {
+	if (!('gpu' in navigator))
+		throw new Error('This browser has no WebGPU. A current Chrome, Edge or Safari has it.');
+	loaded ??= load().catch((e) => {
+		loaded = null;
+		throw e;
+	});
+	return (await loaded).Kernel.open(canvas);
+}

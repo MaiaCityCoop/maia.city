@@ -39,7 +39,7 @@ export default defineConfig({
 	server: {
 		port: Number(process.env.PORT ?? 5173),
 		strictPort: true,
-		// The 3D city keeps everything of its own in one folder beside src.
-		fs: { allow: ['munich'] }
+		// The 3D city and the engine keep everything of their own in folders beside src.
+		fs: { allow: ['munich', 'engine'] }
 	}
 });

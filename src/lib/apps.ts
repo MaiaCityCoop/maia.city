@@ -12,11 +12,25 @@ export type AppView =
 	| 'identities'
 	| 'membership'
 	| 'inbox'
-	| 'flows';
+	| 'flows'
+	| 'playground'
+	| 'assets'
+	| 'timelines';
 
 /** The drawn icons a card may show (each one is an IconName of Icon.svelte). Kept here, not
  *  imported, so plain TypeScript (gates, tests) reads this file without the Svelte compiler. */
-export type AppIcon = 'file' | 'memory' | 'story' | 'people' | 'mail' | 'badge' | 'path' | 'link';
+export type AppIcon =
+	| 'file'
+	| 'memory'
+	| 'story'
+	| 'people'
+	| 'mail'
+	| 'badge'
+	| 'path'
+	| 'link'
+	| 'play'
+	| 'cube'
+	| 'frame';
 
 export type AppSize = 'feature' | 'wide' | 'small';
 
@@ -36,6 +50,33 @@ export type App = {
 };
 
 export const APPS: readonly App[] = [
+	{
+		view: 'playground',
+		title: 'Playground',
+		icon: 'play',
+		group: 'Worlds',
+		line: 'A small living world: a game of chess that plays itself.',
+		size: 'feature',
+		who: 'admin'
+	},
+	{
+		view: 'assets',
+		title: 'Asset library',
+		icon: 'cube',
+		group: 'Worlds',
+		line: 'What worlds are made of: shape, settings, code.',
+		size: 'wide',
+		who: 'admin'
+	},
+	{
+		view: 'timelines',
+		title: 'Timeline viewer',
+		icon: 'frame',
+		group: 'Worlds',
+		line: 'Films shot in the playground, version beside version.',
+		size: 'wide',
+		who: 'admin'
+	},
 	{
 		view: 'stories',
 		title: 'Stories',

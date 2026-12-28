@@ -50,7 +50,10 @@
 		| 'node'
 		| 'diamond'
 		| 'tray'
-		| 'plug';
+		| 'plug'
+		| 'play'
+		| 'pause'
+		| 'cube';
 </script>
 
 <script lang="ts">
@@ -212,5 +215,11 @@
 		<path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z" />
 	{:else if name === 'plug'}
 		<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3" />
+	{:else if name === 'play'}
+		<path d="M7 4.5v15l12-7.5z" />
+	{:else if name === 'pause'}
+		<path d="M8 5v14M16 5v14" />
+	{:else if name === 'cube'}
+		<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
 	{/if}
 </svg>

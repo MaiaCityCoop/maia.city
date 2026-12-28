@@ -82,7 +82,7 @@ test('when GitHub does not answer, everything is tested', () => {
 		throw new Error('502');
 	};
 	expect(tested(silent, MERGE).same).toBe(false);
-	expect(reach(silent, 'pull_request', MAIN, ['api/urls.ts']).city).toBe(true);
+	expect(reach(silent, 'pull_request', MAIN, ['api/urls.ts'], false).city).toBe(true);
 });
 
 test('what cannot reach the city does not wait for it, and all else does', () => {
@@ -126,16 +126,27 @@ test('the shell the city is shown in reaches it: whatever its pages load, import
 
 test('only a pull request onto a main that has passed everything may leave the city out', () => {
 	const app = ['src/lib/Inbox.svelte'];
-	expect(reach(github(), 'pull_request', MAIN, app)).toMatchObject({ city: false, suites: SUITES });
-	expect(reach(github(), 'push', MAIN, app).city).toBe(true);
+	expect(reach(github(), 'pull_request', MAIN, app, false)).toMatchObject({
+		city: false,
+		suites: SUITES
+	});
+	expect(reach(github(), 'push', MAIN, app, false).city).toBe(true);
 	const red = {
 		[`actions/workflows/deploy.yml/runs?branch=main&head_sha=${MAIN}&status=success&per_page=1`]: {
 			total_count: 0
 		}
 	};
-	expect(reach(github(red), 'pull_request', MAIN, app).city).toBe(true);
-	const whole = reach(github(), 'pull_request', MAIN, ['munich/engine/city.ts']);
+	expect(reach(github(red), 'pull_request', MAIN, app, false).city).toBe(true);
+	const whole = reach(github(), 'pull_request', MAIN, ['munich/engine/city.ts'], false);
 	expect(whole).toMatchObject({ city: true, suites: [...SUITES, ...VISITS] });
+});
+
+test('while the city is paused no change waits for it, and the app is tested all the same', () => {
+	for (const event of ['pull_request', 'push'])
+		expect(reach(github(), event, MAIN, ['munich/engine/city.ts'], true)).toMatchObject({
+			city: false,
+			suites: ['journey', 'app']
+		});
 });
 
 test('every browser suite there is belongs to one of the two lists', async () => {

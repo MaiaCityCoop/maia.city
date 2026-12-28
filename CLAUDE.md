@@ -21,7 +21,8 @@ bun run checks    # the repo's metric checks, each against its rule
 PR to `main` → CI (`.github/workflows/ci.yml`, required check `ci`) → merge → Deploy
 (`.github/workflows/deploy.yml`): `next`, after CI again if the merge is not exactly what CI has
 passed. `live` follows only by hand: **Promote to live** (`.github/workflows/promote.yml`). The deploy steps are in `scripts/deploy.ts`. GitHub
-Actions is the only way anything reaches `next` or `live`.
+Actions is the only way code reaches `next` or `live`. What the 3D engine shows (programs, assets,
+worlds, films) is no code of this repo: agents publish it through the `engine.*` operations.
 
 ## Rules
 

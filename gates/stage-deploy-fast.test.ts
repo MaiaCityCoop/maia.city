@@ -10,6 +10,7 @@ test('the function bundle ships without an inline source map', () => {
 	});
 	expect(r.exitCode, r.stderr.toString()).toBe(0);
 	const bundle = new URL('../dist/fn/index.mjs', import.meta.url).pathname;
-	expect(statSync(bundle).size).toBeLessThan(15_000_000);
+	// 3.6 MB of it is Loro (the engine's versions), whose WebAssembly has to be inside: 50 ms at start.
+	expect(statSync(bundle).size).toBeLessThan(17_000_000);
 	expect(readFileSync(bundle, 'utf8')).not.toContain('sourceMappingURL=data:');
 }, 60_000);

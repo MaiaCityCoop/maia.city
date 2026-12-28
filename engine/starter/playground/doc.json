@@ -1,0 +1,32 @@
+{
+	"kind": "world",
+	"title": "Playground",
+	"data": {
+		"seconds": 34,
+		"sun": { "height": 38, "turn": 52, "strength": 3.6, "warmth": 0.42 },
+		"sky": { "strength": 0.85 },
+		"floor": {
+			"shader": { "doc": "stone", "at": "main" },
+			"params": { "tone": 0.72, "veins": 0.12, "polish": 0.12, "size": 3 }
+		},
+		"assets": { "set": { "doc": "chess-pieces", "at": "main" } },
+		"nodes": [
+			{
+				"id": "board",
+				"asset": "set",
+				"parts": ["light_squares", "dark_squares", "frame"],
+				"place": [0, 0.13, 0]
+			}
+		],
+		"steps": [
+			{
+				"id": "game",
+				"program": { "doc": "chess-game", "at": "main" },
+				"asset": "set",
+				"place": [0, 0.13, 0],
+				"params": {},
+				"text": "e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6 f3e5 g4d1 c4f7 e8e7 c3d5"
+			}
+		]
+	}
+}

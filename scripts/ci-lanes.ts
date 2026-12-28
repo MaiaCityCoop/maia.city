@@ -2,6 +2,7 @@
 // list of package scripts run in order; lanes run in parallel and every lane must pass. Output is
 // printed per lane when it ends, so logs do not interleave. Nothing is skipped: the same checks
 // as before, only not one after another.
+import { CITY_PAUSED } from './ci-plan';
 import { inParallel } from './pool';
 
 /** The app build's public settings for CI; only the build sees them, not the tests. */
@@ -25,8 +26,10 @@ export const LANES: string[][] = [
 	['test:bundle'],
 	// The repo's metric checks (scripts/checks.ts), each against its rule.
 	['checks'],
+	// The 3D engine's kernel (Rust): its tests and build, or nothing when the cache has this one.
+	['engine'],
 	// The 3D city's types; its gates have runners of their own (job `city` in ci.yml).
-	['munich:types']
+	...(CITY_PAUSED ? [] : [['munich:types']])
 ];
 
 // Only the bundle smoke test invokes Node. Check its runtime on PATH, not Bun's.

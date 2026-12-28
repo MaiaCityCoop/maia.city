@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { LANES } from '../scripts/ci-lanes';
+import { CITY_PAUSED } from '../scripts/ci-plan';
 
 type Job = {
 	needs?: string[];
@@ -20,13 +21,13 @@ test('every part of the city’s gates runs, and none twice', () => {
 	expect(parts).toEqual(Array.from({ length: of }, (_, i) => i + 1));
 });
 
-test('the required check waits for the city, and its types are still checked', () => {
+test('the required check waits for the city, and its types are checked unless it is paused', () => {
 	const ci = jobs.ci!;
 	expect(ci.needs).toContain('city');
 	const [step] = ci.steps;
 	expect(step!.env!.CITY).toContain('needs.city.result');
 	expect(step!.run).toContain('test "$CITY" = success');
-	expect(LANES.flat()).toContain('munich:types');
+	expect(LANES.flat().includes('munich:types')).toBe(!CITY_PAUSED);
 });
 
 test('the general run leaves the city’s gates to their own runners', () => {
