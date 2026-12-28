@@ -21,4 +21,5 @@ export const crowdAt = (hour: number): number =>
 export const lampsAt = (hour: number, night: number): number =>
 	(hour > 23.6 || hour < 9 ? 0.06 : 1) * night;
 /** Whether the rides run. */
+export const HOURS = 'ten in the morning to half past eleven at night';
 export const runsAt = (hour: number): boolean => hour >= 10 && hour < 23.6;

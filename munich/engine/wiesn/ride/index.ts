@@ -2,10 +2,11 @@
 // one walks on to reach them. Where a seat is at a second is the ride's own business; here it only
 // comes from the ride's frame into the city's.
 import { Matrix4, Vector3 } from 'three';
-import type { Offer, Offers, Room } from '../../guest/offer';
+import type { Entrance, Offer, Offers, Room } from '../../guest/offer';
+import { besideOf } from '../../guest/queue';
 import type { Indoors } from '../../move/space';
 import type { Pose, Trip } from '../../move/ride';
-import { runsAt } from '../fest';
+import { HOURS, runsAt } from '../fest';
 import type { FieldHeight } from '../layout';
 import { CROSSING } from '../site';
 import { type Standing, standing } from './all';
@@ -63,8 +64,26 @@ class Fun implements Offer {
 	}
 }
 
+/** Metres before the first step of a way, and beside the way, from which its ride can be asked for. */
+const [BEFORE, BESIDE] = [8, 1.8] as const;
+
+function entranceOf(fun: Fun): Entrance {
+	const { ride, into } = fun.at;
+	const way = ride.way.map(([x, y, z]) => {
+		const { x: a, y: b, z: c } = spot.set(x, y, z).applyMatrix4(into);
+		return { x: a, y: b, z: c };
+	});
+	return {
+		...{ offer: fun, way, reach: 1.9, hours: HOURS },
+		runs: () => fun.runs,
+		to: (time) => {
+			fun.now = time;
+		}
+	};
+}
+
 export class FairRides implements Offers {
-	private made?: { all: readonly Standing[]; fun: Fun[] };
+	private made?: { all: readonly Standing[]; fun: Fun[]; ways: Entrance[] };
 	private now = 0;
 	private runs = true;
 
@@ -74,11 +93,12 @@ export class FairRides implements Offers {
 		private readonly there: () => boolean = () => true
 	) {}
 	/** Laid out when the fair first stands, not when the city opens. */
-	private get up(): { all: readonly Standing[]; fun: Fun[] } {
+	private get up(): NonNullable<FairRides['made']> {
 		if (!this.made) {
 			const all = standing(this.height);
 			teach(all.map((s) => s.ride));
-			this.made = { all, fun: all.map((s) => new Fun(s)) };
+			const fun = all.map((s) => new Fun(s));
+			this.made = { all, fun, ways: fun.map(entranceOf) };
 			this.tell();
 		}
 		return this.made;
@@ -105,6 +125,19 @@ export class FairRides implements Offers {
 				if (Math.hypot(x - into.elements[12]!, z - into.elements[14]!) < far + r) out.push(f);
 			}
 		return out.length;
+	}
+
+	enters(x: number, _y: number, z: number): Entrance | null {
+		if (!this.close(x, z, BEFORE)) return null;
+		let [best, least]: [Entrance | null, number] = [null, BEFORE];
+		for (const it of this.up.ways) {
+			const { way } = it;
+			let far = Math.hypot(x - way[0]!.x, z - way[0]!.z);
+			for (let i = 1; i < way.length; i++)
+				if (besideOf(way[i - 1]!, way[i]!, { x, z }) < BESIDE) far = 0;
+			if (far < least) [best, least] = [it, far];
+		}
+		return best;
 	}
 
 	/** The rides stand in the eastern half of the field: anywhere else nothing is asked further. */

@@ -37,7 +37,7 @@ export function takeTo(who: Whoever, wish: Wanted, time: number): Spot | null {
 	guests.swim?.leaves(town);
 	t.on?.ride.tell?.('out', time);
 	if (t.hand >= 0) guests.town.hail?.rest(time);
-	Object.assign(t, { on: null, hand: -1, asked: false });
+	Object.assign(t, { on: null, hand: -1, led: null, asked: false });
 	t.say.does = '';
 	if (m.way !== 'foot') release(m, town);
 	const ground = town.space.height(spot.x, spot.z);

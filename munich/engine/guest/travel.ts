@@ -37,6 +37,7 @@ import { Diary } from './diary';
 import { doorAt, heads, newFound, walksInto, wayOut } from './doors';
 import { ashore, type Foot, type Outside } from './landing';
 import { type Offer, type Offers, seated } from './offer';
+import { entranceAt, itsDoor, type Led, leads, sets, waits } from './queue';
 
 /** Somebody at the kerb with a hand out. Whoever drives there reads it, and may stop. */
 export type Hail = {
@@ -89,6 +90,8 @@ export type Traveller = {
 	/** The hand is out since this second, or -1; and where one stood then. */
 	hand: number;
 	stood: Foot;
+	/** On the way to a ride that was asked for at its entrance. */
+	led: Led | null;
 	/** Whoever drives has been asked to stop. */
 	asked: boolean;
 	say: Say;
@@ -123,7 +126,7 @@ export const newSay = (): Say => ({ does: '', kind: '', line: '', to: '', stop: 
 
 export function newTraveller(view: View, m: Mover = newMover(view)): Traveller {
 	return {
-		...{ m, on: null, hand: -1, stood: { x: 0, y: 0, z: 0 }, asked: false },
+		...{ m, on: null, hand: -1, stood: { x: 0, y: 0, z: 0 }, led: null, asked: false },
 		...{ say: newSay(), diary: new Diary(), aimed: 0 }
 	};
 }
@@ -146,12 +149,15 @@ function walking(t: Traveller, wish: Wish, dt: number, time: number, town: Town)
 	const ours = say.does !== '';
 	Object.assign(quiet, wish);
 	quiet.act = wish.act && !ours;
+	const { led } = t;
+	if (led && (m.way !== 'foot' || wish.act || !leads(led, quiet, m.walker, dt, time))) t.led = null;
 	bare(town);
 	m.hint = own;
 	step(m, quiet, dt, time, plain);
 	const w = m.walker;
 	if (m.way !== 'foot' || m.view.zoom >= WALK || m.leaving) {
 		lower(t, time, town);
+		t.led = null;
 		say.does = '';
 		return;
 	}
@@ -161,7 +167,7 @@ function walking(t: Traveller, wish: Wish, dt: number, time: number, town: Town)
 	const door = doorAt(town.offers, time, w, DOOR, found) && !lastOf(found.ride!, time);
 	// Nobody who passes a table sits down at it: a place that asks something is taken with the key.
 	const walks = (wish.ahead || wish.side) && door && !found.ride!.asks;
-	const goes = walks && heads(found, time, w, w.vx, w.vz);
+	const goes = t.led ? door && itsDoor(t.led, found) : walks && heads(found, time, w, w.vx, w.vz);
 	if (door && ((act && say.does === 'board') || goes)) {
 		enter(t, time, town);
 		return;
@@ -175,13 +181,32 @@ function walking(t: Traveller, wish: Wish, dt: number, time: number, town: Town)
 		if (Math.hypot(w.x - t.stood.x, w.z - t.stood.z) > 3) lower(t, time, town);
 		else town.hail!.wave(w, m.cam, time);
 	}
-	if (door) {
+	if (t.led || (!door && t.hand < 0 && entranceAt(town.offers, w))) queues(t, act, time, town);
+	else if (door) {
 		found.ride!.trip(time, trip);
 		tellOf(say, 'board', found.ride!);
 	} else if (t.hand >= 0) tellOf(say, 'wait');
 	else if (own.does === '' && town.hail?.beside(w)) tellOf(say, 'hail');
 	else say.does = '';
 	if (say.does) m.hint = say as never;
+}
+
+/** Before an entrance: asks for the ride, or tells how long it will be. */
+function queues(t: Traveller, act: boolean, time: number, town: Town): void {
+	const { say } = t;
+	const w = t.m.walker;
+	if (!t.led) {
+		const entrance = entranceAt(town.offers, w)!;
+		const runs = entrance.runs();
+		if (act && runs && say.does === 'ride') t.led = sets(entrance, w, time);
+		else {
+			tellOf(say, runs ? 'ride' : 'closed', entrance.offer);
+			say.line = runs ? entrance.offer.sign! : entrance.hours;
+			return;
+		}
+	}
+	tellOf(say, 'queue', t.led.in.offer);
+	say.stop = waits(t.led, w, time);
 }
 
 function lower(t: Traveller, time: number, town: Town): void {
@@ -205,6 +230,7 @@ function tellOf(say: Say, does: string, ride?: Offer): void {
 function enter(t: Traveller, time: number, town: Town): void {
 	const { m } = t;
 	lower(t, time, town);
+	t.led = null;
 	t.on = board(found.ride!, found.body, found.door, m.cam, time);
 	t.asked = false;
 	m.way = 'ride';
