@@ -73,7 +73,7 @@ function* alive(kit: Living): Generator<void, Part> {
 	// The name tells the shadow maps that nothing here is worth a place in the wide ones.
 	object.name = 'people';
 	const ground = land();
-	const coats = yield* pause(new Plumage(kit.renderer, KINDS));
+	const coats = yield* pause(yield* Plumage.painted(kit.renderer, KINDS));
 	const swell = (x: number, z: number, time: number) => ripple(x, z, time);
 	const coat = { value: coats.texture };
 	const aviary = yield* pause(new Aviary(KINDS, coat, stock));

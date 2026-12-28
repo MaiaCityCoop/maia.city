@@ -210,8 +210,21 @@ export class Plumage {
 	/** Feathers painted, for whoever wants to know. */
 	feathers = 0;
 
-	constructor(renderer: WebGLRenderer, kinds: readonly Kind[]) {
-		const jobs = kinds.flatMap((k, i) => jobsOf(k, i));
+	/** The feathers of one kind after the other, then all of them at once onto the card. */
+	static *painted(renderer: WebGLRenderer, kinds: readonly Kind[]): Generator<void, Plumage> {
+		const jobs: Job[] = [];
+		for (const [i, kind] of kinds.entries()) {
+			jobs.push(...jobsOf(kind, i));
+			yield;
+		}
+		return new Plumage(renderer, kinds, jobs);
+	}
+
+	constructor(
+		renderer: WebGLRenderer,
+		kinds: readonly Kind[],
+		jobs = kinds.flatMap((k, i) => jobsOf(k, i))
+	) {
 		const layers = Math.max(...jobs.map((j) => j.rect.layer)) + 1;
 		const [wide, high] = [WIDE * carry.painted, HIGH * carry.painted];
 		this.target = new WebGLArrayRenderTarget(wide, high, layers, {

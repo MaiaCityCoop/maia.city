@@ -9,7 +9,7 @@ import type { Kit } from '../parts';
 import { type Parcel, seen } from '../parcel';
 import { COURSE, placeAt, LONG } from './course';
 import { bathers, ducks, grown, lying, type Piece, worn } from '.';
-import { borrowed, type Laid, returned } from './laid';
+import { borrowed, type Laid } from './laid';
 import { shoreNow } from './shore';
 
 const MB = 1e6;
@@ -48,7 +48,6 @@ const part = (name: string, layer: Part['layer'], make: Make) =>
 			},
 			dispose: () => {
 				for (const piece of all) piece.dispose();
-				returned();
 			}
 		};
 	};

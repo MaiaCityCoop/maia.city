@@ -3,7 +3,7 @@
 import { chance } from '../../../people/random';
 import { made } from '../../../render/queue';
 import { actNumber } from '../birds/acts';
-import { clearOf } from './crowns';
+import { clearing } from './crowns';
 import type { Ground } from './flock';
 import { kept, LOOP, PER_SAMPLE, SAMPLES, type Track } from './track';
 
@@ -77,7 +77,7 @@ export function* hunting(
 		);
 	}
 	yield;
-	if (crowns) clearOf(at, crowns, [cx, cz]);
+	if (crowns) yield* clearing(at, crowns, [cx, cz]);
 	yield;
 	for (let i = 0; i < SAMPLES; i++) {
 		const k = i * PER_SAMPLE;

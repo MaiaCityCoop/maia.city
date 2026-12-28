@@ -1,6 +1,6 @@
 // What the southern walk is laid by: its ground, its paths and where everything lies. All its pieces
 // ask for the same, but a small city has them come and go one by one (sites.ts): so it is worked out
-// once, and forgotten when the last of them has gone.
+// once, and forgotten with the river.
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
 import type { Kit } from '../parts';
@@ -29,11 +29,15 @@ export function* laying(
 	{ baked, height }: Pick<Kit, 'baked' | 'height'>,
 	shore: Shore
 ): Generator<void, Laid> {
-	const making = Floor.of(shore.ground ?? baked.ground.arrays, height);
+	const { ground: beside = baked.ground.arrays } = shore;
+	// Nobody else asks the map for it, and it is dozens of tiles.
+	shore.ground = undefined;
+	const making = Floor.of(beside, height);
 	let step = making.next();
 	for (; !step.done; step = making.next()) yield;
 	const floor = step.value;
 	floor.sheet = shore.sheet;
+	yield;
 	const ways = yield* reading(baked.streets);
 	yield;
 	const near = new Near(ways);
@@ -53,17 +57,15 @@ export function* laying(
 	return { site, camps, things, ground, trees };
 }
 
-let known: { laid: Laid; shore: Shore; users: number } | undefined;
-/** The same for one piece of several: whoever is done with it says so. */
+/** Kept with the river it lies beside: a small city lets go of both when nobody is near any more
+ * (stream/water/walk.ts), and has the map's ground there only once. */
+const kept = new WeakMap<Shore, Laid>();
+/** The same for every piece of a walk that comes in several. */
 export function* borrowed(kit: Kit, shore: Shore): Generator<void, Laid> {
-	known ??= { laid: yield* laying(kit, shore), shore, users: 0 };
-	// The river is not told to anybody a second time as long as this stands (stream/water/walk.ts).
+	const known = kept.get(shore);
+	if (known) return known;
 	shore.laid = true;
-	known.users++;
-	return known.laid;
-}
-export function returned(): void {
-	if (!known || --known.users) return;
-	known.shore.laid = false;
-	known = undefined;
+	const laid = yield* laying(kit, shore);
+	kept.set(shore, laid);
+	return laid;
 }

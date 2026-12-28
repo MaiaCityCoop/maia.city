@@ -22,7 +22,7 @@ const lowest = (x: number, z: number): number => Math.max(groundAt(x, z) + LOW, 
 
 /** Leads a closed flight out of every crown it would cut, in wide bends; `at` holds a whole track,
  * and where there is no room under a tree it turns back to the middle of its hunting ground. */
-export function clearOf(at: Float32Array, crowns: Aloft, [cx, cz]: Pt): void {
+export function* clearing(at: Float32Array, crowns: Aloft, [cx, cz]: Pt): Generator<void, void> {
 	const away = new Float32Array(SAMPLES * 3);
 	const push = (i: number, j: number, t: number) => {
 		const [a, b] = [i * PER_SAMPLE, j * PER_SAMPLE];
@@ -48,6 +48,7 @@ export function clearOf(at: Float32Array, crowns: Aloft, [cx, cz]: Pt): void {
 		away[n + 2] = Math.max(away[n + 2]!, low - at[k + 2]!);
 	};
 	for (let pass = 0; pass < 24; pass++) {
+		if (pass % 3 === 0) yield;
 		for (let i = 0; i < SAMPLES; i++)
 			for (const t of [0, 0.33, 0.67]) push(i, (i + 1) % SAMPLES, t);
 		for (let i = 0; i < SAMPLES; i++) lift(i);
