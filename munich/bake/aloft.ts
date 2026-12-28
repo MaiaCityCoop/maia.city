@@ -104,9 +104,10 @@ const EDGE = 0.5;
 
 /** A roof without its walls on posts of its own, any other house as it is. */
 export function onPosts(s: Shell, lanes: Lanes, taken: (x: number, z: number) => boolean): Shell[] {
-	const roof = ROOFS.has(String(s.row.class)) && !s.part;
 	// Level 1 is said of many a house with a passage; over rails it is a bridge all the same.
 	const level = Number(s.row.level ?? 0);
+	// What stands under a roof in the same building has its word from it, but not its level.
+	const roof = ROOFS.has(String(s.row.class)) && (!s.part || level > 0);
 	const need = roof || level > 0 ? lanes.under(s.rings, !roof && level < 2) : 0;
 	if (s.bottom > 0 || (!roof && !need)) return [s];
 	const thick = roof ? EDGE : s.top;

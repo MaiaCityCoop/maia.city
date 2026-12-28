@@ -69,6 +69,11 @@ test('what the map calls a roof stands on posts beside the way under it', () => 
 			expect(p.X > 0 && p.X < 60000 && p.Y > 0 && p.Y < 14000).toBe(true);
 		}
 	}
+	// So does one that lies a storey up over a kiosk of its own building, but not the kiosk.
+	const over = { ...house('over', square(0, 0, 60, 14), 4.1, 0, { class: 'roof', level: 1 }) };
+	expect(onPosts({ ...over, part: true }, lanes, () => false)[0]!.bottom).toBe(4.7);
+	const kiosk = { ...house('kiosk', square(0, 0, 8, 5), 4.1, 0, { class: 'roof' }), part: true };
+	expect(onPosts(kiosk, lanes, () => false)).toEqual([kiosk]);
 	// Walls stay walls, and a roof without room for a post keeps them too.
 	const shop = house('shop', square(0, 0, 60, 14), 4);
 	expect(onPosts(shop, lanes, () => false)).toEqual([shop]);
