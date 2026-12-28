@@ -3,6 +3,7 @@
 // trains of the tracks in the west; yard.ts tells which way each of them takes.
 import { Group } from 'three';
 import type { Track } from '../hacker/field/tracks';
+import { Lamps } from '../hacker/life/lamps';
 import { Trains } from '../hacker/trains/fleet';
 import { type Service, UNIT } from '../hacker/trains/timetable';
 import { readLines, type Way } from '../lines';
@@ -11,6 +12,7 @@ import type { Kit } from '../parts';
 import { made } from '../render/queue';
 import { inRush } from '../under/trains';
 import { Bed } from './bed';
+import { stationLamps } from './lamps';
 import { until } from './legs';
 import { settled, type Visit, visitsAt } from './visits';
 import { eastern, holdsOf, layEast, legsOf, type Route, routeOf, sideOf, STAY } from './yard';
@@ -70,6 +72,7 @@ class East implements Part {
 	readonly object = new Group();
 	private trains?: Trains;
 	private readonly bed = new Bed();
+	private lamps?: Lamps;
 	/** Ostbahnhof, and the station to its south. */
 	private readonly near: (readonly [number, number])[] = [OSTBAHNHOF];
 
@@ -78,7 +81,7 @@ class East implements Part {
 	}
 
 	/** Reads the timetable and builds the trains, in pieces. */
-	*grow({ baked, height }: Kit): Generator<void, void> {
+	*grow({ baked, height, pass }: Kit): Generator<void, void> {
 		if (!baked.lines) return;
 		const tracks = yield* layEast(baked.streets, height);
 		yield;
@@ -97,7 +100,10 @@ class East implements Part {
 		this.trains = trains;
 		yield;
 		yield* this.bed.grow({ baked, height }, tracks);
-		this.object.add(this.bed.object);
+		yield;
+		const shown = () => this.object.parent !== null && trains.object.visible;
+		this.lamps = new Lamps({ pass }, shown, stationLamps(), [...OSTBAHNHOF]);
+		this.object.add(this.bed.object, this.lamps.object);
 	}
 
 	update(frame: Frame): void {
@@ -106,12 +112,14 @@ class East implements Part {
 		const { x, z } = frame.camera.position;
 		trains.object.visible = this.near.some((p) => Math.hypot(x - p[0], z - p[1]) < SEEN);
 		this.bed.update(frame);
+		if (trains.object.visible) this.lamps?.update(frame);
 		if (trains.object.visible) trains.update(frame);
 	}
 
 	dispose(): void {
 		this.trains?.dispose();
 		this.bed.dispose();
+		this.lamps?.dispose();
 	}
 }
 

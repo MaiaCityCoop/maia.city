@@ -28,7 +28,7 @@ import { Form } from './kit/form';
 import { many } from './kit/many';
 import { type Skin, skin } from './kit/skin';
 import { gathered } from './life/folk';
-import { Lamps } from './life/lamps';
+import { hackerLamps, Lamps } from './life/lamps';
 import { Bottles } from './life/left';
 import { mouldTraffic, Traffic } from './life/traffic';
 import { MIDDLE } from './plan';
@@ -107,7 +107,7 @@ class Place {
 		this.join(new Weeds(net, land));
 		yield;
 		yield* this.trains(tracks);
-		this.join(new Lamps(kit, () => this.object.visible, land));
+		this.join(new Lamps(kit, () => this.object.visible, hackerLamps(land)));
 		yield;
 		if (this.comes) {
 			const moulds = this.moulds({ tracks, net, masts: hung.masts });
