@@ -48,6 +48,14 @@ async function addresses(): Promise<Addresses> {
 	};
 }
 
+/** Ten pictures in the time they take on a page. A game works beside it and is held to the city's clock:
+ * pictures that rush by would call it silent before it could answer. */
+async function passes(town: Town, spot: Spot): Promise<void> {
+	const till = performance.now() + 10_000 / 30;
+	await town.looks(spot, { world: NOON, only: 10 });
+	await Bun.sleep(Math.max(till - performance.now(), 0));
+}
+
 test('each game wakes when one comes, weighs no more than it said, and goes three times', async () => {
 	const town = new Town(page, [listed('games')], { afar: files });
 	const { playing } = town.afar!;
@@ -58,8 +66,8 @@ test('each game wakes when one comes, weighs no more than it said, and goes thre
 		for (const { name, place } of GAMES) {
 			const spot = [place.at[0] + 9, place.at[1] + 7] as Spot;
 			for (let k = 0; k < 200 && !playing.rooms.some((it) => it.things); k++)
-				await town.looks(spot, { world: NOON, only: 10 });
-			await town.looks(spot, { world: NOON, seconds: 3 });
+				await passes(town, spot);
+			for (let k = 0; k < 9; k++) await passes(town, spot);
 			expect(playing.rooms.map(({ manifest }) => manifest.name)).toEqual([name]);
 			const [card, own] = [page.held() - before.card, arrays() - before.page];
 			console.log(
