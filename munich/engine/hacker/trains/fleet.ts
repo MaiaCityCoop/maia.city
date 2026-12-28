@@ -12,6 +12,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { newPose } from '../../move/ride';
 import type { Frame } from '../../part';
+import { Movers } from '../../render/gather/movers';
 import { made } from '../../render/queue';
 import { type Car, carsOf } from '../../under/cars';
 import { carriageInPieces } from '../../under/trains/body';
@@ -21,7 +22,7 @@ import { along, spot, type Track } from '../field/tracks';
 import { runAt, type Service, UNIT } from './timetable';
 import { ridersOf } from './riders';
 import { roofOf } from './roof';
-import { shell, trainSkins } from './skin';
+import { CARRIAGE, COLOURS, shell, trainSkins } from './skin';
 import { Spill } from './spill';
 import { underOf } from './under';
 
@@ -30,6 +31,8 @@ const LOOKS: readonly Look[] = ['s-head', 's-middle'];
 /** Metres from the eye up to which one sees into a train. */
 const INTO = 95;
 const [MOST_NEAR, MOST_FAR] = [14, 72];
+/** Carriages one train may have, and how much nearer than somebody on foot each of them counts. */
+const [CARS, SEEN] = [12, 0.33];
 
 class Lot {
 	readonly meshes: InstancedMesh[];
@@ -93,12 +96,14 @@ export class Trains {
 	private readonly spots = [spot(), spot()] as const;
 	private readonly matrix = new Matrix4();
 	private readonly eye = new Vector3();
+	private readonly movers = new Movers();
 
 	constructor(
 		private readonly tracks: readonly Track[],
 		readonly plan: readonly Service[]
 	) {
 		this.park();
+		this.movers.drawnBy(this.skins.body, CARRIAGE);
 		this.object.add(this.spill.mesh);
 	}
 
@@ -148,9 +153,9 @@ export class Trains {
 			const run = runAt(s, n, track.long, time, air.hour);
 			const way = run.way ?? (run.back ? (-s.way as 1 | -1) : s.way);
 			const open = run.open * (run.door ?? s.door);
-			if (run.on) this.train(run.track ?? s.track, run.at, way, s.units, s.livery, open, true);
+			if (run.on) this.train(run.track ?? s.track, run.at, way, s.units, s.livery, open, n);
 		});
-		for (const p of this.parked) this.train(p.track, p.at, 1, p.units, p.livery, 0, false);
+		for (const p of this.parked) this.train(p.track, p.at, 1, p.units, p.livery, 0);
 		this.spill.send();
 		for (const look of LOOKS) {
 			this.near[look].send();
@@ -165,14 +170,16 @@ export class Trains {
 		units: number,
 		livery: number,
 		open: number,
-		awake: boolean
+		/** Its number in the plan; whoever waits for tomorrow has none. */
+		who = -1
 	): void {
+		const awake = who >= 0;
 		const own = this.tracks[track]!;
 		// Told for one unit, three times over: cars.ts knows trains of two and of three.
 		const cars = units === 1 ? carsOf(UNIT * 2).slice(0, 4) : carsOf(UNIT * units);
 		const shift = units === 1 ? -UNIT / 2 : 0;
 		const half = (units * UNIT) / 2;
-		for (const car of cars) {
+		for (const [k, car] of cars.entries()) {
 			const mid = car.at + shift;
 			const place = at + way * mid;
 			// The end of the track is the mouth of a tunnel or the rim of the map.
@@ -188,8 +195,11 @@ export class Trains {
 			const lead = awake && outer && car.look === 's-head' ? (car.turned ? 2 : 1) : 0;
 			const side = car.turned ? -open : open;
 			const lot = off < INTO ? this.near[car.look as Look] : this.far[car.look as Look];
+			const number = who * CARS + k;
 			if (awake) this.spill.put(m);
-			lot.put(m, lead, Math.max(side, 0), Math.max(-side, 0), livery);
+			if (awake) this.movers.tell(number, off * SEEN, m.elements);
+			const told = livery + (awake ? number * COLOURS : 0);
+			lot.put(m, lead, Math.max(side, 0), Math.max(-side, 0), told);
 		}
 	}
 
