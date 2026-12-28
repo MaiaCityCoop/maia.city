@@ -10,7 +10,7 @@ import type { Build } from '../parts';
 import { Drive } from './drive';
 import { Fleet } from './fleet';
 import { Guard } from './guard';
-import { writePaper } from './look/paper';
+import { sheetFor } from './look/sheet';
 import { Shine } from './look/shine';
 import { readStreets } from './network/streets';
 import { allTracks } from './network/tracks';
@@ -28,7 +28,7 @@ export const buildTraffic: Build = ({ baked, height, walls }) => {
 	const untrack = track(world);
 	const most = VEHICLES + TRAMS * 4 + places.length + VANS.length;
 	const fleet = new Fleet(most);
-	fleet.paint.paper.value = writePaper(plan.tramSigns);
+	fleet.paint.paper.value = sheetFor(plan.tramSigns);
 	const drive = new Drive(world, fleet);
 	const parked = new Parked(places, fleet);
 	const guard = new Guard(fleet);

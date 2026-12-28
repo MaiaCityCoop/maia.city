@@ -33,6 +33,8 @@ const BEHIND = 45;
 /** Metres around the eye in which vehicles are always drawn, even when one looks at a place far off:
  * the tram one sits in, and what comes towards it. */
 const BESIDE = 120;
+/** No houses on either side, as a vehicle has it before anybody has looked for them. */
+const NOTHING = [0, 0, 0, 0] as const;
 
 export class Fleet {
 	readonly mesh: BatchedMesh;
@@ -116,10 +118,12 @@ export class Fleet {
 		return id;
 	}
 
-	/** Makes another vehicle of one that nobody sees. */
+	/** Makes another vehicle of one that nobody sees. What stood beside the old one does not stand
+	 * beside the new one. */
 	turn(id: number, model: Model): void {
 		this.hide(id);
 		this.model[id] = model;
+		this.beside(id, NOTHING);
 	}
 
 	/** Whether a place is so near that its reflections can be told apart. */

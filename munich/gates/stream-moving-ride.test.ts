@@ -4,7 +4,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import type { Kit } from '../engine/parts';
 import { lighten } from '../engine/render/carry';
+import { Lifts } from '../engine/guest/lifts';
 import { newPose, newTrip, type Ride } from '../engine/move/ride';
+import { Space } from '../engine/move/space';
 import { TRAMS } from '../engine/traffic/sim/state';
 import { paperPage } from '../film/weight/paper';
 import { HOME, mapOf, opened, sees, type Streets, streetsOf, tramAt } from './stream-moving/town';
@@ -116,3 +118,31 @@ function found(t: number, second: number): Ride {
 	known.set(t, ride);
 	return ride;
 }
+
+test('what the traffic will do is forgotten once it is past, and known anew for the next hand', () => {
+	const { world, parked } = streets.road;
+	const lifts = new Lifts(world, parked, { space: new Space(kit.height, [], undefined, []) });
+	const { ahead } = lifts;
+	const goes = (from: number, seconds: number) => {
+		for (let time = from; time <= from + seconds; time += 0.1) lifts.to(time, HOUR);
+	};
+	// In the middle of the square, where nothing drives that could stop.
+	const at = { x: 0, y: 0, z: 0 };
+	const holds = (time: number) =>
+		lifts.wave(at, { ...at, yaw: 0, pitch: 0, roll: 0, fov: 60 }, time);
+	goes(BEGIN, 1);
+	expect(ahead.bytes).toBe(0);
+	holds(BEGIN + 1);
+	goes(BEGIN + 1, 20);
+	expect(ahead.bytes).toBeGreaterThan(20e6);
+	const known = ahead.last;
+	lifts.rest();
+	goes(BEGIN + 21, 20);
+	// For whoever changes their mind it need not be worked out a second time.
+	expect(ahead.last).toBe(known);
+	goes(BEGIN + 41, 110);
+	expect([lifts.all.length, ahead.bytes]).toEqual([0, 0]);
+	holds(BEGIN + 151);
+	goes(BEGIN + 151, 20);
+	expect(ahead.seconds(BEGIN + 171)).toBeGreaterThan(100);
+}, 100_000);

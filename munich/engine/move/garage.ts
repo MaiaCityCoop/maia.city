@@ -7,6 +7,7 @@ import { settle } from '../render/once';
 import { made, pause } from '../render/queue';
 import { light } from '../traffic/drive';
 import { Cards } from '../traffic/look/material';
+import { busesOn } from '../traffic/look/sheet';
 import { bus } from '../traffic/models/bus';
 import { MAKES } from './makes';
 import { garageDepth, garagePaint } from './paint';
@@ -132,7 +133,12 @@ export class Garage {
 		this.cards.data[at + 6] = crank;
 	}
 
-	/** The board or the inks it carries, and its number plate; both from paint.ts. */
+	/** The board with a line of the buses, by its number among them. */
+	line(i: number): number {
+		return busesOn(this.paint.paper.value) + i;
+	}
+
+	/** The board or the inks it carries, and its number plate; both from traffic/look/sheet.ts. */
 	write(i: number, board: number, plate = 0): void {
 		const at = this.cards.at(i);
 		this.cards.data[at + 8] = board;

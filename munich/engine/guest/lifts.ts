@@ -87,8 +87,7 @@ export class Lifts implements Offers, Hail, Cast {
 	to(time: number, hour: number): void {
 		this.time = time;
 		this.world.to(time, hour);
-		if (!this.hand && !this.all.length) return;
-		this.ahead.to(time);
+		if (!this.ahead.follows(time, !!this.hand || this.all.length > 0)) return;
 		const step = this.world.now.clock[0]!;
 		if (step === this.thought) return;
 		this.thought = step;

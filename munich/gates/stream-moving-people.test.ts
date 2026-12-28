@@ -2,6 +2,7 @@
 // the same ones, at the same second on the same spot, as a page has them that was opened there.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { type InstancedBufferGeometry, type Mesh, Scene, Vector3, WebGLRenderer } from 'three';
+import type { Season } from '../film/types';
 import type { Kit } from '../engine/parts';
 import type { PartName } from '../engine/solid/register';
 import type { Part } from '../engine/part';
@@ -23,6 +24,7 @@ const THERE: Readonly<Record<string, At>> = {
 	'Isartor and the river': [940, 420]
 };
 type Crowd = Part & { walkers: { people: People } };
+type Rows = { row(i: number, n: number): number };
 let kit: Kit;
 const cities = new Map<string, Crowd>();
 /** Milliseconds of each piece in which a phone lays the people out and dresses them. */
@@ -94,6 +96,34 @@ test('they are laid out and dressed in small pieces, none of which holds up the 
 	expect(pieces.length).toBeGreaterThan(5000);
 	expect(second / all).toBeLessThan(0.02);
 });
+
+test('a new season does not halt the picture of a phone, and then everybody is dressed for it', () => {
+	const [phone, whole] = [city('home', opened(HOME)), city('whole')];
+	const see = (people: Crowd, season: Season, dt: number) => {
+		const frame = sees(HOME, kit.height, { dt });
+		people.update({ ...frame, air: { ...frame.air, season } });
+	};
+	/** What everybody has on: their clothes by number, and the colours of them. */
+	const worn = ({ walkers: { people } }: Crowd) => {
+		const at = (i: number) => (people as unknown as Rows).row(i, 3);
+		return people.list.map((_, i) => people.rows.slice(at(i), at(i) + 12).join());
+	};
+	for (const people of [phone, whole]) see(people, 'summer', 0);
+	const summer = worn(phone);
+	see(phone, 'winter', 1 / 30);
+	expect(worn(phone).every((it, i) => it === summer[i])).toBe(true);
+	for (let k = 0; k < 1500; k++) see(phone, 'winter', 1 / 30);
+	see(whole, 'winter', 1 / 30);
+	expect(worn(phone).filter((it, i) => it !== summer[i]).length).toBeGreaterThan(1000);
+	// The whole city has more people in it: whoever is in both is dressed the same.
+	const name = ({ walkers: { people } }: Crowd) =>
+		people.list.map(({ seed, x, z }) => `${seed} ${x} ${z}`);
+	const theirs = worn(whole);
+	const both = new Map(name(whole).map((who, i) => [who, theirs[i]]));
+	expect(worn(phone)).toEqual(name(phone).map((who) => both.get(who)!));
+	for (const people of [phone, whole]) see(people, 'summer', 0);
+	expect(worn(phone)).toEqual(summer);
+}, 100_000);
 
 test('what a phone forgets of the streets is the same when it is laid out anew', () => {
 	const asked = { baked: kit.baked, height: kit.height, list: kit.walls.list };
