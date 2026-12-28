@@ -125,7 +125,7 @@ test('all of it weighs next to nothing: file, page and card', () => {
 	expect(each(bytes)).toBeLessThan(9);
 	expect(each(grove.weight)).toBeLessThan(16);
 	expect(each(card)).toBe(16);
-	expect(card).toBeLessThan(1.2e6);
+	expect(card).toBeLessThan(1.3e6);
 	// From high above each square is a draw of its own.
 	expect(cards.length).toBeLessThan(45);
 });

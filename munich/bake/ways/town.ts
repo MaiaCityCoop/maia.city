@@ -61,7 +61,8 @@ function entered(list: readonly Outline[]): Map<number, Pt[][]> {
 	const out = new Map<number, Pt[][]>();
 	for (const [name, ways] of Object.entries(WAYS))
 		for (const body of bodiesOf(name, list)) {
-			const own = { ...body };
+			// A house gives its corners when asked; a copy of its fields would have none.
+			const own = { ...body, ring: body.ring };
 			enter(own, ways);
 			out.set(body.i, [own.ring]);
 		}

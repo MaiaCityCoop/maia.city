@@ -126,7 +126,10 @@ const isOneway = (row: Row) =>
 	);
 const surfaceOf = (row: Row) => (row.road_surface as { value: string }[] | null)?.[0]?.value;
 
-const GREEN = ['park', 'garden', 'grass', 'meadow', 'recreation_ground', 'cemetery', 'forest'];
+const GREEN = [
+	...['park', 'garden', 'grass', 'meadow', 'recreation_ground', 'cemetery', 'forest'],
+	...['grave_yard', 'allotments', 'plant_nursery']
+];
 /** Whether a place lies in a park or on grass. */
 function greenery(): (at: Pt) => boolean {
 	const rings = rows('land_use')

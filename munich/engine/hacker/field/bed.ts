@@ -2,6 +2,7 @@
 // it for every track a bank with its sleepers. Weeds stand where seldom a train runs.
 import { BufferAttribute, BufferGeometry, Mesh, type MeshStandardMaterial } from 'three';
 import type { HeightAt } from '../../../city/height';
+import type { Season } from '../../../film/types';
 import { material } from '../../materials';
 import { BALLAST, SLEEPER, type Track } from './tracks';
 
@@ -213,6 +214,10 @@ const COLOUR = /* glsl */ `
 	vec3 leaf = mix(vec3(0.052, 0.074, 0.02), vec3(0.17, 0.135, 0.06), clamp(uGreen.y + 0.5 * (cityNoise(fieldAt * 0.8) - 0.5), 0.0, 1.0));
 	diffuseColor.rgb = mix(diffuseColor.rgb, leaf * (0.55 + 0.9 * fine), weeds * 0.8);`;
 
+/** How many weeds stand there, and how much of them is dry. */
+export const GREEN: Record<Season, [number, number]> = {
+	...{ spring: [0.9, 0.05], summer: [1, 0.3], autumn: [0.8, 0.75], winter: [0.35, 0.95] }
+};
 export type Bed = { material: MeshStandardMaterial; green: { value: [number, number] } };
 export function bedding(): Bed {
 	const green = { value: [1, 0.2] as [number, number] };

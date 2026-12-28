@@ -2,6 +2,7 @@
 // than a pixel; there it is drawn as wide as one and fainter, so the lines run on to the horizon
 // and do not break into dots.
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
+import type { Frame } from '../../part';
 import { weathered } from '../../surface';
 import { beside, type Points, railOf } from './points';
 import { GAUGE, RAIL, SLEEPER, type Track } from './tracks';
@@ -138,6 +139,10 @@ const COLOUR = /* glsl */ `
 	diffuseColor.rgb = mix(brown, steel, railTop);
 	// What is drawn wider than it is shows the ballast between.
 	diffuseColor.rgb = mix(vec3(0.15, 0.115, 0.085), diffuseColor.rgb, vRail.z);`;
+
+/** Metres one pixel covers for each metre it is away. */
+export const pixelOf = ({ camera }: Frame): number =>
+	(2 * Math.tan((camera.fov * Math.PI) / 360)) / (globalThis.innerHeight || 1080);
 
 export class Rails {
 	readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
