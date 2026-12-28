@@ -26,6 +26,8 @@ export const LANES: string[][] = [
 	['test:bundle'],
 	// The repo's metric checks (scripts/checks.ts), each against its rule.
 	['checks'],
+	// The 3D engine's kernel (Rust): its tests and build, or nothing when the cache has this one.
+	['engine'],
 	// The 3D city's types; its gates have runners of their own (job `city` in ci.yml).
 	...(CITY_PAUSED ? [] : [['munich:types']])
 ];

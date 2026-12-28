@@ -210,7 +210,8 @@ export const engineOps = [
 		run: (ctx, input) =>
 			change(ctx, input.id, async (q, doc) => {
 				const [head, to] = [branchOf(doc, input.branch), versionAt(doc, input.to)];
-				const made = v.revert(doc.graph, head, to, `Back to ${input.to}`);
+				const [{ message }] = v.history(doc.graph, to);
+				const made = v.revert(doc.graph, head, to, `Back to: ${message}`);
 				if (!made) return { version: head, changed: false };
 				return { version: await publish(ctx, q, doc, input.branch, made), changed: true };
 			})

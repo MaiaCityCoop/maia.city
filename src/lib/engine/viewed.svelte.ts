@@ -1,6 +1,6 @@
 // What one of the engine's apps is showing: a document with all it links to, any of them at
-// another branch or version than its link says, a second state beside it to compare, and settings
-// tried out but not kept yet. The apps and the version aside share this one state.
+// another branch or version than its link says, and a second state beside it to compare. The apps
+// and the version aside share this one state. It only shows: every change is an agent's, by op.
 import { type DocKind, type DocRow, linkKey, MAIN, type Manifest } from '../../../api/shared';
 import { op, query } from '../data.svelte';
 
@@ -17,27 +17,6 @@ const load = (id: string | null, picks: Picks) =>
 		? op<Manifest>('engine.load', { id, at: picks[id] ?? MAIN, with: picks })
 		: Promise.resolve(null);
 
-/** A copy of the manifest with these settings in it; `tried` is by document id, then by path. */
-function withTried(m: Manifest, tried: Record<string, Record<string, number>>): Manifest {
-	const docs = { ...m.docs };
-	for (const [key, doc] of Object.entries(docs)) {
-		const mine = Object.entries(tried[doc.id] ?? {});
-		if (!mine.length) continue;
-		const data = structuredClone(doc.data);
-		for (const [path, value] of mine) {
-			const names = path.split('.');
-			let here = data as Record<string, unknown>;
-			for (const name of names.slice(0, -1)) {
-				const list = Array.isArray(here) ? here : null;
-				here = (list ? list.find((i) => i.id === name) : (here[name] ??= {})) as typeof here;
-			}
-			here[names.at(-1)!] = value;
-		}
-		docs[key] = { ...doc, data };
-	}
-	return { ...m, docs, hash: `${m.hash} ${JSON.stringify(tried)}` };
-}
-
 export class Viewed {
 	/** The document in view, and the one of all its documents that the aside is about. */
 	root = $state<string | null>(null);
@@ -45,7 +24,6 @@ export class Viewed {
 	picks = $state<Picks>({});
 	/** The state beside it: this document at that version, all else the same. */
 	against = $state<{ doc: string; at: string } | null>(null);
-	tried = $state<Record<string, Record<string, number>>>({});
 
 	#loaded = query(() => load(this.root, { ...this.picks }), { every: EVERY_MS });
 	#beside = query(
@@ -58,7 +36,7 @@ export class Viewed {
 	readonly manifest = $derived.by(() => {
 		const m = this.#loaded.value;
 		// The answer for another document than the one asked for now is an old one.
-		return m && m.docs[m.root].id === this.root ? withTried(m, $state.snapshot(this.tried)) : null;
+		return m && m.docs[m.root].id === this.root ? m : null;
 	});
 	readonly beside = $derived(this.against ? (this.#beside.value ?? null) : null);
 	readonly error = $derived(this.#loaded.error ?? this.#beside.error);
@@ -76,7 +54,6 @@ export class Viewed {
 		this.focus = id;
 		this.picks = {};
 		this.against = null;
-		this.tried = {};
 	}
 	at = (id: string) => this.picks[id] ?? this.#linked(id);
 	/** What the links in view say about a document, when nothing else was picked. */
@@ -87,13 +64,5 @@ export class Viewed {
 	pick(id: string, at: string) {
 		this.picks = { ...this.picks, [id]: at };
 		this.against = null;
-		this.tried = { ...this.tried, [id]: {} };
 	}
-	try(id: string, path: string, value: number) {
-		this.tried = { ...this.tried, [id]: { ...this.tried[id], [path]: value } };
-	}
-	forget(id: string) {
-		this.tried = { ...this.tried, [id]: {} };
-	}
-	reload = () => Promise.all([this.#loaded.reload(), this.#beside.reload()]);
 }

@@ -1,16 +1,14 @@
 <script lang="ts">
 	// The one version history and branch switcher of the engine, the right aside of every app that
 	// shows a versioned document. It knows nothing of what is in them: a program, an asset, a world
-	// and a film have the same branches, versions, comparisons and merges.
+	// and a film have the same branches, versions and comparisons. It only chooses what is shown;
+	// branches, versions and merges are made by agents through the ops (Samuel, 2026-12-28).
 	import { type DocRef, MAIN, type Version } from '../../../api/shared';
-	import Button from '../brand/Button.svelte';
-	import { action, op, query } from '../data.svelte';
+	import { op, query } from '../data.svelte';
 	import { ago } from '../format';
 	import AsideNav from '../shell/AsideNav.svelte';
 	import AsideSection from '../shell/AsideSection.svelte';
-	import BranchName from './BranchName.svelte';
 	import Changes from './Changes.svelte';
-	import Merge from './Merge.svelte';
 	import type { Viewed } from './viewed.svelte';
 
 	let { viewed }: { viewed: Viewed } = $props();
@@ -49,17 +47,6 @@
 		const same = viewed.against?.doc === id && viewed.against.at === version;
 		viewed.against = same ? null : { doc: id, at: version };
 	};
-	const changed = () => Promise.all([read.reload(), steps.reload(), viewed.reload()]);
-	const revert = action(async () => {
-		await op('engine.revert', { id, branch, to: now });
-		await changed();
-		pick(branch);
-	});
-	async function branchOff(name: string) {
-		await op('engine.branch', { id, name, at: now });
-		await changed();
-		pick(name);
-	}
 	const beside = $derived(viewed.against && viewed.against.doc === id ? viewed.against.at : null);
 </script>
 
@@ -84,16 +71,9 @@
 			pick: () => pick(r.name)
 		}))}
 	/>
-	{#key id}
-		<BranchName onSave={branchOff} />
-	{/key}
 	{#if read.error ?? steps.error}
 		<p class="error text-sm" role="alert">{read.error ?? steps.error}</p>
 	{/if}
-	{#if branch !== MAIN && ref && at === branch}
-		<Merge {id} from={branch} onDone={changed} />
-	{/if}
-
 	<AsideSection heading={`History of ${branch}`} kind="aside-history">
 		{#if steps.loading && !versions.length}
 			<p class="empty text-sm flush" role="status">Loading…</p>
@@ -126,14 +106,6 @@
 				</li>
 			{/each}
 		</ol>
-		{#if now && head && now !== head && !ref?.fixed}
-			<Button small disabled={revert.busy} onclick={() => revert.run()}>
-				Bring this version back on {branch}
-			</Button>
-			{#if revert.error}
-				<p class="error text-sm" role="alert">{revert.error}</p>
-			{/if}
-		{/if}
 	</AsideSection>
 
 	{#if refs.length > 1}

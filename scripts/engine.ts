@@ -3,8 +3,7 @@
 // are not here; the page gets those from our own storage (api/ops/engine-builds.ts). Does nothing
 // when what is there was made from the same sources, so CI keeps the folder in a cache and pays
 // for Rust only when the kernel changes.
-//   bun scripts/engine.ts            build what is out of date
-//   bun scripts/engine.ts --check    the kernel's own tests and formatting too
+//   bun run engine     test and build what is out of date
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,6 +25,11 @@ const RAW = `https://raw.githubusercontent.com/iamacoffeepot/sabi/${SABI}/web`;
 const RELEASE = `https://github.com/iamacoffeepot/sabi/releases/download/${SABI}`;
 /** The compiler's small files: where from, where to, and what they must be. */
 const COMPILER = [
+	{
+		url: `${RAW.replace('/web', '')}/LICENSE-MIT`,
+		to: 'LICENSE.txt',
+		sha256: '3e6996b6def5848da6fd8da72508d2df8dc883401fc5f1b015bbb724b351985e'
+	},
 	{
 		url: `${RAW}/worker.js`,
 		to: 'worker.js',
@@ -106,6 +110,8 @@ async function build() {
 	const made = sources();
 	if (existsSync(STAMP) && readFileSync(STAMP, 'utf8') === made)
 		return console.log('engine: up to date');
+	run(['cargo', 'fmt', '--check'], KERNEL);
+	run(['cargo', 'test', '--locked'], KERNEL);
 	rmSync(OUT, { recursive: true, force: true });
 	const dir = mkdtempSync(join(tmpdir(), 'maia-engine-'));
 	try {
@@ -124,8 +130,4 @@ async function build() {
 	console.log(`engine: built ${OUT}`);
 }
 
-if (process.argv.includes('--check')) {
-	run(['cargo', 'fmt', '--check'], KERNEL);
-	run(['cargo', 'test', '--locked'], KERNEL);
-}
 await build();

@@ -1,13 +1,14 @@
 <script lang="ts">
 	// The asset library: one asset alone, part by part, with the settings of its shape and of each
-	// material, and the code behind both. The code is read here; it is written through the ops.
+	// material, and the code behind both. All of it is read here and changed by
+	// agents through the ops.
 	import type { Manifest } from '../../../api/shared';
+	import AsideMeta from '../shell/AsideMeta.svelte';
 	import AsideNav from '../shell/AsideNav.svelte';
 	import { Orbit } from './clock.svelte';
 	import Code from './Code.svelte';
-	import Dials from './Dials.svelte';
 	import EngineView from './EngineView.svelte';
-	import { type AssetData, dataOf, linked, type ProgramData } from './scene';
+	import { type AssetData, dataOf, linked, type ProgramData, settingRows } from './scene';
 	import type { Stage } from './stage';
 	import Viewport from './Viewport.svelte';
 	import { Viewed } from './viewed.svelte';
@@ -24,22 +25,6 @@
 	let slot = $state<string | null>(null);
 	const slots = $derived(Object.keys(asset?.materials ?? {}));
 	const material = $derived(slots.includes(slot ?? '') ? slot! : (slots[0] ?? null));
-
-	/** The dials of a program with the asset's own values, kept at `path` in the asset. */
-	const rows = (of: ProgramData, own: Record<string, number>, path: string) =>
-		Object.entries(of.params ?? {}).map(([name, d]) => ({
-			...d,
-			path: `${path}.${name}`,
-			value: own[name] ?? d.value
-		}));
-	const shape = $derived(
-		program && asset ? rows(dataOf<ProgramData>(program), asset.params, 'params') : []
-	);
-	const surface = $derived.by(() => {
-		if (!m || !asset || !material) return [];
-		const { shader, params } = asset.materials[material];
-		return rows(dataOf<ProgramData>(linked(m, shader)), params, `materials.${material}.params`);
-	});
 
 	/** The parts before the first that covers a whole floor are what stands on it. */
 	const PIECES = 6;
@@ -78,8 +63,8 @@
 				}))
 			]}
 		/>
-		{#if viewed.root}
-			<Dials {viewed} id={viewed.root} heading="Shape" rows={shape} />
+		{#if m && asset && program}
+			<AsideMeta heading="Shape" rows={settingRows(program, asset.params)} />
 			<AsideNav
 				heading="Materials"
 				items={slots.map((name) => ({
@@ -90,7 +75,11 @@
 				}))}
 			/>
 			{#if material}
-				<Dials {viewed} id={viewed.root} heading={`Material: ${words(material)}`} rows={surface} />
+				{@const own = asset.materials[material]}
+				<AsideMeta
+					heading={`Material: ${words(material)}`}
+					rows={settingRows(linked(m, own.shader), own.params)}
+				/>
 			{/if}
 		{/if}
 	{/snippet}

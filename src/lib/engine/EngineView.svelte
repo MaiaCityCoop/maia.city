@@ -3,11 +3,8 @@
 	// versions at the right, one or two pictures of it, and an environment with nothing in it yet.
 	import { untrack, type Snippet } from 'svelte';
 	import type { DocKind, Manifest } from '../../../api/shared';
-	import Button from '../brand/Button.svelte';
-	import { action } from '../data.svelte';
 	import AsideNav from '../shell/AsideNav.svelte';
 	import { useShell } from '../shell/slots.svelte';
-	import { publishStarter } from './starter';
 	import VersionAside from './VersionAside.svelte';
 	import { docsOf, type Viewed } from './viewed.svelte';
 
@@ -36,14 +33,6 @@
 		const first = mine[0]?.id;
 		if (first && !untrack(() => viewed.root)) viewed.open(first);
 	});
-	let said = $state('');
-	const start = action(async () => {
-		await publishStarter(
-			(docs.value ?? []).map((d) => d.id),
-			(line) => (said = line)
-		);
-		await docs.reload();
-	});
 	const tags = $derived.by(() => {
 		const { against, manifest } = viewed;
 		if (!against || !manifest) return null;
@@ -63,23 +52,7 @@
 		<p class="error" role="alert">{docs.error ?? viewed.error}</p>
 	{/if}
 	{#if docs.value && !mine.length}
-		<div class="narrow centered">
-			<p>
-				Nothing is here yet. The starter set is a game of chess: its pieces, its rules, its
-				materials, a small world and a film of six shots.
-			</p>
-			<div>
-				<Button variant="primary" disabled={start.busy} onclick={() => start.run()}>
-					Publish the starter set
-				</Button>
-			</div>
-			{#if start.busy}
-				<p role="status">{said}</p>
-			{/if}
-			{#if start.error}
-				<p class="error" role="alert">{start.error}</p>
-			{/if}
-		</div>
+		<p class="empty">Nothing is here yet. Agents publish it through the MCP server.</p>
 	{:else if viewed.manifest}
 		<div class="pictures" class:two={!!viewed.against} class:film={kind === 'timeline'}>
 			{@render picture(viewed.manifest, tags?.here)}

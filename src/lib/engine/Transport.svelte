@@ -1,8 +1,8 @@
 <script lang="ts">
-	// Play, pause and any second of it, under every picture that moves.
+	// Play, pause and any second of it, under every picture that moves. The no-inputs rule names this
+	// file for its one slider (Samuel, 2026-12-28: load and play back).
 	import Icon from '../Icon.svelte';
 	import type { Clock } from './clock.svelte';
-	import Slider from './Slider.svelte';
 
 	let { clock, what }: { clock: Clock; what: string } = $props();
 	const time = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
@@ -22,15 +22,15 @@
 	>
 		<Icon name={clock.playing ? 'pause' : 'play'} size={18} />
 	</button>
-	<Slider
-		bare
-		label={`Second of ${what}`}
-		value={clock.second}
+	<input
+		type="range"
+		aria-label={`Second of ${what}`}
+		aria-valuetext={time(clock.second)}
 		min={0}
 		max={clock.length}
 		step={0.05}
-		shown={time(clock.second)}
-		onValue={seek}
+		value={clock.second}
+		oninput={(e) => seek(e.currentTarget.valueAsNumber)}
 	/>
 	<span class="text-sm time">{time(clock.second)} / {time(clock.length)}</span>
 </div>
@@ -47,6 +47,15 @@
 		height: 2.75rem;
 		display: grid;
 		place-items: center;
+	}
+	input {
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		min-height: 1.5rem;
+		accent-color: var(--leaf);
 	}
 	.time {
 		color: var(--ink-2);

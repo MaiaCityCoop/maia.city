@@ -5,13 +5,12 @@
 // profile page's one rename field (src/lib/RenameField.svelte, Samuel 2026-12-09, rename
 // yourself and your passkeys) and the inbox's one search field (src/lib/MailSearch.svelte:
 // Samuel 2026-12-10, no inputs other than search) are the only places allowed to take input.
-// The engine's one number and its branch name (src/lib/engine, Samuel 2026-12-28: config toggles,
-// playback and branches) are the two others. The rule is == 0.
+// The slider that plays worlds and films to a second (src/lib/engine/Transport.svelte, Samuel
+// 2026-12-28: playback) is the one other. The rule is == 0.
 import { files, text } from './arch/lib';
 const ALLOWED = new Set([
 	'src/lib/Auth.svelte',
-	'src/lib/engine/BranchName.svelte',
-	'src/lib/engine/Slider.svelte',
+	'src/lib/engine/Transport.svelte',
 	'src/lib/EmailLevel.svelte',
 	'src/lib/MaiaChat.svelte',
 	'src/lib/MailSearch.svelte',

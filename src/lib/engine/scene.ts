@@ -50,6 +50,14 @@ export const settings = (program: Loaded, own: Record<string, number>) =>
 			.map(([name, dial]) => [name, own[name] ?? dial.value])
 	);
 
+/** The same settings to read, by the words their program gives them. */
+export const settingRows = (program: Loaded, own: Record<string, number>) =>
+	Object.entries(dataOf<ProgramData>(program).params ?? {}).map(([name, d]) => {
+		const value = own[name] ?? d.value;
+		const isSwitch = d.min === 0 && d.max === 1 && d.step === 1;
+		return { label: d.label, value: isSwitch ? (value > 0.5 ? 'on' : 'off') : value };
+	});
+
 /** Under an asset that is looked at alone, which brings no floor of its own. */
 export const PLAIN_FLOOR = `fn surface(p: SurfaceIn, k: Params) -> SurfaceOut {
 	return SurfaceOut(vec3f(0.62, 0.585, 0.53) * (0.97 + 0.06 * noise(p.world * 9.0)), 0.85, 0.0, 0.0, p.normal);

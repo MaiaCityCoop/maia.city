@@ -104,6 +104,7 @@ const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest(
 
 export function build(env: Env, commit: string) {
 	run('API bundle', ['bun', 'run', 'build:fn'], {});
+	run('Engine', ['bun', 'run', 'engine'], {});
 	run('Site build', ['bun', 'run', 'build'], { ...siteEnv(env), MAIA_COMMIT: commit });
 	writeFileSync(join(ROOT, 'build/.nojekyll'), '');
 }
