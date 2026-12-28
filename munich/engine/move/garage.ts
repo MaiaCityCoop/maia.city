@@ -2,6 +2,7 @@
 // waits for a driver, and the insides one sees from a seat. All of it lies in one batch with the
 // vehicles' own material, so it costs a single draw call.
 import { BatchedMesh, type BufferGeometry, Matrix4, Sphere } from 'three';
+import { BATCHED, HERE, Movers } from '../render/gather/movers';
 import { settle } from '../render/once';
 import { made, pause } from '../render/queue';
 import { light } from '../traffic/drive';
@@ -69,6 +70,7 @@ export class Garage {
 	private readonly paint;
 	private readonly shapes = new Map<string, number>();
 	private readonly shown: string[] = [];
+	private readonly movers = new Movers();
 
 	/** With room for `count` things; the drone has to be among the models. */
 	constructor(count: number, list = made(modelling())) {
@@ -79,6 +81,7 @@ export class Garage {
 		}
 		this.cards = new Cards(count);
 		this.paint = garagePaint(this.cards, this.rear);
+		this.movers.drawnBy(this.paint.material, BATCHED);
 		this.mesh = new BatchedMesh(count, points, corners, this.paint.material);
 		this.mesh.customDepthMaterial = garageDepth(this.cards);
 		this.mesh.name = 'garage';
@@ -138,10 +141,12 @@ export class Garage {
 
 	/** Puts a thing at a pose; the same frame as in ride.ts. */
 	place(i: number, p: Pose, dive = 0): void {
-		this.mesh.setMatrixAt(i, frameOf(p, dive, matrix));
+		this.put(i, frameOf(p, dive, matrix));
 	}
 	put(i: number, m: Matrix4): void {
 		this.mesh.setMatrixAt(i, m);
+		// Handlebars, a wheel and the hands on it: right before the eye.
+		this.movers.tell(i, HERE, m.elements);
 	}
 
 	send(lamps: number): void {

@@ -12,6 +12,7 @@ import {
 	Vector3,
 	Vector4
 } from 'three';
+import { follow } from '../../render/gather/movers';
 import { Bars } from './bars';
 import { BONES } from './bones';
 import { Bones, type Figure } from './figure';
@@ -63,6 +64,7 @@ export class BodyMesh {
 		this.mesh.bind(this.skeleton, new Matrix4());
 		this.mesh.frustumCulled = false;
 		this.mesh.receiveShadow = true;
+		follow(this.mesh, this.material);
 		this.mesh.onBeforeRender = (_r, _s, camera) => {
 			seen.multiplyMatrices(camera.matrixWorldInverse, this.mesh.matrixWorld);
 			// The way back from the eye's directions to the body's; a turn is undone by its mirror.

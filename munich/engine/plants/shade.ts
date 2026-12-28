@@ -10,6 +10,7 @@ import {
 	Vector3,
 	Vector4
 } from 'three';
+import { sways } from '../render/gather/movers';
 import { shared, weathered, type Weathering } from '../surface';
 import { BARK, CROWN, CROWN_LIGHT, CROWN_SHADE, LEAF_TILT, TONE } from './light';
 import { KEEP } from './model';
@@ -118,6 +119,11 @@ uniform vec2 uWind;
 ${CROWN}
 `;
 
+/** How fast a spray goes to and fro in PLACE, in metres a second, and a leaf at its end; the wood
+ * they hang on hardly does. */
+const SWINGS = `(leaf.z < ${(SPECIES.length - 0.5).toFixed(1)}
+	? min(length(uWind), 18.0) * 0.011 * (sway.y * 2.0 + length(position - hub) * 6.0) : 0.0)`;
+
 /** Tone and mask of a leaf picture. Far away the mask would thin out, so it is raised again. */
 const MASK = /* glsl */ `
 	// A little sharper than usual: single leaves should still glitter at thirty metres.
@@ -201,6 +207,7 @@ export function planted(
 export function treeMaterial(own: Reach): MeshStandardMaterial {
 	const material = new MeshStandardMaterial({ roughness: 0.78, side: DoubleSide });
 	material.alphaToCoverage = true;
+	sways(material, SWINGS, 'distance(uEye, iPlace.xyz)');
 	return planted(
 		material,
 		{

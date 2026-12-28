@@ -127,7 +127,8 @@ export class People {
 		return this.light?.trail.bytes ?? this.at.byteLength;
 	}
 
-	private row(i: number, n: number): number {
+	/** Where the nth four numbers of somebody begin. */
+	row(i: number, n: number): number {
 		return (Math.floor(i / PEOPLE_ROW) * width + (i % PEOPLE_ROW) * PER_PERSON + n) * 4;
 	}
 

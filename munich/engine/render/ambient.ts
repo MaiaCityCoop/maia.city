@@ -7,6 +7,8 @@ import {
 	Matrix4,
 	NearestFilter,
 	RedFormat,
+	RGBAFormat,
+	RGFormat,
 	type Texture,
 	Vector2,
 	Vector4,
@@ -28,7 +30,10 @@ export const eye = {
 	uEye: { value: new Matrix4() },
 	/** One pixel of the full picture, in units of the whole. */
 	uFull: { value: new Vector2() },
-	tFar: { value: null as Texture | null }
+	tFar: { value: null as Texture | null },
+	/** 1 where nobody looks at the nearest few metres: the picture then has no room for them, and
+	 * whoever reads it takes them for open. */
+	uBare: { value: 0 }
 };
 
 /** Places and normals from the half-sized depth. */
@@ -263,8 +268,10 @@ export class Ambient {
 		this.crowns = trees.length ? crownTexture(crownPicture(trees, height)) : null;
 	}
 
-	render({ camera, air }: Frame, level: Level, depth: Texture): void {
+	/** `lean`: every byte counts (Pipeline). */
+	render({ camera, air }: Frame, level: Level, depth: Texture, lean = false): void {
 		const { renderer, far } = this;
+		this.fit(lean && !level.slices);
 		const judge = this.occlude.get(level)!;
 		const e = camera.projectionMatrixInverse.elements;
 		eye.uRange.value.set(camera.near, camera.far);
@@ -283,6 +290,17 @@ export class Ambient {
 		// Twice, once towards each corner: the second round evens out what edges left of the noise.
 		this.even(this.seen, this.half, -2);
 		this.even(this.half, this.seen, -1);
+	}
+
+	/** Two numbers to a pixel instead of four, where the other two say nothing. */
+	private fit(bare: boolean): void {
+		eye.uBare.value = bare ? 1 : 0;
+		const format = bare ? RGFormat : RGBAFormat;
+		if (this.seen.texture.format === format) return;
+		for (const target of [this.half, this.seen]) {
+			target.texture.format = format;
+			target.dispose();
+		}
 	}
 
 	private even(from: WebGLRenderTarget, to: WebGLRenderTarget, first: number): void {

@@ -26,7 +26,8 @@ const FLOOR = [0.8, 0.7, 0.55];
 /** What a visitor may ask for: whatever their machine holds, or one of three pictures. */
 export type Asked = 'auto' | 'high' | 'balanced' | 'lite';
 /** `sharp`: pixels to one of the page's, at most; `start`: with how many of them it begins; `least`:
- * how few it may come to; `late`: milliseconds of a frame from which on something is given up. */
+ * how few it may come to; `late`: milliseconds of a frame from which on something is given up;
+ * `shown`: pixels on the screen to one of the page's, where frames are gathered (render/gather). */
 type Way = {
 	from: Quality;
 	best: Quality;
@@ -35,19 +36,35 @@ type Way = {
 	start?: number;
 	least?: number;
 	late?: number;
+	shown?: number;
 };
 const WAYS: Record<Asked | 'phone', Way> = {
 	auto: { from: 'high', best: 'high', worst: 'low', sharp: 1.5 },
 	// Cheap at first, so it is smooth from the first frame. The next grade has twice the surfaces and
 	// four times the shadows on the card: a phone fast enough for it still has no room for it.
-	phone: { from: 'low', best: 'low', worst: 'low', sharp: 1.5, start: 1, least: 0.8, late: HELD },
+	// What it draws is laid to what it has drawn before, so the picture on its screen has more than
+	// three times as many pixels: all that a tablet has, and three quarters each way of a phone's,
+	// which are too small to be told apart. All of them on a phone would be 26 MB more.
+	phone: {
+		from: 'low',
+		best: 'low',
+		worst: 'low',
+		sharp: 1.25,
+		start: 1,
+		least: 0.7,
+		late: HELD,
+		shown: 2.25
+	},
 	high: { from: 'high', best: 'high', worst: 'high', sharp: 1.5 },
 	balanced: { from: 'medium', best: 'medium', worst: 'medium', sharp: 1.25 },
 	lite: { from: 'low', best: 'low', worst: 'low', sharp: 0.75 }
 };
-/** Pixels a machine with little memory is asked for at most, however large its screen is: a frame
- * takes some forty bytes of its card for each of them. */
-const PIXELS = 1.3e6;
+/** Pixels a machine with little memory draws at most, however large its screen is, and those it shows:
+ * a frame takes 27 bytes of its card for each of the first, and for each of the others 8, and 12 more
+ * for the canvas (gates/gather-bytes.test.ts). Together that is a little less than what 1.3 million
+ * took that were drawn with two samples and shown as they were. */
+const PIXELS = 0.9e6;
+const SHOWN = 3.9e6;
 /** In the hand `lite` is a smaller city (ui/stay/ladder.ts), not a coarser picture of it. */
 const wayOf = (asked: Asked, phone: boolean) =>
 	WAYS[phone && (asked === 'auto' || asked === 'lite') ? 'phone' : asked];
@@ -56,6 +73,9 @@ const RAYS = Object.fromEntries(GRADES.map((q) => [q, LEVELS[q].mirror])) as Rec
 	Quality,
 	number
 >;
+/** Whether a screen is held in the hand. Known before the city is built: there its surfaces are
+ * written for a picture made of many frames, which `phone` below asks for (render/gather). */
+export const inHand = (): boolean => matchMedia('(pointer: coarse)').matches;
 /** Without reflections wet streets and water mirror only the sky. */
 export function reflect(on: boolean): void {
 	for (const q of GRADES) LEVELS[q].mirror = on ? RAYS[q] : 0;
@@ -63,6 +83,8 @@ export function reflect(on: boolean): void {
 
 export class Governor {
 	ratio: number;
+	/** Pixels on the screen to one of the page's, gathered from many frames; 0 shows what is drawn. */
+	screen = 0;
 	/** Whether rays are spent on reflections; whoever draws hands it on to `reflect`. */
 	mirrors: boolean;
 	/** Measured, or null until there is a measurement. */
@@ -110,14 +132,17 @@ export class Governor {
 	 * how many of the page's there are. */
 	static as(asked: Asked, pixels: number, phone: boolean, points = 0): Governor {
 		const way = wayOf(asked, phone);
-		const room = phone && points ? Math.sqrt(PIXELS / points) : Number.POSITIVE_INFINITY;
-		return new Governor(Math.min(pixels, way.sharp, room), way);
+		const room = (most: number) =>
+			phone && points ? Math.sqrt(most / points) : Number.POSITIVE_INFINITY;
+		if (!way.shown) return new Governor(Math.min(pixels, way.sharp, room(1.3e6)), way);
+		const governor = new Governor(Math.min(pixels, way.sharp, room(PIXELS)), way);
+		governor.screen = Math.min(pixels, way.shown, room(SHOWN));
+		return governor;
 	}
 
 	/** For the screen it runs on. */
 	static here(asked: Asked = 'auto'): Governor {
-		const phone = matchMedia('(pointer: coarse)').matches;
-		return Governor.as(asked, devicePixelRatio, phone, innerWidth * innerHeight);
+		return Governor.as(asked, devicePixelRatio, inHand(), innerWidth * innerHeight);
 	}
 
 	/** Begins anew with another of them: the visitor chose while looking. */
@@ -127,6 +152,14 @@ export class Governor {
 
 	get quality(): Quality {
 		return GRADES[this.grade]!;
+	}
+
+	/** For the menu: what is drawn on a page of this size, and what one sees of it. */
+	size(width: number, height: number): string {
+		const { ratio, screen } = this;
+		const drawn = `${Math.round(width * ratio)} × ${Math.round(height * ratio)}`;
+		if (!screen) return `${drawn} pixels`;
+		return `${drawn} drawn, ${Math.floor(width * screen)} × ${Math.floor(height * screen)} shown`;
 	}
 
 	/** Forgets what it was measuring: the tab was hidden, so the last gap says nothing. */

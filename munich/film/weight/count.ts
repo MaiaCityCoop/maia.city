@@ -23,8 +23,15 @@ import { type Held, keepBook } from './card';
 import { paperCanvas, paperPage } from './paper';
 import { type Share, shares } from './parts';
 
-/** A screen in pixels of the page, how sharp it is drawn, and in which grade. */
-export type Screen = { wide: number; high: number; ratio: number; quality: Quality };
+/** A screen in pixels of the page, how sharp it is drawn, and in which grade; `shown`: its own pixels
+ * to one of the page's, where those are gathered from many frames (render/gather). */
+export type Screen = {
+	wide: number;
+	high: number;
+	ratio: number;
+	quality: Quality;
+	shown?: number;
+};
 export type Step = { name: string; held: Held; all: number; most: number; arrays: number };
 /** `built`: arrays the page holds when it begins with each part; opening asks for more than staying. */
 export type Counted = {
@@ -165,7 +172,7 @@ export async function count(
 	try {
 		const canvas = paperCanvas(screen.wide, screen.high);
 		const book = keepBook(canvas.getContext('webgl2')!);
-		const city = new City(canvas);
+		const city = new City(canvas, !!screen.shown);
 		let time = 1200;
 		const tour = home ? tourOf(HOMES[home]) : files.rung ? NEARBY : TOUR;
 		city.begins = tour[0]!.view;
@@ -188,7 +195,7 @@ export async function count(
 			},
 			() => {
 				city.show(ALL);
-				city.size(screen.wide, screen.high, screen.ratio);
+				city.size(screen.wide, screen.high, screen.ratio, screen.shown);
 				draw(tour[0]!, 0);
 				void (async () => {
 					for (; !stands; await breath()) draw(tour[0]!);
@@ -225,7 +232,7 @@ export async function count(
 	}
 }
 
-export const PHONE: Screen = { wide: 390, high: 844, ratio: 1, quality: 'low' };
+export const PHONE: Screen = { wide: 390, high: 844, ratio: 1, quality: 'low', shown: 2.25 };
 export const COMPUTER: Screen = { wide: 1440, high: 900, ratio: 1.5, quality: 'high' };
 
 const MB = (bytes: number) => (bytes / 1e6).toFixed(0).padStart(5);

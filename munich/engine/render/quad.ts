@@ -33,7 +33,7 @@ export const written = new Set<ShaderMaterial>();
 export function step(
 	fragmentShader: string,
 	uniforms: Record<string, IUniform>,
-	defines: Record<string, number> = {},
+	defines: Record<string, number | string> = {},
 	vertexShader = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
 ): ShaderMaterial {
 	const material = new ShaderMaterial({
@@ -47,6 +47,12 @@ export function step(
 	});
 	written.add(material);
 	return material;
+}
+
+/** A number as a shader's text wants it: with a point, and never two signs in a row. */
+export function glsl(n: number): string {
+	const text = Number.isInteger(n) ? n.toFixed(1) : String(n);
+	return n < 0 ? `(${text})` : text;
 }
 
 const quad = new FullScreenQuad();

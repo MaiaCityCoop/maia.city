@@ -2,7 +2,10 @@
 // and laid back over itself, every size a little. By day it is hardly there; at night it is what
 // makes a lamp a lamp.
 import {
+	CustomBlending,
+	OneMinusSrcAlphaFactor,
 	RGBFormat,
+	SrcAlphaFactor,
 	type Texture,
 	UnsignedInt101111Type,
 	Vector2,
@@ -48,8 +51,11 @@ const halve = () =>
 		{ tFrom: { value: null }, uPixel: { value: new Vector2() }, uFirst: { value: 0 } }
 	);
 
-const widen = () =>
-	step(
+/** How much of what is wide goes over what is close. */
+const WIDE = 0.62;
+/** `onto`: drawn over the closer picture itself instead of into one more. */
+const widen = (onto: boolean) => {
+	const material = step(
 		/* glsl */ `
 		uniform sampler2D tFrom, tSmall;
 		uniform vec2 uPixel;
@@ -58,16 +64,29 @@ const widen = () =>
 			vec3 wide = at(0.0, 0.0) * 4.0
 				+ (at(-1.0, 0.0) + at(1.0, 0.0) + at(0.0, -1.0) + at(0.0, 1.0)) * 2.0
 				+ at(-1.0, -1.0) + at(1.0, -1.0) + at(-1.0, 1.0) + at(1.0, 1.0);
-			gl_FragColor = vec4(mix(textureLod(tFrom, vUv, 0.0).rgb, wide / 16.0, 0.62), 1.0);
+			gl_FragColor = ${
+				onto
+					? `vec4(wide / 16.0, ${WIDE})`
+					: `vec4(mix(textureLod(tFrom, vUv, 0.0).rgb, wide / 16.0, ${WIDE}), 1.0)`
+			};
 		}`,
 		{ tFrom: { value: null }, tSmall: { value: null }, uPixel: { value: new Vector2() } }
 	);
+	if (onto) {
+		material.blending = CustomBlending;
+		material.blendSrc = SrcAlphaFactor;
+		material.blendDst = OneMinusSrcAlphaFactor;
+	}
+	return material;
+};
 
 export class Glow {
 	private readonly down = Array.from({ length: MOST }, small);
 	private readonly up = Array.from({ length: MOST - 1 }, small);
 	private readonly halve = halve();
-	private readonly widen = widen();
+	private readonly widen = widen(false);
+	private readonly over = widen(true);
+	private lean = false;
 
 	constructor(private readonly renderer: WebGLRenderer) {}
 
@@ -81,8 +100,19 @@ export class Glow {
 	/** The picture at its smallest, from the last call of render. */
 	tiny!: Texture;
 
-	render(lit: Texture, width: number, height: number, levels: number, exposure: number): Texture {
-		const { renderer, down, up, halve, widen } = this;
+	/** `lean`: every byte counts (Pipeline), so what is wide goes onto what is close. */
+	render(
+		lit: Texture,
+		width: number,
+		height: number,
+		levels: number,
+		exposure: number,
+		lean = false
+	): Texture {
+		const { renderer, down, halve } = this;
+		const [widen, up] = lean ? [this.over, down] : [this.widen, this.up];
+		if (lean !== this.lean) for (const target of this.up) target.dispose();
+		this.lean = lean;
 		let from = lit;
 		let [w, h] = [width, height];
 		for (let i = 0; i < levels; i++) {
@@ -93,13 +123,16 @@ export class Glow {
 			({ texture: from, width: w, height: h } = down[i]!);
 		}
 		this.tiny = from;
+		const { autoClear } = renderer;
+		renderer.autoClear = autoClear && !lean;
 		for (let i = levels - 2; i >= 0; i--) {
-			widen.uniforms.tFrom!.value = down[i]!.texture;
+			widen.uniforms.tFrom!.value = lean ? null : down[i]!.texture;
 			widen.uniforms.tSmall!.value = from;
 			(widen.uniforms.uPixel!.value as Vector2).set(1 / w, 1 / h);
 			paint(renderer, widen, up[i]!);
 			({ texture: from, width: w, height: h } = up[i]!);
 		}
+		renderer.autoClear = autoClear;
 		return from;
 	}
 
@@ -107,5 +140,6 @@ export class Glow {
 		for (const target of [...this.down, ...this.up]) target.dispose();
 		this.halve.dispose();
 		this.widen.dispose();
+		this.over.dispose();
 	}
 }

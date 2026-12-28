@@ -2,6 +2,7 @@
 // from the library. Which ones, is decided here every frame from where they are at that second.
 import {
 	type Camera,
+	type DataTexture,
 	DoubleSide,
 	Group,
 	type IUniform,
@@ -9,12 +10,14 @@ import {
 	Vector3
 } from 'three';
 import type { Frame } from '../part';
+import { Movers } from '../render/gather/movers';
 import { weathered } from '../surface';
 import { CHUNK_HEAD, ChunkMesh } from './chunks';
 import { SCENES } from './crowd';
 import { graft, shadowOf } from './graft';
 import type { Library } from './library';
 import { TELLS } from './look/chin.glsl';
+import { LIMB_GLSL, Limbs } from './limbs';
 import { GLOVED, MARKS, SCALPED, TRUNK_MARK } from './models/paint';
 import { B } from './motion/bones';
 import { PERSON_VERTEX } from './people-glsl';
@@ -174,6 +177,8 @@ export class Near {
 	private readonly wet = new Uint8Array(ROOM);
 	private readonly bins = new Uint16Array(BINS);
 	private seen = 0;
+	private readonly movers = new Movers();
+	private readonly limbs?: Limbs;
 
 	constructor(
 		private people: People,
@@ -201,6 +206,9 @@ export class Near {
 			),
 			g
 		);
+		this.movers.drawnBy(cloth, LIMB_GLSL);
+		const poses = (uniforms.uPoses?.value as DataTexture | undefined)?.image.data;
+		if (poses) this.limbs = new Limbs(this.movers, people, poses as Float32Array);
 		this.bodies = new ChunkMesh(cloth, 12000);
 		this.bodies.receiveShadow = true;
 		const only = shadowOf(g);
@@ -275,6 +283,7 @@ export class Near {
 		this.off[this.seen] = far;
 		this.wet[this.seen++] = wet ? 1 : 0;
 		this.bins[Math.floor(far * 2)]!++;
+		this.limbs?.tell(i, far, time, wet, p, this.object.matrix);
 	}
 
 	private wear(mesh: ChunkMesh, i: number, less: 0 | 1 | 2 | 3, wet: boolean): void {

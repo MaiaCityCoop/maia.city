@@ -2,6 +2,7 @@
 // shadows, sky and weather fall on it as on everything else; what a pixel is made of comes from
 // glsl/body.ts and glsl/skin.ts.
 import { type IUniform, MeshStandardMaterial, Vector2, Vector3, Vector4 } from 'three';
+import { flows } from '../render/gather/movers';
 import { weathered } from '../surface';
 import { ATLAS_GLSL } from './glsl/atlas';
 import { BODY_GLSL } from './glsl/body';
@@ -163,5 +164,6 @@ export function waterMaterial(uniforms: WaterUniforms): MeshStandardMaterial {
 		shader.fragmentShader = inside(shader.fragmentShader);
 	};
 	material.customProgramCacheKey = () => 'water';
+	flows(material, 'isWater > 0.5');
 	return material;
 }

@@ -143,7 +143,7 @@ export function story(
 	const size = () => {
 		city.quality = governor.quality;
 		reflect(governor.mirrors);
-		city.size(host.clientWidth, host.clientHeight, governor.ratio);
+		city.size(host.clientWidth, host.clientHeight, governor.ratio, governor.screen);
 	};
 	const watch = new ResizeObserver(size);
 	watch.observe(host);

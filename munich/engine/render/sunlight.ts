@@ -8,6 +8,7 @@
 import { Material, Matrix3, Matrix4, ShaderChunk, type Texture, Vector4 } from 'three';
 import { shared } from '../surface';
 import { CASCADES } from './cascades';
+import { refine, refinedAs } from './gather/finer';
 
 /** Pixels of a map that one pixel of the blockers' map stands for, along each side. */
 export const COARSE = 4;
@@ -149,9 +150,10 @@ function bringAlong(): void {
 			const outer: Compile = (shader, renderer) => {
 				inner.call(this, shader, renderer);
 				Object.assign(shader.uniforms, sunlight);
+				refine(this, shader);
 			};
 			// three tells programs apart by this text; the wrapper's own would be the same for all.
-			outer.toString = () => inner.toString();
+			outer.toString = () => inner.toString() + refinedAs(this);
 			return outer;
 		},
 		set(this: Material, compile: Compile) {

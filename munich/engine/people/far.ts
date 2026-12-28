@@ -16,6 +16,7 @@ import {
 	type WebGLRenderTarget
 } from 'three';
 import type { Frame } from '../part';
+import { Movers } from '../render/gather/movers';
 import { shared, weathered } from '../surface';
 import { HEAVIER, MEAN_WEIGHT, MEASURED } from './build';
 import { graft, shadowOf } from './graft';
@@ -185,6 +186,8 @@ float gAccent;`,
 			light: `reflectedLight.indirectDiffuse *= 1.24;${SHEEN}`
 		}
 	);
+	// Nobody tells of each of them. Whoever stands does not need it.
+	new Movers(false).drawnBy(material, 'mover = row(int(aNumber), 1).x > 0.0 ? -1 : 0;');
 	const mesh = new Mesh(shown.geometry, material);
 	mesh.frustumCulled = false;
 	mesh.matrixAutoUpdate = false;

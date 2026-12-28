@@ -34,7 +34,8 @@ export function growing(city: City, host: HTMLElement, stay: Stay): () => void {
 		weather: 'clear'
 	};
 	const governor = stay.governor();
-	const size = () => city.size(host.clientWidth, host.clientHeight, governor.ratio);
+	const size = () =>
+		city.size(host.clientWidth, host.clientHeight, governor.ratio, governor.screen);
 	const watch = new ResizeObserver(size);
 	/** 1 while there is nothing but sky, 0 when one looks at the city. */
 	let up = 1;
