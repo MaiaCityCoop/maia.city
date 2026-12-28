@@ -29,6 +29,8 @@ test('on a phone the city stands, and one walks in it under the thumb', async ({
 	info.setTimeout(20 * 60_000);
 	const guest = await signUp(browser, `Phone-${Date.now().toString(36)}`, PHONE);
 	const broken = listens(guest);
+	const came: string[] = [];
+	guest.on('response', (r) => came.push(r.url()));
 	const seconds = await stands(guest, THERE, broken);
 	const base = guest.locator('.munich-stick');
 	// Whoever cannot walk gets no stick: then this names what broke.
@@ -53,8 +55,22 @@ test('on a phone the city stands, and one walks in it under the thumb', async ({
 	};
 	await expect.poll(gone, { timeout: 180_000, intervals: [1000] }).toBeGreaterThan(3);
 	await touch('touchEnd', []);
-	const path = info.outputPath('phone.jpg');
-	const seen = await guest.screenshot({ path, type: 'jpeg', quality: 80, timeout: 180_000 });
-	console.log(`${seconds()} s phone.jpg ${seen.toString('base64')}`);
-	expect(broken).toEqual([]);
+	const picture = async (name: string) => {
+		const path = info.outputPath(name);
+		const seen = await guest.screenshot({ path, type: 'jpeg', quality: 80, timeout: 180_000 });
+		console.log(`${seconds()} s ${name} ${seen.toString('base64')}`);
+		expect(broken).toEqual([]);
+	};
+	await picture('phone.jpg');
+
+	// The famous buildings come along with whoever goes there: this one stands two kilometres off.
+	const tower = () => came.some((url) => url.includes('chinesischer-turm'));
+	expect(tower()).toBe(false);
+	const taps = { timeout: 60_000 };
+	await guest.getByRole('button', { name: 'Menu', exact: true }).tap(taps);
+	await guest.getByText('Season, weather and places').tap(taps);
+	await guest.getByRole('button', { name: 'Chinese Tower', exact: true }).tap(taps);
+	await expect.poll(tower, { timeout: 180_000, intervals: [1000] }).toBe(true);
+	await guest.waitForTimeout(20_000);
+	await picture('tower-phone.jpg');
 });

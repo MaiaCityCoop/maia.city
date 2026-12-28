@@ -89,13 +89,30 @@ const grown = import.meta.glob<string>('../assets/green/*.bin', {
 	eager: true
 });
 
+/** What is moulded of stone, a folder for each set: the famous buildings, and what stands by the
+ * rivers. */
+const moulded = import.meta.glob<string>('../assets/tiles/stone/*/*.bin', {
+	query: '?url&no-inline',
+	import: 'default',
+	eager: true
+});
+const stone: Record<string, Record<string, string>> = {};
+for (const [file, url] of Object.entries(moulded)) {
+	const [set, name] = file
+		.replace(/\.bin$/, '')
+		.split('/')
+		.slice(-2) as [string, string];
+	stone[set] ??= {};
+	stone[set][name] = url;
+}
+
 export const files = {
 	...{ buildings, ground, lake, lines, props, streets, terrain, under, water },
 	kept,
 	stations,
 	tiles: {
 		...{ houses: named(cut), ground: named(paved), water: named(rivers), green: named(grown) },
-		...{ street, worker: builder }
+		...{ stone, street, worker: builder }
 	},
 	modules
 };
