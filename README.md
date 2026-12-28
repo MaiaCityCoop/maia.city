@@ -24,6 +24,7 @@ Plain GitHub Actions:
    the tests, the API bundle on Node 24, the repo checks (`bun run checks`), the TLA+ model, the
    Lean proofs and the browser tests. Its job `ci` is the required check. A change that cannot
    reach the 3D city leaves the city's own tests out (`scripts/ci-plan.ts`); in doubt they run.
+   At the moment the city is paused (`CITY_PAUSED` there): none of its tests run.
 2. Merge to `main`.
 3. **Deploy** (`.github/workflows/deploy.yml`) deploys `next` and runs the adapter contract against
    it. It stops there. If the merged commit is not file for file what CI has passed, CI runs again
