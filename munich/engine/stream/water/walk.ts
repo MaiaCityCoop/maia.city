@@ -56,6 +56,8 @@ export function riverOf(
 export class Walk {
 	private state: 'none' | 'asked' | 'there' = 'none';
 	private wanted = false;
+	/** Kept when what was asked for last has come, or did not. */
+	private asked: Promise<void> = Promise.resolve();
 	/** When it is asked for again, if it did not come. */
 	private until = 0;
 	/** Whoever has built the walk goes on asking the river he was given: no second one for him. */
@@ -71,9 +73,16 @@ export class Walk {
 		this.near = said.tiles.filter(({ box }) => beside(box));
 	}
 
-	update({ x, z, above }: Eye, now = performance.now()): void {
+	/** For whoever opens the page beside the river: the city stands when this is kept, and then the walk
+	 * can be built. Without a net it is kept too, and the walk comes later. */
+	begin(at: { x: number; z: number }): Promise<void> {
+		this.update({ ...at, above: 0 });
+		return this.asked;
+	}
+
+	update({ x, z, above }: Pick<Eye, 'x' | 'z' | 'above'>, now = performance.now()): void {
 		this.wanted = above < HIGH && away(x, z) < (this.wanted ? GOES : COMES);
-		if (this.wanted && this.state === 'none' && now >= this.until) void this.come(now);
+		if (this.wanted && this.state === 'none' && now >= this.until) this.asked = this.come(now);
 		if (this.wanted || this.state !== 'there') return;
 		this.state = 'none';
 		shoreIs(undefined);

@@ -130,6 +130,27 @@ test('nobody fetches it for a city in which the walk is not built', async () => 
 	expect(await asks(false)).toBe(0);
 });
 
+test('whoever opens the page beside the river gets the city with the river told to its walk', async () => {
+	const opened = async (x: number, along: () => Promise<Awaited<ReturnType<typeof none>>>) => {
+		const water = { open: async () => dry, along };
+		const stream = { helper: { ask: { water } }, add() {} };
+		const site = { renderer: new Paper(), scene: new Scene(), height: () => 0, pass() {} };
+		const all = { ...site, turn: atOnce, wave: false, south: true };
+		const rivers = await openRivers(all as never, stream as never, {});
+		await rivers.begin({ x, z: EYE.z });
+		const there = !!shoreNow();
+		rivers.dispose!();
+		return there;
+	};
+	shoreIs(undefined);
+	const slow = () => new Promise<void>((done) => setTimeout(done, 30)).then(none);
+	expect(await opened(EYE.x, slow)).toBe(true);
+	expect(await opened(4000, slow)).toBe(false);
+	// Without a net the city opens all the same, and the walk comes later.
+	const gone = () => Promise.reject(new Error('no net'));
+	expect(await opened(EYE.x, gone)).toBe(false);
+});
+
 test('the ground goes as soon as the walk is laid on it, and nobody gets a second river', async () => {
 	let asked = 0;
 	const along = () => {

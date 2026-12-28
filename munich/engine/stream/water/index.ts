@@ -34,7 +34,12 @@ export type Site = Pick<WaterKit, 'scene' | 'height' | 'pass'> & {
 	/** The map's ground in the tiles that are near, for that walk. */
 	map?: (near: (box: Box) => boolean) => Promise<Arrays>;
 };
-export type Rivers = WaterPart & { part: WaterTiles; basin: Basin };
+export type Rivers = WaterPart & {
+	part: WaterTiles;
+	basin: Basin;
+	/** Kept when the walk beside the river can be built, for whoever opens the page there. */
+	begin(at: { x: number; z: number }): Promise<void>;
+};
 
 export async function openRivers(site: Site, stream: Stream, files: Addresses): Promise<Rivers> {
 	const { renderer, scene, height, pass, turn, wave, south } = site;
@@ -77,6 +82,7 @@ export async function openRivers(site: Site, stream: Stream, files: Addresses): 
 			if (stream.eye) walk?.update(stream.eye);
 			flows.update(frame);
 		};
-		return { ...flows, update, part, basin };
+		const begin: Rivers['begin'] = async (at) => walk?.begin(at);
+		return { ...flows, update, part, basin, begin };
 	});
 }

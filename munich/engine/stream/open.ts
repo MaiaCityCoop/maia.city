@@ -44,7 +44,7 @@ export async function openStream(
 	if (!streams(files)) return undefined;
 	const stream = new Stream(renderer, files.tiles!.worker);
 	const { ground: paved, water } = files.tiles!;
-	const { baked, left, height, pass, scene } = kit;
+	const { baked, left, height, pass, scene, small } = kit;
 	const turn: Turn = (work) => arrival.turn(work);
 	const site = { renderer, height, turn, shades, streets: baked.streets };
 	const ground = paved && (await openGround(site, stream, paved));
@@ -55,6 +55,8 @@ export async function openStream(
 	const rivers = water && (await openRivers(bed, stream, water));
 	// The northern walk has read the map of the rivers already, and nobody else asks for it.
 	if (rivers) own!.baked.water = baked.water = undefined;
+	// It is fetched while the houses are laid out, so nobody waits longer for it.
+	const begun = small && rivers?.begin(small);
 	const stays = parts.map(({ name }) => name).filter((name) => !kit.left!.has(name));
 	const houses = await openHouses(kit, stream, files.tiles!, stays);
 	await arrival.turn(() => houses.settle());
@@ -83,5 +85,6 @@ export async function openStream(
 	};
 	for (const it of parts)
 		if (comes?.has(it.name) && it.name in SITES) stream.add(new Site(it, kit, stage));
+	await begun;
 	return { stream, houses, grown, ground, rivers };
 }
