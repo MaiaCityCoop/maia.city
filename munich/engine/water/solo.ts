@@ -31,7 +31,7 @@ import type { WaterMeta } from './file';
 import { HOLES_GLSL, holes } from './holes';
 import { buildWater } from './index';
 import { inside } from './material';
-import type { Sheet } from './sheet';
+import type { Cells } from './cells';
 import { waterAt } from './surface';
 
 type V3 = readonly [number, number, number];
@@ -66,7 +66,7 @@ export class WaterStage {
 	private readonly light: Light;
 	private readonly pipeline: Pipeline;
 	private parts: Part[] = [];
-	private sheet?: Sheet;
+	private sheet?: Cells;
 	private floor: Mesh[] = [];
 	private turf?: MeshStandardMaterial;
 	private height: HeightAt = () => 0;

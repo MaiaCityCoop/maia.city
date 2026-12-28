@@ -16,6 +16,11 @@ concurrency: { group: deploy, cancel-in-progress: false }
 permissions:
   contents: read
 
+# A download that stands still for half a minute is given up; checkout then tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 jobs:
   # Did the pull request's checks pass on the very files that this merge holds? (scripts/ci-plan.ts)
   tested:

@@ -22,6 +22,8 @@ export type Walk = {
 	/** How deep in a wood a place lies, 0 to 1. */
 	wood: (x: number, z: number) => number;
 	green: GreenAt;
+	/** What its blades stand on. */
+	blades: HeightAt;
 	trees: readonly Shade[];
 	trunks: Trunks;
 	/** The city's grass for a material of the walk; handed over by whoever sows it. */
@@ -34,16 +36,31 @@ type Map_ = {
 	water?: RiverFile;
 };
 
-type State = { plain: HeightAt; walk?: Walk };
+type State = {
+	plain: HeightAt;
+	walk?: Walk;
+	/** Metres the walk's land lies over the map's, for a city that never reads the whole map. */
+	lift?: HeightAt;
+};
 const known = new WeakMap<HeightAt, State>();
 
 /** The city's height, with the walk's land in it as soon as `openWalk` has read the map. */
 export function walked(plain: HeightAt): HeightAt {
 	const state: State = { plain };
-	const at: HeightAt = (x, z) =>
-		state.walk && atWalk(x, z, -4) ? state.walk.land.at(x, z) : plain(x, z);
+	const at: HeightAt = (x, z) => {
+		const { walk, lift } = state;
+		if (!(walk || lift) || !atWalk(x, z, -4)) return plain(x, z);
+		return walk ? walk.land.at(x, z) : plain(x, z) + lift!(x, z);
+	};
 	known.set(at, state);
 	return at;
+}
+
+/** Tells the city's height how the walk's land lies, for as long as nobody has read the whole map for
+ * it: the bake has, and wrote it down (stream/land). */
+export function lifted(height: HeightAt, lift: HeightAt): void {
+	const state = known.get(bareOf(height));
+	if (state) state.lift = lift;
 }
 
 /** Reads the map for the walk and adds the trees it lacks there; in pieces, since a picture may be running already. */
@@ -75,7 +92,16 @@ export function* openWalk(
 	const trunks = new Trunks(trees);
 	yield;
 	const wood = woodOf(trees);
-	state.walk = { land, wood, green: walkGreen(land, wood, trees), trees, trunks };
+	const green = walkGreen(land, wood, trees);
+	state.walk = { land, wood, green, blades: bladesOn(land), trees, trunks };
+}
+
+/** Lets go of the walk in a city that does not build it: what it knows of its land is 17 MB of lists,
+ * and whoever only asks how high he stands is told by the small one (stream/land). Without that one
+ * it stays. */
+export function unwalked(height: HeightAt): void {
+	const state = known.get(bareOf(height));
+	if (state?.lift) state.walk = undefined;
 }
 
 export const walkOf = (height: HeightAt): Walk | undefined => known.get(bareOf(height))?.walk;
@@ -88,14 +114,15 @@ export function sow(height: HeightAt, sown: NonNullable<Walk['sown']>): void {
 
 /** What grows in the city, with the walk's own answer where the walk is. */
 export function greenWith(height: HeightAt, city: GreenAt): GreenAt {
-	const walk = walkOf(height);
-	return walk ? (x, z, out) => (atWalk(x, z) ? walk.green(x, z, out) : city(x, z, out)) : city;
+	const state = known.get(bareOf(height));
+	if (!state?.walk) return city;
+	return (x, z, out) =>
+		state.walk && atWalk(x, z) ? state.walk.green(x, z, out) : city(x, z, out);
 }
 
 /** What blades stand on: the walk draws its own land, so there nothing of the map's is added. */
 export function landWith(height: HeightAt, city: HeightAt): HeightAt {
-	const walk = walkOf(height);
-	if (!walk) return city;
-	const own = bladesOn(walk.land);
-	return (x, z) => (atWalk(x, z) ? own(x, z) : city(x, z));
+	const state = known.get(bareOf(height));
+	if (!state?.walk) return city;
+	return (x, z) => (state.walk && atWalk(x, z) ? state.walk.blades(x, z) : city(x, z));
 }

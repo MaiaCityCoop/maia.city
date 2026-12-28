@@ -4,7 +4,7 @@
 // nobody is in the beer garden and on the Oktoberfest at once.
 import type { Rung } from '../small';
 import type { PartName } from '../solid/register';
-import type { Weight } from './contract';
+import { plus, type Weight } from './contract';
 import type { TileFiles } from './houses';
 
 const MB = 1e6;
@@ -16,6 +16,15 @@ export const HOUSES: Weight = { card: 28 * MB, page: 0 };
  * trees and all furniture stand outside the lid, for they never go (growing.ts). */
 export const GREEN: Weight = { card: 2 * MB, page: 0 };
 
+/** The ground around the eye with its kerbs, and the lawns the page is asked for all the time
+ * (gates/stream-ground-card.test.ts walks to the heaviest places). */
+export const GROUND: Weight = { card: 8 * MB, page: 5.6 * MB };
+
+/** The walls along the rivers around the eye, and the numbers that boats and swimmers ask for
+ * (gates/stream-water-card.test.ts walks there). The water's own pictures always take the same room
+ * where there is water, and stand outside the lid (water/basin.ts). */
+export const WATER: Weight = { card: 2 * MB, page: 3.2 * MB };
+
 /** What stands in one place or a few and is built when somebody comes near: the most each may ever
  * weigh, whoever sits there and whatever the hour (gates/stream-sites.test.ts weighs them). These
  * names are the switch, too: a phone's city builds none of them at the opening. */
@@ -26,20 +35,21 @@ export const SITES = {
 	'sports ground on a roof': { card: 1 * MB, page: 4 * MB }
 } as const satisfies Partial<Record<PartName, Weight>>;
 export type SiteName = keyof typeof SITES;
+
 /** Metres from which a place is built, if it draws nothing of itself as far away as a small city
  * reaches (reachOf in engine/pocket.ts). The garden is seen from 620 on. */
 export const COMES: Partial<Record<SiteName, number>> = { 'beer garden and temple hill': 720 };
 
-/** The lid itself, for all that streams. Any place fits under it with the houses around it, and
+/** The lid of the houses and of the places. Any place fits under it with the houses around it, and
  * wherever none is near, the houses keep to their own share and the rest stays free. */
-export const POT: Weight = { card: 38 * MB, page: 16 * MB };
+const BUILT: Weight = { card: 36 * MB, page: 16 * MB };
+/** The lid itself, for all that streams: ground, rivers, hedges and beds are everywhere. */
+export const POT: Weight = [GREEN, GROUND, WATER].reduce(plus, BUILT);
 
 /** What is all over the city and still built once, around the place the page opened at. Beyond it
  * the page has to open anew (ui/travel.ts). Whoever lets one of these stream takes it out here, and
  * whoever takes out the last one has taken away the reload. */
-export const BOUND: readonly string[] = [
-	...['kerbs', 'meadow', 'rivers', 'people', 'stops', 'traffic']
-];
+export const BOUND: readonly string[] = [...['people', 'stops', 'traffic']];
 
 /** What of the list is not built there because the files of the tiles bring the same (growing.ts). */
 const grownBy = ({ green }: Partial<TileFiles>): PartName[] => (green ? ['trees'] : []);

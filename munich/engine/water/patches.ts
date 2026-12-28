@@ -65,6 +65,14 @@ function grid(step: number, most: number): InstancedBufferGeometry {
 	return g;
 }
 
+export function gnawedOf({ bases, fields: { bank, bed, swing } }: Sheet): Uint8Array {
+	return Uint8Array.from(bases, (_, i) => {
+		for (let k = i * CELLS; k < (i + 1) * CELLS; k++)
+			if (bank[k]! > 0.08 && bank[k]! < 1 && swing[k]! > 0.05 && Math.abs(bed[k]!) < 0.5) return 1;
+		return 0;
+	});
+}
+
 export class Patches {
 	readonly object = new Group();
 	private readonly meshes: Mesh<InstancedBufferGeometry>[];
@@ -77,10 +85,12 @@ export class Patches {
 	/** Tiles in sight during the last frame. */
 	seen = 0;
 
+	/** `bases`: the water's height in each tile, NaN where none lies. */
 	constructor(
-		sheet: Sheet,
+		sheet: Pick<Sheet, 'corner'>,
 		private readonly bases: Float32Array,
-		material: Material
+		material: Material,
+		gnawed = gnawedOf(sheet as Sheet)
 	) {
 		this.meshes = FINE.map(({ step, most }) => {
 			const mesh = new Mesh(grid(step, Math.min(most, bases.length)), material);
@@ -94,13 +104,12 @@ export class Patches {
 		this.object.add(...this.meshes);
 		this.corners = new Float32Array(bases.length * 2);
 		bases.forEach((_, i) => this.corners.set(sheet.corner(i), i * 2));
-		const { bank, bed, swing } = sheet.fields;
-		this.gnawed = Uint8Array.from(bases, (_, i) => {
-			for (let k = i * CELLS; k < (i + 1) * CELLS; k++)
-				if (bank[k]! > 0.08 && bank[k]! < 1 && swing[k]! > 0.05 && Math.abs(bed[k]!) < 0.5)
-					return 1;
-			return 0;
-		});
+		this.gnawed = gnawed;
+	}
+
+	/** Another tile lies in a slot from now on. */
+	place(slot: number, [x, z]: readonly [number, number]): void {
+		this.corners.set([x, z], slot * 2);
 	}
 
 	update(camera: PerspectiveCamera): void {
@@ -115,6 +124,7 @@ export class Patches {
 		for (const mesh of meshes) mesh.geometry.instanceCount = 0;
 		this.seen = 0;
 		for (let i = 0; i < bases.length; i++) {
+			if (Number.isNaN(bases[i])) continue;
 			const x = corners[i * 2]!;
 			const z = corners[i * 2 + 1]!;
 			ball.center.set(x + TILE / 2, bases[i]!, z + TILE / 2);

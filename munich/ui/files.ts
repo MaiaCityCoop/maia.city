@@ -63,30 +63,39 @@ const stations = {
 	'sendlinger-tor-3': sendlingerTor3
 };
 
-/** The houses and all that grows, in tiles: a small city fetches those it comes near. */
-const named = (cut: Record<string, string>) =>
+/** All that comes in tiles: a small city fetches those it comes near. */
+const named = (all: Record<string, string>) =>
 	Object.fromEntries(
-		Object.entries(cut).map(([file, url]) => [file.replace(/^.*\/|\.bin$/g, ''), url])
+		Object.entries(all).map(([file, url]) => [file.replace(/^.*\/|\.bin$/g, ''), url])
 	);
-const houses = named(
-	import.meta.glob<string>('../assets/tiles/*.bin', {
-		query: '?url&no-inline',
-		import: 'default',
-		eager: true
-	})
-);
-const green = named(
-	import.meta.glob<string>('../assets/green/*.bin', {
-		query: '?url&no-inline',
-		import: 'default',
-		eager: true
-	})
-);
+const cut = import.meta.glob<string>('../assets/tiles/*.bin', {
+	query: '?url&no-inline',
+	import: 'default',
+	eager: true
+});
+const paved = import.meta.glob<string>('../assets/tiles/ground/*.bin', {
+	query: '?url&no-inline',
+	import: 'default',
+	eager: true
+});
+const rivers = import.meta.glob<string>('../assets/tiles/water/*.bin', {
+	query: '?url&no-inline',
+	import: 'default',
+	eager: true
+});
+const grown = import.meta.glob<string>('../assets/green/*.bin', {
+	query: '?url&no-inline',
+	import: 'default',
+	eager: true
+});
 
 export const files = {
 	...{ buildings, ground, lake, lines, props, streets, terrain, under, water },
 	kept,
 	stations,
-	tiles: { houses, green, street, worker: builder },
+	tiles: {
+		...{ houses: named(cut), ground: named(paved), water: named(rivers), green: named(grown) },
+		...{ street, worker: builder }
+	},
 	modules
 };

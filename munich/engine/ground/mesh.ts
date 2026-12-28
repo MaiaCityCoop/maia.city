@@ -18,7 +18,7 @@ const BEYOND = 7000;
 /** Numbers the bake writes for a piece, and for a cell of steps. */
 const [WORDS, CELL] = [9, 5];
 
-type Block = {
+export type Block = {
 	x: number;
 	z: number;
 	pos: number[];
@@ -27,7 +27,7 @@ type Block = {
 	normal: number[];
 	index: number[];
 };
-const block = (x: number, z: number): Block => ({
+export const block = (x: number, z: number): Block => ({
 	x,
 	z,
 	pos: [],
@@ -82,7 +82,7 @@ function corner(
 const lifted = (byte: number) => (byte - 128) / 100;
 
 /** Whether a square of ground outside the centre bends; asked once for each. */
-function bending(height: HeightAt): (x: number, z: number, size: number) => boolean {
+export function bending(height: HeightAt): (x: number, z: number, size: number) => boolean {
 	const known = new Map<string, boolean>();
 	return (x, z, size) => {
 		const key = `${x},${z},${size}`;
@@ -91,12 +91,12 @@ function bending(height: HeightAt): (x: number, z: number, size: number) => bool
 	};
 }
 
-type Laying = { arrays: Arrays; height: HeightAt; isBent: ReturnType<typeof bending> };
+export type Laying = { arrays: Arrays; height: HeightAt; isBent: ReturnType<typeof bending> };
 
 /** Whether a piece lies outside the centre, where the ground is there only once. */
-const isOutside = (zone: number, x: number, z: number) => zone !== 1 && !inBox(x, z, CORE);
+export const isOutside = (zone: number, x: number, z: number) => zone !== 1 && !inBox(x, z, CORE);
 
-function piece(b: Block, p: number, { arrays, height, isBent }: Laying): void {
+export function piece(b: Block, p: number, { arrays, height, isBent }: Laying): void {
 	const xz = arrays.xz as Uint16Array;
 	const index = arrays.index as Uint32Array;
 	const lift = arrays.lift as Uint8Array;
@@ -137,7 +137,7 @@ function piece(b: Block, p: number, { arrays, height, isBent }: Laying): void {
 }
 
 /** The upright faces where the ground steps down: kerbs, the rims of ponds, the river's banks. */
-function steps(b: Block, c: number, { arrays, height }: Laying): void {
+export function steps(b: Block, c: number, { arrays, height }: Laying): void {
 	const xz = arrays.stepXZ as Uint16Array;
 	const lift = arrays.stepLift as Uint8Array;
 	const [x0, z0, size, first, count] = (arrays.stepCells as Int32Array).subarray(
@@ -168,7 +168,7 @@ function steps(b: Block, c: number, { arrays, height }: Laying): void {
 }
 
 /** Turns every triangle to face where its corners' normals point. */
-function facing({ pos, normal, index }: Block): void {
+export function facing({ pos, normal, index }: Block): void {
 	const v = (i: number, k: number) => pos[index[i]! * 3 + k]!;
 	for (let i = 0; i < index.length; i += 3) {
 		const [ux, uy, uz] = [0, 1, 2].map((k) => v(i + 1, k) - v(i, k)) as [number, number, number];
@@ -231,7 +231,7 @@ function cellar(height: HeightAt): (b: Block, x: number, z: number) => void {
 }
 
 /** The land beyond the map, so that at the horizon the ground meets the sky without a gap. */
-function beyond(height: HeightAt): Block {
+export function beyond(height: HeightAt): Block {
 	const b = block(0, 0);
 	const step = 128;
 	const sheet = (x: readonly number[], z: readonly number[]) => {

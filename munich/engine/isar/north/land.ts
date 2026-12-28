@@ -69,6 +69,20 @@ function levelled(x: number, z: number, bent: number, base: HeightAt, hard: numb
 	return out;
 }
 
+/** A place between the points of the grid, as the two triangles of a square lie. */
+export function onGrid(at: (c: number, r: number) => number, x: number, z: number): number {
+	const [u, v] = [x / STEP, z / STEP];
+	const [c, r] = [Math.floor(u), Math.floor(v)];
+	const [f, g] = [u - c, v - r];
+	const [p, q] = [at(c + 1, r), at(c, r + 1)];
+	if (f + g <= 1) {
+		const o = at(c, r);
+		return o + (p - o) * f + (q - o) * g;
+	}
+	const e = at(c + 1, r + 1);
+	return e + (q - e) * (1 - f) + (p - e) * (1 - g);
+}
+
 export class Land {
 	/** Metres the land here lies over the map's height, for every point of the grid. */
 	readonly lift: Float32Array;
@@ -191,20 +205,14 @@ export class Land {
 
 	/** Reads one of the lists between its points as the two triangles of a square lie. */
 	read(list: ArrayLike<number>, x: number, z: number, none = 0): number {
-		const [u, v] = [x / STEP, z / STEP];
-		const [c, r] = [Math.floor(u), Math.floor(v)];
-		const [f, g] = [u - c, v - r];
-		const at = (a: number, b: number) => {
-			const i = this.grid.index(c + a, r + b);
-			return i < 0 ? none : list[i]!;
-		};
-		const [p, q] = [at(1, 0), at(0, 1)];
-		if (f + g <= 1) {
-			const o = at(0, 0);
-			return o + (p - o) * f + (q - o) * g;
-		}
-		const e = at(1, 1);
-		return e + (q - e) * (1 - f) + (p - e) * (1 - g);
+		return onGrid(
+			(c, r) => {
+				const i = this.grid.index(c, r);
+				return i < 0 ? none : list[i]!;
+			},
+			x,
+			z
+		);
 	}
 
 	/** The height of the land, on the walk and beside it. */

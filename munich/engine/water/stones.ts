@@ -23,7 +23,7 @@ import { PROPS, type PropKind } from './file';
 import { dice } from './pictures';
 import { scrub, tuft, WILLOW, willow } from './scrub';
 import type { Sheet } from './sheet';
-import { chance, type Kind, REACH, stoneOf, strew, type Thing } from './strewn';
+import { chance, type Kind, REACH, stoneOf, strew, type Strewn, type Thing } from './strewn';
 import { driftwood, roots } from './wood';
 
 /** Metres the eye moves before everything is chosen anew. */
@@ -141,13 +141,25 @@ export function thicket(sheet: Sheet, p: Prop): Prop[] {
 	return out;
 }
 
+type Drawn = (x: number, z: number) => boolean;
+
+/** All that the bake has set and that lies there for good. */
+export const lyingOn = (sheet: Sheet, drawn: Drawn): Thing[] =>
+	propsOn(sheet)
+		.filter((p) => drawn(p.x, p.z))
+		.flatMap((p) => (p.kind === 'willow' ? thicket(sheet, p) : [p]))
+		.map((p) => {
+			const roll = chance(Math.round(p.x * 9), Math.round(p.z * 9), 4);
+			sheet.read(p.x, p.z);
+			return { ...p, roll, down: roll * 6.283, wet: sheet.here.level };
+		});
+
 /** The nearest are laid first, so what a slower card leaves out lies far off. */
 const SHARE: Record<Quality, number> = { high: 1, medium: 0.6, low: 0.22 };
 
 export class Stones {
 	readonly object = new Group();
 	private readonly rows: Record<Kind, Row>;
-	private readonly baked: Thing[];
 	private readonly last = new Vector3(Infinity, 0, 0);
 	private quality?: Quality;
 	private readonly place = new Matrix4();
@@ -159,9 +171,11 @@ export class Stones {
 	private readonly grass = scrub(16, 0.5);
 	private readonly bush = scrub(30, 0.16);
 
+	/** `baked`: whatever lies there for good. Tiles that come and go bring their own and take it along. */
 	constructor(
-		private readonly sheet: Sheet,
-		private readonly drawn: (x: number, z: number) => boolean
+		private readonly sheet: Strewn,
+		private readonly drawn: Drawn,
+		private baked: readonly Thing[] = lyingOn(sheet as Sheet, drawn)
 	) {
 		const [stone, wood] = [material(STONE), material(WOOD)];
 		this.rows = {
@@ -175,14 +189,12 @@ export class Stones {
 		};
 		for (const kind of ['cobble', 'crumb', 'tuft'] as const)
 			this.rows[kind].mesh.castShadow = false;
-		this.baked = propsOn(sheet)
-			.filter((p) => drawn(p.x, p.z))
-			.flatMap((p) => (p.kind === 'willow' ? thicket(sheet, p) : [p]))
-			.map((p) => {
-				const roll = chance(Math.round(p.x * 9), Math.round(p.z * 9), 4);
-				sheet.read(p.x, p.z);
-				return { ...p, roll, down: roll * 6.283, wet: sheet.here.level };
-			});
+	}
+
+	/** Other things lie there from now on. */
+	lies(baked: readonly Thing[]): void {
+		this.baked = baked;
+		this.last.setX(Infinity);
 	}
 
 	private row(kind: Kind, shape: BufferGeometry, look: MeshStandardMaterial): Row {

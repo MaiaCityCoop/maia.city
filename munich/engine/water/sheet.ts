@@ -1,6 +1,6 @@
-// The baked water unpacked: what any place of it knows, read between four cells, for boats and
-// swimmers; and the same numbers as two textures for the card. The slopes of the banks are added
-// here and not in the bake, because they start at the ground's height, which others may improve.
+// The baked water of the whole city, unpacked: for whoever asks (cells.ts), and the same numbers as
+// two textures for the card. The slopes of the banks are added here and not in the bake, because
+// they start at the ground's height, which others may improve.
 import {
 	ClampToEdgeWrapping,
 	DataTexture,
@@ -14,18 +14,14 @@ import {
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
 import { Folded } from '../folded';
-import {
-	CELLS,
-	type Fields,
-	type LayerName,
-	NAMES,
-	readFields,
-	TILE,
-	type WaterMeta
-} from './file';
+import { TURF, turfOf } from './bank';
+import { Cells, type Known, type Short } from './cells';
+import { CELLS, type Fields, NAMES, readFields, TILE, type WaterMeta } from './file';
 import { shoresOf } from '../isar/shore';
 import { bankHigh, frayGravel, layStone, WORN, wornAt } from './shore';
 import { once } from '../render/once';
+
+export { turfOf } from './bank';
 
 /** A tile on the card has one cell of its neighbours all around, so blending never shows a seam. */
 export const PAD = TILE + 2;
@@ -38,30 +34,7 @@ const LIP = 0.05;
 /** Metres a bank's slope is carried on beyond the outline. */
 const REACH = 1.8;
 
-/** Metres a gentle bank's turf is drawn on inland. The map's land ends up to this far before the
- * river's own outline, and in between one saw a strip of the map's water in the lawn. */
-const TURF = 0.6;
-/** The same for a bank of so many metres inland for each metre of rise; none on a steep one, and
- * none on brooks, where paths run close by. `swing` is above a half on the Isar alone. */
-export const turfOf = (bank: number, swing: number): number =>
-	swing > 0.5 ? TURF * clamp((bank - 0.9) / 0.2, 0, 1) : 0;
-
 const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
-
-/** What the last read() found. */
-export type Cell = {
-	level: number;
-	bed: number;
-	edge: number;
-	swing: number;
-	flowX: number;
-	flowZ: number;
-	rough: number;
-};
-
-/** Numbers told in steps of `by`, half as long as they were, and folded where many are the same. */
-type Short = { steps: Folded | Float32Array; by: number };
-type Known = Record<LayerName, Short>;
 
 function short(from: Float32Array): Short {
 	let most = 1e-6;
@@ -72,38 +45,23 @@ function short(from: Float32Array): Short {
 	return { steps: new Folded(steps), by };
 }
 
-export class Sheet {
+export class Sheet extends Cells {
 	/** For whoever builds from them; empty once the water stands. */
 	readonly fields: Fields;
-	private known: Known;
-	readonly tiles: Uint16Array;
-	/** Which tile lies at a place of the frame, or -1. */
-	readonly slots: Int16Array;
 	/** The level each tile's own numbers are told from. */
 	readonly bases: Float32Array;
-	readonly here: Cell = {
-		level: 0,
-		bed: 0,
-		edge: 0,
-		swing: 0,
-		flowX: 0,
-		flowZ: 0,
-		rough: 0
-	};
 
 	constructor(
-		readonly meta: WaterMeta,
-		readonly arrays: Arrays,
-		readonly height: HeightAt,
+		meta: WaterMeta,
+		arrays: Arrays,
+		height: HeightAt,
 		/** Nobody else will read the file's steps after this. */
 		last = false
 	) {
-		this.fields = readFields(arrays, last);
-		this.known = Object.fromEntries(
-			NAMES.map((name) => [name, { steps: this.fields[name], by: 1 } as Short])
-		) as Known;
-		this.tiles = arrays.tiles as Uint16Array;
-		this.slots = new Int16Array(meta.wide * meta.high).fill(-1);
+		const fields = readFields(arrays, last);
+		const known = NAMES.map((name) => [name, { steps: fields[name], by: 1 } as Short]);
+		super(meta, arrays, height, arrays.tiles as Uint16Array, Object.fromEntries(known) as Known);
+		this.fields = fields;
 		this.tiles.forEach((t, i) => (this.slots[t] = i));
 		layStone(this);
 		shoresOf(this);
@@ -124,65 +82,6 @@ export class Sheet {
 			this.fields[name] = new Float32Array(0);
 		}
 		this.known.stony = { steps: this.fields.stony, by: 1 };
-	}
-
-	/** West and north corner of a tile. */
-	corner(slot: number): [number, number] {
-		const { wide, minX, minZ } = this.meta;
-		const t = this.tiles[slot]!;
-		return [minX + (t % wide) * TILE, minZ + Math.floor(t / wide) * TILE];
-	}
-
-	/** The list's place of a cell given by column and row of the whole frame, or -1. */
-	index(c: number, r: number): number {
-		const { wide, high } = this.meta;
-		const [tc, tr] = [c >> 5, r >> 5];
-		if (c < 0 || r < 0 || tc >= wide || tr >= high) return -1;
-		const slot = this.slots[tr * wide + tc]!;
-		return slot < 0 ? -1 : slot * CELLS + (r & 31) * TILE + (c & 31);
-	}
-
-	/** Reads a place between its four nearest cells into `here`; false where no water is near. */
-	read(x: number, z: number): boolean {
-		const u = x - this.meta.minX - 0.5;
-		const v = z - this.meta.minZ - 0.5;
-		const c = Math.floor(u);
-		const r = Math.floor(v);
-		const fu = u - c;
-		const fv = v - r;
-		const { here } = this;
-		const { level, bed, edge, swing, flowX, flowZ, rough } = this.known;
-		here.level = here.bed = here.edge = here.swing = here.flowX = here.flowZ = here.rough = 0;
-		let all = 0;
-		for (let k = 0; k < 4; k++) {
-			const i = this.index(c + (k & 1), r + (k >> 1));
-			if (i < 0 || edge.steps.at(i)! * edge.by <= -11) continue;
-			const w = (k & 1 ? fu : 1 - fu) * (k >> 1 ? fv : 1 - fv);
-			all += w;
-			here.level += level.steps.at(i)! * w;
-			here.bed += bed.steps.at(i)! * w;
-			here.edge += edge.steps.at(i)! * w;
-			here.swing += swing.steps.at(i)! * w;
-			here.flowX += flowX.steps.at(i)! * w;
-			here.flowZ += flowZ.steps.at(i)! * w;
-			here.rough += rough.steps.at(i)! * w;
-		}
-		if (all < 0.02) return false;
-		here.level *= level.by / all;
-		here.bed *= bed.by / all;
-		here.edge *= edge.by / all;
-		here.swing *= swing.by / all;
-		here.flowX *= flowX.by / all;
-		here.flowZ *= flowZ.by / all;
-		here.rough *= rough.by / all;
-		return true;
-	}
-
-	/** Metres inland for each metre of rise at the nearest cell; 0 is a wall. */
-	bankOf(x: number, z: number): number {
-		const i = this.index(Math.floor(x - this.meta.minX), Math.floor(z - this.meta.minZ));
-		const { steps, by } = this.known.bank;
-		return i < 0 ? 1 : steps.at(i)! * by;
 	}
 
 	/** Land cells take what the nearest water cell of their tile knows, so slopes fade out sanely. */
@@ -275,10 +174,10 @@ export class Sheet {
 					// Beyond the last tile the edge cell goes on.
 					if (i < 0) i = slot * CELLS + clamp(r, 0, TILE - 1) * TILE + clamp(c, 0, TILE - 1);
 					const o = ((v0 + r + 1) * w + u0 + c + 1) * 4;
-					flow[o] = clamp(Math.round((f.flowX[i]! / FAST) * 127 + 128), 0, 255);
-					flow[o + 1] = clamp(Math.round((f.flowZ[i]! / FAST) * 127 + 128), 0, 255);
-					flow[o + 2] = clamp(Math.round(f.rough[i]! * 255), 0, 255);
-					flow[o + 3] = clamp(Math.round(f.stony[i]! * 255), 0, 255);
+					flow[o] = runs(f.flowX[i]!);
+					flow[o + 1] = runs(f.flowZ[i]!);
+					flow[o + 2] = share(f.rough[i]!);
+					flow[o + 3] = share(f.stony[i]!);
 					bed[o] = half(f.level[i]! - base);
 					bed[o + 1] = half(f.bed[i]!);
 					const shown = !drawn || drawn(x0 + c + 0.5, z0 + r + 0.5);
@@ -297,14 +196,18 @@ export class Sheet {
 	}
 }
 
-function smooth(t: DataTexture): DataTexture {
+/** A speed and a share as the byte of the picture `flow`. */
+export const runs = (v: number): number => clamp(Math.round((v / FAST) * 127 + 128), 0, 255);
+export const share = (v: number): number => clamp(Math.round(v * 255), 0, 255);
+
+export function smooth(t: DataTexture): DataTexture {
 	t.minFilter = t.magFilter = LinearFilter;
 	t.wrapS = t.wrapT = ClampToEdgeWrapping;
 	t.generateMipmaps = false;
 	t.needsUpdate = true;
 	return once(t);
 }
-function exact(t: DataTexture): DataTexture {
+export function exact(t: DataTexture): DataTexture {
 	t.minFilter = t.magFilter = NearestFilter;
 	t.needsUpdate = true;
 	return t;

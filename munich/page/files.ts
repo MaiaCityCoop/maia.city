@@ -3,7 +3,7 @@ import { DATA } from '../versions';
 import { GAMES } from '../modules/list';
 import { Room } from '../modules/play/room';
 import { floors } from './floors' with { type: 'macro' };
-import { greens, tiles } from './tiles' with { type: 'macro' };
+import { greens, groundTiles, tiles, waterTiles } from './tiles' with { type: 'macro' };
 
 export const NAMES = [
 	'terrain',
@@ -25,6 +25,8 @@ export const STATIONS: string[] = floors();
 export const TILES: string[] = tiles();
 /** And what grows. */
 export const GREENS: string[] = greens();
+export const GROUND: string[] = groundTiles();
+export const WATER: string[] = waterTiles();
 
 export const files = {
 	...(Object.fromEntries(NAMES.map((n) => [n, `assets/${n}.bin`])) as Record<Name, string>),
@@ -34,6 +36,8 @@ export const files = {
 		houses: Object.fromEntries(TILES.map((id) => [id, `assets/tiles/${id}.bin`])),
 		green: Object.fromEntries(GREENS.map((id) => [id, `assets/green/${id}.bin`])),
 		street: 'assets/street/things.bin',
+		ground: Object.fromEntries(GROUND.map((id) => [id, `assets/tiles/ground/${id}.bin`])),
+		water: Object.fromEntries(WATER.map((id) => [id, `assets/tiles/water/${id}.bin`])),
 		worker: 'assets/tiles/builder.js'
 	}
 };

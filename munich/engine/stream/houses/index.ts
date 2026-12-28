@@ -5,7 +5,8 @@ import type { Object3D } from 'three';
 import { BLOOM } from '../../air';
 import { boxed, thingsMaterial } from '../../facades/roofscape';
 import { grain, signs } from '../../facades/textures';
-import type { Frame, Part as CityPart } from '../../part';
+import type { Member } from '../../move/offers';
+import type { Frame } from '../../part';
 import type { Kit } from '../../parts';
 import type { PartName } from '../../solid/register';
 import { type Stream, whole } from '../index';
@@ -21,10 +22,12 @@ export type TileFiles = {
 	green?: Addresses;
 	/** The furniture of all streets, one file (stream/street). */
 	street?: string;
+	ground?: Addresses;
+	water?: Addresses;
 	worker?: string;
 };
 
-export class Houses implements CityPart {
+export class Houses implements Member {
 	readonly layer = 'blocks';
 	readonly object: Object3D;
 	readonly part: HousePart;

@@ -44,6 +44,11 @@ export class Folded<T extends Numbers = Numbers> {
 		});
 	}
 
+	/** One that was folded in a worker, where it lost what it can do on its way here. */
+	static again<T extends Numbers>(told: Folded<T>): Folded<T> {
+		return Object.assign(Object.create(Folded.prototype) as Folded<T>, told);
+	}
+
 	at(i: number): number {
 		return this.each[this.from[i >> BITS]! + (i & REST)]!;
 	}

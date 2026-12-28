@@ -1,8 +1,8 @@
 // What lies and grows on a shore, and where: rubble on the backs of stone in the river, cobbles on
 // the gravel, stones, roots and long grass at the foot of a grown bank. Too much to bake, so it is
 // rolled anew around the eye, and every square metre always rolls the same.
-import { type PropKind, TILE } from './file';
-import type { Sheet } from './sheet';
+import type { Cells } from './cells';
+import { type LayerName, type PropKind, TILE } from './file';
 import { unrest, wornAt } from './shore';
 
 export type Kind = PropKind | 'cobble' | 'crumb' | 'tuft' | 'root';
@@ -44,6 +44,11 @@ export const REACH: Record<Kind, readonly [metres: number, most: number]> = {
 /** Loose stones are told apart from the gravel's own picture only up to here. */
 const GRAVEL = 34;
 
+/** What the shore is rolled from: any water, and cell by cell what it was built from. */
+type Layer = { at(i: number): number | undefined };
+export type Strewn = Cells & {
+	readonly fields: Pick<Record<LayerName, Layer>, 'stony' | 'bank' | 'swing' | 'edge' | 'bed'>;
+};
 type Say = (thing: Thing) => void;
 /** A square metre: column, row, metres from the eye, and its bed and distance from the outline. */
 type Cell = { c: number; r: number; far: number; bed: number; edge: number };
@@ -56,7 +61,7 @@ export const stoneOf = (size: number, far: number): Kind => {
 };
 
 /** Loose rubble: large blocks as far as one can tell them apart, the small ones close by. */
-function rubble(sheet: Sheet, cell: Cell, say: Say): void {
+function rubble(sheet: Strewn, cell: Cell, say: Say): void {
 	if (cell.bed < -0.35) return;
 	// Now and then a flood has left a tree on the back of it.
 	const trunk = chance(cell.c, cell.r, 9);
@@ -75,7 +80,7 @@ function rubble(sheet: Sheet, cell: Cell, say: Say): void {
 }
 
 /** Gravel: stones of every size, few large and many small, more of them where the water sorts. */
-function gravel(sheet: Sheet, cell: Cell, say: Say): void {
+function gravel(sheet: Strewn, cell: Cell, say: Say): void {
 	const { bed } = cell;
 	if (bed < -0.22 || bed > 1.2) return;
 	const many = 0.35 + 0.65 * Math.max(unrest(cell.c, cell.r, 7, 21), 0) + (bed < 0.15 ? 0.5 : 0);
@@ -93,7 +98,7 @@ function gravel(sheet: Sheet, cell: Cell, say: Say): void {
 }
 
 /** A grown bank: grass over the edge, stones and roots at the foot. */
-function grown(sheet: Sheet, cell: Cell, steep: boolean, say: Say): void {
+function grown(sheet: Strewn, cell: Cell, steep: boolean, say: Say): void {
 	const { bed, edge } = cell;
 	const [a, b, roll] = [60, 61, 62].map((s) => chance(cell.c, cell.r, s)) as [
 		number,
@@ -136,7 +141,7 @@ const EDGE = 0.4;
 const ANY = [-9, 99] as const;
 const FOOT = [-0.2, 0.3] as const;
 function put(
-	sheet: Sheet,
+	sheet: Strewn,
 	{ c, r }: Cell,
 	kind: Kind,
 	a: number,
@@ -166,7 +171,7 @@ function put(
 
 /** Everything around a place, cell by cell. `drawn` says no where somebody else owns the shore. */
 export function strew(
-	sheet: Sheet,
+	sheet: Strewn,
 	x: number,
 	z: number,
 	drawn: (x: number, z: number) => boolean,
@@ -188,17 +193,19 @@ export function strew(
 		if (first < 0) continue;
 		for (let k = 0; k < TILE * TILE; k++) {
 			const i = first + k;
-			if (edge[i]! <= -1) continue;
+			const [far, own] = [edge.at(i)!, stony.at(i)!];
+			if (far <= -1) continue;
 			[cell.c, cell.r] = [tc * TILE + (k & 31), tr * TILE + (k >> 5)];
 			cell.far = Math.hypot(cell.c - cx, cell.r - cz);
-			const heap = stony[i]! > 0.8 && stony[i]! < 0.92;
+			const heap = own > 0.8 && own < 0.92;
 			if (cell.far > (heap ? far_ : REACH.tuft[0])) continue;
-			if (bed[i]! < -1 || !drawn(minX + cell.c + 0.5, minZ + cell.r + 0.5)) continue;
-			cell.bed = bed[i]!;
-			cell.edge = edge[i]!;
+			cell.bed = bed.at(i)!;
+			if (cell.bed < -1 || !drawn(minX + cell.c + 0.5, minZ + cell.r + 0.5)) continue;
+			cell.edge = far;
+			const runs = bank.at(i)!;
 			if (heap) rubble(sheet, cell, say);
-			else if (stony[i]! > 0.92 || bank[i]! < 0.08 || swing[i]! <= 0.02) continue;
-			else if (stony[i]! < 0.42 || bank[i]! < 1) grown(sheet, cell, bank[i]! < 1, say);
+			else if (own > 0.92 || runs < 0.08 || swing.at(i)! <= 0.02) continue;
+			else if (own < 0.42 || runs < 1) grown(sheet, cell, runs < 1, say);
 			else if (cell.far < GRAVEL) gravel(sheet, cell, say);
 		}
 	}

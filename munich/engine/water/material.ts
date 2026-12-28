@@ -20,9 +20,14 @@ const some = (n: number) => Array.from({ length: n }, () => new Vector4());
 
 export type WaterUniforms = ReturnType<typeof uniformsOf>;
 
+type Pictures = ReturnType<Sheet['textures']>;
+
 export function uniformsOf(sheet: Sheet, drawn?: (x: number, z: number) => boolean) {
-	const { flow, bed, index } = sheet.textures(drawn);
-	const { minX, minZ, wide, high } = sheet.meta;
+	return uniformsFrom(sheet.textures(drawn), sheet.meta);
+}
+
+export function uniformsFrom({ flow, bed, index }: Pictures, meta: Sheet['meta']) {
+	const { minX, minZ, wide, high } = meta;
 	const stones = pebbles();
 	const size = flow.image as { width: number; height: number };
 	const one = <T>(value: T): IUniform<T> => ({ value });

@@ -26,25 +26,29 @@ calculated, **a** assumed. No real phone has told us its limit or its speed yet.
 | `builders.ts`, `worker.ts` | One worker for all parts                                                            |
 | `sites.ts`, `owned.ts`     | A place in one spot: built by the page, in slices, with its ordinary code           |
 | `open.ts`                  | Puts all of it into a city                                                          |
+| `ground/`                  | Paving, lawns and kerbs near the eye; one coarse ground of the whole city           |
+| `water/`                   | Rivers near the eye, what they answer, and what is asked about them from far away   |
+| `land/`                    | The height of the land for everybody, all the time                                  |
 | `../standing.ts`           | Lets a part join a running city and leave it: walking, sounds, offers, solid bodies |
 
 ## The lid
 
 | What                          | Card, MB | Arrays, MB | Weighed at most (m) |
 | ----------------------------- | -------- | ---------- | ------------------- |
-| All that streams (`POT`)      | 38       | 16         |                     |
+| All that streams (`POT`)      | 48       | 24.8       |                     |
 | Near houses with their relief | 28       | 0          | 27.9                |
 | Hedges, beds, twigs, flowers  | 2        | 0          | 1.6 (c)             |
+| Ground with its kerbs         | 8        | 5.6        | 7.6 and 5.5         |
+| Walls and cells of the rivers | 2        | 3.2        | 1.8 and 3.1         |
 | Beer garden and temple hill   | 13       | 12         | 11.7 and 10.1       |
 | Friedensengel and Muffatwerk  | 2        | 3          | 1.8 and 1.6         |
 | Park furniture by the Isar    | 2        | 4          | 1.8 and 2.8         |
 | Sports ground on a roof       | 1        | 4          | 0.8 and 1.4         |
 
 Near the garden the houses give way to it, the farthest first. The far houses of all Munich stand outside the lid,
-because they never go. So does everything in `BOUND`, which is still built once around the point where the page opened.
-
-A tile's weight comes from the bake. A place cannot know its own, so it says the most it will ever be, and
-`gates/stream-sites.test.ts` weighs it. **The lid believes these numbers.** A wrong one is a closed page.
+because they never go. So do the coarse ground (4.2 MB) and the pictures of the rivers: 5.8 MB for 420 squares, on the
+card only while there is water within reach. So does everything in `BOUND`, which is still built once around the point
+where the page opened.
 
 ## Trees and street furniture
 
@@ -69,6 +73,21 @@ missing anywhere. `growing.ts` joins both to the city.
   `bun munich/bake/tiles/green/index.ts` and `bun munich/bake/tiles/street/index.ts`. Two gates (`stream-beds`,
   `stream-street`) go red if somebody forgets.
 
+A tile's weight comes from the bake. A place cannot know its own, so it says the most it will ever be, and
+`gates/stream-sites.test.ts` weighs it. **The lid believes these numbers.** A wrong one is a closed page.
+
+## The walks along the Isar
+
+Both are laid out over kilometres at once, so they cannot be cut into tiles like the rest.
+
+- **South.** It is built only when the page opened within 520 m of it, and only then is anything fetched for it: the
+  ground and the river in the 67 files that lie within 335 m of its course, 2.9 MB (m). The ground's lists, 2.4 MB, go
+  as soon as the walk is laid on them. The river's stay, 3.5 MB, and whoever comes back gets the same ones. If a file
+  does not come, all of them are asked for again after four seconds.
+- **North.** The whole map shapes its land and plants its trees while the page opens. Where the walk is not built its
+  land goes again once the city stands, and `land/` alone says how high everybody is, to half a millimetre. Whoever lets
+  this walk come later has to name it in `comes`: then its land stays.
+
 ## Moving a part over
 
 **All over the city** (ground):
@@ -79,6 +98,10 @@ missing anywhere. `growing.ts` joins both to the city.
 3. Sign `Part`, with a far level that always stands, and `most` as its own share of the pot.
 4. Add it in `open.ts` and give it a line in `budget.ts`. Raise `POT` by what it held for good before, or by less.
 5. Take its name out of `BOUND`. When `BOUND` is empty, the page never opens anew.
+
+The city takes in a `Member` (`move/offers.ts`): sign that, not `Part` alone. Whoever moves finds floors, traffic and
+bodies in every part by the names of its fields. A private `street` or `bodies` of your own would be taken for one, and
+nobody could take a step.
 
 **In one place** (stadium, fair, station): one line in `SITES`, and one in `COMES` if it draws nothing of itself from
 1,200 m, for whatever stands unseen takes room from the houses. Its ordinary builder is used, so three things must be
@@ -107,7 +130,14 @@ bun munich/film/weight/count.ts pocket garden parts   # a whole phone city, part
 
 ## Known limits
 
-- Six parts are still bound to the opening (`BOUND`): 850 m from there the page opens anew.
+- Three parts are still bound to the opening (`BOUND`): 850 m from there the page opens anew.
+- Water that comes takes the street above it away, and the bridge over it belongs to `riverside`, which only stands
+  when the page opened within 1,200 m of a river. As long as the page opens anew after 850 m nobody sees that. Whoever
+  empties `BOUND` has to let the bridges come first.
+- `ground.bin` and `water.bin` are still fetched whole while a phone opens (7.8 MB), though ground and rivers are
+  drawn from tiles: the northern Isar walk with its trees, the floor of the people, the street furniture and the tram
+  rails of Giesing read them. Until then the tiles come on top: 6 MB by the Isar (m). Once these readers have files of
+  their own, `readMap` can leave both out.
 - Eleven places are not in `SITES` yet. Where one is missing the page still offers to load it.
 - Two places are built in pieces longer than a frame: up to 260 ms for the garden with its guests and 440 ms for the
   angel's stone (m, on a machine shared with five others). One feels that as a jerk on the way there, about ten times.

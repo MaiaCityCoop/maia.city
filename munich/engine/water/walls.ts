@@ -15,7 +15,7 @@ const PACE = 1.5;
 const UPRIGHT = 0.08;
 
 /** Says no where somebody else draws the water and its banks. */
-type Drawn = (x: number, z: number) => boolean;
+export type Drawn = (x: number, z: number) => boolean;
 /** Metres over the water from which on a wall of the Isar is a quay with buttresses. */
 const QUAY = 1.7;
 
@@ -146,7 +146,14 @@ const COLOUR = /* glsl */ `
 	if (kind > 3.5) diffuseColor.rgb = mix(vec3(0.05, 0.053, 0.055), vec3(0.11, 0.06, 0.035), smoothstep(0.62, 0.8, cityNoise(wall * 5.0)) * 0.6);
 	float wallWet = smoothstep(0.22, 0.05, line);`;
 
-export function buildWalls(sheet: Sheet, drawn?: Drawn): Mesh {
+/** Everything along the outlines, near and far, in the order in which it is drawn. */
+export const wallParts = (sheet: Sheet, drawn?: Drawn): BufferGeometry[] => [
+	wallsOf(sheet, drawn),
+	wallsOf(sheet, drawn, [cap, foot, buttress]),
+	wallsOf(sheet, drawn, [hem, rail], 8)
+];
+
+export function wallMaterial(): MeshStandardMaterial {
 	const material = weathered(new MeshStandardMaterial({ roughness: 0.9 }), {
 		soak: 0.3,
 		head: 'varying vec3 vStone;',
@@ -163,12 +170,12 @@ export function buildWalls(sheet: Sheet, drawn?: Drawn): Mesh {
 			)
 			.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = aStone;');
 	};
-	const parts = [
-		wallsOf(sheet, drawn),
-		wallsOf(sheet, drawn, [cap, foot, buttress]),
-		wallsOf(sheet, drawn, [hem, rail], 8)
-	];
-	const mesh = new Mesh(mergeGeometries(parts), material);
+	return material;
+}
+
+export function buildWalls(sheet: Sheet, drawn?: Drawn): Mesh {
+	const parts = wallParts(sheet, drawn);
+	const mesh = new Mesh(mergeGeometries(parts), wallMaterial());
 	for (const part of parts) part.dispose();
 	mesh.name = 'walls of the water';
 	mesh.receiveShadow = true;

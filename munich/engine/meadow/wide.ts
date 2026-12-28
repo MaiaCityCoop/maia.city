@@ -11,9 +11,9 @@ import { byTrunk, smooth, Spots } from './spots';
 import type { Shade } from './city';
 
 /** Metres a tile spans, and from point to point in it. */
-const TILE = 32;
+export const TILE = 32;
 const STEP = 0.5;
-const SIDE = TILE / STEP;
+export const SIDE = TILE / STEP;
 /** Points looked at around a point to find the border. */
 const NEAR = REACH / STEP;
 /** Tiles kept; a walker needs a few dozen, a look from the air a few hundred. */
@@ -24,7 +24,22 @@ type Six = [number, number, number, number, number, number];
 const WAY = 1.2;
 
 const crown = (d: number, reach: number) => 0.8 * smooth(reach, reach * 0.35, d);
-const key = (i: number, j: number) => (i + 512) * 1024 + j + 512;
+export const key = (i: number, j: number): number => (i + 512) * 1024 + j + 512;
+
+/** What lies in one tile: which of its points are grass, a bit for each, or a number where all of them
+ * are the same, which most are; and how much of it is. */
+export type Patch = { points: Uint8Array | number; share: number };
+/** The tile in a column and a row, or nothing where no lawn comes near. */
+export type Cover = (i: number, j: number) => Patch | undefined;
+
+/** The points of a tile, one byte each, as they are kept. */
+export function patchOf(points: Uint8Array): Patch {
+	const share = points.reduce((n, v) => n + v, 0) / points.length;
+	if (share === 0 || share === 1) return { points: share, share };
+	const bits = new Uint8Array(points.length / 8);
+	points.forEach((v, n) => (bits[n >> 3]! |= v << (n & 7)));
+	return { points: bits, share };
+}
 
 /** Every triangle of grass, sorted into the tiles it touches. Most lie in several tiles and there
  * are half a million, so a tile keeps where they stand in the baked list, not their corners. */
@@ -144,31 +159,33 @@ const AROUND = Array.from({ length: (2 * NEAR + 1) ** 2 }, (_, i) => {
 	.filter(({ far }) => far > 0 && far < REACH)
 	.sort((p, q) => p.far - q.far);
 
-export function wideGreen(arrays: Arrays, trees: readonly Shade[] = []): GreenAt {
+/** The lawns of the baked ground, drawn tile by tile as they are asked for. */
+export function coverOf(arrays: Arrays): Cover {
 	const all = new Lawns(arrays as Record<string, ArrayLike<number>>);
-	/** A tile's points; a number where all of them are the same, which most are. */
-	const cover = kept((i, j): Uint8Array | number => {
-		if (!all.has(key(i, j))) return 0;
-		const tile = draw(all.at(key(i, j)), i * TILE, j * TILE);
-		const sum = tile.reduce((n, v) => n + v, 0);
-		return sum === 0 ? 0 : sum === tile.length ? 1 : tile;
-	});
-	/** How much of a tile is grass: a park's meadow is grass all around, a verge is not. */
-	const share = kept((i, j) => {
-		const tile = cover(i, j);
-		return typeof tile === 'number' ? tile : tile.reduce((n, v) => n + v, 0) / tile.length;
-	});
+	const made = kept((i, j) => patchOf(draw(all.at(key(i, j)), i * TILE, j * TILE)));
+	return (i, j) => (all.has(key(i, j)) ? made(i, j) : undefined);
+}
+
+export const wideGreen = (arrays: Arrays, trees: readonly Shade[] = []): GreenAt =>
+	greenIn(coverOf(arrays), trees);
+
+/** The same out of any lawns. */
+export function greenIn(cover: Cover, trees: readonly Shade[] = []): GreenAt {
+	const share = (i: number, j: number) => cover(i, j)?.share ?? 0;
+	const pointsOf = (i: number, j: number) => cover(i, j)?.points ?? 0;
 	const point = (c: number, r: number): number => {
 		const [i, j] = [Math.floor(c / SIDE), Math.floor(r / SIDE)];
-		const tile = cover(i, j);
-		return typeof tile === 'number' ? tile : tile[(r - j * SIDE) * SIDE + c - i * SIDE]!;
+		const tile = pointsOf(i, j);
+		if (typeof tile === 'number') return tile;
+		const n = (r - j * SIDE) * SIDE + c - i * SIDE;
+		return (tile[n >> 3]! >> (n & 7)) & 1;
 	};
 	/** Metres from a point to the border, positive on the grass. */
 	const edgeAt = (c: number, r: number): number => {
 		const on = point(c, r);
 		const [u, v] = [c - Math.floor(c / SIDE) * SIDE, r - Math.floor(r / SIDE) * SIDE];
 		const deep = u >= NEAR && v >= NEAR && u < SIDE - NEAR && v < SIDE - NEAR;
-		if (!deep || typeof cover(Math.floor(c / SIDE), Math.floor(r / SIDE)) !== 'number')
+		if (!deep || typeof pointsOf(Math.floor(c / SIDE), Math.floor(r / SIDE)) !== 'number')
 			for (const { a, b, far } of AROUND) if (point(c + a, r + b) !== on) return on ? far : -far;
 		return on ? REACH : -REACH;
 	};
@@ -193,7 +210,7 @@ export function wideGreen(arrays: Arrays, trees: readonly Shade[] = []): GreenAt
 		const [ti, tj] = [Math.floor(x / TILE), Math.floor(z / TILE)];
 		let any = false;
 		for (let b = -1; b <= 1 && !any; b++)
-			for (let a = -1; a <= 1 && !any; a++) any = all.has(key(ti + a, tj + b));
+			for (let a = -1; a <= 1 && !any; a++) any = !!cover(ti + a, tj + b);
 		if (!any) return out;
 		out.edge = even(x / STEP - 0.5, z / STEP - 0.5, edgeAt);
 		if (out.edge <= -REACH) return out;

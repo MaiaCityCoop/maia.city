@@ -152,3 +152,11 @@ export function waterFrom(x: number, z: number, s: number, rim: number): [at: Pt
 	}
 	return best;
 }
+
+/** Metres over the ground from a place to the middle of the river. */
+export function away(x: number, z: number): number {
+	let best = Infinity;
+	for (let i = 0; i < COURSE.length; i += 12)
+		best = Math.min(best, Math.hypot(COURSE[i]!.x - x, COURSE[i]!.z - z));
+	return best;
+}

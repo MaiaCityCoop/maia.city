@@ -4,7 +4,8 @@
 import type { HeightAt } from '../../city/height';
 import type { Arrays } from '../../city/pack';
 import { type Kind, kindOf, KINDS } from '../ground/kinds';
-import { type Sheet, turfOf } from '../water/sheet';
+import type { Cells } from '../water/cells';
+import { turfOf } from '../water/sheet';
 import { onCourse } from './course';
 
 const CELL = 16;
@@ -14,12 +15,14 @@ const RIVER = kindOf('river');
 type Nine = [number, number, number, number, number, number, number, number, number];
 /** Metres to both sides of the river's middle that belong to the walk. */
 export const ASIDE = 275;
+/** The z and the x at which it ends: north of the one and east of the other nobody asks. */
+export const [NORTH, EAST] = [560, 960];
 
 export class Floor {
 	private readonly cells = new Map<number, number[]>();
 	private readonly corners: number[] = [];
 	/** The river, once its file is open. */
-	sheet?: Sheet;
+	sheet?: Cells;
 
 	constructor(
 		arrays: Arrays,
@@ -30,7 +33,7 @@ export class Floor {
 		const [lift, kinds] = [arrays.lift as Uint8Array, arrays.kinds as Uint8Array];
 		for (let p = 0; p < pieces.length; p += WORDS) {
 			const [, zone, x0, z0, size, v0, , i0, n] = pieces.subarray(p, p + WORDS) as unknown as Nine;
-			if (zone === 1 || z0 + size < 560 || x0 > 960) continue;
+			if (zone === 1 || z0 + size < NORTH || x0 > EAST) continue;
 			const mid = onCourse(x0 + size / 2, z0 + size / 2);
 			if (size < 200 && (!mid || Math.abs(mid[1]) > ASIDE + size)) continue;
 			for (let k = i0; k < i0 + n; k += 3) {

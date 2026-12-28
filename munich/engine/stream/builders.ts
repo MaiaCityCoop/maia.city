@@ -2,10 +2,14 @@
 // for one more script and one more heap and not for ten. A part that moves over adds its line here;
 // what it names may use no page, no clock and no renderer.
 import { Gardener } from './green/gardener';
+import { Paver } from './ground/paver';
 import { Mason } from './houses/mason';
+import { Pourer } from './water/pour';
 
 export const builders = () => ({
 	houses: new Mason(),
-	green: new Gardener()
+	green: new Gardener(),
+	ground: new Paver(),
+	water: new Pourer()
 });
 export type Builders = ReturnType<typeof builders>;

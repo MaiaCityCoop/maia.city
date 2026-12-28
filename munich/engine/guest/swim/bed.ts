@@ -5,7 +5,7 @@ import type { HeightAt } from '../../../city/height';
 import { bedAt, inPlace } from '../../eisbach/plan';
 import { inLake } from '../../lake/seam';
 import { bareOf, onDeck } from '../../riverside/decks';
-import type { Sheet } from '../../water/sheet';
+import type { Cells } from '../../water/cells';
 
 /** Metres under a deck from which on somebody is below the bridge and not on it. */
 const UNDER = 1.6;
@@ -16,7 +16,7 @@ export class Bed {
 	constructor(
 		/** The city with its bridges. */
 		readonly over: HeightAt,
-		readonly sheet: Sheet | null
+		readonly sheet: Cells | null
 	) {
 		this.land = bareOf(over);
 	}
@@ -58,7 +58,7 @@ export function dugOut(over: HeightAt, parts: readonly object[]): HeightAt {
 	let bed: Bed | null = null;
 	return (x, z) => {
 		const high = over(x, z);
-		const water = bed ? null : (parts.find((p) => 'sheet' in p) as { sheet: Sheet } | undefined);
+		const water = bed ? null : (parts.find((p) => 'sheet' in p) as { sheet: Cells } | undefined);
 		if (water) bed = new Bed(over, water.sheet);
 		return bed ? Math.min(high, bed.ground(x, z)) : high;
 	};

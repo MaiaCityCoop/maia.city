@@ -77,6 +77,7 @@ export function laddersOf(bed: Bed, space: Space, ropes: readonly Rope[]): Ladde
 		}))
 	);
 	const { ringSizes, ringPoints } = bed.sheet!.arrays as Record<string, ArrayLike<number>>;
+	const known = (x: number, z: number) => bed.sheet!.holds(x, z);
 	let first = 0;
 	for (let r = 0; r < ringSizes!.length; r++) {
 		const size = ringSizes![r]!;
@@ -86,6 +87,11 @@ export function laddersOf(bed: Bed, space: Space, ropes: readonly Rope[]): Ladde
 			const [ax, az] = [ringPoints![a]! / 100, ringPoints![a + 1]! / 100];
 			const [dx, dz] = [ringPoints![b]! / 100 - ax, ringPoints![b + 1]! / 100 - az];
 			const long = Math.hypot(dx, dz);
+			// Where the river comes tile by tile, most of its banks are far from any known water.
+			if (!known(ax, az) && !known(ax + dx, az + dz)) {
+				since += long;
+				continue;
+			}
 			// Always at the same places, however the outline is cut into pieces.
 			for (let d = Math.min(long, 1) / 2; d < long; d += 1.5, since += Math.min(1.5, long)) {
 				const [x, z] = [ax + (dx * d) / long, az + (dz * d) / long];

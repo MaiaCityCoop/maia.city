@@ -6,6 +6,7 @@
 //   meadow.onGreen(groundMaterial);          // the ground, wherever its mesh says it is green
 //   city.join(meadow);                       // blades and flowers; a Part like any other
 import { Group, type MeshStandardMaterial } from 'three';
+import type { Box } from '../../city/geo';
 import type { HeightAt } from '../../city/height';
 import type { Frame, Part } from '../part';
 import { Blades } from './blades';
@@ -24,6 +25,8 @@ export { bare, type Green, type GreenAt, KINDS, REACH } from './contract';
 export type Meadow = Part & {
 	/** Makes a lit ground grass where `own` (GLSL, 0 to 1) or the field says so. */
 	onGreen<M extends MeshStandardMaterial>(material: M, own?: string): M;
+	/** Something else lies in a box from now on: whoever answers for the green knows more of it. */
+	again(box: Box): void;
 	/** Blades and flowers handed to the graphics card in the last frame. */
 	laid(): { blades: number; flowers: number };
 };
@@ -40,6 +43,7 @@ export function buildMeadow({ green, height }: { green: GreenAt; height: HeightA
 	return {
 		layer: 'map',
 		object,
+		again: (box) => field.again(box),
 		onGreen: (material, own) => onGreen(material, field, own, reach),
 		laid: () => ({ blades: blades.laid, flowers: flowers.laid }),
 		update(frame: Frame) {
