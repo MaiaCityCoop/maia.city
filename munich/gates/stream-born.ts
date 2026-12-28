@@ -31,6 +31,8 @@ const all = globalThis as unknown as Record<string, Maker>;
 
 export class Born {
 	private readonly known: { it: WeakRef<Made>; bytes: number }[] = [];
+	/** The least that any visit has left so far. */
+	private least = Infinity;
 	private readonly own = KINDS.map((kind) => [kind, all[kind]!] as const);
 
 	constructor() {
@@ -54,14 +56,18 @@ export class Born {
 	}
 
 	/** What really stays: the least of several counts, as rubbish that nobody holds may lie about for a
-	 * while and is counted as long as it does (`calm` in stream-town.ts). */
+	 * while and is counted as long as it does (`calm` in stream-town.ts). Four quick counts are too
+	 * soon now and then: in three of four runs of the fair 0.6 MB more were there, and gone 25 ms
+	 * later. So whoever finds more than an earlier visit left asks on for a second. What somebody
+	 * holds is still there then. */
 	async left(): Promise<number> {
 		let least = this.alive;
-		for (let k = 0; k < 4; k++) {
-			await Bun.sleep(3);
+		for (let k = 0; k < 4 || (k < 44 && least > this.least); k++) {
+			await Bun.sleep(k < 4 ? 3 : 25);
 			Bun.gc(true);
 			least = Math.min(least, this.alive);
 		}
+		this.least = Math.min(this.least, least);
 		return least;
 	}
 
