@@ -8,7 +8,7 @@ import type { Indoors } from '../move/space';
 import type { Frame, Part } from '../part';
 import type { Kit } from '../parts';
 import { sbahn } from '../rail/west';
-import { type Solids, solidsOf } from '../move/solids';
+import { type Solids, solidsInPieces } from '../move/solids';
 import { cutAll, hackerMoulds, type Laid } from './bodies';
 import { arch, archesAt, saddles } from './bridge/arch';
 import { ramps, surface, underside } from './bridge/deck';
@@ -111,7 +111,7 @@ class Place {
 		yield;
 		if (this.comes) {
 			const moulds = this.moulds({ tracks, net, masts: hung.masts });
-			this.own = solidsOf(yield* cutAll(moulds, kit.height));
+			this.own = yield* solidsInPieces(yield* cutAll(moulds, kit.height));
 		} else yield* this.people();
 		this.done = true;
 	}
@@ -156,6 +156,7 @@ class Place {
 	private *trains(tracks: Track[]): Generator<void, void> {
 		const { lines } = this.kit.baked;
 		const others = services(tracks);
+		yield;
 		const ways = lines && readLines(lines);
 		yield;
 		const own = ways ? sbahn(tracks, ways, others) : [];

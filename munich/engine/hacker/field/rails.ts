@@ -52,7 +52,9 @@ class Strips {
 		g.setAttribute('normal', new BufferAttribute(new Float32Array(this.normal), 3));
 		yield;
 		// A direction and two shares: a byte for each is finer than the eye.
-		const out = Int8Array.from(this.out, (v) => Math.round(v * 127));
+		const out = new Int8Array(this.out.length);
+		for (let i = 0; i < out.length; i++) out[i] = Math.round(this.out[i]! * 127);
+		yield;
 		g.setAttribute('beside', new BufferAttribute(out, 4, true));
 		yield;
 		g.setIndex(this.index);

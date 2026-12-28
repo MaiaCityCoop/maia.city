@@ -243,3 +243,12 @@ export const sorted = (bodies: readonly Body[]) =>
 
 /** Bodies of any shape as one lot, blocks before posts as `gone` counts them. */
 export const solidsOf = (all: readonly Body[]): Solids => new Solids(...sorted(all));
+
+/** The same in pieces, for whoever builds a place of thousands of bodies beside a running picture. */
+export function* solidsInPieces(all: readonly Body[]): Generator<void, Solids> {
+	const [blocks, posts] = sorted(all);
+	yield;
+	const laid = yield* laying(blocks);
+	yield;
+	return new Solids(blocks, posts, laid);
+}
