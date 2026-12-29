@@ -37,7 +37,7 @@ for (const env of ['next', 'live']) {
 
 // The engine's compiler as it runs there: Sabi's real files, in a process of its own on Node, on the
 // first documents' game. Another compiler, or another way to run it, would give other bytes.
-const GAME = 'd7c9e384a05187f30c4b5cb089696a9c991c81c3547d3297778515101d5bea3d';
+const GAME = '43481073de01e00b910019c129d014816c08c4a3baec02d480da605e137f33f9';
 const dir = mkdtempSync(join(tmpdir(), 'maia-sabi-'));
 try {
 	const files = await Promise.all(
