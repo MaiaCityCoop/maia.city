@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import { TRACE } from '../api/engine';
 import type { Manifest } from '../api/shared';
 import { cameraAt, momentAt, type Shot } from '../src/lib/engine/film';
+import { lanesOf, stepOf } from '../src/lib/engine/lanes';
 import { Flight, Pace, pixels } from '../src/lib/engine/pace';
 import { arrived, open } from '../src/lib/engine/program';
 import { deviceOf, Recorder } from '../src/lib/engine/trace';
@@ -34,6 +35,52 @@ test('the starter set is published by the ops, and a film brings all it is made 
 	);
 	const world = dataOf<WorldData>(film.docs['playground@main']);
 	expect(world.steps.map((step) => step.program.doc)).toEqual(['chess-game']);
+});
+
+test('the lanes of a film say when each of its shots, words, speeds and lights is there', () => {
+	const key = (contrast: number) => ({
+		id: 'a',
+		t: 0,
+		eye: [1, 1, 1] as [number, number, number],
+		look: [0, 0, 0] as [number, number, number],
+		fov: 30,
+		light: { look: { contrast } }
+	});
+	const shot = (id: string, seconds: number, speed: number, contrast: number): Shot => ({
+		...{ id, title: id, seconds, from: 0, speed, fade: 0, keys: [key(contrast)] },
+		lines: [{ id: `${id}-1`, at: 0.5, seconds: 1, voice: 'king', text: `Says ${id}` }]
+	});
+	const lanes = lanesOf({
+		world: { doc: 'w', at: 'main' },
+		voices: { king: { name: 'King', color: 'red' } },
+		shots: [shot('a', 2, 1, 1.1), shot('b', 3, 0.2, 1.1), shot('c', 4, 0.5, 1.3)]
+	});
+	const seen = Object.fromEntries(
+		lanes.map((l) => [l.name, l.clips.map((c) => [c.text, c.at, c.seconds])])
+	);
+	expect(seen).toEqual({
+		Video: [
+			['a', 0, 2],
+			['b', 2, 3],
+			['c', 5, 4]
+		],
+		Subtitles: [
+			['Says a', 0.5, 1],
+			['Says b', 2.5, 1],
+			['Says c', 5.5, 1]
+		],
+		Speed: [
+			['0.2×', 2, 3],
+			['0.5×', 5, 4]
+		],
+		Light: [
+			['Contrast 1.1', 0, 5],
+			['Contrast 1.3', 5, 4]
+		],
+		Audio: []
+	});
+	expect(lanes[1].clips[0].color).toBe('red');
+	expect([stepOf(10), stepOf(60), stepOf(3)]).toEqual([10, 1, 30]);
 });
 
 test('a program whose link ran out arrives by a new one, and one that is not there says so', async () => {

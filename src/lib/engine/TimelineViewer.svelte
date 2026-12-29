@@ -4,7 +4,8 @@
 	import type { Manifest } from '../../../api/shared';
 	import { Clock, runs } from './clock.svelte';
 	import EngineView from './EngineView.svelte';
-	import { type FilmData, lengthOf, momentAt, startsOf } from './film';
+	import { type FilmData, lengthOf, momentAt } from './film';
+	import Lanes from './Lanes.svelte';
 	import { dataOf, linked, type WorldData } from './scene';
 	import Says from './Says.svelte';
 	import type { Stage } from './stage';
@@ -22,8 +23,6 @@
 	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
 	const shots = $derived(viewed.manifest ? filmOf(viewed.manifest).shots : []);
 	const beside = $derived(viewed.beside ? filmOf(viewed.beside).shots : []);
-	const starts = $derived(startsOf(shots));
-	const now = $derived(momentAt(shots, clock.second));
 	$effect(() => {
 		clock.length = Math.max(lengthOf(shots), lengthOf(beside), 0.1);
 	});
@@ -50,55 +49,7 @@
 		</Viewport>
 	{/snippet}
 	<Transport {clock} {whole} what="the film" />
-	{#if !whole.on}
-		<div class="strip" role="group" aria-label="Shots by length">
-			{#each shots as s, i (s.id)}
-				<button
-					type="button"
-					class="shot radius-sm text-xs"
-					class:on={i === now.index}
-					style:flex-grow={s.seconds}
-					title={`${s.title}, ${s.seconds} s`}
-					aria-pressed={i === now.index}
-					onclick={() => clock.go(starts[i])}
-				>
-					{i + 1}<span class="name">. {s.title}</span>
-				</button>
-			{/each}
-		</div>
+	{#if !whole.on && viewed.manifest}
+		<Lanes film={filmOf(viewed.manifest)} {clock} />
 	{/if}
 </EngineView>
-
-<style>
-	.strip {
-		display: flex;
-		gap: var(--space-1);
-		overflow-x: auto;
-	}
-	.shot {
-		flex: 1 1 0;
-		min-width: 2.2rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		text-align: left;
-		padding: 0.35rem 0.6rem;
-		background: var(--sand);
-	}
-	/* Too many shots for their names: each is its number, and all of them fit. */
-	@media (max-width: 700px) {
-		.shot {
-			min-width: 0;
-			padding-inline: 0;
-			text-align: center;
-			text-overflow: clip;
-		}
-		.name {
-			display: none;
-		}
-	}
-	.shot.on {
-		background: var(--ink);
-		color: var(--paper);
-	}
-</style>
