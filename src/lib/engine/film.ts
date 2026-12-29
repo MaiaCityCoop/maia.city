@@ -1,7 +1,9 @@
 // A film is a list of shots of a world: which second of the world each shows, how fast, and where
 // the camera is. Everything here is a function of the film's time, so any moment can be shown.
+import { type Light, type LightNow, lightAt } from './light';
+
 export type Point = [number, number, number];
-export type Key = { id: string; t: number; eye: Point; look: Point; fov: number };
+export type Key = { id: string; t: number; eye: Point; look: Point; fov: number; light?: Light };
 export type Shot = {
 	id: string;
 	title: string;
@@ -13,7 +15,13 @@ export type Shot = {
 };
 /** What the kernel takes: eye, look, field of view, brightness. */
 export type Camera = number[];
-export type Moment = { shot: Shot | null; index: number; world: number; camera: Camera };
+export type Moment = {
+	shot: Shot | null;
+	index: number;
+	world: number;
+	camera: Camera;
+	light: LightNow;
+};
 
 export const lengthOf = (shots: readonly Shot[]) => shots.reduce((n, s) => n + s.seconds, 0);
 /** The film's second at which each shot begins. */
@@ -57,7 +65,8 @@ export function momentAt(shots: readonly Shot[], second: number): Moment {
 		0
 	);
 	const shot = shots[index];
-	if (!shot) return { shot: null, index: 0, world: 0, camera: [4, 3, 6, 0, 0, 0, 35, 1] };
+	if (!shot)
+		return { shot: null, index: 0, world: 0, camera: [4, 3, 6, 0, 0, 0, 35, 1], light: {} };
 	const t = at - starts[index];
 	// A film opens out of black and closes into it; in between a fade is a dip.
 	const near = Math.min(t, shot.seconds - t);
@@ -66,6 +75,7 @@ export function momentAt(shots: readonly Shot[], second: number): Moment {
 		shot,
 		index,
 		world: shot.from + t * shot.speed,
-		camera: [...cameraAt(shot.keys, t), bright]
+		camera: [...cameraAt(shot.keys, t), bright],
+		light: lightAt(shot.keys, t)
 	};
 }

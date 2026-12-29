@@ -53,8 +53,12 @@ impl Kernel {
             levels: levels.to_vec(),
         })
     }
-    /** One picture. camera: eye, look, field of view in degrees, brightness 0 to 1. places: 12
-     * numbers each (part, material, place, turn, size, seed, 0). level: which of the look's passes. */
+    /** The same look with other settings, in the order of their names: cheap enough for each picture. */
+    pub fn tune(&mut self, values: &[f32]) -> Result<(), String> {
+        self.0.tune(values)
+    }
+    /** One picture. camera: eye, look, field of view in degrees, brightness 0 to 1, the world's
+     * second. places: 12 numbers each (part, material, place, turn, size, seed, 0). level: which of the look's passes. */
     pub fn draw(&mut self, width: u32, height: u32, camera: &[f32], places: &[f32], level: u32) -> Result<(), String> {
         self.0.draw([width, height], camera, places, level)
     }

@@ -20,4 +20,6 @@ struct Lit {
 	/// The sky's strength, and how far everything reaches.
 	sky: f32,
 	reach: f32,
+	/// The world's second, for light that is not still.
+	now: f32,
 }

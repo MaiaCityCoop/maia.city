@@ -49,7 +49,7 @@ pub fn world(camera: &[f32], size: [u32; 2], l: &Light, r: f32) -> World {
         eye: eye.extend(1.0).into(),
         sun: sun.extend(0.0).into(),
         sun_color: warm.extend(0.0).into(),
-        sky: [l.sky, (to - eye).length(), 0.0, 0.0],
+        sky: [l.sky, (to - eye).length(), camera[8], 0.0],
         fade: [camera[7].clamp(0.0, 1.0), width, height, r.max(4.0)],
     }
 }

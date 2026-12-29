@@ -29,8 +29,8 @@
 	const prepare = (stage: Stage, m: Manifest) =>
 		stage.show(m, dataOf<WorldData>(linked(m, filmOf(m).world)));
 	function moment(m: Manifest) {
-		const { world, camera } = momentAt(filmOf(m).shots, clock.second);
-		return { second: world, camera };
+		const { world, camera, light } = momentAt(filmOf(m).shots, clock.second);
+		return { second: world, camera, light };
 	}
 </script>
 

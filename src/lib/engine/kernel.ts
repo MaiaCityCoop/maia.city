@@ -22,6 +22,9 @@ export type Kernel = {
 		scales: Float32Array,
 		levels: Uint32Array
 	): void;
+	/** The same look with other settings, in the order of their names. */
+	tune(values: Float32Array): void;
+	/** camera: eye, look, field of view, brightness, the world's second. */
 	draw(
 		width: number,
 		height: number,

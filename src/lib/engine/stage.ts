@@ -4,6 +4,7 @@ import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
 import { op } from '../data.svelte';
 import type { Camera } from './film';
 import { type Kernel, openKernel } from './kernel';
+import { type LightNow, litBy } from './light';
 import { Flight, Pace, pixels, type Size } from './pace';
 import { PLACE } from './program';
 import { Programs } from './programs';
@@ -20,10 +21,17 @@ type Step = {
 type Seen = { parts: (number | undefined)[]; materials: (number | undefined)[] };
 type Piece = { part: number; own: string; in: string; box: s.Box };
 type Grown = Record<string, { part: number; material: number; box: s.Box }>;
-type Built = { still: Float32Array; steps: (Step & { params: Record<string, number> })[] };
+type Lit = Pick<s.WorldData, 'sun' | 'sky'> & { floor: number };
+type Built = {
+	still: Float32Array;
+	steps: (Step & { params: Record<string, number> })[];
+	lit: Lit;
+};
 
 /** Where everything is at one second, and what working that out took. */
 export type Moved = { of: Built; places: Float32Array[]; programs: Record<string, number> };
+/** What a picture shows: the world's second, from where, and in what light if not the world's own. */
+export type Shown = { second: number; camera: Camera; light?: LightNow };
 
 export class Stage {
 	#triangles = new Map<number, number>();
@@ -36,6 +44,8 @@ export class Stage {
 	#grown = new Map<string, { name: string; boxes: Piece[] }>();
 	#made = new Map<string, string>();
 	#built: Built | null = null;
+	/** The look's settings as the world has them, and as the kernel has them. */
+	#look = { own: {} as Record<string, number>, sent: '' };
 	/** Why the kernel broke. After that it answers nothing sensible, so this is said instead. */
 	#broken: Error | null = null;
 
@@ -91,12 +101,13 @@ export class Stage {
 	}
 
 	/** The light and the passes; a world without a look has the kernel's plain one. */
-	#look(m: Manifest, data?: s.MaterialData) {
+	#looks(m: Manifest, data?: s.MaterialData) {
 		const program = data && s.linked(m, data.shader);
 		const values = data && program ? s.settings(program, data.params) : {};
 		const { passes = [] } = program ? s.dataOf<s.ProgramData>(program) : {};
 		const texts = passes.map((p) => program?.files[p.file] ?? '');
 		const light = program?.files['light.wgsl'] ?? '';
+		this.#look.own = values;
 		const now = JSON.stringify([light, values, passes, texts]);
 		if (this.#made.get('look') === now) return;
 		this.#ask((k) =>
@@ -110,6 +121,7 @@ export class Stage {
 			)
 		);
 		this.#made.set('look', now);
+		this.#look.sent = JSON.stringify(values);
 		this.pace = new Pace();
 	}
 
@@ -147,7 +159,7 @@ export class Stage {
 
 	/** Makes everything this world needs; what was there before stays until all of it is. */
 	async show(m: Manifest, world: s.WorldData) {
-		this.#look(m, world.look);
+		this.#looks(m, world.look);
 		const still: number[] = [];
 		const steps: Built['steps'] = [];
 		for (const node of world.nodes) {
@@ -180,21 +192,18 @@ export class Stage {
 		}
 		const { sun, sky } = world;
 		const floor = this.#surface(m, 'floor', world.floor);
-		this.#ask((k) => k.light(sun.height, sun.turn, sun.strength, sun.warmth, sky.strength, floor));
-		this.#built = { still: new Float32Array(still), steps };
+		this.#built = { still: new Float32Array(still), steps, lit: { sun, sky, floor } };
 	}
 
 	/** One asset alone: the parts named, side by side; answers how wide and high they stand. */
 	async lay(m: Manifest, asset: Loaded, names: readonly string[]) {
-		this.#look(m);
+		this.#looks(m);
 		const parts = await this.#asset(m, asset.id, asset);
 		const chosen = names.map((name) => parts[name]).filter((p) => p !== undefined);
 		const { places, width, height } = s.row(chosen.map((p) => p.box));
 		const still = chosen.flatMap((p, i) => s.standing(p.part, p.material, places[i]));
 		const floor = this.#material('floor', s.PLAIN_FLOOR);
-		const { sun, sky } = s.STUDIO;
-		this.#ask((k) => k.light(sun.height, sun.turn, sun.strength, sun.warmth, sky.strength, floor));
-		this.#built = { still: new Float32Array(still), steps: [] };
+		this.#built = { still: new Float32Array(still), steps: [], lit: { ...s.STUDIO, floor } };
 		return { width, height };
 	}
 
@@ -224,11 +233,12 @@ export class Stage {
 	 * Null when another world has been put up since. */
 	draw(
 		{ of, places, programs }: Moved,
-		camera: Camera,
+		shown: Shown,
 		most?: Size
 	): (Pick<Picture, 'programs' | 'work'> & { gpu: Promise<number> }) | null {
 		if (of !== this.#built) return null;
-		const work = this.#picture(of.still, places, camera, most);
+		this.#light(of.lit, shown.light);
+		const work = this.#picture(of.still, places, shown, most);
 		return { programs, work, gpu: this.#finished() };
 	}
 
@@ -238,7 +248,17 @@ export class Stage {
 		return new Promise((done) => this.#ask((k) => k.finished(() => done(end(performance.now())))));
 	}
 
-	#picture(still: Float32Array, moved: Float32Array[], camera: Camera, most?: Size) {
+	/** The world's light, or what a film makes of it at this moment. */
+	#light({ floor, ...world }: Lit, now: LightNow = {}) {
+		const { sun, sky, look } = litBy(world, this.#look.own, now);
+		this.#ask((k) => k.light(sun.height, sun.turn, sun.strength, sun.warmth, sky.strength, floor));
+		const sent = JSON.stringify(look);
+		if (sent === this.#look.sent) return;
+		this.#ask((k) => k.tune(new Float32Array(Object.values(look))));
+		this.#look.sent = sent;
+	}
+
+	#picture(still: Float32Array, moved: Float32Array[], { second, camera }: Shown, most?: Size) {
 		const all = new Float32Array(still.length + moved.reduce((n, p) => n + p.length, 0));
 		all.set(still);
 		let at = still.length;
@@ -251,7 +271,7 @@ export class Stage {
 		const [w, h] = pixels([box.width, box.height], devicePixelRatio, most);
 		if (this.canvas.width !== w) this.canvas.width = w;
 		if (this.canvas.height !== h) this.canvas.height = h;
-		this.#ask((k) => k.draw(w, h, new Float32Array(camera), all, this.pace.level));
+		this.#ask((k) => k.draw(w, h, new Float32Array([...camera, second]), all, this.pace.level));
 		let triangles = 0;
 		for (let i = 0; i < all.length; i += PLACE) triangles += this.#triangles.get(all[i]) ?? 0;
 		return { places: all.length / PLACE, triangles };

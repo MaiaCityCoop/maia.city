@@ -5,7 +5,7 @@ struct World {
 	eye: vec4f,
 	sun: vec4f,
 	sun_color: vec4f,
-	/// The sky's strength; how far away the camera looks.
+	/// The sky's strength; how far away the camera looks; the world's second.
 	sky: vec4f,
 	/// Brightness, the picture's width and height, how far everything reaches.
 	fade: vec4f,

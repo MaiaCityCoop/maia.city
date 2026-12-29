@@ -65,7 +65,7 @@ export const engineOps = [
 		name: 'engine.create',
 		kind: 'mutation',
 		description:
-			'A new document with its first version on the branch main. A program has data.type grow, step, gate, shade or look; shade has surface.wgsl, a look (a world names one as look) has light.wgsl and a file for each of data.passes, the others src/lib.rs. Read one of the same kind first and copy its shape.',
+			'A new document with its first version on the branch main. A program has data.type grow, step, gate, shade or look; shade has surface.wgsl, a look (a world names one as look) has light.wgsl and a file for each of data.passes, the others src/lib.rs. A key in a shot of a timeline may have light, { sun, sky, look }, which goes from key to key as the camera does; look has settings of the look its world names. Read one of the same kind first and copy its shape.',
 		input: z.object({
 			id,
 			kind: z.enum(DOC_KINDS),

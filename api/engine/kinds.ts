@@ -19,6 +19,15 @@ const dial = z.object({
 });
 const material = z.object({ shader: link, params: params.default({}) });
 
+const n = z.number();
+/** What a film's key may say of the light; what it does not say is the world's. */
+const light = z.strictObject({
+	sun: z.strictObject({ height: n, turn: n, strength: n, warmth: n }).partial().optional(),
+	sky: z.strictObject({ strength: n }).optional(),
+	/** Settings of the world's look, by name. */
+	look: params.optional()
+});
+
 const KINDS = {
 	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
 	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture. */
@@ -86,7 +95,14 @@ const KINDS = {
 				fade: z.number().min(0).default(0),
 				keys: z
 					.array(
-						z.object({ id: z.string(), t: z.number(), eye: point, look: point, fov: z.number() })
+						z.object({
+							id: z.string(),
+							t: z.number(),
+							eye: point,
+							look: point,
+							fov: z.number(),
+							light: light.optional()
+						})
 					)
 					.min(1)
 			})

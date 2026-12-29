@@ -59,6 +59,9 @@ fn eye_place() -> vec3f {
 fn focus() -> f32 {
 	return world.sky.y;
 }
+fn second() -> f32 {
+	return world.sky.z;
+}
 fn sky_strength() -> f32 {
 	return world.sky.x;
 }
