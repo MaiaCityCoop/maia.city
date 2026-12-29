@@ -4,6 +4,9 @@ import { type Light, type LightNow, lightAt } from './light';
 
 export type Point = [number, number, number];
 export type Key = { id: string; t: number; eye: Point; look: Point; fov: number; light?: Light };
+/** What one of the film's voices thinks, from a second of its shot on. */
+export type Line = { id: string; at: number; seconds: number; voice: string; text: string };
+export type Voices = Record<string, { name: string; color: string }>;
 export type Shot = {
 	id: string;
 	title: string;
@@ -12,6 +15,7 @@ export type Shot = {
 	speed: number;
 	fade: number;
 	keys: Key[];
+	lines?: Line[];
 };
 /** What the kernel takes: eye, look, field of view, brightness. */
 export type Camera = number[];
@@ -21,6 +25,7 @@ export type Moment = {
 	world: number;
 	camera: Camera;
 	light: LightNow;
+	line?: Line;
 };
 
 export const lengthOf = (shots: readonly Shot[]) => shots.reduce((n, s) => n + s.seconds, 0);
@@ -76,6 +81,7 @@ export function momentAt(shots: readonly Shot[], second: number): Moment {
 		index,
 		world: shot.from + t * shot.speed,
 		camera: [...cameraAt(shot.keys, t), bright],
-		light: lightAt(shot.keys, t)
+		light: lightAt(shot.keys, t),
+		line: shot.lines?.find((l) => t >= l.at && t < l.at + l.seconds)
 	};
 }

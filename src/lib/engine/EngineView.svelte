@@ -116,6 +116,10 @@
 		z-index: var(--z-modal);
 		background: black;
 	}
+	/* While the controls are there, words over the picture stand above them. */
+	.whole:not(.quiet) {
+		--lines: calc(max(var(--space-3), env(safe-area-inset-bottom)) + 4.5rem);
+	}
 	.whole .pictures {
 		height: 100%;
 		align-content: center;
