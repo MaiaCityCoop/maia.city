@@ -147,6 +147,32 @@ test('one stumble, as at the start or when the phone is turned, costs no effect'
 	expect([pace.fine, pace.level]).toEqual([false, 2]);
 });
 
+test('effects left out come back once the device keeps up, and less often each time it fails', () => {
+	const pace = new Pace();
+	const seconds = (n: number, late: number) => {
+		for (let i = 0; i < n * 90; i++) {
+			pace.tell('gpu', late ? 18 : 12);
+			pace.tell('picture', i % 90 < late ? 33 : 17);
+		}
+	};
+	// A slow start: the programs are built while it already plays.
+	seconds(6, 20);
+	expect([pace.fine, pace.level]).toEqual([false, 1]);
+	seconds(5, 0);
+	expect(pace.level).toBe(1);
+	seconds(1, 0);
+	expect(pace.level).toBe(2);
+	// That was too much for it: twice as long until the next try.
+	seconds(2, 3);
+	expect(pace.level).toBe(1);
+	seconds(11, 0);
+	expect(pace.level).toBe(1);
+	seconds(1, 0);
+	expect(pace.level).toBe(2);
+	seconds(200, 0);
+	expect([pace.fine, pace.level]).toEqual([true, 3]);
+});
+
 test('the GPU never gets more than two pictures ahead, and waiting is not its time', () => {
 	const flight = new Flight();
 	const first = flight.begin(0);
@@ -205,13 +231,16 @@ test('a run is summed up: late pictures, pauses, programs, heat, and what device
 	recorder.still();
 	picture(700); // and paused
 	recorder.gpu(9);
+	recorder.passes({ shadow: 1.5, scene: 6 });
 	const trace = recorder.take({ ...about, size });
 	expect(TRACE.parse(trace)).toEqual(trace);
 	expect(trace).toMatchObject({ frames: 99, late: 0.01, heat: null, gpu: { p50: 9 } });
+	expect(trace.passes?.scene.p50).toBe(6);
 	expect(trace.frame).toEqual({ p50: 16, p95: 16, p99: 50, max: 50 });
 	expect(trace.programs.game.p95).toBe(3);
 	expect(trace.worst[0].ms).toBe(50);
-	expect(recorder.take({ ...about, size }).frame).toBeNull();
+	const empty = recorder.take({ ...about, size });
+	expect([empty.frame, empty.passes]).toEqual([null, undefined]);
 	const sound = { state: 'running', on: true, all: 3, here: 2, starts: 1, peak: 0.2, deaf: false };
 	const loud = recorder.take({ ...about, size, sound });
 	expect(TRACE.parse(loud)).toEqual(loud);

@@ -26,6 +26,15 @@ export function spread(all: readonly number[]): Spread | null {
 	const at = (q: number) => round(sorted[Math.ceil(q * sorted.length) - 1]);
 	return { p50: at(0.5), p95: at(0.95), p99: at(0.99), max: round(sorted[sorted.length - 1]) };
 }
+function add(to: Map<string, number[]>, took: Record<string, number>) {
+	for (const [id, ms] of Object.entries(took)) {
+		const all = to.get(id);
+		if (all) all.push(ms);
+		else to.set(id, [ms]);
+	}
+}
+const spreads = (all: Map<string, number[]>): Record<string, Spread> =>
+	Object.fromEntries([...all].flatMap(([id, took]) => [[id, spread(took)]]).filter((p) => p[1]));
 const average = (all: readonly number[]) => all.reduce((n, v) => n + v, 0) / all.length;
 
 export class Recorder {
@@ -34,6 +43,7 @@ export class Recorder {
 	#moved = 0;
 	#gpu: number[] = [];
 	#programs = new Map<string, number[]>();
+	#passes = new Map<string, number[]>();
 	#work: Trace['work'] = { places: 0, triangles: 0 };
 	#level: number | undefined;
 	load = 0;
@@ -51,11 +61,7 @@ export class Recorder {
 			this.#moved += ms;
 		}
 		// Added to and not copied: measuring must not cost more the longer it goes on.
-		for (const [id, took] of Object.entries(programs)) {
-			const all = this.#programs.get(id);
-			if (all) all.push(took);
-			else this.#programs.set(id, [took]);
-		}
+		add(this.#programs, programs);
 		this.#work = work;
 		this.#level = level;
 		return ms < PAUSE_MS ? ms : 0;
@@ -67,12 +73,15 @@ export class Recorder {
 	gpu(ms: number) {
 		this.#gpu.push(ms);
 	}
+	/** What the GPU says of its passes, one by one. */
+	passes(took: Record<string, number>) {
+		add(this.#passes, took);
+	}
 
 	/** The trace so far; the next one begins empty. */
 	take(about: About, ended: Trace['ended'] = 'left', error?: string): Trace {
 		const all = this.#frames.map((f) => f.ms);
 		const quarter = Math.floor(all.length / 4);
-		const programs = [...this.#programs].map(([id, took]) => [id, spread(took)] as const);
 		const trace: Trace = {
 			v: 1,
 			...about,
@@ -89,7 +98,8 @@ export class Recorder {
 					? round(average(all.slice(-quarter)) / average(all.slice(0, quarter)))
 					: null,
 			gpu: spread(this.#gpu),
-			programs: Object.fromEntries(programs.filter((p): p is [string, Spread] => !!p[1])),
+			...(this.#passes.size ? { passes: spreads(this.#passes) } : {}),
+			programs: spreads(this.#programs),
 			work: this.#work,
 			...(this.#level === undefined ? {} : { level: this.#level }),
 			worst: this.#frames
@@ -101,6 +111,7 @@ export class Recorder {
 		this.#moved = 0;
 		this.#gpu = [];
 		this.#programs.clear();
+		this.#passes.clear();
 		return trace;
 	}
 }

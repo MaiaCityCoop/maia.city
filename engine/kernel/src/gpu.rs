@@ -1,7 +1,8 @@
 //! What the sun sees, then the world, then the look's own passes (look.rs) on wgpu.
 use crate::look::Look;
 use crate::shader;
-use crate::shape::{self, Copy1, Place};
+use crate::shape::{self, runs, Copy1, Place};
+use crate::time::Clock;
 use crate::tools::*;
 use crate::world::{in_near, world, Light, World};
 use glam::Vec3;
@@ -34,7 +35,6 @@ pub struct Gpu {
     seen: [wgpu::TextureView; 2],
     depth: wgpu::TextureView,
     shade: wgpu::TextureView,
-    sampler: wgpu::Sampler,
     world: wgpu::Buffer,
     /** For the sun's own pass, where the sun's picture cannot be read yet, and for ours. */
     groups: [wgpu::BindGroup; 2],
@@ -44,6 +44,7 @@ pub struct Gpu {
     /** All that the sun sees, and the piece of it that the camera is close to. */
     shades: [wgpu::RenderPipeline; 2],
     look: Look,
+    clock: Clock,
     floor: Shape,
     parts: HashMap<u32, Shape>,
     materials: HashMap<u32, Material>,
@@ -79,7 +80,10 @@ impl Gpu {
             .await
             .map_err(|e| e.to_string())?;
         let (device, queue) = adapter
-            .request_device(&Default::default())
+            .request_device(&wgpu::DeviceDescriptor {
+                required_features: adapter.features() & Clock::WANTS,
+                ..Default::default()
+            })
             .await
             .map_err(|e| e.to_string())?;
         let config = surface
@@ -106,6 +110,7 @@ impl Gpu {
             entry(1, sun_picture),
             entry(2, compared),
             entry(3, UNIFORM),
+            entry(4, NOISE_TABLE),
         ];
         let [bare, world_layout] = [&entries[..1], &entries[..]].map(|e| layout(&device, e));
         let layouts = [world_layout, layout(&device, &[entry(0, UNIFORM)])];
@@ -124,7 +129,9 @@ impl Gpu {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let groups = groups(&device, [&bare, &layouts[0]], &world, &shade, &sampler, &look.numbers);
+        let noise = noise_table(&device, &queue);
+        let read = [&bare, &layouts[0]];
+        let groups = groups(&device, read, &world, &shade, &sampler, &look.numbers, &noise);
         let own = shader::own(&look.light).expect("the kernel's own light");
         let [above, all, near] = own_passes(&device, &own, &bare, &layouts[0]);
         Gpu {
@@ -134,6 +141,7 @@ impl Gpu {
             depth: picture(&device, size, DEPTH, SAMPLES),
             seen,
             look,
+            clock: Clock::new(&device, &queue),
             bare,
             floor: floor(&device),
             parts: HashMap::new(),
@@ -151,7 +159,6 @@ impl Gpu {
             surface,
             config,
             shade,
-            sampler,
             world,
             groups,
             layouts,
@@ -285,10 +292,16 @@ impl Gpu {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.sun_pass(&mut encoder, &places, &copies, (&seen, r));
         self.main_pass(&mut encoder, &places, &copies);
-        self.look.draw(&mut encoder, &view, level);
+        self.look.draw(&mut encoder, &view, level, &self.clock);
+        self.clock.end(&mut encoder);
         self.queue.submit([encoder.finish()]);
+        self.clock.ask();
         self.queue.present(frame);
         Ok(())
+    }
+
+    pub fn times(&self) -> Vec<f32> {
+        self.clock.take()
     }
 
     pub fn finished(&self, done: impl FnOnce() + Send + 'static) {
@@ -304,6 +317,7 @@ impl Gpu {
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             depth_stencil_attachment: Some(cleared(&self.shade, wgpu::StoreOp::Store)),
+            timestamp_writes: self.clock.of(0),
             ..Default::default()
         });
         pass.set_bind_group(0, &self.groups[0], &[]);
@@ -347,6 +361,7 @@ impl Gpu {
                 })
             }),
             depth_stencil_attachment: Some(cleared(&self.depth, wgpu::StoreOp::Discard)),
+            timestamp_writes: self.clock.of(1),
             ..Default::default()
         });
         pass.set_bind_group(0, &self.groups[1], &[]);
@@ -373,15 +388,4 @@ fn put(pass: &mut wgpu::RenderPass, shape: &Shape, run: std::ops::Range<usize>) 
     pass.set_vertex_buffer(0, shape.corners.slice(..));
     pass.set_index_buffer(shape.faces.slice(..), wgpu::IndexFormat::Uint32);
     pass.draw_indexed(0..shape.count, 0, run.start as u32..run.end as u32);
-}
-/** Neighbours with the same part and material: one draw each. */
-fn runs(places: &[Place]) -> Vec<std::ops::Range<usize>> {
-    let mut from = 0;
-    places
-        .chunk_by(|a, b| (a.part, a.material) == (b.part, b.material))
-        .map(|run| {
-            from += run.len();
-            from - run.len()..from
-        })
-        .collect()
 }

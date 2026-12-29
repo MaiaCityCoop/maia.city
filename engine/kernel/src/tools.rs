@@ -1,4 +1,5 @@
 //! What gpu.rs and look.rs make on the device: pipelines, pictures, buffers, layouts.
+use crate::grain;
 use crate::shape::Copy1;
 use wgpu::util::DeviceExt;
 
@@ -120,6 +121,33 @@ pub fn picture(device: &wgpu::Device, size: [u32; 2], format: wgpu::TextureForma
     });
     texture.create_view(&Default::default())
 }
+/** The numbers of noise(), for every surface (grain.rs). */
+pub fn noise_table(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
+    let size = wgpu::Extent3d {
+        width: grain::SIDE,
+        height: grain::SIDE,
+        depth_or_array_layers: grain::SIDE,
+    };
+    let given = wgpu::TextureDescriptor {
+        label: None,
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D3,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    };
+    let order = wgpu::util::TextureDataOrder::LayerMajor;
+    let made = device.create_texture_with_data(queue, &given, order, &grain::table());
+    made.create_view(&Default::default())
+}
+pub const NOISE_TABLE: wgpu::BindingType = wgpu::BindingType::Texture {
+    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+    view_dimension: wgpu::TextureViewDimension::D3,
+    multisampled: false,
+};
 pub fn buffer(device: &wgpu::Device, bytes: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: None,
@@ -186,12 +214,14 @@ pub fn groups(
     shade: &wgpu::TextureView,
     sampler: &wgpu::Sampler,
     numbers: &wgpu::Buffer,
+    noise: &wgpu::TextureView,
 ) -> [wgpu::BindGroup; 2] {
     let all = [
         world.as_entire_binding(),
         wgpu::BindingResource::TextureView(shade),
         wgpu::BindingResource::Sampler(sampler),
         numbers.as_entire_binding(),
+        wgpu::BindingResource::TextureView(noise),
     ];
     let bound: Vec<_> = (0..)
         .zip(all)
