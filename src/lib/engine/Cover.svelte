@@ -3,15 +3,21 @@
 	import type { CoverData } from './cover';
 
 	let { cover }: { cover: CoverData } = $props();
-	const sized = (at: 0 | 1) => (node: HTMLElement) =>
-		node.style.setProperty('font-size', `${cover.sizes[at]}cqw`);
-	const colored = (node: HTMLElement) => node.style.setProperty('color', cover.color);
+	const styled = (size: number, color: string) => (node: HTMLElement) => {
+		node.style.setProperty('font-size', `${size}cqw`);
+		node.style.setProperty('color', color);
+	};
 </script>
 
 <div class="over">
-	<p {@attach sized(0)}>
-		{cover.words}
-		<strong {@attach sized(1)} {@attach colored}>{cover.big}</strong>
+	<p>
+		{#each cover.lines as line, i (i)}
+			<span class="line">
+				{#each line as part, k (k)}
+					<span {@attach styled(part.size, part.color)}>{part.text}</span>
+				{/each}
+			</span>
+		{/each}
 	</p>
 </div>
 
@@ -30,16 +36,15 @@
 		);
 	}
 	p {
-		width: 56%;
 		margin: 0 0 0 4cqw;
-		color: white;
 		font-weight: 900;
 		line-height: 1;
 		text-transform: uppercase;
+		white-space: nowrap;
 	}
-	strong {
-		display: block;
-		font-weight: inherit;
-		line-height: 0.95;
+	.line {
+		display: flex;
+		align-items: baseline;
+		gap: 1.6cqw;
 	}
 </style>

@@ -8,7 +8,13 @@ const { run } = useLocal('engine-cover');
 const cover = {
 	...{ from: 72.35, eye: [0.5, 0.36, 0.05], look: [0.6, 0.5, 1.25], fov: 46 },
 	light: { look: { sun: 2 }, sun: { height: 22, turn: 160 }, sky: { strength: 0.5 } },
-	...{ words: 'Success is just', big: '1 decision', color: '#ffd21f', sizes: [6, 11] }
+	lines: [
+		[{ text: 'Success is just', size: 6, color: '#ffffff' }],
+		[
+			{ text: '1', size: 15, color: '#ffd21f' },
+			{ text: 'decision', size: 8, color: '#ffffff' }
+		]
+	]
 };
 
 test('a cover is a moment like any other of the film', () => {
@@ -30,5 +36,7 @@ test('a film may have a cover, and a broken one is refused', async () => {
 	await film('covered', cover);
 	expect((await run('engine.read', { id: 'covered' })).data).toMatchObject({ cover });
 	await expect(film('covered-b', { ...cover, eye: [1] })).rejects.toThrow('cover.eye');
-	await expect(film('covered-c', { ...cover, color: 'red' })).rejects.toThrow('cover.color');
+	await expect(
+		film('covered-c', { ...cover, lines: [[{ text: 'a', size: 6, color: 'red' }]] })
+	).rejects.toThrow('cover.lines');
 });
