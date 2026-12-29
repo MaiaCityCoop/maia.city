@@ -9,12 +9,8 @@ export type CoverData = {
 	look: number[];
 	fov: number;
 	light?: Record<string, Record<string, number>>;
-	/** A line, and under it the one that is read first, in its own colour. */
-	words: string;
-	big: string;
-	color: string;
-	/** How large the two are, in hundredths of the picture's width. */
-	sizes: number[];
+	/** Line by line; each part has its colour, and its size in hundredths of the picture's width. */
+	lines: { text: string; size: number; color: string }[][];
 };
 
 export function covering({ from, eye, look, fov, light = {} }: CoverData): Moment {

@@ -126,10 +126,15 @@ const KINDS = {
 		cover: z
 			.object({
 				...{ from: n.min(0), eye: point, look: point, fov: n, light: light.optional() },
-				...{ words: z.string().max(80), big: z.string().max(40) },
-				color: z.string().regex(/^#[0-9a-f]{6}$/),
-				/** Of the two lines, in hundredths of the picture's width. */
-				sizes: z.tuple([n.min(1).max(30), n.min(1).max(30)])
+				/** Line by line, each word or two as large as it says: hundredths of the picture's width. */
+				lines: z.array(
+					z.array(
+						z.object({
+							...{ text: z.string().max(80), size: n.min(1).max(30) },
+							color: z.string().regex(/^#[0-9a-f]{6}$/)
+						})
+					)
+				)
 			})
 			.optional(),
 		/** Who thinks or speaks in it, each in a colour of their own. */
