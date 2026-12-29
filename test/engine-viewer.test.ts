@@ -1,4 +1,4 @@
-// The engine's viewer without a GPU: the starter documents are ones the ops take, a program gets
+// The engine's viewer without a GPU: the sample documents are ones the ops take, a program gets
 // nothing but its input, and a film's camera is a function of its time.
 import { expect, test } from 'bun:test';
 import { TRACE } from '../api/engine';
@@ -12,14 +12,14 @@ import { between, boxOf, dataOf, rebased, row, type WorldData } from '../src/lib
 import { useLocal } from './helpers/local';
 
 const { run } = useLocal('engine-viewer');
-const STARTER = 'engine/starter';
+const SAMPLE = 'test/fixtures/engine';
 const ORDER = ['program', 'asset', 'world', 'timeline'];
 
-async function starter() {
+async function sample() {
 	const docs = new Map<string, Record<string, string>>();
-	for (const path of new Bun.Glob('**/*.*').scanSync({ cwd: STARTER })) {
+	for (const path of new Bun.Glob('**/*.*').scanSync({ cwd: SAMPLE })) {
 		const [id, ...rest] = path.split('/');
-		const text = await Bun.file(`${STARTER}/${path}`).text();
+		const text = await Bun.file(`${SAMPLE}/${path}`).text();
 		docs.set(id, { ...docs.get(id), [rest.join('/')]: text });
 	}
 	return [...docs]
@@ -27,14 +27,13 @@ async function starter() {
 		.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 }
 
-test('the starter set is published by the ops, and a film brings all it is made of', async () => {
-	for (const doc of await starter()) await run('engine.create', doc);
-	const film: Manifest = await run('engine.load', { id: 'first-film' });
-	expect(Object.values(film.docs).map((d) => d.id)).toEqual(
-		expect.arrayContaining(['playground', 'chess-pieces', 'chess-set', 'chess-game', 'wood'])
-	);
-	const world = dataOf<WorldData>(film.docs['playground@main']);
-	expect(world.steps.map((step) => step.program.doc)).toEqual(['chess-game']);
+test('documents are published by the ops, and a film brings all it is made of', async () => {
+	for (const doc of await sample()) await run('engine.create', doc);
+	const film: Manifest = await run('engine.load', { id: 'sample-film' });
+	const all = Object.values(film.docs).map((d) => d.id);
+	expect(all.sort()).toEqual(['box', 'boxes', 'plain', 'sample-film', 'turn', 'yard']);
+	const world = dataOf<WorldData>(film.docs['yard@main']);
+	expect(world.steps.map((step) => step.program.doc)).toEqual(['turn']);
 });
 
 test('the lanes of a film say when each of its shots, words, speeds and lights is there', () => {

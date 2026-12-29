@@ -320,16 +320,26 @@ mod tests {
             assert!(body(wrong).is_err(), "{wrong}");
         }
     }
+    /** A pass that asks for all there is: the scene, the light's own sky and an earlier pass. */
+    const ASKS: &str = "
+fn next(d: vec2f) -> vec2f { return vec2f(d.x * -0.7 - d.y * 0.7, d.x * 0.7 - d.y * 0.7); }
+fn pass_(p: At, k: Look) -> vec4f {
+	let far = far_at(p.uv);
+	if (far > 200.0) { return vec4f(color_at(p.uv), far); }
+	let back = sky(reflect(way_at(p.uv), normal_at(p.uv)), rough_at(p.uv), sky_strength(), k);
+	var to = vec2f(1.0, 0.0);
+	var all = made(0, p.uv).rgb * k.glow;
+	for (var i = 0; i < 9; i++) {
+		all += made(1, p.uv + to * p.texel).rgb / 9.0;
+		to = next(to);
+	}
+	return vec4f(all + back * metal_at(p.uv) * chance(vec3f(p.pixel, 1.0)), far);
+}";
     #[test]
-    fn the_starter_look_is_taken() {
-        let names = [
-            "boxes", "room", "sun", "touch", "near", "mirror", "lens", "glow", "exposure", "corners", "grain",
-        ];
-        let studio = |file: &str| std::fs::read_to_string(format!("../starter/studio/{file}.wgsl")).unwrap();
-        let light = light(&studio("light"), &names.map(String::from)).unwrap_or_else(|e| panic!("{e}"));
-        for file in ["nearness", "even", "mirror", "join", "glow", "finish"] {
-            pass(&studio(file), &light, 0.5).unwrap_or_else(|e| panic!("{file}: {e}"));
-        }
+    fn a_look_of_several_passes_is_taken() {
+        let light = light(PLAIN, &["glow".to_string()]).unwrap();
+        pass(ASKS, &light, 0.5).unwrap_or_else(|e| panic!("{e}"));
+        assert!(pass(&ASKS.replace("k.glow", "k.haze"), &light, 0.5).is_err());
         whole(OK, &["tone".to_string()], &light).unwrap_or_else(|e| panic!("{e}"));
     }
     #[test]

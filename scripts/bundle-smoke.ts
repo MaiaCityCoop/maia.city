@@ -36,8 +36,8 @@ for (const env of ['next', 'live']) {
 }
 
 // The engine's compiler as it runs there: Sabi's real files, in a process of its own on Node, on the
-// first documents' game. Another compiler, or another way to run it, would give other bytes.
-const GAME = 'd9515d2e80fe31ce5c7ae7010a2d822d2adc5c7e130018d79ef9ba0f378db913';
+// tests' box. Another compiler, or another way to run it, would give other bytes.
+const BOX = '933ce1d9b68d2a4851d25202801b846824aba41e6e4cc054410e90eb110d9c59';
 const dir = mkdtempSync(join(tmpdir(), 'maia-sabi-'));
 try {
 	const files = await Promise.all(
@@ -51,7 +51,7 @@ try {
 			return file;
 		})
 	);
-	const src = 'engine/starter/chess-game/src';
+	const src = 'test/fixtures/engine/box/src';
 	const rust = Object.fromEntries(
 		readdirSync(src).map((f) => [`src/${f}`, readFileSync(join(src, f), 'utf8')])
 	);
@@ -70,11 +70,11 @@ try {
 		const files = ${JSON.stringify(files)}.map((f) => [f.split('/').pop(), readFileSync(f)]);
 		const { wasm, log } = await compile(${JSON.stringify(rust)}, async () => new Map(files));
 		if (!wasm) throw new Error(log);
-		writeFileSync(${JSON.stringify(join(dir, 'game.wasm'))}, wasm);`;
+		writeFileSync(${JSON.stringify(join(dir, 'box.wasm'))}, wasm);`;
 	execFileSync('node', ['--input-type=module', '-e', code], { stdio: 'inherit' });
-	const got = blobHash(readFileSync(join(dir, 'game.wasm')));
-	if (got !== GAME) throw new Error(`the game compiled to ${got}, not ${GAME}`);
-	console.log('Sabi compiles the game to the bytes it should');
+	const got = blobHash(readFileSync(join(dir, 'box.wasm')));
+	if (got !== BOX) throw new Error(`the box compiled to ${got}, not ${BOX}`);
+	console.log('Sabi compiles the box to the bytes it should');
 } finally {
 	rmSync(dir, { recursive: true, force: true });
 }

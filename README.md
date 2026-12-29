@@ -105,8 +105,8 @@ viewer only show them.
   program's time, errors, pages the browser closed, by the exact versions that played and without
   who watched. Agents read them with `engine.runs`, where a program of type `gate` says what is
   wrong with a run. It refuses nothing.
-- `engine/starter`: the first documents, a game of chess and a film of it. Publish them with
-  `engine.create`, programs before what links to them.
+- No asset, game, world or film is in this repo: they are the engine's own documents, with their own
+  versions. `test/fixtures/engine` has the smallest of each kind, a box that turns, for the tests.
 
 ## Storage
 

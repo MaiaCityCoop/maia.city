@@ -1,0 +1,27 @@
+{
+	"kind": "timeline",
+	"title": "A box turns, in two shots",
+	"data": {
+		"world": { "doc": "yard", "at": "main" },
+		"shots": [
+			{
+				"id": "far",
+				"title": "From afar",
+				"seconds": 4,
+				"from": 0,
+				"speed": 1,
+				"fade": 0,
+				"keys": [{ "id": "a", "t": 0, "eye": [4, 3, 5], "look": [0, 0.5, 0], "fov": 35 }]
+			},
+			{
+				"id": "near",
+				"title": "Close, and slower",
+				"seconds": 4,
+				"from": 4,
+				"speed": 0.5,
+				"fade": 0,
+				"keys": [{ "id": "a", "t": 0, "eye": [2, 1, 2], "look": [0, 0.5, 0], "fov": 30 }]
+			}
+		]
+	}
+}

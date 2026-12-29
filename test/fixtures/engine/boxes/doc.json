@@ -1,0 +1,10 @@
+{
+	"kind": "asset",
+	"title": "A grey box",
+	"data": {
+		"program": { "doc": "box", "at": "main" },
+		"seed": 1,
+		"params": {},
+		"materials": { "skin": { "shader": { "doc": "plain", "at": "main" }, "params": {} } }
+	}
+}
