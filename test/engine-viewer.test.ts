@@ -128,3 +128,13 @@ test('a run is summed up: late pictures, pauses, programs, heat, and what device
 		browser: 'Chrome 140.0'
 	});
 });
+
+test('a camera goes through its keys without stopping or swinging past one', () => {
+	const keys = [key(0, 0), key(2, 4), key(4, 8), key(6, 8), key(8, 3)];
+	const x = (t: number) => cameraAt(keys, t)[0];
+	expect(keys.map((k) => x(k.t))).toEqual([0, 4, 8, 8, 3]);
+	const speed = (t: number) => (x(t + 0.01) - x(t - 0.01)) / 0.02;
+	expect(speed(2)).toBeGreaterThan(1.5);
+	for (let t = 0; t <= 8; t += 0.05) expect(x(t)).toBeLessThanOrEqual(8.0001);
+	expect(x(5)).toBeCloseTo(8);
+});
