@@ -265,7 +265,12 @@ impl Gpu {
         let of = |p: &Place| {
             Vec3::from_slice(&p.copy.at).length() + self.parts.get(&p.part).map_or(0.0, |s| s.reach * p.copy.at[3])
         };
-        places.iter().map(of).fold(0.5, f32::max).min(FLOOR)
+        places
+            .iter()
+            .filter(|p| !p.around)
+            .map(of)
+            .fold(0.5, f32::max)
+            .min(FLOOR)
     }
 
     pub fn draw(&mut self, size: [u32; 2], camera: &[f32], numbers: &[f32], level: u32) -> Result<(), String> {
@@ -337,7 +342,7 @@ impl Gpu {
                 };
                 let there = |i: &usize| {
                     let [x, y, z, size] = places[*i].copy.at;
-                    n == 0 || in_near(seen, r, Vec3::new(x, y, z), shape.reach * size)
+                    !places[*i].around && (n == 0 || in_near(seen, r, Vec3::new(x, y, z), shape.reach * size))
                 };
                 // Neighbours that count are still one draw.
                 for on in run.filter(there).collect::<Vec<_>>().chunk_by(|a, b| a + 1 == *b) {

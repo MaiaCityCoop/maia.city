@@ -98,6 +98,8 @@ viewer only show them.
   the scene and for earlier passes (`engine/kernel/src/wgsl/light.wgsl` and `at.wgsl` say what
   there is). The kernel takes no shader that names a texture or another shader's variables, or that
   has a loop without an end. A device that is too slow leaves out the passes of the highest `level`.
+- A part of a world that stands round everything, as a hall does, is marked `around`: it throws no
+  shadow, so the sun's picture stays as sharp as the things in the middle need it.
 - The words over a film (subtitles, titles, credits) come from programs of type `say`: they read the
   film's voices, shots and lines and answer texts with a place, a size and a colour. The page draws
   them as plain text over the picture; the lines themselves are the film's (`shots[].lines`).

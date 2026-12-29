@@ -7,7 +7,15 @@ import { rowsOf, stepOf } from '../src/lib/engine/lanes';
 import { Flight, Pace, pixels } from '../src/lib/engine/pace';
 import { arrived, open } from '../src/lib/engine/program';
 import { deviceOf, Recorder } from '../src/lib/engine/trace';
-import { between, boxOf, dataOf, rebased, row, type WorldData } from '../src/lib/engine/scene';
+import {
+	between,
+	boxOf,
+	dataOf,
+	rebased,
+	row,
+	standing,
+	type WorldData
+} from '../src/lib/engine/scene';
 import { useLocal } from './helpers/local';
 
 const { run } = useLocal('engine-viewer');
@@ -274,4 +282,9 @@ test('what sounds at the same time lies in rows below each other', () => {
 	expect(count).toBe(3);
 	expect(['a', 'b', 'step', 'hit', 'c'].map((id) => row.get(id))).toEqual([0, 0, 1, 2, 1]);
 	expect(rowsOf([]).count).toBe(1);
+});
+
+test('what stands round everything says so, so that it throws no shadow', () => {
+	expect(standing(3, 4, [1, 2, 5])).toEqual([3, 4, 1, 2, 5, 0, 0, 0, 1, 1, 0, 0]);
+	expect(standing(3, 4, [1, 2, 5], true).at(-1)).toBe(1);
 });
