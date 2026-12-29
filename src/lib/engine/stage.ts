@@ -1,7 +1,7 @@
 // One picture that moves: a manifest's world on one canvas. show() takes a version, in full or
 // changed in a setting, and does again only what differs; draw() shows one of its moments.
 import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
-import { compile } from './compiler';
+import { op } from '../data.svelte';
 import type { Camera } from './film';
 import { type Kernel, openKernel } from './kernel';
 import { PLACE } from './program';
@@ -47,16 +47,17 @@ export class Stage {
 		return new Stage(canvas, await openKernel(canvas), say);
 	}
 
-	/** A program's WASM: kept already, or compiled here and now. */
+	/** A program's WASM. Its first viewer waits until the server has compiled it. */
 	async #wasm(doc: Loaded): Promise<{ key: string; wasm: () => Promise<ArrayBuffer> }> {
-		const { build } = doc;
-		if (build?.hash && build.url) {
-			const url = build.url;
-			return { key: build.hash, wasm: () => fetched(url, doc.title) };
+		let { build } = doc;
+		if (build?.ok === null) {
+			this.say(`Compiling ${doc.title}…`);
+			build = await op<Loaded['build']>('engine.build', { id: doc.id, at: doc.version });
 		}
-		if (build?.ok === false) throw new Error(`${doc.title} does not compile:\n${build.log}`);
-		const { wasm, hash } = await compile(doc, this.say);
-		return { key: hash, wasm: async () => wasm };
+		if (!build?.hash || !build.url)
+			throw new Error(`${doc.title} does not compile:\n${build?.log ?? ''}`);
+		const { hash, url } = build;
+		return { key: hash, wasm: () => fetched(url, doc.title) };
 	}
 
 	/** A material in its slot: the same slot has the same number, whatever is in it now. */

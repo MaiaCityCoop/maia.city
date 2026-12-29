@@ -180,7 +180,7 @@ export const SERVICES = {
 		description: 'Invoice PDFs Polar hands us a link to.'
 	},
 	sabi: {
-		hosts: ['github.com'],
+		hosts: ['github.com', 'raw.githubusercontent.com'],
 		timeoutMs: 120_000,
 		attempts: 3,
 		description:

@@ -1,45 +1,51 @@
 // The one compiler of the engine's programs: Sabi, rustc's front end and Cranelift as pure WASM,
-// run by the browser that first opens a program. One pinned release, kept in our own storage.
+// run by our own server (sabi.ts), which alone may say what a program compiled to. One pinned
+// release, kept in our own storage.
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import abi from '../../engine/abi/abi.rs' with { type: 'text' };
 
 const RELEASE = 'nightly-2026-12-20';
-export const RELEASE_URL = `https://github.com/iamacoffeepot/sabi/releases/download/${RELEASE}`;
+const FILES = `https://github.com/iamacoffeepot/sabi/releases/download/${RELEASE}`;
+const SCRIPTS = `https://raw.githubusercontent.com/iamacoffeepot/sabi/${RELEASE}/web`;
 
-/** The hash of engine/abi/abi.rs, which is compiled into every program: another door, another
- * build. A test holds the two together. */
-export const ABI = 'd36f17041c4a26c1b059802edac5135ac41d33539e930e15a929960e35a904e2';
+/** engine/abi/abi.rs is compiled into every program: another door, another build. */
+const ABI = bytesToHex(blake3(utf8ToBytes(abi)));
 export const COMPILER = `sabi-${RELEASE}-${ABI.slice(0, 12)}`;
 
-/** The compiler's large files with their SHA-256, as the release publishes them. */
+/** The compiler's files with their SHA-256, as the release publishes them. */
 export const ASSETS = [
 	{
-		file: 'analyse.wasm.gz',
-		sha256: '8989a239fc21ba03d40dc2276981b6a1c0f1a8d306b97e4c41623f46c1ab642d',
-		size: 24182169,
-		/** What the compiler itself calls these bytes. */
-		key: 'assets/analyse.wasm.gz?d=425663c231c489b0d8e88c70c820b766a23d6c19f35e6fd41c573ab9e0e7d861'
+		url: `${SCRIPTS}/worker.js`,
+		sha256: '46218fd27daab64d9c08859a7169b40c63471aae452f11629740cc596cc04386'
 	},
 	{
-		file: 'emit.wasm.gz',
-		sha256: '75c4b10831bb308259b472e23c83bb89bfb1693361a5227b5f1bd0d173118c11',
-		size: 1861174,
-		/** What the compiler itself calls these bytes. */
-		key: 'assets/emit.wasm.gz?d=8d9791628c479d75be88756eee2d2c50a6e3c7ab0b6843340cef824c8aa4d7ba'
+		url: `${SCRIPTS}/wasi.js`,
+		sha256: 'ce410a98955cdbf58088ded2fb8d895ed13bde4c90c69d9cda9af5dd84aa0be5'
 	},
 	{
-		file: 'link.wasm.gz',
-		sha256: 'f36db897a756f1b3864ce07cd7cdab192c13da2b5bce519ae83b7db3f62f8e36',
-		size: 2890303,
-		/** What the compiler itself calls these bytes. */
-		key: 'assets/link.wasm.gz?d=524580be949c62a934f0808205b11ffc92f5fb5c2a047e6840891842764cf0af'
+		url: `${FILES}/manifest.json`,
+		sha256: '2956eae9fbeb2d7177774686f6c8a434b161b8751e0368f91f7fc92b9349e862'
 	},
 	{
-		file: 'sysroot.bundle.gz',
-		sha256: '33536f2a271369e1548cf9ffe6d37810e9cd741d29fd29dcbf7c08022c532926',
-		size: 34955599,
-		/** What the compiler itself calls these bytes. */
-		key: 'assets/sysroot.bundle.gz?d=4c440a0439da8a29da36e13e75b5ca292158334d27e83ba0e75321df4b0c2af8'
+		url: `${FILES}/codec.wasm`,
+		sha256: '2980387b9a3adfe92faf3f6c496bc188d68d454d00ab081c41e49ef354120f4d'
+	},
+	{
+		url: `${FILES}/analyse.wasm.gz`,
+		sha256: '8989a239fc21ba03d40dc2276981b6a1c0f1a8d306b97e4c41623f46c1ab642d'
+	},
+	{
+		url: `${FILES}/emit.wasm.gz`,
+		sha256: '75c4b10831bb308259b472e23c83bb89bfb1693361a5227b5f1bd0d173118c11'
+	},
+	{
+		url: `${FILES}/link.wasm.gz`,
+		sha256: 'f36db897a756f1b3864ce07cd7cdab192c13da2b5bce519ae83b7db3f62f8e36'
+	},
+	{
+		url: `${FILES}/sysroot.bundle.gz`,
+		sha256: '33536f2a271369e1548cf9ffe6d37810e9cd741d29fd29dcbf7c08022c532926'
 	}
 ] as const;
 

@@ -90,9 +90,9 @@ viewer only show them.
 - `engine/kernel`: the one trusted part, Rust on wgpu. It draws shapes, surfaces and places and
   knows no network and no accounts. `bun run engine` builds it into `static/engine` (needs
   `rustup`).
-- Programs are Rust compiled to WebAssembly by [Sabi](https://github.com/iamacoffeepot/sabi) in the
-  browser of whoever opens a new source first; the result is kept for everyone. They get a seed, a
-  time and their settings, and no imports. `engine/abi/program.wit` is their contract.
+- Programs are Rust compiled to WebAssembly by [Sabi](https://github.com/iamacoffeepot/sabi) on
+  our server, once for each source (`engine.build`), in a process of its own that sees no secret.
+  They get a seed, a time and their settings, and no imports. `engine/abi/program.wit` is their contract.
 - `engine/starter`: the first documents, a game of chess and a film of it. Publish them with
   `engine.create`, programs before what links to them.
 
