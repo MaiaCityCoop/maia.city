@@ -5,10 +5,9 @@
 	import type { Manifest } from '../../../api/shared';
 	import { action } from '../data.svelte';
 	import type { Clock, Orbit } from './clock.svelte';
-	import type { Camera } from './film';
 	import type { Size } from './pace';
 	import { Reporter } from './report';
-	import { type Moved, Stage } from './stage';
+	import { type Moved, type Shown, Stage } from './stage';
 
 	let {
 		manifest,
@@ -25,7 +24,7 @@
 		label: string;
 		/** Which version it shows, where two stand beside each other. */
 		tag?: string;
-		moment: () => { second: number; camera: Camera };
+		moment: () => Shown;
 		/** Puts the manifest on the stage. */
 		prepare: (stage: Stage, manifest: Manifest) => Promise<void>;
 		orbit?: Orbit;
@@ -54,9 +53,7 @@
 		shown++;
 	});
 	const working = action((on: Stage, second: number) => on.at(second));
-	const drawing = action(async (on: Stage, moved: Moved, camera: Camera) =>
-		on.draw(moved, camera, most)
-	);
+	const drawing = action(async (on: Stage, moved: Moved, now: Shown) => on.draw(moved, now, most));
 	const error = $derived(opening.error ?? showing.error ?? working.error ?? drawing.error);
 	$effect(() => {
 		if (!error) return;
@@ -108,14 +105,14 @@
 		};
 	});
 
-	type Next = { second: number; camera: Camera; moved: Moved };
-	async function show(on: Stage, { second, camera, moved }: Next, at: number) {
+	type Next = { now: Shown; moved: Moved };
+	async function show(on: Stage, { now, moved }: Next, at: number) {
 		const level = on.pace.level;
 		// Handed to the GPU before anything is awaited, in the display's own beat.
-		const did = await drawing.run(on, moved, camera);
+		const did = await drawing.run(on, moved, now);
 		if (!did) return;
 		const { gpu, ...what } = did;
-		const ms = reporter?.picture({ now: at, second, level, ...what });
+		const ms = reporter?.picture({ now: at, second: now.second, level, ...what });
 		if (ms) on.pace.tell('picture', ms);
 		const took = await gpu;
 		clock?.wait(me, false);
@@ -136,14 +133,14 @@
 				next = null;
 			}
 			if (next || working.busy) return;
-			const { second, camera } = moment();
+			const now = moment();
 			const box = canvas?.getBoundingClientRect();
-			const now = JSON.stringify([second, camera, box?.width, box?.height]);
+			const ask = JSON.stringify([now, box?.width, box?.height]);
 			// What failed is not tried again: the same moment would only fail again.
-			if (now === asked) return reporter?.still();
-			asked = now;
-			void working.run(on, second).then((moved) => {
-				if (moved) next = { second, camera, moved };
+			if (ask === asked) return reporter?.still();
+			asked = ask;
+			void working.run(on, now.second).then((moved) => {
+				if (moved) next = { now, moved };
 			});
 		});
 		return () => cancelAnimationFrame(frame);

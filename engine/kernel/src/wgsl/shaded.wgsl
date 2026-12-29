@@ -19,6 +19,7 @@
 		world.sun_color.rgb * sunlit(p.world, n),
 		world.sky.x,
 		world.fade.w,
+		world.sky.z,
 	);
 	// Under a clear coat it is the coat that mirrors.
 	return kept(light(s, look), s.far, mix(s.normal, n, s.coat), mix(s.rough, 0.08, s.coat), s.metal);

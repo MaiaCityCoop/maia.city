@@ -176,6 +176,16 @@ impl Look {
         queue.write_buffer(&self.numbers, 0, bytemuck::cast_slice(&self.given.numbers()));
     }
 
+    /** Other numbers for the settings it has. */
+    pub fn tune(&mut self, queue: &wgpu::Queue, values: &[f32]) -> Result<(), String> {
+        if values.len() != self.given.names.len() || !values.iter().all(|v| v.is_finite()) {
+            return Err("every setting needs one number".into());
+        }
+        self.given.values = values.to_vec();
+        self.write(queue);
+        Ok(())
+    }
+
     pub fn resize(&mut self, device: &wgpu::Device, size: [u32; 2], world: &wgpu::Buffer, seen: &Seen) {
         self.size = size;
         let between = &self.given.scales[..self.given.scales.len() - 1];

@@ -26,6 +26,7 @@ fn seen_from(place: vec3f) -> vec3f { return place; }
 fn eye_place() -> vec3f { return vec3f(0.0); }
 fn focus() -> f32 { return 1.0; }
 fn sky_strength() -> f32 { return 1.0; }
+fn second() -> f32 { return 0.0; }
 ";
 /** The longest text, the most numbers, the most rounds of one loop, the most steps for a pixel. */
 const LONGEST: usize = 60_000;

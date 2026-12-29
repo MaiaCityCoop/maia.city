@@ -224,6 +224,10 @@ impl Gpu {
         Ok(())
     }
 
+    pub fn tune(&mut self, values: &[f32]) -> Result<(), String> {
+        self.look.tune(&self.queue, values)
+    }
+
     fn surface(&self, text: &str) -> wgpu::RenderPipeline {
         let pass = Pass {
             text,
@@ -256,8 +260,8 @@ impl Gpu {
     }
 
     pub fn draw(&mut self, size: [u32; 2], camera: &[f32], numbers: &[f32], level: u32) -> Result<(), String> {
-        if camera.len() != 8 || !camera.iter().all(|c| c.is_finite()) || size.contains(&0) {
-            return Err("a camera has 8 numbers, a picture a size".into());
+        if camera.len() != 9 || !camera.iter().all(|c| c.is_finite()) || size.contains(&0) {
+            return Err("a camera has 9 numbers, a picture a size".into());
         }
         let places = shape::places(numbers)?;
         self.resize(size);
