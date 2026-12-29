@@ -100,36 +100,31 @@ pub fn struck(what: u8, stood: Pose, by: &Way, still: &[(u8, V)], seconds: f32) 
     of.extend(told(by.what, by.to, &[]));
     of.extend([by.starts, by.takes, by.high, by.leap]);
     let steps = ((seconds - begins) / STEP).round() as usize;
-    fall(&of, Body::new(what, stood), steps, |body, n| {
+    fall(&of, vec![Body::new(what, stood)], steps, |body, n| {
         let now = begins + n as f32 * STEP;
         let mut all = others(&near);
         all.push(Other { what: by.what, at: by.at(now).at, speed: by.speed(now) });
-        body.step(&all);
-    })
+        step(body, &all);
+    })[0]
 }
 
-/** A beaten king, tipped over towards where there is most room; at rest after a while. */
-pub fn beaten(stood: Pose, still: &[(u8, V)], seconds: f32) -> Pose {
-    if seconds <= 0.0 {
-        return stood;
-    }
-    let near = near(still, stood.at);
-    let room = |k: usize| {
-        let (s, c) = (k as f32 * TAU / 16.0).sin_cos();
-        let head = |far: f32| add(stood.at, [s * far, 0.0, c * far]);
-        let to = |p: V| near.iter().map(|o| sub(o.1, p)).map(|d| d[0].hypot(d[2])).fold(0.6, f32::min);
-        ([s, 0.0, c], to(head(0.35)).min(to(head(0.6))).min(to(head(0.85))))
-    };
-    let first = room(0);
-    let way = (1..16).map(room).fold(first, |a, b| if b.1 > a.1 + 0.001 { b } else { a }).0;
-    let seconds = seconds.min(3.0);
+/** A beaten king, tipped over towards his opponent, and those that stand around him: whatever he
+ * hits falls or slides as well. All are at rest after a while. */
+pub fn beaten(stood: Pose, ahead: V, around: &[(u8, Pose)], seconds: f32) -> Vec<Pose> {
+    let steps = (seconds.clamp(0.0, 5.0) / STEP).round() as usize;
     let push = (0.35 / STEP).round() as usize;
-    let steps = (seconds / STEP).round() as usize;
-    fall(&told(KING, stood, &near), Body::new(KING, stood), steps, |body, n| {
+    let mut of = told(KING, stood, &[]);
+    of.extend(ahead);
+    let mut all = vec![Body::falling(KING, stood)];
+    for &(what, pose) in around {
+        of.extend(told(what, pose, &[]));
+        all.push(Body::standing(what, pose));
+    }
+    fall(&of, all, steps, |all, n| {
         if n < push {
-            body.tip(times(way, 0.016));
+            all[0].tip(times(ahead, 0.016));
         }
-        body.step(&others(&near));
+        step(all, &[]);
     })
 }
 /** A piece, how it stands and what stands near it, as numbers. */

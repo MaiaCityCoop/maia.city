@@ -189,12 +189,18 @@ fn game(i: &Input) -> Result<Vec<Placed>, String> {
     } else if g.board.legal().is_empty() && g.board.checked() {
         let black = g.board.side != 0;
         if let Some(n) = done.iter().position(|p| p.what == KING && p.black == black) {
-            let still: Vec<(u8, V)> = (0..all.len())
-                .filter(|i| *i != n && done[*i].taken.is_none())
-                // They stand on the board: the last one's small rocking is no other fall.
-                .map(|i| (all[i].0, [all[i].1.at[0], 0.0, all[i].1.at[2]]))
-                .collect();
-            all[n].1 = beaten(all[n].1, &still, since - WAITS);
+            let by = all[n].1.at;
+            let close = |i: &usize| (all[*i].1.at[0] - by[0]).hypot(all[*i].1.at[2] - by[2]) < 2.0;
+            let near: Vec<usize> = (0..all.len()).filter(|i| *i != n && done[*i].taken.is_none()).filter(close).collect();
+            // They stand as they will: the last one's small rocking is no other fall.
+            let around: Vec<(u8, Pose)> = near.iter().map(|&i| stands(i, &done[i], h.loose)).collect();
+            let ahead = [0.0, 0.0, if black { 1.0 } else { -1.0 }];
+            if since > WAITS {
+                let poses = beaten(stands(n, &done[n], h.loose).1, ahead, &around, since - WAITS);
+                for (i, pose) in std::iter::once(&n).chain(&near).zip(poses) {
+                    all[*i].1 = pose;
+                }
+            }
         }
     }
     let placed = all.iter().enumerate().map(|(n, (what, pose))| Placed {
