@@ -23,14 +23,29 @@ export const startsOf = (shots: readonly Shot[]) =>
 const soft = (t: number) => t * t * (3 - 2 * t);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** Where the camera is `t` seconds into a shot: softly from key to key. */
+/** How fast one number goes at key `i`: as its neighbours suggest, and still where it turns around,
+ * so that it never swings past a key. At the ends of a shot it is already on its way, gently. */
+function pace(keys: readonly Key[], v: readonly number[], i: number): number {
+	const rise = (n: number) => (v[n + 1] - v[n]) / Math.max(keys[n + 1].t - keys[n].t, 1e-6);
+	if (i === 0) return rise(0) / 2;
+	if (i === keys.length - 1) return rise(i - 1) / 2;
+	const [a, b] = [rise(i - 1), rise(i)];
+	return a * b > 0 ? (2 * a * b) / (a + b) : 0;
+}
+
+/** Where the camera is `t` seconds into a shot: one movement through all its keys. */
 export function cameraAt(keys: readonly Key[], t: number): number[] {
+	const all = keys.map((k) => [...k.eye, ...k.look, k.fov]);
 	const next = keys.findIndex((k) => k.t >= t);
-	const b = keys[next < 0 ? keys.length - 1 : next];
-	const a = keys[next < 0 ? keys.length - 1 : Math.max(next - 1, 0)];
-	const u = b.t > a.t ? soft(Math.min(Math.max((t - a.t) / (b.t - a.t), 0), 1)) : 0;
-	const flat = (k: Key) => [...k.eye, ...k.look, k.fov];
-	return flat(a).map((v, i) => mix(v, flat(b)[i], u));
+	if (next === 0) return all[0];
+	if (next < 0) return all[keys.length - 1];
+	const long = keys[next].t - keys[next - 1].t;
+	const u = (t - keys[next - 1].t) / long;
+	return all[next].map((to, k) => {
+		const v = all.map((numbers) => numbers[k]);
+		const [p, q] = [pace(keys, v, next - 1) * long, pace(keys, v, next) * long];
+		return mix(v[next - 1], to, soft(u)) + p * u * (1 - u) * (1 - u) - q * u * u * (1 - u);
+	});
 }
 
 /** The film at one of its seconds. */
