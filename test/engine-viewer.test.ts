@@ -45,14 +45,15 @@ test('a device whose GPU is too slow leaves out passes, a busy one does not', ()
 		}
 		return pace.level;
 	};
-	expect([run(17, 14), run(33, 6), run(33, 30)]).toEqual([3, 3, 1]);
+	// The first step down is pixels, not effects.
+	expect([run(17, 14), run(33, 6), run(33, 30)]).toEqual([3, 3, 2]);
 	// Every fortieth picture is dropped: the middle one is on time, and it still stutters.
 	const pace = new Pace();
 	for (let n = 0; n < 180; n++) {
 		pace.tell('gpu', 18);
 		pace.tell('picture', n % 40 ? 17 : 33);
 	}
-	expect(pace.level).toBe(2);
+	expect([pace.fine, pace.level]).toEqual([false, 3]);
 });
 
 test('one stumble, as at the start or when the phone is turned, costs no effect', () => {
@@ -64,10 +65,12 @@ test('one stumble, as at the start or when the phone is turned, costs no effect'
 		}
 	};
 	for (const late of [6, 0, 6, 0, 1]) second(late);
-	expect(pace.level).toBe(3);
+	expect([pace.fine, pace.level]).toEqual([true, 3]);
 	// Late again right after it was late is no stumble.
 	for (const late of [3, 3]) second(late);
-	expect(pace.level).toBe(2);
+	expect([pace.fine, pace.level]).toEqual([false, 3]);
+	for (const late of [3, 3]) second(late);
+	expect([pace.fine, pace.level]).toEqual([false, 2]);
 });
 
 test('the GPU never gets more than two pictures ahead, and waiting is not its time', () => {
@@ -83,6 +86,11 @@ test('the GPU never gets more than two pictures ahead, and waiting is not its ti
 test('a picture has the pixels its screen shows, and never more than it may have', () => {
 	const most = [1920, 1080] as const;
 	expect(pixels([402, 226], 3, most)).toEqual([804, 452]);
+	// A phone in landscape, while it keeps up: all of 1080p.
+	expect(pixels([714.67, 402], 3, most, true)).toEqual([1920, 1080]);
+	expect(pixels([714.67, 402], 3, most)).toEqual([1429, 804]);
+	expect(pixels([402, 226], 3, most, true)).toEqual([1206, 678]);
+	expect(pixels([362, 442.5], 3, undefined, true)).toEqual([724, 885]);
 	expect(pixels([1600, 900], 2, most)).toEqual([1920, 1080]);
 	expect(pixels([362, 442.5], 3)).toEqual([724, 885]);
 	expect(pixels([0, 0], 2, most)).toEqual([1, 1]);
