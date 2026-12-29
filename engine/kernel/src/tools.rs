@@ -7,6 +7,7 @@ pub const KEPT: [wgpu::TextureFormat; 2] = [wgpu::TextureFormat::Rgba16Float, wg
 pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /** What the sun sees: written whole for every picture, so small. It is read softly, five pixels wide. */
 pub const SHADE: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
+/** Its height; it is two such squares beside each other: all, and what the camera is close to. */
 pub const SHADE_SIDE: u32 = 2048;
 /** How often each pixel of the world is looked at. */
 pub const SAMPLES: u32 = 4;
@@ -145,13 +146,13 @@ pub const UNIFORM: wgpu::BindingType = wgpu::BindingType::Buffer {
 };
 pub const IS_UNIFORM: wgpu::BufferUsages = wgpu::BufferUsages::UNIFORM.union(wgpu::BufferUsages::COPY_DST);
 
-/** The sky, and what the sun sees. */
+/** The sky, what the sun sees, and a piece of that, larger. */
 pub fn own_passes(
     device: &wgpu::Device,
     text: &str,
     bare: &wgpu::BindGroupLayout,
     world: &wgpu::BindGroupLayout,
-) -> [wgpu::RenderPipeline; 2] {
+) -> [wgpu::RenderPipeline; 3] {
     let pass = |vertex, fragment, shapes, groups| Pass {
         text,
         vertex,
@@ -163,6 +164,7 @@ pub fn own_passes(
     [
         pipeline(device, pass("whole", Some(("above", &KEPT[..])), false, &[Some(world)])),
         pipeline(device, pass("corner_shade", None, true, &[Some(bare)])),
+        pipeline(device, pass("corner_near", None, true, &[Some(bare)])),
     ]
 }
 pub fn cleared(view: &wgpu::TextureView, store: wgpu::StoreOp) -> wgpu::RenderPassDepthStencilAttachment<'_> {
