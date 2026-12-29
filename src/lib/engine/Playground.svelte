@@ -31,6 +31,7 @@
 			{tag}
 			{prepare}
 			{orbit}
+			{clock}
 			label={manifest.docs[manifest.root].title}
 			moment={() => ({ second: clock.second, camera: orbit.camera })}
 		/>

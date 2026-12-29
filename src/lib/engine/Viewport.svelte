@@ -4,11 +4,11 @@
 	// it, and the last good picture stays.
 	import type { Manifest } from '../../../api/shared';
 	import { action } from '../data.svelte';
-	import type { Orbit } from './clock.svelte';
+	import type { Clock, Orbit } from './clock.svelte';
 	import type { Camera } from './film';
 	import type { Size } from './pace';
 	import { Reporter } from './report';
-	import { Stage } from './stage';
+	import { type Moved, Stage } from './stage';
 
 	let {
 		manifest,
@@ -17,6 +17,7 @@
 		moment,
 		prepare,
 		orbit,
+		clock,
 		most
 	}: {
 		manifest: Manifest;
@@ -28,6 +29,8 @@
 		/** Puts the manifest on the stage. */
 		prepare: (stage: Stage, manifest: Manifest) => Promise<void>;
 		orbit?: Orbit;
+		/** What `moment` goes by: it stands still until there is a picture. */
+		clock?: Clock;
 		/** Never more pixels than this, however large it is shown. */
 		most?: Size;
 	} = $props();
@@ -40,7 +43,9 @@
 
 	const opening = action((on: HTMLCanvasElement) => Stage.open(on, (line) => (said = line)));
 	let reporter: Reporter | undefined;
+	const me = {};
 	const showing = action(async (on: Stage, m: Manifest) => {
+		clock?.wait(me, true);
 		const began = performance.now();
 		reporter?.left();
 		reporter = new Reporter(m, () => [canvas?.width || 1, canvas?.height || 1]);
@@ -48,12 +53,15 @@
 		reporter.loaded(performance.now() - began);
 		shown++;
 	});
-	const drawing = action((on: Stage, second: number, camera: Camera) =>
-		on.draw(second, camera, most)
+	const working = action((on: Stage, second: number) => on.at(second));
+	const drawing = action(async (on: Stage, moved: Moved, camera: Camera) =>
+		on.draw(moved, camera, most)
 	);
-	const error = $derived(opening.error ?? showing.error ?? drawing.error);
+	const error = $derived(opening.error ?? showing.error ?? working.error ?? drawing.error);
 	$effect(() => {
-		if (error) reporter?.failed(error);
+		if (!error) return;
+		reporter?.failed(error);
+		clock?.wait(me, false);
 	});
 	$effect(() => {
 		const seen = () => (document.hidden ? reporter?.left() : reporter?.mark());
@@ -63,6 +71,7 @@
 			document.removeEventListener('visibilitychange', seen);
 			removeEventListener('pagehide', seen);
 			reporter?.left();
+			clock?.wait(me, false);
 		};
 	});
 
@@ -99,29 +108,43 @@
 		};
 	});
 
-	let drawn = '';
+	type Next = { second: number; camera: Camera; moved: Moved };
+	async function show(on: Stage, { second, camera, moved }: Next, at: number) {
+		const level = on.pace.level;
+		// Handed to the GPU before anything is awaited, in the display's own beat.
+		const did = await drawing.run(on, moved, camera);
+		if (!did) return;
+		const { gpu, ...what } = did;
+		const ms = reporter?.picture({ now: at, second, level, ...what });
+		if (ms) on.pace.tell('picture', ms);
+		const took = await gpu;
+		clock?.wait(me, false);
+		reporter?.gpu(took);
+		on.pace.tell('gpu', took);
+	}
+	// Each beat draws what was worked out since the last one, then has the next worked out: always
+	// one beat behind, and so never now and then.
 	$effect(() => {
 		const on = stage;
 		if (!on || !shown) return;
-		let frame = requestAnimationFrame(function next(at) {
+		let asked = '';
+		let next: Next | null = null;
+		let frame = requestAnimationFrame(function beat(at) {
+			frame = requestAnimationFrame(beat);
+			if (next && on.free) {
+				void show(on, next, at);
+				next = null;
+			}
+			if (next || working.busy) return;
 			const { second, camera } = moment();
 			const box = canvas?.getBoundingClientRect();
-			const now = JSON.stringify([shown, second, camera, box?.width, box?.height]);
-			if (now === drawn) reporter?.still();
-			else if (!drawing.busy)
-				void drawing.run(on, second, camera).then((did) => {
-					// What failed is not tried again: the same moment would only fail again.
-					if (did !== null) drawn = now;
-					if (!did) return;
-					const { gpu, ...what } = did;
-					const ms = reporter?.picture({ now: at, second, level: on.pace.level, ...what });
-					if (ms) on.pace.tell('picture', ms);
-					void gpu.then((took) => {
-						reporter?.gpu(took);
-						on.pace.tell('gpu', took);
-					});
-				});
-			frame = requestAnimationFrame(next);
+			const now = JSON.stringify([second, camera, box?.width, box?.height]);
+			// What failed is not tried again: the same moment would only fail again.
+			if (now === asked) return reporter?.still();
+			asked = now;
+			void working.run(on, second).then((moved) => {
+				if (moved) next = { second, camera, moved };
+			});
 		});
 		return () => cancelAnimationFrame(frame);
 	});

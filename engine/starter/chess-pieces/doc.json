@@ -4,7 +4,7 @@
 	"data": {
 		"program": { "doc": "chess-set", "at": "main" },
 		"seed": 1,
-		"params": {},
+		"params": { "sides": 40 },
 		"materials": {
 			"white": {
 				"shader": { "doc": "wood", "at": "main" },

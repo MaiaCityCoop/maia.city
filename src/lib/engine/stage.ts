@@ -22,6 +22,9 @@ type Piece = { part: number; own: string; in: string; box: s.Box };
 type Grown = Record<string, { part: number; material: number; box: s.Box }>;
 type Built = { still: Float32Array; steps: (Step & { params: Record<string, number> })[] };
 
+/** Where everything is at one second, and what working that out took. */
+export type Moved = { of: Built; places: Float32Array[]; programs: Record<string, number> };
+
 export class Stage {
 	#triangles = new Map<number, number>();
 	#flight = new Flight();
@@ -33,7 +36,6 @@ export class Stage {
 	#grown = new Map<string, { name: string; boxes: Piece[] }>();
 	#made = new Map<string, string>();
 	#built: Built | null = null;
-	#busy = false;
 	/** Why the kernel broke. After that it answers nothing sensible, so this is said instead. */
 	#broken: Error | null = null;
 
@@ -196,37 +198,38 @@ export class Stage {
 		return { width, height };
 	}
 
-	/** The world at one of its seconds, and what that took; gpu once the GPU is done with it. While
-	 * a picture is on its way or the GPU is behind, another is not begun (null). */
-	async draw(
-		second: number,
+	/** Where everything is at one of the world's seconds; null while there is no world. */
+	async at(second: number): Promise<Moved | null> {
+		const of = this.#built;
+		if (!of) return null;
+		const programs: Record<string, number> = {};
+		const tick = Math.max(Math.round(second * 60), 0);
+		const places = await Promise.all(
+			of.steps.map(async ({ doc, key, wasm, data, params, seen }) => {
+				const input = { seed: 1, tick, params, text: data.text };
+				const { answer, ms } = await this.#programs.run(key, wasm, input);
+				programs[doc] = (programs[doc] ?? 0) + ms;
+				if (!('places' in answer)) throw new Error(`${data.id} places nothing`);
+				return s.rebased(answer.places, seen.parts, seen.materials, data.place);
+			})
+		);
+		return { of, places, programs };
+	}
+
+	/** Whether the GPU can take another picture. */
+	get free() {
+		return !this.#flight.full;
+	}
+	/** Draws it at once, so that it is on time whatever the programs took; gpu once the GPU is done.
+	 * Null when another world has been put up since. */
+	draw(
+		{ of, places, programs }: Moved,
 		camera: Camera,
 		most?: Size
-	): Promise<(Pick<Picture, 'programs' | 'work'> & { gpu: Promise<number> }) | null> {
-		const built = this.#built;
-		if (!built || this.#busy || this.#flight.full) return null;
-		this.#busy = true;
-		const programs: Record<string, number> = {};
-		try {
-			const tick = Math.max(Math.round(second * 60), 0);
-			const moved = await Promise.all(
-				built.steps.map(async ({ doc, key, wasm, data, params, seen }) => {
-					const { answer, ms } = await this.#programs.run(key, wasm, {
-						seed: 1,
-						tick,
-						params,
-						text: data.text
-					});
-					programs[doc] = (programs[doc] ?? 0) + ms;
-					if (!('places' in answer)) throw new Error(`${data.id} places nothing`);
-					return s.rebased(answer.places, seen.parts, seen.materials, data.place);
-				})
-			);
-			const work = this.#picture(built.still, moved, camera, most);
-			return { programs, work, gpu: this.#finished() };
-		} finally {
-			this.#busy = false;
-		}
+	): (Pick<Picture, 'programs' | 'work'> & { gpu: Promise<number> }) | null {
+		if (of !== this.#built) return null;
+		const work = this.#picture(of.still, places, camera, most);
+		return { programs, work, gpu: this.#finished() };
 	}
 
 	/** The GPU's milliseconds for the picture just handed over. */

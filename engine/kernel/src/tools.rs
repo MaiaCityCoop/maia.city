@@ -172,3 +172,41 @@ pub fn cleared(view: &wgpu::TextureView, store: wgpu::StoreOp) -> wgpu::RenderPa
         stencil_ops: None,
     }
 }
+
+/** The sun's picture, in pixels a side: a small picture cannot show what a large one holds. */
+pub fn shade_side(size: [u32; 2]) -> u32 {
+    if size[0].max(size[1]) > 1280 {
+        4096
+    } else {
+        2048
+    }
+}
+/** What every surface reads: for the sun's own pass, where the sun's picture cannot be read yet,
+ * and for ours. */
+pub fn groups(
+    device: &wgpu::Device,
+    [bare, whole]: [&wgpu::BindGroupLayout; 2],
+    world: &wgpu::Buffer,
+    shade: &wgpu::TextureView,
+    sampler: &wgpu::Sampler,
+    numbers: &wgpu::Buffer,
+) -> [wgpu::BindGroup; 2] {
+    let all = [
+        world.as_entire_binding(),
+        wgpu::BindingResource::TextureView(shade),
+        wgpu::BindingResource::Sampler(sampler),
+        numbers.as_entire_binding(),
+    ];
+    let bound: Vec<_> = (0..)
+        .zip(all)
+        .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
+        .collect();
+    let group = |layout, entries| {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout,
+            entries,
+        })
+    };
+    [group(bare, &bound[..1]), group(whole, &bound)]
+}

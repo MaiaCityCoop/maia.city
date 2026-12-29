@@ -45,7 +45,8 @@ fn sunlit(at: vec3f, n: vec3f) -> f32 {
 	if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || c.z > 1.0) {
 		return 1.0;
 	}
-	let texel = 1.0 / f32(textureDimensions(shade).x);
+	// As soft whatever the size of the sun's picture.
+	let texel = 1.0 / 4096.0;
 	let spin = chance(vec3f(at.xz * 731.0, at.y * 317.0)) * 6.2832;
 	var lit = 0.0;
 	for (var i = 0; i < 20; i++) {

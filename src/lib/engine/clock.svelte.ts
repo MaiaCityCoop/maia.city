@@ -5,14 +5,20 @@ export class Clock {
 	playing = $state(true);
 	length = $state(30);
 	#last = 0;
+	#waited = new Set<object>();
 
 	/** Call for every picture with the browser's own time. */
 	step(now: number) {
 		const passed = Math.min((now - this.#last) / 1000, 0.1);
 		this.#last = now;
-		if (!this.playing) return;
+		if (!this.playing || this.#waited.size) return;
 		const next = this.second + passed;
 		this.second = next >= this.length ? 0 : next;
+	}
+	/** A picture that is not there yet holds the clock: it would only miss its beginning. */
+	wait(who: object, is: boolean) {
+		if (is) this.#waited.add(who);
+		else this.#waited.delete(who);
 	}
 	go(second: number) {
 		this.second = Math.min(Math.max(second, 0), this.length);
