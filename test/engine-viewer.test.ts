@@ -48,10 +48,25 @@ test('a device whose GPU is too slow leaves out passes, a busy one does not', ()
 	expect([run(17, 14), run(33, 6), run(33, 30)]).toEqual([3, 3, 1]);
 	// Every fortieth picture is dropped: the middle one is on time, and it still stutters.
 	const pace = new Pace();
-	for (let n = 0; n < 90; n++) {
+	for (let n = 0; n < 180; n++) {
 		pace.tell('gpu', 18);
 		pace.tell('picture', n % 40 ? 17 : 33);
 	}
+	expect(pace.level).toBe(2);
+});
+
+test('one stumble, as at the start or when the phone is turned, costs no effect', () => {
+	const pace = new Pace();
+	const second = (late: number) => {
+		for (let n = 0; n < 90; n++) {
+			pace.tell('gpu', 18);
+			pace.tell('picture', n < late ? 33 : 17);
+		}
+	};
+	for (const late of [6, 0, 6, 0, 1]) second(late);
+	expect(pace.level).toBe(3);
+	// Late again right after it was late is no stumble.
+	for (const late of [3, 3]) second(late);
 	expect(pace.level).toBe(2);
 });
 
