@@ -8,6 +8,9 @@ const name = z.string().regex(/^[a-z][a-z0-9_]{0,40}$/, 'a name: a-z, 0-9 and _'
 const point = z.tuple([z.number(), z.number(), z.number()]);
 const link = z.object({ doc: z.string(), at: z.string() });
 const params = z.record(name, z.number());
+/** The BLAKE3 hash that engine.sound or engine.picture answered. */
+const kept = (what: string) =>
+	z.string().regex(/^[0-9a-f]{64}$/, `the hash of a kept ${what} (engine.${what})`);
 
 /** A number a program asks for: a switch is one from 0 to 1 in steps of 1. */
 const dial = z.object({
@@ -54,8 +57,7 @@ const lit = z.object({
 const sound = z.object({
 	...place,
 	lane: z.enum(SOUND_LANES),
-	/** The BLAKE3 hash that engine.sound answered. */
-	sound: z.string().regex(/^[0-9a-f]{64}$/, 'the hash of a kept sound (engine.sound)'),
+	sound: kept('sound'),
 	title: z.string().max(200),
 	seconds: n.positive().max(600),
 	/** Where in the sound it begins, how loud it is, and how long it comes and goes. */
@@ -86,7 +88,9 @@ const KINDS = {
 				})
 			)
 			.max(6)
-			.default([])
+			.default([]),
+		/** Photographs that a look's passes read, all of one size. */
+		pictures: z.array(kept('picture')).max(4).default([])
 	}),
 	asset: z.object({
 		program: link,

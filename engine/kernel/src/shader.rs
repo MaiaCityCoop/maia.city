@@ -23,6 +23,7 @@ fn normal_at(uv: vec2f) -> vec3f { return vec3f(uv, 0.0); }
 fn rough_at(uv: vec2f) -> f32 { return uv.x; }
 fn metal_at(uv: vec2f) -> f32 { return uv.x; }
 fn made(n: i32, uv: vec2f) -> vec4f { return vec4f(uv, 0.0, f32(n)); }
+fn picture(which: i32, uv: vec2f, halved: f32) -> vec3f { return vec3f(uv, f32(which) + halved); }
 fn way_at(uv: vec2f) -> vec3f { return vec3f(uv, 0.0); }
 fn place_at(uv: vec2f) -> vec3f { return vec3f(uv, 0.0); }
 fn seen_from(place: vec3f) -> vec3f { return place; }
@@ -334,7 +335,7 @@ fn pass_(p: At, k: Look) -> vec4f {
 	if (far > 200.0) { return vec4f(color_at(p.uv), far); }
 	let back = sky(reflect(way_at(p.uv), normal_at(p.uv)), rough_at(p.uv), sky_strength(), k);
 	var to = vec2f(1.0, 0.0);
-	var all = made(0, p.uv).rgb * k.glow;
+	var all = made(0, p.uv).rgb * k.glow + picture(1, p.uv, 2.5);
 	for (var i = 0; i < 9; i++) {
 		all += made(1, p.uv + to * p.texel).rgb / 9.0;
 		to = next(to);
@@ -354,8 +355,12 @@ fn pass_(p: At, k: Look) -> vec4f {
         let names = light(PLAIN, &["warm".to_string()]).unwrap();
         assert!(pass(ok, &names, 0.5).is_ok(), "{:?}", pass(ok, &names, 0.5));
         assert!(pass(include_str!("plain/finish.wgsl"), &light(PLAIN, &[]).unwrap(), 1.0).is_ok());
-        let sly = ok.replace("color_at(p.uv)", "textureLoad(seen, vec2i(0), 0).rgb");
-        assert!(pass(&sly, &names, 0.5).is_err());
+        for other in [
+            "textureLoad(seen, vec2i(0), 0).rgb",
+            "textureLoad(pictures, vec2i(0), 0, 0).rgb",
+        ] {
+            assert!(pass(&ok.replace("color_at(p.uv)", other), &names, 0.5).is_err());
+        }
         assert!(pass(&ok.replace("k.warm", "world.eye.x"), &names, 0.5).is_err());
     }
 }

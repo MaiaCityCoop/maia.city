@@ -89,3 +89,20 @@ export function pixels(shown: Size, ratio: number, most?: Size, fine = false): [
 	const of = (n: number) => Math.max(Math.round((n * fits) / 2), 1) * 2;
 	return [of(shown[0]), of(shown[1])];
 }
+
+/** The longest side a picture has on a small screen, and on any other. */
+const LONGEST = { small: 2048, any: 8192 };
+
+/** All sizes of a photograph, the largest first, down to one pixel. A phone begins with a smaller one:
+ * its screen shows no more of it, and it has little memory. */
+export function sizes([w, h]: Size, small = false): Size[] {
+	let size: [number, number] = [w, h];
+	const less = (): [number, number] => [Math.max(size[0] >> 1, 1), Math.max(size[1] >> 1, 1)];
+	while (Math.max(...size) > (small ? LONGEST.small : LONGEST.any)) size = less();
+	const all = [size];
+	while (Math.max(...size) > 1) {
+		size = less();
+		all.push(size);
+	}
+	return all;
+}

@@ -25,6 +25,9 @@ export type Kernel = {
 	): void;
 	/** The same look with other settings, in the order of their names. */
 	tune(values: Float32Array): void;
+	/** Room for a look's photographs, all of one size; then each of them, halved 0 times to 1 pixel. */
+	pictures(width: number, height: number, many: number): void;
+	picture(which: number, halved: number, canvas: OffscreenCanvas): void;
 	/** camera: eye, look, field of view, brightness, the world's second. */
 	draw(
 		width: number,

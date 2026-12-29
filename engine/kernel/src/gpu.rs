@@ -1,5 +1,6 @@
 //! What the sun sees, then the world, then the look's own passes (look.rs) on wgpu.
 use crate::look::Look;
+use crate::pictures;
 use crate::shader;
 use crate::shape::{self, runs, Copy1, Place};
 use crate::time::Clock;
@@ -44,6 +45,7 @@ pub struct Gpu {
     /** All that the sun sees, and the piece of it that the camera is close to. */
     shades: [wgpu::RenderPipeline; 2],
     look: Look,
+    pictures: wgpu::Texture,
     clock: Clock,
     floor: Shape,
     parts: HashMap<u32, Shape>,
@@ -141,6 +143,7 @@ impl Gpu {
             depth: picture(&device, size, DEPTH, SAMPLES),
             seen,
             look,
+            pictures: room(&device, [1, 1], 1),
             clock: Clock::new(&device, &queue),
             bare,
             floor: floor(&device),
@@ -235,6 +238,18 @@ impl Gpu {
 
     pub fn tune(&mut self, values: &[f32]) -> Result<(), String> {
         self.look.tune(&self.queue, values)
+    }
+
+    /** Room for so many photographs of one size, for the look's passes. picture() fills it. */
+    pub fn pictures(&mut self, size: [u32; 2], many: u32) -> Result<(), String> {
+        pictures::check(size, many)?;
+        self.pictures = room(&self.device, size, many);
+        self.look
+            .pictures(&self.device, all_pictures(&self.pictures), &self.world, &self.seen);
+        Ok(())
+    }
+    pub fn picture(&self, which: u32, halved: u32, canvas: web_sys::OffscreenCanvas) -> Result<(), String> {
+        put_picture(&self.queue, &self.pictures, [which, halved], canvas)
     }
 
     fn surface(&self, text: &str) -> wgpu::RenderPipeline {

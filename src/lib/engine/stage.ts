@@ -5,6 +5,7 @@ import type { Camera } from './cut';
 import { type Kernel, openKernel } from './kernel';
 import { type LightNow, litBy } from './light';
 import { Flight, Pace, pixels, type Size } from './pace';
+import { photos } from './photos';
 import { PLACE } from './program';
 import { Programs, wasmOf } from './programs';
 import * as s from './scene';
@@ -115,6 +116,19 @@ export class Stage {
 		this.pace = new Pace();
 	}
 
+	/** The photographs of its look, before anything is drawn in it. */
+	async #photos(m: Manifest, data?: s.MaterialData) {
+		const { pictures = [] } = data
+			? s.dataOf<s.ProgramData>(s.linked(m, data.shader))
+			: { pictures: [] };
+		const now = pictures.join();
+		if (!now || this.#made.get('pictures') === now) return;
+		this.say('Loading the set…');
+		const put = await photos(pictures);
+		this.#ask(put);
+		this.#made.set('pictures', now);
+	}
+
 	/** An asset's parts by name, each with its material, on the kernel. Another version of the same
 	 * asset takes the place of the one before, so trying settings out leaves nothing behind. */
 	async #asset(m: Manifest, at: string, asset: Loaded): Promise<Grown> {
@@ -149,6 +163,7 @@ export class Stage {
 
 	/** Makes everything this world needs; what was there before stays until all of it is. */
 	async show(m: Manifest, world: s.WorldData) {
+		await this.#photos(m, world.look);
 		this.#looks(m, world.look);
 		const still: number[] = [];
 		const steps: Built['steps'] = [];

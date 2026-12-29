@@ -98,6 +98,8 @@ viewer only show them.
   the scene and for earlier passes (`engine/kernel/src/wgsl/light.wgsl` and `at.wgsl` say what
   there is). The kernel takes no shader that names a texture or another shader's variables, or that
   has a loop without an end. A device that is too slow leaves out the passes of the highest `level`.
+  A look may name up to four photographs of one size (`pictures`, kept by `engine.picture`), which its
+  passes read by `picture()`.
 - The words over a film (subtitles, titles, credits) come from programs of type `say`: they read the
   film's voices, shots and lines and answer texts with a place, a size and a colour. The page draws
   them as plain text over the picture; the lines themselves are the film's (`shots[].lines`).

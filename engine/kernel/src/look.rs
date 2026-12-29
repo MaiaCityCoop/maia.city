@@ -2,7 +2,7 @@
 //! are a program's text (shader.rs checks it); without one the kernel has a plain look of its own.
 use crate::shader::{self, Light, MOST};
 use crate::time::Clock;
-use crate::tools::{buffer, entry, layout, picture, pipeline, Pass, IS_UNIFORM, UNIFORM};
+use crate::tools::{all_pictures, buffer, entry, layout, picture, pipeline, room, Pass, IS_UNIFORM, PICTURES, UNIFORM};
 
 const PLAIN: [&str; 2] = [include_str!("plain/light.wgsl"), include_str!("plain/finish.wgsl")];
 /** The most passes, the last of which is what is shown; what each before it writes. */
@@ -67,6 +67,8 @@ pub struct Look {
     sampler: wgpu::Sampler,
     /** What a pass reads in place of one that has not been drawn: zeros. */
     blank: wgpu::TextureView,
+    /** The photographs a pass may read; one black pixel until there are some. */
+    pictures: wgpu::TextureView,
     size: [u32; 2],
     made: Vec<wgpu::TextureView>,
     /** By level: a pass left out reads as blank. Empty until they are asked for. */
@@ -85,6 +87,7 @@ impl Look {
         let sampled = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
         let mut entries = vec![entry(0, UNIFORM), entry(1, UNIFORM), entry(2, sampled)];
         entries.extend((3..5 + PASSES as u32 - 1).map(|n| entry(n, read)));
+        entries.push(entry(5 + PASSES as u32 - 1, PICTURES));
         let given = Given::plain();
         let numbers = buffer(device, bytemuck::cast_slice(&given.numbers()), IS_UNIFORM);
         let mut look = Look {
@@ -96,9 +99,11 @@ impl Look {
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 mag_filter: wgpu::FilterMode::Linear,
                 min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
             }),
             blank: picture(device, [1, 1], BETWEEN, 1),
+            pictures: all_pictures(&room(device, [1, 1], 1)),
             size: [1, 1],
             made: Vec::new(),
             groups: Vec::new(),
@@ -164,6 +169,7 @@ impl Look {
             layout: self.layout.clone(),
             sampler: self.sampler.clone(),
             blank: self.blank.clone(),
+            pictures: self.pictures.clone(),
             size: self.size,
             made: Vec::new(),
             groups: Vec::new(),
@@ -185,6 +191,12 @@ impl Look {
         self.given.values = values.to_vec();
         self.write(queue);
         Ok(())
+    }
+
+    /** Other photographs, for every pass. */
+    pub fn pictures(&mut self, device: &wgpu::Device, all: wgpu::TextureView, world: &wgpu::Buffer, seen: &Seen) {
+        self.pictures = all;
+        self.resize(device, self.size, world, seen);
     }
 
     pub fn resize(&mut self, device: &wgpu::Device, size: [u32; 2], world: &wgpu::Buffer, seen: &Seen) {
@@ -216,6 +228,7 @@ impl Look {
             let there = i < n && self.given.levels[i] <= level;
             wgpu::BindingResource::TextureView(if there { &self.made[i] } else { &self.blank })
         }));
+        all.push(wgpu::BindingResource::TextureView(&self.pictures));
         let entries: Vec<_> = (0..)
             .zip(all)
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })

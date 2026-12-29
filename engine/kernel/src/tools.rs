@@ -1,5 +1,6 @@
 //! What gpu.rs and look.rs make on the device: pipelines, pictures, buffers, layouts.
 use crate::grain;
+use crate::pictures::{halved, halves};
 use crate::shape::Copy1;
 use wgpu::util::DeviceExt;
 
@@ -142,6 +143,73 @@ pub fn noise_table(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureV
     let order = wgpu::util::TextureDataOrder::LayerMajor;
     let made = device.create_texture_with_data(queue, &given, order, &grain::table());
     made.create_view(&Default::default())
+}
+/** Room for a look's photographs (pictures.rs). */
+pub fn room(device: &wgpu::Device, size: [u32; 2], many: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: many,
+        },
+        mip_level_count: halves(size),
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        // A browser puts a canvas into it by drawing, and wants the last of these for that.
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    })
+}
+pub const PICTURES: wgpu::BindingType = wgpu::BindingType::Texture {
+    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+    view_dimension: wgpu::TextureViewDimension::D2Array,
+    multisampled: false,
+};
+pub fn all_pictures(room: &wgpu::Texture) -> wgpu::TextureView {
+    room.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    })
+}
+/** One copy of one photograph, from a canvas that is as large as it. */
+pub fn put_picture(
+    queue: &wgpu::Queue,
+    room: &wgpu::Texture,
+    [which, times]: [u32; 2],
+    canvas: web_sys::OffscreenCanvas,
+) -> Result<(), String> {
+    if which >= room.depth_or_array_layers() || times >= room.mip_level_count() {
+        return Err("there is no room for this picture".into());
+    }
+    let size = halved([room.width(), room.height()], times);
+    if [canvas.width(), canvas.height()] != size {
+        return Err(format!("this copy is {} by {} pixels", size[0], size[1]));
+    }
+    let from = wgpu::CopyExternalImageSourceInfo {
+        source: wgpu::ExternalImageSource::OffscreenCanvas(canvas),
+        origin: wgpu::Origin2d::ZERO,
+        flip_y: false,
+    };
+    let to = wgpu::CopyExternalImageDestInfo {
+        texture: room,
+        mip_level: times,
+        origin: wgpu::Origin3d { x: 0, y: 0, z: which },
+        aspect: wgpu::TextureAspect::All,
+        color_space: wgpu::PredefinedColorSpace::Srgb,
+        premultiplied_alpha: false,
+    };
+    let all = wgpu::Extent3d {
+        width: size[0],
+        height: size[1],
+        depth_or_array_layers: 1,
+    };
+    queue.copy_external_image_to_texture(&from, to, all);
+    Ok(())
 }
 pub const NOISE_TABLE: wgpu::BindingType = wgpu::BindingType::Texture {
     sample_type: wgpu::TextureSampleType::Float { filterable: false },

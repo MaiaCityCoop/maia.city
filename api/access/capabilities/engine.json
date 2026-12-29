@@ -39,6 +39,10 @@
 		"description": "Bring one branch of an engine document into another",
 		"groups": ["admin"]
 	},
+	"engine.picture": {
+		"description": "Keep a photograph that was made for a look",
+		"groups": ["admin"]
+	},
 	"engine.read": {
 		"description": "One version of an engine document: its settings and files",
 		"groups": ["admin"]

@@ -8,6 +8,7 @@
 @group(0) @binding(7) var made2: texture_2d<f32>;
 @group(0) @binding(8) var made3: texture_2d<f32>;
 @group(0) @binding(9) var made4: texture_2d<f32>;
+@group(0) @binding(10) var pictures: texture_2d_array<f32>;
 
 fn spot(uv: vec2f) -> vec2i {
 	let size = vec2f(textureDimensions(seen));
@@ -41,6 +42,9 @@ fn made(n: i32, uv: vec2f) -> vec4f {
 		case 4: { return textureSampleLevel(made4, smooth_at, uv, 0.0); }
 		default: { return vec4f(0.0); }
 	}
+}
+fn picture(which: i32, uv: vec2f, halved: f32) -> vec3f {
+	return textureSampleLevel(pictures, smooth_at, uv, which, halved).rgb;
 }
 fn way_at(uv: vec2f) -> vec3f {
 	let far = world.unclip * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
