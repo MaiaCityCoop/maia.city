@@ -88,12 +88,13 @@ test('a picture has the pixels its screen shows, and never more than it may have
 	expect(pixels([402, 226], 3, most)).toEqual([804, 452]);
 	// A phone in landscape, while it keeps up: all of 1080p.
 	expect(pixels([714.67, 402], 3, most, true)).toEqual([1920, 1080]);
-	expect(pixels([714.67, 402], 3, most)).toEqual([1429, 804]);
+	// Always even: a pass at half the size then lies on whole pixels.
+	expect(pixels([714.67, 402], 3, most)).toEqual([1430, 804]);
 	expect(pixels([402, 226], 3, most, true)).toEqual([1206, 678]);
-	expect(pixels([362, 442.5], 3, undefined, true)).toEqual([724, 885]);
+	expect(pixels([362, 442.5], 3, undefined, true)).toEqual([724, 886]);
 	expect(pixels([1600, 900], 2, most)).toEqual([1920, 1080]);
-	expect(pixels([362, 442.5], 3)).toEqual([724, 885]);
-	expect(pixels([0, 0], 2, most)).toEqual([1, 1]);
+	expect(pixels([362, 442.5], 3)).toEqual([724, 886]);
+	expect(pixels([0, 0], 2, most)).toEqual([2, 2]);
 });
 
 test('a program that asks for anything from outside is refused', async () => {
