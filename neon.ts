@@ -56,6 +56,8 @@ export default defineConfig({
 				ZERNIO_WEBHOOK_SECRET: { value: process.env.ZERNIO_WEBHOOK_SECRET, required: false },
 				// Supadata transcripts for videos not on our channel; unset, they are kept partial.
 				SUPADATA_API_KEY: { value: process.env.SUPADATA_API_KEY, required: false },
+				// fal.ai, next only; unset, the fal ops say that they have no key.
+				FAL_KEY: { value: process.env.FAL_KEY, required: false },
 				// The environment's Postmark server token (next sandbox, live production).
 				POSTMARK_SERVER_TOKEN: { value: process.env.POSTMARK_SERVER_TOKEN, required: false },
 				// The commit and API bundle SHA-256 reported by /health.

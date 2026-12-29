@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'bun:test';
 import { misplacedReads, workflows } from '../scripts/env-secrets';
 import { runtime, TARGETS } from '../scripts/deploy';
@@ -39,4 +40,17 @@ test('each kind of misplaced read is caught', () => {
 			jobs: { d: { environment: 'live', steps: [{ env: { K: '${{ secrets.POLAR_API_KEY }}' } }] } }
 		})
 	).toEqual([]);
+});
+
+test('what a deploy hands over is asked of GitHub and declared on the function', () => {
+	const declared = readFileSync('neon.ts', 'utf8');
+	const files = { next: 'deploy.yml', live: 'promote.yml' };
+	for (const env of ['next', 'live'] as const) {
+		const { secrets, optional } = TARGETS[env];
+		const asked = readFileSync(`.github/workflows/${files[env]}`, 'utf8');
+		for (const [name, secret] of Object.entries({ ...secrets, ...optional })) {
+			expect(declared).toContain(`${name}: { value: process.env.${name},`);
+			expect(asked).toContain(`${secret}: \${{ secrets.${secret} }}`);
+		}
+	}
 });
