@@ -6,6 +6,7 @@
 	import { Cuts } from './cuts.svelte';
 	import EngineView from './EngineView.svelte';
 	import type { FilmData } from './film';
+	import { hand } from './hand';
 	import Lanes from './Lanes.svelte';
 	import { dataOf, linked, type WorldData } from './scene';
 	import Says from './Says.svelte';
@@ -22,6 +23,7 @@
 	const clock = new Clock();
 	runs(clock);
 	const whole = new Whole(clock);
+	const moves = hand(clock);
 	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
 	const cuts = new Cuts();
 	$effect(() => () => cuts.close());
@@ -48,6 +50,7 @@
 			{tag}
 			{prepare}
 			{clock}
+			hand={moves}
 			most={FULL}
 			label={manifest.docs[manifest.root].title}
 			moment={() => cuts.of(manifest)?.at(clock.second) ?? null}

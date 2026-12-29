@@ -3,6 +3,7 @@
 	// version changes. What cannot be shown (a program that does not compile, no WebGPU) is said on
 	// it, and the last good picture stays.
 	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import type { Manifest } from '../../../api/shared';
 	import { action } from '../data.svelte';
 	import type { Clock, Orbit } from './clock.svelte';
@@ -17,6 +18,7 @@
 		moment,
 		prepare,
 		orbit,
+		hand,
 		clock,
 		most,
 		children
@@ -31,6 +33,8 @@
 		/** Puts the manifest on the stage. */
 		prepare: (stage: Stage, manifest: Manifest) => Promise<void>;
 		orbit?: Orbit;
+		/** What a hand on the picture does, where it does not turn it. */
+		hand?: Attachment<HTMLCanvasElement>;
 		/** What `moment` goes by: it stands still until there is a picture. */
 		clock?: Clock;
 		/** Never more pixels than this, however large it is shown. */
@@ -166,10 +170,11 @@
 	}
 </script>
 
-<figure class="radius" class:turns={!!orbit}>
+<figure class="radius" class:turns={!!orbit} class:held={!!hand}>
 	<canvas
 		bind:this={canvas}
 		{@attach wheel}
+		{@attach hand}
 		aria-label={label}
 		onpointerdown={(e) => orbit && e.currentTarget.setPointerCapture(e.pointerId)}
 		onpointermove={move}
@@ -205,6 +210,10 @@
 	.turns canvas {
 		cursor: grab;
 		touch-action: none;
+	}
+	.held canvas {
+		cursor: pointer;
+		touch-action: pan-y;
 	}
 	figcaption {
 		position: absolute;
