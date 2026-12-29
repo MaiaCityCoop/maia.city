@@ -4,7 +4,7 @@ import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
 import { op } from '../data.svelte';
 import type { Camera } from './film';
 import { type Kernel, openKernel } from './kernel';
-import { Pace } from './pace';
+import { Flight, Pace, pixels, type Size } from './pace';
 import { PLACE } from './program';
 import { Programs } from './programs';
 import * as s from './scene';
@@ -22,12 +22,9 @@ type Piece = { part: number; own: string; in: string; box: s.Box };
 type Grown = Record<string, { part: number; material: number; box: s.Box }>;
 type Built = { still: Float32Array; steps: (Step & { params: Record<string, number> })[] };
 
-/** Every how manieth picture is timed until the GPU is done with it. */
-const GPU_EVERY = 15;
-
 export class Stage {
 	#triangles = new Map<number, number>();
-	#pictures = 0;
+	#flight = new Flight();
 	/** Which of the look's passes this device draws. */
 	pace = new Pace();
 	#programs = new Programs();
@@ -199,15 +196,15 @@ export class Stage {
 		return { width, height };
 	}
 
-	/** The world at one of its seconds, and what that took. While a picture is on its way, another
-	 * is not begun (null). */
+	/** The world at one of its seconds, and what that took; gpu once the GPU is done with it. While
+	 * a picture is on its way or the GPU is behind, another is not begun (null). */
 	async draw(
 		second: number,
 		camera: Camera,
-		size?: readonly [number, number]
-	): Promise<Pick<Picture, 'programs' | 'work'> | null> {
+		most?: Size
+	): Promise<(Pick<Picture, 'programs' | 'work'> & { gpu: Promise<number> }) | null> {
 		const built = this.#built;
-		if (!built || this.#busy) return null;
+		if (!built || this.#busy || this.#flight.full) return null;
 		this.#busy = true;
 		const programs: Record<string, number> = {};
 		try {
@@ -225,28 +222,20 @@ export class Stage {
 					return s.rebased(answer.places, seen.parts, seen.materials, data.place);
 				})
 			);
-			const work = this.#picture(built.still, moved, camera, size);
-			return { programs, work };
+			const work = this.#picture(built.still, moved, camera, most);
+			return { programs, work, gpu: this.#finished() };
 		} finally {
 			this.#busy = false;
 		}
 	}
 
-	/** Milliseconds until the GPU is done with the last picture; asked now and then, null else. */
-	gpu(): Promise<number> | null {
-		if (this.#pictures++ % GPU_EVERY) return null;
-		const began = performance.now();
-		return new Promise((done) =>
-			this.#ask((k) => k.finished(() => done(performance.now() - began)))
-		);
+	/** The GPU's milliseconds for the picture just handed over. */
+	#finished(): Promise<number> {
+		const end = this.#flight.begin(performance.now());
+		return new Promise((done) => this.#ask((k) => k.finished(() => done(end(performance.now())))));
 	}
 
-	#picture(
-		still: Float32Array,
-		moved: Float32Array[],
-		camera: Camera,
-		size?: readonly [number, number]
-	) {
+	#picture(still: Float32Array, moved: Float32Array[], camera: Camera, most?: Size) {
 		const all = new Float32Array(still.length + moved.reduce((n, p) => n + p.length, 0));
 		all.set(still);
 		let at = still.length;
@@ -256,9 +245,7 @@ export class Stage {
 		}
 		if (all.length % PLACE) throw new Error('A place is not whole');
 		const box = this.canvas.getBoundingClientRect();
-		const dense = Math.min(devicePixelRatio, 2);
-		const own = [box.width, box.height].map((n) => Math.max(Math.round(n * dense), 1));
-		const [w, h] = size ?? own;
+		const [w, h] = pixels([box.width, box.height], devicePixelRatio, most);
 		if (this.canvas.width !== w) this.canvas.width = w;
 		if (this.canvas.height !== h) this.canvas.height = h;
 		this.#ask((k) => k.draw(w, h, new Float32Array(camera), all, this.pace.level));

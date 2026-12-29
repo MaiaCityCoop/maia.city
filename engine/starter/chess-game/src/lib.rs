@@ -191,7 +191,8 @@ fn game(i: &Input) -> Result<Vec<Placed>, String> {
         if let Some(n) = done.iter().position(|p| p.what == KING && p.black == black) {
             let still: Vec<(u8, V)> = (0..all.len())
                 .filter(|i| *i != n && done[*i].taken.is_none())
-                .map(|i| (all[i].0, all[i].1.at))
+                // They stand on the board: the last one's small rocking is no other fall.
+                .map(|i| (all[i].0, [all[i].1.at[0], 0.0, all[i].1.at[2]]))
                 .collect();
             all[n].1 = beaten(all[n].1, &still, since - WAITS);
         }

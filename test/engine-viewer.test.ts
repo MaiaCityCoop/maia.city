@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { TRACE } from '../api/engine';
 import type { Manifest } from '../api/shared';
 import { cameraAt, momentAt, type Shot } from '../src/lib/engine/film';
-import { Pace } from '../src/lib/engine/pace';
+import { Flight, Pace, pixels } from '../src/lib/engine/pace';
 import { open } from '../src/lib/engine/program';
 import { deviceOf, Recorder } from '../src/lib/engine/trace';
 import { boxOf, dataOf, rebased, row, type WorldData } from '../src/lib/engine/scene';
@@ -46,6 +46,31 @@ test('a device whose GPU is too slow leaves out passes, a busy one does not', ()
 		return pace.level;
 	};
 	expect([run(17, 14), run(33, 6), run(33, 30)]).toEqual([3, 3, 1]);
+	// Every fortieth picture is dropped: the middle one is on time, and it still stutters.
+	const pace = new Pace();
+	for (let n = 0; n < 90; n++) {
+		pace.tell('gpu', 18);
+		pace.tell('picture', n % 40 ? 17 : 33);
+	}
+	expect(pace.level).toBe(2);
+});
+
+test('the GPU never gets more than two pictures ahead, and waiting is not its time', () => {
+	const flight = new Flight();
+	const first = flight.begin(0);
+	expect(flight.full).toBe(false);
+	const second = flight.begin(16);
+	expect(flight.full).toBe(true);
+	expect([first(30), flight.full, second(60), flight.full]).toEqual([30, false, 30, false]);
+	expect(flight.begin(100)(110)).toBe(10);
+});
+
+test('a picture has the pixels its screen shows, and never more than it may have', () => {
+	const most = [1920, 1080] as const;
+	expect(pixels([402, 226], 3, most)).toEqual([804, 452]);
+	expect(pixels([1600, 900], 2, most)).toEqual([1920, 1080]);
+	expect(pixels([362, 442.5], 3)).toEqual([724, 885]);
+	expect(pixels([0, 0], 2, most)).toEqual([1, 1]);
 });
 
 test('a program that asks for anything from outside is refused', async () => {

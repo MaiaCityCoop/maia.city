@@ -11,7 +11,7 @@
 	import Viewport from './Viewport.svelte';
 	import { Viewed } from './viewed.svelte';
 
-	/** What every film is drawn in, on every device: what 60 pictures a second are asked of. */
+	/** The most a film is drawn in. A smaller screen gets what it can show: more only costs time. */
 	const FULL = [1920, 1080] as const;
 	const viewed = new Viewed();
 	const clock = new Clock();
@@ -38,7 +38,7 @@
 			{manifest}
 			{tag}
 			{prepare}
-			size={FULL}
+			most={FULL}
 			label={manifest.docs[manifest.root].title}
 			moment={() => moment(manifest)}
 		/>

@@ -3,8 +3,9 @@
 
 /** Every pass is drawn. */
 export const ALL = 3;
-/** Too slow is when both the pictures come late and it is the GPU that takes the time. */
-const SLOW = { pictures: 90, late: 20, gpu: 15 };
+/** Too slow is when two pictures of 90 come late and it is the GPU that takes the time. A middle
+ * would hide it: a GPU at 17 ms has nearly all on time and drops one every second, which is seen. */
+const SLOW = { pictures: 90, late: 20, share: 0.02, gpu: 15 };
 const middle = (all: number[]) => all.toSorted((a, b) => a - b)[all.length >> 1] ?? 0;
 
 export class Pace {
@@ -16,7 +17,43 @@ export class Pace {
 		const { picture, gpu } = this.#told;
 		this.#told[kind].push(ms);
 		if (picture.length < SLOW.pictures) return;
-		if (this.level > 0 && middle(picture) > SLOW.late && middle(gpu) > SLOW.gpu) this.level--;
+		const late = picture.filter((took) => took > SLOW.late).length / picture.length;
+		if (this.level > 0 && late > SLOW.share && middle(gpu) > SLOW.gpu) this.level--;
 		this.#told = { picture: [], gpu: [] };
 	}
+}
+
+/** Pictures given to the GPU and not yet done: one it works on, one that waits. */
+const MOST = 2;
+
+/** Nobody else holds back: a page can hand over pictures faster than its GPU makes them, and they
+ * then pile up and are shown late and unevenly. */
+export class Flight {
+	#open = 0;
+	#done = 0;
+
+	get full() {
+		return this.#open >= MOST;
+	}
+	/** A picture is handed over. What it answers is called when the GPU is done, and says how long
+	 * the GPU took for this one, without the time it waited behind the one before. */
+	begin(now: number): (now: number) => number {
+		this.#open++;
+		return (done) => {
+			const took = done - Math.max(now, this.#done);
+			this.#open--;
+			this.#done = done;
+			return took;
+		};
+	}
+}
+
+export type Size = readonly [number, number];
+/** How many pixels a picture gets: what its place on the screen shows, two for each of the page's
+ * at most, and no more than `most` in its own shape. */
+export function pixels(shown: Size, ratio: number, most?: Size): [number, number] {
+	const dense = Math.min(ratio, 2);
+	const fits = most ? Math.min(dense, most[0] / shown[0], most[1] / shown[1]) : dense;
+	const of = (n: number) => Math.max(Math.round(n * fits), 1);
+	return [of(shown[0]), of(shown[1])];
 }
