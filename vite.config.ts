@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
@@ -18,7 +19,12 @@ const lean: Plugin = {
 	}
 };
 
+/** Says which kernel lies in static/engine: its address changes with it. */
+const MADE = 'static/engine/made-from.txt';
+const made = existsSync(MADE) ? readFileSync(MADE, 'utf8').trim().slice(0, 16) : 'none';
+
 export default defineConfig({
+	define: { __KERNEL__: JSON.stringify(made) },
 	plugins: [
 		lean,
 		sveltekit({
