@@ -38,6 +38,7 @@
 			{manifest}
 			{tag}
 			{prepare}
+			{clock}
 			most={FULL}
 			label={manifest.docs[manifest.root].title}
 			moment={() => moment(manifest)}

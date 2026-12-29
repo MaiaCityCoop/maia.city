@@ -7,8 +7,6 @@ use crate::world::{world, Light, World};
 use glam::Vec3;
 use std::collections::HashMap;
 
-/** The sun's picture, in pixels a side. */
-const SHADE: u32 = 4096;
 /** The floor: a square this many metres from the middle to its edge. */
 const FLOOR: f32 = 120.0;
 
@@ -36,6 +34,7 @@ pub struct Gpu {
     seen: [wgpu::TextureView; 2],
     depth: wgpu::TextureView,
     shade: wgpu::TextureView,
+    sampler: wgpu::Sampler,
     world: wgpu::Buffer,
     /** For the sun's own pass, where the sun's picture cannot be read yet, and for ours. */
     groups: [wgpu::BindGroup; 2],
@@ -117,39 +116,14 @@ impl Gpu {
         let size = [config.width, config.height];
         let seen = KEPT.map(|format| picture(&device, size, format, 1));
         let look = Look::plain(&device, config.format, &world, &seen);
-        let shade = picture(&device, [SHADE; 2], DEPTH, 1);
+        let shade = picture(&device, [shade_side(size); 2], DEPTH, 1);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             compare: Some(wgpu::CompareFunction::LessEqual),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let bound = [
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: world.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&shade),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Sampler(&sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 3,
-                resource: look.numbers.as_entire_binding(),
-            },
-        ];
-        let group = |layout, entries| {
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: None,
-                layout,
-                entries,
-            })
-        };
-        let groups = [group(&bare, &bound[..1]), group(&layouts[0], &bound[..])];
+        let groups = groups(&device, [&bare, &layouts[0]], &world, &shade, &sampler, &look.numbers);
         let own = shader::own(&look.light).expect("the kernel's own light");
         let [above, shades] = own_passes(&device, &own, &bare, &layouts[0]);
         Gpu {
@@ -176,6 +150,7 @@ impl Gpu {
             surface,
             config,
             shade,
+            sampler,
             world,
             groups,
             layouts,
@@ -264,6 +239,19 @@ impl Gpu {
     fn resize(&mut self, size: [u32; 2]) {
         if size == [self.config.width, self.config.height] {
             return;
+        }
+        let side = shade_side(size);
+        if side != shade_side([self.config.width, self.config.height]) {
+            self.shade = picture(&self.device, [side; 2], DEPTH, 1);
+            let layouts = [&self.bare, &self.layouts[0]];
+            self.groups = groups(
+                &self.device,
+                layouts,
+                &self.world,
+                &self.shade,
+                &self.sampler,
+                &self.look.numbers,
+            );
         }
         [self.config.width, self.config.height] = size;
         self.surface.configure(&self.device, &self.config);
