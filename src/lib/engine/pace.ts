@@ -4,12 +4,14 @@
 /** Every pass is drawn. */
 export const ALL = 3;
 /** Too slow is when two pictures of 90 come late and it is the GPU that takes the time. A middle
- * would hide it: a GPU at 17 ms has nearly all on time and drops one every second, which is seen. */
+ * would hide it: a GPU at 17 ms has nearly all on time and drops one every second, which is seen.
+ * Twice in a row, or it was a stumble: the start, a phone that is turned. */
 const SLOW = { pictures: 90, late: 20, share: 0.02, gpu: 15 };
 const middle = (all: number[]) => all.toSorted((a, b) => a - b)[all.length >> 1] ?? 0;
 
 export class Pace {
 	level = ALL;
+	#before = false;
 	#told: { picture: number[]; gpu: number[] } = { picture: [], gpu: [] };
 
 	/** Milliseconds between two pictures, or until the GPU was done with one. */
@@ -18,7 +20,12 @@ export class Pace {
 		this.#told[kind].push(ms);
 		if (picture.length < SLOW.pictures) return;
 		const late = picture.filter((took) => took > SLOW.late).length / picture.length;
-		if (this.level > 0 && late > SLOW.share && middle(gpu) > SLOW.gpu) this.level--;
+		const slow = late > SLOW.share && middle(gpu) > SLOW.gpu;
+		// Nearly all of them late is no stumble.
+		const again = slow && (this.#before || middle(picture) > SLOW.late);
+		if (again && this.level > 0) this.level--;
+		// After a step down the lighter look gets its own two tries.
+		this.#before = slow && !again;
 		this.#told = { picture: [], gpu: [] };
 	}
 }

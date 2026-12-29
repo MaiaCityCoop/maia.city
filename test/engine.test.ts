@@ -273,3 +273,12 @@ test('the compiler is taken from its release, and only as it was published', asy
 test('only admins reach the engine', async () => {
 	await expect(run('engine.docs', {}, actors.traveler)).rejects.toThrow('forbidden');
 });
+
+test('a document can be called something else, and nothing but its title changes', async () => {
+	const { version } = await film('film-named');
+	await run('engine.rename', { id: 'film-named', title: 'The Immortal Game' });
+	const now = await run('engine.read', { id: 'film-named' });
+	expect([now.title, now.version]).toEqual(['The Immortal Game', version]);
+	const ask = { id: 'film-nowhere', title: 'Nobody' };
+	await expect(run('engine.rename', ask)).rejects.toThrow('not_found');
+});

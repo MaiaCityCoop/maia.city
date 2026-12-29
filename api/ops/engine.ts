@@ -202,6 +202,18 @@ export const engineOps = [
 			})
 	}),
 	defineOp({
+		name: 'engine.rename',
+		kind: 'mutation',
+		description:
+			'Another title for a document. Its id, its versions and what links to it stay as they are.',
+		input: z.object({ id, title: title(120) }),
+		run: (ctx, input) =>
+			change(ctx, input.id, async (q) => {
+				await q('UPDATE engine_doc SET title = $2 WHERE id = $1', [input.id, input.title]);
+				return { id: input.id };
+			})
+	}),
+	defineOp({
 		name: 'engine.revert',
 		kind: 'mutation',
 		description:
