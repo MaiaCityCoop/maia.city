@@ -7,9 +7,9 @@
 	import { action } from '../data.svelte';
 	import type { FilmData } from './film';
 	import type { Said } from './program';
-	import { Programs, wasmOf } from './programs';
+	import { Programs } from './programs';
 	import { styleOf } from './say';
-	import { linked, settings } from './scene';
+	import { type Asked, type Open, opened, said } from './sayings';
 
 	let {
 		manifest,
@@ -35,37 +35,14 @@
 
 	const programs = new Programs();
 	$effect(() => () => programs.close());
-	const input = $derived({
-		tick: Math.round(second * 60),
-		text: words,
-		picture: {
-			picture_wide: wide,
-			picture_high: high,
-			picture_covered: high ? covered / high : 0,
-			world_second: world
-		}
+	const input: Asked = $derived({
+		...{ second, world, words, size: [wide, high] },
+		covered: high ? covered / high : 0
 	});
 
-	const opening = action((m: Manifest, all: NonNullable<FilmData['says']>) =>
-		Promise.all(
-			all.map(async ({ program, params }) => {
-				const doc = linked(m, program);
-				return { doc, own: settings(doc, params), ...(await wasmOf(doc, () => {})) };
-			})
-		)
-	);
-	type Open = NonNullable<Awaited<ReturnType<typeof opening.run>>>;
-	const asking = action((open: Open, { tick, text, picture }: typeof input) =>
-		Promise.all(
-			open.map(async ({ doc, own, key, wasm }) => {
-				const given = { seed: 1, tick, params: { ...own, ...picture }, text };
-				const { answer } = await programs.run(key, wasm, given);
-				if (!('says' in answer)) throw new Error(`${doc.title} says nothing`);
-				return answer.says;
-			})
-		)
-	);
-	let open = $state.raw<Open>([]);
+	const opening = action((m: Manifest, film: FilmData) => opened(m, film));
+	const asking = action((open: Open[], now: Asked) => said(programs, open, now));
+	let open = $state.raw<Open[]>([]);
 	/** What failed is not asked again: the next moment would only fail again. */
 	let broken = $state(false);
 	const hash = $derived(manifest.hash);
@@ -73,7 +50,7 @@
 		if (!hash) return;
 		let old = false;
 		// By its hash: the same version may arrive again, and is no reason to start over.
-		void untrack(() => opening.run(manifest, film.says ?? [])).then((all) => {
+		void untrack(() => opening.run(manifest, film)).then((all) => {
 			if (old) return;
 			[open, broken] = [all ?? [], false];
 			if (!open.length) says = [];
@@ -96,7 +73,7 @@
 			const next = JSON.stringify(all ?? []);
 			if (next === drawn) return;
 			drawn = next;
-			says = all?.flat() ?? [];
+			says = all ?? [];
 		});
 	});
 	const styled = (style: Record<string, string>) => (node: HTMLElement) => {

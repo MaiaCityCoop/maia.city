@@ -110,6 +110,9 @@ viewer only show them.
   finds one, `fal.quote` says what an exact request costs, `fal.make` runs it for at most the agreed
   price, `fal.result` keeps what came out in our storage. All runs together stay under the limit in
   `api/config.ts` (`fal`). The key is the repository secret `FAL_API_KEY`, handed to `next` only.
+- A film can be saved as a video file in the page (`src/lib/engine/saving.svelte.ts`): the same kernel
+  draws it on a canvas of its own in 4K, 60 pictures a second, every pass of the look, and each
+  picture is waited for. The browser's encoders record it and `mp4.ts` writes the file.
 - What a film shows and when is worked out by programs of type `cut` (`cuts`), one after the other: one
   places the clips of all lanes, one moves the camera, one lights it. Each reads the whole film as
   rows and what those before it answered. They run once for each version; while it plays the page
